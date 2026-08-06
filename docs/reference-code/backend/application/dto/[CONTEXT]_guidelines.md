@@ -5,7 +5,7 @@ DTO는 각 도메인의 `application.dto`에 둔다. 요청 DTO는 `XxxRequest`,
 Entity 또는 Domain을 Response로 변환하는 로직은 Response DTO의 `companion object`에 둔다. 인자가 하나면 `from`, 둘 이상이면 `of`를 사용한다.
 
 ```kotlin
-data class ProfileResponse(
+data class ProfileSaveResponse(
     val id: Long,
     val name: String,
     val isOwner: Boolean,
