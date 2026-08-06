@@ -23,3 +23,5 @@ cd ../backend && ./gradlew test
 ```
 
 Terraform은 공급자와 환경이 결정된 뒤 해당 환경 디렉터리에서 검증한다.
+
+백엔드 JVM 버전은 `PLAN.md`에서 서비스별로 승인한다. 템플릿 기본값은 Java 25이며, `backend/build.gradle.kts`, `backend/Dockerfile`, GitHub Actions가 같은 값으로 유지돼야 한다.

@@ -8,14 +8,16 @@ plugins {
 group = "com.example"
 version = "0.1.0-SNAPSHOT"
 
+val jvmVersion = 25
+
 java {
     toolchain {
-        languageVersion.set(JavaLanguageVersion.of(25))
+        languageVersion.set(JavaLanguageVersion.of(jvmVersion))
     }
 }
 
 kotlin {
-    jvmToolchain(25)
+    jvmToolchain(jvmVersion)
 }
 
 repositories {

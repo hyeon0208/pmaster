@@ -18,6 +18,8 @@ Request DTO는 Controller에서 Service로 전달하고 Service는 Response DTO�
 
 모든 API 예외는 `@RestControllerAdvice`에서 일관되게 변환한다. 운영 로그는 한국어 구조화 로그로 남기고 민감 정보와 PII를 기록하지 않는다. 현재 시각은 주입된 `Clock`을 사용한다. 입력과 외부 경계에서만 검증한다.
 
+JVM 버전은 구현 전에 사용자에게 확인하고 `../PLAN.md`에 기록한다. `build.gradle.kts`의 `jvmVersion`, Docker의 build/runtime 이미지, GitHub Actions의 Java 버전을 함께 갱신한다. Gradle, Kotlin, Spring Boot의 호환성은 Context7 또는 공식 문서로 확인한다.
+
 ## Service-specific Extensions
 
 API prefix, 인증, 도메인별 동시성, 데이터 보존과 공급자별 런타임 값은 `../PLAN.md`와 `../PRODUCT.md`를 따른다. Spring Security, 캐시, 메시징은 실제 요구가 승인되기 전 추가하지 않는다.

@@ -9,7 +9,7 @@
 ## Include
 
 * 승인된 프론트엔드 프로필, 플랫폼 SDK, 상태·라우팅·API 경계 결정
-* 백엔드 도메인 경계, API 계약, 데이터 책임, 인증과 동시성 결정
+* 백엔드 JVM 버전, Gradle·Kotlin·Spring Boot 호환성, 도메인 경계, API 계약, 데이터 책임, 인증과 동시성 결정
 * Terraform 공급자, 런타임, state backend, 환경, 배포와 비밀값 책임
 * 공통 패키지 지침으로 표현할 수 없는 서비스별 구현 규칙
 
@@ -25,7 +25,7 @@
 
 ## Backend Decision
 
-도메인, 데이터 모델 경계, 인증 요구와 API 계약 결정을 기록한다.
+승인된 JVM 버전과 Gradle·Kotlin·Spring Boot 호환성을 먼저 기록한다. 이어서 도메인, 데이터 모델 경계, 인증 요구와 API 계약 결정을 기록한다.
 
 ## Infrastructure Decision
 
