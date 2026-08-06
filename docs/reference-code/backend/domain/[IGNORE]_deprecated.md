@@ -1,9 +1,11 @@
 # Domain Ignore
 
-JPA Entity를 `data class`로 만들거나 API 응답으로 노출하지 않는다.
+JPA Entity를 `data class`로 만들거나, 같은 역할의 Entity와 Domain 클래스를 근거 없이 중복하지 않는다.
 
 ```kotlin
 data class ProfileEntity(val id: Long)
+
+class ProfileDomain(val id: Long)
 ```
 
-Entity와 Response DTO는 역할별로 분리한다.
+Entity는 API 응답으로 노출하지 않는다. 규모와 복잡도 근거 없이 Entity와 Domain을 분리하는 구조도 만들지 않는다.

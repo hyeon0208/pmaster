@@ -1,9 +1,13 @@
 # API Ignore
 
-Controller가 Repository를 직접 호출하지 않는다.
+Swagger annotation을 Controller 구현체에 섞지 않고, 여러 DTO를 하나의 범용 container 또는 중첩 class로 만들지 않는다.
 
 ```kotlin
-fun getProfile(id: Long) = profileRepository.findById(id)
+class ProfileDtos {
+    data class CreateRequest(val name: String)
+    data class UpdateRequest(val name: String)
+    data class Response(val id: Long, val name: String)
+}
 ```
 
-HTTP 객체와 비즈니스 규칙은 Service 경계에서 분리한다.
+`CreateProfileRequest`, `UpdateProfileRequest`, `ProfileResponse`처럼 역할별 top-level 타입과 파일로 분리한다.

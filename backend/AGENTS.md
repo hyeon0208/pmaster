@@ -10,9 +10,13 @@
 
 ## Architecture
 
-도메인별 최상위 패키지 아래에 `api`, `application`, `domain`, `infrastructure`를 둔다. `support`에는 기술 공통 코드만 둔다. Controller는 HTTP 경계만 담당하고 Repository를 직접 호출하지 않는다. Service는 유스케이스와 트랜잭션을 담당한다. Spring Data JPA Repository는 `infrastructure`에 두고 별도 wrapper나 adapter를 만들지 않는다.
+도메인별 최상위 패키지 아래에 `api`, `application`, `domain`, `infrastructure`를 둔다. `support`에는 다른 서비스에서도 그대로 사용할 수 있는 기술 공통 코드만 둔다. Controller는 HTTP 경계만 담당하고 Repository를 직접 호출하지 않는다. Service는 유스케이스와 트랜잭션을 담당한다. Spring Data JPA Repository는 `infrastructure`에 두고 별도 wrapper나 adapter를 만들지 않는다.
 
-Request DTO는 Controller에서 Service로 전달하고 Service는 Response DTO를 반환한다. Entity를 API DTO로 노출하지 않고, 불필요한 Command/Query/Result 변환 계층을 만들지 않는다. 각 주요 top-level 타입은 독립 파일에 둔다.
+`XxxApi`에는 Swagger API 명세 annotation만 두고, `XxxController` 구현체에는 Spring MVC annotation과 HTTP 처리를 둔다. Request DTO는 Controller에서 Service로 전달하고 Service는 Response DTO를 반환한다. Entity를 API DTO로 노출하지 않고, 불필요한 Command/Query/Result 변환 계층을 만들지 않는다.
+
+한 파일에는 하나의 주요 top-level 클래스만 둔다. 범용 DTO 안에 Request와 Response를 중첩하거나 `Models.kt`, `Dtos.kt`에 서로 다른 책임의 타입을 모으지 않는다. Entity는 기본적으로 도메인 규칙과 영속 상태를 함께 담당하고 `BaseEntity`를 상속한다. 규모와 규칙 복잡도가 실제로 커져 분리가 필요하면 선택지와 근거를 제안한 뒤 승인받는다.
+
+읽기 Service는 `XxxReadService`로 이름 짓고 class-level `@Transactional`을 붙이지 않는다. 실제 읽기 트랜잭션이 필요한 메서드에만 `@Transactional(readOnly = true)`를 붙인다. 쓰기 Service는 `XxxWriteService`로 이름 짓고 class-level `@Transactional`을 붙인다. Service interface는 만들지 않는다.
 
 ## Operations
 
@@ -26,4 +30,4 @@ API prefix, 인증, 도메인별 동시성, 데이터 보존과 공급자별 런
 
 ## Verification
 
-Kotest `BehaviorSpec`의 given-when-then으로 동작을 검증하고 `./gradlew test`를 실행한다.
+Kotest `BehaviorSpec`의 given-when-then으로 동작을 검증한다. Controller는 `BaseControllerTest`, DB를 사용하는 Service는 `BaseServiceTest`를 상속해 동일한 Spring profile, Clock, DB 정리 방식을 사용한다. null 불가 조회는 `getXxx`, null 가능 조회는 `findXxx`로 이름 짓고, 메서드는 추상적인 동사 대신 실제 행위를 드러내는 짧은 이름을 사용한다. `./gradlew test`를 실행한다.

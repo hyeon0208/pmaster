@@ -1,34 +1,21 @@
 # Example Domain Context
 
-새 도메인은 다음 책임으로 시작한다.
+새 도메인은 역할별 파일을 가진 다음 구조로 시작한다.
 
 ```text
 profile/
-  api/                HTTP Request, Response, Api, Controller
-  application/        ProfileService
-  domain/             ProfileEntity, 상태와 규칙
-  infrastructure/     JpaProfileRepository
+  api/
+    ProfileApi.kt
+    ProfileController.kt
+    CreateProfileRequest.kt
+    ProfileResponse.kt
+  application/
+    ProfileReadService.kt
+    ProfileWriteService.kt
+  domain/
+    ProfileEntity.kt
+  infrastructure/
+    JpaProfileRepository.kt
 ```
 
-```kotlin
-class ProfileService(
-    private val profileRepository: JpaProfileRepository,
-) {
-    fun get(id: Long): ProfileResponse =
-        profileRepository.findById(id)
-            .map { it.toResponse() }
-            .orElseThrow { IllegalArgumentException("프로필을 찾을 수 없습니다.") }
-}
-```
-
-```kotlin
-class ProfileServiceTest : BehaviorSpec({
-    given("존재하지 않는 프로필 ID가 주어지면") {
-        `when`("조회할 때") {
-            then("사용자에게 의미 있는 오류를 반환한다") {
-                // 외부 동작을 검증한다.
-            }
-        }
-    }
-})
-```
+한 파일에는 하나의 주요 top-level 타입만 둔다. `Models.kt`, `Dtos.kt`, 중첩 DTO container, 추상적인 `ProfileManager`는 사용하지 않는다.

@@ -1,13 +1,13 @@
 # Example Domain Ignore
 
-도메인 전체를 하나의 `ProfileManager` 또는 `Models.kt`에 모으지 않는다.
+서로 다른 변경 이유를 하나의 파일이나 클래스에 모으지 않는다.
 
 ```kotlin
 class ProfileManager {
-    fun create() {}
-    fun get() {}
-    fun delete() {}
+    fun handle() {}
+    fun process() {}
+    fun execute() {}
 }
 ```
 
-각 타입은 한 역할과 파일명에 맞춰 분리한다.
+Controller, ReadService, WriteService, Entity, Repository, Request, Response는 각각의 역할과 파일명으로 분리한다.

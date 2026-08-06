@@ -1,12 +1,18 @@
 # Domain Context
 
-Entity는 영속 상태와 자체 규칙만 가진다.
+기본적으로 JPA Entity가 도메인 클래스 역할도 담당한다. Entity는 `BaseEntity`를 상속해 `createdAt`, `updatedAt`을 JPA auditing으로 관리하고, 상태와 도메인 행위를 함께 둔다.
 
 ```kotlin
-fun complete() {
-    check(status == Status.PENDING) { "완료할 수 없는 상태입니다." }
-    status = Status.COMPLETED
+@Entity
+class ProfileEntity(
+    @Column(nullable = false)
+    private var name: String,
+) : BaseEntity() {
+    fun rename(newName: String) {
+        require(newName.isNotBlank()) { "이름은 비어 있을 수 없습니다." }
+        name = newName
+    }
 }
 ```
 
-업무 의미가 있는 시각은 Entity에 두고 현재 시각은 주입된 `Clock`에서 받는다.
+Entity와 별도 도메인 모델의 분리는 대규모 서비스에서 영속 모델과 규칙이 실제로 독립적으로 복잡해질 때만 제안하고 승인받는다.

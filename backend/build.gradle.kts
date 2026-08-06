@@ -36,9 +36,11 @@ dependencies {
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("org.springframework.boot:spring-boot-webmvc-test")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("io.kotest:kotest-runner-junit5:6.1.1")
     testImplementation("io.kotest:kotest-assertions-core:6.1.1")
+    testImplementation("io.kotest:kotest-extensions-spring:6.1.1")
     testImplementation("io.mockk:mockk:1.14.7")
     testRuntimeOnly("com.h2database:h2")
 }

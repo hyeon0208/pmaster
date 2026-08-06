@@ -1,9 +1,14 @@
 # Application Ignore
 
-의미 없는 변환 계층을 만들지 않는다.
+읽기와 쓰기를 하나의 범용 Service에 섞거나, 단순 위임을 위한 Service interface를 만들지 않는다.
 
-```text
-Request -> Command -> Input -> Result -> Response
+```kotlin
+interface ProfileService {
+    fun process(request: Any): Any
+}
+
+@Service
+class ProfileServiceImpl : ProfileService
 ```
 
-Service가 받은 Request DTO와 반환할 Response DTO를 직접 사용한다.
+`ProfileReadService`, `ProfileWriteService`로 책임을 나누고 `getProfile`, `createProfile`처럼 의도를 드러내는 메서드를 사용한다. 의미 없는 `Request -> Command -> Input -> Result -> Response` 변환도 만들지 않는다.

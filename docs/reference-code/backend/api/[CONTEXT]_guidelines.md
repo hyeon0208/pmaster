@@ -1,18 +1,24 @@
 # API Context
 
-API 명세와 HTTP 구현을 분리한다.
+`XxxApi`는 Swagger API 명세만 작성한다. `XxxController`는 `XxxApi`를 구현하고 Spring MVC annotation과 HTTP 경계만 담당한다.
 
 ```kotlin
+@Tag(name = "Profile")
 interface ProfileApi {
+    @Operation(summary = "프로필 조회")
+    @ApiResponse(responseCode = "200", description = "프로필 조회 성공")
     fun getProfile(id: Long): ProfileResponse
 }
 
 @RestController
+@RequestMapping("/api/v1/profiles")
 class ProfileController(
-    private val profileService: ProfileService,
+    private val profileReadService: ProfileReadService,
 ) : ProfileApi {
-    override fun getProfile(id: Long) = profileService.getProfile(id)
+    @GetMapping("/{id}")
+    override fun getProfile(@PathVariable id: Long): ProfileResponse =
+        profileReadService.getProfile(id)
 }
 ```
 
-Controller는 Request를 Service에 전달하고 Response를 반환한다.
+Request, Response, Controller, Api는 각각 독립 파일에 둔다. Controller는 Repository를 직접 호출하지 않는다.

@@ -1,12 +1,11 @@
 # Support Ignore
 
-Service와 ExceptionHandler에서 같은 예외를 중복 ERROR 로그로 남기지 않는다.
+특정 도메인 이름이나 업무 정책을 `support`에 넣지 않는다.
 
 ```kotlin
-catch (exception: Exception) {
-    logger.error("실패", exception)
-    throw exception
+class ProfileSupportService {
+    fun createProfile() {}
 }
 ```
 
-최종 처리 계층만 예상하지 못한 시스템 예외를 기록한다.
+Service와 ExceptionHandler에서 같은 예외를 중복 ERROR 로그로 남기거나, 각 Entity에 `createdAt`, `updatedAt`을 반복 선언하지 않는다.
