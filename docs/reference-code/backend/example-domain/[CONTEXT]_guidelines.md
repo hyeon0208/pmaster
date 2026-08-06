@@ -7,11 +7,12 @@ profile/
   api/
     ProfileApi.kt
     ProfileController.kt
-    CreateProfileRequest.kt
-    ProfileResponse.kt
   application/
     ProfileReadService.kt
     ProfileWriteService.kt
+    dto/
+      CreateProfileRequest.kt
+      ProfileResponse.kt
   domain/
     ProfileEntity.kt
   infrastructure/

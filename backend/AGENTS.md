@@ -12,9 +12,9 @@
 
 도메인별 최상위 패키지 아래에 `api`, `application`, `domain`, `infrastructure`를 둔다. `support`에는 다른 서비스에서도 그대로 사용할 수 있는 기술 공통 코드만 둔다. Controller는 HTTP 경계만 담당하고 Repository를 직접 호출하지 않는다. Service는 유스케이스와 트랜잭션을 담당한다. Spring Data JPA Repository는 `infrastructure`에 두고 별도 wrapper나 adapter를 만들지 않는다.
 
-`XxxApi`에는 Swagger API 명세 annotation만 두고, `XxxController` 구현체에는 Spring MVC annotation과 HTTP 처리를 둔다. Request DTO는 Controller에서 Service로 전달하고 Service는 Response DTO를 반환한다. Entity를 API DTO로 노출하지 않고, 불필요한 Command/Query/Result 변환 계층을 만들지 않는다.
+`XxxApi`에는 Swagger API 명세 annotation만 두고, `XxxController` 구현체에는 Spring MVC annotation과 HTTP 처리를 둔다. DTO는 각 도메인의 `application.dto`에 두고 Request는 `XxxRequest`, Response는 `XxxResponse`로 이름 짓는다. Request DTO는 Controller에서 Service로 전달하고 Service는 Response DTO를 반환한다. Entity를 API DTO로 노출하지 않고, 불필요한 Command/Query/Result 변환 계층을 만들지 않는다.
 
-한 파일에는 하나의 주요 top-level 클래스만 둔다. 범용 DTO 안에 Request와 Response를 중첩하거나 `Models.kt`, `Dtos.kt`에 서로 다른 책임의 타입을 모으지 않는다. Entity는 기본적으로 도메인 규칙과 영속 상태를 함께 담당하고 `BaseEntity`를 상속한다. 규모와 규칙 복잡도가 실제로 커져 분리가 필요하면 선택지와 근거를 제안한 뒤 승인받는다.
+한 파일에는 하나의 주요 top-level 클래스만 둔다. 범용 DTO 안에 Request와 Response를 중첩하거나 `Models.kt`, `Dtos.kt`에 서로 다른 책임의 타입을 모으지 않는다. Entity/Domain을 Response DTO로 변환하는 factory는 DTO의 `companion object`에 둔다. 인자가 하나면 `from`, 둘 이상이면 `of`를 사용하며 Service 내부에 변환 메서드를 만들지 않는다. Entity는 기본적으로 도메인 규칙과 영속 상태를 함께 담당하고 `BaseEntity`를 상속한다. 규모와 규칙 복잡도가 실제로 커져 분리가 필요하면 선택지와 근거를 제안한 뒤 승인받는다.
 
 읽기 Service는 `XxxReadService`로 이름 짓고 class-level `@Transactional`을 붙이지 않는다. 실제 읽기 트랜잭션이 필요한 메서드에만 `@Transactional(readOnly = true)`를 붙인다. 쓰기 Service는 `XxxWriteService`로 이름 짓고 class-level `@Transactional`을 붙인다. Service interface는 만들지 않는다.
 

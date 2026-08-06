@@ -10,12 +10,12 @@ class ProfileReadService(
     @Transactional(readOnly = true)
     fun getProfile(id: Long): ProfileResponse =
         profileRepository.findById(id)
-            .map(ProfileEntity::toResponse)
+            .map(ProfileResponse::from)
             .orElseThrow { IllegalArgumentException("프로필을 찾을 수 없습니다.") }
 
     fun findProfile(id: Long): ProfileResponse? =
         profileRepository.findById(id)
-            .map(ProfileEntity::toResponse)
+            .map(ProfileResponse::from)
             .orElse(null)
 }
 ```
@@ -29,8 +29,8 @@ class ProfileWriteService(
     private val profileRepository: JpaProfileRepository,
 ) {
     fun createProfile(request: CreateProfileRequest): ProfileResponse =
-        profileRepository.save(ProfileEntity(name = request.name)).toResponse()
+        ProfileResponse.from(profileRepository.save(ProfileEntity(name = request.name)))
 }
 ```
 
-null 불가 조회는 `getXxx`, null 가능 조회는 `findXxx`를 사용한다. 메서드는 `process`, `handle`, `execute`처럼 추상적인 이름 대신 실제 행위를 드러내는 짧은 이름을 사용한다.
+null 불가 조회는 `getXxx`, null 가능 조회는 `findXxx`를 사용한다. Entity/Domain → DTO 변환은 `application.dto`의 DTO companion factory에 둔다. 메서드는 `process`, `handle`, `execute`처럼 추상적인 이름 대신 실제 행위를 드러내는 짧은 이름을 사용한다.

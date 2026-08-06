@@ -10,4 +10,4 @@ class ProfileDtos {
 }
 ```
 
-`CreateProfileRequest`, `UpdateProfileRequest`, `ProfileResponse`처럼 역할별 top-level 타입과 파일로 분리한다.
+`CreateProfileRequest`, `UpdateProfileRequest`, `ProfileResponse`처럼 역할별 top-level 타입과 파일로 분리하고 `application.dto`에 둔다.

@@ -21,4 +21,4 @@ class ProfileController(
 }
 ```
 
-Request, Response, Controller, Api는 각각 독립 파일에 둔다. Controller는 Repository를 직접 호출하지 않는다.
+`ProfileApi`, `ProfileController`는 `api`에 두고, `CreateProfileRequest`, `ProfileResponse`는 `application.dto`에 둔다. 모두 독립 파일에 둔다. Controller는 Repository를 직접 호출하지 않는다.

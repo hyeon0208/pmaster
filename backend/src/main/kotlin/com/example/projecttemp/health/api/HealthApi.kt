@@ -1,5 +1,6 @@
 package com.example.projecttemp.health.api
 
+import com.example.projecttemp.health.application.dto.HealthResponse
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 
