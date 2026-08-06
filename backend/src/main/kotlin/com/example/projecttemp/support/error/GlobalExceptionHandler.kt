@@ -10,6 +10,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 class GlobalExceptionHandler {
     private val logger = LoggerFactory.getLogger(javaClass)
 
+    @ExceptionHandler(BusinessException::class)
+    fun handleBusiness(exception: BusinessException): ResponseEntity<ErrorResponse> =
+        response(exception.errorCode, exception.message)
+
     @ExceptionHandler(IllegalArgumentException::class)
     fun handleInvalidRequest(exception: IllegalArgumentException): ResponseEntity<ErrorResponse> =
         ResponseEntity
