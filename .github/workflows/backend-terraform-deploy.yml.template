@@ -1,0 +1,49 @@
+name: Deploy Backend via Terraform
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - backend/**
+      - infra/**
+      - .github/workflows/backend-terraform-deploy.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: prod
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      - name: Test backend
+        working-directory: backend
+        run: ./gradlew test --no-daemon
+
+      # SERVICE-SPECIFIC: Add provider authentication using GitHub Environment secrets.
+      # SERVICE-SPECIFIC: Build and publish the backend artifact or image.
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4
+
+      - name: Check Terraform formatting
+        working-directory: infra
+        run: terraform fmt -check -recursive
+
+      # SERVICE-SPECIFIC: Set TERRAFORM_DIR, configure the remote state backend,
+      # then run terraform init, validate, plan, and apply with approved inputs.

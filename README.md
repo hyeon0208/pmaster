@@ -1,0 +1,25 @@
+# project-temp
+
+새 서비스의 공통 시작점이다. 이 저장소를 직접 서비스로 사용하지 말고, `new-full-project` 스킬로 복제해 초기화한다.
+
+## Template Version
+
+초기 템플릿이다. 서비스 저장소를 생성할 때 사용한 Git tag 또는 commit을 이 문서에 기록한다.
+
+## Layout
+
+* `frontend/`: 승인된 프론트엔드 프로필
+* `backend/`: Kotlin Spring Boot API
+* `design/`: 화면 디자인과 구현 메모가 있는 Pencil 파일
+* `docs/`: ADR과 구현 레퍼런스
+* `infra/`: 승인된 공급자용 Terraform
+* `.github/`: CI와 배포 워크플로
+
+## Validation
+
+```sh
+cd frontend && npm install && npm run check
+cd ../backend && ./gradlew test
+```
+
+Terraform은 공급자와 환경이 결정된 뒤 해당 환경 디렉터리에서 검증한다.

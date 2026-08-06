@@ -1,0 +1,76 @@
+{
+  "version": "2.14",
+  "children": [
+    {
+      "type": "frame",
+      "id": "screens1",
+      "x": 0,
+      "y": 0,
+      "name": "Screens",
+      "width": 1440,
+      "height": 900,
+      "fill": "#FFFFFF",
+      "cornerRadius": 0,
+      "layout": "none",
+      "children": []
+    },
+    {
+      "type": "frame",
+      "id": "notes001",
+      "x": 1520,
+      "y": 0,
+      "name": "Implementation Notes",
+      "width": 720,
+      "height": 900,
+      "fill": "#FFFFFF",
+      "cornerRadius": 0,
+      "layout": "none",
+      "children": [
+        {
+          "type": "text",
+          "id": "title001",
+          "x": 48,
+          "y": 40,
+          "name": "Notes Title",
+          "fill": "#171A1F",
+          "textGrowth": "fixed-width",
+          "width": 500,
+          "content": "Implementation Notes",
+          "lineHeight": 1.4,
+          "fontFamily": "Inter",
+          "fontSize": 28,
+          "fontWeight": "700"
+        },
+        {
+          "type": "frame",
+          "id": "sticky01",
+          "x": 48,
+          "y": 112,
+          "name": "UX and Motion Notes",
+          "width": 360,
+          "height": 200,
+          "fill": "#FFF3A6",
+          "cornerRadius": 8,
+          "layout": "vertical",
+          "padding": 20,
+          "gap": 12,
+          "children": [
+            {
+              "type": "text",
+              "id": "note001",
+              "name": "Note Body",
+              "fill": "#332B00",
+              "textGrowth": "fixed-width",
+              "width": "fill_container",
+              "content": "Record UX policy, state behavior, and animation implementation notes here. Keep user-facing screens free of implementation notes.",
+              "lineHeight": 1.45,
+              "fontFamily": "Inter",
+              "fontSize": 16,
+              "fontWeight": "400"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
