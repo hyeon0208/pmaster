@@ -24,6 +24,14 @@
 
 JVM 버전은 구현 전에 사용자에게 확인하고 `../PLAN.md`에 기록한다. `build.gradle.kts`의 `jvmVersion`, Docker의 build/runtime 이미지, GitHub Actions의 Java 버전을 함께 갱신한다. Gradle, Kotlin, Spring Boot의 호환성은 Context7 또는 공식 문서로 확인한다.
 
+## Configuration
+
+Spring Boot 백엔드가 있으면 운영 프로필 이름과 기본 활성 프로필을 초기화 단계에서 사용자에게 확인한다. `test` 프로필은 항상 유지하고, 선택되지 않은 템플릿 예시 프로필은 제거한다. `application.yml`에는 모든 프로필의 공통 설정만 두며 환경별 차이는 `application-<profile>.yml`로 분리한다. 템플릿 기본 예시는 `local`, `dev`, `prod`, 테스트 리소스의 `test`다.
+
+비밀값과 배포 환경마다 바뀌어 재배포 없이 조정해야 하는 값만 환경변수로 참조한다. 모든 환경에서 같은 고정값은 YAML에 둔다. 로컬 환경에만 안전한 기본 DB 값을 둘 수 있고 `dev`와 `prod`의 외부 연결값은 누락 시 실패해야 한다. 외부에서 주입할 값은 루트 `.env.example`에 기록하고 실제 루트 `.env`는 Git에 추가하지 않는다.
+
+`test` 프로필에서만 SQL 디버깅을 위해 `org.hibernate.SQL`은 `DEBUG`, `org.hibernate.orm.jdbc.bind`는 `TRACE`, `hibernate.format_sql`은 활성화한다. `local`, `dev`, `prod`에는 이 로그 설정을 추가하지 않는다.
+
 ## Service-specific Extensions
 
 API prefix, 인증, 도메인별 동시성, 데이터 보존과 공급자별 런타임 값은 `../PLAN.md`와 `../PRODUCT.md`를 따른다. Spring Security, 캐시, 메시징은 실제 요구가 승인되기 전 추가하지 않는다.

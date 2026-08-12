@@ -7,6 +7,8 @@ frontend/dist/
 frontend/.env.local
 frontend/.env.*.local
 
+/.env
+
 backend/.gradle/
 backend/build/
 backend/.env.local

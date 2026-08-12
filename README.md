@@ -25,3 +25,9 @@ cd ../backend && ./gradlew test
 Terraform은 공급자와 환경이 결정된 뒤 해당 환경 디렉터리에서 검증한다.
 
 백엔드 JVM 버전은 `PLAN.md`에서 서비스별로 승인한다. 템플릿 기본값은 Java 25이며, `backend/build.gradle.kts`, `backend/Dockerfile`, GitHub Actions가 같은 값으로 유지돼야 한다.
+
+## Environment Configuration
+
+Spring Boot 공통 설정은 `backend/src/main/resources/application.yml`에 두고, 환경별 설정은 `application-local.yml`, `application-dev.yml`, `application-prod.yml`로 분리한다. 테스트는 `src/test/resources/application-test.yml`의 `test` 프로필을 사용한다.
+
+루트 `.env.example`은 배포 환경 또는 로컬 실행 도구·IDE에서 주입할 외부 입력값의 계약이다. Spring Boot가 이 파일을 자동으로 읽지는 않으며, 실제 `.env`는 Git에 추가하지 않는다.
