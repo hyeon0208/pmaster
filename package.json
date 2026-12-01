@@ -1,0 +1,12 @@
+{
+  "name": "pmaster-scripts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check:config": "node scripts/check-config.mjs",
+    "test:scripts": "node --test 'scripts/test/*.test.mjs'"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0"
+  }
+}

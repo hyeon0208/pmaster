@@ -1,0 +1,4 @@
+{
+  "$schema": "./workflow.schema.json",
+  "maxIterations": 10
+}

@@ -2,9 +2,9 @@
 
 ## Document Role
 
-이 문서는 승인된 `PRODUCT.md`와 `PLAN.md`를 실행 가능한 작업으로 쪼개 관리한다. 한 항목은 하나의 명확한 결과와 검증 방법을 가진다.
+이 문서는 승인된 `product/PRODUCT.md`와 `PLAN.md`를 실행 가능한 작업으로 쪼개 관리한다. 한 항목은 하나의 명확한 결과와 검증 방법을 가진다.
 
-제품 정책을 새로 정의하지 않고 `PRODUCT.md`를 참조한다. 기술 선택을 새로 결정하지 않고 `PLAN.md`를 참조한다. 검증 전에는 완료 항목으로 옮기지 않는다.
+제품 정책을 새로 정의하지 않고 `product/PRODUCT.md`를 참조한다. 기술 선택을 새로 결정하지 않고 `PLAN.md`를 참조한다. 검증 전에는 완료 항목으로 옮기지 않는다.
 
 ## Item Format
 
@@ -16,7 +16,7 @@
 
 ## Planned
 
-- [ ] T-001 제품 정책과 사용자 흐름 확정 -> verify: `PRODUCT.md` 승인 -> commit: feat: 제품 정책 확정
+- [ ] T-001 제품 정책과 사용자 흐름 확정 -> verify: `product/PRODUCT.md` 승인 -> commit: feat: 제품 정책 확정
 - [ ] T-002 프론트엔드 프로필 제안 및 승인 -> depends: T-001 -> verify: `PLAN.md` 승인 -> commit: feat: 프론트엔드 프로필 승인
 - [ ] T-003 [backend] JVM 버전과 Gradle toolchain 승인 -> depends: T-001 -> verify: `./gradlew test` -> commit: feat(be): JVM toolchain 설정
 - [ ] T-004 [design] Pencil 화면과 Implementation Notes 작성 -> depends: T-001 -> verify: 관련 Pen 화면 검토 -> commit: feat: Pencil 화면 작성

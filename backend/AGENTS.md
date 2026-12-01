@@ -6,7 +6,7 @@
 
 ## Required Reading
 
-변경 전 `../PRODUCT.md`, `../PLAN.md`, `../TASKS.md`와 관련 `../docs/reference-code/backend/**/[CONTEXT]_guidelines.md`를 읽는다.
+변경 전 `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`와 관련 `../docs/reference-code/backend/**/[CONTEXT]_guidelines.md`를 읽는다.
 
 ## Architecture
 
@@ -20,7 +20,7 @@
 
 ## Operations
 
-모든 API 예외는 `@RestControllerAdvice`에서 일관되게 변환한다. 운영 로그는 한국어 구조화 로그로 남기고 민감 정보와 PII를 기록하지 않는다. 현재 시각은 주입된 `Clock`을 사용한다. 입력과 외부 경계에서만 검증한다.
+모든 API 예외는 `@RestControllerAdvice`에서 일관되게 변환한다. 운영 로그는 구조화 로그로 남기고 민감 정보와 PII를 기록하지 않는다. 현재 시각은 주입된 `Clock`을 사용한다. 입력과 외부 경계에서만 검증한다.
 
 JVM 버전은 구현 전에 사용자에게 확인하고 `../PLAN.md`에 기록한다. `build.gradle.kts`의 `jvmVersion`, Docker의 build/runtime 이미지, GitHub Actions의 Java 버전을 함께 갱신한다. Gradle, Kotlin, Spring Boot의 호환성은 Context7 또는 공식 문서로 확인한다.
 
@@ -34,7 +34,7 @@ Spring Boot 백엔드가 있으면 운영 프로필 이름과 기본 활성 프�
 
 ## Service-specific Extensions
 
-API prefix, 인증, 도메인별 동시성, 데이터 보존과 공급자별 런타임 값은 `../PLAN.md`와 `../PRODUCT.md`를 따른다. Spring Security, 캐시, 메시징은 실제 요구가 승인되기 전 추가하지 않는다.
+API prefix, 인증, 도메인별 동시성, 데이터 보존과 공급자별 런타임 값은 `../PLAN.md`와 `../product/PRODUCT.md`를 따른다. Spring Security, 캐시, 메시징은 실제 요구가 승인되기 전 추가하지 않는다.
 
 ## Verification
 

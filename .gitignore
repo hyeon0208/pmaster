@@ -1,8 +1,10 @@
 .DS_Store
 .idea/
+.serena/
 .vscode/
 
 frontend/node_modules/
+/node_modules/
 frontend/dist/
 frontend/.env.local
 frontend/.env.*.local
@@ -18,3 +20,5 @@ infra/**/*.tfstate
 infra/**/*.tfstate.*
 infra/**/*.tfvars
 !infra/**/*.tfvars.example
+
+/.pmaster/
