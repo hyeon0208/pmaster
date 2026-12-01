@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Blocks pushes whose new commits contain secrets. CI runs the same check for pushes made with --no-verify.
+root="$(git rev-parse --show-toplevel)"
+zero=0000000000000000000000000000000000000000
+while read -r _ local_sha _ remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue
+  # New branch, or the remote moved to a commit we do not have (force-push): scan what no remote has yet.
+  if [ "$remote_sha" = "$zero" ] || ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then range="$local_sha --not --remotes"; else range="$remote_sha..$local_sha"; fi
+  "$root/scripts/check-secrets" range "$range" || exit 1
+done

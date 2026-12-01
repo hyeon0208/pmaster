@@ -1,0 +1,59 @@
+#!/usr/bin/env node
+// Compares each translation <name>.<lang>.md with its English base <name>.md:
+// same heading levels in the same order, and an `<!-- updated: YYYY-MM-DD -->` date not older than the base.
+// Usage: node scripts/check-docs.mjs [root]
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+
+const root = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, ".."));
+const BASES = ["README.md", "docs/how-it-works.md"];
+const LANG = /^[a-z]{2}(-[A-Z]{2})?$/;
+
+function headings(text) {
+  const out = [];
+  let fenced = false;
+  for (const line of text.split("\n")) {
+    if (/^(```|~~~)/.test(line)) fenced = !fenced;
+    const m = !fenced && /^(#{1,6})\s+(.*)$/.exec(line);
+    if (m) out.push({ level: m[1].length, text: line.trim() });
+  }
+  return out;
+}
+
+const updated = (text) => /<!--\s*updated:\s*(\d{4}-\d{2}-\d{2})\s*-->/.exec(text)?.[1];
+
+const errors = [];
+for (const base of BASES) {
+  const basePath = path.join(root, base);
+  if (!existsSync(basePath)) continue;
+  const dir = path.dirname(basePath);
+  const stem = path.basename(base, ".md");
+  const baseText = readFileSync(basePath, "utf8");
+  const baseHeads = headings(baseText);
+  const baseDate = updated(baseText);
+  const fix = `Make its headings match ${base} (same levels, same order), then set its <!-- updated: YYYY-MM-DD --> line.`;
+
+  for (const file of readdirSync(dir)) {
+    const m = new RegExp(`^${stem}\\.([^.]+)\\.md$`).exec(file);
+    if (!m || !LANG.test(m[1])) continue;
+    const rel = path.relative(root, path.join(dir, file));
+    const text = readFileSync(path.join(dir, file), "utf8");
+    const heads = headings(text);
+    const n = Math.max(heads.length, baseHeads.length);
+    for (let i = 0; i < n; i++) {
+      const a = baseHeads[i], b = heads[i];
+      if (a?.level === b?.level) continue;
+      const got = b ? `"${b.text}" (level ${b.level})` : "missing";
+      const want = a ? `level ${a.level} like "${a.text}"` : "no heading";
+      errors.push(`${rel}: heading ${i + 1} is ${got} but ${base} has ${want}. ${fix}`);
+      break;
+    }
+    const date = updated(text);
+    if (!date) errors.push(`${rel}: no <!-- updated: YYYY-MM-DD --> line. Add it under the title.`);
+    else if (baseDate && date < baseDate)
+      errors.push(`${rel}: updated ${date} is older than ${base} (${baseDate}). Bring the translation up to date, then set the date.`);
+  }
+}
+
+for (const e of errors) console.error(e);
+process.exit(errors.length ? 1 : 0);

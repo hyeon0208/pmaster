@@ -6,13 +6,21 @@
 
 ## Required Reading
 
-UI 변경 전 `../PRODUCT.md`, `../PLAN.md`, `../TASKS.md`, `../design/<service-slug>.pen`의 관련 화면과 Notes, 그리고 관련 `../docs/reference-code/frontend/**/[CONTEXT]_guidelines.md`를 읽는다.
+UI 변경 전 `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`, `../design/<service-slug>.pen`의 관련 화면과 Notes, 그리고 관련 `../docs/reference-code/frontend/**/[CONTEXT]_guidelines.md`를 읽는다.
 
 ## Architecture
 
-기본 의존 방향은 `app -> pages -> features -> platform/shared`다. `shared`와 `platform`은 상위 계층을 import하지 않고, feature 내부 파일을 다른 feature에서 deep import하지 않는다.
-
 서버 상태는 선택된 서버 상태 도구로, 화면 내부 선택 상태는 로컬 상태로 관리한다. 전역 상태는 여러 화면에서 실제로 공유될 때만 추가한다. API 호출과 오류 정규화는 공통 API 경계에 둔다.
+
+## Enforced Rules
+
+| 규칙 | 강제 수단 | 위치 |
+|---|---|---|
+| 의존 방향 `app -> pages -> features -> platform -> shared`, 다른 feature는 `index.ts`로만 import | `boundaries/dependencies`, `npm run lint` | `eslint.rules.js` |
+| TODO·FIXME 주석을 남기지 않는다 | `no-warning-comments`, `npm run lint` | `eslint.rules.js` |
+| API 타입은 `backend/openapi.json`에서 생성한 것과 같아야 한다 | `npm run check:api` | `src/shared/api/schema.d.ts` |
+
+규칙 테스트는 `eslint-rules.test.ts`가 `eslint-fixtures/`로 확인한다.
 
 ## Design and Accessibility
 

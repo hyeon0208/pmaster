@@ -1,9 +1,17 @@
 .DS_Store
 .idea/
+.serena/
 .vscode/
 
 frontend/node_modules/
+examples/*/frontend/node_modules/
+/node_modules/
 frontend/dist/
+examples/*/frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+examples/*/frontend/test-results/
+examples/*/frontend/playwright-report/
 frontend/.env.local
 frontend/.env.*.local
 
@@ -11,6 +19,8 @@ frontend/.env.*.local
 
 backend/.gradle/
 backend/build/
+examples/*/backend/.gradle/
+examples/*/backend/build/
 backend/.env.local
 
 infra/**/.terraform/
@@ -18,3 +28,6 @@ infra/**/*.tfstate
 infra/**/*.tfstate.*
 infra/**/*.tfvars
 !infra/**/*.tfvars.example
+
+# verify evidence and state, at the repo root and in --root projects
+.pmaster/

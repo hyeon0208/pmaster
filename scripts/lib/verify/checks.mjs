@@ -1,0 +1,100 @@
+// Base checks built by the checks feature. Locally only the changed folders run; --all (CI) runs everything.
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { hasCommand, runWithRetry } from "./run.mjs";
+
+const SCRIPTS_DIR = path.join(import.meta.dirname, "..", "..");
+
+function readPackage(dir) {
+  try {
+    return JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8"));
+  } catch {
+    return { __invalid: true };
+  }
+}
+const rootScripts = (root) => readPackage(root).scripts ?? {};
+
+// A package with dependencies but no node_modules cannot run its scripts yet.
+function needsInstall(dir) {
+  const pkg = readPackage(dir);
+  const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).length;
+  return deps > 0 && !existsSync(path.join(dir, "node_modules"));
+}
+
+function tfDirs(root) {
+  const dirs = new Set();
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (e.name === ".terraform" || e.name === "node_modules" || e.name === ".git" || e.name === ".pmaster") continue;
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith(".tf")) dirs.add(dir);
+    }
+  };
+  walk(root);
+  return [...dirs];
+}
+
+// changed: paths relative to the target root. Returns the checks to run.
+export function selectChecks({ root, changed, all, mergeBase, head }) {
+  const has = (dir) => existsSync(path.join(root, dir));
+  const backendChanged = all || changed.some((f) => f.startsWith("backend/"));
+  const frontendChanged = all || changed.some((f) => f.startsWith("frontend/"));
+  const otherChanged = all || changed.some((f) => !f.startsWith("backend/") && !f.startsWith("frontend/"));
+  const tfChanged = all || changed.some((f) => f.endsWith(".tf"));
+  const checks = [];
+
+  if (backendChanged && has("backend/gradlew")) {
+    checks.push({ name: "backend-test", cwd: "backend", cmd: "./gradlew test --no-daemon", needs: ["java"] });
+  }
+  if (frontendChanged && has("frontend/package.json")) {
+    checks.push({ name: "frontend-check", cwd: "frontend", cmd: "npm run check", needs: ["npm"], nodeModules: "frontend" });
+  } else if (backendChanged && has("frontend/package.json")) {
+    // API contract: a backend change can make the generated frontend types stale.
+    checks.push({ name: "frontend-check-api", cwd: "frontend", cmd: "npm run check:api", needs: ["npm"], nodeModules: "frontend" });
+  }
+  if (otherChanged) {
+    if (existsSync(path.join(root, "package.json")) && readPackage(root).__invalid) {
+      // Unreadable scripts must not silently skip the root checks.
+      checks.push({ name: "root-package-json", cwd: ".", cmd: "node -e \"JSON.parse(require('fs').readFileSync('package.json','utf8'))\"", needs: ["node"] });
+    }
+    const scripts = rootScripts(root);
+    for (const s of ["test:scripts", "check:config", "check:docs"]) {
+      if (scripts[s]) checks.push({ name: `root-${s.replace(":", "-")}`, cwd: ".", cmd: `npm run ${s}`, needs: ["npm"], nodeModules: "." });
+    }
+  }
+  if (tfChanged) {
+    for (const dir of tfDirs(root)) {
+      const rel = path.relative(root, dir) || ".";
+      checks.push({
+        name: `terraform-${rel.replaceAll("/", "-")}`,
+        cwd: rel,
+        cmd: "terraform fmt -check && terraform init -backend=false -input=false && terraform validate",
+        needs: ["terraform"],
+      });
+    }
+  }
+  if (mergeBase !== head) {
+    checks.push({
+      name: "secrets",
+      cwd: ".",
+      cmd: `"${path.join(SCRIPTS_DIR, "check-secrets")}" range ${mergeBase}..HEAD`,
+      needs: ["gitleaks"],
+    });
+  }
+  return checks;
+}
+
+export function runCheck(check, root, logPath) {
+  const missing = check.needs.filter((n) => !hasCommand(n));
+  const base = { name: check.name, command: `cd ${check.cwd} && ${check.cmd}`, log: logPath };
+  if (missing.length) {
+    return { ...base, status: "inconclusive", reason: `missing ${missing.join(", ")}. Run scripts/doctor for install steps.` };
+  }
+  if (check.nodeModules && needsInstall(path.join(root, check.nodeModules))) {
+    return { ...base, status: "inconclusive", reason: `no node_modules in ${check.nodeModules}. Run npm ci there.` };
+  }
+  const r = runWithRetry(check.cmd, path.join(root, check.cwd), logPath, 1200);
+  const reason = r.status === "inconclusive" ? "a tool is missing or the wrong version. Run scripts/doctor." : undefined;
+  return { ...base, status: r.status, exitCode: r.exitCode, attempts: r.attempts, output: r.output, reason };
+}

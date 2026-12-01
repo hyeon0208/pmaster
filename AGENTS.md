@@ -2,15 +2,15 @@
 
 ## Sources of Truth
 
-작업 우선순위는 이 문서, 가장 가까운 패키지 `AGENTS.md`, `PRODUCT.md`, `PLAN.md`, `TASKS.md`, 해당 구현 레퍼런스, 기존 코드 순서다. 규칙이 충돌하면 구현하지 말고 차이를 명시한다.
+작업 우선순위는 이 문서, 가장 가까운 패키지 `AGENTS.md`, `product/PRODUCT.md`, `PLAN.md`, `TASKS.md`, 해당 구현 레퍼런스, 기존 코드 순서다. 규칙이 충돌하면 구현하지 말고 차이를 명시한다.
 
-`PRODUCT.md`는 제품 정책의 기준이다. `PLAN.md`는 서비스별 기술·플랫폼·배포 결정을 기록한다. 제품 정책을 코드, 지침, 작업 목록에 중복하지 않는다.
+`product/PRODUCT.md`는 제품 정책의 기준이다. `PLAN.md`는 서비스별 기술·플랫폼·배포 결정을 기록한다. 제품 정책을 코드, 지침, 작업 목록에 중복하지 않는다.
 
 ## Project Initialization
 
 새 서비스를 초기화할 때는 파일을 만들기 전에 누락된 결정 전체를 목록화하고 PLAN 모드에서 확인한다. 최소 확인 항목은 서비스 식별자·JVM, 제품/기획/정책 문서의 위치 또는 내용, 프론트엔드, 디자인, 인프라·배포, 인증·외부 연동, 배포 플랫폼, Spring Boot 환경 프로필이다.
 
-사용자 답변으로 `PRODUCT.md`, `PLAN.md`, `TASKS.md` 초안을 작성한 뒤, 배포 플랫폼에 맞춰 정책과 기획을 최종 검토한다. 웹은 반응형·브라우저 권한·접근성, 앱은 스토어 정책·딥링크·권한·네트워크 상태, 앱인토스는 SDK·심사·화면·인증 제약을 확인한다. 부족하거나 부적합한 점은 정책·기획·작업 목록의 수정안으로 제안하고 승인 후에만 구조를 생성한다.
+사용자 답변으로 `product/PRODUCT.md`, `PLAN.md`, `TASKS.md` 초안을 작성한 뒤, 배포 플랫폼에 맞춰 정책과 기획을 최종 검토한다. 웹은 반응형·브라우저 권한·접근성, 앱은 스토어 정책·딥링크·권한·네트워크 상태, 앱인토스는 SDK·심사·화면·인증 제약을 확인한다. 부족하거나 부적합한 점은 정책·기획·작업 목록의 수정안으로 제안하고 승인 후에만 구조를 생성한다.
 
 확정된 정책은 `TASKS.md`에서 기능 단위로 `design` → `backend` → `frontend` 순서로 나눈다. 각 항목에는 범위, 선행 조건, 검증 방법을 적고 안정적인 작업 번호를 유지한다. 화면이 없는 내부 기능도 디자인 영향이 없음을 명시한 뒤 백엔드 작업으로 진행한다. 구현은 반드시 이 순서를 따르며, 프론트엔드는 완성된 디자인과 백엔드 API 계약을 기준으로 화면과 API 연동을 동기화한다.
 
@@ -21,12 +21,12 @@
 * 프레임워크·SDK·클라우드 API처럼 버전 의존적인 구현은 Context7 또는 공식 문서로 확인한다.
 * JVM 버전은 `PLAN.md`에서 승인한다. Gradle toolchain, Docker 이미지, GitHub Actions Java 버전은 항상 같은 JVM 버전으로 맞춘다.
 * 작업 시작과 완료 시 `TASKS.md`를 갱신한다.
-* 사용자 문서와 운영 로그는 한국어로 작성한다. 코드 식별자와 API 필드는 영어로 작성한다.
+* 코드 식별자와 API 필드는 영어로 작성한다.
 * 작업과 검증은 하나의 기능 단위로 끝낸다. 작업 목록에는 항목별 커밋 메시지를 함께 제안한다. 커밋이 허용된 경우에만 완료한 작업 묶음을 커밋하며, 프론트엔드 기능은 `feat(fe): <기능>`, 백엔드 기능은 `feat(be): <기능>`, 디자인·공통 프로젝트 변경은 `feat: <변경>` 형식을 사용한다. 사용자가 특정 작업 번호까지 연속 구현과 커밋을 허용하면 `TASKS.md` 순서대로 각 묶음을 검증·커밋한 뒤 다음 항목으로 진행한다.
 
 ## Design Synchronization
 
-UI 구현 전 `design/<service-slug>.pen`의 관련 화면과 `Implementation Notes`를 확인한다. 화면 정책이나 사용자 흐름이 바뀌면 Pen 영향과 `PRODUCT.md` 영향을 함께 확인한다. 화면에 영향을 주지 않는 내부 변경은 Pen을 수정하지 않는다.
+UI 구현 전 `design/<service-slug>.pen`의 관련 화면과 `Implementation Notes`를 확인한다. 화면 정책이나 사용자 흐름이 바뀌면 Pen 영향과 `product/PRODUCT.md` 영향을 함께 확인한다. 화면에 영향을 주지 않는 내부 변경은 Pen을 수정하지 않는다.
 
 화면 프레임에는 사용자에게 보이는 시각 요소만 둔다. UX 정책, 상태, 애니메이션, 구현 제약은 Pen의 `Implementation Notes` 페이지에만 둔다.
 
@@ -34,6 +34,20 @@ UI 구현 전 `design/<service-slug>.pen`의 관련 화면과 `Implementation No
 
 구현 전 관련 `docs/reference-code/**/[CONTEXT]_guidelines.md`를 읽고 같은 패턴을 사용한다. `[IGNORE]_deprecated.md`의 코드는 새 코드에 사용하지 않는다. 실제 프로젝트의 안정된 패턴이 레퍼런스와 다르면 실제 코드를 우선하고, 의도적으로 표준을 바꾸는 변경에서 레퍼런스도 함께 갱신한다.
 
+## Enforced Rules
+
+| 규칙 | 강제 수단 | 위치 |
+|---|---|---|
+| 비밀값을 커밋하지 않는다 | gitleaks: 커밋 전·push 전 git hook과 CI | `scripts/check-secrets`, `.githooks/`, `.github/workflows/ci.yml` |
+| git hook을 켠다 | `scripts/doctor`가 `core.hooksPath` 확인 | `scripts/doctor` |
+| 번역 문서는 영어판과 제목 구조·갱신일을 맞춘다 | `npm run check:docs` | `scripts/check-docs.mjs` |
+| 완료 판정은 `scripts/verify`가 한다(VERIFIED만 완료) | `scripts/verify`, CI job `verify` | `scripts/lib/verify/`, `.github/workflows/ci.yml` |
+| `acceptance.json`에는 기준만 둔다(`passes` 같은 결과 필드 금지, 항목 3~10개) | `scripts/verify` 스키마 검사 | `scripts/lib/verify/acceptance.mjs` |
+| 새 acceptance 항목은 기준·실패 테스트 커밋 뒤 구현 커밋 | `scripts/verify` red 확인 | `scripts/lib/verify/red.mjs` |
+| 기본 브랜치 merge-base 대비 테스트를 줄이거나 skip하지 않는다 | `scripts/verify` 테스트 수 비교 | `scripts/lib/verify/test-count.mjs` |
+| `TASKS.md` 항목마다 verify 필드를 둔다 | `scripts/verify` | `scripts/lib/verify/tasks.mjs` |
+| In Progress 작업이 있으면 VERIFIED 전에 끝내지 않는다 | Claude Code Stop hook(`maxIterations`번 막은 뒤 허용, progress.md 기록) | `.claude/settings.json`, `scripts/lib/stop-hook.mjs` |
+
 ## Verification and Report
 
-변경 범위에 맞는 최소 검증을 실행하고 실행하지 않은 검증을 통과했다고 작성하지 않는다. 완료 보고에는 수정 내용, 파일, 검증, 참고 문서·MCP, 남은 위험을 짧게 적는다.
+변경 범위에 맞는 최소 검증을 실행하고 실행하지 않은 검증을 통과했다고 작성하지 않는다. 작업을 끝내기 전에 `scripts/verify`(다른 프로젝트 폴더는 `--root <경로>`)를 실행하고, VERIFIED가 아니면 완료라고 보고하지 않는다. INCONCLUSIVE는 `scripts/doctor` 출력과 함께 사람에게 알린다. 기능 작업은 `.claude/skills/verify`의 순서(기준·실패 테스트 커밋 → 구현 커밋, 증거 수집, `progress.md` 기록)를 따른다. 완료 보고에는 수정 내용, 파일, 검증, 참고 문서·MCP, 남은 위험을 짧게 적는다.

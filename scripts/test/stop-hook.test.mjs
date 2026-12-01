@@ -1,0 +1,75 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { commit, fakeBin, tempProject, write } from "./verify-helpers.mjs";
+
+const TASKS = (line) => `# Tasks\n\n## Planned\n\n## In Progress\n\n${line}\n\n## Completed\n`;
+const failingDocs = JSON.stringify({ scripts: { "check:docs": "echo 'heading mismatch' && exit 1" } });
+
+function hook(dir, payload) {
+  const r = spawnSync("node", [path.join(dir, "scripts/lib/stop-hook.mjs")], {
+    input: JSON.stringify({ session_id: "s1", hook_event_name: "Stop", ...payload }),
+    encoding: "utf8",
+    env: { ...process.env, CLAUDE_PROJECT_DIR: dir, PATH: fakeBin(), CI: "", GITHUB_BASE_REF: "", GITHUB_STEP_SUMMARY: "" },
+  });
+  return { ...r, json: r.stdout ? JSON.parse(r.stdout) : null };
+}
+
+function failingProject(taskLine) {
+  const dir = tempProject({ "workflow.config.json": JSON.stringify({ maxIterations: 3 }), "product/features/demo/progress.md": "# progress\n" });
+  commit(dir, { "package.json": failingDocs, "TASKS.md": TASKS(taskLine) });
+  return dir;
+}
+
+test("no In Progress task: allows the stop without running verify", () => {
+  const dir = tempProject();
+  commit(dir, { "package.json": failingDocs, "TASKS.md": TASKS("") });
+  const r = hook(dir, { stop_hook_active: false });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, "");
+  assert.equal(existsSync(path.join(dir, ".pmaster/evidence")), false);
+});
+
+test("verify fails: blocks 3 times, then allows and records the stop in progress.md", () => {
+  const dir = failingProject("- [ ] T-001 demo -> verify: scripts/verify -> feature: demo");
+  const first = hook(dir, { stop_hook_active: false });
+  assert.equal(first.json.decision, "block");
+  assert.match(first.json.reason, /NOT VERIFIED \(stop blocked 1\/3\)[\s\S]*root-check-docs/);
+  assert.match(hook(dir, { stop_hook_active: true }).json.reason, /blocked 2\/3/);
+  assert.match(hook(dir, { stop_hook_active: true }).json.reason, /blocked 3\/3/);
+  const fourth = hook(dir, { stop_hook_active: true });
+  assert.equal(fourth.status, 0);
+  assert.equal(fourth.stdout, "");
+  assert.match(readFileSync(path.join(dir, "product/features/demo/progress.md"), "utf8"),
+    /stop-hook: allowed stop after 3 blocks, verdict NOT VERIFIED, cause: .*check root-check-docs/);
+});
+
+test("a stop not caused by the hook starts the count again", () => {
+  const dir = failingProject("- [ ] T-001 demo -> verify: scripts/verify -> feature: demo");
+  hook(dir, { stop_hook_active: false });
+  hook(dir, { stop_hook_active: true });
+  assert.match(hook(dir, { stop_hook_active: false }).json.reason, /blocked 1\/3/);
+});
+
+test("verify passes: allows the stop", () => {
+  const dir = tempProject();
+  commit(dir, { "TASKS.md": TASKS("- [ ] T-001 demo -> verify: scripts/verify") });
+  const r = hook(dir, { stop_hook_active: false });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "");
+});
+
+test("task without a feature: the escape-hatch record goes to .pmaster/state/stop-hook.log", () => {
+  const dir = failingProject("- [ ] T-001 docs -> verify: scripts/verify");
+  write(dir, "workflow.config.json", JSON.stringify({ maxIterations: 1 }));
+  assert.equal(hook(dir, { stop_hook_active: false }).json.decision, "block");
+  assert.equal(hook(dir, { stop_hook_active: true }).stdout, "");
+  assert.match(readFileSync(path.join(dir, ".pmaster/state/stop-hook.log"), "utf8"), /allowed stop after 1 blocks/);
+});
+
+test("a ticked task still under In Progress is checked, not skipped", () => {
+  const dir = failingProject("- [x] T-001 demo -> verify: scripts/verify -> feature: demo");
+  assert.equal(hook(dir, { stop_hook_active: false }).json.decision, "block");
+});

@@ -1,5 +1,5 @@
 spring:
   datasource:
-    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/project_temp}
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/app}
     username: ${DATABASE_USERNAME:postgres}
     password: ${DATABASE_PASSWORD:postgres}

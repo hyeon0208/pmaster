@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "workflow.schema.json",
+  "title": "pmaster workflow.config.json",
+  "description": "Add a key here and in docs/configuration.md together.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "maxIterations": {
+      "description": "How many times in a row the Stop hook may block a stop on a failed verify before it lets the agent stop and records why. Owner: verify-loop.",
+      "type": "integer",
+      "minimum": 1,
+      "default": 3
+    }
+  }
+}

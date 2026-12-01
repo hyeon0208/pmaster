@@ -16,4 +16,4 @@ abstract class BaseEntity {
 }
 ```
 
-예외는 `GlobalExceptionHandler`에서 한 번만 HTTP 응답으로 변환한다. 운영 로그는 한국어 구조화 로그로 남기고 민감 정보를 기록하지 않는다.
+예외는 `GlobalExceptionHandler`에서 한 번만 HTTP 응답으로 변환한다. 운영 로그는 구조화 로그로 남기고 민감 정보를 기록하지 않는다.

@@ -42,9 +42,20 @@ dependencies {
     testImplementation("io.kotest:kotest-assertions-core:6.1.1")
     testImplementation("io.kotest:kotest-extensions-spring:6.1.1")
     testImplementation("io.mockk:mockk:1.14.7")
+    testImplementation("com.lemonappdev:konsist:0.18.1")
     testRuntimeOnly("com.h2database:h2")
 }
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // Architecture tests read source text, so comment-only edits must rerun them.
+    inputs.dir("src/main/kotlin")
+    inputs.dir("src/test/fixtures")
+    inputs.files("openapi.json")
+    systemProperty("updateOpenApi", project.hasProperty("updateOpenApi").toString())
+    // Print assertion messages (they include how to fix) in the console.
+    testLogging {
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        events("failed")
+    }
 }

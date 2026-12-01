@@ -1,1 +1,1 @@
-rootProject.name = "project-temp-backend"
+rootProject.name = "app-backend"
