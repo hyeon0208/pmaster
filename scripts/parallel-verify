@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Runs scripts/verify for one worktree with its own ports and container name, so two runs can go at the same time.
+# Usage: scripts/parallel-verify <root> [verify args]
+# PARALLEL_VERIFY_ENV_ONLY=1 prints the chosen values without running verify (used by tests).
+set -u
+here="$(cd "$(dirname "$0")" && pwd)"
+ROOT="${1:?usage: scripts/parallel-verify <root> [verify args]}"
+shift
+abs="$(cd "$ROOT" && pwd)"
+key="$(printf '%s' "$abs" | shasum | cut -c1-8)"
+n=$((16#$key))
+
+# A port is free when nothing is listening on it. Probing and binding are not atomic, so a rare race remains (see plan).
+free() { ! nc -z 127.0.0.1 "$1" 2>/dev/null; }
+pick() { local p=$1; while ! free "$p"; do p=$((p + 1)); done; echo "$p"; }
+
+PGPORT="$(pick $((20000 + n % 20000)))"
+APP_PORT="$(pick $((PGPORT + 1)))"
+PMX_NAME_SUFFIX="$key"
+export PGPORT APP_PORT PMX_NAME_SUFFIX
+
+if [ "${PARALLEL_VERIFY_ENV_ONLY:-}" = 1 ]; then
+  echo "PGPORT=$PGPORT APP_PORT=$APP_PORT PMX_NAME_SUFFIX=$PMX_NAME_SUFFIX"
+  exit 0
+fi
+exec "$here/verify" --root "$abs" "$@"

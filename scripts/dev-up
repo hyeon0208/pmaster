@@ -14,7 +14,7 @@ while [ $# -gt 0 ]; do
 done
 PGPORT="${PGPORT:-5432}"
 APP_PORT="${APP_PORT:-8080}"
-NAME="pmx-$(basename "$ROOT")-pg"
+NAME="pmx-$(basename "$ROOT")${PMX_NAME_SUFFIX:+-$PMX_NAME_SUFFIX}-pg"  # suffix set by scripts/parallel-verify
 STATE="$ROOT/.pmaster/state/dev-up"
 IMAGE="postgres:18-alpine"
 
