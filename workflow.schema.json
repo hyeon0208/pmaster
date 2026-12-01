@@ -6,12 +6,61 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
-    "$schema": { "type": "string" },
+    "$schema": {
+      "type": "string"
+    },
     "maxIterations": {
       "description": "How many times in a row the Stop hook may block a stop on a failed verify before it lets the agent stop and records why. Owner: verify-loop.",
       "type": "integer",
       "minimum": 1,
       "default": 3
+    },
+    "maxSameFailure": {
+      "description": "How many times the same failure signature (check or acceptance id plus first error line, numbers removed) may repeat before the agent stops and records the attempts. Owner: agent-flow.",
+      "type": "integer",
+      "minimum": 1,
+      "default": 3
+    },
+    "branchStrategy": {
+      "description": "main: merge to main after verify. gitflow: feature branches go to dev through PRs. Owner: agent-flow.",
+      "type": "string",
+      "enum": [
+        "main",
+        "gitflow"
+      ],
+      "default": "main"
+    },
+    "mainAutoCommit": {
+      "description": "Commit automatically after VERIFIED. false: print the commit message and wait for approval. Owner: agent-flow.",
+      "type": "boolean",
+      "default": false
+    },
+    "autoPush": {
+      "description": "Push feature branches after commit. Owner: agent-flow.",
+      "type": "boolean",
+      "default": false
+    },
+    "design": {
+      "description": "Design step before a screen feature: ai (HTML page the agent writes) or none. pen is Not now. Owner: agent-flow.",
+      "type": "string",
+      "enum": [
+        "ai",
+        "none"
+      ],
+      "default": "ai"
+    },
+    "stack": {
+      "description": "Stack names used to pick the reference folder (docs/reference-code/<area>/<stack>). Must match the build files. Owner: agent-flow.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "backend": {
+          "type": "string"
+        },
+        "frontend": {
+          "type": "string"
+        }
+      }
     }
   }
 }

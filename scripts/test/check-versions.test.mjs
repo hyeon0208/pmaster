@@ -54,7 +54,8 @@ test("a newer React minor than the baseline fails with how to fix it", () => {
   const r = check({ "frontend/package.json": JSON.stringify({ dependencies: { react: "^19.3.1" }, devDependencies: { vite: "^8.2.0" } }) });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /frontend\/package\.json declares React 19\.3 but docs\/reference-code\/frontend\/react-vite says React 19\.2/);
-  assert.match(r.stderr, /update its baseline line|revert the version/);
+  assert.match(r.stderr, /Fix the build file to the baseline version/);
+  assert.match(r.stderr, /get human approval first/);
 });
 
 test("a patch-only difference passes", () => {
@@ -152,4 +153,15 @@ test("range forms that cannot be reduced to one major.minor fail with a message"
     assert.equal(r.status, 1, react);
     assert.match(r.stderr, /is not a single major\.minor/, react);
   }
+});
+
+test("workflow.config.json stack that differs from the build file fails", () => {
+  const r = check({ "workflow.config.json": JSON.stringify({ stack: { frontend: "nextjs" } }) });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /workflow\.config\.json says stack\.frontend "nextjs" but frontend\/package\.json is frontend\/react-vite/);
+});
+
+test("workflow.config.json stack that matches passes", () => {
+  const r = check({ "workflow.config.json": JSON.stringify({ stack: { backend: "spring-boot", frontend: "react-vite" } }) });
+  assert.equal(r.status, 0, r.stderr);
 });

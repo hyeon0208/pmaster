@@ -59,6 +59,8 @@ if (has("templates")) {
   }
 }
 
+const config = has("workflow.config.json") ? JSON.parse(read("workflow.config.json")) : {};
+
 for (const pair of pairs) {
   let declared;
   if (pair.file.endsWith(".kts")) declared = gradleVersions(pair.file);
@@ -67,6 +69,12 @@ for (const pair of pairs) {
     if (!r) continue;
     pair.stack ??= r.stack;
     declared = Object.fromEntries(Object.entries(NPM_NAME).map(([name, pkg]) => [name, r.deps[pkg]]));
+  }
+  const [area, stackName] = pair.stack.split("/");
+  const configured = config.stack?.[area];
+  if (configured && configured !== stackName) {
+    errors.push(`workflow.config.json says stack.${area} "${configured}" but ${pair.file} is ${pair.stack}. Make them match.`);
+    continue;
   }
   const refDir = `${REF}/${pair.stack}`;
   const guideRel = `${refDir}/[CONTEXT]_guidelines.md`;
@@ -101,7 +109,7 @@ for (const pair of pairs) {
     const got = name === "Java" ? /\d+/.exec(raw)[0] : `${v[1]}.${v[2]}`;
     const wantCut = name === "Java" ? want[0] : `${want[0]}.${want[1] ?? "0"}`;
     if (got !== wantCut) {
-      errors.push(`${pair.file} declares ${name} ${got} but ${refDir} says ${name} ${wantCut}. Check that the reference still holds for the new version and update its baseline line (it shows in the diff and CI summary), or revert the version.`);
+      errors.push(`${pair.file} declares ${name} ${got} but ${refDir} says ${name} ${wantCut}. Fix the build file to the baseline version. To raise the baseline, get human approval first (new library or cost decision), then update the baseline line.`);
     }
   }
 }

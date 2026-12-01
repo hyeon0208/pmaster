@@ -1,6 +1,6 @@
 // scripts/verify entry point. Verdict: VERIFIED 0, NOT VERIFIED 1, INCONCLUSIVE 2.
 // Any failure makes NOT VERIFIED (fixable problems first); tool problems and flaky passes alone make INCONCLUSIVE.
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { changedFiles, git, resolveBase } from "./git.mjs";
@@ -30,7 +30,10 @@ if (!existsSync(root) || !topRes.ok) {
 }
 const top = topRes.out;
 const rootRel = path.relative(top, root).split(path.sep).join("/");
-const { base, mergeBase, head } = resolveBase(top);
+const workflowConfig = existsSync(path.join(root, "workflow.config.json"))
+  ? JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8"))
+  : {};
+const { base, mergeBase, head } = resolveBase(top, workflowConfig.branchStrategy);
 const prefix = rootRel ? `${rootRel}/` : "";
 const changed = changedFiles(top, mergeBase)
   .filter((f) => f.startsWith(prefix))
