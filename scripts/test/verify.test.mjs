@@ -1,0 +1,102 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { chmodSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { commit, fakeBin, lastResult, tempProject, verify, write } from "./verify-helpers.mjs";
+
+test("all base checks pass: VERIFIED, exit 0, result.json and last-verified written", () => {
+  const dir = tempProject();
+  commit(dir, { "docs/a.md": "a\n" });
+  const r = verify(dir);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /verify: VERIFIED/);
+  const res = lastResult(dir);
+  assert.equal(res.verdict, "VERIFIED");
+  assert.deepEqual(res.checks.map((c) => c.name), ["root-test-scripts", "root-check-config", "root-check-docs", "secrets"]);
+  assert.ok(existsSync(path.join(dir, ".pmaster/state/last-verified.json")));
+});
+
+test("a failing check: NOT VERIFIED, exit 1, log tail in the output", () => {
+  const dir = tempProject();
+  commit(dir, { "package.json": JSON.stringify({ scripts: { "check:docs": "echo 'heading 3 is wrong' && exit 1" } }) });
+  const r = verify(dir);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /fail\s+check root-check-docs/);
+  assert.match(r.stdout, /\| heading 3 is wrong/);
+});
+
+test("fails once then passes on rerun: INCONCLUSIVE (flaky), exit 2", () => {
+  const dir = tempProject();
+  const flaky = `node -e "const f='.flaky';const fs=require('fs');if(fs.existsSync(f))process.exit(0);fs.writeFileSync(f,'');process.exit(1)"`;
+  commit(dir, { "package.json": JSON.stringify({ scripts: { "test:scripts": flaky } }) });
+  const r = verify(dir);
+  assert.equal(r.status, 2, r.stdout);
+  assert.match(r.stdout, /flaky\s+check root-test-scripts/);
+  assert.equal(lastResult(dir).checks[0].attempts, 2);
+});
+
+test("terraform file changed without terraform installed: INCONCLUSIVE with doctor hint", () => {
+  const dir = tempProject();
+  commit(dir, { "infra/main.tf": 'terraform {}\n' });
+  const r = verify(dir);
+  assert.equal(r.status, 2, r.stdout);
+  assert.match(r.stdout, /inconclusive\s+check terraform-infra: missing terraform\. Run scripts\/doctor/);
+});
+
+test("backend-only change runs the backend test and the frontend API type check, not the full frontend check", () => {
+  const dir = tempProject({
+    "backend/gradlew": "#!/bin/sh\nexit 0\n",
+    "frontend/package.json": JSON.stringify({ scripts: { check: "exit 1", "check:api": "exit 0" } }),
+  });
+  chmodSync(path.join(dir, "backend/gradlew"), 0o755);
+  commit(dir, { "backend/src/main/A.kt": "class A\n" });
+  const r = verify(dir);
+  assert.equal(r.status, 0, r.stdout);
+  assert.deepEqual(lastResult(dir).checks.map((c) => c.name), ["backend-test", "frontend-check-api", "secrets"]);
+});
+
+test("--all runs every check even without changes", () => {
+  const dir = tempProject({ "frontend/package.json": JSON.stringify({ scripts: { check: "exit 0" } }) });
+  const r = verify(dir, "--all");
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /merge-base is HEAD/);
+  assert.deepEqual(lastResult(dir).checks.map((c) => c.name), ["frontend-check", "root-test-scripts", "root-check-config", "root-check-docs"]);
+});
+
+test("a package with dependencies but no node_modules is INCONCLUSIVE, not a failure", () => {
+  const dir = tempProject();
+  commit(dir, { "package.json": JSON.stringify({ scripts: { "check:docs": "exit 0" }, devDependencies: { ajv: "8.20.0" } }) });
+  const r = verify(dir);
+  assert.equal(r.status, 2, r.stdout);
+  assert.match(r.stdout, /no node_modules in \.\. Run npm ci there/);
+});
+
+test("CI summary lists the verdict and acceptance.json changes", () => {
+  const dir = tempProject();
+  commit(dir, { "docs/a.md": "a\n" });
+  const summary = path.join(mkdtempSync(path.join(tmpdir(), "pmx-sum-")), "summary.md");
+  const r = verify(dir, "", { GITHUB_STEP_SUMMARY: summary });
+  assert.equal(r.status, 0, r.stdout);
+  const md = readFileSync(summary, "utf8");
+  assert.match(md, /## verify \(\.\): VERIFIED/);
+  assert.match(md, /### acceptance.json changes\n\nnone/);
+});
+
+test("TASKS.md task without a verify field fails", () => {
+  const dir = tempProject();
+  commit(dir, { "TASKS.md": "# Tasks\n\n## Planned\n\n- [ ] T-001 do it -> verify: npm test\n- [ ] T-002 no check here\n" });
+  const r = verify(dir);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /T-002 in TASKS.md has no verify field/);
+});
+
+test("--root checks a project in a subfolder and keeps evidence there", () => {
+  const dir = tempProject();
+  commit(dir, { "examples/demo/package.json": JSON.stringify({ scripts: { "check:docs": "exit 1" } }) });
+  write(dir, "unrelated.txt", "x");
+  const r = verify(dir, "--root examples/demo", { PATH: fakeBin() });
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /root examples\/demo/);
+  assert.equal(lastResult(dir, "examples/demo").verdict, "NOT VERIFIED");
+});

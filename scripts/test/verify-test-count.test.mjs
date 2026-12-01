@@ -1,0 +1,56 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, rmSync } from "node:fs";
+import path from "node:path";
+import { isTestFile, measure } from "../lib/verify/test-count.mjs";
+import { commit, tempProject, verify, write } from "./verify-helpers.mjs";
+
+// Samples live in a fixture file: written here as strings, their skip markers would be counted in this repo.
+const S = JSON.parse(readFileSync(path.join(import.meta.dirname, "fixtures", "test-count-samples.json"), "utf8"));
+const KT = S.kotlin.file;
+
+test("Kotest BehaviorSpec: counts Then, not .then( calls; x-prefix, enabled = false, ! and @Disabled count as skips", () => {
+  assert.deepEqual(measure(KT, S.kotlin.twoThens), { tests: 2, skips: 0 });
+  assert.deepEqual(measure(KT, S.kotlin.oneDisabled), { tests: 1, skips: 1 });
+  assert.equal(measure(KT, S.kotlin.enabledFalse).skips, 1);
+  assert.equal(measure(KT, S.kotlin.bang).skips, 1);
+  assert.equal(measure(KT, S.kotlin.junitDisabled).skips, 1);
+});
+
+test("vitest and node:test: it/test counted, skip markers counted separately", () => {
+  const f = "frontend/src/a.test.tsx";
+  assert.deepEqual(measure(f, S.js.plain), { tests: 2, skips: 0 });
+  assert.deepEqual(measure(f, S.js.skipped), { tests: 0, skips: 3 });
+  assert.equal(measure("scripts/test/x.test.mjs", S.js.nodeSkip).skips, 1);
+});
+
+test("fixture and node_modules folders are not test files", () => {
+  assert.equal(isTestFile("frontend/eslint-fixtures/todo/bad.test.ts"), false);
+  assert.equal(isTestFile("backend/src/test/fixtures/x/Bad.kt"), false);
+  assert.equal(isTestFile("frontend/node_modules/x/a.test.js"), false);
+  assert.equal(isTestFile("backend/src/test/kotlin/A.kt"), true);
+});
+
+test("deleting a test against the merge-base fails verify and names the file", () => {
+  const dir = tempProject({ [KT]: S.kotlin.twoThens });
+  commit(dir, { [KT]: S.kotlin.oneThen });
+  const r = verify(dir);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /test count dropped from 2 to 1 \(files: backend\/src\/test\/kotlin\/com\/example\/ItemTest\.kt\)/);
+});
+
+test("disabling a test fails verify, even before it is committed", () => {
+  const dir = tempProject({ [KT]: S.kotlin.twoThens });
+  write(dir, KT, S.kotlin.oneDisabled);
+  const r = verify(dir);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /skipped or disabled tests rose from 0 to 1/);
+});
+
+test("deleting a whole test file fails; adding tests passes", () => {
+  const dir = tempProject({ "scripts/test/a.test.mjs": S.js.one });
+  rmSync(path.join(dir, "scripts/test/a.test.mjs"));
+  assert.equal(verify(dir).status, 1);
+  write(dir, "scripts/test/a.test.mjs", S.js.two);
+  assert.equal(verify(dir).status, 0);
+});

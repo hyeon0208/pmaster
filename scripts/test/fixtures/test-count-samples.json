@@ -1,0 +1,18 @@
+{
+  "kotlin": {
+    "file": "backend/src/test/kotlin/com/example/ItemTest.kt",
+    "twoThens": "Given(\"an item\") {\n  When(\"read\") {\n    Then(\"a\") { result.then { } }\n    Then(\"b\") { }\n  }\n}\n",
+    "oneDisabled": "Given(\"an item\") {\n  When(\"read\") {\n    Then(\"a\") { result.then { } }\n    xThen(\"b\") { }\n  }\n}\n",
+    "oneThen": "Given(\"an item\") {\n  When(\"read\") {\n    Then(\"a\") { }\n  }\n}\n",
+    "enabledFalse": "Then(\"x\").config(enabled = false) { }",
+    "bang": "Then(\"!x\") { }",
+    "junitDisabled": "@Disabled\nclass A"
+  },
+  "js": {
+    "plain": "it('a', () => {})\ntest('b', () => {})\nfoo.test('no')",
+    "skipped": "it.skip('a', () => {})\nxit('b')\ntest.todo('c')",
+    "nodeSkip": "test(\"a\", { skip }, () => {})",
+    "one": "test(\"a\", () => {})\n",
+    "two": "test(\"a\", () => {})\ntest(\"b\", () => {})\n"
+  }
+}
