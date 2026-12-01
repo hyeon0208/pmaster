@@ -33,6 +33,7 @@ jobs:
             package-lock.json
             frontend/package-lock.json
             examples/example-domain/frontend/package-lock.json
+            templates/frontend/nextjs/package-lock.json
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -60,6 +61,7 @@ jobs:
           npm ci
           (cd frontend && npm ci)
           (cd examples/example-domain/frontend && npm ci)
+          (cd templates/frontend/nextjs && npm ci)
 
       - name: Verify template
         run: scripts/verify --all

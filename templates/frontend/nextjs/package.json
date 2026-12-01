@@ -1,0 +1,39 @@
+{
+  "name": "app-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "start": "next start",
+    "lint": "eslint . || (echo \"Fix the errors above. For TODO/FIXME: resolve it now or record it in TASKS.md, then delete the comment.\" && exit 1)",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "next build",
+    "api:types": "openapi-typescript ../../../backend/openapi.json -o src/shared/api/schema.d.ts",
+    "check:api": "openapi-typescript ../../../backend/openapi.json -o src/shared/api/schema.d.ts --check || (echo \"Generated API types are out of date. Run npm run api:types and commit src/shared/api/schema.d.ts.\" && exit 1)",
+    "check": "npm run check:api && npm run lint && npm run test && npm run build"
+  },
+  "dependencies": {
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.2",
+    "@types/node": "^24",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.4",
+    "eslint": "^9.39.1",
+    "eslint-config-next": "16.4.6",
+    "eslint-import-resolver-typescript": "^4.4.5",
+    "eslint-plugin-boundaries": "^7.4.5",
+    "jsdom": "^28.0.0",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.56.1",
+    "vitest": "^4.0.18"
+  }
+}
