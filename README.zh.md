@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-01 -->
+<!-- updated: 2026-12-02 -->
 
 语言: [English](README.md) | [한국어](README.ko.md) | 中文
 
@@ -18,6 +18,14 @@
 ## 工作原理
 
 参见 [docs/how-it-works.zh.md](docs/how-it-works.zh.md)。
+
+## 局限
+
+- 代理端的 guard（PreToolUse hook）只按文本读取命令。由代码直接写入的操作（如 `node -e`、`python -c` 或脚本文件）可以绕过它。真正起强制作用的是 git hook、CODEOWNERS、分支保护和 CI。没有 GitHub 的仓库（无远程、无分支保护）只有 guard、git hook 和本地 `scripts/verify` 生效。
+- `.pmaster/state/`（重复计数）不在 git 中，只有 guard 保护它。
+- 没有 hook 检查在 `TASKS.md` 中把任务移到 Completed。pmx-run 只在 VERIFIED 之后移动，CI 会再次运行 verify。`mainAutoCommit: false` 时，在人批准合入之前的这段没有检查。
+- 设计与实现的截图由代理比较，不做像素比较。
+- 删除测试或修改已批准的 acceptance 条目后，即使有人同意，verify 仍会失败。由人在该检查失败的情况下合并，目前没有豁免机制。
 
 ## 许可证
 

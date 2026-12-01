@@ -48,7 +48,14 @@ UI 구현 전 `design/<service-slug>.pen`의 관련 화면과 `Implementation No
 | 빌드 파일의 프레임워크 버전이 레퍼런스 기준 버전(major.minor)과 같다 | `scripts/verify` 검사 `reference-versions` | `scripts/check-versions.mjs` |
 | `TASKS.md` 항목마다 verify 필드를 둔다 | `scripts/verify` | `scripts/lib/verify/tasks.mjs` |
 | In Progress 작업이 있으면 VERIFIED 전에 끝내지 않는다 | Claude Code Stop hook(`maxIterations`번 막은 뒤 허용, progress.md 기록) | `.claude/settings.json`, `scripts/lib/stop-hook.mjs` |
+| 승인된 acceptance 항목의 `verify` 명령을 바꾸거나 항목을 지우지 않는다(사람 승인) | `scripts/verify` | `scripts/lib/verify/red.mjs` |
+| 같은 실패가 `maxSameFailure`번 이어지면 멈추고 progress.md에 전제와 시도를 적는다 | `scripts/verify`(STOP 출력, `.pmaster/state/attempts.json`), Stop hook | `scripts/lib/verify/main.mjs` |
+| 테스트의 단언을 지우거나 빈 검사를 넣지 않는다 | `scripts/audit-run`(land와 judge가 실행) | `scripts/lib/audit/` |
+| 완료 판정은 작성자가 아닌 판정 agent가 기준 브랜치의 검사로 다시 낸다 | `judge` agent | `.claude/agents/judge.md` |
+| 커밋·main 반영은 VERIFIED와 audit-run 통과 뒤에만, 기능 브랜치에서 | `scripts/land` | `scripts/lib/land.mjs` |
+| 보호 경로(`.claude/`, `.github/`, `.githooks/`, `scripts/` 최상위·`scripts/lib/`, `workflow.*.json`, `acceptance.json`, `.pmaster/state/`, 검사 설정)를 agent가 고치지 않는다 | PreToolUse guard(보조), CODEOWNERS·CI(강제) | `scripts/lib/guard.mjs` |
+| main·dev 직접 push·삭제, merge, force push, `--no-verify`, `core.hooksPath`·alias 변경, 배포 명령, `.env` 커밋을 하지 않는다 | guard, `.githooks/pre-push`·`pre-commit`, branch protection | `scripts/lib/guard.mjs`, `.githooks/` |
 
 ## Verification and Report
 
-변경 범위에 맞는 최소 검증을 실행하고 실행하지 않은 검증을 통과했다고 작성하지 않는다. 작업을 끝내기 전에 `scripts/verify`(다른 프로젝트 폴더는 `--root <경로>`)를 실행하고, VERIFIED가 아니면 완료라고 보고하지 않는다. INCONCLUSIVE는 `scripts/doctor` 출력과 함께 사람에게 알린다. 기능 작업은 `.claude/skills/verify`의 순서(기준·실패 테스트 커밋 → 구현 커밋, 증거 수집, `progress.md` 기록)를 따른다. 완료 보고에는 수정 내용, 파일, 검증, 참고 문서·MCP, 남은 위험을 짧게 적는다.
+변경 범위에 맞는 최소 검증을 실행하고 실행하지 않은 검증을 통과했다고 작성하지 않는다. 작업을 끝내기 전에 `scripts/verify`(다른 프로젝트 폴더는 `--root <경로>`)를 실행하고, VERIFIED가 아니면 완료라고 보고하지 않는다. INCONCLUSIVE는 `scripts/doctor` 출력과 함께 사람에게 알린다. 기능·버그·리팩터링 작업은 `.claude/skills/pmx-run`의 절차(유형별 순서, 판정 agent, `scripts/land`)를 따르고, 증거 수집은 `.claude/skills/verify`의 순서(기준·실패 테스트 커밋 → 구현 커밋, 증거 수집, `progress.md` 기록)를 따른다. 판정 agent 절차는 `.claude/agents/judge.md`에 있다(다른 agent는 같은 절차를 사람이 지정한 별도 세션에서 실행한다). 완료 보고에는 수정 내용, 파일, 검증, 참고 문서·MCP, 남은 위험을 짧게 적는다.
