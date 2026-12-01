@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Gives a clean git worktree the node_modules its checks need, so scripts/verify does not end INCONCLUSIVE there.
-# For each package with a package-lock.json: link the main checkout's node_modules when the lockfile is identical
-# (the same way the red check links them), otherwise run npm ci in the worktree.
+# For each package with a package-lock.json: copy the main checkout's node_modules when the lockfile is identical,
+# otherwise run npm ci in the worktree. The copy is a copy-on-write clone (APFS cp -c, or --reflink), so it is fast and
+# uses no extra space. It is a real folder, not a symlink: Next.js (turbopack) rejects a node_modules symlinked from
+# outside the project.
 # Usage: scripts/worktree-deps <worktree>
 set -u
 WT="$(cd "${1:?usage: scripts/worktree-deps <worktree>}" && pwd)"
@@ -15,7 +17,11 @@ for lock in "$WT"/package-lock.json "$WT"/frontend/package-lock.json "$WT"/templ
   if [ -e "$dir/node_modules" ]; then echo "worktree-deps: $rel has node_modules"; continue; fi
   src="$MAIN/$rel/node_modules"
   if [ "$MAIN" != "$WT" ] && [ -d "$src" ] && cmp -s "$lock" "$MAIN/$rel/package-lock.json"; then
-    ln -s "$src" "$dir/node_modules" && echo "worktree-deps: $rel linked to the main checkout"
+    if cp -cR "$src" "$dir/node_modules" 2>/dev/null || cp -R --reflink=auto "$src" "$dir/node_modules" 2>/dev/null || cp -R "$src" "$dir/node_modules"; then
+      echo "worktree-deps: $rel copied from the main checkout"
+    else
+      status=1
+    fi
   else
     echo "worktree-deps: $rel npm ci (lockfile differs from the main checkout or it has no node_modules)"
     (cd "$dir" && npm ci --no-audit --no-fund --loglevel=error) || status=1

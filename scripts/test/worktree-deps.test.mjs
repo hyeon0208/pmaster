@@ -7,7 +7,7 @@ import { commit, sh, tempProject, write } from "./verify-helpers.mjs";
 
 const script = path.join(import.meta.dirname, "..", "worktree-deps");
 
-test("a worktree with the same lockfile links the main checkout's node_modules", () => {
+test("a worktree with the same lockfile gets a real copy of the main checkout's node_modules", () => {
   const dir = tempProject();
   const wt = path.join(mkdtempSync(path.join(tmpdir(), "pmx-wtdeps-")), "wt");
   try {
@@ -16,8 +16,8 @@ test("a worktree with the same lockfile links the main checkout's node_modules",
     sh(dir, `git worktree add -q --detach ${wt}`);
     const r = sh(dir, `${script} ${wt}`);
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /frontend linked to the main checkout/);
-    assert.ok(lstatSync(path.join(wt, "frontend", "node_modules")).isSymbolicLink());
+    assert.match(r.stdout, /frontend copied from the main checkout/);
+    assert.ok(!lstatSync(path.join(wt, "frontend", "node_modules")).isSymbolicLink(), "a symlink breaks Next.js turbopack");
     assert.ok(existsSync(path.join(wt, "frontend", "node_modules", "x")));
   } finally {
     sh(dir, `git worktree remove --force ${wt}`);
