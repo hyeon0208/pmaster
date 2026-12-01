@@ -1,4 +1,5 @@
 # pmaster
+<!-- updated: 2026-12-01 -->
 
 语言: [English](README.md) | [한국어](README.ko.md) | 中文
 

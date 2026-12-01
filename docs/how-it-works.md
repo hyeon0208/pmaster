@@ -1,4 +1,5 @@
 # How it works
+<!-- updated: 2026-12-01 -->
 
 Languages: English | [한국어](how-it-works.ko.md) | [中文](how-it-works.zh.md)
 

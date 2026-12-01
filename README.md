@@ -1,4 +1,5 @@
 # pmaster
+<!-- updated: 2026-12-01 -->
 
 A project template and workflow for building services with AI coding agents, where mechanical checks and separate judges replace most human approval steps.
 

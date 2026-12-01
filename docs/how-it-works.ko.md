@@ -1,4 +1,5 @@
 # 동작 방식
+<!-- updated: 2026-12-01 -->
 
 언어: [English](how-it-works.md) | 한국어 | [中文](how-it-works.zh.md)
 

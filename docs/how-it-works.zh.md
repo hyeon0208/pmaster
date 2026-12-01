@@ -1,4 +1,5 @@
 # 工作原理
+<!-- updated: 2026-12-01 -->
 
 语言: [English](how-it-works.md) | [한국어](how-it-works.ko.md) | 中文
 

@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "check:config": "node scripts/check-config.mjs",
-    "test:scripts": "node --test 'scripts/test/*.test.mjs'"
+    "test:scripts": "node --test 'scripts/test/*.test.mjs'",
+    "check:docs": "node scripts/check-docs.mjs"
   },
   "devDependencies": {
     "ajv": "8.20.0"
