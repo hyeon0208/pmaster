@@ -6,7 +6,7 @@ import { writeFileSync } from "node:fs";
 // verify reports these as INCONCLUSIVE and points to scripts/doctor; it never fixes the environment.
 const TOOL_ERRORS = [
   /command not found/,
-  /: not found$/m,
+  /^(?:sh|bash|zsh)(?:: line \d+)?: .*: not found$/m,
   /will be installed/, // npx about to download a package that should come from node_modules
   // Only bare package names: a missing relative module (./Page) is code not written yet, which counts as red.
   /Cannot find (module|package) '(?![./])/,

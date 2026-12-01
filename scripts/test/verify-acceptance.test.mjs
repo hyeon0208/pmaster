@@ -89,3 +89,22 @@ test("items already on the base branch are run every time but not red-checked ag
   assert.equal(res.acceptance.length, 3);
   assert.equal(res.red.length, 0);
 });
+
+test("a red commit without the item's test (\"no tests found\") does not count as red", () => {
+  const dir = tempProject();
+  const cmd = (id) => `test -f ${id}.test || { echo 'No test files found'; exit 1; }; test -f impl-${id}`;
+  const its = ["a", "b", "c"].map((id) => item(id, cmd(id)));
+  commit(dir, { [FILE]: acceptance("demo", its) }, "criteria only");
+  commit(dir, { "a.test": "", "b.test": "", "c.test": "", ...impl }, "tests and code together");
+  const r = verify(dir);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /its test did not exist yet at [0-9a-f]{7}/);
+});
+
+test("an In Progress feature without acceptance.json fails", () => {
+  const dir = tempProject();
+  commit(dir, { "TASKS.md": "# Tasks\n\n## In Progress\n\n- [ ] T-001 x -> verify: scripts/verify -> feature: ghost\n" });
+  const r = verify(dir);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /T-001 is In Progress for feature ghost, but product\/features\/ghost\/acceptance\.json does not exist/);
+});

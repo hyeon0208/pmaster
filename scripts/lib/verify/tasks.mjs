@@ -30,7 +30,8 @@ export function readTasks(root) {
 }
 
 export function inProgress(tasks) {
-  return (tasks ?? []).filter((t) => t.section === "In Progress" && t.open);
+  // A ticked line still in In Progress counts: ticking it is not the same as passing verify.
+  return (tasks ?? []).filter((t) => t.section === "In Progress");
 }
 
 export function checkVerifyFields(tasks) {

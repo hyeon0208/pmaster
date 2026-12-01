@@ -6,6 +6,9 @@ import { git, showAt, toTop } from "./git.mjs";
 import { parse } from "./acceptance.mjs";
 import { isToolError, sh } from "./run.mjs";
 
+// The test the command names did not exist yet: that is a missing test, not a red result.
+const NO_TESTS = [/No tests found for given includes/, /No test files found/, /could not find test files?/i, /no tests? (were )?found/i];
+
 const ids = (text) => {
   const { doc } = parse(text ?? "");
   return new Set(Array.isArray(doc?.items) ? doc.items.map((i) => i?.id) : []);
@@ -52,7 +55,13 @@ export function checkRed({ top, rootRel, root, mergeBase, items }) {
   for (const [commit, group] of byCommit) {
     const wt = mkdtempSync(path.join(tmpdir(), "pmx-red-"));
     rmSync(wt, { recursive: true });
-    git(top, ["worktree", "add", "--detach", "-q", wt, commit]);
+    const added = git(top, ["worktree", "add", "--detach", "-q", wt, commit]);
+    if (!added.ok) {
+      for (const n of group) {
+        results.push({ feature: n.feature, id: n.item.id, commit, status: "inconclusive", reason: `could not check out ${commit.slice(0, 7)} for the red check: ${added.err}` });
+      }
+      continue;
+    }
     try {
       const wtRoot = path.join(wt, rootRel);
       linkNodeModules(root, wtRoot);
@@ -65,6 +74,9 @@ export function checkRed({ top, rootRel, root, mergeBase, items }) {
         if (r.status === 0) {
           status = "fail";
           reason = `already passed at ${short}, the commit that added it. Commit the criterion and a failing test before the implementation.`;
+        } else if (NO_TESTS.some((re) => re.test(r.output))) {
+          status = "fail";
+          reason = `its test did not exist yet at ${short}, the commit that added it. Commit the criterion together with a failing test, then the implementation.`;
         } else if (isToolError(r.status, r.output)) {
           status = "inconclusive";
           reason = `could not run at ${short} (tool problem, not a red result). Run scripts/doctor.`;

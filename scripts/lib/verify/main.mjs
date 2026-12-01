@@ -50,8 +50,14 @@ const result = { verdict: null, root: rootRel || ".", commit: head, base, mergeB
 const sets = loadAll(root);
 for (const s of sets) result.schema.push({ feature: s.feature, file: s.rel, status: s.errors.length ? "fail" : "pass", errors: s.errors });
 
-// 2. TASKS.md verify fields
+// 2. TASKS.md verify fields; an In Progress feature task needs criteria to check against
 result.tasks = checkVerifyFields(tasks);
+for (const t of inProgress(tasks)) {
+  if (t.feature && !sets.some((s) => s.feature === t.feature)) {
+    result.schema.push({ feature: t.feature, file: `product/features/${t.feature}/acceptance.json`, status: "fail",
+      errors: [`${t.id} is In Progress for feature ${t.feature}, but product/features/${t.feature}/acceptance.json does not exist. Write the criteria first.`] });
+  }
+}
 
 // 3. test count and skips against the merge-base
 result.testCount = compareTestCounts({ top, rootRel, root, mergeBase });

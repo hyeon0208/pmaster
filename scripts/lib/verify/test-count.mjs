@@ -11,6 +11,8 @@ const isJsTest = (f) => /\.test\.(ts|tsx|js|mjs)$/.test(f);
 export const isTestFile = (f) => !f.split("/").some((part) => IGNORED_DIRS.has(part)) && (isKotlinTest(f) || isJsTest(f));
 
 const count = (text, res) => res.reduce((n, re) => n + (text.match(re)?.length ?? 0), 0);
+// Commented-out tests are not tests. Block comments, then line comments (not after ":" so URLs in strings survive).
+const stripComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/.*$/gm, "$1");
 
 // Kotest (all spec styles) and JUnit. Disabling: x-prefixed builders, enabled = false, enabledIf,
 // a "!" name prefix, "f:" focus (runs only the focused test), @Ignored, @Disabled.
@@ -21,14 +23,17 @@ const KT_SKIPS = [
   /\benabled(?:OrReason)?If\b/g,
   /\(\s*"(?:!|f:)/g,
   /@Ignored\b/g,
-  /@Disabled\b/g,
+  /@Disabled\w*/g,
+  /@EnabledIf\w*/g,
+  /@EnabledOn\w*/g,
 ];
 // vitest and node:test. Disabling: .skip/.todo/.only, x-prefixed builders, a { skip } option.
 const JS_TESTS = [/(?<![\w.$])(?:it|test)\s*\(/g];
-const JS_SKIPS = [/(?<![\w.$])(?:it|test|describe)\.(?:skip|todo|only)\b/g, /(?<![\w.$])x(?:it|test|describe)\s*\(/g, /\{\s*skip\b/g];
+const JS_SKIPS = [/(?<![\w.$])(?:it|test|describe)(?:\.concurrent)?\.(?:skip|todo|only|skipIf|runIf)\b/g, /(?<![\w.$])x(?:it|test|describe)\s*\(/g, /\{\s*skip\b/g];
 
 export function measure(file, text) {
   const kt = isKotlinTest(file);
+  text = stripComments(text);
   return { tests: count(text, kt ? KT_TESTS : JS_TESTS), skips: count(text, kt ? KT_SKIPS : JS_SKIPS) };
 }
 

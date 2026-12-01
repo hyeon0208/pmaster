@@ -6,13 +6,17 @@
     "oneThen": "Given(\"an item\") {\n  When(\"read\") {\n    Then(\"a\") { }\n  }\n}\n",
     "enabledFalse": "Then(\"x\").config(enabled = false) { }",
     "bang": "Then(\"!x\") { }",
-    "junitDisabled": "@Disabled\nclass A"
+    "junitDisabled": "@Disabled\nclass A",
+    "commentedOut": "Given(\"g\") {\n  // Then(\"a\") { }\n  /* Then(\"b\") { } */\n  Then(\"c\") { }\n}\n",
+    "junitDisabledIf": "@DisabledIfEnvironmentVariable(named = \"CI\", matches = \"true\")\nclass A"
   },
   "js": {
     "plain": "it('a', () => {})\ntest('b', () => {})\nfoo.test('no')",
     "skipped": "it.skip('a', () => {})\nxit('b')\ntest.todo('c')",
     "nodeSkip": "test(\"a\", { skip }, () => {})",
     "one": "test(\"a\", () => {})\n",
-    "two": "test(\"a\", () => {})\ntest(\"b\", () => {})\n"
+    "two": "test(\"a\", () => {})\ntest(\"b\", () => {})\n",
+    "commentedOut": "// it('a', () => {})\n/* test('b', () => {}) */\nit('c', () => { fetch('http://x//y') })",
+    "skipIf": "it.skipIf(true)('a', () => {})\ntest.concurrent.skip('b', () => {})"
   }
 }

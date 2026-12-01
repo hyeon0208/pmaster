@@ -63,3 +63,10 @@ test("a deleted test fails even when another file adds more tests", () => {
   assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /ItemTest\.kt 2 -> 1/);
 });
+
+test("commented-out tests are not counted; skipIf, concurrent.skip and @Disabled* variants are skips", () => {
+  assert.equal(measure(KT, S.kotlin.commentedOut).tests, 1);
+  assert.equal(measure(KT, S.kotlin.junitDisabledIf).skips, 1);
+  assert.deepEqual(measure("frontend/a.test.ts", S.js.commentedOut), { tests: 1, skips: 0 });
+  assert.equal(measure("frontend/a.test.ts", S.js.skipIf).skips, 2);
+});

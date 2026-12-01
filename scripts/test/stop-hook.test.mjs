@@ -43,7 +43,7 @@ test("verify fails: blocks 3 times, then allows and records the stop in progress
   assert.equal(fourth.status, 0);
   assert.equal(fourth.stdout, "");
   assert.match(readFileSync(path.join(dir, "product/features/demo/progress.md"), "utf8"),
-    /stop-hook: allowed stop after 3 blocks, verdict NOT VERIFIED, cause: check root-check-docs/);
+    /stop-hook: allowed stop after 3 blocks, verdict NOT VERIFIED, cause: .*check root-check-docs/);
 });
 
 test("a stop not caused by the hook starts the count again", () => {
@@ -67,4 +67,9 @@ test("task without a feature: the escape-hatch record goes to .pmaster/state/sto
   assert.equal(hook(dir, { stop_hook_active: false }).json.decision, "block");
   assert.equal(hook(dir, { stop_hook_active: true }).stdout, "");
   assert.match(readFileSync(path.join(dir, ".pmaster/state/stop-hook.log"), "utf8"), /allowed stop after 1 blocks/);
+});
+
+test("a ticked task still under In Progress is checked, not skipped", () => {
+  const dir = failingProject("- [x] T-001 demo -> verify: scripts/verify -> feature: demo");
+  assert.equal(hook(dir, { stop_hook_active: false }).json.decision, "block");
 });
