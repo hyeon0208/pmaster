@@ -7,9 +7,15 @@ import { join } from "node:path";
 
 const doctor = new URL("../doctor", import.meta.url).pathname;
 
+function gitStub(hooksPath) {
+  const answer = hooksPath ? `echo '${hooksPath}'` : "exit 1";
+  return `case "$*" in *"config core.hooksPath"*) ${answer} ;; *) echo 'git version 2.40.0' ;; esac`;
+}
+
 // Fake tools that print a version, so the result does not depend on this machine.
 const FAKES = {
-  git: "echo 'git version 2.40.0'",
+  // Answers `git -C <root> config core.hooksPath` too; the real repo config is never read.
+  git: gitStub(".githooks"),
   claude: "echo '2.1.0 (Claude Code)'",
   node: "echo 'v99.0.0'",
   java: "echo 'openjdk version \"99.0.1\"' >&2",
@@ -57,4 +63,10 @@ test("missing optional playwright does not fail", () => {
   const r = run({ npx: null });
   assert.equal(r.status, 0, r.stdout);
   assert.match(r.stdout, /missing playwright \(optional\)/);
+});
+
+test("git hooks off fails with the command to turn them on", () => {
+  const r = run({ git: gitStub(null) });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /git config core\.hooksPath \.githooks/);
 });

@@ -1,0 +1,55 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const repoRoot = path.join(import.meta.dirname, "..", "..");
+const hasGitleaks = spawnSync("sh", ["-c", "command -v gitleaks"]).status === 0;
+// Locally the scan tests are skipped without gitleaks; in CI they must run, so they fail instead.
+const skip = !hasGitleaks && !process.env.CI ? "gitleaks not installed (run scripts/doctor)" : false;
+
+// Built at run time so no real-looking key is ever committed to this repository.
+const fakeKey = () => "ghp" + "_" + "x7Kq9Lm2Np4Rs6Tv" + "8Wy0Zb1Cd3Ef5Gh7Jk9M";
+
+function sh(cwd, cmd, env = process.env) {
+  return spawnSync("bash", ["-c", cmd], { cwd, encoding: "utf8", env });
+}
+
+function tempRepo() {
+  const dir = mkdtempSync(path.join(tmpdir(), "check-secrets-"));
+  cpSync(path.join(repoRoot, "scripts"), path.join(dir, "scripts"), { recursive: true });
+  cpSync(path.join(repoRoot, ".githooks"), path.join(dir, ".githooks"), { recursive: true });
+  sh(dir, "git init -q && git config user.email t@t && git config user.name t && git config core.hooksPath .githooks && git add . && git commit -qm init --no-verify");
+  return dir;
+}
+
+test("pre-commit hook blocks a staged fake key", { skip }, () => {
+  const dir = tempRepo();
+  writeFileSync(path.join(dir, "config.txt"), `GITHUB_TOKEN=${fakeKey()}\n`);
+  const r = sh(dir, "git add config.txt && git commit -qm leak");
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Secret found.*\n.*\.gitleaksignore/);
+});
+
+test("a commit made with --no-verify is caught by the range scan CI runs", { skip }, () => {
+  const dir = tempRepo();
+  writeFileSync(path.join(dir, "config.txt"), `GITHUB_TOKEN=${fakeKey()}\n`);
+  sh(dir, "git add config.txt && git commit -qm leak --no-verify");
+  const r = sh(dir, "scripts/check-secrets range HEAD~1..HEAD");
+  assert.equal(r.status, 1);
+});
+
+test("a clean commit passes the hook", { skip }, () => {
+  const dir = tempRepo();
+  writeFileSync(path.join(dir, "ok.txt"), "hello\n");
+  assert.equal(sh(dir, "git add ok.txt && git commit -qm ok").status, 0);
+});
+
+test("without gitleaks the script points to scripts/doctor", () => {
+  const dir = tempRepo();
+  const r = sh(dir, "scripts/check-secrets staged", { ...process.env, PATH: "/usr/bin:/bin" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /Run scripts\/doctor/);
+});

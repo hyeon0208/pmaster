@@ -36,4 +36,11 @@ for row in "${TOOLS[@]}"; do
     echo "ok $name $version"
   fi
 done
+# Secret scanning runs from git hooks in .githooks/, which git only uses when core.hooksPath points there.
+if [ "$(git -C "$ROOT" config core.hooksPath 2>/dev/null)" = ".githooks" ]; then
+  echo "ok git hooks .githooks"
+else
+  echo "missing git hooks (required): run git config core.hooksPath .githooks"
+  failed=1
+fi
 exit "$failed"
