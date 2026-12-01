@@ -1,4 +1,4 @@
-package com.example.projecttemp.support.domain
+package com.example.app.support.domain
 
 import jakarta.persistence.Column
 import jakarta.persistence.EntityListeners

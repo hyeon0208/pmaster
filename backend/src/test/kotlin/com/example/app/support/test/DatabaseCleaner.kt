@@ -1,4 +1,4 @@
-package com.example.projecttemp.support.test
+package com.example.app.support.test
 
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Component

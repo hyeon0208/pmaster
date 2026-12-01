@@ -1,6 +1,6 @@
-package com.example.projecttemp.health.api
+package com.example.app.health.api
 
-import com.example.projecttemp.support.test.BaseControllerTest
+import com.example.app.support.test.BaseControllerTest
 import org.springframework.test.web.servlet.get
 
 class HealthControllerTest : BaseControllerTest() {

@@ -1,6 +1,6 @@
 spring:
   application:
-    name: project-temp-backend
+    name: app-backend
   profiles:
     default: local
   jpa:

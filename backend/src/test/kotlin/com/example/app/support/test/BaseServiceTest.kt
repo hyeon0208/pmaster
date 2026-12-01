@@ -1,4 +1,4 @@
-package com.example.projecttemp.support.test
+package com.example.app.support.test
 
 import io.kotest.core.spec.IsolationMode
 import io.kotest.core.spec.style.BehaviorSpec

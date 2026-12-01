@@ -1,4 +1,4 @@
-package com.example.projecttemp.support.error
+package com.example.app.support.error
 
 data class ErrorResponse(
     val code: String,

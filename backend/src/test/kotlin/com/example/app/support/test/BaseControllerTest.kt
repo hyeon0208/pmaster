@@ -1,4 +1,4 @@
-package com.example.projecttemp.support.test
+package com.example.app.support.test
 
 import io.kotest.core.spec.style.BehaviorSpec
 import org.springframework.beans.factory.annotation.Autowired

@@ -1,4 +1,4 @@
-package com.example.projecttemp.support.config
+package com.example.app.support.config
 
 import java.time.Clock
 import java.time.LocalDateTime

@@ -1,6 +1,6 @@
-package com.example.projecttemp.health.api
+package com.example.app.health.api
 
-import com.example.projecttemp.health.application.dto.HealthResponse
+import com.example.app.health.application.dto.HealthResponse
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController

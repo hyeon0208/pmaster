@@ -1,4 +1,4 @@
-package
+package com.example.app.support.error
 
 class BusinessException(
     val errorCode: ErrorCode,
