@@ -13,10 +13,11 @@
   "js": {
     "plain": "it('a', () => {})\ntest('b', () => {})\nfoo.test('no')",
     "skipped": "it.skip('a', () => {})\nxit('b')\ntest.todo('c')",
-    "nodeSkip": "test(\"a\", { skip }, () => {})",
+    "nodeSkip": "test(\"a\", { skip: \"flaky\" }, () => {})",
     "one": "test(\"a\", () => {})\n",
     "two": "test(\"a\", () => {})\ntest(\"b\", () => {})\n",
     "commentedOut": "// it('a', () => {})\n/* test('b', () => {}) */\nit('c', () => { fetch('http://x//y') })",
-    "skipIf": "it.skipIf(true)('a', () => {})\ntest.concurrent.skip('b', () => {})"
+    "skipIf": "it.skipIf(true)('a', () => {})\ntest.concurrent.skip('b', () => {})",
+    "conditionalSkip": "test(\"a\", { skip }, () => {})"
   }
 }

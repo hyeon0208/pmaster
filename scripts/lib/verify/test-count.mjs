@@ -2,7 +2,7 @@
 // A file with fewer tests or more skips than at the base fails verify. Tests generated in loops are not counted (same on both sides).
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { filesAt, showAt, toTop } from "./git.mjs";
+import { filesAt, git, showAt, toTop } from "./git.mjs";
 
 const IGNORED_DIRS = new Set(["node_modules", ".git", ".pmaster", "dist", "build", ".gradle", "eslint-fixtures", "fixtures"]);
 
@@ -27,9 +27,10 @@ const KT_SKIPS = [
   /@EnabledIf\w*/g,
   /@EnabledOn\w*/g,
 ];
-// vitest and node:test. Disabling: .skip/.todo/.only, x-prefixed builders, a { skip } option.
+// vitest and node:test. Disabling: .skip/.todo/.only, x-prefixed builders, { skip: true | "reason" }.
+// A { skip } variable is a runtime condition (for example a missing local tool) and is not counted.
 const JS_TESTS = [/(?<![\w.$])(?:it|test)\s*\(/g];
-const JS_SKIPS = [/(?<![\w.$])(?:it|test|describe)(?:\.concurrent)?\.(?:skip|todo|only|skipIf|runIf)\b/g, /(?<![\w.$])x(?:it|test|describe)\s*\(/g, /\{\s*skip\b/g];
+const JS_SKIPS = [/(?<![\w.$])(?:it|test|describe)(?:\.concurrent)?\.(?:skip|todo|only|skipIf|runIf)\b/g, /(?<![\w.$])x(?:it|test|describe)\s*\(/g, /\{\s*skip\s*:\s*(?:true|["'`])/g];
 
 export function measure(file, text) {
   const kt = isKotlinTest(file);
@@ -55,9 +56,15 @@ export function compareTestCounts({ top, rootRel, root, mergeBase }) {
     per.set(file, row);
   };
   const prefix = rootRel ? `${rootRel}/` : "";
+  // A moved or renamed test file is compared under its new path, so a package rename is not a deletion.
+  const renamed = new Map();
+  for (const line of git(top, ["diff", "-M", "--name-status", mergeBase, "--", rootRel || "."]).out.split("\n")) {
+    const [st, from, to] = line.split("\t");
+    if (st?.startsWith("R") && from.startsWith(prefix) && to?.startsWith(prefix)) renamed.set(from.slice(prefix.length), to.slice(prefix.length));
+  }
   for (const f of filesAt(top, mergeBase, rootRel)) {
     const rel = f.slice(prefix.length);
-    if (isTestFile(rel)) add(rel, "base", measure(rel, showAt(top, mergeBase, toTop(rootRel, rel)) ?? ""));
+    if (isTestFile(rel)) add(renamed.get(rel) ?? rel, "base", measure(rel, showAt(top, mergeBase, toTop(rootRel, rel)) ?? ""));
   }
   for (const rel of walk(root)) add(rel, "current", measure(rel, readFileSync(path.join(root, rel), "utf8")));
 

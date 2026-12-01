@@ -22,6 +22,7 @@ test("vitest and node:test: it/test counted, skip markers counted separately", (
   assert.deepEqual(measure(f, S.js.plain), { tests: 2, skips: 0 });
   assert.deepEqual(measure(f, S.js.skipped), { tests: 0, skips: 3 });
   assert.equal(measure("scripts/test/x.test.mjs", S.js.nodeSkip).skips, 1);
+  assert.equal(measure("scripts/test/x.test.mjs", S.js.conditionalSkip).skips, 0);
 });
 
 test("fixture and node_modules folders are not test files", () => {
@@ -69,4 +70,15 @@ test("commented-out tests are not counted; skipIf, concurrent.skip and @Disabled
   assert.equal(measure(KT, S.kotlin.junitDisabledIf).skips, 1);
   assert.deepEqual(measure("frontend/a.test.ts", S.js.commentedOut), { tests: 1, skips: 0 });
   assert.equal(measure("frontend/a.test.ts", S.js.skipIf).skips, 2);
+});
+
+test("a moved test file is compared under its new path, not as a deletion", () => {
+  const dir = tempProject({ [KT]: S.kotlin.twoThens });
+  const moved = KT.replace("com/example/", "com/example/renamed/");
+  write(dir, moved, S.kotlin.twoThens);
+  rmSync(path.join(dir, KT));
+  commit(dir, {}, "move");
+  assert.equal(verify(dir).status, 0);
+  write(dir, moved, S.kotlin.oneThen);
+  assert.equal(verify(dir).status, 1);
 });
