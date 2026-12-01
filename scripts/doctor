@@ -36,6 +36,13 @@ for row in "${TOOLS[@]}"; do
     echo "ok $name $version"
   fi
 done
+# The verify skill takes screenshots with Playwright, which needs its browser downloaded separately.
+pw_exe="$(cd "$ROOT/frontend" 2>/dev/null && node -e "process.stdout.write(require('@playwright/test').chromium.executablePath())" 2>/dev/null)"
+if [ -n "$pw_exe" ] && [ -x "$pw_exe" ]; then
+  echo "ok playwright chromium"
+else
+  echo "missing playwright chromium (optional): cd frontend && npx playwright install chromium"
+fi
 # Secret scanning runs from git hooks in .githooks/, which git only uses when core.hooksPath points there.
 if [ "$(git -C "$ROOT" config core.hooksPath 2>/dev/null)" = ".githooks" ]; then
   echo "ok git hooks .githooks"

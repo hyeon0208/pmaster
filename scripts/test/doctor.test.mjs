@@ -17,7 +17,8 @@ const FAKES = {
   // Answers `git -C <root> config core.hooksPath` too; the real repo config is never read.
   git: gitStub(".githooks"),
   claude: "echo '2.1.0 (Claude Code)'",
-  node: "echo 'v99.0.0'",
+  // `node -e` asks for the Playwright browser path; any executable file counts as installed.
+  node: `case "$1" in -e) printf /bin/sh ;; *) echo 'v99.0.0' ;; esac`,
   java: "echo 'openjdk version \"99.0.1\"' >&2",
   docker: "echo 'Docker version 29.0.0'",
   gh: "echo 'gh version 2.80.0'",
@@ -63,6 +64,12 @@ test("missing optional playwright does not fail", () => {
   const r = run({ npx: null });
   assert.equal(r.status, 0, r.stdout);
   assert.match(r.stdout, /missing playwright \(optional\)/);
+});
+
+test("missing Playwright browser is optional and shows the install command", () => {
+  const r = run({ node: `case "$1" in -e) printf /nonexistent ;; *) echo 'v99.0.0' ;; esac` });
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /missing playwright chromium \(optional\): cd frontend && npx playwright install chromium/);
 });
 
 test("git hooks off fails with the command to turn them on", () => {
