@@ -8,4 +8,4 @@ When a feature adds a key, it updates the schema and this table in the same chan
 
 | Key | Type | Default | Owner feature | Meaning |
 |---|---|---|---|---|
-| `maxIterations` | integer ≥ 1 | 10 | verify-loop | Maximum verify iterations before the agent stops and reports |
+| `maxIterations` | integer ≥ 1 | 3 | verify-loop | Times in a row the Stop hook may block a stop on a failed `scripts/verify`; then it allows the stop and records the cause in `progress.md` |

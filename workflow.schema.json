@@ -8,10 +8,10 @@
   "properties": {
     "$schema": { "type": "string" },
     "maxIterations": {
-      "description": "Maximum verify iterations before the agent stops and reports. Owner: verify-loop.",
+      "description": "How many times in a row the Stop hook may block a stop on a failed verify before it lets the agent stop and records why. Owner: verify-loop.",
       "type": "integer",
       "minimum": 1,
-      "default": 10
+      "default": 3
     }
   }
 }

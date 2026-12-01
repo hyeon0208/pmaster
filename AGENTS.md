@@ -41,7 +41,13 @@ UI 구현 전 `design/<service-slug>.pen`의 관련 화면과 `Implementation No
 | 비밀값을 커밋하지 않는다 | gitleaks: 커밋 전·push 전 git hook과 CI | `scripts/check-secrets`, `.githooks/`, `.github/workflows/ci.yml` |
 | git hook을 켠다 | `scripts/doctor`가 `core.hooksPath` 확인 | `scripts/doctor` |
 | 번역 문서는 영어판과 제목 구조·갱신일을 맞춘다 | `npm run check:docs` | `scripts/check-docs.mjs` |
+| 완료 판정은 `scripts/verify`가 한다(VERIFIED만 완료) | `scripts/verify`, CI job `verify` | `scripts/lib/verify/`, `.github/workflows/ci.yml` |
+| `acceptance.json`에는 기준만 둔다(`passes` 같은 결과 필드 금지, 항목 3~10개) | `scripts/verify` 스키마 검사 | `scripts/lib/verify/acceptance.mjs` |
+| 새 acceptance 항목은 기준·실패 테스트 커밋 뒤 구현 커밋 | `scripts/verify` red 확인 | `scripts/lib/verify/red.mjs` |
+| 기본 브랜치 merge-base 대비 테스트를 줄이거나 skip하지 않는다 | `scripts/verify` 테스트 수 비교 | `scripts/lib/verify/test-count.mjs` |
+| `TASKS.md` 항목마다 verify 필드를 둔다 | `scripts/verify` | `scripts/lib/verify/tasks.mjs` |
+| In Progress 작업이 있으면 VERIFIED 전에 끝내지 않는다 | Claude Code Stop hook(`maxIterations`번 막은 뒤 허용, progress.md 기록) | `.claude/settings.json`, `scripts/lib/stop-hook.mjs` |
 
 ## Verification and Report
 
-변경 범위에 맞는 최소 검증을 실행하고 실행하지 않은 검증을 통과했다고 작성하지 않는다. 완료 보고에는 수정 내용, 파일, 검증, 참고 문서·MCP, 남은 위험을 짧게 적는다.
+변경 범위에 맞는 최소 검증을 실행하고 실행하지 않은 검증을 통과했다고 작성하지 않는다. 작업을 끝내기 전에 `scripts/verify`(다른 프로젝트 폴더는 `--root <경로>`)를 실행하고, VERIFIED가 아니면 완료라고 보고하지 않는다. INCONCLUSIVE는 `scripts/doctor` 출력과 함께 사람에게 알린다. 기능 작업은 `.claude/skills/verify`의 순서(기준·실패 테스트 커밋 → 구현 커밋, 증거 수집, `progress.md` 기록)를 따른다. 완료 보고에는 수정 내용, 파일, 검증, 참고 문서·MCP, 남은 위험을 짧게 적는다.
