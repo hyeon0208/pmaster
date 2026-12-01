@@ -6,7 +6,7 @@
 
 ## Required Reading
 
-UI 변경 전 `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`, `../design/<service-slug>.pen`의 관련 화면과 Notes, 그리고 관련 `../docs/reference-code/frontend/**/[CONTEXT]_guidelines.md`를 읽는다.
+UI 변경 전 `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`, `../design/<service-slug>.pen`의 관련 화면과 Notes, 그리고 관련 `../docs/reference-code/frontend/react-vite/**/[CONTEXT]_guidelines.md`를 읽는다.
 
 ## Architecture
 
