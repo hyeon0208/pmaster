@@ -6,7 +6,7 @@
 
 ## Required Reading
 
-변경 전 `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`와 관련 `../docs/reference-code/backend/**/[CONTEXT]_guidelines.md`를 읽는다.
+변경 전 `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`와 관련 `../docs/reference-code/backend/spring-boot/**/[CONTEXT]_guidelines.md`를 읽는다.
 
 ## Architecture
 

@@ -19,3 +19,5 @@ class ProfileControllerTest : BaseControllerTest() {
 ```
 
 `BaseServiceTest`는 test profile, 고정 Clock, H2 DB 정리를 제공한다. 테스트는 구현 순서가 아닌 사용자와 API의 동작을 검증한다.
+
+하나의 spec만 돌릴 때 `./gradlew test --tests <정규화된 클래스 이름>`을 쓴다(예: `com.example.app.profile.api.ProfileControllerTest`). Kotest는 `--tests`의 와일드카드(`*ProfileControllerTest`)를 처리하지 못해 전체 spec을 실행한다.

@@ -115,3 +115,44 @@ test("an unknown option prints usage and exits 2, not NOT VERIFIED", () => {
   assert.equal(r.status, 2);
   assert.match(r.stderr, /usage: scripts\/verify/);
 });
+
+const SPRING_GUIDE = "# S\n\n- 기준 버전: Spring Boot 4.1, Kotlin 2.3, Java 25 (확인 2026-12-01, 출처 https://spring.io)\n";
+const springGradle = (boot) => `plugins {\n    kotlin("jvm") version "2.3.21"\n    id("org.springframework.boot") version "${boot}"\n}\nval jvmVersion = 25\njava { toolchain { languageVersion.set(JavaLanguageVersion.of(jvmVersion)) } }\n`;
+
+test("a build file version that differs from the reference baseline: NOT VERIFIED via reference-versions", () => {
+  const dir = tempProject({
+    "backend/build.gradle.kts": springGradle("4.1.0"),
+    "docs/reference-code/backend/spring-boot/[CONTEXT]_guidelines.md": SPRING_GUIDE,
+  });
+  commit(dir, { "backend/build.gradle.kts": springGradle("4.0.0") });
+  const r = verify(dir);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /fail\s+check reference-versions/);
+  assert.match(r.stdout, /declares Spring Boot 4\.0 but docs\/reference-code\/backend\/spring-boot says Spring Boot 4\.1/);
+});
+
+test("a root without docs/reference-code skips the version check even with --all", () => {
+  const dir = tempProject({ "backend/build.gradle.kts": springGradle("4.0.0") });
+  const r = verify(dir, "--all");
+  assert.equal(r.status, 0, r.stdout);
+  assert.ok(!lastResult(dir).checks.some((c) => c.name === "reference-versions"));
+});
+
+test("a change under templates/<area>/<stack> runs that folder's npm run check", () => {
+  const dir = tempProject({ "templates/frontend/nextjs/package.json": JSON.stringify({ scripts: { check: "exit 0" } }) });
+  commit(dir, { "templates/frontend/nextjs/src/a.ts": "export const a = 1\n" });
+  const r = verify(dir);
+  assert.equal(r.status, 0, r.stdout);
+  const check = lastResult(dir).checks.find((c) => c.name === "template-frontend-nextjs-check");
+  assert.equal(check?.command, "cd templates/frontend/nextjs && npm run check");
+});
+
+test("CI summary lists reference-code changes and baseline line edits", () => {
+  const dir = tempProject({ "docs/reference-code/backend/spring-boot/[CONTEXT]_guidelines.md": SPRING_GUIDE });
+  commit(dir, { "docs/reference-code/backend/spring-boot/[CONTEXT]_guidelines.md": SPRING_GUIDE.replace("4.1", "4.2") });
+  const summary = path.join(mkdtempSync(path.join(tmpdir(), "pmx-sum-")), "summary.md");
+  verify(dir, "", { GITHUB_STEP_SUMMARY: summary });
+  const md = readFileSync(summary, "utf8");
+  assert.match(md, /### reference-code changes\n\n```\n.*spring-boot/);
+  assert.match(md, /\+- 기준 버전: Spring Boot 4\.2/);
+});

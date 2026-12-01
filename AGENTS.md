@@ -32,7 +32,7 @@ UI 구현 전 `design/<service-slug>.pen`의 관련 화면과 `Implementation No
 
 ## Reference Code
 
-구현 전 관련 `docs/reference-code/**/[CONTEXT]_guidelines.md`를 읽고 같은 패턴을 사용한다. `[IGNORE]_deprecated.md`의 코드는 새 코드에 사용하지 않는다. 실제 프로젝트의 안정된 패턴이 레퍼런스와 다르면 실제 코드를 우선하고, 의도적으로 표준을 바꾸는 변경에서 레퍼런스도 함께 갱신한다.
+구현 전 이 프로젝트 스택의 `docs/reference-code/<영역>/<스택>/**/[CONTEXT]_guidelines.md`(예: `backend/spring-boot`, `frontend/react-vite`)를 읽고 같은 패턴을 사용한다. 다른 스택 폴더는 읽지 않는다. `[IGNORE]_deprecated.md`의 코드는 새 코드에 사용하지 않는다. 레퍼런스가 컨벤션과 코드 스타일의 원본이다. 컨벤션이나 스타일을 바꿀 때는 항상 레퍼런스를 함께 고친다. 프로젝트에서 더 나은 패턴이 나오면 pmaster 반영 제안을 남기고, 반영은 pmaster 원본에서 한다. 기존 프로젝트의 레퍼런스는 자동으로 덮어쓰지 않는다.
 
 ## Enforced Rules
 
@@ -45,6 +45,7 @@ UI 구현 전 `design/<service-slug>.pen`의 관련 화면과 `Implementation No
 | `acceptance.json`에는 기준만 둔다(`passes` 같은 결과 필드 금지, 항목 3~10개) | `scripts/verify` 스키마 검사 | `scripts/lib/verify/acceptance.mjs` |
 | 새 acceptance 항목은 기준·실패 테스트 커밋 뒤 구현 커밋 | `scripts/verify` red 확인 | `scripts/lib/verify/red.mjs` |
 | 기본 브랜치 merge-base 대비 테스트를 줄이거나 skip하지 않는다 | `scripts/verify` 테스트 수 비교 | `scripts/lib/verify/test-count.mjs` |
+| 빌드 파일의 프레임워크 버전이 레퍼런스 기준 버전(major.minor)과 같다 | `scripts/verify` 검사 `reference-versions` | `scripts/check-versions.mjs` |
 | `TASKS.md` 항목마다 verify 필드를 둔다 | `scripts/verify` | `scripts/lib/verify/tasks.mjs` |
 | In Progress 작업이 있으면 VERIFIED 전에 끝내지 않는다 | Claude Code Stop hook(`maxIterations`번 막은 뒤 허용, progress.md 기록) | `.claude/settings.json`, `scripts/lib/stop-hook.mjs` |
 
