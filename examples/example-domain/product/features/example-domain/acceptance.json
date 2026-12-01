@@ -1,0 +1,23 @@
+{
+  "feature": "example-domain",
+  "items": [
+    {
+      "id": "create-item",
+      "description": "Creating an item with a name returns 201 with its id and name; a blank name returns 400.",
+      "steps": ["POST /api/v1/items {\"name\":\"apple\"}", "expect 201, id is a number, name is apple", "POST with name \" \" → 400"],
+      "verify": "cd backend && ./gradlew test --no-daemon --tests '*.CreateItemTest'"
+    },
+    {
+      "id": "get-item",
+      "description": "A created item can be read back by id; an unknown id returns 404.",
+      "steps": ["create an item", "GET /api/v1/items/{id} → 200 with the same name", "GET /api/v1/items/999999 → 404"],
+      "verify": "cd backend && ./gradlew test --no-daemon --tests '*.GetItemTest'"
+    },
+    {
+      "id": "items-page",
+      "description": "On the items screen, entering a name and pressing the create button shows the new item; a server error shows a message.",
+      "steps": ["open the items screen", "type apple in 이름, press 만들기", "see #1 apple", "server error → see the error message"],
+      "verify": "cd frontend && npm run test -- src/features/items/CreateItemForm.test.tsx"
+    }
+  ]
+}
