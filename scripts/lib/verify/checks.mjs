@@ -9,7 +9,7 @@ function readPackage(dir) {
   try {
     return JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8"));
   } catch {
-    return {};
+    return { __invalid: true };
   }
 }
 const rootScripts = (root) => readPackage(root).scripts ?? {};
@@ -54,6 +54,10 @@ export function selectChecks({ root, changed, all, mergeBase, head }) {
     checks.push({ name: "frontend-check-api", cwd: "frontend", cmd: "npm run check:api", needs: ["npm"], nodeModules: "frontend" });
   }
   if (otherChanged) {
+    if (existsSync(path.join(root, "package.json")) && readPackage(root).__invalid) {
+      // Unreadable scripts must not silently skip the root checks.
+      checks.push({ name: "root-package-json", cwd: ".", cmd: "node -e \"JSON.parse(require('fs').readFileSync('package.json','utf8'))\"", needs: ["node"] });
+    }
     const scripts = rootScripts(root);
     for (const s of ["test:scripts", "check:config", "check:docs"]) {
       if (scripts[s]) checks.push({ name: `root-${s.replace(":", "-")}`, cwd: ".", cmd: `npm run ${s}`, needs: ["npm"], nodeModules: "." });

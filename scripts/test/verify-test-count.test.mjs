@@ -36,7 +36,7 @@ test("deleting a test against the merge-base fails verify and names the file", (
   commit(dir, { [KT]: S.kotlin.oneThen });
   const r = verify(dir);
   assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /test count dropped from 2 to 1 \(files: backend\/src\/test\/kotlin\/com\/example\/ItemTest\.kt\)/);
+  assert.match(r.stdout, /fewer tests than the merge-base \(backend\/src\/test\/kotlin\/com\/example\/ItemTest\.kt 2 -> 1\)/);
 });
 
 test("disabling a test fails verify, even before it is committed", () => {
@@ -44,7 +44,7 @@ test("disabling a test fails verify, even before it is committed", () => {
   write(dir, KT, S.kotlin.oneDisabled);
   const r = verify(dir);
   assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /skipped or disabled tests rose from 0 to 1/);
+  assert.match(r.stdout, /more skipped or disabled tests than the merge-base \(backend\/src\/test\/kotlin\/com\/example\/ItemTest\.kt 0 -> 1\)/);
 });
 
 test("deleting a whole test file fails; adding tests passes", () => {
@@ -53,4 +53,13 @@ test("deleting a whole test file fails; adding tests passes", () => {
   assert.equal(verify(dir).status, 1);
   write(dir, "scripts/test/a.test.mjs", S.js.two);
   assert.equal(verify(dir).status, 0);
+});
+
+test("a deleted test fails even when another file adds more tests", () => {
+  const dir = tempProject({ [KT]: S.kotlin.twoThens });
+  write(dir, KT, S.kotlin.oneThen);
+  write(dir, "scripts/test/new.test.mjs", S.js.two);
+  const r = verify(dir);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /ItemTest\.kt 2 -> 1/);
 });

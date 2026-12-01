@@ -11,9 +11,16 @@ import { compareTestCounts } from "./test-count.mjs";
 import { checkVerifyFields, inProgress, readTasks } from "./tasks.mjs";
 import { runWithRetry, tail } from "./run.mjs";
 
-const { values: args } = parseArgs({
-  options: { root: { type: "string" }, all: { type: "boolean", default: false }, feature: { type: "string" } },
-});
+let args;
+try {
+  ({ values: args } = parseArgs({
+    options: { root: { type: "string" }, all: { type: "boolean", default: false }, feature: { type: "string" } },
+  }));
+} catch (e) {
+  // Exit 2, not 1: a usage error says nothing about the code.
+  console.error(`verify: ${e.message}\nusage: scripts/verify [--root <path>] [--all] [--feature <slug>]`);
+  process.exit(2);
+}
 
 const root = path.resolve(args.root ?? path.join(import.meta.dirname, "..", "..", ".."));
 const topRes = git(root, ["rev-parse", "--show-toplevel"]);

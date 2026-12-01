@@ -1,5 +1,5 @@
 // Counts test declarations and skip markers in source, at the merge-base and in the working tree.
-// Fewer tests or more skips than the base fails verify. Tests generated in loops are not counted (same on both sides).
+// A file with fewer tests or more skips than at the base fails verify. Tests generated in loops are not counted (same on both sides).
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { filesAt, showAt, toTop } from "./git.mjs";
@@ -66,12 +66,14 @@ export function compareTestCounts({ top, rootRel, root, mergeBase }) {
     fewerTests: rows.filter((r) => r.current.tests < r.base.tests).map((r) => r.file),
     moreSkips: rows.filter((r) => r.current.skips > r.base.skips).map((r) => r.file),
   };
+  // Compared per file: new tests elsewhere must not hide a deleted or disabled one.
+  const detail = (files, side) => files.map((f) => `${f} ${per.get(f).base[side]} -> ${per.get(f).current[side]}`).join(", ");
   const reasons = [];
-  if (result.current < result.base) {
-    reasons.push(`test count dropped from ${result.base} to ${result.current} (files: ${result.fewerTests.join(", ")}). Restore the tests, or ask a human to approve removing them.`);
+  if (result.fewerTests.length) {
+    reasons.push(`fewer tests than the merge-base (${detail(result.fewerTests, "tests")}). Restore the tests, or ask a human to approve removing them.`);
   }
-  if (result.skipCurrent > result.skipBase) {
-    reasons.push(`skipped or disabled tests rose from ${result.skipBase} to ${result.skipCurrent} (files: ${result.moreSkips.join(", ")}). Make the test pass instead of skipping it.`);
+  if (result.moreSkips.length) {
+    reasons.push(`more skipped or disabled tests than the merge-base (${detail(result.moreSkips, "skips")}). Make the test pass instead of skipping it.`);
   }
   return { ...result, status: reasons.length ? "fail" : "pass", reason: reasons.join(" ") || undefined };
 }

@@ -100,3 +100,18 @@ test("--root checks a project in a subfolder and keeps evidence there", () => {
   assert.match(r.stdout, /root examples\/demo/);
   assert.equal(lastResult(dir, "examples/demo").verdict, "NOT VERIFIED");
 });
+
+test("an unreadable root package.json fails instead of silently skipping the root checks", () => {
+  const dir = tempProject();
+  commit(dir, { "package.json": '{"scripts": {"check:docs": "exit 0",}}' });
+  const r = verify(dir);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /fail\s+check root-package-json/);
+});
+
+test("an unknown option prints usage and exits 2, not NOT VERIFIED", () => {
+  const dir = tempProject();
+  const r = verify(dir, "--bogus");
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /usage: scripts\/verify/);
+});
