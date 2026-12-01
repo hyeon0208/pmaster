@@ -34,6 +34,14 @@ UI 구현 전 `design/<service-slug>.pen`의 관련 화면과 `Implementation No
 
 구현 전 관련 `docs/reference-code/**/[CONTEXT]_guidelines.md`를 읽고 같은 패턴을 사용한다. `[IGNORE]_deprecated.md`의 코드는 새 코드에 사용하지 않는다. 실제 프로젝트의 안정된 패턴이 레퍼런스와 다르면 실제 코드를 우선하고, 의도적으로 표준을 바꾸는 변경에서 레퍼런스도 함께 갱신한다.
 
+## Enforced Rules
+
+| 규칙 | 강제 수단 | 위치 |
+|---|---|---|
+| 비밀값을 커밋하지 않는다 | gitleaks: 커밋 전·push 전 git hook과 CI | `scripts/check-secrets`, `.githooks/`, `.github/workflows/ci.yml` |
+| git hook을 켠다 | `scripts/doctor`가 `core.hooksPath` 확인 | `scripts/doctor` |
+| 번역 문서는 영어판과 제목 구조·갱신일을 맞춘다 | `npm run check:docs` | `scripts/check-docs.mjs` |
+
 ## Verification and Report
 
 변경 범위에 맞는 최소 검증을 실행하고 실행하지 않은 검증을 통과했다고 작성하지 않는다. 완료 보고에는 수정 내용, 파일, 검증, 참고 문서·MCP, 남은 위험을 짧게 적는다.
