@@ -167,3 +167,33 @@ test("a change to workflow.config.json alone selects the reference-versions chec
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("same-failure counter: STOP after maxSameFailure identical failures, cleared by VERIFIED", () => {
+  const dir = tempProject({ "workflow.config.json": JSON.stringify({ maxSameFailure: 3 }), "product/features/demo/progress.md": "# p\n" });
+  try {
+    commit(dir, { "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": "echo 'boom 1' && exit 1", "check:config": "true", "check:docs": "true" } }) });
+    assert.doesNotMatch(verify(dir, "--feature demo").stdout, /STOP/);
+    assert.doesNotMatch(verify(dir, "--feature demo").stdout, /STOP/);
+    const third = verify(dir, "--feature demo");
+    assert.equal(third.status, 1, "the verdict does not change");
+    assert.match(third.stdout, /STOP same-failure limit: "check root-test-scripts: boom N" failed 3 times/);
+    assert.match(readFileSync(path.join(dir, "product/features/demo/progress.md"), "utf8"), /same-failure: check root-test-scripts: boom N ×3 \(limit 3\)/);
+    commit(dir, { "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": "true", "check:config": "true", "check:docs": "true" } }) });
+    assert.equal(verify(dir, "--feature demo").status, 0);
+    assert.deepEqual(JSON.parse(readFileSync(path.join(dir, ".pmaster/state/attempts.json"), "utf8")).counts, {});
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("different failures do not add up to the same-failure limit", () => {
+  const dir = tempProject({ "workflow.config.json": JSON.stringify({ maxSameFailure: 2 }) });
+  try {
+    commit(dir, { "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": "echo 'error: first' && exit 1", "check:config": "true", "check:docs": "true" } }) });
+    verify(dir);
+    commit(dir, { "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": "echo 'error: second' && exit 1", "check:config": "true", "check:docs": "true" } }) });
+    assert.doesNotMatch(verify(dir).stdout, /STOP/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

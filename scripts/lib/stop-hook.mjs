@@ -48,6 +48,12 @@ if (r.status === 0) {
   process.exit(0);
 }
 
+// verify reached the same-failure limit: blocking again would only repeat the failure. Let the agent stop and report.
+if (/^\s+STOP same-failure limit/m.test(report)) {
+  writeFileSync(stateFile, JSON.stringify({ session: state.session, blocks: 0 }));
+  process.exit(0);
+}
+
 if (state.blocks < max) {
   state.blocks += 1;
   writeFileSync(stateFile, JSON.stringify(state));

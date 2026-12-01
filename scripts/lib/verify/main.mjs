@@ -106,7 +106,8 @@ const rows = [
 ];
 const bad = rows.filter((r) => r.status === "fail");
 const unsure = rows.filter((r) => r.status === "inconclusive" || r.status === "flaky");
-result.signatures = bad.map((r) => signature(`${r.kind} ${r.name}`, r.output ?? r.reason ?? ""));
+// INCONCLUSIVE counts as a failure for the same-failure limit too (agent-flow intent).
+result.signatures = (bad.length ? bad : unsure).map((r) => signature(`${r.kind} ${r.name}`, r.output ?? r.reason ?? ""));
 result.verdict = bad.length ? "NOT VERIFIED" : unsure.length ? "INCONCLUSIVE" : "VERIFIED";
 const code = { VERIFIED: 0, "NOT VERIFIED": 1, INCONCLUSIVE: 2 }[result.verdict];
 
@@ -119,6 +120,28 @@ if (result.verdict === "VERIFIED") {
 
 // Report
 const rel = (p) => path.relative(process.cwd(), p) || ".";
+// Same-failure limit (agent-flow AF8): consecutive runs failing with the same signature. The count lives in
+// .pmaster/state/attempts.json (protected path); a VERIFIED run clears it. It never changes the verdict.
+const maxSame = Number.isInteger(workflowConfig.maxSameFailure) && workflowConfig.maxSameFailure > 0 ? workflowConfig.maxSameFailure : 3;
+const attemptsFile = path.join(root, ".pmaster", "state", "attempts.json");
+let attempts = {};
+try {
+  attempts = JSON.parse(readFileSync(attemptsFile, "utf8")).counts ?? {};
+} catch {}
+const counts = {};
+if (result.verdict !== "VERIFIED") for (const sig of new Set(result.signatures)) counts[sig] = (attempts[sig] ?? 0) + 1;
+mkdirSync(path.dirname(attemptsFile), { recursive: true });
+writeFileSync(attemptsFile, `${JSON.stringify({ updatedAt: result.startedAt, commit: head, counts }, null, 2)}\n`);
+result.sameFailure = Object.entries(counts).filter(([, n]) => n >= maxSame).map(([sig, n]) => ({ signature: sig, count: n }));
+if (result.sameFailure.length) {
+  writeFileSync(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
+  const progress = path.join(root, "product", "features", feature, "progress.md");
+  const when = result.startedAt.slice(0, 16).replace("T", " ");
+  const note = result.sameFailure.map((f) => `- ${when} same-failure: ${f.signature} ×${f.count} (limit ${maxSame}). Stopped; premises and attempts follow.\n`).join("");
+  if (feature !== "_run" && existsSync(path.dirname(progress))) appendFileSync(progress, note);
+  else appendFileSync(path.join(root, ".pmaster", "state", "same-failure.log"), note);
+}
+
 const lines = [`verify: ${result.verdict} (root ${result.root}, base ${base ?? "none"}, merge-base ${mergeBase.slice(0, 7)})`];
 if (mergeBase === head) lines.push("  note: merge-base is HEAD: only uncommitted changes are compared (new items, test counts).");
 const ran = result.checks.length + result.acceptance.length + result.red.length;
@@ -130,6 +153,7 @@ for (const r of [...bad, ...unsure]) {
 }
 if (unsure.some((r) => r.status === "flaky")) lines.push("  flaky = failed, then passed on rerun. It does not count as a pass; find the cause of the flakiness.");
 if (unsure.some((r) => r.status === "inconclusive")) lines.push("  inconclusive = could not decide because of the environment. Run scripts/doctor; verify does not change the environment.");
+for (const f of result.sameFailure) lines.push(`  STOP same-failure limit: "${f.signature}" failed ${f.count} times in a row (maxSameFailure ${maxSame}). Stop, write your premises and attempts in progress.md, and ask a person. Do not loosen the check.`);
 lines.push(`Evidence: ${rel(evidence)}`);
 console.log(lines.join("\n"));
 

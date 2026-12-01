@@ -21,6 +21,8 @@ test("Edit/Write on protected paths is blocked, ordinary code is not", () => {
   assert.ok(tool("Write", { file_path: path.join(root, "workflow.config.json") }));
   assert.ok(tool("Edit", { file_path: path.join(root, "scripts/verify") }));
   assert.ok(tool("Edit", { file_path: path.join(root, "scripts/audit-run") }));
+  assert.ok(tool("Edit", { file_path: path.join(root, "scripts/land") }));
+  assert.equal(tool("Edit", { file_path: path.join(root, "scripts/test/x.test.mjs") }), null, "tests are guarded by audit-run, not by path");
   assert.ok(tool("Edit", { file_path: path.join(root, "product/features/a/acceptance.json") }));
   assert.ok(tool("Edit", { file_path: path.join(root, ".github/CODEOWNERS") }));
   assert.ok(tool("Edit", { file_path: path.join(root, "backend/src/test/kotlin/com/x/architecture/ArchitectureRules.kt") }));

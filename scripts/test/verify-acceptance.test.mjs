@@ -134,3 +134,12 @@ test("removing an existing item or the whole acceptance.json fails and asks for 
     assert.match(r.stdout, /Removing an existing criterion needs human approval/);
   }
 });
+
+test("a bug may have a single reproduction item; a feature still needs 3; unknown kind fails", async () => {
+  const { validate } = await import("../lib/verify/acceptance.mjs");
+  const one = [item("repro", "true")];
+  assert.deepEqual(validate({ feature: "demo", kind: "bug", items: one }, "demo", FILE), []);
+  assert.match(validate({ feature: "demo", items: one }, "demo", FILE).join(), /3 to 10 core behaviors/);
+  assert.match(validate({ feature: "demo", kind: "chore", items: items() }, "demo", FILE).join(), /"kind" must be "feature" or "bug"/);
+  assert.match(validate({ feature: "demo", kind: "bug", items: [] }, "demo", FILE).join(), /1 to 10 items/);
+});

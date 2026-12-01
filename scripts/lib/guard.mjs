@@ -16,7 +16,7 @@ export const PROTECTED = [
   /(^|\/)\.githooks(\/|$)/,
   /^\.github(\/|$)/,
   /^\.git\/(config|hooks(\/|$)|info(\/|$))/,
-  /^scripts\/(verify|audit-run|doctor|check-[^/]+)$/,
+  /^scripts\/[^/]+$/, // every top-level script: verify, audit-run, land, doctor, check-*, dev-up, worktree-deps
   /^scripts\/lib(\/|$)/,
   /(^|\/)workflow\.(config|schema)\.json$/,
   /(^|\/)acceptance\.json$/,
