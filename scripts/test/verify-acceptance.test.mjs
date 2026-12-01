@@ -119,3 +119,18 @@ test("changing an existing item's verify command fails and asks for human approv
   assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /Changing an existing criterion needs human approval/);
 });
+
+test("removing an existing item or the whole acceptance.json fails and asks for human approval", () => {
+  for (const change of [
+    (dir) => write(dir, FILE, acceptance("demo", items().slice(0, 2).concat([item("d", "true")]))),
+    (dir) => rmSync(path.join(dir, FILE)),
+  ]) {
+    const dir = tempProject();
+    commit(dir, { [FILE]: acceptance("demo", items()), ...impl }, "criteria");
+    sh(dir, "git update-ref refs/heads/main HEAD");
+    change(dir);
+    const r = verify(dir);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, /Removing an existing criterion needs human approval/);
+  }
+});

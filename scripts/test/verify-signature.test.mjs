@@ -15,3 +15,9 @@ test("different failures get different signatures", () => {
 test("a failure with no output still has the name", () => {
   assert.equal(signature("check x", ""), "check x: ");
 });
+
+test("tool preamble lines are skipped so different failures stay different", () => {
+  const a = signature("check backend-test", "Starting a Gradle Daemon\n> Task :test FAILED\nItemTest > create FAILED\n    AssertionError: expected 201 but was 500");
+  const b = signature("check backend-test", "Starting a Gradle Daemon\n> Task :compileKotlin FAILED\ne: Unresolved reference: foo");
+  assert.notEqual(a, b);
+});

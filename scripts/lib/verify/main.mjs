@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import { changedFiles, git, resolveBase } from "./git.mjs";
 import { runCheck, selectChecks } from "./checks.mjs";
 import { loadAll } from "./acceptance.mjs";
-import { changedCommands, checkRed, newItems } from "./red.mjs";
+import { checkRed, newItems, weakenedCriteria } from "./red.mjs";
 import { signature } from "./signature.mjs";
 import { compareTestCounts } from "./test-count.mjs";
 import { checkVerifyFields, inProgress, readTasks } from "./tasks.mjs";
@@ -31,9 +31,11 @@ if (!existsSync(root) || !topRes.ok) {
 }
 const top = topRes.out;
 const rootRel = path.relative(top, root).split(path.sep).join("/");
-const workflowConfig = existsSync(path.join(root, "workflow.config.json"))
-  ? JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8"))
-  : {};
+// An unreadable config falls back to defaults here; check:config reports it as its own failure.
+let workflowConfig = {};
+try {
+  if (existsSync(path.join(root, "workflow.config.json"))) workflowConfig = JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8"));
+} catch {}
 const { base, mergeBase, head } = resolveBase(top, workflowConfig.branchStrategy);
 const prefix = rootRel ? `${rootRel}/` : "";
 const changed = changedFiles(top, mergeBase)
@@ -83,7 +85,7 @@ for (const s of sets) {
 }
 
 // 6. red check for items new since the merge-base
-result.criteriaChanged = changedCommands({ top, rootRel, mergeBase, sets });
+result.criteriaChanged = weakenedCriteria({ top, rootRel, mergeBase, sets });
 result.red = checkRed({ top, rootRel, root, mergeBase, items: newItems({ top, rootRel, mergeBase, sets }) });
 for (const r of result.red) {
   if (r.output !== undefined) writeFileSync(logFile(`red-${r.feature}-${r.id}`), r.output);
@@ -97,7 +99,10 @@ const rows = [
   ...result.checks.map((c) => ({ kind: "check", name: c.name, status: c.status, reason: c.reason, log: c.log, output: c.output })),
   ...result.acceptance.map((a) => ({ kind: "acceptance", name: `${a.feature}/${a.id}`, status: a.status, reason: a.reason, log: a.log, output: a.output })),
   ...result.red.map((r) => ({ kind: "red", name: `${r.feature}/${r.id}`, status: r.status, reason: r.reason })),
-  ...result.criteriaChanged.map((c) => ({ kind: "criteria", name: `${c.feature}/${c.id}`, status: "fail", reason: `verify command changed from "${c.was}" to "${c.now}". Changing an existing criterion needs human approval. Add a new id instead.` })),
+  ...result.criteriaChanged.map((c) => ({ kind: "criteria", name: `${c.feature}/${c.id}`, status: "fail",
+    reason: c.kind === "removed"
+      ? `this approved criterion was removed (verify was "${c.was}"). Removing an existing criterion needs human approval.`
+      : `verify command changed from "${c.was}" to "${c.now}". Changing an existing criterion needs human approval. Add a new id instead.` })),
 ];
 const bad = rows.filter((r) => r.status === "fail");
 const unsure = rows.filter((r) => r.status === "inconclusive" || r.status === "flaky");

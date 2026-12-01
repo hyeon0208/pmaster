@@ -1,67 +1,205 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { checkBash, decide, isProtected } from "../lib/guard.mjs";
+import { checkBash, decide, parse } from "../lib/guard.mjs";
 
 const guard = path.join(import.meta.dirname, "..", "lib", "guard.mjs");
-const bash = (command, cfg = {}) => checkBash(command, cfg);
-const edit = (file_path, tool_name = "Edit") => decide({ tool_name, tool_input: { file_path } }, {});
 
-test("editing a protected path is blocked, ordinary code is not", () => {
-  assert.ok(edit(".claude/settings.json"));
-  assert.ok(edit("workflow.config.json", "Write"));
-  assert.ok(edit("scripts/verify"));
-  assert.ok(edit("backend/src/test/resources/x/acceptance.json"));
-  assert.equal(edit("backend/src/main/kotlin/App.kt"), null);
+// A throwaway git repo on a feature branch, so push and alias checks have something real to look at.
+const root = mkdtempSync(path.join(tmpdir(), "pmx-guard-"));
+spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m init && git checkout -q -b feat/x"], { cwd: root });
+mkdirSync(path.join(root, "backend"), { recursive: true });
+const ctx = (cfg = {}, cwd = root) => ({ root, cwd, cfg });
+const blocked = (command, cfg, cwd) => checkBash(command, ctx(cfg, cwd));
+const tool = (tool_name, tool_input) => decide({ tool_name, tool_input }, ctx());
+
+test("Edit/Write on protected paths is blocked, ordinary code is not", () => {
+  assert.ok(tool("Edit", { file_path: path.join(root, ".claude/settings.json") }));
+  assert.ok(tool("Write", { file_path: path.join(root, "workflow.config.json") }));
+  assert.ok(tool("Edit", { file_path: path.join(root, "scripts/verify") }));
+  assert.ok(tool("Edit", { file_path: path.join(root, "scripts/audit-run") }));
+  assert.ok(tool("Edit", { file_path: path.join(root, "product/features/a/acceptance.json") }));
+  assert.ok(tool("Edit", { file_path: path.join(root, ".github/CODEOWNERS") }));
+  assert.ok(tool("Edit", { file_path: path.join(root, "backend/src/test/kotlin/com/x/architecture/ArchitectureRules.kt") }));
+  assert.ok(tool("Edit", { file_path: path.join(root, "examples/example-domain/workflow.config.json") }));
+  assert.ok(tool("Edit", { file_path: path.join(root, ".Claude/settings.json") }), "case-insensitive");
+  assert.equal(tool("Edit", { file_path: path.join(root, "backend/src/main/kotlin/App.kt") }), null);
+  assert.equal(tool("Edit", { file_path: path.join(tmpdir(), "elsewhere/.claude/x") }), null, "outside the project");
 });
 
-test("protected paths are recognised as relative paths", () => {
-  assert.equal(isProtected("product/features/x/acceptance.json"), true);
-  assert.equal(isProtected("README.md"), false);
+test("MCP write tools are checked with project-relative paths, read tools are not", () => {
+  assert.ok(tool("mcp__serena__replace_content", { relative_path: "workflow.config.json" }));
+  assert.ok(tool("mcp__serena__create_text_file", { relative_path: ".claude/x.md" }));
+  assert.equal(tool("mcp__serena__find_symbol", { relative_path: "workflow.config.json" }), null);
+  assert.equal(tool("Read", { file_path: path.join(root, "workflow.config.json") }), null);
 });
 
-test("shell writes to protected files are blocked", () => {
-  assert.ok(bash('echo "{}" > workflow.config.json'));
-  assert.ok(bash("sed -i 's/3/9/' workflow.config.json"));
-  assert.ok(bash("tee .claude/settings.json"));
-  assert.ok(bash("cp x.json product/features/a/acceptance.json"));
-  assert.equal(bash("grep maxIterations workflow.config.json"), null);
-  assert.equal(bash("echo hi > notes.txt"), null);
+test("shell writes to protected files are blocked in every quoting and spacing form", () => {
+  for (const c of [
+    'echo "{}" > workflow.config.json',
+    "echo x>workflow.config.json",
+    'echo x > "workflow.config.json"',
+    "echo x &>workflow.config.json",
+    "echo x >> .git/config",
+    "sed -i 's/3/9/' workflow.config.json",
+    "sed -Ei 's/3/9/' workflow.config.json",
+    "sed --in-place s/a/b/ workflow.config.json",
+    "tee .claude/settings.json",
+    "cp x.json product/features/a/acceptance.json",
+    "cp evil.json .claude",
+    "mv x .githooks",
+    "rm .githooks/pre-push",
+    "git checkout main -- workflow.config.json",
+    "git restore --source main workflow.config.json",
+    "cd backend && echo x > ../workflow.config.json",
+    'echo x > "$CLAUDE_PROJECT_DIR/workflow.config.json"',
+  ]) assert.ok(blocked(c), c);
 });
 
-test("nested shell and -c writes are checked too", () => {
-  assert.ok(bash("bash -c 'echo > workflow.config.json'"));
+test("reading or copying from protected files is allowed", () => {
+  for (const c of ["grep maxIterations workflow.config.json", "cat .claude/settings.json", "cp workflow.config.json /tmp/x.json", "echo hi > notes.txt", "echo x 2>&1", "node -e 'a => b' > out.txt"]) {
+    assert.equal(blocked(c), null, c);
+  }
 });
 
-test("direct push to main or dev is blocked, feature pushes are allowed", () => {
-  assert.ok(bash("git push origin HEAD:main"));
-  assert.ok(bash("git push origin HEAD:dev"));
-  assert.equal(bash("git push origin feat/agent-flow"), null);
-  assert.ok(bash("git push origin HEAD:main", { branchStrategy: "gitflow", autoPush: true }));
-  assert.equal(bash("git push origin HEAD:main", { branchStrategy: "main", autoPush: true }), null);
+test("nested shells, eval and command substitution are checked", () => {
+  assert.ok(blocked("bash -c 'echo > workflow.config.json'"));
+  assert.ok(blocked('bash -c "true; echo > workflow.config.json"'));
+  assert.ok(blocked("sh -lc 'git push origin HEAD:main'"));
+  assert.ok(blocked("eval 'git push origin HEAD:main'"));
+  assert.ok(blocked("echo $(git push origin HEAD:main)"));
 });
 
-test("no-verify, hooksPath, alias, force push, merges and rm -rf are blocked", () => {
-  assert.ok(bash("git commit --no-verify -m x"));
-  assert.ok(bash("git config core.hooksPath /tmp/x"));
-  assert.ok(bash("git config alias.p 'push origin HEAD:main'"));
-  assert.ok(bash("git push --force origin feat/x"));
-  assert.ok(bash("gh pr merge 12 --squash"));
-  assert.ok(bash("gh api repos/o/r/pulls/1/merge -X PUT"));
-  assert.ok(bash("rm -rf build"));
-  assert.equal(bash("git status"), null);
+test("heredoc bodies are data, not commands", () => {
+  assert.equal(blocked("cat > notes.md <<'EOF'\nnever run git push origin main\nrm -rf /\nEOF\necho done"), null);
+  assert.ok(blocked("cat > workflow.config.json <<'EOF'\n{}\nEOF"));
 });
 
-test("a blocked command exits 2 with a reason on stderr through the CLI", () => {
-  const r = spawnSync(process.execPath, [guard], { input: JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr merge 1" } }), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: process.cwd() } });
+test("direct push to main or dev is blocked in every form", () => {
+  for (const c of [
+    "git push origin HEAD:main",
+    "git push origin main",
+    "git push origin HEAD:dev",
+    "git push origin :main",
+    "git push origin --delete dev",
+    "git -C . push origin HEAD:main",
+    "FOO=1 git push origin HEAD:main",
+    "env git push origin HEAD:main",
+    "git push --all origin",
+  ]) assert.ok(blocked(c), c);
+  assert.equal(blocked("git push origin feat/x"), null);
+  assert.equal(blocked("git push -u origin feat/x"), null);
+});
+
+test("push of the current branch looks at the branch actually checked out", () => {
+  assert.equal(blocked("git push"), null, "on feat/x");
+  spawnSync("git", ["checkout", "-q", "main"], { cwd: root });
+  try {
+    assert.ok(blocked("git push"));
+    assert.ok(blocked("git push origin HEAD"));
+  } finally {
+    spawnSync("git", ["checkout", "-q", "feat/x"], { cwd: root });
+  }
+});
+
+test("main may be pushed only with the main strategy and autoPush", () => {
+  assert.ok(blocked("git push origin HEAD:main", { branchStrategy: "gitflow", autoPush: true }));
+  assert.equal(blocked("git push origin HEAD:main", { branchStrategy: "main", autoPush: true }), null);
+  assert.ok(blocked("git push origin HEAD:dev", { branchStrategy: "main", autoPush: true }));
+});
+
+test("hook bypasses are blocked: no-verify, force, hooksPath, aliases", () => {
+  for (const c of [
+    "git commit --no-verify -m x",
+    "git commit -nm x",
+    "git push --no-verify origin feat/x",
+    "git push --force origin feat/x",
+    "git push --force-with-lease=feat/x origin feat/x",
+    "git push origin +feat/x:feat/x",
+    "git config core.hooksPath /tmp/x",
+    "git config --unset core.hooksPath",
+    "git config alias.p 'push origin HEAD:main'",
+    "git -c core.hooksPath=/dev/null push origin feat/x",
+    "git -c alias.p=push p origin HEAD:main",
+  ]) assert.ok(blocked(c), c);
+  assert.equal(blocked("git commit -m 'no verify needed'"), null);
+});
+
+test("an existing git alias is resolved before checking", () => {
+  spawnSync("git", ["config", "alias.ship", "push origin HEAD:main"], { cwd: root });
+  spawnSync("git", ["config", "alias.shell-ship", "!git push origin HEAD:main"], { cwd: root });
+  assert.ok(blocked("git ship"));
+  assert.ok(blocked("git shell-ship"));
+});
+
+test("merges are blocked, merge queries are not", () => {
+  for (const c of ["git merge feat/x", "gh pr merge 12 --squash", "gh -R o/r pr merge 1", "gh api repos/o/r/pulls/1/merge -X PUT", "gh api -X DELETE repos/o/r/branches/main/protection"]) assert.ok(blocked(c), c);
+  assert.equal(blocked("git merge --abort"), null);
+  assert.equal(blocked('gh api "repos/o/r/pulls?state=merged"'), null);
+  assert.equal(blocked("gh api repos/o/r/branches/main/protection"), null, "reading protection is fine");
+});
+
+test("deploy and publish commands are blocked", () => {
+  for (const c of ["terraform apply", "kubectl apply -f x.yaml", "helm upgrade app ./chart", "vercel --prod", "vercel", "npx vercel deploy", "fly deploy", "docker push img", "npm publish"]) assert.ok(blocked(c), c);
+  assert.equal(blocked("terraform validate"), null);
+  assert.equal(blocked("terraform fmt -check"), null);
+  assert.equal(blocked("vercel link"), null);
+});
+
+test(".env files cannot be added", () => {
+  assert.ok(blocked("git add .env"));
+  assert.ok(blocked("git add backend/.env.local"));
+  assert.equal(blocked("git add .env.example"), null);
+});
+
+test("large deletes are blocked outside temp directories", () => {
+  for (const c of ["rm -rf build", "rm -r -f backend", "rm -fr x", "rm --recursive --force x", "rm -rf $DIR", "find . -delete"]) assert.ok(blocked(c), c);
+  assert.equal(blocked(`rm -rf ${path.join(tmpdir(), "pmx-scratch")}`), null);
+  assert.equal(blocked("rm notes.txt"), null);
+});
+
+test("the parser keeps quoted operators inside words", () => {
+  assert.deepEqual(parse("echo 'a; b' && ls").map((s) => s.words), [["echo", "a; b"], ["ls"]]);
+});
+
+function cli(input, env = {}, script = guard) {
+  return spawnSync(process.execPath, [script], { input, encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: root, ...env } });
+}
+
+test("CLI: blocked call exits 2 with the reason, allowed call exits 0", () => {
+  const r = cli(JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr merge 1" }, cwd: root }));
   assert.equal(r.status, 2);
   assert.match(r.stderr, /gh pr merge is not allowed/);
+  assert.equal(cli(JSON.stringify({ tool_name: "Bash", tool_input: { command: "ls" }, cwd: root })).status, 0);
 });
 
-test("an allowed command exits 0 and invalid stdin does not block", () => {
-  const ok = spawnSync(process.execPath, [guard], { input: JSON.stringify({ tool_name: "Read", tool_input: {} }), encoding: "utf8" });
-  assert.equal(ok.status, 0);
-  const bad = spawnSync(process.execPath, [guard], { input: "not json", encoding: "utf8" });
-  assert.equal(bad.status, 0);
+test("CLI: unreadable input fails closed", () => {
+  const r = cli("not json");
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /blocked to be safe/);
+});
+
+test("CLI: still runs when started through a symlinked path", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "pmx-guard-link-"));
+  try {
+    const link = path.join(dir, "link");
+    symlinkSync(path.join(import.meta.dirname, ".."), link);
+    const r = cli(JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr merge 1" }, cwd: root }), {}, path.join(link, "lib", "guard.mjs"));
+    assert.equal(r.status, 2, r.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("config is read from the project root given by CLAUDE_PROJECT_DIR", () => {
+  writeFileSync(path.join(root, "workflow.config.json"), JSON.stringify({ branchStrategy: "main", autoPush: true }));
+  try {
+    const r = cli(JSON.stringify({ tool_name: "Bash", tool_input: { command: "git push origin HEAD:main" }, cwd: root }));
+    assert.equal(r.status, 0, r.stderr);
+  } finally {
+    rmSync(path.join(root, "workflow.config.json"));
+  }
 });

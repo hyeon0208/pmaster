@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { commit, fakeBin, lastResult, tempProject, verify, write } from "./verify-helpers.mjs";
@@ -155,4 +155,15 @@ test("CI summary lists reference-code changes and baseline line edits", () => {
   const md = readFileSync(summary, "utf8");
   assert.match(md, /### reference-code changes\n\n```\n.*spring-boot/);
   assert.match(md, /\+- 기준 버전: Spring Boot 4\.2/);
+});
+
+test("a change to workflow.config.json alone selects the reference-versions check", async () => {
+  const { selectChecks } = await import("../lib/verify/checks.mjs");
+  const dir = tempProject({ "docs/reference-code/backend/spring-boot/[CONTEXT]_guidelines.md": "x" });
+  try {
+    const names = selectChecks({ root: dir, changed: ["workflow.config.json"], all: false, mergeBase: "x", head: "x" }).map((c) => c.name);
+    assert.ok(names.includes("reference-versions"), names.join(","));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

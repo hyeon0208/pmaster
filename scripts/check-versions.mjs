@@ -45,8 +45,8 @@ function gradleVersions(rel) {
 }
 
 const pairs = [];
-if (has("backend/build.gradle.kts")) pairs.push({ file: "backend/build.gradle.kts", stack: "backend/spring-boot" });
-if (has("frontend/package.json")) pairs.push({ file: "frontend/package.json" });
+if (has("backend/build.gradle.kts")) pairs.push({ file: "backend/build.gradle.kts", stack: "backend/spring-boot", project: true });
+if (has("frontend/package.json")) pairs.push({ file: "frontend/package.json", project: true });
 if (has("templates")) {
   for (const area of readdirSync(path.join(root, "templates"), { withFileTypes: true })) {
     if (!area.isDirectory()) continue;
@@ -59,7 +59,12 @@ if (has("templates")) {
   }
 }
 
-const config = has("workflow.config.json") ? JSON.parse(read("workflow.config.json")) : {};
+let config = {};
+try {
+  config = has("workflow.config.json") ? JSON.parse(read("workflow.config.json")) : {};
+} catch (e) {
+  errors.push(`workflow.config.json is not valid JSON (${e.message}), so its stack cannot be compared.`);
+}
 
 for (const pair of pairs) {
   let declared;
@@ -71,7 +76,8 @@ for (const pair of pairs) {
     declared = Object.fromEntries(Object.entries(NPM_NAME).map(([name, pkg]) => [name, r.deps[pkg]]));
   }
   const [area, stackName] = pair.stack.split("/");
-  const configured = config.stack?.[area];
+  // The configured stack describes the project itself; templates/<area>/<stack> are other stacks on purpose.
+  const configured = pair.project ? config.stack?.[area] : undefined;
   if (configured && configured !== stackName) {
     errors.push(`workflow.config.json says stack.${area} "${configured}" but ${pair.file} is ${pair.stack}. Make them match.`);
     continue;

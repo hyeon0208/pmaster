@@ -165,3 +165,15 @@ test("workflow.config.json stack that matches passes", () => {
   const r = check({ "workflow.config.json": JSON.stringify({ stack: { backend: "spring-boot", frontend: "react-vite" } }) });
   assert.equal(r.status, 0, r.stderr);
 });
+
+test("templates are not compared with the project's configured stack", () => {
+  const nextPkg = JSON.stringify({ dependencies: { next: "16.4.6", react: "19.3.1" } });
+  const r = check({ "templates/frontend/nextjs/package.json": nextPkg, "workflow.config.json": JSON.stringify({ stack: { backend: "spring-boot", frontend: "react-vite" } }) });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test("an unreadable workflow.config.json is reported, not a crash", () => {
+  const r = check({ "workflow.config.json": "{ nope" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /workflow\.config\.json is not valid JSON/);
+});

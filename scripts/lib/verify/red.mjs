@@ -2,7 +2,7 @@
 import { existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { git, showAt, toTop } from "./git.mjs";
+import { filesAt, git, showAt, toTop } from "./git.mjs";
 import { parse } from "./acceptance.mjs";
 import { isToolError, sh } from "./run.mjs";
 
@@ -24,14 +24,24 @@ export function newItems({ top, rootRel, mergeBase, sets }) {
   return out;
 }
 
-// Existing items whose verify command changed since the merge-base: weakening a criterion is a human decision.
-export function changedCommands({ top, rootRel, mergeBase, sets }) {
+// Existing criteria that were weakened since the merge-base: a changed verify command, a removed item, or a removed
+// acceptance.json. Changing or dropping an approved criterion is a human decision (agent-flow AF6).
+export function weakenedCriteria({ top, rootRel, mergeBase, sets }) {
   const out = [];
-  for (const set of sets) {
-    const { doc } = parse(showAt(top, mergeBase, toTop(rootRel, set.rel)) ?? "");
-    const before = new Map(Array.isArray(doc?.items) ? doc.items.map((i) => [i?.id, i?.verify]) : []);
-    for (const item of set.items) {
-      if (before.has(item.id) && before.get(item.id) !== item.verify) out.push({ feature: set.feature, id: item.id, was: before.get(item.id), now: item.verify });
+  const prefix = rootRel ? `${rootRel}/` : "";
+  const current = new Map(sets.map((s) => [s.rel, s]));
+  const baseFiles = filesAt(top, mergeBase, `${prefix}product/features`)
+    .filter((f) => /\/acceptance\.json$/.test(f))
+    .map((f) => f.slice(prefix.length));
+  for (const rel of baseFiles) {
+    const { doc } = parse(showAt(top, mergeBase, toTop(rootRel, rel)) ?? "");
+    const before = Array.isArray(doc?.items) ? doc.items.filter((i) => i && typeof i.id === "string") : [];
+    const feature = rel.split("/").at(-2);
+    const set = current.get(rel);
+    const now = new Map((set?.items ?? []).map((i) => [i.id, i.verify]));
+    for (const item of before) {
+      if (!now.has(item.id)) out.push({ feature, id: item.id, kind: "removed", was: item.verify });
+      else if (now.get(item.id) !== item.verify) out.push({ feature, id: item.id, kind: "changed", was: item.verify, now: now.get(item.id) });
     }
   }
   return out;
