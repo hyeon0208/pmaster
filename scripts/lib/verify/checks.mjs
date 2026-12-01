@@ -35,6 +35,14 @@ function tfDirs(root) {
   return [...dirs];
 }
 
+// Extra stack skeletons: templates/<area>/<stack>.
+function templateDirs(root) {
+  const base = path.join(root, "templates");
+  if (!existsSync(base)) return [];
+  const sub = (d) => readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  return sub(base).flatMap((area) => sub(path.join(base, area)).map((stack) => `templates/${area}/${stack}`));
+}
+
 // changed: paths relative to the target root. Returns the checks to run.
 export function selectChecks({ root, changed, all, mergeBase, head }) {
   const has = (dir) => existsSync(path.join(root, dir));
@@ -61,6 +69,18 @@ export function selectChecks({ root, changed, all, mergeBase, head }) {
     const scripts = rootScripts(root);
     for (const s of ["test:scripts", "check:config", "check:docs"]) {
       if (scripts[s]) checks.push({ name: `root-${s.replace(":", "-")}`, cwd: ".", cmd: `npm run ${s}`, needs: ["npm"], nodeModules: "." });
+    }
+  }
+  // Reference baselines: build files and stack baseline lines are compared whenever either changes.
+  const versionFile = (f) => f === "backend/build.gradle.kts" || f === "frontend/package.json"
+    || /^templates\/[^/]+\/[^/]+\/(package\.json|build\.gradle\.kts)$/.test(f)
+    || /^docs\/reference-code\/[^/]+\/[^/]+\/\[CONTEXT\]_guidelines\.md$/.test(f);
+  if (has("docs/reference-code") && (all || changed.some(versionFile))) {
+    checks.push({ name: "reference-versions", cwd: ".", cmd: `node "${path.join(SCRIPTS_DIR, "check-versions.mjs")}" .`, needs: ["node"] });
+  }
+  for (const dir of templateDirs(root)) {
+    if ((all || changed.some((f) => f.startsWith(`${dir}/`))) && has(`${dir}/package.json`)) {
+      checks.push({ name: dir.replaceAll("/", "-").replace(/^templates/, "template") + "-check", cwd: dir, cmd: "npm run check", needs: ["npm"], nodeModules: dir });
     }
   }
   if (tfChanged) {
