@@ -24,6 +24,19 @@ export function newItems({ top, rootRel, mergeBase, sets }) {
   return out;
 }
 
+// Existing items whose verify command changed since the merge-base: weakening a criterion is a human decision.
+export function changedCommands({ top, rootRel, mergeBase, sets }) {
+  const out = [];
+  for (const set of sets) {
+    const { doc } = parse(showAt(top, mergeBase, toTop(rootRel, set.rel)) ?? "");
+    const before = new Map(Array.isArray(doc?.items) ? doc.items.map((i) => [i?.id, i?.verify]) : []);
+    for (const item of set.items) {
+      if (before.has(item.id) && before.get(item.id) !== item.verify) out.push({ feature: set.feature, id: item.id, was: before.get(item.id), now: item.verify });
+    }
+  }
+  return out;
+}
+
 function introducingCommit(top, mergeBase, file, id) {
   const commits = git(top, ["rev-list", "--reverse", `${mergeBase}..HEAD`, "--", file]).out.split("\n").filter(Boolean);
   return commits.find((c) => ids(showAt(top, c, file)).has(id)) ?? null;

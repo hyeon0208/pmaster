@@ -6,7 +6,8 @@ import { parseArgs } from "node:util";
 import { changedFiles, git, resolveBase } from "./git.mjs";
 import { runCheck, selectChecks } from "./checks.mjs";
 import { loadAll } from "./acceptance.mjs";
-import { checkRed, newItems } from "./red.mjs";
+import { changedCommands, checkRed, newItems } from "./red.mjs";
+import { signature } from "./signature.mjs";
 import { compareTestCounts } from "./test-count.mjs";
 import { checkVerifyFields, inProgress, readTasks } from "./tasks.mjs";
 import { runWithRetry, tail } from "./run.mjs";
@@ -82,6 +83,7 @@ for (const s of sets) {
 }
 
 // 6. red check for items new since the merge-base
+result.criteriaChanged = changedCommands({ top, rootRel, mergeBase, sets });
 result.red = checkRed({ top, rootRel, root, mergeBase, items: newItems({ top, rootRel, mergeBase, sets }) });
 for (const r of result.red) {
   if (r.output !== undefined) writeFileSync(logFile(`red-${r.feature}-${r.id}`), r.output);
@@ -95,9 +97,11 @@ const rows = [
   ...result.checks.map((c) => ({ kind: "check", name: c.name, status: c.status, reason: c.reason, log: c.log, output: c.output })),
   ...result.acceptance.map((a) => ({ kind: "acceptance", name: `${a.feature}/${a.id}`, status: a.status, reason: a.reason, log: a.log, output: a.output })),
   ...result.red.map((r) => ({ kind: "red", name: `${r.feature}/${r.id}`, status: r.status, reason: r.reason })),
+  ...result.criteriaChanged.map((c) => ({ kind: "criteria", name: `${c.feature}/${c.id}`, status: "fail", reason: `verify command changed from "${c.was}" to "${c.now}". Changing an existing criterion needs human approval. Add a new id instead.` })),
 ];
 const bad = rows.filter((r) => r.status === "fail");
 const unsure = rows.filter((r) => r.status === "inconclusive" || r.status === "flaky");
+result.signatures = bad.map((r) => signature(`${r.kind} ${r.name}`, r.output ?? r.reason ?? ""));
 result.verdict = bad.length ? "NOT VERIFIED" : unsure.length ? "INCONCLUSIVE" : "VERIFIED";
 const code = { VERIFIED: 0, "NOT VERIFIED": 1, INCONCLUSIVE: 2 }[result.verdict];
 

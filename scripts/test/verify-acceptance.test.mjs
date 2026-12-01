@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import path from "node:path";
-import { acceptance, commit, item, lastResult, tempProject, verify, write } from "./verify-helpers.mjs";
+import { acceptance, commit, item, lastResult, sh, tempProject, verify, write } from "./verify-helpers.mjs";
 
 const FILE = "product/features/demo/acceptance.json";
 // Each item passes only when its implementation file exists.
@@ -107,4 +107,15 @@ test("an In Progress feature without acceptance.json fails", () => {
   const r = verify(dir);
   assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /T-001 is In Progress for feature ghost, but product\/features\/ghost\/acceptance\.json does not exist/);
+});
+
+test("changing an existing item's verify command fails and asks for human approval", () => {
+  const dir = tempProject();
+  commit(dir, { [FILE]: acceptance("demo", items()) }, "criteria");
+  // The criteria are now in the base branch, so an uncommitted change to them is a change to an existing item.
+  sh(dir, "git update-ref refs/heads/main HEAD");
+  write(dir, FILE, acceptance("demo", items({ a: "test -f impl-a || true" })));
+  const r = verify(dir);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /Changing an existing criterion needs human approval/);
 });
