@@ -78,6 +78,26 @@ export function parse(cmd) {
   let cur = null;
   let mode = null; // "redir" | "input" | "heredoc"
   const heredocs = [];
+  // Command substitutions run too: $(...) and `...`, found only where the shell expands them (unquoted or inside
+  // double quotes), never inside single quotes or heredoc bodies, which are data.
+  const subs = [];
+  const capture = (at) => {
+    if (cmd[at] === "`") {
+      const e = cmd.indexOf("`", at + 1);
+      const end = e < 0 ? cmd.length : e;
+      subs.push(cmd.slice(at + 1, end));
+      return end + 1;
+    }
+    let depth = 0;
+    let k = at + 1;
+    for (; k < cmd.length; k++) {
+      if (cmd[k] === "(") depth++;
+      else if (cmd[k] === ")" && --depth === 0) break;
+    }
+    subs.push(cmd.slice(at + 2, k));
+    return k + 1;
+  };
+  const isSub = (at) => cmd[at] === "`" || (cmd[at] === "$" && cmd[at + 1] === "(");
   const pushWord = () => {
     if (cur === null) return;
     if (mode === "redir") redirs.push(cur);
@@ -109,6 +129,10 @@ export function parse(cmd) {
         if (cmd[j] === "\\" && j + 1 < cmd.length) {
           s += cmd[j + 1];
           j += 2;
+        } else if (isSub(j)) {
+          const e = capture(j);
+          s += cmd.slice(j, e);
+          j = e;
         } else s += cmd[j++];
       }
       cur = (cur ?? "") + s;
@@ -173,19 +197,18 @@ export function parse(cmd) {
       } else mode = "input";
       continue;
     }
+    if (isSub(i)) {
+      const e = capture(i);
+      cur = (cur ?? "") + cmd.slice(i, e);
+      i = e;
+      continue;
+    }
     cur = (cur ?? "") + c;
     i++;
   }
   endSeg();
+  segs.subs = subs;
   return segs;
-}
-
-// Command substitutions run too: $(...) and `...` (one level of nesting is enough for the first layer).
-function substitutions(cmd) {
-  const out = [];
-  for (const m of cmd.matchAll(/\$\(((?:[^()]|\([^()]*\))*)\)/g)) out.push(m[1]);
-  for (const m of cmd.matchAll(/`([^`]*)`/g)) out.push(m[1]);
-  return out;
 }
 
 const WRAPPERS = new Set(["env", "command", "exec", "nohup", "time", "sudo", "nice", "npx", "builtin"]);
@@ -260,7 +283,12 @@ function checkGit(args, ctx, depth) {
     return "git merge is not allowed through the agent (the user merges)";
   }
   if (sub === "config") {
-    if (rest.some((a) => /^(core\.hookspath|alias\.)/i.test(a))) return "changing core.hooksPath or git aliases is not allowed";
+    // Reading is fine (`git config core.hooksPath`, `--get`, `--list`); setting, unsetting or editing is not.
+    const keyAt = rest.findIndex((a) => /^(core\.hookspath|alias\.)/i.test(a));
+    if (keyAt < 0) return null;
+    const writes = rest.some((a) => /^--(unset|unset-all|add|replace-all|rename-section|remove-section|edit)$|^-e$/.test(a));
+    const reads = rest.some((a) => /^--(get|get-all|get-regexp|list)$|^-l$/.test(a));
+    if (writes || (!reads && operands(rest.slice(keyAt + 1)).length > 0)) return "changing core.hooksPath or git aliases is not allowed";
     return null;
   }
   if (sub === "add") {
@@ -371,12 +399,13 @@ function checkSegment(words, ctx, depth) {
 // Returns a reason string when the command must be blocked, else null.
 export function checkBash(command, ctx, depth = 0) {
   if (depth > 4) return "command nesting is too deep to check";
-  for (const inner of substitutions(command)) {
+  const segs = parse(command);
+  for (const inner of segs.subs) {
     const r = checkBash(inner, ctx, depth + 1);
     if (r) return r;
   }
   let local = { ...ctx };
-  for (const seg of parse(command)) {
+  for (const seg of segs) {
     for (const target of seg.redirs) {
       if (isProtected(target, local)) return `redirect writes a protected path (${target})`;
     }

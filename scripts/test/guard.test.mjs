@@ -77,6 +77,10 @@ test("nested shells, eval and command substitution are checked", () => {
 
 test("heredoc bodies are data, not commands", () => {
   assert.equal(blocked("cat > notes.md <<'EOF'\nnever run git push origin main\nrm -rf /\nEOF\necho done"), null);
+  assert.equal(blocked("python3 - <<'EOF'\ntext = 'blocked: `rm -rf \"$X\"` and $(git push origin main)'\nEOF"), null, "backticks in a heredoc body");
+  assert.equal(blocked("echo 'literal `git push origin main` and $(gh pr merge 1)'"), null, "single quotes do not expand");
+  assert.ok(blocked('echo "now $(git push origin HEAD:main)"'), "double quotes do expand");
+  assert.ok(blocked("echo `gh pr merge 1`"));
   assert.ok(blocked("cat > workflow.config.json <<'EOF'\n{}\nEOF"));
 });
 
@@ -128,6 +132,10 @@ test("hook bypasses are blocked: no-verify, force, hooksPath, aliases", () => {
     "git -c alias.p=push p origin HEAD:main",
   ]) assert.ok(blocked(c), c);
   assert.equal(blocked("git commit -m 'no verify needed'"), null);
+});
+
+test("reading core.hooksPath or aliases is allowed", () => {
+  for (const c of ["git config core.hooksPath", "git config --get core.hooksPath", "git config --get-regexp alias\\..*"]) assert.equal(blocked(c), null, c);
 });
 
 test("an existing git alias is resolved before checking", () => {
