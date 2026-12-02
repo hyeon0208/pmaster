@@ -23,7 +23,7 @@ test("Edit/Write on protected paths is blocked, ordinary code is not", () => {
   assert.ok(tool("Edit", { file_path: path.join(root, "scripts/audit-run") }));
   assert.ok(tool("Edit", { file_path: path.join(root, "scripts/land") }));
   assert.equal(tool("Edit", { file_path: path.join(root, "scripts/test/x.test.mjs") }), null, "tests are guarded by audit-run, not by path");
-  assert.ok(tool("Edit", { file_path: path.join(root, "product/features/a/acceptance.json") }));
+  assert.equal(tool("Write", { file_path: path.join(root, "product/features/a/acceptance.json") }), null, "criteria are written by the agent; verify guards approved items");
   assert.ok(tool("Edit", { file_path: path.join(root, ".github/CODEOWNERS") }));
   assert.ok(tool("Edit", { file_path: path.join(root, "backend/src/test/kotlin/com/x/architecture/ArchitectureRules.kt") }));
   assert.ok(tool("Edit", { file_path: path.join(root, "examples/example-domain/workflow.config.json") }));
@@ -50,7 +50,6 @@ test("shell writes to protected files are blocked in every quoting and spacing f
     "sed -Ei 's/3/9/' workflow.config.json",
     "sed --in-place s/a/b/ workflow.config.json",
     "tee .claude/settings.json",
-    "cp x.json product/features/a/acceptance.json",
     "cp evil.json .claude",
     "mv x .githooks",
     "rm .githooks/pre-push",

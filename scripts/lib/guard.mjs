@@ -19,7 +19,7 @@ export const PROTECTED = [
   /^scripts\/[^/]+$/, // every top-level script: verify, audit-run, land, doctor, check-*, dev-up, worktree-deps
   /^scripts\/lib(\/|$)/,
   /(^|\/)workflow\.(config|schema)\.json$/,
-  /(^|\/)acceptance\.json$/,
+  // acceptance.json is not here (AF15): the agent writes new criteria; verify fails on changed or removed approved items, CODEOWNERS reviews the rest.
   /(^|\/)\.pmaster\/state(\/|$)/,
   /(^|\/)eslint\.(config|rules)\.[cm]?[jt]s$/,
   /(^|\/)eslint-rules\.test\.ts$/,

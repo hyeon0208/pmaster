@@ -53,7 +53,7 @@ UI 구현 전 `design/<service-slug>.pen`의 관련 화면과 `Implementation No
 | 테스트의 단언을 지우거나 빈 검사를 넣지 않는다 | `scripts/audit-run`(land와 judge가 실행) | `scripts/lib/audit/` |
 | 완료 판정은 작성자가 아닌 판정 agent가 기준 브랜치의 검사로 다시 낸다 | `judge` agent | `.claude/agents/judge.md` |
 | 커밋·main 반영은 VERIFIED와 audit-run 통과 뒤에만, 기능 브랜치에서 | `scripts/land` | `scripts/lib/land.mjs` |
-| 보호 경로(`.claude/`, `.github/`, `.githooks/`, `scripts/` 최상위·`scripts/lib/`, `workflow.*.json`, `acceptance.json`, `.pmaster/state/`, 검사 설정)를 agent가 고치지 않는다 | PreToolUse guard(보조), CODEOWNERS·CI(강제) | `scripts/lib/guard.mjs` |
+| 보호 경로(`.claude/`, `.github/`, `.githooks/`, `scripts/` 최상위·`scripts/lib/`, `workflow.*.json`, `.pmaster/state/`, 검사 설정)를 agent가 고치지 않는다. `acceptance.json`은 agent가 새 기준을 쓰고, 승인된 항목의 변경·삭제는 verify가 막는다 | PreToolUse guard(보조), CODEOWNERS·CI(강제) | `scripts/lib/guard.mjs` |
 | main·dev 직접 push·삭제, merge, force push, `--no-verify`, `core.hooksPath`·alias 변경, 배포 명령, `.env` 커밋을 하지 않는다 | guard, `.githooks/pre-push`·`pre-commit`, branch protection | `scripts/lib/guard.mjs`, `.githooks/` |
 
 ## Verification and Report
