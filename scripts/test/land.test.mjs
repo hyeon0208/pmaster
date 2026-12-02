@@ -103,6 +103,7 @@ test("gitflow: pushes the feature branch and opens a PR to dev with the results;
     assert.match(sh(remote, "git branch --list").stdout, /feat\/7-thing/);
     const calls = readFileSync(log, "utf8");
     assert.match(calls, /pr create --base dev --head feat\/7-thing --title feat: thing --body verify: \*\*VERIFIED\*\*/);
+    assert.match(calls, new RegExp(`commit ${rev(dir, "feat/7-thing").slice(0, 7)};`), "the PR names the landed commit");
     assert.match(calls, /### Acceptance/);
     assert.match(calls, /Evidence: \S*\.pmaster\/evidence\//);
     assert.doesNotMatch(calls, /^pr merge|^api .*merge/m, "no merge call");

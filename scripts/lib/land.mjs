@@ -43,11 +43,11 @@ function commitMessage(root, given) {
   return added.length === 1 ? added[0].match(COMMIT_FIELD)[1] || null : null;
 }
 
-function prBody(result, audit, evidence) {
+function prBody(result, audit, evidence, landed) {
   const rows = (result.acceptance ?? []).map((a) => `| ${a.feature}/${a.id} | ${a.status} |`);
   const checks = (result.checks ?? []).map((c) => `| ${c.name} | ${c.status} |`);
   return [
-    `verify: **${result.verdict}** (base ${result.base}, commit ${String(result.commit).slice(0, 7)})`,
+    `verify: **${result.verdict}** (base ${result.base}, commit ${String(landed).slice(0, 7)}; verify ran on its staged tree)`,
     "",
     "### Acceptance",
     rows.length ? ["| item | status |", "|---|---|", ...rows].join("\n") : "no acceptance items",
@@ -129,7 +129,7 @@ export function land(argv, env = process.env) {
       say(`land: pull request already open: ${existing.out}`);
       return { code: 0, out };
     }
-    const pr = run("gh", ["pr", "create", "--base", "dev", "--head", branch, "--title", message, "--body", prBody(result, audit.out, evidence)], root, env);
+    const pr = run("gh", ["pr", "create", "--base", "dev", "--head", branch, "--title", message, "--body", prBody(result, audit.out, evidence, git(root, "rev-parse", "HEAD").out.trim())], root, env);
     if (!pr.ok) {
       say(`land: gh pr create failed: ${pr.err}`);
       return { code: 1, out };
