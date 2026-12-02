@@ -83,3 +83,17 @@ test("the same failure reaching maxSameFailure lets the agent stop with a progre
   assert.equal(second.stdout, "", "not blocked again");
   assert.match(readFileSync(path.join(dir, "product/features/demo/progress.md"), "utf8"), /same-failure: check root-check-docs: .*×2 \(limit 2\)/);
 });
+
+test("a sub-project task in progress: verify runs with --root and the record goes to its progress.md", () => {
+  const dir = tempProject({ "workflow.config.json": JSON.stringify({ maxIterations: 1, maxSameFailure: 99 }) });
+  commit(dir, {
+    "TASKS.md": TASKS(""),
+    "examples/demo/TASKS.md": TASKS("- [ ] T-001 demo -> feature: demo"),
+    "examples/demo/product/features/demo/progress.md": "# progress\n",
+  });
+  const first = hook(dir, { stop_hook_active: false });
+  assert.equal(first.json.decision, "block");
+  assert.match(first.json.reason, /T-001 in TASKS\.md has no verify field/);
+  assert.equal(hook(dir, { stop_hook_active: true }).stdout, "");
+  assert.match(readFileSync(path.join(dir, "examples/demo/product/features/demo/progress.md"), "utf8"), /allowed stop after 1 blocks/);
+});

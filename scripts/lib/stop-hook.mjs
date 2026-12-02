@@ -15,7 +15,19 @@ try {
   // A malformed payload must not trap the session; treat it as a fresh stop.
 }
 
-const active = inProgress(readTasks(root));
+// The root TASKS.md first, then tracked sub-project ones (examples/<name>/TASKS.md): a session started at the root
+// works on a sub-project with `scripts/verify --root <dir>`, and that project's task list is the one in progress.
+const ls = spawnSync("git", ["ls-files", "--", "*/TASKS.md"], { cwd: root, encoding: "utf8" });
+const subs = ls.status === 0 ? ls.stdout.split("\n").filter(Boolean).map((f) => path.dirname(f)) : [];
+let sub = "";
+let active = [];
+for (const dir of ["", ...subs]) {
+  active = inProgress(readTasks(path.join(root, dir)));
+  if (active.length) {
+    sub = dir;
+    break;
+  }
+}
 if (active.length === 0) process.exit(0);
 
 let max = 3;
@@ -38,7 +50,7 @@ try {
 if (!input.stop_hook_active || state.session !== input.session_id) state = { session: input.session_id ?? null, blocks: 0 };
 
 const feature = active.find((t) => t.feature)?.feature;
-const args = [path.join(root, "scripts", "verify"), ...(feature ? ["--feature", feature] : [])];
+const args = [path.join(root, "scripts", "verify"), ...(sub ? ["--root", sub] : []), ...(feature ? ["--feature", feature] : [])];
 const r = spawnSync("bash", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 const report = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
 const verdict = report.match(/^verify: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)/m)?.[1] ?? `exit ${r.status}`;
@@ -66,7 +78,7 @@ if (state.blocks < max) {
 writeFileSync(stateFile, JSON.stringify({ session: state.session, blocks: 0 }));
 const causes = [...report.matchAll(/^\s+(?:fail|inconclusive|flaky)\s+(\S+ \S+?):?\s/gm)].map((m) => m[1]).join(", ") || verdict;
 const line = `- ${new Date().toISOString().slice(0, 16).replace("T", " ")} stop-hook: allowed stop after ${max} blocks, verdict ${verdict}, cause: ${causes} (human intervention needed)\n`;
-const progress = feature ? path.join(root, "product", "features", feature, "progress.md") : null;
+const progress = feature ? path.join(root, sub, "product", "features", feature, "progress.md") : null;
 if (progress && existsSync(path.dirname(progress))) appendFileSync(progress, line);
 else appendFileSync(path.join(stateDir, "stop-hook.log"), line);
 process.exit(0);
