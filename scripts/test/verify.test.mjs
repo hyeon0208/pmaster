@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { commit, fakeBin, lastResult, tempProject, verify, write } from "./verify-helpers.mjs";
+import { commit, fakeBin, lastResult, sh, tempProject, verify, write } from "./verify-helpers.mjs";
 
 test("all base checks pass: VERIFIED, exit 0, result.json and last-verified written", () => {
   const dir = tempProject();
@@ -116,6 +116,23 @@ test("an unknown option prints usage and exits 2, not NOT VERIFIED", () => {
   assert.match(r.stderr, /usage: scripts\/verify/);
 });
 
+test("--base compares with the named branch; an unknown base exits 2", () => {
+  const dir = tempProject();
+  try {
+    commit(dir, { "a.txt": "a\n" });
+    sh(dir, "git branch mid");
+    commit(dir, { "b.txt": "b\n" });
+    const mid = sh(dir, "git rev-parse --short=7 mid").stdout.trim();
+    let r = verify(dir, "--base mid");
+    assert.match(r.stdout, new RegExp(`base mid, merge-base ${mid}`), r.stdout + r.stderr);
+    r = verify(dir, "--base nope");
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /cannot find the base nope/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 const SPRING_GUIDE = "# S\n\n- 기준 버전: Spring Boot 4.1, Kotlin 2.3, Java 25 (확인 2026-12-01, 출처 https://spring.io)\n";
 const springGradle = (boot) => `plugins {\n    kotlin("jvm") version "2.3.21"\n    id("org.springframework.boot") version "${boot}"\n}\nval jvmVersion = 25\njava { toolchain { languageVersion.set(JavaLanguageVersion.of(jvmVersion)) } }\n`;
 
@@ -155,4 +172,45 @@ test("CI summary lists reference-code changes and baseline line edits", () => {
   const md = readFileSync(summary, "utf8");
   assert.match(md, /### reference-code changes\n\n```\n.*spring-boot/);
   assert.match(md, /\+- 기준 버전: Spring Boot 4\.2/);
+});
+
+test("a change to workflow.config.json alone selects the reference-versions check", async () => {
+  const { selectChecks } = await import("../lib/verify/checks.mjs");
+  const dir = tempProject({ "docs/reference-code/backend/spring-boot/[CONTEXT]_guidelines.md": "x" });
+  try {
+    const names = selectChecks({ root: dir, changed: ["workflow.config.json"], all: false, mergeBase: "x", head: "x" }).map((c) => c.name);
+    assert.ok(names.includes("reference-versions"), names.join(","));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("same-failure counter: STOP after maxSameFailure identical failures, cleared by VERIFIED", () => {
+  const dir = tempProject({ "workflow.config.json": JSON.stringify({ maxSameFailure: 3 }), "product/features/demo/progress.md": "# p\n" });
+  try {
+    commit(dir, { "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": "echo 'boom 1' && exit 1", "check:config": "true", "check:docs": "true" } }) });
+    assert.doesNotMatch(verify(dir, "--feature demo").stdout, /STOP/);
+    assert.doesNotMatch(verify(dir, "--feature demo").stdout, /STOP/);
+    const third = verify(dir, "--feature demo");
+    assert.equal(third.status, 1, "the verdict does not change");
+    assert.match(third.stdout, /STOP same-failure limit: "check root-test-scripts: boom N" failed 3 times/);
+    assert.match(readFileSync(path.join(dir, "product/features/demo/progress.md"), "utf8"), /same-failure: check root-test-scripts: boom N ×3 \(limit 3\)/);
+    commit(dir, { "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": "true", "check:config": "true", "check:docs": "true" } }) });
+    assert.equal(verify(dir, "--feature demo").status, 0);
+    assert.deepEqual(JSON.parse(readFileSync(path.join(dir, ".pmaster/state/attempts.json"), "utf8")).counts, {});
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("different failures do not add up to the same-failure limit", () => {
+  const dir = tempProject({ "workflow.config.json": JSON.stringify({ maxSameFailure: 2 }) });
+  try {
+    commit(dir, { "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": "echo 'error: first' && exit 1", "check:config": "true", "check:docs": "true" } }) });
+    verify(dir);
+    commit(dir, { "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": "echo 'error: second' && exit 1", "check:config": "true", "check:docs": "true" } }) });
+    assert.doesNotMatch(verify(dir).stdout, /STOP/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

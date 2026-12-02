@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-01 -->
+<!-- updated: 2026-12-02 -->
 
 A project template and workflow for building services with AI coding agents, where mechanical checks and separate judges replace most human approval steps.
 
@@ -20,6 +20,17 @@ Run `scripts/doctor` to check them.
 ## How it works
 
 See [docs/how-it-works.md](docs/how-it-works.md).
+
+## Limits
+
+- The agent-side guard (a PreToolUse hook) reads commands as text. Writes made by code, such as `node -e`, `python -c` or a script file, get past it. The git hooks, CODEOWNERS, branch protection and CI are what enforce. In a repository without GitHub (no remote, no branch protection) only the guard, the git hooks and local `scripts/verify` apply.
+- `.pmaster/state/` (repeat counters) is not in git, so only the guard protects it.
+- No hook checks the move of a task to Completed in `TASKS.md`. pmx-run moves it only after VERIFIED, and CI runs verify again. With `mainAutoCommit: false`, nothing checks the stretch before a person approves landing.
+- Design and implementation screenshots are compared by the agent, not pixel by pixel.
+- Removing tests or changing an approved acceptance item keeps verify failing even after a person agrees. The person merges with that check failing; there is no override yet.
+- Hooks are registered in the root `.claude/settings.json`. A session started in a sub-folder (for example `examples/example-domain`) finds the skills and the judge agent but runs no hooks, so neither the guard nor the Stop hook applies. Start the session at the repository root and pass `--root <folder>`.
+- An agent definition (such as `judge.md`) is read when the session starts. Changes to it apply from the next session.
+- Skill and agent files are Markdown. verify does not check what they say; people review them.
 
 ## License
 

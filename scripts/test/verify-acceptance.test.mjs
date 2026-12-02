@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import path from "node:path";
-import { acceptance, commit, item, lastResult, tempProject, verify, write } from "./verify-helpers.mjs";
+import { acceptance, commit, item, lastResult, sh, tempProject, verify, write } from "./verify-helpers.mjs";
 
 const FILE = "product/features/demo/acceptance.json";
 // Each item passes only when its implementation file exists.
@@ -107,4 +107,39 @@ test("an In Progress feature without acceptance.json fails", () => {
   const r = verify(dir);
   assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /T-001 is In Progress for feature ghost, but product\/features\/ghost\/acceptance\.json does not exist/);
+});
+
+test("changing an existing item's verify command fails and asks for human approval", () => {
+  const dir = tempProject();
+  commit(dir, { [FILE]: acceptance("demo", items()) }, "criteria");
+  // The criteria are now in the base branch, so an uncommitted change to them is a change to an existing item.
+  sh(dir, "git update-ref refs/heads/main HEAD");
+  write(dir, FILE, acceptance("demo", items({ a: "test -f impl-a || true" })));
+  const r = verify(dir);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /Changing an existing criterion needs human approval/);
+});
+
+test("removing an existing item or the whole acceptance.json fails and asks for human approval", () => {
+  for (const change of [
+    (dir) => write(dir, FILE, acceptance("demo", items().slice(0, 2).concat([item("d", "true")]))),
+    (dir) => rmSync(path.join(dir, FILE)),
+  ]) {
+    const dir = tempProject();
+    commit(dir, { [FILE]: acceptance("demo", items()), ...impl }, "criteria");
+    sh(dir, "git update-ref refs/heads/main HEAD");
+    change(dir);
+    const r = verify(dir);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, /Removing an existing criterion needs human approval/);
+  }
+});
+
+test("a bug may have a single reproduction item; a feature still needs 3; unknown kind fails", async () => {
+  const { validate } = await import("../lib/verify/acceptance.mjs");
+  const one = [item("repro", "true")];
+  assert.deepEqual(validate({ feature: "demo", kind: "bug", items: one }, "demo", FILE), []);
+  assert.match(validate({ feature: "demo", items: one }, "demo", FILE).join(), /3 to 10 core behaviors/);
+  assert.match(validate({ feature: "demo", kind: "chore", items: items() }, "demo", FILE).join(), /"kind" must be "feature" or "bug"/);
+  assert.match(validate({ feature: "demo", kind: "bug", items: [] }, "demo", FILE).join(), /1 to 10 items/);
 });

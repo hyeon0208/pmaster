@@ -36,3 +36,28 @@ test("maxIterations below 1 fails", () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /maxIterations must be >= 1/);
 });
+
+test("agent-flow keys with valid values pass", () => {
+  const r = check({
+    maxIterations: 3,
+    maxSameFailure: 3,
+    branchStrategy: "gitflow",
+    mainAutoCommit: false,
+    autoPush: false,
+    design: "ai",
+    stack: { backend: "spring-boot", frontend: "react-vite" },
+  });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test("an unknown branchStrategy fails", () => {
+  const r = check({ branchStrategy: "trunk" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /branchStrategy/);
+});
+
+test("design pen is not allowed yet (Not now)", () => {
+  const r = check({ design: "pen" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /design/);
+});

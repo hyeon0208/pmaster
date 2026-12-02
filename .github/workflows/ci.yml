@@ -70,6 +70,29 @@ jobs:
         if: ${{ !cancelled() }}
         run: scripts/verify --all --root examples/example-domain
 
+      - name: Audit run (removed assertions, empty checks)
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          scripts/audit-run . | tee audit-run.txt
+
+      - name: Mark changes that need a person
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          # Protected paths and acceptance criteria changed by this pull request. Shown in the run summary for the
+          # CODEOWNERS reviewer. agent-flow never turns on auto-merge, so nothing here merges without a person.
+          mb=$(git merge-base "$BASE" HEAD)
+          {
+            echo "## Changes that need a person"
+            echo "### Protected paths (CODEOWNERS)"
+            grep '^info  protected paths changed' audit-run.txt | sed 's/^info  protected paths changed[^:]*: //' | tr ',' '\n' | sed 's/^ */- /' || true
+            echo "### acceptance.json"
+            git diff --name-only "$mb" HEAD -- 'acceptance.json' '**/acceptance.json' | sed 's/^/- /'
+            git diff -U0 "$mb" HEAD -- 'acceptance.json' '**/acceptance.json' | grep -E '^[-+].*"(passes|verify)"' || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@v7

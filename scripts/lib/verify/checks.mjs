@@ -72,7 +72,7 @@ export function selectChecks({ root, changed, all, mergeBase, head }) {
     }
   }
   // Reference baselines: build files and stack baseline lines are compared whenever either changes.
-  const versionFile = (f) => f === "backend/build.gradle.kts" || f === "frontend/package.json"
+  const versionFile = (f) => f === "backend/build.gradle.kts" || f === "frontend/package.json" || f === "workflow.config.json"
     || /^templates\/[^/]+\/[^/]+\/(package\.json|build\.gradle\.kts)$/.test(f)
     || /^docs\/reference-code\/[^/]+\/[^/]+\/\[CONTEXT\]_guidelines\.md$/.test(f);
   if (has("docs/reference-code") && (all || changed.some(versionFile))) {

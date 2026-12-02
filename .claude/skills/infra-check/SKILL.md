@@ -1,0 +1,13 @@
+---
+name: infra-check
+description: Infrastructure stage for infra/. Use when a task changes Terraform under infra/, from pmx-run or directly. Formats and validates every Terraform folder locally; never applies.
+---
+
+# infra-check
+
+Owns `infra/`. Also read `infra/README.md`.
+
+1. Format: `terraform fmt -recursive infra` then `terraform fmt -check -recursive infra`.
+2. Validate each folder that has `.tf` files: `terraform -chdir=<dir> init -backend=false -input=false && terraform -chdir=<dir> validate`. `scripts/verify` runs the same checks when `.tf` files change.
+3. If `terraform` is not installed, verify ends INCONCLUSIVE. Report `scripts/doctor` output; do not install it unless asked.
+4. Never run `terraform apply`, `destroy` or `import`, or any deploy command. They need a person, and the guard blocks them. A deploy dry-run (`terraform plan`) needs cloud credentials and state access, so it is not part of this skill; say in the report that it was not run.

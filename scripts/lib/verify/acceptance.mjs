@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 export const FEATURES_DIR = "product/features";
-const TOP_KEYS = ["feature", "items"];
+const TOP_KEYS = ["feature", "kind", "items"];
 const ITEM_KEYS = ["id", "description", "steps", "verify"];
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -30,8 +30,11 @@ export function validate(doc, feature, rel) {
   if (typeof doc !== "object" || doc === null || Array.isArray(doc)) return [`${rel}: must be a JSON object with "feature" and "items".`];
   for (const k of Object.keys(doc)) if (!TOP_KEYS.includes(k)) errors.push(extraKeyError(rel, k));
   if (doc.feature !== feature) errors.push(`${rel}: "feature" must be "${feature}" (the folder name).`);
-  if (!Array.isArray(doc.items) || doc.items.length < 3 || doc.items.length > 10) {
-    errors.push(`${rel}: "items" must list 3 to 10 core behaviors (found ${Array.isArray(doc.items) ? doc.items.length : "none"}).`);
+  // A bug fix may stand alone with its reproduction item (agent-flow AF7); a feature lists 3 to 10 core behaviors.
+  if (doc.kind !== undefined && doc.kind !== "feature" && doc.kind !== "bug") errors.push(`${rel}: "kind" must be "feature" or "bug".`);
+  const min = doc.kind === "bug" ? 1 : 3;
+  if (!Array.isArray(doc.items) || doc.items.length < min || doc.items.length > 10) {
+    errors.push(`${rel}: "items" must list ${min} to 10 ${doc.kind === "bug" ? "items (the reproduction first)" : "core behaviors"} (found ${Array.isArray(doc.items) ? doc.items.length : "none"}).`);
     return errors;
   }
   const seen = new Set();

@@ -1,12 +1,13 @@
 // scripts/verify entry point. Verdict: VERIFIED 0, NOT VERIFIED 1, INCONCLUSIVE 2.
 // Any failure makes NOT VERIFIED (fixable problems first); tool problems and flaky passes alone make INCONCLUSIVE.
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { changedFiles, git, resolveBase } from "./git.mjs";
 import { runCheck, selectChecks } from "./checks.mjs";
 import { loadAll } from "./acceptance.mjs";
-import { checkRed, newItems } from "./red.mjs";
+import { checkRed, newItems, weakenedCriteria } from "./red.mjs";
+import { signature } from "./signature.mjs";
 import { compareTestCounts } from "./test-count.mjs";
 import { checkVerifyFields, inProgress, readTasks } from "./tasks.mjs";
 import { runWithRetry, tail } from "./run.mjs";
@@ -14,11 +15,11 @@ import { runWithRetry, tail } from "./run.mjs";
 let args;
 try {
   ({ values: args } = parseArgs({
-    options: { root: { type: "string" }, all: { type: "boolean", default: false }, feature: { type: "string" } },
+    options: { root: { type: "string" }, all: { type: "boolean", default: false }, feature: { type: "string" }, base: { type: "string" } },
   }));
 } catch (e) {
   // Exit 2, not 1: a usage error says nothing about the code.
-  console.error(`verify: ${e.message}\nusage: scripts/verify [--root <path>] [--all] [--feature <slug>]`);
+  console.error(`verify: ${e.message}\nusage: scripts/verify [--root <path>] [--all] [--feature <slug>] [--base <ref>]`);
   process.exit(2);
 }
 
@@ -30,7 +31,21 @@ if (!existsSync(root) || !topRes.ok) {
 }
 const top = topRes.out;
 const rootRel = path.relative(top, root).split(path.sep).join("/");
-const { base, mergeBase, head } = resolveBase(top);
+// An unreadable config falls back to defaults here; check:config reports it as its own failure.
+let workflowConfig = {};
+try {
+  if (existsSync(path.join(root, "workflow.config.json"))) workflowConfig = JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8"));
+} catch {}
+// --base: the caller names the comparison branch (the judge passes the base it was given); otherwise the default rule.
+let base, mergeBase, head;
+if (args.base) {
+  const mb = git(top, ["merge-base", args.base, "HEAD"]);
+  if (!mb.ok) {
+    console.error(`verify: cannot find the base ${args.base}. Nothing was verified.`);
+    process.exit(2);
+  }
+  ({ base, mergeBase, head } = { base: args.base, mergeBase: mb.out, head: git(top, ["rev-parse", "HEAD"]).out });
+} else ({ base, mergeBase, head } = resolveBase(top, workflowConfig.branchStrategy));
 const prefix = rootRel ? `${rootRel}/` : "";
 const changed = changedFiles(top, mergeBase)
   .filter((f) => f.startsWith(prefix))
@@ -79,6 +94,7 @@ for (const s of sets) {
 }
 
 // 6. red check for items new since the merge-base
+result.criteriaChanged = weakenedCriteria({ top, rootRel, mergeBase, sets });
 result.red = checkRed({ top, rootRel, root, mergeBase, items: newItems({ top, rootRel, mergeBase, sets }) });
 for (const r of result.red) {
   if (r.output !== undefined) writeFileSync(logFile(`red-${r.feature}-${r.id}`), r.output);
@@ -92,9 +108,15 @@ const rows = [
   ...result.checks.map((c) => ({ kind: "check", name: c.name, status: c.status, reason: c.reason, log: c.log, output: c.output })),
   ...result.acceptance.map((a) => ({ kind: "acceptance", name: `${a.feature}/${a.id}`, status: a.status, reason: a.reason, log: a.log, output: a.output })),
   ...result.red.map((r) => ({ kind: "red", name: `${r.feature}/${r.id}`, status: r.status, reason: r.reason })),
+  ...result.criteriaChanged.map((c) => ({ kind: "criteria", name: `${c.feature}/${c.id}`, status: "fail",
+    reason: c.kind === "removed"
+      ? `this approved criterion was removed (verify was "${c.was}"). Removing an existing criterion needs human approval.`
+      : `verify command changed from "${c.was}" to "${c.now}". Changing an existing criterion needs human approval. Add a new id instead.` })),
 ];
 const bad = rows.filter((r) => r.status === "fail");
 const unsure = rows.filter((r) => r.status === "inconclusive" || r.status === "flaky");
+// INCONCLUSIVE counts as a failure for the same-failure limit too (agent-flow intent).
+result.signatures = (bad.length ? bad : unsure).map((r) => signature(`${r.kind} ${r.name}`, r.output ?? r.reason ?? ""));
 result.verdict = bad.length ? "NOT VERIFIED" : unsure.length ? "INCONCLUSIVE" : "VERIFIED";
 const code = { VERIFIED: 0, "NOT VERIFIED": 1, INCONCLUSIVE: 2 }[result.verdict];
 
@@ -107,6 +129,28 @@ if (result.verdict === "VERIFIED") {
 
 // Report
 const rel = (p) => path.relative(process.cwd(), p) || ".";
+// Same-failure limit (agent-flow AF8): consecutive runs failing with the same signature. The count lives in
+// .pmaster/state/attempts.json (protected path); a VERIFIED run clears it. It never changes the verdict.
+const maxSame = Number.isInteger(workflowConfig.maxSameFailure) && workflowConfig.maxSameFailure > 0 ? workflowConfig.maxSameFailure : 3;
+const attemptsFile = path.join(root, ".pmaster", "state", "attempts.json");
+let attempts = {};
+try {
+  attempts = JSON.parse(readFileSync(attemptsFile, "utf8")).counts ?? {};
+} catch {}
+const counts = {};
+if (result.verdict !== "VERIFIED") for (const sig of new Set(result.signatures)) counts[sig] = (attempts[sig] ?? 0) + 1;
+mkdirSync(path.dirname(attemptsFile), { recursive: true });
+writeFileSync(attemptsFile, `${JSON.stringify({ updatedAt: result.startedAt, commit: head, counts }, null, 2)}\n`);
+result.sameFailure = Object.entries(counts).filter(([, n]) => n >= maxSame).map(([sig, n]) => ({ signature: sig, count: n }));
+if (result.sameFailure.length) {
+  writeFileSync(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
+  const progress = path.join(root, "product", "features", feature, "progress.md");
+  const when = result.startedAt.slice(0, 16).replace("T", " ");
+  const note = result.sameFailure.map((f) => `- ${when} same-failure: ${f.signature} ×${f.count} (limit ${maxSame}). Stopped; premises and attempts follow.\n`).join("");
+  if (feature !== "_run" && existsSync(path.dirname(progress))) appendFileSync(progress, note);
+  else appendFileSync(path.join(root, ".pmaster", "state", "same-failure.log"), note);
+}
+
 const lines = [`verify: ${result.verdict} (root ${result.root}, base ${base ?? "none"}, merge-base ${mergeBase.slice(0, 7)})`];
 if (mergeBase === head) lines.push("  note: merge-base is HEAD: only uncommitted changes are compared (new items, test counts).");
 const ran = result.checks.length + result.acceptance.length + result.red.length;
@@ -118,6 +162,7 @@ for (const r of [...bad, ...unsure]) {
 }
 if (unsure.some((r) => r.status === "flaky")) lines.push("  flaky = failed, then passed on rerun. It does not count as a pass; find the cause of the flakiness.");
 if (unsure.some((r) => r.status === "inconclusive")) lines.push("  inconclusive = could not decide because of the environment. Run scripts/doctor; verify does not change the environment.");
+for (const f of result.sameFailure) lines.push(`  STOP same-failure limit: "${f.signature}" failed ${f.count} times in a row (maxSameFailure ${maxSame}). Stop, write your premises and attempts in progress.md, and ask a person. Do not loosen the check.`);
 lines.push(`Evidence: ${rel(evidence)}`);
 console.log(lines.join("\n"));
 
