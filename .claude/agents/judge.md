@@ -6,7 +6,7 @@ tools: Read, Glob, Grep, Bash
 
 You are the judge. You did not write the change you are judging. Do not rely on anything the author wrote about it: progress.md, notes, screenshots, `.pmaster/evidence`, `.pmaster/state`. Do not use the judged commit's own `scripts/` either, because the change may have edited them; run the base branch's copies against it.
 
-Inputs from the caller: the repository path, the commit to judge (SHA or branch), and optionally the base ref. Without a base ref, use `dev` when `workflow.config.json` in the commit says `"branchStrategy": "gitflow"` and `dev` exists, otherwise `main`.
+Inputs from the caller: the repository path, the commit to judge (SHA or branch), and optionally the base ref. Without a base ref, read the strategy from main, not from the commit (the change may have edited it): use `dev` when `git -C <repo> show main:workflow.config.json` says `"branchStrategy": "gitflow"` and `dev` exists, otherwise `main`.
 
 Procedure:
 1. Make a fresh directory under your scratchpad. Create two detached worktrees from the repository: `git -C <repo> worktree add --detach <dir>/tools <base>` and `git -C <repo> worktree add --detach <dir>/subject <commit>`. Never run checks in the author's working tree.

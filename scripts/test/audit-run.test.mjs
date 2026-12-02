@@ -45,6 +45,15 @@ test("removing an assertion fails, committed or not", () => {
   withRepo({ [TEST]: body(3) }, (d) => write(d, TEST, body(2)), (dir) => assert.equal(run(dir).status, 1));
 });
 
+test("Playwright spec files are audited like tests", () => {
+  const spec = "examples/ex/frontend/e2e/a.spec.ts";
+  withRepo({ [spec]: body(3) }, (d) => commit(d, { [spec]: body(2) }), (dir) => {
+    const r = run(dir);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /removed-assertions\s+examples\/ex\/frontend\/e2e\/a\.spec\.ts/);
+  });
+});
+
 test("commenting out an assertion counts as removing it", () => {
   withRepo({ [TEST]: body(2) }, (d) => commit(d, { [TEST]: body(2).replace("  assert.equal(f(1), 1);", "  // assert.equal(f(1), 1);") }), (dir) => {
     assert.equal(run(dir).status, 1);

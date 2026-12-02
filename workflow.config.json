@@ -1,4 +1,9 @@
 {
   "$schema": "./workflow.schema.json",
-  "maxIterations": 3
+  "maxIterations": 3,
+  "maxSameFailure": 3,
+  "branchStrategy": "main",
+  "mainAutoCommit": false,
+  "autoPush": false,
+  "design": "ai"
 }

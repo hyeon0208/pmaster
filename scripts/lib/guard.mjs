@@ -25,6 +25,7 @@ export const PROTECTED = [
   /(^|\/)eslint-rules\.test\.ts$/,
   /(^|\/)eslint-fixtures(\/|$)/,
   /(^|\/)src\/test\/kotlin\/(.+\/)?architecture(\/|$)/,
+  /(^|\/)src\/test\/fixtures\/architecture(\/|$)/,
 ];
 
 export function isProtectedRel(rel) {
@@ -51,6 +52,28 @@ function absPath(word, ctx) {
 export function isProtected(word, ctx) {
   if (!word) return false;
   return isProtectedRel(path.relative(ctx.root, absPath(word, ctx)));
+}
+
+// A folder that holds a protected path (the project root, `scripts`, `.pmaster`, `backend`): deleting or moving it
+// removes what it holds. Tracked files come from git; `.pmaster/state` is not tracked, so it is looked for on disk.
+export function holdsProtected(word, ctx) {
+  if (!word) return false;
+  const abs = absPath(word, ctx);
+  const rel = path.relative(ctx.root, abs);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) return ctx.root === abs || ctx.root.startsWith(`${abs}/`);
+  if (isProtectedRel(rel)) return true;
+  if (!existsSync(abs)) return false;
+  const tracked = spawnSync("git", ["ls-files", "-z", "--", rel || "."], { cwd: ctx.root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (tracked.status === 0 && tracked.stdout.split("\0").some((f) => f && isProtectedRel(f))) return true;
+  const state = spawnSync("find", [abs, "-name", "node_modules", "-prune", "-o", "-type", "d", "-path", "*/.pmaster/state", "-print", "-quit"], { encoding: "utf8" });
+  return Boolean(state.stdout?.trim());
+}
+
+// Uncommitted changes to protected paths (a person's patch waiting to be committed).
+function dirtyProtected(ctx) {
+  const r = spawnSync("git", ["status", "--porcelain", "-z"], { cwd: ctx.root, encoding: "utf8" });
+  if (r.status !== 0) return [];
+  return r.stdout.split("\0").filter(Boolean).map((l) => l.slice(3)).filter((f) => isProtectedRel(f));
 }
 
 // Config is read from the project root given in ctx, never from another repository.
@@ -218,7 +241,7 @@ const shortLetters = (args) => args.filter((a) => /^-[a-zA-Z]+$/.test(a)).map((a
 const ENV_FILE = /(^|\/)\.env(\.[^/]*)?$/i;
 const isEnvFile = (a) => ENV_FILE.test(a) && !/\.example$/i.test(a);
 const GIT_PATH_SUBS = new Set(["checkout", "restore", "rm", "mv", "apply", "update-index"]);
-const GIT_BUILTINS = new Set(["push", "commit", "config", "merge", "add", "checkout", "restore", "rm", "mv", "apply", "status", "log", "diff", "show", "fetch", "pull", "branch", "switch", "worktree", "stash", "rebase", "reset", "tag", "rev-parse", "update-index", "ls-files", "remote", "init", "clone"]);
+const GIT_BUILTINS = new Set(["push", "commit", "config", "merge", "add", "checkout", "restore", "rm", "mv", "apply", "status", "log", "diff", "show", "fetch", "pull", "branch", "switch", "worktree", "stash", "rebase", "reset", "clean", "tag", "rev-parse", "update-index", "ls-files", "remote", "init", "clone"]);
 
 function currentBranch(ctx) {
   const r = spawnSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: ctx.cwd, encoding: "utf8" });
@@ -291,12 +314,25 @@ function checkGit(args, ctx, depth) {
     if (writes || (!reads && operands(rest.slice(keyAt + 1)).length > 0)) return "changing core.hooksPath or git aliases is not allowed";
     return null;
   }
+  if (sub === "clean") {
+    if (rest.some((a) => a === "-n" || a === "--dry-run" || /^-[a-zA-Z]*n/.test(a))) return null;
+    if (/[xX]/.test(shortLetters(rest))) return "git clean -x/-X also deletes ignored files such as .pmaster/state (needs a person)";
+    if (operands(rest).some((a) => isProtected(a, ctx))) return "git clean on a protected path is not allowed";
+    return null;
+  }
+  if (sub === "reset" && rest.includes("--hard")) {
+    const dirty = dirtyProtected(ctx);
+    if (dirty.length) return `git reset --hard would discard uncommitted changes to protected paths (${dirty.slice(0, 3).join(", ")})`;
+    return null;
+  }
   if (sub === "add") {
     if (operands(rest).some(isEnvFile)) return "adding a .env file is not allowed (secrets)";
     return null;
   }
   if (GIT_PATH_SUBS.has(sub)) {
-    if (operands(rest).some((a) => isProtected(a, ctx))) return `git ${sub} on a protected path is not allowed`;
+    const ops = operands(rest);
+    if (ops.some((a) => isProtected(a, ctx))) return `git ${sub} on a protected path is not allowed`;
+    if ((sub === "rm" || sub === "mv") && ops.some((a) => holdsProtected(a, ctx))) return `git ${sub} on a folder that holds protected paths is not allowed`;
   }
   return null;
 }
@@ -370,11 +406,13 @@ function checkSegment(words, ctx, depth) {
       if (!targets.length || !targets.every(scratch)) return `${bin === "rm" ? "rm -rf" : "find -delete"} outside a temp directory is a large delete (needs a person)`;
     }
     if (targets.some((t) => isProtected(t, ctx))) return `${bin} deletes a protected path`;
+    if ((recursive || bin === "find") && targets.some((t) => holdsProtected(t, ctx))) return `${bin} deletes a folder that holds protected paths`;
     return null;
   }
   // Commands that write their operands.
   if (["tee", "mv", "truncate", "touch", "chmod", "chown", "unlink", "shred", "rmdir"].includes(bin)) {
     if (operands(args).some((a) => isProtected(a, ctx))) return `${bin} writes a protected path`;
+    if (["mv", "rmdir"].includes(bin) && operands(args).slice(0, bin === "mv" ? -1 : undefined).some((a) => holdsProtected(a, ctx))) return `${bin} moves or removes a folder that holds protected paths`;
     return null;
   }
   if (["cp", "install", "ln", "rsync"].includes(bin)) {

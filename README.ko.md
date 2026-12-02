@@ -48,6 +48,9 @@ Spring Boot 공통 설정은 `backend/src/main/resources/application.yml`에 두
 - `TASKS.md`에서 작업을 Completed로 옮기는 일은 hook이 검사하지 않는다. pmx-run은 VERIFIED 뒤에만 옮기고 CI가 verify를 다시 돌린다. `mainAutoCommit: false`이면 사람이 반영을 승인하기 전 구간은 검사가 없다.
 - 디자인과 구현 스크린샷은 agent가 비교한다. 픽셀 비교는 하지 않는다.
 - 테스트를 지우거나 승인된 acceptance 항목을 바꾸면 사람이 동의해도 verify는 계속 실패한다. 사람이 그 검사가 실패한 채로 merge한다. 예외를 주는 장치는 아직 없다.
+- hook은 루트 `.claude/settings.json`에 등록되어 있다. 하위 폴더(예: `examples/example-domain`)에서 시작한 세션은 스킬과 judge agent는 찾지만 hook은 돌지 않아 guard와 Stop hook이 적용되지 않는다. 세션은 저장소 루트에서 시작하고 `--root <폴더>`를 넘긴다.
+- agent 정의(`judge.md` 등)는 세션을 시작할 때 읽힌다. 고친 내용은 다음 세션부터 적용된다.
+- 스킬·agent 파일은 Markdown이라 verify가 내용을 검사하지 않는다. 사람이 리뷰한다.
 
 ## 라이선스
 

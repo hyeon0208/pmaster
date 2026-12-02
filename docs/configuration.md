@@ -11,7 +11,7 @@ When a feature adds a key, it updates the schema and this table in the same chan
 | `maxIterations` | integer ≥ 1 | 3 | verify-loop | Times in a row the Stop hook may block a stop on a failed `scripts/verify`; then it allows the stop and records the cause in `progress.md` |
 | `maxSameFailure` | integer ≥ 1 | 3 | agent-flow | Times the same failure signature (check or acceptance id plus first error line, numbers removed) may repeat before the agent stops and records the attempts in `progress.md` |
 | `branchStrategy` | `main` or `gitflow` | `main` | agent-flow | `main`: merge to main after verify. `gitflow`: feature branches go to `dev` through PRs. Also chooses the comparison base for verify |
-| `mainAutoCommit` | boolean | `false` | agent-flow | With `main`, commit automatically after VERIFIED. `false` prints the commit message and waits for approval |
-| `autoPush` | boolean | `false` | agent-flow | Push feature branches after commit |
+| `mainAutoCommit` | boolean | `false` | agent-flow | With `main`, `scripts/land` commits on the feature branch after VERIFIED; `true` also fast-forwards main. `false` leaves main alone until a person runs `scripts/land --to-main`, which checks the branch head again |
+| `autoPush` | boolean | `false` | agent-flow | With `main`, push main after it moves. `gitflow` always pushes the feature branch for its pull request |
 | `design` | `ai` or `none` | `ai` | agent-flow | Design step before screen features. `ai`: HTML page the agent writes. `pen` is not supported yet |
 | `stack.backend`, `stack.frontend` | string | — | agent-flow | Stack names that pick the reference folder. Must match the build files; `scripts/verify` fails on a mismatch |

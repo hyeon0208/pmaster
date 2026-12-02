@@ -18,6 +18,7 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
   | intent and acceptance criteria | always |
   | plan of a large change | yes |
   | design (feature work only) | yes |
+  | a hard-to-reverse decision: data model or migration, payments or auth, an outside API contract, a new library or cost | yes, each one, before you build on it |
   | landing on main | when `mainAutoCommit` is false (`scripts/land --to-main`); with gitflow the PR merge |
   | deploy, data deletion, outside messages | always (the guard blocks deploy commands) |
   | removing tests or changing/removing an approved acceptance item | always (verify fails until a person approves in review) |
@@ -74,5 +75,5 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 
 ## 8. Report
 
-- progress.md: one line per human approval, `- <date> approval: <what was approved>`, so the count can be checked (main with auto-commit off: intent + landing = 2; on: intent = 1; gitflow: intent + PR merge; one more for each risky decision).
+- progress.md: one line per human approval, `- <date> approval: <what was approved>`, so the count can be checked (main with auto-commit off: intent + landing = 2; on: intent = 1; gitflow: intent + PR merge; one more for the design of a screen feature; one more for each hard-to-reverse decision).
 - Final message: what changed and where, verify verdict and evidence path, judge verdict, how it landed (commit, main, or PR URL), what you could not check, remaining risks.

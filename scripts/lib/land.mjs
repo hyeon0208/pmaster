@@ -1,7 +1,8 @@
 // Lands a verified change according to workflow.config.json (agent-flow AF2):
 // - Always on a feature branch. Commits only when scripts/verify is VERIFIED and scripts/audit-run passes.
 // - main strategy: mainAutoCommit=true fast-forwards main to the feature commit (and pushes main when autoPush is true);
-//   false leaves main alone and prints the command a person runs to approve: scripts/land --to-main.
+//   false leaves main alone and prints the command a person runs to approve: scripts/land --to-main, which runs
+//   verify and audit-run again on the branch head before main moves.
 // - gitflow: pushes the feature branch and opens a pull request to dev with the acceptance results. Never merges.
 // Usage: scripts/land [--root <path>] [--message <msg>] [--to-main]
 import { spawnSync } from "node:child_process";
@@ -42,7 +43,7 @@ function commitMessage(root, given) {
   return added.length === 1 ? added[0].match(COMMIT_FIELD)[1] || null : null;
 }
 
-function prBody(result, audit) {
+function prBody(result, audit, evidence) {
   const rows = (result.acceptance ?? []).map((a) => `| ${a.feature}/${a.id} | ${a.status} |`);
   const checks = (result.checks ?? []).map((c) => `| ${c.name} | ${c.status} |`);
   return [
@@ -55,6 +56,8 @@ function prBody(result, audit) {
     checks.length ? ["| check | status |", "|---|---|", ...checks].join("\n") : "none",
     "",
     `tests ${result.testCount?.base ?? "?"} -> ${result.testCount?.current ?? "?"}`,
+    "",
+    `Evidence: ${evidence ?? "none"} (result.json and check logs; CI uploads its own run as the verify-evidence artifact)`,
     "",
     "### audit-run",
     "```",
@@ -75,9 +78,15 @@ export function land(argv, env = process.env) {
 
   const branch = git(root, "rev-parse", "--abbrev-ref", "HEAD").out;
   if (values["to-main"]) {
-    // A person approved main: fast-forward main to the feature branch. Nothing else.
+    // A person approved main: check the branch head again (commits may have been added since it landed), then fast-forward.
     if (strategy !== "main") return { code: 2, out: ["land: --to-main is only for the main strategy; gitflow lands through a pull request."] };
     if (PROTECTED_BRANCHES.has(branch)) return { code: 2, out: ["land: run --to-main from the feature branch."] };
+    const dirty = git(root, "status", "--porcelain", "--untracked-files=all", "--", ".").out;
+    if (dirty) return { code: 2, out: ["land: --to-main needs a clean working tree, so the checks see exactly what main gets. Commit or remove:", ...dirty.split("\n").map((l) => `  ${l}`)] };
+    if (!gates(root, env, say).ok) {
+      say("land: main is unchanged.");
+      return { code: 1, out };
+    }
     return toMain(root, branch, cfg, say) ? { code: 0, out } : { code: 1, out };
   }
   if (PROTECTED_BRANCHES.has(branch) || branch === "HEAD") {
@@ -92,21 +101,12 @@ export function land(argv, env = process.env) {
   const message = commitMessage(root, values.message);
   if (!message) return { code: 2, out: ["land: no commit message. Pass --message or add `-> commit: <message>` to the In Progress task."] };
 
-  const verify = run(path.join(SCRIPTS, "verify"), ["--root", root], root, env);
-  const evidence = verify.out.match(/^Evidence: (.+)$/m)?.[1];
-  say(verify.out.split("\n")[0] ?? "verify: no output");
-  if (verify.code !== 0) {
-    say("land: verify is not VERIFIED, so nothing was committed.");
+  const g = gates(root, env, say);
+  if (!g.ok) {
+    say("land: nothing was committed.");
     return { code: 1, out };
   }
-  const audit = run(path.join(SCRIPTS, "audit-run"), [root], root, env);
-  say(audit.out.split("\n").at(-1) ?? "audit-run: no output");
-  if (audit.code !== 0) {
-    say(audit.out);
-    say("land: audit-run did not pass, so nothing was committed.");
-    return { code: 1, out };
-  }
-  const result = evidence && existsSync(path.resolve(root, evidence, "result.json")) ? JSON.parse(readFileSync(path.resolve(root, evidence, "result.json"), "utf8")) : { verdict: "VERIFIED" };
+  const { result, audit, evidence } = g;
 
   if (status.length) {
     const c = git(root, "commit", "-q", "-m", message);
@@ -129,7 +129,7 @@ export function land(argv, env = process.env) {
       say(`land: pull request already open: ${existing.out}`);
       return { code: 0, out };
     }
-    const pr = run("gh", ["pr", "create", "--base", "dev", "--head", branch, "--title", message, "--body", prBody(result, audit.out)], root, env);
+    const pr = run("gh", ["pr", "create", "--base", "dev", "--head", branch, "--title", message, "--body", prBody(result, audit.out, evidence)], root, env);
     if (!pr.ok) {
       say(`land: gh pr create failed: ${pr.err}`);
       return { code: 1, out };
@@ -141,6 +141,26 @@ export function land(argv, env = process.env) {
   if (cfg.mainAutoCommit === true) return toMain(root, branch, cfg, say) ? { code: 0, out } : { code: 1, out };
   say(`land: main is unchanged (mainAutoCommit is false). To approve, a person runs: scripts/land --to-main (from ${branch}).`);
   return { code: 0, out };
+}
+
+// verify must be VERIFIED and audit-run must pass, in that order.
+function gates(root, env, say) {
+  const verify = run(path.join(SCRIPTS, "verify"), ["--root", root], root, env);
+  const evidence = verify.out.match(/^Evidence: (.+)$/m)?.[1];
+  say(verify.out.split("\n")[0] ?? "verify: no output");
+  if (verify.code !== 0) {
+    say("land: verify is not VERIFIED.");
+    return { ok: false };
+  }
+  const audit = run(path.join(SCRIPTS, "audit-run"), [root], root, env);
+  say(audit.out.split("\n").at(-1) ?? "audit-run: no output");
+  if (audit.code !== 0) {
+    say(audit.out);
+    say("land: audit-run did not pass.");
+    return { ok: false };
+  }
+  const result = evidence && existsSync(path.resolve(root, evidence, "result.json")) ? JSON.parse(readFileSync(path.resolve(root, evidence, "result.json"), "utf8")) : { verdict: "VERIFIED" };
+  return { ok: true, result, audit, evidence };
 }
 
 function toMain(root, branch, cfg, say) {

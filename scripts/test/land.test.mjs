@@ -71,6 +71,26 @@ test("main strategy, mainAutoCommit off: commit on the feature branch, main wait
   }
 });
 
+test("--to-main checks the branch head again: a commit added after landing that fails verify keeps main", () => {
+  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: false });
+  try {
+    write(dir, "feature.txt", "x\n");
+    sh(dir, "git add feature.txt");
+    assert.equal(land(dir, "--message 'feat: add feature'").status, 0);
+    const main = rev(dir, "main");
+    write(dir, "package.json", JSON.stringify({ private: true, scripts: { "test:scripts": 'node -e "process.exit(1)"', "check:config": "true", "check:docs": "true" } }));
+    sh(dir, "git add package.json && git commit -q -m 'chore: later'");
+    const r = land(dir, "--to-main");
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, /main is unchanged/);
+    assert.equal(rev(dir, "main"), main);
+    write(dir, "loose.txt", "x\n");
+    assert.equal(land(dir, "--to-main").status, 2, "a dirty tree is refused");
+  } finally {
+    clean(dir, remote);
+  }
+});
+
 test("gitflow: pushes the feature branch and opens a PR to dev with the results; never merges", () => {
   const { dir, remote } = project({ branchStrategy: "gitflow" });
   const log = ghLog();
@@ -84,6 +104,7 @@ test("gitflow: pushes the feature branch and opens a PR to dev with the results;
     const calls = readFileSync(log, "utf8");
     assert.match(calls, /pr create --base dev --head feat\/7-thing --title feat: thing --body verify: \*\*VERIFIED\*\*/);
     assert.match(calls, /### Acceptance/);
+    assert.match(calls, /Evidence: \S*\.pmaster\/evidence\//);
     assert.doesNotMatch(calls, /^pr merge|^api .*merge/m, "no merge call");
     assert.equal(rev(dir, "main"), rev(dir, "dev"), "dev and main are untouched");
   } finally {

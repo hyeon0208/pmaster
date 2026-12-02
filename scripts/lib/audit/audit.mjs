@@ -9,7 +9,7 @@ import { git, resolveBase } from "../verify/git.mjs";
 import { isProtectedRel } from "../guard.mjs";
 
 // Test files, relative to the audited root, at any depth so sub-projects (examples/<name>/) are included.
-const TEST_PATTERNS = [/(^|\/)backend\/src\/test\/.*\.kt$/, /(^|\/)frontend\/.*\.test\.(ts|tsx)$/, /^templates\/.*\.test\.(ts|tsx)$/, /(^|\/)scripts\/test\/.*\.test\.mjs$/];
+const TEST_PATTERNS = [/(^|\/)backend\/src\/test\/.*\.kt$/, /(^|\/)frontend\/.*\.(test|spec)\.(ts|tsx)$/, /^templates\/.*\.test\.(ts|tsx)$/, /(^|\/)scripts\/test\/.*\.test\.mjs$/];
 const TEST_FILE = { test: (p) => !/(^|\/)node_modules\//.test(p) && TEST_PATTERNS.some((re) => re.test(p)) };
 
 // Replaces each string literal with S<n> (same text, same n) and drops // comments, so assertions inside strings

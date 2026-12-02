@@ -26,6 +26,9 @@
 - 没有 hook 检查在 `TASKS.md` 中把任务移到 Completed。pmx-run 只在 VERIFIED 之后移动，CI 会再次运行 verify。`mainAutoCommit: false` 时，在人批准合入之前的这段没有检查。
 - 设计与实现的截图由代理比较，不做像素比较。
 - 删除测试或修改已批准的 acceptance 条目后，即使有人同意，verify 仍会失败。由人在该检查失败的情况下合并，目前没有豁免机制。
+- hook 注册在根目录的 `.claude/settings.json` 中。从子目录（例如 `examples/example-domain`）启动的会话能找到技能和 judge 代理，但不会运行 hook，guard 和 Stop hook 都不生效。请在仓库根目录启动会话并传入 `--root <目录>`。
+- 代理定义（如 `judge.md`）在会话启动时读取，修改从下一个会话起生效。
+- 技能和代理文件是 Markdown，verify 不检查其内容，由人审阅。
 
 ## 许可证
 

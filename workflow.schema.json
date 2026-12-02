@@ -31,12 +31,12 @@
       "default": "main"
     },
     "mainAutoCommit": {
-      "description": "Commit automatically after VERIFIED. false: print the commit message and wait for approval. Owner: agent-flow.",
+      "description": "main strategy: after VERIFIED, scripts/land commits on the feature branch and also fast-forwards main. false: main is left alone until a person runs scripts/land --to-main. Owner: agent-flow.",
       "type": "boolean",
       "default": false
     },
     "autoPush": {
-      "description": "Push feature branches after commit. Owner: agent-flow.",
+      "description": "main strategy: push main after it moves. gitflow always pushes the feature branch for its pull request. Owner: agent-flow.",
       "type": "boolean",
       "default": false
     },

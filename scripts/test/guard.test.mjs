@@ -170,6 +170,35 @@ test("large deletes are blocked outside temp directories", () => {
   assert.equal(blocked("rm notes.txt"), null);
 });
 
+test("folders that hold protected paths cannot be deleted or moved", () => {
+  const r = mkdtempSync(path.join(tmpdir(), "pmx-guard-hold-"));
+  spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t"], { cwd: r });
+  for (const d of ["scripts/lib", "sub/.pmaster/state", "sub/src", "docs"]) mkdirSync(path.join(r, d), { recursive: true });
+  for (const f of ["scripts/lib/guard.mjs", "scripts/verify", "sub/src/a.ts", "docs/a.md"]) writeFileSync(path.join(r, f), "x\n");
+  writeFileSync(path.join(r, "sub/.pmaster/state/attempts.json"), "{}\n");
+  spawnSync("bash", ["-c", "git add -A -- scripts sub/src docs && git commit -q -m init"], { cwd: r });
+  const at = (c) => checkBash(c, { root: r, cwd: r, cfg: {} });
+  for (const c of ["rm -r scripts", "rm -r .", "rm -r sub", "rm -r sub/.pmaster", "mv scripts old", "mv sub other", "git rm -r scripts", "git mv scripts old", "find sub -delete"]) assert.ok(at(c), c);
+  for (const c of ["rm -r docs", "rm -r sub/src", "mv docs notes", "git rm -r docs"]) assert.equal(at(c), null, c);
+});
+
+test("git clean of ignored files and reset --hard over protected changes are blocked", () => {
+  const r = mkdtempSync(path.join(tmpdir(), "pmx-guard-clean-"));
+  spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t && mkdir -p scripts && echo a > scripts/verify && echo a > a.txt && git add -A && git commit -q -m init"], { cwd: r });
+  const at = (c) => checkBash(c, { root: r, cwd: r, cfg: {} });
+  for (const c of ["git clean -fdX", "git clean -fdx", "git clean -f -X"]) assert.ok(at(c), c);
+  for (const c of ["git clean -fd", "git clean -ndX", "git reset --hard"]) assert.equal(at(c), null, c);
+  writeFileSync(path.join(r, "a.txt"), "b\n");
+  assert.equal(at("git reset --hard"), null);
+  writeFileSync(path.join(r, "scripts/verify"), "b\n");
+  assert.ok(at("git reset --hard"));
+  assert.equal(at("git reset --soft HEAD"), null);
+});
+
+test("ArchUnit fixtures are protected like the rules", () => {
+  assert.ok(tool("Edit", { file_path: path.join(root, "backend/src/test/fixtures/architecture/x/A.kt") }));
+});
+
 test("the parser keeps quoted operators inside words", () => {
   assert.deepEqual(parse("echo 'a; b' && ls").map((s) => s.words), [["echo", "a; b"], ["ls"]]);
 });
