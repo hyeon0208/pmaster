@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { commit, fakeBin, lastResult, tempProject, verify, write } from "./verify-helpers.mjs";
+import { commit, fakeBin, lastResult, sh, tempProject, verify, write } from "./verify-helpers.mjs";
 
 test("all base checks pass: VERIFIED, exit 0, result.json and last-verified written", () => {
   const dir = tempProject();
@@ -114,6 +114,23 @@ test("an unknown option prints usage and exits 2, not NOT VERIFIED", () => {
   const r = verify(dir, "--bogus");
   assert.equal(r.status, 2);
   assert.match(r.stderr, /usage: scripts\/verify/);
+});
+
+test("--base compares with the named branch; an unknown base exits 2", () => {
+  const dir = tempProject();
+  try {
+    commit(dir, { "a.txt": "a\n" });
+    sh(dir, "git branch mid");
+    commit(dir, { "b.txt": "b\n" });
+    const mid = sh(dir, "git rev-parse --short=7 mid").stdout.trim();
+    let r = verify(dir, "--base mid");
+    assert.match(r.stdout, new RegExp(`base mid, merge-base ${mid}`), r.stdout + r.stderr);
+    r = verify(dir, "--base nope");
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /cannot find the base nope/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 const SPRING_GUIDE = "# S\n\n- 기준 버전: Spring Boot 4.1, Kotlin 2.3, Java 25 (확인 2026-12-01, 출처 https://spring.io)\n";

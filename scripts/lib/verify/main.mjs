@@ -15,11 +15,11 @@ import { runWithRetry, tail } from "./run.mjs";
 let args;
 try {
   ({ values: args } = parseArgs({
-    options: { root: { type: "string" }, all: { type: "boolean", default: false }, feature: { type: "string" } },
+    options: { root: { type: "string" }, all: { type: "boolean", default: false }, feature: { type: "string" }, base: { type: "string" } },
   }));
 } catch (e) {
   // Exit 2, not 1: a usage error says nothing about the code.
-  console.error(`verify: ${e.message}\nusage: scripts/verify [--root <path>] [--all] [--feature <slug>]`);
+  console.error(`verify: ${e.message}\nusage: scripts/verify [--root <path>] [--all] [--feature <slug>] [--base <ref>]`);
   process.exit(2);
 }
 
@@ -36,7 +36,16 @@ let workflowConfig = {};
 try {
   if (existsSync(path.join(root, "workflow.config.json"))) workflowConfig = JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8"));
 } catch {}
-const { base, mergeBase, head } = resolveBase(top, workflowConfig.branchStrategy);
+// --base: the caller names the comparison branch (the judge passes the base it was given); otherwise the default rule.
+let base, mergeBase, head;
+if (args.base) {
+  const mb = git(top, ["merge-base", args.base, "HEAD"]);
+  if (!mb.ok) {
+    console.error(`verify: cannot find the base ${args.base}. Nothing was verified.`);
+    process.exit(2);
+  }
+  ({ base, mergeBase, head } = { base: args.base, mergeBase: mb.out, head: git(top, ["rev-parse", "HEAD"]).out });
+} else ({ base, mergeBase, head } = resolveBase(top, workflowConfig.branchStrategy));
 const prefix = rootRel ? `${rootRel}/` : "";
 const changed = changedFiles(top, mergeBase)
   .filter((f) => f.startsWith(prefix))

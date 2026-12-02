@@ -111,6 +111,22 @@ test("refuses on main or dev, with unstaged changes, or without a message", () =
   }
 });
 
+test("without --message, reads the commit field of the task this change moves to Completed", () => {
+  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: true });
+  try {
+    const line = "- [ ] T-1 add feature -> verify: true -> commit: feat: add feature";
+    commit(dir, { "TASKS.md": `# Tasks\n\n## In Progress\n${line}\n\n## Completed\n` }, "task");
+    write(dir, "TASKS.md", `# Tasks\n\n## In Progress\n\n## Completed\n${line.replace("[ ]", "[x]")}\n`);
+    write(dir, "feature.txt", "x\n");
+    sh(dir, "git add TASKS.md feature.txt");
+    const r = land(dir, "");
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(sh(dir, "git log -1 --format=%s").stdout.trim(), /^feat: add feature$/);
+  } finally {
+    clean(dir, remote);
+  }
+});
+
 test("a removed assertion stops the landing even when verify passes", () => {
   const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: true });
   try {

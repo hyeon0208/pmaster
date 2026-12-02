@@ -28,15 +28,18 @@ function readConfig(root) {
   }
 }
 
-// The commit message: --message, else the commit: field of the In Progress task.
+// The commit message: --message, else the commit: field of the In Progress task,
+// else of the one task line this change stages into TASKS.md (pmx-run moves the task to Completed before landing).
+const COMMIT_FIELD = /->\s*commit:\s*(.*?)\s*(?:->|$)/;
 function commitMessage(root, given) {
   if (given) return given;
   if (!existsSync(path.join(root, "TASKS.md"))) return null;
   const line = readFileSync(path.join(root, "TASKS.md"), "utf8").split("\n");
   const task = inProgress(readTasks(root))[0];
-  if (!task) return null;
-  const text = line.find((l) => l.includes(task.id) && /->\s*commit:/.test(l));
-  return text?.match(/->\s*commit:\s*(.*?)\s*(?:->|$)/)?.[1] || null;
+  if (task) return line.find((l) => l.includes(task.id) && COMMIT_FIELD.test(l))?.match(COMMIT_FIELD)?.[1] || null;
+  const added = git(root, "diff", "--cached", "-U0", "--", "TASKS.md").out.split("\n")
+    .filter((l) => l.startsWith("+") && !l.startsWith("+++") && COMMIT_FIELD.test(l));
+  return added.length === 1 ? added[0].match(COMMIT_FIELD)[1] || null : null;
 }
 
 function prBody(result, audit) {
