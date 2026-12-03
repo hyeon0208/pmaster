@@ -167,7 +167,8 @@ if (result.verdict !== "VERIFIED") {
       if (count > 1) mistakeLines.push(`  note: ${count} tasks are In Progress; pass --feature <slug> to record this failure in .pmaster/mistakes.jsonl.`);
     } else {
       const red = redPhase({ top, rootRel, root, items: newItems({ top, rootRel, mergeBase, sets }) });
-      const keep = red ? failed.filter((f) => stopSigs.has(f.signature)) : failed;
+      // Only real failures are mistakes; INCONCLUSIVE and flaky rows are the environment (they still count toward STOP).
+      const keep = red || result.verdict !== "NOT VERIFIED" ? failed.filter((f) => stopSigs.has(f.signature)) : failed;
       result.mistakes = recordVerify({ file, task: key, root: rootRel || ".", commit: head, failures: keep, stopSigs, files: changed, at: result.startedAt });
       if (red && !keep.length) mistakeLines.push("  note: red phase (new criteria, no implementation yet): failures are not recorded as mistakes.");
       for (const m of result.mistakes.filter((x) => x.created)) mistakeLines.push(`  mistake ${m.id} recorded. After fixing it, add the cause: scripts/mistakes note ${m.id} --cause "<one line>"`);

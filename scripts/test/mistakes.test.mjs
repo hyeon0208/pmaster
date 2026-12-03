@@ -210,3 +210,12 @@ test("result.json carries the mistake ids verify recorded", () => {
   const result = lastResult(dir);
   assert.equal(result.mistakes?.[0]?.id, log(dir)[0].id);
 });
+
+test("a flaky (INCONCLUSIVE) run is not recorded as a mistake", () => {
+  const dir = tempProject();
+  const flaky = `node -e "const f='.flaky';const fs=require('fs');if(fs.existsSync(f))process.exit(0);fs.writeFileSync(f,'');process.exit(1)"`;
+  commit(dir, { "TASKS.md": tasks(task("T-001")), "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": flaky, "check:config": "true", "check:docs": "true" } }) });
+  const r = verify(dir);
+  assert.equal(r.status, 2, r.stdout);
+  assert.equal(log(dir).length, 0);
+});

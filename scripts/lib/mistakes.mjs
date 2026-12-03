@@ -56,9 +56,10 @@ export function update(file, fn) {
       break;
     } catch {
       try {
-        if (Date.now() - statSync(lock).mtimeMs > 30_000) rmSync(lock, { recursive: true, force: true });
+        // A write takes milliseconds: a lock older than 10s was left by a crashed process. Wait up to ~15s.
+        if (Date.now() - statSync(lock).mtimeMs > 10_000) rmSync(lock, { recursive: true, force: true });
       } catch {}
-      if (i > 500) throw new Error(`mistakes: could not lock ${lock}`);
+      if (i > 1500) throw new Error(`mistakes: could not lock ${lock}`);
       sleep(10);
     }
   }
