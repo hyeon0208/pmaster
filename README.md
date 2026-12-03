@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-02 -->
+<!-- updated: 2026-12-03 -->
 
 A project template and workflow for building services with AI coding agents, where mechanical checks and separate judges replace most human approval steps.
 
@@ -31,6 +31,8 @@ See [docs/how-it-works.md](docs/how-it-works.md).
 - Hooks are registered in the root `.claude/settings.json`. A session started in a sub-folder (for example `examples/example-domain`) finds the skills and the judge agent but runs no hooks, so neither the guard nor the Stop hook applies. Start the session at the repository root and pass `--root <folder>`.
 - An agent definition (such as `judge.md`) is read when the session starts. Changes to it apply from the next session.
 - Skill and agent files are Markdown. verify does not check what they say; people review them.
+- Self-correct groups mistakes by verify's failure signature. Lint and type errors that name an identifier get a different signature per identifier, so a repeat with different names is not counted as the same mistake.
+- The mistake log (`.pmaster/mistakes.jsonl`) is not in git and not protected; deciding whether a mistake is already enforced and choosing the means is the agent's judgment. `scripts/prove-check` only shows that the new check catches the repro and passes on the base; whether it aims at the cause is for a person reviewing the `chore(correct)` commit.
 
 ## License
 

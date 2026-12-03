@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-02 -->
+<!-- updated: 2026-12-03 -->
 
 언어: [English](README.md) | 한국어 | [中文](README.zh.md)
 
@@ -51,6 +51,8 @@ Spring Boot 공통 설정은 `backend/src/main/resources/application.yml`에 두
 - hook은 루트 `.claude/settings.json`에 등록되어 있다. 하위 폴더(예: `examples/example-domain`)에서 시작한 세션은 스킬과 judge agent는 찾지만 hook은 돌지 않아 guard와 Stop hook이 적용되지 않는다. 세션은 저장소 루트에서 시작하고 `--root <폴더>`를 넘긴다.
 - agent 정의(`judge.md` 등)는 세션을 시작할 때 읽힌다. 고친 내용은 다음 세션부터 적용된다.
 - 스킬·agent 파일은 Markdown이라 verify가 내용을 검사하지 않는다. 사람이 리뷰한다.
+- 자가 교정은 실수를 verify 실패 시그니처로 묶는다. 식별자 이름이 들어가는 lint·타입 오류는 이름마다 시그니처가 달라서, 이름만 다른 반복은 같은 실수로 세지 않는다.
+- 실수 기록(`.pmaster/mistakes.jsonl`)은 git에 없고 보호되지 않는다. 이미 강제되는지 판단과 수단 고르기는 agent 판단이다. `scripts/prove-check`는 새 검사가 재현을 잡고 기준에서 통과한다는 것만 보여 준다. 검사가 원인을 겨누는지는 `chore(correct)` 커밋을 리뷰하는 사람이 본다.
 
 ## 라이선스
 
