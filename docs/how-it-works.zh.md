@@ -1,11 +1,13 @@
 # 工作原理
-<!-- updated: 2026-12-03 -->
+<!-- updated: 2026-12-04 -->
 
 语言: [English](how-it-works.md) | [한국어](how-it-works.ko.md) | 中文
 
 > 随功能完成而补充。
 
 ## 流程
+
+项目从 `scripts/pmx-init` 或 `/pmx-start` 开始,答案保存在 `pmx-init.answers.json` 和 `workflow.config.json`。每个功能先用 `pmx-plan` 规划(由人批准 intent 和验收标准),再由 `pmx-run` 按 `SKILLS.md` 选择阶段技能来实现。
 
 ## 检查与 verify
 

@@ -66,6 +66,21 @@ jobs:
         if: ${{ !cancelled() }}
         run: scripts/verify --all --root examples/example-domain
 
+      - name: Verify projects made by pmx-init # pmx-init: pmaster-only
+        if: ${{ !cancelled() }}
+        env:
+          GIT_AUTHOR_NAME: pmx-init
+          GIT_AUTHOR_EMAIL: pmx-init@example.invalid
+          GIT_COMMITTER_NAME: pmx-init
+          GIT_COMMITTER_EMAIL: pmx-init@example.invalid
+        run: |
+          # intent criterion 1: each answers file makes a project whose own verify --all is VERIFIED.
+          for name in default variant; do
+            out="$RUNNER_TEMP/pmx-init-$name"
+            scripts/pmx-init --answers "scripts/test/fixtures/pmx-init/$name.answers.json" --out "$out"
+            (cd "$out" && npm ci && if [ -d frontend ]; then (cd frontend && npm ci); fi && scripts/verify --all)
+          done
+
       - name: Audit run (removed assertions, empty checks)
         if: ${{ !cancelled() }}
         run: |

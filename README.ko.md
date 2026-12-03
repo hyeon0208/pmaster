@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-03 -->
+<!-- updated: 2026-12-04 -->
 
 언어: [English](README.md) | 한국어 | [中文](README.zh.md)
 
@@ -10,6 +10,8 @@
 초기 템플릿이다. 서비스 저장소를 생성할 때 사용한 Git tag 또는 commit을 이 문서에 기록한다.
 
 ## 빠른 시작
+
+새 프로젝트는 다른 폴더에 만든다: `scripts/pmx-init`(터미널 마법사) 또는 Claude Code의 `/pmx-start`(같은 질문을 대화로). `scripts/pmx-init --answers <파일> --out <폴더>`는 같은 답이면 같은 프로젝트를 만든다. 고른 스택과 그 스킬(`SKILLS.md`)·검사, 첫 커밋, git hook까지 들어가며 그 폴더에서 `npm ci`와 `scripts/verify`를 실행한다.
 
 ```sh
 cd frontend && npm install && npm run check

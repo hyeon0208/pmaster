@@ -4,6 +4,8 @@ Pick the skill by the kind of work and the folder it changes. Write the choice o
 
 | Owner folder | When | Skill |
 |---|---|---|
+| all | Make a new project from the pmaster clone (pmaster only) | `pmx-start` |
+| `product/` | Plan a feature: intent and acceptance criteria approved by a person, no code | `pmx-plan` |
 | all | Build a feature, fix a bug or refactor, end to end | `pmx-run` |
 | all | Prove a feature works and collect evidence before saying done | `verify` |
 | all | A mistake repeats, or a person states a rule to keep | `pmx-correct` |

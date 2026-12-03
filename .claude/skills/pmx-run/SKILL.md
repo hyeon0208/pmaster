@@ -32,7 +32,7 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 
 **Feature**
 1. Design gate: if the change touches a screen and `design` is not `none`, run the `design-sync` skill and get the design approved.
-2. Write `product/features/<slug>/acceptance.json` (3 to 10 items) and tests that fail now. Commit both: `test: <feature> acceptance criteria`. This red commit must come before any implementation (verify checks it).
+2. If `product/features/<slug>/acceptance.json` is not there or not approved, run the `pmx-plan` skill (it gets intent and criteria approved and records it in progress.md). Then write tests that fail now against the approved criteria. Commit both: `test: <feature> acceptance criteria`. This red commit must come before any implementation (verify checks it).
 3. `be-feat` for backend changes, then `fe-feat` for screens, `infra-check` if `infra/` changes. Each stage passes its own check before the next starts.
 
 **Bug**

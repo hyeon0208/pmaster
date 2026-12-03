@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-03 -->
+<!-- updated: 2026-12-04 -->
 
 语言: [English](README.md) | [한국어](README.ko.md) | 中文
 
@@ -8,6 +8,8 @@
 ## 简介
 
 ## 快速开始
+
+在另一个文件夹创建新项目:`scripts/pmx-init`(终端向导)或在 Claude Code 中使用 `/pmx-start`(以对话方式问同样的问题)。`scripts/pmx-init --answers <文件> --out <文件夹>` 对相同答案生成相同项目。项目只包含所选技术栈及其技能(`SKILLS.md`)和检查,并完成首次提交和 git hook;在该文件夹运行 `npm ci` 和 `scripts/verify`。
 
 ## 所需工具
 
