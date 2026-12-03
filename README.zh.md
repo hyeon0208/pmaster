@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-02 -->
+<!-- updated: 2026-12-03 -->
 
 语言: [English](README.md) | [한국어](README.ko.md) | 中文
 
@@ -29,6 +29,8 @@
 - hook 注册在根目录的 `.claude/settings.json` 中。从子目录（例如 `examples/example-domain`）启动的会话能找到技能和 judge 代理，但不会运行 hook，guard 和 Stop hook 都不生效。请在仓库根目录启动会话并传入 `--root <目录>`。
 - 代理定义（如 `judge.md`）在会话启动时读取，修改从下一个会话起生效。
 - 技能和代理文件是 Markdown，verify 不检查其内容，由人审阅。
+- 自我纠正按 verify 的失败签名归类错误。含有标识符名称的 lint 和类型错误，每个名称的签名都不同，所以只是名称不同的重复不会被算作同一个错误。
+- 错误记录（`.pmaster/mistakes.jsonl`）不在 git 中，也不受保护。判断是否已被强制以及选择手段由代理决定。`scripts/prove-check` 只证明新检查能抓住复现且在基准上通过；检查是否针对原因，由审阅 `chore(correct)` 提交的人判断。
 
 ## 许可证
 

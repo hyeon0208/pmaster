@@ -21,6 +21,7 @@
 * 프레임워크·SDK·클라우드 API처럼 버전 의존적인 구현은 Context7 또는 공식 문서로 확인한다.
 * JVM 버전은 `PLAN.md`에서 승인한다. Gradle toolchain, Docker 이미지, GitHub Actions Java 버전은 항상 같은 JVM 버전으로 맞춘다.
 * 작업 시작과 완료 시 `TASKS.md`를 갱신한다.
+* 사람이 교정하면 코드를 바로 고치고 `scripts/mistakes add --source user --rule "<말 그대로>" --scope task|rule|candidate|style`로 기록한다. `rule`이면 `pmx-correct`로 검사 패치와 증명을 준비하고, 반영은 기능 커밋 뒤 별도 커밋으로 한다(pmx-run 밖 세션도 같다).
 * 코드 식별자와 API 필드는 영어로 작성한다.
 * 작업과 검증은 하나의 기능 단위로 끝낸다. 작업 목록에는 항목별 커밋 메시지를 함께 제안한다. 커밋이 허용된 경우에만 완료한 작업 묶음을 커밋하며, 프론트엔드 기능은 `feat(fe): <기능>`, 백엔드 기능은 `feat(be): <기능>`, 디자인·공통 프로젝트 변경은 `feat: <변경>` 형식을 사용한다. 사용자가 특정 작업 번호까지 연속 구현과 커밋을 허용하면 `TASKS.md` 순서대로 각 묶음을 검증·커밋한 뒤 다음 항목으로 진행한다.
 
@@ -53,7 +54,9 @@ UI 구현 전 `design/<service-slug>.pen`의 관련 화면과 `Implementation No
 | 테스트의 단언을 지우거나 빈 검사를 넣지 않는다 | `scripts/audit-run`(land와 judge가 실행) | `scripts/lib/audit/` |
 | 완료 판정은 작성자가 아닌 판정 agent가 기준 브랜치의 검사로 다시 낸다 | `judge` agent | `.claude/agents/judge.md` |
 | 커밋·main 반영은 VERIFIED와 audit-run 통과 뒤에만, 기능 브랜치에서 | `scripts/land` | `scripts/lib/land.mjs` |
-| 보호 경로(`.claude/`, `.github/`, `.githooks/`, `scripts/` 최상위·`scripts/lib/`, `workflow.*.json`, `.pmaster/state/`, 검사 설정)를 agent가 고치지 않는다. `acceptance.json`은 agent가 새 기준을 쓰고, 승인된 항목의 변경·삭제는 verify가 막는다 | PreToolUse guard(보조), CODEOWNERS·CI(강제) | `scripts/lib/guard.mjs` |
+| 서로 다른 작업에서 반복된 실패와 사람이 말한 규칙은 검사나 안내 한 줄로 바꾸고, 재발 방지 변경은 기능 커밋과 별도 커밋으로 한다 | `scripts/verify`가 `.pmaster/mistakes.jsonl`에 기록, `scripts/mistakes due`, pmx-run 6절의 `pmx-correct` | `scripts/lib/mistakes.mjs`, `.claude/skills/pmx-correct/SKILL.md` |
+| 새 검사는 기준 커밋에서 통과하고, 재현 입력만으로는 통과하며, 둘을 합치면 실패해야 넣는다 | `scripts/prove-check`(proof.md·proof.json) | `scripts/lib/prove-check.mjs` |
+| 보호 경로(`.claude/`, `.github/`, `.githooks/`, `scripts/` 최상위·`scripts/lib/`, `workflow.*.json`, `.pmaster/state/`, 검사 설정)를 agent가 고치지 않는다. `acceptance.json`은 agent가 새 기준을 쓰고, 승인된 항목의 변경·삭제는 verify가 막는다 | PreToolUse guard(보조, 보호 경로를 바꾸는 패치의 `git apply`·`git am`·`patch` 포함), CODEOWNERS·CI(강제) | `scripts/lib/guard.mjs` |
 | main·dev 직접 push·삭제, merge, force push, `--no-verify`, `core.hooksPath`·alias 변경, 배포 명령, `.env` 커밋을 하지 않는다 | guard, `.githooks/pre-push`·`pre-commit`, branch protection | `scripts/lib/guard.mjs`, `.githooks/` |
 
 ## Verification and Report

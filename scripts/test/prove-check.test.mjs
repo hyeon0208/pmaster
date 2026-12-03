@@ -1,0 +1,89 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { commit, sh, tempProject, write } from "./verify-helpers.mjs";
+
+// The check: check.mjs fails when any file under src/ contains its banned word. The run is the whole check command.
+const checkJs = (word) => `const fs=require("fs");for(const f of fs.readdirSync("src"))if(fs.readFileSync("src/"+f,"utf8").includes("${word}")){console.log("banned in "+f);process.exit(1)}`;
+const RUN = 'test ! -f check.cjs || node check.cjs';
+
+// A patch made on the base commit: write files, diff, reset.
+function patch(dir, name, files) {
+  for (const [f, t] of Object.entries(files)) write(dir, f, t);
+  const file = path.join(dir, ".pmaster", "corrections", "m-1", name);
+  sh(dir, `mkdir -p .pmaster/corrections/m-1 && git add -A && git diff --cached > "${file}" && git reset -q --hard`);
+  return file;
+}
+
+function project(src = "ok\n") {
+  const dir = tempProject({ "src/a.txt": src });
+  commit(dir, { "src/b.txt": "work in progress, its own run fails on purpose: BROKEN\n" }, "red commit on the feature branch");
+  return dir;
+}
+
+const prove = (dir, check, repro, extra = "") => sh(dir, `scripts/prove-check --check "${check}" --repro "${repro}" --run '${RUN}' --base main ${extra}`);
+const leftovers = () => readdirSync(tmpdir()).filter((f) => f.startsWith("pmx-prove-"));
+
+test("proven: base + check passes, repro alone passes, check + repro fails; proof files are written", () => {
+  const dir = project();
+  sh(dir, "git switch -q main");
+  const check = patch(dir, "check.patch", { "check.cjs": checkJs("forbidden") });
+  const repro = patch(dir, "repro.patch", { "src/c.txt": "forbidden\n" });
+  sh(dir, "git switch -q feat");
+  const r = prove(dir, check, repro);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /prove-check: PROVEN/);
+  const proof = JSON.parse(readFileSync(path.join(path.dirname(check), "proof.json"), "utf8"));
+  assert.equal(proof.proven, true);
+  assert.deepEqual(proof.cases.map((c) => c.exit === 0), [true, true, false]);
+  assert.match(proof.cases[2].output, /banned in c\.txt/);
+  assert.match(readFileSync(path.join(path.dirname(check), "proof.md"), "utf8"), /# proof: PROVEN/);
+  assert.equal(sh(dir, "git worktree list | wc -l").stdout.trim(), "1", "no worktree left");
+});
+
+test("the base already fails with the check: propose only", () => {
+  const dir = project("forbidden\n");
+  sh(dir, "git switch -q main");
+  const check = patch(dir, "check.patch", { "check.cjs": checkJs("forbidden") });
+  const repro = patch(dir, "repro.patch", { "src/c.txt": "forbidden\n" });
+  const r = prove(dir, check, repro);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /propose only/);
+  assert.equal(JSON.parse(readFileSync(path.join(path.dirname(check), "proof.json"), "utf8")).proven, false);
+});
+
+test("the repro breaks the run without the check: not proven", () => {
+  const dir = project();
+  sh(dir, "git switch -q main");
+  const check = patch(dir, "check.patch", { "check.cjs": checkJs("forbidden") });
+  const repro = patch(dir, "repro.patch", { "check.cjs": "process.exit(3)" });
+  const r = prove(dir, check, repro);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /rewrite the repro|does not apply/);
+});
+
+test("the check does not catch the repro: not proven", () => {
+  const dir = project();
+  sh(dir, "git switch -q main");
+  const check = patch(dir, "check.patch", { "check.cjs": checkJs("forbidden") });
+  const repro = patch(dir, "repro.patch", { "src/c.txt": "something else\n" });
+  const r = prove(dir, check, repro);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /does not catch the repro/);
+});
+
+test("the base is the merge-base by default, not the failing HEAD; no temp worktree is left", () => {
+  const before = leftovers().length;
+  const dir = project();
+  sh(dir, "git switch -q main");
+  const check = patch(dir, "check.patch", { "check.cjs": checkJs("BROKEN") });
+  const repro = patch(dir, "repro.patch", { "src/c.txt": "BROKEN\n" });
+  sh(dir, "git switch -q feat");
+  const r = sh(dir, `scripts/prove-check --check "${check}" --repro "${repro}" --run '${RUN}'`);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(leftovers().length, before);
+  assert.ok(!existsSync(path.join(dir, "wt")));
+  assert.equal(sh(dir, "scripts/prove-check --check x").status, 2);
+});

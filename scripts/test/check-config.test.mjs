@@ -61,3 +61,12 @@ test("design pen is not allowed yet (Not now)", () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /design/);
 });
+
+test("selfCorrect: valid values pass; threshold below 2, unknown keys and wrong types fail", () => {
+  assert.equal(check({ selfCorrect: { threshold: 3, userThreshold: 1, autoApply: false } }).status, 0);
+  for (const bad of [{ threshold: 1 }, { userThreshold: 0 }, { autoApply: "yes" }, { other: 1 }]) {
+    const r = check({ selfCorrect: bad });
+    assert.equal(r.status, 1, JSON.stringify(bad));
+    assert.match(r.stderr, /selfCorrect|other must NOT have additional properties/);
+  }
+});

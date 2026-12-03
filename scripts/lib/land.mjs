@@ -98,8 +98,9 @@ export function land(argv, env = process.env) {
   if (loose.length) {
     return { code: 2, out: ["land: stage every change you mean to commit (git add <files>) and remove the rest. Not staged:", ...loose.map((l) => `  ${l}`)] };
   }
-  const message = commitMessage(root, values.message);
-  if (!message) return { code: 2, out: ["land: no commit message. Pass --message or add `-> commit: <message>` to the In Progress task."] };
+  // Nothing staged (pmx-run committed the feature and any correction itself): no message is needed to land HEAD.
+  const message = status.length ? commitMessage(root, values.message) : null;
+  if (status.length && !message) return { code: 2, out: ["land: no commit message. Pass --message or add `-> commit: <message>` to the In Progress task."] };
 
   const g = gates(root, env, say);
   if (!g.ok) {
@@ -129,7 +130,7 @@ export function land(argv, env = process.env) {
       say(`land: pull request already open: ${existing.out}`);
       return { code: 0, out };
     }
-    const pr = run("gh", ["pr", "create", "--base", "dev", "--head", branch, "--title", message, "--body", prBody(result, audit.out, evidence, git(root, "rev-parse", "HEAD").out.trim())], root, env);
+    const pr = run("gh", ["pr", "create", "--base", "dev", "--head", branch, "--title", message ?? git(root, "log", "-1", "--format=%s").out.trim(), "--body", prBody(result, audit.out, evidence, git(root, "rev-parse", "HEAD").out.trim())], root, env);
     if (!pr.ok) {
       say(`land: gh pr create failed: ${pr.err}`);
       return { code: 1, out };
