@@ -59,12 +59,13 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 ## 5. Independent verdict
 
 - Call the Agent tool with `subagent_type: judge` and pass: the repository path, the commit SHA, and the base ref (`main`, or `dev` with gitflow). Do not pass your own conclusions or evidence.
-- NOT VERIFIED: record each failing signature the judge reports, `scripts/mistakes add --origin judge --class "<signature>"` (a failure verify already recorded is not added twice). Then move the task back to In Progress, fix, and repeat from 3. A judge failure you cannot reproduce is still a failure until you find why.
+- NOT VERIFIED: record each failing signature the judge reports, `scripts/mistakes add --origin judge --class "<signature>" --task <root>#<task id> --root <root>` (the task is already Completed, so name it; a failure verify already recorded for the task is not added twice). Then move the task back to In Progress, fix, and repeat from 3. A judge failure you cannot reproduce is still a failure until you find why.
 - Changed protected paths in the judge's report go into the PR or report as "needs human review".
 
 ## 6. Self-correct
 
 - If `.claude/skills/pmx-correct/SKILL.md` exists, run that skill now (it writes `self-correct: nothing due` when there is nothing to do). Otherwise add `- <date> self-correct: skipped (pmx-correct not installed)` to progress.md.
+- Commit the progress.md lines this section wrote: with the `chore(correct): …` commit when there is one, otherwise `git commit -m "chore: <feature> progress" <progress.md>`. `scripts/land` refuses a dirty tree.
 - If it made a `chore(correct): …` commit, call the judge again on the new HEAD (as in 5) before landing.
 
 ## 7. Land
@@ -77,7 +78,7 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 
 ## When a person corrects you
 
-- Fix the code now, then record the correction in their words: `scripts/mistakes add --source user --rule "<what they said>" --scope task|rule|candidate|style`. `task`: only for this task. `rule`: to keep from now on. `candidate`: might be a rule. `style`: a code style point.
+- Fix the code now, then record the correction in their words: `scripts/mistakes add --source user --rule "<what they said>" --scope task|rule|candidate|style --root <root>`. `task`: only for this task. `rule`: to keep from now on. `candidate`: might be a rule. `style`: a code style point.
 - `rule`: run pmx-correct now to prepare the patch and proof in `.pmaster/corrections/<id>/`; it is applied and committed in section 6, after the feature commit.
 - `candidate` or `style`: ask once in the report, "규칙으로 만들까요?" or "레퍼런스 코드에 반영(수정 또는 추가)할까요?". On approval change `docs/reference-code` (and prepare a lint patch when lint can enforce it).
 

@@ -129,6 +129,21 @@ test("a judge failure already recorded by verify for the task is not added twice
   assert.deepEqual(log(dir)[0].origin, ["verify", "judge"]);
 });
 
+test("a judge failure after the task moved to Completed: --task is required and matches the verify line", () => {
+  const dir = tempProject();
+  commit(dir, { "TASKS.md": tasks(task("T-001")), "package.json": fail("heading 3 is wrong") });
+  verify(dir);
+  const cls = log(dir)[0].class;
+  commit(dir, { "TASKS.md": "# Tasks\n\n## In Progress\n\n## Completed\n\n- [x] T-001 [x] work -> verify: scripts/verify\n" }, "done");
+  const r = mistakes(dir, `add --origin judge --class "${cls}"`);
+  assert.equal(r.status, 2);
+  assert.match(r.stdout + r.stderr, /pass --task \.#<task id>/);
+  assert.equal(log(dir).length, 1, "no #none line");
+  assert.match(mistakes(dir, `add --origin judge --class "${cls}" --task .#T-001`).stdout, /already recorded/);
+  assert.equal(log(dir).length, 1);
+  assert.equal(due(log(dir), DEFAULTS, ".").length, 0, "one task is not a repeat");
+});
+
 test("parallel writers do not lose lines", async () => {
   const dir = tempProject();
   commit(dir, { "TASKS.md": tasks(task("T-001")) });

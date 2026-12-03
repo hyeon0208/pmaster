@@ -186,6 +186,22 @@ test("nothing staged after a feature commit and a correction commit: lands witho
   }
 });
 
+test("gitflow with nothing staged: the PR is titled with the last commit, not null", () => {
+  const { dir, remote } = project({ branchStrategy: "gitflow" });
+  const log = ghLog();
+  try {
+    sh(dir, "git branch dev main && git switch -q main && git branch -D feat -q && git switch -qc feat/8-thing");
+    commit(dir, { "TASKS.md": completed, "feature.txt": "x\n" }, "feat: thing");
+    const r = land(dir, "", log);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const calls = readFileSync(log, "utf8");
+    assert.match(calls, /pr create --base dev --head feat\/8-thing --title feat: thing --body/);
+    assert.doesNotMatch(calls, /--title null/);
+  } finally {
+    clean(dir, remote, path.dirname(log));
+  }
+});
+
 test("a correction commit that breaks verify is not landed", () => {
   const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: true });
   try {

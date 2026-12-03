@@ -130,7 +130,7 @@ export function land(argv, env = process.env) {
       say(`land: pull request already open: ${existing.out}`);
       return { code: 0, out };
     }
-    const pr = run("gh", ["pr", "create", "--base", "dev", "--head", branch, "--title", message, "--body", prBody(result, audit.out, evidence, git(root, "rev-parse", "HEAD").out.trim())], root, env);
+    const pr = run("gh", ["pr", "create", "--base", "dev", "--head", branch, "--title", message ?? git(root, "log", "-1", "--format=%s").out.trim(), "--body", prBody(result, audit.out, evidence, git(root, "rev-parse", "HEAD").out.trim())], root, env);
     if (!pr.ok) {
       say(`land: gh pr create failed: ${pr.err}`);
       return { code: 1, out };

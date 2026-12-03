@@ -10,7 +10,7 @@ description: Turn repeated mistakes and rules a person stated into a check or a 
 ## 1. What is due
 
 - `scripts/mistakes due --root <root> --json`. Agent failures are due when the same signature failed in `selfCorrect.threshold` distinct tasks of the root (default 2); user rules (scope `rule`) at once (`userThreshold`, default 1).
-- Nothing due: add `- <date> self-correct: nothing due` to progress.md and stop.
+- Nothing due: add `- <date> self-correct: nothing due` to progress.md, commit only that file (`chore: <feature> progress`), and stop.
 - A line with an empty `cause`: fill it first, `scripts/mistakes note <id> --cause "<one line: why it happened>"`.
 
 ## 2. Already enforced, or not

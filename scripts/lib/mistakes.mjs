@@ -179,8 +179,10 @@ export function cli(argv, cwd = process.cwd(), now = new Date().toISOString()) {
     const cls = user ? v.rule : v.class;
     if (!cls) return { code: 2, out: `mistakes: add needs ${user ? "--rule" : "--class"}.\n${usage}` };
     if (user && !SCOPES.includes(v.scope)) return { code: 2, out: `mistakes: --scope must be one of ${SCOPES.join(", ")}.` };
-    let task = v.task;
-    if (!task) task = taskKey(rootRel === "." ? "" : rootRel, readTasks(root), undefined).key ?? `${rootRel}#none`;
+    let task = v.task ?? taskKey(rootRel === "." ? "" : rootRel, readTasks(root), undefined).key;
+    // A judge failure comes after the task moved to Completed: without --task it would land on a shared "#none" key.
+    if (!task && !user) return { code: 2, out: `mistakes: no single In Progress task in ${rootRel}; pass --task ${rootRel}#<task id>.` };
+    task ??= `${rootRel}#none`;
     const entry = { at: now, source: user ? "user" : "agent", origin: [v.origin ?? (user ? "user" : "judge")], class: cls,
       symptom: (v.symptom ?? cls).slice(0, 300), task, root: rootRel, commit: git(top, ["rev-parse", "HEAD"]).out,
       files: v.files ? v.files.split(",") : [] };
