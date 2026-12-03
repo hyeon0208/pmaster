@@ -8,11 +8,7 @@
 
 ## Project Initialization
 
-새 서비스를 초기화할 때는 파일을 만들기 전에 누락된 결정 전체를 목록화하고 PLAN 모드에서 확인한다. 최소 확인 항목은 서비스 식별자·JVM, 제품/기획/정책 문서의 위치 또는 내용, 프론트엔드, 디자인, 인프라·배포, 인증·외부 연동, 배포 플랫폼, Spring Boot 환경 프로필이다.
-
-사용자 답변으로 `product/PRODUCT.md`, `PLAN.md`, `TASKS.md` 초안을 작성한 뒤, 배포 플랫폼에 맞춰 정책과 기획을 최종 검토한다. 웹은 반응형·브라우저 권한·접근성, 앱은 스토어 정책·딥링크·권한·네트워크 상태, 앱인토스는 SDK·심사·화면·인증 제약을 확인한다. 부족하거나 부적합한 점은 정책·기획·작업 목록의 수정안으로 제안하고 승인 후에만 구조를 생성한다.
-
-확정된 정책은 `TASKS.md`에서 기능 단위로 `design` → `backend` → `frontend` 순서로 나눈다. 각 항목에는 범위, 선행 조건, 검증 방법을 적고 안정적인 작업 번호를 유지한다. 화면이 없는 내부 기능도 디자인 영향이 없음을 명시한 뒤 백엔드 작업으로 진행한다. 구현은 반드시 이 순서를 따르며, 프론트엔드는 완성된 디자인과 백엔드 API 계약을 기준으로 화면과 API 연동을 동기화한다.
+새 프로젝트는 pmaster clone에서 `/pmx-start`(대화) 또는 `scripts/pmx-init`(터미널)으로 만든다.
 
 ## Change Rules
 
@@ -23,13 +19,13 @@
 * 작업 시작과 완료 시 `TASKS.md`를 갱신한다.
 * 사람이 교정하면 코드를 바로 고치고 `scripts/mistakes add --source user --rule "<말 그대로>" --scope task|rule|candidate|style`로 기록한다. `rule`이면 `pmx-correct`로 검사 패치와 증명을 준비하고, 반영은 기능 커밋 뒤 별도 커밋으로 한다(pmx-run 밖 세션도 같다).
 * 코드 식별자와 API 필드는 영어로 작성한다.
+* 프로젝트 문서(PRODUCT.md, intent, progress, TASKS, PLAN)는 `workflow.config.json`의 `docsLanguage`로 쓴다.
+* `SKILLS.md` 표를 보고 스킬을 고르고 `TASKS.md`에 적는다. 맞는 스킬이 없으면 일반 규칙으로 하고, 같은 절차가 두 번 나오면 `pmx-correct`로 새 스킬을 만든다.
 * 작업과 검증은 하나의 기능 단위로 끝낸다. 작업 목록에는 항목별 커밋 메시지를 함께 제안한다. 커밋이 허용된 경우에만 완료한 작업 묶음을 커밋하며, 프론트엔드 기능은 `feat(fe): <기능>`, 백엔드 기능은 `feat(be): <기능>`, 디자인·공통 프로젝트 변경은 `feat: <변경>` 형식을 사용한다. 사용자가 특정 작업 번호까지 연속 구현과 커밋을 허용하면 `TASKS.md` 순서대로 각 묶음을 검증·커밋한 뒤 다음 항목으로 진행한다.
 
 ## Design Synchronization
 
-UI 구현 전 `design/<service-slug>.pen`의 관련 화면과 `Implementation Notes`를 확인한다. 화면 정책이나 사용자 흐름이 바뀌면 Pen 영향과 `product/PRODUCT.md` 영향을 함께 확인한다. 화면에 영향을 주지 않는 내부 변경은 Pen을 수정하지 않는다.
-
-화면 프레임에는 사용자에게 보이는 시각 요소만 둔다. UX 정책, 상태, 애니메이션, 구현 제약은 Pen의 `Implementation Notes` 페이지에만 둔다.
+화면 작업 전 `design/<기능>/` 디자인 페이지를 확인한다(`design-sync`). 화면 정책이나 사용자 흐름이 바뀌면 디자인 페이지와 `product/PRODUCT.md` 영향을 함께 확인한다. 화면에 영향을 주지 않는 내부 변경은 디자인을 수정하지 않는다.
 
 ## Reference Code
 
@@ -40,6 +36,8 @@ UI 구현 전 `design/<service-slug>.pen`의 관련 화면과 `Implementation No
 | 규칙 | 강제 수단 | 위치 |
 |---|---|---|
 | 비밀값을 커밋하지 않는다 | gitleaks: 커밋 전·push 전 git hook과 CI | `scripts/check-secrets`, `.githooks/`, `.github/workflows/ci.yml` |
+| `SKILLS.md` 표의 스킬은 `.claude/skills/<이름>/SKILL.md`가 있어야 한다 | `npm run check:docs` | `scripts/check-docs.mjs` |
+| CODEOWNERS는 guard 보호 목록과 같다 | `npm run test:scripts`(pmaster) | `scripts/lib/guard.mjs` |
 | git hook을 켠다 | `scripts/doctor`가 `core.hooksPath` 확인 | `scripts/doctor` |
 | 번역 문서는 영어판과 제목 구조·갱신일을 맞춘다 | `npm run check:docs` | `scripts/check-docs.mjs` |
 | 완료 판정은 `scripts/verify`가 한다(VERIFIED만 완료) | `scripts/verify`, CI job `verify` | `scripts/lib/verify/`, `.github/workflows/ci.yml` |

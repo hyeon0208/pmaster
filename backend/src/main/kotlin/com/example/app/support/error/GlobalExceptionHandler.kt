@@ -18,13 +18,13 @@ class GlobalExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException::class)
     fun handleInvalidRequest(exception: IllegalArgumentException): ResponseEntity<ErrorResponse> =
-        response(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", exception.message ?: "잘못된 요청입니다.")
+        response(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", exception.message ?: "The request is invalid.")
 
     @ExceptionHandler(Exception::class)
     fun handleUnexpected(exception: Exception): ResponseEntity<ErrorResponse> {
-        logger.error("예상하지 못한 시스템 오류가 발생했습니다.", exception)
+        logger.error("An unexpected system error occurred.", exception)
 
-        return response(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "일시적인 오류가 발생했습니다.")
+        return response(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "A temporary error occurred. Try again later.")
     }
 
     private fun response(errorCode: ErrorCode, message: String): ResponseEntity<ErrorResponse> =
