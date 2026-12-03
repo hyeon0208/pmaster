@@ -166,3 +166,50 @@ test("a removed assertion stops the landing even when verify passes", () => {
     clean(dir, remote);
   }
 });
+
+// self-correct SC8: pmx-run commits the feature, then a separate chore(correct) commit, then lands with nothing staged.
+const completed = "# Tasks\n\n## In Progress\n\n## Completed\n\n- [x] T-001 work -> verify: scripts/verify -> commit: feat: work\n";
+
+test("nothing staged after a feature commit and a correction commit: lands without a message, main has both", () => {
+  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: true });
+  try {
+    commit(dir, { "TASKS.md": completed, "feature.txt": "x\n" }, "feat: work");
+    commit(dir, { "AGENTS.md": "- rule\n" }, "chore(correct): rule");
+    const r = land(dir, "");
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /verify: VERIFIED/);
+    assert.match(r.stdout, /nothing to commit/);
+    assert.equal(rev(dir, "main"), rev(dir, "HEAD"));
+    assert.match(sh(dir, "git log main --format=%s -2").stdout, /chore\(correct\): rule\nfeat: work/);
+  } finally {
+    clean(dir, remote);
+  }
+});
+
+test("a correction commit that breaks verify is not landed", () => {
+  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: true });
+  try {
+    const main = rev(dir, "main");
+    commit(dir, { "TASKS.md": completed, "feature.txt": "x\n" }, "feat: work");
+    commit(dir, { "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": 'node -e "process.exit(1)"', "check:config": "true", "check:docs": "true" } }) }, "chore(correct): broken");
+    const r = land(dir, "");
+    assert.equal(r.status, 1, r.stdout);
+    assert.equal(rev(dir, "main"), main);
+  } finally {
+    clean(dir, remote);
+  }
+});
+
+test("staged changes still need a message", () => {
+  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: true });
+  try {
+    commit(dir, { "TASKS.md": completed }, "feat: work");
+    write(dir, "more.txt", "y\n");
+    sh(dir, "git add more.txt");
+    const r = land(dir, "");
+    assert.equal(r.status, 2, r.stdout);
+    assert.match(r.stdout, /no commit message/);
+  } finally {
+    clean(dir, remote);
+  }
+});

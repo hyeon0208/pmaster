@@ -98,8 +98,9 @@ export function land(argv, env = process.env) {
   if (loose.length) {
     return { code: 2, out: ["land: stage every change you mean to commit (git add <files>) and remove the rest. Not staged:", ...loose.map((l) => `  ${l}`)] };
   }
-  const message = commitMessage(root, values.message);
-  if (!message) return { code: 2, out: ["land: no commit message. Pass --message or add `-> commit: <message>` to the In Progress task."] };
+  // Nothing staged (pmx-run committed the feature and any correction itself): no message is needed to land HEAD.
+  const message = status.length ? commitMessage(root, values.message) : null;
+  if (status.length && !message) return { code: 2, out: ["land: no commit message. Pass --message or add `-> commit: <message>` to the In Progress task."] };
 
   const g = gates(root, env, say);
   if (!g.ok) {
