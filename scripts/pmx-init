@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Makes a new project from this pmaster clone (pmx-init): terminal wizard, or --answers <file> --out <folder>.
+exec node "$(cd "$(dirname "$0")" && pwd)/lib/install/cli.mjs" "$@"

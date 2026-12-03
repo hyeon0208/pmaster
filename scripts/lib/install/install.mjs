@@ -1,0 +1,247 @@
+// pmx-init installer: answers -> the files of a new project (pure), then writing them and the first commit.
+// Kept apart from the wizard so pmx-adopt can reuse planFiles. Sources are the pmaster files git tracks, read from the
+// working tree; modes come from the git index so the result does not depend on the local file system.
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { codeownersText } from "../guard.mjs";
+import { dbName, defaultPackage } from "./answers.mjs";
+
+export const PMASTER = path.resolve(import.meta.dirname, "..", "..", "..");
+const DOCS = path.join(import.meta.dirname, "docs");
+
+const REQUIRED_SKILLS = ["pmx-run", "verify", "pmx-correct", "pmx-plan"];
+// pmaster-only parts: they need the whole pmaster clone (templates/, every stack), so a new project never gets them.
+const PMASTER_ONLY = [/^scripts\/test\//, /^scripts\/pmx-init$/, /^scripts\/lib\/install\//];
+
+export function skillsFor(a) {
+  const s = [...REQUIRED_SKILLS];
+  if (a.design === "ai") s.push("design-sync");
+  if (a.backend !== "none") s.push("be-feat");
+  if (a.frontend !== "none") s.push("fe-feat");
+  if (a.infra !== "none") s.push("infra-check");
+  return s;
+}
+
+function trackedFiles(src) {
+  const out = execFileSync("git", ["ls-files", "-s", "-z"], { cwd: src, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const files = new Map();
+  for (const entry of out.split("\0").filter(Boolean)) {
+    const [meta, file] = entry.split("\t");
+    files.set(file, meta.startsWith("100755") ? 0o755 : 0o644);
+  }
+  return files;
+}
+
+const under = (f, dir) => f === dir || f.startsWith(`${dir}/`);
+
+// Source path -> project path, or null when the file is not copied.
+function mapPath(f, a) {
+  if (PMASTER_ONLY.some((re) => re.test(f))) return null;
+  const skills = skillsFor(a);
+  const fixed = [".claude/agents/judge.md", ".claude/settings.json", ".editorconfig", ".env.example", ".gitignore", ".nvmrc",
+    "AGENTS.md", "CLAUDE.md", "SKILLS.md", "package.json", "package-lock.json", "workflow.schema.json", "docs/configuration.md",
+    "docs/how-it-works.md", "product/README.md", "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep"];
+  if (fixed.includes(f)) return f;
+  if (a.docsLanguage !== "en" && f === `docs/how-it-works.${a.docsLanguage}.md`) return f;
+  if (skills.some((s) => under(f, `.claude/skills/${s}`))) return f;
+  if (under(f, ".githooks") || under(f, "scripts") || under(f, "docs/adr")) return f;
+  if (a.backend === "spring-boot" && (under(f, "backend") || under(f, "docs/reference-code/backend/spring-boot"))) return f;
+  if (a.frontend === "react-vite" && (under(f, "frontend") || under(f, "docs/reference-code/frontend/react-vite"))) return f;
+  if (a.frontend === "nextjs") {
+    if (under(f, "templates/frontend/nextjs")) return `frontend${f.slice("templates/frontend/nextjs".length)}`;
+    if (under(f, "docs/reference-code/frontend/nextjs")) return f;
+  }
+  if (a.design === "ai" && (f === "design/AGENTS.md" || f === "design/CLAUDE.md")) return f;
+  if (a.infra === "terraform" && under(f, "infra")) return f;
+  if (a.infra === "terraform" && a.backend !== "none" && f === ".github/workflows/backend-terraform-deploy.yml.template") return f;
+  return null;
+}
+
+// Drops markdown sections by their "## " heading, up to the next "## ".
+function dropSections(text, headings) {
+  const out = [];
+  let skip = false;
+  for (const line of text.split("\n")) {
+    if (line.startsWith("## ")) skip = headings.includes(line.slice(3).trim());
+    if (!skip) out.push(line);
+  }
+  return out.join("\n");
+}
+
+// ci.yml markers (`# pmx-init: pmaster-only|backend|frontend`): on a "- name:" line the whole step, else that line.
+export function stripCiMarkers(text, a) {
+  const keep = (tag) => tag === "backend" ? a.backend !== "none" : tag === "frontend" ? a.frontend !== "none" : false;
+  const lines = text.split("\n");
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(.*?)\s*# pmx-init: (pmaster-only|backend|frontend)\s*$/.exec(lines[i]);
+    if (!m) { out.push(lines[i]); continue; }
+    const step = /^(\s*)- name:/.exec(lines[i]);
+    if (keep(m[2])) { out.push(m[1]); continue; }
+    if (!step) continue;
+    const indent = step[1].length;
+    while (i + 1 < lines.length) {
+      const next = lines[i + 1];
+      const ind = next.length - next.trimStart().length;
+      if (next.trim() && (ind < indent || (ind === indent && next.trimStart().startsWith("- ")))) break;
+      i++;
+    }
+    // Keep the blank line that separated this step from the next one only once.
+    while (out.length && out.at(-1).trim() === "" && i + 1 < lines.length && lines[i + 1].trim() === "") out.pop();
+  }
+  return out.join("\n");
+}
+
+// Template lines may end with `<!-- if:<cond> -->`; kept only when the condition holds, marker removed.
+function fill(text, vars, conds) {
+  return text.split("\n").flatMap((line) => {
+    const m = /^(.*?)\s*<!-- if:(!?)([a-z-]+) -->\s*$/.exec(line);
+    if (m && Boolean(conds[m[3]]) === (m[2] === "!")) return [];
+    return [(m ? m[1] : line).replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] ?? "")];
+  }).join("\n");
+}
+
+const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
+
+export function workflowConfig(a) {
+  const c = { $schema: "./workflow.schema.json", maxIterations: 3, maxSameFailure: 3, branchStrategy: a.branchStrategy };
+  if (a.branchStrategy === "main") Object.assign(c, { mainAutoCommit: a.mainAutoCommit, autoPush: a.autoPush });
+  c.design = a.design;
+  c.docsLanguage = a.docsLanguage;
+  c.selfCorrect = { threshold: 2, userThreshold: 1, autoApply: a.autoApply };
+  const stack = {};
+  if (a.backend !== "none") stack.backend = a.backend;
+  if (a.frontend !== "none") stack.frontend = a.frontend;
+  if (Object.keys(stack).length) c.stack = stack;
+  return json(c);
+}
+
+function rename(text, a) {
+  let t = text.replaceAll("app-backend", `${a.name}-backend`).replaceAll("app-frontend", `${a.name}-frontend`);
+  // Without a backend, docs still show package examples: use the default package for the name.
+  t = t.replaceAll("com.example.app", a.kotlinPackage ?? defaultPackage(a.name));
+  const db = dbName(a.name);
+  return t.replaceAll("localhost:5432/app", `localhost:5432/${db}`).replaceAll("jdbc:h2:mem:app;", `jdbc:h2:mem:${db};`);
+}
+
+function transform(to, text, a, skills) {
+  if (to === "AGENTS.md") {
+    const drop = ["Project Initialization"];
+    if (a.design === "none") drop.push("Design Synchronization");
+    text = dropSections(text, drop).split("\n").filter((l) => !l.includes("CODEOWNERS는 guard 보호 목록과 같다")).join("\n");
+  }
+  if (to === "SKILLS.md") {
+    text = text.split("\n").filter((l) => {
+      const m = /\|\s*`([a-z0-9-]+)`\s*\|\s*$/.exec(l);
+      return !m || skills.includes(m[1]);
+    }).join("\n");
+  }
+  if (to === ".gitignore") {
+    text = text.split("\n").filter((l) => {
+      if (l.includes("examples/")) return false;
+      const m = /^!\.claude\/skills\/([a-z0-9-]+)\/$/.exec(l);
+      return !m || skills.includes(m[1]);
+    }).join("\n");
+  }
+  if (to === "package.json") {
+    const p = JSON.parse(text);
+    delete p.scripts["test:scripts"];
+    text = json(p);
+  }
+  if (to === "frontend/package.json") {
+    const p = JSON.parse(text);
+    if (a.backend === "none") {
+      delete p.scripts["check:api"];
+      delete p.scripts["api:types"];
+      p.scripts.check = p.scripts.check.replace("npm run check:api && ", "");
+    } else {
+      for (const k of ["check:api", "api:types"]) p.scripts[k] = p.scripts[k].replaceAll("../../../backend/openapi.json", "../backend/openapi.json");
+    }
+    text = json(p);
+  }
+  return rename(text, a);
+}
+
+const labels = {
+  frontend: { "react-vite": "React + Vite", nextjs: "Next.js (experimental)" },
+  design: { ai: "AI design page (`design/<feature>/`, `design-sync`)", none: "none" },
+};
+
+// answers (normalized) -> Map(project path -> { data: Buffer, mode }), sorted by path.
+export function planFiles(a, src = PMASTER) {
+  const skills = skillsFor(a);
+  const files = new Map();
+  for (const [f, mode] of trackedFiles(src)) {
+    let to = mapPath(f, a);
+    if (!to) continue;
+    if (a.kotlinPackage) to = to.replace(/^backend\/src\/(main|test)\/kotlin\/com\/example\/app\//, `backend/src/$1/kotlin/${a.kotlinPackage.replaceAll(".", "/")}/`);
+    let data = readFileSync(path.join(src, f));
+    if (!data.includes(0)) data = Buffer.from(transform(to, data.toString("utf8"), a, skills));
+    files.set(to, { data, mode });
+  }
+  const text = (s) => ({ data: Buffer.from(s), mode: 0o644 });
+  const ci = readFileSync(path.join(src, ".github/workflows/ci.yml"), "utf8");
+  files.set(".github/workflows/ci.yml", text(stripCiMarkers(ci, a)));
+  const has = (dir) => [...files.keys()].some((p) => under(p, dir));
+  files.set(".github/CODEOWNERS", text(codeownersText(a.githubOwner, has)));
+  files.set("workflow.config.json", text(workflowConfig(a)));
+  files.set("pmx-init.answers.json", text(json(a)));
+  const vars = {
+    name: a.name, kotlinPackage: a.kotlinPackage ?? "", db: dbName(a.name), branchStrategy: a.branchStrategy, docsLanguage: a.docsLanguage,
+    frontendLabel: labels.frontend[a.frontend] ?? "", designLabel: labels.design[a.design],
+  };
+  const conds = { backend: a.backend !== "none", frontend: a.frontend !== "none", infra: a.infra !== "none",
+    "frontend-only": a.frontend !== "none" && a.backend === "none" };
+  for (const [doc, to] of [["README.md", "README.md"], ["PLAN.md", "PLAN.md"], ["TASKS.md", "TASKS.md"], ["PRODUCT.md", "product/PRODUCT.md"]]) {
+    files.set(to, text(fill(readFileSync(path.join(DOCS, a.docsLanguage, doc), "utf8"), vars, conds)));
+  }
+  return new Map([...files].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
+}
+
+// Refuses an output that is not empty or that sits inside the pmaster clone. Returns an error message or null.
+export function checkOut(out, src = PMASTER) {
+  if (existsSync(out) && readdirSync(out).length) return `${out} is not empty. Pick a new or empty folder.`;
+  let parent = path.resolve(out);
+  while (!existsSync(parent)) parent = path.dirname(parent);
+  const real = path.join(realpathSync(parent), path.relative(parent, path.resolve(out)));
+  const root = realpathSync(src);
+  if (real === root || real.startsWith(`${root}/`)) return `${out} is inside the pmaster clone. Make the project in another folder.`;
+  return null;
+}
+
+// Git author for the first commit: never a name git makes up. Returns an error message or null.
+export function checkIdentity(env = process.env) {
+  const get = (k) => spawnSync("git", ["config", "--get", k], { encoding: "utf8", env }).stdout.trim();
+  const name = env.GIT_AUTHOR_NAME || get("user.name");
+  const email = env.GIT_AUTHOR_EMAIL || get("user.email");
+  if (name && email) return null;
+  return 'git has no user name or email. Run: git config --global user.name "<name>" && git config --global user.email "<email>"';
+}
+
+export function writeFiles(out, files) {
+  for (const [rel, { data, mode }] of files) {
+    const p = path.join(out, rel);
+    mkdirSync(path.dirname(p), { recursive: true });
+    writeFileSync(p, data);
+    chmodSync(p, mode);
+  }
+}
+
+// git init, first commit, and dev for gitflow. hooksPath is turned on separately, after any first push (P13).
+export function firstCommit(out, a, env = process.env) {
+  const g = (...args) => execFileSync("git", args, { cwd: out, env, stdio: "pipe" });
+  g("init", "-q", "-b", "main");
+  g("add", "-A");
+  g("commit", "-q", "-m", "chore: pmx-init");
+  if (a.branchStrategy === "gitflow") g("switch", "-q", "-c", "dev");
+}
+
+export function enableHooks(out, env = process.env) {
+  execFileSync("git", ["config", "core.hooksPath", ".githooks"], { cwd: out, env, stdio: "pipe" });
+}
+
+export function dirtyWarning(src = PMASTER) {
+  const s = spawnSync("git", ["status", "--porcelain", "--untracked-files=no"], { cwd: src, encoding: "utf8" }).stdout.trim();
+  return s ? "warning: the pmaster clone has uncommitted changes; they go into the new project." : null;
+}

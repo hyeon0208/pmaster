@@ -1,0 +1,76 @@
+// scripts/pmx-init: make a new project from this pmaster clone.
+//   scripts/pmx-init                                   terminal wizard
+//   scripts/pmx-init --answers <file> --out <folder>   same answers -> same project (CI uses this)
+//   ... --github <owner/repo> [--yes]                  first push and branch protection with gh
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import readline from "node:readline";
+import { normalize } from "./answers.mjs";
+import { ghReady, githubPlan, printable, runPlan } from "./github.mjs";
+import { checkIdentity, checkOut, dirtyWarning, enableHooks, firstCommit, planFiles, writeFiles } from "./install.mjs";
+
+const USAGE = "usage: scripts/pmx-init [--answers <file> --out <folder>] [--github <owner/repo>] [--yes]";
+const fail = (msg, code = 1) => { console.error(`pmx-init: ${msg}`); process.exit(code); };
+
+const args = {};
+const argv = process.argv.slice(2);
+for (let i = 0; i < argv.length; i++) {
+  const k = argv[i];
+  if (k === "--yes") args.yes = true;
+  else if (["--answers", "--out", "--github"].includes(k) && argv[i + 1]) args[k.slice(2)] = argv[++i];
+  else fail(USAGE, 2);
+}
+if (args.github && !/^[\w.-]+\/[\w.-]+$/.test(args.github)) fail(`--github must be <owner>/<repo>, got ${args.github}`, 2);
+
+let raw, out = args.out;
+if (args.answers) {
+  if (!out) fail("--answers needs --out <folder>", 2);
+  try { raw = JSON.parse(readFileSync(args.answers, "utf8")); } catch (e) { fail(`${args.answers}: ${e.message}`, 2); }
+} else {
+  if (!process.stdin.isTTY) fail("run it in a terminal for the wizard, or pass --answers <file> --out <folder>", 2);
+  const login = spawnSync("gh", ["api", "user", "--jq", ".login"], { encoding: "utf8" });
+  const { runWizard } = await import("./wizard.mjs");
+  try {
+    const w = await runWizard({ githubLogin: login.status === 0 ? login.stdout.trim() : undefined });
+    raw = w.answers;
+    out ??= w.out;
+  } catch { fail("cancelled", 130); }
+}
+
+const { answers, errors } = normalize(raw);
+if (errors.length) fail(`answers are not valid:\n  ${errors.join("\n  ")}`, 2);
+out = path.resolve(out);
+const outErr = checkOut(out);
+if (outErr) fail(outErr, 2);
+const idErr = checkIdentity();
+if (idErr) fail(idErr, 2);
+const dirty = dirtyWarning();
+if (dirty) console.error(dirty);
+
+const files = planFiles(answers);
+writeFiles(out, files);
+firstCommit(out, answers);
+console.log(`pmx-init: ${files.size} files in ${out}, first commit "chore: pmx-init"`);
+
+const plan = args.github ? githubPlan(args.github, answers) : githubPlan("<owner>/<repo>", answers);
+let pushed = false;
+if (args.github && ghReady()) {
+  console.log(`About to run in ${out}:\n${printable(plan).replaceAll("--no-verify ", "")}`);
+  let ok = args.yes;
+  if (!ok && process.stdin.isTTY) {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    ok = await new Promise((r) => rl.question("Run these? [y/N] ", (v) => { rl.close(); r(/^y(es)?$/i.test(v.trim())); }));
+  }
+  if (ok) {
+    const failed = runPlan(plan, out);
+    if (failed) console.error(`pmx-init: "${failed}" failed; run the rest yourself (below).`);
+    else pushed = true;
+  }
+}
+enableHooks(out);
+for (const w of plan.warnings) console.error(`warning: ${w}`);
+if (!pushed) {
+  console.log(`\nTo put it on GitHub (create the repository first), run in ${out}:\n${printable(plan)}`);
+}
+console.log(`\nNext: cd ${out} && npm ci${answers.frontend !== "none" ? " && (cd frontend && npm ci)" : ""} && scripts/verify`);
