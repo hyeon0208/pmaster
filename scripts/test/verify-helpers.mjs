@@ -46,7 +46,7 @@ export function commit(dir, files, message = "change") {
 }
 
 export function verify(dir, args = "", env = {}) {
-  return sh(dir, `scripts/verify ${args}`, { PATH: fakeBin(), CI: "", GITHUB_BASE_REF: "", GITHUB_STEP_SUMMARY: "", ...env });
+  return sh(dir, `scripts/verify ${args}`, { PATH: fakeBin(), CI: "", GITHUB_ACTIONS: "", GITHUB_BASE_REF: "", GITHUB_STEP_SUMMARY: "", ...env });
 }
 
 export function lastResult(dir, root = ".") {
