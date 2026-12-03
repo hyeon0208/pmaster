@@ -28,6 +28,28 @@ export const PROTECTED = [
   /(^|\/)src\/test\/fixtures\/architecture(\/|$)/,
 ];
 
+// CODEOWNERS lines for the protected paths above (P9, pmx-init). The one source for pmaster's .github/CODEOWNERS and
+// the file pmx-init writes; `needs` names a folder the line only applies to. .git/ and .pmaster/state/ are not in git.
+export const CODEOWNERS = [
+  { glob: "/.claude/" },
+  { glob: "/.githooks/" },
+  { glob: "/.github/" },
+  { glob: "/scripts/" },
+  { glob: "workflow.config.json" },
+  { glob: "workflow.schema.json" },
+  { glob: "**/acceptance.json" },
+  { glob: "eslint.config.*", needs: "frontend" },
+  { glob: "eslint.rules.*", needs: "frontend" },
+  { glob: "eslint-rules.test.ts", needs: "frontend" },
+  { glob: "eslint-fixtures/", needs: "frontend" },
+  { glob: "**/architecture/", needs: "backend" },
+];
+
+export function codeownersText(owner, has = () => true) {
+  const lines = CODEOWNERS.filter((l) => !l.needs || has(l.needs)).map((l) => `${l.glob} @${owner}`);
+  return `# Protected paths need a person (agent-flow). Generated from CODEOWNERS in scripts/lib/guard.mjs; keep in step with PROTECTED.\n${lines.join("\n")}\n`;
+}
+
 export function isProtectedRel(rel) {
   const r = rel.split(path.sep).join("/").toLowerCase();
   if (r === "" || r === ".." || r.startsWith("../")) return false;

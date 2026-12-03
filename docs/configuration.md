@@ -14,6 +14,7 @@ When a feature adds a key, it updates the schema and this table in the same chan
 | `mainAutoCommit` | boolean | `false` | agent-flow | With `main`, `scripts/land` commits on the feature branch after VERIFIED; `true` also fast-forwards main. `false` leaves main alone until a person runs `scripts/land --to-main`, which checks the branch head again |
 | `autoPush` | boolean | `false` | agent-flow | With `main`, push main after it moves. `gitflow` always pushes the feature branch for its pull request |
 | `design` | `ai` or `none` | `ai` | agent-flow | Design step before screen features. `ai`: HTML page the agent writes. `pen` is not supported yet |
+| `docsLanguage` | `en`, `ko` or `zh` | `en` | pmx-init | Language of the project documents (PRODUCT.md, intent, progress, TASKS, PLAN). Rule files (AGENTS.md) and skills stay as shipped. `TASKS.md` headings and field names stay English because `scripts/verify` reads them |
 | `selfCorrect.threshold` | integer ≥ 2 | 2 | self-correct | Distinct tasks of one root that fail with the same signature before `pmx-correct` turns it into a check or a guidance line (`scripts/mistakes due`) |
 | `selfCorrect.userThreshold` | integer ≥ 1 | 1 | self-correct | Times a person states a rule to keep before `pmx-correct` acts on it |
 | `selfCorrect.autoApply` | boolean | `true` | self-correct | Apply unprotected corrections directly. Protected ones (scripts, lint, Konsist, skills) are always a patch a person applies with `! git apply` |

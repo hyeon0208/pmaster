@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-03 -->
+<!-- updated: 2026-12-04 -->
 
 A project template and workflow for building services with AI coding agents, where mechanical checks and separate judges replace most human approval steps.
 
@@ -10,6 +10,8 @@ Languages: English | [한국어](README.ko.md) | [中文](README.zh.md)
 ## What it is
 
 ## Quick start
+
+Make a new project in another folder: `scripts/pmx-init` (terminal wizard) or `/pmx-start` in Claude Code (asks the same questions in conversation). `scripts/pmx-init --answers <file> --out <folder>` gives the same project for the same answers. The project gets only the chosen stack, its skills (`SKILLS.md`) and checks, a first commit and git hooks; run `npm ci` and `scripts/verify` there.
 
 ## Required tools
 

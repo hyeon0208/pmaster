@@ -1,0 +1,11 @@
+{
+  "name": "my-board",
+  "docsLanguage": "ko",
+  "branchStrategy": "gitflow",
+  "backend": "none",
+  "frontend": "nextjs",
+  "design": "none",
+  "infra": "none",
+  "autoApply": false,
+  "githubOwner": "octo-owner"
+}

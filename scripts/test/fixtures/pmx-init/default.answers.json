@@ -1,0 +1,14 @@
+{
+  "name": "my-shop",
+  "docsLanguage": "en",
+  "branchStrategy": "main",
+  "mainAutoCommit": false,
+  "autoPush": false,
+  "backend": "spring-boot",
+  "kotlinPackage": "com.example.myshop",
+  "frontend": "react-vite",
+  "design": "ai",
+  "infra": "terraform",
+  "autoApply": true,
+  "githubOwner": "octo-owner"
+}

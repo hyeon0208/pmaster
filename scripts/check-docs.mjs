@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Compares each translation <name>.<lang>.md with its English base <name>.md:
 // same heading levels in the same order, and an `<!-- updated: YYYY-MM-DD -->` date not older than the base.
+// Also: every skill named in the SKILLS.md table has .claude/skills/<name>/SKILL.md.
 // Usage: node scripts/check-docs.mjs [root]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -52,6 +53,18 @@ for (const base of BASES) {
     if (!date) errors.push(`${rel}: no <!-- updated: YYYY-MM-DD --> line. Add it under the title.`);
     else if (baseDate && date < baseDate)
       errors.push(`${rel}: updated ${date} is older than ${base} (${baseDate}). Bring the translation up to date, then set the date.`);
+  }
+}
+
+const skillsPath = path.join(root, "SKILLS.md");
+if (existsSync(skillsPath)) {
+  for (const line of readFileSync(skillsPath, "utf8").split("\n")) {
+    const cells = line.split("|").slice(1, -1);
+    if (cells.length < 2) continue;
+    for (const m of cells.at(-1).matchAll(/`([a-z0-9-]+)`/g)) {
+      if (!existsSync(path.join(root, ".claude", "skills", m[1], "SKILL.md")))
+        errors.push(`SKILLS.md: skill ${m[1]} has no .claude/skills/${m[1]}/SKILL.md. Add the skill or remove its row.`);
+    }
   }
 }
 

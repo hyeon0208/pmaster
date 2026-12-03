@@ -31,3 +31,16 @@ infra/**/*.tfvars
 
 # verify evidence and state, at the repo root and in --root projects
 .pmaster/
+
+# Claude Code: only the required skills are shared; skills added locally stay out of git.
+.claude/skills/*
+!.claude/skills/pmx-run/
+!.claude/skills/verify/
+!.claude/skills/pmx-correct/
+!.claude/skills/pmx-plan/
+!.claude/skills/pmx-start/
+!.claude/skills/design-sync/
+!.claude/skills/be-feat/
+!.claude/skills/fe-feat/
+!.claude/skills/infra-check/
+.claude/settings.local.json

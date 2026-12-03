@@ -27,15 +27,11 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version-file: frontend/.nvmrc
+          node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            frontend/package-lock.json
-            examples/example-domain/frontend/package-lock.json
-            templates/frontend/nextjs/package-lock.json
+          cache-dependency-path: "**/package-lock.json"
 
-      - name: Set up Java
+      - name: Set up Java # pmx-init: backend
         uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -59,16 +55,31 @@ jobs:
       - name: Install dependencies
         run: |
           npm ci
-          (cd frontend && npm ci)
-          (cd examples/example-domain/frontend && npm ci)
-          (cd templates/frontend/nextjs && npm ci)
+          (cd frontend && npm ci) # pmx-init: frontend
+          (cd examples/example-domain/frontend && npm ci) # pmx-init: pmaster-only
+          (cd templates/frontend/nextjs && npm ci) # pmx-init: pmaster-only
 
-      - name: Verify template
+      - name: Verify project
         run: scripts/verify --all
 
-      - name: Verify example-domain
+      - name: Verify example-domain # pmx-init: pmaster-only
         if: ${{ !cancelled() }}
         run: scripts/verify --all --root examples/example-domain
+
+      - name: Verify projects made by pmx-init # pmx-init: pmaster-only
+        if: ${{ !cancelled() }}
+        env:
+          GIT_AUTHOR_NAME: pmx-init
+          GIT_AUTHOR_EMAIL: pmx-init@example.invalid
+          GIT_COMMITTER_NAME: pmx-init
+          GIT_COMMITTER_EMAIL: pmx-init@example.invalid
+        run: |
+          # intent criterion 1: each answers file makes a project whose own verify --all is VERIFIED.
+          for name in default variant; do
+            out="$RUNNER_TEMP/pmx-init-$name"
+            scripts/pmx-init --answers "scripts/test/fixtures/pmx-init/$name.answers.json" --out "$out"
+            (cd "$out" && npm ci && if [ -d frontend ]; then (cd frontend && npm ci); fi && scripts/verify --all)
+          done
 
       - name: Audit run (removed assertions, empty checks)
         if: ${{ !cancelled() }}
@@ -98,9 +109,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: verify-evidence
-          path: |
-            .pmaster/evidence
-            examples/example-domain/.pmaster/evidence
+          path: "**/.pmaster/evidence"
           include-hidden-files: true
           if-no-files-found: ignore
 

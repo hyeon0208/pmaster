@@ -1,18 +1,24 @@
 #!/usr/bin/env bash
 # Starts Postgres in Docker and the backend (local profile) for manual and skill-driven checks.
-# Usage: scripts/dev-up [--root <path>] [--down]
+# Usage: scripts/dev-up [--root <path>] [--down] [--db-name]
+# Database name: the last path part of DATABASE_URL in <root>/.env.example (default app).
 # Ports: PGPORT (default 5432), APP_PORT (default 8080); a linked git worktree picks free ports from its path hash.
 # Logs, pid and chosen ports: <root>/.pmaster/state/dev-up/.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DOWN=0
+PRINT_DB=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --root) ROOT="$(cd "${2:?--root needs a path}" && pwd)"; shift 2 ;;
     --down) DOWN=1; shift ;;
-    *) echo "usage: scripts/dev-up [--root <path>] [--down]" >&2; exit 2 ;;
+    --db-name) PRINT_DB=1; shift ;;
+    *) echo "usage: scripts/dev-up [--root <path>] [--down] [--db-name]" >&2; exit 2 ;;
   esac
 done
+DB="$(sed -n 's|^DATABASE_URL=.*/\([A-Za-z0-9_]*\)$|\1|p' "$ROOT/.env.example" 2> /dev/null | head -n 1)"
+DB="${DB:-app}"
+if [ "$PRINT_DB" -eq 1 ]; then echo "$DB"; exit 0; fi
 STATE="$ROOT/.pmaster/state/dev-up"
 IMAGE="postgres:18-alpine"
 port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2> /dev/null; }
@@ -70,15 +76,15 @@ mkdir -p "$STATE"
 printf 'SAVED_PGPORT=%s\nSAVED_APP_PORT=%s\n' "$PGPORT" "$APP_PORT" > "$STATE/ports"
 if ! docker ps --format '{{.Names}}' | grep -qx "$NAME"; then
   docker rm -f "$NAME" > /dev/null 2>&1
-  docker run -d --name "$NAME" -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=app -p "$PGPORT:5432" "$IMAGE" > /dev/null || exit 1
+  docker run -d --name "$NAME" -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB="$DB" -p "$PGPORT:5432" "$IMAGE" > /dev/null || exit 1
 fi
 for _ in $(seq 1 60); do
-  docker exec "$NAME" pg_isready -U postgres -d app > /dev/null 2>&1 && break
+  docker exec "$NAME" pg_isready -U postgres -d "$DB" > /dev/null 2>&1 && break
   sleep 1
 done
-docker exec "$NAME" pg_isready -U postgres -d app > /dev/null 2>&1 || { echo "dev-up: Postgres did not become ready." >&2; exit 1; }
+docker exec "$NAME" pg_isready -U postgres -d "$DB" > /dev/null 2>&1 || { echo "dev-up: Postgres did not become ready." >&2; exit 1; }
 
-(cd "$ROOT/backend" && DATABASE_URL="jdbc:postgresql://localhost:$PGPORT/app" \
+(cd "$ROOT/backend" && DATABASE_URL="jdbc:postgresql://localhost:$PGPORT/$DB" \
   nohup ./gradlew bootRun --no-daemon --args="--server.port=$APP_PORT" > "$STATE/app.log" 2>&1 & echo $! > "$STATE/app.pid")
 for _ in $(seq 1 180); do
   if curl -fsS "http://localhost:$APP_PORT/api/v1/health" > /dev/null 2>&1; then
