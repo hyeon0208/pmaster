@@ -6,5 +6,6 @@
   "mainAutoCommit": false,
   "autoPush": false,
   "design": "ai",
+  "docsLanguage": "ko",
   "selfCorrect": { "threshold": 2, "userThreshold": 1, "autoApply": true }
 }

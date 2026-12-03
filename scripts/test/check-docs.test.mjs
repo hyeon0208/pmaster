@@ -36,3 +36,19 @@ test("English only passes", () => {
   const r = run({ "README.md": doc("2026-12-01") });
   assert.equal(r.status, 0, r.stderr);
 });
+
+test("SKILLS.md: every skill in the table needs .claude/skills/<name>/SKILL.md", () => {
+  const table = "# Skills\n\n| Owner | When | Skill |\n|---|---|---|\n| all | x | `pmx-run` |\n| `backend/` | y | `be-feat` |\n";
+  const dir = mkdtempSync(path.join(tmpdir(), "check-docs-"));
+  writeFileSync(path.join(dir, "SKILLS.md"), table);
+  mkdirSync(path.join(dir, ".claude/skills/pmx-run"), { recursive: true });
+  writeFileSync(path.join(dir, ".claude/skills/pmx-run/SKILL.md"), "x");
+  let r = spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /skill be-feat has no \.claude\/skills\/be-feat\/SKILL\.md/);
+  assert.doesNotMatch(r.stderr, /pmx-run|backend/);
+  mkdirSync(path.join(dir, ".claude/skills/be-feat"), { recursive: true });
+  writeFileSync(path.join(dir, ".claude/skills/be-feat/SKILL.md"), "x");
+  r = spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+});

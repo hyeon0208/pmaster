@@ -70,3 +70,10 @@ test("selfCorrect: valid values pass; threshold below 2, unknown keys and wrong 
     assert.match(r.stderr, /selfCorrect|other must NOT have additional properties/);
   }
 });
+
+test("docsLanguage accepts en, ko, zh only", () => {
+  assert.equal(check({ docsLanguage: "zh" }).status, 0);
+  const r = check({ docsLanguage: "fr" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /docsLanguage/);
+});
