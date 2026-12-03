@@ -7,10 +7,14 @@ const ERROR = /error|fail|exception|expected|cannot|could not|not found|undefine
 const NOISE = /^(>|\[|-{3,}|⎯{3,}|starting a gradle daemon|welcome to gradle|reusing configuration cache|ℹ|#|\$ |❯ .*\(\d+ tests?\b|test files\s|tests\s+\d|fail\s+\S+\s+\[)/i;
 const TEST_LINE = /^(fail\s.*\s>\s|×\s)/i;
 
-export function signature(name, output = "") {
+// The line a signature is made from, as written (self-correct keeps it as the symptom).
+export function errorLine(output = "") {
   const lines = output.split("\n").map((l) => l.trim()).filter((l) => l && !NOISE.test(l));
-  const line = lines.find((l) => TEST_LINE.test(l)) ?? lines.find((l) => ERROR.test(l)) ?? lines.at(-1) ?? "";
-  const norm = line
+  return lines.find((l) => TEST_LINE.test(l)) ?? lines.find((l) => ERROR.test(l)) ?? lines.at(-1) ?? "";
+}
+
+export function signature(name, output = "") {
+  const norm = errorLine(output)
     .replace(/\b[0-9a-f]{7,40}\b/gi, "#")
     .replace(/(?:[\w.@-]+\/)+[\w.@-]+/g, "<path>")
     .replace(/\d+/g, "N")

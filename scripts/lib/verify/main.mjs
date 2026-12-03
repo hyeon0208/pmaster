@@ -7,7 +7,8 @@ import { changedFiles, git, resolveBase } from "./git.mjs";
 import { runCheck, selectChecks } from "./checks.mjs";
 import { loadAll } from "./acceptance.mjs";
 import { checkRed, newItems, weakenedCriteria } from "./red.mjs";
-import { signature } from "./signature.mjs";
+import { errorLine, signature } from "./signature.mjs";
+import { logFile as mistakeLog, recordable, recordVerify, redPhase, taskKey } from "../mistakes.mjs";
 import { compareTestCounts } from "./test-count.mjs";
 import { checkVerifyFields, inProgress, readTasks } from "./tasks.mjs";
 import { runWithRetry, tail } from "./run.mjs";
@@ -116,7 +117,8 @@ const rows = [
 const bad = rows.filter((r) => r.status === "fail");
 const unsure = rows.filter((r) => r.status === "inconclusive" || r.status === "flaky");
 // INCONCLUSIVE counts as a failure for the same-failure limit too (agent-flow intent).
-result.signatures = (bad.length ? bad : unsure).map((r) => signature(`${r.kind} ${r.name}`, r.output ?? r.reason ?? ""));
+const failed = (bad.length ? bad : unsure).map((r) => ({ signature: signature(`${r.kind} ${r.name}`, r.output ?? r.reason ?? ""), symptom: errorLine(r.output ?? r.reason ?? "") }));
+result.signatures = failed.map((f) => f.signature);
 result.verdict = bad.length ? "NOT VERIFIED" : unsure.length ? "INCONCLUSIVE" : "VERIFIED";
 const code = { VERIFIED: 0, "NOT VERIFIED": 1, INCONCLUSIVE: 2 }[result.verdict];
 
@@ -151,6 +153,30 @@ if (result.sameFailure.length) {
   else appendFileSync(path.join(root, ".pmaster", "state", "same-failure.log"), note);
 }
 
+// Mistake log (self-correct SC3, SC5): failures of one task on a named branch, outside CI and the red phase.
+// STOP is recorded in any phase. A logging problem never changes the verdict.
+const mistakeLines = [];
+if (result.verdict !== "VERIFIED") {
+  try {
+    const { key, count } = taskKey(rootRel, tasks, args.feature);
+    const stopSigs = new Set(result.sameFailure.map((f) => f.signature));
+    const file = mistakeLog(top);
+    if (!recordable(top) || !file) {
+      // judge and CI worktrees, or no git common dir: nothing to record
+    } else if (!key) {
+      if (count > 1) mistakeLines.push(`  note: ${count} tasks are In Progress; pass --feature <slug> to record this failure in .pmaster/mistakes.jsonl.`);
+    } else {
+      const red = redPhase({ top, rootRel, root, items: newItems({ top, rootRel, mergeBase, sets }) });
+      const keep = red ? failed.filter((f) => stopSigs.has(f.signature)) : failed;
+      result.mistakes = recordVerify({ file, task: key, root: rootRel || ".", commit: head, failures: keep, stopSigs, files: changed, at: result.startedAt });
+      if (red && !keep.length) mistakeLines.push("  note: red phase (new criteria, no implementation yet): failures are not recorded as mistakes.");
+      for (const m of result.mistakes.filter((x) => x.created)) mistakeLines.push(`  mistake ${m.id} recorded. After fixing it, add the cause: scripts/mistakes note ${m.id} --cause "<one line>"`);
+    }
+  } catch (e) {
+    mistakeLines.push(`  warning: could not record the mistake (${e.message}).`);
+  }
+}
+
 const lines = [`verify: ${result.verdict} (root ${result.root}, base ${base ?? "none"}, merge-base ${mergeBase.slice(0, 7)})`];
 if (mergeBase === head) lines.push("  note: merge-base is HEAD: only uncommitted changes are compared (new items, test counts).");
 const ran = result.checks.length + result.acceptance.length + result.red.length;
@@ -163,6 +189,7 @@ for (const r of [...bad, ...unsure]) {
 if (unsure.some((r) => r.status === "flaky")) lines.push("  flaky = failed, then passed on rerun. It does not count as a pass; find the cause of the flakiness.");
 if (unsure.some((r) => r.status === "inconclusive")) lines.push("  inconclusive = could not decide because of the environment. Run scripts/doctor; verify does not change the environment.");
 for (const f of result.sameFailure) lines.push(`  STOP same-failure limit: "${f.signature}" failed ${f.count} times in a row (maxSameFailure ${maxSame}). Stop, write your premises and attempts in progress.md, and ask a person. Do not loosen the check.`);
+lines.push(...mistakeLines);
 lines.push(`Evidence: ${rel(evidence)}`);
 console.log(lines.join("\n"));
 
