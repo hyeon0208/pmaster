@@ -241,3 +241,24 @@ test("config is read from the project root given by CLAUDE_PROJECT_DIR", () => {
     rmSync(path.join(root, "workflow.config.json"));
   }
 });
+
+test("git apply, git am and patch are checked by the files the patch writes", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "pmx-guard-patch-"));
+  const diff = (file) => `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n-a\n+b\n`;
+  writeFileSync(path.join(dir, "prot.patch"), diff("scripts/lib/verify/main.mjs"));
+  writeFileSync(path.join(dir, "skill.patch"), `From x\nSubject: y\n\n${diff("examples/d/.claude/skills/s/SKILL.md")}`);
+  writeFileSync(path.join(dir, "plain.patch"), diff("backend/src/main/A.kt"));
+  writeFileSync(path.join(dir, "new.patch"), `diff --git a/scripts/prove-check b/scripts/prove-check\nnew file mode 100755\n--- /dev/null\n+++ b/scripts/prove-check\n@@ -0,0 +1 @@\n+x\n`);
+  const p = (f) => path.join(dir, f);
+  for (const c of [`git apply ${p("prot.patch")}`, `git apply ${p("new.patch")}`, `git apply --index ${p("prot.patch")}`, `git apply < ${p("prot.patch")}`,
+    `git am ${p("skill.patch")}`, `patch -p1 < ${p("prot.patch")}`, `patch -p1 -i ${p("prot.patch")}`, `patch < ${p("prot.patch")}`, `cd backend && git apply ${p("prot.patch")}`,
+    `git apply --directory=sub -p2 ${p("skill.patch")}`, `bash -c "git apply ${p("prot.patch")}"`]) {
+    assert.match(blocked(c) ?? "", /protected path/, c);
+  }
+  for (const c of [`git apply ${p("plain.patch")}`, `git apply --check ${p("prot.patch")}`, `git apply --stat ${p("prot.patch")}`, `patch -p1 --dry-run < ${p("prot.patch")}`,
+    `git -C ${dir} apply ${p("prot.patch")}`, `cd ${dir} && patch -p1 < ${p("prot.patch")}`, `git diff | git -C ${dir} apply`, "git am --abort"]) {
+    assert.equal(blocked(c), null, c);
+  }
+  assert.match(blocked(`git apply ${p("missing.patch")}`), /cannot read the patch/);
+  assert.match(blocked("git diff | git apply"), /pipe/);
+});

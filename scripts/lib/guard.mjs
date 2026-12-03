@@ -98,6 +98,7 @@ export function parse(cmd) {
   const segs = [];
   let words = [];
   let redirs = [];
+  let inputs = [];
   let cur = null;
   let mode = null; // "redir" | "input" | "heredoc"
   const heredocs = [];
@@ -125,15 +126,17 @@ export function parse(cmd) {
     if (cur === null) return;
     if (mode === "redir") redirs.push(cur);
     else if (mode === "heredoc") heredocs.push(cur);
-    else if (mode !== "input") words.push(cur);
+    else if (mode === "input") inputs.push(cur);
+    else words.push(cur);
     mode = null;
     cur = null;
   };
   const endSeg = () => {
     pushWord();
-    if (words.length || redirs.length) segs.push({ words, redirs });
+    if (words.length || redirs.length) segs.push({ words, redirs, inputs });
     words = [];
     redirs = [];
+    inputs = [];
   };
   let i = 0;
   while (i < cmd.length) {
@@ -325,6 +328,7 @@ function checkGit(args, ctx, depth) {
     if (dirty.length) return `git reset --hard would discard uncommitted changes to protected paths (${dirty.slice(0, 3).join(", ")})`;
     return null;
   }
+  if (sub === "apply" || sub === "am") return checkGitPatch(sub, rest, ctx);
   if (sub === "add") {
     if (operands(rest).some(isEnvFile)) return "adding a .env file is not allowed (secrets)";
     return null;
@@ -333,6 +337,108 @@ function checkGit(args, ctx, depth) {
     const ops = operands(rest);
     if (ops.some((a) => isProtected(a, ctx))) return `git ${sub} on a protected path is not allowed`;
     if ((sub === "rm" || sub === "mv") && ops.some((a) => holdsProtected(a, ctx))) return `git ${sub} on a folder that holds protected paths is not allowed`;
+  }
+  return null;
+}
+
+// Files a patch writes (self-correct SC12): `diff --git`, `---` and `+++` paths with `strip` leading parts removed.
+export function patchTargets(text, strip) {
+  const out = new Set();
+  const add = (p) => {
+    p = p.replace(/^"|"$/g, "").replace(/\t.*$/, "");
+    if (p === "/dev/null") return;
+    out.add(p.split("/").slice(strip).join("/"));
+  };
+  for (const line of text.split("\n")) {
+    const d = line.match(/^diff --git ("[^"]+"|\S+) ("[^"]+"|\S+)/);
+    if (d) {
+      add(d[1]);
+      add(d[2]);
+      continue;
+    }
+    const h = line.match(/^(?:---|\+\+\+) ("[^"]+"|[^\t]+)/);
+    if (h) add(h[1].trim());
+  }
+  return [...out].filter(Boolean);
+}
+
+// A patch applied in `dir` must not write a protected path. A patch that cannot be read is blocked: it cannot be checked.
+function patchWrites(files, dir, strip, ctx, what) {
+  const rel = path.relative(ctx.root, dir);
+  if (rel === ".." || rel.startsWith("../") || path.isAbsolute(rel)) return null; // another repository or a scratch worktree
+  if (!files.length) return `${what} reads the patch from a pipe, so its files cannot be checked; pass the patch file`;
+  for (const f of files) {
+    let text;
+    try {
+      text = readFileSync(absPath(f, ctx), "utf8");
+    } catch {
+      return `${what}: cannot read the patch ${f} to check the files it writes`;
+    }
+    const hit = patchTargets(text, strip).find((t) => isProtected(path.join(dir, t), ctx));
+    if (hit) return `${what} writes a protected path (${hit}); a person applies it with \`! ${what} …\``;
+  }
+  return null;
+}
+
+function gitTop(ctx) {
+  const r = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: ctx.cwd, encoding: "utf8" });
+  if (r.status !== 0) return ctx.cwd;
+  // git prints the real path (/private/var/... on macOS); keep it comparable with ctx.root.
+  const top = r.stdout.trim();
+  const real = (p) => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return p;
+    }
+  };
+  const root = real(ctx.root);
+  return top === root || top.startsWith(`${root}/`) ? ctx.root + top.slice(root.length) : top;
+}
+
+function checkGitPatch(sub, rest, ctx) {
+  if (sub === "am" && rest.some((a) => /^--(abort|quit|skip|show-current-patch)/.test(a))) return null;
+  if (sub === "apply" && !rest.includes("--apply") && rest.some((a) => /^--(check|stat|numstat|summary)$/.test(a))) return null;
+  let strip = 1;
+  let dir = gitTop(ctx);
+  const files = [];
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i];
+    if (/^-p\d+$/.test(a)) strip = Number(a.slice(2));
+    else if (a === "-p") strip = Number(rest[++i]);
+    else if (a.startsWith("--directory=")) dir = path.join(dir, a.slice(12));
+    else if (a === "--directory") dir = path.join(dir, rest[++i] ?? "");
+    else if (/^--(exclude|include|whitespace|build-fake-ancestor|patch-format|resolvemsg)$/.test(a) || a === "-C") i++;
+    else if (a === "--continue" || a === "-r" || a === "--resolved") return null;
+    else if (!a.startsWith("-")) files.push(a);
+  }
+  return patchWrites([...files, ...(ctx.inputs ?? [])], dir, strip, ctx, `git ${sub}`);
+}
+
+// patch(1): -p<n> (no -p: check every strip level), -d <dir>, -i <file>, a target file operand, or stdin redirect.
+function checkPatchCmd(args, ctx) {
+  if (args.some((a) => a === "--dry-run" || a === "-C" || a === "--check")) return null;
+  let strip = null;
+  let dir = ctx.cwd;
+  const files = [...(ctx.inputs ?? [])];
+  const ops = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (/^-p\d+$/.test(a)) strip = Number(a.slice(2));
+    else if (a === "-p" || a === "--strip") strip = Number(args[++i]);
+    else if (a.startsWith("--strip=")) strip = Number(a.slice(8));
+    else if (a === "-d" || a === "--directory") dir = absPath(args[++i] ?? "", ctx);
+    else if (a === "-i" || a === "--input") files.push(args[++i] ?? "");
+    else if (a.startsWith("--input=")) files.push(a.slice(8));
+    else if (/^-[oBrVzY]$/.test(a)) i++;
+    else if (!a.startsWith("-")) ops.push(a);
+  }
+  if (ops[0] && isProtected(path.resolve(dir, ops[0]), ctx)) return `patch writes a protected path (${ops[0]})`;
+  if (ops[1]) files.push(ops[1]);
+  if (ops[0] && !files.length) return null;
+  for (const s of strip === null ? [0, 1, 2, 3] : [strip]) {
+    const r = patchWrites(files, dir, s, ctx, "patch");
+    if (r) return r;
   }
   return null;
 }
@@ -389,6 +495,7 @@ function checkSegment(words, ctx, depth) {
   if (bin === "eval") return checkBash(args.join(" "), ctx, depth + 1);
   if (bin === "git") return checkGit(args, ctx, depth);
   if (bin === "gh") return checkGh(args);
+  if (bin === "patch") return checkPatchCmd(args, ctx);
   for (const [re, test] of DEPLOY) if (re.test(bin) && test(args)) return `${bin} ${operands(args)[0] ?? ""} is a deploy or publish command (needs a person)`.replace(/ +\(/, " (");
 
   // Large deletes: rm with -r and -f (split or joined), find -delete. Allowed only inside temp directories.
@@ -452,7 +559,7 @@ export function checkBash(command, ctx, depth = 0) {
       local = { ...local, cwd: absPath(second, local) };
       continue;
     }
-    const r = checkSegment(seg.words, local, depth);
+    const r = checkSegment(seg.words, { ...local, inputs: seg.inputs }, depth);
     if (r) return r;
   }
   return null;
