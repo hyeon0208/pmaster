@@ -87,3 +87,41 @@ test("the base is the merge-base by default, not the failing HEAD; no temp workt
   assert.ok(!existsSync(path.join(dir, "wt")));
   assert.equal(sh(dir, "scripts/prove-check --check x").status, 2);
 });
+
+test("proof.md names the failing lines even when the tail is only noise", () => {
+  const dir = project();
+  sh(dir, "git switch -q main");
+  const noisy = 'const fs=require("fs");if(fs.readdirSync("src").some(f=>fs.readFileSync("src/"+f,"utf8").includes("forbidden"))){console.log("BannedWordTest > c.txt FAILED");for(let i=0;i<40;i++)console.log("noise "+i);process.exit(1)}';
+  const check = patch(dir, "check.patch", { "check.cjs": noisy });
+  const repro = patch(dir, "repro.patch", { "src/c.txt": "forbidden\n" });
+  sh(dir, "git switch -q feat");
+  assert.equal(prove(dir, check, repro).status, 0);
+  const md = readFileSync(path.join(path.dirname(check), "proof.md"), "utf8");
+  assert.match(md, /failing lines:\n\n```\nBannedWordTest > c\.txt FAILED\n```/);
+});
+
+test("a run killed by a signal proves nothing", () => {
+  const dir = project();
+  sh(dir, "git switch -q main");
+  const killer = 'const fs=require("fs");if(fs.readdirSync("src").some(f=>fs.readFileSync("src/"+f,"utf8").includes("forbidden")))process.kill(process.pid,"SIGKILL")';
+  const check = patch(dir, "check.patch", { "check.cjs": killer });
+  const repro = patch(dir, "repro.patch", { "src/c.txt": "forbidden\n" });
+  sh(dir, "git switch -q feat");
+  const r = sh(dir, `scripts/prove-check --check "${check}" --repro "${repro}" --run 'test ! -f check.cjs || exec node check.cjs' --base main`);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /did not finish \(signal SIGKILL\)/);
+});
+
+test("gitflow: the default base is the merge-base with dev", () => {
+  const dir = tempProject({ "src/a.txt": "ok\n", "workflow.config.json": JSON.stringify({ branchStrategy: "gitflow" }) });
+  sh(dir, "git switch -q main && git branch -D feat -q && git switch -qc dev");
+  commit(dir, { "src/d.txt": "dev only\n" }, "dev work");
+  const devHead = sh(dir, "git rev-parse HEAD").stdout.trim();
+  const check = patch(dir, "check.patch", { "check.cjs": checkJs("forbidden") });
+  const repro = patch(dir, "repro.patch", { "src/c.txt": "forbidden\n" });
+  sh(dir, "git switch -qc feat/1-x");
+  commit(dir, { "src/e.txt": "feature\n" }, "feature");
+  const r = sh(dir, `scripts/prove-check --check "${check}" --repro "${repro}" --run '${RUN}'`);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(JSON.parse(readFileSync(path.join(path.dirname(check), "proof.json"), "utf8")).base, devHead);
+});

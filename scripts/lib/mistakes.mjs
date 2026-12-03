@@ -117,6 +117,8 @@ export function upsert(rows, entry) {
     for (const o of entry.origin) if (!found.origin.includes(o)) found.origin.push(o);
     if (entry.stop) found.stop = true;
     found.lastAt = entry.at;
+    found.commit = entry.commit ?? found.commit;
+    if (entry.files?.length) found.files = entry.files;
     return { id: found.id, created: false };
   }
   const row = { id: newId(), status: "open", cause: "", files: [], stop: false, ...entry };
@@ -125,8 +127,14 @@ export function upsert(rows, entry) {
 }
 
 // verify's hook: failures of this run as agent mistakes. Returns [{ id, created }].
+// One failing test shows up as a check row and as the acceptance row that runs it: keep the check row only.
+export function dropEchoes(failures) {
+  const checks = new Set(failures.filter((f) => f.signature.startsWith("check ")).map((f) => f.symptom));
+  return failures.filter((f) => !(f.signature.startsWith("acceptance ") && f.symptom && checks.has(f.symptom)));
+}
+
 export function recordVerify({ file, task, root, commit, failures, stopSigs, files, at }) {
-  return update(file, (rows) => failures.map((f) =>
+  return update(file, (rows) => dropEchoes(failures).map((f) =>
     upsert(rows, {
       at, source: "agent", origin: stopSigs.has(f.signature) ? ["verify", "stop"] : ["verify"],
       class: f.signature, symptom: (f.symptom ?? "").slice(0, 300), files: files.slice(0, 20),

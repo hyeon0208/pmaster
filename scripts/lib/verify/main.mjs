@@ -177,6 +177,8 @@ if (result.verdict !== "VERIFIED") {
   }
 }
 
+if (result.mistakes) writeFileSync(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
+
 const lines = [`verify: ${result.verdict} (root ${result.root}, base ${base ?? "none"}, merge-base ${mergeBase.slice(0, 7)})`];
 if (mergeBase === head) lines.push("  note: merge-base is HEAD: only uncommitted changes are compared (new items, test counts).");
 const ran = result.checks.length + result.acceptance.length + result.red.length;
