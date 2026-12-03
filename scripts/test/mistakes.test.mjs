@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { acceptance, commit, item, sh, tempProject, verify, write } from "./verify-helpers.mjs";
-import { due, DEFAULTS } from "../lib/mistakes.mjs";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { acceptance, commit, item, lastResult, sh, tempProject, verify, write } from "./verify-helpers.mjs";
+import { due, DEFAULTS, read, recordVerify } from "../lib/mistakes.mjs";
 
 const fail = (msg) => JSON.stringify({ private: true, scripts: { "test:scripts": 'node -e "process.exit(0)"', "check:config": 'node -e "process.exit(0)"', "check:docs": `echo '${msg}' && exit 1` } });
 const tasks = (...lines) => `# Tasks\n\n## In Progress\n\n${lines.join("\n")}\n\n## Completed\n`;
@@ -176,4 +178,44 @@ test("STOP (same failure limit) marks the line, even in the red phase", () => {
   assert.match(r.stdout, /STOP same-failure limit/);
   const rows = log(dir);
   assert.ok(rows.length > 0 && rows.every((m) => m.stop && m.origin.includes("stop")), JSON.stringify(rows));
+});
+
+test("one failing test seen by a check row and its acceptance row is one line", () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "pmx-ml-")), "mistakes.jsonl");
+  const symptom = "CountItemsTest > Then: 42를 돌려준다 FAILED";
+  const failures = [
+    { signature: "check backend-test: CountItemsTest > Then: N를 돌려준다 FAILED", symptom },
+    { signature: "acceptance item-count/count-items: CountItemsTest > Then: N를 돌려준다 FAILED", symptom },
+    { signature: "acceptance item-count/other: something else", symptom: "something else" },
+  ];
+  recordVerify({ file, task: ".#T-1", root: ".", commit: "a", failures, stopSigs: new Set(), files: ["x"], at: "t1" });
+  assert.deepEqual(read(file).map((r) => r.class.split(":")[0]), ["check backend-test", "acceptance item-count/other"]);
+});
+
+test("a repeat refreshes the commit and changed files", () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "pmx-ml-")), "mistakes.jsonl");
+  const failures = [{ signature: "check c: x", symptom: "x" }];
+  recordVerify({ file, task: ".#T-1", root: ".", commit: "a", failures, stopSigs: new Set(), files: ["one"], at: "t1" });
+  recordVerify({ file, task: ".#T-1", root: ".", commit: "b", failures, stopSigs: new Set(), files: ["one", "two"], at: "t2" });
+  const rows = read(file);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].commit, "b");
+  assert.deepEqual(rows[0].files, ["one", "two"]);
+});
+
+test("result.json carries the mistake ids verify recorded", () => {
+  const dir = tempProject();
+  commit(dir, { "TASKS.md": tasks(task("T-001")), "package.json": fail("heading 3 is wrong") });
+  verify(dir);
+  const result = lastResult(dir);
+  assert.equal(result.mistakes?.[0]?.id, log(dir)[0].id);
+});
+
+test("a flaky (INCONCLUSIVE) run is not recorded as a mistake", () => {
+  const dir = tempProject();
+  const flaky = `node -e "const f='.flaky';const fs=require('fs');if(fs.existsSync(f))process.exit(0);fs.writeFileSync(f,'');process.exit(1)"`;
+  commit(dir, { "TASKS.md": tasks(task("T-001")), "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": flaky, "check:config": "true", "check:docs": "true" } }) });
+  const r = verify(dir);
+  assert.equal(r.status, 2, r.stdout);
+  assert.equal(log(dir).length, 0);
 });

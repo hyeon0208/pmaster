@@ -22,7 +22,7 @@ description: Turn repeated mistakes and rules a person stated into a check or a 
 
 In this order, take the first that fits: remove it by structure → lint or type rule → test (an architecture test for structure rules) → script → skill text → document line.
 
-Propose only (`--status proposed`, patch left in the folder, no apply) when it needs a new library, or changes pmaster's shared rules or reference code; then also write `.pmaster/corrections/<id>/upstream.md` with the suggestion for pmaster.
+Propose only (`--status proposed`, patch left in the folder, no apply) when it needs a new library, or changes pmaster's shared rules or reference code; then also write `.pmaster/corrections/<id>/upstream.md` with the suggestion for pmaster. Write `upstream.md` too when an applied check would fit every pmaster project (the same rule file exists in the template), and mention it in the report.
 
 ## 4. Build and prove
 
@@ -38,7 +38,7 @@ Propose only (`--status proposed`, patch left in the folder, no apply) when it n
 
 - Unprotected files (a document line, `AGENTS.md`, code outside protected paths): apply directly when `selfCorrect.autoApply` is true; otherwise propose only.
 - Protected files (`scripts/`, lint and Konsist rules, `.claude/`, `workflow.*.json`): a person applies `! git apply .pmaster/corrections/<id>/check.patch`. Wait only at a person step that already exists:
-  - main with `mainAutoCommit: false`: ask together with the main landing approval.
+  - main with `mainAutoCommit: false`: ask together with the main landing approval. Order: the person applies the patch, you make the `chore(correct)` commit, the judge runs on the new HEAD, then the person approves `scripts/land --to-main` (it reruns verify and audit-run).
   - `mainAutoCommit: true` or gitflow: do not wait. Land the feature, leave the patch `proposed`, and put the apply command in the report. With gitflow, if the person applies it before merging, add the correction commit to the same branch and run `scripts/land` again (same PR).
 - After it is applied: add a row to the root `AGENTS.md` Enforced Rules (rule | means | location), commit only those files as `chore(correct): <rule>`, then `scripts/mistakes resolve <ids> --status resolved --by "<check>" --proposal .pmaster/corrections/<id>`.
 - A correction commit is judged again (pmx-run section 6).
