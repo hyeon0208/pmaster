@@ -19,7 +19,7 @@ Ask in the person's language, a few questions at a time, each with its default a
 | `mainAutoCommit`, `autoPush` | `false`, `false` | only with `main` |
 | `backend` | `spring-boot` | `none`; NestJS is not available yet (say so, do not offer it) |
 | `kotlinPackage` | `com.example.<name without ->` | only with a backend |
-| `frontend` | `react-vite` | `nextjs` (experimental, outside the v1 scope: say this), `none` |
+| `frontend` | `react-vite` | `nextjs` (experimental, outside the v1 scope: say this; it calls the Spring API), `none`; Next.js full stack is not available yet |
 | `design` | `ai` | `none`; Pen is not available yet |
 | `infra` | `terraform` | `none` |
 | `autoApply` | `true` | apply unprotected self-corrections directly |
@@ -30,7 +30,7 @@ Database is PostgreSQL; mention it, do not ask. Also ask for the folder (empty o
 ## 2. Install
 
 1. Show the answers as JSON and get a yes.
-2. Write them to a file in your scratch directory (not in this repository) and run `scripts/pmx-init --answers <file> --out <folder>` (add `--github <owner>/<repo>` if asked; it asks again before pushing, and the person answers).
+2. Write them to a file in your scratch directory (not in this repository) and run `scripts/pmx-init --answers <file> --out <folder>` (if the person asked for GitHub, show the push and protection commands first, and after their yes add `--github <owner>/<repo> --yes`: your shell has no terminal, so without `--yes` it only prints them).
 3. If it exits non-zero, show the message and fix the answers; never edit files in the new project by hand to get past an error.
 
 ## 3. Product draft

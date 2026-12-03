@@ -39,6 +39,7 @@ export const QUESTIONS = [
     options: [
       { value: "react-vite", label: "React + Vite" },
       { value: "nextjs", label: "Next.js (experimental)", warn: "Next.js is experimental and outside the v1 scope." },
+      { value: "nextjs-fullstack", label: "Next.js full stack", disabled: "not available yet" },
       { value: "none", label: "None" },
     ],
   },

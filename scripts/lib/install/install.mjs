@@ -144,6 +144,8 @@ function transform(to, text, a, skills) {
       return !m || skills.includes(m[1]);
     }).join("\n");
   }
+  if (to === "product/README.md") text = text.split("\n").filter((l) => !l.includes("examples/")).join("\n");
+  if (to === "docs/reference-code/frontend/nextjs/[CONTEXT]_guidelines.md") text = text.replaceAll("`templates/frontend/nextjs/`", "`frontend/`");
   if (to === "package.json") {
     const p = JSON.parse(text);
     delete p.scripts["test:scripts"];
@@ -213,9 +215,10 @@ export function checkOut(out, src = PMASTER) {
 // Git author for the first commit: never a name git makes up. Returns an error message or null.
 export function checkIdentity(env = process.env) {
   const get = (k) => spawnSync("git", ["config", "--get", k], { encoding: "utf8", env }).stdout.trim();
-  const name = env.GIT_AUTHOR_NAME || get("user.name");
-  const email = env.GIT_AUTHOR_EMAIL || get("user.email");
-  if (name && email) return null;
+  const name = get("user.name"), email = get("user.email");
+  const author = (env.GIT_AUTHOR_NAME || name) && (env.GIT_AUTHOR_EMAIL || email);
+  const committer = (env.GIT_COMMITTER_NAME || name) && (env.GIT_COMMITTER_EMAIL || email);
+  if (author && committer) return null;
   return 'git has no user name or email. Run: git config --global user.name "<name>" && git config --global user.email "<email>"';
 }
 

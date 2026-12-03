@@ -53,7 +53,7 @@ writeFiles(out, files);
 firstCommit(out, answers);
 console.log(`pmx-init: ${files.size} files in ${out}, first commit "chore: pmx-init"`);
 
-const plan = args.github ? githubPlan(args.github, answers) : githubPlan("<owner>/<repo>", answers);
+let plan = args.github ? githubPlan(args.github, answers) : githubPlan("<owner>/<repo>", answers);
 let pushed = false;
 if (args.github && ghReady()) {
   console.log(`About to run in ${out}:\n${printable(plan).replaceAll("--no-verify ", "")}`);
@@ -64,8 +64,11 @@ if (args.github && ghReady()) {
   }
   if (ok) {
     const failed = runPlan(plan, out);
-    if (failed) console.error(`pmx-init: "${failed}" failed; run the rest yourself (below).`);
-    else pushed = true;
+    if (failed === null) pushed = true;
+    else {
+      console.error(`pmx-init: "${plan.steps[failed].args.join(" ")}" failed; fix it and run the rest yourself (below).`);
+      plan = { ...plan, steps: plan.steps.slice(failed) };
+    }
   }
 }
 enableHooks(out);

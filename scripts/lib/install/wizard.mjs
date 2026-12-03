@@ -1,6 +1,8 @@
 // Terminal wizard for pmx-init: arrow keys and Enter, no dependencies. The questions live in answers.mjs.
 import readline from "node:readline";
+import path from "node:path";
 import { DATABASE_NOTE, QUESTIONS, visible } from "./answers.mjs";
+import { checkOut } from "./install.mjs";
 
 // Choices as the wizard shows them: bools become yes/no.
 export function choicesOf(q) {
@@ -53,7 +55,12 @@ function choose(q, a, input, output) {
 
 function ask(label, fallback, input, output) {
   const rl = readline.createInterface({ input, output });
-  return new Promise((resolve) => rl.question(`? ${label}${fallback ? ` (${fallback})` : ""}: `, (v) => { rl.close(); resolve(v.trim() || fallback || ""); }));
+  return new Promise((resolve, reject) => {
+    let done = false;
+    rl.on("SIGINT", () => { rl.close(); });
+    rl.on("close", () => { if (!done) reject(new Error("cancelled")); });
+    rl.question(`? ${label}${fallback ? ` (${fallback})` : ""}: `, (v) => { done = true; rl.close(); resolve(v.trim() || fallback || ""); });
+  });
 }
 
 // Returns { answers (raw, checked again by normalize), out }.
@@ -74,6 +81,14 @@ export async function runWizard({ input = process.stdin, output = process.stdout
       a[q.key] = o.value;
     }
   }
-  const out = await ask("Folder for the new project", `../${a.name}`, input, output);
+  // Checked here, so a wrong folder is asked again instead of ending the wizard after every answer.
+  let out = await ask("Folder for the new project", `../${a.name}`, input, output);
+  for (let err = checkOut(path.resolve(out)); err; err = checkOut(path.resolve(out))) {
+    output.write(`  ! ${err}\n`);
+    out = await ask("Folder for the new project", `../${a.name}`, input, output);
+  }
+  output.write(`\nSummary\n${Object.entries(a).map(([k, v]) => `  ${k}: ${v}`).join("\n")}\n  folder: ${out}\n`);
+  const go = await choose({ label: "Create the project?", kind: "bool", fallback: () => true }, a, input, output);
+  if (!go.value) throw new Error("cancelled");
   return { answers: a, out };
 }

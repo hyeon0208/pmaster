@@ -22,9 +22,9 @@ export function githubPlan(repo, a) {
   for (const b of branches) steps.push({ args: ["git", "push", "-u", "origin", b] });
   const warnings = [];
   for (const b of branches) {
-    // main + autoPush: the agent pushes main itself, so main cannot require pull requests.
-    const pr = !(b === "main" && a.branchStrategy === "main" && a.autoPush);
-    if (!pr) warnings.push("autoPush is on: main only blocks force pushes and deletes; CI runs after main moves, not before.");
+    // main + mainAutoCommit + autoPush: scripts/land pushes main itself, so main cannot require pull requests.
+    const pr = !(b === "main" && a.branchStrategy === "main" && a.mainAutoCommit && a.autoPush);
+    if (!pr) warnings.push("mainAutoCommit and autoPush are on: main only blocks force pushes and deletes; CI runs after main moves, not before.");
     steps.push({ args: ["gh", "api", "-X", "PUT", `repos/${repo}/branches/${b}/protection`, "--input", "-"], input: JSON.stringify(protectionBody(pr)) });
   }
   return { steps, warnings };
@@ -47,11 +47,11 @@ export function ghReady(run = spawnSync) {
   return !r.error && r.status === 0;
 }
 
-// Runs the plan in the project folder. run is injectable for tests. Returns null or the failing command.
+// Runs the plan in the project folder. run is injectable for tests. Returns null, or the index of the failing step.
 export function runPlan(plan, cwd, run = spawnSync) {
-  for (const { args, input } of plan.steps) {
+  for (const [i, { args, input }] of plan.steps.entries()) {
     const r = run(args[0], args.slice(1), { cwd, input, encoding: "utf8", stdio: ["pipe", "inherit", "inherit"] });
-    if (r.error || r.status !== 0) return args.join(" ");
+    if (r.error || r.status !== 0) return i;
   }
   return null;
 }

@@ -41,6 +41,7 @@ test("answers: not-yet-available choices, bad names and keys that do not apply a
   const base = { name: "shop", githubOwner: "me" };
   assert.match(normalize({ ...base, backend: "nestjs" }).errors.join(), /backend: nestjs is not available yet/);
   assert.match(normalize({ ...base, design: "pen" }).errors.join(), /design: pen is not available yet/);
+  assert.match(normalize({ ...base, frontend: "nextjs-fullstack" }).errors.join(), /frontend: nextjs-fullstack is not available yet/);
   assert.match(normalize({ ...base, name: "My Shop" }).errors.join(), /name/);
   assert.match(normalize({ ...base, name: "shop-" }).errors.join(), /name/);
   assert.match(normalize({ ...base, kotlinPackage: "Com.Shop" }).errors.join(), /kotlinPackage/);
@@ -52,7 +53,7 @@ test("answers: not-yet-available choices, bad names and keys that do not apply a
 
 test("wizard model: NestJS and Pen cannot be picked, defaults, hidden questions", () => {
   const q = (k) => QUESTIONS.find((x) => x.key === k);
-  for (const [k, v] of [["backend", "nestjs"], ["design", "pen"]]) {
+  for (const [k, v] of [["backend", "nestjs"], ["design", "pen"], ["frontend", "nextjs-fullstack"]]) {
     const opts = choicesOf(q(k));
     const i = opts.findIndex((o) => o.value === v);
     assert.ok(opts[i].disabled);
@@ -178,14 +179,18 @@ test("--github plan mirrors pmaster's protection; autoPush keeps main open to th
   assert.equal(body.allow_force_pushes, false);
   const g = githubPlan("o/r", VARIANT);
   assert.deepEqual(g.steps.filter((s) => s.args[0] === "gh").map((s) => s.args[4]), ["repos/o/r/branches/main/protection", "repos/o/r/branches/dev/protection"]);
-  const auto = githubPlan("o/r", { ...DEFAULT, autoPush: true });
+  const pushOnly = githubPlan("o/r", { ...DEFAULT, autoPush: true });
+  assert.equal(JSON.parse(pushOnly.steps.at(-1).input).required_pull_request_reviews.required_approving_review_count, 0, "land pushes main only with mainAutoCommit");
+  const auto = githubPlan("o/r", { ...DEFAULT, mainAutoCommit: true, autoPush: true });
   assert.equal(JSON.parse(auto.steps.at(-1).input).required_pull_request_reviews, null);
   assert.match(auto.warnings.join(), /autoPush/);
   const calls = [];
   const ok = runPlan(g, "/x", (cmd, args) => { calls.push([cmd, ...args].join(" ")); return { status: 0 }; });
   assert.equal(ok, null);
   assert.equal(calls.length, g.steps.length);
-  assert.equal(runPlan(g, "/x", () => ({ status: 1 })), "git remote add origin https://github.com/o/r.git");
+  assert.equal(runPlan(g, "/x", () => ({ status: 1 })), 0);
+  let n = 0;
+  assert.equal(runPlan(g, "/x", () => ({ status: n++ === 2 ? 1 : 0 })), 2);
 });
 
 test("criteria 5 and 7: a real install commits, turns hooks on, keeps local skills out of git, prints gh commands", () => {
@@ -228,9 +233,27 @@ test("refuses a folder that is not empty, inside pmaster, or a git user that is 
   assert.equal(r.status, 2);
   assert.match(r.stderr, /git has no user name or email/);
   assert.throws(() => readdirSync(out));
+  r = spawnSync(cli, ["--answers", file, "--out", out], { encoding: "utf8", env: { ...bare, GIT_AUTHOR_NAME: "a", GIT_AUTHOR_EMAIL: "a@a" } });
+  assert.equal(r.status, 2, "a committer is needed too");
   r = spawnSync(cli, [], { encoding: "utf8", env, input: "" });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /run it in a terminal/);
   r = spawnSync(cli, ["--answers", file, "--out", path.join(dir, "x"), "--github", "nope"], { encoding: "utf8", env });
   assert.equal(r.status, 2);
+});
+
+test("every .nvmrc has the same Node version as the root one CI uses", () => {
+  const root = readFileSync(path.join(repo, ".nvmrc"), "utf8").trim();
+  for (const f of spawnSync("git", ["ls-files", "**/.nvmrc"], { cwd: repo, encoding: "utf8" }).stdout.split("\n").filter(Boolean)) {
+    assert.equal(readFileSync(path.join(repo, f), "utf8").trim(), root, f);
+  }
+});
+
+test("copied docs do not point at pmaster-only folders", () => {
+  for (const a of [DEFAULT, NEXT_WITH_BACKEND]) {
+    const files = planFiles(a);
+    for (const p of ["product/README.md", "docs/reference-code/frontend/nextjs/[CONTEXT]_guidelines.md"]) {
+      if (files.has(p)) assert.doesNotMatch(files.get(p).data.toString("utf8"), /examples\/example-domain|templates\/frontend/, p);
+    }
+  }
 });
