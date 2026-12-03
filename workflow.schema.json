@@ -49,6 +49,16 @@
       ],
       "default": "ai"
     },
+    "selfCorrect": {
+      "description": "Self-correct: when repeated mistakes become a check or a rule. threshold: distinct tasks of one root with the same failure signature before pmx-correct acts. userThreshold: times a user rule is said before it acts. autoApply: apply unprotected corrections directly (protected ones always wait for a person). Owner: self-correct.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "threshold": { "type": "integer", "minimum": 2, "default": 2 },
+        "userThreshold": { "type": "integer", "minimum": 1, "default": 1 },
+        "autoApply": { "type": "boolean", "default": true }
+      }
+    },
     "stack": {
       "description": "Stack names used to pick the reference folder (docs/reference-code/<area>/<stack>). Must match the build files. Owner: agent-flow.",
       "type": "object",
