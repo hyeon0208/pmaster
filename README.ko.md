@@ -1,49 +1,106 @@
 # pmaster
-<!-- updated: 2026-12-04 -->
+<!-- updated: 2026-12-05 -->
+
+AI 코딩 agent로 서비스를 만드는 프로젝트 템플릿이자 작업 방식이다. 사람이 하던 승인 대부분을 기계 검사와 별도의 판정자가 대신한다.
 
 언어: [English](README.md) | 한국어 | [中文](README.zh.md)
 
 ## 소개
 
-새 서비스의 공통 시작점이다. 이 저장소를 직접 서비스로 사용하지 말고, 복제해 초기화한다(초기화 도구는 pmx-init에서 제공 예정).
+pmaster는 새 프로젝트나 이미 있는 프로젝트에 AI 코딩 agent(Claude Code 우선)가 따를 정해진 작업 방식을 넣는다. 사람은 무엇을 만들지와 무엇이 되면 끝인지를 승인한다. 그 뒤 끝났는지는 스크립트가 정한다: `scripts/verify`가 검사와 승인된 acceptance 항목을 돌리고, `scripts/audit-run`이 약해진 테스트를 찾고, 별도의 judge agent가 깨끗한 사본에서 둘을 다시 돌린다. 반복되는 실수는 새 검사가 된다.
 
-초기 템플릿이다. 서비스 저장소를 생성할 때 사용한 Git tag 또는 commit을 이 문서에 기록한다.
+```mermaid
+flowchart LR
+  A[pmx-init 또는 pmx-adopt] --> B[pmx-plan: intent와 acceptance 항목]
+  B -->|사람 승인| C[pmx-run: 기능 브랜치에서 구현]
+  C --> D[scripts/verify와 audit-run]
+  D -->|NOT VERIFIED| C
+  D -->|VERIFIED| E[judge agent가 깨끗한 사본에서 다시 실행]
+  E --> F[scripts/land]
+  F -->|사람이 승인하거나 PR을 merge| G[main]
+```
+
+사람에게 묻는 곳(전체 표는 `pmx-run` 스킬에 있다):
+
+| 단계 | 사람 |
+|---|---|
+| 기능의 intent와 acceptance 항목 | 늘 승인 |
+| 디자인, 큰 변경의 계획, 되돌리기 어려운 결정 | 승인 |
+| main 반영 | 승인하거나 pull request를 merge |
+| 테스트 삭제, 승인된 acceptance 항목 변경 | 리뷰. 그때까지 verify는 계속 실패 |
+| 배포, 데이터 삭제, 외부 메시지 | 늘. guard가 배포 명령을 막는다 |
 
 ## 빠른 시작
 
-새 프로젝트는 다른 폴더에 만든다: `scripts/pmx-init`(터미널 마법사) 또는 Claude Code의 `/pmx-start`(같은 질문을 대화로). `scripts/pmx-init --answers <파일> --out <폴더>`는 같은 답이면 같은 프로젝트를 만든다. 고른 스택과 그 스킬(`SKILLS.md`)·검사, 첫 커밋, git hook까지 들어가며 그 폴더에서 `npm ci`와 `scripts/verify`를 실행한다.
-
-이미 있는 프로젝트는 `scripts/pmx-init --adopt <저장소>` 또는 `/pmx-adopt`로 연결한다. 기본은 미리 보기이고, `--yes`면 `chore/pmx-adopt` 브랜치에 pmaster 검사·hook·스킬을 쓴다. 프로젝트 코드는 바꾸지 않는다(`AGENTS.md`·`CLAUDE.md`·`.gitignore`에 줄만 덧붙임). 프로젝트의 테스트 명령은 `workflow.config.json`의 `checks`에 들어간다.
+1. pmaster를 clone하고 `scripts/doctor`로 도구를 확인한다.
+2. 새 프로젝트는 다른 폴더에 `scripts/pmx-init`(터미널 마법사) 또는 Claude Code의 `/pmx-start`(같은 질문을 대화로)로 만든다. 이미 있는 프로젝트는 `scripts/pmx-init --adopt <저장소>` 또는 `/pmx-adopt`로 연결한다.
+3. 그 프로젝트에서 `npm ci`와 `scripts/verify`를 실행하고, agent에게 기능을 요청한다. agent는 `pmx-plan`과 `pmx-run`을 따른다.
 
 ```sh
-cd frontend && npm install && npm run check
-cd ../backend && ./gradlew test
+git clone https://github.com/hyeon0208/pmaster.git && cd pmaster
+scripts/doctor
+scripts/pmx-init
 ```
 
-Terraform은 공급자와 환경이 결정된 뒤 해당 환경 디렉터리에서 검증한다.
+`scripts/pmx-init --answers <파일> --out <폴더>`는 같은 답이면 같은 프로젝트를 만든다. 새 프로젝트에는 고른 스택과 그 스킬(`SKILLS.md`)·검사, 첫 커밋, git hook만 들어간다.
 
-백엔드 JVM 버전은 `PLAN.md`에서 서비스별로 승인한다. 템플릿 기본값은 Java 25이며, `backend/build.gradle.kts`, `backend/Dockerfile`, GitHub Actions가 같은 값으로 유지돼야 한다.
+기존 프로젝트 연결은 기본이 미리 보기이고, `--yes`면 `chore/pmx-adopt` 브랜치에 pmaster 검사·hook·스킬을 쓴다. 프로젝트 코드는 바꾸지 않는다(`AGENTS.md`·`CLAUDE.md`·`.gitignore`에 줄만 덧붙임). 프로젝트의 테스트 명령은 `workflow.config.json`의 `checks`에 들어간다.
 
-Spring Boot 공통 설정은 `backend/src/main/resources/application.yml`에 두고, 환경별 설정은 `application-local.yml`, `application-dev.yml`, `application-prod.yml`로 분리한다. 테스트는 `src/test/resources/application-test.yml`의 `test` 프로필을 사용한다.
+## 지원 범위
 
-루트 `.env.example`은 배포 환경 또는 로컬 실행 도구·IDE에서 주입할 외부 입력값의 계약이다. Spring Boot가 이 파일을 자동으로 읽지는 않으며, 실제 `.env`는 Git에 추가하지 않는다.
+| 영역 | 정식 | 실험적 | 준비 중 |
+|---|---|---|---|
+| 백엔드 | Kotlin + Spring Boot | — | NestJS |
+| 프론트엔드 | React + Vite | Next.js | Next.js full stack |
+| 브랜치 전략 | `main`(`scripts/land`로 반영), `gitflow` | — | — |
+| 디자인 단계 | AI가 쓰는 HTML 페이지, 없음 | — | Pen |
+| 프로젝트 준비 | `pmx-init`(새 프로젝트), `pmx-adopt`(기존 프로젝트) | — | `pmx-update`(다시 맞추기) |
+| 문서 | 영어, 한국어, 중국어 | — | — |
+<!-- mainLanding: pr row is decided after the fewer-interventions trial. -->
+
+Next.js는 실제 프로젝트 하나에 써 본 뒤 정식으로 올린다.
 
 ## 필요한 도구
 
-`scripts/doctor`로 확인한다.
+`scripts/doctor`로 확인한다. 필수 도구가 없거나 버전이 낮으면 exit 1로 끝난다.
+
+| 도구 | 필요 | 쓰는 곳 |
+|---|---|---|
+| git | 필수 | 브랜치, hook, 반영 |
+| Claude Code(`claude`) | 필수 | agent와 그 hook·스킬 |
+| Node.js(`frontend/.nvmrc`의 버전) | 필수 | 스크립트, 검사, 프론트엔드 |
+| Java(`backend/build.gradle.kts`의 버전) | 필수 | 백엔드 빌드와 테스트 |
+| Docker | 필수 | 로컬 데이터베이스(`scripts/dev-up`) |
+| GitHub CLI(`gh`) | 필수 | pull request, CI 상태 |
+| gitleaks | 필수 | git hook과 CI의 비밀값 검사 |
+| Playwright와 Chromium | 선택 | `verify` 스킬의 스크린샷 |
+
+`scripts/doctor`는 git이 `.githooks/`의 hook을 쓰는지도 확인한다(`git config core.hooksPath .githooks`).
 
 ## 구조
 
-* `frontend/`: 승인된 프론트엔드 프로필
-* `backend/`: Kotlin Spring Boot API
-* `design/`: 화면 디자인과 구현 메모가 있는 Pencil 파일
-* `docs/`: ADR과 구현 레퍼런스
-* `infra/`: 승인된 공급자용 Terraform
-* `.github/`: CI와 배포 워크플로
+| 경로 | 내용 | 새 프로젝트에 |
+|---|---|---|
+| `AGENTS.md`, `CLAUDE.md` | agent 규칙 | 들어감 |
+| `SKILLS.md`, `.claude/skills/` | 어떤 일에 어떤 스킬을 쓸지, 그리고 스킬 | 고른 스킬 |
+| `.claude/agents/judge.md`, `.claude/settings.json` | judge agent, guard와 Stop hook | 들어감 |
+| `workflow.config.json` | 브랜치 전략, 반영 방식, 한도([docs/configuration.md](docs/configuration.md)) | 들어감 |
+| `product/` | `PRODUCT.md`와 기능별 폴더(intent, acceptance 항목, progress) | 빈 상태 |
+| `PLAN.md`, `TASKS.md` | 승인된 기술 결정, 작업 목록 | 들어감 |
+| `backend/`, `frontend/`, `infra/`, `design/` | 스택 시작점 | 고른 것 |
+| `scripts/`, `.githooks/`, `.github/` | verify, audit-run, land, doctor, git hook, CI | 들어감 |
+| `docs/` | 동작 방식, 설정, ADR, 구현 레퍼런스 | 들어감 |
+| `templates/` | 다른 스택(Next.js) | 고르면 `frontend/`로 |
+| `examples/` | 기능 하나가 있는 데모 프로젝트([examples/README.md](examples/README.md)) | 안 들어감 |
+| `docs/project/` | pmaster 자체 개발 기록 | 안 들어감 |
 
 ## 동작 방식
 
 [docs/how-it-works.ko.md](docs/how-it-works.ko.md)를 본다.
+
+## 지원 agent
+
+주 대상은 Claude Code다. guard(PreToolUse hook), Stop hook, 스킬, judge agent가 Claude Code 기능이다. 다른 agent(Codex 등)는 `AGENTS.md`를 읽고 `scripts/verify`, git hook, CI에서 같은 판정을 받지만 guard와 Stop hook은 없다.
 
 ## 한계
 

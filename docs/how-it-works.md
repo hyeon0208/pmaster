@@ -1,15 +1,27 @@
 # How it works
-<!-- updated: 2026-12-04 -->
+<!-- updated: 2026-12-05 -->
 
 Languages: English | [한국어](how-it-works.ko.md) | [中文](how-it-works.zh.md)
-
-> Filled in as features land.
 
 ## Flow
 
 A project starts from `scripts/pmx-init` or `/pmx-start` (an existing one is connected with `scripts/pmx-init --adopt`, whose `checks` replace the default backend and frontend checks): answers go to `pmx-init.answers.json` and `workflow.config.json`. Each feature is planned with `pmx-plan` (intent and acceptance criteria approved by a person), then built through `pmx-run`, which picks stage skills from `SKILLS.md`.
 
 ## Checks and verify
+
+`scripts/verify` gives one verdict: VERIFIED (exit 0), NOT VERIFIED (1) or INCONCLUSIVE (2, a tool problem or a flaky pass). It compares the working tree with the merge-base of the base branch (`main`, or `dev` with gitflow) and runs:
+
+| What | Fails when |
+|---|---|
+| Checks for the changed paths (backend tests, frontend checks, root script tests, config and docs checks, reference versions, Terraform, secrets); `--all` runs every check | a check fails |
+| Acceptance items of the task in progress (`product/features/<feature>/acceptance.json`) | an item's `verify` command fails |
+| Red check | a new item already passed at the commit that added it (criteria and tests come before the code) |
+| Approved criteria | an item on the base was changed or removed |
+| Test count | a test file has fewer tests or more skips than at the base |
+
+Results and logs go to `.pmaster/evidence/<feature>/<run>/`. `scripts/audit-run` separately looks for assertions removed from tests, empty checks such as `expect(1).toBe(1)`, and changed protected paths. CI runs both again on every pull request.
+
+The Stop hook blocks the agent from stopping while verify fails, up to `maxIterations` times. When the same failure repeats `maxSameFailure` times, the agent stops and records its attempts in `progress.md`.
 
 ## Agents and judges
 

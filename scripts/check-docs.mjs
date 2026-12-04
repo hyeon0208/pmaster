@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Compares each translation <name>.<lang>.md with its English base <name>.md:
-// same heading levels in the same order, and an `<!-- updated: YYYY-MM-DD -->` date not older than the base.
+// same heading levels in the same order, the same number of code blocks, links and tables in each section, and an
+// `<!-- updated: YYYY-MM-DD -->` date not older than the base.
 // Also: every skill named in the SKILLS.md table has .claude/skills/<name>/SKILL.md, and every path on a
 // `- 본보기:` line of docs/reference-code/**/*.md exists (pmx-adopt: references point at existing code).
 // Usage: node scripts/check-docs.mjs [root]
@@ -22,6 +23,36 @@ function headings(text) {
   return out;
 }
 
+// Per section (index 0 = before the first heading): fenced code blocks, links ([..](..) and ![..](..), not inside
+// code) and tables (a run of lines starting with "|"). A translation keeps the base's numbers in each section.
+function sections(text) {
+  const out = [{ code: 0, link: 0, table: 0 }];
+  let fenced = false, inTable = false;
+  for (const line of text.split("\n")) {
+    const cur = out.at(-1);
+    if (/^(```|~~~)/.test(line)) {
+      if (!fenced) cur.code++;
+      fenced = !fenced;
+      inTable = false;
+      continue;
+    }
+    if (fenced) continue;
+    if (/^#{1,6}\s+/.test(line)) {
+      out.push({ code: 0, link: 0, table: 0 });
+      inTable = false;
+      continue;
+    }
+    const table = /^\s*\|/.test(line);
+    if (table && !inTable) cur.table++;
+    inTable = table;
+    cur.link += (line.replace(/`[^`]*`/g, "").match(/!?\[[^\]]*\]\([^)]*\)/g) ?? []).length;
+  }
+  return out;
+}
+
+const KINDS = { code: ["code block", "code blocks"], link: ["link", "links"], table: ["table", "tables"] };
+const many = (n, kind) => `${n} ${KINDS[kind][n === 1 ? 0 : 1]}`;
+
 const updated = (text) => /<!--\s*updated:\s*(\d{4}-\d{2}-\d{2})\s*-->/.exec(text)?.[1];
 
 const errors = [];
@@ -32,6 +63,7 @@ for (const base of BASES) {
   const stem = path.basename(base, ".md");
   const baseText = readFileSync(basePath, "utf8");
   const baseHeads = headings(baseText);
+  const baseSections = sections(baseText);
   const baseDate = updated(baseText);
   const fix = `Make its headings match ${base} (same levels, same order), then set its <!-- updated: YYYY-MM-DD --> line.`;
 
@@ -42,13 +74,26 @@ for (const base of BASES) {
     const text = readFileSync(path.join(dir, file), "utf8");
     const heads = headings(text);
     const n = Math.max(heads.length, baseHeads.length);
+    let sameHeadings = true;
     for (let i = 0; i < n; i++) {
       const a = baseHeads[i], b = heads[i];
       if (a?.level === b?.level) continue;
       const got = b ? `"${b.text}" (level ${b.level})` : "missing";
       const want = a ? `level ${a.level} like "${a.text}"` : "no heading";
       errors.push(`${rel}: heading ${i + 1} is ${got} but ${base} has ${want}. ${fix}`);
+      sameHeadings = false;
       break;
+    }
+    // Section counts are compared only when the headings line up; otherwise the heading error says what to fix.
+    if (sameHeadings) {
+      const mine = sections(text);
+      baseSections.forEach((want, i) => {
+        const where = i === 0 ? "the part before the first heading" : `section "${heads[i - 1].text}"`;
+        for (const kind of Object.keys(KINDS)) {
+          if (mine[i][kind] === want[kind]) continue;
+          errors.push(`${rel}: ${where} has ${many(mine[i][kind], kind)} but ${base} has ${want[kind]}. Translate the same ${KINDS[kind][1]} as ${base} in that section, then set its <!-- updated: YYYY-MM-DD --> line.`);
+        }
+      });
     }
     const date = updated(text);
     if (!date) errors.push(`${rel}: no <!-- updated: YYYY-MM-DD --> line. Add it under the title.`);

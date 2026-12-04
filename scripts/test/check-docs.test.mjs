@@ -32,6 +32,43 @@ test("translation older than the base fails", () => {
   assert.match(r.stderr, /older than README\.md/);
 });
 
+// oss-docs O2: per section, a translation keeps the base's code blocks, links and tables.
+const body = (a, b) => `# T\n<!-- updated: 2026-12-01 -->\n\n## A\n${a}\n## B\n${b}`;
+const BLOCK = "\n```sh\nnpm ci\n```\n";
+const TABLE = "\n| x | y |\n|---|---|\n| 1 | 2 |\n";
+
+test("same code blocks, links and tables per section pass", () => {
+  const en = body(`See [docs](docs/a.md).${BLOCK}`, TABLE);
+  const ko = body(`[문서](docs/a.md)를 본다.${BLOCK}`, TABLE.replace("x", "가"));
+  const r = run({ "README.md": en, "README.ko.md": ko });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test("a code block missing in a translation section fails with where and how to fix", () => {
+  const r = run({ "README.md": body(BLOCK, ""), "README.ko.md": body("", BLOCK) });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /README\.ko\.md: section "## A" has 0 code blocks but README\.md has 1\..*Translate/);
+});
+
+test("a different number of links in a section fails", () => {
+  const r = run({ "README.md": body("[a](a.md) and [b](b.md)", ""), "README.ko.md": body("[a](a.md)", "") });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /section "## A" has 1 link but README\.md has 2/);
+});
+
+test("a different number of tables in a section fails", () => {
+  const r = run({ "docs/how-it-works.md": body("", TABLE), "docs/how-it-works.zh.md": body("", "only text") });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /docs\/how-it-works\.zh\.md: section "## B" has 0 tables but docs\/how-it-works\.md has 1/);
+});
+
+test("links and pipes inside code are not counted", () => {
+  const r = run({ "README.md": body("```\nplain\n```\n", ""), "README.ko.md": body("```\n[c](d)\n| e | f |\n```\n", "") });
+  assert.equal(r.status, 0, r.stderr);
+  const r2 = run({ "README.md": body("plain", ""), "README.ko.md": body("`[a](b)` and `x | y`", "") });
+  assert.equal(r2.status, 0, r2.stderr);
+});
+
 test("English only passes", () => {
   const r = run({ "README.md": doc("2026-12-01") });
   assert.equal(r.status, 0, r.stderr);
