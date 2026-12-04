@@ -107,6 +107,7 @@ export const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
 export function workflowConfig(a) {
   const c = { $schema: "./workflow.schema.json", maxIterations: 3, maxSameFailure: 3, branchStrategy: a.branchStrategy };
   if (a.branchStrategy === "main") Object.assign(c, { mainAutoCommit: a.mainAutoCommit, autoPush: a.autoPush });
+  if (a.branchStrategy === "main" && a.mainLanding === "pr") c.mainLanding = "pr"; // local is the default; left out
   c.design = a.design;
   c.docsLanguage = a.docsLanguage;
   c.selfCorrect = { threshold: 2, userThreshold: 1, autoApply: a.autoApply };

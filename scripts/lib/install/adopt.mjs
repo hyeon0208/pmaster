@@ -6,6 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { codeownersText, PROTECTED } from "../guard.mjs";
+import { excludeHint, untrackedPaths } from "../land.mjs";
 import { backendGradleVersions } from "../gradle-versions.mjs";
 import { isTestFile } from "../verify/test-count.mjs";
 import { normalize } from "./answers.mjs";
@@ -89,7 +90,11 @@ export function analyze(target) {
   a.docsLanguage = /[가-힣]/.test(readme) ? "ko" : /[一-鿿]/.test(readme) ? "zh" : "en";
   const branches = git(target, ["branch", "-a", "--format=%(refname:short)"]).stdout.split("\n");
   if (branches.some((b) => b === "dev" || /^[^/]+\/dev$/.test(b))) a.branchStrategy = "gitflow";
-  else Object.assign(a, { branchStrategy: "main", mainAutoCommit: false, autoPush: true });
+  else {
+    // fewer-interventions F1: on GitHub, main moves by a pull request a person merges, so CI runs before main changes.
+    const origin = git(target, ["remote", "get-url", "origin"]).stdout.trim();
+    Object.assign(a, { branchStrategy: "main", mainAutoCommit: false, autoPush: true, mainLanding: /github\.com[:/]/.test(origin) ? "pr" : "local" });
+  }
 
   const gradleText = ["backend/build.gradle.kts", "build.gradle.kts", "backend/build.gradle", "build.gradle"].filter((f) => has(target, f)).map((f) => read(target, f)).join("\n");
   if (/org\.springframework\.boot/.test(gradleText)) a.backend = "spring-boot";
@@ -285,7 +290,9 @@ export function adoptPlan(a, target, src = PMASTER) {
     const ign = spawnSync("git", ["check-ignore", "--no-index", "--stdin", "-z"], { cwd: target, input: toWrite.join("\0") + "\0", encoding: "utf8" });
     for (const f of ign.stdout.split("\0").filter(Boolean)) refuse.push(`${f} is ignored by the project's ignore rules (git check-ignore -v ${f}); it could not be committed. Change the rule first.`);
   }
-  return { create, append, skip: sortStr(skip), refuse: sortStr(refuse), notes, differences: vars.differences };
+  // fewer-interventions F6: scripts/land refuses untracked files, and the guard keeps the agent out of .git/info/.
+  const untracked = untrackedPaths(target);
+  return { create, append, skip: sortStr(skip), refuse: sortStr(refuse), notes, differences: vars.differences, untracked, target };
 }
 
 export function previewText(a, plan, notes) {
@@ -294,6 +301,8 @@ export function previewText(a, plan, notes) {
   out.push("Append (lines added only):", ...[...plan.append].map(([f, r]) => `  ~ ${f}${r.created ? " (new file)" : ` +${r.added} lines`}${r.newlineFix ? ", adds the missing final newline first" : ""}`), "");
   if (plan.skip.length) out.push("Skip (the project's own file is kept):", ...plan.skip.map((f) => `  = ${f}`), "");
   out.push("Differences from pmaster (written to PLAN.md):", plan.differences, "");
+  if (plan.untracked?.length) out.push("Untracked (scripts/land refuses a working tree with these; the agent may not hide them):", ...plan.untracked.map((f) => `  ? ${f}`),
+    "  If they are local-only and never committed, a person runs once after connecting:", ...excludeHint(plan.target, plan.untracked, { absolute: false }).slice(1), "");
   const all = [...notes, ...plan.notes];
   if (all.length) out.push("To check:", ...all.map((n) => `  ! ${n}`), "");
   if (plan.refuse.length) out.push("Refused (nothing will be written):", ...plan.refuse.map((r) => `  x ${r}`), "");

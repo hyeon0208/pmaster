@@ -78,7 +78,7 @@ test("analyze: draft answers from the build files, folders and git", () => {
     const { answers, notes } = analyze(dir);
     assert.deepEqual(notes, []);
     assert.deepEqual(answers, {
-      adopt: true, name: "shop-practice", docsLanguage: "ko", branchStrategy: "main", mainAutoCommit: false, autoPush: true,
+      adopt: true, name: "shop-practice", docsLanguage: "ko", branchStrategy: "main", mainAutoCommit: false, autoPush: true, mainLanding: "pr",
       backend: "spring-boot", frontend: "react-vite", design: "none", infra: "none", autoApply: true, githubOwner: "someone",
       checks: [
         { name: "gradle-test", cwd: ".", command: "./gradlew test --no-daemon", paths: ["backend/", "payment-mock/", "build.gradle.kts", "settings.gradle.kts", "gradlew"], needs: ["java", "docker"] },
@@ -295,6 +295,32 @@ test("without rootProject.name the folder name is the project name", () => {
   const dir = project({ "settings.gradle.kts": 'include("backend", "payment-mock")\n' });
   try {
     assert.equal(analyze(dir).answers.name, "shop");
+  } finally {
+    clean(dir);
+  }
+});
+
+// fewer-interventions F1: a GitHub remote lands main through pull requests; another remote keeps the local fast-forward.
+test("analyze: a GitHub origin drafts mainLanding pr, another origin local", () => {
+  const dir = project();
+  try {
+    assert.equal(analyze(dir).answers.mainLanding, "pr");
+    git(dir, "remote", "set-url", "origin", "https://git.example.com/someone/shop.git");
+    assert.equal(analyze(dir).answers.mainLanding, "local");
+  } finally {
+    clean(dir);
+  }
+});
+
+// fewer-interventions F6: land refuses untracked files and the guard keeps the agent out of .git/info/, so the preview
+// names the project's untracked paths and the one command a person runs once to hide local-only ones.
+test("the preview lists untracked paths and the one-time exclude command", () => {
+  const dir = project();
+  try {
+    const r = adopt(dir);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /Untracked[^\n]*\n\s+\? graphify-out\//);
+    assert.ok(r.stdout.includes("! printf '%s\\n' '/graphify-out/' >> '.git/info/exclude'"), r.stdout);
   } finally {
     clean(dir);
   }

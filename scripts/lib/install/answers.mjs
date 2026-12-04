@@ -21,7 +21,7 @@ export const QUESTIONS = [
     options: [{ value: "main", label: "main" }, { value: "gitflow", label: "gitflow (feature -> dev by pull request)" }],
   },
   { key: "mainAutoCommit", label: "After VERIFIED, also move main automatically", kind: "bool", fallback: () => false, when: (a) => a.branchStrategy === "main" },
-  { key: "autoPush", label: "Push main automatically after it moves", kind: "bool", fallback: () => false, when: (a) => a.branchStrategy === "main" },
+  { key: "autoPush", label: "Push automatically (main after it moves; with mainLanding pr, the feature branch and its pull request)", kind: "bool", fallback: () => false, when: (a) => a.branchStrategy === "main" },
   {
     key: "backend", label: "Backend", kind: "choice", fallback: () => "spring-boot",
     options: [
@@ -67,8 +67,15 @@ export const visible = (q, a) => !q.when || q.when(a);
 // whatever its build files say (free names, Q9). checks are the project's own commands (workflow.config.json "checks").
 const STACK = /^[a-z0-9-]+$/;
 const REL = (v) => typeof v === "string" && v !== "" && !v.startsWith("/") && !/(^|\/)\.\.(\/|$)/.test(v);
-const ADOPT_QUESTIONS = QUESTIONS.filter((q) => q.key !== "kotlinPackage").map((q) =>
-  q.key === "backend" || q.key === "frontend" ? { key: q.key, label: `${q.label} (name from the build files, or none)`, kind: "text", check: (v) => STACK.test(v) } : q);
+// fewer-interventions F1: an existing project with a GitHub remote may land main through a pull request (pmx-init's
+// new projects keep the local fast-forward; the key can be added to workflow.config.json by hand).
+const MAIN_LANDING = {
+  key: "mainLanding", label: "How main moves", kind: "choice", fallback: () => "local", when: (a) => a.branchStrategy === "main",
+  options: [{ value: "local", label: "local (scripts/land moves main)" }, { value: "pr", label: "pr (pull request to main, a person merges)" }],
+};
+const ADOPT_QUESTIONS = QUESTIONS.filter((q) => q.key !== "kotlinPackage").flatMap((q) =>
+  q.key === "backend" || q.key === "frontend" ? [{ key: q.key, label: `${q.label} (name from the build files, or none)`, kind: "text", check: (v) => STACK.test(v) }]
+    : q.key === "autoPush" ? [q, MAIN_LANDING] : [q]);
 
 export function checkChecks(v) {
   if (!Array.isArray(v) || !v.length) return ["checks: must be a non-empty list"];

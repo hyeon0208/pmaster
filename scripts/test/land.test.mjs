@@ -229,3 +229,97 @@ test("staged changes still need a message", () => {
     clean(dir, remote);
   }
 });
+
+// fewer-interventions F1·F2: main strategy that lands through a GitHub pull request.
+test("main + mainLanding pr + autoPush: pushes the branch and opens a PR to main; main moves only by the merge", () => {
+  const { dir, remote } = project({ branchStrategy: "main", mainLanding: "pr", autoPush: true, mainAutoCommit: true });
+  const log = ghLog();
+  try {
+    sh(dir, "git switch -q main && git branch -D feat -q && git switch -qc feat/9-thing");
+    const main = rev(dir, "main");
+    write(dir, "feature.txt", "x\n");
+    sh(dir, "git add feature.txt");
+    const r = land(dir, "--message 'feat: thing'", log);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(sh(remote, "git branch --list").stdout, /feat\/9-thing/);
+    const calls = readFileSync(log, "utf8");
+    assert.match(calls, /pr create --base main --head feat\/9-thing --title feat: thing --body verify: \*\*VERIFIED\*\*/);
+    assert.doesNotMatch(calls, /^pr merge/m, "no merge call");
+    assert.equal(rev(dir, "main"), main, "main is not fast-forwarded even with mainAutoCommit");
+    assert.doesNotMatch(sh(remote, "git log --format=%s main").stdout, /feat: thing/);
+  } finally {
+    clean(dir, remote, path.dirname(log));
+  }
+});
+
+test("main + mainLanding pr without autoPush: commits, then waits for a person; --open-pr pushes and opens the PR", () => {
+  const { dir, remote } = project({ branchStrategy: "main", mainLanding: "pr", autoPush: false });
+  const log = ghLog();
+  try {
+    sh(dir, "git switch -q main && git branch -D feat -q && git switch -qc feat/10-thing");
+    write(dir, "feature.txt", "x\n");
+    sh(dir, "git add feature.txt");
+    const r = land(dir, "--message 'feat: thing'", log);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /scripts\/land --open-pr/);
+    assert.doesNotMatch(sh(remote, "git branch --list").stdout, /feat\/10-thing/, "nothing pushed before approval");
+    const open = land(dir, "--open-pr", log);
+    assert.equal(open.status, 0, open.stdout + open.stderr);
+    assert.match(sh(remote, "git branch --list").stdout, /feat\/10-thing/);
+    assert.match(readFileSync(log, "utf8"), /pr create --base main --head feat\/10-thing --title feat: thing/);
+  } finally {
+    clean(dir, remote, path.dirname(log));
+  }
+});
+
+test("--to-main is refused when main lands through a pull request", () => {
+  const { dir, remote } = project({ branchStrategy: "main", mainLanding: "pr", autoPush: true });
+  try {
+    const main = rev(dir, "main");
+    const r = land(dir, "--to-main");
+    assert.equal(r.status, 2, r.stdout);
+    assert.match(r.stdout, /merging the pull request/);
+    assert.equal(rev(dir, "main"), main);
+  } finally {
+    clean(dir, remote);
+  }
+});
+
+// fewer-interventions F6: an untracked local folder blocks land; say what a person runs once (the guard blocks the agent).
+test("untracked files: the refusal names the one-time .git/info/exclude command for a person", () => {
+  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: false });
+  try {
+    write(dir, "graphify-out/graph.json", "{}\n");
+    write(dir, "feature.txt", "x\n");
+    sh(dir, "git add feature.txt");
+    const r = land(dir, "--message m");
+    assert.equal(r.status, 2, r.stdout);
+    const exclude = path.join(sh(dir, "git rev-parse --absolute-git-dir").stdout.trim(), "info", "exclude");
+    assert.ok(r.stdout.includes(`! printf '%s\\n' '/graphify-out/' >> '${exclude}'`), r.stdout);
+    sh(dir, "git commit -qm m");
+    const toMain = land(dir, "--to-main");
+    assert.equal(toMain.status, 2, toMain.stdout);
+    assert.match(toMain.stdout, /\.git\/info\/exclude/);
+  } finally {
+    clean(dir, remote);
+  }
+});
+
+test("exclude hint: an untracked file inside a tracked folder is named exactly, odd names are quoted", () => {
+  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: false });
+  try {
+    commit(dir, { "src/app.txt": "a\n" }, "tracked folder");
+    write(dir, "src/new.txt", "x\n");
+    write(dir, "my out/f.txt", "x\n");
+    write(dir, "한글.txt", "x\n");
+    const r = land(dir, "--message m");
+    assert.equal(r.status, 2, r.stdout);
+    const line = r.stdout.split("\n").find((l) => l.includes(".git/info/exclude")) ?? "";
+    assert.ok(line.includes("'/src/new.txt'"), line);
+    assert.ok(!line.includes("'/src/'"), "a tracked folder is never hidden as a whole");
+    assert.ok(line.includes("'/my out/'"), line);
+    assert.ok(line.includes("'/한글.txt'"), line);
+  } finally {
+    clean(dir, remote);
+  }
+});
