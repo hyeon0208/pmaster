@@ -11,6 +11,8 @@
 
 在另一个文件夹创建新项目:`scripts/pmx-init`(终端向导)或在 Claude Code 中使用 `/pmx-start`(以对话方式问同样的问题)。`scripts/pmx-init --answers <文件> --out <文件夹>` 对相同答案生成相同项目。项目只包含所选技术栈及其技能(`SKILLS.md`)和检查,并完成首次提交和 git hook;在该文件夹运行 `npm ci` 和 `scripts/verify`。
 
+连接已有项目:`scripts/pmx-init --adopt <仓库>` 或 `/pmx-adopt`。默认只预览;加 `--yes` 时在 `chore/pmx-adopt` 分支写入 pmaster 的检查、hook 和技能,不改动项目代码(只在 `AGENTS.md`、`CLAUDE.md`、`.gitignore` 末尾追加行)。项目自己的测试命令写入 `workflow.config.json` 的 `checks`。
+
 ## 所需工具
 
 运行 `scripts/doctor` 进行检查。

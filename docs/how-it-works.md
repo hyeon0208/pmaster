@@ -7,7 +7,7 @@ Languages: English | [한국어](how-it-works.ko.md) | [中文](how-it-works.zh.
 
 ## Flow
 
-A project starts from `scripts/pmx-init` or `/pmx-start`: answers go to `pmx-init.answers.json` and `workflow.config.json`. Each feature is planned with `pmx-plan` (intent and acceptance criteria approved by a person), then built through `pmx-run`, which picks stage skills from `SKILLS.md`.
+A project starts from `scripts/pmx-init` or `/pmx-start` (an existing one is connected with `scripts/pmx-init --adopt`, whose `checks` replace the default backend and frontend checks): answers go to `pmx-init.answers.json` and `workflow.config.json`. Each feature is planned with `pmx-plan` (intent and acceptance criteria approved by a person), then built through `pmx-run`, which picks stage skills from `SKILLS.md`.
 
 ## Checks and verify
 

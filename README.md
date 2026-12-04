@@ -13,6 +13,8 @@ Languages: English | [한국어](README.ko.md) | [中文](README.zh.md)
 
 Make a new project in another folder: `scripts/pmx-init` (terminal wizard) or `/pmx-start` in Claude Code (asks the same questions in conversation). `scripts/pmx-init --answers <file> --out <folder>` gives the same project for the same answers. The project gets only the chosen stack, its skills (`SKILLS.md`) and checks, a first commit and git hooks; run `npm ci` and `scripts/verify` there.
 
+Connect an existing project instead: `scripts/pmx-init --adopt <repo>` or `/pmx-adopt`. It previews by default; `--yes` writes pmaster's checks, hooks and skills on branch `chore/pmx-adopt` without touching the project's code (only `AGENTS.md`, `CLAUDE.md` and `.gitignore` get lines appended). The project's own test commands go to `checks` in `workflow.config.json`.
+
 ## Required tools
 
 Run `scripts/doctor` to check them.

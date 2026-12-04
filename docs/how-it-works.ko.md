@@ -7,7 +7,7 @@
 
 ## 흐름
 
-프로젝트는 `scripts/pmx-init` 또는 `/pmx-start`로 시작한다. 답은 `pmx-init.answers.json`과 `workflow.config.json`에 남는다. 기능마다 `pmx-plan`으로 기획하고(사람이 intent와 수용 기준 승인), `pmx-run`이 `SKILLS.md`에서 단계 스킬을 골라 구현한다.
+프로젝트는 `scripts/pmx-init` 또는 `/pmx-start`로 시작한다(이미 있는 프로젝트는 `scripts/pmx-init --adopt`로 연결하고, 그 `checks`가 기본 백엔드·프론트 검사를 대신한다). 답은 `pmx-init.answers.json`과 `workflow.config.json`에 남는다. 기능마다 `pmx-plan`으로 기획하고(사람이 intent와 수용 기준 승인), `pmx-run`이 `SKILLS.md`에서 단계 스킬을 골라 구현한다.
 
 ## 검사와 verify
 
