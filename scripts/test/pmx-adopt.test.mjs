@@ -1,0 +1,234 @@
+// pmx-init --adopt (pmx-adopt): a small existing project is built in a temp folder by each test, never checked in,
+// so pmaster's own verify and test count do not see it.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { normalize } from "../lib/install/answers.mjs";
+import { analyze } from "../lib/install/adopt.mjs";
+
+const repo = path.join(import.meta.dirname, "..", "..");
+const cli = path.join(repo, "scripts", "pmx-init");
+const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+delete env.GITHUB_ACTIONS;
+const git = (cwd, ...a) => spawnSync("git", a, { cwd, encoding: "utf8", env });
+const out = (cwd, ...a) => git(cwd, ...a).stdout.trim();
+
+const CLAUDE = "- 같은 줄은 AGENTS에도 있다.\n- Claude만 읽는 줄"; // no final newline on purpose
+const FILES = {
+  "gradlew": "#!/bin/sh\necho gradle\n",
+  "settings.gradle.kts": 'rootProject.name = "shop-practice"\n\ninclude("backend", "payment-mock")\n',
+  "build.gradle.kts": 'plugins {\n    kotlin("jvm") version "2.3.21" apply false\n    id("org.springframework.boot") version "4.1.3" apply false\n}\n',
+  "backend/build.gradle.kts": 'plugins { kotlin("jvm") }\nval jvmVersion = 21\nkotlin { jvmToolchain(jvmVersion) }\ndependencies { testImplementation("org.testcontainers:junit-jupiter") }\n',
+  "backend/src/test/kotlin/ShopTest.kt": "class ShopTest { @Test fun a() { assertEquals(1, 1) } }\n",
+  "payment-mock/build.gradle.kts": 'plugins { kotlin("jvm") }\n',
+  "frontend/package.json": JSON.stringify({ name: "shop-frontend", scripts: { check: "vitest run" }, dependencies: { react: "^19.2.0" }, devDependencies: { vite: "^8.2.0" } }, null, 2),
+  "frontend/.nvmrc": "22\n",
+  "frontend/e2e/buy.spec.ts": "test('buy', () => {})\n",
+  "scripts/check-compose.sh": "#!/bin/sh\necho ok\n",
+  "AGENTS.md": "- 같은 줄은 AGENTS에도 있다.\n- 좌석은 조건부 UPDATE로만 바꾼다.\n",
+  "CLAUDE.md": CLAUDE,
+  ".gitignore": "build/\nfrontend/node_modules/\n",
+  ".github/workflows/ci.yml": "name: CI\non: [push]\njobs: {}\n",
+  ".editorconfig": "root = true\n",
+  "README.md": "# 연습 프로젝트\n",
+  "docker-compose.yml": "services: {}\n",
+};
+const KEPT = Object.keys(FILES).filter((f) => !["AGENTS.md", "CLAUDE.md", ".gitignore"].includes(f));
+
+function project(extra = {}, { commit = true } = {}) {
+  const dir = path.join(mkdtempSync(path.join(tmpdir(), "pmx-adopt-")), "shop");
+  for (const [f, t] of Object.entries({ ...FILES, ...extra })) {
+    mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    writeFileSync(path.join(dir, f), t);
+  }
+  chmodSync(path.join(dir, "gradlew"), 0o755);
+  git(dir, "init", "-q", "-b", "main");
+  git(dir, "remote", "add", "origin", "https://github.com/someone/shop.git");
+  git(dir, "add", "-A");
+  if (commit) git(dir, "commit", "-q", "-m", "base");
+  mkdirSync(path.join(dir, "graphify-out"));
+  writeFileSync(path.join(dir, "graphify-out", "graph.json"), "{}"); // untracked, not ignored
+  return dir;
+}
+const adopt = (dir, ...args) => spawnSync(cli, ["--adopt", dir, ...args], { encoding: "utf8", env });
+const state = (dir) => ({ status: out(dir, "status", "--porcelain"), branches: out(dir, "branch", "--format=%(refname:short)"), head: out(dir, "rev-parse", "HEAD") });
+const clean = (dir) => rmSync(path.dirname(dir), { recursive: true, force: true });
+
+test("answers (adopt): no kotlinPackage, free stack names, checks validated, adopt first", () => {
+  const base = { name: "shop", githubOwner: "me", backend: "ktor", frontend: "none", design: "none", infra: "none" };
+  const ok = normalize({ ...base, checks: [{ name: "t", cwd: ".", command: "make test", paths: ["src/"] }] }, { adopt: true });
+  assert.deepEqual(ok.errors, []);
+  assert.equal(Object.keys(ok.answers)[0], "adopt");
+  assert.equal(ok.answers.backend, "ktor");
+  assert.equal(Object.keys(ok.answers).at(-1), "checks");
+  assert.match(normalize({ ...base, kotlinPackage: "a.b" }, { adopt: true }).errors.join(), /kotlinPackage: unknown key/);
+  for (const checks of [[], [{ name: "T", cwd: ".", command: "x", paths: ["a/"] }], [{ name: "t", cwd: "../x", command: "x", paths: ["a/"] }],
+    [{ name: "t", cwd: ".", command: "x", paths: ["/abs"] }], [{ name: "t", cwd: ".", command: "x", paths: ["a/"], other: 1 }]]) {
+    assert.notDeepEqual(normalize({ ...base, checks }, { adopt: true }).errors, [], JSON.stringify(checks));
+  }
+  assert.match(normalize({ ...base, checks: [] }).errors.join(), /checks: unknown key/, "pmx-init answers do not take checks");
+});
+
+test("analyze: draft answers from the build files, folders and git", () => {
+  const dir = project();
+  try {
+    const { answers, notes } = analyze(dir);
+    assert.deepEqual(notes, []);
+    assert.deepEqual(answers, {
+      adopt: true, name: "shop-practice", docsLanguage: "ko", branchStrategy: "main", mainAutoCommit: false, autoPush: true,
+      backend: "spring-boot", frontend: "react-vite", design: "none", infra: "none", autoApply: true, githubOwner: "someone",
+      checks: [
+        { name: "gradle-test", cwd: ".", command: "./gradlew test --no-daemon", paths: ["backend/", "payment-mock/", "build.gradle.kts", "settings.gradle.kts", "gradlew"], needs: ["java", "docker"] },
+        { name: "frontend-check", cwd: "frontend", command: "npm run check", paths: ["frontend/"], needs: ["npm"] },
+      ],
+    });
+    assert.deepEqual(normalize(answers, { adopt: true }).errors, []);
+    git(dir, "branch", "dev");
+    assert.equal(analyze(dir).answers.branchStrategy, "gitflow");
+  } finally {
+    clean(dir);
+  }
+});
+
+test("the default run only previews: nothing written, no branch", () => {
+  const dir = project();
+  try {
+    const before = state(dir);
+    const r = adopt(dir);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /preview \(nothing written\)/);
+    assert.match(r.stdout, /\+ \.claude\/settings\.json/);
+    assert.match(r.stdout, /~ CLAUDE\.md \+\d+ lines, adds the missing final newline first/);
+    assert.match(r.stdout, /Nothing written/);
+    assert.deepEqual(state(dir), before);
+    assert.ok(!existsSync(path.join(dir, "workflow.config.json")));
+  } finally {
+    clean(dir);
+  }
+});
+
+test("--yes: only AGENTS.md, CLAUDE.md and .gitignore change, by added lines; the rest is new and staged exactly", () => {
+  const dir = project();
+  try {
+    const original = Object.fromEntries(KEPT.map((f) => [f, readFileSync(path.join(dir, f))]));
+    const r = adopt(dir, "--yes");
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(out(dir, "branch", "--show-current"), "chore/pmx-adopt");
+    assert.equal(out(dir, "rev-parse", "HEAD"), out(dir, "rev-parse", "main"), "nothing is committed");
+    assert.deepEqual(out(dir, "diff", "--cached", "--name-only", "--diff-filter=M").split("\n"), [".gitignore", "AGENTS.md", "CLAUDE.md"]);
+    assert.equal(out(dir, "diff", "--cached", "--name-only", "--diff-filter=DR"), "");
+    for (const line of out(dir, "diff", "--cached", "--numstat", "--diff-filter=M").split("\n")) {
+      const [, del, f] = line.split("\t");
+      // CLAUDE.md had no final newline: git shows its last line as changed once, nothing else is removed.
+      assert.equal(Number(del), f === "CLAUDE.md" ? 1 : 0, line);
+    }
+    const claude = readFileSync(path.join(dir, "CLAUDE.md"), "utf8");
+    assert.ok(claude.startsWith(`@AGENTS.md\n\n${CLAUDE}\n`), "the old text is kept as it was, after @AGENTS.md");
+    for (const [f, data] of Object.entries(original)) assert.ok(readFileSync(path.join(dir, f)).equals(data), f);
+    assert.equal(out(dir, "status", "--porcelain", "--untracked-files=all", "graphify-out"), "?? graphify-out/graph.json", "untracked folders are not staged");
+    assert.equal(out(dir, "status", "--porcelain").split("\n").filter((l) => !/^(A|M) /.test(l) && !l.startsWith("?? graphify-out")).length, 0);
+    // The machinery is pmaster's own bytes.
+    for (const f of ["scripts/verify", "scripts/lib/verify/checks.mjs", ".githooks/pre-commit", ".claude/settings.json", ".claude/skills/pmx-run/SKILL.md", "workflow.schema.json"]) {
+      assert.ok(readFileSync(path.join(dir, f)).equals(readFileSync(path.join(repo, f))), f);
+    }
+    assert.equal(out(dir, "ls-files", "-s", "scripts/verify").slice(0, 6), "100755");
+    for (const f of ["scripts/pmx-init", "scripts/lib/install/adopt.mjs", "scripts/test", ".claude/skills/pmx-start", ".claude/skills/pmx-adopt", ".env.example", "backend/src/main"]) {
+      assert.ok(!existsSync(path.join(dir, f)), f);
+    }
+    const config = path.join(dir, "workflow.config.json");
+    const cc = spawnSync(process.execPath, [path.join(repo, "scripts", "check-config.mjs"), config], { encoding: "utf8" });
+    assert.equal(cc.status, 0, cc.stderr);
+    assert.equal(JSON.parse(readFileSync(config, "utf8")).checks[0].name, "gradle-test");
+    const ci = readFileSync(path.join(dir, ".github/workflows/pmaster.yml"), "utf8");
+    assert.match(ci, /^name: pmaster$/m);
+    assert.match(ci, /java-version: "21"/);
+    assert.match(ci, /name: Verify \(scripts\/verify\)/);
+    assert.doesNotMatch(ci, /examples|templates|pmx-init/);
+    assert.equal(readFileSync(path.join(dir, ".nvmrc"), "utf8"), "22\n");
+    const plan = readFileSync(path.join(dir, "PLAN.md"), "utf8");
+    assert.match(plan, /## Local run\n[\s\S]*docker compose up -d --build/);
+    assert.match(plan, /`scripts\/check-compose\.sh`/, "existing scripts that become protected are listed");
+    assert.match(plan, /`frontend\/e2e\/buy\.spec\.ts`/);
+    assert.match(readFileSync(path.join(dir, "TASKS.md"), "utf8"), /## In Progress\n\n## Completed/);
+    assert.match(readFileSync(path.join(dir, "AGENTS.md"), "utf8"), /기존 코드가 맞고 레퍼런스를 고친다/);
+    assert.match(r.stdout, /core\.hooksPath \.githooks/);
+    assert.equal(out(dir, "config", "--get", "core.hooksPath"), "", "adopt does not turn the hooks on");
+  } finally {
+    clean(dir);
+  }
+});
+
+test("same target and answers twice -> same files, same staging, same preview", () => {
+  const a = project();
+  const b = path.join(mkdtempSync(path.join(tmpdir(), "pmx-adopt-")), "shop");
+  cpSync(a, b, { recursive: true });
+  try {
+    const pa = adopt(a).stdout, pb = adopt(b).stdout;
+    assert.equal(pa, pb);
+    assert.equal(adopt(a, "--yes").status, 0);
+    assert.equal(adopt(b, "--yes").status, 0);
+    assert.equal(out(a, "ls-files", "-s"), out(b, "ls-files", "-s"));
+  } finally {
+    clean(a);
+    clean(b);
+  }
+});
+
+test("refused, nothing written: already connected, dirty tree, branch exists, a machinery path taken, a pmaster block", () => {
+  const cases = [
+    ["already connected", (d) => { writeFileSync(path.join(d, "workflow.config.json"), "{}"); git(d, "add", "-A"); git(d, "commit", "-qm", "x"); }, /already connected/],
+    ["dirty tree", (d) => writeFileSync(path.join(d, "README.md"), "changed\n"), /uncommitted changes/],
+    ["branch exists", (d) => git(d, "branch", "chore/pmx-adopt"), /already exists/],
+    ["machinery path", (d) => { mkdirSync(path.join(d, ".githooks")); writeFileSync(path.join(d, ".githooks/pre-commit"), "x"); git(d, "add", "-A"); git(d, "commit", "-qm", "x"); }, /\.githooks\/pre-commit already exists/],
+    ["pmaster block", (d) => { writeFileSync(path.join(d, ".gitignore"), "# pmaster:begin\n"); git(d, "commit", "-qam", "x"); }, /already has a pmaster block/],
+  ];
+  for (const [name, setup, why] of cases) {
+    const dir = project();
+    try {
+      setup(dir);
+      const before = state(dir);
+      const r = adopt(dir, "--yes");
+      assert.equal(r.status, 2, name);
+      assert.match(r.stdout + r.stderr, why, name);
+      assert.deepEqual(state(dir), before, name);
+    } finally {
+      clean(dir);
+    }
+  }
+  const empty = project({}, { commit: false });
+  try {
+    assert.equal(adopt(empty).status, 2);
+  } finally {
+    clean(empty);
+  }
+  assert.equal(spawnSync(cli, ["--adopt", ".", "--out", "x"], { encoding: "utf8", env }).status, 2);
+});
+
+test("files a project already has are kept and listed as skipped", () => {
+  const dir = project({ "PLAN.md": "# own plan\n", ".github/CODEOWNERS": "* @someone\n" });
+  try {
+    const r = adopt(dir, "--yes");
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /= PLAN\.md/);
+    assert.match(r.stdout, /= \.github\/CODEOWNERS/);
+    assert.equal(readFileSync(path.join(dir, "PLAN.md"), "utf8"), "# own plan\n");
+  } finally {
+    clean(dir);
+  }
+});
+
+test("the printed undo returns the repository to where it was", () => {
+  const dir = project();
+  try {
+    const before = state(dir);
+    const r = adopt(dir, "--yes");
+    const undo = /^Undo: (.*?) \(then/m.exec(r.stdout)[1];
+    assert.equal(spawnSync("sh", ["-c", undo], { cwd: dir, encoding: "utf8", env }).status, 0);
+    assert.deepEqual(state(dir), before);
+  } finally {
+    clean(dir);
+  }
+});

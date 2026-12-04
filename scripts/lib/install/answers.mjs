@@ -63,15 +63,43 @@ export const DATABASE_NOTE = "Database: PostgreSQL (fixed, not asked).";
 
 export const visible = (q, a) => !q.when || q.when(a);
 
+// pmx-init --adopt (P3): the project already exists, so nothing is renamed (no kotlinPackage) and the stack names are
+// whatever its build files say (free names, Q9). checks are the project's own commands (workflow.config.json "checks").
+const STACK = /^[a-z0-9-]+$/;
+const REL = (v) => typeof v === "string" && v !== "" && !v.startsWith("/") && !/(^|\/)\.\.(\/|$)/.test(v);
+const ADOPT_QUESTIONS = QUESTIONS.filter((q) => q.key !== "kotlinPackage").map((q) =>
+  q.key === "backend" || q.key === "frontend" ? { key: q.key, label: `${q.label} (name from the build files, or none)`, kind: "text", check: (v) => STACK.test(v) } : q);
+
+export function checkChecks(v) {
+  if (!Array.isArray(v) || !v.length) return ["checks: must be a non-empty list"];
+  const errors = [];
+  v.forEach((c, i) => {
+    const at = `checks[${i}]`;
+    if (!c || typeof c !== "object" || Array.isArray(c)) return errors.push(`${at}: must be an object`);
+    for (const k of Object.keys(c)) if (!["name", "cwd", "command", "paths", "needs"].includes(k)) errors.push(`${at}.${k}: unknown key`);
+    if (typeof c.name !== "string" || !STACK.test(c.name)) errors.push(`${at}.name: lowercase letters, digits and -`);
+    if (!REL(c.cwd)) errors.push(`${at}.cwd: a folder relative to the project root`);
+    if (typeof c.command !== "string" || !c.command) errors.push(`${at}.command: required`);
+    if (!Array.isArray(c.paths) || !c.paths.length || !c.paths.every(REL)) errors.push(`${at}.paths: a non-empty list of paths relative to the root`);
+    if (c.needs !== undefined && (!Array.isArray(c.needs) || !c.needs.every((n) => typeof n === "string" && STACK.test(n)))) errors.push(`${at}.needs: a list of command names`);
+  });
+  if (new Set(v.map((c) => c?.name)).size !== v.length) errors.push("checks: names must be different");
+  return errors;
+}
+
 // Returns { answers, errors }. answers has a fixed key order and only the keys that apply.
-export function normalize(raw) {
+// adopt: answers for pmx-init --adopt; the result starts with "adopt": true and may end with checks.
+export function normalize(raw, { adopt = false } = {}) {
   const errors = [];
   const a = {};
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { answers: null, errors: ["answers must be a JSON object"] };
-  const known = new Set(QUESTIONS.map((q) => q.key));
+  const questions = adopt ? ADOPT_QUESTIONS : QUESTIONS;
+  const known = new Set([...questions.map((q) => q.key), ...(adopt ? ["adopt", "checks"] : [])]);
   for (const k of Object.keys(raw)) if (!known.has(k)) errors.push(`${k}: unknown key`);
+  if (adopt && raw.adopt !== undefined && raw.adopt !== true) errors.push("adopt: must be true");
+  if (adopt && raw.checks !== undefined) errors.push(...checkChecks(raw.checks));
   // Choices first: kotlinPackage and the main-only keys depend on them.
-  const order = [...QUESTIONS.filter((q) => q.kind === "choice"), ...QUESTIONS.filter((q) => q.kind !== "choice")];
+  const order = [...questions.filter((q) => q.kind === "choice"), ...questions.filter((q) => q.kind !== "choice")];
   for (const q of order) {
     let v = raw[q.key];
     if (!visible(q, { ...raw, ...a })) {
@@ -90,7 +118,8 @@ export function normalize(raw) {
     a[q.key] = v;
   }
   if (errors.length) return { answers: null, errors };
-  const answers = {};
-  for (const q of QUESTIONS) if (q.key in a) answers[q.key] = a[q.key];
+  const answers = adopt ? { adopt: true } : {};
+  for (const q of questions) if (q.key in a) answers[q.key] = a[q.key];
+  if (adopt && raw.checks !== undefined) answers.checks = raw.checks;
   return { answers, errors };
 }
