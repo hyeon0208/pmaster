@@ -88,3 +88,11 @@ test("checks: a valid list passes; missing fields, bad names and unknown keys fa
     assert.match(r.stderr, /checks|other must NOT have additional properties/);
   }
 });
+
+test("mainLanding accepts local and pr only", () => {
+  assert.equal(check({ branchStrategy: "main", mainLanding: "pr", autoPush: true }).status, 0);
+  assert.equal(check({ mainLanding: "local" }).status, 0);
+  const r = check({ mainLanding: "merge" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /mainLanding/);
+});

@@ -14,7 +14,7 @@ The script does the files; you explain, ask, and write the parts that need judgm
 
 ## 1. Answers
 
-1. `scripts/pmx-init --adopt <repo> --print-answers > <scratch>/adopt.answers.json`. Show the draft in the person's language: name, document language, branch strategy (`mainAutoCommit`, `autoPush`), stack names, design, infra, CODEOWNERS owner, and each `checks` entry (folder, command, which changed paths trigger it, `needs`).
+1. `scripts/pmx-init --adopt <repo> --print-answers > <scratch>/adopt.answers.json`. Show the draft in the person's language: name, document language, branch strategy (`mainAutoCommit`, `autoPush`, `mainLanding`: `pr` when the origin is GitHub, so main moves by a pull request a person merges after CI), stack names, design, infra, CODEOWNERS owner, and each `checks` entry (folder, command, which changed paths trigger it, `needs`).
 2. Check the draft against the project: do the commands really run its tests? Does a test need Docker (Testcontainers → `docker` in `needs`)? Edit the file with the person's answers. Allowed keys and values: `normalize(..., { adopt: true })` in `scripts/lib/install/answers.mjs`.
 
 ## 2. Preview, then write
@@ -22,7 +22,7 @@ The script does the files; you explain, ask, and write the parts that need judgm
 1. `scripts/pmx-init --adopt <repo> --answers <scratch>/adopt.answers.json`. Show the lists: create, append (lines added), skip (kept), refused, differences, to check. If anything is refused, stop and explain; nothing was written.
 2. On approval run the same command with `--yes`. It makes branch `chore/pmx-adopt`, writes, and stages exactly the written files. It does not commit and does not turn the hooks on.
 3. Check: `git -C <repo> diff --cached --numstat` (existing files: only the three, no removed lines except the last line of a file that had no final newline), `git -C <repo> status --porcelain` (nothing unrelated staged).
-4. Ask before committing: `git -C <repo> commit -m "chore: pmx-adopt"`. Then the person runs `! git -C <repo> config core.hooksPath .githooks` (the guard blocks you from it). Push and the pull request also need the person's approval. Undo at any point: the `Undo:` line the script printed.
+4. Ask before committing: `git -C <repo> commit -m "chore: pmx-adopt"`. Then the person runs `! git -C <repo> config core.hooksPath .githooks` (the guard blocks you from it). If the preview listed untracked paths that are local-only output, the person also runs the printed `! printf … >> .git/info/exclude` line once: `scripts/land` refuses untracked files and the guard keeps you out of `.git/info/`. Push and the pull request also need the person's approval. Undo at any point: the `Undo:` line the script printed.
 5. In the project: `npm ci`, the frontend's `npm ci`, Docker running if a check needs it, then `scripts/verify --all`. Every `checks` entry must run and pass (not skipped, not INCONCLUSIVE).
 
 ## 3. After the connection is on the default branch
