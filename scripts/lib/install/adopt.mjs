@@ -3,7 +3,7 @@
 // lines appended. The default run only previews; --yes writes on a new branch and stages exactly the written files.
 // Same target commit + same answers -> same files and the same preview (no clock, no absolute paths).
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { codeownersText, PROTECTED } from "../guard.mjs";
 import { backendGradleVersions } from "../gradle-versions.mjs";
@@ -26,6 +26,15 @@ const git = (cwd, args) => spawnSync("git", args, { cwd, encoding: "utf8" });
 const sortStr = (xs) => [...xs].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
 const read = (root, rel) => readFileSync(path.join(root, rel), "utf8");
 const has = (root, rel) => existsSync(path.join(root, rel));
+// A symlink (also a dangling one) at a path adopt writes, or at a folder on the way to it: writing would follow it.
+function linkOnPath(root, rel) {
+  const parts = rel.split("/");
+  for (let i = 1; i <= parts.length; i++) {
+    const sub = parts.slice(0, i).join("/");
+    try { if (lstatSync(path.join(root, sub)).isSymbolicLink()) return sub; } catch { return null; }
+  }
+  return null;
+}
 const tracked = (root) => git(root, ["ls-files", "-z"]).stdout.split("\0").filter(Boolean);
 
 // Refusals that do not depend on the answers. Returns messages; nothing is written when there is one.
@@ -42,7 +51,15 @@ export function checkTarget(target, src = PMASTER) {
   if (has(target, "workflow.config.json")) errors.push("workflow.config.json already exists: pmaster is already connected (re-syncing is pmx-update, not adopt).");
   if (git(target, ["rev-parse", "--verify", "--quiet", `refs/heads/${BRANCH}`]).status === 0) errors.push(`branch ${BRANCH} already exists. Delete it or finish it first.`);
   if (!git(target, ["rev-parse", "--verify", "--quiet", "HEAD"]).stdout.trim()) errors.push("the repository has no commit yet.");
+  else if (!git(target, ["branch", "--show-current"]).stdout.trim()) errors.push("HEAD is detached. Switch to a branch first, so the connection can be undone by switching back.");
   return errors;
+}
+
+// P14: adopt normally starts from the default branch (origin/HEAD, else main). Returns a warning or null.
+export function branchWarning(target) {
+  const current = git(target, ["branch", "--show-current"]).stdout.trim();
+  const def = git(target, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]).stdout.trim().replace(/^origin\//, "") || "main";
+  return current && current !== def ? `the current branch is ${current}, not the default branch ${def}; ${BRANCH} starts from ${current}.` : null;
 }
 
 const NAME = /^[a-z][a-z0-9-]{0,39}$/;
@@ -236,8 +253,14 @@ export function adoptPlan(a, target, src = PMASTER) {
   files.set("product/PRODUCT.md", text(fill(read(DOCS, path.join(a.docsLanguage, "PRODUCT.md")), vars, {})));
 
   const create = new Map(), skip = [], refuse = [];
+  // P6 ②: hooks and the chosen skills are whole folders; anything already there would run or mix in.
+  const taken = [".githooks", ...skills.map((s) => `.claude/skills/${s}`)].filter((d) => has(target, d));
+  for (const d of taken) refuse.push(`${d}/ already exists; pmaster needs its own ${d}/. Move or rename it first.`);
   for (const rel of sortStr(files.keys())) {
-    if (!has(target, rel)) create.set(rel, files.get(rel));
+    const link = linkOnPath(target, rel);
+    if (link) refuse.push(`${link} is a symlink; adopt does not write through links. Replace it with a file or folder first.`);
+    else if (taken.some((d) => under(rel, d))) continue;
+    else if (!has(target, rel)) create.set(rel, files.get(rel));
     else if (KEEP_EXISTING.some((re) => re.test(rel))) skip.push(rel);
     else refuse.push(`${rel} already exists; pmaster needs its own copy there. Move or rename the project's file first.`);
   }
@@ -248,13 +271,21 @@ export function adoptPlan(a, target, src = PMASTER) {
   const append = new Map();
   const blocks = { "AGENTS.md": agentsBlock(src, a), "CLAUDE.md": claudeBlock(src), ".gitignore": gitignoreBlock(skills) };
   for (const rel of APPEND) {
+    const link = linkOnPath(target, rel);
+    if (link) { refuse.push(`${link} is a symlink; adopt does not write through links (for example CLAUDE.md -> AGENTS.md). Replace it with a file first.`); continue; }
     const old = has(target, rel) ? read(target, rel) : null;
     if (old !== null && (old.includes(MD_BEGIN) || old.includes(GI_BEGIN))) { refuse.push(`${rel} already has a pmaster block.`); continue; }
     const prefix = rel === "CLAUDE.md" && !(old ?? "").split("\n").some((l) => l.trim() === "@AGENTS.md") ? "@AGENTS.md\n\n" : "";
     const r = appended(old, blocks[rel], prefix);
-    append.set(rel, { ...r, mode: 0o644, added: r.data.split("\n").length - (old === null ? 1 : old.split("\n").length) });
+    append.set(rel, { ...r, mode: r.created ? 0o644 : null, added: r.data.split("\n").length - (old === null ? 1 : old.split("\n").length) });
   }
-  return { create, append, skip: sortStr(skip), refuse, notes, differences: vars.differences };
+  // An ignore rule on a path adopt writes would leave it unstaged: refuse now instead of after writing (P14).
+  const toWrite = [...create.keys(), ...append.keys()];
+  if (toWrite.length) {
+    const ign = spawnSync("git", ["check-ignore", "--no-index", "--stdin", "-z"], { cwd: target, input: toWrite.join("\0") + "\0", encoding: "utf8" });
+    for (const f of ign.stdout.split("\0").filter(Boolean)) refuse.push(`${f} is ignored by the project's ignore rules (git check-ignore -v ${f}); it could not be committed. Change the rule first.`);
+  }
+  return { create, append, skip: sortStr(skip), refuse: sortStr(refuse), notes, differences: vars.differences };
 }
 
 export function previewText(a, plan, notes) {
@@ -279,7 +310,7 @@ export function applyAdopt(target, plan) {
     const p = path.join(target, rel);
     mkdirSync(path.dirname(p), { recursive: true });
     writeFileSync(p, data);
-    chmodSync(p, mode);
+    if (mode !== null) chmodSync(p, mode); // an existing file keeps its mode
     written.push(rel);
   }
   g("add", "--", ...written);
@@ -324,10 +355,17 @@ export function adoptMain({ adopt, answers: answersFile, yes, printAnswers }, lo
   const { answers, errors } = normalize(raw, { adopt: true });
   if (errors.length) { err(`pmx-init --adopt: answers are not valid:\n  ${errors.join("\n  ")}\n(see the draft with --print-answers)`); return 2; }
   const plan = adoptPlan(answers, target);
-  log(previewText(answers, plan, answersFile ? [] : draft.notes));
+  const warn = branchWarning(target);
+  log(previewText(answers, plan, [...(answersFile ? [] : draft.notes), ...(warn ? [warn] : [])]));
   if (plan.refuse.length) return 2;
   if (!yes) { log("Nothing written. Check the lists above, then run again with --yes to write."); return 0; }
-  const r = applyAdopt(target, plan);
-  log(nextText(target, answers, r.branch));
+  const branch = git(target, ["branch", "--show-current"]).stdout.trim();
+  try {
+    applyAdopt(target, plan);
+  } catch (e) {
+    err(`pmx-init --adopt: failed after starting to write: ${e.message.split("\n")[0]}\nUndo: ${undoText(branch)}`);
+    return 1;
+  }
+  log(nextText(target, answers, branch));
   return 0;
 }

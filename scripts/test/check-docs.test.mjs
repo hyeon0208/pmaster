@@ -80,3 +80,11 @@ test("other backticked paths in a reference and deprecated lists are not checked
   const r = runRef({ [G]: "# B\n\n`../../missing.kt` 예시\n", "docs/reference-code/backend/spring-boot/[IGNORE]_deprecated.md": "- 따르지 않음: `backend/src/Old.kt`\n" });
   assert.equal(r.status, 0, r.stderr);
 });
+
+test("a reference example path outside the project fails", () => {
+  for (const bad of ["../outside.kt", "/etc/hosts"]) {
+    const r = runRef({ [G]: ref(`- 본보기: \`${bad}\``) });
+    assert.equal(r.status, 1, bad);
+    assert.match(r.stderr, /must be a path inside the project/);
+  }
+});

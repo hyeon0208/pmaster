@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { normalize } from "../lib/install/answers.mjs";
@@ -182,7 +182,7 @@ test("refused, nothing written: already connected, dirty tree, branch exists, a 
     ["already connected", (d) => { writeFileSync(path.join(d, "workflow.config.json"), "{}"); git(d, "add", "-A"); git(d, "commit", "-qm", "x"); }, /already connected/],
     ["dirty tree", (d) => writeFileSync(path.join(d, "README.md"), "changed\n"), /uncommitted changes/],
     ["branch exists", (d) => git(d, "branch", "chore/pmx-adopt"), /already exists/],
-    ["machinery path", (d) => { mkdirSync(path.join(d, ".githooks")); writeFileSync(path.join(d, ".githooks/pre-commit"), "x"); git(d, "add", "-A"); git(d, "commit", "-qm", "x"); }, /\.githooks\/pre-commit already exists/],
+    ["machinery path", (d) => { mkdirSync(path.join(d, ".githooks")); writeFileSync(path.join(d, ".githooks/pre-commit"), "x"); git(d, "add", "-A"); git(d, "commit", "-qm", "x"); }, /\.githooks\/ already exists/],
     ["pmaster block", (d) => { writeFileSync(path.join(d, ".gitignore"), "# pmaster:begin\n"); git(d, "commit", "-qam", "x"); }, /already has a pmaster block/],
   ];
   for (const [name, setup, why] of cases) {
@@ -228,6 +228,73 @@ test("the printed undo returns the repository to where it was", () => {
     const undo = /^Undo: (.*?) \(then/m.exec(r.stdout)[1];
     assert.equal(spawnSync("sh", ["-c", undo], { cwd: dir, encoding: "utf8", env }).status, 0);
     assert.deepEqual(state(dir), before);
+  } finally {
+    clean(dir);
+  }
+});
+
+// Independent review (2026-12-04): links, ignore rules, branches, modes, folders, more refusals.
+test("refused at preview, nothing written: a symlinked append file, an ignored pmaster path, a detached HEAD, an existing hook or skill folder", () => {
+  const cases = [
+    ["CLAUDE.md -> AGENTS.md", (d) => { rmSync(path.join(d, "CLAUDE.md")); symlinkSync("AGENTS.md", path.join(d, "CLAUDE.md")); git(d, "add", "-A"); git(d, "commit", "-qm", "x"); }, /CLAUDE\.md is a symlink/],
+    ["dangling link on a create path", (d) => { symlinkSync("../outside", path.join(d, "product")); git(d, "add", "-A"); git(d, "commit", "-qm", "x"); }, /product is a symlink/],
+    ["ignored .claude/", (d) => { writeFileSync(path.join(d, ".gitignore"), "build/\n.claude/\n"); git(d, "commit", "-qam", "x"); }, /\.claude\/settings\.json is ignored/],
+    ["detached HEAD", (d) => git(d, "switch", "-q", "--detach"), /HEAD is detached/],
+    ["existing hook", (d) => { mkdirSync(path.join(d, ".githooks")); writeFileSync(path.join(d, ".githooks/post-merge"), "x"); git(d, "add", "-A"); git(d, "commit", "-qm", "x"); }, /\.githooks\/ already exists/],
+    ["untracked skill folder", (d) => { mkdirSync(path.join(d, ".claude/skills/verify"), { recursive: true }); writeFileSync(path.join(d, ".claude/skills/verify/SKILL.md"), "mine"); }, /\.claude\/skills\/verify\/ already exists/],
+    ["pmaster block in AGENTS.md", (d) => { writeFileSync(path.join(d, "AGENTS.md"), "<!-- pmaster:begin -->\n"); git(d, "commit", "-qam", "x"); }, /AGENTS\.md already has a pmaster block/],
+  ];
+  for (const [name, setup, why] of cases) {
+    const dir = project();
+    try {
+      setup(dir);
+      const before = state(dir);
+      const r = adopt(dir, "--yes");
+      assert.equal(r.status, 2, `${name}: ${r.stdout}${r.stderr}`);
+      assert.match(r.stdout + r.stderr, why, name);
+      assert.deepEqual(state(dir), before, name);
+      assert.doesNotMatch(r.stderr, /at .*\.mjs:\d+/, `${name}: no stack trace`);
+    } finally {
+      clean(dir);
+    }
+  }
+});
+
+test("an existing file keeps its mode; only lines are added", () => {
+  const dir = project();
+  try {
+    chmodSync(path.join(dir, "AGENTS.md"), 0o755);
+    git(dir, "add", "-A");
+    git(dir, "commit", "-qm", "exec");
+    assert.equal(adopt(dir, "--yes").status, 0);
+    assert.equal(statSync(path.join(dir, "AGENTS.md")).mode & 0o777, 0o755);
+    assert.doesNotMatch(out(dir, "diff", "--cached", "--summary"), /mode change/);
+  } finally {
+    clean(dir);
+  }
+});
+
+test("a branch other than the default is warned about and is where undo returns", () => {
+  const dir = project();
+  try {
+    git(dir, "switch", "-q", "-c", "work");
+    const before = state(dir);
+    const r = adopt(dir, "--yes");
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /current branch is work, not the default branch main/);
+    const undo = /^Undo: (.*?) \(then/m.exec(r.stdout)[1];
+    assert.match(undo, /git switch work/);
+    assert.equal(spawnSync("sh", ["-c", undo], { cwd: dir, encoding: "utf8", env }).status, 0);
+    assert.deepEqual(state(dir), before);
+  } finally {
+    clean(dir);
+  }
+});
+
+test("without rootProject.name the folder name is the project name", () => {
+  const dir = project({ "settings.gradle.kts": 'include("backend", "payment-mock")\n' });
+  try {
+    assert.equal(analyze(dir).answers.name, "shop");
   } finally {
     clean(dir);
   }

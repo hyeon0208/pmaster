@@ -78,7 +78,9 @@ if (existsSync(refRoot)) {
     for (const line of readFileSync(file, "utf8").split("\n")) {
       if (!/^\s*- 본보기:/.test(line)) continue;
       for (const m of line.matchAll(/`([^`]+)`/g)) {
-        if (!existsSync(path.join(root, m[1])))
+        if (m[1].startsWith("/") || /(^|\/)\.\.(\/|$)/.test(m[1]))
+          errors.push(`${rel}: example ${m[1]} must be a path inside the project, relative to its root.`);
+        else if (!existsSync(path.join(root, m[1])))
           errors.push(`${rel}: example ${m[1]} does not exist. The code moved or was removed; Fix the reference to point at the current file.`);
       }
     }
