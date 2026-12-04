@@ -22,6 +22,6 @@ Owns `design/`. Read `design` in `workflow.config.json`:
 
 ## After implementation
 
-1. Start the app (see the `verify` skill: `scripts/dev-up`, `npm run dev`).
+1. Start the app (see the `verify` skill, Launch: `PLAN.md` `## Local run` if it exists, else `scripts/dev-up`, `npm run dev`).
 2. With Playwright, take a screenshot of each design section (`file://…/design/<feature>/index.html`) and of the same state in the running app, at the same viewport (1280×800, and 390×844 if the screen is meant for phones). Save as `.pmaster/evidence/<feature>/<time>-drive/screenshots/design-<state>.png` and `impl-<state>.png`.
 3. Look at each pair. If layout, content or a state differs clearly (missing element, different order, wrong state), say so in one line per difference in the report and progress.md. There is no pixel comparison; this is your judgment, so be specific.

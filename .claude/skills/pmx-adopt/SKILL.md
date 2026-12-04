@@ -1,0 +1,39 @@
+---
+name: pmx-adopt
+description: Connect pmaster to an existing project by conversation. Use when asked to bring pmaster's checks, verify, hooks and workflow skills to a project that already has code ("기존 프로젝트에 pmaster 연결", "adopt", "이 프로젝트에 pmaster 붙여"). Runs scripts/pmx-init --adopt (preview, then --yes after approval), then drafts product/PRODUCT.md, a reference that points at the existing code, and the differences list with the person. Runs only in pmaster; the project does not get this skill.
+---
+
+# pmx-adopt
+
+The script does the files; you explain, ask, and write the parts that need judgment. Never change the project's existing code, tests or settings. The only existing files that change are `AGENTS.md`, `CLAUDE.md` and `.gitignore`, and only by the lines the script appends.
+
+## 0. Before
+
+- The target is a git repository with no uncommitted changes in tracked files and no `workflow.config.json`. Try it first on a scratch clone (`git clone <repo> <scratch>`), look at the result, then on the real repository.
+- Tell the person what turns on in their repository (pre-commit gitleaks, pre-push blocks on main/dev unless main + `autoPush`, the guard on `scripts/`, `.github/`, `workflow.*.json` and deploy commands, the Stop hook while a task is In Progress). They choose with that in mind.
+
+## 1. Answers
+
+1. `scripts/pmx-init --adopt <repo> --print-answers > <scratch>/adopt.answers.json`. Show the draft in the person's language: name, document language, branch strategy (`mainAutoCommit`, `autoPush`), stack names, design, infra, CODEOWNERS owner, and each `checks` entry (folder, command, which changed paths trigger it, `needs`).
+2. Check the draft against the project: do the commands really run its tests? Does a test need Docker (Testcontainers → `docker` in `needs`)? Edit the file with the person's answers. Allowed keys and values: `normalize(..., { adopt: true })` in `scripts/lib/install/answers.mjs`.
+
+## 2. Preview, then write
+
+1. `scripts/pmx-init --adopt <repo> --answers <scratch>/adopt.answers.json`. Show the lists: create, append (lines added), skip (kept), refused, differences, to check. If anything is refused, stop and explain; nothing was written.
+2. On approval run the same command with `--yes`. It makes branch `chore/pmx-adopt`, writes, and stages exactly the written files. It does not commit and does not turn the hooks on.
+3. Check: `git -C <repo> diff --cached --numstat` (existing files: only the three, no removed lines except the last line of a file that had no final newline), `git -C <repo> status --porcelain` (nothing unrelated staged).
+4. Ask before committing: `git -C <repo> commit -m "chore: pmx-adopt"`. Then the person runs `! git -C <repo> config core.hooksPath .githooks` (the guard blocks you from it). Push and the pull request also need the person's approval. Undo at any point: the `Undo:` line the script printed.
+5. In the project: `npm ci`, the frontend's `npm ci`, Docker running if a check needs it, then `scripts/verify --all`. Every `checks` entry must run and pass (not skipped, not INCONCLUSIVE).
+
+## 3. After the connection is on the default branch
+
+Each of these is its own branch and commit, approved by the person, after the adopt pull request is merged (the judge and the test count compare with the default branch). Work in a session opened in the project for anything that needs its hooks.
+
+- **Product (T-001).** Draft `product/PRODUCT.md` from the project's README and planning documents. Ask what is missing; write only what the person confirms.
+- **Reference (T-002).** Write `docs/reference-code/<area>/<stack>/[CONTEXT]_guidelines.md` per area. Start with the baseline line from the build files: `- 기준 버전: <items> (확인 YYYY-MM-DD, 출처 <official URL>)` (the items `scripts/check-versions.mjs` knows for that stack). Then one short rule per convention you see (package layout, naming, layers, error handling, tests), each followed by `- 본보기: \`<path>\`[, \`<path>\`]` pointing at one or two existing files that show it best. No copied code. `npm run check:docs` fails when a pointed file disappears, and `reference-versions` compares the baseline. When the code is split between two conventions (for example JUnit `@Test` and Kotest specs), ask which one new code follows; list the other files in `[IGNORE]_deprecated.md` as `- 따르지 않음: \`<path>\``. Do not change those files. Where the reference differs from pmaster's own reference, add a line to `PLAN.md` "Differences from pmaster".
+- **Differences (T-003).** Walk the person through `PLAN.md` "Differences from pmaster". Change only what they pick, one commit per item; leave the rest as it is. A better pattern than pmaster's becomes a pmaster suggestion, not a change here.
+- **Local run.** Replace the draft in `PLAN.md` `## Local run` with the project's real start and stop steps (from its README or `CLAUDE.md`).
+
+## Report
+
+Branch and commit(s), what was written and appended, the verify verdict with the checks that ran, what is still waiting for the person (commit, hooks, push, PR, T-001..T-003), and the undo line.

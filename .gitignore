@@ -39,6 +39,7 @@ infra/**/*.tfvars
 !.claude/skills/pmx-correct/
 !.claude/skills/pmx-plan/
 !.claude/skills/pmx-start/
+!.claude/skills/pmx-adopt/
 !.claude/skills/design-sync/
 !.claude/skills/be-feat/
 !.claude/skills/fe-feat/
