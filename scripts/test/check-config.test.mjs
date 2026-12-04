@@ -77,3 +77,14 @@ test("docsLanguage accepts en, ko, zh only", () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /docsLanguage/);
 });
+
+test("checks: a valid list passes; missing fields, bad names and unknown keys fail (pmx-adopt P5)", () => {
+  const ok = { name: "gradle-test", cwd: ".", command: "./gradlew test", paths: ["backend/"], needs: ["java"] };
+  assert.equal(check({ checks: [ok] }).status, 0);
+  assert.equal(check({ checks: [{ ...ok, needs: undefined }] }).status, 0, "needs is optional");
+  for (const bad of [{ ...ok, name: "Gradle Test" }, { ...ok, paths: [] }, { ...ok, command: undefined }, { ...ok, other: 1 }, { ...ok, paths: ["/abs/"] }, { ...ok, cwd: "../up" }]) {
+    const r = check({ checks: [bad] });
+    assert.equal(r.status, 1, JSON.stringify(bad));
+    assert.match(r.stderr, /checks|other must NOT have additional properties/);
+  }
+});

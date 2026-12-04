@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Compares each translation <name>.<lang>.md with its English base <name>.md:
 // same heading levels in the same order, and an `<!-- updated: YYYY-MM-DD -->` date not older than the base.
-// Also: every skill named in the SKILLS.md table has .claude/skills/<name>/SKILL.md.
+// Also: every skill named in the SKILLS.md table has .claude/skills/<name>/SKILL.md, and every path on a
+// `- 본보기:` line of docs/reference-code/**/*.md exists (pmx-adopt: references point at existing code).
 // Usage: node scripts/check-docs.mjs [root]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -64,6 +65,22 @@ if (existsSync(skillsPath)) {
     for (const m of cells.at(-1).matchAll(/`([a-z0-9-]+)`/g)) {
       if (!existsSync(path.join(root, ".claude", "skills", m[1], "SKILL.md")))
         errors.push(`SKILLS.md: skill ${m[1]} has no .claude/skills/${m[1]}/SKILL.md. Add the skill or remove its row.`);
+    }
+  }
+}
+
+const refRoot = path.join(root, "docs", "reference-code");
+const mdFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+  e.isDirectory() ? mdFiles(path.join(dir, e.name)) : e.name.endsWith(".md") ? [path.join(dir, e.name)] : []);
+if (existsSync(refRoot)) {
+  for (const file of mdFiles(refRoot)) {
+    const rel = path.relative(root, file);
+    for (const line of readFileSync(file, "utf8").split("\n")) {
+      if (!/^\s*- 본보기:/.test(line)) continue;
+      for (const m of line.matchAll(/`([^`]+)`/g)) {
+        if (!existsSync(path.join(root, m[1])))
+          errors.push(`${rel}: example ${m[1]} does not exist. The code moved or was removed; Fix the reference to point at the current file.`);
+      }
     }
   }
 }

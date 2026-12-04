@@ -4,6 +4,7 @@
 // Usage: node scripts/check-versions.mjs [root]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { backendGradleVersions, gradleVersions } from "./lib/gradle-versions.mjs";
 
 const root = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, ".."));
 const REF = "docs/reference-code";
@@ -32,18 +33,6 @@ function npmStack(pkgRel) {
   }
 }
 
-function gradleVersions(rel) {
-  const text = read(rel);
-  const plugin = /id\("org\.springframework\.boot"\) version "([^"]+)"/.exec(text)?.[1];
-  const bom = /spring-boot-dependencies:([^"]+)"/.exec(text)?.[1];
-  if (plugin && bom && plugin !== bom) {
-    errors.push(`${rel} declares Spring Boot ${plugin} in plugins and ${bom} in the BOM. Make them the same.`);
-  }
-  let java = (/JavaLanguageVersion\.of\(\s*(\w+)\s*\)/.exec(text) ?? /jvmToolchain\(\s*(\w+)\s*\)/.exec(text))?.[1];
-  if (java && !/^\d+$/.test(java)) java = new RegExp(`val ${java}(?:\\s*:\\s*Int)?\\s*=\\s*(\\d+)`).exec(text)?.[1];
-  return { "Spring Boot": plugin ?? bom, Kotlin: /kotlin\("jvm"\) version "([^"]+)"/.exec(text)?.[1], Java: java };
-}
-
 const pairs = [];
 if (has("backend/build.gradle.kts")) pairs.push({ file: "backend/build.gradle.kts", stack: "backend/spring-boot", project: true });
 if (has("frontend/package.json")) pairs.push({ file: "frontend/package.json", project: true });
@@ -68,7 +57,17 @@ try {
 
 for (const pair of pairs) {
   let declared;
-  if (pair.file.endsWith(".kts")) declared = gradleVersions(pair.file);
+  let source = {}, lookedIn = pair.file;
+  if (pair.file === "backend/build.gradle.kts") {
+    const g = backendGradleVersions(root);
+    for (const c of g.conflicts) errors.push(`${c.file} declares Spring Boot ${c.plugin} in plugins and ${c.bom} in the BOM. Make them the same.`);
+    ({ values: declared, source } = g);
+    lookedIn = g.files.join(" or ");
+  } else if (pair.file.endsWith(".kts")) {
+    const g = gradleVersions(read(pair.file));
+    if (g.conflict) errors.push(`${pair.file} declares Spring Boot ${g.conflict[0]} in plugins and ${g.conflict[1]} in the BOM. Make them the same.`);
+    declared = g.values;
+  }
   else {
     const r = npmStack(pair.file);
     if (!r) continue;
@@ -99,7 +98,7 @@ for (const pair of pairs) {
   for (const name of items) {
     const raw = declared[name];
     if (raw === undefined) {
-      errors.push(`cannot find ${name} in ${pair.file}. Declare it with a literal version so it can be compared with ${guideRel}.`);
+      errors.push(`cannot find ${name} in ${lookedIn}. Declare it with a literal version so it can be compared with ${guideRel}.`);
       continue;
     }
     const v = /^[\^~>=<v\s]*(\d+)\.(\d+)/.exec(raw);
@@ -115,7 +114,7 @@ for (const pair of pairs) {
     const got = name === "Java" ? /\d+/.exec(raw)[0] : `${v[1]}.${v[2]}`;
     const wantCut = name === "Java" ? want[0] : `${want[0]}.${want[1] ?? "0"}`;
     if (got !== wantCut) {
-      errors.push(`${pair.file} declares ${name} ${got} but ${refDir} says ${name} ${wantCut}. Fix the build file to the baseline version. To raise the baseline, get human approval first (new library or cost decision), then update the baseline line.`);
+      errors.push(`${source[name] ?? pair.file} declares ${name} ${got} but ${refDir} says ${name} ${wantCut}. Fix the build file to the baseline version. To raise the baseline, get human approval first (new library or cost decision), then update the baseline line.`);
     }
   }
 }

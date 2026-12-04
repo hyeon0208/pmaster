@@ -52,3 +52,31 @@ test("SKILLS.md: every skill in the table needs .claude/skills/<name>/SKILL.md",
   r = spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
 });
+
+// pmx-adopt P12: a reference that points at existing code fails when a pointed file is gone.
+const ref = (line) => `# Backend\n\n- 패키지는 기능별로 나눈다.\n${line}\n`;
+const G = "docs/reference-code/backend/spring-boot/[CONTEXT]_guidelines.md";
+function runRef(files) {
+  const dir = mkdtempSync(path.join(tmpdir(), "check-docs-"));
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    writeFileSync(path.join(dir, name), text);
+  }
+  return spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
+}
+
+test("reference example paths that exist pass", () => {
+  const r = runRef({ [G]: ref("- 본보기: `backend/src/A.kt`, `backend/src/B.kt`"), "backend/src/A.kt": "", "backend/src/B.kt": "" });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test("a reference example path that is gone fails with how to fix it", () => {
+  const r = runRef({ [G]: ref("- 본보기: `backend/src/A.kt`, `backend/src/Gone.kt`"), "backend/src/A.kt": "" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /backend\/src\/Gone\.kt.*does not exist.*Fix the reference/);
+});
+
+test("other backticked paths in a reference and deprecated lists are not checked", () => {
+  const r = runRef({ [G]: "# B\n\n`../../missing.kt` 예시\n", "docs/reference-code/backend/spring-boot/[IGNORE]_deprecated.md": "- 따르지 않음: `backend/src/Old.kt`\n" });
+  assert.equal(r.status, 0, r.stderr);
+});

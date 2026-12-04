@@ -139,3 +139,13 @@ test("gitflow compares with dev", () => {
     assert.equal(r.status, 1);
   });
 });
+
+test("Kotlin tests in any Gradle module are audited, not only backend/ (pmx-adopt)", () => {
+  const KT = "payment-mock/src/test/kotlin/PayTest.kt";
+  const kt = (n) => `class PayTest {\n${Array.from({ length: n }, (_, i) => `  @Test fun t${i}() { assertEquals(${i}, f(${i})) }`).join("\n")}\n}\n`;
+  withRepo({ [KT]: kt(3) }, (d) => commit(d, { [KT]: kt(2) }), (dir) => {
+    const r = run(dir);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /removed-assertions\s+payment-mock\/src\/test\/kotlin\/PayTest\.kt/);
+  });
+});

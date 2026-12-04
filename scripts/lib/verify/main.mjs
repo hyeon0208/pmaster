@@ -79,7 +79,7 @@ for (const t of inProgress(tasks)) {
 result.testCount = compareTestCounts({ top, rootRel, root, mergeBase });
 
 // 4. base checks
-for (const check of selectChecks({ root, changed, all: args.all, mergeBase, head })) {
+for (const check of selectChecks({ root, changed, all: args.all, mergeBase, head, config: workflowConfig })) {
   const r = runCheck(check, root, logFile(check.name));
   result.checks.push(r);
 }

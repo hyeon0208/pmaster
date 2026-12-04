@@ -177,3 +177,29 @@ test("an unreadable workflow.config.json is reported, not a crash", () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /workflow\.config\.json is not valid JSON/);
 });
+
+// pmx-adopt P11: a multi-project build declares plugin versions in the root build file and the toolchain in backend/.
+const ROOT_PLUGINS = `plugins {\n    kotlin("jvm") version "2.3.21" apply false\n    id("org.springframework.boot") version "4.1.3" apply false\n}\n`;
+const BACKEND_JVM = `plugins {\n    kotlin("jvm")\n    id("org.springframework.boot")\n}\nval jvmVersion = 25\nkotlin { jvmToolchain(jvmVersion) }\n`;
+
+test("versions split between the root and backend build files are read item by item", () => {
+  const r = check({ "build.gradle.kts": ROOT_PLUGINS, "backend/build.gradle.kts": BACKEND_JVM });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test("a root build file version that differs from the baseline fails naming the root file", () => {
+  const r = check({ "build.gradle.kts": ROOT_PLUGINS.replace("4.1.3", "4.0.2"), "backend/build.gradle.kts": BACKEND_JVM });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /^build\.gradle\.kts declares Spring Boot 4\.0/m);
+});
+
+test("backend/build.gradle.kts wins over the root file for an item it declares", () => {
+  const r = check({ "build.gradle.kts": ROOT_PLUGINS.replace("4.1.3", "4.0.2") });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test("a missing item names both files it looked in", () => {
+  const r = check({ "build.gradle.kts": ROOT_PLUGINS, "backend/build.gradle.kts": BACKEND_JVM.replace("val jvmVersion = 25\nkotlin { jvmToolchain(jvmVersion) }\n", "") });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /cannot find Java in backend\/build\.gradle\.kts or build\.gradle\.kts/);
+});
