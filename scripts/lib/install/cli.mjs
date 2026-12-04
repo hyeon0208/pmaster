@@ -2,6 +2,8 @@
 //   scripts/pmx-init                                   terminal wizard
 //   scripts/pmx-init --answers <file> --out <folder>   same answers -> same project (CI uses this)
 //   ... --github <owner/repo> [--yes]                  first push and branch protection with gh
+//   scripts/pmx-init --adopt <repo> [--answers <file>] [--print-answers] [--yes]
+//                                                      connect an existing project (preview unless --yes)
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -10,7 +12,7 @@ import { normalize } from "./answers.mjs";
 import { ghReady, githubPlan, printable, runPlan } from "./github.mjs";
 import { checkIdentity, checkOut, dirtyWarning, enableHooks, firstCommit, planFiles, writeFiles } from "./install.mjs";
 
-const USAGE = "usage: scripts/pmx-init [--answers <file> --out <folder>] [--github <owner/repo>] [--yes]";
+const USAGE = "usage: scripts/pmx-init [--answers <file> --out <folder>] [--github <owner/repo>] [--yes]\n       scripts/pmx-init --adopt <repo> [--answers <file>] [--print-answers] [--yes]";
 const fail = (msg, code = 1) => { console.error(`pmx-init: ${msg}`); process.exit(code); };
 
 const args = {};
@@ -18,9 +20,16 @@ const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   const k = argv[i];
   if (k === "--yes") args.yes = true;
-  else if (["--answers", "--out", "--github"].includes(k) && argv[i + 1]) args[k.slice(2)] = argv[++i];
+  else if (k === "--print-answers") args.printAnswers = true;
+  else if (["--answers", "--out", "--github", "--adopt"].includes(k) && argv[i + 1]) args[k.slice(2)] = argv[++i];
   else fail(USAGE, 2);
 }
+if (args.adopt) {
+  if (args.out || args.github) fail("--adopt cannot be used with --out or --github", 2);
+  const { adoptMain } = await import("./adopt.mjs");
+  process.exit(adoptMain(args));
+}
+if (args.printAnswers) fail("--print-answers needs --adopt <repo>", 2);
 if (args.github && !/^[\w.-]+\/[\w.-]+$/.test(args.github)) fail(`--github must be <owner>/<repo>, got ${args.github}`, 2);
 
 let raw, out = args.out;

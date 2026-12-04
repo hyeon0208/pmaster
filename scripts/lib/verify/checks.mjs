@@ -43,8 +43,11 @@ function templateDirs(root) {
   return sub(base).flatMap((area) => sub(path.join(base, area)).map((stack) => `templates/${area}/${stack}`));
 }
 
-// changed: paths relative to the target root. Returns the checks to run.
-export function selectChecks({ root, changed, all, mergeBase, head }) {
+// A configured check runs when a changed path is under one of its folders ("dir/") or equals one of its paths.
+const matches = (c, changed) => changed.some((f) => c.paths.some((p) => (p.endsWith("/") ? f.startsWith(p) : f === p)));
+
+// changed: paths relative to the target root; config: workflow.config.json. Returns the checks to run.
+export function selectChecks({ root, changed, all, mergeBase, head, config = {} }) {
   const has = (dir) => existsSync(path.join(root, dir));
   const backendChanged = all || changed.some((f) => f.startsWith("backend/"));
   const frontendChanged = all || changed.some((f) => f.startsWith("frontend/"));
@@ -52,14 +55,23 @@ export function selectChecks({ root, changed, all, mergeBase, head }) {
   const tfChanged = all || changed.some((f) => f.endsWith(".tf"));
   const checks = [];
 
-  if (backendChanged && has("backend/gradlew")) {
-    checks.push({ name: "backend-test", cwd: "backend", cmd: "./gradlew test --no-daemon", needs: ["java"] });
-  }
-  if (frontendChanged && has("frontend/package.json")) {
-    checks.push({ name: "frontend-check", cwd: "frontend", cmd: "npm run check", needs: ["npm"], nodeModules: "frontend" });
-  } else if (backendChanged && has("frontend/package.json")) {
-    // API contract: a backend change can make the generated frontend types stale.
-    checks.push({ name: "frontend-check-api", cwd: "frontend", cmd: "npm run check:api", needs: ["npm"], nodeModules: "frontend" });
+  if (Array.isArray(config?.checks)) {
+    // pmx-adopt P5: an existing project names its own test and check commands.
+    for (const c of config.checks) {
+      if (!all && !matches(c, changed)) continue;
+      const needs = c.needs ?? [];
+      checks.push({ name: c.name, cwd: c.cwd, cmd: c.command, needs, nodeModules: needs.includes("npm") ? c.cwd : undefined });
+    }
+  } else {
+    if (backendChanged && has("backend/gradlew")) {
+      checks.push({ name: "backend-test", cwd: "backend", cmd: "./gradlew test --no-daemon", needs: ["java"] });
+    }
+    if (frontendChanged && has("frontend/package.json")) {
+      checks.push({ name: "frontend-check", cwd: "frontend", cmd: "npm run check", needs: ["npm"], nodeModules: "frontend" });
+    } else if (backendChanged && has("frontend/package.json")) {
+      // API contract: a backend change can make the generated frontend types stale.
+      checks.push({ name: "frontend-check-api", cwd: "frontend", cmd: "npm run check:api", needs: ["npm"], nodeModules: "frontend" });
+    }
   }
   if (otherChanged) {
     if (existsSync(path.join(root, "package.json")) && readPackage(root).__invalid) {
@@ -72,7 +84,7 @@ export function selectChecks({ root, changed, all, mergeBase, head }) {
     }
   }
   // Reference baselines: build files and stack baseline lines are compared whenever either changes.
-  const versionFile = (f) => f === "backend/build.gradle.kts" || f === "frontend/package.json" || f === "workflow.config.json"
+  const versionFile = (f) => f === "backend/build.gradle.kts" || f === "build.gradle.kts" || f === "frontend/package.json" || f === "workflow.config.json"
     || /^templates\/[^/]+\/[^/]+\/(package\.json|build\.gradle\.kts)$/.test(f)
     || /^docs\/reference-code\/[^/]+\/[^/]+\/\[CONTEXT\]_guidelines\.md$/.test(f);
   if (has("docs/reference-code") && (all || changed.some(versionFile))) {

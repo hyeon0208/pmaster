@@ -1,0 +1,371 @@
+// pmx-init --adopt: connect pmaster's checks, verify, hooks, guard and workflow skills to an existing project.
+// Nothing of the project is moved or rewritten: new files only, and three files (AGENTS.md, CLAUDE.md, .gitignore) get
+// lines appended. The default run only previews; --yes writes on a new branch and stages exactly the written files.
+// Same target commit + same answers -> same files and the same preview (no clock, no absolute paths).
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { codeownersText, PROTECTED } from "../guard.mjs";
+import { backendGradleVersions } from "../gradle-versions.mjs";
+import { isTestFile } from "../verify/test-count.mjs";
+import { normalize } from "./answers.mjs";
+import { githubPlan, printable } from "./github.mjs";
+import {
+  DOCS, PMASTER, PMASTER_ONLY, dropSections, fill, json, rootPackage, skillsFor, skillsTable, stripCiMarkers, trackedFiles, under,
+  workflowConfig,
+} from "./install.mjs";
+
+export const BRANCH = "chore/pmx-adopt";
+// Files a project may already have; then its own file is kept and listed as skipped (P6 ③).
+const KEEP_EXISTING = [/^docs\/configuration\.md$/, /^SKILLS\.md$/, /^PLAN\.md$/, /^product\//, /^\.nvmrc$/, /^\.github\/CODEOWNERS$/];
+const APPEND = ["AGENTS.md", "CLAUDE.md", ".gitignore"];
+const MD_BEGIN = "<!-- pmaster:begin -->", MD_END = "<!-- pmaster:end -->";
+const GI_BEGIN = "# pmaster:begin", GI_END = "# pmaster:end";
+
+const git = (cwd, args) => spawnSync("git", args, { cwd, encoding: "utf8" });
+const sortStr = (xs) => [...xs].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
+const read = (root, rel) => readFileSync(path.join(root, rel), "utf8");
+const has = (root, rel) => existsSync(path.join(root, rel));
+// A symlink (also a dangling one) at a path adopt writes, or at a folder on the way to it: writing would follow it.
+function linkOnPath(root, rel) {
+  const parts = rel.split("/");
+  for (let i = 1; i <= parts.length; i++) {
+    const sub = parts.slice(0, i).join("/");
+    try { if (lstatSync(path.join(root, sub)).isSymbolicLink()) return sub; } catch { return null; }
+  }
+  return null;
+}
+const tracked = (root) => git(root, ["ls-files", "-z"]).stdout.split("\0").filter(Boolean);
+
+// Refusals that do not depend on the answers. Returns messages; nothing is written when there is one.
+export function checkTarget(target, src = PMASTER) {
+  if (!existsSync(target)) return [`${target} does not exist.`];
+  const top = git(target, ["rev-parse", "--show-toplevel"]);
+  if (top.status !== 0) return [`${target} is not a git repository. adopt does not run git init.`];
+  const errors = [];
+  const real = realpathSync(target);
+  if (realpathSync(top.stdout.trim()) !== real) errors.push(`${target} is not the top of its git repository (${path.relative(real, top.stdout.trim()) || "."}). Pass the repository root.`);
+  const root = realpathSync(src);
+  if (real === root || real.startsWith(`${root}/`)) errors.push(`${target} is inside the pmaster clone.`);
+  if (git(target, ["status", "--porcelain", "--untracked-files=no"]).stdout.trim()) errors.push("tracked files have uncommitted changes. Commit or stash them first, so the connection can be undone cleanly.");
+  if (has(target, "workflow.config.json")) errors.push("workflow.config.json already exists: pmaster is already connected (re-syncing is pmx-update, not adopt).");
+  if (git(target, ["rev-parse", "--verify", "--quiet", `refs/heads/${BRANCH}`]).status === 0) errors.push(`branch ${BRANCH} already exists. Delete it or finish it first.`);
+  if (!git(target, ["rev-parse", "--verify", "--quiet", "HEAD"]).stdout.trim()) errors.push("the repository has no commit yet.");
+  else if (!git(target, ["branch", "--show-current"]).stdout.trim()) errors.push("HEAD is detached. Switch to a branch first, so the connection can be undone by switching back.");
+  return errors;
+}
+
+// P14: adopt normally starts from the default branch (origin/HEAD, else main). Returns a warning or null.
+export function branchWarning(target) {
+  const current = git(target, ["branch", "--show-current"]).stdout.trim();
+  const def = git(target, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]).stdout.trim().replace(/^origin\//, "") || "main";
+  return current && current !== def ? `the current branch is ${current}, not the default branch ${def}; ${BRANCH} starts from ${current}.` : null;
+}
+
+const NAME = /^[a-z][a-z0-9-]{0,39}$/;
+const toName = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^[^a-z]+/, "").slice(0, 40).replace(/-+$/, "");
+
+function gradleIncludes(root) {
+  const f = ["settings.gradle.kts", "settings.gradle"].find((x) => has(root, x));
+  if (!f) return [];
+  const out = [];
+  for (const m of read(root, f).matchAll(/include\s*\(?([^)\n]*)\)?/g)) {
+    for (const q of m[1].matchAll(/["']:?([^"']+)["']/g)) out.push(q[1].replaceAll(":", "/"));
+  }
+  return out;
+}
+
+// Answers draft from the build files, folders and git (P15). Returns { answers, notes }.
+export function analyze(target) {
+  const files = tracked(target);
+  const notes = [];
+  const a = { adopt: true };
+  const settings = ["settings.gradle.kts", "settings.gradle"].find((f) => has(target, f));
+  let pkgName;
+  try { pkgName = JSON.parse(read(target, "package.json")).name; } catch {}
+  const candidates = [settings && /rootProject\.name\s*=\s*["']([^"']+)["']/.exec(read(target, settings))?.[1], pkgName, path.basename(realpathSync(target))];
+  a.name = candidates.map(toName).find((n) => NAME.test(n)) ?? "project";
+  const readme = has(target, "README.md") ? read(target, "README.md") : "";
+  a.docsLanguage = /[가-힣]/.test(readme) ? "ko" : /[一-鿿]/.test(readme) ? "zh" : "en";
+  const branches = git(target, ["branch", "-a", "--format=%(refname:short)"]).stdout.split("\n");
+  if (branches.some((b) => b === "dev" || /^[^/]+\/dev$/.test(b))) a.branchStrategy = "gitflow";
+  else Object.assign(a, { branchStrategy: "main", mainAutoCommit: false, autoPush: true });
+
+  const gradleText = ["backend/build.gradle.kts", "build.gradle.kts", "backend/build.gradle", "build.gradle"].filter((f) => has(target, f)).map((f) => read(target, f)).join("\n");
+  if (/org\.springframework\.boot/.test(gradleText)) a.backend = "spring-boot";
+  else {
+    a.backend = "none";
+    if (has(target, "backend")) notes.push("backend/ exists but is not Spring Boot: write its stack name in the answers (backend).");
+  }
+  a.frontend = "none";
+  if (has(target, "frontend/package.json")) {
+    let deps = {};
+    try { const p = JSON.parse(read(target, "frontend/package.json")); deps = { ...p.dependencies, ...p.devDependencies }; } catch {}
+    if (deps.next) a.frontend = "nextjs";
+    else if (deps.react && deps.vite) a.frontend = "react-vite";
+    else notes.push("frontend/package.json is neither Next.js nor React + Vite: write its stack name in the answers (frontend).");
+  }
+  a.design = files.some((f) => f.startsWith("design/")) ? "ai" : "none";
+  a.infra = files.some((f) => f.endsWith(".tf")) ? "terraform" : "none";
+  a.autoApply = true;
+  const origin = git(target, ["remote", "get-url", "origin"]).stdout.trim();
+  const owner = /github\.com[:/]([A-Za-z0-9-]+)\//.exec(origin)?.[1];
+  if (owner) a.githubOwner = owner;
+  else notes.push("no GitHub origin: set githubOwner (the CODEOWNERS owner) in the answers.");
+
+  const checks = [];
+  const docker = /testcontainers/i.test(files.filter((f) => /(^|\/)build\.gradle(\.kts)?$/.test(f)).map((f) => read(target, f)).join("\n"));
+  const javaNeeds = docker ? ["java", "docker"] : ["java"];
+  if (has(target, "gradlew") && settings) {
+    const paths = [...gradleIncludes(target).map((d) => `${d}/`), "gradle/", "build.gradle.kts", "build.gradle", settings, "gradlew", "gradlew.bat"]
+      .filter((p, i, all) => all.indexOf(p) === i && has(target, p.replace(/\/$/, "")));
+    checks.push({ name: "gradle-test", cwd: ".", command: "./gradlew test --no-daemon", paths, needs: javaNeeds });
+  } else if (has(target, "backend/gradlew")) {
+    checks.push({ name: "backend-test", cwd: "backend", command: "./gradlew test --no-daemon", paths: ["backend/"], needs: javaNeeds });
+  }
+  if (has(target, "frontend/package.json")) {
+    let scripts = {};
+    try { scripts = JSON.parse(read(target, "frontend/package.json")).scripts ?? {}; } catch {}
+    const run = scripts.check ? "npm run check" : scripts.test ? "npm test" : null;
+    if (run) checks.push({ name: "frontend-check", cwd: "frontend", command: run, paths: ["frontend/"], needs: ["npm"] });
+    else notes.push("frontend/package.json has no check or test script: add a frontend check to checks by hand.");
+  }
+  if (checks.length) a.checks = checks;
+  else notes.push("no test command found: verify would run only the root checks. Add checks by hand.");
+  return { answers: a, notes };
+}
+
+// pmaster AGENTS.md as a block inside the project's AGENTS.md (P7): no Project Initialization, one level down, and
+// the existing code above the reference (Q5).
+function agentsBlock(src, a) {
+  const drop = ["Project Initialization", ...(a.design === "none" ? ["Design Synchronization"] : [])];
+  let t = dropSections(read(src, "AGENTS.md"), drop).split("\n").filter((l) => !l.includes("CODEOWNERS는 guard 보호 목록과 같다")).join("\n");
+  const swaps = [
+    ["해당 구현 레퍼런스, 기존 코드 순서다", "기존 코드, 그것을 가리키는 구현 레퍼런스 순서다"],
+    ["레퍼런스가 컨벤션과 코드 스타일의 원본이다.", "이 프로젝트의 레퍼런스는 기존 코드를 가리킨다. 레퍼런스와 기존 코드가 다르면 기존 코드가 맞고 레퍼런스를 고친다."],
+  ];
+  for (const [from, to] of swaps) {
+    if (!t.includes(from)) throw new Error(`pmaster AGENTS.md no longer has "${from}"; update adopt.mjs agentsBlock`);
+    t = t.replace(from, to);
+  }
+  t = t.replace(/^# .*$/m, "## pmaster 작업 규칙").replace(/^## (?!pmaster 작업 규칙$)/gm, "### ").trim();
+  return `${MD_BEGIN}\n${t}\n${MD_END}\n`;
+}
+
+function claudeBlock(src) {
+  const lines = read(src, "CLAUDE.md").split("\n").filter((l) => l.startsWith("- "));
+  return `${MD_BEGIN}\n## pmaster (Claude Code)\n\n${lines.join("\n")}\n${MD_END}\n`;
+}
+
+const gitignoreBlock = (skills) =>
+  `${GI_BEGIN}\n/node_modules/\n.pmaster/\n.claude/skills/*\n${skills.map((s) => `!.claude/skills/${s}/`).join("\n")}\n.claude/settings.local.json\n${GI_END}\n`;
+
+// Existing text + block, with only lines added. A missing final newline is added first (reported as newlineFix).
+function appended(old, block, prefix = "") {
+  if (old === null) return { data: prefix + block, newlineFix: false, created: true };
+  const newlineFix = old !== "" && !old.endsWith("\n");
+  return { data: `${prefix}${old}${newlineFix ? "\n" : ""}${old === "" ? "" : "\n"}${block}`, newlineFix, created: false };
+}
+
+const L = (lang, ko, en) => (lang === "ko" ? ko : en);
+
+// Differences from the pmaster baseline that a script can find (P10). The skill adds reference differences later.
+export function differences(target, a, src = PMASTER) {
+  const files = tracked(target);
+  const lang = a.docsLanguage;
+  const out = [];
+  const agents = has(target, "AGENTS.md") ? new Set(read(target, "AGENTS.md").split("\n").map((l) => l.trim()).filter((l) => l.length > 3)) : new Set();
+  const dup = has(target, "CLAUDE.md") ? read(target, "CLAUDE.md").split("\n").filter((l) => l.trim().length > 3 && agents.has(l.trim())).length : 0;
+  if (dup) out.push(L(lang, `\`CLAUDE.md\`의 ${dup}줄이 \`AGENTS.md\`와 같다(연결 뒤 \`@AGENTS.md\`로 두 번 읽힘).`, `${dup} lines of \`CLAUDE.md\` repeat \`AGENTS.md\` (read twice once \`@AGENTS.md\` is added).`));
+  const uncounted = files.filter((f) => /\.(spec|test)\.[cm]?[jt]sx?$/.test(f) && !isTestFile(f));
+  if (uncounted.length) out.push(L(lang, `테스트 수 비교에 들어가지 않는 테스트 파일 ${uncounted.length}개(예: \`${uncounted[0]}\`).`, `${uncounted.length} test files are outside the test-count comparison (e.g. \`${uncounted[0]}\`).`));
+  const prot = files.filter((f) => PROTECTED.some((re) => re.test(f)));
+  if (prot.length) out.push(L(lang, `보호 경로가 되는 기존 파일 ${prot.length}개(agent가 고치지 못함): ${prot.map((f) => `\`${f}\``).join(", ")}.`, `${prot.length} existing files become protected paths (the agent cannot edit them): ${prot.map((f) => `\`${f}\``).join(", ")}.`));
+  if (!has(target, ".editorconfig")) out.push(L(lang, "`.editorconfig`가 없다(pmaster에는 있음).", "No `.editorconfig` (pmaster has one)."));
+  else if (read(target, ".editorconfig") !== read(src, ".editorconfig")) out.push(L(lang, "`.editorconfig`가 pmaster와 다르다.", "`.editorconfig` differs from pmaster's."));
+  if (a.backend !== "none" && !files.some((f) => /(^|\/)src\/test\/kotlin\/(.+\/)?architecture\//.test(f))) out.push(L(lang, "아키텍처 테스트(`src/test/kotlin/**/architecture/`)가 없다.", "No architecture tests (`src/test/kotlin/**/architecture/`)."));
+  if (a.frontend !== "none" && !files.some((f) => /(^|\/)eslint\.rules\.[cm]?[jt]s$/.test(f))) out.push(L(lang, "프론트 eslint 경계 규칙(`eslint.rules.*`)이 없다.", "No frontend eslint boundary rules (`eslint.rules.*`)."));
+  if (a.backend !== "none" && has(target, "frontend/package.json")) {
+    let scripts = {};
+    try { scripts = JSON.parse(read(target, "frontend/package.json")).scripts ?? {}; } catch {}
+    if (!scripts["check:api"]) out.push(L(lang, "API 계약 검사(`check:api`, OpenAPI → 프론트 타입)가 없다.", "No API contract check (`check:api`, OpenAPI -> frontend types)."));
+  }
+  if (files.some((f) => /(^|\/)Dockerfile$/.test(f))) {
+    const di = has(target, ".dockerignore") ? read(target, ".dockerignore").split("\n").map((l) => l.trim()) : [];
+    const miss = ["node_modules", ".claude", ".pmaster"].filter((d) => !di.some((l) => l.replace(/^\/|\/$/g, "") === d || l === `**/${d}`));
+    if (miss.length) out.push(L(lang, `루트 \`.dockerignore\`가 ${miss.map((d) => `\`${d}\``).join("·")}를 막지 않아, 루트를 build context로 쓰면 함께 보내진다.`, `The root \`.dockerignore\` does not exclude ${miss.map((d) => `\`${d}\``).join(", ")}; a build with the root as context sends them.`));
+  }
+  const hooksDir = path.join(target, ".git", "hooks");
+  const hooks = existsSync(hooksDir) ? readdirSync(hooksDir).filter((f) => !f.endsWith(".sample")) : [];
+  if (hooks.length) out.push(L(lang, `\`.git/hooks\`의 기존 hook(${sortStr(hooks).join(", ")})은 \`core.hooksPath\`를 켜면 돌지 않는다.`, `Existing hooks in \`.git/hooks\` (${sortStr(hooks).join(", ")}) stop running once \`core.hooksPath\` is set.`));
+  if (a.frontend !== "none" && !has(target, "frontend/package.json")) out.push(L(lang, "`pmaster.yml`은 프론트가 `frontend/`에 있다고 본다. 위치가 다르면 고쳐야 한다.", "`pmaster.yml` assumes the frontend is in `frontend/`; adjust it."));
+  out.push(L(lang, "기존 코드에서 만든 레퍼런스와 pmaster 레퍼런스의 차이: 레퍼런스를 쓸 때 더한다.", "Differences between the reference made from the existing code and pmaster's: added when the reference is written."));
+  return out;
+}
+
+// answers (normalized, adopt) -> { create, append, skip, refuse, notes, differences }. Pure apart from reading.
+export function adoptPlan(a, target, src = PMASTER) {
+  const skills = skillsFor(a);
+  const notes = [];
+  const files = new Map();
+  const text = (s) => ({ data: Buffer.from(s), mode: 0o644 });
+  const fixed = [".claude/agents/judge.md", ".claude/settings.json", "package-lock.json", "workflow.schema.json", "docs/configuration.md",
+    "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep"];
+  for (const [f, mode] of trackedFiles(src)) {
+    if (PMASTER_ONLY.some((re) => re.test(f))) continue;
+    if (!(fixed.includes(f) || skills.some((s) => under(f, `.claude/skills/${s}`)) || under(f, ".githooks") || under(f, "scripts"))) continue;
+    files.set(f, { data: readFileSync(path.join(src, f)), mode });
+  }
+  files.set("package.json", text(rootPackage(read(src, "package.json"))));
+  files.set("SKILLS.md", text(skillsTable(read(src, "SKILLS.md"), skills)));
+  files.set("product/README.md", text(read(src, "product/README.md").split("\n").filter((l) => !l.includes("examples/")).join("\n")));
+  files.set("workflow.config.json", text(workflowConfig(a)));
+  files.set("pmx-init.answers.json", text(json(a)));
+  files.set(".nvmrc", { data: readFileSync(path.join(has(target, "frontend/.nvmrc") ? target : src, has(target, "frontend/.nvmrc") ? "frontend/.nvmrc" : ".nvmrc")), mode: 0o644 });
+  const ownerDirs = (d) => has(target, d);
+  files.set(".github/CODEOWNERS", text(codeownersText(a.githubOwner, ownerDirs)));
+
+  let java = "25";
+  if (a.backend !== "none") {
+    const j = backendGradleVersions(target).values.Java;
+    if (j) java = j;
+    else notes.push("Java version not found in the Gradle build files: .github/workflows/pmaster.yml uses 25. Check it.");
+  }
+  let ci = stripCiMarkers(read(src, ".github/workflows/ci.yml"), a);
+  for (const [from, to] of [[/^name: Verify Project$/m, "name: pmaster"], [/java-version: "25"/, `java-version: "${java}"`]]) {
+    if (from.source.startsWith("java") && a.backend === "none") continue;
+    if (!from.test(ci)) throw new Error(`pmaster ci.yml no longer matches ${from}; update adopt.mjs`);
+    ci = ci.replace(from, to);
+  }
+  files.set(".github/workflows/pmaster.yml", text(ci));
+
+  const vars = {
+    name: a.name, backend: a.backend, frontend: a.frontend, design: a.design, infra: a.infra, branchStrategy: a.branchStrategy, docsLanguage: a.docsLanguage,
+    checks: (a.checks ?? []).map((c) => `- \`${c.name}\`: \`cd ${c.cwd} && ${c.command}\` (${c.paths.map((p) => `\`${p}\``).join(", ")})`).join("\n")
+      || L(a.docsLanguage, "- 없음(기본 검사)", "- none (default checks)"),
+    localRun: ["docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"].some((f) => has(target, f))
+      ? L(a.docsLanguage, "- `docker compose up -d --build` (확인 필요: README·CLAUDE.md의 실제 절차로 고친다)", "- `docker compose up -d --build` (to confirm: replace with the real steps from README or CLAUDE.md)")
+      : L(a.docsLanguage, "- (확인 필요)", "- (to confirm)"),
+    differences: differences(target, a, src).map((d) => `- ${d}`).join("\n"),
+  };
+  files.set("PLAN.md", text(fill(read(DOCS, path.join(a.docsLanguage, "adopt-PLAN.md")), vars, {})));
+  files.set("TASKS.md", text(fill(read(DOCS, path.join(a.docsLanguage, "adopt-TASKS.md")), vars, {})));
+  files.set("product/PRODUCT.md", text(fill(read(DOCS, path.join(a.docsLanguage, "PRODUCT.md")), vars, {})));
+
+  const create = new Map(), skip = [], refuse = [];
+  // P6 ②: hooks and the chosen skills are whole folders; anything already there would run or mix in.
+  const taken = [".githooks", ...skills.map((s) => `.claude/skills/${s}`)].filter((d) => has(target, d));
+  for (const d of taken) refuse.push(`${d}/ already exists; pmaster needs its own ${d}/. Move or rename it first.`);
+  for (const rel of sortStr(files.keys())) {
+    const link = linkOnPath(target, rel);
+    if (link) refuse.push(`${link} is a symlink; adopt does not write through links. Replace it with a file or folder first.`);
+    else if (taken.some((d) => under(rel, d))) continue;
+    else if (!has(target, rel)) create.set(rel, files.get(rel));
+    else if (KEEP_EXISTING.some((re) => re.test(rel))) skip.push(rel);
+    else refuse.push(`${rel} already exists; pmaster needs its own copy there. Move or rename the project's file first.`);
+  }
+  // GitHub also reads CODEOWNERS at the root and in docs/.
+  const otherOwners = ["CODEOWNERS", "docs/CODEOWNERS"].filter((f) => has(target, f));
+  if (otherOwners.length && create.has(".github/CODEOWNERS")) { create.delete(".github/CODEOWNERS"); skip.push(".github/CODEOWNERS"); notes.push(`the project keeps its own ${otherOwners.join(", ")}; add the protected paths to it by hand.`); }
+
+  const append = new Map();
+  const blocks = { "AGENTS.md": agentsBlock(src, a), "CLAUDE.md": claudeBlock(src), ".gitignore": gitignoreBlock(skills) };
+  for (const rel of APPEND) {
+    const link = linkOnPath(target, rel);
+    if (link) { refuse.push(`${link} is a symlink; adopt does not write through links (for example CLAUDE.md -> AGENTS.md). Replace it with a file first.`); continue; }
+    const old = has(target, rel) ? read(target, rel) : null;
+    if (old !== null && (old.includes(MD_BEGIN) || old.includes(GI_BEGIN))) { refuse.push(`${rel} already has a pmaster block.`); continue; }
+    const prefix = rel === "CLAUDE.md" && !(old ?? "").split("\n").some((l) => l.trim() === "@AGENTS.md") ? "@AGENTS.md\n\n" : "";
+    const r = appended(old, blocks[rel], prefix);
+    append.set(rel, { ...r, mode: r.created ? 0o644 : null, added: r.data.split("\n").length - (old === null ? 1 : old.split("\n").length) });
+  }
+  // An ignore rule on a path adopt writes would leave it unstaged: refuse now instead of after writing (P14).
+  const toWrite = [...create.keys(), ...append.keys()];
+  if (toWrite.length) {
+    const ign = spawnSync("git", ["check-ignore", "--no-index", "--stdin", "-z"], { cwd: target, input: toWrite.join("\0") + "\0", encoding: "utf8" });
+    for (const f of ign.stdout.split("\0").filter(Boolean)) refuse.push(`${f} is ignored by the project's ignore rules (git check-ignore -v ${f}); it could not be committed. Change the rule first.`);
+  }
+  return { create, append, skip: sortStr(skip), refuse: sortStr(refuse), notes, differences: vars.differences };
+}
+
+export function previewText(a, plan, notes) {
+  const out = ["pmx-init --adopt: preview (nothing written)", "", "Answers:", json(a).trimEnd(), ""];
+  out.push(`Create (${plan.create.size}):`, ...[...plan.create.keys()].map((f) => `  + ${f}`), "");
+  out.push("Append (lines added only):", ...[...plan.append].map(([f, r]) => `  ~ ${f}${r.created ? " (new file)" : ` +${r.added} lines`}${r.newlineFix ? ", adds the missing final newline first" : ""}`), "");
+  if (plan.skip.length) out.push("Skip (the project's own file is kept):", ...plan.skip.map((f) => `  = ${f}`), "");
+  out.push("Differences from pmaster (written to PLAN.md):", plan.differences, "");
+  const all = [...notes, ...plan.notes];
+  if (all.length) out.push("To check:", ...all.map((n) => `  ! ${n}`), "");
+  if (plan.refuse.length) out.push("Refused (nothing will be written):", ...plan.refuse.map((r) => `  x ${r}`), "");
+  return out.join("\n");
+}
+
+// --yes: new branch, write, stage exactly the written files. Returns { branch, written } or throws.
+export function applyAdopt(target, plan) {
+  const g = (...args) => execFileSync("git", args, { cwd: target, encoding: "utf8", stdio: "pipe", env: { ...process.env, GIT_LITERAL_PATHSPECS: "1" } });
+  const branch = g("branch", "--show-current").trim();
+  g("switch", "-q", "-c", BRANCH);
+  const written = [];
+  for (const [rel, { data, mode }] of [...plan.create, ...plan.append]) {
+    const p = path.join(target, rel);
+    mkdirSync(path.dirname(p), { recursive: true });
+    writeFileSync(p, data);
+    if (mode !== null) chmodSync(p, mode); // an existing file keeps its mode
+    written.push(rel);
+  }
+  g("add", "--", ...written);
+  const staged = new Set(g("diff", "--cached", "--name-only", "-z").split("\0").filter(Boolean));
+  const missing = written.filter((f) => !staged.has(f));
+  const extra = [...staged].filter((f) => !written.includes(f));
+  if (missing.length || extra.length) {
+    throw new Error(`the staged files differ from the written ones (missing: ${missing.join(", ") || "none"}; extra: ${extra.join(", ") || "none"}). An ignore rule may hide a file. Undo: ${undoText(branch)}`);
+  }
+  return { branch, written: sortStr(written) };
+}
+
+export const undoText = (branch) => `git reset --hard && git switch ${branch} && git branch -D ${BRANCH}` +
+  " (then, if they were made, remove node_modules/ and .pmaster/ at the root yourself)";
+
+export function nextText(target, a, branch) {
+  const repo = /github\.com[:/]([^/]+\/[^/.]+)/.exec(git(target, ["remote", "get-url", "origin"]).stdout.trim())?.[1] ?? `${a.githubOwner ?? "<owner>"}/<repo>`;
+  const protection = githubPlan(repo, a).steps.filter((s) => s.args[0] === "gh");
+  return [
+    `Written on branch ${BRANCH} and staged; nothing is committed.`,
+    "Next:",
+    "  1. Review: git diff --cached --stat, then commit after approval: git commit -m \"chore: pmx-adopt\"",
+    "  2. A person turns on the hooks (the guard blocks the agent from it): ! git config core.hooksPath .githooks",
+    `  3. npm ci${a.frontend !== "none" ? " && (cd frontend && npm ci)" : ""} && scripts/verify --all`,
+    "  4. Branch protection is not changed by adopt. To turn it on, a person runs:",
+    ...printable({ steps: protection }).split("\n").map((l) => `     ${l}`),
+    `Undo: ${undoText(branch)}`,
+  ].join("\n");
+}
+
+// The --adopt command. Returns the exit code.
+export function adoptMain({ adopt, answers: answersFile, yes, printAnswers }, log = console.log, err = console.error) {
+  const target = path.resolve(adopt);
+  const refused = checkTarget(target);
+  if (refused.length) { err(`pmx-init --adopt: refused, nothing written:\n  ${refused.join("\n  ")}`); return 2; }
+  const draft = analyze(target);
+  if (printAnswers) { log(json(draft.answers).trimEnd()); return 0; }
+  let raw = draft.answers;
+  if (answersFile) {
+    try { raw = JSON.parse(readFileSync(answersFile, "utf8")); } catch (e) { err(`pmx-init --adopt: ${answersFile}: ${e.message}`); return 2; }
+  }
+  const { answers, errors } = normalize(raw, { adopt: true });
+  if (errors.length) { err(`pmx-init --adopt: answers are not valid:\n  ${errors.join("\n  ")}\n(see the draft with --print-answers)`); return 2; }
+  const plan = adoptPlan(answers, target);
+  const warn = branchWarning(target);
+  log(previewText(answers, plan, [...(answersFile ? [] : draft.notes), ...(warn ? [warn] : [])]));
+  if (plan.refuse.length) return 2;
+  if (!yes) { log("Nothing written. Check the lists above, then run again with --yes to write."); return 0; }
+  const branch = git(target, ["branch", "--show-current"]).stdout.trim();
+  try {
+    applyAdopt(target, plan);
+  } catch (e) {
+    err(`pmx-init --adopt: failed after starting to write: ${e.message.split("\n")[0]}\nUndo: ${undoText(branch)}`);
+    return 1;
+  }
+  log(nextText(target, answers, branch));
+  return 0;
+}

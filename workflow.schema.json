@@ -69,6 +69,22 @@
         "autoApply": { "type": "boolean", "default": true }
       }
     },
+    "checks": {
+      "description": "Project checks that replace the default backend-test, frontend-check and frontend-check-api. Each runs command in cwd when a changed path matches paths (a path ending in / matches that folder; otherwise the exact path), and always with --all. needs: commands that must exist; npm also needs node_modules in cwd. Written by pmx-init --adopt. Owner: pmx-adopt.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "cwd", "command", "paths"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "cwd": { "type": "string", "pattern": "^(?!/)(?!(.*/)?\\.\\.(/|$)).+$" },
+          "command": { "type": "string", "minLength": 1 },
+          "paths": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^(?!/)(?!(.*/)?\\.\\.(/|$)).+$" } },
+          "needs": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9-]+$" } }
+        }
+      }
+    },
     "stack": {
       "description": "Stack names used to pick the reference folder (docs/reference-code/<area>/<stack>). Must match the build files. Owner: agent-flow.",
       "type": "object",

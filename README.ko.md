@@ -13,6 +13,8 @@
 
 새 프로젝트는 다른 폴더에 만든다: `scripts/pmx-init`(터미널 마법사) 또는 Claude Code의 `/pmx-start`(같은 질문을 대화로). `scripts/pmx-init --answers <파일> --out <폴더>`는 같은 답이면 같은 프로젝트를 만든다. 고른 스택과 그 스킬(`SKILLS.md`)·검사, 첫 커밋, git hook까지 들어가며 그 폴더에서 `npm ci`와 `scripts/verify`를 실행한다.
 
+이미 있는 프로젝트는 `scripts/pmx-init --adopt <저장소>` 또는 `/pmx-adopt`로 연결한다. 기본은 미리 보기이고, `--yes`면 `chore/pmx-adopt` 브랜치에 pmaster 검사·hook·스킬을 쓴다. 프로젝트 코드는 바꾸지 않는다(`AGENTS.md`·`CLAUDE.md`·`.gitignore`에 줄만 덧붙임). 프로젝트의 테스트 명령은 `workflow.config.json`의 `checks`에 들어간다.
+
 ```sh
 cd frontend && npm install && npm run check
 cd ../backend && ./gradlew test

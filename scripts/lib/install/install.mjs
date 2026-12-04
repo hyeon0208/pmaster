@@ -8,11 +8,11 @@ import { codeownersText } from "../guard.mjs";
 import { dbName, defaultPackage } from "./answers.mjs";
 
 export const PMASTER = path.resolve(import.meta.dirname, "..", "..", "..");
-const DOCS = path.join(import.meta.dirname, "docs");
+export const DOCS = path.join(import.meta.dirname, "docs");
 
 const REQUIRED_SKILLS = ["pmx-run", "verify", "pmx-correct", "pmx-plan"];
 // pmaster-only parts: they need the whole pmaster clone (templates/, every stack), so a new project never gets them.
-const PMASTER_ONLY = [/^scripts\/test\//, /^scripts\/pmx-init$/, /^scripts\/lib\/install\//];
+export const PMASTER_ONLY = [/^scripts\/test\//, /^scripts\/pmx-init$/, /^scripts\/lib\/install\//];
 
 export function skillsFor(a) {
   const s = [...REQUIRED_SKILLS];
@@ -23,7 +23,7 @@ export function skillsFor(a) {
   return s;
 }
 
-function trackedFiles(src) {
+export function trackedFiles(src) {
   const out = execFileSync("git", ["ls-files", "-s", "-z"], { cwd: src, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const files = new Map();
   for (const entry of out.split("\0").filter(Boolean)) {
@@ -33,7 +33,7 @@ function trackedFiles(src) {
   return files;
 }
 
-const under = (f, dir) => f === dir || f.startsWith(`${dir}/`);
+export const under = (f, dir) => f === dir || f.startsWith(`${dir}/`);
 
 // Source path -> project path, or null when the file is not copied.
 function mapPath(f, a) {
@@ -59,7 +59,7 @@ function mapPath(f, a) {
 }
 
 // Drops markdown sections by their "## " heading, up to the next "## ".
-function dropSections(text, headings) {
+export function dropSections(text, headings) {
   const out = [];
   let skip = false;
   for (const line of text.split("\n")) {
@@ -94,7 +94,7 @@ export function stripCiMarkers(text, a) {
 }
 
 // Template lines may end with `<!-- if:<cond> -->`; kept only when the condition holds, marker removed.
-function fill(text, vars, conds) {
+export function fill(text, vars, conds) {
   return text.split("\n").flatMap((line) => {
     const m = /^(.*?)\s*<!-- if:(!?)([a-z-]+) -->\s*$/.exec(line);
     if (m && Boolean(conds[m[3]]) === (m[2] === "!")) return [];
@@ -102,7 +102,7 @@ function fill(text, vars, conds) {
   }).join("\n");
 }
 
-const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
+export const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
 
 export function workflowConfig(a) {
   const c = { $schema: "./workflow.schema.json", maxIterations: 3, maxSameFailure: 3, branchStrategy: a.branchStrategy };
@@ -110,11 +110,27 @@ export function workflowConfig(a) {
   c.design = a.design;
   c.docsLanguage = a.docsLanguage;
   c.selfCorrect = { threshold: 2, userThreshold: 1, autoApply: a.autoApply };
+  if (a.checks) c.checks = a.checks; // pmx-init --adopt only
   const stack = {};
   if (a.backend !== "none") stack.backend = a.backend;
   if (a.frontend !== "none") stack.frontend = a.frontend;
   if (Object.keys(stack).length) c.stack = stack;
   return json(c);
+}
+
+// SKILLS.md keeps only the rows of the skills the project gets.
+export function skillsTable(text, skills) {
+  return text.split("\n").filter((l) => {
+    const m = /\|\s*`([a-z0-9-]+)`\s*\|\s*$/.exec(l);
+    return !m || skills.includes(m[1]);
+  }).join("\n");
+}
+
+// The root package.json without the pmaster-only script tests.
+export function rootPackage(text) {
+  const p = JSON.parse(text);
+  delete p.scripts["test:scripts"];
+  return json(p);
 }
 
 function rename(text, a) {
@@ -131,12 +147,7 @@ function transform(to, text, a, skills) {
     if (a.design === "none") drop.push("Design Synchronization");
     text = dropSections(text, drop).split("\n").filter((l) => !l.includes("CODEOWNERS는 guard 보호 목록과 같다")).join("\n");
   }
-  if (to === "SKILLS.md") {
-    text = text.split("\n").filter((l) => {
-      const m = /\|\s*`([a-z0-9-]+)`\s*\|\s*$/.exec(l);
-      return !m || skills.includes(m[1]);
-    }).join("\n");
-  }
+  if (to === "SKILLS.md") text = skillsTable(text, skills);
   if (to === ".gitignore") {
     text = text.split("\n").filter((l) => {
       if (l.includes("examples/")) return false;
@@ -146,11 +157,7 @@ function transform(to, text, a, skills) {
   }
   if (to === "product/README.md") text = text.split("\n").filter((l) => !l.includes("examples/")).join("\n");
   if (to === "docs/reference-code/frontend/nextjs/[CONTEXT]_guidelines.md") text = text.replaceAll("`templates/frontend/nextjs/`", "`frontend/`");
-  if (to === "package.json") {
-    const p = JSON.parse(text);
-    delete p.scripts["test:scripts"];
-    text = json(p);
-  }
+  if (to === "package.json") text = rootPackage(text);
   if (to === "frontend/package.json") {
     const p = JSON.parse(text);
     if (a.backend === "none") {

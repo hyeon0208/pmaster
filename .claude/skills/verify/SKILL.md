@@ -25,6 +25,8 @@ description: Prove a feature works and leave evidence. Use when finishing a task
 
 ## Launch
 
+If `PLAN.md` has a `## Local run` section (a project connected with `pmx-init --adopt`), use its commands instead of the ones below; `scripts/dev-up` does not know that project's database.
+
 ```bash
 scripts/dev-up            # Postgres (Docker) + backend on :8080
 (cd frontend && npm run dev)   # only if a screen is involved; Playwright can start it too
@@ -54,7 +56,7 @@ Run `scripts/verify` (it writes `result.json` and logs to its own run folder). I
 
 ## Cleanup
 
-`scripts/dev-up --down`, stop any `npm run dev` you started. Keep `.pmaster/evidence/` (gitignored).
+`scripts/dev-up --down` (or the stop step in `PLAN.md` `## Local run`), stop any `npm run dev` you started. Keep `.pmaster/evidence/` (gitignored).
 
 ## progress.md
 

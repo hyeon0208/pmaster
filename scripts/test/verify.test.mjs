@@ -214,3 +214,64 @@ test("different failures do not add up to the same-failure limit", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("checks in workflow.config.json replace the default backend and frontend checks (pmx-adopt P5)", async () => {
+  const { selectChecks } = await import("../lib/verify/checks.mjs");
+  const dir = tempProject({ "backend/gradlew": "", "frontend/package.json": "{}", "gradlew": "" });
+  const config = { checks: [
+    { name: "gradle-test", cwd: ".", command: "./gradlew test", paths: ["backend/", "payment-mock/", "build.gradle.kts"], needs: ["java", "docker"] },
+    { name: "frontend-check", cwd: "frontend", command: "npm run check", paths: ["frontend/"], needs: ["npm"] },
+  ] };
+  // Root checks (check:config and the like) still follow their own rule; only the project checks are compared here.
+  const project = new Set(["gradle-test", "frontend-check", "backend-test", "frontend-check-api"]);
+  const names = (changed, all = false) => selectChecks({ root: dir, changed, all, mergeBase: "x", head: "x", config }).map((c) => c.name).filter((n) => project.has(n));
+  try {
+    assert.deepEqual(names(["payment-mock/src/A.kt"]), ["gradle-test"]);
+    assert.deepEqual(names(["build.gradle.kts"]), ["gradle-test"], "an exact path matches");
+    assert.deepEqual(names(["build.gradle.kts.bak"]), [], "an exact path is not a prefix");
+    assert.deepEqual(names(["backend/A.kt"]), ["gradle-test"], "no frontend-check-api with checks");
+    assert.deepEqual(names(["frontend/src/a.ts"]), ["frontend-check"]);
+    assert.deepEqual(names([], true), ["gradle-test", "frontend-check"]);
+    const [g, f] = selectChecks({ root: dir, changed: [], all: true, mergeBase: "x", head: "x", config });
+    assert.deepEqual({ cwd: g.cwd, cmd: g.cmd, needs: g.needs, nodeModules: g.nodeModules }, { cwd: ".", cmd: "./gradlew test", needs: ["java", "docker"], nodeModules: undefined });
+    assert.equal(f.nodeModules, "frontend", "an npm check needs node_modules in its folder");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("without checks in the config the selected checks are unchanged (pmx-adopt P5)", async () => {
+  const { selectChecks } = await import("../lib/verify/checks.mjs");
+  const dir = tempProject({ "backend/gradlew": "", "frontend/package.json": "{}" });
+  try {
+    const sel = (changed, config) => selectChecks({ root: dir, changed, all: false, mergeBase: "x", head: "x", config }).map((c) => c.name);
+    assert.deepEqual(sel(["backend/A.kt"], {}), ["backend-test", "frontend-check-api"]);
+    assert.deepEqual(sel(["backend/A.kt"], undefined), ["backend-test", "frontend-check-api"]);
+    assert.deepEqual(sel(["frontend/a.ts"], {}), ["frontend-check"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("verify runs the configured checks end to end (pmx-adopt P5)", () => {
+  const dir = tempProject({ "workflow.config.json": JSON.stringify({ checks: [{ name: "root-build", cwd: ".", command: "echo built-by-config", paths: ["src/"] }] }) });
+  try {
+    commit(dir, { "src/a.txt": "a" });
+    const r = verify(dir, "--all");
+    const checks = lastResult(dir).checks;
+    assert.ok(checks.some((c) => c.name === "root-build" && c.status === "pass"), r.stdout + r.stderr);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a change to the root build.gradle.kts selects the reference-versions check (pmx-adopt P11)", async () => {
+  const { selectChecks } = await import("../lib/verify/checks.mjs");
+  const dir = tempProject({ "docs/reference-code/backend/spring-boot/[CONTEXT]_guidelines.md": "x" });
+  try {
+    const names = selectChecks({ root: dir, changed: ["build.gradle.kts"], all: false, mergeBase: "x", head: "x" }).map((c) => c.name);
+    assert.ok(names.includes("reference-versions"), names.join(","));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

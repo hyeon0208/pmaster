@@ -9,6 +9,7 @@
 ## Project Initialization
 
 새 프로젝트는 pmaster clone에서 `/pmx-start`(대화) 또는 `scripts/pmx-init`(터미널)으로 만든다.
+이미 있는 프로젝트는 `/pmx-adopt`(대화) 또는 `scripts/pmx-init --adopt <경로>`(미리 보기, `--yes`로 쓰기)로 연결한다. 기존 코드는 바꾸지 않는다.
 
 ## Change Rules
 
