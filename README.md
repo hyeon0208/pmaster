@@ -114,6 +114,7 @@ Claude Code is the main target: the guard (PreToolUse hook), the Stop hook, the 
 - Skill and agent files are Markdown. verify does not check what they say; people review them.
 - Self-correct groups mistakes by verify's failure signature. Lint and type errors that name an identifier get a different signature per identifier, so a repeat with different names is not counted as the same mistake.
 - The mistake log (`.pmaster/mistakes.jsonl`) is not in git and not protected; deciding whether a mistake is already enforced and choosing the means is the agent's judgment. `scripts/prove-check` only shows that the new check catches the repro and passes on the base; whether it aims at the cause is for a person reviewing the `chore(correct)` commit.
+- The reference guides under `docs/reference-code/` are still in Korean. The rule files and these documents are in English.
 
 ## License
 
