@@ -56,7 +56,7 @@ scripts/pmx-init
 | 设计步骤 | AI 编写的 HTML 页面、无 | — | Pen |
 | 项目准备 | `pmx-init`(新项目)、`pmx-adopt`(已有项目) | — | `pmx-update`(重新同步) |
 | 文档 | 英文、韩文、中文 | — | — |
-<!-- mainLanding: pr row is decided after the fewer-interventions trial. -->
+| 合入 `main` | `local`(`scripts/land` 移动 main) | `pr`(pull request，由人合并) | — |
 
 Next.js 在真实项目中使用过之后才会转为正式支持。
 

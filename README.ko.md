@@ -56,7 +56,7 @@ scripts/pmx-init
 | 디자인 단계 | AI가 쓰는 HTML 페이지, 없음 | — | Pen |
 | 프로젝트 준비 | `pmx-init`(새 프로젝트), `pmx-adopt`(기존 프로젝트) | — | `pmx-update`(다시 맞추기) |
 | 문서 | 영어, 한국어, 중국어 | — | — |
-<!-- mainLanding: pr row is decided after the fewer-interventions trial. -->
+| `main` 반영 | `local`(`scripts/land`가 main을 옮김) | `pr`(pull request, 사람이 merge) | — |
 
 Next.js는 실제 프로젝트 하나에 써 본 뒤 정식으로 올린다.
 

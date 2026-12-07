@@ -56,7 +56,7 @@ Connecting an existing project previews by default; `--yes` writes pmaster's che
 | Design step | AI-written HTML page, none | — | Pen |
 | Project setup | `pmx-init` (new), `pmx-adopt` (existing) | — | `pmx-update` (resync) |
 | Documents | English, Korean, Chinese | — | — |
-<!-- mainLanding: pr row is decided after the fewer-interventions trial. -->
+| Landing on `main` | `local` (`scripts/land` moves main) | `pr` (pull request, a person merges) | — |
 
 Next.js becomes supported after it has been used on a real project.
 
