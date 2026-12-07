@@ -88,7 +88,7 @@ test("criterion 3: only the chosen stack, nothing pmaster-only, no template name
     for (const gone of ["docs/project/", "examples/", "templates/", "intent/", "scripts/test/", "scripts/lib/install/", ".pmaster/"]) {
       assert.ok(!paths.some((p) => p.startsWith(gone)), `${gone} in ${a.name}`);
     }
-    for (const gone of ["scripts/pmx-init", "design/app.pen", "LICENSE", "README.ko.md", "README.zh.md", ".claude/skills/pmx-start/SKILL.md"]) {
+    for (const gone of ["scripts/pmx-init", "scripts/check-private.mjs", "design/app.pen", "LICENSE", "README.ko.md", "README.zh.md", ".claude/skills/pmx-start/SKILL.md"]) {
       assert.ok(!files.has(gone), gone);
     }
     for (const [p, { data }] of files) {

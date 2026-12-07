@@ -9,4 +9,6 @@ if [ -n "$envs" ]; then
   echo "Unstage them with: git restore --staged <file>" >&2
   exit 1
 fi
+# oss-docs: personal paths and private names (pmaster only; new projects do not have the script).
+if [ -f "$root/scripts/check-private.mjs" ]; then node "$root/scripts/check-private.mjs" "$root" || exit 1; fi
 exec "$root/scripts/check-secrets" staged
