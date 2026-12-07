@@ -272,6 +272,23 @@ test("main + mainLanding pr without autoPush: commits, then waits for a person; 
   }
 });
 
+test("with nothing staged the PR is named after the work, not the progress commit pmx-run adds last", () => {
+  const { dir, remote } = project({ branchStrategy: "main", mainLanding: "pr", autoPush: true });
+  const log = ghLog();
+  try {
+    sh(dir, "git switch -q main && git branch -D feat -q && git switch -qc feat/11-thing");
+    commit(dir, { "TASKS.md": completed, "feature.txt": "x\n" }, "fix: thing");
+    commit(dir, { "progress.md": "- judge: VERIFIED\n" }, "chore: thing progress");
+    commit(dir, { "notes.md": "x\n" }, "chore(correct): a rule");
+    const r = land(dir, "", log);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const calls = readFileSync(log, "utf8");
+    assert.match(calls, /pr create --base main --head feat\/11-thing --title fix: thing --body/);
+  } finally {
+    clean(dir, remote, path.dirname(log));
+  }
+});
+
 test("--to-main is refused when main lands through a pull request", () => {
   const { dir, remote } = project({ branchStrategy: "main", mainLanding: "pr", autoPush: true });
   try {
