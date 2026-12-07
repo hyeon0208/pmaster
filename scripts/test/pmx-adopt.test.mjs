@@ -153,7 +153,10 @@ test("--yes: only AGENTS.md, CLAUDE.md and .gitignore change, by added lines; th
     assert.match(plan, /`scripts\/check-compose\.sh`/, "existing scripts that become protected are listed");
     assert.match(plan, /`frontend\/e2e\/buy\.spec\.ts`/);
     assert.match(readFileSync(path.join(dir, "TASKS.md"), "utf8"), /## In Progress\n\n## Completed/);
-    assert.match(readFileSync(path.join(dir, "AGENTS.md"), "utf8"), /기존 코드가 맞고 레퍼런스를 고친다/);
+    const agents = readFileSync(path.join(dir, "AGENTS.md"), "utf8");
+    assert.match(agents, /the existing code is right; fix the reference/);
+    assert.match(agents, /^## pmaster rules$/m);
+    assert.doesNotMatch(agents.slice(agents.indexOf("## pmaster rules")), /[\uac00-\ud7a3]/, "the pmaster block is English");
     assert.match(r.stdout, /core\.hooksPath \.githooks/);
     assert.equal(out(dir, "config", "--get", "core.hooksPath"), "", "adopt does not turn the hooks on");
   } finally {

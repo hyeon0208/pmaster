@@ -124,6 +124,10 @@ test("criterion 3: only the chosen stack, nothing pmaster-only, no template name
   assert.deepEqual(JSON.parse(text(v, "workflow.config.json")).stack, { frontend: "nextjs" });
   assert.ok(!("mainAutoCommit" in JSON.parse(text(v, "workflow.config.json"))));
   assert.doesNotMatch(text(v, "AGENTS.md"), /## Design Synchronization|## Project Initialization/);
+  // oss-docs: rule files ship in English whatever docsLanguage is (configuration.md), and the pmaster-only row is gone.
+  for (const f of ["AGENTS.md", "backend/AGENTS.md", "frontend/AGENTS.md"]) assert.doesNotMatch(text(d, f), /[\uac00-\ud7a3]/, f);
+  assert.doesNotMatch(text(v, "frontend/AGENTS.md"), /[\uac00-\ud7a3]/);
+  assert.doesNotMatch(text(d, "AGENTS.md"), /CODEOWNERS matches the guard/);
   assert.doesNotMatch(text(v, "SKILLS.md"), /be-feat|design-sync|infra-check/);
   assert.doesNotMatch(text(v, ".gitignore"), /examples\/|skills\/be-feat/);
   assert.doesNotMatch(text(v, ".github/CODEOWNERS"), /architecture/);

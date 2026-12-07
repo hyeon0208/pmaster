@@ -146,7 +146,7 @@ function transform(to, text, a, skills) {
   if (to === "AGENTS.md") {
     const drop = ["Project Initialization"];
     if (a.design === "none") drop.push("Design Synchronization");
-    text = dropSections(text, drop).split("\n").filter((l) => !l.includes("CODEOWNERS는 guard 보호 목록과 같다")).join("\n");
+    text = dropSections(text, drop).split("\n").filter((l) => !l.includes("CODEOWNERS matches the guard")).join("\n");
   }
   if (to === "SKILLS.md") text = skillsTable(text, skills);
   if (to === ".gitignore") {
