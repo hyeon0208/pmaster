@@ -32,9 +32,9 @@ flowchart LR
 
 ## 快速开始
 
-1. 克隆 pmaster,用 `scripts/doctor` 检查工具。
+1. 克隆 pmaster,用 `scripts/doctor` 检查工具。只有 Java 失败时,仍可创建不含后端的项目(见所需工具)。
 2. 在另一个文件夹用 `scripts/pmx-init`(终端向导)或 Claude Code 中的 `/pmx-start`(以对话方式问同样的问题)创建新项目。已有项目用 `scripts/pmx-init --adopt <仓库>` 或 `/pmx-adopt` 连接。
-3. 在项目中运行 `npm ci` 和 `scripts/verify`,然后向代理提出功能需求。代理会按 `pmx-plan` 和 `pmx-run` 进行。
+3. 在项目中运行 `npm ci`(有前端时还要 `(cd frontend && npm ci)`)和 `scripts/verify --all`,然后向代理提出功能需求。单独的 `scripts/verify` 只检查 merge-base 之后的改动,所以在刚创建的项目里不会运行任何检查。代理会按 `pmx-plan` 和 `pmx-run` 进行。
 
 ```sh
 git clone https://github.com/hyeon0208/pmaster.git && cd pmaster
@@ -45,7 +45,7 @@ scripts/pmx-init
 
 ![scripts/pmx-init 向导](docs/assets/pmx-init.gif)
 
-`scripts/pmx-init --answers <文件> --out <文件夹>` 对相同答案生成相同项目。新项目只包含所选技术栈及其技能(`SKILLS.md`)和检查、首次提交和 git hook。
+没有终端时(代理、CI)使用 `scripts/pmx-init --answers <文件> --out <文件夹>`。文件是包含向导问题键的 JSON,格式同 `scripts/test/fixtures/pmx-init/default.answers.json`;每个键的含义见 `/pmx-start` 技能。相同答案生成相同项目。新项目只包含所选技术栈及其技能(`SKILLS.md`)和检查、首次提交和 git hook。
 
 连接已有项目时默认只预览;加 `--yes` 时在 `chore/pmx-adopt` 分支写入 pmaster 的检查、hook 和技能,不改动项目代码(只在 `AGENTS.md`、`CLAUDE.md`、`.gitignore` 末尾追加行)。项目自己的测试命令写入 `workflow.config.json` 的 `checks`。
 
@@ -77,6 +77,8 @@ Next.js 在真实项目中使用过之后才会转为正式支持。
 | GitHub CLI(`gh`) | 必需 | pull request、CI 状态 |
 | gitleaks | 必需 | git hook 和 CI 中的密钥扫描 |
 | Playwright 及其 Chromium | 可选 | `verify` 技能中的截图 |
+
+Java 只在 Spring Boot 后端时需要:doctor 报告缺少或版本过低时,安装它给出的 JDK,或不选后端。基础设施选 Terraform 时需要 Terraform;doctor 不检查它。
 
 `scripts/doctor` 还会检查 git 是否使用 `.githooks/` 中的 hook(`git config core.hooksPath .githooks`)。
 

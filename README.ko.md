@@ -32,9 +32,9 @@ flowchart LR
 
 ## 빠른 시작
 
-1. pmaster를 clone하고 `scripts/doctor`로 도구를 확인한다.
+1. pmaster를 clone하고 `scripts/doctor`로 도구를 확인한다. Java만 실패하면 백엔드 없는 프로젝트는 만들 수 있다(필요한 도구 참고).
 2. 새 프로젝트는 다른 폴더에 `scripts/pmx-init`(터미널 마법사) 또는 Claude Code의 `/pmx-start`(같은 질문을 대화로)로 만든다. 이미 있는 프로젝트는 `scripts/pmx-init --adopt <저장소>` 또는 `/pmx-adopt`로 연결한다.
-3. 그 프로젝트에서 `npm ci`와 `scripts/verify`를 실행하고, agent에게 기능을 요청한다. agent는 `pmx-plan`과 `pmx-run`을 따른다.
+3. 그 프로젝트에서 `npm ci`(프론트엔드가 있으면 `(cd frontend && npm ci)`도)와 `scripts/verify --all`을 실행하고, agent에게 기능을 요청한다. 그냥 `scripts/verify`는 merge-base 뒤 바뀐 것만 검사하므로 갓 만든 프로젝트에서는 검사를 하나도 돌리지 않는다. agent는 `pmx-plan`과 `pmx-run`을 따른다.
 
 ```sh
 git clone https://github.com/hyeon0208/pmaster.git && cd pmaster
@@ -45,7 +45,7 @@ scripts/pmx-init
 
 ![scripts/pmx-init 마법사](docs/assets/pmx-init.gif)
 
-`scripts/pmx-init --answers <파일> --out <폴더>`는 같은 답이면 같은 프로젝트를 만든다. 새 프로젝트에는 고른 스택과 그 스킬(`SKILLS.md`)·검사, 첫 커밋, git hook만 들어간다.
+터미널이 없으면(agent, CI) `scripts/pmx-init --answers <파일> --out <폴더>`를 쓴다. 파일은 마법사 질문 키를 담은 JSON이고 `scripts/test/fixtures/pmx-init/default.answers.json`과 같은 모양이다. 키마다 뜻은 `/pmx-start` 스킬에 있다. 같은 답이면 같은 프로젝트를 만든다. 새 프로젝트에는 고른 스택과 그 스킬(`SKILLS.md`)·검사, 첫 커밋, git hook만 들어간다.
 
 기존 프로젝트 연결은 기본이 미리 보기이고, `--yes`면 `chore/pmx-adopt` 브랜치에 pmaster 검사·hook·스킬을 쓴다. 프로젝트 코드는 바꾸지 않는다(`AGENTS.md`·`CLAUDE.md`·`.gitignore`에 줄만 덧붙임). 프로젝트의 테스트 명령은 `workflow.config.json`의 `checks`에 들어간다.
 
@@ -77,6 +77,8 @@ Next.js는 실제 프로젝트 하나에 써 본 뒤 정식으로 올린다.
 | GitHub CLI(`gh`) | 필수 | pull request, CI 상태 |
 | gitleaks | 필수 | git hook과 CI의 비밀값 검사 |
 | Playwright와 Chromium | 선택 | `verify` 스킬의 스크린샷 |
+
+Java는 Spring Boot 백엔드에만 필요하다. doctor가 없거나 낮다고 하면 그 JDK를 설치하거나 백엔드 없이 만든다. Terraform은 인프라로 Terraform을 고를 때 필요하고, doctor는 확인하지 않는다.
 
 `scripts/doctor`는 git이 `.githooks/`의 hook을 쓰는지도 확인한다(`git config core.hooksPath .githooks`).
 

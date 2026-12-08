@@ -32,9 +32,9 @@ Where a person is asked (the full table is in the `pmx-run` skill):
 
 ## Quick start
 
-1. Clone pmaster and check the tools with `scripts/doctor`.
+1. Clone pmaster and check the tools with `scripts/doctor`. If only Java fails, you can still make a project without a backend (see Required tools).
 2. Make a new project in another folder with `scripts/pmx-init` (terminal wizard) or `/pmx-start` in Claude Code (the same questions in conversation). Or connect an existing project with `scripts/pmx-init --adopt <repo>` or `/pmx-adopt`.
-3. In the project run `npm ci` and `scripts/verify`, then ask the agent for a feature. It follows `pmx-plan` and `pmx-run`.
+3. In the project run `npm ci` (with a frontend also `(cd frontend && npm ci)`) and `scripts/verify --all`. Plain `scripts/verify` checks only what changed since the merge-base, so on a fresh project it runs no checks. Then ask the agent for a feature; the agent follows `pmx-plan` and `pmx-run`.
 
 ```sh
 git clone https://github.com/hyeon0208/pmaster.git && cd pmaster
@@ -45,7 +45,7 @@ scripts/pmx-init
 
 ![The scripts/pmx-init wizard](docs/assets/pmx-init.gif)
 
-`scripts/pmx-init --answers <file> --out <folder>` gives the same project for the same answers. A new project gets only the chosen stack, its skills (`SKILLS.md`) and checks, a first commit and git hooks.
+Without a terminal (an agent, CI), use `scripts/pmx-init --answers <file> --out <folder>`. The file is JSON with the wizard's keys, as in `scripts/test/fixtures/pmx-init/default.answers.json`; the `/pmx-start` skill explains each key. The same answers give the same project. A new project gets only the chosen stack, its skills (`SKILLS.md`) and checks, a first commit and git hooks.
 
 Connecting an existing project previews by default; `--yes` writes pmaster's checks, hooks and skills on branch `chore/pmx-adopt` without touching the project's code (only `AGENTS.md`, `CLAUDE.md` and `.gitignore` get lines appended). The project's own test commands go to `checks` in `workflow.config.json`.
 
@@ -77,6 +77,8 @@ Run `scripts/doctor` to check them. It exits 1 when a required tool is missing o
 | GitHub CLI (`gh`) | required | pull requests, CI status |
 | gitleaks | required | secret scanning in git hooks and CI |
 | Playwright and its Chromium | optional | screenshots in the `verify` skill |
+
+Java is needed only for a Spring Boot backend: if doctor reports it missing or too old, install the JDK it names or choose no backend. Terraform is needed when infra is Terraform; doctor does not check it.
 
 `scripts/doctor` also checks that git uses the hooks in `.githooks/` (`git config core.hooksPath .githooks`).
 
