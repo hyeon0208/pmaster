@@ -16,7 +16,8 @@ const ITEMS = {
   "frontend/nextjs": ["Next.js", "React"],
 };
 const NPM_NAME = { React: "react", Vite: "vite", "Next.js": "next" };
-const LINE = /^- 기준 버전: (.+) \(확인 \d{4}-\d{2}-\d{2}, 출처 https?:\/\/\S.*\)$/m;
+// The Korean form is what references written before v1.1 use; both are read.
+const LINE = /^- (?:Baseline|기준 버전): (.+) \((?:checked|확인) \d{4}-\d{2}-\d{2}, (?:source|출처) https?:\/\/\S.*\)$/m;
 
 const errors = [];
 const read = (rel) => readFileSync(path.join(root, rel), "utf8");
@@ -92,7 +93,7 @@ for (const pair of pairs) {
   const baseline = new Map((m?.[1] ?? "").split(",").map((s) => /^\s*(.+?) (\d+(?:\.\d+)*)\s*$/.exec(s)).filter(Boolean).map((x) => [x[1], x[2]]));
   const missing = (items ?? []).filter((i) => !baseline.has(i));
   if (!m || !items || missing.length) {
-    errors.push(`${guideRel} has no readable baseline line${missing.length ? ` (missing ${missing.join(", ")})` : ""}. Add \`- 기준 버전: ${(items ?? ["<name>"]).map((i) => `${i} <x.y>`).join(", ")} (확인 YYYY-MM-DD, 출처 <URL>)\`.`);
+    errors.push(`${guideRel} has no readable baseline line${missing.length ? ` (missing ${missing.join(", ")})` : ""}. Add \`- Baseline: ${(items ?? ["<name>"]).map((i) => `${i} <x.y>`).join(", ")} (checked YYYY-MM-DD, source <URL>)\`.`);
     continue;
   }
   for (const name of items) {

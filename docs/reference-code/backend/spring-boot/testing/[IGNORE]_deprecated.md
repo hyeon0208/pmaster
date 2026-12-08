@@ -1,9 +1,12 @@
 # Testing Ignore
+<!-- updated: 2026-12-08 -->
 
-JUnit 스타일의 구현 세부사항 검증이나 테스트마다 서로 다른 Spring 초기화 방식을 만들지 않는다.
+Languages: English | [한국어](%5BIGNORE%5D_deprecated.ko.md)
+
+Do not check implementation details in the JUnit style, and do not set up Spring differently in each test.
 
 ```kotlin
 verify(exactly = 1) { repository.save(any()) }
 ```
 
-Repository 호출 횟수보다 반환값, 예외, HTTP 상태와 데이터 상태를 검증한다. Controller와 Service 테스트는 공통 BaseTest를 우회하지 않는다.
+Check return values, exceptions, HTTP status and data state rather than how many times a repository was called. Controller and service tests do not bypass the shared base tests.

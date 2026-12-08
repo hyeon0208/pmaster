@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Reference guides (`docs/reference-code/`) in English, with the Korean text kept as `*.ko.md` behind a language link. Scripts read the English labels `Baseline`, `Example` and `Not followed` as well as the Korean ones; `check-docs` compares each `.ko.md` with its English base.
+
 ## v1.0.0
 
 First public release. Earlier `v0.1.x` tags belong to the old template and are not compatible.

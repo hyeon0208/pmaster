@@ -107,6 +107,7 @@ test("criterion 3: only the chosen stack, nothing pmaster-only, no template name
   assert.ok(d.has("backend/src/main/kotlin/com/example/myshop/AppApplication.kt"));
   assert.ok(d.has("docs/reference-code/backend/spring-boot/[CONTEXT]_guidelines.md") || [...d.keys()].some((p) => p.startsWith("docs/reference-code/backend/spring-boot/")));
   assert.ok(![...d.keys()].some((p) => p.startsWith("docs/reference-code/frontend/nextjs/")));
+  assert.ok(d.has("docs/reference-code/backend/spring-boot/[CONTEXT]_guidelines.ko.md"), "the Korean reference comes with the English one");
   assert.match(text(d, "backend/settings.gradle.kts"), /my-shop-backend/);
   assert.match(text(d, ".env.example"), /localhost:5432\/my_shop/);
   assert.deepEqual(JSON.parse(text(d, "workflow.config.json")).stack, { backend: "spring-boot", frontend: "react-vite" });
@@ -256,7 +257,7 @@ test("every .nvmrc has the same Node version as the root one CI uses", () => {
 test("copied docs do not point at pmaster-only folders", () => {
   for (const a of [DEFAULT, NEXT_WITH_BACKEND]) {
     const files = planFiles(a);
-    for (const p of ["product/README.md", "docs/reference-code/frontend/nextjs/[CONTEXT]_guidelines.md"]) {
+    for (const p of ["product/README.md", "docs/reference-code/frontend/nextjs/[CONTEXT]_guidelines.md", "docs/reference-code/frontend/nextjs/[CONTEXT]_guidelines.ko.md"]) {
       if (files.has(p)) assert.doesNotMatch(files.get(p).data.toString("utf8"), /examples\/example-domain|templates\/frontend/, p);
     }
   }

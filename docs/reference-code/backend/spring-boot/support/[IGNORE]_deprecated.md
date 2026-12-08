@@ -1,6 +1,9 @@
 # Support Ignore
+<!-- updated: 2026-12-08 -->
 
-특정 도메인 이름이나 업무 정책을 `support`에 넣지 않는다.
+Languages: English | [한국어](%5BIGNORE%5D_deprecated.ko.md)
+
+Do not put a specific domain name or business policy in `support`.
 
 ```kotlin
 class ProfileSupportService {
@@ -8,4 +11,4 @@ class ProfileSupportService {
 }
 ```
 
-Service와 ExceptionHandler에서 같은 예외를 중복 ERROR 로그로 남기거나, 각 Entity에 `createdAt`, `updatedAt`을 반복 선언하지 않는다.
+Do not log the same exception as ERROR in both the service and the exception handler, and do not declare `createdAt` and `updatedAt` again in each entity.

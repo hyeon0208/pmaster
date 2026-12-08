@@ -1,6 +1,9 @@
 # Example Domain Ignore
+<!-- updated: 2026-12-08 -->
 
-서로 다른 변경 이유를 하나의 파일이나 클래스에 모으지 않는다.
+Languages: English | [한국어](%5BIGNORE%5D_deprecated.ko.md)
+
+Do not gather different reasons to change into one file or class.
 
 ```kotlin
 class ProfileManager {
@@ -10,4 +13,4 @@ class ProfileManager {
 }
 ```
 
-Controller, ReadService, WriteService, Entity, Repository, Request, Response는 각각의 역할과 파일명으로 분리한다.
+Split the controller, read service, write service, entity, repository, request and response into their own roles and file names.

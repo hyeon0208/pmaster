@@ -1,8 +1,11 @@
 # DTO Context
+<!-- updated: 2026-12-08 -->
 
-DTO는 각 도메인의 `application.dto`에 둔다. 요청 DTO는 `XxxRequest`, 응답 DTO는 `XxxResponse`로 이름 짓고, 한 파일에 하나의 top-level DTO만 둔다.
+Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
 
-Entity 또는 Domain을 Response로 변환하는 로직은 Response DTO의 `companion object`에 둔다. 인자가 하나면 `from`, 둘 이상이면 `of`를 사용한다.
+DTOs live in each domain's `application.dto`. Name request DTOs `XxxRequest` and response DTOs `XxxResponse`, with one top-level DTO per file.
+
+The conversion from an entity or domain object to a response lives in the response DTO's `companion object`. Use `from` for one argument and `of` for two or more.
 
 ```kotlin
 data class ProfileSaveResponse(
@@ -28,4 +31,4 @@ data class ProfileSaveResponse(
 }
 ```
 
-Service는 `ProfileResponse.from(profile)` 또는 `ProfileResponse.of(profile, isOwner)`를 호출해 유스케이스를 조합할 뿐, 변환 함수를 직접 정의하지 않는다.
+A service calls `ProfileResponse.from(profile)` or `ProfileResponse.of(profile, isOwner)` to compose the use case; it does not define conversion functions itself.

@@ -1,6 +1,9 @@
 # Pages Context
+<!-- updated: 2026-12-08 -->
 
-페이지는 라우트 단위 조합만 담당한다.
+Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
+
+A page only assembles a route.
 
 ```tsx
 export function ProfilePage() {
@@ -8,4 +11,4 @@ export function ProfilePage() {
 }
 ```
 
-페이지에서 HTTP 호출, 계산 규칙, 다른 feature 내부 파일 접근을 만들지 않는다.
+Pages make no HTTP calls, hold no calculation rules and do not reach into another feature's internal files.

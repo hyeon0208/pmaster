@@ -118,6 +118,21 @@ test("other backticked paths in a reference and deprecated lists are not checked
   assert.equal(r.status, 0, r.stderr);
 });
 
+test("an English Example line is checked like the Korean one", () => {
+  const r = runRef({ [G]: ref("- Example: `backend/src/Gone.kt`") });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /backend\/src\/Gone\.kt.*does not exist/);
+});
+
+test("a reference translation (.ko.md) is compared with its English base", () => {
+  const ko = G.replace(/\.md$/, ".ko.md");
+  const en = "# B\n<!-- updated: 2026-12-08 -->\n\nText.\n";
+  assert.equal(runRef({ [G]: en, [ko]: "# B\n<!-- updated: 2026-12-08 -->\n\n본문.\n" }).status, 0);
+  const r = runRef({ [G]: en, [ko]: "# B\n<!-- updated: 2026-12-08 -->\n\n본문.\n\n## 추가\n" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /\[CONTEXT\]_guidelines\.ko\.md: heading 2/);
+});
+
 test("a reference example path outside the project fails", () => {
   for (const bad of ["../outside.kt", "/etc/hosts"]) {
     const r = runRef({ [G]: ref(`- 본보기: \`${bad}\``) });

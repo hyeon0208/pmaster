@@ -1,8 +1,11 @@
 # App Context
+<!-- updated: 2026-12-08 -->
 
-`src/app`에는 라우트 파일(`layout.tsx`, `page.tsx`, `loading.tsx`, `error.tsx`)만 둔다. 라우트 파일은 feature를 조립하고, 데이터 조회와 표시는 feature에 둔다.
+Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
 
-요청마다 새 데이터가 필요한 부분은 `<Suspense>`로 감싸 정적 셸과 나눈다(`cacheComponents` 사용). page 자체는 동기로 두어 정적 셸에 남긴다.
+`src/app` holds only route files (`layout.tsx`, `page.tsx`, `loading.tsx`, `error.tsx`). Route files assemble features; data fetching and display live in features.
+
+Wrap the parts that need fresh data on each request in `<Suspense>` to separate them from the static shell (with `cacheComponents`). Keep the page itself synchronous so it stays in the static shell.
 
 ```tsx
 import { Suspense } from 'react'
@@ -12,7 +15,7 @@ export default function Home() {
   return (
     <main aria-label="application">
       <h1>app</h1>
-      <Suspense fallback={<p>API 상태 확인 중…</p>}>
+      <Suspense fallback={<p>Checking API status…</p>}>
         <HealthSection />
       </Suspense>
     </main>
@@ -20,4 +23,4 @@ export default function Home() {
 }
 ```
 
-출처: https://nextjs.org/docs/app/getting-started/caching (Streaming uncached data), https://nextjs.org/docs/app/getting-started/layouts-and-pages
+Sources: https://nextjs.org/docs/app/getting-started/caching (Streaming uncached data), https://nextjs.org/docs/app/getting-started/layouts-and-pages

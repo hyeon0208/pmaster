@@ -119,8 +119,6 @@ Java는 Spring Boot 백엔드에만 필요하다. doctor가 없거나 낮다고 
 - 스킬·agent 파일은 Markdown이라 verify가 내용을 검사하지 않는다. 사람이 리뷰한다.
 - 자가 교정은 실수를 verify 실패 시그니처로 묶는다. 식별자 이름이 들어가는 lint·타입 오류는 이름마다 시그니처가 달라서, 이름만 다른 반복은 같은 실수로 세지 않는다.
 - 실수 기록(`.pmaster/mistakes.jsonl`)은 git에 없고 보호되지 않는다. 이미 강제되는지 판단과 수단 고르기는 agent 판단이다. `scripts/prove-check`는 새 검사가 재현을 잡고 기준에서 통과한다는 것만 보여 준다. 검사가 원인을 겨누는지는 `chore(correct)` 커밋을 리뷰하는 사람이 본다.
-- `docs/reference-code/`의 레퍼런스 안내는 아직 한국어다. 규칙 파일과 이 문서들은 영어판이 있다.
-
 ## 라이선스
 
 MIT. [LICENSE](LICENSE)를 본다.

@@ -50,6 +50,12 @@ test("matching versions pass", () => {
   assert.equal(r.status, 0, r.stderr);
 });
 
+test("the English baseline line is read like the Korean one", () => {
+  const r = check({ [`docs/reference-code/frontend/react-vite/${G}`]: guide("- Baseline: React 19.1, Vite 8.2 (checked 2026-12-08, source https://react.dev)") });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /declares React 19\.2 but docs\/reference-code\/frontend\/react-vite says React 19\.1/);
+});
+
 test("a newer React minor than the baseline fails with how to fix it", () => {
   const r = check({ "frontend/package.json": JSON.stringify({ dependencies: { react: "^19.3.1" }, devDependencies: { vite: "^8.2.0" } }) });
   assert.equal(r.status, 1);

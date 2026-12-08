@@ -203,7 +203,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   md.push("### acceptance.json changes", "", diff ? `\`\`\`diff\n${diff}\n\`\`\`` : "none", "");
   // A baseline bump is the only trace that someone re-checked the reference, so reviewers must see it.
   const refStat = git(top, ["diff", "--stat", mergeBase, "--", `${prefix}docs/reference-code`]).out;
-  const baselines = git(top, ["diff", mergeBase, "-G", "^- 기준 버전:", "--", `${prefix}docs/reference-code`]).out;
+  const baselines = git(top, ["diff", mergeBase, "-G", "^- (Baseline|기준 버전):", "--", `${prefix}docs/reference-code`]).out;
   md.push("### reference-code changes", "", refStat ? `\`\`\`\n${refStat}\n\`\`\`` : "none", "");
   if (baselines) md.push("#### baseline lines", "", `\`\`\`diff\n${baselines}\n\`\`\``, "");
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, md.join("\n"));

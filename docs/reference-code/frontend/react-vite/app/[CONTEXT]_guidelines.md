@@ -1,6 +1,9 @@
 # App Context
+<!-- updated: 2026-12-08 -->
 
-`app`은 실행, Provider, Router와 전역 오류 경계만 둔다.
+Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
+
+`app` holds only startup, providers, the router and the global error boundary.
 
 ```tsx
 export function App() {
@@ -8,4 +11,4 @@ export function App() {
 }
 ```
 
-페이지와 feature의 제품 로직을 이 계층에 넣지 않는다.
+Do not put page or feature product logic in this layer.
