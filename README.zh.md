@@ -42,6 +42,8 @@ scripts/doctor
 scripts/pmx-init
 ```
 
+![scripts/pmx-init 向导](docs/assets/pmx-init.gif)
+
 `scripts/pmx-init --answers <文件> --out <文件夹>` 对相同答案生成相同项目。新项目只包含所选技术栈及其技能(`SKILLS.md`)和检查、首次提交和 git hook。
 
 连接已有项目时默认只预览;加 `--yes` 时在 `chore/pmx-adopt` 分支写入 pmaster 的检查、hook 和技能,不改动项目代码(只在 `AGENTS.md`、`CLAUDE.md`、`.gitignore` 末尾追加行)。项目自己的测试命令写入 `workflow.config.json` 的 `checks`。

@@ -42,6 +42,8 @@ scripts/doctor
 scripts/pmx-init
 ```
 
+![scripts/pmx-init 마법사](docs/assets/pmx-init.gif)
+
 `scripts/pmx-init --answers <파일> --out <폴더>`는 같은 답이면 같은 프로젝트를 만든다. 새 프로젝트에는 고른 스택과 그 스킬(`SKILLS.md`)·검사, 첫 커밋, git hook만 들어간다.
 
 기존 프로젝트 연결은 기본이 미리 보기이고, `--yes`면 `chore/pmx-adopt` 브랜치에 pmaster 검사·hook·스킬을 쓴다. 프로젝트 코드는 바꾸지 않는다(`AGENTS.md`·`CLAUDE.md`·`.gitignore`에 줄만 덧붙임). 프로젝트의 테스트 명령은 `workflow.config.json`의 `checks`에 들어간다.

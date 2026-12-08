@@ -42,6 +42,8 @@ scripts/doctor
 scripts/pmx-init
 ```
 
+![The scripts/pmx-init wizard](docs/assets/pmx-init.gif)
+
 `scripts/pmx-init --answers <file> --out <folder>` gives the same project for the same answers. A new project gets only the chosen stack, its skills (`SKILLS.md`) and checks, a first commit and git hooks.
 
 Connecting an existing project previews by default; `--yes` writes pmaster's checks, hooks and skills on branch `chore/pmx-adopt` without touching the project's code (only `AGENTS.md`, `CLAUDE.md` and `.gitignore` get lines appended). The project's own test commands go to `checks` in `workflow.config.json`.
