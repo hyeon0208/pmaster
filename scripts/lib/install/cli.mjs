@@ -85,4 +85,4 @@ for (const w of plan.warnings) console.error(`warning: ${w}`);
 if (!pushed) {
   console.log(`\nTo put it on GitHub (create the repository first), run in ${out}:\n${printable(plan)}`);
 }
-console.log(`\nNext: cd ${out} && npm ci${answers.frontend !== "none" ? " && (cd frontend && npm ci)" : ""} && scripts/verify`);
+console.log(`\nNext: cd ${out} && npm ci${answers.frontend !== "none" ? " && (cd frontend && npm ci)" : ""} && scripts/verify --all`);
