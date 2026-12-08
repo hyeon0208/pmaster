@@ -157,7 +157,7 @@ function transform(to, text, a, skills) {
     }).join("\n");
   }
   if (to === "product/README.md") text = text.split("\n").filter((l) => !l.includes("examples/")).join("\n");
-  if (to === "docs/reference-code/frontend/nextjs/[CONTEXT]_guidelines.md") text = text.replaceAll("`templates/frontend/nextjs/`", "`frontend/`");
+  if (/^docs\/reference-code\/frontend\/nextjs\/\[CONTEXT\]_guidelines(\.ko)?\.md$/.test(to)) text = text.replaceAll("`templates/frontend/nextjs/`", "`frontend/`");
   if (to === "package.json") text = rootPackage(text);
   if (to === "frontend/package.json") {
     const p = JSON.parse(text);

@@ -1,9 +1,12 @@
 # Pages Ignore
+<!-- updated: 2026-12-08 -->
 
-페이지에서 API 세부사항을 직접 처리하지 않는다.
+Languages: English | [한국어](%5BIGNORE%5D_deprecated.ko.md)
+
+Do not handle API details directly in a page.
 
 ```tsx
 fetch('/api/v1/profile').then((response) => response.json())
 ```
 
-feature의 공개 진입점과 공통 API 경계를 사용한다.
+Use the feature's public entry point and the shared API boundary.

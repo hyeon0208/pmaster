@@ -1,6 +1,9 @@
 # Application Context
+<!-- updated: 2026-12-08 -->
 
-읽기 Service는 `XxxReadService`로 이름 짓고 class-level `@Transactional`을 붙이지 않는다. 읽기 트랜잭션이 필요한 메서드에만 `@Transactional(readOnly = true)`를 붙인다.
+Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
+
+Name a read service `XxxReadService` and do not put a class-level `@Transactional` on it. Put `@Transactional(readOnly = true)` only on methods that need a read transaction.
 
 ```kotlin
 @Service
@@ -11,7 +14,7 @@ class ProfileReadService(
     fun getProfile(id: Long): ProfileResponse =
         profileRepository.findById(id)
             .map(ProfileResponse::from)
-            .orElseThrow { IllegalArgumentException("프로필을 찾을 수 없습니다.") }
+            .orElseThrow { IllegalArgumentException("Profile not found.") }
 
     fun findProfile(id: Long): ProfileResponse? =
         profileRepository.findById(id)
@@ -20,7 +23,7 @@ class ProfileReadService(
 }
 ```
 
-쓰기 Service는 `XxxWriteService`로 이름 짓고 class-level `@Transactional`을 붙인다. Service interface는 만들지 않는다.
+Name a write service `XxxWriteService` and put a class-level `@Transactional` on it. Do not make service interfaces.
 
 ```kotlin
 @Service
@@ -33,4 +36,4 @@ class ProfileWriteService(
 }
 ```
 
-null 불가 조회는 `getXxx`, null 가능 조회는 `findXxx`를 사용한다. Entity/Domain → DTO 변환은 `application.dto`의 DTO companion factory에 둔다. 메서드는 `process`, `handle`, `execute`처럼 추상적인 이름 대신 실제 행위를 드러내는 짧은 이름을 사용한다.
+Use `getXxx` for a lookup that cannot return null and `findXxx` for one that can. Entity or domain to DTO conversion lives in the DTO's companion factory in `application.dto`. Name methods for what they actually do, briefly, instead of abstract names such as `process`, `handle` or `execute`.

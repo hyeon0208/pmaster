@@ -1,6 +1,9 @@
 # API Ignore
+<!-- updated: 2026-12-08 -->
 
-Swagger annotation을 Controller 구현체에 섞지 않고, 여러 DTO를 하나의 범용 container 또는 중첩 class로 만들지 않는다.
+Languages: English | [한국어](%5BIGNORE%5D_deprecated.ko.md)
+
+Do not mix Swagger annotations into the controller implementation, and do not put several DTOs in one generic container or nested class.
 
 ```kotlin
 class ProfileDtos {
@@ -10,4 +13,4 @@ class ProfileDtos {
 }
 ```
 
-`CreateProfileRequest`, `UpdateProfileRequest`, `ProfileResponse`처럼 역할별 top-level 타입과 파일로 분리하고 `application.dto`에 둔다.
+Split them into top-level types and files by role, such as `CreateProfileRequest`, `UpdateProfileRequest` and `ProfileResponse`, in `application.dto`.

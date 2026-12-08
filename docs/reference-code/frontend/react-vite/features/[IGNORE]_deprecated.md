@@ -1,9 +1,12 @@
 # Features Ignore
+<!-- updated: 2026-12-08 -->
 
-다른 feature의 내부 파일을 직접 import하지 않는다.
+Languages: English | [한국어](%5BIGNORE%5D_deprecated.ko.md)
+
+Do not import another feature's internal files directly.
 
 ```ts
 import { useSession } from '../session/useSession'
 ```
 
-필요하면 대상 feature의 좁은 공개 API를 `index.ts`에서 제공한다.
+When needed, the target feature offers a narrow public API from its `index.ts`.

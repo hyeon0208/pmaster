@@ -1,6 +1,9 @@
 # Domain Ignore
+<!-- updated: 2026-12-08 -->
 
-JPA Entity를 `data class`로 만들거나, 같은 역할의 Entity와 Domain 클래스를 근거 없이 중복하지 않는다.
+Languages: English | [한국어](%5BIGNORE%5D_deprecated.ko.md)
+
+Do not make a JPA entity a `data class`, and do not duplicate an entity and a domain class with the same role without a reason.
 
 ```kotlin
 data class ProfileEntity(val id: Long)
@@ -8,4 +11,4 @@ data class ProfileEntity(val id: Long)
 class ProfileDomain(val id: Long)
 ```
 
-Entity는 API 응답으로 노출하지 않는다. 규모와 복잡도 근거 없이 Entity와 Domain을 분리하는 구조도 만들지 않는다.
+Do not expose an entity as an API response. Do not split entity and domain without a size or complexity reason.

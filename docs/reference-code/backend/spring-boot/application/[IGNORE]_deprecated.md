@@ -1,6 +1,9 @@
 # Application Ignore
+<!-- updated: 2026-12-08 -->
 
-읽기와 쓰기를 하나의 범용 Service에 섞거나, 단순 위임을 위한 Service interface를 만들지 않는다.
+Languages: English | [한국어](%5BIGNORE%5D_deprecated.ko.md)
+
+Do not mix reads and writes in one generic service, and do not make a service interface that only delegates.
 
 ```kotlin
 interface ProfileService {
@@ -11,4 +14,4 @@ interface ProfileService {
 class ProfileServiceImpl : ProfileService
 ```
 
-`ProfileReadService`, `ProfileWriteService`로 책임을 나누고 `getProfile`, `createProfile`처럼 의도를 드러내는 메서드를 사용한다. 의미 없는 `Request -> Command -> Input -> Result -> Response` 변환도 만들지 않는다.
+Split the responsibility into `ProfileReadService` and `ProfileWriteService`, with methods that show the intent, such as `getProfile` and `createProfile`. Do not add meaningless `Request -> Command -> Input -> Result -> Response` conversions either.

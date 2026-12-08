@@ -1,6 +1,9 @@
 # Shared Context
+<!-- updated: 2026-12-08 -->
 
-`shared`에는 도메인과 feature에 의존하지 않는 API client, UI, 타입, utility만 둔다.
+Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
+
+`shared` holds only the API client, UI, types and utilities that do not depend on a domain or feature.
 
 ```ts
 export class ApiError extends Error {

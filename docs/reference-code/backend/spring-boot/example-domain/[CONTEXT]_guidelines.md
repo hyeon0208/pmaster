@@ -1,6 +1,9 @@
 # Example Domain Context
+<!-- updated: 2026-12-08 -->
 
-새 도메인은 역할별 파일을 가진 다음 구조로 시작한다.
+Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
+
+A new domain starts with this structure, one file per role.
 
 ```text
 profile/
@@ -19,4 +22,4 @@ profile/
     JpaProfileRepository.kt
 ```
 
-한 파일에는 하나의 주요 top-level 타입만 둔다. `Models.kt`, `Dtos.kt`, 중첩 DTO container, 추상적인 `ProfileManager`는 사용하지 않는다.
+Each file holds one main top-level type. Do not use `Models.kt`, `Dtos.kt`, nested DTO containers or an abstract `ProfileManager`.

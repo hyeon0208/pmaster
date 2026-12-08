@@ -30,7 +30,7 @@ Before screen work, check the design page in `design/<feature>/` (`design-sync`)
 
 ## Reference Code
 
-Before implementing, read `docs/reference-code/<area>/<stack>/**/[CONTEXT]_guidelines.md` for this project's stack (for example `backend/spring-boot`, `frontend/react-vite`) and use the same patterns. Do not read other stack folders. Do not use code from `[IGNORE]_deprecated.md` in new code. The reference is the source of conventions and code style. When you change a convention or style, always change the reference with it. When a project finds a better pattern, leave a proposal for pmaster; the change is made in the pmaster source. Existing projects' references are never overwritten automatically.
+Before implementing, read `docs/reference-code/<area>/<stack>/**/[CONTEXT]_guidelines.md` for this project's stack (for example `backend/spring-boot`, `frontend/react-vite`) and use the same patterns. Do not read other stack folders. Do not use code from `[IGNORE]_deprecated.md` in new code. The reference is the source of conventions and code style. When you change a convention or style, always change the reference with it, and its `.ko.md` translation when there is one (`npm run check:docs` compares their structure). When a project finds a better pattern, leave a proposal for pmaster; the change is made in the pmaster source. Existing projects' references are never overwritten automatically.
 
 ## Enforced Rules
 

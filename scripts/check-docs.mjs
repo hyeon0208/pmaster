@@ -3,7 +3,8 @@
 // same heading levels in the same order, the same number of code blocks, links and tables in each section, and an
 // `<!-- updated: YYYY-MM-DD -->` date not older than the base.
 // Also: every skill named in the SKILLS.md table has .claude/skills/<name>/SKILL.md, and every path on a
-// `- 본보기:` line of docs/reference-code/**/*.md exists (pmx-adopt: references point at existing code).
+// `- Example:` (or `- 본보기:`) line of docs/reference-code/**/*.md exists (pmx-adopt: references point at existing code).
+// Every docs/reference-code/**/<name>.md is a base too, so its <name>.ko.md is compared the same way.
 // Usage: node scripts/check-docs.mjs [root]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -55,8 +56,14 @@ const many = (n, kind) => `${n} ${KINDS[kind][n === 1 ? 0 : 1]}`;
 
 const updated = (text) => /<!--\s*updated:\s*(\d{4}-\d{2}-\d{2})\s*-->/.exec(text)?.[1];
 
+const refRoot = path.join(root, "docs", "reference-code");
+const mdFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+  e.isDirectory() ? mdFiles(path.join(dir, e.name)) : e.name.endsWith(".md") ? [path.join(dir, e.name)] : []);
+const refFiles = existsSync(refRoot) ? mdFiles(refRoot) : [];
+const refBases = refFiles.map((f) => path.relative(root, f)).filter((f) => !/\.[^./]+\.md$/.test(f));
+
 const errors = [];
-for (const base of BASES) {
+for (const base of [...BASES, ...refBases]) {
   const basePath = path.join(root, base);
   if (!existsSync(basePath)) continue;
   const dir = path.dirname(basePath);
@@ -68,7 +75,7 @@ for (const base of BASES) {
   const fix = `Make its headings match ${base} (same levels, same order), then set its <!-- updated: YYYY-MM-DD --> line.`;
 
   for (const file of readdirSync(dir)) {
-    const m = new RegExp(`^${stem}\\.([^.]+)\\.md$`).exec(file);
+    const m = new RegExp(`^${stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.([^.]+)\\.md$`).exec(file);
     if (!m || !LANG.test(m[1])) continue;
     const rel = path.relative(root, path.join(dir, file));
     const text = readFileSync(path.join(dir, file), "utf8");
@@ -114,14 +121,11 @@ if (existsSync(skillsPath)) {
   }
 }
 
-const refRoot = path.join(root, "docs", "reference-code");
-const mdFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-  e.isDirectory() ? mdFiles(path.join(dir, e.name)) : e.name.endsWith(".md") ? [path.join(dir, e.name)] : []);
-if (existsSync(refRoot)) {
-  for (const file of mdFiles(refRoot)) {
+{
+  for (const file of refFiles) {
     const rel = path.relative(root, file);
     for (const line of readFileSync(file, "utf8").split("\n")) {
-      if (!/^\s*- 본보기:/.test(line)) continue;
+      if (!/^\s*- (Example|본보기):/.test(line)) continue;
       for (const m of line.matchAll(/`([^`]+)`/g)) {
         if (m[1].startsWith("/") || /(^|\/)\.\.(\/|$)/.test(m[1]))
           errors.push(`${rel}: example ${m[1]} must be a path inside the project, relative to its root.`);

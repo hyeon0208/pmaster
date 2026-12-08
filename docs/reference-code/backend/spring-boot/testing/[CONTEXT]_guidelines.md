@@ -1,13 +1,16 @@
 # Testing Context
+<!-- updated: 2026-12-08 -->
 
-테스트는 Kotest `BehaviorSpec`의 given-when-then으로 작성한다. Controller는 `BaseControllerTest`, DB를 쓰는 Service는 `BaseServiceTest`를 상속한다.
+Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
+
+Write tests as given-when-then with Kotest `BehaviorSpec`. Controller tests extend `BaseControllerTest`; service tests that use the database extend `BaseServiceTest`.
 
 ```kotlin
 class ProfileControllerTest : BaseControllerTest() {
     init {
-        given("프로필이 존재할 때") {
-            `when`("조회 API를 호출하면") {
-                then("프로필을 반환한다") {
+        given("a profile exists") {
+            `when`("the get API is called") {
+                then("it returns the profile") {
                     mockMvc.get("/api/v1/profiles/1").andExpect {
                         status { isOk() }
                     }
@@ -18,6 +21,6 @@ class ProfileControllerTest : BaseControllerTest() {
 }
 ```
 
-`BaseServiceTest`는 test profile, 고정 Clock, H2 DB 정리를 제공한다. 테스트는 구현 순서가 아닌 사용자와 API의 동작을 검증한다.
+`BaseServiceTest` provides the test profile, a fixed Clock and H2 database cleanup. Tests check the behavior of users and the API, not the order of the implementation.
 
-하나의 spec만 돌릴 때 `./gradlew test --tests <정규화된 클래스 이름>`을 쓴다(예: `com.example.app.profile.api.ProfileControllerTest`). Kotest는 `--tests`의 와일드카드(`*ProfileControllerTest`)를 처리하지 못해 전체 spec을 실행한다.
+To run one spec, use `./gradlew test --tests <fully qualified class name>` (for example `com.example.app.profile.api.ProfileControllerTest`). Kotest does not handle wildcards in `--tests` (`*ProfileControllerTest`) and runs every spec.

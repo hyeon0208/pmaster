@@ -1,9 +1,12 @@
 # App Ignore
+<!-- updated: 2026-12-08 -->
 
-전역 모듈 변수에 사용자 상태를 저장하지 않는다.
+Languages: English | [한국어](%5BIGNORE%5D_deprecated.ko.md)
+
+Do not store user state in a global module variable.
 
 ```ts
 export let currentUser: User | null = null
 ```
 
-필요한 상태는 Provider 또는 선택된 서버 상태 경계에 둔다.
+Keep the state you need in a provider or in the chosen server-state boundary.

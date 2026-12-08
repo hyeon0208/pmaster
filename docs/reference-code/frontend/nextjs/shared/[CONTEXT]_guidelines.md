@@ -1,8 +1,11 @@
 # Shared Context
+<!-- updated: 2026-12-08 -->
 
-`shared`에는 도메인과 feature에 의존하지 않는 API client, UI, 타입, utility만 둔다. API 타입은 `backend/openapi.json`에서 생성한 `shared/api/schema.d.ts`를 쓴다(`npm run check:api`가 확인).
+Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
 
-API 주소는 서버 전용 환경 변수(`API_BASE_URL`, `NEXT_PUBLIC_` 접두어 없음)로 받는다. 실패는 `ApiError`로 정규화한다.
+`shared` holds only the API client, UI, types and utilities that do not depend on a domain or feature. API types come from `shared/api/schema.d.ts`, generated from `backend/openapi.json` (`npm run check:api` checks it).
+
+The API address comes from a server-only environment variable (`API_BASE_URL`, no `NEXT_PUBLIC_` prefix). Failures are normalized to `ApiError`.
 
 ```ts
 export class ApiError extends Error {
@@ -20,4 +23,4 @@ export async function getJson<T>(path: string): Promise<T> {
 }
 ```
 
-출처: https://nextjs.org/docs/app/guides/environment-variables, https://openapi-ts.dev
+Sources: https://nextjs.org/docs/app/guides/environment-variables, https://openapi-ts.dev

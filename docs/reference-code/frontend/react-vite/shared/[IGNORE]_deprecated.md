@@ -1,9 +1,12 @@
 # Shared Ignore
+<!-- updated: 2026-12-08 -->
 
-`shared`에서 feature를 import하지 않는다.
+Languages: English | [한국어](%5BIGNORE%5D_deprecated.ko.md)
+
+Do not import features from `shared`.
 
 ```ts
 import { ProfileFeature } from '../../features/profile'
 ```
 
-공통화가 필요하면 feature 의존성이 없는 작은 API로 분리한다.
+When something needs sharing, split it into a small API with no feature dependency.

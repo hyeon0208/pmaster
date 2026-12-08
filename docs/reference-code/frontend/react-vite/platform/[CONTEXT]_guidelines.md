@@ -1,6 +1,9 @@
 # Platform Context
+<!-- updated: 2026-12-08 -->
 
-브라우저와 외부 SDK 호출은 작은 adapter로 감싼다.
+Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
+
+Wrap browser and outside SDK calls in small adapters.
 
 ```ts
 export function getShareUrl(): string {
@@ -8,4 +11,4 @@ export function getShareUrl(): string {
 }
 ```
 
-feature는 이 adapter만 호출한다.
+Features call only these adapters.

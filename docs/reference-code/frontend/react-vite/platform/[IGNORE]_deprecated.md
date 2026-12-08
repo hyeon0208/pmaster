@@ -1,9 +1,12 @@
 # Platform Ignore
+<!-- updated: 2026-12-08 -->
 
-feature에서 외부 SDK를 직접 호출하지 않는다.
+Languages: English | [한국어](%5BIGNORE%5D_deprecated.ko.md)
+
+Do not call an outside SDK directly from a feature.
 
 ```ts
 window.navigator.share({ url })
 ```
 
-platform adapter가 지원 여부와 실패를 한 곳에서 처리한다.
+The platform adapter handles support detection and failures in one place.
