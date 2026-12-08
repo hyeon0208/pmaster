@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-05 -->
+<!-- updated: 2026-12-08 -->
 
 A project template and workflow for building services with AI coding agents, where mechanical checks and separate judges replace most human approval steps.
 
@@ -38,6 +38,7 @@ Where a person is asked (the full table is in the `pmx-run` skill):
 
 ```sh
 git clone https://github.com/hyeon0208/pmaster.git && cd pmaster
+git config core.hooksPath .githooks
 scripts/doctor
 scripts/pmx-init
 ```

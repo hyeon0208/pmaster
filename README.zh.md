@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-05 -->
+<!-- updated: 2026-12-08 -->
 
 用 AI 编码代理构建服务的项目模板和工作方式。大部分人工审批由机器检查和独立的评审代替。
 
@@ -38,6 +38,7 @@ flowchart LR
 
 ```sh
 git clone https://github.com/hyeon0208/pmaster.git && cd pmaster
+git config core.hooksPath .githooks
 scripts/doctor
 scripts/pmx-init
 ```

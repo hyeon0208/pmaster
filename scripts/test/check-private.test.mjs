@@ -36,6 +36,10 @@ test("a macOS, Linux or home work-folder path in a tracked file fails with file:
   }
 });
 
+test("a file:// URL to a home folder fails", () => {
+  assert.equal(run(repo({ "a.md": "open file://" + mac + "\n" })).status, 1);
+});
+
 test("names in .pmaster/private-names.txt are matched case-insensitively; blank and # lines are ignored", () => {
   const files = { "a.md": "made for SecretProject\n", ".pmaster/private-names.txt": "# my names\n\nsecretproject\n" };
   const dir = repo({ "a.md": files["a.md"] }, { ".pmaster/private-names.txt": files[".pmaster/private-names.txt"] });

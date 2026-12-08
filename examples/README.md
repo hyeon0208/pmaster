@@ -17,5 +17,5 @@ scripts/verify --all --root examples/example-domain
 What to look at:
 
 1. `examples/example-domain/product/features/example-domain/acceptance.json`: the criteria, each with the command that proves it.
-2. `git log --oneline -- examples/example-domain`: criteria and failing tests are committed before the implementation, the order verify checks.
+2. `examples/example-domain/product/features/example-domain/progress.md`: the record of the run, in the order verify expects (criteria and failing tests first, then the implementation).
 3. The last lines of the verify output and the evidence folder it names: which checks ran and why the verdict is VERIFIED.

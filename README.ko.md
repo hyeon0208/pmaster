@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-05 -->
+<!-- updated: 2026-12-08 -->
 
 AI 코딩 agent로 서비스를 만드는 프로젝트 템플릿이자 작업 방식이다. 사람이 하던 승인 대부분을 기계 검사와 별도의 판정자가 대신한다.
 
@@ -38,6 +38,7 @@ flowchart LR
 
 ```sh
 git clone https://github.com/hyeon0208/pmaster.git && cd pmaster
+git config core.hooksPath .githooks
 scripts/doctor
 scripts/pmx-init
 ```

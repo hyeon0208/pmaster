@@ -10,5 +10,5 @@ First public release. Earlier `v0.1.x` tags belong to the old template and are n
 - Self-correct: repeated failures and rules a person states become a check or a guidance line through `pmx-correct` and `scripts/prove-check` (#4, #5).
 - `pmx-init`: wizard and installer for new projects, with the chosen stacks and skills only (#6).
 - `pmx-adopt`: connect pmaster to an existing project without changing its code (#7).
-- Fewer interventions: land on `main` through pull requests (`mainLanding: pr`), CI wait in `pmx-run` (#8, #9).
+- Fewer interventions: land on `main` through pull requests (`mainLanding: pr`, experimental), CI wait in `pmx-run` (#8). Pull request titles from the work commit, and a `pmx-plan` rule that every new criterion fails before the fix (#9).
 - Documents: README and how-it-works in English, Korean and Chinese; `check-docs` compares code blocks, links and tables per section; rule files (`AGENTS.md`) in English; `check-private` keeps personal paths out of tracked files.

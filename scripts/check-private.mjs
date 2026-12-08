@@ -7,8 +7,8 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const root = path.resolve(process.argv[2] ?? ".");
-// A home path starts the path (not "src/pages/home/x") and names a real folder (not "<name>").
-const PATHS = [/(^|[^\w.\/-])\/(Users|home)\/[\w.-]+/, /~\/work\b/];
+// A home path starts the path or follows file:// (not "src/pages/home/x") and names a real folder (not "<name>").
+const PATHS = [/(^|[^\w.\/-]|file:\/\/)\/(Users|home)\/[\w.-]+/, /~\/work\b/];
 const namesFile = path.join(root, ".pmaster", "private-names.txt");
 const names = existsSync(namesFile)
   ? readFileSync(namesFile, "utf8").split("\n").map((l) => l.trim().toLowerCase()).filter((l) => l && !l.startsWith("#"))

@@ -10,7 +10,7 @@ git config core.hooksPath .githooks
 scripts/doctor
 ```
 
-`scripts/doctor` lists the tools you need (git, node, java, docker, gh, gitleaks, and Playwright for screen work).
+`scripts/doctor` lists the tools you need (git, claude, node, java, docker, gh, gitleaks, and Playwright for screen work).
 
 ## Making a change
 
@@ -26,7 +26,7 @@ scripts/doctor
    scripts/verify --all --root examples/example-domain
    ```
 
-4. Open a pull request to `main`. CI runs `scripts/verify` and a secret scan; both must pass.
+4. Open a pull request to `main`. CI runs the private path check, `scripts/verify` (also for `examples/example-domain` and projects made by `pmx-init`), `scripts/audit-run` and a secret scan; all must pass.
 
 ## Protected paths
 
