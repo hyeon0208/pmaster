@@ -59,6 +59,9 @@ jobs:
           (cd examples/example-domain/frontend && npm ci) # pmx-init: pmaster-only
           (cd templates/frontend/nextjs && npm ci) # pmx-init: pmaster-only
 
+      - name: Check private paths # pmx-init: pmaster-only
+        run: node scripts/check-private.mjs
+
       - name: Verify project
         run: scripts/verify --all
 

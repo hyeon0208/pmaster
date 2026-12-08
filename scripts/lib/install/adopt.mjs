@@ -144,16 +144,16 @@ export function analyze(target) {
 // the existing code above the reference (Q5).
 function agentsBlock(src, a) {
   const drop = ["Project Initialization", ...(a.design === "none" ? ["Design Synchronization"] : [])];
-  let t = dropSections(read(src, "AGENTS.md"), drop).split("\n").filter((l) => !l.includes("CODEOWNERS는 guard 보호 목록과 같다")).join("\n");
+  let t = dropSections(read(src, "AGENTS.md"), drop).split("\n").filter((l) => !l.includes("CODEOWNERS matches the guard")).join("\n");
   const swaps = [
-    ["해당 구현 레퍼런스, 기존 코드 순서다", "기존 코드, 그것을 가리키는 구현 레퍼런스 순서다"],
-    ["레퍼런스가 컨벤션과 코드 스타일의 원본이다.", "이 프로젝트의 레퍼런스는 기존 코드를 가리킨다. 레퍼런스와 기존 코드가 다르면 기존 코드가 맞고 레퍼런스를 고친다."],
+    ["the matching implementation reference, then the existing code", "the existing code, then the implementation reference that points at it"],
+    ["The reference is the source of conventions and code style.", "This project's reference points at the existing code. When the reference and the existing code differ, the existing code is right; fix the reference."],
   ];
   for (const [from, to] of swaps) {
     if (!t.includes(from)) throw new Error(`pmaster AGENTS.md no longer has "${from}"; update adopt.mjs agentsBlock`);
     t = t.replace(from, to);
   }
-  t = t.replace(/^# .*$/m, "## pmaster 작업 규칙").replace(/^## (?!pmaster 작업 규칙$)/gm, "### ").trim();
+  t = t.replace(/^# .*$/m, "## pmaster rules").replace(/^## (?!pmaster rules$)/gm, "### ").trim();
   return `${MD_BEGIN}\n${t}\n${MD_END}\n`;
 }
 

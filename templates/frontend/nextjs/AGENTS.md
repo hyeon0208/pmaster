@@ -2,29 +2,29 @@
 
 ## Scope
 
-이 패키지는 Next.js(App Router), TypeScript 프론트엔드다. **실험적 스택**이다: 실제 프로젝트에 써 보기 전까지 공개 v1 정식 지원 범위에 넣지 않는다. 첫 버전은 프론트 전용이며 Spring 등 별도 API를 부른다.
+This package is a Next.js (App Router) and TypeScript frontend. It is an **experimental stack**: it stays out of the supported public v1 scope until it has been used in a real project. The first version is frontend only and calls a separate API such as Spring.
 
 ## Required Reading
 
-UI 변경 전 `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`, `../design/<service-slug>.pen`의 관련 화면과 Notes, 그리고 저장소 루트의 `docs/reference-code/frontend/nextjs/**/[CONTEXT]_guidelines.md`를 읽는다. Next.js API는 아래 블록대로 설치된 버전의 문서를 먼저 확인한다.
+Before a UI change, read `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`, the design page in `../design/<feature>/` and `docs/reference-code/frontend/nextjs/**/[CONTEXT]_guidelines.md` at the repository root. For Next.js APIs, first check the docs of the installed version as the block below says.
 
 ## Architecture
 
-층은 `app -> features -> platform -> shared`다. `src/app`의 라우트 파일이 react-vite의 pages 층을 맡는다(`src/pages`는 Next.js Pages Router 예약 이름이라 쓰지 않는다). 데이터 조회는 Server Component에서 하고, API 호출과 오류 정규화는 `src/shared/api`에 둔다.
+The layers are `app -> features -> platform -> shared`. Route files in `src/app` take the role of the react-vite pages layer (`src/pages` is not used: Next.js reserves it for the Pages Router). Fetch data in Server Components, and keep API calls and error normalization in `src/shared/api`.
 
 ## Enforced Rules
 
-| 규칙 | 강제 수단 | 위치 |
+| Rule | Enforced by | Where |
 |---|---|---|
-| 의존 방향 `app -> features -> platform -> shared`, 다른 feature는 `index.ts`로만 import | `boundaries/dependencies`, `npm run lint` | `eslint.rules.js` |
-| TODO·FIXME 주석을 남기지 않는다 | `no-warning-comments`, `npm run lint` | `eslint.rules.js` |
-| API 타입은 `backend/openapi.json`에서 생성한 것과 같아야 한다 | `npm run check:api` | `src/shared/api/schema.d.ts` |
+| Dependency direction `app -> features -> platform -> shared`; another feature is imported only through its `index.ts` | `boundaries/dependencies`, `npm run lint` | `eslint.rules.js` |
+| No TODO or FIXME comments | `no-warning-comments`, `npm run lint` | `eslint.rules.js` |
+| API types match the ones generated from `backend/openapi.json` | `npm run check:api` | `src/shared/api/schema.d.ts` |
 
-규칙 테스트는 `eslint-rules.test.ts`가 `eslint-fixtures/`로 확인한다.
+`eslint-rules.test.ts` tests the rules against `eslint-fixtures/`.
 
 ## Verification
 
-관련 테스트와 `npm run check`를 실행한다. async Server Component는 Vitest로 테스트하지 않으므로(Next.js 테스트 가이드) 얇은 loader로 두고, 표시 컴포넌트와 API 함수를 테스트한다.
+Run the related tests and `npm run check`. Async Server Components are not tested with Vitest (Next.js testing guide), so keep them as thin loaders and test the display components and API functions.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

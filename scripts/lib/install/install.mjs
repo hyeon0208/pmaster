@@ -12,7 +12,7 @@ export const DOCS = path.join(import.meta.dirname, "docs");
 
 const REQUIRED_SKILLS = ["pmx-run", "verify", "pmx-correct", "pmx-plan"];
 // pmaster-only parts: they need the whole pmaster clone (templates/, every stack), so a new project never gets them.
-export const PMASTER_ONLY = [/^scripts\/test\//, /^scripts\/pmx-init$/, /^scripts\/lib\/install\//];
+export const PMASTER_ONLY = [/^scripts\/test\//, /^scripts\/pmx-init$/, /^scripts\/lib\/install\//, /^scripts\/check-private\.mjs$/];
 
 export function skillsFor(a) {
   const s = [...REQUIRED_SKILLS];
@@ -146,7 +146,7 @@ function transform(to, text, a, skills) {
   if (to === "AGENTS.md") {
     const drop = ["Project Initialization"];
     if (a.design === "none") drop.push("Design Synchronization");
-    text = dropSections(text, drop).split("\n").filter((l) => !l.includes("CODEOWNERS는 guard 보호 목록과 같다")).join("\n");
+    text = dropSections(text, drop).split("\n").filter((l) => !l.includes("CODEOWNERS matches the guard")).join("\n");
   }
   if (to === "SKILLS.md") text = skillsTable(text, skills);
   if (to === ".gitignore") {

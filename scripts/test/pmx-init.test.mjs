@@ -88,7 +88,7 @@ test("criterion 3: only the chosen stack, nothing pmaster-only, no template name
     for (const gone of ["docs/project/", "examples/", "templates/", "intent/", "scripts/test/", "scripts/lib/install/", ".pmaster/"]) {
       assert.ok(!paths.some((p) => p.startsWith(gone)), `${gone} in ${a.name}`);
     }
-    for (const gone of ["scripts/pmx-init", "design/app.pen", "LICENSE", "README.ko.md", "README.zh.md", ".claude/skills/pmx-start/SKILL.md"]) {
+    for (const gone of ["scripts/pmx-init", "scripts/check-private.mjs", "design/app.pen", "LICENSE", "README.ko.md", "README.zh.md", ".claude/skills/pmx-start/SKILL.md"]) {
       assert.ok(!files.has(gone), gone);
     }
     for (const [p, { data }] of files) {
@@ -124,6 +124,10 @@ test("criterion 3: only the chosen stack, nothing pmaster-only, no template name
   assert.deepEqual(JSON.parse(text(v, "workflow.config.json")).stack, { frontend: "nextjs" });
   assert.ok(!("mainAutoCommit" in JSON.parse(text(v, "workflow.config.json"))));
   assert.doesNotMatch(text(v, "AGENTS.md"), /## Design Synchronization|## Project Initialization/);
+  // oss-docs: rule files ship in English whatever docsLanguage is (configuration.md), and the pmaster-only row is gone.
+  for (const f of ["AGENTS.md", "backend/AGENTS.md", "frontend/AGENTS.md"]) assert.doesNotMatch(text(d, f), /[\uac00-\ud7a3]/, f);
+  assert.doesNotMatch(text(v, "frontend/AGENTS.md"), /[\uac00-\ud7a3]/);
+  assert.doesNotMatch(text(d, "AGENTS.md"), /CODEOWNERS matches the guard/);
   assert.doesNotMatch(text(v, "SKILLS.md"), /be-feat|design-sync|infra-check/);
   assert.doesNotMatch(text(v, ".gitignore"), /examples\/|skills\/be-feat/);
   assert.doesNotMatch(text(v, ".github/CODEOWNERS"), /architecture/);

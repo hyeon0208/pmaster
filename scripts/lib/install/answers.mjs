@@ -71,7 +71,7 @@ const REL = (v) => typeof v === "string" && v !== "" && !v.startsWith("/") && !/
 // new projects keep the local fast-forward; the key can be added to workflow.config.json by hand).
 const MAIN_LANDING = {
   key: "mainLanding", label: "How main moves", kind: "choice", fallback: () => "local", when: (a) => a.branchStrategy === "main",
-  options: [{ value: "local", label: "local (scripts/land moves main)" }, { value: "pr", label: "pr (pull request to main, a person merges)" }],
+  options: [{ value: "local", label: "local (scripts/land moves main)" }, { value: "pr", label: "pr (experimental: pull request to main, a person merges)" }],
 };
 const ADOPT_QUESTIONS = QUESTIONS.filter((q) => q.key !== "kotlinPackage").flatMap((q) =>
   q.key === "backend" || q.key === "frontend" ? [{ key: q.key, label: `${q.label} (name from the build files, or none)`, kind: "text", check: (v) => STACK.test(v) }]
