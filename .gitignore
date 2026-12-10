@@ -28,6 +28,8 @@ infra/**/*.tfstate
 infra/**/*.tfstate.*
 infra/**/*.tfvars
 !infra/**/*.tfvars.example
+# Per-environment values without secrets are tracked (secrets are referenced by ID).
+!infra/environments/*/terraform.tfvars
 
 # verify evidence and state, at the repo root and in --root projects
 .pmaster/

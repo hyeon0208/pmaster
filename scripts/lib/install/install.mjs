@@ -53,6 +53,7 @@ function mapPath(f, a) {
     if (under(f, "docs/reference-code/frontend/nextjs")) return f;
   }
   if (a.design === "ai" && (f === "design/AGENTS.md" || f === "design/CLAUDE.md")) return f;
+  if (a.backend !== "none" && (f === "compose.yaml" || f === "compose.override.yaml")) return f;
   if (a.infra === "terraform" && under(f, "infra")) return f;
   if (a.infra === "terraform" && a.backend !== "none" && f === ".github/workflows/backend-terraform-deploy.yml.template") return f;
   return null;
@@ -91,6 +92,21 @@ export function stripCiMarkers(text, a) {
     while (out.length && out.at(-1).trim() === "" && i + 1 < lines.length && lines[i + 1].trim() === "") out.pop();
   }
   return out.join("\n");
+}
+
+// compose files: a service key line marked `# pmx-init: frontend` keeps its block only when there is a frontend.
+export function stripComposeMarkers(text, a) {
+  const lines = text.split("\n");
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(\s*)(\S.*?)\s*# pmx-init: frontend\s*$/.exec(lines[i]);
+    if (!m) { out.push(lines[i]); continue; }
+    if (a.frontend !== "none") { out.push(`${m[1]}${m[2]}`); continue; }
+    while (i + 1 < lines.length && (!lines[i + 1].trim() || lines[i + 1].length - lines[i + 1].trimStart().length > m[1].length)) i++;
+    while (out.length && !out.at(-1).trim()) out.pop();
+    if (i + 1 < lines.length) out.push("");
+  }
+  return out.join("\n").replace(/\n*$/, "\n");
 }
 
 // Template lines may end with `<!-- if:<cond> -->`; kept only when the condition holds, marker removed.
@@ -143,7 +159,7 @@ function rename(text, a) {
   // Without a backend, docs still show package examples: use the default package for the name.
   t = t.replaceAll("com.example.app", a.kotlinPackage ?? defaultPackage(a.name));
   const db = dbName(a.name);
-  return t.replaceAll("localhost:5432/app", `localhost:5432/${db}`).replaceAll("jdbc:h2:mem:app;", `jdbc:h2:mem:${db};`);
+  return t.replaceAll("localhost:5432/app", `localhost:5432/${db}`).replaceAll("db:5432/app", `db:5432/${db}`).replace(/^(\s*POSTGRES_DB: )app$/m, `$1${db}`).replaceAll("jdbc:h2:mem:app;", `jdbc:h2:mem:${db};`);
 }
 
 function transform(to, text, a, skills) {
@@ -162,6 +178,7 @@ function transform(to, text, a, skills) {
   }
   if (to === "product/README.md") text = text.split("\n").filter((l) => !l.includes("examples/")).join("\n");
   if (/^docs\/reference-code\/frontend\/nextjs\/\[CONTEXT\]_guidelines(\.ko)?\.md$/.test(to)) text = text.replaceAll("`templates/frontend/nextjs/`", "`frontend/`");
+  if (to === "compose.yaml" || to === "compose.override.yaml") text = stripComposeMarkers(text, a);
   if (to === "package.json") text = rootPackage(text);
   if (to === "frontend/package.json") {
     const p = JSON.parse(text);
