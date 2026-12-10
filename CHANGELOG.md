@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Reference guides (`docs/reference-code/`) in English, with the Korean text kept as `*.ko.md` behind a language link. Scripts read the English labels `Baseline`, `Example` and `Not followed` as well as the Korean ones; `check-docs` compares each `.ko.md` with its English base.
+- Docker compose: projects with a backend get `compose.yaml` (deploy-safe: database, backend, frontend) and `compose.override.yaml` (dev only: source mounts, debug port, `.env.example` values). `docker compose up` starts everything; `scripts/compose-deploy` runs `compose.yaml` only and needs `.env`. `scripts/dev-up` uses compose when `compose.yaml` exists. Without Docker the app launch is skipped and reported; `scripts/verify` does not need Docker.
+- Terraform: `infra/modules/app/` and `infra/environments/<dev|prod>/` with identical `.tf` files; environments differ only in `terraform.tfvars` and `backend.hcl` (remote state per environment). Secrets are referenced by secret store ID.
 
 ## v1.0.0
 

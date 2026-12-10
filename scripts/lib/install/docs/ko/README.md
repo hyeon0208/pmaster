@@ -8,7 +8,7 @@ pmaster(`pmx-init`)로 만든 프로젝트다. 규칙은 `AGENTS.md`, 스킬은 
 scripts/doctor          # 필요한 도구 확인
 npm ci                  # 루트 스크립트(설정·문서 검사)
 (cd frontend && npm ci) <!-- if:frontend -->
-scripts/dev-up          # Docker Postgres와 백엔드 실행 <!-- if:backend -->
+scripts/dev-up          # docker compose up: DB·백엔드·프론트 실행(개발 설정) <!-- if:backend -->
 scripts/verify          # VERIFIED여야 완료
 ```
 

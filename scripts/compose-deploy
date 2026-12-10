@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Starts the deploy configuration on the machine it runs on: compose.yaml only, never compose.override.yaml (dev only).
+# Usage: scripts/compose-deploy [--root <path>]
+# Needs <root>/.env with the deploy values (keys in .env.example). Run by a person or the deploy pipeline, not an agent.
+set -eu
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+if [ "${1:-}" = "--root" ]; then ROOT="$(cd "${2:?--root needs a path}" && pwd)"; shift 2; fi
+[ $# -eq 0 ] || { echo "usage: scripts/compose-deploy [--root <path>]" >&2; exit 2; }
+[ -f "$ROOT/compose.yaml" ] || { echo "compose-deploy: no compose.yaml in $ROOT" >&2; exit 1; }
+[ -f "$ROOT/.env" ] || { echo "compose-deploy: $ROOT/.env is missing. Create it from .env.example with the deploy values." >&2; exit 1; }
+cd "$ROOT"
+exec docker compose -f compose.yaml up -d --build --wait

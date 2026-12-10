@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Starts Postgres in Docker and the backend (local profile) for manual and skill-driven checks.
+# Starts the app for manual and skill-driven checks. With <root>/compose.yaml: `docker compose up` (compose.yaml plus the
+# dev-only compose.override.yaml: database, backend and frontend). Without it: Postgres in Docker and the backend (local
+# profile) through Gradle.
 # Usage: scripts/dev-up [--root <path>] [--down] [--db-name]
 # Database name: the last path part of DATABASE_URL in <root>/.env.example (default app).
-# Ports: PGPORT (default 5432), APP_PORT (default 8080); a linked git worktree picks free ports from its path hash.
+# Ports: PGPORT (default 5432), APP_PORT (default 8080), with compose also WEB_PORT (3000), DEBUG_PORT (5005); a linked git worktree picks free ports from its path hash.
 # Logs, pid and chosen ports: <root>/.pmaster/state/dev-up/.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -35,10 +37,19 @@ if [ -n "$SUFFIX" ] && [ "$DOWN" -eq 0 ]; then
   start=$((20000 + 16#$SUFFIX % 20000))
   PGPORT="${PGPORT:-${SAVED_PGPORT:-$(pick "$start")}}"
   APP_PORT="${APP_PORT:-${SAVED_APP_PORT:-$(pick $((PGPORT + 1)))}}"
+  WEB_PORT="${WEB_PORT:-${SAVED_WEB_PORT:-$(pick $((APP_PORT + 1)))}}"
+  DEBUG_PORT="${DEBUG_PORT:-${SAVED_DEBUG_PORT:-$(pick $((WEB_PORT + 1)))}}"
 fi
 PGPORT="${PGPORT:-${SAVED_PGPORT:-5432}}"
 APP_PORT="${APP_PORT:-${SAVED_APP_PORT:-8080}}"
+WEB_PORT="${WEB_PORT:-${SAVED_WEB_PORT:-3000}}"
+DEBUG_PORT="${DEBUG_PORT:-${SAVED_DEBUG_PORT:-5005}}"
 NAME="pmx-$(basename "$ROOT")${SUFFIX:+-$SUFFIX}-pg"
+PROJECT="$(printf 'pmx-%s%s' "$(basename "$ROOT")" "${SUFFIX:+-$SUFFIX}" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9_\n-' '-')"
+COMPOSE=0
+# Only pmaster's compose.yaml (it names scripts/compose-deploy); a project's own compose file keeps the Gradle start.
+grep -q 'scripts/compose-deploy' "$ROOT/compose.yaml" 2> /dev/null && COMPOSE=1
+compose() { (cd "$ROOT" && PGPORT="$PGPORT" APP_PORT="$APP_PORT" WEB_PORT="$WEB_PORT" DEBUG_PORT="$DEBUG_PORT" docker compose -p "$PROJECT" "$@"); }
 
 stop_app() {
   if [ -f "$STATE/app.pid" ]; then
@@ -51,6 +62,15 @@ stop_app() {
   return 0
 }
 
+if [ "$DOWN" -eq 1 ] && [ "$COMPOSE" -eq 1 ]; then
+  if ! compose down > /dev/null 2>&1; then
+    echo "dev-up: docker compose down failed for $PROJECT. Is Docker running?" >&2
+    exit 1
+  fi
+  rm -f "$STATE/ports"
+  echo "dev-up: stopped compose project $PROJECT"
+  exit 0
+fi
 if [ "$DOWN" -eq 1 ]; then
   stop_app
   docker rm -f "$NAME" > /dev/null 2>&1
@@ -61,6 +81,26 @@ fi
 
 if ! docker info > /dev/null 2>&1; then
   echo "dev-up: Docker is not running. Start Docker, or run scripts/doctor." >&2
+  exit 1
+fi
+if [ "$COMPOSE" -eq 1 ]; then
+  ports="$PGPORT $APP_PORT $DEBUG_PORT"
+  grep -q '^  frontend:' "$ROOT/compose.yaml" && ports="$ports $WEB_PORT"
+  for p in $ports; do
+    if port_busy "$p" && ! compose ps -q 2> /dev/null | grep -q .; then
+      echo "dev-up: port $p is in use. Stop that service, run scripts/dev-up --down, or set PGPORT, APP_PORT, WEB_PORT, DEBUG_PORT." >&2
+      exit 1
+    fi
+  done
+  mkdir -p "$STATE"
+  printf 'SAVED_PGPORT=%s\nSAVED_APP_PORT=%s\nSAVED_WEB_PORT=%s\nSAVED_DEBUG_PORT=%s\n' "$PGPORT" "$APP_PORT" "$WEB_PORT" "$DEBUG_PORT" > "$STATE/ports"
+  if compose up -d --build --wait > "$STATE/app.log" 2>&1; then
+    echo "dev-up: compose project $PROJECT: backend http://localhost:$APP_PORT, frontend http://localhost:$WEB_PORT (if any), Postgres on $PGPORT, debug $DEBUG_PORT (log $STATE/app.log)"
+    exit 0
+  fi
+  echo "dev-up: docker compose up failed. Last log lines:" >&2
+  tail -20 "$STATE/app.log" >&2
+  compose logs --tail 20 >&2 2> /dev/null
   exit 1
 fi
 if ! docker ps --format '{{.Names}}' | grep -qx "$NAME" && port_busy "$PGPORT"; then

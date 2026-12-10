@@ -8,7 +8,7 @@ Made with pmaster (`pmx-init`). Rules: `AGENTS.md`. Skills: `SKILLS.md`.
 scripts/doctor          # tools this project needs
 npm ci                  # root scripts (config and docs checks)
 (cd frontend && npm ci) <!-- if:frontend -->
-scripts/dev-up          # Postgres in Docker and the backend <!-- if:backend -->
+scripts/dev-up          # docker compose up: database, backend and frontend (dev settings) <!-- if:backend -->
 scripts/verify          # VERIFIED means done
 ```
 
