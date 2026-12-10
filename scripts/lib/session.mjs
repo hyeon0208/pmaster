@@ -2,12 +2,13 @@
 // Parallel sessions (parallel-sessions). scripts/pmx-session:
 //   plan [--json] <task...>  rounds of tasks that may run at the same time, and why the others wait
 //   open <task>              worktree + branch from git.mergeInto, handoff file, claude in a new terminal session
-//   results                  the commit commands every opened session left, gathered in one place
+//   results                  the commit commands every opened session left, gathered in one place, and the merge
+//                            order that works from this folder
 // A terminal is one file in ./terminals/ (name, order, detect(env), open(ctx)); unknown terminals get the command.
 // claude starts with one argument, a short prompt pointing at the handoff file: the person's permission settings
 // apply as they are.
 import { spawnSync } from "node:child_process";
-import { accessSync, constants, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, constants, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gitConfig } from "./git-config.mjs";
@@ -17,7 +18,9 @@ const TASK = /^\s*- \[[ xX]\] (T-\d+)\b/;
 const SHARED = new Set(["TASKS.md", "CHANGELOG.md"]);
 const HANDOFF = ".pmaster/handoff.md";
 const RESULT = ".pmaster/session-result.md";
-const REGISTRY = ".pmaster/sessions.json";
+// One file per task: opens run at the same time never rewrite each other's record.
+const REGISTRY = ".pmaster/sessions";
+const ASIDE = ".pmaster/before-merge.patch";
 export const PROMPT = `Read ${HANDOFF} first and do the task it describes.`;
 
 const field = (line, key) => line.match(new RegExp(`->\\s*${key}:\\s*(.*?)\\s*(?:->|$)`))?.[1] ?? "";
@@ -154,17 +157,15 @@ function handoff(wt, task, branch, base, stack) {
 - Read first: ${docs.filter((d) => existsSync(path.join(wt, d))).join(", ")}
 
 Do the task with pmx-run. Put the task line above under "## In Progress" in TASKS.md (add it if it is missing).
-When it is done, save your final report, with the commands scripts/land printed, to ${RESULT}: the session that
-opened this one collects it. Do not open more sessions for this task.
+When it is done, save your final report, with the commit commands scripts/land printed, to ${RESULT}: the session that
+opened this one collects it and prints the merge order (land's merge command does not work from this folder).
+Do not open more sessions for this task.
 `;
 }
 
 function register(root, entry) {
-  const file = path.join(root, REGISTRY);
-  let list = [];
-  try { list = JSON.parse(readFileSync(file, "utf8")); } catch { /* first one */ }
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify([...list.filter((e) => e.id !== entry.id), entry], null, 2)}\n`);
+  mkdirSync(path.join(root, REGISTRY), { recursive: true });
+  writeFileSync(path.join(root, REGISTRY, `${entry.id}.json`), `${JSON.stringify(entry, null, 2)}\n`);
 }
 
 async function open(root, id, env) {
@@ -176,6 +177,7 @@ async function open(root, id, env) {
   const branch = `feat/${id}${task.feature ? `-${task.feature}` : ""}`;
   const wt = path.join(path.dirname(root), `${path.basename(root)}-${id}`);
   if (existsSync(wt)) return fail(`${wt} already exists`);
+  const from = git(root, "rev-parse", base).stdout.trim();
   const add = git(root, "worktree", "add", "-q", "-b", branch, wt, base);
   if (add.status !== 0) return fail(`git worktree add failed: ${add.stderr.trim()}`);
   console.log(`${id}: worktree ${wt} (branch ${branch}, from ${base})`);
@@ -206,23 +208,84 @@ async function open(root, id, env) {
     if (res.ok) console.log(`${id}: opened in ${terminal.name}${res.note ? ` (${res.note})` : ""}`);
     else { tell(`${terminal.name} could not open it: ${res.error}`); code = 1; }
   }
-  register(root, { id, worktree: wt, branch, terminal: terminal?.name ?? null, opened: new Date().toISOString() });
+  register(root, { id, worktree: wt, branch, from, terminal: terminal?.name ?? null, opened: new Date().toISOString() });
   return code;
 }
 
 // ids: only these tasks. A session whose worktree was removed (merged and cleaned up) is left out.
 function results(root, ids) {
-  let list = [];
-  try { list = JSON.parse(readFileSync(path.join(root, REGISTRY), "utf8")); } catch { /* none */ }
-  list = list.filter((e) => (!ids.length || ids.includes(e.id)) && existsSync(e.worktree));
+  const dir = path.join(root, REGISTRY);
+  let list = existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith(".json")).flatMap((n) => {
+    try { return [JSON.parse(readFileSync(path.join(dir, n), "utf8"))]; } catch { return []; }
+  }) : [];
+  list = list.filter((e) => (!ids.length || ids.includes(e.id)) && existsSync(e.worktree))
+    .sort((a, b) => (ids.length ? ids.indexOf(a.id) - ids.indexOf(b.id) : a.opened.localeCompare(b.opened)));
   if (!list.length) { console.log("No open sessions from here."); return 0; }
+  const g = gitConfig(readConfig(root));
+  const done = [];
   for (const e of list) {
     const file = path.join(e.worktree, RESULT);
-    console.log(existsSync(file)
-      ? `## ${e.id} (${e.worktree})\n\n${readFileSync(file, "utf8").trim()}\n`
-      : `## ${e.id}: in progress (no ${RESULT} in ${e.worktree} yet)\n`);
+    if (!existsSync(file)) { console.log(`## ${e.id}: in progress (no ${RESULT} in ${e.worktree} yet)\n`); continue; }
+    // land's merge command (git switch <base> && git merge --ff-only) fails in a session folder, where <base> is
+    // checked out elsewhere, and for every branch after the first: the merge order below replaces it.
+    const report = readFileSync(file, "utf8").trim().split("\n").filter((l) => g.needPR || !/git merge --ff-only/.test(l));
+    if (/^\s*Then:\s*$/.test(report.at(-1))) report.pop();
+    console.log(`## ${e.id} (${e.worktree})\n\n${report.join("\n")}\n`);
+    done.push(e);
   }
+  if (!g.needPR && done.length) console.log(mergeOrder(root, g.mergeInto, done).join("\n"));
   return 0;
+}
+
+// Commands (4 spaces) run here one after another; a line of 6 spaces is how to go on when the one above stops.
+// Safe to run again partway: merged branches are skipped and changes set aside earlier are never overwritten.
+function mergeOrder(root, base, done) {
+  const out = [`Merge order (run these in ${root}, one after another, not the merge commands of the reports):`];
+  let n = 0;
+  const step = (text) => out.push(`${++n}. ${text}`);
+  const cmd = (c) => out.push(`    ${c}`);
+  const ok = (...a) => git(root, ...a).status === 0;
+  const push = git(root, "remote").stdout.trim() ? ` && git push origin ${base}` : "";
+  const tasks = done.map((e) => {
+    const commits = e.from ? Number(git(root, "rev-list", "--count", `${e.from}..${e.branch}`).stdout.trim() || 0) : 1;
+    return { e, commits, merged: commits > 0 && ok("merge-base", "--is-ancestor", e.branch, base) };
+  });
+  for (const t of tasks.filter((x) => x.merged)) out.push(`${t.e.id}: already in ${base}.`);
+  const pending = tasks.filter((x) => !x.merged);
+  // Uncommitted changes here (TASKS.md with the tasks just written) stop the merge. Saved to a file, not the stash
+  // every worktree shares.
+  const aside = existsSync(path.join(root, ASIDE));
+  const changed = git(root, "diff", "--name-only", "--diff-filter=M", "HEAD").stdout.split("\n").filter(Boolean);
+  const files = changed.map(shq).join(" ");
+  if (pending.length) {
+    if (git(root, "branch", "--show-current").stdout.trim() !== base) { step(`Switch this folder to ${base}:`); cmd(`git switch ${base}`); }
+    if (changed.length && !aside) {
+      step(`Set aside the changes not committed here (${changed.join(", ")}): they stop the merge.`);
+      cmd(`git diff HEAD -- ${files} > ${ASIDE} && git checkout HEAD -- ${files}`);
+    } else if (changed.length) {
+      out.push(`   ${changed.join(", ")} changed again here after ${ASIDE} was saved: commit or set those aside yourself first.`);
+    }
+  }
+  let moved = false;
+  for (const { e, commits } of pending) {
+    const wt = shq(e.worktree);
+    step(`${e.id} (${e.branch}):`);
+    if (!commits) out.push(`   Nothing is committed on it yet: run its commit commands above in ${wt} first.`);
+    if (moved || !ok("merge-base", "--is-ancestor", base, e.branch)) {
+      out.push(`   ${base} has moved: put the branch on top of it in its folder and verify again.`);
+      cmd(`git -C ${wt} rebase ${base}`);
+      out.push("   If the rebase stops on TASKS.md (both tasks added a line), keep both sides' lines, then:");
+      out.push(`      git -C ${wt} add TASKS.md && git -C ${wt} -c core.editor=true rebase --continue`);
+      cmd(`(cd ${wt} && scripts/verify)`);
+    }
+    cmd(`git merge --ff-only ${shq(e.branch)}${push}`);
+    moved = true;
+  }
+  if (aside || (pending.length && changed.length)) {
+    step("Bring back the changes set aside (keep both sides' lines if it reports a conflict), then delete the merged tasks' lines still under Planned in TASKS.md:");
+    cmd(`git apply --3way ${ASIDE} && git reset -q && rm ${ASIDE}`);
+  }
+  return out;
 }
 
 function fail(msg) { console.error(`pmx-session: ${msg}`); return 1; }
@@ -257,4 +320,8 @@ async function main(argv) {
   return fail("usage: pmx-session plan [--json] <task...> | open <task> | results [task...]  [--root <path>]");
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = await main(process.argv.slice(2));
+// realpath on both sides: reached through a symbolic link, argv[1] keeps the link while import.meta.url does not.
+const isMain = () => {
+  try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; }
+};
+if (process.argv[1] && isMain()) process.exitCode = await main(process.argv.slice(2));

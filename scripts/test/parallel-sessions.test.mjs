@@ -4,8 +4,8 @@
 // ~/.local/bin is never used.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -273,6 +273,118 @@ test("results: commit commands from every opened session, gathered in one place"
   assert.doesNotMatch(f.run(["results", "T-010"]).stdout, /T-012/);
   f.git("worktree", "remove", "--force", path.join(f.base, "my app-T-012"));
   assert.doesNotMatch(f.run(["results"]).stdout, /T-012/);
+});
+
+// What a session does in fast mode with git.autoCommit false: work in its folder, move its own task line to Completed,
+// the person commits there, and the report holds what scripts/land printed (its merge command included).
+function finishSession(f, id, branch, file) {
+  const wt = path.join(f.base, `my app-${id}`);
+  const g = (...a) => {
+    const r = spawnSync("git", a, { cwd: wt, env: f.env, encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  mkdirSync(path.dirname(path.join(wt, file)), { recursive: true });
+  writeFileSync(path.join(wt, file), `${id}\n`);
+  const tasks = readFileSync(path.join(wt, "TASKS.md"), "utf8").split("\n");
+  const line = tasks.find((l) => l.includes(`${id} `));
+  writeFileSync(path.join(wt, "TASKS.md"), `${tasks.filter((l) => l !== line).join("\n").trimEnd()}\n${line.replace("[ ]", "[x]")}\n`);
+  g("add", "-A");
+  g("commit", "-q", "-m", `feat: ${id}`);
+  writeFileSync(path.join(wt, ".pmaster", "session-result.md"),
+    `land: verified.\n  git add -A && git commit -m 'feat: ${id}'\nThen:\n  git switch main && git merge --ff-only '${branch}'\n`);
+  return wt;
+}
+
+test("results (fast mode, two tasks): the merge order it prints works from the original folder, TASKS.md changes kept", () => {
+  const f = fixture();
+  mkdirSync(path.join(f.root, "scripts"));
+  writeFileSync(path.join(f.root, "scripts", "verify"), "#!/bin/sh\necho VERIFIED\n");
+  chmodSync(path.join(f.root, "scripts", "verify"), 0o755);
+  f.git("add", "scripts/verify");
+  f.git("commit", "-q", "-m", "verify");
+  assert.equal(f.run(["open", "T-010"]).status, 0);
+  assert.equal(f.run(["open", "T-012"]).status, 0);
+  // The person's TASKS.md here is not committed: a task of a later round was written.
+  const later = "- [ ] T-030 [docs] Later -> verify: x -> feature: later -> commit: c";
+  writeFileSync(path.join(f.root, "TASKS.md"), readFileSync(path.join(f.root, "TASKS.md"), "utf8").replace("\n## In Progress", `${later}\n\n## In Progress`));
+  const wt10 = path.join(f.base, "my app-T-010");
+  const wt12 = path.join(f.base, "my app-T-012");
+  // T-010 has its report but nothing is committed yet: the guide says to commit there first.
+  writeFileSync(path.join(wt10, ".pmaster", "session-result.md"), "git commit -m 'feat(be): orders API'\n");
+  assert.match(f.run(["results"]).stdout, /T-010 \(feat\/T-010-orders\):\n[^\n]*Nothing is committed/);
+  finishSession(f, "T-010", "feat/T-010-orders", "backend/orders/api.txt");
+  finishSession(f, "T-012", "feat/T-012-profile", "frontend/src/profile/page.txt");
+
+  const r = f.run(["results"]);
+  assert.equal(r.status, 0, r.stderr);
+  // land's merge command fails in a session folder (main is checked out here) and for the second branch: not shown.
+  assert.doesNotMatch(r.stdout, /git switch main && git merge/);
+  const lines = r.stdout.split("\n");
+  const at = lines.findIndex((l) => /^Merge order/.test(l));
+  assert.ok(at >= 0, r.stdout);
+  const sh = (cmd) => spawnSync("/bin/sh", ["-c", cmd], { cwd: f.root, env: f.env, encoding: "utf8" });
+  let stopped = 0;
+  for (let i = at + 1; i < lines.length; i++) {
+    if (!/^ {4}\S/.test(lines[i])) continue;
+    const res = sh(lines[i]);
+    if (res.status === 0 && /> \.pmaster\/before-merge\.patch/.test(lines[i])) {
+      // Stopped right after setting TASKS.md aside and asked again: the saved changes are neither overwritten nor forgotten.
+      const again = f.run(["results"]).stdout;
+      assert.doesNotMatch(again, /> \.pmaster\/before-merge\.patch/);
+      assert.match(again, /git apply --3way \.pmaster\/before-merge\.patch/);
+    }
+    if (res.status === 0) continue;
+    // A stopped rebase: the guide's next lines (6 spaces) say how to go on after keeping both tasks' lines.
+    assert.match(lines[i], /rebase/, `${lines[i]}\n${res.stdout}${res.stderr}`);
+    stopped++;
+    const wt = [wt10, wt12].find((w) => lines[i].includes(w));
+    const file = path.join(wt, "TASKS.md");
+    writeFileSync(file, readFileSync(file, "utf8").split("\n").filter((l) => !/^(<<<<<<<|=======|>>>>>>>)/.test(l)).join("\n"));
+    const fix = lines.slice(i + 1).filter((l) => /^ {6}\S/.test(l));
+    assert.ok(fix.length, `no way on after the rebase stopped:\n${r.stdout}`);
+    for (const c of fix) assert.equal(sh(c).status, 0, c);
+  }
+  assert.equal(stopped, 1, "both sessions added their line at the end of TASKS.md: the second rebase stops there");
+  const log = f.git("log", "--format=%s", "main");
+  assert.match(log, /feat: T-010/);
+  assert.match(log, /feat: T-012/);
+  const tasks = readFileSync(path.join(f.root, "TASKS.md"), "utf8");
+  assert.ok(tasks.includes(later), "the uncommitted TASKS.md line is back");
+  assert.match(tasks, /- \[x\] T-010/);
+  assert.match(tasks, /- \[x\] T-012/);
+  assert.doesNotMatch(tasks, /^(<<<<<<<|>>>>>>>)/m);
+  assert.equal(f.git("stash", "list"), "", "the shared stash is not used");
+  // Asked again when all is merged: nothing left to run.
+  const after = f.run(["results"]).stdout;
+  assert.match(after, /T-010: already in main/);
+  assert.match(after, /T-012: already in main/);
+  assert.doesNotMatch(after, /git merge --ff-only|Nothing is committed|git apply/);
+});
+
+test("pmx-session runs when reached through a symbolic link", () => {
+  const f = fixture();
+  const link = path.join(f.base, "linked-scripts");
+  symlinkSync(path.join(repo, "scripts"), link);
+  const r = spawnSync(path.join(link, "pmx-session"), ["plan", "T-012", "T-013"], { cwd: f.root, env: f.env, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Round 1/);
+});
+
+test("open run at the same time: every session is listed, and one open never rewrites another's record", async () => {
+  const f = fixture();
+  assert.equal(f.run(["open", "T-012"]).status, 0);
+  const snap = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
+    .map((e) => path.join(e.parentPath, e.name)).map((p) => [p, readFileSync(p, "utf8")]);
+  const before = snap(path.join(f.root, ".pmaster"));
+  assert.ok(before.length, "open leaves a record");
+  const ids = ["T-013", "T-014", "T-020", "T-021", "T-022"];
+  const codes = await Promise.all(ids.map((id) => new Promise((done) => {
+    spawn(CLI, ["open", id], { cwd: f.root, env: f.env, stdio: "ignore" }).on("exit", done);
+  })));
+  assert.deepEqual(codes, ids.map(() => 0));
+  for (const [p, text] of before) assert.equal(readFileSync(p, "utf8"), text, `${p} was rewritten`);
+  const out = f.run(["results"]).stdout;
+  for (const id of ["T-012", ...ids]) assert.match(out, new RegExp(`${id}: in progress`));
 });
 
 test("criterion 4: the schema accepts the sessions block and rejects unknown keys in it", () => {
