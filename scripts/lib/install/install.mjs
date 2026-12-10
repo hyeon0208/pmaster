@@ -5,14 +5,14 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { codeownersText } from "../guard.mjs";
-import { dbName, defaultPackage } from "./answers.mjs";
+import { dbName, defaultPackage, gitBlock } from "./answers.mjs";
 
 export const PMASTER = path.resolve(import.meta.dirname, "..", "..", "..");
 export const DOCS = path.join(import.meta.dirname, "docs");
 
 const REQUIRED_SKILLS = ["pmx-run", "verify", "pmx-correct", "pmx-plan"];
 // pmaster-only parts: they need the whole pmaster clone (templates/, every stack), so a new project never gets them.
-export const PMASTER_ONLY = [/^scripts\/test\//, /^scripts\/pmx-init$/, /^scripts\/lib\/install\//, /^scripts\/check-private\.mjs$/];
+export const PMASTER_ONLY = [/^scripts\/test\//, /^scripts\/lib\/install\//, /^scripts\/check-private\.mjs$/];
 
 export function skillsFor(a) {
   const s = [...REQUIRED_SKILLS];
@@ -104,10 +104,14 @@ export function fill(text, vars, conds) {
 
 export const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
 
+// One line for PLAN.md: the mode and what it sets.
+export function gitModeText(a) {
+  const g = gitBlock(a);
+  return `${g.mode} (mergeInto ${g.mergeInto}, needPR ${g.needPR}, autoCommit ${g.autoCommit}, autoPush ${g.autoPush})`;
+}
+
 export function workflowConfig(a) {
-  const c = { $schema: "./workflow.schema.json", maxIterations: 3, maxSameFailure: 3, branchStrategy: a.branchStrategy };
-  if (a.branchStrategy === "main") Object.assign(c, { mainAutoCommit: a.mainAutoCommit, autoPush: a.autoPush });
-  if (a.branchStrategy === "main" && a.mainLanding === "pr") c.mainLanding = "pr"; // local is the default; left out
+  const c = { $schema: "./workflow.schema.json", maxIterations: 3, maxSameFailure: 3, git: gitBlock(a) };
   c.design = a.design;
   c.docsLanguage = a.docsLanguage;
   c.selfCorrect = { threshold: 2, userThreshold: 1, autoApply: a.autoApply };
@@ -198,7 +202,7 @@ export function planFiles(a, src = PMASTER) {
   files.set("workflow.config.json", text(workflowConfig(a)));
   files.set("pmx-init.answers.json", text(json(a)));
   const vars = {
-    name: a.name, kotlinPackage: a.kotlinPackage ?? "", db: dbName(a.name), branchStrategy: a.branchStrategy, docsLanguage: a.docsLanguage,
+    name: a.name, kotlinPackage: a.kotlinPackage ?? "", db: dbName(a.name), gitMode: gitModeText(a), docsLanguage: a.docsLanguage,
     frontendLabel: labels.frontend[a.frontend] ?? "", designLabel: labels.design[a.design],
   };
   const conds = { backend: a.backend !== "none", frontend: a.frontend !== "none", infra: a.infra !== "none",
@@ -239,13 +243,13 @@ export function writeFiles(out, files) {
   }
 }
 
-// git init, first commit, and dev for gitflow. hooksPath is turned on separately, after any first push (P13).
+// git init, first commit, and dev when work merges into dev. hooksPath is turned on separately, after any first push (P13).
 export function firstCommit(out, a, env = process.env) {
   const g = (...args) => execFileSync("git", args, { cwd: out, env, stdio: "pipe" });
   g("init", "-q", "-b", "main");
   g("add", "-A");
   g("commit", "-q", "-m", "chore: pmx-init");
-  if (a.branchStrategy === "gitflow") g("switch", "-q", "-c", "dev");
+  if (gitBlock(a).mergeInto === "dev") g("switch", "-q", "-c", "dev");
 }
 
 export function enableHooks(out, env = process.env) {

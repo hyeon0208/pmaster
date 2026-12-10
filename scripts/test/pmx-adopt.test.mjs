@@ -78,7 +78,7 @@ test("analyze: draft answers from the build files, folders and git", () => {
     const { answers, notes } = analyze(dir);
     assert.deepEqual(notes, []);
     assert.deepEqual(answers, {
-      adopt: true, name: "shop-practice", docsLanguage: "ko", branchStrategy: "main", mainAutoCommit: false, autoPush: true, mainLanding: "pr",
+      adopt: true, name: "shop-practice", docsLanguage: "ko", gitMode: "fast",
       backend: "spring-boot", frontend: "react-vite", design: "none", infra: "none", autoApply: true, githubOwner: "someone",
       checks: [
         { name: "gradle-test", cwd: ".", command: "./gradlew test --no-daemon", paths: ["backend/", "payment-mock/", "build.gradle.kts", "settings.gradle.kts", "gradlew"], needs: ["java", "docker"] },
@@ -87,7 +87,7 @@ test("analyze: draft answers from the build files, folders and git", () => {
     });
     assert.deepEqual(normalize(answers, { adopt: true }).errors, []);
     git(dir, "branch", "dev");
-    assert.equal(analyze(dir).answers.branchStrategy, "gitflow");
+    assert.equal(analyze(dir).answers.gitMode, "team");
   } finally {
     clean(dir);
   }
@@ -135,7 +135,8 @@ test("--yes: only AGENTS.md, CLAUDE.md and .gitignore change, by added lines; th
       assert.ok(readFileSync(path.join(dir, f)).equals(readFileSync(path.join(repo, f))), f);
     }
     assert.equal(out(dir, "ls-files", "-s", "scripts/verify").slice(0, 6), "100755");
-    for (const f of ["scripts/pmx-init", "scripts/lib/install/adopt.mjs", "scripts/test", ".claude/skills/pmx-start", ".claude/skills/pmx-adopt", ".env.example", "backend/src/main"]) {
+    assert.ok(existsSync(path.join(dir, "scripts/pmx-init")), "pmx-init comes along for --mode (git-modes D3)");
+    for (const f of ["scripts/lib/install/adopt.mjs", "scripts/test", ".claude/skills/pmx-start", ".claude/skills/pmx-adopt", ".env.example", "backend/src/main"]) {
       assert.ok(!existsSync(path.join(dir, f)), f);
     }
     const config = path.join(dir, "workflow.config.json");
@@ -303,13 +304,15 @@ test("without rootProject.name the folder name is the project name", () => {
   }
 });
 
-// fewer-interventions F1: a GitHub remote lands main through pull requests; another remote keeps the local fast-forward.
-test("analyze: a GitHub origin drafts mainLanding pr, another origin local", () => {
+// git-modes D7: the draft is fast whatever the remote (a dev branch makes it team); the person can change it.
+test("analyze: a GitHub origin or another origin drafts fast; custom answers are accepted", () => {
   const dir = project();
   try {
-    assert.equal(analyze(dir).answers.mainLanding, "pr");
+    assert.equal(analyze(dir).answers.gitMode, "fast");
     git(dir, "remote", "set-url", "origin", "https://git.example.com/someone/shop.git");
-    assert.equal(analyze(dir).answers.mainLanding, "local");
+    assert.equal(analyze(dir).answers.gitMode, "fast");
+    const custom = { ...analyze(dir).answers, githubOwner: "someone", gitMode: "custom", mergeInto: "main", needPR: true, autoCommit: false, autoPush: false };
+    assert.deepEqual(normalize(custom, { adopt: true }).errors, []);
   } finally {
     clean(dir);
   }

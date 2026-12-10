@@ -15,5 +15,5 @@
 
 ## Workflow
 
-- 分支策略:`{{branchStrategy}}`(见 `workflow.config.json` 和 `docs/configuration.md`)。
+- Git 模式:`{{gitMode}}`(见 `workflow.config.json` 和 `docs/configuration.md`)。
 - 文档语言:`{{docsLanguage}}`。

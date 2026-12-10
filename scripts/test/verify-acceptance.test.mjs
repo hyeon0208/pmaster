@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { acceptance, commit, item, lastResult, sh, tempProject, verify, write } from "./verify-helpers.mjs";
 
@@ -62,13 +62,112 @@ test("criteria and implementation in one commit: the item already passed when ad
   assert.match(r.stdout, /fail\s+red demo\/a: already passed at [0-9a-f]{7}, the commit that added it/);
 });
 
-test("a new item that is not committed yet fails with how to fix", () => {
+// git-modes success criterion 2: with no commits at all (git.autoCommit false) verify still catches a criterion whose
+// test was not seen failing first, and a failing check. The red run is recorded in .pmaster/state/red.json.
+const TESTS = { "src/a.test.mjs": "// a\n", "src/b.test.mjs": "// b\n" };
+const uncommitted = (files = {}) => {
   const dir = tempProject();
-  write(dir, FILE, acceptance("demo", items()));
-  Object.keys(impl).forEach((f) => write(dir, f, ""));
+  for (const [f, t] of Object.entries({ [FILE]: acceptance("demo", items()), ...TESTS, ...files })) write(dir, f, t);
+  return dir;
+};
+
+test("no commits: a new item that passes without a failing run first fails with how to fix", () => {
+  const dir = uncommitted(impl);
   const r = verify(dir);
   assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /not committed yet\. Commit the acceptance item with its failing tests first/);
+  assert.match(r.stdout, /fail\s+red demo\/a: passed without a failing run first\. .*write the test, run scripts\/verify, then implement/);
+  assert.equal(sh(dir, "git rev-list --count HEAD").stdout.trim(), "1", "nothing was committed");
+});
+
+test("no commits: fail first (recorded), then implement with the same tests: VERIFIED", () => {
+  const dir = uncommitted();
+  const red = verify(dir);
+  assert.equal(red.status, 1, red.stdout);
+  const rec = JSON.parse(readFileSync(path.join(dir, ".pmaster/state/red.json"), "utf8")).items;
+  assert.deepEqual(Object.keys(rec).sort(), ["demo/a", "demo/b", "demo/c"]);
+  assert.deepEqual(Object.keys(rec["demo/a"].tests), ["src/a.test.mjs", "src/b.test.mjs"]);
+  Object.entries(impl).forEach(([f, t]) => write(dir, f, t));
+  const green = verify(dir);
+  assert.equal(green.status, 0, green.stdout);
+  assert.deepEqual(lastResult(dir).red.map((x) => x.status), ["pass", "pass", "pass"]);
+});
+
+test("no commits: a test file changed after the failing run fails the red check", () => {
+  const dir = uncommitted();
+  assert.equal(verify(dir).status, 1);
+  Object.entries(impl).forEach(([f, t]) => write(dir, f, t));
+  write(dir, "src/b.test.mjs", "// b, edited after red\n");
+  const r = verify(dir);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /fail\s+red demo\/a: test files changed after the failing run: src\/b\.test\.mjs/);
+});
+
+test("no commits: a test resource or spec file changed after the failing run fails the red check too", () => {
+  const dir = uncommitted({ "src/test/resources/expected.json": "1\n", "web/a.spec.ts": "// s\n" });
+  assert.equal(verify(dir).status, 1);
+  Object.entries(impl).forEach(([f, t]) => write(dir, f, t));
+  write(dir, "src/test/resources/expected.json", "2\n");
+  const r = verify(dir);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /test files changed after the failing run: src\/test\/resources\/expected\.json/);
+});
+
+test("no commits: a verify command changed after the failing run fails the red check", () => {
+  const dir = uncommitted();
+  assert.equal(verify(dir).status, 1);
+  write(dir, FILE, acceptance("demo", items({ a: "true" })));
+  Object.entries(impl).forEach(([f, t]) => write(dir, f, t));
+  const r = verify(dir);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /fail\s+red demo\/a: its verify command changed after the failing run/);
+});
+
+test("no commits: a failure because the test does not exist is not recorded as red", () => {
+  const dir = uncommitted();
+  write(dir, FILE, acceptance("demo", items({ a: "test -f impl-a || { echo 'No test files found'; exit 1; }" })));
+  assert.equal(verify(dir).status, 1);
+  assert.ok(!("demo/a" in JSON.parse(readFileSync(path.join(dir, ".pmaster/state/red.json"), "utf8")).items));
+  Object.entries(impl).forEach(([f, t]) => write(dir, f, t));
+  const r = verify(dir);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /fail\s+red demo\/a: passed without a failing run first/);
+});
+
+test("no commits: a failing check is caught", () => {
+  const dir = uncommitted();
+  assert.equal(verify(dir).status, 1);
+  Object.entries(impl).forEach(([f, t]) => write(dir, f, t));
+  write(dir, "package.json", JSON.stringify({ private: true, scripts: { "test:scripts": 'node -e "process.exit(1)"', "check:config": "true", "check:docs": "true" } }));
+  const r = verify(dir, "--all");
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /fail\s+check root-test-scripts/);
+});
+
+test("--red-from-tests (judge): reruns uncommitted items on HEAD with only criteria and tests, ignoring the record", () => {
+  const dir = uncommitted();
+  assert.equal(verify(dir).status, 1);
+  Object.entries(impl).forEach(([f, t]) => write(dir, f, t));
+  assert.equal(verify(dir).status, 0);
+  rmSync(path.join(dir, ".pmaster/state/red.json"));
+  const judged = verify(dir, "--red-from-tests");
+  assert.equal(judged.status, 0, judged.stdout);
+  assert.deepEqual(lastResult(dir).red.map((x) => x.status), ["pass", "pass", "pass"]);
+  // An item that passes with the tests alone was never red, whatever a record says.
+  write(dir, FILE, acceptance("demo", items({ c: "test -f src/a.test.mjs" })));
+  const fake = verify(dir, "--red-from-tests");
+  assert.equal(fake.status, 1, fake.stdout);
+  assert.match(fake.stdout, /fail\s+red demo\/c: already passed at HEAD with only the criteria and test files/);
+});
+
+test("redPhase: the run that records the red is still red; a later failure with the same tests is not", async () => {
+  const { redPhase } = await import("../lib/mistakes.mjs");
+  const dir = uncommitted();
+  const items = [{ feature: "demo", rel: FILE, item: { id: "a" } }];
+  const args = { top: dir, rootRel: "", root: dir, items };
+  assert.equal(redPhase({ ...args, redRows: [{ feature: "demo", id: "a", commit: null, status: "pass", recorded: true }] }), true);
+  assert.equal(redPhase({ ...args, redRows: [{ feature: "demo", id: "a", commit: null, status: "fail", writing: true }] }), true);
+  assert.equal(redPhase({ ...args, redRows: [{ feature: "demo", id: "a", commit: null, status: "pass", recorded: false }] }), false);
+  assert.equal(redPhase({ ...args, redRows: [{ feature: "demo", id: "a", commit: null, status: "fail" }] }), false);
 });
 
 test("red check uses the current command: an always-failing command swapped later does not count as red", () => {

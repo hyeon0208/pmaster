@@ -1,5 +1,5 @@
 # 동작 방식
-<!-- updated: 2026-12-05 -->
+<!-- updated: 2026-12-10 -->
 
 언어: [English](how-it-works.md) | 한국어 | [中文](how-it-works.zh.md)
 
@@ -9,13 +9,13 @@
 
 ## 검사와 verify
 
-`scripts/verify`는 판정 하나를 낸다: VERIFIED(exit 0), NOT VERIFIED(1), INCONCLUSIVE(2, 도구 문제나 flaky 통과). 작업 트리를 기준 브랜치(`main`, gitflow면 `dev`)와의 merge-base와 비교해 다음을 돌린다.
+`scripts/verify`는 판정 하나를 낸다: VERIFIED(exit 0), NOT VERIFIED(1), INCONCLUSIVE(2, 도구 문제나 flaky 통과). 작업 트리를 기준 브랜치(`git.mergeInto`: `main`, team 모드면 `dev`)와의 merge-base와 비교해 다음을 돌린다.
 
 | 무엇 | 실패 조건 |
 |---|---|
 | 바뀐 경로의 검사(백엔드 테스트, 프론트 검사, 루트 스크립트 테스트, 설정·문서 검사, 레퍼런스 버전, Terraform, 비밀값). `--all`이면 모든 검사 | 검사가 실패 |
 | 진행 중 작업의 acceptance 항목(`product/features/<기능>/acceptance.json`) | 항목의 `verify` 명령이 실패 |
-| red 검사 | 새 항목이 그 항목을 추가한 커밋에서 이미 통과(기준과 테스트가 코드보다 먼저) |
+| red 검사 | 새 항목이 그 항목을 추가한 커밋에서 이미 통과. 커밋 전(`git.autoCommit` false)에는 같은 테스트로 실패를 본 verify 실행 없이 통과(기준과 테스트가 코드보다 먼저) |
 | 승인된 기준 | 기준 브랜치에 있는 항목을 바꾸거나 지움 |
 | 테스트 수 | 테스트 파일의 테스트가 기준보다 적거나 skip이 많음 |
 

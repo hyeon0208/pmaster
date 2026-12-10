@@ -96,12 +96,16 @@ const ids = (text) => {
 };
 
 // Red phase (SC5): criteria and failing tests are still being written, so their failures are expected.
-// A new item not yet committed, or HEAD is the commit that added it and nothing outside product/ and TASKS.md changed.
-export function redPhase({ top, rootRel, root, items }) {
+// Uncommitted new item (git-modes): until its red run is recorded, and in the run that records it (redRows from checkRed).
+// Committed: HEAD is the commit that added it and nothing outside product/ and TASKS.md changed.
+export function redPhase({ top, rootRel, root, items, redRows = [] }) {
   if (!items.length) return false;
   const prefix = rootRel ? `${rootRel}/` : "";
-  for (const { rel, item } of items) {
-    if (!ids(showAt(top, "HEAD", toTop(rootRel, rel))).has(item.id)) return true;
+  const uncommitted = items.filter(({ rel, item }) => !ids(showAt(top, "HEAD", toTop(rootRel, rel))).has(item.id));
+  if (uncommitted.length) {
+    const row = (n) => redRows.find((r) => r.feature === n.feature && r.id === n.item.id && r.commit === null);
+    // Still writing: no row yet, the run that recorded the red, or a test that does not exist or cannot run yet.
+    return uncommitted.some((n) => !row(n) || row(n).recorded === true || row(n).writing === true);
   }
   const addedAtHead = items.some(({ rel, item }) => !ids(showAt(top, "HEAD~1", toTop(rootRel, rel))).has(item.id));
   if (!addedAtHead) return false;

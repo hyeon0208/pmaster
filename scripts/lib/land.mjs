@@ -1,18 +1,18 @@
-// Lands a verified change according to workflow.config.json (agent-flow AF2):
-// - Always on a feature branch. Commits only when scripts/verify is VERIFIED and scripts/audit-run passes.
-// - main strategy: mainAutoCommit=true fast-forwards main to the feature commit (and pushes main when autoPush is true);
-//   false leaves main alone and prints the command a person runs to approve: scripts/land --to-main, which runs
-//   verify and audit-run again on the branch head before main moves.
-// - main strategy with mainLanding "pr": main moves only when a person merges a pull request. With autoPush the feature
-//   branch is pushed and a pull request to main is opened right away; without it a person approves and the agent runs
-//   scripts/land --open-pr (fewer-interventions F1·F2).
-// - gitflow: pushes the feature branch and opens a pull request to dev with the acceptance results. Never merges.
-// Usage: scripts/land [--root <path>] [--message <msg>] [--to-main | --open-pr]
+// Lands a verified change according to the "git" block of workflow.config.json (git-modes; agent-flow AF2):
+// - Always on a feature branch. scripts/verify must be VERIFIED and scripts/audit-run must pass first.
+// - git.autoCommit false (default): commits nothing. Prints the commands a person runs: a test commit with the criteria
+//   and tests (so CI's red check sees them fail first), the change commit, then the merge or the pull request.
+// - git.autoCommit true: commits the staged change on the feature branch. With git.needPR and git.autoPush it pushes the
+//   branch and opens a pull request to git.mergeInto; otherwise it prints the push or merge command.
+// - Merging into main or dev is never done here: a person runs the printed command or merges the pull request.
+// Usage: scripts/land [--root <path>] [--message <msg>]
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { gitConfig } from "./git-config.mjs";
+import { isCriteria, isTestSide } from "./verify/red.mjs";
 import { inProgress, readTasks } from "./verify/tasks.mjs";
 
 const SCRIPTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -50,7 +50,7 @@ function prBody(result, audit, evidence, landed) {
   const rows = (result.acceptance ?? []).map((a) => `| ${a.feature}/${a.id} | ${a.status} |`);
   const checks = (result.checks ?? []).map((c) => `| ${c.name} | ${c.status} |`);
   return [
-    `verify: **${result.verdict}** (base ${result.base}, commit ${String(landed).slice(0, 7)}; verify ran on its staged tree)`,
+    landed ? `verify: **${result.verdict}** (base ${result.base}, commit ${String(landed).slice(0, 7)}; verify ran on its staged tree)` : `verify: **${result.verdict}** (base ${result.base}; verify ran on the working tree before it was committed)`,
     "",
     "### Acceptance",
     rows.length ? ["| item | status |", "|---|---|", ...rows].join("\n") : "no acceptance items",
@@ -88,39 +88,26 @@ export function excludeHint(root, paths = untrackedPaths(root), { absolute = tru
 }
 
 export function land(argv, env = process.env) {
-  const { values } = parseArgs({ args: argv, options: { root: { type: "string" }, message: { type: "string" }, "to-main": { type: "boolean" }, "open-pr": { type: "boolean" } } });
+  let values;
+  try {
+    ({ values } = parseArgs({ args: argv, options: { root: { type: "string" }, message: { type: "string" } } }));
+  } catch (e) {
+    const removed = /--to-main|--open-pr/.test(e.message);
+    return { code: 2, out: [removed
+      ? "land: --to-main and --open-pr were removed (git-modes). scripts/land prints the merge or pull request command for a person to run."
+      : `land: ${e.message}. usage: scripts/land [--root <path>] [--message <msg>]`] };
+  }
   const root = path.resolve(values.root ?? ".");
-  const cfg = readConfig(root);
-  const strategy = cfg.branchStrategy ?? "main";
+  const g = gitConfig(readConfig(root));
   const out = [];
   const say = (s) => out.push(s);
 
-  const byPr = strategy === "main" && cfg.mainLanding === "pr";
   const branch = git(root, "rev-parse", "--abbrev-ref", "HEAD").out;
-  if (values["to-main"] || values["open-pr"]) {
-    // A person approved main (--to-main) or the push and pull request (--open-pr): check the branch head again
-    // (commits may have been added since it landed), then act.
-    const flag = values["to-main"] ? "--to-main" : "--open-pr";
-    if (strategy !== "main") return { code: 2, out: [`land: ${flag} is only for the main strategy; gitflow lands through a pull request.`] };
-    if (values["to-main"] && byPr) return { code: 2, out: ["land: mainLanding is \"pr\": main moves by merging the pull request, which a person does. Nothing changed."] };
-    if (values["open-pr"] && !byPr) return { code: 2, out: ["land: --open-pr needs mainLanding \"pr\" in workflow.config.json. Nothing changed."] };
-    if (PROTECTED_BRANCHES.has(branch)) return { code: 2, out: [`land: run ${flag} from the feature branch.`] };
-    const dirty = git(root, "status", "--porcelain", "--untracked-files=all", "--", ".").out;
-    if (dirty) {
-      const lines = dirty.split("\n");
-      return { code: 2, out: [`land: ${flag} needs a clean working tree, so the checks see exactly what main gets. Commit or remove:`, ...lines.map((l) => `  ${l}`), ...excludeHint(root)] };
-    }
-    const g = gates(root, env, say);
-    if (!g.ok) {
-      say("land: main is unchanged.");
-      return { code: 1, out };
-    }
-    if (values["open-pr"]) return openPr(root, branch, "main", null, g, env, say) ? { code: 0, out } : { code: 1, out };
-    return toMain(root, branch, cfg, say) ? { code: 0, out } : { code: 1, out };
-  }
   if (PROTECTED_BRANCHES.has(branch) || branch === "HEAD") {
     return { code: 2, out: [`land: you are on ${branch}. Work on a feature branch (feat/<name>), then land.`] };
   }
+  if (!g.autoCommit) return suggest(root, branch, g, values.message, env, say) ? { code: 0, out } : { code: 1, out };
+
   // The commit must be exactly what verify checked: nothing unstaged or untracked left behind.
   const status = git(root, "status", "--porcelain", "--untracked-files=all", "--", ".").out.split("\n").filter(Boolean);
   const loose = status.filter((l) => !/^[MADRC] /.test(l));
@@ -131,8 +118,8 @@ export function land(argv, env = process.env) {
   const message = status.length ? commitMessage(root, values.message) : null;
   if (status.length && !message) return { code: 2, out: ["land: no commit message. Pass --message or add `-> commit: <message>` to the In Progress task."] };
 
-  const g = gates(root, env, say);
-  if (!g.ok) {
+  const gate = gates(root, env, say);
+  if (!gate.ok) {
     say("land: nothing was committed.");
     return { code: 1, out };
   }
@@ -145,16 +132,85 @@ export function land(argv, env = process.env) {
     say(`land: committed on ${branch}: ${message}`);
   } else say(`land: nothing to commit on ${branch}; landing its last commit.`);
 
-  if (strategy === "gitflow") return openPr(root, branch, "dev", message, g, env, say) ? { code: 0, out } : { code: 1, out };
-  if (byPr) {
-    if (cfg.autoPush === true) return openPr(root, branch, "main", message, g, env, say) ? { code: 0, out } : { code: 1, out };
-    say(`land: main lands through a pull request. To approve the push and the pull request, a person says so and the agent runs: scripts/land --open-pr (from ${branch}).`);
-    return { code: 0, out };
+  if (g.needPR && g.autoPush) return openPr(root, branch, g.mergeInto, message, gate, env, say) ? { code: 0, out } : { code: 1, out };
+  if (g.autoPush) {
+    const push = git(root, "push", "-u", "origin", branch);
+    say(push.ok ? `land: pushed ${branch}` : `land: push failed: ${push.err}`);
+    if (!push.ok) return { code: 1, out };
   }
-
-  if (cfg.mainAutoCommit === true) return toMain(root, branch, cfg, say) ? { code: 0, out } : { code: 1, out };
-  say(`land: main is unchanged (mainAutoCommit is false). To approve, a person runs: scripts/land --to-main (from ${branch}).`);
+  say("Next, a person runs:");
+  nextSteps(root, branch, g, message ?? prTitle(root, g.mergeInto), gate, say, { pushed: g.autoPush });
   return { code: 0, out };
+}
+
+const q = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : shq(s));
+
+// Uncommitted paths (staged, unstaged, untracked) with renames' old paths, from git with -z. git prints them relative to
+// the repository top; they are returned relative to root, where the printed commands run.
+function changedPaths(root) {
+  const prefix = git(root, "rev-parse", "--show-prefix").out;
+  const fields = spawnSync("git", ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "."], { cwd: root, encoding: "utf8" }).stdout.split("\0");
+  const paths = [];
+  for (let i = 0; i < fields.length; i++) {
+    const e = fields[i];
+    if (!e) continue;
+    paths.push(e.slice(3));
+    if (/^[RC]/.test(e)) paths.push(fields[++i]); // the old path follows a rename or copy
+  }
+  return [...new Set(paths.map((p) => (p.startsWith(prefix) ? p.slice(prefix.length) : p)))].sort();
+}
+
+// git.autoCommit false: verify the working tree, then print the commits and the next step. Commits nothing.
+function suggest(root, branch, g, given, env, say) {
+  const paths = changedPaths(root);
+  if (!paths.length) {
+    say(`land: nothing to commit on ${branch}.`);
+    const gate = gates(root, env, say);
+    if (!gate.ok) return false;
+    say("Next, a person runs:");
+    nextSteps(root, branch, g, prTitle(root, g.mergeInto), gate, say, { pushed: false });
+    return true;
+  }
+  const gate = gates(root, env, say);
+  if (!gate.ok) {
+    say("land: not ready; nothing to commit yet.");
+    return false;
+  }
+  // Criteria and their tests go first, alone: CI reruns each new criterion at the commit that added it and needs it
+  // to fail there (red before green).
+  const red = paths.some(isCriteria) ? paths.filter((f) => isCriteria(f) || isTestSide(f)) : [];
+  const rest = paths.filter((f) => !red.includes(f));
+  const features = [...new Set(red.filter(isCriteria).map((f) => f.split("/").at(-2)))];
+  const message = commitMessage(root, given) ?? "<commit message>";
+  const top = git(root, "rev-parse", "--show-toplevel").out;
+  say(`land: verified. The AI does not commit (git.autoCommit is false). A person runs${top && realpathSync(top) !== realpathSync(root) ? ` in ${root}` : ""}:`);
+  const add = (files, msg) => say(`  git add -- ${files.map(q).join(" ")} && git commit -m ${shq(msg)}`);
+  if (red.length) add(red, `test: ${features.join(", ")} acceptance criteria`);
+  if (rest.length) add(rest, message);
+  if (red.length && rest.length) say("  (keep these two commits apart and in this order: CI checks that the tests failed at the first one.)");
+  if (message === "<commit message>") say("  (no commit message found: add `-> commit: <message>` to the task in TASKS.md, or pass --message.)");
+  const untracked = untrackedPaths(root);
+  if (untracked.length) {
+    say("  Untracked files are in the commands above. If any is local-only, leave it out and hide it instead:");
+    for (const l of excludeHint(root, untracked).slice(1)) say(l);
+  }
+  say("Then:");
+  nextSteps(root, branch, g, message, gate, say, { pushed: false });
+  return true;
+}
+
+// The merge or pull request command. Never run here: a person runs it (or merges the pull request).
+function nextSteps(root, branch, g, title, { result, audit, evidence }, say, { pushed }) {
+  if (g.needPR) {
+    const dir = evidence ? path.resolve(root, evidence) : path.join(root, ".pmaster");
+    mkdirSync(dir, { recursive: true });
+    const body = path.join(dir, "pr-body.md");
+    writeFileSync(body, `${prBody(result, audit.out, evidence, null)}\n`);
+    say(`  ${pushed ? "" : `git push -u origin ${q(branch)} && `}gh pr create --base ${g.mergeInto} --head ${q(branch)} --title ${shq(title)} --body-file ${q(path.relative(root, body))}`);
+    say(`  A person merges the pull request into ${g.mergeInto}.`);
+  } else {
+    say(`  git switch ${g.mergeInto} && git merge --ff-only ${q(branch)}${git(root, "remote").out ? ` && git push origin ${g.mergeInto}` : ""}`);
+  }
 }
 
 // Push the feature branch and open a pull request to base with the results. Never merges.
@@ -203,24 +259,6 @@ function gates(root, env, say) {
   }
   const result = evidence && existsSync(path.resolve(root, evidence, "result.json")) ? JSON.parse(readFileSync(path.resolve(root, evidence, "result.json"), "utf8")) : { verdict: "VERIFIED" };
   return { ok: true, result, audit, evidence };
-}
-
-function toMain(root, branch, cfg, say) {
-  const ff = git(root, "fetch", ".", `${branch}:main`);
-  if (!ff.ok) {
-    say(`land: main cannot fast-forward to ${branch} (${ff.err.split("\n")[0]}). Rebase ${branch} on main, verify again, then land.`);
-    return false;
-  }
-  say(`land: main fast-forwarded to ${branch}.`);
-  if (cfg.autoPush === true) {
-    const push = git(root, "push", "origin", "main");
-    if (!push.ok) {
-      say(`land: push of main failed: ${push.err}`);
-      return false;
-    }
-    say("land: pushed main.");
-  }
-  return true;
 }
 
 const isMain = (() => {

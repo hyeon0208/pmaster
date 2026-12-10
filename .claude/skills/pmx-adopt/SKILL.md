@@ -10,11 +10,11 @@ The script does the files; you explain, ask, and write the parts that need judgm
 ## 0. Before
 
 - The target is a git repository with no uncommitted changes in tracked files and no `workflow.config.json`. Try it first on a scratch clone (`git clone <repo> <scratch>`), look at the result, then on the real repository.
-- Tell the person what turns on in their repository (pre-commit gitleaks, pre-push blocks on main/dev unless main + `autoPush`, the guard on `scripts/`, `.github/`, `workflow.*.json` and deploy commands, the Stop hook while a task is In Progress). They choose with that in mind.
+- Tell the person what turns on in their repository (pre-commit gitleaks, pre-push blocks on main/dev except a fast-forward push of `git.mergeInto` when `git.needPR` is false, and force pushes always, the guard on `scripts/`, `.github/`, `workflow.*.json` and deploy commands, the Stop hook while a task is In Progress). They choose with that in mind.
 
 ## 1. Answers
 
-1. `scripts/pmx-init --adopt <repo> --print-answers > <scratch>/adopt.answers.json`. Show the draft in the person's language: name, document language, branch strategy (`mainAutoCommit`, `autoPush`, `mainLanding`: `pr` when the origin is GitHub, so main moves by a pull request a person merges after CI), stack names, design, infra, CODEOWNERS owner, and each `checks` entry (folder, command, which changed paths trigger it, `needs`).
+1. `scripts/pmx-init --adopt <repo> --print-answers > <scratch>/adopt.answers.json`. Show the draft in the person's language: name, document language, git mode (`gitMode`: `team` when there is a `dev` branch, otherwise `fast`; `custom` with `mergeInto`, `needPR`, `autoCommit`, `autoPush` for other combinations, for example `needPR: true` so main moves by a pull request a person merges after CI), stack names, design, infra, CODEOWNERS owner, and each `checks` entry (folder, command, which changed paths trigger it, `needs`).
 2. Check the draft against the project: do the commands really run its tests? Does a test need Docker (Testcontainers → `docker` in `needs`)? Edit the file with the person's answers. Allowed keys and values: `normalize(..., { adopt: true })` in `scripts/lib/install/answers.mjs`.
 
 ## 2. Preview, then write

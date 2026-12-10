@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { commit, fakeBin, sh, tempProject, write } from "./verify-helpers.mjs";
+import { commit, fakeBin, sh, tempProject, verify, write } from "./verify-helpers.mjs";
 
 // gh stand-in: records its arguments; `pr view` finds nothing, `pr create` prints a URL.
 const ghLog = () => path.join(mkdtempSync(path.join(tmpdir(), "pmx-gh-")), "calls");
@@ -19,9 +19,13 @@ function project(cfg) {
 const land = (dir, args, log) => sh(dir, `scripts/land ${args}`, { PATH: fakeBin({ gh: ghStub(log ?? "/dev/null") }), CI: "", GITHUB_BASE_REF: "", GITHUB_STEP_SUMMARY: "" });
 const rev = (dir, ref) => sh(dir, `git rev-parse ${ref}`).stdout.trim();
 const clean = (...dirs) => dirs.forEach((d) => rmSync(d, { recursive: true, force: true }));
+// The AI commits on the feature branch; merging stays with a person (git-modes custom).
+const COMMITS = { git: { mode: "custom", mergeInto: "main", needPR: false, autoCommit: true, autoPush: false } };
+const refs = (remote) => sh(remote, "git for-each-ref --format='%(refname) %(objectname)'").stdout;
+const count = (dir) => sh(dir, "git rev-list --count --all").stdout.trim();
 
-test("main strategy, mainAutoCommit on: VERIFIED makes a commit and main follows it", () => {
-  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: true });
+test("autoCommit on, no pull request: VERIFIED makes a commit; main waits for the merge command a person runs", () => {
+  const { dir, remote } = project(COMMITS);
   try {
     const mainBefore = rev(dir, "main");
     write(dir, "feature.txt", "x\n");
@@ -29,15 +33,16 @@ test("main strategy, mainAutoCommit on: VERIFIED makes a commit and main follows
     const r = land(dir, "--message 'feat: add feature'");
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(sh(dir, "git log -1 --format=%s").stdout, /feat: add feature/);
-    assert.equal(rev(dir, "main"), rev(dir, "HEAD"));
-    assert.notEqual(rev(dir, "main"), mainBefore);
+    assert.equal(rev(dir, "main"), mainBefore, "land never moves main");
+    assert.notEqual(rev(dir, "HEAD"), mainBefore);
+    assert.match(r.stdout, /git switch main && git merge --ff-only feat && git push origin main/);
   } finally {
     clean(dir, remote);
   }
 });
 
-test("main strategy: a failing verify makes no commit and leaves main alone", () => {
-  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: true });
+test("autoCommit on: a failing verify makes no commit and leaves main alone", () => {
+  const { dir, remote } = project(COMMITS);
   try {
     const head = rev(dir, "HEAD");
     const main = rev(dir, "main");
@@ -53,46 +58,132 @@ test("main strategy: a failing verify makes no commit and leaves main alone", ()
   }
 });
 
-test("main strategy, mainAutoCommit off: commit on the feature branch, main waits for --to-main", () => {
-  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: false });
+// git-modes success criterion 1: with the default settings the AI makes no commit and no push.
+for (const [name, cfg] of [["no git block", {}], ["fast", { git: { mode: "fast", mergeInto: "main", needPR: false, autoCommit: false, autoPush: false } }]]) {
+  test(`default settings (${name}): land commits and pushes nothing and prints the commands for a person`, () => {
+    const { dir, remote } = project(cfg);
+    try {
+      const before = { count: count(dir), head: rev(dir, "HEAD"), main: rev(dir, "main"), remote: refs(remote) };
+      commit(dir, { "TASKS.md": "# Tasks\n\n## In Progress\n\n- [ ] T-1 add -> verify: scripts/verify -> feature: add -> commit: feat: add feature\n\n## Completed\n" }, "task");
+      before.count = count(dir);
+      before.head = rev(dir, "HEAD");
+      write(dir, "product/features/add/acceptance.json", JSON.stringify({ feature: "add", kind: "bug", items: [{ id: "a1", description: "d", steps: ["s"], verify: "test -f feature.txt" }] }));
+      write(dir, "src/add.test.mjs", "// test\n");
+      assert.equal(verify(dir).status, 1, "red: the test fails before the implementation (and verify records it)");
+      write(dir, "feature.txt", "x\n");
+      sh(dir, "git add feature.txt");
+      const r = land(dir, "");
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.equal(count(dir), before.count, "no commit");
+      assert.equal(rev(dir, "HEAD"), before.head);
+      assert.equal(rev(dir, "main"), before.main);
+      assert.equal(refs(remote), before.remote, "no push");
+      assert.match(r.stdout, /The AI does not commit/);
+      assert.match(r.stdout, /git add -- product\/features\/add\/acceptance\.json src\/add\.test\.mjs && git commit -m 'test: add acceptance criteria'/);
+      assert.match(r.stdout, /git add -- TASKS\.md feature\.txt && git commit -m 'feat: add feature'|git add -- feature\.txt && git commit -m 'feat: add feature'/);
+      assert.match(r.stdout, /git switch main && git merge --ff-only feat/);
+    } finally {
+      clean(dir, remote);
+    }
+  });
+}
+
+// The commands land prints, run as given, make commits that pass CI's commit-based red check (no .pmaster/state there).
+test("end to end: running the printed commits, then verify without the red record (as CI), is VERIFIED", () => {
+  const { dir, remote } = project({});
   try {
-    const main = rev(dir, "main");
+    const FEAT = "product/features/add/acceptance.json";
+    write(dir, FEAT, JSON.stringify({ feature: "add", kind: "bug", items: [{ id: "a1", description: "d", steps: ["s"], verify: "test -f feature.txt" }] }));
+    write(dir, "src/add.test.mjs", "// test\n");
+    assert.equal(verify(dir).status, 1, "red run");
     write(dir, "feature.txt", "x\n");
-    sh(dir, "git add feature.txt");
-    const r = land(dir, "--message 'feat: add feature'");
-    assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /scripts\/land --to-main/);
-    assert.equal(rev(dir, "main"), main);
-    const approve = land(dir, "--to-main");
-    assert.equal(approve.status, 0, approve.stdout);
-    assert.equal(rev(dir, "main"), rev(dir, "HEAD"));
+    const r = land(dir, "--message 'fix: add'");
+    assert.equal(r.status, 0, r.stdout);
+    const commits = r.stdout.split("\n").filter((l) => /^  git add -- .* && git commit -m /.test(l));
+    assert.equal(commits.length, 2, r.stdout);
+    for (const c of commits) assert.equal(sh(dir, c.trim()).status, 0, c);
+    assert.match(sh(dir, "git log --format=%s -2").stdout, /fix: add\ntest: add acceptance criteria/);
+    assert.equal(sh(dir, "git status --porcelain").stdout, "");
+    rmSync(path.join(dir, ".pmaster"), { recursive: true, force: true });
+    const ci = verify(dir);
+    assert.equal(ci.status, 0, ci.stdout);
+    assert.match(ci.stdout, /1 red checks/);
   } finally {
     clean(dir, remote);
   }
 });
 
-test("--to-main checks the branch head again: a commit added after landing that fails verify keeps main", () => {
-  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: false });
+test("the red commit takes every test-side file (spec files, test resources, fixtures); --root paths are relative to it", () => {
+  const { dir, remote } = project({});
   try {
-    write(dir, "feature.txt", "x\n");
-    sh(dir, "git add feature.txt");
-    assert.equal(land(dir, "--message 'feat: add feature'").status, 0);
-    const main = rev(dir, "main");
+    const sub = "examples/app";
+    commit(dir, { [`${sub}/TASKS.md`]: "# Tasks\n\n## In Progress\n\n## Completed\n", [`${sub}/package.json`]: JSON.stringify({ private: true, scripts: {} }) }, "sub");
+    sh(dir, "git update-ref refs/heads/main HEAD");
+    const files = [`${sub}/product/features/add/acceptance.json`, `${sub}/web/add.spec.ts`, `${sub}/src/test/resources/expected.json`, `${sub}/fixtures/a.txt`];
+    write(dir, files[0], JSON.stringify({ feature: "add", kind: "bug", items: [{ id: "a1", description: "d", steps: ["s"], verify: "test -f impl.txt" }] }));
+    for (const f of files.slice(1)) write(dir, f, "t\n");
+    assert.equal(verify(dir, `--root ${sub}`).status, 1, "red run");
+    write(dir, `${sub}/impl.txt`, "x\n");
+    const r = land(dir, `--root ${sub} --message 'fix: add'`);
+    assert.equal(r.status, 0, r.stdout);
+    assert.match(r.stdout, /A person runs in \S*examples\/app:/);
+    assert.match(r.stdout, /git add -- fixtures\/a\.txt product\/features\/add\/acceptance\.json src\/test\/resources\/expected\.json web\/add\.spec\.ts && git commit -m 'test: add acceptance criteria'/);
+    assert.match(r.stdout, /git add -- impl\.txt && git commit -m 'fix: add'/);
+  } finally {
+    clean(dir, remote);
+  }
+});
+
+test("default settings: a failing verify prints no commands", () => {
+  const { dir, remote } = project({});
+  try {
     write(dir, "package.json", JSON.stringify({ private: true, scripts: { "test:scripts": 'node -e "process.exit(1)"', "check:config": "true", "check:docs": "true" } }));
-    sh(dir, "git add package.json && git commit -q -m 'chore: later'");
-    const r = land(dir, "--to-main");
+    const r = land(dir, "--message 'feat: broken'");
     assert.equal(r.status, 1, r.stdout);
-    assert.match(r.stdout, /main is unchanged/);
-    assert.equal(rev(dir, "main"), main);
-    write(dir, "loose.txt", "x\n");
-    assert.equal(land(dir, "--to-main").status, 2, "a dirty tree is refused");
+    assert.match(r.stdout, /not ready/);
+    assert.doesNotMatch(r.stdout, /git commit -m/);
   } finally {
     clean(dir, remote);
   }
 });
 
-test("gitflow: pushes the feature branch and opens a PR to dev with the results; never merges", () => {
-  const { dir, remote } = project({ branchStrategy: "gitflow" });
+// git-modes success criterion 3: team prints the pull request command to dev.
+test("team: prints the push and the pull request to dev, pushes nothing, and writes the PR body", () => {
+  const { dir, remote } = project({ git: { mode: "team", mergeInto: "dev", needPR: true, autoCommit: false, autoPush: false } });
+  const log = ghLog();
+  try {
+    sh(dir, "git branch dev main && git switch -q main && git branch -D feat -q && git switch -qc feat/7-thing");
+    const before = refs(remote);
+    write(dir, "feature.txt", "x\n");
+    const r = land(dir, "--message 'feat: thing'", log);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /git push -u origin feat\/7-thing && gh pr create --base dev --head feat\/7-thing --title 'feat: thing' --body-file \S*pr-body\.md/);
+    assert.equal(refs(remote), before, "no push");
+    assert.throws(() => readFileSync(log, "utf8"), "gh was not called");
+    const body = r.stdout.match(/--body-file (\S+)/)[1];
+    assert.match(readFileSync(path.join(dir, body), "utf8"), /verify: \*\*VERIFIED\*\*/);
+  } finally {
+    clean(dir, remote, path.dirname(log));
+  }
+});
+
+test("--to-main and --open-pr are gone and say what replaced them", () => {
+  const { dir, remote } = project({});
+  try {
+    const main = rev(dir, "main");
+    for (const flag of ["--to-main", "--open-pr"]) {
+      const r = land(dir, flag);
+      assert.equal(r.status, 2, r.stdout);
+      assert.match(r.stdout, /were removed \(git-modes\)/);
+    }
+    assert.equal(rev(dir, "main"), main);
+  } finally {
+    clean(dir, remote);
+  }
+});
+
+test("dev + PR + autoCommit + autoPush: pushes the feature branch and opens a PR to dev with the results; never merges", () => {
+  const { dir, remote } = project({ git: { mode: "custom", mergeInto: "dev", needPR: true, autoCommit: true, autoPush: true } });
   const log = ghLog();
   try {
     sh(dir, "git branch dev main && git switch -q main && git branch -D feat -q && git switch -qc feat/7-thing");
@@ -114,7 +205,7 @@ test("gitflow: pushes the feature branch and opens a PR to dev with the results;
 });
 
 test("refuses on main or dev, with unstaged changes, or without a message", () => {
-  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: true });
+  const { dir, remote } = project(COMMITS);
   try {
     write(dir, "loose.txt", "x\n");
     let r = land(dir, "--message m");
@@ -134,7 +225,7 @@ test("refuses on main or dev, with unstaged changes, or without a message", () =
 });
 
 test("without --message, reads the commit field of the task this change moves to Completed", () => {
-  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: true });
+  const { dir, remote } = project(COMMITS);
   try {
     const line = "- [ ] T-1 add feature -> verify: true -> commit: feat: add feature";
     commit(dir, { "TASKS.md": `# Tasks\n\n## In Progress\n${line}\n\n## Completed\n` }, "task");
@@ -150,7 +241,7 @@ test("without --message, reads the commit field of the task this change moves to
 });
 
 test("a removed assertion stops the landing even when verify passes", () => {
-  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: true });
+  const { dir, remote } = project(COMMITS);
   try {
     const t = "scripts/test/a.test.mjs";
     commit(dir, { [t]: "assert.equal(f(1), 1);\nassert.equal(f(2), 2);\n" }, "tests");
@@ -170,8 +261,8 @@ test("a removed assertion stops the landing even when verify passes", () => {
 // self-correct SC8: pmx-run commits the feature, then a separate chore(correct) commit, then lands with nothing staged.
 const completed = "# Tasks\n\n## In Progress\n\n## Completed\n\n- [x] T-001 work -> verify: scripts/verify -> commit: feat: work\n";
 
-test("nothing staged after a feature commit and a correction commit: lands without a message, main has both", () => {
-  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: true });
+test("nothing staged after a feature commit and a correction commit: lands without a message, the merge brings both", () => {
+  const { dir, remote } = project(COMMITS);
   try {
     commit(dir, { "TASKS.md": completed, "feature.txt": "x\n" }, "feat: work");
     commit(dir, { "AGENTS.md": "- rule\n" }, "chore(correct): rule");
@@ -179,15 +270,15 @@ test("nothing staged after a feature commit and a correction commit: lands witho
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /verify: VERIFIED/);
     assert.match(r.stdout, /nothing to commit/);
-    assert.equal(rev(dir, "main"), rev(dir, "HEAD"));
-    assert.match(sh(dir, "git log main --format=%s -2").stdout, /chore\(correct\): rule\nfeat: work/);
+    assert.match(r.stdout, /git merge --ff-only feat/);
+    assert.match(sh(dir, "git log feat --format=%s -2").stdout, /chore\(correct\): rule\nfeat: work/);
   } finally {
     clean(dir, remote);
   }
 });
 
-test("gitflow with nothing staged: the PR is titled with the last commit, not null", () => {
-  const { dir, remote } = project({ branchStrategy: "gitflow" });
+test("PR to dev with nothing staged: the PR is titled with the last commit, not null", () => {
+  const { dir, remote } = project({ git: { mode: "custom", mergeInto: "dev", needPR: true, autoCommit: true, autoPush: true } });
   const log = ghLog();
   try {
     sh(dir, "git branch dev main && git switch -q main && git branch -D feat -q && git switch -qc feat/8-thing");
@@ -203,7 +294,7 @@ test("gitflow with nothing staged: the PR is titled with the last commit, not nu
 });
 
 test("a correction commit that breaks verify is not landed", () => {
-  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: true });
+  const { dir, remote } = project(COMMITS);
   try {
     const main = rev(dir, "main");
     commit(dir, { "TASKS.md": completed, "feature.txt": "x\n" }, "feat: work");
@@ -217,7 +308,7 @@ test("a correction commit that breaks verify is not landed", () => {
 });
 
 test("staged changes still need a message", () => {
-  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: true });
+  const { dir, remote } = project(COMMITS);
   try {
     commit(dir, { "TASKS.md": completed }, "feat: work");
     write(dir, "more.txt", "y\n");
@@ -230,9 +321,9 @@ test("staged changes still need a message", () => {
   }
 });
 
-// fewer-interventions F1·F2: main strategy that lands through a GitHub pull request.
-test("main + mainLanding pr + autoPush: pushes the branch and opens a PR to main; main moves only by the merge", () => {
-  const { dir, remote } = project({ branchStrategy: "main", mainLanding: "pr", autoPush: true, mainAutoCommit: true });
+// fewer-interventions F1·F2, now git.needPR: main through a GitHub pull request.
+test("main + needPR + autoPush: pushes the branch and opens a PR to main; main moves only by the merge", () => {
+  const { dir, remote } = project({ git: { mode: "custom", mergeInto: "main", needPR: true, autoCommit: true, autoPush: true } });
   const log = ghLog();
   try {
     sh(dir, "git switch -q main && git branch -D feat -q && git switch -qc feat/9-thing");
@@ -245,15 +336,15 @@ test("main + mainLanding pr + autoPush: pushes the branch and opens a PR to main
     const calls = readFileSync(log, "utf8");
     assert.match(calls, /pr create --base main --head feat\/9-thing --title feat: thing --body verify: \*\*VERIFIED\*\*/);
     assert.doesNotMatch(calls, /^pr merge/m, "no merge call");
-    assert.equal(rev(dir, "main"), main, "main is not fast-forwarded even with mainAutoCommit");
+    assert.equal(rev(dir, "main"), main, "main is not fast-forwarded");
     assert.doesNotMatch(sh(remote, "git log --format=%s main").stdout, /feat: thing/);
   } finally {
     clean(dir, remote, path.dirname(log));
   }
 });
 
-test("main + mainLanding pr without autoPush: commits, then waits for a person; --open-pr pushes and opens the PR", () => {
-  const { dir, remote } = project({ branchStrategy: "main", mainLanding: "pr", autoPush: false });
+test("main + needPR without autoPush: commits, then prints the push and the PR command; nothing is pushed", () => {
+  const { dir, remote } = project({ git: { mode: "custom", mergeInto: "main", needPR: true, autoCommit: true, autoPush: false } });
   const log = ghLog();
   try {
     sh(dir, "git switch -q main && git branch -D feat -q && git switch -qc feat/10-thing");
@@ -261,19 +352,20 @@ test("main + mainLanding pr without autoPush: commits, then waits for a person; 
     sh(dir, "git add feature.txt");
     const r = land(dir, "--message 'feat: thing'", log);
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /scripts\/land --open-pr/);
-    assert.doesNotMatch(sh(remote, "git branch --list").stdout, /feat\/10-thing/, "nothing pushed before approval");
-    const open = land(dir, "--open-pr", log);
-    assert.equal(open.status, 0, open.stdout + open.stderr);
-    assert.match(sh(remote, "git branch --list").stdout, /feat\/10-thing/);
-    assert.match(readFileSync(log, "utf8"), /pr create --base main --head feat\/10-thing --title feat: thing/);
+    assert.match(sh(dir, "git log -1 --format=%s").stdout, /feat: thing/);
+    assert.match(r.stdout, /git push -u origin feat\/10-thing && gh pr create --base main --head feat\/10-thing --title 'feat: thing' --body-file/);
+    assert.doesNotMatch(sh(remote, "git branch --list").stdout, /feat\/10-thing/, "nothing pushed");
+    assert.throws(() => readFileSync(log, "utf8"), "gh was not called");
+    assert.match(r.stdout, /A person merges the pull request into main/);
+    assert.match(readFileSync(path.join(dir, r.stdout.match(/--body-file (\S+)/)[1]), "utf8"), /commit|working tree/);
+    assert.ok(r.stdout.includes("feat: thing"));
   } finally {
     clean(dir, remote, path.dirname(log));
   }
 });
 
 test("with nothing staged the PR is named after the work, not the progress commit pmx-run adds last", () => {
-  const { dir, remote } = project({ branchStrategy: "main", mainLanding: "pr", autoPush: true });
+  const { dir, remote } = project({ git: { mode: "custom", mergeInto: "main", needPR: true, autoCommit: true, autoPush: true } });
   const log = ghLog();
   try {
     sh(dir, "git switch -q main && git branch -D feat -q && git switch -qc feat/11-thing");
@@ -289,13 +381,14 @@ test("with nothing staged the PR is named after the work, not the progress commi
   }
 });
 
-test("--to-main is refused when main lands through a pull request", () => {
-  const { dir, remote } = project({ branchStrategy: "main", mainLanding: "pr", autoPush: true });
+test("dev without a pull request (custom): the merge command goes to dev", () => {
+  const { dir, remote } = project({ git: { mode: "custom", mergeInto: "dev", needPR: false, autoCommit: false, autoPush: false } });
   try {
     const main = rev(dir, "main");
-    const r = land(dir, "--to-main");
-    assert.equal(r.status, 2, r.stdout);
-    assert.match(r.stdout, /merging the pull request/);
+    write(dir, "feature.txt", "x\n");
+    const r = land(dir, "--message 'feat: x'");
+    assert.equal(r.status, 0, r.stdout);
+    assert.match(r.stdout, /git switch dev && git merge --ff-only feat/);
     assert.equal(rev(dir, "main"), main);
   } finally {
     clean(dir, remote);
@@ -304,7 +397,7 @@ test("--to-main is refused when main lands through a pull request", () => {
 
 // fewer-interventions F6: an untracked local folder blocks land; say what a person runs once (the guard blocks the agent).
 test("untracked files: the refusal names the one-time .git/info/exclude command for a person", () => {
-  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: false });
+  const { dir, remote } = project(COMMITS);
   try {
     write(dir, "graphify-out/graph.json", "{}\n");
     write(dir, "feature.txt", "x\n");
@@ -314,16 +407,25 @@ test("untracked files: the refusal names the one-time .git/info/exclude command 
     const exclude = path.join(sh(dir, "git rev-parse --absolute-git-dir").stdout.trim(), "info", "exclude");
     assert.ok(r.stdout.includes(`! printf '%s\\n' '/graphify-out/' >> '${exclude}'`), r.stdout);
     sh(dir, "git commit -qm m");
-    const toMain = land(dir, "--to-main");
-    assert.equal(toMain.status, 2, toMain.stdout);
-    assert.match(toMain.stdout, /\.git\/info\/exclude/);
+    write(dir, "TASKS.md", "x\n");
+    const suggest = land(dir, "--message m", undefined);
+    assert.equal(suggest.status, 2, "autoCommit on still refuses the unstaged file");
+    const off = project({});
+    try {
+      write(off.dir, "graphify-out/graph.json", "{}\n");
+      const r2 = land(off.dir, "--message m");
+      assert.equal(r2.status, 0, r2.stdout);
+      assert.match(r2.stdout, /\.git\/info\/exclude/, "autoCommit off lists untracked files and the hide command");
+    } finally {
+      clean(off.dir, off.remote);
+    }
   } finally {
     clean(dir, remote);
   }
 });
 
 test("exclude hint: an untracked file inside a tracked folder is named exactly, odd names are quoted", () => {
-  const { dir, remote } = project({ branchStrategy: "main", mainAutoCommit: false });
+  const { dir, remote } = project(COMMITS);
   try {
     commit(dir, { "src/app.txt": "a\n" }, "tracked folder");
     write(dir, "src/new.txt", "x\n");

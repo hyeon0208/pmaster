@@ -12,7 +12,9 @@ const guard = path.join(import.meta.dirname, "..", "lib", "guard.mjs");
 const root = mkdtempSync(path.join(tmpdir(), "pmx-guard-"));
 spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m init && git checkout -q -b feat/x"], { cwd: root });
 mkdirSync(path.join(root, "backend"), { recursive: true });
-const ctx = (cfg = {}, cwd = root) => ({ root, cwd, cfg });
+// Most tests check other rules, so the agent may commit and push here (git-modes custom); the default is tested below.
+const AGENT_GIT = { git: { mode: "custom", mergeInto: "main", needPR: false, autoCommit: true, autoPush: true } };
+const ctx = (cfg = AGENT_GIT, cwd = root) => ({ root, cwd, cfg });
 const blocked = (command, cfg, cwd) => checkBash(command, ctx(cfg, cwd));
 const tool = (tool_name, tool_input) => decide({ tool_name, tool_input }, ctx());
 
@@ -110,10 +112,43 @@ test("push of the current branch looks at the branch actually checked out", () =
   }
 });
 
-test("main may be pushed only with the main strategy and autoPush", () => {
-  assert.ok(blocked("git push origin HEAD:main", { branchStrategy: "gitflow", autoPush: true }));
-  assert.equal(blocked("git push origin HEAD:main", { branchStrategy: "main", autoPush: true }), null);
-  assert.ok(blocked("git push origin HEAD:dev", { branchStrategy: "main", autoPush: true }));
+test("the agent never pushes main or dev, whatever git says; pre-push lets a person push mergeInto without a PR", async () => {
+  const { pushAllowed } = await import("../lib/guard.mjs");
+  const g = (mergeInto, needPR) => ({ git: { mode: "custom", mergeInto, needPR, autoCommit: true, autoPush: true } });
+  assert.ok(blocked("git push origin HEAD:main", g("main", false)));
+  assert.ok(blocked("git push origin HEAD:dev", g("dev", false)));
+  assert.ok(blocked("git push origin HEAD:heads/main", g("main", false)), "short ref form");
+  assert.ok(blocked("git send-pack origin HEAD:refs/heads/feat/x", g("main", false)), "send-pack skips pre-push");
+  spawnSync("bash", ["-c", "git checkout -q -b feat/up && git config branch.feat/up.remote origin && git config branch.feat/up.merge refs/heads/main"], { cwd: root });
+  try {
+    assert.ok(blocked("git push", g("main", false)), "a branch whose upstream is main");
+  } finally {
+    spawnSync("bash", ["-c", "git checkout -q feat/x && git branch -D -q feat/up"], { cwd: root });
+  }
+  assert.equal(pushAllowed("main", g("main", false)), true, "fast: a person merged into main and pushes it");
+  assert.equal(pushAllowed("main", {}), true, "no git block is fast");
+  assert.equal(pushAllowed("main", g("main", true)), false, "needPR: main moves only by the pull request");
+  assert.equal(pushAllowed("dev", g("main", false)), false);
+  assert.equal(pushAllowed("dev", g("dev", false)), true);
+  assert.equal(pushAllowed("main", g("dev", true)), false, "team: main is never pushed");
+  assert.equal(pushAllowed("feat/x", g("dev", true)), true);
+});
+
+// git-modes success criterion 1, enforced: with the default settings the agent cannot commit or push.
+test("default settings: the agent's git commit, git push and gh pr create are blocked; with autoCommit/autoPush they are not", () => {
+  const plain = path.join(mkdtempSync(path.join(tmpdir(), "pmx-guard-am-")), "x.patch");
+  writeFileSync(plain, "From x\nSubject: y\n\ndiff --git a/src/A.kt b/src/A.kt\n--- a/src/A.kt\n+++ b/src/A.kt\n@@ -1 +1 @@\n-a\n+b\n");
+  for (const cfg of [{}, { git: { mode: "fast", mergeInto: "main", needPR: false, autoCommit: false, autoPush: false } }, { git: { mode: "team", mergeInto: "dev", needPR: true, autoCommit: false, autoPush: false } }]) {
+    for (const c of ["git commit -m x", "git commit --amend --no-edit", "git -C . commit -qm x", "git cherry-pick abc", "git revert abc", `git am ${plain}`,
+      "git commit-tree HEAD^{tree} -p HEAD -m x", "git update-ref refs/heads/feat/x abc", "git pull", "git pull origin main", "git rebase --exec 'true' HEAD~1"]) {
+      assert.match(blocked(c, cfg) ?? "", /autoCommit is false/, `${c} ${JSON.stringify(cfg)}`);
+    }
+    for (const c of ["git push -u origin feat/x", "git push", "gh pr create --base dev --fill", "gh api -X POST repos/o/r/pulls -f head=feat/x -f base=main"]) assert.match(blocked(c, cfg) ?? "", /autoPush is false/, c);
+    for (const c of ["git status", "git add -A", "git diff", "git revert --abort", "git cherry-pick --quit", "git am --abort", "git switch -c feat/2-x", "git pull --ff-only", "git rebase --abort", "gh api repos/o/r/pulls"]) assert.equal(blocked(c, cfg), null, c);
+  }
+  const commits = { git: { mode: "custom", mergeInto: "main", needPR: false, autoCommit: true, autoPush: false } };
+  assert.equal(blocked("git commit -m x", commits), null);
+  assert.match(blocked("git push origin feat/x", commits) ?? "", /autoPush is false/);
 });
 
 test("hook bypasses are blocked: no-verify, force, hooksPath, aliases", () => {
@@ -233,10 +268,14 @@ test("CLI: still runs when started through a symlinked path", () => {
 });
 
 test("config is read from the project root given by CLAUDE_PROJECT_DIR", () => {
-  writeFileSync(path.join(root, "workflow.config.json"), JSON.stringify({ branchStrategy: "main", autoPush: true }));
+  writeFileSync(path.join(root, "workflow.config.json"), JSON.stringify(AGENT_GIT));
   try {
-    const r = cli(JSON.stringify({ tool_name: "Bash", tool_input: { command: "git push origin HEAD:main" }, cwd: root }));
+    const r = cli(JSON.stringify({ tool_name: "Bash", tool_input: { command: "git push origin feat/x" }, cwd: root }));
     assert.equal(r.status, 0, r.stderr);
+    rmSync(path.join(root, "workflow.config.json"));
+    const off = cli(JSON.stringify({ tool_name: "Bash", tool_input: { command: "git push origin feat/x" }, cwd: root }));
+    assert.equal(off.status, 2, "without the file the defaults apply: no push");
+    writeFileSync(path.join(root, "workflow.config.json"), "{}");
   } finally {
     rmSync(path.join(root, "workflow.config.json"));
   }

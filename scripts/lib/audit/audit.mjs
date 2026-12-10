@@ -5,6 +5,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { gitConfig } from "../git-config.mjs";
 import { git, resolveBase } from "../verify/git.mjs";
 import { isProtectedRel } from "../guard.mjs";
 
@@ -136,7 +137,7 @@ function main() {
     try {
       cfg = JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8"));
     } catch {}
-    const r = resolveBase(top, cfg.branchStrategy);
+    const r = resolveBase(top, gitConfig(cfg).mergeInto);
     if (!r.base) {
       console.error("audit-run: no base branch found (main, dev or origin/<name>). Nothing was audited. Pass --base <ref>.");
       return 2;

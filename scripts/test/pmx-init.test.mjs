@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { QUESTIONS, normalize, visible } from "../lib/install/answers.mjs";
 import { planFiles, stripCiMarkers } from "../lib/install/install.mjs";
 import { REQUIRED_CHECKS, githubPlan, printable, runPlan } from "../lib/install/github.mjs";
-import { choicesOf, defaultIndex, moveIndex } from "../lib/install/wizard.mjs";
+import { choicesOf, defaultFolder, defaultIndex, moveIndex, projectsDir, saveProjectsDir, userConfigFile } from "../lib/install/wizard.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const cli = path.join(repo, "scripts", "pmx-init");
@@ -32,7 +32,7 @@ const text = (files, p) => files.get(p)?.data.toString("utf8");
 
 test("answers: defaults are the bold values of the intent table", () => {
   const a = answersOf({ name: "shop", githubOwner: "me" });
-  assert.deepEqual(a, { name: "shop", docsLanguage: "en", branchStrategy: "main", mainAutoCommit: false, autoPush: false,
+  assert.deepEqual(a, { name: "shop", docsLanguage: "en", gitMode: "fast",
     backend: "spring-boot", kotlinPackage: "com.example.shop", frontend: "react-vite", design: "ai", infra: "terraform", autoApply: true, githubOwner: "me" });
   assert.equal(answersOf({ name: "my-shop", githubOwner: "me" }).kotlinPackage, "com.example.myshop");
 });
@@ -45,7 +45,9 @@ test("answers: not-yet-available choices, bad names and keys that do not apply a
   assert.match(normalize({ ...base, name: "My Shop" }).errors.join(), /name/);
   assert.match(normalize({ ...base, name: "shop-" }).errors.join(), /name/);
   assert.match(normalize({ ...base, kotlinPackage: "Com.Shop" }).errors.join(), /kotlinPackage/);
-  assert.match(normalize({ ...base, branchStrategy: "gitflow", autoPush: true }).errors.join(), /autoPush: does not apply/);
+  assert.match(normalize({ ...base, gitMode: "team", autoPush: true }).errors.join(), /autoPush: does not apply/);
+  assert.match(normalize({ ...base, branchStrategy: "main" }).errors.join(), /branchStrategy: unknown key/);
+  assert.match(normalize({ ...base, gitMode: "custom", mergeInto: "trunk" }).errors.join(), /mergeInto: must be one of main, dev/);
   assert.match(normalize({ ...base, backend: "none", kotlinPackage: "com.a.b" }).errors.join(), /kotlinPackage: does not apply/);
   assert.match(normalize({ ...base, extra: 1 }).errors.join(), /extra: unknown key/);
   assert.match(normalize({ name: "shop" }).errors.join(), /githubOwner: required/);
@@ -61,13 +63,17 @@ test("wizard model: NestJS and Pen cannot be picked, defaults, hidden questions"
   }
   const pick = (k, a = {}) => choicesOf(q(k))[defaultIndex(q(k), a)].value;
   assert.equal(pick("design"), "ai");
-  assert.equal(pick("branchStrategy"), "main");
-  assert.equal(pick("mainAutoCommit"), false);
-  assert.equal(pick("autoPush"), false);
+  assert.equal(pick("gitMode"), "fast");
+  assert.deepEqual(choicesOf(q("gitMode")).map((o) => o.value), ["fast", "team", "custom"], "custom is last");
+  assert.ok(choicesOf(q("gitMode")).every((o) => o.label.length > 30), "each mode says what it sets");
+  assert.equal(pick("autoCommit", { gitMode: "custom" }), false);
+  assert.equal(pick("autoPush", { gitMode: "custom" }), false);
   assert.equal(pick("autoApply"), true);
   assert.equal(pick("backend"), "spring-boot");
   assert.ok(!visible(q("kotlinPackage"), { backend: "none" }));
-  assert.ok(!visible(q("autoPush"), { branchStrategy: "gitflow" }));
+  for (const k of ["mergeInto", "needPR", "autoCommit", "autoPush"]) {
+    assert.ok(!visible(q(k), { gitMode: "fast" }) && !visible(q(k), { gitMode: "team" }) && visible(q(k), { gitMode: "custom" }), k);
+  }
   assert.match(choicesOf(q("frontend")).find((o) => o.value === "nextjs").warn, /experimental/);
   const keys = QUESTIONS.map((x) => x.key);
   assert.ok(keys.indexOf("kotlinPackage") > keys.indexOf("backend"), "the package question comes after the backend choice");
@@ -88,7 +94,8 @@ test("criterion 3: only the chosen stack, nothing pmaster-only, no template name
     for (const gone of ["docs/project/", "examples/", "templates/", "intent/", "scripts/test/", "scripts/lib/install/", ".pmaster/"]) {
       assert.ok(!paths.some((p) => p.startsWith(gone)), `${gone} in ${a.name}`);
     }
-    for (const gone of ["scripts/pmx-init", "scripts/check-private.mjs", "design/app.pen", "LICENSE", "README.ko.md", "README.zh.md", ".claude/skills/pmx-start/SKILL.md"]) {
+    assert.ok(files.has("scripts/pmx-init") && files.has("scripts/lib/git-config.mjs"), "projects get pmx-init for --mode (git-modes D3)");
+    for (const gone of ["scripts/check-private.mjs", "design/app.pen", "LICENSE", "README.ko.md", "README.zh.md", ".claude/skills/pmx-start/SKILL.md"]) {
       assert.ok(!files.has(gone), gone);
     }
     for (const [p, { data }] of files) {
@@ -97,7 +104,8 @@ test("criterion 3: only the chosen stack, nothing pmaster-only, no template name
       assert.ok(!p.includes("com/example/app"), p);
     }
     const config = JSON.parse(text(files, "workflow.config.json"));
-    assert.equal(config.branchStrategy, a.branchStrategy);
+    assert.equal(config.git.mode, a.gitMode);
+    assert.equal(config.$schema, "./workflow.schema.json", "editors show the descriptions");
     assert.equal(config.design, a.design);
     assert.equal(config.docsLanguage, a.docsLanguage);
     assert.equal(config.selfCorrect.autoApply, a.autoApply);
@@ -123,7 +131,7 @@ test("criterion 3: only the chosen stack, nothing pmaster-only, no template name
   assert.equal(vpkg.name, "my-board-frontend");
   assert.ok(!vpkg.scripts["check:api"] && !vpkg.scripts["api:types"] && !vpkg.scripts.check.includes("check:api"));
   assert.deepEqual(JSON.parse(text(v, "workflow.config.json")).stack, { frontend: "nextjs" });
-  assert.ok(!("mainAutoCommit" in JSON.parse(text(v, "workflow.config.json"))));
+  assert.deepEqual(JSON.parse(text(v, "workflow.config.json")).git, { mode: "team", mergeInto: "dev", needPR: true, autoCommit: false, autoPush: false });
   assert.doesNotMatch(text(v, "AGENTS.md"), /## Design Synchronization|## Project Initialization/);
   // oss-docs: rule files ship in English whatever docsLanguage is (configuration.md), and the pmaster-only row is gone.
   for (const f of ["AGENTS.md", "backend/AGENTS.md", "frontend/AGENTS.md"]) assert.doesNotMatch(text(d, f), /[\uac00-\ud7a3]/, f);
@@ -173,9 +181,71 @@ test("ci.yml: markers decide steps and lines; job names are the required checks"
   assert.match(d, /\(cd frontend && npm ci\)\n/);
 });
 
-test("--github plan mirrors pmaster's protection; autoPush keeps main open to the agent", () => {
-  const p = githubPlan("o/r", DEFAULT);
-  const put = p.steps.filter((s) => s.args[0] === "gh");
+// git-modes success criterion 4: the mode can be switched with scripts/pmx-init --mode, in pmaster and in a project.
+test("--mode in a project: rewrites only the git block, keeps the other keys, removes old keys; other options need pmaster", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "pmx-mode-"));
+  try {
+    for (const [f, { data }] of planFiles(DEFAULT)) if (f === "scripts/pmx-init" || f.startsWith("scripts/lib/")) {
+      mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+      writeFileSync(path.join(dir, f), data, { mode: f === "scripts/pmx-init" ? 0o755 : 0o644 });
+    }
+    const cfg = { $schema: "./workflow.schema.json", maxIterations: 5, maxSameFailure: 3, branchStrategy: "main", mainAutoCommit: true, autoPush: false, design: "ai" };
+    writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify(cfg));
+    const mode = (m) => spawnSync(path.join(dir, "scripts/pmx-init"), ["--mode", m], { cwd: dir, encoding: "utf8" });
+    const read = () => JSON.parse(readFileSync(path.join(dir, "workflow.config.json"), "utf8"));
+    let r = mode("custom");
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /removed the old keys: branchStrategy, mainAutoCommit, autoPush/);
+    assert.deepEqual(Object.keys(read()), ["$schema", "maxIterations", "maxSameFailure", "git", "design"], "the block takes the old keys' place");
+    assert.deepEqual(read().git, { mode: "custom", mergeInto: "main", needPR: false, autoCommit: true, autoPush: false }, "custom keeps the old behavior");
+    r = mode("team");
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(read().git, { mode: "team", mergeInto: "dev", needPR: true, autoCommit: false, autoPush: false });
+    assert.equal(read().maxIterations, 5);
+    r = mode("custom");
+    assert.deepEqual(read().git, { mode: "custom", mergeInto: "dev", needPR: true, autoCommit: false, autoPush: false }, "custom keeps the current values");
+    assert.equal(mode("trunk").status, 2);
+    const other = spawnSync(path.join(dir, "scripts/pmx-init"), ["--answers", "a.json"], { cwd: dir, encoding: "utf8" });
+    assert.equal(other.status, 2);
+    assert.match(other.stderr, /only --mode works in a project/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("--mode in the pmaster clone takes --root", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "pmx-mode-root-"));
+  try {
+    writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify({ maxIterations: 3 }));
+    const r = spawnSync(path.join(import.meta.dirname, "..", "pmx-init"), ["--mode", "fast", "--root", dir], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(readFileSync(path.join(dir, "workflow.config.json"), "utf8")).git, { mode: "fast", mergeInto: "main", needPR: false, autoCommit: false, autoPush: false });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("default folder for new projects: home until set once, then kept per person outside the clone", () => {
+  const home = mkdtempSync(path.join(tmpdir(), "pmx-home-"));
+  try {
+    const env = { HOME: home };
+    assert.equal(userConfigFile(env), path.join(home, ".config", "pmaster", "config.json"));
+    assert.equal(userConfigFile({ ...env, XDG_CONFIG_HOME: "/x" }), path.join("/x", "pmaster", "config.json"));
+    assert.equal(projectsDir(env), null);
+    assert.equal(defaultFolder("shop", env), path.join(home, "shop"), "not set: the home folder");
+    saveProjectsDir(path.join(home, "work"), env);
+    assert.equal(defaultFolder("shop", env), path.join(home, "work", "shop"));
+    writeFileSync(userConfigFile(env), JSON.stringify({ other: 1, projectsDir: path.join(home, "work") }));
+    saveProjectsDir(path.join(home, "dev"), env);
+    assert.deepEqual(JSON.parse(readFileSync(userConfigFile(env), "utf8")), { other: 1, projectsDir: path.join(home, "dev") }, "other keys stay");
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("--github plan: a pull request is required where needPR says so; force pushes and deletes are blocked everywhere", () => {
+  const withPr = githubPlan("o/r", { ...DEFAULT, gitMode: "custom", mergeInto: "main", needPR: true, autoCommit: false, autoPush: false });
+  const put = withPr.steps.filter((s) => s.args[0] === "gh");
   assert.equal(put.length, 1);
   const body = JSON.parse(put[0].input);
   assert.deepEqual(body.required_status_checks.contexts, REQUIRED_CHECKS);
@@ -184,11 +254,13 @@ test("--github plan mirrors pmaster's protection; autoPush keeps main open to th
   assert.equal(body.allow_force_pushes, false);
   const g = githubPlan("o/r", VARIANT);
   assert.deepEqual(g.steps.filter((s) => s.args[0] === "gh").map((s) => s.args[4]), ["repos/o/r/branches/main/protection", "repos/o/r/branches/dev/protection"]);
-  const pushOnly = githubPlan("o/r", { ...DEFAULT, autoPush: true });
-  assert.equal(JSON.parse(pushOnly.steps.at(-1).input).required_pull_request_reviews.required_approving_review_count, 0, "land pushes main only with mainAutoCommit");
-  const auto = githubPlan("o/r", { ...DEFAULT, mainAutoCommit: true, autoPush: true });
-  assert.equal(JSON.parse(auto.steps.at(-1).input).required_pull_request_reviews, null);
-  assert.match(auto.warnings.join(), /autoPush/);
+  assert.ok(g.steps.filter((s) => s.args[0] === "gh").every((s) => JSON.parse(s.input).required_pull_request_reviews), "team: main and dev need pull requests");
+  const fast = githubPlan("o/r", DEFAULT);
+  const fastBody = JSON.parse(fast.steps.at(-1).input);
+  assert.equal(fastBody.required_pull_request_reviews, null, "fast: a person pushes main after merging");
+  assert.equal(fastBody.allow_force_pushes, false);
+  assert.equal(fastBody.allow_deletions, false);
+  assert.match(fast.warnings.join(), /needPR is false: main only blocks force pushes and deletes/);
   const calls = [];
   const ok = runPlan(g, "/x", (cmd, args) => { calls.push([cmd, ...args].join(" ")); return { status: 0 }; });
   assert.equal(ok, null);
@@ -211,13 +283,14 @@ test("criteria 5 and 7: a real install commits, turns hooks on, keeps local skil
   assert.equal(git(out, "status", "--porcelain"), "");
   assert.match(git(out, "ls-files", ".claude/skills"), /pmx-run\/SKILL\.md/);
   assert.match(r.stdout, /gh api -X PUT 'repos\/<owner>\/<repo>\/branches\/main\/protection' --input -/);
-  assert.match(r.stdout, /Verify \(scripts\/verify\)/);
+  assert.match(r.stdout, /"allow_force_pushes":false/, "fast still blocks force pushes on main");
   assert.match(r.stdout, /git push --no-verify -u origin main/);
   assert.ok(statSync(path.join(out, "scripts/verify")).mode & 0o100);
   const v = make(fixture("variant"));
   assert.equal(v.r.status, 0, v.r.stderr);
   assert.equal(git(v.out, "branch", "--show-current"), "dev");
   assert.match(v.r.stdout, /branches\/dev\/protection/);
+  assert.match(v.r.stdout, /Verify \(scripts\/verify\)/, "team requires the checks on its pull requests");
 });
 
 test("refuses a folder that is not empty, inside pmaster, or a git user that is not set", () => {

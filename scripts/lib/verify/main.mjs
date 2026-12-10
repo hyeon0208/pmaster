@@ -4,6 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { changedFiles, git, resolveBase } from "./git.mjs";
+import { gitConfig } from "../git-config.mjs";
 import { runCheck, selectChecks } from "./checks.mjs";
 import { loadAll } from "./acceptance.mjs";
 import { checkRed, newItems, weakenedCriteria } from "./red.mjs";
@@ -16,11 +17,11 @@ import { runWithRetry, tail } from "./run.mjs";
 let args;
 try {
   ({ values: args } = parseArgs({
-    options: { root: { type: "string" }, all: { type: "boolean", default: false }, feature: { type: "string" }, base: { type: "string" } },
+    options: { root: { type: "string" }, all: { type: "boolean", default: false }, feature: { type: "string" }, base: { type: "string" }, "red-from-tests": { type: "boolean", default: false } },
   }));
 } catch (e) {
   // Exit 2, not 1: a usage error says nothing about the code.
-  console.error(`verify: ${e.message}\nusage: scripts/verify [--root <path>] [--all] [--feature <slug>] [--base <ref>]`);
+  console.error(`verify: ${e.message}\nusage: scripts/verify [--root <path>] [--all] [--feature <slug>] [--base <ref>] [--red-from-tests]`);
   process.exit(2);
 }
 
@@ -46,7 +47,7 @@ if (args.base) {
     process.exit(2);
   }
   ({ base, mergeBase, head } = { base: args.base, mergeBase: mb.out, head: git(top, ["rev-parse", "HEAD"]).out });
-} else ({ base, mergeBase, head } = resolveBase(top, workflowConfig.branchStrategy));
+} else ({ base, mergeBase, head } = resolveBase(top, gitConfig(workflowConfig).mergeInto));
 const prefix = rootRel ? `${rootRel}/` : "";
 const changed = changedFiles(top, mergeBase)
   .filter((f) => f.startsWith(prefix))
@@ -96,7 +97,9 @@ for (const s of sets) {
 
 // 6. red check for items new since the merge-base
 result.criteriaChanged = weakenedCriteria({ top, rootRel, mergeBase, sets });
-result.red = checkRed({ top, rootRel, root, mergeBase, items: newItems({ top, rootRel, mergeBase, sets }) });
+// --red-from-tests (the judge): uncommitted criteria are rerun with only the criteria and tests, not the author's record.
+const runs = new Map(result.acceptance.map((a) => [`${a.feature}/${a.id}`, a]));
+result.red = checkRed({ top, rootRel, root, mergeBase, items: newItems({ top, rootRel, mergeBase, sets }), runs, changed, fromTests: args["red-from-tests"] });
 for (const r of result.red) {
   if (r.output !== undefined) writeFileSync(logFile(`red-${r.feature}-${r.id}`), r.output);
 }
@@ -166,7 +169,7 @@ if (result.verdict !== "VERIFIED") {
     } else if (!key) {
       if (count > 1) mistakeLines.push(`  note: ${count} tasks are In Progress; pass --feature <slug> to record this failure in .pmaster/mistakes.jsonl.`);
     } else {
-      const red = redPhase({ top, rootRel, root, items: newItems({ top, rootRel, mergeBase, sets }) });
+      const red = redPhase({ top, rootRel, root, items: newItems({ top, rootRel, mergeBase, sets }), redRows: result.red });
       // Only real failures are mistakes; INCONCLUSIVE and flaky rows are the environment (they still count toward STOP).
       const keep = red || result.verdict !== "NOT VERIFIED" ? failed.filter((f) => stopSigs.has(f.signature)) : failed;
       result.mistakes = recordVerify({ file, task: key, root: rootRel || ".", commit: head, failures: keep, stopSigs, files: changed, at: result.startedAt });

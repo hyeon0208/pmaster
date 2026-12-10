@@ -15,5 +15,5 @@ Technical and platform decisions for {{name}}. Product policy lives in `product/
 
 ## Workflow
 
-- Branch strategy: `{{branchStrategy}}` (see `workflow.config.json` and `docs/configuration.md`).
+- Git mode: `{{gitMode}}` (see `workflow.config.json` and `docs/configuration.md`).
 - Document language: `{{docsLanguage}}`.

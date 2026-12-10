@@ -15,5 +15,5 @@
 
 ## Workflow
 
-- 브랜치 전략: `{{branchStrategy}}`(`workflow.config.json`, `docs/configuration.md` 참고).
+- Git 모드: `{{gitMode}}`(`workflow.config.json`, `docs/configuration.md` 참고).
 - 문서 언어: `{{docsLanguage}}`.

@@ -29,5 +29,5 @@ Where this project differs from the pmaster baseline. A person picks what to fix
 
 ## Workflow
 
-- Branch strategy: `{{branchStrategy}}` (see `workflow.config.json`, `docs/configuration.md`).
+- Git mode: `{{gitMode}}` (see `workflow.config.json`, `docs/configuration.md`).
 - Document language: `{{docsLanguage}}`.

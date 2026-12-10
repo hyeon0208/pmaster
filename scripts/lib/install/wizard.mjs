@@ -1,4 +1,6 @@
 // Terminal wizard for pmx-init: arrow keys and Enter, no dependencies. The questions live in answers.mjs.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import readline from "node:readline";
 import path from "node:path";
 import { DATABASE_NOTE, QUESTIONS, visible } from "./answers.mjs";
@@ -22,6 +24,28 @@ export function moveIndex(opts, i, step) {
   do j = (j + step + opts.length) % opts.length; while (opts[j].disabled && j !== i);
   return j;
 }
+
+// Default folder for new projects (git-modes D4): asked once, kept per person in ~/.config/pmaster/config.json
+// ($XDG_CONFIG_HOME/pmaster/config.json), so a new pmaster clone keeps it. Without it, projects go in the home folder.
+export const userConfigFile = (env = process.env) => path.join(env.XDG_CONFIG_HOME || path.join(env.HOME || os.homedir(), ".config"), "pmaster", "config.json");
+export function projectsDir(env = process.env) {
+  try {
+    const dir = JSON.parse(readFileSync(userConfigFile(env), "utf8")).projectsDir;
+    return typeof dir === "string" && dir ? dir : null;
+  } catch {
+    return null;
+  }
+}
+export function saveProjectsDir(dir, env = process.env) {
+  const file = userConfigFile(env);
+  let cfg = {};
+  try {
+    if (existsSync(file)) cfg = JSON.parse(readFileSync(file, "utf8"));
+  } catch {}
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify({ ...cfg, projectsDir: dir }, null, 2)}\n`);
+}
+export const defaultFolder = (name, env = process.env) => path.join(projectsDir(env) ?? (env.HOME || os.homedir()), name);
 
 const dim = (s) => `\x1b[2m${s}\x1b[22m`;
 
@@ -81,11 +105,17 @@ export async function runWizard({ input = process.stdin, output = process.stdout
       a[q.key] = o.value;
     }
   }
+  if (!projectsDir()) {
+    const home = process.env.HOME || os.homedir();
+    const dir = path.resolve(await ask("Default folder for new projects (asked once; saved in ~/.config/pmaster/config.json)", home, input, output));
+    saveProjectsDir(dir);
+  }
   // Checked here, so a wrong folder is asked again instead of ending the wizard after every answer.
-  let out = await ask("Folder for the new project", `../${a.name}`, input, output);
+  const suggested = defaultFolder(a.name);
+  let out = await ask("Folder for the new project", suggested, input, output);
   for (let err = checkOut(path.resolve(out)); err; err = checkOut(path.resolve(out))) {
     output.write(`  ! ${err}\n`);
-    out = await ask("Folder for the new project", `../${a.name}`, input, output);
+    out = await ask("Folder for the new project", suggested, input, output);
   }
   output.write(`\nSummary\n${Object.entries(a).map(([k, v]) => `  ${k}: ${v}`).join("\n")}\n  folder: ${out}\n`);
   const go = await choose({ label: "Create the project?", kind: "bool", fallback: () => true }, a, input, output);
