@@ -1,9 +1,11 @@
 ---
 name: pmx-run
-description: Take one task in this project from request to landed change. Use when asked to build a feature, fix a bug or refactor here ("기능 구현", "버그 고쳐", "리팩터링", "이 작업 진행해", a TASKS.md item). Picks the procedure for the task type, runs the stage skills (design-sync, be-feat, fe-feat, infra-check), gets an independent judge verdict, and lands the change per workflow.config.json.
+description: The entry point for any change to this project. Use when asked to build or change a feature, only plan or spec one without code, fix a bug, refactor, or continue a TASKS.md item ("기능 구현", "기획만", "기능 정의", "버그 고쳐", "리팩터링", "이 작업 진행해"). Load it first, before searching or reading code for such a request, even when the code may not exist yet. Picks the procedure for the task type, reads the built-in stage skills by path (planning, design, TDD, backend, frontend, infra, review, verify), gets an independent judge verdict, and lands the change per workflow.config.json. Not for questions or explanations that change no files.
 ---
 
 # pmx-run
+
+Built-in stage skills are off (`disable-model-invocation: true`), so the Skill tool refuses them: to run one, Read `.claude/skills/<name>/SKILL.md` and follow it. A person may also start one with `/<name>`.
 
 Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-run` (cheat check) and the `judge` agent (independent rerun). You never declare VERIFIED yourself and never loosen a check, criterion or config to get there.
 
@@ -32,22 +34,31 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 
 ## 2. Procedure by type
 
+`<skill>` below means: Read `.claude/skills/<skill>/SKILL.md` and follow it.
+
+**Planning only** (the person wants a plan, spec or acceptance criteria and no code)
+1. `pmx-plan`, then stop and report the files. No branch work beyond the plan files, no tests, no code.
+
 **Feature**
-1. Design gate: if the change touches a screen and `design` is not `none`, run the `design-sync` skill and get the design approved.
-2. If `product/features/<slug>/acceptance.json` is not there or not approved, run the `pmx-plan` skill (it gets intent and criteria approved and records it in progress.md). Then write tests that fail now against the approved criteria. Commit both: `test: <feature> acceptance criteria`. This red commit must come before any implementation (verify checks it).
-3. `be-feat` for backend changes, then `fe-feat` for screens, `infra-check` if `infra/` changes. Each stage passes its own check before the next starts.
+1. If `product/features/<slug>/acceptance.json` is not there or not approved, run `pmx-plan` (interview, grilling, restating, intent check, one-page approval, and `implementation.md` for a large change). Code outside `product/` is blocked until the approval is recorded.
+2. Design gate: if the change touches a screen and `design` is not `none`, run `design-sync` and get the design approved.
+3. Write tests that fail now against the approved criteria (`pmx-tdd`: the acceptance items are the outer loop). Commit them with the criteria: `test: <feature> acceptance criteria`. This red commit must come before any implementation (verify checks it).
+4. Before shaping new modules or interfaces, read `pmx-architecture`. Then `be-feat` for backend changes, `fe-feat` for screens, `infra-check` if `infra/` changes, each in `pmx-tdd` red-green-refactor steps. Each stage passes its own check before the next starts.
 
 **Bug**
-1. Add a reproduction item: to the feature's existing `acceptance.json`, or a new `product/features/<bug-slug>/acceptance.json` with `"kind": "bug"` (1 item is allowed). Its test must fail now. Commit it first (red).
-2. Fix, with the stage skill for the area.
+1. Add a reproduction item: to the feature's existing `acceptance.json`, or a new `product/features/<bug-slug>/acceptance.json` with `"kind": "bug"` (1 item is allowed), approved by a person like any criteria; record it as `- <date> approved: acceptance (bug, <n> items) by <person>` in that feature's progress.md. Its test must fail now. Commit it first (red).
+2. Fix, with the stage skill for the area, in `pmx-tdd` steps.
 
 **Refactor**
-- No new acceptance items. Existing tests and acceptance items must pass unchanged, and the test count must not drop (verify fails if it does). Do not edit tests to make them pass.
+- No new acceptance items. Existing tests and acceptance items must pass unchanged, and the test count must not drop (verify fails if it does). Do not edit tests to make them pass. Read `pmx-architecture` for the target shape.
+
+**Every type**: when `scripts/verify` first says VERIFIED, run `pmx-review` on the change before the judge (section 5), fix what it finds that is real, and run verify again.
 
 ## 3. Loop until VERIFIED
 
 - Run `scripts/verify` (add `--root <path>` for another project folder). Fix what it reports and run it again.
-- Write one progress.md line per iteration (format in the `verify` skill).
+- Write one progress.md line per iteration (format in `.claude/skills/verify/SKILL.md`).
+- When the same failure comes back, doubt your premises before trying another fix: write down what you assumed and check each assumption.
 - verify records each failure in the mistake log by itself and prints `mistake m-… recorded`. After you fix it, add why it happened: `scripts/mistakes note <id> --cause "<one line>"`.
 - If verify prints `STOP same-failure limit`, or the Stop hook stops blocking after `maxIterations`: stop. Add to progress.md what you assumed (premises) and what you tried, then ask a person. Do not change the check, the criteria or the config to get past it. Do not run pmx-correct on a STOP.
 - INCONCLUSIVE: run `scripts/doctor` and report its output. Do not install or reconfigure tools unless asked.
@@ -66,7 +77,7 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 
 ## 6. Self-correct
 
-- If `.claude/skills/pmx-correct/SKILL.md` exists, run that skill now (it writes `self-correct: nothing due` when there is nothing to do). Otherwise add `- <date> self-correct: skipped (pmx-correct not installed)` to progress.md.
+- If `.claude/skills/pmx-correct/SKILL.md` exists, Read it and follow it now (it writes `self-correct: nothing due` when there is nothing to do). Otherwise add `- <date> self-correct: skipped (pmx-correct not installed)` to progress.md.
 - Commit the progress.md lines this section wrote: with the `chore(correct): …` commit when there is one, otherwise `git commit -m "chore: <feature> progress" <progress.md>`. `scripts/land` refuses a dirty tree.
 - If it made a `chore(correct): …` commit, call the judge again on the new HEAD (as in 5) before landing.
 
@@ -86,7 +97,7 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 ## When a person corrects you
 
 - Fix the code now, then record the correction in their words: `scripts/mistakes add --source user --rule "<what they said>" --scope task|rule|candidate|style --root <root>`. `task`: only for this task. `rule`: to keep from now on. `candidate`: might be a rule. `style`: a code style point.
-- `rule`: run pmx-correct now to prepare the patch and proof in `.pmaster/corrections/<id>/`; it is applied and committed in section 6, after the feature commit.
+- `rule`: follow `.claude/skills/pmx-correct/SKILL.md` now to prepare the patch and proof in `.pmaster/corrections/<id>/`; it is applied and committed in section 6, after the feature commit.
 - `candidate` or `style`: ask once in the report, "규칙으로 만들까요?" or "레퍼런스 코드에 반영(수정 또는 추가)할까요?". On approval change `docs/reference-code` (and prepare a lint patch when lint can enforce it).
 
 ## 8. Report

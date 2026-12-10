@@ -110,7 +110,7 @@ export function analyze(target) {
     else if (deps.react && deps.vite) a.frontend = "react-vite";
     else notes.push("frontend/package.json is neither Next.js nor React + Vite: write its stack name in the answers (frontend).");
   }
-  a.design = files.some((f) => f.startsWith("design/")) ? "ai" : "none";
+  a.design = files.some((f) => f.startsWith("design/") || f.startsWith("frontend/design/")) ? "ai" : "none";
   a.infra = files.some((f) => f.endsWith(".tf")) ? "terraform" : "none";
   a.autoApply = true;
   const origin = git(target, ["remote", "get-url", "origin"]).stdout.trim();
@@ -214,7 +214,7 @@ export function adoptPlan(a, target, src = PMASTER) {
   const notes = [];
   const files = new Map();
   const text = (s) => ({ data: Buffer.from(s), mode: 0o644 });
-  const fixed = [".claude/agents/judge.md", ".claude/settings.json", "package-lock.json", "workflow.schema.json", "docs/configuration.md",
+  const fixed = [".claude/agents/judge.md", ".claude/settings.json", "THIRD_PARTY_NOTICES.md", "package-lock.json", "workflow.schema.json", "docs/configuration.md",
     "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep"];
   for (const [f, mode] of trackedFiles(src)) {
     if (PMASTER_ONLY.some((re) => re.test(f))) continue;

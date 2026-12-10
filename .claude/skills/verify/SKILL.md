@@ -1,6 +1,7 @@
 ---
 name: verify
 description: Prove a feature works and leave evidence. Use when finishing a task, before saying "done", when TASKS.md has an In Progress item, or when asked to verify, check, or collect evidence for a feature. Runs scripts/verify, drives the running app (API calls, Playwright screenshots) and records progress.
+disable-model-invocation: true
 ---
 
 # verify

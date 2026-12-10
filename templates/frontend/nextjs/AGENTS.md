@@ -6,7 +6,7 @@ This package is a Next.js (App Router) and TypeScript frontend. It is an **exper
 
 ## Required Reading
 
-Before a UI change, read `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`, the design page in `../design/<feature>/` and `docs/reference-code/frontend/nextjs/**/[CONTEXT]_guidelines.md` at the repository root. For Next.js APIs, first check the docs of the installed version as the block below says.
+Before a UI change, read `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`, the design page in `./design/<feature>/` and `docs/reference-code/frontend/nextjs/**/[CONTEXT]_guidelines.md` at the repository root. For Next.js APIs, first check the docs of the installed version as the block below says.
 
 ## Architecture
 
@@ -21,6 +21,15 @@ The layers are `app -> features -> platform -> shared`. Route files in `src/app`
 | API types match the ones generated from `backend/openapi.json` | `npm run check:api` | `src/shared/api/schema.d.ts` |
 
 `eslint-rules.test.ts` tests the rules against `eslint-fixtures/`.
+
+## Expert View
+
+Review your own screen as a senior product designer and frontend engineer would (viewpoint adapted from gstack's design review, see `THIRD_PARTY_NOTICES.md`):
+
+- Every screen has one obvious next step and a clear first, second and third level; users scan, they do not read.
+- Empty, error, loading and long-content states are part of the feature, not afterthoughts.
+- Clickable things look clickable; conventions beat novelty; an element that does not earn its place is cut.
+- Each viewport is designed on purpose (thumb reach, no hover on touch), and keyboard, screen reader and contrast work.
 
 ## Verification
 

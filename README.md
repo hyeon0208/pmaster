@@ -92,7 +92,7 @@ Java is needed only for a Spring Boot backend: if doctor reports it missing or t
 | `workflow.config.json` | Branch strategy, landing, limits ([docs/configuration.md](docs/configuration.md)) | yes |
 | `product/` | `PRODUCT.md` and one folder per feature (intent, acceptance items, progress) | empty |
 | `PLAN.md`, `TASKS.md` | Approved technical decisions, task list | yes |
-| `backend/`, `frontend/`, `infra/`, `design/` | Stack starting points | chosen ones |
+| `backend/`, `frontend/`, `infra/`, `frontend/design/` | Stack starting points | chosen ones |
 | `scripts/`, `.githooks/`, `.github/` | verify, audit-run, land, doctor; git hooks; CI | yes |
 | `docs/` | How it works, configuration, ADRs, reference code | yes |
 | `templates/` | Other stacks (Next.js) | as `frontend/` when chosen |

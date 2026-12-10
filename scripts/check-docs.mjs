@@ -118,6 +118,23 @@ if (existsSync(skillsPath)) {
       if (!existsSync(path.join(root, ".claude", "skills", m[1], "SKILL.md")))
         errors.push(`SKILLS.md: skill ${m[1]} has no .claude/skills/${m[1]}/SKILL.md. Add the skill or remove its row.`);
     }
+    // skill-chain: a row with a GitHub source is an imported skill. Its SKILL.md names the pinned source, the license
+    // and that pmaster modified it, and THIRD_PARTY_NOTICES.md carries that repository's notice.
+    const src = /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\S*/.exec(cells.slice(0, -1).join("|"));
+    const name = /`([a-z0-9-]+)`/.exec(cells.at(-1))?.[1];
+    if (!src || !name) continue;
+    const url = src[0];
+    if (!/\/tree\/[0-9a-f]{40}\//.test(url)) errors.push(`SKILLS.md: skill ${name} source ${url} has no 40-character commit (…/tree/<sha>/…). Pin the commit the skill was taken from.`);
+    const file = path.join(root, ".claude", "skills", name, "SKILL.md");
+    if (existsSync(file)) {
+      const text = readFileSync(file, "utf8");
+      if (!text.includes(`Source: ${url}`)) errors.push(`.claude/skills/${name}/SKILL.md: no "Source: ${url}" line. Add the source line under the title.`);
+      if (!/^Source: .*\bLicense: \S/m.test(text)) errors.push(`.claude/skills/${name}/SKILL.md: the source line has no "License: <name>". Add the license.`);
+      if (!/^Source: .*\bModified for pmaster: \S/m.test(text)) errors.push(`.claude/skills/${name}/SKILL.md: the source line has no "Modified for pmaster: <summary>". Say what was changed.`);
+    }
+    const notices = path.join(root, "THIRD_PARTY_NOTICES.md");
+    if (!existsSync(notices) || !readFileSync(notices, "utf8").includes(src[1]))
+      errors.push(`THIRD_PARTY_NOTICES.md: no notice for ${src[1]} (skill ${name}). Add its copyright line and license text.`);
   }
 }
 

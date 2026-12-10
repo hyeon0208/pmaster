@@ -1,6 +1,7 @@
 ---
 name: be-feat
 description: Backend stage for backend/. Use when a task changes the Spring Boot backend (API, domain, persistence), from pmx-run or directly. Reads the reference code for the configured stack, implements, and passes ./gradlew test with the architecture rules and the OpenAPI contract.
+disable-model-invocation: true
 ---
 
 # be-feat

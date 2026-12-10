@@ -92,7 +92,7 @@ Java 只在 Spring Boot 后端时需要:doctor 报告缺少或版本过低时,�
 | `workflow.config.json` | 分支策略、合入方式、上限([docs/configuration.md](docs/configuration.md)) | 包含 |
 | `product/` | `PRODUCT.md` 和每个功能一个文件夹(intent、acceptance 条目、progress) | 空 |
 | `PLAN.md`、`TASKS.md` | 已批准的技术决定、任务列表 | 包含 |
-| `backend/`、`frontend/`、`infra/`、`design/` | 技术栈起点 | 所选的 |
+| `backend/`、`frontend/`、`infra/`、`frontend/design/` | 技术栈起点 | 所选的 |
 | `scripts/`、`.githooks/`、`.github/` | verify、audit-run、land、doctor;git hook;CI | 包含 |
 | `docs/` | 工作原理、配置、ADR、参考代码 | 包含 |
 | `templates/` | 其他技术栈(Next.js) | 选中时作为 `frontend/` |

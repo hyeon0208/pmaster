@@ -88,7 +88,7 @@ test("criterion 3: only the chosen stack, nothing pmaster-only, no template name
     for (const gone of ["docs/project/", "examples/", "templates/", "intent/", "scripts/test/", "scripts/lib/install/", ".pmaster/"]) {
       assert.ok(!paths.some((p) => p.startsWith(gone)), `${gone} in ${a.name}`);
     }
-    for (const gone of ["scripts/pmx-init", "scripts/check-private.mjs", "design/app.pen", "LICENSE", "README.ko.md", "README.zh.md", ".claude/skills/pmx-start/SKILL.md"]) {
+    for (const gone of ["scripts/pmx-init", "scripts/check-private.mjs", "design/app.pen", "frontend/design/app.pen", "LICENSE", "README.ko.md", "README.zh.md", ".claude/skills/pmx-start/SKILL.md"]) {
       assert.ok(!files.has(gone), gone);
     }
     for (const [p, { data }] of files) {
@@ -116,7 +116,7 @@ test("criterion 3: only the chosen stack, nothing pmaster-only, no template name
 
   const v = planFiles(VARIANT);
   const vp = [...v.keys()];
-  assert.ok(!vp.some((p) => p.startsWith("backend/") || p.startsWith("infra/") || p.startsWith("design/")));
+  assert.ok(!vp.some((p) => p.startsWith("backend/") || p.startsWith("infra/") || p.startsWith("design/") || p.startsWith("frontend/design/")));
   assert.ok(!vp.some((p) => /\.claude\/skills\/(be-feat|design-sync|infra-check)\//.test(p)));
   assert.ok(v.has("frontend/next.config.ts") && v.has("docs/how-it-works.ko.md") && !v.has("docs/how-it-works.zh.md"));
   const vpkg = JSON.parse(text(v, "frontend/package.json"));

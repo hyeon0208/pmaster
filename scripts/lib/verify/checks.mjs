@@ -50,7 +50,7 @@ const matches = (c, changed) => changed.some((f) => c.paths.some((p) => (p.endsW
 export function selectChecks({ root, changed, all, mergeBase, head, config = {} }) {
   const has = (dir) => existsSync(path.join(root, dir));
   const backendChanged = all || changed.some((f) => f.startsWith("backend/"));
-  const frontendChanged = all || changed.some((f) => f.startsWith("frontend/"));
+  const frontendChanged = all || changed.some((f) => f.startsWith("frontend/") && !f.startsWith("frontend/design/"));
   const otherChanged = all || changed.some((f) => !f.startsWith("backend/") && !f.startsWith("frontend/"));
   const tfChanged = all || changed.some((f) => f.endsWith(".tf"));
   const checks = [];

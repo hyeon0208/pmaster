@@ -48,6 +48,15 @@ Only the `test` profile turns on SQL debugging: `org.hibernate.SQL` at `DEBUG`, 
 
 API prefix, authentication, per-domain concurrency, data retention and provider-specific runtime values follow `../PLAN.md` and `../product/PRODUCT.md`. Do not add Spring Security, caching or messaging before a real need is approved.
 
+## Expert View
+
+Review your own change as a senior backend engineer would (viewpoint adapted from gstack's engineering review, see `THIRD_PARTY_NOTICES.md`):
+
+- Storage follows the data's queries, integrity rules and update boundaries: fields queried, constrained or updated on their own get columns or tables; JSON only for a document read and written whole.
+- Every behavior has a test, and every test would catch a real regression.
+- Smallest clear change; share code only when the behavior and its reliability are really common, not because it looks alike.
+- Boring technology first. Explicit over clever. Think through the edge cases: empty, duplicate, concurrent, too large, not allowed.
+
 ## Verification
 
 Verify behavior with given-when-then in Kotest `BehaviorSpec`. Controller tests extend `BaseControllerTest` and service tests that use the DB extend `BaseServiceTest`, so they share the same Spring profile, Clock and DB cleanup. Name non-null lookups `getXxx` and nullable lookups `findXxx`, and give methods short names that say what they actually do rather than abstract verbs. Run `./gradlew test`.
