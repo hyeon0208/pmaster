@@ -1,0 +1,30 @@
+# Development only. `docker compose up` merges this over compose.yaml; deploys never read it (scripts/compose-deploy).
+# Local values come from .env.example, then .env if it exists, so a fresh clone starts without creating .env.
+services:
+  db:
+    env_file: !override
+      - path: .env.example
+      - path: .env
+        required: false
+    ports:
+      - "127.0.0.1:${PGPORT:-5432}:5432"
+
+  backend:
+    env_file: !override
+      - path: .env.example
+      - path: .env
+        required: false
+    environment:
+      JAVA_TOOL_OPTIONS: -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
+    ports:
+      - "127.0.0.1:${DEBUG_PORT:-5005}:5005"
+
+  frontend: # pmx-init: frontend
+    build:
+      target: dev
+    environment:
+      VITE_API_PROXY: http://backend:8080
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next

@@ -37,7 +37,8 @@ jobs:
         run: ./gradlew test --no-daemon
 
       # SERVICE-SPECIFIC: Add provider authentication using GitHub Environment secrets.
-      # SERVICE-SPECIFIC: Build and publish the backend artifact or image.
+      # SERVICE-SPECIFIC: Build and publish the backend image (backend/Dockerfile). A single-machine deploy runs
+      # scripts/compose-deploy there instead (compose.yaml only, with that machine's .env).
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v4
 
@@ -45,5 +46,5 @@ jobs:
         working-directory: infra
         run: terraform fmt -check -recursive
 
-      # SERVICE-SPECIFIC: Set TERRAFORM_DIR, configure the remote state backend,
-      # then run terraform init, validate, plan, and apply with approved inputs.
+      # SERVICE-SPECIFIC: Use TERRAFORM_DIR=infra/environments/prod, run terraform init -backend-config=backend.hcl,
+      # then validate, plan, and apply with approved inputs.

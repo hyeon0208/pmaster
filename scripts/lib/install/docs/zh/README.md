@@ -8,7 +8,7 @@
 scripts/doctor          # 检查所需工具
 npm ci                  # 根目录脚本(配置与文档检查)
 (cd frontend && npm ci) <!-- if:frontend -->
-scripts/dev-up          # 在 Docker 中启动 Postgres 和后端 <!-- if:backend -->
+scripts/dev-up          # docker compose up：启动数据库、后端和前端（开发配置） <!-- if:backend -->
 scripts/verify          # VERIFIED 才算完成
 ```
 
