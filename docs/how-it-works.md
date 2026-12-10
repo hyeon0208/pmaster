@@ -1,5 +1,5 @@
 # How it works
-<!-- updated: 2026-12-05 -->
+<!-- updated: 2026-12-10 -->
 
 Languages: English | [한국어](how-it-works.ko.md) | [中文](how-it-works.zh.md)
 
@@ -9,13 +9,13 @@ A project starts from `scripts/pmx-init` or `/pmx-start` (an existing one is con
 
 ## Checks and verify
 
-`scripts/verify` gives one verdict: VERIFIED (exit 0), NOT VERIFIED (1) or INCONCLUSIVE (2, a tool problem or a flaky pass). It compares the working tree with the merge-base of the base branch (`main`, or `dev` with gitflow) and runs:
+`scripts/verify` gives one verdict: VERIFIED (exit 0), NOT VERIFIED (1) or INCONCLUSIVE (2, a tool problem or a flaky pass). It compares the working tree with the merge-base of the base branch (`git.mergeInto`: `main`, or `dev` in team mode) and runs:
 
 | What | Fails when |
 |---|---|
 | Checks for the changed paths (backend tests, frontend checks, root script tests, config and docs checks, reference versions, Terraform, secrets); `--all` runs every check | a check fails |
 | Acceptance items of the task in progress (`product/features/<feature>/acceptance.json`) | an item's `verify` command fails |
-| Red check | a new item already passed at the commit that added it (criteria and tests come before the code) |
+| Red check | a new item already passed at the commit that added it; uncommitted (`git.autoCommit` false): it passed without an earlier verify run that saw it fail with the same tests (criteria and tests come before the code) |
 | Approved criteria | an item on the base was changed or removed |
 | Test count | a test file has fewer tests or more skips than at the base |
 

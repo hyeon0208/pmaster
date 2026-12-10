@@ -22,16 +22,18 @@ disable-model-invocation: true
 1. Commit the new `acceptance.json` items **and** their tests, which must fail now (`test: <feature> acceptance criteria`).
 2. Then commit the implementation.
 
-`scripts/verify` reruns each new item's current `verify` command at the commit that added it and fails if it already passed there. Write `verify` commands with `npm run …`, `npx --no-install …` or `./gradlew …` so they never download tools. For Kotest use the fully qualified spec name with `--tests` (a `*` pattern runs every spec).
+`scripts/verify` reruns each new item's current `verify` command at the commit that added it and fails if it already passed there. With `git.autoCommit` false nothing is committed: run `scripts/verify` after writing the criteria and tests and before the implementation, so it sees the new items fail and records it (`.pmaster/state/red.json`, with the test files' hashes). An item that passes without that record, or after its tests or `verify` command changed, fails. `scripts/land` then prints the two commits in this order for the person. Write `verify` commands with `npm run …`, `npx --no-install …` or `./gradlew …` so they never download tools. For Kotest use the fully qualified spec name with `--tests` (a `*` pattern runs every spec).
 
 ## Launch
 
 If `PLAN.md` has a `## Local run` section (a project connected with `pmx-init --adopt`), use its commands instead of the ones below; `scripts/dev-up` does not know that project's database.
 
 ```bash
-scripts/dev-up            # Postgres (Docker) + backend on :8080
-(cd frontend && npm run dev)   # only if a screen is involved; Playwright can start it too
+scripts/dev-up            # with compose.yaml: docker compose up (db, backend :8080, frontend :3000); else Postgres (Docker) + backend on :8080
+(cd frontend && npm run dev)   # only without compose.yaml, if a screen is involved; Playwright can start it too
 ```
+
+Without Docker the app cannot start (`scripts/verify` still decides without it). Skip the launch and drive steps and write `app launch not checked: Docker not available` in the report and progress.md.
 
 ## Doctor
 

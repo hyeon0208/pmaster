@@ -112,8 +112,8 @@ test("a run killed by a signal proves nothing", () => {
   assert.match(r.stdout, /did not finish \(signal SIGKILL\)/);
 });
 
-test("gitflow: the default base is the merge-base with dev", () => {
-  const dir = tempProject({ "src/a.txt": "ok\n", "workflow.config.json": JSON.stringify({ branchStrategy: "gitflow" }) });
+test("git.mergeInto dev: the default base is the merge-base with dev", () => {
+  const dir = tempProject({ "src/a.txt": "ok\n", "workflow.config.json": JSON.stringify({ git: { mode: "team", mergeInto: "dev", needPR: true, autoCommit: false, autoPush: false } }) });
   sh(dir, "git switch -q main && git branch -D feat -q && git switch -qc dev");
   commit(dir, { "src/d.txt": "dev only\n" }, "dev work");
   const devHead = sh(dir, "git rev-parse HEAD").stdout.trim();

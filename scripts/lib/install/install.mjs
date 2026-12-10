@@ -5,14 +5,14 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { codeownersText } from "../guard.mjs";
-import { dbName, defaultPackage } from "./answers.mjs";
+import { dbName, defaultPackage, gitBlock } from "./answers.mjs";
 
 export const PMASTER = path.resolve(import.meta.dirname, "..", "..", "..");
 export const DOCS = path.join(import.meta.dirname, "docs");
 
 const REQUIRED_SKILLS = ["pmx-run", "verify", "pmx-correct", "pmx-plan", "pmx-interview", "pmx-grill", "pmx-restate", "pmx-tdd", "pmx-review", "pmx-architecture"];
 // pmaster-only parts: they need the whole pmaster clone (templates/, every stack), so a new project never gets them.
-export const PMASTER_ONLY = [/^scripts\/test\//, /^scripts\/pmx-init$/, /^scripts\/lib\/install\//, /^scripts\/check-private\.mjs$/, /^scripts\/eval-skills$/];
+export const PMASTER_ONLY = [/^scripts\/test\//, /^scripts\/lib\/install\//, /^scripts\/check-private\.mjs$/, /^scripts\/eval-skills$/];
 
 export function skillsFor(a) {
   const s = [...REQUIRED_SKILLS];
@@ -54,6 +54,7 @@ function mapPath(f, a) {
     if (under(f, "templates/frontend/nextjs")) return `frontend${f.slice("templates/frontend/nextjs".length)}`;
     if (under(f, "docs/reference-code/frontend/nextjs")) return f;
   }
+  if (a.backend !== "none" && (f === "compose.yaml" || f === "compose.override.yaml")) return f;
   if (a.infra === "terraform" && under(f, "infra")) return f;
   if (a.infra === "terraform" && a.backend !== "none" && f === ".github/workflows/backend-terraform-deploy.yml.template") return f;
   return null;
@@ -94,6 +95,21 @@ export function stripCiMarkers(text, a) {
   return out.join("\n");
 }
 
+// compose files: a service key line marked `# pmx-init: frontend` keeps its block only when there is a frontend.
+export function stripComposeMarkers(text, a) {
+  const lines = text.split("\n");
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(\s*)(\S.*?)\s*# pmx-init: frontend\s*$/.exec(lines[i]);
+    if (!m) { out.push(lines[i]); continue; }
+    if (a.frontend !== "none") { out.push(`${m[1]}${m[2]}`); continue; }
+    while (i + 1 < lines.length && (!lines[i + 1].trim() || lines[i + 1].length - lines[i + 1].trimStart().length > m[1].length)) i++;
+    while (out.length && !out.at(-1).trim()) out.pop();
+    if (i + 1 < lines.length) out.push("");
+  }
+  return out.join("\n").replace(/\n*$/, "\n");
+}
+
 // Template lines may end with `<!-- if:<cond> -->`; kept only when the condition holds, marker removed.
 export function fill(text, vars, conds) {
   return text.split("\n").flatMap((line) => {
@@ -105,10 +121,14 @@ export function fill(text, vars, conds) {
 
 export const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
 
+// One line for PLAN.md: the mode and what it sets.
+export function gitModeText(a) {
+  const g = gitBlock(a);
+  return `${g.mode} (mergeInto ${g.mergeInto}, needPR ${g.needPR}, autoCommit ${g.autoCommit}, autoPush ${g.autoPush})`;
+}
+
 export function workflowConfig(a) {
-  const c = { $schema: "./workflow.schema.json", maxIterations: 3, maxSameFailure: 3, branchStrategy: a.branchStrategy };
-  if (a.branchStrategy === "main") Object.assign(c, { mainAutoCommit: a.mainAutoCommit, autoPush: a.autoPush });
-  if (a.branchStrategy === "main" && a.mainLanding === "pr") c.mainLanding = "pr"; // local is the default; left out
+  const c = { $schema: "./workflow.schema.json", maxIterations: 3, maxSameFailure: 3, git: gitBlock(a) };
   c.design = a.design;
   c.docsLanguage = a.docsLanguage;
   c.selfCorrect = { threshold: 2, userThreshold: 1, autoApply: a.autoApply };
@@ -140,7 +160,7 @@ function rename(text, a) {
   // Without a backend, docs still show package examples: use the default package for the name.
   t = t.replaceAll("com.example.app", a.kotlinPackage ?? defaultPackage(a.name));
   const db = dbName(a.name);
-  return t.replaceAll("localhost:5432/app", `localhost:5432/${db}`).replaceAll("jdbc:h2:mem:app;", `jdbc:h2:mem:${db};`);
+  return t.replaceAll("localhost:5432/app", `localhost:5432/${db}`).replaceAll("db:5432/app", `db:5432/${db}`).replace(/^(\s*POSTGRES_DB: )app$/m, `$1${db}`).replaceAll("jdbc:h2:mem:app;", `jdbc:h2:mem:${db};`);
 }
 
 function transform(to, text, a, skills) {
@@ -159,6 +179,7 @@ function transform(to, text, a, skills) {
   }
   if (to === "product/README.md") text = text.split("\n").filter((l) => !l.includes("examples/")).join("\n");
   if (/^docs\/reference-code\/frontend\/nextjs\/\[CONTEXT\]_guidelines(\.ko)?\.md$/.test(to)) text = text.replaceAll("`templates/frontend/nextjs/`", "`frontend/`");
+  if (to === "compose.yaml" || to === "compose.override.yaml") text = stripComposeMarkers(text, a);
   if (to === "package.json") text = rootPackage(text);
   if (to === "frontend/package.json") {
     const p = JSON.parse(text);
@@ -199,7 +220,7 @@ export function planFiles(a, src = PMASTER) {
   files.set("workflow.config.json", text(workflowConfig(a)));
   files.set("pmx-init.answers.json", text(json(a)));
   const vars = {
-    name: a.name, kotlinPackage: a.kotlinPackage ?? "", db: dbName(a.name), branchStrategy: a.branchStrategy, docsLanguage: a.docsLanguage,
+    name: a.name, kotlinPackage: a.kotlinPackage ?? "", db: dbName(a.name), gitMode: gitModeText(a), docsLanguage: a.docsLanguage,
     frontendLabel: labels.frontend[a.frontend] ?? "", designLabel: labels.design[a.design],
   };
   const conds = { backend: a.backend !== "none", frontend: a.frontend !== "none", infra: a.infra !== "none",
@@ -240,13 +261,13 @@ export function writeFiles(out, files) {
   }
 }
 
-// git init, first commit, and dev for gitflow. hooksPath is turned on separately, after any first push (P13).
+// git init, first commit, and dev when work merges into dev. hooksPath is turned on separately, after any first push (P13).
 export function firstCommit(out, a, env = process.env) {
   const g = (...args) => execFileSync("git", args, { cwd: out, env, stdio: "pipe" });
   g("init", "-q", "-b", "main");
   g("add", "-A");
   g("commit", "-q", "-m", "chore: pmx-init");
-  if (a.branchStrategy === "gitflow") g("switch", "-q", "-c", "dev");
+  if (gitBlock(a).mergeInto === "dev") g("switch", "-q", "-c", "dev");
 }
 
 export function enableHooks(out, env = process.env) {

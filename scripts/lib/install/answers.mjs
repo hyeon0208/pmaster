@@ -1,5 +1,6 @@
 // pmx-init answers: the questions (shared by the terminal wizard and /pmx-start), defaults and validation.
 // An answers file is the whole input of an install: the same file always gives the same project.
+import { MODE_HELP, MODES, PRESETS } from "../git-config.mjs";
 
 const NAME = /^[a-z][a-z0-9-]{0,39}$/;
 const PACKAGE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
@@ -17,11 +18,13 @@ export const QUESTIONS = [
     options: [{ value: "en", label: "English" }, { value: "ko", label: "Korean" }, { value: "zh", label: "Chinese" }],
   },
   {
-    key: "branchStrategy", label: "Branch strategy", kind: "choice", fallback: () => "main",
-    options: [{ value: "main", label: "main" }, { value: "gitflow", label: "gitflow (feature -> dev by pull request)" }],
+    key: "gitMode", label: "Git mode (each task gets its own feature branch)", kind: "choice", fallback: () => "fast",
+    options: MODES.map((m) => ({ value: m, label: MODE_HELP[m] })),
   },
-  { key: "mainAutoCommit", label: "After VERIFIED, also move main automatically", kind: "bool", fallback: () => false, when: (a) => a.branchStrategy === "main" },
-  { key: "autoPush", label: "Push automatically (main after it moves; with mainLanding pr, the feature branch and its pull request)", kind: "bool", fallback: () => false, when: (a) => a.branchStrategy === "main" },
+  { key: "mergeInto", label: "Merge finished work into", kind: "choice", fallback: () => "main", when: (a) => a.gitMode === "custom", options: [{ value: "main", label: "main" }, { value: "dev", label: "dev (gitflow)" }] },
+  { key: "needPR", label: "Only through a pull request a person merges", kind: "bool", fallback: () => false, when: (a) => a.gitMode === "custom" },
+  { key: "autoCommit", label: "The AI commits (no: it shows the commit commands)", kind: "bool", fallback: () => false, when: (a) => a.gitMode === "custom" },
+  { key: "autoPush", label: "The AI pushes the feature branch and opens its pull request", kind: "bool", fallback: () => false, when: (a) => a.gitMode === "custom" },
   {
     key: "backend", label: "Backend", kind: "choice", fallback: () => "spring-boot",
     options: [
@@ -67,15 +70,14 @@ export const visible = (q, a) => !q.when || q.when(a);
 // whatever its build files say (free names, Q9). checks are the project's own commands (workflow.config.json "checks").
 const STACK = /^[a-z0-9-]+$/;
 const REL = (v) => typeof v === "string" && v !== "" && !v.startsWith("/") && !/(^|\/)\.\.(\/|$)/.test(v);
-// fewer-interventions F1: an existing project with a GitHub remote may land main through a pull request (pmx-init's
-// new projects keep the local fast-forward; the key can be added to workflow.config.json by hand).
-const MAIN_LANDING = {
-  key: "mainLanding", label: "How main moves", kind: "choice", fallback: () => "local", when: (a) => a.branchStrategy === "main",
-  options: [{ value: "local", label: "local (scripts/land moves main)" }, { value: "pr", label: "pr (experimental: pull request to main, a person merges)" }],
-};
-const ADOPT_QUESTIONS = QUESTIONS.filter((q) => q.key !== "kotlinPackage").flatMap((q) =>
-  q.key === "backend" || q.key === "frontend" ? [{ key: q.key, label: `${q.label} (name from the build files, or none)`, kind: "text", check: (v) => STACK.test(v) }]
-    : q.key === "autoPush" ? [q, MAIN_LANDING] : [q]);
+const ADOPT_QUESTIONS = QUESTIONS.filter((q) => q.key !== "kotlinPackage").map((q) =>
+  q.key === "backend" || q.key === "frontend" ? { key: q.key, label: `${q.label} (name from the build files, or none)`, kind: "text", check: (v) => STACK.test(v) } : q);
+
+// The "git" block of workflow.config.json for these answers (git-modes).
+export function gitBlock(a) {
+  if (a.gitMode !== "custom") return { mode: a.gitMode, ...PRESETS[a.gitMode] };
+  return { mode: "custom", mergeInto: a.mergeInto, needPR: a.needPR, autoCommit: a.autoCommit, autoPush: a.autoPush };
+}
 
 export function checkChecks(v) {
   if (!Array.isArray(v) || !v.length) return ["checks: must be a non-empty list"];

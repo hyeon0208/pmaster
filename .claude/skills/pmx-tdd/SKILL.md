@@ -10,7 +10,7 @@ Source: https://github.com/mattpocock/skills/tree/1fffdf0c54d934d4cde43044cdf747
 
 ## Two loops
 
-- **Outer:** each item in the approved `product/features/<slug>/acceptance.json`. Its `verify` command fails before the change (the red commit pmx-run makes) and passes after. `scripts/verify` decides.
+- **Outer:** each item in the approved `product/features/<slug>/acceptance.json`. Its `verify` command fails before the change (the red commit, or the red run `scripts/verify` records when `git.autoCommit` is false) and passes after. `scripts/verify` decides.
 - **Inner:** red → green, one small slice at a time, until the outer item passes.
 
 Read the testing guide in `docs/reference-code/<area>/<stack>/` first; it is the source for test style (Kotest `BehaviorSpec`, vitest and so on). Use the terms in the intent's terms section for test names.
@@ -27,7 +27,7 @@ Tests verify behavior through public interfaces, not implementation details. It 
 
 - **Implementation-coupled:** mocks your own collaborators, tests private methods, or checks through a side channel (querying the database instead of the interface). It breaks on refactor when behavior did not change.
 - **Tautological:** the expected value is computed the way the code computes it, so it can never disagree. Expected values come from an independent source: a literal, a worked example, the acceptance item.
-- **Horizontal slicing:** all tests first, then all code. Work in vertical slices: one test → minimal code → repeat. (The acceptance red commit is the exception: one failing test per acceptance item, written before implementation, because verify checks it.)
+- **Horizontal slicing:** all tests first, then all code. Work in vertical slices: one test → minimal code → repeat. (With `git.autoCommit` false, put inner-loop tests in files other than the acceptance tests: verify rejects acceptance tests edited after their red run.) (The acceptance red step is the exception: one failing test per acceptance item, written before implementation, because verify checks it.)
 
 ## Rules of the loop
 

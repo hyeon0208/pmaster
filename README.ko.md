@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-08 -->
+<!-- updated: 2026-12-10 -->
 
 AI 코딩 agent로 서비스를 만드는 프로젝트 템플릿이자 작업 방식이다. 사람이 하던 승인 대부분을 기계 검사와 별도의 판정자가 대신한다.
 
@@ -55,11 +55,11 @@ scripts/pmx-init
 |---|---|---|---|
 | 백엔드 | Kotlin + Spring Boot | — | NestJS |
 | 프론트엔드 | React + Vite | Next.js | Next.js full stack |
-| 브랜치 전략 | `main`(`scripts/land`로 반영), `gitflow` | — | — |
+| Git 모드(`scripts/pmx-init --mode`) | `fast`(작업 브랜치 → `main`, PR 없음), `team`(작업 브랜치 → `dev`, PR), `custom` | — | — |
 | 디자인 단계 | AI가 쓰는 HTML 페이지, 없음 | — | Pen |
 | 프로젝트 준비 | `pmx-init`(새 프로젝트), `pmx-adopt`(기존 프로젝트) | — | `pmx-update`(다시 맞추기) |
 | 문서 | 영어, 한국어, 중국어 | — | — |
-| `main` 반영 | `local`(`scripts/land`가 main을 옮김) | `pr`(pull request, 사람이 merge) | — |
+| 커밋과 push | `scripts/land`가 보여 주는 명령을 사람이 실행(기본), `git.autoCommit`·`git.autoPush`면 AI | — | — |
 
 Next.js는 실제 프로젝트 하나에 써 본 뒤 정식으로 올린다.
 
@@ -111,7 +111,7 @@ Java는 Spring Boot 백엔드에만 필요하다. doctor가 없거나 낮다고 
 
 - agent 쪽 guard(PreToolUse hook)는 명령을 글자로 읽는다. `node -e`, `python -c`, 스크립트 파일처럼 코드가 직접 쓰는 것은 통과한다. 실제로 막는 것은 git hook, CODEOWNERS, branch protection, CI다. GitHub가 없는 저장소(원격 없음, branch protection 없음)에서는 guard, git hook, 로컬 `scripts/verify`만 동작한다.
 - `.pmaster/state/`(반복 횟수)는 git에 없어서 guard만 보호한다.
-- `TASKS.md`에서 작업을 Completed로 옮기는 일은 hook이 검사하지 않는다. pmx-run은 VERIFIED 뒤에만 옮기고 CI가 verify를 다시 돌린다. `mainAutoCommit: false`이면 사람이 반영을 승인하기 전 구간은 검사가 없다.
+- `TASKS.md`에서 작업을 Completed로 옮기는 일은 hook이 검사하지 않는다. pmx-run은 VERIFIED 뒤에만 옮기고 CI가 verify를 다시 돌린다. `git.autoCommit: false`(기본)이면 사람이 추천 커밋을 순서대로 실행했는지는 검사하지 않는다. PR이나 main에 올라간 커밋은 CI가 red 검사를 다시 돌린다.
 - 디자인과 구현 스크린샷은 agent가 비교한다. 픽셀 비교는 하지 않는다.
 - 테스트를 지우거나 승인된 acceptance 항목을 바꾸면 사람이 동의해도 verify는 계속 실패한다. 사람이 그 검사가 실패한 채로 merge한다. 예외를 주는 장치는 아직 없다.
 - hook은 루트 `.claude/settings.json`에 등록되어 있다. 하위 폴더(예: `examples/example-domain`)에서 시작한 세션은 스킬과 judge agent는 찾지만 hook은 돌지 않아 guard와 Stop hook이 적용되지 않는다. 세션은 저장소 루트에서 시작하고 `--root <폴더>`를 넘긴다.

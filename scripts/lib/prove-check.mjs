@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { gitConfig } from "./git-config.mjs";
 import { git, resolveBase } from "./verify/git.mjs";
 
 const SCRIPTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -19,10 +20,10 @@ const tail = (s, n = 20) => s.trimEnd().split("\n").slice(-n).join("\n");
 // Lines that name what failed (Gradle, vitest, node:test), so the proof shows it even when the tail is a summary.
 const failing = (s) => s.split("\n").filter((l) => /\bFAILED\b|^\s*(✖|×|FAIL\b|not ok\b)/.test(l)).slice(0, 20).join("\n");
 const TIMEOUT_MS = 30 * 60 * 1000;
-function strategy(root, top) {
+function mergeInto(root, top) {
   for (const dir of [root, top]) {
     try {
-      return JSON.parse(readFileSync(path.join(dir, "workflow.config.json"), "utf8")).branchStrategy;
+      return gitConfig(JSON.parse(readFileSync(path.join(dir, "workflow.config.json"), "utf8"))).mergeInto;
     } catch {}
   }
   return undefined;
@@ -68,7 +69,7 @@ export function proveCheck(argv, cwd = process.cwd()) {
   if (!top) return { code: 2, out: `prove-check: ${root} is not inside a git repository.` };
   const rootRel = path.relative(realpathSync(top), realpathSync(root));
   const patchFiles = { check: path.resolve(cwd, v.check), repro: path.resolve(cwd, v.repro) };
-  const baseRef = v.base ?? resolveBase(top, strategy(root, top)).mergeBase;
+  const baseRef = v.base ?? resolveBase(top, mergeInto(root, top)).mergeBase;
   const base = git(top, ["rev-parse", "--verify", `${baseRef}^{commit}`]).out;
   if (!base) return { code: 2, out: `prove-check: base ${baseRef} is not a commit.` };
 

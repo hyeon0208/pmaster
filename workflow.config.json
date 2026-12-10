@@ -2,9 +2,7 @@
   "$schema": "./workflow.schema.json",
   "maxIterations": 3,
   "maxSameFailure": 3,
-  "branchStrategy": "main",
-  "mainAutoCommit": false,
-  "autoPush": false,
+  "git": { "mode": "custom", "mergeInto": "main", "needPR": true, "autoCommit": true, "autoPush": true },
   "design": "ai",
   "docsLanguage": "ko",
   "selfCorrect": { "threshold": 2, "userThreshold": 1, "autoApply": true }

@@ -15,8 +15,8 @@ Ask in the person's language, a few questions at a time, each with its default a
 |---|---|---|
 | `name` | — | lowercase letters, digits, `-`; becomes `<name>-backend`, `<name>-frontend`, DB `<name with _>` |
 | `docsLanguage` | `en` | `en`, `ko`, `zh`: language of PRODUCT.md, intent, progress, TASKS, PLAN |
-| `branchStrategy` | `main` | `gitflow`: feature branches go to `dev` by pull request |
-| `mainAutoCommit`, `autoPush` | `false`, `false` | only with `main` |
+| `gitMode` | `fast` | `fast`: feature branch → `main`, no pull request; `team`: feature branch → `dev` by pull request (gitflow). In both the AI does not commit or push, it shows the commands. `custom` (last): ask the four below. Explain each mode in one or two lines (`MODE_HELP` in `scripts/lib/git-config.mjs`); it can be changed later with `scripts/pmx-init --mode` |
+| `mergeInto`, `needPR`, `autoCommit`, `autoPush` | `main`, `false`, `false`, `false` | only with `custom` |
 | `backend` | `spring-boot` | `none`; NestJS is not available yet (say so, do not offer it) |
 | `kotlinPackage` | `com.example.<name without ->` | only with a backend |
 | `frontend` | `react-vite` | `nextjs` (experimental, outside the v1 scope: say this; it calls the Spring API), `none`; Next.js full stack is not available yet |

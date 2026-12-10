@@ -129,8 +129,8 @@ test("still runs when started through a symlinked path", () => {
   });
 });
 
-test("gitflow compares with dev", () => {
-  withRepo({ [TEST]: body(3), "workflow.config.json": JSON.stringify({ branchStrategy: "gitflow" }) }, (d) => {
+test("git.mergeInto dev compares with dev", () => {
+  withRepo({ [TEST]: body(3), "workflow.config.json": JSON.stringify({ git: { mode: "team", mergeInto: "dev", needPR: true, autoCommit: false, autoPush: false } }) }, (d) => {
     sh(d, "git branch dev");
     commit(d, { [TEST]: body(2) });
   }, (dir) => {

@@ -1,10 +1,18 @@
-// Red check: a new acceptance item must fail at the commit that first added it (criterion and tests before the code).
-import { existsSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+// Red check: a new acceptance item must have failed before its code existed (criterion and tests before the code).
+// - Committed item: rerun it at the commit that first added it; it must fail there.
+// - Uncommitted item (git.autoCommit false, git-modes): verify records its first real failure in .pmaster/state/red.json
+//   with the sha256 of the changed test files. When it passes, that record must exist with the same verify command and
+//   the same test files, so the tests that pass now are the tests that were seen failing.
+// - The judge does not read the author's record: --red-from-tests puts only the criteria and test files on HEAD and
+//   reruns the item there (checkRedFromTests).
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { filesAt, git, showAt, toTop } from "./git.mjs";
 import { parse } from "./acceptance.mjs";
 import { isToolError, sh } from "./run.mjs";
+import { isTestFile } from "./test-count.mjs";
 
 // The test the command names did not exist yet: that is a missing test, not a red result.
 const NO_TESTS = [/No tests found for given includes/, /No test files found/, /could not find test files?/i, /no tests? (were )?found/i];
@@ -62,53 +70,138 @@ function linkNodeModules(root, wtRoot) {
   }
 }
 
-export function checkRed({ top, rootRel, root, mergeBase, items }) {
+// What a run at a commit or in a test-only copy means for the red check.
+function judgeRun(r, where) {
+  if (r.status === 0) return { status: "fail", reason: `already passed at ${where}. Write the criterion and a failing test before the implementation.` };
+  if (NO_TESTS.some((re) => re.test(r.output))) return { status: "fail", reason: `its test did not exist yet at ${where}. Write the criterion together with a failing test, then the implementation.` };
+  if (isToolError(r.status, r.output)) return { status: "inconclusive", reason: `could not run at ${where} (tool problem, not a red result). Run scripts/doctor.` };
+  return { status: "pass" };
+}
+
+// Runs each item of a group in a detached worktree of commit; prepare(wtRoot) may add files first.
+function runInWorktree({ top, rootRel, root, commit, group, where, prepare }, results) {
+  const wt = mkdtempSync(path.join(tmpdir(), "pmx-red-"));
+  rmSync(wt, { recursive: true });
+  const added = git(top, ["worktree", "add", "--detach", "-q", wt, commit]);
+  if (!added.ok) {
+    for (const n of group) results.push({ feature: n.feature, id: n.item.id, commit, status: "inconclusive", reason: `could not check out ${commit.slice(0, 7)} for the red check: ${added.err}` });
+    return;
+  }
+  try {
+    const wtRoot = path.join(wt, rootRel);
+    linkNodeModules(root, wtRoot);
+    prepare?.(wtRoot);
+    for (const n of group) {
+      // The current command runs there, so a command cannot be swapped after the red run.
+      const r = sh(n.item.verify, wtRoot, 600);
+      results.push({ feature: n.feature, id: n.item.id, commit, ...judgeRun(r, where), exitCode: r.status, output: r.output });
+    }
+  } finally {
+    git(top, ["worktree", "remove", "--force", wt]);
+  }
+}
+
+// Files that belong with the tests, not the implementation: test files, test folders and their resources or fixtures,
+// spec files and test runner configs. The red record hashes them, land puts them in the first (red) commit with the
+// criteria, and --red-from-tests copies them. One definition, so the three agree.
+const TEST_SIDE = [
+  /(^|\/)(test|tests|__tests__|spec|specs|e2e|fixtures|testdata|test-fixtures)\//,
+  /(^|\/)src\/[A-Za-z]*[Tt]est[A-Za-z]*\//, // src/test, src/integrationTest, src/testFixtures
+  /\.(test|spec)\.[cm]?[jt]sx?$/,
+  /(^|\/)(vitest|jest|playwright)\.config\.[cm]?[jt]s$/,
+];
+export const isCriteria = (f) => /(^|\/)product\/features\/[^/]+\/acceptance\.json$/.test(f);
+export const isTestSide = (f) => isTestFile(f) || TEST_SIDE.some((re) => re.test(f));
+
+export const redFile = (root) => path.join(root, ".pmaster", "state", "red.json");
+const readRecords = (root) => {
+  try {
+    return JSON.parse(readFileSync(redFile(root), "utf8")).items ?? {};
+  } catch {
+    return {};
+  }
+};
+const sha = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
+// Changed test-side files (relative to root) that exist now, with their sha256.
+function testHashes(root, changed) {
+  return Object.fromEntries(changed.filter((f) => isTestSide(f) && existsSync(path.join(root, f))).sort().map((f) => [f, sha(path.join(root, f))]));
+}
+const differing = (tests, root) => Object.entries(tests).filter(([f, h]) => !existsSync(path.join(root, f)) || sha(path.join(root, f)) !== h).map(([f]) => f);
+
+// Uncommitted items: judge from this run's acceptance results and the record; write the record on a real failure.
+function checkRecorded({ root, items, runs, changed }, results) {
+  const records = readRecords(root);
+  let wrote = false;
+  for (const n of items) {
+    const key = `${n.feature}/${n.item.id}`;
+    const run = runs.get(key);
+    const rec = records[key];
+    const base = { feature: n.feature, id: n.item.id, commit: null };
+    if (!run) continue;
+    if (run.status === "fail") {
+      const verdict = judgeRun({ status: run.exitCode ?? 1, output: run.output ?? "" }, "this run");
+      if (verdict.status !== "pass") {
+        results.push({ ...base, ...verdict, writing: true, reason: `${verdict.reason.replace(/^its test did not exist yet at this run\. /, "its test does not exist yet, so this failure is not recorded as red. ")}` });
+        continue;
+      }
+      // First real failure, or a failure with different tests: record it. A failure with the recorded tests keeps the
+      // record (the tests are red; what fails now is the implementation).
+      const same = rec && rec.verify === n.item.verify && differing(rec.tests, root).length === 0 && Object.keys(testHashes(root, changed)).every((f) => f in rec.tests);
+      if (!same) {
+        records[key] = { verify: n.item.verify, exitCode: run.exitCode, at: new Date().toISOString(), tests: testHashes(root, changed) };
+        wrote = true;
+      }
+      results.push({ ...base, status: "pass", recorded: !same, reason: same ? "red recorded earlier with these tests" : "failing run recorded (red)" });
+      continue;
+    }
+    if (run.status !== "pass" && run.status !== "flaky") continue;
+    if (!rec) {
+      results.push({ ...base, status: "fail", reason: "passed without a failing run first. Uncommitted criteria need their test to fail in a verify run before the implementation (write the test, run scripts/verify, then implement)." });
+    } else if (rec.verify !== n.item.verify) {
+      results.push({ ...base, status: "fail", reason: `its verify command changed after the failing run ("${rec.verify}"). Make it fail again with the current command before the implementation.` });
+    } else {
+      const changedTests = differing(rec.tests, root);
+      if (changedTests.length) results.push({ ...base, status: "fail", reason: `test files changed after the failing run: ${changedTests.join(", ")}. Make the current tests fail (without the implementation) and run verify, then implement.` });
+      else results.push({ ...base, status: "pass", reason: `failed at ${rec.at} with the same tests` });
+    }
+  }
+  if (wrote) {
+    mkdirSync(path.dirname(redFile(root)), { recursive: true });
+    writeFileSync(redFile(root), `${JSON.stringify({ items: records }, null, 2)}\n`);
+  }
+}
+
+// Judge (plan D1): uncommitted items rerun on HEAD with only the changed criteria and test files copied in.
+export function checkRedFromTests({ top, rootRel, root, items, changed }) {
+  const results = [];
+  if (!items.length) return results;
+  const files = changed.filter((f) => (isTestSide(f) || isCriteria(f)) && existsSync(path.join(root, f)));
+  const prepare = (wtRoot) => {
+    for (const f of files) {
+      mkdirSync(path.dirname(path.join(wtRoot, f)), { recursive: true });
+      copyFileSync(path.join(root, f), path.join(wtRoot, f));
+    }
+  };
+  runInWorktree({ top, rootRel, root, commit: git(top, ["rev-parse", "HEAD"]).out, group: items, where: "HEAD with only the criteria and test files", prepare }, results);
+  return results;
+}
+
+// runs: Map "feature/id" -> this run's acceptance result; changed: paths relative to root.
+export function checkRed({ top, rootRel, root, mergeBase, items, runs = new Map(), changed = [], fromTests = false }) {
   const results = [];
   const byCommit = new Map();
+  const uncommitted = [];
   for (const n of items) {
     const commit = introducingCommit(top, mergeBase, toTop(rootRel, n.rel), n.item.id);
     if (!commit) {
-      results.push({ feature: n.feature, id: n.item.id, commit: null, status: "fail",
-        reason: "not committed yet. Commit the acceptance item with its failing tests first (before the implementation), then run verify again." });
+      uncommitted.push(n);
       continue;
     }
     if (!byCommit.has(commit)) byCommit.set(commit, []);
     byCommit.get(commit).push(n);
   }
-  for (const [commit, group] of byCommit) {
-    const wt = mkdtempSync(path.join(tmpdir(), "pmx-red-"));
-    rmSync(wt, { recursive: true });
-    const added = git(top, ["worktree", "add", "--detach", "-q", wt, commit]);
-    if (!added.ok) {
-      for (const n of group) {
-        results.push({ feature: n.feature, id: n.item.id, commit, status: "inconclusive", reason: `could not check out ${commit.slice(0, 7)} for the red check: ${added.err}` });
-      }
-      continue;
-    }
-    try {
-      const wtRoot = path.join(wt, rootRel);
-      linkNodeModules(root, wtRoot);
-      for (const n of group) {
-        // The current command runs at the old commit, so a command cannot be swapped after the red commit.
-        const r = sh(n.item.verify, wtRoot, 600);
-        const short = commit.slice(0, 7);
-        let status = "pass";
-        let reason;
-        if (r.status === 0) {
-          status = "fail";
-          reason = `already passed at ${short}, the commit that added it. Commit the criterion and a failing test before the implementation.`;
-        } else if (NO_TESTS.some((re) => re.test(r.output))) {
-          status = "fail";
-          reason = `its test did not exist yet at ${short}, the commit that added it. Commit the criterion together with a failing test, then the implementation.`;
-        } else if (isToolError(r.status, r.output)) {
-          status = "inconclusive";
-          reason = `could not run at ${short} (tool problem, not a red result). Run scripts/doctor.`;
-        }
-        results.push({ feature: n.feature, id: n.item.id, commit, status, reason, exitCode: r.status, output: r.output });
-      }
-    } finally {
-      git(top, ["worktree", "remove", "--force", wt]);
-    }
-  }
+  if (fromTests) results.push(...checkRedFromTests({ top, rootRel, root, items: uncommitted, changed }));
+  else checkRecorded({ root, items: uncommitted, runs, changed }, results);
+  for (const [commit, group] of byCommit) runInWorktree({ top, rootRel, root, commit, group, where: `${commit.slice(0, 7)}, the commit that added it` }, results);
   return results;
 }

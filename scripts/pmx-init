@@ -1,3 +1,10 @@
 #!/usr/bin/env bash
-# Makes a new project from this pmaster clone (pmx-init): terminal wizard, or --answers <file> --out <folder>.
-exec node "$(cd "$(dirname "$0")" && pwd)/lib/install/cli.mjs" "$@"
+# pmx-init. In a pmaster clone: make a new project (terminal wizard, or --answers <file> --out <folder>) or connect one
+# (--adopt). In any project: --mode <fast|team|custom> [--root <folder>] switches the git settings of workflow.config.json.
+dir="$(cd "$(dirname "$0")" && pwd)"
+for a in "$@"; do [ "$a" = --mode ] && exec node "$dir/lib/git-config.mjs" "$@"; done
+if [ ! -f "$dir/lib/install/cli.mjs" ]; then
+  echo "pmx-init: only --mode works in a project. Make or adopt projects from a pmaster clone." >&2
+  exit 2
+fi
+exec node "$dir/lib/install/cli.mjs" "$@"

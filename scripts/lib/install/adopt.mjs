@@ -12,7 +12,7 @@ import { isTestFile } from "../verify/test-count.mjs";
 import { normalize } from "./answers.mjs";
 import { githubPlan, printable } from "./github.mjs";
 import {
-  DOCS, PMASTER, PMASTER_ONLY, dropSections, fill, json, rootPackage, skillsFor, skillsTable, stripCiMarkers, trackedFiles, under,
+  DOCS, PMASTER, PMASTER_ONLY, dropSections, gitModeText, fill, json, rootPackage, skillsFor, skillsTable, stripCiMarkers, trackedFiles, under,
   workflowConfig,
 } from "./install.mjs";
 
@@ -89,12 +89,8 @@ export function analyze(target) {
   const readme = has(target, "README.md") ? read(target, "README.md") : "";
   a.docsLanguage = /[가-힣]/.test(readme) ? "ko" : /[一-鿿]/.test(readme) ? "zh" : "en";
   const branches = git(target, ["branch", "-a", "--format=%(refname:short)"]).stdout.split("\n");
-  if (branches.some((b) => b === "dev" || /^[^/]+\/dev$/.test(b))) a.branchStrategy = "gitflow";
-  else {
-    // fewer-interventions F1: on GitHub, main moves by a pull request a person merges, so CI runs before main changes.
-    const origin = git(target, ["remote", "get-url", "origin"]).stdout.trim();
-    Object.assign(a, { branchStrategy: "main", mainAutoCommit: false, autoPush: true, mainLanding: /github\.com[:/]/.test(origin) ? "pr" : "local" });
-  }
+  // git-modes: a dev branch means team (gitflow), otherwise fast (the default). The preview lets the person change it.
+  a.gitMode = branches.some((b) => b === "dev" || /^[^/]+\/dev$/.test(b)) ? "team" : "fast";
 
   const gradleText = ["backend/build.gradle.kts", "build.gradle.kts", "backend/build.gradle", "build.gradle"].filter((f) => has(target, f)).map((f) => read(target, f)).join("\n");
   if (/org\.springframework\.boot/.test(gradleText)) a.backend = "spring-boot";
@@ -245,7 +241,7 @@ export function adoptPlan(a, target, src = PMASTER) {
   files.set(".github/workflows/pmaster.yml", text(ci));
 
   const vars = {
-    name: a.name, backend: a.backend, frontend: a.frontend, design: a.design, infra: a.infra, branchStrategy: a.branchStrategy, docsLanguage: a.docsLanguage,
+    name: a.name, backend: a.backend, frontend: a.frontend, design: a.design, infra: a.infra, gitMode: gitModeText(a), docsLanguage: a.docsLanguage,
     checks: (a.checks ?? []).map((c) => `- \`${c.name}\`: \`cd ${c.cwd} && ${c.command}\` (${c.paths.map((p) => `\`${p}\``).join(", ")})`).join("\n")
       || L(a.docsLanguage, "- 없음(기본 검사)", "- none (default checks)"),
     localRun: ["docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"].some((f) => has(target, f))

@@ -11,7 +11,8 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 
 ## 0. Read the setup
 
-- `workflow.config.json`: `branchStrategy` (main | gitflow), `mainAutoCommit`, `mainLanding` (local | pr), `autoPush`, `stack`, `design`, `maxIterations`, `maxSameFailure`, `selfCorrect`. Meanings: `docs/configuration.md`.
+- `workflow.config.json`: `git` (`mode` fast | team | custom, `mergeInto` main | dev, `needPR`, `autoCommit`, `autoPush`; no block = fast), `stack`, `design`, `maxIterations`, `maxSameFailure`, `selfCorrect`. Meanings: `docs/configuration.md`.
+- `git.autoCommit` false (the default): you never commit; you show the commit messages and commands and a person runs them. `git.autoPush` false: you never push or open a pull request. The guard blocks both. Nobody but a person merges into `main` or `dev`.
 - Task type: feature, bug or refactor. Take it from the request; if it is not clear, ask once.
 - Approval points (ask a person, record each one in progress.md, see 8):
 
@@ -21,14 +22,15 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
   | plan of a large change | yes |
   | design (feature work only) | yes |
   | a hard-to-reverse decision: data model or migration, payments or auth, an outside API contract, a new library or cost | yes, each one, before you build on it |
-  | pushing the feature branch and opening its pull request | with `mainLanding: pr`, only when `autoPush` is false (then `scripts/land --open-pr` after approval); gitflow always pushes without asking |
-  | landing on main | with `mainLanding: pr` or gitflow: the PR merge, always; otherwise when `mainAutoCommit` is false (`scripts/land --to-main`) |
+  | commits | when `git.autoCommit` is false: a person runs the commit commands `scripts/land` prints |
+  | pushing the feature branch and opening its pull request | when `git.autoPush` is false: a person runs the printed command |
+  | merging into `git.mergeInto` | always: a person runs the printed merge command, or merges the pull request (`git.needPR`) |
   | deploy, data deletion, outside messages | always (the guard blocks deploy commands) |
   | removing tests or changing/removing an approved acceptance item | always (verify fails until a person approves in review) |
 
 ## 1. Branch and task
 
-- Never work on `main` or `dev`. From the base (`main`, or `dev` with gitflow): `git switch -c feat/<task-number>-<name>`.
+- Never work on `main` or `dev`. Every task gets a feature branch, in every mode. From the base (`git.mergeInto`): `git switch -c feat/<task-number>-<name>`.
 - Branch from the base itself, never from another feature branch: a stacked pull request merged out of order drops the change above it. If a failure outside your task blocks your pull request's CI, fix it as a separate task on this same branch (see 7).
 - Move the task to `## In Progress` in `TASKS.md` with `-> feature: <slug>` and `-> commit: <message>`. While it is there the Stop hook runs verify before you can stop.
 
@@ -42,11 +44,11 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 **Feature**
 1. If `product/features/<slug>/acceptance.json` is not there or not approved, run `pmx-plan` (interview, grilling, restating, intent check, one-page approval, and `implementation.md` for a large change). Code outside `product/` is blocked until the approval is recorded.
 2. Design gate: if the change touches a screen and `design` is not `none`, run `design-sync` and get the design approved.
-3. Write tests that fail now against the approved criteria (`pmx-tdd`: the acceptance items are the outer loop). Commit them with the criteria: `test: <feature> acceptance criteria`. This red commit must come before any implementation (verify checks it).
+3. Write tests that fail now against the approved criteria (`pmx-tdd`: the acceptance items are the outer loop). Red before any implementation (verify checks it): with `git.autoCommit` true commit both, `test: <feature> acceptance criteria`; with false run `scripts/verify` and see the new items fail (verify records that run in `.pmaster/state/red.json`). Do not edit those tests after the red run without making them fail again.
 4. Before shaping new modules or interfaces, read `pmx-architecture`. Then `be-feat` for backend changes, `fe-feat` for screens, `infra-check` if `infra/` changes, each in `pmx-tdd` red-green-refactor steps. Each stage passes its own check before the next starts.
 
 **Bug**
-1. Add a reproduction item: to the feature's existing `acceptance.json`, or a new `product/features/<bug-slug>/acceptance.json` with `"kind": "bug"` (1 item is allowed), approved by a person like any criteria; record it as `- <date> approved: acceptance (bug, <n> items) by <person>` in that feature's progress.md. Its test must fail now. Commit it first (red).
+1. Add a reproduction item: to the feature's existing `acceptance.json`, or a new `product/features/<bug-slug>/acceptance.json` with `"kind": "bug"` (1 item is allowed), approved by a person like any criteria; record it as `- <date> approved: acceptance (bug, <n> items) by <person>` in that feature's progress.md. Its test must fail now. Red first, as in Feature 3 (commit it, or with `git.autoCommit` false see it fail in `scripts/verify`).
 2. Fix, with the stage skill for the area, in `pmx-tdd` steps.
 
 **Refactor**
@@ -67,32 +69,30 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 
 1. With VERIFIED: move the task to `## Completed` in `TASKS.md`.
 2. Docs: if behavior a user or contributor sees changed, update `README.md`, `README.ko.md`, `README.zh.md` (and `docs/how-it-works*.md` when it describes the change) together. `npm run check:docs` checks they stay in step.
-3. Stage exactly the files of this change (`git add <files>`) and commit with the task's commit message (`git commit`, not `scripts/land`: land may move main before the judge runs). A correction a person already applied (section "When a person corrects you") is not part of this commit.
+3. `git.autoCommit` true: stage exactly the files of this change (`git add <files>`) and commit with the task's commit message (`git commit`, not `scripts/land`: land pushes or opens the pull request before the judge runs). A correction a person already applied (section "When a person corrects you") is not part of this commit. `git.autoCommit` false: commit nothing; the judge looks at the working tree.
 
 ## 5. Independent verdict
 
-- Call the Agent tool with `subagent_type: judge` and pass: the repository path, the commit SHA, and the base ref (`main`, or `dev` with gitflow). Do not pass your own conclusions or evidence.
+- Call the Agent tool with `subagent_type: judge` and pass: the repository path, the commit SHA (or "the working tree" when `git.autoCommit` is false), and the base ref (`git.mergeInto`). Do not pass your own conclusions or evidence.
 - NOT VERIFIED: record each failing signature the judge reports, `scripts/mistakes add --origin judge --class "<signature>" --task <root>#<task id> --root <root>` (the task is already Completed, so name it; a failure verify already recorded for the task is not added twice). Then move the task back to In Progress, fix, and repeat from 3. A judge failure you cannot reproduce is still a failure until you find why.
 - Changed protected paths in the judge's report go into the PR or report as "needs human review".
 
 ## 6. Self-correct
 
 - If `.claude/skills/pmx-correct/SKILL.md` exists, Read it and follow it now (it writes `self-correct: nothing due` when there is nothing to do). Otherwise add `- <date> self-correct: skipped (pmx-correct not installed)` to progress.md.
-- Commit the progress.md lines this section wrote: with the `chore(correct): …` commit when there is one, otherwise `git commit -m "chore: <feature> progress" <progress.md>`. `scripts/land` refuses a dirty tree.
-- If it made a `chore(correct): …` commit, call the judge again on the new HEAD (as in 5) before landing.
+- `git.autoCommit` true: commit the progress.md lines this section wrote: with the `chore(correct): …` commit when there is one, otherwise `git commit -m "chore: <feature> progress" <progress.md>`. `scripts/land` refuses a dirty tree. `git.autoCommit` false: leave them in the working tree; `scripts/land` puts them in the commands it prints.
+- If it made a correction, call the judge again (as in 5) before landing.
 
 ## 7. Land
 
-- `scripts/land` (it reruns verify and audit-run and refuses if either fails, or if anything is unstaged). With everything committed it needs no message and lands HEAD.
-  - main, `mainAutoCommit: true`: main fast-forwards to your branch (pushed when `autoPush` is true).
-  - main, `mainAutoCommit: false`: main is unchanged. Ask the person to approve; on approval run `scripts/land --to-main`.
-  - main, `mainLanding: pr`: with `autoPush` your branch is pushed and a PR to `main` is opened with the acceptance results; without it, ask the person to approve, then run `scripts/land --open-pr`. A person merges; `--to-main` is refused.
-  - gitflow: your branch is pushed and a PR to `dev` is opened with the acceptance results. A person merges.
-- A pull request is done when its CI passes, not when it opens. Wait: `gh pr checks <url> --watch` (add `--required` when the repository has required checks). Right after the pull request opens, gh may say "no checks reported" and exit non-zero: wait a little and run it again; that is not a failure.
+- `scripts/land` reruns verify and audit-run and stops if either fails. It never merges into `main` or `dev`.
+  - `git.autoCommit` false: it commits nothing and prints the commands for a person: the `test:` commit with the criteria and tests (first, alone, so CI's red check passes), the change commit with the task's message, then the merge (`git switch <mergeInto> && git merge --ff-only <branch>`) or, with `git.needPR`, the push and `gh pr create` with the results as the body. Show them to the person in the final message, all tasks' commands together when several ran in parallel.
+  - `git.autoCommit` true: it refuses anything unstaged, commits the staged change (with nothing staged it lands HEAD), then: with `git.needPR` and `git.autoPush` it pushes the branch and opens the pull request to `git.mergeInto`; otherwise it prints the push, pull request or merge command for a person.
+- A pull request is done when its CI passes, not when it opens (when a person opened it, ask them to tell you, then wait the same way). Wait: `gh pr checks <url> --watch` (add `--required` when the repository has required checks). Right after the pull request opens, gh may say "no checks reported" and exit non-zero: wait a little and run it again; that is not a failure.
   - Passed: ask the person to merge (that is the landing approval).
   - Failed: read the failing log (`gh run view <run-id> --log-failed`) and find the cause before you change anything. Caused by this task: move it back to In Progress and repeat from 3, then land again (the same pull request updates). Outside this task (an existing flaky test, for example): propose a separate bug task to the person, with the cause you measured. On approval, move the current task to Completed, put the new one In Progress with its own `product/features/<bug-slug>/` and red commit on this same branch, and go from 2. Its criteria approval is one more approval.
   - A check that failed and then passed on a rerun has not passed. Do not rerun jobs to get a green result.
-- Never run `git merge`, `gh pr merge`, a push to main/dev, or `--no-verify`. The guard blocks them; do not look for another way.
+- Never run `git merge`, `gh pr merge`, a push to main/dev, or `--no-verify`, nor `git commit`/`git push`/`gh pr create` when `git.autoCommit`/`git.autoPush` is false. The guard blocks them; do not look for another way.
 
 ## When a person corrects you
 
@@ -102,5 +102,5 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 
 ## 8. Report
 
-- progress.md: one line per human approval, `- <date> approval: <what was approved>`, so the count can be checked (`mainLanding: pr` or gitflow: intent + PR merge = 2, whatever `mainAutoCommit` says; otherwise main with auto-commit off: intent + landing = 2, on: intent = 1; one more for the design of a screen feature; one more for each hard-to-reverse decision; with `mainLanding: pr`, one more for the push and pull request when `autoPush` is false; one more for the criteria of each separate task a CI failure needed).
-- Final message: what changed and where, verify verdict and evidence path, judge verdict, how it landed (commit, main, or PR URL), what you could not check, remaining risks, and self-correct: what was resolved, and any patch waiting for `! git apply` with its command.
+- progress.md: one line per human approval, `- <date> approval: <what was approved>`, so the count can be checked (intent + the merge into `git.mergeInto` = 2; the commits and pushes a person runs from land's commands are part of that merge, not extra approvals; one more for the design of a screen feature; one more for each hard-to-reverse decision; one more for the criteria of each separate task a CI failure needed).
+- Final message: what changed and where, verify verdict and evidence path, judge verdict, how it landed (the commands for the person, commit, or PR URL), what you could not check, remaining risks, and self-correct: what was resolved, and any patch waiting for `! git apply` with its command.

@@ -11,7 +11,7 @@ disable-model-invocation: true
 ## 1. What is due
 
 - `scripts/mistakes due --root <root> --json`. Agent failures are due when the same signature failed in `selfCorrect.threshold` distinct tasks of the root (default 2); user rules (scope `rule`) at once (`userThreshold`, default 1).
-- Nothing due: add `- <date> self-correct: nothing due` to progress.md, commit only that file (`chore: <feature> progress`), and stop.
+- Nothing due: add `- <date> self-correct: nothing due` to progress.md, commit only that file (`chore: <feature> progress`; with `git.autoCommit` false leave it for land's commands), and stop.
 - A line with an empty `cause`: fill it first, `scripts/mistakes note <id> --cause "<one line: why it happened>"`.
 
 ## 2. Already enforced, or not
@@ -27,7 +27,7 @@ Propose only (`--status proposed`, patch left in the folder, no apply) when it n
 
 ## 4. Build and prove
 
-1. Base commit: the merge-base with the base branch (`git merge-base main HEAD`, `dev` with gitflow).
+1. Base commit: the merge-base with the base branch (`git merge-base <git.mergeInto> HEAD`: `main`, or `dev` in team mode).
 2. In a scratch worktree outside the repository at that commit (`git worktree add --detach <scratch>/wt <base>`), write the check. `git diff` it to `.pmaster/corrections/<id>/check.patch`. Reset, then write a small input that makes the mistake again and `git diff` it to `repro.patch`.
 3. `scripts/prove-check --root <root> --check .pmaster/corrections/<id>/check.patch --repro .pmaster/corrections/<id>/repro.patch --run "<the verify check command the rule lives in, e.g. ./gradlew test>"`.
    - PROVEN: go to 5.
@@ -39,9 +39,9 @@ Propose only (`--status proposed`, patch left in the folder, no apply) when it n
 
 - Unprotected files (a document line, `AGENTS.md`, code outside protected paths): apply directly when `selfCorrect.autoApply` is true; otherwise propose only.
 - Protected files (`scripts/`, lint and Konsist rules, `.claude/`, `workflow.*.json`): a person applies `! git apply .pmaster/corrections/<id>/check.patch`. Wait only at a person step that already exists:
-  - main with `mainAutoCommit: false`: ask together with the main landing approval. Order: the person applies the patch, you make the `chore(correct)` commit, the judge runs on the new HEAD, then the person approves `scripts/land --to-main` (it reruns verify and audit-run).
-  - `mainAutoCommit: true` or gitflow: do not wait. Land the feature, leave the patch `proposed`, and put the apply command in the report. With gitflow, if the person applies it before merging, add the correction commit to the same branch and run `scripts/land` again (same PR).
-- After it is applied: add a row to the root `AGENTS.md` Enforced Rules (rule | means | location), commit only those files as `chore(correct): <rule>`, then `scripts/mistakes resolve <ids> --status resolved --by "<check>" --proposal .pmaster/corrections/<id>`.
+  - `git.autoCommit` false: ask together with the commands `scripts/land` prints. Order: the person applies the patch, the judge runs again, you run `scripts/land` again, and its commands include the correction as its own `chore(correct): <rule>` commit after the feature commit.
+  - `git.autoCommit` true: do not wait. Land the feature, leave the patch `proposed`, and put the apply command in the report. If the person applies it before merging, add the correction commit to the same branch and run `scripts/land` again (same pull request).
+- After it is applied: add a row to the root `AGENTS.md` Enforced Rules (rule | means | location), commit only those files as `chore(correct): <rule>` (with `git.autoCommit` false, give that commit to the person as a command instead), then `scripts/mistakes resolve <ids> --status resolved --by "<check>" --proposal .pmaster/corrections/<id>`.
 - A correction commit is judged again (pmx-run section 6).
 
 ## Never

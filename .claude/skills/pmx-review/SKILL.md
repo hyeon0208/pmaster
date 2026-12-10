@@ -10,7 +10,7 @@ Source: https://github.com/mattpocock/skills/tree/1fffdf0c54d934d4cde43044cdf747
 
 ## 1. Fixed point and diff
 
-The base is `main` (`dev` with gitflow). Diff: `git diff --merge-base <base>` plus untracked files (`git ls-files --others --exclude-standard`); commits: `git log <base>..HEAD --oneline`. Check that the base resolves and the diff is not empty before going on.
+The base is `git.mergeInto` in `workflow.config.json`. Diff: `git diff --merge-base <base>` plus untracked files (`git ls-files --others --exclude-standard`); commits: `git log <base>..HEAD --oneline` (empty when `git.autoCommit` is false; the diff is then the working tree). Check that the base resolves and the diff is not empty before going on.
 
 ## 2. Sources
 

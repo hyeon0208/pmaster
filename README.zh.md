@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-08 -->
+<!-- updated: 2026-12-10 -->
 
 用 AI 编码代理构建服务的项目模板和工作方式。大部分人工审批由机器检查和独立的评审代替。
 
@@ -55,11 +55,11 @@ scripts/pmx-init
 |---|---|---|---|
 | 后端 | Kotlin + Spring Boot | — | NestJS |
 | 前端 | React + Vite | Next.js | Next.js 全栈 |
-| 分支策略 | `main`(用 `scripts/land` 合入)、`gitflow` | — | — |
+| Git 模式(`scripts/pmx-init --mode`) | `fast`(功能分支 → `main`,无 PR)、`team`(功能分支 → `dev`,通过 PR)、`custom` | — | — |
 | 设计步骤 | AI 编写的 HTML 页面、无 | — | Pen |
 | 项目准备 | `pmx-init`(新项目)、`pmx-adopt`(已有项目) | — | `pmx-update`(重新同步) |
 | 文档 | 英文、韩文、中文 | — | — |
-| 合入 `main` | `local`(`scripts/land` 移动 main) | `pr`(pull request，由人合并) | — |
+| 提交与推送 | 由人运行 `scripts/land` 给出的命令(默认);`git.autoCommit`、`git.autoPush` 时由 AI | — | — |
 
 Next.js 在真实项目中使用过之后才会转为正式支持。
 
@@ -111,7 +111,7 @@ Java 只在 Spring Boot 后端时需要:doctor 报告缺少或版本过低时,�
 
 - 代理端的 guard（PreToolUse hook）只按文本读取命令。由代码直接写入的操作（如 `node -e`、`python -c` 或脚本文件）可以绕过它。真正起强制作用的是 git hook、CODEOWNERS、分支保护和 CI。没有 GitHub 的仓库（无远程、无分支保护）只有 guard、git hook 和本地 `scripts/verify` 生效。
 - `.pmaster/state/`（重复计数）不在 git 中，只有 guard 保护它。
-- 没有 hook 检查在 `TASKS.md` 中把任务移到 Completed。pmx-run 只在 VERIFIED 之后移动，CI 会再次运行 verify。`mainAutoCommit: false` 时，在人批准合入之前的这段没有检查。
+- 没有 hook 检查在 `TASKS.md` 中把任务移到 Completed。pmx-run 只在 VERIFIED 之后移动，CI 会再次运行 verify。`git.autoCommit: false`(默认)时，不检查人是否按顺序执行了建议的提交;进入 PR 或 main 的提交由 CI 再跑 red 检查。
 - 设计与实现的截图由代理比较，不做像素比较。
 - 删除测试或修改已批准的 acceptance 条目后，即使有人同意，verify 仍会失败。由人在该检查失败的情况下合并，目前没有豁免机制。
 - hook 注册在根目录的 `.claude/settings.json` 中。从子目录（例如 `examples/example-domain`）启动的会话能找到技能和 judge 代理，但不会运行 hook，guard 和 Stop hook 都不生效。请在仓库根目录启动会话并传入 `--root <目录>`。

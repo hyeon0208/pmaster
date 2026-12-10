@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -41,19 +41,20 @@ test("agent-flow keys with valid values pass", () => {
   const r = check({
     maxIterations: 3,
     maxSameFailure: 3,
-    branchStrategy: "gitflow",
-    mainAutoCommit: false,
-    autoPush: false,
+    git: { mode: "team", mergeInto: "dev", needPR: true, autoCommit: false, autoPush: false },
     design: "ai",
     stack: { backend: "spring-boot", frontend: "react-vite" },
   });
   assert.equal(r.status, 0, r.stderr);
 });
 
-test("an unknown branchStrategy fails", () => {
-  const r = check({ branchStrategy: "trunk" });
+test("git: an unknown mergeInto, a missing value or an unknown key fails", () => {
+  const fast = { mode: "fast", mergeInto: "main", needPR: false, autoCommit: false, autoPush: false };
+  const r = check({ git: { ...fast, mergeInto: "trunk" } });
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /branchStrategy/);
+  assert.match(r.stderr, /git\/mergeInto/);
+  assert.equal(check({ git: { mode: "fast" } }).status, 1, "all five values are written");
+  assert.equal(check({ git: { ...fast, other: 1 } }).status, 1);
 });
 
 test("design pen is not allowed yet (Not now)", () => {
@@ -89,10 +90,37 @@ test("checks: a valid list passes; missing fields, bad names and unknown keys fa
   }
 });
 
-test("mainLanding accepts local and pr only", () => {
-  assert.equal(check({ branchStrategy: "main", mainLanding: "pr", autoPush: true }).status, 0);
-  assert.equal(check({ mainLanding: "local" }).status, 0);
-  const r = check({ mainLanding: "merge" });
+// git-modes success criterion 5: a project on the old keys is told how to move.
+test("old git keys fail and say what replaced them, the equivalent git block and the --mode command", () => {
+  const r = check({ branchStrategy: "main", mainLanding: "pr", autoPush: true, mainAutoCommit: false });
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /mainLanding/);
+  assert.match(r.stderr, /old git settings: branchStrategy, mainAutoCommit, mainLanding, autoPush/);
+  assert.match(r.stderr, /branchStrategy main\|gitflow -> git\.mergeInto main\|dev/);
+  assert.match(r.stderr, /Same behavior as before: "git": \{"mode":"custom","mergeInto":"main","needPR":true,"autoCommit":true,"autoPush":true\}/);
+  assert.match(r.stderr, /scripts\/pmx-init --mode custom/);
+  const gitflow = check({ branchStrategy: "gitflow" });
+  assert.match(gitflow.stderr, /"mergeInto":"dev","needPR":true/);
+});
+
+// git-modes success criterion 4: the file explains itself in an editor, and the mode never hides what the values do.
+test("schema: every git value has a description, and every choice has its own", () => {
+  const schema = JSON.parse(readFileSync(new URL("../../workflow.schema.json", import.meta.url), "utf8"));
+  const g = schema.properties.git;
+  assert.ok(g.description && g.markdownDescription);
+  assert.deepEqual(Object.keys(g.properties), ["mode", "mergeInto", "needPR", "autoCommit", "autoPush"]);
+  for (const [k, v] of Object.entries(g.properties)) {
+    assert.ok(v.description?.length > 40, `${k} has a description`);
+    if (v.enum) assert.equal(v.markdownEnumDescriptions?.length, v.enum.length, `${k} explains each choice`);
+  }
+  assert.ok(!["branchStrategy", "mainAutoCommit", "mainLanding", "autoPush"].some((k) => k in schema.properties), "old keys are gone");
+});
+
+test("a mode that does not match its values is a note, not a failure", () => {
+  const r = check({ git: { mode: "fast", mergeInto: "main", needPR: true, autoCommit: false, autoPush: false } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /git\.mode is "fast" but the values are not the fast preset, so this is "custom"/);
+  const quiet = check({ git: { mode: "team", mergeInto: "dev", needPR: true, autoCommit: false, autoPush: false } });
+  assert.doesNotMatch(quiet.stdout, /note:/);
+  const push = check({ git: { mode: "custom", mergeInto: "main", needPR: false, autoCommit: false, autoPush: true } });
+  assert.match(push.stdout, /autoPush has no effect while git\.autoCommit is false/);
 });

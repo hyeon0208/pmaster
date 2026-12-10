@@ -1,0 +1,59 @@
+# Deploy-safe base: the app services and Postgres. No source mounts, debug ports or open database port here.
+# Development: `docker compose up` also reads compose.override.yaml (source mounts, debug port, .env.example values).
+# Deploy: scripts/compose-deploy, which runs `docker compose -f compose.yaml up -d --build` and never the override.
+# Values that differ per machine or are secret come from .env (gitignored; keys in .env.example), never from this file.
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: app
+    env_file:
+      - path: .env
+        required: true
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/app
+    env_file:
+      - path: .env
+        required: true
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # The JRE image has no curl or wget; bash opens the socket itself.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/v1/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ' 200 ' <&3"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+
+  frontend: # pmx-init: frontend
+    build: ./frontend
+    environment:
+      # Next.js calls the API from the server; the React + Vite image proxies /api in nginx.conf instead.
+      API_BASE_URL: http://backend:8080
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      # node:alpine and nginx:alpine both ship busybox wget.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 3s
+      timeout: 5s
+      retries: 60
+
+volumes:
+  db-data:
