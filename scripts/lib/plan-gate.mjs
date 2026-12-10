@@ -13,6 +13,7 @@ import { activeState } from "./task-state.mjs";
 
 const FILE_TOOLS = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
 const PLANNING = [/^product(\/|$)/, /^TASKS\.md$/, /^\.pmaster(\/|$)/];
+export const planningPath = (f) => PLANNING.some((re) => re.test(f));
 
 // The real path of p, resolving symlinks in the part that exists (/tmp -> /private/tmp, a linked checkout).
 function real(p) {
@@ -61,7 +62,7 @@ export function targets(input, ctx) {
 }
 
 export function decide(input, ctx) {
-  const paths = targets(input, ctx).map((p) => rel(p, ctx)).filter((r) => r !== null && !PLANNING.some((re) => re.test(r)));
+  const paths = targets(input, ctx).map((p) => rel(p, ctx)).filter((r) => r !== null && !planningPath(r));
   if (!paths.length) return null;
   const state = activeState(ctx.root);
   if (!state?.feature || !state.feature.missing.length) return null;

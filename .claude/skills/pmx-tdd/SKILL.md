@@ -27,7 +27,7 @@ Tests verify behavior through public interfaces, not implementation details. It 
 
 - **Implementation-coupled:** mocks your own collaborators, tests private methods, or checks through a side channel (querying the database instead of the interface). It breaks on refactor when behavior did not change.
 - **Tautological:** the expected value is computed the way the code computes it, so it can never disagree. Expected values come from an independent source: a literal, a worked example, the acceptance item.
-- **Horizontal slicing:** all tests first, then all code. Work in vertical slices: one test → minimal code → repeat. (With `git.autoCommit` false, put inner-loop tests in files other than the acceptance tests: verify rejects acceptance tests edited after their red run.) (The acceptance red step is the exception: one failing test per acceptance item, written before implementation, because verify checks it.)
+- **Horizontal slicing:** all tests first, then all code. Work in vertical slices: one test → minimal code → repeat. (The acceptance red step is the exception: one failing test per acceptance item, written before implementation, because verify checks it.)
 
 ## Rules of the loop
 

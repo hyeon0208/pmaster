@@ -44,7 +44,7 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 **Feature**
 1. If `product/features/<slug>/acceptance.json` is not there or not approved, run `pmx-plan` (interview, grilling, restating, intent check, one-page approval, and `implementation.md` for a large change). Code outside `product/` is blocked until the approval is recorded.
 2. Design gate: if the change touches a screen and `design` is not `none`, run `design-sync` and get the design approved.
-3. Write tests that fail now against the approved criteria (`pmx-tdd`: the acceptance items are the outer loop). Red before any implementation (verify checks it): with `git.autoCommit` true commit both, `test: <feature> acceptance criteria`; with false run `scripts/verify` and see the new items fail (verify records that run in `.pmaster/state/red.json`). Do not edit those tests after the red run without making them fail again.
+3. Write tests that fail now against the approved criteria (`pmx-tdd`: the acceptance items are the outer loop). Red before any implementation (verify checks it): with `git.autoCommit` true commit both, `test: <feature> acceptance criteria`; with false run `scripts/verify` and see the new items fail (verify records that run in `.pmaster/state/red.json`). Tests edited after that run must still fail without the implementation (verify reruns them that way).
 4. Before shaping new modules or interfaces, read `pmx-architecture`. Then `be-feat` for backend changes, `fe-feat` for screens, `infra-check` if `infra/` changes, each in `pmx-tdd` red-green-refactor steps. Each stage passes its own check before the next starts.
 
 **Bug**

@@ -1,6 +1,6 @@
 // pmx-init --adopt: connect pmaster's checks, verify, hooks, guard and workflow skills to an existing project.
-// Nothing of the project is moved or rewritten: new files only, and three files (AGENTS.md, CLAUDE.md, .gitignore) get
-// lines appended. The default run only previews; --yes writes on a new branch and stages exactly the written files.
+// Nothing of the project is moved or rewritten: new files only, and AGENTS.md, CLAUDE.md, .gitignore and an existing
+// THIRD_PARTY_NOTICES.md get lines appended. The default run only previews; --yes writes on a new branch and stages exactly the written files.
 // Same target commit + same answers -> same files and the same preview (no clock, no absolute paths).
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -20,6 +20,7 @@ export const BRANCH = "chore/pmx-adopt";
 // Files a project may already have; then its own file is kept and listed as skipped (P6 ③).
 const KEEP_EXISTING = [/^docs\/configuration\.md$/, /^SKILLS\.md$/, /^PLAN\.md$/, /^product\//, /^\.nvmrc$/, /^\.github\/CODEOWNERS$/];
 const APPEND = ["AGENTS.md", "CLAUDE.md", ".gitignore"];
+const NOTICES = "THIRD_PARTY_NOTICES.md"; // created, or appended when the project has its own
 const MD_BEGIN = "<!-- pmaster:begin -->", MD_END = "<!-- pmaster:end -->";
 const GI_BEGIN = "# pmaster:begin", GI_END = "# pmaster:end";
 
@@ -215,6 +216,7 @@ export function adoptPlan(a, target, src = PMASTER) {
   for (const [f, mode] of trackedFiles(src)) {
     if (PMASTER_ONLY.some((re) => re.test(f))) continue;
     if (!(fixed.includes(f) || skills.some((s) => under(f, `.claude/skills/${s}`)) || under(f, ".githooks") || under(f, "scripts"))) continue;
+    if (f === NOTICES && has(target, f)) continue;
     files.set(f, { data: readFileSync(path.join(src, f)), mode });
   }
   files.set("package.json", text(rootPackage(read(src, "package.json"))));
@@ -270,8 +272,8 @@ export function adoptPlan(a, target, src = PMASTER) {
   if (otherOwners.length && create.has(".github/CODEOWNERS")) { create.delete(".github/CODEOWNERS"); skip.push(".github/CODEOWNERS"); notes.push(`the project keeps its own ${otherOwners.join(", ")}; add the protected paths to it by hand.`); }
 
   const append = new Map();
-  const blocks = { "AGENTS.md": agentsBlock(src, a), "CLAUDE.md": claudeBlock(src), ".gitignore": gitignoreBlock(skills) };
-  for (const rel of APPEND) {
+  const blocks = { "AGENTS.md": agentsBlock(src, a), "CLAUDE.md": claudeBlock(src), ".gitignore": gitignoreBlock(skills), [NOTICES]: `${MD_BEGIN}\n${read(src, NOTICES).trim()}\n${MD_END}\n` };
+  for (const rel of [...APPEND, ...(has(target, NOTICES) ? [NOTICES] : [])]) {
     const link = linkOnPath(target, rel);
     if (link) { refuse.push(`${link} is a symlink; adopt does not write through links (for example CLAUDE.md -> AGENTS.md). Replace it with a file first.`); continue; }
     const old = has(target, rel) ? read(target, rel) : null;
