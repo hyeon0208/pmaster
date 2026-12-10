@@ -1,5 +1,7 @@
 # 문서 색인
 
+<!-- pmaster:docs-index -->
+
 `npm run docs:index`가 문서마다 제목과 description을 모아 만든다. 손으로 고치지 않는다.
 
 ## 주제 문서 (지금 어떻게 동작하나)

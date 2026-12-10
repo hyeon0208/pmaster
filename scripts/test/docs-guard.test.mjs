@@ -29,6 +29,7 @@ function project({ docs = true, files = {} } = {}) {
   write(root, "frontend/src/a.ts", "export {}\n");
   write(root, "TASKS.md", task(""));
   if (docs) {
+    write(root, "docs/topics/README.md", "# Topic docs\n\n<!-- pmaster:docs-guard -->\n");
     write(root, "docs/topics/order.md", ORDER);
     write(root, "docs/adr/0001-orders-in-postgres.md", ADR);
   }
@@ -317,4 +318,88 @@ test("connected projects: docs files are added only when the project has none of
   const own = adoptFiles(adoptTarget({ "docs/adr/001-old.md": "# old\n" }));
   for (const f of ["docs/topics/README.md", "docs/adr/README.md", "docs/INDEX.md"]) assert.ok(!own.create.has(f), f);
   assert.ok(own.notes.some((n) => /docs-guard/.test(n)));
+  // A project's own docs/index.md (any case) also keeps pmaster's docs files out, on case-sensitive disks too.
+  for (const name of ["docs/index.md", "docs/Index.md"]) {
+    const dir = adoptTarget({ [name]: "# my index\n" });
+    const plan = adoptFiles(dir);
+    for (const f of ["docs/topics/README.md", "docs/adr/README.md", "docs/INDEX.md"]) assert.ok(!plan.create.has(f), `${name}: ${f}`);
+    assert.ok(plan.notes.some((n) => /docs-guard/.test(n)), name);
+  }
+});
+
+// Review of PR #18 (coordination session): a connected project's own files are never overwritten or failed until it
+// opts in, and parallel reads are all recorded.
+import { spawn } from "node:child_process";
+
+test("review 1: a project's own docs/index.md or docs/INDEX.md is never overwritten, and does not turn the guard on", () => {
+  for (const own of ["docs/index.md", "docs/INDEX.md"]) {
+    const root = project({ docs: false, files: { [own]: "# my own index\n" } });
+    write(root, "docs/adr/0001-x.md", ADR);
+    hook(root, { hook_event_name: "PostToolUse", tool_name: "Write", tool_input: { file_path: path.join(root, "docs/adr/0001-x.md") }, tool_response: {} });
+    const cli = spawnSync(process.execPath, [INDEX, root], { encoding: "utf8" });
+    assert.equal(readFileSync(path.join(root, own), "utf8"), "# my own index\n", own);
+    assert.match(cli.stdout + cli.stderr, /not written/, own);
+    const r = checkDocs(root);
+    assert.equal(r.status, 0, `${own}: ${r.stderr}`);
+    assert.equal(edit(root, "infra/main.tf").status, 0, own);
+  }
+});
+
+test("review 2: a project's own docs/topics stays unchecked until it opts in with npm run docs:index", () => {
+  const root = project({ docs: false, files: { "docs/topics/Kafka_Topics.md": "# Kafka topics\n" } });
+  let r = checkDocs(root);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(edit(root, "backend/src/order/A.kt").status, 0);
+  spawnSync(process.execPath, [INDEX, root]);
+  r = checkDocs(root);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /Kafka_Topics\.md/);
+});
+
+test("review 2: once on (pmaster's topics guide is there), a deleted INDEX.md fails check-docs", () => {
+  const root = project();
+  spawnSync("rm", [path.join(root, "docs/INDEX.md")]);
+  const r = checkDocs(root);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /INDEX\.md is missing/);
+});
+
+test("review 3: CLAUDE.md @ lines fail only for docs/, PLAN.md and product/ in a project that is on", () => {
+  const off = project({ docs: false, files: { "README.md": "# r\n", "PLAN.md": "# p\n", "CLAUDE.md": "@AGENTS.md\n@README.md\n@PLAN.md\n" } });
+  assert.equal(checkDocs(off).status, 0, "not opted in: not checked");
+  const on = project({ files: { "README.md": "# r\n", "CLAUDE.md": "@AGENTS.md\n@README.md\n" } });
+  assert.equal(checkDocs(on).status, 0, "@README.md is not a project doc");
+  write(on, "PLAN.md", "# p\n");
+  write(on, "CLAUDE.md", "@AGENTS.md\n@PLAN.md\n");
+  assert.equal(checkDocs(on).status, 1);
+  write(on, "CLAUDE.md", "@AGENTS.md\n");
+  write(on, "product/CLAUDE.md", "@AGENTS.md\n@PRODUCT.md\n");
+  write(on, "product/PRODUCT.md", "# product\n");
+  assert.equal(checkDocs(on).status, 1, "@PRODUCT.md from product/ is product/PRODUCT.md");
+});
+
+const readAsync = (root, rel, sid) => new Promise((resolve) => {
+  const text = readFileSync(path.join(root, rel), "utf8");
+  const total = text.split("\n").length;
+  const p = spawn(process.execPath, [HOOK], { env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
+  p.on("close", resolve);
+  p.stdin.end(JSON.stringify({ cwd: root, session_id: sid, hook_event_name: "PostToolUse", tool_name: "Read", tool_input: { file_path: path.join(root, rel) },
+    tool_response: { type: "text", file: { filePath: path.join(root, rel), content: text, startLine: 1, numLines: total, totalLines: total } } }));
+});
+
+test("review 4: four reads at the same time are all recorded", async () => {
+  const root = project({
+    files: {
+      "TASKS.md": task("- [ ] T-001 cart -> verify: `scripts/verify` -> feature: cart -> commit: feat: cart"),
+      "product/features/cart/intent.md": "# cart\n", "product/features/cart/acceptance.json": "{}\n", "product/features/cart/progress.md": "# progress\n",
+    },
+  });
+  const docs = ["docs/topics/order.md", "product/features/cart/intent.md", "product/features/cart/acceptance.json", "product/features/cart/progress.md"];
+  let blocked = 0;
+  for (let i = 0; i < 10; i++) {
+    const sid = `par-${i}`;
+    await Promise.all(docs.map((d) => readAsync(root, d, sid)));
+    if (edit(root, "backend/src/order/A.kt", { session_id: sid }).status !== 0) blocked++;
+  }
+  assert.equal(blocked, 0);
 });

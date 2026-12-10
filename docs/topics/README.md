@@ -1,5 +1,7 @@
 # Topic docs
 
+<!-- pmaster:docs-guard --> (this mark turns on the docs guard and the docs check; keep it)
+
 A topic doc says how one part of the project works **now**: policy details, data model, concurrency, auth, deployment, integrations. When the behavior changes, change the doc. Why it was chosen goes in a decision record (`docs/adr/`); link to it.
 
 - File name: English, `<name>.md` in lower case with `-` (suggested: `policy.md`, `data-model.md`, `concurrency.md`, `auth.md`, `deployment.md`, `integrations.md`). Title and body in the project's `docsLanguage`.

@@ -9,11 +9,13 @@
 //                and the Stop hook keep writing, so for it only "read in this session" counts.
 //   SessionStart lists the docs (one line each, no bodies) and the task in progress; after compact or clear the
 //                session's read records are dropped, so docs are read again.
-// Records live in .pmaster/state/docs-read/<session_id>[__<agent_id>].json: one per agent, because a subagent's
-// context is not the main agent's (its reads unlock only its own changes, and the main agent's reads not its). Reads only count through the Read tool (not cat). First layer like plan-gate: a script that
+// Records live in .pmaster/state/docs-read/<session_id>[__<agent_id>]/<doc key>/<entry>.json: one folder per agent,
+// because a subagent's context is not the main agent's (its reads unlock only its own changes, and the main agent's
+// reads not its), and one new file per read, so hooks running at the same time never overwrite each other's record. Reads only count through the Read tool (not cat). First layer like plan-gate: a script that
 // writes files itself gets through. Fails open: an error never blocks work.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { collectDocs, docsOn, requiredDocs, writeIndex } from "./docs-index.mjs";
@@ -36,11 +38,30 @@ function rel(abs, root) {
 const hash = (root, r) => { try { return createHash("sha256").update(readFileSync(path.join(root, r))).digest("hex"); } catch { return null; } };
 const stateDir = (root) => path.join(root, ".pmaster", "state", "docs-read");
 const safe = (s) => String(s).replace(/[^\w.-]/g, "_");
-const stateFile = (root, input) => path.join(stateDir(root), `${safe(input.session_id)}${input.agent_id ? `__${safe(input.agent_id)}` : ""}.json`);
-function load(root, input) { try { return JSON.parse(readFileSync(stateFile(root, input), "utf8")); } catch { return {}; } }
-function save(root, input, data) {
-  mkdirSync(stateDir(root), { recursive: true });
-  writeFileSync(stateFile(root, input), `${JSON.stringify(data, null, 1)}\n`);
+const agentDir = (root, input) => path.join(stateDir(root), `${safe(input.session_id)}${input.agent_id ? `__${safe(input.agent_id)}` : ""}`);
+const docDir = (root, input, r) => path.join(agentDir(root, input), createHash("sha256").update(r).digest("hex").slice(0, 16));
+
+// Entries for one doc, oldest first: { hash, total, ranges, at }.
+function entries(root, input, r) {
+  const dir = docDir(root, input, r);
+  let names = [];
+  try { names = readdirSync(dir).filter((n) => n.endsWith(".json")); } catch { return []; }
+  return names.flatMap((n) => { try { return [JSON.parse(readFileSync(path.join(dir, n), "utf8"))]; } catch { return []; } })
+    .sort((a, b) => a.at - b.at);
+}
+// A new entry file, written whole and then renamed in, so a reader never sees half of it.
+function addEntry(root, input, r, entry) {
+  const dir = docDir(root, input, r);
+  mkdirSync(dir, { recursive: true });
+  const name = `${Date.now()}-${randomUUID()}`;
+  writeFileSync(path.join(dir, `${name}.tmp`), JSON.stringify({ ...entry, at: Date.now() }));
+  renameSync(path.join(dir, `${name}.tmp`), path.join(dir, `${name}.json`));
+}
+// The record of a doc for content `h`: all ranges read while it had that content, or null.
+function record(list, h) {
+  const same = list.filter((e) => e.hash === h);
+  if (!same.length) return null;
+  return { hash: h, total: same.at(-1).total, ranges: same.reduce((acc, e) => e.ranges.reduce((a, [s, t]) => addRange(a, s, t), acc), []) };
 }
 // progress.md is an append-only log: any read in the session counts, and later appends do not ask for a re-read.
 const isLog = (r) => /^product\/features\/[^/]+\/progress\.md$/.test(r);
@@ -65,38 +86,38 @@ export function postToolUse(input, root) {
   if (typeof file !== "string") return;
   const r = rel(path.resolve(input.cwd ?? root, file), root);
   if (r === null) return;
-  const data = load(root, input);
   const h = hash(root, r);
   if (input.tool_name === "Read") {
     const f = input.tool_response?.file;
     // Text reads only (an image or PDF read has no line counts and does not count).
     if (!f || typeof f.totalLines !== "number" || typeof f.numLines !== "number") return;
     const start = f.startLine ?? 1;
-    const old = data[r]?.hash === h ? data[r].ranges : [];
-    data[r] = { hash: h, total: f.totalLines, ranges: addRange(old, start, start + Math.max(f.numLines, 1) - 1) };
+    addEntry(root, input, r, { hash: h, total: f.totalLines, ranges: [[start, start + Math.max(f.numLines, 1) - 1]] });
   } else if (input.tool_name === "Write") {
     const total = readFileSync(path.join(root, r), "utf8").split("\n").length;
-    data[r] = { hash: h, total, ranges: [[1, total]] };
+    addEntry(root, input, r, { hash: h, total, ranges: [[1, total]] });
   } else if (EDIT_TOOLS.includes(input.tool_name)) {
-    if (!data[r]) return;
+    // The agent's own edit carries what it had read over to the new content (an unread doc stays unread).
+    const list = entries(root, input, r);
+    if (!list.length) return;
+    const before = record(list, list.at(-1).hash);
     const total = readFileSync(path.join(root, r), "utf8").split("\n").length;
-    data[r] = isRead(data[r], r) ? { hash: h, total, ranges: [[1, total]] } : { ...data[r], hash: h };
+    addEntry(root, input, r, isRead(before, r) ? { hash: h, total, ranges: [[1, total]] } : { hash: h, total: before.total, ranges: before.ranges });
   } else return;
-  save(root, input, data);
   if (input.tool_name !== "Read" && /^docs\/(topics|adr)\/[^/]+\.md$/.test(r) && docsOn(root)) writeIndex(root);
 }
 
 export function preToolUse(input, root) {
-  const data = input.session_id ? load(root, input) : {};
   const need = new Map();
   for (const abs of targets(input, { root, cwd: input.cwd ?? root })) {
     const r = rel(abs, root);
     if (r === null) continue;
     for (const { doc, why } of requiredDocs(root, r)) {
       if (need.has(doc)) continue;
-      const rec = data[doc];
-      if (!rec) need.set(doc, `${why}; not read in this session`);
-      else if (!isLog(doc) && rec.hash !== hash(root, doc)) need.set(doc, `${why}; changed since you read it`);
+      const list = input.session_id ? entries(root, input, doc) : [];
+      const rec = isLog(doc) ? list.at(-1) : record(list, hash(root, doc));
+      if (!list.length) need.set(doc, `${why}; not read in this session`);
+      else if (!rec) need.set(doc, `${why}; changed since you read it`);
       else if (!isRead(rec, doc)) need.set(doc, `${why}; only lines ${rec.ranges.map((x) => x.join("-")).join(", ")} of ${rec.total} read`);
     }
     if (need.size) return `${r} needs these docs read first with the Read tool (whole file): ` +
@@ -110,7 +131,7 @@ export function sessionStart(input, root) {
   try {
     for (const f of readdirSync(stateDir(root))) {
       const p = path.join(stateDir(root), f);
-      if ((drop && (f === `${drop}.json` || f.startsWith(`${drop}__`))) || Date.now() - statSync(p).mtimeMs > WEEK) rmSync(p, { force: true });
+      if ((drop && (f === drop || f.startsWith(`${drop}__`))) || Date.now() - statSync(p).mtimeMs > WEEK) rmSync(p, { recursive: true, force: true });
     }
   } catch {}
   const lines = [];

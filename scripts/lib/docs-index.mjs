@@ -9,7 +9,7 @@
 //   ---
 // This module builds docs/INDEX.md from titles and descriptions, finds the docs a file change needs, and lists
 // what is wrong with the docs. Usage: node scripts/lib/docs-index.mjs [root]  (writes docs/INDEX.md)
-import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { activeState } from "./task-state.mjs";
@@ -104,18 +104,42 @@ export function indexText(root, lang = docsLanguage(root), docs = collectDocs(ro
     if (!rows.length) return [L.none];
     return [`| ${L.doc} | ${L.when} |`, "|---|---|", ...rows.map((d) => `| [${cell(d.title)}](${d.rel.slice("docs/".length)}) | ${cell(d.description)} |`)];
   };
-  return [`# ${L.title}`, "", L.intro, "", `## ${L.topics}`, "", ...table("topic"), "", `## ${L.adr}`, "", ...table("adr"), ""].join("\n");
+  return [`# ${L.title}`, "", INDEX_MARK, "", L.intro, "", `## ${L.topics}`, "", ...table("topic"), "", `## ${L.adr}`, "", ...table("adr"), ""].join("\n");
 }
 
-export const hasDocs = (root) => KINDS.some((k) => existsSync(path.join(root, k.dir)));
-// Checked (and kept up to date by the hook) once a project has docs/topics or docs/INDEX.md, so a connected project
-// with its own older docs/adr is not failed until it opts in.
-export const docsOn = (root) => existsSync(path.join(root, "docs", "topics")) || existsSync(path.join(root, "docs", "INDEX.md"));
+// Marks for the files pmaster writes. The guard and the check are on only when one of them is in a file with exactly
+// that name (a case-insensitive disk also finds docs/index.md for docs/INDEX.md), so a connected project's own docs/
+// is never checked, blocked or overwritten until it opts in with npm run docs:index.
+export const INDEX_MARK = "<!-- pmaster:docs-index -->";
+export const GUIDE_MARK = "<!-- pmaster:docs-guard -->";
 
-export function writeIndex(root) {
-  if (!hasDocs(root)) return false;
-  writeFileSync(path.join(root, "docs", "INDEX.md"), indexText(root));
+// True when every part of rel exists with exactly that name (not another case of it).
+export function exactExists(root, rel) {
+  let dir = root;
+  for (const part of rel.split("/")) {
+    try { if (!readdirSync(dir).includes(part)) return false; } catch { return false; }
+    dir = path.join(dir, part);
+  }
   return true;
+}
+const hasMark = (root, rel, mark) => exactExists(root, rel) && readFileSync(path.join(root, rel), "utf8").includes(mark);
+export const docsOn = (root) => hasMark(root, "docs/INDEX.md", INDEX_MARK) || hasMark(root, "docs/topics/README.md", GUIDE_MARK);
+
+// Why docs/INDEX.md cannot be written: a file of the project's own is there (any case of index.md without the mark).
+export function indexBlocker(root) {
+  let names = [];
+  try { names = readdirSync(path.join(root, "docs")); } catch { return null; }
+  const own = names.find((n) => n.toLowerCase() === "index.md" && !(n === "INDEX.md" && hasMark(root, "docs/INDEX.md", INDEX_MARK)));
+  return own ? `docs/${own} is the project's own file` : null;
+}
+
+// Writes docs/INDEX.md unless the project has its own index file there. Returns null or the reason it was not written.
+export function writeIndex(root) {
+  const blocked = indexBlocker(root);
+  if (blocked) return blocked;
+  mkdirSync(path.join(root, "docs"), { recursive: true });
+  writeFileSync(path.join(root, "docs", "INDEX.md"), indexText(root));
+  return null;
 }
 
 // Files a person or agent changes without reading anything: docs themselves, planning and task records.
@@ -123,8 +147,7 @@ const FREE = [/^docs\//, /^TASKS\.md$/, /^\.pmaster\//, /^product\//];
 const PLAN_PATHS = ["infra/**", "compose*.yaml", "**/package.json", "package.json", "**/build.gradle.kts", "build.gradle.kts", "**/settings.gradle.kts", "settings.gradle.kts"];
 
 // Docs that must be read before `rel` (project-relative, /-separated) changes: [{ doc, why }]. Nothing until the
-// project opts in with docs/topics or docs/INDEX.md (the same switch as the check), so a connected project that
-// keeps its own docs is never blocked.
+// project is on (docsOn, the same switch as the check), so a connected project that keeps its own docs is never blocked.
 export function requiredDocs(root, rel) {
   const out = [];
   if (!docsOn(root)) return out;
@@ -142,11 +165,12 @@ export function requiredDocs(root, rel) {
   return out;
 }
 
-// What is wrong with the docs, as messages that say how to fix it. Docs are checked only when docsOn(root).
+// What is wrong with the docs, as messages that say how to fix it. Nothing is checked until docsOn(root).
 export function docErrors(root) {
   const errors = [];
+  if (!docsOn(root)) return errors;
   const files = projectFiles(root);
-  if (docsOn(root)) {
+  {
     for (const d of collectDocs(root)) {
       if (!d.nameOk) errors.push(`${d.rel}: file name must be ${d.rule} (English, lower case, words joined by -).`);
       if (!d.front) { errors.push(`${d.rel}: no front matter. Start it with ---, description: Read when …, ---.`); continue; }
@@ -159,8 +183,10 @@ export function docErrors(root) {
     }
     const indexFile = path.join(root, "docs", "INDEX.md");
     const want = indexText(root);
-    const have = existsSync(indexFile) ? readFileSync(indexFile, "utf8") : null;
-    if (have === null) errors.push("docs/INDEX.md is missing. Run npm run docs:index.");
+    const blocked = indexBlocker(root);
+    const have = !blocked && exactExists(root, "docs/INDEX.md") ? readFileSync(indexFile, "utf8") : null;
+    if (blocked) errors.push(`docs/INDEX.md cannot be generated: ${blocked}. Rename it, then run npm run docs:index.`);
+    else if (have === null) errors.push("docs/INDEX.md is missing. Run npm run docs:index.");
     else if (have !== want) {
       const listed = [...have.matchAll(/\]\(((?:topics|adr)\/[^)]+)\)/g)].map((m) => `docs/${m[1]}`);
       const docs = collectDocs(root).map((d) => d.rel);
@@ -170,26 +196,27 @@ export function docErrors(root) {
       errors.push(`docs/INDEX.md is out of date${what ? ` (${what})` : " (a title or description changed)"}. Run npm run docs:index.`);
     }
   }
-  // Doc bodies stay out of every session: CLAUDE.md imports only AGENTS.md.
-  for (const file of files.filter((f) => path.basename(f) === "CLAUDE.md").sort()) {
-    let fenced = false;
-    for (const line of readFileSync(path.join(root, file), "utf8").split("\n")) {
-      if (/^(```|~~~)/.test(line)) fenced = !fenced;
-      if (fenced) continue;
-      for (const m of line.replace(/`[^`]*`/g, "").matchAll(/(?:^|\s)@(\S+)/g)) {
-        // An import is an @ followed by a path to an existing file (prose such as @Transactional is not).
-        const target = m[1].replace(/^~\//, `${process.env.HOME}/`);
-        if (path.basename(target) === "AGENTS.md" || !existsSync(path.resolve(root, path.dirname(file), target))) continue;
-        errors.push(`${file}: @${m[1]} puts a doc body into every session. Keep only @AGENTS.md; docs are listed at session start and read when needed.`);
+    // Project doc bodies stay out of every session: no CLAUDE.md imports docs/, PLAN.md or product/ (AGENTS.md is fine).
+    for (const file of files.filter((f) => path.basename(f) === "CLAUDE.md").sort()) {
+      let fenced = false;
+      for (const line of readFileSync(path.join(root, file), "utf8").split("\n")) {
+        if (/^(```|~~~)/.test(line)) fenced = !fenced;
+        if (fenced) continue;
+        for (const m of line.replace(/`[^`]*`/g, "").matchAll(/(?:^|\s)@(\S+)/g)) {
+          if (m[1].startsWith("~") || path.isAbsolute(m[1]) || path.basename(m[1]) === "AGENTS.md") continue;
+          const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), m[1]));
+          if (!/^(docs\/|product\/|PLAN\.md$)/.test(target)) continue;
+          errors.push(`${file}: @${m[1]} puts a doc body into every session. Keep only @AGENTS.md; docs are listed at session start and read when needed.`);
+        }
       }
     }
-  }
   return errors;
 }
 
 const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
   const root = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, "..", ".."));
-  if (writeIndex(root)) console.log("docs/INDEX.md written");
-  else console.log("no docs/topics or docs/adr: nothing to index");
+  const blocked = writeIndex(root);
+  if (blocked) { console.error(`docs/INDEX.md not written: ${blocked}. Rename it to use pmaster's index.`); process.exitCode = 1; }
+  else console.log("docs/INDEX.md written");
 }
