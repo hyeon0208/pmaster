@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Project settings a person changes in a terminal. Usage: scripts/pmx-config cross-review
+exec node "$(cd "$(dirname "$0")" && pwd)/lib/pmx-config.mjs" "$@"

@@ -39,4 +39,4 @@ In the new project, interview the person for `product/PRODUCT.md` (problem and u
 
 ## 4. Hand over
 
-Tell the person to open a new session in the new folder (skills and hooks load from there) and run `npm ci`, `(cd frontend && npm ci)` if there is a frontend, then `scripts/verify --all` (plain `scripts/verify` runs no checks on a fresh project). Print the GitHub commands `scripts/pmx-init` gave if it did not push.
+Tell the person to open a new session in the new folder (skills and hooks load from there) and run `npm ci`, `(cd frontend && npm ci)` if there is a frontend, then `scripts/verify --all` (plain `scripts/verify` runs no checks on a fresh project). Print the GitHub commands `scripts/pmx-init` gave if it did not push. Cross review (other models also review plans and code, off by default) is set up by the person in a terminal with `scripts/pmx-config cross-review`; never ask for API keys in the conversation.

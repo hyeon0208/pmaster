@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Cross review: other models review a plan or a code change (off by default). Usage: scripts/cross-review plan <slug> | code [<slug>]
+exec node "$(cd "$(dirname "$0")" && pwd)/lib/cross-review.mjs" "$@"

@@ -79,6 +79,23 @@
         }
       }
     },
+    "sessions": {
+      "description": "Parallel work: whether a task opened with scripts/pmx-session open gets a new terminal session, and whether that window closes when claude ends. A missing block uses the defaults. Owner: parallel-sessions.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "newTerminal": {
+          "description": "true: pmx-session open starts claude in a new terminal session (tmux, Herdr, cmux). false, or a terminal it does not know: it prints the command to run.",
+          "type": "boolean",
+          "default": true
+        },
+        "closeWhenDone": {
+          "description": "false: the window stays when claude ends, since it may hold something important. true: it closes.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
     "design": {
       "description": "Design step before a screen feature: ai (HTML page the agent writes) or none. pen is Not now. Owner: agent-flow.",
       "type": "string",
@@ -106,6 +123,31 @@
         "threshold": { "type": "integer", "minimum": 2, "default": 2 },
         "userThreshold": { "type": "integer", "minimum": 1, "default": 1 },
         "autoApply": { "type": "boolean", "default": true }
+      }
+    },
+    "crossReview": {
+      "description": "Cross review: other models give an independent opinion before a plan is approved and when code is reviewed; the main model decides each point. Off unless enabled is true; then the plan or change is sent to the reviewers after a secret scan. Keys live in the gitignored .env, never here. Change it with scripts/pmx-config cross-review. Owner: cross-review.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "reviewers"],
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "reviewers": {
+          "description": "No upper limit. name: shown in the report. provider: gemini, openrouter, groq (OpenAI-compatible APIs), codex (local Codex CLI) or openai-compatible (needs baseUrl and keyEnv). model: required except for codex. keyEnv: the .env name of the key, ending in _API_KEY (default GEMINI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY). baseUrl: https, or http to localhost.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "provider"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+              "provider": { "type": "string", "enum": ["gemini", "openrouter", "groq", "codex", "openai-compatible"] },
+              "model": { "type": "string", "minLength": 1 },
+              "keyEnv": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*_API_KEY$" },
+              "baseUrl": { "type": "string", "pattern": "^(https://|http://(127\\.0\\.0\\.1|localhost)(:|/|$))" }
+            }
+          }
+        }
       }
     },
     "checks": {

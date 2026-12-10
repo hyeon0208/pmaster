@@ -30,4 +30,5 @@ Start both at once, each with a fresh context (Agent tool), and give each the di
 
 - Show the two reports under `## Standards` and `## Spec`. Do not merge or rerank them: a change can pass one axis and fail the other.
 - Fix the real findings now (a missing requirement is a bug in this task), then run `scripts/verify` again. A finding that needs a plan change goes back to the person.
+- Cross review (only if `crossReview.enabled`; skip a small change and say why in one line): run `scripts/cross-review code <slug>`, show it under `## Cross review`, check each point yourself (no majority vote), fix what you accept and fill the leader decision table in `cross-review.md` with accepted or rejected and the reason.
 - Write one progress.md line: `- <date> review: standards <n> (<fixed>), spec <n> (<fixed>)`.
