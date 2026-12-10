@@ -92,24 +92,60 @@ test("no commits: fail first (recorded), then implement with the same tests: VER
   assert.deepEqual(lastResult(dir).red.map((x) => x.status), ["pass", "pass", "pass"]);
 });
 
-test("no commits: a test file changed after the failing run fails the red check", () => {
+test("no commits: a test file changed after the failing run is rerun without the implementation and passes when it fails there", () => {
   const dir = uncommitted();
   assert.equal(verify(dir).status, 1);
   Object.entries(impl).forEach(([f, t]) => write(dir, f, t));
   write(dir, "src/b.test.mjs", "// b, edited after red\n");
   const r = verify(dir);
-  assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /fail\s+red demo\/a: test files changed after the failing run: src\/b\.test\.mjs/);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(lastResult(dir).red[0].reason, /test files changed after the failing run: src\/b\.test\.mjs; they fail without the implementation/);
+  assert.equal(verify(dir).status, 0);
+  assert.match(lastResult(dir).red[0].reason, /with the same tests/, "the record moved to the new tests");
 });
 
-test("no commits: a test resource or spec file changed after the failing run fails the red check too", () => {
+test("no commits: tests changed so that they pass without the implementation fail the red check", () => {
+  const dir = uncommitted();
+  const a = "test -f impl-a || grep -q weak src/a.test.mjs";
+  write(dir, FILE, acceptance("demo", items({ a })));
+  assert.equal(verify(dir).status, 1);
+  Object.entries(impl).forEach(([f, t]) => write(dir, f, t));
+  write(dir, "src/a.test.mjs", "// weak\n");
+  const r = verify(dir);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /fail\s+red demo\/a: test files changed after the failing run: src\/a\.test\.mjs; rerun without the implementation: already passed at HEAD/);
+});
+
+test("no commits: a red run before any test existed does not count for tests written with the implementation", () => {
+  const dir = tempProject();
+  write(dir, FILE, acceptance("demo", items({ a: "test -f impl-a || test -f src/a.test.mjs" })));
+  assert.equal(verify(dir).status, 1);
+  Object.entries({ ...TESTS, ...impl }).forEach(([f, t]) => write(dir, f, t));
+  const r = verify(dir);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /fail\s+red demo\/a: .*already passed at HEAD/);
+});
+
+test("items implemented one by one start the same-failure count again", () => {
+  const dir = uncommitted();
+  for (const f of ["impl-a", "impl-b"]) {
+    assert.doesNotMatch(verify(dir).stdout, /STOP/);
+    assert.doesNotMatch(verify(dir).stdout, /STOP/);
+    write(dir, f, "");
+  }
+  assert.doesNotMatch(verify(dir).stdout, /STOP/);
+  verify(dir);
+  assert.match(verify(dir).stdout, /STOP same-failure limit/, "no progress still stops");
+});
+
+test("no commits: a test resource or spec file changed after the failing run is rerun too", () => {
   const dir = uncommitted({ "src/test/resources/expected.json": "1\n", "web/a.spec.ts": "// s\n" });
   assert.equal(verify(dir).status, 1);
   Object.entries(impl).forEach(([f, t]) => write(dir, f, t));
   write(dir, "src/test/resources/expected.json", "2\n");
   const r = verify(dir);
-  assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /test files changed after the failing run: src\/test\/resources\/expected\.json/);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(lastResult(dir).red[0].reason, /test files changed after the failing run: src\/test\/resources\/expected\.json/);
 });
 
 test("no commits: a verify command changed after the failing run fails the red check", () => {

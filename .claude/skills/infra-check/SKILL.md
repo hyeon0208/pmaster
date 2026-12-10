@@ -1,6 +1,7 @@
 ---
 name: infra-check
 description: Infrastructure stage for infra/. Use when a task changes Terraform under infra/, from pmx-run or directly. Formats and validates every Terraform folder locally; never applies.
+disable-model-invocation: true
 ---
 
 # infra-check

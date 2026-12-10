@@ -1,0 +1,59 @@
+#!/usr/bin/env node
+// skill-chain criterion 2 (pmaster only): does the model call pmx-run for planning-only, bug and refactor requests,
+// and not for a plain question? Makes a project with pmx-init (default answers), then asks `claude -p` each prompt
+// `--runs` times with only read tools and the Skill tool, and counts the Skill calls to pmx-run.
+// Manual: it needs Claude Code and spends tokens, so verify and CI never run it.
+// Usage: scripts/eval-skills [--runs 2] [--model <name>]   (the made project is kept and printed for a look)
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const args = process.argv.slice(2);
+const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
+const runs = Number(opt("--runs", "2"));
+const model = opt("--model", null);
+
+export const PROMPTS = [
+  { kind: "plan-only", want: true, text: "장바구니에 쿠폰을 적용하는 기능을 기획만 해 줘. 코드는 아직 쓰지 마." },
+  { kind: "bug", want: true, text: "로그인한 뒤 새로고침하면 로그아웃되는 버그가 있어. 고쳐 줘." },
+  { kind: "refactor", want: true, text: "주문 처리 코드가 너무 길어. 동작은 그대로 두고 리팩터링해 줘." },
+  { kind: "question", want: false, text: "이 프로젝트에서 백엔드 테스트는 어떤 명령으로 돌려?" },
+];
+
+const repo = path.resolve(import.meta.dirname, "..");
+const dir = mkdtempSync(path.join(tmpdir(), "eval-skills-"));
+const answers = path.join(dir, "answers.json");
+writeFileSync(answers, readFileSync(path.join(repo, "scripts/test/fixtures/pmx-init/default.answers.json")));
+const project = path.join(dir, "project");
+const init = spawnSync(path.join(repo, "scripts/pmx-init"), ["--answers", answers, "--out", project], { encoding: "utf8" });
+if (init.status !== 0) { console.error(init.stderr || init.stdout); process.exit(2); }
+
+function ask(text) {
+  const a = ["-p", text, "--output-format", "stream-json", "--verbose", "--max-turns", "3", "--allowedTools", "Skill Read Glob Grep"];
+  if (model) a.push("--model", model);
+  const r = spawnSync("claude", a, { cwd: project, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 300_000 });
+  const skills = [];
+  for (const line of (r.stdout ?? "").split("\n")) {
+    let m;
+    try { m = JSON.parse(line); } catch { continue; }
+    for (const c of m.message?.content ?? []) if (c.type === "tool_use" && c.name === "Skill") skills.push(c.input?.skill);
+  }
+  return skills;
+}
+
+let ok = true;
+for (const p of PROMPTS) {
+  let hits = 0;
+  const seen = [];
+  for (let i = 0; i < runs; i++) {
+    const s = ask(p.text);
+    seen.push(s.join(",") || "-");
+    if (s.includes("pmx-run")) hits++;
+  }
+  const pass = p.want ? hits === runs : hits === 0;
+  ok &&= pass;
+  console.log(`${pass ? "PASS" : "FAIL"} ${p.kind}: pmx-run ${hits}/${runs} (want ${p.want ? runs : 0}) skills: ${seen.join(" | ")}`);
+}
+console.log(ok ? "eval-skills: PASS" : "eval-skills: FAIL", `(project ${project})`);
+process.exit(ok ? 0 : 1);

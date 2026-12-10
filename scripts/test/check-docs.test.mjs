@@ -140,3 +140,43 @@ test("a reference example path outside the project fails", () => {
     assert.match(r.stderr, /must be a path inside the project/);
   }
 });
+
+// skill-chain criterion 6: an imported skill names its source, pinned commit, license and that it was modified.
+const SRC = "https://github.com/acme/skills/tree/0123456789abcdef0123456789abcdef01234567/skills/x";
+function runTree(files) {
+  const dir = mkdtempSync(path.join(tmpdir(), "check-docs-"));
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    writeFileSync(path.join(dir, name), text);
+  }
+  return spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
+}
+const skillsMd = `# Skills\n\n## Sources\n\n| Area | Source | License | Skill |\n|---|---|---|---|\n| all | ${SRC} | MIT | \`pmx-x\` |\n`;
+const skill = (body) => `---\nname: pmx-x\ndescription: d\n---\n\n# pmx-x\n\n${body}\n`;
+const marked = `Source: ${SRC} · License: MIT (see \`THIRD_PARTY_NOTICES.md\`) · Modified for pmaster: shorter.`;
+const notices = "# Third-party notices\n\n## acme/skills\n\nCopyright (c) 2026 Acme\n\nMIT License\n";
+
+test("an imported skill with source, commit, license, modified mark and a notice passes", () => {
+  const r = runTree({ "SKILLS.md": skillsMd, ".claude/skills/pmx-x/SKILL.md": skill(marked), "THIRD_PARTY_NOTICES.md": notices });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test("an imported skill without its source line, modified mark or notice fails with what to add", () => {
+  for (const [body, n, re] of [
+    ["no marks", notices, /pmx-x.*Source: https:\/\/github\.com\/acme\/skills/],
+    [marked.replace(" · Modified for pmaster: shorter.", ""), notices, /pmx-x.*Modified for pmaster/],
+    [marked.replace("License: MIT", "Licence"), notices, /pmx-x.*License:/],
+    [marked, "# Third-party notices\n", /THIRD_PARTY_NOTICES\.md.*acme\/skills/],
+  ]) {
+    const r = runTree({ "SKILLS.md": skillsMd, ".claude/skills/pmx-x/SKILL.md": skill(body), "THIRD_PARTY_NOTICES.md": n });
+    assert.equal(r.status, 1, body);
+    assert.match(r.stderr, re);
+  }
+});
+
+test("a source link without a pinned 40-character commit fails", () => {
+  const loose = SRC.replace(/tree\/[0-9a-f]{40}/, "tree/main");
+  const r = runTree({ "SKILLS.md": skillsMd.replace(SRC, loose), ".claude/skills/pmx-x/SKILL.md": skill(marked.replace(SRC, loose)), "THIRD_PARTY_NOTICES.md": notices });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /pmx-x.*40-character commit/);
+});

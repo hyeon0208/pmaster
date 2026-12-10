@@ -21,12 +21,12 @@ Connect an existing project with `/pmx-adopt` (conversation) or `scripts/pmx-ini
 * When a person corrects you, fix the code right away and record it with `scripts/mistakes add --source user --rule "<their exact words>" --scope task|rule|candidate|style`. For `rule`, prepare the check patch and its proof with `pmx-correct`, and land it as a separate commit after the feature commit (the same outside pmx-run sessions).
 * Write code identifiers and API fields in English.
 * Write project documents (PRODUCT.md, intent, progress, TASKS, PLAN) in the `docsLanguage` of `workflow.config.json`.
-* Pick a skill from the `SKILLS.md` table and write it in `TASKS.md`. If none fits, follow the general rules; when the same procedure comes up twice, make a new skill with `pmx-correct`.
+* Pick a skill from the `SKILLS.md` table and write it in `TASKS.md`. Only the entry skill `pmx-run` is on; the built-in stage skills are off, so read `.claude/skills/<name>/SKILL.md` and follow it instead of calling the Skill tool. If none fits, follow the general rules; when the same procedure comes up twice, make a new skill with `pmx-correct`.
 * Finish work and its verification one feature at a time. Propose a commit message for each item in the task list. Commit a finished batch only when commits are allowed (`git.autoCommit` in `workflow.config.json`; when it is false, give the person the commit commands `scripts/land` prints instead), as `feat(fe): <feature>` for frontend features, `feat(be): <feature>` for backend features and `feat: <change>` for design and shared project changes. When the person allows continuous implementation and commits up to a task number, verify and commit each batch in `TASKS.md` order before moving to the next.
 
 ## Design Synchronization
 
-Before screen work, check the design page in `design/<feature>/` (`design-sync`). When screen policy or a user flow changes, check the effect on both the design page and `product/PRODUCT.md`. Internal changes that do not affect screens leave the design alone.
+Before screen work, check the design page in `frontend/design/<feature>/` (`design-sync`). When screen policy or a user flow changes, check the effect on both the design page and `product/PRODUCT.md`. Internal changes that do not affect screens leave the design alone.
 
 ## Reference Code
 
@@ -47,7 +47,7 @@ Before implementing, read `docs/reference-code/<area>/<stack>/**/[CONTEXT]_guide
 | Do not reduce or skip tests compared with the default branch merge-base | `scripts/verify` test count comparison | `scripts/lib/verify/test-count.mjs` |
 | Framework versions in build files match the reference baseline (major.minor) | `scripts/verify` check `reference-versions` | `scripts/check-versions.mjs` |
 | Every `TASKS.md` item has a verify field | `scripts/verify` | `scripts/lib/verify/tasks.mjs` |
-| Do not stop before VERIFIED while a task is In Progress | Claude Code Stop hook (allows the stop after blocking `maxIterations` times and records it in progress.md) | `.claude/settings.json`, `scripts/lib/stop-hook.mjs` |
+| Do not stop before VERIFIED while a task is In Progress | Claude Code Stop hook (allows the stop while the plan waits for approval and no code changed, and after blocking `maxIterations` times and records it in progress.md) | `.claude/settings.json`, `scripts/lib/stop-hook.mjs` |
 | Do not change the `verify` command of an approved acceptance item or delete the item (person's approval) | `scripts/verify` | `scripts/lib/verify/red.mjs` |
 | When the same failure repeats `maxSameFailure` times, stop and record the assumptions and attempts in progress.md | `scripts/verify` (STOP output, `.pmaster/state/attempts.json`), Stop hook | `scripts/lib/verify/main.mjs` |
 | Do not delete test assertions or add empty checks | `scripts/audit-run` (run by land and judge) | `scripts/lib/audit/` |

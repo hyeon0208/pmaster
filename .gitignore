@@ -46,4 +46,10 @@ infra/**/*.tfvars
 !.claude/skills/be-feat/
 !.claude/skills/fe-feat/
 !.claude/skills/infra-check/
+!.claude/skills/pmx-interview/
+!.claude/skills/pmx-grill/
+!.claude/skills/pmx-restate/
+!.claude/skills/pmx-tdd/
+!.claude/skills/pmx-review/
+!.claude/skills/pmx-architecture/
 .claude/settings.local.json

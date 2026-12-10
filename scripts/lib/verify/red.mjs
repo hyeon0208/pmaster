@@ -2,7 +2,8 @@
 // - Committed item: rerun it at the commit that first added it; it must fail there.
 // - Uncommitted item (git.autoCommit false, git-modes): verify records its first real failure in .pmaster/state/red.json
 //   with the sha256 of the changed test files. When it passes, that record must exist with the same verify command and
-//   the same test files, so the tests that pass now are the tests that were seen failing.
+//   the same test files. When the tests changed since, the item is rerun with only the criteria and tests (as the judge
+//   does): it must fail there, and the record moves to the new tests.
 // - The judge does not read the author's record: --red-from-tests puts only the criteria and test files on HEAD and
 //   reruns the item there (checkRedFromTests).
 import { createHash } from "node:crypto";
@@ -129,9 +130,10 @@ function testHashes(root, changed) {
 const differing = (tests, root) => Object.entries(tests).filter(([f, h]) => !existsSync(path.join(root, f)) || sha(path.join(root, f)) !== h).map(([f]) => f);
 
 // Uncommitted items: judge from this run's acceptance results and the record; write the record on a real failure.
-function checkRecorded({ root, items, runs, changed }, results) {
+function checkRecorded({ top, rootRel, root, items, runs, changed }, results) {
   const records = readRecords(root);
   let wrote = false;
+  const rerun = []; // passed, but its tests are not the ones seen failing
   for (const n of items) {
     const key = `${n.feature}/${n.item.id}`;
     const run = runs.get(key);
@@ -161,9 +163,21 @@ function checkRecorded({ root, items, runs, changed }, results) {
       results.push({ ...base, status: "fail", reason: `its verify command changed after the failing run ("${rec.verify}"). Make it fail again with the current command before the implementation.` });
     } else {
       const changedTests = differing(rec.tests, root);
-      if (changedTests.length) results.push({ ...base, status: "fail", reason: `test files changed after the failing run: ${changedTests.join(", ")}. Make the current tests fail (without the implementation) and run verify, then implement.` });
+      const now = Object.keys(testHashes(root, changed));
+      const unseen = changedTests.length ? changedTests : Object.keys(rec.tests).length ? [] : now; // a record without tests saw none of them
+      if (unseen.length) rerun.push({ n, base, key, unseen });
       else results.push({ ...base, status: "pass", reason: `failed at ${rec.at} with the same tests` });
     }
+  }
+  const reruns = checkRedFromTests({ top, rootRel, root, items: rerun.map((x) => x.n), changed });
+  for (const { n, base, key, unseen } of rerun) {
+    const r = reruns.find((x) => x.feature === n.feature && x.id === n.item.id);
+    const why = `test files changed after the failing run: ${unseen.join(", ")}`;
+    if (r.status === "pass") {
+      records[key] = { verify: n.item.verify, exitCode: r.exitCode, at: new Date().toISOString(), tests: testHashes(root, changed) };
+      wrote = true;
+      results.push({ ...base, status: "pass", reason: `${why}; they fail without the implementation` });
+    } else results.push({ ...base, status: r.status, reason: `${why}; rerun without the implementation: ${r.reason}`, output: r.output });
   }
   if (wrote) {
     mkdirSync(path.dirname(redFile(root)), { recursive: true });
@@ -201,7 +215,7 @@ export function checkRed({ top, rootRel, root, mergeBase, items, runs = new Map(
     byCommit.get(commit).push(n);
   }
   if (fromTests) results.push(...checkRedFromTests({ top, rootRel, root, items: uncommitted, changed }));
-  else checkRecorded({ root, items: uncommitted, runs, changed }, results);
+  else checkRecorded({ top, rootRel, root, items: uncommitted, runs, changed }, results);
   for (const [commit, group] of byCommit) runInWorktree({ top, rootRel, root, commit, group, where: `${commit.slice(0, 7)}, the commit that added it` }, results);
   return results;
 }

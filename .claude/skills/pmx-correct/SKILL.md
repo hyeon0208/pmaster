@@ -1,6 +1,7 @@
 ---
 name: pmx-correct
 description: Turn repeated mistakes and rules a person stated into a check or a guidance line, so the agent does not make them again. Runs from pmx-run section 6, or when a person corrects the agent and the correction should stay ("이거 규칙으로", "다음부터 하지 마", "또 같은 실수"). Reads scripts/mistakes due, proves new checks with scripts/prove-check, and leaves protected changes as a patch a person applies.
+disable-model-invocation: true
 ---
 
 # pmx-correct

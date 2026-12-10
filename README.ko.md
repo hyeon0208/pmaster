@@ -92,7 +92,7 @@ Java는 Spring Boot 백엔드에만 필요하다. doctor가 없거나 낮다고 
 | `workflow.config.json` | 브랜치 전략, 반영 방식, 한도([docs/configuration.md](docs/configuration.md)) | 들어감 |
 | `product/` | `PRODUCT.md`와 기능별 폴더(intent, acceptance 항목, progress) | 빈 상태 |
 | `PLAN.md`, `TASKS.md` | 승인된 기술 결정, 작업 목록 | 들어감 |
-| `backend/`, `frontend/`, `infra/`, `design/` | 스택 시작점 | 고른 것 |
+| `backend/`, `frontend/`, `infra/`, `frontend/design/` | 스택 시작점 | 고른 것 |
 | `scripts/`, `.githooks/`, `.github/` | verify, audit-run, land, doctor, git hook, CI | 들어감 |
 | `docs/` | 동작 방식, 설정, ADR, 구현 레퍼런스 | 들어감 |
 | `templates/` | 다른 스택(Next.js) | 고르면 `frontend/`로 |

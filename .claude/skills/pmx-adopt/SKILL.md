@@ -5,7 +5,7 @@ description: Connect pmaster to an existing project by conversation. Use when as
 
 # pmx-adopt
 
-The script does the files; you explain, ask, and write the parts that need judgment. Never change the project's existing code, tests or settings. The only existing files that change are `AGENTS.md`, `CLAUDE.md` and `.gitignore`, and only by the lines the script appends.
+The script does the files; you explain, ask, and write the parts that need judgment. Never change the project's existing code, tests or settings. The only existing files that change are `AGENTS.md`, `CLAUDE.md`, `.gitignore` and `THIRD_PARTY_NOTICES.md`, and only by the lines the script appends.
 
 ## 0. Before
 

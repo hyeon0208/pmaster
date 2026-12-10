@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { commit, fakeBin, tempProject, write } from "./verify-helpers.mjs";
 
@@ -90,10 +90,27 @@ test("a sub-project task in progress: verify runs with --root and the record goe
     "TASKS.md": TASKS(""),
     "examples/demo/TASKS.md": TASKS("- [ ] T-001 demo -> feature: demo"),
     "examples/demo/product/features/demo/progress.md": "# progress\n",
+    "examples/demo/src/a.mjs": "export {};\n",
   });
   const first = hook(dir, { stop_hook_active: false });
   assert.equal(first.json.decision, "block");
   assert.match(first.json.reason, /T-001 in TASKS\.md has no verify field/);
   assert.equal(hook(dir, { stop_hook_active: true }).stdout, "");
   assert.match(readFileSync(path.join(dir, "examples/demo/product/features/demo/progress.md"), "utf8"), /allowed stop after 1 blocks/);
+});
+
+test("a plan waiting for approval: allows the stop until code changes or the plan is approved", () => {
+  const dir = tempProject();
+  write(dir, "TASKS.md", TASKS("- [ ] T-001 demo -> verify: scripts/verify -> feature: demo"));
+  write(dir, "product/features/demo/intent.md", "# draft\n");
+  const r = hook(dir, { stop_hook_active: false });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "");
+  assert.equal(existsSync(path.join(dir, ".pmaster/evidence")), false, "verify did not run, so no red run is recorded");
+  write(dir, "src/a.mjs", "export {};\n");
+  assert.equal(hook(dir, { stop_hook_active: false }).json.decision, "block", "code without an approved plan is still checked");
+  rmSync(path.join(dir, "src"), { recursive: true });
+  write(dir, "product/features/demo/intent.md", "<!-- pmx:ai-assumptions -->\n<!-- pmx:hard-decisions -->\n");
+  write(dir, "product/features/demo/progress.md", "- 2026-12-10 approved: intent and acceptance (3 items) by owner\n");
+  assert.equal(hook(dir, { stop_hook_active: false }).json.decision, "block", "an approved plan is checked");
 });

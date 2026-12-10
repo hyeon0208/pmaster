@@ -2,15 +2,37 @@
 
 Pick the skill by the kind of work and the folder it changes. Write the choice on the task in `TASKS.md`. If none fits, follow the general rules; if the same procedure comes up twice, make it a skill with `pmx-correct`.
 
-| Owner folder | When | Skill |
-|---|---|---|
-| all | Make a new project from the pmaster clone (pmaster only) | `pmx-start` |
-| all | Connect pmaster to an existing project (pmaster only) | `pmx-adopt` |
-| `product/` | Plan a feature: intent and acceptance criteria approved by a person, no code | `pmx-plan` |
-| all | Build a feature, fix a bug or refactor, end to end | `pmx-run` |
-| all | Prove a feature works and collect evidence before saying done | `verify` |
-| all | A mistake repeats, or a person states a rule to keep | `pmx-correct` |
-| `design/` | Create or change a screen design, compare it with the built screen | `design-sync` |
-| `backend/` | Change the API, domain or persistence | `be-feat` |
-| `frontend/` | Change screens or frontend code | `fe-feat` |
-| `infra/` | Change Terraform | `infra-check` |
+Only the entry skills are on (the model sees their descriptions). The others are off (`disable-model-invocation: true`): `pmx-run` reads them with `Read .claude/skills/<name>/SKILL.md`, and a person can start one with `/<name>`. Skills you add yourself go in the folder they are for (for example `frontend/design/.claude/skills/`) and load when a session starts in that folder. `npm run check:skills` reports skills that do the same job.
+
+| Owner folder | When | On | Skill |
+|---|---|---|---|
+| all | Make a new project from the pmaster clone (pmaster only) | on | `pmx-start` |
+| all | Connect pmaster to an existing project (pmaster only) | on | `pmx-adopt` |
+| all | Build a feature, plan only, fix a bug or refactor, end to end | on | `pmx-run` |
+| `product/` | Plan a feature: intent and acceptance criteria approved by a person, no code | off | `pmx-plan` |
+| `product/` | Planning: interview when the goal is unclear | off | `pmx-interview` |
+| `product/` | Planning: question the intent draft in rounds | off | `pmx-grill` |
+| `product/` | Planning: explain the plan back in plain words before approval | off | `pmx-restate` |
+| all | Test-first inner loop under the acceptance items | off | `pmx-tdd` |
+| all | Shape modules and interfaces, decide where tests go | off | `pmx-architecture` |
+| all | Review a VERIFIED change on standards and spec before the judge | off | `pmx-review` |
+| all | Prove a feature works and collect evidence before saying done | off | `verify` |
+| all | A mistake repeats, or a person states a rule to keep | off | `pmx-correct` |
+| `frontend/design/` | Create or change a screen design, compare it with the built screen | off | `design-sync` |
+| `backend/` | Change the API, domain or persistence | off | `be-feat` |
+| `frontend/` | Change screens or frontend code | off | `fe-feat` |
+| `infra/` | Change Terraform | off | `infra-check` |
+
+## Sources
+
+Skills taken from other projects, changed for pmaster. Copyright notices and license texts: `THIRD_PARTY_NOTICES.md`.
+
+| Area | Source (pinned commit) | License | Why | Added | History | Skill |
+|---|---|---|---|---|---|---|
+| planning | https://github.com/addyosmani/agent-skills/tree/57d90c8b288b6d87787e6451f24af6e095ef4488/skills/interview-me | MIT | find what the person really wants before writing intent | 2026-12-10 | added | `pmx-interview` |
+| planning | https://github.com/mattpocock/skills/tree/1fffdf0c54d934d4cde43044cdf7477ec5284dfd/skills/productivity/grilling | MIT | settle every decision of the intent draft in rounds | 2026-12-10 | added | `pmx-grill` |
+| testing | https://github.com/mattpocock/skills/tree/1fffdf0c54d934d4cde43044cdf7477ec5284dfd/skills/engineering/tdd | MIT | inner red-green loop under the acceptance items | 2026-12-10 | added | `pmx-tdd` |
+| review | https://github.com/mattpocock/skills/tree/1fffdf0c54d934d4cde43044cdf7477ec5284dfd/skills/engineering/code-review | MIT | two-axis review (standards, spec) before the judge | 2026-12-10 | added | `pmx-review` |
+| design | https://github.com/mattpocock/skills/tree/1fffdf0c54d934d4cde43044cdf7477ec5284dfd/skills/engineering/codebase-design | MIT | shared ideas for module shape and test seams | 2026-12-10 | added | `pmx-architecture` |
+
+`pmx-restate` is written for pmaster (the in-your-own-words approach of pstack, no text copied). The expert viewpoints in the folder `AGENTS.md` files are short summaries of the review angles of [garrytan/gstack](https://github.com/garrytan/gstack) (MIT).

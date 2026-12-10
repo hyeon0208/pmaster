@@ -211,6 +211,19 @@ test("refused, nothing written: already connected, dirty tree, branch exists, a 
   assert.equal(spawnSync(cli, ["--adopt", ".", "--out", "x"], { encoding: "utf8", env }).status, 2);
 });
 
+test("an existing THIRD_PARTY_NOTICES.md gets pmaster's notices appended", () => {
+  const dir = project({ "THIRD_PARTY_NOTICES.md": "# Own notices\n" });
+  try {
+    const r = adopt(dir, "--yes");
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    const t = readFileSync(path.join(dir, "THIRD_PARTY_NOTICES.md"), "utf8");
+    assert.ok(t.startsWith("# Own notices\n"));
+    assert.match(t, /github\.com\/mattpocock\/skills/);
+  } finally {
+    clean(dir);
+  }
+});
+
 test("files a project already has are kept and listed as skipped", () => {
   const dir = project({ "PLAN.md": "# own plan\n", ".github/CODEOWNERS": "* @someone\n" });
   try {

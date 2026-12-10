@@ -10,9 +10,9 @@ import { dbName, defaultPackage, gitBlock } from "./answers.mjs";
 export const PMASTER = path.resolve(import.meta.dirname, "..", "..", "..");
 export const DOCS = path.join(import.meta.dirname, "docs");
 
-const REQUIRED_SKILLS = ["pmx-run", "verify", "pmx-correct", "pmx-plan"];
+const REQUIRED_SKILLS = ["pmx-run", "verify", "pmx-correct", "pmx-plan", "pmx-interview", "pmx-grill", "pmx-restate", "pmx-tdd", "pmx-review", "pmx-architecture"];
 // pmaster-only parts: they need the whole pmaster clone (templates/, every stack), so a new project never gets them.
-export const PMASTER_ONLY = [/^scripts\/test\//, /^scripts\/lib\/install\//, /^scripts\/check-private\.mjs$/];
+export const PMASTER_ONLY = [/^scripts\/test\//, /^scripts\/lib\/install\//, /^scripts\/check-private\.mjs$/, /^scripts\/eval-skills$/];
 
 export function skillsFor(a) {
   const s = [...REQUIRED_SKILLS];
@@ -40,9 +40,11 @@ function mapPath(f, a) {
   if (PMASTER_ONLY.some((re) => re.test(f))) return null;
   const skills = skillsFor(a);
   const fixed = [".claude/agents/judge.md", ".claude/settings.json", ".editorconfig", ".env.example", ".gitignore", ".nvmrc",
-    "AGENTS.md", "CLAUDE.md", "SKILLS.md", "package.json", "package-lock.json", "workflow.schema.json", "docs/configuration.md",
+    "AGENTS.md", "CLAUDE.md", "SKILLS.md", "THIRD_PARTY_NOTICES.md", "package.json", "package-lock.json", "workflow.schema.json", "docs/configuration.md",
     "docs/how-it-works.md", "product/README.md", "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep"];
   if (fixed.includes(f)) return f;
+  // Design pages and their rules live in frontend/design/, copied only with design ai, whatever the frontend is.
+  if (under(f, "frontend/design")) return a.design === "ai" && (f === "frontend/design/AGENTS.md" || f === "frontend/design/CLAUDE.md") ? f : null;
   if (a.docsLanguage !== "en" && f === `docs/how-it-works.${a.docsLanguage}.md`) return f;
   if (skills.some((s) => under(f, `.claude/skills/${s}`))) return f;
   if (under(f, ".githooks") || under(f, "scripts") || under(f, "docs/adr")) return f;
@@ -52,7 +54,6 @@ function mapPath(f, a) {
     if (under(f, "templates/frontend/nextjs")) return `frontend${f.slice("templates/frontend/nextjs".length)}`;
     if (under(f, "docs/reference-code/frontend/nextjs")) return f;
   }
-  if (a.design === "ai" && (f === "design/AGENTS.md" || f === "design/CLAUDE.md")) return f;
   if (a.backend !== "none" && (f === "compose.yaml" || f === "compose.override.yaml")) return f;
   if (a.infra === "terraform" && under(f, "infra")) return f;
   if (a.infra === "terraform" && a.backend !== "none" && f === ".github/workflows/backend-terraform-deploy.yml.template") return f;
@@ -196,7 +197,7 @@ function transform(to, text, a, skills) {
 
 const labels = {
   frontend: { "react-vite": "React + Vite", nextjs: "Next.js (experimental)" },
-  design: { ai: "AI design page (`design/<feature>/`, `design-sync`)", none: "none" },
+  design: { ai: "AI design page (`frontend/design/<feature>/`, `design-sync`)", none: "none" },
 };
 
 // answers (normalized) -> Map(project path -> { data: Buffer, mode }), sorted by path.
