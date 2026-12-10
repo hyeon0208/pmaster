@@ -4,10 +4,17 @@
 
 ## Stack
 
-- 后端：{{backend}}
-- 前端：{{frontend}}
-- 设计：{{design}}
-- 基础设施：{{infra}}
+每个选择一行,原因写在决策记录(`docs/adr/NNNN-….md`)并链接。版本遵循 `docs/reference-code/` 的基准版本。数据职责、认证和并发不写在这里,写在主题文档(`docs/topics/`,列表见 `docs/INDEX.md`)。
+
+| 领域 | 选择 | 版本 | 决策记录 |
+|---|---|---|---|
+| 后端 | {{backend}} | — | — |
+| 前端 | {{frontend}} | — | — |
+| 设计 | {{design}} | — | — |
+| 基础设施 | {{infra}} | — | — |
+| 托管 | 待定 | — | — |
+| Git 模式 | `{{gitMode}}` (见 `docs/configuration.md`) | — | — |
+| 文档语言 | `{{docsLanguage}}` | — | — |
 
 ## Checks
 
@@ -26,8 +33,3 @@
 与 pmaster 基准不同之处。由人选择要修改的项目，每项修改与连接分开提交。未选择的项目保持不变。
 
 {{differences}}
-
-## Workflow
-
-- Git 模式：`{{gitMode}}`（见 `workflow.config.json`、`docs/configuration.md`）。
-- 文档语言：`{{docsLanguage}}`。

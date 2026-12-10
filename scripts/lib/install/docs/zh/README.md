@@ -13,3 +13,4 @@ scripts/verify          # VERIFIED 才算完成
 ```
 
 规划、计划与任务:`product/PRODUCT.md`、`PLAN.md`、`TASKS.md`。
+文档索引(主题文档与决策记录):[docs/INDEX.md](docs/INDEX.md)。

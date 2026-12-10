@@ -4,6 +4,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { indexText } from "../docs-index.mjs";
 import { codeownersText } from "../guard.mjs";
 import { dbName, defaultPackage, gitBlock } from "./answers.mjs";
 
@@ -47,7 +48,7 @@ function mapPath(f, a) {
   if (under(f, "frontend/design")) return a.design === "ai" && (f === "frontend/design/AGENTS.md" || f === "frontend/design/CLAUDE.md") ? f : null;
   if (a.docsLanguage !== "en" && f === `docs/how-it-works.${a.docsLanguage}.md`) return f;
   if (skills.some((s) => under(f, `.claude/skills/${s}`))) return f;
-  if (under(f, ".githooks") || under(f, "scripts") || under(f, "docs/adr")) return f;
+  if (under(f, ".githooks") || under(f, "scripts") || under(f, "docs/adr") || under(f, "docs/topics")) return f;
   if (a.backend === "spring-boot" && (under(f, "backend") || under(f, "docs/reference-code/backend/spring-boot"))) return f;
   if (a.frontend === "react-vite" && (under(f, "frontend") || under(f, "docs/reference-code/frontend/react-vite"))) return f;
   if (a.frontend === "nextjs") {
@@ -229,6 +230,7 @@ export function planFiles(a, src = PMASTER) {
   for (const [doc, to] of [["README.md", "README.md"], ["PLAN.md", "PLAN.md"], ["TASKS.md", "TASKS.md"], ["PRODUCT.md", "product/PRODUCT.md"]]) {
     files.set(to, text(fill(readFileSync(path.join(DOCS, a.docsLanguage, doc), "utf8"), vars, conds)));
   }
+  files.set("docs/INDEX.md", text(indexText(null, a.docsLanguage, []))); // docs-guard: no topics or decisions yet
   return new Map([...files].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
 }
 

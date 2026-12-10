@@ -13,3 +13,4 @@ scripts/verify          # VERIFIED means done
 ```
 
 Planning, design and tasks: `product/PRODUCT.md`, `PLAN.md`, `TASKS.md`.
+Docs index (topics and decisions): [docs/INDEX.md](docs/INDEX.md).

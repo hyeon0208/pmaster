@@ -13,3 +13,4 @@ scripts/verify          # VERIFIED여야 완료
 ```
 
 기획·계획·작업: `product/PRODUCT.md`, `PLAN.md`, `TASKS.md`.
+문서 색인(주제 문서·결정 기록): [docs/INDEX.md](docs/INDEX.md).

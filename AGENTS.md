@@ -4,7 +4,7 @@
 
 Priority order: this document, the nearest package `AGENTS.md`, `product/PRODUCT.md`, `PLAN.md`, `TASKS.md`, the matching implementation reference, then the existing code. When rules conflict, do not implement; state the difference.
 
-`product/PRODUCT.md` is the source of product policy. `PLAN.md` records per-service technology, platform and deployment decisions. Do not repeat product policy in code, instructions or task lists.
+`product/PRODUCT.md` is the source of product policy. `PLAN.md` records per-service technology, platform and deployment decisions. `docs/topics/` says how each part works now and `docs/adr/` why it was chosen; `docs/INDEX.md` lists them. Do not repeat product policy in code, instructions or task lists.
 
 ## Project Initialization
 
@@ -37,6 +37,8 @@ Before implementing, read `docs/reference-code/<area>/<stack>/**/[CONTEXT]_guide
 | Rule | Enforced by | Where |
 |---|---|---|
 | Do not commit secrets | gitleaks: pre-commit and pre-push git hooks and CI | `scripts/check-secrets`, `.githooks/`, `.github/workflows/ci.yml` |
+| Read a doc's whole file in the session before changing a file it requires (topic `paths`, the feature in progress, `PLAN.md`, `product/PRODUCT.md`); read it again after it changes or the conversation is compacted | PreToolUse/PostToolUse/SessionStart docs guard | `scripts/lib/docs-guard.mjs`, `.claude/settings.json` |
+| `docs/INDEX.md` matches the topics and decision records; their front matter has `description` ("Read when …") and topics have `paths` that match files; no `CLAUDE.md` imports a doc body | `npm run check:docs` | `scripts/lib/docs-index.mjs` |
 | Every skill in the `SKILLS.md` table has `.claude/skills/<name>/SKILL.md` | `npm run check:docs` | `scripts/check-docs.mjs` |
 | CODEOWNERS matches the guard's protected list | `npm run test:scripts` (pmaster) | `scripts/lib/guard.mjs` |
 | Git hooks are on | `scripts/doctor` checks `core.hooksPath` | `scripts/doctor` |
