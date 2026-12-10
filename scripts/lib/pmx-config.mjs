@@ -24,38 +24,67 @@ export const INTRO = [
 
 // Writes NAME=value into the project's .env, only if git ignores that file. Keeps the other lines.
 export function setEnvKey(root, name, value) {
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error(`bad key name ${name}`);
-  if (/[\r\n]/.test(value)) throw new Error("the key has a line break");
+  checkEnvIgnored(root);
   const file = path.join(root, ".env");
-  const ignored = spawnSync("git", ["check-ignore", "-q", ".env"], { cwd: root });
-  if (ignored.status !== 0) throw new Error(".env is not ignored by git here; add /.env to .gitignore first. Nothing was written");
-  let text = existsSync(file) ? readFileSync(file, "utf8") : "";
-  const line = `${name}=${value}`;
-  const re = new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=.*(?:\\r?\\n|$)`, "gm");
-  text = text.replace(re, ""); // every old line of that name goes, so the new one is the only value
-  text = `${text}${text && !text.endsWith("\n") ? "\n" : ""}${line}\n`;
-  writeFileSync(file, text, { mode: 0o600 });
+  writeFileSync(file, envWithKey(existsSync(file) ? readFileSync(file, "utf8") : "", name, value), { mode: 0o600 });
   chmodSync(file, 0o600);
 }
 
-// Replaces only the crossReview block of workflow.config.json (one line), keeping the other keys as written.
-export function setCrossReview(file, block) {
-  const text = readFileSync(file, "utf8");
+function checkEnvIgnored(root) {
+  const ignored = spawnSync("git", ["check-ignore", "-q", ".env"], { cwd: root });
+  if (ignored.status !== 0) throw new Error(".env is not ignored by git here; add /.env to .gitignore first. Nothing was written");
+}
+
+// .env text with NAME=value as the only line of that name.
+function envWithKey(text, name, value) {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Error(`bad key name ${name}`);
+  if (/[\r\n]/.test(value)) throw new Error("the key has a line break");
+  const line = `${name}=${value}`;
+  const re = new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=.*(?:\\r?\\n|$)`, "gm");
+  text = text.replace(re, ""); // every old line of that name goes, so the new one is the only value
+  return `${text}${text && !text.endsWith("\n") ? "\n" : ""}${line}\n`;
+}
+
+// workflow.config.json text with a new crossReview block. A one-line block is replaced in place and a missing one is
+// added at the end, keeping the rest as written; anything else (the multi-line block pmx-init writes) is rewritten
+// with two-space JSON, same keys in the same order. Throws when the file is not JSON.
+export function configWithCrossReview(text, block) {
   const config = JSON.parse(text);
-  const lineText = `"crossReview": ${JSON.stringify(block)}`;
-  let next;
-  const re = /^(\s*)"crossReview":.*?(,?)$/m;
-  if (re.test(text) && JSON.stringify(JSON.parse(text.replace(re, (_, sp, comma) => `${sp}${lineText}${comma}`)).crossReview) === JSON.stringify(block)) {
-    next = text.replace(re, (_, sp, comma) => `${sp}${lineText}${comma}`);
-  } else if (!("crossReview" in config)) {
-    next = text.replace(/\s*\}\s*$/, (end) => `,\n  ${lineText}${end.startsWith("\n") ? end : `\n${end.trimStart()}`}`);
+  const want = JSON.stringify(block);
+  const lineText = `"crossReview": ${want}`;
+  const candidates = [];
+  if ("crossReview" in config) candidates.push(text.replace(/^(\s*)"crossReview":.*?(,?)$/m, (_, sp, comma) => `${sp}${lineText}${comma}`));
+  else candidates.push(text.replace(/\s*\}\s*$/, (end) => `,\n  ${lineText}${end.startsWith("\n") ? end : `\n${end.trimStart()}`}`));
+  for (const next of candidates) {
+    try {
+      const parsed = JSON.parse(next);
+      if (JSON.stringify(parsed.crossReview) === want && JSON.stringify({ ...parsed, crossReview: null }) === JSON.stringify({ ...config, crossReview: null })) return next;
+    } catch {}
   }
-  try {
-    if (next === undefined || JSON.stringify(JSON.parse(next).crossReview) !== JSON.stringify(block)) throw new Error();
-  } catch {
-    next = `${JSON.stringify({ ...config, crossReview: block }, null, 2)}\n`;
+  return `${JSON.stringify({ ...config, crossReview: block }, null, 2)}\n`;
+}
+
+export function setCrossReview(file, block) {
+  writeFileSync(file, configWithCrossReview(readFileSync(file, "utf8"), block));
+}
+
+// Saves the setup: everything is checked and built first, so a failure writes neither the keys nor the config.
+export function saveSetup(root, block, keyValues) {
+  const file = path.join(root, "workflow.config.json");
+  const configText = configWithCrossReview(readFileSync(file, "utf8"), block);
+  const names = Object.keys(keyValues);
+  let envText = null;
+  if (names.length) {
+    checkEnvIgnored(root);
+    const envFile = path.join(root, ".env");
+    envText = existsSync(envFile) ? readFileSync(envFile, "utf8") : "";
+    for (const n of names) envText = envWithKey(envText, n, keyValues[n]);
   }
-  writeFileSync(file, next);
+  if (envText !== null) {
+    writeFileSync(path.join(root, ".env"), envText, { mode: 0o600 });
+    chmodSync(path.join(root, ".env"), 0o600);
+  }
+  writeFileSync(file, configText);
 }
 
 function ask(rl, q) {
@@ -103,14 +132,15 @@ export async function crossReviewSetup(root, { input = process.stdin, output = p
   }
   rl.close();
   const fileVals = Object.assign({}, ...envFiles(root).reverse().filter(existsSync).map((f) => parseEnv(readFileSync(f, "utf8"))));
+  const keyValues = {};
   for (const name of keys) {
     const v = await hidden(`  ${name} (hidden${fileVals[name] ? ", Enter keeps the current one" : ""}): `, input, output);
-    if (v) setEnvKey(root, name, v);
+    if (v) keyValues[name] = v;
     else if (!fileVals[name]) output.write(`  ! no ${name}: that reviewer will be left out until it is set\n`);
   }
   const bad = reviewers.flatMap((r) => reviewerProblems(r).map((p) => `${r.name}: ${p}`));
   if (bad.length) throw new Error(bad.join("\n"));
-  setCrossReview(file, { enabled: on, reviewers });
+  saveSetup(root, { enabled: on, reviewers }, keyValues);
   output.write(`\ncross review ${on ? "on" : "off"}${on ? ` with ${reviewers.map((r) => r.name).join(", ") || "no reviewers"}` : ""}. Saved in workflow.config.json${keys.length ? "; keys in .env (gitignored)" : ""}.\n`);
 }
 

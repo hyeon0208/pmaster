@@ -21,6 +21,11 @@ export const PROVIDERS = {
 };
 const DEFAULT_TIMEOUT_MS = 120_000;
 const MAX_FILE_BYTES = 200_000;
+// Never sent, tracked or not, whatever gitleaks says: .env files (not .env.example), key and certificate files, and
+// earlier cross-review reports (reviewers must not see other opinions).
+const SECRET_FILE = /(^|\/)(\.env(?!\.example$)(\.[^/]*)?|[^/]*\.(pem|key|p12|pfx|jks|keystore|ppk)|id_(rsa|dsa|ecdsa|ed25519)[^/]*|\.netrc|\.npmrc|\.pgpass|credentials(\.json)?)$/i;
+const OPINIONS = /(^|\/)product\/features\/[^/]+\/cross-review\.md$/;
+export const neverSent = (f) => SECRET_FILE.test(f) || OPINIONS.test(f);
 
 export function readConfig(root) {
   try {
@@ -137,9 +142,14 @@ export function buildMaterial(root, mode, slug, config) {
     return { material: featureText(root, slug) };
   }
   const base = config.git?.mergeInto ?? "main";
-  const diff = git(root, "diff", "--merge-base", base);
-  if (diff === null) return { error: `git diff against ${base} failed (does ${base} exist?)` };
-  const untracked = (git(root, "ls-files", "--others", "--exclude-standard", "-z") ?? "").split("\0").filter(Boolean);
+  const names = git(root, "diff", "--merge-base", base, "--name-only", "-z");
+  if (names === null) return { error: `git diff against ${base} failed (does ${base} exist?)` };
+  const changed = names.split("\0").filter(Boolean);
+  const allUntracked = (git(root, "ls-files", "--others", "--exclude-standard", "-z") ?? "").split("\0").filter(Boolean);
+  const held = [...changed, ...allUntracked].filter((f) => SECRET_FILE.test(f));
+  const sendable = changed.filter((f) => !neverSent(f));
+  const diff = sendable.length ? git(root, "diff", "--merge-base", base, "--", ...sendable.map((f) => `:(literal)${f}`)) ?? "" : "";
+  const untracked = allUntracked.filter((f) => !neverSent(f));
   const parts = [];
   if (slug) parts.push(featureText(root, slug));
   if (diff.trim()) parts.push(`--- diff against ${base}\n${diff}`);
@@ -148,7 +158,7 @@ export function buildMaterial(root, mode, slug, config) {
     if (t !== null) parts.push(`--- new file ${f}\n${t}`);
   }
   if (!diff.trim() && !untracked.length) return { error: "nothing to review: no change against " + base };
-  return { material: parts.join("\n") };
+  return { material: parts.join("\n"), held };
 }
 
 // null when clean, otherwise why nothing may be sent. Fails closed when gitleaks cannot run.
@@ -156,7 +166,7 @@ export function secretProblem(text, keys) {
   for (const [name, v] of Object.entries(keys)) if (v.length >= 4 && text.includes(v)) return `the material contains the value of ${name}`;
   // Run outside the project with the built-in rules only, so the change under review cannot allowlist itself.
   const { GITLEAKS_CONFIG, GITLEAKS_CONFIG_TOML, ...env } = process.env;
-  const r = spawnSync("gitleaks", ["stdin", "--redact", "--no-banner", "--exit-code", "3"], { cwd: os.tmpdir(), env, input: text, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync("gitleaks", ["stdin", "--redact", "--no-banner", "--ignore-gitleaks-allow", "--exit-code", "3"], { cwd: os.tmpdir(), env, input: text, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (r.error) return "gitleaks not found, so the material cannot be checked for secrets. Run scripts/doctor for install steps";
   if (r.status === 3) return "gitleaks found a secret in the material. Remove it from the change first";
   if (r.status !== 0) return `gitleaks could not run (exit ${r.status})`;
@@ -190,7 +200,8 @@ async function callHttp(r, prompt, keys, timeoutMs) {
     signal: AbortSignal.timeout(timeoutMs),
   });
   const body = await res.text();
-  if (!res.ok) throw new Error(`HTTP ${res.status}${res.status === 429 ? " (rate limit or quota)" : ""}: ${body.slice(0, 200)}`);
+  // Mask before cutting: a key cut in half would no longer match and its first part would show.
+  if (!res.ok) throw new Error(`HTTP ${res.status}${res.status === 429 ? " (rate limit or quota)" : ""}: ${redactor(keys)(body).slice(0, 200)}`);
   const text = JSON.parse(body).choices?.[0]?.message?.content;
   if (!text) throw new Error("empty answer");
   return text;
@@ -280,7 +291,8 @@ export async function run({ root, mode, slug, env = process.env }) {
     appendFileSync(path.join(dir, "cross-review.md"), `${text}\n`);
     saved = `\nSaved to product/features/${slug}/cross-review.md. Fill in the leader decision table there.`;
   }
-  const note = failed.length ? `\ncross review: left out ${failed.map((f) => f.name).join(", ")} (see "Left out")` : "";
+  const heldNote = m.held?.length ? `\ncross review: not sent (secret files): ${m.held.join(", ")}` : "";
+  const note = heldNote + (failed.length ? `\ncross review: left out ${failed.map((f) => f.name).join(", ")} (see "Left out")` : "");
   return { code: 0, out: `${text}${saved}${note}`, err: "" };
 }
 

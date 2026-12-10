@@ -9,8 +9,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { normalize } from "../lib/install/answers.mjs";
-import { planFiles } from "../lib/install/install.mjs";
-import { setCrossReview, setEnvKey } from "../lib/pmx-config.mjs";
+import { planFiles, workflowConfig } from "../lib/install/install.mjs";
+import { saveSetup, setCrossReview, setEnvKey } from "../lib/pmx-config.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const script = path.join(repo, "scripts", "cross-review");
@@ -173,22 +173,33 @@ test("criterion 3: rate limit, timeout, missing key, bad config and missing code
     const reviewers = [
       local("good", srv.url),
       local("limited", srv.url),
-      local("slow", srv.url),
       local("nokey", srv.url, { keyEnv: "MISSING_API_KEY" }),
       { name: "broken", provider: "gemini" },
       { name: "codex", provider: "codex" },
     ];
     const dir = project({ crossReview: { enabled: true, reviewers } }, { ".env": `LOCAL_API_KEY=${KEY}\n` });
-    const r = await run(dir, ["plan", "demo"], { CROSS_REVIEW_TIMEOUT_MS: "1500", PATH: "/usr/bin:/bin:" + path.dirname(process.execPath) + ":" + path.dirname(spawnSync("sh", ["-c", "command -v gitleaks"], { encoding: "utf8" }).stdout.trim()) });
+    const r = await run(dir, ["plan", "demo"], { PATH: "/usr/bin:/bin:" + path.dirname(process.execPath) + ":" + path.dirname(spawnSync("sh", ["-c", "command -v gitleaks"], { encoding: "utf8" }).stdout.trim()) });
     assert.equal(r.code, 0, r.err);
     assert.match(r.out, /#### good \(good-model\)\n\ngood opinion/);
     assert.match(r.out, /### Left out/);
     assert.match(r.out, /- limited: HTTP 429/);
-    assert.match(r.out, /- slow: timed out/);
     assert.match(r.out, /- nokey: no API key: set MISSING_API_KEY/);
     assert.match(r.out, /- broken: bad config: model is required/);
     assert.match(r.out, /- codex: codex CLI not installed/);
-    assert.match(r.out, /cross review: left out limited, slow, nokey, broken, codex/);
+    assert.match(r.out, /cross review: left out limited, nokey, broken, codex/);
+  } finally {
+    srv.close();
+  }
+});
+
+// Alone, so a slow machine cannot push the answering reviewer past the short limit too.
+test("criterion 3: a reviewer that never answers is left out after the time limit", { skip }, async () => {
+  const srv = await server((body) => (body.model === "slow-model" ? "hang" : { text: "fast opinion" }));
+  try {
+    const dir = project({ crossReview: { enabled: true, reviewers: [local("slow", srv.url)] } }, { ".env": `LOCAL_API_KEY=${KEY}\n` });
+    const r = await run(dir, ["plan", "demo"], { CROSS_REVIEW_TIMEOUT_MS: "1000" });
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /- slow: timed out after 1000 ms/);
   } finally {
     srv.close();
   }
@@ -344,6 +355,96 @@ test("review fixes: null entries and a keyEnv not ending in _API_KEY are left ou
     assert.doesNotMatch(JSON.stringify(srv.requests), /gh-secret-value/);
     assert.match(r.out, /- reviewer 1: bad config: not an object/);
     assert.match(r.out, /- steal: bad config: keyEnv must be a name ending in _API_KEY/);
+  } finally {
+    srv.close();
+  }
+});
+
+// Fixes after the pre-merge review of PR #16.
+test("fix 1: pmx-config updates the multi-line crossReview block pmx-init writes, and a failed save leaves no key", () => {
+  const raw = JSON.parse(readFileSync(path.join(repo, "scripts/test/fixtures/pmx-init/default.answers.json"), "utf8"));
+  const text = workflowConfig(normalize(raw).answers);
+  assert.match(text, /"crossReview": \{\n/);
+  const dir = project({});
+  writeFileSync(path.join(dir, "workflow.config.json"), text);
+  const block = { enabled: true, reviewers: [{ name: "gemini", provider: "gemini", model: "m" }] };
+  saveSetup(dir, block, { GEMINI_API_KEY: KEY });
+  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, "workflow.config.json"), "utf8")), { ...JSON.parse(text), crossReview: block });
+  assert.equal(readFileSync(path.join(dir, ".env"), "utf8"), `GEMINI_API_KEY=${KEY}\n`);
+  const broken = project({});
+  writeFileSync(path.join(broken, "workflow.config.json"), "{ not json");
+  assert.throws(() => saveSetup(broken, block, { GEMINI_API_KEY: KEY }));
+  assert.equal(existsSync(path.join(broken, ".env")), false);
+  const open = project({}, { ".gitignore": "" });
+  assert.throws(() => saveSetup(open, block, { GEMINI_API_KEY: KEY }), /not ignored by git/);
+  assert.equal(JSON.parse(readFileSync(path.join(open, "workflow.config.json"), "utf8")).crossReview, undefined);
+});
+
+test("fix 2: earlier cross-review.md opinions are never sent in the next review", { skip }, async () => {
+  const srv = await server(() => ({ text: "ok" }));
+  try {
+    const dir = project({ crossReview: { enabled: true, reviewers: [local("a", srv.url)] } }, { ".env": `LOCAL_API_KEY=${KEY}\n`, "product/features/old/cross-review.md": "committed EARLIER-COMMITTED\n" });
+    writeFileSync(path.join(dir, "product/features/old/cross-review.md"), "changed EARLIER-CHANGED\n");
+    writeFileSync(path.join(dir, "product/features/demo/cross-review.md"), "untracked EARLIER-UNTRACKED\n");
+    writeFileSync(path.join(dir, "src/app.js"), "export const a = 5;\n");
+    for (const args of [["code", "demo"], ["plan", "demo"]]) assert.equal((await run(dir, args)).code, 0);
+    assert.equal(srv.requests.length, 2);
+    assert.doesNotMatch(JSON.stringify(srv.requests.map((q) => q.body)), /EARLIER-/);
+  } finally {
+    srv.close();
+  }
+});
+
+test("fix 3: .env files and key files are never sent, tracked or not; .env.example is", { skip }, async () => {
+  const srv = await server(() => ({ text: "ok" }));
+  try {
+    const dir = project({ crossReview: { enabled: true, reviewers: [local("a", srv.url)] } }, { ".env": `LOCAL_API_KEY=${KEY}\n`, "config/.env.staging": "STAGE=committed-staging\n" });
+    const files = {
+      "config/.env.staging": "STAGE=plain-staging-pw\n",
+      "backend/.env": "DB_PASSWORD=plain-backend-pw\n",
+      "frontend/.env.local": "TOKEN=plain-local-pw\n",
+      "certs/server.pem": "plain-pem-body\n",
+      "deploy/id_ed25519": "plain-ssh-body\n",
+      "backend/.env.example": "DB_PASSWORD=example-placeholder\n",
+    };
+    for (const [p, t] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(dir, p)), { recursive: true });
+      writeFileSync(path.join(dir, p), t);
+    }
+    const r = await run(dir, ["code"]);
+    assert.equal(r.code, 0, r.err);
+    const sent = srv.requests[0].raw;
+    assert.doesNotMatch(sent, /plain-|committed-staging/);
+    assert.match(sent, /example-placeholder/);
+    assert.match(r.out, /not sent \(secret files\): .*backend\/\.env/);
+  } finally {
+    srv.close();
+  }
+});
+
+test("fix 4: a gitleaks:allow comment does not get a secret past the scan", { skip }, async () => {
+  const srv = await server(() => ({ text: "ok" }));
+  try {
+    const dir = project({ crossReview: { enabled: true, reviewers: [local("a", srv.url)] } }, { ".env": `LOCAL_API_KEY=${KEY}\n` });
+    writeFileSync(path.join(dir, "src/app.js"), `export const token = "${fakeToken()}"; // gitleaks:allow\n`);
+    const r = await run(dir, ["code"]);
+    assert.equal(r.code, 1);
+    assert.match(r.err, /gitleaks found a secret/);
+    assert.equal(srv.requests.length, 0);
+  } finally {
+    srv.close();
+  }
+});
+
+test("fix 5: a key cut at the error length is masked whole (mask first, then cut)", { skip }, async () => {
+  const srv = await server(() => ({ status: 401, text: `${"x".repeat(190)}${KEY}` }));
+  try {
+    const dir = project({ crossReview: { enabled: true, reviewers: [local("a", srv.url)] } }, { ".env": `LOCAL_API_KEY=${KEY}\n` });
+    const r = await run(dir, ["plan", "demo"]);
+    assert.equal(r.code, 0, r.err);
+    assert.match(r.out, /- a: HTTP 401: x+\*\*\*/);
+    const saved = readFileSync(path.join(dir, "product/features/demo/cross-review.md"), "utf8");
+    assert.doesNotMatch(r.out + r.err + saved, new RegExp(KEY.slice(0, 10)));
   } finally {
     srv.close();
   }
