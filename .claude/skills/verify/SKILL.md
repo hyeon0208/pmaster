@@ -21,7 +21,7 @@ description: Prove a feature works and leave evidence. Use when finishing a task
 1. Commit the new `acceptance.json` items **and** their tests, which must fail now (`test: <feature> acceptance criteria`).
 2. Then commit the implementation.
 
-`scripts/verify` reruns each new item's current `verify` command at the commit that added it and fails if it already passed there. Write `verify` commands with `npm run …`, `npx --no-install …` or `./gradlew …` so they never download tools. For Kotest use the fully qualified spec name with `--tests` (a `*` pattern runs every spec).
+`scripts/verify` reruns each new item's current `verify` command at the commit that added it and fails if it already passed there. With `git.autoCommit` false nothing is committed: run `scripts/verify` after writing the criteria and tests and before the implementation, so it sees the new items fail and records it (`.pmaster/state/red.json`, with the test files' hashes). An item that passes without that record, or after its tests or `verify` command changed, fails. `scripts/land` then prints the two commits in this order for the person. Write `verify` commands with `npm run …`, `npx --no-install …` or `./gradlew …` so they never download tools. For Kotest use the fully qualified spec name with `--tests` (a `*` pattern runs every spec).
 
 ## Launch
 

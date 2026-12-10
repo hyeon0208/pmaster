@@ -11,11 +11,11 @@ const exists = (cwd, ref) => git(cwd, ["rev-parse", "--verify", "-q", `${ref}^{c
 
 // Base = merge-base with the default branch, the same rule locally and in CI.
 // PR CI compares with the PR's target branch; elsewhere the local default branch, else its remote copy.
-// gitflow feature branches are cut from dev, so dev is tried first (falls back to the default branch when absent).
-export function resolveBase(cwd, strategy = "main") {
+// With git.mergeInto dev, feature branches are cut from dev, so dev is tried first (falls back to the default branch).
+export function resolveBase(cwd, mergeInto = "main") {
   const candidates = [];
   if (process.env.GITHUB_BASE_REF) candidates.push(`origin/${process.env.GITHUB_BASE_REF}`);
-  if (strategy === "gitflow") candidates.push("dev", "origin/dev");
+  if (mergeInto === "dev") candidates.push("dev", "origin/dev");
   const originHead = git(cwd, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
   const name = originHead.ok ? originHead.out.replace(/^origin\//, "") : "main";
   candidates.push(name, `origin/${name}`);

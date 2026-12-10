@@ -14,17 +14,17 @@ function repo() {
   return dir;
 }
 
-test("gitflow compares with dev when dev exists", () => {
+test("mergeInto dev compares with dev when dev exists", () => {
   const dir = repo();
   try {
-    const r = resolveBase(dir, "gitflow");
+    const r = resolveBase(dir, "dev");
     assert.equal(r.base, "dev");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("main strategy keeps comparing with main", () => {
+test("mergeInto main keeps comparing with main", () => {
   const dir = repo();
   try {
     const r = resolveBase(dir, "main");
@@ -34,11 +34,11 @@ test("main strategy keeps comparing with main", () => {
   }
 });
 
-test("gitflow without a dev branch falls back to the default branch", () => {
+test("mergeInto dev without a dev branch falls back to the default branch", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "pmx-base-"));
   try {
     sh(dir, "git init -q -b main && git config user.email t@t && git config user.name t && echo a > a && git add a && git commit -qm main && git checkout -q -b feat/y && echo c > c && git add c && git commit -qm feat");
-    assert.equal(resolveBase(dir, "gitflow").base, "main");
+    assert.equal(resolveBase(dir, "dev").base, "main");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

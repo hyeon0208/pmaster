@@ -29,5 +29,5 @@ pmaster 기준과 다른 점. 고칠 항목은 사람이 고르고, 고친 것�
 
 ## Workflow
 
-- 브랜치 전략: `{{branchStrategy}}`(`workflow.config.json`, `docs/configuration.md` 참고).
+- Git 모드: `{{gitMode}}`(`workflow.config.json`, `docs/configuration.md` 참고).
 - 문서 언어: `{{docsLanguage}}`.

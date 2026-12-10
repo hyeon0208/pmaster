@@ -8,6 +8,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gitConfig } from "./git-config.mjs";
 
 // Protected paths, relative to the project root, matched in lower case (APFS is case-insensitive by default).
 // Patterns with (^|\/) also match inside sub-projects such as examples/example-domain/.
@@ -108,12 +109,17 @@ export function readConfig(root) {
   }
 }
 
-// main may be pushed directly only with the main strategy and autoPush. dev never.
+// pre-push (people and the agent): main or dev may be pushed only when it is git.mergeInto and no pull request is needed
+// (a person merged the feature branch there). The agent never pushes main or dev (checkGit), and nobody force-pushes them.
 export function pushAllowed(branch, cfg = {}) {
-  if (branch === "main") return cfg.branchStrategy !== "gitflow" && cfg.autoPush === true;
-  if (branch === "dev") return false;
-  return true;
+  if (branch !== "main" && branch !== "dev") return true;
+  const g = gitConfig(cfg);
+  return branch === g.mergeInto && !g.needPR;
 }
+
+// git-modes: with git.autoCommit / git.autoPush false the agent makes no commit / push; it shows the commands instead.
+const NO_COMMIT = "git.autoCommit is false: the AI does not commit. Show the commit message and the command; a person commits (scripts/land prints them)";
+const NO_PUSH = "git.autoPush is false: the AI does not push or open pull requests. Show the command; a person runs it (scripts/land prints it)";
 
 // Shell parsing: segments of words, honouring quotes; redirect targets kept apart; heredoc bodies skipped.
 export function parse(cmd) {
@@ -268,6 +274,15 @@ const isEnvFile = (a) => ENV_FILE.test(a) && !/\.example$/i.test(a);
 const GIT_PATH_SUBS = new Set(["checkout", "restore", "rm", "mv", "apply", "update-index"]);
 const GIT_BUILTINS = new Set(["push", "commit", "config", "merge", "add", "checkout", "restore", "rm", "mv", "apply", "status", "log", "diff", "show", "fetch", "pull", "branch", "switch", "worktree", "stash", "rebase", "reset", "clean", "tag", "rev-parse", "update-index", "ls-files", "remote", "init", "clone"]);
 
+// Branch name of the current branch's upstream (origin/main -> main), or null.
+// Read from branch.<name>.merge, so it works before the remote-tracking branch exists.
+function upstreamBranch(ctx) {
+  const b = currentBranch(ctx);
+  if (!b) return null;
+  const r = spawnSync("git", ["config", "--get", `branch.${b}.merge`], { cwd: ctx.cwd, encoding: "utf8" });
+  return r.status === 0 ? r.stdout.trim().replace(/^refs\/heads\//, "") : null;
+}
+
 function currentBranch(ctx) {
   const r = spawnSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: ctx.cwd, encoding: "utf8" });
   return r.status === 0 ? r.stdout.trim() : null;
@@ -313,18 +328,31 @@ function checkGit(args, ctx, depth) {
     if (refspecs.some((r) => r.startsWith("+"))) return "force push (+refspec) is not allowed";
     if (fl.includes("--all")) return "git push --all includes protected branches";
     const deleting = fl.includes("--delete") || fl.includes("-d");
-    const targets = refspecs.length ? refspecs : [currentBranch(ctx) ?? ""];
+    // No refspec: the current branch and its upstream (push.default upstream pushes there).
+    const targets = refspecs.length ? refspecs : [currentBranch(ctx) ?? "", upstreamBranch(ctx) ?? ""];
     for (const r of targets) {
       let dest = r.includes(":") ? r.split(":").pop() : r;
       if (dest === "HEAD" || dest === "@") dest = currentBranch(ctx) ?? dest;
-      dest = dest.replace(/^refs\/heads\//, "");
-      if (["main", "dev"].includes(dest) && (deleting || r.startsWith(":") || !pushAllowed(dest, ctx.cfg))) return `direct push to ${dest} is not allowed (open a pull request)`;
+      dest = dest.replace(/^(refs\/)?heads\//, "");
+      if (["main", "dev"].includes(dest)) return `direct push to ${dest} is not allowed through the agent (a person merges and pushes, or merges the pull request)`;
     }
+    if (!gitConfig(ctx.cfg).autoPush) return NO_PUSH;
     return null;
   }
   if (sub === "commit") {
     if (rest.includes("--no-verify") || /n/.test(shortLetters(rest))) return "git commit --no-verify skips the pre-commit hook";
+    if (!gitConfig(ctx.cfg).autoCommit) return NO_COMMIT;
     return null;
+  }
+  // send-pack pushes without running the pre-push hook.
+  if (sub === "send-pack") return "git send-pack skips the pre-push hook; use git push";
+  // Other commands that make commits or move a branch to a new commit.
+  if (!gitConfig(ctx.cfg).autoCommit) {
+    const stop = rest.some((a) => /^--(abort|quit|skip|no-commit)$/.test(a) || a === "-n");
+    if (["cherry-pick", "revert", "rebase"].includes(sub) && !stop) return NO_COMMIT;
+    if (sub === "commit-tree") return NO_COMMIT;
+    if (sub === "update-ref" && rest.some((a) => /^(refs\/)?heads\//.test(a) || a === "HEAD")) return NO_COMMIT;
+    if (sub === "pull" && !rest.includes("--ff-only")) return `${NO_COMMIT} (git pull may make a merge commit; use git pull --ff-only)`;
   }
   if (sub === "merge") {
     if (rest.some((a) => a === "--abort" || a === "--quit")) return null;
@@ -350,7 +378,11 @@ function checkGit(args, ctx, depth) {
     if (dirty.length) return `git reset --hard would discard uncommitted changes to protected paths (${dirty.slice(0, 3).join(", ")})`;
     return null;
   }
-  if (sub === "apply" || sub === "am") return checkGitPatch(sub, rest, ctx);
+  if (sub === "apply" || sub === "am") {
+    const patchProblem = checkGitPatch(sub, rest, ctx);
+    if (patchProblem || sub === "apply" || gitConfig(ctx.cfg).autoCommit || rest.some((a) => /^--(abort|quit|skip|show-current-patch)/.test(a))) return patchProblem;
+    return NO_COMMIT; // git am makes commits
+  }
   if (sub === "add") {
     if (operands(rest).some(isEnvFile)) return "adding a .env file is not allowed (secrets)";
     return null;
@@ -465,7 +497,7 @@ function checkPatchCmd(args, ctx) {
   return null;
 }
 
-function checkGh(args) {
+function checkGh(args, ctx) {
   let i = 0;
   const words = [];
   while (i < args.length) {
@@ -474,6 +506,12 @@ function checkGh(args) {
     else words.push(args[i++]);
   }
   if (words[0] === "pr" && words[1] === "merge") return "gh pr merge is not allowed (the user merges)";
+  if (words[0] === "pr" && words[1] === "create" && !gitConfig(ctx.cfg).autoPush) return NO_PUSH;
+  // Opening a pull request or writing refs through the API is a push too.
+  if (words[0] === "api" && !gitConfig(ctx.cfg).autoPush) {
+    const text = words.slice(1).join(" ");
+    if (/\/(pulls|git\/refs|git\/commits|contents)(\/|\s|$)/.test(text) && /-X\s*(POST|PUT|PATCH)|--method\s*(POST|PUT|PATCH)|-f\s|-F\s|--field|--raw-field|--input/i.test(text)) return NO_PUSH;
+  }
   if (words[0] === "api") {
     const text = words.slice(1).join(" ");
     if (/\/merges?(\/|\s|$)|mergePullRequest|enablePullRequestAutoMerge/.test(text)) return "merging through gh api is not allowed (the user merges)";
@@ -516,7 +554,7 @@ function checkSegment(words, ctx, depth) {
   }
   if (bin === "eval") return checkBash(args.join(" "), ctx, depth + 1);
   if (bin === "git") return checkGit(args, ctx, depth);
-  if (bin === "gh") return checkGh(args);
+  if (bin === "gh") return checkGh(args, ctx);
   if (bin === "patch") return checkPatchCmd(args, ctx);
   for (const [re, test] of DEPLOY) if (re.test(bin) && test(args)) return `${bin} ${operands(args)[0] ?? ""} is a deploy or publish command (needs a person)`.replace(/ +\(/, " (");
 

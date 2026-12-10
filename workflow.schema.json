@@ -21,33 +21,63 @@
       "minimum": 1,
       "default": 3
     },
-    "branchStrategy": {
-      "description": "main: merge to main after verify. gitflow: feature branches go to dev through PRs. Owner: agent-flow.",
-      "type": "string",
-      "enum": [
-        "main",
-        "gitflow"
+    "git": {
+      "description": "How work reaches git: where it merges, whether a pull request is needed, and whether the AI may commit or push. A missing block behaves like fast. Change it with scripts/pmx-init --mode <fast|team|custom>. Owner: git-modes.",
+      "markdownDescription": "How work reaches git. Every task gets its own feature branch.\n\n- `fast` (default): feature branch → `main`, no pull request, the AI does not commit or push.\n- `team`: feature branch → `dev` through a pull request; `main` moves when a person releases.\n- `custom`: your own values.\n\nChange it with `scripts/pmx-init --mode <fast|team|custom>`. A missing block behaves like `fast`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "mergeInto",
+        "needPR",
+        "autoCommit",
+        "autoPush"
       ],
-      "default": "main"
-    },
-    "mainAutoCommit": {
-      "description": "main strategy: after VERIFIED, scripts/land commits on the feature branch and also fast-forwards main. false: main is left alone until a person runs scripts/land --to-main. Owner: agent-flow.",
-      "type": "boolean",
-      "default": false
-    },
-    "mainLanding": {
-      "description": "main strategy: how main moves. local: scripts/land fast-forwards main (mainAutoCommit, or a person's scripts/land --to-main). pr: scripts/land pushes the feature branch and opens a pull request to main (right away with autoPush, otherwise after a person approves scripts/land --open-pr); main moves only when a person merges it. Ignored with gitflow. Owner: fewer-interventions.",
-      "type": "string",
-      "enum": [
-        "local",
-        "pr"
-      ],
-      "default": "local"
-    },
-    "autoPush": {
-      "description": "main strategy: push main after it moves; with mainLanding pr, push the feature branch and open its pull request without asking. gitflow always pushes the feature branch for its pull request. Owner: agent-flow.",
-      "type": "boolean",
-      "default": false
+      "properties": {
+        "mode": {
+          "description": "Preset name: fast, team or custom. The four values below decide what happens; when they differ from the preset, check:config says it is custom.",
+          "type": "string",
+          "enum": [
+            "fast",
+            "team",
+            "custom"
+          ],
+          "default": "fast",
+          "markdownEnumDescriptions": [
+            "Solo: feature branch → main, no pull request, no AI commits or pushes.",
+            "Team (gitflow): feature branch → dev by pull request, no AI commits or pushes.",
+            "Your own values below."
+          ]
+        },
+        "mergeInto": {
+          "description": "The branch finished work is merged into: main, or dev (gitflow). Feature branches start from it. Merging is always a command a person runs, or a pull request a person merges.",
+          "type": "string",
+          "enum": [
+            "main",
+            "dev"
+          ],
+          "default": "main",
+          "markdownEnumDescriptions": [
+            "Work goes straight into main.",
+            "Work goes into dev; a person moves dev to main when releasing."
+          ]
+        },
+        "needPR": {
+          "description": "true: work reaches mergeInto only through a pull request a person merges (pmx-init --github also makes GitHub require one). false: a person merges the feature branch locally (git merge --ff-only) and pushes.",
+          "type": "boolean",
+          "default": false
+        },
+        "autoCommit": {
+          "description": "false: the AI never commits; after verify it shows the commit messages and commands for a person to run. true: the AI commits on the feature branch.",
+          "type": "boolean",
+          "default": false
+        },
+        "autoPush": {
+          "description": "true: the AI pushes the feature branch (and opens the pull request when needPR is true). false: it shows the push command. Never main or dev, and no effect while autoCommit is false.",
+          "type": "boolean",
+          "default": false
+        }
+      }
     },
     "design": {
       "description": "Design step before a screen feature: ai (HTML page the agent writes) or none. pen is Not now. Owner: agent-flow.",

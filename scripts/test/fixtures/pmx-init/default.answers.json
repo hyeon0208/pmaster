@@ -1,9 +1,7 @@
 {
   "name": "my-shop",
   "docsLanguage": "en",
-  "branchStrategy": "main",
-  "mainAutoCommit": false,
-  "autoPush": false,
+  "gitMode": "fast",
   "backend": "spring-boot",
   "kotlinPackage": "com.example.myshop",
   "frontend": "react-vite",

@@ -19,16 +19,22 @@ function repo(cfg) {
 }
 const env = { ...process.env, CLAUDE_PROJECT_DIR: repoRoot };
 
-function prePush(line, cfg = { branchStrategy: "gitflow" }) {
+const TEAM = { git: { mode: "team", mergeInto: "dev", needPR: true, autoCommit: false, autoPush: false } };
+const FAST = { git: { mode: "fast", mergeInto: "main", needPR: false, autoCommit: false, autoPush: false } };
+// line may be a function of the repo, to name real commits made by setup.
+function prePush(line, cfg = TEAM, setup) {
   const dir = repo(cfg);
   try {
-    return spawnSync("bash", [path.join(repoRoot, ".githooks", "pre-push")], { cwd: dir, input: line, encoding: "utf8", env });
+    const shas = setup?.(dir);
+    // The branch rules are under test, not the secret scan that follows them.
+    if (setup) writeFileSync(path.join(dir, "scripts", "check-secrets"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    return spawnSync("bash", [path.join(repoRoot, ".githooks", "pre-push")], { cwd: dir, input: typeof line === "function" ? line(shas) : line, encoding: "utf8", env });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-test("pushing to main with gitflow is refused", () => {
+test("pushing to main with team (gitflow) is refused", () => {
   const r = prePush("refs/heads/feat/x abc refs/heads/main def\n");
   assert.equal(r.status, 1);
   assert.match(r.stderr, /push to main is blocked/);
@@ -41,13 +47,35 @@ test("pushing to dev is refused", () => {
 
 test("deleting main or dev is refused, even when main pushes are allowed", () => {
   assert.equal(prePush(`(delete) ${zero} refs/heads/dev abc\n`).status, 1);
-  assert.equal(prePush(`(delete) ${zero} refs/heads/main abc\n`, { branchStrategy: "main", autoPush: true }).status, 1);
+  assert.equal(prePush(`(delete) ${zero} refs/heads/main abc\n`, FAST).status, 1);
 });
 
-test("main is allowed only with main strategy and autoPush, read from the pushed repo", () => {
-  assert.equal(prePush("refs/heads/main abc refs/heads/main def\n", { branchStrategy: "main", autoPush: false }).status, 1);
-  const allowed = prePush("refs/heads/main abc refs/heads/main def\n", { branchStrategy: "main", autoPush: true });
+// Two real commits on main: a, then b on top of it; c is a sibling of b (a rewrite).
+const history = (dir) => {
+  const run = (c) => spawnSync("bash", ["-c", c], { cwd: dir, encoding: "utf8" }).stdout.trim();
+  run("git commit -q --allow-empty -m a");
+  const a = run("git rev-parse HEAD");
+  run("git commit -q --allow-empty -m b");
+  const b = run("git rev-parse HEAD");
+  run(`git checkout -q -b other ${a} && git commit -q --allow-empty -m c`);
+  return { a, b, c: run("git rev-parse HEAD") };
+};
+
+test("fast: a person may push main as a fast-forward, read from the pushed repo; needPR or team refuses it", () => {
+  const ff = ({ a, b }) => `refs/heads/main ${b} refs/heads/main ${a}\n`;
+  const allowed = prePush(ff, FAST, history);
+  assert.equal(allowed.status, 0, allowed.stderr);
   assert.doesNotMatch(allowed.stderr, /blocked/);
+  assert.equal(prePush(ff, { git: { ...FAST.git, mode: "custom", needPR: true } }, history).status, 1);
+  assert.equal(prePush(ff, TEAM, history).status, 1);
+  assert.equal(prePush(ff, null, history).status, 0, "no workflow.config.json is fast");
+});
+
+test("a force push to main is refused even in fast (not a fast-forward, or the remote commit is unknown)", () => {
+  const r = prePush(({ b, c }) => `refs/heads/main ${c} refs/heads/main ${b}\n`, FAST, history);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /not a fast-forward \(force pushes to main\/dev are never allowed\)/);
+  assert.equal(prePush(({ b }) => `refs/heads/main ${b} refs/heads/main ${"f".repeat(40)}\n`, FAST, history).status, 1);
 });
 
 test("a feature branch is not refused by the branch check", () => {

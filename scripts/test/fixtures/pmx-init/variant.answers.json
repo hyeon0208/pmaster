@@ -1,7 +1,7 @@
 {
   "name": "my-board",
   "docsLanguage": "ko",
-  "branchStrategy": "gitflow",
+  "gitMode": "team",
   "backend": "none",
   "frontend": "nextjs",
   "design": "none",
