@@ -5,6 +5,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { indexText } from "../docs-index.mjs";
 import { codeownersText, PROTECTED } from "../guard.mjs";
 import { excludeHint, untrackedPaths } from "../land.mjs";
 import { backendGradleVersions } from "../gradle-versions.mjs";
@@ -254,6 +255,13 @@ export function adoptPlan(a, target, src = PMASTER) {
   files.set("PLAN.md", text(fill(read(DOCS, path.join(a.docsLanguage, "adopt-PLAN.md")), vars, {})));
   files.set("TASKS.md", text(fill(read(DOCS, path.join(a.docsLanguage, "adopt-TASKS.md")), vars, {})));
   files.set("product/PRODUCT.md", text(fill(read(DOCS, path.join(a.docsLanguage, "PRODUCT.md")), vars, {})));
+  // docs-guard: topic docs, decision records and their index, only when the project has none of its own (its own
+  // docs/adr stays as it is and is not checked until docs/topics or docs/INDEX.md is added).
+  if (["docs/topics", "docs/adr", "docs/INDEX.md"].some((d) => has(target, d))) notes.push("the project has its own docs/adr, docs/topics or docs/INDEX.md: docs-guard files were not added. Add docs/topics/ and run npm run docs:index to opt in.");
+  else {
+    for (const f of ["docs/topics/README.md", "docs/adr/README.md"]) files.set(f, { data: readFileSync(path.join(src, f)), mode: 0o644 });
+    files.set("docs/INDEX.md", text(indexText(null, a.docsLanguage, [])));
+  }
 
   const create = new Map(), skip = [], refuse = [];
   // P6 ②: hooks and the chosen skills are whole folders; anything already there would run or mix in.

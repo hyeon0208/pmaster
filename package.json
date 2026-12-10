@@ -6,7 +6,8 @@
     "check:config": "node scripts/check-config.mjs",
     "test:scripts": "node --test 'scripts/test/*.test.mjs'",
     "check:docs": "node scripts/check-docs.mjs",
-    "check:skills": "node scripts/check-skills.mjs"
+    "check:skills": "node scripts/check-skills.mjs",
+    "docs:index": "node scripts/lib/docs-index.mjs"
   },
   "devDependencies": {
     "ajv": "8.20.0"

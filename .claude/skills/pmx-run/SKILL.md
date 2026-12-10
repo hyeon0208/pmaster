@@ -33,6 +33,7 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 - Never work on `main` or `dev`. Every task gets a feature branch, in every mode. From the base (`git.mergeInto`): `git switch -c feat/<task-number>-<name>`.
 - Branch from the base itself, never from another feature branch: a stacked pull request merged out of order drops the change above it. If a failure outside your task blocks your pull request's CI, fix it as a separate task on this same branch (see 7).
 - Move the task to `## In Progress` in `TASKS.md` with `-> feature: <slug>` and `-> commit: <message>`. While it is there the Stop hook runs verify before you can stop.
+- Read the docs this task needs before changing anything, with the Read tool on the whole file, and show the person one line listing them (`읽은 문서: …` in `docsLanguage`): the feature's `intent.md`, `acceptance.json` and `progress.md`; the topics in `docs/INDEX.md` whose `paths` cover the code you will change; `PLAN.md` when you choose technology or change `infra/`, compose or dependency files; `product/PRODUCT.md` when planning. The docs guard hook blocks a change until its required docs are read in this session, and again after a doc changes or the conversation is compacted. Decision records (`docs/adr/`) are read when you need the why or change a decision; they are never required.
 
 ## 2. Procedure by type
 
@@ -69,6 +70,7 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 
 1. With VERIFIED: move the task to `## Completed` in `TASKS.md`.
 2. Docs: if behavior a user or contributor sees changed, update `README.md`, `README.ko.md`, `README.zh.md` (and `docs/how-it-works*.md` when it describes the change) together. `npm run check:docs` checks they stay in step.
+   - Project docs, before landing: if policy, data or a flow changed, update the topic doc in `docs/topics/` (keep its mermaid diagram current, front matter `description` and `paths` per `docs/topics/README.md`). Move the intent's decisions section and its ⚠ hard-to-reverse decisions into new records in `docs/adr/` (one per decision, never edit an accepted one: write a new record and mark the old `Superseded by NNNN`). If a technology choice changed, change its row in `PLAN.md` and link the record. `docs/INDEX.md` is rebuilt by the hook (or `npm run docs:index`); `npm run check:docs` fails when it is stale.
 3. `git.autoCommit` true: stage exactly the files of this change (`git add <files>`) and commit with the task's commit message (`git commit`, not `scripts/land`: land pushes or opens the pull request before the judge runs). A correction a person already applied (section "When a person corrects you") is not part of this commit. `git.autoCommit` false: commit nothing; the judge looks at the working tree.
 
 ## 5. Independent verdict

@@ -5,9 +5,12 @@
 // Also: every skill named in the SKILLS.md table has .claude/skills/<name>/SKILL.md, and every path on a
 // `- Example:` (or `- 본보기:`) line of docs/reference-code/**/*.md exists (pmx-adopt: references point at existing code).
 // Every docs/reference-code/**/<name>.md is a base too, so its <name>.ko.md is compared the same way.
+// docs-guard: docs/topics and docs/adr front matter, docs/INDEX.md up to date, and no CLAUDE.md importing doc bodies
+// (scripts/lib/docs-index.mjs).
 // Usage: node scripts/check-docs.mjs [root]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { docErrors } from "./lib/docs-index.mjs";
 
 const root = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, ".."));
 const BASES = ["README.md", "docs/how-it-works.md"];
@@ -152,6 +155,8 @@ if (existsSync(skillsPath)) {
     }
   }
 }
+
+errors.push(...docErrors(root));
 
 for (const e of errors) console.error(e);
 process.exit(errors.length ? 1 : 0);

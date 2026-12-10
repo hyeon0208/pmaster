@@ -4,10 +4,17 @@ Technical and platform decisions for {{name}}. Product policy lives in `product/
 
 ## Stack
 
-- Backend: {{backend}}
-- Frontend: {{frontend}}
-- Design: {{design}}
-- Infrastructure: {{infra}}
+One row per choice; link the decision record (`docs/adr/NNNN-….md`) that says why. Versions follow the baseline in `docs/reference-code/`. Data ownership, auth and concurrency are not here: they go in topic docs (`docs/topics/`, listed in `docs/INDEX.md`).
+
+| Area | Choice | Version | Decision record |
+|---|---|---|---|
+| Backend | {{backend}} | — | — |
+| Frontend | {{frontend}} | — | — |
+| Design | {{design}} | — | — |
+| Infrastructure | {{infra}} | — | — |
+| Hosting | to decide | — | — |
+| Git mode | `{{gitMode}}` (see `docs/configuration.md`) | — | — |
+| Document language | `{{docsLanguage}}` | — | — |
 
 ## Checks
 
@@ -26,8 +33,3 @@ How to start the app. The `verify` and `design-sync` skills use this instead of 
 Where this project differs from the pmaster baseline. A person picks what to fix; each fix is its own commit, apart from the connection. Items not picked stay as they are.
 
 {{differences}}
-
-## Workflow
-
-- Git mode: `{{gitMode}}` (see `workflow.config.json`, `docs/configuration.md`).
-- Document language: `{{docsLanguage}}`.

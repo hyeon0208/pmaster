@@ -1,3 +1,16 @@
-# Architecture Decision Records
+# Decision records
 
-ADR은 문제, 선택지, 결정, 근거와 결과를 기록한다. 제품 정책을 반복하지 않고 `product/PRODUCT.md`를 참조한다.
+One decision per file, `NNNN-<english-title>.md` (for example `0003-read-memo-from-db.md`). Title and body in the project's `docsLanguage`. A record is not edited after it is accepted: when the decision changes, write a new record and add `Superseded by NNNN` to the old one.
+
+Each record has: date, context, options with pros and cons, the choice, and why. Product policy is not repeated; link to `product/PRODUCT.md`. Topic docs (`docs/topics/`) describe how things work now and link here for the why.
+
+Front matter, in this form only:
+
+```markdown
+---
+description: Read when you wonder why memos are read from the database, or want to change it.
+---
+# 0003 메모는 DB에서 읽는다
+```
+
+`description` (English) starts with "Read when". Decision records are listed in `docs/INDEX.md` but never required before a change.
