@@ -79,6 +79,23 @@
         }
       }
     },
+    "sessions": {
+      "description": "Parallel work: whether a task opened with scripts/pmx-session open gets a new terminal session, and whether that window closes when claude ends. A missing block uses the defaults. Owner: parallel-sessions.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "newTerminal": {
+          "description": "true: pmx-session open starts claude in a new terminal session (tmux, Herdr, cmux). false, or a terminal it does not know: it prints the command to run.",
+          "type": "boolean",
+          "default": true
+        },
+        "closeWhenDone": {
+          "description": "false: the window stays when claude ends, since it may hold something important. true: it closes.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
     "design": {
       "description": "Design step before a screen feature: ai (HTML page the agent writes) or none. pen is Not now. Owner: agent-flow.",
       "type": "string",

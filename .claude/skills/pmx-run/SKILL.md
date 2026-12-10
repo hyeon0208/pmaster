@@ -34,6 +34,18 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 - Branch from the base itself, never from another feature branch: a stacked pull request merged out of order drops the change above it. If a failure outside your task blocks your pull request's CI, fix it as a separate task on this same branch (see 7).
 - Move the task to `## In Progress` in `TASKS.md` with `-> feature: <slug>` and `-> commit: <message>`. While it is there the Stop hook runs verify before you can stop.
 
+## Split work and open sessions
+
+When the approved plan (`implementation.md`, or the person's request) leaves two or more tasks:
+
+1. Write each task in `TASKS.md` with `-> depends:` and `-> files:` (the folders and files it changes, comma-separated).
+2. Run `scripts/pmx-session plan <task...>`. Tasks in one round have no depends between them, no overlapping files (`TASKS.md` and `CHANGELOG.md` do not count) and different features (one feature shares one `acceptance.json`); a task that needs one neither listed nor done waits. A `files` entry that is not a plain relative path counts as overlapping everything. Show the rounds and reasons with your recommendation and ask the person: parallel (a worktree per task of the round) or one after another. Never run in parallel what it keeps apart.
+3. One after another: do the tasks here, in order, each on its own branch (section 1).
+4. Parallel: `scripts/pmx-session open <task>` for each task of the round. It makes `../<project>-<task>` on `feat/<task>-<feature>` from `git.mergeInto`, prepares node_modules, moves the feature's uncommitted plan folder there, writes `.pmaster/handoff.md` (task, folder, documents to read first) and starts `claude` with one short prompt in a new tmux, Herdr or cmux session. The new session keeps the person's permission settings: never add permission flags or settings. With `sessions.newTerminal` false or an unknown terminal it prints the command: give it to the person. Windows stay open when claude ends unless `sessions.closeWhenDone` is true. Do not work on those tasks here. A later round starts once the person has merged what it depends on into `git.mergeInto`.
+5. When the person says the sessions are done, run `scripts/pmx-session results` here and show every task's commit commands together in one message (section 7), with the merge order it prints. Without `git.needPR` the merges run in this folder in that order (uncommitted `TASKS.md` set aside, first branch merged, each next one rebased in its folder and verified again before its merge), not with land's merge command, which fails in a session folder and for the second branch. A task with no result is still running: say so, do not guess.
+
+Judging, searching and cross review need only a result: use the Agent tool, not a new session.
+
 ## 2. Procedure by type
 
 `<skill>` below means: Read `.claude/skills/<skill>/SKILL.md` and follow it.

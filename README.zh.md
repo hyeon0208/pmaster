@@ -60,6 +60,7 @@ scripts/pmx-init
 | 项目准备 | `pmx-init`(新项目)、`pmx-adopt`(已有项目) | — | `pmx-update`(重新同步) |
 | 文档 | 英文、韩文、中文 | — | — |
 | 提交与推送 | 由人运行 `scripts/land` 给出的命令(默认);`git.autoCommit`、`git.autoPush` 时由 AI | — | — |
+| 并行会话(`scripts/pmx-session`) | tmux、Herdr | cmux(按文档实现,尚未实际运行) | 其他终端:给出要运行的命令 |
 
 Next.js 在真实项目中使用过之后才会转为正式支持。
 

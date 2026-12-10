@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Parallel sessions: which tasks may run together (plan), a task in its own worktree and terminal session (open),
+# and the commit commands the sessions left (results).
+exec node "$(cd "$(dirname "$0")" && pwd)/lib/session.mjs" "$@"
