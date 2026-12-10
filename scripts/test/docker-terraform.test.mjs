@@ -60,6 +60,12 @@ test("criterion 2: deploy settings hold no development settings", () => {
   if (r.status === 0) assert.doesNotMatch(r.stdout, /5005|\.env\.example/, "the resolved deploy config has no dev settings");
 });
 
+test("criterion 2: development ports are open only on this computer", () => {
+  const ports = read("compose.override.yaml").split("\n").filter((l) => /^\s*- "[^"]*:\d+"\s*$/.test(l));
+  assert.ok(ports.some((l) => l.includes("5432")) && ports.some((l) => l.includes("5005")), "database and debug ports are listed");
+  for (const l of ports) assert.match(l, /- "127\.0\.0\.1:/, `bound to localhost: ${l.trim()}`);
+});
+
 test("criterion 3: verify reaches a verdict without Docker", () => {
   const dir = tempProject({ "compose.yaml": read("compose.yaml"), "compose.override.yaml": read("compose.override.yaml") });
   const PATH = noDocker();
