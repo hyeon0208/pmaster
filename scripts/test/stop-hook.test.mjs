@@ -1,12 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { commit, fakeBin, tempProject, write } from "./verify-helpers.mjs";
 
 const TASKS = (line) => `# Tasks\n\n## Planned\n\n## In Progress\n\n${line}\n\n## Completed\n`;
 const failingDocs = JSON.stringify({ scripts: { "check:docs": "echo 'heading mismatch' && exit 1" } });
+
+const APPROVED = "- 2026-12-10 approved: intent and acceptance (3 items) by owner\n";
 
 function hook(dir, payload) {
   const r = spawnSync("node", [path.join(dir, "scripts/lib/stop-hook.mjs")], {
@@ -19,7 +21,7 @@ function hook(dir, payload) {
 
 // maxSameFailure is set high here so these tests see maxIterations alone; the same-failure limit has its own test.
 function failingProject(taskLine, cfg = { maxIterations: 3, maxSameFailure: 99 }) {
-  const dir = tempProject({ "workflow.config.json": JSON.stringify(cfg), "product/features/demo/progress.md": "# progress\n" });
+  const dir = tempProject({ "workflow.config.json": JSON.stringify(cfg), "product/features/demo/progress.md": APPROVED });
   commit(dir, { "package.json": failingDocs, "TASKS.md": TASKS(taskLine) });
   return dir;
 }
@@ -89,8 +91,7 @@ test("a sub-project task in progress: verify runs with --root and the record goe
   commit(dir, {
     "TASKS.md": TASKS(""),
     "examples/demo/TASKS.md": TASKS("- [ ] T-001 demo -> feature: demo"),
-    "examples/demo/product/features/demo/progress.md": "# progress\n",
-    "examples/demo/src/a.mjs": "export {};\n",
+    "examples/demo/product/features/demo/progress.md": APPROVED,
   });
   const first = hook(dir, { stop_hook_active: false });
   assert.equal(first.json.decision, "block");
@@ -99,18 +100,24 @@ test("a sub-project task in progress: verify runs with --root and the record goe
   assert.match(readFileSync(path.join(dir, "examples/demo/product/features/demo/progress.md"), "utf8"), /allowed stop after 1 blocks/);
 });
 
-test("a plan waiting for approval: allows the stop until code changes or the plan is approved", () => {
+test("a plan waiting for approval: allows the stop, also with unrelated uncommitted files, until it is approved", () => {
   const dir = tempProject();
+  commit(dir, { "src/earlier.mjs": "export {};\n" }, "an earlier task");
   write(dir, "TASKS.md", TASKS("- [ ] T-001 demo -> verify: scripts/verify -> feature: demo"));
-  write(dir, "product/features/demo/intent.md", "# draft\n");
+  write(dir, "product/features/demo/화면.md", "# draft\n");
+  write(dir, "notes.txt", "mine\n");
   const r = hook(dir, { stop_hook_active: false });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, "");
   assert.equal(existsSync(path.join(dir, ".pmaster/evidence")), false, "verify did not run, so no red run is recorded");
-  write(dir, "src/a.mjs", "export {};\n");
-  assert.equal(hook(dir, { stop_hook_active: false }).json.decision, "block", "code without an approved plan is still checked");
-  rmSync(path.join(dir, "src"), { recursive: true });
-  write(dir, "product/features/demo/intent.md", "<!-- pmx:ai-assumptions -->\n<!-- pmx:hard-decisions -->\n");
-  write(dir, "product/features/demo/progress.md", "- 2026-12-10 approved: intent and acceptance (3 items) by owner\n");
+  write(dir, "product/features/demo/progress.md", APPROVED);
   assert.equal(hook(dir, { stop_hook_active: false }).json.decision, "block", "an approved plan is checked");
+  write(dir, "product/features/demo/implementation.md", "# plan\n");
+  assert.equal(hook(dir, { stop_hook_active: false }).stdout, "", "the implementation plan waits for approval too");
+});
+
+test("a feature approved before the plan sections existed is still checked", () => {
+  const dir = failingProject("- [ ] T-001 demo -> verify: scripts/verify -> feature: demo");
+  write(dir, "product/features/demo/intent.md", "# old plan without markers\n");
+  assert.equal(hook(dir, { stop_hook_active: false }).json.decision, "block");
 });

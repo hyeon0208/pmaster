@@ -136,15 +136,17 @@ if (result.verdict === "VERIFIED") {
 const rel = (p) => path.relative(process.cwd(), p) || ".";
 // Same-failure limit (agent-flow AF8): consecutive runs failing with the same signature. The count lives in
 // .pmaster/state/attempts.json (protected path); a VERIFIED run clears it, and a run where more acceptance items pass
-// than in any run since then starts it again (items are implemented one by one). It never changes the verdict.
+// than in any run since then on this branch starts it again (items are implemented one by one). It never changes the verdict.
 const maxSame = Number.isInteger(workflowConfig.maxSameFailure) && workflowConfig.maxSameFailure > 0 ? workflowConfig.maxSameFailure : 3;
 const attemptsFile = path.join(root, ".pmaster", "state", "attempts.json");
+const branch = git(top, ["branch", "--show-current"]).out;
 let attempts = {};
 let best = null;
 try {
   const saved = JSON.parse(readFileSync(attemptsFile, "utf8"));
   attempts = saved.counts ?? {};
-  best = saved.passed ?? null;
+  // The best pass count belongs to one branch and base; another branch starts its own (its items may still be failing).
+  if (saved.branch === branch && saved.mergeBase === mergeBase) best = saved.passed ?? null;
 } catch {}
 const passed = result.acceptance.filter((a) => a.status === "pass").length;
 if (best !== null && passed > best) attempts = {};
@@ -152,7 +154,7 @@ best = result.verdict === "VERIFIED" ? passed : Math.max(best ?? 0, passed);
 const counts = {};
 if (result.verdict !== "VERIFIED") for (const sig of new Set(result.signatures)) counts[sig] = (attempts[sig] ?? 0) + 1;
 mkdirSync(path.dirname(attemptsFile), { recursive: true });
-writeFileSync(attemptsFile, `${JSON.stringify({ updatedAt: result.startedAt, commit: head, passed: best, counts }, null, 2)}\n`);
+writeFileSync(attemptsFile, `${JSON.stringify({ updatedAt: result.startedAt, commit: head, branch, mergeBase, passed: best, counts }, null, 2)}\n`);
 result.sameFailure = Object.entries(counts).filter(([, n]) => n >= maxSame).map(([sig, n]) => ({ signature: sig, count: n }));
 if (result.sameFailure.length) {
   writeFileSync(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
