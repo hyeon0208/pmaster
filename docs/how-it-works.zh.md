@@ -5,7 +5,7 @@
 
 ## 流程
 
-项目从 `scripts/pmx-init` 或 `/pmx-start` 开始(已有项目用 `scripts/pmx-init --adopt` 连接,其 `checks` 代替默认的后端与前端检查),答案保存在 `pmx-init.answers.json` 和 `workflow.config.json`。每个功能先用 `pmx-plan` 规划(由人批准 intent 和验收标准),再由 `pmx-run` 按 `SKILLS.md` 选择阶段技能来实现。
+项目从 `scripts/pmx-init` 或 `/pmx-start` 开始(已有项目用 `scripts/pmx-init --adopt` 连接,其 `checks` 代替默认的后端与前端检查),答案保存在 `pmx-init.answers.json` 和 `workflow.config.json`。每个功能先用 `pmx-plan` 规划(由人批准 intent 和验收标准),再由 `pmx-run` 按 `SKILLS.md` 选择阶段技能来实现。工作拆成多个任务时,`scripts/pmx-session plan` 列出可以同时进行的任务(彼此不依赖、不改同一文件、属于不同功能);由人选择并行或依次进行,`scripts/pmx-session open` 为每个并行任务建立 worktree 并在新终端会话中启动,先读一份简短的交接文件。
 
 ## 检查与 verify
 

@@ -60,6 +60,7 @@ scripts/pmx-init
 | 프로젝트 준비 | `pmx-init`(새 프로젝트), `pmx-adopt`(기존 프로젝트) | — | `pmx-update`(다시 맞추기) |
 | 문서 | 영어, 한국어, 중국어 | — | — |
 | 커밋과 push | `scripts/land`가 보여 주는 명령을 사람이 실행(기본), `git.autoCommit`·`git.autoPush`면 AI | — | — |
+| 병렬 세션(`scripts/pmx-session`) | tmux, Herdr | cmux(문서대로 만듦, 실제 실행 전) | 그 밖의 터미널: 실행할 명령을 보여 줌 |
 
 Next.js는 실제 프로젝트 하나에 써 본 뒤 정식으로 올린다.
 

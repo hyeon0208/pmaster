@@ -1,9 +1,9 @@
 # Tasks
 
-Tasks from the approved `product/PRODUCT.md` and `PLAN.md`. Pick the skill from `SKILLS.md`. Keep the section headings and the `-> verify:` style fields in English: `scripts/verify` reads them. One task at a time in In Progress; while one is there, the Stop hook runs `scripts/verify` before the session can stop.
+Tasks from the approved `product/PRODUCT.md` and `PLAN.md`. Pick the skill from `SKILLS.md`. Keep the section headings and the `-> verify:` style fields in English: `scripts/verify` reads them. One task at a time in In Progress; while one is there, the Stop hook runs `scripts/verify` before the session can stop. `files:` lists the folders and files a task changes (comma-separated); `scripts/pmx-session plan` uses it with `depends:` to find tasks that may run in parallel.
 
 ```md
-- [ ] T-010 [backend] Add orders API -> depends: T-002 -> verify: `scripts/verify` -> feature: orders -> skill: pmx-run -> commit: feat(be): orders API
+- [ ] T-010 [backend] Add orders API -> depends: T-002 -> files: backend/orders/ -> verify: `scripts/verify` -> feature: orders -> skill: pmx-run -> commit: feat(be): orders API
 ```
 
 ## Planned

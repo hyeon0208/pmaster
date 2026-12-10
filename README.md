@@ -60,6 +60,7 @@ Connecting an existing project previews by default; `--yes` writes pmaster's che
 | Project setup | `pmx-init` (new), `pmx-adopt` (existing) | — | `pmx-update` (resync) |
 | Documents | English, Korean, Chinese | — | — |
 | Commits and pushes | a person runs the commands `scripts/land` prints (default); the AI with `git.autoCommit`, `git.autoPush` | — | — |
+| Parallel sessions (`scripts/pmx-session`) | tmux, Herdr | cmux (built from its docs, not run yet) | other terminals: the command to run is printed |
 
 Next.js becomes supported after it has been used on a real project.
 

@@ -1,9 +1,9 @@
 # Tasks
 
-把已批准的 `product/PRODUCT.md` 和 `PLAN.md` 拆成任务。技能从 `SKILLS.md` 选择。章节标题和 `-> verify:` 等字段名由 `scripts/verify` 读取,保持英文。In Progress 一次只放一项;有任务时,Stop hook 会在会话结束前运行 `scripts/verify`。
+把已批准的 `product/PRODUCT.md` 和 `PLAN.md` 拆成任务。技能从 `SKILLS.md` 选择。章节标题和 `-> verify:` 等字段名由 `scripts/verify` 读取,保持英文。In Progress 一次只放一项;有任务时,Stop hook 会在会话结束前运行 `scripts/verify`。`files:` 写任务要改的文件夹和文件(用逗号分隔),`scripts/pmx-session plan` 结合 `depends:` 找出可以并行的任务。
 
 ```md
-- [ ] T-010 [backend] 添加订单 API -> depends: T-002 -> verify: `scripts/verify` -> feature: orders -> skill: pmx-run -> commit: feat(be): 订单 API
+- [ ] T-010 [backend] 添加订单 API -> depends: T-002 -> files: backend/orders/ -> verify: `scripts/verify` -> feature: orders -> skill: pmx-run -> commit: feat(be): 订单 API
 ```
 
 ## Planned
