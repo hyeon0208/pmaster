@@ -108,6 +108,31 @@
         "autoApply": { "type": "boolean", "default": true }
       }
     },
+    "crossReview": {
+      "description": "Cross review: other models give an independent opinion before a plan is approved and when code is reviewed; the main model decides each point. Off unless enabled is true; then the plan or change is sent to the reviewers after a secret scan. Keys live in the gitignored .env, never here. Change it with scripts/pmx-config cross-review. Owner: cross-review.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "reviewers"],
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "reviewers": {
+          "description": "No upper limit. name: shown in the report. provider: gemini, openrouter, groq (OpenAI-compatible APIs), codex (local Codex CLI) or openai-compatible (needs baseUrl and keyEnv). model: required except for codex. keyEnv: the .env name of the key, ending in _API_KEY (default GEMINI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY). baseUrl: https, or http to localhost.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "provider"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+              "provider": { "type": "string", "enum": ["gemini", "openrouter", "groq", "codex", "openai-compatible"] },
+              "model": { "type": "string", "minLength": 1 },
+              "keyEnv": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*_API_KEY$" },
+              "baseUrl": { "type": "string", "pattern": "^(https://|http://(127\\.0\\.0\\.1|localhost)(:|/|$))" }
+            }
+          }
+        }
+      }
+    },
     "checks": {
       "description": "Project checks that replace the default backend-test, frontend-check and frontend-check-api. Each runs command in cwd when a changed path matches paths (a path ending in / matches that folder; otherwise the exact path), and always with --all. needs: commands that must exist; npm also needs node_modules in cwd. Written by pmx-init --adopt. Owner: pmx-adopt.",
       "type": "array",

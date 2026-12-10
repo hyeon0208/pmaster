@@ -85,4 +85,11 @@ for (const w of plan.warnings) console.error(`warning: ${w}`);
 if (!pushed) {
   console.log(`\nTo put it on GitHub (create the repository first), run in ${out}:\n${printable(plan)}`);
 }
+// cross-review: offered only in the terminal wizard; keys are typed there, never in an answers file.
+if (!args.answers && process.stdin.isTTY) {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const setUp = await new Promise((r) => rl.question("\nCross review (other AI models also review plans and code; off by default). Set it up now? [y/N] ", (v) => { rl.close(); r(/^y(es)?$/i.test(v.trim())); }));
+  if (setUp) spawnSync(path.join(out, "scripts", "pmx-config"), ["cross-review"], { cwd: out, stdio: "inherit" });
+  else console.log(`Later: cd ${out} && scripts/pmx-config cross-review`);
+}
 console.log(`\nNext: cd ${out} && npm ci${answers.frontend !== "none" ? " && (cd frontend && npm ci)" : ""} && scripts/verify --all`);
