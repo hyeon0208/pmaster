@@ -126,6 +126,19 @@ test("no commits: a red run before any test existed does not count for tests wri
   assert.match(r.stdout, /fail\s+red demo\/a: .*already passed at HEAD/);
 });
 
+test("the best pass count of another branch does not hide progress on a new one", () => {
+  const dir = uncommitted();
+  verify(dir);
+  Object.entries(impl).forEach(([f, t]) => write(dir, f, t));
+  assert.equal(verify(dir).status, 0);
+  sh(dir, "git add -A && git commit -qm done && git switch -qc next main");
+  for (const [f, t] of Object.entries({ [FILE]: acceptance("demo", items()), ...TESTS })) write(dir, f, t);
+  verify(dir);
+  verify(dir);
+  write(dir, "impl-a", "");
+  assert.doesNotMatch(verify(dir).stdout, /STOP/);
+});
+
 test("items implemented one by one start the same-failure count again", () => {
   const dir = uncommitted();
   for (const f of ["impl-a", "impl-b"]) {

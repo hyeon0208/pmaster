@@ -1,15 +1,12 @@
 // Claude Code Stop hook. Judging lives in scripts/verify; this only calls it and decides whether to block the stop.
 // - No In Progress task in TASKS.md: allow (planning and question sessions are never blocked).
-// - The feature's plan is not approved and nothing but planning files changed: allow (the agent is asking the person).
+// - The feature's plan is not approved yet: allow (the agent is asking the person).
 // - verify not VERIFIED: block with the failures, up to maxIterations (workflow.config.json) blocks in a row.
 // - After that: allow, and record the stop and its cause in the feature's progress.md (escape hatch).
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { gitConfig } from "./git-config.mjs";
-import { planningPath } from "./plan-gate.mjs";
 import { featureState } from "./task-state.mjs";
-import { changedFiles, resolveBase } from "./verify/git.mjs";
 import { inProgress, readTasks } from "./verify/tasks.mjs";
 
 const root = process.env.CLAUDE_PROJECT_DIR ?? path.join(import.meta.dirname, "..", "..");
@@ -36,24 +33,16 @@ for (const dir of ["", ...subs]) {
 if (active.length === 0) process.exit(0);
 
 let max = 3;
-let config = {};
 try {
-  config = JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8"));
-  max = config.maxIterations ?? 3;
+  max = JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8")).maxIterations ?? 3;
 } catch {
   // Defaults to 3 when the config is missing or unreadable.
 }
 
 const feature = active.find((t) => t.feature)?.feature;
 
-// Waiting for the person's answer or approval. Only while nothing outside the planning files changed, so leaving the
-// approval out does not switch this hook off once there is code. Any error falls through to verify.
-try {
-  const prefix = sub ? `${sub}/` : "";
-  const changed = changedFiles(root, resolveBase(root, gitConfig(config).mergeInto).mergeBase)
-    .filter((f) => f.startsWith(prefix)).map((f) => f.slice(prefix.length));
-  if (feature && featureState(path.join(root, sub), feature).missing.length && changed.every(planningPath)) process.exit(0);
-} catch {}
+// Waiting for the person's answer or approval: the plan gate already blocks code, and land and the judge still verify.
+if (feature && featureState(path.join(root, sub), feature).waiting) process.exit(0);
 
 const stateDir = path.join(root, ".pmaster", "state");
 const stateFile = path.join(stateDir, "stop-hook.json");

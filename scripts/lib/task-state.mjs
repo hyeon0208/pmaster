@@ -27,7 +27,8 @@ export function featureState(root, slug) {
     missing.push(`the approval line in product/features/${slug}/progress.md ("- <date> approved: ${bug ? "acceptance (bug, <n> items)" : "intent and acceptance (<n> items)"} by <person>")`);
   if (existsSync(path.join(dir, "implementation.md")) && !/approved: implementation plan\b/.test(progress))
     missing.push(`the approval line for implementation.md ("- <date> approved: implementation plan by <person>")`);
-  return { slug, kind: bug ? "bug" : kind, missing };
+  // waiting: a person has not approved yet (not only a section missing from a plan approved in an older format).
+  return { slug, kind: bug ? "bug" : kind, missing, waiting: missing.some((m) => m.startsWith("the approval line")) };
 }
 
 // The first In Progress task, with its feature state when it names a feature. null when nothing is in progress.
