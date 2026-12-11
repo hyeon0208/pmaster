@@ -1,32 +1,82 @@
 # 동작 방식
-<!-- updated: 2026-12-10 -->
+<!-- updated: 2026-12-11 -->
 
 언어: [English](how-it-works.md) | 한국어 | [中文](how-it-works.zh.md)
 
 ## 흐름
 
-프로젝트는 `scripts/pmx-init` 또는 `/pmx-start`로 시작한다(이미 있는 프로젝트는 `scripts/pmx-init --adopt`로 연결하고, 그 `checks`가 기본 백엔드·프론트 검사를 대신한다). 답은 `pmx-init.answers.json`과 `workflow.config.json`에 남는다. 기능마다 `pmx-plan`으로 기획하고(사람이 intent와 수용 기준 승인), `pmx-run`이 `SKILLS.md`에서 단계 스킬을 골라 구현한다. 작업이 여러 개로 나뉘면 `scripts/pmx-session plan`이 동시에 해도 되는 작업(서로 의존하지 않고, 같은 파일을 고치지 않고, 기능이 다른 작업)을 보여 준다. 사람이 병렬과 순차 중 고르면, `scripts/pmx-session open`이 병렬 작업마다 worktree와 새 터미널 세션을 열고 짧은 인계 파일부터 읽게 한다.
+프로젝트는 `scripts/pmx-init`로 시작한다(이미 있는 프로젝트는 `scripts/pmx-init --adopt`로 연결하며, 그 `checks`가 기본 백엔드·프론트엔드 검사를 대신한다). 답은 `pmx-init.answers.json`과 `workflow.config.json`에 들어간다. 모든 변경 요청은 `pmx-run` 스킬을 거친다. `pmx-run`은 작업 종류(기능, 기획만, 버그, 리팩터링)에 맞는 절차를 고르고 `SKILLS.md`에 있는 단계 스킬을 읽는다. 작업이 여러 개로 나뉘면 `scripts/pmx-session plan`이 동시에 돌릴 수 있는 작업을 보여 준다(서로 depends 없음, 같은 파일 없음, 다른 기능). 사람이 병렬과 순차 중에 고르고, `scripts/pmx-session open`이 병렬 작업마다 worktree와 짧은 인계 파일로 시작하는 새 터미널 세션을 연다.
+
+## 기획
+
+기능은 코드 전에 `product/features/<slug>/`에서 정해진 순서로 기획한다.
+
+1. 인터뷰(`pmx-interview`)는 누가 쓰는지, 왜, 무엇이 성공인지가 흐릴 때만 한다. 하지 않으면 이유를 한 줄로 밝혀 사람이 뒤집을 수 있게 한다.
+2. intent 초안(`intent.md`).
+3. grilling(`pmx-grill`): 질문을 라운드로 묶고 질문마다 추천 답을 함께 낸다.
+4. 다시 설명(`pmx-restate`): 승인 직전에 항상 계획을 쉬운 말로 다시 설명한다.
+5. 의도 확인: 의사결정 목록(데이터, 플랫폼, 비용과 개인정보, 운영, 화면)에서 intent에 답이 없는 항목만 묻는다. intent에는 AI가 혼자 정한 것과, 되돌리기 어려운 결정마다 선택지·이유·바꿀 때 비용을 적는다.
+6. 한 장 승인: `intent.md` 맨 위 요약과 `acceptance.json`(3~10개 항목, 항목마다 증명하는 명령)을 함께 승인받는다.
+
+큰 변경(백엔드와 프론트엔드를 함께 바꿈, 새 테이블이나 API, 나눌 수 있는 작업)은 `implementation.md`도 승인받는다. `progress.md`에 승인 줄이 생길 때까지 plan gate가 `product/`, `TASKS.md`, `.pmaster/` 밖의 쓰기를 막는다.
+
+## Hook
+
+`.claude/settings.json`에 등록되고, 코드는 `scripts/lib/`에 있다.
+
+| 이벤트 | 파일 | 하는 일 | 막는가 |
+|---|---|---|---|
+| PreToolUse | `guard.mjs` | 보호 경로, 작업 흐름 우회, `git.autoCommit` / `git.autoPush`가 꺼져 있을 때 커밋과 push, 배포 명령 | 예 |
+| PreToolUse | `plan-gate.mjs` | 진행 중인 기능의 승인이 기록되지 않았을 때 `product/` 밖 코드 수정 | 예 |
+| PreToolUse, PostToolUse | `docs-guard.mjs` | 읽은 문서를 기록하고, 필요한 문서를 이번 세션에 읽지 않았거나(또는 그 뒤 바뀌었으면) 변경을 막는다 | 예 |
+| UserPromptSubmit | `stage-line.mjs` | 진행 중인 작업의 단계 한 줄 | 아니오 |
+| Stop | `stop-hook.mjs` | 작업이 In Progress일 때 `scripts/verify`를 돌리고, 실패하면 멈춤을 `maxIterations`번까지 막는다 | 예 |
+| SessionStart | `skills-hook.mjs`, `docs-guard.mjs` | 스킬 구성이 바뀌었으면 중복 스킬을 알리고, 문서 목록(문서마다 한 줄)과 진행 중인 작업을 보여 준다 | 아니오 |
+
+## 스킬
+
+모델이 부를 수 있는 것은 `pmx-run`뿐이다. 단계 스킬은 `disable-model-invocation: true`라 설명이 컨텍스트를 채우지 않는다. 단계가 필요할 때 `pmx-run`이 `.claude/skills/<name>/SKILL.md`를 읽고, 사람은 `/<name>`으로 부를 수 있다. 직접 넣는 스킬은 그 분야 폴더(예: `frontend/design/.claude/skills/`)에 두며, 그 폴더에서 시작한 세션에서 읽힌다. `npm run check:skills`는 같은 일을 하는 스킬을 알리고 남길 하나를 추천한다.
+
+## 문서
+
+| 문서 | 담는 것 |
+|---|---|
+| `product/PRODUCT.md` | 제품이 무엇을 하고 어떤 규칙을 따르는지(정책 원본) |
+| `PLAN.md` | 무엇을 골랐나: 스택, 버전, 호스팅, 한 줄씩 |
+| `docs/topics/<name>.md` | 한 부분이 지금 어떻게 동작하나, mermaid 그림과 함께. 프론트매터의 `paths`는 이 문서를 먼저 읽어야 하는 코드 |
+| `docs/adr/NNNN-<title>.md` | 왜 그렇게 골랐나. 고치지 않고 새 기록으로 대체한다 |
+| `docs/INDEX.md` | 주제 문서와 결정 기록의 자동 목록(`npm run docs:index`) |
+| `TASKS.md` | 다음에 할 일 |
+| `product/features/<slug>/progress.md` | 기능 하나의 기록: 시도, 승인, 멈춤 |
 
 ## 검사와 verify
 
-`scripts/verify`는 판정 하나를 낸다: VERIFIED(exit 0), NOT VERIFIED(1), INCONCLUSIVE(2, 도구 문제나 flaky 통과). 작업 트리를 기준 브랜치(`git.mergeInto`: `main`, team 모드면 `dev`)와의 merge-base와 비교해 다음을 돌린다.
+`scripts/verify`는 판정 하나를 낸다: VERIFIED(종료 코드 0), NOT VERIFIED(1), INCONCLUSIVE(2, 도구 문제나 불안정한 통과). 작업 트리를 기준 브랜치(`git.mergeInto`: `main`, team 모드는 `dev`)의 merge-base와 비교해 다음을 돌린다.
 
-| 무엇 | 실패 조건 |
+| 무엇 | 실패할 때 |
 |---|---|
-| 바뀐 경로의 검사(백엔드 테스트, 프론트 검사, 루트 스크립트 테스트, 설정·문서 검사, 레퍼런스 버전, Terraform, 비밀값). `--all`이면 모든 검사 | 검사가 실패 |
-| 진행 중 작업의 acceptance 항목(`product/features/<기능>/acceptance.json`) | 항목의 `verify` 명령이 실패 |
-| red 검사 | 새 항목이 그 항목을 추가한 커밋에서 이미 통과. 커밋 전(`git.autoCommit` false)에는 같은 테스트로 실패를 본 verify 실행 없이 통과(기준과 테스트가 코드보다 먼저) |
-| 승인된 기준 | 기준 브랜치에 있는 항목을 바꾸거나 지움 |
-| 테스트 수 | 테스트 파일의 테스트가 기준보다 적거나 skip이 많음 |
+| 바뀐 경로의 검사(백엔드 테스트, 프론트엔드 검사, 루트 스크립트 테스트, 설정·문서 검사, 레퍼런스 버전, Terraform, 비밀값). `--all`은 모든 검사 | 검사가 실패 |
+| 진행 중인 작업의 acceptance 항목(`product/features/<feature>/acceptance.json`) | 항목의 `verify` 명령이 실패 |
+| red 검사 | 새 항목이 그것을 추가한 커밋에서 이미 통과. 커밋하지 않을 때(`git.autoCommit` false): 같은 테스트로 실패를 본 앞선 verify 실행 없이 통과(기준과 테스트가 코드보다 먼저) |
+| 승인된 기준 | 기준 브랜치에 있던 항목이 바뀌거나 지워짐 |
+| 테스트 수 | 테스트 파일의 테스트가 기준보다 적거나 건너뛰기가 많음 |
 
-결과와 로그는 `.pmaster/evidence/<기능>/<실행>/`에 남는다. `scripts/audit-run`은 따로 테스트에서 지워진 단언, `expect(1).toBe(1)` 같은 빈 검사, 바뀐 보호 경로를 찾는다. CI는 pull request마다 둘을 다시 돌린다.
+결과와 로그는 `.pmaster/evidence/<feature>/<run>/`에 남는다. `scripts/audit-run`은 따로 테스트에서 지워진 단언, `expect(1).toBe(1)` 같은 빈 검사, 바뀐 보호 경로를 찾는다. CI는 pull request마다 둘을 다시 돌린다.
 
-Stop hook은 verify가 실패하는 동안 agent가 멈추지 못하게 `maxIterations`번까지 막는다. 같은 실패가 `maxSameFailure`번 반복되면 agent는 멈추고 시도 내용을 `progress.md`에 적는다.
+Stop hook은 verify가 실패하는 동안 agent가 멈추지 못하게 `maxIterations`번까지 막는다. 같은 실패가 `maxSameFailure`번 반복되면 agent는 멈추고 시도한 것을 `progress.md`에 적는다.
 
-## agent와 판정자
+## 반영과 Git 모드
 
-자가 교정: `scripts/verify`가 실패마다 메인 checkout의 `.pmaster/mistakes.jsonl`에 작업과 실패 시그니처당 한 줄을 적는다(red 단계, detached HEAD, CI에서는 적지 않음. INCONCLUSIVE·flaky는 실수로 적지 않고 STOP은 적음). 같은 시그니처가 서로 다른 작업 `selfCorrect.threshold`개에서 실패하거나 사람이 계속 지킬 규칙을 말하면, `pmx-correct` 스킬(pmx-run 6절, 기능 커밋과 judge 뒤)이 검사나 안내 한 줄로 바꾼다. 새 검사는 `scripts/prove-check`로 증명한다(기준에서 통과, 재현만으로 통과, 둘을 합치면 실패). 보호 경로 변경은 사람이 `! git apply`로 적용하는 패치로 남고, agent가 적용하려 하면 guard가 막는다. 변경은 별도 `chore(correct)` 커밋으로 들어가고 judge가 다시 본다.
+작업마다 `git.mergeInto`에서 작업 브랜치를 만든다. `fast`: 브랜치는 pull request 없이 `main`으로 간다. `team`: pull request로 `dev`에 가고, `main`은 사람이 배포할 때 옮긴다. `custom`: 직접 정한 값. 기본에서 AI는 커밋도 push도 하지 않는다. `scripts/land`가 작업 트리를 검증하고, 사람이 실행할 커밋(기준과 테스트 먼저, 그다음 변경)과 합치기 또는 pull request 명령을 출력한다. 모드는 `scripts/pmx-init --mode <mode>`로 바꾼다.
+
+## Agent와 판정자
+
+판정자: VERIFIED와 `pmx-review` 단계 뒤, `judge` agent가 변경과 기준 브랜치를 깨끗한 worktree에 꺼내 기준 브랜치의 `scripts/verify`와 `scripts/audit-run`을 돌린다. 작성자의 증거는 믿지 않는다. 커밋하지 않은 작업은 복사해 넣고, 새 기준은 기준과 테스트만으로 다시 돌린다.
+
+교차 검토(기본 꺼짐): `crossReview.enabled`면 `scripts/cross-review`가 gitleaks 검사 뒤 승인 전 계획과 리뷰 때 코드 변경을 설정한 모델들에게 보낸다. 검토자끼리는 서로를 보지 못하고, 실패한 검토자는 빼고 이름을 알린다. 메인 모델이 지적마다 결정하며(다수결 아님), 받아들인 것과 버린 것을 `product/features/<slug>/cross-review.md`에 적는다. 설정은 터미널에서 `scripts/pmx-config cross-review`로 한다.
+
+Self-correct: `scripts/verify`는 실패마다 메인 체크아웃의 `.pmaster/mistakes.jsonl`에 작업과 실패 서명당 한 줄을 남긴다(red 단계, detached HEAD, CI에서는 남기지 않는다. INCONCLUSIVE와 불안정한 실행은 실수가 아니지만 STOP은 남긴다). 같은 서명이 서로 다른 작업 `selfCorrect.threshold`개에서 실패하거나 사람이 지킬 규칙을 말하면, `pmx-correct` 스킬(pmx-run 6절, 기능 커밋과 판정 뒤)이 그것을 검사나 지침 한 줄로 바꾼다. 새 검사는 `scripts/prove-check`로 증명한다(기준에서 통과, 재현만 있으면 통과, 둘을 합치면 실패). 보호 경로 변경은 사람이 `! git apply`로 적용하는 패치로 남고, guard가 agent의 적용을 막는다. 변경은 별도의 `chore(correct)` 커밋으로 들어가며 판정자가 다시 확인한다.
 
 ## 설정
 
-[configuration.md](configuration.md)를 본다.
+[configuration.md](configuration.md) 참고.
