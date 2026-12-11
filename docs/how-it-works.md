@@ -1,11 +1,53 @@
 # How it works
-<!-- updated: 2026-12-10 -->
+<!-- updated: 2026-12-11 -->
 
 Languages: English | [한국어](how-it-works.ko.md) | [中文](how-it-works.zh.md)
 
 ## Flow
 
-A project starts from `scripts/pmx-init` or `/pmx-start` (an existing one is connected with `scripts/pmx-init --adopt`, whose `checks` replace the default backend and frontend checks): answers go to `pmx-init.answers.json` and `workflow.config.json`. Each feature is planned with `pmx-plan` (intent and acceptance criteria approved by a person), then built through `pmx-run`, which picks stage skills from `SKILLS.md`. When the work splits into tasks, `scripts/pmx-session plan` shows which may run at the same time (no depends between them, no shared files, different features); a person picks parallel or one after another, and `scripts/pmx-session open` gives each parallel task its own worktree and a new terminal session that starts from a short handoff file.
+A project starts from `scripts/pmx-init` (an existing one is connected with `scripts/pmx-init --adopt`, whose `checks` replace the default backend and frontend checks): answers go to `pmx-init.answers.json` and `workflow.config.json`. Every change request goes through the `pmx-run` skill, which picks the procedure for the task type (feature, planning only, bug, refactor) and reads the stage skills listed in `SKILLS.md`. When the work splits into tasks, `scripts/pmx-session plan` shows which may run at the same time (no depends between them, no shared files, different features); a person picks parallel or one after another, and `scripts/pmx-session open` gives each parallel task its own worktree and a new terminal session that starts from a short handoff file.
+
+## Planning
+
+A feature is planned in `product/features/<slug>/` before any code, in a fixed order:
+
+1. Interview (`pmx-interview`) only when who uses it, why, and what success is are unclear; otherwise one line says why it was skipped, so a person can overturn it.
+2. Intent draft (`intent.md`).
+3. Grilling (`pmx-grill`): questions in rounds, each with a recommended answer.
+4. Restate (`pmx-restate`): the plan explained back in plain words, always, right before approval.
+5. Intent check: a decision list (data, platform, cost and privacy, operations, screens); only items the intent does not answer are asked. The intent lists what the AI assumed on its own and each hard-to-reverse decision with options, reason and cost of change.
+6. One-page approval: the summary at the top of `intent.md` with `acceptance.json` (3–10 items, each with the command that proves it).
+
+A large change (backend and frontend together, a new table or API, or work that can be split) also gets an approved `implementation.md`. Until the approval line is in `progress.md`, the plan gate blocks writes outside `product/`, `TASKS.md` and `.pmaster/`.
+
+## Hooks
+
+Registered in `.claude/settings.json`; the code is in `scripts/lib/`.
+
+| Event | File | What it does | Blocks |
+|---|---|---|---|
+| PreToolUse | `guard.mjs` | Protected paths, workflow bypasses, commits and pushes when `git.autoCommit` / `git.autoPush` are off, deploy commands | yes |
+| PreToolUse | `plan-gate.mjs` | Code outside `product/` while the feature in progress has no recorded approval | yes |
+| PreToolUse, PostToolUse | `docs-guard.mjs` | Records which docs were read; blocks a change whose required docs were not read in this session (or changed since) | yes |
+| UserPromptSubmit | `stage-line.mjs` | One line with the stage of the task in progress | no |
+| Stop | `stop-hook.mjs` | Runs `scripts/verify` while a task is In Progress and blocks the stop on failure, up to `maxIterations` times | yes |
+| SessionStart | `skills-hook.mjs`, `docs-guard.mjs` | Reports duplicate skills when the set changed; lists the docs (one line each) and the task in progress | no |
+
+## Skills
+
+Only `pmx-run` is model-invocable. The stage skills have `disable-model-invocation: true`, so their descriptions do not fill the context; `pmx-run` reads `.claude/skills/<name>/SKILL.md` when a step needs it, and a person can run one with `/<name>`. Skills you add go in the folder they are for (for example `frontend/design/.claude/skills/`) and load in a session started there. `npm run check:skills` reports skills that do the same job and recommends one to keep.
+
+## Documents
+
+| Document | Holds |
+|---|---|
+| `product/PRODUCT.md` | what the product does and its rules (policy source) |
+| `PLAN.md` | what was chosen: stack, versions, hosting, one row each |
+| `docs/topics/<name>.md` | how a part works now, with a mermaid diagram; `paths` in its front matter name the code that needs it read first |
+| `docs/adr/NNNN-<title>.md` | why something was chosen; not edited, replaced by a new record |
+| `docs/INDEX.md` | generated list of topics and decisions (`npm run docs:index`) |
+| `TASKS.md` | what to do next |
+| `product/features/<slug>/progress.md` | the record of one feature: attempts, approvals, stops |
 
 ## Checks and verify
 
@@ -23,7 +65,15 @@ Results and logs go to `.pmaster/evidence/<feature>/<run>/`. `scripts/audit-run`
 
 The Stop hook blocks the agent from stopping while verify fails, up to `maxIterations` times. When the same failure repeats `maxSameFailure` times, the agent stops and records its attempts in `progress.md`.
 
+## Landing and git modes
+
+Every task gets a feature branch from `git.mergeInto`. `fast`: the branch goes to `main` without a pull request. `team`: it goes to `dev` by pull request, and `main` moves when a person releases. `custom`: your own values. By default the AI neither commits nor pushes: `scripts/land` verifies the working tree and prints the commits (criteria and tests first, then the change) and the merge or pull request command for a person to run. Switch with `scripts/pmx-init --mode <mode>`.
+
 ## Agents and judges
+
+Judge: after VERIFIED and the `pmx-review` step, the `judge` agent checks out the change and the base branch in clean worktrees and runs the base branch's `scripts/verify` and `scripts/audit-run` against it, without trusting the author's evidence. Uncommitted work is copied in and its new criteria are rerun with only the criteria and tests.
+
+Cross review (off by default): with `crossReview.enabled`, `scripts/cross-review` sends the plan before approval and the code change at review to the configured models, after a gitleaks scan. Reviewers do not see each other, a failing one is left out and named, and the main model decides point by point (no majority vote), recording accepted and rejected points in `product/features/<slug>/cross-review.md`. Set it up in a terminal with `scripts/pmx-config cross-review`.
 
 Self-correct: `scripts/verify` records each failure in the main checkout's `.pmaster/mistakes.jsonl`, one line per task and failure signature (not during the red phase, not on detached HEAD or in CI; INCONCLUSIVE and flaky runs are not mistakes, but a STOP is recorded). When the same signature fails in `selfCorrect.threshold` different tasks, or a person states a rule to keep, the `pmx-correct` skill (pmx-run section 6, after the feature commit and the judge) turns it into a check or one guidance line. A new check is proven with `scripts/prove-check` (passes on the base, the repro alone passes, together they fail). Protected changes stay a patch a person applies with `! git apply`; the guard blocks the agent from applying them. The change lands as a separate `chore(correct)` commit, which the judge checks again.
 

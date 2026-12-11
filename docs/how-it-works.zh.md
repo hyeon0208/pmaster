@@ -1,32 +1,82 @@
 # 工作原理
-<!-- updated: 2026-12-10 -->
+<!-- updated: 2026-12-11 -->
 
 语言: [English](how-it-works.md) | [한국어](how-it-works.ko.md) | 中文
 
 ## 流程
 
-项目从 `scripts/pmx-init` 或 `/pmx-start` 开始(已有项目用 `scripts/pmx-init --adopt` 连接,其 `checks` 代替默认的后端与前端检查),答案保存在 `pmx-init.answers.json` 和 `workflow.config.json`。每个功能先用 `pmx-plan` 规划(由人批准 intent 和验收标准),再由 `pmx-run` 按 `SKILLS.md` 选择阶段技能来实现。工作拆成多个任务时,`scripts/pmx-session plan` 列出可以同时进行的任务(彼此不依赖、不改同一文件、属于不同功能);由人选择并行或依次进行,`scripts/pmx-session open` 为每个并行任务建立 worktree 并在新终端会话中启动,先读一份简短的交接文件。
+项目从 `scripts/pmx-init` 开始（已有项目用 `scripts/pmx-init --adopt` 接入，其 `checks` 取代默认的后端和前端检查）：答案写入 `pmx-init.answers.json` 和 `workflow.config.json`。每个变更请求都经过 `pmx-run` 技能，它按任务类型（功能、仅规划、缺陷、重构）选择流程，并读取 `SKILLS.md` 中列出的阶段技能。工作拆成多个任务时，`scripts/pmx-session plan` 显示哪些可以同时进行（彼此无 depends、无共享文件、属于不同功能）；由人选择并行或依次进行，`scripts/pmx-session open` 为每个并行任务创建 worktree，并在新的终端会话中从简短的交接文件开始。
+
+## 规划
+
+功能在写代码之前，于 `product/features/<slug>/` 中按固定顺序规划：
+
+1. 访谈（`pmx-interview`）只在谁使用、为什么、何为成功不清楚时进行；否则用一行说明跳过的原因，让人可以推翻。
+2. intent 草稿（`intent.md`）。
+3. grilling（`pmx-grill`）：分轮提问，每个问题附推荐答案。
+4. 复述（`pmx-restate`）：批准前总是用平白的话把计划讲一遍。
+5. 意图检查：按决策清单（数据、平台、成本与隐私、运维、界面）只问 intent 尚未回答的项。intent 中列出 AI 自行决定的事项，以及每个难以撤回的决定的选项、理由和变更成本。
+6. 一页批准：`intent.md` 顶部的摘要和 `acceptance.json`（3–10 项，每项带证明它的命令）一起批准。
+
+大型变更（后端和前端同时改动、新增表或 API、可拆分的工作）还需获批的 `implementation.md`。在 `progress.md` 出现批准行之前，plan gate 阻止 `product/`、`TASKS.md` 和 `.pmaster/` 以外的写入。
+
+## Hook
+
+注册在 `.claude/settings.json`；代码在 `scripts/lib/`。
+
+| 事件 | 文件 | 作用 | 是否阻止 |
+|---|---|---|---|
+| PreToolUse | `guard.mjs` | 受保护路径、绕过流程、`git.autoCommit` / `git.autoPush` 关闭时的提交和推送、部署命令 | 是 |
+| PreToolUse | `plan-gate.mjs` | 进行中的功能没有批准记录时，`product/` 以外的代码修改 | 是 |
+| PreToolUse、PostToolUse | `docs-guard.mjs` | 记录读过的文档；所需文档未在本会话读过（或读后已变化）时阻止变更 | 是 |
+| UserPromptSubmit | `stage-line.mjs` | 进行中任务的阶段，一行 | 否 |
+| Stop | `stop-hook.mjs` | 任务处于 In Progress 时运行 `scripts/verify`，失败则阻止停止，最多 `maxIterations` 次 | 是 |
+| SessionStart | `skills-hook.mjs`、`docs-guard.mjs` | 技能集合变化时报告重复技能；列出文档（每个一行）和进行中的任务 | 否 |
+
+## 技能
+
+模型可调用的只有 `pmx-run`。阶段技能设置了 `disable-model-invocation: true`，其描述不占用上下文；步骤需要时由 `pmx-run` 读取 `.claude/skills/<name>/SKILL.md`，人可以用 `/<name>` 运行。自己添加的技能放在对应领域目录（例如 `frontend/design/.claude/skills/`），在从该目录启动的会话中加载。`npm run check:skills` 报告做同样事情的技能，并推荐保留一个。
+
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| `product/PRODUCT.md` | 产品做什么、遵循什么规则（政策来源） |
+| `PLAN.md` | 选了什么：技术栈、版本、托管，每项一行 |
+| `docs/topics/<name>.md` | 某部分现在如何工作，附 mermaid 图；front matter 中的 `paths` 指出需要先读此文档的代码 |
+| `docs/adr/NNNN-<title>.md` | 为何这样选；不修改，由新记录取代 |
+| `docs/INDEX.md` | 主题文档和决定记录的自动列表（`npm run docs:index`） |
+| `TASKS.md` | 接下来要做的事 |
+| `product/features/<slug>/progress.md` | 一个功能的记录：尝试、批准、停止 |
 
 ## 检查与 verify
 
-`scripts/verify` 给出一个判定:VERIFIED(exit 0)、NOT VERIFIED(1)或 INCONCLUSIVE(2,工具问题或 flaky 通过)。它把工作区与基准分支(`git.mergeInto`:`main`,team 模式为 `dev`)的 merge-base 比较,并运行:
+`scripts/verify` 给出一个判定：VERIFIED（退出码 0）、NOT VERIFIED（1）或 INCONCLUSIVE（2，工具问题或不稳定的通过）。它把工作区与基准分支（`git.mergeInto`：`main`，team 模式为 `dev`）的 merge-base 比较，并运行：
 
 | 内容 | 失败条件 |
 |---|---|
-| 已更改路径的检查(后端测试、前端检查、根目录脚本测试、配置与文档检查、参考版本、Terraform、密钥);`--all` 运行全部检查 | 检查失败 |
-| 进行中任务的 acceptance 条目(`product/features/<功能>/acceptance.json`) | 条目的 `verify` 命令失败 |
-| red 检查 | 新条目在添加它的提交上已经通过;未提交时(`git.autoCommit` false),没有先用相同测试看到它失败的 verify 运行就通过(标准和测试要先于代码) |
-| 已批准的标准 | 基准分支上的条目被修改或删除 |
-| 测试数量 | 测试文件中的测试比基准少或 skip 更多 |
+| 变更路径对应的检查（后端测试、前端检查、根目录脚本测试、配置和文档检查、参考版本、Terraform、密钥）；`--all` 运行全部检查 | 检查失败 |
+| 进行中任务的验收项（`product/features/<feature>/acceptance.json`） | 某项的 `verify` 命令失败 |
+| red 检查 | 新项在添加它的提交中已经通过；未提交时（`git.autoCommit` 为 false）：没有一次先前的 verify 运行以相同测试看到它失败就通过了（标准和测试先于代码） |
+| 已批准的标准 | 基准上的某项被修改或删除 |
+| 测试数量 | 某测试文件的测试比基准少或跳过更多 |
 
-结果和日志保存在 `.pmaster/evidence/<功能>/<运行>/`。`scripts/audit-run` 另外查找从测试中删除的断言、`expect(1).toBe(1)` 这类空检查,以及被修改的受保护路径。CI 在每个 pull request 上再次运行两者。
+结果和日志保存在 `.pmaster/evidence/<feature>/<run>/`。`scripts/audit-run` 另外查找从测试中删除的断言、`expect(1).toBe(1)` 这类空检查，以及改动的受保护路径。CI 在每个 pull request 上再次运行两者。
 
-verify 失败期间,Stop hook 最多 `maxIterations` 次阻止代理停止。同一失败重复 `maxSameFailure` 次时,代理停止并把尝试记录到 `progress.md`。
+verify 失败期间，Stop hook 阻止代理停止，最多 `maxIterations` 次。同一失败重复 `maxSameFailure` 次时，代理停止并把尝试记录到 `progress.md`。
+
+## 落地与 Git 模式
+
+每个任务从 `git.mergeInto` 创建功能分支。`fast`：分支不经 pull request 进入 `main`。`team`：通过 pull request 进入 `dev`，`main` 在人发布时移动。`custom`：自己的取值。默认情况下 AI 既不提交也不推送：`scripts/land` 验证工作区，并输出供人运行的提交（先标准和测试，后变更）以及合并或 pull request 命令。用 `scripts/pmx-init --mode <mode>` 切换。
 
 ## 代理与评审
 
-自我纠正：`scripts/verify` 把每次失败记录到主检出目录的 `.pmaster/mistakes.jsonl`，每个任务和失败签名一行（red 阶段、detached HEAD 和 CI 中不记录；INCONCLUSIVE 和 flaky 不算错误，但 STOP 会记录）。当同一签名在 `selfCorrect.threshold` 个不同任务中失败，或有人提出要一直遵守的规则时，`pmx-correct` 技能（pmx-run 第 6 节，在功能提交和 judge 之后）会把它变成一个检查或一行指引。新检查用 `scripts/prove-check` 证明（在基准上通过、仅复现时通过、两者合并时失败）。受保护路径的改动保留为补丁，由人用 `! git apply` 应用；代理试图应用时 guard 会阻止。改动作为单独的 `chore(correct)` 提交合入，并由 judge 再次检查。
+评审：在 VERIFIED 和 `pmx-review` 步骤之后，`judge` 代理在干净的 worktree 中检出变更和基准分支，用基准分支的 `scripts/verify` 和 `scripts/audit-run` 运行，不信任作者的证据。未提交的工作会被复制进去，新标准只用标准和测试重跑。
+
+交叉评审（默认关闭）：开启 `crossReview.enabled` 后，`scripts/cross-review` 在 gitleaks 扫描之后，把批准前的计划和评审时的代码变更发给配置的模型。评审者互相看不到，失败的评审者被排除并点名，由主模型逐条决定（不投票），把接受和拒绝的意见记录在 `product/features/<slug>/cross-review.md`。在终端用 `scripts/pmx-config cross-review` 设置。
+
+Self-correct：`scripts/verify` 把每次失败记录到主检出的 `.pmaster/mistakes.jsonl`，每个任务和失败签名一行（red 阶段、detached HEAD 和 CI 中不记录；INCONCLUSIVE 和不稳定的运行不算错误，但会记录 STOP）。同一签名在 `selfCorrect.threshold` 个不同任务中失败，或人提出要遵守的规则时，`pmx-correct` 技能（pmx-run 第 6 节，在功能提交和评审之后）把它变成检查或一行指导。新检查用 `scripts/prove-check` 证明（在基准上通过、仅有复现时通过、两者一起时失败）。受保护的变更保留为补丁，由人用 `! git apply` 应用；guard 阻止代理应用。该变更作为单独的 `chore(correct)` 提交落地，由评审再次检查。
 
 ## 配置
 
-参见 [configuration.md](configuration.md)。
+见 [configuration.md](configuration.md)。
