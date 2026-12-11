@@ -132,6 +132,15 @@ test("a # in syntax the parser does not model is not a comment: the write after 
   assert.equal(bash(root, '[[ "$l" =~ ^($|#) ]] && echo x > src/a.ts').status, 2);
   assert.equal(bash(root, "echo x >&2\\\n#; echo y > src/a.ts").status, 2);
 });
+
+test("a # after quotes, heredocs or patterns is a word: the write after it is still gated", () => {
+  const root = project({ intent: INTENT_OK });
+  assert.equal(bash(root, "git commit -m \"$(cat <<'EOF'\n1) handle \"see #12\" case\nEOF\n)\" && echo x > src/a.ts").status, 2);
+  assert.equal(bash(root, "cat <<'EOF'\n  EOF\n# don't\nit isn't\nEOF\necho x > src/a.ts").status, 2);
+  assert.equal(bash(root, "ls (a| #b); echo x > src/a.ts").status, 2);
+  assert.equal(bash(root, "ls # don't\necho x > src/a.ts").status, 2);
+  assert.equal(bash(root, "ls # <<E\necho x > src/a.ts\nE").status, 2);
+});
 test("a symlinked project root is still gated", () => {
   const root = project({ intent: INTENT_OK });
   const link = path.join(mkdtempSync(path.join(tmpdir(), "plan-gate-link-")), "p");

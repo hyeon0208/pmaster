@@ -102,6 +102,22 @@ test("a quote or heredoc marker inside a comment does not hide the next line", (
   assert.ok(blocked("ls # don't\necho x > workflow.config.json"));
   assert.ok(blocked("ls # <<E\necho x > workflow.config.json\nE"));
 });
+
+// Second review of PR #21: a # is a comment only when everything before it (skipped comments aside) is plain words
+// and operators. A quote, $, (, `, <, [ or \ before it can mean the parser miscounted, so # stays a word.
+test("a # after quotes, substitutions, heredocs or patterns is a word: what main blocked stays blocked", () => {
+  for (const c of [
+    "git commit -m \"$(cat <<'EOF'\n1) handle \"see #12\" case\nEOF\n)\" && gh pr merge 21",
+    "cat <<'EOF'\n  EOF\n# don't\nit isn't\nEOF\ngh pr merge 21",
+    'echo "$(grep -c ")" f) # $(grep -c ")" f)"; rm -rf backend',
+    "ls (a| #b); gh pr merge 21",
+    "ls @(a| #b); gh pr merge 21",
+    "(a[1 #]=2); gh pr merge 21",
+    "echo `echo \\`echo a\\` # `; gh pr merge 21",
+  ]) assert.ok(blocked(c), c);
+  assert.ok(!blocked("ls # see a > .claude/settings.json"), "a plain command's comment is still a comment");
+  assert.ok(!blocked("ls -la ./src # a -> b; c > d"));
+});
 test("reading or copying from protected files is allowed", () => {
   for (const c of ["grep maxIterations workflow.config.json", "cat .claude/settings.json", "cp workflow.config.json /tmp/x.json", "echo hi > notes.txt", "echo x 2>&1", "node -e 'a => b' > out.txt"]) {
     assert.equal(blocked(c), null, c);

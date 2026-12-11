@@ -126,9 +126,13 @@ const NO_COMMENTS = /\$\{|\[\[|\(\(|\$\[|\$'|>&|\\\n|histchars|interactive_?comm
 
 // Shell parsing: segments of words, honouring quotes; redirect targets kept apart; heredoc bodies skipped.
 // comments: skip `# ...` to the end of the line. Only for a top-level command (nested shells keep their # as words)
-// with none of NO_COMMENTS; otherwise a # is an ordinary word, which can only block more, never less.
+// with none of NO_COMMENTS, and only when everything before the # (skipped comments aside) is PLAIN: a quote, $, (,
+// `, <, [ or \ there may mean the parser miscounted, so the # stays an ordinary word (can only block more, never less).
+const PLAIN = /^[\w \t\n./:,@%+=|&;>-]*$/;
 export function parse(cmd, { comments = false } = {}) {
   const skipComments = comments && !NO_COMMENTS.test(cmd);
+  let seen = ""; // the command up to the last skipped comment, without comments
+  let from = 0; // where the text after the last skipped comment starts
   const segs = [];
   let words = [];
   let redirs = [];
@@ -206,9 +210,11 @@ export function parse(cmd, { comments = false } = {}) {
     }
     // A comment: # at the start of a word after a blank, newline or ; runs to the end of the line (the newline is kept,
     // so the next line is read). Not after a redirect (`>#x` writes #x) or | & ( ) (zsh patterns such as (a|#*)).
-    if (skipComments && c === "#" && cur === null && mode === null && (i === 0 || /[ \t\n;]/.test(cmd[i - 1]))) {
+    if (skipComments && c === "#" && cur === null && mode === null && (i === 0 || /[ \t\n;]/.test(cmd[i - 1])) && PLAIN.test(seen + cmd.slice(from, i))) {
+      seen += cmd.slice(from, i);
       const nl = cmd.indexOf("\n", i);
       i = nl < 0 ? cmd.length : nl;
+      from = i;
       continue;
     }
     if (c === " " || c === "\t") {
