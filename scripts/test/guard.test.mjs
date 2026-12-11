@@ -62,6 +62,62 @@ test("shell writes to protected files are blocked in every quoting and spacing f
   ]) assert.ok(blocked(c), c);
 });
 
+
+test("a shell comment is not a write; real writes around comments still are", () => {
+  for (const c of ["ls # see a > .claude/settings.json", "echo hi  # a -> workflow.config.json"]) assert.ok(!blocked(c), c);
+  for (const c of [
+    "# note\necho x > workflow.config.json",
+    "echo a#b > workflow.config.json",
+    'echo "# x" > workflow.config.json',
+    "echo \\# > workflow.config.json",
+    "ls # end \\\necho x > workflow.config.json",
+    "echo x >#x; echo y > workflow.config.json",
+    "echo x 2>&1#; echo y > workflow.config.json",
+    "echo x >&2#; echo y > workflow.config.json",
+    "echo x >&-#; echo y > workflow.config.json",
+    "echo x >&#; echo y > workflow.config.json",
+  ]) assert.ok(blocked(c), c);
+});
+
+// Review of PR #21: a # is a comment only in a top-level command the parser fully understands. Everything main
+// blocked stays blocked: syntax it does not model (${ [[ (( $[ $' >& and line continuations), nested shells, zsh
+// patterns and changed comment settings.
+test("commands main blocked stay blocked when they contain a #", () => {
+  for (const c of [
+    '[[ "$l" =~ ^($|#) ]] && echo x > .claude/settings.json',
+    "v=${x%% #*}; git commit --no-verify -m x",
+    "(( y = #x )); echo x > workflow.config.json",
+    "y=$[ #x ]; echo x > workflow.config.json",
+    'bash -c "grep -v \\# a.txt; gh pr merge 21"',
+    "bash -c $'ls # n\\necho x > workflow.config.json'",
+    "echo x >&2\\\n#; gh pr merge 21",
+    "ls (a|#*); echo x > workflow.config.json",
+    "histchars='!^%'; ls # x; gh pr merge 21",
+    'bash +O interactive_comments -ic "ls # x; gh pr merge 21"',
+    "setopt nointeractive_comments; ls # x; gh pr merge 21",
+  ]) assert.ok(blocked(c), c);
+});
+
+test("a quote or heredoc marker inside a comment does not hide the next line", () => {
+  assert.ok(blocked("ls # don't\necho x > workflow.config.json"));
+  assert.ok(blocked("ls # <<E\necho x > workflow.config.json\nE"));
+});
+
+// Second review of PR #21: a # is a comment only when everything before it (skipped comments aside) is plain words
+// and operators. A quote, $, (, `, <, [ or \ before it can mean the parser miscounted, so # stays a word.
+test("a # after quotes, substitutions, heredocs or patterns is a word: what main blocked stays blocked", () => {
+  for (const c of [
+    "git commit -m \"$(cat <<'EOF'\n1) handle \"see #12\" case\nEOF\n)\" && gh pr merge 21",
+    "cat <<'EOF'\n  EOF\n# don't\nit isn't\nEOF\ngh pr merge 21",
+    'echo "$(grep -c ")" f) # $(grep -c ")" f)"; rm -rf backend',
+    "ls (a| #b); gh pr merge 21",
+    "ls @(a| #b); gh pr merge 21",
+    "(a[1 #]=2); gh pr merge 21",
+    "echo `echo \\`echo a\\` # `; gh pr merge 21",
+  ]) assert.ok(blocked(c), c);
+  assert.ok(!blocked("ls # see a > .claude/settings.json"), "a plain command's comment is still a comment");
+  assert.ok(!blocked("ls -la ./src # a -> b; c > d"));
+});
 test("reading or copying from protected files is allowed", () => {
   for (const c of ["grep maxIterations workflow.config.json", "cat .claude/settings.json", "cp workflow.config.json /tmp/x.json", "echo hi > notes.txt", "echo x 2>&1", "node -e 'a => b' > out.txt"]) {
     assert.equal(blocked(c), null, c);

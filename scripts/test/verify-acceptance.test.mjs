@@ -116,6 +116,18 @@ test("no commits: tests changed so that they pass without the implementation fai
   assert.match(r.stdout, /fail\s+red demo\/a: test files changed after the failing run: src\/a\.test\.mjs; rerun without the implementation: already passed at HEAD/);
 });
 
+test("no commits: a test file added after the failing run is rerun without the implementation", () => {
+  const dir = tempProject();
+  const a = "test -f impl-a || grep -q weak src/c.test.mjs";
+  for (const [f, t] of Object.entries({ [FILE]: acceptance("demo", items({ a })), "src/a.test.mjs": "// a\n" })) write(dir, f, t);
+  assert.equal(verify(dir).status, 1);
+  Object.entries(impl).forEach(([f, t]) => write(dir, f, t));
+  write(dir, "src/c.test.mjs", "// weak\n");
+  const r = verify(dir);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /fail\s+red demo\/a: test files changed after the failing run: src\/c\.test\.mjs; rerun without the implementation: already passed at HEAD/);
+});
+
 test("no commits: a red run before any test existed does not count for tests written with the implementation", () => {
   const dir = tempProject();
   write(dir, FILE, acceptance("demo", items({ a: "test -f impl-a || test -f src/a.test.mjs" })));

@@ -58,9 +58,15 @@ export function compareTestCounts({ top, rootRel, root, mergeBase }) {
   const prefix = rootRel ? `${rootRel}/` : "";
   // A moved or renamed test file is compared under its new path, so a package rename is not a deletion.
   const renamed = new Map();
-  for (const line of git(top, ["diff", "-M", "--name-status", mergeBase, "--", rootRel || "."]).out.split("\n")) {
-    const [st, from, to] = line.split("\t");
-    if (st?.startsWith("R") && from.startsWith(prefix) && to?.startsWith(prefix)) renamed.set(from.slice(prefix.length), to.slice(prefix.length));
+  // -z: names are not quoted (non-ASCII), and fields come as status\0from\0to for a rename, status\0path otherwise.
+  const fields = git(top, ["diff", "-M", "--name-status", "-z", mergeBase, "--", rootRel || "."]).out.split("\0");
+  for (let i = 0; i < fields.length && fields[i];) {
+    const st = fields[i];
+    if (/^[RC]/.test(st)) {
+      const [from, to] = [fields[i + 1], fields[i + 2]];
+      if (st.startsWith("R") && from.startsWith(prefix) && to?.startsWith(prefix)) renamed.set(from.slice(prefix.length), to.slice(prefix.length));
+      i += 3;
+    } else i += 2;
   }
   for (const f of filesAt(top, mergeBase, rootRel)) {
     const rel = f.slice(prefix.length);
