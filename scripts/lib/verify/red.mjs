@@ -162,9 +162,9 @@ function checkRecorded({ top, rootRel, root, items, runs, changed }, results) {
     } else if (rec.verify !== n.item.verify) {
       results.push({ ...base, status: "fail", reason: `its verify command changed after the failing run ("${rec.verify}"). Make it fail again with the current command before the implementation.` });
     } else {
-      const changedTests = differing(rec.tests, root);
+      // Recorded tests that changed since, and test files the failing run did not have (added later).
       const now = Object.keys(testHashes(root, changed));
-      const unseen = changedTests.length ? changedTests : Object.keys(rec.tests).length ? [] : now; // a record without tests saw none of them
+      const unseen = [...differing(rec.tests, root), ...now.filter((f) => !(f in rec.tests))];
       if (unseen.length) rerun.push({ n, base, key, unseen });
       else results.push({ ...base, status: "pass", reason: `failed at ${rec.at} with the same tests` });
     }

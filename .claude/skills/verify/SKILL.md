@@ -30,8 +30,10 @@ If `PLAN.md` has a `## Local run` section (a project connected with `pmx-init --
 
 ```bash
 scripts/dev-up            # with compose.yaml: docker compose up (db, backend :8080, frontend :3000); else Postgres (Docker) + backend on :8080
-(cd frontend && npm run dev)   # only without compose.yaml, if a screen is involved; Playwright can start it too
+(cd frontend && npm run dev)   # only without compose.yaml, if a screen is involved and you drive it by hand
 ```
+
+Playwright starts this worktree's own dev server and never reuses one already on its port (it may belong to another worktree). To test a server you started, pass its address: `APP_URL=http://localhost:5173` (by hand) or `http://localhost:3000` (compose). If the port is taken, verify reports INCONCLUSIVE: stop the other server or set `APP_URL`.
 
 Without Docker the app cannot start (`scripts/verify` still decides without it). Skip the launch and drive steps and write `app launch not checked: Docker not available` in the report and progress.md.
 

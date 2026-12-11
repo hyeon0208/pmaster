@@ -28,16 +28,19 @@ export function resolveBase(cwd, mergeInto = "main") {
   return { base: null, mergeBase: head, head };
 }
 
+// Paths from git with -z: never quoted, so non-ASCII names (core.quotePath) come back as they are.
+const names = (out) => out.split("\0").filter(Boolean);
+
 // Files changed since the merge-base, including uncommitted and untracked ones, relative to the git top level.
 export function changedFiles(top, mergeBase) {
-  const diff = git(top, ["diff", "--name-only", mergeBase]).out;
-  const untracked = git(top, ["ls-files", "--others", "--exclude-standard"]).out;
-  return [...new Set(`${diff}\n${untracked}`.split("\n").filter(Boolean))];
+  const diff = git(top, ["diff", "--name-only", "-z", mergeBase]).out;
+  const untracked = git(top, ["ls-files", "--others", "--exclude-standard", "-z"]).out;
+  return [...new Set([...names(diff), ...names(untracked)])];
 }
 
 export function filesAt(top, commit, dir) {
-  const r = git(top, ["ls-tree", "-r", "--name-only", commit, "--", dir || "."]);
-  return r.ok ? r.out.split("\n").filter(Boolean) : [];
+  const r = git(top, ["ls-tree", "-r", "--name-only", "-z", commit, "--", dir || "."]);
+  return r.ok ? names(r.out) : [];
 }
 
 export function showAt(top, commit, file) {

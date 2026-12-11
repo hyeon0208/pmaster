@@ -62,6 +62,22 @@ test("shell writes to protected files are blocked in every quoting and spacing f
   ]) assert.ok(blocked(c), c);
 });
 
+
+test("a shell comment is not a write; real writes around comments still are", () => {
+  for (const c of ["ls # see a > .claude/settings.json", "echo hi  # a -> workflow.config.json"]) assert.ok(!blocked(c), c);
+  for (const c of [
+    "# note\necho x > workflow.config.json",
+    "echo a#b > workflow.config.json",
+    'echo "# x" > workflow.config.json',
+    "echo \\# > workflow.config.json",
+    "ls # end \\\necho x > workflow.config.json",
+    "echo x >#x; echo y > workflow.config.json",
+    "echo x 2>&1#; echo y > workflow.config.json",
+    "echo x >&2#; echo y > workflow.config.json",
+    "echo x >&-#; echo y > workflow.config.json",
+    "echo x >&#; echo y > workflow.config.json",
+  ]) assert.ok(blocked(c), c);
+});
 test("reading or copying from protected files is allowed", () => {
   for (const c of ["grep maxIterations workflow.config.json", "cat .claude/settings.json", "cp workflow.config.json /tmp/x.json", "echo hi > notes.txt", "echo x 2>&1", "node -e 'a => b' > out.txt"]) {
     assert.equal(blocked(c), null, c);

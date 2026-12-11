@@ -16,6 +16,7 @@ const TOOL_ERRORS = [
   /JAVA_HOME is (set to an invalid directory|not set)/,
   /Unable to locate a Java Runtime/,
   /Executable doesn't exist at .*playwright/i,
+  /is already used, make sure that nothing is running on the port/, // Playwright webServer: another server holds the port
   /Cannot connect to the Docker daemon/,
   /gitleaks not found/,
 ];

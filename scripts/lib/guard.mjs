@@ -198,6 +198,13 @@ export function parse(cmd) {
       i += 2;
       continue;
     }
+    // A comment: # at the start of a word runs to the end of the line (the newline is kept, so the next line is read).
+    // Only after a separator (bash's rule); never after a redirect: `>#x`, `2>&1#` and `>&-#` make # part of the word.
+    if (c === "#" && cur === null && mode === null && (i === 0 || /[ \t\n;|&()]/.test(cmd[i - 1])) && !(cmd[i - 1] === "&" && cmd[i - 2] === ">")) {
+      const nl = cmd.indexOf("\n", i);
+      i = nl < 0 ? cmd.length : nl;
+      continue;
+    }
     if (c === " " || c === "\t") {
       pushWord();
       i++;
