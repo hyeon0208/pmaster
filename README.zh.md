@@ -1,40 +1,28 @@
 # pmaster
-<!-- updated: 2026-12-10 -->
+<!-- updated: 2026-12-11 -->
 
-用 AI 编码代理构建服务的项目模板和工作方式。大部分人工审批由机器检查和独立的评审代替。
+一种 AI 编码代理（优先 Claude Code）的工作方式：动手之前先确认 AI 理解了你的意图，用证据而不是 AI 的一句话来判定“完成”，并让代理的上下文里只留少量技能。
 
 语言: [English](README.md) | [한국어](README.ko.md) | 中文
 
-## 简介
+它以项目模板的形式使用：从它创建新项目，或接入已有项目。之后用平常的话提出功能需求；pmaster 的技能和 hook 会把需求带过规划、测试、检查和独立评审，并在必须由人决定的地方停下。
 
-pmaster 为新项目或已有项目提供一套 AI 编码代理(优先 Claude Code)遵循的固定工作方式。人批准要做什么以及做到什么程度算完成。之后是否完成由脚本决定:`scripts/verify` 运行检查和已批准的 acceptance 条目,`scripts/audit-run` 查找被削弱的测试,独立的 judge 代理在干净的副本上重新运行两者。反复出现的错误会变成新的检查。
+## 为什么
 
-```mermaid
-flowchart LR
-  A[pmx-init 或 pmx-adopt] --> B[pmx-plan: intent 和 acceptance 条目]
-  B -->|人批准| C[pmx-run: 在功能分支上实现]
-  C --> D[scripts/verify 和 audit-run]
-  D -->|NOT VERIFIED| C
-  D -->|VERIFIED| E[judge 代理在干净副本上重新运行]
-  E --> F[scripts/land]
-  F -->|人批准或合并 PR| G[main]
-```
+- **瓶颈转移了。** 代理写代码很快。真正的问题是它做出了和你想要的不一样的东西，而你很晚才发现。pmaster 让代理先展示它的理解（草稿、提问、用平白的话复述、一页摘要），在批准被记录之前由 hook 阻止修改代码（第一层，见限制）。
+- **代理说“完成了”不是证据。** 完成由三者判定：按你批准的验收项运行的 `scripts/verify`、查找被削弱测试的 `scripts/audit-run`，以及在干净副本上重跑两者的独立 judge 代理。
+- **技能越多，代理并不会越聪明。** 模型可调用的每个技能都会把描述放进每次请求；相似的技能一多，上下文拥挤，模型会选错。pmaster 只开启一个入口技能，其余在步骤需要时才读取。
 
-需要人参与的地方(完整表格见 `pmx-run` 技能):
-
-| 步骤 | 人 |
-|---|---|
-| 功能的 intent 和 acceptance 条目 | 始终批准 |
-| 设计、大改动的计划、难以撤回的决定 | 批准 |
-| 合入 main | 批准,或合并 pull request |
-| 删除测试、修改已批准的 acceptance 条目 | 审阅;在此之前 verify 一直失败 |
-| 部署、删除数据、对外消息 | 始终;guard 会阻止部署命令 |
+| | 直接写提示 | 堆很多技能 | pmaster |
+|---|---|---|---|
+| AI 理解意图了吗？ | 代码写完才知道 | 取决于触发了哪个技能 | 写代码前复述并获批准；在此之前代码修改被阻止 |
+| 谁说完成？ | 代理 | 代理 | `scripts/verify`、`audit-run` 和 judge 代理 |
+| 始终在上下文中的 | 你的提示 | 所有技能描述 | `AGENTS.md`、一个入口技能、文档列表和一行阶段 |
+| 重复的错误 | 每次手动再纠正 | 也许再加一个技能 | 变成检查（`pmx-correct`） |
 
 ## 快速开始
 
-1. 克隆 pmaster,用 `scripts/doctor` 检查工具。只有 Java 失败时,仍可创建不含后端的项目(见所需工具)。
-2. 在另一个文件夹用 `scripts/pmx-init`(终端向导)或 Claude Code 中的 `/pmx-start`(以对话方式问同样的问题)创建新项目。已有项目用 `scripts/pmx-init --adopt <仓库>` 或 `/pmx-adopt` 连接。
-3. 在项目中运行 `npm ci`(有前端时还要 `(cd frontend && npm ci)`)和 `scripts/verify --all`,然后向代理提出功能需求。单独的 `scripts/verify` 只检查 merge-base 之后的改动,所以在刚创建的项目里不会运行任何检查。代理会按 `pmx-plan` 和 `pmx-run` 进行。
+需要 git、Claude Code、Node.js、Docker、GitHub CLI 和 gitleaks；只有 Spring Boot 后端才需要 Java（见所需工具）。
 
 ```sh
 git clone https://github.com/hyeon0208/pmaster.git && cd pmaster
@@ -43,83 +31,165 @@ scripts/doctor
 scripts/pmx-init
 ```
 
+1. `git config` 这一行由你自己运行：guard 会阻止代理修改 hook 设置。`scripts/doctor` 列出缺少的工具；缺少必需工具时以 1 退出。只有 Java 失败时（它会指出所需版本），仍可创建没有后端的项目。
+2. `scripts/pmx-init` 询问服务名、文档语言、Git 模式、技术栈和目录，创建只包含所选内容的新项目，并完成首次提交和 git hooks。在 Claude Code 中，`/pmx-start` 以对话方式问同样的问题。
+   已有项目先运行 `scripts/pmx-init --adopt <repo>`（预览），再加 `--yes` 在 `chore/pmx-adopt` 分支写入 pmaster 的检查、hook 和技能（也可用 `/pmx-adopt`）。项目代码不会改动；只在 `AGENTS.md`、`CLAUDE.md` 和 `.gitignore` 末尾追加行，项目的测试命令写入 `workflow.config.json` 的 `checks`。没有 GitHub `origin` 的仓库需要含 `githubOwner`（CODEOWNERS 所有者）的答案文件：用 `--print-answers` 输出草稿，加上该键，再用 `--answers <file>` 传入。
+3. 在项目中运行 `npm ci`（有前端时还要 `(cd frontend && npm ci)`），然后 `scripts/verify --all`。单独的 `scripts/verify` 只检查自基准分支以来的变化，所以在新项目上不运行任何检查。
+4. 开始第一个功能：在项目目录打开 `claude`，用自己的话提出需求，例如“给购物车加上优惠券”。`pmx-run` 技能会接手并从规划开始：分轮提问并附推荐答案，复述计划，展示带验收项的一页摘要请你批准。之后才开始写代码。
+
 ![scripts/pmx-init 向导](docs/assets/pmx-init.gif)
 
-没有终端时(代理、CI)使用 `scripts/pmx-init --answers <文件> --out <文件夹>`。文件是包含向导问题键的 JSON,格式同 `scripts/test/fixtures/pmx-init/default.answers.json`;每个键的含义见 `/pmx-start` 技能。相同答案生成相同项目。新项目只包含所选技术栈及其技能(`SKILLS.md`)和检查、首次提交和 git hook。
+没有终端时（代理、CI），使用 `scripts/pmx-init --answers <file> --out <folder>`。该文件是包含向导键的 JSON，格式同 `scripts/test/fixtures/pmx-init/default.answers.json`；`githubOwner` 必填，`"none"` 关闭后端、前端、设计或基础设施；各键的说明见 `/pmx-start` 技能。相同的答案生成相同的项目。
 
-连接已有项目时默认只预览;加 `--yes` 时在 `chore/pmx-adopt` 分支写入 pmaster 的检查、hook 和技能,不改动项目代码(只在 `AGENTS.md`、`CLAUDE.md`、`.gitignore` 末尾追加行)。项目自己的测试命令写入 `workflow.config.json` 的 `checks`。
+## 一个功能的流程
+
+```mermaid
+flowchart LR
+  A[用平常的话提需求] --> B[pmx-run]
+  B --> C[规划: 提问, intent, 复述, 一页摘要]
+  C -->|人批准| D[先写失败的测试]
+  D --> E[以测试先行的小步实现]
+  E --> F[scripts/verify]
+  F -->|NOT VERIFIED| E
+  F -->|VERIFIED| G[pmx-review, 然后 judge 代理在干净副本上]
+  G --> H[scripts/land 输出提交和合并命令]
+  H -->|人运行它们或合并 PR| I[main 或 dev]
+```
+
+需要人的地方（完整表格见 `pmx-run` 技能）：
+
+| 步骤 | 人 |
+|---|---|
+| 功能的 intent 和验收项 | 始终批准 |
+| 设计、大型变更的计划、难以撤回的决定 | 批准 |
+| 提交和推送 | 运行 `scripts/land` 输出的命令（默认）；开启 `git.autoCommit` / `git.autoPush` 时由 AI 执行 |
+| 合并到 `main` 或 `dev` | 始终：运行输出的合并命令，或合并 pull request |
+| 删除测试、修改已批准的验收项 | 审查；在此之前 verify 一直失败 |
+| 部署、删除数据、对外消息 | 始终；guard 会阻止部署命令 |
+
+## 六个理念及其保障
+
+重要的规则是检查或 hook，而不是 `AGENTS.md` 里的句子；文字只保留需要判断的部分。规则及其强制方式的完整表格见 [AGENTS.md](AGENTS.md) 的 “Enforced Rules”。
+
+| 理念 | 含义 | 由谁保障 |
+|---|---|---|
+| 意图优先 | AI 的理解经人确认后才动手 | `pmx-plan` 链（目标不清时访谈、grilling、复述、意图检查、一页批准）；plan gate hook 在批准记录之前阻止 `product/` 以外的代码修改 |
+| 以证据判定完成 | 测试先行；没有判定和证据就不算“完成” | `scripts/verify`（red 检查、已批准标准、测试数量）、`scripts/audit-run`、`judge` 代理、Stop hook |
+| 结构胜于文字 | 规则用 lint、类型和脚本实现 | guard hook（受保护路径、绕过流程）、git hooks、CI、`npm run check:*` |
+| 少量技能 | 上下文里只有当前步骤需要的 | 见下一节 |
+| 不懂命令也能推进 | 一个入口技能和 hook 打开下一步 | `pmx-run`、每次提示附带的阶段行、Stop hook |
+| 错误变成结构 | 重复的错误变成检查，而不是又一条提醒 | `.pmaster/mistakes.jsonl`、`scripts/mistakes`、`pmx-correct`、`scripts/prove-check` |
+
+## 技能过多会污染上下文
+
+模型始终看到的内容保持精简，每样只放一处：
+
+- **只开启一个入口技能。** 项目中模型可调用的只有 `pmx-run`（pmaster 仓库中还有 `pmx-start` 和 `pmx-adopt`）。阶段技能（规划、TDD、评审、后端、前端、基础设施、verify）设置了 `disable-model-invocation: true`；步骤需要时由 `pmx-run` 按路径读取。人仍可用 `/<name>` 运行。原因：[ADR 0004](docs/project/adr/0004-built-in-skills-off-and-read-by-path.md)。
+- **自己添加的技能放在使用的地方。** 为界面添加的技能放在 `frontend/design/.claude/skills/`，只在从该目录启动的会话中加载；这样的会话不运行 hook（见限制）。
+- **重复会被报告。** `npm run check:skills` 比较项目、用户技能和插件的描述，推荐保留其中一个（不做合并）。技能集合变化时，SessionStart hook 会运行它。
+- **文档只列出，不加载。** 没有任何 `CLAUDE.md` 引入文档正文。会话以每个文档一行的列表开始；docs guard hook 要求代理先读完变更所需的文档（功能的 intent、覆盖该代码的主题文档）才能编辑。
+- **技术栈知识集中在一处**，即 `docs/reference-code/`，只读取项目所用技术栈的目录。
+- **尚未实现：** 衡量每个技能并删除不再有用的技能，计划作为单独的功能。目前 `scripts/eval-skills` 只是手动检查变更请求会调用 `pmx-run`、提问不会。
 
 ## 支持范围
 
-| 领域 | 正式支持 | 实验性 | 尚未提供 |
+| 领域 | 支持 | 实验 | 尚未 |
 |---|---|---|---|
 | 后端 | Kotlin + Spring Boot | — | NestJS |
 | 前端 | React + Vite | Next.js | Next.js 全栈 |
-| Git 模式(`scripts/pmx-init --mode`) | `fast`(功能分支 → `main`,无 PR)、`team`(功能分支 → `dev`,通过 PR)、`custom` | — | — |
+| Git 模式（`scripts/pmx-init --mode`） | `fast`（功能分支 → `main`，无 PR）、`team`（功能分支 → 通过 PR 到 `dev`）、`custom` | — | — |
 | 设计步骤 | AI 编写的 HTML 页面、无 | — | Pen |
-| 项目准备 | `pmx-init`(新项目)、`pmx-adopt`(已有项目) | — | `pmx-update`(重新同步) |
+| 项目设置 | `pmx-init`（新项目）、`pmx-adopt`（已有项目） | — | `pmx-update`（重新同步） |
 | 文档 | 英文、韩文、中文 | — | — |
-| 提交与推送 | 由人运行 `scripts/land` 给出的命令(默认);`git.autoCommit`、`git.autoPush` 时由 AI | — | — |
-| 并行会话(`scripts/pmx-session`) | tmux、Herdr | cmux(按文档实现,尚未实际运行) | 其他终端:给出要运行的命令 |
+| 提交和推送 | 人运行 `scripts/land` 输出的命令（默认）；开启 `git.autoCommit`、`git.autoPush` 时由 AI | — | — |
+| 并行会话（`scripts/pmx-session`） | — | tmux、Herdr、cmux | 其他终端：输出要运行的命令 |
+| 其他模型交叉评审（`scripts/cross-review`，默认关闭） | — | Gemini、OpenRouter、Groq、Codex CLI、OpenAI 兼容 | — |
 
-Next.js 在真实项目中使用过之后才会转为正式支持。
+Next.js 在真实项目中使用过后才会转为支持。会话和交叉评审为何是“实验”，见限制一节。
 
 ## 所需工具
 
-运行 `scripts/doctor` 进行检查。缺少必需工具或版本过低时以 exit 1 结束。
+用 `scripts/doctor` 检查。缺少必需工具或版本过旧时以 1 退出。
 
-| 工具 | 是否必需 | 用途 |
+| 工具 | 是否需要 | 用途 |
 |---|---|---|
-| git | 必需 | 分支、hook、合入 |
-| Claude Code(`claude`) | 必需 | 代理及其 hook 和技能 |
-| Node.js(`frontend/.nvmrc` 中的版本) | 必需 | 脚本、检查、前端 |
-| Java(`backend/build.gradle.kts` 中的版本) | 必需 | 后端构建和测试 |
-| Docker | 必需 | 本地数据库(`scripts/dev-up`) |
-| GitHub CLI(`gh`) | 必需 | pull request、CI 状态 |
-| gitleaks | 必需 | git hook 和 CI 中的密钥扫描 |
+| git | 必需 | 分支、hook、落地 |
+| Claude Code（`claude`） | 必需 | 代理及其 hook、技能 |
+| Node.js（`frontend/.nvmrc` 中的版本） | 必需 | 脚本、检查、前端 |
+| Java（`backend/build.gradle.kts` 中的版本） | 必需 | 后端构建和测试 |
+| Docker | 必需 | 用 `compose.yaml` 在本地运行应用（`scripts/dev-up`） |
+| GitHub CLI（`gh`） | 必需 | pull request、CI 状态 |
+| gitleaks | 必需 | git hooks、CI 和交叉评审中的密钥扫描 |
 | Playwright 及其 Chromium | 可选 | `verify` 技能中的截图 |
 
-Java 只在 Spring Boot 后端时需要:doctor 报告缺少或版本过低时,安装它给出的 JDK,或不选后端。基础设施选 Terraform 时需要 Terraform;doctor 不检查它。
+只有 Spring Boot 后端才需要 Java：如果 doctor 报告缺失或过旧，安装它指出的 JDK，或选择无后端。`scripts/verify` 本身不需要 Docker。基础设施选 Terraform 时需要 Terraform；doctor 不检查它。
 
-`scripts/doctor` 还会检查 git 是否使用 `.githooks/` 中的 hook(`git config core.hooksPath .githooks`)。
+`scripts/doctor` 还会检查 git 是否使用 `.githooks/` 中的 hook（`git config core.hooksPath .githooks`）。
 
 ## 目录结构
 
 | 路径 | 内容 | 新项目中 |
 |---|---|---|
-| `AGENTS.md`、`CLAUDE.md` | 代理规则 | 包含 |
-| `SKILLS.md`、`.claude/skills/` | 什么工作用哪个技能,以及技能本身 | 所选技能 |
-| `.claude/agents/judge.md`、`.claude/settings.json` | judge 代理;guard 和 Stop hook | 包含 |
-| `workflow.config.json` | 分支策略、合入方式、上限([docs/configuration.md](docs/configuration.md)) | 包含 |
-| `product/` | `PRODUCT.md` 和每个功能一个文件夹(intent、acceptance 条目、progress) | 空 |
-| `PLAN.md`、`TASKS.md` | 已批准的技术决定、任务列表 | 包含 |
+| `AGENTS.md`、`CLAUDE.md` | 代理规则（`CLAUDE.md` 只有一行 `@AGENTS.md`）；每个领域目录各有一份 | 有 |
+| `SKILLS.md`、`.claude/skills/` | 什么工作用哪个技能，以及技能本身 | 所选技能 |
+| `.claude/agents/judge.md`、`.claude/settings.json` | judge 代理；hook | 有 |
+| `workflow.config.json` | Git 模式、会话、交叉评审、上限（[docs/configuration.md](docs/configuration.md)） | 有 |
+| `product/` | `PRODUCT.md`（政策）和每个功能一个目录：intent、验收项、progress、实现计划、交叉评审 | 空 |
+| `PLAN.md`、`TASKS.md` | 所选技术栈和托管、任务列表 | 有 |
+| `docs/topics/`、`docs/adr/`、`docs/INDEX.md` | 各部分现在如何工作、为何这样选、自动生成的索引 | 有 |
 | `backend/`、`frontend/`、`infra/`、`frontend/design/` | 技术栈起点 | 所选的 |
-| `scripts/`、`.githooks/`、`.github/` | verify、audit-run、land、doctor;git hook;CI | 包含 |
-| `docs/` | 工作原理、配置、ADR、参考代码 | 包含 |
-| `templates/` | 其他技术栈(Next.js) | 选中时作为 `frontend/` |
-| `examples/` | 带一个功能的演示项目([examples/README.md](examples/README.md)) | 不包含 |
-| `docs/project/` | pmaster 自身的开发记录 | 不包含 |
+| `compose.yaml`、`compose.override.yaml` | 应用、数据库和前端（可安全部署）、仅开发用的补充 | 有后端时 |
+| `scripts/`、`.githooks/`、`.github/` | verify、audit-run、land、doctor 和 hook 代码；git hooks；CI | 有 |
+| `docs/` | 工作原理、配置、参考代码 | 有 |
+| `templates/` | 其他技术栈（Next.js） | 选中时作为 `frontend/` |
+| `examples/` | 含一个功能的演示项目（[examples/README.md](examples/README.md)） | 无 |
+| `docs/project/` | pmaster 自身的开发记录：功能、实验、决定 | 无 |
+| `THIRD_PARTY_NOTICES.md` | 从其他项目引入的技能的许可证 | 有 |
 
 ## 工作原理
 
-参见 [docs/how-it-works.zh.md](docs/how-it-works.zh.md)。
+hook、规划步骤、技能、文档、Git 模式和 verify 的细节：[docs/how-it-works.zh.md](docs/how-it-works.zh.md)。
 
-## 支持的代理
+## 贡献者：改哪里
 
-主要目标是 Claude Code:guard(PreToolUse hook)、Stop hook、技能和 judge 代理都是 Claude Code 的功能。其他代理(Codex 等)读取 `AGENTS.md`,并从 `scripts/verify`、git hook 和 CI 得到相同的判定,但没有 guard 和 Stop hook。
+先读 [CONTRIBUTING.md](CONTRIBUTING.md)（准备、pull request 必须通过的检查、受保护路径）。为什么这样设计，见 [docs/project/features.md](docs/project/features.md) 和 [docs/project/adr/](docs/project/adr/) 中的决定记录。
 
-## 局限
+| 想改的 | 看哪里 |
+|---|---|
+| 并行会话支持新终端 | 一个文件 `scripts/lib/terminals/<name>.mjs`（导出 `name`、`order`、`detect(env)` 和 `open(ctx)`），测试在 `scripts/test/parallel-sessions.test.mjs` |
+| 新增设置 | 在同一变更中改 `workflow.schema.json` 和 `docs/configuration.md` 的表格；`npm run check:config` |
+| hook（阻止什么、何时） | `.claude/settings.json` 及 `scripts/lib/` 中对应文件（`guard.mjs`、`plan-gate.mjs`、`docs-guard.mjs`、`stage-line.mjs`、`skills-hook.mjs`、`stop-hook.mjs`） |
+| verify 检查的内容 | `scripts/lib/verify/` |
+| 内置技能 | `.claude/skills/<name>/SKILL.md`、`SKILLS.md` 中的那一行、`scripts/check-skills.mjs` 的 `BUILTIN` |
+| 评审代理 | `.claude/agents/judge.md` |
+| 技术栈约定 | `docs/reference-code/<area>/<stack>/`（及其 `.ko.md`） |
+| 新项目包含的内容 | `scripts/lib/install/` |
+| README 或 how-it-works | 先改英文文件，再改 `.ko.md` 和 `.zh.md`；`npm run check:docs` |
 
-- 代理端的 guard（PreToolUse hook）只按文本读取命令。由代码直接写入的操作（如 `node -e`、`python -c` 或脚本文件）可以绕过它。真正起强制作用的是 git hook、CODEOWNERS、分支保护和 CI。没有 GitHub 的仓库（无远程、无分支保护）只有 guard、git hook 和本地 `scripts/verify` 生效。
-- `.pmaster/state/`（重复计数）不在 git 中，只有 guard 保护它。
-- 没有 hook 检查在 `TASKS.md` 中把任务移到 Completed。pmx-run 只在 VERIFIED 之后移动，CI 会再次运行 verify。`git.autoCommit: false`(默认)时，不检查人是否按顺序执行了建议的提交;进入 PR 或 main 的提交由 CI 再跑 red 检查。
-- 设计与实现的截图由代理比较，不做像素比较。
-- 删除测试或修改已批准的 acceptance 条目后，即使有人同意，verify 仍会失败。由人在该检查失败的情况下合并，目前没有豁免机制。
-- hook 注册在根目录的 `.claude/settings.json` 中。从子目录（例如 `examples/example-domain`）启动的会话能找到技能和 judge 代理，但不会运行 hook，guard 和 Stop hook 都不生效。请在仓库根目录启动会话并传入 `--root <目录>`。
-- 代理定义（如 `judge.md`）在会话启动时读取，修改从下一个会话起生效。
-- 技能和代理文件是 Markdown，verify 不检查其内容，由人审阅。
-- 自我纠正按 verify 的失败签名归类错误。含有标识符名称的 lint 和类型错误，每个名称的签名都不同，所以只是名称不同的重复不会被算作同一个错误。
-- 错误记录（`.pmaster/mistakes.jsonl`）不在 git 中，也不受保护。判断是否已被强制以及选择手段由代理决定。`scripts/prove-check` 只证明新检查能抓住复现且在基准上通过；检查是否针对原因，由审阅 `chore(correct)` 提交的人判断。
+`.claude/`、`.github/`、`.githooks/`、`scripts/` 和 `workflow.*.json` 是受保护路径：代理准备补丁，由人应用。
+
+## 代理
+
+主要目标是 Claude Code：hook（guard、plan gate、docs guard、阶段行、技能检查、Stop）、技能和 judge 代理都是 Claude Code 的功能。其他代理（Codex 等）读取 `AGENTS.md`，并从 `scripts/verify`、git hooks 和 CI 得到同样的判定，但没有 hook。
+
+## 限制
+
+- 代理侧 hook（guard、plan gate、docs guard）把工具调用和命令当作文本读取。由代码执行的写入，例如 `node -e`、`python -c` 或脚本文件，可以绕过。真正强制的是 git hooks、CODEOWNERS、分支保护和 CI。没有 GitHub 的仓库（无远程、无分支保护）只有 hook、git hooks 和本地 `scripts/verify` 生效。
+- plan gate 只在 `TASKS.md` 中有功能任务处于 In Progress 时生效（pmx-run 会先这样做）。它检查是否记录了批准行；该行由代理在人批准后写入，因此它记录批准，但不能证明批准。
+- `.pmaster/state/`（重复计数、red 运行、已读文档）不在 git 中，只有 guard 保护它。
+- 没有 hook 检查把任务移到 `TASKS.md` 的 Completed。pmx-run 只在 VERIFIED 后移动，CI 会再跑一次 verify。`git.autoCommit: false`（默认）时，没有任何东西检查人是否按顺序运行输出的提交；到达 pull request 或 main 的提交由 CI 重跑 red 检查。
+- 设计与实现截图由代理比较，不是逐像素比较。
+- 删除测试或修改已批准的验收项后，即使人同意，verify 仍会失败。人在该检查失败的情况下合并；目前没有覆盖机制。
+- `pmx-init --adopt` 会拒绝根目录已有 `package.json` 的项目（pmaster 需要在那里放自己的文件）；请先移动或改名。预览会列出所有被拒绝的文件。
+- hook 注册在根目录的 `.claude/settings.json`。在子目录（例如 `examples/example-domain`）启动的会话能找到技能和 judge 代理，但不运行 hook。请在仓库根目录启动会话并传入 `--root <folder>`。
+- 代理定义（如 `judge.md`）在会话开始时读取。修改从下一个会话起生效。
+- 技能和代理文件是 Markdown。verify 不检查其内容；由人审查。
+- Self-correct 按 verify 的失败签名归组错误。包含标识符名的 lint 和类型错误每个标识符签名不同，因此名称不同的重复不算同一错误。
+- 错误日志（`.pmaster/mistakes.jsonl`）不在 git 中且不受保护；判断错误是否已被强制以及选择手段，是代理的判断。`scripts/prove-check` 只说明新检查能捕获复现并在基准上通过；是否针对原因，由审查 `chore(correct)` 提交的人判断。
+- 并行会话：tmux 和 Herdr 窗口在开发中实际打开过一次；cmux 按其文档实现，尚未运行过。自动测试使用假的终端程序。
+- 交叉评审只用本地假服务器和假的 `codex` 测试过，未用真实外部 API 测试。免费层可能用发送的内容训练。
+- 技能尚不能自动衡量或删除（见“技能过多会污染上下文”）。
+
 ## 许可证
 
-MIT。参见 [LICENSE](LICENSE)。
+MIT。见 [LICENSE](LICENSE)。从其他项目引入的技能保留其许可证：[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
