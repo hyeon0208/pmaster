@@ -121,8 +121,14 @@ export function pushAllowed(branch, cfg = {}) {
 const NO_COMMIT = "git.autoCommit is false: the AI does not commit. Show the commit message and the command; a person commits (scripts/land prints them)";
 const NO_PUSH = "git.autoPush is false: the AI does not push or open pull requests. Show the command; a person runs it (scripts/land prints it)";
 
+// Syntax the parser does not model, where a # may not start a comment, and settings that change what # means.
+const NO_COMMENTS = /\$\{|\[\[|\(\(|\$\[|\$'|>&|\\\n|histchars|interactive_?comments/i;
+
 // Shell parsing: segments of words, honouring quotes; redirect targets kept apart; heredoc bodies skipped.
-export function parse(cmd) {
+// comments: skip `# ...` to the end of the line. Only for a top-level command (nested shells keep their # as words)
+// with none of NO_COMMENTS; otherwise a # is an ordinary word, which can only block more, never less.
+export function parse(cmd, { comments = false } = {}) {
+  const skipComments = comments && !NO_COMMENTS.test(cmd);
   const segs = [];
   let words = [];
   let redirs = [];
@@ -198,9 +204,9 @@ export function parse(cmd) {
       i += 2;
       continue;
     }
-    // A comment: # at the start of a word runs to the end of the line (the newline is kept, so the next line is read).
-    // Only after a separator (bash's rule); never after a redirect: `>#x`, `2>&1#` and `>&-#` make # part of the word.
-    if (c === "#" && cur === null && mode === null && (i === 0 || /[ \t\n;|&()]/.test(cmd[i - 1])) && !(cmd[i - 1] === "&" && cmd[i - 2] === ">")) {
+    // A comment: # at the start of a word after a blank, newline or ; runs to the end of the line (the newline is kept,
+    // so the next line is read). Not after a redirect (`>#x` writes #x) or | & ( ) (zsh patterns such as (a|#*)).
+    if (skipComments && c === "#" && cur === null && mode === null && (i === 0 || /[ \t\n;]/.test(cmd[i - 1]))) {
       const nl = cmd.indexOf("\n", i);
       i = nl < 0 ? cmd.length : nl;
       continue;
@@ -611,7 +617,7 @@ function checkSegment(words, ctx, depth) {
 // Returns a reason string when the command must be blocked, else null.
 export function checkBash(command, ctx, depth = 0) {
   if (depth > 4) return "command nesting is too deep to check";
-  const segs = parse(command);
+  const segs = parse(command, { comments: depth === 0 });
   for (const inner of segs.subs) {
     const r = checkBash(inner, ctx, depth + 1);
     if (r) return r;

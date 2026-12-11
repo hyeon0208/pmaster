@@ -78,6 +78,30 @@ test("a shell comment is not a write; real writes around comments still are", ()
     "echo x >&#; echo y > workflow.config.json",
   ]) assert.ok(blocked(c), c);
 });
+
+// Review of PR #21: a # is a comment only in a top-level command the parser fully understands. Everything main
+// blocked stays blocked: syntax it does not model (${ [[ (( $[ $' >& and line continuations), nested shells, zsh
+// patterns and changed comment settings.
+test("commands main blocked stay blocked when they contain a #", () => {
+  for (const c of [
+    '[[ "$l" =~ ^($|#) ]] && echo x > .claude/settings.json',
+    "v=${x%% #*}; git commit --no-verify -m x",
+    "(( y = #x )); echo x > workflow.config.json",
+    "y=$[ #x ]; echo x > workflow.config.json",
+    'bash -c "grep -v \\# a.txt; gh pr merge 21"',
+    "bash -c $'ls # n\\necho x > workflow.config.json'",
+    "echo x >&2\\\n#; gh pr merge 21",
+    "ls (a|#*); echo x > workflow.config.json",
+    "histchars='!^%'; ls # x; gh pr merge 21",
+    'bash +O interactive_comments -ic "ls # x; gh pr merge 21"',
+    "setopt nointeractive_comments; ls # x; gh pr merge 21",
+  ]) assert.ok(blocked(c), c);
+});
+
+test("a quote or heredoc marker inside a comment does not hide the next line", () => {
+  assert.ok(blocked("ls # don't\necho x > workflow.config.json"));
+  assert.ok(blocked("ls # <<E\necho x > workflow.config.json\nE"));
+});
 test("reading or copying from protected files is allowed", () => {
   for (const c of ["grep maxIterations workflow.config.json", "cat .claude/settings.json", "cp workflow.config.json /tmp/x.json", "echo hi > notes.txt", "echo x 2>&1", "node -e 'a => b' > out.txt"]) {
     assert.equal(blocked(c), null, c);

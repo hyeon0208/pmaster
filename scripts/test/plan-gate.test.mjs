@@ -126,6 +126,12 @@ test("a shell comment that mentions an arrow is not a write", () => {
   assert.equal(bash(root, "git log # see a>b").status, 0);
   assert.equal(bash(root, "# a -> b\necho x > src/a.ts").status, 2, "a write on the next line is still checked");
 });
+
+test("a # in syntax the parser does not model is not a comment: the write after it is still gated", () => {
+  const root = project({ intent: INTENT_OK });
+  assert.equal(bash(root, '[[ "$l" =~ ^($|#) ]] && echo x > src/a.ts').status, 2);
+  assert.equal(bash(root, "echo x >&2\\\n#; echo y > src/a.ts").status, 2);
+});
 test("a symlinked project root is still gated", () => {
   const root = project({ intent: INTENT_OK });
   const link = path.join(mkdtempSync(path.join(tmpdir(), "plan-gate-link-")), "p");

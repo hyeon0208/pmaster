@@ -82,3 +82,13 @@ test("a moved test file is compared under its new path, not as a deletion", () =
   write(dir, moved, S.kotlin.oneThen);
   assert.equal(verify(dir).status, 1);
 });
+
+test("a moved test file with a Korean path is compared under its new path, not as a deletion (git -z)", () => {
+  const from = KT.replace("com/example/", "com/example/기능/");
+  const dir = tempProject({ [from]: S.kotlin.twoThens });
+  const moved = KT.replace("com/example/", "com/example/주문/");
+  write(dir, moved, S.kotlin.twoThens);
+  rmSync(path.join(dir, from));
+  commit(dir, {}, "move");
+  assert.equal(verify(dir).status, 0);
+});

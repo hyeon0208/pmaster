@@ -42,7 +42,7 @@ export function targets(input, ctx) {
   if (input.tool_name !== "Bash") return [];
   const out = [];
   let cwd = ctx.cwd;
-  for (const seg of parse(ti.command ?? "")) {
+  for (const seg of parse(ti.command ?? "", { comments: true })) {
     const [first, second] = seg.words;
     if ((first === "cd" || first === "pushd") && second && !second.startsWith("-")) {
       const to = word(second, ctx, cwd);
