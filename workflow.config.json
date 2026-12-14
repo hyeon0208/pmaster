@@ -2,34 +2,9 @@
   "$schema": "./workflow.schema.json",
   "maxIterations": 3,
   "maxSameFailure": 3,
-  "git": {
-    "mode": "custom",
-    "mergeInto": "main",
-    "needPR": true,
-    "autoCommit": true,
-    "autoPush": true,
-    "autoMerge": true
-  },
+  "git": { "mode": "custom", "mergeInto": "main", "needPR": true, "autoCommit": true, "autoPush": true, "autoMerge": true },
   "design": "ai",
   "docsLanguage": "ko",
-  "selfCorrect": {
-    "threshold": 2,
-    "userThreshold": 1,
-    "autoApply": true
-  },
-  "crossReview": {
-    "enabled": true,
-    "reviewers": [
-      {
-        "name": "gemini",
-        "provider": "gemini",
-        "model": "gemini-3.8-flash"
-      },
-      {
-        "name": "openrouter",
-        "provider": "openrouter",
-        "model": "nvidia/nemotron-3-ultra-550b-a55b:free"
-      }
-    ]
-  }
+  "selfCorrect": { "threshold": 2, "userThreshold": 1, "autoApply": true },
+  "crossReview": { "enabled": false, "reviewers": [] }
 }
