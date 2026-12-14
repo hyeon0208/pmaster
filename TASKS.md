@@ -22,6 +22,8 @@
 - [ ] T-004 [design] Pencil 화면과 Implementation Notes 작성 -> depends: T-001 -> verify: 관련 Pen 화면 검토 -> commit: feat: Pencil 화면 작성
 - [ ] T-005 인프라 공급자와 배포 방식 승인 -> depends: T-001 -> verify: `PLAN.md` 승인 -> commit: feat: 인프라 배포 방식 승인
 - [ ] T-000 [docs][backend] 템플릿 초기화·플랫폼 검토·Spring 프로필 지침 개편 -> verify: `cd backend && ./gradlew test --no-daemon` -> commit: feat: 템플릿 초기화 지침 개편
+- [ ] T-006 [scripts] 리뷰 하나로 묶기: pmx-review를 기획 승인 전·구현 뒤에 쓰고, 검토자 1~5명(작업 크기·사람 지정), 키 없거나 실패하면 Claude 하위 에이전트로 대신, "백지에서 다시" 관점, 기획 단계 지적은 따져 묻기 질문 묶음으로 -> feature: review-unify -> files: .claude/skills/pmx-review/, .claude/skills/pmx-plan/, .claude/skills/pmx-run/, scripts/lib/cross-review.mjs, scripts/lib/review/, workflow.schema.json, docs/how-it-works.md, docs/how-it-works.ko.md, docs/how-it-works.zh.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: one pmx-review for plans and code, Claude fallback, fresh-start view
+- [ ] T-007 [scripts] 기록 정리와 문서 가이드: 검사 증거 최근 5개+마지막 통과·30일, 해결된 실수 90일, 읽은 문서·반복 횟수 파일 없애기, 상태 파일 원자적 쓰기, docs/documents 가이드 3개 언어 -> feature: records-cleanup -> files: scripts/lib/verify/, scripts/lib/docs-guard.mjs, scripts/lib/mistakes.mjs, scripts/lib/stop-hook.mjs, docs/documents.md, docs/documents.ko.md, docs/documents.zh.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: prune evidence and old mistakes, drop two state files, documents guide
 
 ## In Progress
 
