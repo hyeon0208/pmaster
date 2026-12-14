@@ -322,3 +322,77 @@ test("watch shows each step in plain words and ends with how the run ended", asy
   assert.match(out[4], /끝: done · 보고서 .*issues\/3/);
   assert.equal(formatEvent({ event: "cleanup-problem" }), null);
 });
+
+// ---- PR #23 review (2026-12-15): reproductions first ----
+
+test("review 1: the runner cannot be started by the AI from any folder or form", () => {
+  const { dir } = repo();
+  writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify({ git: { autoMerge: true } }));
+  const autoDir = path.join(dir, "scripts", "lib", "auto");
+  mkdirSync(autoDir, { recursive: true });
+  const run = (command, cwd) => spawnSync("node", [path.join(import.meta.dirname, "..", "lib", "guard.mjs")], {
+    input: JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd }),
+    encoding: "utf8",
+    env: { ...process.env, CLAUDE_PROJECT_DIR: dir, PMX_AUTO_RUN: "" },
+  }).status;
+  for (const [c, cwd] of [["PMX_AUTO_RUNNER=1 node main.mjs resume", autoDir], ["cd scripts/lib/auto && PMX_AUTO_RUNNER=1 node main.mjs resume", dir], ["node ./main.mjs run", autoDir], ["env PMX_AUTO_RUNNER=1 node lib/auto/main.mjs resume", path.join(dir, "scripts")]]) {
+    assert.equal(run(c, cwd), 2, c);
+  }
+});
+
+test("review 1: resume needs a person's /pmx-auto resume after the run ended, and autoMerge still on", async () => {
+  const { resumeAllowed } = await import("../lib/auto/main.mjs");
+  const run = { id: "r1", endedAt: "2026-12-15T01:00:00Z", autoMerge: true };
+  const approval = { by: "person", runId: "r1" };
+  assert.match(resumeAllowed({ run, approval, autoMergeNow: true }) ?? "", /resume/, "no person's resume request");
+  const asked = { ...approval, resumedBy: "person", resumedAt: "2026-12-15T02:00:00Z" };
+  assert.equal(resumeAllowed({ run, approval: asked, autoMergeNow: true }), null);
+  assert.match(resumeAllowed({ run, approval: asked, autoMergeNow: false }) ?? "", /autoMerge/, "a person turned it off");
+  assert.match(resumeAllowed({ run: { ...run, resumeUsed: asked.resumedAt }, approval: asked, autoMergeNow: true }) ?? "", /used/, "one request, one resume");
+  assert.match(resumeAllowed({ run: { ...run, endedAt: "2026-12-15T03:00:00Z" }, approval: asked, autoMergeNow: true }) ?? "", /resume/, "a request before the run ended does not count");
+});
+
+test("review 2: no criteria approved for the task means no merge; criteria are those of the first branch commit", async () => {
+  assert.match(gateReasons({ ...good(), acceptanceApproved: {} }).join(" "), /no acceptance criteria/);
+  assert.match(gateReasons({ ...good(), acceptanceApproved: { "a.json": { items: [] } }, acceptanceNow: { "a.json": { items: [] } } }).join(" "), /no acceptance criteria/);
+  const { approvedCriteria } = await import("../lib/auto/main.mjs");
+  assert.deepEqual(approvedCriteria({ approved: null, now: null }), {});
+  assert.deepEqual(approvedCriteria({ approved: { f: { items: [{ id: "a" }] } }, now: { f: { items: [{ id: "b" }] } } }), { f: { items: [{ id: "a" }] } });
+});
+
+test("review 3: every enabled cross-review model (up to 4) reviews, plus at least one Claude, at most 5", () => {
+  const ext = [{ name: "a" }, { name: "b" }, { name: "c" }, { name: "d" }];
+  const seats = lineup({ need: 3, external: ext });
+  assert.equal(seats.filter((s) => s.kind === "external").length, 4);
+  assert.equal(seats.filter((s) => s.kind === "claude").length, 1);
+  assert.equal(seats.find((s) => s.kind === "claude").perspective, "bugs");
+  const five = lineup({ need: 5, external: ext });
+  assert.equal(five.length, 5);
+  assert.equal(lineup({ need: 3, external: [{ name: "a" }] }).length, 3);
+});
+
+test("review 5: run permission is shown as not checked, never as a pass", async () => {
+  const { readiness, readinessText } = await import("../lib/auto/main.mjs");
+  const { dir, g } = repo();
+  writeFileSync(path.join(dir, "a.txt"), "a");
+  g("add", "-A");
+  g("commit", "-qm", "i");
+  const items = readiness(dir, { platform: "linux" });
+  const perm = items.find((i) => i.name === "실행 권한");
+  assert.notEqual(perm.ok, true);
+  assert.match(readinessText(items), /\? 실행 권한/);
+});
+
+test("review 6: leader, reviewer and decide sessions get no GitHub login", async () => {
+  const { sessionEnv } = await import("../lib/auto/claude.mjs");
+  const env = sessionEnv({ GH_TOKEN: "x", GITHUB_TOKEN: "y", GH_ENTERPRISE_TOKEN: "z", PATH: "/bin" }, { PMX_AUTO_RUN: "r1" });
+  for (const k of ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN"]) assert.equal(env[k], undefined, k);
+  assert.ok(env.GH_CONFIG_DIR && env.GH_CONFIG_DIR !== process.env.GH_CONFIG_DIR, "an empty gh config folder");
+  assert.equal(env.PMX_AUTO_RUN, "r1");
+});
+
+test("review 4: prepare prints the overnight estimate for the start screen", async () => {
+  const { overnightEstimate } = await import("../lib/auto/main.mjs");
+  assert.match(overnightEstimate([]), /하룻밤 예상 4~8개 \(추정\)/);
+  assert.match(overnightEstimate([{ minutes: 60 }, { minutes: 120 }]), /하룻밤 예상 약 5개 \(지난 작업 평균 90분\)/);
+});
