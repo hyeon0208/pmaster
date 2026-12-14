@@ -4,12 +4,19 @@
 // - verify not VERIFIED: block with the failures, up to maxIterations (workflow.config.json) blocks in a row.
 // - After that: allow, and record the stop and its cause in the feature's progress.md (escape hatch).
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { featureState } from "./task-state.mjs";
 import { inProgress, readTasks } from "./verify/tasks.mjs";
 
 const root = process.env.CLAUDE_PROJECT_DIR ?? path.join(import.meta.dirname, "..", "..");
+// autonomous-work: a leader session runs both the project's hooks and the copy frozen at the start (stage-1 test T8).
+// Only the frozen copy judges, so the stop is not counted twice; it calls its own verify, not the worktree's.
+const autoHome = process.env.PMX_AUTO_HOME || path.join(os.homedir(), ".pmaster", "auto");
+const real = (p) => { try { return realpathSync(p); } catch { return p; } };
+const frozen = real(import.meta.dirname).startsWith(`${real(autoHome)}${path.sep}`);
+if (process.env.PMX_AUTO_RUN && !frozen) process.exit(0);
 let input = {};
 try {
   input = JSON.parse(readFileSync(0, "utf8") || "{}");
@@ -56,7 +63,8 @@ try {
 // A stop that was not caused by this hook, or a new session, starts the count again.
 if (!input.stop_hook_active || state.session !== input.session_id) state = { session: input.session_id ?? null, blocks: 0 };
 
-const args = [path.join(root, "scripts", "verify"), ...(sub ? ["--root", sub] : []), ...(feature ? ["--feature", feature] : [])];
+// --root is relative to root (the cwd below): a frozen copy's verify would otherwise judge its own folder.
+const args = [path.join(import.meta.dirname, "..", "verify"), "--root", sub || ".", ...(feature ? ["--feature", feature] : [])];
 const r = spawnSync("bash", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 const report = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
 const verdict = report.match(/^verify: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)/m)?.[1] ?? `exit ${r.status}`;

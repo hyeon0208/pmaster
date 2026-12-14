@@ -42,6 +42,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/scripts/lib/auto/hook.mjs\"",
+            "timeout": 30
+          }
+        ]
       }
     ],
     "Stop": [
@@ -64,6 +74,15 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/scripts/lib/auto/hook.mjs\"",
+            "timeout": 30
+          }
+        ]
       }
     ],
     "SessionStart": [
@@ -82,6 +101,15 @@
             "type": "command",
             "command": "node \"${CLAUDE_PROJECT_DIR}/scripts/lib/docs-guard.mjs\"",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PROJECT_DIR}/scripts/lib/auto/hook.mjs\"",
+            "timeout": 30
           }
         ]
       }
