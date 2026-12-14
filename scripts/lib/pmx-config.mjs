@@ -127,9 +127,33 @@ export async function crossReviewSetup(root, { input = process.stdin, output = p
   }
 }
 
-const USAGE = "usage: scripts/pmx-config cross-review   (in a terminal)";
+const USAGE = "usage: scripts/pmx-config cross-review | auto [on|off]   (in a terminal)";
+
+// autonomous-work: git.autoMerge on or off. A person runs it; the AI cannot (the guard protects workflow.config.json).
+export function setAutoMerge(root, on) {
+  const file = path.join(root, "workflow.config.json");
+  const cfg = JSON.parse(readFileSync(file, "utf8"));
+  cfg.git = { ...(cfg.git ?? {}), autoMerge: on };
+  writeFileSync(file, `${JSON.stringify(cfg, null, 2)}\n`);
+}
+
+export const AUTO_INTRO = [
+  "자율 작업(/pmx-auto): 자기 전에 범위를 정해 시작하면, AI가 작업을 하나씩 만들고 검토자 3~5명의 검토를 거쳐 main에 머지합니다.",
+  "머지까지만 하고 배포는 하지 않습니다. 켜 두어도 매번 사람이 /pmx-auto를 치고 [시작]을 골라야 돕니다.",
+  "자율 작업의 Claude 세션은 자동 모드(--permission-mode auto)로 돌아 밤에 묻지 않습니다. main은 guard와 GitHub 규칙(PR 필수, 필수 CI)이 지킵니다.",
+];
 
 async function main(argv) {
+  if (argv[0] === "auto" && argv.length <= 2 && [undefined, "on", "off"].includes(argv[1])) {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) { console.error("pmx-config: run it yourself in a terminal. Nothing was changed."); return 2; }
+    const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
+    const root = top.status === 0 ? top.stdout.trim() : process.cwd();
+    const on = argv[1] !== "off";
+    if (on) for (const l of AUTO_INTRO) console.log(l);
+    setAutoMerge(root, on);
+    console.log(`\ngit.autoMerge ${on ? "켜짐" : "꺼짐"}. workflow.config.json에 저장했습니다 (커밋해 주세요).${on ? " 준비 확인: scripts/pmx-auto check" : ""}`);
+    return 0;
+  }
   if (argv[0] !== "cross-review" || argv.length > 1) { console.error(USAGE); return 2; }
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     console.error("pmx-config: run it yourself in a terminal (API keys are typed there, never in a conversation). Nothing was changed.");

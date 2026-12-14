@@ -1,0 +1,901 @@
+#!/usr/bin/env node
+// scripts/pmx-auto: autonomous work (docs: intent autonomous-work).
+//   check [--json]                 readiness before the start screen (what the AI checked, what a person must do)
+//   prepare --tasks <file>         the skill hands over the task list for the start screen (needs a typed /pmx-auto)
+//   status | stop                  same as /pmx-auto status | stop
+//   decision --id <id> --verdict reject --reason <text>   the leader disputes a finding (reviewers decide in the next round)
+//   run | resume                   the runner (started by the hook after [시작]; refuses without a person's approval)
+// The runner, not a Claude session, pushes, opens pull requests and merges. Every Claude session it starts runs with
+// the hooks frozen at the start (--settings, stage-1 test T8) and PMX_AUTO_RUN set.
+import { spawn, spawnSync } from "node:child_process";
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statfsSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { parseArgs } from "node:util";
+import { gitConfig } from "../git-config.mjs";
+import { isProtectedRel } from "../guard.mjs";
+import { callReviewer, enabled as crossEnabled, loadKeys, readConfig as readCrossConfig, secretProblem } from "../cross-review.mjs";
+import { exactRevertOf } from "../verify/git.mjs";
+import { runClaude, runWithLimits } from "./claude.mjs";
+import { publish } from "./report.mjs";
+import { watch } from "./watch.mjs";
+import { freeze, hashDir } from "./freeze.mjs";
+import { gateReasons, hasCriteria, MIN_REVIEWERS, openCriticals, SAFETY_REVIEWERS, safetyFiles } from "./gate.mjs";
+import { statusText } from "./hook.mjs";
+import { lineup, reviewCommit, storedReviews } from "./review.mjs";
+import { appendLine, isStopped, paths, pidAlive, readJson, readLines, repoKey, setStop, stateDir, writeJson } from "./state.mjs";
+
+export const TASK_HOURS = 4;
+const POLL_MS = Number(process.env.PMX_AUTO_POLL_MS || 15_000);
+
+const sh = (cmd, args, opts = {}) => {
+  const r = spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, ...opts });
+  return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim(), code: r.status };
+};
+const git = (cwd, ...args) => sh("git", args, { cwd });
+const gh = (cwd, ...args) => sh("gh", args, { cwd });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const readCfg = (root) => readJson(path.join(root, "workflow.config.json"), {});
+
+// ---------- readiness (intent 1-3, "자기 전 준비") ----------
+
+export function readiness(root, { platform = process.platform } = {}) {
+  const items = [];
+  const add = (name, ok, fix, who = "ai") => items.push({ name, ok, fix, who });
+  const cfg = readCfg(root);
+  add("자동 머지 설정", gitConfig(cfg).autoMerge, "터미널에서 scripts/pmx-config auto 를 실행해 켜 주세요");
+  add("커밋하지 않은 작업", !git(root, "status", "--porcelain").out, "커밋하지 않은 변경을 커밋하거나 치워 주세요");
+  const auth = sh("gh", ["auth", "status"]);
+  add("GitHub 로그인", auth.ok, "gh auth login 을 실행해 주세요");
+  add("GitHub workflow 권한", /workflow/.test(auth.out + auth.err), "gh auth refresh -h github.com -s workflow 를 실행해 주세요 (CI 파일을 고치는 push에 필요)");
+  const repo = gh(root, "repo", "view", "--json", "nameWithOwner,defaultBranchRef");
+  const info = repo.ok ? JSON.parse(repo.out) : null;
+  add("GitHub 저장소", Boolean(info), "origin이 GitHub 저장소인지 확인해 주세요");
+  if (info) {
+    const branch = info.defaultBranchRef?.name ?? "main";
+    const rules = gh(root, "api", `repos/${info.nameWithOwner}/rules/branches/${branch}`);
+    const list = rules.ok ? JSON.parse(rules.out) : [];
+    const rs = { pr: list.find((x) => x.type === "pull_request"), checks: list.find((x) => x.type === "required_status_checks") };
+    // Classic branch protection (what pmx-init --github sets) is not in the rules API.
+    const classic = gh(root, "api", `repos/${info.nameWithOwner}/branches/${branch}/protection`);
+    const cp = classic.ok ? JSON.parse(classic.out) : {};
+    const hasPr = Boolean(rs.pr || cp.required_pull_request_reviews);
+    const nChecks = (rs.checks?.parameters?.required_status_checks?.length ?? 0) + (cp.required_status_checks?.contexts?.length ?? 0) + (cp.required_status_checks?.checks?.length ?? 0);
+    const approvals = Math.max(rs.pr?.parameters?.required_approving_review_count ?? 0, cp.required_pull_request_reviews?.required_approving_review_count ?? 0);
+    add("main 보호 (PR 필수)", hasPr, `GitHub 저장소 설정에서 ${branch}에 "PR 필수" 규칙을 만들어 주세요`);
+    add("필수 CI 검사", nChecks > 0, `${branch} 규칙에 필수 CI 검사를 넣어 주세요`);
+    add("사람의 PR 승인이 필수가 아님", approvals === 0, "AI는 자기 PR을 승인할 수 없습니다. 필수 승인 수를 0으로 바꿔 주세요");
+    const deploys = gh(root, "api", `repos/${info.nameWithOwner}/deployments`, "--jq", "length");
+    const envs = gh(root, "api", `repos/${info.nameWithOwner}/environments`, "--jq", ".total_count");
+    add("머지하면 자동 배포되지 않음", deploys.out === "0" && (envs.out === "0" || !envs.ok), "배포 기록이나 environment가 있습니다. 머지가 배포로 이어지면 자율 작업을 시작하지 않습니다", "person");
+  }
+  const workflows = existsSync(path.join(root, ".github", "workflows"));
+  add("CI", workflows, ".github/workflows 에 CI가 있어야 합니다");
+  try {
+    const s = statfsSync(root);
+    const free = (s.bavail * s.bsize) / 1e9;
+    add("저장 공간", free >= 10, `${free.toFixed(0)}GB 남음 → 10GB 이상 비워 주세요`);
+  } catch {
+    add("저장 공간", false, "남은 공간을 확인하지 못했습니다");
+  }
+  if (platform === "darwin") {
+    const batt = sh("pmset", ["-g", "batt"]);
+    const laptop = /InternalBattery/.test(batt.out);
+    if (laptop) add("전원", /AC Power/.test(batt.out), "충전기를 꽂아 주세요");
+    if (laptop) add("노트북 덮개", null, "덮개를 열어 두세요. 닫으면 잠자기로 들어가 멈춥니다. 화면은 꺼져도 됩니다", "person");
+    add("잠자기 막기", existsSync("/usr/bin/caffeinate"), "잠자기를 막을 수 없습니다. 컴퓨터 설정에서 잠자기를 직접 꺼 주세요");
+  } else if (platform === "win32") {
+    add("잠자기 막기", null, "Windows에서는 아직 확인하지 못했습니다. 컴퓨터 설정에서 잠자기를 직접 꺼 주세요", "person");
+  }
+  add("밤사이 자동 업데이트·다시 시작", null, "밤사이 컴퓨터가 다시 시작되지 않게 자동 업데이트를 꺼 주세요", "person");
+  // Not checked ahead (it would cost a Claude call): auto mode refuses some commands on its own, and a refused step
+  // shows up in the log and the report. Shown as "?", never as a pass.
+  add("실행 권한", null, "확인 못 함: 자동 모드(--permission-mode auto)로 돌며 묻지 않습니다. 막힌 명령은 보고서에 적습니다", "unchecked");
+  return items;
+}
+
+// "하룻밤 예상 N개" for the start screen: 8 working hours over the average minutes of earlier merged tasks of this
+// repository, or the intent's guess when there are none yet.
+export function overnightEstimate(past) {
+  const m = past.map((t) => t.minutes).filter((x) => x > 0);
+  if (!m.length) return "하룻밤 예상 4~8개 (추정)";
+  const avg = Math.round(m.reduce((a, b) => a + b, 0) / m.length);
+  return `하룻밤 예상 약 ${Math.max(1, Math.floor((8 * 60) / avg))}개 (지난 작업 평균 ${avg}분)`;
+}
+
+function pastTaskMinutes(dir) {
+  const runsDir = path.join(dir, "runs");
+  if (!existsSync(runsDir)) return [];
+  return readdirSync(runsDir).flatMap((id) => {
+    const ev = readLines(path.join(runsDir, id, "log.jsonl"));
+    return ev.filter((e) => e.event === "merged").map((e) => {
+      const start = ev.find((x) => x.task === e.task && (x.event === "step" || x.event === "leader-tool"));
+      return { minutes: start ? (Date.parse(e.at) - Date.parse(start.at)) / 60_000 : 0 };
+    });
+  });
+}
+
+export function readinessText(items) {
+  const mark = (i) => (i.ok === true ? "✓" : i.ok === false ? "✗" : "□");
+  const auto = [...items.filter((i) => i.ok !== null).map((i) => `${mark(i)} ${i.name}${i.ok ? "" : ` → ${i.fix}`}`), ...items.filter((i) => i.who === "unchecked").map((i) => `? ${i.name} → ${i.fix}`)];
+  const human = items.filter((i) => i.ok === null && i.who === "person").map((i) => `□ ${i.fix}`);
+  return [...auto, "", "직접 확인해 주세요", ...human].join("\n");
+}
+
+// ---------- runner ----------
+
+const runId = () => new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "").replace("T", "-");
+
+function sleepGuard(platform = process.platform) {
+  if (platform === "darwin") return spawn("caffeinate", ["-i", "-s", "-w", String(process.pid)], { stdio: "ignore", detached: false });
+  if (platform === "win32") {
+    // Untested (stage 1): keeps the system awake while this PowerShell lives; it is killed when the run ends.
+    const ps = "Add-Type -Namespace W -Name P -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint f);'; while ($true) { [W.P]::SetThreadExecutionState(0x80000001) | Out-Null; Start-Sleep 30 }";
+    return spawn("powershell", ["-NoProfile", "-Command", ps], { stdio: "ignore" });
+  }
+  return null;
+}
+
+// CI state of one commit: success | failure | pending | none.
+export function ciState(checkRuns, statuses = []) {
+  const all = [...checkRuns.map((c) => ({ done: c.status === "completed", good: ["success", "skipped", "neutral"].includes(c.conclusion) })), ...statuses.map((s) => ({ done: s.state !== "pending", good: s.state === "success" }))];
+  if (!all.length) return "none";
+  if (all.some((x) => !x.done)) return "pending";
+  return all.every((x) => x.good) ? "success" : "failure";
+}
+
+async function waitCi(root, repo, sha, { timeoutMs = 90 * 60_000, emptyGraceMs = 3 * 60_000, shouldStop = () => false } = {}) {
+  const start = Date.now();
+  const list = (out) => out.split("\n").filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+  for (;;) {
+    if (shouldStop()) return "stopped";
+    const runs = gh(root, "api", "--paginate", `repos/${repo}/commits/${sha}/check-runs?per_page=100`, "--jq", ".check_runs[] | tojson");
+    const st = gh(root, "api", "--paginate", `repos/${repo}/commits/${sha}/status?per_page=100`, "--jq", ".statuses[] | tojson");
+    const state = ciState(runs.ok ? list(runs.out) : [], st.ok ? list(st.out) : []);
+    if (state === "success" || state === "failure") return state;
+    if (state === "none" && Date.now() - start > emptyGraceMs) return "none";
+    if (Date.now() - start > timeoutMs) return "timeout";
+    await sleep(POLL_MS);
+  }
+}
+
+const leaderPrompt = (task, run, branch) => [
+  "You are the leader of autonomous work (/pmx-auto) in this worktree. A person started it and is asleep: never ask the person anything and never wait for an approval.",
+  `Branch: ${branch} (from the latest origin/main). Task ${task.id}: ${task.title}${task.why ? ` (why: ${task.why})` : ""}.`,
+  ...(task.detail ? [`Details (do not copy security details into commit messages or public text):\n${task.detail}`] : []),
+  `The person's words when starting: "${run.words}".`,
+  "Do the task with .claude/skills/pmx-run/SKILL.md, with these autonomous rules replacing every step that asks or waits for a person:",
+  "- Decide yourself: behavior, screens, data, login policy, libraries, how to build it. Never alone: put the questions of this task in one file and run `scripts/pmx-auto decide --question <file>` (Bash timeout 600000 ms). It returns independent opinions from other reviewers (user, technical and risk views); then you decide.",
+  "- Record every decision in the feature's progress.md as `- <date> decision: <what was decided> — <why> (by 자율 작업)`, and its options in the plan files.",
+  "- Every approval line names autonomous work, never a person: `- <date> approved: intent and acceptance (<n> items) by 자율 작업`. A decision record (docs/adr) says `Status: accepted by 자율 작업 (not reviewed by a person)`.",
+  "- If TASKS.md already has a line for this task (same id or title), move that line to In Progress and keep its id. Do not add a second line for it.",
+  "- Order of reasons: the person's words, then product/PRODUCT.md and earlier decisions, then how the code already works, then the smaller and easier-to-undo choice.",
+  "- Commit on this branch (the criteria-and-failing-test commit first, then the implementation). Do not push, open pull requests or merge: the runner does that.",
+  "- Skip pmx-review, the judge agent and scripts/land: the runner's reviewers and merge gate replace them.",
+  "- Deploy, production database and payment keys are not available. Build what needs them as a test double that only turns on in development and tests and stops the app from starting in production, and write it in progress.md as 확인 못 함.",
+  "- Something needed for the goal but outside this task: if the goal cannot be met without it, run `scripts/pmx-auto add-task --title <title> --why <why>` (at most 3 in a run); otherwise write it in TASKS.md only.",
+  "Finish only when scripts/verify says VERIFIED and everything is committed. End your answer with two lines: `SUMMARY: <one plain sentence in the docsLanguage of workflow.config.json: what a user can do now>` and `DONE` (or `BLOCKED: <reason>`).",
+].join("\n");
+
+const fixPrompt = (round, head, reasons, findings) => [
+  `Round ${round} on commit ${head.slice(0, 12)} is not mergeable yet.`,
+  reasons.length ? `Merge gate:\n${reasons.map((r) => `- ${r}`).join("\n")}` : "",
+  findings.length ? `Review findings (critical ones block the merge until a reviewer agrees they are fixed or not a problem):\n${findings.map((f) => `- [${f.severity}] ${f.id} ${f.title}: ${f.detail}${f.file ? ` (${f.file}${f.line ? `:${f.line}` : ""})` : ""}`).join("\n")}` : "",
+  "Fix what is real and commit. If you are sure a finding is not a problem, run: scripts/pmx-auto decision --id <id> --verdict reject --reason \"<evidence>\" (the next reviewers decide; you cannot close a critical yourself). Minor findings you do not fix: write them in TASKS.md.",
+  "Do not loosen tests, acceptance criteria or checks to pass. Finish when scripts/verify says VERIFIED and everything is committed. Last line: DONE or BLOCKED: <reason>.",
+].filter(Boolean).join("\n\n");
+
+// Frozen checks on one commit, in a separate worktree whose check commands are the frozen ones (stage-1 T11).
+function frozenChecks(root, frozen, sha, dir, baseRef = "origin/main", verifyBase = baseRef) {
+  rmSync(dir, { recursive: true, force: true });
+  git(root, "worktree", "prune");
+  const add = git(root, "worktree", "add", "--detach", dir, sha);
+  if (!add.ok) return { verify: `could not check out ${sha}: ${add.err}`, audit: "not run" };
+  try {
+    // Facts about the commit itself, read in this clean checkout before the frozen commands go in.
+    const base = git(dir, "merge-base", baseRef, sha).out;
+    const revertOf = exactRevertOf(dir, base);
+    const pkg = path.join(dir, "package.json");
+    if (existsSync(pkg)) {
+      const p = JSON.parse(readFileSync(pkg, "utf8"));
+      const scripts = readJson(path.join(frozen, "package-scripts.json"), {});
+      // Frozen commands win; scripts the PR adds stay, so its new checks still run.
+      const merged = { ...(p.scripts ?? {}), ...scripts };
+      if (JSON.stringify(p.scripts ?? {}) !== JSON.stringify(merged)) writeFileSync(pkg, `${JSON.stringify({ ...p, scripts: merged }, null, 2)}\n`);
+    }
+    if (existsSync(path.join(frozen, "workflow.config.json"))) cpSync(path.join(frozen, "workflow.config.json"), path.join(dir, "workflow.config.json"));
+    if (git(dir, "status", "--porcelain").out) git(dir, "-c", "core.hooksPath=/dev/null", "-c", "user.name=pmx-auto", "-c", "user.email=pmx-auto@localhost", "commit", "-qam", "pmx-auto: frozen check commands");
+    sh("bash", [path.join(frozen, "scripts", "worktree-deps"), dir], { cwd: dir });
+    const v = sh("bash", [path.join(frozen, "scripts", "verify"), "--all", "--base", verifyBase, "--root", dir], { cwd: dir });
+    const a = sh("bash", [path.join(frozen, "scripts", "audit-run"), dir, "--base", baseRef], { cwd: dir });
+    const verdict = (v.out + v.err).match(/^verify: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)/m)?.[1] ?? `exit ${v.code}`;
+    return { verify: verdict, audit: a.code === 0 ? "PASS" : `FAIL (exit ${a.code})`, report: `${v.out}\n${a.out}`.slice(-4000), revertOf, testsRemoved: /fewer tests than the merge-base/.test(v.out) };
+  } finally {
+    git(root, "worktree", "remove", "--force", dir);
+  }
+}
+
+function acceptanceAt(cwd, ref) {
+  const files = git(cwd, "ls-tree", "-r", "--name-only", ref, "--", "product/features").out.split("\n").filter((f) => f.endsWith("/acceptance.json"));
+  return Object.fromEntries(files.map((f) => [f, (() => { try { return JSON.parse(git(cwd, "show", `${ref}:${f}`).out); } catch { return null; } })()]));
+}
+
+// Criteria as approved for this task: acceptance.json files the branch added or changed, as of the first branch commit
+// that touched them (the criteria-and-failing-test commit). Later edits show up as a difference.
+export const approvedCriteria = (acc) => acc?.approved ?? {};
+
+export function acceptanceFacts(cwd, base, head) {
+  const touched = git(cwd, "diff", "--name-only", `${base}...${head}`, "--", "product/features").out.split("\n").filter((f) => f.endsWith("/acceptance.json"));
+  if (!touched.length) return { approved: null, now: null };
+  const approved = {};
+  const now = acceptanceAt(cwd, head);
+  for (const f of touched) {
+    const first = git(cwd, "log", "--reverse", "--format=%H", `${base}..${head}`, "--", f).out.split("\n")[0];
+    try {
+      approved[f] = JSON.parse(git(cwd, "show", `${first}:${f}`).out);
+    } catch {
+      approved[f] = null;
+    }
+  }
+  return { approved, now: Object.fromEntries(touched.map((f) => [f, now[f] ?? null])) };
+}
+
+function autoMergeChanged(cwd, base, head) {
+  const read = (ref) => { try { return JSON.parse(git(cwd, "show", `${ref}:workflow.config.json`).out).git?.autoMerge ?? false; } catch { return false; } };
+  return read(base) !== read(head);
+}
+
+// Items an acceptance file already had on main, as they are at ref (looked up by id). Compared at base and at head, a
+// branch cannot loosen or drop an item approved for an earlier task.
+export function mainItems(cwd, base, files, ref) {
+  const items = (x) => (Array.isArray(x) ? x : x?.items ?? []);
+  const read = (r, f) => { try { return JSON.parse(git(cwd, "show", `${r}:${f}`).out); } catch { return null; } };
+  const out = {};
+  for (const f of files) {
+    const before = read(base, f);
+    if (!before) continue;
+    const at = items(read(ref, f));
+    out[`${f}#main`] = items(before).map((b) => at.find((c) => c.id === b.id) ?? null);
+  }
+  return out;
+}
+
+// What a merged task changed, for the report: files with line ranges, decisions and things not verified, read from
+// the squash commit (progress.md lines `decision: … (by 자율 작업)` and `확인 못 함`).
+export function taskFacts(root, commit) {
+  if (!commit) return {};
+  git(root, "fetch", "-q", "origin", "main");
+  const files = git(root, "diff", "--numstat", `${commit}^`, commit).out.split("\n").filter(Boolean).map((l) => {
+    const [added, removed, file] = l.split("\t");
+    const hunk = git(root, "diff", "-U0", `${commit}^`, commit, "--", file).out.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/m);
+    const from = hunk ? Number(hunk[1]) : null;
+    return { file, added: Number(added) || 0, removed: Number(removed) || 0, from, to: from ? from + Math.max(0, Number(hunk[2] ?? 1) - 1) : null };
+  });
+  const added = git(root, "diff", "-U0", `${commit}^`, commit, "--", "*progress.md").out.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).map((l) => l.slice(1));
+  const decisions = added.map((l) => l.match(/decision:\s*(.+?)(?:\s+—\s+(.+?))?\s*\(by 자율 작업\)/)).filter(Boolean).map((m) => ({ what: m[1], why: m[2] ?? "" }));
+  const unverified = added.filter((l) => /확인 못 함/.test(l)).map((l) => l.replace(/^-\s*/, "").trim());
+  return { files, decisions, unverified };
+}
+
+export const KEEP_RUNS = 10;
+// Removes all but the newest KEEP_RUNS run folders (names sort by time), never the current one.
+export function pruneRuns(runsDir, current, keep = KEEP_RUNS) {
+  if (!existsSync(runsDir)) return [];
+  const all = readdirSync(runsDir).filter((n) => /^\d{8}-\d{6}$/.test(n)).sort();
+  const gone = all.slice(0, Math.max(0, all.length - keep)).filter((n) => n !== current);
+  for (const n of gone) {
+    sh("chmod", ["-R", "u+w", path.join(runsDir, n)]);
+    rmSync(path.join(runsDir, n), { recursive: true, force: true });
+  }
+  return gone;
+}
+
+// A resume runs only for a person's `/pmx-auto resume` (the hook writes resumedBy/resumedAt) made after the run ended,
+// used once, and only while git.autoMerge is still on (a person may have turned it off).
+export function resumeAllowed({ run, approval, autoMergeNow }) {
+  if (approval?.by !== "person" || approval.runId !== run?.id) return "nothing to resume for this approval";
+  if (!autoMergeNow) return "git.autoMerge is off now; turn it on with scripts/pmx-config auto to resume";
+  if (approval.resumedBy !== "person" || !approval.resumedAt || (run.endedAt && Date.parse(approval.resumedAt) <= Date.parse(run.endedAt))) return "a person has to type /pmx-auto resume";
+  if (run.resumeUsed === approval.resumedAt) return "this resume request was already used; type /pmx-auto resume again";
+  return null;
+}
+
+class Runner {
+  constructor(root, mode) {
+    this.reviews = {};
+    this.root = root;
+    this.mode = mode;
+    this.dir = stateDir(root);
+    this.p = paths(this.dir);
+  }
+
+  log(event) {
+    appendLine(path.join(this.runDir, "log.jsonl"), { at: new Date().toISOString(), ...event });
+    console.log(`[pmx-auto] ${JSON.stringify(event)}`);
+  }
+
+  save() {
+    writeJson(this.p.run, this.run);
+  }
+
+  stopped() {
+    return isStopped(this.dir);
+  }
+
+  async start() {
+    const approval = readJson(this.p.approval);
+    if (approval?.by !== "person") throw new Error("no start approval from a person (/pmx-auto then [시작])");
+    let run = readJson(this.p.run);
+    if (run && pidAlive(run.pid) && run.pid !== process.pid) throw new Error(`a run is already going (pid ${run.pid})`);
+    if (this.mode === "run") {
+      if (approval.runId) throw new Error("this approval was already used; type /pmx-auto again");
+      run = { id: runId(), status: "running", words: approval.words, tasks: approval.tasks.map((t, i) => ({ id: t.id ?? `t${i + 1}`, title: t.title, why: t.why ?? "", depends: t.depends ?? [], status: "todo", shas: [] })), merged: [], startedAt: new Date().toISOString(), mainCi: null };
+      writeJson(this.p.approval, { ...approval, runId: run.id });
+    } else {
+      const why = resumeAllowed({ run, approval, autoMergeNow: gitConfig(readCfg(this.root)).autoMerge });
+      if (why) throw new Error(why);
+      run.resumeUsed = approval.resumedAt;
+      run.autoMerge = run.autoMerge && gitConfig(readCfg(this.root)).autoMerge;
+      run.status = "running";
+    }
+    run.pid = process.pid;
+    this.run = run;
+    this.runDir = this.p.runDir(run.id);
+    this.approval = readJson(this.p.approval);
+    const frozen = path.join(this.runDir, "frozen");
+    if (!run.frozenHash) {
+      run.frozenHash = freeze(this.root, frozen);
+      run.frozenDir = frozen;
+      run.autoMerge = gitConfig(readCfg(this.root)).autoMerge;
+    }
+    const repo = gh(this.root, "repo", "view", "--json", "nameWithOwner");
+    if (!repo.ok) throw new Error(`gh repo view failed: ${repo.err}`);
+    run.repo = JSON.parse(repo.out).nameWithOwner;
+    this.save();
+    this.log({ event: this.mode === "run" ? "start" : "resume", tasks: run.tasks.length });
+    const guard = sleepGuard();
+    try {
+      git(this.root, "fetch", "-q", "origin", "main");
+      run.startMain ??= git(this.root, "rev-parse", "origin/main").out;
+      this.report();
+      // Always checked again (also on resume): the last merge's CI may not have finished, or main may have been fixed.
+      run.mainCi = await waitCi(this.root, run.repo, git(this.root, "rev-parse", "origin/main").out, { shouldStop: () => this.stopped() });
+      await this.pass();
+      // Tasks held because they could not be fixed get one more try in a new session (intent 2).
+      if (!this.stopped()) {
+        for (const t of run.tasks.filter((x) => x.status === "held" && !x.retried && !/hours of work/.test(x.heldReason ?? ""))) {
+          Object.assign(t, { status: "todo", retried: true, sessionId: null, round: 0, startedAt: null, activeMs: 0, previousReason: t.heldReason });
+        }
+        for (const t of run.tasks.filter((x) => x.status === "skipped")) t.status = "todo";
+        await this.pass();
+      }
+      if (!this.stopped() && run.tasks.some((t) => t.status === "merged")) await this.finalCheck();
+      run.status = this.stopped() ? "stopped" : "done";
+      if (this.stopped()) run.stopReason = readFileSync(this.p.stop, "utf8").trim().replace(/^\S+ /, "");
+    } catch (e) {
+      run.status = "failed";
+      run.error = e.message;
+      this.log({ event: "error", message: e.message });
+    } finally {
+      guard?.kill();
+      run.pid = null;
+      run.endedAt = new Date().toISOString();
+      this.save();
+      this.report();
+      this.save();
+      if (run.status === "done") this.cleanup();
+    }
+  }
+
+  // One pass over the task list in order; tasks added during the run (add-task) are picked up as they come.
+  async pass() {
+    const run = this.run;
+    for (let i = 0; this.takeAdded(), i < run.tasks.length; i++) {
+      const task = run.tasks[i];
+      if (this.stopped()) return;
+      if (["merged", "held", "skipped"].includes(task.status)) continue;
+      if (run.mainCi !== "success") {
+        setStop(this.dir, `main CI is ${run.mainCi}`);
+        this.log({ event: "stop", reason: `main CI is ${run.mainCi}` });
+        return;
+      }
+      const blocked = (task.depends ?? []).filter((d) => run.tasks.some((t) => t.id === d && t.status !== "merged"));
+      if (blocked.length) {
+        task.status = "skipped";
+        task.heldReason = `먼저 끝나야 하는 작업이 머지되지 않음: ${blocked.join(", ")}`;
+        this.save();
+        continue;
+      }
+      await this.task(task);
+      this.report();
+      // Three holds in a row for the same reason (login expired, CI down) stop the whole run (intent 5).
+      if (task.status === "held") {
+        const key = String(task.heldReason ?? "").replace(/[0-9a-f]{7,}|\d+/g, "#").slice(0, 80);
+        run.holdStreak = run.holdStreak?.key === key ? { key, n: run.holdStreak.n + 1 } : { key, n: 1 };
+        if (run.holdStreak.n >= 3) {
+          setStop(this.dir, `3 tasks in a row held for the same reason: ${task.heldReason}`);
+          this.save();
+          return;
+        }
+      } else if (task.status === "merged") run.holdStreak = null;
+      this.save();
+    }
+  }
+
+  // Tasks the leader added with `scripts/pmx-auto add-task` (at most 3 a run, written outside run.json).
+  takeAdded() {
+    for (const a of readLines(path.join(this.runDir, "added.jsonl"))) {
+      if (this.run.tasks.some((t) => t.id === a.id)) continue;
+      if (this.run.tasks.filter((t) => t.added).length >= 3) break;
+      this.run.tasks.push({ id: a.id, title: a.title, why: a.why, depends: [], status: "todo", shas: [], added: true, addedBy: a.task });
+      this.log({ event: "task-added", id: a.id, by: a.task });
+    }
+  }
+
+  report() {
+    try {
+      const vis = gh(this.root, "repo", "view", "--json", "visibility", "--jq", ".visibility");
+      const r = publish(this.root, this.run, { repo: this.run.repo, publicRepo: vis.out !== "PRIVATE", final: this.run.final ?? null });
+      if (r.problem) this.log({ event: "report-problem", problem: r.problem });
+      this.save();
+    } catch (e) {
+      this.log({ event: "report-problem", problem: e.message });
+    }
+  }
+
+  // Final check (intent 5): the whole change since the start, reviewed together, all checks again. A critical finding
+  // becomes one fix task merged the same way; if that does not settle it, the report says so at the top.
+  async finalCheck(again = false) {
+    const run = this.run;
+    git(this.root, "fetch", "-q", "origin", "main");
+    const head = git(this.root, "rev-parse", "origin/main").out;
+    // verify against main itself: every check and acceptance item runs, but not the red check, which each pull request
+    // already passed on its branch (a squash merge puts the criteria and the implementation in one commit, so red
+    // cannot be judged across merges; live test 2026-12-14). audit-run still compares with the start of the run.
+    const checks = frozenChecks(this.root, run.frozenDir, head, this.workDir("judge"), run.startMain, head);
+    const diff = git(this.root, "diff", `${run.startMain}...${head}`).out.slice(0, 400_000);
+    const ctx = {
+      runDir: path.join(this.runDir, "final"), runId: run.id, root: this.root, sha: head, round: again ? 2 : 1, settings: path.join(run.frozenDir, "settings.json"),
+      words: run.words, acceptance: null, diff, open: [], decisions: "",
+      worktreeAt: (sha, seat) => {
+        const d = this.workDir("final", seat);
+        if (!existsSync(d)) {
+          git(this.root, "worktree", "add", "--detach", d, sha);
+          sh("bash", [path.join(run.frozenDir, "scripts", "worktree-deps"), d], { cwd: d });
+        }
+        return d;
+      },
+    };
+    const seats = [{ id: "together-1", perspective: "together", kind: "claude" }, { id: "goal-2", perspective: "goal", kind: "claude" }, { id: "security-3", perspective: "security", kind: "claude" }];
+    const results = await reviewCommit(ctx, seats);
+    for (const x of seats) git(this.root, "worktree", "remove", "--force", this.workDir("final", x.id));
+    const ok = results.filter((x) => x.ok);
+    const criticals = ok.flatMap((x) => (x.findings ?? []).filter((f) => f.severity === "critical"));
+    run.final = { head, verify: checks.verify, ci: run.mainCi, reviewers: ok.length, criticals: criticals.length, failed: null };
+    this.log({ event: "final-check", head, verify: checks.verify, reviewers: ok.length, criticals: criticals.length });
+    if (ok.length < 3) {
+      run.final.failed = `최종 점검 검토자가 ${ok.length}명만 답함 (3명 필요). 함께 동작하는지 확인하지 못했습니다`;
+      return this.save();
+    }
+    // Security findings are described only in the local report and the fix session, never in public text (PR, issue).
+    const pub = (f) => (f.perspective === "security" ? "보안 문제 (내 컴퓨터 보고서에)" : f.title);
+    const withPerspective = ok.flatMap((x) => (x.findings ?? []).filter((f) => f.severity === "critical").map((f) => ({ ...f, perspective: x.perspective })));
+    run.final.secret = withPerspective.filter((f) => f.perspective === "security").map((f) => `${f.title}: ${f.detail}`);
+    const problems = [...(checks.verify === "VERIFIED" ? [] : [`전체 검사 ${checks.verify}`]), ...withPerspective.map(pub)];
+    if (!problems.length) return this.save();
+    if (again || this.stopped() || run.tasks.some((t) => t.id === "FINAL-FIX")) {
+      run.final.failed = problems.join("; ");
+      return this.save();
+    }
+    const fix = { id: "FINAL-FIX", title: "최종 점검에서 나온 문제 고치기", why: `작업들을 함께 검토하니 문제가 나왔다: ${problems.join(" / ")}`, detail: withPerspective.map((f) => `- ${f.title}: ${f.detail}${f.file ? ` (${f.file})` : ""}`).join("\n"), depends: [], status: "todo", shas: [], added: true, addedBy: "final-check" };
+    run.tasks.push(fix);
+    this.save();
+    await this.task(fix);
+    this.report();
+    if (fix.status !== "merged") {
+      run.final.failed = `${problems.join("; ")} (고치는 작업도 보류됨: ${fix.heldReason})`;
+      return this.save();
+    }
+    return this.finalCheck(true);
+  }
+
+  // A finished run keeps only its report, log and review records; the frozen copy and worktrees go. Only the 10 most
+  // recent runs of a repository are kept (user decision 2026-12-14). Stopped or failed runs stay until the next start.
+  cleanup() {
+    const step = (fn) => { try { fn(); } catch (e) { this.log({ event: "cleanup-problem", problem: e.message }); } };
+    for (const dir of [this.workDir(), this.run.frozenDir]) {
+      step(() => {
+        if (!dir || !existsSync(dir)) return;
+        sh("chmod", ["-R", "u+w", dir]);
+        rmSync(dir, { recursive: true, force: true });
+      });
+    }
+    step(() => git(this.root, "worktree", "prune"));
+    step(() => pruneRuns(path.join(this.dir, "runs"), this.run.id));
+  }
+
+  // Worktrees live outside the protected state folder, or the guard would block every edit in them.
+  workDir(...parts) {
+    return path.join(process.env.PMX_AUTO_WORK || path.join(os.homedir(), ".pmaster", "auto-work"), repoKey(this.root), this.run.id, ...parts);
+  }
+
+  async leader(task, cwd, prompt) {
+    let last = 0;
+    let buf = "";
+    const onData = (d) => {
+      buf += d;
+      const lines = buf.split("\n");
+      buf = lines.pop();
+      for (const line of lines) {
+        let l;
+        try { l = JSON.parse(line); } catch { continue; }
+        if (l.type !== "assistant" || l.parent_tool_use_id) continue;
+        for (const c of l.message?.content ?? []) {
+          if (c.type !== "tool_use" || Date.now() - last < 120_000) continue;
+          const what = c.input?.file_path ? path.relative(cwd, c.input.file_path) : c.input?.description ?? c.input?.skill ?? "";
+          if (!what) continue;
+          last = Date.now();
+          this.log({ task: task.id, event: "leader-tool", tool: c.name, what: String(what).slice(0, 100) });
+        }
+      }
+    };
+    const r = await runWithLimits({ cwd, prompt, onData, settings: path.join(this.run.frozenDir, "settings.json"), resume: task.sessionId, timeoutMs: 3 * 3600_000, shouldStop: () => this.stopped(), env: { PMX_AUTO_RUN: this.run.id, PMX_AUTO_ROLE: "leader" } }, { shouldStop: () => this.stopped(), log: (e) => this.log({ task: task.id, ...e }) });
+    task.sessionId = r.sessionId ?? task.sessionId;
+    task.waitedMs = (task.waitedMs ?? 0) + r.waitedMs;
+    task.cost = (task.cost ?? 0) + (r.cost ?? 0);
+    if (r.limit?.type === "seven_day") {
+      setStop(this.dir, "weekly usage limit");
+      this.log({ event: "stop", reason: "weekly usage limit", resetsAt: r.limit.resetsAt });
+    }
+    if (r.denials?.length) this.log({ task: task.id, event: "permission-denials", denials: r.denials.map((d) => d.tool_name) });
+    this.save();
+    return r;
+  }
+
+  hold(task, reason, pr) {
+    task.status = "held";
+    task.heldReason = reason;
+    if (pr) gh(this.root, "pr", "ready", String(pr), "--undo");
+    this.log({ task: task.id, event: "held", reason });
+    this.save();
+  }
+
+  async task(task) {
+    const run = this.run;
+    const branch = `auto/${run.id}/${task.id}`;
+    const wt = this.workDir("wt", task.id);
+    task.status = "working";
+    task.startedAt ??= new Date().toISOString();
+    this.save();
+    if (!existsSync(wt)) {
+      git(this.root, "fetch", "-q", "origin", "main");
+      const add = git(this.root, "worktree", "add", "-b", branch, wt, "origin/main");
+      if (!add.ok) return this.hold(task, `worktree: ${add.err}`);
+      sh("bash", [path.join(run.frozenDir, "scripts", "worktree-deps"), wt], { cwd: wt });
+    }
+    const failures = new Map();
+    let prompt = task.sessionId ? "Continue the task where you stopped." : leaderPrompt(task, run, branch);
+    task.round ??= 0;
+    // Working time only: time the runner was not running (computer off) and usage-limit waits are left out.
+    let mark = Date.now();
+    let waitedSeen = task.waitedMs ?? 0;
+    const tick = () => {
+      task.activeMs = (task.activeMs ?? 0) + (Date.now() - mark) - ((task.waitedMs ?? 0) - waitedSeen);
+      mark = Date.now();
+      waitedSeen = task.waitedMs ?? 0;
+    };
+    for (;;) {
+      tick();
+      if (this.stopped()) return this.save();
+      if (task.activeMs > TASK_HOURS * 3600_000) return this.hold(task, `over ${TASK_HOURS} hours of work`, task.pr);
+      if (prompt) {
+        task.step = "leader";
+      this.log({ task: task.id, event: "step", step: task.step });
+        this.save();
+        const r = await this.leader(task, wt, prompt);
+        const said = String(r.text ?? "").match(/^SUMMARY:\s*(.+)$/m)?.[1];
+        if (said) task.summary = said.trim();
+        if (this.stopped()) return this.save();
+        if (!r.ok) {
+          const sig = `leader: ${r.error}`;
+          failures.set(sig, (failures.get(sig) ?? 0) + 1);
+        task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
+          if (failures.get(sig) >= 3) return this.hold(task, sig, task.pr);
+          prompt = "Continue the task where you stopped.";
+          continue;
+        }
+      }
+      prompt = null;
+      // Rebase onto main first: reviews and checks are only valid for the commit that will be merged.
+      git(wt, "fetch", "-q", "origin", "main");
+      if (!git(wt, "merge-base", "--is-ancestor", "origin/main", "HEAD").ok) {
+        const rb = git(wt, "-c", "core.hooksPath=/dev/null", "rebase", "-q", "origin/main");
+        if (!rb.ok) {
+          git(wt, "rebase", "--abort");
+          prompt = "origin/main moved and rebasing this branch onto it conflicts. Run `git rebase origin/main`, resolve the conflicts keeping both changes' intent, finish the rebase, make scripts/verify VERIFIED. Last line: DONE or BLOCKED: <reason>.";
+          continue;
+        }
+      }
+      const head = git(wt, "rev-parse", "HEAD").out;
+      if (head === git(wt, "rev-parse", "origin/main").out) {
+        const sig = "no commits";
+        failures.set(sig, (failures.get(sig) ?? 0) + 1);
+        task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
+        if (failures.get(sig) >= 3) return this.hold(task, "the leader made no commits");
+        prompt = "There are no commits on this branch yet. Do the task and commit it.";
+        continue;
+      }
+      if (!task.shas.includes(head)) task.shas.push(head);
+      task.step = "checks";
+      this.log({ task: task.id, event: "step", step: task.step });
+      this.save();
+      const checks = frozenChecks(this.root, run.frozenDir, head, this.workDir("judge"));
+      if (checks.verify !== "VERIFIED" || checks.audit !== "PASS") {
+        const sig = `checks: ${checks.verify} / ${checks.audit}`;
+        failures.set(sig, (failures.get(sig) ?? 0) + 1);
+        task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
+        this.log({ task: task.id, event: "checks", head, verify: checks.verify, audit: checks.audit });
+        if (failures.get(sig) >= 3) return this.hold(task, sig, task.pr);
+        prompt = `The frozen checks (the ones fixed at the start of the run) failed on ${head.slice(0, 12)}:\n${checks.report}\nFix it and commit. Last line: DONE or BLOCKED: <reason>.`;
+        continue;
+      }
+      // Push and open or update the pull request; CI runs on the head.
+      task.step = "ci";
+      this.log({ task: task.id, event: "step", step: task.step });
+      this.save();
+      const push = git(wt, "push", "-q", "--force-with-lease", "-u", "origin", `HEAD:refs/heads/${branch}`);
+      if (!push.ok) return this.hold(task, `push failed: ${push.err}`, task.pr);
+      if (!task.pr) {
+        const body = `자율 작업 ${run.id}: ${task.title}\n\n${task.why}\n\n(자율 작업이 만든 PR입니다. 검토와 머지 판정은 실행기가 합니다.)`;
+        const pr = gh(wt, "pr", "create", "--base", "main", "--head", branch, "--title", task.title, "--body", body);
+        if (!pr.ok) return this.hold(task, `gh pr create failed: ${pr.err}`);
+        task.pr = Number(pr.out.match(/\/pull\/(\d+)/)?.[1]);
+        task.prUrl = pr.out.trim();
+        this.log({ task: task.id, event: "pr", pr: task.pr, url: task.prUrl });
+      }
+      this.save();
+      const ci = await waitCi(this.root, run.repo, head, { shouldStop: () => this.stopped() });
+      if (ci === "stopped") return this.save();
+      task.ci = { sha: head, state: ci };
+      if (ci !== "success") {
+        const sig = `ci: ${ci}`;
+        failures.set(sig, (failures.get(sig) ?? 0) + 1);
+        task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
+        this.log({ task: task.id, event: "ci", head, state: ci });
+        if (failures.get(sig) >= 3) return this.hold(task, `CI ${ci} on ${head.slice(0, 12)}`, task.pr);
+        const failed = gh(this.root, "pr", "checks", String(task.pr)).out.slice(-3000);
+        prompt = `CI is ${ci} on ${head.slice(0, 12)}:\n${failed}\nFind the cause and fix it (do not just rerun). Commit. Last line: DONE or BLOCKED: <reason>.`;
+        continue;
+      }
+      // Review exactly this commit.
+      task.round += 1;
+      task.step = `review round ${task.round}`;
+      this.log({ task: task.id, event: "step", step: task.step });
+      this.save();
+      const changed = git(wt, "diff", "--name-only", `origin/main...${head}`).out.split("\n").filter(Boolean);
+      const safety = safetyFiles(changed, isProtectedRel);
+      const need = safety.length ? SAFETY_REVIEWERS : MIN_REVIEWERS;
+      const cross = readCrossConfig(this.root);
+      const external = crossEnabled(cross) ? (cross.crossReview.reviewers ?? []).slice(0, 4) : [];
+      const prior = storedReviews(this.runDir).filter((x) => task.shas.includes(x.sha));
+      const decisions = readLines(path.join(this.runDir, "decisions.jsonl")).filter((d) => d.task === task.id);
+      const ctx = {
+        runDir: this.runDir, runId: run.id, root: this.root, sha: head, round: task.round, settings: path.join(run.frozenDir, "settings.json"),
+        words: run.words, acceptance: task.acceptanceApproved ?? acceptanceAt(wt, head), diff: git(wt, "diff", `origin/main...${head}`).out.slice(0, 400_000),
+        open: openCriticals(prior, head), decisions: decisions.map((d) => `${d.id}: ${d.verdict} — ${d.reason}`).join("\n"),
+        worktreeAt: (sha, seat) => {
+          const d = this.workDir("review", sha.slice(0, 12), seat);
+          if (!existsSync(d)) {
+            git(this.root, "worktree", "add", "--detach", d, sha);
+            sh("bash", [path.join(run.frozenDir, "scripts", "worktree-deps"), d], { cwd: d });
+          }
+          return d;
+        },
+      };
+      let results = await reviewCommit(ctx, lineup({ need, changed, external }));
+      this.log({ task: task.id, event: "reviews", head, round: task.round, answers: results.map((x) => ({ reviewer: x.reviewer, ok: x.ok, critical: (x.findings ?? []).filter((f) => f.severity === "critical").length, other: (x.findings ?? []).filter((f) => f.severity !== "critical").length })) });
+      // A failed seat is replaced by a Claude reviewer once; fewer than needed means no merge this round.
+      const failedSeats = results.filter((x) => !x.ok);
+      task.checks = { verify: checks.verify, audit: checks.audit };
+      if (failedSeats.length) results = results.concat(await reviewCommit(ctx, failedSeats.map((x, i) => ({ id: `${x.perspective}-retry-${task.round}-${i + 1}`, perspective: x.perspective, kind: "claude" }))));
+      for (const x of results) if (x.kind === "claude") git(this.root, "worktree", "remove", "--force", this.workDir("review", head.slice(0, 12), x.reviewer));
+      // The gate, with the frozen tools' facts.
+      git(wt, "fetch", "-q", "origin", "main");
+      const base = git(wt, "merge-base", "origin/main", head).out;
+      const acc = acceptanceFacts(wt, base, head);
+      // Reviewer counts and closings come from this process's own results; stored files only keep criticals open.
+      this.reviews[task.id] = (this.reviews[task.id] ?? []).concat(results);
+      const stored = storedReviews(this.runDir).filter((x) => task.shas.includes(x.sha)).map((x) => ({ ...x, ok: false, resolved: [] }));
+      const reviews = [...stored, ...this.reviews[task.id]];
+      // Criteria are fixed the first time the frozen checks pass, kept in the runner (not the branch), so rewriting
+      // the first commit cannot change what counts as approved. Items already on main must stay as they were.
+      // The criteria as the plan approved them: the branch's first commit that touched each acceptance file (the
+      // criteria-and-failing-test commit), kept in the runner at the first check so rewriting history cannot move it.
+      if (!hasCriteria(task.acceptanceApproved)) task.acceptanceApproved = approvedCriteria(acc);
+      const facts = {
+        approval: this.approval, run, autoMerge: run.autoMerge, stopped: this.stopped(), inScope: run.tasks.includes(task),
+        mainCi: run.mainCi, alreadyMerged: run.merged.some((m) => m.pr === task.pr), frozenHashOk: hashDir(run.frozenDir) === run.frozenHash,
+        acceptanceApproved: { ...task.acceptanceApproved, ...mainItems(wt, base, Object.keys(acc.now ?? {}), base) },
+        acceptanceNow: { ...(acc.now ?? {}), ...mainItems(wt, base, Object.keys(acc.now ?? {}), head) }, frozenVerify: checks.verify, frozenAudit: checks.audit, verifiedSha: head, head,
+        headContainsMain: git(wt, "merge-base", "--is-ancestor", "origin/main", head).ok, ci: task.ci, reviews, safetyChanged: safety,
+        testsRemoved: checks.testsRemoved, removalConfirmed: false, autoMergeChanged: autoMergeChanged(wt, base, head), revertOf: checks.revertOf,
+      };
+      const reasons = gateReasons(facts);
+      this.log({ task: task.id, event: "gate", head, round: task.round, reasons });
+      task.reviewers = new Set(this.reviews[task.id].filter((x) => x.sha === head && x.ok).map((x) => x.reviewer)).size;
+      const open = new Set(openCriticals(reviews, head).map((f) => f.id));
+      task.findings = this.reviews[task.id].filter((x) => x.ok).flatMap((x) => (x.findings ?? []).map((f) => ({ id: f.id, severity: f.severity, title: f.title, file: f.file, line: f.line, perspective: x.perspective, closed: !open.has(f.id) })));
+      if (!reasons.length) return this.merge(task, head);
+      if (!facts.headContainsMain) continue; // main moved during review: rebase, check and review again
+      if (facts.stopped || !facts.frozenHashOk || facts.mainCi !== "success") {
+        setStop(this.dir, reasons.join("; "));
+        return this.save();
+      }
+      const findings = results.flatMap((x) => x.findings ?? []);
+      const sig = `gate: ${reasons.join(" | ").replace(/[0-9a-f]{7,}|\d+/g, "#")}`;
+      failures.set(sig, (failures.get(sig) ?? 0) + 1);
+        task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
+      if (failures.get(sig) >= 3) return this.hold(task, `the same problem 3 times: ${reasons[0]}`, task.pr);
+      // The leader fixes (new commit) or disputes (decision); either way the next round reviews the head again.
+      prompt = fixPrompt(task.round, head, reasons, findings);
+    }
+  }
+
+  async merge(task, head) {
+    const run = this.run;
+    if (this.stopped()) return this.save();
+    if (hashDir(run.frozenDir) !== run.frozenHash) {
+      setStop(this.dir, "frozen tools changed");
+      return this.save();
+    }
+    task.step = "merge";
+      this.log({ task: task.id, event: "step", step: task.step });
+    task.mergeStarted = head;
+    this.save();
+    gh(this.root, "pr", "ready", String(task.pr)); // a held task's PR was turned into a draft; a retry undoes that
+    const m = gh(this.root, "pr", "merge", String(task.pr), "--squash", "--match-head-commit", head);
+    let view = {};
+    for (let i = 0; i < 5 && !view.state; i++) {
+      if (i) await sleep(POLL_MS);
+      view = JSON.parse(gh(this.root, "pr", "view", String(task.pr), "--json", "state,mergeCommit").out || "{}");
+    }
+    if (!view.state) {
+      // Unknown: not marked held, so resume's reconcile (mergeStarted) records it if GitHub merged it.
+      setStop(this.dir, `could not read pull request #${task.pr} after merging`);
+      return this.save();
+    }
+    if (view.state !== "MERGED") {
+      this.log({ task: task.id, event: "merge-refused", err: m.err });
+      return this.hold(task, `merge refused: ${m.err}`, task.pr);
+    }
+    task.status = "merged";
+    Object.assign(task, taskFacts(this.root, view.mergeCommit?.oid));
+    task.mergeCommit = view.mergeCommit?.oid;
+    run.merged.push({ pr: task.pr, sha: head, mergeCommit: task.mergeCommit, task: task.id });
+    this.log({ task: task.id, event: "merged", pr: task.pr, head });
+    this.save();
+    run.mainCi = null;
+    this.save();
+    run.mainCi = await waitCi(this.root, run.repo, task.mergeCommit);
+    this.log({ event: "main-ci", sha: task.mergeCommit, state: run.mainCi });
+    if (run.mainCi !== "success") setStop(this.dir, `main CI ${run.mainCi} after merging #${task.pr}`);
+    git(this.root, "worktree", "remove", "--force", this.workDir("wt", task.id));
+    this.save();
+  }
+}
+
+// On resume, a task whose merge started may already be merged: record it instead of merging twice (intent 5).
+export function reconcile(root, run) {
+  for (const t of run.tasks) {
+    if (t.status !== "working" || !t.pr || !t.mergeStarted) continue;
+    const view = JSON.parse(gh(root, "pr", "view", String(t.pr), "--json", "state,mergeCommit").out || "{}");
+    if (view.state === "MERGED" && !run.merged.some((m) => m.pr === t.pr)) {
+      t.status = "merged";
+      t.mergeCommit = view.mergeCommit?.oid;
+      run.merged.push({ pr: t.pr, sha: t.mergeStarted, mergeCommit: t.mergeCommit, task: t.id });
+    }
+  }
+  return run;
+}
+
+// Questions a person used to answer (intent 4): other reviewers give their view separately, the leader decides.
+// Cross-review models when on (text only), else three Claude sessions that may read the code but not change it.
+const VIEWS = { user: "the person who will use this product", tech: "the engineer who keeps this code working", risk: "someone looking for what could go wrong (data loss, security, cost, hard to undo)" };
+export async function decide(root, run, question, { runner = runClaude } = {}) {
+  const prompt = (view) => [
+    `Autonomous work must decide the questions below without the person, who said: "${run.words}". Give your view as ${VIEWS[view]}.`,
+    "For each question: your recommendation, why, and what would make you change it. Under 300 words. Follow the project's product/PRODUCT.md and AGENTS.md. Do not change any file.",
+    "", question,
+  ].join("\n");
+  const cross = readCrossConfig(root);
+  // intent 4: the enabled cross-review models (at most 4) when on, otherwise three Claude sessions.
+  const external = crossEnabled(cross) ? (cross.crossReview.reviewers ?? []).slice(0, 4) : [];
+  const all = Object.keys(VIEWS);
+  const views = external.length ? external.map((_, i) => all[i % all.length]) : all;
+  const keys = external.length ? loadKeys(root, external) : {};
+  return Promise.all(views.map(async (view, i) => {
+    const r = external[i];
+    if (r) {
+      try {
+        if (!secretProblem(prompt(view), keys)) return { view, by: r.name ?? r.provider, ok: true, text: await callReviewer(r, prompt(view), keys, 4 * 60_000) };
+      } catch {
+        // falls back to Claude
+      }
+    }
+    // Bash in the leader allows 10 minutes: external 4 + Claude 4 at most, and no waiting on a usage limit.
+    const res = await runner({ cwd: root, prompt: prompt(view), timeoutMs: 4 * 60_000, permissionMode: "default", disallowedTools: ["Edit", "Write", "MultiEdit", "NotebookEdit", "Bash"], env: { PMX_AUTO_RUN: run.id, PMX_AUTO_ROLE: "decide" } });
+    return { view, by: "claude", ok: res.ok, text: res.ok ? res.text : `(답 없음: ${res.error})` };
+  }));
+}
+
+async function main(argv) {
+  const [cmd, ...rest] = argv;
+  const { values } = parseArgs({ args: rest, allowPositionals: true, options: { root: { type: "string" }, json: { type: "boolean" }, follow: { type: "boolean" }, tasks: { type: "string" }, id: { type: "string" }, verdict: { type: "string" }, reason: { type: "string" }, title: { type: "string" }, why: { type: "string" }, question: { type: "string" } } });
+  const root = path.resolve(values.root ?? process.env.CLAUDE_PROJECT_DIR ?? ".");
+  const top = git(root, "rev-parse", "--show-toplevel");
+  if (!top.ok) return console.error("pmx-auto: not a git repository"), 2;
+  const dir = stateDir(root);
+  const p = paths(dir);
+  if (cmd === "check") {
+    const items = readiness(root);
+    console.log(values.json ? JSON.stringify(items, null, 2) : readinessText(items));
+    return items.some((i) => i.ok === false) ? 1 : 0;
+  }
+  if (cmd === "status") return console.log(statusText(dir)), 0;
+  if (cmd === "watch") return watch(dir, { follow: rest.includes("--follow") });
+  if (cmd === "stop") return setStop(dir, "pmx-auto stop"), console.log("정지 요청을 기록했습니다."), 0;
+  if (cmd === "prepare") {
+    const pending = readJson(p.pending);
+    if (!pending) return console.error("pmx-auto prepare: no /pmx-auto typed by a person is waiting"), 1;
+    const data = JSON.parse(readFileSync(values.tasks, "utf8"));
+    const tasks = Array.isArray(data) ? data : data.tasks;
+    if (!Array.isArray(tasks) || !tasks.length || tasks.some((t) => !t.title)) return console.error("pmx-auto prepare: tasks must be a non-empty list of { id, title, why }"), 2;
+    writeJson(p.pending, { ...pending, tasks, notes: data.notes ?? [] });
+    console.log(`작업 ${tasks.length}개를 시작 화면에 올렸습니다. ${overnightEstimate(pastTaskMinutes(dir))}`);
+    return 0;
+  }
+  if (cmd === "decision") {
+    const run = readJson(p.run);
+    if (!run || !values.id || values.verdict !== "reject" || !values.reason) return console.error("usage: scripts/pmx-auto decision --id <finding id> --verdict reject --reason <evidence>"), 2;
+    const task = run.tasks.find((t) => t.status === "working");
+    appendLine(path.join(p.runDir(run.id), "decisions.jsonl"), { at: new Date().toISOString(), task: task?.id, id: values.id, verdict: "reject", reason: values.reason, by: "leader" });
+    return console.log(`기록했습니다: ${values.id} (다음 검토에서 검토자가 판단합니다)`), 0;
+  }
+  if (cmd === "add-task") {
+    const run = readJson(p.run);
+    if (!run || !values.title) return console.error("usage: scripts/pmx-auto add-task --title <title> --why <why>"), 2;
+    const file = path.join(p.runDir(run.id), "added.jsonl");
+    const added = readLines(file);
+    const ids = new Set([...added.map((a) => a.id), ...run.tasks.filter((t) => t.added && t.addedBy !== "final-check").map((t) => t.id)]);
+    if (ids.size >= 3) return console.error("pmx-auto add-task: a run adds at most 3 tasks. Write it in TASKS.md instead."), 1;
+    const task = run.tasks.find((t) => t.status === "working");
+    const id = `ADD-${ids.size + 1}`;
+    appendLine(file, { id, title: values.title, why: values.why ?? "", task: task?.id, at: new Date().toISOString() });
+    return console.log(`추가했습니다: ${id} ${values.title} (지금 작업 다음에 합니다)`), 0;
+  }
+  if (cmd === "decide") {
+    const run = readJson(p.run);
+    if (!run || !values.question) return console.error("usage: scripts/pmx-auto decide --question <file>"), 2;
+    const question = readFileSync(values.question, "utf8");
+    const opinions = await decide(root, run, question);
+    appendLine(path.join(p.runDir(run.id), "decide.jsonl"), { at: new Date().toISOString(), task: run.tasks.find((t) => t.status === "working")?.id, question, opinions });
+    for (const o of opinions) console.log(`=== ${o.view} (${o.by})\n${o.text}\n`);
+    if (opinions.filter((o) => o.ok).length < 2) console.log("(답한 검토자가 2명 미만입니다. 더 작고 되돌리기 쉬운 쪽을 고르고 그 이유를 적으세요.)");
+    return 0;
+  }
+  if (cmd === "run" || cmd === "resume") {
+    if (!process.env.PMX_AUTO_RUNNER) return console.error("pmx-auto: the runner is started by the /pmx-auto hook after [시작], or by /pmx-auto resume"), 2;
+    if (cmd === "resume") {
+      const run = readJson(p.run);
+      if (run) writeJson(p.run, reconcile(root, run));
+    }
+    await new Runner(root, cmd).start();
+    return 0;
+  }
+  console.error("usage: scripts/pmx-auto check [--json] | prepare --tasks <file> | status | watch [--follow] | stop | decision --id <id> --verdict reject --reason <text> | decide --question <file> | add-task --title <t> --why <w>");
+  return 2;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) process.exitCode = await main(process.argv.slice(2));
+
+export { Runner, main };

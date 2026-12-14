@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Autonomous work (/pmx-auto). Usage: scripts/pmx-auto check | prepare --tasks <file> | status | stop | decision ...
+exec node "$(cd "$(dirname "$0")" && pwd)/lib/auto/main.mjs" "$@"

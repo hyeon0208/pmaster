@@ -76,6 +76,11 @@
           "description": "true: the AI pushes the feature branch (and opens the pull request when needPR is true). false: it shows the push command. Never main or dev, and no effect while autoCommit is false.",
           "type": "boolean",
           "default": false
+        },
+        "autoMerge": {
+          "description": "true: autonomous work (/pmx-auto) may merge into main after its merge gate passes, and only while a person started it. false: no autonomous work. The AI never merges outside it. Change it with scripts/pmx-config auto. Owner: autonomous-work.",
+          "type": "boolean",
+          "default": false
         }
       }
     },

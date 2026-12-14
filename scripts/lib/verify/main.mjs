@@ -195,6 +195,7 @@ if (result.mistakes) writeFileSync(path.join(evidence, "result.json"), `${JSON.s
 const lines = [`verify: ${result.verdict} (root ${result.root}, base ${base ?? "none"}, merge-base ${mergeBase.slice(0, 7)})`];
 if (mergeBase === head) lines.push("  note: merge-base is HEAD: only uncommitted changes are compared (new items, test counts).");
 const ran = result.checks.length + result.acceptance.length + result.red.length;
+if (result.testCount.revertOf) lines.push(`  exact revert of ${result.testCount.revertOf.slice(0, 12)}: fewer tests are allowed (a person merges reverts)`);
 lines.push(`  ran ${result.checks.length} checks, ${result.acceptance.length} acceptance items, ${result.red.length} red checks; tests ${result.testCount.base} -> ${result.testCount.current}`);
 if (ran === 0) lines.push("  note: nothing changed since the merge-base and no acceptance items, so nothing ran.");
 for (const r of [...bad, ...unsure]) {

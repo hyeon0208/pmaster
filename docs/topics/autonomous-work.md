@@ -1,0 +1,73 @@
+---
+description: Read when changing autonomous work (/pmx-auto): the runner, its merge gate, reviewers, frozen tools, hooks or report.
+paths:
+  - scripts/lib/auto/**
+  - scripts/pmx-auto
+  - .claude/skills/pmx-auto/**
+---
+# 자율 작업 (/pmx-auto)
+
+자기 전에 사람이 `/pmx-auto <범위>`를 치고 [시작]을 고르면, Claude 밖에서 도는 실행기가 작업을 하나씩 기획·구현·검토·머지하고 아침에 GitHub 이슈로 보고서를 낸다. `git.autoMerge`(기본 false)가 켜진 저장소에서만 시작한다. 머지까지만 하고 배포는 하지 않는다.
+
+## 흐름
+
+```mermaid
+flowchart TD
+  A["/pmx-auto 범위 (사람이 친 대화 창)"] --> B[스킬: 작업 목록, scripts/pmx-auto check]
+  B --> C{"[시작]"}
+  C -->|hook이 승인 기록| D[실행기: 판정 장치 고정, 보고서 이슈]
+  D --> E[작업: worktree, 리더 claude -p]
+  E --> F[고정 verify·audit] --> G[push, PR, CI]
+  G --> H[검토자 3~5명, 커밋별 저장]
+  H --> I{머지 판정}
+  I -->|통과| J[gh pr merge --match-head-commit, main CI]
+  I -->|고칠 것| E
+  I -->|같은 문제 3번| K[보류: 초안 PR]
+  J --> L{남은 작업}
+  K --> L
+  L -->|있음| E
+  L -->|없음| M[보류 작업 한 번 더, 최종 점검, 보고서, 정리]
+```
+
+## 누가 무엇을 하나
+
+| 역할 | 어디서 | 하는 일 | 못 하는 일 |
+|---|---|---|---|
+| hook `scripts/lib/auto/hook.mjs` | 사람의 대화 창 | `/pmx-auto` 입력과 [시작] 답 기록, 실행기 띄우기, `status`·`stop`·`resume`·`report` 처리(모델을 부르지 않음), 끝난 뒤 요약 한 번 보여 주기 |
+| 시작한 창 | 사람의 대화 창 | [시작] 뒤 `scripts/pmx-auto watch --follow`로 진행을 한 줄씩 실시간으로 보여 줌(사용자 결정 2026-12-14). 창을 닫아도 작업은 계속되고 `/pmx-auto watch`로 다시 봄 | 작업을 직접 진행 | 화면 없는 세션(`CLAUDE_CODE_ENTRYPOINT=sdk-cli`)과 자율 작업 세션의 입력은 시작으로 받지 않음 |
+| 실행기 `scripts/lib/auto/main.mjs` | 따로 도는 Node 프로세스 | worktree, push, PR, 검토자 실행, 머지 판정, 머지, 보고서, 정리 | 되돌리기 PR 머지 |
+| 리더 | 실행기가 띄운 `claude -p --permission-mode auto --settings <고정 설정>`(GitHub 로그인 없이) | 기획(결정은 `scripts/pmx-auto decide`), 테스트, 구현, 커밋, `add-task`(최대 3개) | push, PR, 머지(guard가 막음), 치명적 지적 닫기 |
+| 검토자 | 실행기가 띄운 별도 세션·교차 검토 모델 | 그 커밋 하나를 서로 모르게 검토 | 코드 수정 |
+
+## 머지 판정 (`scripts/lib/auto/gate.mjs`)
+
+하나라도 빠지면 머지하지 않는다: 사람의 [시작] 승인과 같은 실행, 정지 안 됨, 범위 안, main CI 통과, 같은 PR 첫 머지, 고정 복사본 해시 같음, 수용 기준이 처음 판정 때 그대로(main에 있던 항목 포함), 고정 verify VERIFIED·audit PASS가 그 커밋에서, 그 커밋이 최신 main을 포함, 그 커밋의 CI 통과, 그 커밋을 본 검토자 3명(안전장치 파일이나 테스트 삭제가 있으면 5명), 열린 치명적 지적 0건, `git.autoMerge`를 바꾸지 않음, 되돌리기가 아님.
+
+- 치명적 지적은 다음 회차에서 Claude 검토자가 근거를 대고 "고침" 또는 "문제 아님"이라 하고, 그 회차에 "아직 열림"이 하나도 없을 때만 닫힌다. 리더는 `scripts/pmx-auto decision`으로 이의를 적을 수만 있다.
+- 검토자 수와 닫힘은 실행기가 직접 받은 답으로 센다. 저장된 파일은 열린 지적을 남기는 데만 쓴다.
+- 검토자: 켜진 교차 검토 모델(최대 4)을 모두 쓰고 Claude를 최소 1명(버그·회귀 관점) 더한다. 최소 3명(안전장치 파일이면 5명), 최대 5명.
+- 수용 기준: 작업 브랜치에서 각 acceptance.json을 처음 바꾼 커밋(기준·실패 테스트 커밋)의 것을 처음 판정 때 실행기에 저장한다. 기준이 없으면 머지하지 않는다.
+- `resume`: 사람이 실행이 끝난 뒤 `/pmx-auto resume`을 친 기록이 있고(한 번에 한 번), 그때도 `git.autoMerge`가 켜져 있을 때만 실행기가 돈다.
+
+## 판정 장치 고정
+
+시작할 때 `scripts/`, hook(명령 경로를 복사본으로 바꿈), `package.json`의 scripts, `workflow.config.json`을 `~/.pmaster/auto/<저장소>/runs/<id>/frozen`에 읽기 전용으로 복사하고 해시를 남긴다. 리더 세션은 프로젝트 hook과 고정 hook이 함께 도는데, 막는 쪽은 고정 hook이 이긴다. Stop hook은 `PMX_AUTO_RUN`이 있으면 고정 복사본만 판정한다. `resume`은 고정 복사본의 실행기로 돈다.
+
+## 상태 파일 (`~/.pmaster/auto/<저장소>/`)
+
+| 파일 | 쓰는 쪽 | 내용 |
+|---|---|---|
+| `pending.json` | hook, `prepare` | 사람이 친 범위와 작업 목록 |
+| `approval.json` | hook | [시작] 승인 |
+| `run.json` | 실행기 | 작업 단계, PR, 머지 기록 |
+| `stop` | hook(`stop`) | 있으면 새 머지를 막고 5초 안에 세션을 끝냄 |
+| `runs/<id>/` | 실행기 | 고정 복사본, 검토 기록, 결정 의견, 로그 |
+
+작업 폴더는 guard가 막지 않도록 `~/.pmaster/auto-work/`에 둔다. 실행이 끝나면 고정 복사본과 작업 폴더를 지우고 최근 10번의 실행 기록만 남긴다. 정지·실패한 실행은 `resume`을 위해 다음 시작 때까지 둔다.
+
+## 알려진 한계
+
+- AI가 tmux 같은 도구로 띄워 조종하는 대화 창은 hook이 사람의 창과 구별하지 못한다. `git.autoMerge`가 켜져 있으면 guard가 그런 명령을 막지만 `node -e` 같은 우회까지는 막지 못한다.
+- 자동 모드는 프롬프트에 적힌 위험한 명령을 막지 않는다. main은 guard와 GitHub 보호 규칙이 지킨다.
+- 기능을 없애는 작업의 "검토자 5명이 확인한 삭제 목록" 예외는 아직 없다. 그런 작업은 고정 verify가 테스트 감소로 막아 보류된다.
+- Windows의 잠자기 막기는 시험하지 않았다. 사용 한도에 실제로 걸렸을 때의 신호도 아직 본 적이 없다.

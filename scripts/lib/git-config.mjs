@@ -27,6 +27,7 @@ export function gitConfig(cfg) {
     needPR: g.needPR === true,
     autoCommit: g.autoCommit === true,
     autoPush: g.autoPush === true,
+    autoMerge: g.autoMerge === true,
   };
 }
 

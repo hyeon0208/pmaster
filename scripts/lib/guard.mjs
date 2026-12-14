@@ -72,9 +72,29 @@ function absPath(word, ctx) {
   return path.resolve(ctx.cwd, expand(word, ctx));
 }
 
+// autonomous-work keeps its approval, review records and frozen tools here (scripts/lib/auto/state.mjs).
+export const autoHome = () => process.env.PMX_AUTO_HOME || path.join(os.homedir(), ".pmaster", "auto");
+// realpath of the nearest folder that exists, so /var and /private/var (macOS) compare equal for new files too.
+const realish = (p) => {
+  for (let dir = p, rest = ""; ; rest = path.join(path.basename(dir), rest), dir = path.dirname(dir)) {
+    try {
+      return path.join(realpathSync(dir), rest);
+    } catch {
+      if (dir === path.dirname(dir)) return p;
+    }
+  }
+};
+const underAutoHome = (given) => {
+  const home = realish(autoHome());
+  const abs = realish(given);
+  return abs === home || abs.startsWith(`${home}/`) || home.startsWith(`${abs}/`);
+};
+
 export function isProtected(word, ctx) {
   if (!word) return false;
-  return isProtectedRel(path.relative(ctx.root, absPath(word, ctx)));
+  const abs = absPath(word, ctx);
+  if (underAutoHome(abs)) return true;
+  return isProtectedRel(path.relative(ctx.root, abs));
 }
 
 // A folder that holds a protected path (the project root, `scripts`, `.pmaster`, `backend`): deleting or moving it
@@ -553,6 +573,30 @@ function checkGh(args, ctx) {
   return null;
 }
 
+// autonomous-work. The runner alone starts runs and merges; with git.autoMerge on, the AI may not open or drive a
+// Claude window, since a window it drives looks like a person to the /pmx-auto hook (stage-1 test T4).
+const TMUX_DRIVE = new Set(["send-keys", "send", "new-session", "new", "new-window", "neww", "split-window", "splitw", "respawn-pane", "respawnp", "respawn-window", "respawnw", "paste-buffer", "pasteb", "run-shell", "run"]);
+function checkAuto(bin, args, ctx) {
+  // `bash scripts/pmx-auto run` and `node scripts/lib/auto/main.mjs run` are the same as `scripts/pmx-auto run`.
+  // Any folder or form (cd scripts/lib/auto && node main.mjs resume): the script is judged by its resolved path, and
+  // the runner itself refuses a resume no person asked for (main.mjs resumeAllowed).
+  if (/^(bash|sh|zsh|dash|ksh|node)$/.test(bin) && operands(args).length) {
+    const i = args.indexOf(operands(args)[0]);
+    const abs = absPath(args[i], ctx).split(path.sep).join("/");
+    if (path.basename(abs) === "pmx-auto" || /\/auto\/main\.mjs$/.test(abs)) return checkAuto("pmx-auto", args.slice(i + 1), ctx);
+  }
+  const ops = operands(args);
+  if (bin === "pmx-auto" && ["run", "resume"].includes(ops[0])) return "pmx-auto run and resume are started by the /pmx-auto hook after a person picks [시작]";
+  if (!gitConfig(ctx.cfg).autoMerge) return null;
+  const drive = "with git.autoMerge on, the AI does not open or drive a Claude window (a person starts /pmx-auto)";
+  if (bin === "claude" && !args.some((a) => a === "-p" || a === "--print")) return drive;
+  if (bin === "tmux" && args.some((a) => TMUX_DRIVE.has(a))) return drive;
+  if (["screen", "osascript", "herdr-core", "herdr-app", "herdr", "cmux", "wezterm", "kitty", "wt"].includes(bin)) return drive;
+  if (bin === "open" && args.some((a) => a === "-a" || /\.app\/?$/.test(a))) return drive;
+  if (bin === "pmx-session" && ops[0] === "open") return drive;
+  return null;
+}
+
 const DEPLOY = [
   [/^terraform$/, (a) => ["apply", "destroy", "import"].includes(operands(a)[0])],
   [/^kubectl$/, (a) => ["apply", "create", "delete", "replace", "rollout", "scale", "patch", "set", "edit"].includes(operands(a)[0])],
@@ -580,6 +624,8 @@ function checkSegment(words, ctx, depth) {
   const bin = path.basename(w[0]);
   const args = w.slice(1);
 
+  const auto = checkAuto(bin, args, ctx);
+  if (auto) return auto;
   if (/^(bash|sh|zsh|dash|ksh)$/.test(bin)) {
     const ci = args.findIndex((a) => /^-[a-z]*c$/.test(a));
     if (ci >= 0) return checkBash(args[ci + 1] ?? "", ctx, depth + 1);
@@ -682,7 +728,11 @@ export function decide(input, ctx) {
 
 export function contextFor(input) {
   const root = process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd();
-  return { root, cwd: input.cwd || root, cfg: readConfig(root) };
+  let cfg = readConfig(root);
+  // A leader session of autonomous work (the runner sets PMX_AUTO_RUN; a Bash command cannot change a hook's
+  // environment) commits on its feature branch; pushing, pull requests and merging stay with the runner.
+  if (process.env.PMX_AUTO_RUN && gitConfig(cfg).autoMerge) cfg = { ...cfg, git: { ...cfg.git, autoCommit: true, autoPush: false } };
+  return { root, cwd: input.cwd || root, cfg };
 }
 
 const isMain = (() => {

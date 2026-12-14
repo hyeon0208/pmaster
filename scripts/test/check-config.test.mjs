@@ -107,7 +107,7 @@ test("schema: every git value has a description, and every choice has its own", 
   const schema = JSON.parse(readFileSync(new URL("../../workflow.schema.json", import.meta.url), "utf8"));
   const g = schema.properties.git;
   assert.ok(g.description && g.markdownDescription);
-  assert.deepEqual(Object.keys(g.properties), ["mode", "mergeInto", "needPR", "autoCommit", "autoPush"]);
+  assert.deepEqual(Object.keys(g.properties), ["mode", "mergeInto", "needPR", "autoCommit", "autoPush", "autoMerge"]);
   for (const [k, v] of Object.entries(g.properties)) {
     assert.ok(v.description?.length > 40, `${k} has a description`);
     if (v.enum) assert.equal(v.markdownEnumDescriptions?.length, v.enum.length, `${k} explains each choice`);

@@ -51,3 +51,31 @@ export function showAt(top, commit, file) {
 export function toTop(rootRel, p) {
   return rootRel ? path.posix.join(rootRel, p) : p;
 }
+
+const patchId = (cwd, diff) => {
+  const r = spawnSync("git", ["patch-id", "--verbatim"], { cwd, input: diff, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  return (r.stdout ?? "").trim().split(/\s+/)[0] || null;
+};
+
+// autonomous-work: a change that exactly undoes one commit already on the base (git revert of a merge, nothing else),
+// committed and with a clean working tree. Returns that commit's sha, else null. Test count and removed assertions
+// let such a revert through so a person can undo a bad merge; the autonomous merge itself never merges a revert.
+// --verbatim: whitespace counts (an indentation change in Python or YAML is not part of an exact revert).
+// Only a person's run: inside a Claude Code session (CLAUDECODE=1, also the autonomous runner started from its hook)
+// a revert that removes tests fails as before.
+export const revertExceptionAllowed = (env = process.env) => env.CLAUDECODE !== "1";
+
+export function exactRevertOf(top, mergeBase, depth = 200) {
+  if (git(top, ["status", "--porcelain"]).out) return null;
+  const mine = git(top, ["diff", "--binary", mergeBase, "HEAD"]).out;
+  if (!mine) return null;
+  const id = patchId(top, `${mine}\n`);
+  if (!id) return null;
+  const commits = git(top, ["rev-list", "--first-parent", `--max-count=${depth}`, mergeBase]).out.split("\n").filter(Boolean);
+  for (const c of commits) {
+    const parent = git(top, ["rev-parse", "-q", "--verify", `${c}^1`]);
+    if (!parent.ok) continue;
+    if (patchId(top, `${git(top, ["diff", "--binary", c, parent.out]).out}\n`) === id) return c;
+  }
+  return null;
+}

@@ -2,7 +2,7 @@
 // A file with fewer tests or more skips than at the base fails verify. Tests generated in loops are not counted (same on both sides).
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { filesAt, git, showAt, toTop } from "./git.mjs";
+import { exactRevertOf, revertExceptionAllowed, filesAt, git, showAt, toTop } from "./git.mjs";
 
 const IGNORED_DIRS = new Set(["node_modules", ".git", ".pmaster", "dist", "build", ".gradle", "eslint-fixtures", "fixtures"]);
 
@@ -93,5 +93,8 @@ export function compareTestCounts({ top, rootRel, root, mergeBase }) {
   if (result.moreSkips.length) {
     reasons.push(`more skipped or disabled tests than the merge-base (${detail(result.moreSkips, "skips")}). Make the test pass instead of skipping it.`);
   }
+  // An exact revert of a commit on the base removes that commit's tests on purpose (a person undoes a bad merge).
+  const revertOf = reasons.length && revertExceptionAllowed() ? exactRevertOf(top, mergeBase) : null;
+  if (revertOf) return { ...result, status: "pass", revertOf, reason: `exact revert of ${revertOf.slice(0, 12)}: ${reasons.join(" ")}` };
   return { ...result, status: reasons.length ? "fail" : "pass", reason: reasons.join(" ") || undefined };
 }
