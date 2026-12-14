@@ -33,6 +33,9 @@ export function openCriticals(reviews, head) {
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const itemsOf = (x) => (Array.isArray(x) ? x : x?.items ?? []);
+// At least one acceptance file of the task with at least one item (intent 3-2: criteria fixed at plan approval).
+export const hasCriteria = (byFile) => Object.entries(byFile ?? {}).some(([f, v]) => !f.endsWith("#main") && itemsOf(v).length > 0);
 
 // facts: see the runner's collectFacts. Returns a list of reasons; empty means merge.
 export function gateReasons(f) {
@@ -47,7 +50,7 @@ export function gateReasons(f) {
   if (f.alreadyMerged) r.push("this pull request was already merged by this run");
   if (!f.frozenHashOk) r.push("the frozen judging tools changed since the start");
   // 2. acceptance criteria unchanged since the plan was approved, all passing with the frozen tools
-  if (!f.acceptanceApproved) r.push("the task has no acceptance criteria fixed at plan approval");
+  if (!hasCriteria(f.acceptanceApproved)) r.push("the task has no acceptance criteria fixed at plan approval");
   else if (!same(f.acceptanceApproved, f.acceptanceNow)) r.push("acceptance criteria changed after plan approval");
   if (f.frozenVerify !== "VERIFIED") r.push(`frozen scripts/verify: ${f.frozenVerify ?? "not run"}`);
   if (f.frozenAudit !== "PASS") r.push(`frozen scripts/audit-run: ${f.frozenAudit ?? "not run"}`);

@@ -36,7 +36,7 @@ flowchart TD
 | hook `scripts/lib/auto/hook.mjs` | 사람의 대화 창 | `/pmx-auto` 입력과 [시작] 답 기록, 실행기 띄우기, `status`·`stop`·`resume`·`report` 처리(모델을 부르지 않음), 끝난 뒤 요약 한 번 보여 주기 |
 | 시작한 창 | 사람의 대화 창 | [시작] 뒤 `scripts/pmx-auto watch --follow`로 진행을 한 줄씩 실시간으로 보여 줌(사용자 결정 2026-12-14). 창을 닫아도 작업은 계속되고 `/pmx-auto watch`로 다시 봄 | 작업을 직접 진행 | 화면 없는 세션(`CLAUDE_CODE_ENTRYPOINT=sdk-cli`)과 자율 작업 세션의 입력은 시작으로 받지 않음 |
 | 실행기 `scripts/lib/auto/main.mjs` | 따로 도는 Node 프로세스 | worktree, push, PR, 검토자 실행, 머지 판정, 머지, 보고서, 정리 | 되돌리기 PR 머지 |
-| 리더 | 실행기가 띄운 `claude -p --permission-mode auto --settings <고정 설정>` | 기획(결정은 `scripts/pmx-auto decide`), 테스트, 구현, 커밋, `add-task`(최대 3개) | push, PR, 머지(guard가 막음), 치명적 지적 닫기 |
+| 리더 | 실행기가 띄운 `claude -p --permission-mode auto --settings <고정 설정>`(GitHub 로그인 없이) | 기획(결정은 `scripts/pmx-auto decide`), 테스트, 구현, 커밋, `add-task`(최대 3개) | push, PR, 머지(guard가 막음), 치명적 지적 닫기 |
 | 검토자 | 실행기가 띄운 별도 세션·교차 검토 모델 | 그 커밋 하나를 서로 모르게 검토 | 코드 수정 |
 
 ## 머지 판정 (`scripts/lib/auto/gate.mjs`)
@@ -45,6 +45,9 @@ flowchart TD
 
 - 치명적 지적은 다음 회차에서 Claude 검토자가 근거를 대고 "고침" 또는 "문제 아님"이라 하고, 그 회차에 "아직 열림"이 하나도 없을 때만 닫힌다. 리더는 `scripts/pmx-auto decision`으로 이의를 적을 수만 있다.
 - 검토자 수와 닫힘은 실행기가 직접 받은 답으로 센다. 저장된 파일은 열린 지적을 남기는 데만 쓴다.
+- 검토자: 켜진 교차 검토 모델(최대 4)을 모두 쓰고 Claude를 최소 1명(버그·회귀 관점) 더한다. 최소 3명(안전장치 파일이면 5명), 최대 5명.
+- 수용 기준: 작업 브랜치에서 각 acceptance.json을 처음 바꾼 커밋(기준·실패 테스트 커밋)의 것을 처음 판정 때 실행기에 저장한다. 기준이 없으면 머지하지 않는다.
+- `resume`: 사람이 실행이 끝난 뒤 `/pmx-auto resume`을 친 기록이 있고(한 번에 한 번), 그때도 `git.autoMerge`가 켜져 있을 때만 실행기가 돈다.
 
 ## 판정 장치 고정
 

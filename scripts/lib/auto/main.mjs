@@ -20,7 +20,7 @@ import { runClaude, runWithLimits } from "./claude.mjs";
 import { publish } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
-import { gateReasons, MIN_REVIEWERS, openCriticals, SAFETY_REVIEWERS, safetyFiles } from "./gate.mjs";
+import { gateReasons, hasCriteria, MIN_REVIEWERS, openCriticals, SAFETY_REVIEWERS, safetyFiles } from "./gate.mjs";
 import { statusText } from "./hook.mjs";
 import { lineup, reviewCommit, storedReviews } from "./review.mjs";
 import { appendLine, isStopped, paths, pidAlive, readJson, readLines, repoKey, setStop, stateDir, writeJson } from "./state.mjs";
@@ -88,13 +88,36 @@ export function readiness(root, { platform = process.platform } = {}) {
     add("잠자기 막기", null, "Windows에서는 아직 확인하지 못했습니다. 컴퓨터 설정에서 잠자기를 직접 꺼 주세요", "person");
   }
   add("밤사이 자동 업데이트·다시 시작", null, "밤사이 컴퓨터가 다시 시작되지 않게 자동 업데이트를 꺼 주세요", "person");
-  add("실행 권한", null, "자율 작업의 Claude 세션은 자동 모드(--permission-mode auto)로 돕니다. 밤에 물어볼 것이 없습니다", "ai");
+  // Not checked ahead (it would cost a Claude call): auto mode refuses some commands on its own, and a refused step
+  // shows up in the log and the report. Shown as "?", never as a pass.
+  add("실행 권한", null, "확인 못 함: 자동 모드(--permission-mode auto)로 돌며 묻지 않습니다. 막힌 명령은 보고서에 적습니다", "unchecked");
   return items;
+}
+
+// "하룻밤 예상 N개" for the start screen: 8 working hours over the average minutes of earlier merged tasks of this
+// repository, or the intent's guess when there are none yet.
+export function overnightEstimate(past) {
+  const m = past.map((t) => t.minutes).filter((x) => x > 0);
+  if (!m.length) return "하룻밤 예상 4~8개 (추정)";
+  const avg = Math.round(m.reduce((a, b) => a + b, 0) / m.length);
+  return `하룻밤 예상 약 ${Math.max(1, Math.floor((8 * 60) / avg))}개 (지난 작업 평균 ${avg}분)`;
+}
+
+function pastTaskMinutes(dir) {
+  const runsDir = path.join(dir, "runs");
+  if (!existsSync(runsDir)) return [];
+  return readdirSync(runsDir).flatMap((id) => {
+    const ev = readLines(path.join(runsDir, id, "log.jsonl"));
+    return ev.filter((e) => e.event === "merged").map((e) => {
+      const start = ev.find((x) => x.task === e.task && (x.event === "step" || x.event === "leader-tool"));
+      return { minutes: start ? (Date.parse(e.at) - Date.parse(start.at)) / 60_000 : 0 };
+    });
+  });
 }
 
 export function readinessText(items) {
   const mark = (i) => (i.ok === true ? "✓" : i.ok === false ? "✗" : "□");
-  const auto = items.filter((i) => i.ok !== null).map((i) => `${mark(i)} ${i.name}${i.ok ? "" : ` → ${i.fix}`}`);
+  const auto = [...items.filter((i) => i.ok !== null).map((i) => `${mark(i)} ${i.name}${i.ok ? "" : ` → ${i.fix}`}`), ...items.filter((i) => i.who === "unchecked").map((i) => `? ${i.name} → ${i.fix}`)];
   const human = items.filter((i) => i.ok === null && i.who === "person").map((i) => `□ ${i.fix}`);
   return [...auto, "", "직접 확인해 주세요", ...human].join("\n");
 }
@@ -199,6 +222,8 @@ function acceptanceAt(cwd, ref) {
 
 // Criteria as approved for this task: acceptance.json files the branch added or changed, as of the first branch commit
 // that touched them (the criteria-and-failing-test commit). Later edits show up as a difference.
+export const approvedCriteria = (acc) => acc?.approved ?? {};
+
 export function acceptanceFacts(cwd, base, head) {
   const touched = git(cwd, "diff", "--name-only", `${base}...${head}`, "--", "product/features").out.split("\n").filter((f) => f.endsWith("/acceptance.json"));
   if (!touched.length) return { approved: null, now: null };
@@ -265,6 +290,16 @@ export function pruneRuns(runsDir, current, keep = KEEP_RUNS) {
   return gone;
 }
 
+// A resume runs only for a person's `/pmx-auto resume` (the hook writes resumedBy/resumedAt) made after the run ended,
+// used once, and only while git.autoMerge is still on (a person may have turned it off).
+export function resumeAllowed({ run, approval, autoMergeNow }) {
+  if (approval?.by !== "person" || approval.runId !== run?.id) return "nothing to resume for this approval";
+  if (!autoMergeNow) return "git.autoMerge is off now; turn it on with scripts/pmx-config auto to resume";
+  if (approval.resumedBy !== "person" || !approval.resumedAt || (run.endedAt && Date.parse(approval.resumedAt) <= Date.parse(run.endedAt))) return "a person has to type /pmx-auto resume";
+  if (run.resumeUsed === approval.resumedAt) return "this resume request was already used; type /pmx-auto resume again";
+  return null;
+}
+
 class Runner {
   constructor(root, mode) {
     this.reviews = {};
@@ -297,7 +332,10 @@ class Runner {
       run = { id: runId(), status: "running", words: approval.words, tasks: approval.tasks.map((t, i) => ({ id: t.id ?? `t${i + 1}`, title: t.title, why: t.why ?? "", depends: t.depends ?? [], status: "todo", shas: [] })), merged: [], startedAt: new Date().toISOString(), mainCi: null };
       writeJson(this.p.approval, { ...approval, runId: run.id });
     } else {
-      if (!run || approval.runId !== run.id) throw new Error("nothing to resume for this approval");
+      const why = resumeAllowed({ run, approval, autoMergeNow: gitConfig(readCfg(this.root)).autoMerge });
+      if (why) throw new Error(why);
+      run.resumeUsed = approval.resumedAt;
+      run.autoMerge = run.autoMerge && gitConfig(readCfg(this.root)).autoMerge;
       run.status = "running";
     }
     run.pid = process.pid;
@@ -671,7 +709,9 @@ class Runner {
       const reviews = [...stored, ...this.reviews[task.id]];
       // Criteria are fixed the first time the frozen checks pass, kept in the runner (not the branch), so rewriting
       // the first commit cannot change what counts as approved. Items already on main must stay as they were.
-      task.acceptanceApproved ??= acc.now ?? {};
+      // The criteria as the plan approved them: the branch's first commit that touched each acceptance file (the
+      // criteria-and-failing-test commit), kept in the runner at the first check so rewriting history cannot move it.
+      if (!hasCriteria(task.acceptanceApproved)) task.acceptanceApproved = approvedCriteria(acc);
       const facts = {
         approval: this.approval, run, autoMerge: run.autoMerge, stopped: this.stopped(), inScope: run.tasks.includes(task),
         mainCi: run.mainCi, alreadyMerged: run.merged.some((m) => m.pr === task.pr), frozenHashOk: hashDir(run.frozenDir) === run.frozenHash,
@@ -768,8 +808,10 @@ export async function decide(root, run, question, { runner = runClaude } = {}) {
     "", question,
   ].join("\n");
   const cross = readCrossConfig(root);
-  const external = crossEnabled(cross) ? (cross.crossReview.reviewers ?? []).slice(0, 3) : [];
-  const views = Object.keys(VIEWS);
+  // intent 4: the enabled cross-review models (at most 4) when on, otherwise three Claude sessions.
+  const external = crossEnabled(cross) ? (cross.crossReview.reviewers ?? []).slice(0, 4) : [];
+  const all = Object.keys(VIEWS);
+  const views = external.length ? external.map((_, i) => all[i % all.length]) : all;
   const keys = external.length ? loadKeys(root, external) : {};
   return Promise.all(views.map(async (view, i) => {
     const r = external[i];
@@ -809,7 +851,8 @@ async function main(argv) {
     const tasks = Array.isArray(data) ? data : data.tasks;
     if (!Array.isArray(tasks) || !tasks.length || tasks.some((t) => !t.title)) return console.error("pmx-auto prepare: tasks must be a non-empty list of { id, title, why }"), 2;
     writeJson(p.pending, { ...pending, tasks, notes: data.notes ?? [] });
-    return console.log(`작업 ${tasks.length}개를 시작 화면에 올렸습니다.`), 0;
+    console.log(`작업 ${tasks.length}개를 시작 화면에 올렸습니다. ${overnightEstimate(pastTaskMinutes(dir))}`);
+    return 0;
   }
   if (cmd === "decision") {
     const run = readJson(p.run);

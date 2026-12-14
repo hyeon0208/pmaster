@@ -98,7 +98,7 @@ test("reviewers: three or five seats, Claude keeps bugs and at least one seat, e
   const seats = lineup({ need: 3, external: [{ name: "gemini" }, { name: "openrouter" }, { name: "codex" }] });
   assert.equal(seats.find((s) => s.perspective === "bugs").kind, "claude");
   assert.ok(seats.filter((s) => s.kind === "claude").length >= 1);
-  assert.equal(seats.length, 3);
+  assert.equal(seats.length, 4, "every enabled model plus one Claude (intent 3)");
 });
 
 test("frozen settings call the copy, not the worktree's scripts", () => {

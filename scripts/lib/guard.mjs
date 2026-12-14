@@ -578,10 +578,12 @@ function checkGh(args, ctx) {
 const TMUX_DRIVE = new Set(["send-keys", "send", "new-session", "new", "new-window", "neww", "split-window", "splitw", "respawn-pane", "respawnp", "respawn-window", "respawnw", "paste-buffer", "pasteb", "run-shell", "run"]);
 function checkAuto(bin, args, ctx) {
   // `bash scripts/pmx-auto run` and `node scripts/lib/auto/main.mjs run` are the same as `scripts/pmx-auto run`.
+  // Any folder or form (cd scripts/lib/auto && node main.mjs resume): the script is judged by its resolved path, and
+  // the runner itself refuses a resume no person asked for (main.mjs resumeAllowed).
   if (/^(bash|sh|zsh|dash|ksh|node)$/.test(bin) && operands(args).length) {
     const i = args.indexOf(operands(args)[0]);
-    const script = path.basename(args[i]);
-    if (script === "pmx-auto" || (script === "main.mjs" && /(^|\/)auto\/main\.mjs$/.test(args[i]))) return checkAuto("pmx-auto", args.slice(i + 1), ctx);
+    const abs = absPath(args[i], ctx).split(path.sep).join("/");
+    if (path.basename(abs) === "pmx-auto" || /\/auto\/main\.mjs$/.test(abs)) return checkAuto("pmx-auto", args.slice(i + 1), ctx);
   }
   const ops = operands(args);
   if (bin === "pmx-auto" && ["run", "resume"].includes(ops[0])) return "pmx-auto run and resume are started by the /pmx-auto hook after a person picks [시작]";

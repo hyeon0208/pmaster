@@ -21,23 +21,27 @@ export const PERSPECTIVES = {
 };
 const CRITICAL = "goal not met; something that worked is broken; data loss; secret or personal data exposed; a safety measure weakened; different from what was asked; build or install fails";
 
-// Which perspectives, and how many reviewers (3, or 5 for safety files / removed tests / big changes).
+// Which perspectives, and how many reviewers (intent 3): every enabled cross-review model (at most 4) plus at least one
+// Claude, at least `need` (3, or 5 for safety files), at most 5. Claude always takes bugs (it can run the code).
+export const MAX_REVIEWERS = 5;
 export function lineup({ need, changed = [], external = [] }) {
   const screen = changed.some((f) => /^frontend\/|\.(tsx|css|html)$/.test(f));
   const server = changed.some((f) => /^backend\/|^infra\//.test(f));
   const order = ["goal", "bugs", "security", ...(screen || server ? ["ops"] : []), "structure", ...(screen || server ? [] : ["ops"])];
-  const picked = order.slice(0, Math.max(need, 3));
-  while (picked.length < need) picked.push(order[picked.length % order.length]);
-  // External models take any perspective but bugs; Claude always takes bugs and at least one more seat.
-  const seats = picked.map((p, i) => ({ id: `${p}-${i + 1}`, perspective: p, kind: "claude" }));
-  let ext = [...external];
-  for (const s of seats) {
-    if (!ext.length || s.perspective === "bugs") continue;
-    if (seats.filter((x) => x.kind === "claude").length <= 1) break;
-    const r = ext.shift();
-    Object.assign(s, { kind: "external", reviewer: r, id: `${s.perspective}-${r.name ?? r.provider}` });
+  const ext = external.slice(0, MAX_REVIEWERS - 1);
+  const total = Math.min(MAX_REVIEWERS, Math.max(need, ext.length + 1));
+  const others = order.filter((p) => p !== "bugs");
+  const seats = [{ id: "bugs-1", perspective: "bugs", kind: "claude" }];
+  ext.forEach((r, i) => {
+    const p = others[i % others.length];
+    seats.push({ id: `${p}-${r.name ?? r.provider}`, perspective: p, kind: "external", reviewer: r });
+  });
+  for (let i = seats.length - 1; seats.length < total; i++) {
+    const p = others[i % others.length];
+    seats.push({ id: `${p}-${seats.length + 1}`, perspective: p, kind: "claude" });
   }
-  return seats;
+  // Same order of perspectives as before for a Claude-only lineup: goal, bugs, security, ...
+  return seats.sort((x, y) => order.indexOf(x.perspective) - order.indexOf(y.perspective));
 }
 
 export const REVIEW_SCHEMA = {

@@ -3,6 +3,9 @@
 // resets and resumes; "seven_day" stops the run. The rejected shape was not seen in testing, so an error result with a
 // non-allowed status, or an error result that mentions a limit, counts as a limit.
 import { spawn } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 export function limitOf(lastRate, result) {
   const info = lastRate?.rate_limit_info;
@@ -42,6 +45,17 @@ export function parseStream(text) {
   return out;
 }
 
+// Sessions the runner starts get no GitHub login: no token variables and an empty gh config folder, so a leader
+// cannot read CI through a forged path, open pull requests or merge with gh. The runner keeps its own login.
+const GH_VARS = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_HOST"];
+let emptyGh = null;
+export function sessionEnv(base, extra = {}) {
+  emptyGh ??= mkdtempSync(path.join(os.tmpdir(), "pmx-auto-nogh-"));
+  const env = { ...base };
+  for (const k of GH_VARS) delete env[k];
+  return { ...env, GH_CONFIG_DIR: emptyGh, ...extra };
+}
+
 // opts: cwd, prompt, settings (frozen settings file), env, model, resume, permissionMode, jsonSchema, timeoutMs, onLine
 export function runClaude(opts) {
   const args = ["-p", opts.prompt, "--output-format", "stream-json", "--verbose", "--permission-mode", opts.permissionMode ?? "auto"];
@@ -51,7 +65,7 @@ export function runClaude(opts) {
   if (opts.jsonSchema) args.push("--json-schema", JSON.stringify(opts.jsonSchema));
   for (const t of opts.disallowedTools ?? []) args.push("--disallowedTools", t);
   return new Promise((resolve) => {
-    const child = spawn(opts.bin ?? "claude", args, { cwd: opts.cwd, env: { ...process.env, ...opts.env }, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(opts.bin ?? "claude", args, { cwd: opts.cwd, env: sessionEnv(process.env, opts.env), stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     let err = "";
     const timer = opts.timeoutMs ? setTimeout(() => child.kill("SIGTERM"), opts.timeoutMs) : null;
