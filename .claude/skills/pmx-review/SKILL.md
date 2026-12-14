@@ -1,6 +1,6 @@
 ---
 name: pmx-review
-description: Review step for pmx-run, after scripts/verify first says VERIFIED and before the judge. Reviews the change on two separate axes, Standards (this project's rules and reference code) and Spec (the approved intent and acceptance items), in parallel sub-agents. Read by path from pmx-run; a person may run /pmx-review.
+description: Review step for pmx-run, after scripts/verify first says VERIFIED and before the judge. Reviews the change on two separate axes, Standards (this project's rules and reference code) and Spec (the approved intent and acceptance items), in parallel sub-agents (one for a small feature). Read by path from pmx-run; a person may run /pmx-review.
 disable-model-invocation: true
 ---
 
@@ -19,9 +19,9 @@ The base is `git.mergeInto` in `workflow.config.json`. Diff: `git diff --merge-b
 
 Smell baseline (Fowler, *Refactoring* ch. 3), always a judgement call, never a hard violation: Mysterious Name, Duplicated Code, Feature Envy, Data Clumps, Primitive Obsession, Repeated Switches, Shotgun Surgery, Divergent Change, Speculative Generality, Message Chains, Middle Man, Refused Bequest.
 
-## 3. Two sub-agents in parallel
+## 3. Two sub-agents in parallel (one for a small feature)
 
-Start both at once, each with a fresh context (Agent tool), and give each the diff commands and commit list.
+Start both at once, each with a fresh context (Agent tool), and give each the diff commands and commit list. A small feature (pmx-run 0): start one sub-agent with both briefs and both lists, and have it report under the two headings.
 
 - **Standards:** the list of standards files and the smell baseline. Brief: "Report per file or hunk (a) each place the diff breaks a documented rule, citing file and rule; (b) baseline smells, named, with the hunk quoted. Separate hard violations from judgement calls. Under 400 words."
 - **Spec:** the intent and acceptance paths. Brief: "Report (a) what the spec asked for that is missing or partial; (b) behavior nobody asked for (scope creep); (c) what looks implemented but wrong. Quote the spec line for each. Under 400 words."

@@ -168,7 +168,7 @@ function register(root, entry) {
   writeFileSync(path.join(root, REGISTRY, `${entry.id}.json`), `${JSON.stringify(entry, null, 2)}\n`);
 }
 
-async function open(root, id, env) {
+async function open(root, id, env, model = null) {
   const task = readTasks(root).get(id);
   if (!task) return fail(`${id} is not in TASKS.md`);
   const cfg = readConfig(root);
@@ -191,7 +191,9 @@ async function open(root, id, env) {
   mkdirSync(path.join(wt, ".pmaster"), { recursive: true });
   writeFileSync(path.join(wt, HANDOFF), handoff(wt, task, branch, base, cfg.stack));
 
-  const manual = `cd ${shq(wt)} && claude ${shq(PROMPT)}`;
+  // --model: the model the opening session uses, so the new one does not fall back to the default (real-use F14).
+  const flags = model ? ["--model", model] : [];
+  const manual = `cd ${shq(wt)} && ${["claude", ...flags, PROMPT].map(shq).join(" ")}`;
   const tell = (why) => { console.log(`${why}. Run this in a new terminal:\n  ${manual}`); };
   let terminal = null;
   let code = 0;
@@ -201,7 +203,8 @@ async function open(root, id, env) {
   else if (!claude) { tell("claude is not on PATH"); terminal = null; }
   else {
     const res = terminal.open({
-      cwd: wt, title: `${id}-${task.feature ?? "task"}`, claude, prompt: PROMPT, line: `${shq(claude)} ${shq(PROMPT)}`,
+      cwd: wt, title: `${id}-${task.feature ?? "task"}`, claude, prompt: PROMPT, argv: [claude, ...flags, PROMPT],
+      line: [claude, ...flags, PROMPT].map(shq).join(" "),
       closeWhenDone: s.closeWhenDone, env, which: (b) => which(b, env),
       run: (argv) => spawnSync(argv[0], argv.slice(1), { encoding: "utf8", env }),
     });
@@ -315,9 +318,14 @@ async function main(argv) {
     else printPlan(p);
     return 0;
   }
-  if (cmd === "open" && rest.length === 1) return open(root, rest[0], process.env);
+  if (cmd === "open") {
+    const m = rest.indexOf("--model");
+    const model = m >= 0 ? rest[m + 1] : null;
+    const ids = m >= 0 ? rest.filter((_, i) => i !== m && i !== m + 1) : rest;
+    if (ids.length === 1 && (m < 0 || /^[\w.:[\]-]+$/.test(model ?? ""))) return open(root, ids[0], process.env, model);
+  }
   if (cmd === "results") return results(root, rest);
-  return fail("usage: pmx-session plan [--json] <task...> | open <task> | results [task...]  [--root <path>]");
+  return fail("usage: pmx-session plan [--json] <task...> | open <task> [--model <id>] | results [task...]  [--root <path>]");
 }
 
 // realpath on both sides: reached through a symbolic link, argv[1] keeps the link while import.meta.url does not.

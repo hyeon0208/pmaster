@@ -20,7 +20,7 @@ export function open(ctx) {
   if (!core) return { ok: false, error: "herdr-core not found on PATH or in ~/.local/bin" };
   // --name: 1-32 of a-z 0-9 - _
   const title = ctx.title.toLowerCase().replace(/[^a-z0-9_-]/g, "-").slice(0, 32);
-  const program = ctx.closeWhenDone ? [ctx.claude, ctx.prompt] : ["/bin/sh", "-c", `${ctx.line}; exec "\${SHELL:-/bin/sh}"`];
+  const program = ctx.closeWhenDone ? ctx.argv : ["/bin/sh", "-c", `${ctx.line}; exec "\${SHELL:-/bin/sh}"`];
   const r = ctx.run([core, "run", "--bg", "--json", "--no-parent", "--outlive-parent", "--no-notify",
     ...(ctx.closeWhenDone ? ["--rm"] : []), "--name", title, "--cwd", ctx.cwd, "--", ...program]);
   if (r.status !== 0) return { ok: false, error: r.stderr.trim() || `herdr-core exited ${r.status}` };
@@ -35,7 +35,11 @@ export function open(ctx) {
   for (let i = 0; i < 10; i++) {
     if (i) pause(300);
     ctx.run([app, "do", "pane.focus", "--terminal", ctx.env.HC_TERMINAL_ID]);
-    if (ctx.run([app, "do", "terminal.keep", "--terminal", address, "--place", "right"]).status === 0) return { ok: true, note: `terminal ${address}` };
+    if (ctx.run([app, "do", "terminal.keep", "--terminal", address, "--place", "right"]).status === 0) {
+      // keep focuses the new pane: give focus back, so what the person is typing stays in their pane (real-use F13).
+      ctx.run([app, "do", "pane.focus", "--terminal", ctx.env.HC_TERMINAL_ID]);
+      return { ok: true, note: `terminal ${address}` };
+    }
   }
   return { ok: true, note: `started as ${address}; to see it: ${show}` };
 }

@@ -58,7 +58,7 @@ export const QUESTIONS = [
     key: "infra", label: "Infrastructure", kind: "choice", fallback: () => "terraform",
     options: [{ value: "terraform", label: "Terraform" }, { value: "none", label: "None" }],
   },
-  { key: "autoApply", label: "Apply self-corrections automatically (protected ones always wait for a person)", kind: "bool", fallback: () => true },
+  { key: "autoApply", label: "When a mistake repeats, the AI turns it into a check. Add that check right away? (no: it only proposes it. Checks in protected files are always a patch you apply)", kind: "bool", fallback: () => true },
   { key: "githubOwner", label: "GitHub owner for CODEOWNERS", kind: "text", check: (v) => OWNER.test(v) },
 ];
 

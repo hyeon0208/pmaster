@@ -116,6 +116,22 @@ test("a plan waiting for approval: allows the stop, also with unrelated uncommit
   assert.equal(hook(dir, { stop_hook_active: false }).stdout, "", "the implementation plan waits for approval too");
 });
 
+// real-use F11: after the plan was approved, the design page waiting for approval made the hook run verify and record
+// a false same-failure STOP. A design page with no "approval: design" line is waiting too.
+test("a design page waiting for approval: allows the stop until the design is approved", () => {
+  const dir = failingProject("- [ ] T-001 demo -> verify: scripts/verify -> feature: demo");
+  write(dir, "frontend/design/demo/index.html", "<!doctype html>\n");
+  const r = hook(dir, { stop_hook_active: false });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "", "waiting for the design approval");
+  assert.equal(existsSync(path.join(dir, ".pmaster/evidence")), false, "verify did not run");
+  write(dir, "product/features/demo/progress.md", `${APPROVED}- 2026-12-10 approval: design demo\n`);
+  assert.equal(hook(dir, { stop_hook_active: false }).json.decision, "block", "an approved design is checked");
+  // Review: the "approved:" spelling of the other approval lines counts too, or the hook would stay off for good.
+  write(dir, "product/features/demo/progress.md", `${APPROVED}- 2026-12-10 approved: design demo by owner\n`);
+  assert.equal(hook(dir, { stop_hook_active: false }).json.decision, "block", "approved: design counts");
+});
+
 test("a feature approved before the plan sections existed is still checked", () => {
   const dir = failingProject("- [ ] T-001 demo -> verify: scripts/verify -> feature: demo");
   write(dir, "product/features/demo/intent.md", "# old plan without markers\n");

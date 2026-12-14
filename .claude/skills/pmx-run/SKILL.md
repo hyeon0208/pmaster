@@ -14,13 +14,14 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 - `workflow.config.json`: `git` (`mode` fast | team | custom, `mergeInto` main | dev, `needPR`, `autoCommit`, `autoPush`; no block = fast), `stack`, `design`, `maxIterations`, `maxSameFailure`, `selfCorrect`. Meanings: `docs/configuration.md`.
 - `git.autoCommit` false (the default): you never commit; you show the commit messages and commands and a person runs them. `git.autoPush` false: you never push or open a pull request. The guard blocks both. Nobody but a person merges into `main` or `dev`.
 - Task type: feature, bug or refactor. Take it from the request; if it is not clear, ask once.
+- Small feature: changes one screen or one place on the server (not both), no new table, API, outside service or library, no hard-to-reverse decision, nothing to split into parallel sessions. If all hold, say `작은 기능: <reason>` in one line (in `docsLanguage`) that the person can overturn, and write it in progress.md once pmx-plan has made the feature folder. Bugs and refactors have no small lane; "small change" elsewhere means a small feature. A small feature skips the interview, grilling and restating (`pmx-plan`), the design step unless a new screen appears (`design-sync`), cross review, and the second review sub-agent (`pmx-review`). The one-page approval with acceptance items, failing tests first, verify, the judge and land stay.
 - Approval points (ask a person, record each one in progress.md, see 8):
 
   | When | Needs a person |
   |---|---|
   | intent and acceptance criteria | always |
   | plan of a large change | yes |
-  | design (feature work only) | yes |
+  | design (feature work only; a small feature only for a new screen) | yes |
   | a hard-to-reverse decision: data model or migration, payments or auth, an outside API contract, a new library or cost | yes, each one, before you build on it |
   | commits | when `git.autoCommit` is false: a person runs the commit commands `scripts/land` prints |
   | pushing the feature branch and opening its pull request | when `git.autoPush` is false: a person runs the printed command |
@@ -42,7 +43,7 @@ When the approved plan (`implementation.md`, or the person's request) leaves two
 1. Write each task in `TASKS.md` with `-> depends:` and `-> files:` (the folders and files it changes, comma-separated).
 2. Run `scripts/pmx-session plan <task...>`. Tasks in one round have no depends between them, no overlapping files (`TASKS.md` and `CHANGELOG.md` do not count) and different features (one feature shares one `acceptance.json`); a task that needs one neither listed nor done waits. A `files` entry that is not a plain relative path counts as overlapping everything. Show the rounds and reasons with your recommendation and ask the person: parallel (a worktree per task of the round) or one after another. Never run in parallel what it keeps apart.
 3. One after another: do the tasks here, in order, each on its own branch (section 1).
-4. Parallel: `scripts/pmx-session open <task>` for each task of the round. It makes `../<project>-<task>` on `feat/<task>-<feature>` from `git.mergeInto`, prepares node_modules, moves the feature's uncommitted plan folder there, writes `.pmaster/handoff.md` (task, folder, documents to read first) and starts `claude` with one short prompt in a new tmux, Herdr or cmux session. The new session keeps the person's permission settings: never add permission flags or settings. With `sessions.newTerminal` false or an unknown terminal it prints the command: give it to the person. Windows stay open when claude ends unless `sessions.closeWhenDone` is true. Do not work on those tasks here. A later round starts once the person has merged what it depends on into `git.mergeInto`.
+4. Parallel: `scripts/pmx-session open <task> --model <your model id>` for each task of the round (your own model, so the new session does not start on the default one). It makes `../<project>-<task>` on `feat/<task>-<feature>` from `git.mergeInto`, prepares node_modules, moves the feature's uncommitted plan folder there, writes `.pmaster/handoff.md` (task, folder, documents to read first) and starts `claude` with one short prompt in a new tmux, Herdr or cmux session. The new session keeps the person's permission settings: never add permission flags or settings. With `sessions.newTerminal` false or an unknown terminal it prints the command: give it to the person. Windows stay open when claude ends unless `sessions.closeWhenDone` is true. Do not work on those tasks here. A later round starts once the person has merged what it depends on into `git.mergeInto`.
 5. When the person says the sessions are done, run `scripts/pmx-session results` here and show every task's commit commands together in one message (section 7), with the merge order it prints. Without `git.needPR` the merges run in this folder in that order (uncommitted `TASKS.md` set aside, first branch merged, each next one rebased in its folder and verified again before its merge), not with land's merge command, which fails in a session folder and for the second branch. A task with no result is still running: say so, do not guess.
 
 Judging, searching and cross review need only a result: use the Agent tool, not a new session.
@@ -55,8 +56,8 @@ Judging, searching and cross review need only a result: use the Agent tool, not 
 1. `pmx-plan`, then stop and report the files. No branch work beyond the plan files, no tests, no code.
 
 **Feature**
-1. If `product/features/<slug>/acceptance.json` is not there or not approved, run `pmx-plan` (interview, grilling, restating, intent check, one-page approval, and `implementation.md` for a large change). Code outside `product/` is blocked until the approval is recorded.
-2. Design gate: if the change touches a screen and `design` is not `none`, run `design-sync` and get the design approved.
+1. If `product/features/<slug>/acceptance.json` is not there or not approved, run `pmx-plan` (interview, grilling, restating — skipped for a small feature —, intent check, one-page approval, and `implementation.md` for a large change). Code outside `product/` is blocked until the approval is recorded.
+2. Design gate: if the change touches a screen and `design` is not `none`, run `design-sync` and get the design approved (a small feature that adds no new screen skips it, see `design-sync`).
 3. Write tests that fail now against the approved criteria (`pmx-tdd`: the acceptance items are the outer loop). Red before any implementation (verify checks it): with `git.autoCommit` true commit both, `test: <feature> acceptance criteria`; with false run `scripts/verify` and see the new items fail (verify records that run in `.pmaster/state/red.json`). Tests edited after that run must still fail without the implementation (verify reruns them that way).
 4. Before shaping new modules or interfaces, read `pmx-architecture`. Then `be-feat` for backend changes, `fe-feat` for screens, `infra-check` if `infra/` changes, each in `pmx-tdd` red-green-refactor steps. Each stage passes its own check before the next starts.
 
@@ -116,5 +117,5 @@ Judging, searching and cross review need only a result: use the Agent tool, not 
 
 ## 8. Report
 
-- progress.md: one line per human approval, `- <date> approval: <what was approved>`, so the count can be checked (intent + the merge into `git.mergeInto` = 2; the commits and pushes a person runs from land's commands are part of that merge, not extra approvals; one more for the design of a screen feature; one more for each hard-to-reverse decision; one more for the criteria of each separate task a CI failure needed).
+- progress.md: one line per human approval, `- <date> approval: <what was approved>`, so the count can be checked (intent + the merge into `git.mergeInto` = 2; the commits and pushes a person runs from land's commands are part of that merge, not extra approvals; one more for the design of a screen feature, unless a small feature skipped it; one more for each hard-to-reverse decision; one more for the criteria of each separate task a CI failure needed).
 - Final message: what changed and where, verify verdict and evidence path, judge verdict, how it landed (the commands for the person, commit, or PR URL), what you could not check, remaining risks, and self-correct: what was resolved, and any patch waiting for `! git apply` with its command.

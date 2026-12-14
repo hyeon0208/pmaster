@@ -83,13 +83,22 @@ if (args.github && ghReady()) {
 enableHooks(out);
 for (const w of plan.warnings) console.error(`warning: ${w}`);
 if (!pushed) {
-  console.log(`\nTo put it on GitHub (create the repository first), run in ${out}:\n${printable(plan)}`);
+  // The first push skips pre-push once (--no-verify); the agent's guard blocks that, so a person runs these (real-use K2).
+  console.log(`\nTo put it on GitHub (create the repository first), a person runs these in a terminal in ${out} (an AI agent is blocked from --no-verify):\n${printable(plan)}`);
 }
 // cross-review: offered only in the terminal wizard; keys are typed there, never in an answers file.
 if (!args.answers && process.stdin.isTTY) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   const setUp = await new Promise((r) => rl.question("\nCross review (other AI models also review plans and code; off by default). Set it up now? [y/N] ", (v) => { rl.close(); r(/^y(es)?$/i.test(v.trim())); }));
-  if (setUp) spawnSync(path.join(out, "scripts", "pmx-config"), ["cross-review"], { cwd: out, stdio: "inherit" });
+  if (setUp) {
+    spawnSync(path.join(out, "scripts", "pmx-config"), ["cross-review"], { cwd: out, stdio: "inherit" });
+    // The project starts clean: the changed setting gets its own commit (real-use F7).
+    const changed = spawnSync("git", ["status", "--porcelain", "--", "workflow.config.json"], { cwd: out, encoding: "utf8" }).stdout.trim();
+    const c = changed ? spawnSync("git", ["commit", "-q", "-m", "chore: cross review settings", "--", "workflow.config.json"], { cwd: out, stdio: "inherit" }) : null;
+    if (c && c.status !== 0) console.log(`workflow.config.json is not committed yet: cd ${out} && git commit -m "chore: cross review settings" -- workflow.config.json`);
+    else if (c && pushed) console.log(`The cross review commit is not pushed yet: cd ${out} && git push`);
+  }
   else console.log(`Later: cd ${out} && scripts/pmx-config cross-review`);
 }
+console.log("\nCommits and pushes: change git.autoCommit / git.autoPush in workflow.config.json at any time (git.mode then reads custom).");
 console.log(`\nNext: cd ${out} && npm ci${answers.frontend !== "none" ? " && (cd frontend && npm ci)" : ""} && scripts/verify --all`);

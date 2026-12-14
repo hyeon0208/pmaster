@@ -285,6 +285,8 @@ test("criteria 5 and 7: a real install commits, turns hooks on, keeps local skil
   assert.match(r.stdout, /gh api -X PUT 'repos\/<owner>\/<repo>\/branches\/main\/protection' --input -/);
   assert.match(r.stdout, /"allow_force_pushes":false/, "fast still blocks force pushes on main");
   assert.match(r.stdout, /git push --no-verify -u origin main/);
+  // real-use K2: the agent's guard blocks --no-verify, so the commands say a person runs them, in a terminal.
+  assert.match(r.stdout, /a person runs these in a terminal/i);
   assert.ok(statSync(path.join(out, "scripts/verify")).mode & 0o100);
   const v = make(fixture("variant"));
   assert.equal(v.r.status, 0, v.r.stderr);

@@ -16,6 +16,8 @@ Owns `frontend/design/`. Read `design` in `workflow.config.json`:
 
 ## Before implementation (design: ai)
 
+A small feature (pmx-run 0) that adds to a screen already there, with no new screen: skip these steps and note `design: 작은 기능이라 생략` in progress.md (never as an `approval:` line, which the Stop hook would read as an approved design). A new screen still gets them.
+
 1. Read `product/features/<feature>/` (intent, acceptance) and `product/PRODUCT.md` for the screen's purpose and rules.
 2. Write `frontend/design/<feature>/index.html`: one self-contained file (inline CSS, no external requests), one section per screen state the acceptance items mention (empty, filled, error, loading). Use your own style; there is no design system to follow. Real labels and sample data, no lorem ipsum.
 3. Show it: `open frontend/design/<feature>/index.html` (macOS) or give the absolute path. With Claude you may also publish it as a claude.ai artifact if the person wants a link.
