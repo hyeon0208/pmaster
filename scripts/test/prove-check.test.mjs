@@ -125,3 +125,16 @@ test("git.mergeInto dev: the default base is the merge-base with dev", () => {
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(JSON.parse(readFileSync(path.join(path.dirname(check), "proof.json"), "utf8")).base, devHead);
 });
+
+// real-use K3: --help printed a Node stack trace (unknown option) instead of the usage.
+test("--help and -h print the usage and exit 0; an unknown option prints the usage and exits 2", async () => {
+  const { proveCheck } = await import("../lib/prove-check.mjs");
+  for (const a of ["--help", "-h"]) {
+    const r = proveCheck([a]);
+    assert.equal(r.code, 0);
+    assert.match(r.out, /^usage: scripts\/prove-check/);
+  }
+  const bad = proveCheck(["--nope"]);
+  assert.equal(bad.code, 2);
+  assert.match(bad.out, /usage: scripts\/prove-check/);
+});

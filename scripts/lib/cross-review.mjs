@@ -102,6 +102,7 @@ export function reviewerProblems(r) {
   if (!r || typeof r !== "object") return ["not an object"];
   if (!PROVIDERS[r.provider]) p.push(`unknown provider "${r.provider}"`);
   if (r.provider !== "codex" && !r.model) p.push("model is required");
+  else if (r.model !== undefined && !/^[\w./:@-]+$/.test(String(r.model))) p.push(`model "${r.model}" is not a model id (letters, digits and . / : @ - _ only)`);
   if (r.provider === "openai-compatible" && (!r.baseUrl || !r.keyEnv)) p.push("openai-compatible needs baseUrl and keyEnv");
   if (r.baseUrl && !allowedUrl(r.baseUrl)) p.push("baseUrl must be https, or http to localhost");
   if (r.keyEnv !== undefined && !/^[A-Z][A-Z0-9_]*_API_KEY$/.test(r.keyEnv)) p.push("keyEnv must be a name ending in _API_KEY");

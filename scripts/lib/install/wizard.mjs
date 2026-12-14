@@ -49,29 +49,42 @@ export const defaultFolder = (name, env = process.env) => path.join(projectsDir(
 
 const dim = (s) => `\x1b[2m${s}\x1b[22m`;
 
-function choose(q, a, input, output) {
+// Screen rows a line takes: a label longer than the terminal wraps (real-use F1: redraws piled up below otherwise).
+export function rowsOf(text, columns) {
+  const len = [...text.replace(/\x1b\[[0-9;]*m/g, "")].length;
+  return columns > 0 ? Math.max(1, Math.ceil(len / columns)) : 1;
+}
+
+export const BACK = Symbol("back");
+
+// Arrow keys and Enter; left arrow or Backspace returns BACK (real-use F2).
+export function choose(q, a, input, output) {
   const opts = choicesOf(q);
   let i = defaultIndex(q, a);
-  const draw = (first) => {
-    if (!first) output.write(`\x1b[${opts.length}A`);
+  let rows = 0;
+  const draw = () => {
+    if (rows) output.write(`\x1b[${rows}A`);
+    rows = 0;
     for (const [k, o] of opts.entries()) {
       const text = o.disabled ? dim(`  ${o.label} (${o.disabled})`) : `${k === i ? ">" : " "} ${o.label}`;
       output.write(`\x1b[2K${text}\n`);
+      rows += rowsOf(text, output.columns);
     }
   };
-  output.write(`? ${q.label}\n`);
-  draw(true);
+  output.write(`? ${q.label}  ${dim("(← back)")}\n`);
+  draw();
   return new Promise((resolve, reject) => {
     const onKey = (_, key = {}) => {
       if (key.ctrl && key.name === "c") { cleanup(); reject(new Error("cancelled")); return; }
       if (key.name === "up" || key.name === "k") i = moveIndex(opts, i, -1);
       else if (key.name === "down" || key.name === "j") i = moveIndex(opts, i, 1);
       else if (key.name === "return") { cleanup(); resolve(opts[i]); return; }
-      draw(false);
+      else if (key.name === "left" || key.name === "backspace") { cleanup(); resolve(BACK); return; }
+      draw();
     };
-    const cleanup = () => { input.off("keypress", onKey); input.setRawMode(false); input.pause(); };
+    const cleanup = () => { input.off("keypress", onKey); input.setRawMode?.(false); input.pause(); };
     readline.emitKeypressEvents(input);
-    input.setRawMode(true);
+    input.setRawMode?.(true);
     input.resume();
     input.on("keypress", onKey);
   });
@@ -90,20 +103,34 @@ function ask(label, fallback, input, output) {
 // Returns { answers (raw, checked again by normalize), out }.
 export async function runWizard({ input = process.stdin, output = process.stdout, githubLogin } = {}) {
   output.write("pmx-init: new project from pmaster\n");
+  output.write("Go back one question: left arrow on a choice, or type < on a text question.\n");
   const a = {};
-  for (const q of QUESTIONS) {
+  const asked = []; // indexes of the questions answered, so "back" returns to the last one shown
+  for (let n = 0; n < QUESTIONS.length; n++) {
+    const q = QUESTIONS[n];
     if (!visible(q, a)) continue;
     if (q.key === "backend") output.write(`${DATABASE_NOTE}\n`);
+    let v;
     if (q.kind === "text") {
       const fallback = q.key === "githubOwner" ? githubLogin : q.fallback?.(a);
-      let v = await ask(q.label, fallback, input, output);
-      while (!q.check(v)) v = await ask(`  not valid. ${q.label}`, fallback, input, output);
-      a[q.key] = v;
+      v = await ask(q.label, fallback, input, output);
+      while (v !== "<" && !q.check(v)) v = await ask(`  not valid. ${q.label}`, fallback, input, output);
+      if (v === "<") v = BACK;
     } else {
       const o = await choose(q, a, input, output);
-      if (o.warn) output.write(`  ! ${o.warn}\n`);
-      a[q.key] = o.value;
+      if (o !== BACK && o.warn) output.write(`  ! ${o.warn}\n`);
+      v = o === BACK ? BACK : o.value;
     }
+    if (v === BACK) {
+      if (asked.length) {
+        const prev = asked.pop();
+        delete a[QUESTIONS[prev].key];
+        n = prev - 1;
+      } else n -= 1;
+      continue;
+    }
+    a[q.key] = v;
+    asked.push(n);
   }
   if (!projectsDir()) {
     const home = process.env.HOME || os.homedir();

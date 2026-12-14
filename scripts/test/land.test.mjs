@@ -41,6 +41,24 @@ test("autoCommit on, no pull request: VERIFIED makes a commit; main waits for th
   }
 });
 
+// real-use F12: git commit failed and land showed only stderr (the hook's gitleaks "no leaks found"); git's own reason,
+// printed on stdout, was lost. A git stand-in fails the commit the same way and passes everything else to git.
+test("autoCommit on: a failing git commit shows git's stdout reason too", () => {
+  const { dir, remote } = project(COMMITS);
+  try {
+    write(dir, "feature.txt", "x\n");
+    sh(dir, "git add feature.txt");
+    const real = sh(dir, "command -v git").stdout.trim();
+    const gitStub = `if [ "$1" = commit ]; then echo 'INF no leaks found' >&2; echo 'nothing to commit, working tree clean'; exit 1; fi\nexec ${real} "$@"`;
+    const r = sh(dir, "scripts/land --message 'feat: add feature'", { PATH: fakeBin({ gh: ghStub("/dev/null"), git: gitStub }), CI: "", GITHUB_BASE_REF: "", GITHUB_STEP_SUMMARY: "" });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /land: git commit failed/);
+    assert.match(r.stdout, /nothing to commit, working tree clean/);
+  } finally {
+    clean(dir, remote);
+  }
+});
+
 test("autoCommit on: a failing verify makes no commit and leaves main alone", () => {
   const { dir, remote } = project(COMMITS);
   try {

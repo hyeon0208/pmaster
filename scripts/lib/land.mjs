@@ -126,7 +126,8 @@ export function land(argv, env = process.env) {
   if (status.length) {
     const c = git(root, "commit", "-q", "-m", message);
     if (!c.ok) {
-      say(`land: git commit failed: ${c.err}`);
+      // git prints its own reason ("nothing to commit") on stdout; hooks print on stderr. Show both (real-use F12).
+      say(`land: git commit failed: ${[c.out, c.err].filter(Boolean).join("\n")}`);
       return { code: 1, out };
     }
     say(`land: committed on ${branch}: ${message}`);

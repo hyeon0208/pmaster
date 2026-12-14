@@ -58,12 +58,21 @@ function runCase(top, base, rootRel, run, patchFiles, c) {
   }
 }
 
+const USAGE = "usage: scripts/prove-check --check <patch> --repro <patch> --run \"<command>\" [--root <path>] [--base <commit>] [--out <dir>]";
+
 export function proveCheck(argv, cwd = process.cwd()) {
-  const { values: v } = parseArgs({ args: argv, options: {
-    check: { type: "string" }, repro: { type: "string" }, run: { type: "string" },
-    root: { type: "string" }, base: { type: "string" }, out: { type: "string" },
-  } });
-  if (!v.check || !v.repro || !v.run) return { code: 2, out: "usage: scripts/prove-check --check <patch> --repro <patch> --run \"<command>\" [--root <path>] [--base <commit>] [--out <dir>]" };
+  // --help is not an error, and an unknown option gets the usage, not a stack trace (real-use K3).
+  if (argv.includes("--help") || argv.includes("-h")) return { code: 0, out: USAGE };
+  let v;
+  try {
+    ({ values: v } = parseArgs({ args: argv, options: {
+      check: { type: "string" }, repro: { type: "string" }, run: { type: "string" },
+      root: { type: "string" }, base: { type: "string" }, out: { type: "string" },
+    } }));
+  } catch (e) {
+    return { code: 2, out: `prove-check: ${e.message}\n${USAGE}` };
+  }
+  if (!v.check || !v.repro || !v.run) return { code: 2, out: USAGE };
   const root = path.resolve(cwd, v.root ?? ".");
   const top = git(root, ["rev-parse", "--show-toplevel"]).out;
   if (!top) return { code: 2, out: `prove-check: ${root} is not inside a git repository.` };

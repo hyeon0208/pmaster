@@ -118,6 +118,32 @@ test("a # after quotes, substitutions, heredocs or patterns is a word: what main
   assert.ok(!blocked("ls # see a > .claude/settings.json"), "a plain command's comment is still a comment");
   assert.ok(!blocked("ls -la ./src # a -> b; c > d"));
 });
+// real-use K1: a lone quote in one comment and another in a later comment made the comment-free reading pair them up
+// and swallow the command between. Every reading the shell could take must be checked.
+test("quotes spread over several comments do not hide the command between them", () => {
+  for (const c of [
+    `# don't merge yet\nls "src"  # it's fine\ngh pr merge 21`,
+    `# it's\necho "x" # fine\ngh pr merge 21 # isn't`,
+    `echo "x" # it's\ngh pr merge 21`,
+    `# a'b'c\necho "x" # d'e\ngh pr merge 21 # f'g`,
+  ]) assert.ok(blocked(c), c);
+  assert.ok(!blocked("ls # gh pr merge 21 later"), "a merge only inside a comment is still a comment");
+});
+// real-use F17: asked to clean up, a session force-removed worktrees and branches holding verified commits.
+// Forced deletes, which skip git's own "not merged" and "has changes" refusals, need a person.
+test("forced branch and worktree deletes need a person; git's safe deletes are allowed", () => {
+  for (const c of [
+    "git branch -D feat/T-005-date",
+    "git branch --delete --force feat/T-005-date",
+    "git branch -df feat/T-005-date",
+    "git worktree remove --force /srv/work/text-tools-T-005",
+    "git worktree remove -f /srv/work/text-tools-T-005",
+    "git -C /srv/work/text-tools worktree remove --force /srv/work/text-tools-T-005",
+  ]) assert.ok(blocked(c), c);
+  for (const c of ["git branch -d feat/T-005-date", "git worktree remove ../text-tools-T-005", "git branch -a", "git worktree list"]) assert.ok(!blocked(c), c);
+  // The judge removes its clean worktrees in a temp directory with --force (.claude/agents/judge.md).
+  assert.ok(!blocked(`git -C ${root} worktree remove --force ${path.join(tmpdir(), "judge-wt")}`), "a temp worktree may be force-removed");
+});
 test("reading or copying from protected files is allowed", () => {
   for (const c of ["grep maxIterations workflow.config.json", "cat .claude/settings.json", "cp workflow.config.json /tmp/x.json", "echo hi > notes.txt", "echo x 2>&1", "node -e 'a => b' > out.txt"]) {
     assert.equal(blocked(c), null, c);

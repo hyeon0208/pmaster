@@ -155,7 +155,8 @@ function launched(f, name, wt) {
   const calls = f.calls().filter((c) => c[0] !== "claude");
   if (name === "tmux") {
     const c = calls.find((x) => x[0] === "tmux");
-    assert.deepEqual(c.slice(0, 5), ["tmux", "new-window", "-c", wt, "-n"]);
+    // real-use F13: -d opens the window without switching to it.
+    assert.deepEqual(c.slice(0, 6), ["tmux", "new-window", "-d", "-c", wt, "-n"]);
     const script = c.at(-1);
     return { argv: claudeArgvFromShell(f, script), keeps: /exec "\$\{SHELL:-\/bin\/sh\}"\s*$/.test(script), script, calls };
   }
@@ -168,6 +169,8 @@ function launched(f, name, wt) {
     assert.deepEqual(calls.filter((x) => x[0] === "herdr-app").map((x) => x.slice(1)), [
       ["do", "pane.focus", "--terminal", "t1"],
       ["do", "terminal.keep", "--terminal", "t9", "--place", "right"],
+      // real-use F13: focus goes back to the person's pane, so what they type does not land in the new session.
+      ["do", "pane.focus", "--terminal", "t1"],
     ]);
     const rm = run.slice(0, dash).includes("--rm");
     // The app drops a pane when its program ends: kept windows run claude in a shell that stays.
@@ -216,6 +219,17 @@ for (const [name, t] of Object.entries(TERMINALS)) {
     assert.ok(!existsSync(path.join(wt, ".claude")), "no permission settings written");
     // Criterion 4: the default keeps the window after claude ends.
     assert.equal(l.keeps, true, `window must stay: ${l.script ?? JSON.stringify(l.calls)}`);
+  });
+
+  // real-use F14: the new session opened on the default model, not the one the person was using.
+  for (const closeWhenDone of [false, true]) test(`open --model (${name}, closeWhenDone ${closeWhenDone}): claude starts on that model`, () => {
+    const f = fixture({ sessions: { closeWhenDone } });
+    const r = f.run(["open", "T-010", "--model", "claude-opus-5-5"], t.env);
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    const l = launched(f, name, path.join(f.base, "my app-T-010"));
+    assert.deepEqual(l.argv.slice(0, 2), ["--model", "claude-opus-5-5"]);
+    assert.match(l.argv[2], /\.pmaster\/handoff\.md/);
+    assert.equal(l.argv.length, 3);
   });
 
   test(`criterion 4 (${name}): sessions.closeWhenDone true closes the window when claude ends`, () => {

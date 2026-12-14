@@ -210,7 +210,7 @@ export function parse(cmd, { comments = false } = {}) {
     }
     // A comment: # at the start of a word after a blank, newline or ; runs to the end of the line (the newline is kept,
     // so the next line is read). Not after a redirect (`>#x` writes #x) or | & ( ) (zsh patterns such as (a|#*)).
-    if (skipComments && c === "#" && cur === null && mode === null && (i === 0 || /[ \t\n;]/.test(cmd[i - 1])) && PLAIN.test(seen + cmd.slice(from, i))) {
+    if (skipComments && c === "#" && cur === null && mode === null && (i === 0 || /[ \t\n;]/.test(cmd[i - 1])) && (comments === "all" || PLAIN.test(seen + cmd.slice(from, i)))) {
       seen += cmd.slice(from, i);
       const nl = cmd.indexOf("\n", i);
       i = nl < 0 ? cmd.length : nl;
@@ -280,6 +280,8 @@ export function parse(cmd, { comments = false } = {}) {
     i++;
   }
   endSeg();
+  // Quotes left open inside skipped comments can pair up and hide a command: then read it again with no comments.
+  if (comments !== "all" && from && !PLAIN.test(seen + cmd.slice(from))) return parse(cmd);
   segs.subs = subs;
   return segs;
 }
@@ -385,6 +387,18 @@ function checkGit(args, ctx, depth) {
     const reads = rest.some((a) => /^--(get|get-all|get-regexp|list)$|^-l$/.test(a));
     if (writes || (!reads && operands(rest.slice(keyAt + 1)).length > 0)) return "changing core.hooksPath or git aliases is not allowed";
     return null;
+  }
+  // Forced deletes skip git's own refusals (branch not merged, worktree with changes): a person decides (real-use F17).
+  if (sub === "branch") {
+    const letters = shortLetters(rest);
+    const del = letters.includes("D") || letters.includes("d") || rest.includes("--delete");
+    if ((letters.includes("D") || (del && (letters.includes("f") || rest.includes("--force"))))) return "git branch -D deletes a branch even if it is not merged (needs a person; git branch -d is allowed)";
+    return null;
+  }
+  // A worktree in a temp directory (the judge's clean copies) may be force-removed.
+  const scratch = (a) => underTmp(absPath(a, ctx));
+  if (sub === "worktree" && rest[0] === "remove" && rest.some((a) => a === "--force" || /^-[a-zA-Z]*f/.test(a)) && !operands(rest.slice(1)).every(scratch)) {
+    return "git worktree remove --force discards the worktree's uncommitted changes (needs a person; without --force is allowed)";
   }
   if (sub === "clean") {
     if (rest.some((a) => a === "-n" || a === "--dry-run" || /^-[a-zA-Z]*n/.test(a))) return null;
@@ -624,6 +638,12 @@ function checkSegment(words, ctx, depth) {
 export function checkBash(command, ctx, depth = 0) {
   if (depth > 4) return "command nesting is too deep to check";
   const segs = parse(command, { comments: depth === 0 });
+  // Also check the reading where every word-start # is a comment, so no split of quotes across comments hides a command.
+  if (depth === 0 && command.includes("#")) {
+    const all = parse(command, { comments: "all" });
+    segs.push(...all);
+    segs.subs.push(...all.subs);
+  }
   for (const inner of segs.subs) {
     const r = checkBash(inner, ctx, depth + 1);
     if (r) return r;

@@ -449,3 +449,44 @@ test("fix 5: a key cut at the error length is masked whole (mask first, then cut
     srv.close();
   }
 });
+
+// real-use F4, F5, F6: the setup asks only whether to use cross review, sets default reviewers (no Groq), asks for no key
+// in the terminal and says which file and lines to fill. A model name a person typed as a sentence is refused.
+async function setup(dir, answers) {
+  const { PassThrough } = await import("node:stream");
+  const { crossReviewSetup } = await import("../lib/pmx-config.mjs");
+  const input = new PassThrough();
+  const output = new PassThrough();
+  let text = "";
+  output.on("data", (d) => { text += d; });
+  const done = crossReviewSetup(dir, { input, output });
+  input.end(answers);
+  await done;
+  return text;
+}
+test("real-use F4/F5: one question; on sets default reviewers and names the .env lines to fill; no key is asked", { timeout: 10000 }, async () => {
+  const dir = project({ crossReview: { enabled: false, reviewers: [] } });
+  const out = await setup(dir, "y\n");
+  const cfg = JSON.parse(readFileSync(path.join(dir, "workflow.config.json"), "utf8")).crossReview;
+  assert.equal(cfg.enabled, true);
+  assert.deepEqual(cfg.reviewers.map((r) => r.provider), ["gemini", "openrouter"]);
+  for (const r of cfg.reviewers) assert.match(r.model, /^[\w./:@-]+$/);
+  assert.match(out, new RegExp(`${path.join(dir, ".env").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  assert.match(out, /GEMINI_API_KEY=/);
+  assert.match(out, /OPENROUTER_API_KEY=/);
+  assert.doesNotMatch(out, /groq|gpt-oss|hidden/i);
+  assert.equal(existsSync(path.join(dir, ".env")), false, "nothing is written to .env");
+});
+test("real-use F4: reviewers already set are kept; off keeps them and turns it off", { timeout: 10000 }, async () => {
+  const mine = [{ name: "mine", provider: "gemini", model: "gemini-2.5-pro" }];
+  const dir = project({ crossReview: { enabled: true, reviewers: mine } });
+  await setup(dir, "y\n");
+  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, "workflow.config.json"), "utf8")).crossReview, { enabled: true, reviewers: mine });
+  await setup(dir, "n\n");
+  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, "workflow.config.json"), "utf8")).crossReview, { enabled: false, reviewers: mine });
+});
+test("real-use F6: a model name with spaces or non-ASCII letters is a problem", async () => {
+  const { reviewerProblems } = await import("../lib/cross-review.mjs");
+  assert.ok(reviewerProblems({ name: "g", provider: "gemini", model: "너가 알아서" }).some((p) => /model/.test(p)));
+  assert.deepEqual(reviewerProblems({ name: "o", provider: "openrouter", model: "nvidia/nemotron-3-ultra-550b-a55b:free" }), []);
+});

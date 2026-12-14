@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// scripts/pmx-config cross-review: turn cross review on or off, pick reviewers and enter their API keys.
-// A person runs it in a terminal: keys are typed hidden and go only to the project's .env (gitignored), never to
-// workflow.config.json, a command argument or the conversation. Without a terminal it changes nothing.
+// scripts/pmx-config cross-review: turn cross review on or off. On sets the default reviewers (unless some are set)
+// and says which lines to fill in the project's .env (gitignored); keys never go to workflow.config.json, a command
+// argument or the conversation. Reviewers and models are changed in workflow.config.json. Without a terminal it changes
+// nothing.
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
-import { PROVIDERS, envFiles, keyEnvOf, parseEnv, reviewerProblems } from "./cross-review.mjs";
+import { envFiles, keyEnvOf, parseEnv, reviewerProblems } from "./cross-review.mjs";
 
 // Checked 2026-12-10 on the official pages; limits and models change, so none are fixed in code.
 export const NOTES = {
@@ -94,14 +95,12 @@ async function yes(rl, q, def) {
   const v = (await ask(rl, `${q} (${def ? "Y/n" : "y/N"}) `)).toLowerCase();
   return v === "" ? def : v.startsWith("y");
 }
-// Hidden input: nothing typed is echoed.
-function hidden(q, input, output) {
-  return new Promise((resolve) => {
-    const rl = readline.createInterface({ input, output, terminal: true });
-    rl._writeToOutput = (s) => { if (s.startsWith(q)) output.write(q); };
-    rl.question(q, (v) => { rl.close(); output.write("\n"); resolve(v.trim()); });
-  });
-}
+
+// Default reviewers (real-use F4, F5: one question, no Groq). Free models change; edit crossReview.reviewers to switch.
+export const DEFAULT_REVIEWERS = [
+  { name: "gemini", provider: "gemini", model: "gemini-3.8-flash" },
+  { name: "openrouter", provider: "openrouter", model: "nvidia/nemotron-3-ultra-550b-a55b:free" },
+];
 
 export async function crossReviewSetup(root, { input = process.stdin, output = process.stdout } = {}) {
   const file = path.join(root, "workflow.config.json");
@@ -111,37 +110,21 @@ export async function crossReviewSetup(root, { input = process.stdin, output = p
   output.write(`${INTRO.join("\n")}\n\nNow: ${current.enabled ? "on" : "off"}, reviewers: ${(current.reviewers ?? []).map((r) => r.name).join(", ") || "none"}\n`);
   const rl = readline.createInterface({ input, output });
   const on = await yes(rl, "Turn cross review on?", !!current.enabled);
-  let reviewers = current.reviewers ?? [];
-  const keys = [];
-  if (on) {
-    reviewers = [];
-    for (const provider of ["gemini", "openrouter", "groq", "codex"]) {
-      const was = (current.reviewers ?? []).find((r) => r.provider === provider);
-      output.write(`\n${NOTES[provider]}\n`);
-      if (!(await yes(rl, `Use ${provider}?`, !!was))) continue;
-      const r = { name: provider, provider };
-      if (provider !== "codex") {
-        let model = "";
-        while (!model) model = (await ask(rl, `  model${was?.model ? ` (${was.model})` : ""}: `)) || was?.model || "";
-        r.model = model;
-        keys.push(keyEnvOf(r));
-      }
-      reviewers.push(r);
-    }
-    for (const r of current.reviewers ?? []) if (!PROVIDERS[r.provider] || r.provider === "openai-compatible") reviewers.push(r);
-  }
   rl.close();
-  const fileVals = Object.assign({}, ...envFiles(root).reverse().filter(existsSync).map((f) => parseEnv(readFileSync(f, "utf8"))));
-  const keyValues = {};
-  for (const name of keys) {
-    const v = await hidden(`  ${name} (hidden${fileVals[name] ? ", Enter keeps the current one" : ""}): `, input, output);
-    if (v) keyValues[name] = v;
-    else if (!fileVals[name]) output.write(`  ! no ${name}: that reviewer will be left out until it is set\n`);
-  }
+  const reviewers = on && !current.reviewers.length ? DEFAULT_REVIEWERS.map((r) => ({ ...r })) : current.reviewers;
   const bad = reviewers.flatMap((r) => reviewerProblems(r).map((p) => `${r.name}: ${p}`));
   if (bad.length) throw new Error(bad.join("\n"));
-  saveSetup(root, { enabled: on, reviewers }, keyValues);
-  output.write(`\ncross review ${on ? "on" : "off"}${on ? ` with ${reviewers.map((r) => r.name).join(", ") || "no reviewers"}` : ""}. Saved in workflow.config.json${keys.length ? "; keys in .env (gitignored)" : ""}.\n`);
+  saveSetup(root, { enabled: on, reviewers }, {});
+  output.write(`\ncross review ${on ? "on" : "off"}. Saved in workflow.config.json.\n`);
+  if (!on) return;
+  output.write(`Reviewers: ${reviewers.map((r) => `${r.name}${r.model ? ` (${r.model})` : ""}`).join(", ")}. Change them in workflow.config.json (crossReview.reviewers).\n`);
+  for (const r of reviewers) if (NOTES[r.provider]) output.write(`  ${r.name}: ${NOTES[r.provider]}\n`);
+  const fileVals = Object.assign({}, ...envFiles(root).reverse().filter(existsSync).map((f) => parseEnv(readFileSync(f, "utf8"))));
+  const missing = [...new Set(reviewers.map(keyEnvOf).filter(Boolean))].filter((n) => !fileVals[n]);
+  if (missing.length) {
+    checkEnvIgnored(root);
+    output.write(`\nFill in your API keys in ${path.join(root, ".env")} (gitignored; never paste them in a chat):\n${missing.map((n) => `  ${n}=`).join("\n")}\nA reviewer without its key is left out.\n`);
+  }
 }
 
 const USAGE = "usage: scripts/pmx-config cross-review   (in a terminal)";
