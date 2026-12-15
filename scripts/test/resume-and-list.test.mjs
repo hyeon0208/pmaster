@@ -1,0 +1,255 @@
+// resume-and-list: /pmx-status lists the tasks and the stage of the task in progress, computed from the records
+// (no model); the session start shows the same summary; "이어서 해줘" gives the model the stage to resume from.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { repoKey } from "../lib/auto/state.mjs";
+
+const scripts = path.join(import.meta.dirname, "..");
+const STATUS = path.join(scripts, "pmx-status");
+const STAGE = path.join(scripts, "lib", "stage-line.mjs");
+const SESSION = path.join(scripts, "lib", "skills-hook.mjs");
+
+const INTENT_OK = "# cart\n\n## AI가 혼자 정한 것\n<!-- pmx:ai-assumptions -->\n- 없음\n\n## ⚠ 되돌리기 어려운 결정\n<!-- pmx:hard-decisions -->\n- 없음\n";
+const APPROVED = "- 2026-12-10 approved: intent and acceptance (5 items) by kim\n";
+const ITEMS = ["a", "b", "c", "d", "e"].map((id) => ({ id, description: id, steps: [id], verify: "false" }));
+
+// The leader of an autonomous run has these set; the hooks under test must not see them.
+const baseEnv = () => {
+  const env = { ...process.env };
+  for (const k of Object.keys(env)) if (k.startsWith("PMX_AUTO_") || k === "CLAUDE_PROJECT_DIR") delete env[k];
+  return env;
+};
+
+const git = (root, ...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+const tasksMd = ({ planned = [], progress = [], done = [] }) =>
+  `# Tasks\n\n## Planned\n\n${planned.join("\n")}\n\n## In Progress\n\n${progress.join("\n")}\n\n## Completed\n\n${done.join("\n")}\n`;
+
+// A run folder name verify itself would write for this time (evidence.mjs newRunDir).
+const runName = (d) => `${d.toISOString().replace(/[-:]/g, "").replace("T", "-").replace(".", "-").slice(0, 19)}-abcd`;
+
+function repo({ tasks, branch = "feat/T-001-cart", config = { design: "ai" }, features = {} } = {}) {
+  const root = mkdtempSync(path.join(tmpdir(), "resume-list-"));
+  git(root, "init", "-q", "-b", "main");
+  git(root, "config", "user.email", "t@example.com");
+  git(root, "config", "user.name", "t");
+  writeFileSync(path.join(root, "workflow.config.json"), JSON.stringify(config));
+  writeFileSync(path.join(root, "TASKS.md"), tasks ?? tasksMd({}));
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", "init");
+  if (branch !== "main") git(root, "switch", "-q", "-c", branch);
+  for (const [slug, f] of Object.entries(features)) {
+    const dir = path.join(root, "product", "features", slug);
+    mkdirSync(dir, { recursive: true });
+    if (f.intent !== undefined) writeFileSync(path.join(dir, "intent.md"), f.intent);
+    if (f.progress !== undefined) writeFileSync(path.join(dir, "progress.md"), f.progress);
+    if (f.acceptance !== undefined) writeFileSync(path.join(dir, "acceptance.json"), JSON.stringify({ feature: slug, items: f.acceptance }));
+    if (f.commit) {
+      git(root, "add", "-A");
+      git(root, "commit", "-q", "-m", `test: ${slug} acceptance criteria`);
+    }
+    if (f.red) {
+      mkdirSync(path.join(root, ".pmaster", "state"), { recursive: true });
+      writeFileSync(path.join(root, ".pmaster", "state", "red.json"), JSON.stringify({ items: { [`${slug}/a`]: { verify: "false", exitCode: 1, at: "2026-12-10T00:00:00Z", tests: {} } } }));
+    }
+    (f.runs ?? []).forEach((r, i) => {
+      const at = new Date(Date.now() - (f.runs.length - i) * 120_000);
+      const run = path.join(root, ".pmaster", "evidence", slug, runName(at));
+      mkdirSync(run, { recursive: true });
+      writeFileSync(path.join(run, "result.json"), JSON.stringify({ branch, mergeBase: "x", startedAt: at.toISOString(), signatures: [], ...r }));
+    });
+  }
+  return root;
+}
+
+const status = (root, args = [], env = {}) => {
+  const r = spawnSync("bash", [STATUS, ...args], { cwd: root, encoding: "utf8", env: { ...baseEnv(), PMX_AUTO_HOME: path.join(root, ".auto-home"), ...env } });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout;
+};
+const hook = (script, root, input, env = {}) =>
+  spawnSync(process.execPath, [script], { input: JSON.stringify({ cwd: root, ...input }), encoding: "utf8", env: { ...baseEnv(), CLAUDE_PROJECT_DIR: root, PMX_AUTO_HOME: path.join(root, ".auto-home"), ...env } });
+const prompt = (root, text) => hook(STAGE, root, { hook_event_name: "UserPromptSubmit", prompt: text });
+
+const cartTask = (tag = "scripts") => `- [ ] T-001 [${tag}] 장바구니: 담고 빼기 -> feature: cart -> verify: \`scripts/verify\` -> commit: feat: cart`;
+const cart = (feature, tag) => repo({ tasks: tasksMd({ progress: [cartTask(tag)] }), features: { cart: { intent: INTENT_OK, acceptance: ITEMS, ...feature } } });
+const acceptanceRun = (pass) => ITEMS.map((it, i) => ({ feature: "cart", id: it.id, status: i < pass ? "pass" : "fail" }));
+
+function snapshot(dir, out = {}, rel = "") {
+  for (const name of readdirSync(path.join(dir, rel))) {
+    if (name === ".git") continue;
+    const f = path.join(rel, name);
+    const st = statSync(path.join(dir, f));
+    if (st.isDirectory()) snapshot(dir, out, f);
+    else out[f] = `${st.mtimeMs} ${readFileSync(path.join(dir, f), "utf8")}`;
+  }
+  return out;
+}
+
+test("status-list: in progress, next in depends order, the 5 latest completed, and no file changes", () => {
+  const dates = { 10: "12-01", 11: "12-07", 12: "12-03", 13: "12-05", 14: "12-02", 15: "12-06", 16: "12-04" };
+  const features = Object.fromEntries(Object.entries(dates).map(([n, d]) => [`f${n}`, { progress: `- 2026-${d} approved: intent and acceptance (3 items) by kim\n- 2026-${d} 구현 → VERIFIED\n` }]));
+  features.cart = { intent: INTENT_OK, acceptance: ITEMS, progress: APPROVED };
+  const root = repo({
+    tasks: tasksMd({
+      planned: ["- [ ] T-003 [scripts] 세 번째 작업: 긴 설명 -> depends: T-004 -> verify: x", "- [ ] T-004 네 번째 작업 -> verify: x", "- [ ] T-005 다섯 번째 작업 -> verify: x"],
+      progress: [cartTask()],
+      done: Object.keys(dates).map((n) => `- [x] T-0${n} 완료 작업 ${n} -> feature: f${n} -> verify: x`),
+    }),
+    features,
+  });
+  const before = snapshot(root);
+  const out = status(root);
+  assert.deepEqual(snapshot(root), before, "pmx-status changed a file");
+  const at = (s) => out.indexOf(s);
+  assert.ok(at("진행 중") >= 0 && at("진행 중") < at("다음 작업") && at("다음 작업") < at("완료"), out);
+  assert.match(out, /T-001 장바구니/);
+  assert.match(out, /단계: /);
+  assert.ok(at("T-004") < at("T-003") && at("T-003") < at("T-005"), out);
+  assert.match(out, /T-003 세 번째 작업.*\(T-004 뒤\)/);
+  const shown = ["T-011", "T-015", "T-013", "T-016", "T-012"].map(at);
+  assert.ok(shown.every((p, i) => p > at("완료") && (i === 0 || p > shown[i - 1])), out);
+  assert.match(out, /T-011 완료 작업 11 \(12-07\)/);
+  assert.equal(at("T-010"), -1);
+  assert.equal(at("T-014"), -1);
+  assert.match(out, /2개 더/);
+  const all = status(root, ["all"]);
+  for (const n of Object.keys(dates)) assert.match(all, new RegExp(`T-0${n} `));
+  assert.deepEqual(snapshot(root), before, "pmx-status all changed a file");
+});
+
+test("stage-from-records: plan, design, tests first, build with the pass count, review and judge", () => {
+  assert.match(status(cart({})), /단계: 기획/);
+  assert.match(status(cart({ progress: APPROVED }, "frontend")), /단계: 디자인/);
+  assert.match(status(cart({ progress: `${APPROVED}- 2026-12-10 approval: design cart\n` }, "frontend")), /단계: 테스트 먼저/);
+  assert.match(status(cart({ progress: `${APPROVED}- 2026-12-10 design: 작은 기능이라 생략\n` }, "frontend")), /단계: 테스트 먼저/);
+  assert.match(status(cart({ progress: APPROVED })), /단계: 테스트 먼저/);
+  const build = status(cart({ progress: APPROVED, red: true, runs: [{ verdict: "NOT VERIFIED", acceptance: acceptanceRun(1) }, { verdict: "NOT VERIFIED", acceptance: acceptanceRun(3) }] }));
+  assert.match(build, /단계: 구현 \(수용 기준 5개 중 3개 통과\)/);
+  assert.match(build, /남은 기준 2개/);
+  assert.match(status(cart({ progress: APPROVED, commit: true })), /단계: 구현/, "committed criteria count as the red commit");
+  const review = status(cart({ progress: APPROVED, red: true, runs: [{ verdict: "VERIFIED", acceptance: acceptanceRun(5) }] }));
+  assert.match(review, /단계: 검토·판정/);
+  assert.match(review, /pmx-review/);
+  const judge = status(cart({ progress: `${APPROVED}- 2026-12-11 review: code 2 reviewers, 1 findings (1 fixed)\n`, red: true, runs: [{ verdict: "VERIFIED", acceptance: acceptanceRun(5) }] }));
+  assert.match(judge, /단계: 검토·판정/);
+  assert.match(judge, /판정/);
+  assert.doesNotMatch(judge, /pmx-review/);
+});
+
+test("stage-stopped: the same-failure limit or a stop the Stop hook let through shows 멈춤 and asks a person", () => {
+  const stopped = status(cart({ progress: APPROVED, red: true, runs: [{ verdict: "NOT VERIFIED", acceptance: acceptanceRun(2), sameFailure: [{ signature: "acceptance cart/c 1a2b", count: 3 }] }] }));
+  assert.match(stopped, /단계: 멈춤/);
+  assert.match(stopped, /사람에게 물을 것/);
+  const later = new Date(Date.now() + 60_000).toISOString().slice(0, 16).replace("T", " ");
+  const earlier = new Date(Date.now() - 3600_000).toISOString().slice(0, 16).replace("T", " ");
+  const hookLine = (t) => `- ${t} stop-hook: allowed stop after 3 blocks, verdict NOT VERIFIED, cause: acceptance cart/c (human intervention needed)\n`;
+  const runs = [{ verdict: "NOT VERIFIED", acceptance: acceptanceRun(2) }];
+  assert.match(status(cart({ progress: `${APPROVED}${hookLine(later)}`, red: true, runs })), /단계: 멈춤/);
+  assert.match(status(cart({ progress: `${APPROVED}${hookLine(earlier)}`, red: true, runs })), /단계: 구현/, "a run after the stop resumes the work");
+});
+
+test("judge-and-land: a completed task on its branch waits for the judge, then for landing at the judged commit", () => {
+  const progress = `${APPROVED}- 2026-12-11 review: code 2 reviewers, 0 findings (0 fixed)\n`;
+  const root = repo({
+    branch: "feat/T-002-cart",
+    tasks: tasksMd({ done: ["- [x] T-002 장바구니 -> feature: cart -> verify: x"] }),
+    features: { cart: { intent: INTENT_OK, acceptance: ITEMS, progress, commit: true } },
+  });
+  const head = git(root, "rev-parse", "HEAD");
+  const file = path.join(root, "product", "features", "cart", "progress.md");
+  let out = status(root);
+  assert.match(out, /T-002 장바구니/);
+  assert.match(out, /단계: 검토·판정/);
+  assert.match(out, /judge|판정/);
+  writeFileSync(file, `${progress}- 2026-12-12 judge: VERIFIED (${head.slice(0, 12)})\n`);
+  out = status(root);
+  assert.match(out, /단계: 반영/);
+  assert.match(out, /scripts\/land/);
+  writeFileSync(file, `${progress}- 2026-12-12 judge: VERIFIED (0123456789ab)\n`);
+  assert.match(status(root), /단계: 검토·판정/, "a verdict on another commit does not count");
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", "progress");
+  git(root, "switch", "-q", "main");
+  assert.doesNotMatch(status(root), /단계: /, "on the base branch nothing waits to land");
+});
+
+test("slash-without-model: /pmx-status is answered by the prompt hook, other prompts only get the stage line", () => {
+  const root = repo({
+    tasks: tasksMd({ progress: [cartTask()], done: Array.from({ length: 7 }, (_, i) => `- [x] T-02${i} 끝난 ${i} -> verify: x`) }),
+    features: { cart: { intent: INTENT_OK, acceptance: ITEMS, progress: APPROVED } },
+  });
+  for (const [text, args] of [["/pmx-status", []], ["  /pmx-status all ", ["all"]]]) {
+    const r = prompt(root, text);
+    assert.equal(r.status, 0);
+    const out = JSON.parse(r.stdout);
+    assert.equal(out.decision, "block");
+    assert.equal(out.reason.trim(), status(root, args).trim());
+  }
+  assert.match(JSON.parse(prompt(root, "/pmx-status all").stdout).reason, /T-026/);
+  for (const text of ["/pmx-status 해줘", "hi"]) {
+    const r = prompt(root, text);
+    assert.equal(r.status, 0);
+    assert.doesNotMatch(r.stdout, /"decision"/);
+    assert.equal(r.stdout.trim().split("\n").length, 1);
+    assert.match(r.stdout, /^pmaster stage: T-001/);
+  }
+});
+
+test("session-start-summary: the session start shows the task, stage and next step in at most 4 lines", () => {
+  const root = cart({ progress: APPROVED, red: true, runs: [{ verdict: "NOT VERIFIED", acceptance: acceptanceRun(3) }] });
+  const r = hook(SESSION, root, { hook_event_name: "SessionStart", source: "startup" });
+  assert.equal(r.status, 0);
+  const lines = r.stdout.trim().split("\n");
+  assert.equal(lines.length, 1, "one JSON object");
+  const out = JSON.parse(lines[0]);
+  assert.match(out.systemMessage, /T-001/);
+  assert.match(out.systemMessage, /구현/);
+  assert.match(out.systemMessage, /다음/);
+  assert.match(out.systemMessage, /이어서 해줘/);
+  assert.ok(out.systemMessage.trim().split("\n").length <= 4, out.systemMessage);
+  assert.match(out.hookSpecificOutput.additionalContext, /T-001/);
+  const none = repo({ tasks: tasksMd({ planned: ["- [ ] T-009 나중 -> verify: x"] }) });
+  assert.equal(hook(SESSION, none, { hook_event_name: "SessionStart", source: "startup" }).stdout.trim(), "");
+});
+
+test("resume-context: 이어서 해줘 gives the stage, recorded approvals and uncommitted files; main and no task are told", () => {
+  const root = cart({ progress: `- 2026-12-10 reviewers: 2-3 (by kim)\n${APPROVED}` });
+  mkdirSync(path.join(root, "notes"));
+  writeFileSync(path.join(root, "notes", "wip.txt"), "half done");
+  const r = prompt(root, "이어서 해줘");
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /"decision"/);
+  assert.match(r.stdout, /테스트 먼저/);
+  assert.match(r.stdout, /pmx-tdd/);
+  assert.match(r.stdout, /approved: intent and acceptance/);
+  assert.match(r.stdout, /reviewers: 2-3/);
+  assert.match(r.stdout, /notes\/wip\.txt/);
+  assert.match(r.stdout, /stash/);
+  git(root, "switch", "-q", "main");
+  assert.match(prompt(root, "이어서 해줘").stdout, /on main.*switch|switch.*main/i);
+  const none = repo({ tasks: tasksMd({ planned: ["- [ ] T-009 나중 -> verify: x"] }), branch: "main" });
+  assert.match(prompt(none, "이어서 해줘").stdout, /nothing to resume/);
+  assert.doesNotMatch(prompt(root, "이 함수가 왜 이렇게 길게 되어 있는지 계속 설명해 줄 수 있어? 자세히").stdout, /stash/);
+});
+
+test("auto-run-line: a live autonomous run shows one line on top; a dead runner shows none", () => {
+  const root = cart({ progress: APPROVED });
+  const home = path.join(root, ".auto-home");
+  const dir = path.join(home, repoKey(root));
+  mkdirSync(dir, { recursive: true });
+  const run = (pid) => writeFileSync(path.join(dir, "run.json"), JSON.stringify({ id: "r1", pid, status: "running",
+    tasks: [{ id: "T-1", title: "첫 작업", status: "merged" }, { id: "T-2", title: "둘째 작업", status: "working", step: "구현" }] }));
+  run(process.pid);
+  const out = status(root);
+  const first = out.trim().split("\n")[0];
+  assert.match(first, /자율 작업/);
+  assert.match(first, /1\/2/);
+  assert.match(first, /둘째 작업/);
+  assert.match(first, /구현/);
+  run(spawnSync(process.execPath, ["-e", ""]).pid);
+  assert.doesNotMatch(status(root), /자율 작업/);
+});

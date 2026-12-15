@@ -1,0 +1,11 @@
+# resume-and-list progress
+
+- 2026-12-16 인터뷰 생략: intent가 사람 승인(2026-12-15)을 받았고 목표·성공 기준·명령 이름이 정해져 있음 (by 자율 작업)
+- 2026-12-16 reviewers: 1-5 (by 자율 작업, 사람이 정한 값이 없어 설정 기본값)
+- 2026-12-16 decision: `/pmx-status`는 이미 UserPromptSubmit에 걸린 `scripts/lib/stage-line.mjs`가 입력 전체가 정확히 `/pmx-status` 또는 `/pmx-status all`일 때만 `decision: block`으로 글을 돌려줘 모델 없이 보여 준다(`/pmx-auto status`와 같은 방식), 오류면 지금처럼 아무것도 내지 않음. 명령 메뉴용 `.claude/skills/pmx-status/SKILL.md`(모델 호출 끔)는 hook이 못 막았을 때 `scripts/pmx-status`를 실행해 그대로 보이라고만 함 — 이 실행에서 `.claude/settings*.json`을 바꿀 수 없고, 의견자 3명 모두 찬성 (by 자율 작업)
+- 2026-12-16 decision: 새 세션 요약은 이미 SessionStart에 걸린 `scripts/lib/skills-hook.mjs`가 진행 중(또는 반영 대기) 작업이 있을 때만 4줄 이하로 낸다(사람에게 systemMessage, 모델에게 additionalContext, 중복 스킬 안내와 한 객체로 합침). 매 입력의 한 줄도 같은 계산의 단계로 바꾸되 git으로 base와 견주는 계산(판정·반영, 커밋 안 한 파일, 브랜치)은 세션 시작·`/pmx-status`·"이어서 해줘"에서만 한다 — 매 입력 비용을 작게(기술 의견) (by 자율 작업)
+- 2026-12-16 decision: 단계 계산 근거: 기획(task-state의 missing), 디자인(design이 none이 아니고 디자인 폴더나 [frontend]/[design] 태그가 있는데 `approval: design` 줄도 `design:` 생략 메모도 없음, 버그 제외), 테스트 먼저(red 기록에 그 기능 항목이 없고 acceptance.json이 HEAD에 없음), 구현(마지막 verify가 VERIFIED가 아님, 통과 수는 마지막 result.json, 없으면 "통과 수 모름"), 멈춤(마지막 실행의 sameFailure 또는 그 뒤의 Stop hook "allowed stop" 줄, 구현보다 먼저 봄), 검토·판정(VERIFIED 뒤 `review: code` 줄이 없으면 검토, 있으면 판정), 반영(브랜치 이름의 작업 번호가 완료에 있고 base보다 앞서 있으며 `judge: VERIFIED (<커밋>)` 줄의 커밋이 HEAD와 같음; 다르면 판정). 판정 줄이 없었으므로 pmx-run 5절에 `- <date> judge: <verdict> (<commit>)`을 적게 함 — intent의 단계 표를 그대로 계산, 판정 줄을 HEAD와 맞춰 봄(위험 의견) (by 자율 작업)
+- 2026-12-16 decision: 완료 목록은 기능 progress.md의 마지막 날짜로 최신순, 날짜가 같으면 파일 순서, 날짜 없는 항목은 파일 순서로 뒤에 — TASKS.md 순서는 지켜지지 않음(T-010이 맨 아래) (by 자율 작업)
+- 2026-12-16 decision: "이어서 해줘"는 짧은 입력(이어서·이어 가·계속·resume·continue로 시작, 40자 이하)에서 stage-line이 계산된 단계, pmx-run의 해당 절, 이미 기록된 승인 줄(다시 묻지 않음), 커밋 안 한 파일(20개까지, 먼저 보여 주고 stash·checkout·clean·reset 하지 않음), main/dev 위면 작업 브랜치로 옮기자고 먼저 말하기를 모델 문맥에 넣고, pmx-run에 Resume 절을 둔다. 기록의 글은 한 줄로, 길이를 잘라 넣음 — 커밋 안 한 파일을 잃는 것이 가장 큰 위험(위험 의견), 승인 확인 장치는 그대로 (by 자율 작업)
+- 2026-12-16 decision: 자율 작업 한 줄은 `run.json`이 있고 실행기 pid가 살아 있으며 그 파일이 24시간 안에 바뀌었을 때만 — 재부팅 뒤 같은 pid를 다른 프로그램이 받는 경우(위험 의견) (by 자율 작업)
+- 2026-12-16 approved: intent and acceptance (8 items) by 자율 작업
