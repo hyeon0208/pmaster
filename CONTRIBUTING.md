@@ -30,7 +30,7 @@ scripts/doctor
 
 ## Protected paths
 
-`.claude/`, `.github/`, `.githooks/`, `scripts/` and `workflow.*.json` hold the checks themselves. Changes there need a review from a code owner (`.github/CODEOWNERS`). Inside pmaster the agent does not edit them; it prepares a patch that a person applies.
+`.claude/`, `.github/`, `.githooks/`, `scripts/` and `workflow.*.json` hold the checks themselves. Changes there need a review from a code owner (`.github/CODEOWNERS`). Inside pmaster the agent does not edit them; it prepares a patch and asks with a plain summary and [적용] [자세히 보기] [거절] (it applies that exact patch once after [적용]), or a person applies it.
 
 ## Documents
 

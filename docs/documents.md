@@ -70,7 +70,7 @@ Everything under `.pmaster/` is made by the scripts and hooks, is not in Git (gi
 | Last VERIFIED commit | `.pmaster/state/last-verified.json` | `scripts/verify` | by `scripts/land` | no | overwritten |
 | Stop hook count | `.pmaster/state/stop-hook.json`, `.pmaster/state/stop-hook.log` | the Stop hook | by the Stop hook | no | overwritten; the log only grows when a stop is allowed with no feature |
 | Same-failure note without a feature | `.pmaster/state/same-failure.log` | `scripts/verify` | by people | no | by hand |
-| Write locks | `<file>.lock/` beside `.pmaster/state/red.json` and `.pmaster/mistakes.jsonl` | `scripts/lib/state-file.mjs` | by the next writer of that file | no | right after each write (a lock older than 10 seconds is removed) |
+| Write locks | `<file>.lock/` beside `.pmaster/state/red.json`, `.pmaster/state/approvals.json` and `.pmaster/mistakes.jsonl` | `scripts/lib/state-file.mjs` | by the next writer of that file | no | right after each write (a lock older than 10 seconds is removed) |
 | Skill fingerprint | `.pmaster/state/skills-hash` | the SessionStart hook | by the SessionStart hook | no | overwritten |
 | Local app state | `.pmaster/state/dev-up/` | `scripts/dev-up` | by `scripts/dev-up --down` | no | when stopped |
 | Parallel sessions | `.pmaster/sessions`, `.pmaster/handoff.md`, `.pmaster/session-result.md`, `.pmaster/before-merge.patch` | `scripts/pmx-session` | by the new session and `scripts/pmx-session results` | no | when the sessions are merged |

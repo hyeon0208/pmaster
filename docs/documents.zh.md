@@ -70,7 +70,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 最后一次 VERIFIED 的提交 | `.pmaster/state/last-verified.json` | `scripts/verify` | `scripts/land` | 否 | 覆盖 |
 | Stop hook 次数 | `.pmaster/state/stop-hook.json`、`.pmaster/state/stop-hook.log` | Stop hook | Stop hook | 否 | 覆盖；只有在没有功能的任务中允许停止时日志才增长 |
 | 没有功能时的相同失败记录 | `.pmaster/state/same-failure.log` | `scripts/verify` | 人 | 否 | 手动 |
-| 写入锁 | `.pmaster/state/red.json`、`.pmaster/mistakes.jsonl` 旁边的 `<file>.lock/` | `scripts/lib/state-file.mjs` | 下一个写该文件的一方 | 否 | 每次写完立即删除（超过 10 秒的锁会被删除） |
+| 写入锁 | `.pmaster/state/red.json`、`.pmaster/state/approvals.json`、`.pmaster/mistakes.jsonl` 旁边的 `<file>.lock/` | `scripts/lib/state-file.mjs` | 下一个写该文件的一方 | 否 | 每次写完立即删除（超过 10 秒的锁会被删除） |
 | 技能指纹 | `.pmaster/state/skills-hash` | SessionStart hook | SessionStart hook | 否 | 覆盖 |
 | 本地应用状态 | `.pmaster/state/dev-up/` | `scripts/dev-up` | `scripts/dev-up --down` | 否 | 停止时 |
 | 并行会话 | `.pmaster/sessions`、`.pmaster/handoff.md`、`.pmaster/session-result.md`、`.pmaster/before-merge.patch` | `scripts/pmx-session` | 新会话和 `scripts/pmx-session results` | 否 | 会话合并之后 |

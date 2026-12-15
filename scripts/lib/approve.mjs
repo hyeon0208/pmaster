@@ -98,7 +98,10 @@ export function onApproveAnswer(input, { person, root }) {
   try {
     if (qs.length !== 1 || asked[0].multiSelect) return refuse("승인 질문은 한 번에 하나, 하나만 고르는 질문이어야 합니다");
     const q = asked[0].question;
-    const ans = input.tool_response?.answers?.[q];
+    // Looked up like the /pmx-auto [시작] answer (auto/hook.mjs): the key that starts with the question's head.
+    const answers = input.tool_response?.answers ?? {};
+    const key = Object.keys(answers).find((k) => k.startsWith(APPROVE_QUESTION));
+    const ans = key === undefined ? undefined : answers[key];
     if (ans === LABELS.reject) return { context: "사람이 [거절]했습니다. 패치를 적용하지 않았습니다. 이유를 묻거나 다른 방법을 찾으세요." };
     if (ans !== LABELS.apply && ans !== LABELS.detail) return { context: `답이 [적용]·[자세히 보기]·[거절] 중 하나가 아니어서(${JSON.stringify(ans ?? "")}) 아무것도 기록하지 않았고 패치를 적용하지 않았습니다.` };
 
@@ -143,7 +146,9 @@ export function onApproveAnswer(input, { person, root }) {
       writeAtomic(store, `${JSON.stringify(data, null, 2)}\n`);
     });
     const date = new Date().toLocaleDateString("sv-SE");
-    recordProgress(root, `- ${date} protected patch: approved ${rel} (sha256 ${sha.slice(0, 16)}) ${read.files.join(", ")} by person`);
+    const summary = q.split("\n").slice(1).map((l) => l.trim().replace(/\s+/g, " ")).filter(Boolean).join(" / ");
+    const clipped = summary.length > 600 ? `${summary.slice(0, 600)}…` : summary;
+    recordProgress(root, `- ${date} protected patch: approved ${rel} (sha256 ${sha.slice(0, 16)}) ${read.files.join(", ")} by person — 요약: ${clipped}`);
     return { context: `사람이 [적용]을 골랐습니다. 프로젝트 맨 위 폴더에서 이 명령 하나만 그대로(앞뒤에 아무것도 붙이지 말고) 실행하세요: ${`git apply ${APPROVED_DIR}/${sha}.patch`}\n이 세션에서 한 번만 허락됩니다.` };
   } catch (e) {
     return refuse(`확인 중 오류 (${e.message})`);

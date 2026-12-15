@@ -111,7 +111,7 @@ test("approve-records: [적용] copies the patch, records an unused approval and
   assert.equal(recs[0].used, false);
   assert.deepEqual(recs[0].files, ["scripts/lib/x.mjs"]);
   const progress = readFileSync(path.join(dir, "product", "features", "demo", "progress.md"), "utf8");
-  assert.match(progress, /- \d{4}-\d{2}-\d{2} protected patch: approved \.pmaster\/patches\/fix\.patch \(sha256 [0-9a-f]{16}\) scripts\/lib\/x\.mjs by person/);
+  assert.match(progress, /- \d{4}-\d{2}-\d{2} protected patch: approved \.pmaster\/patches\/fix\.patch \(sha256 [0-9a-f]{16}\) scripts\/lib\/x\.mjs by person — 요약: .*하는 일 한 줄을 바꿈 \/ 약해지나 아니요/);
   assert.ok(ctx.includes(applyCmd(sha)), ctx);
 });
 
