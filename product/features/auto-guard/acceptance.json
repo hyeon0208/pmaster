@@ -1,0 +1,42 @@
+{
+  "feature": "auto-guard",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "leader-writes-worktree",
+      "description": "살아 있는 자율 작업 실행의 리더 세션은 자기 작업 폴더 안의 보호 경로(.claude/skills, scripts/lib)를 쓸 수 있다",
+      "steps": ["실행기 자식으로 도는 리더 세션에서 작업 폴더의 .claude/skills/x/SKILL.md와 scripts/lib/x.mjs를 Write", "guard가 막지 않음"],
+      "verify": "node --test --test-name-pattern '^leader-writes-worktree' scripts/test/auto-guard.test.mjs"
+    },
+    {
+      "id": "grant-revoked",
+      "description": "실행이 정지·종료되었거나, 실행기가 죽었거나, 사람 승인이 없거나, 리더가 아니거나, 실행기가 띄운 세션이 아니거나(환경 변수 위조), 다른 실행이면 지금처럼 막는다",
+      "steps": ["조건을 하나씩 깨고 같은 쓰기", "모두 막힘"],
+      "verify": "node --test --test-name-pattern '^grant-revoked' scripts/test/auto-guard.test.mjs"
+    },
+    {
+      "id": "still-blocked",
+      "description": "허용 중에도 실행 기록·고정 복사본, workflow.config.json, .claude/settings*.json, 사람의 원래 폴더의 보호 경로와 .git 설정, hooksPath 바꾸기, 머지, main push는 막는다",
+      "steps": ["허용 조건을 모두 갖춘 리더 세션에서 각각 시도", "모두 막힘"],
+      "verify": "node --test --test-name-pattern '^still-blocked' scripts/test/auto-guard.test.mjs"
+    },
+    {
+      "id": "runner-no-login",
+      "description": "실행기의 push는 작업 폴더의 git hook을 돌리지 않고, 고정 검사는 GitHub 로그인 없이 돈다",
+      "steps": ["작업 폴더 hook이 표시 파일을 남기게 하고 실행기 방식으로 push", "표시 파일 없음", "고정 검사 환경에 GH_TOKEN 없음"],
+      "verify": "node --test --test-name-pattern '^runner-no-login' scripts/test/auto-guard.test.mjs"
+    },
+    {
+      "id": "report-blocks",
+      "description": "막혀서 보류된 작업은 보고서에 막힌 경로와 이유가 나온다(명령 원문은 넣지 않음)",
+      "steps": ["리더 출력에 guard 거절과 권한 거절이 있음", "작업 기록과 보고서에 도구·경로·이유가 나옴"],
+      "verify": "node --test --test-name-pattern '^report-blocks' scripts/test/auto-guard.test.mjs"
+    },
+    {
+      "id": "depends-why",
+      "description": "작업 목록의 depends에 이유가 없으면 prepare가 거절하고, 이유가 있으면 출력에 보인다",
+      "steps": ["이유 없는 depends로 prepare", "거절", "이유를 넣고 prepare", "출력에 이유"],
+      "verify": "node --test --test-name-pattern '^depends-why' scripts/test/auto-guard.test.mjs"
+    }
+  ]
+}

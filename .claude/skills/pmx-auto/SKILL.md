@@ -14,8 +14,8 @@ Ask once, in one short line, what to do (for example `모든 작업`, `T-010부�
 
 ## `<scope>`
 
-1. Make the task list. `모든 작업`: every feature in `product/PRODUCT.md` and every open item in `TASKS.md` that is not done. Otherwise only what the scope names. One task = one pull request a reviewer can read; order them so a task comes after the tasks it needs, and list those in `depends`. Ask nothing about planning: the leader decides those with reviewers during the run.
-2. Write it to a file in your scratchpad as `{"tasks":[{"id":"T-010","title":"…","why":"…","depends":["T-009"]}],"notes":["…"]}` (use the TASKS.md id when the task has one) (notes: things to know, such as "결제 키가 없어 주문은 시험용 가짜 결제로 만듭니다") and run `scripts/pmx-auto prepare --tasks <file>`.
+1. Make the task list. `모든 작업`: every feature in `product/PRODUCT.md` and every open item in `TASKS.md` that is not done. Otherwise only what the scope names. One task = one pull request a reviewer can read; order them so a task comes after the tasks it needs. Tasks run one at a time in that order, so order alone needs no `depends`; put a task in `depends` only when this task cannot work unless that one is merged first (a skipped `depends` skips this task), and say why in `dependsWhy`. Ask nothing about planning: the leader decides those with reviewers during the run.
+2. Write it to a file in your scratchpad as `{"tasks":[{"id":"T-010","title":"…","why":"…","depends":["T-009"],"dependsWhy":"…"}],"notes":["…"]}` (use the TASKS.md id when the task has one) (notes: things to know, such as "결제 키가 없어 주문은 시험용 가짜 결제로 만듭니다") and run `scripts/pmx-auto prepare --tasks <file>`.
 3. Run `scripts/pmx-auto check` and always show its whole output (자기 전 준비: what the AI checked, `?` for what it could not check, and what the person must do). If any line has ✗, also give the fix for each ✗ and offer only [다시 확인] [취소] with AskUserQuestion; [다시 확인] runs the check again.
 4. When nothing has ✗, call AskUserQuestion once. The question must start with exactly `자율 작업을 시작할까요?` and the options must be labeled exactly `시작`, `범위 바꾸기` and `취소`. Put the one-page summary in the question text:
 
@@ -23,7 +23,10 @@ Ask once, in one short line, what to do (for example `모든 작업`, `T-010부�
    자율 작업을 시작할까요?
 
    할 작업 5개 (<prepare가 출력한 하룻밤 예상>)
-     1. 로그인          2. 상품 목록       3. 장바구니
+     <prepare가 출력한 작업 목록 그대로, depends 이유 포함>
+     1. T-001 로그인
+     2. T-002 상품 목록
+     3. T-003 장바구니 (T-001 뒤: 로그인한 사람의 장바구니라서)
    끝나는 때   5개를 모두 main에 머지했을 때
    검토        <검토자: crossReview가 켜져 있으면 그 모델들 + Claude, 아니면 Claude 3명>
    보고서      GitHub 이슈로 제출

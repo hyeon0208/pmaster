@@ -4,10 +4,11 @@
 // This is the first layer only. It parses commands, so code that writes files itself (node -e, python -c, a script
 // file) gets through; pre-push, CODEOWNERS, branch protection and CI are the layers that enforce.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoKey } from "./auto/state.mjs";
 import { gitConfig } from "./git-config.mjs";
 
 // Protected paths, relative to the project root, matched in lower case (APFS is case-insensitive by default).
@@ -16,6 +17,7 @@ export const PROTECTED = [
   /(^|\/)\.claude(\/|$)/,
   /(^|\/)\.githooks(\/|$)/,
   /^\.github(\/|$)/,
+  /^\.git$/, // a worktree's pointer to its git dir: rewriting it swaps the config git reads
   /^\.git\/(config|hooks(\/|$)|info(\/|$))/,
   /^scripts\/[^/]+$/, // every top-level script: verify, audit-run, land, doctor, check-*, dev-up, worktree-deps
   /^scripts\/lib(\/|$)/,
@@ -90,11 +92,75 @@ const underAutoHome = (given) => {
   return abs === home || abs.startsWith(`${home}/`) || home.startsWith(`${abs}/`);
 };
 
+// auto-guard (intent decision 4, 2026-12-15): the leader of a live autonomous run may change protected paths inside its
+// own worktree, so a task can fix safety files; the run's frozen checks and five reviewers judge the merge. These stay
+// blocked even then: the config (git.autoMerge), the session's own hook settings, git internals and verify state.
+// CI workflows too: CI runs the pushed branch's workflow with the repository's token, before any review.
+const AUTO_KEEP = [/(^|\/)workflow\.config\.json$/, /(^|\/)\.claude\/settings(\.local)?\.json$/, /^\.git(\/|$)/, /^\.github(\/|$)/, /(^|\/)\.pmaster\/state(\/|$)/];
+const inside = (base, abs) => abs === base || abs.startsWith(`${base}/`);
+const relIn = (base, abs) => {
+  const rel = path.relative(base, abs);
+  return rel === ".." || rel.startsWith("../") || path.isAbsolute(rel) ? null : rel;
+};
+const autoAllowed = (rel, ctx) => Boolean(ctx.grant?.()) && !AUTO_KEEP.some((re) => re.test(rel.split(path.sep).join("/").toLowerCase()));
+
+// The runner (`node …/auto/main.mjs run|resume`) must be an ancestor of this hook process: the runner starts the leader's
+// claude, and claude starts its hooks. A session that only copies the environment (`PMX_AUTO_RUN=… claude -p`) or
+// points PMX_AUTO_HOME at a made-up run.json has no runner above it.
+function runnerIsAncestor(pid) {
+  if (!Number.isInteger(pid) || pid <= 1) return false;
+  for (let p = process.ppid, i = 0; p > 1 && i < 40; i++) {
+    const r = spawnSync("ps", ["-ww", "-o", "ppid=,command=", "-p", String(p)], { encoding: "utf8" });
+    const m = (r.stdout ?? "").trim().match(/^(\d+)\s+([\s\S]*)$/);
+    if (!m) return false;
+    if (p === pid) return /\/auto\/main\.mjs\s+(run|resume)(\s|$)/.test(m[2]);
+    p = Number(m[1]);
+  }
+  return false;
+}
+
+// The grant holds only for the leader of the run that is going now: run.json is that run and running, no stop flag, a
+// person's approval for it, this project is the run's worktree, and the runner started this session. Any doubt: no grant.
+export function autoGrant(root, cfg, env = process.env) {
+  if (!env.PMX_AUTO_RUN || env.PMX_AUTO_ROLE !== "leader" || !gitConfig(cfg).autoMerge) return null;
+  try {
+    const key = repoKey(root);
+    const work = env.PMX_AUTO_WORK || path.join(os.homedir(), ".pmaster", "auto-work");
+    if (path.dirname(realpathSync(root)) !== realish(path.join(work, key, env.PMX_AUTO_RUN, "wt"))) return null;
+    const dir = path.join(autoHome(), key);
+    const run = JSON.parse(readFileSync(path.join(dir, "run.json"), "utf8"));
+    const approval = JSON.parse(readFileSync(path.join(dir, "approval.json"), "utf8"));
+    if (run.id !== env.PMX_AUTO_RUN || run.status !== "running" || existsSync(path.join(dir, "stop"))) return null;
+    if (approval.by !== "person" || approval.runId !== run.id) return null;
+    return runnerIsAncestor(run.pid) ? { runId: run.id } : null;
+  } catch {
+    return null;
+  }
+}
+
+// The other checkouts of the repository an autonomous session works in (the person's main checkout and worktrees).
+// Their protected paths stay protected from that session, granted or not.
+function othersOf(root) {
+  const r = spawnSync("git", ["worktree", "list", "--porcelain"], { cwd: root, encoding: "utf8" });
+  if (r.status !== 0) return [];
+  const own = realish(root);
+  return r.stdout.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => realish(l.slice(9))).filter((w) => w !== own);
+}
+const otherOf = (ctx, abs) => (ctx.others ?? []).find((o) => inside(o, realish(abs)));
+
 export function isProtected(word, ctx) {
   if (!word) return false;
   const abs = absPath(word, ctx);
   if (underAutoHome(abs)) return true;
-  return isProtectedRel(path.relative(ctx.root, abs));
+  const rel = path.relative(ctx.root, abs);
+  // Judged where the path really goes: a symlink in the worktree may lead into another checkout or out of the worktree.
+  const real = realish(abs);
+  const other = ctx.others && !inside(realish(ctx.root), real) && otherOf(ctx, real);
+  if (other) return isProtectedRel(path.relative(other, real));
+  if (!isProtectedRel(rel)) return false;
+  // The grant covers only paths that stay inside the worktree once resolved, judged by their resolved place.
+  const realRel = ctx.grant ? relIn(realish(ctx.root), real) : null;
+  return realRel === null || !(autoAllowed(rel, ctx) && autoAllowed(realRel, ctx));
 }
 
 // A folder that holds a protected path (the project root, `scripts`, `.pmaster`, `backend`): deleting or moving it
@@ -103,11 +169,14 @@ export function holdsProtected(word, ctx) {
   if (!word) return false;
   const abs = absPath(word, ctx);
   const rel = path.relative(ctx.root, abs);
-  if (rel.startsWith("..") || path.isAbsolute(rel)) return ctx.root === abs || ctx.root.startsWith(`${abs}/`);
-  if (isProtectedRel(rel)) return true;
+  if (rel.startsWith("..") || path.isAbsolute(rel)) {
+    if ((ctx.others ?? []).some((o) => inside(o, realish(abs)) || inside(realish(abs), o))) return true;
+    return ctx.root === abs || ctx.root.startsWith(`${abs}/`);
+  }
+  if (isProtected(word, ctx)) return true;
   if (!existsSync(abs)) return false;
   const tracked = spawnSync("git", ["ls-files", "-z", "--", rel || "."], { cwd: ctx.root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  if (tracked.status === 0 && tracked.stdout.split("\0").some((f) => f && isProtectedRel(f))) return true;
+  if (tracked.status === 0 && tracked.stdout.split("\0").some((f) => f && isProtectedRel(f) && !autoAllowed(f, ctx))) return true;
   const state = spawnSync("find", [abs, "-name", "node_modules", "-prune", "-o", "-type", "d", "-path", "*/.pmaster/state", "-print", "-quit"], { encoding: "utf8" });
   return Boolean(state.stdout?.trim());
 }
@@ -334,6 +403,11 @@ function gitAlias(name, ctx) {
   return r.status === 0 ? r.stdout.trim() : null;
 }
 
+// git settings that make git run a program, read another config or talk to another server (review of #27: a leader's
+// core.fsmonitor would run under the runner's GitHub login). Nobody sets them through the agent.
+const GIT_RISKY = /^(core\.(hookspath|fsmonitor|sshcommand|pager|editor|askpass|gitproxy|worktree|attributesfile|excludesfile)|alias\.|include\.|includeif\.|filter\.|diff\.external|diff\..+\.(textconv|command)|merge\..+\.driver|credential\.|gpg\.|ssh\.|url\.|http\.|remote\..+\.(url|pushurl|receivepack|uploadpack|proxy)|protocol\.|uploadpack\.|receive\.|sequence\.editor|interactive\.difffilter|extensions\.)/i;
+const riskyMsg = (key) => (/^(core\.hookspath|alias\.)/i.test(key) ? "setting core.hooksPath or a git alias is not allowed" : `setting git ${key.split("=")[0]} is not allowed (it can run a program or change where git reads from)`);
+
 function checkGit(args, ctx, depth) {
   // Global options before the subcommand.
   let i = 0;
@@ -341,11 +415,12 @@ function checkGit(args, ctx, depth) {
     const a = args[i];
     if (a === "-c" || a === "-C" || a === "--git-dir" || a === "--work-tree" || a === "--namespace") {
       const v = args[i + 1] ?? "";
-      if (a === "-c" && /^(core\.hookspath|alias\.)/i.test(v)) return "setting core.hooksPath or a git alias is not allowed";
+      if (a === "-c" && GIT_RISKY.test(v)) return riskyMsg(v);
       if (a === "-C") ctx = { ...ctx, cwd: absPath(v, ctx) };
       i += 2;
     } else {
-      if (/^-c/.test(a) && /core\.hookspath|alias\./i.test(a)) return "setting core.hooksPath or a git alias is not allowed";
+      if (/^-c./.test(a) && GIT_RISKY.test(a.slice(2))) return riskyMsg(a.slice(2));
+      if (/^--config-env/.test(a)) return "git --config-env is not allowed through the agent";
       if (/^--(git-dir|work-tree)=/.test(a) || /^-C./.test(a)) return "git with another --git-dir or --work-tree is not allowed through the agent";
       i++;
     }
@@ -400,12 +475,20 @@ function checkGit(args, ctx, depth) {
     return "git merge is not allowed through the agent (the user merges)";
   }
   if (sub === "config") {
-    // Reading is fine (`git config core.hooksPath`, `--get`, `--list`); setting, unsetting or editing is not.
-    const keyAt = rest.findIndex((a) => /^(core\.hookspath|alias\.)/i.test(a));
-    if (keyAt < 0) return null;
-    const writes = rest.some((a) => /^--(unset|unset-all|add|replace-all|rename-section|remove-section|edit)$|^-e$/.test(a));
-    const reads = rest.some((a) => /^--(get|get-all|get-regexp|list)$|^-l$/.test(a));
-    if (writes || (!reads && operands(rest.slice(keyAt + 1)).length > 0)) return "changing core.hooksPath or git aliases is not allowed";
+    // Reading is fine (`git config core.hooksPath`, `--get`, `--list`); setting risky keys is not, and an autonomous
+    // session sets no git config at all (it is shared with the person's checkout and read by the runner's git).
+    const ops = [];
+    for (let k = 0; k < rest.length; k++) {
+      if (/^(--file|-f|--blob|--type|--default|--comment|--value)$/.test(rest[k])) k++;
+      else if (!rest[k].startsWith("-")) ops.push(rest[k]);
+    }
+    const verb = ["set", "unset", "rename-section", "remove-section", "edit", "get", "list", "get-color", "get-colorbool"].includes(ops[0]) ? ops.shift() : null;
+    const writes = ["set", "unset", "rename-section", "remove-section", "edit"].includes(verb) || rest.some((a) => /^--(unset|unset-all|add|replace-all|rename-section|remove-section|edit)$|^-e$/.test(a));
+    const reads = ["get", "list", "get-color", "get-colorbool"].includes(verb) || rest.some((a) => /^--(get|get-all|get-regexp|get-urlmatch|list)$|^-l$/.test(a));
+    if (!writes && (reads || ops.length < 2)) return null;
+    if (process.env.PMX_AUTO_RUN) return "an autonomous session does not change git config (the runner's git reads it)";
+    const key = ops[0] ?? "";
+    if (GIT_RISKY.test(key) || rest.some((a) => /^-e$|^--edit$/.test(a)) || verb === "edit") return /^(core\.hookspath|alias\.)/i.test(key) ? "changing core.hooksPath or git aliases is not allowed" : riskyMsg(key || "config --edit");
     return null;
   }
   // Forced deletes skip git's own refusals (branch not merged, worktree with changes): a person decides (real-use F17).
@@ -472,7 +555,8 @@ export function patchTargets(text, strip) {
 // A patch applied in `dir` must not write a protected path. A patch that cannot be read is blocked: it cannot be checked.
 function patchWrites(files, dir, strip, ctx, what) {
   const rel = path.relative(ctx.root, dir);
-  if (rel === ".." || rel.startsWith("../") || path.isAbsolute(rel)) return null; // another repository or a scratch worktree
+  const outside = rel === ".." || rel.startsWith("../") || path.isAbsolute(rel);
+  if (outside && !otherOf(ctx, dir)) return null; // another repository or a scratch worktree
   if (!files.length) return `${what} reads the patch from a pipe, so its files cannot be checked; pass the patch file`;
   for (const f of files) {
     let text;
@@ -661,6 +745,17 @@ function checkSegment(words, ctx, depth) {
     if (["mv", "rmdir"].includes(bin) && operands(args).slice(0, bin === "mv" ? -1 : undefined).some((a) => holdsProtected(a, ctx))) return `${bin} moves or removes a folder that holds protected paths`;
     return null;
   }
+  if (bin === "ln" && ctx.grant) {
+    // A link out of the worktree would carry the grant to where it points (review of #27).
+    const ops = operands(args);
+    const dest = ops.length > 1 ? absPath(ops.at(-1), ctx) : ctx.cwd;
+    const linkDir = ops.length < 2 || (existsSync(dest) && statSync(dest).isDirectory()) ? dest : path.dirname(dest);
+    const soft = args.some((a) => /^-[a-zA-Z]*s/.test(a) || a === "--symbolic");
+    for (const t of ops.length > 1 ? ops.slice(0, -1) : ops) {
+      const target = soft && !t.startsWith("/") && !t.startsWith("~") ? path.resolve(linkDir, t) : absPath(t, ctx);
+      if (!inside(realish(ctx.root), realish(target))) return "ln to a place outside this worktree is not allowed in autonomous work";
+    }
+  }
   if (["cp", "install", "ln", "rsync"].includes(bin)) {
     const ti = args.findIndex((a) => a === "-t" || a === "--target-directory");
     const dest = ti >= 0 ? args[ti + 1] : operands(args).at(-1);
@@ -732,7 +827,13 @@ export function contextFor(input) {
   // A leader session of autonomous work (the runner sets PMX_AUTO_RUN; a Bash command cannot change a hook's
   // environment) commits on its feature branch; pushing, pull requests and merging stay with the runner.
   if (process.env.PMX_AUTO_RUN && gitConfig(cfg).autoMerge) cfg = { ...cfg, git: { ...cfg.git, autoCommit: true, autoPush: false } };
-  return { root, cwd: input.cwd || root, cfg };
+  const ctx = { root, cwd: input.cwd || root, cfg };
+  if (process.env.PMX_AUTO_RUN) {
+    ctx.others = othersOf(root);
+    let grant; // looked up once, and only when a protected path comes up
+    ctx.grant = () => (grant === undefined ? (grant = autoGrant(root, cfg)) : grant);
+  }
+  return ctx;
 }
 
 const isMain = (() => {

@@ -24,7 +24,8 @@ const STATUS = { merged: "✓", held: "✗", working: "…", todo: "·", skipped
 const cell = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
 
 // task fields used: id, title, why, status, pr, prUrl, mergeCommit, heldReason, files[{file, note, from, to}],
-// decisions[{what, why}], findings[{severity, title, fixedIn?, kept?}], unverified[string], checks, attempts[string]
+// decisions[{what, why}], findings[{severity, title, fixedIn?, kept?}], unverified[string], checks, attempts[string],
+// blocks[{tool, path, reason}] (refused tool calls), leaderBlocked (the leader's BLOCKED: reason)
 export function buildReport(run, { repo, now = new Date().toISOString(), publicRepo = false, final = null } = {}) {
   const url = (p) => `https://github.com/${repo}/${p}`;
   const tasks = run.tasks ?? [];
@@ -53,6 +54,8 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   if (final?.failed) problems.push(["✗ 최종 점검 실패", [`무슨 일     ${final.failed}`, `지금 영향   작업들은 main에 머지돼 있습니다. 함께 검사했을 때 통과하지 못했습니다`, `다음 할 일  main에서 scripts/verify --all 을 돌려 실패한 검사를 확인하세요`]]);
   for (const t of held) {
     const rows = [`무슨 일     ${t.heldReason}`, `지금 영향   없음. main에 넣지 않았습니다${t.pr ? ` (초안 PR [#${t.pr}](${url(`pull/${t.pr}`)}))` : ""}`];
+    if (t.blocks?.length) rows.push(`막힌 것     ${t.blocks.map((b) => cell(`${b.tool}${b.path ? ` ${b.path}` : ""}: ${b.reason}`)).join(" / ")}`);
+    if (t.leaderBlocked) rows.push(`리더 설명   ${cell(t.leaderBlocked)}`);
     if (t.attempts?.length) rows.push(`해 본 것    ${t.attempts.map((a, i) => `${"①②③④⑤⑥⑦⑧⑨"[i] ?? i + 1} ${a}`).join(" ")}`);
     const open = (t.findings ?? []).filter((f) => f.severity === "critical" && !f.closed);
     for (const f of open) rows.push(`문제 코드   ${publicRepo && f.perspective === "security" ? "보안 문제: 자세한 내용은 내 컴퓨터 보고서에" : `${cell(f.title)}${f.file ? ` (${f.file}${f.line ? `:${f.line}` : ""})` : ""}`}`);

@@ -20,8 +20,36 @@ export function limitOf(lastRate, result) {
   return { type: weekly ? "seven_day" : "five_hour", resetsAt };
 }
 
-export function parseStream(text) {
-  const out = { sessionId: null, result: null, lastRate: null, denials: [], cost: 0 };
+// Why a tool call was refused, in one line: a hook's block message (guard, docs guard, plan gate) or the auto mode
+// classifier's reason. Ordinary tool errors (a failing command) are not blocks.
+function blockReason(content) {
+  const t = Array.isArray(content) ? content.map((c) => c?.text ?? "").join("\n") : String(content ?? "");
+  const hook = t.match(/hook error: \[[^\]]*\]: ([^\n]+)/);
+  if (hook) return hook[1].replace(/^(?:agent-flow |pmaster )?(.*?) blocked: /, "$1: ").replace(/\. Protected paths, merges and deploys.*$/, "");
+  const cls = t.match(/denied by the Claude Code auto mode classifier\. Reason: \[([^\]]+)\]/);
+  if (cls) return `auto mode classifier: ${cls[1]}`;
+  return /permission .*denied|denied permission/i.test(t) ? "permission denied" : null;
+}
+
+// Paths only, relative to the worktree, without the home folder: the report may be a public issue. Bash command text
+// is never kept.
+function blockEntry(tool, input, reason, cwd) {
+  const home = os.homedir();
+  const tidy = (s) => (cwd ? s.split(`${cwd}/`).join("") : s).split(home).join("~");
+  const p = input?.file_path ?? input?.notebook_path ?? input?.relative_path ?? null;
+  let where = null;
+  if (typeof p === "string") {
+    const abs = path.resolve(cwd ?? "/", p);
+    const rel = cwd ? path.relative(cwd, abs) : abs;
+    where = rel.startsWith("..") || path.isAbsolute(rel) ? tidy(abs) : rel;
+  }
+  return { tool, path: where, reason: tidy(reason).slice(0, 200) };
+}
+
+export function parseStream(text, { cwd = null } = {}) {
+  const out = { sessionId: null, result: null, lastRate: null, denials: [], cost: 0, blocks: [], leaderBlocked: null };
+  const uses = new Map();
+  const seen = new Set();
   for (const line of text.split("\n")) {
     if (!line.trim()) continue;
     let l;
@@ -32,10 +60,21 @@ export function parseStream(text) {
     }
     if (l.session_id) out.sessionId = l.session_id;
     if (l.type === "rate_limit_event") out.lastRate = l;
+    for (const c of Array.isArray(l.message?.content) ? l.message.content : []) {
+      if (c.type === "tool_use") uses.set(c.id, c);
+      if (c.type !== "tool_result" || !c.is_error) continue;
+      const reason = blockReason(c.content);
+      if (!reason) continue;
+      const use = uses.get(c.tool_use_id);
+      seen.add(c.tool_use_id);
+      out.blocks.push(blockEntry(use?.name ?? "?", use?.input, reason, cwd));
+    }
     if (l.type === "result") {
       out.result = l;
       out.denials = l.permission_denials ?? [];
       out.cost = l.total_cost_usd ?? 0;
+      for (const d of out.denials) if (!seen.has(d.tool_use_id)) out.blocks.push(blockEntry(d.tool_name, d.tool_input, "permission denied", cwd));
+      out.leaderBlocked = String(l.result ?? "").match(/^BLOCKED:\s*(.+)$/m)?.[1].trim().split(os.homedir()).join("~") ?? null;
     }
   }
   out.limit = limitOf(out.lastRate, out.result);
@@ -83,7 +122,7 @@ export function runClaude(opts) {
     });
     child.on("close", (code) => {
       if (timer) clearTimeout(timer);
-      const p = parseStream(out);
+      const p = parseStream(out, { cwd: opts.cwd });
       resolve({ ...p, exitCode: code, error: p.ok ? null : (err.trim().split("\n").pop() || p.text.slice(0, 300) || `exit ${code}`) });
     });
   });
