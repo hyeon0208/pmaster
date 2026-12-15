@@ -29,5 +29,7 @@ description: Read when you wonder how a person approves a protected-path patch w
 
 - 사람은 요약을 읽고 [적용] 하나로 반영한다. [자세히 보기]는 hook이 읽은 원문을 준다.
 - 승인은 그 세션에서 한 번. `git apply --check`가 실패하면 승인은 남는다.
-- guard는 첫 층이다. `node -e`처럼 코드가 직접 쓰거나 hook을 부르는 것은 막지 못한다. CODEOWNERS·CI가 강제한다.
+- guard는 첫 층이다. `node -e`처럼 코드가 직접 쓰거나 hook을 부르는 것은 막지 못한다. 그래서 승인 기록과 progress.md의 `by person` 줄은 사람이 눌렀다는 증명이 아니고, 승인 수로 세지 않는다. CODEOWNERS·CI가 강제한다.
+- 1회차 검토(2026-12-16) 뒤: [자세히 보기]의 원문과 [적용]의 영수증은 hook이 `systemMessage`로 사람에게 직접 보이고, [적용]은 그 세션에서 [자세히 보기]로 보여 준 패치에만 기록된다. guard의 승인 쪽은 `scripts/lib/approve-apply.mjs`로 떼었다(guard가 task-state를 불러오지 않게).
+- 다른 설계(검토 의견, T-019): guard가 보호 경로 패치에 PreToolUse `permissionDecision: "ask"`로 Claude Code 자체의 허락 창을 띄우고, 요약을 패치 머리말에서 읽어 보이면 승인 기록·복사본·잠금·hook 스크립트 금지가 모두 빠진다. 세 단추와 [자세히 보기]를 잃고, bypassPermissions에서의 동작과 긴 이유가 잘리는지 확인되지 않았으며, 사람의 intent(단추 뒤 AI가 적용)를 바꿔야 해서 이번에는 고르지 않았다.
 - 요약이 맞는지는 장치로 증명하지 않는다(intent 범위 밖). 그래서 [자세히 보기]를 늘 둔다.

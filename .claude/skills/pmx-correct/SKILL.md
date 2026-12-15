@@ -49,7 +49,7 @@ Propose only (`--status proposed`, patch left in the folder, no apply) when it n
 Any protected-path change outside autonomous work (here, or anywhere a protected patch is needed) is asked this way instead of handing the person a patch to paste. Not in autonomous work (`PMX_AUTO_RUN`) and not in a headless session: the hook does not record those answers.
 
 1. Write the patch as `git diff` output to `.pmaster/patches/<name>.patch` (`[\w.-]` in the name; text only: no binary files, links, mode changes, renames or copies, nothing under `.pmaster/state` or `.git`). Check it with `git apply --check` and get its hash with `shasum -a 256 <file>`.
-2. Call AskUserQuestion with exactly one single-select question whose text starts with `안전장치 변경` and options labeled exactly `적용`, `자세히 보기`, `거절`. Put every file the patch writes in one window, in `docsLanguage`:
+2. Call AskUserQuestion with exactly one single-select question whose text starts with `안전장치 변경` and exactly three options labeled `적용`, `자세히 보기`, `거절` with the descriptions `이 패치를 이 세션에서 한 번 적용`, `패치 원문 보기`, `적용하지 않음`. Put every file the patch writes in one window, each as its whole path. The header, the labels and the words `하는 일`, `약해지나` and `승인 방식` stay in Korean whatever the `docsLanguage` (the hook looks for them); write the rest in `docsLanguage`:
 
    ```text
    안전장치 변경 2곳 — .pmaster/patches/<name>.patch (sha256 <first 16 hex>)
@@ -63,10 +63,10 @@ Any protected-path change outside autonomous work (here, or anywhere a protected
    ```
 
    - Each file gets one or two plain lines for 하는 일 and 약해지나. A check skipped, a criterion lowered, something that was blocked now open, or a test or criterion removed is `예` with the reason, marked so it stands out.
-   - A patch that changes how approval works (`scripts/lib/approve.mjs`, `scripts/lib/guard.mjs`, `scripts/lib/auto/hook.mjs`, `.claude/settings*.json`) says so in plain words with `승인 방식`.
+   - A patch that changes how approval works (`scripts/lib/approve.mjs`, `scripts/lib/approve-apply.mjs`, `scripts/lib/guard.mjs`, `scripts/lib/auto/hook.mjs`, `.claude/settings*.json`) says so in plain words with `승인 방식`.
 3. The hook answers in your context:
-   - [적용]: it copied the patch to `.pmaster/state/approved/<sha256>.patch` and gives one command, `git apply .pmaster/state/approved/<sha256>.patch`. Run exactly that, from the project's top folder, alone. The guard allows it once in this session; it adds the `protected patch: approved` line to progress.md itself.
-   - [자세히 보기]: show the text it gives verbatim in a code block, then ask the same question again.
+   - [적용]: it copied the patch to `.pmaster/state/approved/<sha256>.patch` and gives one command, `git apply .pmaster/state/approved/<sha256>.patch`. Run exactly that, from the project's top folder, alone (no options, `timeout` or other wrappers, no second command). The guard allows it once in this session; it adds the `protected patch: approved` line to progress.md itself.
+   - [자세히 보기]: the hook shows the person the patch it read; also show it verbatim in a code block, then ask the same question again. A later [적용] for that path in this session is recorded only for the patch shown.
    - [거절]: nothing is applied. Ask why or find another way.
    - Not recorded (a reason follows): do not apply. Fix what it names and ask again, or give the person `! git apply <patch>`.
 

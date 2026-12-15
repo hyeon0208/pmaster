@@ -65,7 +65,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 실수 기록 | `.pmaster/mistakes.jsonl` | `scripts/verify`, `scripts/mistakes` | `pmx-correct`(`scripts/mistakes due`) | 아니오 | 해결됨·이미 막힘 줄은 해결한 지 90일 뒤, 나머지는 남김 |
 | 바로잡기 패치 | `.pmaster/corrections/<id>/` | `pmx-correct` | 패치를 적용하는 사람 | 아니오 | 손으로 |
 | 승인받을 보호 경로 패치 | `.pmaster/patches/` | AI(pmx-correct "Approval window") | 사람이 답할 때 PostToolUse(AskUserQuestion) hook, 사람 | 아니오 | 손으로 |
-| 승인된 보호 경로 패치 | `.pmaster/state/approved/<sha256>.patch`, `.pmaster/state/approvals.json` | [적용] 때 PostToolUse(AskUserQuestion) hook(`scripts/lib/approve.mjs`), 쓴 승인 표시는 guard | 같은 세션에서 한 번 `git apply .pmaster/state/approved/<sha256>.patch`를 허락할 때 guard | 아니오 | 지우지 않음(작음) |
+| 승인된 보호 경로 패치 | `.pmaster/state/approved/<sha256>.patch`, `.pmaster/state/approvals.json` | [적용]·[자세히 보기] 때 PostToolUse(AskUserQuestion) hook(`scripts/lib/approve.mjs`, 보여 준 패치는 `shown[]`), 쓴 승인 표시는 guard(`scripts/lib/approve-apply.mjs`) | 같은 세션에서 한 번 `git apply .pmaster/state/approved/<sha256>.patch`를 허락할 때 guard | 아니오 | 지우지 않음(작음) |
 | red 기록 | `.pmaster/state/red.json` | `scripts/verify`(잠금 안에서 합침) | verify의 red 검사, `/pmx-status`와 hook의 테스트 먼저 단계 | 아니오 | 지우지 않음(작음) |
 | 마지막 VERIFIED 커밋 | `.pmaster/state/last-verified.json` | `scripts/verify` | `scripts/land` | 아니오 | 덮어씀 |
 | Stop hook 횟수 | `.pmaster/state/stop-hook.json`, `.pmaster/state/stop-hook.log` | Stop hook | Stop hook | 아니오 | 덮어씀, 기능 없는 작업에서 멈춤을 허용할 때만 로그가 늘어남 |

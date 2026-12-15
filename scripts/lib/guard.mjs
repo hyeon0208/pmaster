@@ -8,7 +8,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { approvedApply } from "./approve.mjs";
+import { approvedApply } from "./approve-apply.mjs";
 import { repoKey } from "./auto/state.mjs";
 import { gitConfig } from "./git-config.mjs";
 import { EVIDENCE_PROTECTED as EVIDENCE_RUN } from "./verify/evidence.mjs";
@@ -385,7 +385,10 @@ export function parse(cmd, { comments = false } = {}) {
   return segs;
 }
 
-const WRAPPERS = new Set(["env", "command", "exec", "nohup", "time", "sudo", "nice", "npx", "builtin"]);
+const WRAPPERS = new Set(["env", "command", "exec", "nohup", "time", "sudo", "nice", "npx", "builtin", "timeout", "gtimeout", "stdbuf", "xargs", "caffeinate"]);
+// Wrapper options that take a separate value, so the value is not taken for the command (`timeout -s KILL 5 git …`).
+const WRAPPER_VALUES = { env: ["-u", "-C"], sudo: ["-u", "-g"], nice: ["-n"], timeout: ["-s", "-k"], gtimeout: ["-s", "-k"], stdbuf: ["-i", "-o", "-e"], xargs: ["-n", "-I", "-L", "-P", "-d", "-s", "-E", "-a"] };
+const DURATION_FIRST = new Set(["timeout", "gtimeout"]);
 const flags = (args) => args.filter((a) => a.startsWith("-"));
 const operands = (args) => args.filter((a) => !a.startsWith("-"));
 const shortLetters = (args) => args.filter((a) => /^-[a-zA-Z]+$/.test(a)).map((a) => a.slice(1)).join("");
@@ -707,22 +710,30 @@ function rmTargets(bin, args) {
   return operands(args);
 }
 
-const HOOK_SCRIPT = /\/scripts\/lib\/(auto\/hook|approve)\.mjs$/;
+// protected-approve: a made-up hook input fed to a hook script would look like the person's [적용] or [시작] answer.
+// Any word of the command that resolves to one, in any case (APFS ignores case), whatever runs it (node -r, nodejs,
+// timeout, xargs), unless the command only reads files.
+const HOOK_SCRIPT = /(^|\/)(auto\/hook|approve)\.mjs$/;
+const READERS = new Set(["cat", "less", "more", "head", "tail", "grep", "egrep", "fgrep", "rg", "wc", "diff", "cmp", "ls", "stat", "file", "shasum", "sha256sum", "md5", "md5sum", "git", "sed", "eslint", "prettier"]);
 
 function checkSegment(words, ctx, depth) {
   let w = words.map((x) => expand(x, ctx));
   while (w.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) w = w.slice(1);
   while (w.length && WRAPPERS.has(path.basename(w[0]))) {
+    const name = path.basename(w[0]);
     w = w.slice(1);
-    while (w.length && (w[0].startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]))) w = w.slice(1);
+    while (w.length && (w[0].startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]))) {
+      const valued = (WRAPPER_VALUES[name] ?? []).includes(w[0]);
+      w = w.slice(valued ? 2 : 1);
+    }
+    if (DURATION_FIRST.has(name)) w = w.slice(1);
   }
   if (!w.length) return null;
   const bin = path.basename(w[0]);
   const args = w.slice(1);
 
-  // protected-approve: a made-up hook input on stdin would look like the person's [적용] or [시작] answer.
-  const runsHook = (word) => HOOK_SCRIPT.test(absPath(word, ctx).split(path.sep).join("/"));
-  if (runsHook(w[0]) || (/^(bash|sh|zsh|dash|ksh|node)$/.test(bin) && operands(args).length && runsHook(operands(args)[0]))) {
+  const hookWord = (word) => HOOK_SCRIPT.test(absPath(word, ctx).split(path.sep).join("/").toLowerCase());
+  if (!READERS.has(bin) && w.some(hookWord)) {
     return "hook scripts (scripts/lib/auto/hook.mjs, scripts/lib/approve.mjs) run only from Claude Code hooks; an answer fed to them by hand would pass for the person's";
   }
   const auto = checkAuto(bin, args, ctx);

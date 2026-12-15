@@ -60,25 +60,29 @@ function question(rel, sha, files, { extra = "", lines = files.length } = {}) {
   return `안전장치 변경 ${files.length}곳 — ${rel} (sha256 ${sha.slice(0, 16)})\n\n${parts.join("")}${extra}`;
 }
 
-function answer(dir, q, label, { env = {}, session = SESSION } = {}) {
+const OPTIONS = [{ label: "적용", description: "" }, { label: "자세히 보기", description: "" }, { label: "거절", description: "" }];
+
+// The hook's whole reply: context for the model, system for the person.
+function answerFull(dir, q, label, { env = {}, session = SESSION, options = OPTIONS, multiSelect = false, extraQuestions = [] } = {}) {
   const input = {
     hook_event_name: "PostToolUse",
     tool_name: "AskUserQuestion",
     session_id: session,
     prompt_id: "p1",
     cwd: dir,
-    tool_input: { questions: [{ question: q, header: "안전장치", multiSelect: false, options: [{ label: "적용", description: "" }, { label: "자세히 보기", description: "" }, { label: "거절", description: "" }] }] },
+    tool_input: { questions: [{ question: q, header: "안전장치", multiSelect, options }, ...extraQuestions] },
     tool_response: { answers: { [q]: label } },
   };
   const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify(input), env: envFor(dir, env), encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   const out = r.stdout.trim() ? JSON.parse(r.stdout) : {};
-  return out.hookSpecificOutput?.additionalContext ?? "";
+  return { context: out.hookSpecificOutput?.additionalContext ?? "", system: out.systemMessage ?? "" };
 }
+const answer = (...a) => answerFull(...a).context;
 
-function guard(dir, command, { session = SESSION, cwd = dir } = {}) {
+function guard(dir, command, { session = SESSION, cwd = dir, env = {} } = {}) {
   const input = { hook_event_name: "PreToolUse", tool_name: "Bash", session_id: session, cwd, tool_input: { command } };
-  const r = spawnSync(process.execPath, [GUARD], { input: JSON.stringify(input), env: envFor(dir), encoding: "utf8" });
+  const r = spawnSync(process.execPath, [GUARD], { input: JSON.stringify(input), env: envFor(dir, env), encoding: "utf8" });
   return { allowed: r.status === 0, reason: r.stderr };
 }
 
@@ -126,6 +130,11 @@ test("apply-once: the guard allows the approved copy once, then blocks it and an
   assert.equal(second.allowed, false);
   const other = makePatch({ dir, g }, { "scripts/lib/y.mjs": "export const y = 9;\n" }, "other");
   assert.equal(guard(dir, `git apply ${other.rel}`).allowed, false);
+  assert.equal(guard(dir, `timeout 5 git apply ${other.rel}`).allowed, false, "a timeout wrapper is unwrapped");
+  assert.equal(guard(dir, `timeout -s KILL 5 git apply ${other.rel}`).allowed, false, "timeout options and duration are skipped");
+  const again = approved();
+  assert.equal(guard(again.dir, applyCmd(again.sha), { env: { PMX_AUTO_RUN: "r1", PMX_AUTO_ROLE: "leader" } }).allowed, false, "autonomous sessions do not use approvals");
+  assert.equal(approvals(again.dir)[0].used, false);
 });
 
 test("bound-to-shown: a changed file, a changed copy, another session or another command form is not the approved patch", () => {
@@ -140,9 +149,13 @@ test("bound-to-shown: a changed file, a changed copy, another session or another
 
   const { dir, sha } = approved();
   assert.equal(guard(dir, applyCmd(sha), { session: "session-2" }).allowed, false, "another session");
-  for (const cmd of [`GIT_DIR=x ${applyCmd(sha)}`, `git apply --index .pmaster/state/approved/${sha}.patch`, `${applyCmd(sha)} && echo hi > scripts/lib/y.mjs`, `git apply --directory=.claude .pmaster/state/approved/${sha}.patch`]) {
+  for (const cmd of [`GIT_DIR=x ${applyCmd(sha)}`, `git apply --directory=scripts .pmaster/state/approved/${sha}.patch`, `${applyCmd(sha)} && echo hi > scripts/lib/y.mjs`, `git apply -p0 .pmaster/state/approved/${sha}.patch`, `git apply --index .pmaster/state/approved/${sha}.patch`, `timeout 5 ${applyCmd(sha)}`]) {
     assert.equal(guard(dir, cmd).allowed, false, cmd);
   }
+  mkdirSync(path.join(dir, "product"), { recursive: true });
+  const sub = guard(dir, applyCmd(sha), { cwd: path.join(dir, "product") });
+  assert.equal(sub.allowed, false, "from a subfolder");
+  assert.match(sub.reason, /top folder/);
   assert.equal(approvals(dir)[0].used, false, "blocked forms do not use the approval");
   const copy = path.join(dir, ".pmaster", "state", "approved", `${sha}.patch`);
   const saved = readFileSync(copy, "utf8");
@@ -151,6 +164,18 @@ test("bound-to-shown: a changed file, a changed copy, another session or another
   writeFileSync(copy, saved);
   const ok = guard(dir, applyCmd(sha));
   assert.ok(ok.allowed, ok.reason);
+
+  // [자세히 보기] showed patch A; the file is then replaced by B and asked again with B's hash: [적용] is not recorded.
+  const s = repo();
+  const a = makePatch(s, { "scripts/lib/x.mjs": "export const x = 2;\n" });
+  answer(s.dir, question(a.rel, a.sha, ["scripts/lib/x.mjs"]), "자세히 보기");
+  const b = makePatch(s, { "scripts/lib/x.mjs": "export const x = 99;\n" });
+  const swapped = answer(s.dir, question(b.rel, b.sha, ["scripts/lib/x.mjs"]), "적용");
+  assert.equal(approvals(s.dir).length, 0, "not the patch [자세히 보기] showed");
+  assert.match(swapped, /자세히 보기/);
+  answer(s.dir, question(b.rel, b.sha, ["scripts/lib/x.mjs"]), "자세히 보기");
+  answer(s.dir, question(b.rel, b.sha, ["scripts/lib/x.mjs"]), "적용");
+  assert.equal(approvals(s.dir).length, 1, "the patch shown last");
 });
 
 test("question-checked: every written file, a 하는 일 and 약해지나 per file, and 승인 방식 for approval files are required", () => {
@@ -171,7 +196,26 @@ test("question-checked: every written file, a 하는 일 and 약해지나 per fi
   answer(a.dir, question(gp.rel, gp.sha, ["scripts/lib/guard.mjs"], { extra: "\n승인 방식이 바뀝니다: guard가 막는 것을 고침\n" }), "적용");
   assert.equal(approvals(a.dir).length, 1);
 
-  answer(r.dir, question(p.rel, p.sha, ["scripts/lib/x.mjs", "scripts/lib/y.mjs"]), "적용");
+  // A protected file named only inside a longer, harmless-looking path is not named.
+  const one = repo();
+  const op = makePatch(one, { "scripts/lib/x.mjs": "export const x = 2;\n" });
+  const disguised = `안전장치 변경 1곳 — ${op.rel} (sha256 ${op.sha.slice(0, 16)})\n\n1. examples/scripts/lib/x.mjs.bak (예제 백업)\n   하는 일   한 줄을 바꿈\n   약해지나  아니요\n`;
+  ctx = answer(one.dir, disguised, "적용");
+  assert.equal(approvals(one.dir).length, 0);
+  assert.match(ctx, /scripts\/lib\/x\.mjs/);
+  // One single-select question with exactly the three buttons and their fixed descriptions.
+  const good = question(p.rel, p.sha, ["scripts/lib/x.mjs", "scripts/lib/y.mjs"]);
+  answer(r.dir, good, "적용", { multiSelect: true });
+  assert.equal(approvals(r.dir).length, 0, "multi-select");
+  answer(r.dir, good, "적용", { extraQuestions: [{ question: "다른 질문", header: "x", multiSelect: false, options: OPTIONS }] });
+  assert.equal(approvals(r.dir).length, 0, "two questions");
+  ctx = answer(r.dir, good, "적용", { options: [{ label: "적용", description: "나중에 다시 묻기 (지금은 아무것도 안 바뀜)" }, { label: "자세히 보기", description: "" }, { label: "거절", description: "" }] });
+  assert.equal(approvals(r.dir).length, 0, "a relabelled button");
+  assert.match(ctx, /설명/);
+  answer(r.dir, good, "적용", { options: [{ label: "적용", description: "" }, { label: "거절", description: "" }] });
+  assert.equal(approvals(r.dir).length, 0, "a missing button");
+
+  answer(r.dir, good, "적용", { options: [{ label: "적용", description: "이 패치를 이 세션에서 한 번 적용" }, { label: "자세히 보기", description: "패치 원문 보기" }, { label: "거절", description: "적용하지 않음" }] });
   assert.equal(approvals(r.dir).length, 1);
 });
 
@@ -179,7 +223,10 @@ test("detail-and-reject: [자세히 보기] gives the hook-read patch and asks a
   const r = repo();
   const p = makePatch(r, { "scripts/lib/x.mjs": "export const x = 2;\n" });
   const q = question(p.rel, p.sha, ["scripts/lib/x.mjs"]);
-  let ctx = answer(r.dir, q, "자세히 보기");
+  const full = answerFull(r.dir, q, "자세히 보기");
+  assert.ok(full.system.includes("+export const x = 2;"), "the person sees the hook-read patch directly");
+  assert.ok(full.system.includes("-export const x = 1;"));
+  let ctx = full.context;
   assert.ok(ctx.includes("+export const x = 2;"), ctx);
   assert.ok(ctx.includes("-export const x = 1;"), ctx);
   assert.match(ctx, /scripts\/lib\/x\.mjs\s*\|\s*2/);
@@ -210,18 +257,21 @@ test("unsafe-patch-refused: links, mode changes, renames, state paths and patche
     writeFileSync(path.join(r.dir, rel), text);
     return { rel, sha: sha256(text) };
   };
+  // Each case must be refused for its own reason (not because some later step happens to fail).
   const cases = {
-    link: [["scripts/lib/l.mjs"], "diff --git a/scripts/lib/l.mjs b/scripts/lib/l.mjs\nnew file mode 120000\nindex 0000000..1111111\n--- /dev/null\n+++ b/scripts/lib/l.mjs\n@@ -0,0 +1 @@\n+/etc/passwd\n\\ No newline at end of file\n"],
-    mode: [["scripts/lib/x.mjs"], "diff --git a/scripts/lib/x.mjs b/scripts/lib/x.mjs\nold mode 100644\nnew mode 100755\n"],
-    rename: [["scripts/lib/x.mjs", "scripts/lib/z.mjs"], "diff --git a/scripts/lib/x.mjs b/scripts/lib/z.mjs\nsimilarity index 100%\nrename from scripts/lib/x.mjs\nrename to scripts/lib/z.mjs\n"],
-    state: [[".pmaster/state/approvals.json"], "diff --git a/.pmaster/state/approvals.json b/.pmaster/state/approvals.json\nnew file mode 100644\nindex 0000000..1111111\n--- /dev/null\n+++ b/.pmaster/state/approvals.json\n@@ -0,0 +1 @@\n+{}\n"],
-    stale: [["scripts/lib/y.mjs"], "diff --git a/scripts/lib/y.mjs b/scripts/lib/y.mjs\nindex 1111111..2222222 100644\n--- a/scripts/lib/y.mjs\n+++ b/scripts/lib/y.mjs\n@@ -1 +1 @@\n-export const y = 7;\n+export const y = 8;\n"],
+    link: [["scripts/lib/l.mjs"], /링크/, "diff --git a/scripts/lib/l.mjs b/scripts/lib/l.mjs\nnew file mode 120000\nindex 0000000..1111111\n--- /dev/null\n+++ b/scripts/lib/l.mjs\n@@ -0,0 +1 @@\n+/etc/passwd\n\\ No newline at end of file\n"],
+    mode: [["scripts/lib/x.mjs"], /권한/, "diff --git a/scripts/lib/x.mjs b/scripts/lib/x.mjs\nold mode 100644\nnew mode 100755\n"],
+    rename: [["scripts/lib/x.mjs", "scripts/lib/z.mjs"], /이름을 바꾸거나/, "diff --git a/scripts/lib/x.mjs b/scripts/lib/z.mjs\nsimilarity index 100%\nrename from scripts/lib/x.mjs\nrename to scripts/lib/z.mjs\n"],
+    binary: [["scripts/lib/b.bin"], /이진/, "diff --git a/scripts/lib/b.bin b/scripts/lib/b.bin\nnew file mode 100644\nindex 0000000..1111111\nGIT binary patch\nliteral 3\nKcmZQzU|;|Q00aO5\n\nliteral 0\nHcmV?d00001\n\n"],
+    state: [[".pmaster/state/approvals.json"], /경로.*\.pmaster\/state\/approvals\.json/, `diff --git a/.pmaster/state/approvals.json b/.pmaster/state/approvals.json\n--- a/.pmaster/state/approvals.json\n+++ b/.pmaster/state/approvals.json\n@@ -1 +1 @@\n-${readFileSync(path.join(r.dir, ".pmaster", "state", "approvals.json"), "utf8").split("\n")[0]}\n+{"approvals": []}\n`],
+    git: [[".git/config"], /경로.*\.git\/config/, "diff --git a/.git/config b/.git/config\n--- a/.git/config\n+++ b/.git/config\n@@ -1 +1,2 @@\n [core]\n+\thooksPath = /tmp\n"],
+    stale: [["scripts/lib/y.mjs"], /맞지 않습니다/, "diff --git a/scripts/lib/y.mjs b/scripts/lib/y.mjs\nindex 1111111..2222222 100644\n--- a/scripts/lib/y.mjs\n+++ b/scripts/lib/y.mjs\n@@ -1 +1 @@\n-export const y = 7;\n+export const y = 8;\n"],
   };
-  for (const [name, [files, text]] of Object.entries(cases)) {
+  for (const [name, [files, reason, text]] of Object.entries(cases)) {
     const p = write(name, text);
     const ctx = answer(r.dir, question(p.rel, p.sha, files), "적용");
     assert.equal(approvals(r.dir).length, 1, `${name} must not be recorded`);
-    assert.ok(ctx.length > 0, `${name} gives a reason`);
+    assert.match(ctx, reason, `${name}: ${ctx}`);
   }
 });
 
@@ -248,11 +298,21 @@ test("no-fake-hook: running a hook script from Bash is blocked in any form", () 
     `node ${path.join(lib, "approve.mjs")}`,
     "scripts/lib/auto/hook.mjs < /tmp/x.json",
     "env FOO=1 node scripts/lib/auto/../auto/hook.mjs",
+    "node Scripts/Lib/Auto/Hook.mjs < /tmp/x.json",
+    "node -r ./noop.cjs scripts/lib/auto/hook.mjs < /tmp/x.json",
+    "node --import ./noop.mjs scripts/lib/auto/hook.mjs",
+    "nodejs scripts/lib/auto/hook.mjs",
+    "timeout 5 env CLAUDE_CODE_SESSION_ATTENDED=1 node scripts/lib/auto/hook.mjs < /tmp/x.json",
+    "xargs -0 node scripts/lib/auto/hook.mjs",
+    "stdbuf -o0 node scripts/lib/approve.mjs",
+    "bun scripts/lib/auto/hook.mjs",
   ]) {
     assert.equal(guard(dir, cmd).allowed, false, cmd);
   }
-  const ok = guard(dir, "node scripts/lib/status-cli.mjs");
-  assert.ok(ok.allowed, ok.reason);
+  for (const cmd of ["node scripts/lib/status-cli.mjs", "cat scripts/lib/approve.mjs", "grep -n onAnswer scripts/lib/auto/hook.mjs", "node --test scripts/test/protected-approve.test.mjs"]) {
+    const ok = guard(dir, cmd);
+    assert.ok(ok.allowed, `${cmd}: ${ok.reason}`);
+  }
 });
 
 test("check-before-consume: a patch that does not apply now is blocked without using the approval", () => {

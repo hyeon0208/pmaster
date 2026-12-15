@@ -65,7 +65,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 错误记录 | `.pmaster/mistakes.jsonl` | `scripts/verify`、`scripts/mistakes` | `pmx-correct`（`scripts/mistakes due`） | 否 | 已解决或已被阻止的行在解决 90 天后删除，其余保留 |
 | 纠正补丁 | `.pmaster/corrections/<id>/` | `pmx-correct` | 应用补丁的人 | 否 | 手动 |
 | 待批准的受保护路径补丁 | `.pmaster/patches/` | AI（pmx-correct "Approval window"） | 人回答时的 PostToolUse(AskUserQuestion) hook，以及人 | 否 | 手动 |
-| 已批准的受保护路径补丁 | `.pmaster/state/approved/<sha256>.patch`、`.pmaster/state/approvals.json` | 选 [적용] 时的 PostToolUse(AskUserQuestion) hook（`scripts/lib/approve.mjs`）；guard 标记已用 | guard，在同一会话中允许一次 `git apply .pmaster/state/approved/<sha256>.patch` | 否 | 从不（很小） |
+| 已批准的受保护路径补丁 | `.pmaster/state/approved/<sha256>.patch`、`.pmaster/state/approvals.json` | 选 [적용] 和 [자세히 보기] 时的 PostToolUse(AskUserQuestion) hook（`scripts/lib/approve.mjs`，展示过的补丁记在 `shown[]`）；guard 标记已用（`scripts/lib/approve-apply.mjs`） | guard，在同一会话中允许一次 `git apply .pmaster/state/approved/<sha256>.patch` | 否 | 从不（很小） |
 | red 记录 | `.pmaster/state/red.json` | `scripts/verify`（在锁内合并） | verify 的 red 检查，以及 `/pmx-status` 和 hook 判断“测试先行”阶段 | 否 | 不删除（很小） |
 | 最后一次 VERIFIED 的提交 | `.pmaster/state/last-verified.json` | `scripts/verify` | `scripts/land` | 否 | 覆盖 |
 | Stop hook 次数 | `.pmaster/state/stop-hook.json`、`.pmaster/state/stop-hook.log` | Stop hook | Stop hook | 否 | 覆盖；只有在没有功能的任务中允许停止时日志才增长 |

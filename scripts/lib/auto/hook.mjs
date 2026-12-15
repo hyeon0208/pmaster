@@ -168,7 +168,8 @@ if (isMain) {
       if (seen) r = { context: [seen, r?.context].filter(Boolean).join("\n\n") };
     }
     if (r?.block) process.stdout.write(JSON.stringify({ decision: "block", reason: r.block }));
-    else if (r?.context) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: r.context } }));
+    // systemMessage: shown to the person without the model in between (protected-approve [자세히 보기] and [적용]).
+    else if (r?.context) process.stdout.write(JSON.stringify({ ...(r.system ? { systemMessage: r.system } : {}), hookSpecificOutput: { hookEventName: event, additionalContext: r.context } }));
   } catch (e) {
     if (parseCommand(input.prompt) !== null) process.stdout.write(JSON.stringify({ decision: "block", reason: `pmx-auto hook error: ${e.message}` }));
   }
