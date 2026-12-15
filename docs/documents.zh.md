@@ -1,0 +1,82 @@
+# 文档与文件
+<!-- updated: 2026-12-15 -->
+
+语言：[English](documents.md) | [한국어](documents.ko.md) | 中文
+
+pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读、是否进入 Git、何时删除。保留意图的记录（规划、验收标准、决策）从不删除，只整理无限增长的记录。状态文件由脚本和 hook 自动生成，不要手动修改。脚本使用了本指南中没有的 `.pmaster/` 文件时，`npm run check:docs` 会失败。
+
+## 规划与政策
+
+| 内容 | 位置 | 谁写 | 何时读 | Git | 何时删除 |
+|---|---|---|---|---|---|
+| 产品政策 | `product/PRODUCT.md` | AI 起草，人批准 | 规划功能时 | 是 | 不删除 |
+| 技术与平台选择 | `PLAN.md` | AI 起草，人批准 | 选择技术或修改 `infra/`、compose、依赖文件时 | 是 | 不删除 |
+| 任务列表 | `TASKS.md` | AI，在任务开始和结束时 | 每个任务开始时 | 是 | 不删除（行移到 Completed） |
+| 项目介绍 | `README.md`、`README.ko.md`、`README.zh.md` | AI，随变更一起 | 人 | 是 | 不删除 |
+
+## 给 AI 的指令
+
+| 内容 | 位置 | 谁写 | 何时读 | Git | 何时删除 |
+|---|---|---|---|---|---|
+| 项目规则 | `AGENTS.md`（以及各文件夹自己的 `AGENTS.md`） | 人；纠正会添加规则行 | 每个会话 | 是 | 不删除 |
+| Claude Code 入口 | `CLAUDE.md` | 人 | 每个会话（导入 `AGENTS.md`） | 是 | 不删除 |
+| 技能表 | `SKILLS.md` | 人 | 选择技能时 | 是 | 不删除 |
+| 技能与评审 | `.claude/skills/<name>/SKILL.md`、`.claude/agents/judge.md` | 人（受保护路径） | 运行该步骤时 | 是 | 不删除 |
+| 参考代码 | `docs/reference-code/<area>/<stack>/` | 人 | 实现之前 | 是 | 不删除 |
+
+## 功能文档
+
+| 内容 | 位置 | 谁写 | 何时读 | Git | 何时删除 |
+|---|---|---|---|---|---|
+| 功能规划 | `product/features/<feature>/intent.md` | AI 编写，人批准 | 实现该功能时 | 是 | 不删除 |
+| 验收标准 | `product/features/<feature>/acceptance.json` | AI 编写，人批准（修改已批准的项需要人） | `scripts/verify` 每次运行 | 是 | 不删除 |
+| 实现计划 | `product/features/<feature>/implementation.md`、`plan.md` | AI | 实现大变更期间 | 是 | 不删除 |
+| 进度记录 | `product/features/<feature>/progress.md` | AI、verify 和 Stop hook（只追加） | 继续该功能时 | 是 | 不删除 |
+| 评审记录 | `product/features/<feature>/cross-review.md` | `scripts/review` 和评审者 | 修复评审意见时 | 是 | 不删除 |
+| 设计页面 | `frontend/design/<feature>/` | AI 编写，人批准 | 界面工作之前 | 是 | 不删除 |
+
+## 项目文档
+
+| 内容 | 位置 | 谁写 | 何时读 | Git | 何时删除 |
+|---|---|---|---|---|---|
+| 主题文档（现在如何工作） | `docs/topics/<name>.md` | AI，随变化更新 | 修改其 `paths` 下的代码之前（读之前文档 guard 会阻止） | 是 | 不删除（随变化修改） |
+| 决策记录（为什么） | `docs/adr/NNNN-<title>.md` | AI 编写，人批准 | 需要理由或修改决策时 | 是 | 不删除（由新记录取代） |
+| 文档索引 | `docs/INDEX.md` | `npm run docs:index` 和文档 guard | 会话开始时（每个文档一行） | 是 | 重新生成 |
+| 工作方式、设置、本指南 | `docs/how-it-works.md`、`docs/configuration.md`、`docs/documents.md`（含译文） | 人或 AI，随变更一起 | 人 | 是 | 不删除 |
+
+## 设置
+
+| 内容 | 位置 | 谁写 | 何时读 | Git | 何时删除 |
+|---|---|---|---|---|---|
+| 工作流设置 | `workflow.config.json`（格式 `workflow.schema.json`） | 人（受保护路径） | 所有脚本和 hook | 是 | 不删除 |
+| Hook 与权限 | `.claude/settings.json` | 人（受保护路径） | Claude Code | 是 | 不删除 |
+| 受保护路径的代码所有者 | `.github/CODEOWNERS` | 由 `scripts/lib/guard.mjs` 生成 | GitHub | 是 | 不删除 |
+
+## 记录与状态
+
+`.pmaster/` 下的一切都由脚本和 hook 生成，不进入 Git（gitignore），也不手动修改。各工作树（worktree）共用主检出的 `.pmaster/mistakes.jsonl`。
+
+| 内容 | 位置 | 谁写 | 何时读 | Git | 何时删除 |
+|---|---|---|---|---|---|
+| 检查证据（每次 verify 运行的结果和日志） | `.pmaster/evidence/<feature>/<run>/` | `scripts/verify`（guard 阻止代理写入或删除 `result.json`） | 人、`scripts/land`，以及计算相同失败次数的 verify | 否 | 每次 verify 时，每个功能保留最近 5 次运行（不少于 `maxSameFailure`）和最后一次通过；超过 30 天的运行除最后一次通过外都删除 |
+| 截图与 API 调用 | `.pmaster/evidence/<feature>/<time>-drive/` | AI（`verify`、`design-sync` 技能） | 人 | 否 | 与上面的运行一样整理 |
+| 错误记录 | `.pmaster/mistakes.jsonl` | `scripts/verify`、`scripts/mistakes` | `pmx-correct`（`scripts/mistakes due`） | 否 | 已解决或已被阻止的行在解决 90 天后删除，其余保留 |
+| 纠正补丁 | `.pmaster/corrections/<id>/` | `pmx-correct` | 应用补丁的人 | 否 | 手动 |
+| red 记录 | `.pmaster/state/red.json` | `scripts/verify`（在锁内合并） | verify 的 red 检查 | 否 | 不删除（很小） |
+| 最后一次 VERIFIED 的提交 | `.pmaster/state/last-verified.json` | `scripts/verify` | `scripts/land` | 否 | 覆盖 |
+| Stop hook 次数 | `.pmaster/state/stop-hook.json`、`.pmaster/state/stop-hook.log` | Stop hook | Stop hook | 否 | 覆盖；只有在没有功能的任务中允许停止时日志才增长 |
+| 没有功能时的相同失败记录 | `.pmaster/state/same-failure.log` | `scripts/verify` | 人 | 否 | 手动 |
+| 技能指纹 | `.pmaster/state/skills-hash` | SessionStart hook | SessionStart hook | 否 | 覆盖 |
+| 本地应用状态 | `.pmaster/state/dev-up/` | `scripts/dev-up` | `scripts/dev-up --down` | 否 | 停止时 |
+| 并行会话 | `.pmaster/sessions`、`.pmaster/handoff.md`、`.pmaster/session-result.md`、`.pmaster/before-merge.patch` | `scripts/pmx-session` | 新会话和 `scripts/pmx-session results` | 否 | 会话合并之后 |
+| 私有名称（仅 pmaster 仓库） | `.pmaster/private-names.txt` | 人 | `scripts/check-private.mjs` | 否 | 手动 |
+| 旧版本（不再使用） | `.pmaster/state/attempts.json`、`.pmaster/state/docs-read/` | 现在没有：相同失败次数来自证据，读过的文档来自会话对话记录 | 不读 | 否 | 由下一次 verify 和会话开始删除 |
+
+## 自主工作
+
+| 内容 | 位置 | 谁写 | 何时读 | Git | 何时删除 |
+|---|---|---|---|---|---|
+| 运行状态与批准 | `~/.pmaster/auto/<repo>/` | `scripts/pmx-auto` 及其 hook | 运行器 | 否 | 由运行器 |
+| 运行工作树与冻结的工具 | `~/.pmaster/auto-work/<repo>/<run>/` | 运行器 | 负责人和评审者 | 否 | 运行结束后 |
+| 早晨报告 | `.pmaster/auto/<date>/report.md` | 运行器 | 运行后的人 | 否 | 手动 |
+| 主题文档（仅 pmaster 仓库） | `docs/topics/autonomous-work.md` | AI，随变化更新 | 修改自主工作之前 | 是 | 不删除 |

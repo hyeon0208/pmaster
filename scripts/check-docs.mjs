@@ -7,13 +7,14 @@
 // Every docs/reference-code/**/<name>.md is a base too, so its <name>.ko.md is compared the same way.
 // docs-guard: docs/topics and docs/adr front matter, docs/INDEX.md up to date, and no CLAUDE.md importing doc bodies
 // (scripts/lib/docs-index.mjs).
+// docs/documents.md (when there is one) names every file under .pmaster/ that the scripts name literally (records-cleanup).
 // Usage: node scripts/check-docs.mjs [root]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { docErrors } from "./lib/docs-index.mjs";
 
 const root = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, ".."));
-const BASES = ["README.md", "docs/how-it-works.md"];
+const BASES = ["README.md", "docs/how-it-works.md", "docs/documents.md"];
 const LANG = /^[a-z]{2}(-[A-Z]{2})?$/;
 
 function headings(text) {
@@ -157,6 +158,29 @@ if (existsSync(skillsPath)) {
 }
 
 errors.push(...docErrors(root));
+
+// The documents guide follows the scripts: a .pmaster/ file a script names (".pmaster/x/y" or join(…, ".pmaster", "x",
+// "y")) must appear in it. Names built at run time are not seen.
+const guide = path.join(root, "docs", "documents.md");
+const scriptsDir = path.join(root, "scripts");
+if (existsSync(guide) && existsSync(scriptsDir)) {
+  const text = readFileSync(guide, "utf8");
+  const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) return e.name === "test" || e.name === "node_modules" ? [] : files(p);
+    return /\.(mjs|js|sh)$/.test(e.name) || !e.name.includes(".") ? [p] : [];
+  });
+  const missing = new Map();
+  for (const f of files(scriptsDir)) {
+    const src = readFileSync(f, "utf8");
+    const names = [
+      ...[...src.matchAll(/\.pmaster\/((?:[\w.-]+\/)*[\w.-]*[\w-])/g)].map((m) => m[1].split("/").at(-1)),
+      ...[...src.matchAll(/join\([^)]*?["']\.pmaster["']((?:\s*,\s*["'][\w.-]+["'])+)/g)].map((m) => [...m[1].matchAll(/["']([\w.-]+)["']/g)].at(-1)[1]),
+    ];
+    for (const n of names) if (n && !text.includes(n) && !missing.has(n)) missing.set(n, path.relative(root, f));
+  }
+  for (const [n, f] of missing) errors.push(`docs/documents.md: ${f} names the .pmaster file "${n}", but the guide does not list it. Add a row for it.`);
+}
 
 for (const e of errors) console.error(e);
 process.exit(errors.length ? 1 : 0);

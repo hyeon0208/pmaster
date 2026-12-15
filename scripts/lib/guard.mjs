@@ -13,6 +13,7 @@ import { gitConfig } from "./git-config.mjs";
 
 // Protected paths, relative to the project root, matched in lower case (APFS is case-insensitive by default).
 // Patterns with (^|\/) also match inside sub-projects such as examples/example-domain/.
+const EVIDENCE_RESULT = /(^|\/)\.pmaster\/evidence\/[^/]+\/[^/]+\/result\.json$/;
 export const PROTECTED = [
   /(^|\/)\.claude(\/|$)/,
   /(^|\/)\.githooks(\/|$)/,
@@ -24,6 +25,8 @@ export const PROTECTED = [
   /(^|\/)workflow\.(config|schema)\.json$/,
   // acceptance.json is not here (AF15): the agent writes new criteria; verify fails on changed or removed approved items, CODEOWNERS reviews the rest.
   /(^|\/)\.pmaster\/state(\/|$)/,
+  // verify's own run results: the same-failure count is read back from them (records-cleanup). Drive screenshots are not.
+  EVIDENCE_RESULT,
   /(^|\/)eslint\.(config|rules)\.[cm]?[jt]s$/,
   /(^|\/)eslint-rules\.test\.ts$/,
   /(^|\/)eslint-fixtures(\/|$)/,
@@ -32,7 +35,7 @@ export const PROTECTED = [
 ];
 
 // CODEOWNERS lines for the protected paths above (P9, pmx-init). The one source for pmaster's .github/CODEOWNERS and
-// the file pmx-init writes; `needs` names a folder the line only applies to. .git/ and .pmaster/state/ are not in git.
+// the file pmx-init writes; `needs` names a folder the line only applies to. .git/ and .pmaster/ are not in git.
 export const CODEOWNERS = [
   { glob: "/.claude/" },
   { glob: "/.githooks/" },
@@ -96,7 +99,7 @@ const underAutoHome = (given) => {
 // own worktree, so a task can fix safety files; the run's frozen checks and five reviewers judge the merge. These stay
 // blocked even then: the config (git.autoMerge), the session's own hook settings, git internals and verify state.
 // CI workflows too: CI runs the pushed branch's workflow with the repository's token, before any review.
-const AUTO_KEEP = [/(^|\/)workflow\.config\.json$/, /(^|\/)\.claude\/settings(\.local)?\.json$/, /^\.git(\/|$)/, /^\.github(\/|$)/, /(^|\/)\.pmaster\/state(\/|$)/];
+const AUTO_KEEP = [/(^|\/)workflow\.config\.json$/, /(^|\/)\.claude\/settings(\.local)?\.json$/, /^\.git(\/|$)/, /^\.github(\/|$)/, /(^|\/)\.pmaster\/state(\/|$)/, EVIDENCE_RESULT];
 const inside = (base, abs) => abs === base || abs.startsWith(`${base}/`);
 const relIn = (base, abs) => {
   const rel = path.relative(base, abs);
@@ -164,7 +167,8 @@ export function isProtected(word, ctx) {
 }
 
 // A folder that holds a protected path (the project root, `scripts`, `.pmaster`, `backend`): deleting or moving it
-// removes what it holds. Tracked files come from git; `.pmaster/state` is not tracked, so it is looked for on disk.
+// removes what it holds. Tracked files come from git; `.pmaster/state` and verify's evidence results are not tracked,
+// so they are looked for on disk.
 export function holdsProtected(word, ctx) {
   if (!word) return false;
   const abs = absPath(word, ctx);
@@ -177,7 +181,8 @@ export function holdsProtected(word, ctx) {
   if (!existsSync(abs)) return false;
   const tracked = spawnSync("git", ["ls-files", "-z", "--", rel || "."], { cwd: ctx.root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (tracked.status === 0 && tracked.stdout.split("\0").some((f) => f && isProtectedRel(f) && !autoAllowed(f, ctx))) return true;
-  const state = spawnSync("find", [abs, "-name", "node_modules", "-prune", "-o", "-type", "d", "-path", "*/.pmaster/state", "-print", "-quit"], { encoding: "utf8" });
+  const state = spawnSync("find", [abs, "-name", "node_modules", "-prune", "-o", "(", "-type", "d", "-path", "*/.pmaster/state", ")", "-print", "-quit",
+    "-o", "(", "-type", "f", "-name", "result.json", "-path", "*/.pmaster/evidence/*", ")", "-print", "-quit"], { encoding: "utf8" });
   return Boolean(state.stdout?.trim());
 }
 

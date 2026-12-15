@@ -4,7 +4,8 @@
 // - verify not VERIFIED: block with the failures, up to maxIterations (workflow.config.json) blocks in a row.
 // - After that: allow, and record the stop and its cause in the feature's progress.md (escape hatch).
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { writeAtomic } from "./state-file.mjs";
 import os from "node:os";
 import path from "node:path";
 import { featureState } from "./task-state.mjs";
@@ -70,26 +71,26 @@ const report = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
 const verdict = report.match(/^verify: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)/m)?.[1] ?? `exit ${r.status}`;
 
 if (r.status === 0) {
-  writeFileSync(stateFile, JSON.stringify({ session: state.session, blocks: 0 }));
+  writeAtomic(stateFile, JSON.stringify({ session: state.session, blocks: 0 }));
   process.exit(0);
 }
 
 // verify reached the same-failure limit: blocking again would only repeat the failure. Let the agent stop and report.
 if (/^\s+STOP same-failure limit/m.test(report)) {
-  writeFileSync(stateFile, JSON.stringify({ session: state.session, blocks: 0 }));
+  writeAtomic(stateFile, JSON.stringify({ session: state.session, blocks: 0 }));
   process.exit(0);
 }
 
 if (state.blocks < max) {
   state.blocks += 1;
-  writeFileSync(stateFile, JSON.stringify(state));
+  writeAtomic(stateFile, JSON.stringify(state));
   const reason = `scripts/verify: ${verdict} (stop blocked ${state.blocks}/${max}). Fix the failures below, then finish.\n${report.slice(-3000)}`;
   process.stdout.write(JSON.stringify({ decision: "block", reason }));
   process.exit(0);
 }
 
 // Escape hatch: allow the stop and leave a record for the human.
-writeFileSync(stateFile, JSON.stringify({ session: state.session, blocks: 0 }));
+writeAtomic(stateFile, JSON.stringify({ session: state.session, blocks: 0 }));
 const causes = [...report.matchAll(/^\s+(?:fail|inconclusive|flaky)\s+(\S+ \S+?):?\s/gm)].map((m) => m[1]).join(", ") || verdict;
 const line = `- ${new Date().toISOString().slice(0, 16).replace("T", " ")} stop-hook: allowed stop after ${max} blocks, verdict ${verdict}, cause: ${causes} (human intervention needed)\n`;
 const progress = feature ? path.join(root, sub, "product", "features", feature, "progress.md") : null;

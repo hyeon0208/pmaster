@@ -197,7 +197,10 @@ test("same-failure counter: STOP after maxSameFailure identical failures, cleare
     assert.match(readFileSync(path.join(dir, "product/features/demo/progress.md"), "utf8"), /same-failure: check root-test-scripts: boom N ×3 \(limit 3\)/);
     commit(dir, { "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": "true", "check:config": "true", "check:docs": "true" } }) });
     assert.equal(verify(dir, "--feature demo").status, 0);
-    assert.deepEqual(JSON.parse(readFileSync(path.join(dir, ".pmaster/state/attempts.json"), "utf8")).counts, {});
+    // The count is read back from the evidence (records-cleanup): no attempts.json, and VERIFIED ends the run of failures.
+    assert.ok(!existsSync(path.join(dir, ".pmaster/state/attempts.json")));
+    commit(dir, { "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": "echo 'boom 1' && exit 1", "check:config": "true", "check:docs": "true" } }) });
+    assert.doesNotMatch(verify(dir, "--feature demo").stdout, /STOP/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

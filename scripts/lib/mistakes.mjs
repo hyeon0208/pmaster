@@ -1,7 +1,8 @@
 // Mistake log for self-correct: one JSON line per mistake in the main checkout's .pmaster/mistakes.jsonl
 // (worktrees share it through the git common dir). verify writes agent lines; pmx-run writes user and judge lines;
 // pmx-correct reads `due` and resolves lines. The file is gitignored and unprotected (self-correct intent).
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { withLock, writeAtomic } from "./state-file.mjs";
 import path from "node:path";
 import { git, showAt, toTop } from "./verify/git.mjs";
 import { parse } from "./verify/acceptance.mjs";
@@ -44,35 +45,24 @@ export function read(file) {
   });
 }
 
-const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+// Resolved lines (turned into a check, or already enforced) are dropped 90 days after they were resolved, on any write.
+// A line without a readable resolvedAt stays.
+const PRUNE_DAYS = 90;
+const PRUNED = ["resolved", "already-enforced"];
+export function prune(rows, now = Date.now()) {
+  const old = (r) => PRUNED.includes(r.status) && now - Date.parse(r.resolvedAt) > PRUNE_DAYS * 24 * 3600 * 1000;
+  for (let i = rows.length - 1; i >= 0; i--) if (old(rows[i])) rows.splice(i, 1);
+}
 
-// Read-modify-write under a mkdir lock, then write a temp file and rename it, so parallel worktrees never lose a line.
+// Read-modify-write under a lock, then a temp file renamed in, so parallel worktrees never lose a line.
 export function update(file, fn) {
-  mkdirSync(path.dirname(file), { recursive: true });
-  const lock = `${file}.lock`;
-  for (let i = 0; ; i++) {
-    try {
-      mkdirSync(lock);
-      break;
-    } catch {
-      try {
-        // A write takes milliseconds: a lock older than 10s was left by a crashed process. Wait up to ~15s.
-        if (Date.now() - statSync(lock).mtimeMs > 10_000) rmSync(lock, { recursive: true, force: true });
-      } catch {}
-      if (i > 1500) throw new Error(`mistakes: could not lock ${lock}`);
-      sleep(10);
-    }
-  }
-  try {
+  return withLock(file, () => {
     const rows = read(file);
     const out = fn(rows);
-    const tmp = `${file}.${process.pid}.tmp`;
-    writeFileSync(tmp, rows.map((r) => JSON.stringify(r)).join("\n") + (rows.length ? "\n" : ""));
-    renameSync(tmp, file);
+    prune(rows);
+    writeAtomic(file, rows.map((r) => JSON.stringify(r)).join("\n") + (rows.length ? "\n" : ""));
     return out;
-  } finally {
-    rmSync(lock, { recursive: true, force: true });
-  }
+  });
 }
 
 export const newId = () => `m-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;

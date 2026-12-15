@@ -51,7 +51,7 @@ Before implementing, read `docs/reference-code/<area>/<stack>/**/[CONTEXT]_guide
 | Every `TASKS.md` item has a verify field | `scripts/verify` | `scripts/lib/verify/tasks.mjs` |
 | Do not stop before VERIFIED while a task is In Progress | Claude Code Stop hook (allows the stop while the plan waits for approval, and after blocking `maxIterations` times and records it in progress.md) | `.claude/settings.json`, `scripts/lib/stop-hook.mjs` |
 | Do not change the `verify` command of an approved acceptance item or delete the item (person's approval) | `scripts/verify` | `scripts/lib/verify/red.mjs` |
-| When the same failure repeats `maxSameFailure` times, stop and record the assumptions and attempts in progress.md | `scripts/verify` (STOP output, `.pmaster/state/attempts.json`), Stop hook | `scripts/lib/verify/main.mjs` |
+| When the same failure repeats `maxSameFailure` times, stop and record the assumptions and attempts in progress.md | `scripts/verify` (STOP output, counted from the `.pmaster/evidence` results of earlier runs), Stop hook | `scripts/lib/verify/main.mjs`, `scripts/lib/verify/evidence.mjs` |
 | Do not delete test assertions or add empty checks | `scripts/audit-run` (run by land and judge) | `scripts/lib/audit/` |
 | The completion verdict is given again by a judge agent, not the author, with the base branch's checks | `judge` agent | `.claude/agents/judge.md` |
 | Commits and landing on main happen only after VERIFIED and a passing audit-run, from a feature branch | `scripts/land` | `scripts/lib/land.mjs` |

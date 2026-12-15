@@ -28,7 +28,7 @@ Registered in `.claude/settings.json`; the code is in `scripts/lib/`.
 |---|---|---|---|
 | PreToolUse | `guard.mjs` | Protected paths, workflow bypasses, commits and pushes when `git.autoCommit` / `git.autoPush` are off, deploy commands | yes |
 | PreToolUse | `plan-gate.mjs` | Code outside `product/` while the feature in progress has no recorded approval | yes |
-| PreToolUse, PostToolUse | `docs-guard.mjs` | Records which docs were read; blocks a change whose required docs were not read in this session (or changed since) | yes |
+| PreToolUse, PostToolUse | `docs-guard.mjs` | Blocks a change whose required docs were not read in this session (or changed since), judged from the session's own transcript; rebuilds `docs/INDEX.md` when a topic or decision record is written | yes |
 | UserPromptSubmit | `stage-line.mjs` | One line with the stage of the task in progress | no |
 | Stop | `stop-hook.mjs` | Runs `scripts/verify` while a task is In Progress and blocks the stop on failure, up to `maxIterations` times | yes |
 | SessionStart | `skills-hook.mjs`, `docs-guard.mjs` | Reports duplicate skills when the set changed; lists the docs (one line each) and the task in progress | no |
@@ -49,6 +49,8 @@ Only `pmx-run` is model-invocable. The stage skills have `disable-model-invocati
 | `TASKS.md` | what to do next |
 | `product/features/<slug>/progress.md` | the record of one feature: attempts, approvals, stops |
 
+Every document and file pmaster makes and uses, with who writes it, when it is read, whether it is in Git and when it is deleted: [documents.md](documents.md).
+
 ## Checks and verify
 
 `scripts/verify` gives one verdict: VERIFIED (exit 0), NOT VERIFIED (1) or INCONCLUSIVE (2, a tool problem or a flaky pass). It compares the working tree with the merge-base of the base branch (`git.mergeInto`: `main`, or `dev` in team mode) and runs:
@@ -61,9 +63,9 @@ Only `pmx-run` is model-invocable. The stage skills have `disable-model-invocati
 | Approved criteria | an item on the base was changed or removed |
 | Test count | a test file has fewer tests or more skips than at the base |
 
-Results and logs go to `.pmaster/evidence/<feature>/<run>/`. `scripts/audit-run` separately looks for assertions removed from tests, empty checks such as `expect(1).toBe(1)`, and changed protected paths. CI runs both again on every pull request.
+Results and logs go to `.pmaster/evidence/<feature>/<run>/`; each feature keeps its newest 5 runs and its last pass, and runs older than 30 days are deleted. `scripts/audit-run` separately looks for assertions removed from tests, empty checks such as `expect(1).toBe(1)`, and changed protected paths. CI runs both again on every pull request.
 
-The Stop hook blocks the agent from stopping while verify fails, up to `maxIterations` times. When the same failure repeats `maxSameFailure` times, the agent stops and records its attempts in `progress.md`.
+The Stop hook blocks the agent from stopping while verify fails, up to `maxIterations` times. When the same failure repeats `maxSameFailure` times in a row (counted from the results of earlier runs), the agent stops and records its attempts in `progress.md`.
 
 ## Landing and git modes
 
