@@ -77,7 +77,7 @@ Rules that matter are checks or hooks, not sentences in `AGENTS.md`; the text ke
 | Done from evidence | tests first; no verdict and evidence, no "done" | `scripts/verify` (red check, approved criteria, test count), `scripts/audit-run`, the `judge` agent, the Stop hook |
 | Structure over text | rules are lint, types and scripts | guard hook (protected paths, workflow bypasses), git hooks, CI, `npm run check:*` |
 | Few skills | only what the current step needs is in the context | see the next section |
-| The flow moves without knowing commands | one entry skill and hooks open the next step | `pmx-run`, the stage line on every prompt, the Stop hook |
+| The flow moves without knowing commands | one entry skill and hooks open the next step; a new session shows where the work stopped and "이어서 해줘" picks it up there | `pmx-run`, the stage line on every prompt, `/pmx-status` (`scripts/pmx-status`), the Stop hook |
 | Mistakes become structure | a repeat becomes a check, not another reminder | `.pmaster/mistakes.jsonl`, `scripts/mistakes`, `pmx-correct`, `scripts/prove-check` |
 
 ## Too many skills pollute the context

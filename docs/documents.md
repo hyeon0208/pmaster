@@ -12,7 +12,7 @@ Every document and file pmaster makes and uses: where it lives, who writes it, w
 |---|---|---|---|---|---|
 | Product policy | `product/PRODUCT.md` | AI drafts, a person approves | when planning a feature | yes | never |
 | Technology and platform choices | `PLAN.md` | AI drafts, a person approves | when choosing technology or changing `infra/`, compose or dependency files | yes | never |
-| Task list | `TASKS.md` | AI, when a task starts and ends | at the start of every task | yes | never (lines move to Completed) |
+| Task list | `TASKS.md` | AI, when a task starts and ends | at the start of every task, and by `/pmx-status`, the prompt hook and the session-start hook (also the TASKS.md of local task branches, to find the task from `main`) | yes | never (lines move to Completed) |
 | Project summary | `README.md`, `README.ko.md`, `README.zh.md` | AI, with the change | by people | yes | never |
 
 ## Instructions for the AI
@@ -32,7 +32,7 @@ Every document and file pmaster makes and uses: where it lives, who writes it, w
 | Feature plan | `product/features/<feature>/intent.md` | AI writes, a person approves | when building that feature | yes | never |
 | Acceptance criteria | `product/features/<feature>/acceptance.json` | AI writes, a person approves (changing an approved item needs a person) | by `scripts/verify` on every run | yes | never |
 | Implementation plan | `product/features/<feature>/implementation.md`, `plan.md` | AI | while building a large change | yes | never |
-| Progress record | `product/features/<feature>/progress.md` | AI, verify and the Stop hook (append only) | when continuing the feature | yes | never |
+| Progress record | `product/features/<feature>/progress.md` | AI, verify and the Stop hook (append only); pmx-run adds a `task: <id>` line when a task starts and a `judge: <verdict> (<judge key>)` line after the judge | when continuing the feature, and by `/pmx-status` and resume for the stage (dated record lines only) | yes | never |
 | Review record | `product/features/<feature>/cross-review.md` | `scripts/review` and reviewers | when fixing review findings | yes | never |
 | Decision questions (autonomous work) | `product/features/<feature>/questions.md` | the autonomous leader | by the reviewers of `scripts/pmx-auto decide` | yes | never |
 | Design page | `frontend/design/<feature>/` | AI, a person approves | before screen work | yes | never |
@@ -60,11 +60,11 @@ Everything under `.pmaster/` is made by the scripts and hooks, is not in Git (gi
 
 | What | Where | Who writes it | When it is read | In Git | When it is deleted |
 |---|---|---|---|---|---|
-| Check evidence (result, logs and `verify.pid` of each verify run) | `.pmaster/evidence/<feature>/<run>/` | `scripts/verify` (the guard blocks the agent from writing, copying, linking, unpacking or deleting anything in `.pmaster/evidence`, its feature folders and run folders, also through a symlink; like every guard rule it is a first layer that a script writing files itself, such as `node -e`, gets past) | by people, `scripts/land`, and verify itself for the same-failure count | no | each verify run keeps per feature the newest 5 runs (at least `maxSameFailure`) and the last pass; runs older than 30 days go, except that last pass. Finished runs are counted at once; only folders without a result (a verify still running, screenshots being taken) are spared for 10 minutes |
+| Check evidence (result, logs and `verify.pid` of each verify run) | `.pmaster/evidence/<feature>/<run>/` | `scripts/verify` (the guard blocks the agent from writing, copying, linking, unpacking or deleting anything in `.pmaster/evidence`, its feature folders and run folders, also through a symlink; like every guard rule it is a first layer that a script writing files itself, such as `node -e`, gets past) | by people, `scripts/land`, verify itself for the same-failure count, and `/pmx-status`, the prompt hook and the session-start hook (the last run of the current branch) | no | each verify run keeps per feature the newest 5 runs (at least `maxSameFailure`) and the last pass; runs older than 30 days go, except that last pass. Finished runs are counted at once; only folders without a result (a verify still running, screenshots being taken) are spared for 10 minutes |
 | Screenshots and API calls | `.pmaster/evidence/<feature>/<time>-drive/` | AI (the `verify` and `design-sync` skills) | by people | no | pruned like the runs above |
 | Mistake log | `.pmaster/mistakes.jsonl` | `scripts/verify`, `scripts/mistakes` | by `pmx-correct` (`scripts/mistakes due`) | no | resolved or already-enforced lines 90 days after they were resolved; the rest stays |
 | Correction patches | `.pmaster/corrections/<id>/` | `pmx-correct` | by a person applying the patch | no | by hand |
-| Red record | `.pmaster/state/red.json` | `scripts/verify` (merged under a lock) | by verify's red check | no | never (small) |
+| Red record | `.pmaster/state/red.json` | `scripts/verify` (merged under a lock) | by verify's red check, and by `/pmx-status` and the hooks for the 테스트 먼저 stage | no | never (small) |
 | Last VERIFIED commit | `.pmaster/state/last-verified.json` | `scripts/verify` | by `scripts/land` | no | overwritten |
 | Stop hook count | `.pmaster/state/stop-hook.json`, `.pmaster/state/stop-hook.log` | the Stop hook | by the Stop hook | no | overwritten; the log only grows when a stop is allowed with no feature |
 | Same-failure note without a feature | `.pmaster/state/same-failure.log` | `scripts/verify` | by people | no | by hand |

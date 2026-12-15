@@ -1,0 +1,53 @@
+{
+  "feature": "resume-and-list",
+  "items": [
+    {
+      "id": "status-list",
+      "description": "scripts/pmx-status가 진행 중 작업(단계·다음 할 일), 다음 작업(의존 순서, 끝나지 않은 의존은 '(T-… 뒤)'), 완료(progress.md 날짜로 최근 5개와 '… n개 더', all이면 전부)를 보여 주고 아무 파일도 바꾸지 않는다",
+      "steps": ["진행 중 1개, Planned 3개(하나는 다른 작업에 의존), 완료 7개인 저장소", "scripts/pmx-status", "진행 중·다음·완료 순서와 '(T-… 뒤)', 완료 5개와 '2개 더'", "scripts/pmx-status all에 완료 7개", "실행 전후 모든 파일(.pmaster 포함)의 내용이 같음"],
+      "verify": "node --test --test-name-pattern '^status-list' scripts/test/resume-and-list.test.mjs"
+    },
+    {
+      "id": "stage-from-records",
+      "description": "진행 중 작업의 단계를 기록으로 계산한다: 기획(승인 줄 없음), 디자인(화면 작업, 디자인 승인 없음), 테스트 먼저(승인 뒤 red 기록 없음), 구현(red 뒤 VERIFIED 전, 통과한 기준 수), 검토·판정(VERIFIED 뒤 코드 검토 줄 없음 또는 있음)",
+      "steps": ["단계마다 기록을 맞춘 저장소", "scripts/pmx-status", "단계 이름과 다음 할 일이 맞음, 구현은 '5개 중 3개 통과'"],
+      "verify": "node --test --test-name-pattern '^stage-from-records' scripts/test/resume-and-list.test.mjs"
+    },
+    {
+      "id": "stage-stopped",
+      "description": "마지막 verify가 같은 실패 한도에 걸렸거나 그 뒤에 Stop hook이 멈춤을 허락한 기록이 있으면 단계가 '멈춤'이고 사람에게 물을 것으로 보인다",
+      "steps": ["마지막 result.json에 sameFailure", "멈춤, 사람에게 물을 것", "그 실행 뒤의 'stop-hook: allowed stop' 줄", "멈춤"],
+      "verify": "node --test --test-name-pattern '^stage-stopped' scripts/test/resume-and-list.test.mjs"
+    },
+    {
+      "id": "judge-and-land",
+      "description": "브랜치 이름의 작업이 완료로 옮겨졌지만 base에 아직 없으면 판정 줄이 없을 때 '판정', HEAD와 같은 커밋의 'judge: VERIFIED' 줄이 있으면 '반영', 다른 커밋의 판정 줄이면 다시 '판정'이다",
+      "steps": ["feat/T-002-cart 브랜치, base보다 커밋 하나 앞섬, T-002는 완료", "판정", "judge: VERIFIED (<HEAD>)", "반영", "judge: VERIFIED (<다른 커밋>)", "판정"],
+      "verify": "node --test --test-name-pattern '^judge-and-land' scripts/test/resume-and-list.test.mjs"
+    },
+    {
+      "id": "slash-without-model",
+      "description": "프롬프트가 정확히 /pmx-status 또는 /pmx-status all이면 UserPromptSubmit hook이 모델 없이 막고 scripts/pmx-status와 같은 글을 보여 주며, 다른 입력은 막지 않고 한 줄 단계만 낸다",
+      "steps": ["stage-line hook에 '/pmx-status'", "decision block, 이유가 scripts/pmx-status 출력과 같음", "'/pmx-status all'", "완료 전부", "'/pmx-status 해줘'와 'hi'", "막지 않음, 'pmaster stage' 한 줄"],
+      "verify": "node --test --test-name-pattern '^slash-without-model' scripts/test/resume-and-list.test.mjs"
+    },
+    {
+      "id": "session-start-summary",
+      "description": "새 세션 시작 hook이 진행 중 작업이 있으면 작업·단계·다음 할 일과 '이어서 해줘' 안내를 사람(systemMessage)과 모델(additionalContext)에게 4줄 이하로 보이고, 없으면 요약을 내지 않는다",
+      "steps": ["구현 단계 작업이 있는 저장소에서 skills-hook SessionStart", "JSON 하나, systemMessage에 작업 번호·단계·다음·이어서 해줘, 4줄 이하", "진행 중 작업 없음", "요약 없음"],
+      "verify": "node --test --test-name-pattern '^session-start-summary' scripts/test/resume-and-list.test.mjs"
+    },
+    {
+      "id": "resume-context",
+      "description": "'이어서 해줘'에 stage-line이 계산된 단계와 pmx-run의 절, 이미 받은 승인(다시 묻지 않음), 커밋 안 한 파일(지우거나 되돌리지 않음)을 모델 문맥에 넣고, main 위에 있으면 작업 브랜치로 옮기자고 먼저 말하게 하며, 진행 중 작업이 없으면 이어 갈 작업이 없다고 한다",
+      "steps": ["테스트 먼저 단계, 커밋 안 한 파일 하나, 작업 브랜치", "'이어서 해줘'", "단계, pmx-tdd, 승인 줄, 파일 이름, stash 금지", "main 브랜치에서", "브랜치 옮기기 안내", "진행 중 작업 없음", "이어 갈 작업 없음"],
+      "verify": "node --test --test-name-pattern '^resume-context' scripts/test/resume-and-list.test.mjs"
+    },
+    {
+      "id": "auto-run-line",
+      "description": "자율 작업 실행기가 살아 있으면(run.json의 pid가 살아 있고 24시간 안에 바뀜) 목록 맨 위에 머지 수와 지금 작업·단계 한 줄이 나오고, pid가 죽었으면 나오지 않는다",
+      "steps": ["PMX_AUTO_HOME 아래 run.json(pid 살아 있음, 작업 2개 중 1개 머지, 지금 작업 working)", "scripts/pmx-status", "자율 작업 한 줄", "죽은 pid", "그 줄 없음"],
+      "verify": "node --test --test-name-pattern '^auto-run-line' scripts/test/resume-and-list.test.mjs"
+    }
+  ]
+}

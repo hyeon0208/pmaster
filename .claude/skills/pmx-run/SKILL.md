@@ -1,6 +1,6 @@
 ---
 name: pmx-run
-description: The entry point for any change to this project. Use when asked to build or change a feature, only plan or spec one without code, fix a bug, refactor, or continue a TASKS.md item ("기능 구현", "기획만", "기능 정의", "버그 고쳐", "리팩터링", "이 작업 진행해"). Load it first, before searching or reading code for such a request, even when the code may not exist yet. Picks the procedure for the task type, reads the built-in stage skills by path (planning, design, TDD, backend, frontend, infra, review, verify), gets an independent judge verdict, and lands the change per workflow.config.json. Not for questions or explanations that change no files.
+description: The entry point for any change to this project. Use when asked to build or change a feature, only plan or spec one without code, fix a bug, refactor, or continue a TASKS.md item ("기능 구현", "기획만", "기능 정의", "버그 고쳐", "리팩터링", "이 작업 진행해", "이어서 해줘"). Load it first, before searching or reading code for such a request, even when the code may not exist yet. Picks the procedure for the task type, reads the built-in stage skills by path (planning, design, TDD, backend, frontend, infra, review, verify), gets an independent judge verdict, and lands the change per workflow.config.json. Not for questions or explanations that change no files.
 ---
 
 # pmx-run
@@ -34,7 +34,7 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 - Never work on `main` or `dev`. Every task gets a feature branch, in every mode. From the base (`git.mergeInto`): `git switch -c feat/<task-number>-<name>`.
 - Branch from the base itself, never from another feature branch: a stacked pull request merged out of order drops the change above it. If a failure outside your task blocks your pull request's CI, fix it as a separate task on this same branch (see 7).
 - Move the task to `## In Progress` in `TASKS.md` with `-> feature: <slug>` and `-> commit: <message>`. While it is there the Stop hook runs verify before you can stop.
-- Reviewer range, once per task: when the request names it (`검토 2-4`), use it; otherwise ask one question with AskUserQuestion, options [추천 (<review.reviewers of workflow.config.json, default 1-5>)] [1-2] [2-3] [3-5] (the person may type another, such as `2-4`). Record it in the feature's progress.md as `- <date> reviewers: <range> (by <person>)` once the feature folder exists; every `pmx-review` of the task uses it.
+- Reviewer range, once per task: when the request names it (`검토 2-4`), use it; otherwise ask one question with AskUserQuestion, options [추천 (<review.reviewers of workflow.config.json, default 1-5>)] [1-2] [2-3] [3-5] (the person may type another, such as `2-4`). Once the feature folder exists, write `- <date> task: <task id>` in its progress.md (where this task's records start; `/pmx-status` and resume read only from there), then record the range as `- <date> reviewers: <range> (by <person>)`; every `pmx-review` of the task uses it.
 - Read the docs this task needs before changing anything, with the Read tool on the whole file, and show the person one line listing them (`읽은 문서: …` in `docsLanguage`): the feature's `intent.md`, `acceptance.json` and `progress.md`; the topics in `docs/INDEX.md` whose `paths` cover the code you will change; `PLAN.md` when you choose technology or change `infra/`, compose or dependency files; `product/PRODUCT.md` when planning. The docs guard hook blocks a change until its required docs are read in this session, and again after a doc changes or the conversation is compacted. Decision records (`docs/adr/`) are read when you need the why or change a decision; they are never required.
 
 ## Split work and open sessions
@@ -48,6 +48,15 @@ When the approved plan (`implementation.md`, or the person's request) leaves two
 5. When the person says the sessions are done, run `scripts/pmx-session results` here and show every task's commit commands together in one message (section 7), with the merge order it prints. Without `git.needPR` the merges run in this folder in that order (uncommitted `TASKS.md` set aside, first branch merged, each next one rebased in its folder and verified again before its merge), not with land's merge command, which fails in a session folder and for the second branch. A task with no result is still running: say so, do not guess.
 
 Judging, searching and reviewing need only a result: use the Agent tool, not a new session.
+
+## Resume
+
+When the person says "이어서 해줘" (or the like), the prompt hook adds a `pmaster resume:` note computed from the records (`scripts/lib/status.mjs`; the person sees the same with `/pmx-status`). The hook knows only a few phrasings: when the person asks to resume in other words and no such note is in context, run `scripts/pmx-status resume` and use its output as the note. Follow it instead of guessing from the files:
+
+1. Uncommitted files listed: show the list to the person first and keep them. No `git stash`, `checkout`, `restore`, `clean` or `reset`.
+2. On `main`, `dev` or the base: say so first and propose switching to the task's feature branch (section 1) before any change.
+3. Do not ask again what progress.md already records (approvals, reviewer range, decisions). The gates (plan gate, guard, verify) still check them.
+4. Read the docs section 1 names, then go on from the step the note gives (`Resume at:`). Stage 멈춤 (stopped): do not retry; write the premises and attempts and ask a person (section 3).
 
 ## 2. Procedure by type
 
@@ -90,6 +99,7 @@ Judging, searching and reviewing need only a result: use the Agent tool, not a n
 ## 5. Independent verdict
 
 - Call the Agent tool with `subagent_type: judge` and pass: the repository path, the commit SHA (or "the working tree" when `git.autoCommit` is false), and the base ref (`git.mergeInto`). Do not pass your own conclusions or evidence.
+- Right after the verdict, before changing anything else, run `scripts/pmx-status judge-key <feature>` and record `- <date> judge: <VERIFIED|NOT VERIFIED|INCONCLUSIVE> (<that key>)` in progress.md. The key (`content:<hash>`) is a hash of every file in the repository as it is now (committed or not, ignored files left out), apart from the feature's progress.md, so it holds both when the judge saw a commit and when it saw the working tree (`git.autoCommit` false), and still holds after exactly that content is committed. `/pmx-status` and resume count a VERIFIED line only while the content is still what was judged.
 - NOT VERIFIED: record each failing signature the judge reports, `scripts/mistakes add --origin judge --class "<signature>" --task <root>#<task id> --root <root>` (the task is already Completed, so name it; a failure verify already recorded for the task is not added twice). Then move the task back to In Progress, fix, and repeat from 3. A judge failure you cannot reproduce is still a failure until you find why.
 - Changed protected paths in the judge's report go into the PR or report as "needs human review".
 

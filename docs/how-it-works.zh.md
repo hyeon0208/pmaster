@@ -29,9 +29,9 @@
 | PreToolUse | `guard.mjs` | 受保护路径、绕过流程、`git.autoCommit` / `git.autoPush` 关闭时的提交和推送、部署命令 | 是 |
 | PreToolUse | `plan-gate.mjs` | 进行中的功能没有批准记录时，`product/` 以外的代码修改 | 是 |
 | PreToolUse、PostToolUse | `docs-guard.mjs` | 所需文档未在本会话读过（或读后已变化）时阻止变更，是否读过由该会话自己的对话记录判断；写入主题文档或决策记录时重建 `docs/INDEX.md` | 是 |
-| UserPromptSubmit | `stage-line.mjs` | 进行中任务的阶段，一行 | 否 |
+| UserPromptSubmit | `stage-line.mjs` | 根据记录（`status.mjs`）计算的进行中任务阶段，一行；直接回答 `/pmx-status`（任务列表，不经模型）；遇到“이어서 해줘”（继续）时附上继续的位置、已记录的批准和未提交的文件 | 仅在回答 `/pmx-status` 时 |
 | Stop | `stop-hook.mjs` | 任务处于 In Progress 时运行 `scripts/verify`，失败则阻止停止，最多 `maxIterations` 次 | 是 |
-| SessionStart | `skills-hook.mjs`、`docs-guard.mjs` | 技能集合变化时报告重复技能；列出文档（每个一行）和进行中的任务 | 否 |
+| SessionStart | `skills-hook.mjs`、`docs-guard.mjs` | 技能集合变化时报告重复技能；显示进行中（或等待合入）的任务及其阶段和下一步；列出文档（每个一行） | 否 |
 
 ## 技能
 

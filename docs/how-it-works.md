@@ -29,9 +29,9 @@ Registered in `.claude/settings.json`; the code is in `scripts/lib/`.
 | PreToolUse | `guard.mjs` | Protected paths, workflow bypasses, commits and pushes when `git.autoCommit` / `git.autoPush` are off, deploy commands | yes |
 | PreToolUse | `plan-gate.mjs` | Code outside `product/` while the feature in progress has no recorded approval | yes |
 | PreToolUse, PostToolUse | `docs-guard.mjs` | Blocks a change whose required docs were not read in this session (or changed since), judged from the session's own transcript; rebuilds `docs/INDEX.md` when a topic or decision record is written | yes |
-| UserPromptSubmit | `stage-line.mjs` | One line with the stage of the task in progress | no |
+| UserPromptSubmit | `stage-line.mjs` | One line with the stage of the task in progress, computed from the records (`status.mjs`); answers `/pmx-status` itself (the task list, no model); on "이어서 해줘" adds where to resume, the recorded approvals and the uncommitted files | only `/pmx-status`, to answer it |
 | Stop | `stop-hook.mjs` | Runs `scripts/verify` while a task is In Progress and blocks the stop on failure, up to `maxIterations` times | yes |
-| SessionStart | `skills-hook.mjs`, `docs-guard.mjs` | Reports duplicate skills when the set changed; lists the docs (one line each) and the task in progress | no |
+| SessionStart | `skills-hook.mjs`, `docs-guard.mjs` | Reports duplicate skills when the set changed; shows the task in progress (or waiting to land), its stage and next step; lists the docs (one line each) | no |
 
 ## Skills
 

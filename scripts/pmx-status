@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# The task list and the stage of the task in progress, computed from the records (no model, changes no file).
+# Usage: scripts/pmx-status [all] [--root <dir>]   (/pmx-status in Claude Code shows the same, through the prompt hook)
+exec node "$(cd "$(dirname "$0")" && pwd)/lib/status-cli.mjs" "$@"
