@@ -77,7 +77,7 @@ flowchart LR
 | 以证据判定完成 | 测试先行；没有判定和证据就不算“完成” | `scripts/verify`（red 检查、已批准标准、测试数量）、`scripts/audit-run`、`judge` 代理、Stop hook |
 | 结构胜于文字 | 规则用 lint、类型和脚本实现 | guard hook（受保护路径、绕过流程）、git hooks、CI、`npm run check:*` |
 | 少量技能 | 上下文里只有当前步骤需要的 | 见下一节 |
-| 不懂命令也能推进 | 一个入口技能和 hook 打开下一步 | `pmx-run`、每次提示附带的阶段行、Stop hook |
+| 不懂命令也能推进 | 一个入口技能和 hook 打开下一步；新会话显示停在哪个阶段，说“이어서 해줘”（继续）就从那里接着做 | `pmx-run`、每次提示附带的阶段行、`/pmx-status`（`scripts/pmx-status`）、Stop hook |
 | 错误变成结构 | 重复的错误变成检查，而不是又一条提醒 | `.pmaster/mistakes.jsonl`、`scripts/mistakes`、`pmx-correct`、`scripts/prove-check` |
 
 ## 技能过多会污染上下文

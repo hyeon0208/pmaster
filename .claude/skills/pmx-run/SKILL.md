@@ -1,6 +1,6 @@
 ---
 name: pmx-run
-description: The entry point for any change to this project. Use when asked to build or change a feature, only plan or spec one without code, fix a bug, refactor, or continue a TASKS.md item ("기능 구현", "기획만", "기능 정의", "버그 고쳐", "리팩터링", "이 작업 진행해"). Load it first, before searching or reading code for such a request, even when the code may not exist yet. Picks the procedure for the task type, reads the built-in stage skills by path (planning, design, TDD, backend, frontend, infra, review, verify), gets an independent judge verdict, and lands the change per workflow.config.json. Not for questions or explanations that change no files.
+description: The entry point for any change to this project. Use when asked to build or change a feature, only plan or spec one without code, fix a bug, refactor, or continue a TASKS.md item ("기능 구현", "기획만", "기능 정의", "버그 고쳐", "리팩터링", "이 작업 진행해", "이어서 해줘"). Load it first, before searching or reading code for such a request, even when the code may not exist yet. Picks the procedure for the task type, reads the built-in stage skills by path (planning, design, TDD, backend, frontend, infra, review, verify), gets an independent judge verdict, and lands the change per workflow.config.json. Not for questions or explanations that change no files.
 ---
 
 # pmx-run
@@ -49,6 +49,15 @@ When the approved plan (`implementation.md`, or the person's request) leaves two
 
 Judging, searching and reviewing need only a result: use the Agent tool, not a new session.
 
+## Resume
+
+When the person says "이어서 해줘" (or the like), the prompt hook adds a `pmaster resume:` note computed from the records (`scripts/lib/status.mjs`; the person sees the same with `/pmx-status`). Follow it instead of guessing from the files:
+
+1. Uncommitted files listed: show the list to the person first and keep them. No `git stash`, `checkout`, `restore`, `clean` or `reset`.
+2. On `main`, `dev` or the base: say so first and propose switching to the task's feature branch (section 1) before any change.
+3. Do not ask again what progress.md already records (approvals, reviewer range, decisions). The gates (plan gate, guard, verify) still check them.
+4. Read the docs section 1 names, then go on from the step the note gives (`Resume at:`). Stage 멈춤 (stopped): do not retry; write the premises and attempts and ask a person (section 3).
+
 ## 2. Procedure by type
 
 `<skill>` below means: Read `.claude/skills/<skill>/SKILL.md` and follow it.
@@ -90,6 +99,7 @@ Judging, searching and reviewing need only a result: use the Agent tool, not a n
 ## 5. Independent verdict
 
 - Call the Agent tool with `subagent_type: judge` and pass: the repository path, the commit SHA (or "the working tree" when `git.autoCommit` is false), and the base ref (`git.mergeInto`). Do not pass your own conclusions or evidence.
+- Record its verdict in progress.md: `- <date> judge: <VERIFIED|NOT VERIFIED|INCONCLUSIVE> (<the judged commit SHA>)`. `/pmx-status` and resume read it: only a VERIFIED line on the current HEAD counts as judged.
 - NOT VERIFIED: record each failing signature the judge reports, `scripts/mistakes add --origin judge --class "<signature>" --task <root>#<task id> --root <root>` (the task is already Completed, so name it; a failure verify already recorded for the task is not added twice). Then move the task back to In Progress, fix, and repeat from 3. A judge failure you cannot reproduce is still a failure until you find why.
 - Changed protected paths in the judge's report go into the PR or report as "needs human review".
 
