@@ -1,0 +1,53 @@
+{
+  "feature": "records-cleanup",
+  "items": [
+    {
+      "id": "evidence-pruned",
+      "description": "verify를 여러 번 돌려도 기능마다 증거 실행 폴더가 최근 max(5, maxSameFailure)개와 마지막 VERIFIED 실행만 남고, 30일 지난 폴더는 마지막 통과를 빼고 지워지며, 지금 실행과 10분 안에 바뀐 폴더는 지우지 않는다",
+      "steps": ["한 기능에 통과 1번 뒤 실패 7번", "실행 폴더가 최근 5개 + 그 통과 하나", "31일 전 폴더를 두고 verify", "옛 폴더는 지워지고 마지막 통과는 남음"],
+      "verify": "node --test --test-name-pattern '^evidence-pruned' scripts/test/records-cleanup.test.mjs"
+    },
+    {
+      "id": "same-failure-from-evidence",
+      "description": "같은 실패가 maxSameFailure번 연달아 나오면 STOP이 나오되 .pmaster/state/attempts.json은 생기지 않고, VERIFIED나 통과 항목 증가는 연속을 끊으며, 깨진 result.json은 연속을 끊지 않는다",
+      "steps": ["같은 실패 3번", "STOP, attempts.json 없음", "VERIFIED 뒤 같은 실패 1번", "STOP 없음", "가운데 실행의 result.json을 깨도 셈이 이어짐"],
+      "verify": "node --test --test-name-pattern '^same-failure-from-evidence' scripts/test/records-cleanup.test.mjs"
+    },
+    {
+      "id": "concurrent-verify",
+      "description": "같은 폴더에서 verify를 동시에 두 번 돌려도 실행 폴더가 따로 생기고 result.json이 모두 읽히며, 횟수가 사라지지 않고, 상태 파일 쓰기 도구는 여러 프로세스가 동시에 고쳐도 값을 잃지 않는다",
+      "steps": ["실패하는 verify 2개를 동시에", "실행 폴더 2개, result.json 2개", "세 번째 verify가 3번째로 세어 STOP", "updateJson으로 8개 프로세스가 숫자를 1씩 20번 더함", "160"],
+      "verify": "node --test --test-name-pattern '^concurrent-verify' scripts/test/records-cleanup.test.mjs"
+    },
+    {
+      "id": "docs-read-transcript",
+      "description": "문서 읽기 강제가 .pmaster/state/docs-read 없이 hook 입력의 대화 기록으로 판단한다: 전체를 읽으면 통과, 대화 요약 뒤에는 다시 읽어야 함, 하위 에이전트는 자기 기록만, 에이전트 자신의 Write·Edit는 아는 내용으로 침, 기록 파일이 없으면 막지 않고 경고",
+      "steps": ["대화 기록에 Read 결과를 두고 PreToolUse", "통과, docs-read 폴더 없음", "compact_boundary 뒤", "막힘", "하위 에이전트 기록에만 Read", "그 에이전트만 통과", "없는 대화 기록 경로", "통과와 경고"],
+      "verify": "node --test --test-name-pattern '^docs-read-transcript' scripts/test/records-cleanup.test.mjs"
+    },
+    {
+      "id": "mistakes-90-days",
+      "description": "실수 기록을 쓸 때 resolved·already-enforced이고 resolvedAt이 90일 지난 줄만 지우고, open·task-only·proposed와 날짜가 없는 줄은 남긴다",
+      "steps": ["여러 상태·날짜의 줄을 둔 기록에 scripts/mistakes add", "90일 지난 해결 줄만 사라짐"],
+      "verify": "node --test --test-name-pattern '^mistakes-90-days' scripts/test/records-cleanup.test.mjs"
+    },
+    {
+      "id": "old-state-ignored",
+      "description": "기존 프로젝트에 남은 .pmaster/state/attempts.json(큰 횟수)과 docs-read/ 기록은 결과에 영향을 주지 않고, verify와 세션 시작이 지운다",
+      "steps": ["큰 횟수의 attempts.json을 두고 실패 verify 1번", "STOP 없음, 파일 지워짐", "옛 docs-read 기록을 두고 세션 시작", "폴더 지워짐, 대화 기록에 없으면 여전히 막힘"],
+      "verify": "node --test --test-name-pattern '^old-state-ignored' scripts/test/records-cleanup.test.mjs"
+    },
+    {
+      "id": "evidence-guarded",
+      "description": "guard가 증거의 result.json 쓰기·고치기와 그것을 담은 폴더(.pmaster, .pmaster/evidence, 기능 폴더) 삭제를 막고, drive 폴더의 화면 사진 쓰기와 그 폴더 삭제는 막지 않는다",
+      "steps": ["result.json Write·Edit", "막힘", "rm -rf .pmaster/evidence", "막힘", "drive 폴더에 Write, 그 폴더 rm -rf", "통과"],
+      "verify": "node --test --test-name-pattern '^evidence-guarded' scripts/test/records-cleanup.test.mjs"
+    },
+    {
+      "id": "documents-guide",
+      "description": "docs/documents.md(en·ko·zh)가 pmaster의 문서와 파일을 위치·쓰는 이·읽는 때·Git 여부·지워지는 때로 담고, scripts 코드에 적힌 .pmaster 파일 이름이 가이드에 빠지면 check:docs가 실패하며, how-it-works 3개 언어가 가이드로 연결되고, 새 프로젝트에 docsLanguage 가이드가 복사된다",
+      "steps": ["pmaster 저장소에서 check-docs", "통과", "가이드에서 red.json 줄을 빼고 check-docs", "실패하고 red.json을 말함", "how-it-works 3개에 documents 링크", "새 프로젝트(ko) 파일 계획에 documents.md와 documents.ko.md"],
+      "verify": "node --test --test-name-pattern '^documents-guide' scripts/test/records-cleanup.test.mjs"
+    }
+  ]
+}

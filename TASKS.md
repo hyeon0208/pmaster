@@ -22,7 +22,6 @@
 - [ ] T-004 [design] Pencil 화면과 Implementation Notes 작성 -> depends: T-001 -> verify: 관련 Pen 화면 검토 -> commit: feat: Pencil 화면 작성
 - [ ] T-005 인프라 공급자와 배포 방식 승인 -> depends: T-001 -> verify: `PLAN.md` 승인 -> commit: feat: 인프라 배포 방식 승인
 - [ ] T-000 [docs][backend] 템플릿 초기화·플랫폼 검토·Spring 프로필 지침 개편 -> verify: `cd backend && ./gradlew test --no-daemon` -> commit: feat: 템플릿 초기화 지침 개편
-- [ ] T-007 [scripts] 기록 정리와 문서 가이드: 검사 증거 최근 5개+마지막 통과·30일, 해결된 실수 90일, 읽은 문서·반복 횟수 파일 없애기, 상태 파일 원자적 쓰기, docs/documents 가이드 3개 언어 -> feature: records-cleanup -> files: scripts/lib/verify/, scripts/lib/docs-guard.mjs, scripts/lib/mistakes.mjs, scripts/lib/stop-hook.mjs, docs/documents.md, docs/documents.ko.md, docs/documents.zh.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: prune evidence and old mistakes, drop two state files, documents guide
 - [ ] T-008 [scripts] /pmx-status와 이어 하기: 진행 중·다음·완료 작업과 진행 중 작업의 단계(기록으로 계산)를 AI 없이 스크립트로 보여 주고, 새 세션 시작 안내에 같은 요약, "이어서 해줘"로 그 단계부터 재개 -> feature: resume-and-list -> files: scripts/pmx-status, scripts/lib/status.mjs, scripts/lib/stage-line.mjs, scripts/lib/task-state.mjs, .claude/skills/pmx-status/, .claude/settings.json -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: /pmx-status and resume from the computed stage
 - [ ] T-009 [scripts] 안전장치 변경 버튼 승인: 보호 경로 패치를 쉬운 말 요약(하는 일, 약해지나)과 [적용][자세히 보기][거절]로 묻고, hook이 기록한 [적용]으로 그 패치만 한 번 AI가 적용 -> feature: protected-approve -> files: scripts/lib/guard.mjs, scripts/lib/approve.mjs, .claude/settings.json -> depends: T-008 -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: one-button approval for protected-path patches
 - [ ] T-011 [scripts] 자율 작업 세션에서 테스트가 PMX_AUTO_* 변수를 물려받아 실패: stop-hook·auto-guard 테스트가 띄우는 프로세스 환경에서 PMX_AUTO_RUN·PMX_AUTO_ROLE을 지운다(리더 세션의 scripts/verify가 이 둘 때문에 NOT VERIFIED, mistakes m-mxnspcvh3pa m-mxo6tskilj8) -> files: scripts/test/stop-hook.test.mjs, scripts/test/auto-guard.test.mjs -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: tests ignore the autonomous session's PMX_AUTO variables
@@ -30,6 +29,8 @@
 ## In Progress
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
+
+- [ ] T-007 [scripts] 기록 정리와 문서 가이드: 검사 증거 최근 5개+마지막 통과·30일, 해결된 실수 90일, 읽은 문서·반복 횟수 파일 없애기, 상태 파일 원자적 쓰기, docs/documents 가이드 3개 언어 -> feature: records-cleanup -> files: scripts/lib/verify/, scripts/lib/docs-guard.mjs, scripts/lib/mistakes.mjs, scripts/lib/stop-hook.mjs, docs/documents.md, docs/documents.ko.md, docs/documents.zh.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: prune evidence and old mistakes, drop two state files, documents guide
 
 ## Completed
 
