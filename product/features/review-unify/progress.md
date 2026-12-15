@@ -18,4 +18,5 @@
 - 2026-12-15 scripts/review·공통 배정·자율 작업 범위·스킬·문서 구현 → NOT VERIFIED(acceptance 9개 실패) → NOT VERIFIED(root-test-scripts의 stop-hook·auto-guard 테스트, acceptance auto-guard/still-blocked) (human interventions: 0, none)
 - 2026-12-15 전제 확인: 위 실패는 리더 세션의 `PMX_AUTO_RUN`·`PMX_AUTO_ROLE`·`PMX_AUTO_RUNNER` 환경 변수가 테스트에 새어 든 것(그 변수를 빼면 두 파일 모두 통과, 이 변경과 무관). 그 변수 없이 scripts/verify → VERIFIED (tests 488 -> 497), audit-run PASS (human interventions: 0, none)
 - 2026-12-15 확인 못 함: 바뀐 자율 작업 실행기 동작(범위가 승인→실행→머지 조건으로 가는 것, 최종 점검 인원, decide 페르소나)은 단위 테스트로만 확인했고 실제 밤샘 실행에서는 보지 않았다. 이번 실행의 실행기는 고정 복사본이라 이 변경을 쓰지 않는다. 실제 외부 모델 API로는 시험하지 않았다(로컬 가짜 서버만) (by 자율 작업)
-- 2026-12-15 self-correct: skipped (자율 작업: 실행기의 검토와 머지 조건이 대신함)
+- 2026-12-15 self-correct: 기한이 된 항목 1개(check root-test-scripts, T-006·T-008, ids m-mxnspcvh3pa m-mxo6tskilj8)는 same-failure STOP 기록(`stop: true`)이라 pmx-run 3에 따라 pmx-correct를 돌리지 않음. 원인(리더 세션의 `PMX_AUTO_*` 변수가 stop-hook·auto-guard 테스트에 새어 듦)과 고칠 방향은 TASKS.md Planned에 적음 (by 자율 작업)
+- 2026-12-15 decision: 코드 시점 Claude 지시문이 다른 검토자 의견(`cross-review.md`)을 diff로 읽지 않게 diff 명령에서 빼고 읽지 말라고 적음 — intent 2-5(검토자는 서로의 의견을 보지 못한다) (by 자율 작업)

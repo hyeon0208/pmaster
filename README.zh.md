@@ -103,7 +103,7 @@ flowchart LR
 | 文档 | 英文、韩文、中文 | — | — |
 | 提交和推送 | 人运行 `scripts/land` 输出的命令（默认）；开启 `git.autoCommit`、`git.autoPush` 时由 AI | — | — |
 | 并行会话（`scripts/pmx-session`） | — | tmux、Herdr、cmux | 其他终端：输出要运行的命令 |
-| 其他模型交叉评审（`scripts/cross-review`，默认关闭） | — | Gemini、OpenRouter、Groq、Codex CLI、OpenAI 兼容 | — |
+| `pmx-review` 中其他模型的评审（`scripts/review`，一次发给全部用 `scripts/cross-review`，默认关闭，模型无法承担的席位由 Claude 代替） | — | Gemini、OpenRouter、Groq、Codex CLI、OpenAI 兼容 | — |
 
 Next.js 在真实项目中使用过后才会转为支持。会话和交叉评审为何是“实验”，见限制一节。
 

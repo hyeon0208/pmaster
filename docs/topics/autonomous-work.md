@@ -2,6 +2,7 @@
 description: Read when changing autonomous work (/pmx-auto): the runner, its merge gate, reviewers, frozen tools, hooks or report.
 paths:
   - scripts/lib/auto/**
+  - scripts/lib/review/**
   - scripts/pmx-auto
   - .claude/skills/pmx-auto/**
 ---
@@ -46,7 +47,7 @@ flowchart TD
 - 치명적 지적은 다음 회차에서 Claude 검토자가 근거를 대고 "고침" 또는 "문제 아님"이라 하고, 그 회차에 "아직 열림"이 하나도 없을 때만 닫힌다. 리더는 `scripts/pmx-auto decision`으로 이의를 적을 수만 있다.
 - 검토자 수와 닫힘은 실행기가 직접 받은 답으로 센다. 저장된 파일은 열린 지적을 남기는 데만 쓴다.
 - 검토자(리뷰 하나로 묶기, 2026-12-15 사용자 결정): 사람이 시작 화면에서 승인한 범위(`검토 2-4`, 없으면 `review.reviewers`, 기본 1-5)는 승인 기록에 들어가고 실행기만 읽는다. 실행기는 그 안에서 main과의 전체 diff 크기로 인원을 고르고(아주 작음 1, 작음 2, 보통 3, 큼 4, 큼+화면 5, 범위 밖이면 가까운 끝), 같은 작업의 다음 회차에서 인원은 줄지 않는다. 안전장치 파일이라고 인원을 늘리지 않는다("최소 3명·안전장치 5명" 규칙을 대신함). 모든 관점(문제 찾기, 백지에서 다시, 목표·정책, 규칙·구조, 보안·데이터, 테스트, 화면)을 인원에 나눠 맡기고 자리마다 전문가 페르소나로 본다. 문제 찾기 자리는 늘 Claude(코드 실행, 치명적 지적을 닫을 수 있음), 켜진 교차 검토 모델은 나머지 자리를 앞에서부터 맡고 인원을 넘지 않는다. 배정은 `scripts/lib/review/lineup.mjs`를 평소 리뷰(`scripts/review`)와 같이 쓴다.
-- 최종 점검은 함께 동작·목표·보안 세 관점을 범위 안 인원(최대 3명)에 나눠 맡고, decide 의견자는 PM·시니어 개발자·보안 엔지니어 페르소나다.
+- 최종 점검은 함께 동작·목표·보안 세 관점을 3명(범위 밖이면 가까운 끝)에 나눠 맡고, decide 의견자는 PM·시니어 개발자·보안 엔지니어 페르소나다.
 - 수용 기준: 작업 브랜치에서 각 acceptance.json을 처음 바꾼 커밋(기준·실패 테스트 커밋)의 것을 처음 판정 때 실행기에 저장한다. 기준이 없으면 머지하지 않는다.
 - `resume`: 사람이 실행이 끝난 뒤 `/pmx-auto resume`을 친 기록이 있고(한 번에 한 번), 그때도 `git.autoMerge`가 켜져 있을 때만 실행기가 돈다.
 

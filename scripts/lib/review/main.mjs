@@ -97,7 +97,7 @@ function claudeBrief(seat, stage, slug, base, config) {
   const material = stage === "plan"
     ? [`Read ${spec}, and product/PRODUCT.md for policy. Do not read product/features/${slug}/cross-review.md (other opinions).`]
     : [
-      `The change: \`git diff --merge-base ${base}\` and new files \`git ls-files --others --exclude-standard\`; commits \`git log ${base}..HEAD --oneline\`.`,
+      `The change: \`git diff --merge-base ${base} -- . ':(exclude)product/features/*/cross-review.md'\` and new files \`git ls-files --others --exclude-standard\`; commits \`git log ${base}..HEAD --oneline\`. Do not read any product/features/*/cross-review.md (other opinions).`,
       `The spec: ${spec}. Rules: AGENTS.md files and docs/reference-code for this stack.`,
       "You may read files and run tests or commands to confirm a problem. Do not edit files, commit or push.",
     ];
