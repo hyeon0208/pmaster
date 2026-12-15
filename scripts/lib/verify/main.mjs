@@ -129,7 +129,7 @@ result.passed = result.acceptance.filter((a) => a.status === "pass").length;
 const code = { VERIFIED: 0, "NOT VERIFIED": 1, INCONCLUSIVE: 2 }[result.verdict];
 
 const strip = (o) => JSON.parse(JSON.stringify(o, (k, v) => (k === "output" ? undefined : v)));
-writeFileSync(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
+writeAtomic(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
 if (result.verdict === "VERIFIED") {
   writeAtomic(path.join(root, ".pmaster", "state", "last-verified.json"), `${JSON.stringify({ commit: head, at: result.startedAt, root: result.root })}\n`);
 }
@@ -143,7 +143,7 @@ removeOldState(root);
 const counts = sameFailureCounts([...priorRuns(root, feature, evidence), strip(result)]);
 result.sameFailure = Object.entries(counts).filter(([, n]) => n >= maxSame).map(([sig, n]) => ({ signature: sig, count: n }));
 if (result.sameFailure.length) {
-  writeFileSync(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
+  writeAtomic(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
   const progress = path.join(root, "product", "features", feature, "progress.md");
   const when = result.startedAt.slice(0, 16).replace("T", " ");
   const note = result.sameFailure.map((f) => `- ${when} same-failure: ${f.signature} ×${f.count} (limit ${maxSame}). Stopped; premises and attempts follow.\n`).join("");
@@ -179,7 +179,7 @@ if (result.verdict !== "VERIFIED") {
   }
 }
 
-if (result.mistakes) writeFileSync(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
+if (result.mistakes) writeAtomic(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
 try {
   prune(root, { keep: Math.max(5, maxSame), current: evidence });
 } catch (e) {

@@ -56,6 +56,7 @@ const fromText = (text) => {
 const complete = (k) => k.lines.length === k.total && k.lines.every((l) => l !== undefined);
 
 // What the agent knows of each wanted doc: { total, lines } with undefined for lines it has not seen. Map or null.
+// `asked` holds the docs the agent called Read on (after the last compact boundary), whether or not a result was understood.
 export function knownDocs(input, root, wanted) {
   const t = transcriptOf(input);
   if (!t) return null;
@@ -67,11 +68,28 @@ export function knownDocs(input, root, wanted) {
   }
   const names = [...new Set([...wanted].map((w) => path.basename(w)))];
   let known = new Map();
+  let asked = new Set();
   for (const line of text.split("\n")) {
     if (line.includes('"compact_boundary"')) {
       try {
         const e = JSON.parse(line);
-        if (e.type === "system" && e.subtype === "compact_boundary" && t.keep(e)) known = new Map();
+        if (e.type === "system" && e.subtype === "compact_boundary" && t.keep(e)) {
+          known = new Map();
+          asked = new Set();
+        }
+      } catch {}
+      continue;
+    }
+    if (line.includes('"tool_use"') && line.includes('"Read"') && names.some((n) => line.includes(n))) {
+      try {
+        const e = JSON.parse(line);
+        if (e.type === "assistant" && t.keep(e)) {
+          for (const c of e.message?.content ?? []) {
+            if (c?.type !== "tool_use" || c.name !== "Read" || typeof c.input?.file_path !== "string") continue;
+            const doc = rel(path.resolve(input.cwd ?? root, c.input.file_path), root);
+            if (doc && wanted.has(doc)) asked.add(doc);
+          }
+        }
       } catch {}
       continue;
     }
@@ -99,14 +117,27 @@ export function knownDocs(input, root, wanted) {
       known.set(doc, k);
     } else if (typeof r.content === "string" && (r.type === "create" || r.type === "update")) {
       known.set(doc, fromText(r.content)); // the agent's own Write
-    } else if (typeof r.oldString === "string" && typeof r.newString === "string") {
-      // The agent's own Edit carries what it knew over to the new content; a doc it had not read whole stays unread.
+    } else if ((typeof r.oldString === "string" && typeof r.newString === "string") || Array.isArray(r.edits)) {
+      // The agent's own Edit (or MultiEdit) carries what it knew over to the new content; a doc it had not read whole
+      // stays unread. progress.md is an append-only log: whatever read it had stays.
+      if (isLog(doc)) continue;
+      const edits = Array.isArray(r.edits)
+        ? r.edits.map((x) => ({ from: x?.old_string ?? x?.oldString, to: x?.new_string ?? x?.newString, all: x?.replace_all ?? x?.replaceAll }))
+        : [{ from: r.oldString, to: r.newString, all: r.replaceAll }];
       const k = known.get(doc);
-      const before = k && complete(k) ? k.lines.join("\n") : null;
-      if (before === null || !before.includes(r.oldString)) known.delete(doc);
-      else known.set(doc, fromText(r.replaceAll ? before.split(r.oldString).join(r.newString) : before.replace(r.oldString, () => r.newString)));
+      let text = k && complete(k) ? k.lines.join("\n") : null;
+      for (const x of edits) {
+        if (text === null || typeof x.from !== "string" || typeof x.to !== "string" || !text.includes(x.from)) {
+          text = null;
+          break;
+        }
+        text = x.all ? text.split(x.from).join(x.to) : text.replace(x.from, () => x.to);
+      }
+      if (text === null) known.delete(doc);
+      else known.set(doc, fromText(text));
     }
   }
+  known.asked = asked;
   return known;
 }
 
@@ -151,6 +182,12 @@ export function preToolUse(input, root, warn = (m) => process.stderr.write(`${m}
       } catch {
         continue;
       }
+      if (!k && known.asked.has(doc)) {
+        // Read was called, but no result could be understood: Claude Code's transcript format may have changed, or the
+        // result is not written yet. Re-reading would not help, so this is not blocked.
+        warn(`pmaster docs guard: ${doc} was read, but its Read result in the transcript could not be understood (has Claude Code's transcript format changed? see docs/adr/0003); not checked.`);
+        continue;
+      }
       if (!k) need.set(doc, `${why}; not read in this session`);
       else if (isLog(doc)) continue;
       else if (k.total !== now.length || k.lines.some((l, i) => l !== undefined && l !== now[i])) need.set(doc, `${why}; changed since you read it`);
@@ -186,7 +223,15 @@ if (isMain) {
     const root = process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd();
     const ev = input.hook_event_name;
     if (ev === "PostToolUse") postToolUse(input, root);
-    else if (ev === "PreToolUse") reason = preToolUse(input, root);
+    else if (ev === "PreToolUse") {
+      // A warning reaches the agent as additional context (stderr of an allowed call is not shown to it).
+      const warnings = [];
+      reason = preToolUse(input, root, (m) => warnings.push(m));
+      if (warnings.length) {
+        process.stderr.write(`${warnings.join("\n")}\n`);
+        if (!reason) process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: warnings.join("\n") } })}\n`);
+      }
+    }
     else if (ev === "SessionStart") {
       const text = sessionStart(input, root);
       if (text) process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text } })}\n`);

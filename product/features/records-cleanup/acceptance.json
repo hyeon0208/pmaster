@@ -3,7 +3,7 @@
   "items": [
     {
       "id": "evidence-pruned",
-      "description": "verify를 여러 번 돌려도 기능마다 증거 실행 폴더가 최근 max(5, maxSameFailure)개와 마지막 VERIFIED 실행만 남고, 30일 지난 폴더는 마지막 통과를 빼고 지워지며, 지금 실행과 result.json이 없는 10분 안에 바뀐 폴더(진행 중인 실행, 화면 사진)는 지우지 않는다",
+      "description": "verify를 여러 번 돌려도 기능마다 증거 실행 폴더가 최근 max(5, maxSameFailure)개와 마지막 VERIFIED 실행만 남고, 30일 지난 폴더는 마지막 통과를 빼고 지워지며, 지금 실행과 10분 안에 바뀐 폴더는 지우지 않는다",
       "steps": ["한 기능에 통과 1번 뒤 실패 7번", "실행 폴더가 최근 5개 + 그 통과 하나", "31일 전 폴더를 두고 verify", "옛 폴더는 지워지고 마지막 통과는 남음"],
       "verify": "node --test --test-name-pattern '^evidence-pruned' scripts/test/records-cleanup.test.mjs"
     },

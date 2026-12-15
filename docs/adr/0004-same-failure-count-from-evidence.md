@@ -23,7 +23,9 @@ verify는 같은 실패가 `maxSameFailure`번 연달아 나오면 STOP을 알�
 
 - 같은 기능의 이전 실행 `result.json`을 최근 것부터 거슬러, 그 실패 서명이 연달아 나온 횟수를 센다. VERIFIED 실행에서 끊고, 마지막 VERIFIED 뒤(같은 브랜치·merge-base) 어느 실행보다 통과 항목이 많은 실행에서 다시 시작한다(예전 규칙 그대로). 읽지 못하는 `result.json`은 건너뛴다.
 - 증거 정리는 기능마다 최근 max(5, `maxSameFailure`)개와 마지막 통과를 남겨 셀 수 있게 한다.
-- 횟수 근거가 보호된 `.pmaster/state/`에서 보호되지 않던 `.pmaster/evidence/`로 옮겨 가므로, guard가 증거의 `result.json` 쓰기와 그것을 담은 폴더 삭제를 막는다. 화면 사진을 넣는 drive 폴더는 그대로 쓸 수 있다.
+- 횟수 근거가 보호된 `.pmaster/state/`에서 보호되지 않던 `.pmaster/evidence/`로 옮겨 가므로, guard가 `.pmaster/evidence`, 기능 폴더, 실행 폴더에 쓰기·복사·링크·옮기기·풀기·지우기를 막는다. 화면 사진을 넣는 `*-drive` 폴더는 그대로 쓸 수 있다.
+- 횟수는 verify가 이름 붙인 실행 폴더(`YYYYMMDD-HHMMSS-mmm-<4자>`)의 실제 폴더·실제 파일만 읽는다. 복사·링크·이름 바꾼 폴더는 실행이 아니다(1회차 검토의 치명적 지적: 가짜 VERIFIED 폴더를 넣어 STOP을 피할 수 있었음).
+- 증거 정리는 실행과 그 밖의 폴더를 따로 세고, 아직 도는 verify(실행 폴더의 `verify.pid`가 살아 있음)의 폴더는 지우지 않는다.
 - 옛 `attempts.json`은 verify가 지운다.
 
 ## 이유

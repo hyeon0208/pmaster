@@ -160,8 +160,8 @@ if (existsSync(skillsPath)) {
 
 errors.push(...docErrors(root));
 
-// The documents guide follows the scripts: a .pmaster/ file a script names (".pmaster/x/y" or join(…, ".pmaster", "x",
-// "y")) must appear in it. Names built at run time are not seen.
+// The documents guide follows the scripts: a file under .pmaster/ that a script names as a literal path, or as
+// path.join(…) parts, must appear in it by its whole path. Names built at run time are not seen.
 const guide = path.join(root, "docs", "documents.md");
 const scriptsDir = path.join(root, "scripts");
 const guideText = existsSync(guide) ? readFileSync(guide, "utf8") : "";
@@ -175,13 +175,14 @@ if (guideText.includes("<!-- pmaster:documents -->") && existsSync(scriptsDir)) 
   const missing = new Map();
   for (const f of files(scriptsDir)) {
     const src = readFileSync(f, "utf8");
+    // Whole paths (".pmaster/state/red.json"), so a short name that appears elsewhere in the guide does not count.
     const names = [
-      ...[...src.matchAll(/\.pmaster\/((?:[\w.-]+\/)*[\w.-]*[\w-])/g)].map((m) => m[1].split("/").at(-1)),
-      ...[...src.matchAll(/join\([^)]*?["']\.pmaster["']((?:\s*,\s*["'][\w.-]+["'])+)/g)].map((m) => [...m[1].matchAll(/["']([\w.-]+)["']/g)].at(-1)[1]),
+      ...[...src.matchAll(/\.pmaster\/((?:[\w.-]+\/)*[\w.-]*[\w-])/g)].map((m) => `.pmaster/${m[1]}`),
+      ...[...src.matchAll(/join\([^)]*?["']\.pmaster["']((?:\s*,\s*["'][\w.-]+["'])+)/g)].map((m) => `.pmaster/${[...m[1].matchAll(/["']([\w.-]+)["']/g)].map((x) => x[1]).join("/")}`),
     ];
-    for (const n of names) if (n && !text.includes(n) && !missing.has(n)) missing.set(n, path.relative(root, f));
+    for (const n of names) if (!text.includes(n) && !missing.has(n)) missing.set(n, path.relative(root, f));
   }
-  for (const [n, f] of missing) errors.push(`docs/documents.md: ${f} names the .pmaster file "${n}", but the guide does not list it. Add a row for it.`);
+  for (const [n, f] of missing) errors.push(`docs/documents.md: ${f} names ${n}, but the guide does not list it. Add a row for it.`);
 }
 
 for (const e of errors) console.error(e);

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { commit, fakeBin, sh, tempProject, verify, write } from "./verify-helpers.mjs";
@@ -70,6 +70,20 @@ test("evidence-pruned: other folders that sort after the runs never push runs ou
   }
 });
 
+test("evidence-pruned: a run whose verify is still going is kept even after 10 minutes", () => {
+  const dir = tempProject();
+  try {
+    const running = path.join(dir, ".pmaster", "evidence", "_run", "20000101-000000-000-aaaa");
+    write(running, "verify.pid", String(process.pid)); // this test process stands in for a long verify still running
+    write(running, "logs/gradle.log", "...");
+    utimesSync(running, daysAgo(31), daysAgo(31)); // old enough to be pruned if it were not running
+    for (let i = 0; i < 2; i++) verify(dir);
+    assert.ok(existsSync(running), "a live run is not pruned");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("same-failure-from-evidence: STOP comes from the evidence, without attempts.json", () => {
   const dir = tempProject({ "workflow.config.json": JSON.stringify({ maxSameFailure: 3 }) });
   try {
@@ -87,10 +101,29 @@ test("same-failure-from-evidence: STOP comes from the evidence, without attempts
     verify(dir);
     // A broken result.json in the middle neither counts nor ends the run of failures.
     writeFileSync(path.join(dir, ".pmaster", "evidence", "_run", runsOf(dir).at(-1), "result.json"), "{ broken");
-    verify(dir);
+    assert.doesNotMatch(verify(dir).stdout, /STOP/, "a broken result.json is not counted as a failure");
     assert.match(verify(dir).stdout, /STOP same-failure limit/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("same-failure-from-evidence: a copied, linked or renamed VERIFIED folder does not end the run of failures", () => {
+  const dir = tempProject({ "workflow.config.json": JSON.stringify({ maxSameFailure: 3 }) });
+  const fake = mkdtempSync(path.join(tmpdir(), "pmx-fake-run-"));
+  try {
+    writeFileSync(path.join(fake, "result.json"), JSON.stringify({ verdict: "VERIFIED", signatures: [], acceptance: [] }));
+    commit(dir, { "package.json": FAILING });
+    verify(dir);
+    const base = path.join(dir, ".pmaster", "evidence", "_run");
+    // Both sort after every real run, so each would sit right before the next one.
+    cpSync(fake, path.join(base, "29991231-zz"), { recursive: true });
+    symlinkSync(fake, path.join(base, "29991231-235959-999-abcd"));
+    verify(dir);
+    assert.match(verify(dir).stdout, /STOP same-failure limit: .* failed 3 times/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(fake, { recursive: true, force: true });
   }
 });
 
@@ -191,6 +224,45 @@ test("docs-read-transcript: the docs guard reads the session transcript, not a d
   assert.match(missing.stderr, /transcript/);
 });
 
+test("docs-read-transcript: partial reads, the agent's own MultiEdit, progress.md appends and an unknown result format", () => {
+  const root = docsProject();
+  const doc = "docs/topics/order.md";
+  const abs = path.join(root, doc);
+  const edit = (r) => ({ type: "user", isSidechain: false, toolUseResult: { filePath: abs, originalFile: null, structuredPatch: [], ...r } });
+  append(transcriptOf(root), { type: "user", message: { role: "user", content: "start" } });
+  // A doc read in part, then edited by the agent, is not read.
+  const text = readFileSync(abs, "utf8");
+  append(transcriptOf(root), { type: "user", isSidechain: false, toolUseResult: { type: "text", file: { filePath: abs, content: text.split("\n").slice(0, 3).join("\n"), numLines: 3, startLine: 1, totalLines: text.split("\n").length } } });
+  writeFileSync(abs, text.replace("BODY", "BODY2"));
+  append(transcriptOf(root), edit({ oldString: "BODY", newString: "BODY2", replaceAll: false }));
+  assert.equal(editCode(root).status, 2, "a partial read stays unread after an edit");
+  // Read whole, then the agent's own MultiEdit keeps it read.
+  append(transcriptOf(root), readEntry(root, doc));
+  writeFileSync(abs, readFileSync(abs, "utf8").replace("BODY2", "BODY3").replace("# 주문", "# 주문 예약"));
+  append(transcriptOf(root), edit({ edits: [{ old_string: "BODY2", new_string: "BODY3", replace_all: false }, { old_string: "# 주문", new_string: "# 주문 예약", replace_all: false }] }));
+  assert.equal(editCode(root).status, 0, "own MultiEdit");
+  // progress.md of the feature in progress: a tail read, then the agent's own append, still counts.
+  write(root, "TASKS.md", "# Tasks\n\n## In Progress\n\n- [ ] T-001 cart -> verify: `scripts/verify` -> feature: cart -> commit: feat: cart\n\n## Completed\n");
+  write(root, "product/features/cart/intent.md", "# cart\n");
+  write(root, "product/features/cart/acceptance.json", "{}\n");
+  write(root, "product/features/cart/progress.md", Array.from({ length: 30 }, (_, i) => `- line ${i}`).join("\n") + "\n");
+  for (const f of ["intent.md", "acceptance.json"]) append(transcriptOf(root), readEntry(root, `product/features/cart/${f}`));
+  const log = path.join(root, "product/features/cart/progress.md");
+  const logText = readFileSync(log, "utf8");
+  append(transcriptOf(root), { type: "user", isSidechain: false, toolUseResult: { type: "text", file: { filePath: log, content: logText.split("\n").slice(25).join("\n"), numLines: 6, startLine: 26, totalLines: 31 } } });
+  appendFileSync(log, "- new line\n");
+  append(transcriptOf(root), { type: "user", isSidechain: false, toolUseResult: { filePath: log, oldString: "- line 29\n", newString: "- line 29\n- new line\n", replaceAll: false, originalFile: null, structuredPatch: [] } });
+  assert.equal(editCode(root).status, 0, "a tail read of progress.md stays read after the agent's own append");
+  // A Read whose result the guard cannot understand (a changed transcript format) is warned about, not blocked.
+  const other = docsProject();
+  append(transcriptOf(other), { type: "assistant", isSidechain: false, message: { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "Read", input: { file_path: path.join(other, doc) } }] } });
+  append(transcriptOf(other), { type: "user", isSidechain: false, toolUseResult: { type: "text", document: { path: path.join(other, doc), text: "?" } } });
+  const drift = editCode(other);
+  assert.equal(drift.status, 0, drift.stderr);
+  assert.match(JSON.parse(drift.stdout).hookSpecificOutput.additionalContext, /could not be understood/);
+  assert.equal(editCode(other, { transcript_path: transcriptOf(other, "nobody") }).status, 0);
+});
+
 test("mistakes-90-days: resolved lines older than 90 days are pruned on the next write", () => {
   const dir = tempProject();
   try {
@@ -255,6 +327,23 @@ test("evidence-guarded: the guard protects verify's result.json files but not dr
   assert.equal(checkBash(`rm -r ${drive}`, ctx), null);
 });
 
+test("evidence-guarded: no new run folder can be copied, linked, moved or unpacked in; drive folders stay free", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "records-guard-"));
+  spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m init"], { cwd: root });
+  const drive = ".pmaster/evidence/f/20261215-000100-drive";
+  write(root, ".pmaster/evidence/f/20261215-000000-000-abcd/result.json", "{}\n");
+  write(root, `${drive}/api/result.json`, "{}\n"); // an API step named "result" in a drive folder
+  const ctx = { root, cwd: root, cfg: {} };
+  for (const c of [
+    "cp -r /tmp/fake .pmaster/evidence/f/29991231-zz", "cp -r /tmp/fake .pmaster/evidence/f/", "cp -r /tmp/fake .pmaster/evidence/",
+    "mkdir -p .pmaster/evidence/f/zz && cp /tmp/fake/result.json .pmaster/evidence/f/zz/", "ln -s /tmp/fake .pmaster/evidence/f/29991231-zz",
+    "tar -xf x.tar -C .pmaster/evidence/f", "unzip x.zip -d .pmaster/evidence/f", "rsync -a /tmp/fake/ .pmaster/evidence/f/zz/", "mv /tmp/fake .pmaster/evidence/f/zz",
+    "echo '{}' > .pmaster/evidence/f/zz/result.json",
+  ]) assert.ok(checkBash(c, ctx), c);
+  assert.ok(decide({ tool_name: "Write", tool_input: { file_path: path.join(root, ".pmaster/evidence/f/zz/result.json"), content: "{}" } }, ctx), "Write a new run");
+  for (const c of [`mkdir -p ${drive}/screenshots`, `cp shot.png ${drive}/screenshots/`, `curl -s x > ${drive}/api/a.json`, `rm -r ${drive}`, "ls .pmaster/evidence/f"]) assert.equal(checkBash(c, ctx), null, c);
+});
+
 test("documents-guide: docs/documents.md in three languages lists pmaster's files and check-docs keeps it complete", () => {
   const checkDocs = (root) => spawnSync(process.execPath, [path.join(scripts, "check-docs.mjs"), root], { encoding: "utf8" });
   const own = checkDocs(repo);
@@ -276,6 +365,8 @@ test("documents-guide: docs/documents.md in three languages lists pmaster's file
   const r = checkDocs(root);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /red\.json/);
+  write(root, "docs/documents.md", "# Documents\n<!-- pmaster:documents -->\n\nThe red.json file is described elsewhere.\n\n| What | Where |\n|---|---|\n| mistakes | `.pmaster/mistakes.jsonl` |\n");
+  assert.equal(checkDocs(root).status, 1, "a bare name elsewhere in the guide is not a row for .pmaster/state/red.json");
   // A project's own docs/documents.md (no pmaster mark) is not checked.
   write(root, "docs/documents.md", "# Our documents\n");
   const theirs = checkDocs(root);

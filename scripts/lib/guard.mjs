@@ -13,7 +13,10 @@ import { gitConfig } from "./git-config.mjs";
 
 // Protected paths, relative to the project root, matched in lower case (APFS is case-insensitive by default).
 // Patterns with (^|\/) also match inside sub-projects such as examples/example-domain/.
-const EVIDENCE_RESULT = /(^|\/)\.pmaster\/evidence\/[^/]+\/[^/]+\/result\.json$/;
+// verify's evidence (records-cleanup): the same-failure count is read back from the run folders, so the agent may not
+// write, copy, link or unpack anything into .pmaster/evidence, its feature folders or a run folder. Only the
+// <time>-drive folders the verify and design-sync skills fill with screenshots and API calls stay writable.
+const EVIDENCE_RUN = /(^|\/)\.pmaster\/evidence(\/[^/]+)?\/?$|(^|\/)\.pmaster\/evidence\/[^/]+\/(?![^/]*-drive(\/|$))[^/]+(\/|$)/;
 export const PROTECTED = [
   /(^|\/)\.claude(\/|$)/,
   /(^|\/)\.githooks(\/|$)/,
@@ -25,8 +28,7 @@ export const PROTECTED = [
   /(^|\/)workflow\.(config|schema)\.json$/,
   // acceptance.json is not here (AF15): the agent writes new criteria; verify fails on changed or removed approved items, CODEOWNERS reviews the rest.
   /(^|\/)\.pmaster\/state(\/|$)/,
-  // verify's own run results: the same-failure count is read back from them (records-cleanup). Drive screenshots are not.
-  EVIDENCE_RESULT,
+  EVIDENCE_RUN,
   /(^|\/)eslint\.(config|rules)\.[cm]?[jt]s$/,
   /(^|\/)eslint-rules\.test\.ts$/,
   /(^|\/)eslint-fixtures(\/|$)/,
@@ -99,7 +101,7 @@ const underAutoHome = (given) => {
 // own worktree, so a task can fix safety files; the run's frozen checks and five reviewers judge the merge. These stay
 // blocked even then: the config (git.autoMerge), the session's own hook settings, git internals and verify state.
 // CI workflows too: CI runs the pushed branch's workflow with the repository's token, before any review.
-const AUTO_KEEP = [/(^|\/)workflow\.config\.json$/, /(^|\/)\.claude\/settings(\.local)?\.json$/, /^\.git(\/|$)/, /^\.github(\/|$)/, /(^|\/)\.pmaster\/state(\/|$)/, EVIDENCE_RESULT];
+const AUTO_KEEP = [/(^|\/)workflow\.config\.json$/, /(^|\/)\.claude\/settings(\.local)?\.json$/, /^\.git(\/|$)/, /^\.github(\/|$)/, /(^|\/)\.pmaster\/state(\/|$)/, EVIDENCE_RUN];
 const inside = (base, abs) => abs === base || abs.startsWith(`${base}/`);
 const relIn = (base, abs) => {
   const rel = path.relative(base, abs);
@@ -182,7 +184,7 @@ export function holdsProtected(word, ctx) {
   const tracked = spawnSync("git", ["ls-files", "-z", "--", rel || "."], { cwd: ctx.root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (tracked.status === 0 && tracked.stdout.split("\0").some((f) => f && isProtectedRel(f) && !autoAllowed(f, ctx))) return true;
   const state = spawnSync("find", [abs, "-name", "node_modules", "-prune", "-o", "(", "-type", "d", "-path", "*/.pmaster/state", ")", "-print", "-quit",
-    "-o", "(", "-type", "f", "-name", "result.json", "-path", "*/.pmaster/evidence/*", ")", "-print", "-quit"], { encoding: "utf8" });
+    "-o", "(", "-path", "*/.pmaster/evidence/*/*/result.json", "!", "-path", "*/.pmaster/evidence/*/*/*/result.json", ")", "-print", "-quit"], { encoding: "utf8" });
   return Boolean(state.stdout?.trim());
 }
 
@@ -765,6 +767,15 @@ function checkSegment(words, ctx, depth) {
     const ti = args.findIndex((a) => a === "-t" || a === "--target-directory");
     const dest = ti >= 0 ? args[ti + 1] : operands(args).at(-1);
     if (dest && isProtected(dest, ctx)) return `${bin} writes a protected path`;
+    return null;
+  }
+  // Archives unpack into the folder after -C/--directory (tar) or -d (unzip).
+  if (["tar", "bsdtar", "gtar", "unzip"].includes(bin)) {
+    const flag = bin === "unzip" ? ["-d"] : ["-C", "--directory"];
+    const i = args.findIndex((a) => flag.includes(a));
+    const eq = args.find((a) => a.startsWith("--directory="));
+    const dest = i >= 0 ? args[i + 1] : eq?.slice("--directory=".length);
+    if (dest && isProtected(dest, ctx)) return `${bin} unpacks into a protected path`;
     return null;
   }
   if (bin === "dd") {

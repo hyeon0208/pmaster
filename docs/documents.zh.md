@@ -34,6 +34,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 实现计划 | `product/features/<feature>/implementation.md`、`plan.md` | AI | 实现大变更期间 | 是 | 不删除 |
 | 进度记录 | `product/features/<feature>/progress.md` | AI、verify 和 Stop hook（只追加） | 继续该功能时 | 是 | 不删除 |
 | 评审记录 | `product/features/<feature>/cross-review.md` | `scripts/review` 和评审者 | 修复评审意见时 | 是 | 不删除 |
+| 决策问题（自主工作） | `product/features/<feature>/questions.md` | 自主工作的负责人 | `scripts/pmx-auto decide` 的意见者 | 是 | 不删除 |
 | 设计页面 | `frontend/design/<feature>/` | AI 编写，人批准 | 界面工作之前 | 是 | 不删除 |
 
 ## 项目文档
@@ -59,7 +60,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 
 | 内容 | 位置 | 谁写 | 何时读 | Git | 何时删除 |
 |---|---|---|---|---|---|
-| 检查证据（每次 verify 运行的结果和日志） | `.pmaster/evidence/<feature>/<run>/` | `scripts/verify`（guard 阻止代理写入或删除 `result.json`） | 人、`scripts/land`，以及计算相同失败次数的 verify | 否 | 每次 verify 时，每个功能保留最近 5 次运行（不少于 `maxSameFailure`）和最后一次通过；超过 30 天的运行除最后一次通过外都删除 |
+| 检查证据（每次 verify 运行的结果、日志和 `verify.pid`） | `.pmaster/evidence/<feature>/<run>/` | `scripts/verify`（代理在 `.pmaster/evidence`、功能文件夹和运行文件夹中写入、复制、链接、解包或删除时，guard 会阻止） | 人、`scripts/land`，以及计算相同失败次数的 verify | 否 | 每次 verify 时，每个功能保留最近 5 次运行（不少于 `maxSameFailure`）和最后一次通过；超过 30 天的运行除最后一次通过外都删除 |
 | 截图与 API 调用 | `.pmaster/evidence/<feature>/<time>-drive/` | AI（`verify`、`design-sync` 技能） | 人 | 否 | 与上面的运行一样整理 |
 | 错误记录 | `.pmaster/mistakes.jsonl` | `scripts/verify`、`scripts/mistakes` | `pmx-correct`（`scripts/mistakes due`） | 否 | 已解决或已被阻止的行在解决 90 天后删除，其余保留 |
 | 纠正补丁 | `.pmaster/corrections/<id>/` | `pmx-correct` | 应用补丁的人 | 否 | 手动 |
@@ -67,6 +68,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 最后一次 VERIFIED 的提交 | `.pmaster/state/last-verified.json` | `scripts/verify` | `scripts/land` | 否 | 覆盖 |
 | Stop hook 次数 | `.pmaster/state/stop-hook.json`、`.pmaster/state/stop-hook.log` | Stop hook | Stop hook | 否 | 覆盖；只有在没有功能的任务中允许停止时日志才增长 |
 | 没有功能时的相同失败记录 | `.pmaster/state/same-failure.log` | `scripts/verify` | 人 | 否 | 手动 |
+| 写入锁 | `.pmaster/state/red.json`、`.pmaster/mistakes.jsonl` 旁边的 `<file>.lock/` | `scripts/lib/state-file.mjs` | 下一个写该文件的一方 | 否 | 每次写完立即删除（超过 10 秒的锁会被删除） |
 | 技能指纹 | `.pmaster/state/skills-hash` | SessionStart hook | SessionStart hook | 否 | 覆盖 |
 | 本地应用状态 | `.pmaster/state/dev-up/` | `scripts/dev-up` | `scripts/dev-up --down` | 否 | 停止时 |
 | 并行会话 | `.pmaster/sessions`、`.pmaster/handoff.md`、`.pmaster/session-result.md`、`.pmaster/before-merge.patch` | `scripts/pmx-session` | 新会话和 `scripts/pmx-session results` | 否 | 会话合并之后 |

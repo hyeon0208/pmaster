@@ -34,6 +34,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 구현 계획 | `product/features/<feature>/implementation.md`, `plan.md` | AI | 큰 변경을 구현하는 동안 | 예 | 지우지 않음 |
 | 진행 기록 | `product/features/<feature>/progress.md` | AI, verify, Stop hook(덧붙이기만) | 그 기능을 이어서 할 때 | 예 | 지우지 않음 |
 | 검토 기록 | `product/features/<feature>/cross-review.md` | `scripts/review`와 검토자 | 검토 지적을 고칠 때 | 예 | 지우지 않음 |
+| 결정 질문(자율 작업) | `product/features/<feature>/questions.md` | 자율 작업 리더 | `scripts/pmx-auto decide`의 의견자 | 예 | 지우지 않음 |
 | 디자인 페이지 | `frontend/design/<feature>/` | AI가 쓰고 사람이 승인 | 화면 작업 전 | 예 | 지우지 않음 |
 
 ## 프로젝트 문서
@@ -59,7 +60,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 
 | 무엇 | 어디 | 누가 쓰나 | 언제 읽나 | Git | 언제 지워지나 |
 |---|---|---|---|---|---|
-| 검사 증거(verify 실행마다 결과와 로그) | `.pmaster/evidence/<feature>/<run>/` | `scripts/verify`(에이전트가 `result.json`을 쓰거나 지우는 것은 guard가 막음) | 사람, `scripts/land`, 같은 실패 횟수를 세는 verify | 아니오 | verify할 때마다 기능별로 최근 5개(`maxSameFailure` 이상)와 마지막 통과만 남기고, 30일 지난 실행은 그 마지막 통과를 빼고 지움 |
+| 검사 증거(verify 실행마다 결과, 로그, `verify.pid`) | `.pmaster/evidence/<feature>/<run>/` | `scripts/verify`(에이전트가 `.pmaster/evidence`, 기능 폴더, 실행 폴더에 쓰기·복사·링크·풀기·지우기를 하면 guard가 막음) | 사람, `scripts/land`, 같은 실패 횟수를 세는 verify | 아니오 | verify할 때마다 기능별로 최근 5개(`maxSameFailure` 이상)와 마지막 통과만 남기고, 30일 지난 실행은 그 마지막 통과를 빼고 지움 |
 | 화면 사진과 API 호출 | `.pmaster/evidence/<feature>/<time>-drive/` | AI(`verify`, `design-sync` 스킬) | 사람 | 아니오 | 위 실행과 같이 정리 |
 | 실수 기록 | `.pmaster/mistakes.jsonl` | `scripts/verify`, `scripts/mistakes` | `pmx-correct`(`scripts/mistakes due`) | 아니오 | 해결됨·이미 막힘 줄은 해결한 지 90일 뒤, 나머지는 남김 |
 | 바로잡기 패치 | `.pmaster/corrections/<id>/` | `pmx-correct` | 패치를 적용하는 사람 | 아니오 | 손으로 |
@@ -67,6 +68,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 마지막 VERIFIED 커밋 | `.pmaster/state/last-verified.json` | `scripts/verify` | `scripts/land` | 아니오 | 덮어씀 |
 | Stop hook 횟수 | `.pmaster/state/stop-hook.json`, `.pmaster/state/stop-hook.log` | Stop hook | Stop hook | 아니오 | 덮어씀, 기능 없는 작업에서 멈춤을 허용할 때만 로그가 늘어남 |
 | 기능 없는 같은 실패 기록 | `.pmaster/state/same-failure.log` | `scripts/verify` | 사람 | 아니오 | 손으로 |
+| 쓰기 잠금 | `.pmaster/state/red.json`, `.pmaster/mistakes.jsonl` 옆의 `<file>.lock/` | `scripts/lib/state-file.mjs` | 그 파일을 다음에 쓰는 쪽 | 아니오 | 쓰기가 끝나면 바로(10초 지난 잠금은 지움) |
 | 스킬 지문 | `.pmaster/state/skills-hash` | SessionStart hook | SessionStart hook | 아니오 | 덮어씀 |
 | 로컬 앱 상태 | `.pmaster/state/dev-up/` | `scripts/dev-up` | `scripts/dev-up --down` | 아니오 | 멈출 때 |
 | 병렬 세션 | `.pmaster/sessions`, `.pmaster/handoff.md`, `.pmaster/session-result.md`, `.pmaster/before-merge.patch` | `scripts/pmx-session` | 새 세션과 `scripts/pmx-session results` | 아니오 | 세션을 합친 뒤 |

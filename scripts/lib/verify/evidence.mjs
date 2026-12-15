@@ -2,7 +2,7 @@
 // folder, so parallel runs never overwrite each other. The same-failure count is read back from these results, and old
 // runs are pruned here.
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const DAY = 24 * 3600 * 1000;
@@ -10,6 +10,7 @@ export const KEEP = 5; // newest runs kept per feature (at least maxSameFailure,
 export const MAX_AGE_DAYS = 30;
 const FRESH_MS = 10 * 60 * 1000; // a folder changed this recently may belong to a run still going
 
+export const RUN_NAME = /^\d{8}-\d{6}-\d{3}-[0-9a-f]{4}$/;
 export const evidenceDir = (root, feature) => path.join(root, ".pmaster", "evidence", feature);
 
 // A new run folder: YYYYMMDD-HHMMSS-mmm-<4 hex>. Name order is time order; made without recursive, so a clash retries.
@@ -21,6 +22,7 @@ export function newRunDir(root, feature, now = new Date()) {
     const dir = path.join(base, `${stamp}-${randomBytes(2).toString("hex")}`);
     try {
       mkdirSync(dir);
+      writeFileSync(path.join(dir, "verify.pid"), String(process.pid));
       return dir;
     } catch (e) {
       if (e.code !== "EEXIST" || i > 20) throw e;
@@ -37,8 +39,10 @@ export function priorRuns(root, feature, current) {
   } catch {
     return [];
   }
-  return names.filter((n) => path.join(base, n) !== current).flatMap((n) => {
+  // Only folders verify itself names (newRunDir), as real folders and files: a copied, linked or renamed folder is not a run.
+  return names.filter((n) => RUN_NAME.test(n) && path.join(base, n) !== current).flatMap((n) => {
     try {
+      if (!lstatSync(path.join(base, n)).isDirectory() || !lstatSync(path.join(base, n, "result.json")).isFile()) return [];
       const r = JSON.parse(readFileSync(path.join(base, n, "result.json"), "utf8"));
       return r && typeof r === "object" && typeof r.verdict === "string" ? [r] : [];
     } catch {
@@ -79,9 +83,10 @@ export function sameFailureCounts(runs) {
 }
 
 // Keep per feature the newest `keep` runs, the newest `keep` other folders and the last VERIFIED run; drop the rest,
-// and anything older than 30 days
-// except that last VERIFIED run. The current run, and folders without a result.json changed in the last 10 minutes
-// (a run still going, screenshots being taken), are never dropped.
+// and anything older than 30 days except that last VERIFIED run. Runs are the folders verify names (RUN_NAME) with a
+// readable result.json; other folders (screenshots, anything else) are counted apart, so they never push runs out (the
+// same-failure count reads the runs back). Never dropped: the current run, a run whose verify process is still alive
+// (its verify.pid), and other folders changed in the last 10 minutes (screenshots being taken).
 export function prune(root, { keep = KEEP, current, now = Date.now() } = {}) {
   const top = path.join(root, ".pmaster", "evidence");
   let features = [];
@@ -94,33 +99,45 @@ export function prune(root, { keep = KEEP, current, now = Date.now() } = {}) {
     const base = path.join(top, f);
     const names = readdirSync(base, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
     const verdict = (n) => {
+      if (!RUN_NAME.test(n)) return null;
       try {
-        return JSON.parse(readFileSync(path.join(base, n, "result.json"), "utf8")).verdict;
+        return JSON.parse(readFileSync(path.join(base, n, "result.json"), "utf8")).verdict ?? null;
       } catch {
         return null;
       }
     };
-    const lastPass = names.findLast((n) => verdict(n) === "VERIFIED");
-    // Runs (a readable result.json) and other folders (screenshots, anything else) are counted apart, so other folders
-    // never push runs out (the same-failure count reads the runs back).
-    const runs = names.filter((n) => verdict(n) !== null);
-    const others = names.filter((n) => verdict(n) === null);
+    const verdicts = new Map(names.map((n) => [n, verdict(n)]));
+    const lastPass = names.findLast((n) => verdicts.get(n) === "VERIFIED");
+    const runs = names.filter((n) => verdicts.get(n) !== null);
+    const others = names.filter((n) => verdicts.get(n) === null);
     const newest = new Set([...runs.slice(-keep), ...others.slice(-keep)]);
     for (const n of names) {
       const dir = path.join(base, n);
-      if (n === lastPass || dir === current) continue;
+      if (n === lastPass || dir === current || (verdicts.get(n) === null && RUN_NAME.test(n) && running(dir))) continue;
       let mtime;
       try {
         mtime = statSync(dir).mtimeMs;
       } catch {
         continue;
       }
-      if (now - mtime < FRESH_MS && verdict(n) === null) continue;
+      if (now - mtime < FRESH_MS && verdicts.get(n) === null) continue;
       if (!newest.has(n) || now - mtime > MAX_AGE_DAYS * DAY) rmSync(dir, { recursive: true, force: true });
     }
     try {
       if (!readdirSync(base).length) rmSync(base, { recursive: true, force: true });
     } catch {}
+  }
+}
+
+// A run whose verify is still going: its verify.pid names a live process.
+function running(dir) {
+  try {
+    const pid = Number(readFileSync(path.join(dir, "verify.pid"), "utf8"));
+    if (!Number.isInteger(pid) || pid <= 0) return false;
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e?.code === "EPERM";
   }
 }
 

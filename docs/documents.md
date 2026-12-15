@@ -34,6 +34,7 @@ Every document and file pmaster makes and uses: where it lives, who writes it, w
 | Implementation plan | `product/features/<feature>/implementation.md`, `plan.md` | AI | while building a large change | yes | never |
 | Progress record | `product/features/<feature>/progress.md` | AI, verify and the Stop hook (append only) | when continuing the feature | yes | never |
 | Review record | `product/features/<feature>/cross-review.md` | `scripts/review` and reviewers | when fixing review findings | yes | never |
+| Decision questions (autonomous work) | `product/features/<feature>/questions.md` | the autonomous leader | by the reviewers of `scripts/pmx-auto decide` | yes | never |
 | Design page | `frontend/design/<feature>/` | AI, a person approves | before screen work | yes | never |
 
 ## Project docs
@@ -59,7 +60,7 @@ Everything under `.pmaster/` is made by the scripts and hooks, is not in Git (gi
 
 | What | Where | Who writes it | When it is read | In Git | When it is deleted |
 |---|---|---|---|---|---|
-| Check evidence (result and logs of each verify run) | `.pmaster/evidence/<feature>/<run>/` | `scripts/verify` (the guard blocks the agent from writing or deleting `result.json`) | by people, `scripts/land`, and verify itself for the same-failure count | no | each verify run keeps per feature the newest 5 runs (at least `maxSameFailure`) and the last pass; runs older than 30 days go, except that last pass |
+| Check evidence (result, logs and `verify.pid` of each verify run) | `.pmaster/evidence/<feature>/<run>/` | `scripts/verify` (the guard blocks the agent from writing, copying, linking, unpacking or deleting anything in `.pmaster/evidence`, its feature folders and run folders) | by people, `scripts/land`, and verify itself for the same-failure count | no | each verify run keeps per feature the newest 5 runs (at least `maxSameFailure`) and the last pass; runs older than 30 days go, except that last pass |
 | Screenshots and API calls | `.pmaster/evidence/<feature>/<time>-drive/` | AI (the `verify` and `design-sync` skills) | by people | no | pruned like the runs above |
 | Mistake log | `.pmaster/mistakes.jsonl` | `scripts/verify`, `scripts/mistakes` | by `pmx-correct` (`scripts/mistakes due`) | no | resolved or already-enforced lines 90 days after they were resolved; the rest stays |
 | Correction patches | `.pmaster/corrections/<id>/` | `pmx-correct` | by a person applying the patch | no | by hand |
@@ -67,6 +68,7 @@ Everything under `.pmaster/` is made by the scripts and hooks, is not in Git (gi
 | Last VERIFIED commit | `.pmaster/state/last-verified.json` | `scripts/verify` | by `scripts/land` | no | overwritten |
 | Stop hook count | `.pmaster/state/stop-hook.json`, `.pmaster/state/stop-hook.log` | the Stop hook | by the Stop hook | no | overwritten; the log only grows when a stop is allowed with no feature |
 | Same-failure note without a feature | `.pmaster/state/same-failure.log` | `scripts/verify` | by people | no | by hand |
+| Write locks | `<file>.lock/` beside `.pmaster/state/red.json` and `.pmaster/mistakes.jsonl` | `scripts/lib/state-file.mjs` | by the next writer of that file | no | right after each write (a lock older than 10 seconds is removed) |
 | Skill fingerprint | `.pmaster/state/skills-hash` | the SessionStart hook | by the SessionStart hook | no | overwritten |
 | Local app state | `.pmaster/state/dev-up/` | `scripts/dev-up` | by `scripts/dev-up --down` | no | when stopped |
 | Parallel sessions | `.pmaster/sessions`, `.pmaster/handoff.md`, `.pmaster/session-result.md`, `.pmaster/before-merge.patch` | `scripts/pmx-session` | by the new session and `scripts/pmx-session results` | no | when the sessions are merged |
