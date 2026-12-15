@@ -4,9 +4,10 @@
 // `git apply .pmaster/state/approved/<sha256>.patch` once, is scripts/lib/approve-apply.mjs. The record and the copy live
 // in .pmaster/state, which the guard keeps the agent from writing.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { APPLY_COMMAND, APPROVED_DIR, firstLine, real, sha256, updateApprovals } from "./approve-apply.mjs";
+import { APPLY_COMMAND, APPROVED_DIR, firstLine, patchFacts, real, sha256, updateApprovals } from "./approve-apply.mjs";
 import { writeAtomic } from "./state-file.mjs";
 import { activeState } from "./task-state.mjs";
 
@@ -25,21 +26,17 @@ const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // The file named as a whole path: not inside a longer path or name (examples/scripts/lib/x.mjs.bak is not scripts/lib/x.mjs).
 const names = (q, f) => new RegExp(`(^|[\\s(\\[\`'"])${escape(f)}($|[\\s)\\]\`'",:;])`, "m").test(q);
 
-// Files the patch writes, as git reads it (both sides of a rename; a binary entry has "-" counts).
-function writtenFiles(root, file) {
-  const r = git(root, ["apply", "--numstat", "-z", file]);
-  if (r.status !== 0) return { error: firstLine(r.stderr) || "git apply --numstat failed" };
-  const files = [];
-  let binary = false;
-  const tokens = r.stdout.split("\0");
-  for (let i = 0; i < tokens.length; i++) {
-    const m = tokens[i].match(/^(\S+)\t(\S+)\t([\s\S]*)$/);
-    if (!m) continue;
-    if (m[1] === "-" || m[2] === "-") binary = true;
-    if (m[3]) files.push(m[3]);
-    else files.push(tokens[++i], tokens[++i]);
+// Every check runs git on a private copy of the bytes that were hashed, never on .pmaster/patches/<name>.patch again
+// (the agent can rewrite that file between the hash and git's read).
+function withPrivateCopy(buf, fn) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "pmx-approve-"));
+  try {
+    const file = path.join(dir, "patch");
+    writeFileSync(file, buf);
+    return fn(file);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-  return { files: [...new Set(files.filter(Boolean))], binary };
 }
 
 // Paths named in the patch's own headers, read before git does (git may refuse some of them with its own message).
@@ -133,7 +130,7 @@ export function onApproveAnswer(input, { person, root }) {
         data.shown = data.shown.filter((s) => s.session !== session);
         data.shown.push({ session, patch: rel, sha, at: new Date().toISOString() });
       });
-      const stat = git(root, ["apply", "--stat", file]).stdout.trimEnd();
+      const stat = withPrivateCopy(buf, (copy) => git(root, ["apply", "--stat", copy]).stdout.trimEnd());
       const lines = text.replace(/\n$/, "").split("\n");
       const cut = lines.length > DETAIL_LINES ? `\n… ${lines.length - DETAIL_LINES}줄 생략, 전체: ${rel}` : "";
       const body = `${rel} (sha256 ${sha.slice(0, 16)})\n${stat}\n\n${lines.slice(0, DETAIL_LINES).join("\n")}${cut}`;
@@ -147,28 +144,27 @@ export function onApproveAnswer(input, { person, root }) {
     if (!session) return refuse("세션을 알 수 없습니다");
     const pre = unsafe(text, headerFiles(text), false);
     if (pre) return refuse(pre);
-    const read = writtenFiles(root, file);
+    const read = withPrivateCopy(buf, (copy) => ({ ...patchFacts(root, copy), check: git(root, ["apply", "--check", copy]) }));
     if (read.error) return refuse(`git이 패치를 읽지 못합니다 (${read.error})`);
     const bad = unsafe(text, read.files, read.binary) ?? (read.files.length ? null : "패치가 바꾸는 파일이 없습니다");
     if (bad) return refuse(bad);
     const problem = questionProblem(q, read.files);
     if (problem) return refuse(problem);
-    const check = git(root, ["apply", "--check", file]);
-    if (check.status !== 0) return refuse(`패치가 지금 작업 트리에 맞지 않습니다 (${firstLine(check.stderr)})`);
+    if (read.check.status !== 0) return refuse(`패치가 지금 작업 트리에 맞지 않습니다 (${firstLine(read.check.stderr)})`);
 
-    const executables = [...text.matchAll(/^diff --git a\/\S+ b\/(\S+)\nnew file mode 100755$/gm)].map((x) => x[1]);
+    const { executables } = read;
+    const summary = q.split("\n").slice(1).map((l) => l.trim().replace(/\s+/g, " ")).filter(Boolean).join(" / ");
+    const clipped = summary.length > 600 ? `${summary.slice(0, 600)}…` : summary;
     const recorded = updateApprovals(root, (data) => {
       const shown = data.shown.find((s) => s.session === session);
       if (shown && shown.sha !== sha) return { write: false, value: false };
       data.shown = data.shown.filter((s) => s.session !== session);
-      data.approvals.push({ sha, patch: rel, files: read.files, executables, session, at: new Date().toISOString(), used: false });
+      data.approvals.push({ sha, patch: rel, files: read.files, executables, summary: clipped, session, at: new Date().toISOString(), used: false });
       return { value: true };
     });
     if (!recorded) return refuse("이 세션에서 [자세히 보기]로 마지막에 보여 준 패치가 아닙니다");
     writeAtomic(path.join(root, APPROVED_DIR, `${sha}.patch`), buf);
     const date = new Date().toLocaleDateString("sv-SE");
-    const summary = q.split("\n").slice(1).map((l) => l.trim().replace(/\s+/g, " ")).filter(Boolean).join(" / ");
-    const clipped = summary.length > 600 ? `${summary.slice(0, 600)}…` : summary;
     recordProgress(root, `- ${date} protected patch: approved ${rel} (sha256 ${sha.slice(0, 16)}) ${read.files.join(", ")} by person (적용 answer; applied only after Claude Code's own prompt) — summary: ${clipped}`);
     return {
       system: `[적용] 기록: ${rel} (sha256 ${sha.slice(0, 16)}). git이 읽은 바뀌는 파일: ${read.files.join(", ")}.${executables.length ? ` 새 실행 파일: ${executables.join(", ")}.` : ""} 적용할 때 Claude Code가 한 번 더 묻습니다. 이 세션에서 한 번만 적용됩니다.`,

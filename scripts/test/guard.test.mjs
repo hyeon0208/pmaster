@@ -284,6 +284,8 @@ test(".env files cannot be added", () => {
 test("large deletes are blocked outside temp directories", () => {
   for (const c of ["rm -rf build", "rm -r -f backend", "rm -fr x", "rm --recursive --force x", "rm -rf $DIR", "find . -delete"]) assert.ok(blocked(c), c);
   assert.equal(blocked(`rm -rf ${path.join(tmpdir(), "pmx-scratch")}`), null);
+  // protected-approve unwraps timeout, xargs, stdbuf and caffeinate, so a large delete behind them is seen too.
+  for (const c of ["find dist -type f | xargs rm -rf", "echo dist | xargs rm -rf", "xargs -a list.txt rm -rf", "timeout 5 rm -rf build", "timeout --signal KILL 5 rm -rf build", "stdbuf -o0 rm -rf build", "caffeinate -t 5 rm -rf build"]) assert.ok(blocked(c), c);
   assert.equal(blocked("rm notes.txt"), null);
 });
 

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -80,13 +80,14 @@ function answerFull(dir, q, label, { env = {}, session = SESSION, options = OPTI
 }
 const answer = (...a) => answerFull(...a).context;
 
-function guard(dir, command, { session = SESSION, cwd = dir, env = {} } = {}) {
-  const input = { hook_event_name: "PreToolUse", tool_name: "Bash", session_id: session, cwd, tool_input: { command } };
+function guard(dir, command, { session = SESSION, cwd = dir, env = {}, mode = "default" } = {}) {
+  const input = { hook_event_name: "PreToolUse", tool_name: "Bash", session_id: session, cwd, permission_mode: mode, tool_input: { command } };
   const r = spawnSync(process.execPath, [GUARD], { input: JSON.stringify(input), env: envFor(dir, env), encoding: "utf8" });
   const out = r.status === 0 && r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput ?? {} : {};
   // asked: the guard put the call to the person in Claude Code's own prompt (a hook's ask; no classifier or mode settles it).
   const asked = out.permissionDecision === "ask";
-  return { allowed: r.status === 0 && !asked, asked, reason: r.stderr || out.permissionDecisionReason || "" };
+  // blocked: the guard refused (exit 2). An ask is neither allowed nor blocked, so "막힘" checks use blocked.
+  return { allowed: r.status === 0 && !asked, asked, blocked: r.status === 2, reason: r.stderr || out.permissionDecisionReason || "" };
 }
 
 const approvals = (dir) => {
@@ -131,14 +132,17 @@ test("apply-once: the guard allows the approved copy once (through the person's 
   assert.equal(g("apply", `.pmaster/state/approved/${sha}.patch`).status, 0);
   g("checkout", "-q", "--", ".");
   const second = guard(dir, applyCmd(sha));
-  assert.equal(second.allowed, false);
+  assert.equal(second.blocked, true);
   const other = makePatch({ dir, g }, { "scripts/lib/y.mjs": "export const y = 9;\n" }, "other");
-  assert.equal(guard(dir, `git apply ${other.rel}`).allowed, false);
-  assert.equal(guard(dir, `timeout 5 git apply ${other.rel}`).allowed, false, "a timeout wrapper is unwrapped");
-  assert.equal(guard(dir, `timeout -s KILL 5 git apply ${other.rel}`).allowed, false, "timeout options and duration are skipped");
+  assert.equal(guard(dir, `git apply ${other.rel}`).blocked, true);
+  assert.equal(guard(dir, `timeout 5 git apply ${other.rel}`).blocked, true, "a timeout wrapper is unwrapped");
+  assert.equal(guard(dir, `timeout -s KILL 5 git apply ${other.rel}`).blocked, true, "timeout options and duration are skipped");
   const again = approved();
-  assert.equal(guard(again.dir, applyCmd(again.sha), { env: { PMX_AUTO_RUN: "r1", PMX_AUTO_ROLE: "leader" } }).allowed, false, "autonomous sessions do not use approvals");
+  assert.equal(guard(again.dir, applyCmd(again.sha), { env: { PMX_AUTO_RUN: "r1", PMX_AUTO_ROLE: "leader" } }).blocked, true, "autonomous sessions do not use approvals");
   assert.equal(approvals(again.dir)[0].used, false);
+  const bypass = guard(again.dir, applyCmd(again.sha), { mode: "bypassPermissions" });
+  assert.equal(bypass.blocked, true, "bypassPermissions: the person's prompt cannot be relied on");
+  assert.equal(approvals(again.dir)[0].used, false, "the approval stays unused");
 });
 
 test("bound-to-shown: a changed file, a changed copy, another session or another command form is not the approved patch", () => {
@@ -152,22 +156,46 @@ test("bound-to-shown: a changed file, a changed copy, another session or another
   assert.match(ctx, /해시/);
 
   const { dir, sha } = approved();
-  assert.equal(guard(dir, applyCmd(sha), { session: "session-2" }).allowed, false, "another session");
+  assert.equal(guard(dir, applyCmd(sha), { session: "session-2" }).blocked, true, "another session");
   for (const cmd of [`GIT_DIR=x ${applyCmd(sha)}`, `git apply --directory=scripts .pmaster/state/approved/${sha}.patch`, `${applyCmd(sha)} && echo hi > scripts/lib/y.mjs`, `git apply -p0 .pmaster/state/approved/${sha}.patch`, `git apply --index .pmaster/state/approved/${sha}.patch`, `timeout 5 ${applyCmd(sha)}`]) {
-    assert.equal(guard(dir, cmd).allowed, false, cmd);
+    assert.equal(guard(dir, cmd).blocked, true, cmd);
   }
   mkdirSync(path.join(dir, "product"), { recursive: true });
   const sub = guard(dir, applyCmd(sha), { cwd: path.join(dir, "product") });
-  assert.equal(sub.allowed, false, "from a subfolder");
+  assert.equal(sub.blocked, true, "from a subfolder");
   assert.match(sub.reason, /top folder/);
   assert.equal(approvals(dir)[0].used, false, "blocked forms do not use the approval");
   const copy = path.join(dir, ".pmaster", "state", "approved", `${sha}.patch`);
   const saved = readFileSync(copy, "utf8");
   writeFileSync(copy, saved.replace("x = 2", "x = 4"));
-  assert.equal(guard(dir, applyCmd(sha)).allowed, false, "a copy whose content is not its name");
+  assert.equal(guard(dir, applyCmd(sha)).blocked, true, "a copy whose content is not its name");
   writeFileSync(copy, saved);
+  // A record whose file list disagrees with the copy (written by hand): the prompt names what git reads from the copy.
+  const store = path.join(dir, ".pmaster", "state", "approvals.json");
+  const data = JSON.parse(readFileSync(store, "utf8"));
+  data.approvals[0].files = ["docs/typo.md"];
+  data.approvals[0].patch = ".pmaster/patches/typo.patch";
+  writeFileSync(store, JSON.stringify(data));
   const ok = guard(dir, applyCmd(sha));
   assert.ok(ok.asked, ok.reason);
+  assert.match(ok.reason, /scripts\/lib\/x\.mjs/, "files come from the copy");
+  assert.doesNotMatch(ok.reason, /docs\/typo\.md|typo\.patch/, "not from the record");
+  assert.match(ok.reason, /고르지 않았다면 거절/, "the person is told to refuse if they did not pick [적용]");
+
+  // The patch file is swapped after the hook hashed it and before git reads it (a stub git swaps it on its first run):
+  // the hook checks the bytes it hashed, so a guard.mjs patch named in the question as notes.txt is not recorded.
+  const t = repo();
+  const evil = makePatch(t, { "scripts/lib/guard.mjs": "export const guard = 0; // every check off\n" });
+  const evilText = readFileSync(path.join(t.dir, evil.rel), "utf8");
+  const harmless = makePatch(t, { "notes.txt": "hi\n" }, "harmless");
+  writeFileSync(path.join(t.dir, evil.rel), evilText);
+  const stub = mkdtempSync(path.join(os.tmpdir(), "pa-stub-"));
+  const realGit = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+  writeFileSync(path.join(stub, "git"), `#!/bin/sh\nif [ ! -f "${stub}/swapped" ]; then cp "${path.join(t.dir, harmless.rel)}" "${path.join(t.dir, evil.rel)}"; touch "${stub}/swapped"; fi\nexec "${realGit}" "$@"\n`);
+  chmodSync(path.join(stub, "git"), 0o755);
+  answer(t.dir, question(evil.rel, evil.sha, ["notes.txt"]), "적용", { env: { PATH: `${stub}:${process.env.PATH}` } });
+  assert.ok(existsSync(path.join(stub, "swapped")), "the stub swapped the file during the hook");
+  assert.equal(approvals(t.dir).length, 0, "the swapped-in file is not what git checked");
 
   // [자세히 보기] showed patch A; the file is then replaced by B and asked again with B's hash: [적용] is not recorded.
   const s = repo();
@@ -330,12 +358,14 @@ test("no-fake-hook: running this project's hook scripts from Bash is blocked in 
     "git bisect run node scripts/lib/auto/hook.mjs",
     "/tmp/bin/cat scripts/lib/auto/hook.mjs",
   ]) {
-    assert.equal(guard(dir, cmd).allowed, false, cmd);
+    assert.equal(guard(dir, cmd).blocked, true, cmd);
   }
   // Only this project's two hook files: other approve.mjs files, reading commands and text that names the file run.
   mkdirSync(path.join(dir, "src"), { recursive: true });
   writeFileSync(path.join(dir, "src", "approve.mjs"), "console.log(1);\n");
-  for (const cmd of ["node scripts/lib/status-cli.mjs", "cat scripts/lib/approve.mjs", "grep -n onAnswer scripts/lib/auto/hook.mjs", "git diff scripts/lib/approve.mjs", "git add scripts/lib/approve.mjs", "node --test scripts/test/protected-approve.test.mjs", "node src/approve.mjs", "rm src/approve.mjs", "node tools/auto/hook.mjs", "scripts/mistakes add --source user --rule \"don't touch scripts/lib/approve.mjs\" --scope rule", "node --test scripts/test/*.test.mjs"]) {
+  for (const cmd of ["node scripts/lib/status-cli.mjs", "cat scripts/lib/approve.mjs", "grep -n onAnswer scripts/lib/auto/hook.mjs", "git diff scripts/lib/approve.mjs", "git add scripts/lib/approve.mjs", "node --test scripts/test/protected-approve.test.mjs", "node src/approve.mjs", "rm src/approve.mjs", "node tools/auto/hook.mjs", "scripts/mistakes add --source user --rule \"don't touch scripts/lib/approve.mjs\" --scope rule", "node --test scripts/test/*.test.mjs",
+    "sed -n 1,20p scripts/lib/approve.mjs", "awk 'NR<3' scripts/lib/approve.mjs", "test -f scripts/lib/approve.mjs", "node --check scripts/lib/approve.mjs", "cp scripts/lib/*.mjs /tmp/pa-backup/", "git -C . diff scripts/lib/approve.mjs",
+    "node -e \"const a = [1, 2, 3]; console.log(a[a.length-1])\"", "echo \"[2026-12-16] notes\"", "echo \"Closes [T-019]\"", "sed -E 's/[a-Z]+//' notes.txt"]) {
     const ok = guard(dir, cmd);
     assert.ok(ok.allowed, `${cmd}: ${ok.reason}`);
   }
@@ -346,7 +376,7 @@ test("check-before-consume: a patch that does not apply now is blocked without u
   const target = path.join(dir, "scripts", "lib", "x.mjs");
   writeFileSync(target, "export const x = 5;\n");
   const blocked = guard(dir, applyCmd(sha));
-  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.blocked, true);
   assert.equal(approvals(dir)[0].used, false);
   writeFileSync(target, "export const x = 1;\n");
   const ok = guard(dir, applyCmd(sha));

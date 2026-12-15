@@ -4,6 +4,7 @@
 - 날짜: 2026-12-15
 - 선행: 자율 작업 보호 경로 수정(fix/auto-guard)이 main에 들어간 뒤(같은 guard 파일).
 - 변경 이력:
+  - 2026-12-16 자율 작업(검토 2·3회차): 승인된 적용 명령을 guard가 그냥 허락하지 않고 Claude Code 허락 창으로 다시 묻게 바꿈(성공 기준 1의 "[적용] 한 번으로"가 [적용] + 허락 창 둘이 됨, 성공 기준 3을 지키려고). 2절의 "AI는 승인 기록을 쓰거나 고칠 수 없다(guard가 막는다)"와 기준 no-fake-hook의 "어떤 형태로든"은 guard가 첫 층이라 지켜지지 않음(`node -e`, `find -exec` 등) — 사람이 문구를 정할 일(T-018). 아래 결정 표에 적음.
   - 2026-12-16 자율 작업: 결정 절 추가(아래). 이 실행은 `.claude/settings*.json`을 바꿀 수 없어 새 hook 대신 이미 걸린 PostToolUse(AskUserQuestion) hook에서 나눠 받음.
   - 2026-12-15 사용자 승인. 승인 만료 시간 없음, 세션이 바뀌면 다시 확인.
   - 2026-12-15 초안. 사용자 요청: 안전장치 패치를 매번 복사해 `git apply`로 붙여 넣는 수고를 없애고, 읽기 쉬운 요약으로 승인.
@@ -75,6 +76,8 @@
 | 꾸민 답 막기 | guard가 Bash로 hook 스크립트(`scripts/lib/auto/hook.mjs`, `scripts/lib/approve.mjs`)를 실행하는 것을 막는다(경로를 풀어 판단, 변수 앞붙임·`bash -c` 포함) | 꾸민 hook 입력을 넣으면 사람의 답처럼 보임. `node -e` 같은 우회는 guard 첫 층의 알려진 한계 |
 | 진행 기록 | [적용]이 기록되면 hook이 진행 중 기능의 progress.md에 `- <날짜> protected patch: approved <경로> (sha256 <16자>) <파일들> by person`을 덧붙임. 적용 여부는 커밋 diff가 보여 줌 | PostToolUse(Bash) hook이 없어 "적용함"은 적지 않음 |
 | 수명 | 같은 세션에서만, 시간 제한 없음, 한 번(사용자 결정 2026-12-15) | intent 그대로 |
+| 마지막 관문(검토 2·3회차) | guard는 승인된 정확한 적용 명령을 "허락"하지 않고 `permissionDecision: "ask"`로 Claude Code 허락 창에 올린다. 창의 글(파일 목록, 새 실행 파일)은 승인된 복사본에서 git으로 읽고, "기록은 증명이 아니며 [적용]을 고르지 않았다면 거절하라"고 적는다. bypassPermissions 모드에서는 막는다. 기준 apply-once·check-before-consume의 "허락"은 이 창으로 넘기는 것을 뜻한다 | 꾸민 기록(`node -e`, `find -exec` 등 guard가 못 막는 형태)으로 사람 없이 적용되지 않게(성공 기준 3이 1보다 앞섬). 대가: 클릭이 하나 늘어남(T-018에서 사람 확인) |
+| 지켜지지 않는 것 | 2절 "AI는 승인 기록을 쓰거나 고칠 수 없다(guard가 막는다)"와 기준 no-fake-hook "어떤 형태로든 막는다"는 첫 층 guard로 지킬 수 없다. 기록은 증명이 아니고 적용은 허락 창이 지킨다 | 승인된 기준 문구는 사람만 바꾼다(T-018) |
 
 ## AI가 혼자 정한 것 (추정)
 <!-- pmx:ai-assumptions -->

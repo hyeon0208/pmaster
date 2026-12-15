@@ -711,14 +711,15 @@ function rmTargets(bin, args) {
 }
 
 // protected-approve: a made-up hook input fed to this project's hook scripts would look like the person's [적용] or [시작]
-// answer. Best effort (docs/topics/protected-approval.md): a word, or the value of an assignment, that resolves to
-// <root>/scripts/lib/auto/hook.mjs or <root>/scripts/lib/approve.mjs (case-folded, links resolved), or a glob that could
-// match one, unless the command only reads files. The real gate is the person's own Claude Code prompt on the final
-// apply (approve-apply.mjs asks), which no command can answer.
+// answer. A first layer only (docs/topics/protected-approval.md lists what gets past it): in a command that runs a
+// program (an interpreter, anything called by a path, git bisect/submodule/difftool/mergetool/rebase/filter-branch), a
+// word or an assignment value that resolves to <root>/scripts/lib/auto/hook.mjs or <root>/scripts/lib/approve.mjs
+// (case-folded, links resolved), a glob that matches one, or an unexpanded variable in front of its name. Reading,
+// copying or listing the files is left alone. The real gate is the person's own Claude Code prompt on the final apply
+// (approve-apply.mjs asks).
 const HOOK_SCRIPTS = ["scripts/lib/auto/hook.mjs", "scripts/lib/approve.mjs"];
-const READERS = new Set(["cat", "less", "more", "head", "tail", "grep", "egrep", "fgrep", "rg", "wc", "diff", "cmp", "ls", "stat", "file", "shasum", "sha256sum", "md5", "md5sum", "eslint", "prettier"]);
-// git sub-commands that only read or record files; others (bisect run, submodule foreach, difftool -x …) can run programs.
-const GIT_READS = new Set(["add", "diff", "log", "show", "status", "blame", "ls-files", "grep", "rm", "mv", "checkout", "restore", "commit", "stash", "hash-object", "cat-file"]);
+const INTERPRETERS = /^(node|nodejs|bun|deno|sh|bash|zsh|dash|ksh|fish)$/;
+const GIT_RUNS = new Set(["bisect", "submodule", "difftool", "mergetool", "rebase", "filter-branch"]);
 const GLOB = /[*?[{]/;
 const HOOK_RUN = "hook scripts (scripts/lib/auto/hook.mjs, scripts/lib/approve.mjs) run only from Claude Code hooks; an answer fed to them by hand would pass for the person's";
 function globRegex(glob) {
@@ -759,7 +760,7 @@ function namesHookScript(word, ctx) {
     const re = globRegex(abs.split(path.sep).join("/"));
     return targets.some((t) => re.test(t.split(path.sep).join("/")) || re.test(realish(t).split(path.sep).join("/")));
   } catch {
-    return true; // a pattern that cannot be read is treated as matching (fails closed)
+    return false; // not a pattern the shell would expand to a file either (`a[a.length-1]`, `[2026-12-16]`)
   }
 }
 
@@ -780,8 +781,9 @@ function checkSegment(words, ctx, depth) {
   const bin = path.basename(w[0]);
   const args = w.slice(1);
 
-  const reader = !w[0].includes("/") && (READERS.has(bin) || (bin === "git" && GIT_READS.has(operands(args)[0])));
-  if (!reader && all.some((x) => namesHookScript(x, ctx))) return HOOK_RUN;
+  const onlyChecks = bin.startsWith("node") && args.some((a) => a === "--check" || a === "-c");
+  const runs = w[0].includes("/") || (INTERPRETERS.test(bin) && !onlyChecks) || (bin === "git" && args.some((a) => GIT_RUNS.has(a)));
+  if (runs && all.some((x) => namesHookScript(x, ctx))) return HOOK_RUN;
   const auto = checkAuto(bin, args, ctx);
   if (auto) return auto;
   if (/^(bash|sh|zsh|dash|ksh)$/.test(bin)) {
@@ -918,7 +920,7 @@ export function contextFor(input) {
   // A leader session of autonomous work (the runner sets PMX_AUTO_RUN; a Bash command cannot change a hook's
   // environment) commits on its feature branch; pushing, pull requests and merging stay with the runner.
   if (process.env.PMX_AUTO_RUN && gitConfig(cfg).autoMerge) cfg = { ...cfg, git: { ...cfg.git, autoCommit: true, autoPush: false } };
-  const ctx = { root, cwd: input.cwd || root, cfg, session: input.session_id };
+  const ctx = { root, cwd: input.cwd || root, cfg, session: input.session_id, permissionMode: input.permission_mode };
   if (process.env.PMX_AUTO_RUN) {
     ctx.others = othersOf(root);
     let grant; // looked up once, and only when a protected path comes up
