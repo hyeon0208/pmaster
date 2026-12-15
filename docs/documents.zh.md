@@ -12,7 +12,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 |---|---|---|---|---|---|
 | 产品政策 | `product/PRODUCT.md` | AI 起草，人批准 | 规划功能时 | 是 | 不删除 |
 | 技术与平台选择 | `PLAN.md` | AI 起草，人批准 | 选择技术或修改 `infra/`、compose、依赖文件时 | 是 | 不删除 |
-| 任务列表 | `TASKS.md` | AI，在任务开始和结束时 | 每个任务开始时 | 是 | 不删除（行移到 Completed） |
+| 任务列表 | `TASKS.md` | AI，在任务开始和结束时 | 每个任务开始时，以及 `/pmx-status`、提示 hook 和会话开始 hook（为了在 main 上找到任务，也读本地任务分支的 TASKS.md） | 是 | 不删除（行移到 Completed） |
 | 项目介绍 | `README.md`、`README.ko.md`、`README.zh.md` | AI，随变更一起 | 人 | 是 | 不删除 |
 
 ## 给 AI 的指令
@@ -32,7 +32,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 功能规划 | `product/features/<feature>/intent.md` | AI 编写，人批准 | 实现该功能时 | 是 | 不删除 |
 | 验收标准 | `product/features/<feature>/acceptance.json` | AI 编写，人批准（修改已批准的项需要人） | `scripts/verify` 每次运行 | 是 | 不删除 |
 | 实现计划 | `product/features/<feature>/implementation.md`、`plan.md` | AI | 实现大变更期间 | 是 | 不删除 |
-| 进度记录 | `product/features/<feature>/progress.md` | AI、verify 和 Stop hook（只追加） | 继续该功能时 | 是 | 不删除 |
+| 进度记录 | `product/features/<feature>/progress.md` | AI、verify 和 Stop hook（只追加）；pmx-run 在任务开始时写 `task: <id>` 行，在判定后写 `judge: <verdict> (<判定键>)` 行 | 继续该功能时，以及 `/pmx-status` 和继续功能计算阶段时（只读以日期开头的记录行） | 是 | 不删除 |
 | 评审记录 | `product/features/<feature>/cross-review.md` | `scripts/review` 和评审者 | 修复评审意见时 | 是 | 不删除 |
 | 决策问题（自主工作） | `product/features/<feature>/questions.md` | 自主工作的负责人 | `scripts/pmx-auto decide` 的意见者 | 是 | 不删除 |
 | 设计页面 | `frontend/design/<feature>/` | AI 编写，人批准 | 界面工作之前 | 是 | 不删除 |
@@ -60,11 +60,11 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 
 | 内容 | 位置 | 谁写 | 何时读 | Git | 何时删除 |
 |---|---|---|---|---|---|
-| 检查证据（每次 verify 运行的结果、日志和 `verify.pid`） | `.pmaster/evidence/<feature>/<run>/` | `scripts/verify`（代理在 `.pmaster/evidence`、功能文件夹和运行文件夹中写入、复制、链接、解包或删除时，即使经过符号链接，guard 也会阻止；与其他 guard 规则一样，这是第一层，自己写文件的脚本（如 `node -e`）可以绕过） | 人、`scripts/land`，以及计算相同失败次数的 verify | 否 | 每次 verify 时，每个功能保留最近 5 次运行（不少于 `maxSameFailure`）和最后一次通过；超过 30 天的运行除最后一次通过外都删除。完成的运行立即计入数量；只有没有结果的文件夹（仍在运行的 verify、正在截图）保留 10 分钟 |
+| 检查证据（每次 verify 运行的结果、日志和 `verify.pid`） | `.pmaster/evidence/<feature>/<run>/` | `scripts/verify`（代理在 `.pmaster/evidence`、功能文件夹和运行文件夹中写入、复制、链接、解包或删除时，即使经过符号链接，guard 也会阻止；与其他 guard 规则一样，这是第一层，自己写文件的脚本（如 `node -e`）可以绕过） | 人、`scripts/land`、计算相同失败次数的 verify，以及 `/pmx-status`、提示 hook 和会话开始 hook（当前分支的最后一次运行） | 否 | 每次 verify 时，每个功能保留最近 5 次运行（不少于 `maxSameFailure`）和最后一次通过；超过 30 天的运行除最后一次通过外都删除。完成的运行立即计入数量；只有没有结果的文件夹（仍在运行的 verify、正在截图）保留 10 分钟 |
 | 截图与 API 调用 | `.pmaster/evidence/<feature>/<time>-drive/` | AI（`verify`、`design-sync` 技能） | 人 | 否 | 与上面的运行一样整理 |
 | 错误记录 | `.pmaster/mistakes.jsonl` | `scripts/verify`、`scripts/mistakes` | `pmx-correct`（`scripts/mistakes due`） | 否 | 已解决或已被阻止的行在解决 90 天后删除，其余保留 |
 | 纠正补丁 | `.pmaster/corrections/<id>/` | `pmx-correct` | 应用补丁的人 | 否 | 手动 |
-| red 记录 | `.pmaster/state/red.json` | `scripts/verify`（在锁内合并） | verify 的 red 检查 | 否 | 不删除（很小） |
+| red 记录 | `.pmaster/state/red.json` | `scripts/verify`（在锁内合并） | verify 的 red 检查，以及 `/pmx-status` 和 hook 判断“测试先行”阶段 | 否 | 不删除（很小） |
 | 最后一次 VERIFIED 的提交 | `.pmaster/state/last-verified.json` | `scripts/verify` | `scripts/land` | 否 | 覆盖 |
 | Stop hook 次数 | `.pmaster/state/stop-hook.json`、`.pmaster/state/stop-hook.log` | Stop hook | Stop hook | 否 | 覆盖；只有在没有功能的任务中允许停止时日志才增长 |
 | 没有功能时的相同失败记录 | `.pmaster/state/same-failure.log` | `scripts/verify` | 人 | 否 | 手动 |

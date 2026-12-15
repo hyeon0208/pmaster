@@ -3,6 +3,7 @@
 // nothing here writes a file (git runs with --no-optional-locks so it does not even refresh the index).
 // Used by scripts/pmx-status, stage-line.mjs (every prompt, /pmx-status, "이어서 해줘") and skills-hook.mjs (session start).
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { paths, pidAlive, readJson, stateDir } from "./auto/state.mjs";
@@ -60,10 +61,12 @@ export function parseTasksText(text) {
   return out;
 }
 
-const gitOut = (root, args) => {
-  const r = spawnSync("git", ["--no-optional-locks", ...args], { cwd: root, encoding: "utf8" });
-  return r.status === 0 ? r.stdout.trim() : null;
+// Raw stdout (porcelain lines start with a space that must stay) or null; gitOut trims it.
+const gitRaw = (root, args, encoding = "utf8") => {
+  const r = spawnSync("git", ["--no-optional-locks", ...args], { cwd: root, encoding, maxBuffer: 256 * 1024 * 1024 });
+  return r.status === 0 ? r.stdout : null;
 };
+const gitOut = (root, args) => gitRaw(root, args)?.trim() ?? null;
 function config(root) {
   try {
     return JSON.parse(read(path.join(root, "workflow.config.json")) ?? "{}");
@@ -96,13 +99,63 @@ const itemsOf = (root, slug) => {
     return 0;
   }
 };
-// The judge line pmx-run 5 writes: "- <date> judge: VERIFIED (<commit>)", as a list line of its own (a decision line
-// that quotes the format does not count). Only the last verdict counts, and only VERIFIED on HEAD, or on an ancestor of
-// HEAD when nothing but the feature's progress.md changed since (pmx-run 6 commits progress.md after the judge).
-const JUDGE = /^\s*-\s*\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?\s+judge: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)(?: \(([0-9a-f]{7,40})\))?/gm;
+// Record lines count only as dated list lines of their own ("- 2026-12-16 review: code …"): a decision line that
+// quotes a format ("… the `review: code` line …") is not a record.
+const DATED = String.raw`^[ \t]*-[ \t]*\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?[ \t]+`;
+const rec = (body, flags = "m") => new RegExp(`${DATED}${body}`, flags);
+const APPROVED = rec(String.raw`approved: (?:intent and acceptance|acceptance \(bug)\b`, "gm");
+const APPROVAL_LINES = rec(String.raw`(?:approved|approval|reviewers):`, "gm");
+const DESIGN_DONE = rec(String.raw`(?:approv(?:al|ed): design\b|design: )`);
+const REVIEWED = rec(String.raw`review: code\b`);
+const STOP_LINE = rec(String.raw`stop-hook: allowed stop\b`, "gm");
+
+// The lines of this task. pmx-run 1 writes "- <date> task: <id>" when the task starts; its lines run from the last one.
+// Older records have no such line: then the stage rules read from the last approval line, and the approvals given to the
+// model come only from a progress.md with a single approval (else from that cut, which may drop a reviewers line, so
+// the model asks again rather than skips a question).
+function region(progress, id) {
+  const marks = id ? [...progress.matchAll(rec(`task: ${id}\\b`, "gm"))] : [];
+  if (marks.length) return { text: progress.slice(marks.at(-1).index), marked: true, single: false };
+  const approvals = [...progress.matchAll(APPROVED)];
+  const cut = approvals.at(-1);
+  return { text: cut ? progress.slice(cut.index) : progress, marked: false, single: approvals.length <= 1 };
+}
+const lines = (text, re) => [...text.matchAll(re)].map((m) => {
+  const end = text.indexOf("\n", m.index);
+  return clip(text.slice(m.index, end < 0 ? undefined : end).replace(/^\s*-\s*/, ""));
+});
+
+// The working tree apart from the feature's progress.md (where the judge line itself goes): null when clean, else a
+// short hash of the changes and untracked files. With git.autoCommit false the judge looks at this working tree.
+export function worktreeKey(root, slug) {
+  const skip = `:(exclude)product/features/${slug}/progress.md`;
+  const diff = gitRaw(root, ["diff", "HEAD", "--binary", "--no-ext-diff", "--", ".", skip], "buffer");
+  const others = gitRaw(root, ["ls-files", "-z", "--others", "--exclude-standard", "--", ".", skip]);
+  if (diff === null || others === null) return "unknown";
+  const files = others.split("\0").filter(Boolean).sort();
+  if (!diff.length && !files.length) return null;
+  const h = createHash("sha256").update(diff);
+  for (const f of files) h.update(`\0${f}\0`).update(read(path.join(root, f)) ?? "");
+  return h.digest("hex").slice(0, 12);
+}
+// What pmx-run 5 records after the judge: "<HEAD 12>" for a clean tree, "<HEAD 12>+<worktree key>" otherwise.
+export function judgeKey(root, slug) {
+  const head = gitOut(root, ["rev-parse", "HEAD"]);
+  if (!head) return null;
+  const tree = worktreeKey(root, slug);
+  return `${head.slice(0, 12)}${tree ? `+${tree}` : ""}`;
+}
+
+// The judge line pmx-run 5 writes: "- <date> judge: VERIFIED (<judge key>)". Only the last verdict counts, and only
+// VERIFIED on exactly what is there now: the same HEAD and working-tree key; or, for a clean tree, a commit that is HEAD
+// or an ancestor of HEAD with nothing but the feature's progress.md changed since (pmx-run 6 commits progress.md).
+const JUDGE = rec(String.raw`judge: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)(?: \(([0-9a-f]{7,40})(?:\+([0-9a-f]{12}))?\))?`, "gm");
 function judged(root, slug, progress, head) {
   const last = [...progress.matchAll(JUDGE)].at(-1);
   if (!last || last[1] !== "VERIFIED" || !last[2] || !head) return false;
+  const tree = worktreeKey(root, slug);
+  if (last[3]) return head.startsWith(last[2]) && tree === last[3];
+  if (tree !== null) return false;
   if (head.startsWith(last[2])) return true;
   if (gitOut(root, ["merge-base", "--is-ancestor", last[2], "HEAD"]) === null) return false;
   // Paths of the whole repository (a --root sub-project's own prefix is added), so a change outside it also counts.
@@ -144,11 +197,11 @@ function hasRed(root, slug) {
 export function taskStage(root, task, { completed = false, head = null } = {}) {
   const slug = task.feature;
   const progress = progressOf(root, slug);
-  // Lines of this task only: a later task on the same feature (a bug fix) starts after its own approval line.
-  const cut = [...progress.matchAll(/^.*\bapproved: (intent and acceptance|acceptance \(bug)\b.*$/gm)].at(-1);
-  const mine = cut ? progress.slice(cut.index) : progress;
-  const approvals = progress.split("\n").filter((l) => /\b(approved|approval|reviewers):/.test(l)).map((l) => clip(l.replace(/^\s*-\s*/, ""))).slice(-10);
-  const done = (key, detail, next) => ({ key, label: LABEL[key], detail, next, step: STEP[key], approvals });
+  const own = region(progress, task.id);
+  const mine = own.text;
+  const given = (own.marked ? lines(mine, APPROVAL_LINES) : own.single ? lines(progress, APPROVAL_LINES) : lines(mine, APPROVAL_LINES)).slice(-10);
+  // In the plan stage an unmarked record's approvals belong to an earlier task (this one has none yet).
+  const done = (key, detail, next) => ({ key, label: LABEL[key], detail, next, step: STEP[key], approvals: key === "plan" && !own.marked ? [] : given });
   if (completed) {
     return slug && judged(root, slug, mine, head)
       ? done("land", "", "반영 (scripts/land)")
@@ -161,7 +214,7 @@ export function taskStage(root, task, { completed = false, head = null } = {}) {
     if (fs.missing.length || !existsSync(path.join(root, "product", "features", slug, "acceptance.json")))
       return done("plan", "", "기획 마치고 승인 받기 (pmx-plan)");
     const screen = existsSync(path.join(root, "frontend", "design", slug)) || task.tags.some((t) => t === "frontend" || t === "design");
-    const designDone = /approv(al|ed): design\b/.test(mine) || /^\s*-\s.*\bdesign: /m.test(mine);
+    const designDone = DESIGN_DONE.test(mine);
     if (kind !== "bug" && config(root).design !== "none" && screen && !designDone) return done("design", "", "디자인 보여 주고 승인 받기 (design-sync)");
     if (!hasRed(root, slug)) return done("red", "", "실패하는 테스트 먼저 쓰고 커밋 (pmx-tdd)");
   }
@@ -169,7 +222,8 @@ export function taskStage(root, task, { completed = false, head = null } = {}) {
   const branch = gitOut(root, ["branch", "--show-current"]);
   const last = priorRuns(root, slug ?? "_run").filter((r) => !branch || r.branch === branch).at(-1);
   // The Stop hook's escape line ("YYYY-MM-DD HH:MM stop-hook: allowed stop", UTC) written after the last run.
-  const stopLine = [...mine.matchAll(/^\s*-\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) stop-hook: allowed stop\b/gm)].at(-1)?.[1];
+  const stopAt = [...mine.matchAll(STOP_LINE)].at(-1);
+  const stopLine = stopAt ? /\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.exec(stopAt[0])?.[0].replace("T", " ") : null;
   const lastAt = last?.startedAt ? last.startedAt.slice(0, 16).replace("T", " ") : "";
   if (last?.verdict !== "VERIFIED" && ((last?.sameFailure ?? []).length || (last && stopLine && stopLine >= lastAt))) {
     const sig = clip((last?.sameFailure ?? [])[0]?.signature ?? "", 60);
@@ -181,21 +235,22 @@ export function taskStage(root, task, { completed = false, head = null } = {}) {
     const passed = (last.acceptance ?? []).filter((a) => a.feature === slug && a.status === "pass").length;
     return done("build", `수용 기준 ${total}개 중 ${passed}개 통과`, `남은 기준 ${total - passed}개 통과 → 검토 → 판정`);
   }
-  if (!/\breview: code\b/.test(mine)) return done("review", "verify 통과", "코드 검토 (pmx-review) → 판정");
+  if (!REVIEWED.test(mine)) return done("review", "verify 통과", "코드 검토 (pmx-review) → 판정");
   return done("judge", "verify 통과, 검토 끝", "완료로 옮기고 판정 (judge 에이전트) → 반영");
 }
 
 // The task to report on: the first In Progress task; else (unless light) a Completed task named by the branch whose
 // work is not on the base yet (it waits for the judge or for landing).
+// The same rule as task-state.mjs: the first In Progress line with a task id.
 export function activeTask(root, { light = false, tasks = parseTasks(root) } = {}) {
   if (!tasks) return null;
-  const now = tasks.inProgress[0];
+  const now = tasks.inProgress.find((t) => t.id);
   if (now) return { task: now, completed: false };
   if (light) return null;
   const branch = gitOut(root, ["branch", "--show-current"]);
   const id = branch?.match(/\bT-\d+\b/)?.[0];
   const task = id && tasks.completed.find((t) => t.id === id);
-  if (!task) return null;
+  if (!task) return id ? null : elsewhere(root);
   // Pull requests are squash-merged, so the branch stays ahead of the base after landing; the base's own TASKS.md
   // listing the task as completed means it landed.
   const ref = baseRef(root);
@@ -207,7 +262,25 @@ export function activeTask(root, { light = false, tasks = parseTasks(root) } = {
   return ahead > 0 || dirty ? { task, completed: true } : null;
 }
 
+// Not on a task branch (main after a restart, say): a local task branch whose own TASKS.md has its task In Progress,
+// the most recently committed first. Its stage is computed only after switching to it.
+function elsewhere(root) {
+  const branches = (gitOut(root, ["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads"]) ?? "")
+    .split("\n").filter((b) => /\bT-\d+\b/.test(b)).slice(0, 30);
+  for (const b of branches) {
+    const id = b.match(/\bT-\d+\b/)[0];
+    const text = gitOut(root, ["show", `${b}:./TASKS.md`]);
+    const task = text !== null && parseTasksText(text).inProgress.find((t) => t.id === id);
+    if (task) return { task, completed: false, branch: b };
+  }
+  return null;
+}
+
 export function stageOf(root, active) {
+  if (active.branch) {
+    return { key: "switch", label: "브랜치 옮기기", detail: `작업 브랜치 ${clip(active.branch, 60)}`, next: `작업 브랜치로 옮기기 (git switch ${clip(active.branch, 60)})`,
+      step: `pmx-run Resume rule 2: the task's In Progress line is on branch ${clip(active.branch, 60)}; tell the person and propose git switch ${clip(active.branch, 60)}, then the stage is computed there`, approvals: [] };
+  }
   const head = active.completed ? gitOut(root, ["rev-parse", "HEAD"]) : null;
   return taskStage(root, active.task, { completed: active.completed, head });
 }
@@ -261,8 +334,17 @@ export function summaryLines(active, stage) {
   return [head, `다음: ${stage.next}`, `이어서 하려면 "이어서 해줘"`];
 }
 
+// Porcelain lines keep their leading space (" M a.js"): the raw output, never trimmed. -z gives plain names.
 function uncommitted(root) {
-  return (gitOut(root, ["-c", "core.quotepath=false", "status", "--porcelain", "--untracked-files=all"]) ?? "").split("\n").filter(Boolean).map((l) => l.slice(3).replace(/^"|"$/g, ""));
+  const out = gitRaw(root, ["status", "--porcelain", "-z", "--untracked-files=all"]) ?? "";
+  const names = [];
+  const parts = out.split("\0");
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i].length < 4) continue;
+    names.push(parts[i].slice(3));
+    if (/^[RC]/.test(parts[i])) i++; // a rename or copy is followed by its old name
+  }
+  return names;
 }
 
 export function statusText(root, { all = false, env = process.env } = {}) {
@@ -310,10 +392,16 @@ export function sessionSummary(root, env = process.env) {
 }
 
 // "이어서 해줘": what the model needs to pick the work up where the records say it stopped.
-export const RESUME_WORDS = /^(이어서|이어 ?가|이어 ?하|계속|resume\b|continue\b)/i;
-export const isResume = (prompt) => {
-  const p = String(prompt ?? "").trim();
-  return p.length <= 40 && RESUME_WORDS.test(p);
+// The whole prompt must be a request to resume ("이어서 해줘", "아까 하던 거 이어서 해줘", "작업 재개해줘", "하던 거 계속해",
+// "resume"), so "계속 설명해줘", "continue" or "계속 에러 나는데 왜 그래?" stay ordinary prompts. Never in an autonomous run's
+// sessions (its leader is told "Continue the task where you stopped." and has no person to show anything to).
+const KO_RESUME = /^(?:아까)?(?:하던)?(?:거|것|작업|일)?(?:다시)?(?:이어서|이어|재개)(?:해|하자|해줘|해주세요|가자|가|진행해|진행해줘|진행|하기|할게|해봐)?$/;
+const KO_GO_ON = /^(?:아까)?하던(?:거|것|작업|일)?계속(?:해|하자|해줘|진행해)?$/;
+const EN_RESUME = /^(?:please )?(?:resume(?: the (?:task|work))?|pick up where (?:we|you|i) left off)$/i;
+export const isResume = (prompt, env = process.env) => {
+  if (env.PMX_AUTO_RUN) return false;
+  const p = String(prompt ?? "").trim().replace(/[.!?~…]+$/u, "");
+  return KO_RESUME.test(p.replace(/\s+/g, "")) || KO_GO_ON.test(p.replace(/\s+/g, "")) || EN_RESUME.test(p.replace(/\s+/g, " "));
 };
 
 export function resumeContext(root) {
@@ -330,7 +418,9 @@ export function resumeContext(root) {
       ? `Already recorded in progress.md (do not ask these again): ${stage.approvals.map((a) => `"${a}"`).join("; ")}.`
       : "No approval is recorded yet.",
   ];
-  if (["main", "dev", baseOf(cfg)].includes(branch)) {
+  if (active.branch) {
+    lines.push(`Branch: on ${branch || "no branch"}; the task's In Progress line is on ${clip(active.branch, 60)}. First tell the person and propose git switch ${clip(active.branch, 60)}; change nothing before that.`);
+  } else if (["main", "dev", baseOf(cfg)].includes(branch)) {
     lines.push(`Branch: on ${branch}, not a task branch. First tell the person and propose to switch to the task's feature branch (git switch); do not work on ${branch}.`);
   }
   if (files.length) {

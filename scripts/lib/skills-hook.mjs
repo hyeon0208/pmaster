@@ -8,7 +8,6 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { collect, duplicates, report } from "../check-skills.mjs";
-import { sessionSummary } from "./status.mjs";
 
 const parts = [];
 let root = process.cwd();
@@ -27,6 +26,8 @@ try {
   }
 } catch {}
 try {
+  // Loaded here, so an error in status.mjs (even at import time) never costs the duplicate-skills notice.
+  const { sessionSummary } = await import("./status.mjs");
   const summary = sessionSummary(root);
   if (summary) parts.push(summary);
 } catch {}
