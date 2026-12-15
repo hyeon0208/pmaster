@@ -140,7 +140,7 @@ test("bound-to-shown: a changed file, a changed copy, another session or another
 
   const { dir, sha } = approved();
   assert.equal(guard(dir, applyCmd(sha), { session: "session-2" }).allowed, false, "another session");
-  for (const cmd of [`GIT_DIR=x ${applyCmd(sha)}`, `git apply --directory=scripts .pmaster/state/approved/${sha}.patch`, `${applyCmd(sha)} && echo hi > scripts/lib/y.mjs`, `git apply -p0 .pmaster/state/approved/${sha}.patch`]) {
+  for (const cmd of [`GIT_DIR=x ${applyCmd(sha)}`, `git apply --index .pmaster/state/approved/${sha}.patch`, `${applyCmd(sha)} && echo hi > scripts/lib/y.mjs`, `git apply --directory=.claude .pmaster/state/approved/${sha}.patch`]) {
     assert.equal(guard(dir, cmd).allowed, false, cmd);
   }
   assert.equal(approvals(dir)[0].used, false, "blocked forms do not use the approval");

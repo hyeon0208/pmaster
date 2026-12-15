@@ -166,7 +166,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) (setup, the checks a pull request 
 | What a new project gets | `scripts/lib/install/` |
 | README or how-it-works | the English file first, then `.ko.md` and `.zh.md`; `npm run check:docs` |
 
-`.claude/`, `.github/`, `.githooks/`, `scripts/` and `workflow.*.json` are protected: the agent prepares a patch and a person applies it.
+`.claude/`, `.github/`, `.githooks/`, `scripts/` and `workflow.*.json` are protected: the agent prepares a patch, shows a plain summary per file with [적용] [자세히 보기] [거절], and applies that exact patch once after the person picks [적용] (or a person applies it with `! git apply`).
 
 ## Agents
 

@@ -166,7 +166,7 @@ hook、规划步骤、技能、文档、Git 模式和 verify 的细节：[docs/h
 | 新项目包含的内容 | `scripts/lib/install/` |
 | README 或 how-it-works | 先改英文文件，再改 `.ko.md` 和 `.zh.md`；`npm run check:docs` |
 
-`.claude/`、`.github/`、`.githooks/`、`scripts/` 和 `workflow.*.json` 是受保护路径：代理准备补丁，由人应用。
+`.claude/`、`.github/`、`.githooks/`、`scripts/` 和 `workflow.*.json` 是受保护路径：代理准备补丁，为每个文件给出通俗摘要和 [적용] [자세히 보기] [거절] 按钮，人选择 [적용] 后只应用这一个补丁一次（人也可以用 `! git apply` 直接应用）。
 
 ## 代理
 

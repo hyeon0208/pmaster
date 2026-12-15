@@ -64,6 +64,8 @@ Everything under `.pmaster/` is made by the scripts and hooks, is not in Git (gi
 | Screenshots and API calls | `.pmaster/evidence/<feature>/<time>-drive/` | AI (the `verify` and `design-sync` skills) | by people | no | pruned like the runs above |
 | Mistake log | `.pmaster/mistakes.jsonl` | `scripts/verify`, `scripts/mistakes` | by `pmx-correct` (`scripts/mistakes due`) | no | resolved or already-enforced lines 90 days after they were resolved; the rest stays |
 | Correction patches | `.pmaster/corrections/<id>/` | `pmx-correct` | by a person applying the patch | no | by hand |
+| Protected patches to approve | `.pmaster/patches/` | AI (pmx-correct "Approval window") | by the PostToolUse(AskUserQuestion) hook when the person answers, and by people | no | by hand |
+| Approved protected patches | `.pmaster/state/approved/<sha256>.patch`, `.pmaster/state/approvals.json` | the PostToolUse(AskUserQuestion) hook on [적용] (`scripts/lib/approve.mjs`); the guard marks an approval used | by the guard, for `git apply .pmaster/state/approved/<sha256>.patch` once in the same session | no | never (small) |
 | Red record | `.pmaster/state/red.json` | `scripts/verify` (merged under a lock) | by verify's red check, and by `/pmx-status` and the hooks for the 테스트 먼저 stage | no | never (small) |
 | Last VERIFIED commit | `.pmaster/state/last-verified.json` | `scripts/verify` | by `scripts/land` | no | overwritten |
 | Stop hook count | `.pmaster/state/stop-hook.json`, `.pmaster/state/stop-hook.log` | the Stop hook | by the Stop hook | no | overwritten; the log only grows when a stop is allowed with no feature |

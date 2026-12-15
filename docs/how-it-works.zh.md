@@ -77,7 +77,7 @@ verify 失败期间，Stop hook 阻止代理停止，最多 `maxIterations` 次�
 
 评审（`pmx-review`、`scripts/review`）：同一个评审在批准前的计划（追问之前）和首次 VERIFIED 之后的代码（judge 之前）上运行。人在任务开始时设定一次评审者范围（`2-4`，默认 `review.reviewers`，1-5），在范围内按工作规模选 1 到 5 名评审者。每个视角（找问题、从零重来、目标与政策、规则与结构、安全与数据、测试、界面变更时的界面）都有人负责，每位评审者以专家角色评审，人数少时一人负责多个视角。一名评审者主看“如果今天从零开始”，给出替代方案，由主模型选择照旧、现在改或留给下一个任务。开启 `crossReview.enabled` 后，配置的模型在 gitleaks 扫描后占据席位；没有密钥、超出额度或出错的模型由 Claude 子代理代替，记录中写明原因，评审者不会为零。评审者互相看不到，由主模型逐条决定（不投票），记录在 `product/features/<slug>/cross-review.md`。规划阶段需要人决定的意见并入追问问题。自主工作对每个提交使用同样的范围和分配。在终端用 `scripts/pmx-config cross-review` 设置模型。
 
-Self-correct：`scripts/verify` 把每次失败记录到主检出的 `.pmaster/mistakes.jsonl`，每个任务和失败签名一行（red 阶段、detached HEAD 和 CI 中不记录；INCONCLUSIVE 和不稳定的运行不算错误，但会记录 STOP）。同一签名在 `selfCorrect.threshold` 个不同任务中失败，或人提出要遵守的规则时，`pmx-correct` 技能（pmx-run 第 6 节，在功能提交和评审之后）把它变成检查或一行指导。新检查用 `scripts/prove-check` 证明（在基准上通过、仅有复现时通过、两者一起时失败）。受保护的变更保留为补丁，由人用 `! git apply` 应用；guard 阻止代理应用。该变更作为单独的 `chore(correct)` 提交落地，由评审再次检查。
+Self-correct：`scripts/verify` 把每次失败记录到主检出的 `.pmaster/mistakes.jsonl`，每个任务和失败签名一行（red 阶段、detached HEAD 和 CI 中不记录；INCONCLUSIVE 和不稳定的运行不算错误，但会记录 STOP）。同一签名在 `selfCorrect.threshold` 个不同任务中失败，或人提出要遵守的规则时，`pmx-correct` 技能（pmx-run 第 6 节，在功能提交和评审之后）把它变成检查或一行指导。新检查用 `scripts/prove-check` 证明（在基准上通过、仅有复现时通过、两者一起时失败）。受保护的变更保留为补丁：代理用通俗摘要和 [적용] [자세히 보기] [거절] 询问（pmx-correct），hook 记录人的 [적용] 后，guard 只允许代理在同一会话中应用这一个补丁一次；否则由人用 `! git apply` 应用。该变更作为单独的 `chore(correct)` 提交落地，由评审再次检查。
 
 ## 配置
 

@@ -1,6 +1,6 @@
 # 0002. Protected paths are changed through patches a person applies
 
-- Status: accepted (agent-flow, #3)
+- Status: accepted (agent-flow, #3). Superseded by 0007 (`docs/adr/0007-protected-patch-button-approval.md`): the person may also approve with a button and the agent applies that exact patch once.
 
 ## Context
 

@@ -8,6 +8,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { approvedApply } from "./approve.mjs";
 import { repoKey } from "./auto/state.mjs";
 import { gitConfig } from "./git-config.mjs";
 import { EVIDENCE_PROTECTED as EVIDENCE_RUN } from "./verify/evidence.mjs";
@@ -575,7 +576,7 @@ function patchWrites(files, dir, strip, ctx, what) {
       return `${what}: cannot read the patch ${f} to check the files it writes`;
     }
     const hit = patchTargets(text, strip).find((t) => isProtected(path.join(dir, t), ctx));
-    if (hit) return `${what} writes a protected path (${hit}); a person applies it with \`! ${what} …\``;
+    if (hit) return `${what} writes a protected path (${hit}); ask the person with the 안전장치 변경 question ([적용] lets you run \`git apply .pmaster/state/approved/<sha256>.patch\` once, see pmx-correct), or a person applies it with \`! ${what} …\``;
   }
   return null;
 }
@@ -706,6 +707,8 @@ function rmTargets(bin, args) {
   return operands(args);
 }
 
+const HOOK_SCRIPT = /\/scripts\/lib\/(auto\/hook|approve)\.mjs$/;
+
 function checkSegment(words, ctx, depth) {
   let w = words.map((x) => expand(x, ctx));
   while (w.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) w = w.slice(1);
@@ -717,6 +720,11 @@ function checkSegment(words, ctx, depth) {
   const bin = path.basename(w[0]);
   const args = w.slice(1);
 
+  // protected-approve: a made-up hook input on stdin would look like the person's [적용] or [시작] answer.
+  const runsHook = (word) => HOOK_SCRIPT.test(absPath(word, ctx).split(path.sep).join("/"));
+  if (runsHook(w[0]) || (/^(bash|sh|zsh|dash|ksh|node)$/.test(bin) && operands(args).length && runsHook(operands(args)[0]))) {
+    return "hook scripts (scripts/lib/auto/hook.mjs, scripts/lib/approve.mjs) run only from Claude Code hooks; an answer fed to them by hand would pass for the person's";
+  }
   const auto = checkAuto(bin, args, ctx);
   if (auto) return auto;
   if (/^(bash|sh|zsh|dash|ksh)$/.test(bin)) {
@@ -829,7 +837,12 @@ const WRITE_TOOL = /write|edit|replace|insert|create|delete|rename|move|patch|re
 export function decide(input, ctx) {
   const name = input.tool_name ?? "";
   const ti = input.tool_input ?? {};
-  if (name === "Bash") return checkBash(ti.command ?? "", ctx);
+  if (name === "Bash") {
+    // protected-approve: exactly `git apply .pmaster/state/approved/<sha256>.patch`, approved by the person with [적용].
+    const approved = approvedApply(ti.command, ctx);
+    if (approved) return approved.block ?? null;
+    return checkBash(ti.command ?? "", ctx);
+  }
   const fileTool = ["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(name) || (name.startsWith("mcp__") && WRITE_TOOL.test(name.split("__").pop()));
   if (!fileTool) return null;
   const paths = [...PATH_FIELDS.map((f) => ti[f]), ...(Array.isArray(ti.paths) ? ti.paths : [])].filter((p) => typeof p === "string");
@@ -845,7 +858,7 @@ export function contextFor(input) {
   // A leader session of autonomous work (the runner sets PMX_AUTO_RUN; a Bash command cannot change a hook's
   // environment) commits on its feature branch; pushing, pull requests and merging stay with the runner.
   if (process.env.PMX_AUTO_RUN && gitConfig(cfg).autoMerge) cfg = { ...cfg, git: { ...cfg.git, autoCommit: true, autoPush: false } };
-  const ctx = { root, cwd: input.cwd || root, cfg };
+  const ctx = { root, cwd: input.cwd || root, cfg, session: input.session_id };
   if (process.env.PMX_AUTO_RUN) {
     ctx.others = othersOf(root);
     let grant; // looked up once, and only when a protected path comes up

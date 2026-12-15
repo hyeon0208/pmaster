@@ -10,6 +10,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { onApproveAnswer } from "../approve.mjs";
 import { gitConfig } from "../git-config.mjs";
 import { statusCommand } from "../status-command.mjs";
 import { summary } from "./report.mjs";
@@ -106,8 +107,11 @@ export function approvalOf(pending) {
 }
 
 // The [시작] answer of the same prompt turns the pending request (with the task list the skill prepared) into the approval.
+// A 안전장치 변경 question goes to protected-approve instead (this hook is already on AskUserQuestion; approve.mjs).
 export function onAnswer(input, env = process.env, root = env.CLAUDE_PROJECT_DIR || input.cwd) {
   if (input.tool_name !== "AskUserQuestion") return null;
+  const approval = onApproveAnswer(input, { person: attended(env), root });
+  if (approval) return approval;
   const dir = stateDir(root, env);
   const pending = readJson(paths(dir).pending);
   if (!pending || pending.promptId !== input.prompt_id || pending.sessionId !== input.session_id) return null;

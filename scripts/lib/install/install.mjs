@@ -13,7 +13,7 @@ export const DOCS = path.join(import.meta.dirname, "docs");
 
 const REQUIRED_SKILLS = ["pmx-run", "verify", "pmx-correct", "pmx-plan", "pmx-interview", "pmx-grill", "pmx-restate", "pmx-tdd", "pmx-review", "pmx-architecture", "pmx-auto", "pmx-status"];
 // pmaster-only parts: they need the whole pmaster clone (templates/, every stack), so a new project never gets them.
-export const PMASTER_ONLY = [/^docs\/topics\/autonomous-work\.md$/, /^docs\/topics\/status-and-resume\.md$/, /^docs\/adr\/\d{4}-/, /^scripts\/test\//, /^scripts\/lib\/install\//, /^scripts\/check-private\.mjs$/, /^scripts\/eval-skills$/];
+export const PMASTER_ONLY = [/^docs\/topics\/autonomous-work\.md$/, /^docs\/topics\/status-and-resume\.md$/, /^docs\/topics\/protected-approval\.md$/, /^docs\/adr\/\d{4}-/, /^scripts\/test\//, /^scripts\/lib\/install\//, /^scripts\/check-private\.mjs$/, /^scripts\/eval-skills$/];
 
 export function skillsFor(a) {
   const s = [...REQUIRED_SKILLS];

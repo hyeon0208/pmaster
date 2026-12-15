@@ -34,7 +34,7 @@ flowchart TD
 
 | 역할 | 어디서 | 하는 일 | 못 하는 일 |
 |---|---|---|---|
-| hook `scripts/lib/auto/hook.mjs` | 사람의 대화 창 | `/pmx-auto` 입력과 [시작] 답 기록, 실행기 띄우기, `status`·`stop`·`resume`·`report` 처리(모델을 부르지 않음), 끝난 뒤 요약 한 번 보여 주기(`/pmx-status`로 막힌 입력에서는 건너뜀) |
+| hook `scripts/lib/auto/hook.mjs` | 사람의 대화 창 | `/pmx-auto` 입력과 [시작] 답 기록, 실행기 띄우기, `status`·`stop`·`resume`·`report` 처리(모델을 부르지 않음), 끝난 뒤 요약 한 번 보여 주기(`/pmx-status`로 막힌 입력에서는 건너뜀). `안전장치 변경` 질문의 답은 `scripts/lib/approve.mjs`로 넘김(`docs/topics/protected-approval.md`) |
 | 시작한 창 | 사람의 대화 창 | [시작] 뒤 `scripts/pmx-auto watch --follow`로 진행을 한 줄씩 실시간으로 보여 줌(사용자 결정 2026-12-14). 창을 닫아도 작업은 계속되고 `/pmx-auto watch`로 다시 봄 | 작업을 직접 진행 | 화면 없는 세션(`CLAUDE_CODE_ENTRYPOINT=sdk-cli`)과 자율 작업 세션의 입력은 시작으로 받지 않음 |
 | 실행기 `scripts/lib/auto/main.mjs` | 따로 도는 Node 프로세스 | worktree, push, PR, 검토자 실행, 머지 판정, 머지, 보고서, 정리 | 되돌리기 PR 머지 |
 | 리더 | 실행기가 띄운 `claude -p --permission-mode auto --settings <고정 설정>`(GitHub 로그인 없이) | 기획(결정은 `scripts/pmx-auto decide`), 테스트, 구현, 커밋, `add-task`(최대 3개) | push, PR, 머지(guard가 막음), 치명적 지적 닫기 |
