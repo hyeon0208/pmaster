@@ -63,7 +63,7 @@ flowchart TD
 | `stop` | hook(`stop`) | 있으면 새 머지를 막고 5초 안에 세션을 끝냄 |
 | `runs/<id>/` | 실행기 | 고정 복사본, 검토 기록, 결정 의견, 로그 |
 
-작업 폴더는 `~/.pmaster/auto-work/`에 둔다. 리더는 그 실행의 자기 작업 폴더 안에서만 보호 경로(scripts/, .claude/ 등)를 고칠 수 있다. guard는 모두 맞을 때만 허락한다: 역할이 리더, `run.json`이 그 실행이고 running, `stop` 없음, 같은 실행의 사람 승인, 그리고 실행기(`auto/main.mjs run|resume`)가 guard 프로세스의 조상(환경 변수만 꾸민 세션은 막힘). 그때도 `workflow.config.json`, `.claude/settings*.json`, `.git`, `.pmaster/state`, `~/.pmaster/auto`, 사람의 다른 체크아웃(원래 폴더와 worktree)의 보호 경로, 머지·main push·hooksPath는 막는다. 실행기는 자기 git 명령을 모두 git hook 없이 돌리고, 고정 검사와 의존성 설치는 GitHub 로그인 없이 돌린다(리더가 쓴 코드가 실행기 로그인으로 돌지 않게). 막힌 호출(도구, 경로, 이유)과 리더의 `BLOCKED:` 이유는 보류된 작업의 보고서에 나온다. 실행이 끝나면 고정 복사본과 작업 폴더를 지우고 최근 10번의 실행 기록만 남긴다. 정지·실패한 실행은 `resume`을 위해 다음 시작 때까지 둔다.
+작업 폴더는 `~/.pmaster/auto-work/`에 둔다. 리더는 그 실행의 자기 작업 폴더 안에서만 보호 경로(scripts/, .claude/ 등)를 고칠 수 있다. guard는 모두 맞을 때만 허락한다: 역할이 리더, `run.json`이 그 실행이고 running, `stop` 없음, 같은 실행의 사람 승인, 그리고 실행기(`auto/main.mjs run|resume`)가 guard 프로세스의 조상(환경 변수만 꾸민 세션은 막힘). 그때도 `workflow.config.json`, `.claude/settings*.json`, `.github/`(CI는 리뷰 전에 저장소 토큰으로 돈다), `.git`과 worktree의 `.git` 포인터, `.pmaster/state`, git 설정 바꾸기, 작업 폴더 밖을 가리키는 링크(경로는 링크를 푼 실제 위치로 판단), `~/.pmaster/auto`, 사람의 다른 체크아웃(원래 폴더와 worktree)의 보호 경로, 머지·main push·hooksPath는 막는다. 실행기는 자기 git 명령을 모두 git hook과 `core.fsmonitor` 없이 돌리고, 리더 세션 동안 git 설정이 바뀌면 그 작업을 보류하고 실행을 멈추며, 고정 검사와 의존성 설치는 GitHub 로그인 없이 돌린다(리더가 쓴 코드가 실행기 로그인으로 돌지 않게). 막힌 호출(도구, 경로, 이유)과 리더의 `BLOCKED:` 이유는 보류된 작업의 보고서에 나온다. 실행이 끝나면 고정 복사본과 작업 폴더를 지우고 최근 10번의 실행 기록만 남긴다. 정지·실패한 실행은 `resume`을 위해 다음 시작 때까지 둔다.
 
 ## 알려진 한계
 

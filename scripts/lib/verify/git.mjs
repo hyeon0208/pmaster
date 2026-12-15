@@ -2,8 +2,9 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 
+// core.fsmonitor off: it runs a program on status and diff, and the autonomous runner calls these with its GitHub login.
 export function git(cwd, args) {
-  const r = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync("git", ["-c", "core.fsmonitor=false", ...args], { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
 }
 

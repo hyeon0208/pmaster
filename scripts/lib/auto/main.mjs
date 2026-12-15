@@ -34,7 +34,16 @@ const sh = (cmd, args, opts = {}) => {
 };
 // No git hooks in the runner's own git commands: with a relative core.hooksPath they come from the branch, which the
 // leader may change (auto-guard), and the runner holds the GitHub login. The frozen checks and CI cover what hooks check.
-const git = (cwd, ...args) => sh("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd });
+// core.fsmonitor runs a program on status and diff, so it is off too; a changed git config stops the task (gitConfigPrint).
+const git = (cwd, ...args) => sh("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], { cwd });
+
+// The repository's own git config (shared by every worktree) and the worktree's: what the runner's git reads. The
+// leader may not change it (guard); the runner checks it did not before it runs git there with its GitHub login.
+export function gitConfigPrint(cwd) {
+  const read = (...a) => git(cwd, "config", ...a, "--list").out;
+  const pointer = (() => { try { return readFileSync(path.join(cwd, ".git"), "utf8"); } catch { return "dir"; } })();
+  return [read("--local"), read("--worktree"), pointer].join("\n--\n");
+}
 const gh = (cwd, ...args) => sh("gh", args, { cwd });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const readCfg = (root) => readJson(path.join(root, "workflow.config.json"), {});
@@ -549,7 +558,14 @@ class Runner {
         }
       }
     };
+    const config = gitConfigPrint(cwd);
     const r = await runWithLimits({ cwd, prompt, onData, settings: path.join(this.run.frozenDir, "settings.json"), resume: task.sessionId, timeoutMs: 3 * 3600_000, shouldStop: () => this.stopped(), env: { PMX_AUTO_RUN: this.run.id, PMX_AUTO_ROLE: "leader" } }, { shouldStop: () => this.stopped(), log: (e) => this.log({ task: task.id, ...e }) });
+    // The guard keeps the leader from changing git config; if it changed anyway, nothing more runs git here.
+    if (gitConfigPrint(cwd) !== config) {
+      r.configChanged = true;
+      setStop(this.dir, `${task.id}: git config changed during the leader session`);
+      this.log({ task: task.id, event: "stop", reason: "git config changed during the leader session" });
+    }
     task.sessionId = r.sessionId ?? task.sessionId;
     task.waitedMs = (task.waitedMs ?? 0) + r.waitedMs;
     task.cost = (task.cost ?? 0) + (r.cost ?? 0);
@@ -610,6 +626,7 @@ class Runner {
       this.log({ task: task.id, event: "step", step: task.step });
         this.save();
         const r = await this.leader(task, wt, prompt);
+        if (r.configChanged) return this.hold(task, "리더 세션 중에 git 설정이 바뀜 (실행을 멈춤)", task.pr);
         const said = String(r.text ?? "").match(/^SUMMARY:\s*(.+)$/m)?.[1];
         if (said) task.summary = said.trim();
         if (this.stopped()) return this.save();
