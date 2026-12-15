@@ -1,5 +1,6 @@
 # 文档与文件
 <!-- updated: 2026-12-15 -->
+<!-- pmaster:documents -->
 
 语言：[English](documents.md) | [한국어](documents.ko.md) | 中文
 

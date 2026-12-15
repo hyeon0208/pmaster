@@ -78,7 +78,8 @@ export function sameFailureCounts(runs) {
   return counts;
 }
 
-// Keep per feature the newest `keep` runs and the last VERIFIED run; drop the rest, and anything older than 30 days
+// Keep per feature the newest `keep` runs, the newest `keep` other folders and the last VERIFIED run; drop the rest,
+// and anything older than 30 days
 // except that last VERIFIED run. The current run, and folders without a result.json changed in the last 10 minutes
 // (a run still going, screenshots being taken), are never dropped.
 export function prune(root, { keep = KEEP, current, now = Date.now() } = {}) {
@@ -100,7 +101,11 @@ export function prune(root, { keep = KEEP, current, now = Date.now() } = {}) {
       }
     };
     const lastPass = names.findLast((n) => verdict(n) === "VERIFIED");
-    const newest = new Set(names.slice(-keep));
+    // Runs (a readable result.json) and other folders (screenshots, anything else) are counted apart, so other folders
+    // never push runs out (the same-failure count reads the runs back).
+    const runs = names.filter((n) => verdict(n) !== null);
+    const others = names.filter((n) => verdict(n) === null);
+    const newest = new Set([...runs.slice(-keep), ...others.slice(-keep)]);
     for (const n of names) {
       const dir = path.join(base, n);
       if (n === lastPass || dir === current) continue;

@@ -7,7 +7,8 @@
 // Every docs/reference-code/**/<name>.md is a base too, so its <name>.ko.md is compared the same way.
 // docs-guard: docs/topics and docs/adr front matter, docs/INDEX.md up to date, and no CLAUDE.md importing doc bodies
 // (scripts/lib/docs-index.mjs).
-// docs/documents.md (when there is one) names every file under .pmaster/ that the scripts name literally (records-cleanup).
+// docs/documents.md (pmaster's guide, marked <!-- pmaster:documents -->) names every file under .pmaster/ that the
+// scripts name literally (records-cleanup). A project's own docs/documents.md without the mark is not checked.
 // Usage: node scripts/check-docs.mjs [root]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -163,8 +164,9 @@ errors.push(...docErrors(root));
 // "y")) must appear in it. Names built at run time are not seen.
 const guide = path.join(root, "docs", "documents.md");
 const scriptsDir = path.join(root, "scripts");
-if (existsSync(guide) && existsSync(scriptsDir)) {
-  const text = readFileSync(guide, "utf8");
+const guideText = existsSync(guide) ? readFileSync(guide, "utf8") : "";
+if (guideText.includes("<!-- pmaster:documents -->") && existsSync(scriptsDir)) {
+  const text = guideText;
   const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) return e.name === "test" || e.name === "node_modules" ? [] : files(p);

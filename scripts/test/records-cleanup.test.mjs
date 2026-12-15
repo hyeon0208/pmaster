@@ -52,6 +52,24 @@ test("evidence-pruned: a feature keeps its newest runs and its last pass; runs o
   }
 });
 
+test("evidence-pruned: other folders that sort after the runs never push runs out of the same-failure count", () => {
+  const dir = tempProject({ "workflow.config.json": JSON.stringify({ maxSameFailure: 3 }) });
+  try {
+    commit(dir, { "package.json": FAILING });
+    verify(dir);
+    for (let i = 0; i < 6; i++) {
+      const drive = path.join(dir, ".pmaster", "evidence", "_run", `29991231-00000${i}-drive`);
+      write(drive, "screenshots/a.png", "x");
+      utimesSync(drive, daysAgo(1), daysAgo(1));
+    }
+    verify(dir);
+    assert.match(verify(dir).stdout, /STOP same-failure limit: .* failed 3 times/);
+    assert.equal(runsOf(dir).filter((r) => r.endsWith("-drive")).length, 5, "other folders keep their own newest 5");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("same-failure-from-evidence: STOP comes from the evidence, without attempts.json", () => {
   const dir = tempProject({ "workflow.config.json": JSON.stringify({ maxSameFailure: 3 }) });
   try {
@@ -251,13 +269,17 @@ test("documents-guide: docs/documents.md in three languages lists pmaster's file
   // A state file named in scripts but missing from the guide fails check-docs.
   const root = docsProject();
   write(root, "scripts/lib/a.mjs", 'const f = path.join(root, ".pmaster", "state", "red.json");\nconst g = ".pmaster/mistakes.jsonl";\n');
-  write(root, "docs/documents.md", "# Documents\n\n| What | Where |\n|---|---|\n| red record | `.pmaster/state/red.json` |\n| mistakes | `.pmaster/mistakes.jsonl` |\n");
+  write(root, "docs/documents.md", "# Documents\n<!-- pmaster:documents -->\n\n| What | Where |\n|---|---|\n| red record | `.pmaster/state/red.json` |\n| mistakes | `.pmaster/mistakes.jsonl` |\n");
   const ok = checkDocs(root);
   assert.equal(ok.status, 0, ok.stderr);
-  write(root, "docs/documents.md", "# Documents\n\n| What | Where |\n|---|---|\n| mistakes | `.pmaster/mistakes.jsonl` |\n");
+  write(root, "docs/documents.md", "# Documents\n<!-- pmaster:documents -->\n\n| What | Where |\n|---|---|\n| mistakes | `.pmaster/mistakes.jsonl` |\n");
   const r = checkDocs(root);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /red\.json/);
+  // A project's own docs/documents.md (no pmaster mark) is not checked.
+  write(root, "docs/documents.md", "# Our documents\n");
+  const theirs = checkDocs(root);
+  assert.equal(theirs.status, 0, theirs.stderr);
   // New projects get the guide in English and in their docs language.
   const fixture = JSON.parse(readFileSync(path.join(scripts, "test", "fixtures", "pmx-init", "default.answers.json"), "utf8"));
   const ko = planFiles(normalize({ ...fixture, docsLanguage: "ko" }).answers);
