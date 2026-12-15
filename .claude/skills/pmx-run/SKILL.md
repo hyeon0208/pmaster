@@ -51,7 +51,7 @@ Judging, searching and reviewing need only a result: use the Agent tool, not a n
 
 ## Resume
 
-When the person says "이어서 해줘" (or the like), the prompt hook adds a `pmaster resume:` note computed from the records (`scripts/lib/status.mjs`; the person sees the same with `/pmx-status`). Follow it instead of guessing from the files:
+When the person says "이어서 해줘" (or the like), the prompt hook adds a `pmaster resume:` note computed from the records (`scripts/lib/status.mjs`; the person sees the same with `/pmx-status`). The hook knows only a few phrasings: when the person asks to resume in other words and no such note is in context, run `scripts/pmx-status resume` and use its output as the note. Follow it instead of guessing from the files:
 
 1. Uncommitted files listed: show the list to the person first and keep them. No `git stash`, `checkout`, `restore`, `clean` or `reset`.
 2. On `main`, `dev` or the base: say so first and propose switching to the task's feature branch (section 1) before any change.
@@ -99,7 +99,7 @@ When the person says "이어서 해줘" (or the like), the prompt hook adds a `p
 ## 5. Independent verdict
 
 - Call the Agent tool with `subagent_type: judge` and pass: the repository path, the commit SHA (or "the working tree" when `git.autoCommit` is false), and the base ref (`git.mergeInto`). Do not pass your own conclusions or evidence.
-- Right after the verdict, before changing anything else, run `scripts/pmx-status judge-key <feature>` and record `- <date> judge: <VERIFIED|NOT VERIFIED|INCONCLUSIVE> (<that key>)` in progress.md. The key is the HEAD commit, plus a hash of the uncommitted changes when the judge saw a working tree (`git.autoCommit` false); the feature's progress.md is left out of it. `/pmx-status` and resume count a VERIFIED line only while HEAD and the working tree are still what was judged (or only progress.md was committed since).
+- Right after the verdict, before changing anything else, run `scripts/pmx-status judge-key <feature>` and record `- <date> judge: <VERIFIED|NOT VERIFIED|INCONCLUSIVE> (<that key>)` in progress.md. The key (`content:<hash>`) is a hash of every file in the repository as it is now (committed or not, ignored files left out), apart from the feature's progress.md, so it holds both when the judge saw a commit and when it saw the working tree (`git.autoCommit` false), and still holds after exactly that content is committed. `/pmx-status` and resume count a VERIFIED line only while the content is still what was judged.
 - NOT VERIFIED: record each failing signature the judge reports, `scripts/mistakes add --origin judge --class "<signature>" --task <root>#<task id> --root <root>` (the task is already Completed, so name it; a failure verify already recorded for the task is not added twice). Then move the task back to In Progress, fix, and repeat from 3. A judge failure you cannot reproduce is still a failure until you find why.
 - Changed protected paths in the judge's report go into the PR or report as "needs human review".
 

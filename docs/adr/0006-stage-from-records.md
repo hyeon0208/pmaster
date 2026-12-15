@@ -23,13 +23,13 @@ intent는 진행 중 작업의 단계를 AI가 짐작하지 않고 기록에서 
 
 - 단계는 기존 기록(TASKS.md, progress.md의 날짜 기록 줄, red 기록, verify 증거, git)에서 읽기만 해서 계산한다. 단계마다의 근거는 `docs/topics/status-and-resume.md`에 둔다(여기에 다시 적지 않음).
 - 이 작업의 기록이 어디서 시작하는지는 pmx-run 1절이 쓰는 `- <date> task: <id>` 줄로 정한다. 그 줄이 없는 옛 기록만 마지막 승인 줄로 자른다.
-- 판정은 pmx-run 5절이 `- <date> judge: <verdict> (<판정 키>)`로 적는다. 판정 키는 HEAD에, 커밋 안 한 변경이 있으면 그 변경의 해시를 더한 것(`scripts/pmx-status judge-key`)이라 `git.autoCommit` false(작업 트리를 판정)에서도 판정 뒤 바뀐 것을 알아본다.
+- 판정은 pmx-run 5절이 `- <date> judge: <verdict> (content:<해시>)`로 적는다. 해시는 저장소의 모든 파일(그 기능의 progress.md 빼고)의 경로와 blob id로 만든 내용 키(`scripts/pmx-status judge-key`)라, 판정이 커밋을 봤든 작업 트리를 봤든(`git.autoCommit` false) 같고, 그 내용을 그대로 커밋해도 판정이 남으며, 판정 뒤 무엇이든 바뀌면 다시 판정이다.
 - 반영 여부는 base(`origin/<base>` 먼저)의 TASKS.md가 그 작업을 완료로 적었는지로 본다.
 - 날짜로 시작하는 목록 줄만 기록으로 친다(결정 줄이 형식을 인용해도 세지 않음).
 
 ## 이유
 
-판정 키를 HEAD와 작업 트리에 맞춰 보면 옛 커밋이나 판정 뒤 바뀐 작업 트리의 판정을 쓰지 않고, pmx-run 6절이 판정 뒤 progress.md만 커밋하는 흐름은 그대로 반영으로 이어진다. base의 TASKS.md로 반영 여부를 보면 squash 머지 뒤에도 세션마다 "반영 대기"가 뜨지 않는다.
+판정을 내용에 묶으면 옛 내용이나 판정 뒤 바뀐 내용의 판정을 쓰지 않고, 판정 뒤 progress.md만 커밋하는 흐름(pmx-run 6절)과 사람이 land가 출력한 커밋 명령을 돌리는 흐름은 그대로 반영으로 이어진다. base의 TASKS.md로 반영 여부를 보면 squash 머지 뒤에도 세션마다 "반영 대기"가 뜨지 않는다.
 
 ## 바꿀 때 비용
 

@@ -3,6 +3,7 @@ description: Read when changing /pmx-status, the stage computed for a task, the 
 paths:
   - scripts/lib/status.mjs
   - scripts/lib/status-cli.mjs
+  - scripts/lib/status-command.mjs
   - scripts/pmx-status
   - scripts/lib/stage-line.mjs
   - scripts/lib/skills-hook.mjs
@@ -26,7 +27,7 @@ flowchart TD
 
 ## 보여 주는 것
 
-- 진행 중: TASKS.md In Progress에서 작업 번호가 있는 첫 작업(plan gate와 같은 규칙). 없으면 브랜치 이름의 작업 번호가 완료에 있고 base(`origin/<base>` 먼저)의 TASKS.md에서는 아직 완료가 아닌 작업(판정·반영 대기). 그것도 아니고 지금 브랜치 이름에 작업 번호가 없으면(재시작 뒤 main 등) 최근 커밋 순으로 로컬 작업 브랜치(이름에 `T-…`)의 TASKS.md에서 그 작업이 In Progress인 것을 찾아 단계 `브랜치 옮기기`로 보인다(단계는 옮긴 뒤 계산).
+- 진행 중: TASKS.md In Progress에서 작업 번호가 있는 첫 작업(plan gate와 같은 규칙). 없으면 브랜치 이름의 작업 번호가 완료에 있고 base(`origin/<base>` 먼저)의 TASKS.md에서는 아직 완료가 아닌 작업(판정·반영 대기). 그것도 아니고 지금 브랜치 이름에 작업 번호가 없으면(재시작 뒤 main 등) 최근 커밋 순으로 로컬 작업 브랜치(이름에 `T-…`)의 TASKS.md에서 그 작업이 In Progress인 것을 찾아(지금이나 base의 TASKS.md가 완료로 적은 작업, 이미 base에 들어간 브랜치, 자율 작업 실행기의 `auto/` 브랜치는 빼고) 단계 `브랜치 옮기기`로 보인다(단계는 옮긴 뒤 계산).
 - 다음 작업: Planned를 의존 순서로(파일 순서에서 의존이 먼저 나온 첫 작업부터), 끝나지 않은 의존은 `(T-… 뒤)`.
 - 완료: 기능 progress.md의 마지막 날짜로 최신순 5개(`all`이면 전부), 날짜가 같으면 파일 순서, 날짜 없는 항목은 뒤에.
 - 자율 작업: `run.json`의 실행기 pid가 살아 있고 그 파일이 24시간 안에 바뀌었을 때만 맨 위 한 줄.
@@ -41,7 +42,7 @@ flowchart TD
 | 멈춤 | 마지막 verify의 같은 실패 한도, 또는 그 뒤 Stop hook의 `allowed stop` 줄 → 사람에게 물을 것 |
 | 구현 | 마지막 verify가 VERIFIED 전(통과한 기준 수) |
 | 검토·판정 | VERIFIED 뒤 `review: code` 줄이 없으면 검토(pmx-review), 있으면 판정 |
-| 반영 | 마지막 `judge: VERIFIED (<판정 키>)` 줄이 지금과 같음: 키 `<HEAD>+<작업 트리 해시>`면 HEAD와 커밋 안 한 변경(그 기능의 progress.md 빼고)이 그대로, 키가 커밋뿐이면 작업 트리가 깨끗하고 그 커밋이 HEAD이거나 그 뒤로 그 기능의 progress.md만 바뀜. 키는 `scripts/pmx-status judge-key <기능>`이 출력 |
+| 반영 | 마지막 `judge: VERIFIED (content:<해시>)` 줄의 해시가 지금 내용과 같음. 해시는 저장소의 모든 파일(커밋했든 안 했든, 무시 파일 빼고, 그 기능의 progress.md 빼고)의 경로와 blob id로 만들어(`scripts/pmx-status judge-key <기능>`), 판정한 내용을 그대로 커밋해도 같고 하위 프로젝트 밖의 변경도 센다. 커밋 번호만 적힌 판정 줄은 작업 트리가 깨끗하고 그 커밋이 HEAD이거나 그 뒤로 그 기능의 progress.md만 바뀌었을 때 |
 
 기록 줄은 날짜로 시작하는 목록 줄(`- 2026-12-16 review: code …`)만 센다. 결정 줄이 형식을 인용해도 기록이 아니다. 이 작업의 기록은 pmx-run 1절이 쓰는 마지막 `- <date> task: <id>` 줄부터다. 그 줄이 없는 옛 기록은 마지막 승인 줄부터 보고, 모델에게 넘기는 승인 목록은 승인 줄이 하나뿐인 progress.md에서만 전체를 쓴다(아니면 그 뒤만, 기획 단계면 비움: 다시 묻는 쪽으로). verify 실행은 지금 브랜치의 것만 센다.
 
@@ -49,12 +50,13 @@ flowchart TD
 
 ## 이어 하기
 
-입력 전체가 이어 하기 요청일 때만(띄어쓰기·끝 문장부호 무시): `이어서 해줘`, `아까 하던 거 이어서 해줘`, `다시 이어서 하자`, `작업 재개해줘`, `하던 거 계속해`, `resume`, `pick up where we left off` 꼴. `continue`, `계속 설명해 줘`, `계속 진행해`처럼 답을 이어 달라는 말은 건드리지 않는다. 자율 작업 세션(`PMX_AUTO_RUN`)에서는 넣지 않는다(리더가 받는 "Continue the task where you stopped."와 겹치지 않게, 보여 줄 사람이 없음). 그때 stage-line이 단계, pmx-run의 절, progress.md에 이미 기록된 승인(다시 묻지 않음), 커밋 안 한 파일(20개까지, stash·checkout·restore·clean·reset 금지), main·dev·base 위면 작업 브랜치로 옮기자고 먼저 말할 것을 넣는다. 기록의 글은 한 줄로 자르고 제어 문자를 뺀다.
+입력 전체가 이어 하기 요청일 때만(띄어쓰기·끝 문장부호 무시): `이어서 해줘`, `아까 하던 거 이어서 해줘`, `다시 이어서 하자`, `작업 재개해줘`, `하던 거 계속해`, `resume`, `pick up where we left off` 꼴. `continue`, `계속 설명해 줘`, `계속 진행해`처럼 답을 이어 달라는 말은 건드리지 않는다. 자율 작업 세션(`PMX_AUTO_RUN`)에서는 이어 하기 안내도 세션 시작 요약도 넣지 않는다(리더가 받는 "Continue the task where you stopped."와 겹치지 않게, 보여 줄 사람이 없고 작업은 실행기가 정함). hook이 알아듣지 못한 말로 이어 하기를 부탁받으면 pmx-run Resume 절에 따라 모델이 `scripts/pmx-status resume`으로 같은 안내를 얻는다. 안내에는 단계, pmx-run의 절, progress.md에 이미 기록된 승인(다시 묻지 않음), 커밋 안 한 파일(20개까지, stash·checkout·restore·clean·reset 금지), main·dev·base 위면 작업 브랜치로 옮기자고 먼저 말할 것을 넣는다. 기록의 글은 한 줄로 자르고 제어 문자를 뺀다.
 
 ## 알려진 한계
 
 - 실제 Claude Code 창에서 세션을 끊고 다시 여는 시험은 하지 않았다(hook 입력·출력 단위 테스트만). TASKS.md T-016이 사람 확인.
-- 이어 하기 말은 정해진 꼴만 알아듣는다. `please continue`처럼 목록에 없는 말이면 안내가 붙지 않는다(새 세션 시작 요약은 늘 나온다).
+- hook은 이어 하기 말을 정해진 꼴만 알아듣는다. `please continue`처럼 목록에 없는 말이면 hook 안내가 붙지 않고, 모델이 이어 하기로 알아들으면 `scripts/pmx-status resume`을 부른다.
+- 다른 브랜치 찾기는 브랜치 이름과 그 브랜치의 TASKS.md에 기댄다. 진행 중 작업과 브랜치를 기록으로 남기는 설계는 TASKS.md T-017.
 - 테스트는 result.json·red.json을 손으로 만든다. 실제 verify 결과의 필드 이름이 바뀌면 함께 바꿔야 한다(TASKS.md T-017).
 - 이 문서는 pmaster에만 있고 새 프로젝트에는 복사하지 않는다(결정 기록을 가리키므로, 자율 작업 문서와 같음).
 - 하위 프로젝트(`scripts/verify --root`)의 작업은 그 폴더에서 `scripts/pmx-status --root <폴더>`로 본다. 세션 요약은 프로젝트 루트의 TASKS.md만 본다.

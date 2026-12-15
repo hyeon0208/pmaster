@@ -369,10 +369,14 @@ test("judge-worktree: with nothing committed the judge line keys the working tre
   const file = path.join(root, "product", "features", "cart", "progress.md");
   assert.match(status(root), /단계: 검토·판정/);
   const key = status(root, ["judge-key", "cart"]).trim();
-  assert.match(key, /^[0-9a-f]{12}\+[0-9a-f]{12}$/);
+  assert.match(key, /^content:[0-9a-f]{12}$/);
   writeFileSync(file, `${progress}- 2026-12-12 judge: VERIFIED (${key})\n`);
   assert.equal(status(root, ["judge-key", "cart"]).trim(), key, "the judge line itself does not change the key");
   assert.match(status(root), /단계: 반영/);
+  // The person runs the commit commands scripts/land prints: the same content, committed, is still judged.
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", "feat: cart");
+  assert.match(status(root), /단계: 반영/, "committing exactly the judged content keeps the verdict");
   writeFileSync(path.join(root, "app.js"), "v2");
   assert.match(status(root), /단계: 검토·판정/, "the working tree changed after the judge");
   writeFileSync(file, `${progress}- 2026-12-12 judge: VERIFIED (${git(root, "rev-parse", "HEAD").slice(0, 12)})\n`);
@@ -386,4 +390,66 @@ test("cli: --root without a folder prints the usage and exits 2", () => {
     assert.equal(r.status, 2, args.join(" "));
     assert.match(r.stderr, /^usage: scripts\/pmx-status/);
   }
+});
+
+test("stale-branch: a leftover branch of a completed or abandoned task is not the task in progress", () => {
+  const root = repo({ branch: "main" });
+  // feat/T-001-old: T-001 In Progress there, but completed on main (landed by squash).
+  git(root, "switch", "-q", "-c", "feat/T-001-old");
+  writeFileSync(path.join(root, "TASKS.md"), tasksMd({ progress: [cartTask()] }));
+  git(root, "commit", "-q", "-am", "start T-001");
+  // auto/r1/T-002: the autonomous runner's branch, its worktree holds it.
+  git(root, "switch", "-q", "-c", "auto/r1/T-002", "main");
+  writeFileSync(path.join(root, "TASKS.md"), tasksMd({ progress: ["- [ ] T-002 둘째 -> verify: x"] }));
+  git(root, "commit", "-q", "-am", "start T-002");
+  git(root, "switch", "-q", "main");
+  writeFileSync(path.join(root, "TASKS.md"), tasksMd({ done: ["- [x] T-001 장바구니 (#1) -> feature: cart -> verify: x"] }));
+  git(root, "commit", "-q", "-am", "squash of T-001");
+  // feat/T-003-merged: In Progress on a branch whose commit is already in main.
+  git(root, "switch", "-q", "-c", "feat/T-003-merged");
+  writeFileSync(path.join(root, "TASKS.md"), tasksMd({ progress: ["- [ ] T-003 셋째 -> verify: x"], done: ["- [x] T-001 장바구니 (#1) -> feature: cart -> verify: x"] }));
+  git(root, "commit", "-q", "-am", "start T-003");
+  git(root, "switch", "-q", "main");
+  git(root, "merge", "-q", "--ff-only", "feat/T-003-merged");
+  writeFileSync(path.join(root, "TASKS.md"), tasksMd({ done: ["- [x] T-003 셋째 -> verify: x", "- [x] T-001 장바구니 (#1) -> feature: cart -> verify: x"] }));
+  git(root, "commit", "-q", "-am", "T-003 done");
+  const out = status(root);
+  assert.match(out, /진행 중\s+없음/, out);
+  assert.doesNotMatch(out, /단계: /);
+  const home = { HOME: mkdtempSync(path.join(tmpdir(), "resume-list-home-")) };
+  assert.equal(hook(SESSION, root, { hook_event_name: "SessionStart", source: "startup" }, home).stdout.trim(), "");
+  assert.match(prompt(root, "이어서 해줘").stdout, /nothing to resume/);
+  // An open task on its own branch is still found from main.
+  git(root, "switch", "-q", "-c", "feat/T-004-open");
+  writeFileSync(path.join(root, "TASKS.md"), tasksMd({ progress: ["- [ ] T-004 넷째 -> verify: x"] }));
+  git(root, "commit", "-q", "-am", "start T-004");
+  git(root, "switch", "-q", "main");
+  assert.match(status(root), /T-004 넷째\s+단계: 브랜치 옮기기/);
+});
+
+test("autonomous sessions: no session-start summary and no resume note", () => {
+  const root = cart({ progress: APPROVED });
+  const env = { HOME: mkdtempSync(path.join(tmpdir(), "resume-list-home-")), PMX_AUTO_RUN: "r1", PMX_AUTO_ROLE: "leader" };
+  assert.equal(hook(SESSION, root, { hook_event_name: "SessionStart", source: "startup" }, env).stdout.trim(), "");
+  assert.doesNotMatch(hook(STAGE, root, { hook_event_name: "UserPromptSubmit", prompt: "이어서 해줘" }, env).stdout, /pmaster resume:/);
+});
+
+test("resume-cli: scripts/pmx-status resume prints the same note the hook adds", () => {
+  const root = cart({ progress: APPROVED });
+  const fromHook = prompt(root, "이어서 해줘").stdout.split("\n").slice(1).join("\n").trim();
+  assert.match(fromHook, /^pmaster resume:/);
+  assert.equal(status(root, ["resume"]).trim(), fromHook);
+});
+
+test("step-references: every pmx-run place the resume note points to exists in pmx-run", () => {
+  const skill = readFileSync(path.join(scripts, "..", ".claude", "skills", "pmx-run", "SKILL.md"), "utf8");
+  const src = readFileSync(path.join(scripts, "lib", "status.mjs"), "utf8");
+  for (const h of ["## Resume", "## 2. Procedure by type", "**Feature**", "**Every type**", "## 3. Loop until VERIFIED", "## 4. Finish the change", "## 5. Independent verdict", "## 6. Self-correct", "## 7. Land"]) {
+    assert.ok(skill.includes(h), `pmx-run lost "${h}"`);
+  }
+  for (const n of [1, 2, 3, 4]) assert.match(skill, new RegExp(`^## Resume[\\s\\S]*?^${n}\\. `, "m"), `Resume rule ${n}`);
+  assert.match(skill, /\*\*Feature\*\*\n1\. [\s\S]*?\n2\. [\s\S]*?\n3\. [\s\S]*?\n4\. /, "Feature steps 1-4");
+  for (const ref of src.matchAll(/pmx-run (?:section|sections) ([0-9])/g)) assert.match(skill, new RegExp(`^## ${ref[1]}\\. `, "m"), ref[0]);
+  assert.match(skill, /scripts\/pmx-status judge-key/);
+  assert.match(skill, /scripts\/pmx-status resume/);
 });

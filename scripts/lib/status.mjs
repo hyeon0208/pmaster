@@ -125,41 +125,56 @@ const lines = (text, re) => [...text.matchAll(re)].map((m) => {
   return clip(text.slice(m.index, end < 0 ? undefined : end).replace(/^\s*-\s*/, ""));
 });
 
-// The working tree apart from the feature's progress.md (where the judge line itself goes): null when clean, else a
-// short hash of the changes and untracked files. With git.autoCommit false the judge looks at this working tree.
-export function worktreeKey(root, slug) {
-  const skip = `:(exclude)product/features/${slug}/progress.md`;
-  const diff = gitRaw(root, ["diff", "HEAD", "--binary", "--no-ext-diff", "--", ".", skip], "buffer");
-  const others = gitRaw(root, ["ls-files", "-z", "--others", "--exclude-standard", "--", ".", skip]);
-  if (diff === null || others === null) return "unknown";
-  const files = others.split("\0").filter(Boolean).sort();
-  if (!diff.length && !files.length) return null;
-  const h = createHash("sha256").update(diff);
-  for (const f of files) h.update(`\0${f}\0`).update(read(path.join(root, f)) ?? "");
+// The content of the whole repository's working tree (tracked and untracked files, not ignored ones), apart from the
+// feature's progress.md (where the judge line itself goes): a hash of every path with its blob id. It is the same
+// before and after committing exactly that content, and covers files outside a --root sub-project too.
+export function contentKey(root, slug) {
+  const top = gitOut(root, ["rev-parse", "--show-toplevel"]);
+  if (!top) return null;
+  const own = `${gitOut(root, ["rev-parse", "--show-prefix"]) ?? ""}product/features/${slug}/progress.md`;
+  const list = gitRaw(top, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
+  if (list === null) return null;
+  const files = [...new Set(list.split("\0").filter(Boolean))].filter((f) => {
+    if (f === own) return false;
+    try {
+      return statSync(path.join(top, f)).isFile(); // deleted files and submodule folders have no blob here
+    } catch {
+      return false;
+    }
+  }).sort();
+  const r = spawnSync("git", ["--no-optional-locks", "hash-object", "--stdin-paths"], { cwd: top, input: files.join("\n"), encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  if (r.status !== 0) return null;
+  const blobs = r.stdout.trim().split("\n");
+  const h = createHash("sha256");
+  files.forEach((f, n) => h.update(`${f}\0${blobs[n] ?? ""}\n`));
   return h.digest("hex").slice(0, 12);
 }
-// What pmx-run 5 records after the judge: "<HEAD 12>" for a clean tree, "<HEAD 12>+<worktree key>" otherwise.
+// What pmx-run 5 records after the judge: "content:<12 hex>" (contentKey), whether the judge saw a commit or a working
+// tree (git.autoCommit false).
 export function judgeKey(root, slug) {
-  const head = gitOut(root, ["rev-parse", "HEAD"]);
-  if (!head) return null;
-  const tree = worktreeKey(root, slug);
-  return `${head.slice(0, 12)}${tree ? `+${tree}` : ""}`;
+  const key = contentKey(root, slug);
+  return key ? `content:${key}` : null;
+}
+// Uncommitted changes in the whole repository, apart from the feature's progress.md.
+function dirty(root, slug) {
+  const top = gitOut(root, ["rev-parse", "--show-toplevel"]);
+  const own = `${gitOut(root, ["rev-parse", "--show-prefix"]) ?? ""}product/features/${slug}/progress.md`;
+  return top ? uncommitted(top).some((f) => f !== own) : true;
 }
 
-// The judge line pmx-run 5 writes: "- <date> judge: VERIFIED (<judge key>)". Only the last verdict counts, and only
-// VERIFIED on exactly what is there now: the same HEAD and working-tree key; or, for a clean tree, a commit that is HEAD
-// or an ancestor of HEAD with nothing but the feature's progress.md changed since (pmx-run 6 commits progress.md).
-const JUDGE = rec(String.raw`judge: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)(?: \(([0-9a-f]{7,40})(?:\+([0-9a-f]{12}))?\))?`, "gm");
+// The judge line pmx-run 5 writes: "- <date> judge: VERIFIED (content:<key>)". Only the last verdict counts, and only
+// VERIFIED on the content that is there now. A line with a commit instead of a content key counts for a clean tree when
+// the commit is HEAD, or an ancestor of HEAD with nothing but the feature's progress.md changed since.
+const JUDGE = rec(String.raw`judge: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)(?: \((?:content:([0-9a-f]{12})|([0-9a-f]{7,40}))\))?`, "gm");
 function judged(root, slug, progress, head) {
   const last = [...progress.matchAll(JUDGE)].at(-1);
-  if (!last || last[1] !== "VERIFIED" || !last[2] || !head) return false;
-  const tree = worktreeKey(root, slug);
-  if (last[3]) return head.startsWith(last[2]) && tree === last[3];
-  if (tree !== null) return false;
-  if (head.startsWith(last[2])) return true;
-  if (gitOut(root, ["merge-base", "--is-ancestor", last[2], "HEAD"]) === null) return false;
+  if (!last || last[1] !== "VERIFIED") return false;
+  if (last[2]) return contentKey(root, slug) === last[2];
+  if (!last[3] || !head || dirty(root, slug)) return false;
+  if (head.startsWith(last[3])) return true;
+  if (gitOut(root, ["merge-base", "--is-ancestor", last[3], "HEAD"]) === null) return false;
   // Paths of the whole repository (a --root sub-project's own prefix is added), so a change outside it also counts.
-  const changed = gitOut(root, ["diff", "--name-only", last[2], "HEAD"]);
+  const changed = gitOut(root, ["diff", "--name-only", last[3], "HEAD"]);
   const own = `${gitOut(root, ["rev-parse", "--show-prefix"]) ?? ""}product/features/${slug}/progress.md`;
   return changed !== null && changed.split("\n").filter(Boolean).every((f) => f === own);
 }
@@ -250,7 +265,7 @@ export function activeTask(root, { light = false, tasks = parseTasks(root) } = {
   const branch = gitOut(root, ["branch", "--show-current"]);
   const id = branch?.match(/\bT-\d+\b/)?.[0];
   const task = id && tasks.completed.find((t) => t.id === id);
-  if (!task) return id ? null : elsewhere(root);
+  if (!task) return id ? null : elsewhere(root, tasks);
   // Pull requests are squash-merged, so the branch stays ahead of the base after landing; the base's own TASKS.md
   // listing the task as completed means it landed.
   const ref = baseRef(root);
@@ -263,12 +278,19 @@ export function activeTask(root, { light = false, tasks = parseTasks(root) } = {
 }
 
 // Not on a task branch (main after a restart, say): a local task branch whose own TASKS.md has its task In Progress,
-// the most recently committed first. Its stage is computed only after switching to it.
-function elsewhere(root) {
+// the most recently committed first. Its stage is computed only after switching to it. Left out: a task the current or
+// the base's TASKS.md lists as completed, a branch already contained in the base (a leftover of landed or abandoned
+// work), and the autonomous runner's `auto/` branches (its worktrees hold them; a person does not resume there).
+function elsewhere(root, tasks) {
+  const ref = baseRef(root);
+  const done = new Set(tasks.completed.map((t) => t.id).filter(Boolean));
+  const baseTasks = ref ? gitOut(root, ["show", `${ref}:./TASKS.md`]) : null;
+  if (baseTasks !== null) for (const t of parseTasksText(baseTasks).completed) if (t.id) done.add(t.id);
   const branches = (gitOut(root, ["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads"]) ?? "")
-    .split("\n").filter((b) => /\bT-\d+\b/.test(b)).slice(0, 30);
+    .split("\n").filter((b) => /\bT-\d+\b/.test(b) && !b.startsWith("auto/") && !done.has(b.match(/\bT-\d+\b/)[0])).slice(0, 30);
   for (const b of branches) {
     const id = b.match(/\bT-\d+\b/)[0];
+    if (ref && gitOut(root, ["merge-base", "--is-ancestor", b, ref]) !== null) continue;
     const text = gitOut(root, ["show", `${b}:./TASKS.md`]);
     const task = text !== null && parseTasksText(text).inProgress.find((t) => t.id === id);
     if (task) return { task, completed: false, branch: b };
@@ -383,6 +405,7 @@ export function statusText(root, { all = false, env = process.env } = {}) {
 
 // Session start: the active task in at most 4 lines, or null.
 export function sessionSummary(root, env = process.env) {
+  if (env.PMX_AUTO_RUN) return null; // an autonomous run's sessions have no person and get their task from the runner
   const active = activeTask(root);
   const auto = autoLine(root, env);
   if (!active) return auto;
