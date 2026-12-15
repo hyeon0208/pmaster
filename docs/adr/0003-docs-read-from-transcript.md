@@ -4,7 +4,7 @@ description: Read when you wonder why the docs guard reads the Claude Code trans
 # 0003 문서를 읽었는지는 세션 대화 기록으로 판단한다
 
 - 날짜: 2026-12-15
-- Status: accepted by 자율 작업 (not reviewed by a person)
+- Status: proposed by 자율 작업 — 사람 확인 대기(TASKS.md T-012). 결정 1(대화 기록)은 사람이 확인했고, 기록을 못 읽거나 형식을 알아볼 수 없을 때 막지 않는 부분은 자율 작업이 정함
 - 기능: `product/features/records-cleanup/` (intent 되돌리기 어려운 결정 1, 사용자 확인 2026-12-14)
 
 ## 맥락

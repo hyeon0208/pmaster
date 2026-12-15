@@ -60,7 +60,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 
 | 무엇 | 어디 | 누가 쓰나 | 언제 읽나 | Git | 언제 지워지나 |
 |---|---|---|---|---|---|
-| 검사 증거(verify 실행마다 결과, 로그, `verify.pid`) | `.pmaster/evidence/<feature>/<run>/` | `scripts/verify`(에이전트가 `.pmaster/evidence`, 기능 폴더, 실행 폴더에 쓰기·복사·링크·풀기·지우기를 하면 guard가 막음) | 사람, `scripts/land`, 같은 실패 횟수를 세는 verify | 아니오 | verify할 때마다 기능별로 최근 5개(`maxSameFailure` 이상)와 마지막 통과만 남기고, 30일 지난 실행은 그 마지막 통과를 빼고 지움 |
+| 검사 증거(verify 실행마다 결과, 로그, `verify.pid`) | `.pmaster/evidence/<feature>/<run>/` | `scripts/verify`(에이전트가 `.pmaster/evidence`, 기능 폴더, 실행 폴더에 쓰기·복사·링크·풀기·지우기를 하면 링크를 거쳐도 guard가 막음. 다른 guard 규칙처럼 `node -e`처럼 스스로 파일을 쓰는 스크립트는 막지 못하는 첫 번째 층) | 사람, `scripts/land`, 같은 실패 횟수를 세는 verify | 아니오 | verify할 때마다 기능별로 최근 5개(`maxSameFailure` 이상)와 마지막 통과만 남기고, 30일 지난 실행은 그 마지막 통과를 빼고 지움. 끝난 실행은 바로 개수에 들고, 결과가 없는 폴더(아직 도는 verify, 찍는 중인 화면 사진)만 10분 동안 남김 |
 | 화면 사진과 API 호출 | `.pmaster/evidence/<feature>/<time>-drive/` | AI(`verify`, `design-sync` 스킬) | 사람 | 아니오 | 위 실행과 같이 정리 |
 | 실수 기록 | `.pmaster/mistakes.jsonl` | `scripts/verify`, `scripts/mistakes` | `pmx-correct`(`scripts/mistakes due`) | 아니오 | 해결됨·이미 막힘 줄은 해결한 지 90일 뒤, 나머지는 남김 |
 | 바로잡기 패치 | `.pmaster/corrections/<id>/` | `pmx-correct` | 패치를 적용하는 사람 | 아니오 | 손으로 |

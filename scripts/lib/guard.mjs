@@ -10,13 +10,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoKey } from "./auto/state.mjs";
 import { gitConfig } from "./git-config.mjs";
+import { EVIDENCE_PROTECTED as EVIDENCE_RUN } from "./verify/evidence.mjs";
 
 // Protected paths, relative to the project root, matched in lower case (APFS is case-insensitive by default).
 // Patterns with (^|\/) also match inside sub-projects such as examples/example-domain/.
-// verify's evidence (records-cleanup): the same-failure count is read back from the run folders, so the agent may not
-// write, copy, link or unpack anything into .pmaster/evidence, its feature folders or a run folder. Only the
-// <time>-drive folders the verify and design-sync skills fill with screenshots and API calls stay writable.
-const EVIDENCE_RUN = /(^|\/)\.pmaster\/evidence(\/[^/]+)?\/?$|(^|\/)\.pmaster\/evidence\/[^/]+\/(?![^/]*-drive(\/|$))[^/]+(\/|$)/;
 export const PROTECTED = [
   /(^|\/)\.claude(\/|$)/,
   /(^|\/)\.githooks(\/|$)/,
@@ -162,9 +159,12 @@ export function isProtected(word, ctx) {
   const real = realish(abs);
   const other = ctx.others && !inside(realish(ctx.root), real) && otherOf(ctx, real);
   if (other) return isProtectedRel(path.relative(other, real));
-  if (!isProtectedRel(rel)) return false;
+  // A path that goes through a symlink into a protected place is that place (a link to .pmaster/state or into
+  // .pmaster/evidence, made where writing is allowed, does not open it).
+  const realRel = relIn(realish(ctx.root), real);
+  if (!isProtectedRel(rel) && !(realRel !== null && isProtectedRel(realRel))) return false;
   // The grant covers only paths that stay inside the worktree once resolved, judged by their resolved place.
-  const realRel = ctx.grant ? relIn(realish(ctx.root), real) : null;
+  if (!ctx.grant) return true;
   return realRel === null || !(autoAllowed(rel, ctx) && autoAllowed(realRel, ctx));
 }
 
@@ -184,6 +184,8 @@ export function holdsProtected(word, ctx) {
   const tracked = spawnSync("git", ["ls-files", "-z", "--", rel || "."], { cwd: ctx.root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (tracked.status === 0 && tracked.stdout.split("\0").some((f) => f && isProtectedRel(f) && !autoAllowed(f, ctx))) return true;
   const state = spawnSync("find", [abs, "-name", "node_modules", "-prune", "-o", "(", "-type", "d", "-path", "*/.pmaster/state", ")", "-print", "-quit",
+    // A run's result.json sits at exactly .pmaster/evidence/<feature>/<run>/ (evidence.mjs newRunDir); deeper ones are
+    // screenshots or API calls in a drive folder.
     "-o", "(", "-path", "*/.pmaster/evidence/*/*/result.json", "!", "-path", "*/.pmaster/evidence/*/*/*/result.json", ")", "-print", "-quit"], { encoding: "utf8" });
   return Boolean(state.stdout?.trim());
 }

@@ -63,7 +63,7 @@ Every document and file pmaster makes and uses, with who writes it, when it is r
 | Approved criteria | an item on the base was changed or removed |
 | Test count | a test file has fewer tests or more skips than at the base |
 
-Results and logs go to `.pmaster/evidence/<feature>/<run>/`; each feature keeps its newest 5 runs and its last pass, and runs older than 30 days are deleted. `scripts/audit-run` separately looks for assertions removed from tests, empty checks such as `expect(1).toBe(1)`, and changed protected paths. CI runs both again on every pull request.
+Results and logs go to `.pmaster/evidence/<feature>/<run>/`; each feature keeps its newest runs (5, or `maxSameFailure` if larger) and its last pass, and runs older than 30 days are deleted. `scripts/audit-run` separately looks for assertions removed from tests, empty checks such as `expect(1).toBe(1)`, and changed protected paths. CI runs both again on every pull request.
 
 The Stop hook blocks the agent from stopping while verify fails, up to `maxIterations` times. When the same failure repeats `maxSameFailure` times in a row (counted from the results of earlier runs), the agent stops and records its attempts in `progress.md`.
 

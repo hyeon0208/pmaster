@@ -402,13 +402,20 @@ test("review 3: CLAUDE.md @ lines fail only for docs/, PLAN.md and product/ in a
   assert.equal(checkDocs(on).status, 1, "@PRODUCT.md from product/ is product/PRODUCT.md");
 });
 
+// Each read is a separate process appending its Read result to the same transcript at the same time (as parallel tool
+// results do), with the PostToolUse hook run alongside.
 const readAsync = (root, rel, sid) => new Promise((resolve) => {
   const text = readFileSync(path.join(root, rel), "utf8");
   const total = text.split("\n").length;
-  record(root, { type: "user", toolUseResult: { type: "text", file: { filePath: path.join(root, rel), content: text, startLine: 1, numLines: total, totalLines: total } } }, { sid });
+  const entry = JSON.stringify({ isSidechain: false, type: "user", toolUseResult: { type: "text", file: { filePath: path.join(root, rel), content: text, startLine: 1, numLines: total, totalLines: total } } });
+  const t = transcript(root, sid);
+  mkdirSync(path.dirname(t), { recursive: true });
+  let left = 2;
+  const done = () => --left === 0 && resolve();
+  spawn(process.execPath, ["-e", "require('fs').appendFileSync(process.argv[1], process.argv[2] + '\\n')", t, entry]).on("close", done);
   const p = spawn(process.execPath, [HOOK], { env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
-  p.on("close", resolve);
-  p.stdin.end(JSON.stringify({ cwd: root, session_id: sid, hook_event_name: "PostToolUse", tool_name: "Read", tool_input: { file_path: path.join(root, rel) },
+  p.on("close", done);
+  p.stdin.end(JSON.stringify({ cwd: root, session_id: sid, transcript_path: t, hook_event_name: "PostToolUse", tool_name: "Read", tool_input: { file_path: path.join(root, rel) },
     tool_response: { type: "text", file: { filePath: path.join(root, rel), content: text, startLine: 1, numLines: total, totalLines: total } } }));
 });
 

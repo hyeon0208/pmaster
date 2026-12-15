@@ -10,7 +10,23 @@ export const KEEP = 5; // newest runs kept per feature (at least maxSameFailure,
 export const MAX_AGE_DAYS = 30;
 const FRESH_MS = 10 * 60 * 1000; // a folder changed this recently may belong to a run still going
 
+// The guard's protected evidence (scripts/lib/guard.mjs): the same-failure count is read back from the run folders, so
+// the agent may not write, copy, link or unpack anything into .pmaster/evidence, its feature folders or a run folder.
+// Only the <time>-drive folders the verify and design-sync skills fill with screenshots and API calls stay writable.
+export const EVIDENCE_PROTECTED = /(^|\/)\.pmaster\/evidence(\/[^/]+)?\/?$|(^|\/)\.pmaster\/evidence\/[^/]+\/(?![^/]*-drive(\/|$))[^/]+(\/|$)/;
 export const RUN_NAME = /^\d{8}-\d{6}-\d{3}-[0-9a-f]{4}$/;
+const SKEW_MS = 60 * 1000;
+// The time in a run folder's name (UTC, as newRunDir writes it), or NaN.
+const nameTime = (n) => {
+  const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-(\d{3})-/.exec(n);
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], +m[7]) : NaN;
+};
+// A run verify itself wrote: its name is not in the future and matches the startedAt inside (a folder dated ahead would
+// otherwise sort after every real run and end every same-failure streak for good).
+export const genuine = (n, r, now = Date.now()) => {
+  const t = nameTime(n);
+  return RUN_NAME.test(n) && t <= now + SKEW_MS && Math.abs(Date.parse(r?.startedAt) - t) <= SKEW_MS;
+};
 export const evidenceDir = (root, feature) => path.join(root, ".pmaster", "evidence", feature);
 
 // A new run folder: YYYYMMDD-HHMMSS-mmm-<4 hex>. Name order is time order; made without recursive, so a clash retries.
@@ -44,7 +60,7 @@ export function priorRuns(root, feature, current) {
     try {
       if (!lstatSync(path.join(base, n)).isDirectory() || !lstatSync(path.join(base, n, "result.json")).isFile()) return [];
       const r = JSON.parse(readFileSync(path.join(base, n, "result.json"), "utf8"));
-      return r && typeof r === "object" && typeof r.verdict === "string" ? [r] : [];
+      return r && typeof r === "object" && typeof r.verdict === "string" && genuine(n, r) ? [r] : [];
     } catch {
       return [];
     }
@@ -101,7 +117,8 @@ export function prune(root, { keep = KEEP, current, now = Date.now() } = {}) {
     const verdict = (n) => {
       if (!RUN_NAME.test(n)) return null;
       try {
-        return JSON.parse(readFileSync(path.join(base, n, "result.json"), "utf8")).verdict ?? null;
+        const r = JSON.parse(readFileSync(path.join(base, n, "result.json"), "utf8"));
+        return genuine(n, r, now) ? (r.verdict ?? null) : null;
       } catch {
         return null;
       }

@@ -5,7 +5,7 @@
 // - After that: allow, and record the stop and its cause in the feature's progress.md (escape hatch).
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
-import { writeAtomic } from "./state-file.mjs";
+import { updateJson } from "./state-file.mjs";
 import os from "node:os";
 import path from "node:path";
 import { featureState } from "./task-state.mjs";
@@ -55,42 +55,41 @@ if (feature && featureState(path.join(root, sub), feature).waiting) process.exit
 const stateDir = path.join(root, ".pmaster", "state");
 const stateFile = path.join(stateDir, "stop-hook.json");
 mkdirSync(stateDir, { recursive: true });
-let state = { session: null, blocks: 0 };
-try {
-  state = JSON.parse(readFileSync(stateFile, "utf8"));
-} catch {
-  // First run.
-}
-// A stop that was not caused by this hook, or a new session, starts the count again.
-if (!input.stop_hook_active || state.session !== input.session_id) state = { session: input.session_id ?? null, blocks: 0 };
+const session = input.session_id ?? null;
 
 // --root is relative to root (the cwd below): a frozen copy's verify would otherwise judge its own folder.
 const args = [path.join(import.meta.dirname, "..", "verify"), "--root", sub || ".", ...(feature ? ["--feature", feature] : [])];
 const r = spawnSync("bash", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 const report = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
 const verdict = report.match(/^verify: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)/m)?.[1] ?? `exit ${r.status}`;
+const reset = () => updateJson(stateFile, () => ({ session, blocks: 0 }));
 
 if (r.status === 0) {
-  writeAtomic(stateFile, JSON.stringify({ session: state.session, blocks: 0 }));
+  reset();
   process.exit(0);
 }
 
 // verify reached the same-failure limit: blocking again would only repeat the failure. Let the agent stop and report.
 if (/^\s+STOP same-failure limit/m.test(report)) {
-  writeAtomic(stateFile, JSON.stringify({ session: state.session, blocks: 0 }));
+  reset();
   process.exit(0);
 }
 
-if (state.blocks < max) {
-  state.blocks += 1;
-  writeAtomic(stateFile, JSON.stringify(state));
-  const reason = `scripts/verify: ${verdict} (stop blocked ${state.blocks}/${max}). Fix the failures below, then finish.\n${report.slice(-3000)}`;
+// The count is read and written under the file's lock (after verify, which takes long), so two Stop hooks at once lose
+// no block. A stop that was not caused by this hook, or a new session, starts the count again.
+let blocks = null;
+updateJson(stateFile, (cur) => {
+  const n = input.stop_hook_active && cur?.session === session ? (cur.blocks ?? 0) : 0;
+  if (n < max) blocks = n + 1;
+  return { session, blocks: blocks ?? 0 };
+});
+if (blocks !== null) {
+  const reason = `scripts/verify: ${verdict} (stop blocked ${blocks}/${max}). Fix the failures below, then finish.\n${report.slice(-3000)}`;
   process.stdout.write(JSON.stringify({ decision: "block", reason }));
   process.exit(0);
 }
 
-// Escape hatch: allow the stop and leave a record for the human.
-writeAtomic(stateFile, JSON.stringify({ session: state.session, blocks: 0 }));
+// Escape hatch: allow the stop and leave a record for the human (the count was set back to 0 above).
 const causes = [...report.matchAll(/^\s+(?:fail|inconclusive|flaky)\s+(\S+ \S+?):?\s/gm)].map((m) => m[1]).join(", ") || verdict;
 const line = `- ${new Date().toISOString().slice(0, 16).replace("T", " ")} stop-hook: allowed stop after ${max} blocks, verdict ${verdict}, cause: ${causes} (human intervention needed)\n`;
 const progress = feature ? path.join(root, sub, "product", "features", feature, "progress.md") : null;

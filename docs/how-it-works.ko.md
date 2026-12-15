@@ -63,7 +63,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일(누가 쓰나, 언제 읽나
 | 승인된 기준 | 기준 브랜치에 있던 항목이 바뀌거나 지워짐 |
 | 테스트 수 | 테스트 파일의 테스트가 기준보다 적거나 건너뛰기가 많음 |
 
-결과와 로그는 `.pmaster/evidence/<feature>/<run>/`에 남는다. 기능마다 최근 5개와 마지막 통과만 남고, 30일 지난 실행은 지워진다. `scripts/audit-run`은 따로 테스트에서 지워진 단언, `expect(1).toBe(1)` 같은 빈 검사, 바뀐 보호 경로를 찾는다. CI는 pull request마다 둘을 다시 돌린다.
+결과와 로그는 `.pmaster/evidence/<feature>/<run>/`에 남는다. 기능마다 최근 실행(5개, `maxSameFailure`가 더 크면 그만큼)과 마지막 통과만 남고, 30일 지난 실행은 지워진다. `scripts/audit-run`은 따로 테스트에서 지워진 단언, `expect(1).toBe(1)` 같은 빈 검사, 바뀐 보호 경로를 찾는다. CI는 pull request마다 둘을 다시 돌린다.
 
 Stop hook은 verify가 실패하는 동안 agent가 멈추지 못하게 `maxIterations`번까지 막는다. 같은 실패가 `maxSameFailure`번 연달아 나오면(앞선 실행의 결과로 셈) agent는 멈추고 시도한 것을 `progress.md`에 적는다.
 

@@ -84,6 +84,31 @@ test("evidence-pruned: a run whose verify is still going is kept even after 10 m
   }
 });
 
+test("evidence-pruned: each rule on its own: an old real run among the newest goes, a fresh folder outside the newest stays", () => {
+  const dir = tempProject();
+  try {
+    verify(dir);
+    const base = path.join(dir, ".pmaster", "evidence", "_run");
+    const old = path.join(base, "20000101-000000-000-aaaa"); // a real run name and result, among the newest 5 runs
+    write(old, "result.json", JSON.stringify({ verdict: "NOT VERIFIED", startedAt: "2000-01-01T00:00:00.000Z", signatures: [] }));
+    utimesSync(old, daysAgo(31), daysAgo(31));
+    const fresh = path.join(base, "19990101-000000-drive"); // sorts before 6 other folders, so only the 10-minute rule keeps it
+    write(fresh, "screenshots/a.png", "x");
+    for (let i = 0; i < 6; i++) {
+      const d = path.join(base, `20990101-00000${i}-drive`);
+      write(d, "screenshots/a.png", "x");
+      utimesSync(d, daysAgo(1), daysAgo(1));
+    }
+    verify(dir);
+    assert.ok(!existsSync(old), "a real run older than 30 days goes even among the newest 5");
+    assert.ok(existsSync(fresh), "a folder changed in the last 10 minutes stays outside the newest 5");
+    assert.ok(!existsSync(path.join(base, "20990101-000000-drive")), "other folders beyond the newest 5 go");
+    assert.equal(runsOf(dir).filter((r) => /^2099.*-drive$/.test(r)).length, 5);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("same-failure-from-evidence: STOP comes from the evidence, without attempts.json", () => {
   const dir = tempProject({ "workflow.config.json": JSON.stringify({ maxSameFailure: 3 }) });
   try {
@@ -132,6 +157,20 @@ const verifyAsync = (dir) => new Promise((resolve) => {
   let out = "";
   p.stdout.on("data", (d) => (out += d));
   p.on("close", (code) => resolve({ code, out }));
+});
+
+test("same-failure-from-evidence: a real run folder dated in the future does not end the run of failures", () => {
+  const dir = tempProject({ "workflow.config.json": JSON.stringify({ maxSameFailure: 3 }) });
+  try {
+    commit(dir, { "package.json": FAILING });
+    verify(dir);
+    write(path.join(dir, ".pmaster", "evidence", "_run", "29991231-235959-999-abcd"), "result.json",
+      JSON.stringify({ verdict: "VERIFIED", startedAt: "2999-12-31T23:59:59.999Z", signatures: [], acceptance: [] }));
+    verify(dir);
+    assert.match(verify(dir).stdout, /STOP same-failure limit: .* failed 3 times/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("concurrent-verify: two verify runs at once keep separate evidence and lose no count", async () => {
@@ -254,9 +293,16 @@ test("docs-read-transcript: partial reads, the agent's own MultiEdit, progress.m
   append(transcriptOf(root), { type: "user", isSidechain: false, toolUseResult: { filePath: log, oldString: "- line 29\n", newString: "- line 29\n- new line\n", replaceAll: false, originalFile: null, structuredPatch: [] } });
   assert.equal(editCode(root).status, 0, "a tail read of progress.md stays read after the agent's own append");
   // A Read whose result the guard cannot understand (a changed transcript format) is warned about, not blocked.
+  // A Read with no result yet (sent in the same response as the edit) or an error result stays unread.
   const other = docsProject();
-  append(transcriptOf(other), { type: "assistant", isSidechain: false, message: { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "Read", input: { file_path: path.join(other, doc) } }] } });
-  append(transcriptOf(other), { type: "user", isSidechain: false, toolUseResult: { type: "text", document: { path: path.join(other, doc), text: "?" } } });
+  const call = (id) => ({ type: "assistant", isSidechain: false, message: { role: "assistant", content: [{ type: "tool_use", id, name: "Read", input: { file_path: path.join(other, doc) } }] } });
+  const answer = (id, toolUseResult, isError) => ({ type: "user", isSidechain: false, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "…", ...(isError ? { is_error: true } : {}) }] }, toolUseResult });
+  append(transcriptOf(other), call("t0"));
+  assert.equal(editCode(other).status, 2, "a Read with no result yet does not count");
+  append(transcriptOf(other), answer("t0", "Error: File content (36126 tokens) exceeds maximum allowed tokens (25000).", true));
+  assert.equal(editCode(other).status, 2, "a Read that failed does not count");
+  append(transcriptOf(other), call("t1"));
+  append(transcriptOf(other), answer("t1", { type: "text", document: { path: path.join(other, doc), text: "?" } }));
   const drift = editCode(other);
   assert.equal(drift.status, 0, drift.stderr);
   assert.match(JSON.parse(drift.stdout).hookSpecificOutput.additionalContext, /could not be understood/);
@@ -342,6 +388,24 @@ test("evidence-guarded: no new run folder can be copied, linked, moved or unpack
   ]) assert.ok(checkBash(c, ctx), c);
   assert.ok(decide({ tool_name: "Write", tool_input: { file_path: path.join(root, ".pmaster/evidence/f/zz/result.json"), content: "{}" } }, ctx), "Write a new run");
   for (const c of [`mkdir -p ${drive}/screenshots`, `cp shot.png ${drive}/screenshots/`, `curl -s x > ${drive}/api/a.json`, `rm -r ${drive}`, "ls .pmaster/evidence/f"]) assert.equal(checkBash(c, ctx), null, c);
+});
+
+test("evidence-guarded: a symlink does not open a protected place (through a drive folder, from elsewhere, or to .pmaster/state)", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "records-guard-"));
+  spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m init"], { cwd: root });
+  const run = ".pmaster/evidence/f/20261215-000000-000-abcd";
+  const drive = ".pmaster/evidence/f/20261215-000100-drive";
+  write(root, `${run}/result.json`, "{}\n");
+  mkdirSync(path.join(root, drive), { recursive: true });
+  mkdirSync(path.join(root, ".pmaster/state"), { recursive: true });
+  symlinkSync("..", path.join(root, drive, "up"));
+  symlinkSync(".pmaster/evidence/f", path.join(root, "ev"));
+  symlinkSync(".pmaster/state", path.join(root, "st"));
+  const ctx = { root, cwd: root, cfg: {} };
+  for (const c of [`cp -r /tmp/fake ${drive}/up/29991231-235959-999-abcd`, `echo '{}' > ${drive}/up/20261215-000000-000-abcd/result.json`,
+    "cp -r /tmp/fake ev/29991231-235959-999-abcd", "echo '{}' > st/attempts.json"]) assert.ok(checkBash(c, ctx), c);
+  assert.ok(decide({ tool_name: "Write", tool_input: { file_path: path.join(root, drive, "up/29991231-235959-999-abcd/result.json"), content: "{}" } }, ctx), "Write through the link");
+  assert.equal(checkBash(`cp shot.png ${drive}/screenshots.png`, ctx), null, "the drive folder itself stays writable");
 });
 
 test("documents-guide: docs/documents.md in three languages lists pmaster's files and check-docs keeps it complete", () => {

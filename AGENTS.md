@@ -37,7 +37,7 @@ Before implementing, read `docs/reference-code/<area>/<stack>/**/[CONTEXT]_guide
 | Rule | Enforced by | Where |
 |---|---|---|
 | Do not commit secrets | gitleaks: pre-commit and pre-push git hooks and CI | `scripts/check-secrets`, `.githooks/`, `.github/workflows/ci.yml` |
-| Read a doc's whole file in the session before changing a file it requires (topic `paths`, the feature in progress, `PLAN.md`, `product/PRODUCT.md`); read it again after it changes or the conversation is compacted | PreToolUse/PostToolUse/SessionStart docs guard | `scripts/lib/docs-guard.mjs`, `.claude/settings.json` |
+| Read a doc's whole file in the session before changing a file it requires (topic `paths`, the feature in progress, `PLAN.md`, `product/PRODUCT.md`); read it again after it changes or the conversation is compacted | PreToolUse/PostToolUse/SessionStart docs guard, judged from the session transcript; it lets the change through with a warning when the transcript cannot be read or a Read result's format is not understood (pending a person, `docs/adr/0003`) | `scripts/lib/docs-guard.mjs`, `.claude/settings.json` |
 | `docs/INDEX.md` matches the topics and decision records; their front matter has `description` ("Read when …") and topics have `paths` that match files; no `CLAUDE.md` imports a doc body | `npm run check:docs` | `scripts/lib/docs-index.mjs` |
 | Every skill in the `SKILLS.md` table has `.claude/skills/<name>/SKILL.md` | `npm run check:docs` | `scripts/check-docs.mjs` |
 | `docs/documents.md` lists every `.pmaster/` path the scripts name | `npm run check:docs` | `scripts/check-docs.mjs` |

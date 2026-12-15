@@ -56,7 +56,8 @@ const fromText = (text) => {
 const complete = (k) => k.lines.length === k.total && k.lines.every((l) => l !== undefined);
 
 // What the agent knows of each wanted doc: { total, lines } with undefined for lines it has not seen. Map or null.
-// `asked` holds the docs the agent called Read on (after the last compact boundary), whether or not a result was understood.
+// `drift` holds the docs whose Read (after the last compact boundary) got a result that is not an error but whose shape is
+// not understood (Claude Code's transcript format changed). A Read with no result yet, or an error result, is not read.
 export function knownDocs(input, root, wanted) {
   const t = transcriptOf(input);
   if (!t) return null;
@@ -68,14 +69,16 @@ export function knownDocs(input, root, wanted) {
   }
   const names = [...new Set([...wanted].map((w) => path.basename(w)))];
   let known = new Map();
-  let asked = new Set();
+  let calls = new Map(); // tool_use id of a Read of a wanted doc -> the doc, until its result comes
+  let drift = new Set();
   for (const line of text.split("\n")) {
     if (line.includes('"compact_boundary"')) {
       try {
         const e = JSON.parse(line);
         if (e.type === "system" && e.subtype === "compact_boundary" && t.keep(e)) {
           known = new Map();
-          asked = new Set();
+          calls = new Map();
+          drift = new Set();
         }
       } catch {}
       continue;
@@ -87,27 +90,35 @@ export function knownDocs(input, root, wanted) {
           for (const c of e.message?.content ?? []) {
             if (c?.type !== "tool_use" || c.name !== "Read" || typeof c.input?.file_path !== "string") continue;
             const doc = rel(path.resolve(input.cwd ?? root, c.input.file_path), root);
-            if (doc && wanted.has(doc)) asked.add(doc);
+            if (doc && wanted.has(doc) && typeof c.id === "string") calls.set(c.id, doc);
           }
         }
       } catch {}
       continue;
     }
-    if (!line.includes('"toolUseResult"') || !names.some((n) => line.includes(n))) continue;
+    if (!line.includes('"toolUseResult"') || !(names.some((n) => line.includes(n)) || [...calls.keys()].some((id) => line.includes(id)))) continue;
     let e;
     try {
       e = JSON.parse(line);
     } catch {
       continue;
     }
-    const r = e?.toolUseResult;
-    if (!r || typeof r !== "object" || !t.keep(e)) continue;
+    if (!t.keep(e)) continue;
+    const res = Array.isArray(e.message?.content) ? e.message.content.find((x) => x?.type === "tool_result") : null;
+    const callDoc = res?.tool_use_id ? calls.get(res.tool_use_id) : undefined;
+    if (callDoc) calls.delete(res.tool_use_id);
+    const r = e.toolUseResult;
+    if (!r || typeof r !== "object" || res?.is_error) continue; // an error result (a string) reads nothing
     const file = r.file?.filePath ?? r.filePath;
-    if (typeof file !== "string") continue;
-    const doc = rel(path.resolve(input.cwd ?? root, file), root);
-    if (!doc || !wanted.has(doc)) continue;
+    const doc = typeof file === "string" ? rel(path.resolve(input.cwd ?? root, file), root) : null;
+    if (!doc || !wanted.has(doc)) {
+      if (callDoc) drift.add(callDoc); // a Read answered without an error, in a shape this guard does not know
+      continue;
+    }
     const f = r.file;
-    if (f && typeof f.content === "string" && typeof f.totalLines === "number" && typeof f.numLines === "number") {
+    if (callDoc && !(f && typeof f.content === "string" && typeof f.totalLines === "number" && typeof f.numLines === "number")) {
+      drift.add(callDoc);
+    } else if (f && typeof f.content === "string" && typeof f.totalLines === "number" && typeof f.numLines === "number") {
       // A Read: its lines go into place; a different line count means another version of the file.
       let k = known.get(doc);
       if (!k || k.total !== f.totalLines) k = { total: f.totalLines, lines: new Array(f.totalLines).fill(undefined) };
@@ -137,7 +148,7 @@ export function knownDocs(input, root, wanted) {
       else known.set(doc, fromText(text));
     }
   }
-  known.asked = asked;
+  known.drift = drift;
   return known;
 }
 
@@ -182,9 +193,10 @@ export function preToolUse(input, root, warn = (m) => process.stderr.write(`${m}
       } catch {
         continue;
       }
-      if (!k && known.asked.has(doc)) {
-        // Read was called, but no result could be understood: Claude Code's transcript format may have changed, or the
-        // result is not written yet. Re-reading would not help, so this is not blocked.
+      if (!k && known.drift.has(doc)) {
+        // Read answered without an error, but in a shape this guard does not know: Claude Code's transcript format has
+        // probably changed, and re-reading would not help, so this is not blocked. A Read with no result yet (sent in the
+        // same response) or an error result stays unread and blocks.
         warn(`pmaster docs guard: ${doc} was read, but its Read result in the transcript could not be understood (has Claude Code's transcript format changed? see docs/adr/0003); not checked.`);
         continue;
       }
