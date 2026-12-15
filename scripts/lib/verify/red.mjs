@@ -7,7 +7,8 @@
 // - The judge does not read the author's record: --red-from-tests puts only the criteria and test files on HEAD and
 //   reruns the item there (checkRedFromTests).
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { updateJson } from "../state-file.mjs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { filesAt, git, showAt, toTop } from "./git.mjs";
@@ -132,7 +133,7 @@ const differing = (tests, root) => Object.entries(tests).filter(([f, h]) => !exi
 // Uncommitted items: judge from this run's acceptance results and the record; write the record on a real failure.
 function checkRecorded({ top, rootRel, root, items, runs, changed }, results) {
   const records = readRecords(root);
-  let wrote = false;
+  const wrote = new Set(); // keys this run recorded; only these are merged into the file (parallel runs keep theirs)
   const rerun = []; // passed, but its tests are not the ones seen failing
   for (const n of items) {
     const key = `${n.feature}/${n.item.id}`;
@@ -151,7 +152,7 @@ function checkRecorded({ top, rootRel, root, items, runs, changed }, results) {
       const same = rec && rec.verify === n.item.verify && differing(rec.tests, root).length === 0 && Object.keys(testHashes(root, changed)).every((f) => f in rec.tests);
       if (!same) {
         records[key] = { verify: n.item.verify, exitCode: run.exitCode, at: new Date().toISOString(), tests: testHashes(root, changed) };
-        wrote = true;
+        wrote.add(key);
       }
       results.push({ ...base, status: "pass", recorded: !same, reason: same ? "red recorded earlier with these tests" : "failing run recorded (red)" });
       continue;
@@ -175,13 +176,12 @@ function checkRecorded({ top, rootRel, root, items, runs, changed }, results) {
     const why = `test files changed after the failing run: ${unseen.join(", ")}`;
     if (r.status === "pass") {
       records[key] = { verify: n.item.verify, exitCode: r.exitCode, at: new Date().toISOString(), tests: testHashes(root, changed) };
-      wrote = true;
+      wrote.add(key);
       results.push({ ...base, status: "pass", reason: `${why}; they fail without the implementation` });
     } else results.push({ ...base, status: r.status, reason: `${why}; rerun without the implementation: ${r.reason}`, output: r.output });
   }
-  if (wrote) {
-    mkdirSync(path.dirname(redFile(root)), { recursive: true });
-    writeFileSync(redFile(root), `${JSON.stringify({ items: records }, null, 2)}\n`);
+  if (wrote.size) {
+    updateJson(redFile(root), (cur) => ({ items: { ...(cur?.items ?? {}), ...Object.fromEntries([...wrote].map((k) => [k, records[k]])) } }));
   }
 }
 

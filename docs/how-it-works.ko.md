@@ -28,7 +28,7 @@
 |---|---|---|---|
 | PreToolUse | `guard.mjs` | 보호 경로, 작업 흐름 우회, `git.autoCommit` / `git.autoPush`가 꺼져 있을 때 커밋과 push, 배포 명령 | 예 |
 | PreToolUse | `plan-gate.mjs` | 진행 중인 기능의 승인이 기록되지 않았을 때 `product/` 밖 코드 수정 | 예 |
-| PreToolUse, PostToolUse | `docs-guard.mjs` | 읽은 문서를 기록하고, 필요한 문서를 이번 세션에 읽지 않았거나(또는 그 뒤 바뀌었으면) 변경을 막는다 | 예 |
+| PreToolUse, PostToolUse | `docs-guard.mjs` | 필요한 문서를 이번 세션에 읽지 않았거나(또는 그 뒤 바뀌었으면) 변경을 막는다. 읽었는지는 그 세션의 대화 기록으로 판단한다. 주제 문서나 결정 기록을 쓰면 `docs/INDEX.md`를 다시 만든다 | 예 |
 | UserPromptSubmit | `stage-line.mjs` | 진행 중인 작업의 단계 한 줄 | 아니오 |
 | Stop | `stop-hook.mjs` | 작업이 In Progress일 때 `scripts/verify`를 돌리고, 실패하면 멈춤을 `maxIterations`번까지 막는다 | 예 |
 | SessionStart | `skills-hook.mjs`, `docs-guard.mjs` | 스킬 구성이 바뀌었으면 중복 스킬을 알리고, 문서 목록(문서마다 한 줄)과 진행 중인 작업을 보여 준다 | 아니오 |
@@ -49,6 +49,8 @@
 | `TASKS.md` | 다음에 할 일 |
 | `product/features/<slug>/progress.md` | 기능 하나의 기록: 시도, 승인, 멈춤 |
 
+pmaster가 만들고 쓰는 모든 문서와 파일(누가 쓰나, 언제 읽나, Git에 들어가나, 언제 지워지나): [documents.ko.md](documents.ko.md).
+
 ## 검사와 verify
 
 `scripts/verify`는 판정 하나를 낸다: VERIFIED(종료 코드 0), NOT VERIFIED(1), INCONCLUSIVE(2, 도구 문제나 불안정한 통과). 작업 트리를 기준 브랜치(`git.mergeInto`: `main`, team 모드는 `dev`)의 merge-base와 비교해 다음을 돌린다.
@@ -61,9 +63,9 @@
 | 승인된 기준 | 기준 브랜치에 있던 항목이 바뀌거나 지워짐 |
 | 테스트 수 | 테스트 파일의 테스트가 기준보다 적거나 건너뛰기가 많음 |
 
-결과와 로그는 `.pmaster/evidence/<feature>/<run>/`에 남는다. `scripts/audit-run`은 따로 테스트에서 지워진 단언, `expect(1).toBe(1)` 같은 빈 검사, 바뀐 보호 경로를 찾는다. CI는 pull request마다 둘을 다시 돌린다.
+결과와 로그는 `.pmaster/evidence/<feature>/<run>/`에 남는다. 기능마다 최근 실행(5개, `maxSameFailure`가 더 크면 그만큼)과 마지막 통과만 남고, 30일 지난 실행은 지워진다. `scripts/audit-run`은 따로 테스트에서 지워진 단언, `expect(1).toBe(1)` 같은 빈 검사, 바뀐 보호 경로를 찾는다. CI는 pull request마다 둘을 다시 돌린다.
 
-Stop hook은 verify가 실패하는 동안 agent가 멈추지 못하게 `maxIterations`번까지 막는다. 같은 실패가 `maxSameFailure`번 반복되면 agent는 멈추고 시도한 것을 `progress.md`에 적는다.
+Stop hook은 verify가 실패하는 동안 agent가 멈추지 못하게 `maxIterations`번까지 막는다. 같은 실패가 `maxSameFailure`번 연달아 나오면(앞선 실행의 결과로 셈) agent는 멈추고 시도한 것을 `progress.md`에 적는다.
 
 ## 반영과 Git 모드
 

@@ -28,7 +28,7 @@
 |---|---|---|---|
 | PreToolUse | `guard.mjs` | 受保护路径、绕过流程、`git.autoCommit` / `git.autoPush` 关闭时的提交和推送、部署命令 | 是 |
 | PreToolUse | `plan-gate.mjs` | 进行中的功能没有批准记录时，`product/` 以外的代码修改 | 是 |
-| PreToolUse、PostToolUse | `docs-guard.mjs` | 记录读过的文档；所需文档未在本会话读过（或读后已变化）时阻止变更 | 是 |
+| PreToolUse、PostToolUse | `docs-guard.mjs` | 所需文档未在本会话读过（或读后已变化）时阻止变更，是否读过由该会话自己的对话记录判断；写入主题文档或决策记录时重建 `docs/INDEX.md` | 是 |
 | UserPromptSubmit | `stage-line.mjs` | 进行中任务的阶段，一行 | 否 |
 | Stop | `stop-hook.mjs` | 任务处于 In Progress 时运行 `scripts/verify`，失败则阻止停止，最多 `maxIterations` 次 | 是 |
 | SessionStart | `skills-hook.mjs`、`docs-guard.mjs` | 技能集合变化时报告重复技能；列出文档（每个一行）和进行中的任务 | 否 |
@@ -49,6 +49,8 @@
 | `TASKS.md` | 接下来要做的事 |
 | `product/features/<slug>/progress.md` | 一个功能的记录：尝试、批准、停止 |
 
+pmaster 创建和使用的所有文档与文件（谁写、何时读、是否进入 Git、何时删除）：[documents.zh.md](documents.zh.md)。
+
 ## 检查与 verify
 
 `scripts/verify` 给出一个判定：VERIFIED（退出码 0）、NOT VERIFIED（1）或 INCONCLUSIVE（2，工具问题或不稳定的通过）。它把工作区与基准分支（`git.mergeInto`：`main`，team 模式为 `dev`）的 merge-base 比较，并运行：
@@ -61,9 +63,9 @@
 | 已批准的标准 | 基准上的某项被修改或删除 |
 | 测试数量 | 某测试文件的测试比基准少或跳过更多 |
 
-结果和日志保存在 `.pmaster/evidence/<feature>/<run>/`。`scripts/audit-run` 另外查找从测试中删除的断言、`expect(1).toBe(1)` 这类空检查，以及改动的受保护路径。CI 在每个 pull request 上再次运行两者。
+结果和日志保存在 `.pmaster/evidence/<feature>/<run>/`；每个功能保留最近的运行（5 次，`maxSameFailure` 更大时取它）和最后一次通过，超过 30 天的运行会被删除。`scripts/audit-run` 另外查找从测试中删除的断言、`expect(1).toBe(1)` 这类空检查，以及改动的受保护路径。CI 在每个 pull request 上再次运行两者。
 
-verify 失败期间，Stop hook 阻止代理停止，最多 `maxIterations` 次。同一失败重复 `maxSameFailure` 次时，代理停止并把尝试记录到 `progress.md`。
+verify 失败期间，Stop hook 阻止代理停止，最多 `maxIterations` 次。同一失败连续出现 `maxSameFailure` 次时（按之前运行的结果计数），代理停止并把尝试记录到 `progress.md`。
 
 ## 落地与 Git 模式
 

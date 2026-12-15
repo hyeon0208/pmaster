@@ -1,0 +1,85 @@
+# 문서와 파일
+<!-- updated: 2026-12-15 -->
+<!-- pmaster:documents -->
+
+언어: [English](documents.md) | 한국어 | [中文](documents.zh.md)
+
+pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어디 있나, 누가 쓰나, 언제 읽나, Git에 들어가나, 언제 지워지나. 의도를 남기는 기록(기획서, 완성 기준, 결정)은 지우지 않고, 끝없이 쌓이는 기록만 정리한다. 상태 파일은 스크립트와 hook이 자동으로 만들며 손으로 고치지 않는다. 스크립트가 이 가이드에 없는 `.pmaster/` 파일을 쓰면 `npm run check:docs`가 실패한다.
+
+## 기획과 정책
+
+| 무엇 | 어디 | 누가 쓰나 | 언제 읽나 | Git | 언제 지워지나 |
+|---|---|---|---|---|---|
+| 제품 정책 | `product/PRODUCT.md` | AI가 쓰고 사람이 승인 | 기능을 기획할 때 | 예 | 지우지 않음 |
+| 기술·플랫폼 선택 | `PLAN.md` | AI가 쓰고 사람이 승인 | 기술을 고르거나 `infra/`, compose, 의존성 파일을 바꿀 때 | 예 | 지우지 않음 |
+| 작업 목록 | `TASKS.md` | AI, 작업을 시작하고 끝낼 때 | 작업마다 시작할 때 | 예 | 지우지 않음(줄이 Completed로 옮겨짐) |
+| 프로젝트 소개 | `README.md`, `README.ko.md`, `README.zh.md` | AI, 변경과 함께 | 사람 | 예 | 지우지 않음 |
+
+## AI 지침
+
+| 무엇 | 어디 | 누가 쓰나 | 언제 읽나 | Git | 언제 지워지나 |
+|---|---|---|---|---|---|
+| 프로젝트 규칙 | `AGENTS.md`(폴더마다 둔 `AGENTS.md`도) | 사람, 바로잡기가 규칙 줄을 더함 | 세션마다 | 예 | 지우지 않음 |
+| Claude Code 진입점 | `CLAUDE.md` | 사람 | 세션마다(`AGENTS.md`를 불러옴) | 예 | 지우지 않음 |
+| 스킬 표 | `SKILLS.md` | 사람 | 스킬을 고를 때 | 예 | 지우지 않음 |
+| 스킬과 판정자 | `.claude/skills/<name>/SKILL.md`, `.claude/agents/judge.md` | 사람(보호 경로) | 그 단계를 돌릴 때 | 예 | 지우지 않음 |
+| 레퍼런스 코드 | `docs/reference-code/<area>/<stack>/` | 사람 | 구현하기 전 | 예 | 지우지 않음 |
+
+## 기능 문서
+
+| 무엇 | 어디 | 누가 쓰나 | 언제 읽나 | Git | 언제 지워지나 |
+|---|---|---|---|---|---|
+| 기능 기획서 | `product/features/<feature>/intent.md` | AI가 쓰고 사람이 승인 | 그 기능을 구현할 때 | 예 | 지우지 않음 |
+| 완성 기준 | `product/features/<feature>/acceptance.json` | AI가 쓰고 사람이 승인(승인된 항목을 바꾸려면 사람) | `scripts/verify`가 실행마다 | 예 | 지우지 않음 |
+| 구현 계획 | `product/features/<feature>/implementation.md`, `plan.md` | AI | 큰 변경을 구현하는 동안 | 예 | 지우지 않음 |
+| 진행 기록 | `product/features/<feature>/progress.md` | AI, verify, Stop hook(덧붙이기만) | 그 기능을 이어서 할 때 | 예 | 지우지 않음 |
+| 검토 기록 | `product/features/<feature>/cross-review.md` | `scripts/review`와 검토자 | 검토 지적을 고칠 때 | 예 | 지우지 않음 |
+| 결정 질문(자율 작업) | `product/features/<feature>/questions.md` | 자율 작업 리더 | `scripts/pmx-auto decide`의 의견자 | 예 | 지우지 않음 |
+| 디자인 페이지 | `frontend/design/<feature>/` | AI가 쓰고 사람이 승인 | 화면 작업 전 | 예 | 지우지 않음 |
+
+## 프로젝트 문서
+
+| 무엇 | 어디 | 누가 쓰나 | 언제 읽나 | Git | 언제 지워지나 |
+|---|---|---|---|---|---|
+| 주제 문서(지금 어떻게 동작하나) | `docs/topics/<name>.md` | AI, 바뀔 때마다 고침 | 그 `paths` 아래 코드를 바꾸기 전(읽기 전까지 문서 guard가 막음) | 예 | 지우지 않음(고쳐 가며 씀) |
+| 결정 기록(왜) | `docs/adr/NNNN-<title>.md` | AI가 쓰고 사람이 승인 | 이유가 필요하거나 결정을 바꿀 때 | 예 | 지우지 않음(새 기록으로 대체) |
+| 문서 색인 | `docs/INDEX.md` | `npm run docs:index`와 문서 guard | 세션 시작 때(문서마다 한 줄) | 예 | 다시 만들어짐 |
+| 동작 방식, 설정, 이 가이드 | `docs/how-it-works.md`, `docs/configuration.md`, `docs/documents.md`(번역본 포함) | 사람이나 AI, 변경과 함께 | 사람 | 예 | 지우지 않음 |
+
+## 설정
+
+| 무엇 | 어디 | 누가 쓰나 | 언제 읽나 | Git | 언제 지워지나 |
+|---|---|---|---|---|---|
+| 작업 방식 설정 | `workflow.config.json`(형식 `workflow.schema.json`) | 사람(보호 경로) | 모든 스크립트와 hook | 예 | 지우지 않음 |
+| Hook과 권한 | `.claude/settings.json` | 사람(보호 경로) | Claude Code | 예 | 지우지 않음 |
+| 보호 경로의 코드 소유자 | `.github/CODEOWNERS` | `scripts/lib/guard.mjs`에서 생성 | GitHub | 예 | 지우지 않음 |
+
+## 기록과 상태
+
+`.pmaster/` 아래는 모두 스크립트와 hook이 만들고, Git에 들어가지 않으며(gitignore), 손으로 고치지 않는다. 작업 폴더(worktree)들은 원래 폴더의 `.pmaster/mistakes.jsonl`을 함께 쓴다.
+
+| 무엇 | 어디 | 누가 쓰나 | 언제 읽나 | Git | 언제 지워지나 |
+|---|---|---|---|---|---|
+| 검사 증거(verify 실행마다 결과, 로그, `verify.pid`) | `.pmaster/evidence/<feature>/<run>/` | `scripts/verify`(에이전트가 `.pmaster/evidence`, 기능 폴더, 실행 폴더에 쓰기·복사·링크·풀기·지우기를 하면 링크를 거쳐도 guard가 막음. 다른 guard 규칙처럼 `node -e`처럼 스스로 파일을 쓰는 스크립트는 막지 못하는 첫 번째 층) | 사람, `scripts/land`, 같은 실패 횟수를 세는 verify | 아니오 | verify할 때마다 기능별로 최근 5개(`maxSameFailure` 이상)와 마지막 통과만 남기고, 30일 지난 실행은 그 마지막 통과를 빼고 지움. 끝난 실행은 바로 개수에 들고, 결과가 없는 폴더(아직 도는 verify, 찍는 중인 화면 사진)만 10분 동안 남김 |
+| 화면 사진과 API 호출 | `.pmaster/evidence/<feature>/<time>-drive/` | AI(`verify`, `design-sync` 스킬) | 사람 | 아니오 | 위 실행과 같이 정리 |
+| 실수 기록 | `.pmaster/mistakes.jsonl` | `scripts/verify`, `scripts/mistakes` | `pmx-correct`(`scripts/mistakes due`) | 아니오 | 해결됨·이미 막힘 줄은 해결한 지 90일 뒤, 나머지는 남김 |
+| 바로잡기 패치 | `.pmaster/corrections/<id>/` | `pmx-correct` | 패치를 적용하는 사람 | 아니오 | 손으로 |
+| red 기록 | `.pmaster/state/red.json` | `scripts/verify`(잠금 안에서 합침) | verify의 red 검사 | 아니오 | 지우지 않음(작음) |
+| 마지막 VERIFIED 커밋 | `.pmaster/state/last-verified.json` | `scripts/verify` | `scripts/land` | 아니오 | 덮어씀 |
+| Stop hook 횟수 | `.pmaster/state/stop-hook.json`, `.pmaster/state/stop-hook.log` | Stop hook | Stop hook | 아니오 | 덮어씀, 기능 없는 작업에서 멈춤을 허용할 때만 로그가 늘어남 |
+| 기능 없는 같은 실패 기록 | `.pmaster/state/same-failure.log` | `scripts/verify` | 사람 | 아니오 | 손으로 |
+| 쓰기 잠금 | `.pmaster/state/red.json`, `.pmaster/mistakes.jsonl` 옆의 `<file>.lock/` | `scripts/lib/state-file.mjs` | 그 파일을 다음에 쓰는 쪽 | 아니오 | 쓰기가 끝나면 바로(10초 지난 잠금은 지움) |
+| 스킬 지문 | `.pmaster/state/skills-hash` | SessionStart hook | SessionStart hook | 아니오 | 덮어씀 |
+| 로컬 앱 상태 | `.pmaster/state/dev-up/` | `scripts/dev-up` | `scripts/dev-up --down` | 아니오 | 멈출 때 |
+| 병렬 세션 | `.pmaster/sessions`, `.pmaster/handoff.md`, `.pmaster/session-result.md`, `.pmaster/before-merge.patch` | `scripts/pmx-session` | 새 세션과 `scripts/pmx-session results` | 아니오 | 세션을 합친 뒤 |
+| 비공개 이름(pmaster 저장소만) | `.pmaster/private-names.txt` | 사람 | `scripts/check-private.mjs` | 아니오 | 손으로 |
+| 이전 버전(더 쓰지 않음) | `.pmaster/state/attempts.json`, `.pmaster/state/docs-read/` | 지금은 없음: 같은 실패 횟수는 증거에서, 읽은 문서는 세션 대화 기록에서 판단 | 읽지 않음 | 아니오 | 다음 verify와 세션 시작이 지움 |
+
+## 자율 작업
+
+| 무엇 | 어디 | 누가 쓰나 | 언제 읽나 | Git | 언제 지워지나 |
+|---|---|---|---|---|---|
+| 실행 상태와 승인 | `~/.pmaster/auto/<repo>/` | `scripts/pmx-auto`와 그 hook | 실행기 | 아니오 | 실행기가 |
+| 실행 작업 폴더와 고정 도구 | `~/.pmaster/auto-work/<repo>/<run>/` | 실행기 | 리더와 검토자 | 아니오 | 실행이 끝난 뒤 |
+| 아침 보고서 | `.pmaster/auto/<date>/report.md` | 실행기 | 실행 뒤 사람 | 아니오 | 손으로 |
+| 주제 문서(pmaster 저장소만) | `docs/topics/autonomous-work.md` | AI, 바뀔 때마다 고침 | 자율 작업을 바꾸기 전 | 예 | 지우지 않음 |

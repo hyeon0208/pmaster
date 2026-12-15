@@ -10,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoKey } from "./auto/state.mjs";
 import { gitConfig } from "./git-config.mjs";
+import { EVIDENCE_PROTECTED as EVIDENCE_RUN } from "./verify/evidence.mjs";
 
 // Protected paths, relative to the project root, matched in lower case (APFS is case-insensitive by default).
 // Patterns with (^|\/) also match inside sub-projects such as examples/example-domain/.
@@ -24,6 +25,7 @@ export const PROTECTED = [
   /(^|\/)workflow\.(config|schema)\.json$/,
   // acceptance.json is not here (AF15): the agent writes new criteria; verify fails on changed or removed approved items, CODEOWNERS reviews the rest.
   /(^|\/)\.pmaster\/state(\/|$)/,
+  EVIDENCE_RUN,
   /(^|\/)eslint\.(config|rules)\.[cm]?[jt]s$/,
   /(^|\/)eslint-rules\.test\.ts$/,
   /(^|\/)eslint-fixtures(\/|$)/,
@@ -32,7 +34,7 @@ export const PROTECTED = [
 ];
 
 // CODEOWNERS lines for the protected paths above (P9, pmx-init). The one source for pmaster's .github/CODEOWNERS and
-// the file pmx-init writes; `needs` names a folder the line only applies to. .git/ and .pmaster/state/ are not in git.
+// the file pmx-init writes; `needs` names a folder the line only applies to. .git/ and .pmaster/ are not in git.
 export const CODEOWNERS = [
   { glob: "/.claude/" },
   { glob: "/.githooks/" },
@@ -96,7 +98,7 @@ const underAutoHome = (given) => {
 // own worktree, so a task can fix safety files; the run's frozen checks and five reviewers judge the merge. These stay
 // blocked even then: the config (git.autoMerge), the session's own hook settings, git internals and verify state.
 // CI workflows too: CI runs the pushed branch's workflow with the repository's token, before any review.
-const AUTO_KEEP = [/(^|\/)workflow\.config\.json$/, /(^|\/)\.claude\/settings(\.local)?\.json$/, /^\.git(\/|$)/, /^\.github(\/|$)/, /(^|\/)\.pmaster\/state(\/|$)/];
+const AUTO_KEEP = [/(^|\/)workflow\.config\.json$/, /(^|\/)\.claude\/settings(\.local)?\.json$/, /^\.git(\/|$)/, /^\.github(\/|$)/, /(^|\/)\.pmaster\/state(\/|$)/, EVIDENCE_RUN];
 const inside = (base, abs) => abs === base || abs.startsWith(`${base}/`);
 const relIn = (base, abs) => {
   const rel = path.relative(base, abs);
@@ -157,14 +159,18 @@ export function isProtected(word, ctx) {
   const real = realish(abs);
   const other = ctx.others && !inside(realish(ctx.root), real) && otherOf(ctx, real);
   if (other) return isProtectedRel(path.relative(other, real));
-  if (!isProtectedRel(rel)) return false;
+  // A path that goes through a symlink into a protected place is that place (a link to .pmaster/state or into
+  // .pmaster/evidence, made where writing is allowed, does not open it).
+  const realRel = relIn(realish(ctx.root), real);
+  if (!isProtectedRel(rel) && !(realRel !== null && isProtectedRel(realRel))) return false;
   // The grant covers only paths that stay inside the worktree once resolved, judged by their resolved place.
-  const realRel = ctx.grant ? relIn(realish(ctx.root), real) : null;
+  if (!ctx.grant) return true;
   return realRel === null || !(autoAllowed(rel, ctx) && autoAllowed(realRel, ctx));
 }
 
 // A folder that holds a protected path (the project root, `scripts`, `.pmaster`, `backend`): deleting or moving it
-// removes what it holds. Tracked files come from git; `.pmaster/state` is not tracked, so it is looked for on disk.
+// removes what it holds. Tracked files come from git; `.pmaster/state` and verify's evidence results are not tracked,
+// so they are looked for on disk.
 export function holdsProtected(word, ctx) {
   if (!word) return false;
   const abs = absPath(word, ctx);
@@ -177,7 +183,10 @@ export function holdsProtected(word, ctx) {
   if (!existsSync(abs)) return false;
   const tracked = spawnSync("git", ["ls-files", "-z", "--", rel || "."], { cwd: ctx.root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (tracked.status === 0 && tracked.stdout.split("\0").some((f) => f && isProtectedRel(f) && !autoAllowed(f, ctx))) return true;
-  const state = spawnSync("find", [abs, "-name", "node_modules", "-prune", "-o", "-type", "d", "-path", "*/.pmaster/state", "-print", "-quit"], { encoding: "utf8" });
+  const state = spawnSync("find", [abs, "-name", "node_modules", "-prune", "-o", "(", "-type", "d", "-path", "*/.pmaster/state", ")", "-print", "-quit",
+    // A run's result.json sits at exactly .pmaster/evidence/<feature>/<run>/ (evidence.mjs newRunDir); deeper ones are
+    // screenshots or API calls in a drive folder.
+    "-o", "(", "-path", "*/.pmaster/evidence/*/*/result.json", "!", "-path", "*/.pmaster/evidence/*/*/*/result.json", ")", "-print", "-quit"], { encoding: "utf8" });
   return Boolean(state.stdout?.trim());
 }
 
@@ -760,6 +769,15 @@ function checkSegment(words, ctx, depth) {
     const ti = args.findIndex((a) => a === "-t" || a === "--target-directory");
     const dest = ti >= 0 ? args[ti + 1] : operands(args).at(-1);
     if (dest && isProtected(dest, ctx)) return `${bin} writes a protected path`;
+    return null;
+  }
+  // Archives unpack into the folder after -C/--directory (tar) or -d (unzip).
+  if (["tar", "bsdtar", "gtar", "unzip"].includes(bin)) {
+    const flag = bin === "unzip" ? ["-d"] : ["-C", "--directory"];
+    const i = args.findIndex((a) => flag.includes(a));
+    const eq = args.find((a) => a.startsWith("--directory="));
+    const dest = i >= 0 ? args[i + 1] : eq?.slice("--directory=".length);
+    if (dest && isProtected(dest, ctx)) return `${bin} unpacks into a protected path`;
     return null;
   }
   if (bin === "dd") {

@@ -1,10 +1,11 @@
 // docs-guard criteria: required docs must be read (whole file, by the main agent) before code changes; unrelated
 // folders need nothing; a changed doc or a compacted conversation needs a new read; docs/INDEX.md is generated and
-// checked; the session start carries the doc list, never doc bodies.
+// checked; the session start carries the doc list, never doc bodies. Reads come from the session transcript
+// (records-cleanup), so these fixtures write transcript entries the way Claude Code does.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -38,10 +39,25 @@ function project({ docs = true, files = {} } = {}) {
   return root;
 }
 
+// One transcript per session (<root>/.t/<session>.jsonl) and one per subagent (<root>/.t/<session>/subagents/agent-<id>.jsonl).
+const transcript = (root, sid = "s1", agent) => path.join(root, ".t", ...(agent ? [sid, "subagents", `agent-${agent}.jsonl`] : [`${sid}.jsonl`]));
+function record(root, entry, { sid = "s1", agent } = {}) {
+  const f = transcript(root, sid, agent);
+  mkdirSync(path.dirname(f), { recursive: true });
+  appendFileSync(f, `${JSON.stringify({ isSidechain: Boolean(agent), ...(agent ? { agentId: agent } : {}), ...entry })}\n`);
+}
 function hook(root, input) {
+  const full = { cwd: root, session_id: "s1", ...input };
+  const t = transcript(root, full.session_id);
+  if (!existsSync(t)) record(root, { type: "user", message: { role: "user", content: "start" } }, { sid: full.session_id });
   return spawnSync(process.execPath, [HOOK], {
-    input: JSON.stringify({ cwd: root, session_id: "s1", ...input }), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+    input: JSON.stringify({ transcript_path: t, ...full }), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: root },
   });
+}
+// The agent's own Edit of a doc: Claude Code's Edit result in the transcript, then the PostToolUse hook.
+function ownEdit(root, rel, oldString, newString) {
+  record(root, { type: "user", toolUseResult: { filePath: path.join(root, rel), oldString, newString, replaceAll: false, originalFile: null, structuredPatch: [] } });
+  return hook(root, { hook_event_name: "PostToolUse", tool_name: "Edit", tool_input: { file_path: path.join(root, rel) }, tool_response: {} });
 }
 const edit = (root, rel, extra = {}) => hook(root, { hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: path.join(root, rel), old_string: "a", new_string: "b" }, ...extra });
 const bash = (root, command) => hook(root, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } });
@@ -49,13 +65,21 @@ function read(root, rel, { start = 1, partial = false, lines, agent } = {}) {
   const text = readFileSync(path.join(root, rel), "utf8");
   const total = text.split("\n").length;
   if (lines) partial = false;
+  const numLines = lines ?? (partial ? 1 : total);
+  const content = text.split("\n").slice(start - 1, start - 1 + numLines).join("\n");
+  record(root, { type: "user", toolUseResult: { type: "text", file: { filePath: path.join(root, rel), content, startLine: start, numLines, totalLines: total } } }, { agent });
   return hook(root, {
     hook_event_name: "PostToolUse", tool_name: "Read", ...(agent ? { agent_id: agent, agent_type: "general-purpose" } : {}),
     tool_input: { file_path: path.join(root, rel) },
     tool_response: { type: "text", file: { filePath: path.join(root, rel), content: text, startLine: start, numLines: lines ?? (partial ? 1 : total), totalLines: total } },
   });
 }
-const session = (root, source) => hook(root, { hook_event_name: "SessionStart", source });
+// compact writes a compact boundary into the transcript; clear starts a new transcript.
+function session(root, source) {
+  if (source === "compact") record(root, { type: "system", subtype: "compact_boundary", content: "Conversation compacted" });
+  if (source === "clear" && existsSync(transcript(root))) renameSync(transcript(root), `${transcript(root)}.old`);
+  return hook(root, { hook_event_name: "SessionStart", source });
+}
 const checkDocs = (root) => spawnSync(process.execPath, [CHECK_DOCS, root], { encoding: "utf8" });
 
 test("criterion 1: editing code under a topic's paths without reading it is blocked and names the doc", () => {
@@ -101,7 +125,7 @@ test("criterion 1: a subagent's reads unlock only its own edits", () => {
 
 test("criterion 1: editing a doc that was never read does not count as reading it", () => {
   const root = project();
-  hook(root, { hook_event_name: "PostToolUse", tool_name: "Edit", tool_input: { file_path: path.join(root, "docs/topics/order.md") }, tool_response: {} });
+  ownEdit(root, "docs/topics/order.md", "# 주문", "# 주문");
   assert.equal(edit(root, "backend/src/order/A.kt").status, 2);
 });
 
@@ -191,7 +215,7 @@ test("criterion 3: the agent's own edit of a doc and progress.md appends do not 
   for (const f of ["docs/topics/order.md", "product/features/cart/intent.md", "product/features/cart/progress.md"]) read(root, f);
   // the agent edits the topic itself: the PostToolUse record follows the new content
   writeFileSync(path.join(root, "docs/topics/order.md"), ORDER.replace("# 주문", "# 주문 예약"));
-  hook(root, { hook_event_name: "PostToolUse", tool_name: "Edit", tool_input: { file_path: path.join(root, "docs/topics/order.md") }, tool_response: {} });
+  ownEdit(root, "docs/topics/order.md", "# 주문", "# 주문 예약");
   appendFileSync(path.join(root, "product/features/cart/progress.md"), "- 2026-12-10 verify: FAIL\n");
   assert.equal(edit(root, "backend/src/order/A.kt").status, 0);
   // a long progress log read in part still counts (it only grows)
@@ -378,12 +402,20 @@ test("review 3: CLAUDE.md @ lines fail only for docs/, PLAN.md and product/ in a
   assert.equal(checkDocs(on).status, 1, "@PRODUCT.md from product/ is product/PRODUCT.md");
 });
 
+// Each read is a separate process appending its Read result to the same transcript at the same time (as parallel tool
+// results do), with the PostToolUse hook run alongside.
 const readAsync = (root, rel, sid) => new Promise((resolve) => {
   const text = readFileSync(path.join(root, rel), "utf8");
   const total = text.split("\n").length;
+  const entry = JSON.stringify({ isSidechain: false, type: "user", toolUseResult: { type: "text", file: { filePath: path.join(root, rel), content: text, startLine: 1, numLines: total, totalLines: total } } });
+  const t = transcript(root, sid);
+  mkdirSync(path.dirname(t), { recursive: true });
+  let left = 2;
+  const done = () => --left === 0 && resolve();
+  spawn(process.execPath, ["-e", "require('fs').appendFileSync(process.argv[1], process.argv[2] + '\\n')", t, entry]).on("close", done);
   const p = spawn(process.execPath, [HOOK], { env: { ...process.env, CLAUDE_PROJECT_DIR: root } });
-  p.on("close", resolve);
-  p.stdin.end(JSON.stringify({ cwd: root, session_id: sid, hook_event_name: "PostToolUse", tool_name: "Read", tool_input: { file_path: path.join(root, rel) },
+  p.on("close", done);
+  p.stdin.end(JSON.stringify({ cwd: root, session_id: sid, transcript_path: t, hook_event_name: "PostToolUse", tool_name: "Read", tool_input: { file_path: path.join(root, rel) },
     tool_response: { type: "text", file: { filePath: path.join(root, rel), content: text, startLine: 1, numLines: total, totalLines: total } } }));
 });
 

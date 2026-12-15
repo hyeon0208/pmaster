@@ -1,6 +1,8 @@
 // scripts/verify entry point. Verdict: VERIFIED 0, NOT VERIFIED 1, INCONCLUSIVE 2.
 // Any failure makes NOT VERIFIED (fixable problems first); tool problems and flaky passes alone make INCONCLUSIVE.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { newRunDir, priorRuns, prune, removeOldState, sameFailureCounts } from "./evidence.mjs";
+import { writeAtomic } from "../state-file.mjs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { changedFiles, git, resolveBase } from "./git.mjs";
@@ -55,12 +57,12 @@ const changed = changedFiles(top, mergeBase)
 
 const tasks = readTasks(root);
 const feature = args.feature ?? inProgress(tasks).find((t) => t.feature)?.feature ?? "_run";
-const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
-const evidence = path.join(root, ".pmaster", "evidence", feature, stamp);
+const evidence = newRunDir(root, feature);
 mkdirSync(path.join(evidence, "logs"), { recursive: true });
 const logFile = (name) => path.join(evidence, "logs", `${name}.log`);
 
-const result = { verdict: null, root: rootRel || ".", commit: head, base, mergeBase, startedAt: new Date().toISOString(),
+const branch = git(top, ["branch", "--show-current"]).out;
+const result = { verdict: null, root: rootRel || ".", commit: head, base, mergeBase, branch, startedAt: new Date().toISOString(),
   changed, checks: [], acceptance: [], red: [], schema: [], testCount: null, tasks: null };
 
 // 1. acceptance.json schema
@@ -123,46 +125,33 @@ const unsure = rows.filter((r) => r.status === "inconclusive" || r.status === "f
 const failed = (bad.length ? bad : unsure).map((r) => ({ signature: signature(`${r.kind} ${r.name}`, r.output ?? r.reason ?? ""), symptom: errorLine(r.output ?? r.reason ?? "") }));
 result.signatures = failed.map((f) => f.signature);
 result.verdict = bad.length ? "NOT VERIFIED" : unsure.length ? "INCONCLUSIVE" : "VERIFIED";
+result.passed = result.acceptance.filter((a) => a.status === "pass").length;
 const code = { VERIFIED: 0, "NOT VERIFIED": 1, INCONCLUSIVE: 2 }[result.verdict];
 
 const strip = (o) => JSON.parse(JSON.stringify(o, (k, v) => (k === "output" ? undefined : v)));
-writeFileSync(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
+writeAtomic(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
 if (result.verdict === "VERIFIED") {
-  mkdirSync(path.join(root, ".pmaster", "state"), { recursive: true });
-  writeFileSync(path.join(root, ".pmaster", "state", "last-verified.json"), `${JSON.stringify({ commit: head, at: result.startedAt, root: result.root })}\n`);
+  writeAtomic(path.join(root, ".pmaster", "state", "last-verified.json"), `${JSON.stringify({ commit: head, at: result.startedAt, root: result.root })}\n`);
 }
 
 // Report
 const rel = (p) => path.relative(process.cwd(), p) || ".";
-// Same-failure limit (agent-flow AF8): consecutive runs failing with the same signature. The count lives in
-// .pmaster/state/attempts.json (protected path); a VERIFIED run clears it, and a run where more acceptance items pass
-// than in any run since then on this branch starts it again (items are implemented one by one). It never changes the verdict.
+// Same-failure limit (agent-flow AF8): consecutive runs of this feature failing with the same signature, read back
+// from the evidence of earlier runs (evidence.mjs sameFailureCounts). It never changes the verdict.
 const maxSame = Number.isInteger(workflowConfig.maxSameFailure) && workflowConfig.maxSameFailure > 0 ? workflowConfig.maxSameFailure : 3;
-const attemptsFile = path.join(root, ".pmaster", "state", "attempts.json");
-const branch = git(top, ["branch", "--show-current"]).out;
-let attempts = {};
-let best = null;
-try {
-  const saved = JSON.parse(readFileSync(attemptsFile, "utf8"));
-  attempts = saved.counts ?? {};
-  // The best pass count belongs to one branch and base; another branch starts its own (its items may still be failing).
-  if (saved.branch === branch && saved.mergeBase === mergeBase) best = saved.passed ?? null;
-} catch {}
-const passed = result.acceptance.filter((a) => a.status === "pass").length;
-if (best !== null && passed > best) attempts = {};
-best = result.verdict === "VERIFIED" ? passed : Math.max(best ?? 0, passed);
-const counts = {};
-if (result.verdict !== "VERIFIED") for (const sig of new Set(result.signatures)) counts[sig] = (attempts[sig] ?? 0) + 1;
-mkdirSync(path.dirname(attemptsFile), { recursive: true });
-writeFileSync(attemptsFile, `${JSON.stringify({ updatedAt: result.startedAt, commit: head, branch, mergeBase, passed: best, counts }, null, 2)}\n`);
+removeOldState(root);
+const counts = sameFailureCounts([...priorRuns(root, feature, evidence), strip(result)]);
 result.sameFailure = Object.entries(counts).filter(([, n]) => n >= maxSame).map(([sig, n]) => ({ signature: sig, count: n }));
 if (result.sameFailure.length) {
-  writeFileSync(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
+  writeAtomic(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
   const progress = path.join(root, "product", "features", feature, "progress.md");
   const when = result.startedAt.slice(0, 16).replace("T", " ");
   const note = result.sameFailure.map((f) => `- ${when} same-failure: ${f.signature} ×${f.count} (limit ${maxSame}). Stopped; premises and attempts follow.\n`).join("");
   if (feature !== "_run" && existsSync(path.dirname(progress))) appendFileSync(progress, note);
-  else appendFileSync(path.join(root, ".pmaster", "state", "same-failure.log"), note);
+  else {
+    mkdirSync(path.join(root, ".pmaster", "state"), { recursive: true });
+    appendFileSync(path.join(root, ".pmaster", "state", "same-failure.log"), note);
+  }
 }
 
 // Mistake log (self-correct SC3, SC5): failures of one task on a named branch, outside CI and the red phase.
@@ -190,7 +179,12 @@ if (result.verdict !== "VERIFIED") {
   }
 }
 
-if (result.mistakes) writeFileSync(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
+if (result.mistakes) writeAtomic(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
+try {
+  prune(root, { keep: Math.max(5, maxSame), current: evidence });
+} catch (e) {
+  mistakeLines.push(`  warning: could not prune old evidence (${e.message}).`);
+}
 
 const lines = [`verify: ${result.verdict} (root ${result.root}, base ${base ?? "none"}, merge-base ${mergeBase.slice(0, 7)})`];
 if (mergeBase === head) lines.push("  note: merge-base is HEAD: only uncommitted changes are compared (new items, test counts).");

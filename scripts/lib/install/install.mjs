@@ -42,11 +42,11 @@ function mapPath(f, a) {
   const skills = skillsFor(a);
   const fixed = [".claude/agents/judge.md", ".claude/settings.json", ".editorconfig", ".env.example", ".gitignore", ".nvmrc",
     "AGENTS.md", "CLAUDE.md", "SKILLS.md", "THIRD_PARTY_NOTICES.md", "package.json", "package-lock.json", "workflow.schema.json", "docs/configuration.md",
-    "docs/how-it-works.md", "product/README.md", "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep"];
+    "docs/how-it-works.md", "docs/documents.md", "product/README.md", "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep"];
   if (fixed.includes(f)) return f;
   // Design pages and their rules live in frontend/design/, copied only with design ai, whatever the frontend is.
   if (under(f, "frontend/design")) return a.design === "ai" && (f === "frontend/design/AGENTS.md" || f === "frontend/design/CLAUDE.md") ? f : null;
-  if (a.docsLanguage !== "en" && f === `docs/how-it-works.${a.docsLanguage}.md`) return f;
+  if (a.docsLanguage !== "en" && (f === `docs/how-it-works.${a.docsLanguage}.md` || f === `docs/documents.${a.docsLanguage}.md`)) return f;
   if (skills.some((s) => under(f, `.claude/skills/${s}`))) return f;
   if (under(f, ".githooks") || under(f, "scripts") || under(f, "docs/adr") || under(f, "docs/topics")) return f;
   if (a.backend === "spring-boot" && (under(f, "backend") || under(f, "docs/reference-code/backend/spring-boot"))) return f;
