@@ -1,0 +1,22 @@
+# review-unify progress
+
+- 2026-12-15 인터뷰 생략: intent가 사람 승인(2026-12-14)과 사용자 결정(2026-12-15)을 받았고 목표·성공 기준이 정해져 있음 (by 자율 작업)
+- 2026-12-15 reviewers: 1-5 (by 자율 작업, 사람이 정한 값이 없어 설정 기본값)
+- 2026-12-15 decision: 새 진입점 `scripts/review [plan|code] [<slug>] [--reviewers N|N-M] [--size …]`가 인원·관점·자리를 정하고, 외부 자리는 `scripts/lib/cross-review.mjs`의 자료 만들기·비밀값 검사·호출을 그대로 불러 실행하며, Claude 자리는 지시문으로 내보내 리더가 Agent 도구로 띄운다. 기존 `scripts/cross-review`는 그대로 둔다 — 스크립트는 하위 에이전트를 띄울 수 없고, 비밀값 검사를 두 갈래로 만들지 않고, 기존 테스트(성공 기준 5)를 지키려고. 의견자 3명 모두 찬성 (by 자율 작업)
+- 2026-12-15 decision: 검토자 배정(인원·관점 나누기·페르소나·외부 자리)은 `scripts/lib/review/lineup.mjs` 하나에 두고 자율 작업 실행기도 그것을 쓴다 — intent 12-15 결정으로 자율 작업도 같은 범위·페르소나·관점 나누기를 쓰므로 두 벌이면 어긋난다(지난 시도의 "따로 둔다" 결정은 자율 작업 규칙이 범위 밖이던 때의 것) (by 자율 작업)
+- 2026-12-15 decision: 크기→인원은 아주 작음 1, 작음 2, 보통 3, 큼 4, 큼+화면 변경 5, 사람이 정한 범위 밖이면 가까운 끝. 기획 시점은 AI가 크기를 정해 `--size`로 넘기고(기본 보통), 구현 뒤는 평소 작업·자율 작업 모두 기준 브랜치와 갈라진 지점부터의 전체 diff로 계산한다(파일 1개·10줄 이하 아주 작음, 3개·150줄 이하 작음, 백엔드+프론트·마이그레이션/SQL·800줄 초과 큼, 나머지 보통) — 같은 변경이 두 흐름에서 다른 인원을 받지 않게(사용자 관점 의견), 커밋을 잘게 쪼개 인원을 줄이지 못하게(위험 관점 의견) (by 자율 작업)
+- 2026-12-15 decision: 관점 우선순위는 문제 찾기, 백지에서 다시, 목표·정책, 규칙·구조, 보안·데이터, 테스트, (화면 파일이 바뀌면) 화면. i번째 검토자가 i번 관점을 주로 맡고 나머지는 돌아가며 나눠 모든 관점이 늘 배정된다. 페르소나는 intent 표대로, 표에 없는 규칙·구조는 "테크 리드(프로젝트 규칙·참고 코드)"로 정함 (by 자율 작업)
+- 2026-12-15 decision: 외부 모델은 앞 자리부터 맡고 정한 인원을 넘지 않는다(남는 모델은 "쓰지 않음"으로 기록). 구현 뒤 "문제 찾기"가 주 관점인 자리는 늘 Claude — 코드를 실행해야 하고, 자율 작업의 치명적 지적은 Claude 검토자만 닫을 수 있어서. 이전 자율 작업 규칙("켜진 모델 모두 + Claude 1명")은 사람이 정한 최대 인원과 부딪혀 범위가 이긴다 (by 자율 작업)
+- 2026-12-15 decision: 범위 저장 — 설정 `review.reviewers`(숫자 하나 또는 {min,max}, 기본 1-5). pmx-run은 시작할 때 한 번 묻고 progress.md에 `- <날짜> reviewers: <범위> (by <누구>)`로 적는다. `scripts/review`는 `--reviewers` > progress.md의 마지막 reviewers 줄 > 설정 순이고, 줄 형식이 틀리면 설정으로 넘어가지 않고 exit 2. 자율 작업은 스킬이 사람 말(`검토 2-4`)이나 설정값을 `prepare` 파일의 `reviewers`에 넣어 시작 화면에 보이고, hook이 [시작] 승인에 옮기며, 실행기는 승인의 값만 쓴다(리더가 바꿀 수 없음) (by 자율 작업)
+- 2026-12-15 decision: 자율 작업 머지 조건의 "검토자 3명, 안전장치 파일·테스트 삭제면 5명"을 실행기가 고른 인원(승인된 범위 안, 전체 diff 크기, 회차가 지나도 줄지 않음)으로 바꾼다. 인원 값이 없거나 1~5 밖이면 머지하지 않는다. 다른 머지 조건은 그대로 — intent 2026-12-15 사용자 결정("자율 작업도 같은 범위를 쓴다(자율 작업의 '최소 3명·안전장치 5명' 규칙을 대신함)", "안전장치 파일이 바뀌어도 인원을 따로 늘리지 않는다. 보안 관점은 늘 누군가 맡는다"). intent "범위 밖"의 "자율 작업의 머지 조건과 검토 방식 자체"는 이 결정 전에 쓴 줄이다. 시작 화면에서 범위 최소가 3 미만이면 "안전장치 파일 변경도 그 인원이 봅니다"라고 알리고, 문서 알려진 한계에 적는다(위험 관점 의견) (by 자율 작업)
+- 2026-12-15 decision: 최종 점검의 3명(함께 동작·목표·보안)은 범위로 자르고(관점은 나눠 모두 봄) 페르소나를 붙인다. decide 의견자 3명은 PM·시니어 개발자·보안 엔지니어 페르소나 — intent 12-15 "자율 작업의 의견자·마지막 확인도 페르소나" (by 자율 작업)
+- 2026-12-15 decision: 자료에 비밀값이 있거나 gitleaks가 없으면 밖으로 아무것도 보내지 않고 외부 자리를 모두 Claude로 돌리며 exit 0, 자리 표에 이유, 비밀값이면 경고(값은 안 적음). Claude 지시문에는 diff 본문을 넣지 않고 읽을 파일과 명령만 적으며, 지시문은 기록 파일에 저장하지 않는다 — 기록 파일은 커밋되므로 검사 안 한 본문이 남지 않게(위험 관점 의견) (by 자율 작업)
+- 2026-12-15 decision: 기록 파일 이름은 `cross-review.md` 그대로(되돌리기 어려운 결정 1의 추천), 실행마다 `## Review (<시점>) <날짜> <시각> <slug>` 절을 덧붙인다 (by 자율 작업)
+- 2026-12-15 decision: 인자 없이 부르면 TASKS.md In Progress 작업이 정확히 하나일 때 그 기능, progress.md에 acceptance 승인 줄(`approved: intent and acceptance` / `approved: acceptance (bug`)이 없으면 기획, 있으면 코드(`task-state.mjs`의 `featureState`와 같은 판단). 0개나 2개 이상이면 추측하지 않고 exit 2 (by 자율 작업)
+- 2026-12-15 approved: intent and acceptance (9 items) by 자율 작업
+- 2026-12-15 decision: 이 저장소의 결정 기록(`docs/adr/NNNN-*`)은 pmaster 자신의 결정이라 새 프로젝트에 복사하지 않는다(`PMASTER_ONLY`) — 설치기는 빈 `docs/INDEX.md`를 쓰므로 복사하면 새 프로젝트의 문서 검사가 깨진다 (by 자율 작업)
+- 2026-12-15 scripts/review·공통 배정·자율 작업 범위·스킬·문서 구현 → NOT VERIFIED(acceptance 9개 실패) → NOT VERIFIED(root-test-scripts의 stop-hook·auto-guard 테스트, acceptance auto-guard/still-blocked) (human interventions: 0, none)
+- 2026-12-15 전제 확인: 위 실패는 리더 세션의 `PMX_AUTO_RUN`·`PMX_AUTO_ROLE`·`PMX_AUTO_RUNNER` 환경 변수가 테스트에 새어 든 것(그 변수를 빼면 두 파일 모두 통과, 이 변경과 무관). 그 변수 없이 scripts/verify → VERIFIED (tests 488 -> 497), audit-run PASS (human interventions: 0, none)
+- 2026-12-15 확인 못 함: 바뀐 자율 작업 실행기 동작(범위가 승인→실행→머지 조건으로 가는 것, 최종 점검 인원, decide 페르소나)은 단위 테스트로만 확인했고 실제 밤샘 실행에서는 보지 않았다. 이번 실행의 실행기는 고정 복사본이라 이 변경을 쓰지 않는다. 실제 외부 모델 API로는 시험하지 않았다(로컬 가짜 서버만) (by 자율 작업)
+- 2026-12-15 self-correct: 기한이 된 항목 1개(check root-test-scripts, T-006·T-008, ids m-mxnspcvh3pa m-mxo6tskilj8)는 same-failure STOP 기록(`stop: true`)이라 pmx-run 3에 따라 pmx-correct를 돌리지 않음. 원인(리더 세션의 `PMX_AUTO_*` 변수가 stop-hook·auto-guard 테스트에 새어 듦)과 고칠 방향은 TASKS.md Planned에 적음 (by 자율 작업)
+- 2026-12-15 decision: 코드 시점 Claude 지시문이 다른 검토자 의견(`cross-review.md`)을 diff로 읽지 않게 diff 명령에서 빼고 읽지 말라고 적음 — intent 2-5(검토자는 서로의 의견을 보지 못한다) (by 자율 작업)

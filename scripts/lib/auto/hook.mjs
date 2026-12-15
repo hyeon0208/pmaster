@@ -99,6 +99,11 @@ export function onPrompt(input, env = process.env, root = env.CLAUDE_PROJECT_DIR
   return null;
 }
 
+// What the person approved with [시작]: the pending request as the start screen showed it, with the reviewer range.
+export function approvalOf(pending) {
+  return { by: "person", promptId: pending.promptId, sessionId: pending.sessionId, words: pending.words, tasks: pending.tasks, notes: pending.notes ?? [], reviewers: pending.reviewers, at: new Date().toISOString(), runId: null };
+}
+
 // The [시작] answer of the same prompt turns the pending request (with the task list the skill prepared) into the approval.
 export function onAnswer(input, env = process.env, root = env.CLAUDE_PROJECT_DIR || input.cwd) {
   if (input.tool_name !== "AskUserQuestion") return null;
@@ -113,7 +118,7 @@ export function onAnswer(input, env = process.env, root = env.CLAUDE_PROJECT_DIR
   if (!pending.tasks?.length) return { context: "작업 목록이 준비되지 않아 시작하지 않았습니다 (scripts/pmx-auto prepare 먼저)." };
   if (Date.now() - Date.parse(pending.at) > 60 * 60_000) return { context: "요청한 지 1시간이 넘어 시작하지 않았습니다. /pmx-auto를 다시 쳐 주세요." };
   clearStop(dir);
-  writeJson(paths(dir).approval, { by: "person", promptId: pending.promptId, sessionId: pending.sessionId, words: pending.words, tasks: pending.tasks, notes: pending.notes ?? [], at: new Date().toISOString(), runId: null });
+  writeJson(paths(dir).approval, approvalOf(pending));
   writeJson(paths(dir).pending, null);
   const pid = startRunner(root, dir, "run");
   return { context: `자율 작업을 시작했습니다 (pid ${pid}). ${WATCH_NOTE}` };

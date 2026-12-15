@@ -103,7 +103,7 @@ What the model always sees is kept small, in one place each:
 | Documents | English, Korean, Chinese | — | — |
 | Commits and pushes | a person runs the commands `scripts/land` prints (default); the AI with `git.autoCommit`, `git.autoPush` | — | — |
 | Parallel sessions (`scripts/pmx-session`) | — | tmux, Herdr, cmux | other terminals: the command to run is printed |
-| Cross review by other models (`scripts/cross-review`, off by default) | — | Gemini, OpenRouter, Groq, Codex CLI, OpenAI-compatible | — |
+| Reviews by other models in `pmx-review` (`scripts/review`; `scripts/cross-review` sends to all at once; off by default, Claude fills any seat a model cannot) | — | Gemini, OpenRouter, Groq, Codex CLI, OpenAI-compatible | — |
 
 Next.js becomes supported after it has been used on a real project. What "experimental" means for sessions and cross review is under Limits.
 

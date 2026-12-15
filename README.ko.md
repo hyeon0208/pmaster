@@ -103,7 +103,7 @@ flowchart LR
 | 문서 | 영어, 한국어, 중국어 | — | — |
 | 커밋과 push | `scripts/land`가 출력한 명령을 사람이 실행(기본). `git.autoCommit`, `git.autoPush`면 AI | — | — |
 | 병렬 세션(`scripts/pmx-session`) | — | tmux, Herdr, cmux | 그 밖의 터미널: 실행할 명령을 출력 |
-| 다른 모델의 교차 검토(`scripts/cross-review`, 기본 꺼짐) | — | Gemini, OpenRouter, Groq, Codex CLI, OpenAI 호환 | — |
+| `pmx-review`에서 다른 모델의 검토(`scripts/review`, 한꺼번에 보내기는 `scripts/cross-review`, 기본 꺼짐, 모델이 못 맡는 자리는 Claude가 대신) | — | Gemini, OpenRouter, Groq, Codex CLI, OpenAI 호환 | — |
 
 Next.js는 실제 프로젝트에 써 본 뒤 지원으로 옮긴다. 세션과 교차 검토가 "실험"인 이유는 한계 절에 있다.
 

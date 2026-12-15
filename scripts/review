@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# One review for plans and code (pmx-review): picks 1 to 5 reviewers, runs outside models, briefs Claude for the rest. Usage: scripts/review [plan|code] [<slug>] [--reviewers N|N-M] [--size tiny|small|normal|large]
+exec node "$(cd "$(dirname "$0")" && pwd)/lib/review/main.mjs" "$@"

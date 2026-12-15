@@ -14,7 +14,7 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 - `workflow.config.json`: `git` (`mode` fast | team | custom, `mergeInto` main | dev, `needPR`, `autoCommit`, `autoPush`; no block = fast), `stack`, `design`, `maxIterations`, `maxSameFailure`, `selfCorrect`. Meanings: `docs/configuration.md`.
 - `git.autoCommit` false (the default): you never commit; you show the commit messages and commands and a person runs them. `git.autoPush` false: you never push or open a pull request. The guard blocks both. Nobody but a person merges into `main` or `dev`.
 - Task type: feature, bug or refactor. Take it from the request; if it is not clear, ask once.
-- Small feature: changes one screen or one place on the server (not both), no new table, API, outside service or library, no hard-to-reverse decision, nothing to split into parallel sessions. If all hold, say `작은 기능: <reason>` in one line (in `docsLanguage`) that the person can overturn, and write it in progress.md once pmx-plan has made the feature folder. Bugs and refactors have no small lane; "small change" elsewhere means a small feature. A small feature skips the interview, grilling and restating (`pmx-plan`), the design step unless a new screen appears (`design-sync`), cross review, and the second review sub-agent (`pmx-review`). The one-page approval with acceptance items, failing tests first, verify, the judge and land stay.
+- Small feature: changes one screen or one place on the server (not both), no new table, API, outside service or library, no hard-to-reverse decision, nothing to split into parallel sessions. If all hold, say `작은 기능: <reason>` in one line (in `docsLanguage`) that the person can overturn, and write it in progress.md once pmx-plan has made the feature folder. Bugs and refactors have no small lane; "small change" elsewhere means a small feature. A small feature skips the interview, grilling and restating (`pmx-plan`), and the design step unless a new screen appears (`design-sync`); its reviews (`pmx-review`) still run, with the count its size gives inside the person's range. The one-page approval with acceptance items, failing tests first, verify, the judge and land stay.
 - Approval points (ask a person, record each one in progress.md, see 8):
 
   | When | Needs a person |
@@ -34,6 +34,7 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 - Never work on `main` or `dev`. Every task gets a feature branch, in every mode. From the base (`git.mergeInto`): `git switch -c feat/<task-number>-<name>`.
 - Branch from the base itself, never from another feature branch: a stacked pull request merged out of order drops the change above it. If a failure outside your task blocks your pull request's CI, fix it as a separate task on this same branch (see 7).
 - Move the task to `## In Progress` in `TASKS.md` with `-> feature: <slug>` and `-> commit: <message>`. While it is there the Stop hook runs verify before you can stop.
+- Reviewer range, once per task: when the request names it (`검토 2-4`), use it; otherwise ask one question with AskUserQuestion, options [추천 (<review.reviewers of workflow.config.json, default 1-5>)] [1-2] [2-3] [3-5] (the person may type another, such as `2-4`). Record it in the feature's progress.md as `- <date> reviewers: <range> (by <person>)` once the feature folder exists; every `pmx-review` of the task uses it.
 - Read the docs this task needs before changing anything, with the Read tool on the whole file, and show the person one line listing them (`읽은 문서: …` in `docsLanguage`): the feature's `intent.md`, `acceptance.json` and `progress.md`; the topics in `docs/INDEX.md` whose `paths` cover the code you will change; `PLAN.md` when you choose technology or change `infra/`, compose or dependency files; `product/PRODUCT.md` when planning. The docs guard hook blocks a change until its required docs are read in this session, and again after a doc changes or the conversation is compacted. Decision records (`docs/adr/`) are read when you need the why or change a decision; they are never required.
 
 ## Split work and open sessions
@@ -46,7 +47,7 @@ When the approved plan (`implementation.md`, or the person's request) leaves two
 4. Parallel: `scripts/pmx-session open <task> --model <your model id>` for each task of the round (your own model, so the new session does not start on the default one). It makes `../<project>-<task>` on `feat/<task>-<feature>` from `git.mergeInto`, prepares node_modules, moves the feature's uncommitted plan folder there, writes `.pmaster/handoff.md` (task, folder, documents to read first) and starts `claude` with one short prompt in a new tmux, Herdr or cmux session. The new session keeps the person's permission settings: never add permission flags or settings. With `sessions.newTerminal` false or an unknown terminal it prints the command: give it to the person. Windows stay open when claude ends unless `sessions.closeWhenDone` is true. Do not work on those tasks here. A later round starts once the person has merged what it depends on into `git.mergeInto`.
 5. When the person says the sessions are done, run `scripts/pmx-session results` here and show every task's commit commands together in one message (section 7), with the merge order it prints. Without `git.needPR` the merges run in this folder in that order (uncommitted `TASKS.md` set aside, first branch merged, each next one rebased in its folder and verified again before its merge), not with land's merge command, which fails in a session folder and for the second branch. A task with no result is still running: say so, do not guess.
 
-Judging, searching and cross review need only a result: use the Agent tool, not a new session.
+Judging, searching and reviewing need only a result: use the Agent tool, not a new session.
 
 ## 2. Procedure by type
 
@@ -68,7 +69,7 @@ Judging, searching and cross review need only a result: use the Agent tool, not 
 **Refactor**
 - No new acceptance items. Existing tests and acceptance items must pass unchanged, and the test count must not drop (verify fails if it does). Do not edit tests to make them pass. Read `pmx-architecture` for the target shape.
 
-**Every type**: when `scripts/verify` first says VERIFIED, run `pmx-review` on the change before the judge (section 5), fix what it finds that is real, and run verify again.
+**Every type**: when `scripts/verify` first says VERIFIED, run `pmx-review` (code stage) on the change before the judge (section 5), fix what it finds that is real, and run verify again. Features also get its plan stage inside `pmx-plan`.
 
 ## 3. Loop until VERIFIED
 

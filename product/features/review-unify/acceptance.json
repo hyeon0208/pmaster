@@ -1,0 +1,59 @@
+{
+  "feature": "review-unify",
+  "items": [
+    {
+      "id": "off-all-claude",
+      "description": "교차 검토가 꺼져 있으면 정한 인원의 Claude 하위 에이전트 자리가 서로 다른 주 관점과 지시문으로 나오고, 밖으로는 아무것도 보내지 않으며 기록이 cross-review.md에 남는다",
+      "steps": ["crossReview.enabled false로 scripts/review plan demo --reviewers 3", "자리 3개가 모두 Claude, 주 관점이 서로 다름, 요청 0건, 자리마다 지시문, cross-review.md에 자리 표"],
+      "verify": "node --test --test-name-pattern '^off-all-claude' scripts/test/review.test.mjs"
+    },
+    {
+      "id": "range-size",
+      "description": "검토자 최소~최대(1~5)를 명령, progress.md의 reviewers 줄, 설정 review.reviewers 순으로 한 번 정하고, 인원은 그 범위 안에서 작업 크기(기획은 --size, 코드는 diff)로 정해진다",
+      "steps": ["크기별 인원 1·2·3·4·5(큼+화면)", "범위 밖이면 가까운 끝", "--reviewers 2-4 > progress.md reviewers 줄 > 설정", "형식이 틀린 reviewers 줄은 exit 2", "코드 시점은 diff로 크기 계산", "설정 스키마는 1~5 숫자와 {min,max}만 받음"],
+      "verify": "node --test --test-name-pattern '^range-size' scripts/test/review.test.mjs"
+    },
+    {
+      "id": "all-perspectives",
+      "description": "인원이 몇 명이든 모든 관점(화면이 바뀌면 화면 포함)이 누군가에게 배정되고, 기록에 자리마다 맡은 관점과 페르소나가 남는다",
+      "steps": ["1~5명에서 관점 합이 전체 관점과 같음", "1명이면 한 명이 모두, 3명이면 둘씩", "기록 자리 표에 관점 목록과 페르소나"],
+      "verify": "node --test --test-name-pattern '^all-perspectives' scripts/test/review.test.mjs"
+    },
+    {
+      "id": "external-fallback",
+      "description": "외부 모델의 키가 없거나 한도 오류가 나면 그 자리를 Claude가 맡고, 기록에 대신함과 이유가 남는다. 외부 모델이 정한 인원보다 많으면 남는 모델은 쓰지 않는다",
+      "steps": ["교차 검토를 켜고 정상·429·키 없음 모델 3개로 4명 검토", "429와 키 없음 자리가 Claude로 바뀌고 이유가 기록됨", "2명에 모델 3개면 1개만 부르고 나머지는 쓰지 않음으로 기록"],
+      "verify": "node --test --test-name-pattern '^external-fallback' scripts/test/review.test.mjs"
+    },
+    {
+      "id": "fresh-start",
+      "description": "2명 이상이면 '백지에서 다시'가 한 자리의 주 관점이 되고, 기록에 이대로 간다/이번에 바꾼다/다음 작업으로 남긴다 중 하나와 이유를 적는 표가 있다",
+      "steps": ["2~5명 자리에 fresh 주 관점", "기록에 Fresh start decision 표"],
+      "verify": "node --test --test-name-pattern '^fresh-start' scripts/test/review.test.mjs"
+    },
+    {
+      "id": "plan-grill",
+      "description": "기획 단계 검토는 따져 묻기 전에 돌고, 사람이 정할 지적은 따져 묻기 질문 묶음에 들어가며 기획서로 답이 되는 것은 질문 없이 고친다",
+      "steps": ["pmx-plan이 grilling 전에 pmx-review를 부르고 cross-review plan을 직접 부르지 않음", "pmx-grill이 검토 지적을 질문 묶음에 합침", "기획 시점 지시문이 지적을 '기획서로 고칠 것'과 '사람이 정할 것(추천 답)'으로 나누게 함"],
+      "verify": "node --test --test-name-pattern '^plan-grill' scripts/test/review.test.mjs"
+    },
+    {
+      "id": "auto-stage",
+      "description": "인자 없이 부르면 진행 중 작업의 기능을 보고 승인 전이면 기획, 승인 뒤면 코드 시점을 고르고, 진행 중 작업이 하나가 아니면 추측하지 않는다",
+      "steps": ["승인 줄 없이 scripts/review → plan", "승인 줄과 코드 변경 뒤 scripts/review → code", "진행 중 작업 없음 → exit 2"],
+      "verify": "node --test --test-name-pattern '^auto-stage' scripts/test/review.test.mjs"
+    },
+    {
+      "id": "secret-stays-local",
+      "description": "자료에 비밀값이 있으면 밖으로 아무것도 보내지 않고 모든 자리를 Claude가 맡으며, 이유와 경고가 남고 값은 나오지 않는다",
+      "steps": ["설정한 키 값이 든 변경으로 scripts/review code demo --reviewers 2", "요청 0건, 자리 2개 Claude, 경고, 값 없음"],
+      "verify": "node --test --test-name-pattern '^secret-stays-local' scripts/test/review.test.mjs"
+    },
+    {
+      "id": "auto-range",
+      "description": "자율 작업도 같은 범위를 쓴다: 시작 화면에서 승인된 범위가 실행에 들어가고, 실행기가 그 안에서 diff 크기로 고른 인원(회차가 지나도 줄지 않음)이 머지 조건의 검토자 수가 되며(3명·안전장치 5명 규칙 대신), 값이 없으면 머지하지 않는다. 최종 점검과 decide 의견자도 페르소나로 본다",
+      "steps": ["prepare의 reviewers가 승인으로 옮겨짐(범위 밖은 거절)", "인원 = 범위 안 크기 인원, 이전 회차보다 작아지지 않음", "머지 조건: 인원 미달·인원 없음은 거절, 안전장치 파일이어도 정한 인원이면 통과", "최종 점검 자리는 범위로 잘리고 관점을 모두 맡음", "decide 의견자 페르소나"],
+      "verify": "node --test --test-name-pattern '^auto-range' scripts/test/review.test.mjs"
+    }
+  ]
+}
