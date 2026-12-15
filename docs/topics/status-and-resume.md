@@ -1,0 +1,54 @@
+---
+description: Read when changing /pmx-status, the stage computed for a task, the session-start summary or how "이어서 해줘" resumes work.
+paths:
+  - scripts/lib/status.mjs
+  - scripts/lib/status-cli.mjs
+  - scripts/pmx-status
+  - .claude/skills/pmx-status/**
+---
+# 작업 목록과 이어 하기 (/pmx-status)
+
+사람이 `/pmx-status`(터미널 `scripts/pmx-status`)를 치면 진행 중·다음·완료 작업과 진행 중 작업의 단계를 모델 없이 보여 준다. 새 세션은 시작할 때 같은 요약을 보여 주고, "이어서 해줘"라고 하면 pmx-run이 계산된 단계부터 잇는다. 모두 기록을 읽기만 하고 아무 파일도 바꾸지 않는다.
+
+## 흐름
+
+```mermaid
+flowchart TD
+  A[TASKS.md, progress.md, red 기록, verify 증거, git] --> B["status.mjs: 작업 목록, 단계 계산"]
+  B --> C["/pmx-status: stage-line.mjs가 프롬프트를 막고 목록을 답함"]
+  B --> D["세션 시작: skills-hook.mjs가 요약 4줄 이하"]
+  B --> E["매 입력: stage-line.mjs 한 줄"]
+  B --> F["이어서 해줘: stage-line.mjs가 단계·승인·커밋 안 한 파일을 모델 문맥에"]
+  F --> G[pmx-run Resume 절]
+```
+
+## 보여 주는 것
+
+- 진행 중: TASKS.md In Progress의 첫 작업. 없으면 브랜치 이름의 작업 번호가 완료에 있고 base(`origin/<base>` 먼저)의 TASKS.md에서는 아직 완료가 아닌 작업(판정·반영 대기).
+- 다음 작업: Planned를 의존 순서로(파일 순서에서 의존이 먼저 나온 첫 작업부터), 끝나지 않은 의존은 `(T-… 뒤)`.
+- 완료: 기능 progress.md의 마지막 날짜로 최신순 5개(`all`이면 전부), 날짜가 같으면 파일 순서, 날짜 없는 항목은 뒤에.
+- 자율 작업: `run.json`의 실행기 pid가 살아 있고 그 파일이 24시간 안에 바뀌었을 때만 맨 위 한 줄.
+
+## 단계
+
+| 단계 | 근거 |
+|---|---|
+| 기획 | 승인 줄·intent 절이 없거나 acceptance.json이 없음 |
+| 디자인 | 화면 작업(디자인 폴더, `[frontend]`·`[design]` 태그)이고 디자인 승인 줄도 생략 메모(`design:`)도 없음, design이 none이면 건너뜀 |
+| 테스트 먼저 | red 기록에 그 기능 항목이 없고 acceptance.json이 HEAD에 없음 |
+| 멈춤 | 마지막 verify의 같은 실패 한도, 또는 그 뒤 Stop hook의 `allowed stop` 줄 → 사람에게 물을 것 |
+| 구현 | 마지막 verify가 VERIFIED 전(통과한 기준 수) |
+| 검토·판정 | VERIFIED 뒤 `review: code` 줄이 없으면 검토(pmx-review), 있으면 판정 |
+| 반영 | `judge: VERIFIED (<커밋>)` 줄의 커밋이 HEAD이거나 그 뒤로 그 기능의 progress.md만 바뀜 |
+
+매 입력의 한 줄은 git으로 base와 견주지 않는다(판정·반영, 커밋 안 한 파일, 브랜치는 세션 시작·`/pmx-status`·"이어서 해줘"에서만).
+
+## 이어 하기
+
+"이어서", "이어 가", "계속", "resume", "continue"로 시작하는 40자 이하 입력에 stage-line이 단계, pmx-run의 절, progress.md에 이미 기록된 승인(다시 묻지 않음), 커밋 안 한 파일(20개까지, stash·checkout·restore·clean·reset 금지), main·dev·base 위면 작업 브랜치로 옮기자고 먼저 말할 것을 넣는다. 기록의 글은 한 줄로 자르고 제어 문자를 뺀다.
+
+## 알려진 한계
+
+- 실제 Claude Code 창에서 세션을 끊고 다시 여는 시험은 하지 않았다(hook 입력·출력 단위 테스트만).
+- 하위 프로젝트(`scripts/verify --root`)의 작업은 그 폴더에서 `scripts/pmx-status --root <폴더>`로 본다. 세션 요약은 프로젝트 루트의 TASKS.md만 본다.
+- 결정 기록: 0005(프롬프트 hook이 답함), 0006(기록에서 단계 계산).

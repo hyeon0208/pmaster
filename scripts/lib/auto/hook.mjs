@@ -156,7 +156,9 @@ if (isMain) {
     const event = input.hook_event_name;
     const root = process.env.CLAUDE_PROJECT_DIR || input.cwd;
     let r = event === "UserPromptSubmit" ? onPrompt(input) : event === "PostToolUse" ? onAnswer(input) : null;
-    if (!r?.block && (event === "UserPromptSubmit" || event === "SessionStart")) {
+    // /pmx-status is blocked by stage-line.mjs, which drops this prompt's context: keep the one-time summary for later.
+    const listing = event === "UserPromptSubmit" && /^\/pmx-status(?:\s+all)?$/.test(String(input.prompt ?? "").trim());
+    if (!r?.block && !listing && (event === "UserPromptSubmit" || event === "SessionStart")) {
       const seen = unseenSummary(stateDir(root));
       if (seen) r = { context: [seen, r?.context].filter(Boolean).join("\n\n") };
     }

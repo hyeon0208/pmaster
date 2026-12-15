@@ -32,7 +32,10 @@ function title(rest) {
 // The task lines of TASKS.md by section, with title, tags, depends and feature. null without TASKS.md.
 export function parseTasks(root) {
   const text = read(path.join(root, "TASKS.md"));
-  if (text === null) return null;
+  return text === null ? null : parseTasksText(text);
+}
+
+export function parseTasksText(text) {
   const out = { planned: [], inProgress: [], completed: [] };
   const key = { Planned: "planned", "In Progress": "inProgress", Completed: "completed" };
   let section = null;
@@ -93,10 +96,17 @@ const itemsOf = (root, slug) => {
     return 0;
   }
 };
-// The judge line pmx-run 5 writes: "- <date> judge: VERIFIED (<commit>)". Only a VERIFIED verdict on HEAD counts.
-function judgedHead(progress, head) {
-  const last = [...progress.matchAll(/\bjudge: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)(?: \(([0-9a-f]{7,40})\))?/g)].at(-1);
-  return !!(last && last[1] === "VERIFIED" && last[2] && head && head.startsWith(last[2]));
+// The judge line pmx-run 5 writes: "- <date> judge: VERIFIED (<commit>)", as a list line of its own (a decision line
+// that quotes the format does not count). Only the last verdict counts, and only VERIFIED on HEAD, or on an ancestor of
+// HEAD when nothing but the feature's progress.md changed since (pmx-run 6 commits progress.md after the judge).
+const JUDGE = /^\s*-\s*\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?\s+judge: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)(?: \(([0-9a-f]{7,40})\))?/gm;
+function judged(root, slug, progress, head) {
+  const last = [...progress.matchAll(JUDGE)].at(-1);
+  if (!last || last[1] !== "VERIFIED" || !last[2] || !head) return false;
+  if (head.startsWith(last[2])) return true;
+  if (gitOut(root, ["merge-base", "--is-ancestor", last[2], "HEAD"]) === null) return false;
+  const changed = gitOut(root, ["diff", "--name-only", "--relative", last[2], "HEAD"]);
+  return changed !== null && changed.split("\n").filter(Boolean).every((f) => f === `product/features/${slug}/progress.md`);
 }
 
 function hasRed(root, slug) {
@@ -115,7 +125,7 @@ export function taskStage(root, task, { completed = false, head = null } = {}) {
   const approvals = progress.split("\n").filter((l) => /\b(approved|approval|reviewers):/.test(l)).map((l) => clip(l.replace(/^\s*-\s*/, ""))).slice(-10);
   const done = (key, detail, next) => ({ key, label: LABEL[key], detail, next, step: STEP[key], approvals });
   if (completed) {
-    return judgedHead(progress, head)
+    return slug && judged(root, slug, progress, head)
       ? done("land", "", "반영 (scripts/land)")
       : done("judge", "", "판정 (judge 에이전트) → 반영");
   }
@@ -161,8 +171,12 @@ export function activeTask(root, { light = false, tasks = parseTasks(root) } = {
   const task = id && tasks.completed.find((t) => t.id === id);
   if (!task) return null;
   const base = baseOf(config(root));
-  const ref = [base, `origin/${base}`].find((r) => gitOut(root, ["rev-parse", "--verify", "--quiet", r]) !== null);
+  // origin first: the local base branch may be behind it. Pull requests are squash-merged, so the branch stays ahead
+  // of the base after landing; the base's own TASKS.md listing the task as completed means it landed.
+  const ref = [`origin/${base}`, base].find((r) => gitOut(root, ["rev-parse", "--verify", "--quiet", r]) !== null);
   if (!ref) return null;
+  const landed = gitOut(root, ["show", `${ref}:TASKS.md`]);
+  if (landed !== null && parseTasksText(landed).completed.some((t) => t.id === id)) return null;
   const ahead = Number(gitOut(root, ["rev-list", "--count", `${ref}..HEAD`]) ?? 0);
   const dirty = (gitOut(root, ["status", "--porcelain"]) ?? "") !== "";
   return ahead > 0 || dirty ? { task, completed: true } : null;
@@ -223,7 +237,7 @@ export function summaryLines(active, stage) {
 }
 
 function uncommitted(root) {
-  return (gitOut(root, ["status", "--porcelain", "--untracked-files=all"]) ?? "").split("\n").filter(Boolean).map((l) => l.slice(3).replace(/^"|"$/g, ""));
+  return (gitOut(root, ["-c", "core.quotepath=false", "status", "--porcelain", "--untracked-files=all"]) ?? "").split("\n").filter(Boolean).map((l) => l.slice(3).replace(/^"|"$/g, ""));
 }
 
 export function statusText(root, { all = false, env = process.env } = {}) {

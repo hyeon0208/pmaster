@@ -37,10 +37,12 @@ function repo({ tasks, branch = "feat/T-001-cart", config = { design: "ai" }, fe
   git(root, "config", "user.email", "t@example.com");
   git(root, "config", "user.name", "t");
   writeFileSync(path.join(root, "workflow.config.json"), JSON.stringify(config));
-  writeFileSync(path.join(root, "TASKS.md"), tasks ?? tasksMd({}));
+  // The base has an empty task list; the task branch has the given one (as on a real feature branch).
+  writeFileSync(path.join(root, "TASKS.md"), tasksMd({}));
   git(root, "add", "-A");
   git(root, "commit", "-q", "-m", "init");
   if (branch !== "main") git(root, "switch", "-q", "-c", branch);
+  writeFileSync(path.join(root, "TASKS.md"), tasks ?? tasksMd({}));
   for (const [slug, f] of Object.entries(features)) {
     const dir = path.join(root, "product", "features", slug);
     mkdirSync(dir, { recursive: true });
@@ -171,8 +173,14 @@ test("judge-and-land: a completed task on its branch waits for the judge, then f
   assert.match(out, /scripts\/land/);
   writeFileSync(file, `${progress}- 2026-12-12 judge: VERIFIED (0123456789ab)\n`);
   assert.match(status(root), /단계: 검토·판정/, "a verdict on another commit does not count");
+  writeFileSync(file, `${progress}- 2026-12-12 judge: VERIFIED (${head.slice(0, 12)})\n- 2026-12-12 decision: the format is "judge: NOT VERIFIED (abc1234)"\n`);
   git(root, "add", "-A");
-  git(root, "commit", "-q", "-m", "progress");
+  git(root, "commit", "-q", "-m", "chore: cart progress");
+  assert.match(status(root), /단계: 반영/, "only progress.md changed since the judged commit (pmx-run 6), and a quoted format is not a verdict");
+  writeFileSync(path.join(root, "extra.txt"), "x");
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", "more");
+  assert.match(status(root), /단계: 검토·판정/, "another file changed after the judged commit");
   git(root, "switch", "-q", "main");
   assert.doesNotMatch(status(root), /단계: /, "on the base branch nothing waits to land");
 });
@@ -252,4 +260,30 @@ test("auto-run-line: a live autonomous run shows one line on top; a dead runner 
   assert.match(first, /구현/);
   run(spawnSync(process.execPath, ["-e", ""]).pid);
   assert.doesNotMatch(status(root), /자율 작업/);
+});
+
+test("landed-by-squash: a task branch whose task the base lists as completed is not waiting to land", () => {
+  const root = repo({
+    branch: "feat/T-002-cart",
+    tasks: tasksMd({ done: ["- [x] T-002 장바구니 -> feature: cart -> verify: x"] }),
+    features: { cart: { intent: INTENT_OK, acceptance: ITEMS, progress: APPROVED, commit: true } },
+  });
+  assert.match(status(root), /T-002 장바구니.*단계/);
+  git(root, "switch", "-q", "main");
+  writeFileSync(path.join(root, "TASKS.md"), tasksMd({ done: ["- [x] T-002 장바구니 (#1) -> feature: cart -> verify: x"] }));
+  git(root, "commit", "-q", "-am", "squash of T-002");
+  git(root, "switch", "-q", "feat/T-002-cart");
+  assert.doesNotMatch(status(root), /단계: /);
+});
+
+test("auto summary: a /pmx-status prompt does not use up the one-time summary of a finished run", () => {
+  const root = repo({});
+  const home = path.join(root, ".auto-home");
+  const dir = path.join(home, repoKey(root));
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, "run.json"), JSON.stringify({ id: "r1", pid: spawnSync(process.execPath, ["-e", ""]).pid, status: "done", endedAt: "2026-12-16T00:00:00Z", tasks: [] }));
+  const env = { CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ATTENDED: "1" };
+  const auto = (text) => hook(path.join(scripts, "lib", "auto", "hook.mjs"), root, { hook_event_name: "UserPromptSubmit", prompt: text }, env);
+  assert.equal(auto("/pmx-status").stdout.trim(), "");
+  assert.match(auto("hi").stdout, /자율 작업이 끝났습니다/);
 });
