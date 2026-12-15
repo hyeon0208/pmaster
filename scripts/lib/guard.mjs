@@ -387,7 +387,7 @@ export function parse(cmd, { comments = false } = {}) {
 
 const WRAPPERS = new Set(["env", "command", "exec", "nohup", "time", "sudo", "nice", "npx", "builtin", "timeout", "gtimeout", "stdbuf", "xargs", "caffeinate"]);
 // Wrapper options that take a separate value, so the value is not taken for the command (`timeout -s KILL 5 git …`).
-const WRAPPER_VALUES = { env: ["-u", "-C"], sudo: ["-u", "-g"], nice: ["-n"], timeout: ["-s", "-k"], gtimeout: ["-s", "-k"], stdbuf: ["-i", "-o", "-e"], xargs: ["-n", "-I", "-L", "-P", "-d", "-s", "-E", "-a"] };
+const WRAPPER_VALUES = { env: ["-u", "-C"], sudo: ["-u", "-g"], nice: ["-n"], timeout: ["-s", "-k", "--signal", "--kill-after"], gtimeout: ["-s", "-k", "--signal", "--kill-after"], stdbuf: ["-i", "-o", "-e"], xargs: ["-n", "-I", "-J", "-L", "-P", "-R", "-S", "-d", "-s", "-E", "-a"], caffeinate: ["-t", "-w"] };
 const DURATION_FIRST = new Set(["timeout", "gtimeout"]);
 const flags = (args) => args.filter((a) => a.startsWith("-"));
 const operands = (args) => args.filter((a) => !a.startsWith("-"));
@@ -710,14 +710,62 @@ function rmTargets(bin, args) {
   return operands(args);
 }
 
-// protected-approve: a made-up hook input fed to a hook script would look like the person's [적용] or [시작] answer.
-// Any word of the command that resolves to one, in any case (APFS ignores case), whatever runs it (node -r, nodejs,
-// timeout, xargs), unless the command only reads files.
-const HOOK_SCRIPT = /(^|\/)(auto\/hook|approve)\.mjs$/;
-const READERS = new Set(["cat", "less", "more", "head", "tail", "grep", "egrep", "fgrep", "rg", "wc", "diff", "cmp", "ls", "stat", "file", "shasum", "sha256sum", "md5", "md5sum", "git", "sed", "eslint", "prettier"]);
+// protected-approve: a made-up hook input fed to this project's hook scripts would look like the person's [적용] or [시작]
+// answer. Best effort (docs/topics/protected-approval.md): a word, or the value of an assignment, that resolves to
+// <root>/scripts/lib/auto/hook.mjs or <root>/scripts/lib/approve.mjs (case-folded, links resolved), or a glob that could
+// match one, unless the command only reads files. The real gate is the person's own Claude Code prompt on the final
+// apply (approve-apply.mjs asks), which no command can answer.
+const HOOK_SCRIPTS = ["scripts/lib/auto/hook.mjs", "scripts/lib/approve.mjs"];
+const READERS = new Set(["cat", "less", "more", "head", "tail", "grep", "egrep", "fgrep", "rg", "wc", "diff", "cmp", "ls", "stat", "file", "shasum", "sha256sum", "md5", "md5sum", "eslint", "prettier"]);
+// git sub-commands that only read or record files; others (bisect run, submodule foreach, difftool -x …) can run programs.
+const GIT_READS = new Set(["add", "diff", "log", "show", "status", "blame", "ls-files", "grep", "rm", "mv", "checkout", "restore", "commit", "stash", "hash-object", "cat-file"]);
+const GLOB = /[*?[{]/;
+const HOOK_RUN = "hook scripts (scripts/lib/auto/hook.mjs, scripts/lib/approve.mjs) run only from Claude Code hooks; an answer fed to them by hand would pass for the person's";
+function globRegex(glob) {
+  let out = "";
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === "*") out += "[^/]*";
+    else if (c === "?") out += "[^/]";
+    else if (c === "[") {
+      const end = glob.indexOf("]", i + 1);
+      if (end < 0) out += "\\[";
+      else {
+        out += `[${glob.slice(i + 1, end).replace(/^!/, "^").replace(/\\/g, "\\\\")}]`;
+        i = end;
+      }
+    } else if (c === "{") {
+      const end = glob.indexOf("}", i + 1);
+      if (end < 0) out += "\\{";
+      else {
+        out += `(${glob.slice(i + 1, end).split(",").map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`;
+        i = end;
+      }
+    } else out += c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${out}$`, "i");
+}
+function namesHookScript(word, ctx) {
+  const value = word.replace(/^[A-Za-z_][A-Za-z0-9_]*=/, "");
+  if (!value) return false;
+  // A variable the guard cannot expand in front of a hook script's name (`node $D/hook.mjs`) counts as naming it.
+  if (/\$/.test(value) && /(^|[/}])(hook|approve)\.mjs$/i.test(value)) return true;
+  const targets = HOOK_SCRIPTS.map((f) => path.join(ctx.root, f));
+  const abs = absPath(value, ctx);
+  const fold = (p) => p.split(path.sep).join("/").toLowerCase();
+  if (targets.some((t) => fold(realish(abs)) === fold(realish(t)) || fold(abs) === fold(t))) return true;
+  if (!GLOB.test(value)) return false;
+  try {
+    const re = globRegex(abs.split(path.sep).join("/"));
+    return targets.some((t) => re.test(t.split(path.sep).join("/")) || re.test(realish(t).split(path.sep).join("/")));
+  } catch {
+    return true; // a pattern that cannot be read is treated as matching (fails closed)
+  }
+}
 
 function checkSegment(words, ctx, depth) {
   let w = words.map((x) => expand(x, ctx));
+  const all = w;
   while (w.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) w = w.slice(1);
   while (w.length && WRAPPERS.has(path.basename(w[0]))) {
     const name = path.basename(w[0]);
@@ -728,14 +776,12 @@ function checkSegment(words, ctx, depth) {
     }
     if (DURATION_FIRST.has(name)) w = w.slice(1);
   }
-  if (!w.length) return null;
+  if (!w.length) return all.some((x) => namesHookScript(x, ctx)) ? HOOK_RUN : null; // `H=<hook script>; node $H`
   const bin = path.basename(w[0]);
   const args = w.slice(1);
 
-  const hookWord = (word) => HOOK_SCRIPT.test(absPath(word, ctx).split(path.sep).join("/").toLowerCase());
-  if (!READERS.has(bin) && w.some(hookWord)) {
-    return "hook scripts (scripts/lib/auto/hook.mjs, scripts/lib/approve.mjs) run only from Claude Code hooks; an answer fed to them by hand would pass for the person's";
-  }
+  const reader = !w[0].includes("/") && (READERS.has(bin) || (bin === "git" && GIT_READS.has(operands(args)[0])));
+  if (!reader && all.some((x) => namesHookScript(x, ctx))) return HOOK_RUN;
   const auto = checkAuto(bin, args, ctx);
   if (auto) return auto;
   if (/^(bash|sh|zsh|dash|ksh)$/.test(bin)) {
@@ -831,9 +877,11 @@ export function checkBash(command, ctx, depth = 0) {
     for (const target of seg.redirs) {
       if (isProtected(target, local)) return `redirect writes a protected path (${target})`;
     }
-    const [first, second] = seg.words;
-    if ((first === "cd" || first === "pushd") && second && !second.startsWith("-")) {
-      local = { ...local, cwd: absPath(second, local) };
+    const [first] = seg.words;
+    // cd -P, cd -L and cd -- still change the folder the rest of the command runs in.
+    const to = (first === "cd" || first === "pushd") ? seg.words.slice(1).find((x) => !/^-[PLe@]*$|^--$/.test(x)) : undefined;
+    if (to && !to.startsWith("-")) {
+      local = { ...local, cwd: absPath(to, local) };
       continue;
     }
     const r = checkSegment(seg.words, { ...local, inputs: seg.inputs }, depth);
@@ -849,9 +897,10 @@ export function decide(input, ctx) {
   const name = input.tool_name ?? "";
   const ti = input.tool_input ?? {};
   if (name === "Bash") {
-    // protected-approve: exactly `git apply .pmaster/state/approved/<sha256>.patch`, approved by the person with [적용].
+    // protected-approve: exactly `git apply .pmaster/state/approved/<sha256>.patch`, approved by the person with [적용],
+    // is put to the person in Claude Code's own prompt ({ ask }); every other form of it is blocked.
     const approved = approvedApply(ti.command, ctx);
-    if (approved) return approved.block ?? null;
+    if (approved) return approved.block ?? { ask: approved.ask };
     return checkBash(ti.command ?? "", ctx);
   }
   const fileTool = ["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(name) || (name.startsWith("mcp__") && WRITE_TOOL.test(name.split("__").pop()));
@@ -894,6 +943,11 @@ if (isMain) {
     reason = decide(input, contextFor(input));
   } catch (e) {
     reason = `guard could not check this call (${e.message}); blocked to be safe`;
+  }
+  // A hook's ask goes to the person, never to a classifier or a bypass mode; with nobody to ask it is refused.
+  if (reason?.ask) {
+    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: reason.ask } }));
+    process.exit(0);
   }
   if (reason) {
     process.stderr.write(`agent-flow guard blocked: ${reason}. Protected paths, merges and deploys are changed by a person through review.\n`);

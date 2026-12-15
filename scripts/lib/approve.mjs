@@ -128,9 +128,9 @@ export function onApproveAnswer(input, { person, root }) {
     const session = input.session_id;
 
     if (ans === LABELS.detail) {
-      // Remembered per session and path: a later [적용] for that path must be the patch shown here.
+      // Remembered per session: the next [적용] in this session, for any path, must be the patch shown last.
       if (session) updateApprovals(root, (data) => {
-        data.shown = data.shown.filter((s) => !(s.session === session && s.patch === rel));
+        data.shown = data.shown.filter((s) => s.session !== session);
         data.shown.push({ session, patch: rel, sha, at: new Date().toISOString() });
       });
       const stat = git(root, ["apply", "--stat", file]).stdout.trimEnd();
@@ -139,7 +139,7 @@ export function onApproveAnswer(input, { person, root }) {
       const body = `${rel} (sha256 ${sha.slice(0, 16)})\n${stat}\n\n${lines.slice(0, DETAIL_LINES).join("\n")}${cut}`;
       return {
         system: `[자세히 보기] hook이 직접 읽은 패치 원문입니다:\n${body}`,
-        context: `사람이 [자세히 보기]를 골랐습니다. 사람에게는 hook이 원문을 직접 보여 주었습니다. 아래는 hook이 ${rel}에서 직접 읽은 내용입니다. 고치거나 줄이지 말고 그대로 코드 블록으로 보여 준 뒤, 같은 질문(같은 패치·해시)을 다시 하세요. 이 세션에서 이 경로의 [적용]은 이 패치에만 기록됩니다.\n\n${body}`,
+        context: `사람이 [자세히 보기]를 골랐습니다. 사람에게는 hook이 원문을 직접 보여 주었습니다. 아래는 hook이 ${rel}에서 직접 읽은 내용입니다. 고치거나 줄이지 말고 그대로 코드 블록으로 보여 준 뒤, 같은 질문(같은 패치·해시)을 다시 하세요. 이 세션의 다음 [적용]은 이 패치에만 기록됩니다.\n\n${body}`,
       };
     }
 
@@ -156,21 +156,23 @@ export function onApproveAnswer(input, { person, root }) {
     const check = git(root, ["apply", "--check", file]);
     if (check.status !== 0) return refuse(`패치가 지금 작업 트리에 맞지 않습니다 (${firstLine(check.stderr)})`);
 
+    const executables = [...text.matchAll(/^diff --git a\/\S+ b\/(\S+)\nnew file mode 100755$/gm)].map((x) => x[1]);
     const recorded = updateApprovals(root, (data) => {
-      const shown = data.shown.find((s) => s.session === session && s.patch === rel);
+      const shown = data.shown.find((s) => s.session === session);
       if (shown && shown.sha !== sha) return { write: false, value: false };
-      data.approvals.push({ sha, patch: rel, files: read.files, session, at: new Date().toISOString(), used: false });
+      data.shown = data.shown.filter((s) => s.session !== session);
+      data.approvals.push({ sha, patch: rel, files: read.files, executables, session, at: new Date().toISOString(), used: false });
       return { value: true };
     });
-    if (!recorded) return refuse("[자세히 보기]로 보여 준 뒤 이 경로의 패치가 바뀌었습니다");
+    if (!recorded) return refuse("이 세션에서 [자세히 보기]로 마지막에 보여 준 패치가 아닙니다");
     writeAtomic(path.join(root, APPROVED_DIR, `${sha}.patch`), buf);
     const date = new Date().toLocaleDateString("sv-SE");
     const summary = q.split("\n").slice(1).map((l) => l.trim().replace(/\s+/g, " ")).filter(Boolean).join(" / ");
     const clipped = summary.length > 600 ? `${summary.slice(0, 600)}…` : summary;
-    recordProgress(root, `- ${date} protected patch: approved ${rel} (sha256 ${sha.slice(0, 16)}) ${read.files.join(", ")} by person — 요약: ${clipped}`);
+    recordProgress(root, `- ${date} protected patch: approved ${rel} (sha256 ${sha.slice(0, 16)}) ${read.files.join(", ")} by person (적용 answer; applied only after Claude Code's own prompt) — summary: ${clipped}`);
     return {
-      system: `[적용] 기록: ${rel} (sha256 ${sha.slice(0, 16)}). git이 읽은 바뀌는 파일: ${read.files.join(", ")}. 이 세션에서 한 번만 적용됩니다.`,
-      context: `사람이 [적용]을 골랐습니다. 프로젝트 맨 위 폴더에서 이 명령 하나만 그대로(앞뒤에 아무것도 붙이지 말고) 실행하세요: ${APPLY_COMMAND(sha)}\n이 세션에서 한 번만 허락됩니다.`,
+      system: `[적용] 기록: ${rel} (sha256 ${sha.slice(0, 16)}). git이 읽은 바뀌는 파일: ${read.files.join(", ")}.${executables.length ? ` 새 실행 파일: ${executables.join(", ")}.` : ""} 적용할 때 Claude Code가 한 번 더 묻습니다. 이 세션에서 한 번만 적용됩니다.`,
+      context: `사람이 [적용]을 골랐습니다. 프로젝트 맨 위 폴더에서 이 명령 하나만 그대로(앞뒤에 아무것도 붙이지 말고) 실행하세요: ${APPLY_COMMAND(sha)}\nClaude Code가 사람에게 한 번 더 묻고, 이 세션에서 한 번만 허락됩니다.`,
     };
   } catch (e) {
     return refuse(`확인 중 오류 (${e.message})`);

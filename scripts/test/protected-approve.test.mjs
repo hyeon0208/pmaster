@@ -83,7 +83,10 @@ const answer = (...a) => answerFull(...a).context;
 function guard(dir, command, { session = SESSION, cwd = dir, env = {} } = {}) {
   const input = { hook_event_name: "PreToolUse", tool_name: "Bash", session_id: session, cwd, tool_input: { command } };
   const r = spawnSync(process.execPath, [GUARD], { input: JSON.stringify(input), env: envFor(dir, env), encoding: "utf8" });
-  return { allowed: r.status === 0, reason: r.stderr };
+  const out = r.status === 0 && r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput ?? {} : {};
+  // asked: the guard put the call to the person in Claude Code's own prompt (a hook's ask; no classifier or mode settles it).
+  const asked = out.permissionDecision === "ask";
+  return { allowed: r.status === 0 && !asked, asked, reason: r.stderr || out.permissionDecisionReason || "" };
 }
 
 const approvals = (dir) => {
@@ -115,14 +118,15 @@ test("approve-records: [적용] copies the patch, records an unused approval and
   assert.equal(recs[0].used, false);
   assert.deepEqual(recs[0].files, ["scripts/lib/x.mjs"]);
   const progress = readFileSync(path.join(dir, "product", "features", "demo", "progress.md"), "utf8");
-  assert.match(progress, /- \d{4}-\d{2}-\d{2} protected patch: approved \.pmaster\/patches\/fix\.patch \(sha256 [0-9a-f]{16}\) scripts\/lib\/x\.mjs by person — 요약: .*하는 일 한 줄을 바꿈 \/ 약해지나 아니요/);
+  assert.match(progress, /- \d{4}-\d{2}-\d{2} protected patch: approved \.pmaster\/patches\/fix\.patch \(sha256 [0-9a-f]{16}\) scripts\/lib\/x\.mjs by person \(적용 answer; applied only after Claude Code's own prompt\) — summary: .*하는 일 한 줄을 바꿈 \/ 약해지나 아니요/);
   assert.ok(ctx.includes(applyCmd(sha)), ctx);
 });
 
-test("apply-once: the guard allows the approved copy once, then blocks it and any unapproved protected patch", () => {
+test("apply-once: the guard allows the approved copy once (through the person's own prompt), then blocks it and any unapproved protected patch", () => {
   const { dir, g, sha } = approved();
   const first = guard(dir, applyCmd(sha));
-  assert.ok(first.allowed, first.reason);
+  assert.ok(first.asked, `the approved apply goes to the person's prompt: ${first.reason}`);
+  assert.match(first.reason, /scripts\/lib\/x\.mjs/, "the prompt names the files git reads");
   assert.equal(approvals(dir)[0].used, true);
   assert.equal(g("apply", `.pmaster/state/approved/${sha}.patch`).status, 0);
   g("checkout", "-q", "--", ".");
@@ -163,7 +167,7 @@ test("bound-to-shown: a changed file, a changed copy, another session or another
   assert.equal(guard(dir, applyCmd(sha)).allowed, false, "a copy whose content is not its name");
   writeFileSync(copy, saved);
   const ok = guard(dir, applyCmd(sha));
-  assert.ok(ok.allowed, ok.reason);
+  assert.ok(ok.asked, ok.reason);
 
   // [자세히 보기] showed patch A; the file is then replaced by B and asked again with B's hash: [적용] is not recorded.
   const s = repo();
@@ -176,6 +180,14 @@ test("bound-to-shown: a changed file, a changed copy, another session or another
   answer(s.dir, question(b.rel, b.sha, ["scripts/lib/x.mjs"]), "자세히 보기");
   answer(s.dir, question(b.rel, b.sha, ["scripts/lib/x.mjs"]), "적용");
   assert.equal(approvals(s.dir).length, 1, "the patch shown last");
+
+  // [자세히 보기] showed fix.patch; [적용] then names another file (fix-1.patch): not recorded either.
+  const n = repo();
+  const shown = makePatch(n, { "scripts/lib/x.mjs": "export const x = 2;\n" });
+  answer(n.dir, question(shown.rel, shown.sha, ["scripts/lib/x.mjs"]), "자세히 보기");
+  const other = makePatch(n, { "scripts/lib/x.mjs": "export const x = 666;\n" }, "fix-1");
+  answer(n.dir, question(other.rel, other.sha, ["scripts/lib/x.mjs"]), "적용");
+  assert.equal(approvals(n.dir).length, 0, "a renamed patch is not the one shown");
 });
 
 test("question-checked: every written file, a 하는 일 and 약해지나 per file, and 승인 방식 for approval files are required", () => {
@@ -287,7 +299,7 @@ test("person-only: [적용] from a headless or autonomous session is not recorde
   assert.equal(approvals(r.dir).length, 1, "the person's window");
 });
 
-test("no-fake-hook: running a hook script from Bash is blocked in any form", () => {
+test("no-fake-hook: running this project's hook scripts from Bash is blocked in the listed forms (first layer; the person's prompt is the gate)", () => {
   const { dir } = repo();
   const lib = path.join(dir, "scripts", "lib");
   for (const cmd of [
@@ -306,10 +318,24 @@ test("no-fake-hook: running a hook script from Bash is blocked in any form", () 
     "xargs -0 node scripts/lib/auto/hook.mjs",
     "stdbuf -o0 node scripts/lib/approve.mjs",
     "bun scripts/lib/auto/hook.mjs",
+    "node scripts/lib/auto/h*.mjs < /tmp/x.json",
+    "node scripts/lib/auto/hoo[k].mjs",
+    "node scripts/lib/*/hook.mjs",
+    "node scripts/lib/{auto/hook,x}.mjs",
+    "node scripts/lib/appro?e.mjs",
+    "H=scripts/lib/auto/hook.mjs; node $H",
+    "D=scripts/lib/auto; node $D/hook.mjs",
+    "cd -P scripts/lib/auto && node hook.mjs < /tmp/x.json",
+    "cd -- scripts/lib/auto && node hook.mjs",
+    "git bisect run node scripts/lib/auto/hook.mjs",
+    "/tmp/bin/cat scripts/lib/auto/hook.mjs",
   ]) {
     assert.equal(guard(dir, cmd).allowed, false, cmd);
   }
-  for (const cmd of ["node scripts/lib/status-cli.mjs", "cat scripts/lib/approve.mjs", "grep -n onAnswer scripts/lib/auto/hook.mjs", "node --test scripts/test/protected-approve.test.mjs"]) {
+  // Only this project's two hook files: other approve.mjs files, reading commands and text that names the file run.
+  mkdirSync(path.join(dir, "src"), { recursive: true });
+  writeFileSync(path.join(dir, "src", "approve.mjs"), "console.log(1);\n");
+  for (const cmd of ["node scripts/lib/status-cli.mjs", "cat scripts/lib/approve.mjs", "grep -n onAnswer scripts/lib/auto/hook.mjs", "git diff scripts/lib/approve.mjs", "git add scripts/lib/approve.mjs", "node --test scripts/test/protected-approve.test.mjs", "node src/approve.mjs", "rm src/approve.mjs", "node tools/auto/hook.mjs", "scripts/mistakes add --source user --rule \"don't touch scripts/lib/approve.mjs\" --scope rule", "node --test scripts/test/*.test.mjs"]) {
     const ok = guard(dir, cmd);
     assert.ok(ok.allowed, `${cmd}: ${ok.reason}`);
   }
@@ -324,6 +350,6 @@ test("check-before-consume: a patch that does not apply now is blocked without u
   assert.equal(approvals(dir)[0].used, false);
   writeFileSync(target, "export const x = 1;\n");
   const ok = guard(dir, applyCmd(sha));
-  assert.ok(ok.allowed, ok.reason);
+  assert.ok(ok.asked, ok.reason);
   assert.equal(approvals(dir)[0].used, true);
 });

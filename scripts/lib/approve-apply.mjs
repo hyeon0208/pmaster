@@ -1,9 +1,12 @@
 // protected-approve, guard side (docs/topics/protected-approval.md): may the agent run
 // `git apply .pmaster/state/approved/<sha256>.patch` now? Kept small: the guard runs on every tool call and fails closed.
+// The answer for the exact approved command is { ask }: Claude Code puts it to the person in its own prompt (a hook's
+// ask is never settled by a classifier or a bypass mode, and is refused where nobody can be asked), so a made-up [적용]
+// record cannot apply anything by itself.
 // The hook side (recording the person's [적용]) is scripts/lib/approve.mjs.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync, rmSync } from "node:fs";
 import path from "node:path";
 import { withLock, writeAtomic } from "./state-file.mjs";
 
@@ -34,19 +37,31 @@ export function readApprovals(root) {
   }
 }
 
+const KEEP_DAYS = 30;
+// Records older than KEEP_DAYS go, with their copies; [자세히 보기] marks older than a day go.
+function prune(root, data, now = Date.now()) {
+  const old = (at, days) => now - Date.parse(at ?? 0) > days * 86_400_000;
+  for (const a of data.approvals.filter((x) => old(x.usedAt ?? x.at, KEEP_DAYS))) {
+    if (/^[0-9a-f]{64}$/.test(a.sha ?? "") && !data.approvals.some((x) => x !== a && x.sha === a.sha && !old(x.usedAt ?? x.at, KEEP_DAYS))) rmSync(path.join(root, APPROVED_DIR, `${a.sha}.patch`), { force: true });
+  }
+  data.approvals = data.approvals.filter((x) => !old(x.usedAt ?? x.at, KEEP_DAYS));
+  data.shown = data.shown.filter((x) => !old(x.at, 1));
+}
+
 export function updateApprovals(root, fn) {
   const store = path.join(root, APPROVALS);
   return withLock(store, () => {
     const data = readApprovals(root);
+    prune(root, data);
     const out = fn(data);
     if (out?.write !== false) writeAtomic(store, `${JSON.stringify(data, null, 2)}\n`);
     return out?.value;
   });
 }
 
-// null: not about an approved copy (the usual checks decide). { allow: true }: exactly the approved command, from the
-// project's top folder, for an unused approval of this session whose copy still has its content and applies now; the
-// approval is used. { block }: everything else that applies an approved copy.
+// null: not about an approved copy (the usual checks decide). { ask }: exactly the approved command, from the project's
+// top folder, for an unused approval of this session whose copy still has its content and applies now; the approval is
+// used and the person confirms in Claude Code's prompt. { block }: everything else that applies an approved copy.
 export function approvedApply(command, ctx, env = process.env) {
   if (env.PMX_AUTO_RUN) return null; // autonomous work never records approvals; its own rules decide
   const cmd = String(command ?? "").trim();
@@ -68,6 +83,7 @@ export function approvedApply(command, ctx, env = process.env) {
     if (check.status !== 0) return { write: false, value: { block: `the approved patch does not apply to the working tree now (${firstLine(check.stderr)}); the approval stays unused` } };
     rec.used = true;
     rec.usedAt = new Date().toISOString();
-    return { value: { allow: true } };
+    const exec = (rec.executables ?? []).length ? ` 새 실행 파일: ${rec.executables.join(", ")}.` : "";
+    return { value: { ask: `안전장치 변경 적용 확인: [적용]으로 승인한 ${rec.patch} (sha256 ${m[2].slice(0, 16)})를 적용합니다. git이 읽은 바뀌는 파일: ${(rec.files ?? []).join(", ")}.${exec} 이 창에서 허락해야 적용됩니다.` } };
   });
 }

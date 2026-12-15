@@ -166,7 +166,7 @@ hook, 기획 단계, 스킬, 문서, Git 모드, verify의 자세한 내용: [do
 | 새 프로젝트에 들어가는 것 | `scripts/lib/install/` |
 | README나 how-it-works | 영어 파일 먼저, 그다음 `.ko.md`와 `.zh.md`. `npm run check:docs` |
 
-`.claude/`, `.github/`, `.githooks/`, `scripts/`, `workflow.*.json`은 보호 경로다. agent는 패치를 만들고 파일마다 쉬운 말 요약과 [적용] [자세히 보기] [거절]을 보여 주며, 사람이 [적용]을 고르면 그 패치만 한 번 적용한다(사람이 `! git apply`로 직접 적용해도 된다).
+`.claude/`, `.github/`, `.githooks/`, `scripts/`, `workflow.*.json`은 보호 경로다. agent는 패치를 만들고 파일마다 쉬운 말 요약과 [적용] [자세히 보기] [거절]을 보여 주며, 사람이 [적용]을 고르고 Claude Code의 허락 창에서 한 번 더 허락하면 그 패치만 한 번 적용한다(사람이 `! git apply`로 직접 적용해도 된다).
 
 ## Agent
 
