@@ -4,6 +4,8 @@ paths:
   - scripts/lib/status.mjs
   - scripts/lib/status-cli.mjs
   - scripts/pmx-status
+  - scripts/lib/stage-line.mjs
+  - scripts/lib/skills-hook.mjs
   - .claude/skills/pmx-status/**
 ---
 # 작업 목록과 이어 하기 (/pmx-status)
@@ -35,13 +37,13 @@ flowchart TD
 |---|---|
 | 기획 | 승인 줄·intent 절이 없거나 acceptance.json이 없음 |
 | 디자인 | 화면 작업(디자인 폴더, `[frontend]`·`[design]` 태그)이고 디자인 승인 줄도 생략 메모(`design:`)도 없음, design이 none이면 건너뜀 |
-| 테스트 먼저 | red 기록에 그 기능 항목이 없고 acceptance.json이 HEAD에 없음 |
+| 테스트 먼저 | base에 없는 새 기준이 있는데 red 기록에 그 항목이 없고 이 브랜치의 커밋이 acceptance.json을 바꾸지 않음(새 기준이 없으면 건너뜀) |
 | 멈춤 | 마지막 verify의 같은 실패 한도, 또는 그 뒤 Stop hook의 `allowed stop` 줄 → 사람에게 물을 것 |
 | 구현 | 마지막 verify가 VERIFIED 전(통과한 기준 수) |
 | 검토·판정 | VERIFIED 뒤 `review: code` 줄이 없으면 검토(pmx-review), 있으면 판정 |
 | 반영 | `judge: VERIFIED (<커밋>)` 줄의 커밋이 HEAD이거나 그 뒤로 그 기능의 progress.md만 바뀜 |
 
-매 입력의 한 줄은 git으로 base와 견주지 않는다(판정·반영, 커밋 안 한 파일, 브랜치는 세션 시작·`/pmx-status`·"이어서 해줘"에서만).
+verify 실행은 지금 브랜치의 것만, progress.md의 검토·판정·디자인·Stop hook 줄은 마지막 승인 줄 뒤의 것만 센다(이미 반영된 기능에 버그 작업을 더해도 앞 작업의 기록을 쓰지 않음). 매 입력의 한 줄은 판정·반영 대기 작업을 찾지 않는다(그것과 커밋 안 한 파일, 브랜치 안내는 세션 시작·`/pmx-status`·"이어서 해줘"에서만).
 
 ## 이어 하기
 
@@ -50,5 +52,7 @@ flowchart TD
 ## 알려진 한계
 
 - 실제 Claude Code 창에서 세션을 끊고 다시 여는 시험은 하지 않았다(hook 입력·출력 단위 테스트만).
+- 이 문서는 pmaster에만 있고 새 프로젝트에는 복사하지 않는다(결정 기록을 가리키므로, 자율 작업 문서와 같음).
 - 하위 프로젝트(`scripts/verify --root`)의 작업은 그 폴더에서 `scripts/pmx-status --root <폴더>`로 본다. 세션 요약은 프로젝트 루트의 TASKS.md만 본다.
+- 사람에게 보이는 글은 한국어로만 나온다(`docsLanguage`가 en·zh인 프로젝트도, `/pmx-auto` hook과 같음). TASKS.md T-015.
 - 결정 기록: 0005(프롬프트 hook이 답함), 0006(기록에서 단계 계산).

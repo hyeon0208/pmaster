@@ -105,27 +105,52 @@ function judged(root, slug, progress, head) {
   if (!last || last[1] !== "VERIFIED" || !last[2] || !head) return false;
   if (head.startsWith(last[2])) return true;
   if (gitOut(root, ["merge-base", "--is-ancestor", last[2], "HEAD"]) === null) return false;
-  const changed = gitOut(root, ["diff", "--name-only", "--relative", last[2], "HEAD"]);
-  return changed !== null && changed.split("\n").filter(Boolean).every((f) => f === `product/features/${slug}/progress.md`);
+  // Paths of the whole repository (a --root sub-project's own prefix is added), so a change outside it also counts.
+  const changed = gitOut(root, ["diff", "--name-only", last[2], "HEAD"]);
+  const own = `${gitOut(root, ["rev-parse", "--show-prefix"]) ?? ""}product/features/${slug}/progress.md`;
+  return changed !== null && changed.split("\n").filter(Boolean).every((f) => f === own);
 }
 
+// The base to compare with: origin/<base> first (the local base branch may be behind it), else the local one.
+function baseRef(root) {
+  const base = baseOf(config(root));
+  return [`origin/${base}`, base].find((r) => gitOut(root, ["rev-parse", "--verify", "--quiet", r]) !== null) ?? null;
+}
+const ids = (text) => {
+  try {
+    return (JSON.parse(text ?? "null")?.items ?? []).map((i) => i.id);
+  } catch {
+    return [];
+  }
+};
+
+// Red for this task: the criteria new against the base (a bug added to a landed feature has only its new items) have a
+// failing run in the red record, or a commit on this branch changed acceptance.json (the criteria-and-failing-test
+// commit). No new criteria (a feature already on the base): nothing to make red.
 function hasRed(root, slug) {
+  const rel = `product/features/${slug}/acceptance.json`;
+  const ref = baseRef(root);
+  const onBase = new Set(ref ? ids(gitOut(root, ["show", `${ref}:./${rel}`])) : []);
+  const fresh = ids(read(path.join(root, rel))).filter((id) => !onBase.has(id));
+  if (!fresh.length) return true;
   try {
     const items = JSON.parse(read(redFile(root)) ?? "{}").items ?? {};
-    if (Object.keys(items).some((k) => k.startsWith(`${slug}/`))) return true;
+    if (fresh.some((id) => `${slug}/${id}` in items)) return true;
   } catch {}
-  // The criteria-and-failing-test commit put acceptance.json in HEAD (git.autoCommit true).
-  return gitOut(root, ["cat-file", "-e", `HEAD:product/features/${slug}/acceptance.json`]) !== null;
+  return !!gitOut(root, ["log", "--format=%H", ref ? `${ref}..HEAD` : "HEAD", "--", rel]);
 }
 
 // The stage of one task: { key, label, detail, next (Korean, for the person), step (for the model), approvals }.
 export function taskStage(root, task, { completed = false, head = null } = {}) {
   const slug = task.feature;
   const progress = progressOf(root, slug);
+  // Lines of this task only: a later task on the same feature (a bug fix) starts after its own approval line.
+  const cut = [...progress.matchAll(/^.*\bapproved: (intent and acceptance|acceptance \(bug)\b.*$/gm)].at(-1);
+  const mine = cut ? progress.slice(cut.index) : progress;
   const approvals = progress.split("\n").filter((l) => /\b(approved|approval|reviewers):/.test(l)).map((l) => clip(l.replace(/^\s*-\s*/, ""))).slice(-10);
   const done = (key, detail, next) => ({ key, label: LABEL[key], detail, next, step: STEP[key], approvals });
   if (completed) {
-    return slug && judged(root, slug, progress, head)
+    return slug && judged(root, slug, mine, head)
       ? done("land", "", "반영 (scripts/land)")
       : done("judge", "", "판정 (judge 에이전트) → 반영");
   }
@@ -136,16 +161,17 @@ export function taskStage(root, task, { completed = false, head = null } = {}) {
     if (fs.missing.length || !existsSync(path.join(root, "product", "features", slug, "acceptance.json")))
       return done("plan", "", "기획 마치고 승인 받기 (pmx-plan)");
     const screen = existsSync(path.join(root, "frontend", "design", slug)) || task.tags.some((t) => t === "frontend" || t === "design");
-    const designDone = /approv(al|ed): design\b/.test(progress) || /^\s*-\s.*\bdesign: /m.test(progress);
+    const designDone = /approv(al|ed): design\b/.test(mine) || /^\s*-\s.*\bdesign: /m.test(mine);
     if (kind !== "bug" && config(root).design !== "none" && screen && !designDone) return done("design", "", "디자인 보여 주고 승인 받기 (design-sync)");
     if (!hasRed(root, slug)) return done("red", "", "실패하는 테스트 먼저 쓰고 커밋 (pmx-tdd)");
   }
-  const runs = priorRuns(root, slug ?? "_run");
-  const last = runs.at(-1);
+  // Runs of this branch only: the feature's evidence may still hold a finished task's VERIFIED run.
+  const branch = gitOut(root, ["branch", "--show-current"]);
+  const last = priorRuns(root, slug ?? "_run").filter((r) => !branch || r.branch === branch).at(-1);
   // The Stop hook's escape line ("YYYY-MM-DD HH:MM stop-hook: allowed stop", UTC) written after the last run.
-  const stopLine = [...progress.matchAll(/^\s*-\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) stop-hook: allowed stop\b/gm)].at(-1)?.[1];
+  const stopLine = [...mine.matchAll(/^\s*-\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) stop-hook: allowed stop\b/gm)].at(-1)?.[1];
   const lastAt = last?.startedAt ? last.startedAt.slice(0, 16).replace("T", " ") : "";
-  if (last?.verdict !== "VERIFIED" && ((last?.sameFailure ?? []).length || (stopLine && stopLine >= lastAt))) {
+  if (last?.verdict !== "VERIFIED" && ((last?.sameFailure ?? []).length || (last && stopLine && stopLine >= lastAt))) {
     const sig = clip((last?.sameFailure ?? [])[0]?.signature ?? "", 60);
     return done("stopped", sig ? `같은 실패: ${sig}` : "Stop hook이 멈춤을 허락함", "사람에게 물을 것 (전제와 시도를 progress.md에 적고 멈춤)");
   }
@@ -155,7 +181,7 @@ export function taskStage(root, task, { completed = false, head = null } = {}) {
     const passed = (last.acceptance ?? []).filter((a) => a.feature === slug && a.status === "pass").length;
     return done("build", `수용 기준 ${total}개 중 ${passed}개 통과`, `남은 기준 ${total - passed}개 통과 → 검토 → 판정`);
   }
-  if (!/\breview: code\b/.test(progress)) return done("review", "verify 통과", "코드 검토 (pmx-review) → 판정");
+  if (!/\breview: code\b/.test(mine)) return done("review", "verify 통과", "코드 검토 (pmx-review) → 판정");
   return done("judge", "verify 통과, 검토 끝", "완료로 옮기고 판정 (judge 에이전트) → 반영");
 }
 
@@ -170,12 +196,11 @@ export function activeTask(root, { light = false, tasks = parseTasks(root) } = {
   const id = branch?.match(/\bT-\d+\b/)?.[0];
   const task = id && tasks.completed.find((t) => t.id === id);
   if (!task) return null;
-  const base = baseOf(config(root));
-  // origin first: the local base branch may be behind it. Pull requests are squash-merged, so the branch stays ahead
-  // of the base after landing; the base's own TASKS.md listing the task as completed means it landed.
-  const ref = [`origin/${base}`, base].find((r) => gitOut(root, ["rev-parse", "--verify", "--quiet", r]) !== null);
+  // Pull requests are squash-merged, so the branch stays ahead of the base after landing; the base's own TASKS.md
+  // listing the task as completed means it landed.
+  const ref = baseRef(root);
   if (!ref) return null;
-  const landed = gitOut(root, ["show", `${ref}:TASKS.md`]);
+  const landed = gitOut(root, ["show", `${ref}:./TASKS.md`]);
   if (landed !== null && parseTasksText(landed).completed.some((t) => t.id === id)) return null;
   const ahead = Number(gitOut(root, ["rev-list", "--count", `${ref}..HEAD`]) ?? 0);
   const dirty = (gitOut(root, ["status", "--porcelain"]) ?? "") !== "";

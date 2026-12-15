@@ -209,7 +209,9 @@ test("slash-without-model: /pmx-status is answered by the prompt hook, other pro
 
 test("session-start-summary: the session start shows the task, stage and next step in at most 4 lines", () => {
   const root = cart({ progress: APPROVED, red: true, runs: [{ verdict: "NOT VERIFIED", acceptance: acceptanceRun(3) }] });
-  const r = hook(SESSION, root, { hook_event_name: "SessionStart", source: "startup" });
+  // The skills check also reads ~/.claude: an empty home keeps the person's own skills out of this test.
+  const home = { HOME: mkdtempSync(path.join(tmpdir(), "resume-list-home-")) };
+  const r = hook(SESSION, root, { hook_event_name: "SessionStart", source: "startup" }, home);
   assert.equal(r.status, 0);
   const lines = r.stdout.trim().split("\n");
   assert.equal(lines.length, 1, "one JSON object");
@@ -221,7 +223,7 @@ test("session-start-summary: the session start shows the task, stage and next st
   assert.ok(out.systemMessage.trim().split("\n").length <= 4, out.systemMessage);
   assert.match(out.hookSpecificOutput.additionalContext, /T-001/);
   const none = repo({ tasks: tasksMd({ planned: ["- [ ] T-009 나중 -> verify: x"] }) });
-  assert.equal(hook(SESSION, none, { hook_event_name: "SessionStart", source: "startup" }).stdout.trim(), "");
+  assert.equal(hook(SESSION, none, { hook_event_name: "SessionStart", source: "startup" }, home).stdout.trim(), "");
 });
 
 test("resume-context: 이어서 해줘 gives the stage, recorded approvals and uncommitted files; main and no task are told", () => {
@@ -286,4 +288,19 @@ test("auto summary: a /pmx-status prompt does not use up the one-time summary of
   const auto = (text) => hook(path.join(scripts, "lib", "auto", "hook.mjs"), root, { hook_event_name: "UserPromptSubmit", prompt: text }, env);
   assert.equal(auto("/pmx-status").stdout.trim(), "");
   assert.match(auto("hi").stdout, /자율 작업이 끝났습니다/);
+});
+
+test("own-records: a bug task on a landed feature is staged from its own records, not the finished task's", () => {
+  const old = `${APPROVED}- 2026-12-10 13:00 stop-hook: allowed stop after 3 blocks, verdict NOT VERIFIED, cause: x (human intervention needed)\n- 2026-12-11 review: code 2 reviewers, 0 findings (0 fixed)\n- 2026-12-11 judge: VERIFIED (0123456789ab)\n`;
+  const root = repo({ branch: "main", features: { cart: { intent: INTENT_OK, acceptance: ITEMS, progress: old, commit: true, runs: [{ verdict: "VERIFIED", acceptance: acceptanceRun(5) }] } } });
+  git(root, "switch", "-q", "-c", "feat/T-003-cart-bug");
+  writeFileSync(path.join(root, "TASKS.md"), tasksMd({ progress: ["- [ ] T-003 장바구니 수량 버그 -> feature: cart -> verify: x"] }));
+  const dir = path.join(root, "product", "features", "cart");
+  writeFileSync(path.join(dir, "progress.md"), `${old}- 2026-12-14 approved: acceptance (bug, 1 items) by kim\n`);
+  writeFileSync(path.join(dir, "acceptance.json"), JSON.stringify({ feature: "cart", kind: "bug", items: [...ITEMS, { id: "qty-bug", description: "x", steps: ["x"], verify: "false" }] }));
+  assert.match(status(root), /단계: 테스트 먼저/, "the landed items and the old run do not count for the new bug item");
+  mkdirSync(path.join(root, ".pmaster", "state"), { recursive: true });
+  writeFileSync(path.join(root, ".pmaster", "state", "red.json"), JSON.stringify({ items: { "cart/qty-bug": { verify: "false", exitCode: 1, at: "2026-12-14T00:00:00Z", tests: {} } } }));
+  const out = status(root);
+  assert.match(out, /단계: 구현 \(통과 수 모름\)/, "no run on this branch yet; the old stop-hook, review and judge lines are the finished task's");
 });

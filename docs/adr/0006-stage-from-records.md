@@ -25,13 +25,14 @@ intent는 진행 중 작업의 단계를 AI가 짐작하지 않고 기록에서 
 |---|---|
 | 기획 | `task-state.mjs`의 missing(승인 줄·intent 절) 또는 acceptance.json 없음 |
 | 디자인 | design이 none이 아니고 디자인 폴더나 `[frontend]`·`[design]` 태그가 있는데 `approval: design` 줄도 `design:` 생략 메모도 없음(버그 제외) |
-| 테스트 먼저 | red 기록에 그 기능 항목이 없고 acceptance.json이 HEAD에 없음 |
+| 테스트 먼저 | base에 없는 새 기준이 있는데 red 기록에 그 항목이 없고 이 브랜치의 커밋이 acceptance.json을 바꾸지 않음(새 기준이 없으면 건너뜀) |
 | 멈춤 | 마지막 verify 실행의 `sameFailure`, 또는 그 실행 뒤의 Stop hook `allowed stop` 줄(구현보다 먼저 봄) |
 | 구현 | 마지막 verify가 VERIFIED가 아님(통과 수는 마지막 result.json, 없으면 "통과 수 모름") |
 | 검토·판정 | VERIFIED 뒤 `review: code` 줄이 없으면 검토, 있으면 판정 |
 | 반영 | 브랜치 이름의 작업 번호가 완료에 있고 base(먼저 `origin/<base>`)의 TASKS.md에는 아직 완료가 아니며 브랜치가 앞서거나 커밋 안 한 파일이 있음, 마지막 `judge: VERIFIED (<커밋>)` 줄의 커밋이 HEAD이거나 그 뒤로 그 기능의 progress.md만 바뀜. 아니면 판정 |
 
 - pmx-run 5절에 `- <date> judge: <verdict> (<커밋>)`을 progress.md에 적는 줄을 더했다. 날짜로 시작하는 목록 줄만 판정으로 친다(결정 줄이 형식을 인용해도 세지 않음).
+- 이 작업의 기록만 센다: verify 실행은 지금 브랜치의 것, progress.md의 검토·판정·디자인·Stop hook 줄은 마지막 승인 줄(`approved: intent and acceptance` 또는 `approved: acceptance (bug`) 뒤의 것. 이미 반영된 기능에 버그 작업을 더해도 앞 작업의 VERIFIED·검토·판정 기록으로 단계를 건너뛰지 않는다.
 - 계산은 읽기만 한다(git은 `--no-optional-locks`).
 
 ## 이유
