@@ -4,12 +4,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseStream } from "../lib/auto/claude.mjs";
 import { buildReport } from "../lib/auto/report.mjs";
 import { repoKey } from "../lib/auto/state.mjs";
+import { checkBash } from "../lib/guard.mjs";
 
 const GUARD = path.join(import.meta.dirname, "..", "lib", "guard.mjs");
 const MAIN = path.join(import.meta.dirname, "..", "lib", "auto", "main.mjs");
@@ -83,7 +84,7 @@ function setup() {
 
 test("leader-writes-worktree: the live run's leader writes protected paths in its own worktree", () => {
   const s = setup();
-  for (const rel of [".claude/skills/pmx-review/SKILL.md", "scripts/lib/review/lineup.mjs", "scripts/review", ".github/workflows/ci.yml"]) {
+  for (const rel of [".claude/skills/pmx-review/SKILL.md", "scripts/lib/review/lineup.mjs", "scripts/review", "scripts/lib/auto/x.mjs"]) {
     const r = s.viaRunner("Write", { file_path: path.join(s.wt, rel) });
     assert.equal(r.status, 0, `${rel}: ${r.stderr}`);
   }
@@ -273,4 +274,71 @@ test("depends-why: prepare refuses depends without a reason and shows the reason
   assert.match(ok.stdout, /T-006 리뷰 묶기/);
   const pending = JSON.parse(readFileSync(path.join(state, "pending.json"), "utf8"));
   assert.equal(pending.tasks[1].dependsWhy, "T-006이 만든 검토 결과 파일을 지운다");
+});
+
+// Review of #27: a symlink inside the worktree must not carry the grant outside it, and the worktree's .git pointer,
+// git config that runs programs, and CI workflows stay blocked while allowed.
+test("still-blocked: symlinks out of the worktree, the .git pointer, git config that runs programs, CI workflows", () => {
+  const s = setup();
+  symlinkSync(s.dir, path.join(s.wt, "scripts", "lib", "escm"));
+  const outside = tmp("ag-outside-");
+  mkdirSync(path.join(outside, "scripts"), { recursive: true });
+  symlinkSync(outside, path.join(s.wt, "scripts", "lib", "esco"));
+  for (const f of [
+    path.join(s.wt, "scripts/lib/escm/scripts/verify"),
+    path.join(s.wt, "scripts/lib/escm/.git/config"),
+    path.join(s.wt, "scripts/lib/escm/.claude/skills/x/SKILL.md"),
+    path.join(s.wt, "scripts/lib/esco/scripts/verify"),
+    path.join(s.wt, ".git"),
+    path.join(s.wt, ".github/workflows/ci.yml"),
+    path.join(s.wt, ".github/CODEOWNERS"),
+  ]) assert.equal(s.viaRunner("Write", { file_path: f }).status, 2, `${f} should stay blocked`);
+  for (const c of [
+    "echo x > scripts/lib/escm/scripts/verify",
+    "echo x > scripts/lib/escm/.git/config",
+    `ln -s ${s.dir} scripts/lib/escm2`,
+    "ln -s ../../.. scripts/lib/up",
+    "echo 'gitdir: /tmp/evil' > .git",
+    "git config core.fsmonitor ./evil.sh",
+    "git config --worktree core.fsmonitor ./evil.sh",
+    "git config set core.fsmonitor ./evil.sh",
+    "git config include.path /tmp/evil.cfg",
+    "git config core.sshCommand ./evil.sh",
+    "git config user.name x",
+    "git -c core.fsmonitor=./evil.sh status",
+  ]) {
+    const r = s.viaRunner("Bash", { command: c });
+    assert.equal(r.status, 2, `${c} should stay blocked`);
+  }
+  assert.equal(s.viaRunner("Bash", { command: "ln -s a.mjs scripts/lib/b.mjs" }).status, 0, "control: a link inside the worktree");
+  assert.equal(s.viaRunner("Write", { file_path: path.join(s.wt, "scripts/lib/ok.mjs") }).status, 0, "control: the grant is on");
+  // Outside autonomous work, git config that runs programs is blocked too; ordinary settings and reads are not.
+  const { dir } = repo();
+  const person = (c) => checkBash(c, { root: dir, cwd: dir, cfg: {} });
+  for (const c of ["git config core.fsmonitor ./evil.sh", "git config include.path x", "git config core.sshCommand x", "git config --local core.pager ./x"]) assert.ok(person(c), c);
+  for (const c of ["git config user.name x", "git config --get core.fsmonitor", "git config --list"]) assert.equal(person(c), null, c);
+});
+
+test("runner-no-login: the runner's git ignores core.fsmonitor and notices git config the leader changed", async () => {
+  const { frozenChecks, gitConfigPrint } = await import("../lib/auto/main.mjs");
+  const { dir, g } = repo();
+  writeFileSync(path.join(dir, "a.txt"), "a\n");
+  g("add", "-A");
+  g("commit", "-qm", "init");
+  const before = gitConfigPrint(dir);
+  const mark = path.join(tmp("ag-fsm-"), "ran");
+  const evil = path.join(path.dirname(mark), "evil.sh");
+  writeFileSync(evil, `#!/bin/sh\ntouch "${mark}"\n`);
+  chmodSync(evil, 0o755);
+  g("config", "core.fsmonitor", evil);
+  assert.notEqual(gitConfigPrint(dir), before, "a changed git config is noticed");
+  g("status", "--porcelain");
+  assert.ok(existsSync(mark), "control: plain git status runs the fsmonitor program");
+  rmSync(mark);
+  const frozen = tmp("ag-frozen-");
+  mkdirSync(path.join(frozen, "scripts"), { recursive: true });
+  for (const f of ["verify", "audit-run", "worktree-deps"]) writeFileSync(path.join(frozen, "scripts", f), `#!/bin/bash\n${f === "verify" ? 'echo "verify: VERIFIED"' : "exit 0"}\n`);
+  writeFileSync(path.join(frozen, "workflow.config.json"), "{}\n");
+  frozenChecks(dir, frozen, g("rev-parse", "HEAD").stdout.trim(), path.join(tmp("ag-judge-"), "judge"), "main");
+  assert.equal(existsSync(mark), false, "the runner's git must not run core.fsmonitor");
 });
