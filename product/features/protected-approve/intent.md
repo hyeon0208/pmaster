@@ -4,6 +4,7 @@
 - 날짜: 2026-12-15
 - 선행: 자율 작업 보호 경로 수정(fix/auto-guard)이 main에 들어간 뒤(같은 guard 파일).
 - 변경 이력:
+  - 2026-12-16 자율 작업: 결정 절 추가(아래). 이 실행은 `.claude/settings*.json`을 바꿀 수 없어 새 hook 대신 이미 걸린 PostToolUse(AskUserQuestion) hook에서 나눠 받음.
   - 2026-12-15 사용자 승인. 승인 만료 시간 없음, 세션이 바뀌면 다시 확인.
   - 2026-12-15 초안. 사용자 요청: 안전장치 패치를 매번 복사해 `git apply`로 붙여 넣는 수고를 없애고, 읽기 쉬운 요약으로 승인.
 
@@ -62,11 +63,26 @@
 4. 사람이 직접 `! git apply`로 적용하는 길도 그대로 된다.
 5. 기존 테스트가 모두 통과한다.
 
+## 결정 (자율 작업 2026-12-16, 의견자 3명 의견 뒤)
+
+| 항목 | 결정 | 근거 |
+|---|---|---|
+| 답을 받는 곳 | 이미 걸린 PostToolUse(AskUserQuestion) hook `scripts/lib/auto/hook.mjs`가 질문이 `안전장치 변경`으로 시작하면 `scripts/lib/approve.mjs`로 넘김 | 설정 파일을 바꾸지 않아도 됨. `/pmx-auto` [시작]이 같은 방식으로 이미 쓰임. 다른 선택지: settings.json에 새 hook(이 실행에서 바꿀 수 없음) |
+| "보여 준 그 패치"를 묶는 법 | 질문에 패치 경로 `.pmaster/patches/<이름>.patch`와 sha256 앞 16자를 적는다. [적용]이면 hook이 파일을 읽어 해시가 맞을 때만 내용을 `.pmaster/state/approved/<sha256 전체>.patch`(AI가 못 씀)로 복사하고 `.pmaster/state/approvals.json`에 기록(해시, 세션, 파일, 시각, 안 씀). AI는 `git apply .pmaster/state/approved/<sha256>.patch` 그 명령 하나만 실행할 수 있다 | 다른 선택지: 원래 파일을 적용 때 해시 비교(확인과 적용 사이에 AI가 파일을 바꿀 틈이 남음) |
+| guard가 허락하는 조건 | 명령 전체가 정확히 위 형태(앞에 변수·`&&`·옵션 없음), 작업 폴더가 프로젝트 맨 위, 복사본 내용 해시가 이름과 같음, 같은 세션의 쓰지 않은 기록, `git apply --check` 통과. 모두 맞으면 기록을 "씀"으로 바꾸고(잠금 안에서) 허락. `--check`가 실패하면 기록을 남겨 둔다 | 한 번만, 바뀐 패치 막기, 낡은 작업 트리 때문에 사람의 승인이 버려지지 않게 |
+| [자세히 보기] | hook이 직접 읽은 `git apply --stat`과 패치 원문(400줄까지, 넘으면 "N줄 생략, 전체: <경로>")을 AI에게 주고, 그대로 보여 준 뒤 같은 질문을 다시 하라고 함 | 사람이 보는 원문이 AI가 다시 쓴 글이 아니게 |
+| [적용]을 기록하지 않는 경우 | 사람이 직접 쓰는 창이 아님(`CLAUDE_CODE_ENTRYPOINT=cli`·`CLAUDE_CODE_SESSION_ATTENDED=1`이 아니거나 `PMX_AUTO_RUN`), 답이 정확히 `적용`이 아님, 질문이 둘 이상이거나 여러 개 고르기, 경로·해시가 없거나 다름, 패치가 바꾸는 파일 중 질문에 안 적힌 것, 파일 수보다 적은 "하는 일"·"약해지나", 이진·링크·권한 바뀜·이름 바꾸기·복사, `..`·`.git/`·`.pmaster/state` 경로, 승인 장치 파일(approve.mjs, guard.mjs, auto/hook.mjs, `.claude/settings*.json`)을 바꾸는데 "승인 방식"이라는 말이 없음, `git apply --check` 실패. 막힐 때마다 이유를 AI에게 돌려줌 | 의견자 셋의 추가 요청 중 싼 것. 거절돼도 사람이 `! git apply`로 하는 길은 남음 |
+| 꾸민 답 막기 | guard가 Bash로 hook 스크립트(`scripts/lib/auto/hook.mjs`, `scripts/lib/approve.mjs`)를 실행하는 것을 막는다(경로를 풀어 판단, 변수 앞붙임·`bash -c` 포함) | 꾸민 hook 입력을 넣으면 사람의 답처럼 보임. `node -e` 같은 우회는 guard 첫 층의 알려진 한계 |
+| 진행 기록 | [적용]이 기록되면 hook이 진행 중 기능의 progress.md에 `- <날짜> protected patch: approved <경로> (sha256 <16자>) <파일들> by person`을 덧붙임. 적용 여부는 커밋 diff가 보여 줌 | PostToolUse(Bash) hook이 없어 "적용함"은 적지 않음 |
+| 수명 | 같은 세션에서만, 시간 제한 없음, 한 번(사용자 결정 2026-12-15) | intent 그대로 |
+
 ## AI가 혼자 정한 것 (추정)
 <!-- pmx:ai-assumptions -->
 
 - 승인 기록은 시간 제한 없이 그 세션에서만 유효하다(사용자 결정 2026-12-15). 세션이 바뀌면 다시 확인 창을 띄운다.
 - 질문 도구(AskUserQuestion)의 답을 hook이 받을 수 있는지는 개발 첫 단계에서 시험하고, 안 되면 사람이 `/pmx-apply` 같은 짧은 명령을 치는 방식으로 바꾼다.
+- (추정, 자율 작업) hook이 답을 받는 것은 `/pmx-auto` [시작]이 같은 `tool_response.answers`로 이미 쓰고 있어 그대로 믿는다. 실제 창에서 한 번 시험하는 일은 사람 확인 작업으로 남긴다.
+- (추정, 자율 작업) 확인 창의 형식과 순서는 pmx-correct 스킬의 "승인 창" 절에 둔다(보호 경로 패치를 만드는 곳). AGENTS.md는 그 절을 가리키기만 한다.
 
 ## ⚠ 되돌리기 어려운 결정
 <!-- pmx:hard-decisions -->
