@@ -10,7 +10,7 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import Ajv from "ajv";
+import Ajv2020 from "ajv/dist/2020.js";
 import { ORDER, PERSPECTIVES, parseRange, reviewerCount, seats, sizeOf } from "../lib/review/lineup.mjs";
 import { pickStage } from "../lib/review/main.mjs";
 
@@ -145,7 +145,7 @@ test("range-size: the range comes from the command, progress.md or config, and t
   assert.equal(lineupRows(r.out).length, 1, r.out);
   assert.match(r.out, /size tiny/);
 
-  const validate = new Ajv({ strict: false }).compile(JSON.parse(read("workflow.schema.json")));
+  const validate = new Ajv2020({ strict: false }).compile(JSON.parse(read("workflow.schema.json")));
   for (const v of [1, 5, { min: 1, max: 3 }]) assert.ok(validate({ review: { reviewers: v } }), `review.reviewers ${JSON.stringify(v)}`);
   for (const v of [0, 6, "auto", { min: 0, max: 2 }, { min: 1 }]) assert.equal(validate({ review: { reviewers: v } }), false, `review.reviewers ${JSON.stringify(v)}`);
 });

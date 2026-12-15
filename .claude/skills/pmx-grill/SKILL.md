@@ -22,6 +22,7 @@ Question the intent draft until you and the person share one understanding. Trea
 
 - Word each question so "yes" accepts your recommendation.
 - After each round, recompute the frontier. A question that depends on another open question belongs to a later round.
+- Review findings (`pmx-review` plan stage, in `cross-review.md`): a finding the plan can answer is fixed in the intent without a question; a finding that needs the person's decision joins this round as a numbered question with your recommended answer. There is no separate review question.
 - Facts are your job: look them up in the code, `product/PRODUCT.md`, `PLAN.md`, `docs/` (a sub-agent for wide searches). Never ask the person for a fact you can find. Decisions are theirs.
 - Low-impact items (a label, a default sort): do not ask. Pick a default, mark it `(추정)` and list it under "AI가 혼자 정한 것" in the intent. Hard-to-reverse items (data model, auth, payments, an outside contract, cost, a new library) are always asked, one by one.
 

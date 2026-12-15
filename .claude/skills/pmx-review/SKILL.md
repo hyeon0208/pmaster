@@ -1,34 +1,43 @@
 ---
 name: pmx-review
-description: Review step for pmx-run, after scripts/verify first says VERIFIED and before the judge. Reviews the change on two separate axes, Standards (this project's rules and reference code) and Spec (the approved intent and acceptance items), in parallel sub-agents (one for a small feature). Read by path from pmx-run; a person may run /pmx-review.
+description: The one review of pmx-run, at two stages: the plan before approval (from pmx-plan, before grilling) and the code review after scripts/verify first says VERIFIED (before the judge). 1 to 5 independent reviewers, each an expert persona, every perspective covered, outside models where they answer and Claude sub-agents in every other seat, one of them looking at the work from a fresh start. Read by path from pmx-plan and pmx-run; a person may run /pmx-review.
 disable-model-invocation: true
 ---
 
 # pmx-review
 
-Source: https://github.com/mattpocock/skills/tree/1fffdf0c54d934d4cde43044cdf7477ec5284dfd/skills/engineering/code-review · License: MIT (Copyright (c) 2026 Matt Pocock, see `THIRD_PARTY_NOTICES.md`) · Modified for pmaster: the fixed point is the base branch; the spec is the feature's intent.md and acceptance.json; standards are AGENTS.md files and `docs/reference-code`; the issue-tracker setup is removed; findings are fixed and verify reruns instead of only being reported.
+Source: https://github.com/mattpocock/skills/tree/1fffdf0c54d934d4cde43044cdf7477ec5284dfd/skills/engineering/code-review · License: MIT (Copyright (c) 2026 Matt Pocock, see `THIRD_PARTY_NOTICES.md`) · Modified for pmaster: the fixed point is the base branch; the spec is the feature's intent.md and acceptance.json; standards are AGENTS.md files and `docs/reference-code`; the issue-tracker setup is removed; findings are fixed and verify reruns instead of only being reported; one review for plans and code with 1 to 5 reviewers (review-unify).
 
-## 1. Fixed point and diff
+## 0. Stage and number
 
-The base is `git.mergeInto` in `workflow.config.json`. Diff: `git diff --merge-base <base>` plus untracked files (`git ls-files --others --exclude-standard`); commits: `git log <base>..HEAD --oneline` (empty when `git.autoCommit` is false; the diff is then the working tree). Check that the base resolves and the diff is not empty before going on.
+| Called as | Stage |
+|---|---|
+| from `pmx-plan` step 2a, `/pmx-review 기획` (plan) | plan: `intent.md`, `acceptance.json`, `implementation.md` |
+| from `pmx-run` after the first VERIFIED, `/pmx-review 코드` (code) | code: the change against `git.mergeInto` and the spec |
+| `/pmx-review` alone | the script picks: the In Progress task's feature, plan before its approval line, code after |
 
-## 2. Sources
+The number of reviewers is a range the person sets once when the task starts (pmx-run 1: the `- <date> reviewers: <range>` line in progress.md), else `review.reviewers` in `workflow.config.json` (default 1-5). Inside it the size decides: tiny 1, small 2, normal 3, large 4, large with a screen 5. For the plan stage you pick the size from the intent and say it in one line the person can overturn (`검토자 2명: 작은 기능`, in `docsLanguage`); for code the script measures the whole diff. `/pmx-review 코드 4명` means `--reviewers 4`. A number the person gives always wins.
 
-- **Spec:** `product/features/<slug>/intent.md` and `acceptance.json` (and `implementation.md` if there is one). A refactor has no new spec: the Spec axis checks that behavior did not change.
-- **Standards:** the root and folder `AGENTS.md`, the `docs/reference-code/<area>/<stack>/**/[CONTEXT]_guidelines.md` for this stack, and the smell baseline below. A documented project rule always wins over the baseline; skip anything lint, types or tests already enforce.
+## 1. Run the lineup
 
-Smell baseline (Fowler, *Refactoring* ch. 3), always a judgement call, never a hard violation: Mysterious Name, Duplicated Code, Feature Envy, Data Clumps, Primitive Obsession, Repeated Switches, Shotgun Surgery, Divergent Change, Speculative Generality, Message Chains, Middle Man, Refused Bequest.
+`scripts/review <plan|code> <slug> [--size tiny|small|normal|large] [--reviewers N|N-M]`. It:
 
-## 3. Two sub-agents in parallel (one for a small feature)
+- splits every perspective over the reviewers (bugs, fresh start, goal and policy, rules and structure, security and data, tests, and screens when a screen changes); reviewer i leads the i-th, so with fewer reviewers each takes more. Each seat reviews as the persona of its lead perspective (senior developer, chief architect, PM, tech lead, security engineer, QA engineer, UX designer).
+- gives seats to outside models when `crossReview.enabled` (after the secret check; a code review's bugs seat stays Claude, it runs the code). A model with no key, over its limit, failing or timing out is replaced by Claude, and the lineup table says `replaced <model>: <why>`. A secret in the material sends nothing and every seat goes to Claude.
+- appends the record (lineup, outside opinions, decision tables) to `product/features/<slug>/cross-review.md` and prints a brief for every Claude seat.
 
-Start both at once, each with a fresh context (Agent tool), and give each the diff commands and commit list. A small feature (pmx-run 0): start one sub-agent with both briefs and both lists, and have it report under the two headings.
+## 2. Claude seats
 
-- **Standards:** the list of standards files and the smell baseline. Brief: "Report per file or hunk (a) each place the diff breaks a documented rule, citing file and rule; (b) baseline smells, named, with the hunk quoted. Separate hard violations from judgement calls. Under 400 words."
-- **Spec:** the intent and acceptance paths. Brief: "Report (a) what the spec asked for that is missing or partial; (b) behavior nobody asked for (scope creep); (c) what looks implemented but wrong. Quote the spec line for each. Under 400 words."
+Start every printed brief at once, each as its own sub-agent (Agent tool) with a fresh context. Give it the brief only: never your conclusions or other reviewers' opinions. The structure seat also uses the smell baseline below; the goal seat quotes the spec line for each point.
 
-## 4. Act
+Smell baseline (Fowler, *Refactoring* ch. 3), always a judgement call, never a hard violation: Mysterious Name, Duplicated Code, Feature Envy, Data Clumps, Primitive Obsession, Repeated Switches, Shotgun Surgery, Divergent Change, Speculative Generality, Message Chains, Middle Man, Refused Bequest. A documented project rule always wins over the baseline; skip anything lint, types or tests already enforce.
 
-- Show the two reports under `## Standards` and `## Spec`. Do not merge or rerank them: a change can pass one axis and fail the other.
-- Fix the real findings now (a missing requirement is a bug in this task), then run `scripts/verify` again. A finding that needs a plan change goes back to the person.
-- Cross review (only if `crossReview.enabled`; skip a small change and say why in one line): run `scripts/cross-review code <slug>`, show it under `## Cross review`, check each point yourself (no majority vote), fix what you accept and fill the leader decision table in `cross-review.md` with accepted or rejected and the reason.
-- Write one progress.md line: `- <date> review: standards <n> (<fixed>), spec <n> (<fixed>)`.
+## 3. Act
+
+- Check every point yourself (no majority vote) and fill the leader decision table in `cross-review.md`: accepted or rejected, with the reason.
+- Fresh start (two or more reviewers): its alternatives are not fixes. For each, pick one of keep, change now or next task (write it in `TASKS.md`), with the reason, in the fresh start table. Do not rebuild the work for every alternative.
+- Plan stage: fix in the plan what the plan answers, without asking. What needs the person's decision joins the grilling questions (`pmx-grill`, or the one round of a small feature) with your recommended answer. In autonomous work, those questions go to `scripts/pmx-auto decide` instead. The leader decisions go into the one-page summary.
+- Code stage: fix the real findings now (a missing requirement is a bug in this task), then run `scripts/verify` again. A finding that needs a plan change goes back to the person.
+- Write one progress.md line: `- <date> review: <plan|code> <n> reviewers, <findings> findings (<fixed> fixed)`.
+
+Autonomous work: the runner reviews each commit itself with the same lineup and the range approved on the start screen; the leader does not run the code stage.

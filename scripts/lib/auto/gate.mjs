@@ -1,10 +1,8 @@
 // The merge gate (intent 3, "머지 조건"). A pure function over facts the runner collected; any reason blocks the merge.
 // The author's word is never a fact here: reviews are the files the runner stored, checks are runs of the frozen tools.
-export const MIN_REVIEWERS = 3;
-export const SAFETY_REVIEWERS = 5;
-
-// Files whose change means five reviewers (intent 3-5): protected paths, package.json commands, build and test
-// settings, CI. isProtectedRel comes from the frozen guard.
+// Safety files (intent 3-5): protected paths, package.json commands, build and test settings, CI. isProtectedRel comes
+// from the frozen guard. They no longer raise the reviewer count (review-unify, the person's decision of 2026-12-15:
+// the approved range decides it and a security perspective is always assigned); the runner still records them.
 export function safetyFiles(changed, isProtectedRel) {
   const build = /(^|\/)(package\.json|build\.gradle\.kts|settings\.gradle\.kts|vite\.config\.[cm]?[jt]s|vitest\.config\.[cm]?[jt]s|playwright\.config\.[cm]?[jt]s|tsconfig[^/]*\.json)$/;
   return changed.filter((f) => isProtectedRel(f) || build.test(f));
@@ -60,13 +58,14 @@ export function gateReasons(f) {
   if (f.ci?.sha !== f.head || f.ci?.state !== "success") r.push(`CI on the head commit: ${f.ci?.sha === f.head ? f.ci?.state : "not run on this commit"}`);
   // 4. reviewed at exactly that commit, no open critical
   const reviewers = new Set((f.reviews ?? []).filter((x) => x.sha === f.head && x.ok).map((x) => x.reviewer));
-  const need = f.safetyChanged?.length || f.testsRemoved ? SAFETY_REVIEWERS : MIN_REVIEWERS;
-  if (reviewers.size < need) r.push(`${reviewers.size} reviewer(s) on the head commit, ${need} needed${need === SAFETY_REVIEWERS ? " (safety files or removed tests)" : ""}`);
+  // need: the count the runner picked inside the range the person approved at the start (review-unify); fail closed.
+  if (!Number.isInteger(f.need) || f.need < 1 || f.need > 5) r.push(`no reviewer count from the approved range (got ${f.need})`);
+  else if (reviewers.size < f.need) r.push(`${reviewers.size} reviewer(s) on the head commit, ${f.need} needed`);
   const open = openCriticals(f.reviews ?? [], f.head);
   if (open.length) r.push(`${open.length} open critical finding(s): ${open.map((x) => x.id).join(", ")}`);
   // 5. nothing loosened to pass
   if (f.autoMergeChanged) r.push("the change edits git.autoMerge (the AI cannot change it)");
   if (f.revertOf) r.push("autonomous work does not merge reverts (a person merges them)");
-  if (f.testsRemoved && !f.removalConfirmed) r.push("tests or criteria were removed without five reviewers confirming the list");
+  if (f.testsRemoved && !f.removalConfirmed) r.push("tests or criteria were removed without every reviewer confirming the list");
   return r;
 }

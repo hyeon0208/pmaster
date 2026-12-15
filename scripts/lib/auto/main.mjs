@@ -20,9 +20,10 @@ import { runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
 import { publish } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
-import { gateReasons, hasCriteria, MIN_REVIEWERS, openCriticals, SAFETY_REVIEWERS, safetyFiles } from "./gate.mjs";
+import { gateReasons, hasCriteria, openCriticals, safetyFiles } from "./gate.mjs";
 import { statusText } from "./hook.mjs";
-import { lineup, reviewCommit, storedReviews } from "./review.mjs";
+import { finalSeats, lineup, reviewCommit, reviewNeed, storedReviews } from "./review.mjs";
+import { configRange, parseRange, rangeText } from "../review/lineup.mjs";
 import { appendLine, isStopped, paths, pidAlive, readJson, readLines, repoKey, setStop, stateDir, writeJson } from "./state.mjs";
 
 export const TASK_HOURS = 4;
@@ -348,7 +349,7 @@ class Runner {
     if (run && pidAlive(run.pid) && run.pid !== process.pid) throw new Error(`a run is already going (pid ${run.pid})`);
     if (this.mode === "run") {
       if (approval.runId) throw new Error("this approval was already used; type /pmx-auto again");
-      run = { id: runId(), status: "running", words: approval.words, tasks: approval.tasks.map((t, i) => ({ id: t.id ?? `t${i + 1}`, title: t.title, why: t.why ?? "", depends: t.depends ?? [], dependsWhy: t.dependsWhy ?? "", status: "todo", shas: [] })), merged: [], startedAt: new Date().toISOString(), mainCi: null };
+      run = { id: runId(), status: "running", words: approval.words, reviewers: approval.reviewers, tasks: approval.tasks.map((t, i) => ({ id: t.id ?? `t${i + 1}`, title: t.title, why: t.why ?? "", depends: t.depends ?? [], dependsWhy: t.dependsWhy ?? "", status: "todo", shas: [] })), merged: [], startedAt: new Date().toISOString(), mainCi: null };
       writeJson(this.p.approval, { ...approval, runId: run.id });
     } else {
       const why = resumeAllowed({ run, approval, autoMergeNow: gitConfig(readCfg(this.root)).autoMerge });
@@ -485,20 +486,20 @@ class Runner {
         return d;
       },
     };
-    const seats = [{ id: "together-1", perspective: "together", kind: "claude" }, { id: "goal-2", perspective: "goal", kind: "claude" }, { id: "security-3", perspective: "security", kind: "claude" }];
+    const seats = finalSeats(run.reviewers);
     const results = await reviewCommit(ctx, seats);
     for (const x of seats) git(this.root, "worktree", "remove", "--force", this.workDir("final", x.id));
     const ok = results.filter((x) => x.ok);
     const criticals = ok.flatMap((x) => (x.findings ?? []).filter((f) => f.severity === "critical"));
     run.final = { head, verify: checks.verify, ci: run.mainCi, reviewers: ok.length, criticals: criticals.length, failed: null };
     this.log({ event: "final-check", head, verify: checks.verify, reviewers: ok.length, criticals: criticals.length });
-    if (ok.length < 3) {
-      run.final.failed = `최종 점검 검토자가 ${ok.length}명만 답함 (3명 필요). 함께 동작하는지 확인하지 못했습니다`;
+    if (ok.length < seats.length) {
+      run.final.failed = `최종 점검 검토자가 ${ok.length}명만 답함 (${seats.length}명 필요). 함께 동작하는지 확인하지 못했습니다`;
       return this.save();
     }
     // Security findings are described only in the local report and the fix session, never in public text (PR, issue).
     const pub = (f) => (f.perspective === "security" ? "보안 문제 (내 컴퓨터 보고서에)" : f.title);
-    const withPerspective = ok.flatMap((x) => (x.findings ?? []).filter((f) => f.severity === "critical").map((f) => ({ ...f, perspective: x.perspective })));
+    const withPerspective = ok.flatMap((x) => (x.findings ?? []).filter((f) => f.severity === "critical").map((f) => ({ ...f, perspective: f.perspective ?? x.perspective })));
     run.final.secret = withPerspective.filter((f) => f.perspective === "security").map((f) => `${f.title}: ${f.detail}`);
     const problems = [...(checks.verify === "VERIFIED" ? [] : [`전체 검사 ${checks.verify}`]), ...withPerspective.map(pub)];
     if (!problems.length) return this.save();
@@ -708,9 +709,12 @@ class Runner {
       this.save();
       const changed = git(wt, "diff", "--name-only", `origin/main...${head}`).out.split("\n").filter(Boolean);
       const safety = safetyFiles(changed, isProtectedRel);
-      const need = safety.length ? SAFETY_REVIEWERS : MIN_REVIEWERS;
+      // The count inside the approved range, by the size of the whole change against main (review-unify).
+      const lines = git(wt, "diff", "--numstat", `origin/main...${head}`).out.split("\n").filter(Boolean).reduce((n, row) => n + (Number(row.split("\t")[0]) || 0) + (Number(row.split("\t")[1]) || 0), 0);
+      const need = reviewNeed({ range: run.reviewers, changed, lines, prev: task.need });
+      task.need = need;
       const cross = readCrossConfig(this.root);
-      const external = crossEnabled(cross) ? (cross.crossReview.reviewers ?? []).slice(0, 4) : [];
+      const external = crossEnabled(cross) ? cross.crossReview.reviewers ?? [] : [];
       const prior = storedReviews(this.runDir).filter((x) => task.shas.includes(x.sha));
       const decisions = readLines(path.join(this.runDir, "decisions.jsonl")).filter((d) => d.task === task.id);
       const ctx = {
@@ -726,12 +730,12 @@ class Runner {
           return d;
         },
       };
-      let results = await reviewCommit(ctx, lineup({ need, changed, external }));
+      let results = await reviewCommit(ctx, lineup({ count: need ?? 3, changed, external }));
       this.log({ task: task.id, event: "reviews", head, round: task.round, answers: results.map((x) => ({ reviewer: x.reviewer, ok: x.ok, critical: (x.findings ?? []).filter((f) => f.severity === "critical").length, other: (x.findings ?? []).filter((f) => f.severity !== "critical").length })) });
       // A failed seat is replaced by a Claude reviewer once; fewer than needed means no merge this round.
       const failedSeats = results.filter((x) => !x.ok);
       task.checks = { verify: checks.verify, audit: checks.audit };
-      if (failedSeats.length) results = results.concat(await reviewCommit(ctx, failedSeats.map((x, i) => ({ id: `${x.perspective}-retry-${task.round}-${i + 1}`, perspective: x.perspective, kind: "claude" }))));
+      if (failedSeats.length) results = results.concat(await reviewCommit(ctx, failedSeats.map((x, i) => ({ id: `${x.perspective}-retry-${task.round}-${i + 1}`, perspective: x.perspective, perspectives: x.perspectives, persona: x.persona, kind: "claude" }))));
       for (const x of results) if (x.kind === "claude") git(this.root, "worktree", "remove", "--force", this.workDir("review", head.slice(0, 12), x.reviewer));
       // The gate, with the frozen tools' facts.
       git(wt, "fetch", "-q", "origin", "main");
@@ -751,14 +755,14 @@ class Runner {
         mainCi: run.mainCi, alreadyMerged: run.merged.some((m) => m.pr === task.pr), frozenHashOk: hashDir(run.frozenDir) === run.frozenHash,
         acceptanceApproved: { ...task.acceptanceApproved, ...mainItems(wt, base, Object.keys(acc.now ?? {}), base) },
         acceptanceNow: { ...(acc.now ?? {}), ...mainItems(wt, base, Object.keys(acc.now ?? {}), head) }, frozenVerify: checks.verify, frozenAudit: checks.audit, verifiedSha: head, head,
-        headContainsMain: git(wt, "merge-base", "--is-ancestor", "origin/main", head).ok, ci: task.ci, reviews, safetyChanged: safety,
+        headContainsMain: git(wt, "merge-base", "--is-ancestor", "origin/main", head).ok, ci: task.ci, reviews, need, safetyChanged: safety,
         testsRemoved: checks.testsRemoved, removalConfirmed: false, autoMergeChanged: autoMergeChanged(wt, base, head), revertOf: checks.revertOf,
       };
       const reasons = gateReasons(facts);
       this.log({ task: task.id, event: "gate", head, round: task.round, reasons });
       task.reviewers = new Set(this.reviews[task.id].filter((x) => x.sha === head && x.ok).map((x) => x.reviewer)).size;
       const open = new Set(openCriticals(reviews, head).map((f) => f.id));
-      task.findings = this.reviews[task.id].filter((x) => x.ok).flatMap((x) => (x.findings ?? []).map((f) => ({ id: f.id, severity: f.severity, title: f.title, file: f.file, line: f.line, perspective: x.perspective, closed: !open.has(f.id) })));
+      task.findings = this.reviews[task.id].filter((x) => x.ok).flatMap((x) => (x.findings ?? []).map((f) => ({ id: f.id, severity: f.severity, title: f.title, file: f.file, line: f.line, perspective: f.perspective ?? x.perspective, closed: !open.has(f.id) })));
       if (!reasons.length) return this.merge(task, head);
       if (!facts.headContainsMain) continue; // main moved during review: rebase, check and review again
       if (facts.stopped || !facts.frozenHashOk || facts.mainCi !== "success") {
@@ -834,7 +838,13 @@ export function reconcile(root, run) {
 
 // Questions a person used to answer (intent 4): other reviewers give their view separately, the leader decides.
 // Cross-review models when on (text only), else three Claude sessions that may read the code but not change it.
-const VIEWS = { user: "the person who will use this product", tech: "the engineer who keeps this code working", risk: "someone looking for what could go wrong (data loss, security, cost, hard to undo)" };
+// Each view is an expert persona (review-unify): the PM for the person who will use it, the senior developer, the
+// security engineer.
+export const VIEWS = {
+  user: "a senior product manager (PM), speaking for the person who will use this product",
+  tech: "a senior developer who keeps this code working",
+  risk: "a security engineer looking for what could go wrong (data loss, security, cost, hard to undo)",
+};
 export async function decide(root, run, question, { runner = runClaude } = {}) {
   const prompt = (view) => [
     `Autonomous work must decide the questions below without the person, who said: "${run.words}". Give your view as ${VIEWS[view]}.`,
@@ -887,8 +897,16 @@ async function main(argv) {
     // A task with depends is skipped when those are not merged, so the person sees why on the start screen (auto-guard).
     const noWhy = tasks.filter((t) => t.depends?.length && !String(t.dependsWhy ?? "").trim());
     if (noWhy.length) return console.error(`pmx-auto prepare: ${noWhy.map((t) => t.id ?? t.title).join(", ")}: depends needs dependsWhy (why it cannot work unless those are merged first). Tasks already run one at a time in order, so leave depends out when only the order matters.`), 2;
-    writeJson(p.pending, { ...pending, tasks, notes: data.notes ?? [] });
+    // The reviewer range (review-unify): the person's words as the skill read them, else review.reviewers, else 1-5.
+    let reviewers;
+    try {
+      reviewers = rangeText(data.reviewers !== undefined ? parseRange(data.reviewers) : configRange(readCrossConfig(root)));
+    } catch (e) {
+      return console.error(`pmx-auto prepare: ${e.message}`), 2;
+    }
+    writeJson(p.pending, { ...pending, tasks, notes: data.notes ?? [], reviewers });
     console.log(`작업 ${tasks.length}개를 시작 화면에 올렸습니다. ${overnightEstimate(pastTaskMinutes(dir))}`);
+    console.log(`검토자 ${reviewers}명 (작업 크기로 그 안에서 고름${parseRange(reviewers).min < 3 ? ". 안전장치 파일을 바꾸는 작업도 이 인원이 봅니다" : ""})`);
     tasks.forEach((t, i) => console.log(`  ${i + 1}. ${t.id ? `${t.id} ` : ""}${t.title}${t.depends?.length ? ` (${t.depends.join(", ")} 뒤: ${t.dependsWhy})` : ""}`));
     return 0;
   }

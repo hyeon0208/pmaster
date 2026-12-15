@@ -21,7 +21,7 @@ const good = () => ({
   alreadyMerged: false, frozenHashOk: true, acceptanceApproved: { a: [1] }, acceptanceNow: { a: [1] }, frozenVerify: "VERIFIED",
   frozenAudit: "PASS", verifiedSha: HEAD, head: HEAD, headContainsMain: true, ci: { sha: HEAD, state: "success" },
   reviews: [review("goal-1"), review("bugs-2"), review("security-3")], safetyChanged: [], testsRemoved: false,
-  autoMergeChanged: false, revertOf: null,
+  autoMergeChanged: false, revertOf: null, need: 3,
 });
 
 test("gate: all conditions met merges", () => {
@@ -46,7 +46,8 @@ test("gate: each missing condition refuses the merge", () => {
     "commit added after review": { head: "c".repeat(40), verifiedSha: "c".repeat(40), ci: { sha: "c".repeat(40), state: "success" } },
     "two reviewers": { reviews: [review("goal-1"), review("bugs-2")] },
     "a failed reviewer does not count": { reviews: [review("goal-1"), review("bugs-2"), review("security-3", { ok: false })] },
-    "safety files need five": { safetyChanged: ["scripts/verify"] },
+    "fewer than the runner's count (review-unify)": { need: 4 },
+    "no count from the approved range": { need: undefined },
     "autoMerge edited": { autoMergeChanged: true },
     "revert": { revertOf: "d".repeat(40) },
   };
@@ -92,13 +93,13 @@ test("ci state from check runs and statuses", () => {
   assert.equal(ciState([{ status: "completed", conclusion: "success" }], [{ state: "failure" }]), "failure");
 });
 
-test("reviewers: three or five seats, Claude keeps bugs and at least one seat, externals fill the rest", () => {
-  assert.deepEqual(lineup({ need: 3 }).map((s) => s.perspective), ["goal", "bugs", "security"]);
-  assert.equal(lineup({ need: 5 }).length, 5);
-  const seats = lineup({ need: 3, external: [{ name: "gemini" }, { name: "openrouter" }, { name: "codex" }] });
+test("reviewers: the runner's count of seats, Claude keeps bugs, outside models take the other seats", () => {
+  assert.deepEqual(lineup({ count: 3 }).map((s) => s.perspective), ["bugs", "fresh", "goal"]);
+  assert.equal(lineup({ count: 5 }).length, 5);
+  const seats = lineup({ count: 3, external: [{ name: "gemini" }, { name: "openrouter" }, { name: "codex" }] });
   assert.equal(seats.find((s) => s.perspective === "bugs").kind, "claude");
   assert.ok(seats.filter((s) => s.kind === "claude").length >= 1);
-  assert.equal(seats.length, 4, "every enabled model plus one Claude (intent 3)");
+  assert.equal(seats.length, 3, "the count from the approved range, not the number of models (review-unify)");
 });
 
 test("frozen settings call the copy, not the worktree's scripts", () => {
@@ -360,15 +361,15 @@ test("review 2: no criteria approved for the task means no merge; criteria are t
   assert.deepEqual(approvedCriteria({ approved: { f: { items: [{ id: "a" }] } }, now: { f: { items: [{ id: "b" }] } } }), { f: { items: [{ id: "a" }] } });
 });
 
-test("review 3: every enabled cross-review model (up to 4) reviews, plus at least one Claude, at most 5", () => {
+test("review 3: outside models fill the seats after Claude's bugs seat, never more than the count", () => {
   const ext = [{ name: "a" }, { name: "b" }, { name: "c" }, { name: "d" }];
-  const seats = lineup({ need: 3, external: ext });
+  const seats = lineup({ count: 5, external: ext });
   assert.equal(seats.filter((s) => s.kind === "external").length, 4);
   assert.equal(seats.filter((s) => s.kind === "claude").length, 1);
   assert.equal(seats.find((s) => s.kind === "claude").perspective, "bugs");
-  const five = lineup({ need: 5, external: ext });
-  assert.equal(five.length, 5);
-  assert.equal(lineup({ need: 3, external: [{ name: "a" }] }).length, 3);
+  const two = lineup({ count: 2, external: ext });
+  assert.equal(two.length, 2);
+  assert.equal(lineup({ count: 3, external: [{ name: "a" }] }).length, 3);
 });
 
 test("review 5: run permission is shown as not checked, never as a pass", async () => {

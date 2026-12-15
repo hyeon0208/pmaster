@@ -1,0 +1,124 @@
+// Who reviews (review-unify intent 2-3), shared by scripts/review and the autonomous runner: how many reviewers (1 to 5,
+// the person's min-max range, the size of the work inside it), which perspectives each takes (every perspective is
+// always covered: fewer reviewers take more each), the expert persona of each, and which seats outside models take.
+
+export const MIN = 1;
+export const MAX = 5;
+
+// Perspectives in priority order: the i-th reviewer leads the i-th one (intent 3 size table), the rest are spread.
+export const PERSPECTIVES = {
+  bugs: {
+    persona: "senior developer (backend or frontend, by the files changed)",
+    plan: "Find problems: missing cases, criteria that contradict each other or cannot be checked.",
+    code: "Find problems: run the code and try to break it (tests, edge cases, the app or script itself). Bugs, and anything that used to work and stops working.",
+  },
+  fresh: {
+    persona: "chief architect",
+    plan: "Fresh start: if you started from scratch today, what would you build? Is this feature really needed; is there a smaller or different way? Give alternatives, not fixes.",
+    code: "Fresh start: knowing what we know now, would you build it with this structure from scratch today? What code would you throw away? Give alternatives, not fixes.",
+  },
+  goal: {
+    persona: "senior product manager (PM)",
+    plan: "Goal and policy: does the plan catch what the person wanted, and does it fit product policy (product/PRODUCT.md)?",
+    code: "Goal and policy: was it built as planned (intent, acceptance criteria, the person's words)? Was anything built that nobody asked for?",
+  },
+  structure: {
+    persona: "tech lead (project rules and reference code)",
+    plan: "Rules and structure: decisions that are hard to reverse later.",
+    code: "Rules and structure: project rules (AGENTS.md, docs/reference-code), structure that will be hard to change.",
+  },
+  security: {
+    persona: "security engineer (thinks like an attacker and tries the attack)",
+    plan: "Security and data: personal data, cost, permissions.",
+    code: "Security and data: secrets, personal data, permissions. Is any safety measure (guard, hooks, checks, CI, tests) weakened?",
+  },
+  tests: {
+    persona: "QA engineer",
+    plan: "Tests: can each acceptance item be checked by a command, and would it fail before the work?",
+    code: "Tests: do the tests really check the behavior? Tests deleted or weakened, checks that pass without checking anything.",
+  },
+  screen: {
+    persona: "UX designer",
+    plan: "Screens: states (empty, error, loading), who sees what, the flow a user takes.",
+    code: "Screens: blank or error screens, states, the flow a user takes, accessibility.",
+  },
+};
+export const ORDER = ["bugs", "fresh", "goal", "structure", "security", "tests", "screen"];
+
+// Reviewers by size (intent 3): tiny 1, small 2, normal 3, large 4, large with a screen 5.
+export const SIZES = { tiny: 1, small: 2, normal: 3, large: 4 };
+
+const SCREEN = /(^|\/)frontend\/|\.(tsx|jsx|css|scss|html|vue|svelte)$/;
+const SERVER = /(^|\/)backend\//;
+const DATA = /(^|\/)(migrations?|db\/migration)\/|\.sql$/;
+export const touchesScreen = (changed = []) => changed.some((f) => SCREEN.test(f));
+
+// The size of a code change from its whole diff against the base (never one commit: a split change stays large).
+export function sizeOf({ changed = [], lines = 0 }) {
+  const both = touchesScreen(changed) && changed.some((f) => SERVER.test(f));
+  if (both || changed.some((f) => DATA.test(f)) || lines > 800) return "large";
+  if (changed.length <= 1 && lines <= 10) return "tiny";
+  if (changed.length <= 3 && lines <= 150) return "small";
+  return "normal";
+}
+
+// "3", 3, "2-4", { min, max } -> { min, max } within 1..5. Throws on anything else (no silent default).
+export function parseRange(v) {
+  let min;
+  let max;
+  if (typeof v === "number") min = max = v;
+  else if (typeof v === "string" && /^\s*\d+\s*(-\s*\d+\s*)?$/.test(v)) [min, max = min] = v.split("-").map((x) => Number(x.trim()));
+  else if (v && typeof v === "object" && !Array.isArray(v)) ({ min, max } = v);
+  const ok = Number.isInteger(min) && Number.isInteger(max) && MIN <= min && min <= max && max <= MAX;
+  if (!ok) throw new Error(`reviewers must be a number or a min-max range from ${MIN} to ${MAX} (got ${JSON.stringify(v)})`);
+  return { min, max };
+}
+export const rangeText = ({ min, max }) => (min === max ? `${min}` : `${min}-${max}`);
+
+// The configured default range (review.reviewers), 1-5 when not set.
+export const configRange = (config) => parseRange(config?.review?.reviewers ?? { min: MIN, max: MAX });
+
+// How many reviewers: the size's number moved to the nearest end of the person's range.
+export function reviewerCount({ size = "normal", screen = false, range = { min: MIN, max: MAX } }) {
+  if (!(size in SIZES)) throw new Error(`size must be one of ${Object.keys(SIZES).join(", ")} (got ${size})`);
+  const { min, max } = parseRange(range);
+  const want = SIZES[size] + (size === "large" && screen ? 1 : 0);
+  return Math.min(max, Math.max(min, want));
+}
+
+// Splits a list of perspectives over n reviewers: reviewer i leads list[i], the rest go round the reviewers in turn.
+export function split(list, n) {
+  const seats = Array.from({ length: Math.min(n, list.length) }, (_, i) => [list[i]]);
+  list.slice(seats.length).forEach((p, i) => seats[i % seats.length].push(p));
+  // More reviewers than perspectives: the extra ones take a second look from the top of the list.
+  for (let i = seats.length; i < n; i++) seats.push([list[i % list.length]]);
+  return seats;
+}
+
+// The seats: [{ id, lead, perspectives, persona, kind: "claude" | "external", reviewer? }]. Outside models take seats
+// from the front, except a code review's bugs seat, which Claude keeps (it runs the code). A model left over is unused.
+export function seats({ stage, count, screen = false, external = [] }) {
+  const list = ORDER.filter((p) => p !== "screen" || screen);
+  const out = split(list, count).map((perspectives, i) => ({
+    id: `${perspectives[0]}-${i + 1}`,
+    lead: perspectives[0],
+    perspectives,
+    persona: PERSPECTIVES[perspectives[0]].persona,
+    kind: "claude",
+  }));
+  const queue = [...external];
+  for (const s of out) {
+    if (!queue.length) break;
+    if (stage === "code" && s.lead === "bugs") continue;
+    Object.assign(s, { kind: "external", reviewer: queue.shift() });
+  }
+  return out;
+}
+
+// The brief for one seat: persona, the perspectives it covers, in the stage's words (table: the autonomous final
+// check adds its own perspective).
+export function perspectiveText(seat, stage, table = PERSPECTIVES) {
+  const lines = [`You review as a ${seat.persona}.`, `Your perspective${seat.perspectives.length > 1 ? "s, one after another" : ""}:`];
+  for (const p of seat.perspectives) lines.push(`- ${p}: ${table[p][stage]}${p === seat.lead ? "" : ` (as a ${table[p].persona})`}`);
+  return lines.join("\n");
+}

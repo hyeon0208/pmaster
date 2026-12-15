@@ -14,3 +14,8 @@
 - 2026-12-15 decision: 기록 파일 이름은 `cross-review.md` 그대로(되돌리기 어려운 결정 1의 추천), 실행마다 `## Review (<시점>) <날짜> <시각> <slug>` 절을 덧붙인다 (by 자율 작업)
 - 2026-12-15 decision: 인자 없이 부르면 TASKS.md In Progress 작업이 정확히 하나일 때 그 기능, progress.md에 acceptance 승인 줄(`approved: intent and acceptance` / `approved: acceptance (bug`)이 없으면 기획, 있으면 코드(`task-state.mjs`의 `featureState`와 같은 판단). 0개나 2개 이상이면 추측하지 않고 exit 2 (by 자율 작업)
 - 2026-12-15 approved: intent and acceptance (9 items) by 자율 작업
+- 2026-12-15 decision: 이 저장소의 결정 기록(`docs/adr/NNNN-*`)은 pmaster 자신의 결정이라 새 프로젝트에 복사하지 않는다(`PMASTER_ONLY`) — 설치기는 빈 `docs/INDEX.md`를 쓰므로 복사하면 새 프로젝트의 문서 검사가 깨진다 (by 자율 작업)
+- 2026-12-15 scripts/review·공통 배정·자율 작업 범위·스킬·문서 구현 → NOT VERIFIED(acceptance 9개 실패) → NOT VERIFIED(root-test-scripts의 stop-hook·auto-guard 테스트, acceptance auto-guard/still-blocked) (human interventions: 0, none)
+- 2026-12-15 전제 확인: 위 실패는 리더 세션의 `PMX_AUTO_RUN`·`PMX_AUTO_ROLE`·`PMX_AUTO_RUNNER` 환경 변수가 테스트에 새어 든 것(그 변수를 빼면 두 파일 모두 통과, 이 변경과 무관). 그 변수 없이 scripts/verify → VERIFIED (tests 488 -> 497), audit-run PASS (human interventions: 0, none)
+- 2026-12-15 확인 못 함: 바뀐 자율 작업 실행기 동작(범위가 승인→실행→머지 조건으로 가는 것, 최종 점검 인원, decide 페르소나)은 단위 테스트로만 확인했고 실제 밤샘 실행에서는 보지 않았다. 이번 실행의 실행기는 고정 복사본이라 이 변경을 쓰지 않는다. 실제 외부 모델 API로는 시험하지 않았다(로컬 가짜 서버만) (by 자율 작업)
+- 2026-12-15 self-correct: skipped (자율 작업: 실행기의 검토와 머지 조건이 대신함)

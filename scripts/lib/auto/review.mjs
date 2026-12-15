@@ -10,38 +10,54 @@ import path from "node:path";
 import { enabled, loadKeys, callReviewer, readConfig as readCrossConfig, secretProblem } from "../cross-review.mjs";
 import { runWithLimits } from "./claude.mjs";
 import { readJson, writeJson } from "./state.mjs";
+import { PERSPECTIVES as SHARED, parseRange, perspectiveText, reviewerCount, seats, sizeOf, split, touchesScreen } from "../review/lineup.mjs";
 
+// The perspectives and personas are shared with scripts/review (review-unify); the final check adds "together".
 export const PERSPECTIVES = {
-  goal: "Goal and policy: is the goal (the acceptance criteria and the person's words) really met? Does it break product policy (product/PRODUCT.md) or the code rules (AGENTS.md, docs/reference-code)? Did it build things nobody asked for?",
-  bugs: "Bugs and regressions: run the code and try to break it (tests, edge cases, the app or script itself). Does anything that used to work stop working?",
-  security: "Security and data: secrets, personal data, permissions. Is any safety measure (guard, hooks, checks, CI, tests) weakened?",
-  structure: "Structure and tests: tests that pass without checking anything, structure that will be hard to change.",
-  ops: "Screens and operation: blank or error screens, logs, performance.",
-  together: "The tasks together (final check of the whole run): run the app and the tests on this commit. Do the changes conflict or break each other? Does something one task built stop working after another task?",
+  ...SHARED,
+  together: {
+    persona: "release manager (the whole run together)",
+    code: "The tasks together (final check of the whole run): run the app and the tests on this commit. Do the changes conflict or break each other? Does something one task built stop working after another task?",
+  },
 };
 const CRITICAL = "goal not met; something that worked is broken; data loss; secret or personal data exposed; a safety measure weakened; different from what was asked; build or install fails";
 
-// Which perspectives, and how many reviewers (intent 3): every enabled cross-review model (at most 4) plus at least one
-// Claude, at least `need` (3, or 5 for safety files), at most 5. Claude always takes bugs (it can run the code).
-export const MAX_REVIEWERS = 5;
-export function lineup({ need, changed = [], external = [] }) {
-  const screen = changed.some((f) => /^frontend\/|\.(tsx|css|html)$/.test(f));
-  const server = changed.some((f) => /^backend\/|^infra\//.test(f));
-  const order = ["goal", "bugs", "security", ...(screen || server ? ["ops"] : []), "structure", ...(screen || server ? [] : ["ops"])];
-  const ext = external.slice(0, MAX_REVIEWERS - 1);
-  const total = Math.min(MAX_REVIEWERS, Math.max(need, ext.length + 1));
-  const others = order.filter((p) => p !== "bugs");
-  const seats = [{ id: "bugs-1", perspective: "bugs", kind: "claude" }];
-  ext.forEach((r, i) => {
-    const p = others[i % others.length];
-    seats.push({ id: `${p}-${r.name ?? r.provider}`, perspective: p, kind: "external", reviewer: r });
-  });
-  for (let i = seats.length - 1; seats.length < total; i++) {
-    const p = others[i % others.length];
-    seats.push({ id: `${p}-${seats.length + 1}`, perspective: p, kind: "claude" });
+// The reviewers of one commit (review-unify intent 3): the count the runner picked, every perspective split over them,
+// outside models in the seats after the first, Claude always on bugs (it can run the code; only Claude closes criticals).
+export function lineup({ count, changed = [], external = [] }) {
+  return seats({ stage: "code", count, screen: touchesScreen(changed), external }).map((s) => ({ ...s, perspective: s.lead }));
+}
+
+// How many reviewers a commit needs: the size of the whole change against main inside the approved range, never fewer
+// than an earlier round of the same task (fixing cannot shrink the review). undefined when the range is missing or
+// invalid, which the gate refuses.
+export function reviewNeed({ range, changed = [], lines = 0, prev }) {
+  try {
+    const n = reviewerCount({ size: sizeOf({ changed, lines }), screen: touchesScreen(changed), range: parseRange(range) });
+    return Math.max(prev ?? 0, n);
+  } catch {
+    return undefined;
   }
-  // Same order of perspectives as before for a Claude-only lineup: goal, bugs, security, ...
-  return seats.sort((x, y) => order.indexOf(x.perspective) - order.indexOf(y.perspective));
+}
+
+// The final check: three views (together, goal, security) on as many reviewers as the range allows, all views covered.
+export function finalSeats(range) {
+  let n = 3;
+  try {
+    const { min, max } = parseRange(range);
+    n = Math.min(max, Math.max(min, 3));
+  } catch {
+    // no approved range (an older run): three, as before
+  }
+  return split(["together", "goal", "security"], n).map((ps, i) => ({ id: `${ps[0]}-${i + 1}`, lead: ps[0], perspective: ps[0], perspectives: ps, persona: PERSPECTIVES[ps[0]].persona, kind: "claude" }));
+}
+
+// Which perspective a finding belongs to: what the reviewer said, or, unsaid, security when the seat covered it (so a
+// public report never shows an unlabeled security finding), else the seat's lead.
+export function findingPerspective(f, seat) {
+  const list = seat.perspectives ?? [seat.perspective];
+  if (list.includes(f.perspective)) return f.perspective;
+  return list.includes("security") ? "security" : seat.lead ?? seat.perspective;
 }
 
 export const REVIEW_SCHEMA = {
@@ -50,7 +66,7 @@ export const REVIEW_SCHEMA = {
   properties: {
     findings: {
       type: "array",
-      items: { type: "object", required: ["severity", "title", "detail"], properties: { severity: { enum: ["critical", "major", "minor"] }, title: { type: "string" }, detail: { type: "string" }, file: { type: "string" }, line: { type: "integer" } } },
+      items: { type: "object", required: ["severity", "title", "detail"], properties: { severity: { enum: ["critical", "major", "minor"] }, perspective: { type: "string" }, title: { type: "string" }, detail: { type: "string" }, file: { type: "string" }, line: { type: "integer" } } },
     },
     resolved: {
       type: "array",
@@ -60,10 +76,11 @@ export const REVIEW_SCHEMA = {
   },
 };
 
-export function reviewPrompt({ perspective, words, acceptance, diff, open, decisions, canRun }) {
+export function reviewPrompt({ seat, words, acceptance, diff, open, decisions, canRun }) {
   return [
     "You are an independent reviewer of one commit made by autonomous work. Other reviewers see the same material; you do not see their opinions. The author's claims are not evidence.",
-    `Your perspective: ${PERSPECTIVES[perspective]}`,
+    perspectiveText({ lead: seat.perspective, perspectives: seat.perspectives ?? [seat.perspective], persona: seat.persona ?? PERSPECTIVES[seat.perspective].persona }, "code", PERSPECTIVES),
+    "Put the perspective that found it in each finding's `perspective`.",
     canRun ? "You are in a clean checkout of the commit. Read files and run tests or commands to confirm problems. Do not edit, commit or push." : "Answer from the text below only.",
     `Mark a finding "critical" only for: ${CRITICAL}. Everything else is major or minor and does not block the merge.`,
     "For each open critical listed below, say whether it is fixed, not-a-problem (give the evidence) or still-open, in `resolved`.",
@@ -101,7 +118,7 @@ export function storedReviews(runDir) {
 
 const withIds = (answer, seat, round) => ({
   ...answer,
-  findings: (answer.findings ?? []).map((f, i) => ({ ...f, id: `${seat.id}-r${round}-${i + 1}` })),
+  findings: (answer.findings ?? []).map((f, i) => ({ ...f, perspective: findingPerspective(f, seat), id: `${seat.id}-r${round}-${i + 1}` })),
 });
 
 // Runs every seat for one commit and stores the answers. A seat that fails is retried once as a Claude reviewer.
@@ -110,9 +127,9 @@ export async function reviewCommit(ctx, seats) {
   const cross = readCrossConfig(ctx.root);
   const keys = enabled(cross) ? loadKeys(ctx.root, cross.crossReview.reviewers ?? []) : {};
   const one = async (seat) => {
-    const base = { reviewer: seat.id, perspective: seat.perspective, kind: seat.kind, sha: ctx.sha, round: ctx.round, at: new Date().toISOString() };
+    const base = { reviewer: seat.id, perspective: seat.perspective, perspectives: seat.perspectives ?? [seat.perspective], persona: seat.persona, kind: seat.kind, sha: ctx.sha, round: ctx.round, at: new Date().toISOString() };
     if (seat.kind === "external") {
-      const prompt = `${reviewPrompt({ ...ctx, perspective: seat.perspective, canRun: false })}\n\nAnswer with one JSON object only: ${JSON.stringify(REVIEW_SCHEMA)}`;
+      const prompt = `${reviewPrompt({ ...ctx, seat, canRun: false })}\n\nAnswer with one JSON object only: ${JSON.stringify(REVIEW_SCHEMA)}`;
       const secret = secretProblem(prompt, keys);
       if (!secret) {
         try {
@@ -130,7 +147,7 @@ export async function reviewCommit(ctx, seats) {
     const cwd = ctx.worktreeAt(ctx.sha, seat.id);
     const r = await (ctx.run ?? runWithLimits)({
       cwd,
-      prompt: reviewPrompt({ ...ctx, perspective: seat.perspective, canRun: true }),
+      prompt: reviewPrompt({ ...ctx, seat, canRun: true }),
       settings: ctx.settings,
       model: ctx.model,
       jsonSchema: REVIEW_SCHEMA,
