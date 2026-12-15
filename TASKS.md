@@ -31,6 +31,8 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-008 [scripts] 자율 작업 중 보호 경로 쓰기(버그): 살아 있는 실행의 리더만 자기 작업 폴더의 보호 경로를 쓰고, 승인·기록·설정·.git·머지는 계속 막음, 보고서에 막힌 경로, depends 이유 -> feature: auto-guard -> files: scripts/lib/guard.mjs, scripts/lib/auto/, .claude/skills/pmx-auto/, docs/topics/autonomous-work.md, AGENTS.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: let the live run's leader write protected paths in its own worktree
+
 ## Completed
 
 - [x] 공통 템플릿 초기화

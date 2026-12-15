@@ -1,0 +1,18 @@
+# auto-guard progress
+- 2026-12-15 원인: 2026-12-15 자율 작업 실행(T-006)에서 guard가 리더의 작업 폴더 쓰기(`scripts/lib/review/lineup.mjs`)를 보호 경로로 막음. 계획: intent/auto-guard/plan.md
+- 2026-12-15 approved: acceptance (bug, 6 items) by 사용자
+- 2026-12-15 decision: workflow.config.json과 .claude/settings*.json은 자율 작업 중에도 계속 막고, 실행기 push는 작업 폴더 hook 없이, 고정 검사는 GitHub 로그인 없이 — 사용자 승인(권장안)
+- 2026-12-15 04:14 same-failure: check root-test-scripts: ✔ a change that keeps or adds assertions passes (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-15 04:14 same-failure: acceptance auto-guard/leader-writes-worktree: ✖ leader-writes-worktree: the live run's leader writes protected paths in its own worktree (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-15 04:14 same-failure: acceptance auto-guard/grant-revoked: ✖ grant-revoked: stopped, ended, dead runner, no approval, not the leader, forged session or another run stay blocked (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-15 04:14 same-failure: acceptance auto-guard/still-blocked: ✖ still-blocked: records, settings, the person's checkout, .git, hooksPath, merges and main pushes while allowed (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-15 04:14 same-failure: acceptance auto-guard/runner-no-login: ✖ runner-no-login: the runner's push skips worktree hooks and frozen checks run without the GitHub login (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-15 04:14 same-failure: acceptance auto-guard/report-blocks: ✖ report-blocks: blocked calls from the leader's stream reach the held task's report without command text (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-15 04:14 same-failure: acceptance auto-guard/depends-why: ✖ depends-why: prepare refuses depends without a reason and shows the reason (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-15 04:33 same-failure: check root-test-scripts: ✔ a change that keeps or adds assertions passes (N.Nms) ×4 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-15 04:33 same-failure: acceptance auto-guard/leader-writes-worktree: ✖ leader-writes-worktree: the live run's leader writes protected paths in its own worktree (N.Nms) ×4 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-15 04:33 same-failure: acceptance auto-guard/grant-revoked: ✖ grant-revoked: stopped, ended, dead runner, no approval, not the leader, forged session or another run stay blocked (N.Nms) ×4 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-15 04:33 same-failure: acceptance auto-guard/still-blocked: ✖ still-blocked: records, settings, the person's checkout, .git, hooksPath, merges and main pushes while allowed (N.Nms) ×4 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-15 04:33 same-failure: acceptance auto-guard/runner-no-login: ✖ runner-no-login: the runner's push skips worktree hooks and frozen checks run without the GitHub login (N.Nms) ×4 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-15 04:33 same-failure: acceptance auto-guard/report-blocks: ✖ report-blocks: blocked calls from the leader's stream reach the held task's report without command text (N.Nms) ×4 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-15 04:33 same-failure: acceptance auto-guard/depends-why: ✖ depends-why: prepare refuses depends without a reason and shows the reason (N.Nms) ×4 (limit 3). Stopped; premises and attempts follow.
