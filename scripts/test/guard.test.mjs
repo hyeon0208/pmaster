@@ -523,5 +523,27 @@ test("env-bypass-closed: Grep over folders with visible .env files, symlinks, ot
     assert.ok(b(`echo x >> ${f}`), `shell ${f}`);
   }
   assert.equal(t("Edit", { file_path: "gitleaks/notes.md" }), null);
+  // Second review: a glob reaches ignored files too (ripgrep lets -g override ignore rules); several globs in one field.
+  for (const glob of ["*nv", "!*.ts", "*.ts .env", "*.ts,.env.prod", ".e*"]) assert.ok(t("Grep", { pattern: "A", glob }), `Grep glob ${glob}`);
+  assert.equal(t("Grep", { pattern: "A", type: "ts" }), null, "a type never reaches .env files");
+  assert.equal(t("Grep", { pattern: "A", glob: "*.{ts,tsx} *.md" }), null);
+  // MCP search over a folder, and nested path arguments; an exclude glob is not a read.
+  assert.ok(t("mcp__serena__search_for_pattern", { substring_pattern: "A", relative_path: "." }), "MCP folder search");
+  assert.ok(t("mcp__x__read", { opts: { path: ".env" } }), "nested MCP path");
+  assert.equal(t("mcp__serena__search_for_pattern", { substring_pattern: "A", relative_path: "src", paths_exclude_glob: "**/.env*" }), null);
+  // CLAUDECODE removal in other spellings; ordinary commands that only mention it, or use exec -c elsewhere, stay open.
+  for (const cmd of ["env -vu CLAUDECODE git commit -m x", 'env -S"-u CLAUDECODE" git commit -m x', "export -n CLAUDECODE; git commit -m x", "declare +x CLAUDECODE; git commit", 'unset CLAUDE""CODE; git commit -m x', "typeset +x CLAUDECODE"])
+    assert.ok(b(cmd), cmd);
+  for (const cmd of ["kubectl exec -c app pod -- ls", "grep -rn CLAUDECODE= scripts", "rg 'CLAUDECODE=' .", "docker exec -c x"]) assert.equal(b(cmd), null, cmd);
+  // Links: a glob-looking link name is still resolved; ln by full path or with a glob operand.
+  symlinkSync(".env.prod", path.join(dir, "a[1]"));
+  assert.ok(t("Read", { file_path: "a[1]" }), "glob-looking link name");
+  for (const cmd of ["/bin/ln -s .env x", "ln -s .en? x", "link .env.prod y"]) assert.ok(b(cmd), cmd);
+  // An extend target reached through a link or another letter case, or outside the project.
+  symlinkSync("gitleaks/base.toml", path.join(dir, "b.toml"));
+  assert.ok(t("Write", { file_path: "b.toml" }), "link to an extend target");
+  assert.ok(t("Write", { file_path: "GITLEAKS/Base.toml" }), "extend target in another case");
+  writeFileSync(path.join(dir, ".gitleaks.toml"), '[extend]\npath = "../shared-gitleaks.toml"\n');
+  assert.ok(t("Write", { file_path: path.join(path.dirname(dir), "shared-gitleaks.toml") }), "extend target outside the project");
   rmSync(dir, { recursive: true, force: true });
 });
