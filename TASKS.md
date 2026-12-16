@@ -22,7 +22,6 @@
 - [ ] T-004 [design] Pencil 화면과 Implementation Notes 작성 -> depends: T-001 -> verify: 관련 Pen 화면 검토 -> commit: feat: Pencil 화면 작성
 - [ ] T-005 인프라 공급자와 배포 방식 승인 -> depends: T-001 -> verify: `PLAN.md` 승인 -> commit: feat: 인프라 배포 방식 승인
 - [ ] T-000 [docs][backend] 템플릿 초기화·플랫폼 검토·Spring 프로필 지침 개편 -> verify: `cd backend && ./gradlew test --no-daemon` -> commit: feat: 템플릿 초기화 지침 개편
-- [ ] T-009 [scripts] 안전장치 변경 버튼 승인: 보호 경로 패치를 쉬운 말 요약(하는 일, 약해지나)과 [적용][자세히 보기][거절]로 묻고, hook이 기록한 [적용]으로 그 패치만 한 번 AI가 적용 -> feature: protected-approve -> files: scripts/lib/guard.mjs, scripts/lib/approve.mjs, .claude/settings.json -> depends: T-008 -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: one-button approval for protected-path patches
 - [ ] T-011 [scripts] 자율 작업 세션에서 테스트가 PMX_AUTO_* 변수를 물려받아 실패: stop-hook·auto-guard 테스트가 띄우는 프로세스 환경에서 PMX_AUTO_RUN·PMX_AUTO_ROLE을 지운다(리더 세션의 scripts/verify가 이 둘 때문에 NOT VERIFIED, mistakes m-mxnspcvh3pa m-mxo6tskilj8) -> files: scripts/test/stop-hook.test.mjs, scripts/test/auto-guard.test.mjs -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: tests ignore the autonomous session's PMX_AUTO variables
 - [ ] T-013 [scripts] records-cleanup 남은 작은 지적(1회차 검토): ① 문서 guard는 보호되지 않은 대화 기록(~/.claude/projects)의 줄을 믿어 `echo >>`로 Read를 꾸밀 수 있음(안내 장치라 막지 않음) ② 같은 실패 횟수를 각 result.json에 이어 적어 증거 보관 규칙과 떼기 ③ 큰 대화 기록을 hook마다 통째로 읽음(크기·mtime으로 캐시하거나 흘려 읽기) ④ 다른 설계(2회차 검토): 실행마다 작은 기록을 이미 보호된 `.pmaster/state/runs/<feature>/<run>.json`에 쓰고 횟수는 그것으로 세면, 증거 보호 규칙·이름 검사·보관 개수 연결을 모두 뺄 수 있음(T-012 결정에 따름) -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: records-cleanup follow-ups
 - [ ] T-014 [scripts] verify의 기본 base가 로컬 main: origin/main보다 뒤인 로컬 main(squash 머지 뒤 받지 않은 상태)과 견주면 main에 이미 들어간 기준이 새 항목으로 보여 red "이미 통과"로 NOT VERIFIED(T-008에서 8건, `--base origin/main`이면 VERIFIED, 자율 작업 실행기는 이미 origin/main을 씀). 로컬 base가 origin/<base>의 조상이면 origin 쪽을 쓴다 -> files: scripts/lib/verify/git.mjs -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: verify compares with origin/<base> when the local base is behind
@@ -36,6 +35,7 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-009 [scripts] 안전장치 변경 허락 창 승인(2026-12-16 다시 설계): AI가 보호 파일을 Edit·Write로 고치면 guard가 막는 대신 Claude Code 허락 창(ask)을 띄워 실제 diff와 경로·⚠를 보이고 사람이 Yes로 적용. 승인 기록·hook 스크립트 실행 금지 규칙 없음. 답할 사람이 없는 모드는 막고 `! git apply` 안내 -> feature: protected-approve -> files: scripts/lib/guard.mjs, scripts/lib/protected-ask.mjs, scripts/test/protected-approve.test.mjs, .claude/skills/pmx-correct/SKILL.md, AGENTS.md, docs/topics/protected-approval.md, docs/adr/ -> depends: T-008 -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: protected-path edits are approved in Claude Code's permission prompt
 
 ## Completed
 

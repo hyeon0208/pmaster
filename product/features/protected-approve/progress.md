@@ -1,0 +1,25 @@
+# protected-approve progress
+
+- 2026-12-16 task: T-009
+- 2026-12-16 reviewers: 1-5 (by hyeonjun)
+- 2026-12-16 다시 설계 시작: PR #34(auto/20261215-134939/T-009)는 참고만, 새 브랜치 feat/protected-approve-v2(origin/main에서).
+- 2026-12-16 decision: 승인의 근거는 Claude Code 허락 창(hook `ask`)만, 승인 기록 파일 없음 (by hyeonjun)
+- 2026-12-16 decision: 확인은 허락 창 한 번(Yes/No, 원문은 창 안), AskUserQuestion 세 단추 없앰 (by hyeonjun)
+- 2026-12-16 decision: guard를 거치지 않고 보호 파일을 직접 바꾸는 기존 구멍은 범위 밖 (by hyeonjun)
+- 2026-12-16 review: plan 3 reviewers, 21 findings (17 fixed in plan, 4 to the person)
+- 2026-12-16 decision: 묻는 모양은 보호 파일 Edit·Write마다 Claude Code diff 창(검토자 대안), heredoc git apply 안 씀 (by hyeonjun)
+- 2026-12-16 decision: 적용할 때마다 묻기, /pmx-apply 만들지 않음 (by hyeonjun)
+- 2026-12-16 decision: 창·막는 문구는 docsLanguage (by hyeonjun)
+- 2026-12-16 decision: Claude Code 동작(창 모습, 허용 규칙·다시 묻지 않기)은 구현 뒤 머지 전 사람 시험, 묻기를 건너뛰면 머지 안 함 (by hyeonjun)
+- 2026-12-16 approved: intent and acceptance (8 items) by hyeonjun
+- 2026-12-16 approval: hard decision (AI가 보호 파일을 바꾸는 공식 통로) by hyeonjun
+- 2026-12-16 red: protected-approve 8 items fail at the control call (protected Edit not asked yet); forgery-no-effect's before/after comparison and bash-never-asks' blocks already pass on the old guard — their red comes from the control (scripts/verify --base origin/main, .pmaster/evidence/protected-approve/20261216-051221-781-25b5) → NOT VERIFIED (red phase) (human interventions: 0)
+- 2026-12-16 05:17 same-failure: acceptance protected-approve/ask-edit: ✖ ask-edit: <path> on a protected source file asks in the docs language, with no agent text (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 05:17 same-failure: acceptance protected-approve/ask-core-warning: ✖ ask-core-warning: changing the checks themselves gets a ⚠ line, other protected files do not (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 05:17 same-failure: acceptance protected-approve/no-human-no-ask: ✖ no-human-no-ask: modes nobody can answer, and autonomous work, block with the ! git apply way (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 05:17 same-failure: acceptance protected-approve/never-ask-state: ✖ never-ask-state: git internals and check state stay blocked even when a person could answer (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 05:17 same-failure: acceptance protected-approve/no-ask-hidden-path: ✖ no-ask-hidden-path: a path that may not be the file shown is blocked (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 05:17 same-failure: acceptance protected-approve/bash-never-asks: ✖ bash-never-asks: Bash commands and MCP writes never get the prompt (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 05:17 same-failure: acceptance protected-approve/forgery-no-effect: ✖ forgery-no-effect: records, transcripts and hook runs the agent can make do not change any verdict (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 05:17 same-failure: acceptance protected-approve/guide-updated: ✖ guide-updated: pmx-correct and AGENTS.md describe the permission prompt and keep ! git apply (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 approval: never-ask-state에서 '다른 작업 폴더' 구절 삭제, test 커밋 by hyeonjun
