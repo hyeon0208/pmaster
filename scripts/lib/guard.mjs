@@ -87,9 +87,13 @@ export function codeownersText(owner, has = () => true, { adopted = false } = {}
   return `# Protected paths need a person (agent-flow). Generated from CODEOWNERS in scripts/lib/guard.mjs; keep in step with PROTECTED.\n${lines.join("\n")}\n`;
 }
 
+// Close to APFS's case folding: macOS reads ſ (U+017F) as s, ß as ss and ﬁ as fi, so ſcripts/ is scripts/.
+// NFKC maps ſ and ligatures; lower, upper, lower maps ß and ẞ to ss. Extra matches only block more.
+const fold = (rel) => rel.split(path.sep).join("/").normalize("NFKC").toLowerCase().toUpperCase().toLowerCase();
+
 // cfg: the project's workflow.config.json; only `adopted: true` narrows scripts/ (a missing or unread config does not).
 export function isProtectedRel(rel, cfg) {
-  const r = rel.split(path.sep).join("/").toLowerCase();
+  const r = fold(rel);
   if (r === "" || r === ".." || r.startsWith("../")) return false;
   const adopted = cfg?.adopted === true;
   return PROTECTED.some((re) => re.test(r) && !(adopted && re === SCRIPTS_TOP && !PMASTER_SCRIPTS.includes(r.slice("scripts/".length))));
@@ -138,7 +142,7 @@ const relIn = (base, abs) => {
   const rel = path.relative(base, abs);
   return rel === ".." || rel.startsWith("../") || path.isAbsolute(rel) ? null : rel;
 };
-const autoAllowed = (rel, ctx) => Boolean(ctx.grant?.()) && !AUTO_KEEP.some((re) => re.test(rel.split(path.sep).join("/").toLowerCase()));
+const autoAllowed = (rel, ctx) => Boolean(ctx.grant?.()) && !AUTO_KEEP.some((re) => re.test(fold(rel)));
 
 // The runner (`node …/auto/main.mjs run|resume`) must be an ancestor of this hook process: the runner starts the leader's
 // claude, and claude starts its hooks. A session that only copies the environment (`PMX_AUTO_RUN=… claude -p`) or
@@ -799,6 +803,9 @@ function checkSegment(words, ctx, depth) {
       if (!inside(realish(ctx.root), realish(target))) return "ln to a place outside this worktree is not allowed in autonomous work";
     }
   }
+  // A hard link shares the file, so writing the link writes the protected file (a symlink is judged where it points).
+  const hard = (bin === "ln" && !args.some((a) => /^-[a-zA-Z]*s/.test(a) || a === "--symbolic")) || bin === "link" || (bin === "cp" && (/l/.test(shortLetters(args)) || args.includes("--link")));
+  if (hard && operands(args).some((a) => isProtected(a, ctx))) return `${bin} hard-links a protected path`;
   if (["cp", "install", "ln", "rsync"].includes(bin)) {
     const ti = args.findIndex((a) => a === "-t" || a === "--target-directory");
     const dest = ti >= 0 ? args[ti + 1] : operands(args).at(-1);
