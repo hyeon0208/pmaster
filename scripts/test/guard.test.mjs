@@ -399,3 +399,24 @@ test("adopted-scripts-unprotected: an adopted project's own scripts are writable
   const top = spawnSync("git", ["ls-files", "scripts"], { cwd: repo, encoding: "utf8" }).stdout.split("\n").filter((f) => /^scripts\/[^/]+$/.test(f)).map((f) => f.slice(8));
   assert.deepEqual([...PMASTER_SCRIPTS].sort(), [...top].sort(), "the name list is exactly pmaster's top-level scripts");
 });
+
+test("guard-nfkc: compatibility letters such as ſ (U+017F), which macOS reads as s, do not get past the protected list", () => {
+  const w = (cfg, rel, extra = {}) => decide({ tool_name: "Write", tool_input: { file_path: path.join(root, rel) } }, { ...ctx(cfg), ...extra });
+  assert.ok(w(AGENT_GIT, "ſcripts/lib/guard.mjs"));
+  assert.ok(w(AGENT_GIT, "workflow.config.jſon"));
+  assert.ok(w({ ...AGENT_GIT, adopted: true }, "scripts/check-ſecrets"), "adopted: pmaster's script names are compared after normalizing");
+  assert.ok(w({ ...AGENT_GIT, adopted: true }, "scripts/croß-review"), "macOS folds ß to ss");
+  assert.ok(w({ ...AGENT_GIT, adopted: true }, "scripts/pmx-seẞion"), "and capital ẞ too");
+  assert.ok(w(AGENT_GIT, "workflow.conﬁg.json"), "ligature ﬁ");
+  assert.ok(blocked("echo x > ſcripts/verify"));
+  assert.ok(w(AGENT_GIT, "workflow.config.jſon", { grant: () => true }), "the autonomous grant's keep list is normalized too");
+  assert.equal(w(AGENT_GIT, "docs/한글.md"), null);
+});
+
+test("guard-hardlink: a hard link to a protected file is blocked, since writing the link writes the file", () => {
+  for (const c of ["ln scripts/verify x", "ln -f scripts/verify x", "ln scripts/verify", "ln -t backend scripts/verify", "link scripts/verify x", "cp -l scripts/verify x", "cp --link scripts/verify x"]) {
+    assert.match(blocked(c) ?? "", /protected path/, c);
+  }
+  assert.ok(blocked("ln scripts/verify scripts/x", { ...AGENT_GIT, adopted: true }), "adopted: an app-owned name linked to pmaster's script");
+  for (const c of ["ln docs/a.md b.md", "cp scripts/verify /tmp/x", "ln -s scripts/verify x"]) assert.equal(blocked(c), null, c);
+});
