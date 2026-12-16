@@ -49,9 +49,130 @@ function config(root) {
 }
 const baseOf = (cfg) => cfg.git?.mergeInto ?? "main";
 
-// --- stage ---
+// --- words ---
 
-const LABEL = { plan: "기획", design: "디자인", red: "테스트 먼저", build: "구현", stopped: "멈춤", review: "검토·판정", judge: "검토·판정", land: "반영" };
+// What a person reads, by docsLanguage of workflow.config.json (missing or unknown: en, the documented default).
+// Sentences for the model (STEP, resumeContext, the stage line) stay English; they quote only the stage label.
+// `resume` must be words isResume recognizes (status-language test).
+const TEXT = {
+  ko: {
+    label: { plan: "기획", design: "디자인", red: "테스트 먼저", build: "구현", stopped: "멈춤", review: "검토·판정", judge: "검토·판정", land: "반영", switch: "브랜치 옮기기" },
+    landNext: "반영 (scripts/land)",
+    judgeNext: "판정 (judge 에이전트) → 반영",
+    planNext: "기획 마치고 승인 받기 (pmx-plan)",
+    designNext: "디자인 보여 주고 승인 받기 (design-sync)",
+    redNext: "실패하는 테스트 먼저 쓰고 커밋 (pmx-tdd)",
+    sameFailure: (sig) => `같은 실패: ${sig}`,
+    stopAllowed: "Stop hook이 멈춤을 허락함",
+    stoppedNext: "사람에게 물을 것 (전제와 시도를 progress.md에 적고 멈춤)",
+    passUnknown: "통과 수 모름",
+    buildNext: "scripts/verify가 VERIFIED가 될 때까지 구현 → 검토 → 판정",
+    passed: (passed, total) => `수용 기준 ${total}개 중 ${passed}개 통과`,
+    remaining: (n) => `남은 기준 ${n}개 통과 → 검토 → 판정`,
+    verified: "verify 통과",
+    reviewNext: "코드 검토 (pmx-review) → 판정",
+    reviewed: "verify 통과, 검토 끝",
+    completeNext: "완료로 옮기고 판정 (judge 에이전트) → 반영",
+    branch: (b) => `작업 브랜치 ${b}`,
+    switchNext: (b) => `작업 브랜치로 옮기기 (git switch ${b})`,
+    auto: (merged, total, now) => `자율 작업 도는 중: 머지 ${merged}/${total}${now ? `, 지금 ${now}` : ""} — /pmx-auto status`,
+    stage: "단계",
+    next: "다음",
+    resume: "이어서 해줘",
+    resumeHint: (w) => `이어서 하려면 "${w}"`,
+    noTasks: "TASKS.md가 없습니다.",
+    waiting: " (완료로 옮김, 아직 반영 전)",
+    uncommitted: (n, list) => `커밋 안 한 파일 ${n}개: ${list}`,
+    active: "진행 중",
+    twoActive: " (진행 중 표시가 둘 이상)",
+    after: (ids) => `(${ids} 뒤)`,
+    upcoming: "다음 작업",
+    done: "완료",
+    none: "없음",
+    more: (n) => `… ${n}개 더 (/pmx-status all)`,
+    sessionHead: "pmaster 진행 중: ",
+  },
+  en: {
+    label: { plan: "Plan", design: "Design", red: "Tests first", build: "Build", stopped: "Stopped", review: "Review & judge", judge: "Review & judge", land: "Land", switch: "Switch branch" },
+    landNext: "Land (scripts/land)",
+    judgeNext: "Judge (judge agent) → land",
+    planNext: "Finish the plan and get it approved (pmx-plan)",
+    designNext: "Show the design and get it approved (design-sync)",
+    redNext: "Write the failing tests first and commit them (pmx-tdd)",
+    sameFailure: (sig) => `same failure: ${sig}`,
+    stopAllowed: "the Stop hook allowed a stop",
+    stoppedNext: "Ask a person (write the premises and attempts in progress.md and stop)",
+    passUnknown: "pass count unknown",
+    buildNext: "Build until scripts/verify says VERIFIED → review → judge",
+    passed: (passed, total) => `${passed} of ${total} acceptance criteria pass`,
+    remaining: (n) => `Make the remaining ${n} criteria pass → review → judge`,
+    verified: "verify passed",
+    reviewNext: "Code review (pmx-review) → judge",
+    reviewed: "verify passed, reviewed",
+    completeNext: "Move to Completed and judge (judge agent) → land",
+    branch: (b) => `task branch ${b}`,
+    switchNext: (b) => `Switch to the task branch (git switch ${b})`,
+    auto: (merged, total, now) => `Autonomous run in progress: merged ${merged}/${total}${now ? `, now ${now}` : ""} — /pmx-auto status`,
+    stage: "Stage",
+    next: "Next",
+    resume: "resume",
+    resumeHint: (w) => `To resume, say "${w}"`,
+    noTasks: "No TASKS.md.",
+    waiting: " (moved to Completed, not landed yet)",
+    uncommitted: (n, list) => `Uncommitted files (${n}): ${list}`,
+    active: "In progress",
+    twoActive: " (more than one task marked In Progress)",
+    after: (ids) => `(after ${ids})`,
+    upcoming: "Up next",
+    done: "Done",
+    none: "None",
+    more: (n) => `… ${n} more (/pmx-status all)`,
+    sessionHead: "pmaster in progress: ",
+  },
+  zh: {
+    label: { plan: "计划", design: "设计", red: "先写测试", build: "实现", stopped: "已停止", review: "审查·判定", judge: "审查·判定", land: "合入", switch: "切换分支" },
+    landNext: "合入（scripts/land）",
+    judgeNext: "判定（judge 代理）→ 合入",
+    planNext: "完成计划并获得批准（pmx-plan）",
+    designNext: "展示设计并获得批准（design-sync）",
+    redNext: "先写会失败的测试并提交（pmx-tdd）",
+    sameFailure: (sig) => `相同的失败：${sig}`,
+    stopAllowed: "Stop hook 允许了停止",
+    stoppedNext: "询问人（把前提和尝试写进 progress.md 后停止）",
+    passUnknown: "通过数未知",
+    buildNext: "实现直到 scripts/verify 显示 VERIFIED → 审查 → 判定",
+    passed: (passed, total) => `${total} 条验收标准中通过 ${passed} 条`,
+    remaining: (n) => `让剩余 ${n} 条标准通过 → 审查 → 判定`,
+    verified: "verify 已通过",
+    reviewNext: "代码审查（pmx-review）→ 判定",
+    reviewed: "verify 已通过，审查完成",
+    completeNext: "移到已完成并判定（judge 代理）→ 合入",
+    branch: (b) => `任务分支 ${b}`,
+    switchNext: (b) => `切换到任务分支（git switch ${b}）`,
+    auto: (merged, total, now) => `自主工作运行中：已合并 ${merged}/${total}${now ? `，当前 ${now}` : ""} — /pmx-auto status`,
+    stage: "阶段",
+    next: "下一步",
+    resume: "接着做",
+    resumeHint: (w) => `要接着做，请说"${w}"`,
+    noTasks: "没有 TASKS.md。",
+    waiting: "（已移到已完成，尚未合入）",
+    uncommitted: (n, list) => `未提交的文件 ${n} 个：${list}`,
+    active: "进行中",
+    twoActive: "（有多个标为进行中的任务）",
+    after: (ids) => `（在 ${ids} 之后）`,
+    upcoming: "待办",
+    done: "已完成",
+    none: "无",
+    more: (n) => `… 还有 ${n} 个（/pmx-status all）`,
+    sessionHead: "pmaster 进行中：",
+  },
+};
+const words = (root) => {
+  const lang = config(root)?.docsLanguage;
+  return Object.hasOwn(TEXT, lang ?? "") ? TEXT[lang] : TEXT.en;
+};
+
+// --- stage ---
 // Where pmx-run picks the work up again, for the model.
 const STEP = {
   plan: "pmx-run section 2 Feature step 1 (pmx-plan): finish what the plan lacks, then the one-page approval",
@@ -175,7 +296,7 @@ function hasRed(root, slug) {
   return !!gitOut(root, ["log", "--format=%H", ref ? `${ref}..HEAD` : "HEAD", "--", rel]);
 }
 
-// The stage of one task: { key, label, detail, next (Korean, for the person), step (for the model), approvals }.
+// The stage of one task: { key, label, detail, next (in docsLanguage, for the person), step (for the model), approvals }.
 export function taskStage(root, task, { completed = false, head = null } = {}) {
   const slug = task.feature;
   const progress = progressOf(root, slug);
@@ -183,22 +304,23 @@ export function taskStage(root, task, { completed = false, head = null } = {}) {
   const mine = own.text;
   const given = (own.marked ? lines(mine, APPROVAL_LINES) : own.single ? lines(progress, APPROVAL_LINES) : lines(mine, APPROVAL_LINES)).slice(-10);
   // In the plan stage an unmarked record's approvals belong to an earlier task (this one has none yet).
-  const done = (key, detail, next) => ({ key, label: LABEL[key], detail, next, step: STEP[key], approvals: key === "plan" && !own.marked ? [] : given });
+  const W = words(root);
+  const done = (key, detail, next) => ({ key, label: W.label[key], detail, next, step: STEP[key], approvals: key === "plan" && !own.marked ? [] : given });
   if (completed) {
     return slug && judged(root, slug, mine, head)
-      ? done("land", "", "반영 (scripts/land)")
-      : done("judge", "", "판정 (judge 에이전트) → 반영");
+      ? done("land", "", W.landNext)
+      : done("judge", "", W.judgeNext);
   }
   let kind = "feature";
   if (slug) {
     const fs = featureState(root, slug);
     kind = fs.kind;
     if (fs.missing.length || !existsSync(path.join(root, "product", "features", slug, "acceptance.json")))
-      return done("plan", "", "기획 마치고 승인 받기 (pmx-plan)");
+      return done("plan", "", W.planNext);
     const screen = existsSync(path.join(root, "frontend", "design", slug)) || task.tags.some((t) => t === "frontend" || t === "design");
     const designDone = DESIGN_DONE.test(mine);
-    if (kind !== "bug" && config(root).design !== "none" && screen && !designDone) return done("design", "", "디자인 보여 주고 승인 받기 (design-sync)");
-    if (!hasRed(root, slug)) return done("red", "", "실패하는 테스트 먼저 쓰고 커밋 (pmx-tdd)");
+    if (kind !== "bug" && config(root).design !== "none" && screen && !designDone) return done("design", "", W.designNext);
+    if (!hasRed(root, slug)) return done("red", "", W.redNext);
   }
   // Runs of this branch only: the feature's evidence may still hold a finished task's VERIFIED run.
   const branch = gitOut(root, ["branch", "--show-current"]);
@@ -209,16 +331,16 @@ export function taskStage(root, task, { completed = false, head = null } = {}) {
   const lastAt = last?.startedAt ? last.startedAt.slice(0, 16).replace("T", " ") : "";
   if (last?.verdict !== "VERIFIED" && ((last?.sameFailure ?? []).length || (last && stopLine && stopLine >= lastAt))) {
     const sig = clip((last?.sameFailure ?? [])[0]?.signature ?? "", 60);
-    return done("stopped", sig ? `같은 실패: ${sig}` : "Stop hook이 멈춤을 허락함", "사람에게 물을 것 (전제와 시도를 progress.md에 적고 멈춤)");
+    return done("stopped", sig ? W.sameFailure(sig) : W.stopAllowed, W.stoppedNext);
   }
   if (last?.verdict !== "VERIFIED") {
     const total = slug ? itemsOf(root, slug) : 0;
-    if (!last || !slug || !total) return done("build", last ? "" : "통과 수 모름", "scripts/verify가 VERIFIED가 될 때까지 구현 → 검토 → 판정");
+    if (!last || !slug || !total) return done("build", last ? "" : W.passUnknown, W.buildNext);
     const passed = (last.acceptance ?? []).filter((a) => a.feature === slug && a.status === "pass").length;
-    return done("build", `수용 기준 ${total}개 중 ${passed}개 통과`, `남은 기준 ${total - passed}개 통과 → 검토 → 판정`);
+    return done("build", W.passed(passed, total), W.remaining(total - passed));
   }
-  if (!REVIEWED.test(mine)) return done("review", "verify 통과", "코드 검토 (pmx-review) → 판정");
-  return done("judge", "verify 통과, 검토 끝", "완료로 옮기고 판정 (judge 에이전트) → 반영");
+  if (!REVIEWED.test(mine)) return done("review", W.verified, W.reviewNext);
+  return done("judge", W.reviewed, W.completeNext);
 }
 
 // The task to report on: the first In Progress task; else (unless light) a Completed task named by the branch whose
@@ -267,7 +389,8 @@ function elsewhere(root, tasks) {
 
 export function stageOf(root, active) {
   if (active.branch) {
-    return { key: "switch", label: "브랜치 옮기기", detail: `작업 브랜치 ${clip(active.branch, 60)}`, next: `작업 브랜치로 옮기기 (git switch ${clip(active.branch, 60)})`,
+    const W = words(root);
+    return { key: "switch", label: W.label.switch, detail: W.branch(clip(active.branch, 60)), next: W.switchNext(clip(active.branch, 60)),
       step: `pmx-run Resume rule 2: the task's In Progress line is on branch ${clip(active.branch, 60)}; tell the person and propose git switch ${clip(active.branch, 60)}, then the stage is computed there`, approvals: [] };
   }
   const head = active.completed ? gitOut(root, ["rev-parse", "HEAD"]) : null;
@@ -285,7 +408,7 @@ export function autoLine(root, env = process.env) {
     const tasks = run.tasks ?? [];
     const merged = tasks.filter((t) => t.status === "merged").length;
     const now = tasks.find((t) => t.status === "working");
-    return `자율 작업 도는 중: 머지 ${merged}/${tasks.length}${now ? `, 지금 ${clip(now.title, 40)}${now.step ? ` (${clip(now.step, 30)})` : ""}` : ""} — /pmx-auto status`;
+    return words(root).auto(merged, tasks.length, now ? `${clip(now.title, 40)}${now.step ? ` (${clip(now.step, 30)})` : ""}` : "");
   } catch {
     return null;
   }
@@ -299,16 +422,18 @@ const date = (root, slug) => {
 };
 const name = (t) => `${t.id ? `${t.id} ` : ""}${t.title}`;
 
-const PAD = "          ";
 // Terminal width of a label: Hangul and other wide characters take two columns.
 const width = (s) => [...s].reduce((n, c) => n + (c.codePointAt(0) >= 0x1100 ? 2 : 1), 0);
-function block(label, lines) {
-  return lines.map((l, i) => `${i === 0 ? `${label}${" ".repeat(Math.max(1, PAD.length - width(label)))}` : PAD}${l}`);
+// The section labels' column: the widest label of the language and one space (10 in Korean).
+const padOf = (W) => " ".repeat(Math.max(...[W.active, W.upcoming, W.done].map(width)) + 1);
+function block(W, label, lines) {
+  const pad = padOf(W);
+  return lines.map((l, i) => `${i === 0 ? `${label}${" ".repeat(Math.max(1, pad.length - width(label)))}` : pad}${l}`);
 }
 
-export function summaryLines(active, stage) {
-  const head = `${name(active.task)}   단계: ${stage.label}${stage.detail ? ` (${stage.detail})` : ""}`;
-  return [head, `다음: ${stage.next}`, `이어서 하려면 "이어서 해줘"`];
+export function summaryLines(active, stage, W = TEXT.en) {
+  const head = `${name(active.task)}   ${W.stage}: ${stage.label}${stage.detail ? ` (${stage.detail})` : ""}`;
+  return [head, `${W.next}: ${stage.next}`, W.resumeHint(W.resume)];
 }
 
 // Porcelain lines keep their leading space (" M a.js"): the raw output, never trimmed. -z gives plain names.
@@ -325,36 +450,37 @@ function uncommitted(root) {
 }
 
 export function statusText(root, { all = false, env = process.env } = {}) {
+  const W = words(root);
   const tasks = parseTasks(root);
-  if (!tasks) return "TASKS.md가 없습니다.";
+  if (!tasks) return W.noTasks;
   const out = [];
   const auto = autoLine(root, env);
   if (auto) out.push(auto, "");
   const active = activeTask(root, { tasks });
   if (active) {
     const stage = stageOf(root, active);
-    const lines = summaryLines(active, stage);
-    if (active.completed) lines[0] += " (완료로 옮김, 아직 반영 전)";
+    const lines = summaryLines(active, stage, W);
+    if (active.completed) lines[0] += W.waiting;
     const files = uncommitted(root);
-    if (files.length) lines.push(`커밋 안 한 파일 ${files.length}개: ${files.slice(0, 5).map((f) => clip(f, 60)).join(", ")}${files.length > 5 ? " …" : ""}`);
-    out.push(...block("진행 중", lines));
-  } else out.push(...block("진행 중", ["없음"]));
-  for (const t of tasks.inProgress.slice(1)) out.push(`${PAD}${name(t)} (진행 중 표시가 둘 이상)`);
+    if (files.length) lines.push(W.uncommitted(files.length, `${files.slice(0, 5).map((f) => clip(f, 60)).join(", ")}${files.length > 5 ? " …" : ""}`));
+    out.push(...block(W, W.active, lines));
+  } else out.push(...block(W, W.active, [W.none]));
+  for (const t of tasks.inProgress.slice(1)) out.push(`${padOf(W)}${name(t)}${W.twoActive}`);
   out.push("");
   const open = new Set(tasks.planned.filter((t) => !t.done && t.id).map((t) => t.id));
   const doneIds = new Set(tasks.completed.map((t) => t.id).filter(Boolean));
   const next = dependsOrder(tasks.planned.filter((t) => !t.done), open).map((t) => {
     const wait = t.depends.filter((d) => !doneIds.has(d));
-    return `${name(t)}${wait.length ? `   (${wait.join(", ")} 뒤)` : ""}`;
+    return `${name(t)}${wait.length ? `   ${W.after(wait.join(", "))}` : ""}`;
   });
-  out.push(...block("다음 작업", next.length ? next : ["없음"]));
+  out.push(...block(W, W.upcoming, next.length ? next : [W.none]));
   out.push("");
   const done = tasks.completed.map((t, i) => ({ t, i, d: t.feature ? date(root, t.feature) : null }))
     .sort((a, b) => (a.d && b.d ? (a.d === b.d ? a.i - b.i : a.d < b.d ? 1 : -1) : a.d ? -1 : b.d ? 1 : a.i - b.i));
   const shown = all ? done : done.slice(0, 5);
   const lines = shown.map(({ t, d }) => `${name(t)}${d ? ` (${d.slice(5)})` : ""}`);
-  if (done.length > shown.length) lines.push(`… ${done.length - shown.length}개 더 (/pmx-status all)`);
-  out.push(...block("완료", lines.length ? lines : ["없음"]));
+  if (done.length > shown.length) lines.push(W.more(done.length - shown.length));
+  out.push(...block(W, W.done, lines.length ? lines : [W.none]));
   return `${out.join("\n")}\n`;
 }
 
@@ -364,8 +490,9 @@ export function sessionSummary(root, env = process.env) {
   const active = activeTask(root);
   const auto = autoLine(root, env);
   if (!active) return auto;
-  const lines = summaryLines(active, stageOf(root, active));
-  lines[0] = `pmaster 진행 중: ${lines[0]}`;
+  const W = words(root);
+  const lines = summaryLines(active, stageOf(root, active), W);
+  lines[0] = `${W.sessionHead}${lines[0]}`;
   return [...(auto ? [auto] : []), ...lines].join("\n");
 }
 
@@ -376,10 +503,13 @@ export function sessionSummary(root, env = process.env) {
 const KO_RESUME = /^(?:아까)?(?:하던)?(?:거|것|작업|일)?(?:다시)?(?:이어서|이어|재개)(?:해|하자|해줘|해주세요|가자|가|진행해|진행해줘|진행|하기|할게|해봐)?$/;
 const KO_GO_ON = /^(?:아까)?하던(?:거|것|작업|일)?계속(?:해|하자|해줘|진행해)?$/;
 const EN_RESUME = /^(?:please )?(?:resume(?: the (?:task|work))?|pick up where (?:we|you|i) left off)$/i;
+// Chinese ("接着做", "继续之前的工作", "恢复工作"); a bare "继续" (go on with the answer) is not one, as "continue" is not.
+const ZH_RESUME = /^请?(?:接着(?:做|干)|继续(?:之前|刚才|上次)的?(?:工作|任务)|恢复(?:之前的?)?(?:工作|任务))吧?$/;
 export const isResume = (prompt, env = process.env) => {
   if (env.PMX_AUTO_RUN) return false;
-  const p = String(prompt ?? "").trim().replace(/[.!?~…]+$/u, "");
-  return KO_RESUME.test(p.replace(/\s+/g, "")) || KO_GO_ON.test(p.replace(/\s+/g, "")) || EN_RESUME.test(p.replace(/\s+/g, " "));
+  const p = String(prompt ?? "").trim().replace(/[.!?~…。！？]+$/u, "");
+  const tight = p.replace(/\s+/g, "");
+  return KO_RESUME.test(tight) || KO_GO_ON.test(tight) || ZH_RESUME.test(tight) || EN_RESUME.test(p.replace(/\s+/g, " "));
 };
 
 export function resumeContext(root) {

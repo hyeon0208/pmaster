@@ -1,0 +1,72 @@
+{
+  "feature": "status-language",
+  "items": [
+    {
+      "id": "status-en",
+      "description": "docsLanguage가 en이면 /pmx-status 목록(진행 중 작업과 단계·자세히·다음, 의존 대기, 완료, 커밋 안 한 파일)이 영어로 나오고 pmaster가 만든 한글이 없다",
+      "steps": [
+        "임시 저장소에 docsLanguage en, 영어 제목의 진행 중·다음(의존 있음)·완료 작업, verify 실행 기록, 커밋 안 한 파일을 둔다",
+        "scripts/pmx-status 실행",
+        "'In progress', 'Stage: Build', 'Next', 'Done', 'after T-', 'Uncommitted files'가 있고 한글이 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^status-en' scripts/test/status-language.test.mjs"
+    },
+    {
+      "id": "status-zh",
+      "description": "docsLanguage가 zh이면 /pmx-status 목록이 중국어로 나오고 pmaster가 만든 한글이 없다",
+      "steps": [
+        "status-en과 같은 저장소를 docsLanguage zh로 만든다",
+        "scripts/pmx-status 실행",
+        "'进行中', '阶段', '下一步', '已完成'이 있고 한글이 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^status-zh' scripts/test/status-language.test.mjs"
+    },
+    {
+      "id": "default-en",
+      "description": "workflow.config.json에 docsLanguage가 없거나 모르는 값이면 /pmx-status는 영어로 나온다(문서화된 기본값 en)",
+      "steps": [
+        "docsLanguage 없는 설정과 'fr' 설정으로 각각 scripts/pmx-status 실행",
+        "둘 다 'In progress'가 있고 한글이 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^default-en' scripts/test/status-language.test.mjs"
+    },
+    {
+      "id": "session-summary-lang",
+      "description": "세션 시작 요약(skills-hook)이 en·zh에서 그 언어로 나오고, 요약 끝 줄이 보여 주는 이어 하기 말을 프롬프트로 보내면 stage-line hook이 이어 하기 안내를 붙인다(ko·en·zh 모두)",
+      "steps": [
+        "en·zh·ko 저장소에서 SessionStart hook 실행",
+        "en·zh 요약에 한글이 없다",
+        "끝 줄의 따옴표 안 말을 UserPromptSubmit prompt로 보내면 'pmaster resume:'이 나온다"
+      ],
+      "verify": "node --test --test-name-pattern '^session-summary-lang' scripts/test/status-language.test.mjs"
+    },
+    {
+      "id": "zh-resume-phrases",
+      "description": "중국어 이어 하기 말(接着做, 接着干, 继续之前的工作, 继续刚才的工作, 恢复工作, 끝 。 포함)은 입력 전체일 때 이어 하기 안내를 받고, 继续·继续说·继续解释·接着做这个功能吗는 받지 않는다",
+      "steps": [
+        "각 말을 stage-line hook에 prompt로 보낸다",
+        "앞의 말은 'pmaster resume:'이 있고 뒤의 말은 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^zh-resume-phrases' scripts/test/status-language.test.mjs"
+    },
+    {
+      "id": "resume-note-lang",
+      "description": "이어 하기 안내(scripts/pmx-status resume)는 영어 문장 그대로이고 인용하는 단계 이름만 문서 언어(en은 'stage Build (build)')로, 한글이 없다",
+      "steps": [
+        "docsLanguage en 저장소에서 scripts/pmx-status resume 실행",
+        "'stage Build (build)'가 있고 한글이 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^resume-note-lang' scripts/test/status-language.test.mjs"
+    },
+    {
+      "id": "auto-line-lang",
+      "description": "살아 있는 자율 작업이 있으면 /pmx-status 맨 위 줄이 docsLanguage en에서 영어로 나온다",
+      "steps": [
+        "docsLanguage en 저장소에 살아 있는 pid의 run.json(머지 1/2, 지금 도는 작업)을 둔다",
+        "scripts/pmx-status 실행",
+        "'Autonomous run' 과 'merged 1/2'가 있고 한글이 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^auto-line-lang' scripts/test/status-language.test.mjs"
+    }
+  ]
+}

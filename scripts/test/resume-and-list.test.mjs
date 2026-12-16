@@ -32,7 +32,7 @@ const tasksMd = ({ planned = [], progress = [], done = [] }) =>
 // A run folder name verify itself would write for this time (evidence.mjs newRunDir).
 const runName = (d) => `${d.toISOString().replace(/[-:]/g, "").replace("T", "-").replace(".", "-").slice(0, 19)}-abcd`;
 
-function repo({ tasks, branch = "feat/T-001-cart", config = { design: "ai" }, features = {} } = {}) {
+function repo({ tasks, branch = "feat/T-001-cart", config = { design: "ai", docsLanguage: "ko" }, features = {} } = {}) {
   const root = mkdtempSync(path.join(tmpdir(), "resume-list-"));
   git(root, "init", "-q", "-b", "main");
   git(root, "config", "user.email", "t@example.com");
@@ -362,7 +362,7 @@ test("judge-worktree: with nothing committed the judge line keys the working tre
   const progress = `${APPROVED}- 2026-12-11 review: code 2 reviewers, 0 findings (0 fixed)\n`;
   const root = repo({
     branch: "feat/T-004-cart",
-    config: { design: "ai", git: { autoCommit: false } },
+    config: { design: "ai", docsLanguage: "ko", git: { autoCommit: false } },
     tasks: tasksMd({ done: ["- [x] T-004 장바구니 -> feature: cart -> verify: x"] }),
     features: { cart: { intent: INTENT_OK, acceptance: ITEMS, progress } },
   });
@@ -458,7 +458,7 @@ test("step-references: every pmx-run place the resume note points to exists in p
 test("stage-after-real-verify: the stage comes from what scripts/verify itself records, not hand-made result files", () => {
   const items = ["a", "b", "c"].map((id) => item(id, `test -f ${id}.txt`));
   const dir = tempProject({
-    "workflow.config.json": JSON.stringify({ design: "none" }),
+    "workflow.config.json": JSON.stringify({ design: "none", docsLanguage: "ko" }),
     "TASKS.md": tasksMd({ progress: [cartTask()] }),
   });
   try {
