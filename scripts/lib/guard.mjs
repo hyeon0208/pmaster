@@ -807,10 +807,13 @@ function checkSegment(words, ctx, depth) {
   // cp -al and pax -rwl link whole folders, so a folder holding protected files counts; rsync links from --link-dest.
   const hard = (bin === "ln" && !args.some((a) => /^-[a-zA-Z]*s/.test(a) || a === "--symbolic")) || bin === "link" || (bin === "cp" && (/l/.test(shortLetters(args)) || args.includes("--link")))
     || (bin === "install" && args.some((a) => /^-[a-zA-Z]*l/.test(a))) || (bin === "pax" && /(?=.*r)(?=.*w)(?=.*l)/.test(shortLetters(args)));
-  // A relative --link-dest is read from the destination folder.
-  const linkDest = bin === "rsync" ? args.flatMap((a, i) => (a.startsWith("--link-dest=") ? [a.slice(12)] : a === "--link-dest" ? [args[i + 1]] : []))
+  // A relative --link-dest is read from the destination folder; rsync takes any unambiguous prefix (--link-d).
+  const isLinkDest = (a) => a.split("=")[0].length >= 7 && "--link-dest".startsWith(a.split("=")[0]);
+  const linkDest = bin === "rsync" ? args.flatMap((a, i) => (!isLinkDest(a) ? [] : a.includes("=") ? [a.slice(a.indexOf("=") + 1)] : [args[i + 1]]))
     .map((d) => (/^[/~$]/.test(d) ? d : path.join(operands(args).at(-1) ?? ".", d))) : [];
   if ((hard ? operands(args) : linkDest).some((a) => holdsProtected(a, ctx))) return `${bin} hard-links a protected path`;
+  // cpio -p reads its sources from stdin, which the guard cannot see, so its link mode needs a person.
+  if (bin === "cpio" && /p/.test(shortLetters(args)) && (/l/.test(shortLetters(args)) || args.includes("--link"))) return "cpio -pl hard-links files named on stdin, which may be a protected path (needs a person)";
   if (["cp", "install", "ln", "rsync"].includes(bin)) {
     const ti = args.findIndex((a) => a === "-t" || a === "--target-directory");
     const dest = ti >= 0 ? args[ti + 1] : operands(args).at(-1);
