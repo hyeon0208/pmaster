@@ -1,0 +1,24 @@
+{
+  "feature": "auto-env-tests",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "stop-hook-tests-in-leader-env",
+      "description": "자율 작업 리더 세션의 환경(PMX_AUTO_RUN·PMX_AUTO_ROLE=leader)에서 stop-hook 테스트를 돌려도 모두 통과한다 (고치기 전: stop-hook이 물려받은 PMX_AUTO_RUN을 보고 바로 끝나 9개가 json null로 실패)",
+      "steps": [
+        "PMX_AUTO_RUN=20261215-999999, PMX_AUTO_ROLE=leader를 넣고 scripts/test/stop-hook.test.mjs 실행",
+        "종료 코드 0, 실패 0개"
+      ],
+      "verify": "env PMX_AUTO_RUN=20261215-999999 PMX_AUTO_ROLE=leader node --test scripts/test/stop-hook.test.mjs"
+    },
+    {
+      "id": "auto-guard-tests-in-leader-env",
+      "description": "같은 리더 환경에서 auto-guard 테스트를 돌려도 모두 통과한다 (고치기 전: 같은 프로세스 안의 checkBash가 물려받은 PMX_AUTO_RUN을 읽어 사람의 'git config user.name x'를 막아 still-blocked가 실패)",
+      "steps": [
+        "PMX_AUTO_RUN=20261215-999999, PMX_AUTO_ROLE=leader를 넣고 scripts/test/auto-guard.test.mjs 실행",
+        "종료 코드 0, 실패 0개"
+      ],
+      "verify": "env PMX_AUTO_RUN=20261215-999999 PMX_AUTO_ROLE=leader node --test scripts/test/auto-guard.test.mjs"
+    }
+  ]
+}

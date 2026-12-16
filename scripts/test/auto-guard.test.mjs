@@ -12,6 +12,9 @@ import { buildReport } from "../lib/auto/report.mjs";
 import { repoKey } from "../lib/auto/state.mjs";
 import { checkBash } from "../lib/guard.mjs";
 
+// Run as in CI even inside an autonomous session: checkBash here and the spawned guards read PMX_AUTO_RUN.
+for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_")) delete process.env[k];
+
 const GUARD = path.join(import.meta.dirname, "..", "lib", "guard.mjs");
 const MAIN = path.join(import.meta.dirname, "..", "lib", "auto", "main.mjs");
 const tmp = (p) => mkdtempSync(path.join(os.tmpdir(), p));
