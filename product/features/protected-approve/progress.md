@@ -78,3 +78,8 @@
 - 2026-12-17 approved: refactor without new acceptance items (T-024) by 자율 작업
 - 2026-12-17 verify: VERIFIED (base origin/main, 73 items, tests 587->590, evidence .pmaster/evidence/protected-approve/20261216-195300-864-e23b)
 - 2026-12-17 self-correct: nothing new from T-024; the due items (red resume-and-list, auto-range) are T-009/T-020 failures already explained on 2026-12-16 (stale local main, fixed by PR #48)
+- 2026-12-17 decision: .gitleaks.toml·.gitleaksignore의 ⚠는 빼고 되돌린다(앞 줄의 결정을 바꿈) — 검토자에게 묻지 않았고 core-closure 검사가 요구하지 않음, 작고 되돌리기 쉬운 쪽 (by 자율 작업)
+- 2026-12-17 decision: core-closure의 경로 따라가기는 scripts/test에 둔다(검토자 risk의 scripts/lib로 옮기기는 하지 않음) — 테스트 약화는 audit-run(단언 삭제·빈 검사)과 test-count가 잡고, 검사용으로만 쓰는 보호 모듈을 늘리지 않음. 옛·새 규칙 비교도 테스트로 남기지 않음 — 옛 코드가 사라져 비교 대상이 없고, ask-core-warning·never-ask-state·표 행 테스트가 같은 판정을 지킴 (by 자율 작업)
+- 2026-12-17 note: 일회성 비교가 못 본 차이 하나 — 예전 askOrBlock은 cfg 없이 isProtectedRel을 불러, 연결된(adopted) 프로젝트에서 표 밖 이유로 guard가 막는 앱 scripts/ 최상위 파일(gitleaks extends 파일 등)이 창으로 물어졌다. 이제 표 판정에 cfg를 넘겨 그 경우는 막힌다(더 엄격, 드묾)
+- 2026-12-17 self-correct: due 23건은 모두 앞 작업(T-009·T-017·T-019·T-020)의 실패라 이 작업에서 고치지 않고 T-029로 남김. T-024에서 새로 생긴 실패 없음
+- 2026-12-17 check: CI 단계 로컬 실행 — verify --all VERIFIED, verify --all --root examples/example-domain VERIFIED, audit-run PASS, pmx-init default 프로젝트 verify --all VERIFIED

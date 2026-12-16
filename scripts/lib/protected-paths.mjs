@@ -59,7 +59,7 @@ export const PROTECTED_PATHS = [
   { re: /^scripts\/lib\/(skills-hook|stage-line|status|status-command|task-records|task-state|state-file|docs-index|cross-review|gradle-versions|json-schema)\.mjs$/, core: true },
   { re: /^scripts\/lib\/review\/lineup\.mjs$/, core: true },
   { re: /(^|\/)workflow\.(config|schema)\.json$/, core: true },
-  { re: /^\.gitleaks(\.toml|ignore)$/, core: true }, // gitleaks rules and ignored findings: widening them turns the secret scan off
+  { re: /^\.gitleaks(\.toml|ignore)$/ }, // gitleaks rules and ignored findings: widening them turns the secret scan off
   // acceptance.json is not here (AF15): the agent writes new criteria; verify fails on changed or removed approved items, CODEOWNERS reviews the rest.
   { re: /(^|\/)\.pmaster\/state(\/|$)/, ask: false },
   { re: EVIDENCE_PROTECTED, ask: false },

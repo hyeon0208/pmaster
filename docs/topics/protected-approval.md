@@ -38,7 +38,7 @@ flowchart TD
 
 보호 경로는 `scripts/lib/protected-paths.mjs`의 표 하나에 있다. 행마다 `ask: false`(묻지 않고 늘 막음: `.git`, `.pmaster/state/`, 검사 증거)와 `core: true`(⚠)를 적는다. 한 경로에 여러 행이 맞으면, 하나라도 `ask: false`면 막고 하나라도 `core`면 ⚠를 붙인다.
 
-⚠ 목록: `.claude/settings*.json`, `.claude/agents/`, `.githooks/`, `.github/`, `workflow.*.json`, `.gitleaks.toml`·`.gitleaksignore`, `scripts/verify`·`audit-run`·`land`, `scripts/check-*`, `scripts/lib/verify/`·`audit/`·`auto/`, `eslint.config.*`, 그리고 hook(`.claude/settings.json`)·git hook·위 검사 스크립트가 불러오는 `scripts/lib/` 파일 전부(guard·protected-paths·protected-ask·env-files·land·stop-hook·git-config·docs-guard·plan-gate·prove-check·mistakes·skills-hook·stage-line·status·status-command·task-records·task-state·state-file·docs-index·cross-review·gradle-versions·json-schema·review/lineup). 검사가 불러오는 파일에 ⚠가 빠지면 `scripts/test/codeowners.test.mjs`의 `core-closure`가 실패한다(import와 실행하는 `.mjs` 경로를 따라감).
+⚠ 목록: `.claude/settings*.json`, `.claude/agents/`, `.githooks/`, `.github/`, `workflow.*.json`, `scripts/verify`·`audit-run`·`land`, `scripts/check-*`, `scripts/lib/verify/`·`audit/`·`auto/`, `eslint.config.*`, 그리고 hook(`.claude/settings.json`)·git hook·위 검사 스크립트가 불러오는 `scripts/lib/` 파일 전부(guard·protected-paths·protected-ask·env-files·land·stop-hook·git-config·docs-guard·plan-gate·prove-check·mistakes·skills-hook·stage-line·status·status-command·task-records·task-state·state-file·docs-index·cross-review·gradle-versions·json-schema·review/lineup). 검사가 불러오는 파일에 ⚠가 빠지면 `scripts/test/codeowners.test.mjs`의 `core-closure`가 실패한다(import와 실행하는 `.mjs` 경로를 따라감).
 
 ## 알려진 한계
 
