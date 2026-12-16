@@ -134,10 +134,32 @@ function extendsTarget(ctx, abs, real) {
   return ext.length > 0 && [abs, real].some((p) => ext.includes(fold(p)));
 }
 
+// records-cleanup-fixes: the docs guard trusts Claude Code's transcripts (docs-guard.mjs), so the agent may not write,
+// copy into, move or delete them. They live in <config>/projects/<project>/: the projects folder of the hook's
+// transcript_path and of $CLAUDE_CONFIG_DIR (default ~/.claude). A project's memory/ folder stays open (Claude Code's
+// memory). Reading stays open. A script that writes the file itself still gets through (first layer, docs/adr/0003).
+function claudeProjects(ctx) {
+  const roots = [path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), "projects")];
+  if (typeof ctx.transcript === "string" && path.isAbsolute(ctx.transcript)) {
+    const p = path.dirname(path.dirname(ctx.transcript));
+    if (path.basename(p) === "projects") roots.push(p);
+  }
+  return [...new Set(roots.flatMap((r) => [path.resolve(r), realish(r)]))];
+}
+const inTranscripts = (abs, ctx) => {
+  const roots = claudeProjects(ctx);
+  return [abs, realish(abs)].some((p) => roots.some((r) => {
+    const rel = relIn(r, p);
+    if (rel === null) return false;
+    const parts = rel.split(path.sep).filter(Boolean);
+    return parts.length < 2 || parts[1] !== "memory";
+  }));
+};
+
 export function isProtected(word, ctx) {
   if (!word) return false;
   const abs = absPath(word, ctx);
-  if (underAutoHome(abs)) return true;
+  if (underAutoHome(abs) || inTranscripts(abs, ctx)) return true;
   const rel = path.relative(ctx.root, abs);
   // Judged where the path really goes: a symlink in the worktree may lead into another checkout or out of the worktree.
   const real = realish(abs);
@@ -161,6 +183,7 @@ export function holdsProtected(word, ctx) {
   const rel = relIn(realish(ctx.root), realish(abs)) ?? path.relative(ctx.root, abs);
   if (rel.startsWith("..") || path.isAbsolute(rel)) {
     if ((ctx.others ?? []).some((o) => inside(o, realish(abs)) || inside(realish(abs), o))) return true;
+    if (claudeProjects(ctx).some((p) => inside(realish(abs), p) || inside(path.resolve(abs), p))) return true;
     return inside(realish(abs), realish(ctx.root));
   }
   if (isProtected(word, ctx)) return true;
@@ -852,7 +875,7 @@ export function contextFor(input) {
   // A leader session of autonomous work (the runner sets PMX_AUTO_RUN; a Bash command cannot change a hook's
   // environment) commits on its feature branch; pushing, pull requests and merging stay with the runner.
   if (process.env.PMX_AUTO_RUN && gitConfig(cfg).autoMerge) cfg = { ...cfg, git: { ...cfg.git, autoCommit: true, autoPush: false } };
-  const ctx = { root, cwd: input.cwd || root, cfg };
+  const ctx = { root, cwd: input.cwd || root, cfg, transcript: input.transcript_path };
   if (process.env.PMX_AUTO_RUN) {
     ctx.others = othersOf(root);
     let grant; // looked up once, and only when a protected path comes up

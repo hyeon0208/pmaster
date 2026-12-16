@@ -1,7 +1,7 @@
 // scripts/verify entry point. Verdict: VERIFIED 0, NOT VERIFIED 1, INCONCLUSIVE 2.
 // Any failure makes NOT VERIFIED (fixable problems first); tool problems and flaky passes alone make INCONCLUSIVE.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { newRunDir, priorRuns, prune, removeOldState, sameFailureCounts } from "./evidence.mjs";
+import { newRunDir, priorRuns, prune, removeOldState, streakOf } from "./evidence.mjs";
 import { writeAtomic } from "../state-file.mjs";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -129,6 +129,8 @@ result.passed = result.acceptance.filter((a) => a.status === "pass").length;
 const code = { VERIFIED: 0, "NOT VERIFIED": 1, INCONCLUSIVE: 2 }[result.verdict];
 
 const strip = (o) => JSON.parse(JSON.stringify(o, (k, v) => (k === "output" ? undefined : v)));
+// The same-failure streak goes into this run's result.json, so the next run carries it on (evidence.mjs streakOf).
+result.streak = streakOf(priorRuns(root, feature, evidence), strip(result));
 writeAtomic(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
 if (result.verdict === "VERIFIED") {
   writeAtomic(path.join(root, ".pmaster", "state", "last-verified.json"), `${JSON.stringify({ commit: head, at: result.startedAt, root: result.root })}\n`);
@@ -137,10 +139,10 @@ if (result.verdict === "VERIFIED") {
 // Report
 const rel = (p) => path.relative(process.cwd(), p) || ".";
 // Same-failure limit (agent-flow AF8): consecutive runs of this feature failing with the same signature, read back
-// from the evidence of earlier runs (evidence.mjs sameFailureCounts). It never changes the verdict.
+// from the evidence of earlier runs (evidence.mjs streakOf). It never changes the verdict.
 const maxSame = Number.isInteger(workflowConfig.maxSameFailure) && workflowConfig.maxSameFailure > 0 ? workflowConfig.maxSameFailure : 3;
 removeOldState(root);
-const counts = sameFailureCounts([...priorRuns(root, feature, evidence), strip(result)]);
+const counts = result.streak.counts;
 result.sameFailure = Object.entries(counts).filter(([, n]) => n >= maxSame).map(([sig, n]) => ({ signature: sig, count: n }));
 if (result.sameFailure.length) {
   writeAtomic(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);

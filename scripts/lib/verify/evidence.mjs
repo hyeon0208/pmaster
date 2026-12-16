@@ -73,6 +73,10 @@ const passedOf = (r) => (typeof r.passed === "number" ? r.passed : (r.acceptance
 // failed with that signature. A VERIFIED run ends the row. A run where more acceptance items pass than in any run since
 // the last VERIFIED on the same branch and merge-base starts it again (items are implemented one by one).
 export function sameFailureCounts(runs) {
+  return walk(runs).counts;
+}
+
+function walk(runs) {
   let best = null;
   let prev = null;
   const progress = runs.map((r) => {
@@ -85,7 +89,7 @@ export function sameFailureCounts(runs) {
   });
   const last = runs.at(-1);
   const counts = {};
-  if (!last || last.verdict === "VERIFIED") return counts;
+  if (!last || last.verdict === "VERIFIED") return { counts, best };
   for (const sig of new Set(last.signatures ?? [])) {
     let n = 0;
     for (let i = runs.length - 1; i >= 0; i--) {
@@ -95,7 +99,27 @@ export function sameFailureCounts(runs) {
     }
     counts[sig] = n;
   }
-  return counts;
+  return { counts, best };
+}
+
+// The streak a run writes into its result.json: { counts: { <signature>: n }, best } (best: the most acceptance items
+// passed since the last VERIFIED). Each count is the larger of the walk back over the runs still on disk and the newest
+// earlier run's own streak plus one, so removed run folders do not lower it, and neither does a lowered streak (nor a
+// result.json of an earlier version without one) below what the runs on disk show. Two runs that ran at the same time
+// did not see each other's streak; the walk back counts both.
+export function streakOf(prior, current) {
+  const w = walk([...prior, current]);
+  if (current.verdict === "VERIFIED") return { counts: {}, best: w.best };
+  const p = prior.at(-1);
+  const s = p && p.verdict !== "VERIFIED" && p.streak && typeof p.streak === "object" ? p.streak : null;
+  const storedBest = s && p.branch === current.branch && p.mergeBase === current.mergeBase && typeof s.best === "number" ? s.best : null;
+  const restart = storedBest !== null && passedOf(current) > storedBest;
+  const counts = {};
+  for (const [sig, n] of Object.entries(w.counts)) {
+    const before = s?.counts?.[sig];
+    counts[sig] = Math.max(n, !restart && Number.isInteger(before) && before > 0 ? before + 1 : 1);
+  }
+  return { counts, best: Math.max(w.best ?? 0, storedBest ?? 0) };
 }
 
 // Keep per feature the newest `keep` runs, the newest `keep` other folders and the last VERIFIED run; drop the rest,

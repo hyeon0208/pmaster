@@ -191,6 +191,17 @@ test("transcript-streamed: Read results and compact boundaries across piece boun
     fillTo(t, 4 * CHUNK - 1);
     appendFileSync(t, `\n${COMPACT}`);
     assert.equal(hook(root, t).status, 2, "a compact boundary that starts a piece");
+    appendFileSync(t, readLine(root));
+    assert.equal(hook(root, t).status, 0);
+    // The last compact boundary is looked for from the end in pieces: one cut by such a piece still counts.
+    const at = statSync(t).size;
+    appendFileSync(t, COMPACT);
+    fillTo(t, at + COMPACT.indexOf("compact_boundary") + 5 + CHUNK);
+    assert.equal(hook(root, t).status, 2, "a compact boundary across a piece read from the end");
+    // Another agent's compact boundary (in the main transcript) does not end this agent's reads.
+    appendFileSync(t, readLine(root));
+    appendFileSync(t, line({ type: "system", subtype: "compact_boundary", content: "Conversation compacted", isSidechain: true, agentId: "a9" }));
+    assert.equal(hook(root, t).status, 0, "a subagent's compact boundary is not the main agent's");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
