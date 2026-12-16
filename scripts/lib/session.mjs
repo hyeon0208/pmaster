@@ -12,8 +12,8 @@ import { accessSync, constants, cpSync, existsSync, mkdirSync, readdirSync, read
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gitConfig } from "./git-config.mjs";
+import { readTaskLines } from "./task-records.mjs";
 
-const TASK = /^\s*- \[[ xX]\] (T-\d+)\b/;
 // Bookkeeping every task touches; land stages only its own TASKS.md line. Not counted as overlap.
 const SHARED = new Set(["TASKS.md", "CHANGELOG.md"]);
 const HANDOFF = ".pmaster/handoff.md";
@@ -23,32 +23,12 @@ const REGISTRY = ".pmaster/sessions";
 const ASIDE = ".pmaster/before-merge.patch";
 export const PROMPT = `Read ${HANDOFF} first and do the task it describes.`;
 
-const field = (line, key) => line.match(new RegExp(`->\\s*${key}:\\s*(.*?)\\s*(?:->|$)`))?.[1] ?? "";
-const norm = (f) => f.replace(/`/g, "").trim().replace(/^\.\//, "").replace(/\/+$/, "");
 // A plain relative folder or file. Anything else (a glob, a space-separated list, ".", an absolute path) is
 // treated as overlapping every task, so a bad files field never lets work run in parallel.
 const PLAIN = /^(?!\.\.?(\/|$))[\w.@+-]+(\/[\w.@+-]+)*$/;
 
 export function readTasks(root) {
-  const tasks = new Map();
-  let fence = false;
-  let section = "";
-  for (const raw of readFileSync(path.join(root, "TASKS.md"), "utf8").split("\n")) {
-    if (raw.startsWith("```")) fence = !fence;
-    if (!fence && /^##\s/.test(raw)) section = raw.replace(/^##\s+/, "").trim();
-    const m = !fence && raw.match(TASK);
-    if (!m) continue;
-    tasks.set(m[1], {
-      id: m[1],
-      line: raw.replace(/^\s*- \[[ xX]\]\s*/, ""),
-      done: /- \[[xX]\]/.test(raw) || section === "Completed",
-      depends: field(raw, "depends").match(/T-\d+/g) ?? [],
-      files: field(raw, "files").split(",").map(norm).filter(Boolean),
-      feature: field(raw, "feature").match(/^[a-z0-9][a-z0-9-]*/)?.[0] ?? null,
-      areas: [...raw.matchAll(/\[(frontend|backend|design|infra|docs)\]/g)].map((x) => x[1]),
-    });
-  }
-  return tasks;
+  return new Map(readTaskLines(root).filter((t) => t.id).map((t) => [t.id, { ...t, done: t.checked || t.section === "Completed" }]));
 }
 
 // Compared in lower case: APFS and NTFS are case-insensitive by default.

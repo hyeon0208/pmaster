@@ -3,10 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { repoKey } from "../lib/auto/state.mjs";
+import { commit, item, acceptance as acceptanceJson, tempProject, verify } from "./verify-helpers.mjs";
 
 const scripts = path.join(import.meta.dirname, "..");
 const STATUS = path.join(scripts, "pmx-status");
@@ -452,4 +453,33 @@ test("step-references: every pmx-run place the resume note points to exists in p
   for (const ref of src.matchAll(/pmx-run (?:section|sections) ([0-9])/g)) assert.match(skill, new RegExp(`^## ${ref[1]}\\. `, "m"), ref[0]);
   assert.match(skill, /scripts\/pmx-status judge-key/);
   assert.match(skill, /scripts\/pmx-status resume/);
+});
+
+test("stage-after-real-verify: the stage comes from what scripts/verify itself records, not hand-made result files", () => {
+  const items = ["a", "b", "c"].map((id) => item(id, `test -f ${id}.txt`));
+  const dir = tempProject({
+    "workflow.config.json": JSON.stringify({ design: "none" }),
+    "TASKS.md": tasksMd({ progress: [cartTask()] }),
+  });
+  try {
+    commit(dir, {
+      "product/features/cart/intent.md": INTENT_OK,
+      "product/features/cart/progress.md": APPROVED,
+      "product/features/cart/acceptance.json": acceptanceJson("cart", items),
+    }, "test: cart acceptance criteria");
+    assert.doesNotMatch(status(dir), /수용 기준 3개 중/, "before verify runs there is no pass count");
+    assert.notEqual(verify(dir).status, 0);
+    assert.match(status(dir), /단계: 구현 \(수용 기준 3개 중 0개 통과\)/);
+    commit(dir, { "a.txt": "a" });
+    assert.notEqual(verify(dir).status, 0);
+    assert.match(status(dir), /단계: 구현 \(수용 기준 3개 중 1개 통과\)/);
+    commit(dir, { "b.txt": "b", "c.txt": "c" });
+    const done = verify(dir);
+    assert.equal(done.status, 0, done.stdout);
+    const review = status(dir);
+    assert.match(review, /단계: 검토·판정/);
+    assert.match(review, /pmx-review/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

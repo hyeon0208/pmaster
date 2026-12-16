@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { paths, pidAlive, readJson, stateDir } from "./auto/state.mjs";
+import { allOf, APPROVED, clip, DESIGN_DONE, dependsOrder, parseTaskLines, rec } from "./task-records.mjs";
 import { featureState } from "./task-state.mjs";
 import { priorRuns } from "./verify/evidence.mjs";
 import { redFile } from "./verify/red.mjs";
@@ -18,17 +19,7 @@ const read = (f) => {
     return null;
   }
 };
-const LINE = /^\s*- \[([ xX])\] (?:(T-\d+)\s+)?(.*)$/;
-// Text from the records goes into the model's context: one line, no control characters, cut short.
-export const clip = (s, n = 120) => {
-  const t = String(s ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
-  return t.length > n ? `${t.slice(0, n - 1)}…` : t;
-};
-
-function title(rest) {
-  const head = rest.split(/\s+->\s+/)[0].replace(/^(\[[^\]]*\]\s*)+/, "");
-  return clip(head.split(/:\s/)[0], 40);
-}
+export { clip };
 
 // The task lines of TASKS.md by section, with title, tags, depends and feature. null without TASKS.md.
 export function parseTasks(root) {
@@ -39,25 +30,7 @@ export function parseTasks(root) {
 export function parseTasksText(text) {
   const out = { planned: [], inProgress: [], completed: [] };
   const key = { Planned: "planned", "In Progress": "inProgress", Completed: "completed" };
-  let section = null;
-  let fence = false;
-  for (const line of text.split("\n")) {
-    if (line.startsWith("```")) fence = !fence;
-    if (fence) continue;
-    const h = line.match(/^##\s+(.*)/);
-    if (h) section = key[h[1].trim()] ?? null;
-    const m = section && line.match(LINE);
-    if (!m) continue;
-    const rest = m[3];
-    out[section].push({
-      id: m[2] ?? null,
-      done: m[1] !== " ",
-      title: title(rest),
-      tags: [...(rest.match(/^(\[[^\]]*\]\s*)+/)?.[0] ?? "").matchAll(/\[([^\]]*)\]/g)].map((t) => t[1].toLowerCase()),
-      depends: (rest.match(/->\s*depends:\s*([^>]*?)\s*(?:->|$)/)?.[1] ?? "").match(/T-\d+/g) ?? [],
-      feature: rest.match(/->\s*feature:\s*([a-z0-9][a-z0-9-]*)/)?.[1] ?? null,
-    });
-  }
+  for (const t of parseTaskLines(text)) if (key[t.section]) out[key[t.section]].push({ ...t, done: t.checked });
   return out;
 }
 
@@ -99,13 +72,7 @@ const itemsOf = (root, slug) => {
     return 0;
   }
 };
-// Record lines count only as dated list lines of their own ("- 2026-12-16 review: code …"): a decision line that
-// quotes a format ("… the `review: code` line …") is not a record.
-const DATED = String.raw`^[ \t]*-[ \t]*\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?[ \t]+`;
-const rec = (body, flags = "m") => new RegExp(`${DATED}${body}`, flags);
-const APPROVED = rec(String.raw`approved: (?:intent and acceptance|acceptance \(bug)\b`, "gm");
 const APPROVAL_LINES = rec(String.raw`(?:approved|approval|reviewers):`, "gm");
-const DESIGN_DONE = rec(String.raw`(?:approv(?:al|ed): design\b|design: )`);
 const REVIEWED = rec(String.raw`review: code\b`);
 const STOP_LINE = rec(String.raw`stop-hook: allowed stop\b`, "gm");
 
@@ -116,7 +83,7 @@ const STOP_LINE = rec(String.raw`stop-hook: allowed stop\b`, "gm");
 function region(progress, id) {
   const marks = id ? [...progress.matchAll(rec(`task: ${id}\\b`, "gm"))] : [];
   if (marks.length) return { text: progress.slice(marks.at(-1).index), marked: true, single: false };
-  const approvals = [...progress.matchAll(APPROVED)];
+  const approvals = allOf(APPROVED, progress);
   const cut = approvals.at(-1);
   return { text: cut ? progress.slice(cut.index) : progress, marked: false, single: approvals.length <= 1 };
 }
@@ -332,18 +299,6 @@ const date = (root, slug) => {
 };
 const name = (t) => `${t.id ? `${t.id} ` : ""}${t.title}`;
 
-// Planned tasks in depends order: repeatedly the first one (file order) whose open depends are already listed.
-function ordered(planned, open) {
-  const left = [...planned];
-  const out = [];
-  while (left.length) {
-    let i = left.findIndex((t) => t.depends.every((d) => !open.has(d) || out.some((o) => o.id === d)));
-    if (i < 0) i = 0; // a cycle: keep file order
-    out.push(left.splice(i, 1)[0]);
-  }
-  return out;
-}
-
 const PAD = "          ";
 // Terminal width of a label: Hangul and other wide characters take two columns.
 const width = (s) => [...s].reduce((n, c) => n + (c.codePointAt(0) >= 0x1100 ? 2 : 1), 0);
@@ -388,7 +343,7 @@ export function statusText(root, { all = false, env = process.env } = {}) {
   out.push("");
   const open = new Set(tasks.planned.filter((t) => !t.done && t.id).map((t) => t.id));
   const doneIds = new Set(tasks.completed.map((t) => t.id).filter(Boolean));
-  const next = ordered(tasks.planned.filter((t) => !t.done), open).map((t) => {
+  const next = dependsOrder(tasks.planned.filter((t) => !t.done), open).map((t) => {
     const wait = t.depends.filter((d) => !doneIds.has(d));
     return `${name(t)}${wait.length ? `   (${wait.join(", ")} 뒤)` : ""}`;
   });

@@ -1,32 +1,11 @@
 // TASKS.md: every task line needs a verify field; the In Progress section names the active task and its feature.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
-
-const TASK = /^\s*- \[[ xX]\] (T-\d+)\b/;
+import { readTaskLines } from "../task-records.mjs";
 
 export function readTasks(root) {
-  const file = path.join(root, "TASKS.md");
-  if (!existsSync(file)) return null;
-  const lines = readFileSync(file, "utf8").split("\n");
-  const tasks = [];
-  let section = "";
-  let fence = false;
-  for (const line of lines) {
-    if (line.startsWith("```")) fence = !fence;
-    if (fence) continue; // the format example lives in a code block
-    const h = line.match(/^##\s+(.*)/);
-    if (h) section = h[1].trim();
-    const m = line.match(TASK);
-    if (!m) continue;
-    tasks.push({
-      id: m[1],
-      section,
-      open: /- \[ \]/.test(line),
-      verify: line.match(/->\s*verify:\s*(.*?)\s*(?:->|$)/)?.[1] ?? "",
-      feature: line.match(/->\s*feature:\s*([a-z0-9][a-z0-9-]*)/)?.[1] ?? null,
-    });
-  }
-  return tasks;
+  if (!existsSync(path.join(root, "TASKS.md"))) return null;
+  return readTaskLines(root).filter((t) => t.id).map((t) => ({ ...t, open: !t.checked }));
 }
 
 export function inProgress(tasks) {
