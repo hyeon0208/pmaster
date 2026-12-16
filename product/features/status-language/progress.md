@@ -16,3 +16,4 @@ T-015: /pmx-status·세션 요약·이어 하기 안내의 사람에게 보이�
 - 2026-12-17 decision: /pmx-auto hook·보고서의 한국어 글은 TASKS.md T-028 — 이 작업 목표에 필요 없음 (by 자율 작업)
 - 2026-12-17 verify: VERIFIED (base origin/main, 4 checks, 73 acceptance items, 7 red, tests 580 -> 587, 증거 .pmaster/evidence/status-language/20261216-190826-348-4ad4)
 - 2026-12-17 review: pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-17 self-correct: 이 작업은 실패 기록 없음(첫 verify가 VERIFIED). due 묶음 23개는 모두 이전 작업의 것(뒤처진 로컬 base의 red "already passed"는 T-014, PMX_AUTO_* 물려받음은 T-011이 원인을 고침, adopt-root-package·review-unify/auto-range는 이 작업과 무관)이라 그대로 둠
