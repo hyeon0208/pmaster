@@ -4,7 +4,7 @@
 // CLI, used by .githooks/pre-commit and scripts/check-secrets:
 //   env-files.mjs committed <root>         prints the listed files, one per line
 //   env-files.mjs gitleaks-config <root>   prints a gitleaks config, or nothing when no file is listed
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,26 +38,22 @@ export function gitleaksConfig(root) {
 // Files a .gitleaks.toml extends ([extend] path), and what those extend: changing them changes the scan, so they are
 // protected like .gitleaks.toml. A relative path is taken from the project root (scripts/check-secrets runs there) and
 // from the extending file's folder, whichever gitleaks uses. Paths relative to the root.
-const extendsCache = new Map();
 export function gitleaksExtends(root) {
-  if (!extendsCache.has(root)) extendsCache.set(root, readExtends(root));
-  return extendsCache.get(root);
-}
-function readExtends(root) {
   const out = new Set();
   let todo = [".gitleaks.toml"];
   for (let depth = 0; depth < 5 && todo.length; depth++) {
     const next = [];
     for (const rel of todo) {
       let text;
-      try { text = readFileSync(path.join(root, rel), "utf8"); } catch { continue; }
+      try { text = readFileSync(path.resolve(root, rel), "utf8"); } catch { continue; }
       const ext = /^\s*\[extend\]\s*$([\s\S]*?)(?=^\s*\[|(?![\s\S]))/m.exec(text);
       const m = ext && /^\s*path\s*=\s*(?:"([^"]*)"|'([^']*)')/m.exec(ext[1]);
       const target = m && (m[1] ?? m[2]);
       if (!target) continue;
-      for (const abs of path.isAbsolute(target) ? [target] : [path.resolve(root, target), path.resolve(root, path.dirname(rel), target)]) {
+      for (const abs of path.isAbsolute(target) ? [target] : [path.resolve(root, target), path.resolve(root, path.dirname(path.resolve(root, rel)), target)]) {
         const r = path.relative(root, abs);
-        if (r && !r.startsWith("..") && !path.isAbsolute(r) && !out.has(r)) { out.add(r); next.push(r); }
+        const key = r && !r.startsWith("..") && !path.isAbsolute(r) ? r : abs; // outside the project: its absolute path
+        if (!out.has(key)) { out.add(key); next.push(key); }
       }
     }
     todo = next;
@@ -88,51 +84,81 @@ const globMatches = (glob, rel) => {
 };
 const ENV_SAMPLES = [".env", ".env.local", ".env.prod", ".env.production", "a/.env", "a/.env.prod"];
 const isGlob = (s) => /[*?{[]/.test(s);
-const namesEnv = (s) => isGlob(s) ? /env/i.test(s) && ENV_SAMPLES.some((f) => globMatches(s, f)) : isEnvFile(s);
+// A Grep or MCP glob field may hold several globs (split on spaces and on commas outside braces).
+const globParts = (s) => s.split(/\s+/).flatMap((p) => p.split(/,(?![^{]*\})/)).filter(Boolean);
+// A glob reaches a .env file when it could match one. ripgrep's -g also overrides ignore rules, so ignored .env files
+// count, and a negated glob alone (!*.ts) searches everything else.
+const globReachesEnv = (glob) => globParts(glob).some((g) => g.startsWith("!") ? globParts(glob).every((x) => x.startsWith("!")) : ENV_SAMPLES.some((f) => globMatches(g, f)));
 
-// .env files a search of dir would see: tracked or untracked and not ignored (ripgrep skips ignored files).
+// .env files a search of dir would see: tracked or untracked and not ignored (ripgrep skips ignored files). Outside a
+// git repository only the folder itself is looked at (a recursive walk of a home folder would stall the hook).
 function visibleEnvFiles(dir) {
   const r = spawnSync("git", ["ls-files", "-co", "--exclude-standard", "-z", "--", ":(glob)**/.env", ":(glob)**/.env.*"], { cwd: dir, encoding: "utf8" });
   if (r.status === 0) return r.stdout.split("\0").filter((f) => f && isEnvFile(f));
-  const f = spawnSync("find", [".", "-name", "node_modules", "-prune", "-o", "-name", ".env*", "-print"], { cwd: dir, encoding: "utf8" });
-  return (f.stdout ?? "").split("\n").map((l) => l.replace(/^\.\//, "")).filter((l) => l && isEnvFile(l));
+  try { return readdirSync(dir).filter((f) => isEnvFile(f)); } catch { return []; }
 }
 
 const realOf = (abs) => { try { return realpathSync(abs); } catch { return abs; } };
-const PATH_KEY = /path|file|glob|include|dir|target/i;
+const PATH_KEY = /path|file|dir|target/i;
+const GLOB_KEY = /glob|include|pattern_path/i;
+const EXCLUDE_KEY = /exclude|ignore/i;
+
+// Every string under an MCP argument object with the key it sits under (nested objects and arrays too).
+function* entries(v, key = "", depth = 0) {
+  if (depth > 4) return;
+  if (typeof v === "string") yield [key, v];
+  else if (Array.isArray(v)) for (const x of v) yield* entries(x, key, depth + 1);
+  else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) yield* entries(x, k, depth + 1);
+}
 
 // Why a tool call reaches a .env file, or null. ctx: { root, cwd }. Read, Grep, Edit, Write and MCP path arguments.
 export function envToolBlock(name, ti, ctx, pathFields) {
   const mcp = name.startsWith("mcp__");
   const base = mcp ? ctx.root : ctx.cwd;
-  const values = [...pathFields.map((f) => ti[f]), ...(Array.isArray(ti.paths) ? ti.paths : []), name === "Grep" && ti.glob];
-  if (mcp) for (const [k, v] of Object.entries(ti)) if (PATH_KEY.test(k)) values.push(...(Array.isArray(v) ? v : [v]));
-  for (const p of values) {
-    if (typeof p !== "string" || !p) continue;
-    if (namesEnv(p)) return p;
-    if (!isGlob(p) && isEnvFile(realOf(path.resolve(base, p)))) return `${p} (a link to a .env file)`;
+  const literal = [...pathFields.map((f) => ti[f]), ...(Array.isArray(ti.paths) ? ti.paths : [])];
+  const globs = name === "Grep" ? [ti.glob] : [];
+  if (mcp) for (const [k, v] of entries(ti)) {
+    if (EXCLUDE_KEY.test(k)) continue;
+    if (GLOB_KEY.test(k)) globs.push(v);
+    else if (PATH_KEY.test(k)) literal.push(v);
   }
-  if (name !== "Grep") return null;
-  const dir = path.resolve(base, typeof ti.path === "string" && ti.path ? ti.path : ".");
-  let isDir = false;
-  try { isDir = statSync(dir).isDirectory(); } catch { return null; }
-  if (!isDir) return null;
-  const seen = visibleEnvFiles(dir);
-  if (!seen.length) return null;
-  if (typeof ti.glob !== "string" || !ti.glob) return `${seen[0]} (searched by a folder search; give a glob that leaves .env files out, such as *.ts)`;
-  const hit = seen.find((f) => globMatches(ti.glob, f));
-  return hit ? `${hit} (matched by glob ${ti.glob})` : null;
+  for (const p of literal) {
+    if (typeof p !== "string" || !p) continue;
+    if (isEnvFile(p) || (isGlob(p) && globReachesEnv(p))) return p;
+    if (isEnvFile(realOf(path.resolve(base, p)))) return `${p} (a link to a .env file)`;
+  }
+  for (const g of globs) if (typeof g === "string" && g && globReachesEnv(g)) return `${g} (a glob that can match a .env file)`;
+  // A folder search: Grep, or an MCP tool that searches (its name says so) over a folder.
+  const search = name === "Grep" || (mcp && /search|grep|find|pattern/i.test(name.split("__").pop()));
+  if (!search) return null;
+  if (name === "Grep" && typeof ti.type === "string" && ti.type) return null;
+  if (globs.some((g) => typeof g === "string" && g)) return null;
+  const dirs = literal.filter((p) => typeof p === "string" && p);
+  for (const d of dirs.length ? dirs : ["."]) {
+    const dir = path.resolve(base, d);
+    try { if (!statSync(dir).isDirectory()) continue; } catch { continue; }
+    const seen = visibleEnvFiles(dir);
+    if (seen.length) return `${seen[0]} (searched by a folder search; give a glob or type that leaves .env files out, such as *.ts)`;
+  }
+  return null;
 }
 
 // A Bash command that would let the agent pass for a person (pre-commit reads CLAUDECODE) or link to a .env file.
+// Quotes are dropped first so CLAUDE""CODE reads as CLAUDECODE. A slip guard: a script file or another language
+// that edits its own environment is not seen.
+const ENV_CMDS = new Set(["env", "unset", "export", "declare", "typeset", "readonly", "local"]);
 export function envBashBlock(command) {
-  const clears = [/\bCLAUDECODE=/, /\bunset\b[^;&|\n]*\bCLAUDECODE\b/, /(^|\s)-u\s*CLAUDECODE\b/, /--unset[=\s]+CLAUDECODE\b/,
-    /\benv(\s+-[^\s;&|]+)*\s+(-[a-zA-Z]*i[a-zA-Z]*|--ignore-environment|-)(\s|$)/, /\bexec(\s+-[^\s;&|]+)*\s+-[a-zA-Z]*c/];
-  if (clears.some((re) => re.test(command))) return "removing or clearing CLAUDECODE is not allowed (the pre-commit hook tells the agent's commits apart by it)";
-  for (const seg of command.split(/[;&|\n()]+/)) {
-    const words = seg.trim().split(/\s+/).map((w) => w.replace(/^['"]|['"]$/g, ""));
+  const flat = command.replace(/["']/g, "");
+  for (const seg of flat.split(/[;&|\n()]+/)) {
+    const words = seg.trim().split(/\s+/).filter(Boolean);
+    while (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0] ?? "") && !words[0].startsWith("CLAUDECODE=")) words.shift();
     while (["sudo", "command", "builtin", "nohup", "time"].includes(words[0])) words.shift();
-    if (words[0] === "ln" && words.slice(1).some((w) => !w.startsWith("-") && isEnvFile(w))) return "linking to a .env file is not allowed (secrets)";
+    const cmd = path.basename(words[0] ?? "");
+    if (words[0]?.startsWith("CLAUDECODE=")) return "setting CLAUDECODE is not allowed (the pre-commit hook tells the agent's commits apart by it)";
+    if (ENV_CMDS.has(cmd) && words.some((w) => /CLAUDECODE/.test(w))) return "removing or clearing CLAUDECODE is not allowed (the pre-commit hook tells the agent's commits apart by it)";
+    if (cmd === "env" && words.slice(1).some((w) => w === "-" || /^-[a-zA-Z]*i[a-zA-Z]*$/.test(w) || w === "--ignore-environment")) return "env -i clears CLAUDECODE, which the pre-commit hook needs";
+    if (cmd === "exec" && words.slice(1).some((w) => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(w))) return "exec -c clears CLAUDECODE, which the pre-commit hook needs";
+    if ((cmd === "ln" || cmd === "link") && words.slice(1).some((w) => !w.startsWith("-") && (isEnvFile(w) || (isGlob(w) && globReachesEnv(w))))) return "linking to a .env file is not allowed (secrets)";
   }
   return null;
 }
