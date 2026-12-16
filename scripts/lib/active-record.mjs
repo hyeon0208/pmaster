@@ -1,10 +1,12 @@
 // The record of tasks in progress and their branches (stage-records): <git common dir>/pmaster/active/<id>.json with
 // { id, branch, feature, at }. The common dir is shared by every worktree of a clone and is never committed.
-// stage-line.mjs writes it on every prompt on a task branch; status.mjs reads it to find a task on another branch
+// stage-line.mjs (every prompt) and stop-hook.mjs (every stop while a task is In Progress, so a task started within one
+// turn is recorded too) write it on a task branch; status.mjs reads it to find a task on another branch
 // (after a restart on main, say) instead of guessing from branch names.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { readTaskLines } from "./task-records.mjs";
 
 const ID = /^T-\d+$/;
 
@@ -35,6 +37,22 @@ export function recordActive(root, { task = null, completed = [], base = "main",
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, `${JSON.stringify({ id: task.id, branch: b, feature, at: new Date().toISOString() })}\n`);
   renameSync(tmp, file);
+}
+
+// recordActive from the project's TASKS.md (the first In Progress line with a task id, the Completed ids) and the base
+// of workflow.config.json. Never throws: a hook must not fail because of the record.
+export function recordFromTasks(root, env = process.env) {
+  try {
+    const lines = readTaskLines(root);
+    let base = "main";
+    try { base = JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8")).git?.mergeInto ?? "main"; } catch {}
+    recordActive(root, {
+      task: lines.find((t) => t.section === "In Progress" && t.id),
+      completed: lines.filter((t) => t.section === "Completed" && t.id).map((t) => t.id),
+      base,
+      env,
+    });
+  } catch {}
 }
 
 function read(file) {

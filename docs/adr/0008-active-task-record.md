@@ -15,7 +15,7 @@ description: Read when you wonder how /pmx-status and resume find a task on anot
 
 | 선택지 | 좋은 점 | 나쁜 점 |
 |---|---|---|
-| ⑤ 매 입력 hook이 git 공통 폴더에 작업마다 기록, 찾기는 기록만 봄 | 짐작이 없음, 이름 규칙 불필요, 모델 손일 없음, 같은 clone의 worktree끼리 공유 | 기록 전에 시작한 작업·다른 clone의 작업은 그 브랜치에서 한 번 입력해야 보임 |
+| ⑤ 매 입력 hook과 Stop hook이 git 공통 폴더에 작업마다 기록, 찾기는 기록만 봄 | 짐작이 없음, 이름 규칙 불필요, 모델 손일 없음, 같은 clone의 worktree끼리 공유 | 기록 전에 시작한 작업·다른 clone의 작업은 그 브랜치에서 한 번 입력하거나 멈춰야 보임, 작업을 시작한 첫 차례 도중의 강제 종료는 기록 없음 |
 | ⑤ 기록, 없으면 예전 훑기 | 호환이 좋음 | 짐작 코드가 남음 |
 | ⑤ pmx-run 1절에서 모델이 명령으로 기록, land가 지움(T-017 원안) | 쓰는 때가 분명 | 모델이 잊으면 기록 없음, 실행하는 곳이 둘 |
 | ⑤ worktree의 `.pmaster/state/`에 기록 | 다른 상태 파일과 같은 곳 | 다른 worktree(pmx-session)의 작업을 main에서 못 찾아 지금보다 나빠짐 |
@@ -24,7 +24,7 @@ description: Read when you wonder how /pmx-status and resume find a task on anot
 
 ## 결정
 
-- ⑤를 한다. `scripts/lib/stage-line.mjs`(매 입력)가 `scripts/lib/active-record.mjs`로 `<git 공통 폴더>/pmaster/active/<작업 번호>.json`(`id`, `branch`, `feature`, `at`)을 쓰고, `status.mjs`의 다른 브랜치 찾기는 이 기록만 본다. 쓰지 않는 때, 지우는 때, 거르는 규칙은 `docs/topics/status-and-resume.md`에 둔다.
+- ⑤를 한다. `scripts/lib/stage-line.mjs`(매 입력)와 `scripts/lib/stop-hook.mjs`(작업이 In Progress일 때 멈출 때마다)가 `scripts/lib/active-record.mjs`로 `<git 공통 폴더>/pmaster/active/<작업 번호>.json`(`id`, `branch`, `feature`, `at`)을 쓰고, `status.mjs`의 다른 브랜치 찾기는 이 기록만 본다. 쓰지 않는 때, 지우는 때, 거르는 규칙은 `docs/topics/status-and-resume.md`에 둔다.
 - 브랜치 이름 훑기는 뺀다. 기록이 없으면 안내하지 않는다(틀린 안내보다 안내 없음).
 - land는 바꾸지 않는다. 반영된 작업의 기록은 읽을 때 걸러지고 main에서 입력하면 hook이 지운다.
 - ④와 ⑥은 하지 않는다. ADR 0005·0006을 그대로 둔다.
@@ -32,8 +32,8 @@ description: Read when you wonder how /pmx-status and resume find a task on anot
 
 ## 이유
 
-기록은 작업 브랜치에서 일하는 동안 hook이 저절로 남기므로 모델이 잊을 수 없고, git 공통 폴더는 지금의 브랜치 훑기처럼 같은 clone의 모든 worktree에서 보인다. `scripts/pmx-auto decide`의 사용자·기술·위험 의견 모두 ⑤를 고르고 ④·⑥·T-013 ④를 하지 않기로 했다. 기술·위험 의견이 기록 위치(worktree가 아닌 저장소 단위)와 쓰지 않는 때(`auto/`, 분리된 HEAD, 자율 작업)를 더했다.
+기록은 작업 브랜치에서 일하는 동안 hook이 저절로 남기므로 모델이 잊을 수 없고(입력 hook은 모델 차례 전에 돌아 한 번의 입력 안에서 시작한 작업을 놓치므로 Stop hook도 씀, 독립 검토의 지적), git 공통 폴더는 지금의 브랜치 훑기처럼 같은 clone의 모든 worktree에서 보인다. `scripts/pmx-auto decide`의 사용자·기술·위험 의견 모두 ⑤를 고르고 ④·⑥·T-013 ④를 하지 않기로 했다. 기술·위험 의견이 기록 위치(worktree가 아닌 저장소 단위)와 쓰지 않는 때(`auto/`, 분리된 HEAD, 자율 작업)를 더했다.
 
 ## 바꿀 때 비용
 
-`scripts/lib/active-record.mjs`, `stage-line.mjs`의 쓰기 몇 줄, `status.mjs`의 `elsewhere`와 그 테스트(`scripts/test/stage-records.test.mjs`)만 바꾸면 된다. 기록은 git 폴더 안의 임시 파일이라 지워도 안내만 사라진다. 다시 볼 조건: ④는 모델이 승인·판정 줄을 빠뜨리거나 틀려 단계가 틀린 일이 되풀이될 때, ⑥은 말 목록이 잘못 알아듣는 일이 잦을 때.
+`scripts/lib/active-record.mjs`, `stage-line.mjs`·`stop-hook.mjs`의 쓰기 한 줄씩, `status.mjs`의 `elsewhere`와 그 테스트(`scripts/test/stage-records.test.mjs`)만 바꾸면 된다. 기록은 git 폴더 안의 임시 파일이라 지워도 안내만 사라진다. 다시 볼 조건: ④는 모델이 승인·판정 줄을 빠뜨리거나 틀려 단계가 틀린 일이 되풀이될 때, ⑥은 말 목록이 잘못 알아듣는 일이 잦을 때.

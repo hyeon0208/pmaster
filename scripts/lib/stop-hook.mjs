@@ -5,6 +5,7 @@
 // - After that: allow, and record the stop and its cause in the feature's progress.md (escape hatch).
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { recordFromTasks } from "./active-record.mjs";
 import { updateJson } from "./state-file.mjs";
 import os from "node:os";
 import path from "node:path";
@@ -39,6 +40,8 @@ for (const dir of ["", ...subs]) {
   }
 }
 if (active.length === 0) process.exit(0);
+// The record of the task and its branch (stage-records), also when no prompt follows the turn that started the task.
+recordFromTasks(path.join(root, sub));
 
 let max = 3;
 try {

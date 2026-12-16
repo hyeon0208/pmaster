@@ -9,7 +9,6 @@
 // status.mjs is loaded inside the try: an error there (even at import time) leaves the plain stage line, and any other
 // error prints nothing. Always exits 0, so a normal prompt is never blocked.
 import { readFileSync } from "node:fs";
-import path from "node:path";
 import { activeState } from "./task-state.mjs";
 import { statusCommand } from "./status-command.mjs";
 
@@ -37,16 +36,7 @@ try {
     status = await import("./status.mjs");
   } catch {}
   try {
-    const { recordActive } = await import("./active-record.mjs");
-    const { readTaskLines } = await import("./task-records.mjs");
-    const lines = readTaskLines(root);
-    let base = "main";
-    try { base = JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8")).git?.mergeInto ?? "main"; } catch {}
-    recordActive(root, {
-      task: lines.find((t) => t.section === "In Progress" && t.id),
-      completed: lines.filter((t) => t.section === "Completed" && t.id).map((t) => t.id),
-      base,
-    });
+    (await import("./active-record.mjs")).recordFromTasks(root);
   } catch {}
   const command = statusCommand(input.prompt);
   if (command && status) process.stdout.write(JSON.stringify({ decision: "block", reason: status.statusText(root, command) }));

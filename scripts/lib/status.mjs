@@ -381,7 +381,7 @@ function elsewhere(root, tasks) {
   if (baseTasks !== null) for (const t of parseTasksText(baseTasks).completed) if (t.id) done.add(t.id);
   for (const { id, branch: b } of records) {
     if (done.has(id) || b.startsWith("auto/")) continue;
-    if (gitOut(root, ["rev-parse", "--verify", "--quiet", `refs/heads/${b}`]) === null) continue;
+    if (gitOut(root, ["show-ref", "--verify", "--quiet", `refs/heads/${b}`]) === null) continue;
     if (ref && gitOut(root, ["merge-base", "--is-ancestor", `refs/heads/${b}`, ref]) !== null) continue;
     const text = gitOut(root, ["show", `refs/heads/${b}:./TASKS.md`]);
     const task = text !== null && parseTasksText(text).inProgress.find((t) => t.id === id);
