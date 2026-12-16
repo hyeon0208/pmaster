@@ -9,3 +9,8 @@
 - 2026-12-17 decision: T-013 ④(같은 실패 횟수를 `.pmaster/state/runs/`로) 이번에 하지 않고 사람 확인 작업으로 TASKS.md에 남김 — 사람이 확인한 ADR 0004와 안전장치를 사람 없이 바꾸지 않음, 의견자 셋 모두 같음 (by 자율 작업)
 - 2026-12-17 decision: land는 바꾸지 않음 — 반영된 작업 기록은 읽을 때 걸러지고 main에서 입력하면 hook이 지움, 더 작은 변경 (by 자율 작업)
 - 2026-12-17 approved: intent and acceptance (5 items) by 자율 작업
+- 2026-12-17 기준·실패 테스트 커밋(2c75202): 새 기준 5개 모두 실패 확인 (human interventions: 0, none)
+- 2026-12-17 진행 중 작업 기록(active-record.mjs, stage-line 쓰기, status.mjs elsewhere를 기록만 보게) → NOT VERIFIED(core-closure: 새 모듈이 보호 목록에 없음) → protected-paths.mjs core 목록에 추가 (human interventions: 0, none)
+- 2026-12-17 문서: docs/topics/status-and-resume.md, docs/adr/0008, TASKS.md T-033(T-013 ④ 사람 확인) → VERIFIED (.pmaster/evidence/stage-records/20261216-233103-692-40dc) (human interventions: 0, none)
+- 2026-12-17 확인 못 함: 실제 Claude Code 창에서 재시작 뒤 main의 "브랜치 옮기기" 안내(hook 입력·출력 테스트만, T-016과 같은 한계)
+- 2026-12-17 self-correct: nothing due (이 작업의 실수 2건은 같은 원인 한 번, 기존 검사 core-closure가 잡음)

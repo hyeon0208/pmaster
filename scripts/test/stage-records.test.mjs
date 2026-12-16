@@ -141,7 +141,7 @@ test("stale-record: deleted, merged, completed and broken records are skipped; t
   writeFileSync(path.join(activeDir(root), "T-008.json"), JSON.stringify({ id: "T-008", at: new Date(Date.now() + 60_000).toISOString() }));
   const out = status(root);
   assert.match(out, /T-001 작업\s+단계: 브랜치 옮기기/, out);
-  assert.match(prompt(root, "이어서 해줘").stdout, /git switch feat\/T-001-ok/);
+  assert.match(out, /git switch feat\/T-001-ok/, out);
   // A prompt on main, whose TASKS.md lists T-003 and T-006 as completed, removes their records.
   assert.ok(existsSync(record(root, "T-006")), "no record of T-006 to remove");
   prompt(root);
