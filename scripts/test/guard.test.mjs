@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { checkBash, decide, parse } from "../lib/guard.mjs";
@@ -421,9 +421,10 @@ test("guard-hardlink: a hard link to a protected file is blocked, since writing 
   for (const c of ["ln docs/a.md b.md", "cp scripts/verify /tmp/x", "ln -s scripts/verify x"]) assert.equal(blocked(c), null, c);
 });
 
-test("guard-root-case: the root part of an absolute path written in another case or with ſ is still the project", () => {
-  const variants = [path.join(path.dirname(root), path.basename(root).toUpperCase())];
-  if (root.includes("s")) variants.push(root.replace(/s(?=[^s]*$)/, "ſ"));
+// Only a case-insensitive filesystem (APFS's default) opens the root under another spelling; Linux CI does not.
+const upperRoot = path.join(path.dirname(root), path.basename(root).toUpperCase());
+test("guard-root-case: the root part of an absolute path written in another case or with ſ is still the project", { skip: !existsSync(upperRoot) && "case-sensitive filesystem" }, () => {
+  const variants = [upperRoot, root.replace(/s(?=[^s]*$)/, "ſ")].filter((v) => v !== root && existsSync(v));
   const hold = mkdtempSync(path.join(tmpdir(), "pmx-guard-rootcase-"));
   spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t && mkdir -p scripts && echo a > scripts/verify && git add -A && git commit -q -m init"], { cwd: hold });
   for (const v of variants) {
