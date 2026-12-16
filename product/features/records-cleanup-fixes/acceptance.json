@@ -1,0 +1,46 @@
+{
+  "feature": "records-cleanup-fixes",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "transcript-guarded",
+      "description": "guard가 에이전트의 Claude Code 대화 기록 쓰기·지우기를 막는다: 세션 대화 기록에 `echo … >>`, 그 파일 Write·Edit·rm, 하위 에이전트 기록 폴더로 cp, 같은 프로젝트 폴더의 다른 .jsonl, 대화 기록 폴더 rm -r. 같은 프로젝트 폴더의 memory/ 쓰기와 대화 기록 읽기는 막지 않는다 (고치기 전: 모두 통과해 Read 결과를 꾸미거나 기록을 지워 문서 guard를 끌 수 있음)",
+      "steps": [
+        "transcript_path가 있는 hook 입력으로 Bash `echo x >> <transcript>`",
+        "막힘",
+        "Write·Edit <transcript>, rm <transcript>, cp a <세션>/subagents/agent-1.jsonl, rm -r <프로젝트 기록 폴더>",
+        "모두 막힘",
+        "Write <프로젝트 기록 폴더>/memory/note.md, cat <transcript>",
+        "통과"
+      ],
+      "verify": "node --test --test-name-pattern '^transcript-guarded' scripts/test/records-cleanup-fixes.test.mjs"
+    },
+    {
+      "id": "streak-carried",
+      "description": "verify가 result.json에 서명별 같은 실패 연속 횟수(streak)를 적고 다음 실행이 이어 센다: 앞선 실행 폴더를 지워도 STOP 횟수가 줄지 않고, 가장 최근 result.json의 횟수를 낮춰도 남은 실행에서 거슬러 센 횟수 아래로 내려가지 않으며, VERIFIED는 여전히 연속을 끊는다 (고치기 전: 지운 만큼 횟수가 줄어 STOP이 나오지 않음)",
+      "steps": [
+        "같은 실패 verify 2번",
+        "첫 실행 폴더를 지우고 같은 실패 verify",
+        "STOP ×3, result.json에 streak",
+        "최근 result.json의 streak 횟수를 0으로 고치고 같은 실패 verify",
+        "STOP, 횟수는 남은 실행 수 이상",
+        "통과 verify 뒤 같은 실패 verify",
+        "STOP 없음"
+      ],
+      "verify": "node --test --test-name-pattern '^streak-carried' scripts/test/records-cleanup-fixes.test.mjs"
+    },
+    {
+      "id": "transcript-streamed",
+      "description": "문서 guard가 대화 기록을 통째로 읽지 않고 조각으로 흘려 읽는다: Node 힙을 32MB로 묶어도 64MB 대화 기록에서 문서 Read가 있으면 통과, 없으면 막힘. 조각 경계에 걸친 Read 결과와 compact_boundary도 통째로 읽을 때와 같게 판단한다 (고치기 전: 힙 초과로 hook이 죽어 막지 못함)",
+      "steps": [
+        "64MB 채움 줄 + 문서 Read 결과가 있는 대화 기록, node --max-old-space-size=32로 PreToolUse",
+        "통과(종료 코드 0)",
+        "Read 결과가 없는 64MB 대화 기록",
+        "막힘(종료 코드 2)",
+        "Read 결과·compact_boundary가 4MB 경계에 걸친 대화 기록",
+        "통째로 읽을 때와 같은 판단"
+      ],
+      "verify": "node --test --test-name-pattern '^transcript-streamed' scripts/test/records-cleanup-fixes.test.mjs"
+    }
+  ]
+}
