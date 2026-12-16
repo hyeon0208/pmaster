@@ -20,3 +20,4 @@ T-019: review-unify(T-006) 리뷰에서 남은 정확성 버그 (이슈 #29). �
 - 2026-12-16 judge: VERIFIED (content:56504578de11)
 - 2026-12-16 self-correct: 이번 실수 기록 9건은 사람이 패치를 적용하기 전의 red(고침 없음)로 원인이 이미 적혀 있고, 남은 due 항목은 T-014(로컬 main이 뒤처진 base)와 같은 원인 — 새 검사 없음
 - 2026-12-16 decision: bypassPermissions 세션에서는 보호 경로 수정을 작업 사본에서 만들어 시험한 패치로 사람에게 넘김(guard 안내대로) (by Claude)
+- 2026-12-16 judge: VERIFIED (content:c6351b99ee28) — origin/main d74e347(T-017 머지) 위로 rebase한 8104768, tests 563 -> 573
