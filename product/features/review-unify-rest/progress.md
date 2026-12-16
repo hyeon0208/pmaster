@@ -13,5 +13,7 @@ T-026: review-unify(T-006) 리뷰에서 T-019 뒤에 남은 지적 (이슈 #29).
 - 2026-12-17 approved: acceptance (bug, 7 items) by 자율 작업
 - 2026-12-17 기준·실패 테스트 커밋(afdea1c) → 구현(d26769e): 공통 크기 함수 `scripts/lib/review/change.mjs`, 실행기 `roundPlan`·`rangeProblem`·`runFromApproval`, 리더 지시문, 자율 작업 세션의 승인 범위, 운영 관점 글, 범위 오류 글, pmx-plan 순서 → scripts/verify VERIFIED (tests 597 -> 604, 증거 .pmaster/evidence/review-unify-rest/20261216-223321-442-45eb) (human interventions: 0, none)
 - 2026-12-17 decision: `scripts/lib/review/change.mjs`를 보호 경로 표에 `lineup.mjs`와 같은 줄로 넣음 — 자율 작업 실행기와 검사가 불러오는 파일이라 core-closure 테스트가 요구 (by 자율 작업)
-- 2026-12-17 확인 못 함: 실행기 시작 때 정지(범위 없음)와 회차 정지는 `rangeProblem`·`roundPlan` 단위 테스트로만 봤고 Runner.start 전체(gh 필요)는 돌리지 않음. 머지 판정 facts의 `need`가 `roundPlan` 값인지는 코드 한 줄(`const need = plan.need`)로만 이어지고 테스트가 그 줄을 직접 보지는 않음. 실제 밤샘 실행에서 리더가 기획 리뷰를 돌리는지는 보지 않음(이번 실행의 실행기는 고정 복사본이라 이 변경을 쓰지 않음) (by 자율 작업)
+- 2026-12-17 확인 못 함: 실행기 시작 때 정지(범위 없음)와 회차 정지는 `rangeProblem`·`roundPlan` 단위 테스트로만 봤고 Runner.start 전체(gh 필요)는 돌리지 않음. 실제 밤샘 실행에서 리더가 기획 리뷰를 돌리는지는 보지 않음(이번 실행의 실행기는 고정 복사본이라 이 변경을 쓰지 않음) (by 자율 작업)
 - 2026-12-17 self-correct: `scripts/mistakes due`의 항목은 모두 T-009·T-017·T-019·T-020에서 쌓인 것으로 T-029가 맡음. 이번 작업에서 새로 생긴 실패 없음 (by 자율 작업)
+- 2026-12-17 마지막 확인 뒤 고침: 머지 판정 facts를 실행기가 부르는 `roundFacts`로 빼고 range-wiring에 그 출력→gateReasons를 더함, leader-plan-review에 말과 다른 범위(3-5)로 지시문을 보는 확인을 더함. 임시 사본에서 facts의 need 고정(1·2·5), 지시문 범위 줄 삭제, task.need 삭제, 승인 범위 읽기 삭제가 모두 테스트 실패로 잡힘. how-it-works 3개 언어에 리더의 기획 리뷰 한 문장 (by 자율 작업)
+- 2026-12-17 scripts/verify VERIFIED (tests 597 -> 604, 증거 .pmaster/evidence/_run/20261216-224459-172-d0d5), scripts/audit-run PASS (human interventions: 0, none)
