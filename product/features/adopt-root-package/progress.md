@@ -38,3 +38,4 @@
 - 2026-12-16 review: code 3 reviewers, 15 findings (13 fixed, 1 rejected by 사용자 결정, 1 next task)
 - 2026-12-16 note: pmx-adopt 테스트의 'scripts/check-compose.sh가 보호 목록에 나온다' 단언을 반대로 바꿈 — 연결한 앱의 앱 스크립트를 잠그지 않는다는 사용자 결정(2026-12-16)
 - 2026-12-16 06:59 same-failure: check root-test-scripts: ✔ a change that keeps or adds assertions passes (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 self-correct: due 항목 확인 — (1) red 'already passed'가 T-008·T-009·T-020에서 반복: 로컬 main이 origin/main보다 뒤처질 때 verify가 낡은 main을 기준으로 삼음 → 예방 검사(verify가 기준 브랜치가 origin보다 뒤면 알리거나 origin을 씀)를 별도 작업으로 제안, 보호 경로라 사람 승인 필요; (2) adopt-root-package 항목의 T-012·T-020은 같은 작업의 번호 변경이라 반복 아님; (3) root-test-scripts 반복은 T-011(PMX_AUTO 변수)에서 다룸
