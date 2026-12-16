@@ -10,16 +10,27 @@ export function git(cwd, args) {
 
 const exists = (cwd, ref) => git(cwd, ["rev-parse", "--verify", "-q", `${ref}^{commit}`]).ok;
 
+// A local branch behind its remote copy (a pull request merged on GitHub, not pulled yet) would make work already on
+// the remote look new, so the remote copy goes first then. Ahead (merged here, not pushed), diverged, the same commit,
+// or a git error: the local branch stays first, as before.
+function localThenRemote(cwd, name) {
+  const local = name, remote = `origin/${name}`;
+  if (!exists(cwd, local) || !exists(cwd, remote)) return [local, remote];
+  const same = git(cwd, ["rev-parse", local]).out === git(cwd, ["rev-parse", remote]).out;
+  const behind = !same && git(cwd, ["merge-base", "--is-ancestor", local, remote]).ok;
+  return behind ? [remote, local] : [local, remote];
+}
+
 // Base = merge-base with the default branch, the same rule locally and in CI.
-// PR CI compares with the PR's target branch; elsewhere the local default branch, else its remote copy.
+// PR CI compares with the PR's target branch; elsewhere the local default branch (its remote copy when the local one is behind).
 // With git.mergeInto dev, feature branches are cut from dev, so dev is tried first (falls back to the default branch).
 export function resolveBase(cwd, mergeInto = "main") {
   const candidates = [];
   if (process.env.GITHUB_BASE_REF) candidates.push(`origin/${process.env.GITHUB_BASE_REF}`);
-  if (mergeInto === "dev") candidates.push("dev", "origin/dev");
+  if (mergeInto === "dev") candidates.push(...localThenRemote(cwd, "dev"));
   const originHead = git(cwd, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
   const name = originHead.ok ? originHead.out.replace(/^origin\//, "") : "main";
-  candidates.push(name, `origin/${name}`);
+  candidates.push(...localThenRemote(cwd, name));
   const head = git(cwd, ["rev-parse", "HEAD"]).out;
   for (const ref of candidates) {
     if (!exists(cwd, ref)) continue;

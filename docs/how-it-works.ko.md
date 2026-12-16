@@ -53,7 +53,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일(누가 쓰나, 언제 읽나
 
 ## 검사와 verify
 
-`scripts/verify`는 판정 하나를 낸다: VERIFIED(종료 코드 0), NOT VERIFIED(1), INCONCLUSIVE(2, 도구 문제나 불안정한 통과). 작업 트리를 기준 브랜치(`git.mergeInto`: `main`, team 모드는 `dev`)의 merge-base와 비교해 다음을 돌린다.
+`scripts/verify`는 판정 하나를 낸다: VERIFIED(종료 코드 0), NOT VERIFIED(1), INCONCLUSIVE(2, 도구 문제나 불안정한 통과). 작업 트리를 기준 브랜치(`git.mergeInto`: `main`, team 모드는 `dev`, 로컬 브랜치가 뒤처졌으면 `origin/` 쪽)의 merge-base와 비교해 다음을 돌린다.
 
 | 무엇 | 실패할 때 |
 |---|---|
