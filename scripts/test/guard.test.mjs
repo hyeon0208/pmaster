@@ -420,3 +420,30 @@ test("guard-hardlink: a hard link to a protected file is blocked, since writing 
   assert.ok(blocked("ln scripts/verify scripts/x", { ...AGENT_GIT, adopted: true }), "adopted: an app-owned name linked to pmaster's script");
   for (const c of ["ln docs/a.md b.md", "cp scripts/verify /tmp/x", "ln -s scripts/verify x"]) assert.equal(blocked(c), null, c);
 });
+
+test("guard-root-case: the root part of an absolute path written in another case or with ſ is still the project", () => {
+  const variants = [path.join(path.dirname(root), path.basename(root).toUpperCase())];
+  if (root.includes("s")) variants.push(root.replace(/s(?=[^s]*$)/, "ſ"));
+  const hold = mkdtempSync(path.join(tmpdir(), "pmx-guard-rootcase-"));
+  spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t && mkdir -p scripts && echo a > scripts/verify && git add -A && git commit -q -m init"], { cwd: hold });
+  for (const v of variants) {
+    assert.ok(tool("Write", { file_path: path.join(v, "scripts/verify") }), v);
+    assert.ok(tool("Write", { file_path: path.join(v, "workflow.config.json") }), v);
+    assert.ok(blocked(`echo x > ${path.join(v, "scripts/verify")}`), v);
+    assert.ok(blocked(`ln x ${path.join(v, "scripts/verify")}`), v);
+    assert.ok(blocked(`ln ${path.join(v, "scripts/verify")} y`), v);
+  }
+  const hv = path.join(path.dirname(hold), path.basename(hold).toUpperCase());
+  assert.ok(checkBash(`mv ${path.join(hv, "scripts")} old`, { root: hold, cwd: hold, cfg: {} }), "a folder holding protected files, named in another case");
+  assert.equal(tool("Write", { file_path: path.join(variants[0], "docs/a.md") }), null);
+});
+
+test("guard-hardlink-more: cp -al, install -l, rsync --link-dest and pax -rwl of protected files or their folders are blocked", () => {
+  const r = mkdtempSync(path.join(tmpdir(), "pmx-guard-hl-"));
+  spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t && mkdir -p scripts docs && echo a > scripts/verify && echo a > docs/a.md && git add -A && git commit -q -m init"], { cwd: r });
+  const at = (c) => checkBash(c, { root: r, cwd: r, cfg: {} });
+  for (const c of ["cp -al scripts x", "cp -a -l scripts x", "cp -R --link scripts x", "install -l h scripts/verify x", "rsync -a --link-dest=../scripts src/ dst/", "rsync -a --link-dest ../scripts src/ dst/", "pax -rwl scripts x", "pax -rw -l scripts x"]) {
+    assert.match(at(c) ?? "", /protected path/, c);
+  }
+  for (const c of ["cp -a scripts x", "cp -al docs x", "rsync -a --link-dest=docs src/ dst/", "pax -rw scripts x", "install -m 755 scripts/verify /tmp/x"]) assert.equal(at(c), null, c);
+});
