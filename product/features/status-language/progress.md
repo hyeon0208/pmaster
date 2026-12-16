@@ -17,3 +17,8 @@ T-015: /pmx-status·세션 요약·이어 하기 안내의 사람에게 보이�
 - 2026-12-17 verify: VERIFIED (base origin/main, 4 checks, 73 acceptance items, 7 red, tests 580 -> 587, 증거 .pmaster/evidence/status-language/20261216-190826-348-4ad4)
 - 2026-12-17 review: pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
 - 2026-12-17 self-correct: 이 작업은 실패 기록 없음(첫 verify가 VERIFIED). due 묶음 23개는 모두 이전 작업의 것(뒤처진 로컬 base의 red "already passed"는 T-014, PMX_AUTO_* 물려받음은 T-011이 원인을 고침, adopt-root-package·review-unify/auto-range는 이 작업과 무관)이라 그대로 둠
+- 2026-12-17 decision: 중국어 이어 하기 말은 끝의 `。！？`도 떼고 본다 — `接着做。`처럼 치는 경우 (by 자율 작업)
+- 2026-12-17 decision: 글 표는 status.mjs 안 `TEXT = { ko, en, zh }`, 설정은 status.mjs의 config()로 읽음 — protected-ask와 같은 꼴, 새 import 없음 (by 자율 작업)
+- 2026-12-17 decision: 목록 칸 너비는 언어마다 가장 긴 칸 이름 + 1(ko는 10 그대로) — 영어 `In progress`가 10자를 넘음 (by 자율 작업)
+- 2026-12-17 decision: 영어 목록의 다음 작업 칸은 `Up next` — 진행 중 안의 `Next:` 줄과 겹치지 않게(zh는 待办) (by 자율 작업)
+- 2026-12-17 docs: docs/configuration.md의 docsLanguage 줄에 `/pmx-status`·세션 요약 글도 고른다고 추가(이 파일은 영어 한 벌), status.mjs의 낡은 주석 고침

@@ -123,7 +123,7 @@ const TEXT = {
     active: "In progress",
     twoActive: " (more than one task marked In Progress)",
     after: (ids) => `(after ${ids})`,
-    upcoming: "Next",
+    upcoming: "Up next",
     done: "Done",
     none: "None",
     more: (n) => `… ${n} more (/pmx-status all)`,
@@ -296,7 +296,7 @@ function hasRed(root, slug) {
   return !!gitOut(root, ["log", "--format=%H", ref ? `${ref}..HEAD` : "HEAD", "--", rel]);
 }
 
-// The stage of one task: { key, label, detail, next (Korean, for the person), step (for the model), approvals }.
+// The stage of one task: { key, label, detail, next (in docsLanguage, for the person), step (for the model), approvals }.
 export function taskStage(root, task, { completed = false, head = null } = {}) {
   const slug = task.feature;
   const progress = progressOf(root, slug);
