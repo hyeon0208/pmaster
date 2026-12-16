@@ -79,8 +79,13 @@ export function selectChecks({ root, changed, all, mergeBase, head, config = {} 
       checks.push({ name: "root-package-json", cwd: ".", cmd: "node -e \"JSON.parse(require('fs').readFileSync('package.json','utf8'))\"", needs: ["node"] });
     }
     const scripts = rootScripts(root);
+    // adopt-root-package: in an adopted project the root package.json is the app's (the agent may edit it), so the config
+    // and docs checks run pmaster's protected scripts directly and cannot be dropped or replaced there.
+    const direct = config?.adopted === true ? { "check:config": "check-config.mjs", "check:docs": "check-docs.mjs" } : {};
     for (const s of ["test:scripts", "check:config", "check:docs"]) {
-      if (scripts[s]) checks.push({ name: `root-${s.replace(":", "-")}`, cwd: ".", cmd: `npm run ${s}`, needs: ["npm"], nodeModules: "." });
+      const name = `root-${s.replace(":", "-")}`;
+      if (direct[s]) checks.push({ name, cwd: ".", cmd: `node "${path.join(SCRIPTS_DIR, direct[s])}"${s === "check:config" ? " workflow.config.json" : " ."}`, needs: ["node"] });
+      else if (scripts[s]) checks.push({ name, cwd: ".", cmd: `npm run ${s}`, needs: ["npm"], nodeModules: "." });
     }
   }
   // Reference baselines: build files and stack baseline lines are compared whenever either changes.

@@ -8,8 +8,5 @@
     "check:docs": "node scripts/check-docs.mjs",
     "check:skills": "node scripts/check-skills.mjs",
     "docs:index": "node scripts/lib/docs-index.mjs"
-  },
-  "devDependencies": {
-    "ajv": "8.20.0"
   }
 }

@@ -12,6 +12,36 @@ import { repoKey } from "./auto/state.mjs";
 import { gitConfig } from "./git-config.mjs";
 import { EVIDENCE_PROTECTED as EVIDENCE_RUN } from "./verify/evidence.mjs";
 
+// pmaster's own top-level scripts. In a project connected with pmx-init --adopt (`"adopted": true` in workflow.config.json)
+// only these and scripts/lib/ are protected, so the app's own scripts/ files stay the agent's (adopt-root-package).
+// Elsewhere every top-level file of scripts/ is protected. A test keeps this list equal to pmaster's tracked scripts.
+export const PMASTER_SCRIPTS = [
+  "audit-run",
+  "check-config.mjs",
+  "check-docs.mjs",
+  "check-private.mjs",
+  "check-secrets",
+  "check-skills.mjs",
+  "check-versions.mjs",
+  "compose-deploy",
+  "cross-review",
+  "dev-up",
+  "doctor",
+  "eval-skills",
+  "land",
+  "mistakes",
+  "pmx-auto",
+  "pmx-config",
+  "pmx-init",
+  "pmx-session",
+  "pmx-status",
+  "prove-check",
+  "review",
+  "verify",
+  "worktree-deps",
+];
+const SCRIPTS_TOP = /^scripts\/[^/]+$/;
+
 // Protected paths, relative to the project root, matched in lower case (APFS is case-insensitive by default).
 // Patterns with (^|\/) also match inside sub-projects such as examples/example-domain/.
 export const PROTECTED = [
@@ -20,7 +50,7 @@ export const PROTECTED = [
   /^\.github(\/|$)/,
   /^\.git$/, // a worktree's pointer to its git dir: rewriting it swaps the config git reads
   /^\.git\/(config|hooks(\/|$)|info(\/|$))/,
-  /^scripts\/[^/]+$/, // every top-level script: verify, audit-run, land, doctor, check-*, dev-up, worktree-deps
+  SCRIPTS_TOP, // every top-level script; in an adopted project only PMASTER_SCRIPTS (isProtectedRel)
   /^scripts\/lib(\/|$)/,
   /(^|\/)workflow\.(config|schema)\.json$/,
   // acceptance.json is not here (AF15): the agent writes new criteria; verify fails on changed or removed approved items, CODEOWNERS reviews the rest.
@@ -50,15 +80,19 @@ export const CODEOWNERS = [
   { glob: "**/architecture/", needs: "backend" },
 ];
 
-export function codeownersText(owner, has = () => true) {
-  const lines = CODEOWNERS.filter((l) => !l.needs || has(l.needs)).map((l) => `${l.glob} @${owner}`);
+export function codeownersText(owner, has = () => true, { adopted = false } = {}) {
+  const globs = CODEOWNERS.filter((l) => !l.needs || has(l.needs)).flatMap((l) =>
+    adopted && l.glob === "/scripts/" ? ["/scripts/lib/", ...PMASTER_SCRIPTS.map((s) => `/scripts/${s}`)] : [l.glob]);
+  const lines = globs.map((g) => `${g} @${owner}`);
   return `# Protected paths need a person (agent-flow). Generated from CODEOWNERS in scripts/lib/guard.mjs; keep in step with PROTECTED.\n${lines.join("\n")}\n`;
 }
 
-export function isProtectedRel(rel) {
+// cfg: the project's workflow.config.json; only `adopted: true` narrows scripts/ (a missing or unread config does not).
+export function isProtectedRel(rel, cfg) {
   const r = rel.split(path.sep).join("/").toLowerCase();
   if (r === "" || r === ".." || r.startsWith("../")) return false;
-  return PROTECTED.some((re) => re.test(r));
+  const adopted = cfg?.adopted === true;
+  return PROTECTED.some((re) => re.test(r) && !(adopted && re === SCRIPTS_TOP && !PMASTER_SCRIPTS.includes(r.slice("scripts/".length))));
 }
 
 const TMP_ROOTS = [...new Set(["/tmp", "/private/tmp", "/var/folders", "/private/var/folders", os.tmpdir()])];
@@ -162,7 +196,7 @@ export function isProtected(word, ctx) {
   // A path that goes through a symlink into a protected place is that place (a link to .pmaster/state or into
   // .pmaster/evidence, made where writing is allowed, does not open it).
   const realRel = relIn(realish(ctx.root), real);
-  if (!isProtectedRel(rel) && !(realRel !== null && isProtectedRel(realRel))) return false;
+  if (!isProtectedRel(rel, ctx.cfg) && !(realRel !== null && isProtectedRel(realRel, ctx.cfg))) return false;
   // The grant covers only paths that stay inside the worktree once resolved, judged by their resolved place.
   if (!ctx.grant) return true;
   return realRel === null || !(autoAllowed(rel, ctx) && autoAllowed(realRel, ctx));
@@ -182,7 +216,7 @@ export function holdsProtected(word, ctx) {
   if (isProtected(word, ctx)) return true;
   if (!existsSync(abs)) return false;
   const tracked = spawnSync("git", ["ls-files", "-z", "--", rel || "."], { cwd: ctx.root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  if (tracked.status === 0 && tracked.stdout.split("\0").some((f) => f && isProtectedRel(f) && !autoAllowed(f, ctx))) return true;
+  if (tracked.status === 0 && tracked.stdout.split("\0").some((f) => f && isProtectedRel(f, ctx.cfg) && !autoAllowed(f, ctx))) return true;
   const state = spawnSync("find", [abs, "-name", "node_modules", "-prune", "-o", "(", "-type", "d", "-path", "*/.pmaster/state", ")", "-print", "-quit",
     // A run's result.json sits at exactly .pmaster/evidence/<feature>/<run>/ (evidence.mjs newRunDir); deeper ones are
     // screenshots or API calls in a drive folder.
@@ -194,7 +228,7 @@ export function holdsProtected(word, ctx) {
 function dirtyProtected(ctx) {
   const r = spawnSync("git", ["status", "--porcelain", "-z"], { cwd: ctx.root, encoding: "utf8" });
   if (r.status !== 0) return [];
-  return r.stdout.split("\0").filter(Boolean).map((l) => l.slice(3)).filter((f) => isProtectedRel(f));
+  return r.stdout.split("\0").filter(Boolean).map((l) => l.slice(3)).filter((f) => isProtectedRel(f, ctx.cfg));
 }
 
 // Config is read from the project root given in ctx, never from another repository.

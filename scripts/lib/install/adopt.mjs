@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { indexBlocker, indexText } from "../docs-index.mjs";
-import { codeownersText, PROTECTED } from "../guard.mjs";
+import { codeownersText, isProtectedRel } from "../guard.mjs";
 import { excludeHint, untrackedPaths } from "../land.mjs";
 import { backendGradleVersions } from "../gradle-versions.mjs";
 import { isTestFile } from "../verify/test-count.mjs";
@@ -134,7 +134,7 @@ export function analyze(target) {
     else notes.push("frontend/package.json has no check or test script: add a frontend check to checks by hand.");
   }
   if (checks.length) a.checks = checks;
-  else notes.push("no test command found: verify would run only the root checks. Add checks by hand.");
+  else if (!has(target, "package.json")) notes.push("no test command found: verify would run only the root checks. Add checks by hand."); // a root app gets its own note (adoptPlan)
   return { answers: a, notes };
 }
 
@@ -182,7 +182,7 @@ export function differences(target, a, src = PMASTER) {
   if (dup) out.push(L(lang, `\`CLAUDE.md\`의 ${dup}줄이 \`AGENTS.md\`와 같다(연결 뒤 \`@AGENTS.md\`로 두 번 읽힘).`, `${dup} lines of \`CLAUDE.md\` repeat \`AGENTS.md\` (read twice once \`@AGENTS.md\` is added).`));
   const uncounted = files.filter((f) => /\.(spec|test)\.[cm]?[jt]sx?$/.test(f) && !isTestFile(f));
   if (uncounted.length) out.push(L(lang, `테스트 수 비교에 들어가지 않는 테스트 파일 ${uncounted.length}개(예: \`${uncounted[0]}\`).`, `${uncounted.length} test files are outside the test-count comparison (e.g. \`${uncounted[0]}\`).`));
-  const prot = files.filter((f) => PROTECTED.some((re) => re.test(f)));
+  const prot = files.filter((f) => isProtectedRel(f, { adopted: true }));
   if (prot.length) out.push(L(lang, `보호 경로가 되는 기존 파일 ${prot.length}개(agent가 고치지 못함): ${prot.map((f) => `\`${f}\``).join(", ")}.`, `${prot.length} existing files become protected paths (the agent cannot edit them): ${prot.map((f) => `\`${f}\``).join(", ")}.`));
   if (!has(target, ".editorconfig")) out.push(L(lang, "`.editorconfig`가 없다(pmaster에는 있음).", "No `.editorconfig` (pmaster has one)."));
   else if (read(target, ".editorconfig") !== read(src, ".editorconfig")) out.push(L(lang, "`.editorconfig`가 pmaster와 다르다.", "`.editorconfig` differs from pmaster's."));
@@ -201,7 +201,7 @@ export function differences(target, a, src = PMASTER) {
   const hooksDir = path.join(target, ".git", "hooks");
   const hooks = existsSync(hooksDir) ? readdirSync(hooksDir).filter((f) => !f.endsWith(".sample")) : [];
   if (hooks.length) out.push(L(lang, `\`.git/hooks\`의 기존 hook(${sortStr(hooks).join(", ")})은 \`core.hooksPath\`를 켜면 돌지 않는다.`, `Existing hooks in \`.git/hooks\` (${sortStr(hooks).join(", ")}) stop running once \`core.hooksPath\` is set.`));
-  if (a.frontend !== "none" && !has(target, "frontend/package.json")) out.push(L(lang, "`pmaster.yml`은 프론트가 `frontend/`에 있다고 본다. 위치가 다르면 고쳐야 한다.", "`pmaster.yml` assumes the frontend is in `frontend/`; adjust it."));
+  if (a.frontend !== "none" && !has(target, "frontend/package.json") && !has(target, "package.json")) out.push(L(lang, "`pmaster.yml`은 프론트가 `frontend/`에 있다고 본다. 위치가 다르면 고쳐야 한다.", "`pmaster.yml` assumes the frontend is in `frontend/`; adjust it."));
   out.push(L(lang, "기존 코드에서 만든 레퍼런스와 pmaster 레퍼런스의 차이: 레퍼런스를 쓸 때 더한다.", "Differences between the reference made from the existing code and pmaster's: added when the reference is written."));
   return out;
 }
@@ -221,13 +221,22 @@ export function adoptPlan(a, target, src = PMASTER) {
     files.set(f, { data: readFileSync(path.join(src, f)), mode });
   }
   files.set("package.json", text(rootPackage(read(src, "package.json"))));
+  // adopt-root-package: the app's own root package.json (and lock) stay as they are; pmaster's checks need no package.
+  const appPackage = has(target, "package.json");
+  if (appPackage) {
+    files.delete("package.json");
+    files.delete("package-lock.json");
+    if (!a.checks?.length) notes.push("the root package.json is the app's: adopt does not read its test commands. Write them in checks of the answers (see --print-answers), or verify runs only pmaster's own checks.");
+    if (!has(target, "package-lock.json")) notes.push("the root package.json has no package-lock.json: .github/workflows/pmaster.yml runs npm ci, which fails without it. Commit a package-lock.json or change that step.");
+    notes.push("the root package.json is the app's, so it has no check:docs or docs:index script: run node scripts/check-docs.mjs and node scripts/lib/docs-index.mjs. Its scripts are not protected paths; a change to them is seen only in review.");
+  }
   files.set("SKILLS.md", text(skillsTable(read(src, "SKILLS.md"), skills)));
   files.set("product/README.md", text(read(src, "product/README.md").split("\n").filter((l) => !l.includes("examples/")).join("\n")));
   files.set("workflow.config.json", text(workflowConfig(a)));
   files.set("pmx-init.answers.json", text(json(a)));
   files.set(".nvmrc", { data: readFileSync(path.join(has(target, "frontend/.nvmrc") ? target : src, has(target, "frontend/.nvmrc") ? "frontend/.nvmrc" : ".nvmrc")), mode: 0o644 });
   const ownerDirs = (d) => has(target, d);
-  files.set(".github/CODEOWNERS", text(codeownersText(a.githubOwner, ownerDirs)));
+  files.set(".github/CODEOWNERS", text(codeownersText(a.githubOwner, ownerDirs, { adopted: true })));
 
   let java = "25";
   if (a.backend !== "none") {
@@ -241,6 +250,8 @@ export function adoptPlan(a, target, src = PMASTER) {
     if (!from.test(ci)) throw new Error(`pmaster ci.yml no longer matches ${from}; update adopt.mjs`);
     ci = ci.replace(from, to);
   }
+  // An app at the top (no frontend/package.json): the root npm ci installs it; there is no frontend/ to install.
+  if (appPackage && !has(target, "frontend/package.json")) ci = ci.split("\n").filter((l) => !/^\s*\(cd frontend && npm ci\)\s*$/.test(l)).join("\n");
   files.set(".github/workflows/pmaster.yml", text(ci));
 
   const vars = {
@@ -297,6 +308,7 @@ export function adoptPlan(a, target, src = PMASTER) {
     for (const f of ign.stdout.split("\0").filter(Boolean)) refuse.push(`${f} is ignored by the project's ignore rules (git check-ignore -v ${f}); it could not be committed. Change the rule first.`);
   }
   // fewer-interventions F6: scripts/land refuses untracked files, and the guard keeps the agent out of .git/info/.
+  if (appPackage) skip.push(...["package.json", "package-lock.json"].filter((f) => has(target, f)));
   const untracked = untrackedPaths(target);
   return { create, append, skip: sortStr(skip), refuse: sortStr(refuse), notes, differences: vars.differences, untracked, target };
 }
@@ -349,7 +361,7 @@ export function nextText(target, a, branch) {
     "Next:",
     "  1. Review: git diff --cached --stat, then commit after approval: git commit -m \"chore: pmx-adopt\"",
     "  2. A person turns on the hooks (the guard blocks the agent from it): ! git config core.hooksPath .githooks",
-    `  3. npm ci${a.frontend !== "none" ? " && (cd frontend && npm ci)" : ""} && scripts/verify --all`,
+    `  3. npm ci${a.frontend !== "none" && has(target, "frontend/package.json") ? " && (cd frontend && npm ci)" : ""} && scripts/verify --all`,
     "  4. Branch protection is not changed by adopt. To turn it on, a person runs:",
     ...printable({ steps: protection }).split("\n").map((l) => `     ${l}`),
     `Undo: ${undoText(branch)}`,

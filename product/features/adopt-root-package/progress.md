@@ -1,0 +1,41 @@
+- 2026-12-16 시작: 사용자 요청(saju-proof 연결 미리 보기 거부). 결정: 루트 합치기, scripts 이름만 보호 — 사용자 선택
+- 2026-12-16 reviewers: 리뷰마다 요약을 보고 사용자가 지정 (by 사용자)
+- 2026-12-16 review: plan 3 reviewers, 17 findings (13 반영·해소, 2 사람 결정, 2 버림·기존)
+- 2026-12-16 approved: intent and acceptance (6 items) by 사용자
+- 2026-12-16 approval: intent and acceptance
+- 2026-12-16 decision: 검사 직접 실행은 연결한 앱에서만 — 사용자
+- 2026-12-16 05:16 same-failure: check root-test-scripts: ✔ a change that keeps or adds assertions passes (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 05:16 same-failure: acceptance adopt-root-package/config-no-ajv:  ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 05:16 same-failure: acceptance adopt-root-package/adopt-keeps-root-package:  ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 05:16 same-failure: acceptance adopt-root-package/verify-root-checks-direct:  ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 05:16 same-failure: acceptance adopt-root-package/adopted-scripts-unprotected:  ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 05:16 same-failure: acceptance adopt-root-package/adopted-codeowners:  ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 05:16 same-failure: acceptance adopt-root-package/root-app-ci:  ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 05:16 same-failure: acceptance review-unify/range-size: ✖ range-size: the range comes from the command, progress.md or config, and the size picks the count inside it (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 note: 대기 중 다른 작업이 이 폴더를 main으로 바꿔 커밋 2개가 로컬 main에 올라감 → 기능 브랜치로 옮기고 로컬 main 복구, origin/main 위로 rebase, 작업 번호 T-012가 겹쳐 T-020으로
+- 2026-12-16 fix: red 검사 실패(기준이 테스트보다 한 커밋 먼저 들어감, '# pass' 검사가 0개를 못 잡음) → 기준과 실패 테스트를 한 커밋으로, verify는 이름 붙은 테스트의 ok를 확인. 구현 없이 6개 모두 실패, 구현과 함께 6개 모두 통과 확인
+- 2026-12-16 06:36 same-failure: check root-test-scripts: SyntaxError: Unexpected token '<<' ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance adopt-root-package/adopt-keeps-root-package:  ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance adopt-root-package/adopted-scripts-unprotected:  ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance adopt-root-package/adopted-codeowners:  ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance adopt-root-package/root-app-ci:  ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance auto-guard/leader-writes-worktree: SyntaxError: Unexpected token '<<' ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance auto-guard/grant-revoked: SyntaxError: Unexpected token '<<' ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance auto-guard/still-blocked: SyntaxError: Unexpected token '<<' ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance auto-guard/runner-no-login: SyntaxError: Unexpected token '<<' ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance auto-guard/report-blocks: SyntaxError: Unexpected token '<<' ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance auto-guard/depends-why: SyntaxError: Unexpected token '<<' ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance records-cleanup/evidence-pruned: SyntaxError: Unexpected token '<<' ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance records-cleanup/same-failure-from-evidence: SyntaxError: Unexpected token '<<' ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance records-cleanup/concurrent-verify: SyntaxError: Unexpected token '<<' ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance records-cleanup/docs-read-transcript: SyntaxError: Unexpected token '<<' ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance records-cleanup/mistakes-90-days: SyntaxError: Unexpected token '<<' ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance records-cleanup/old-state-ignored: SyntaxError: Unexpected token '<<' ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance records-cleanup/evidence-guarded: SyntaxError: Unexpected token '<<' ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance records-cleanup/documents-guide: SyntaxError: Unexpected token '<<' ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:36 same-failure: acceptance review-unify/auto-range: ✖ auto-range: the approved range reaches the run, the runner's count is the gate's reviewer number, final check and decide use personas (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 reviewers: code 3-4 (by 사용자)
+- 2026-12-16 review: code 3 reviewers, 15 findings (13 fixed, 1 rejected by 사용자 결정, 1 next task)
+- 2026-12-16 note: pmx-adopt 테스트의 'scripts/check-compose.sh가 보호 목록에 나온다' 단언을 반대로 바꿈 — 연결한 앱의 앱 스크립트를 잠그지 않는다는 사용자 결정(2026-12-16)
+- 2026-12-16 06:59 same-failure: check root-test-scripts: ✔ a change that keeps or adds assertions passes (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 self-correct: due 항목 확인 — (1) red 'already passed'가 T-008·T-009·T-020에서 반복: 로컬 main이 origin/main보다 뒤처질 때 verify가 낡은 main을 기준으로 삼음 → 예방 검사(verify가 기준 브랜치가 origin보다 뒤면 알리거나 origin을 씀)를 별도 작업으로 제안, 보호 경로라 사람 승인 필요; (2) adopt-root-package 항목의 T-012·T-020은 같은 작업의 번호 변경이라 반복 아님; (3) root-test-scripts 반복은 T-011(PMX_AUTO 변수)에서 다룸

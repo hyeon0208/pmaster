@@ -59,6 +59,10 @@ jobs:
           (cd examples/example-domain/frontend && npm ci) # pmx-init: pmaster-only
           (cd templates/frontend/nextjs && npm ci) # pmx-init: pmaster-only
 
+      # An install script (postinstall, prepare) runs before verify; it must not change the checks verify runs.
+      - name: Install left the checks unchanged
+        run: git diff --exit-code -- scripts .githooks .github .claude workflow.config.json workflow.schema.json
+
       - name: Check private paths # pmx-init: pmaster-only
         run: node scripts/check-private.mjs
 

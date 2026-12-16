@@ -108,7 +108,9 @@ export function audit({ top, rootRel = "", mergeBase }) {
     if (!TEST_FILE.test(r)) continue;
     for (const l of readFileSync(path.join(top, p), "utf8").split("\n")) if (isEmptyCheck(l)) findings.push({ file: r, kind: "empty-check", detail: l.trim() });
   }
-  const protectedChanged = [...changed].filter(isProtectedRel).sort();
+  let cfg = {};
+  try { cfg = JSON.parse(readFileSync(path.join(top, rootRel, "workflow.config.json"), "utf8")); } catch {}
+  const protectedChanged = [...changed].filter((f) => isProtectedRel(f, cfg)).sort();
   // An exact revert of a commit on the base removes that commit's assertions on purpose (see verify/git.mjs).
   const revertOf = findings.some((f) => f.kind === "removed-assertions") && revertExceptionAllowed() ? exactRevertOf(top, mergeBase) : null;
   if (revertOf) return { findings: findings.filter((f) => f.kind !== "removed-assertions"), protectedChanged, revertOf, status: findings.some((f) => f.kind !== "removed-assertions") ? "fail" : "pass" };

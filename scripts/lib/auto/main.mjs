@@ -708,7 +708,8 @@ class Runner {
       this.log({ task: task.id, event: "step", step: task.step });
       this.save();
       const changed = git(wt, "diff", "--name-only", `origin/main...${head}`).out.split("\n").filter(Boolean);
-      const safety = safetyFiles(changed, isProtectedRel);
+      const wtCfg = readCfg(wt);
+      const safety = safetyFiles(changed, (f) => isProtectedRel(f, wtCfg));
       // The count inside the approved range, by the size of the whole change against main (review-unify).
       const lines = git(wt, "diff", "--numstat", `origin/main...${head}`).out.split("\n").filter(Boolean).reduce((n, row) => n + (Number(row.split("\t")[0]) || 0) + (Number(row.split("\t")[1]) || 0), 0);
       const need = reviewNeed({ range: run.reviewers, changed, lines, prev: task.need });

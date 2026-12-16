@@ -151,7 +151,7 @@ test("--yes: only AGENTS.md, CLAUDE.md and .gitignore change, by added lines; th
     assert.equal(readFileSync(path.join(dir, ".nvmrc"), "utf8"), "22\n");
     const plan = readFileSync(path.join(dir, "PLAN.md"), "utf8");
     assert.match(plan, /## Local run\n[\s\S]*docker compose up -d --build/);
-    assert.match(plan, /`scripts\/check-compose\.sh`/, "existing scripts that become protected are listed");
+    assert.doesNotMatch(plan, /`scripts\/check-compose\.sh`/, "an app script in scripts/ does not become protected (adopt-root-package)");
     assert.match(plan, /`frontend\/e2e\/buy\.spec\.ts`/);
     assert.match(readFileSync(path.join(dir, "TASKS.md"), "utf8"), /## In Progress\n\n## Completed/);
     const agents = readFileSync(path.join(dir, "AGENTS.md"), "utf8");
@@ -340,6 +340,134 @@ test("the preview lists untracked paths and the one-time exclude command", () =>
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /Untracked[^\n]*\n\s+\? graphify-out\//);
     assert.ok(r.stdout.includes("! printf '%s\\n' '/graphify-out/' >> '.git/info/exclude'"), r.stdout);
+  } finally {
+    clean(dir);
+  }
+});
+
+// adopt-root-package: an app with its own root package.json (Next.js at the top, app scripts in scripts/).
+const ROOT_APP = {
+  "package.json": `${JSON.stringify({ name: "root-app", type: "module", scripts: { dev: "next dev", test: "node --test" }, dependencies: { next: "16.0.0" } }, null, 4)}\n`,
+  "package-lock.json": `${JSON.stringify({ name: "root-app", lockfileVersion: 3, requires: true, packages: { "": { name: "root-app" } } }, null, 2)}\n`,
+  "app/page.tsx": "export default function Page() { return null }\n",
+  "scripts/schema.sql": "create table t (id int);\n",
+  "scripts/foo-real.ts": "console.log('real')\n",
+  ".gitignore": "node_modules/\n",
+  "README.md": "# 루트 앱\n",
+};
+function rootApp() {
+  const dir = path.join(mkdtempSync(path.join(tmpdir(), "pmx-adopt-root-")), "root-app");
+  for (const [f, t] of Object.entries(ROOT_APP)) {
+    mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    writeFileSync(path.join(dir, f), t);
+  }
+  git(dir, "init", "-q", "-b", "main");
+  git(dir, "remote", "add", "origin", "https://github.com/someone/root-app.git");
+  git(dir, "add", "-A");
+  git(dir, "commit", "-q", "-m", "base");
+  return dir;
+}
+function answersFile(dir, extra) {
+  const f = path.join(path.dirname(dir), "answers.json");
+  writeFileSync(f, JSON.stringify({ ...analyze(dir).answers, ...extra }));
+  return f;
+}
+const APP_CHECK = { name: "app-test", cwd: ".", command: "npm test", paths: ["app/", "lib/"], needs: ["npm"] };
+
+test("adopt-keeps-root-package: the app's package.json and lock stay byte for byte and are listed as skipped", () => {
+  const dir = rootApp();
+  try {
+    const before = Object.fromEntries(["package.json", "package-lock.json"].map((f) => [f, readFileSync(path.join(dir, f))]));
+    const pre = adopt(dir);
+    assert.equal(pre.status, 0, pre.stdout + pre.stderr);
+    assert.doesNotMatch(pre.stdout, /Refused/);
+    assert.match(pre.stdout, /= package\.json/);
+    assert.match(pre.stdout, /= package-lock\.json/);
+    const r = adopt(dir, "--yes");
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    for (const [f, data] of Object.entries(before)) assert.ok(readFileSync(path.join(dir, f)).equals(data), f);
+    const staged = out(dir, "diff", "--cached", "--name-only").split("\n");
+    assert.ok(!staged.includes("package.json") && !staged.includes("package-lock.json"));
+  } finally {
+    clean(dir);
+  }
+  const shop = project();
+  try {
+    assert.equal(adopt(shop, "--yes").status, 0);
+    assert.equal(JSON.parse(readFileSync(path.join(shop, "package.json"), "utf8")).name, "pmaster-scripts", "without a root package.json pmaster's own is still made");
+  } finally {
+    clean(shop);
+  }
+});
+
+test("adopted-codeowners: adopted mark in the config, CODEOWNERS per pmaster script, app scripts not counted as protected", async () => {
+  const dir = rootApp();
+  try {
+    const r = adopt(dir, "--yes", "--answers", answersFile(dir, { checks: [APP_CHECK] }));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const cfg = JSON.parse(readFileSync(path.join(dir, "workflow.config.json"), "utf8"));
+    assert.equal(cfg.adopted, true);
+    const cc = spawnSync(process.execPath, [path.join(repo, "scripts/check-config.mjs"), path.join(dir, "workflow.config.json")], { encoding: "utf8" });
+    assert.equal(cc.status, 0, cc.stderr);
+    const owners = readFileSync(path.join(dir, ".github/CODEOWNERS"), "utf8").split("\n");
+    assert.ok(!owners.some((l) => l.startsWith("/scripts/ ")), "no whole-folder line");
+    assert.ok(owners.some((l) => l.startsWith("/scripts/lib/ ")));
+    assert.ok(owners.some((l) => l.startsWith("/scripts/verify ")));
+    assert.ok(!owners.some((l) => l.includes("foo-real") || l.includes("schema.sql")));
+    assert.doesNotMatch(readFileSync(path.join(dir, "PLAN.md"), "utf8"), /scripts\/foo-real\.ts|scripts\/schema\.sql/);
+    const { PMASTER_SCRIPTS } = await import("../lib/guard.mjs");
+    const written = out(dir, "diff", "--cached", "--name-only").split("\n").filter((f) => /^scripts\/[^/]+$/.test(f)).map((f) => f.slice(8));
+    assert.ok(written.length > 0);
+    for (const s of written) assert.ok(PMASTER_SCRIPTS.includes(s), `adopt writes scripts/${s}, which the guard does not protect in an adopted project`);
+  } finally {
+    clean(dir);
+  }
+});
+
+test("root-app-ci: a Next.js app at the top gets no cd frontend in pmaster.yml or the next steps; no checks is pointed out", () => {
+  const dir = rootApp();
+  try {
+    const pre = adopt(dir, "--answers", answersFile(dir, { frontend: "nextjs" }));
+    assert.equal(pre.status, 0, pre.stdout + pre.stderr);
+    assert.match(pre.stdout, /! .*root package\.json.*checks/);
+    const r = adopt(dir, "--yes", "--answers", answersFile(dir, { frontend: "nextjs", checks: [APP_CHECK] }));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const ci = readFileSync(path.join(dir, ".github/workflows/pmaster.yml"), "utf8");
+    assert.doesNotMatch(ci, /cd frontend/);
+    assert.match(ci, /^\s*npm ci\s*$/m);
+    assert.doesNotMatch(r.stdout, /cd frontend/);
+  } finally {
+    clean(dir);
+  }
+});
+
+test("a root app: install scripts cannot change the checks in CI, a missing lock and the npm script names are pointed out once", () => {
+  const dir = rootApp();
+  try {
+    git(dir, "rm", "-q", "package-lock.json");
+    git(dir, "commit", "-q", "-m", "no lock");
+    const pre = adopt(dir);
+    assert.equal(pre.status, 0, pre.stdout + pre.stderr);
+    assert.match(pre.stdout, /no package-lock\.json/);
+    assert.match(pre.stdout, /node scripts\/check-docs\.mjs/);
+    assert.doesNotMatch(pre.stdout, /no test command found/, "the root app gets one note about checks, not two");
+    const r = adopt(dir, "--yes", "--answers", answersFile(dir, { checks: [APP_CHECK] }));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(readFileSync(path.join(dir, ".github/workflows/pmaster.yml"), "utf8"), /git diff --exit-code -- scripts \.githooks \.github \.claude/);
+  } finally {
+    clean(dir);
+  }
+});
+
+test("a frontend outside frontend/ without a root package.json keeps its CI install line and the note", () => {
+  const dir = project();
+  try {
+    git(dir, "mv", "frontend", "web");
+    git(dir, "commit", "-q", "-m", "move");
+    const r = adopt(dir, "--yes", "--answers", answersFile(dir, { frontend: "react-vite" }));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(readFileSync(path.join(dir, ".github/workflows/pmaster.yml"), "utf8"), /cd frontend && npm ci/);
+    assert.match(readFileSync(path.join(dir, "PLAN.md"), "utf8"), /`pmaster\.yml` assumes the frontend is in `frontend\/`|`pmaster\.yml`은 프론트가/);
   } finally {
     clean(dir);
   }

@@ -45,3 +45,12 @@ test("lines for folders a project does not have are left out", () => {
   assert.doesNotMatch(text, /architecture/);
   assert.doesNotMatch(text, /hyeon0208/);
 });
+
+test("adopted-codeowners: per-file lines for pmaster's scripts when adopted, the guard's list and CODEOWNERS agree", async () => {
+  const { PMASTER_SCRIPTS } = await import("../lib/guard.mjs");
+  const text = codeownersText("someone", () => true, { adopted: true }).split("\n");
+  assert.ok(!text.includes("/scripts/ @someone"));
+  assert.ok(text.includes("/scripts/lib/ @someone"));
+  for (const s of PMASTER_SCRIPTS) assert.ok(text.includes(`/scripts/${s} @someone`), s);
+  assert.ok(codeownersText("someone").split("\n").includes("/scripts/ @someone"), "pmaster and new projects keep the folder line");
+});
