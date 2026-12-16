@@ -64,3 +64,4 @@
 - 2026-12-16 self-correct: nothing due (repeated red items come from the stale local main, the auto-range failure from today's   escape break in protected-ask.mjs; no new check)
 - 2026-12-16 note: rebase onto origin/main; main used T-020 for adopt-root-package, so the person's real-session check is now T-023
 - 2026-12-16 verify after rebase: new-project test failed (protected-approval topic copied to new projects without its INDEX line); added it to PMASTER_ONLY in install.mjs → VERIFIED (base origin/main, 46 items, tests 543->552, evidence .pmaster/evidence/_run/20261216-100616-767-4072)
+- 2026-12-16 judge: VERIFIED (content:9abb98e59f9d)
