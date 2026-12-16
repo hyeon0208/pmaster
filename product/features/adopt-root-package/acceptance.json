@@ -1,0 +1,63 @@
+{
+  "feature": "adopt-root-package",
+  "items": [
+    {
+      "id": "config-no-ajv",
+      "description": "check-config는 바깥 패키지 없이 workflow.config.json을 검사한다: 바른 설정은 통과, 모르는 키·틀린 type·enum 밖 값·pattern 불일치·minimum 미만·required 누락은 경로와 함께 실패, 검사기가 모르는 스키마 키워드는 실패. scripts/ 안 어떤 파일도 ajv를 import하지 않고 루트 package.json에 ajv가 없다",
+      "steps": [
+        "node_modules 없이 node scripts/check-config.mjs <설정>",
+        "틀린 설정 종류별로 실행",
+        "모르는 키워드를 넣은 스키마로 검사기 호출"
+      ],
+      "verify": "sh -c 'node --test --test-reporter=tap --test-name-pattern \"^config-no-ajv:\" scripts/test/check-config.test.mjs | grep -qE \"^ok [0-9]+ - config-no-ajv:[^#]*$\"'"
+    },
+    {
+      "id": "adopt-keeps-root-package",
+      "description": "루트 package.json·package-lock.json·scripts/schema.sql·scripts/foo-real.ts가 있는 프로젝트는 미리 보기에서 거부되지 않고, --yes 뒤 package.json과 package-lock.json이 한 글자도 바뀌지 않으며 건너뜀으로 표시된다. 루트 package.json이 없는 프로젝트는 지금처럼 pmaster package.json을 만든다",
+      "steps": [
+        "루트 앱 프로젝트를 미리 보기",
+        "--yes",
+        "두 파일 바이트 비교, 미리 보기의 Skip 목록 확인",
+        "기존 시험 프로젝트는 package.json 생성"
+      ],
+      "verify": "sh -c 'node --test --test-reporter=tap --test-name-pattern \"^adopt-keeps-root-package:\" scripts/test/pmx-adopt.test.mjs | grep -qE \"^ok [0-9]+ - adopt-keeps-root-package:[^#]*$\"'"
+    },
+    {
+      "id": "verify-root-checks-direct",
+      "description": "연결한 앱(workflow.config.json에 adopted: true)에서 verify는 루트 package.json에 check:config·check:docs가 없거나 다른 명령이어도 root-check-config·root-check-docs를 보호된 node scripts/check-*.mjs로 돌린다",
+      "steps": [
+        "adopted 설정과 함께 scripts에 check:docs가 'true'인 package.json과 아예 없는 package.json으로 selectChecks",
+        "두 검사가 node scripts/check-config.mjs·check-docs.mjs 명령으로 선택됨"
+      ],
+      "verify": "sh -c 'node --test --test-reporter=tap --test-name-pattern \"^verify-root-checks-direct:\" scripts/test/verify.test.mjs | grep -qE \"^ok [0-9]+ - verify-root-checks-direct:[^#]*$\"'"
+    },
+    {
+      "id": "adopted-scripts-unprotected",
+      "description": "workflow.config.json에 adopted: true가 있으면 guard는 scripts/schema.sql·scripts/foo-real.ts 쓰기를 막지 않고 scripts/verify·scripts/lib/x.mjs는 막는다. 표시가 없거나 설정을 못 읽으면 scripts/foo-real.ts도 막는다. 내보내는 pmaster scripts/ 맨 위 파일은 모두 이름 목록에 있고 목록의 이름은 모두 실제 파일이다",
+      "steps": [
+        "adopted 표시가 있는 루트와 없는 루트에서 guard hook에 Write 입력",
+        "git ls-files와 이름 목록 비교"
+      ],
+      "verify": "sh -c 'node --test --test-reporter=tap --test-name-pattern \"^adopted-scripts-unprotected:\" scripts/test/guard.test.mjs | grep -qE \"^ok [0-9]+ - adopted-scripts-unprotected:[^#]*$\"'"
+    },
+    {
+      "id": "adopted-codeowners",
+      "description": "adopt가 만든 workflow.config.json에 adopted: true가 있고 check-config를 통과한다. CODEOWNERS는 /scripts/ 줄 없이 /scripts/lib/와 pmaster 스크립트 파일별 줄을 갖고, 미리 보기의 '보호 경로가 되는 기존 파일'에 앱 scripts/ 파일이 없다",
+      "steps": [
+        "앱 scripts/ 파일이 있는 프로젝트를 --yes",
+        "workflow.config.json, .github/CODEOWNERS, PLAN.md 차이 목록 확인"
+      ],
+      "verify": "sh -c 'test \"$(node --test --test-reporter=tap --test-name-pattern \"^adopted-codeowners:\" scripts/test/codeowners.test.mjs scripts/test/pmx-adopt.test.mjs | grep -cE \"^ok [0-9]+ - adopted-codeowners:[^#]*$\")\" -eq 2'"
+    },
+    {
+      "id": "root-app-ci",
+      "description": "frontend가 nextjs인데 frontend/package.json이 없는(앱이 맨 위) 프로젝트는 pmaster.yml과 다음 단계 안내에 cd frontend가 없고 루트 npm ci는 있다. checks가 없으면 미리 보기의 확인할 것에 앱 테스트를 checks에 적으라는 안내가 있다",
+      "steps": [
+        "루트 Next.js 프로젝트를 frontend: nextjs answers로 --yes",
+        "pmaster.yml과 출력 확인",
+        "checks 없는 answers로 미리 보기"
+      ],
+      "verify": "sh -c 'node --test --test-reporter=tap --test-name-pattern \"^root-app-ci:\" scripts/test/pmx-adopt.test.mjs | grep -qE \"^ok [0-9]+ - root-app-ci:[^#]*$\"'"
+    }
+  ]
+}

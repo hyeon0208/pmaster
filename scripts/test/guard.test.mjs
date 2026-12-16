@@ -383,3 +383,19 @@ test("git apply, git am and patch are checked by the files the patch writes", ()
   assert.match(blocked(`git apply ${p("missing.patch")}`), /cannot read the patch/);
   assert.match(blocked("git diff | git apply"), /pipe/);
 });
+
+test("adopted-scripts-unprotected: an adopted project's own scripts are writable, pmaster's are not; elsewhere all of scripts/ stays guarded", async () => {
+  const { PMASTER_SCRIPTS } = await import("../lib/guard.mjs");
+  const adopted = { ...AGENT_GIT, adopted: true };
+  const w = (cfg, rel) => decide({ tool_name: "Write", tool_input: { file_path: path.join(root, rel) } }, ctx(cfg));
+  assert.equal(w(adopted, "scripts/schema.sql"), null);
+  assert.equal(w(adopted, "scripts/foo-real.ts"), null);
+  assert.ok(w(adopted, "scripts/verify"));
+  assert.ok(w(adopted, "scripts/check-config.mjs"));
+  assert.ok(w(adopted, "scripts/lib/x.mjs"));
+  assert.ok(w(AGENT_GIT, "scripts/foo-real.ts"), "not adopted: all of scripts/ stays guarded");
+  assert.ok(w(undefined, "scripts/foo-real.ts"), "no config: guarded");
+  const repo = path.join(import.meta.dirname, "..", "..");
+  const top = spawnSync("git", ["ls-files", "scripts"], { cwd: repo, encoding: "utf8" }).stdout.split("\n").filter((f) => /^scripts\/[^/]+$/.test(f)).map((f) => f.slice(8));
+  assert.deepEqual([...PMASTER_SCRIPTS].sort(), [...top].sort(), "the name list is exactly pmaster's top-level scripts");
+});

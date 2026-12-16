@@ -124,3 +124,23 @@ test("a mode that does not match its values is a note, not a failure", () => {
   const push = check({ git: { mode: "custom", mergeInto: "main", needPR: false, autoCommit: false, autoPush: true } });
   assert.match(push.stdout, /autoPush has no effect while git\.autoCommit is false/);
 });
+
+test("config-no-ajv: no outside package; the built-in checker keeps pass and fail, and refuses keywords it does not know", async () => {
+  const { validate } = await import("../lib/json-schema.mjs");
+  const repo = new URL("../..", import.meta.url).pathname;
+  const pkg = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"));
+  assert.ok(!pkg.dependencies?.ajv && !pkg.devDependencies?.ajv, "no ajv in package.json");
+  const grep = spawnSync("git", ["grep", "-l", "-E", "from \"ajv|require\\(\"ajv", "--", "scripts/"], { cwd: repo, encoding: "utf8" });
+  assert.equal(grep.stdout.trim(), "", "nothing in scripts/ imports ajv");
+  assert.equal(check({ maxIterations: 3, docsLanguage: "ko" }).status, 0);
+  for (const [bad, where] of [[{ unknownKey: 1 }, /unknownKey/], [{ maxIterations: "3" }, /maxIterations/], [{ docsLanguage: "fr" }, /docsLanguage/], [{ maxIterations: 0 }, /maxIterations/],
+    [{ checks: [{ name: "Bad Name", cwd: ".", command: "x", paths: ["a/"] }] }, /checks/], [{ checks: [{ name: "a", cwd: ".", paths: ["a/"] }] }, /command/]]) {
+    const r = check(bad);
+    assert.equal(r.status, 1, JSON.stringify(bad));
+    assert.match(r.stderr, where);
+  }
+  const s = { type: "object", properties: { a: { type: "integer", minimum: 1 } }, additionalProperties: false };
+  assert.throws(() => validate({ type: "object", unevaluatedProperties: false }, {}), /unevaluatedProperties/);
+  assert.deepEqual(validate(s, { a: 2 }), []);
+  assert.ok(validate(s, { a: 0 }).length);
+});

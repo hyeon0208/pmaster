@@ -278,3 +278,19 @@ test("a change to the root build.gradle.kts selects the reference-versions check
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("verify-root-checks-direct: in an adopted project config and docs checks run the protected scripts whatever the root package.json says", async () => {
+  const { selectChecks } = await import("../lib/verify/checks.mjs");
+  for (const scripts of [{ "check:docs": "true", "check:config": "true" }, undefined]) {
+    const dir = mkdtempSync(path.join(tmpdir(), "pmx-direct-"));
+    try {
+      write(dir, "package.json", JSON.stringify({ name: "app", ...(scripts ? { scripts } : {}) }));
+      const checks = selectChecks({ root: dir, changed: ["docs/a.md"], all: false, mergeBase: "x", head: "x", config: { adopted: true } });
+      const by = Object.fromEntries(checks.map((c) => [c.name, c.cmd]));
+      assert.match(by["root-check-config"] ?? "", /^node .*scripts\/check-config\.mjs/, JSON.stringify(scripts));
+      assert.match(by["root-check-docs"] ?? "", /^node .*scripts\/check-docs\.mjs/, JSON.stringify(scripts));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
