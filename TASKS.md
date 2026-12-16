@@ -35,10 +35,9 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
-- [ ] T-024 [refactor] 보호 경로 표 하나로 합치기(코드 검토 대안, T-009): guard의 보호 목록과 protected-ask의 NEVER_ASK·CORE(⚠)·realish를 항목마다 {ask, core} 속성을 가진 표 하나로 모으고, CODEOWNERS 일치 검사가 ⚠ 누락도 잡게 한다 -> depends: T-009 -> feature: protected-approve -> verify: npm run test:scripts -> skill: pmx-run -> commit: refactor: one protected-path table for guard and prompt
-
 ## Completed
 
+- [x] T-024 [refactor] 보호 경로 표 하나로 합치기(코드 검토 대안, T-009): guard의 보호 목록과 protected-ask의 NEVER_ASK·CORE(⚠)·realish를 항목마다 {ask, core} 속성을 가진 표 하나로 모으고, CODEOWNERS 일치 검사가 ⚠ 누락도 잡게 한다 -> depends: T-009 -> feature: protected-approve -> verify: npm run test:scripts -> skill: pmx-run -> commit: refactor: one protected-path table for guard and prompt
 - [x] T-015 [scripts] /pmx-status·세션 요약·이어 하기 안내의 사람에게 보이는 글이 한국어로만 나옴(`/pmx-auto` hook과 같음): `workflow.config.json`의 `docsLanguage`(en·zh)에 맞춰 낱말을 고른다 -> feature: status-language -> files: scripts/lib/status.mjs, scripts/test/status-language.test.mjs, scripts/test/resume-and-list.test.mjs, docs/topics/status-and-resume.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: /pmx-status text in the docs language
 - [x] T-011 [scripts] 자율 작업 세션에서 테스트가 PMX_AUTO_* 변수를 물려받아 실패: stop-hook·auto-guard 테스트가 띄우는 프로세스 환경에서 PMX_AUTO_RUN·PMX_AUTO_ROLE을 지운다(리더 세션의 scripts/verify가 이 둘 때문에 NOT VERIFIED, mistakes m-mxnspcvh3pa m-mxo6tskilj8) -> files: scripts/test/stop-hook.test.mjs, scripts/test/auto-guard.test.mjs -> feature: auto-env-tests -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: tests ignore the autonomous session's PMX_AUTO variables
 - [x] T-014 [scripts] verify의 기본 base가 로컬 main: origin/main보다 뒤인 로컬 main(squash 머지 뒤 받지 않은 상태)과 견주면 main에 이미 들어간 기준이 새 항목으로 보여 red "이미 통과"로 NOT VERIFIED(T-008에서 8건, `--base origin/main`이면 VERIFIED, 자율 작업 실행기는 이미 origin/main을 씀). 로컬 base가 origin/<base>의 조상이면 origin 쪽을 쓴다 -> feature: verify-origin-base -> files: scripts/lib/verify/git.mjs, scripts/test/verify-base.test.mjs -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: verify compares with origin/<base> when the local base is behind

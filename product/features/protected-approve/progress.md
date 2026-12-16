@@ -75,3 +75,6 @@
 - 2026-12-17 decision: 표와 realish는 새 모듈 scripts/lib/protected-paths.mjs에 두고 guard.mjs가 옛 이름을 다시 내보낸다(guard→protected-ask 의존이라 guard에 두면 순환) — 불러오는 쪽을 바꾸지 않는 작은 변경 (by 자율 작업)
 - 2026-12-17 decision: .gitleaks.toml·.gitleaksignore도 ⚠로 — 넓히면 비밀 검사가 꺼지는 검사 설정(표의 주석 그대로), 막는 범위는 같음 (by 자율 작업)
 - 2026-12-17 note: 새 표와 옛 규칙을 추적 파일 전부와 경계 경로(.git, 증거, 다른 대소문자, ſ, adopted)로 비교 — protected·ask·⚠ 판정이 protected-paths.mjs 자신(⚠ 추가) 말고 같음(일회성 비교, /tmp 스크립트)
+- 2026-12-17 approved: refactor without new acceptance items (T-024) by 자율 작업
+- 2026-12-17 verify: VERIFIED (base origin/main, 73 items, tests 587->590, evidence .pmaster/evidence/protected-approve/20261216-195300-864-e23b)
+- 2026-12-17 self-correct: nothing new from T-024; the due items (red resume-and-list, auto-range) are T-009/T-020 failures already explained on 2026-12-16 (stale local main, fixed by PR #48)
