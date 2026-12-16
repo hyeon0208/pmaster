@@ -4,7 +4,7 @@ description: Read when you wonder why the same-failure STOP is counted from .pma
 # 0004 같은 실패 연속 횟수는 verify 증거에서 센다
 
 - 날짜: 2026-12-15
-- Status: proposed by 자율 작업 — 사람 확인 대기(TASKS.md T-012). 사람이 확인한 결정 2(실수 기록에서 셈)를 바꾼 안
+- Status: accepted — 사람 확인 2026-12-16(TASKS.md T-012, `product/features/records-cleanup/intent.md` 변경 이력). 자율 작업이 사람이 확인한 결정 2(실수 기록에서 셈)를 바꾼 안을 사람이 받아들임
 - 기능: `product/features/records-cleanup/` (intent 되돌리기 어려운 결정 2를 바꿈)
 
 ## 맥락
@@ -35,4 +35,4 @@ intent의 성공 기준 2(기존 테스트 그대로)와 3(동시 실행)을 실
 ## 결과
 
 - STOP 횟수는 기능(`--feature`, 없으면 `_run`)마다 따로 센다. 예전에는 폴더 하나에 한 벌이었다.
-- 사람이 증거를 지우면(guard를 거치지 않는 방법으로) 횟수도 처음부터 다시 센다.
+- ~~사람이 증거를 지우면(guard를 거치지 않는 방법으로) 횟수도 처음부터 다시 센다.~~ 2026-12-17(T-013, `product/features/records-cleanup-fixes/`, 자율 작업이 정함, 사람 검토 전): 실행마다 result.json에 서명별 횟수(`streak`)를 적고, 다음 실행은 max(남은 실행을 거슬러 센 값, 직전 실행의 `streak` + 1)로 센다. 앞선 실행 폴더가 지워져도 횟수가 줄지 않고, 직전 result.json의 값을 낮춰도 거슬러 센 값 아래로 내려가지 않는다. 근거는 그대로 증거다. 가장 최근 실행까지 지우면 남은 실행에서 다시 센다.
