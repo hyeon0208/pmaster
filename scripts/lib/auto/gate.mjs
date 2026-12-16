@@ -35,7 +35,7 @@ const itemsOf = (x) => (Array.isArray(x) ? x : x?.items ?? []);
 // At least one acceptance file of the task with at least one item (intent 3-2: criteria fixed at plan approval).
 export const hasCriteria = (byFile) => Object.entries(byFile ?? {}).some(([f, v]) => !f.endsWith("#main") && itemsOf(v).length > 0);
 
-// facts: see the runner's collectFacts. Returns a list of reasons; empty means merge.
+// facts: see the runner's roundFacts. Returns a list of reasons; empty means merge.
 export function gateReasons(f) {
   const r = [];
   // 1. started by a person, not stopped, in scope, main healthy

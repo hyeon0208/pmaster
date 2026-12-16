@@ -316,6 +316,16 @@ export function runFromApproval(approval) {
   return { id: runId(), status: "running", words: approval.words, reviewers: approval.reviewers, tasks: approval.tasks.map((t, i) => ({ id: t.id ?? `t${i + 1}`, title: t.title, why: t.why ?? "", depends: t.depends ?? [], dependsWhy: t.dependsWhy ?? "", status: "todo", shas: [] })), merged: [], startedAt: new Date().toISOString(), mainCi: null };
 }
 
+// The merge gate's facts for one review round, from what the runner collected; the reviewer count is the round's plan
+// (roundPlan: the approved range, the whole change, never fewer than an earlier round).
+export function roundFacts({ approval, run, task, plan, head, checks, reviews, safety, stopped, frozenHashOk, acceptanceApproved, acceptanceNow, headContainsMain, autoMergeChanged }) {
+  return {
+    approval, run, autoMerge: run.autoMerge, stopped, inScope: run.tasks.includes(task), mainCi: run.mainCi, alreadyMerged: run.merged.some((m) => m.pr === task.pr),
+    frozenHashOk, acceptanceApproved, acceptanceNow, frozenVerify: checks.verify, frozenAudit: checks.audit, verifiedSha: head, head, headContainsMain,
+    ci: task.ci, reviews, need: plan.need, safetyChanged: safety, testsRemoved: checks.testsRemoved, removalConfirmed: false, autoMergeChanged, revertOf: checks.revertOf,
+  };
+}
+
 // A resume runs only for a person's `/pmx-auto resume` (the hook writes resumedBy/resumedAt) made after the run ended,
 // used once, and only while git.autoMerge is still on (a person may have turned it off).
 export function resumeAllowed({ run, approval, autoMergeNow }) {
@@ -732,7 +742,6 @@ class Runner {
         this.log({ task: task.id, event: "stop", reason: plan.stop });
         return this.save();
       }
-      const need = plan.need;
       const prior = storedReviews(this.runDir).filter((x) => task.shas.includes(x.sha));
       const decisions = readLines(path.join(this.runDir, "decisions.jsonl")).filter((d) => d.task === task.id);
       const ctx = {
@@ -768,14 +777,12 @@ class Runner {
       // The criteria as the plan approved them: the branch's first commit that touched each acceptance file (the
       // criteria-and-failing-test commit), kept in the runner at the first check so rewriting history cannot move it.
       if (!hasCriteria(task.acceptanceApproved)) task.acceptanceApproved = approvedCriteria(acc);
-      const facts = {
-        approval: this.approval, run, autoMerge: run.autoMerge, stopped: this.stopped(), inScope: run.tasks.includes(task),
-        mainCi: run.mainCi, alreadyMerged: run.merged.some((m) => m.pr === task.pr), frozenHashOk: hashDir(run.frozenDir) === run.frozenHash,
+      const facts = roundFacts({
+        approval: this.approval, run, task, plan, head, checks, reviews, safety, stopped: this.stopped(), frozenHashOk: hashDir(run.frozenDir) === run.frozenHash,
         acceptanceApproved: { ...task.acceptanceApproved, ...mainItems(wt, base, Object.keys(acc.now ?? {}), base) },
-        acceptanceNow: { ...(acc.now ?? {}), ...mainItems(wt, base, Object.keys(acc.now ?? {}), head) }, frozenVerify: checks.verify, frozenAudit: checks.audit, verifiedSha: head, head,
-        headContainsMain: git(wt, "merge-base", "--is-ancestor", "origin/main", head).ok, ci: task.ci, reviews, need, safetyChanged: safety,
-        testsRemoved: checks.testsRemoved, removalConfirmed: false, autoMergeChanged: autoMergeChanged(wt, base, head), revertOf: checks.revertOf,
-      };
+        acceptanceNow: { ...(acc.now ?? {}), ...mainItems(wt, base, Object.keys(acc.now ?? {}), head) },
+        headContainsMain: git(wt, "merge-base", "--is-ancestor", "origin/main", head).ok, autoMergeChanged: autoMergeChanged(wt, base, head),
+      });
       const reasons = gateReasons(facts);
       this.log({ task: task.id, event: "gate", head, round: task.round, reasons });
       task.reviewers = new Set(this.reviews[task.id].filter((x) => x.sha === head && x.ok).map((x) => x.reviewer)).size;

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { gateReasons } from "../lib/auto/gate.mjs";
-import { leaderPrompt, rangeProblem, runFromApproval } from "../lib/auto/main.mjs";
+import { leaderPrompt, rangeProblem, roundFacts, runFromApproval } from "../lib/auto/main.mjs";
 import { roundPlan } from "../lib/auto/review.mjs";
 import { paths, readJson, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { perspectiveText, seats } from "../lib/review/lineup.mjs";
@@ -73,6 +73,10 @@ test("leader-plan-review: the leader runs the plan review with the approved rang
   assert.match(text, /plan stage/i);
   assert.match(text, /code stage of pmx-review/i);
   assert.doesNotMatch(text, /Skip pmx-review,/);
+  // The range comes from the approval, not from the quoted words.
+  const other = leaderPrompt({ id: "T-1", title: "x" }, { words: "T-1", reviewers: "3-5" }, "auto/x");
+  assert.match(other, /approved the range 3-5/);
+  assert.match(other, /reviewers: 3-5 \(by 자율 작업/);
 
   const { dir } = project();
   const home = mkdtempSync(path.join(tmpdir(), "auto-home-"));
@@ -163,6 +167,17 @@ test("range-wiring: the approved range reaches the run, the round's count and se
   };
   assert.match(gateReasons(facts).join(" "), /2 reviewer\(s\) on the head commit, 3 needed/);
   assert.deepEqual(gateReasons({ ...facts, reviews: plan.seats.map((s) => rev(s.id)) }), []);
+
+  // The runner's own facts for the round carry the plan's count to the gate.
+  Object.assign(run, { autoMerge: true, mainCi: "success" });
+  task.ci = { sha: head, state: "success" };
+  const collected = (reviews) => roundFacts({
+    approval: { by: "person", runId: run.id }, run, task, plan, head, checks: { verify: "VERIFIED", audit: "PASS", testsRemoved: false, revertOf: null },
+    reviews, safety: [], stopped: false, frozenHashOk: true, acceptanceApproved: { a: [1] }, acceptanceNow: { a: [1] }, headContainsMain: true, autoMergeChanged: false,
+  });
+  assert.equal(collected([]).need, 3);
+  assert.match(gateReasons(collected(plan.seats.slice(0, 2).map((s) => rev(s.id)))).join(" "), /2 reviewer\(s\) on the head commit, 3 needed/);
+  assert.deepEqual(gateReasons(collected(plan.seats.map((s) => rev(s.id)))), []);
 });
 
 test("plan-review-order: the whole acceptance draft comes before the plan review, which comes before grilling", () => {
