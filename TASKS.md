@@ -23,7 +23,6 @@
 - [ ] T-005 인프라 공급자와 배포 방식 승인 -> depends: T-001 -> verify: `PLAN.md` 승인 -> commit: feat: 인프라 배포 방식 승인
 - [ ] T-000 [docs][backend] 템플릿 초기화·플랫폼 검토·Spring 프로필 지침 개편 -> verify: `cd backend && ./gradlew test --no-daemon` -> commit: feat: 템플릿 초기화 지침 개편
 - [ ] T-013 [scripts] records-cleanup 남은 작은 지적(1회차 검토): ① 문서 guard는 보호되지 않은 대화 기록(~/.claude/projects)의 줄을 믿어 `echo >>`로 Read를 꾸밀 수 있음(안내 장치라 막지 않음) ② 같은 실패 횟수를 각 result.json에 이어 적어 증거 보관 규칙과 떼기 ③ 큰 대화 기록을 hook마다 통째로 읽음(크기·mtime으로 캐시하거나 흘려 읽기) ④ 다른 설계(2회차 검토): 실행마다 작은 기록을 이미 보호된 `.pmaster/state/runs/<feature>/<run>.json`에 쓰고 횟수는 그것으로 세면, 증거 보호 규칙·이름 검사·보관 개수 연결을 모두 뺄 수 있음(T-012 결정에 따름) -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: records-cleanup follow-ups
-- [ ] T-015 [scripts] /pmx-status·세션 요약·이어 하기 안내의 사람에게 보이는 글이 한국어로만 나옴(`/pmx-auto` hook과 같음): `workflow.config.json`의 `docsLanguage`(en·zh)에 맞춰 낱말을 고른다 -> files: scripts/lib/status.mjs -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: /pmx-status text in the docs language
 - [ ] T-016 [decision] 사람 확인: resume-and-list(T-008)를 실제 Claude Code 창에서 시험한다 — 단계마다(기획·디자인·테스트 먼저·구현·검토) 세션을 끊고 새 세션에서 "이어서 해줘"로 같은 단계부터 잇는지, 커밋 안 한 파일이 있는 채 다시 켠 뒤도 같은지(성공 기준 1·2), `/pmx-status`가 모델 없이 보이는지, 세션 시작 요약이 보이는지. 자율 작업이 사람 검토 없이 바꾼 것도 확인: pmx-run 1절의 `task: <id>` 줄, 5절의 판정 줄과 `scripts/pmx-status judge-key`, Resume 절, stage-line hook이 `/pmx-status`에서만 막는 것(`docs/adr/0005`, `0006`) -> verify: 사람 확인 -> skill: pmx-run -> commit: chore: confirm resume-and-list in a real session
 - [ ] T-018 [scripts] pmx-update: 연결된 프로젝트가 pmaster 새 릴리스(태그)를 가져온다. 기준 기록 `.pmaster/installed.json`(버전·파일별 지문), 안 고친 pmaster 파일은 바꾸고 고친 파일은 차이를 보여 고르게, AGENTS.md 등은 pmaster 블록 안만, workflow.config.json은 기존 값 유지·새 항목 추가·이름 바뀐 항목 옮김, 안전장치 파일은 스크립트가 원본 복사(사람 [적용] 뒤), 약해지는 변경은 맨 위 경고와 한 번 더 확인, 자율 작업 중에는 거부, 기록 없는 프로젝트는 가장 가까운 버전을 찾아 사람 확인, 세션 시작 때 새 버전 한 줄 알림, 새 브랜치에 반영 뒤 verify -> feature: pmx-update -> files: scripts/pmx-update, scripts/lib/install/, scripts/lib/update/, .claude/skills/pmx-update/, .claude/settings.json, scripts/test/pmx-update.test.mjs, README.md, README.ko.md, README.zh.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: pmx-update brings a connected project to a new pmaster release
 - [ ] T-025 [scripts] T-017에서 나눈 설계 대안(④ 단계를 바꾸는 도구가 작업 번호를 단 작은 구조 기록을 쓰고 단계는 그것만 읽기 ⑤ 진행 중 작업·브랜치를 `.pmaster/state/`에 기록하고 land가 지움 ⑥ 이어 하기 말 고르기를 hook에서 빼기) — 기획부터 -> verify: `scripts/verify` -> skill: pmx-run -> commit: refactor: stage from structured records
@@ -35,6 +34,8 @@
 ## In Progress
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
+
+- [ ] T-015 [scripts] /pmx-status·세션 요약·이어 하기 안내의 사람에게 보이는 글이 한국어로만 나옴(`/pmx-auto` hook과 같음): `workflow.config.json`의 `docsLanguage`(en·zh)에 맞춰 낱말을 고른다 -> feature: status-language -> files: scripts/lib/status.mjs, scripts/test/status-language.test.mjs, scripts/test/resume-and-list.test.mjs, docs/topics/status-and-resume.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: /pmx-status text in the docs language
 
 
 ## Completed
