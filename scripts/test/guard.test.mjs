@@ -485,3 +485,43 @@ test("gitleaks-config-protected: .gitleaks.toml and .gitleaksignore are protecte
   assert.match(owners, /^\/\.gitleaks\.toml @o$/m);
   assert.match(owners, /^\/\.gitleaksignore @o$/m);
 });
+
+// adopt-followup (PR #40 review): ways around the .env block, and the files a .gitleaks.toml extends.
+test("env-bypass-closed: Grep over folders with visible .env files, symlinks, other MCP path names, CLAUDECODE removal and gitleaks extend targets", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "pmx-guard-env-"));
+  const sh = (c) => spawnSync("bash", ["-c", c], { cwd: dir });
+  sh("git init -q -b main && git config user.email t@t && git config user.name t && mkdir -p src sub && echo .env.local > .gitignore && echo A=1 > .env.prod && echo A=1 > .env.local && echo x > src/a.ts && git add -A -f && git commit -qm init");
+  writeFileSync(path.join(dir, ".gitleaks.toml"), '[extend]\npath = "gitleaks/base.toml"\n');
+  mkdirSync(path.join(dir, "gitleaks"));
+  writeFileSync(path.join(dir, "gitleaks", "base.toml"), '[extend]\npath = "more.toml"\n');
+  const c = { root: dir, cwd: dir, cfg: AGENT_GIT };
+  const t = (tool_name, tool_input) => decide({ tool_name, tool_input }, c);
+  const b = (command) => checkBash(command, c);
+  // Grep: a committed .env.prod is searched by a folder search; a glob decides.
+  for (const input of [{}, { path: "." }, { path: dir }, { path: ".", glob: "*.env*" }, { glob: "{.env,a}*" }, { glob: "*" }, { glob: "**/*" }, { glob: ".env.prod" }])
+    assert.ok(t("Grep", { pattern: "A", ...input }), `Grep ${JSON.stringify(input)}`);
+  for (const input of [{ glob: "*.ts" }, { path: "src" }, { path: ".", glob: "src/**" }, { glob: "*.{ts,tsx}" }])
+    assert.equal(t("Grep", { pattern: "A", ...input }), null, `Grep ${JSON.stringify(input)}`);
+  // Symlinks to .env files are judged by where they lead.
+  symlinkSync(".env.prod", path.join(dir, "notes.txt"));
+  for (const tl of ["Read", "Edit", "Write"]) assert.ok(t(tl, { file_path: "notes.txt" }), `${tl} through a link`);
+  assert.ok(t("Grep", { pattern: "A", path: "notes.txt" }), "Grep through a link");
+  for (const cmd of ["ln -s .env.prod x", "ln .env.prod x", "ln -sf ../.env y", "cd sub && ln -s ../.env.local z"]) assert.ok(b(cmd), cmd);
+  assert.equal(b("ln -s src/a.ts b.ts"), null);
+  // MCP tools name their path arguments in many ways.
+  for (const input of [{ filePath: ".env.prod" }, { paths_include_glob: [".env*"] }, { target_file: "sub/.env" }, { include: ".env.local" }, { directory: ".", file_glob: "*.env*" }])
+    assert.ok(t("mcp__any__search", input), `mcp ${JSON.stringify(input)}`);
+  assert.equal(t("mcp__any__search", { filePath: "src/a.ts", query: "dotenv" }), null);
+  // The pre-commit hook tells the agent apart by CLAUDECODE: removing it is refused.
+  for (const cmd of ["CLAUDECODE= git commit -m x", "env -u CLAUDECODE git commit -m x", "env --unset=CLAUDECODE git commit", "unset CLAUDECODE; git commit -m x",
+    "export CLAUDECODE=; git commit", "env -i PATH=/usr/bin git commit -m x", "env - git commit", "bash -c 'unset CLAUDECODE && git commit -m x'", "exec -c git commit"])
+    assert.ok(b(cmd), cmd);
+  for (const cmd of ["echo $CLAUDECODE", "env | grep CLAUDE", "git commit -m 'mention CLAUDECODE in text'"]) assert.equal(b(cmd), null, cmd);
+  // Files a .gitleaks.toml extends (and what they extend) are protected like it.
+  for (const f of ["gitleaks/base.toml", "gitleaks/more.toml"]) {
+    assert.ok(t("Edit", { file_path: f }), `Edit ${f}`);
+    assert.ok(b(`echo x >> ${f}`), `shell ${f}`);
+  }
+  assert.equal(t("Edit", { file_path: "gitleaks/notes.md" }), null);
+  rmSync(dir, { recursive: true, force: true });
+});

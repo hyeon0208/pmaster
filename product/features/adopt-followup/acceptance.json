@@ -50,6 +50,28 @@
         "codeownersText 확인"
       ],
       "verify": "sh -c 'node --test --test-reporter=tap --test-name-pattern \"^gitleaks-config-protected:\" scripts/test/guard.test.mjs | grep -qE \"^ok [0-9]+ - gitleaks-config-protected:[^#]*$\"'"
+    },
+    {
+      "id": "env-bypass-closed",
+      "description": "guard의 .env 차단을 돌아가는 길이 막힌다: 보이는(.gitignore에 없는) .env 파일이 있는 폴더를 Grep하면 glob이 그 파일을 빼지 않는 한 막힌다(*.env*, {.env,a}*, *, glob 없음). .env를 가리키는 심링크는 실제 경로로 판단하고 Bash ln으로 .env 링크를 만들지 못한다. MCP 도구의 filePath·paths_include_glob 같은 다른 경로 인자도 본다. CLAUDECODE를 지우거나 비우는 명령(VAR=, env -u, unset, export, env -i, exec -c)은 막힌다. .gitleaks.toml이 [extend] path로 가리키는 파일(이어지는 것까지)은 보호 경로다. src만 찾거나 *.ts glob, echo $CLAUDECODE는 막히지 않는다",
+      "steps": [
+        "committed .env.prod가 있는 임시 저장소에서 Grep 여러 형태",
+        "심링크와 ln",
+        "MCP 인자 이름들",
+        "CLAUDECODE 지우기 명령들",
+        "extend 대상 Edit·셸 쓰기"
+      ],
+      "verify": "sh -c 'node --test --test-reporter=tap --test-name-pattern \"^env-bypass-closed:\" scripts/test/guard.test.mjs | grep -qE \"^ok [0-9]+ - env-bypass-closed:[^#]*$\"'"
+    },
+    {
+      "id": "gitleaks-config-compat",
+      "description": "프로젝트 .gitleaks.toml이 옛 [allowlist] 문법이어도 committedEnvFiles와 함께 check-secrets가 돈다: 목록 파일과 프로젝트 allowlist 경로는 통과, 다른 파일은 Secret found로 실패. committedEnvFiles의 ./.env.prod, infra/./.env.prod, infra//.env.prod, /.env.prod는 스키마에서 거부된다",
+      "steps": [
+        "옛 문법 설정과 가짜 키 세 파일",
+        "check-secrets staged",
+        "check-config로 표기 검사"
+      ],
+      "verify": "sh -c 'node --test --test-reporter=tap --test-name-pattern \"^gitleaks-config-compat:\" scripts/test/check-secrets.test.mjs | grep -qE \"^ok [0-9]+ - gitleaks-config-compat:[^#]*$\"'"
     }
   ]
 }

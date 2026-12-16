@@ -118,3 +118,26 @@ test("committed-env-files: listed .env files pass pre-commit for a person and ev
   assert.equal(check([".env.prod", "infra/.env.prod"]).status, 0, check([".env.prod"]).stderr);
   for (const bad of [["src/app.ts"], ["../.env.prod"], [".env.example"], [""]]) assert.equal(check(bad).status, 1, JSON.stringify(bad));
 });
+
+// adopt-followup (PR #40 review): a project config in the old [allowlist] form, and list entries that are not plain paths.
+test("gitleaks-config-compat: an old [allowlist] project config works with committedEnvFiles; ./ or . segments are refused", { skip }, () => {
+  const person = { ...process.env };
+  delete person.CLAUDECODE;
+  const dir = tempRepo();
+  const q = "'''";
+  writeFileSync(path.join(dir, ".gitleaks.toml"), `[extend]\nuseDefault = true\n\n[allowlist]\ndescription = "fixtures"\npaths = [${q}^fixtures/${q}]\n`);
+  writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify({ committedEnvFiles: [".env.prod"] }));
+  mkdirSync(path.join(dir, "fixtures"));
+  for (const f of [".env.prod", "fixtures/key.txt", "other.txt"]) writeFileSync(path.join(dir, f), `GITHUB_TOKEN=${fakeKey()}\n`);
+  for (const f of [".env.prod", "fixtures/key.txt"]) {
+    const r = sh(dir, `git reset -q && git add -f ${f} && scripts/check-secrets staged`, person);
+    assert.equal(r.status, 0, `${f} passes\n${r.stderr}`);
+  }
+  const r = sh(dir, "git reset -q && git add other.txt && scripts/check-secrets staged", person);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /Secret found/, "a finding, not a config error");
+
+  const check = (v) => spawnSync(process.execPath, [path.join(repoRoot, "scripts/check-config.mjs"), (writeFileSync(path.join(dir, "c.json"), JSON.stringify({ committedEnvFiles: v })), path.join(dir, "c.json"))], { encoding: "utf8" });
+  for (const bad of [["./.env.prod"], ["infra/./.env.prod"], ["infra//.env.prod"], ["/.env.prod"]]) assert.equal(check(bad).status, 1, JSON.stringify(bad));
+  assert.equal(check(["infra/.env.prod"]).status, 0);
+});
