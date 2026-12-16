@@ -39,3 +39,15 @@
 | 잘못 막음: `type: "ts"` Grep, `kubectl exec -c`, `grep -rn CLAUDECODE=`, exclude glob | 반영: 모두 통과 |
 | 저장소 밖 폴더 Grep이 find로 전체를 훑음(느림) | 반영: 저장소 밖은 그 폴더 한 단계만 봄 |
 | 중첩 저장소·무시된 폴더를 path로 줄 때 그 안의 .env | 그대로: 남은 위험으로 적음 |
+
+## 지휘 세션 재검토(b95314c, 2026-12-16)
+
+| 지적 | 처리 |
+|---|---|
+| glob을 예시 이름에만 대조, glob이 있으면 폴더 검사 건너뜀(`*.staging`, `*ing`) | 반영: glob을 그 폴더의 실제 .env 파일 전체(무시된 것 포함)에도 대조. type이 있어도 glob은 검사 |
+| `unset CLAUDE\CODE`, `v=CLAUDECODE; unset $v` | 반영: 역슬래시도 지우고, unset 인자에 변수가 있으면 거부 |
+| MCP `uri`(file://), `source` | 반영: 경로 인자로 봄(file:// 벗김) |
+| 잘못 막음: `declare -p CLAUDECODE`, serena find_file(`*.ts`), 본문의 `* item` | 반영: declare·export는 +x·-n일 때만, file_mask는 glob으로, 본문·텍스트 인자는 경로로 보지 않음, 폴더 내용 검색은 이름에 search·grep이 든 MCP 도구만 |
+| `[allowlist] # 주석` | 반영 |
+
+재현: 지휘 세션 probe40.mjs를 이 작업 폴더 guard로 돌려 모두 ok.
