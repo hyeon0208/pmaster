@@ -22,7 +22,6 @@
 - [ ] T-004 [design] Pencil 화면과 Implementation Notes 작성 -> depends: T-001 -> verify: 관련 Pen 화면 검토 -> commit: feat: Pencil 화면 작성
 - [ ] T-005 인프라 공급자와 배포 방식 승인 -> depends: T-001 -> verify: `PLAN.md` 승인 -> commit: feat: 인프라 배포 방식 승인
 - [ ] T-000 [docs][backend] 템플릿 초기화·플랫폼 검토·Spring 프로필 지침 개편 -> verify: `cd backend && ./gradlew test --no-daemon` -> commit: feat: 템플릿 초기화 지침 개편
-- [ ] T-011 [scripts] 자율 작업 세션에서 테스트가 PMX_AUTO_* 변수를 물려받아 실패: stop-hook·auto-guard 테스트가 띄우는 프로세스 환경에서 PMX_AUTO_RUN·PMX_AUTO_ROLE을 지운다(리더 세션의 scripts/verify가 이 둘 때문에 NOT VERIFIED, mistakes m-mxnspcvh3pa m-mxo6tskilj8) -> files: scripts/test/stop-hook.test.mjs, scripts/test/auto-guard.test.mjs -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: tests ignore the autonomous session's PMX_AUTO variables
 - [ ] T-013 [scripts] records-cleanup 남은 작은 지적(1회차 검토): ① 문서 guard는 보호되지 않은 대화 기록(~/.claude/projects)의 줄을 믿어 `echo >>`로 Read를 꾸밀 수 있음(안내 장치라 막지 않음) ② 같은 실패 횟수를 각 result.json에 이어 적어 증거 보관 규칙과 떼기 ③ 큰 대화 기록을 hook마다 통째로 읽음(크기·mtime으로 캐시하거나 흘려 읽기) ④ 다른 설계(2회차 검토): 실행마다 작은 기록을 이미 보호된 `.pmaster/state/runs/<feature>/<run>.json`에 쓰고 횟수는 그것으로 세면, 증거 보호 규칙·이름 검사·보관 개수 연결을 모두 뺄 수 있음(T-012 결정에 따름) -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: records-cleanup follow-ups
 - [ ] T-015 [scripts] /pmx-status·세션 요약·이어 하기 안내의 사람에게 보이는 글이 한국어로만 나옴(`/pmx-auto` hook과 같음): `workflow.config.json`의 `docsLanguage`(en·zh)에 맞춰 낱말을 고른다 -> files: scripts/lib/status.mjs -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: /pmx-status text in the docs language
 - [ ] T-016 [decision] 사람 확인: resume-and-list(T-008)를 실제 Claude Code 창에서 시험한다 — 단계마다(기획·디자인·테스트 먼저·구현·검토) 세션을 끊고 새 세션에서 "이어서 해줘"로 같은 단계부터 잇는지, 커밋 안 한 파일이 있는 채 다시 켠 뒤도 같은지(성공 기준 1·2), `/pmx-status`가 모델 없이 보이는지, 세션 시작 요약이 보이는지. 자율 작업이 사람 검토 없이 바꾼 것도 확인: pmx-run 1절의 `task: <id>` 줄, 5절의 판정 줄과 `scripts/pmx-status judge-key`, Resume 절, stage-line hook이 `/pmx-status`에서만 막는 것(`docs/adr/0005`, `0006`) -> verify: 사람 확인 -> skill: pmx-run -> commit: chore: confirm resume-and-list in a real session
@@ -37,6 +36,7 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-011 [scripts] 자율 작업 세션에서 테스트가 PMX_AUTO_* 변수를 물려받아 실패: stop-hook·auto-guard 테스트가 띄우는 프로세스 환경에서 PMX_AUTO_RUN·PMX_AUTO_ROLE을 지운다(리더 세션의 scripts/verify가 이 둘 때문에 NOT VERIFIED, mistakes m-mxnspcvh3pa m-mxo6tskilj8) -> files: scripts/test/stop-hook.test.mjs, scripts/test/auto-guard.test.mjs -> feature: auto-env-tests -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: tests ignore the autonomous session's PMX_AUTO variables
 
 ## Completed
 
