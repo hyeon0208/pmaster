@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-11 -->
+<!-- updated: 2026-12-17 -->
 
 AI 코딩 agent(Claude Code 우선)가 만들기 전에 내 뜻을 제대로 이해했는지 먼저 확인하고, "다 했다"는 AI의 말 대신 증거로 완료를 판정하며, agent의 컨텍스트에는 스킬을 적게 두는 작업 방식이다.
 
@@ -77,7 +77,7 @@ flowchart LR
 | 증거로 완료 | 테스트 먼저. 판정과 증거 없이는 "완료"가 아니다 | `scripts/verify`(red 검사, 승인된 기준, 테스트 수), `scripts/audit-run`, `judge` agent, Stop hook |
 | 글보다 구조 | 규칙은 린트, 타입, 스크립트로 | guard hook(보호 경로, 작업 흐름 우회), git hooks, CI, `npm run check:*` |
 | 적은 스킬 | 지금 단계에 필요한 것만 컨텍스트에 | 다음 절 |
-| 명령을 몰라도 흐름이 진행 | 진입 스킬 하나와 hook이 다음 단계를 연다. 새 세션은 멈춘 단계를 보여 주고 "이어서 해줘"로 거기서 잇는다 | `pmx-run`, 프롬프트마다 붙는 단계 줄, `/pmx-status`(`scripts/pmx-status`), Stop hook |
+| 명령을 몰라도 흐름이 진행 | 진입 스킬 하나와 hook이 다음 단계를 연다. 새 세션은 멈춘 단계를 프로젝트의 `docsLanguage`로 보여 주고 "이어서 해줘"로 거기서 잇는다 | `pmx-run`, 프롬프트마다 붙는 단계 줄, `/pmx-status`(`scripts/pmx-status`), Stop hook |
 | 실수는 구조로 | 반복된 실수는 또 하나의 당부가 아니라 검사가 된다 | `.pmaster/mistakes.jsonl`, `scripts/mistakes`, `pmx-correct`, `scripts/prove-check` |
 
 ## 스킬이 많으면 컨텍스트가 오염된다

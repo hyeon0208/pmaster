@@ -32,6 +32,7 @@ flowchart TD
 - 다음 작업: Planned를 의존 순서로(파일 순서에서 의존이 먼저 나온 첫 작업부터), 끝나지 않은 의존은 `(T-… 뒤)`.
 - 완료: 기능 progress.md의 마지막 날짜로 최신순 5개(`all`이면 전부), 날짜가 같으면 파일 순서, 날짜 없는 항목은 뒤에.
 - 자율 작업: `run.json`의 실행기 pid가 살아 있고 그 파일이 24시간 안에 바뀌었을 때만 맨 위 한 줄.
+- 글의 언어: 사람에게 보이는 글(칸 이름, 단계 이름, 자세히, 다음, 커밋 안 한 파일 줄, 자율 작업 줄, 세션 요약, 이어 하기 말)은 `workflow.config.json`의 `docsLanguage`(ko·en·zh)로 고른다. 없거나 모르는 값이면 en(문서화된 기본값). 모델에게 주는 문장(이어 하기 안내, 매 입력 단계 줄)은 영어 그대로이고 단계 이름만 그 언어로 인용한다(영어 키를 옆에). 요약이 보여 주는 이어 하기 말(ko `이어서 해줘`, en `resume`, zh `接着做`)은 hook이 알아듣는 말이다.
 
 ## 단계
 
@@ -51,7 +52,7 @@ flowchart TD
 
 ## 이어 하기
 
-입력 전체가 이어 하기 요청일 때만(띄어쓰기·끝 문장부호 무시): `이어서 해줘`, `아까 하던 거 이어서 해줘`, `다시 이어서 하자`, `작업 재개해줘`, `하던 거 계속해`, `resume`, `pick up where we left off` 꼴. `continue`, `계속 설명해 줘`, `계속 진행해`처럼 답을 이어 달라는 말은 건드리지 않는다. 자율 작업 세션(`PMX_AUTO_RUN`)에서는 이어 하기 안내도 세션 시작 요약도 넣지 않는다(리더가 받는 "Continue the task where you stopped."와 겹치지 않게, 보여 줄 사람이 없고 작업은 실행기가 정함). hook이 알아듣지 못한 말로 이어 하기를 부탁받으면 pmx-run Resume 절에 따라 모델이 `scripts/pmx-status resume`으로 같은 안내를 얻는다. 안내에는 단계, pmx-run의 절, progress.md에 이미 기록된 승인(다시 묻지 않음), 커밋 안 한 파일(20개까지, stash·checkout·restore·clean·reset 금지), main·dev·base 위면 작업 브랜치로 옮기자고 먼저 말할 것을 넣는다. 기록의 글은 한 줄로 자르고 제어 문자를 뺀다.
+입력 전체가 이어 하기 요청일 때만(띄어쓰기·끝 문장부호 무시): `이어서 해줘`, `아까 하던 거 이어서 해줘`, `다시 이어서 하자`, `작업 재개해줘`, `하던 거 계속해`, `resume`, `pick up where we left off`, `接着做`, `接着干`, `继续之前的工作`(`刚才`·`上次`), `恢复工作` 꼴(중국어는 앞 `请`·뒤 `吧`, 끝 `。！？` 허용). `continue`, `继续`, `继续说`, `계속 설명해 줘`, `계속 진행해`처럼 답을 이어 달라는 말은 건드리지 않는다. 자율 작업 세션(`PMX_AUTO_RUN`)에서는 이어 하기 안내도 세션 시작 요약도 넣지 않는다(리더가 받는 "Continue the task where you stopped."와 겹치지 않게, 보여 줄 사람이 없고 작업은 실행기가 정함). hook이 알아듣지 못한 말로 이어 하기를 부탁받으면 pmx-run Resume 절에 따라 모델이 `scripts/pmx-status resume`으로 같은 안내를 얻는다. 안내에는 단계, pmx-run의 절, progress.md에 이미 기록된 승인(다시 묻지 않음), 커밋 안 한 파일(20개까지, stash·checkout·restore·clean·reset 금지), main·dev·base 위면 작업 브랜치로 옮기자고 먼저 말할 것을 넣는다. 기록의 글은 한 줄로 자르고 제어 문자를 뺀다.
 
 ## 알려진 한계
 
@@ -61,5 +62,5 @@ flowchart TD
 - 테스트는 result.json·red.json을 손으로 만든다. 실제 verify 결과의 필드 이름이 바뀌면 함께 바꿔야 한다(TASKS.md T-017).
 - 이 문서는 pmaster에만 있고 새 프로젝트에는 복사하지 않는다(결정 기록을 가리키므로, 자율 작업 문서와 같음).
 - 하위 프로젝트(`scripts/verify --root`)의 작업은 그 폴더에서 `scripts/pmx-status --root <폴더>`로 본다. 세션 요약은 프로젝트 루트의 TASKS.md만 본다.
-- 사람에게 보이는 글은 한국어로만 나온다(`docsLanguage`가 en·zh인 프로젝트도, `/pmx-auto` hook과 같음). TASKS.md T-015.
+- `/pmx-auto` hook(`scripts/lib/auto/hook.mjs`)과 자율 작업 보고서의 글은 아직 한국어로만 나온다(TASKS.md T-028).
 - 결정 기록: 0005(프롬프트 hook이 답함), 0006(기록에서 단계 계산).

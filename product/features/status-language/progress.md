@@ -10,3 +10,9 @@ T-015: /pmx-status·세션 요약·이어 하기 안내의 사람에게 보이�
 - 2026-12-17 decision: zh 요약은 "接着做"를 보여 주고 isResume에 중국어 말을 입력 전체 일치로 더함, 맨 继续는 받지 않음 — 보여 준 말을 hook이 알아들어야 함 (by 자율 작업)
 - 2026-12-17 decision: /pmx-auto hook의 한국어 글은 이 작업에서 빼고 TASKS.md 새 항목으로 — 작업 줄의 파일 범위, 더 작은 변경 (by 자율 작업)
 - 2026-12-17 approved: intent and acceptance (7 items) by 자율 작업
+- 2026-12-17 red: 819da89 `test: status-language acceptance criteria` — 7개 기준 모두 구현 없이 실패(한국어 글이 나옴, 接着做를 못 알아들음)
+- 2026-12-17 구현: status.mjs에 `TEXT = { ko, en, zh }` 표, 칸 너비는 언어마다(ko는 10 그대로), isResume에 중국어 말(입력 전체 일치, 끝 。！？ 허용). 기존 resume-and-list 테스트 fixture 3곳에 `docsLanguage: "ko"` 추가(단언 그대로)
+- 2026-12-17 docs: docs/topics/status-and-resume.md(글의 언어, 중국어 이어 하기 말, 알려진 한계를 T-028로), README·how-it-works 3개 언어의 이어 하기 말
+- 2026-12-17 decision: /pmx-auto hook·보고서의 한국어 글은 TASKS.md T-028 — 이 작업 목표에 필요 없음 (by 자율 작업)
+- 2026-12-17 verify: VERIFIED (base origin/main, 4 checks, 73 acceptance items, 7 red, tests 580 -> 587, 증거 .pmaster/evidence/status-language/20261216-190826-348-4ad4)
+- 2026-12-17 review: pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
