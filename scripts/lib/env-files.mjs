@@ -22,14 +22,15 @@ export function committedEnvFiles(root) {
 
 const reEscape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// Extends the project's own .gitleaks.toml when it has one (gitleaks reads only one config), else the default rules.
+// The project's own .gitleaks.toml with the allowlist appended at the same level, else the default rules. gitleaks
+// reads one config; wrapping the project's in one more [extend] drops the default rules when it extends another file.
 export function gitleaksConfig(root) {
   const files = committedEnvFiles(root);
   if (!files.length) return "";
   const own = path.join(root, ".gitleaks.toml");
-  const extend = existsSync(own) ? `path = ${JSON.stringify(own)}` : "useDefault = true";
+  const base = existsSync(own) ? readFileSync(own, "utf8") : "[extend]\nuseDefault = true\n";
   const paths = files.map((f) => `'''^${reEscape(f)}$'''`).join(", ");
-  return `[extend]\n${extend}\n\n[[allowlists]]\ndescription = "committedEnvFiles in workflow.config.json"\npaths = [${paths}]\n`;
+  return `${base.replace(/\n*$/, "\n")}\n[[allowlists]]\ndescription = "committedEnvFiles in workflow.config.json"\npaths = [${paths}]\n`;
 }
 
 const isMain = (() => {

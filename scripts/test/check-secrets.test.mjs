@@ -84,6 +84,14 @@ test("committed-env-files: listed .env files pass pre-commit for a person and ev
   }
   assert.equal(sh(dir, "scripts/check-secrets history", person).status, 1);
 
+  // A project config that itself extends another file keeps the default rules for every other file.
+  const chain = tempRepo();
+  writeFileSync(path.join(chain, "base.toml"), "[extend]\nuseDefault = true\n");
+  writeFileSync(path.join(chain, ".gitleaks.toml"), `[extend]\npath = ${JSON.stringify(path.join(chain, "base.toml"))}\n`);
+  writeFileSync(path.join(chain, "workflow.config.json"), JSON.stringify({ committedEnvFiles: [".env.prod"] }));
+  writeFileSync(path.join(chain, "other.txt"), `GITHUB_TOKEN=${fakeKey()}\n`);
+  assert.equal(sh(chain, "git add -A && scripts/check-secrets staged", person).status, 1, "default rules still apply through the project's extend");
+
   const plain = tempRepo();
   writeFileSync(path.join(plain, ".env.prod"), "A=1\n");
   const r = sh(plain, "git add -f .env.prod && git commit -qm env", person);

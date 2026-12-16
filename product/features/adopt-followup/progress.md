@@ -4,3 +4,6 @@
 - 2026-12-16 reviewers: 1-2 (by 지휘 세션, 위임 — 사용자가 따로 정하지 않음)
 - 2026-12-16 approval: intent and acceptance (5 items) by 지휘 세션(사용자 위임)
 - 2026-12-16 note: T-021은 다른 worktree(protected-approve)에서 쓰여 T-022로
+- 2026-12-16 red: 5개 기준 모두 구현 없이 실패(의도한 이유), 구현 뒤 통과
+- 2026-12-16 verify: VERIFIED (base origin/main, 4 checks, 42 acceptance items, 5 red, tests 543 -> 548)
+- 2026-12-16 review: code 1 reviewer, 3 findings (2 반영, 1 그대로 — 정책)
