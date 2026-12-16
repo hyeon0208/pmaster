@@ -33,7 +33,7 @@ scripts/pmx-init
 
 1. `git config` 줄은 사람이 직접 실행한다. agent가 hook 설정을 바꾸는 것은 guard가 막는다. `scripts/doctor`는 없는 도구를 보여 주고, 필수 도구가 없으면 1로 끝난다. Java만 실패하면(필요한 버전을 알려 준다) 백엔드 없는 프로젝트는 만들 수 있다.
 2. `scripts/pmx-init`는 서비스 이름, 문서 언어, Git 모드, 스택, 폴더를 묻고, 고른 것만 담은 새 프로젝트를 첫 커밋과 git hooks까지 만들어 준다. Claude Code에서는 `/pmx-start`가 같은 질문을 대화로 묻는다.
-   이미 있는 프로젝트는 `scripts/pmx-init --adopt <repo>`로 미리 본 뒤 `--yes`를 붙이면 `chore/pmx-adopt` 브랜치에 pmaster의 검사·hook·스킬을 쓴다(`/pmx-adopt`도 된다). 프로젝트 코드는 바꾸지 않는다. `AGENTS.md`, `CLAUDE.md`, `.gitignore`에 줄만 덧붙고, 프로젝트의 테스트 명령은 `workflow.config.json`의 `checks`에 들어간다. GitHub `origin`이 없는 저장소는 `githubOwner`(CODEOWNERS 소유자)를 넣은 답 파일이 필요하다: `--print-answers`로 초안을 출력해 키를 더하고 `--answers <file>`로 넘긴다. 루트에 자체 `package.json`이 있는 프로젝트는 거부된다(pmaster가 그 자리에 자기 파일을 둔다). 먼저 옮기거나 이름을 바꾼다. `--yes`는 파일을 stage만 하고 커밋하지 않는다. 그다음 사람이 검토해 커밋하고, `git config core.hooksPath .githooks`로 hook을 켜고, `npm ci && scripts/verify --all`을 돌린 뒤 `chore/pmx-adopt`를 `main`에 합친다.
+   이미 있는 프로젝트는 `scripts/pmx-init --adopt <repo>`로 미리 본 뒤 `--yes`를 붙이면 `chore/pmx-adopt` 브랜치에 pmaster의 검사·hook·스킬을 쓴다(`/pmx-adopt`도 된다). 프로젝트 코드는 바꾸지 않는다. `AGENTS.md`, `CLAUDE.md`, `.gitignore`에 줄만 덧붙고, 프로젝트의 테스트 명령은 `workflow.config.json`의 `checks`에 들어간다. GitHub `origin`이 없는 저장소는 `githubOwner`(CODEOWNERS 소유자)를 넣은 답 파일이 필요하다: `--print-answers`로 초안을 출력해 키를 더하고 `--answers <file>`로 넘긴다. 루트에 자체 `package.json`이 있는 프로젝트(맨 위 폴더의 Next.js 앱 등)는 그 파일과 lock을 그대로 둔다. 앱 테스트 명령은 `checks`에 적는다. 연결한 프로젝트는 pmaster 스크립트와 `scripts/lib/`만 보호하므로 앱의 다른 `scripts/` 파일은 고칠 수 있다. `--yes`는 파일을 stage만 하고 커밋하지 않는다. 그다음 사람이 검토해 커밋하고, `git config core.hooksPath .githooks`로 hook을 켜고, `npm ci && scripts/verify --all`을 돌린 뒤 `chore/pmx-adopt`를 `main`에 합친다.
 3. 프로젝트에서 `npm ci`(프론트엔드가 있으면 `(cd frontend && npm ci)`도), 그다음 `scripts/verify --all`. 그냥 `scripts/verify`는 기준 브랜치 이후 바뀐 것만 검사하므로 갓 만든 프로젝트에서는 아무 검사도 돌리지 않는다.
 4. 첫 기능 시작: 프로젝트 폴더에서 `claude`를 열고 평소 말로 요청한다. 예: "장바구니에 쿠폰 적용 기능 만들어 줘". `pmx-run` 스킬이 받아 기획부터 시작한다. 추천 답과 함께 질문을 라운드로 묻고, 계획을 다시 설명한 뒤, acceptance 항목이 담긴 한 장 요약을 보여 주며 승인을 받는다. 코드는 그 뒤에 시작한다.
 
@@ -180,7 +180,7 @@ hook, 기획 단계, 스킬, 문서, Git 모드, verify의 자세한 내용: [do
 - `TASKS.md`에서 작업을 Completed로 옮기는 것은 hook이 확인하지 않는다. pmx-run은 VERIFIED 뒤에만 옮기고, CI가 verify를 다시 돌린다. `git.autoCommit: false`(기본)에서는 사람이 출력된 커밋을 순서대로 실행하는지 아무것도 확인하지 않는다. pull request나 main에 오는 커밋은 CI가 red 검사를 다시 돌린다.
 - 디자인과 구현 스크린샷은 agent가 비교하며, 픽셀 단위가 아니다.
 - 테스트를 지우거나 승인된 acceptance 항목을 바꾸면 사람이 동의한 뒤에도 verify가 계속 실패한다. 사람이 그 검사가 실패한 채로 merge한다. 아직 예외 처리는 없다.
-- `pmx-init --adopt`는 루트에 `package.json`이 이미 있는 프로젝트를 거부한다(pmaster가 그 자리에 자기 파일을 둔다). 먼저 옮기거나 이름을 바꾼다. 미리 보기가 거부한 파일을 모두 보여 준다.
+- `pmx-init --adopt`는 루트 `package.json`과 lock을 그대로 두고 그 테스트 명령을 읽지 않는다. 답 파일의 `checks`에 적는다. 미리 보기가 거부한 파일을 모두 보여 준다.
 - hook은 루트 `.claude/settings.json`에 등록된다. 하위 폴더(예: `examples/example-domain`)에서 시작한 세션은 스킬과 judge agent는 찾지만 hook은 돌지 않는다. 저장소 루트에서 세션을 시작하고 `--root <folder>`를 넘긴다.
 - agent 정의(`judge.md` 등)는 세션이 시작될 때 읽힌다. 바꾸면 다음 세션부터 적용된다.
 - 스킬과 agent 파일은 Markdown이다. verify는 그 내용을 확인하지 않으며 사람이 검토한다.

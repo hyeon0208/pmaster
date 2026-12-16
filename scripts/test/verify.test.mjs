@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { commit, fakeBin, lastResult, sh, tempProject, verify, write } from "./verify-helpers.mjs";
 
 test("all base checks pass: VERIFIED, exit 0, result.json and last-verified written", () => {
@@ -289,6 +290,10 @@ test("verify-root-checks-direct: in an adopted project config and docs checks ru
       const by = Object.fromEntries(checks.map((c) => [c.name, c.cmd]));
       assert.match(by["root-check-config"] ?? "", /^node .*scripts\/check-config\.mjs/, JSON.stringify(scripts));
       assert.match(by["root-check-docs"] ?? "", /^node .*scripts\/check-docs\.mjs/, JSON.stringify(scripts));
+      write(dir, "workflow.config.json", JSON.stringify({ adopted: true, bogusKey: 1 }));
+      const run = spawnSync("sh", ["-c", by["root-check-config"]], { cwd: dir, encoding: "utf8" });
+      assert.equal(run.status, 1, "the selected command really checks the project's config");
+      assert.match(run.stderr, /bogusKey/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

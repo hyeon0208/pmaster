@@ -134,6 +134,7 @@ export function workflowConfig(a) {
   c.docsLanguage = a.docsLanguage;
   c.selfCorrect = { threshold: 2, userThreshold: 1, autoApply: a.autoApply };
   c.crossReview = { enabled: false, reviewers: [] }; // cross-review: off until a person runs scripts/pmx-config cross-review
+  if (a.adopt) c.adopted = true; // pmx-init --adopt only (adopt-root-package)
   if (a.checks) c.checks = a.checks; // pmx-init --adopt only
   const stack = {};
   if (a.backend !== "none") stack.backend = a.backend;

@@ -400,7 +400,7 @@ test("adopt-keeps-root-package: the app's package.json and lock stay byte for by
   }
 });
 
-test("adopted-codeowners: adopted mark in the config, CODEOWNERS per pmaster script, app scripts not counted as protected", () => {
+test("adopted-codeowners: adopted mark in the config, CODEOWNERS per pmaster script, app scripts not counted as protected", async () => {
   const dir = rootApp();
   try {
     const r = adopt(dir, "--yes", "--answers", answersFile(dir, { checks: [APP_CHECK] }));
@@ -415,6 +415,10 @@ test("adopted-codeowners: adopted mark in the config, CODEOWNERS per pmaster scr
     assert.ok(owners.some((l) => l.startsWith("/scripts/verify ")));
     assert.ok(!owners.some((l) => l.includes("foo-real") || l.includes("schema.sql")));
     assert.doesNotMatch(readFileSync(path.join(dir, "PLAN.md"), "utf8"), /scripts\/foo-real\.ts|scripts\/schema\.sql/);
+    const { PMASTER_SCRIPTS } = await import("../lib/guard.mjs");
+    const written = out(dir, "diff", "--cached", "--name-only").split("\n").filter((f) => /^scripts\/[^/]+$/.test(f)).map((f) => f.slice(8));
+    assert.ok(written.length > 0);
+    for (const s of written) assert.ok(PMASTER_SCRIPTS.includes(s), `adopt writes scripts/${s}, which the guard does not protect in an adopted project`);
   } finally {
     clean(dir);
   }
@@ -432,6 +436,38 @@ test("root-app-ci: a Next.js app at the top gets no cd frontend in pmaster.yml o
     assert.doesNotMatch(ci, /cd frontend/);
     assert.match(ci, /^\s*npm ci\s*$/m);
     assert.doesNotMatch(r.stdout, /cd frontend/);
+  } finally {
+    clean(dir);
+  }
+});
+
+test("a root app: install scripts cannot change the checks in CI, a missing lock and the npm script names are pointed out once", () => {
+  const dir = rootApp();
+  try {
+    git(dir, "rm", "-q", "package-lock.json");
+    git(dir, "commit", "-q", "-m", "no lock");
+    const pre = adopt(dir);
+    assert.equal(pre.status, 0, pre.stdout + pre.stderr);
+    assert.match(pre.stdout, /no package-lock\.json/);
+    assert.match(pre.stdout, /node scripts\/check-docs\.mjs/);
+    assert.doesNotMatch(pre.stdout, /no test command found/, "the root app gets one note about checks, not two");
+    const r = adopt(dir, "--yes", "--answers", answersFile(dir, { checks: [APP_CHECK] }));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(readFileSync(path.join(dir, ".github/workflows/pmaster.yml"), "utf8"), /git diff --exit-code -- scripts \.githooks \.github \.claude/);
+  } finally {
+    clean(dir);
+  }
+});
+
+test("a frontend outside frontend/ without a root package.json keeps its CI install line and the note", () => {
+  const dir = project();
+  try {
+    git(dir, "mv", "frontend", "web");
+    git(dir, "commit", "-q", "-m", "move");
+    const r = adopt(dir, "--yes", "--answers", answersFile(dir, { frontend: "react-vite" }));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(readFileSync(path.join(dir, ".github/workflows/pmaster.yml"), "utf8"), /cd frontend && npm ci/);
+    assert.match(readFileSync(path.join(dir, "PLAN.md"), "utf8"), /`pmaster\.yml` assumes the frontend is in `frontend\/`|`pmaster\.yml`은 프론트가/);
   } finally {
     clean(dir);
   }

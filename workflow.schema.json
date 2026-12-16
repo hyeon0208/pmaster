@@ -178,6 +178,10 @@
         }
       }
     },
+    "adopted": {
+      "description": "true in a project connected with pmx-init --adopt. There only pmaster's own top-level scripts and scripts/lib/ are protected (the app's other scripts/ files stay editable), and scripts/verify runs the config and docs checks directly instead of through the root package.json. Written by pmx-init --adopt. Owner: adopt-root-package.",
+      "enum": [true]
+    },
     "checks": {
       "description": "Project checks that replace the default backend-test, frontend-check and frontend-check-api. Each runs command in cwd when a changed path matches paths (a path ending in / matches that folder; otherwise the exact path), and always with --all. needs: commands that must exist; npm also needs node_modules in cwd. Written by pmx-init --adopt. Owner: pmx-adopt.",
       "type": "array",
