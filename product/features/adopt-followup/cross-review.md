@@ -14,3 +14,15 @@
 |---|---|
 | guard .env 차단이 `ti.paths` 배열을 안 봄 | 반영: 보호 경로 검사처럼 `ti.paths` 포함. 재현 테스트(`paths: ["src/a.ts", ".env"]`) 먼저 실패 확인 |
 | 프로젝트 .gitleaks.toml의 상대 `[extend] path`가 임시 설정 기준으로 풀림 | 반영: check-secrets가 저장소 루트에서 gitleaks를 돌림. 다른 폴더에서 부를 때 옛 코드는 gitleaks 오류(목록 파일도 실패), 고친 뒤 통과·다른 파일은 "Secret found"로 잡힘 확인 |
+
+## PR #40 지휘 세션 독립 검토(2026-12-16)
+
+| 지적 | 처리 |
+|---|---|
+| Grep `path: "."`로 커밋된 .env.prod 검색, glob `*.env*`·`{.env,a}`로 우회 | 반영: 폴더 검색은 그 폴더에서 보이는(무시되지 않은) .env 파일을 git으로 찾아, glob이 없거나 그 파일에 맞으면 막음. glob은 ripgrep 방식(* 가 점으로 시작하는 이름에도 맞음)으로 판정 |
+| 심링크 실제 경로 미확인, `ln -s .env x` 허용, MCP의 filePath·paths_include_glob | 반영: 경로는 실제 위치로 판정, ln으로 .env 링크 막음, MCP는 이름에 path·file·glob·include·dir·target이 든 인자를 모두 봄 |
+| 문서는 쓰기까지 막는다고 적지만 Bash 쓰기·git add -A 허용 | 문서를 사실대로: 파일 도구만 막고 Bash(cat, echo >>, cp)와 git add -A는 막지 않음. `cp .env.example .env` 같은 정상 작업 때문. 에이전트 커밋은 pre-commit이 막음 |
+| `env -u CLAUDECODE`·`CLAUDECODE=`로 pre-commit 사람 판정 우회 | 반영: CLAUDECODE 지우기·비우기(VAR=, env -u/--unset, unset, export, env -i, env -, exec -c) 막음. 스크립트 파일 안에서 지우는 것까지는 못 막음(실수 막기) |
+| 옛 [allowlist] 문법이면 check-secrets가 늘 실패 | 반영: 임시 설정에서 [allowlist]를 같은 뜻의 [[allowlists]]로 바꿈(gitleaks 8.30.1로 확인) |
+| [extend] path 대상 파일도 보호 | 반영: .gitleaks.toml에서 이어지는 extend 대상(5단계까지, 루트 기준·파일 폴더 기준 둘 다)을 guard가 보호. CODEOWNERS에는 프로젝트마다 달라 넣지 못함 |
+| committedEnvFiles의 `./.env.prod` | 반영: 스키마가 `.`·`..` 조각을 거부, 코드도 정규화된 경로만 받음 |

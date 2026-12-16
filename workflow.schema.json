@@ -183,11 +183,11 @@
       "enum": [true]
     },
     "committedEnvFiles": {
-      "description": ".env files this project commits on purpose (for example .env.prod in a private repository), as paths from the project root. A person's commit of them passes the pre-commit hook and gitleaks (staged, range and history scans); a commit made from Claude Code is still refused, and the guard still keeps the agent from reading, writing or git add-ing them. Other .env files stay refused. Owner: adopt-followup.",
+      "description": ".env files this project commits on purpose (for example .env.prod in a private repository), as paths from the project root. A person's commit of them passes the pre-commit hook and gitleaks (staged, range and history scans); a commit made from Claude Code (CLAUDECODE set) is refused, and the guard refuses commands that clear CLAUDECODE. The guard keeps the agent's Read, Grep, Edit and Write tools off every .env file and refuses git add of one by name; a Bash command that reads or writes one, or git add -A, is not stopped. Other .env files stay refused. Owner: adopt-followup.",
       "type": "array",
       "items": {
         "type": "string",
-        "pattern": "^(?!(.*/)?\\.\\.(/|$))(?!.*\\.example$)([^/]+/)*\\.env(\\.[^/]+)?$"
+        "pattern": "^(?!(.*/)?\\.{1,2}(/|$))(?!.*\\.example$)([^/]+/)*\\.env(\\.[^/]+)?$"
       }
     },
     "checks": {

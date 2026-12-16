@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { repoKey } from "./auto/state.mjs";
 import { gitConfig } from "./git-config.mjs";
 import { EVIDENCE_PROTECTED as EVIDENCE_RUN } from "./verify/evidence.mjs";
-import { isEnvFile } from "./env-files.mjs";
+import { envBashBlock, envToolBlock, gitleaksExtends, isEnvFile } from "./env-files.mjs";
 
 // pmaster's own top-level scripts. In a project connected with pmx-init --adopt (`"adopted": true` in workflow.config.json)
 // only these and scripts/lib/ are protected, so the app's own scripts/ files stay the agent's (adopt-root-package).
@@ -204,7 +204,7 @@ export function isProtected(word, ctx) {
   // A path that goes through a symlink into a protected place is that place (a link to .pmaster/state or into
   // .pmaster/evidence, made where writing is allowed, does not open it).
   const realRel = relIn(realish(ctx.root), real);
-  if (!isProtectedRel(rel, ctx.cfg) && !(realRel !== null && isProtectedRel(realRel, ctx.cfg))) return false;
+  if (!isProtectedRel(rel, ctx.cfg) && !(realRel !== null && isProtectedRel(realRel, ctx.cfg)) && !gitleaksExtends(ctx.root).includes(rel)) return false;
   // The grant covers only paths that stay inside the worktree once resolved, judged by their resolved place.
   if (!ctx.grant) return true;
   return realRel === null || !(autoAllowed(rel, ctx) && autoAllowed(realRel, ctx));
@@ -847,6 +847,8 @@ function checkSegment(words, ctx, depth) {
 // Returns a reason string when the command must be blocked, else null.
 export function checkBash(command, ctx, depth = 0) {
   if (depth > 4) return "command nesting is too deep to check";
+  const env = depth === 0 && envBashBlock(command);
+  if (env) return env;
   const segs = parse(command, { comments: depth === 0 });
   // Also check the reading where every word-start # is a comment, so no split of quotes across comments hides a command.
   if (depth === 0 && command.includes("#")) {
@@ -882,7 +884,7 @@ export function decide(input, ctx) {
   const ti = input.tool_input ?? {};
   if (name === "Bash") return checkBash(ti.command ?? "", ctx);
   // adopt-followup: the agent neither reads nor writes .env files (secrets would reach the transcript); examples stay open.
-  const env = [...PATH_FIELDS.map((f) => ti[f]), ...(Array.isArray(ti.paths) ? ti.paths : []), name === "Grep" && ti.glob].find((p) => typeof p === "string" && isEnvFile(p.replace(/[*?]+$/, "")));
+  const env = envToolBlock(name, ti, ctx, PATH_FIELDS);
   if (env) return `${name} on a .env file (${env}) is not allowed (secrets); a person edits it, the agent uses .env.example`;
   const fileTool = ["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(name) || (name.startsWith("mcp__") && WRITE_TOOL.test(name.split("__").pop()));
   if (!fileTool) return null;

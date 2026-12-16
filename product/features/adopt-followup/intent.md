@@ -3,6 +3,7 @@
 - 상태: 승인 (2026-12-16, 지휘 세션이 사용자 대신 범위와 기본값을 정함)
 - 날짜: 2026-12-16
 - 변경 이력:
+  - 2026-12-16 PR #40 검토(t12p, 지휘 세션) 반영: Grep 폴더 검색·glob, 심링크, MCP 다른 인자 이름, CLAUDECODE 지우기, 옛 [allowlist] 문법, extend 대상 보호, ./ 표기 거부. Bash 쓰기(echo >>, cp)와 git add -A는 막지 않고 문서를 사실대로 고침(cp .env.example .env 같은 정상 작업 때문).
   - 2026-12-16 초안. 계기: 한 연결 앱(Next.js, 루트 package.json)에서 adopt 뒤 사람이 손으로 고친 두 가지. AGENTS.md 표 7곳이 없는 `ci.yml`·`npm run check:docs`를 가리킴, 사용자가 저장소에 올리기로 정한 `.env.prod`를 pre-commit·gitleaks가 막음.
 
 ## 한 장 요약
