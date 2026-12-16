@@ -22,3 +22,4 @@ T-015: /pmx-status·세션 요약·이어 하기 안내의 사람에게 보이�
 - 2026-12-17 decision: 목록 칸 너비는 언어마다 가장 긴 칸 이름 + 1(ko는 10 그대로) — 영어 `In progress`가 10자를 넘음 (by 자율 작업)
 - 2026-12-17 decision: 영어 목록의 다음 작업 칸은 `Up next` — 진행 중 안의 `Next:` 줄과 겹치지 않게(zh는 待办) (by 자율 작업)
 - 2026-12-17 docs: docs/configuration.md의 docsLanguage 줄에 `/pmx-status`·세션 요약 글도 고른다고 추가(이 파일은 영어 한 벌), status.mjs의 낡은 주석 고침
+- 2026-12-17 verify: 마지막 커밋한 트리에서 `scripts/verify` → VERIFIED (4 checks, 73 items, 7 red, tests 580 -> 587, 증거 .pmaster/evidence/_run/20261216-191339-606-d4df), 관문 형식 `scripts/verify --all --base origin/main` → VERIFIED (11 checks, 증거 .pmaster/evidence/_run/20261216-191710-745-550c), `scripts/audit-run` PASS (보호 경로 scripts/lib/status.mjs 바뀜 — 사람 검토 필요)
