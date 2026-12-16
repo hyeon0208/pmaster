@@ -175,6 +175,7 @@ hook, 기획 단계, 스킬, 문서, Git 모드, verify의 자세한 내용: [do
 ## 한계
 
 - agent 쪽 hook(guard, plan gate, docs guard)은 도구 호출과 명령을 글자로 읽는다. guard는 보호 경로에 대한 셸 파일 명령(`sed -i`, `cp`, `mv`, `rm`)과 MCP 도구 경로도 보지만, `node -e`, `python -c`, 스크립트 파일처럼 코드가 직접 쓰는 것은 못 본다. plan gate와 docs guard는 파일 도구(Edit, Write), 셸 리디렉션(`>`), `tee`만 본다. `sed -i`, `cp`, `mv`, `rm`, 코드, MCP 도구로 바꾸면 통과한다. 실제로 강제하는 것은 git hooks, CODEOWNERS, 브랜치 보호, CI다. GitHub이 없는 저장소(원격 없음, 브랜치 보호 없음)에서는 hook, git hooks, 로컬 `scripts/verify`만 적용된다.
+- 보호 소스 파일을 Edit·Write로 고치면 막지 않고 Claude Code 허락 창으로 묻는다. 사람이 diff를 읽고 답하며, 창이 없는 모드에서는 막고 사람이 `! git apply`로 적용한다. 승인 기록을 두지 않으므로 AI가 승인을 꾸밀 수 없다.
 - plan gate는 `TASKS.md`에 기능 작업이 In Progress일 때만 동작하며(pmx-run이 먼저 그렇게 둔다), 승인 줄이 기록됐는지를 본다. 그 줄은 사람이 승인한 뒤 agent가 쓰므로 승인을 기록할 뿐 증명하지는 않는다.
 - `.pmaster/state/`(반복 횟수, red 실행, 읽은 문서)는 git에 없어서 guard만 보호한다.
 - `TASKS.md`에서 작업을 Completed로 옮기는 것은 hook이 확인하지 않는다. pmx-run은 VERIFIED 뒤에만 옮기고, CI가 verify를 다시 돌린다. `git.autoCommit: false`(기본)에서는 사람이 출력된 커밋을 순서대로 실행하는지 아무것도 확인하지 않는다. pull request나 main에 오는 커밋은 CI가 red 검사를 다시 돌린다.

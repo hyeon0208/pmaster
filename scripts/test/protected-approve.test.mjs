@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -14,7 +14,8 @@ const AUTO_HOOK = path.join(repoRoot, "scripts", "lib", "auto", "hook.mjs");
 const HANGUL = /[가-힣]/;
 
 // The tests may run inside an autonomous session: drop its variables so the guard sees an ordinary session (T-011).
-const baseEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("PMX_AUTO_")));
+// An attended terminal session by default (Claude Code sets these for the hook); tests override them for headless runs.
+const baseEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("PMX_AUTO_") && !k.startsWith("CLAUDE_CODE_"))), CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ATTENDED: "1" };
 
 function makeRepo(lang = "ko") {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pmx-pa-")));
@@ -47,7 +48,7 @@ function makeRepo(lang = "ko") {
 // Runs the guard as Claude Code runs a PreToolUse hook: JSON on stdin, the project dir in the environment.
 function guard(root, tool_name, tool_input, { mode = "default", env = {}, cwd = root, extra = {} } = {}) {
   const input = { session_id: "s1", hook_event_name: "PreToolUse", cwd, tool_name, tool_input, ...extra };
-  if (mode !== undefined) input.permission_mode = mode;
+  if (mode !== null) input.permission_mode = mode; // null: the hook input has no permission_mode
   const started = Date.now();
   const r = spawnSync(process.execPath, [GUARD], { input: JSON.stringify(input), env: { ...baseEnv, CLAUDE_PROJECT_DIR: root, ...env }, encoding: "utf8", timeout: 15000 });
   let out = null;
@@ -57,7 +58,7 @@ function guard(root, tool_name, tool_input, { mode = "default", env = {}, cwd = 
     out = null;
   }
   const hso = out?.hookSpecificOutput;
-  return { status: r.status, ask: hso?.permissionDecision === "ask", reason: hso?.permissionDecisionReason ?? "", stderr: r.stderr ?? "", ms: Date.now() - started };
+  return { status: r.status, ask: hso?.permissionDecision === "ask", reason: hso?.permissionDecisionReason ?? "", system: out?.systemMessage ?? "", stderr: r.stderr ?? "", ms: Date.now() - started };
 }
 const edit = (root, rel, opts) => guard(root, "Edit", { file_path: path.join(root, rel), old_string: "1", new_string: "2" }, opts);
 const assertAsk = (r, what) => {
@@ -76,9 +77,13 @@ test("ask-edit: Edit/Write/MultiEdit on a protected source file asks in the docs
       const r = edit(root, rel, { mode });
       assertAsk(r, `Edit ${rel} in ${mode}`);
       assert.ok(r.reason.includes(rel), `reason names ${rel}`);
+      // The prompt may not show the reason (person's check 2026-12-16), so the same text goes to the person as systemMessage.
+      assert.equal(r.system, r.reason, `systemMessage shows the reason for ${rel}`);
       assert.match(r.reason, HANGUL, "ko reason");
     }
-    assertAsk(guard(root, "Write", { file_path: path.join(root, "scripts/new-tool"), content: "#!/bin/sh\n" }, { mode }), `Write new file in ${mode}`);
+    const nw = guard(root, "Write", { file_path: path.join(root, "scripts/new-tool"), content: "#!/bin/sh\n" }, { mode });
+    assertAsk(nw, `Write new file in ${mode}`);
+    assert.ok(nw.reason.includes("scripts/new-tool (새 파일)"), `new file is named as new (${mode})`);
     assertAsk(guard(root, "MultiEdit", { file_path: path.join(root, "scripts/lib/x.mjs"), edits: [{ old_string: "1", new_string: "2" }] }, { mode }), `MultiEdit in ${mode}`);
   }
   const forged = guard(root, "Edit", { file_path: path.join(root, "scripts/lib/x.mjs"), old_string: "1", new_string: "FORGED-LINE ⚠ 없음" });
@@ -94,7 +99,8 @@ test("ask-edit: Edit/Write/MultiEdit on a protected source file asks in the docs
 
 test("ask-core-warning: changing the checks themselves gets a ⚠ line, other protected files do not", () => {
   const root = makeRepo();
-  const core = ["scripts/lib/guard.mjs", ".claude/settings.json", ".claude/settings.local.json", "scripts/lib/verify/main.mjs", "scripts/lib/audit/x.mjs", "scripts/lib/land.mjs", "scripts/lib/stop-hook.mjs", "scripts/verify", "scripts/audit-run", "scripts/land", ".githooks/pre-push", ".github/workflows/ci.yml", ".github/CODEOWNERS", "workflow.config.json"];
+  const core = ["scripts/lib/guard.mjs", ".claude/settings.json", ".claude/settings.local.json", "scripts/lib/verify/main.mjs", "scripts/lib/audit/x.mjs", "scripts/lib/land.mjs", "scripts/lib/stop-hook.mjs", "scripts/verify", "scripts/audit-run", "scripts/land", ".githooks/pre-push", ".github/workflows/ci.yml", ".github/CODEOWNERS", "workflow.config.json",
+    "scripts/lib/git-config.mjs", "scripts/lib/auto/hook.mjs", "scripts/lib/auto/state.mjs", "scripts/lib/docs-guard.mjs", "scripts/lib/plan-gate.mjs", "scripts/lib/prove-check.mjs", "scripts/lib/mistakes.mjs", "scripts/check-secrets", "eslint.config.js", ".claude/agents/judge.md"];
   for (const rel of core) {
     const r = edit(root, rel);
     assertAsk(r, rel);
@@ -110,11 +116,23 @@ test("ask-core-warning: changing the checks themselves gets a ⚠ line, other pr
 test("no-human-no-ask: modes nobody can answer, and autonomous work, block with the ! git apply way", () => {
   const root = makeRepo();
   assertAsk(edit(root, "scripts/lib/x.mjs"), "default (control)");
-  for (const mode of ["bypassPermissions", "dontAsk", "plan", undefined, "weird"]) {
+  for (const mode of ["bypassPermissions", "dontAsk", "plan", null, "weird"]) {
     const r = edit(root, "scripts/lib/x.mjs", { mode });
     assertBlockedNoAsk(r, `mode ${mode}`);
     if (mode) assert.ok(r.stderr.includes(mode), `stderr names ${mode}`);
     assert.ok(r.stderr.includes("! git apply"), `stderr points to ! git apply (${mode})`);
+    assert.match(r.stderr, HANGUL, `ko guidance (${mode})`);
+  }
+  const en = makeRepo("en");
+  const e = edit(en, "scripts/lib/x.mjs", { mode: "dontAsk" });
+  assertBlockedNoAsk(e, "en dontAsk");
+  assert.ok(e.stderr.includes("! git apply"));
+  assert.doesNotMatch(e.stderr, HANGUL, "en guidance has no Hangul");
+  // Headless or SDK sessions: a program may answer the prompt, so only an attended terminal session is asked.
+  for (const env of [{ CLAUDE_CODE_ENTRYPOINT: "sdk-ts" }, { CLAUDE_CODE_SESSION_ATTENDED: "0" }, { CLAUDE_CODE_ENTRYPOINT: "", CLAUDE_CODE_SESSION_ATTENDED: "" }]) {
+    const h = edit(root, "scripts/lib/x.mjs", { env });
+    assertBlockedNoAsk(h, `headless ${JSON.stringify(env)}`);
+    assert.ok(h.stderr.includes("! git apply"), "headless points to ! git apply");
   }
   assertBlockedNoAsk(edit(root, "scripts/lib/x.mjs", { env: { PMX_AUTO_RUN: "20261216-000000" } }), "autonomous session without a grant");
 });
@@ -129,6 +147,11 @@ test("never-ask-state: git internals and check state stay blocked even when a pe
   }
   const rec = path.join(autoHome, "k", "approval.json");
   assertBlockedNoAsk(guard(root, "Write", { file_path: rec, content: "{}" }, { env: { PMX_AUTO_HOME: autoHome } }), "autonomous record folder");
+  // The records folder inside the project, under a protected path: only the auto-home rule keeps it from asking.
+  const inner = path.join(root, "scripts", "lib", "autohome");
+  mkdirSync(path.join(inner, "k"), { recursive: true });
+  assertAsk(guard(root, "Write", { file_path: path.join(inner, "k", "approval.json"), content: "{}" }), "same path, not the records folder (control)");
+  assertBlockedNoAsk(guard(root, "Write", { file_path: path.join(inner, "k", "approval.json"), content: "{}" }, { env: { PMX_AUTO_HOME: inner } }), "autonomous record folder inside the project");
 });
 
 test("no-ask-hidden-path: a path that may not be the file shown is blocked", () => {
@@ -148,10 +171,16 @@ test("no-ask-hidden-path: a path that may not be the file shown is blocked", () 
     [linked, path.join(linked, ".claude/x.md")],
     [root, path.join(root, "scripts/lib/a\x1b[0m.mjs")],
     [root, path.join(root, "scripts/lib/a\r.mjs")],
-    [root, path.join(root, "scripts/lib/a‮gnp.mjs")],
+    [root, path.join(root, "scripts/lib/a\u202egnp.mjs")],
+    [root, path.join(root, "scripts/lib/a\u009b.mjs")],
+    [root, path.join(root, "scripts/lib/a\u200b.mjs")],
+    [root, path.join(root, "scripts/lib/a\u2028.mjs")],
+    [root, path.join(root, "scripts/lib/a\ufeff.mjs")],
     [root, `${root}/../${path.basename(root)}/scripts/lib/x.mjs`],
     [root, `${root}/src/../scripts/lib/x.mjs`],
   ];
+  // On a case-insensitive disk another spelling writes the same file, and the prompt would show the agent's spelling.
+  if (existsSync(path.join(root, "SCRIPTS/LIB/GUARD.MJS"))) hidden.push([root, path.join(root, "Scripts/LIB/Guard.mjs")]);
   for (const [r0, file_path] of hidden) {
     assertBlockedNoAsk(guard(r0, "Edit", { file_path, old_string: "1", new_string: "2" }), `Edit ${JSON.stringify(file_path)}`);
     assertBlockedNoAsk(guard(r0, "Write", { file_path, content: "x" }), `Write ${JSON.stringify(file_path)}`);
@@ -240,6 +269,7 @@ test("guide-updated: pmx-correct and AGENTS.md describe the permission prompt an
   const row = agents.split("\n").find((l) => l.startsWith("| The agent does not change protected paths")) ?? "";
   assert.match(skill, /permission prompt/, "pmx-correct names Claude Code's permission prompt");
   assert.match(skill, /! git apply/, "pmx-correct keeps the person's ! git apply");
+  assert.match(skill, /in plain words, what each file change does and whether it weakens a check/, "pmx-correct asks for a plain-words summary first");
   assert.match(row, /permission prompt/, "AGENTS.md protected-path rule names the permission prompt");
   for (const text of [skill, agents]) {
     assert.doesNotMatch(text, /approvals\.json/);

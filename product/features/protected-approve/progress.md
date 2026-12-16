@@ -23,3 +23,44 @@
 - 2026-12-16 05:17 same-failure: acceptance protected-approve/forgery-no-effect: ✖ forgery-no-effect: records, transcripts and hook runs the agent can make do not change any verdict (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
 - 2026-12-16 05:17 same-failure: acceptance protected-approve/guide-updated: ✖ guide-updated: pmx-correct and AGENTS.md describe the permission prompt and keep ! git apply (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
 - 2026-12-16 approval: never-ask-state에서 '다른 작업 폴더' 구절 삭제, test 커밋 by hyeonjun
+- 2026-12-16 premises: same-failure STOP on ask-edit came from red-phase verify runs (old guard, no implementation yet); the failures are the expected red, not repeated fix attempts. Attempts: none yet; implementation built in a scratch worktree (503 tests: 502 pass, 1 skipped docker e2e), patch .pmaster/patches/protected-approve.patch waiting for the person's ! git apply
+- 2026-12-16 06:34 same-failure: check root-test-scripts: ✔ a change that keeps or adds assertions passes (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:34 same-failure: acceptance protected-approve/ask-edit: ✖ ask-edit: <path> on a protected source file asks in the docs language, with no agent text (N.Nms) ×4 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:34 same-failure: acceptance protected-approve/ask-core-warning: ✖ ask-core-warning: changing the checks themselves gets a ⚠ line, other protected files do not (N.Nms) ×4 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:34 same-failure: acceptance protected-approve/no-human-no-ask: ✖ no-human-no-ask: modes nobody can answer, and autonomous work, block with the ! git apply way (N.Nms) ×4 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:34 same-failure: acceptance protected-approve/never-ask-state: ✖ never-ask-state: git internals and check state stay blocked even when a person could answer (N.Nms) ×4 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:34 same-failure: acceptance protected-approve/no-ask-hidden-path: ✖ no-ask-hidden-path: a path that may not be the file shown is blocked (N.Nms) ×4 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:34 same-failure: acceptance protected-approve/bash-never-asks: ✖ bash-never-asks: Bash commands and MCP writes never get the prompt (N.Nms) ×4 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:34 same-failure: acceptance protected-approve/forgery-no-effect: ✖ forgery-no-effect: records, transcripts and hook runs the agent can make do not change any verdict (N.Nms) ×4 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 06:34 same-failure: acceptance protected-approve/guide-updated: ✖ guide-updated: pmx-correct and AGENTS.md describe the permission prompt and keep ! git apply (N.Nms) ×4 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 verify --base origin/main: all 8 protected-approve items pass, tests 531 -> 539; root-test-scripts flaky (prove-check.test.mjs:86 counts every pmx-prove-* folder in the shared tmpdir, so another prove-check run at the same time breaks it) → INCONCLUSIVE (.pmaster/evidence/protected-approve/20261216-065950-117-1679) (human interventions: 1, person applied the guard patch)
+- 2026-12-16 verify: VERIFIED (base origin/main; 40 items, 9 red checks, tests 531->540; evidence .pmaster/evidence/protected-approve/20261216-084826-360-02cc)
+- 2026-12-16 09:19 same-failure: check root-test-scripts: SyntaxError: Invalid regular expression: missing / ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance auto-guard/leader-writes-worktree: SyntaxError: Invalid regular expression: missing / ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance auto-guard/grant-revoked: SyntaxError: Invalid regular expression: missing / ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance auto-guard/still-blocked: SyntaxError: Invalid regular expression: missing / ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance auto-guard/runner-no-login: SyntaxError: Invalid regular expression: missing / ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance auto-guard/report-blocks: SyntaxError: Invalid regular expression: missing / ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance auto-guard/depends-why: SyntaxError: Invalid regular expression: missing / ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance protected-approve/ask-edit: ✖ ask-edit: <path> on a protected source file asks in the docs language, with no agent text (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance protected-approve/ask-core-warning: ✖ ask-core-warning: changing the checks themselves gets a ⚠ line, other protected files do not (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance protected-approve/no-human-no-ask: ✖ no-human-no-ask: modes nobody can answer, and autonomous work, block with the ! git apply way (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance protected-approve/never-ask-state: ✖ never-ask-state: git internals and check state stay blocked even when a person could answer (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance protected-approve/no-ask-hidden-path: ✖ no-ask-hidden-path: a path that may not be the file shown is blocked (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance protected-approve/bash-never-asks: ✖ bash-never-asks: Bash commands and MCP writes never get the prompt (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance protected-approve/forgery-no-effect: ✖ forgery-no-effect: records, transcripts and hook runs the agent can make do not change any verdict (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance records-cleanup/evidence-pruned: SyntaxError: Invalid regular expression: missing / ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance records-cleanup/same-failure-from-evidence: SyntaxError: Invalid regular expression: missing / ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance records-cleanup/concurrent-verify: SyntaxError: Invalid regular expression: missing / ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance records-cleanup/docs-read-transcript: SyntaxError: Invalid regular expression: missing / ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance records-cleanup/mistakes-90-days: SyntaxError: Invalid regular expression: missing / ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance records-cleanup/old-state-ignored: SyntaxError: Invalid regular expression: missing / ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance records-cleanup/evidence-guarded: SyntaxError: Invalid regular expression: missing / ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance records-cleanup/documents-guide: SyntaxError: Invalid regular expression: missing / ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 09:19 same-failure: acceptance review-unify/auto-range: ✖ auto-range: the approved range reaches the run, the runner's count is the gate's reviewer number, final check and decide use personas (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-16 review: code 3 reviewers, 13 findings (8 fixed, 2 documented, 3 rejected; 1 next task T-022)
+- 2026-12-16 verify: VERIFIED after code review fixes (evidence .pmaster/evidence/protected-approve/20261216-093011-667-86a2)
+- 2026-12-16 judge: VERIFIED (content:37eb61e55f9c)
+- 2026-12-16 self-correct: nothing due (repeated red items come from the stale local main, the auto-range failure from today's   escape break in protected-ask.mjs; no new check)
+- 2026-12-16 note: rebase onto origin/main; main used T-020 for adopt-root-package, so the person's real-session check is now T-023
+- 2026-12-16 verify after rebase: new-project test failed (protected-approval topic copied to new projects without its INDEX line); added it to PMASTER_ONLY in install.mjs → VERIFIED (base origin/main, 46 items, tests 543->552, evidence .pmaster/evidence/_run/20261216-100616-767-4072)

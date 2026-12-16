@@ -9,6 +9,7 @@
 | 문서 | 언제 읽나 |
 |---|---|
 | [자율 작업 (/pmx-auto)](topics/autonomous-work.md) | Read when changing autonomous work (/pmx-auto): the runner, its merge gate, reviewers, frozen tools, hooks or report. |
+| [보호 파일 변경 허락 창](topics/protected-approval.md) | Read when changing how the agent's edit of a protected file is put to Claude Code's permission prompt, or what stays blocked. |
 | [작업 목록과 이어 하기 (/pmx-status)](topics/status-and-resume.md) | Read when changing /pmx-status, the stage computed for a task, the session-start summary or how "이어서 해줘" resumes work. |
 
 ## 결정 기록 (왜 그렇게 골랐나)
@@ -21,3 +22,4 @@
 | [0004 같은 실패 연속 횟수는 verify 증거에서 센다](adr/0004-same-failure-count-from-evidence.md) | Read when you wonder why the same-failure STOP is counted from .pmaster/evidence results and not from attempts.json or the mistake log, or want to change how it is counted. |
 | [0005 /pmx-status는 프롬프트 hook이 모델 없이 답한다](adr/0005-status-answered-by-prompt-hook.md) | Read when you wonder why /pmx-status is answered by the prompt hook without the model and why the session-start summary comes from skills-hook.mjs, or want to move them into hooks of their own. |
 | [0006 작업 단계는 기록에서 계산한다](adr/0006-stage-from-records.md) | Read when you wonder how /pmx-status and resume compute the stage of a task, why pmx-run records a judge line, or want to change a stage rule. |
+| [0007 보호 파일 변경은 Claude Code 허락 창으로 묻고 승인 기록을 두지 않는다](adr/0007-protected-edits-asked-in-claude-code-prompt.md) | Read when you wonder why a protected file edit goes to Claude Code's permission prompt and no approval record is kept, or want to change how protected changes are approved. |

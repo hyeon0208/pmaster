@@ -50,3 +50,46 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | (2) 보호 경로 Edit/Write 도구 호출에 guard가 `ask`, Claude Code가 정확한 diff를 창에 보임 (fresh-2) | 사람에게 물음(추천) | heredoc 파싱·잘림·제어 문자·git 설정·이름 바꾸기 문제가 사라지고 코드가 작다. 대신 파일마다 창이 뜨고 "창 한 번" 결정이 바뀜 |
 | (3) 새로 만들지 않고 막을 때 요약과 `! git apply` 한 줄만 보임 (fresh-2) | 유지하지 않음 | 처음 요청(복사·붙여 넣기 없애기)을 못 이룸 |
 
+## Review (code) 2026-12-16 17:55 protected-approve
+
+Reviewers: 3 (size normal, range 1-5 from progress.md)
+
+### Lineup
+
+| Seat | Perspectives | Persona | By | Note |
+|---|---|---|---|---|
+| bugs-1 | bugs, structure | senior developer (backend or frontend, by the files changed) | Claude sub-agent |  |
+| fresh-2 | fresh, security | chief architect | Claude sub-agent |  |
+| goal-3 | goal, tests | senior product manager (PM) | Claude sub-agent |  |
+
+### Opinions
+
+No outside model answered here; the Claude sub-agents report to the leader.
+
+### Leader decision
+
+<!-- The leader checks every point itself and writes accepted or rejected with the reason. No majority vote. -->
+
+| Point (seat) | Decision | Reason |
+|---|---|---|
+| 모드만으로 사람이 있다고 봄, SDK·-p·permission-prompt-tool (fresh-2, bugs-1) | accepted | attended() 조건 추가, no-human-no-ask에 화면 없는 세션 3가지 |
+| auto 모드에서 분류기가 답할 수 있음 (fresh-2, bugs-1) | accepted(문서) | 코드로 확인 불가, ADR·topic·T-023 ⑥에 적음 |
+| mod가 창을 건너뜀 (bugs-1) | accepted(문서) | intent 범위 밖에 이미 있음, T-023 ⑦ |
+| ⚠ 목록에 검사 장치 빠짐 (bugs-1, fresh-2) | accepted | git-config·auto/·docs-guard·plan-gate·prove-check·mistakes·check-*·eslint·agents 추가, 테스트 |
+| 대소문자 다른 경로가 창에 그대로 (fresh-2) | accepted | realpathSync.native로 비교해 막음, 테스트 |
+| 자율 기록 폴더 검사가 실제로 안 됨 (goal-3) | accepted | 프로젝트 안 보호 경로의 PMX_AUTO_HOME으로 대조·차단 단언 |
+| docsLanguage 미검사, 새 파일 표시, 쉬운 말 요약 안내 (goal-3) | accepted | 단언 추가 |
+| prove-check 단언 약화 (goal-3) | rejected | ownTmp는 TMPDIR로 prove-check가 실제로 쓰는 곳이고, 재현 테스트가 공용 tmpdir 간섭을 따로 검사 |
+| paths.length !== 1 느슨함 (bugs-1) | rejected | Edit·Write 입력의 경로 필드는 file_path 하나, guard가 모든 경로를 모아 하나일 때만 ask |
+| T-021이 같은 브랜치 (goal-3, bugs-1) | rejected | pmx-run 7절 방식(별도 버그 작업, 같은 브랜치, 커밋 분리), PR 설명에 밝힘 |
+| 구현 미커밋 (bugs-1) | rejected | autoCommit false, 사람 승인 뒤 커밋 |
+
+### Fresh start decision
+
+<!-- The fresh-start seat gives alternatives, not fixes. For each, pick one: keep (go on as planned), change now, or next task (write it in TASKS.md), and the reason. -->
+
+| Alternative | Choice | Reason |
+|---|---|---|
+| 보호 경로 표 하나로 합치기 | next task | T-024, 이번 범위 밖 구조 변경 |
+| settings의 permissions.ask 규칙 사용 | keep | 허용 규칙과의 우선순위·bypass 동작이 불확실, hook ask가 이유 글을 함께 냄 |
+
