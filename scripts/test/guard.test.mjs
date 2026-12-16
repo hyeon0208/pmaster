@@ -443,8 +443,8 @@ test("guard-hardlink-more: cp -al, install -l, rsync --link-dest and pax -rwl of
   const r = mkdtempSync(path.join(tmpdir(), "pmx-guard-hl-"));
   spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t && mkdir -p scripts docs && echo a > scripts/verify && echo a > docs/a.md && git add -A && git commit -q -m init"], { cwd: r });
   const at = (c) => checkBash(c, { root: r, cwd: r, cfg: {} });
-  for (const c of ["cp -al scripts x", "cp -a -l scripts x", "cp -R --link scripts x", "install -l h scripts/verify x", "rsync -a --link-dest=../scripts src/ dst/", "rsync -a --link-dest ../scripts src/ dst/", "pax -rwl scripts x", "pax -rw -l scripts x"]) {
+  for (const c of ["cp -al scripts x", "cp -a -l scripts x", "cp -R --link scripts x", "install -l h scripts/verify x", "rsync -a --link-dest=../scripts src/ dst/", "rsync -a --link-dest ../scripts src/ dst/", "pax -rwl scripts x", "pax -rw -l scripts x", "rsync -a --link-d=../scripts src/ dst/", "rsync -a --link-de ../scripts src/ dst/", "find scripts | cpio -pdl out", "find docs | cpio -p --link out"]) {
     assert.match(at(c) ?? "", /protected path/, c);
   }
-  for (const c of ["cp -a scripts x", "cp -al docs x", "rsync -a --link-dest=docs src/ dst/", "pax -rw scripts x", "install -m 755 scripts/verify /tmp/x"]) assert.equal(at(c), null, c);
+  for (const c of ["cp -a scripts x", "cp -al docs x", "rsync -a --link-dest=docs src/ dst/", "pax -rw scripts x", "install -m 755 scripts/verify /tmp/x", "rsync -a --links src/ dst/", "find docs | cpio -pd out", "cpio -o < list > a.cpio"]) assert.equal(at(c), null, c);
 });
