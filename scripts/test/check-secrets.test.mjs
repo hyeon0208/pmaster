@@ -125,7 +125,7 @@ test("gitleaks-config-compat: an old [allowlist] project config works with commi
   delete person.CLAUDECODE;
   const dir = tempRepo();
   const q = "'''";
-  writeFileSync(path.join(dir, ".gitleaks.toml"), `[extend]\nuseDefault = true\n\n[allowlist]\ndescription = "fixtures"\npaths = [${q}^fixtures/${q}]\n`);
+  writeFileSync(path.join(dir, ".gitleaks.toml"), `[extend]\nuseDefault = true\n\n[allowlist] # project fixtures\ndescription = "fixtures"\npaths = [${q}^fixtures/${q}]\n`);
   writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify({ committedEnvFiles: [".env.prod"] }));
   mkdirSync(path.join(dir, "fixtures"));
   for (const f of [".env.prod", "fixtures/key.txt", "other.txt"]) writeFileSync(path.join(dir, f), `GITHUB_TOKEN=${fakeKey()}\n`);

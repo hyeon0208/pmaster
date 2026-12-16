@@ -30,7 +30,7 @@ export function gitleaksConfig(root) {
   if (!files.length) return "";
   const own = path.join(root, ".gitleaks.toml");
   // The old single [allowlist] table cannot sit beside [[allowlists]]; it is the same as one entry of the new form.
-  const base = (existsSync(own) ? readFileSync(own, "utf8") : "[extend]\nuseDefault = true\n").replace(/^[ \t]*\[allowlist\][ \t]*$/m, "[[allowlists]]");
+  const base = (existsSync(own) ? readFileSync(own, "utf8") : "[extend]\nuseDefault = true\n").replace(/^[ \t]*\[allowlist\][ \t]*(#.*)?$/m, "[[allowlists]]");
   const paths = files.map((f) => `'''^${reEscape(f)}$'''`).join(", ");
   return `${base.replace(/\n*$/, "\n")}\n[[allowlists]]\ndescription = "committedEnvFiles in workflow.config.json"\npaths = [${paths}]\n`;
 }
@@ -86,22 +86,36 @@ const ENV_SAMPLES = [".env", ".env.local", ".env.prod", ".env.production", "a/.e
 const isGlob = (s) => /[*?{[]/.test(s);
 // A Grep or MCP glob field may hold several globs (split on spaces and on commas outside braces).
 const globParts = (s) => s.split(/\s+/).flatMap((p) => p.split(/,(?![^{]*\})/)).filter(Boolean);
-// A glob reaches a .env file when it could match one. ripgrep's -g also overrides ignore rules, so ignored .env files
-// count, and a negated glob alone (!*.ts) searches everything else.
-const globReachesEnv = (glob) => globParts(glob).some((g) => g.startsWith("!") ? globParts(glob).every((x) => x.startsWith("!")) : ENV_SAMPLES.some((f) => globMatches(g, f)));
+// A glob reaches a .env file when it could match a common .env name or one of the .env files really there (ripgrep's
+// -g overrides ignore rules, so ignored ones count). A negated glob alone (!*.ts) searches everything else.
+const globReachesEnv = (glob, files = []) => {
+  const parts = globParts(glob);
+  return parts.some((g) => g.startsWith("!") ? parts.every((x) => x.startsWith("!")) : [...ENV_SAMPLES, ...files].some((f) => globMatches(g, f)));
+};
 
-// .env files a search of dir would see: tracked or untracked and not ignored (ripgrep skips ignored files). Outside a
-// git repository only the folder itself is looked at (a recursive walk of a home folder would stall the hook).
-function visibleEnvFiles(dir) {
-  const r = spawnSync("git", ["ls-files", "-co", "--exclude-standard", "-z", "--", ":(glob)**/.env", ":(glob)**/.env.*"], { cwd: dir, encoding: "utf8" });
-  if (r.status === 0) return r.stdout.split("\0").filter((f) => f && isEnvFile(f));
-  try { return readdirSync(dir).filter((f) => isEnvFile(f)); } catch { return []; }
+// .env files under dir (paths relative to it): all of them, ignored ones too, and the ones a plain search sees
+// (tracked or untracked and not ignored; ripgrep skips ignored files). Outside a git repository only the folder
+// itself is looked at (a recursive walk of a home folder would stall the hook).
+function envFilesUnder(dir) {
+  const spec = ["--", ":(glob)**/.env", ":(glob)**/.env.*"];
+  const all = spawnSync("git", ["ls-files", "-co", "-z", ...spec], { cwd: dir, encoding: "utf8" });
+  if (all.status === 0) {
+    const vis = spawnSync("git", ["ls-files", "-co", "--exclude-standard", "-z", ...spec], { cwd: dir, encoding: "utf8" });
+    const pick = (r) => r.stdout.split("\0").filter((f) => f && isEnvFile(f));
+    return { all: pick(all), visible: pick(vis) };
+  }
+  let names = [];
+  try { names = readdirSync(dir).filter((f) => isEnvFile(f)); } catch { /* not a folder */ }
+  return { all: names, visible: names };
 }
 
 const realOf = (abs) => { try { return realpathSync(abs); } catch { return abs; } };
-const PATH_KEY = /path|file|dir|target/i;
-const GLOB_KEY = /glob|include|pattern_path/i;
+// Text an MCP tool writes or searches for is not a path (a "* item" bullet is not a glob).
+const TEXT_KEY = /text|content|body|str|code|message|query|snippet|prompt|replacement|pattern$/i;
+const GLOB_KEY = /glob|include|mask/i;
+const PATH_KEY = /path|file|dir|target|uri|source|src|dest/i;
 const EXCLUDE_KEY = /exclude|ignore/i;
+const fromUri = (v) => v.startsWith("file://") ? decodeURIComponent(v.slice("file://".length)) : v;
 
 // Every string under an MCP argument object with the key it sits under (nested objects and arrays too).
 function* entries(v, key = "", depth = 0) {
@@ -116,49 +130,58 @@ export function envToolBlock(name, ti, ctx, pathFields) {
   const mcp = name.startsWith("mcp__");
   const base = mcp ? ctx.root : ctx.cwd;
   const literal = [...pathFields.map((f) => ti[f]), ...(Array.isArray(ti.paths) ? ti.paths : [])];
-  const globs = name === "Grep" ? [ti.glob] : [];
+  const globs = name === "Grep" && typeof ti.glob === "string" && ti.glob ? [ti.glob] : [];
   if (mcp) for (const [k, v] of entries(ti)) {
-    if (EXCLUDE_KEY.test(k)) continue;
+    if (!v || EXCLUDE_KEY.test(k)) continue;
     if (GLOB_KEY.test(k)) globs.push(v);
-    else if (PATH_KEY.test(k)) literal.push(v);
+    else if (TEXT_KEY.test(k)) continue;
+    else if (PATH_KEY.test(k)) literal.push(fromUri(v));
   }
   for (const p of literal) {
     if (typeof p !== "string" || !p) continue;
     if (isEnvFile(p) || (isGlob(p) && globReachesEnv(p))) return p;
     if (isEnvFile(realOf(path.resolve(base, p)))) return `${p} (a link to a .env file)`;
   }
-  for (const g of globs) if (typeof g === "string" && g && globReachesEnv(g)) return `${g} (a glob that can match a .env file)`;
-  // A folder search: Grep, or an MCP tool that searches (its name says so) over a folder.
-  const search = name === "Grep" || (mcp && /search|grep|find|pattern/i.test(name.split("__").pop()));
+  for (const g of globs) if (globReachesEnv(g)) return `${g} (a glob that can match a .env file)`;
+  // A folder search of file contents: Grep, or an MCP tool whose name says it greps or searches (find_file and
+  // find_symbol list names or code symbols, not .env contents).
+  const search = name === "Grep" || (mcp && /search|grep/i.test(name.split("__").pop()));
   if (!search) return null;
-  if (name === "Grep" && typeof ti.type === "string" && ti.type) return null;
-  if (globs.some((g) => typeof g === "string" && g)) return null;
-  const dirs = literal.filter((p) => typeof p === "string" && p);
+  const dirs = literal.filter((p) => typeof p === "string" && p && !isGlob(p));
   for (const d of dirs.length ? dirs : ["."]) {
     const dir = path.resolve(base, d);
     try { if (!statSync(dir).isDirectory()) continue; } catch { continue; }
-    const seen = visibleEnvFiles(dir);
-    if (seen.length) return `${seen[0]} (searched by a folder search; give a glob or type that leaves .env files out, such as *.ts)`;
+    const { all, visible } = envFilesUnder(dir);
+    if (globs.length) {
+      const g = globs.find((x) => globReachesEnv(x, all));
+      if (g) return `${g} (a glob that matches a .env file here)`;
+      continue;
+    }
+    if (name === "Grep" && typeof ti.type === "string" && ti.type) continue;
+    if (visible.length) return `${visible[0]} (searched by a folder search; give a glob or type that leaves .env files out, such as *.ts)`;
   }
   return null;
 }
 
 // A Bash command that would let the agent pass for a person (pre-commit reads CLAUDECODE) or link to a .env file.
-// Quotes are dropped first so CLAUDE""CODE reads as CLAUDECODE. A slip guard: a script file or another language
-// that edits its own environment is not seen.
-const ENV_CMDS = new Set(["env", "unset", "export", "declare", "typeset", "readonly", "local"]);
+// Quotes and backslashes are dropped first so CLAUDE""CODE and CLAUDE\CODE read as CLAUDECODE. A slip guard: a script
+// file or another language that edits its own environment is not seen.
+const SAY = "the pre-commit hook tells the agent's commits apart by CLAUDECODE";
 export function envBashBlock(command) {
-  const flat = command.replace(/["']/g, "");
+  const flat = command.replace(/["'\\]/g, "");
   for (const seg of flat.split(/[;&|\n()]+/)) {
     const words = seg.trim().split(/\s+/).filter(Boolean);
-    while (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0] ?? "") && !words[0].startsWith("CLAUDECODE=")) words.shift();
-    while (["sudo", "command", "builtin", "nohup", "time"].includes(words[0])) words.shift();
+    if (words.some((w) => w.startsWith("CLAUDECODE=")) && !/^(grep|rg|ag|git)$/.test(path.basename(words[0] ?? ""))) return `setting CLAUDECODE is not allowed (${SAY})`;
+    while (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0] ?? "")) words.shift();
+    while (["sudo", "command", "builtin", "nohup", "time", "eval"].includes(words[0])) words.shift();
     const cmd = path.basename(words[0] ?? "");
-    if (words[0]?.startsWith("CLAUDECODE=")) return "setting CLAUDECODE is not allowed (the pre-commit hook tells the agent's commits apart by it)";
-    if (ENV_CMDS.has(cmd) && words.some((w) => /CLAUDECODE/.test(w))) return "removing or clearing CLAUDECODE is not allowed (the pre-commit hook tells the agent's commits apart by it)";
-    if (cmd === "env" && words.slice(1).some((w) => w === "-" || /^-[a-zA-Z]*i[a-zA-Z]*$/.test(w) || w === "--ignore-environment")) return "env -i clears CLAUDECODE, which the pre-commit hook needs";
-    if (cmd === "exec" && words.slice(1).some((w) => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(w))) return "exec -c clears CLAUDECODE, which the pre-commit hook needs";
-    if ((cmd === "ln" || cmd === "link") && words.slice(1).some((w) => !w.startsWith("-") && (isEnvFile(w) || (isGlob(w) && globReachesEnv(w))))) return "linking to a .env file is not allowed (secrets)";
+    const args = words.slice(1);
+    const names = args.some((w) => /CLAUDECODE/.test(w));
+    if (cmd === "unset" && (names || args.some((w) => w.includes("$")))) return `unsetting CLAUDECODE is not allowed (${SAY})`;
+    if (cmd === "env" && (names || args.some((w) => w === "-" || /^-[a-zA-Z]*i[a-zA-Z]*$/.test(w) || w === "--ignore-environment"))) return `env that removes CLAUDECODE is not allowed (${SAY})`;
+    if (["export", "declare", "typeset", "local", "readonly"].includes(cmd) && names && (cmd === "local" || args.some((w) => /^(-[a-zA-Z]*n|\+[a-zA-Z]*x)/.test(w)))) return `removing CLAUDECODE from the environment is not allowed (${SAY})`;
+    if (cmd === "exec" && args.some((w) => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(w))) return `exec -c clears CLAUDECODE (${SAY})`;
+    if ((cmd === "ln" || cmd === "link") && args.some((w) => !w.startsWith("-") && (isEnvFile(w) || (isGlob(w) && globReachesEnv(w))))) return "linking to a .env file is not allowed (secrets)";
   }
   return null;
 }
