@@ -112,3 +112,15 @@ test("every tracked protected file has a CODEOWNERS line (git ls-files)", async 
   assert.ok(files.length > 50, "the walk sees the repository's protected files");
   assert.deepEqual(files.filter((f) => !CODEOWNERS.some((l) => matches(l.glob, f))), []);
 });
+
+test("every row of the protected-path table matches a known path, and outside git state it has a CODEOWNERS line", async () => {
+  const { PROTECTED_PATHS } = await import("../lib/protected-paths.mjs");
+  // Paths git does not track (ask: false rows) and sub-project samples for rows this repository has no file for.
+  const known = [...tracked, ".git", ".git/config", ".pmaster/state/red.json", ".pmaster/evidence/f/20261216-000000/result.json", ".gitleaks.toml", ".gitleaksignore",
+    "frontend/eslint.config.js", "backend/src/test/kotlin/com/example/app/architecture/ArchitectureRules.kt", "backend/src/test/fixtures/architecture/x/good/A.kt"];
+  for (const row of PROTECTED_PATHS) {
+    const hits = known.filter((f) => row.re.test(f.toLowerCase()));
+    assert.ok(hits.length, `no known path matches ${row.re}: add a sample`);
+    if (row.ask !== false) assert.ok(hits.every((f) => CODEOWNERS.some((l) => matches(l.glob, f))), `${row.re} has a path with no CODEOWNERS line`);
+  }
+});

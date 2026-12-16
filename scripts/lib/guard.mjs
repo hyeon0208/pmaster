@@ -11,60 +11,14 @@ import { fileURLToPath } from "node:url";
 import { repoKey } from "./auto/state.mjs";
 import { gitConfig } from "./git-config.mjs";
 import { askOrBlock } from "./protected-ask.mjs";
+import { PMASTER_SCRIPTS, PROTECTED_PATHS, fold, protectedRow, realish } from "./protected-paths.mjs";
 import { EVIDENCE_PROTECTED as EVIDENCE_RUN } from "./verify/evidence.mjs";
 import { envBashBlock, envToolBlock, gitleaksExtends, isEnvFile } from "./env-files.mjs";
 
-// pmaster's own top-level scripts. In a project connected with pmx-init --adopt (`"adopted": true` in workflow.config.json)
-// only these and scripts/lib/ are protected, so the app's own scripts/ files stay the agent's (adopt-root-package).
-// Elsewhere every top-level file of scripts/ is protected. A test keeps this list equal to pmaster's tracked scripts.
-export const PMASTER_SCRIPTS = [
-  "audit-run",
-  "check-config.mjs",
-  "check-docs.mjs",
-  "check-private.mjs",
-  "check-secrets",
-  "check-skills.mjs",
-  "check-versions.mjs",
-  "compose-deploy",
-  "cross-review",
-  "dev-up",
-  "doctor",
-  "eval-skills",
-  "land",
-  "mistakes",
-  "pmx-auto",
-  "pmx-config",
-  "pmx-init",
-  "pmx-session",
-  "pmx-status",
-  "prove-check",
-  "review",
-  "verify",
-  "worktree-deps",
-];
-const SCRIPTS_TOP = /^scripts\/[^/]+$/;
-
-// Protected paths, relative to the project root, matched in lower case (APFS is case-insensitive by default).
-// Patterns with (^|\/) also match inside sub-projects such as examples/example-domain/.
-export const PROTECTED = [
-  /(^|\/)\.claude(\/|$)/,
-  /(^|\/)\.githooks(\/|$)/,
-  /^\.github(\/|$)/,
-  /^\.git$/, // a worktree's pointer to its git dir: rewriting it swaps the config git reads
-  /^\.git\/(config|hooks(\/|$)|info(\/|$))/,
-  SCRIPTS_TOP, // every top-level script; in an adopted project only PMASTER_SCRIPTS (isProtectedRel)
-  /^scripts\/lib(\/|$)/,
-  /(^|\/)workflow\.(config|schema)\.json$/,
-  /^\.gitleaks(\.toml|ignore)$/, // gitleaks rules and ignored findings: widening them turns the secret scan off
-  // acceptance.json is not here (AF15): the agent writes new criteria; verify fails on changed or removed approved items, CODEOWNERS reviews the rest.
-  /(^|\/)\.pmaster\/state(\/|$)/,
-  EVIDENCE_RUN,
-  /(^|\/)eslint\.(config|rules)\.[cm]?[jt]s$/,
-  /(^|\/)eslint-rules\.test\.ts$/,
-  /(^|\/)eslint-fixtures(\/|$)/,
-  /(^|\/)src\/test\/kotlin\/(.+\/)?architecture(\/|$)/,
-  /(^|\/)src\/test\/fixtures\/architecture(\/|$)/,
-];
+// The protected paths, with what the permission prompt does for each, are one table in protected-paths.mjs (T-024).
+// Re-exported here for the files that import them from the guard.
+export { PMASTER_SCRIPTS };
+export const PROTECTED = PROTECTED_PATHS.map((row) => row.re);
 
 // CODEOWNERS lines for the protected paths above (P9, pmx-init). The one source for pmaster's .github/CODEOWNERS and
 // the file pmx-init writes; `needs` names a folder the line only applies to. .git/ and .pmaster/ are not in git.
@@ -92,17 +46,8 @@ export function codeownersText(owner, has = () => true, { adopted = false } = {}
   return `# Protected paths need a person (agent-flow). Generated from CODEOWNERS in scripts/lib/guard.mjs; keep in step with PROTECTED.\n${lines.join("\n")}\n`;
 }
 
-// Close to APFS's case folding: macOS reads ſ (U+017F) as s, ß as ss and ﬁ as fi, so ſcripts/ is scripts/.
-// NFKC maps ſ and ligatures; lower, upper, lower maps ß and ẞ to ss. Extra matches only block more.
-const fold = (rel) => rel.split(path.sep).join("/").normalize("NFKC").toLowerCase().toUpperCase().toLowerCase();
-
 // cfg: the project's workflow.config.json; only `adopted: true` narrows scripts/ (a missing or unread config does not).
-export function isProtectedRel(rel, cfg) {
-  const r = fold(rel);
-  if (r === "" || r === ".." || r.startsWith("../")) return false;
-  const adopted = cfg?.adopted === true;
-  return PROTECTED.some((re) => re.test(r) && !(adopted && re === SCRIPTS_TOP && !PMASTER_SCRIPTS.includes(r.slice("scripts/".length))));
-}
+export const isProtectedRel = (rel, cfg) => protectedRow(rel, cfg) !== null;
 
 const TMP_ROOTS = [...new Set(["/tmp", "/private/tmp", "/var/folders", "/private/var/folders", os.tmpdir()])];
 const underTmp = (abs) => TMP_ROOTS.some((t) => abs === t || abs.startsWith(`${t}/`));
@@ -121,16 +66,6 @@ function absPath(word, ctx) {
 
 // autonomous-work keeps its approval, review records and frozen tools here (scripts/lib/auto/state.mjs).
 export const autoHome = () => process.env.PMX_AUTO_HOME || path.join(os.homedir(), ".pmaster", "auto");
-// realpath of the nearest folder that exists, so /var and /private/var (macOS) compare equal for new files too.
-const realish = (p) => {
-  for (let dir = p, rest = ""; ; rest = path.join(path.basename(dir), rest), dir = path.dirname(dir)) {
-    try {
-      return path.join(realpathSync.native(dir), rest); // native: the on-disk spelling, so /USERS or a ſ in the root is the project
-    } catch {
-      if (dir === path.dirname(dir)) return p;
-    }
-  }
-};
 const underAutoHome = (given) => {
   const home = realish(autoHome());
   const abs = realish(given);
@@ -905,7 +840,7 @@ export function decide(input, ctx) {
   if (paths.length !== 1) return blocked;
   return askOrBlock({
     name, file: hit, root: ctx.root, mode: input.permission_mode, lang: ctx.cfg?.docsLanguage, autoRun: Boolean(process.env.PMX_AUTO_RUN),
-    isProtectedRel, isEvidence: (rel) => EVIDENCE_RUN.test(rel), isAutoHome: (p) => underAutoHome(p), blocked,
+    classify: (rel) => protectedRow(rel, ctx.cfg), isAutoHome: (p) => underAutoHome(p), blocked,
   });
 }
 

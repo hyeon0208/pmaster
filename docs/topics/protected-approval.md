@@ -2,6 +2,7 @@
 description: Read when changing how the agent's edit of a protected file is put to Claude Code's permission prompt, or what stays blocked.
 paths:
   - scripts/lib/protected-ask.mjs
+  - scripts/lib/protected-paths.mjs
 ---
 # 보호 파일 변경 허락 창
 
