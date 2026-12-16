@@ -30,3 +30,8 @@
 - 2026-12-16 decision: 판정 키는 커밋이 아니라 내용에 묶음(`content:<sha256 앞 12자>`, `git hash-object --stdin-paths`로 blob id만 계산해 저장소에 쓰지 않음). 커밋 번호만 적힌 판정 줄도 계속 읽음(깨끗한 작업 트리에서) — judge-and-land 기준 문구("HEAD와 같은 커밋의 판정 줄")를 그대로 지키려고 (by 자율 작업)
 - 2026-12-16 decision: 다른 브랜치 찾기는 기록 파일로 바꾸지 않고 걸러 내기만 함 — 새 상태 파일과 land의 지우기를 더하는 것은 이 작업보다 큰 설계 변경이라 T-017 ⑤로 (by 자율 작업)
 - 2026-12-16 2회차 검토 반영 뒤 scripts/verify --all --base origin/main → VERIFIED (검사 11개, tests 513 -> 531, 증거 .pmaster/evidence/_run/20261215-191856-983-dcb7), scripts/audit-run . --base origin/main → PASS, 전체 테스트 495개 중 494 통과·0 실패(`PMX_AUTO_*` 없이) (human interventions: 0, none)
+- 2026-12-16 task: T-017
+- 2026-12-16 reviewers: 1-2 (by hyeonjun)
+- 2026-12-16 approval: T-017 범위 ①②③만, 리팩터(차례로 진행) (by hyeonjun)
+- 2026-12-16 review: code 2 reviewers, 7 findings (3 fixed, 4 rejected) — 고침: plan gate가 날짜 붙은 기록 줄만 승인으로 보는 테스트(인용 문장·날짜 없는 줄은 승인 아님), 공유 정규식 APPROVED의 g 플래그 없앰(allOf), 통합 테스트가 verify 전에는 통과 수가 없음을 확인. 받지 않음: session.mjs plan()은 파일 충돌로 라운드를 나누는 다른 알고리즘이라 dependsOrder와 합치지 않음, readTasks 두 어댑터는 호출하는 쪽 모양을 지키려고 둠(리팩터), "T-5:" 줄을 작업 번호로 읽게 된 것은 세 파서를 맞춘 결과, ④식 구조 기록은 T-025
+- 2026-12-16 decision: plan gate(task-state.mjs)도 status.mjs처럼 날짜로 시작하는 기록 줄만 승인으로 셈 — 결정 줄에 인용된 "approved: …"가 gate를 열던 문제를 막음. 날짜 없이 손으로 적은 승인 줄은 이제 인정되지 않음 (by Claude, 코드 검토 반영)

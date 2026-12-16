@@ -2,6 +2,7 @@
 description: Read when changing /pmx-status, the stage computed for a task, the session-start summary or how "이어서 해줘" resumes work.
 paths:
   - scripts/lib/status.mjs
+  - scripts/lib/task-records.mjs
   - scripts/lib/status-cli.mjs
   - scripts/lib/status-command.mjs
   - scripts/pmx-status

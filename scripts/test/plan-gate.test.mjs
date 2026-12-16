@@ -63,6 +63,13 @@ test("approved feature: code may change", () => {
   assert.equal(write(project({ intent: INTENT_OK, progress: APPROVED }), "frontend/src/cart.ts").status, 0);
 });
 
+test("only a dated record line approves: a decision quoting the format or an undated line does not open the gate", () => {
+  const quoted = "- 2026-12-10 decision: write `approved: intent and acceptance` after the person answers\n";
+  assert.equal(write(project({ intent: INTENT_OK, progress: quoted }), "frontend/src/cart.ts").status, 2);
+  assert.equal(write(project({ intent: INTENT_OK, progress: "approved: intent and acceptance (3 items) by kim\n" }), "frontend/src/cart.ts").status, 2);
+  assert.equal(write(project({ intent: INTENT_OK, progress: quoted + APPROVED }), "frontend/src/cart.ts").status, 0);
+});
+
 test("a large change also needs its implementation plan approved", () => {
   const root = project({ intent: INTENT_OK, progress: APPROVED, implementation: "# plan\n" });
   const r = write(root, "backend/src/A.kt");
