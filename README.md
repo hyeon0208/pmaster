@@ -166,7 +166,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) (setup, the checks a pull request 
 | What a new project gets | `scripts/lib/install/` |
 | README or how-it-works | the English file first, then `.ko.md` and `.zh.md`; `npm run check:docs` |
 
-`.claude/`, `.github/`, `.githooks/`, `scripts/` and `workflow.*.json` are protected: the agent prepares a patch and a person applies it.
+`.claude/`, `.github/`, `.githooks/`, `scripts/`, `workflow.*.json`, `.gitleaks.toml` and `.gitleaksignore` are protected: the agent prepares a patch and a person applies it. The agent's file tools (Read, Grep, Edit, Write) do not open `.env` files (`.env.example` stays open; Bash commands are not stopped); a `.env` file the project commits on purpose goes in `committedEnvFiles` and only a person commits it.
 
 ## Agents
 

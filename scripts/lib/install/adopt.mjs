@@ -139,10 +139,15 @@ export function analyze(target) {
 }
 
 // pmaster AGENTS.md as a block inside the project's AGENTS.md (P7): no Project Initialization, one level down, and
-// the existing code above the reference (Q5).
-function agentsBlock(src, a) {
+// the existing code above the reference (Q5). adopt-followup: it names what the project has (pmaster.yml; node commands
+// when the root package.json is the app's) and leaves out rows of checks that are off there.
+function agentsBlock(src, a, { appPackage = false, ownDocs = false } = {}) {
   const drop = ["Project Initialization", ...(a.design === "none" ? ["Design Synchronization"] : [])];
-  let t = dropSections(read(src, "AGENTS.md"), drop).split("\n").filter((l) => !l.includes("CODEOWNERS matches the guard")).join("\n");
+  const off = ["CODEOWNERS matches the guard", "| `docs/documents.md` lists every", ...(ownDocs ? ["| Read a doc's whole file", "| `docs/INDEX.md` matches"] : [])];
+  let t = dropSections(read(src, "AGENTS.md"), drop).split("\n").filter((l) => !off.some((o) => l.includes(o))).join("\n");
+  if (!t.includes(".github/workflows/ci.yml")) throw new Error('pmaster AGENTS.md no longer names ".github/workflows/ci.yml"; update adopt.mjs agentsBlock');
+  t = t.replaceAll(".github/workflows/ci.yml", ".github/workflows/pmaster.yml");
+  if (appPackage) t = t.replaceAll("`npm run check:docs`", "`node scripts/check-docs.mjs`");
   const swaps = [
     ["the matching implementation reference, then the existing code", "the existing code, then the implementation reference that points at it"],
     ["The reference is the source of conventions and code style.", "This project's reference points at the existing code. When the reference and the existing code differ, the existing code is right; fix the reference."],
@@ -268,7 +273,8 @@ export function adoptPlan(a, target, src = PMASTER) {
   files.set("product/PRODUCT.md", text(fill(read(DOCS, path.join(a.docsLanguage, "PRODUCT.md")), vars, {})));
   // docs-guard: topic docs, decision records and their index, only when the project has none of its own. Its own docs
   // stay as they are and are not checked or guarded until it opts in (npm run docs:index writes the marked index).
-  if (["docs/topics", "docs/adr", "docs/INDEX.md"].some((d) => has(target, d)) || indexBlocker(target)) notes.push("the project has its own docs/adr, docs/topics or docs/index.md: docs-guard files were not added, and its docs are not checked. To opt in, give topic docs and decision records pmaster's front matter (docs/topics/README.md in pmaster) and run npm run docs:index.");
+  const ownDocs = ["docs/topics", "docs/adr", "docs/INDEX.md"].some((d) => has(target, d)) || Boolean(indexBlocker(target));
+  if (ownDocs) notes.push(`the project has its own docs/adr, docs/topics or docs/index.md: docs-guard files were not added, and its docs are not checked. To opt in, give topic docs and decision records pmaster's front matter (docs/topics/README.md in pmaster) and run ${appPackage ? "node scripts/lib/docs-index.mjs" : "npm run docs:index"}.`);
   else {
     for (const f of ["docs/topics/README.md", "docs/adr/README.md"]) files.set(f, { data: readFileSync(path.join(src, f)), mode: 0o644 });
     files.set("docs/INDEX.md", text(indexText(null, a.docsLanguage, [])));
@@ -291,7 +297,7 @@ export function adoptPlan(a, target, src = PMASTER) {
   if (otherOwners.length && create.has(".github/CODEOWNERS")) { create.delete(".github/CODEOWNERS"); skip.push(".github/CODEOWNERS"); notes.push(`the project keeps its own ${otherOwners.join(", ")}; add the protected paths to it by hand.`); }
 
   const append = new Map();
-  const blocks = { "AGENTS.md": agentsBlock(src, a), "CLAUDE.md": claudeBlock(src), ".gitignore": gitignoreBlock(skills), [NOTICES]: `${MD_BEGIN}\n${read(src, NOTICES).trim()}\n${MD_END}\n` };
+  const blocks = { "AGENTS.md": agentsBlock(src, a, { appPackage, ownDocs }), "CLAUDE.md": claudeBlock(src), ".gitignore": gitignoreBlock(skills), [NOTICES]: `${MD_BEGIN}\n${read(src, NOTICES).trim()}\n${MD_END}\n` };
   for (const rel of [...APPEND, ...(has(target, NOTICES) ? [NOTICES] : [])]) {
     const link = linkOnPath(target, rel);
     if (link) { refuse.push(`${link} is a symlink; adopt does not write through links (for example CLAUDE.md -> AGENTS.md). Replace it with a file first.`); continue; }

@@ -1,0 +1,77 @@
+{
+  "feature": "adopt-followup",
+  "items": [
+    {
+      "id": "adopt-agents-paths",
+      "description": "adopt가 쓰는 AGENTS.md 블록과 미리 보기 안내는 그 프로젝트에 있는 것만 가리킨다: `.github/workflows/ci.yml`이 아니라 `.github/workflows/pmaster.yml`. 루트 package.json이 앱 것이면 `npm run check:docs`·`npm run docs:index`가 아니라 `node scripts/check-docs.mjs`·`node scripts/lib/docs-index.mjs`. 루트 package.json이 없으면(pmaster package.json을 만듦) `npm run check:docs`를 그대로 쓴다",
+      "steps": [
+        "루트 앱 시험 프로젝트를 --yes로 연결",
+        "AGENTS.md와 미리 보기에서 ci.yml·npm run check:docs·npm run docs:index 찾기",
+        "루트 package.json 없는 시험 프로젝트는 npm run check:docs가 남음"
+      ],
+      "verify": "sh -c 'node --test --test-reporter=tap --test-name-pattern \"^adopt-agents-paths:\" scripts/test/pmx-adopt.test.mjs | grep -qE \"^ok [0-9]+ - adopt-agents-paths:[^#]*$\"'"
+    },
+    {
+      "id": "adopt-agents-own-docs",
+      "description": "프로젝트에 자기 docs/adr·docs/topics·docs/INDEX.md가 있어 문서 검사가 꺼지면, AGENTS.md 블록에 문서 guard 줄(Read a doc's whole file …)과 docs/INDEX.md 줄이 없다. adopt는 docs/documents.md를 만들지 않으므로 그 줄은 늘 없다. 자기 문서가 없는 프로젝트는 문서 guard 줄과 docs/INDEX.md 줄이 남는다",
+      "steps": [
+        "docs/adr이 있는 루트 앱을 연결",
+        "AGENTS.md 블록의 표 줄 확인",
+        "docs가 없는 프로젝트와 비교"
+      ],
+      "verify": "sh -c 'node --test --test-reporter=tap --test-name-pattern \"^adopt-agents-own-docs:\" scripts/test/pmx-adopt.test.mjs | grep -qE \"^ok [0-9]+ - adopt-agents-own-docs:[^#]*$\"'"
+    },
+    {
+      "id": "committed-env-files",
+      "description": "workflow.config.json의 committedEnvFiles에 적은 파일(.env.prod)은 사람이 커밋하면 pre-commit을 통과하고(git add -A로 올려도), Claude Code 안(CLAUDECODE)에서는 막힌다. 같은 가짜 키가 그 파일에 있으면 check-secrets staged·range·history가 통과하고 다른 파일이나 다른 폴더의 같은 이름 파일에 있으면 실패한다. 프로젝트의 .gitleaks.toml 규칙은 계속 적용된다. 설정이 없으면 .env.prod는 지금처럼 막힌다. 스키마는 .env 파일이 아닌 값을 받지 않는다",
+      "steps": [
+        "설정과 함께 임시 저장소에서 사람·에이전트로 커밋",
+        "세 모드로 check-secrets",
+        "프로젝트 .gitleaks.toml 규칙 하나로 다른 파일이 잡히는지",
+        "설정 없이 다시"
+      ],
+      "verify": "sh -c 'node --test --test-reporter=tap --test-name-pattern \"^committed-env-files:\" scripts/test/check-secrets.test.mjs | grep -qE \"^ok [0-9]+ - committed-env-files:[^#]*$\"'"
+    },
+    {
+      "id": "env-access-blocked",
+      "description": "guard는 에이전트의 Read·Edit·Write·MultiEdit·NotebookEdit·Grep(path)·MCP 경로가 .env 파일(.env, .env.local, .env.prod, sub/.env.test 등, *.example 제외)이면 막는다. .env.example·.env.prod.example·src/env.ts·.envrc·docs/env.md 읽기·쓰기, 폴더 Grep, Bash의 cp .env.example .env와 scripts/dev-up는 막지 않는다. .claude/settings.json의 guard matcher가 Read와 Grep을 포함한다",
+      "steps": [
+        "guard decide로 도구별 호출",
+        "정상 작업 목록 호출",
+        "settings.json matcher 확인"
+      ],
+      "verify": "sh -c 'node --test --test-reporter=tap --test-name-pattern \"^env-access-blocked:\" scripts/test/guard.test.mjs | grep -qE \"^ok [0-9]+ - env-access-blocked:[^#]*$\"'"
+    },
+    {
+      "id": "gitleaks-config-protected",
+      "description": ".gitleaks.toml과 .gitleaksignore는 보호 경로다: Edit·Write와 셸 쓰기가 막히고, CODEOWNERS 생성 결과에 두 파일이 있다",
+      "steps": [
+        "Edit·Write·echo > 로 두 파일",
+        "codeownersText 확인"
+      ],
+      "verify": "sh -c 'node --test --test-reporter=tap --test-name-pattern \"^gitleaks-config-protected:\" scripts/test/guard.test.mjs | grep -qE \"^ok [0-9]+ - gitleaks-config-protected:[^#]*$\"'"
+    },
+    {
+      "id": "env-bypass-closed",
+      "description": "guard의 .env 차단을 돌아가는 길이 막힌다: 보이는(.gitignore에 없는) .env 파일이 있는 폴더를 Grep하면 glob이 그 파일을 빼지 않는 한 막힌다(*.env*, {.env,a}*, *, glob 없음). .env를 가리키는 심링크는 실제 경로로 판단하고 Bash ln으로 .env 링크를 만들지 못한다. MCP 도구의 filePath·paths_include_glob 같은 다른 경로 인자도 본다. CLAUDECODE를 지우거나 비우는 명령(VAR=, env -u, unset, export, env -i, exec -c)은 막힌다. .gitleaks.toml이 [extend] path로 가리키는 파일(이어지는 것까지)은 보호 경로다. src만 찾거나 *.ts glob, echo $CLAUDECODE는 막히지 않는다",
+      "steps": [
+        "committed .env.prod가 있는 임시 저장소에서 Grep 여러 형태",
+        "심링크와 ln",
+        "MCP 인자 이름들",
+        "CLAUDECODE 지우기 명령들",
+        "extend 대상 Edit·셸 쓰기"
+      ],
+      "verify": "sh -c 'node --test --test-reporter=tap --test-name-pattern \"^env-bypass-closed:\" scripts/test/guard.test.mjs | grep -qE \"^ok [0-9]+ - env-bypass-closed:[^#]*$\"'"
+    },
+    {
+      "id": "gitleaks-config-compat",
+      "description": "프로젝트 .gitleaks.toml이 옛 [allowlist] 문법이어도 committedEnvFiles와 함께 check-secrets가 돈다: 목록 파일과 프로젝트 allowlist 경로는 통과, 다른 파일은 Secret found로 실패. committedEnvFiles의 ./.env.prod, infra/./.env.prod, infra//.env.prod, /.env.prod는 스키마에서 거부된다",
+      "steps": [
+        "옛 문법 설정과 가짜 키 세 파일",
+        "check-secrets staged",
+        "check-config로 표기 검사"
+      ],
+      "verify": "sh -c 'node --test --test-reporter=tap --test-name-pattern \"^gitleaks-config-compat:\" scripts/test/check-secrets.test.mjs | grep -qE \"^ok [0-9]+ - gitleaks-config-compat:[^#]*$\"'"
+    }
+  ]
+}

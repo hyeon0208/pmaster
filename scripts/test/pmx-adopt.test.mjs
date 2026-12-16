@@ -472,3 +472,61 @@ test("a frontend outside frontend/ without a root package.json keeps its CI inst
     clean(dir);
   }
 });
+
+// adopt-followup: the AGENTS.md block names only what the project has.
+test("adopt-agents-paths: the AGENTS.md block and notes name pmaster.yml, and node commands when the root package.json is the app's", () => {
+  const dir = rootApp();
+  try {
+    const pre = adopt(dir);
+    assert.equal(pre.status, 0, pre.stdout + pre.stderr);
+    const r = adopt(dir, "--yes");
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const agents = readFileSync(path.join(dir, "AGENTS.md"), "utf8");
+    assert.ok(existsSync(path.join(dir, ".github/workflows/pmaster.yml")));
+    assert.doesNotMatch(agents, /workflows\/ci\.yml/);
+    assert.match(agents, /\.github\/workflows\/pmaster\.yml/);
+    for (const t of [agents, pre.stdout, r.stdout]) assert.doesNotMatch(t, /npm run (check:docs|docs:index)/);
+    assert.match(agents, /node scripts\/check-docs\.mjs/);
+  } finally {
+    clean(dir);
+  }
+  const shop = project();
+  try {
+    assert.equal(adopt(shop, "--yes").status, 0);
+    const agents = readFileSync(path.join(shop, "AGENTS.md"), "utf8");
+    assert.doesNotMatch(agents, /workflows\/ci\.yml/, "the project's own ci.yml is not pmaster's");
+    assert.match(agents, /npm run check:docs/, "pmaster's package.json has check:docs");
+  } finally {
+    clean(shop);
+  }
+});
+
+test("adopt-agents-own-docs: with the project's own docs the block drops the docs guard and docs/INDEX.md rows; docs/documents.md never shows", () => {
+  const dir = rootApp();
+  try {
+    mkdirSync(path.join(dir, "docs/adr"), { recursive: true });
+    writeFileSync(path.join(dir, "docs/adr/0001-own.md"), "# 0001 own decision\n");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "own docs");
+    const pre = adopt(dir);
+    assert.equal(pre.status, 0, pre.stdout + pre.stderr);
+    assert.doesNotMatch(pre.stdout, /npm run docs:index/);
+    assert.equal(adopt(dir, "--yes").status, 0);
+    const agents = readFileSync(path.join(dir, "AGENTS.md"), "utf8");
+    assert.doesNotMatch(agents, /Read a doc's whole file/);
+    assert.doesNotMatch(agents, /`docs\/INDEX\.md` matches/);
+    assert.doesNotMatch(agents, /`docs\/documents\.md` lists/);
+  } finally {
+    clean(dir);
+  }
+  const shop = project();
+  try {
+    assert.equal(adopt(shop, "--yes").status, 0);
+    const agents = readFileSync(path.join(shop, "AGENTS.md"), "utf8");
+    assert.match(agents, /Read a doc's whole file/);
+    assert.match(agents, /`docs\/INDEX\.md` matches/);
+    assert.doesNotMatch(agents, /`docs\/documents\.md` lists/, "adopt does not write docs/documents.md");
+  } finally {
+    clean(shop);
+  }
+});

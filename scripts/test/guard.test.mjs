@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { checkBash, decide, parse } from "../lib/guard.mjs";
+import { checkBash, codeownersText, decide, parse } from "../lib/guard.mjs";
 
 const guard = path.join(import.meta.dirname, "..", "lib", "guard.mjs");
 
@@ -447,4 +447,103 @@ test("guard-hardlink-more: cp -al, install -l, rsync --link-dest and pax -rwl of
     assert.match(at(c) ?? "", /protected path/, c);
   }
   for (const c of ["cp -a scripts x", "cp -al docs x", "rsync -a --link-dest=docs src/ dst/", "pax -rw scripts x", "install -m 755 scripts/verify /tmp/x", "rsync -a --links src/ dst/", "find docs | cpio -pd out", "cpio -o < list > a.cpio"]) assert.equal(at(c), null, c);
+});
+
+// adopt-followup: the agent neither reads nor writes .env files; example files and ordinary code stay open.
+test("env-access-blocked: Read, Edit, Write, Grep and MCP paths to .env files are blocked; examples and ordinary work are not", () => {
+  for (const f of [".env", ".env.local", ".env.prod", "sub/.env.test", path.join(root, ".env.development")]) {
+    for (const t of ["Read", "Edit", "Write", "MultiEdit"]) assert.ok(tool(t, { file_path: f }), `${t} ${f}`);
+    assert.ok(tool("NotebookEdit", { notebook_path: f }), `NotebookEdit ${f}`);
+    assert.ok(tool("Grep", { pattern: "KEY", path: f }), `Grep ${f}`);
+    assert.ok(tool("mcp__serena__read_file", { relative_path: f }), `mcp ${f}`);
+    assert.ok(tool("mcp__files__read_many", { paths: ["src/a.ts", f] }), `mcp paths ${f}`);
+  }
+  for (const f of [".env.example", ".env.prod.example", "src/env.ts", ".envrc", "docs/env.md", "lib/.env-utils.ts"]) {
+    for (const t of ["Read", "Edit", "Write"]) assert.equal(tool(t, { file_path: f }), null, `${t} ${f}`);
+  }
+  for (const glob of [".env*", "**/.env.prod", ".env.local"]) assert.ok(tool("Grep", { pattern: "KEY", path: ".", glob }), `Grep glob ${glob}`);
+  assert.equal(tool("Grep", { pattern: "KEY", path: ".", glob: "*.ts" }), null);
+  assert.equal(tool("Grep", { pattern: "KEY", glob: ".env.example" }), null);
+  assert.equal(tool("Grep", { pattern: "KEY", path: "src" }), null);
+  assert.equal(tool("mcp__files__read_many", { paths: ["src/a.ts", ".env.example"] }), null);
+  assert.equal(tool("Grep", { pattern: "KEY" }), null);
+  assert.equal(tool("Glob", { pattern: "**/.env*" }), null, "listing names is not reading");
+  assert.equal(blocked("cp .env.example .env"), null);
+  assert.equal(blocked("scripts/dev-up"), null);
+  const settings = JSON.parse(readFileSync(path.join(import.meta.dirname, "..", "..", ".claude", "settings.json"), "utf8"));
+  const hook = settings.hooks.PreToolUse.find((h) => h.hooks.some((x) => x.command.includes("lib/guard.mjs")));
+  for (const t of ["Read", "Grep", "Edit", "Bash"]) assert.ok(new RegExp(`^(?:${hook.matcher})$`).test(t), `guard matcher covers ${t}`);
+});
+
+test("gitleaks-config-protected: .gitleaks.toml and .gitleaksignore are protected paths with CODEOWNERS lines", () => {
+  for (const f of [".gitleaks.toml", ".gitleaksignore"]) {
+    assert.ok(tool("Edit", { file_path: f }), `Edit ${f}`);
+    assert.ok(tool("Write", { file_path: f }), `Write ${f}`);
+    assert.ok(blocked(`echo x >> ${f}`), `shell ${f}`);
+  }
+  const owners = codeownersText("o");
+  assert.match(owners, /^\/\.gitleaks\.toml @o$/m);
+  assert.match(owners, /^\/\.gitleaksignore @o$/m);
+});
+
+// adopt-followup (PR #40 review): ways around the .env block, and the files a .gitleaks.toml extends.
+test("env-bypass-closed: Grep over folders with visible .env files, symlinks, other MCP path names, CLAUDECODE removal and gitleaks extend targets", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "pmx-guard-env-"));
+  const sh = (c) => spawnSync("bash", ["-c", c], { cwd: dir });
+  sh("git init -q -b main && git config user.email t@t && git config user.name t && mkdir -p src sub && echo .env.local > .gitignore && echo A=1 > .env.prod && echo A=1 > .env.local && echo x > src/a.ts && git add -A -f && git commit -qm init");
+  writeFileSync(path.join(dir, ".gitleaks.toml"), '[extend]\npath = "gitleaks/base.toml"\n');
+  mkdirSync(path.join(dir, "gitleaks"));
+  writeFileSync(path.join(dir, "gitleaks", "base.toml"), '[extend]\npath = "more.toml"\n');
+  const c = { root: dir, cwd: dir, cfg: AGENT_GIT };
+  const t = (tool_name, tool_input) => decide({ tool_name, tool_input }, c);
+  const b = (command) => checkBash(command, c);
+  // Grep: a committed .env.prod is searched by a folder search; a glob decides.
+  for (const input of [{}, { path: "." }, { path: dir }, { path: ".", glob: "*.env*" }, { glob: "{.env,a}*" }, { glob: "*" }, { glob: "**/*" }, { glob: ".env.prod" }])
+    assert.ok(t("Grep", { pattern: "A", ...input }), `Grep ${JSON.stringify(input)}`);
+  for (const input of [{ glob: "*.ts" }, { path: "src" }, { path: ".", glob: "src/**" }, { glob: "*.{ts,tsx}" }])
+    assert.equal(t("Grep", { pattern: "A", ...input }), null, `Grep ${JSON.stringify(input)}`);
+  // Symlinks to .env files are judged by where they lead.
+  symlinkSync(".env.prod", path.join(dir, "notes.txt"));
+  for (const tl of ["Read", "Edit", "Write"]) assert.ok(t(tl, { file_path: "notes.txt" }), `${tl} through a link`);
+  assert.ok(t("Grep", { pattern: "A", path: "notes.txt" }), "Grep through a link");
+  for (const cmd of ["ln -s .env.prod x", "ln .env.prod x", "ln -sf ../.env y", "cd sub && ln -s ../.env.local z"]) assert.ok(b(cmd), cmd);
+  assert.equal(b("ln -s src/a.ts b.ts"), null);
+  // MCP tools name their path arguments in many ways.
+  for (const input of [{ filePath: ".env.prod" }, { paths_include_glob: [".env*"] }, { target_file: "sub/.env" }, { include: ".env.local" }, { directory: ".", file_glob: "*.env*" }])
+    assert.ok(t("mcp__any__search", input), `mcp ${JSON.stringify(input)}`);
+  assert.equal(t("mcp__any__search", { filePath: "src/a.ts", query: "dotenv" }), null);
+  // The pre-commit hook tells the agent apart by CLAUDECODE: removing it is refused.
+  for (const cmd of ["CLAUDECODE= git commit -m x", "env -u CLAUDECODE git commit -m x", "env --unset=CLAUDECODE git commit", "unset CLAUDECODE; git commit -m x",
+    "export CLAUDECODE=; git commit", "env -i PATH=/usr/bin git commit -m x", "env - git commit", "bash -c 'unset CLAUDECODE && git commit -m x'", "exec -c git commit"])
+    assert.ok(b(cmd), cmd);
+  for (const cmd of ["echo $CLAUDECODE", "env | grep CLAUDE", "git commit -m 'mention CLAUDECODE in text'"]) assert.equal(b(cmd), null, cmd);
+  // Files a .gitleaks.toml extends (and what they extend) are protected like it.
+  for (const f of ["gitleaks/base.toml", "gitleaks/more.toml"]) {
+    assert.ok(t("Edit", { file_path: f }), `Edit ${f}`);
+    assert.ok(b(`echo x >> ${f}`), `shell ${f}`);
+  }
+  assert.equal(t("Edit", { file_path: "gitleaks/notes.md" }), null);
+  // Second review: a glob reaches ignored files too (ripgrep lets -g override ignore rules); several globs in one field.
+  for (const glob of ["*nv", "!*.ts", "*.ts .env", "*.ts,.env.prod", ".e*"]) assert.ok(t("Grep", { pattern: "A", glob }), `Grep glob ${glob}`);
+  assert.equal(t("Grep", { pattern: "A", type: "ts" }), null, "a type never reaches .env files");
+  assert.equal(t("Grep", { pattern: "A", glob: "*.{ts,tsx} *.md" }), null);
+  // MCP search over a folder, and nested path arguments; an exclude glob is not a read.
+  assert.ok(t("mcp__serena__search_for_pattern", { substring_pattern: "A", relative_path: "." }), "MCP folder search");
+  assert.ok(t("mcp__x__read", { opts: { path: ".env" } }), "nested MCP path");
+  assert.equal(t("mcp__serena__search_for_pattern", { substring_pattern: "A", relative_path: "src", paths_exclude_glob: "**/.env*" }), null);
+  // CLAUDECODE removal in other spellings; ordinary commands that only mention it, or use exec -c elsewhere, stay open.
+  for (const cmd of ["env -vu CLAUDECODE git commit -m x", 'env -S"-u CLAUDECODE" git commit -m x', "export -n CLAUDECODE; git commit -m x", "declare +x CLAUDECODE; git commit", 'unset CLAUDE""CODE; git commit -m x', "typeset +x CLAUDECODE"])
+    assert.ok(b(cmd), cmd);
+  for (const cmd of ["kubectl exec -c app pod -- ls", "grep -rn CLAUDECODE= scripts", "rg 'CLAUDECODE=' .", "docker exec -c x"]) assert.equal(b(cmd), null, cmd);
+  // Links: a glob-looking link name is still resolved; ln by full path or with a glob operand.
+  symlinkSync(".env.prod", path.join(dir, "a[1]"));
+  assert.ok(t("Read", { file_path: "a[1]" }), "glob-looking link name");
+  for (const cmd of ["/bin/ln -s .env x", "ln -s .en? x", "link .env.prod y"]) assert.ok(b(cmd), cmd);
+  // An extend target reached through a link or another letter case, or outside the project.
+  symlinkSync("gitleaks/base.toml", path.join(dir, "b.toml"));
+  assert.ok(t("Write", { file_path: "b.toml" }), "link to an extend target");
+  assert.ok(t("Write", { file_path: "GITLEAKS/Base.toml" }), "extend target in another case");
+  writeFileSync(path.join(dir, ".gitleaks.toml"), '[extend]\npath = "../shared-gitleaks.toml"\n');
+  assert.ok(t("Write", { file_path: path.join(path.dirname(dir), "shared-gitleaks.toml") }), "extend target outside the project");
+  rmSync(dir, { recursive: true, force: true });
 });

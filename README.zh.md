@@ -166,7 +166,7 @@ hook、规划步骤、技能、文档、Git 模式和 verify 的细节：[docs/h
 | 新项目包含的内容 | `scripts/lib/install/` |
 | README 或 how-it-works | 先改英文文件，再改 `.ko.md` 和 `.zh.md`；`npm run check:docs` |
 
-`.claude/`、`.github/`、`.githooks/`、`scripts/` 和 `workflow.*.json` 是受保护路径：代理准备补丁，由人应用。
+`.claude/`、`.github/`、`.githooks/`、`scripts/`、`workflow.*.json`、`.gitleaks.toml` 和 `.gitleaksignore` 是受保护路径：代理准备补丁，由人应用。代理的文件工具（Read、Grep、Edit、Write）不打开 `.env` 文件（`.env.example` 可以；不拦截 Bash 命令）；项目有意提交的 `.env` 文件写入 `committedEnvFiles`，只由人提交。
 
 ## 代理
 
