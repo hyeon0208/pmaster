@@ -22,7 +22,7 @@ import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
 import { gateReasons, hasCriteria, openCriticals, safetyFiles } from "./gate.mjs";
 import { statusText } from "./hook.mjs";
-import { finalSeats, lineup, reviewCommit, reviewNeed, storedReviews } from "./review.mjs";
+import { finalSeats, rangeProblem, reviewCommit, roundPlan, storedReviews } from "./review.mjs";
 import { configRange, parseRange, rangeText } from "../review/lineup.mjs";
 import { appendLine, isStopped, paths, pidAlive, readJson, readLines, repoKey, setStop, stateDir, writeJson } from "./state.mjs";
 
@@ -171,7 +171,7 @@ async function waitCi(root, repo, sha, { timeoutMs = 90 * 60_000, emptyGraceMs =
   }
 }
 
-const leaderPrompt = (task, run, branch) => [
+export const leaderPrompt = (task, run, branch) => [
   "You are the leader of autonomous work (/pmx-auto) in this worktree. A person started it and is asleep: never ask the person anything and never wait for an approval.",
   `Branch: ${branch} (from the latest origin/main). Task ${task.id}: ${task.title}${task.why ? ` (why: ${task.why})` : ""}.`,
   ...(task.detail ? [`Details (do not copy security details into commit messages or public text):\n${task.detail}`] : []),
@@ -183,7 +183,8 @@ const leaderPrompt = (task, run, branch) => [
   "- If TASKS.md already has a line for this task (same id or title), move that line to In Progress and keep its id. Do not add a second line for it.",
   "- Order of reasons: the person's words, then product/PRODUCT.md and earlier decisions, then how the code already works, then the smaller and easier-to-undo choice.",
   "- Commit on this branch (the criteria-and-failing-test commit first, then the implementation). Do not push, open pull requests or merge: the runner does that.",
-  "- Skip pmx-review, the judge agent and scripts/land: the runner's reviewers and merge gate replace them.",
+  `- Reviewers: the person approved the range ${run.reviewers} on the start screen. Write it in the feature's progress.md as \`- <date> reviewers: ${run.reviewers} (by 자율 작업, 시작 화면에서 승인)\`; during this run scripts/review uses this range whatever --reviewers or progress.md say.`,
+  "- Run the plan stage of pmx-review (pmx-plan step 2a) with that range; its questions for the person go to `scripts/pmx-auto decide`. Skip the code stage of pmx-review, the judge agent and scripts/land: the runner's reviewers and merge gate replace them.",
   "- In this worktree you may change protected paths (scripts/, .claude/, .github/) while this run is live, except workflow.config.json and .claude/settings*.json. If the guard still blocks something the task needs, stop with BLOCKED: <the path and why>; never copy the work to another folder to get around it.",
   "- Deploy, production database and payment keys are not available. Build what needs them as a test double that only turns on in development and tests and stops the app from starting in production, and write it in progress.md as 확인 못 함.",
   "- Something needed for the goal but outside this task: if the goal cannot be met without it, run `scripts/pmx-auto add-task --title <title> --why <why>` (at most 3 in a run); otherwise write it in TASKS.md only.",
@@ -310,6 +311,11 @@ export function pruneRuns(runsDir, current, keep = KEEP_RUNS) {
   return gone;
 }
 
+// A new run from the person's [시작] approval: the words, the reviewer range and the tasks they saw on the start screen.
+export function runFromApproval(approval) {
+  return { id: runId(), status: "running", words: approval.words, reviewers: approval.reviewers, tasks: approval.tasks.map((t, i) => ({ id: t.id ?? `t${i + 1}`, title: t.title, why: t.why ?? "", depends: t.depends ?? [], dependsWhy: t.dependsWhy ?? "", status: "todo", shas: [] })), merged: [], startedAt: new Date().toISOString(), mainCi: null };
+}
+
 // A resume runs only for a person's `/pmx-auto resume` (the hook writes resumedBy/resumedAt) made after the run ended,
 // used once, and only while git.autoMerge is still on (a person may have turned it off).
 export function resumeAllowed({ run, approval, autoMergeNow }) {
@@ -349,7 +355,7 @@ class Runner {
     if (run && pidAlive(run.pid) && run.pid !== process.pid) throw new Error(`a run is already going (pid ${run.pid})`);
     if (this.mode === "run") {
       if (approval.runId) throw new Error("this approval was already used; type /pmx-auto again");
-      run = { id: runId(), status: "running", words: approval.words, reviewers: approval.reviewers, tasks: approval.tasks.map((t, i) => ({ id: t.id ?? `t${i + 1}`, title: t.title, why: t.why ?? "", depends: t.depends ?? [], dependsWhy: t.dependsWhy ?? "", status: "todo", shas: [] })), merged: [], startedAt: new Date().toISOString(), mainCi: null };
+      run = runFromApproval(approval);
       writeJson(this.p.approval, { ...approval, runId: run.id });
     } else {
       const why = resumeAllowed({ run, approval, autoMergeNow: gitConfig(readCfg(this.root)).autoMerge });
@@ -375,6 +381,12 @@ class Runner {
     this.log({ event: this.mode === "run" ? "start" : "resume", tasks: run.tasks.length });
     const guard = sleepGuard();
     try {
+      // No valid approved reviewer range: no round could ever merge, so no task starts (run and resume alike).
+      const noRange = rangeProblem(run);
+      if (noRange) {
+        setStop(this.dir, noRange);
+        this.log({ event: "stop", reason: noRange });
+      }
       git(this.root, "fetch", "-q", "origin", "main");
       run.startMain ??= git(this.root, "rev-parse", "origin/main").out;
       this.report();
@@ -710,12 +722,17 @@ class Runner {
       const changed = git(wt, "diff", "--name-only", `origin/main...${head}`).out.split("\n").filter(Boolean);
       const wtCfg = readCfg(wt);
       const safety = safetyFiles(changed, (f) => isProtectedRel(f, wtCfg));
-      // The count inside the approved range, by the size of the whole change against main (review-unify).
-      const lines = git(wt, "diff", "--numstat", `origin/main...${head}`).out.split("\n").filter(Boolean).reduce((n, row) => n + (Number(row.split("\t")[0]) || 0) + (Number(row.split("\t")[1]) || 0), 0);
-      const need = reviewNeed({ range: run.reviewers, changed, lines, prev: task.need });
-      task.need = need;
+      // The count inside the approved range, by the size of the whole change against main, measured as scripts/review
+      // measures it (review-unify-rest); no valid range stops the run before any reviewer starts.
       const cross = readCrossConfig(this.root);
       const external = crossEnabled(cross) ? cross.crossReview.reviewers ?? [] : [];
+      const plan = roundPlan({ wt, head, run, task, external });
+      if (plan.stop) {
+        setStop(this.dir, plan.stop);
+        this.log({ task: task.id, event: "stop", reason: plan.stop });
+        return this.save();
+      }
+      const need = plan.need;
       const prior = storedReviews(this.runDir).filter((x) => task.shas.includes(x.sha));
       const decisions = readLines(path.join(this.runDir, "decisions.jsonl")).filter((d) => d.task === task.id);
       const ctx = {
@@ -731,7 +748,7 @@ class Runner {
           return d;
         },
       };
-      let results = await reviewCommit(ctx, lineup({ count: need ?? 3, changed, external }));
+      let results = await reviewCommit(ctx, plan.seats);
       this.log({ task: task.id, event: "reviews", head, round: task.round, answers: results.map((x) => ({ reviewer: x.reviewer, ok: x.ok, critical: (x.findings ?? []).filter((f) => f.severity === "critical").length, other: (x.findings ?? []).filter((f) => f.severity !== "critical").length })) });
       // A failed seat is replaced by a Claude reviewer once; fewer than needed means no merge this round.
       const failedSeats = results.filter((x) => !x.ok);
@@ -907,7 +924,8 @@ async function main(argv) {
     }
     writeJson(p.pending, { ...pending, tasks, notes: data.notes ?? [], reviewers });
     console.log(`작업 ${tasks.length}개를 시작 화면에 올렸습니다. ${overnightEstimate(pastTaskMinutes(dir))}`);
-    console.log(`검토자 ${reviewers}명 (작업 크기로 그 안에서 고름${parseRange(reviewers).min < 3 ? ". 안전장치 파일을 바꾸는 작업도 이 인원이 봅니다" : ""})`);
+    const { min, max } = parseRange(reviewers);
+    console.log(`검토자 ${reviewers}명 (${data.reviewers !== undefined ? "요청한 범위" : "설정 review.reviewers"}, ${min === max ? "고정" : "작업 크기로 그 안에서 고름"}${min < 3 ? ". 안전장치 파일을 바꾸는 작업도 이 인원이 봅니다" : ""})`);
     tasks.forEach((t, i) => console.log(`  ${i + 1}. ${t.id ? `${t.id} ` : ""}${t.title}${t.depends?.length ? ` (${t.depends.join(", ")} 뒤: ${t.dependsWhy})` : ""}`));
     return 0;
   }
@@ -955,4 +973,4 @@ async function main(argv) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) process.exitCode = await main(process.argv.slice(2));
 
-export { Runner, main };
+export { Runner, main, rangeProblem };

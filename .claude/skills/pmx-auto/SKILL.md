@@ -28,7 +28,7 @@ Ask once, in one short line, what to do (for example `모든 작업`, `T-010부�
      2. T-002 상품 목록
      3. T-003 장바구니 (T-001 뒤: 로그인한 사람의 장바구니라서)
    끝나는 때   5개를 모두 main에 머지했을 때
-   검토        <prepare가 출력한 검토자 줄 그대로, 예: 검토자 1-5명 (작업 크기로 그 안에서 고름…)>
+   검토        <prepare가 출력한 검토자 줄 그대로, 예: 검토자 1-5명 (설정 review.reviewers, 작업 크기로 그 안에서 고름…)>
    보고서      GitHub 이슈로 제출
    준비        <check 결과: ✓ n개, ? 확인 못 함, 직접 확인할 것>
    알아 둘 것  <notes>
