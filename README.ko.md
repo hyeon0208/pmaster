@@ -166,7 +166,7 @@ hook, 기획 단계, 스킬, 문서, Git 모드, verify의 자세한 내용: [do
 | 새 프로젝트에 들어가는 것 | `scripts/lib/install/` |
 | README나 how-it-works | 영어 파일 먼저, 그다음 `.ko.md`와 `.zh.md`. `npm run check:docs` |
 
-`.claude/`, `.github/`, `.githooks/`, `scripts/`, `workflow.*.json`은 보호 경로다. agent는 패치를 만들고 사람이 적용한다.
+`.claude/`, `.github/`, `.githooks/`, `scripts/`, `workflow.*.json`, `.gitleaks.toml`, `.gitleaksignore`는 보호 경로다. agent는 패치를 만들고 사람이 적용한다. agent는 `.env` 파일을 읽거나 쓰지 않는다(`.env.example`은 된다). 저장소에 일부러 올리는 `.env` 파일은 `committedEnvFiles`에 적고, 사람만 커밋한다.
 
 ## Agent
 

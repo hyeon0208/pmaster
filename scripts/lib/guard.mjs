@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { repoKey } from "./auto/state.mjs";
 import { gitConfig } from "./git-config.mjs";
 import { EVIDENCE_PROTECTED as EVIDENCE_RUN } from "./verify/evidence.mjs";
+import { isEnvFile } from "./env-files.mjs";
 
 // pmaster's own top-level scripts. In a project connected with pmx-init --adopt (`"adopted": true` in workflow.config.json)
 // only these and scripts/lib/ are protected, so the app's own scripts/ files stay the agent's (adopt-root-package).
@@ -53,6 +54,7 @@ export const PROTECTED = [
   SCRIPTS_TOP, // every top-level script; in an adopted project only PMASTER_SCRIPTS (isProtectedRel)
   /^scripts\/lib(\/|$)/,
   /(^|\/)workflow\.(config|schema)\.json$/,
+  /^\.gitleaks(\.toml|ignore)$/, // gitleaks rules and ignored findings: widening them turns the secret scan off
   // acceptance.json is not here (AF15): the agent writes new criteria; verify fails on changed or removed approved items, CODEOWNERS reviews the rest.
   /(^|\/)\.pmaster\/state(\/|$)/,
   EVIDENCE_RUN,
@@ -72,6 +74,8 @@ export const CODEOWNERS = [
   { glob: "/scripts/" },
   { glob: "workflow.config.json" },
   { glob: "workflow.schema.json" },
+  { glob: "/.gitleaks.toml" },
+  { glob: "/.gitleaksignore" },
   { glob: "**/acceptance.json" },
   { glob: "eslint.config.*", needs: "frontend" },
   { glob: "eslint.rules.*", needs: "frontend" },
@@ -426,8 +430,6 @@ const WRAPPERS = new Set(["env", "command", "exec", "nohup", "time", "sudo", "ni
 const flags = (args) => args.filter((a) => a.startsWith("-"));
 const operands = (args) => args.filter((a) => !a.startsWith("-"));
 const shortLetters = (args) => args.filter((a) => /^-[a-zA-Z]+$/.test(a)).map((a) => a.slice(1)).join("");
-const ENV_FILE = /(^|\/)\.env(\.[^/]*)?$/i;
-const isEnvFile = (a) => ENV_FILE.test(a) && !/\.example$/i.test(a);
 const GIT_PATH_SUBS = new Set(["checkout", "restore", "rm", "mv", "apply", "update-index"]);
 const GIT_BUILTINS = new Set(["push", "commit", "config", "merge", "add", "checkout", "restore", "rm", "mv", "apply", "status", "log", "diff", "show", "fetch", "pull", "branch", "switch", "worktree", "stash", "rebase", "reset", "clean", "tag", "rev-parse", "update-index", "ls-files", "remote", "init", "clone"]);
 
@@ -879,6 +881,9 @@ export function decide(input, ctx) {
   const name = input.tool_name ?? "";
   const ti = input.tool_input ?? {};
   if (name === "Bash") return checkBash(ti.command ?? "", ctx);
+  // adopt-followup: the agent neither reads nor writes .env files (secrets would reach the transcript); examples stay open.
+  const env = PATH_FIELDS.map((f) => ti[f]).find((p) => typeof p === "string" && isEnvFile(p));
+  if (env) return `${name} on a .env file (${env}) is not allowed (secrets); a person edits it, the agent uses .env.example`;
   const fileTool = ["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(name) || (name.startsWith("mcp__") && WRITE_TOOL.test(name.split("__").pop()));
   if (!fileTool) return null;
   const paths = [...PATH_FIELDS.map((f) => ti[f]), ...(Array.isArray(ti.paths) ? ti.paths : [])].filter((p) => typeof p === "string");
