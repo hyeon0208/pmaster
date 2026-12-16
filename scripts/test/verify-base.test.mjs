@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { acceptance, commit, item, lastResult, sh, tempProject, verify } from "./verify-helpers.mjs";
@@ -71,6 +71,26 @@ test("base-origin-when-behind: a local main behind origin/main compares with ori
     const r = resolveBase(dir, "main");
     assert.equal(r.base, "origin/main");
     assert.equal(r.mergeBase, rev(dir, "origin/main"));
+  });
+});
+
+// A git error while checking ancestry (not "not an ancestor", exit 1) keeps the local branch: the older base is stricter.
+test("a git error from merge-base --is-ancestor keeps comparing with the local main", () => {
+  withRepo(BEHIND, (dir) => {
+    const bin = mkdtempSync(path.join(tmpdir(), "pmx-base-git-"));
+    const real = sh(dir, "command -v git").stdout.trim();
+    writeFileSync(path.join(bin, "git"), `#!/bin/sh\ncase " $* " in *" merge-base --is-ancestor "*) echo "fatal: broken" >&2; exit 128;; esac\nexec "${real}" "$@"\n`);
+    chmodSync(path.join(bin, "git"), 0o755);
+    const pathBefore = process.env.PATH;
+    process.env.PATH = `${bin}${path.delimiter}${pathBefore}`;
+    try {
+      const r = resolveBase(dir, "main");
+      assert.equal(r.base, "main");
+      assert.equal(r.mergeBase, rev(dir, "main"));
+    } finally {
+      process.env.PATH = pathBefore;
+      rmSync(bin, { recursive: true, force: true });
+    }
   });
 });
 
