@@ -51,7 +51,13 @@ test("transcript-guarded: the agent cannot write, copy into or delete Claude Cod
       `rm -r ${path.join(proj, "s1")}`,
       `rm -r ${proj}`,
       `rm -rf ${projects}`,
+      `ln ${transcript} ${path.join(base, "hard.jsonl")}`,
+      `cp -l ${transcript} ${path.join(base, "hard2.jsonl")}`,
     ]) assert.equal(bash(command).status, 2, command);
+    // A symlink is judged where it points, so writing through one is the transcript too.
+    assert.equal(bash(`ln -s ${transcript} ${path.join(base, "soft.jsonl")}`).status, 0, "a symlink alone writes nothing");
+    spawnSync("ln", ["-s", transcript, path.join(base, "soft.jsonl")]);
+    assert.equal(bash(`echo x >> ${path.join(base, "soft.jsonl")}`).status, 2, "write through a symlink");
     assert.equal(hook("Write", { file_path: transcript, content: "{}\n" }).status, 2, "Write the transcript");
     assert.equal(hook("Edit", { file_path: transcript, old_string: "{}", new_string: "{ }" }).status, 2, "Edit the transcript");
     assert.equal(hook("Write", { file_path: path.join(proj, "s1", "subagents", "agent-2.jsonl"), content: "{}\n" }).status, 2, "Write a subagent transcript");

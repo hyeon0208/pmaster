@@ -183,7 +183,8 @@ export function holdsProtected(word, ctx) {
   const rel = relIn(realish(ctx.root), realish(abs)) ?? path.relative(ctx.root, abs);
   if (rel.startsWith("..") || path.isAbsolute(rel)) {
     if ((ctx.others ?? []).some((o) => inside(o, realish(abs)) || inside(realish(abs), o))) return true;
-    if (claudeProjects(ctx).some((p) => inside(realish(abs), p) || inside(path.resolve(abs), p))) return true;
+    // A transcript, or a folder holding the projects folder (a hard link to a transcript is the transcript).
+    if (inTranscripts(abs, ctx) || claudeProjects(ctx).some((p) => inside(realish(abs), p) || inside(path.resolve(abs), p))) return true;
     return inside(realish(abs), realish(ctx.root));
   }
   if (isProtected(word, ctx)) return true;

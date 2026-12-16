@@ -34,5 +34,5 @@ intent의 사람 결정(대화 기록으로 판단)을 따른다. 문서 guard�
 ## 결과
 
 - Claude Code가 `toolUseResult.file`, `filePath`·`content`(Write), `oldString`·`newString`(Edit), `compact_boundary`, 하위 에이전트 기록 위치를 바꾸면 `scripts/lib/docs-guard.mjs`를 고친다. `scripts/test/records-cleanup.test.mjs`의 `docs-read-transcript`가 이 형식을 고정한다.
-- 대화 기록이 아주 커지면 hook이 느려질 수 있다(필요한 문서 이름이 든 줄만 해석한다). 2026-12-17(T-013, `product/features/records-cleanup-fixes/`): 통째로 읽지 않고 마지막 `compact_boundary` 뒤부터 4MB 조각으로 읽고, 찾는 낱말이 없는 조각은 줄로 나누지 않는다. 판단은 같고 메모리는 조각 크기로 묶인다. 한 번도 요약되지 않은 400MB 대화 기록은 여전히 한 번에 약 1.2초가 든다.
-- 대화 기록은 Claude Code 폴더(`~/.claude/projects`)에 있어 프로젝트 보호 경로 밖이다. 2026-12-17(T-013)부터 guard가 에이전트의 대화 기록 쓰기·복사·옮기기·지우기를 막는다(각 프로젝트의 `memory/`와 읽기는 연다). `node -e`처럼 스스로 파일을 쓰는 스크립트는 막지 못하므로(다른 guard 규칙과 같은 첫 번째 층) 대화 기록에 Read 결과를 꾸며 넣는 것을 완전히 막지는 못한다. 문서 guard는 안내 장치라 이 한계를 받아들인다.
+- 대화 기록이 아주 커지면 hook이 느려질 수 있다(필요한 문서 이름이 든 줄만 해석한다). 2026-12-17(T-013, `product/features/records-cleanup-fixes/`, 자율 작업이 정함, 사람 검토 전): 통째로 읽지 않고 마지막 `compact_boundary` 뒤부터 4MB 조각으로 읽고, 찾는 낱말이 없는 조각은 줄로 나누지 않는다. 판단은 같고 메모리는 조각 크기로 묶인다. 한 번도 요약되지 않은 400MB 대화 기록은 여전히 한 번에 약 1.2초가 든다.
+- 대화 기록은 Claude Code 폴더(`~/.claude/projects`)에 있어 프로젝트 보호 경로 밖이다. 2026-12-17(T-013, 자율 작업이 정함, 사람 검토 전)부터 guard가 에이전트의 대화 기록 쓰기·복사·옮기기·지우기를 막는다(각 프로젝트의 `memory/`와 읽기는 연다). `node -e`처럼 스스로 파일을 쓰는 스크립트는 막지 못하므로(다른 guard 규칙과 같은 첫 번째 층) 대화 기록에 Read 결과를 꾸며 넣는 것을 완전히 막지는 못한다. 문서 guard는 안내 장치라 이 한계를 받아들인다.

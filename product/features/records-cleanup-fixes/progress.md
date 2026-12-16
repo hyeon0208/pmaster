@@ -18,3 +18,9 @@ T-013: records-cleanup(T-007) 검토에서 남은 지적 ① 대화 기록을 �
 - 2026-12-17 docs: ADR 0003·0004 Status를 accepted(사람 확인 2026-12-16)로, 0003 결과에 조각 읽기와 대화 기록 보호·한계, 0004 결과에 `streak`. `docs/documents*.md` 증거 줄에 `streak`, AGENTS.md 문서 guard 줄에 대화 기록 보호. TASKS.md T-025에 ④ 다른 설계를 사람 확인 조건으로 붙임
 - 2026-12-17 verify: `scripts/verify` → VERIFIED (base origin/main, 4 checks, 77 acceptance items, red 3개 통과, tests 593 -> 597, 증거 .pmaster/evidence/records-cleanup-fixes/20261216-212907-034-2a2b) (human interventions: 0, none)
 - 2026-12-17 review: pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-17 독립 검토(advisor) 반영: ① 하드 링크 구멍(`ln <대화 기록> /tmp/x` 뒤 `/tmp/x`에 쓰기)을 `holdsProtected`가 대화 기록 자체도 보호로 보게 막음, 하드 링크·`cp -l`·심볼릭 링크를 거친 쓰기 단언을 transcript-guarded 테스트에 더함 ② T-013 줄에 이번 범위, plan.md ③에 뒤에서 마지막 경계 찾기·4단계 문서 범위, ADR 0003·0004의 새 결과 줄에 "자율 작업이 정함, 사람 검토 전", 자율 작업 주제 문서의 리더에게도 막히는 목록에 대화 기록 (by 자율 작업)
+- 2026-12-17 decision: ③ 앞으로 조각 읽기에 더해, 그 에이전트의 마지막 `compact_boundary`를 뒤에서 찾아 그 뒤부터 읽음 — 앞의 기록은 어차피 초기화되므로 판단이 같고, 요약된 큰 대화 기록에서 0.4~0.7초가 20~45ms로 줄어듦. 상태 파일 없음(Q3 A 범위 안) (by 자율 작업)
+- 2026-12-17 확인: ② 기술·위험 의견의 조건 "이어 센 값 = 거슬러 센 값": 무작위 실행 순서(판정·서명·통과 수·브랜치·merge-base를 섞은 25번 × 3000묶음)에서 `streakOf`가 `sameFailureCounts`와 75,000번 모두 같음. 앞선 실행을 모두 지우고 직전 하나만 남겨도 75,000번 모두 같음
+- 2026-12-17 확인: 이 컴퓨터의 `~/.claude/projects/<프로젝트>/` 안에는 `<세션>.jsonl`(5076), `<세션>/` 폴더(515), `memory/`(82)만 있음 — 새 규칙이 막는 것은 대화 기록뿐이고 에이전트가 정상적으로 쓰는 `memory/`는 열림
+- 2026-12-17 확인 못 함: 새 대화 기록 보호 규칙은 실제 Claude Code 세션에서 돌려 보지 못함(이 세션의 hook은 실행기가 고정한 옛 guard). 단위 테스트는 실제 hook처럼 guard.mjs를 프로세스로 띄워 hook 입력(`transcript_path`)으로 확인함
+- 2026-12-17 self-correct: `scripts/mistakes due`의 23묶음(root-test-scripts, auto-guard/still-blocked, records-cleanup·resume-and-list red, adopt-root-package, review-unify/auto-range)은 모두 다른 작업에서 나온 것으로 TASKS.md T-029가 처리함. 이 작업의 verify는 처음부터 VERIFIED라 새 실수 기록 없음 (by 자율 작업)
