@@ -120,7 +120,7 @@ export const autoHome = () => process.env.PMX_AUTO_HOME || path.join(os.homedir(
 const realish = (p) => {
   for (let dir = p, rest = ""; ; rest = path.join(path.basename(dir), rest), dir = path.dirname(dir)) {
     try {
-      return path.join(realpathSync(dir), rest);
+      return path.join(realpathSync.native(dir), rest); // native: the on-disk spelling, so /USERS or a ſ in the root is the project
     } catch {
       if (dir === path.dirname(dir)) return p;
     }
@@ -212,10 +212,10 @@ export function isProtected(word, ctx) {
 export function holdsProtected(word, ctx) {
   if (!word) return false;
   const abs = absPath(word, ctx);
-  const rel = path.relative(ctx.root, abs);
+  const rel = relIn(realish(ctx.root), realish(abs)) ?? path.relative(ctx.root, abs);
   if (rel.startsWith("..") || path.isAbsolute(rel)) {
     if ((ctx.others ?? []).some((o) => inside(o, realish(abs)) || inside(realish(abs), o))) return true;
-    return ctx.root === abs || ctx.root.startsWith(`${abs}/`);
+    return inside(realish(abs), realish(ctx.root));
   }
   if (isProtected(word, ctx)) return true;
   if (!existsSync(abs)) return false;
@@ -804,8 +804,16 @@ function checkSegment(words, ctx, depth) {
     }
   }
   // A hard link shares the file, so writing the link writes the protected file (a symlink is judged where it points).
-  const hard = (bin === "ln" && !args.some((a) => /^-[a-zA-Z]*s/.test(a) || a === "--symbolic")) || bin === "link" || (bin === "cp" && (/l/.test(shortLetters(args)) || args.includes("--link")));
-  if (hard && operands(args).some((a) => isProtected(a, ctx))) return `${bin} hard-links a protected path`;
+  // cp -al and pax -rwl link whole folders, so a folder holding protected files counts; rsync links from --link-dest.
+  const hard = (bin === "ln" && !args.some((a) => /^-[a-zA-Z]*s/.test(a) || a === "--symbolic")) || bin === "link" || (bin === "cp" && (/l/.test(shortLetters(args)) || args.includes("--link")))
+    || (bin === "install" && args.some((a) => /^-[a-zA-Z]*l/.test(a))) || (bin === "pax" && /(?=.*r)(?=.*w)(?=.*l)/.test(shortLetters(args)));
+  // A relative --link-dest is read from the destination folder; rsync takes any unambiguous prefix (--link-d).
+  const isLinkDest = (a) => a.split("=")[0].length >= 7 && "--link-dest".startsWith(a.split("=")[0]);
+  const linkDest = bin === "rsync" ? args.flatMap((a, i) => (!isLinkDest(a) ? [] : a.includes("=") ? [a.slice(a.indexOf("=") + 1)] : [args[i + 1]]))
+    .map((d) => (/^[/~$]/.test(d) ? d : path.join(operands(args).at(-1) ?? ".", d))) : [];
+  if ((hard ? operands(args) : linkDest).some((a) => holdsProtected(a, ctx))) return `${bin} hard-links a protected path`;
+  // cpio -p reads its sources from stdin, which the guard cannot see, so its link mode needs a person.
+  if (bin === "cpio" && /p/.test(shortLetters(args)) && (/l/.test(shortLetters(args)) || args.includes("--link"))) return "cpio -pl hard-links files named on stdin, which may be a protected path (needs a person)";
   if (["cp", "install", "ln", "rsync"].includes(bin)) {
     const ti = args.findIndex((a) => a === "-t" || a === "--target-directory");
     const dest = ti >= 0 ? args[ti + 1] : operands(args).at(-1);
