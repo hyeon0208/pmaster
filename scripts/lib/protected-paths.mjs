@@ -51,6 +51,8 @@ export const PROTECTED_PATHS = [
   { re: /^\.git\/(config|hooks(\/|$)|info(\/|$))/, ask: false },
   { re: SCRIPTS_TOP, top: true }, // every top-level script; in an adopted project only PMASTER_SCRIPTS
   { re: /^scripts\/(verify|audit-run|land)$/, top: true, core: true },
+  // run a ⚠ module (pmx-init --mode runs git-config.mjs), or run before verify in the same worktree (worktree-deps)
+  { re: /^scripts\/(prove-check|mistakes|pmx-auto|cross-review|pmx-init|worktree-deps)$/, top: true, core: true },
   { re: /^scripts\/check-[^/]+$/, top: true, core: true },
   { re: /^scripts\/lib(\/|$)/ },
   { re: /^scripts\/lib\/(verify|audit|auto)(\/|$)/, core: true },
@@ -59,7 +61,7 @@ export const PROTECTED_PATHS = [
   { re: /^scripts\/lib\/(skills-hook|stage-line|status|status-command|task-records|task-state|state-file|docs-index|cross-review|gradle-versions|json-schema)\.mjs$/, core: true },
   { re: /^scripts\/lib\/review\/lineup\.mjs$/, core: true },
   { re: /(^|\/)workflow\.(config|schema)\.json$/, core: true },
-  { re: /^\.gitleaks(\.toml|ignore)$/ }, // gitleaks rules and ignored findings: widening them turns the secret scan off
+  { re: /^\.gitleaks(\.toml|ignore)$/, core: true }, // gitleaks rules and ignored findings: widening them turns the secret scan off
   // acceptance.json is not here (AF15): the agent writes new criteria; verify fails on changed or removed approved items, CODEOWNERS reviews the rest.
   { re: /(^|\/)\.pmaster\/state(\/|$)/, ask: false },
   { re: EVIDENCE_PROTECTED, ask: false },

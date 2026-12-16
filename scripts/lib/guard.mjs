@@ -840,7 +840,9 @@ export function decide(input, ctx) {
   if (paths.length !== 1) return blocked;
   return askOrBlock({
     name, file: hit, root: ctx.root, mode: input.permission_mode, lang: ctx.cfg?.docsLanguage, autoRun: Boolean(process.env.PMX_AUTO_RUN),
-    classify: (rel) => protectedRow(rel, ctx.cfg), isAutoHome: (p) => underAutoHome(p), blocked,
+    // no cfg: the guard already judged the path protected (adopted narrowing and gitleaks extends included); the row
+    // only says ask and ⚠, so an adopted project's protected top-level script is asked about as before T-024.
+    classify: (rel) => protectedRow(rel), isAutoHome: (p) => underAutoHome(p), blocked,
   });
 }
 

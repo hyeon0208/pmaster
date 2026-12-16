@@ -276,3 +276,18 @@ test("guide-updated: pmx-correct and AGENTS.md describe the permission prompt an
     assert.doesNotMatch(text, /자세히 보기/);
   }
 });
+
+// T-024 review: the guard judges an adopted project's paths with its config; the prompt keeps asking about a protected
+// top-level script it does not own (a gitleaks [extend] file), as before the table, instead of a bare block.
+test("adopted-extend-asked: an adopted project's gitleaks extend file in scripts/ is asked about, an app script is not guarded", () => {
+  const root = makeRepo();
+  const cfg = JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8"));
+  writeFileSync(path.join(root, "workflow.config.json"), JSON.stringify({ ...cfg, adopted: true }));
+  writeFileSync(path.join(root, ".gitleaks.toml"), '[extend]\npath = "scripts/gl-base.toml"\n');
+  writeFileSync(path.join(root, "scripts/gl-base.toml"), "title = 'base'\n");
+  writeFileSync(path.join(root, "scripts/app-tool"), "#!/bin/sh\n");
+  assertAsk(edit(root, "scripts/gl-base.toml"), "gitleaks extend target");
+  const app = edit(root, "scripts/app-tool");
+  assert.equal(app.status, 0, "the app's own script is not guarded");
+  assert.ok(!app.ask, "and not asked about");
+});
