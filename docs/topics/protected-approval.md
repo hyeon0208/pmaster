@@ -15,7 +15,7 @@ flowchart TD
   B[AI: Bash·MCP로 보호 경로] --> X[막음]
   G -->|보호 경로 아님| OK[그대로 허락]
   G -->|자율 작업, 링크·제어 문자 경로, .git·.pmaster/state·증거| X
-  G -->|모드가 default·acceptEdits·auto 아님, 또는 사람이 있는 터미널 세션 아님| D["막음: 모드 이름 + ! git apply 안내"]
+  G -->|모드가 default·auto 아님, 또는 사람이 있는 터미널 세션 아님| D["막음: 모드 이름 + ! git apply 안내"]
   G -->|통과| K["ask + systemMessage: 경로, 새 파일, ⚠"]
   K --> P{Claude Code 허락 창: diff}
   P -->|Yes| Y[적용]
@@ -31,7 +31,7 @@ flowchart TD
 | `PMX_AUTO_RUN`(자율 작업) | 기존 자율 작업 규칙 그대로 |
 | 절대 경로가 정규형이 아님(`..`), 링크를 거침, 제어·방향·폭 없는 문자 | 막음 |
 | `.git/`, `.pmaster/state/`, 검사 증거 폴더, 자율 작업 기록 | 막음 |
-| `permission_mode`가 `default`·`acceptEdits`·`auto`가 아님(없음 포함) | 막음, `! git apply` 안내 |
+| `permission_mode`가 `default`·`auto`가 아님(`acceptEdits`·없음 포함; acceptEdits는 창이 뜨는지 문서로 확인되지 않음) | 막음, `! git apply` 안내 |
 | 사람이 있는 터미널 세션이 아님(`attended()`: `CLAUDE_CODE_ENTRYPOINT=cli`, `CLAUDE_CODE_SESSION_ATTENDED=1`; SDK·`-p`·`--permission-prompt-tool`) | 막음, `! git apply` 안내 |
 | 그 밖의 보호 파일 | `ask` |
 

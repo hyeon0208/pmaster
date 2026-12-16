@@ -72,7 +72,7 @@ const assertBlockedNoAsk = (r, what) => {
 
 test("ask-edit: Edit/Write/MultiEdit on a protected source file asks in the docs language, with no agent text", () => {
   const root = makeRepo("ko");
-  for (const mode of ["default", "acceptEdits", "auto"]) {
+  for (const mode of ["default", "auto"]) {
     for (const rel of ["scripts/lib/x.mjs", ".claude/skills/a/SKILL.md", "workflow.config.json"]) {
       const r = edit(root, rel, { mode });
       assertAsk(r, `Edit ${rel} in ${mode}`);
@@ -116,7 +116,7 @@ test("ask-core-warning: changing the checks themselves gets a ⚠ line, other pr
 test("no-human-no-ask: modes nobody can answer, and autonomous work, block with the ! git apply way", () => {
   const root = makeRepo();
   assertAsk(edit(root, "scripts/lib/x.mjs"), "default (control)");
-  for (const mode of ["bypassPermissions", "dontAsk", "plan", null, "weird"]) {
+  for (const mode of ["acceptEdits", "bypassPermissions", "dontAsk", "plan", null, "weird"]) {
     const r = edit(root, "scripts/lib/x.mjs", { mode });
     assertBlockedNoAsk(r, `mode ${mode}`);
     if (mode) assert.ok(r.stderr.includes(mode), `stderr names ${mode}`);

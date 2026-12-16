@@ -4,6 +4,7 @@
 - 날짜: 2026-12-15
 - 선행: 자율 작업 보호 경로 수정(fix/auto-guard)이 main에 들어간 뒤(같은 guard 파일).
 - 변경 이력:
+  - 2026-12-16 PR #41 검토 뒤 사용자 결정: acceptEdits에서 hook `ask`가 창을 띄우는지 문서로 확인되지 않아, 묻는 모드에서 빼고 막는다(T-023에서 확인되면 다시 넣음).
   - 2026-12-16 계획 검토(3명) 뒤 사용자 결정: 패치 하나를 창 한 번에 묻는 대신, AI가 보호 파일을 Edit·Write 도구로 고치면 **파일마다 Claude Code가 정확한 변경(diff)을 보여 주는 허락 창**으로 묻는다(검토자 대안 채택). 창과 막을 때의 문구는 `docsLanguage`를 따른다. Claude Code 동작(창 모습, 허용 규칙·"다시 묻지 않기"가 묻기를 건너뛰는지)은 구현 뒤 머지 전에 사람이 시험하고, 건너뛰면 머지하지 않는다. "적용할 때마다 묻기"와 "`/pmx-apply` 없음"을 사용자가 확인했다.
   - 2026-12-16 다시 설계(사용자 결정). 2026-12-15 자율 작업 초안(PR #34)은 검토 4회차 내내 "AI가 hook 스크립트를 직접 돌리거나 기록 파일을 써서 [적용]을 꾸밀 수 있다"는 지적으로 보류됐다(이슈 #31 T-009 절). 같은 계정으로 코드를 돌리는 AI는 파일·대화 기록·비밀값·TTY를 모두 만들거나 흉내 낼 수 있으므로, 승인의 근거를 **Claude Code가 직접 띄우는 허락 창**으로 바꾼다. 바뀐 결정: ① AskUserQuestion 세 단추 대신 Claude Code 허락 창 ② 승인 기록이 없어지므로 "만료 없음·같은 세션만" 대신 적용할 때마다 묻는다 ③ `/pmx-apply`는 만들지 않는다 ④ guard를 거치지 않고 보호 파일을 직접 바꾸는 기존 구멍은 범위 밖(CODEOWNERS·CI·PR 검토). 그대로인 결정: 수동 `! git apply`, 자율 작업 중 안 보임.
   - 2026-12-15 사용자 승인. 승인 만료 시간 없음, 세션이 바뀌면 다시 확인.
@@ -43,9 +44,9 @@ Yes / No
 ### 2. 허락 방식
 
 1. AI가 보호 파일을 Edit·Write(·MultiEdit) 도구로 고친다.
-2. guard(PreToolUse)는 묻기 조건이 맞으면 Claude Code에 `ask`를 돌려준다. 조건: 사람이 답할 수 있는 모드(`default`·`acceptEdits`·`auto`), 자율 작업이 아님, 경로가 안전장치 소스 파일이고 심볼릭 링크를 거치지 않으며 프로젝트 안, 경로에 제어·방향 문자가 없음.
+2. guard(PreToolUse)는 묻기 조건이 맞으면 Claude Code에 `ask`를 돌려준다. 조건: 사람이 답할 수 있는 모드(`default`·`auto`), 자율 작업이 아님, 경로가 안전장치 소스 파일이고 심볼릭 링크를 거치지 않으며 프로젝트 안, 경로에 제어·방향 문자가 없음.
 3. Claude Code가 허락 창을 띄우고, 사람이 Yes를 누르면 보인 그 변경이 그대로 적용된다.
-4. 조건이 안 맞으면 지금처럼 막는다. 답할 사람이 없는 모드(bypassPermissions·dontAsk·plan·모름)에서는 이유와 함께 "패치를 만들어 사람에게 `! git apply`를 부탁하라"고 안내한다.
+4. 조건이 안 맞으면 지금처럼 막는다. 답할 사람이 없거나 창이 뜨는지 확인되지 않은 모드(acceptEdits·bypassPermissions·dontAsk·plan·모름)에서는 이유와 함께 "패치를 만들어 사람에게 `! git apply`를 부탁하라"고 안내한다.
 
 - 승인 기록 파일은 없다. 승인은 Claude Code 허락 창의 사람의 답뿐이고, AI가 만들 수 있는 파일이나 스크립트 실행은 guard의 판정에 쓰이지 않는다.
 - Bash 명령으로 보호 경로를 쓰는 것(`git apply`, 리디렉션, `cp` 등)은 지금처럼 막는다. 사람이 직접 `! git apply …`로 적용하는 길도 남긴다.
@@ -94,7 +95,7 @@ Yes / No
 <!-- pmx:ai-assumptions -->
 
 - 묻는 도구 (추정): `Edit`·`Write`·`MultiEdit`. Claude Code가 변경 내용을 보여 주는 도구다. `NotebookEdit`와 MCP 쓰기 도구는 창에 무엇이 보일지 몰라 지금처럼 막는다.
-- 묻는 모드 (추정): `default`·`acceptEdits`·`auto`만. `bypassPermissions`는 문서에 `ask` 동작이 없어, `dontAsk`는 문서상 `ask`가 거절로 바뀌어, `plan`은 계획 중 고칠 일이 없어 막는다. 모드가 없거나 모르는 값이어도 막는다.
+- 묻는 모드 (추정): `default`·`auto`만. `acceptEdits`는 hook `ask`가 창을 띄우는지 공식 문서에 없어 확인 전까지 막는다(PR #41 검토, 사용자 결정 2026-12-16). `bypassPermissions`는 문서에 `ask` 동작이 없어, `dontAsk`는 문서상 `ask`가 거절로 바뀌어, `plan`은 계획 중 고칠 일이 없어 막는다. 모드가 없거나 모르는 값이어도 막는다.
 - 묻는 경로 (추정): 보호 경로 중 `.git/`, `.pmaster/state/`, 검사 증거 폴더, 자율 작업 기록 폴더(`~/.pmaster/auto`), 다른 작업 폴더는 빼고 모두. 경로가 심볼릭 링크를 거치면(보이는 경로와 실제 파일이 다르면) 묻지 않고 막는다.
 - ⚠ 목록 (추정): `scripts/lib/guard.mjs`, `.claude/settings*.json`, `scripts/lib/verify/`, `scripts/lib/audit/`, `scripts/lib/land.mjs`, `scripts/lib/stop-hook.mjs`, `scripts/verify`, `scripts/audit-run`, `scripts/land`, `.githooks/`, `.github/`(CODEOWNERS 포함), `workflow.config.json`.
 

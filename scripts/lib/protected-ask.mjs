@@ -9,8 +9,9 @@ import { attended } from "./auto/hook.mjs";
 export const ASK_TOOLS = new Set(["Edit", "Write", "MultiEdit"]);
 // Modes where a person answers the prompt, and only in an attended terminal session (attended(): a headless, SDK or
 // --permission-prompt-tool session may have a program answer it). bypassPermissions: the docs do not say what a hook's ask does there;
-// dontAsk turns an ask into a denial; plan does not change files. A missing or unknown mode is blocked too.
-export const ASK_MODES = new Set(["default", "acceptEdits", "auto"]);
+// dontAsk turns an ask into a denial; plan does not change files; acceptEdits: the docs do not say a hook's ask shows
+// the prompt there (blocked until a person confirms it, T-023). A missing or unknown mode is blocked too.
+export const ASK_MODES = new Set(["default", "auto"]);
 // Git internals and check state are never asked about: the person reviews source, not state.
 const NEVER_ASK = [/^\.git(\/|$)/, /(^|\/)\.pmaster\/state(\/|$)/];
 // The checks themselves: changing these can turn a check off, so the prompt says so.

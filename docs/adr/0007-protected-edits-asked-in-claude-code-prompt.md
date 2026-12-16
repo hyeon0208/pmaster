@@ -24,7 +24,7 @@ description: Read when you wonder why a protected file edit goes to Claude Code'
 
 ## 결정
 
-guard는 보호 소스 파일 하나를 고치는 Edit·Write·MultiEdit 호출에 PreToolUse `permissionDecision: "ask"`를 돌려주고(`scripts/lib/protected-ask.mjs`), 같은 글을 `systemMessage`로도 낸다. 묻는 조건은 사람이 답할 수 있는 모드(`default`·`acceptEdits`·`auto`), 사람이 있는 터미널 세션(`attended()`: SDK·`-p`·`--permission-prompt-tool` 세션은 프로그램이 답할 수 있어 막음, 2026-12-16 코드 검토), 자율 작업이 아님, 링크를 거치지 않고 제어·방향 문자가 없는 프로젝트 안 경로, `.git/`·`.pmaster/state/`·검사 증거·자율 작업 기록이 아님이다. 그 밖은 지금처럼 막는다. 승인 기록은 두지 않는다. Bash 명령과 MCP 쓰기는 창을 얻지 못한다.
+guard는 보호 소스 파일 하나를 고치는 Edit·Write·MultiEdit 호출에 PreToolUse `permissionDecision: "ask"`를 돌려주고(`scripts/lib/protected-ask.mjs`), 같은 글을 `systemMessage`로도 낸다. 묻는 조건은 사람이 답할 수 있는 모드(`default`·`auto`; `acceptEdits`는 hook `ask`가 창을 띄우는지 문서에 없어 막음, PR #41 검토), 사람이 있는 터미널 세션(`attended()`: SDK·`-p`·`--permission-prompt-tool` 세션은 프로그램이 답할 수 있어 막음, 2026-12-16 코드 검토), 자율 작업이 아님, 링크를 거치지 않고 제어·방향 문자가 없는 프로젝트 안 경로, `.git/`·`.pmaster/state/`·검사 증거·자율 작업 기록이 아님이다. 그 밖은 지금처럼 막는다. 승인 기록은 두지 않는다. Bash 명령과 MCP 쓰기는 창을 얻지 못한다.
 
 ## 결과
 
