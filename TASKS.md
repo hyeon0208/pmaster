@@ -36,6 +36,8 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-012 [scripts] 루트 package.json이 있는 앱 adopt: pmaster 스크립트·ajv를 앱 package.json에 합치고 npm으로 lock 갱신, scripts/는 pmaster 이름만 보호, CODEOWNERS 파일 단위 -> feature: adopt-root-package -> files: scripts/lib/install/adopt.mjs, scripts/lib/guard.mjs, .github/CODEOWNERS, scripts/test/pmx-adopt.test.mjs, scripts/test/guard.test.mjs, scripts/test/codeowners.test.mjs, README.md, README.ko.md, README.zh.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: adopt merges into an app's root package.json, protect only pmaster's scripts
+
 ## Completed
 
 - [x] T-012 [decision] 사람 확인: 자율 작업(T-007)이 사람이 확인한 되돌리기 어려운 결정 2를 바꿈 — 같은 실패 연속 횟수를 실수 기록이 아니라 verify 증거에서 셈(`docs/adr/0004`), 그리고 대화 기록을 못 읽거나 형식을 알아볼 수 없을 때 문서 guard가 막지 않고 경고함(`docs/adr/0003`). 그 결과로 횟수가 기능(`--feature`)마다 따로 센다. 승인된 기준 문구 둘이 동작과 다름: evidence-pruned "10분 안에 바뀐 폴더는 지우지 않는다"(실제로는 결과가 없는 폴더만 10분 남김, 끝난 실행은 바로 개수에 듦), evidence-guarded 단계의 "drive 폴더 rm -rf 통과"(큰 삭제 규칙이 `rm -rf`를 막아 테스트는 `rm -r`). 그대로 둘지, 되돌릴지, 기준 문구를 고칠지 정한다 -> verify: 사람 확인 -> skill: pmx-run -> commit: chore: confirm records-cleanup decisions (2026-12-16 사용자: 둘 다 받아들임)

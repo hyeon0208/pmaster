@@ -1,0 +1,5 @@
+- 2026-12-16 시작: 사용자 요청(saju-proof 연결 미리 보기 거부). 결정: 루트 합치기, scripts 이름만 보호 — 사용자 선택
+- 2026-12-16 reviewers: 리뷰마다 요약을 보고 사용자가 지정 (by 사용자)
+- 2026-12-17 review: plan 3 reviewers, 17 findings (13 반영·해소, 2 사람 결정, 2 버림·기존)
+- 2026-12-17 approved: intent and acceptance (6 items) by 사용자
+- 2026-12-17 approval: intent and acceptance
