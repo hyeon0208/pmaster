@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { checkBash, decide, parse } from "../lib/guard.mjs";
+import { checkBash, codeownersText, decide, parse } from "../lib/guard.mjs";
 
 const guard = path.join(import.meta.dirname, "..", "lib", "guard.mjs");
 
@@ -447,4 +447,36 @@ test("guard-hardlink-more: cp -al, install -l, rsync --link-dest and pax -rwl of
     assert.match(at(c) ?? "", /protected path/, c);
   }
   for (const c of ["cp -a scripts x", "cp -al docs x", "rsync -a --link-dest=docs src/ dst/", "pax -rw scripts x", "install -m 755 scripts/verify /tmp/x", "rsync -a --links src/ dst/", "find docs | cpio -pd out", "cpio -o < list > a.cpio"]) assert.equal(at(c), null, c);
+});
+
+// adopt-followup: the agent neither reads nor writes .env files; example files and ordinary code stay open.
+test("env-access-blocked: Read, Edit, Write, Grep and MCP paths to .env files are blocked; examples and ordinary work are not", () => {
+  for (const f of [".env", ".env.local", ".env.prod", "sub/.env.test", path.join(root, ".env.development")]) {
+    for (const t of ["Read", "Edit", "Write", "MultiEdit"]) assert.ok(tool(t, { file_path: f }), `${t} ${f}`);
+    assert.ok(tool("NotebookEdit", { notebook_path: f }), `NotebookEdit ${f}`);
+    assert.ok(tool("Grep", { pattern: "KEY", path: f }), `Grep ${f}`);
+    assert.ok(tool("mcp__serena__read_file", { relative_path: f }), `mcp ${f}`);
+  }
+  for (const f of [".env.example", ".env.prod.example", "src/env.ts", ".envrc", "docs/env.md", "lib/.env-utils.ts"]) {
+    for (const t of ["Read", "Edit", "Write"]) assert.equal(tool(t, { file_path: f }), null, `${t} ${f}`);
+  }
+  assert.equal(tool("Grep", { pattern: "KEY", path: "src" }), null);
+  assert.equal(tool("Grep", { pattern: "KEY" }), null);
+  assert.equal(tool("Glob", { pattern: "**/.env*" }), null, "listing names is not reading");
+  assert.equal(blocked("cp .env.example .env"), null);
+  assert.equal(blocked("scripts/dev-up"), null);
+  const settings = JSON.parse(readFileSync(path.join(import.meta.dirname, "..", "..", ".claude", "settings.json"), "utf8"));
+  const hook = settings.hooks.PreToolUse.find((h) => h.hooks.some((x) => x.command.includes("lib/guard.mjs")));
+  for (const t of ["Read", "Grep", "Edit", "Bash"]) assert.ok(new RegExp(`^(?:${hook.matcher})$`).test(t), `guard matcher covers ${t}`);
+});
+
+test("gitleaks-config-protected: .gitleaks.toml and .gitleaksignore are protected paths with CODEOWNERS lines", () => {
+  for (const f of [".gitleaks.toml", ".gitleaksignore"]) {
+    assert.ok(tool("Edit", { file_path: f }), `Edit ${f}`);
+    assert.ok(tool("Write", { file_path: f }), `Write ${f}`);
+    assert.ok(blocked(`echo x >> ${f}`), `shell ${f}`);
+  }
+  const owners = codeownersText("o");
+  assert.match(owners, /^\/\.gitleaks\.toml @o$/m);
+  assert.match(owners, /^\/\.gitleaksignore @o$/m);
 });

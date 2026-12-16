@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -52,4 +52,45 @@ test("without gitleaks the script points to scripts/doctor", () => {
   const r = sh(dir, "scripts/check-secrets staged", { ...process.env, PATH: "/usr/bin:/bin" });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /Run scripts\/doctor/);
+});
+
+// adopt-followup: a .env file the project commits on purpose (committedEnvFiles) passes for a person, never for the agent.
+test("committed-env-files: listed .env files pass pre-commit for a person and every gitleaks mode; the agent and other files are still stopped", { skip }, () => {
+  const person = { ...process.env };
+  delete person.CLAUDECODE;
+  const agent = { ...process.env, CLAUDECODE: "1" };
+  const house = "HOUSE-" + "40961234";
+  const dir = tempRepo();
+  writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify({ committedEnvFiles: [".env.prod"] }));
+  writeFileSync(path.join(dir, ".gitleaks.toml"), "[extend]\nuseDefault = true\n\n[[rules]]\nid = \"house-token\"\nregex = '''HOUSE-[0-9]{8}'''\n");
+  assert.equal(sh(dir, "git add -A && git commit -qm cfg --no-verify").status, 0);
+
+  writeFileSync(path.join(dir, ".env.prod"), `GITHUB_TOKEN=${fakeKey()}\nHOUSE=${house}\n`);
+  const byAgent = sh(dir, "git add -A && git commit -qm env", agent);
+  assert.notEqual(byAgent.status, 0, "the agent's commit of .env.prod is refused");
+  assert.match(byAgent.stderr, /\.env\.prod/);
+  const byPerson = sh(dir, "git add -A && git commit -qm env", person);
+  assert.equal(byPerson.status, 0, byPerson.stderr);
+  assert.equal(sh(dir, "scripts/check-secrets range HEAD~1..HEAD", person).status, 0);
+  assert.equal(sh(dir, "scripts/check-secrets history", person).status, 0);
+
+  mkdirSync(path.join(dir, "sub"));
+  writeFileSync(path.join(dir, "sub", ".env.prod"), `GITHUB_TOKEN=${fakeKey()}\n`);
+  writeFileSync(path.join(dir, "leak.txt"), `GITHUB_TOKEN=${fakeKey()}\n`);
+  writeFileSync(path.join(dir, "house.txt"), `HOUSE=${house}\n`);
+  for (const f of ["sub/.env.prod", "leak.txt", "house.txt"]) {
+    assert.equal(sh(dir, `git add -f ${f} && scripts/check-secrets staged; s=$?; git reset -q; exit $s`, person).status, 1, `staged ${f}`);
+    assert.equal(sh(dir, `git add -f ${f} && git commit -qm ${f} --no-verify && scripts/check-secrets range HEAD~1..HEAD`, person).status, 1, `range ${f}`);
+  }
+  assert.equal(sh(dir, "scripts/check-secrets history", person).status, 1);
+
+  const plain = tempRepo();
+  writeFileSync(path.join(plain, ".env.prod"), "A=1\n");
+  const r = sh(plain, "git add -f .env.prod && git commit -qm env", person);
+  assert.notEqual(r.status, 0, "without committedEnvFiles .env.prod is refused as before");
+  assert.match(r.stderr, /\.env files are staged/);
+
+  const check = (v) => spawnSync(process.execPath, [path.join(repoRoot, "scripts/check-config.mjs"), (writeFileSync(path.join(plain, "c.json"), JSON.stringify({ committedEnvFiles: v })), path.join(plain, "c.json"))], { encoding: "utf8" });
+  assert.equal(check([".env.prod", "infra/.env.prod"]).status, 0, check([".env.prod"]).stderr);
+  for (const bad of [["src/app.ts"], ["../.env.prod"], [".env.example"], [""]]) assert.equal(check(bad).status, 1, JSON.stringify(bad));
 });

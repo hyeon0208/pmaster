@@ -36,6 +36,8 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-022 [scripts] adopt 후속: 연결한 앱 AGENTS.md 표가 없는 ci.yml·npm run check:docs를 가리킴, 꺼진 문서 검사 줄 빼기, 저장소에 올리는 .env(committedEnvFiles)는 사람 커밋만 pre-commit·gitleaks 통과, 에이전트의 .env 읽기·쓰기 차단, .gitleaks.toml·.gitleaksignore 보호 -> feature: adopt-followup -> files: scripts/lib/install/adopt.mjs, scripts/lib/env-files.mjs, scripts/lib/guard.mjs, scripts/check-secrets, .githooks/pre-commit, .claude/settings.json, workflow.schema.json, .github/CODEOWNERS, AGENTS.md, docs/configuration.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: adopt follow-ups for connected apps and committed env files
+
 ## Completed
 
 - [x] T-020 [scripts] 루트 package.json이 있는 앱 adopt: ajv를 없애 앱 package.json·lock을 그대로 두고, 연결한 앱(adopted)은 scripts/에서 pmaster 스크립트만 보호·CODEOWNERS 파일 단위, verify는 설정·문서 검사를 직접 실행, 루트 앱 CI에 frontend/ 설치 줄 없음 -> feature: adopt-root-package -> files: scripts/check-config.mjs, scripts/lib/json-schema.mjs, scripts/lib/guard.mjs, scripts/lib/install/, scripts/lib/verify/checks.mjs, scripts/lib/audit/audit.mjs, scripts/lib/auto/main.mjs, workflow.schema.json, package.json, package-lock.json, docs/configuration.md, README.md, README.ko.md, README.zh.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: adopt keeps an app's root package.json, drop ajv, protect only pmaster's scripts in adopted projects
