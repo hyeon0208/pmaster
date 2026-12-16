@@ -53,7 +53,7 @@ Every document and file pmaster makes and uses, with who writes it, when it is r
 
 ## Checks and verify
 
-`scripts/verify` gives one verdict: VERIFIED (exit 0), NOT VERIFIED (1) or INCONCLUSIVE (2, a tool problem or a flaky pass). It compares the working tree with the merge-base of the base branch (`git.mergeInto`: `main`, or `dev` in team mode) and runs:
+`scripts/verify` gives one verdict: VERIFIED (exit 0), NOT VERIFIED (1) or INCONCLUSIVE (2, a tool problem or a flaky pass). It compares the working tree with the merge-base of the base branch (`git.mergeInto`: `main`, or `dev` in team mode; its `origin/` copy when the local branch is behind it) and runs:
 
 | What | Fails when |
 |---|---|

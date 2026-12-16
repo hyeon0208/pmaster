@@ -53,7 +53,7 @@ pmaster 创建和使用的所有文档与文件（谁写、何时读、是否进
 
 ## 检查与 verify
 
-`scripts/verify` 给出一个判定：VERIFIED（退出码 0）、NOT VERIFIED（1）或 INCONCLUSIVE（2，工具问题或不稳定的通过）。它把工作区与基准分支（`git.mergeInto`：`main`，team 模式为 `dev`）的 merge-base 比较，并运行：
+`scripts/verify` 给出一个判定：VERIFIED（退出码 0）、NOT VERIFIED（1）或 INCONCLUSIVE（2，工具问题或不稳定的通过）。它把工作区与基准分支（`git.mergeInto`：`main`，team 模式为 `dev`；本地分支落后时用 `origin/` 上的那份）的 merge-base 比较，并运行：
 
 | 内容 | 失败条件 |
 |---|---|
