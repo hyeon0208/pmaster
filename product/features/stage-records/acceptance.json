@@ -4,32 +4,67 @@
     {
       "id": "record-written",
       "description": "작업 브랜치에서 입력하면 매 입력 hook이 git 공통 폴더의 pmaster/active/<작업 번호>.json에 작업 번호·브랜치·기능을 적고, 내용이 같으면 다시 쓰지 않는다. base·main, 분리된 HEAD, auto/ 브랜치, 자율 작업 세션에서는 쓰지 않는다",
-      "steps": ["feat/T-001-cart에서 T-001이 In Progress인 저장소", "stage-line hook에 입력", "<git-common-dir>/pmaster/active/T-001.json에 id·branch·feature", "다시 입력해도 파일 시각이 같음", "main·분리된 HEAD·auto/r1/T-002·PMX_AUTO_RUN에서는 기록 없음"],
+      "steps": [
+        "feat/T-001-cart에서 T-001이 In Progress인 저장소",
+        "stage-line hook에 입력",
+        "<git-common-dir>/pmaster/active/T-001.json에 id·branch·feature",
+        "다시 입력해도 파일 시각이 같음",
+        "main·분리된 HEAD·auto/r1/T-002·PMX_AUTO_RUN에서는 기록 없음"
+      ],
       "verify": "node --test --test-name-pattern '^record-written' scripts/test/stage-records.test.mjs"
     },
     {
       "id": "found-from-record",
       "description": "작업 브랜치에서 입력한 뒤 main으로 옮기면 /pmx-status·세션 시작·이어 하기가 기록의 작업을 '브랜치 옮기기'로 보이고, 브랜치 이름에 작업 번호가 없어도 찾는다",
-      "steps": ["작업 번호 없는 브랜치 cart-work에서 T-001 In Progress, 입력 한 번, 커밋", "main으로 옮김", "scripts/pmx-status에 'T-001 … 단계: 브랜치 옮기기'", "이어서 해줘 안내에 git switch cart-work"],
+      "steps": [
+        "작업 번호 없는 브랜치 cart-work에서 T-001 In Progress, 입력 한 번, 커밋",
+        "main으로 옮김",
+        "scripts/pmx-status에 'T-001 … 단계: 브랜치 옮기기'",
+        "이어서 해줘 안내에 git switch cart-work"
+      ],
       "verify": "node --test --test-name-pattern '^found-from-record' scripts/test/stage-records.test.mjs"
     },
     {
       "id": "no-guess",
       "description": "기록이 없으면 이름에 T-번호가 있는 로컬 브랜치의 TASKS.md에 In Progress 작업이 있어도 짐작하지 않고 진행 중 없음으로 보인다",
-      "steps": ["feat/T-004-open 브랜치에 T-004 In Progress를 커밋(그 브랜치에서 입력하지 않음)", "main에서 scripts/pmx-status", "진행 중 없음"],
+      "steps": [
+        "feat/T-004-open 브랜치에 T-004 In Progress를 커밋(그 브랜치에서 입력하지 않음)",
+        "main에서 scripts/pmx-status",
+        "진행 중 없음"
+      ],
       "verify": "node --test --test-name-pattern '^no-guess' scripts/test/stage-records.test.mjs"
     },
     {
       "id": "stale-record",
       "description": "브랜치가 지워졌거나, base에 들어갔거나, 지금·base의 TASKS.md가 완료로 적었거나, 깨진 기록은 보이지 않고 그 다음 유효한 기록을 보인다. hook은 지금 TASKS.md가 완료로 적은 작업의 기록을 지운다",
-      "steps": ["유효한 기록 하나와 낡은·깨진 기록들", "main에서 scripts/pmx-status는 유효한 기록의 작업만 보임", "main TASKS.md가 T-006을 완료로 적은 뒤 main에서 입력", "T-006.json이 지워지고 유효한 T-001.json은 남음"],
+      "steps": [
+        "유효한 기록 하나와 낡은·깨진 기록들",
+        "main에서 scripts/pmx-status는 유효한 기록의 작업만 보임",
+        "main TASKS.md가 T-006을 완료로 적은 뒤 main에서 입력",
+        "T-006.json이 지워지고 유효한 T-001.json은 남음"
+      ],
       "verify": "node --test --test-name-pattern '^stale-record' scripts/test/stage-records.test.mjs"
     },
     {
       "id": "shared-worktrees",
       "description": "같은 저장소의 다른 worktree에서 입력해 남긴 기록을 main checkout의 /pmx-status가 본다",
-      "steps": ["git worktree add로 만든 폴더에서 T-005 In Progress, 입력, 커밋", "main checkout에서 scripts/pmx-status", "T-005 브랜치 옮기기"],
+      "steps": [
+        "git worktree add로 만든 폴더에서 T-005 In Progress, 입력, 커밋",
+        "main checkout에서 scripts/pmx-status",
+        "T-005 브랜치 옮기기"
+      ],
       "verify": "node --test --test-name-pattern '^shared-worktrees' scripts/test/stage-records.test.mjs"
+    },
+    {
+      "id": "record-at-stop",
+      "description": "한 번의 입력 안에서 작업 브랜치를 만들고 In Progress로 옮긴 뒤(그 뒤 입력 없음) 멈춰도 Stop hook이 진행 중 작업 기록을 남겨, main에서 그 작업이 '브랜치 옮기기'로 보인다",
+      "steps": [
+        "feat/T-009-one에서 T-009 In Progress를 커밋, 입력 hook은 돌지 않음",
+        "Stop hook 실행(기획 승인 전이라 verify 없이 멈춤 허락)",
+        "<git-common-dir>/pmaster/active/T-009.json이 있음",
+        "main에서 scripts/pmx-status에 T-009 브랜치 옮기기"
+      ],
+      "verify": "node --test --test-name-pattern '^record-at-stop' scripts/test/stage-records.test.mjs"
     }
   ]
 }

@@ -12,6 +12,7 @@ const scripts = path.join(import.meta.dirname, "..");
 const STATUS = path.join(scripts, "pmx-status");
 const STAGE = path.join(scripts, "lib", "stage-line.mjs");
 const SESSION = path.join(scripts, "lib", "skills-hook.mjs");
+const STOP = path.join(scripts, "lib", "stop-hook.mjs");
 
 // The leader of an autonomous run has these set; the hooks under test must not see them.
 const baseEnv = () => {
@@ -159,4 +160,15 @@ test("shared-worktrees: a record written in another worktree of the repository i
   prompt(wt);
   assert.ok(existsSync(record(root, "T-005")), "the worktree's record is not in the common dir");
   assert.match(status(root), /T-005 작업\s+단계: 브랜치 옮기기/);
+});
+
+test("record-at-stop: a task started within one turn (no prompt after it) is recorded by the Stop hook", () => {
+  const root = repo();
+  start(root, "feat/T-009-one", "T-009");
+  // The plan of f-t-009 is not approved: the Stop hook allows the stop without running verify.
+  const r = spawnSync(process.execPath, [STOP], { input: JSON.stringify({ session_id: "s1", hook_event_name: "Stop" }), encoding: "utf8", env: env(root) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(existsSync(record(root, "T-009")), "no record after the Stop hook");
+  git(root, "switch", "-q", "main");
+  assert.match(status(root), /T-009 작업\s+단계: 브랜치 옮기기/);
 });

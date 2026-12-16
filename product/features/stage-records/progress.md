@@ -14,3 +14,5 @@
 - 2026-12-17 문서: docs/topics/status-and-resume.md, docs/adr/0008, TASKS.md T-033(T-013 ④ 사람 확인) → VERIFIED (.pmaster/evidence/stage-records/20261216-233103-692-40dc) (human interventions: 0, none)
 - 2026-12-17 확인 못 함: 실제 Claude Code 창에서 재시작 뒤 main의 "브랜치 옮기기" 안내(hook 입력·출력 테스트만, T-016과 같은 한계)
 - 2026-12-17 self-correct: nothing due (이 작업의 실수 2건은 같은 원인 한 번, 기존 검사 core-closure가 잡음)
+- 2026-12-17 decision: Stop hook도 진행 중 작업 기록을 쓴다(기준 record-at-stop 추가) — 입력 hook은 모델 차례 전에 돌아, 한 번의 입력 안에서 브랜치를 만들고 In Progress로 옮긴 세션(pmx-session open의 짧은 프롬프트 등)은 기록이 없었음(독립 검토의 지적). 예전 훑기로 돌아가는 대신 멈출 때마다 이미 도는 Stop hook에서 씀 — 첫 차례 도중의 강제 종료만 남음(알려진 한계) (by 자율 작업)
+- 2026-12-17 approved: intent and acceptance (6 items, record-at-stop 추가) by 자율 작업
