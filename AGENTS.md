@@ -42,7 +42,7 @@ Before implementing, read `docs/reference-code/<area>/<stack>/**/[CONTEXT]_guide
 | `docs/INDEX.md` matches the topics and decision records; their front matter has `description` ("Read when …") and topics have `paths` that match files; no `CLAUDE.md` imports a doc body | `npm run check:docs` | `scripts/lib/docs-index.mjs` |
 | Every skill in the `SKILLS.md` table has `.claude/skills/<name>/SKILL.md` | `npm run check:docs` | `scripts/check-docs.mjs` |
 | `docs/documents.md` lists every `.pmaster/` path the scripts name | `npm run check:docs` | `scripts/check-docs.mjs` |
-| CODEOWNERS matches the guard's protected list (one table, `scripts/lib/protected-paths.mjs`) | `npm run test:scripts` (pmaster) | `scripts/lib/guard.mjs`, `scripts/test/codeowners.test.mjs` |
+| CODEOWNERS matches the guard's protected list (one table, `scripts/lib/protected-paths.mjs`), and every file the hooks and checks load gets ⚠ in the permission prompt | `npm run test:scripts` (pmaster) | `scripts/lib/guard.mjs`, `scripts/test/codeowners.test.mjs` |
 | Git hooks are on | `scripts/doctor` checks `core.hooksPath` | `scripts/doctor` |
 | A translated document matches the English one in heading structure, updated date, and the number of code blocks, links and tables in each section | `npm run check:docs` | `scripts/check-docs.mjs` |
 | `scripts/verify` decides completion (only VERIFIED is done) | `scripts/verify`, CI job `verify` | `scripts/lib/verify/`, `.github/workflows/ci.yml` |

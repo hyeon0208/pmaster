@@ -73,3 +73,5 @@
 - 2026-12-17 decision: 새 acceptance 항목은 만들지 않는다(리팩터 규칙), 새 검사는 test: 커밋으로 먼저 실패를 보인다 — pmx-run Refactor 절, 승인된 기능 기준을 사람 없이 바꾸지 않음(검토자 3명 모두 A) (by 자율 작업)
 - 2026-12-17 decision: CODEOWNERS 일치 검사는 표본에 더해 git ls-files의 보호 파일 전부와 표의 행마다 본다, 기존 표본 테스트는 그대로 — 새 보호 파일이 사람 검토를 건너뛰지 않게(검토자 3명 모두 A) (by 자율 작업)
 - 2026-12-17 decision: 표와 realish는 새 모듈 scripts/lib/protected-paths.mjs에 두고 guard.mjs가 옛 이름을 다시 내보낸다(guard→protected-ask 의존이라 guard에 두면 순환) — 불러오는 쪽을 바꾸지 않는 작은 변경 (by 자율 작업)
+- 2026-12-17 decision: .gitleaks.toml·.gitleaksignore도 ⚠로 — 넓히면 비밀 검사가 꺼지는 검사 설정(표의 주석 그대로), 막는 범위는 같음 (by 자율 작업)
+- 2026-12-17 note: 새 표와 옛 규칙을 추적 파일 전부와 경계 경로(.git, 증거, 다른 대소문자, ſ, adopted)로 비교 — protected·ask·⚠ 판정이 protected-paths.mjs 자신(⚠ 추가) 말고 같음(일회성 비교, /tmp 스크립트)
