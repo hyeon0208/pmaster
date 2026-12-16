@@ -83,3 +83,6 @@
 - 2026-12-17 note: 일회성 비교가 못 본 차이 하나 — 예전 askOrBlock은 cfg 없이 isProtectedRel을 불러, 연결된(adopted) 프로젝트에서 표 밖 이유로 guard가 막는 앱 scripts/ 최상위 파일(gitleaks extends 파일 등)이 창으로 물어졌다. 이제 표 판정에 cfg를 넘겨 그 경우는 막힌다(더 엄격, 드묾)
 - 2026-12-17 self-correct: due 23건은 모두 앞 작업(T-009·T-017·T-019·T-020)의 실패라 이 작업에서 고치지 않고 T-029로 남김. T-024에서 새로 생긴 실패 없음
 - 2026-12-17 check: CI 단계 로컬 실행 — verify --all VERIFIED, verify --all --root examples/example-domain VERIFIED, audit-run PASS, pmx-init default 프로젝트 verify --all VERIFIED
+- 2026-12-17 decision: 1회차 검토 뒤 acceptance 항목 core-closure(9번째)를 더한다 — 자율 작업 머지 관문이 계획 때 고정한 기준을 요구하고(리팩터만으로는 머지 불가), 검토가 찾은 ⚠ 빈틈(worktree-deps, 검사 모듈을 부르는 최상위 스크립트, gitleaks 설정, git에 없는 파일)을 기준으로 고정. 기존 8개 항목은 그대로 (by 자율 작업)
+- 2026-12-17 decision: 앞서 뺀 .gitleaks.toml·.gitleaksignore의 ⚠를 다시 넣는다 — 검토자(bugs-1)가 비밀 검사가 읽는 설정이라 짚음, 표의 주석과도 맞음 (by 자율 작업)
+- 2026-12-17 approved: acceptance change (core-closure 1 item added, 9 items) by 자율 작업

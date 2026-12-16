@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { CODEOWNERS, PROTECTED, codeownersText } from "../lib/guard.mjs";
 
@@ -62,11 +63,15 @@ test("adopted-codeowners: per-file lines for pmaster's scripts when adopted, the
 const git = (args) => spawnSync("git", args, { cwd: repo, encoding: "utf8" }).stdout.trim().split("\n").filter(Boolean);
 const tracked = new Set(git(["ls-files"]));
 
-function checkFiles() {
-  const read = (rel) => readFileSync(path.join(repo, rel), "utf8");
-  const entries = new Set(["scripts/verify", "scripts/audit-run", "scripts/land", ...[...tracked].filter((f) => /^scripts\/check-[^/]+$/.test(f))]);
-  for (const f of [".claude/settings.json", ...[...tracked].filter((f) => f.startsWith(".githooks/"))]) {
-    for (const [m] of read(f).matchAll(/scripts\/[\w./-]*\w/g)) if (tracked.has(m)) entries.add(m);
+// Walks the files on disk, not git's index, so a module a check starts importing counts before it is committed.
+// Follows static and dynamic imports, .mjs paths, and extensionless scripts a check runs as path.join(<scripts>, "name").
+function checkFiles(root) {
+  const isFile = (rel) => { try { return statSync(path.join(root, rel)).isFile(); } catch { return false; } };
+  const read = (rel) => readFileSync(path.join(root, rel), "utf8");
+  const top = (dir) => { try { return readdirSync(path.join(root, dir)).map((n) => `${dir}/${n}`).filter(isFile); } catch { return []; } };
+  const entries = new Set(["scripts/verify", "scripts/audit-run", "scripts/land", ...top("scripts").filter((f) => /^scripts\/check-[^/]+$/.test(f))].filter(isFile));
+  for (const f of [".claude/settings.json", ...top(".githooks")].filter(isFile)) {
+    for (const [m] of read(f).matchAll(/scripts\/[\w./-]*\w/g)) if (isFile(m)) entries.add(m);
   }
   const seen = new Set();
   const walk = (rel) => {
@@ -79,8 +84,10 @@ function checkFiles() {
       ...[...src.matchAll(/(?:scripts\/)?lib\/[\w./-]+\.m?js/g)].map(([m]) => (m.startsWith("lib/") ? `scripts/${m}` : m)),
       // a bare file name joined to a folder, as in path.join(here, "hook.mjs")
       ...[...src.matchAll(/["'`]([\w./-]+\.m?js)["'`]/g)].flatMap((m) => [path.posix.join(dir, m[1]), path.posix.join("scripts/lib", m[1])]),
+      // a top-level script run by name: path.join(SCRIPTS, "worktree-deps"), path.join(frozen, "scripts", "verify")
+      ...[...src.matchAll(/path\.join\(([^()]*(?:SCRIPTS|["']scripts["'])[^()]*)\)/g)].flatMap((m) => [...m[1].matchAll(/["']([\w.-]+)["']\s*$/g)].map((n) => `scripts/${n[1]}`)),
     ];
-    for (const r of refs.map((r) => path.posix.normalize(r))) if (tracked.has(r) && (r.startsWith("scripts/") || r.startsWith(".claude/"))) walk(r);
+    for (const r of refs.map((r) => path.posix.normalize(r))) if (isFile(r) && (r.startsWith("scripts/") || r.startsWith(".claude/"))) walk(r);
   };
   [...entries].forEach(walk);
   return [...seen].sort();
@@ -96,7 +103,7 @@ function promptFor(rel) {
 }
 
 test("core-closure: every file the hooks, git hooks and checks load gets the ⚠ line", () => {
-  const files = checkFiles();
+  const files = checkFiles(repo);
   assert.ok(files.includes("scripts/lib/guard.mjs") && files.includes("scripts/lib/verify/main.mjs") && files.includes("scripts/lib/env-files.mjs"), "the walk reaches the guard, verify and what they import");
   const missing = files.filter((rel) => {
     const out = promptFor(rel);
@@ -123,4 +130,22 @@ test("every row of the protected-path table matches a known path, and outside gi
     assert.ok(hits.length, `no known path matches ${row.re}: add a sample`);
     if (row.ask !== false) assert.ok(hits.every((f) => CODEOWNERS.some((l) => matches(l.glob, f))), `${row.re} has a path with no CODEOWNERS line`);
   }
+});
+
+test("core-closure-wrappers: a top-level script that runs a ⚠ module, and the gitleaks config the secret scan reads, get ⚠", () => {
+  const warns = (rel) => (promptFor(rel).permissionDecisionReason ?? "").includes("⚠");
+  const wrappers = readdirSync(path.join(repo, "scripts")).map((n) => `scripts/${n}`).filter((f) => statSync(path.join(repo, f)).isFile())
+    .filter((f) => [...readFileSync(path.join(repo, f), "utf8").matchAll(/lib\/[\w./-]+\.m?js/g)].some(([m]) => warns(`scripts/${m}`)));
+  assert.ok(wrappers.includes("scripts/verify") && wrappers.includes("scripts/prove-check") && wrappers.includes("scripts/mistakes"), "the wrappers of verify, prove-check and mistakes are found");
+  assert.deepEqual([...wrappers, ".gitleaks.toml", ".gitleaksignore"].filter((f) => !warns(f)), [], "check wrappers and configs whose prompt has no ⚠");
+});
+
+test("core-closure-untracked: the walk follows a module on disk that git does not track yet", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "pmx-closure-"));
+  mkdirSync(path.join(root, "scripts/lib"), { recursive: true });
+  mkdirSync(path.join(root, ".claude"), { recursive: true });
+  writeFileSync(path.join(root, ".claude/settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ command: "node scripts/lib/guard.mjs" }] }] } }));
+  writeFileSync(path.join(root, "scripts/lib/guard.mjs"), 'import { x } from "./new-check.mjs";\n');
+  writeFileSync(path.join(root, "scripts/lib/new-check.mjs"), "export const x = 1;\n");
+  assert.deepEqual(checkFiles(root), ["scripts/lib/guard.mjs", "scripts/lib/new-check.mjs"]);
 });
