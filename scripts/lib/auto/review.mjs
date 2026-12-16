@@ -10,6 +10,7 @@ import path from "node:path";
 import { enabled, loadKeys, callReviewer, readConfig as readCrossConfig, secretProblem } from "../cross-review.mjs";
 import { runWithLimits } from "./claude.mjs";
 import { readJson, writeJson } from "./state.mjs";
+import { changeOf } from "../review/change.mjs";
 import { PERSPECTIVES as SHARED, parseRange, perspectiveText, reviewerCount, seats, sizeOf, split, touchesScreen } from "../review/lineup.mjs";
 
 // The perspectives and personas are shared with scripts/review (review-unify); the final check adds "together".
@@ -38,6 +39,28 @@ export function reviewNeed({ range, changed = [], lines = 0, prev }) {
   } catch {
     return undefined;
   }
+}
+
+// Why a run cannot be reviewed: no valid range approved on the start screen (an approval from an older prepare). The
+// leader cannot fix that, so the runner stops instead of running rounds that can never merge (review-unify-rest).
+export function rangeProblem(run) {
+  try {
+    parseRange(run?.reviewers);
+    return null;
+  } catch (e) {
+    return `승인에 검토자 범위가 없거나 틀림 (${e.message}) — /pmx-auto를 다시 치세요`;
+  }
+}
+
+// One review round of a task: the count inside the approved range by the whole change against main, measured as
+// scripts/review measures it (records left out, renames as both paths), never fewer than an earlier round (kept in
+// task.need), and that many seats. No valid range: no seats, and the reason to stop the run.
+export function roundPlan({ wt, head, base = "origin/main", run, task, external = [] }) {
+  const change = changeOf(wt, base, head);
+  const need = reviewNeed({ range: run.reviewers, ...change, prev: task.need });
+  if (need === undefined) return { need, change, seats: [], stop: rangeProblem(run) };
+  task.need = need;
+  return { need, change, seats: lineup({ count: need, changed: change.changed, external }) };
 }
 
 // The final check: three views (together, goal, security) on as many reviewers as the range allows, all views covered.

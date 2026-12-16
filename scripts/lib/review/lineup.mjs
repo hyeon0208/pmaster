@@ -10,7 +10,7 @@ export const PERSPECTIVES = {
   bugs: {
     persona: "senior developer (backend or frontend, by the files changed)",
     plan: "Find problems: missing cases, criteria that contradict each other or cannot be checked.",
-    code: "Find problems: run the code and try to break it (tests, edge cases, the app or script itself). Bugs, and anything that used to work and stops working.",
+    code: "Find problems: run the code and try to break it (tests, edge cases, the app or script itself). Bugs, and anything that used to work and stops working. Operations: what is logged when it fails, and slow or wasteful work (performance).",
   },
   fresh: {
     persona: "chief architect",
@@ -24,13 +24,13 @@ export const PERSPECTIVES = {
   },
   structure: {
     persona: "tech lead (project rules and reference code)",
-    plan: "Rules and structure: decisions that are hard to reverse later.",
+    plan: "Rules and structure: decisions that are hard to reverse later. Operations: log levels, alerts, performance.",
     code: "Rules and structure: project rules (AGENTS.md, docs/reference-code), structure that will be hard to change.",
   },
   security: {
     persona: "security engineer (thinks like an attacker and tries the attack)",
     plan: "Security and data: personal data, cost, permissions.",
-    code: "Security and data: secrets, personal data, permissions. Is any safety measure (guard, hooks, checks, CI, tests) weakened?",
+    code: "Security and data: secrets, personal data, permissions, logs that keep personal data or secrets. Is any safety measure (guard, hooks, checks, CI, tests) weakened?",
   },
   tests: {
     persona: "QA engineer",
@@ -62,21 +62,29 @@ export function sizeOf({ changed = [], lines = 0 }) {
   return "normal";
 }
 
-// "3", 3, "2-4", { min, max } -> { min, max } within 1..5. Throws on anything else (no silent default).
+// "3", 3, "2-4", { min, max } -> { min, max } within 1..5. Throws on anything else (no silent default), saying why.
 export function parseRange(v) {
   let min;
   let max;
   if (typeof v === "number") min = max = v;
   else if (typeof v === "string" && /^\s*\d+\s*(-\s*\d+\s*)?$/.test(v)) [min, max = min] = v.split("-").map((x) => Number(x.trim()));
   else if (v && typeof v === "object" && !Array.isArray(v)) ({ min, max } = v);
-  const ok = Number.isInteger(min) && Number.isInteger(max) && MIN <= min && min <= max && max <= MAX;
+  const whole = Number.isInteger(min) && Number.isInteger(max);
+  if (whole && min > max) throw new Error(`reviewers min (${min}) is greater than max (${max}); write a number or a min-max range from ${MIN} to ${MAX} (got ${JSON.stringify(v)})`);
+  const ok = whole && MIN <= min && min <= max && max <= MAX;
   if (!ok) throw new Error(`reviewers must be a number or a min-max range from ${MIN} to ${MAX} (got ${JSON.stringify(v)})`);
   return { min, max };
 }
 export const rangeText = ({ min, max }) => (min === max ? `${min}` : `${min}-${max}`);
 
-// The configured default range (review.reviewers), 1-5 when not set.
-export const configRange = (config) => parseRange(config?.review?.reviewers ?? { min: MIN, max: MAX });
+// The configured default range (review.reviewers), 1-5 when not set. The error names where the value is.
+export function configRange(config) {
+  try {
+    return parseRange(config?.review?.reviewers ?? { min: MIN, max: MAX });
+  } catch (e) {
+    throw new Error(`workflow.config.json review.reviewers: ${e.message}`);
+  }
+}
 
 // How many reviewers: the size's number moved to the nearest end of the person's range.
 export function reviewerCount({ size = "normal", screen = false, range = { min: MIN, max: MAX } }) {

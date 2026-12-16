@@ -234,6 +234,10 @@ test("plan-grill: planning reviews come before grilling, and their open points j
   const review = read(".claude/skills/pmx-review/SKILL.md");
   assert.doesNotMatch(plan, /scripts\/cross-review plan/);
   assert.ok(plan.indexOf("pmx-review") >= 0 && plan.indexOf("pmx-review") < plan.indexOf("**Grilling**"), "the review runs before grilling");
+  // The step itself, not the "Fixed order" summary line above the steps (review-unify-rest).
+  const stepAt = (re) => plan.split("\n").findIndex((l) => re.test(l));
+  const planReviewStep = stepAt(/^\d+a?\. \*\*Plan review\*\*.*pmx-review/);
+  assert.ok(planReviewStep >= 0 && planReviewStep < stepAt(/^\d+a?\. \*\*Grilling\*\*/), "the plan review step comes before the grilling step");
   assert.match(grill, /review findings/i);
   assert.match(review, /scripts\/review/);
   const dir = project({});

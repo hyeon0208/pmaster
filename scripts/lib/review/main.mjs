@@ -2,8 +2,9 @@
 // One review for plans and code (review-unify, the pmx-review skill):
 //   scripts/review [plan|code] [<slug>] [--reviewers N|N-M] [--size tiny|small|normal|large] [--root <path>]
 // No stage: the one In Progress task's feature, plan before its approval line and code after.
-// Picks 1 to 5 reviewers (the range from --reviewers, the feature's progress.md "reviewers:" line, or
-// review.reviewers in workflow.config.json; the size inside it), splits every perspective over them, runs the seats
+// Picks 1 to 5 reviewers (the range: in an autonomous run the one the person approved on its start screen, else
+// --reviewers, the feature's progress.md "reviewers:" line, or review.reviewers in workflow.config.json; the size
+// inside it), splits every perspective over them, runs the seats
 // outside models take (cross review on, after the secret check) and prints a brief for every other seat, which the
 // leader starts as a Claude sub-agent. A model without a key, over its limit or failing is replaced by Claude.
 // The record (lineup, outside opinions, decision tables; never the briefs) is appended to the feature's cross-review.md.
@@ -12,9 +13,11 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { buildMaterial, callReviewer, enabled, loadKeys, neverSent, readConfig, redactor, reviewerProblems, secretProblem } from "../cross-review.mjs";
+import { buildMaterial, callReviewer, enabled, loadKeys, readConfig, redactor, reviewerProblems, secretProblem } from "../cross-review.mjs";
+import { paths, readJson, stateDir } from "../auto/state.mjs";
 import { featureState } from "../task-state.mjs";
 import { inProgress, readTasks } from "../verify/tasks.mjs";
+import { changeOf } from "./change.mjs";
 import { configRange, parseRange, perspectiveText, rangeText, reviewerCount, seats, sizeOf, touchesScreen } from "./lineup.mjs";
 
 const TIMEOUT_MS = 120_000;
@@ -32,9 +35,36 @@ export function pickStage(root, slug) {
   return featureState(root, slug).missing.some((m) => m.startsWith("the approval line")) ? "plan" : "code";
 }
 
-// The range and where it came from: --reviewers, the last "reviewers:" line of the feature's progress.md, the config.
-function rangeOf(root, slug, flag, config) {
-  if (flag !== undefined) return { range: parseRange(flag), from: "--reviewers" };
+// The approved range of the autonomous run this session belongs to (PMX_AUTO_RUN is the runner's running run), read
+// from the runner's state, which the leader cannot write; null outside such a run (review-unify-rest).
+function autoRange(root, env) {
+  if (!env.PMX_AUTO_RUN) return null;
+  let run;
+  try {
+    run = readJson(paths(stateDir(root, env)).run);
+  } catch {
+    return null;
+  }
+  if (run?.id !== env.PMX_AUTO_RUN || run.status !== "running") return null;
+  try {
+    return { range: parseRange(run.reviewers), from: "the autonomous run's start screen" };
+  } catch (e) {
+    throw new Error(`the autonomous run's approved range: ${e.message}`);
+  }
+}
+
+// The range and where it came from: an autonomous run's approved range, then --reviewers, the last "reviewers:" line
+// of the feature's progress.md, the config.
+function rangeOf(root, slug, flag, config, env) {
+  const approved = autoRange(root, env);
+  if (approved) return approved;
+  if (flag !== undefined) {
+    try {
+      return { range: parseRange(flag), from: "--reviewers" };
+    } catch (e) {
+      throw new Error(`--reviewers: ${e.message}`);
+    }
+  }
   const file = slug && path.join(featureDir(root, slug), "progress.md");
   const lines = file && existsSync(file) ? [...readFileSync(file, "utf8").matchAll(/^- \S+ reviewers: (.*)$/gm)] : [];
   if (lines.length) {
@@ -48,37 +78,6 @@ function rangeOf(root, slug, flag, config) {
     }
   }
   return { range: configRange(config), from: "config" };
-}
-
-// Task records (plans, progress, the task list) are not code: they do not make a change bigger.
-const RECORD = /^(product\/features\/|TASKS\.md$|CHANGELOG\.md$)/;
-// Changed files and changed lines of the whole change against the base (tracked diff plus new files). Renames count as
-// their old and new paths (--no-renames), never git's "dir/{a => b}" text.
-function changeOf(root, base) {
-  const changed = [];
-  let lines = 0;
-  // Paths without renames (both the old and the new path, never "dir/{a => b}"); lines with renames, so a moved
-  // file counts only its edits.
-  for (const f of (git(root, "diff", "--merge-base", base, "--name-only", "--no-renames") ?? "").split("\n").filter(Boolean)) {
-    if (!RECORD.test(f)) changed.push(f);
-  }
-  for (const row of (git(root, "diff", "--merge-base", base, "--numstat", "-z") ?? "").split("\0").filter(Boolean)) {
-    const [a, d, f] = row.split("\t");
-    if (f === undefined || (f && RECORD.test(f))) continue; // a rename row's paths follow in the next fields
-    lines += (Number(a) || 0) + (Number(d) || 0);
-  }
-  for (const f of (git(root, "ls-files", "--others", "--exclude-standard") ?? "").split("\n").filter(Boolean)) {
-    if (RECORD.test(f)) continue;
-    changed.push(f);
-    if (!neverSent(f)) {
-      try {
-        lines += readFileSync(path.join(root, f), "utf8").split("\n").length;
-      } catch {
-        // unreadable: counts as a file only
-      }
-    }
-  }
-  return { changed, lines };
 }
 
 function stageAsk(stage) {
@@ -187,7 +186,7 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
   let range;
   let from;
   try {
-    ({ range, from } = rangeOf(root, slug, reviewers, config));
+    ({ range, from } = rangeOf(root, slug, reviewers, config, env));
   } catch (e) {
     return { code: 2, out: "", err: `scripts/review: ${e.message}` };
   }

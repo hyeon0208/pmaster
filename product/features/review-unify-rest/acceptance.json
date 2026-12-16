@@ -1,0 +1,75 @@
+{
+  "feature": "review-unify-rest",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "leader-plan-review",
+      "description": "자율 작업 리더 지시문은 pmx-review를 통째로 건너뛰라고 하지 않고(코드 단계만), 승인된 검토자 범위를 알린다. 자율 작업 세션의 scripts/review는 --reviewers나 progress.md 줄보다 실행기의 승인 범위를 쓴다",
+      "steps": [
+        "run.reviewers 2-4로 leaderPrompt",
+        "지시문에 2-4, 기획 단계, 'Skip pmx-review,' 없음",
+        "PMX_AUTO_RUN과 같은 run.json(reviewers 2-4)이 있는 상태에서 scripts/review plan demo --size tiny --reviewers 1",
+        "Reviewers: 2 (range 2-4); 실행 번호가 다르면 --reviewers 1이 이김"
+      ],
+      "verify": "node --test --test-name-pattern '^leader-plan-review' scripts/test/review-unify-rest.test.mjs"
+    },
+    {
+      "id": "missing-range-stops",
+      "description": "승인에 검토자 범위가 없거나 틀린 실행은 고칠 수 없는 회차를 돌지 않는다: 시작할 때 정지 이유를 돌려주고(rangeProblem), 검토 회차 함수는 검토자를 하나도 만들지 않고 정지 이유를 돌려준다(대체값 3 없음)",
+      "steps": [
+        "reviewers 없는 run, '0-9'인 run",
+        "rangeProblem: 이유 글(/pmx-auto 다시), 맞는 범위는 null",
+        "roundPlan: 자리 0, stop 이유"
+      ],
+      "verify": "node --test --test-name-pattern '^missing-range-stops' scripts/test/review-unify-rest.test.mjs"
+    },
+    {
+      "id": "runner-size-shared",
+      "description": "같은 변경에 자율 작업 실행기와 scripts/review가 같은 크기·인원을 낸다: 코드 1파일 5줄 + progress.md·TASKS.md·acceptance.json은 둘 다 1명(아주 작음), 화면 파일 이름만 바꾼 변경은 둘 다 2명(두 경로)과 화면 관점",
+      "steps": [
+        "origin/main 위 커밋 하나(두 경우)",
+        "실행기 roundPlan과 scripts/review code --reviewers 1-5",
+        "경우마다 같은 인원, 이름 바꾼 화면 파일은 화면 관점"
+      ],
+      "verify": "node --test --test-name-pattern '^runner-size-shared' scripts/test/review-unify-rest.test.mjs"
+    },
+    {
+      "id": "range-wiring",
+      "description": "실행기의 검토 회차 함수(roundPlan)가 승인의 범위(runFromApproval)로 전체 diff 크기의 인원을 정하고 task.need에 남겨 다음 회차에 줄지 않으며, 그 인원만큼 자리를 만들고, 머지 판정의 필요 인원이 된다",
+      "steps": [
+        "approval reviewers 2-4 -> runFromApproval",
+        "작은 변경 roundPlan: need 2, 자리 2, task.need 2; task.need 3이면 need 3, 자리 3",
+        "gateReasons: 2명 검토면 거절, 3명이면 통과"
+      ],
+      "verify": "node --test --test-name-pattern '^range-wiring' scripts/test/review-unify-rest.test.mjs"
+    },
+    {
+      "id": "plan-review-order",
+      "description": "pmx-plan은 기획 리뷰 단계 전에 acceptance.json 초안을 다 쓰고(항목 전부, 각 verify), 리뷰 뒤 바뀐 기준(특히 verify 명령)을 한 장 승인에 따로 보인다. 기획 리뷰 단계 줄이 다듬기 단계 줄보다 앞",
+      "steps": [
+        "pmx-plan SKILL.md의 단계 줄 위치",
+        "초안 완성 단계 < 기획 리뷰 단계 < 다듬기 단계, 승인 단계에 리뷰 뒤 바뀐 기준"
+      ],
+      "verify": "node --test --test-name-pattern '^plan-review-order' scripts/test/review-unify-rest.test.mjs"
+    },
+    {
+      "id": "ops-perspective",
+      "description": "1~5명 어느 인원에서도 기획·코드 검토 글에 운영(로그, 성능)과 로그의 개인정보·비밀값이 들어 있다",
+      "steps": [
+        "seats와 perspectiveText, 인원 1~5, plan·code",
+        "글 전체에 log, performance, 로그의 personal data"
+      ],
+      "verify": "node --test --test-name-pattern '^ops-perspective' scripts/test/review-unify-rest.test.mjs"
+    },
+    {
+      "id": "range-text",
+      "description": "시작 화면은 고정 인원을 '고정'으로, 범위를 '그 안에서 고름'으로, 범위의 출처와 함께 말하고, 틀린 범위 오류는 출처(workflow.config.json review.reviewers, --reviewers)와 이유(min이 max보다 큼)를 말한다",
+      "steps": [
+        "prepare reviewers '3' -> '검토자 3명' '고정', '그 안에서 고름' 없음",
+        "설정 review.reviewers {min:1} -> scripts/review 오류에 workflow.config.json review.reviewers",
+        "--reviewers 4-2 -> 오류에 --reviewers와 greater than"
+      ],
+      "verify": "node --test --test-name-pattern '^range-text' scripts/test/review-unify-rest.test.mjs"
+    }
+  ]
+}
