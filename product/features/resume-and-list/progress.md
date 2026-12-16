@@ -35,3 +35,5 @@
 - 2026-12-16 approval: T-017 범위 ①②③만, 리팩터(차례로 진행) (by hyeonjun)
 - 2026-12-16 review: code 2 reviewers, 7 findings (3 fixed, 4 rejected) — 고침: plan gate가 날짜 붙은 기록 줄만 승인으로 보는 테스트(인용 문장·날짜 없는 줄은 승인 아님), 공유 정규식 APPROVED의 g 플래그 없앰(allOf), 통합 테스트가 verify 전에는 통과 수가 없음을 확인. 받지 않음: session.mjs plan()은 파일 충돌로 라운드를 나누는 다른 알고리즘이라 dependsOrder와 합치지 않음, readTasks 두 어댑터는 호출하는 쪽 모양을 지키려고 둠(리팩터), "T-5:" 줄을 작업 번호로 읽게 된 것은 세 파서를 맞춘 결과, ④식 구조 기록은 T-025
 - 2026-12-16 decision: plan gate(task-state.mjs)도 status.mjs처럼 날짜로 시작하는 기록 줄만 승인으로 셈 — 결정 줄에 인용된 "approved: …"가 gate를 열던 문제를 막음. 날짜 없이 손으로 적은 승인 줄은 이제 인정되지 않음 (by Claude, 코드 검토 반영)
+- 2026-12-16 judge: VERIFIED (content:8ecec5cd4c28)
+- 2026-12-16 self-correct: due 항목(red "already passed", acceptance auto-range 등)은 모두 로컬 main이 origin/main보다 뒤일 때 verify가 이미 들어간 기준을 새 항목으로 보는 같은 원인 — T-014가 그 고침이라 새 검사 없음
