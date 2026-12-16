@@ -7,3 +7,6 @@
 - 2026-12-16 red: 5개 기준 모두 구현 없이 실패(의도한 이유), 구현 뒤 통과
 - 2026-12-16 verify: VERIFIED (base origin/main, 4 checks, 42 acceptance items, 5 red, tests 543 -> 548)
 - 2026-12-16 review: code 1 reviewer, 3 findings (2 반영, 1 그대로 — 정책)
+- 2026-12-16 judge: VERIFIED (2ee0ed5, base origin/main, 11 checks, audit-run PASS)
+- 2026-12-16 self-correct: 기한 된 실수 3건은 모두 낡은 로컬 main 기준에서 난 red·acceptance 실패로, 이미 T-014(로컬 base가 origin보다 뒤일 때)로 올라 있음. 이번 작업에서 새 검사 없음
+- 2026-12-16 rebase: origin/main 그대로(8386465) — rebase 필요 없음
