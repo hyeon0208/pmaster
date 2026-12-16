@@ -138,7 +138,7 @@ const underAutoHome = (given) => {
 };
 
 // auto-guard (intent decision 4, 2026-12-15): the leader of a live autonomous run may change protected paths inside its
-// own worktree, so a task can fix safety files; the run's frozen checks and five reviewers judge the merge. These stay
+// own worktree, so a task can fix safety files; the run's frozen checks and the approved reviewers judge the merge. These stay
 // blocked even then: the config (git.autoMerge), the session's own hook settings, git internals and verify state.
 // CI workflows too: CI runs the pushed branch's workflow with the repository's token, before any review.
 const AUTO_KEEP = [/(^|\/)workflow\.config\.json$/, /(^|\/)\.claude\/settings(\.local)?\.json$/, /^\.git(\/|$)/, /^\.github(\/|$)/, /(^|\/)\.pmaster\/state(\/|$)/, EVIDENCE_RUN];

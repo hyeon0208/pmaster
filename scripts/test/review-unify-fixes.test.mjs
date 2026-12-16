@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { buildReport } from "../lib/auto/report.mjs";
 import { findingPerspective } from "../lib/auto/review.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
@@ -51,6 +52,11 @@ test("range-line-malformed: a reviewers line like '2 - 4' is an error, not 2", a
   const r = await run(dir, ["code", "demo"]);
   assert.equal(r.code, 2, r.out);
   assert.match(r.err, /reviewers line/);
+  for (const ok of ["2-4 (by x)", "3", "1-2 (by 지휘 세션, 위임 — 이유)"]) {
+    put(dir, "product/features/demo/progress.md", `- 2026-12-16 reviewers: ${ok}\n`);
+    const good = await run(dir, ["code", "demo"]);
+    assert.equal(good.code, 0, `${ok}: ${good.err}`);
+  }
 });
 
 test("schema-min-max: check:config rejects review.reviewers {min:4,max:2}", () => {
@@ -70,6 +76,8 @@ test("two-in-progress-code: scripts/review code with two feature tasks in progre
   const r = await run(dir, ["code"]);
   assert.equal(r.code, 2, r.out);
   assert.match(r.err, /2 In Progress tasks/);
+  const named = await run(dir, ["code", "demo"]);
+  assert.equal(named.code, 0, named.err);
 });
 
 test("rename-paths: a renamed screen file still counts as a screen change", async () => {
@@ -104,6 +112,26 @@ test("size-ignores-records: records do not count toward the code size", async ()
   const r = await run(dir, ["code", "demo", "--reviewers", "1-5"]);
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /Reviewers: 1 \(size tiny/);
+  // Code still counts: two code files and 40 lines are not tiny.
+  put(dir, "src/app.js", Array.from({ length: 20 }, (_, i) => `export const a${i} = ${i};`).join("\n") + "\n");
+  put(dir, "src/b.js", Array.from({ length: 20 }, (_, i) => `export const b${i} = ${i};`).join("\n") + "\n");
+  assert.match((await run(dir, ["code", "demo", "--reviewers", "1-5"])).out, /Reviewers: 2 \(size small/);
+});
+
+test("size-ignores-records: a moved file counts only its edits", async () => {
+  const big = Array.from({ length: 200 }, (_, i) => `export const v${i} = ${i};`).join("\n") + "\n";
+  const { dir, g } = project({}, { "src/big.js": big });
+  g("mv", "src/big.js", "src/moved.js");
+  const r = await run(dir, ["code", "demo", "--reviewers", "1-5"]);
+  assert.equal(r.code, 0, r.err);
+  assert.doesNotMatch(r.out, /size (normal|large)/);
+});
+
+test("reviewer-count-wording: the report names the approved reviewers", () => {
+  const t = new Date().toISOString();
+  const { body } = buildReport({ status: "done", startedAt: t, endedAt: t, tasks: [{ id: "T-1", title: "x", status: "merged" }] }, { repo: "o/r" });
+  assert.match(body, /승인된 범위의 검토자/);
+  assert.doesNotMatch(body, /3명 이상/);
 });
 
 test("reviewer-count-wording: no text promises the removed 3-or-more / 3-5 / five reviewer rule", () => {

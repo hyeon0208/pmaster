@@ -161,7 +161,7 @@
       "additionalProperties": false,
       "properties": {
         "reviewers": {
-          "description": "The default reviewer range when the person names none at the start of /pmx-run or /pmx-auto: one number (fixed) or { min, max }, 1 to 5. The size of the work picks the count inside it (tiny 1, small 2, normal 3, large 4, large with a screen 5, moved to the nearest end). Every perspective is always covered; fewer reviewers take more each.",
+          "description": "The default reviewer range when the person names none at the start of /pmx-run or /pmx-auto: one number (fixed) or { min, max }, 1 to 5, min not above max (npm run check:config checks it). The size of the work picks the count inside it (tiny 1, small 2, normal 3, large 4, large with a screen 5, moved to the nearest end). Every perspective is always covered; fewer reviewers take more each.",
           "default": { "min": 1, "max": 5 },
           "oneOf": [
             { "type": "integer", "minimum": 1, "maximum": 5 },
