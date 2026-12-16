@@ -545,5 +545,19 @@ test("env-bypass-closed: Grep over folders with visible .env files, symlinks, ot
   assert.ok(t("Write", { file_path: "GITLEAKS/Base.toml" }), "extend target in another case");
   writeFileSync(path.join(dir, ".gitleaks.toml"), '[extend]\npath = "../shared-gitleaks.toml"\n');
   assert.ok(t("Write", { file_path: path.join(path.dirname(dir), "shared-gitleaks.toml") }), "extend target outside the project");
+  // Third review: globs are matched against the folder's real .env files (ignored ones too), not only sample names.
+  writeFileSync(path.join(dir, ".gitleaks.toml"), "");
+  sh("echo A=1 > .env.staging && git add -f .env.staging && git commit -qm staging");
+  for (const input of [{ glob: "*.staging" }, { glob: "*ing" }, { type: "ts", glob: "*.staging" }, { path: ".", glob: "*cal" }]) assert.ok(t("Grep", { pattern: "A", ...input }), `Grep ${JSON.stringify(input)}`);
+  assert.ok(t("mcp__serena__search_for_pattern", { substring_pattern: "A", paths_include_glob: "*.staging" }), "MCP glob *.staging");
+  // MCP arguments named uri (file://) or source; text arguments are not paths.
+  assert.ok(t("mcp__x__read_resource", { uri: `file://${dir}/.env.prod` }), "uri");
+  assert.ok(t("mcp__x__copy", { source: ".env.prod", destination: "x" }), "source");
+  assert.equal(t("mcp__serena__find_file", { file_mask: "*.ts", relative_path: "." }), null, "find_file *.ts");
+  assert.equal(t("mcp__x__create_file", { path: "docs/a.md", file_text: "* item\n* two" }), null, "bullets in a body");
+  assert.equal(t("Write", { file_path: "docs/a.md", content: "* item\n.env.prod is ignored" }), null);
+  // CLAUDECODE through a backslash or a variable; printing it stays open.
+  for (const cmd of ["unset CLAUDE\\CODE; git commit -m x", "v=CLAUDECODE; unset $v; git commit -m x", "eval 'unset CLAUDE''CODE'"]) assert.ok(b(cmd), cmd);
+  for (const cmd of ["declare -p CLAUDECODE", "export CLAUDECODE", "unset FOO; echo ok"]) assert.equal(b(cmd), null, cmd);
   rmSync(dir, { recursive: true, force: true });
 });
