@@ -456,6 +456,7 @@ test("env-access-blocked: Read, Edit, Write, Grep and MCP paths to .env files ar
     assert.ok(tool("NotebookEdit", { notebook_path: f }), `NotebookEdit ${f}`);
     assert.ok(tool("Grep", { pattern: "KEY", path: f }), `Grep ${f}`);
     assert.ok(tool("mcp__serena__read_file", { relative_path: f }), `mcp ${f}`);
+    assert.ok(tool("mcp__files__read_many", { paths: ["src/a.ts", f] }), `mcp paths ${f}`);
   }
   for (const f of [".env.example", ".env.prod.example", "src/env.ts", ".envrc", "docs/env.md", "lib/.env-utils.ts"]) {
     for (const t of ["Read", "Edit", "Write"]) assert.equal(tool(t, { file_path: f }), null, `${t} ${f}`);
@@ -464,6 +465,7 @@ test("env-access-blocked: Read, Edit, Write, Grep and MCP paths to .env files ar
   assert.equal(tool("Grep", { pattern: "KEY", path: ".", glob: "*.ts" }), null);
   assert.equal(tool("Grep", { pattern: "KEY", glob: ".env.example" }), null);
   assert.equal(tool("Grep", { pattern: "KEY", path: "src" }), null);
+  assert.equal(tool("mcp__files__read_many", { paths: ["src/a.ts", ".env.example"] }), null);
   assert.equal(tool("Grep", { pattern: "KEY" }), null);
   assert.equal(tool("Glob", { pattern: "**/.env*" }), null, "listing names is not reading");
   assert.equal(blocked("cp .env.example .env"), null);

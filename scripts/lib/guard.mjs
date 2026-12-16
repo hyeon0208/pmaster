@@ -882,7 +882,7 @@ export function decide(input, ctx) {
   const ti = input.tool_input ?? {};
   if (name === "Bash") return checkBash(ti.command ?? "", ctx);
   // adopt-followup: the agent neither reads nor writes .env files (secrets would reach the transcript); examples stay open.
-  const env = [...PATH_FIELDS.map((f) => ti[f]), name === "Grep" && ti.glob].find((p) => typeof p === "string" && isEnvFile(p.replace(/[*?]+$/, "")));
+  const env = [...PATH_FIELDS.map((f) => ti[f]), ...(Array.isArray(ti.paths) ? ti.paths : []), name === "Grep" && ti.glob].find((p) => typeof p === "string" && isEnvFile(p.replace(/[*?]+$/, "")));
   if (env) return `${name} on a .env file (${env}) is not allowed (secrets); a person edits it, the agent uses .env.example`;
   const fileTool = ["Edit", "Write", "MultiEdit", "NotebookEdit"].includes(name) || (name.startsWith("mcp__") && WRITE_TOOL.test(name.split("__").pop()));
   if (!fileTool) return null;

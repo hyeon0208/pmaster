@@ -92,6 +92,22 @@ test("committed-env-files: listed .env files pass pre-commit for a person and ev
   writeFileSync(path.join(chain, "other.txt"), `GITHUB_TOKEN=${fakeKey()}\n`);
   assert.equal(sh(chain, "git add -A && scripts/check-secrets staged", person).status, 1, "default rules still apply through the project's extend");
 
+  // The same with a relative extend path, as projects usually write it: it resolves from the project, not the temp file.
+  const rel = tempRepo();
+  writeFileSync(path.join(rel, "base.toml"), "[extend]\nuseDefault = true\n");
+  writeFileSync(path.join(rel, ".gitleaks.toml"), "[extend]\npath = \"base.toml\"\n");
+  writeFileSync(path.join(rel, "workflow.config.json"), JSON.stringify({ committedEnvFiles: [".env.prod"] }));
+  writeFileSync(path.join(rel, ".env.prod"), `GITHUB_TOKEN=${fakeKey()}\n`);
+  writeFileSync(path.join(rel, "other.txt"), `GITHUB_TOKEN=${fakeKey()}\n`);
+  assert.equal(sh(rel, "git add -f .env.prod && scripts/check-secrets staged", person).status, 0, "relative extend: the listed file passes");
+  assert.equal(sh(rel, "git add other.txt && scripts/check-secrets staged", person).status, 1, "relative extend: other files are still scanned");
+  const fromScripts = (cmd) => sh(path.join(rel, "scripts"), `git reset -q && ${cmd} && ./check-secrets staged`, person);
+  const listed = fromScripts("git add -f ../.env.prod");
+  assert.equal(listed.status, 0, `relative extend from another folder: the listed file passes\n${listed.stderr}`);
+  const other = fromScripts("git add ../other.txt");
+  assert.equal(other.status, 1, "relative extend from another folder: other files are scanned");
+  assert.match(other.stderr, /Secret found/, "a finding, not a gitleaks error");
+
   const plain = tempRepo();
   writeFileSync(path.join(plain, ".env.prod"), "A=1\n");
   const r = sh(plain, "git add -f .env.prod && git commit -qm env", person);
