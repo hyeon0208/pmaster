@@ -1,0 +1,15 @@
+{
+  "feature": "prove-check-flaky",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "leftovers-own-tmp",
+      "description": "prove-check 테스트 'the base is the merge-base by default …'는 공용 임시 폴더에 다른 prove-check 실행이 같은 때 만든 pmx-prove-* 폴더가 있어도 통과하고, 여전히 자기 실행이 임시 worktree를 남기지 않았는지 본다(2026-12-16 T-009 verify에서 flaky)",
+      "steps": [
+        "공용 tmpdir에 prove-check가 돌 때마다 pmx-prove-* 폴더 하나를 더 만드는 preload로 그 테스트만 실행",
+        "테스트가 통과(exit 0)"
+      ],
+      "verify": "node --test --test-name-pattern '^leftovers-own-tmp' scripts/test/prove-check-flaky.test.mjs"
+    }
+  ]
+}

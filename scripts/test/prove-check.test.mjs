@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { commit, sh, tempProject, write } from "./verify-helpers.mjs";
@@ -24,7 +24,8 @@ function project(src = "ok\n") {
 }
 
 const prove = (dir, check, repro, extra = "") => sh(dir, `scripts/prove-check --check "${check}" --repro "${repro}" --run '${RUN}' --base main ${extra}`);
-const leftovers = () => readdirSync(tmpdir()).filter((f) => f.startsWith("pmx-prove-"));
+// Counted in a temp folder of the test's own: another prove-check run at the same time uses the shared one (T-021).
+const leftovers = (dir = tmpdir()) => readdirSync(dir).filter((f) => f.startsWith("pmx-prove-"));
 
 test("proven: base + check passes, repro alone passes, check + repro fails; proof files are written", () => {
   const dir = project();
@@ -75,15 +76,15 @@ test("the check does not catch the repro: not proven", () => {
 });
 
 test("the base is the merge-base by default, not the failing HEAD; no temp worktree is left", () => {
-  const before = leftovers().length;
+  const ownTmp = mkdtempSync(path.join(tmpdir(), "pmx-provetest-"));
   const dir = project();
   sh(dir, "git switch -q main");
   const check = patch(dir, "check.patch", { "check.cjs": checkJs("BROKEN") });
   const repro = patch(dir, "repro.patch", { "src/c.txt": "BROKEN\n" });
   sh(dir, "git switch -q feat");
-  const r = sh(dir, `scripts/prove-check --check "${check}" --repro "${repro}" --run '${RUN}'`);
+  const r = sh(dir, `scripts/prove-check --check "${check}" --repro "${repro}" --run '${RUN}'`, { TMPDIR: ownTmp });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(leftovers().length, before);
+  assert.equal(leftovers(ownTmp).length, 0);
   assert.ok(!existsSync(path.join(dir, "wt")));
   assert.equal(sh(dir, "scripts/prove-check --check x").status, 2);
 });

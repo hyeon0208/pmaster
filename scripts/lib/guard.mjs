@@ -10,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoKey } from "./auto/state.mjs";
 import { gitConfig } from "./git-config.mjs";
+import { askOrBlock } from "./protected-ask.mjs";
 import { EVIDENCE_PROTECTED as EVIDENCE_RUN } from "./verify/evidence.mjs";
 import { envBashBlock, envToolBlock, gitleaksExtends, isEnvFile } from "./env-files.mjs";
 
@@ -898,7 +899,14 @@ export function decide(input, ctx) {
   // MCP tools take paths relative to the project root, so resolve them there.
   const base = name.startsWith("mcp__") ? { ...ctx, cwd: ctx.root } : ctx;
   const hit = paths.find((p) => isProtected(p, base));
-  return hit ? `${name} writes a protected path (${hit})` : null;
+  if (!hit) return null;
+  const blocked = `${name} writes a protected path (${hit})`;
+  // protected-approve: a single protected source file edited with Edit/Write/MultiEdit goes to Claude Code's prompt.
+  if (paths.length !== 1) return blocked;
+  return askOrBlock({
+    name, file: hit, root: ctx.root, mode: input.permission_mode, lang: ctx.cfg?.docsLanguage, autoRun: Boolean(process.env.PMX_AUTO_RUN),
+    isProtectedRel, isEvidence: (rel) => EVIDENCE_RUN.test(rel), isAutoHome: (p) => underAutoHome(p), blocked,
+  });
 }
 
 export function contextFor(input) {
@@ -932,6 +940,11 @@ if (isMain) {
     reason = decide(input, contextFor(input));
   } catch (e) {
     reason = `guard could not check this call (${e.message}); blocked to be safe`;
+  }
+  if (reason?.ask) {
+    // The prompt may not show the reason, so the person also gets it as systemMessage (checked in a real session 2026-12-16).
+    process.stdout.write(`${JSON.stringify({ systemMessage: reason.ask, hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: reason.ask } })}\n`);
+    process.exit(0);
   }
   if (reason) {
     process.stderr.write(`agent-flow guard blocked: ${reason}. Protected paths, merges and deploys are changed by a person through review.\n`);

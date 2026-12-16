@@ -38,7 +38,7 @@ Propose only (`--status proposed`, patch left in the folder, no apply) when it n
 ## 5. Apply (pmx-run section 6, after the feature commit)
 
 - Unprotected files (a document line, `AGENTS.md`, code outside protected paths): apply directly when `selfCorrect.autoApply` is true; otherwise propose only.
-- Protected files (`scripts/`, lint and Konsist rules, `.claude/`, `workflow.*.json`): a person applies `! git apply .pmaster/corrections/<id>/check.patch`. Wait only at a person step that already exists:
+- Protected files (`scripts/`, lint and Konsist rules, `.claude/`, `workflow.*.json`): first write in the conversation, in plain words, what each file change does and whether it weakens a check. Then make the change with Edit or Write: the guard puts each file to Claude Code's permission prompt, which shows the exact diff, and the person answers Yes or No (no approval record is kept, docs/adr/0007). In a mode with no prompt (bypassPermissions, dontAsk, plan) or when the guard blocks, a person applies `! git apply .pmaster/corrections/<id>/check.patch`. Wait only at a person step that already exists:
   - `git.autoCommit` false: ask together with the commands `scripts/land` prints. Order: the person applies the patch, the judge runs again, you run `scripts/land` again, and its commands include the correction as its own `chore(correct): <rule>` commit after the feature commit.
   - `git.autoCommit` true: do not wait. Land the feature, leave the patch `proposed`, and put the apply command in the report. If the person applies it before merging, add the correction commit to the same branch and run `scripts/land` again (same pull request).
 - After it is applied: add a row to the root `AGENTS.md` Enforced Rules (rule | means | location), commit only those files as `chore(correct): <rule>` (with `git.autoCommit` false, give that commit to the person as a command instead), then `scripts/mistakes resolve <ids> --status resolved --by "<check>" --proposal .pmaster/corrections/<id>`.
@@ -47,5 +47,5 @@ Propose only (`--status proposed`, patch left in the folder, no apply) when it n
 ## Never
 
 - Delete or loosen an existing check, change an acceptance criterion, or change config to make a mistake disappear.
-- Edit protected paths in the working tree or `git apply` a protected patch yourself (the guard blocks it).
+- Write protected paths with Bash (`git apply`, redirects, `cp`) or get around the permission prompt; only Edit or Write through the prompt, or the person's `! git apply`, changes them.
 - Act on a STOP: when verify printed `STOP same-failure limit`, stop and ask a person (pmx-run section 3).
