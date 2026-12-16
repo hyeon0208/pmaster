@@ -5,6 +5,9 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { commit, fakeBin, tempProject, write } from "./verify-helpers.mjs";
 
+// Run as in CI even inside an autonomous session: the hook exits early when it inherits PMX_AUTO_RUN.
+for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_")) delete process.env[k];
+
 const TASKS = (line) => `# Tasks\n\n## Planned\n\n## In Progress\n\n${line}\n\n## Completed\n`;
 const failingDocs = JSON.stringify({ scripts: { "check:docs": "echo 'heading mismatch' && exit 1" } });
 
