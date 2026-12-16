@@ -1,0 +1,85 @@
+{
+  "feature": "review-unify-fixes",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "range-line-malformed",
+      "description": "progress.md의 검토자 줄이 `- 2026-12-16 reviewers: 2 - 4 (by x)`처럼 형식이 틀리면 scripts/review는 2로 읽지 않고 exit 2로 그 줄을 알린다",
+      "steps": [
+        "진행 중 기능의 progress.md에 위 줄",
+        "scripts/review code 실행",
+        "exit 2, 메시지에 reviewers line"
+      ],
+      "verify": "node --test --test-name-pattern '^range-line-malformed' scripts/test/review-unify-fixes.test.mjs"
+    },
+    {
+      "id": "schema-min-max",
+      "description": "workflow.config.json의 review.reviewers {min:4,max:2}는 npm run check:config가 거부한다(코드도 거부하는 값)",
+      "steps": [
+        "설정에 {min:4,max:2}",
+        "check:config 실행",
+        "실패와 이유"
+      ],
+      "verify": "node --test --test-name-pattern '^schema-min-max' scripts/test/review-unify-fixes.test.mjs"
+    },
+    {
+      "id": "two-in-progress-code",
+      "description": "In Progress에 기능이 있는 작업이 둘일 때 `scripts/review code`(기능 이름 없이)는 기능 없이 돌지 않고 exit 2로 기능을 대라고 한다",
+      "steps": [
+        "In Progress 두 작업",
+        "scripts/review code",
+        "exit 2"
+      ],
+      "verify": "node --test --test-name-pattern '^two-in-progress-code' scripts/test/review-unify-fixes.test.mjs"
+    },
+    {
+      "id": "rename-paths",
+      "description": "이름이 바뀐 파일(`ui/a.css` → `ui/b.css`)도 화면 파일로 세어 화면 관점이 배정된다(--numstat의 `{a => b}` 표기를 그대로 쓰지 않음)",
+      "steps": [
+        "화면 파일 이름만 바꾼 변경",
+        "scripts/review code",
+        "자리 표에 screen 관점"
+      ],
+      "verify": "node --test --test-name-pattern '^rename-paths' scripts/test/review-unify-fixes.test.mjs"
+    },
+    {
+      "id": "security-label-kept",
+      "description": "검토자가 지적에 직접 단 perspective \"security\"는 그 자리 관점 목록에 security가 없어도 security로 남는다(공개 글에 본문이 나가지 않게)",
+      "steps": [
+        "security가 없는 자리에서 perspective security 지적",
+        "findingPerspective",
+        "security"
+      ],
+      "verify": "node --test --test-name-pattern '^security-label-kept' scripts/test/review-unify-fixes.test.mjs"
+    },
+    {
+      "id": "misconfigured-model-recorded",
+      "description": "설정이 틀린 외부 모델(model 없음 등)은 자리 표에서 소리 없이 빠지지 않고 '쓰지 않음'과 이유가 기록된다",
+      "steps": [
+        "crossReview에 model 없는 openrouter 검토자",
+        "scripts/review code",
+        "출력에 그 이름과 이유"
+      ],
+      "verify": "node --test --test-name-pattern '^misconfigured-model-recorded' scripts/test/review-unify-fixes.test.mjs"
+    },
+    {
+      "id": "size-ignores-records",
+      "description": "코드 시점 크기는 기록 파일(product/features/**, TASKS.md, CHANGELOG.md)을 세지 않아, 코드 파일 하나 10줄 이하 변경은 아주 작음(1명)이 된다",
+      "steps": [
+        "코드 1파일 5줄 + progress.md·TASKS.md·acceptance.json 변경",
+        "scripts/review code --reviewers 1-5",
+        "Reviewers: 1 (size tiny"
+      ],
+      "verify": "node --test --test-name-pattern '^size-ignores-records' scripts/test/review-unify-fixes.test.mjs"
+    },
+    {
+      "id": "reviewer-count-wording",
+      "description": "자율 작업 보고서, /pmx-auto 안내(pmx-config), guard 주석은 없어진 '검토자 3명 이상/3~5명/five reviewers' 규칙을 말하지 않는다",
+      "steps": [
+        "보고서·안내 글 생성, 파일 검색",
+        "그 문구 없음"
+      ],
+      "verify": "node --test --test-name-pattern '^reviewer-count-wording' scripts/test/review-unify-fixes.test.mjs"
+    }
+  ]
+}
