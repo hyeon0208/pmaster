@@ -2,9 +2,10 @@
 // permission prompt (PreToolUse "ask"), which shows the exact change; a person answers it. No approval record is kept:
 // the only approval is the person's answer in that prompt, so nothing the agent can write or run changes the verdict.
 // Everything else that writes protected paths stays blocked by the guard. Why: docs/adr/0007.
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { attended } from "./auto/hook.mjs";
+import { realish } from "./protected-paths.mjs";
 
 export const ASK_TOOLS = new Set(["Edit", "Write", "MultiEdit"]);
 // Modes where a person answers the prompt, and only in an attended terminal session (attended(): a headless, SDK or
@@ -12,27 +13,8 @@ export const ASK_TOOLS = new Set(["Edit", "Write", "MultiEdit"]);
 // dontAsk turns an ask into a denial; plan does not change files; acceptEdits: the docs do not say a hook's ask shows
 // the prompt there (blocked until a person confirms it, T-023). A missing or unknown mode is blocked too.
 export const ASK_MODES = new Set(["default", "auto"]);
-// Git internals and check state are never asked about: the person reviews source, not state.
-const NEVER_ASK = [/^\.git(\/|$)/, /(^|\/)\.pmaster\/state(\/|$)/];
-// The checks themselves: changing these can turn a check off, so the prompt says so.
-const CORE = [
-  /^scripts\/lib\/guard\.mjs$/,
-  /^scripts\/lib\/protected-ask\.mjs$/,
-  /(^|\/)\.claude\/settings(\.local)?\.json$/,
-  /^scripts\/lib\/verify(\/|$)/,
-  /^scripts\/lib\/audit(\/|$)/,
-  /^scripts\/lib\/land\.mjs$/,
-  /^scripts\/lib\/stop-hook\.mjs$/,
-  /^scripts\/(verify|audit-run|land)$/,
-  /(^|\/)\.githooks(\/|$)/,
-  /^\.github(\/|$)/,
-  /(^|\/)workflow\.(config|schema)\.json$/,
-  /^scripts\/lib\/(git-config|docs-guard|plan-gate|prove-check|mistakes)\.mjs$/,
-  /^scripts\/lib\/auto(\/|$)/,
-  /^scripts\/check-/,
-  /(^|\/)eslint\.config\.[cm]?js$/,
-  /^\.claude\/agents(\/|$)/,
-];
+// Which protected paths are asked about, and which get the ⚠ line, is the `ask` and `core` of their row in
+// protected-paths.mjs; the guard passes that row in as `classify`.
 // Control characters and bidi controls could make the path in the prompt read as another file.
 const HIDDEN_CHARS = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/;
 
@@ -60,33 +42,24 @@ const TEXT = {
   },
 };
 
-const realish = (p) => {
-  for (let dir = p, rest = ""; ; rest = path.join(path.basename(dir), rest), dir = path.dirname(dir)) {
-    try {
-      return path.join(realpathSync.native(dir), rest); // native: the real spelling on a case-insensitive disk
-    } catch {
-      if (dir === path.dirname(dir)) return p;
-    }
-  }
-};
-
 // Returns { ask } for an edit a person may approve in the prompt, or the reason the call stays blocked.
-// `blocked` is the guard's own reason; `isAutoHome` says whether a path is in autonomous work's records.
-export function askOrBlock({ name, file, root, mode, lang, autoRun, isProtectedRel, isEvidence, isAutoHome, blocked }) {
+// `blocked` is the guard's own reason; `classify` gives a relative path's row ({ ask, core } or null);
+// `isAutoHome` says whether a path is in autonomous work's records.
+export function askOrBlock({ name, file, root, mode, lang, autoRun, classify, isAutoHome, blocked }) {
   if (!ASK_TOOLS.has(name) || autoRun || typeof file !== "string") return blocked;
   if (HIDDEN_CHARS.test(file) || !path.isAbsolute(file) || path.normalize(file) !== file) return blocked;
   const rel = path.relative(root, file);
   if (!rel || rel === ".." || rel.startsWith("../") || path.isAbsolute(rel)) return blocked;
   // The prompt shows `file`; the write must land on exactly that file, not through a link.
   if (realish(file) !== path.join(realish(root), rel)) return blocked;
-  const low = rel.split(path.sep).join("/").toLowerCase();
-  if (!isProtectedRel(low) || NEVER_ASK.some((re) => re.test(low)) || isEvidence(low) || isAutoHome(file)) return blocked;
+  const row = classify(rel);
+  if (!row?.ask || isAutoHome(file)) return blocked;
   const t = TEXT[lang] ?? TEXT.en;
   if (!ASK_MODES.has(mode)) return `${blocked}; ${t.mode(mode)}`;
   if (!attended(process.env)) return `${blocked}; ${t.headless}`;
   const shown = rel.split(path.sep).join("/");
   const lines = [t.ask(shown, !existsSync(file))];
-  if (CORE.some((re) => re.test(low))) lines.push(t.core);
+  if (row.core) lines.push(t.core);
   lines.push(t.end);
   return { ask: lines.join("\n") };
 }

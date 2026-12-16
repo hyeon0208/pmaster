@@ -67,3 +67,24 @@
 - 2026-12-16 judge: VERIFIED (content:9abb98e59f9d)
 - 2026-12-16 approval: acceptance change (ask-edit, no-human-no-ask): acceptEdits leaves the asking modes and is blocked until T-023 confirms the prompt (PR #41 review by t12p) by hyeonjun
 - 2026-12-16 judge: VERIFIED (content:77bcaa242e67)
+- 2026-12-17 task: T-024
+- 2026-12-17 reviewers: 1 (by 자율 작업, 사람 말 "검토 1")
+- 2026-12-17 decision: ⚠ 누락 검사는 hook(.claude/settings.json)·git hook·verify/audit-run/land·check-* 스크립트가 불러오는 파일(정적·동적 import, 실행하는 .mjs 경로)을 따라가 모두 ⚠인지 본다(선택지 A 표본 비교 / B 불러오는 파일 전체 / C 직접 실행 파일만, 고른 것 B) — env-files.mjs처럼 guard가 불러오는 파일을 바꾸면 검사가 꺼질 수 있는데 지금 ⚠가 없음, 새로 ⚠가 붙는 13개는 창 글만 바뀌고 막는 범위는 같음, 보호 트리 171개 중 50개라 ⚠가 흔해지지 않음(검토자 3명 모두 B) (by 자율 작업)
+- 2026-12-17 decision: 새 acceptance 항목은 만들지 않는다(리팩터 규칙), 새 검사는 test: 커밋으로 먼저 실패를 보인다 — pmx-run Refactor 절, 승인된 기능 기준을 사람 없이 바꾸지 않음(검토자 3명 모두 A) (by 자율 작업)
+- 2026-12-17 decision: CODEOWNERS 일치 검사는 표본에 더해 git ls-files의 보호 파일 전부와 표의 행마다 본다, 기존 표본 테스트는 그대로 — 새 보호 파일이 사람 검토를 건너뛰지 않게(검토자 3명 모두 A) (by 자율 작업)
+- 2026-12-17 decision: 표와 realish는 새 모듈 scripts/lib/protected-paths.mjs에 두고 guard.mjs가 옛 이름을 다시 내보낸다(guard→protected-ask 의존이라 guard에 두면 순환) — 불러오는 쪽을 바꾸지 않는 작은 변경 (by 자율 작업)
+- 2026-12-17 decision: .gitleaks.toml·.gitleaksignore도 ⚠로 — 넓히면 비밀 검사가 꺼지는 검사 설정(표의 주석 그대로), 막는 범위는 같음 (by 자율 작업)
+- 2026-12-17 note: 새 표와 옛 규칙을 추적 파일 전부와 경계 경로(.git, 증거, 다른 대소문자, ſ, adopted)로 비교 — protected·ask·⚠ 판정이 protected-paths.mjs 자신(⚠ 추가) 말고 같음(일회성 비교, /tmp 스크립트)
+- 2026-12-17 approved: refactor without new acceptance items (T-024) by 자율 작업
+- 2026-12-17 verify: VERIFIED (base origin/main, 73 items, tests 587->590, evidence .pmaster/evidence/protected-approve/20261216-195300-864-e23b)
+- 2026-12-17 self-correct: nothing new from T-024; the due items (red resume-and-list, auto-range) are T-009/T-020 failures already explained on 2026-12-16 (stale local main, fixed by PR #48)
+- 2026-12-17 decision: .gitleaks.toml·.gitleaksignore의 ⚠는 빼고 되돌린다(앞 줄의 결정을 바꿈) — 검토자에게 묻지 않았고 core-closure 검사가 요구하지 않음, 작고 되돌리기 쉬운 쪽 (by 자율 작업)
+- 2026-12-17 decision: core-closure의 경로 따라가기는 scripts/test에 둔다(검토자 risk의 scripts/lib로 옮기기는 하지 않음) — 테스트 약화는 audit-run(단언 삭제·빈 검사)과 test-count가 잡고, 검사용으로만 쓰는 보호 모듈을 늘리지 않음. 옛·새 규칙 비교도 테스트로 남기지 않음 — 옛 코드가 사라져 비교 대상이 없고, ask-core-warning·never-ask-state·표 행 테스트가 같은 판정을 지킴 (by 자율 작업)
+- 2026-12-17 note: 일회성 비교가 못 본 차이 하나 — 예전 askOrBlock은 cfg 없이 isProtectedRel을 불러, 연결된(adopted) 프로젝트에서 표 밖 이유로 guard가 막는 앱 scripts/ 최상위 파일(gitleaks extends 파일 등)이 창으로 물어졌다. 이제 표 판정에 cfg를 넘겨 그 경우는 막힌다(더 엄격, 드묾)
+- 2026-12-17 self-correct: due 23건은 모두 앞 작업(T-009·T-017·T-019·T-020)의 실패라 이 작업에서 고치지 않고 T-029로 남김. T-024에서 새로 생긴 실패 없음
+- 2026-12-17 check: CI 단계 로컬 실행 — verify --all VERIFIED, verify --all --root examples/example-domain VERIFIED, audit-run PASS, pmx-init default 프로젝트 verify --all VERIFIED
+- 2026-12-17 decision: 1회차 검토 뒤 acceptance 항목 core-closure(9번째)를 더한다 — 자율 작업 머지 관문이 계획 때 고정한 기준을 요구하고(리팩터만으로는 머지 불가), 검토가 찾은 ⚠ 빈틈(worktree-deps, 검사 모듈을 부르는 최상위 스크립트, gitleaks 설정, git에 없는 파일)을 기준으로 고정. 기존 8개 항목은 그대로 (by 자율 작업)
+- 2026-12-17 decision: 앞서 뺀 .gitleaks.toml·.gitleaksignore의 ⚠를 다시 넣는다 — 검토자(bugs-1)가 비밀 검사가 읽는 설정이라 짚음, 표의 주석과도 맞음 (by 자율 작업)
+- 2026-12-17 approved: acceptance change (core-closure 1 item added, 9 items) by 자율 작업
+- 2026-12-17 review: code round 1 (bugs-1), 5 minor — r1-1 worktree-deps ⚠ fixed, r1-2 gitleaks·wrapper ⚠ fixed and AGENTS.md wording/where fixed, r1-3 adopted gitleaks extend target asked again (cfg 없이 표 판정, adopted-extend-asked 테스트), r1-4 walk reads the disk not git's index fixed, r1-5 alternatives → T-030 (① conflicts with the approved ask-core-warning)
+- 2026-12-17 verify: VERIFIED after round-1 fixes (base origin/main, 74 items, 1 red check, tests 587->593, evidence .pmaster/evidence/_run/20261216-203740-712-7c59)

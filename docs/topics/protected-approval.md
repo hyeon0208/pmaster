@@ -2,6 +2,7 @@
 description: Read when changing how the agent's edit of a protected file is put to Claude Code's permission prompt, or what stays blocked.
 paths:
   - scripts/lib/protected-ask.mjs
+  - scripts/lib/protected-paths.mjs
 ---
 # 보호 파일 변경 허락 창
 
@@ -35,7 +36,11 @@ flowchart TD
 | 사람이 있는 터미널 세션이 아님(`attended()`: `CLAUDE_CODE_ENTRYPOINT=cli`, `CLAUDE_CODE_SESSION_ATTENDED=1`; SDK·`-p`·`--permission-prompt-tool`) | 막음, `! git apply` 안내 |
 | 그 밖의 보호 파일 | `ask` |
 
-⚠ 목록: `scripts/lib/guard.mjs`, `scripts/lib/protected-ask.mjs`, `.claude/settings*.json`, `scripts/lib/verify/`, `scripts/lib/audit/`, `scripts/lib/land.mjs`, `scripts/lib/stop-hook.mjs`, `scripts/verify`·`audit-run`·`land`, `.githooks/`, `.github/`, `workflow.*.json`, `scripts/lib/`의 `git-config`·`docs-guard`·`plan-gate`·`prove-check`·`mistakes`·`auto/`, `scripts/check-*`, `eslint.config.*`, `.claude/agents/`.
+보호 경로는 `scripts/lib/protected-paths.mjs`의 표 하나에 있다. 행마다 `ask: false`(묻지 않고 늘 막음: `.git`, `.pmaster/state/`, 검사 증거)와 `core: true`(⚠)를 적는다. 한 경로에 여러 행이 맞으면, 하나라도 `ask: false`면 막고 하나라도 `core`면 ⚠를 붙인다.
+
+⚠ 목록: `.claude/settings*.json`, `.claude/agents/`, `.githooks/`, `.github/`, `workflow.*.json`, `.gitleaks.toml`·`.gitleaksignore`, `scripts/verify`·`audit-run`·`land`, `scripts/check-*`, ⚠ 모듈을 실행하는 최상위 스크립트(`prove-check`·`mistakes`·`pmx-auto`·`cross-review`·`pmx-init`)와 verify 직전에 같은 작업 폴더에서 도는 `worktree-deps`, `scripts/lib/verify/`·`audit/`·`auto/`, `eslint.config.*`, 그리고 hook(`.claude/settings.json`)·git hook·위 검사 스크립트가 불러오는 `scripts/lib/` 파일 전부(guard·protected-paths·protected-ask·env-files·land·stop-hook·git-config·docs-guard·plan-gate·prove-check·mistakes·skills-hook·stage-line·status·status-command·task-records·task-state·state-file·docs-index·cross-review·gradle-versions·json-schema·review/lineup). 검사가 불러오거나 실행하는 파일에 ⚠가 빠지면 `scripts/test/codeowners.test.mjs`의 `core-closure` 테스트들이 실패한다(import, 실행하는 `.mjs` 경로, `path.join(<scripts>, "이름")`으로 실행하는 스크립트를 디스크에서 따라감; acceptance `core-closure`).
+
+연결한(adopted) 프로젝트에서 guard가 표 밖 이유로 보호하는 최상위 `scripts/` 파일(`.gitleaks.toml`이 `[extend]`로 읽는 파일)도 묻는다: 창의 판정은 설정 없이 표만 본다.
 
 ## 알려진 한계
 
@@ -43,6 +48,7 @@ flowchart TD
 - 사람이 설치한 PermissionRequest hook·mod는 창에 대신 답할 수 있다. AI가 `~/.claude/settings.json`에 그런 hook을 심는 것도 guard 밖이다.
 - 창에는 `permissionDecisionReason`이 보이지 않았다(2026-12-16 실제 세션). 같은 글을 `systemMessage`로도 내고, 보이는지는 사람 확인 작업에서 본다.
 - "다시 묻지 않기"·허용 규칙이 hook의 `ask`를 건너뛰는지는 머지 전 사람 시험으로 본다.
+- `core-closure`는 소스 글에서 경로를 찾는다. 셸 변수나 계산한 문자열로 만든 경로로 실행하는 파일은 놓칠 수 있다.
 - 대소문자만 다른 경로는 실제 철자(`realpathSync.native`)와 달라 막는다.
 - auto 모드의 묻기에 분류기가 답하지 않는지, mod가 창을 건너뛰지 않는지는 코드로 확인할 수 없어 머지 전 사람 확인(T-023)에서 본다.
 - 쉬운 말 요약은 AI가 대화에 쓴 글이다. 창에는 실제 diff와 guard 글만 있다. 약화를 작은 변경 여러 개로 나눠 승인받는 것은 ⚠로만 돕는다.

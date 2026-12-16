@@ -79,6 +79,16 @@
         "두 파일에 approvals.json·자세히 보기 없음"
       ],
       "verify": "node --test --test-name-pattern '^guide-updated' scripts/test/protected-approve.test.mjs"
+    },
+    {
+      "id": "core-closure",
+      "description": "검사 장치가 실행하거나 불러오는 파일은 모두 허락 창에 ⚠ 줄이 나온다(T-024 검토): hook(.claude/settings.json)·git hook·scripts/verify·audit-run·land·check-*에서 시작해 import, 실행하는 .mjs 경로, path.join(<scripts>, \"이름\")으로 실행하는 확장자 없는 스크립트(scripts/worktree-deps)를 따라간 파일 전부, scripts/lib/의 ⚠ 모듈을 실행하는 최상위 스크립트(scripts/prove-check, scripts/mistakes, scripts/pmx-auto, scripts/cross-review, scripts/pmx-init 등), 비밀 검사가 읽는 .gitleaks.toml·.gitleaksignore. 따라가기는 git이 아직 추적하지 않는 디스크의 파일도 본다. 하나라도 ⚠가 없으면 테스트가 실패한다",
+      "steps": [
+        "실제 저장소에서 따라간 파일마다 default 모드 Edit → ask, 이유에 ⚠",
+        "⚠ 모듈을 실행하는 최상위 스크립트와 .gitleaks.toml·.gitleaksignore → 이유에 ⚠",
+        "임시 폴더: hook이 부르는 guard.mjs가 git에 없는 ./new-check.mjs를 불러옴 → 따라간 목록에 new-check.mjs"
+      ],
+      "verify": "node --test --test-name-pattern '^core-closure' scripts/test/codeowners.test.mjs"
     }
   ]
 }
