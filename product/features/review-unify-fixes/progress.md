@@ -17,3 +17,6 @@ T-019: review-unify(T-006) 리뷰에서 남은 정확성 버그 (이슈 #29). �
 - 2026-12-16 13:42 same-failure: acceptance review-unify-fixes/size-ignores-records: ✖ size-ignores-records: records do not count toward the code size (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
 - 2026-12-16 13:42 same-failure: acceptance review-unify-fixes/reviewer-count-wording: ✖ reviewer-count-wording: the report names the approved reviewers (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
 - 2026-12-16 premises: 위 same-failure 멈춤은 고침이 보호 경로 패치에만 있고 사람이 적용하기 전 Stop hook이 돈 결과(시도 없음, 같은 red 8개). 사람이 `git apply` 한 뒤 scripts/verify --base origin/main → VERIFIED (tests 561 -> 571, 증거 .pmaster/evidence/review-unify-fixes/20261216-134729-561-c8b6)
+- 2026-12-16 judge: VERIFIED (content:56504578de11)
+- 2026-12-16 self-correct: 이번 실수 기록 9건은 사람이 패치를 적용하기 전의 red(고침 없음)로 원인이 이미 적혀 있고, 남은 due 항목은 T-014(로컬 main이 뒤처진 base)와 같은 원인 — 새 검사 없음
+- 2026-12-16 decision: bypassPermissions 세션에서는 보호 경로 수정을 작업 사본에서 만들어 시험한 패치로 사람에게 넘김(guard 안내대로) (by Claude)
