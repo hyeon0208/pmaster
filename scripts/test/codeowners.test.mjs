@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { CODEOWNERS, PROTECTED, codeownersText } from "../lib/guard.mjs";
@@ -53,4 +54,61 @@ test("adopted-codeowners: per-file lines for pmaster's scripts when adopted, the
   assert.ok(text.includes("/scripts/lib/ @someone"));
   for (const s of PMASTER_SCRIPTS) assert.ok(text.includes(`/scripts/${s} @someone`), s);
   assert.ok(codeownersText("someone").split("\n").includes("/scripts/ @someone"), "pmaster and new projects keep the folder line");
+});
+
+// T-024: the ⚠ line in the permission prompt says "this change can turn a check off". Every file a check runs must
+// carry it: the hooks in .claude/settings.json, the git hooks, scripts/verify, audit-run, land and scripts/check-*, and
+// every file they load (static and dynamic imports, and .mjs paths they run). A new check file without ⚠ fails here.
+const git = (args) => spawnSync("git", args, { cwd: repo, encoding: "utf8" }).stdout.trim().split("\n").filter(Boolean);
+const tracked = new Set(git(["ls-files"]));
+
+function checkFiles() {
+  const read = (rel) => readFileSync(path.join(repo, rel), "utf8");
+  const entries = new Set(["scripts/verify", "scripts/audit-run", "scripts/land", ...[...tracked].filter((f) => /^scripts\/check-[^/]+$/.test(f))]);
+  for (const f of [".claude/settings.json", ...[...tracked].filter((f) => f.startsWith(".githooks/"))]) {
+    for (const [m] of read(f).matchAll(/scripts\/[\w./-]*\w/g)) if (tracked.has(m)) entries.add(m);
+  }
+  const seen = new Set();
+  const walk = (rel) => {
+    if (seen.has(rel)) return;
+    seen.add(rel);
+    const src = read(rel);
+    const dir = path.posix.dirname(rel);
+    const refs = [
+      ...[...src.matchAll(/(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g)].map((m) => path.posix.join(dir, m[1])),
+      ...[...src.matchAll(/(?:scripts\/)?lib\/[\w./-]+\.m?js/g)].map(([m]) => (m.startsWith("lib/") ? `scripts/${m}` : m)),
+      // a bare file name joined to a folder, as in path.join(here, "hook.mjs")
+      ...[...src.matchAll(/["'`]([\w./-]+\.m?js)["'`]/g)].flatMap((m) => [path.posix.join(dir, m[1]), path.posix.join("scripts/lib", m[1])]),
+    ];
+    for (const r of refs.map((r) => path.posix.normalize(r))) if (tracked.has(r) && (r.startsWith("scripts/") || r.startsWith(".claude/"))) walk(r);
+  };
+  [...entries].forEach(walk);
+  return [...seen].sort();
+}
+
+// Asks the guard as Claude Code does for an Edit in an attended default-mode session (protected-approve).
+function promptFor(rel) {
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("PMX_AUTO_") && !k.startsWith("CLAUDE_CODE_"))), CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ATTENDED: "1", CLAUDE_PROJECT_DIR: repo };
+  const file = path.join(repo, rel);
+  const input = { session_id: "s1", hook_event_name: "PreToolUse", cwd: repo, permission_mode: "default", tool_name: "Edit", tool_input: { file_path: file, old_string: "a", new_string: "b" } };
+  const r = spawnSync(process.execPath, [path.join(repo, "scripts/lib/guard.mjs")], { input: JSON.stringify(input), env, encoding: "utf8" });
+  return JSON.parse(r.stdout || "{}").hookSpecificOutput ?? {};
+}
+
+test("core-closure: every file the hooks, git hooks and checks load gets the ⚠ line", () => {
+  const files = checkFiles();
+  assert.ok(files.includes("scripts/lib/guard.mjs") && files.includes("scripts/lib/verify/main.mjs") && files.includes("scripts/lib/env-files.mjs"), "the walk reaches the guard, verify and what they import");
+  const missing = files.filter((rel) => {
+    const out = promptFor(rel);
+    assert.equal(out.permissionDecision, "ask", `${rel} should be asked`);
+    return !out.permissionDecisionReason.includes("⚠");
+  });
+  assert.deepEqual(missing, [], "files a check loads but whose prompt has no ⚠");
+});
+
+test("every tracked protected file has a CODEOWNERS line (git ls-files)", async () => {
+  const { isProtectedRel } = await import("../lib/guard.mjs");
+  const files = [...tracked].filter((f) => isProtectedRel(f));
+  assert.ok(files.length > 50, "the walk sees the repository's protected files");
+  assert.deepEqual(files.filter((f) => !CODEOWNERS.some((l) => matches(l.glob, f))), []);
 });

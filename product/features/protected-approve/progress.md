@@ -67,3 +67,9 @@
 - 2026-12-16 judge: VERIFIED (content:9abb98e59f9d)
 - 2026-12-16 approval: acceptance change (ask-edit, no-human-no-ask): acceptEdits leaves the asking modes and is blocked until T-023 confirms the prompt (PR #41 review by t12p) by hyeonjun
 - 2026-12-16 judge: VERIFIED (content:77bcaa242e67)
+- 2026-12-17 task: T-024
+- 2026-12-17 reviewers: 1 (by 자율 작업, 사람 말 "검토 1")
+- 2026-12-17 decision: ⚠ 누락 검사는 hook(.claude/settings.json)·git hook·verify/audit-run/land·check-* 스크립트가 불러오는 파일(정적·동적 import, 실행하는 .mjs 경로)을 따라가 모두 ⚠인지 본다(선택지 A 표본 비교 / B 불러오는 파일 전체 / C 직접 실행 파일만, 고른 것 B) — env-files.mjs처럼 guard가 불러오는 파일을 바꾸면 검사가 꺼질 수 있는데 지금 ⚠가 없음, 새로 ⚠가 붙는 13개는 창 글만 바뀌고 막는 범위는 같음, 보호 트리 171개 중 50개라 ⚠가 흔해지지 않음(검토자 3명 모두 B) (by 자율 작업)
+- 2026-12-17 decision: 새 acceptance 항목은 만들지 않는다(리팩터 규칙), 새 검사는 test: 커밋으로 먼저 실패를 보인다 — pmx-run Refactor 절, 승인된 기능 기준을 사람 없이 바꾸지 않음(검토자 3명 모두 A) (by 자율 작업)
+- 2026-12-17 decision: CODEOWNERS 일치 검사는 표본에 더해 git ls-files의 보호 파일 전부와 표의 행마다 본다, 기존 표본 테스트는 그대로 — 새 보호 파일이 사람 검토를 건너뛰지 않게(검토자 3명 모두 A) (by 자율 작업)
+- 2026-12-17 decision: 표와 realish는 새 모듈 scripts/lib/protected-paths.mjs에 두고 guard.mjs가 옛 이름을 다시 내보낸다(guard→protected-ask 의존이라 guard에 두면 순환) — 불러오는 쪽을 바꾸지 않는 작은 변경 (by 자율 작업)

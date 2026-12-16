@@ -28,7 +28,6 @@
 - [ ] T-025 [scripts] T-017에서 나눈 설계 대안(④ 단계를 바꾸는 도구가 작업 번호를 단 작은 구조 기록을 쓰고 단계는 그것만 읽기 ⑤ 진행 중 작업·브랜치를 `.pmaster/state/`에 기록하고 land가 지움 ⑥ 이어 하기 말 고르기를 hook에서 빼기) — 기획부터 -> verify: `scripts/verify` -> skill: pmx-run -> commit: refactor: stage from structured records
 - [ ] T-026 [scripts] T-019에서 남긴 review-unify 지적: 자율 작업 리더가 기획 단계 리뷰를 건너뛰고 승인된 범위를 받지 못함·범위 없을 때 고칠 수 없는 회차를 세 번 돎, acceptance.json 완성 전 기획 리뷰(pmx-plan 순서), 실행기 범위 연결 테스트 없음, plan-grill 테스트가 리뷰 단계 없이도 통과, diff 크기 계산 두 군데(T-019 뒤로 scripts/review는 기록 파일을 빼고 rename을 따로 세지만 자율 작업 실행기 scripts/lib/auto/main.mjs는 아직 둘 다 셈 — 같은 변경이 다른 인원), 운영(로그·성능) 관점이 빠짐, 시작 화면·설정 오류 글 (이슈 #29) -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: review-unify follow-ups (autonomous run)
 - [ ] T-023 [decision] 사람 확인(머지 전 필수, T-009): 실제 Claude Code 창(default·auto)에서 보호 파일 Edit 때 ① diff와 guard 글(`systemMessage`, 경로·⚠)이 보이는지 ② `Edit(scripts/**)` 같은 허용 규칙이 있어도 묻는지 ③ 창에서 "다시 묻지 않기"·"이 세션 동안 편집 모두 허락"을 고른 뒤 다음 보호 파일 Edit에서도 묻는지 ④ auto 모드의 `.claude/` 변경이 창 전에 거절되는지 ⑤ bypassPermissions에서 막히는지. ⑥ auto 모드의 묻기에 분류기가 아니라 사람이 답하는지 ⑧ acceptEdits에서 hook ask가 창을 띄우는지(뜨면 ASK_MODES에 다시 넣는 작업) ⑦ 설치된 mod·PermissionRequest hook이 창을 건너뛰는지. ②·③에서 묻지 않으면 T-009를 머지하지 않고 설계로 돌아간다 -> depends: T-009 -> verify: 사람 확인 -> skill: pmx-run -> commit: chore: confirm protected-approve prompt in a real session
-- [ ] T-024 [refactor] 보호 경로 표 하나로 합치기(코드 검토 대안, T-009): guard의 보호 목록과 protected-ask의 NEVER_ASK·CORE(⚠)·realish를 항목마다 {ask, core} 속성을 가진 표 하나로 모으고, CODEOWNERS 일치 검사가 ⚠ 누락도 잡게 한다 -> depends: T-009 -> verify: npm run test:scripts -> skill: pmx-run -> commit: refactor: one protected-path table for guard and prompt
 - [ ] T-027 [scripts] T-014에서 남긴 것: ① `scripts/lib/status.mjs`는 늘 origin/<base>를 먼저 쓰고 verify는 로컬이 뒤처졌을 때만 써서 규칙이 둘 — 하나로 ② guard가 `git update-ref refs/remotes/...`를 막지 않아 에이전트가 origin 추적 ref를 HEAD로 옮기면 verify·audit-run의 비교 범위가 빔(로컬 main을 옮기는 길은 이미 있음, CI는 GITHUB_BASE_REF·judge는 --base라 최종 판정은 막힘) ③ guard·stop-hook 테스트가 `PMX_AUTO_RUN`·`PMX_AUTO_ROLE`·`PMX_AUTO_RUNNER`를 물려받아 자율 작업 세션 안의 `scripts/verify`에서 11개가 실패함(지우고 돌리면 통과) — 테스트가 그 변수를 지우게(T-011에서 stop-hook·auto-guard 테스트를 고침, ③은 끝남) -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: one base rule for status and verify, guard remote-tracking refs
 - [ ] T-028 [scripts] `/pmx-auto` hook(`scripts/lib/auto/hook.mjs`)·시작 화면·자율 작업 보고서(`scripts/lib/auto/report.mjs`)의 사람에게 보이는 글이 한국어로만 나옴: T-015(status-language)처럼 `docsLanguage`(en·zh)에 맞춰 낱말을 고른다 -> files: scripts/lib/auto/hook.mjs, scripts/lib/auto/report.mjs -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: /pmx-auto text in the docs language
 
@@ -36,6 +35,7 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-024 [refactor] 보호 경로 표 하나로 합치기(코드 검토 대안, T-009): guard의 보호 목록과 protected-ask의 NEVER_ASK·CORE(⚠)·realish를 항목마다 {ask, core} 속성을 가진 표 하나로 모으고, CODEOWNERS 일치 검사가 ⚠ 누락도 잡게 한다 -> depends: T-009 -> feature: protected-approve -> verify: npm run test:scripts -> skill: pmx-run -> commit: refactor: one protected-path table for guard and prompt
 
 ## Completed
 
