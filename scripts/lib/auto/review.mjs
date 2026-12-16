@@ -56,6 +56,8 @@ export function finalSeats(range) {
 // public report never shows an unlabeled security finding), else the seat's lead.
 export function findingPerspective(f, seat) {
   const list = seat.perspectives ?? [seat.perspective];
+  // The reviewer's own security label stays: it keeps the finding's text out of a public report.
+  if (f.perspective === "security") return "security";
   if (list.includes(f.perspective)) return f.perspective;
   return list.includes("security") ? "security" : seat.lead ?? seat.perspective;
 }

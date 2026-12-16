@@ -36,10 +36,13 @@ export function pickStage(root, slug) {
 function rangeOf(root, slug, flag, config) {
   if (flag !== undefined) return { range: parseRange(flag), from: "--reviewers" };
   const file = slug && path.join(featureDir(root, slug), "progress.md");
-  const lines = file && existsSync(file) ? [...readFileSync(file, "utf8").matchAll(/^- \S+ reviewers: (\S+)/gm)] : [];
+  const lines = file && existsSync(file) ? [...readFileSync(file, "utf8").matchAll(/^- \S+ reviewers: (.*)$/gm)] : [];
   if (lines.length) {
     try {
-      return { range: parseRange(lines.at(-1)[1]), from: "progress.md" };
+      // "<range>" or "<range> (by <who>)": anything else ("2 - 4") is an error, never its first number.
+      const value = lines.at(-1)[1].match(/^(\S+)(?:\s+\(by [^)]*\))?\s*$/)?.[1];
+      if (value === undefined) throw new Error(`malformed "${lines.at(-1)[1].trim()}" (write "- <date> reviewers: N or N-M (by <who>)")`);
+      return { range: parseRange(value), from: "progress.md" };
     } catch (e) {
       throw new Error(`product/features/${slug}/progress.md reviewers line: ${e.message}`);
     }
@@ -47,16 +50,25 @@ function rangeOf(root, slug, flag, config) {
   return { range: configRange(config), from: "config" };
 }
 
-// Changed files and changed lines of the whole change against the base (tracked diff plus new files).
+// Task records (plans, progress, the task list) are not code: they do not make a change bigger.
+const RECORD = /^(product\/features\/|TASKS\.md$|CHANGELOG\.md$)/;
+// Changed files and changed lines of the whole change against the base (tracked diff plus new files). Renames count as
+// their old and new paths (--no-renames), never git's "dir/{a => b}" text.
 function changeOf(root, base) {
   const changed = [];
   let lines = 0;
-  for (const row of (git(root, "diff", "--merge-base", base, "--numstat") ?? "").split("\n").filter(Boolean)) {
+  // Paths without renames (both the old and the new path, never "dir/{a => b}"); lines with renames, so a moved
+  // file counts only its edits.
+  for (const f of (git(root, "diff", "--merge-base", base, "--name-only", "--no-renames") ?? "").split("\n").filter(Boolean)) {
+    if (!RECORD.test(f)) changed.push(f);
+  }
+  for (const row of (git(root, "diff", "--merge-base", base, "--numstat", "-z") ?? "").split("\0").filter(Boolean)) {
     const [a, d, f] = row.split("\t");
-    changed.push(f);
+    if (f === undefined || (f && RECORD.test(f))) continue; // a rename row's paths follow in the next fields
     lines += (Number(a) || 0) + (Number(d) || 0);
   }
   for (const f of (git(root, "ls-files", "--others", "--exclude-standard") ?? "").split("\n").filter(Boolean)) {
+    if (RECORD.test(f)) continue;
     changed.push(f);
     if (!neverSent(f)) {
       try {
@@ -113,7 +125,7 @@ function claudeBrief(seat, stage, slug, base, config) {
   ].join("\n");
 }
 
-function record({ stage, slug, count, size, range, from, lineup, unused, opinions }) {
+function record({ stage, slug, count, size, range, from, lineup, unused, broken = [], opinions }) {
   const now = new Date();
   const pad = (n) => String(n).padStart(2, "0");
   const when = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
@@ -129,6 +141,7 @@ function record({ stage, slug, count, size, range, from, lineup, unused, opinion
     ...lineup.map((s) => `| ${s.id} | ${s.perspectives.join(", ")} | ${s.persona} | ${s.kind === "external" ? `${s.reviewer.name ?? s.reviewer.provider} (${s.reviewer.model ?? s.reviewer.provider})` : "Claude sub-agent"} | ${s.note ?? ""} |`),
     "",
   ];
+  for (const r of broken) lines.push(`${r.name ?? r.provider}: not used, bad config (${reviewerProblems(r).join("; ")})`, "");
   if (unused.length) lines.push(`Not used (more models than seats): ${unused.map((r) => r.name ?? r.provider).join(", ")}`, "");
   lines.push("### Opinions", "");
   if (!opinions.length) lines.push("No outside model answered here; the Claude sub-agents report to the leader.", "");
@@ -163,8 +176,10 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
   const config = readConfig(root);
   if (stage === undefined || slug === undefined) {
     const tasks = inProgress(readTasks(root)).filter((t) => t.feature);
-    if (tasks.length === 1) slug ??= tasks[0].feature;
-    else if (stage === undefined || stage === "plan") return { code: 2, out: "", err: `scripts/review: ${tasks.length} In Progress tasks with a feature; say what to review: scripts/review plan|code <slug>` };
+    if (slug !== undefined) {
+      // named: nothing to pick
+    } else if (tasks.length === 1) slug = tasks[0].feature;
+    else if (tasks.length > 1 || stage === undefined || stage === "plan") return { code: 2, out: "", err: `scripts/review: ${tasks.length} In Progress tasks with a feature; say what to review: scripts/review plan|code <slug>` };
   }
   if (slug !== undefined && !/^[a-z0-9-]+$/.test(slug)) return { code: 2, out: "", err: `scripts/review: bad slug "${slug}"` };
   stage ??= pickStage(root, slug);
@@ -192,6 +207,7 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
     return { code: 2, out: "", err: `scripts/review: ${e.message}` };
   }
   const models = enabled(config) && Array.isArray(config.crossReview.reviewers) ? config.crossReview.reviewers.filter((r) => !reviewerProblems(r).length) : [];
+  const broken = enabled(config) && Array.isArray(config.crossReview.reviewers) ? config.crossReview.reviewers.filter((r) => reviewerProblems(r).length) : [];
   const lineup = seats({ stage, count, screen, external: models });
   const used = lineup.filter((s) => s.kind === "external").length;
   const unused = models.slice(used);
@@ -224,7 +240,7 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
       opinions.sort((a, b) => lineup.findIndex((s) => s.id === a.seat) - lineup.findIndex((s) => s.id === b.seat));
     }
   }
-  const text = record({ stage, slug, count, size, range, from, lineup, unused, opinions });
+  const text = record({ stage, slug, count, size, range, from, lineup, unused, broken, opinions });
   const claude = lineup.filter((s) => s.kind === "claude");
   const briefs = claude.length ? ["### Claude sub-agent briefs", "", `Start each as its own sub-agent (Agent tool) at the same time, with a fresh context:`, "", ...claude.map((s) => claudeBrief(s, stage, slug, base, config))].join("\n") : "";
   let saved = "";

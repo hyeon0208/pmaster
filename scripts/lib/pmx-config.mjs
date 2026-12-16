@@ -138,7 +138,7 @@ export function setAutoMerge(root, on) {
 }
 
 export const AUTO_INTRO = [
-  "자율 작업(/pmx-auto): 자기 전에 범위를 정해 시작하면, AI가 작업을 하나씩 만들고 검토자 3~5명의 검토를 거쳐 main에 머지합니다.",
+  "자율 작업(/pmx-auto): 자기 전에 범위를 정해 시작하면, AI가 작업을 하나씩 만들고 승인된 범위의 검토자 검토를 거쳐 main에 머지합니다.",
   "머지까지만 하고 배포는 하지 않습니다. 켜 두어도 매번 사람이 /pmx-auto를 치고 [시작]을 골라야 돕니다.",
   "자율 작업의 Claude 세션은 자동 모드(--permission-mode auto)로 돌아 밤에 묻지 않습니다. main은 guard와 GitHub 규칙(PR 필수, 필수 CI)이 지킵니다.",
 ];

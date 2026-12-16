@@ -65,7 +65,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   for (const t of skipped) problems.push([`✗ ${t.id} ${t.title}: 건너뜀`, [`무슨 일     ${t.heldReason ?? "앞 작업이 보류됨"}`]]);
   for (const { t, u } of unverified) problems.push([`! 확인 못 함: ${t.id} ${t.title}`, [u]]);
   if (!publicRepo) for (const x of final?.secret ?? []) problems.push(["✗ 최종 점검 보안 문제 (내 컴퓨터에만)", [x]]);
-  if (!problems.length) L.push(`문제 없음. 확인한 것: 작업마다 고정 검사기(verify, audit-run), CI, 검토자 ${run.tasks.length ? "3명 이상" : ""}${final ? ", 최종 점검" : ""}.`, "");
+  if (!problems.length) L.push(`문제 없음. 확인한 것: 작업마다 고정 검사기(verify, audit-run), CI, 승인된 범위의 검토자${final ? ", 최종 점검" : ""}.`, "");
   for (const [h, rows] of problems) L.push(`### ${h}`, ...rows.map((r) => `- ${r}`), "");
   const minors = merged.flatMap((t) => (t.findings ?? []).filter((f) => f.severity !== "critical" && !f.fixedIn).map((f) => ({ t, f })));
   if (minors.length) {
