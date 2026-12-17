@@ -845,22 +845,73 @@ export function checkBash(command, ctx, depth = 0) {
 const PATH_FIELDS = ["file_path", "notebook_path", "relative_path", "path"];
 const WRITE_TOOL = /write|edit|replace|insert|create|delete|rename|move|patch|remove/i;
 
-// pmx-update (T-018): a command that runs pmx-update, its launcher (update/run.mjs) or a release's engine
-// (install/update.mjs) with --yes. `hit`: a segment or substitution whose words name an entry and --yes, also inside a
-// quoted word (`bash -c "…"`). `plain`: the whole command is one segment whose first word is the entry (or the word
-// after node, bash, sh or zsh), with no wrapper (time, sudo, timeout, nice …), braces, keywords, substitutions or
-// redirects. Only a plain call is put to the prompt; any other hit is blocked. Heredoc bodies are data. `words`: the
-// plain call's words, as the shell passes them (quotes removed).
+// pmx-update (T-018): does the command run pmx-update, its launcher (update/run.mjs) or a release's engine
+// (install/update.mjs) with --yes? Only the command word counts (after VAR=, wrappers such as time, sudo, timeout,
+// nice, env, and after node, bash, sh or zsh), so a grep pattern or a commit message that names the script is not a
+// call. A glob that could expand to an entry (`pmx-upd?te`, `lib/upd*/run.mjs`) and a command word the shell expands
+// (`$P`, a substitution) count as an entry; `$…`, a substitution or a glob in an argument counts as a possible --yes.
+// The string of `bash -c`, `sh -c`, `eval` and `node -e` is read as well, and so are `$(…)` substitutions.
+// `plain`: the whole command is one segment whose command word is literally the entry (at the start, or after the
+// interpreter): only that call is put to the prompt; every other hit is blocked. `words`: its words, quotes removed.
+const UPDATE_ENTRIES = [["pmx-update"], ["update", "run.mjs"], ["install", "update.mjs"]];
 const UPDATE_ENTRY = /(^|\/)(pmx-update|install\/update\.mjs|update\/run\.mjs)$/;
-const UPDATE_MENTION = /pmx-update|install\/update\.mjs|update\/run\.mjs/;
-const YES_WORD = /(^|\s)--yes(\s|=|$)/;
+// The name as a whole path part: `pmx-update.test.mjs` or `pmx-update-v1.2.0` is another file.
+const UPDATE_MENTION = /(^|[/\s'"=(])pmx-update(?=$|[\s'";)&|])|install\/update\.mjs|update\/run\.mjs/;
+const RUN_WRAPPERS = new Set([...WRAPPERS, "timeout", "gtimeout", "caffeinate", "stdbuf", "xargs", "chronic", "unbuffer"]);
+const INTERPRETERS = new Set(["node", "bash", "sh", "zsh", "dash", "ksh"]);
+const GLOB = /[*?[]/;
+const EXPANDS = /[$`]/;
+// Runs of * are one * (a long run would make the regular expression backtrack for seconds on every Bash call).
+const globRe = (part) => new RegExp(`^${part.slice(0, 200).replace(/\*+/g, "*").replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`);
+// A word that is, or may expand to, an entry. `$X/scripts/verify` is not one: its last part is a literal other name.
+function entryLike(word) {
+  if (UPDATE_ENTRY.test(word)) return true;
+  const parts = word.split("/");
+  if (EXPANDS.test(parts.at(-1))) return true;
+  if (!GLOB.test(word)) return false;
+  return UPDATE_ENTRIES.some((e) => e.length <= parts.length && e.every((seg, k) => {
+    const part = parts[parts.length - e.length + k];
+    try { return GLOB.test(part) ? globRe(part).test(seg) : part === seg; } catch { return true; }
+  }));
+}
+// Commands that only read or print their arguments: a word naming the script there is text, not a call.
+const TEXT_ONLY = new Set(["grep", "egrep", "fgrep", "rg", "ag", "git", "echo", "printf", "cat", "less", "more", "head", "tail", "ls", "wc", "diff", "jq"]);
+// Commands that run what they read from a pipe: with one of them in the command, naming the script anywhere is a call.
+const RUNS_INPUT = new Set([...INTERPRETERS, "xargs", "eval", "source", ".", "parallel"]);
+const yesLike = (w) => /--yes/.test(w) || EXPANDS.test(w) || /^-[-\w]*[*?[]/.test(w);
+
 export function updateCall(command, depth = 0) {
   const segs = parse(command, { comments: true });
-  const mentions = (words) => words.some((w) => UPDATE_MENTION.test(w)) && words.some((w) => YES_WORD.test(w));
-  const hit = segs.some((s) => mentions(s.words)) || (depth < 4 && segs.subs.some((sub) => updateCall(sub, depth + 1).hit));
+  let hit = depth < 4 && segs.subs.some((sub) => updateCall(sub, depth + 1).hit);
+  const all = segs.flatMap((sg) => sg.words);
+  const named = all.some((w) => UPDATE_MENTION.test(w) || (GLOB.test(w) && entryLike(w))) && all.some(yesLike);
+  if (named && segs.length > 1 && segs.some((sg) => sg.words.some((w) => RUNS_INPUT.has(path.basename(w))))) hit = true; // echo … | sh, | xargs
+  for (const { words } of segs) {
+    let i = 0;
+    while (i < words.length) {
+      const w = words[i], base = path.basename(w);
+      if (/^\w+=/.test(w)) i++;
+      else if (RUN_WRAPPERS.has(base)) { i++; while (i < words.length && (/^-/.test(words[i]) || /^\d+[smhd]?$/.test(words[i]))) i++; }
+      else break;
+    }
+    let cmd = words[i];
+    if (cmd === undefined) continue;
+    const base = path.basename(cmd);
+    const rest = words.slice(i + 1);
+    if (base === "eval" || (INTERPRETERS.has(base) && rest.some((w) => /^-[a-z]*[ce]$/.test(w)))) {
+      // The code string: a shell string is parsed again; any other (node -e) only has to name an entry and --yes.
+      const code = rest.filter((w) => !/^-/.test(w)).join(" ");
+      if (depth < 4 && (updateCall(code, depth + 1).hit || (UPDATE_MENTION.test(code) && /--yes/.test(code)))) hit = true;
+      continue;
+    }
+    if (INTERPRETERS.has(base)) cmd = rest.find((w) => !/^-/.test(w)) ?? "";
+    if (entryLike(cmd) && (words.some(yesLike) || (segs.length > 1 && all.some(yesLike)))) hit = true;
+    // Another program that runs it (find -exec, env -S, a task runner): the script named with --yes in its arguments.
+    else if (!TEXT_ONLY.has(path.basename(cmd)) && rest.some((w) => UPDATE_MENTION.test(w) || (GLOB.test(w) && entryLike(w))) && rest.some(yesLike)) hit = true;
+  }
   const only = segs.length === 1 && !segs.subs.length && !segs[0].redirs.length ? segs[0].words : null;
-  const at = only && ["node", "bash", "sh", "zsh"].includes(path.basename(only[0] ?? "")) ? 1 : 0;
-  const plain = Boolean(only) && UPDATE_ENTRY.test(only[at] ?? "");
+  const at = only && INTERPRETERS.has(path.basename(only[0] ?? "")) ? 1 : 0;
+  const plain = Boolean(only) && UPDATE_ENTRY.test(only[at] ?? "") && !GLOB.test(only[at]);
   return { hit, plain, words: plain ? only : [] };
 }
 

@@ -289,6 +289,10 @@ export function plan(o) {
   const toCommit = spawnSync("git", ["rev-parse", "HEAD"], { cwd: src, encoding: "utf8" }).stdout.trim();
   const from = record?.version ?? null;
   if (record && (record.commit === toCommit || (parseVersion(from) && !newer(to, from)))) return { upToDate: true, from, to };
+  // The update branch starts from the merge target, so it carries no other work and its merge is the update alone.
+  const target = cfg0.git || !oldKeysIn(cfg0).length ? gitConfig(cfg0).mergeInto : fromOldKeys(cfg0).mergeInto;
+  const current = spawnSync("git", ["branch", "--show-current"], { cwd: project, encoding: "utf8" }).stdout.trim();
+  if (current !== target) refuse(`the update starts from ${target} (git.mergeInto), but this checkout is on ${current || "a detached HEAD"}; switch to ${target} first, so the update branch carries no other work`);
 
   const next = managed(a, project, src, record);
   const nextFiles = next.files;
@@ -314,7 +318,8 @@ export function plan(o) {
   // The docs guard of this release needs docs/INDEX.md next to docs/topics/README.md. It is the project's generated
   // file, so it is only added when missing (built from the project's own topics and decisions), never replaced.
   const guide = next.files.has("docs/topics/README.md") || existsSync(path.join(project, "docs/topics/README.md"));
-  if (guide && !existsSync(path.join(project, "docs/INDEX.md"))) {
+  // Not where adopt left the project's own docs unchecked (ownDocs): adding the index would opt it in unasked.
+  if (guide && !next.install?.ownDocs && !existsSync(path.join(project, "docs/INDEX.md"))) {
     actions.push({ rel: "docs/INDEX.md", kind: "add", newData: Buffer.from(indexText(project, a.docsLanguage)), mode: 0o644, newHash: null, curHash: null });
   }
   for (const x of actions) x.abs = path.join(project, x.rel);
@@ -405,72 +410,81 @@ export function previewText(p, o) {
 
 const gitIn = (cwd) => (...args) => spawnSync("git", args, { cwd, encoding: "utf8" });
 
+// The update is built in a worktree of its own, on a new branch cut from the merge target: the person's checkout (and
+// the Claude Code session running in it, with its hooks and guard) stays on the old, trusted release until a person
+// merges the branch, and no unrelated work on another branch rides along with it.
+export const worktreeFor = (project, to) => `${project}-pmx-update-${to}`;
+
 export function apply(p, o) {
   if (o.yes !== p.digest) refuse(`--yes ${o.yes}: the digest does not match this plan (${p.digest}); something changed since the preview. Run the preview again.`);
   if (!p.record && !o.base) refuse(`no record: confirm the release this project was connected from with --base <tag> (nearest: ${p.guess?.tag ?? "unknown"})`);
   if (p.weaker.length && !o.acceptWeaker) refuse("this update weakens safety checks (see WEAKER in the preview); a person confirms it with --accept-weaker as well");
   const g = gitIn(p.project);
-  if (g("status", "--porcelain", "--untracked-files=no").stdout.trim()) refuse("tracked files have uncommitted changes; commit or stash them first, so the update can be undone by deleting its branch");
-  const prev = g("branch", "--show-current").stdout.trim();
-  if (!prev) refuse("HEAD is detached; switch to a branch first");
+  if (g("status", "--porcelain", "--untracked-files=no").stdout.trim()) refuse("tracked files have uncommitted changes; commit or stash them first, so the plan matches the branch the update starts from");
   const branch = branchFor(p.to);
   if (g("rev-parse", "--verify", "--quiet", `refs/heads/${branch}`).status === 0) refuse(`branch ${branch} already exists; delete it or finish it first`);
-  if (g("switch", "-q", "-c", branch).status !== 0) refuse(`could not create branch ${branch}`);
+  const wt = worktreeFor(p.project, p.to);
+  if (existsSync(wt)) refuse(`${wt} already exists; remove it first (git worktree remove ${wt})`);
+  const add0 = g("worktree", "add", "-q", "-b", branch, wt, "HEAD");
+  if (add0.status !== 0) refuse(`could not make the worktree ${wt}: ${add0.stderr.trim()}`);
+  const undo = `git worktree remove --force ${wt} && git branch -D ${branch}`;
 
   const touched = [];
+  const at = (rel) => path.join(wt, rel);
   for (const x of p.actions) {
     if (x.block) {
       if (x.kind === "replace" || (x.kind === "choose" && x.choice === "new")) {
-        writeFileSync(x.abs, x.cur.replace(x.curBlock, () => x.newBlock)); // a function: `$&` in the block stays as it is
+        writeFileSync(at(x.rel), x.cur.replace(x.curBlock, () => x.newBlock)); // a function: `$&` in the block stays as it is
         touched.push(x.rel);
       }
       continue;
     }
     const data = finalData(x);
     if (data === undefined) continue;
-    if (data === null) rmSync(x.abs, { force: true });
+    if (data === null) rmSync(at(x.rel), { force: true });
     else {
-      mkdirSync(path.dirname(x.abs), { recursive: true });
-      writeFileSync(x.abs, data);
-      chmodSync(x.abs, x.mode ?? (existsSync(x.abs) ? statSync(x.abs).mode & 0o777 : 0o644));
+      mkdirSync(path.dirname(at(x.rel)), { recursive: true });
+      writeFileSync(at(x.rel), data);
+      chmodSync(at(x.rel), x.mode ?? (existsSync(x.abs) ? statSync(x.abs).mode & 0o777 : 0o644));
     }
     touched.push(x.rel);
   }
-  if (p.config.text) { writeFileSync(path.join(p.project, "workflow.config.json"), p.config.text); touched.push("workflow.config.json"); }
-  mkdirSync(path.join(p.project, ".pmaster"), { recursive: true });
-  writeFileSync(path.join(p.project, RECORD), p.recordData);
+  if (p.config.text) { writeFileSync(at("workflow.config.json"), p.config.text); touched.push("workflow.config.json"); }
+  mkdirSync(at(".pmaster"), { recursive: true });
+  writeFileSync(at(RECORD), p.recordData);
   // -f: pmaster's own files are meant to be tracked even where an older ignore rule (a new skill folder) would hide them.
-  const add = g("add", "-A", "-f", "--", ...touched, RECORD);
-  if (add.status !== 0) refuse(`git add failed after writing on ${branch}: ${add.stderr.trim()}. Undo: git reset --hard && git switch ${prev} && git branch -D ${branch}`, true);
-  return { branch, prev, touched };
+  const add = gitIn(wt)("add", "-A", "-f", "--", ...touched, RECORD);
+  if (add.status !== 0) refuse(`git add failed after writing in ${wt}: ${add.stderr.trim()}. Undo: ${undo}`, true);
+  return { branch, wt, undo, touched };
 }
 
-function verifyAndFinish(p, { branch, prev }) {
-  const g = gitIn(p.project);
-  const undo = `git reset --hard && git switch ${prev} && git branch -D ${branch}`;
-  console.log(`Written on ${branch} and staged. Running scripts/verify …`);
-  const v = spawnSync(path.join(p.project, "scripts", "verify"), [], { cwd: p.project, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+function verifyAndFinish(p, { branch, wt, undo }) {
+  const g = gitIn(wt);
+  console.log(`Written in ${wt} (branch ${branch}) and staged; your checkout is unchanged. Running scripts/verify there …`);
+  // The checks of a fresh worktree need node_modules: the release's worktree-deps copies them from this checkout.
+  if (existsSync(path.join(wt, "scripts", "worktree-deps"))) spawnSync(path.join(wt, "scripts", "worktree-deps"), [wt], { cwd: wt, encoding: "utf8" });
+  const v = spawnSync(path.join(wt, "scripts", "verify"), [], { cwd: wt, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const text = `${v.stdout ?? ""}${v.stderr ?? ""}`.trimEnd().split("\n");
   console.log(text.slice(-40).join("\n"));
   if (v.status === 2) {
-    console.log(`\nINCONCLUSIVE: scripts/verify could not decide (a tool is missing or broken; scripts/doctor says which). Do not merge until it says VERIFIED.\nThe update stays staged on ${branch}, not committed. Undo: ${undo}`);
+    console.log(`\nINCONCLUSIVE: scripts/verify could not decide (a tool is missing or broken; scripts/doctor says which). Do not merge until it says VERIFIED.\nThe update stays staged in ${wt}, not committed. Undo: ${undo}`);
     return 1;
   }
   if (v.status !== 0) {
-    console.log(`\nNOT VERIFIED: do not merge this update. The reason is in scripts/verify's output above.\nThe update stays staged on ${branch}, not committed. Fix it there, or undo: ${undo}`);
+    console.log(`\nNOT VERIFIED: do not merge this update. The reason is in scripts/verify's output above.\nThe update stays staged in ${wt}, not committed. Fix it there, or undo: ${undo}`);
     return 1;
   }
   const gc = gitConfig(p.config.text ? JSON.parse(p.config.text) : p.cfg); // the settings as the update leaves them
   const msg = `chore: pmx-update ${p.from ?? p.base} -> ${p.to}`;
-  const out = ["", `VERIFIED: the update to ${p.to} passed scripts/verify on ${branch}.`];
+  const out = ["", `VERIFIED: the update to ${p.to} passed scripts/verify in ${wt} (branch ${branch}).`];
   if (gc.autoCommit) {
     const c = g("commit", "-q", "-m", msg);
-    if (c.status !== 0) { console.log(`${out.join("\n")}\ngit commit failed: ${c.stderr.trim()}\nCommit it yourself: git commit -m "${msg}"`); return 1; }
+    if (c.status !== 0) { console.log(`${out.join("\n")}\ngit commit failed: ${c.stderr.trim()}\nCommit it yourself in ${wt}: git commit -m "${msg}"`); return 1; }
     out.push(`Committed: ${msg}`);
-  } else out.push(`A person commits it: git commit -m "${msg}"`);
-  if (gc.needPR) out.push(`Then: git push -u origin ${branch} && gh pr create --base ${gc.mergeInto} --fill`);
-  else out.push(`Then a person merges it: git switch ${gc.mergeInto} && git merge --ff-only ${branch}`);
-  out.push(`Undo: ${undo}`);
+  } else out.push(`A person commits it: cd ${wt} && git commit -m "${msg}"`);
+  if (gc.needPR) out.push(`Then: git push -u origin ${branch} && gh pr create --base ${gc.mergeInto} --head ${branch} --fill`);
+  else out.push(`Then a person merges it in this checkout: git merge --ff-only ${branch}`);
+  out.push(`Your session keeps the old hooks until the merge. Undo: ${undo}`);
   console.log(out.join("\n"));
   return 0;
 }

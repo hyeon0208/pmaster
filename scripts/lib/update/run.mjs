@@ -69,9 +69,11 @@ export function main(argv = process.argv.slice(2)) {
     if (co.status !== 0) fail(`could not check out ${to}: ${co.stderr.trim()}`, 1);
     const engine = path.join(src, "scripts", "lib", "install", "update.mjs");
     if (!existsSync(engine)) fail(`${to} has no pmx-update engine (scripts/lib/install/update.mjs); pick a newer release.`, 1);
-    console.log(`pmx-update: source ${source}${source === OFFICIAL_SOURCE ? "" : " (not the official pmaster repository)"}`);
+    // Shown without any user name or token in the URL (pass credentials through git's credential helper instead).
+    const shown = recordedSource(source) ?? source;
+    console.log(`pmx-update: source ${shown}${shown === OFFICIAL_SOURCE ? "" : " (not the official pmaster repository)"}`);
     // The command the preview's Apply line repeats: this wrapper, and --project/--source when they were given.
-    const again = [project ? path.join(import.meta.dirname, "..", "..", "pmx-update") : "scripts/pmx-update", ...(project ? ["--project", root] : []), ...(given ? ["--source", given] : [])];
+    const again = [project ? path.join(import.meta.dirname, "..", "..", "pmx-update") : "scripts/pmx-update", ...(project ? ["--project", root] : []), ...(given ? ["--source", recordedSource(given) ?? given] : [])];
     const r = spawnSync(process.execPath, [engine, "--project", root, "--src", src, "--source", source, "--to", to, "--again", JSON.stringify(again), ...pass], { stdio: "inherit" });
     return r.status ?? 1;
   } finally {

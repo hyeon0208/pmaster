@@ -26,10 +26,10 @@ flowchart TD
   U -->|아니오| PL["계획: 파일마다 같음·바꿈·추가·지움·고를 것, 블록, 설정 합치기, 약해지는 변경, 지문"]
   PL --> PV[미리보기 출력]
   PV -->|--yes 없음| END[끝]
-  PV -->|"--yes 지문 (guard가 허락 창으로)"| CK{지문 같음, 기록 없으면 --base, WEAKER면 --accept-weaker, 깨끗한 작업 트리}
+  PV -->|"--yes 지문 (guard가 허락 창으로)"| CK{지문 같음, 기록 없으면 --base, WEAKER면 --accept-weaker, 깨끗한 작업 트리, git.mergeInto 브랜치에 있음}
   CK -->|아니오| X
-  CK -->|예| B["새 브랜치 chore/pmx-update-버전, 쓰기, 기록, git add -f"]
-  B --> V[scripts/verify]
+  CK -->|예| B["옆 worktree에 새 브랜치 chore/pmx-update-버전(지금 HEAD = mergeInto에서), 쓰기, 기록, git add -f. 사람의 checkout은 그대로"]
+  B --> V["그 worktree에서 worktree-deps, scripts/verify"]
   V -->|VERIFIED| CM["autoCommit이면 커밋, push·PR·머지 명령 안내"]
   V -->|실패| NM["합치지 말 것, 이유, 되돌리기 명령 (exit 1)"]
 ```
@@ -51,10 +51,11 @@ flowchart TD
 
 - 약해지는 변경(`--accept-weaker`가 더 필요): 보호 파일 삭제, `.claude/settings.json`의 hook(이벤트·matcher·명령 묶음) 빠짐 — matcher를 좁히거나 다른 이벤트로 옮겨도, `.github/CODEOWNERS` 줄 빠짐, 프로젝트에 루트·docs/ CODEOWNERS가 있는데 `.github/CODEOWNERS`를 더하기(GitHub가 그것을 먼저 읽음), 프로젝트가 고친 검사 장치(⚠) 파일을 새 버전으로 바꾸기. 미리보기 맨 위.
 - 알림만: 바뀌는 검사 장치(⚠) 파일 수, 공식 저장소가 아닌 원본.
-- guard(`guard.mjs` `updateCall`, `protected-ask.mjs` `updateApply`): AI의 Bash 명령 조각(따옴표 안 글, `$(…)` 포함, heredoc 본문 제외)이 `pmx-update`·`update/run.mjs`·`install/update.mjs`와 `--yes`를 함께 담으면 적용 호출로 본다. 명령 전체가 그 한 줄이고 첫 낱말이 그 파일(또는 node·bash·sh·zsh 다음)일 때만 허락 창(ask)에 보내고, 감싼 형태(`time`·`sudo`·`timeout`·`nice`·`bash -c`·`{ }`·`if`·변수 대입), 이은 명령, 사람이 답할 수 없는 모드(default·auto 밖, 사람 없는 세션), 자율 작업 세션은 막는다. 창의 ⚠(`--accept-weaker`)는 셸이 넘기는 낱말로 본다(따옴표를 친 것도).
+- guard(`guard.mjs` `updateCall`, `protected-ask.mjs` `updateApply`): 명령어 자리(VAR=, time·sudo·timeout·nice·env·xargs 같은 감싸는 명령, node·bash·sh·zsh 다음)의 낱말이 `pmx-update`·`update/run.mjs`·`install/update.mjs`이거나 그것으로 펼쳐질 수 있는 glob(`pmx-upd?te`, `lib/upd*/run.mjs`)·`$`·치환이고, `--yes`(또는 `$`·치환·glob 낱말)가 있으면 적용 호출로 본다. `bash -c`·`sh -c`·`eval`·`node -e`의 글, `$(…)`, 파이프로 셸·xargs에 넘기는 것, 그 이름을 인자로 받아 실행하는 다른 프로그램(`find -exec` 등)도 본다. grep·rg·git·echo 같은 글만 다루는 명령의 인자(검색어, 커밋 메시지)와 heredoc 본문은 호출이 아니다. 명령 전체가 그 한 줄이고 명령어가 글자 그대로 그 파일일 때만 허락 창(ask)에 보내고, 다른 적중, 사람이 답할 수 없는 모드(default·auto 밖, 사람 없는 세션), 자율 작업 세션은 막는다. 창의 ⚠(`--accept-weaker`)는 셸이 넘기는 낱말로 본다(따옴표를 친 것도).
 - 원본: 기록은 커밋된 파일이라 누구나 고칠 수 있다. 기록의 원본이 공식 저장소가 아니면 명령줄 `--source`로 직접 적어야 받고, 세션 시작 알림은 공식 저장소에만 묻는다.
 - 예전 답변 파일(`branchStrategy` 등, git 모드 전)은 프로젝트의 `git` 블록, 없으면 예전 키와 같은 동작의 git 모드로 읽는다(파일은 그대로).
-- 새 버전의 docs guard가 쓰는 `docs/INDEX.md`가 없으면 프로젝트의 topics·adr로 만들어 더한다(있으면 손대지 않음).
+- 새 버전의 docs guard가 쓰는 `docs/INDEX.md`가 없으면 프로젝트의 topics·adr로 만들어 더한다(있으면 손대지 않음). adopt가 프로젝트 자체 문서를 검사 밖에 둔 곳(`ownDocs`)에는 더하지 않는다.
+- 반영 위치: 미리보기·반영은 `git.mergeInto` 브랜치에서만 한다(다른 브랜치면 거절 — 그 브랜치의 합치지 않은 일이 업데이트 브랜치에 섞이지 않게). 반영은 프로젝트 옆 worktree(`<프로젝트>-pmx-update-<버전>`)의 새 브랜치에 쓰고 그곳에서 verify를 돌린다. 사람의 checkout과 그 안에서 도는 Claude Code 세션의 hook·guard는 사람이 합칠 때까지 옛 버전 그대로다. 되돌리기는 `git worktree remove --force <worktree> && git branch -D <브랜치>`.
 - 기록 없는 프로젝트: 태그마다 scripts/·.githooks/·.claude/skills/의 추적 파일이 같은 수를 세어 가장 많은 태그(같으면 새 것)를 보이고, 절반 미만이면 모름. `--base <태그>`를 줘야 반영. 기록이 없으면 프로젝트에 없는 파일은 지운 것이 아니라 추가로 본다. 새 버전 코드로 옛 트리를 계획할 수 없으면(옛 AGENTS.md·ci.yml) 옛 파일을 바이트 그대로 기준으로 쓰고 블록은 기준 없음(고를 것)으로 둔다. 실제 v1.0.0으로 만든 init·adopt 프로젝트에서 반영과 verify VERIFIED를 확인했다(2026-12-17).
 
 ## 세션 시작 알림
@@ -64,7 +65,8 @@ flowchart TD
 ## 알려진 한계
 
 - 반영 허락 창이 실제 Claude Code에서 뜨는지, 승인된 Bash 허용 규칙이 hook의 ask를 건너뛰는지는 확인하지 못했다(T-023과 같은 사람 확인).
-- guard는 명령 글을 보는 첫 겹이다. `node -e` 등으로 엔진을 부르면 지나간다(기존 한계와 같음). 반영은 새 브랜치에만 되고 합치기는 사람·CI가 한다.
+- guard는 명령 글을 보는 첫 겹이다. 스크립트 파일이나 일부 셸 확장 기교(`$'…'`, 변수에 넣은 이름 등)로 엔진을 부르면 지나갈 수 있다(기존 guard와 같은 한계). 반영은 옆 worktree의 새 브랜치에만 되고 사람의 checkout·세션은 바뀌지 않으며 합치기는 사람·CI가 한다. 엔진 안의 사람 확인은 T-035.
+- 테스트 릴리스는 scripts/verify를 짧은 대역 스크립트로 바꾼다. 업데이트 뒤 실제 verify를 돌리는 느린 테스트(또는 CI 작업)는 T-035.
 - 약해지는 변경은 바이트로 알 수 있는 것만 잡는다. 검사 코드 안의 완화는 ⚠ 파일 목록으로만 알린다. 릴리스가 스스로 약화를 적는 방식, CI 단계 비교, 서명된 태그는 아직 없다.
 - 기록 없는 adopt 프로젝트는 adopt가 넘긴 파일(`skipped`)을 모른다. 루트·docs/ CODEOWNERS는 따로 보고, 나머지는 고를 것(기본 keep)으로 보인다.
 - 기록 없는 프로젝트의 기준 내용은 새 버전 코드로 옛 트리를 계획한 것이라, 옛 버전이 실제로 넣은 것과 다를 수 있다(그래서 사람이 `--base`로 확인).
