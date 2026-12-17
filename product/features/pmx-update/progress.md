@@ -35,3 +35,4 @@ T-018: 연결된 프로젝트가 pmaster 새 릴리스(태그)를 가져온다.
 - 2026-12-17 decision: 고를 파일은 `--diff <경로>`로 두 쪽을 보여 줌, Apply 줄은 받은 `--project`·`--source`를 그대로 되풀이, verify가 INCONCLUSIVE면 따로 알림, 블록 바꾸기는 함수 치환(`$&` 그대로) (by 자율 작업)
 - 2026-12-17 self-correct: 이 작업의 verify 실패 기록 없음(첫 verify가 VERIFIED). `scripts/mistakes due`의 묶음은 이전 작업 것(T-029가 처리)이라 그대로 둠
 - 2026-12-17 verify: 고친 뒤 `scripts/verify` → VERIFIED (4 checks, 99 items, 10 red, tests 613 -> 624, 증거 .pmaster/evidence/_run/20261217-012947-370-dd80); 실제 v1.0.0 init·adopt 업데이트를 테스트로 고정(v1.0.0 태그가 없는 얕은 checkout에서는 건너뜀)
+- 2026-12-17 verify: 관문 형식 `scripts/verify --all --base origin/main` → VERIFIED (11 checks, 99 items, 10 red, tests 613 -> 624, 증거 .pmaster/evidence/_run/20261217-013516-133-d7f5), `scripts/audit-run` PASS (보호 경로 바뀜: guard·protected-ask·protected-paths·skills-hook·install/·update/·scripts/pmx-update·pmx-update 스킬 — 사람 검토 필요)
