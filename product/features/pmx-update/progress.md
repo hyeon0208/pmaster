@@ -51,3 +51,5 @@ T-018: 연결된 프로젝트가 pmaster 새 릴리스(태그)를 가져온다.
 - 2026-12-17 verify: VERIFIED (4 checks, 99 items, 10 red, tests 613 -> 624, 증거 .pmaster/evidence/_run/20261217-083706-952-c496)
 - 2026-12-17 review 4회차(bugs-1, 사람 세션): ① [치명] 다른 worktree를 늘 보호해 pmx-correct·judge의 scratch 복사본이 막힘 → 자율 작업이 아닐 때는 업데이트 준비 worktree(`<프로젝트>-pmx-update-<버전>`)만 보호, scratch worktree 열림 테스트 추가 ② judge의 cp 막힘 → ①로 해결 ③ 준비 worktree의 git stash·checkout·reset·worktree remove는 보호 검사 밖 → 이 checkout과 같은 빈틈, ADR 0011·주제 문서에 남은 위험으로 적음 ④ CLAUDECODE 지우기 우회(변수 이름, node -e) → 첫 겹 한계로 ADR에 적음 ⑤ 성능 13ms로 문제없음 ⑥ 테스트가 cp만 봄 → scratch 열림 테스트 추가, 나머지는 위험으로 둠
 - 2026-12-17 verify: 4회차 수정 뒤 verify: VERIFIED (root ., base origin/main, merge-base dc0a807)   ran 4 checks, 99 acceptance items, 10 red checks; tests 613 -> 624
+- 2026-12-17 judge: VERIFIED (content:07890f45f6d9)
+- 2026-12-17 self-correct: nothing due (이번 수정에서 verify 실패 기록 없음; 반복된 실수 없음)
