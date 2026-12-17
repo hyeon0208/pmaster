@@ -10,11 +10,12 @@ import { codeownersText, isProtectedRel } from "../guard.mjs";
 import { excludeHint, untrackedPaths } from "../land.mjs";
 import { backendGradleVersions } from "../gradle-versions.mjs";
 import { isTestFile } from "../verify/test-count.mjs";
+import { RECORD } from "../update/notice.mjs";
 import { normalize } from "./answers.mjs";
 import { githubPlan, printable } from "./github.mjs";
 import {
-  DOCS, PMASTER, PMASTER_ONLY, dropSections, gitModeText, fill, json, rootPackage, skillsFor, skillsTable, stripCiMarkers, trackedFiles, under,
-  workflowConfig,
+  DOCS, PMASTER, PMASTER_ONLY, dropSections, gitModeText, fill, json, recordText, rootPackage, skillsFor, skillsTable, sourceInfo, stripCiMarkers,
+  trackedFiles, under, workflowConfig,
 } from "./install.mjs";
 
 export const BRANCH = "chore/pmx-adopt";
@@ -211,8 +212,9 @@ export function differences(target, a, src = PMASTER) {
   return out;
 }
 
-// answers (normalized, adopt) -> { create, append, skip, refuse, notes, differences }. Pure apart from reading.
-export function adoptPlan(a, target, src = PMASTER) {
+// The files adopt writes for these answers (a Map, path -> { data, mode }) and its notes. `docs: false` leaves out the
+// project's own planning files (PLAN.md, TASKS.md, product/PRODUCT.md), which pmx-update never touches.
+export function adoptFiles(a, target, src = PMASTER, { appPackage, ownDocs, docs = true }) {
   const skills = skillsFor(a);
   const notes = [];
   const files = new Map();
@@ -222,12 +224,11 @@ export function adoptPlan(a, target, src = PMASTER) {
   for (const [f, mode] of trackedFiles(src)) {
     if (PMASTER_ONLY.some((re) => re.test(f))) continue;
     if (!(fixed.includes(f) || skills.some((s) => under(f, `.claude/skills/${s}`)) || under(f, ".githooks") || under(f, "scripts"))) continue;
-    if (f === NOTICES && has(target, f)) continue;
+    if (f === NOTICES && has(target, f) && docs) continue;
     files.set(f, { data: readFileSync(path.join(src, f)), mode });
   }
   files.set("package.json", text(rootPackage(read(src, "package.json"))));
   // adopt-root-package: the app's own root package.json (and lock) stay as they are; pmaster's checks need no package.
-  const appPackage = has(target, "package.json");
   if (appPackage) {
     files.delete("package.json");
     files.delete("package-lock.json");
@@ -259,27 +260,42 @@ export function adoptPlan(a, target, src = PMASTER) {
   if (appPackage && !has(target, "frontend/package.json")) ci = ci.split("\n").filter((l) => !/^\s*\(cd frontend && npm ci\)\s*$/.test(l)).join("\n");
   files.set(".github/workflows/pmaster.yml", text(ci));
 
-  const vars = {
-    name: a.name, backend: a.backend, frontend: a.frontend, design: a.design, infra: a.infra, gitMode: gitModeText(a), docsLanguage: a.docsLanguage,
-    checks: (a.checks ?? []).map((c) => `- \`${c.name}\`: \`cd ${c.cwd} && ${c.command}\` (${c.paths.map((p) => `\`${p}\``).join(", ")})`).join("\n")
-      || L(a.docsLanguage, "- 없음(기본 검사)", "- none (default checks)"),
-    localRun: ["docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"].some((f) => has(target, f))
-      ? L(a.docsLanguage, "- `docker compose up -d --build` (확인 필요: README·CLAUDE.md의 실제 절차로 고친다)", "- `docker compose up -d --build` (to confirm: replace with the real steps from README or CLAUDE.md)")
-      : L(a.docsLanguage, "- (확인 필요)", "- (to confirm)"),
-    differences: differences(target, a, src).map((d) => `- ${d}`).join("\n"),
-  };
-  files.set("PLAN.md", text(fill(read(DOCS, path.join(a.docsLanguage, "adopt-PLAN.md")), vars, {})));
-  files.set("TASKS.md", text(fill(read(DOCS, path.join(a.docsLanguage, "adopt-TASKS.md")), vars, {})));
-  files.set("product/PRODUCT.md", text(fill(read(DOCS, path.join(a.docsLanguage, "PRODUCT.md")), vars, {})));
+  if (docs) {
+    const vars = {
+      name: a.name, backend: a.backend, frontend: a.frontend, design: a.design, infra: a.infra, gitMode: gitModeText(a), docsLanguage: a.docsLanguage,
+      checks: (a.checks ?? []).map((c) => `- \`${c.name}\`: \`cd ${c.cwd} && ${c.command}\` (${c.paths.map((p) => `\`${p}\``).join(", ")})`).join("\n")
+        || L(a.docsLanguage, "- 없음(기본 검사)", "- none (default checks)"),
+      localRun: ["docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"].some((f) => has(target, f))
+        ? L(a.docsLanguage, "- `docker compose up -d --build` (확인 필요: README·CLAUDE.md의 실제 절차로 고친다)", "- `docker compose up -d --build` (to confirm: replace with the real steps from README or CLAUDE.md)")
+        : L(a.docsLanguage, "- (확인 필요)", "- (to confirm)"),
+      differences: differences(target, a, src).map((d) => `- ${d}`).join("\n"),
+    };
+    files.set("PLAN.md", text(fill(read(DOCS, path.join(a.docsLanguage, "adopt-PLAN.md")), vars, {})));
+    files.set("TASKS.md", text(fill(read(DOCS, path.join(a.docsLanguage, "adopt-TASKS.md")), vars, {})));
+    files.set("product/PRODUCT.md", text(fill(read(DOCS, path.join(a.docsLanguage, "PRODUCT.md")), vars, {})));
+    files.differences = vars.differences;
+  }
   // docs-guard: topic docs, decision records and their index, only when the project has none of its own. Its own docs
   // stay as they are and are not checked or guarded until it opts in (npm run docs:index writes the marked index).
-  const ownDocs = ["docs/topics", "docs/adr", "docs/INDEX.md"].some((d) => has(target, d)) || Boolean(indexBlocker(target));
   if (ownDocs) notes.push(`the project has its own docs/adr, docs/topics or docs/index.md: docs-guard files were not added, and its docs are not checked. To opt in, give topic docs and decision records pmaster's front matter (docs/topics/README.md in pmaster) and run ${appPackage ? "node scripts/lib/docs-index.mjs" : "npm run docs:index"}.`);
   else {
     for (const f of ["docs/topics/README.md", "docs/adr/README.md"]) files.set(f, { data: readFileSync(path.join(src, f)), mode: 0o644 });
-    files.set("docs/INDEX.md", text(indexText(null, a.docsLanguage, [])));
+    if (docs) files.set("docs/INDEX.md", text(indexText(null, a.docsLanguage, [])));
   }
+  return { files, notes };
+}
 
+// The pmaster blocks adopt puts in AGENTS.md, CLAUDE.md, .gitignore and THIRD_PARTY_NOTICES.md.
+export const adoptBlocks = (src, a, flags) => ({ "AGENTS.md": agentsBlock(src, a, flags), "CLAUDE.md": claudeBlock(src), ".gitignore": gitignoreBlock(skillsFor(a)), [NOTICES]: `${MD_BEGIN}\n${read(src, NOTICES).trim()}\n${MD_END}\n` });
+export const BLOCK_MARKS = { "AGENTS.md": [MD_BEGIN, MD_END], "CLAUDE.md": [MD_BEGIN, MD_END], [NOTICES]: [MD_BEGIN, MD_END], ".gitignore": [GI_BEGIN, GI_END] };
+
+// answers (normalized, adopt) -> { create, append, skip, refuse, notes, differences }. Pure apart from reading.
+export function adoptPlan(a, target, src = PMASTER) {
+  const skills = skillsFor(a);
+  const appPackage = has(target, "package.json");
+  const ownDocs = ["docs/topics", "docs/adr", "docs/INDEX.md"].some((d) => has(target, d)) || Boolean(indexBlocker(target));
+  const { files, notes } = adoptFiles(a, target, src, { appPackage, ownDocs });
+  const vars = { differences: files.differences };
   const create = new Map(), skip = [], refuse = [];
   // P6 ②: hooks and the chosen skills are whole folders; anything already there would run or mix in.
   const taken = [".githooks", ...skills.map((s) => `.claude/skills/${s}`)].filter((d) => has(target, d));
@@ -297,7 +313,7 @@ export function adoptPlan(a, target, src = PMASTER) {
   if (otherOwners.length && create.has(".github/CODEOWNERS")) { create.delete(".github/CODEOWNERS"); skip.push(".github/CODEOWNERS"); notes.push(`the project keeps its own ${otherOwners.join(", ")}; add the protected paths to it by hand.`); }
 
   const append = new Map();
-  const blocks = { "AGENTS.md": agentsBlock(src, a, { appPackage, ownDocs }), "CLAUDE.md": claudeBlock(src), ".gitignore": gitignoreBlock(skills), [NOTICES]: `${MD_BEGIN}\n${read(src, NOTICES).trim()}\n${MD_END}\n` };
+  const blocks = adoptBlocks(src, a, { appPackage, ownDocs });
   for (const rel of [...APPEND, ...(has(target, NOTICES) ? [NOTICES] : [])]) {
     const link = linkOnPath(target, rel);
     if (link) { refuse.push(`${link} is a symlink; adopt does not write through links (for example CLAUDE.md -> AGENTS.md). Replace it with a file first.`); continue; }
@@ -307,8 +323,10 @@ export function adoptPlan(a, target, src = PMASTER) {
     const r = appended(old, blocks[rel], prefix);
     append.set(rel, { ...r, mode: r.created ? 0o644 : null, added: r.data.split("\n").length - (old === null ? 1 : old.split("\n").length) });
   }
+  // pmx-update's record: the files and blocks written now (added with git add -f, since .pmaster/ is ignored).
+  create.set(RECORD, { data: Buffer.from(recordText(sourceInfo(src), create, Object.fromEntries([...append.keys()].map((f) => [f, blocks[f].replace(/\n$/, "")])))), mode: 0o644 });
   // An ignore rule on a path adopt writes would leave it unstaged: refuse now instead of after writing (P14).
-  const toWrite = [...create.keys(), ...append.keys()];
+  const toWrite = [...create.keys(), ...append.keys()].filter((f) => f !== RECORD);
   if (toWrite.length) {
     const ign = spawnSync("git", ["check-ignore", "--no-index", "--stdin", "-z"], { cwd: target, input: toWrite.join("\0") + "\0", encoding: "utf8" });
     for (const f of ign.stdout.split("\0").filter(Boolean)) refuse.push(`${f} is ignored by the project's ignore rules (git check-ignore -v ${f}); it could not be committed. Change the rule first.`);
@@ -346,7 +364,8 @@ export function applyAdopt(target, plan) {
     if (mode !== null) chmodSync(p, mode); // an existing file keeps its mode
     written.push(rel);
   }
-  g("add", "--", ...written);
+  g("add", "--", ...written.filter((f) => f !== RECORD));
+  if (written.includes(RECORD)) g("add", "-f", "--", RECORD);
   const staged = new Set(g("diff", "--cached", "--name-only", "-z").split("\0").filter(Boolean));
   const missing = written.filter((f) => !staged.has(f));
   const extra = [...staged].filter((f) => !written.includes(f));

@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoKey } from "./auto/state.mjs";
 import { gitConfig } from "./git-config.mjs";
-import { askOrBlock } from "./protected-ask.mjs";
+import { askOrBlock, updateApply } from "./protected-ask.mjs";
 import { PMASTER_SCRIPTS, PROTECTED_PATHS, fold, protectedRow, realish } from "./protected-paths.mjs";
 import { EVIDENCE_PROTECTED as EVIDENCE_RUN } from "./verify/evidence.mjs";
 import { envBashBlock, envToolBlock, gitleaksExtends, isEnvFile } from "./env-files.mjs";
@@ -845,10 +845,29 @@ export function checkBash(command, ctx, depth = 0) {
 const PATH_FIELDS = ["file_path", "notebook_path", "relative_path", "path"];
 const WRITE_TOOL = /write|edit|replace|insert|create|delete|rename|move|patch|remove/i;
 
+// pmx-update (T-018): does the command run scripts/pmx-update or the release engine (install/update.mjs) with --yes,
+// in any segment or substitution, and is it more than one plain command? Heredoc bodies and quoted text are data.
+export function updateCall(command, depth = 0) {
+  const segs = parse(command, { comments: true });
+  const runs = (words) => {
+    let i = 0;
+    while (i < words.length && (/^\w+=/.test(words[i]) || ["env", "exec", "command", "nohup"].includes(words[i]))) i++;
+    if (["bash", "sh", "zsh", "node"].includes(path.basename(words[i] ?? ""))) i++;
+    return /(^|\/)(pmx-update|install\/update\.mjs)$/.test(words[i] ?? "") && words.some((w) => w === "--yes" || w.startsWith("--yes="));
+  };
+  const hit = segs.some((s) => runs(s.words)) || (depth < 4 && segs.subs.some((sub) => updateCall(sub, depth + 1).hit));
+  return { hit, chained: segs.length > 1 || segs.subs.length > 0 || segs.some((s) => s.redirs.length > 0) };
+}
+
 export function decide(input, ctx) {
   const name = input.tool_name ?? "";
   const ti = input.tool_input ?? {};
-  if (name === "Bash") return checkBash(ti.command ?? "", ctx);
+  if (name === "Bash") {
+    const reason = checkBash(ti.command ?? "", ctx);
+    if (reason) return reason;
+    // pmx-update (T-018): applying an update is put to the permission prompt (protected-ask.mjs updateApply).
+    return updateApply(ti.command ?? "", updateCall(ti.command ?? ""), { mode: input.permission_mode, lang: ctx.cfg?.docsLanguage, autoRun: Boolean(process.env.PMX_AUTO_RUN) });
+  }
   // adopt-followup: the agent neither reads nor writes .env files (secrets would reach the transcript); examples stay open.
   const env = envToolBlock(name, ti, ctx, PATH_FIELDS);
   if (env) return `${name} on a .env file (${env}) is not allowed (secrets); a person edits it, the agent uses .env.example`;

@@ -41,6 +41,8 @@ scripts/pmx-init
 
 没有终端时（代理、CI），使用 `scripts/pmx-init --answers <file> --out <folder>`。该文件是包含向导键的 JSON，格式同 `scripts/test/fixtures/pmx-init/default.answers.json`；`githubOwner` 必填，`"none"` 关闭后端、前端、设计或基础设施；各键的说明见 `/pmx-start` 技能。相同的答案生成相同的项目。
 
+之后要把 pmaster 新版本带入已连接的项目，在该项目中输入 `/pmx-update`（终端：`scripts/pmx-update`，仅预览）。它列出该版本的变更：要替换、新增或删除的 pmaster 文件，项目改过的文件（除非选择新版本或合并，否则保留），加入 `workflow.config.json` 的设置，以及置顶显示的削弱安全检查的变更。应用时由 Claude Code 许可窗口询问，写入新分支 `chore/pmx-update-<version>` 后运行 `scripts/verify`。项目在 `.pmaster/installed.json` 中记录 pmaster 文件；在该记录出现之前连接的项目，从 pmaster 克隆运行 `scripts/pmx-update --project <path>` 来更新。
+
 ## 一个功能的流程
 
 ```mermaid
@@ -99,7 +101,7 @@ flowchart LR
 | 前端 | React + Vite | Next.js | Next.js 全栈 |
 | Git 模式（`scripts/pmx-init --mode`） | `fast`（功能分支 → `main`，无 PR）、`team`（功能分支 → 通过 PR 到 `dev`）、`custom` | — | — |
 | 设计步骤 | AI 编写的 HTML 页面、无 | — | Pen |
-| 项目设置 | `pmx-init`（新项目）、`pmx-adopt`（已有项目） | — | `pmx-update`（重新同步） |
+| 项目设置 | `pmx-init`（新项目）、`pmx-adopt`（已有项目） | `pmx-update`（获取 pmaster 新版本） | — |
 | 文档 | 英文、韩文、中文 | — | — |
 | 提交和推送 | 人运行 `scripts/land` 输出的命令（默认）；开启 `git.autoCommit`、`git.autoPush` 时由 AI | — | — |
 | 并行会话（`scripts/pmx-session`） | — | tmux、Herdr、cmux | 其他终端：输出要运行的命令 |

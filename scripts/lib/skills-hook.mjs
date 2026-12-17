@@ -2,7 +2,8 @@
 // SessionStart hook (skill-chain): when the set of skills changed since the last session, look for duplicates
 // (scripts/check-skills.mjs) and tell both the person (systemMessage) and the model (additionalContext).
 // The fingerprint of names and descriptions is kept in .pmaster/state/skills-hash. It also shows the active task, its
-// stage and next step (resume-and-list, status.mjs) in at most 4 lines, in the same one JSON object. Never blocks:
+// stage and next step (resume-and-list, status.mjs) in at most 4 lines, and a newer pmaster release in one line
+// (pmx-update, update/notice.mjs), in the same one JSON object. Never blocks:
 // exit 0 always.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -30,6 +31,12 @@ try {
   const { sessionSummary } = await import("./status.mjs");
   const summary = sessionSummary(root);
   if (summary) parts.push(summary);
+} catch {}
+try {
+  // pmx-update (T-018): one line when the connected project's pmaster has a newer release.
+  const { updateNotice } = await import("./update/notice.mjs");
+  const line = updateNotice(root);
+  if (line) parts.push(line);
 } catch {}
 if (parts.length) {
   const text = parts.join("\n\n");

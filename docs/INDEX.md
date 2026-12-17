@@ -9,6 +9,7 @@
 | 문서 | 언제 읽나 |
 |---|---|
 | [자율 작업 (/pmx-auto)](topics/autonomous-work.md) | Read when changing autonomous work (/pmx-auto): the runner, its merge gate, reviewers, frozen tools, hooks or report. |
+| [pmaster 새 버전 가져오기(pmx-update)](topics/pmx-update.md) | Read when changing how a connected project takes a new pmaster release (/pmx-update), its record .pmaster/installed.json, or the session-start release notice. |
 | [보호 파일 변경 허락 창](topics/protected-approval.md) | Read when changing how the agent's edit of a protected file is put to Claude Code's permission prompt, or what stays blocked. |
 | [작업 목록과 이어 하기 (/pmx-status)](topics/status-and-resume.md) | Read when changing /pmx-status, the stage computed for a task, the session-start summary or how "이어서 해줘" resumes work. |
 
@@ -24,3 +25,5 @@
 | [0006 작업 단계는 기록에서 계산한다](adr/0006-stage-from-records.md) | Read when you wonder how /pmx-status and resume compute the stage of a task, why pmx-run records a judge line, or want to change a stage rule. |
 | [0007 보호 파일 변경은 Claude Code 허락 창으로 묻고 승인 기록을 두지 않는다](adr/0007-protected-edits-asked-in-claude-code-prompt.md) | Read when you wonder why a protected file edit goes to Claude Code's permission prompt and no approval record is kept, or want to change how protected changes are approved. |
 | [0008 다른 브랜치의 진행 중 작업은 hook이 남긴 기록으로 찾는다](adr/0008-active-task-record.md) | Read when you wonder how /pmx-status and resume find a task on another branch, why the prompt hook writes a record in the git folder, or why stage-from-structured-records and model-free resume phrases were kept as they are. |
+| [0009 연결된 프로젝트는 pmaster 파일마다 지문을 남긴 기록으로 업데이트한다](adr/0009-update-record.md) | Read when you wonder why connected projects keep .pmaster/installed.json with a hash per pmaster file, why it is force-added to git, or want to change how pmx-update tells a project's own change from pmaster's. |
+| [0010 pmaster 업데이트 반영은 새 버전 코드가 하고, 사람은 허락 창에서 승인한다](adr/0010-update-apply-asked-in-prompt.md) | Read when you wonder why applying a pmaster update needs the preview's digest and Claude Code's permission prompt, why the update code comes from the new release, or want to change who may apply an update. |

@@ -41,6 +41,8 @@ scripts/pmx-init
 
 터미널이 없을 때(agent, CI)는 `scripts/pmx-init --answers <file> --out <folder>`를 쓴다. 파일은 마법사 키를 담은 JSON이며 `scripts/test/fixtures/pmx-init/default.answers.json`과 같은 모양이다. `githubOwner`는 필수이고, `"none"`이면 백엔드·프론트엔드·디자인·인프라를 끈다. 키마다의 설명은 `/pmx-start` 스킬에 있다. 같은 답이면 같은 프로젝트가 나온다.
 
+나중에 연결한 프로젝트로 pmaster 새 릴리스를 가져오려면 그 프로젝트에서 `/pmx-update`를 친다(터미널은 `scripts/pmx-update`, 미리보기). 릴리스가 바꾸는 것을 보여 준다: 바꾸거나 더하거나 지우는 pmaster 파일, 프로젝트가 고친 파일(새 것이나 합치기를 고르지 않으면 그대로), `workflow.config.json`에 더하는 설정, 그리고 맨 위에 안전장치를 약하게 하는 변경. 반영은 Claude Code 허락 창에서 묻고, 새 브랜치 `chore/pmx-update-<버전>`에 쓴 뒤 `scripts/verify`를 돌린다. 프로젝트는 pmaster 파일을 `.pmaster/installed.json`에 기록한다. 이 기록이 생기기 전에 연결한 프로젝트는 pmaster 클론에서 `scripts/pmx-update --project <path>`로 업데이트한다.
+
 ## 기능 하나가 흘러가는 순서
 
 ```mermaid
@@ -99,7 +101,7 @@ flowchart LR
 | 프론트엔드 | React + Vite | Next.js | Next.js 풀스택 |
 | Git 모드(`scripts/pmx-init --mode`) | `fast`(작업 브랜치 → `main`, PR 없음), `team`(작업 브랜치 → PR로 `dev`), `custom` | — | — |
 | 디자인 단계 | AI가 쓰는 HTML 페이지, 없음 | — | Pen |
-| 프로젝트 설정 | `pmx-init`(새 프로젝트), `pmx-adopt`(기존 프로젝트) | — | `pmx-update`(다시 맞추기) |
+| 프로젝트 설정 | `pmx-init`(새 프로젝트), `pmx-adopt`(기존 프로젝트) | `pmx-update`(pmaster 새 릴리스 가져오기) | — |
 | 문서 | 영어, 한국어, 중국어 | — | — |
 | 커밋과 push | `scripts/land`가 출력한 명령을 사람이 실행(기본). `git.autoCommit`, `git.autoPush`면 AI | — | — |
 | 병렬 세션(`scripts/pmx-session`) | — | tmux, Herdr, cmux | 그 밖의 터미널: 실행할 명령을 출력 |

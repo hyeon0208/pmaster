@@ -56,7 +56,7 @@ Every document and file pmaster makes and uses: where it lives, who writes it, w
 
 ## Records and state
 
-Everything under `.pmaster/` is made by the scripts and hooks, is not in Git (gitignored), and is not edited by hand. Worktrees share `.pmaster/mistakes.jsonl` of the main checkout.
+Everything under `.pmaster/` is made by the scripts and hooks, is not in Git (gitignored) apart from `.pmaster/installed.json`, and is not edited by hand. Worktrees share `.pmaster/mistakes.jsonl` of the main checkout.
 
 | What | Where | Who writes it | When it is read | In Git | When it is deleted |
 |---|---|---|---|---|---|
@@ -70,6 +70,8 @@ Everything under `.pmaster/` is made by the scripts and hooks, is not in Git (gi
 | Same-failure note without a feature | `.pmaster/state/same-failure.log` | `scripts/verify` | by people | no | by hand |
 | Write locks | `<file>.lock/` beside `.pmaster/state/red.json` and `.pmaster/mistakes.jsonl` | `scripts/lib/state-file.mjs` | by the next writer of that file | no | right after each write (a lock older than 10 seconds is removed) |
 | Skill fingerprint | `.pmaster/state/skills-hash` | the SessionStart hook | by the SessionStart hook | no | overwritten |
+| pmaster release record (version, commit, source, hash of each pmaster file and block) | `.pmaster/installed.json` | `scripts/pmx-init`, `scripts/pmx-init --adopt`, `scripts/pmx-update` | by `scripts/pmx-update` and the SessionStart hook | yes (added with `git add -f`) | never; each update rewrites it |
+| Newest release check | `.pmaster/state/update-check.json` | the SessionStart hook (at most once a day) | by the SessionStart hook | no | overwritten |
 | Local app state | `.pmaster/state/dev-up/` | `scripts/dev-up` | by `scripts/dev-up --down` | no | when stopped |
 | Parallel sessions | `.pmaster/sessions`, `.pmaster/handoff.md`, `.pmaster/session-result.md`, `.pmaster/before-merge.patch` | `scripts/pmx-session` | by the new session and `scripts/pmx-session results` | no | when the sessions are merged |
 | Private names (pmaster only) | `.pmaster/private-names.txt` | a person | by `scripts/check-private.mjs` | no | by hand |

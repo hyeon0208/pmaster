@@ -16,3 +16,14 @@ T-018: 연결된 프로젝트가 pmaster 새 릴리스(태그)를 가져온다.
 - 2026-12-17 decision: 기록의 source는 https만 받고, 로컬 원본은 명령줄 `--source`로만 — 커밋된 기록을 바꿔 다른 코드를 돌리게 하지 못하게(risk 검토자) (by 자율 작업)
 - 2026-12-17 decision: 스크립트 출력은 영어(pmx-init·adopt와 같음), 사람에게 바로 보이는 세션 알림만 docsLanguage. `/pmx-update` 스킬이 docsLanguage로 풀어 말함 (by 자율 작업)
 - 2026-12-17 approved: intent and acceptance (10 items) by 자율 작업
+- 2026-12-17 red: 051e05c `test: pmx-update acceptance criteria` — 10개 기준 모두 구현 없이 실패(기록 파일 없음, scripts/pmx-update 없음, guard가 묻지 않음, 알림 없음)
+- 2026-12-17 구현: `scripts/pmx-update`·`scripts/lib/update/run.mjs`(원본 clone, 태그, 자율 작업 거절)·`scripts/lib/update/notice.mjs`(태그·세션 알림)·`scripts/lib/install/update.mjs`(계획·미리보기·반영·verify), install.mjs `OWNED`·`recordText`·`withRecord`, adopt.mjs를 `adoptFiles`·`adoptBlocks`로 나누고 기록을 stage, guard `updateCall`과 protected-ask `updateApply`(허락 창), protected-paths(`pmx-update`, `scripts/lib/update|install` ⚠), skills-hook 알림, `/pmx-update` 스킬·SKILLS.md·.gitignore·REQUIRED_SKILLS
+- 2026-12-17 decision: pmx-init 기록은 planFiles가 아니라 cli의 `withRecord`에서 더함 — planFiles 결과에 `.pmaster/`가 없어야 한다는 기존 테스트(criterion 3)를 그대로 두는 더 작은 변경 (by 자율 작업)
+- 2026-12-17 decision: 프로젝트가 고친 파일을 [new]로 바꿀 때 약화로 세는 것은 검사 장치(⚠) 파일만 — scripts/ 아무 파일이나 [new]마다 --accept-weaker를 요구하면 확인이 무뎌짐 (by 자율 작업)
+- 2026-12-17 decision: 기록 없는 프로젝트에서 프로젝트에 없는 파일은 지운 것이 아니라 추가로 봄 — 기준이 짐작이라 "프로젝트가 지웠다"고 단정할 수 없음(예: pmx-update가 생기기 전 연결) (by 자율 작업)
+- 2026-12-17 decision: guard의 pmx-update 판정은 guard의 셸 parse로 명령 조각의 첫 실행 낱말을 봄(heredoc 본문·따옴표 글은 자료) — 처음 정규식은 문서를 쓰는 heredoc까지 막았음 (by 자율 작업)
+- 2026-12-17 decision: `.claude/settings.json`은 이 실행에서 바꿀 수 없어(작업 줄의 files에는 있음) 새 hook 대신 기존 SessionStart hook(skills-hook.mjs)에 알림을 넣음 (by 자율 작업)
+- 2026-12-17 docs: docs/topics/pmx-update.md(새, PMASTER_ONLY), docs/adr/0009·0010(자율 작업 결정), protected-approval.md(updateApply, ⚠ 목록), docs/documents 3개 언어(installed.json·update-check.json), README 3개 언어, CHANGELOG, TASKS.md T-034(사람 확인)·T-035(뒤로 미룬 것)
+- 2026-12-17 확인 못 함: 실제 Claude Code 허락 창이 pmx-update 반영에서 뜨는지와 허용 규칙이 건너뛰는지(T-034), 공식 저장소 https clone·`git ls-remote` 알림(테스트는 로컬 원본과 확인 캐시만 씀)
+- 2026-12-17 verify: VERIFIED (base origin/main, 4 checks, 99 acceptance items, 10 red, tests 613 -> 623, 증거 .pmaster/evidence/pmx-update/20261217-011203-339-753f)
+- 2026-12-17 review: pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함

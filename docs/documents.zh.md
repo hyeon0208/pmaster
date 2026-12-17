@@ -56,7 +56,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 
 ## 记录与状态
 
-`.pmaster/` 下的一切都由脚本和 hook 生成，不进入 Git（gitignore），也不手动修改。各工作树（worktree）共用主检出的 `.pmaster/mistakes.jsonl`。
+`.pmaster/` 下的一切都由脚本和 hook 生成，除 `.pmaster/installed.json` 外不进入 Git（gitignore），也不手动修改。各工作树（worktree）共用主检出的 `.pmaster/mistakes.jsonl`。
 
 | 内容 | 位置 | 谁写 | 何时读 | Git | 何时删除 |
 |---|---|---|---|---|---|
@@ -70,6 +70,8 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 没有功能时的相同失败记录 | `.pmaster/state/same-failure.log` | `scripts/verify` | 人 | 否 | 手动 |
 | 写入锁 | `.pmaster/state/red.json`、`.pmaster/mistakes.jsonl` 旁边的 `<file>.lock/` | `scripts/lib/state-file.mjs` | 下一个写该文件的一方 | 否 | 每次写完立即删除（超过 10 秒的锁会被删除） |
 | 技能指纹 | `.pmaster/state/skills-hash` | SessionStart hook | SessionStart hook | 否 | 覆盖 |
+| pmaster 版本记录（版本、提交、来源、每个 pmaster 文件和区块的指纹） | `.pmaster/installed.json` | `scripts/pmx-init`、`scripts/pmx-init --adopt`、`scripts/pmx-update` | `scripts/pmx-update`、SessionStart hook | 是（用 `git add -f` 加入） | 不删除，每次更新重写 |
+| 新版本检查 | `.pmaster/state/update-check.json` | SessionStart hook（每天最多一次） | SessionStart hook | 否 | 覆盖 |
 | 本地应用状态 | `.pmaster/state/dev-up/` | `scripts/dev-up` | `scripts/dev-up --down` | 否 | 停止时 |
 | 并行会话 | `.pmaster/sessions`、`.pmaster/handoff.md`、`.pmaster/session-result.md`、`.pmaster/before-merge.patch` | `scripts/pmx-session` | 新会话和 `scripts/pmx-session results` | 否 | 会话合并之后 |
 | 私有名称（仅 pmaster 仓库） | `.pmaster/private-names.txt` | 人 | `scripts/check-private.mjs` | 否 | 手动 |
