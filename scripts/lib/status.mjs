@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { activeRecords } from "./active-record.mjs";
 import { paths, pidAlive, readJson, stateDir } from "./auto/state.mjs";
 import { allOf, APPROVED, clip, DESIGN_DONE, dependsOrder, parseTaskLines, rec } from "./task-records.mjs";
 import { featureState } from "./task-state.mjs";
@@ -366,25 +367,45 @@ export function activeTask(root, { light = false, tasks = parseTasks(root) } = {
   return ahead > 0 || dirty ? { task, completed: true } : null;
 }
 
-// Not on a task branch (main after a restart, say): a local task branch whose own TASKS.md has its task In Progress,
-// the most recently committed first. Its stage is computed only after switching to it. Left out: a task the current or
-// the base's TASKS.md lists as completed, a branch already contained in the base (a leftover of landed or abandoned
-// work), and the autonomous runner's `auto/` branches (its worktrees hold them; a person does not resume there).
+// Not on a task branch (main after a restart, say): the record of a task in progress on another branch, which the
+// prompt and Stop hooks keep (active-record.mjs, shared by the worktrees of the clone), the most recently started first.
+// Its stage is computed only after switching to it. No branch names are guessed. A branch checked out in a worktree is
+// read from that worktree's TASKS.md on disk (a task in planning has its In Progress line uncommitted, and its branch
+// may still be where the base is); any other branch from its committed TASKS.md, and only when it is not contained in
+// the base (a leftover of landed or abandoned work). Left out: a task the current or the base's TASKS.md lists as
+// completed, a branch that is gone, and a branch whose TASKS.md no longer has the task In Progress.
 function elsewhere(root, tasks) {
+  const records = activeRecords(root);
+  if (!records.length) return null;
   const ref = baseRef(root);
   const done = new Set(tasks.completed.map((t) => t.id).filter(Boolean));
   const baseTasks = ref ? gitOut(root, ["show", `${ref}:./TASKS.md`]) : null;
   if (baseTasks !== null) for (const t of parseTasksText(baseTasks).completed) if (t.id) done.add(t.id);
-  const branches = (gitOut(root, ["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads"]) ?? "")
-    .split("\n").filter((b) => /\bT-\d+\b/.test(b) && !b.startsWith("auto/") && !done.has(b.match(/\bT-\d+\b/)[0])).slice(0, 30);
-  for (const b of branches) {
-    const id = b.match(/\bT-\d+\b/)[0];
-    if (ref && gitOut(root, ["merge-base", "--is-ancestor", b, ref]) !== null) continue;
-    const text = gitOut(root, ["show", `${b}:./TASKS.md`]);
+  const trees = worktrees(root);
+  for (const { id, branch: b, prefix = "" } of records) {
+    if (done.has(id) || b.startsWith("auto/")) continue;
+    let text;
+    if (trees.has(b)) text = read(path.join(trees.get(b), prefix, "TASKS.md"));
+    else {
+      if (gitOut(root, ["show-ref", "--verify", "--quiet", `refs/heads/${b}`]) === null) continue;
+      if (ref && gitOut(root, ["merge-base", "--is-ancestor", `refs/heads/${b}`, ref]) !== null) continue;
+      text = gitOut(root, ["show", `refs/heads/${b}:./TASKS.md`]);
+    }
     const task = text !== null && parseTasksText(text).inProgress.find((t) => t.id === id);
     if (task) return { task, completed: false, branch: b };
   }
   return null;
+}
+
+// Branch name -> folder of every worktree of the clone that has a branch checked out.
+function worktrees(root) {
+  const out = new Map();
+  let dir = null;
+  for (const line of (gitRaw(root, ["worktree", "list", "--porcelain"]) ?? "").split("\n")) {
+    if (line.startsWith("worktree ")) dir = line.slice(9);
+    else if (line.startsWith("branch refs/heads/") && dir) out.set(line.slice(18), dir);
+  }
+  return out;
 }
 
 export function stageOf(root, active) {

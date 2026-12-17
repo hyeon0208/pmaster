@@ -58,7 +58,7 @@ export const PROTECTED_PATHS = [
   { re: /^scripts\/lib\/(verify|audit|auto)(\/|$)/, core: true },
   { re: /^scripts\/lib\/(guard|protected-paths|protected-ask|env-files|land|stop-hook|git-config|docs-guard|plan-gate|prove-check|mistakes)\.mjs$/, core: true },
   // loaded by the hooks and checks above (the session-start, prompt and status line hooks, verify, review lineup)
-  { re: /^scripts\/lib\/(skills-hook|stage-line|status|status-command|task-records|task-state|state-file|docs-index|cross-review|gradle-versions|json-schema)\.mjs$/, core: true },
+  { re: /^scripts\/lib\/(active-record|skills-hook|stage-line|status|status-command|task-records|task-state|state-file|docs-index|cross-review|gradle-versions|json-schema)\.mjs$/, core: true },
   { re: /^scripts\/lib\/review\/(lineup|change)\.mjs$/, core: true },
   { re: /(^|\/)workflow\.(config|schema)\.json$/, core: true },
   { re: /^\.gitleaks(\.toml|ignore)$/, core: true }, // gitleaks rules and ignored findings: widening them turns the secret scan off

@@ -424,6 +424,7 @@ test("stale-branch: a leftover branch of a completed or abandoned task is not th
   git(root, "switch", "-q", "-c", "feat/T-004-open");
   writeFileSync(path.join(root, "TASKS.md"), tasksMd({ progress: ["- [ ] T-004 넷째 -> verify: x"] }));
   git(root, "commit", "-q", "-am", "start T-004");
+  prompt(root, "다음"); // the prompt hook records the task and its branch (stage-records)
   git(root, "switch", "-q", "main");
   assert.match(status(root), /T-004 넷째\s+단계: 브랜치 옮기기/);
 });
