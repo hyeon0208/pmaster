@@ -54,17 +54,6 @@
         "T-005 브랜치 옮기기"
       ],
       "verify": "node --test --test-name-pattern '^shared-worktrees' scripts/test/stage-records.test.mjs"
-    },
-    {
-      "id": "record-at-stop",
-      "description": "한 번의 입력 안에서 작업 브랜치를 만들고 In Progress로 옮긴 뒤(그 뒤 입력 없음) 멈춰도 Stop hook이 진행 중 작업 기록을 남겨, main에서 그 작업이 '브랜치 옮기기'로 보인다",
-      "steps": [
-        "feat/T-009-one에서 T-009 In Progress를 커밋, 입력 hook은 돌지 않음",
-        "Stop hook 실행(기획 승인 전이라 verify 없이 멈춤 허락)",
-        "<git-common-dir>/pmaster/active/T-009.json이 있음",
-        "main에서 scripts/pmx-status에 T-009 브랜치 옮기기"
-      ],
-      "verify": "node --test --test-name-pattern '^record-at-stop' scripts/test/stage-records.test.mjs"
     }
   ]
 }

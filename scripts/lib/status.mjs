@@ -368,10 +368,12 @@ export function activeTask(root, { light = false, tasks = parseTasks(root) } = {
 }
 
 // Not on a task branch (main after a restart, say): the record of a task in progress on another branch, which the
-// prompt hook keeps (active-record.mjs, shared by the worktrees of the clone), the most recently started first. Its
-// stage is computed only after switching to it. No branch names are guessed. Left out: a task the current or the base's
-// TASKS.md lists as completed, a branch that is gone or already contained in the base (a leftover of landed or
-// abandoned work), and a branch whose own TASKS.md no longer has the task In Progress.
+// prompt and Stop hooks keep (active-record.mjs, shared by the worktrees of the clone), the most recently started first.
+// Its stage is computed only after switching to it. No branch names are guessed. A branch checked out in a worktree is
+// read from that worktree's TASKS.md on disk (a task in planning has its In Progress line uncommitted, and its branch
+// may still be where the base is); any other branch from its committed TASKS.md, and only when it is not contained in
+// the base (a leftover of landed or abandoned work). Left out: a task the current or the base's TASKS.md lists as
+// completed, a branch that is gone, and a branch whose TASKS.md no longer has the task In Progress.
 function elsewhere(root, tasks) {
   const records = activeRecords(root);
   if (!records.length) return null;
@@ -379,15 +381,31 @@ function elsewhere(root, tasks) {
   const done = new Set(tasks.completed.map((t) => t.id).filter(Boolean));
   const baseTasks = ref ? gitOut(root, ["show", `${ref}:./TASKS.md`]) : null;
   if (baseTasks !== null) for (const t of parseTasksText(baseTasks).completed) if (t.id) done.add(t.id);
-  for (const { id, branch: b } of records) {
+  const trees = worktrees(root);
+  for (const { id, branch: b, prefix = "" } of records) {
     if (done.has(id) || b.startsWith("auto/")) continue;
-    if (gitOut(root, ["show-ref", "--verify", "--quiet", `refs/heads/${b}`]) === null) continue;
-    if (ref && gitOut(root, ["merge-base", "--is-ancestor", `refs/heads/${b}`, ref]) !== null) continue;
-    const text = gitOut(root, ["show", `refs/heads/${b}:./TASKS.md`]);
+    let text;
+    if (trees.has(b)) text = read(path.join(trees.get(b), prefix, "TASKS.md"));
+    else {
+      if (gitOut(root, ["show-ref", "--verify", "--quiet", `refs/heads/${b}`]) === null) continue;
+      if (ref && gitOut(root, ["merge-base", "--is-ancestor", `refs/heads/${b}`, ref]) !== null) continue;
+      text = gitOut(root, ["show", `refs/heads/${b}:./TASKS.md`]);
+    }
     const task = text !== null && parseTasksText(text).inProgress.find((t) => t.id === id);
     if (task) return { task, completed: false, branch: b };
   }
   return null;
+}
+
+// Branch name -> folder of every worktree of the clone that has a branch checked out.
+function worktrees(root) {
+  const out = new Map();
+  let dir = null;
+  for (const line of (gitRaw(root, ["worktree", "list", "--porcelain"]) ?? "").split("\n")) {
+    if (line.startsWith("worktree ")) dir = line.slice(9);
+    else if (line.startsWith("branch refs/heads/") && dir) out.set(line.slice(18), dir);
+  }
+  return out;
 }
 
 export function stageOf(root, active) {

@@ -17,3 +17,8 @@
 - 2026-12-17 approved: intent and acceptance (6 items, record-at-stop 추가) by 자율 작업
 - 2026-12-17 기준·실패 테스트 커밋(a82d11f): record-at-stop 실패 확인 → Stop hook 쓰기(recordFromTasks), 기록 브랜치 확인을 show-ref로 → VERIFIED (.pmaster/evidence/stage-records/20261216-234303-531-3f83) (human interventions: 0, none)
 - 2026-12-17 self-correct: skipped — `scripts/mistakes due`에 남은 것은 모두 다른 작업(T-009·T-017·T-019·T-020)의 실수로 T-029가 맡음. 이 작업의 실수(core-closure: hook이 불러오는 새 모듈을 protected-paths 목록에 넣지 않음)는 한 작업뿐이라 due 아님, 기존 검사가 잡음
+- 2026-12-17 decision: 기준 record-at-stop을 acceptance.json에서 뺌(승인된 5개로 되돌림), 그 테스트는 일반 테스트로 남김 — 자율 작업 머지 게이트는 기준을 첫 기준 커밋에 고정함(1회차 게이트 "acceptance criteria changed after plan approval"). 같은 동작은 테스트가 계속 확인 (by 자율 작업)
+- 2026-12-17 decision: 1회차 검토 bugs-1-r1-1 고침: 기록의 브랜치가 worktree에 체크아웃되어 있으면 그 폴더의 TASKS.md를 디스크에서 읽고 base 포함 검사를 건너뜀 — 기획 중(In Progress 미커밋) 작업을 main에서 찾음, 테스트 planning-in-worktree (by 자율 작업)
+- 2026-12-17 decision: bugs-1-r1-2 고침: 브랜치가 base에 들어갔지만 base가 완료로 적지 않은 경우의 테스트 merged-branch 추가 (by 자율 작업)
+- 2026-12-17 decision: bugs-1-r1-3 고침: 기록에 프로젝트 폴더(prefix)를 넣고 하위 프로젝트 기록 파일 이름을 `<폴더>__<id>.json`으로, 각 프로젝트는 자기 기록만 읽고 지움, 테스트 sub-project-records (by 자율 작업)
+- 2026-12-17 decision: bugs-1-r1-4(기록 대신 `git worktree list`와 각 worktree의 TASKS.md) 일부 반영: worktree에 체크아웃된 브랜치는 디스크의 TASKS.md를 읽음. 기록은 남김 — 같은 폴더에서 main으로 옮긴 경우(브랜치에 worktree 없음)는 기록 없이 찾을 수 없음, 검토 의견도 이 경우 기록이 필요하다고 적음 (by 자율 작업)

@@ -172,3 +172,51 @@ test("record-at-stop: a task started within one turn (no prompt after it) is rec
   git(root, "switch", "-q", "main");
   assert.match(status(root), /T-009 작업\s+단계: 브랜치 옮기기/);
 });
+
+test("planning-in-worktree: a task in planning (In Progress not committed) in another worktree is found from main", () => {
+  const root = repo();
+  const wt = path.join(mkdtempSync(path.join(tmpdir(), "stage-records-wt-")), "T-010");
+  git(root, "worktree", "add", "-q", "-b", "feat/T-010-plan", wt, "main");
+  // pmx-run 1 moves the task to In Progress without a commit; the session stops to ask for the plan approval.
+  writeFileSync(path.join(wt, "TASKS.md"), tasksMd({ progress: [task("T-010")] }));
+  const r = spawnSync(process.execPath, [STOP], { input: JSON.stringify({ session_id: "s1", hook_event_name: "Stop" }), encoding: "utf8", env: env(wt) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(existsSync(record(root, "T-010")), "no record after the Stop hook");
+  assert.match(status(root), /T-010 작업\s+단계: 브랜치 옮기기/);
+});
+
+test("merged-branch: a record whose branch is already in the base is skipped even when the base does not list the task as completed", () => {
+  const root = repo();
+  start(root, "feat/T-011-merged", "T-011");
+  prompt(root);
+  git(root, "switch", "-q", "main");
+  git(root, "merge", "-q", "--ff-only", "feat/T-011-merged");
+  // The base dropped the In Progress line without listing the task as completed.
+  writeFileSync(path.join(root, "TASKS.md"), tasksMd());
+  git(root, "commit", "-q", "-am", "T-011 line removed");
+  assert.ok(existsSync(record(root, "T-011")));
+  assert.match(status(root), /진행 중\s+없음/);
+});
+
+test("sub-project-records: a sub-project's record does not collide with the root's record of the same task id", () => {
+  const root = repo();
+  start(root, "feat/T-001-root", "T-001");
+  prompt(root);
+  const sub = path.join(root, "examples", "demo");
+  mkdirSync(sub, { recursive: true });
+  writeFileSync(path.join(sub, "TASKS.md"), tasksMd({ progress: [task("T-001", "하위")] }));
+  writeFileSync(path.join(sub, "workflow.config.json"), JSON.stringify({ design: "none", docsLanguage: "ko" }));
+  git(root, "add", "-A");
+  git(root, "commit", "-q", "-m", "sub-project T-001");
+  prompt(sub);
+  const rootRec = JSON.parse(readFileSync(record(root, "T-001"), "utf8"));
+  assert.equal(rootRec.branch, "feat/T-001-root");
+  assert.equal(rootRec.prefix, "");
+  assert.ok(existsSync(path.join(activeDir(root), "examples_demo__T-001.json")), "the sub-project's record is not apart");
+  // The root's Completed T-001 removes only the root's record.
+  git(root, "switch", "-q", "main");
+  writeFileSync(path.join(root, "TASKS.md"), tasksMd({ done: ["- [x] T-001 작업 -> verify: x"] }));
+  prompt(root);
+  assert.ok(!existsSync(record(root, "T-001")));
+  assert.ok(existsSync(path.join(activeDir(root), "examples_demo__T-001.json")));
+});

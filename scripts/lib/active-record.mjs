@@ -1,5 +1,7 @@
 // The record of tasks in progress and their branches (stage-records): <git common dir>/pmaster/active/<id>.json with
-// { id, branch, feature, at }. The common dir is shared by every worktree of a clone and is never committed.
+// { id, branch, feature, prefix, at }. The common dir is shared by every worktree of a clone and is never committed.
+// A sub-project (examples/<name>, its own TASKS.md) keeps its records apart: prefix is its folder in the repository
+// ("" at the top) and its files are named <prefix with _ for other characters>__<id>.json.
 // stage-line.mjs (every prompt) and stop-hook.mjs (every stop while a task is In Progress, so a task started within one
 // turn is recorded too) write it on a task branch; status.mjs reads it to find a task on another branch
 // (after a restart on main, say) instead of guessing from branch names.
@@ -10,13 +12,15 @@ import { readTaskLines } from "./task-records.mjs";
 
 const ID = /^T-\d+$/;
 
-// [common dir, current branch ("HEAD" when detached)] in one git call, or null.
+// The records folder, the project's folder in the repository and the current branch ("HEAD" when detached), in one git
+// call, or null.
 function where(root) {
-  const r = spawnSync("git", ["--no-optional-locks", "rev-parse", "--path-format=absolute", "--git-common-dir", "--abbrev-ref", "HEAD"], { cwd: root, encoding: "utf8" });
+  const r = spawnSync("git", ["--no-optional-locks", "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-prefix", "--abbrev-ref", "HEAD"], { cwd: root, encoding: "utf8" });
   if (r.status !== 0) return null;
-  const [common, branch] = r.stdout.trim().split("\n");
-  return common && branch ? { dir: path.join(common, "pmaster", "active"), branch } : null;
+  const [common, prefix, branch] = r.stdout.replace(/\n$/, "").split("\n");
+  return common && branch ? { dir: path.join(common, "pmaster", "active"), prefix: prefix ?? "", branch } : null;
 }
+const fileName = (prefix, id) => `${prefix ? `${prefix.replace(/\/+$/, "").replace(/[^\w.-]/g, "_")}__` : ""}${id}.json`;
 
 // Records the task on the current branch, unless it is the base, main or dev, a detached HEAD, the autonomous runner's
 // auto/ branch, or a session of an autonomous run. Removes the records of the tasks `completed` lists. A record with the
@@ -25,17 +29,17 @@ export function recordActive(root, { task = null, completed = [], base = "main",
   if (env.PMX_AUTO_RUN) return;
   const at = where(root);
   if (!at) return;
-  for (const id of completed) if (id && ID.test(id)) rmSync(path.join(at.dir, `${id}.json`), { force: true });
+  for (const id of completed) if (id && ID.test(id)) rmSync(path.join(at.dir, fileName(at.prefix, id)), { force: true });
   if (!task?.id || !ID.test(task.id)) return;
   const b = at.branch;
   if (b === "HEAD" || b.startsWith("auto/") || ["main", "dev", base].includes(b)) return;
-  const file = path.join(at.dir, `${task.id}.json`);
+  const file = path.join(at.dir, fileName(at.prefix, task.id));
   const old = read(file);
   const feature = task.feature ?? null;
-  if (old && old.branch === b && old.feature === feature) return;
+  if (old && old.branch === b && old.feature === feature && (old.prefix ?? "") === at.prefix) return;
   mkdirSync(at.dir, { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify({ id: task.id, branch: b, feature, at: new Date().toISOString() })}\n`);
+  writeFileSync(tmp, `${JSON.stringify({ id: task.id, branch: b, feature, prefix: at.prefix, at: new Date().toISOString() })}\n`);
   renameSync(tmp, file);
 }
 
@@ -64,16 +68,17 @@ function read(file) {
   }
 }
 
-// The readable records, the most recently started first, at most `max`. A broken record counts as none.
+// The readable records of this project (its prefix), the most recently started first, at most `max`. A broken record,
+// or one whose file name does not match it, counts as none.
 export function activeRecords(root, max = 30) {
   const at = where(root);
   if (!at) return [];
   let names = [];
   try {
-    names = readdirSync(at.dir).filter((n) => n.endsWith(".json") && ID.test(n.slice(0, -5)));
+    names = readdirSync(at.dir).filter((n) => n.endsWith(".json"));
   } catch {
     return [];
   }
-  return names.map((n) => read(path.join(at.dir, n))).filter((r, i) => r && `${r.id}.json` === names[i])
+  return names.map((n) => read(path.join(at.dir, n))).filter((r, i) => r && (r.prefix ?? "") === at.prefix && fileName(at.prefix, r.id) === names[i])
     .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, max);
 }
