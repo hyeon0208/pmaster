@@ -23,7 +23,7 @@ description: Read when you wonder why applying a pmaster update needs the previe
 
 ## 결정
 
-`scripts/pmx-update`(→ `scripts/lib/update/run.mjs`)가 원본을 임시 폴더에 clone하고 대상 태그의 `scripts/lib/install/update.mjs`를 실행한다. 원본은 명령줄 `--source`(https 또는 로컬 경로), 아니면 공식 저장소. 기록의 원본이 공식이 아니면 사람이 `--source`로 직접 적어야 한다(커밋된 기록을 바꿔 다른 코드를 받게 하지 못하게). 미리보기가 계획 전체의 지문을 내고, `--yes`에는 그 지문이 있어야 한다. guard는 명령 조각이 `pmx-update`나 `install/update.mjs` 실행으로 시작하고 `--yes`가 있으면 허락 창으로 보내고, 다른 명령과 이었거나 사람이 답할 수 없는 모드·세션이거나 자율 작업 세션이면 막는다. 스크립트도 `PMX_AUTO_RUN`이나 살아 있는 자율 작업 기록이 있으면 거절한다.
+`scripts/pmx-update`(→ `scripts/lib/update/run.mjs`)가 원본을 임시 폴더에 clone하고 대상 태그의 `scripts/lib/install/update.mjs`를 실행한다. 원본은 명령줄 `--source`(https 또는 로컬 경로), 아니면 공식 저장소. 기록의 원본이 공식이 아니면 사람이 `--source`로 직접 적어야 한다(커밋된 기록을 바꿔 다른 코드를 받게 하지 못하게). 미리보기가 계획 전체의 지문을 내고, `--yes`에는 그 지문이 있어야 한다. guard는 명령 조각(따옴표 안 글·`$(…)` 포함)이 `pmx-update`·`update/run.mjs`·`install/update.mjs`와 `--yes`를 함께 담으면 적용 호출로 보고, 명령 전체가 그 한 줄일 때만 허락 창으로 보낸다. 감싼 형태(`time`·`sudo`·`bash -c` 등), 이은 명령, 사람이 답할 수 없는 모드·세션, 자율 작업 세션은 막는다. 스크립트도 `PMX_AUTO_RUN`이나 살아 있는 자율 작업 기록이 있으면 거절한다.
 
 ## 결과
 

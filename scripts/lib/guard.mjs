@@ -845,18 +845,23 @@ export function checkBash(command, ctx, depth = 0) {
 const PATH_FIELDS = ["file_path", "notebook_path", "relative_path", "path"];
 const WRITE_TOOL = /write|edit|replace|insert|create|delete|rename|move|patch|remove/i;
 
-// pmx-update (T-018): does the command run scripts/pmx-update or the release engine (install/update.mjs) with --yes,
-// in any segment or substitution, and is it more than one plain command? Heredoc bodies and quoted text are data.
+// pmx-update (T-018): a command that runs pmx-update, its launcher (update/run.mjs) or a release's engine
+// (install/update.mjs) with --yes. `hit`: a segment or substitution whose words name an entry and --yes, also inside a
+// quoted word (`bash -c "…"`). `plain`: the whole command is one segment whose first word is the entry (or the word
+// after node, bash, sh or zsh), with no wrapper (time, sudo, timeout, nice …), braces, keywords, substitutions or
+// redirects. Only a plain call is put to the prompt; any other hit is blocked. Heredoc bodies are data. `words`: the
+// plain call's words, as the shell passes them (quotes removed).
+const UPDATE_ENTRY = /(^|\/)(pmx-update|install\/update\.mjs|update\/run\.mjs)$/;
+const UPDATE_MENTION = /pmx-update|install\/update\.mjs|update\/run\.mjs/;
+const YES_WORD = /(^|\s)--yes(\s|=|$)/;
 export function updateCall(command, depth = 0) {
   const segs = parse(command, { comments: true });
-  const runs = (words) => {
-    let i = 0;
-    while (i < words.length && (/^\w+=/.test(words[i]) || ["env", "exec", "command", "nohup"].includes(words[i]))) i++;
-    if (["bash", "sh", "zsh", "node"].includes(path.basename(words[i] ?? ""))) i++;
-    return /(^|\/)(pmx-update|install\/update\.mjs)$/.test(words[i] ?? "") && words.some((w) => w === "--yes" || w.startsWith("--yes="));
-  };
-  const hit = segs.some((s) => runs(s.words)) || (depth < 4 && segs.subs.some((sub) => updateCall(sub, depth + 1).hit));
-  return { hit, chained: segs.length > 1 || segs.subs.length > 0 || segs.some((s) => s.redirs.length > 0) };
+  const mentions = (words) => words.some((w) => UPDATE_MENTION.test(w)) && words.some((w) => YES_WORD.test(w));
+  const hit = segs.some((s) => mentions(s.words)) || (depth < 4 && segs.subs.some((sub) => updateCall(sub, depth + 1).hit));
+  const only = segs.length === 1 && !segs.subs.length && !segs[0].redirs.length ? segs[0].words : null;
+  const at = only && ["node", "bash", "sh", "zsh"].includes(path.basename(only[0] ?? "")) ? 1 : 0;
+  const plain = Boolean(only) && UPDATE_ENTRY.test(only[at] ?? "");
+  return { hit, plain, words: plain ? only : [] };
 }
 
 export function decide(input, ctx) {

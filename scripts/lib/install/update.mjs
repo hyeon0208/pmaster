@@ -12,7 +12,7 @@ import path from "node:path";
 import { indexText } from "../docs-index.mjs";
 import { fromOldKeys, gitConfig, oldKeysIn, withMode } from "../git-config.mjs";
 import { protectedRow } from "../protected-paths.mjs";
-import { OFFICIAL_SOURCE, RECORD, compareVersions, newer, parseVersion, readRecord, releases } from "../update/notice.mjs";
+import { OFFICIAL_SOURCE, RECORD, compareVersions, recordedSource, newer, parseVersion, readRecord, releases } from "../update/notice.mjs";
 import { BLOCK_MARKS, adoptBlocks, adoptFiles } from "./adopt.mjs";
 import { normalize } from "./answers.mjs";
 import { PMASTER, json, owned, planFiles, recordText, sha256, trackedFiles, workflowConfig } from "./install.mjs";
@@ -32,9 +32,17 @@ export function managed(a, project, src, record) {
   const has = (rel) => existsSync(path.join(project, rel));
   let pkgName;
   try { pkgName = JSON.parse(readFileSync(path.join(project, "package.json"), "utf8")).name; } catch {}
-  const appPackage = has("package.json") && (rec ? !rec["package.json"] : pkgName !== "pmaster-scripts");
-  const ownDocs = rec ? !rec["docs/topics/README.md"] : !has("docs/topics/README.md");
+  // What adopt decided, from the record when it kept it (adopt since T-018 does), else read off the project.
+  const was = record?.install;
+  const appPackage = typeof was?.appPackage === "boolean" ? was.appPackage : has("package.json") && (rec ? !rec["package.json"] : pkgName !== "pmaster-scripts");
+  const ownDocs = typeof was?.ownDocs === "boolean" ? was.ownDocs : rec ? !rec["docs/topics/README.md"] : !has("docs/topics/README.md");
+  const skipped = new Set(Array.isArray(was?.skipped) ? was.skipped : []);
+  // GitHub reads the first CODEOWNERS of .github/, the root and docs/: adopt leaves .github/CODEOWNERS out when the
+  // project has its own elsewhere, and so does the update (adding it would silently replace the project's owners).
+  if (!has(".github/CODEOWNERS") && (has("CODEOWNERS") || has("docs/CODEOWNERS"))) skipped.add(".github/CODEOWNERS");
+  const install = { appPackage, ownDocs, skipped: [...skipped].sort() };
   const { files } = adoptFiles(a, project, src, { appPackage, ownDocs, docs: false });
+  for (const rel of skipped) files.delete(rel);
   const all = adoptBlocks(src, a, { appPackage, ownDocs });
   const blocks = {};
   for (const [f, text] of Object.entries(all)) {
@@ -43,7 +51,7 @@ export function managed(a, project, src, record) {
       files.delete(f);
     }
   }
-  return { files: new Map([...files].filter(([rel]) => owned(rel))), blocks };
+  return { files: new Map([...files].filter(([rel]) => owned(rel))), blocks, install };
 }
 
 // The pmaster block of a file (begin marker to the end of the end marker), or null.
@@ -123,10 +131,12 @@ export function mergeConfig(curText, fresh) {
   return { text: notes.length ? text : null, notes };
 }
 
+// Each hook as event, matcher and command: a narrowed matcher or a command moved to another event is a lost hook too.
 const hookCommands = (buf) => {
   try {
     const s = JSON.parse(buf.toString("utf8"));
-    return new Set(Object.values(s.hooks ?? {}).flat().flatMap((m) => (m.hooks ?? []).map((h) => h.command)).filter(Boolean));
+    return new Set(Object.entries(s.hooks ?? {}).flatMap(([event, ms]) => (Array.isArray(ms) ? ms : []).flatMap((m) =>
+      (m.hooks ?? []).filter((h) => h.command).map((h) => `${event} ${m.matcher ?? "*"}: ${h.command}`))));
   } catch { return new Set(); }
 };
 const lines = (buf) => new Set(buf.toString("utf8").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#")));
@@ -142,11 +152,16 @@ export function safety(actions, cfg) {
     if (changes && row?.core) checkers.push(x.rel);
     if (final === null && x.curHash !== null && row) weaker.push(`deletes the protected file ${x.rel}`);
     if (x.kind === "choose" && x.choice === "new" && row?.core && x.why !== "own") weaker.push(`replaces the project's own change to the checker file ${x.rel}`);
+    if (x.rel === ".github/CODEOWNERS" && final && x.curHash === null) {
+      const root = x.abs.slice(0, -x.rel.length);
+      const own = ["CODEOWNERS", "docs/CODEOWNERS"].filter((f) => existsSync(path.join(root, f)));
+      if (own.length) weaker.push(`adds .github/CODEOWNERS, which GitHub reads before the project's own ${own.join(", ")}`);
+    }
     if (changes && final !== null && x.curHash !== null) {
       const cur = readFileSync(x.abs);
       if (x.rel === ".claude/settings.json") {
         const after = hookCommands(final);
-        for (const c of hookCommands(cur)) if (!after.has(c)) weaker.push(`.claude/settings.json drops the hook command: ${c}`);
+        for (const c of hookCommands(cur)) if (!after.has(c)) weaker.push(`.claude/settings.json drops the hook ${c}`);
       }
       if (x.rel === ".github/CODEOWNERS") {
         const after = lines(final);
@@ -343,8 +358,8 @@ export function plan(o) {
   const recFiles = new Map([...next.files]);
   const recBlocks = Object.fromEntries(Object.entries(next.blocks).filter(([f]) => actions.find((x) => x.block && x.rel === f)?.kind !== "missing"));
   // Only an https source goes in the committed record (a local path is personal); otherwise the earlier one stays.
-  const info = { version: to, commit: toCommit, source: /^https:\/\//.test(o.source ?? "") ? o.source : record?.source ?? OFFICIAL_SOURCE };
-  const recordData = Buffer.from(recordText(info, recFiles, recBlocks));
+  const info = { version: to, commit: toCommit, source: recordedSource(o.source) ?? recordedSource(record?.source) ?? OFFICIAL_SOURCE };
+  const recordData = Buffer.from(recordText(info, recFiles, recBlocks, next.install));
 
   const digest = sha256(JSON.stringify({
     to: toCommit, base, files: actions.filter((x) => x.kind !== "same").map((x) => [x.rel, x.kind, x.choice ?? null, x.block ? x.newHash : x.newHash, hashOf(x.merged)]),
@@ -379,9 +394,12 @@ export function previewText(p, o) {
   }
   if (p.config.text) out.push(`  merge workflow.config.json: ${p.config.notes.join("; ")}`);
   const again = (() => { try { return JSON.parse(o.again); } catch { return ["scripts/pmx-update"]; } })();
-  const args = [...again.slice(1), `--to ${p.to}`, ...(p.record ? [] : [`--base ${p.base}`]), ...Object.entries(o.choose).map(([r, c]) => `--choose ${r}=${c}`), `--yes ${p.digest}`, ...(p.weaker.length ? ["--accept-weaker"] : [])];
-  if (p.actions.some((x) => x.kind === "choose") && !o.diff) out.push("", `To see a file's two sides: ${again[0]} ${[...again.slice(1), `--to ${p.to}`, ...(p.record ? [] : [`--base ${p.base}`])].join(" ")} --diff <path>`);
-  out.push("", `Apply (a person approves): ${again[0]} ${args.join(" ")}`, `Writes on a new branch ${branchFor(p.to)}, then runs scripts/verify. Nothing is written by this preview.`);
+  // Words quoted for the shell, so a path with spaces runs as printed.
+  const sh = (words) => words.map((w) => (/^[\w@%+=:,./-]+$/.test(w) ? w : `'${w.replaceAll("'", "'\\''")}'`)).join(" ");
+  const common = [...again, "--to", p.to, ...(p.record ? [] : ["--base", p.base])];
+  const args = [...common, ...Object.entries(o.choose).flatMap(([r, c]) => ["--choose", `${r}=${c}`]), "--yes", p.digest, ...(p.weaker.length ? ["--accept-weaker"] : [])];
+  if (p.actions.some((x) => x.kind === "choose") && !o.diff) out.push("", `To see a file's two sides: ${sh(common)} --diff <path>`);
+  out.push("", `Apply (a person approves): ${sh(args)}`, `Writes on a new branch ${branchFor(p.to)}, then runs scripts/verify. Nothing is written by this preview.`);
   return out.join("\n");
 }
 

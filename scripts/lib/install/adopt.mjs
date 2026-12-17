@@ -324,7 +324,8 @@ export function adoptPlan(a, target, src = PMASTER) {
     append.set(rel, { ...r, mode: r.created ? 0o644 : null, added: r.data.split("\n").length - (old === null ? 1 : old.split("\n").length) });
   }
   // pmx-update's record: the files and blocks written now (added with git add -f, since .pmaster/ is ignored).
-  create.set(RECORD, { data: Buffer.from(recordText(sourceInfo(src), create, Object.fromEntries([...append.keys()].map((f) => [f, blocks[f].replace(/\n$/, "")])))), mode: 0o644 });
+  const install = { appPackage, ownDocs, skipped: sortStr(skip) };
+  create.set(RECORD, { data: Buffer.from(recordText(sourceInfo(src), create, Object.fromEntries([...append.keys()].map((f) => [f, blocks[f].replace(/\n$/, "")])), install)), mode: 0o644 });
   // An ignore rule on a path adopt writes would leave it unstaged: refuse now instead of after writing (P14).
   const toWrite = [...create.keys(), ...append.keys()].filter((f) => f !== RECORD);
   if (toWrite.length) {

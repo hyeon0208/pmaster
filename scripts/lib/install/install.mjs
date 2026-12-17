@@ -7,7 +7,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import path from "node:path";
 import { indexText } from "../docs-index.mjs";
 import { codeownersText } from "../guard.mjs";
-import { OFFICIAL_SOURCE, RECORD, releases } from "../update/notice.mjs";
+import { OFFICIAL_SOURCE, RECORD, recordedSource, releases } from "../update/notice.mjs";
 import { dbName, defaultPackage, gitBlock } from "./answers.mjs";
 
 export const PMASTER = path.resolve(import.meta.dirname, "..", "..", "..");
@@ -29,25 +29,28 @@ export const owned = (rel) => OWNED.some((re) => re.test(rel));
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 // The release a pmaster checkout is at: the newest release tag at or before HEAD (null in a clone without tags), the
-// commit, and where it came from (an https origin, else the official repository). No clock, no local paths.
+// commit, and where it came from (an https origin without credentials, else the official repository). No clock, no
+// local paths, no secrets: the record is committed.
 export function sourceInfo(src = PMASTER) {
   const g = (...args) => spawnSync("git", args, { cwd: src, encoding: "utf8" }).stdout.trim();
   const origin = g("remote", "get-url", "origin");
   return {
     version: releases(g("tag", "--merged", "HEAD", "-l", "v*").split("\n").filter(Boolean)).at(-1) ?? null,
     commit: g("rev-parse", "HEAD") || null,
-    source: /^https:\/\//.test(origin) ? origin : OFFICIAL_SOURCE,
+    source: recordedSource(origin) ?? OFFICIAL_SOURCE, // never a token from the origin
   };
 }
 
 // .pmaster/installed.json: the release and the hash of each pmaster file (and pmaster block, from its begin marker to
 // the end of its end marker) as written.
-export function recordText(info, files, blocks = {}) {
+// `install`: what adopt decided for this project (appPackage, ownDocs, and `skipped`: pmaster paths it left to the
+// project's own files), so pmx-update plans the same set instead of guessing.
+export function recordText(info, files, blocks = {}, install = undefined) {
   const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
   const fileHashes = {};
   for (const [rel, { data }] of files) if (owned(rel)) fileHashes[rel] = sha256(data);
   const blockHashes = Object.fromEntries(Object.entries(blocks).map(([f, b]) => [f, sha256(b)]));
-  return json({ version: info.version, commit: info.commit, source: info.source, files: sorted(fileHashes), blocks: sorted(blockHashes) });
+  return json({ version: info.version, commit: info.commit, source: info.source, files: sorted(fileHashes), blocks: sorted(blockHashes), ...(install ? { install } : {}) });
 }
 
 export function skillsFor(a) {

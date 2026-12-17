@@ -38,6 +38,20 @@ export function transport(source) {
 }
 export const gitEnv = (env = process.env) => ({ ...env, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "echo", SSH_ASKPASS: "echo" });
 
+// An https source as it may be written down: no user name, password or token, no query or fragment, lower-case host,
+// no trailing slash. Any spelling of the official repository (with or without .git, other case) is OFFICIAL_SOURCE.
+// null for anything that is not an https URL.
+export function recordedSource(url) {
+  let u;
+  try { u = new URL(String(url ?? "")); } catch { return null; }
+  if (u.protocol !== "https:") return null;
+  const p = u.pathname.replace(/\/+$/, "");
+  const official = new URL(OFFICIAL_SOURCE);
+  const bare = (x) => x.toLowerCase().replace(/\.git$/, "");
+  if (u.hostname.toLowerCase() === official.hostname && !u.port && bare(p) === bare(official.pathname)) return OFFICIAL_SOURCE;
+  return `https://${u.host.toLowerCase()}${p}`;
+}
+
 export function readRecord(root) {
   try { return JSON.parse(readFileSync(path.join(root, RECORD), "utf8")); } catch { return null; }
 }
@@ -61,7 +75,7 @@ export function updateNotice(root, { now = Date.now(), lookup = latestRemote } =
   try {
     const record = readRecord(root);
     if (!record) return null;
-    const source = typeof record.source === "string" ? record.source : OFFICIAL_SOURCE;
+    const source = recordedSource(record.source) ?? OFFICIAL_SOURCE;
     const file = path.join(root, CHECK);
     let cache = null;
     try { cache = JSON.parse(readFileSync(file, "utf8")); } catch {}

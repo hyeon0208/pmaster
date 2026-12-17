@@ -4,6 +4,10 @@ paths:
   - scripts/pmx-update
   - scripts/lib/update/**
   - scripts/lib/install/update.mjs
+  - scripts/lib/install/install.mjs
+  - scripts/lib/install/adopt.mjs
+  - scripts/lib/protected-ask.mjs
+  - scripts/lib/guard.mjs
 ---
 # pmaster 새 버전 가져오기(pmx-update)
 
@@ -41,13 +45,13 @@ flowchart TD
 
 고를 것은 `--diff <경로>`로 두 쪽(지금 프로젝트 것과 새 버전)을 본다. 고를 것: `changed`(양쪽이 고침: keep·new·merge), `own`(pmaster가 새로 넣는 자리에 프로젝트 파일), `gone`(프로젝트가 지웠고 pmaster가 바꿈), `removed`(프로젝트가 고쳤고 pmaster가 지움). merge는 기준 버전 내용(그 커밋을 새 버전 코드로 다시 계획해 지문이 기록과 같을 때만)으로 `git merge-file`, 충돌이면 keep. package.json을 keep하면 package-lock.json도 그대로.
 
-기록(`.pmaster/installed.json`): `version`(그 커밋까지의 가장 새 릴리스 태그), `commit`, `source`(https만; 로컬 `--source`는 적지 않고 앞의 값을 둠), `files`(pmaster 파일마다 sha256), `blocks`(블록마다 sha256, 시작 표시부터 끝 표시까지). 업데이트 뒤 기록에는 keep한 파일도 새 버전의 지문을 적는다(다음에도 프로젝트가 고친 파일로 보임). `.pmaster/`는 무시 목록에 그대로 두고 `git add -f`로 넣는다.
+기록(`.pmaster/installed.json`): `version`(그 커밋까지의 가장 새 릴리스 태그), `commit`, `source`(https만; 로컬 `--source`는 적지 않고 앞의 값을 둠), `files`(pmaster 파일마다 sha256), `blocks`(블록마다 sha256, 시작 표시부터 끝 표시까지), adopt 프로젝트는 `install`(adopt가 정한 `appPackage`·`ownDocs`와 프로젝트 파일에 맡긴 `skipped` 경로 — 업데이트도 같은 집합을 계획하고 `skipped`는 더하지 않음). 원본은 사용자 이름·토큰·질의를 뺀 https 주소이고, 공식 저장소의 어떤 표기(`.git` 없음, 대소문자)도 공식 주소로 적는다. 업데이트 뒤 기록에는 keep한 파일도 새 버전의 지문을 적는다(다음에도 프로젝트가 고친 파일로 보임). `.pmaster/`는 무시 목록에 그대로 두고 `git add -f`로 넣는다.
 
 ## 안전장치
 
-- 약해지는 변경(`--accept-weaker`가 더 필요): 보호 파일 삭제, `.claude/settings.json`의 hook 명령 빠짐, `.github/CODEOWNERS` 줄 빠짐, 프로젝트가 고친 검사 장치(⚠) 파일을 새 버전으로 바꾸기. 미리보기 맨 위.
+- 약해지는 변경(`--accept-weaker`가 더 필요): 보호 파일 삭제, `.claude/settings.json`의 hook(이벤트·matcher·명령 묶음) 빠짐 — matcher를 좁히거나 다른 이벤트로 옮겨도, `.github/CODEOWNERS` 줄 빠짐, 프로젝트에 루트·docs/ CODEOWNERS가 있는데 `.github/CODEOWNERS`를 더하기(GitHub가 그것을 먼저 읽음), 프로젝트가 고친 검사 장치(⚠) 파일을 새 버전으로 바꾸기. 미리보기 맨 위.
 - 알림만: 바뀌는 검사 장치(⚠) 파일 수, 공식 저장소가 아닌 원본.
-- guard: AI의 Bash에서 명령 조각이 `pmx-update`나 `install/update.mjs` 실행으로 시작하고 `--yes`가 있으면 허락 창(ask). 다른 명령과 이으면, 사람이 답할 수 없는 모드(default·auto 밖, 사람 없는 세션)면, 자율 작업 세션이면 막는다(`protected-ask.mjs` `updateApply`).
+- guard(`guard.mjs` `updateCall`, `protected-ask.mjs` `updateApply`): AI의 Bash 명령 조각(따옴표 안 글, `$(…)` 포함, heredoc 본문 제외)이 `pmx-update`·`update/run.mjs`·`install/update.mjs`와 `--yes`를 함께 담으면 적용 호출로 본다. 명령 전체가 그 한 줄이고 첫 낱말이 그 파일(또는 node·bash·sh·zsh 다음)일 때만 허락 창(ask)에 보내고, 감싼 형태(`time`·`sudo`·`timeout`·`nice`·`bash -c`·`{ }`·`if`·변수 대입), 이은 명령, 사람이 답할 수 없는 모드(default·auto 밖, 사람 없는 세션), 자율 작업 세션은 막는다. 창의 ⚠(`--accept-weaker`)는 셸이 넘기는 낱말로 본다(따옴표를 친 것도).
 - 원본: 기록은 커밋된 파일이라 누구나 고칠 수 있다. 기록의 원본이 공식 저장소가 아니면 명령줄 `--source`로 직접 적어야 받고, 세션 시작 알림은 공식 저장소에만 묻는다.
 - 예전 답변 파일(`branchStrategy` 등, git 모드 전)은 프로젝트의 `git` 블록, 없으면 예전 키와 같은 동작의 git 모드로 읽는다(파일은 그대로).
 - 새 버전의 docs guard가 쓰는 `docs/INDEX.md`가 없으면 프로젝트의 topics·adr로 만들어 더한다(있으면 손대지 않음).
@@ -62,5 +66,6 @@ flowchart TD
 - 반영 허락 창이 실제 Claude Code에서 뜨는지, 승인된 Bash 허용 규칙이 hook의 ask를 건너뛰는지는 확인하지 못했다(T-023과 같은 사람 확인).
 - guard는 명령 글을 보는 첫 겹이다. `node -e` 등으로 엔진을 부르면 지나간다(기존 한계와 같음). 반영은 새 브랜치에만 되고 합치기는 사람·CI가 한다.
 - 약해지는 변경은 바이트로 알 수 있는 것만 잡는다. 검사 코드 안의 완화는 ⚠ 파일 목록으로만 알린다. 릴리스가 스스로 약화를 적는 방식, CI 단계 비교, 서명된 태그는 아직 없다.
+- 기록 없는 adopt 프로젝트는 adopt가 넘긴 파일(`skipped`)을 모른다. 루트·docs/ CODEOWNERS는 따로 보고, 나머지는 고를 것(기본 keep)으로 보인다.
 - 기록 없는 프로젝트의 기준 내용은 새 버전 코드로 옛 트리를 계획한 것이라, 옛 버전이 실제로 넣은 것과 다를 수 있다(그래서 사람이 `--base`로 확인).
 - init 프로젝트의 .gitignore는 다루지 않아 새 스킬 폴더가 무시 목록에 걸릴 수 있다. 반영은 `git add -f`로 넣는다.

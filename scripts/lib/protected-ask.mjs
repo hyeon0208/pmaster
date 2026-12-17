@@ -73,7 +73,7 @@ const UPDATE_TEXT = {
     ask: (cmd) => `pmaster 업데이트를 반영합니다: ${cmd}\n안전장치 파일(scripts/·.claude/·.githooks/ 등)을 업데이트 스크립트가 pmaster 원본으로 바꾸고, 새 브랜치에서 scripts/verify를 돌립니다.`,
     weaker: "⚠ 안전장치를 약하게 하는 변경(--accept-weaker)도 함께 반영합니다. 미리보기의 WEAKER 줄을 꼭 읽으세요.",
     end: "미리보기를 읽고 Yes = 적용, No = 거절 (pmaster guard, 승인 기록 없음)",
-    chained: "pmx-update 적용은 다른 명령과 잇지 않고 혼자 실행해야 허락 창에 그대로 보입니다",
+    chained: "pmx-update 적용은 감싸는 명령(time·sudo·bash -c 등)이나 다른 명령 없이 그 한 줄만 실행해야 허락 창에 그대로 보입니다",
     auto: "자율 작업 중에는 pmx-update를 적용하지 않습니다. 사람이 직접 실행합니다",
     nobody: (m) => `사람이 답할 허락 창이 없어 pmx-update를 적용할 수 없습니다(permission_mode: ${m ?? "없음"}). 사람에게 \`! scripts/pmx-update … --yes <지문>\`을 부탁하세요`,
   },
@@ -81,7 +81,7 @@ const UPDATE_TEXT = {
     ask: (cmd) => `Applies a pmaster update: ${cmd}\nThe update script replaces safety files (scripts/, .claude/, .githooks/ …) with pmaster's originals and runs scripts/verify on a new branch.`,
     weaker: "⚠ Also applies changes that weaken safety checks (--accept-weaker). Read the WEAKER lines of the preview.",
     end: "Read the preview: Yes = apply, No = refuse (pmaster guard, no approval record)",
-    chained: "run pmx-update --yes alone, not chained with other commands, so the prompt shows exactly that call",
+    chained: "run pmx-update --yes as one plain call (no wrapper such as time, sudo or bash -c, nothing chained), so the prompt shows exactly that call",
     auto: "pmx-update is not applied in autonomous work; a person runs it",
     nobody: (m) => `no person can answer a permission prompt here, so pmx-update cannot be applied (permission_mode: ${m ?? "none"}). Ask a person to run \`! scripts/pmx-update … --yes <digest>\``,
   },
@@ -89,23 +89,23 @@ const UPDATE_TEXT = {
     ask: (cmd) => `应用 pmaster 更新：${cmd}\n更新脚本用 pmaster 原件替换安全装置文件（scripts/、.claude/、.githooks/ 等），并在新分支上运行 scripts/verify。`,
     weaker: "⚠ 同时应用会削弱安全检查的变更（--accept-weaker）。请阅读预览中的 WEAKER 行。",
     end: "阅读预览：Yes = 应用，No = 拒绝（pmaster guard，不保存批准记录）",
-    chained: "pmx-update --yes 须单独运行，不与其他命令连接，许可窗口才会如实显示",
+    chained: "pmx-update --yes 须作为单独的一条普通命令运行（不用 time、sudo、bash -c 等包装，也不连接其他命令），许可窗口才会如实显示",
     auto: "自主工作中不应用 pmx-update，由人运行",
     nobody: (m) => `此处无人能回答许可窗口，无法应用 pmx-update（permission_mode: ${m ?? "无"}）。请人运行 \`! scripts/pmx-update … --yes <摘要>\``,
   },
 };
 
-// `call`: the guard's reading of the command (shell-parsed, heredoc bodies and quotes as data): `hit` when a command
-// runs pmx-update or the engine with --yes, `chained` when it is not one plain command. null for any other command;
-// otherwise { ask } or the reason the call is blocked.
+// `call`: the guard's reading of the command (guard.mjs updateCall: shell-parsed, heredoc bodies as data): `hit` when
+// it runs pmx-update, its launcher or an engine with --yes, `plain` when it is one plain call, `words` its words with
+// quotes removed. null for any other command; otherwise { ask } or the reason the call is blocked.
 export function updateApply(command, call, { mode, lang, autoRun, env = process.env }) {
   if (!call.hit) return null;
   const t = UPDATE_TEXT[lang] ?? UPDATE_TEXT.en;
   if (autoRun) return t.auto;
-  if (call.chained || HIDDEN_CHARS.test(command)) return t.chained;
+  if (!call.plain || HIDDEN_CHARS.test(command)) return t.chained;
   if (!ASK_MODES.has(mode) || !attended(env)) return t.nobody(mode);
   const lines = [t.ask(command.trim())];
-  if (/(^|\s)--accept-weaker(\s|$)/.test(command)) lines.push(t.weaker);
+  if (call.words.includes("--accept-weaker")) lines.push(t.weaker); // the shell's words: a quoted flag counts too
   lines.push(t.end);
   return { ask: lines.join("\n") };
 }

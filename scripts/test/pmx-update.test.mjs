@@ -5,6 +5,8 @@ import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { sourceInfo } from "../lib/install/install.mjs";
+import { OFFICIAL_SOURCE, latestRemote, recordedSource, updateNotice } from "../lib/update/notice.mjs";
 
 // pmx-update (T-018). Every test builds its own pmaster "releases" in a temp git repository from this working tree
 // (tags v1.1.0, v1.2.0, …) and projects connected from them; nothing reaches the network. scripts/verify in the
@@ -96,9 +98,9 @@ function initProject({ tag = "v1.1.0", src = source(), answers = {} } = {}) {
 }
 
 // An existing project connected with pmx-init --adopt --yes at a tag (staged, not committed).
-function adoptProject({ tag = "v1.1.0", src = source() } = {}) {
+function adoptProject({ tag = "v1.1.0", src = source(), extra = {} } = {}) {
   const proj = path.join(tmp(), "shop");
-  const files = { "README.md": "# shop\n", "AGENTS.md": "# Shop rules\n\n- keep it small\n", "CLAUDE.md": "- claude only line\n", ".gitignore": "build/\n", "src/app.js": "export const a = 1;\n" };
+  const files = { "README.md": "# shop\n", "AGENTS.md": "# Shop rules\n\n- keep it small\n", "CLAUDE.md": "- claude only line\n", ".gitignore": "build/\n", "src/app.js": "export const a = 1;\n", ...extra };
   for (const [f, t] of Object.entries(files)) write(proj, f, t);
   git(proj, "init", "-q", "-b", "main");
   git(proj, "remote", "add", "origin", "https://github.com/someone/shop.git");
@@ -140,6 +142,17 @@ test("record-written: pmx-init and adopt leave .pmaster/installed.json with vers
   const agents = read(adopted, "AGENTS.md");
   assert.equal(a.blocks["AGENTS.md"], sha(blockOf(agents, "<!-- pmaster:begin -->", "<!-- pmaster:end -->")));
   assert.ok(!a.files["AGENTS.md"], "an adopted AGENTS.md is the project's; only its block is recorded");
+
+  // The record is committed: no token from the clone's origin, and any spelling of the official URL is the official one.
+  const clone = tmp();
+  git(clone, "init", "-q", "-b", "main");
+  git(clone, "remote", "add", "origin", "https://someone:ghp_FAKEtoken123@github.com/someone/pmaster-fork.git/");
+  assert.equal(sourceInfo(clone).source, "https://github.com/someone/pmaster-fork.git");
+  git(clone, "remote", "set-url", "origin", "https://x-access-token:abc@GitHub.com/hyeon0208/pmaster");
+  assert.equal(sourceInfo(clone).source, OFFICIAL_SOURCE);
+  assert.equal(recordedSource("https://github.com/hyeon0208/PMaster/"), OFFICIAL_SOURCE);
+  assert.equal(recordedSource("https://u:p@example.com/a/b.git?x=1#y"), "https://example.com/a/b.git");
+  assert.equal(recordedSource("/srv/pmaster"), null, "a local path is never recorded");
 });
 
 test("preview-apply: the preview lists changes and changes nothing; --yes with its digest applies on a new branch", () => {
@@ -256,6 +269,17 @@ test("blocks-only: an adopted project's AGENTS.md, CLAUDE.md and .gitignore chan
   assert.equal(ro.status, 0, ro.stdout + ro.stderr);
   assert.match(read(own, "AGENTS.md"), /a project line inside the block/);
   assert.doesNotMatch(read(own, "AGENTS.md"), /Fixture rule from v1\.2\.0/);
+
+  // A project with its own root CODEOWNERS: adopt left .github/CODEOWNERS out, and the update does not add it.
+  const owners = adoptProject({ extra: { CODEOWNERS: "* @shop-team\n" } });
+  commitAll(owners, "chore: pmx-adopt");
+  assert.ok(record(owners).install.skipped.includes(".github/CODEOWNERS"));
+  const pc = update(owners, ["--source", source(), "--to", "v1.2.0"]);
+  assert.doesNotMatch(pc.stdout, /CODEOWNERS/);
+  const rc = update(owners, ["--source", source(), "--to", "v1.2.0", "--yes", digestOf(pc)]);
+  assert.equal(rc.status, 0, rc.stdout + rc.stderr);
+  assert.ok(!existsSync(path.join(owners, ".github/CODEOWNERS")));
+  assert.ok(record(owners).install.skipped.includes(".github/CODEOWNERS"), "kept for the next update");
 });
 
 test("verify-after: verify runs after writing; passing with autoCommit commits, failing commits nothing and says do not merge", () => {
@@ -358,6 +382,7 @@ test("weaker-confirm: a release that deletes a protected file or drops a hook wa
     rmSync(path.join(d, ".githooks/pre-push"));
     const s = JSON.parse(read(d, ".claude/settings.json"));
     delete s.hooks.Stop;
+    s.hooks.PreToolUse[0].matcher = s.hooks.PreToolUse[0].matcher.replace("|Bash", ""); // same command, narrower matcher
     write(d, ".claude/settings.json", `${JSON.stringify(s, null, 2)}\n`);
   });
   const proj = initProject({ src: weak, tag: "v1.2.0" });
@@ -368,6 +393,7 @@ test("weaker-confirm: a release that deletes a protected file or drops a hook wa
   assert.ok(w >= 0 && w < lines.findIndex((l) => /^Files:/.test(l)), p.stdout);
   assert.match(p.stdout, /\.githooks\/pre-push/);
   assert.match(p.stdout, /stop-hook\.mjs/);
+  assert.match(p.stdout, /drops the hook PreToolUse [^\n]*Bash[^\n]*guard\.mjs/, "a narrowed matcher is a lost hook");
   const before = state(proj);
   const r = update(proj, ["--source", weak, "--to", "v1.3.0", "--yes", digestOf(p)]);
   assert.notEqual(r.status, 0);
@@ -399,6 +425,18 @@ test("apply-gate: the guard asks a person before an agent's pmx-update --yes and
   assert.ok(guard(root, "node /tmp/x/scripts/lib/install/update.mjs --project . --yes abcdef123456").ask);
   assert.ok(guard(root, "scripts/pmx-update --yes abcdef123456", { mode: "bypassPermissions" }).blocked);
   assert.ok(guard(root, "scripts/pmx-update --yes abcdef123456 && echo done").blocked);
+  // Wrapped or nested forms are blocked (only the plain call is asked), in default and bypassPermissions mode.
+  for (const cmd of ["time scripts/pmx-update --yes X", "nice scripts/pmx-update --yes X", "sudo scripts/pmx-update --yes X",
+    "timeout 900 scripts/pmx-update --yes X", 'bash -c "scripts/pmx-update --yes X"', "{ scripts/pmx-update --yes X; }",
+    "if true; then scripts/pmx-update --yes X; fi", "echo $(scripts/pmx-update --yes X)", "VAR=1 scripts/pmx-update --yes X",
+    'node -e "require(\'child_process\').execSync(\'scripts/pmx-update --yes X\')"']) {
+    for (const mode of ["default", "bypassPermissions"]) assert.ok(guard(root, cmd, { mode }).blocked, `${mode}: ${cmd}`);
+  }
+  const launcher = guard(root, "node scripts/lib/update/run.mjs --yes X");
+  assert.ok(launcher.ask && !launcher.blocked, "the launcher the wrapper runs is asked about too");
+  assert.ok(guard(root, "node scripts/lib/update/run.mjs --yes X", { mode: "bypassPermissions" }).blocked);
+  assert.match(guard(root, "scripts/pmx-update --yes X '--accept-weaker'").text, /⚠/, "a quoted --accept-weaker still shows the warning");
+  assert.ok(guard(root, "cat > /tmp/notes.md <<'EOF'\nscripts/pmx-update --yes X\nEOF").blocked === false, "a heredoc body is data");
   assert.ok(guard(root, "scripts/pmx-update --yes abcdef123456", { extraEnv: { PMX_AUTO_RUN: "r1" } }).blocked);
   const preview = guard(root, "scripts/pmx-update --to v1.2.0");
   assert.ok(!preview.blocked && !preview.ask, "a preview is not asked about");
@@ -455,4 +493,18 @@ test("latest-check: up to date changes nothing; the session start names a newer 
   rmSync(path.join(root, ".pmaster/installed.json"));
   cache("v1.2.0");
   assert.doesNotMatch(sessionStart(root), /\/pmx-update/, "no record, no notice");
+
+  // The once-a-day lookup: only the official repository is asked, and a day-old answer is asked again.
+  assert.equal(latestRemote("https://example.invalid/other.git"), null, "another host is never contacted");
+  const dir = tmp();
+  write(dir, ".pmaster/installed.json", JSON.stringify({ version: "v1.1.0", source: "https://github.com/hyeon0208/pmaster" }));
+  const asked = [];
+  const lookup = (src) => { asked.push(src); return "v1.3.0"; };
+  const t0 = 1_000_000_000_000;
+  assert.match(updateNotice(dir, { now: t0, lookup }), /v1\.3\.0/);
+  assert.deepEqual(asked, [OFFICIAL_SOURCE], "an official URL without .git is the official source");
+  updateNotice(dir, { now: t0 + 60_000, lookup });
+  assert.equal(asked.length, 1, "within a day the cache answers");
+  updateNotice(dir, { now: t0 + 25 * 60 * 60 * 1000, lookup });
+  assert.equal(asked.length, 2, "after a day it asks again");
 });

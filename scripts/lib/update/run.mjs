@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { pidAlive, stateDir } from "../auto/state.mjs";
-import { OFFICIAL_SOURCE, gitEnv, readRecord, releases, transport } from "./notice.mjs";
+import { OFFICIAL_SOURCE, gitEnv, readRecord, recordedSource, releases, transport } from "./notice.mjs";
 
 const USAGE = "usage: scripts/pmx-update [--project <path>] [--source <https URL|path>] [--to <tag>] [--base <tag>] [--choose <path>=new|keep|merge]... [--diff <path>] [--yes <digest>] [--accept-weaker]";
 // Thrown, so the temp clone is removed on the way out.
@@ -49,7 +49,8 @@ export function main(argv = process.argv.slice(2)) {
   if (source && !path.isAbsolute(source) && !/^https:\/\//.test(source)) source = path.resolve(source);
   // The record is a committed file anyone can change: a source other than the official one is used only when the
   // person names it on the command line, so a changed record cannot make this run fetch and execute other code.
-  if (!source && record?.source && record.source !== OFFICIAL_SOURCE) fail(`the record names the source ${record.source}, not the official repository; to use it, pass --source ${record.source}`);
+  const recorded = record?.source === undefined ? OFFICIAL_SOURCE : recordedSource(record.source);
+  if (!source && recorded !== OFFICIAL_SOURCE) fail(recorded ? `the record names the source ${recorded}, not the official repository; to use it, pass --source ${recorded}` : "the record's source is not an https URL; pass --source to choose one");
   const given = source;
   source ??= OFFICIAL_SOURCE;
   const opts = transport(source);
