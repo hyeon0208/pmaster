@@ -15,7 +15,7 @@ pmx-init이나 pmx-init --adopt로 연결한 프로젝트가 pmaster 새 릴리�
 flowchart TD
   P["/pmx-update 또는 scripts/pmx-update"] --> R{자율 작업? PMX_AUTO_RUN 또는 살아 있는 실행 기록}
   R -->|예| X[거절, 아무것도 안 바꿈]
-  R -->|아니오| C["원본을 임시 폴더에 clone (--source 또는 기록의 https 원본 또는 공식 저장소), 태그 고름"]
+  R -->|아니오| C["원본을 임시 폴더에 clone (--source, 아니면 공식 저장소. 기록의 원본이 공식이 아니면 --source로 직접 적어야 함), 태그 고름"]
   C --> E["새 버전의 install/update.mjs --project"]
   E --> U{기록의 버전 >= 대상?}
   U -->|예| OK[최신입니다]
@@ -39,16 +39,19 @@ flowchart TD
 | 설정 | `workflow.config.json` | 값은 그대로, 없는 항목은 새 버전 기본값, 예전 git 키(`branchStrategy` 등)는 같은 동작의 `git` 블록 |
 | 프로젝트 것 | product/, PLAN.md, TASKS.md, README, docs/INDEX.md, 프로젝트의 topics·adr, docs/reference-code, 앱 코드, init 프로젝트의 .gitignore, .nvmrc, 답변 파일 | 손대지 않음 |
 
-고를 것: `changed`(양쪽이 고침: keep·new·merge), `own`(pmaster가 새로 넣는 자리에 프로젝트 파일), `gone`(프로젝트가 지웠고 pmaster가 바꿈), `removed`(프로젝트가 고쳤고 pmaster가 지움). merge는 기준 버전 내용(그 커밋을 새 버전 코드로 다시 계획해 지문이 기록과 같을 때만)으로 `git merge-file`, 충돌이면 keep. package.json을 keep하면 package-lock.json도 그대로.
+고를 것은 `--diff <경로>`로 두 쪽(지금 프로젝트 것과 새 버전)을 본다. 고를 것: `changed`(양쪽이 고침: keep·new·merge), `own`(pmaster가 새로 넣는 자리에 프로젝트 파일), `gone`(프로젝트가 지웠고 pmaster가 바꿈), `removed`(프로젝트가 고쳤고 pmaster가 지움). merge는 기준 버전 내용(그 커밋을 새 버전 코드로 다시 계획해 지문이 기록과 같을 때만)으로 `git merge-file`, 충돌이면 keep. package.json을 keep하면 package-lock.json도 그대로.
 
-기록(`.pmaster/installed.json`): `version`(그 커밋까지의 가장 새 릴리스 태그), `commit`, `source`(https만), `files`(pmaster 파일마다 sha256), `blocks`(블록마다 sha256, 시작 표시부터 끝 표시까지). 업데이트 뒤 기록에는 keep한 파일도 새 버전의 지문을 적는다(다음에도 프로젝트가 고친 파일로 보임). `.pmaster/`는 무시 목록에 그대로 두고 `git add -f`로 넣는다.
+기록(`.pmaster/installed.json`): `version`(그 커밋까지의 가장 새 릴리스 태그), `commit`, `source`(https만; 로컬 `--source`는 적지 않고 앞의 값을 둠), `files`(pmaster 파일마다 sha256), `blocks`(블록마다 sha256, 시작 표시부터 끝 표시까지). 업데이트 뒤 기록에는 keep한 파일도 새 버전의 지문을 적는다(다음에도 프로젝트가 고친 파일로 보임). `.pmaster/`는 무시 목록에 그대로 두고 `git add -f`로 넣는다.
 
 ## 안전장치
 
 - 약해지는 변경(`--accept-weaker`가 더 필요): 보호 파일 삭제, `.claude/settings.json`의 hook 명령 빠짐, `.github/CODEOWNERS` 줄 빠짐, 프로젝트가 고친 검사 장치(⚠) 파일을 새 버전으로 바꾸기. 미리보기 맨 위.
 - 알림만: 바뀌는 검사 장치(⚠) 파일 수, 공식 저장소가 아닌 원본.
 - guard: AI의 Bash에서 명령 조각이 `pmx-update`나 `install/update.mjs` 실행으로 시작하고 `--yes`가 있으면 허락 창(ask). 다른 명령과 이으면, 사람이 답할 수 없는 모드(default·auto 밖, 사람 없는 세션)면, 자율 작업 세션이면 막는다(`protected-ask.mjs` `updateApply`).
-- 기록 없는 프로젝트: 태그마다 scripts/·.githooks/·.claude/skills/의 추적 파일이 같은 수를 세어 가장 많은 태그(같으면 새 것)를 보이고, 절반 미만이면 모름. `--base <태그>`를 줘야 반영. 기록이 없으면 프로젝트에 없는 파일은 지운 것이 아니라 추가로 본다.
+- 원본: 기록은 커밋된 파일이라 누구나 고칠 수 있다. 기록의 원본이 공식 저장소가 아니면 명령줄 `--source`로 직접 적어야 받고, 세션 시작 알림은 공식 저장소에만 묻는다.
+- 예전 답변 파일(`branchStrategy` 등, git 모드 전)은 프로젝트의 `git` 블록, 없으면 예전 키와 같은 동작의 git 모드로 읽는다(파일은 그대로).
+- 새 버전의 docs guard가 쓰는 `docs/INDEX.md`가 없으면 프로젝트의 topics·adr로 만들어 더한다(있으면 손대지 않음).
+- 기록 없는 프로젝트: 태그마다 scripts/·.githooks/·.claude/skills/의 추적 파일이 같은 수를 세어 가장 많은 태그(같으면 새 것)를 보이고, 절반 미만이면 모름. `--base <태그>`를 줘야 반영. 기록이 없으면 프로젝트에 없는 파일은 지운 것이 아니라 추가로 본다. 새 버전 코드로 옛 트리를 계획할 수 없으면(옛 AGENTS.md·ci.yml) 옛 파일을 바이트 그대로 기준으로 쓰고 블록은 기준 없음(고를 것)으로 둔다. 실제 v1.0.0으로 만든 init·adopt 프로젝트에서 반영과 verify VERIFIED를 확인했다(2026-12-17).
 
 ## 세션 시작 알림
 

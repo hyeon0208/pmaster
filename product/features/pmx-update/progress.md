@@ -27,3 +27,11 @@ T-018: 연결된 프로젝트가 pmaster 새 릴리스(태그)를 가져온다.
 - 2026-12-17 확인 못 함: 실제 Claude Code 허락 창이 pmx-update 반영에서 뜨는지와 허용 규칙이 건너뛰는지(T-034), 공식 저장소 https clone·`git ls-remote` 알림(테스트는 로컬 원본과 확인 캐시만 씀)
 - 2026-12-17 verify: VERIFIED (base origin/main, 4 checks, 99 acceptance items, 10 red, tests 613 -> 623, 증거 .pmaster/evidence/pmx-update/20261217-011203-339-753f)
 - 2026-12-17 review: pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-17 실제 확인: 이 브랜치를 임시 저장소에 v1.1.0으로 태그하고, 진짜 v1.0.0의 pmx-init(init)과 --adopt로 만든 프로젝트를 `--base v1.0.0`으로 업데이트(verify 스텁 없음). 처음엔 ① 예전 답변 키로 거절 ② 새 verify가 docs/INDEX.md 없음으로 NOT VERIFIED ③ adopt는 옛 트리를 계획 못 해 거절 ④ 기록 없는 adopt에서 AGENTS.md가 파일·블록 둘로 겹침 — 고친 뒤 둘 다 VERIFIED
+- 2026-12-17 decision: 예전 답변 파일(branchStrategy·mainAutoCommit·autoPush)은 프로젝트 git 블록, 없으면 같은 동작의 git 모드로 읽고 파일은 그대로 — 답변 파일은 프로젝트 것 (by 자율 작업)
+- 2026-12-17 decision: docs/INDEX.md가 없고 docs guard 안내가 있으면 프로젝트의 topics·adr로 만들어 더함(있으면 손대지 않음) — 새 verify의 check:docs가 요구하고, 생성 파일이라 덮어쓸 일이 없음 (by 자율 작업)
+- 2026-12-17 decision: 옛 트리를 새 코드로 계획할 수 없으면 옛 파일을 바이트 그대로 기준으로 쓰고(이 프로젝트가 관리하는 경로만) 블록은 기준 없음으로 고를 것 — 거절보다 사람이 고르는 편이 첫 업데이트를 가능하게 함(성공 기준 6) (by 자율 작업)
+- 2026-12-17 decision: 기록의 원본이 공식 저장소가 아니면 `--source`를 직접 줘야 받고, 세션 알림은 공식 저장소에만 물음. 로컬 `--source`는 기록에 적지 않음 — 앞서 적은 "https만이면 다른 코드를 못 돌림"은 다른 https 저장소를 막지 못해 틀렸음(검토 지적) (by 자율 작업)
+- 2026-12-17 decision: 고를 파일은 `--diff <경로>`로 두 쪽을 보여 줌, Apply 줄은 받은 `--project`·`--source`를 그대로 되풀이, verify가 INCONCLUSIVE면 따로 알림, 블록 바꾸기는 함수 치환(`$&` 그대로) (by 자율 작업)
+- 2026-12-17 self-correct: 이 작업의 verify 실패 기록 없음(첫 verify가 VERIFIED). `scripts/mistakes due`의 묶음은 이전 작업 것(T-029가 처리)이라 그대로 둠
+- 2026-12-17 verify: 고친 뒤 `scripts/verify` → VERIFIED (4 checks, 99 items, 10 red, tests 613 -> 624, 증거 .pmaster/evidence/_run/20261217-012947-370-dd80); 실제 v1.0.0 init·adopt 업데이트를 테스트로 고정(v1.0.0 태그가 없는 얕은 checkout에서는 건너뜀)

@@ -2,7 +2,7 @@
 // (skills-hook.mjs), so it uses node built-ins only and never throws to its caller.
 // The notice needs the project's record (.pmaster/installed.json, written by pmx-init, adopt and pmx-update); pmaster
 // itself has none, so it never looks. The newest tag is asked of the record's source at most once a day
-// (`git ls-remote`, https only, 3 s, no password prompt) and kept in .pmaster/state/update-check.json.
+// (`git ls-remote` to the official repository only, 3 s, no password prompt) and kept in .pmaster/state/update-check.json.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -44,7 +44,7 @@ export function readRecord(root) {
 
 // The newest release tag at source, or null (offline, timeout, not https).
 export function latestRemote(source, timeout = 3000) {
-  if (!/^https:\/\//.test(source)) return null;
+  if (source !== OFFICIAL_SOURCE) return null; // a changed record must not make the session start contact another host
   const r = spawnSync("git", [...transport(source), "ls-remote", "--tags", "--refs", source], { encoding: "utf8", timeout, killSignal: "SIGKILL", env: gitEnv() });
   if (r.status !== 0) return null;
   return releases(r.stdout.split("\n").map((l) => l.split("refs/tags/")[1]).filter(Boolean)).at(-1) ?? null;

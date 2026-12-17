@@ -9,12 +9,13 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { indexText } from "../docs-index.mjs";
 import { fromOldKeys, gitConfig, oldKeysIn, withMode } from "../git-config.mjs";
 import { protectedRow } from "../protected-paths.mjs";
-import { RECORD, compareVersions, newer, parseVersion, readRecord, releases } from "../update/notice.mjs";
+import { OFFICIAL_SOURCE, RECORD, compareVersions, newer, parseVersion, readRecord, releases } from "../update/notice.mjs";
 import { BLOCK_MARKS, adoptBlocks, adoptFiles } from "./adopt.mjs";
 import { normalize } from "./answers.mjs";
-import { PMASTER, json, owned, planFiles, recordText, sha256, workflowConfig } from "./install.mjs";
+import { PMASTER, json, owned, planFiles, recordText, sha256, trackedFiles, workflowConfig } from "./install.mjs";
 
 const CHOICES = ["keep", "new", "merge"];
 const branchFor = (to) => `chore/pmx-update-${to}`;
@@ -84,6 +85,7 @@ const WHY = {
   gone: "deleted here, changed in pmaster",
   removed: "changed here, removed from pmaster",
   block: "the project changed the pmaster block",
+  blockbase: "the pmaster block as it was written is not known; compare with --diff",
 };
 
 export function blockActions(project, blocks, baseHashes) {
@@ -94,7 +96,7 @@ export function blockActions(project, blocks, baseHashes) {
     if (block === null) { out.push({ rel: file, kind: "missing", block: true }); continue; }
     const b = baseHashes[file];
     const kind = block === text ? "same" : b !== undefined && sha256(block) === b ? "replace" : "choose";
-    out.push({ rel: file, kind, block: true, why: "block", cur, curBlock: block, newBlock: text, newHash: sha256(text) });
+    out.push({ rel: file, kind, block: true, why: b === undefined ? "blockbase" : "block", cur, curBlock: block, newBlock: text, newHash: sha256(text) });
   }
   return out;
 }
@@ -201,7 +203,13 @@ function plannedAt(src, commit, a, project, record) {
   const wt = path.join(dir, "pmaster");
   try {
     if (spawnSync("git", ["worktree", "add", "--quiet", "--detach", wt, commit], { cwd: src, encoding: "utf8" }).status !== 0) return null;
-    try { return managed(a, project, wt, record); } catch { return null; }
+    try { return managed(a, project, wt, record); } catch {}
+    // This release's code cannot plan that old tree (an older AGENTS.md or ci.yml): its files byte for byte, no
+    // blocks. Files and blocks pmaster transformed then show up as ones to choose.
+    try {
+      const files = new Map([...trackedFiles(wt)].filter(([rel]) => owned(rel)).map(([rel, mode]) => [rel, { data: readFileSync(path.join(wt, rel)), mode }]));
+      return { files, blocks: {}, raw: true };
+    } catch { return null; }
   } finally {
     spawnSync("git", ["worktree", "remove", "--force", wt], { cwd: src });
     rmSync(dir, { recursive: true, force: true });
@@ -232,10 +240,23 @@ function parse(argv) {
       const m = /^(.+)=(keep|new|merge)$/.exec(v());
       if (!m) refuse(`--choose takes <path>=${CHOICES.join("|")}`);
       o.choose[m[1]] = m[2];
-    } else if (["--project", "--src", "--source", "--to", "--base", "--yes"].includes(k)) o[k.slice(2)] = v();
+    } else if (["--project", "--src", "--source", "--to", "--base", "--yes", "--diff", "--again"].includes(k)) o[k.slice(2)] = v();
     else refuse(`unknown option ${k}`);
   }
   return o;
+}
+
+// Answers written by an older pmx-init (branchStrategy, mainAutoCommit, autoPush before the git modes) read as this
+// release's gitMode: from the project's git block when it has one, else the same behavior as the old keys. The file
+// itself is the project's and stays as it is.
+export function currentAnswers(raw, cfg) {
+  const OLD = ["branchStrategy", "mainAutoCommit", "mainLanding"];
+  if (raw.gitMode || !(OLD.some((k) => k in raw) || "autoPush" in raw)) return raw;
+  const out = Object.fromEntries(Object.entries(raw).filter(([k]) => ![...OLD, "autoPush"].includes(k)));
+  const g = cfg?.git ? { ...gitConfig(cfg), mode: cfg.git.mode ?? "custom" } : fromOldKeys(raw);
+  out.gitMode = g.mode;
+  if (g.mode === "custom") Object.assign(out, { mergeInto: g.mergeInto, needPR: g.needPR, autoCommit: g.autoCommit, autoPush: g.autoPush });
+  return out;
 }
 
 // The whole plan: actions with the chosen outcome, the config merge, the new record, safety, and the digest.
@@ -244,7 +265,9 @@ export function plan(o) {
   const src = path.resolve(o.src ?? PMASTER);
   let raw;
   try { raw = JSON.parse(readFileSync(path.join(project, "pmx-init.answers.json"), "utf8")); } catch { refuse(`${project} has no readable pmx-init.answers.json`); }
-  const { answers: a, errors } = normalize(raw, { adopt: Boolean(raw.adopt) });
+  let cfg0 = {};
+  try { cfg0 = JSON.parse(readFileSync(path.join(project, "workflow.config.json"), "utf8")); } catch {}
+  const { answers: a, errors } = normalize(currentAnswers(raw, cfg0), { adopt: Boolean(raw.adopt) });
   if (errors.length) refuse(`pmx-init.answers.json is not valid for this release:\n  ${errors.join("\n  ")}`);
   const record = readRecord(project);
   const to = o.to;
@@ -252,6 +275,8 @@ export function plan(o) {
   const from = record?.version ?? null;
   if (record && (record.commit === toCommit || (parseVersion(from) && !newer(to, from)))) return { upToDate: true, from, to };
 
+  const next = managed(a, project, src, record);
+  const nextFiles = next.files;
   let base = null, baseHashes, blockBase, basePlan = null, guess = null;
   if (record) {
     baseHashes = record.files ?? {};
@@ -265,11 +290,18 @@ export function plan(o) {
     basePlan = plannedAt(src, tag, a, project, null);
     if (!basePlan) refuse(`could not plan pmaster's files at ${tag}; pass another --base`);
     // Without a record a missing file was never there as far as anyone knows: it is added, not counted as deleted here.
-    baseHashes = Object.fromEntries([...basePlan.files].filter(([rel]) => existsSync(path.join(project, rel))).map(([rel, { data }]) => [rel, sha256(data)]));
+    // A raw old tree (not plannable) holds every pmaster file; only the ones this release manages here count.
+    const counts = (rel) => existsSync(path.join(project, rel)) && (!basePlan.raw || nextFiles.has(rel));
+    baseHashes = Object.fromEntries([...basePlan.files].filter(([rel]) => counts(rel)).map(([rel, { data }]) => [rel, sha256(data)]));
     blockBase = Object.fromEntries(Object.entries(basePlan.blocks).map(([f, t]) => [f, sha256(t)]));
   }
-  const next = managed(a, project, src, record);
   const actions = [...fileActions(project, next.files, baseHashes), ...blockActions(project, next.blocks, blockBase)];
+  // The docs guard of this release needs docs/INDEX.md next to docs/topics/README.md. It is the project's generated
+  // file, so it is only added when missing (built from the project's own topics and decisions), never replaced.
+  const guide = next.files.has("docs/topics/README.md") || existsSync(path.join(project, "docs/topics/README.md"));
+  if (guide && !existsSync(path.join(project, "docs/INDEX.md"))) {
+    actions.push({ rel: "docs/INDEX.md", kind: "add", newData: Buffer.from(indexText(project, a.docsLanguage)), mode: 0o644, newHash: null, curHash: null });
+  }
   for (const x of actions) x.abs = path.join(project, x.rel);
 
   // Choices: only for files that need one; keep is the default.
@@ -310,7 +342,8 @@ export function plan(o) {
   // the project's change next time) and for every block.
   const recFiles = new Map([...next.files]);
   const recBlocks = Object.fromEntries(Object.entries(next.blocks).filter(([f]) => actions.find((x) => x.block && x.rel === f)?.kind !== "missing"));
-  const info = { version: to, commit: toCommit, source: o.source ?? record?.source };
+  // Only an https source goes in the committed record (a local path is personal); otherwise the earlier one stays.
+  const info = { version: to, commit: toCommit, source: /^https:\/\//.test(o.source ?? "") ? o.source : record?.source ?? OFFICIAL_SOURCE };
   const recordData = Buffer.from(recordText(info, recFiles, recBlocks));
 
   const digest = sha256(JSON.stringify({
@@ -345,8 +378,10 @@ export function previewText(p, o) {
     out.push(`  choose ${x.rel} (${WHY[x.why]}): ${x.choice}${x.conflicts ? " (merge had conflicts, so keep)" : ""} [${options}]`);
   }
   if (p.config.text) out.push(`  merge workflow.config.json: ${p.config.notes.join("; ")}`);
-  const args = [`--to ${p.to}`, ...(p.record ? [] : [`--base ${p.base}`]), ...Object.entries(o.choose).map(([r, c]) => `--choose ${r}=${c}`), `--yes ${p.digest}`, ...(p.weaker.length ? ["--accept-weaker"] : [])];
-  out.push("", `Apply (a person approves): scripts/pmx-update ${args.join(" ")}`, `Writes on a new branch ${branchFor(p.to)}, then runs scripts/verify. Nothing is written by this preview.`);
+  const again = (() => { try { return JSON.parse(o.again); } catch { return ["scripts/pmx-update"]; } })();
+  const args = [...again.slice(1), `--to ${p.to}`, ...(p.record ? [] : [`--base ${p.base}`]), ...Object.entries(o.choose).map(([r, c]) => `--choose ${r}=${c}`), `--yes ${p.digest}`, ...(p.weaker.length ? ["--accept-weaker"] : [])];
+  if (p.actions.some((x) => x.kind === "choose") && !o.diff) out.push("", `To see a file's two sides: ${again[0]} ${[...again.slice(1), `--to ${p.to}`, ...(p.record ? [] : [`--base ${p.base}`])].join(" ")} --diff <path>`);
+  out.push("", `Apply (a person approves): ${again[0]} ${args.join(" ")}`, `Writes on a new branch ${branchFor(p.to)}, then runs scripts/verify. Nothing is written by this preview.`);
   return out.join("\n");
 }
 
@@ -368,7 +403,7 @@ export function apply(p, o) {
   for (const x of p.actions) {
     if (x.block) {
       if (x.kind === "replace" || (x.kind === "choose" && x.choice === "new")) {
-        writeFileSync(x.abs, x.cur.replace(x.curBlock, x.newBlock));
+        writeFileSync(x.abs, x.cur.replace(x.curBlock, () => x.newBlock)); // a function: `$&` in the block stays as it is
         touched.push(x.rel);
       }
       continue;
@@ -399,11 +434,15 @@ function verifyAndFinish(p, { branch, prev }) {
   const v = spawnSync(path.join(p.project, "scripts", "verify"), [], { cwd: p.project, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const text = `${v.stdout ?? ""}${v.stderr ?? ""}`.trimEnd().split("\n");
   console.log(text.slice(-40).join("\n"));
+  if (v.status === 2) {
+    console.log(`\nINCONCLUSIVE: scripts/verify could not decide (a tool is missing or broken; scripts/doctor says which). Do not merge until it says VERIFIED.\nThe update stays staged on ${branch}, not committed. Undo: ${undo}`);
+    return 1;
+  }
   if (v.status !== 0) {
     console.log(`\nNOT VERIFIED: do not merge this update. The reason is in scripts/verify's output above.\nThe update stays staged on ${branch}, not committed. Fix it there, or undo: ${undo}`);
     return 1;
   }
-  const gc = gitConfig(p.cfg);
+  const gc = gitConfig(p.config.text ? JSON.parse(p.config.text) : p.cfg); // the settings as the update leaves them
   const msg = `chore: pmx-update ${p.from ?? p.base} -> ${p.to}`;
   const out = ["", `VERIFIED: the update to ${p.to} passed scripts/verify on ${branch}.`];
   if (gc.autoCommit) {
@@ -418,6 +457,24 @@ function verifyAndFinish(p, { branch, prev }) {
   return 0;
 }
 
+// The two sides of a file to choose: the project's now (a) and the release's (b), as a unified diff.
+function showDiff(p, rel) {
+  const x = p.actions.find((y) => y.rel === rel && y.kind === "choose");
+  if (!x) refuse(`--diff ${rel}: not one of the files to choose`);
+  const dir = mkdtempSync(path.join(os.tmpdir(), "pmx-update-diff-"));
+  try {
+    const side = (name, data) => { const f = path.join(dir, name, rel); mkdirSync(path.dirname(f), { recursive: true }); writeFileSync(f, data ?? ""); return path.join(name, rel); };
+    const cur = x.block ? x.curBlock : readOr(x.abs);
+    const next = x.block ? x.newBlock : x.newData;
+    const d = spawnSync("git", ["diff", "--no-index", "--no-color", "--", side("project", cur), side("pmaster", next)], { cwd: dir, encoding: "utf8" });
+    console.log(`\n--diff ${rel}: - the project's file now, + pmaster ${p.to}${x.block ? " (the pmaster block only)" : ""}${next === null ? " (removed from pmaster)" : ""}`);
+    console.log(d.stdout.trimEnd() || "(no difference)");
+    return 0;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 export function main(argv = process.argv.slice(2)) {
   try {
     const o = parse(argv);
@@ -426,6 +483,7 @@ export function main(argv = process.argv.slice(2)) {
     const p = plan(o);
     if (p.upToDate) { console.log(`pmx-update: up to date (${p.from ?? p.to}); nothing to do.`); return 0; }
     console.log(previewText(p, o));
+    if (o.diff) return showDiff(p, o.diff);
     if (!o.yes) return 0;
     const done = apply(p, o);
     return verifyAndFinish(p, done);

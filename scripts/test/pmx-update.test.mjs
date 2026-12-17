@@ -168,6 +168,7 @@ test("preview-apply: the preview lists changes and changes nothing; --yes with i
   assert.ok(!existsSync(path.join(proj, ".editorconfig")));
   assert.match(read(proj, "AGENTS.md"), /Fixture rule from v1\.2\.0/);
   assert.equal(record(proj).version, "v1.2.0");
+  assert.equal(record(proj).source, "https://github.com/hyeon0208/pmaster.git", "a local --source is not written into the committed record");
   assert.equal(record(proj).files["scripts/doctor"], sha(readFileSync(path.join(proj, "scripts/doctor"))));
   const changed = out(proj, "status", "--porcelain").split("\n").map((l) => l.slice(3));
   assert.ok(changed.includes(".pmaster/installed.json") && changed.includes("scripts/new-tool"), changed.join(","));
@@ -182,6 +183,9 @@ test("modified-kept: a pmaster file the project changed is kept by default; --ch
   const p = update(proj, ["--source", source(), "--to", "v1.2.0"]);
   assert.equal(p.status, 0, p.stderr);
   assert.match(p.stdout, /^\s*choose scripts\/doctor\b.*keep/m);
+  const diff = update(proj, ["--source", source(), "--to", "v1.2.0", "--diff", "scripts/doctor"]);
+  assert.match(diff.stdout, /^-# project line$/m, "the two sides of the file are shown");
+  assert.match(diff.stdout, /^\+# fixture v1\.2\.0$/m);
   const r = update(proj, ["--source", source(), "--to", "v1.2.0", "--yes", digestOf(p)]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(read(proj, "scripts/doctor"), mine, "kept");
@@ -302,6 +306,53 @@ test("no-record: a project connected before records finds the nearest version an
   assert.ok(existsSync(path.join(proj, "scripts/pmx-update")), "the update brings the wrapper back");
 });
 
+// The real first release: a project made by the v1.0.0 tag (old answer keys, an older AGENTS.md and ci.yml) updates
+// to this tree with --base. Skipped where the repository has no v1.0.0 tag (a shallow CI checkout).
+const hasV1 = spawnSync("git", ["rev-parse", "--verify", "--quiet", "v1.0.0^{commit}"], { cwd: repo }).status === 0;
+test("no-record: projects made by the real v1.0.0 (init and adopt) update with --base v1.0.0", { skip: !hasV1 && "no v1.0.0 tag here" }, () => {
+  const src = path.join(tmp(), "pmaster");
+  git(path.dirname(src), "clone", "-q", "--no-checkout", repo, src);
+  git(src, "checkout", "-q", "-b", "next", "v1.0.0");
+  git(src, "rm", "-rq", ".");
+  const files = spawnSync("git", ["ls-files", "-co", "--exclude-standard", "-z"], { cwd: repo, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout.split("\0").filter(Boolean);
+  for (const f of files) {
+    let st;
+    try { st = lstatSync(path.join(repo, f)); } catch { continue; }
+    if (!st.isFile()) continue;
+    mkdirSync(path.dirname(path.join(src, f)), { recursive: true });
+    copyFileSync(path.join(repo, f), path.join(src, f));
+    chmodSync(path.join(src, f), st.mode & 0o777);
+  }
+  write(src, "scripts/verify", STUB_OK, 0o755);
+  commitTag(src, "v1.1.0");
+  const old = at(src, "v1.0.0");
+  const d = tmp();
+  const answers = path.join(d, "a.json");
+  writeFileSync(answers, read(old, "scripts/test/fixtures/pmx-init/default.answers.json"));
+  const init = path.join(d, "init");
+  assert.equal(spawnSync(path.join(old, "scripts", "pmx-init"), ["--answers", answers, "--out", init], { encoding: "utf8", env }).status, 0);
+  git(init, "config", "--unset", "core.hooksPath");
+  const adopted = path.join(tmp(), "shop");
+  write(adopted, "README.md", "# shop\n");
+  write(adopted, "AGENTS.md", "# rules\n");
+  git(adopted, "init", "-q", "-b", "main");
+  git(adopted, "remote", "add", "origin", "https://github.com/someone/shop.git");
+  commitAll(adopted, "base");
+  assert.equal(spawnSync(path.join(old, "scripts", "pmx-init"), ["--adopt", adopted, "--yes"], { encoding: "utf8", env }).status, 0);
+  commitAll(adopted, "adopt");
+  const script = path.join(src, "scripts", "pmx-update");
+  for (const proj of [init, adopted]) {
+    const p = update(proj, ["--project", proj, "--source", src, "--to", "v1.1.0", "--base", "v1.0.0"], { script });
+    assert.equal(p.status, 0, p.stdout + p.stderr);
+    assert.match(p.stdout, /Nearest release: v1\.0\.0/);
+    const r = update(proj, ["--project", proj, "--source", src, "--to", "v1.1.0", "--base", "v1.0.0", "--yes", digestOf(p), ...(/WEAKER/.test(p.stdout) ? ["--accept-weaker"] : [])], { script });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(record(proj).version, "v1.1.0");
+    assert.ok(JSON.parse(read(proj, "workflow.config.json")).git, "the old git keys became the git block");
+    assert.ok(existsSync(path.join(proj, "scripts/pmx-update")));
+  }
+});
+
 test("weaker-confirm: a release that deletes a protected file or drops a hook warns first and needs --accept-weaker", () => {
   const weak = sourceWith("v1.3.0", (d) => {
     rmSync(path.join(d, ".githooks/pre-push"));
@@ -366,6 +417,12 @@ test("apply-gate: the guard asks a person before an agent's pmx-update --yes and
   assert.notEqual(live.status, 0);
   assert.match(live.stdout + live.stderr, /autonomous/i);
   assert.deepEqual(state(proj), before);
+  // A record that names another source is not fetched unless the person names it on the command line.
+  const rec = record(proj);
+  write(proj, ".pmaster/installed.json", JSON.stringify({ ...rec, source: "https://example.invalid/other.git" }));
+  const other = update(proj, ["--to", "v1.2.0"]);
+  assert.notEqual(other.status, 0);
+  assert.match(other.stderr, /--source https:\/\/example\.invalid\/other\.git/);
 });
 
 function sessionStart(root) {

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { pidAlive, stateDir } from "../auto/state.mjs";
 import { OFFICIAL_SOURCE, gitEnv, readRecord, releases, transport } from "./notice.mjs";
 
-const USAGE = "usage: scripts/pmx-update [--project <path>] [--source <https URL|path>] [--to <tag>] [--base <tag>] [--choose <path>=new|keep|merge]... [--yes <digest>] [--accept-weaker]";
+const USAGE = "usage: scripts/pmx-update [--project <path>] [--source <https URL|path>] [--to <tag>] [--base <tag>] [--choose <path>=new|keep|merge]... [--diff <path>] [--yes <digest>] [--accept-weaker]";
 // Thrown, so the temp clone is removed on the way out.
 const fail = (msg, code = 2) => { throw Object.assign(new Error(msg), { exitCode: code }); };
 
@@ -36,7 +36,7 @@ export function main(argv = process.argv.slice(2)) {
     if (k === "--project" && argv[i + 1]) project = argv[++i];
     else if (k === "--source" && argv[i + 1]) source = argv[++i];
     else if (k === "--to" && argv[i + 1]) to = argv[++i];
-    else if (["--base", "--choose", "--yes"].includes(k) && argv[i + 1]) pass.push(k, argv[++i]);
+    else if (["--base", "--choose", "--yes", "--diff"].includes(k) && argv[i + 1]) pass.push(k, argv[++i]);
     else if (k === "--accept-weaker") pass.push(k);
     else fail(USAGE);
   }
@@ -47,8 +47,11 @@ export function main(argv = process.argv.slice(2)) {
 
   const record = readRecord(root);
   if (source && !path.isAbsolute(source) && !/^https:\/\//.test(source)) source = path.resolve(source);
-  if (!source && record?.source && !/^https:\/\//.test(record.source)) fail(`the record's source (${record.source}) is not an https URL; pass --source to choose one.`);
-  source ??= record?.source ?? OFFICIAL_SOURCE;
+  // The record is a committed file anyone can change: a source other than the official one is used only when the
+  // person names it on the command line, so a changed record cannot make this run fetch and execute other code.
+  if (!source && record?.source && record.source !== OFFICIAL_SOURCE) fail(`the record names the source ${record.source}, not the official repository; to use it, pass --source ${record.source}`);
+  const given = source;
+  source ??= OFFICIAL_SOURCE;
   const opts = transport(source);
   if (!opts) fail(`--source must be an https URL or a local path, got ${source}`);
 
@@ -66,7 +69,9 @@ export function main(argv = process.argv.slice(2)) {
     const engine = path.join(src, "scripts", "lib", "install", "update.mjs");
     if (!existsSync(engine)) fail(`${to} has no pmx-update engine (scripts/lib/install/update.mjs); pick a newer release.`, 1);
     console.log(`pmx-update: source ${source}${source === OFFICIAL_SOURCE ? "" : " (not the official pmaster repository)"}`);
-    const r = spawnSync(process.execPath, [engine, "--project", root, "--src", src, "--source", source, "--to", to, ...pass], { stdio: "inherit" });
+    // The command the preview's Apply line repeats: this wrapper, and --project/--source when they were given.
+    const again = [project ? path.join(import.meta.dirname, "..", "..", "pmx-update") : "scripts/pmx-update", ...(project ? ["--project", root] : []), ...(given ? ["--source", given] : [])];
+    const r = spawnSync(process.execPath, [engine, "--project", root, "--src", src, "--source", source, "--to", to, "--again", JSON.stringify(again), ...pass], { stdio: "inherit" });
     return r.status ?? 1;
   } finally {
     rmSync(tmp, { recursive: true, force: true });
