@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# pmx-update: bring this project to a newer pmaster release (preview by default; --yes <digest> writes on a new branch).
+# From a pmaster clone, --project <path> updates a project connected before pmx-update existed.
+dir="$(cd "$(dirname "$0")" && pwd)"
+exec node "$dir/lib/update/run.mjs" "$@"

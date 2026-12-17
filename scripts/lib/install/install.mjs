@@ -2,18 +2,56 @@
 // Kept apart from the wizard so pmx-adopt can reuse planFiles. Sources are the pmaster files git tracks, read from the
 // working tree; modes come from the git index so the result does not depend on the local file system.
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { indexText } from "../docs-index.mjs";
 import { codeownersText } from "../guard.mjs";
+import { OFFICIAL_SOURCE, RECORD, recordedSource, releases } from "../update/notice.mjs";
 import { dbName, defaultPackage, gitBlock } from "./answers.mjs";
 
 export const PMASTER = path.resolve(import.meta.dirname, "..", "..", "..");
 export const DOCS = path.join(import.meta.dirname, "docs");
 
-const REQUIRED_SKILLS = ["pmx-run", "verify", "pmx-correct", "pmx-plan", "pmx-interview", "pmx-grill", "pmx-restate", "pmx-tdd", "pmx-review", "pmx-architecture", "pmx-auto", "pmx-status"];
+const REQUIRED_SKILLS = ["pmx-run", "verify", "pmx-correct", "pmx-plan", "pmx-interview", "pmx-grill", "pmx-restate", "pmx-tdd", "pmx-review", "pmx-architecture", "pmx-auto", "pmx-status", "pmx-update"];
 // pmaster-only parts: they need the whole pmaster clone (templates/, every stack), so a new project never gets them.
-export const PMASTER_ONLY = [/^docs\/topics\/autonomous-work\.md$/, /^docs\/topics\/status-and-resume\.md$/, /^docs\/topics\/protected-approval\.md$/,/^docs\/adr\/\d{4}-/, /^scripts\/test\//, /^scripts\/lib\/install\//, /^scripts\/check-private\.mjs$/, /^scripts\/eval-skills$/];
+export const PMASTER_ONLY = [/^docs\/topics\/autonomous-work\.md$/, /^docs\/topics\/status-and-resume\.md$/, /^docs\/topics\/protected-approval\.md$/, /^docs\/topics\/pmx-update\.md$/, /^docs\/adr\/\d{4}-/, /^scripts\/test\//, /^scripts\/lib\/install\//, /^scripts\/check-private\.mjs$/, /^scripts\/eval-skills$/];
+
+// pmx-update (T-018): the files pmaster owns in a project, recorded with their hash and replaced on update when the
+// project has not changed them. The rest is the project's: product/, PLAN.md, TASKS.md, README, docs/INDEX.md, its own
+// topics and decisions, reference code (never overwritten in an existing project), app code, the answers,
+// workflow.config.json (merged, not replaced), .gitignore (a whole-file swap could drop a project's .env rule) and .nvmrc.
+export const OWNED = [/^scripts\//, /^\.githooks\//, /^\.claude\/(skills|agents)\//, /^\.claude\/settings\.json$/, /^workflow\.schema\.json$/, /^SKILLS\.md$/,
+  /^\.github\/workflows\/(ci|pmaster)\.yml$/, /^\.github\/CODEOWNERS$/, /^docs\/(configuration|how-it-works(\.[a-z]+)?|documents(\.[a-z]+)?)\.md$/,
+  /^docs\/(topics|adr)\/README\.md$/, /^product\/(README|AGENTS|CLAUDE)\.md$/, /^frontend\/design\/(AGENTS|CLAUDE)\.md$/, /^\.editorconfig$/,
+  /^THIRD_PARTY_NOTICES\.md$/, /^package(-lock)?\.json$/, /^(AGENTS|CLAUDE)\.md$/];
+export const owned = (rel) => OWNED.some((re) => re.test(rel));
+export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
+
+// The release a pmaster checkout is at: the newest release tag at or before HEAD (null in a clone without tags), the
+// commit, and where it came from (an https origin without credentials, else the official repository). No clock, no
+// local paths, no secrets: the record is committed.
+export function sourceInfo(src = PMASTER) {
+  const g = (...args) => spawnSync("git", args, { cwd: src, encoding: "utf8" }).stdout.trim();
+  const origin = g("remote", "get-url", "origin");
+  return {
+    version: releases(g("tag", "--merged", "HEAD", "-l", "v*").split("\n").filter(Boolean)).at(-1) ?? null,
+    commit: g("rev-parse", "HEAD") || null,
+    source: recordedSource(origin) ?? OFFICIAL_SOURCE, // never a token from the origin
+  };
+}
+
+// .pmaster/installed.json: the release and the hash of each pmaster file (and pmaster block, from its begin marker to
+// the end of its end marker) as written.
+// `install`: what adopt decided for this project (appPackage, ownDocs, and `skipped`: pmaster paths it left to the
+// project's own files), so pmx-update plans the same set instead of guessing.
+export function recordText(info, files, blocks = {}, install = undefined) {
+  const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
+  const fileHashes = {};
+  for (const [rel, { data }] of files) if (owned(rel)) fileHashes[rel] = sha256(data);
+  const blockHashes = Object.fromEntries(Object.entries(blocks).map(([f, b]) => [f, sha256(b)]));
+  return json({ version: info.version, commit: info.commit, source: info.source, files: sorted(fileHashes), blocks: sorted(blockHashes), ...(install ? { install } : {}) });
+}
 
 export function skillsFor(a) {
   const s = [...REQUIRED_SKILLS];
@@ -235,6 +273,10 @@ export function planFiles(a, src = PMASTER) {
   return new Map([...files].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
 }
 
+// The planned files plus pmx-update's record of them (.pmaster/installed.json), as pmx-init writes them.
+export const withRecord = (files, src = PMASTER) =>
+  new Map([...files, [RECORD, { data: Buffer.from(recordText(sourceInfo(src), files)), mode: 0o644 }]]);
+
 // Refuses an output that is not empty or that sits inside the pmaster clone. Returns an error message or null.
 export function checkOut(out, src = PMASTER) {
   if (existsSync(out) && readdirSync(out).length) return `${out} is not empty. Pick a new or empty folder.`;
@@ -270,6 +312,7 @@ export function firstCommit(out, a, env = process.env) {
   const g = (...args) => execFileSync("git", args, { cwd: out, env, stdio: "pipe" });
   g("init", "-q", "-b", "main");
   g("add", "-A");
+  g("add", "-f", "--", RECORD); // .pmaster/ is ignored; the pmx-update record is committed all the same
   g("commit", "-q", "-m", "chore: pmx-init");
   if (gitBlock(a).mergeInto === "dev") g("switch", "-q", "-c", "dev");
 }

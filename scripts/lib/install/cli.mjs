@@ -10,7 +10,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { normalize } from "./answers.mjs";
 import { ghReady, githubPlan, printable, runPlan } from "./github.mjs";
-import { checkIdentity, checkOut, dirtyWarning, enableHooks, firstCommit, planFiles, writeFiles } from "./install.mjs";
+import { checkIdentity, checkOut, dirtyWarning, enableHooks, firstCommit, planFiles, withRecord, writeFiles } from "./install.mjs";
 
 const USAGE = "usage: scripts/pmx-init [--answers <file> --out <folder>] [--github <owner/repo>] [--yes]\n       scripts/pmx-init --adopt <repo> [--answers <file>] [--print-answers] [--yes]";
 const fail = (msg, code = 1) => { console.error(`pmx-init: ${msg}`); process.exit(code); };
@@ -57,7 +57,7 @@ if (idErr) fail(idErr, 2);
 const dirty = dirtyWarning();
 if (dirty) console.error(dirty);
 
-const files = planFiles(answers);
+const files = withRecord(planFiles(answers));
 writeFiles(out, files);
 firstCommit(out, answers);
 console.log(`pmx-init: ${files.size} files in ${out}, first commit "chore: pmx-init"`);

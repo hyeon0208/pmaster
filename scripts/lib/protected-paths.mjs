@@ -27,6 +27,7 @@ export const PMASTER_SCRIPTS = [
   "pmx-init",
   "pmx-session",
   "pmx-status",
+  "pmx-update",
   "prove-check",
   "review",
   "verify",
@@ -52,10 +53,12 @@ export const PROTECTED_PATHS = [
   { re: SCRIPTS_TOP, top: true }, // every top-level script; in an adopted project only PMASTER_SCRIPTS
   { re: /^scripts\/(verify|audit-run|land)$/, top: true, core: true },
   // run a ⚠ module (pmx-init --mode runs git-config.mjs), or run before verify in the same worktree (worktree-deps)
-  { re: /^scripts\/(prove-check|mistakes|pmx-auto|cross-review|pmx-init|worktree-deps)$/, top: true, core: true },
+  { re: /^scripts\/(prove-check|mistakes|pmx-auto|cross-review|pmx-init|worktree-deps|pmx-update)$/, top: true, core: true },
   { re: /^scripts\/check-[^/]+$/, top: true, core: true },
   { re: /^scripts\/lib(\/|$)/ },
   { re: /^scripts\/lib\/(verify|audit|auto)(\/|$)/, core: true },
+  // pmx-update: notice.mjs is loaded by the session-start hook; run.mjs fetches and runs install/update.mjs, which rewrites the checks
+  { re: /^scripts\/lib\/(update|install)(\/|$)/, core: true },
   { re: /^scripts\/lib\/(guard|protected-paths|protected-ask|env-files|land|stop-hook|git-config|docs-guard|plan-gate|prove-check|mistakes)\.mjs$/, core: true },
   // loaded by the hooks and checks above (the session-start, prompt and status line hooks, verify, review lineup)
   { re: /^scripts\/lib\/(active-record|skills-hook|stage-line|status|status-command|task-records|task-state|state-file|docs-index|cross-review|gradle-versions|json-schema)\.mjs$/, core: true },

@@ -56,7 +56,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 
 ## 기록과 상태
 
-`.pmaster/` 아래는 모두 스크립트와 hook이 만들고, Git에 들어가지 않으며(gitignore), 손으로 고치지 않는다. 작업 폴더(worktree)들은 원래 폴더의 `.pmaster/mistakes.jsonl`을 함께 쓴다.
+`.pmaster/` 아래는 모두 스크립트와 hook이 만들고, `.pmaster/installed.json` 말고는 Git에 들어가지 않으며(gitignore), 손으로 고치지 않는다. 작업 폴더(worktree)들은 원래 폴더의 `.pmaster/mistakes.jsonl`을 함께 쓴다.
 
 | 무엇 | 어디 | 누가 쓰나 | 언제 읽나 | Git | 언제 지워지나 |
 |---|---|---|---|---|---|
@@ -70,6 +70,8 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 기능 없는 같은 실패 기록 | `.pmaster/state/same-failure.log` | `scripts/verify` | 사람 | 아니오 | 손으로 |
 | 쓰기 잠금 | `.pmaster/state/red.json`, `.pmaster/mistakes.jsonl` 옆의 `<file>.lock/` | `scripts/lib/state-file.mjs` | 그 파일을 다음에 쓰는 쪽 | 아니오 | 쓰기가 끝나면 바로(10초 지난 잠금은 지움) |
 | 스킬 지문 | `.pmaster/state/skills-hash` | SessionStart hook | SessionStart hook | 아니오 | 덮어씀 |
+| pmaster 버전 기록(버전·커밋·원본·pmaster 파일과 블록마다 지문) | `.pmaster/installed.json` | `scripts/pmx-init`, `scripts/pmx-init --adopt`, `scripts/pmx-update` | `scripts/pmx-update`, SessionStart hook | 예(`git add -f`로 넣음) | 지우지 않음, 업데이트마다 다시 씀 |
+| 새 릴리스 확인 | `.pmaster/state/update-check.json` | SessionStart hook(하루 한 번까지) | SessionStart hook | 아니오 | 덮어씀 |
 | 로컬 앱 상태 | `.pmaster/state/dev-up/` | `scripts/dev-up` | `scripts/dev-up --down` | 아니오 | 멈출 때 |
 | 병렬 세션 | `.pmaster/sessions`, `.pmaster/handoff.md`, `.pmaster/session-result.md`, `.pmaster/before-merge.patch` | `scripts/pmx-session` | 새 세션과 `scripts/pmx-session results` | 아니오 | 세션을 합친 뒤 |
 | 비공개 이름(pmaster 저장소만) | `.pmaster/private-names.txt` | 사람 | `scripts/check-private.mjs` | 아니오 | 손으로 |

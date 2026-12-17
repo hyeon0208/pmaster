@@ -54,4 +54,5 @@ infra/**/*.tfvars
 !.claude/skills/pmx-architecture/
 !.claude/skills/pmx-auto/
 !.claude/skills/pmx-status/
+!.claude/skills/pmx-update/
 .claude/settings.local.json

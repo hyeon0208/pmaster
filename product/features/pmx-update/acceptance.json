@@ -1,0 +1,107 @@
+{
+  "feature": "pmx-update",
+  "items": [
+    {
+      "id": "record-written",
+      "description": "pmx-init과 pmx-init --adopt가 기준 기록 .pmaster/installed.json(버전·커밋·pmaster 파일마다 sha256·블록 지문)을 남기고, .pmaster/가 무시 목록에 있어도 커밋(adopt는 stage)된다",
+      "steps": [
+        "v1.1.0 태그의 임시 pmaster 저장소에서 pmx-init --answers로 새 프로젝트를 만들고, 다른 임시 프로젝트에 pmx-init --adopt --yes를 실행한다",
+        "두 프로젝트의 .pmaster/installed.json에 version v1.1.0, commit, files(예: scripts/verify의 지문이 실제 파일과 같음)가 있다",
+        "init 프로젝트는 git ls-files에, adopt 프로젝트는 stage된 파일에 .pmaster/installed.json이 있고 adopt 기록에 AGENTS.md 블록 지문이 있다"
+      ],
+      "verify": "node --test --test-name-pattern '^record-written' scripts/test/pmx-update.test.mjs"
+    },
+    {
+      "id": "preview-apply",
+      "description": "기준 기록이 있는 프로젝트에서 scripts/pmx-update는 바뀔 파일 목록(바꿈·추가·지움·고를 것)과 CHANGELOG 요약을 보여 주기만 하고, 미리보기가 준 지문으로 --yes를 주면 새 브랜치 chore/pmx-update-<버전>에 반영한다. 지문이 다르면 거절한다",
+      "steps": [
+        "v1.1.0 프로젝트에서 scripts/pmx-update --source <임시 pmaster> --to v1.2.0 실행",
+        "미리보기에 replace scripts/doctor, add scripts/new-tool, delete .editorconfig, CHANGELOG 줄, 적용 명령의 지문이 있고 브랜치·파일·HEAD가 그대로다",
+        "--yes 0000 은 거절되고 아무것도 안 바뀐다",
+        "--yes <지문>이면 chore/pmx-update-v1.2.0 브랜치에서 세 파일이 새 버전대로이고 기록의 version이 v1.2.0이다"
+      ],
+      "verify": "node --test --test-name-pattern '^preview-apply' scripts/test/pmx-update.test.mjs"
+    },
+    {
+      "id": "modified-kept",
+      "description": "프로젝트가 고친 pmaster 파일은 기본으로 그대로 남고 고를 것으로 보이며, --choose <경로>=new면 새 버전, =merge면 양쪽 변경을 합친다",
+      "steps": [
+        "v1.1.0 프로젝트에서 scripts/doctor 끝에 한 줄을 더해 커밋한다(새 버전도 scripts/doctor를 바꿈)",
+        "미리보기에 choose scripts/doctor (기본 keep)가 있고 --yes 뒤 프로젝트의 줄이 남는다",
+        "다른 프로젝트에서 --choose scripts/doctor=merge면 프로젝트 줄과 새 버전 줄이 모두 있고, =new면 새 버전과 같다"
+      ],
+      "verify": "node --test --test-name-pattern '^modified-kept' scripts/test/pmx-update.test.mjs"
+    },
+    {
+      "id": "config-merged",
+      "description": "workflow.config.json은 기존 값을 그대로 두고, 없는 항목은 새 버전 기본값으로 더하고, 예전 이름(branchStrategy 등)은 같은 동작의 git 블록으로 옮긴다",
+      "steps": [
+        "v1.1.0 프로젝트의 설정을 maxIterations 7, git 블록 대신 branchStrategy gitflow, crossReview 없음으로 바꿔 커밋한다",
+        "scripts/pmx-update --yes <지문> 실행",
+        "maxIterations는 7, crossReview는 기본값, branchStrategy는 없고 git.mergeInto dev·needPR true·autoPush true다"
+      ],
+      "verify": "node --test --test-name-pattern '^config-merged' scripts/test/pmx-update.test.mjs"
+    },
+    {
+      "id": "blocks-only",
+      "description": "adopt로 연결한 프로젝트의 AGENTS.md·CLAUDE.md·.gitignore는 pmaster 블록 밖이 한 글자도 바뀌지 않고 블록 안만 새 버전이 된다. 프로젝트가 블록 안을 고쳤으면 고를 것으로 보이고 기본은 그대로다",
+      "steps": [
+        "v1.1.0에서 adopt한 프로젝트를 v1.2.0으로 업데이트한다",
+        "세 파일의 블록 앞뒤 글이 업데이트 전과 바이트까지 같고, AGENTS.md·CLAUDE.md 블록에 v1.2.0에서 더한 줄이 있다",
+        "블록 안을 고친 다른 프로젝트에서는 미리보기에 choose AGENTS.md가 있고 --yes 뒤 고친 줄이 남는다"
+      ],
+      "verify": "node --test --test-name-pattern '^blocks-only' scripts/test/pmx-update.test.mjs"
+    },
+    {
+      "id": "verify-after",
+      "description": "반영 뒤 새 버전의 scripts/verify를 돌린다. 통과하고 git.autoCommit이 true면 커밋하고, 실패하면 커밋하지 않고 0이 아닌 코드로 이유와 합치지 말라는 말을 보여 준다",
+      "steps": [
+        "autoCommit true 프로젝트에서 v1.2.0(verify 통과)으로 업데이트: 종료 코드 0, VERIFIED, 브랜치에 커밋 하나",
+        "verify가 실패하는 릴리스로 업데이트: 종료 코드 1, verify 출력의 이유와 'do not merge'가 나오고 커밋이 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^verify-after' scripts/test/pmx-update.test.mjs"
+    },
+    {
+      "id": "no-record",
+      "description": "기준 기록이 없고 scripts/pmx-update도 없는 예전 연결 프로젝트는 pmaster 클론의 scripts/pmx-update --project로 가장 가까운 버전과 일치 개수를 보고, --base로 확인한 뒤에만 반영되며 기록이 생긴다",
+      "steps": [
+        "v1.1.0 프로젝트에서 .pmaster/installed.json과 scripts/pmx-update를 지우고 커밋한다",
+        "임시 pmaster의 scripts/pmx-update --project <프로젝트> --to v1.2.0 실행: 미리보기에 nearest v1.1.0과 일치 개수",
+        "--yes <지문>만 주면 --base가 필요하다며 거절, --base v1.1.0 --yes <지문>이면 반영되고 기록 version이 v1.2.0이다"
+      ],
+      "verify": "node --test --test-name-pattern '^no-record' scripts/test/pmx-update.test.mjs"
+    },
+    {
+      "id": "weaker-confirm",
+      "description": "안전장치가 약해지는 변경(보호 파일 삭제, .claude/settings.json hook 명령 빠짐)은 미리보기 맨 위에 경고로 나오고, --yes만으로는 거절되며 --accept-weaker를 함께 줘야 반영된다",
+      "steps": [
+        "v1.2.0에서 .githooks/pre-push를 지우고 settings.json의 Stop hook을 뺀 릴리스 v1.3.0을 만든다",
+        "미리보기 첫 줄들에 WEAKER 경고와 두 항목이 있다",
+        "--yes <지문>은 거절되고 아무것도 안 바뀐다. --accept-weaker를 더하면 반영된다"
+      ],
+      "verify": "node --test --test-name-pattern '^weaker-confirm' scripts/test/pmx-update.test.mjs"
+    },
+    {
+      "id": "apply-gate",
+      "description": "반영(--yes)은 업데이트 스크립트가 스스로 거절한다: Claude Code 안(CLAUDECODE)이나 자율 작업(PMX_AUTO_RUN·살아 있는 실행 기록)이면 아무것도 바꾸지 않고 사람 터미널에서 실행하라고 보인다. 엔진(install/update.mjs)을 직접 불러도 같다. 미리보기는 그대로 된다. guard는 pmx-update 명령을 따로 해석하지 않고, 같은 저장소의 다른 worktree 보호 경로는 자율 작업이 아닐 때도 지킨다",
+      "steps": [
+        "CLAUDECODE=1로 scripts/pmx-update --yes <지문>을 실행하면 0이 아닌 코드, 'terminal' 안내, 브랜치·파일·worktree가 그대로이고, 같은 환경의 미리보기는 종료 코드 0과 지문을 보인다",
+        "CLAUDECODE=1로 엔진 install/update.mjs --project <프로젝트> --yes X를 직접 실행해도 거절된다",
+        "PMX_AUTO_RUN을 주거나 살아 있는 자율 작업 기록이 있으면 scripts/pmx-update가 거절하고 브랜치·파일이 그대로다",
+        "guard가 `node --test x.test.mjs; echo exit=$?`, `cd scripts/lib/update && node run.mjs --yes X` 같은 명령을 막지도 묻지도 않는다",
+        "자율 작업이 아닌 세션에서 같은 저장소의 다른 worktree의 scripts/verify에 쓰는 Bash 명령은 막힌다"
+      ],
+      "verify": "node --test --test-name-pattern '^apply-gate' scripts/test/pmx-update.test.mjs"
+    },
+    {
+      "id": "latest-check",
+      "description": "이미 최신이면 '최신'만 말하고 아무것도 바꾸지 않는다. 기준 기록이 있는 프로젝트에서 새 릴리스가 있으면 세션 시작 hook이 docsLanguage로 한 줄 알린다(기록이 없으면 알리지 않음)",
+      "steps": [
+        "v1.2.0 프로젝트에서 scripts/pmx-update --to v1.2.0: 'up to date', 종료 코드 0, 브랜치·HEAD·상태 그대로",
+        "기록이 v1.1.0이고 확인 캐시의 최신이 v1.2.0인 ko 프로젝트에서 SessionStart hook 실행: '/pmx-update'와 'v1.2.0'이 있는 한 줄",
+        "최신이 같거나 기록이 없으면 그 줄이 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^latest-check' scripts/test/pmx-update.test.mjs"
+    }
+  ]
+}

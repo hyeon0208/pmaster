@@ -41,6 +41,8 @@ scripts/pmx-init
 
 Without a terminal (an agent, CI), use `scripts/pmx-init --answers <file> --out <folder>`. The file is JSON with the wizard's keys, as in `scripts/test/fixtures/pmx-init/default.answers.json`; `githubOwner` is required, and `"none"` turns off backend, frontend, design or infra; the `/pmx-start` skill explains each key. The same answers give the same project.
 
+Later, to take a newer pmaster release into a connected project, type `/pmx-update` in it (or run `scripts/pmx-update`, a preview). It lists what the release changes: pmaster files replaced, added or deleted, files your project changed (kept unless you choose the new one or a merge), settings added to `workflow.config.json`, and changes that weaken a safety check at the top. You apply it yourself in a terminal outside Claude Code (the script refuses `--yes` inside it); it writes on a new branch `chore/pmx-update-<version>` in a worktree beside the project (your checkout stays as it is until you merge) and runs `scripts/verify` there. Projects record their pmaster files in `.pmaster/installed.json`; one connected before that record existed is updated from a pmaster clone with `scripts/pmx-update --project <path>`.
+
 ## What happens to one feature
 
 ```mermaid
@@ -99,7 +101,7 @@ What the model always sees is kept small, in one place each:
 | Frontend | React + Vite | Next.js | Next.js full stack |
 | Git mode (`scripts/pmx-init --mode`) | `fast` (feature branch → `main`, no PR), `team` (feature branch → `dev` by PR), `custom` | — | — |
 | Design step | AI-written HTML page, none | — | Pen |
-| Project setup | `pmx-init` (new), `pmx-adopt` (existing) | — | `pmx-update` (resync) |
+| Project setup | `pmx-init` (new), `pmx-adopt` (existing) | `pmx-update` (a newer pmaster release) | — |
 | Documents | English, Korean, Chinese | — | — |
 | Commits and pushes | a person runs the commands `scripts/land` prints (default); the AI with `git.autoCommit`, `git.autoPush` | — | — |
 | Parallel sessions (`scripts/pmx-session`) | — | tmux, Herdr, cmux | other terminals: the command to run is printed |
