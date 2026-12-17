@@ -404,7 +404,7 @@ export function previewText(p, o) {
   const common = [...again, "--to", p.to, ...(p.record ? [] : ["--base", p.base])];
   const args = [...common, ...Object.entries(o.choose).flatMap(([r, c]) => ["--choose", `${r}=${c}`]), "--yes", p.digest, ...(p.weaker.length ? ["--accept-weaker"] : [])];
   if (p.actions.some((x) => x.kind === "choose") && !o.diff) out.push("", `To see a file's two sides: ${sh(common)} --diff <path>`);
-  out.push("", `Apply (a person approves): ${sh(args)}`, `Writes on a new branch ${branchFor(p.to)}, then runs scripts/verify. Nothing is written by this preview.`);
+  out.push("", `Apply (a person runs it in their own terminal, outside Claude Code): ${sh(args)}`, `Writes on a new branch ${branchFor(p.to)}, then runs scripts/verify. Nothing is written by this preview.`);
   return out.join("\n");
 }
 
@@ -510,6 +510,8 @@ function showDiff(p, rel) {
 export function main(argv = process.argv.slice(2)) {
   try {
     const o = parse(argv);
+    // T-018: the release's engine run directly refuses --yes inside Claude Code the same way (scripts/lib/update/run.mjs).
+    if (o.yes && process.env.CLAUDECODE) refuse("applying (--yes) is refused inside Claude Code (CLAUDECODE is set): a person runs this command in their own terminal, outside Claude Code");
     if (!o.project || !o.to) refuse("run it through scripts/pmx-update (it passes --project, --src and --to)");
     if (process.env.PMX_AUTO_RUN) refuse("refused in an autonomous session: a person runs pmx-update");
     const p = plan(o);

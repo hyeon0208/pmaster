@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoKey } from "./auto/state.mjs";
 import { gitConfig } from "./git-config.mjs";
-import { askOrBlock, updateApply } from "./protected-ask.mjs";
+import { askOrBlock } from "./protected-ask.mjs";
 import { PMASTER_SCRIPTS, PROTECTED_PATHS, fold, protectedRow, realish } from "./protected-paths.mjs";
 import { EVIDENCE_PROTECTED as EVIDENCE_RUN } from "./verify/evidence.mjs";
 import { envBashBlock, envToolBlock, gitleaksExtends, isEnvFile } from "./env-files.mjs";
@@ -118,8 +118,8 @@ export function autoGrant(root, cfg, env = process.env) {
   }
 }
 
-// The other checkouts of the repository an autonomous session works in (the person's main checkout and worktrees).
-// Their protected paths stay protected from that session, granted or not.
+// The other checkouts of the repository a session works in (the person's main checkout and worktrees). Their
+// protected paths stay protected from that session, granted or not.
 function othersOf(root) {
   const r = spawnSync("git", ["worktree", "list", "--porcelain"], { cwd: root, encoding: "utf8" });
   if (r.status !== 0) return [];
@@ -845,85 +845,10 @@ export function checkBash(command, ctx, depth = 0) {
 const PATH_FIELDS = ["file_path", "notebook_path", "relative_path", "path"];
 const WRITE_TOOL = /write|edit|replace|insert|create|delete|rename|move|patch|remove/i;
 
-// pmx-update (T-018): does the command run pmx-update, its launcher (update/run.mjs) or a release's engine
-// (install/update.mjs) with --yes? Only the command word counts (after VAR=, wrappers such as time, sudo, timeout,
-// nice, env, and after node, bash, sh or zsh), so a grep pattern or a commit message that names the script is not a
-// call. A glob that could expand to an entry (`pmx-upd?te`, `lib/upd*/run.mjs`) and a command word the shell expands
-// (`$P`, a substitution) count as an entry; `$…`, a substitution or a glob in an argument counts as a possible --yes.
-// The string of `bash -c`, `sh -c`, `eval` and `node -e` is read as well, and so are `$(…)` substitutions.
-// `plain`: the whole command is one segment whose command word is literally the entry (at the start, or after the
-// interpreter): only that call is put to the prompt; every other hit is blocked. `words`: its words, quotes removed.
-const UPDATE_ENTRIES = [["pmx-update"], ["update", "run.mjs"], ["install", "update.mjs"]];
-const UPDATE_ENTRY = /(^|\/)(pmx-update|install\/update\.mjs|update\/run\.mjs)$/;
-// The name as a whole path part: `pmx-update.test.mjs` or `pmx-update-v1.2.0` is another file.
-const UPDATE_MENTION = /(^|[/\s'"=(])pmx-update(?=$|[\s'";)&|])|install\/update\.mjs|update\/run\.mjs/;
-const RUN_WRAPPERS = new Set([...WRAPPERS, "timeout", "gtimeout", "caffeinate", "stdbuf", "xargs", "chronic", "unbuffer"]);
-const INTERPRETERS = new Set(["node", "bash", "sh", "zsh", "dash", "ksh"]);
-const GLOB = /[*?[]/;
-const EXPANDS = /[$`]/;
-// Runs of * are one * (a long run would make the regular expression backtrack for seconds on every Bash call).
-const globRe = (part) => new RegExp(`^${part.slice(0, 200).replace(/\*+/g, "*").replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`);
-// A word that is, or may expand to, an entry. `$X/scripts/verify` is not one: its last part is a literal other name.
-function entryLike(word) {
-  if (UPDATE_ENTRY.test(word)) return true;
-  const parts = word.split("/");
-  if (EXPANDS.test(parts.at(-1))) return true;
-  if (!GLOB.test(word)) return false;
-  return UPDATE_ENTRIES.some((e) => e.length <= parts.length && e.every((seg, k) => {
-    const part = parts[parts.length - e.length + k];
-    try { return GLOB.test(part) ? globRe(part).test(seg) : part === seg; } catch { return true; }
-  }));
-}
-// Commands that only read or print their arguments: a word naming the script there is text, not a call.
-const TEXT_ONLY = new Set(["grep", "egrep", "fgrep", "rg", "ag", "git", "echo", "printf", "cat", "less", "more", "head", "tail", "ls", "wc", "diff", "jq"]);
-// Commands that run what they read from a pipe: with one of them in the command, naming the script anywhere is a call.
-const RUNS_INPUT = new Set([...INTERPRETERS, "xargs", "eval", "source", ".", "parallel"]);
-const yesLike = (w) => /--yes/.test(w) || EXPANDS.test(w) || /^-[-\w]*[*?[]/.test(w);
-
-export function updateCall(command, depth = 0) {
-  const segs = parse(command, { comments: true });
-  let hit = depth < 4 && segs.subs.some((sub) => updateCall(sub, depth + 1).hit);
-  const all = segs.flatMap((sg) => sg.words);
-  const named = all.some((w) => UPDATE_MENTION.test(w) || (GLOB.test(w) && entryLike(w))) && all.some(yesLike);
-  if (named && segs.length > 1 && segs.some((sg) => sg.words.some((w) => RUNS_INPUT.has(path.basename(w))))) hit = true; // echo … | sh, | xargs
-  for (const { words } of segs) {
-    let i = 0;
-    while (i < words.length) {
-      const w = words[i], base = path.basename(w);
-      if (/^\w+=/.test(w)) i++;
-      else if (RUN_WRAPPERS.has(base)) { i++; while (i < words.length && (/^-/.test(words[i]) || /^\d+[smhd]?$/.test(words[i]))) i++; }
-      else break;
-    }
-    let cmd = words[i];
-    if (cmd === undefined) continue;
-    const base = path.basename(cmd);
-    const rest = words.slice(i + 1);
-    if (base === "eval" || (INTERPRETERS.has(base) && rest.some((w) => /^-[a-z]*[ce]$/.test(w)))) {
-      // The code string: a shell string is parsed again; any other (node -e) only has to name an entry and --yes.
-      const code = rest.filter((w) => !/^-/.test(w)).join(" ");
-      if (depth < 4 && (updateCall(code, depth + 1).hit || (UPDATE_MENTION.test(code) && /--yes/.test(code)))) hit = true;
-      continue;
-    }
-    if (INTERPRETERS.has(base)) cmd = rest.find((w) => !/^-/.test(w)) ?? "";
-    if (entryLike(cmd) && (words.some(yesLike) || (segs.length > 1 && all.some(yesLike)))) hit = true;
-    // Another program that runs it (find -exec, env -S, a task runner): the script named with --yes in its arguments.
-    else if (!TEXT_ONLY.has(path.basename(cmd)) && rest.some((w) => UPDATE_MENTION.test(w) || (GLOB.test(w) && entryLike(w))) && rest.some(yesLike)) hit = true;
-  }
-  const only = segs.length === 1 && !segs.subs.length && !segs[0].redirs.length ? segs[0].words : null;
-  const at = only && INTERPRETERS.has(path.basename(only[0] ?? "")) ? 1 : 0;
-  const plain = Boolean(only) && UPDATE_ENTRY.test(only[at] ?? "") && !GLOB.test(only[at]);
-  return { hit, plain, words: plain ? only : [] };
-}
-
 export function decide(input, ctx) {
   const name = input.tool_name ?? "";
   const ti = input.tool_input ?? {};
-  if (name === "Bash") {
-    const reason = checkBash(ti.command ?? "", ctx);
-    if (reason) return reason;
-    // pmx-update (T-018): applying an update is put to the permission prompt (protected-ask.mjs updateApply).
-    return updateApply(ti.command ?? "", updateCall(ti.command ?? ""), { mode: input.permission_mode, lang: ctx.cfg?.docsLanguage, autoRun: Boolean(process.env.PMX_AUTO_RUN) });
-  }
+  if (name === "Bash") return checkBash(ti.command ?? "", ctx);
   // adopt-followup: the agent neither reads nor writes .env files (secrets would reach the transcript); examples stay open.
   const env = envToolBlock(name, ti, ctx, PATH_FIELDS);
   if (env) return `${name} on a .env file (${env}) is not allowed (secrets); a person edits it, the agent uses .env.example`;
@@ -951,9 +876,10 @@ export function contextFor(input) {
   // A leader session of autonomous work (the runner sets PMX_AUTO_RUN; a Bash command cannot change a hook's
   // environment) commits on its feature branch; pushing, pull requests and merging stay with the runner.
   if (process.env.PMX_AUTO_RUN && gitConfig(cfg).autoMerge) cfg = { ...cfg, git: { ...cfg.git, autoCommit: true, autoPush: false } };
-  const ctx = { root, cwd: input.cwd || root, cfg, transcript: input.transcript_path };
+  // The repository's other checkouts keep their protected paths in every session (T-018: a pmx-update staging
+  // worktree is written by the update script; the agent may not change its safety files before the person commits).
+  const ctx = { root, cwd: input.cwd || root, cfg, transcript: input.transcript_path, others: othersOf(root) };
   if (process.env.PMX_AUTO_RUN) {
-    ctx.others = othersOf(root);
     let grant; // looked up once, and only when a protected path comes up
     ctx.grant = () => (grant === undefined ? (grant = autoGrant(root, cfg)) : grant);
   }

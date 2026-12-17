@@ -36,7 +36,7 @@ flowchart TD
 | 사람이 있는 터미널 세션이 아님(`attended()`: `CLAUDE_CODE_ENTRYPOINT=cli`, `CLAUDE_CODE_SESSION_ATTENDED=1`; SDK·`-p`·`--permission-prompt-tool`) | 막음, `! git apply` 안내 |
 | 그 밖의 보호 파일 | `ask` |
 
-`pmx-update` 반영(`scripts/pmx-update … --yes <지문>`, 또는 릴리스 엔진 `install/update.mjs`를 직접 실행)도 같은 창으로 묻는다(`updateApply`): 명령 조각이 그 실행으로 시작하고 `--yes`가 있을 때. 다른 명령과 이으면, 모드가 default·auto가 아니거나 사람이 있는 세션이 아니면, 자율 작업 세션이면 막는다. 파일은 AI가 아니라 업데이트 스크립트가 쓴다. 자세히는 `docs/topics/pmx-update.md`, 왜는 `docs/adr/0010-update-apply-asked-in-prompt.md`.
+`pmx-update` 반영(`scripts/pmx-update … --yes <지문>`)은 이 창으로 묻지 않는다. Claude Code 안(CLAUDECODE)에서는 업데이트 스크립트가 스스로 거절하고, 사람이 Claude Code 밖 터미널에서 실행한다. 같은 저장소의 다른 worktree(업데이트 준비 worktree 포함)의 보호 경로는 자율 작업이 아닐 때도 이 checkout의 보호 경로처럼 다룬다. 자세히는 `docs/topics/pmx-update.md`, 왜는 `docs/adr/0011-update-applied-in-persons-terminal.md`.
 
 보호 경로는 `scripts/lib/protected-paths.mjs`의 표 하나에 있다. 행마다 `ask: false`(묻지 않고 늘 막음: `.git`, `.pmaster/state/`, 검사 증거)와 `core: true`(⚠)를 적는다. 한 경로에 여러 행이 맞으면, 하나라도 `ask: false`면 막고 하나라도 `core`면 ⚠를 붙인다.
 

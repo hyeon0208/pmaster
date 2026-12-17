@@ -6,18 +6,17 @@ paths:
   - scripts/lib/install/update.mjs
   - scripts/lib/install/install.mjs
   - scripts/lib/install/adopt.mjs
-  - scripts/lib/protected-ask.mjs
   - scripts/lib/guard.mjs
 ---
 # pmaster 새 버전 가져오기(pmx-update)
 
-pmx-init이나 pmx-init --adopt로 연결한 프로젝트가 pmaster 새 릴리스(태그 `v1.0.0` 이상)를 가져온다. 프로젝트의 `scripts/pmx-update`는 얇은 시작기이고, 실제 일은 내려받은 **새 버전의** `scripts/lib/install/update.mjs`가 한다(새 버전만 바뀐 파일 배치·설정 이름을 안다). 기본은 미리보기만, 반영은 미리보기가 준 지문을 단 `--yes <지문>`. 왜: `docs/adr/0009-update-record.md`, `docs/adr/0010-update-apply-asked-in-prompt.md`.
+pmx-init이나 pmx-init --adopt로 연결한 프로젝트가 pmaster 새 릴리스(태그 `v1.0.0` 이상)를 가져온다. 프로젝트의 `scripts/pmx-update`는 얇은 시작기이고, 실제 일은 내려받은 **새 버전의** `scripts/lib/install/update.mjs`가 한다(새 버전만 바뀐 파일 배치·설정 이름을 안다). 기본은 미리보기만, 반영은 미리보기가 준 지문을 단 `--yes <지문>`. 왜: `docs/adr/0009-update-record.md`, `docs/adr/0011-update-applied-in-persons-terminal.md`(0010을 대체).
 
 ## 흐름
 
 ```mermaid
 flowchart TD
-  P["/pmx-update 또는 scripts/pmx-update"] --> R{자율 작업? PMX_AUTO_RUN 또는 살아 있는 실행 기록}
+  P["/pmx-update 또는 scripts/pmx-update"] --> R{"자율 작업(PMX_AUTO_RUN·살아 있는 실행 기록)? --yes인데 Claude Code 안(CLAUDECODE)?"}
   R -->|예| X[거절, 아무것도 안 바꿈]
   R -->|아니오| C["원본을 임시 폴더에 clone (--source, 아니면 공식 저장소. 기록의 원본이 공식이 아니면 --source로 직접 적어야 함), 태그 고름"]
   C --> E["새 버전의 install/update.mjs --project"]
@@ -26,7 +25,7 @@ flowchart TD
   U -->|아니오| PL["계획: 파일마다 같음·바꿈·추가·지움·고를 것, 블록, 설정 합치기, 약해지는 변경, 지문"]
   PL --> PV[미리보기 출력]
   PV -->|--yes 없음| END[끝]
-  PV -->|"--yes 지문 (guard가 허락 창으로)"| CK{지문 같음, 기록 없으면 --base, WEAKER면 --accept-weaker, 깨끗한 작업 트리, git.mergeInto 브랜치에 있음}
+  PV -->|"--yes 지문 (사람 터미널에서)"| CK{지문 같음, 기록 없으면 --base, WEAKER면 --accept-weaker, 깨끗한 작업 트리, git.mergeInto 브랜치에 있음}
   CK -->|아니오| X
   CK -->|예| B["옆 worktree에 새 브랜치 chore/pmx-update-버전(지금 HEAD = mergeInto에서), 쓰기, 기록, git add -f. 사람의 checkout은 그대로"]
   B --> V["그 worktree에서 worktree-deps, scripts/verify"]
@@ -51,7 +50,8 @@ flowchart TD
 
 - 약해지는 변경(`--accept-weaker`가 더 필요): 보호 파일 삭제, `.claude/settings.json`의 hook(이벤트·matcher·명령 묶음) 빠짐 — matcher를 좁히거나 다른 이벤트로 옮겨도, `.github/CODEOWNERS` 줄 빠짐, 프로젝트에 루트·docs/ CODEOWNERS가 있는데 `.github/CODEOWNERS`를 더하기(GitHub가 그것을 먼저 읽음), 프로젝트가 고친 검사 장치(⚠) 파일을 새 버전으로 바꾸기. 미리보기 맨 위.
 - 알림만: 바뀌는 검사 장치(⚠) 파일 수, 공식 저장소가 아닌 원본.
-- guard(`guard.mjs` `updateCall`, `protected-ask.mjs` `updateApply`): 명령어 자리(VAR=, time·sudo·timeout·nice·env·xargs 같은 감싸는 명령, node·bash·sh·zsh 다음)의 낱말이 `pmx-update`·`update/run.mjs`·`install/update.mjs`이거나 그것으로 펼쳐질 수 있는 glob(`pmx-upd?te`, `lib/upd*/run.mjs`)·`$`·치환이고, `--yes`(또는 `$`·치환·glob 낱말)가 있으면 적용 호출로 본다. `bash -c`·`sh -c`·`eval`·`node -e`의 글, `$(…)`, 파이프로 셸·xargs에 넘기는 것, 그 이름을 인자로 받아 실행하는 다른 프로그램(`find -exec` 등)도 본다. grep·rg·git·echo 같은 글만 다루는 명령의 인자(검색어, 커밋 메시지)와 heredoc 본문은 호출이 아니다. 명령 전체가 그 한 줄이고 명령어가 글자 그대로 그 파일일 때만 허락 창(ask)에 보내고, 다른 적중, 사람이 답할 수 없는 모드(default·auto 밖, 사람 없는 세션), 자율 작업 세션은 막는다. 창의 ⚠(`--accept-weaker`)는 셸이 넘기는 낱말로 본다(따옴표를 친 것도).
+- 반영하는 사람: `--yes`는 업데이트 스크립트(`update/run.mjs`, 엔진 `install/update.mjs`도)가 Claude Code 안(CLAUDECODE가 있음)에서 거절한다. 사람이 Claude Code 밖 터미널에서 실행한다(창의 `! …`도 Claude Code 안이라 거절됨). AI가 CLAUDECODE를 지우는 명령은 guard가 이미 막는다(`env-files.mjs`). 미리보기는 AI도 돌린다. guard는 pmx-update 명령 글을 따로 해석하지 않는다 — 2026-12-17 검토 3회 동안 명령 해석을 넓힐수록 평소 명령(`$?`)을 막거나 `cd` 우회 같은 구멍이 남았다.
+- 준비 worktree: 같은 저장소의 다른 worktree(`<프로젝트>-pmx-update-<버전>` 포함)의 보호 경로는 자율 작업이 아닐 때도 guard가 이 checkout의 보호 경로처럼 다룬다(`contextFor`의 `others`). 사람이 커밋하기 전에 AI가 그곳의 안전장치 파일을 바꾸지 못한다.
 - 원본: 기록은 커밋된 파일이라 누구나 고칠 수 있다. 기록의 원본이 공식 저장소가 아니면 명령줄 `--source`로 직접 적어야 받고, 세션 시작 알림은 공식 저장소에만 묻는다.
 - 예전 답변 파일(`branchStrategy` 등, git 모드 전)은 프로젝트의 `git` 블록, 없으면 예전 키와 같은 동작의 git 모드로 읽는다(파일은 그대로).
 - 새 버전의 docs guard가 쓰는 `docs/INDEX.md`가 없으면 프로젝트의 topics·adr로 만들어 더한다(있으면 손대지 않음). adopt가 프로젝트 자체 문서를 검사 밖에 둔 곳(`ownDocs`)에는 더하지 않는다.
@@ -64,8 +64,7 @@ flowchart TD
 
 ## 알려진 한계
 
-- 반영 허락 창이 실제 Claude Code에서 뜨는지, 승인된 Bash 허용 규칙이 hook의 ask를 건너뛰는지는 확인하지 못했다(T-023과 같은 사람 확인).
-- guard는 명령 글을 보는 첫 겹이다. 스크립트 파일이나 일부 셸 확장 기교(`$'…'`, 변수에 넣은 이름 등)로 엔진을 부르면 지나갈 수 있다(기존 guard와 같은 한계). 반영은 옆 worktree의 새 브랜치에만 되고 사람의 checkout·세션은 바뀌지 않으며 합치기는 사람·CI가 한다. 엔진 안의 사람 확인은 T-035.
+- CLAUDECODE 확인은 스크립트가 하는 첫 겹이다. AI가 Claude Code 밖에서 도는 다른 프로그램을 통해 스크립트를 부르면(예: 스스로 띄운 다른 터미널) 지나갈 수 있다. 반영은 옆 worktree의 새 브랜치에만 되고 사람의 checkout·세션은 바뀌지 않으며 합치기는 사람·CI가 한다.
 - 테스트 릴리스는 scripts/verify를 짧은 대역 스크립트로 바꾼다. 업데이트 뒤 실제 verify를 돌리는 느린 테스트(또는 CI 작업)는 T-035.
 - 약해지는 변경은 바이트로 알 수 있는 것만 잡는다. 검사 코드 안의 완화는 ⚠ 파일 목록으로만 알린다. 릴리스가 스스로 약화를 적는 방식, CI 단계 비교, 서명된 태그는 아직 없다.
 - 기록 없는 adopt 프로젝트는 adopt가 넘긴 파일(`skipped`)을 모른다. 루트·docs/ CODEOWNERS는 따로 보고, 나머지는 고를 것(기본 keep)으로 보인다.

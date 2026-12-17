@@ -47,3 +47,5 @@ T-018: 연결된 프로젝트가 pmaster 새 릴리스(태그)를 가져온다.
 - 2026-12-17 reviewers: 1 (by hyeonjun)
 - 2026-12-17 approved: acceptance apply-gate 변경(설계 바꿈: 반영 --yes는 스크립트가 CLAUDECODE·자율 작업에서 거절, guard의 pmx-update 해석 제거, 다른 worktree 보호 경로는 늘 보호) by hyeonjun
 - 2026-12-17 approval: apply-gate 기준 변경 (검토 3회차 치명적 3건: guard가 \0 명령 막음, cd 우회, 준비 worktree 보호 없음 — 명령 해석을 고칠수록 구멍이 나서 설계를 바꿈)
+- 2026-12-17 구현: guard의 updateCall·updateApply 제거(main과 같음), contextFor의 others를 늘(다른 worktree 보호), run.mjs·install/update.mjs가 CLAUDECODE에서 --yes 거절, Apply 줄 문구, 스킬 4단계(사람이 터미널에서), 문서(topic·protected-approval·AGENTS 표·README 3개·CHANGELOG·SKILLS), ADR 0011이 0010 대체
+- 2026-12-17 verify: VERIFIED (4 checks, 99 items, 10 red, tests 613 -> 624, 증거 .pmaster/evidence/_run/20261217-083706-952-c496)

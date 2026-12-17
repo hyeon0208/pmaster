@@ -4,7 +4,7 @@ description: Read when you wonder why applying a pmaster update needs the previe
 # 0010 pmaster 업데이트 반영은 새 버전 코드가 하고, 사람은 허락 창에서 승인한다
 
 - 날짜: 2026-12-17
-- Status: accepted by 자율 작업 (not reviewed by a person)
+- Status: Superseded by 0011 (2026-12-17)
 - 기능: `product/features/pmx-update/` (TASKS.md T-018, intent 결정 ②⑤)
 
 ## 맥락
