@@ -119,13 +119,14 @@ export function autoGrant(root, cfg, env = process.env) {
 }
 
 // The other checkouts of the repository a session works in (the person's main checkout and worktrees). Their
-// protected paths stay protected from that session, granted or not.
+// protected paths stay protected from an autonomous session, granted or not (and a pmx-update staging worktree from any session).
 function othersOf(root) {
   const r = spawnSync("git", ["worktree", "list", "--porcelain"], { cwd: root, encoding: "utf8" });
   if (r.status !== 0) return [];
   const own = realish(root);
   return r.stdout.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => realish(l.slice(9))).filter((w) => w !== own);
 }
+const isUpdateStaging = (w) => /-pmx-update-[^/\\]+$/.test(w);
 const otherOf = (ctx, abs) => (ctx.others ?? []).find((o) => inside(o, realish(abs)));
 
 // adopt-followup: files a .gitleaks.toml extends, matched by where the path really goes and folded like the rest.
@@ -876,9 +877,11 @@ export function contextFor(input) {
   // A leader session of autonomous work (the runner sets PMX_AUTO_RUN; a Bash command cannot change a hook's
   // environment) commits on its feature branch; pushing, pull requests and merging stay with the runner.
   if (process.env.PMX_AUTO_RUN && gitConfig(cfg).autoMerge) cfg = { ...cfg, git: { ...cfg.git, autoCommit: true, autoPush: false } };
-  // The repository's other checkouts keep their protected paths in every session (T-018: a pmx-update staging
-  // worktree is written by the update script; the agent may not change its safety files before the person commits).
-  const ctx = { root, cwd: input.cwd || root, cfg, transcript: input.transcript_path, others: othersOf(root) };
+  // An autonomous session: every other checkout of the repository keeps its protected paths. Any session: a pmx-update
+  // staging worktree (`<project>-pmx-update-<version>`, written by the update script) keeps them until the person
+  // commits (T-018). Other worktrees (pmx-correct's and the judge's scratch copies, parallel task folders) stay open.
+  const others = othersOf(root);
+  const ctx = { root, cwd: input.cwd || root, cfg, transcript: input.transcript_path, others: process.env.PMX_AUTO_RUN ? others : others.filter(isUpdateStaging) };
   if (process.env.PMX_AUTO_RUN) {
     let grant; // looked up once, and only when a protected path comes up
     ctx.grant = () => (grant === undefined ? (grant = autoGrant(root, cfg)) : grant);

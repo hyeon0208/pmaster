@@ -491,6 +491,11 @@ test("apply-gate: the update script refuses --yes inside Claude Code and in auto
   for (const mode of ["default", "bypassPermissions"]) {
     assert.ok(guard(root, `cp /tmp/x ${wt}/scripts/verify`, { mode }).blocked, `${mode}: write into the other worktree`);
   }
+  // Other worktrees (pmx-correct's and the judge's scratch copies, parallel task folders) stay open outside autonomous work.
+  const scratch = `${root}-scratch`;
+  git(root, "worktree", "add", "-q", "--detach", scratch);
+  const open = guard(root, `cp /tmp/x ${scratch}/scripts/verify`);
+  assert.ok(!open.blocked && !open.ask, `a scratch worktree stays writable (${open.text})`);
 });
 
 function sessionStart(root) {

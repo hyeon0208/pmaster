@@ -21,10 +21,10 @@ description: Read when you wonder why a pmaster update is applied by a person in
 
 ## 결정
 
-`scripts/lib/update/run.mjs`와 엔진 `scripts/lib/install/update.mjs`는 `--yes`가 있고 `CLAUDECODE`가 있으면 아무것도 바꾸지 않고 거절한다. 미리보기는 그대로 된다. guard의 pmx-update 해석(`updateCall`, `updateApply`)은 뺀다. guard는 같은 저장소의 다른 worktree의 보호 경로를 자율 작업이 아닐 때도 지킨다(`contextFor`의 `others`).
+`scripts/lib/update/run.mjs`와 엔진 `scripts/lib/install/update.mjs`는 `--yes`가 있고 `CLAUDECODE`가 있으면 아무것도 바꾸지 않고 거절한다(AI가 CLAUDECODE를 지우는 흔한 명령은 guard가 막는다). 미리보기는 그대로 된다. guard의 pmx-update 해석(`updateCall`, `updateApply`)은 뺀다. guard는 업데이트 준비 worktree(`<프로젝트>-pmx-update-<버전>`)의 보호 경로를 자율 작업이 아닐 때도 지킨다(`contextFor`의 `others`). 다른 worktree(pmx-correct·judge의 scratch 복사본, 병렬 작업 폴더)는 전처럼 자율 작업에서만 지킨다 — 모두 지키면 그 흐름이 막혔다(검토 지적).
 
 ## 결과
 
 - 사람이 Claude Code 밖 터미널에서 미리보기가 준 `Apply` 줄을 실행한다. 스킬은 그 줄을 보여 주고 기다린다.
 - 자율 작업 거절(`PMX_AUTO_RUN`·살아 있는 실행 기록), 지문, `--accept-weaker`는 그대로다.
-- 사람 세션에서도 다른 worktree(예: `pmx-session`의 병렬 작업 폴더)의 보호 파일을 이 세션에서 고칠 수 없다. 그 폴더의 세션에서 고친다.
+- CLAUDECODE 확인과 guard는 첫 겹이다. guard의 CLAUDECODE 지우기 검사(`env-files.mjs`)는 변수로 이름을 만들거나(`env -u ${K}CODE`) `node -e`로 지우는 길을 다 막지 못한다(ADR 0003과 같은 한계). 준비 worktree에서도 `git stash`·`checkout -- .`·`reset --hard`·`git worktree remove`는 보호 경로 검사를 거치지 않는다(이 checkout과 같은 빈틈). 반영은 새 브랜치에만 되고 합치기는 사람·CI가 한다.

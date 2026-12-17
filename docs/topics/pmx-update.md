@@ -50,8 +50,8 @@ flowchart TD
 
 - 약해지는 변경(`--accept-weaker`가 더 필요): 보호 파일 삭제, `.claude/settings.json`의 hook(이벤트·matcher·명령 묶음) 빠짐 — matcher를 좁히거나 다른 이벤트로 옮겨도, `.github/CODEOWNERS` 줄 빠짐, 프로젝트에 루트·docs/ CODEOWNERS가 있는데 `.github/CODEOWNERS`를 더하기(GitHub가 그것을 먼저 읽음), 프로젝트가 고친 검사 장치(⚠) 파일을 새 버전으로 바꾸기. 미리보기 맨 위.
 - 알림만: 바뀌는 검사 장치(⚠) 파일 수, 공식 저장소가 아닌 원본.
-- 반영하는 사람: `--yes`는 업데이트 스크립트(`update/run.mjs`, 엔진 `install/update.mjs`도)가 Claude Code 안(CLAUDECODE가 있음)에서 거절한다. 사람이 Claude Code 밖 터미널에서 실행한다(창의 `! …`도 Claude Code 안이라 거절됨). AI가 CLAUDECODE를 지우는 명령은 guard가 이미 막는다(`env-files.mjs`). 미리보기는 AI도 돌린다. guard는 pmx-update 명령 글을 따로 해석하지 않는다 — 2026-12-17 검토 3회 동안 명령 해석을 넓힐수록 평소 명령(`$?`)을 막거나 `cd` 우회 같은 구멍이 남았다.
-- 준비 worktree: 같은 저장소의 다른 worktree(`<프로젝트>-pmx-update-<버전>` 포함)의 보호 경로는 자율 작업이 아닐 때도 guard가 이 checkout의 보호 경로처럼 다룬다(`contextFor`의 `others`). 사람이 커밋하기 전에 AI가 그곳의 안전장치 파일을 바꾸지 못한다.
+- 반영하는 사람: `--yes`는 업데이트 스크립트(`update/run.mjs`, 엔진 `install/update.mjs`도)가 Claude Code 안(CLAUDECODE가 있음)에서 거절한다. 사람이 Claude Code 밖 터미널에서 실행한다(창의 `! …`도 Claude Code 안이라 거절됨). AI가 CLAUDECODE를 지우는 흔한 명령은 guard가 막는다(`env-files.mjs`, 첫 겹: 변수로 만든 이름·`node -e`는 지나감). 미리보기는 AI도 돌린다. guard는 pmx-update 명령 글을 따로 해석하지 않는다 — 2026-12-17 검토 3회 동안 명령 해석을 넓힐수록 평소 명령(`$?`)을 막거나 `cd` 우회 같은 구멍이 남았다.
+- 준비 worktree: `<프로젝트>-pmx-update-<버전>`의 보호 경로는 자율 작업이 아닐 때도 guard가 이 checkout의 보호 경로처럼 다룬다(`contextFor`의 `others`). 사람이 커밋하기 전에 AI가 그곳의 안전장치 파일을 Edit·Write·cp 등으로 바꾸지 못한다. 다른 worktree(scratch 복사본, 병렬 작업 폴더)는 자율 작업에서만 지킨다.
 - 원본: 기록은 커밋된 파일이라 누구나 고칠 수 있다. 기록의 원본이 공식 저장소가 아니면 명령줄 `--source`로 직접 적어야 받고, 세션 시작 알림은 공식 저장소에만 묻는다.
 - 예전 답변 파일(`branchStrategy` 등, git 모드 전)은 프로젝트의 `git` 블록, 없으면 예전 키와 같은 동작의 git 모드로 읽는다(파일은 그대로).
 - 새 버전의 docs guard가 쓰는 `docs/INDEX.md`가 없으면 프로젝트의 topics·adr로 만들어 더한다(있으면 손대지 않음). adopt가 프로젝트 자체 문서를 검사 밖에 둔 곳(`ownDocs`)에는 더하지 않는다.
@@ -64,6 +64,7 @@ flowchart TD
 
 ## 알려진 한계
 
+- 준비 worktree에서 `git stash`·`checkout -- .`·`reset --hard`·`git worktree remove`는 보호 경로 검사를 거치지 않는다(이 checkout과 같은 빈틈).
 - CLAUDECODE 확인은 스크립트가 하는 첫 겹이다. AI가 Claude Code 밖에서 도는 다른 프로그램을 통해 스크립트를 부르면(예: 스스로 띄운 다른 터미널) 지나갈 수 있다. 반영은 옆 worktree의 새 브랜치에만 되고 사람의 checkout·세션은 바뀌지 않으며 합치기는 사람·CI가 한다.
 - 테스트 릴리스는 scripts/verify를 짧은 대역 스크립트로 바꾼다. 업데이트 뒤 실제 verify를 돌리는 느린 테스트(또는 CI 작업)는 T-035.
 - 약해지는 변경은 바이트로 알 수 있는 것만 잡는다. 검사 코드 안의 완화는 ⚠ 파일 목록으로만 알린다. 릴리스가 스스로 약화를 적는 방식, CI 단계 비교, 서명된 태그는 아직 없다.
