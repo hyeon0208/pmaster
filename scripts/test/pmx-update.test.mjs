@@ -18,7 +18,7 @@ const tmp = () => realpathSync(mkdtempSync(path.join(tmpdir(), "pmx-update-")));
 const AUTO_HOME = tmp();
 // The tests may run inside an autonomous session: drop its variables (T-011) and keep run records in a temp folder.
 const env = {
-  ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("PMX_AUTO_") && !k.startsWith("CLAUDE_CODE_") && k !== "CLAUDE_PROJECT_DIR" && k !== "GITHUB_ACTIONS")),
+  ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("PMX_AUTO_") && !k.startsWith("CLAUDE_CODE_") && k !== "CLAUDECODE" && k !== "CLAUDE_PROJECT_DIR" && k !== "GITHUB_ACTIONS")),
   PMX_AUTO_HOME: AUTO_HOME, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t",
 };
 const git = (cwd, ...a) => spawnSync("git", a, { cwd, encoding: "utf8", env });
@@ -436,52 +436,30 @@ function guard(root, command, { mode = "default", extraEnv = {} } = {}) {
 const repoKeyOf = (dir) => spawnSync(process.execPath, ["--input-type=module", "-e",
   `const m = await import(${JSON.stringify(path.join(repo, "scripts/lib/auto/state.mjs"))}); process.stdout.write(m.repoKey(process.argv[1]));`, dir], { encoding: "utf8" }).stdout;
 
-test("apply-gate: the guard asks a person before an agent's pmx-update --yes and blocks it where nobody can answer", () => {
-  const root = tmp();
-  git(root, "init", "-q", "-b", "main");
-  // autoCommit on, so the guard's commit rule does not decide the commit-message case below.
-  write(root, "workflow.config.json", JSON.stringify({ docsLanguage: "en", git: { mode: "custom", mergeInto: "main", needPR: false, autoCommit: true, autoPush: false } }));
-  const ask = guard(root, "scripts/pmx-update --to v1.2.0 --yes abcdef123456");
-  assert.ok(ask.ask && !ask.blocked, ask.text);
-  assert.match(ask.text, /pmx-update/);
-  assert.ok(guard(root, "node /tmp/x/scripts/lib/install/update.mjs --project . --yes abcdef123456").ask);
-  assert.ok(guard(root, "scripts/pmx-update --yes abcdef123456", { mode: "bypassPermissions" }).blocked);
-  assert.ok(guard(root, "scripts/pmx-update --yes abcdef123456 && echo done").blocked);
-  // Wrapped or nested forms are blocked (only the plain call is asked), in default and bypassPermissions mode.
-  for (const cmd of ["time scripts/pmx-update --yes X", "nice scripts/pmx-update --yes X", "sudo scripts/pmx-update --yes X",
-    "timeout 900 scripts/pmx-update --yes X", 'bash -c "scripts/pmx-update --yes X"', "{ scripts/pmx-update --yes X; }",
-    "if true; then scripts/pmx-update --yes X; fi", "echo $(scripts/pmx-update --yes X)", "VAR=1 scripts/pmx-update --yes X",
-    'node -e "require(\'child_process\').execSync(\'scripts/pmx-update --yes X\')"']) {
-    for (const mode of ["default", "bypassPermissions"]) assert.ok(guard(root, cmd, { mode }).blocked, `${mode}: ${cmd}`);
-  }
-  // Globs the shell expands to the entry, command words it expands, and other programs that run it are blocked too.
-  for (const cmd of ["scripts/pmx-upd?te --yes X", "scripts/pmx-upd[a]te --yes X", "scripts/pmx-*date --yes X", "node scripts/lib/upd*/run.mjs --yes X",
-    "P=scripts/pmx-update; $P --yes X", "scripts/pmx-update $(echo --yes) X", "printf -- '--yes\\nX' | xargs scripts/pmx-update",
-    "echo 'scripts/pmx-update --yes X' | sh", "find scripts -name pmx-update -exec {} --yes X \\;", "eval 'scripts/pmx-update --yes X'"]) {
-    for (const mode of ["default", "bypassPermissions"]) assert.ok(guard(root, cmd, { mode }).blocked, `${mode}: ${cmd}`);
-  }
-  // Text that only names the script is not a call.
-  for (const cmd of ["grep -n -- --yes scripts/lib/install/update.mjs", 'rg -- "--yes" scripts/pmx-update', 'git commit -m "fix: pmx-update --yes digest"',
-    'git log --grep "pmx-update --yes"', '"$CLAUDE_PROJECT_DIR"/scripts/verify --root "$PWD"']) {
-    const g = guard(root, cmd);
-    assert.ok(!g.blocked && !g.ask, `not a call: ${cmd} (${g.text})`);
-  }
-  const launcher = guard(root, "node scripts/lib/update/run.mjs --yes X");
-  assert.ok(launcher.ask && !launcher.blocked, "the launcher the wrapper runs is asked about too");
-  assert.ok(guard(root, "node scripts/lib/update/run.mjs --yes X", { mode: "bypassPermissions" }).blocked);
-  assert.match(guard(root, "scripts/pmx-update --yes X '--accept-weaker'").text, /⚠/, "a quoted --accept-weaker still shows the warning");
-  assert.ok(guard(root, "cat > /tmp/notes.md <<'EOF'\nscripts/pmx-update --yes X\nEOF").blocked === false, "a heredoc body is data");
-  assert.ok(guard(root, "scripts/pmx-update --yes abcdef123456", { extraEnv: { PMX_AUTO_RUN: "r1" } }).blocked);
-  const preview = guard(root, "scripts/pmx-update --to v1.2.0");
-  assert.ok(!preview.blocked && !preview.ask, "a preview is not asked about");
-
+test("apply-gate: the update script refuses --yes inside Claude Code and in autonomous work; the guard does not parse pmx-update", () => {
   const proj = initProject();
   const before = state(proj);
-  const r = update(proj, ["--source", source(), "--to", "v1.2.0"], { extraEnv: { PMX_AUTO_RUN: "r1" } });
+  // Inside Claude Code (CLAUDECODE): the preview works, applying is refused and nothing changes.
+  const claude = { CLAUDECODE: "1" };
+  const pv = update(proj, ["--source", source(), "--to", "v1.2.0"], { extraEnv: claude });
+  assert.equal(pv.status, 0, pv.stdout + pv.stderr);
+  const digest = digestOf(pv);
+  const r = update(proj, ["--source", source(), "--to", "v1.2.0", "--yes", digest], { extraEnv: claude });
   assert.notEqual(r.status, 0);
-  assert.match(r.stdout + r.stderr, /autonomous/i);
+  assert.match(r.stdout + r.stderr, /terminal/i);
   assert.deepEqual(state(proj), before);
-  // A live run of this repository: a person's own terminal has no PMX_AUTO_RUN.
+  assert.ok(!existsSync(wtOf(proj)), "no worktree was made");
+  // The release's engine run directly refuses the same way.
+  const eng = spawnSync(process.execPath, [path.join(repo, "scripts", "lib", "install", "update.mjs"), "--project", proj, "--yes", "X"], { cwd: proj, encoding: "utf8", env: { ...env, ...claude } });
+  assert.notEqual(eng.status, 0);
+  assert.match(eng.stdout + eng.stderr, /terminal/i);
+  assert.deepEqual(state(proj), before);
+
+  // Autonomous work: the variable, or a live run of this repository (a person's own terminal has no PMX_AUTO_RUN).
+  const auto = update(proj, ["--source", source(), "--to", "v1.2.0"], { extraEnv: { PMX_AUTO_RUN: "r1" } });
+  assert.notEqual(auto.status, 0);
+  assert.match(auto.stdout + auto.stderr, /autonomous/i);
+  assert.deepEqual(state(proj), before);
   const runDir = path.join(AUTO_HOME, repoKeyOf(proj));
   write(runDir, "run.json", JSON.stringify({ id: "r1", status: "running", pid: process.pid }));
   const live = update(proj, ["--source", source(), "--to", "v1.2.0"]);
@@ -495,6 +473,24 @@ test("apply-gate: the guard asks a person before an agent's pmx-update --yes and
   const other = update(proj, ["--to", "v1.2.0"]);
   assert.notEqual(other.status, 0);
   assert.match(other.stderr, /--source https:\/\/example\.invalid\/other\.git/);
+
+  // The guard reads no pmx-update calls: everyday commands with $? or a cd before the launcher pass as on main.
+  const root = tmp();
+  git(root, "init", "-q", "-b", "main");
+  write(root, "workflow.config.json", JSON.stringify({ docsLanguage: "en", git: { mode: "custom", mergeInto: "main", needPR: false, autoCommit: true, autoPush: false } }));
+  write(root, "scripts/verify", "#!/bin/sh\n");
+  commitAll(root, "init");
+  for (const cmd of ["node --test scripts/test/x.test.mjs; echo exit=$?", "bash scripts/x.sh; echo rc=$?", "node scripts/foo.mjs | tee out.txt; echo ${PIPESTATUS[0]}",
+    "cd scripts/lib/update && node run.mjs --yes X", "scripts/pmx-update --to v1.2.0"]) {
+    const g = guard(root, cmd);
+    assert.ok(!g.blocked && !g.ask, `not stopped: ${cmd} (${g.text})`);
+  }
+  // Another worktree of the same repository (the update's staging worktree) keeps its protected paths outside autonomous work.
+  const wt = `${root}-pmx-update-v1.2.0`;
+  git(root, "worktree", "add", "-q", "-b", "chore/pmx-update-v1.2.0", wt);
+  for (const mode of ["default", "bypassPermissions"]) {
+    assert.ok(guard(root, `cp /tmp/x ${wt}/scripts/verify`, { mode }).blocked, `${mode}: write into the other worktree`);
+  }
 });
 
 function sessionStart(root) {

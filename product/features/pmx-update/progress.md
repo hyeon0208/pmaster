@@ -43,3 +43,7 @@ T-018: 연결된 프로젝트가 pmaster 새 릴리스(태그)를 가져온다.
 - 2026-12-17 decision: 반영은 사람의 checkout을 바꾸지 않고 옆 worktree(`<프로젝트>-pmx-update-<버전>`)에 — 검토자의 다른 설계 제안, 지금 세션의 hook이 검토 전 새 릴리스로 바뀌지 않고 되돌리기가 worktree·브랜치 지우기로 끝남. 허락 창은 그대로 둠(intent 결정 ②) (by 자율 작업)
 - 2026-12-17 decision: guard가 못 잡는 셸 확장 기교(`$'--yes'`, `${Y:---yes}`)는 T-035 ⑥(엔진 안 사람 확인)으로 — 검토자도 checkBash와 같은 틈이라 막지 않는 맥락으로 봄 (by 자율 작업)
 - 2026-12-17 verify: 2회차 수정 뒤 `scripts/verify` → VERIFIED (4 checks, 99 items, 10 red, tests 613 -> 624, 증거 .pmaster/evidence/_run/20261217-035717-471-21b6); glob 변환이 긴 `****`에서 몇 초씩 되짚던 것을 `*` 묶기로 고침(protected-approve forgery 테스트가 잡음)
+- 2026-12-17 task: T-018 (이어서, 사람 세션)
+- 2026-12-17 reviewers: 1 (by hyeonjun)
+- 2026-12-17 approved: acceptance apply-gate 변경(설계 바꿈: 반영 --yes는 스크립트가 CLAUDECODE·자율 작업에서 거절, guard의 pmx-update 해석 제거, 다른 worktree 보호 경로는 늘 보호) by hyeonjun
+- 2026-12-17 approval: apply-gate 기준 변경 (검토 3회차 치명적 3건: guard가 \0 명령 막음, cd 우회, 준비 worktree 보호 없음 — 명령 해석을 고칠수록 구멍이 나서 설계를 바꿈)

@@ -83,11 +83,13 @@
     },
     {
       "id": "apply-gate",
-      "description": "AI의 Bash `scripts/pmx-update … --yes`는 guard가 Claude Code 허락 창(ask)으로 보내고, 사람이 답할 수 없는 모드·다른 명령과 이은 호출·자율 작업 세션에서는 막는다. 자율 작업이 도는 중에는 스크립트도 아무것도 바꾸지 않고 거절한다",
+      "description": "반영(--yes)은 업데이트 스크립트가 스스로 거절한다: Claude Code 안(CLAUDECODE)이나 자율 작업(PMX_AUTO_RUN·살아 있는 실행 기록)이면 아무것도 바꾸지 않고 사람 터미널에서 실행하라고 보인다. 엔진(install/update.mjs)을 직접 불러도 같다. 미리보기는 그대로 된다. guard는 pmx-update 명령을 따로 해석하지 않고, 같은 저장소의 다른 worktree 보호 경로는 자율 작업이 아닐 때도 지킨다",
       "steps": [
-        "guard에 default 모드·사람 있는 세션의 `scripts/pmx-update --yes abc`를 주면 ask, `node /tmp/x/scripts/lib/install/update.mjs --yes abc`도 ask",
-        "bypassPermissions 모드, `&&`로 이은 명령, PMX_AUTO_RUN 환경이면 막힌다. --yes 없는 미리보기는 그대로 허락",
-        "PMX_AUTO_RUN을 주거나 살아 있는 자율 작업 기록이 있으면 scripts/pmx-update가 거절하고 브랜치·파일이 그대로다"
+        "CLAUDECODE=1로 scripts/pmx-update --yes <지문>을 실행하면 0이 아닌 코드, 'terminal' 안내, 브랜치·파일·worktree가 그대로이고, 같은 환경의 미리보기는 종료 코드 0과 지문을 보인다",
+        "CLAUDECODE=1로 엔진 install/update.mjs --project <프로젝트> --yes X를 직접 실행해도 거절된다",
+        "PMX_AUTO_RUN을 주거나 살아 있는 자율 작업 기록이 있으면 scripts/pmx-update가 거절하고 브랜치·파일이 그대로다",
+        "guard가 `node --test x.test.mjs; echo exit=$?`, `cd scripts/lib/update && node run.mjs --yes X` 같은 명령을 막지도 묻지도 않는다",
+        "자율 작업이 아닌 세션에서 같은 저장소의 다른 worktree의 scripts/verify에 쓰는 Bash 명령은 막힌다"
       ],
       "verify": "node --test --test-name-pattern '^apply-gate' scripts/test/pmx-update.test.mjs"
     },
