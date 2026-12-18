@@ -1,6 +1,7 @@
 // scripts/pmx-update (T-018): fetch the pmaster release and let ITS update engine (scripts/lib/install/update.mjs)
 // do the work, so the new version's file layout and setting renames are the ones applied. This file only finds the
-// project, refuses during autonomous work, clones the source into a temp folder, picks the tag and runs the engine.
+// project, refuses during autonomous work, clones the source into a temp folder, picks the tag, checks its signature
+// (signature.mjs) and runs the engine.
 // Source: --source <https URL | local path> on the command line, else the record's (https only), else the official one.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
@@ -9,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { pidAlive, stateDir } from "../auto/state.mjs";
 import { OFFICIAL_SOURCE, gitEnv, readRecord, recordedSource, releases, transport } from "./notice.mjs";
+import { checkTag } from "./signature.mjs";
 
 const USAGE = "usage: scripts/pmx-update [--project <path>] [--source <https URL|path>] [--to <tag>] [--base <tag>] [--choose <path>=new|keep|merge]... [--diff <path>] [--yes <digest>] [--accept-weaker]";
 // Thrown, so the temp clone is removed on the way out.
@@ -68,13 +70,17 @@ export function main(argv = process.argv.slice(2)) {
     if (!tags.length) fail(`${source} has no release tags (v1.0.0 or later)`, 1);
     to ??= tags.at(-1);
     if (!tags.includes(to)) fail(`${to} is not a release of ${source} (releases: ${tags.join(", ")})`);
-    const co = spawnSync("git", ["-c", "advice.detachedHead=false", "checkout", "--quiet", to], { cwd: src, encoding: "utf8" });
+    // T-035: before any code of the release runs. The checked tag's commit is taken, not the name (a branch may share it).
+    const signed = checkTag(src, to);
+    if (signed.status === "bad") fail(`the signature of ${to} does not match a release key of this project (scripts/lib/update/allowed_signers): ${signed.why}. Nothing was run or changed. If pmaster changed its key or this is another repository's release, a person checks that and runs scripts/pmx-update --project ${root} from a fresh clone of it.`);
+    const co = spawnSync("git", ["-c", "advice.detachedHead=false", "checkout", "--quiet", signed.commit], { cwd: src, encoding: "utf8" });
     if (co.status !== 0) fail(`could not check out ${to}: ${co.stderr.trim()}`, 1);
     const engine = path.join(src, "scripts", "lib", "install", "update.mjs");
     if (!existsSync(engine)) fail(`${to} has no pmx-update engine (scripts/lib/install/update.mjs); pick a newer release.`, 1);
     // Shown without any user name or token in the URL (pass credentials through git's credential helper instead).
     const shown = recordedSource(source) ?? source;
     console.log(`pmx-update: source ${shown}${shown === OFFICIAL_SOURCE ? "" : " (not the official pmaster repository)"}`);
+    console.log(signed.status === "good" ? `signature: good (${to} is signed by a registered release key)` : "signature: not checked (no release key is registered in scripts/lib/update/allowed_signers)");
     // The command the preview's Apply line repeats: this wrapper, and --project/--source when they were given.
     const again = [project ? path.join(import.meta.dirname, "..", "..", "pmx-update") : "scripts/pmx-update", ...(project ? ["--project", root] : []), ...(given ? ["--source", recordedSource(given) ?? given] : [])];
     const r = spawnSync(process.execPath, [engine, "--project", root, "--src", src, "--source", source, "--to", to, "--again", JSON.stringify(again), ...pass], { stdio: "inherit" });

@@ -1,0 +1,6 @@
+# The ssh public keys that may sign a pmaster release tag (git's gpg.ssh.allowedSignersFile format), one per line:
+#   release@pmaster ssh-ed25519 AAAA...
+# scripts/pmx-update checks a new release's tag against the list already in the project before it runs the release's code.
+# No key here: nothing is checked, and the preview says so. With a key, a tag it did not sign is refused.
+# How to make and register keys: docs/topics/pmx-update.md in pmaster. Register a spare key too: a project that holds only
+# a lost key can update only from a fresh pmaster clone.
