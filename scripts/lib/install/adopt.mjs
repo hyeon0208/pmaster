@@ -14,7 +14,7 @@ import { RECORD } from "../update/notice.mjs";
 import { normalize } from "./answers.mjs";
 import { githubPlan, printable } from "./github.mjs";
 import {
-  DOCS, PMASTER, PMASTER_ONLY, dropSections, gitModeText, fill, json, recordText, rootPackage, skillsFor, skillsTable, sourceInfo, stripCiMarkers,
+  DOCS, IGNORE_MARKS, PMASTER, PMASTER_ONLY, dropSections, gitModeText, fill, json, recordText, rootPackage, skillsFor, skillsTable, sourceInfo, stripCiMarkers,
   trackedFiles, under, workflowConfig,
 } from "./install.mjs";
 
@@ -24,7 +24,7 @@ const KEEP_EXISTING = [/^docs\/configuration\.md$/, /^SKILLS\.md$/, /^PLAN\.md$/
 const APPEND = ["AGENTS.md", "CLAUDE.md", ".gitignore"];
 const NOTICES = "THIRD_PARTY_NOTICES.md"; // created, or appended when the project has its own
 const MD_BEGIN = "<!-- pmaster:begin -->", MD_END = "<!-- pmaster:end -->";
-const GI_BEGIN = "# pmaster:begin", GI_END = "# pmaster:end";
+const [GI_BEGIN, GI_END] = IGNORE_MARKS;
 
 const git = (cwd, args) => spawnSync("git", args, { cwd, encoding: "utf8" });
 const sortStr = (xs) => [...xs].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));

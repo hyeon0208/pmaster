@@ -20,7 +20,8 @@ export const PMASTER_ONLY = [/^docs\/topics\/autonomous-work\.md$/, /^docs\/topi
 // pmx-update (T-018): the files pmaster owns in a project, recorded with their hash and replaced on update when the
 // project has not changed them. The rest is the project's: product/, PLAN.md, TASKS.md, README, docs/INDEX.md, its own
 // topics and decisions, reference code (never overwritten in an existing project), app code, the answers,
-// workflow.config.json (merged, not replaced), .gitignore (a whole-file swap could drop a project's .env rule) and .nvmrc.
+// workflow.config.json (merged, not replaced), .gitignore outside its pmaster block (a whole-file swap could drop a
+// project's .env rule) and .nvmrc.
 export const OWNED = [/^scripts\//, /^\.githooks\//, /^\.claude\/(skills|agents)\//, /^\.claude\/settings\.json$/, /^workflow\.schema\.json$/, /^SKILLS\.md$/,
   /^\.github\/workflows\/(ci|pmaster)\.yml$/, /^\.github\/CODEOWNERS$/, /^docs\/(configuration|how-it-works(\.[a-z]+)?|documents(\.[a-z]+)?)\.md$/,
   /^docs\/(topics|adr)\/README\.md$/, /^product\/(README|AGENTS|CLAUDE)\.md$/, /^frontend\/design\/(AGENTS|CLAUDE)\.md$/, /^\.editorconfig$/,
@@ -60,6 +61,30 @@ export function skillsFor(a) {
   if (a.frontend !== "none") s.push("fe-feat");
   if (a.infra !== "none") s.push("infra-check");
   return s;
+}
+
+// The part of a text from its begin marker to the end of its end marker, or null.
+export function between(text, [begin, end]) {
+  const i = text.indexOf(begin), j = text.indexOf(end, i);
+  return i < 0 || j < 0 ? null : text.slice(i, j + end.length);
+}
+
+// The pmaster block of a pmx-init project's .gitignore (T-035): only the skill rules and the local settings, so a new
+// skill's line comes with an update and no other rule of the file moves. Adopted projects' block is in adopt.mjs.
+export const IGNORE_MARKS = ["# pmaster:begin", "# pmaster:end"];
+const SKILLS_RULE = ".claude/skills/*";
+const LOCAL_SETTINGS = ".claude/settings.local.json";
+export const initIgnoreBlock = (skills) => [IGNORE_MARKS[0], SKILLS_RULE, ...skills.map((s) => `!.claude/skills/${s}/`), LOCAL_SETTINGS, IGNORE_MARKS[1]].join("\n");
+
+// The text with the block where its skills rule was and without the lines the block now holds (exact lines only; every
+// other line stays in its order). null when there is no skills rule to put it at, or a marker is already there.
+export function withIgnoreBlock(text, block, skills) {
+  const ours = new Set([SKILLS_RULE, LOCAL_SETTINGS, "# Claude Code: only the required skills are shared; skills added locally stay out of git.", ...skills.map((s) => `!.claude/skills/${s}/`)]);
+  const lines = text.split("\n");
+  const at = lines.indexOf(SKILLS_RULE);
+  if (at < 0 || IGNORE_MARKS.some((m) => text.includes(m))) return null;
+  const rest = (part) => part.filter((l) => !ours.has(l));
+  return [...rest(lines.slice(0, at)), block, ...rest(lines.slice(at + 1))].join("\n");
 }
 
 export function trackedFiles(src) {
@@ -212,11 +237,10 @@ function transform(to, text, a, skills) {
   }
   if (to === "SKILLS.md") text = skillsTable(text, skills);
   if (to === ".gitignore") {
-    text = text.split("\n").filter((l) => {
-      if (l.includes("examples/")) return false;
-      const m = /^!\.claude\/skills\/([a-z0-9-]+)\/$/.exec(l);
-      return !m || skills.includes(m[1]);
-    }).join("\n");
+    const lines = text.split("\n").filter((l) => !l.includes("examples/"));
+    const listed = lines.map((l) => /^!\.claude\/skills\/([a-z0-9-]+)\/$/.exec(l)?.[1]).filter(Boolean);
+    text = withIgnoreBlock(lines.join("\n"), initIgnoreBlock(skills), listed);
+    if (text === null) throw new Error(`pmaster's .gitignore has no ${SKILLS_RULE} line; update install.mjs`);
   }
   if (to === "product/README.md") text = text.split("\n").filter((l) => !l.includes("examples/")).join("\n");
   if (/^docs\/reference-code\/frontend\/nextjs\/\[CONTEXT\]_guidelines(\.ko)?\.md$/.test(to)) text = text.replaceAll("`templates/frontend/nextjs/`", "`frontend/`");
@@ -274,8 +298,10 @@ export function planFiles(a, src = PMASTER) {
 }
 
 // The planned files plus pmx-update's record of them (.pmaster/installed.json), as pmx-init writes them.
-export const withRecord = (files, src = PMASTER) =>
-  new Map([...files, [RECORD, { data: Buffer.from(recordText(sourceInfo(src), files)), mode: 0o644 }]]);
+export const withRecord = (files, src = PMASTER) => {
+  const blocks = { ".gitignore": between(files.get(".gitignore").data.toString("utf8"), IGNORE_MARKS) };
+  return new Map([...files, [RECORD, { data: Buffer.from(recordText(sourceInfo(src), files, blocks)), mode: 0o644 }]]);
+};
 
 // Refuses an output that is not empty or that sits inside the pmaster clone. Returns an error message or null.
 export function checkOut(out, src = PMASTER) {

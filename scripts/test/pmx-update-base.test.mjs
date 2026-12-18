@@ -49,7 +49,7 @@ test("gitignore-block: the skill lines of .gitignore are a pmaster block that fo
     if (!old) assert.equal(outside(now, ...MARKS), outside(before, ...MARKS));
     else {
       const pm = (l) => /^!?\.claude\/skills\/(\*|pmx-[\w-]+\/|verify\/)$/.test(l) || l === ".claude/settings.local.json" || l.startsWith("# Claude Code: only the required skills");
-      assert.equal(outside(now, ...MARKS).replace("\n\n# ours", "\n# ours"), before.split("\n").filter((l) => !pm(l)).join("\n").replace("\n\n# ours", "\n# ours"), "every other line, in order");
+      assert.equal(now.replace(`${blockOf(now, ...MARKS)}\n`, ""), before.split("\n").filter((l) => !pm(l)).join("\n"), "every other line, in order");
     }
   }
 
@@ -73,7 +73,8 @@ function planners(extra = () => {}) {
     extra(d);
   });
   assert.match(read(src, PLANNER), /written by the v1\.3\.0 planner/);
-  write(src, PLANNER, read(at(src, "v1.2.0"), PLANNER)); // the planner before v1.3.0 changed it
+  const before = at(src, "v1.2.0"); // the planner and the engine before v1.3.0 changed them
+  for (const f of [PLANNER, "scripts/lib/install/update.mjs"]) write(src, f, read(before, f));
   write(src, "SKILLS.md", read(src, "SKILLS.md").replace(/^# .*$/m, "# Skills of v1.4.0"));
   commitTag(src, "v1.4.0");
   return src;

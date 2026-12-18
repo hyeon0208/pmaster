@@ -32,6 +32,7 @@
 - [ ] T-032 [scripts] review-unify 리뷰에서 T-026 범위 밖으로 남긴 것: `/pmx-auto` [시작] 답을 받을 때 hook(`scripts/lib/auto/hook.mjs` onAnswer)이 사람이 본 질문 글에 prepare가 출력한 `검토자 <범위>명` 줄이 있는지 확인하지 않아, 대화 모델이 prepare 파일의 reviewers를 낮춰도 그 범위로 승인됨(작업 목록도 같은 틈) -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: start approval binds the reviewer range the person saw
 - [ ] T-033 [decision] 사람 확인(T-025에서 남김, `docs/adr/0008`): T-013 ④ — 같은 실패 횟수 기록을 보호된 `.pmaster/state/runs/<feature>/<run>.json`으로 옮기고 guard의 증거 보호 규칙·실행 폴더 이름 검사·보관 개수 연결을 뺄지. 사람이 확인한 ADR 0004와 안전장치를 바꾸므로 자율 작업이 정하지 않음. 승인되면 별도 작업으로 구현 -> verify: 사람 확인 -> skill: pmx-run -> commit: refactor: same-failure count in protected run records
 - [ ] T-034 [decision] 사람 확인(T-018 pmx-update): 실제 Claude Code 창에서 AI가 `/pmx-update`의 Apply 줄(`scripts/pmx-update … --yes <지문>`)을 실행하면 스크립트가 거절하는지(CLAUDECODE), 사람이 Claude Code 밖 터미널에서 같은 줄로 반영되는지, 공식 저장소(https)에서 clone과 세션 시작 알림(`git ls-remote`, 3초)이 되는지 -> verify: 사람 확인 -> skill: pmx-run -> commit: chore: confirm pmx-update apply in a real session
+- [ ] T-036 [decision] 사람이 할 일(다음 릴리스 태그를 만들기 전, T-035 ③): 릴리스 서명 열쇠와 예비 열쇠를 만들어 공개 열쇠를 `scripts/lib/update/allowed_signers`에 등록하고 다음 릴리스부터 서명한 태그로 낸다(순서: `docs/topics/pmx-update.md` "서명 열쇠"). 열쇠 없이 내면 그 릴리스를 설치한 프로젝트는 다음 릴리스의 서명을 확인하지 못한다. 함께 확인: T-035에서 자율 작업이 정한 ADR 0012(서명 정책)·0013(.gitignore 블록)·0014(`--dump-plan`) -> verify: 사람 확인 -> skill: pmx-run -> commit: chore: register release signing keys
 
 ## In Progress
 
