@@ -32,11 +32,12 @@
 - [ ] T-032 [scripts] review-unify 리뷰에서 T-026 범위 밖으로 남긴 것: `/pmx-auto` [시작] 답을 받을 때 hook(`scripts/lib/auto/hook.mjs` onAnswer)이 사람이 본 질문 글에 prepare가 출력한 `검토자 <범위>명` 줄이 있는지 확인하지 않아, 대화 모델이 prepare 파일의 reviewers를 낮춰도 그 범위로 승인됨(작업 목록도 같은 틈) -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: start approval binds the reviewer range the person saw
 - [ ] T-033 [decision] 사람 확인(T-025에서 남김, `docs/adr/0008`): T-013 ④ — 같은 실패 횟수 기록을 보호된 `.pmaster/state/runs/<feature>/<run>.json`으로 옮기고 guard의 증거 보호 규칙·실행 폴더 이름 검사·보관 개수 연결을 뺄지. 사람이 확인한 ADR 0004와 안전장치를 바꾸므로 자율 작업이 정하지 않음. 승인되면 별도 작업으로 구현 -> verify: 사람 확인 -> skill: pmx-run -> commit: refactor: same-failure count in protected run records
 - [ ] T-034 [decision] 사람 확인(T-018 pmx-update): 실제 Claude Code 창에서 AI가 `/pmx-update`의 Apply 줄(`scripts/pmx-update … --yes <지문>`)을 실행하면 스크립트가 거절하는지(CLAUDECODE), 사람이 Claude Code 밖 터미널에서 같은 줄로 반영되는지, 공식 저장소(https)에서 clone과 세션 시작 알림(`git ls-remote`, 3초)이 되는지 -> verify: 사람 확인 -> skill: pmx-run -> commit: chore: confirm pmx-update apply in a real session
-- [ ] T-035 [scripts] T-018(pmx-update)에서 뒤로 미룬 것: ① 릴리스가 안전장치 약화를 스스로 적는 목록(스크립트 감지에 더함) ② CI 워크플로의 작업·단계가 빠지는 것을 약화로 셈 ③ 서명된 태그 확인 ④ pmx-init 프로젝트의 .gitignore를 pmaster 블록으로 바꿔 새 스킬 폴더 줄이 따라가게 ⑤ 기준 내용을 새 코드로 옛 트리를 계획하지 말고 옛 태그의 자기 planner를 하위 프로세스로 돌려 얻기(검토 bugs-1-r1-6 ②) ⑥ (2026-12-17 해결: 엔진이 CLAUDECODE에서 --yes 거절, ADR 0011) ⑦ hook 명령 경로만 바뀐 것도 WEAKER로 나오는 오탐(bugs-1-r1-10) ⑧ 업데이트 뒤 실제 scripts/verify(대역 없음)를 돌리는 느린 테스트나 CI 작업 — 두 태그 사이 pmx-init 프로젝트가 VERIFIED(bugs-1-r2-7) ⑨ (2026-12-17 해결: guard의 pmx-update 해석 제거) ⑩ CLAUDECODE 지우기 우회(변수로 만든 이름, node -e)와 준비 worktree의 git stash·checkout·reset·worktree remove를 보호 검사에 넣기(검토 4회차) -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: pmx-update follow-ups
 
 ## In Progress
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
+
+- [ ] T-035 [scripts] T-018(pmx-update)에서 뒤로 미룬 것: ① 릴리스가 안전장치 약화를 스스로 적는 목록(스크립트 감지에 더함) ② CI 워크플로의 작업·단계가 빠지는 것을 약화로 셈 ③ 서명된 태그 확인 ④ pmx-init 프로젝트의 .gitignore를 pmaster 블록으로 바꿔 새 스킬 폴더 줄이 따라가게 ⑤ 기준 내용을 새 코드로 옛 트리를 계획하지 말고 옛 태그의 자기 planner를 하위 프로세스로 돌려 얻기(검토 bugs-1-r1-6 ②) ⑥ (2026-12-17 해결: 엔진이 CLAUDECODE에서 --yes 거절, ADR 0011) ⑦ hook 명령 경로만 바뀐 것도 WEAKER로 나오는 오탐(bugs-1-r1-10) ⑧ 업데이트 뒤 실제 scripts/verify(대역 없음)를 돌리는 느린 테스트나 CI 작업 — 두 태그 사이 pmx-init 프로젝트가 VERIFIED(bugs-1-r2-7) ⑨ (2026-12-17 해결: guard의 pmx-update 해석 제거) ⑩ CLAUDECODE 지우기 우회(변수로 만든 이름, node -e)와 준비 worktree의 git stash·checkout·reset·worktree remove를 보호 검사에 넣기(검토 4회차) -> feature: pmx-update-followups -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: pmx-update follow-ups
 
 ## Completed
 

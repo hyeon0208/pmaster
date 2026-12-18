@@ -1,131 +1,15 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { sourceInfo } from "../lib/install/install.mjs";
 import { OFFICIAL_SOURCE, latestRemote, recordedSource, updateNotice } from "../lib/update/notice.mjs";
+import { repo, GUARD, tmp, AUTO_HOME, env, git, out, sha, read, write, state, STUB_OK, STUB_FAIL, commitTag, source, sourceWith, at, initProject, adoptProject, commitAll, landAdopt, update, digestOf, record, wtOf, blockOf, outside } from "./pmx-update-helpers.mjs";
 
 // pmx-update (T-018). Every test builds its own pmaster "releases" in a temp git repository from this working tree
 // (tags v1.1.0, v1.2.0, …) and projects connected from them; nothing reaches the network. scripts/verify in the
 // releases is a stub, so a project's verify after the update is quick and decided by the release.
-
-const repo = path.join(import.meta.dirname, "..", "..");
-const GUARD = path.join(repo, "scripts", "lib", "guard.mjs");
-const tmp = () => realpathSync(mkdtempSync(path.join(tmpdir(), "pmx-update-")));
-const AUTO_HOME = tmp();
-// The tests may run inside an autonomous session: drop its variables (T-011) and keep run records in a temp folder.
-const env = {
-  ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("PMX_AUTO_") && !k.startsWith("CLAUDE_CODE_") && k !== "CLAUDECODE" && k !== "CLAUDE_PROJECT_DIR" && k !== "GITHUB_ACTIONS")),
-  PMX_AUTO_HOME: AUTO_HOME, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t",
-};
-const git = (cwd, ...a) => spawnSync("git", a, { cwd, encoding: "utf8", env });
-const out = (cwd, ...a) => git(cwd, ...a).stdout.trim();
-const sha = (data) => createHash("sha256").update(data).digest("hex");
-const read = (dir, f) => readFileSync(path.join(dir, f), "utf8");
-const write = (dir, f, t, mode) => { mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); writeFileSync(path.join(dir, f), t); if (mode) chmodSync(path.join(dir, f), mode); };
-const state = (dir) => ({ status: out(dir, "status", "--porcelain"), branches: out(dir, "branch", "--format=%(refname:short)"), head: out(dir, "rev-parse", "HEAD") });
-const STUB_OK = "#!/bin/sh\necho 'verify: VERIFIED (fixture)'\nexit 0\n";
-const STUB_FAIL = "#!/bin/sh\necho 'verify: NOT VERIFIED'\necho 'fixture-check failed: rule X broke'\nexit 1\n";
-
-function commitTag(dir, tag) {
-  git(dir, "add", "-A");
-  git(dir, "commit", "-q", "-m", tag);
-  git(dir, "tag", tag);
-}
-
-// A pmaster source with v1.1.0 (this working tree, stub verify) and v1.2.0 (doctor changed, new-tool added,
-// .editorconfig removed, a line in AGENTS.md and CLAUDE.md, a CHANGELOG section).
-let SOURCE;
-function source() {
-  if (SOURCE) return SOURCE;
-  const dir = path.join(tmp(), "pmaster");
-  const files = spawnSync("git", ["ls-files", "-co", "--exclude-standard", "-z"], { cwd: repo, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout.split("\0").filter(Boolean);
-  for (const f of files) {
-    const from = path.join(repo, f);
-    let st;
-    try { st = lstatSync(from); } catch { continue; }
-    if (!st.isFile()) continue;
-    mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
-    copyFileSync(from, path.join(dir, f));
-    chmodSync(path.join(dir, f), st.mode & 0o777);
-  }
-  write(dir, "scripts/verify", STUB_OK, 0o755);
-  git(dir, "init", "-q", "-b", "main");
-  commitTag(dir, "v1.1.0");
-  write(dir, "scripts/doctor", `${read(dir, "scripts/doctor")}# fixture v1.2.0\n`);
-  write(dir, "scripts/new-tool", "#!/bin/sh\necho new\n", 0o755);
-  rmSync(path.join(dir, ".editorconfig"));
-  write(dir, "AGENTS.md", read(dir, "AGENTS.md").replace("## Change Rules\n\n", "## Change Rules\n\n* Fixture rule from v1.2.0.\n"));
-  write(dir, "CLAUDE.md", `${read(dir, "CLAUDE.md")}- Fixture line from v1.2.0.\n`);
-  write(dir, "CHANGELOG.md", read(dir, "CHANGELOG.md").replace("## v1.0.0", "## v1.2.0\n\n- Fixture change for pmx-update.\n\n## v1.0.0"));
-  commitTag(dir, "v1.2.0");
-  SOURCE = dir;
-  return dir;
-}
-
-// A copy of the source with one more release on top.
-function sourceWith(tag, change) {
-  const dir = path.join(tmp(), "pmaster");
-  git(path.dirname(dir), "clone", "-q", source(), dir);
-  git(dir, "checkout", "-q", "main");
-  change(dir);
-  commitTag(dir, tag);
-  return dir;
-}
-
-// A checkout of the source at a tag, to run its pmx-init from.
-function at(src, tag) {
-  const dir = path.join(tmp(), "wt");
-  git(src, "worktree", "add", "-q", "--detach", dir, tag);
-  return dir;
-}
-
-const ANSWERS = { name: "shop", githubOwner: "o", docsLanguage: "en", gitMode: "fast", backend: "none", frontend: "none", design: "none", infra: "none" };
-
-// A new project made by pmx-init at a tag. Hooks off, so the tests' own commits do not run the secret scan.
-function initProject({ tag = "v1.1.0", src = source(), answers = {} } = {}) {
-  const d = tmp();
-  const file = path.join(d, "answers.json");
-  writeFileSync(file, JSON.stringify({ ...ANSWERS, ...answers }));
-  const proj = path.join(d, "shop");
-  const r = spawnSync(path.join(at(src, tag), "scripts", "pmx-init"), ["--answers", file, "--out", proj], { encoding: "utf8", env });
-  assert.equal(r.status, 0, r.stderr);
-  git(proj, "config", "--unset", "core.hooksPath");
-  return proj;
-}
-
-// An existing project connected with pmx-init --adopt --yes at a tag (staged, not committed).
-function adoptProject({ tag = "v1.1.0", src = source(), extra = {} } = {}) {
-  const proj = path.join(tmp(), "shop");
-  const files = { "README.md": "# shop\n", "AGENTS.md": "# Shop rules\n\n- keep it small\n", "CLAUDE.md": "- claude only line\n", ".gitignore": "build/\n", "src/app.js": "export const a = 1;\n", ...extra };
-  for (const [f, t] of Object.entries(files)) write(proj, f, t);
-  git(proj, "init", "-q", "-b", "main");
-  git(proj, "remote", "add", "origin", "https://github.com/someone/shop.git");
-  git(proj, "add", "-A");
-  git(proj, "commit", "-q", "-m", "base");
-  const r = spawnSync(path.join(at(src, tag), "scripts", "pmx-init"), ["--adopt", proj, "--yes"], { encoding: "utf8", env });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  return proj;
-}
-
-const commitAll = (dir, msg = "change") => { git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", msg); };
-// Commit adopt's branch and merge it into main, as a person does after adopt.
-const landAdopt = (dir, msg = "chore: pmx-adopt") => { commitAll(dir, msg); git(dir, "switch", "-q", "main"); git(dir, "merge", "-q", "--ff-only", "chore/pmx-adopt"); };
-const update = (proj, args, { extraEnv = {}, script = path.join(proj, "scripts", "pmx-update") } = {}) =>
-  spawnSync(script, args, { cwd: proj, encoding: "utf8", env: { ...env, ...extraEnv }, timeout: 120000 });
-const digestOf = (r) => {
-  const m = /--yes ([0-9a-f]{12})\b/.exec(r.stdout);
-  assert.ok(m, `no apply digest in the preview:\n${r.stdout}\n${r.stderr}`);
-  return m[1];
-};
-const record = (proj) => JSON.parse(read(proj, ".pmaster/installed.json"));
-// The update is written in a worktree beside the project, on its own branch; the project checkout stays as it was.
-const wtOf = (proj, to = "v1.2.0") => `${proj}-pmx-update-${to}`;
-const blockOf = (text, begin, end) => text.slice(text.indexOf(begin), text.indexOf(end) + end.length);
-const outside = (text, begin, end) => text.slice(0, text.indexOf(begin)) + text.slice(text.indexOf(end) + end.length);
 
 test("record-written: pmx-init and adopt leave .pmaster/installed.json with version, commit and file hashes, in git", () => {
   const init = initProject();
@@ -135,6 +19,10 @@ test("record-written: pmx-init and adopt leave .pmaster/installed.json with vers
   assert.equal(r.files["scripts/verify"], sha(readFileSync(path.join(init, "scripts/verify"))));
   assert.equal(r.files["AGENTS.md"], sha(readFileSync(path.join(init, "AGENTS.md"))));
   assert.ok(!r.files["PLAN.md"] && !r.files["TASKS.md"] && !r.files["workflow.config.json"], "project files are not pmaster's");
+  const ignore = blockOf(read(init, ".gitignore"), "# pmaster:begin", "# pmaster:end");
+  assert.match(ignore, /^!\.claude\/skills\/pmx-run\/$/m, "the skill lines of .gitignore are a pmaster block (T-035)");
+  assert.equal(r.blocks[".gitignore"], sha(ignore));
+  assert.ok(!r.files[".gitignore"], "the rest of .gitignore is the project's");
   assert.equal(out(init, "ls-files", ".pmaster/installed.json"), ".pmaster/installed.json", "committed although .pmaster/ is ignored");
 
   const adopted = adoptProject();
@@ -367,6 +255,7 @@ test("no-record: projects made by the real v1.0.0 (init and adopt) update with -
     chmodSync(path.join(src, f), st.mode & 0o777);
   }
   write(src, "scripts/verify", STUB_OK, 0o755);
+  write(src, "scripts/lib/update/allowed_signers", "# no keys in the fixtures\n");
   commitTag(src, "v1.1.0");
   const old = at(src, "v1.0.0");
   const d = tmp();
