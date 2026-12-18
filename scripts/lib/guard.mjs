@@ -13,7 +13,7 @@ import { gitConfig } from "./git-config.mjs";
 import { askOrBlock } from "./protected-ask.mjs";
 import { PMASTER_SCRIPTS, PROTECTED_PATHS, fold, protectedRow, realish } from "./protected-paths.mjs";
 import { EVIDENCE_PROTECTED as EVIDENCE_RUN } from "./verify/evidence.mjs";
-import { envBashBlock, envToolBlock, gitleaksExtends, isEnvFile } from "./env-files.mjs";
+import { envBashBlock, envCodeBlock, envToolBlock, gitleaksExtends, isEnvFile } from "./env-files.mjs";
 
 // The protected paths, with what the permission prompt does for each, are one table in protected-paths.mjs (T-024).
 // Re-exported here for the files that import them from the guard.
@@ -126,8 +126,23 @@ function othersOf(root) {
   const own = realish(root);
   return r.stdout.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => realish(l.slice(9))).filter((w) => w !== own);
 }
-const isUpdateStaging = (w) => /-pmx-update-[^/\\]+$/.test(w);
+const isUpdateStaging = (w) => /-pmx-update-v\d+\.\d+\.\d+$/.test(w); // worktreeFor in install/update.mjs
 const otherOf = (ctx, abs) => (ctx.others ?? []).find((o) => inside(o, realish(abs)));
+
+// T-035: git in a pmx-update staging worktree. Its files wait there, staged, until a person commits them, so git that
+// drops or rewrites them needs a person. A list of what is open, not of what is closed: rebase, read-tree and the like
+// cannot be forgotten. commit and push still follow git.autoCommit and git.autoPush (checkGit).
+const STAGING_READS = new Set(["status", "diff", "log", "show", "ls-files", "ls-tree", "rev-parse", "rev-list", "cat-file", "blame", "grep", "describe", "shortlog", "merge-base", "for-each-ref", "show-ref", "check-ignore", "config", "add", "commit", "push", "help", "version"]);
+function stagingOpen(sub, rest) {
+  if (rest.some((a) => /^--(out|open|ext-diff)|^-O/.test(a))) return false; // writes a file or runs a program
+  if (STAGING_READS.has(sub)) return true;
+  if (sub === "stash") return ["list", "show"].includes(rest[0]);
+  if (sub === "worktree") return rest[0] === "list";
+  if (sub === "branch") return rest.every((a) => /^(--show-current|--list|--all|--remotes|--verbose|-[arv]+)$/.test(a));
+  if (sub === "remote") return rest.every((a) => a === "-v");
+  if (sub === "fetch") return !rest.some((a) => a.includes(":") || a.startsWith("+") || /^--(refmap|update-head-ok|force)|^-[a-zA-Z]*[fu]/.test(a)); // a refspec moves a branch
+  return false;
+}
 
 // adopt-followup: files a .gitleaks.toml extends, matched by where the path really goes and folded like the rest.
 function extendsTarget(ctx, abs, real) {
@@ -450,6 +465,14 @@ function checkGit(args, ctx, depth) {
     if (alias) return alias.startsWith("!") ? checkBash(`${alias.slice(1)} ${rest.join(" ")}`, ctx, depth + 1) : checkGit([...parse(alias)[0]?.words ?? [], ...rest], ctx, depth + 1);
   }
 
+  // The worktree git works in (after -C and cd), and one that worktree move or remove names from outside.
+  const staging = [otherOf(ctx, ctx.cwd)].find((o) => o && isUpdateStaging(o));
+  if (staging && !stagingOpen(sub, rest)) return `git ${sub} in the worktree of a pmaster update (${staging}) may drop or change files waiting for a person's commit; a person runs it (reading, add, commit, push and a plain fetch are open)`;
+  if (sub === "worktree" && (rest[0] === "move" || (rest[0] === "remove" && rest.some((a) => a === "--force" || /^-[a-zA-Z]*f/.test(a))))) {
+    const hit = operands(rest.slice(1)).map((a) => otherOf(ctx, absPath(a, ctx))).find((o) => o && isUpdateStaging(o));
+    if (hit) return `git worktree ${rest[0]} of a pmaster update's worktree (${hit}) drops or hides changes waiting for a person's commit; a person runs it`;
+  }
+
   if (sub === "push") {
     const fl = flags(rest);
     if (fl.includes("--no-verify")) return "git push --no-verify skips the pre-push hook";
@@ -726,6 +749,8 @@ function checkSegment(words, ctx, depth) {
 
   const auto = checkAuto(bin, args, ctx);
   if (auto) return auto;
+  const code = envCodeBlock(bin, args);
+  if (code) return code;
   if (/^(bash|sh|zsh|dash|ksh)$/.test(bin)) {
     const ci = args.findIndex((a) => /^-[a-z]*c$/.test(a));
     if (ci >= 0) return checkBash(args[ci + 1] ?? "", ctx, depth + 1);

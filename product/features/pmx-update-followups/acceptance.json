@@ -1,0 +1,87 @@
+{
+  "feature": "pmx-update-followups",
+  "items": [
+    {
+      "id": "weaker-declared",
+      "description": "릴리스가 CHANGELOG에 스스로 적은 약화(`- WEAKER: …`)가 기준 버전 뒤부터 대상 버전까지 모두 미리보기 WEAKER에 잘리지 않고 나오고 --accept-weaker를 요구한다",
+      "steps": [
+        "v1.1.0 프로젝트에서, v1.3.0(제목 뒤 날짜)·v1.4.0·Unreleased 절에 각각 WEAKER 줄(하나는 200자 넘음)이 있는 릴리스 v1.4.0으로 미리보기",
+        "WEAKER 아래에 세 줄이 온전히 있고, v1.0.0 절에 둔 WEAKER 줄은 없다",
+        "--yes만이면 거절, --accept-weaker를 더하면 반영",
+        "대상 버전 절이 없는 릴리스는 적지 않았다는 알림이 나오고 WEAKER는 아니다"
+      ],
+      "verify": "node --test --test-name-pattern '^weaker-declared' scripts/test/pmx-update-weaker.test.mjs"
+    },
+    {
+      "id": "weaker-ci",
+      "description": "CI 워크플로의 머리말·job 머리·step 본문이 새 버전에 그대로 남아 있지 않으면 WEAKER로 나온다. 이름만 바뀐 step, action 버전만 바뀐 step, 더해진 step은 WEAKER가 아니다",
+      "steps": [
+        "각각 하나만 바꾼 워크플로(secrets job 삭제, Audit run step 삭제, Verify project에 continue-on-error, `|| true` 덧붙임, `set -o pipefail` 삭제, pull_request 트리거 삭제, permissions 확대, 같은 버전의 다른 소유자 action, step 순서 바꿈, 자기 permissions를 가진 새 job)를 지금 파일과 견주면 모두 약화로 나오고 바뀐 job이나 step 이름이 들어 있다",
+        "step 이름, actions/checkout 버전, 주석, 더한 step만 바꾼 것은 약화가 아니고 더한 step은 알림이다",
+        "릴리스로 만든 init 프로젝트(ci.yml)와 adopt 프로젝트(pmaster.yml)의 미리보기 WEAKER에 빠진 job이 나온다"
+      ],
+      "verify": "node --test --test-name-pattern '^weaker-ci' scripts/test/pmx-update-weaker.test.mjs"
+    },
+    {
+      "id": "hook-moved",
+      "description": "hook 명령의 스크립트 경로만 바뀌고 새 경로가 이번 릴리스의 ⚠ 보호 파일이면 WEAKER 대신 옮긴 hook 알림으로 나온다. 새 파일이 없거나 보호 파일이 아니거나 이름이 다르면 WEAKER다",
+      "steps": [
+        "stop-hook.mjs를 scripts/lib/verify/stop-hook.mjs로 옮기고 settings.json을 따라 바꾼 릴리스: WEAKER에 hook 줄이 없고 Moved hooks에 옛·새 경로가 있다",
+        "새 경로를 scripts/lib/other/stop-hook.mjs(⚠ 아님), 없는 파일, 다른 이름으로 바꾼 릴리스: 모두 WEAKER에 drops the hook이 있다"
+      ],
+      "verify": "node --test --test-name-pattern '^hook-moved' scripts/test/pmx-update-weaker.test.mjs"
+    },
+    {
+      "id": "signed-tag",
+      "description": "설치된 릴리스에 서명 열쇠가 등록돼 있으면 시작기가 새 릴리스 코드를 돌리기 전에 태그 서명을 확인하고, 그 열쇠의 서명이 아니면 미리보기도 거절한다. 열쇠가 없으면 확인하지 않았다고 알린다",
+      "steps": [
+        "열쇠 없는 프로젝트: 미리보기에 signature: not checked",
+        "열쇠가 등록된 프로젝트: 그 열쇠로 서명한 태그는 signature: good, 서명 없는 태그·다른 열쇠·서명된 옛 태그를 새 이름으로 다시 올린 것은 거절되고 새 릴리스의 엔진이 돌지 않는다. 목록이 깨졌거나 사용자 git 설정의 gpg.ssh.program이 늘 성공하는 프로그램이어도 거절된다",
+        "열쇠 목록의 줄이 빠지거나 더해지는 업데이트는 WEAKER다"
+      ],
+      "verify": "node --test --test-name-pattern '^signed-tag' scripts/test/pmx-update-signed.test.mjs"
+    },
+    {
+      "id": "gitignore-block",
+      "description": "pmx-init의 .gitignore는 pmaster 스킬 줄이 블록이고, 업데이트 뒤 새 스킬 폴더가 무시되지 않는다. 블록이 없는 기존 프로젝트는 pmaster가 쓴 줄만 블록으로 바뀌고 다른 줄은 그대로다. .claude/skills/* 줄이 없으면 고를 것(기본 keep)이다",
+      "steps": [
+        "새 init 프로젝트의 .gitignore에 블록이 있고 기록 blocks에 그 지문이 있다",
+        "새 스킬이 더해진 릴리스로 업데이트: 새 스킬 폴더의 파일이 git check-ignore에 걸리지 않고, 블록 밖이 바이트까지 같고, 프로젝트의 자기 스킬·.env.prod의 check-ignore 결과가 전과 같다",
+        "블록이 없는 예전 모양의 프로젝트도 같고, 프로젝트가 더한 줄이 모두 같은 순서로 남는다",
+        "`.claude/skills/*` 줄을 지운 프로젝트는 choose .gitignore로 나오고 --yes 뒤 파일이 그대로다"
+      ],
+      "verify": "node --test --test-name-pattern '^gitignore-block' scripts/test/pmx-update-base.test.mjs"
+    },
+    {
+      "id": "old-planner",
+      "description": "기준 내용을 옛 릴리스의 자기 planner로 얻는다: 옛 릴리스만의 변환이 있어도 안 고친 파일은 바꿀 것으로 나오고 고친 파일은 merge된다. 기준 커밋이 대상 태그의 조상인 릴리스 태그가 아니면 그 커밋의 코드를 돌리지 않는다",
+      "steps": [
+        "planner가 SKILLS.md에 줄을 더하던 v1.3.0과 그 변환이 없는 v1.4.0: 기록 없는 프로젝트의 --base v1.3.0 미리보기에 replace SKILLS.md와 어느 planner인지 한 줄",
+        "기록 있는 프로젝트가 SKILLS.md를 고쳤을 때 --choose SKILLS.md=merge가 양쪽 줄을 남긴다",
+        "기록의 commit이 조상이 아닌 브랜치 커밋이면 그 커밋의 planner가 돌지 않는다(흔적 파일이 생기지 않음)",
+        "옛 planner가 오류를 내거나 모르는 버전을 내면 지금 방식으로 미리보기가 된다"
+      ],
+      "verify": "node --test --test-name-pattern '^old-planner' scripts/test/pmx-update-base.test.mjs"
+    },
+    {
+      "id": "real-verify",
+      "description": "블록이 없는 예전 init 프로젝트를 다음 릴리스로 업데이트하면 대역이 아닌 실제 scripts/verify가 VERIFIED이고 .gitignore가 블록이 된다",
+      "steps": [
+        "이 작업 트리의 실제 scripts/verify가 든 두 태그로 최소 구성 프로젝트를 만들고 .gitignore를 예전 모양으로 되돌린다",
+        "사람 터미널처럼(CLAUDECODE 없이) --yes로 반영한다",
+        "종료 코드 0, 출력에 실제 verify의 `verify: VERIFIED (root` 줄, 준비 worktree의 .pmaster/evidence 결과, .gitignore 블록이 있다"
+      ],
+      "verify": "node --test --test-name-pattern '^real-verify' scripts/test/pmx-update-real.test.mjs"
+    },
+    {
+      "id": "guard-gaps",
+      "description": "guard가 변수로 만든 이름이나 node -e 같은 코드로 CLAUDECODE를 지우는 명령을 막고, 업데이트 준비 worktree를 향한 git은 읽기와 add·commit·push·fetch만 허용한다. 평소 명령은 막지 않는다",
+      "steps": [
+        "env -u ${K}CODE, env --unset=$X, export -n $X, declare +x $X, node -e/python3 -c/perl -e/ruby -e로 CLAUDECODE를 지우거나 빈 값을 넣는 명령이 막힌다",
+        "준비 worktree에서(cd, git -C 절대·상대 경로) stash·checkout·switch·restore·reset·clean·rebase·read-tree·diff --output·fetch a:b가, 밖에서 그 worktree의 worktree move·remove --force가 막힌다",
+        "막지 않는 것: CLAUDECODE를 읽기만 하는 node -e, 그 글이 든 echo·grep·커밋 메시지, export PATH=$HOME/bin:$PATH, export \"$k=$v\", env FOO=$X cmd, 준비 worktree의 git status·diff·log·stash list·add·commit, 이 checkout의 git checkout·stash·reset, 다른 worktree(이름이 -pmx-update-fix 같은 것 포함)의 git checkout"
+      ],
+      "verify": "node --test --test-name-pattern '^guard-gaps' scripts/test/pmx-update-guard.test.mjs"
+    }
+  ]
+}

@@ -41,7 +41,7 @@ scripts/pmx-init
 
 没有终端时（代理、CI），使用 `scripts/pmx-init --answers <file> --out <folder>`。该文件是包含向导键的 JSON，格式同 `scripts/test/fixtures/pmx-init/default.answers.json`；`githubOwner` 必填，`"none"` 关闭后端、前端、设计或基础设施；各键的说明见 `/pmx-start` 技能。相同的答案生成相同的项目。
 
-之后要把 pmaster 新版本带入已连接的项目，在该项目中输入 `/pmx-update`（终端：`scripts/pmx-update`，仅预览）。它列出该版本的变更：要替换、新增或删除的 pmaster 文件，项目改过的文件（除非选择新版本或合并，否则保留），加入 `workflow.config.json` 的设置，以及置顶显示的削弱安全检查的变更。应用由人在 Claude Code 之外的终端中自己运行（在 Claude Code 内脚本会拒绝 `--yes`），写入项目旁边工作树中的新分支 `chore/pmx-update-<version>`（合并前当前检出保持不变），并在那里运行 `scripts/verify`。项目在 `.pmaster/installed.json` 中记录 pmaster 文件；在该记录出现之前连接的项目，从 pmaster 克隆运行 `scripts/pmx-update --project <path>` 来更新。
+之后要把 pmaster 新版本带入已连接的项目，在该项目中输入 `/pmx-update`（终端：`scripts/pmx-update`，仅预览）。它列出该版本的变更：要替换、新增或删除的 pmaster 文件，项目改过的文件（除非选择新版本或合并，否则保留），加入 `workflow.config.json` 的设置，以及置顶显示的削弱安全检查的变更（脚本发现的，如被删除的 CI 步骤，以及版本自己声明的）。登记发布密钥后，未用该密钥签名的标签会被拒绝。应用由人在 Claude Code 之外的终端中自己运行（在 Claude Code 内脚本会拒绝 `--yes`），写入项目旁边工作树中的新分支 `chore/pmx-update-<version>`（合并前当前检出保持不变），并在那里运行 `scripts/verify`。项目在 `.pmaster/installed.json` 中记录 pmaster 文件；在该记录出现之前连接的项目，从 pmaster 克隆运行 `scripts/pmx-update --project <path>` 来更新。
 
 ## 一个功能的流程
 

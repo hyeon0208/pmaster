@@ -1,0 +1,18 @@
+# pmx-update-followups 진행 기록
+
+T-035: T-018(pmx-update)에서 미룬 ①②③④⑤⑦⑧⑩.
+
+- 2026-12-18 task: T-035
+- 2026-12-18 reviewers: 1 (by 자율 작업, 시작 화면에서 승인)
+- 2026-12-18 인터뷰 생략: T-035 줄이 무엇을 왜 하는지 적고 있음
+- 2026-12-18 decision: 질문 8개(`questions.md`)를 `scripts/pmx-auto decide`에 물어 추천안으로, 검토자 조건을 더함 — 자세히는 intent의 결정표·결정 절 (by 자율 작업)
+- 2026-12-18 review: plan 1 reviewer, 13 findings (7 fixed, 1 kept, 5 to decide)
+- 2026-12-18 decision: 검토가 사람에게 남긴 5개와 CHANGELOG 절 없음(`questions-2.md`)을 decide에 다시 물어 추천안으로 — CI는 본문 같음, `--dump-plan`, 준비 worktree는 허용 목록, 한 작업·나눈 커밋, 열쇠 등록은 다음 태그 전 사람 작업 (by 자율 작업)
+- 2026-12-18 approved: intent and acceptance (8 items) by 자율 작업
+- 2026-12-18 red: 8개 기준 모두 구현 없이 의도한 이유로 실패(guard는 첫 우회 명령, real-verify는 블록 없음 — 실제 verify는 VERIFIED까지 약 6초)
+- 2026-12-18 구현: 서명(`update/signature.mjs`·`allowed_signers`), guard(`envCodeBlock`·`unsetsMadeUp`·`stagingOpen`), CI 비교(`install/ci-changes.mjs`), 옛 planner(`install/old-plan.mjs`, `--dump-plan`), `declaredWeaker`·옮긴 hook(`movedScript`), init `.gitignore` 블록(`withIgnoreBlock`). ADR 0012·0013·0014
+- 2026-12-18 decision: 옮긴 hook의 옛 스크립트 삭제도 약화로 세지 않음 — 안 그러면 같은 오탐이 "보호 파일 삭제"로 남음. 프로젝트가 옛 스크립트를 고쳤으면 약화로 셈 (by 자율 작업)
+- 2026-12-18 decision: 강제 아닌 `git worktree remove`는 준비 worktree에도 허용 — 변경이 있으면 git이 거절하고, 합친 뒤 정리에 필요함 (by 자율 작업)
+- 2026-12-18 verify: VERIFIED (base origin/main, 4 checks, 107 items, 8 red, tests 624 -> 633, 증거 .pmaster/evidence/pmx-update-followups/20261218-075028-343-de46)
+- 2026-12-18 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-18 확인 못 함: 실제 릴리스 열쇠로 서명한 공식 저장소 태그(열쇠는 사람 몫, T-036), 공식 https clone으로 하는 업데이트(테스트는 로컬 원본), GitHub의 Linux CI에서 ssh-keygen·gitleaks로 도는 새 테스트
