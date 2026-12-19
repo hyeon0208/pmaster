@@ -21,7 +21,7 @@ import { publish } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
 import { gateReasons, hasCriteria, openCriticals, safetyFiles } from "./gate.mjs";
-import { statusText } from "./hook.mjs";
+import { oneLine, statusText } from "./hook.mjs";
 import { finalSeats, rangeProblem, reviewCommit, roundPlan, storedReviews } from "./review.mjs";
 import { configRange, parseRange, rangeText } from "../review/lineup.mjs";
 import { configLang, textOf } from "./text.mjs";
@@ -935,10 +935,13 @@ async function main(argv) {
     const pending = readJson(p.pending);
     if (!pending) return console.error("pmx-auto prepare: no /pmx-auto typed by a person is waiting"), 1;
     const data = JSON.parse(readFileSync(values.tasks, "utf8"));
-    const tasks = Array.isArray(data) ? data : data.tasks;
-    if (!Array.isArray(tasks) || !tasks.length || tasks.some((t) => !t.title)) return console.error("pmx-auto prepare: tasks must be a non-empty list of { id, title, why }"), 2;
+    const list = Array.isArray(data) ? data : data.tasks;
+    if (!Array.isArray(list) || !list.length || list.some((t) => !oneLine(t.title))) return console.error("pmx-auto prepare: tasks must be a non-empty list of { id, title, why }"), 2;
+    // Every text is one visible line, on the screen and in what the leader gets (start-binding).
+    const tasks = list.map((t) => ({ ...t, id: oneLine(t.id) || undefined, title: oneLine(t.title), why: oneLine(t.why), depends: t.depends?.map(oneLine), dependsWhy: oneLine(t.dependsWhy) }));
+    const notes = [].concat(data.notes ?? []).map(oneLine);
     // A task with depends is skipped when those are not merged, so the person sees why on the start screen (auto-guard).
-    const noWhy = tasks.filter((t) => t.depends?.length && !String(t.dependsWhy ?? "").trim());
+    const noWhy = tasks.filter((t) => t.depends?.length && !t.dependsWhy);
     if (noWhy.length) return console.error(`pmx-auto prepare: ${noWhy.map((t) => t.id ?? t.title).join(", ")}: depends needs dependsWhy (why it cannot work unless those are merged first). Tasks already run one at a time in order, so leave depends out when only the order matters.`), 2;
     // The reviewer range (review-unify): the person's words as the skill read them, else review.reviewers, else 1-5.
     let reviewers;
@@ -947,17 +950,18 @@ async function main(argv) {
     } catch (e) {
       return console.error(`pmx-auto prepare: ${e.message}`), 2;
     }
-    writeJson(p.pending, { ...pending, tasks, notes: data.notes ?? [], reviewers, lang });
     const { min, max } = parseRange(reviewers);
-    // The whole start screen: the hook starts only for this question and [start] label, so the model copies it as it is.
+    // The whole start screen, kept with the tasks and the range it shows: the hook starts only for this text and [start]
+    // label, so the model copies it as it is.
     const s = textOf(lang).start;
-    console.log([
-      `AskUserQuestion options, exactly: ${[s.start, s.change, s.cancel].map((x) => `"${x}"`).join(", ")}. The question text, as it is (put the result of check after "${s.ready.trim()}"):`,
-      "", s.question, "", s.tasks(tasks.length, overnightEstimate(pastTaskMinutes(dir), lang)),
-      ...tasks.map((t, i) => `  ${i + 1}. ${t.id ? `${t.id} ` : ""}${t.title}${t.depends?.length ? s.after(t.depends.join(", "), t.dependsWhy) : ""}`),
+    const screen = [
+      s.question, "", s.tasks(tasks.length, overnightEstimate(pastTaskMinutes(dir), lang)),
+      ...tasks.flatMap((t, i) => [`  ${i + 1}. ${t.id ? `${t.id} ` : ""}${t.title}${t.depends?.length ? s.after(t.depends.join(", "), t.dependsWhy) : ""}`, ...(t.why ? [s.why(t.why)] : [])]),
       s.ends(tasks.length), s.review(s.reviewers(reviewers, data.reviewers !== undefined, min === max, min < 3)), s.report, s.ready,
-      ...(data.notes?.length ? [s.notes([].concat(data.notes).join(" / "))] : []),
-    ].join("\n"));
+      ...(notes.length ? [s.notes(notes.join(" / "))] : []),
+    ].join("\n");
+    writeJson(p.pending, { ...pending, tasks, notes, reviewers, lang, screen });
+    console.log(`AskUserQuestion options, exactly: ${[s.start, s.change, s.cancel].map((x) => `"${x}"`).join(", ")}. The question text, as it is (put the result of check after "${s.ready.trim()}", on that line; every other line must stay the same or nothing starts):\n\n${screen}`);
     return 0;
   }
   if (cmd === "decision") {

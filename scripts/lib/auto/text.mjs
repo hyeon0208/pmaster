@@ -8,13 +8,14 @@ import path from "node:path";
 export const TEXT = {
   ko: {
     start: {
-      // The hook takes [start] as the approval only for this exact question and label (hook.mjs onAnswer).
+      // The hook takes [start] as the approval only for the exact screen prepare printed and this label (hook.mjs onAnswer).
       question: "자율 작업을 시작할까요?",
       start: "시작",
       change: "범위 바꾸기",
       cancel: "취소",
       tasks: (n, estimate) => `할 작업 ${n}개 (${estimate})`,
       after: (ids, why) => ` (${ids} 뒤: ${why})`,
+      why: (why) => `     이유: ${why}`,
       ends: (n) => `끝나는 때   ${n}개를 모두 main에 머지했을 때`,
       review: (line) => `검토        ${line}`,
       report: "보고서      GitHub 이슈로 제출",
@@ -40,6 +41,8 @@ export const TEXT = {
       otherRunning: "이 저장소에서 이미 자율 작업이 돌고 있습니다.",
       notStarted: "사람이 시작하지 않았습니다. 자율 작업은 시작되지 않았습니다.",
       wrongQuestion: (question, label) => `시작 질문이 준비된 글과 달라 자율 작업을 시작하지 않았습니다. 사람에게 그렇게 알리고, scripts/pmx-auto prepare가 출력한 글 그대로 다시 물어 주세요 (질문의 첫 줄 "${question}", 선택지 "${label}").`,
+      wrongScreen: (want, got) => `화면의 글이 준비된 글과 달라 자율 작업을 시작하지 않았습니다. 준비된 줄: "${want}", 화면의 줄: "${got}" (비어 있으면 그 줄이 없음). 사람에게 그렇게 알리고, 마지막으로 실행한 scripts/pmx-auto prepare가 출력한 글 그대로 다시 물어 주세요. check 결과는 준비 줄 안에 한 줄로만 더하고, 다른 질문을 함께 묻지 마세요.`,
+      refused: "자율 작업이 시작되지 않았습니다. 준비가 맞지 않아 다시 골라야 합니다.",
       noTasks: "작업 목록이 준비되지 않아 시작하지 않았습니다 (scripts/pmx-auto prepare 먼저).",
       tooLate: "요청한 지 1시간이 넘어 시작하지 않았습니다. /pmx-auto를 다시 쳐 주세요.",
       started: (pid) => `자율 작업을 시작했습니다 (pid ${pid}).`,
@@ -194,6 +197,7 @@ export const TEXT = {
       cancel: "Cancel",
       tasks: (n, estimate) => `Tasks: ${n} (${estimate})`,
       after: (ids, why) => ` (after ${ids}: ${why})`,
+      why: (why) => `     Why: ${why}`,
       ends: (n) => `Ends when     all ${n} are merged into main`,
       review: (line) => `Review        ${line}`,
       report: "Report        filed as a GitHub issue",
@@ -219,6 +223,8 @@ export const TEXT = {
       otherRunning: "Autonomous work is already running in this repository.",
       notStarted: "The person did not start it. Autonomous work has not started.",
       wrongQuestion: (question, label) => `Autonomous work has NOT started: the start question was not the prepared text. Tell the person so, then ask again with exactly what scripts/pmx-auto prepare printed (first line "${question}", option "${label}").`,
+      wrongScreen: (want, got) => `Autonomous work has NOT started: the screen was not the prepared text. Prepared line: "${want}", line on the screen: "${got}" (empty: no such line). Tell the person so, then ask again with exactly what the last scripts/pmx-auto prepare printed. Add the result of check only on the readiness line, in one line, and ask no other question with it.`,
+      refused: "Autonomous work has NOT started. The start screen has to be answered again.",
       noTasks: "Not started: the task list is not prepared (run scripts/pmx-auto prepare first).",
       tooLate: "Not started: the request is more than an hour old. Please type /pmx-auto again.",
       started: (pid) => `Autonomous work has started (pid ${pid}).`,
@@ -373,6 +379,7 @@ export const TEXT = {
       cancel: "取消",
       tasks: (n, estimate) => `要做的任务：${n} 个（${estimate}）`,
       after: (ids, why) => `（在 ${ids} 之后：${why}）`,
+      why: (why) => `     理由：${why}`,
       ends: (n) => `结束条件  ${n} 个任务全部合并到 main`,
       review: (line) => `评审      ${line}`,
       report: "报告      以 GitHub issue 提交",
@@ -398,6 +405,8 @@ export const TEXT = {
       otherRunning: "此仓库中已有自主工作在运行。",
       notStarted: "用户没有选择开始。自主工作没有启动。",
       wrongQuestion: (question, label) => `开始问题与准备好的文字不同，自主工作没有启动。请如实告诉用户，并完全按照 scripts/pmx-auto prepare 输出的文字重新询问（第一行“${question}”，选项“${label}”）。`,
+      wrongScreen: (want, got) => `画面文字与准备好的文字不同，自主工作没有启动。准备好的行：“${want}”，画面上的行：“${got}”（为空表示没有该行）。请如实告诉用户，并完全按照最后一次 scripts/pmx-auto prepare 输出的文字重新询问。check 的结果只能写在准备那一行内，且不要同时问其他问题。`,
+      refused: "自主工作没有启动。需要重新回答开始画面。",
       noTasks: "任务列表尚未准备好，没有启动（请先运行 scripts/pmx-auto prepare）。",
       tooLate: "请求已超过 1 小时，没有启动。请重新输入 /pmx-auto。",
       started: (pid) => `自主工作已启动（pid ${pid}）。`,
