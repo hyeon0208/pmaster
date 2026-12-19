@@ -148,6 +148,8 @@ test("guard-tracking-refs: git commands that write or delete origin's remote-tra
     "git fetch origin main:main",
     "git pull --ff-only",
     "git pull --ff-only origin main",
+    "git pull --ff-only --stat",
+    "git pull --rebase --strategy=ort",
     "git push -u origin feat/x",
     "git push origin HEAD:feat/x",
     "git symbolic-ref refs/remotes/origin/HEAD",

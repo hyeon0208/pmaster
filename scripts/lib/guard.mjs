@@ -459,7 +459,7 @@ function movesTracking(sub, rest) {
     const writes = ops.length > 1 || rest.some((a) => a === "-d" || /^--d/.test(a));
     return writes && ops.some((a) => TRACKING.test(a)) ? no("git symbolic-ref on refs/remotes/") : null;
   }
-  if (sub === "fetch" || sub === "pull") return rest.some((a) => TRACKING_DEST.test(a) || /^--st/.test(a)) ? no(`git ${sub} into refs/remotes/ or with --stdin`) : null;
+  if (sub === "fetch" || sub === "pull") return rest.some((a) => TRACKING_DEST.test(a) || (sub === "fetch" && /^--st/.test(a))) ? no(`git ${sub} into refs/remotes/ or with --stdin`) : null;
   // push . HEAD:origin/main writes this repository's own refs/remotes/origin/main.
   if (sub === "push") return ops.some((a) => TRACKING_DEST.test(a) || /^(refs\/heads\/)?origin\//i.test(a.split(":").pop())) ? no("git push to refs/remotes/ or origin/…") : null;
   if (sub === "branch") {

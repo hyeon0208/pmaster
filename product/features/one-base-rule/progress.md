@@ -19,3 +19,6 @@ T-027: 비교 기준(base) 규칙을 status와 verify에서 하나로, guard가 
 - 2026-12-19 남은 위험: guard는 첫 겹이라 스크립트 파일 안의 git, `git replace`, 로컬 main을 HEAD로 옮기는 길은 막지 않음. 자율 작업 실행기가 짧은 이름 origin/main을 쓰는 것은 T-037 ①에서 먼저 고쳐야 함
 - 2026-12-19 확인 못 함: PR CI에서의 실행(로컬에서 GITHUB_BASE_REF=main으로 새 테스트만 확인함)
 - 2026-12-19 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-19 fix: `git pull --stat`·`--strategy`까지 `--stdin`으로 잘못 막던 것을 고침(fetch에서만 봄). 열어 두는 목록에 두 줄을 더해 먼저 실패를 봄
+- 2026-12-19 확인: 기존 status 테스트(resume-and-list, stage-records, status-language)와 verify-base를 GITHUB_BASE_REF=main으로 돌려 모두 통과. README·how-it-works 세 언어에는 guard가 막는 git 명령 목록이나 status의 기준 규칙이 없어 고치지 않음
+- 2026-12-19 self-correct: due 23묶음은 모두 앞 작업에서 나온 것이라 T-029가 처리함. 이 작업에서 새로 쌓인 실수 기록은 없음
