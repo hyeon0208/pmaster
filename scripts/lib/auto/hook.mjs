@@ -146,8 +146,10 @@ export function onAnswer(input, env = process.env, root = env.CLAUDE_PROJECT_DIR
   if (answers[key] !== start.start) return { context: t.notStarted };
   if (!pending.tasks?.length || !pending.screen) return refuse(t.noTasks);
   if (Date.now() - Date.parse(pending.at) > 60 * 60_000) return refuse(t.tooLate);
-  const asked = new Set([key, ...Object.keys(answers), ...(input.tool_input?.questions ?? []).map((q) => q.question)]);
-  const diff = screenDiff(pending.screen, [...asked].join("\n"), start.ready);
+  // Counted, not joined: a screen split over two questions is not the screen. The answered and the asked text are each compared.
+  const asked = (input.tool_input?.questions ?? []).map((q) => q.question);
+  const other = [Object.keys(answers), asked].find((list) => list.length > 1)?.find((q) => q !== key);
+  const diff = other !== undefined ? { want: "", got: oneLine(other) } : [key, ...asked].map((q) => screenDiff(pending.screen, q, start.ready)).find(Boolean);
   if (diff) return refuse(t.wrongScreen(diff.want, diff.got));
   clearStop(dir);
   writeJson(paths(dir).approval, approvalOf(pending));

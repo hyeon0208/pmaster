@@ -89,6 +89,11 @@ test("tasks-bound: a task left out, added, renamed, moved or prepared again afte
   t.send({ [screen]: t.s.start, [extra]: "Yes" });
   t.send({ [screen]: t.s.start }, [screen, extra]);
   assert.equal(t.approval(), null, "another question in the same call");
+  const half = screen.indexOf("검토 ");
+  t.send({ [screen.slice(0, half)]: t.s.start, [screen.slice(half)]: "Yes" });
+  assert.equal(t.approval(), null, "the prepared screen split over two questions");
+  t.send({ [screen]: t.s.start }, [screen.replace("Order", "Refund")]);
+  assert.equal(t.approval(), null, "asked with another text than the answered one");
   const more = filled(t.prepare({ tasks: [...TASKS, { id: "T-4", title: "Refund", why: "w" }] }), t.s);
   t.start(screen);
   assert.equal(t.approval(), null, "prepared again after the screen was shown");
