@@ -22,3 +22,4 @@ T-027: 비교 기준(base) 규칙을 status와 verify에서 하나로, guard가 
 - 2026-12-19 fix: `git pull --stat`·`--strategy`까지 `--stdin`으로 잘못 막던 것을 고침(fetch에서만 봄). 열어 두는 목록에 두 줄을 더해 먼저 실패를 봄
 - 2026-12-19 확인: 기존 status 테스트(resume-and-list, stage-records, status-language)와 verify-base를 GITHUB_BASE_REF=main으로 돌려 모두 통과. README·how-it-works 세 언어에는 guard가 막는 git 명령 목록이나 status의 기준 규칙이 없어 고치지 않음
 - 2026-12-19 self-correct: due 23묶음은 모두 앞 작업에서 나온 것이라 T-029가 처리함. 이 작업에서 새로 쌓인 실수 기록은 없음
+- 2026-12-19 verify: 마지막 코드 커밋(0bc92f4)에서 `scripts/verify --all` → VERIFIED (base main, 11 checks, 112 acceptance items, red 5개 통과, tests 633 -> 640, 증거 .pmaster/evidence/_run/20261219-105835-778-e4c7), `scripts/audit-run .` → PASS. 뒤의 커밋은 이 줄뿐 (human interventions: 0, none)
