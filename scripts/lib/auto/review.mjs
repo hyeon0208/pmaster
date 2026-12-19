@@ -10,6 +10,7 @@ import path from "node:path";
 import { enabled, loadKeys, callReviewer, readConfig as readCrossConfig, secretProblem } from "../cross-review.mjs";
 import { runWithLimits } from "./claude.mjs";
 import { readJson, writeJson } from "./state.mjs";
+import { textOf } from "./text.mjs";
 import { changeOf } from "../review/change.mjs";
 import { PERSPECTIVES as SHARED, parseRange, perspectiveText, reviewerCount, seats, sizeOf, split, touchesScreen } from "../review/lineup.mjs";
 
@@ -48,7 +49,7 @@ export function rangeProblem(run) {
     parseRange(run?.reviewers);
     return null;
   } catch (e) {
-    return `승인에 검토자 범위가 없거나 틀림 (${e.message}) — /pmx-auto를 다시 치세요`;
+    return textOf(run?.lang).runner.noRange(e.message);
   }
 }
 

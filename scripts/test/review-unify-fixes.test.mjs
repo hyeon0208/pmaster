@@ -129,13 +129,13 @@ test("size-ignores-records: a moved file counts only its edits", async () => {
 
 test("reviewer-count-wording: the report names the approved reviewers", () => {
   const t = new Date().toISOString();
-  const { body } = buildReport({ status: "done", startedAt: t, endedAt: t, tasks: [{ id: "T-1", title: "x", status: "merged" }] }, { repo: "o/r" });
+  const { body } = buildReport({ lang: "ko", status: "done", startedAt: t, endedAt: t, tasks: [{ id: "T-1", title: "x", status: "merged" }] }, { repo: "o/r" });
   assert.match(body, /승인된 범위의 검토자/);
   assert.doesNotMatch(body, /3명 이상/);
 });
 
 test("reviewer-count-wording: no text promises the removed 3-or-more / 3-5 / five reviewer rule", () => {
-  for (const f of ["scripts/lib/auto/report.mjs", "scripts/lib/pmx-config.mjs", "scripts/lib/guard.mjs"]) {
+  for (const f of ["scripts/lib/auto/report.mjs", "scripts/lib/auto/text.mjs", "scripts/lib/pmx-config.mjs", "scripts/lib/guard.mjs"]) {
     const t = readFileSync(path.join(repo, f), "utf8");
     assert.doesNotMatch(t, /3명 이상|3~5명|five reviewers/, f);
   }

@@ -67,5 +67,4 @@ flowchart TD
 - 테스트는 result.json·red.json을 손으로 만든다. 실제 verify 결과의 필드 이름이 바뀌면 함께 바꿔야 한다(TASKS.md T-017).
 - 이 문서는 pmaster에만 있고 새 프로젝트에는 복사하지 않는다(결정 기록을 가리키므로, 자율 작업 문서와 같음).
 - 하위 프로젝트(`scripts/verify --root`)의 작업은 그 폴더에서 `scripts/pmx-status --root <폴더>`로 본다. 세션 요약은 프로젝트 루트의 TASKS.md만 본다.
-- `/pmx-auto` hook(`scripts/lib/auto/hook.mjs`)과 자율 작업 보고서의 글은 아직 한국어로만 나온다(TASKS.md T-028).
 - 결정 기록: 0005(프롬프트 hook이 답함), 0006(기록에서 단계 계산), 0008(진행 중 작업 기록, 다른 대안을 하지 않은 이유).

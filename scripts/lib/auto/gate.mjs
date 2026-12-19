@@ -39,7 +39,7 @@ export const hasCriteria = (byFile) => Object.entries(byFile ?? {}).some(([f, v]
 export function gateReasons(f) {
   const r = [];
   // 1. started by a person, not stopped, in scope, main healthy
-  if (!f.approval?.by || f.approval.by !== "person") r.push("no start approval from a person ([시작] in /pmx-auto)");
+  if (!f.approval?.by || f.approval.by !== "person") r.push("no start approval from a person (the start answer in /pmx-auto)");
   if (f.approval && f.run && f.approval.runId !== f.run.id) r.push("the start approval belongs to another run");
   if (!f.autoMerge) r.push("git.autoMerge is false at the start");
   if (f.stopped) r.push("a person stopped autonomous work");

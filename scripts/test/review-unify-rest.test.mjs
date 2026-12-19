@@ -210,7 +210,7 @@ test("ops-perspective: logs and performance are reviewed at every reviewer count
 });
 
 test("range-text: the start screen says fixed or picked by size and where the range came from; a bad range names its source", async () => {
-  const { dir } = project({ review: { reviewers: "2-4" } });
+  const { dir } = project({ docsLanguage: "ko", review: { reviewers: "2-4" } });
   const e = env({ PMX_AUTO_HOME: mkdtempSync(path.join(tmpdir(), "auto-home-")) });
   const p = paths(stateDir(dir, e));
   const prepare = (data) => {
