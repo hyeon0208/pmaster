@@ -192,6 +192,19 @@ test("one failing test seen by a check row and its acceptance row is one line", 
   assert.deepEqual(read(file).map((r) => r.class.split(":")[0]), ["check backend-test", "acceptance item-count/other"]);
 });
 
+test("node-echo-once: one failing node test seen by a check and its acceptance item is one line, whatever the durations", () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "pmx-ml-")), "mistakes.jsonl");
+  const row = (name, symptom) => ({ signature: `${name}: ${symptom.replace(/\d+/g, "N")}`, symptom });
+  const failures = [
+    row("check root-test-scripts", "✖ case 1 (731.808375ms)"),
+    row("acceptance demo/echo", "✖ case 1 (12ms)"),
+    row("acceptance demo/other", "✖ case 2 (731.808375ms)"),
+  ];
+  recordVerify({ file, task: ".#T-1", root: ".", commit: "a", failures, stopSigs: new Set(), files: ["x"], at: "t1" });
+  assert.deepEqual(read(file).map((r) => r.class.split(":")[0]), ["check root-test-scripts", "acceptance demo/other"]);
+  assert.equal(read(file)[0].symptom, "✖ case 1 (731.808375ms)");
+});
+
 test("a repeat refreshes the commit and changed files", () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "pmx-ml-")), "mistakes.jsonl");
   const failures = [{ signature: "check c: x", symptom: "x" }];

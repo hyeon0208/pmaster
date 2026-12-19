@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { signature } from "../lib/verify/signature.mjs";
+import { commit, tempProject, verify } from "./verify-helpers.mjs";
 
 test("same failure with different numbers and paths gets the same signature", () => {
   const a = signature("acceptance demo/a", "Status expected:<200> but was:<500> at src/main/Foo.kt:42 #abcdef1");
@@ -57,4 +62,63 @@ test("vitest: a file that fails to load gives its error, not the file summary", 
 test("Gradle test lines are unchanged", () => {
   const out = "Starting a Gradle Daemon\nArchitectureTest > Given: 실제 main 코드 > Then: 시각을 직접 호출하지 않는다 FAILED\n19 tests completed, 1 failed";
   assert.equal(signature("check backend-test", out), "check backend-test: ArchitectureTest > Given: 실제 main 코드 > Then: 시각을 직접 호출하지 않는다 FAILED");
+});
+
+// A node test file with one failing test. Before it come passing tests whose name ("assertions") or output holds an
+// error word, a skipped test and a group, as in scripts/test.
+const nodeTests = (failing) => `import { describe, test } from "node:test";
+test("a change that keeps or adds assertions passes", () => {});
+test("a denied call is reported", () => { console.log("Error: expected noise"); });
+test("cannot run here", { skip: true }, () => {});
+describe("error cases", () => { test("${failing}", () => { throw new Error("boom"); }); });
+`;
+
+// Real `node --test` output, not a pasted sample: the marks and their order are the reporter's.
+function nodeOutput(failing) {
+  const dir = mkdtempSync(path.join(tmpdir(), "pmx-sig-"));
+  try {
+    writeFileSync(path.join(dir, "x.test.mjs"), nodeTests(failing));
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT; // set inside a test run; it changes the child's reporter
+    const r = spawnSync(process.execPath, ["--test", "--test-reporter=spec", path.join(dir, "x.test.mjs")], { encoding: "utf8", env });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    return r.stdout;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("node-failing-test-named: the failing test is the signature, not a passing, skipped or group line or a passing test's output", () => {
+  const out = nodeOutput("links out of the worktree");
+  assert.match(out, /✔ a change that keeps or adds assertions passes/);
+  assert.match(out, /Error: expected noise/);
+  const sig = signature("check root-test-scripts", out);
+  assert.match(sig, /^check root-test-scripts: ✖ links out of the worktree \(/);
+  assert.notEqual(signature("check root-test-scripts", nodeOutput("the approved range")), sig);
+  // Only the duration differs, whole or not.
+  assert.equal(signature("c", "✖ links (12ms)"), signature("c", "✖ links (1234.5ms)"));
+  // vitest's passing and skipped lines.
+  const vitest = " ✓ src/features/errors/ErrorPage.test.tsx (3 tests) 12ms\n ↓ src/pages/NotFound.test.tsx > not found 1ms\nError: boom";
+  assert.equal(signature("check frontend-check", vitest), "check frontend-check: Error: boom");
+  // ✖ lines that name no test do not push out the error before them.
+  assert.equal(signature("c", "  1:7  error  'x' is unused  no-unused-vars\n✖ 3 problems (3 errors, 0 warnings)"), "c: N:N  error  'x' is unused  no-unused-vars");
+  assert.equal(signature("c", "SyntaxError: Unexpected token '<<'\n✖ scripts/test/guard.test.mjs (50.1ms)"), "c: SyntaxError: Unexpected token '<<'");
+});
+
+test("node-stop-by-test: three different failing tests do not stop, the same one three times does", () => {
+  // The file is on the base too, so its skipped test is not a new one (the test count check would fail and stop).
+  const dir = tempProject({ "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": "env -u NODE_TEST_CONTEXT node --test --test-reporter=spec x.test.mjs" } }), "x.test.mjs": nodeTests("zero") });
+  try {
+    const run = (failing) => {
+      commit(dir, { "x.test.mjs": nodeTests(failing) });
+      const r = verify(dir);
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      return r.stdout;
+    };
+    for (const name of ["first", "second", "third"]) assert.doesNotMatch(run(name), /STOP same-failure/, name);
+    assert.doesNotMatch(run("third"), /STOP same-failure/);
+    assert.match(run("third"), /STOP same-failure limit: "check root-test-scripts: ✖ third \(/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
