@@ -6,6 +6,7 @@ import { withLock, writeAtomic } from "./state-file.mjs";
 import path from "node:path";
 import { git, showAt, toTop } from "./verify/git.mjs";
 import { parse } from "./verify/acceptance.mjs";
+import { sameTime } from "./verify/signature.mjs";
 import { inProgress, readTasks } from "./verify/tasks.mjs";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
@@ -123,9 +124,10 @@ export function upsert(rows, entry) {
 
 // verify's hook: failures of this run as agent mistakes. Returns [{ id, created }].
 // One failing test shows up as a check row and as the acceptance row that runs it: keep the check row only.
+// The two ran separately, so a duration at the end of the line does not count.
 export function dropEchoes(failures) {
-  const checks = new Set(failures.filter((f) => f.signature.startsWith("check ")).map((f) => f.symptom));
-  return failures.filter((f) => !(f.signature.startsWith("acceptance ") && f.symptom && checks.has(f.symptom)));
+  const checks = new Set(failures.filter((f) => f.signature.startsWith("check ")).map((f) => sameTime(f.symptom ?? "")));
+  return failures.filter((f) => !(f.signature.startsWith("acceptance ") && f.symptom && checks.has(sameTime(f.symptom))));
 }
 
 export function recordVerify({ file, task, root, commit, failures, stopSigs, files, at }) {
