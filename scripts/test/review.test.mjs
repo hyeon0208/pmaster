@@ -296,7 +296,7 @@ test("auto-range: the approved range reaches the run, the runner's count is the 
 
   // Start screen -> approval -> run.
   assert.equal(approvalOf({ promptId: "p", sessionId: "s", words: "T-1 검토 2-4", tasks: [{ title: "a" }], reviewers: "2-4" }).reviewers, "2-4");
-  const dir = project({ review: { reviewers: { min: 1, max: 3 } } });
+  const dir = project({ docsLanguage: "ko", review: { reviewers: { min: 1, max: 3 } } });
   const env = { ...process.env, PMX_AUTO_HOME: mkdtempSync(path.join(tmpdir(), "auto-home-")) };
   const p = paths(stateDir(dir, env));
   const prepare = (data) => {
