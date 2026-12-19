@@ -192,6 +192,30 @@ test("one failing test seen by a check row and its acceptance row is one line", 
   assert.deepEqual(read(file).map((r) => r.class.split(":")[0]), ["check backend-test", "acceptance item-count/other"]);
 });
 
+test("node-echo-once: one failing node test seen by a check and its acceptance item is one line, whatever the durations", () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "pmx-ml-")), "mistakes.jsonl");
+  const row = (name, symptom) => ({ signature: `${name}: ${symptom.replace(/\d+/g, "N")}`, symptom });
+  const failures = [
+    row("check root-test-scripts", "✖ case 1 (731.808375ms)"),
+    row("acceptance demo/echo", "✖ case 1 (12ms)"),
+    row("acceptance demo/other", "✖ case 2 (731.808375ms)"),
+  ];
+  recordVerify({ file, task: ".#T-1", root: ".", commit: "a", failures, stopSigs: new Set(), files: ["x"], at: "t1" });
+  assert.deepEqual(read(file).map((r) => r.class.split(":")[0]), ["check root-test-scripts", "acceptance demo/other"]);
+  assert.equal(read(file)[0].symptom, "✖ case 1 (731.808375ms)");
+});
+
+test("a line recorded with the old duration form counts as the same mistake as a new one", () => {
+  const cfg = { threshold: 2, userThreshold: 1 };
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "pmx-ml-")), "mistakes.jsonl");
+  const record = (task, cls) => recordVerify({ file, task, root: ".", commit: "a", failures: [{ signature: cls, symptom: "✖ x" }], stopSigs: new Set(), files: [], at: "t1" });
+  record(".#T-1", "acceptance demo/a: ✖ links (N.Nms)");
+  assert.equal(record(".#T-1", "acceptance demo/a: ✖ links (Nms)")[0].created, false);
+  record(".#T-2", "acceptance demo/a: ✖ links (Nms)");
+  record(".#T-2", "acceptance demo/a: ✖ other (Nms)");
+  assert.deepEqual(due(read(file), cfg).map((g) => g.tasks), [[".#T-1", ".#T-2"]]);
+});
+
 test("a repeat refreshes the commit and changed files", () => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), "pmx-ml-")), "mistakes.jsonl");
   const failures = [{ signature: "check c: x", symptom: "x" }];
