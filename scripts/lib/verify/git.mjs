@@ -8,36 +8,38 @@ export function git(cwd, args) {
   return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
 }
 
-const exists = (cwd, ref) => git(cwd, ["rev-parse", "--verify", "-q", `${ref}^{commit}`]).ok;
+const shaOf = (cwd, ref) => git(cwd, ["rev-parse", "--verify", "-q", `${ref}^{commit}`]).out; // "" when there is none
 
 // A local branch behind its remote copy (a pull request merged on GitHub, not pulled yet) would make work already on
 // the remote look new, so the remote copy goes first then. Ahead (merged here, not pushed), diverged, the same commit,
 // or a git error: the local branch stays first, as before.
+// Full ref names: git reads a tag or local branch named origin/main before the remote-tracking ref of that name.
+const REMOTE = "refs/remotes/origin/";
 function localThenRemote(cwd, name) {
-  const local = name, remote = `origin/${name}`;
-  if (!exists(cwd, local) || !exists(cwd, remote)) return [local, remote];
-  const same = git(cwd, ["rev-parse", local]).out === git(cwd, ["rev-parse", remote]).out;
-  const behind = !same && git(cwd, ["merge-base", "--is-ancestor", local, remote]).ok;
+  const local = `refs/heads/${name}`, remote = `${REMOTE}${name}`;
+  const a = shaOf(cwd, local), b = shaOf(cwd, remote);
+  const behind = a && b && a !== b && git(cwd, ["merge-base", "--is-ancestor", local, remote]).ok;
   return behind ? [remote, local] : [local, remote];
 }
 
 // Base = merge-base with the default branch, the same rule locally and in CI.
 // PR CI compares with the PR's target branch; elsewhere the local default branch (its remote copy when the local one is behind).
 // With git.mergeInto dev, feature branches are cut from dev, so dev is tried first (falls back to the default branch).
+// The one rule for verify, audit-run, prove-check and /pmx-status. `base` is the short name to show, `ref` the full name
+// to give to git.
 export function resolveBase(cwd, mergeInto = "main") {
   const candidates = [];
-  if (process.env.GITHUB_BASE_REF) candidates.push(`origin/${process.env.GITHUB_BASE_REF}`);
+  if (process.env.GITHUB_BASE_REF) candidates.push(`${REMOTE}${process.env.GITHUB_BASE_REF}`);
   if (mergeInto === "dev") candidates.push(...localThenRemote(cwd, "dev"));
-  const originHead = git(cwd, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
-  const name = originHead.ok ? originHead.out.replace(/^origin\//, "") : "main";
+  const originHead = git(cwd, ["symbolic-ref", `${REMOTE}HEAD`]).out;
+  const name = originHead.startsWith(REMOTE) ? originHead.slice(REMOTE.length) : "main";
   candidates.push(...localThenRemote(cwd, name));
   const head = git(cwd, ["rev-parse", "HEAD"]).out;
   for (const ref of candidates) {
-    if (!exists(cwd, ref)) continue;
-    const mb = git(cwd, ["merge-base", ref, "HEAD"]);
-    if (mb.ok) return { base: ref, mergeBase: mb.out, head };
+    const mb = git(cwd, ["merge-base", ref, "HEAD"]); // fails too when the ref does not exist
+    if (mb.ok) return { base: ref.replace(/^refs\/(heads|remotes)\//, ""), ref, mergeBase: mb.out, head };
   }
-  return { base: null, mergeBase: head, head };
+  return { base: null, ref: null, mergeBase: head, head };
 }
 
 // Paths from git with -z: never quoted, so non-ASCII names (core.quotePath) come back as they are.

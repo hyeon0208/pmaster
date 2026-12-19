@@ -436,8 +436,45 @@ function gitAlias(name, ctx) {
 
 // git settings that make git run a program, read another config or talk to another server (review of #27: a leader's
 // core.fsmonitor would run under the runner's GitHub login). Nobody sets them through the agent.
-const GIT_RISKY = /^(core\.(hookspath|fsmonitor|sshcommand|pager|editor|askpass|gitproxy|worktree|attributesfile|excludesfile)|alias\.|include\.|includeif\.|filter\.|diff\.external|diff\..+\.(textconv|command)|merge\..+\.driver|credential\.|gpg\.|ssh\.|url\.|http\.|remote\..+\.(url|pushurl|receivepack|uploadpack|proxy)|protocol\.|uploadpack\.|receive\.|sequence\.editor|interactive\.difffilter|extensions\.)/i;
+const GIT_RISKY = /^(core\.(hookspath|fsmonitor|sshcommand|pager|editor|askpass|gitproxy|worktree|attributesfile|excludesfile)|alias\.|include\.|includeif\.|filter\.|diff\.external|diff\..+\.(textconv|command)|merge\..+\.driver|credential\.|gpg\.|ssh\.|url\.|http\.|remote\..+\.(url|pushurl|fetch|receivepack|uploadpack|proxy)|protocol\.|uploadpack\.|receive\.|sequence\.editor|interactive\.difffilter|extensions\.)/i;
 const riskyMsg = (key) => (/^(core\.hookspath|alias\.)/i.test(key) ? "setting core.hooksPath or a git alias is not allowed" : `setting git ${key.split("=")[0]} is not allowed (it can run a program or change where git reads from)`);
+
+// one-base-rule (T-027): verify, audit-run and /pmx-status compare with origin's remote-tracking refs (verify/git.mjs
+// resolveBase), so only a plain fetch from the real remote moves them. Moved to HEAD, they would leave nothing to compare.
+// Case-insensitive: on macOS refs/REMOTES/ is the same folder. First layer, like the rest (replace, a script file and
+// moving the local main get through; CI compares with its own copy).
+const TRACKING = /(^|\/)refs\/remotes(\/|$)/i;
+const TRACKING_DEST = /:((refs\/)?remotes\/|refs\/[^/:]*\*)/i; // <src>:<dst> of a refspec; refs/* covers refs/remotes
+const ORIGIN = /^origin$/i;
+function movesTracking(sub, rest) {
+  const no = (what) => `${what} can move or drop origin's remote-tracking refs, which verify compares with; \`git fetch origin\` updates them (a person runs anything else)`;
+  const ops = operands(rest);
+  if (sub === "fast-import") return no("git fast-import");
+  if (sub === "update-ref") {
+    if (rest.some((a) => /^--s/.test(a))) return no("git update-ref --stdin");
+    const at = rest.findIndex((a, i) => !a.startsWith("-") && rest[i - 1] !== "-m");
+    return TRACKING.test(rest[at] ?? "") ? no("git update-ref on refs/remotes/") : null;
+  }
+  if (sub === "symbolic-ref") {
+    const writes = ops.length > 1 || rest.some((a) => a === "-d" || /^--d/.test(a));
+    return writes && ops.some((a) => TRACKING.test(a)) ? no("git symbolic-ref on refs/remotes/") : null;
+  }
+  if (sub === "fetch" || sub === "pull") return rest.some((a) => TRACKING_DEST.test(a) || (sub === "fetch" && /^--st/.test(a))) ? no(`git ${sub} into refs/remotes/ or with --stdin`) : null;
+  // push . HEAD:origin/main writes this repository's own refs/remotes/origin/main.
+  if (sub === "push") return ops.some((a) => TRACKING_DEST.test(a) || /^(refs\/heads\/)?origin\//i.test(a.split(":").pop())) ? no("git push to refs/remotes/ or origin/…") : null;
+  if (sub === "branch") {
+    const remotes = /r/.test(shortLetters(rest)) || rest.some((a) => /^--rem/.test(a));
+    const del = /d/i.test(shortLetters(rest)) || rest.some((a) => /^--del/.test(a));
+    return remotes && del && ops.some((a) => /^origin\//i.test(a)) ? no("git branch -r -d origin/…") : null;
+  }
+  if (sub === "remote") {
+    const [verb, ...names] = ops;
+    if (verb === "add") return rest.some((a) => /^--mi/.test(a)) ? no("git remote add --mirror") : null;
+    if (verb === "set-head" && rest.some((a) => a === "-a" || /^--a/.test(a))) return null;
+    return ["set-url", "set-branches", "set-head", "rename", "remove", "rm"].includes(verb) && names.some((a) => ORIGIN.test(a)) ? no(`git remote ${verb} origin`) : null;
+  }
+  return null;
+}
 
 function checkGit(args, ctx, depth) {
   // Global options before the subcommand.
@@ -472,6 +509,9 @@ function checkGit(args, ctx, depth) {
     const hit = operands(rest.slice(1)).map((a) => otherOf(ctx, absPath(a, ctx))).find((o) => o && isUpdateStaging(o));
     if (hit) return `git worktree ${rest[0]} of a pmaster update's worktree (${hit}) drops or hides changes waiting for a person's commit; a person runs it`;
   }
+
+  const tracking = movesTracking(sub, rest);
+  if (tracking) return tracking;
 
   if (sub === "push") {
     const fl = flags(rest);
@@ -526,6 +566,7 @@ function checkGit(args, ctx, depth) {
     const reads = ["get", "list", "get-color", "get-colorbool"].includes(verb) || rest.some((a) => /^--(get|get-all|get-regexp|get-urlmatch|list)$|^-l$/.test(a));
     if (!writes && (reads || ops.length < 2)) return null;
     if (process.env.PMX_AUTO_RUN) return "an autonomous session does not change git config (the runner's git reads it)";
+    if (/section$/.test(verb ?? rest.find((a) => /^--(rename|remove)-section$/.test(a)) ?? "") && ops.some((a) => /^remote\./i.test(a))) return riskyMsg(`${ops[0]} section`);
     const key = ops[0] ?? "";
     if (GIT_RISKY.test(key) || rest.some((a) => /^-e$|^--edit$/.test(a)) || verb === "edit") return /^(core\.hookspath|alias\.)/i.test(key) ? "changing core.hooksPath or git aliases is not allowed" : riskyMsg(key || "config --edit");
     return null;
