@@ -11,6 +11,7 @@ import { paths, pidAlive, readJson, stateDir } from "./auto/state.mjs";
 import { allOf, APPROVED, clip, DESIGN_DONE, dependsOrder, parseTaskLines, rec } from "./task-records.mjs";
 import { featureState } from "./task-state.mjs";
 import { priorRuns } from "./verify/evidence.mjs";
+import { resolveBase } from "./verify/git.mjs";
 import { redFile } from "./verify/red.mjs";
 
 const read = (f) => {
@@ -268,11 +269,20 @@ function judged(root, slug, progress, head) {
   return changed !== null && changed.split("\n").filter(Boolean).every((f) => f === own);
 }
 
-// The base to compare with: origin/<base> first (the local base branch may be behind it), else the local one.
-function baseRef(root) {
-  const base = baseOf(config(root));
-  return [`origin/${base}`, base].find((r) => gitOut(root, ["rev-parse", "--verify", "--quiet", r]) !== null) ?? null;
+// The base to compare with, by verify's rule: { ref (full name, null without a base), mergeBase }.
+const baseFor = (root) => resolveBase(root, baseOf(config(root)));
+
+// Where a landed task shows: the base, and when the local branch and origin's copy diverged (a commit not pushed here, a
+// pull request merged on GitHub) both, since either may have it.
+function landedRefs(root) {
+  const { ref } = baseFor(root);
+  if (!ref) return [];
+  const remote = ref.replace(/^refs\/heads\//, "refs/remotes/origin/");
+  const diverged = remote !== ref && gitOut(root, ["rev-parse", "--verify", "--quiet", remote]) !== null && gitOut(root, ["merge-base", "--is-ancestor", remote, ref]) === null;
+  return diverged ? [ref, remote] : [ref];
 }
+const completedOn = (root, refs) =>
+  new Set(refs.flatMap((r) => parseTasksText(gitOut(root, ["show", `${r}:./TASKS.md`]) ?? "").completed).map((t) => t.id).filter(Boolean));
 const ids = (text) => {
   try {
     return (JSON.parse(text ?? "null")?.items ?? []).map((i) => i.id);
@@ -286,15 +296,15 @@ const ids = (text) => {
 // commit). No new criteria (a feature already on the base): nothing to make red.
 function hasRed(root, slug) {
   const rel = `product/features/${slug}/acceptance.json`;
-  const ref = baseRef(root);
-  const onBase = new Set(ref ? ids(gitOut(root, ["show", `${ref}:./${rel}`])) : []);
+  const { ref, mergeBase } = baseFor(root);
+  const onBase = new Set(ref ? ids(gitOut(root, ["show", `${mergeBase}:./${rel}`])) : []);
   const fresh = ids(read(path.join(root, rel))).filter((id) => !onBase.has(id));
   if (!fresh.length) return true;
   try {
     const items = JSON.parse(read(redFile(root)) ?? "{}").items ?? {};
     if (fresh.some((id) => `${slug}/${id}` in items)) return true;
   } catch {}
-  return !!gitOut(root, ["log", "--format=%H", ref ? `${ref}..HEAD` : "HEAD", "--", rel]);
+  return !!gitOut(root, ["log", "--format=%H", ref ? `${mergeBase}..HEAD` : "HEAD", "--", rel]);
 }
 
 // The stage of one task: { key, label, detail, next (in docsLanguage, for the person), step (for the model), approvals }.
@@ -358,11 +368,9 @@ export function activeTask(root, { light = false, tasks = parseTasks(root) } = {
   if (!task) return id ? null : elsewhere(root, tasks);
   // Pull requests are squash-merged, so the branch stays ahead of the base after landing; the base's own TASKS.md
   // listing the task as completed means it landed.
-  const ref = baseRef(root);
-  if (!ref) return null;
-  const landed = gitOut(root, ["show", `${ref}:./TASKS.md`]);
-  if (landed !== null && parseTasksText(landed).completed.some((t) => t.id === id)) return null;
-  const ahead = Number(gitOut(root, ["rev-list", "--count", `${ref}..HEAD`]) ?? 0);
+  const refs = landedRefs(root);
+  if (!refs.length || completedOn(root, refs).has(id)) return null;
+  const ahead = Number(gitOut(root, ["rev-list", "--count", "HEAD", "--not", ...refs]) ?? 0);
   const dirty = (gitOut(root, ["status", "--porcelain"]) ?? "") !== "";
   return ahead > 0 || dirty ? { task, completed: true } : null;
 }
@@ -377,10 +385,9 @@ export function activeTask(root, { light = false, tasks = parseTasks(root) } = {
 function elsewhere(root, tasks) {
   const records = activeRecords(root);
   if (!records.length) return null;
-  const ref = baseRef(root);
-  const done = new Set(tasks.completed.map((t) => t.id).filter(Boolean));
-  const baseTasks = ref ? gitOut(root, ["show", `${ref}:./TASKS.md`]) : null;
-  if (baseTasks !== null) for (const t of parseTasksText(baseTasks).completed) if (t.id) done.add(t.id);
+  const refs = landedRefs(root);
+  const done = completedOn(root, refs);
+  for (const t of tasks.completed) if (t.id) done.add(t.id);
   const trees = worktrees(root);
   for (const { id, branch: b, prefix = "" } of records) {
     if (done.has(id) || b.startsWith("auto/")) continue;
@@ -388,7 +395,7 @@ function elsewhere(root, tasks) {
     if (trees.has(b)) text = read(path.join(trees.get(b), prefix, "TASKS.md"));
     else {
       if (gitOut(root, ["show-ref", "--verify", "--quiet", `refs/heads/${b}`]) === null) continue;
-      if (ref && gitOut(root, ["merge-base", "--is-ancestor", `refs/heads/${b}`, ref]) !== null) continue;
+      if (refs.some((r) => gitOut(root, ["merge-base", "--is-ancestor", `refs/heads/${b}`, r]) !== null)) continue;
       text = gitOut(root, ["show", `refs/heads/${b}:./TASKS.md`]);
     }
     const task = text !== null && parseTasksText(text).inProgress.find((t) => t.id === id);
