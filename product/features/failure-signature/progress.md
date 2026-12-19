@@ -13,13 +13,15 @@ T-029: 쌓인 실수 기록(self-correct) 정리.
 - 2026-12-19 decision: adopt-root-package 4묶음과 review-unify/auto-range는 task-only — 막는 검사가 있다고 잘못 적지 않음, 의견 셋 일치 (by 자율 작업)
 - 2026-12-19 decision: root-test-scripts 10줄은 머지 전이라 proposed, 머지 뒤 T-040에서 resolved — T-014 검토의 규칙, 의견 셋 일치 (by 자율 작업)
 - 2026-12-19 approved: acceptance (bug, 3 items) by 자율 작업
-- 2026-12-19 red: 362ad43 `test: failure-signature acceptance criteria` — 세 항목 모두 실패(서명이 ✔ 줄, 중복 두 줄, 서로 다른 실패 3번에 STOP)
-- 2026-12-19 fix: d86d2f6 `signature.mjs`가 통과·건너뜀·묶음 줄을 빼고 `✖ 이름 (N ms)` 줄을 먼저 고름, `mistakes.mjs`의 중복 비교에서 줄 끝 시간을 뺌. 남은 증거의 실패 54건에서 모두 첫 ✖ 줄을 고름
-- 2026-12-20 verify: 1회 NOT VERIFIED — 테스트 파일에 글로 넣은 건너뛰기 옵션을 건너뛴 테스트 수 검사가 새 건너뜀으로 셈(m-mxulfe6q2sg). 839afe6에서 건너뜀 줄을 출력 글로 확인하게 바꿈. 바뀐 테스트도 고치기 전 코드에서 실패함을 확인 (human interventions: 0, none)
-- 2026-12-20 verify: 839afe6에서 `NODE_OPTIONS=--v8-pool-size=0 scripts/verify --all --base origin/main` → VERIFIED (11 checks, 127 acceptance items, red 3개 통과, tests 652 -> 658, 증거 .pmaster/evidence/failure-signature/20261219-155054-224-2f06), `scripts/audit-run . --base origin/main` → PASS (human interventions: 0, none)
-- 2026-12-20 환경: 그 옵션 없이 돌린 verify 두 번은 끝나지 않음(30분 제한으로 멈춤 1번, 직접 멈춤 1번). 두 번째에서 멈춘 자식 node를 보니 Node 25.8.0이 끝날 때 V8 배경 컴파일 스레드를 기다리며 서로 막힘(이 변경의 코드가 아님). 첫 번째의 원인은 직접 보지 못함. 옵션은 V8 배경 스레드만 끄고 검사는 그대로. 저장소의 `.nvmrc`는 24, 이 컴퓨터에는 25.8.0만 있음(TASKS.md T-042)
+- 2026-12-19 red: e4e43db `test: failure-signature acceptance criteria` — 세 항목 모두 실패(서명이 ✔ 줄, 중복 두 줄, 서로 다른 실패 3번에 STOP)
+- 2026-12-19 fix: 161e7ca `signature.mjs`가 통과·건너뜀·묶음 줄을 빼고 `✖ 이름 (N ms)` 줄을 먼저 고름, `mistakes.mjs`의 중복 비교에서 줄 끝 시간을 뺌. 남은 증거의 실패 54건에서 모두 첫 ✖ 줄을 고름
+- 2026-12-20 verify: 1회 NOT VERIFIED — 테스트 파일에 글로 넣은 건너뛰기 옵션을 건너뛴 테스트 수 검사가 새 건너뜀으로 셈(m-mxulfe6q2sg). 3f6ce65에서 건너뜀 줄을 출력 글로 확인하게 바꿈. 바뀐 테스트도 고치기 전 코드에서 실패함을 확인 (human interventions: 0, none)
+- 2026-12-20 verify: 3f6ce65에서 `NODE_OPTIONS=--v8-pool-size=0 scripts/verify --all --base origin/main` → VERIFIED (11 checks, 127 acceptance items, red 3개 통과, tests 652 -> 658, 증거 .pmaster/evidence/failure-signature/20261219-155054-224-2f06), `scripts/audit-run . --base origin/main` → PASS (human interventions: 0, none)
+- 2026-12-20 환경: 그 옵션 없이 돌린 verify 두 번은 끝나지 않음(30분 제한으로 멈춤 1번, 직접 멈춤 1번). 두 번째에서 멈춘 자식 node를 보니 Node 25.8.0이 끝날 때 V8 배경 컴파일 스레드를 기다리며 서로 막힘(이 변경의 코드가 아님). 첫 번째의 원인은 직접 보지 못함. 옵션은 V8 배경 스레드만 끄고 검사는 그대로. 저장소의 `.nvmrc`는 24, 이 컴퓨터에는 25.8.0만 있음(TASKS.md T-043)
 - 2026-12-20 self-correct: `scripts/mistakes due` 23묶음 → `nothing due`. 64줄의 상태만 바뀌고 줄 수(107)와 cause는 그대로. 정리 표는 아래
 - 2026-12-20 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-20 rebase: origin/main에 T-042(#62, 멈춘 검사를 끊지 못하는 verify)가 들어와 그 위로 옮김(충돌 없음). 번호가 겹쳐 이 작업이 남긴 Node 버전 결정은 T-043으로 바꾸고, 위 커밋 번호도 옮긴 뒤의 것으로 고침
+- 2026-12-20 verify: rebase 뒤 같은 명령 → VERIFIED (11 checks, 127 acceptance items, red 3개 통과, tests 652 -> 658, 10분 35초, 증거 .pmaster/evidence/_run/20261219-161826-271-92e7), `scripts/audit-run . --base origin/main` → PASS. 기록 표의 id 64줄은 main checkout의 실수 기록과 상태가 모두 같음 (human interventions: 0, none)
 - 2026-12-20 확인 못 함: 앞 작업들의 cause 줄은 대부분 그때 적은 기록을 믿음. 증거가 남은 것(T-012·T-019·T-020의 로그)과 지금 통과하는 테스트(verify-origin-base, auto-env-tests, adopt-root-package, auto-range)만 직접 확인함
 
 ## 실수 기록 정리 (T-029)
