@@ -65,11 +65,10 @@ test("Gradle test lines are unchanged", () => {
 });
 
 // A node test file with one failing test. Before it come passing tests whose name ("assertions") or output holds an
-// error word, a skipped test and a group, as in scripts/test.
+// error word, and a group, as in scripts/test.
 const nodeTests = (failing) => `import { describe, test } from "node:test";
 test("a change that keeps or adds assertions passes", () => {});
 test("a denied call is reported", () => { console.log("Error: expected noise"); });
-test("cannot run here", { skip: true }, () => {});
 describe("error cases", () => { test("${failing}", () => { throw new Error("boom"); }); });
 `;
 
@@ -97,7 +96,8 @@ test("node-failing-test-named: the failing test is the signature, not a passing,
   assert.notEqual(signature("check root-test-scripts", nodeOutput("the approved range")), sig);
   // Only the duration differs, whole or not.
   assert.equal(signature("c", "✖ links (12ms)"), signature("c", "✖ links (1234.5ms)"));
-  // vitest's passing and skipped lines.
+  // Lines of skipped tests (node, vitest) and vitest's passing ones, as their reporters print them.
+  assert.equal(signature("c", "﹣ cannot run here (0.1ms) # SKIP\nError: boom"), "c: Error: boom");
   const vitest = " ✓ src/features/errors/ErrorPage.test.tsx (3 tests) 12ms\n ↓ src/pages/NotFound.test.tsx > not found 1ms\nError: boom";
   assert.equal(signature("check frontend-check", vitest), "check frontend-check: Error: boom");
   // ✖ lines that name no test do not push out the error before them.
@@ -106,8 +106,7 @@ test("node-failing-test-named: the failing test is the signature, not a passing,
 });
 
 test("node-stop-by-test: three different failing tests do not stop, the same one three times does", () => {
-  // The file is on the base too, so its skipped test is not a new one (the test count check would fail and stop).
-  const dir = tempProject({ "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": "env -u NODE_TEST_CONTEXT node --test --test-reporter=spec x.test.mjs" } }), "x.test.mjs": nodeTests("zero") });
+  const dir = tempProject({ "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": "env -u NODE_TEST_CONTEXT node --test --test-reporter=spec x.test.mjs" } }) });
   try {
     const run = (failing) => {
       commit(dir, { "x.test.mjs": nodeTests(failing) });
