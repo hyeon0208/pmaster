@@ -26,6 +26,7 @@ T-029: 쌓인 실수 기록(self-correct) 정리.
 - 2026-12-20 검토 1회차(bugs-1) 7건: r1-1 파일 줄이 골라지면 파일 이름을 서명에 남김, r1-2 ✔·▶ 줄과 로드 실패를 실제 node 출력으로 테스트(표시 다섯을 하나씩 빼면 모두 실패함을 확인), r1-3 빈칸 있는 테스트 파일 경로, r1-4 색 코드를 벗김, r1-5 옛 `(N.Nms)` 줄을 새 줄과 같은 실수로 셈. 새 테스트 4개가 고치기 전 코드에서 실패함을 확인
 - 2026-12-20 decision: r1-6 pmx-correct 2절과 다른 점을 그대로 두고 적음 — already-enforced 43줄은 AI가 미리 알아야 할 규칙이 아니라 pmaster 도구·테스트의 버그였고 PR #48·#49가 고쳐서 AGENTS.md에 적을 줄이 없음. proposed 10줄은 사람이 적용할 패치가 아니라 이 브랜치의 고침을 가리켜 `.pmaster/corrections/`가 아닌 기능 폴더를 적음. `due`가 다시 알리지 않으므로 T-040이 닫음 (by 자율 작업)
 - 2026-12-20 decision: r1-7 구조화된 보고서로 서명 만들기는 이번에 하지 않고 T-044로 남김 — 검토자도 이 머지에는 필요 없다고 함 (by 자율 작업)
+- 2026-12-20 verify: 1회차 지적을 고친 커밋에서 `NODE_OPTIONS=--v8-pool-size=0 scripts/verify --all --base origin/main` → VERIFIED (11 checks, 127 acceptance items, red 3개 통과, tests 652 -> 660, 증거 .pmaster/evidence/_run/20261219-171414-541-adf2), `scripts/audit-run . --base origin/main` → PASS (human interventions: 0, none)
 - 2026-12-20 확인 못 함: 앞 작업들의 cause 줄은 대부분 그때 적은 기록을 믿음. 증거가 남은 것(T-012·T-019·T-020의 로그)과 지금 통과하는 테스트(verify-origin-base, auto-env-tests, adopt-root-package, auto-range)만 직접 확인함
 
 ## 실수 기록 정리 (T-029)
