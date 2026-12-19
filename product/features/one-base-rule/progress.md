@@ -15,3 +15,7 @@ T-027: 비교 기준(base) 규칙을 status와 verify에서 하나로, guard가 
 - 2026-12-19 red: 0536406 `test: one-base-rule acceptance criteria` — 다섯 기준 모두 실패(GITHUB_BASE_REF 있음·없음 둘 다), 회귀 테스트 둘(뒤처짐, 갈라짐)은 통과
 - 2026-12-19 fix: status가 resolveBase를 씀, 기준 ref는 전체 이름, guard의 movesTracking. 관련 테스트 101개 통과, 일부러 망가뜨린 네 가지(짧은 이름, 갈라짐 무시, 늘 origin 먼저, 대소문자 구분)를 모두 테스트가 잡음
 - 2026-12-19 성능: 단계 계산 47 ms → 약 95 ms(매 입력 한 번, 15회 평균). 문서가 적은 약 0.1초 안이라 그대로 둠
+- 2026-12-19 verify: 커밋한 트리(8bafffb)에서 관문 형식 `scripts/verify --all --base origin/main` → VERIFIED (11 checks, 112 acceptance items, red 5개 통과, tests 633 -> 640, 증거 .pmaster/evidence/_run/20261219-104413-086-5932), `scripts/audit-run . --base origin/main` → PASS (human interventions: 0, none)
+- 2026-12-19 남은 위험: guard는 첫 겹이라 스크립트 파일 안의 git, `git replace`, 로컬 main을 HEAD로 옮기는 길은 막지 않음. 자율 작업 실행기가 짧은 이름 origin/main을 쓰는 것은 T-037 ①에서 먼저 고쳐야 함
+- 2026-12-19 확인 못 함: PR CI에서의 실행(로컬에서 GITHUB_BASE_REF=main으로 새 테스트만 확인함)
+- 2026-12-19 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
