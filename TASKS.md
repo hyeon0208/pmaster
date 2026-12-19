@@ -24,7 +24,6 @@
 - [ ] T-000 [docs][backend] 템플릿 초기화·플랫폼 검토·Spring 프로필 지침 개편 -> verify: `cd backend && ./gradlew test --no-daemon` -> commit: feat: 템플릿 초기화 지침 개편
 - [ ] T-016 [decision] 사람 확인: resume-and-list(T-008)를 실제 Claude Code 창에서 시험한다 — 단계마다(기획·디자인·테스트 먼저·구현·검토) 세션을 끊고 새 세션에서 "이어서 해줘"로 같은 단계부터 잇는지, 커밋 안 한 파일이 있는 채 다시 켠 뒤도 같은지(성공 기준 1·2), `/pmx-status`가 모델 없이 보이는지, 세션 시작 요약이 보이는지. 자율 작업이 사람 검토 없이 바꾼 것도 확인: pmx-run 1절의 `task: <id>` 줄, 5절의 판정 줄과 `scripts/pmx-status judge-key`, Resume 절, stage-line hook이 `/pmx-status`에서만 막는 것(`docs/adr/0005`, `0006`) -> verify: 사람 확인 -> skill: pmx-run -> commit: chore: confirm resume-and-list in a real session
 - [ ] T-023 [decision] 사람 확인(머지 전 필수, T-009): 실제 Claude Code 창(default·auto)에서 보호 파일 Edit 때 ① diff와 guard 글(`systemMessage`, 경로·⚠)이 보이는지 ② `Edit(scripts/**)` 같은 허용 규칙이 있어도 묻는지 ③ 창에서 "다시 묻지 않기"·"이 세션 동안 편집 모두 허락"을 고른 뒤 다음 보호 파일 Edit에서도 묻는지 ④ auto 모드의 `.claude/` 변경이 창 전에 거절되는지 ⑤ bypassPermissions에서 막히는지. ⑥ auto 모드의 묻기에 분류기가 아니라 사람이 답하는지 ⑧ acceptEdits에서 hook ask가 창을 띄우는지(뜨면 ASK_MODES에 다시 넣는 작업) ⑦ 설치된 mod·PermissionRequest hook이 창을 건너뛰는지. ②·③에서 묻지 않으면 T-009를 머지하지 않고 설계로 돌아간다 -> depends: T-009 -> verify: 사람 확인 -> skill: pmx-run -> commit: chore: confirm protected-approve prompt in a real session
-- [ ] T-028 [scripts] `/pmx-auto` hook(`scripts/lib/auto/hook.mjs`)·시작 화면·자율 작업 보고서(`scripts/lib/auto/report.mjs`)의 사람에게 보이는 글이 한국어로만 나옴: T-015(status-language)처럼 `docsLanguage`(en·zh)에 맞춰 낱말을 고른다 -> files: scripts/lib/auto/hook.mjs, scripts/lib/auto/report.mjs -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: /pmx-auto text in the docs language
 - [ ] T-029 [scripts] 쌓인 self-correct 처리: `scripts/mistakes due`의 23건(T-009·T-017·T-019·T-020에서 나온 red resume-and-list·records-cleanup, root-test-scripts, auto-guard/still-blocked, adopt-root-package, review-unify/auto-range)을 pmx-correct 순서로 원인 적기·이미 막힘(PR #48 origin/main 기준) 정리·새 검사 증명 -> verify: `scripts/mistakes due`가 비거나 남은 건마다 proposed -> skill: pmx-run -> commit: chore(correct): resolve the self-correct backlog
 - [ ] T-031 [decision] 사람 확인: 한 번도 요약되지 않은 큰 대화 기록(실측 400MB, 같은 문서를 자주 읽음)에서는 T-013의 흘려 읽기 뒤에도 문서 guard가 보호 대상 Edit마다 약 1.2초 걸림. 크기·mtime 캐시(어디까지 읽었는지와 아는 줄을 임시 폴더에 저장해 늘어난 부분만 읽기)를 넣을지 — 상태 파일이 다시 생기고(ADR 0003 취지와 다름) 캐시가 틀리면 판단이 틀림 -> verify: 사람 확인 -> skill: pmx-run -> commit: perf: docs guard transcript cache
 - [ ] T-030 [scripts] T-024 검토(bugs-1-r1-5)의 설계 대안: ① scripts/lib를 기본 ⚠로 두고 예외(install/·terminals/·pmx-config·session·status-cli·review/main)만 적기 — 승인된 ask-core-warning(`scripts/lib/x.mjs`는 ⚠ 없음)을 바꾸므로 사람 결정 ② 표의 행마다 CODEOWNERS glob 칸을 두고 codeownersText를 표에서 만들기 ③ 맨 정규식만 내보내는 `PROTECTED`(top·adopted 뜻이 빠짐) 없애기 ④ 소스 글 정규식 대신 각 입구를 한 번 실행하며 실제로 불러온 모듈을 기록해 core-closure 판정 -> depends: T-024 -> verify: `npm run test:scripts` -> skill: pmx-run -> commit: refactor: protected-path table as the one source
@@ -37,6 +36,8 @@
 ## In Progress
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
+
+- [ ] T-028 [scripts] `/pmx-auto` hook(`scripts/lib/auto/hook.mjs`)·시작 화면·자율 작업 보고서(`scripts/lib/auto/report.mjs`)의 사람에게 보이는 글이 한국어로만 나옴: T-015(status-language)처럼 `docsLanguage`(en·zh)에 맞춰 낱말을 고른다 -> feature: auto-language -> files: scripts/lib/auto/, scripts/lib/pmx-config.mjs, .claude/skills/pmx-auto/SKILL.md, scripts/test/, docs/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: /pmx-auto text in the docs language
 
 ## Completed
 
