@@ -6,9 +6,8 @@
       "id": "node-failing-test-named",
       "description": "node --test 출력에서 실패 서명은 실패한 테스트(✖) 줄로 만든다. 먼저 나온 통과·건너뜀·묶음 줄(✔·﹣·▶, vitest ✓·↓)의 이름에 error·fail·assert 같은 낱말이 있거나 통과한 테스트가 오류 글을 출력해도 고르지 않는다 (고치기 전: 통과한 '✔ a change that keeps or adds assertions passes' 줄이 골라져 서로 다른 실패 10건이 한 실수로 묶임)",
       "steps": [
-        "이름에 assertions가 든 통과 테스트, 'Error: expected noise'를 출력하는 통과 테스트, 묶음 뒤에 실패 테스트가 있는 파일을 실제 node --test로 실행(자식 환경에서 NODE_TEST_CONTEXT를 뺌)",
+        "이름에 assertions가 든 통과 테스트, 'Error: expected noise'를 출력하는 통과 테스트, 건너뛴 테스트, 묶음 뒤에 실패 테스트가 있는 파일을 실제 node --test로 실행(자식 환경에서 NODE_TEST_CONTEXT를 뺌)",
         "출력의 서명이 실패한 테스트 이름을 담음",
-        "건너뛴 테스트 줄(﹣, ↓)은 출력 글로 넣어 고르지 않음을 확인",
         "실패한 테스트가 다르면 서명이 다르고, 걸린 시간만 다르면(정수·소수 ms) 서명이 같음",
         "ESLint 요약(✖ 3 problems)과 파일 로드 실패(✖ 파일 경로)는 앞의 오류 줄을 밀어내지 않음"
       ],
