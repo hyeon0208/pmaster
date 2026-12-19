@@ -11,3 +11,6 @@ T-028: /pmx-auto 안내·시작 화면·보고서 글을 `docsLanguage`로.
 - 2026-12-19 decision: 검증하지 못한 것의 표시만 언어별(en `not checked:`, zh `未确认：`)로 하고 by 표시는 그대로 두되 보고서에서 뗌 — NOT VERIFIED 줄과 섞이지 않고 변경이 작음 (by 자율 작업)
 - 2026-12-19 decision: 실행의 언어는 승인에서 와서 끝까지 같고, 없으면 지금 설정, 모르는 값은 en — 시작 화면과 보고서가 같은 언어, T-015와 같은 기본값 (by 자율 작업)
 - 2026-12-19 approved: intent and acceptance (8 items) by 자율 작업
+- 2026-12-19 red: ea10967 `test: auto-language acceptance criteria` — 글 표(text.mjs)가 없어 테스트 파일이 통째로 실패
+- 2026-12-19 fix: 글 표 `scripts/lib/auto/text.mjs`(ko·en·zh)를 hook·main·report·watch·review·pmx-config가 씀. prepare가 시작 화면 전체를 출력. 기존 테스트는 설정에 ko만 넣고 기대 문구는 그대로
+- 2026-12-19 확인: ko 출력 142개(보고서·요약·진행 줄·준비 확인·예상)를 바꾸기 전 코드와 견줘 다른 것 0개. prepare의 ko 출력은 시작 화면 전체로 바뀜(줄의 글은 같음)

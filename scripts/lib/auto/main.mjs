@@ -24,6 +24,7 @@ import { gateReasons, hasCriteria, openCriticals, safetyFiles } from "./gate.mjs
 import { statusText } from "./hook.mjs";
 import { finalSeats, rangeProblem, reviewCommit, roundPlan, storedReviews } from "./review.mjs";
 import { configRange, parseRange, rangeText } from "../review/lineup.mjs";
+import { configLang, textOf } from "./text.mjs";
 import { appendLine, isStopped, paths, pidAlive, readJson, readLines, repoKey, setStop, stateDir, writeJson } from "./state.mjs";
 
 export const TASK_HOURS = 4;
@@ -53,16 +54,17 @@ const readCfg = (root) => readJson(path.join(root, "workflow.config.json"), {});
 
 export function readiness(root, { platform = process.platform } = {}) {
   const items = [];
-  const add = (name, ok, fix, who = "ai") => items.push({ name, ok, fix, who });
+  const add = ([name, fix], ok, who = "ai") => items.push({ name, ok, fix, who });
   const cfg = readCfg(root);
-  add("자동 머지 설정", gitConfig(cfg).autoMerge, "터미널에서 scripts/pmx-config auto 를 실행해 켜 주세요");
-  add("커밋하지 않은 작업", !git(root, "status", "--porcelain").out, "커밋하지 않은 변경을 커밋하거나 치워 주세요");
+  const w = textOf(cfg.docsLanguage).check;
+  add(w.autoMerge, gitConfig(cfg).autoMerge);
+  add(w.clean, !git(root, "status", "--porcelain").out);
   const auth = sh("gh", ["auth", "status"]);
-  add("GitHub 로그인", auth.ok, "gh auth login 을 실행해 주세요");
-  add("GitHub workflow 권한", /workflow/.test(auth.out + auth.err), "gh auth refresh -h github.com -s workflow 를 실행해 주세요 (CI 파일을 고치는 push에 필요)");
+  add(w.login, auth.ok);
+  add(w.workflow, /workflow/.test(auth.out + auth.err));
   const repo = gh(root, "repo", "view", "--json", "nameWithOwner,defaultBranchRef");
   const info = repo.ok ? JSON.parse(repo.out) : null;
-  add("GitHub 저장소", Boolean(info), "origin이 GitHub 저장소인지 확인해 주세요");
+  add(w.repo, Boolean(info));
   if (info) {
     const branch = info.defaultBranchRef?.name ?? "main";
     const rules = gh(root, "api", `repos/${info.nameWithOwner}/rules/branches/${branch}`);
@@ -74,45 +76,46 @@ export function readiness(root, { platform = process.platform } = {}) {
     const hasPr = Boolean(rs.pr || cp.required_pull_request_reviews);
     const nChecks = (rs.checks?.parameters?.required_status_checks?.length ?? 0) + (cp.required_status_checks?.contexts?.length ?? 0) + (cp.required_status_checks?.checks?.length ?? 0);
     const approvals = Math.max(rs.pr?.parameters?.required_approving_review_count ?? 0, cp.required_pull_request_reviews?.required_approving_review_count ?? 0);
-    add("main 보호 (PR 필수)", hasPr, `GitHub 저장소 설정에서 ${branch}에 "PR 필수" 규칙을 만들어 주세요`);
-    add("필수 CI 검사", nChecks > 0, `${branch} 규칙에 필수 CI 검사를 넣어 주세요`);
-    add("사람의 PR 승인이 필수가 아님", approvals === 0, "AI는 자기 PR을 승인할 수 없습니다. 필수 승인 수를 0으로 바꿔 주세요");
+    add(w.protection(branch), hasPr);
+    add(w.ciRequired(branch), nChecks > 0);
+    add(w.approvals, approvals === 0);
     const deploys = gh(root, "api", `repos/${info.nameWithOwner}/deployments`, "--jq", "length");
     const envs = gh(root, "api", `repos/${info.nameWithOwner}/environments`, "--jq", ".total_count");
-    add("머지하면 자동 배포되지 않음", deploys.out === "0" && (envs.out === "0" || !envs.ok), "배포 기록이나 environment가 있습니다. 머지가 배포로 이어지면 자율 작업을 시작하지 않습니다", "person");
+    add(w.noDeploy, deploys.out === "0" && (envs.out === "0" || !envs.ok), "person");
   }
   const workflows = existsSync(path.join(root, ".github", "workflows"));
-  add("CI", workflows, ".github/workflows 에 CI가 있어야 합니다");
+  add(w.ci, workflows);
   try {
     const s = statfsSync(root);
     const free = (s.bavail * s.bsize) / 1e9;
-    add("저장 공간", free >= 10, `${free.toFixed(0)}GB 남음 → 10GB 이상 비워 주세요`);
+    add(w.disk(free.toFixed(0)), free >= 10);
   } catch {
-    add("저장 공간", false, "남은 공간을 확인하지 못했습니다");
+    add(w.disk(null), false);
   }
   if (platform === "darwin") {
     const batt = sh("pmset", ["-g", "batt"]);
     const laptop = /InternalBattery/.test(batt.out);
-    if (laptop) add("전원", /AC Power/.test(batt.out), "충전기를 꽂아 주세요");
-    if (laptop) add("노트북 덮개", null, "덮개를 열어 두세요. 닫으면 잠자기로 들어가 멈춥니다. 화면은 꺼져도 됩니다", "person");
-    add("잠자기 막기", existsSync("/usr/bin/caffeinate"), "잠자기를 막을 수 없습니다. 컴퓨터 설정에서 잠자기를 직접 꺼 주세요");
+    if (laptop) add(w.power, /AC Power/.test(batt.out));
+    if (laptop) add(w.lid, null, "person");
+    add(w.sleep, existsSync("/usr/bin/caffeinate"));
   } else if (platform === "win32") {
-    add("잠자기 막기", null, "Windows에서는 아직 확인하지 못했습니다. 컴퓨터 설정에서 잠자기를 직접 꺼 주세요", "person");
+    add(w.sleepWindows, null, "person");
   }
-  add("밤사이 자동 업데이트·다시 시작", null, "밤사이 컴퓨터가 다시 시작되지 않게 자동 업데이트를 꺼 주세요", "person");
+  add(w.updates, null, "person");
   // Not checked ahead (it would cost a Claude call): auto mode refuses some commands on its own, and a refused step
   // shows up in the log and the report. Shown as "?", never as a pass.
-  add("실행 권한", null, "확인 못 함: 자동 모드(--permission-mode auto)로 돌며 묻지 않습니다. 막힌 명령은 보고서에 적습니다", "unchecked");
+  add(w.permission, null, "unchecked");
   return items;
 }
 
 // "하룻밤 예상 N개" for the start screen: 8 working hours over the average minutes of earlier merged tasks of this
 // repository, or the intent's guess when there are none yet.
-export function overnightEstimate(past) {
+export function overnightEstimate(past, lang) {
+  const w = textOf(lang).start;
   const m = past.map((t) => t.minutes).filter((x) => x > 0);
-  if (!m.length) return "하룻밤 예상 4~8개 (추정)";
+  if (!m.length) return w.noEstimate;
   const avg = Math.round(m.reduce((a, b) => a + b, 0) / m.length);
-  return `하룻밤 예상 약 ${Math.max(1, Math.floor((8 * 60) / avg))}개 (지난 작업 평균 ${avg}분)`;
+  return w.estimate(Math.max(1, Math.floor((8 * 60) / avg)), avg);
 }
 
 function pastTaskMinutes(dir) {
@@ -127,11 +130,11 @@ function pastTaskMinutes(dir) {
   });
 }
 
-export function readinessText(items) {
+export function readinessText(items, lang) {
   const mark = (i) => (i.ok === true ? "✓" : i.ok === false ? "✗" : "□");
   const auto = [...items.filter((i) => i.ok !== null).map((i) => `${mark(i)} ${i.name}${i.ok ? "" : ` → ${i.fix}`}`), ...items.filter((i) => i.who === "unchecked").map((i) => `? ${i.name} → ${i.fix}`)];
   const human = items.filter((i) => i.ok === null && i.who === "person").map((i) => `□ ${i.fix}`);
-  return [...auto, "", "직접 확인해 주세요", ...human].join("\n");
+  return [...auto, "", textOf(lang).check.yourself, ...human].join("\n");
 }
 
 // ---------- runner ----------
@@ -183,10 +186,10 @@ export const leaderPrompt = (task, run, branch) => [
   "- If TASKS.md already has a line for this task (same id or title), move that line to In Progress and keep its id. Do not add a second line for it.",
   "- Order of reasons: the person's words, then product/PRODUCT.md and earlier decisions, then how the code already works, then the smaller and easier-to-undo choice.",
   "- Commit on this branch (the criteria-and-failing-test commit first, then the implementation). Do not push, open pull requests or merge: the runner does that.",
-  `- Reviewers: the person approved the range ${run.reviewers} on the start screen. Write it in the feature's progress.md as \`- <date> reviewers: ${run.reviewers} (by 자율 작업, 시작 화면에서 승인)\`; during this run scripts/review uses this range whatever --reviewers or progress.md say.`,
+  `- Reviewers: the person approved the range ${run.reviewers} on the start screen. Write it in the feature's progress.md as \`- <date> reviewers: ${run.reviewers} (by 자율 작업, ${textOf(run.lang).runner.startScreen})\`; during this run scripts/review uses this range whatever --reviewers or progress.md say.`,
   "- Run the plan stage of pmx-review (pmx-plan step 2a) with that range; its questions for the person go to `scripts/pmx-auto decide`. Skip the code stage of pmx-review, the judge agent and scripts/land: the runner's reviewers and merge gate replace them.",
   "- In this worktree you may change protected paths (scripts/, .claude/, .github/) while this run is live, except workflow.config.json and .claude/settings*.json. If the guard still blocks something the task needs, stop with BLOCKED: <the path and why>; never copy the work to another folder to get around it.",
-  "- Deploy, production database and payment keys are not available. Build what needs them as a test double that only turns on in development and tests and stops the app from starting in production, and write it in progress.md as 확인 못 함.",
+  `- Deploy, production database and payment keys are not available. Build what needs them as a test double that only turns on in development and tests and stops the app from starting in production, and write it in progress.md as \`- <date> ${textOf(run.lang).runner.notChecked} <what>\` (one line each, exactly this marker).`,
   "- Something needed for the goal but outside this task: if the goal cannot be met without it, run `scripts/pmx-auto add-task --title <title> --why <why>` (at most 3 in a run); otherwise write it in TASKS.md only.",
   "Finish only when scripts/verify says VERIFIED and everything is committed. End your answer with two lines: `SUMMARY: <one plain sentence in the docsLanguage of workflow.config.json: what a user can do now>` and `DONE` (or `BLOCKED: <reason>`).",
 ].join("\n");
@@ -282,7 +285,9 @@ export function mainItems(cwd, base, files, ref) {
 }
 
 // What a merged task changed, for the report: files with line ranges, decisions and things not verified, read from
-// the squash commit (progress.md lines `decision: … (by 자율 작업)` and `확인 못 함`).
+// the squash commit (progress.md lines `decision: … (by 자율 작업)` and the not-checked marker of any language: 확인 못 함
+// anywhere in a line; the other two only at its start, since `NOT VERIFIED` verdicts and prose are common there).
+const NOT_CHECKED = /확인 못 함|^-\s*(?:\d{4}-\d\d-\d\d\s+)?(?:not checked|未确认)\s*[:：]/i;
 export function taskFacts(root, commit) {
   if (!commit) return {};
   git(root, "fetch", "-q", "origin", "main");
@@ -294,7 +299,7 @@ export function taskFacts(root, commit) {
   });
   const added = git(root, "diff", "-U0", `${commit}^`, commit, "--", "*progress.md").out.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).map((l) => l.slice(1));
   const decisions = added.map((l) => l.match(/decision:\s*(.+?)(?:\s+—\s+(.+?))?\s*\(by 자율 작업\)/)).filter(Boolean).map((m) => ({ what: m[1], why: m[2] ?? "" }));
-  const unverified = added.filter((l) => /확인 못 함/.test(l)).map((l) => l.replace(/^-\s*/, "").trim());
+  const unverified = added.filter((l) => NOT_CHECKED.test(l)).map((l) => l.replace(/^-\s*/, "").replace(/\s*\(by 자율 작업\)\s*$/, "").trim());
   return { files, decisions, unverified };
 }
 
@@ -313,7 +318,7 @@ export function pruneRuns(runsDir, current, keep = KEEP_RUNS) {
 
 // A new run from the person's [시작] approval: the words, the reviewer range and the tasks they saw on the start screen.
 export function runFromApproval(approval) {
-  return { id: runId(), status: "running", words: approval.words, reviewers: approval.reviewers, tasks: approval.tasks.map((t, i) => ({ id: t.id ?? `t${i + 1}`, title: t.title, why: t.why ?? "", depends: t.depends ?? [], dependsWhy: t.dependsWhy ?? "", status: "todo", shas: [] })), merged: [], startedAt: new Date().toISOString(), mainCi: null };
+  return { id: runId(), status: "running", words: approval.words, reviewers: approval.reviewers, lang: approval.lang, tasks: approval.tasks.map((t, i) => ({ id: t.id ?? `t${i + 1}`, title: t.title, why: t.why ?? "", depends: t.depends ?? [], dependsWhy: t.dependsWhy ?? "", status: "todo", shas: [] })), merged: [], startedAt: new Date().toISOString(), mainCi: null };
 }
 
 // The merge gate's facts for one review round, from what the runner collected; the reviewer count is the round's plan
@@ -334,6 +339,23 @@ export function resumeAllowed({ run, approval, autoMergeNow }) {
   if (approval.resumedBy !== "person" || !approval.resumedAt || (run.endedAt && Date.parse(approval.resumedAt) <= Date.parse(run.endedAt))) return "a person has to type /pmx-auto resume";
   if (run.resumeUsed === approval.resumedAt) return "this resume request was already used; type /pmx-auto resume again";
   return null;
+}
+
+export const prBody = (run, task) => textOf(run.lang).runner.prBody(run.id, task.title, task.why);
+
+// What the final check found, in the run's words. few: too few reviewers answered. problems: for public text (security
+// findings are named only in the local report and the fix session). fix: the one task that fixes them.
+export function finalOutcome({ verify, results, seats, lang }) {
+  const t = textOf(lang).runner;
+  const ok = results.filter((x) => x.ok);
+  const criticals = ok.flatMap((x) => (x.findings ?? []).filter((f) => f.severity === "critical").map((f) => ({ ...f, perspective: f.perspective ?? x.perspective })));
+  const problems = [...(verify === "VERIFIED" ? [] : [t.allChecks(verify)]), ...criticals.map((f) => (f.perspective === "security" ? t.securityLocal : f.title))];
+  return {
+    ok, criticals, problems,
+    few: ok.length < seats.length ? t.finalFew(ok.length, seats.length) : null,
+    secret: criticals.filter((f) => f.perspective === "security").map((f) => `${f.title}: ${f.detail}`),
+    fix: { id: "FINAL-FIX", title: t.fixTitle, why: t.fixWhy(problems.join(" / ")), detail: criticals.map((f) => `- ${f.title}: ${f.detail}${f.file ? ` (${f.file})` : ""}`).join("\n"), depends: [], status: "todo", shas: [], added: true, addedBy: "final-check" },
+  };
 }
 
 class Runner {
@@ -360,7 +382,7 @@ class Runner {
 
   async start() {
     const approval = readJson(this.p.approval);
-    if (approval?.by !== "person") throw new Error("no start approval from a person (/pmx-auto then [시작])");
+    if (approval?.by !== "person") throw new Error("no start approval from a person (/pmx-auto, then the start answer)");
     let run = readJson(this.p.run);
     if (run && pidAlive(run.pid) && run.pid !== process.pid) throw new Error(`a run is already going (pid ${run.pid})`);
     if (this.mode === "run") {
@@ -374,6 +396,7 @@ class Runner {
       run.autoMerge = run.autoMerge && gitConfig(readCfg(this.root)).autoMerge;
       run.status = "running";
     }
+    run.lang ??= configLang(this.root); // an approval or run from before the language was recorded
     run.pid = process.pid;
     this.run = run;
     this.runDir = this.p.runDir(run.id);
@@ -444,7 +467,7 @@ class Runner {
       const blocked = (task.depends ?? []).filter((d) => run.tasks.some((t) => t.id === d && t.status !== "merged"));
       if (blocked.length) {
         task.status = "skipped";
-        task.heldReason = `먼저 끝나야 하는 작업이 머지되지 않음: ${blocked.join(", ")}${task.dependsWhy ? ` (이유: ${task.dependsWhy})` : ""}`;
+        task.heldReason = textOf(run.lang).runner.dependsHeld(blocked.join(", "), task.dependsWhy);
         this.save();
         continue;
       }
@@ -511,31 +534,26 @@ class Runner {
     const seats = finalSeats(run.reviewers);
     const results = await reviewCommit(ctx, seats);
     for (const x of seats) git(this.root, "worktree", "remove", "--force", this.workDir("final", x.id));
-    const ok = results.filter((x) => x.ok);
-    const criticals = ok.flatMap((x) => (x.findings ?? []).filter((f) => f.severity === "critical"));
+    const { ok, criticals, problems, few, secret, fix } = finalOutcome({ verify: checks.verify, results, seats, lang: run.lang });
     run.final = { head, verify: checks.verify, ci: run.mainCi, reviewers: ok.length, criticals: criticals.length, failed: null };
     this.log({ event: "final-check", head, verify: checks.verify, reviewers: ok.length, criticals: criticals.length });
-    if (ok.length < seats.length) {
-      run.final.failed = `최종 점검 검토자가 ${ok.length}명만 답함 (${seats.length}명 필요). 함께 동작하는지 확인하지 못했습니다`;
+    if (few) {
+      run.final.failed = few;
       return this.save();
     }
     // Security findings are described only in the local report and the fix session, never in public text (PR, issue).
-    const pub = (f) => (f.perspective === "security" ? "보안 문제 (내 컴퓨터 보고서에)" : f.title);
-    const withPerspective = ok.flatMap((x) => (x.findings ?? []).filter((f) => f.severity === "critical").map((f) => ({ ...f, perspective: f.perspective ?? x.perspective })));
-    run.final.secret = withPerspective.filter((f) => f.perspective === "security").map((f) => `${f.title}: ${f.detail}`);
-    const problems = [...(checks.verify === "VERIFIED" ? [] : [`전체 검사 ${checks.verify}`]), ...withPerspective.map(pub)];
+    run.final.secret = secret;
     if (!problems.length) return this.save();
     if (again || this.stopped() || run.tasks.some((t) => t.id === "FINAL-FIX")) {
       run.final.failed = problems.join("; ");
       return this.save();
     }
-    const fix = { id: "FINAL-FIX", title: "최종 점검에서 나온 문제 고치기", why: `작업들을 함께 검토하니 문제가 나왔다: ${problems.join(" / ")}`, detail: withPerspective.map((f) => `- ${f.title}: ${f.detail}${f.file ? ` (${f.file})` : ""}`).join("\n"), depends: [], status: "todo", shas: [], added: true, addedBy: "final-check" };
     run.tasks.push(fix);
     this.save();
     await this.task(fix);
     this.report();
     if (fix.status !== "merged") {
-      run.final.failed = `${problems.join("; ")} (고치는 작업도 보류됨: ${fix.heldReason})`;
+      run.final.failed = textOf(run.lang).runner.fixHeld(problems.join("; "), fix.heldReason);
       return this.save();
     }
     return this.finalCheck(true);
@@ -649,7 +667,7 @@ class Runner {
       this.log({ task: task.id, event: "step", step: task.step });
         this.save();
         const r = await this.leader(task, wt, prompt);
-        if (r.configChanged) return this.hold(task, "리더 세션 중에 git 설정이 바뀜 (실행을 멈춤)", task.pr);
+        if (r.configChanged) return this.hold(task, textOf(run.lang).runner.gitConfigChanged, task.pr);
         const said = String(r.text ?? "").match(/^SUMMARY:\s*(.+)$/m)?.[1];
         if (said) task.summary = said.trim();
         if (this.stopped()) return this.save();
@@ -703,8 +721,7 @@ class Runner {
       const push = pushBranch(wt, branch);
       if (!push.ok) return this.hold(task, `push failed: ${push.err}`, task.pr);
       if (!task.pr) {
-        const body = `자율 작업 ${run.id}: ${task.title}\n\n${task.why}\n\n(자율 작업이 만든 PR입니다. 검토와 머지 판정은 실행기가 합니다.)`;
-        const pr = gh(wt, "pr", "create", "--base", "main", "--head", branch, "--title", task.title, "--body", body);
+        const pr = gh(wt, "pr", "create", "--base", "main", "--head", branch, "--title", task.title, "--body", prBody(run, task));
         if (!pr.ok) return this.hold(task, `gh pr create failed: ${pr.err}`);
         task.pr = Number(pr.out.match(/\/pull\/(\d+)/)?.[1]);
         task.prUrl = pr.out.trim();
@@ -893,7 +910,7 @@ export async function decide(root, run, question, { runner = runClaude } = {}) {
     }
     // Bash in the leader allows 10 minutes: external 4 + Claude 4 at most, and no waiting on a usage limit.
     const res = await runner({ cwd: root, prompt: prompt(view), timeoutMs: 4 * 60_000, permissionMode: "default", disallowedTools: ["Edit", "Write", "MultiEdit", "NotebookEdit", "Bash"], env: { PMX_AUTO_RUN: run.id, PMX_AUTO_ROLE: "decide" } });
-    return { view, by: "claude", ok: res.ok, text: res.ok ? res.text : `(답 없음: ${res.error})` };
+    return { view, by: "claude", ok: res.ok, text: res.ok ? res.text : `(no answer: ${res.error})` };
   }));
 }
 
@@ -905,14 +922,15 @@ async function main(argv) {
   if (!top.ok) return console.error("pmx-auto: not a git repository"), 2;
   const dir = stateDir(root);
   const p = paths(dir);
+  const lang = configLang(root);
   if (cmd === "check") {
     const items = readiness(root);
-    console.log(values.json ? JSON.stringify(items, null, 2) : readinessText(items));
+    console.log(values.json ? JSON.stringify(items, null, 2) : readinessText(items, lang));
     return items.some((i) => i.ok === false) ? 1 : 0;
   }
-  if (cmd === "status") return console.log(statusText(dir)), 0;
-  if (cmd === "watch") return watch(dir, { follow: rest.includes("--follow") });
-  if (cmd === "stop") return setStop(dir, "pmx-auto stop"), console.log("정지 요청을 기록했습니다."), 0;
+  if (cmd === "status") return console.log(statusText(dir, lang)), 0;
+  if (cmd === "watch") return watch(dir, { follow: rest.includes("--follow"), lang });
+  if (cmd === "stop") return setStop(dir, "pmx-auto stop"), console.log(textOf(lang).hook.stopRecorded), 0;
   if (cmd === "prepare") {
     const pending = readJson(p.pending);
     if (!pending) return console.error("pmx-auto prepare: no /pmx-auto typed by a person is waiting"), 1;
@@ -929,11 +947,17 @@ async function main(argv) {
     } catch (e) {
       return console.error(`pmx-auto prepare: ${e.message}`), 2;
     }
-    writeJson(p.pending, { ...pending, tasks, notes: data.notes ?? [], reviewers });
-    console.log(`작업 ${tasks.length}개를 시작 화면에 올렸습니다. ${overnightEstimate(pastTaskMinutes(dir))}`);
+    writeJson(p.pending, { ...pending, tasks, notes: data.notes ?? [], reviewers, lang });
     const { min, max } = parseRange(reviewers);
-    console.log(`검토자 ${reviewers}명 (${data.reviewers !== undefined ? "요청한 범위" : "설정 review.reviewers"}, ${min === max ? "고정" : "작업 크기로 그 안에서 고름"}${min < 3 ? ". 안전장치 파일을 바꾸는 작업도 이 인원이 봅니다" : ""})`);
-    tasks.forEach((t, i) => console.log(`  ${i + 1}. ${t.id ? `${t.id} ` : ""}${t.title}${t.depends?.length ? ` (${t.depends.join(", ")} 뒤: ${t.dependsWhy})` : ""}`));
+    // The whole start screen: the hook starts only for this question and [start] label, so the model copies it as it is.
+    const s = textOf(lang).start;
+    console.log([
+      `AskUserQuestion options, exactly: ${[s.start, s.change, s.cancel].map((x) => `"${x}"`).join(", ")}. The question text, as it is (put the result of check after "${s.ready.trim()}"):`,
+      "", s.question, "", s.tasks(tasks.length, overnightEstimate(pastTaskMinutes(dir), lang)),
+      ...tasks.map((t, i) => `  ${i + 1}. ${t.id ? `${t.id} ` : ""}${t.title}${t.depends?.length ? s.after(t.depends.join(", "), t.dependsWhy) : ""}`),
+      s.ends(tasks.length), s.review(s.reviewers(reviewers, data.reviewers !== undefined, min === max, min < 3)), s.report, s.ready,
+      ...(data.notes?.length ? [s.notes([].concat(data.notes).join(" / "))] : []),
+    ].join("\n"));
     return 0;
   }
   if (cmd === "decision") {
@@ -941,7 +965,7 @@ async function main(argv) {
     if (!run || !values.id || values.verdict !== "reject" || !values.reason) return console.error("usage: scripts/pmx-auto decision --id <finding id> --verdict reject --reason <evidence>"), 2;
     const task = run.tasks.find((t) => t.status === "working");
     appendLine(path.join(p.runDir(run.id), "decisions.jsonl"), { at: new Date().toISOString(), task: task?.id, id: values.id, verdict: "reject", reason: values.reason, by: "leader" });
-    return console.log(`기록했습니다: ${values.id} (다음 검토에서 검토자가 판단합니다)`), 0;
+    return console.log(`recorded: ${values.id} (the reviewers decide in the next round)`), 0;
   }
   if (cmd === "add-task") {
     const run = readJson(p.run);
@@ -953,7 +977,7 @@ async function main(argv) {
     const task = run.tasks.find((t) => t.status === "working");
     const id = `ADD-${ids.size + 1}`;
     appendLine(file, { id, title: values.title, why: values.why ?? "", task: task?.id, at: new Date().toISOString() });
-    return console.log(`추가했습니다: ${id} ${values.title} (지금 작업 다음에 합니다)`), 0;
+    return console.log(`added: ${id} ${values.title} (done after the current task)`), 0;
   }
   if (cmd === "decide") {
     const run = readJson(p.run);
@@ -962,11 +986,11 @@ async function main(argv) {
     const opinions = await decide(root, run, question);
     appendLine(path.join(p.runDir(run.id), "decide.jsonl"), { at: new Date().toISOString(), task: run.tasks.find((t) => t.status === "working")?.id, question, opinions });
     for (const o of opinions) console.log(`=== ${o.view} (${o.by})\n${o.text}\n`);
-    if (opinions.filter((o) => o.ok).length < 2) console.log("(답한 검토자가 2명 미만입니다. 더 작고 되돌리기 쉬운 쪽을 고르고 그 이유를 적으세요.)");
+    if (opinions.filter((o) => o.ok).length < 2) console.log("(Fewer than 2 reviewers answered. Pick the smaller choice that is easier to undo and write down why.)");
     return 0;
   }
   if (cmd === "run" || cmd === "resume") {
-    if (!process.env.PMX_AUTO_RUNNER) return console.error("pmx-auto: the runner is started by the /pmx-auto hook after [시작], or by /pmx-auto resume"), 2;
+    if (!process.env.PMX_AUTO_RUNNER) return console.error("pmx-auto: the runner is started by the /pmx-auto hook after the start answer, or by /pmx-auto resume"), 2;
     if (cmd === "resume") {
       const run = readJson(p.run);
       if (run) writeJson(p.run, reconcile(root, run));

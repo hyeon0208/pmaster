@@ -8,6 +8,7 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
+import { configLang, textOf } from "./auto/text.mjs";
 import { envFiles, keyEnvOf, parseEnv, reviewerProblems } from "./cross-review.mjs";
 
 // Checked 2026-12-10 on the official pages; limits and models change, so none are fixed in code.
@@ -137,21 +138,16 @@ export function setAutoMerge(root, on) {
   writeFileSync(file, `${JSON.stringify(cfg, null, 2)}\n`);
 }
 
-export const AUTO_INTRO = [
-  "자율 작업(/pmx-auto): 자기 전에 범위를 정해 시작하면, AI가 작업을 하나씩 만들고 승인된 범위의 검토자 검토를 거쳐 main에 머지합니다.",
-  "머지까지만 하고 배포는 하지 않습니다. 켜 두어도 매번 사람이 /pmx-auto를 치고 [시작]을 골라야 돕니다.",
-  "자율 작업의 Claude 세션은 자동 모드(--permission-mode auto)로 돌아 밤에 묻지 않습니다. main은 guard와 GitHub 규칙(PR 필수, 필수 CI)이 지킵니다.",
-];
-
 async function main(argv) {
   if (argv[0] === "auto" && argv.length <= 2 && [undefined, "on", "off"].includes(argv[1])) {
     if (!process.stdin.isTTY || !process.stdout.isTTY) { console.error("pmx-config: run it yourself in a terminal. Nothing was changed."); return 2; }
     const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
     const root = top.status === 0 ? top.stdout.trim() : process.cwd();
     const on = argv[1] !== "off";
-    if (on) for (const l of AUTO_INTRO) console.log(l);
+    const t = textOf(configLang(root)).config;
+    if (on) for (const l of t.intro) console.log(l);
     setAutoMerge(root, on);
-    console.log(`\ngit.autoMerge ${on ? "켜짐" : "꺼짐"}. workflow.config.json에 저장했습니다 (커밋해 주세요).${on ? " 준비 확인: scripts/pmx-auto check" : ""}`);
+    console.log(`\n${t.saved(on)}`);
     return 0;
   }
   if (argv[0] !== "cross-review" || argv.length > 1) { console.error(USAGE); return 2; }

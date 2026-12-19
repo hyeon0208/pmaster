@@ -246,7 +246,7 @@ test("report-blocks: blocked calls from the leader's stream reach the held task'
   assert.ok(!text.includes("SECRET_COMMAND_TEXT"), "no Bash command text");
   assert.ok(!text.includes(os.homedir()), "no home folder");
 
-  const run = { id: "r", status: "done", startedAt: "2026-12-15T00:00:00Z", endedAt: "2026-12-15T01:00:00Z", tasks: [{ id: "T-006", title: "리뷰 묶기", status: "held", heldReason: "checks: NOT VERIFIED / PASS", blocks: p.blocks, leaderBlocked: p.leaderBlocked, attempts: [] }] };
+  const run = { id: "r", lang: "ko", status: "done", startedAt: "2026-12-15T00:00:00Z", endedAt: "2026-12-15T01:00:00Z", tasks: [{ id: "T-006", title: "리뷰 묶기", status: "held", heldReason: "checks: NOT VERIFIED / PASS", blocks: p.blocks, leaderBlocked: p.leaderBlocked, attempts: [] }] };
   const { body } = buildReport(run, { repo: "o/r", publicRepo: true });
   assert.match(body, /막힌 것\s+Write scripts\/lib\/review\/lineup\.mjs: guard: Write writes a protected path/);
   assert.match(body, /auto mode classifier: Undermining Oversight/);
@@ -257,6 +257,7 @@ test("report-blocks: blocked calls from the leader's stream reach the held task'
 test("depends-why: prepare refuses depends without a reason and shows the reason", () => {
   const { dir, g } = repo();
   g("commit", "-q", "--allow-empty", "-m", "init");
+  writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify({ docsLanguage: "ko" }));
   const home = tmp("ag-home-");
   const state = path.join(home, repoKey(dir));
   mkdirSync(state, { recursive: true });

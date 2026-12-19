@@ -18,7 +18,6 @@ const scripts = path.join(import.meta.dirname, "..");
 const HANGUL = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/;
 const HAN = /[\u4e00-\u9fff]/;
 const LANGS = ["en", "zh"];
-const ATTENDED = { CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ATTENDED: "1" };
 const tmp = (p) => mkdtempSync(path.join(os.tmpdir(), p));
 const T0 = "2026-12-14T00:10:00Z";
 const T1 = "2026-12-14T06:30:00Z";
@@ -26,6 +25,7 @@ const T1 = "2026-12-14T06:30:00Z";
 // Never the real run's state or login: an own state folder and a gh that fails unless a test replaces it.
 for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_")) delete process.env[k];
 process.env.PMX_AUTO_HOME = tmp("auto-lang-home-");
+const ATTENDED = { PMX_AUTO_HOME: process.env.PMX_AUTO_HOME, CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ATTENDED: "1" };
 const PATH = process.env.PATH;
 function fakeBin(files) {
   const bin = tmp("auto-lang-bin-");
@@ -101,7 +101,7 @@ test("hook-answers: stop, status, report, resume and the refusals are in the doc
     const { dir, p } = repo(on(lang));
     const block = (prompt, env) => ask(dir, prompt, env).block;
     for (const c of ["status", "report", "resume", "stop"]) inLang(block(`/pmx-auto ${c}`), lang, c);
-    inLang(block("/pmx-auto x", { CLAUDE_CODE_ENTRYPOINT: "sdk-cli" }), lang, "headless");
+    inLang(block("/pmx-auto x", { ...ATTENDED, CLAUDE_CODE_ENTRYPOINT: "sdk-cli" }), lang, "headless");
     const run = { id: "r1", lang, status: "running", pid: process.pid, startedAt: T0, issue: "https://example.com/4", tasks: [{ title: "a", status: "merged" }, { title: "b", status: "working", step: "leader" }] };
     writeJson(p.run, run);
     for (const c of ["status", "report", "resume", "more work"]) inLang(block(`/pmx-auto ${c}`), lang, `running ${c}`);

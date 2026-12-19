@@ -135,7 +135,7 @@ const ATTENDED = { CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ATTENDED: 
 
 test("hook: only a person's /pmx-auto in an attended session counts, and only [시작] of that prompt starts", () => {
   const { dir, g } = repo();
-  writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify({ git: { autoMerge: true } }));
+  writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify({ docsLanguage: "ko", git: { autoMerge: true } }));
   g("add", "-A");
   g("commit", "-qm", "init");
   const home = mkdtempSync(path.join(os.tmpdir(), "auto-home-"));
@@ -232,7 +232,7 @@ test("guard: the runner and Claude windows are a person's, and the state folder 
 test("report: problems first, links to PRs and code lines, security details kept off a public issue", async () => {
   const { buildReport } = await import("../lib/auto/report.mjs");
   const run = {
-    id: "r1", status: "done", startedAt: "2026-12-14T00:10:00Z", endedAt: "2026-12-14T06:30:00Z", startMain: "a1",
+    id: "r1", lang: "ko", status: "done", startedAt: "2026-12-14T00:10:00Z", endedAt: "2026-12-14T06:30:00Z", startMain: "a1",
     tasks: [
       { id: "T-1", title: "로그인", status: "merged", pr: 31, mergeCommit: "m31", summary: "이메일로 가입하고 로그인", files: [{ file: "src/Login.tsx", added: 84, removed: 0, from: 1, to: 84 }], decisions: [{ what: "5번 틀리면 잠금", why: "무작위 대입을 막으려고" }], findings: [{ severity: "minor", title: "문구가 길다" }, { severity: "major", title: "세션 쿠키에 Secure가 없음", perspective: "security" }], unverified: [], checks: { verify: "VERIFIED", audit: "PASS" }, ci: { state: "success" }, round: 1, reviewers: 3 },
       { id: "T-2", title: "쿠폰", status: "held", pr: 34, heldReason: "같은 문제 3번", attempts: ["gate: critical"], findings: [{ severity: "critical", title: "토큰이 로그에 남음", perspective: "security", closed: false }] },
@@ -313,7 +313,7 @@ test("watch shows each step in plain words and ends with how the run ended", asy
     { at: "2026-12-14T11:20:00Z", task: "T-1", event: "merged", pr: 4, head: "abcdef123" },
   ];
   writeFileSync(path.join(dir, "runs", "r1", "log.jsonl"), ev.map((e) => JSON.stringify(e)).join("\n") + "\n");
-  writeFileSync(path.join(dir, "run.json"), JSON.stringify({ id: "r1", status: "done", pid: null, issue: "https://github.com/o/r/issues/3", tasks: [{ id: "T-1", title: "로그인" }] }));
+  writeFileSync(path.join(dir, "run.json"), JSON.stringify({ id: "r1", lang: "ko", status: "done", pid: null, issue: "https://github.com/o/r/issues/3", tasks: [{ id: "T-1", title: "로그인" }] }));
   const out = [];
   await watch(dir, { follow: true, write: (s) => out.push(s), sleep: async () => {} });
   assert.equal(out.length, 5, out.join("\n"));
@@ -375,7 +375,7 @@ test("review 3: outside models fill the seats after Claude's bugs seat, never mo
 test("review 5: run permission is shown as not checked, never as a pass", async () => {
   const { readiness, readinessText } = await import("../lib/auto/main.mjs");
   const { dir, g } = repo();
-  writeFileSync(path.join(dir, "a.txt"), "a");
+  writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify({ docsLanguage: "ko" }));
   g("add", "-A");
   g("commit", "-qm", "i");
   const items = readiness(dir, { platform: "linux" });
@@ -394,6 +394,6 @@ test("review 6: leader, reviewer and decide sessions get no GitHub login", async
 
 test("review 4: prepare prints the overnight estimate for the start screen", async () => {
   const { overnightEstimate } = await import("../lib/auto/main.mjs");
-  assert.match(overnightEstimate([]), /하룻밤 예상 4~8개 \(추정\)/);
-  assert.match(overnightEstimate([{ minutes: 60 }, { minutes: 120 }]), /하룻밤 예상 약 5개 \(지난 작업 평균 90분\)/);
+  assert.match(overnightEstimate([], "ko"), /하룻밤 예상 4~8개 \(추정\)/);
+  assert.match(overnightEstimate([{ minutes: 60 }, { minutes: 120 }], "ko"), /하룻밤 예상 약 5개 \(지난 작업 평균 90분\)/);
 });
