@@ -107,9 +107,26 @@ export function approvalOf(pending) {
   return { by: "person", promptId: pending.promptId, sessionId: pending.sessionId, words: pending.words, tasks: pending.tasks, notes: pending.notes ?? [], reviewers: pending.reviewers, lang: pending.lang, at: new Date().toISOString(), runId: null };
 }
 
-// Only the start question and [시작] label of the language prepare printed count (one exact pair, so what the person saw
-// is what is approved). Any other start-like answer starts nothing and says so, or the person would go to sleep thinking
-// the work runs.
+// Characters that break, hide or reorder a line: line and paragraph separators, controls, zero width, direction.
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
+const squash = (x) => x.replace(/\s+/g, " ").trim();
+// A text of the task list as one visible line, so it cannot add a line of its own to the start screen.
+export const oneLine = (x) => squash(String(x ?? "").replace(HIDDEN, " "));
+const linesOf = (x) => x.replace(/\t/g, " ").split(HIDDEN).map(squash).filter(Boolean);
+
+// The first line where the question the person answered differs from the screen prepare printed, or null. Spacing and
+// empty lines do not count; only the readiness line may go on after its label (the model adds the result of check).
+export function screenDiff(screen, shown, ready) {
+  const [want, got] = [linesOf(screen), linesOf(shown)];
+  const same = (w, g) => w === g || (w === ready.trim() && g?.startsWith(w));
+  for (let i = 0; i < Math.max(want.length, got.length); i++) if (!same(want[i], got[i])) return { want: want[i] ?? "", got: got[i] ?? "" };
+  return null;
+}
+
+// Only the start question and [시작] label of the language prepare printed count, and only with the whole screen as
+// prepare printed it and no other question beside it, so what the person saw is what is approved (start-binding). Any
+// other start-like answer starts nothing and says so, also to the person (message), or they would go to sleep thinking
+// the work runs. The pending request stays, so the same prompt can ask again.
 // The [시작] answer of the same prompt turns the pending request (with the task list the skill prepared) into the approval.
 export function onAnswer(input, env = process.env, root = env.CLAUDE_PROJECT_DIR || input.cwd) {
   if (input.tool_name !== "AskUserQuestion") return null;
@@ -119,15 +136,21 @@ export function onAnswer(input, env = process.env, root = env.CLAUDE_PROJECT_DIR
   if (!attended(env)) return null;
   const answers = input.tool_response?.answers ?? {};
   const { start, hook: t } = textOf(pending.lang ?? configLang(root));
+  const refuse = (context) => ({ context, message: t.refused });
   const key = Object.keys(answers).find((q) => q.startsWith(start.question));
   if (!key) {
     const known = Object.values(TEXT).map((x) => x.start);
     const startLike = Object.entries(answers).some(([q, a]) => known.some((x) => q.startsWith(x.question) || a === x.start));
-    return startLike ? { context: t.wrongQuestion(start.question, start.start) } : null;
+    return startLike ? refuse(t.wrongQuestion(start.question, start.start)) : null;
   }
   if (answers[key] !== start.start) return { context: t.notStarted };
-  if (!pending.tasks?.length) return { context: t.noTasks };
-  if (Date.now() - Date.parse(pending.at) > 60 * 60_000) return { context: t.tooLate };
+  if (!pending.tasks?.length || !pending.screen) return refuse(t.noTasks);
+  if (Date.now() - Date.parse(pending.at) > 60 * 60_000) return refuse(t.tooLate);
+  // Counted, not joined: a screen split over two questions is not the screen. The answered and the asked text are each compared.
+  const asked = (input.tool_input?.questions ?? []).map((q) => q.question);
+  const other = [Object.keys(answers), asked].find((list) => list.length > 1)?.find((q) => q !== key);
+  const diff = other !== undefined ? { want: "", got: oneLine(other) } : [key, ...asked].map((q) => screenDiff(pending.screen, q, start.ready)).find(Boolean);
+  if (diff) return refuse(t.wrongScreen(diff.want, diff.got));
   clearStop(dir);
   writeJson(paths(dir).approval, approvalOf(pending));
   writeJson(paths(dir).pending, null);
@@ -174,7 +197,7 @@ if (isMain) {
       if (seen) r = { context: [seen, r?.context].filter(Boolean).join("\n\n") };
     }
     if (r?.block) process.stdout.write(JSON.stringify({ decision: "block", reason: r.block }));
-    else if (r?.context) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: r.context } }));
+    else if (r?.context) process.stdout.write(JSON.stringify({ systemMessage: r.message, hookSpecificOutput: { hookEventName: event, additionalContext: r.context } }));
   } catch (e) {
     if (parseCommand(input.prompt) !== null) process.stdout.write(JSON.stringify({ decision: "block", reason: `pmx-auto hook error: ${e.message}` }));
   }

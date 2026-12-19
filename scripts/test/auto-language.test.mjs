@@ -87,7 +87,7 @@ test("start-question: prepare prints the start screen in the docs language and o
     assert.equal(answer(dir, "Which color?", "Blue"), null, "another question is not about the start");
     inLang(answer(dir, `${s.question}\n\nx`, s.cancel).context, lang, "cancel");
     assert.equal(readJson(p.approval), null);
-    inLang(answer(dir, `${s.question}\n\nx`, s.start).context, lang, "started");
+    inLang(answer(dir, out.slice(out.indexOf(`\n${s.question}\n`) + 1), s.start).context, lang, "started");
     const approval = readJson(p.approval);
     assert.equal(approval.by, "person");
     assert.equal(approval.lang, lang);
