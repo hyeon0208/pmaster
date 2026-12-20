@@ -17,14 +17,8 @@ async function until(ok, ms = 10_000) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (ok()) return true;
   return false;
 }
-const alive = (pid) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
+// A killed orphan stays a zombie where PID 1 does not reap it (a container without an init): that is dead too.
+const alive = (pid) => /^[^Z]/.test(spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim());
 const pidIn = (dir, name) => Number(read(path.join(dir, name)));
 const dies = (pid) => until(() => !alive(pid), 5000);
 

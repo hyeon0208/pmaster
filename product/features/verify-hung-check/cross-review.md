@@ -25,7 +25,7 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | 배경 프로세스 모순 (bugs-1) | accepted | 출력을 잡으면 시간 초과, 아니면 그대로 |
 | 서명 (bugs-1) | accepted | 고정 글 timed out |
 | 기준 없는 약속 (bugs-1) | accepted | STOP·배경 프로세스는 기준에, 환경 변수·64MB는 intent에 |
-| doctor 안내 문서 (bugs-1) | accepted | verify·pmx-run skill·how-it-works를 고침. judge는 inconclusive 줄 규칙이 그대로 맞음 |
+| doctor 안내 문서 (bugs-1) | accepted | verify·pmx-run skill·how-it-works를 고침. judge는 inconclusive 줄 규칙이 그대로 맞음. `scripts/lib/install/update.mjs`의 안내(도구가 없거나 고장)는 업데이트 엔진이라 이번에 안 고침: 바로 위에 verify의 시간 초과 줄이 그대로 나옴 |
 | 멈춤 버그의 red 안내 (bugs-1) | accepted | red 이유에 적음 |
 | 코드 교착도 INCONCLUSIVE (bugs-1) | accepted | decide 의견 셋도 같음 |
 | 시간 초과 2번이면 나머지 건너뜀 (bugs-1) | rejected | 건너뛴 검사의 결과를 잃고 새 규칙이 늘어남. 실제 기록은 실행마다 멈춤 하나. 남은 위험으로 적음 |
