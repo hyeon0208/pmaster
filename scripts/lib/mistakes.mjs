@@ -6,6 +6,7 @@ import { withLock, writeAtomic } from "./state-file.mjs";
 import path from "node:path";
 import { git, showAt, toTop } from "./verify/git.mjs";
 import { parse } from "./verify/acceptance.mjs";
+import { sameTime } from "./verify/signature.mjs";
 import { inProgress, readTasks } from "./verify/tasks.mjs";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
@@ -105,9 +106,13 @@ export function redPhase({ top, rootRel, root, items, redRows = [] }) {
   return dirty.every((f) => f.startsWith("product/") || f === "TASKS.md");
 }
 
+// Lines recorded before durations were evened out end in "(N.Nms)", newer ones in "(Nms)", cut at 160 characters: the
+// same mistake either way.
+const classKey = (cls) => cls.replace(/ \(N?\.?N?m?s?\)?$/, "");
+
 // Add or update the (task, class) line. Same task + same class is one mistake however often it repeats.
 export function upsert(rows, entry) {
-  const found = rows.find((r) => r.task === entry.task && r.class === entry.class && r.status === "open");
+  const found = rows.find((r) => r.task === entry.task && classKey(r.class) === classKey(entry.class) && r.status === "open");
   if (found) {
     for (const o of entry.origin) if (!found.origin.includes(o)) found.origin.push(o);
     if (entry.stop) found.stop = true;
@@ -123,9 +128,10 @@ export function upsert(rows, entry) {
 
 // verify's hook: failures of this run as agent mistakes. Returns [{ id, created }].
 // One failing test shows up as a check row and as the acceptance row that runs it: keep the check row only.
+// The two ran separately, so a duration at the end of the line does not count.
 export function dropEchoes(failures) {
-  const checks = new Set(failures.filter((f) => f.signature.startsWith("check ")).map((f) => f.symptom));
-  return failures.filter((f) => !(f.signature.startsWith("acceptance ") && f.symptom && checks.has(f.symptom)));
+  const checks = new Set(failures.filter((f) => f.signature.startsWith("check ")).map((f) => sameTime(f.symptom ?? "")));
+  return failures.filter((f) => !(f.signature.startsWith("acceptance ") && f.symptom && checks.has(sameTime(f.symptom))));
 }
 
 export function recordVerify({ file, task, root, commit, failures, stopSigs, files, at }) {
@@ -144,7 +150,7 @@ export function due(rows, cfg, root) {
   const groups = new Map();
   for (const r of open) {
     if (r.source === "user" && r.scope !== "rule") continue;
-    const k = `${r.source}\u0000${r.root}\u0000${r.class}`;
+    const k = `${r.source}\u0000${r.root}\u0000${classKey(r.class)}`;
     if (!groups.has(k)) groups.set(k, { source: r.source, root: r.root, class: r.class, tasks: new Set(), ids: [], stop: false });
     const g = groups.get(k);
     g.tasks.add(r.task);
