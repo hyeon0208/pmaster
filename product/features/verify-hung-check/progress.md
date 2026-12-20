@@ -15,3 +15,9 @@ T-042: 멈춘 검사를 끊고 어디서 멈췄는지 알리는 verify.
 - 2026-12-20 decision: Node 버전·NODE_OPTIONS는 T-043(사람)에 둠 — 의견 셋 일치 (by 자율 작업)
 - 2026-12-20 decision: SIGTERM 뒤 2초에 SIGKILL — 의견 둘이 권함, 임시 파일을 정리할 틈 (by 자율 작업)
 - 2026-12-20 approved: acceptance (bug, 6 items) by 자율 작업
+- 2026-12-20 red: 4fd0e47 `test: verify-hung-check acceptance criteria` — 여섯 항목 모두 고치기 전 코드에서 실패
+- 2026-12-20 fix: ac715c6 `run.mjs`의 `sh`가 검사를 자기 묶음으로 띄우고 제한·무활동이면 묶음째 끊음, 시간 초과는 재시도 없이 INCONCLUSIVE와 프로세스 이름, red·서명·신호 처리·`running.json` → NOT VERIFIED → VERIFIED (human interventions: 0, none)
+- 2026-12-20 verify: ac715c6에서 `scripts/verify --all --base origin/main`(NODE_OPTIONS 없이) → VERIFIED (11 checks, 136 acceptance items, red 6개 통과, tests 671 -> 685, 증거 .pmaster/evidence/verify-hung-check/20261220-050922-819-4c08), `scripts/audit-run . --base origin/main` → PASS
+- 2026-12-20 Linux: `node:24-bookworm` 컨테이너(Node 24.24.0)에서 새 테스트 여섯 항목 통과. cut·stopped는 `--init`이 있어야 통과함(PID 1이 죽은 고아를 거두지 않으면 좀비가 살아 있는 것처럼 보임)
+- 2026-12-20 확인 못 함: 실제 Node 25.8.0 멈춤이 일어난 자리에서 끊기는 것(다시 일으키지 못해 흉내 낸 멈춤으로만 확인), 5분 넘게 조용한 Gradle 테스트
+- 2026-12-20 self-correct: skipped (실수 기록이 생기지 않음), 코드 단계 pmx-review·judge·land는 자율 작업 실행기가 대신함
