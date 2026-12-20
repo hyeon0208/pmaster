@@ -20,7 +20,7 @@ import { runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
 import { publish } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
-import { gateReasons, hasCriteria, openCriticals, safetyFiles } from "./gate.mjs";
+import { criteriaReasons, gateReasons, itemsOf, openCriticals, safetyFiles, same } from "./gate.mjs";
 import { oneLine, statusText } from "./hook.mjs";
 import { finalSeats, rangeProblem, reviewCommit, roundPlan, storedReviews } from "./review.mjs";
 import { configRange, parseRange, rangeText } from "../review/lineup.mjs";
@@ -41,8 +41,12 @@ const git = (cwd, ...args) => sh("git", ["-c", "core.hooksPath=/dev/null", "-c",
 
 // The repository's own git config (shared by every worktree) and the worktree's: what the runner's git reads. The
 // leader may not change it (guard); the runner checks it did not before it runs git there with its GitHub login.
+// Left out: which origin branch a branch tracks. A person's `git push -u` or `git branch -d` in another window changes
+// it, and the runner never uses it (it names the remote and the ref). Read with -z, one entry at a time, so a
+// multi-line value of another setting cannot pass for such a line.
+const TRACKING = /^branch\.[^\n]+\.(remote\norigin|merge\nrefs\/heads\/[^\n]+)$/;
 export function gitConfigPrint(cwd) {
-  const read = (...a) => git(cwd, "config", ...a, "--list").out;
+  const read = (...a) => git(cwd, "config", ...a, "--list", "-z").out.split("\0").filter((e) => !TRACKING.test(e)).join("\0");
   const pointer = (() => { try { return readFileSync(path.join(cwd, ".git"), "utf8"); } catch { return "dir"; } })();
   return [read("--local"), read("--worktree"), pointer].join("\n--\n");
 }
@@ -174,6 +178,9 @@ async function waitCi(root, repo, sha, { timeoutMs = 90 * 60_000, emptyGraceMs =
   }
 }
 
+// In every text the leader gets: what the criteria check (criteriaFacts) holds it to.
+const KEEP_CRITERIA = "Do not change an acceptance.json after the commit on this branch that first added or changed it, not even its wording, and do not rewrite that commit (a rebase onto main that keeps its content is fine). Items already on main stay as they are on main. The runner compares each file with how it was first committed, before its checks and again before the merge, and sends the branch back when they differ. Fit the tests to the criteria, not the criteria to the tests. If an item is wrong or cannot be met, stop with BLOCKED: <the item and why>.";
+
 export const leaderPrompt = (task, run, branch) => [
   "You are the leader of autonomous work (/pmx-auto) in this worktree. A person started it and is asleep: never ask the person anything and never wait for an approval.",
   `Branch: ${branch} (from the latest origin/main). Task ${task.id}: ${task.title}${task.why ? ` (why: ${task.why})` : ""}.`,
@@ -186,6 +193,7 @@ export const leaderPrompt = (task, run, branch) => [
   "- If TASKS.md already has a line for this task (same id or title), move that line to In Progress and keep its id. Do not add a second line for it.",
   "- Order of reasons: the person's words, then product/PRODUCT.md and earlier decisions, then how the code already works, then the smaller and easier-to-undo choice.",
   "- Commit on this branch (the criteria-and-failing-test commit first, then the implementation). Do not push, open pull requests or merge: the runner does that.",
+  `- ${KEEP_CRITERIA}`,
   `- Reviewers: the person approved the range ${run.reviewers} on the start screen. Write it in the feature's progress.md as \`- <date> reviewers: ${run.reviewers} (by 자율 작업, ${textOf(run.lang).runner.startScreen})\`; during this run scripts/review uses this range whatever --reviewers or progress.md say.`,
   "- Run the plan stage of pmx-review (pmx-plan step 2a) with that range; its questions for the person go to `scripts/pmx-auto decide`. Skip the code stage of pmx-review, the judge agent and scripts/land: the runner's reviewers and merge gate replace them.",
   "- In this worktree you may change protected paths (scripts/, .claude/, .github/) while this run is live, except workflow.config.json and .claude/settings*.json. If the guard still blocks something the task needs, stop with BLOCKED: <the path and why>; never copy the work to another folder to get around it.",
@@ -199,8 +207,19 @@ const fixPrompt = (round, head, reasons, findings) => [
   reasons.length ? `Merge gate:\n${reasons.map((r) => `- ${r}`).join("\n")}` : "",
   findings.length ? `Review findings (critical ones block the merge until a reviewer agrees they are fixed or not a problem):\n${findings.map((f) => `- [${f.severity}] ${f.id} ${f.title}: ${f.detail}${f.file ? ` (${f.file}${f.line ? `:${f.line}` : ""})` : ""}`).join("\n")}` : "",
   "Fix what is real and commit. If you are sure a finding is not a problem, run: scripts/pmx-auto decision --id <id> --verdict reject --reason \"<evidence>\" (the next reviewers decide; you cannot close a critical yourself). Minor findings you do not fix: write them in TASKS.md.",
-  "Do not loosen tests, acceptance criteria or checks to pass. Finish when scripts/verify says VERIFIED and everything is committed. Last line: DONE or BLOCKED: <reason>.",
+  KEEP_CRITERIA,
+  "Do not loosen tests or checks to pass. Finish when scripts/verify says VERIFIED and everything is committed. Last line: DONE or BLOCKED: <reason>.",
 ].filter(Boolean).join("\n\n");
+
+// Sent instead of running the frozen checks when the merge gate would refuse the criteria anyway.
+const criteriaPrompt = (head, reasons, { approved, files }) => [
+  `The frozen checks did not run on ${head.slice(0, 12)}, because the merge gate would refuse it:\n${reasons.map((r) => `- ${r}`).join("\n")}`,
+  ...(files.length
+    ? files.map((f) => (approved[f] ? `${f}: put it back exactly as approved, in a new commit:\n${JSON.stringify(approved[f], null, 2)}` : `${f}: it was not there when the criteria were fixed. Remove it in a new commit.`))
+    : ["Commit the task's product/features/<slug>/acceptance.json with its failing tests (pmx-run), then what makes them pass."]),
+  KEEP_CRITERIA,
+  "Finish when scripts/verify says VERIFIED and everything is committed. Last line: DONE or BLOCKED: <reason>.",
+].join("\n\n");
 
 // Frozen checks on one commit, in a separate worktree whose check commands are the frozen ones (stage-1 T11).
 export function frozenChecks(root, frozen, sha, dir, baseRef = "origin/main", verifyBase = baseRef) {
@@ -239,13 +258,16 @@ export function pushBranch(wt, branch) {
   return git(wt, "push", "-q", "--force-with-lease", "-u", "origin", `HEAD:refs/heads/${branch}`);
 }
 
+const jsonAt = (cwd, ref, f) => { try { return JSON.parse(git(cwd, "show", `${ref}:${f}`).out); } catch { return null; } };
+
 function acceptanceAt(cwd, ref) {
   const files = git(cwd, "ls-tree", "-r", "--name-only", ref, "--", "product/features").out.split("\n").filter((f) => f.endsWith("/acceptance.json"));
-  return Object.fromEntries(files.map((f) => [f, (() => { try { return JSON.parse(git(cwd, "show", `${ref}:${f}`).out); } catch { return null; } })()]));
+  return Object.fromEntries(files.map((f) => [f, jsonAt(cwd, ref, f)]));
 }
 
 // Criteria as approved for this task: acceptance.json files the branch added or changed, as of the first branch commit
-// that touched them (the criteria-and-failing-test commit). Later edits show up as a difference.
+// that touched them with at least one readable item (the criteria-and-failing-test commit). Later edits show up as a
+// difference.
 export const approvedCriteria = (acc) => acc?.approved ?? {};
 
 export function acceptanceFacts(cwd, base, head) {
@@ -254,11 +276,13 @@ export function acceptanceFacts(cwd, base, head) {
   const approved = {};
   const now = acceptanceAt(cwd, head);
   for (const f of touched) {
-    const first = git(cwd, "log", "--reverse", "--format=%H", `${base}..${head}`, "--", f).out.split("\n")[0];
-    try {
-      approved[f] = JSON.parse(git(cwd, "show", `${first}:${f}`).out);
-    } catch {
-      approved[f] = null;
+    const commits = git(cwd, "log", "--reverse", "--format=%H", `${base}..${head}`, "--", f).out.split("\n");
+    approved[f] = null;
+    for (const c of commits) {
+      const v = jsonAt(cwd, c, f);
+      if (!itemsOf(v).length) continue;
+      approved[f] = v;
+      break;
     }
   }
   return { approved, now: Object.fromEntries(touched.map((f) => [f, now[f] ?? null])) };
@@ -282,6 +306,43 @@ export function mainItems(cwd, base, files, ref) {
     out[`${f}#main`] = items(before).map((b) => at.find((c) => c.id === b.id) ?? null);
   }
   return out;
+}
+
+// The criteria's two sides for the merge gate, the same when asked early and before the merge. approved: each file as
+// first committed, kept in the runner (task.acceptanceApproved) from the first time it is seen, so rewriting history
+// cannot move it; items already on main count as they are on main. After the first merge gate (task.criteriaClosed) no
+// file is added. files: those that differ.
+export function criteriaFacts(cwd, base, head, task) {
+  const acc = acceptanceFacts(cwd, base, head);
+  const fresh = task.criteriaClosed ? {} : approvedCriteria(acc);
+  const kept = task.acceptanceApproved ?? {};
+  const approved = {};
+  const now = {};
+  for (const f of [...new Set([...Object.keys(acc.now ?? {}), ...Object.keys(kept)])].sort()) {
+    const main = jsonAt(cwd, base, f);
+    const want = withMain(kept[f] ?? fresh[f] ?? null, main);
+    const at = jsonAt(cwd, head, f);
+    if (main && same(want, main) && same(at, main)) continue; // as on main: not this task's criteria
+    approved[f] = want;
+    now[f] = at;
+  }
+  for (const [f, v] of Object.entries(approved)) if (itemsOf(v).length && !kept[f]) task.acceptanceApproved = { ...task.acceptanceApproved, [f]: v };
+  const files = Object.keys(approved);
+  return {
+    approved: { ...approved, ...mainItems(cwd, base, files, base) },
+    now: { ...now, ...mainItems(cwd, base, files, head) },
+    files: files.filter((f) => !same(approved[f], now[f])),
+  };
+}
+
+// A criteria file with every item main already has as main has it (dropped ones put back).
+function withMain(v, main) {
+  if (!main) return v;
+  if (!v) return main;
+  const theirs = itemsOf(main);
+  const items = itemsOf(v).map((i) => theirs.find((m) => m.id === i?.id) ?? i);
+  items.push(...theirs.filter((m) => !items.includes(m)));
+  return Array.isArray(v) ? items : { ...v, items };
 }
 
 // What a merged task changed, for the report: files with line ranges, decisions and things not verified, read from
@@ -687,7 +748,7 @@ class Runner {
         const rb = git(wt, "rebase", "-q", "origin/main");
         if (!rb.ok) {
           git(wt, "rebase", "--abort");
-          prompt = "origin/main moved and rebasing this branch onto it conflicts. Run `git rebase origin/main`, resolve the conflicts keeping both changes' intent, finish the rebase, make scripts/verify VERIFIED. Last line: DONE or BLOCKED: <reason>.";
+          prompt = "origin/main moved and rebasing this branch onto it conflicts. Run `git rebase origin/main`, resolve the conflicts keeping both changes' intent, finish the rebase, make scripts/verify VERIFIED. Last line: DONE or BLOCKED: <reason>.\n\n" + KEEP_CRITERIA;
           continue;
         }
       }
@@ -701,6 +762,20 @@ class Runner {
         continue;
       }
       if (!task.shas.includes(head)) task.shas.push(head);
+      // The merge gate's criteria check first: it only reads git, and finding it out after the steps below
+      // cost a whole extra round (20 to 35 minutes).
+      const early = criteriaFacts(wt, git(wt, "merge-base", "origin/main", head).out, head, task);
+      const unmet = criteriaReasons(early.approved, early.now);
+      if (unmet.length) {
+        const sig = `criteria: ${unmet[0]}`;
+        failures.set(sig, (failures.get(sig) ?? 0) + 1);
+        task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
+        this.log({ task: task.id, event: "gate", step: "criteria", head, reasons: unmet });
+        if (failures.get(sig) >= 3) return this.hold(task, `the same problem 3 times: ${unmet[0]}${early.files.length ? ` (${early.files.join(", ")})` : ""}`, task.pr);
+        this.save();
+        prompt = criteriaPrompt(head, unmet, early);
+        continue;
+      }
       task.step = "checks";
       this.log({ task: task.id, event: "step", step: task.step });
       this.save();
@@ -711,7 +786,7 @@ class Runner {
         task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
         this.log({ task: task.id, event: "checks", head, verify: checks.verify, audit: checks.audit });
         if (failures.get(sig) >= 3) return this.hold(task, sig, task.pr);
-        prompt = `The frozen checks (the ones fixed at the start of the run) failed on ${head.slice(0, 12)}:\n${checks.report}\nFix it and commit. Last line: DONE or BLOCKED: <reason>.`;
+        prompt = `The frozen checks (the ones fixed at the start of the run) failed on ${head.slice(0, 12)}:\n${checks.report}\nFix it and commit. Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
         continue;
       }
       // Push and open or update the pull request; CI runs on the head.
@@ -738,7 +813,7 @@ class Runner {
         this.log({ task: task.id, event: "ci", head, state: ci });
         if (failures.get(sig) >= 3) return this.hold(task, `CI ${ci} on ${head.slice(0, 12)}`, task.pr);
         const failed = gh(this.root, "pr", "checks", String(task.pr)).out.slice(-3000);
-        prompt = `CI is ${ci} on ${head.slice(0, 12)}:\n${failed}\nFind the cause and fix it (do not just rerun). Commit. Last line: DONE or BLOCKED: <reason>.`;
+        prompt = `CI is ${ci} on ${head.slice(0, 12)}:\n${failed}\nFind the cause and fix it (do not just rerun). Commit. Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
         continue;
       }
       // Review exactly this commit.
@@ -784,20 +859,15 @@ class Runner {
       // The gate, with the frozen tools' facts.
       git(wt, "fetch", "-q", "origin", "main");
       const base = git(wt, "merge-base", "origin/main", head).out;
-      const acc = acceptanceFacts(wt, base, head);
+      const criteria = criteriaFacts(wt, base, head, task);
+      task.criteriaClosed = true;
       // Reviewer counts and closings come from this process's own results; stored files only keep criticals open.
       this.reviews[task.id] = (this.reviews[task.id] ?? []).concat(results);
       const stored = storedReviews(this.runDir).filter((x) => task.shas.includes(x.sha)).map((x) => ({ ...x, ok: false, resolved: [] }));
       const reviews = [...stored, ...this.reviews[task.id]];
-      // Criteria are fixed the first time the frozen checks pass, kept in the runner (not the branch), so rewriting
-      // the first commit cannot change what counts as approved. Items already on main must stay as they were.
-      // The criteria as the plan approved them: the branch's first commit that touched each acceptance file (the
-      // criteria-and-failing-test commit), kept in the runner at the first check so rewriting history cannot move it.
-      if (!hasCriteria(task.acceptanceApproved)) task.acceptanceApproved = approvedCriteria(acc);
       const facts = roundFacts({
         approval: this.approval, run, task, plan, head, checks, reviews, safety, stopped: this.stopped(), frozenHashOk: hashDir(run.frozenDir) === run.frozenHash,
-        acceptanceApproved: { ...task.acceptanceApproved, ...mainItems(wt, base, Object.keys(acc.now ?? {}), base) },
-        acceptanceNow: { ...(acc.now ?? {}), ...mainItems(wt, base, Object.keys(acc.now ?? {}), head) },
+        acceptanceApproved: criteria.approved, acceptanceNow: criteria.now,
         headContainsMain: git(wt, "merge-base", "--is-ancestor", "origin/main", head).ok, autoMergeChanged: autoMergeChanged(wt, base, head),
       });
       const reasons = gateReasons(facts);

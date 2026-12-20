@@ -18,7 +18,9 @@ flowchart TD
   B --> C{"[시작]"}
   C -->|hook이 승인 기록| D[실행기: 판정 장치 고정, 보고서 이슈]
   D --> E[작업: worktree, 리더 claude -p]
-  E --> F[고정 verify·audit] --> G[push, PR, CI]
+  E --> C2{완료 기준이 승인된 그대로인가}
+  C2 -->|아니오| E
+  C2 -->|예| F[고정 verify·audit] --> G[push, PR, CI]
   G --> H[승인된 범위 안 검토자 1~5명, 커밋별 저장]
   H --> I{머지 판정}
   I -->|통과| J[gh pr merge --match-head-commit, main CI]
@@ -42,13 +44,14 @@ flowchart TD
 
 ## 머지 판정 (`scripts/lib/auto/gate.mjs`)
 
-하나라도 빠지면 머지하지 않는다: 사람의 [시작] 승인과 같은 실행, 정지 안 됨, 범위 안, main CI 통과, 같은 PR 첫 머지, 고정 복사본 해시 같음, 수용 기준이 처음 판정 때 그대로(main에 있던 항목 포함), 고정 verify VERIFIED·audit PASS가 그 커밋에서, 그 커밋이 최신 main을 포함, 그 커밋의 CI 통과, 그 커밋을 본 검토자가 실행기가 정한 인원 이상(인원 값이 없거나 1~5 밖이면 머지하지 않음), 열린 치명적 지적 0건, `git.autoMerge`를 바꾸지 않음, 되돌리기가 아님.
+하나라도 빠지면 머지하지 않는다: 사람의 [시작] 승인과 같은 실행, 정지 안 됨, 범위 안, main CI 통과, 같은 PR 첫 머지, 고정 복사본 해시 같음, 수용 기준이 승인된 그대로(main에 있던 항목 포함), 고정 verify VERIFIED·audit PASS가 그 커밋에서, 그 커밋이 최신 main을 포함, 그 커밋의 CI 통과, 그 커밋을 본 검토자가 실행기가 정한 인원 이상(인원 값이 없거나 1~5 밖이면 머지하지 않음), 열린 치명적 지적 0건, `git.autoMerge`를 바꾸지 않음, 되돌리기가 아님.
 
 - 치명적 지적은 다음 회차에서 Claude 검토자가 근거를 대고 "고침" 또는 "문제 아님"이라 하고, 그 회차에 "아직 열림"이 하나도 없을 때만 닫힌다. 리더는 `scripts/pmx-auto decision`으로 이의를 적을 수만 있다.
 - 검토자 수와 닫힘은 실행기가 직접 받은 답으로 센다. 저장된 파일은 열린 지적을 남기는 데만 쓴다.
 - 검토자(리뷰 하나로 묶기, 2026-12-15 사용자 결정): 사람이 시작 화면에서 승인한 범위(`검토 2-4`, 없으면 `review.reviewers`, 기본 1-5)는 승인 기록에 들어가고 실행기만 읽는다. 실행기는 그 안에서 main과의 전체 diff 크기로 인원을 고르고(아주 작음 1, 작음 2, 보통 3, 큼 4, 큼+화면 5, 범위 밖이면 가까운 끝), 같은 작업의 다음 회차에서 인원은 줄지 않는다. 크기는 `scripts/review`와 같은 함수(`scripts/lib/review/change.mjs`: 기록 파일 빼기, 이름 바뀐 파일은 두 경로)로 재서 같은 변경이 두 흐름에서 같은 인원을 받는다. 승인에 맞는 범위가 없으면(예전 prepare로 만든 승인) 실행기는 시작(run·resume) 때 작업 없이 정지하고 이유를 남긴다. 리더는 pmx-review의 기획 단계를 그 범위로 돌리고(사람에게 물을 것은 decide로), 그 실행의 리더 세션에서 `scripts/review`는 `--reviewers`·progress.md보다 실행기 기록의 승인 범위를 쓴다. 코드 단계는 실행기가 한다. 안전장치 파일이라고 인원을 늘리지 않는다("최소 3명·안전장치 5명" 규칙을 대신함). 모든 관점(문제 찾기, 백지에서 다시, 목표·정책, 규칙·구조, 보안·데이터, 테스트, 화면)을 인원에 나눠 맡기고 자리마다 전문가 페르소나로 본다. 문제 찾기 자리는 늘 Claude(코드 실행, 치명적 지적을 닫을 수 있음), 켜진 교차 검토 모델은 나머지 자리를 앞에서부터 맡고 인원을 넘지 않는다. 배정은 `scripts/lib/review/lineup.mjs`를 평소 리뷰(`scripts/review`)와 같이 쓴다.
 - 최종 점검은 함께 동작·목표·보안 세 관점을 3명(범위 밖이면 가까운 끝)에 나눠 맡고, decide 의견자는 PM·시니어 개발자·보안 엔지니어 페르소나다.
-- 수용 기준: 작업 브랜치에서 각 acceptance.json을 처음 바꾼 커밋(기준·실패 테스트 커밋)의 것을 처음 판정 때 실행기에 저장한다. 기준이 없으면 머지하지 않는다.
+- 수용 기준(`criteriaFacts`): 작업 브랜치에서 각 acceptance.json을 처음 바꾼 커밋(기준·실패 테스트 커밋, 깨졌거나 항목이 없으면 처음으로 항목이 읽히는 커밋)의 것이 승인본이다. 실행기는 파일마다 처음 본 때 승인본을 저장하므로 그 뒤 첫 커밋을 고쳐 써도 바뀌지 않는다. main에 있던 항목은 승인본에서도 main 값이다. 새 파일은 첫 머지 판정 전까지만 받는다(CI 실패 때문에 나눈 버그의 기준). 기준이 없으면 머지하지 않는다.
+- 같은 기준 판정(`criteriaReasons`)을 두 번 한다. 리더가 끝낸 직후 고정 검사기 전에 먼저 해서, 걸리면 이유·파일·승인된 원문과 함께 바로 리더에게 돌려보낸다(같은 이유로 3번이면 보류, 로그는 `gate`에 `step: "criteria"`). 머지 직전에도 그대로 다시 한다. 리더가 받는 모든 글에 기준을 고치지 말라는 규칙이 있고, 기준이 틀렸으면 리더는 BLOCKED로 멈춘다.
 - `resume`: 사람이 실행이 끝난 뒤 `/pmx-auto resume`을 친 기록이 있고(한 번에 한 번), 그때도 `git.autoMerge`가 켜져 있을 때만 실행기가 돈다.
 
 ## 시작 승인 (`scripts/lib/auto/hook.mjs` onAnswer)
@@ -83,7 +86,7 @@ flowchart TD
 | `stop` | hook(`stop`) | 있으면 새 머지를 막고 5초 안에 세션을 끝냄 |
 | `runs/<id>/` | 실행기 | 고정 복사본, 검토 기록, 결정 의견, 로그 |
 
-작업 폴더는 `~/.pmaster/auto-work/`에 둔다. 리더는 그 실행의 자기 작업 폴더 안에서만 보호 경로(scripts/, .claude/ 등)를 고칠 수 있다. guard는 모두 맞을 때만 허락한다: 역할이 리더, `run.json`이 그 실행이고 running, `stop` 없음, 같은 실행의 사람 승인, 그리고 실행기(`auto/main.mjs run|resume`)가 guard 프로세스의 조상(환경 변수만 꾸민 세션은 막힘). 그때도 `workflow.config.json`, `.claude/settings*.json`, `.github/`(CI는 리뷰 전에 저장소 토큰으로 돈다), `.git`과 worktree의 `.git` 포인터, `.pmaster/state`, 검사 증거의 실행 폴더(`.pmaster/evidence`와 그 기능 폴더·실행 폴더, 같은 실패 횟수의 근거. 화면 사진의 `*-drive` 폴더는 제외), git 설정 바꾸기, 작업 폴더 밖을 가리키는 링크(경로는 링크를 푼 실제 위치로 판단), `~/.pmaster/auto`, Claude Code 대화 기록(`~/.claude/projects`, 각 프로젝트의 `memory/`는 제외, 문서 guard의 근거), 사람의 다른 체크아웃(원래 폴더와 worktree)의 보호 경로, 머지·main push·hooksPath는 막는다. 실행기는 자기 git 명령을 모두 git hook과 `core.fsmonitor` 없이 돌리고, 리더 세션 동안 git 설정이 바뀌면 그 작업을 보류하고 실행을 멈추며, 고정 검사와 의존성 설치는 GitHub 로그인 없이 돌린다(리더가 쓴 코드가 실행기 로그인으로 돌지 않게). 막힌 호출(도구, 경로, 이유)과 리더의 `BLOCKED:` 이유는 보류된 작업의 보고서에 나온다. 실행이 끝나면 고정 복사본과 작업 폴더를 지우고 최근 10번의 실행 기록만 남긴다. 정지·실패한 실행은 `resume`을 위해 다음 시작 때까지 둔다.
+작업 폴더는 `~/.pmaster/auto-work/`에 둔다. 리더는 그 실행의 자기 작업 폴더 안에서만 보호 경로(scripts/, .claude/ 등)를 고칠 수 있다. guard는 모두 맞을 때만 허락한다: 역할이 리더, `run.json`이 그 실행이고 running, `stop` 없음, 같은 실행의 사람 승인, 그리고 실행기(`auto/main.mjs run|resume`)가 guard 프로세스의 조상(환경 변수만 꾸민 세션은 막힘). 그때도 `workflow.config.json`, `.claude/settings*.json`, `.github/`(CI는 리뷰 전에 저장소 토큰으로 돈다), `.git`과 worktree의 `.git` 포인터, `.pmaster/state`, 검사 증거의 실행 폴더(`.pmaster/evidence`와 그 기능 폴더·실행 폴더, 같은 실패 횟수의 근거. 화면 사진의 `*-drive` 폴더는 제외), git 설정 바꾸기, 작업 폴더 밖을 가리키는 링크(경로는 링크를 푼 실제 위치로 판단), `~/.pmaster/auto`, Claude Code 대화 기록(`~/.claude/projects`, 각 프로젝트의 `memory/`는 제외, 문서 guard의 근거), 사람의 다른 체크아웃(원래 폴더와 worktree)의 보호 경로, 머지·main push·hooksPath는 막는다. 실행기는 자기 git 명령을 모두 git hook과 `core.fsmonitor` 없이 돌리고, 리더 세션 동안 git 설정이 바뀌면 그 작업을 보류하고 실행을 멈추며(다른 창의 `git push -u`·`git branch -d`가 바꾸는 추적 설정, 곧 값이 `origin`인 `branch.<이름>.remote`와 `refs/heads/…`인 `branch.<이름>.merge`는 실행기가 쓰지 않으므로 비교에서 뺀다. 다른 branch 설정이나 원격 추가는 멈춘다), 고정 검사와 의존성 설치는 GitHub 로그인 없이 돌린다(리더가 쓴 코드가 실행기 로그인으로 돌지 않게). 막힌 호출(도구, 경로, 이유)과 리더의 `BLOCKED:` 이유는 보류된 작업의 보고서에 나온다. 실행이 끝나면 고정 복사본과 작업 폴더를 지우고 최근 10번의 실행 기록만 남긴다. 정지·실패한 실행은 `resume`을 위해 다음 시작 때까지 둔다.
 
 ## 알려진 한계
 
