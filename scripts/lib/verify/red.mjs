@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { filesAt, git, showAt, toTop } from "./git.mjs";
 import { parse } from "./acceptance.mjs";
-import { isToolError, sh } from "./run.mjs";
+import { isToolError, sh, timeoutReason } from "./run.mjs";
 import { isTestFile } from "./test-count.mjs";
 
 // The test the command names did not exist yet: that is a missing test, not a red result.
@@ -74,6 +74,8 @@ function linkNodeModules(root, wtRoot) {
 
 // What a run at a commit or in a test-only copy means for the red check.
 function judgeRun(r, where) {
+  // First: a hang says neither that the item passed nor that it failed there.
+  if (r.timedOut) return { status: "inconclusive", timedOut: r.timedOut, reason: `${timeoutReason(r.timedOut)}. At ${where}; a hang is not a red result: a test for a hang needs its own shorter limit, so that it fails.` };
   if (r.status === 0) return { status: "fail", reason: `already passed at ${where}. Write the criterion and a failing test before the implementation.` };
   if (NO_TESTS.some((re) => re.test(r.output))) return { status: "fail", reason: `its test did not exist yet at ${where}. Write the criterion together with a failing test, then the implementation.` };
   if (isToolError(r.status, r.output)) return { status: "inconclusive", reason: `could not run at ${where} (tool problem, not a red result). Run scripts/doctor.` };
@@ -81,7 +83,7 @@ function judgeRun(r, where) {
 }
 
 // Runs each item of a group in a detached worktree of commit; prepare(wtRoot) may add files first.
-function runInWorktree({ top, rootRel, root, commit, group, where, prepare }, results) {
+async function runInWorktree({ top, rootRel, root, commit, group, where, prepare, onStart }, results) {
   const wt = mkdtempSync(path.join(tmpdir(), "pmx-red-"));
   rmSync(wt, { recursive: true });
   const added = git(top, ["worktree", "add", "--detach", "-q", wt, commit]);
@@ -89,17 +91,22 @@ function runInWorktree({ top, rootRel, root, commit, group, where, prepare }, re
     for (const n of group) results.push({ feature: n.feature, id: n.item.id, commit, status: "inconclusive", reason: `could not check out ${commit.slice(0, 7)} for the red check: ${added.err}` });
     return;
   }
+  // Also when verify is stopped here (process.exit in main.mjs runs no finally).
+  const remove = () => git(top, ["worktree", "remove", "--force", wt]);
+  process.once("exit", remove);
   try {
     const wtRoot = path.join(wt, rootRel);
     linkNodeModules(root, wtRoot);
     prepare?.(wtRoot);
     for (const n of group) {
       // The current command runs there, so a command cannot be swapped after the red run.
-      const r = sh(n.item.verify, wtRoot, 600);
+      onStart?.(`red-${n.feature}-${n.item.id}`, n.item.verify);
+      const r = await sh(n.item.verify, wtRoot, 600);
       results.push({ feature: n.feature, id: n.item.id, commit, ...judgeRun(r, where), exitCode: r.status, output: r.output });
     }
   } finally {
-    git(top, ["worktree", "remove", "--force", wt]);
+    process.off("exit", remove);
+    remove();
   }
 }
 
@@ -131,7 +138,7 @@ function testHashes(root, changed) {
 const differing = (tests, root) => Object.entries(tests).filter(([f, h]) => !existsSync(path.join(root, f)) || sha(path.join(root, f)) !== h).map(([f]) => f);
 
 // Uncommitted items: judge from this run's acceptance results and the record; write the record on a real failure.
-function checkRecorded({ top, rootRel, root, items, runs, changed }, results) {
+async function checkRecorded({ top, rootRel, root, items, runs, changed, onStart }, results) {
   const records = readRecords(root);
   const wrote = new Set(); // keys this run recorded; only these are merged into the file (parallel runs keep theirs)
   const rerun = []; // passed, but its tests are not the ones seen failing
@@ -170,7 +177,7 @@ function checkRecorded({ top, rootRel, root, items, runs, changed }, results) {
       else results.push({ ...base, status: "pass", reason: `failed at ${rec.at} with the same tests` });
     }
   }
-  const reruns = checkRedFromTests({ top, rootRel, root, items: rerun.map((x) => x.n), changed });
+  const reruns = await checkRedFromTests({ top, rootRel, root, items: rerun.map((x) => x.n), changed, onStart });
   for (const { n, base, key, unseen } of rerun) {
     const r = reruns.find((x) => x.feature === n.feature && x.id === n.item.id);
     const why = `test files changed after the failing run: ${unseen.join(", ")}`;
@@ -178,7 +185,7 @@ function checkRecorded({ top, rootRel, root, items, runs, changed }, results) {
       records[key] = { verify: n.item.verify, exitCode: r.exitCode, at: new Date().toISOString(), tests: testHashes(root, changed) };
       wrote.add(key);
       results.push({ ...base, status: "pass", reason: `${why}; they fail without the implementation` });
-    } else results.push({ ...base, status: r.status, reason: `${why}; rerun without the implementation: ${r.reason}`, output: r.output });
+    } else results.push({ ...base, status: r.status, timedOut: r.timedOut, reason: `${why}; rerun without the implementation: ${r.reason}`, output: r.output });
   }
   if (wrote.size) {
     updateJson(redFile(root), (cur) => ({ items: { ...(cur?.items ?? {}), ...Object.fromEntries([...wrote].map((k) => [k, records[k]])) } }));
@@ -186,7 +193,7 @@ function checkRecorded({ top, rootRel, root, items, runs, changed }, results) {
 }
 
 // Judge (plan D1): uncommitted items rerun on HEAD with only the changed criteria and test files copied in.
-export function checkRedFromTests({ top, rootRel, root, items, changed }) {
+export async function checkRedFromTests({ top, rootRel, root, items, changed, onStart }) {
   const results = [];
   if (!items.length) return results;
   const files = changed.filter((f) => (isTestSide(f) || isCriteria(f)) && existsSync(path.join(root, f)));
@@ -196,12 +203,12 @@ export function checkRedFromTests({ top, rootRel, root, items, changed }) {
       copyFileSync(path.join(root, f), path.join(wtRoot, f));
     }
   };
-  runInWorktree({ top, rootRel, root, commit: git(top, ["rev-parse", "HEAD"]).out, group: items, where: "HEAD with only the criteria and test files", prepare }, results);
+  await runInWorktree({ top, rootRel, root, onStart, commit: git(top, ["rev-parse", "HEAD"]).out, group: items, where: "HEAD with only the criteria and test files", prepare }, results);
   return results;
 }
 
-// runs: Map "feature/id" -> this run's acceptance result; changed: paths relative to root.
-export function checkRed({ top, rootRel, root, mergeBase, items, runs = new Map(), changed = [], fromTests = false }) {
+// runs: Map "feature/id" -> this run's acceptance result; changed: paths relative to root; onStart(name, command).
+export async function checkRed({ top, rootRel, root, mergeBase, items, runs = new Map(), changed = [], fromTests = false, onStart }) {
   const results = [];
   const byCommit = new Map();
   const uncommitted = [];
@@ -214,8 +221,8 @@ export function checkRed({ top, rootRel, root, mergeBase, items, runs = new Map(
     if (!byCommit.has(commit)) byCommit.set(commit, []);
     byCommit.get(commit).push(n);
   }
-  if (fromTests) results.push(...checkRedFromTests({ top, rootRel, root, items: uncommitted, changed }));
-  else checkRecorded({ top, rootRel, root, items: uncommitted, runs, changed }, results);
-  for (const [commit, group] of byCommit) runInWorktree({ top, rootRel, root, commit, group, where: `${commit.slice(0, 7)}, the commit that added it` }, results);
+  if (fromTests) results.push(...(await checkRedFromTests({ top, rootRel, root, items: uncommitted, changed, onStart })));
+  else await checkRecorded({ top, rootRel, root, items: uncommitted, runs, changed, onStart }, results);
+  for (const [commit, group] of byCommit) await runInWorktree({ top, rootRel, root, onStart, commit, group, where: `${commit.slice(0, 7)}, the commit that added it` }, results);
   return results;
 }

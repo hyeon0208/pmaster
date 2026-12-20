@@ -60,7 +60,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 
 | 内容 | 位置 | 谁写 | 何时读 | Git | 何时删除 |
 |---|---|---|---|---|---|
-| 检查证据（每次 verify 运行的结果、日志和 `verify.pid`） | `.pmaster/evidence/<feature>/<run>/` | `scripts/verify`（代理在 `.pmaster/evidence`、功能文件夹和运行文件夹中写入、复制、链接、解包或删除时，即使经过符号链接，guard 也会阻止；与其他 guard 规则一样，这是第一层，自己写文件的脚本（如 `node -e`）可以绕过） | 人、`scripts/land`、计算相同失败次数的 verify（每个结果在 `streak` 中延续次数，删除运行文件夹也不会减少），以及 `/pmx-status`、提示 hook 和会话开始 hook（当前分支的最后一次运行） | 否 | 每次 verify 时，每个功能保留最近 5 次运行（不少于 `maxSameFailure`）和最后一次通过；超过 30 天的运行除最后一次通过外都删除。完成的运行立即计入数量；只有没有结果的文件夹（仍在运行的 verify、正在截图）保留 10 分钟 |
+| 检查证据（每次 verify 运行的结果、日志和 `verify.pid`, `running.json`） | `.pmaster/evidence/<feature>/<run>/` | `scripts/verify`（代理在 `.pmaster/evidence`、功能文件夹和运行文件夹中写入、复制、链接、解包或删除时，即使经过符号链接，guard 也会阻止；与其他 guard 规则一样，这是第一层，自己写文件的脚本（如 `node -e`）可以绕过） | 人、`scripts/land`、计算相同失败次数的 verify（每个结果在 `streak` 中延续次数，删除运行文件夹也不会减少），以及 `/pmx-status`、提示 hook 和会话开始 hook（当前分支的最后一次运行） | 否 | 每次 verify 时，每个功能保留最近 5 次运行（不少于 `maxSameFailure`）和最后一次通过；超过 30 天的运行除最后一次通过外都删除。完成的运行立即计入数量；只有没有结果的文件夹（仍在运行的 verify、正在截图）保留 10 分钟 |
 | 截图与 API 调用 | `.pmaster/evidence/<feature>/<time>-drive/` | AI（`verify`、`design-sync` 技能） | 人 | 否 | 与上面的运行一样整理 |
 | 错误记录 | `.pmaster/mistakes.jsonl` | `scripts/verify`、`scripts/mistakes` | `pmx-correct`（`scripts/mistakes due`） | 否 | 已解决或已被阻止的行在解决 90 天后删除，其余保留 |
 | 纠正补丁 | `.pmaster/corrections/<id>/` | `pmx-correct` | 应用补丁的人 | 否 | 手动 |

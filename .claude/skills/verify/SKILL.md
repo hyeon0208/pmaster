@@ -39,7 +39,7 @@ Without Docker the app cannot start (`scripts/verify` still decides without it).
 
 ## Doctor
 
-`scripts/doctor`. INCONCLUSIVE from verify means the environment is missing something: report the doctor output to the human. Do not install or reconfigure tools yourself unless asked.
+`scripts/doctor`. INCONCLUSIVE from verify means the environment is missing something: report the doctor output to the human. Do not install or reconfigure tools yourself unless asked. A `timed out` row is different: verify cut a command that hung, and names the process; find out why that process hung. A verify killed from outside leaves `running.json` in its run folder: what ran, and since when.
 
 ## Drive
 

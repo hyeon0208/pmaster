@@ -1,6 +1,6 @@
 // scripts/verify entry point. Verdict: VERIFIED 0, NOT VERIFIED 1, INCONCLUSIVE 2.
 // Any failure makes NOT VERIFIED (fixable problems first); tool problems and flaky passes alone make INCONCLUSIVE.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { newRunDir, priorRuns, prune, removeOldState, streakOf } from "./evidence.mjs";
 import { writeAtomic } from "../state-file.mjs";
 import path from "node:path";
@@ -14,7 +14,7 @@ import { errorLine, signature } from "./signature.mjs";
 import { logFile as mistakeLog, recordable, recordVerify, redPhase, taskKey } from "../mistakes.mjs";
 import { compareTestCounts } from "./test-count.mjs";
 import { checkVerifyFields, inProgress, readTasks } from "./tasks.mjs";
-import { runWithRetry, tail } from "./run.mjs";
+import { runWithRetry, stopRunning, tail } from "./run.mjs";
 
 let args;
 try {
@@ -61,6 +61,22 @@ const evidence = newRunDir(root, feature);
 mkdirSync(path.join(evidence, "logs"), { recursive: true });
 const logFile = (name) => path.join(evidence, "logs", `${name}.log`);
 
+// What runs now, so a verify killed from outside (a hook's or a shell's time limit) still leaves where it was.
+const runningFile = path.join(evidence, "running.json");
+let running = null;
+const onStart = (name, command) => {
+  running = { name, command, startedAt: new Date().toISOString() };
+  writeAtomic(runningFile, `${JSON.stringify(running)}\n`);
+};
+for (const [signal, n] of [["SIGHUP", 1], ["SIGINT", 2], ["SIGTERM", 15]]) {
+  process.once(signal, () => {
+    const procs = stopRunning();
+    const at = running ? ` while running ${running.name} (${Math.round((Date.now() - Date.parse(running.startedAt)) / 1000)}s)` : "";
+    console.error([`verify: stopped by ${signal}${at}. Nothing was verified.`, ...procs.map((p) => `  still running: ${p}`), `Evidence: ${path.relative(process.cwd(), evidence) || "."}`].join("\n"));
+    process.exit(128 + n);
+  });
+}
+
 const branch = git(top, ["branch", "--show-current"]).out;
 const result = { verdict: null, root: rootRel || ".", commit: head, base, mergeBase, branch, startedAt: new Date().toISOString(),
   changed, checks: [], acceptance: [], red: [], schema: [], testCount: null, tasks: null };
@@ -83,17 +99,16 @@ result.testCount = compareTestCounts({ top, rootRel, root, mergeBase });
 
 // 4. base checks
 for (const check of selectChecks({ root, changed, all: args.all, mergeBase, head, config: workflowConfig })) {
-  const r = runCheck(check, root, logFile(check.name));
-  result.checks.push(r);
+  onStart(check.name, check.cmd);
+  result.checks.push(await runCheck(check, root, logFile(check.name)));
 }
 
 // 5. every acceptance item, every run (the regression set)
 for (const s of sets) {
   for (const item of s.items) {
     const name = `acceptance-${s.feature}-${item.id}`;
-    const r = runWithRetry(item.verify, root, logFile(name), 600);
-    const reason = r.status === "inconclusive" ? "a tool is missing or the wrong version. Run scripts/doctor." : undefined;
-    result.acceptance.push({ feature: s.feature, id: item.id, command: item.verify, status: r.status, exitCode: r.exitCode, attempts: r.attempts, log: logFile(name), output: r.output, reason });
+    onStart(name, item.verify);
+    result.acceptance.push({ feature: s.feature, id: item.id, command: item.verify, log: logFile(name), ...(await runWithRetry(item.verify, root, logFile(name), 600)) });
   }
 }
 
@@ -101,19 +116,20 @@ for (const s of sets) {
 result.criteriaChanged = weakenedCriteria({ top, rootRel, mergeBase, sets });
 // --red-from-tests (the judge): uncommitted criteria are rerun with only the criteria and tests, not the author's record.
 const runs = new Map(result.acceptance.map((a) => [`${a.feature}/${a.id}`, a]));
-result.red = checkRed({ top, rootRel, root, mergeBase, items: newItems({ top, rootRel, mergeBase, sets }), runs, changed, fromTests: args["red-from-tests"] });
+result.red = await checkRed({ onStart, top, rootRel, root, mergeBase, items: newItems({ top, rootRel, mergeBase, sets }), runs, changed, fromTests: args["red-from-tests"] });
 for (const r of result.red) {
   if (r.output !== undefined) writeFileSync(logFile(`red-${r.feature}-${r.id}`), r.output);
 }
+rmSync(runningFile, { force: true });
 
 // Verdict
 const rows = [
   ...result.schema.flatMap((s) => (s.status === "fail" ? s.errors.map((e) => ({ kind: "schema", name: s.file, status: "fail", reason: e })) : [])),
   ...(result.tasks.status === "fail" ? [{ kind: "tasks", name: "TASKS.md", status: "fail", reason: result.tasks.reason }] : []),
   ...(result.testCount.status === "fail" ? [{ kind: "tests", name: "test count", status: "fail", reason: result.testCount.reason }] : []),
-  ...result.checks.map((c) => ({ kind: "check", name: c.name, status: c.status, reason: c.reason, log: c.log, output: c.output })),
-  ...result.acceptance.map((a) => ({ kind: "acceptance", name: `${a.feature}/${a.id}`, status: a.status, reason: a.reason, log: a.log, output: a.output })),
-  ...result.red.map((r) => ({ kind: "red", name: `${r.feature}/${r.id}`, status: r.status, reason: r.reason })),
+  ...result.checks.map((c) => ({ kind: "check", name: c.name, status: c.status, reason: c.reason, timedOut: c.timedOut, log: c.log, output: c.output })),
+  ...result.acceptance.map((a) => ({ kind: "acceptance", name: `${a.feature}/${a.id}`, status: a.status, reason: a.reason, timedOut: a.timedOut, log: a.log, output: a.output })),
+  ...result.red.map((r) => ({ kind: "red", name: `${r.feature}/${r.id}`, status: r.status, reason: r.reason, timedOut: r.timedOut })),
   ...result.criteriaChanged.map((c) => ({ kind: "criteria", name: `${c.feature}/${c.id}`, status: "fail",
     reason: c.kind === "removed"
       ? `this approved criterion was removed (verify was "${c.was}"). Removing an existing criterion needs human approval.`
@@ -122,7 +138,11 @@ const rows = [
 const bad = rows.filter((r) => r.status === "fail");
 const unsure = rows.filter((r) => r.status === "inconclusive" || r.status === "flaky");
 // INCONCLUSIVE counts as a failure for the same-failure limit too (agent-flow intent).
-const failed = (bad.length ? bad : unsure).map((r) => ({ signature: signature(`${r.kind} ${r.name}`, r.output ?? r.reason ?? ""), symptom: errorLine(r.output ?? r.reason ?? "") }));
+// A cut command's signature is fixed: its output so far, the processes and the seconds differ from run to run.
+const failed = (bad.length ? bad : unsure).map((r) => {
+  const text = r.timedOut ? "timed out" : (r.output ?? r.reason ?? "");
+  return { signature: signature(`${r.kind} ${r.name}`, text), symptom: errorLine(text) };
+});
 result.signatures = failed.map((f) => f.signature);
 result.verdict = bad.length ? "NOT VERIFIED" : unsure.length ? "INCONCLUSIVE" : "VERIFIED";
 result.passed = result.acceptance.filter((a) => a.status === "pass").length;
@@ -199,7 +219,8 @@ for (const r of [...bad, ...unsure]) {
   if (r.status === "fail" && r.output) lines.push(tail(r.output, 12).replace(/^/gm, "      | "));
 }
 if (unsure.some((r) => r.status === "flaky")) lines.push("  flaky = failed, then passed on rerun. It does not count as a pass; find the cause of the flakiness.");
-if (unsure.some((r) => r.status === "inconclusive")) lines.push("  inconclusive = could not decide because of the environment. Run scripts/doctor; verify does not change the environment.");
+if (unsure.some((r) => r.timedOut)) lines.push("  timed out = verify cut a command that did not end. The code or the environment may hang: look at the process named above. It is neither a pass nor a failure.");
+if (unsure.some((r) => r.status === "inconclusive" && !r.timedOut)) lines.push("  inconclusive = could not decide because of the environment. Run scripts/doctor; verify does not change the environment.");
 for (const f of result.sameFailure) lines.push(`  STOP same-failure limit: "${f.signature}" failed ${f.count} times in a row (maxSameFailure ${maxSame}). Stop, write your premises and attempts in progress.md, and ask a person. Do not loosen the check.`);
 lines.push(...mistakeLines);
 lines.push(`Evidence: ${rel(evidence)}`);
