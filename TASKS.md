@@ -22,7 +22,6 @@
 - [ ] T-004 [design] Pencil 화면과 Implementation Notes 작성 -> depends: T-001 -> verify: 관련 Pen 화면 검토 -> commit: feat: Pencil 화면 작성
 - [ ] T-005 인프라 공급자와 배포 방식 승인 -> depends: T-001 -> verify: `PLAN.md` 승인 -> commit: feat: 인프라 배포 방식 승인
 - [ ] T-000 [docs][backend] 템플릿 초기화·플랫폼 검토·Spring 프로필 지침 개편 -> verify: `cd backend && ./gradlew test --no-daemon` -> commit: feat: 템플릿 초기화 지침 개편
-- [ ] T-042 [scripts] `scripts/verify`가 멈춘 검사를 끊지 못함(2026-12-20 T-029 자율 작업에서 실측): `npm run test:scripts`가 단독으로는 2분 30초에 통과하는데 verify 안에서는 `docs-guard.mjs` 자식 하나가 CPU 0%로 서서 한 번은 38분 넘게, 한 번은 9분 넘게 끝나지 않음. ① 시간 제한이 손자 프로세스까지 끊게 — `scripts/lib/verify/run.mjs`의 `sh`는 600초 제한이 있지만 넘겨도 끝나지 않았음(추정: spawnSync가 `sh`만 죽이고 손자가 출력 파이프를 잡고 있음, 먼저 재현으로 확인) ② 끊을 때 어느 검사의 어느 프로세스가 얼마나 서 있었는지 출력과 증거에 남기고, 시간 초과는 코드 실패와 구분 ③ 멈추는 원인 찾기 — 리더는 Node 실행기(v25.8.0) V8 작업 스레드로 보고 `NODE_OPTIONS=--v8-pool-size=0`을 시험하던 중(효과 확인 못 함) -> files: scripts/lib/verify/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: verify stops a hung check and names it
 - [ ] T-016 [decision] 사람 확인: resume-and-list(T-008)를 실제 Claude Code 창에서 시험한다 — 단계마다(기획·디자인·테스트 먼저·구현·검토) 세션을 끊고 새 세션에서 "이어서 해줘"로 같은 단계부터 잇는지, 커밋 안 한 파일이 있는 채 다시 켠 뒤도 같은지(성공 기준 1·2), `/pmx-status`가 모델 없이 보이는지, 세션 시작 요약이 보이는지. 자율 작업이 사람 검토 없이 바꾼 것도 확인: pmx-run 1절의 `task: <id>` 줄, 5절의 판정 줄과 `scripts/pmx-status judge-key`, Resume 절, stage-line hook이 `/pmx-status`에서만 막는 것(`docs/adr/0005`, `0006`) -> verify: 사람 확인 -> skill: pmx-run -> commit: chore: confirm resume-and-list in a real session
 - [ ] T-023 [decision] 사람 확인(머지 전 필수, T-009): 실제 Claude Code 창(default·auto)에서 보호 파일 Edit 때 ① diff와 guard 글(`systemMessage`, 경로·⚠)이 보이는지 ② `Edit(scripts/**)` 같은 허용 규칙이 있어도 묻는지 ③ 창에서 "다시 묻지 않기"·"이 세션 동안 편집 모두 허락"을 고른 뒤 다음 보호 파일 Edit에서도 묻는지 ④ auto 모드의 `.claude/` 변경이 창 전에 거절되는지 ⑤ bypassPermissions에서 막히는지. ⑥ auto 모드의 묻기에 분류기가 아니라 사람이 답하는지 ⑧ acceptEdits에서 hook ask가 창을 띄우는지(뜨면 ASK_MODES에 다시 넣는 작업) ⑦ 설치된 mod·PermissionRequest hook이 창을 건너뛰는지. ②·③에서 묻지 않으면 T-009를 머지하지 않고 설계로 돌아간다 -> depends: T-009 -> verify: 사람 확인 -> skill: pmx-run -> commit: chore: confirm protected-approve prompt in a real session
 - [ ] T-031 [decision] 사람 확인: 한 번도 요약되지 않은 큰 대화 기록(실측 400MB, 같은 문서를 자주 읽음)에서는 T-013의 흘려 읽기 뒤에도 문서 guard가 보호 대상 Edit마다 약 1.2초 걸림. 크기·mtime 캐시(어디까지 읽었는지와 아는 줄을 임시 폴더에 저장해 늘어난 부분만 읽기)를 넣을지 — 상태 파일이 다시 생기고(ADR 0003 취지와 다름) 캐시가 틀리면 판단이 틀림 -> verify: 사람 확인 -> skill: pmx-run -> commit: perf: docs guard transcript cache
@@ -42,6 +41,8 @@
 ## In Progress
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
+
+- [ ] T-042 [scripts] `scripts/verify`가 멈춘 검사를 끊지 못함(2026-12-20 T-029 자율 작업에서 실측): `npm run test:scripts`가 단독으로는 2분 30초에 통과하는데 verify 안에서는 `docs-guard.mjs` 자식 하나가 CPU 0%로 서서 한 번은 38분 넘게, 한 번은 9분 넘게 끝나지 않음. ① 시간 제한이 손자 프로세스까지 끊게 — `scripts/lib/verify/run.mjs`의 `sh`는 600초 제한이 있지만 넘겨도 끝나지 않았음(추정: spawnSync가 `sh`만 죽이고 손자가 출력 파이프를 잡고 있음, 먼저 재현으로 확인) ② 끊을 때 어느 검사의 어느 프로세스가 얼마나 서 있었는지 출력과 증거에 남기고, 시간 초과는 코드 실패와 구분 ③ 멈추는 원인 찾기 — 리더는 Node 실행기(v25.8.0) V8 작업 스레드로 보고 `NODE_OPTIONS=--v8-pool-size=0`을 시험하던 중(효과 확인 못 함) -> feature: verify-hung-check -> files: scripts/lib/verify/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: verify stops a hung check and names it
 
 ## Completed
 
