@@ -1,0 +1,82 @@
+{
+  "feature": "exact-base-ref",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "runner-checks",
+      "description": "리더가 origin/main이라는 태그나 브랜치를 자기 커밋에 만들어도, 또 고정 검사 중에 추적 ref가 옮겨져도, 고정 검사와 검토자가 그 작업의 변경 전체를 본다 (지금은 커밋이 없다고 보거나 비교 범위가 빔)",
+      "steps": [
+        "가짜 리더가 커밋한 뒤 그 커밋에 태그 origin/main을 만든다. 같은 이름의 브랜치로도 한 번 한다",
+        "고정 검사가 돌고, verify와 audit-run이 받은 --base는 진짜 main의 커밋 번호이며, 검토자가 받은 글에 그 커밋의 변경이 있다",
+        "고정 verify가 도는 동안 refs/remotes/origin/main을 작업 커밋으로 옮겨도 audit-run의 --base와 검토자가 받은 글이 같다"
+      ],
+      "verify": "node --test --test-name-pattern '^runner-checks:' scripts/test/exact-base-ref.test.mjs"
+    },
+    {
+      "id": "runner-main-moved",
+      "description": "가리는 태그나 브랜치가 있어도 main이 앞서 나간 것을 알아채고, 검사 전에 작업 브랜치를 진짜 main 위로 옮긴다",
+      "steps": [
+        "리더가 일하는 동안 GitHub의 main에 커밋이 하나 더 합쳐지고, 리더가 origin/main이라는 태그(또는 브랜치)를 자기 커밋에 만든다",
+        "검사받은 커밋이 새 main을 포함한다",
+        "새 main과 충돌하면 리더가 받는 안내의 rebase 명령은 refs/remotes/origin/main을 쓴다"
+      ],
+      "verify": "node --test --test-name-pattern '^runner-main-moved:' scripts/test/exact-base-ref.test.mjs"
+    },
+    {
+      "id": "runner-next-task",
+      "description": "앞 작업의 리더가 origin/main이라는 태그나 브랜치를 남겨도 다음 작업은 보류되지 않고 진짜 main에서 시작한다",
+      "steps": [
+        "첫 작업의 리더가 그 태그(또는 브랜치)를 자기 커밋에 남기고 끝난다",
+        "둘째 작업의 리더가 시작한 작업 폴더의 커밋이 진짜 main이다"
+      ],
+      "verify": "node --test --test-name-pattern '^runner-next-task:' scripts/test/exact-base-ref.test.mjs"
+    },
+    {
+      "id": "runner-final-check",
+      "description": "실행의 시작 커밋, main CI를 보는 커밋, 최종 검사의 커밋과 diff가 모두 진짜 main이다",
+      "steps": [
+        "origin/main이라는 태그(또는 브랜치)가 있는 저장소에서 실행을 시작하고, 합쳐진 작업이 있는 최종 검사를 돌린다",
+        "시작 커밋과 CI를 물어본 커밋이 진짜 main이고, 최종 검사는 진짜 main 커밋에서 돌며 검토자의 diff에 합쳐진 변경이 있다",
+        "원격에 main이라는 태그가 있어도 실행기는 새 main을 받아 온다"
+      ],
+      "verify": "node --test --test-name-pattern '^runner-final-check:' scripts/test/exact-base-ref.test.mjs"
+    },
+    {
+      "id": "named-base",
+      "description": "verify와 audit-run에 --base main 또는 origin/main을 주면 같은 이름의 태그나 브랜치가 HEAD에 있어도 그 브랜치의 커밋과 견준다. 커밋 번호와 다른 태그 이름은 지금처럼 쓴다",
+      "steps": [
+        "태그 main과 origin/main, 브랜치 origin/main을 HEAD에 만든 저장소에서 두 스크립트를 돌린다: 출력의 merge-base가 진짜 브랜치의 커밋이다",
+        "로컬 main이 없으면 origin 쪽과 견준다. 둘 다 없고 태그 main만 있으면 두 스크립트가 오류(종료 코드 2)로 멈춘다",
+        "커밋 번호와 같은 이름의 브랜치가 있어도 커밋 번호는 그 커밋이고, v1 같은 태그도 그대로 쓸 수 있다 (지금도 되는 것의 회귀 확인)"
+      ],
+      "verify": "node --test --test-name-pattern '^named-base:' scripts/test/exact-base-ref.test.mjs"
+    },
+    {
+      "id": "judge-base",
+      "description": "judge의 절차는 기준을 처음에 한 번 전체 이름으로 읽어 커밋으로 바꾸고, 검사 도구를 꺼내는 것부터 모든 명령에 그 커밋을 쓴다",
+      "steps": [
+        "main이라는 태그가 작업자의 커밋을 가리키는 저장소에서 judge.md에 적힌 기준 읽기와 도구 꺼내기 명령을 그대로 돌린다",
+        "꺼낸 도구가 진짜 main의 것이고, judge.md의 명령에 짧은 기준 이름이 남아 있지 않다"
+      ],
+      "verify": "node --test --test-name-pattern '^judge-base:' scripts/test/exact-base-ref.test.mjs"
+    },
+    {
+      "id": "reviews-base",
+      "description": "로컬 main이 origin/main보다 뒤면 scripts/review의 크기·안내와 scripts/cross-review의 재료에서 이미 합쳐진 변경이 빠진다",
+      "steps": [
+        "로컬 main은 옛 커밋, origin/main은 큰 변경이 합쳐진 커밋에 두고 작업 브랜치에서 한 줄을 바꾼다",
+        "크기가 아주 작음이고, 안내의 명령이 갈라져 나온 origin/main의 커밋과 견주며, 재료에 합쳐진 파일이 없고 내 변경은 있다"
+      ],
+      "verify": "node --test --test-name-pattern '^reviews-base:' scripts/test/exact-base-ref.test.mjs"
+    },
+    {
+      "id": "session-base",
+      "description": "로컬 main이 origin/main보다 뒤면 pmx-session open이 origin/main에서 새 작업 폴더를 시작하고, 새 브랜치는 main을 추적하지 않는다",
+      "steps": [
+        "로컬 main이 뒤처진 저장소에서 작업 하나를 연다",
+        "새 폴더의 커밋이 origin/main이고 새 브랜치에 추적 설정이 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^session-base:' scripts/test/exact-base-ref.test.mjs"
+    }
+  ]
+}
