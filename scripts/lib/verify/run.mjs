@@ -74,6 +74,13 @@ export function groupOf(leader) {
   return all.filter((p) => pids.has(p.pid));
 }
 
+// Whether a process of a snapshot is still running (zombies count as gone).
+export function anyRunning(procs) {
+  if (!procs.length) return false;
+  const r = spawnSync("ps", ["-o", "stat=", "-p", procs.map((p) => p.pid).join(",")], { encoding: "utf8", timeout: 10_000, killSignal: "SIGKILL" });
+  return (r.stdout ?? "").split("\n").some((l) => /^\s*[^Z\s]/.test(l));
+}
+
 export const signalAll = (leader, procs, signal) => {
   for (const pid of [-leader, ...procs.filter((p) => p.pgid !== leader).map((p) => p.pid)]) {
     try {

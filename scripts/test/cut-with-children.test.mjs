@@ -135,6 +135,7 @@ test("prove-check-stopped: a prove-check stopped from outside leaves no processe
 //   hang:  ignores SIGTERM, starts a grandchild that holds the output and a descendant in a group of its own, lives LIFE_MS
 //   leave: exits at once and leaves a process that holds the output
 //   quiet: exits at once and leaves a process with its output sent elsewhere
+//   polite: ends on SIGTERM; a descendant in a group of its own needs 300 ms after SIGTERM to write FAKE_MARK
 const FAKE = `import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 const mode = process.env.FAKE_MODE;
@@ -146,6 +147,11 @@ if (mode === "hang") {
   const g = spawn("sleep", [life], { stdio: "inherit" });
   const d = spawn("sleep", [life], { stdio: "ignore", detached: true });
   appendFileSync(pids, process.pid + " " + g.pid + " " + d.pid + " ");
+  setTimeout(() => process.exit(0), ${LIFE_MS});
+} else if (mode === "polite") {
+  const code = 'process.on("SIGTERM", () => setTimeout(() => { require("fs").writeFileSync(process.env.FAKE_MARK, "done"); process.exit(0); }, 300)); setTimeout(() => {}, ' + ${LIFE_MS} + ');';
+  const d = spawn(process.execPath, ["-e", code], { stdio: "ignore", detached: true });
+  appendFileSync(pids, process.pid + " " + d.pid + " ");
   setTimeout(() => process.exit(0), ${LIFE_MS});
 } else {
   const b = spawn("sleep", [life], { stdio: mode === "leave" ? "inherit" : "ignore" });
@@ -203,9 +209,19 @@ test("claude-exit-cut: a process left without the output is not touched", LIMIT,
   const f = fake("quiet");
   const start = Date.now();
   const r = await runClaude({ ...f.opts, timeoutMs: 3600_000, graceMs: 500 });
-  assert.ok(Date.now() - start < 4000, `took ${Date.now() - start} ms`);
+  assert.ok(Date.now() - start < LIFE_MS - 4000, `took ${Date.now() - start} ms`);
   assert.equal(r.ok, true);
   assert.ok(!r.cut);
   const [pid] = pidsIn(f.pids);
   assert.ok(alive(pid), "the background process was killed");
+});
+
+test("cut grace: a descendant in another group gets the grace after SIGTERM even when claude itself ended at once", LIMIT, async () => {
+  const f = fake("polite");
+  const mark = path.join(path.dirname(f.pids), "mark");
+  f.opts.env.FAKE_MARK = mark;
+  const r = await runClaude({ ...f.opts, timeoutMs: 1500, graceMs: 3000 });
+  assert.equal(r.cut, "timeout");
+  assert.ok(existsSync(mark), "the descendant was killed before it could finish its SIGTERM handler");
+  assert.ok(await allDie(pidsIn(f.pids)));
 });

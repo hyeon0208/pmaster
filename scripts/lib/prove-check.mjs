@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { gitConfig } from "./git-config.mjs";
 import { git, resolveBase } from "./verify/git.mjs";
-import { groupOf, signalAll } from "./verify/run.mjs";
+import { anyRunning, groupOf, signalAll } from "./verify/run.mjs";
 
 const SCRIPTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tail = (s, n = 20) => s.trimEnd().split("\n").slice(-n).join("\n");
@@ -100,7 +100,8 @@ function runCommand(run, cwd, limitSec) {
       signal = sig;
     });
     child.on("close", () => {
-      if (!cut || groupOf(child.pid)?.length === 0) finish();
+      // Cut: end early only when every process is gone, so one in another group still gets its grace before SIGKILL.
+      if (!cut || (groupOf(child.pid)?.length === 0 && !anyRunning(procs))) finish();
     });
   });
 }

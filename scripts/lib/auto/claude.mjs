@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { groupOf, signalAll } from "../verify/run.mjs";
+import { anyRunning, groupOf, signalAll } from "../verify/run.mjs";
 
 export function limitOf(lastRate, result) {
   const info = lastRate?.rate_limit_info;
@@ -185,7 +185,8 @@ export function runClaude(opts) {
     });
     child.on("close", (code) => {
       exitCode ??= code;
-      if (!cut || groupOf(child.pid)?.length === 0) end();
+      // Cut: end early only when every process is gone, so one in another group still gets its grace before SIGKILL.
+      if (!cut || (groupOf(child.pid)?.length === 0 && !anyRunning(procs))) end();
     });
   });
 }
