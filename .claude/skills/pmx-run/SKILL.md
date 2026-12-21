@@ -87,7 +87,7 @@ When the person says "이어서 해줘" (or the like), the prompt hook adds a `p
 - When the same failure comes back, doubt your premises before trying another fix: write down what you assumed and check each assumption.
 - verify records each failure in the mistake log by itself and prints `mistake m-… recorded`. After you fix it, add why it happened: `scripts/mistakes note <id> --cause "<one line>"`.
 - If verify prints `STOP same-failure limit`, or the Stop hook stops blocking after `maxIterations`: stop. Add to progress.md what you assumed (premises) and what you tried, then ask a person. Do not change the check, the criteria or the config to get past it. Do not run pmx-correct on a STOP.
-- INCONCLUSIVE: run `scripts/doctor` and report its output. Do not install or reconfigure tools unless asked.
+- INCONCLUSIVE: run `scripts/doctor` and report its output. Do not install or reconfigure tools unless asked. A row that says `timed out` is not a tool problem: verify cut a command that hung. Look at the process it names (the check's log has the whole list); the code or the environment may be the cause.
 
 ## 4. Finish the change
 

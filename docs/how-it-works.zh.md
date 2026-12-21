@@ -53,7 +53,7 @@ pmaster 创建和使用的所有文档与文件（谁写、何时读、是否进
 
 ## 检查与 verify
 
-`scripts/verify` 给出一个判定：VERIFIED（退出码 0）、NOT VERIFIED（1）或 INCONCLUSIVE（2，工具问题或不稳定的通过）。它把工作区与基准分支（`git.mergeInto`：`main`，team 模式为 `dev`；本地分支落后时用 `origin/` 上的那份）的 merge-base 比较，并运行：
+`scripts/verify` 给出一个判定：VERIFIED（退出码 0）、NOT VERIFIED（1）或 INCONCLUSIVE（2，工具问题、不稳定的通过或超时）。它把工作区与基准分支（`git.mergeInto`：`main`，team 模式为 `dev`；本地分支落后时用 `origin/` 上的那份）的 merge-base 比较，并运行：
 
 | 内容 | 失败条件 |
 |---|---|
@@ -62,6 +62,8 @@ pmaster 创建和使用的所有文档与文件（谁写、何时读、是否进
 | red 检查 | 新项在添加它的提交中已经通过；未提交时（`git.autoCommit` 为 false）：没有一次先前的 verify 运行以相同测试看到它失败就通过了（标准和测试先于代码） |
 | 已批准的标准 | 基准上的某项被修改或删除 |
 | 测试数量 | 某测试文件的测试比基准少或跳过更多 |
+
+卡住的命令会连同它启动的所有进程一起被终止：超过时限（检查 20 分钟，验收项 10 分钟），或者 5 分钟内没有任何进程使用 CPU 也没有输出。它不会重跑，报告、`result.json` 和日志会写出当时仍在运行的进程。verify 运行期间，运行文件夹中的 `running.json` 写着正在运行的命令和开始时间。
 
 结果和日志保存在 `.pmaster/evidence/<feature>/<run>/`；每个功能保留最近的运行（5 次，`maxSameFailure` 更大时取它）和最后一次通过，超过 30 天的运行会被删除。`scripts/audit-run` 另外查找从测试中删除的断言、`expect(1).toBe(1)` 这类空检查，以及改动的受保护路径。CI 在每个 pull request 上再次运行两者。
 

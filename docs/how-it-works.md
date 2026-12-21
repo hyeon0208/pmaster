@@ -53,7 +53,7 @@ Every document and file pmaster makes and uses, with who writes it, when it is r
 
 ## Checks and verify
 
-`scripts/verify` gives one verdict: VERIFIED (exit 0), NOT VERIFIED (1) or INCONCLUSIVE (2, a tool problem or a flaky pass). It compares the working tree with the merge-base of the base branch (`git.mergeInto`: `main`, or `dev` in team mode; its `origin/` copy when the local branch is behind it) and runs:
+`scripts/verify` gives one verdict: VERIFIED (exit 0), NOT VERIFIED (1) or INCONCLUSIVE (2, a tool problem, a flaky pass or a timeout). It compares the working tree with the merge-base of the base branch (`git.mergeInto`: `main`, or `dev` in team mode; its `origin/` copy when the local branch is behind it) and runs:
 
 | What | Fails when |
 |---|---|
@@ -62,6 +62,8 @@ Every document and file pmaster makes and uses, with who writes it, when it is r
 | Red check | a new item already passed at the commit that added it; uncommitted (`git.autoCommit` false): it passed without an earlier verify run that saw it fail with the same tests (criteria and tests come before the code) |
 | Approved criteria | an item on the base was changed or removed |
 | Test count | a test file has fewer tests or more skips than at the base |
+
+A command that hangs is cut with every process it started: after its limit (20 minutes for a check, 10 for an acceptance item), or after 5 minutes in which none of its processes used any CPU or printed. It is not run again, and the report, `result.json` and the log name the processes that were still running. While verify runs, `running.json` in the run folder says which command is running and since when.
 
 Results and logs go to `.pmaster/evidence/<feature>/<run>/`; each feature keeps its newest runs (5, or `maxSameFailure` if larger) and its last pass, and runs older than 30 days are deleted. `scripts/audit-run` separately looks for assertions removed from tests, empty checks such as `expect(1).toBe(1)`, and changed protected paths. CI runs both again on every pull request.
 

@@ -53,7 +53,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일(누가 쓰나, 언제 읽나
 
 ## 검사와 verify
 
-`scripts/verify`는 판정 하나를 낸다: VERIFIED(종료 코드 0), NOT VERIFIED(1), INCONCLUSIVE(2, 도구 문제나 불안정한 통과). 작업 트리를 기준 브랜치(`git.mergeInto`: `main`, team 모드는 `dev`, 로컬 브랜치가 뒤처졌으면 `origin/` 쪽)의 merge-base와 비교해 다음을 돌린다.
+`scripts/verify`는 판정 하나를 낸다: VERIFIED(종료 코드 0), NOT VERIFIED(1), INCONCLUSIVE(2, 도구 문제, 불안정한 통과, 시간 초과). 작업 트리를 기준 브랜치(`git.mergeInto`: `main`, team 모드는 `dev`, 로컬 브랜치가 뒤처졌으면 `origin/` 쪽)의 merge-base와 비교해 다음을 돌린다.
 
 | 무엇 | 실패할 때 |
 |---|---|
@@ -62,6 +62,8 @@ pmaster가 만들고 쓰는 모든 문서와 파일(누가 쓰나, 언제 읽나
 | red 검사 | 새 항목이 그것을 추가한 커밋에서 이미 통과. 커밋하지 않을 때(`git.autoCommit` false): 같은 테스트로 실패를 본 앞선 verify 실행 없이 통과(기준과 테스트가 코드보다 먼저) |
 | 승인된 기준 | 기준 브랜치에 있던 항목이 바뀌거나 지워짐 |
 | 테스트 수 | 테스트 파일의 테스트가 기준보다 적거나 건너뛰기가 많음 |
+
+멈춘 명령은 그것이 띄운 프로세스까지 모두 끊는다. 제한 시간(검사 20분, acceptance 항목 10분)이 지났거나, 5분 동안 어느 프로세스도 CPU를 쓰지 않고 출력도 없을 때다. 다시 돌리지 않으며, 보고와 `result.json`과 로그에 그때 남아 있던 프로세스를 적는다. verify가 도는 동안 실행 폴더의 `running.json`에 지금 도는 명령과 시작 시각이 있다.
 
 결과와 로그는 `.pmaster/evidence/<feature>/<run>/`에 남는다. 기능마다 최근 실행(5개, `maxSameFailure`가 더 크면 그만큼)과 마지막 통과만 남고, 30일 지난 실행은 지워진다. `scripts/audit-run`은 따로 테스트에서 지워진 단언, `expect(1).toBe(1)` 같은 빈 검사, 바뀐 보호 경로를 찾는다. CI는 pull request마다 둘을 다시 돌린다.
 

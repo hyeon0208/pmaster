@@ -122,7 +122,7 @@ export function selectChecks({ root, changed, all, mergeBase, head, config = {} 
   return checks;
 }
 
-export function runCheck(check, root, logPath) {
+export async function runCheck(check, root, logPath) {
   const missing = check.needs.filter((n) => !hasCommand(n));
   const base = { name: check.name, command: `cd ${check.cwd} && ${check.cmd}`, log: logPath };
   if (missing.length) {
@@ -131,7 +131,5 @@ export function runCheck(check, root, logPath) {
   if (check.nodeModules && needsInstall(path.join(root, check.nodeModules))) {
     return { ...base, status: "inconclusive", reason: `no node_modules in ${check.nodeModules}. Run npm ci there.` };
   }
-  const r = runWithRetry(check.cmd, path.join(root, check.cwd), logPath, 1200);
-  const reason = r.status === "inconclusive" ? "a tool is missing or the wrong version. Run scripts/doctor." : undefined;
-  return { ...base, status: r.status, exitCode: r.exitCode, attempts: r.attempts, output: r.output, reason };
+  return { ...base, ...(await runWithRetry(check.cmd, path.join(root, check.cwd), logPath, 1200)) };
 }
