@@ -16,3 +16,9 @@ T-046: 승인된 완료 기준을 고치려 하면 바로 막기.
 - 2026-12-22 decision: criteriaFacts와 승인본 계산을 scripts/lib/auto/criteria.mjs로 옮겨 실행기와 guard가 같은 함수를 부르고, guard는 쓰기 결과를 "커밋 하나 더"로 넘김 — 임시 git 객체로 main.mjs를 부르는 안은 guard가 키·GitHub 모듈을 읽고 서로 읽는 구조가 됨, 의견 셋 일치 (by 자율 작업)
 - 2026-12-22 decision: guard는 run.json의 저장 승인본을 믿고, 재개 때 run.json을 다시 읽는 위험은 TASKS.md에 따로 적음 — guard가 이미 그 폴더 쓰기를 막고 이번 변경 전부터 있던 길, 의견 셋 일치 (by 자율 작업)
 - 2026-12-22 approved: intent and acceptance (6 items) by 자율 작업
+- 2026-12-22 red: 433fc17에서 여섯 항목 모두 guard 쪽 단언에서 실패(guard가 아무것도 막지 않음). lock-matches-runner의 실행기 쪽 판정은 그때도 기대값대로
+- 2026-12-22 fix: fe495a1 criteriaFacts·acceptanceFacts·mainItems·withMain을 `scripts/lib/auto/criteria.mjs`로 옮기고(실행기는 다시 내보냄) "커밋 하나 더" 읽기를 더함, guard가 자율 작업 세션의 acceptance.json 쓰기를 그 함수로 판정. 작업 중 이 세션의 guard(프로젝트 hook)가 반쯤 고친 guard.mjs를 읽어 파일 도구를 모두 막았고, 남은 수정을 한 번에 넣어 풀림
+- 2026-12-22 verify: fe495a1에서 `NODE_OPTIONS=--v8-pool-size=0 scripts/verify` → VERIFIED (4 checks, 168 acceptance items, red 6개 통과, tests 732 -> 738, 증거 .pmaster/evidence/auto-criteria-guard/20261221-201459-103-84c8), `scripts/audit-run . --base refs/remotes/origin/main` → PASS (human interventions: 0, none)
+- 2026-12-22 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-22 self-correct: nothing due
+- 2026-12-22 확인 못 함: 실제 밤샘 실행에서 리더가 기준을 고치려다 막히는 것(이번 실행은 시작 때 고정한 옛 guard가 돎). 가짜 실행 기록과 git 저장소에서 guard를 직접 돌려서만 확인
