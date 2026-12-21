@@ -24,3 +24,4 @@ T-047: 리더가 막혔다고 끝낸 작업은 바로 보류하기.
 - 2026-12-22 확인 못 함: 실제 밤샘 실행에서 막힘을 바로 보류하는 것(이번 실행은 시작 때 고정한 옛 실행기가 판정함). 가짜 gh·claude로만 확인
 - 2026-12-22 확인 못 함: 실제 Claude Code 리더 세션이 Stop hook에 `last_assistant_message`를 넘기는지(공식 문서로만 확인, 값이 없으면 지금처럼 막음)
 - 2026-12-22 확인 못 함: 새 테스트가 Linux CI에서 통과하는지(이 컴퓨터는 macOS)
+- 2026-12-22 verify: bf8743d에서 `scripts/verify --all --base origin/main` → VERIFIED (11 checks, 154 acceptance items, red 8개 통과, tests 710 -> 720, 증거 .pmaster/evidence/_run/20261221-173644-647-31c4), `scripts/audit-run . --base origin/main` → PASS (human interventions: 0, none). 그 뒤 이 줄만 더함
