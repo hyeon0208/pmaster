@@ -20,3 +20,5 @@
 - 2026-12-21 11:44 same-failure: acceptance auto-finish-notice/open-window: ✖ open-window: a window opened during a run watches it; one opened after the end shows the summary at once (Nms) ×3 (limit 3). Stopped; premises and attempts follow.
 - 2026-12-21 구현: 사람이 패치 적용. 알림(`notify.mjs`), `watch --wait`, resume을 모델에게 넘김, 창 열기 안내, 끊김 표시, `start.json`
 - 2026-12-21 verify: VERIFIED (4 checks, 142 acceptance items, 6 red, tests 685 -> 698, 증거 .pmaster/evidence/auto-finish-notice/20261221-120700-433-925e, `NODE_OPTIONS=--v8-pool-size=0`)
+- 2026-12-21 judge: VERIFIED (content:0db5c49b03b8)
+- 2026-12-21 self-correct: nothing due
