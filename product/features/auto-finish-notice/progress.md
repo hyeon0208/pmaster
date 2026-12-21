@@ -6,3 +6,17 @@
 - 2026-12-21 approved: intent and acceptance (6 items) by hyeonjun — "기본 알림 + 해당 세션 터미널에도 작업 완료 안내 응답하도록해."
 - 2026-12-21 review plan(bugs-1): 반영 — ① Monitor가 30분에 끊겨 끝을 놓침 → `watch --wait`를 백그라운드로, SKILL 확인을 기준에 ② 시작 실패가 옛 실행 결과로 보임 → 띄운 실행기 pid 기록(start.json)으로 판단, 시작 못 함과 이유 ③ 재부팅 뒤 pid 재사용 → 부팅 시각보다 오래된 run.json은 죽은 것으로 ④ 알림 시간 제한, 보고서 실패와 무관하게 알림 ⑤ 압축(compact) 뒤에는 창 안내를 넣지 않음. 반영 안 함 — `--wait`가 shown.json을 남기기: 끝 요약이 두 번 나오는 편이 놓치는 것보다 나음
 - 2026-12-21 확인 못 함(예정): 실제 알림 표시(macOS는 사람이 확인, Windows는 이 컴퓨터에서 볼 수 없음)
+- 2026-12-21 red: c92950f `test: auto-finish-notice acceptance criteria` — 12개 중 11개 실패(1개는 지금 동작을 지키는 테스트)
+- 2026-12-21 review code(bugs-1, 구현 복사본): 6건 모두 고침 — ① [치명] 재부팅 뒤 pid 재사용이면 resume한 실행기가 "이미 도는 중"으로 죽음 → 띄우기 전에 옛 pid를 지움, 실제 실행기로 테스트 ② 연달아 resume하면 실행기 둘 → 등록 전이면 막고 status에 "시작하는 중" ③ 거절된 두 번째 실행기 때문에 도는 실행을 시작 못 함으로 알림 ④ 에이전트의 `scripts/pmx-auto stop`도 알림 ⑤ 요약에 멈춘 이유 ⑥ 이 기능 전에 시작한 실행의 한계를 문서에
+- 2026-12-21 decision: 테스트 준비 코드(`pmx-update-helpers.mjs`)에서 git 자동 정리를 끔 — 오늘 올라간 git 2.54가 커밋 뒤 뒤에서 저장소를 정리해, 바로 복제하는 테스트가 고치기 전 코드에서도 들쭉날쭉 실패(원인: clone의 `failed to copy file`)
+- 2026-12-21 구현 복사본 전체 테스트: 658 통과, 0 실패, 3 건너뜀(`NODE_OPTIONS=--v8-pool-size=0`; 옵션 없이는 `docs-guard.mjs` 자식이 CPU 0%로 10분 섬, T-043)
+- 2026-12-21 Stop hook의 NOT VERIFIED: 전제 — 구현은 보호 경로(scripts/lib, .claude)라 사람이 패치를 적용하기 전에는 새 기준이 실패하는 것이 맞음
+- 2026-12-21 11:44 same-failure: check root-test-scripts: ✖ notify-end: the runner tells the desktop once when every task was handled (Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-21 11:44 same-failure: acceptance auto-finish-notice/notify-end: ✖ notify-end: the runner tells the desktop once when every task was handled (Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-21 11:44 same-failure: acceptance auto-finish-notice/notify-stop: ✖ notify-stop: a stop of its own and a start that failed are told, with the reason (Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-21 11:44 same-failure: acceptance auto-finish-notice/resume-watch: ✖ resume-watch: resume starts the runner and goes on to the model, which watches; the person sees it at once (Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-21 11:44 same-failure: acceptance auto-finish-notice/wait-end: ✖ wait-end: --wait says nothing until the run ends, then the summary and the report link (Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-21 11:44 same-failure: acceptance auto-finish-notice/cut-off: ✖ cut-off: a run whose runner is gone is told as cut off, with how to go on (Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-21 11:44 same-failure: acceptance auto-finish-notice/open-window: ✖ open-window: a window opened during a run watches it; one opened after the end shows the summary at once (Nms) ×3 (limit 3). Stopped; premises and attempts follow.
+- 2026-12-21 구현: 사람이 패치 적용. 알림(`notify.mjs`), `watch --wait`, resume을 모델에게 넘김, 창 열기 안내, 끊김 표시, `start.json`
+- 2026-12-21 verify: VERIFIED (4 checks, 142 acceptance items, 6 red, tests 685 -> 698, 증거 .pmaster/evidence/auto-finish-notice/20261221-120700-433-925e, `NODE_OPTIONS=--v8-pool-size=0`)

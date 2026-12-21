@@ -133,6 +133,9 @@ export function publish(root, run, opts) {
   return { url: run.issue, problem: r.ok ? null : r.err };
 }
 
+// Why a run stopped or failed, in the runner's words; nothing for one that finished.
+export const whyEnded = (run) => (run.status === "stopped" ? run.stopReason : run.status === "failed" ? run.error : null);
+
 // Short summary for the Claude window (shown by the hook at the next prompt or session start).
 // lang: the project's setting, for a run without a language of its own.
 export function summary(run, lang) {
@@ -142,6 +145,7 @@ export function summary(run, lang) {
   return [
     w.summary(run.id, run.status === "done" ? (n("held") + n("skipped") || run.final?.failed ? w.unfinished : w.complete) : run.status),
     w.summaryCounts(n("merged"), n("held"), n("skipped"), run.endedAt && duration(run.startedAt, run.endedAt, run.lang ?? lang)),
+    ...(whyEnded(run) ? [whyEnded(run)] : []),
     run.issue ? w.link(run.issue) : w.noLink,
   ].join("\n");
 }

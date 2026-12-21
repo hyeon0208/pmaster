@@ -38,7 +38,7 @@ const runOf = (over = {}) => ({ id: "r1", lang: "en", status: "running", pid: pr
 const ended = (over = {}) => runOf({ status: "done", pid: null, endedAt: "2026-12-21T04:00:00.000Z", ...over });
 
 // Runs the real runner (resume of an ended run) with a fake gh and osascript; notes: what the notifier was called with.
-function runner(r, { tasks, gh = "", ci = "success", notifier = "", person = false } = {}) {
+function runner(r, { tasks, gh = "", ci = "success", notifier = "", person = false, state = {} } = {}) {
   const bin = tmp("afn-bin-");
   const note = path.join(bin, "notes");
   const exe = (name, body) => { writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(path.join(bin, name), 0o755); };
@@ -46,9 +46,9 @@ function runner(r, { tasks, gh = "", ci = "success", notifier = "", person = fal
   exe("claude", "exit 1");
   exe("caffeinate", "exit 0");
   if (notifier !== null) exe("osascript", `printf '%s\\n' "$@" >> "${note}"; echo == >> "${note}"\n${notifier}`);
-  writeJson(r.p.run, ended({ autoMerge: true, tasks, endedAt: T0, frozenHash: "x", frozenDir: bin }));
+  writeJson(r.p.run, ended({ autoMerge: true, tasks, endedAt: T0, frozenHash: "x", frozenDir: tmp("afn-frozen-"), ...state }));
   writeJson(r.p.approval, { by: "person", runId: "r1", resumedBy: "person", resumedAt: new Date().toISOString() });
-  const out = spawnSync(process.execPath, [path.join(AUTO, "main.mjs"), "resume", "--root", r.dir], { encoding: "utf8", timeout: 60_000, env: { ...process.env, PMX_AUTO_RUNNER: "1", PMX_AUTO_POLL_MS: "10", PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
+  const out = spawnSync(process.execPath, [path.join(AUTO, "main.mjs"), "resume", "--root", r.dir], { encoding: "utf8", timeout: 60_000, env: { ...process.env, STOP_FILE: r.p.stop, PMX_AUTO_RUNNER: "1", PMX_AUTO_POLL_MS: "10", PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
   return { out, calls: existsSync(note) ? readFileSync(note, "utf8").split("==\n").filter(Boolean) : [], run: readJson(r.p.run) };
 }
 const HELD = [{ id: "T-1", title: "a", status: "held", heldReason: "over 4 hours of work" }, { id: "T-2", title: "b", status: "held", heldReason: "over 4 hours of work" }];
@@ -96,6 +96,9 @@ test("notify-stop: silent when a person stopped it; a broken, missing or hanging
   const person = runner(repo(), { tasks: [{ id: "T-1", title: "a", status: "todo" }], person: true });
   assert.equal(person.run.status, "stopped", person.out.stderr);
   assert.equal(person.calls.length, 0);
+  const agent = runner(repo(), { tasks: [{ id: "T-1", title: "a", status: "todo" }], gh: 'case "$*" in *check-runs*) echo "x pmx-auto stop" > "$STOP_FILE";; esac' });
+  assert.equal(agent.run.status, "stopped", agent.out.stderr);
+  assert.equal(agent.calls.length, 1, "scripts/pmx-auto stop can be an agent's");
   const broken = runner(repo(), { tasks: HELD, notifier: "exit 3" });
   assert.equal(broken.run.status, "done");
   assert.equal(broken.out.status, 0);
@@ -161,6 +164,9 @@ test("wait-end: --wait says nothing until the run ends, then the summary and the
   assert.deepEqual(w.waits, [0, 0], "no progress lines");
   assert.match(w.out, /Done 2/);
   assert.ok(w.out.includes(ISSUE));
+  const s = repo();
+  writeJson(s.p.run, ended({ status: "stopped", stopReason: "main CI is failure" }));
+  assert.match((await watched(s, { wait: true }, [])).out, /main CI is failure/, "why it stopped");
   const cli = spawnSync(process.execPath, [path.join(AUTO, "main.mjs"), "watch", "--wait", "--root", r.dir], { encoding: "utf8", timeout: 20_000 });
   assert.match(cli.stdout, /Done 2/);
   assert.match(readFileSync(SKILL, "utf8"), /watch --wait[^\n]*background/);
@@ -183,11 +189,23 @@ test("wait-end: a runner that was just started is waited for; when it could not 
   }
 });
 
-test("wait-end: the hook records the runner it started", () => {
+test("wait-end: the hook records the runner it started; a second resume meanwhile starts no other", () => {
   const r = repo();
   writeJson(r.p.run, ended({ status: "stopped" }));
   resume(r);
-  assert.ok(readJson(r.p.start).pid > 0);
+  const first = readJson(r.p.start).pid;
+  assert.ok(first > 0);
+  assert.ok(resume(r).block);
+  assert.equal(readJson(r.p.start).pid, first);
+  assert.match(hook.statusText(r.state, "en"), /starting/);
+});
+
+test("wait-end: a refused second runner does not end the watch of the run that is going", async () => {
+  const r = repo();
+  writeJson(r.p.run, runOf());
+  writeJson(r.p.start, { pid: DEAD, at: new Date().toISOString(), error: "a run is already going" });
+  const w = await watched(r, { wait: true }, [() => writeJson(r.p.run, ended({ endedAt: new Date(Date.now() + 1000).toISOString() }))]);
+  assert.match(w.out, /Done 2/);
 });
 
 test("cut-off: a run whose runner is gone is told as cut off, with how to go on", async () => {
@@ -211,6 +229,8 @@ test("cut-off: after a reboot another process with the same number is not the ru
   utimesSync(r.p.run, before, before);
   assert.match(hook.statusText(r.state, "en"), /cut off/i);
   assert.equal(resume(r).block, null, "it can be resumed");
+  const { run, out } = runner(r, { tasks: HELD, state: { status: "running", endedAt: undefined, pid: readJson(r.p.run).pid } });
+  assert.equal(run.status, "done", `the real runner takes it over: ${out.stderr}`);
 });
 
 test("open-window: a window opened during a run watches it; one opened after the end shows the summary at once", () => {

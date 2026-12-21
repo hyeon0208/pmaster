@@ -21,13 +21,16 @@ import { publish } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
 import { criteriaReasons, gateReasons, itemsOf, openCriticals, safetyFiles, same } from "./gate.mjs";
+import { notice, notify } from "./notify.mjs";
 import { oneLine, statusText } from "./hook.mjs";
 import { finalSeats, rangeProblem, reviewCommit, roundPlan, storedReviews } from "./review.mjs";
 import { configRange, parseRange, rangeText } from "../review/lineup.mjs";
 import { configLang, textOf } from "./text.mjs";
-import { appendLine, isStopped, paths, pidAlive, readJson, readLines, repoKey, setStop, stateDir, writeJson } from "./state.mjs";
+import { appendLine, isStopped, paths, readJson, readLines, repoKey, runAlive, setStop, stateDir, writeJson } from "./state.mjs";
 
 export const TASK_HOURS = 4;
+// The hook's stop reason. scripts/pmx-auto stop has another one: an agent can run it, so the person is told.
+const PERSON_STOP = /^person typed /;
 const POLL_MS = Number(process.env.PMX_AUTO_POLL_MS || 15_000);
 
 const sh = (cmd, args, opts = {}) => {
@@ -445,7 +448,7 @@ class Runner {
     const approval = readJson(this.p.approval);
     if (approval?.by !== "person") throw new Error("no start approval from a person (/pmx-auto, then the start answer)");
     let run = readJson(this.p.run);
-    if (run && pidAlive(run.pid) && run.pid !== process.pid) throw new Error(`a run is already going (pid ${run.pid})`);
+    if (runAlive(this.dir, run) && run.pid !== process.pid) throw new Error(`a run is already going (pid ${run.pid})`);
     if (this.mode === "run") {
       if (approval.runId) throw new Error("this approval was already used; type /pmx-auto again");
       run = runFromApproval(approval);
@@ -472,6 +475,7 @@ class Runner {
     if (!repo.ok) throw new Error(`gh repo view failed: ${repo.err}`);
     run.repo = JSON.parse(repo.out).nameWithOwner;
     this.save();
+    this.registered = true;
     this.log({ event: this.mode === "run" ? "start" : "resume", tasks: run.tasks.length });
     const guard = sleepGuard();
     try {
@@ -507,9 +511,17 @@ class Runner {
       run.pid = null;
       run.endedAt = new Date().toISOString();
       this.save();
-      this.report();
-      this.save();
-      if (run.status === "done") this.cleanup();
+      try {
+        this.report();
+        this.save();
+        if (run.status === "done") this.cleanup();
+      } finally {
+        // The person who typed stop knows; every other end is news.
+        if (run.status !== "stopped" || !PERSON_STOP.test(run.stopReason ?? "")) {
+          const n = notice(run);
+          notify(n.title, n.body);
+        }
+      }
     }
   }
 
@@ -986,7 +998,7 @@ export async function decide(root, run, question, { runner = runClaude } = {}) {
 
 async function main(argv) {
   const [cmd, ...rest] = argv;
-  const { values } = parseArgs({ args: rest, allowPositionals: true, options: { root: { type: "string" }, json: { type: "boolean" }, follow: { type: "boolean" }, tasks: { type: "string" }, id: { type: "string" }, verdict: { type: "string" }, reason: { type: "string" }, title: { type: "string" }, why: { type: "string" }, question: { type: "string" } } });
+  const { values } = parseArgs({ args: rest, allowPositionals: true, options: { root: { type: "string" }, json: { type: "boolean" }, follow: { type: "boolean" }, wait: { type: "boolean" }, tasks: { type: "string" }, id: { type: "string" }, verdict: { type: "string" }, reason: { type: "string" }, title: { type: "string" }, why: { type: "string" }, question: { type: "string" } } });
   const root = path.resolve(values.root ?? process.env.CLAUDE_PROJECT_DIR ?? ".");
   const top = git(root, "rev-parse", "--show-toplevel");
   if (!top.ok) return console.error("pmx-auto: not a git repository"), 2;
@@ -999,7 +1011,7 @@ async function main(argv) {
     return items.some((i) => i.ok === false) ? 1 : 0;
   }
   if (cmd === "status") return console.log(statusText(dir, lang)), 0;
-  if (cmd === "watch") return watch(dir, { follow: rest.includes("--follow"), lang });
+  if (cmd === "watch") return watch(dir, { follow: rest.includes("--follow"), wait: rest.includes("--wait"), lang });
   if (cmd === "stop") return setStop(dir, "pmx-auto stop"), console.log(textOf(lang).hook.stopRecorded), 0;
   if (cmd === "prepare") {
     const pending = readJson(p.pending);
@@ -1065,14 +1077,24 @@ async function main(argv) {
   }
   if (cmd === "run" || cmd === "resume") {
     if (!process.env.PMX_AUTO_RUNNER) return console.error("pmx-auto: the runner is started by the /pmx-auto hook after the start answer, or by /pmx-auto resume"), 2;
-    if (cmd === "resume") {
-      const run = readJson(p.run);
-      if (run) writeJson(p.run, reconcile(root, run));
+    const runner = new Runner(root, cmd);
+    try {
+      if (cmd === "resume") {
+        const run = readJson(p.run);
+        if (run) writeJson(p.run, reconcile(root, run));
+      }
+      await runner.start();
+    } catch (e) {
+      // It never took over run.json, so nothing else would tell the person (watch reads start.json).
+      if (!runner.registered) {
+        writeJson(p.start, { at: new Date().toISOString(), ...readJson(p.start), pid: process.pid, error: e.message });
+        notify(textOf(lang).notify.startFailed, e.message);
+      }
+      throw e;
     }
-    await new Runner(root, cmd).start();
     return 0;
   }
-  console.error("usage: scripts/pmx-auto check [--json] | prepare --tasks <file> | status | watch [--follow] | stop | decision --id <id> --verdict reject --reason <text> | decide --question <file> | add-task --title <t> --why <w>");
+  console.error("usage: scripts/pmx-auto check [--json] | prepare --tasks <file> | status | watch [--follow | --wait] | stop | decision --id <id> --verdict reject --reason <text> | decide --question <file> | add-task --title <t> --why <w>");
   return 2;
 }
 
