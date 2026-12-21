@@ -604,6 +604,8 @@ class Runner {
     };
     const config = gitConfigPrint(cwd);
     const r = await runWithLimits({ cwd, prompt, onData, settings: path.join(this.run.frozenDir, "settings.json"), resume: task.sessionId, timeoutMs: 3 * 3600_000, shouldStop: () => this.stopped(), env: { PMX_AUTO_RUN: this.run.id, PMX_AUTO_ROLE: "leader" } }, { shouldStop: () => this.stopped(), log: (e) => this.log({ task: task.id, ...e }) });
+    // A session cut with its processes (time limit, a person's stop, or a process left holding its output).
+    if (r.cut) this.log({ task: task.id, event: "leader-cut", cut: r.cut });
     // The guard keeps the leader from changing git config; if it changed anyway, nothing more runs git here.
     if (gitConfigPrint(cwd) !== config) {
       r.configChanged = true;

@@ -104,10 +104,10 @@ flowchart TD
 | `approval.json` | hook | [시작] 승인 |
 | `start.json` | hook, 실행기 | 마지막으로 띄운 실행기의 pid, 시작 못 한 이유 |
 | `run.json` | 실행기 | 작업 단계, PR, 머지 기록 |
-| `stop` | hook(`stop`) | 있으면 새 머지를 막고 5초 안에 세션을 끝냄 |
+| `stop` | hook(`stop`) | 있으면 새 머지를 막고 5초 안에 알아채 세션을 묶음째 끊음(SIGKILL까지 10초 더) |
 | `runs/<id>/` | 실행기 | 고정 복사본, 검토 기록, 결정 의견, 로그 |
 
-작업 폴더는 `~/.pmaster/auto-work/`에 둔다. 리더는 그 실행의 자기 작업 폴더 안에서만 보호 경로(scripts/, .claude/ 등)를 고칠 수 있다. guard는 모두 맞을 때만 허락한다: 역할이 리더, `run.json`이 그 실행이고 running, `stop` 없음, 같은 실행의 사람 승인, 그리고 실행기(`auto/main.mjs run|resume`)가 guard 프로세스의 조상(환경 변수만 꾸민 세션은 막힘). 그때도 `workflow.config.json`, `.claude/settings*.json`, `.github/`(CI는 리뷰 전에 저장소 토큰으로 돈다), `.git`과 worktree의 `.git` 포인터, `.pmaster/state`, 검사 증거의 실행 폴더(`.pmaster/evidence`와 그 기능 폴더·실행 폴더, 같은 실패 횟수의 근거. 화면 사진의 `*-drive` 폴더는 제외), git 설정 바꾸기, 작업 폴더 밖을 가리키는 링크(경로는 링크를 푼 실제 위치로 판단), `~/.pmaster/auto`, Claude Code 대화 기록(`~/.claude/projects`, 각 프로젝트의 `memory/`는 제외, 문서 guard의 근거), 사람의 다른 체크아웃(원래 폴더와 worktree)의 보호 경로, 머지·main push·hooksPath는 막는다. 실행기는 자기 git 명령을 모두 git hook과 `core.fsmonitor` 없이 돌리고, 리더 세션 동안 git 설정이 바뀌면 그 작업을 보류하고 실행을 멈추며(다른 창의 `git push -u`·`git branch -d`가 바꾸는 추적 설정, 곧 값이 `origin`인 `branch.<이름>.remote`와 `refs/heads/…`인 `branch.<이름>.merge`는 실행기가 쓰지 않으므로 비교에서 뺀다. 다른 branch 설정이나 원격 추가는 멈춘다), 고정 검사와 의존성 설치는 GitHub 로그인 없이 돌린다(리더가 쓴 코드가 실행기 로그인으로 돌지 않게). 막힌 호출(도구, 경로, 이유)과 리더의 `BLOCKED:` 이유는 보류된 작업의 보고서에 나온다. 실행이 끝나면 고정 복사본과 작업 폴더를 지우고 최근 10번의 실행 기록만 남긴다. 정지·실패한 실행은 `resume`을 위해 다음 시작 때까지 둔다.
+작업 폴더는 `~/.pmaster/auto-work/`에 둔다. 리더는 그 실행의 자기 작업 폴더 안에서만 보호 경로(scripts/, .claude/ 등)를 고칠 수 있다. guard는 모두 맞을 때만 허락한다: 역할이 리더, `run.json`이 그 실행이고 running, `stop` 없음, 같은 실행의 사람 승인, 그리고 실행기(`auto/main.mjs run|resume`)가 guard 프로세스의 조상(환경 변수만 꾸민 세션은 막힘). 그때도 `workflow.config.json`, `.claude/settings*.json`, `.github/`(CI는 리뷰 전에 저장소 토큰으로 돈다), `.git`과 worktree의 `.git` 포인터, `.pmaster/state`, 검사 증거의 실행 폴더(`.pmaster/evidence`와 그 기능 폴더·실행 폴더, 같은 실패 횟수의 근거. 화면 사진의 `*-drive` 폴더는 제외), git 설정 바꾸기, 작업 폴더 밖을 가리키는 링크(경로는 링크를 푼 실제 위치로 판단), `~/.pmaster/auto`, Claude Code 대화 기록(`~/.claude/projects`, 각 프로젝트의 `memory/`는 제외, 문서 guard의 근거), 사람의 다른 체크아웃(원래 폴더와 worktree)의 보호 경로, 머지·main push·hooksPath는 막는다. 실행기가 띄우는 `claude`(리더, 검토자, decide)는 자기 프로세스 묶음으로 돌고, 제한 시간(리더 3시간, 검토자 1시간, decide 4분)이나 사람의 정지에 그 묶음과 모든 자손을 SIGTERM, 10초 뒤 SIGKILL로 끊는다(T-048, `claude.mjs`의 `runClaude`). 끊긴 세션은 result 줄을 받았어도 성공이 아니다. `claude`가 끝났는데 남긴 프로세스가 출력을 잡고 있으면 5초 뒤 같이 끊고 결과는 그대로 본다. 끊긴 까닭은 로그에 `leader-cut`으로 남는다. 실행기는 자기 git 명령을 모두 git hook과 `core.fsmonitor` 없이 돌리고, 리더 세션 동안 git 설정이 바뀌면 그 작업을 보류하고 실행을 멈추며(다른 창의 `git push -u`·`git branch -d`가 바꾸는 추적 설정, 곧 값이 `origin`인 `branch.<이름>.remote`와 `refs/heads/…`인 `branch.<이름>.merge`는 실행기가 쓰지 않으므로 비교에서 뺀다. 다른 branch 설정이나 원격 추가는 멈춘다), 고정 검사와 의존성 설치는 GitHub 로그인 없이 돌린다(리더가 쓴 코드가 실행기 로그인으로 돌지 않게). 막힌 호출(도구, 경로, 이유)과 리더의 `BLOCKED:` 이유는 보류된 작업의 보고서에 나온다. 실행이 끝나면 고정 복사본과 작업 폴더를 지우고 최근 10번의 실행 기록만 남긴다. 정지·실패한 실행은 `resume`을 위해 다음 시작 때까지 둔다.
 
 ## 알려진 한계
 
@@ -122,6 +122,7 @@ flowchart TD
 - en·zh 글은 원어민이 확인하지 않았고, 실제 Claude Code 창에서 모델이 시작 화면을 그대로 옮기는지도 아직 보지 않았다.
 - 범위·인원·페르소나의 바뀐 실행기 동작은 단위 테스트로만 확인했고, 실제 밤샘 실행에서는 아직 보지 않았다.
 - 고정 검사기 전의 기준 판정과 추적 설정을 뺀 git 설정 비교는 가짜 `gh`·`claude`·고정 검사기로 실행기를 돌려 확인했고, 실제 밤샘 실행에서는 아직 보지 않았다.
+- 제한 시간·정지·남은 프로세스에 claude를 묶음째 끊는 것(T-048)은 가짜 `claude`로만 확인했고, 실제 claude가 SIGTERM 뒤 10초 안에 대화 기록을 다 쓰는지는 보지 않았다. 스스로 새 session을 만들고 부모가 먼저 죽은 뒤 생긴 손자는 남을 수 있다.
 - 막힘 바로 보류는 가짜 `gh`·`claude`로 실행기를, 꾸민 입력으로 Stop hook을 돌려 확인했고, 실제 밤샘 실행에서는 아직 보지 않았다. 같은 원인을 리더마다 다르게 적으면 3번 연속 규칙에 걸리지 않아 남은 작업이 하나씩 모두 보류될 수 있다.
 - 기준 쓰기 막기(T-046)는 머지되면 같은 실행의 다음 작업부터 작업 폴더의 프로젝트 hook(리더가 고칠 수 있는 사본)으로 듣고, 리더가 고칠 수 없는 고정 hook에는 다음 실행부터 든다. 가짜 실행 기록과 git 저장소에서 guard를 돌려 확인했고 실제 밤샘 실행에서 막히는 것은 아직 보지 않았다. guard가 읽지 못하는 쓰기(`node -e`)로 `run.json`의 저장 승인본을 바꾸면 guard가 속고, 재개 때는 실행기도 그 값을 다시 읽는다(T-053).
 - main을 정확한 이름으로 읽는 것은 가짜 `gh`·`claude`로만 확인했다. `git replace`로 커밋 내용을 바꿔 보이는 길은 남아 있다(T-051).

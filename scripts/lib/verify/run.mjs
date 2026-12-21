@@ -59,7 +59,7 @@ function cpuTicks(pid, psTime) {
 
 // The live processes of a command: its process group (leader pid) and every descendant, also in another group.
 // null when ps does not work.
-function groupOf(leader) {
+export function groupOf(leader) {
   const r = spawnSync("ps", ["-ww", "-A", "-o", "pid=,ppid=,pgid=,stat=,etime=,time=,args="], { encoding: "utf8", maxBuffer: MAX_OUTPUT, timeout: 10_000, killSignal: "SIGKILL" });
   if (r.status !== 0) return null;
   const all = r.stdout.split("\n").flatMap((l) => {
@@ -74,7 +74,7 @@ function groupOf(leader) {
   return all.filter((p) => pids.has(p.pid));
 }
 
-const signalAll = (leader, procs, signal) => {
+export const signalAll = (leader, procs, signal) => {
   for (const pid of [-leader, ...procs.filter((p) => p.pgid !== leader).map((p) => p.pid)]) {
     try {
       process.kill(pid, signal);
