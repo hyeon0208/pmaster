@@ -22,3 +22,6 @@ T-046: 승인된 완료 기준을 고치려 하면 바로 막기.
 - 2026-12-22 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
 - 2026-12-22 self-correct: nothing due
 - 2026-12-22 확인 못 함: 실제 리더 세션에서 승인된 기준을 바꾸는 Edit가 막히는 것(바뀔 위험 때문에 시험하지 않음). 이 작업 폴더의 guard가 이 세션의 프로젝트 hook으로 도는 것과, 그 guard를 이 작업의 acceptance.json에 직접 돌려 막는 것(exit 2)만 확인. 실행기가 저장한 승인본이 출처인 다음 회차도 테스트로만 확인
+- 2026-12-22 frozen checks: cc45347에서 고정 verify INCONCLUSIVE(root-test-scripts flaky: 실패 뒤 재실행 통과), audit PASS. 실패한 테스트의 로그는 실행기가 검사 worktree와 함께 지워 볼 수 없음
+- 2026-12-22 가정과 시도: (가정) 이 작업의 새 테스트가 불안정하거나, 새 guard 규칙이 다른 테스트를 바꿈 → 같은 커밋에서 `npm run test:scripts` 2번(701개 통과), 고정 복사본의 `scripts/verify --all`을 실행기처럼 깨끗한 worktree에서 2번(한 번은 전체 테스트를 동시에 하나 더 돌려 부하를 키움) 모두 root-test-scripts 통과. 새 테스트는 자기 임시 폴더·PMX_AUTO_HOME만 쓰고 시간 단언이 없음, 새 guard 규칙은 PMX_AUTO_RUN이 있는 세션의 acceptance.json 쓰기에서만 돎(다른 테스트가 그런 호출을 하지 않음). 부하에 민감한 시간 단언(verify-hung-check, protected-approve)이 후보지만 확인 못 함. 원인을 찾을 수 있게 실행기가 실패 로그를 남기는 일은 TASKS.md T-054
+- 2026-12-22 확인 못 함: 고정 검사의 root-test-scripts flaky 원인(로그 없음, 다섯 번 재현 시도 모두 통과)
