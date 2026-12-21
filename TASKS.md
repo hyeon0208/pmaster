@@ -35,12 +35,13 @@
 - [ ] T-041 [scripts] T-029에서 남긴 것: 출력을 `grep -q`로 삼키는 acceptance 명령(adopt-root-package)은 실패해도 출력이 없어 서명이 비고, 원인이 달라도 같은 실패로 세어짐. 서명이 비면 종료 코드·안내를 쓰거나 새 기준에서 출력을 삼키는 명령을 막을지 -> depends: T-029 -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: failures without output are not counted as the same failure
 - [ ] T-044 [scripts] T-029 검토(bugs-1-r1-7)의 설계 대안: 사람이 읽는 출력에서 정규식으로 실패를 짐작하지 말고, 아는 실행기에는 기계용 출력(node는 두 번째 `--test-reporter`로 junit이나 작은 자체 reporter를 증거 폴더에)을 받아 파일+테스트 이름으로 서명을 만들고 글 짐작은 나머지에만 씀. 테스트 뒤 비동기 오류의 원인(`ℹ Error: …` 줄)도 이때 담음(지금은 파일 이름만 남음). T-041(출력 없는 실패)과 함께 볼 것 -> depends: T-029 -> files: scripts/lib/verify/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: refactor: failure signatures from a structured test report
 - [ ] T-046 [scripts] T-045에서 남긴 것(기획 검토): 자율 작업 리더가 기준 커밋 뒤 `product/features/*/acceptance.json`을 Edit·Write로 고치려 할 때 guard가 바로 막아 되돌아가는 일 자체를 없앰. Bash 쓰기는 지나칠 수 있어 실행기 판정은 그대로 둠 -> depends: T-045 -> files: scripts/lib/guard.mjs, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: guard keeps approved criteria unchanged in autonomous work
-- [ ] T-047 [scripts] T-045에서 발견: 리더가 `BLOCKED: <이유>`로 끝내도 실행기(`scripts/lib/auto/main.mjs` Runner.task)는 이유를 보고서용으로만 적고 고정 검사기·CI·검토로 넘어감. 검사가 실패하면 세 번 돌고서야 보류되고, 모두 통과하면 막혔다는 작업이 머지될 수도 있음. 바로 보류할지, 커밋이 있으면 어떻게 할지 정하고 고침 -> files: scripts/lib/auto/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: a leader that says BLOCKED holds its task
 - [ ] T-048 [scripts] T-042에서 남긴 것: `scripts/lib/prove-check.mjs`(검사 증명)와 자율 작업 실행기의 `claude` 실행(`scripts/lib/auto/claude.mjs`)은 제한 시간에 SIGTERM을 바로 아래 프로세스에만 보냄. 그것을 무시하는 자식이 있으면 끝나지 않고 손자는 남음. `scripts/lib/verify/run.mjs`의 `sh`처럼 묶음째 끊기 -> depends: T-042 -> files: scripts/lib/prove-check.mjs, scripts/lib/auto/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: prove-check and the autonomous runner cut a hung command with its children
 
 ## In Progress
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
+
+- [ ] T-047 [scripts] T-045에서 발견: 리더가 `BLOCKED: <이유>`로 끝내도 실행기(`scripts/lib/auto/main.mjs` Runner.task)는 이유를 보고서용으로만 적고 고정 검사기·CI·검토로 넘어감. 검사가 실패하면 세 번 돌고서야 보류되고, 모두 통과하면 막혔다는 작업이 머지될 수도 있음. 바로 보류할지, 커밋이 있으면 어떻게 할지 정하고 고침 -> feature: auto-blocked-hold -> files: scripts/lib/auto/, scripts/lib/stop-hook.mjs, scripts/test/, AGENTS.md, docs/topics/autonomous-work.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: a leader that says BLOCKED holds its task
 
 ## Completed
 
