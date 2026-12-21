@@ -1,0 +1,60 @@
+{
+  "feature": "cut-with-children",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "prove-check-cut",
+      "description": "검사 증명(scripts/prove-check)의 실행이 제한 시간을 넘으면 SIGTERM을 무시하는 자식이 있어도 그 자식이 스스로 끝나기 전에 끝나고, 자식·손자가 남지 않으며, 끊긴 실행은 종료 코드와 관계없이 증명이 아니고 남은 경우는 돌리지 않는다 (고치기 전: 자식이 스스로 끝날 때까지 경우마다 기다리고 손자는 남으며, SIGTERM에 0이 아닌 코드로 끝난 실행을 '검사가 잡음'으로 셈)",
+      "steps": [
+        "PMX_PROVE_LIMIT_SEC로 제한을 몇 초로 줄이고, SIGTERM을 무시하며 손자를 띄워 오래 사는 명령을 --run으로 줌",
+        "자식이 스스로 끝나기 전에 prove-check가 종료 코드 1로 끝나고, 출력과 proof.json에 첫 경우가 끝나지 않았다(timed out)고 나옴",
+        "남은 두 경우는 돌지 않고 proof.json·proof.md·출력에 not run으로 나옴",
+        "띄운 자식과 손자가 모두 죽어 있고 임시 worktree가 남지 않음",
+        "SIGTERM을 받으면 0이 아닌 코드로 끝나는 명령을 실패가 기대되는 경우(3번)에서만 멈추게 해도 그 경우가 ok가 아니고 NOT PROVEN",
+        "PMX_PROVE_LIMIT_SEC가 0·글자·30분보다 큰 값이면 무시됨(제한이 늘지 않음)"
+      ],
+      "verify": "node --test --test-name-pattern '^prove-check-cut' scripts/test/cut-with-children.test.mjs"
+    },
+    {
+      "id": "claude-timeout-cut",
+      "description": "자율 작업 실행기의 claude 실행(runClaude)이 제한 시간을 넘으면 SIGTERM을 무시하는 claude가 있어도 곧 돌아오고, 그 claude와 자손(출력을 잡은 손자, 따로 묶음을 만든 자손 포함)이 남지 않는다 (고치기 전: claude가 스스로 끝날 때까지 기다리고 자손은 남음)",
+      "steps": [
+        "SIGTERM을 무시하고, 출력을 물려받은 손자와 따로 묶음을 만든 자손을 띄워 오래 사는 가짜 claude를 짧은 timeoutMs로 실행",
+        "가짜 claude가 스스로 끝나기 전에 돌아오고, 끊기기 전에 성공 result 줄을 썼어도 결과는 성공이 아니며 제한 시간으로 끊겼다고 표시됨",
+        "가짜 claude, 손자, 따로 묶음을 만든 자손이 모두 죽어 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^claude-timeout-cut' scripts/test/cut-with-children.test.mjs"
+    },
+    {
+      "id": "claude-stop-cut",
+      "description": "사람이 자율 작업을 멈추면(shouldStop) 제한 시간과 같이 claude와 그 자손이 남지 않고 runClaude가 돌아온다 (고치기 전: SIGTERM을 무시하는 claude는 계속 돌고 자손도 남음)",
+      "steps": [
+        "같은 가짜 claude를 제한 시간 없이, 곧 참이 되는 shouldStop과 함께 실행",
+        "가짜 claude가 스스로 끝나기 전에 돌아오고 정지로 끊겼다고 표시됨",
+        "가짜 claude와 자손이 모두 죽어 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^claude-stop-cut' scripts/test/cut-with-children.test.mjs"
+    },
+    {
+      "id": "claude-exit-cut",
+      "description": "정상으로 끝난 claude가 출력을 잡은 배경 프로세스를 남겨도 runClaude가 제한 시간까지 기다리지 않고 돌아오며, 결과는 받은 그대로 판정하고 그 배경 프로세스는 남지 않는다. 출력을 잡지 않은 배경 프로세스는 건드리지 않는다 (고치기 전: 출력이 닫힐 때까지, 곧 배경 프로세스가 끝날 때까지 기다림)",
+      "steps": [
+        "성공 result 줄을 쓰고 바로 끝나면서 출력을 물려받은 오래 사는 배경 프로세스를 남기는 가짜 claude를 긴 timeoutMs로 실행",
+        "배경 프로세스가 스스로 끝나기 전에 돌아오고 결과는 성공이며 남은 프로세스를 끊었다고 표시됨",
+        "그 배경 프로세스가 죽어 있음",
+        "출력을 /dev/null로 돌린 배경 프로세스를 남기는 가짜 claude는 곧 성공으로 돌아오고 그 프로세스는 살아 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^claude-exit-cut' scripts/test/cut-with-children.test.mjs"
+    },
+    {
+      "id": "prove-check-stopped",
+      "description": "검사 증명이 실행 도중 밖에서 끊기면(SIGTERM) 돌던 실행의 프로세스와 임시 worktree가 남지 않는다 (고치기 전: prove-check만 죽고 실행과 worktree는 남음)",
+      "steps": [
+        "오래 사는 명령을 --run으로 준 prove-check가 실행을 시작한 뒤 prove-check에 SIGTERM을 보냄",
+        "prove-check가 0이 아닌 코드로 끝나고 끊겼다고 출력하며 proof 파일을 쓰지 않음",
+        "실행의 자식과 손자가 모두 죽어 있고 임시 worktree가 남지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^prove-check-stopped' scripts/test/cut-with-children.test.mjs"
+    }
+  ]
+}
