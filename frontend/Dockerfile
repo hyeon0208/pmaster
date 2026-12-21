@@ -1,5 +1,5 @@
 # dev: the Vite dev server (compose.override.yaml mounts the source). Default: static files served by nginx.
-FROM node:24-alpine AS dev
+FROM node:26-alpine AS dev
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
