@@ -26,3 +26,4 @@ T-048: 검사 증명과 자율 작업의 claude 실행이 제한 시간에 자�
 - 2026-12-22 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기가 대신함
 - 2026-12-22 fix: 끊은 뒤 claude(또는 증명의 셸)가 곧 끝나면 다른 묶음의 자손이 SIGTERM 직후 바로 SIGKILL을 받던 것 — 찍어 둔 프로세스가 모두 끝났을 때만 일찍 끝내고, 아니면 유예 시간을 기다림. 테스트 `cut grace`(고치기 전 코드에서 실패 확인)
 - 2026-12-22 확인 못 함: Claude Code Bash 도구의 셸은 claude와 다른 묶음(실측 pgid 13689 대 92237)이라, 끝난 도구 호출이 배경에 남긴 서버(부모가 1)는 제한 시간·정지에 끊기지 않음. 한계로 docs/topics/autonomous-work.md에 적음
+- 2026-12-22 verify: 9aa95b5에서 `scripts/verify --all` → VERIFIED (11 checks, 173 acceptance items, red 5개 통과, tests 738 -> 747, 증거 .pmaster/evidence/_run/20261221-225236-164-7c96), `scripts/audit-run . --base origin/main` → PASS
