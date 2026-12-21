@@ -22,3 +22,4 @@ T-037: 자율 작업과 리뷰가 기준 브랜치를 정확한 이름으로 읽
 - 2026-12-22 확인 못 함: 판정 AI가 judge.md의 새 순서를 실제로 따르는지(적힌 명령만 테스트가 돌림)
 - 2026-12-22 확인 못 함: 새 테스트가 Linux CI에서 통과하는지(이 컴퓨터는 macOS, GITHUB_BASE_REF=main으로는 통과)
 - 2026-12-22 self-correct: nothing due
+- 2026-12-22 verify: f732885에서 `scripts/verify --all --base origin/main` → VERIFIED (11 checks, 162 acceptance items, red 8개 통과, tests 720 -> 732, 증거 .pmaster/evidence/_run/20261221-191319-259-4a4e), `scripts/audit-run . --base origin/main` → PASS (human interventions: 0, none). 그 뒤 이 줄만 더함
