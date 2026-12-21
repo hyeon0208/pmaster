@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Tests of autonomous work no longer show real desktop notifications.
+- CI judges pull requests with the base branch's own checks: the workflow has a second job, `Verify (base checks)`, that runs the `scripts/verify` and `scripts/audit-run` of the branch the pull request goes into. Where the agent opens pull requests (`git.needPR`, `autoCommit`, `autoPush`) this replaces the local full verify and the judge agent; the same reviewers read the fixes again before `scripts/land --ci` opens the pull request. The new job is not a required check. Projects without pull requests keep the judge agent.
 - Node 26 (the current LTS) instead of 24: .nvmrc, the frontend Docker images and the Next.js template's @types/node.
 - /pmx-auto tells the person when a run ends: a desktop notification from the runner (macOS, Windows; finished, on hold, stopped, failed or could not start, not after `/pmx-auto stop`), and the window that started or resumed it answers with the result (`/pmx-auto resume` now goes on to the model, which waits with `scripts/pmx-auto watch --wait`). A run cut off by a shutdown is shown as cut off, with `/pmx-auto resume`, instead of as running.
 - `scripts/verify` cuts a command that hangs, with every process it started: after its limit, or after 5 minutes without any CPU use or output. It is not run again, counts as INCONCLUSIVE (`timed out`) whatever its exit code, and the report, `result.json` and log name the processes still running. A red check that times out is not a red result. A verify stopped by a signal ends its running command and says which one it was; `running.json` in the run folder shows it too.

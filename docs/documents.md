@@ -32,7 +32,7 @@ Every document and file pmaster makes and uses: where it lives, who writes it, w
 | Feature plan | `product/features/<feature>/intent.md` | AI writes, a person approves | when building that feature | yes | never |
 | Acceptance criteria | `product/features/<feature>/acceptance.json` | AI writes, a person approves (changing an approved item needs a person) | by `scripts/verify` on every run | yes | never |
 | Implementation plan | `product/features/<feature>/implementation.md`, `plan.md` | AI | while building a large change | yes | never |
-| Progress record | `product/features/<feature>/progress.md` | AI, verify and the Stop hook (append only); pmx-run adds a `task: <id>` line when a task starts and a `judge: <verdict> (<judge key>)` line after the judge | when continuing the feature, and by `/pmx-status` and resume for the stage (dated record lines only) | yes | never |
+| Progress record | `product/features/<feature>/progress.md` | AI, verify and the Stop hook (append only); pmx-run adds a `task: <id>` line when a task starts and a `judge: <verdict> (<judge key>)` line after the judge, or `re-review: <CLEAR\|OPEN> (<key>)` where CI judges | when continuing the feature, and by `/pmx-status` and resume for the stage (dated record lines only) | yes | never |
 | Review record | `product/features/<feature>/cross-review.md` | `scripts/review` and reviewers | when fixing review findings | yes | never |
 | Decision questions (autonomous work) | `product/features/<feature>/questions.md` | the autonomous leader | by the reviewers of `scripts/pmx-auto decide` | yes | never |
 | Design page | `frontend/design/<feature>/` | AI, a person approves | before screen work | yes | never |

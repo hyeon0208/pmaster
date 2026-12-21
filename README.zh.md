@@ -10,13 +10,13 @@
 ## 为什么
 
 - **瓶颈转移了。** 代理写代码很快。真正的问题是它做出了和你想要的不一样的东西，而你很晚才发现。pmaster 让代理先展示它的理解（草稿、提问、用平白的话复述、一页摘要），在批准被记录之前由 hook 阻止修改代码（第一层，见限制）。
-- **代理说“完成了”不是证据。** 完成由三者判定：按你批准的验收项运行的 `scripts/verify`、查找被削弱测试的 `scripts/audit-run`，以及在干净副本上重跑两者的独立 judge 代理。
+- **代理说“完成了”不是证据。** 完成由三者判定：按你批准的验收项运行的 `scripts/verify`、查找被削弱测试的 `scripts/audit-run`，以及用基准分支自己的脚本再跑一次两者：使用 pull request 时由 CI 运行，否则由独立的 judge 代理运行。
 - **技能越多，代理并不会越聪明。** 模型可调用的每个技能都会把描述放进每次请求；相似的技能一多，上下文拥挤，模型会选错。pmaster 只开启一个入口技能，其余在步骤需要时才读取。
 
 | | 直接写提示 | 堆很多技能 | pmaster |
 |---|---|---|---|
 | AI 理解意图了吗？ | 代码写完才知道 | 取决于触发了哪个技能 | 写代码前复述并获批准；在此之前代码修改被阻止 |
-| 谁说完成？ | 代理 | 代理 | `scripts/verify`、`audit-run` 和 judge 代理 |
+| 谁说完成？ | 代理 | 代理 | `scripts/verify`、`audit-run`，由 CI 或 judge 代理重跑 |
 | 始终在上下文中的 | 你的提示 | 所有技能描述 | `AGENTS.md`、一个入口技能、文档列表和一行阶段 |
 | 重复的错误 | 每次手动再纠正 | 也许再加一个技能 | 变成检查（`pmx-correct`） |
 
@@ -53,7 +53,7 @@ flowchart LR
   D --> E[以测试先行的小步实现]
   E --> F[scripts/verify]
   F -->|NOT VERIFIED| E
-  F -->|VERIFIED| G[pmx-review, 然后 judge 代理在干净副本上]
+  F -->|VERIFIED| G[pmx-review, 然后 CI 或 judge 代理用基准分支的检查]
   G --> H[scripts/land 输出提交和合并命令]
   H -->|人运行它们或合并 PR| I[main 或 dev]
 ```
@@ -76,7 +76,7 @@ flowchart LR
 | 理念 | 含义 | 由谁保障 |
 |---|---|---|
 | 意图优先 | AI 的理解经人确认后才动手 | `pmx-plan` 链（目标不清时访谈、grilling、复述、意图检查、一页批准）；plan gate hook 在批准记录之前阻止 `product/` 以外的代码修改 |
-| 以证据判定完成 | 测试先行；没有判定和证据就不算“完成” | `scripts/verify`（red 检查、已批准标准、测试数量）、`scripts/audit-run`、`judge` 代理、Stop hook |
+| 以证据判定完成 | 测试先行；没有判定和证据就不算“完成” | `scripts/verify`（red 检查、已批准标准、测试数量）、`scripts/audit-run`、CI 作业 `Verify (base checks)` 或 `judge` 代理、Stop hook |
 | 结构胜于文字 | 规则用 lint、类型和脚本实现 | guard hook（受保护路径、绕过流程）、git hooks、CI、`npm run check:*` |
 | 少量技能 | 上下文里只有当前步骤需要的 | 见下一节 |
 | 不懂命令也能推进 | 一个入口技能和 hook 打开下一步；新会话用项目的 `docsLanguage` 显示停在哪个阶段，说“接着做”（或“이어서 해줘”）就从那里接着做 | `pmx-run`、每次提示附带的阶段行、`/pmx-status`（`scripts/pmx-status`）、Stop hook |

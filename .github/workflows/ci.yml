@@ -120,6 +120,96 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
 
+  # The same code judged by the scripts of the branch it goes into, so a pull request cannot pass by loosening the checks
+  # it is judged with (scripts/verify and audit-run; not this file, nor the commands in package.json and the scripts they
+  # run, such as check:docs: look at those changes yourself). Not a
+  # required check: a pull request that rightly changes the checks can fail the old ones, and a person may still merge it.
+  base-checks:
+    name: Verify (base checks)
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # verify compares with the merge-base of the default branch and reruns old commits for the red check.
+          fetch-depth: 0
+
+      - name: Fetch the default branch
+        run: git fetch --no-tags origin "+refs/heads/${{ github.event.repository.default_branch }}:refs/heads/${{ github.event.repository.default_branch }}" || true
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: "**/package-lock.json"
+
+      - name: Set up Java # pmx-init: backend
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          curl -sSfLO "$base/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt" | grep linux_x64.tar.gz | sha256sum -c -
+          tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+          sudo mv gitleaks /usr/local/bin/
+
+      - name: Set up Terraform
+        if: ${{ hashFiles('**/*.tf') != '' }}
+        uses: hashicorp/setup-terraform@v4
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          (cd frontend && npm ci) # pmx-init: frontend
+          (cd examples/example-domain/frontend && npm ci) # pmx-init: pmaster-only
+          (cd templates/frontend/nextjs && npm ci) # pmx-init: pmaster-only
+
+      - name: Judge with the base's scripts
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          case "$BASE_REF" in main|dev) ;; *) echo "::error::this pull request goes to $BASE_REF; its own checks are not the ones main or dev trusts"; exit 1 ;; esac
+          # HEAD is the merge commit; its first parent is the base it was merged with. Taken out after npm ci, and the
+          # audit runs before any code of the pull request does.
+          base=$(git rev-parse HEAD^1)
+          tools="$RUNNER_TEMP/base-tools"
+          git worktree add --quiet --detach "$tools" "$base"
+          if [ ! -x "$tools/scripts/verify" ] || [ ! -x "$tools/scripts/audit-run" ]; then
+            echo "::notice::$BASE_REF has no scripts/verify yet, so there is nothing to judge this with"
+            exit 0
+          fi
+          failed=0
+          "$tools/scripts/audit-run" "$PWD" --base "$base" || failed=1
+          "$tools/scripts/verify" --all --base "$base" --root "$PWD" || failed=1
+          # A folder with its own TASKS.md, here or in the base, is a project of its own; verify at the top does not look
+          # inside it. Dropping only its TASKS.md does not take it out of the checks.
+          while IFS= read -r t; do
+            sub=$(dirname "$t")
+            if [ ! -d "$sub" ] || git diff --quiet "$base" HEAD -- "$sub"; then continue; fi
+            if [ ! -f "$t" ]; then echo "::error::$t is gone but $sub is still there"; failed=1; continue; fi
+            "$tools/scripts/verify" --all --base "$base" --root "$PWD/$sub" || failed=1
+          done < <({ git ls-files '*/TASKS.md'; git ls-tree -r --name-only "$base" | grep '/TASKS\.md$'; } | sort -u)
+          exit "$failed"
+
+      - name: Upload evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: verify-evidence-base
+          path: "**/.pmaster/evidence"
+          include-hidden-files: true
+          if-no-files-found: ignore
+
   secrets:
     name: Scan secrets
     runs-on: ubuntu-latest

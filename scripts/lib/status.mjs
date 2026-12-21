@@ -8,6 +8,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { activeRecords } from "./active-record.mjs";
 import { paths, pidAlive, readJson, stateDir } from "./auto/state.mjs";
+import { ciJudges } from "./git-config.mjs";
 import { allOf, APPROVED, clip, DESIGN_DONE, dependsOrder, parseTaskLines, rec } from "./task-records.mjs";
 import { featureState } from "./task-state.mjs";
 import { priorRuns } from "./verify/evidence.mjs";
@@ -59,6 +60,16 @@ const baseOf = (cfg) => cfg.git?.mergeInto ?? "main";
 const TEXT = {
   ko: {
     label: { plan: "기획", design: "디자인", red: "테스트 먼저", build: "구현", stopped: "멈춤", review: "검토·판정", judge: "검토·판정", land: "반영", switch: "브랜치 옮기기" },
+    ci: {
+      label: { plan: "기획", design: "디자인", red: "테스트 먼저", build: "구현", stopped: "멈춤", review: "검토·다시 보기", judge: "검토·다시 보기", land: "반영", switch: "브랜치 옮기기" },
+      landNext: "반영 (scripts/land --ci) → CI 확인",
+      judgeNext: "고친 코드 다시 보기 (같은 검토자) → 반영",
+      buildNext: "고친 부분의 테스트 통과까지 구현 → 검토 → 고친 코드 다시 보기",
+      remaining: (n) => `남은 기준 ${n}개 통과 → 검토 → 고친 코드 다시 보기`,
+      reviewNext: "코드 검토 (pmx-review) → 고친 코드 다시 보기",
+      reviewed: "검토 끝",
+      completeNext: "완료로 옮기고 고친 코드 다시 보기 (같은 검토자) → 반영",
+    },
     landNext: "반영 (scripts/land)",
     judgeNext: "판정 (judge 에이전트) → 반영",
     planNext: "기획 마치고 승인 받기 (pmx-plan)",
@@ -96,6 +107,16 @@ const TEXT = {
   },
   en: {
     label: { plan: "Plan", design: "Design", red: "Tests first", build: "Build", stopped: "Stopped", review: "Review & judge", judge: "Review & judge", land: "Land", switch: "Switch branch" },
+    ci: {
+      label: { plan: "Plan", design: "Design", red: "Tests first", build: "Build", stopped: "Stopped", review: "Review & re-review", judge: "Review & re-review", land: "Land", switch: "Switch branch" },
+      landNext: "Land (scripts/land --ci) → check CI",
+      judgeNext: "Read the fixes again (same reviewers) → land",
+      buildNext: "Build until the tests of the change pass → review → read the fixes again",
+      remaining: (n) => `Make the remaining ${n} criteria pass → review → read the fixes again`,
+      reviewNext: "Code review (pmx-review) → read the fixes again",
+      reviewed: "reviewed",
+      completeNext: "Move to Completed, read the fixes again (same reviewers) → land",
+    },
     landNext: "Land (scripts/land)",
     judgeNext: "Judge (judge agent) → land",
     planNext: "Finish the plan and get it approved (pmx-plan)",
@@ -133,6 +154,16 @@ const TEXT = {
   },
   zh: {
     label: { plan: "计划", design: "设计", red: "先写测试", build: "实现", stopped: "已停止", review: "审查·判定", judge: "审查·判定", land: "合入", switch: "切换分支" },
+    ci: {
+      label: { plan: "计划", design: "设计", red: "先写测试", build: "实现", stopped: "已停止", review: "审查·再看", judge: "审查·再看", land: "合入", switch: "切换分支" },
+      landNext: "合入（scripts/land --ci）→ 查看 CI",
+      judgeNext: "再看修改（同一审查者）→ 合入",
+      buildNext: "实现直到相关测试通过 → 审查 → 再看修改",
+      remaining: (n) => `让剩余 ${n} 条标准通过 → 审查 → 再看修改`,
+      reviewNext: "代码审查（pmx-review）→ 再看修改",
+      reviewed: "审查完成",
+      completeNext: "移到已完成，再看修改（同一审查者）→ 合入",
+    },
     landNext: "合入（scripts/land）",
     judgeNext: "判定（judge 代理）→ 合入",
     planNext: "完成计划并获得批准（pmx-plan）",
@@ -196,6 +227,13 @@ const itemsOf = (root, slug) => {
   }
 };
 const APPROVAL_LINES = rec(String.raw`(?:approved|approval|reviewers):`, "gm");
+// Where CI judges (ci-judges): no judge agent, the reviewers read the fixes again.
+const STEP_CI = {
+  build: "pmx-run section 2 Feature step 4 (pmx-tdd red-green steps): implement until this feature's acceptance commands and the tests of what changed pass, then pmx-review (code stage)",
+  review: "pmx-run section 2 Every type (pmx-review, code stage), then fix",
+  judge: "pmx-run sections 4, 6 and 5: move the task to Completed, docs, self-correct, then the same reviewers read the fixes again (record the re-review line)",
+  land: "pmx-run section 7: scripts/land --ci, then wait for every CI check",
+};
 const REVIEWED = rec(String.raw`review: code\b`);
 const STOP_LINE = rec(String.raw`stop-hook: allowed stop\b`, "gm");
 
@@ -218,14 +256,15 @@ const lines = (text, re) => [...text.matchAll(re)].map((m) => {
 // The content of the whole repository's working tree (tracked and untracked files, not ignored ones), apart from the
 // feature's progress.md (where the judge line itself goes): a hash of every path with its blob id. It is the same
 // before and after committing exactly that content, and covers files outside a --root sub-project too.
-export function contentKey(root, slug) {
+// every: leave out the progress.md of every feature, so two features landed together do not void each other's record.
+export function contentKey(root, slug, { every = false } = {}) {
   const top = gitOut(root, ["rev-parse", "--show-toplevel"]);
   if (!top) return null;
   const own = `${gitOut(root, ["rev-parse", "--show-prefix"]) ?? ""}product/features/${slug}/progress.md`;
   const list = gitRaw(top, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
   if (list === null) return null;
   const files = [...new Set(list.split("\0").filter(Boolean))].filter((f) => {
-    if (f === own) return false;
+    if (f === own || (every && /(^|\/)product\/features\/[^/]+\/progress\.md$/.test(f))) return false;
     try {
       return statSync(path.join(top, f)).isFile(); // deleted files and submodule folders have no blob here
     } catch {
@@ -242,7 +281,7 @@ export function contentKey(root, slug) {
 // What pmx-run 5 records after the judge: "content:<12 hex>" (contentKey), whether the judge saw a commit or a working
 // tree (git.autoCommit false).
 export function judgeKey(root, slug) {
-  const key = contentKey(root, slug);
+  const key = contentKey(root, slug, { every: ciJudges(root, config(root)) });
   return key ? `content:${key}` : null;
 }
 // Uncommitted changes in the whole repository, apart from the feature's progress.md.
@@ -256,6 +295,12 @@ function dirty(root, slug) {
 // VERIFIED on the content that is there now. A line with a commit instead of a content key counts for a clean tree when
 // the commit is HEAD, or an ancestor of HEAD with nothing but the feature's progress.md changed since.
 const JUDGE = rec(String.raw`judge: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)(?: \((?:content:([0-9a-f]{12})|([0-9a-f]{7,40}))\))?`, "gm");
+// The re-review line of a project CI judges: "- <date> re-review: CLEAR (content:<key>)".
+const RE_REVIEW = rec(String.raw`re-review: (CLEAR|OPEN)(?: \(content:([0-9a-f]{12})\))?`, "gm");
+function reReviewed(root, slug, progress) {
+  const last = [...progress.matchAll(RE_REVIEW)].at(-1);
+  return last?.[1] === "CLEAR" && !!last[2] && contentKey(root, slug, { every: true }) === last[2];
+}
 function judged(root, slug, progress, head) {
   const last = [...progress.matchAll(JUDGE)].at(-1);
   if (!last || last[1] !== "VERIFIED") return false;
@@ -316,11 +361,13 @@ export function taskStage(root, task, { completed = false, head = null } = {}) {
   const given = (own.marked ? lines(mine, APPROVAL_LINES) : own.single ? lines(progress, APPROVAL_LINES) : lines(mine, APPROVAL_LINES)).slice(-10);
   // In the plan stage an unmarked record's approvals belong to an earlier task (this one has none yet).
   const W = words(root);
-  const done = (key, detail, next) => ({ key, label: W.label[key], detail, next, step: STEP[key], approvals: key === "plan" && !own.marked ? [] : given });
+  const ci = ciJudges(root, config(root));
+  const N = ci ? { ...W, ...W.ci } : W;
+  const done = (key, detail, next) => ({ key, label: N.label[key], detail, next, step: (ci && STEP_CI[key]) || STEP[key], approvals: key === "plan" && !own.marked ? [] : given });
   if (completed) {
-    return slug && judged(root, slug, mine, head)
-      ? done("land", "", W.landNext)
-      : done("judge", "", W.judgeNext);
+    return slug && (ci ? reReviewed(root, slug, mine) : judged(root, slug, mine, head))
+      ? done("land", "", N.landNext)
+      : done("judge", "", N.judgeNext);
   }
   let kind = "feature";
   if (slug) {
@@ -344,14 +391,18 @@ export function taskStage(root, task, { completed = false, head = null } = {}) {
     const sig = clip((last?.sameFailure ?? [])[0]?.signature ?? "", 60);
     return done("stopped", sig ? W.sameFailure(sig) : W.stopAllowed, W.stoppedNext);
   }
+  // CI runs the full checks, so no local run is needed to go on once the code was reviewed. A re-review line after the
+  // review means the task came back (CI failed, or a point is open): it is being built again.
+  const at = (re) => [...mine.matchAll(new RegExp(re.source, "gm"))].at(-1)?.index ?? -1;
+  if (ci && at(REVIEWED) > at(RE_REVIEW)) return done("judge", N.reviewed, N.completeNext);
   if (last?.verdict !== "VERIFIED") {
     const total = slug ? itemsOf(root, slug) : 0;
-    if (!last || !slug || !total) return done("build", last ? "" : W.passUnknown, W.buildNext);
+    if (!last || !slug || !total) return done("build", last ? "" : W.passUnknown, N.buildNext);
     const passed = (last.acceptance ?? []).filter((a) => a.feature === slug && a.status === "pass").length;
-    return done("build", W.passed(passed, total), W.remaining(total - passed));
+    return done("build", W.passed(passed, total), N.remaining(total - passed));
   }
-  if (!REVIEWED.test(mine)) return done("review", W.verified, W.reviewNext);
-  return done("judge", W.reviewed, W.completeNext);
+  if (!REVIEWED.test(mine)) return done("review", W.verified, N.reviewNext);
+  return done("judge", N.reviewed, N.completeNext);
 }
 
 // The task to report on: the first In Progress task; else (unless light) a Completed task named by the branch whose
@@ -413,6 +464,20 @@ function worktrees(root) {
     else if (line.startsWith("branch refs/heads/") && dir) out.set(line.slice(18), dir);
   }
   return out;
+}
+
+// For scripts/land --ci: why the tasks of this branch (completed on it or still In Progress) cannot land: each needs a
+// feature whose progress.md has a re-review: CLEAR line for the content as it is now. A branch without a task cannot either.
+export function notReReviewed(root) {
+  const { completed, inProgress } = parseTasks(root) ?? { completed: [], inProgress: [] };
+  const landed = completedOn(root, landedRefs(root));
+  const mine = completed.filter((t) => t.id && !landed.has(t.id));
+  if (!mine.length && !inProgress.length) return ["no task is completed on this branch"];
+  return [
+    ...inProgress.map((t) => `${t.id ?? t.title} is still In Progress`),
+    ...mine.filter((t) => !t.feature).map((t) => `${t.id} has no "-> feature: <slug>" (the folder whose progress.md holds the record)`),
+    ...mine.filter((t) => t.feature && !reReviewed(root, t.feature, region(progressOf(root, t.feature), t.id).text)).map((t) => `${t.id} ${t.feature}`),
+  ];
 }
 
 export function stageOf(root, active) {

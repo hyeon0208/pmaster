@@ -1,7 +1,7 @@
 // Git settings (git-modes): the "git" block of workflow.config.json, its presets, safe reading and the move off the
 // old keys. Every script reads git settings through gitConfig(), so a missing or partial block means the safest values.
 //   scripts/pmx-init --mode <fast|team|custom> [--root <folder>]  rewrites that folder's git block (setModeMain below)
-import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -29,6 +29,20 @@ export function gitConfig(cfg) {
     autoPush: g.autoPush === true,
     autoMerge: g.autoMerge === true,
   };
+}
+
+// CI judges the change (ci-judges): the agent opens the pull request itself, and a workflow there also runs the base
+// branch's own checks. Then no local full verify and no judge agent; anywhere else they stay.
+export const BASE_CHECKS = "Verify (base checks)";
+export function ciJudges(root, cfg) {
+  const g = gitConfig(cfg);
+  if (!(g.needPR && g.autoCommit && g.autoPush)) return false;
+  try {
+    const dir = path.join(root, ".github", "workflows");
+    return readdirSync(dir).some((f) => /\.ya?ml$/.test(f) && readFileSync(path.join(dir, f), "utf8").split("\n").some((l) => l.trim() === `name: ${BASE_CHECKS}`));
+  } catch {
+    return false;
+  }
 }
 
 // The mode the values amount to: a preset name when they equal it, otherwise custom.
