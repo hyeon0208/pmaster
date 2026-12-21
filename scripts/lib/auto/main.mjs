@@ -20,7 +20,8 @@ import { runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
 import { publish } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
-import { criteriaReasons, gateReasons, itemsOf, openCriticals, safetyFiles, same } from "./gate.mjs";
+import { criteriaReasons, gateReasons, openCriticals, safetyFiles } from "./gate.mjs";
+import { acceptanceFacts, approvedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
 import { notice, notify } from "./notify.mjs";
 import { oneLine, statusText } from "./hook.mjs";
 import { finalSeats, rangeProblem, reviewCommit, roundPlan, storedReviews } from "./review.mjs";
@@ -268,84 +269,12 @@ function acceptanceAt(cwd, ref) {
   return Object.fromEntries(files.map((f) => [f, jsonAt(cwd, ref, f)]));
 }
 
-// Criteria as approved for this task: acceptance.json files the branch added or changed, as of the first branch commit
-// that touched them with at least one readable item (the criteria-and-failing-test commit). Later edits show up as a
-// difference.
-export const approvedCriteria = (acc) => acc?.approved ?? {};
-
-export function acceptanceFacts(cwd, base, head) {
-  const touched = git(cwd, "diff", "--name-only", `${base}...${head}`, "--", "product/features").out.split("\n").filter((f) => f.endsWith("/acceptance.json"));
-  if (!touched.length) return { approved: null, now: null };
-  const approved = {};
-  const now = acceptanceAt(cwd, head);
-  for (const f of touched) {
-    const commits = git(cwd, "log", "--reverse", "--format=%H", `${base}..${head}`, "--", f).out.split("\n");
-    approved[f] = null;
-    for (const c of commits) {
-      const v = jsonAt(cwd, c, f);
-      if (!itemsOf(v).length) continue;
-      approved[f] = v;
-      break;
-    }
-  }
-  return { approved, now: Object.fromEntries(touched.map((f) => [f, now[f] ?? null])) };
-}
+// The approved criteria and the criteria check live in criteria.mjs, shared with the guard (auto-criteria-guard).
+export { acceptanceFacts, approvedCriteria, criteriaFacts, mainItems };
 
 function autoMergeChanged(cwd, base, head) {
   const read = (ref) => { try { return JSON.parse(git(cwd, "show", `${ref}:workflow.config.json`).out).git?.autoMerge ?? false; } catch { return false; } };
   return read(base) !== read(head);
-}
-
-// Items an acceptance file already had on main, as they are at ref (looked up by id). Compared at base and at head, a
-// branch cannot loosen or drop an item approved for an earlier task.
-export function mainItems(cwd, base, files, ref) {
-  const items = (x) => (Array.isArray(x) ? x : x?.items ?? []);
-  const read = (r, f) => { try { return JSON.parse(git(cwd, "show", `${r}:${f}`).out); } catch { return null; } };
-  const out = {};
-  for (const f of files) {
-    const before = read(base, f);
-    if (!before) continue;
-    const at = items(read(ref, f));
-    out[`${f}#main`] = items(before).map((b) => at.find((c) => c.id === b.id) ?? null);
-  }
-  return out;
-}
-
-// The criteria's two sides for the merge gate, the same when asked early and before the merge. approved: each file as
-// first committed, kept in the runner (task.acceptanceApproved) from the first time it is seen, so rewriting history
-// cannot move it; items already on main count as they are on main. After the first merge gate (task.criteriaClosed) no
-// file is added. files: those that differ.
-export function criteriaFacts(cwd, base, head, task) {
-  const acc = acceptanceFacts(cwd, base, head);
-  const fresh = task.criteriaClosed ? {} : approvedCriteria(acc);
-  const kept = task.acceptanceApproved ?? {};
-  const approved = {};
-  const now = {};
-  for (const f of [...new Set([...Object.keys(acc.now ?? {}), ...Object.keys(kept)])].sort()) {
-    const main = jsonAt(cwd, base, f);
-    const want = withMain(kept[f] ?? fresh[f] ?? null, main);
-    const at = jsonAt(cwd, head, f);
-    if (main && same(want, main) && same(at, main)) continue; // as on main: not this task's criteria
-    approved[f] = want;
-    now[f] = at;
-  }
-  for (const [f, v] of Object.entries(approved)) if (itemsOf(v).length && !kept[f]) task.acceptanceApproved = { ...task.acceptanceApproved, [f]: v };
-  const files = Object.keys(approved);
-  return {
-    approved: { ...approved, ...mainItems(cwd, base, files, base) },
-    now: { ...now, ...mainItems(cwd, base, files, head) },
-    files: files.filter((f) => !same(approved[f], now[f])),
-  };
-}
-
-// A criteria file with every item main already has as main has it (dropped ones put back).
-function withMain(v, main) {
-  if (!main) return v;
-  if (!v) return main;
-  const theirs = itemsOf(main);
-  const items = itemsOf(v).map((i) => theirs.find((m) => m.id === i?.id) ?? i);
-  items.push(...theirs.filter((m) => !items.includes(m)));
-  return Array.isArray(v) ? items : { ...v, items };
 }
 
 // What a merged task changed, for the report: files with line ranges, decisions and things not verified, read from

@@ -8,6 +8,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { criteriaWrite } from "./auto/criteria.mjs";
 import { repoKey } from "./auto/state.mjs";
 import { gitConfig } from "./git-config.mjs";
 import { askOrBlock } from "./protected-ask.mjs";
@@ -912,6 +913,47 @@ export function checkBash(command, ctx, depth = 0) {
 const PATH_FIELDS = ["file_path", "notebook_path", "relative_path", "path"];
 const WRITE_TOOL = /write|edit|replace|insert|create|delete|rename|move|patch|remove/i;
 
+// auto-criteria-guard (T-046): an autonomous session does not change approved acceptance criteria. The runner's check
+// (criteria.mjs) judges the file as this write leaves it, so the leader hears it now instead of after a whole round.
+// Bash writes pass here; the runner still judges the branch.
+const CRITERIA_FILE = /^product\/features\/(.+\/)?acceptance\.json$/;
+const parsed = (text) => { try { return JSON.parse(text); } catch { return null; } };
+// The file as Edit, MultiEdit or Write leaves it; undefined when that is not known (other tools, a text not found once).
+function writeResult(name, ti, abs) {
+  if (name === "Write") return typeof ti.content === "string" ? parsed(ti.content) : undefined;
+  if (name !== "Edit" && name !== "MultiEdit") return undefined;
+  const edits = name === "Edit" ? [ti] : Array.isArray(ti.edits) ? ti.edits : [];
+  if (!edits.length) return undefined;
+  let text;
+  try { text = readFileSync(abs, "utf8"); } catch { return undefined; }
+  for (const e of edits) {
+    if (typeof e?.old_string !== "string" || typeof e.new_string !== "string" || !e.old_string) return undefined;
+    const parts = text.split(e.old_string);
+    if (parts.length < 2 || (parts.length > 2 && !e.replace_all)) return undefined;
+    text = parts.join(e.new_string);
+  }
+  return parsed(text);
+}
+// This task in the run's record: the runner keeps the approved criteria there. Its worktree folder is named by task id.
+function autoTask(root) {
+  try {
+    const run = JSON.parse(readFileSync(path.join(autoHome(), repoKey(root), "run.json"), "utf8"));
+    return (run.id === process.env.PMX_AUTO_RUN && run.tasks?.find((t) => t.id === path.basename(realish(root)))) || {};
+  } catch {
+    return {};
+  }
+}
+function approvedCriteriaWrite(name, ti, paths, ctx) {
+  for (const p of paths) {
+    const abs = absPath(p, ctx);
+    const rel = relIn(realish(ctx.root), realish(abs))?.split(path.sep).join("/");
+    if (!rel || !CRITERIA_FILE.test(rel)) continue;
+    const why = criteriaWrite(ctx.root, rel, paths.length === 1 ? writeResult(name, ti, abs) : undefined, autoTask(ctx.root));
+    if (why) return why;
+  }
+  return null;
+}
+
 export function decide(input, ctx) {
   const name = input.tool_name ?? "";
   const ti = input.tool_input ?? {};
@@ -924,6 +966,10 @@ export function decide(input, ctx) {
   const paths = [...PATH_FIELDS.map((f) => ti[f]), ...(Array.isArray(ti.paths) ? ti.paths : [])].filter((p) => typeof p === "string");
   // MCP tools take paths relative to the project root, so resolve them there.
   const base = name.startsWith("mcp__") ? { ...ctx, cwd: ctx.root } : ctx;
+  if (process.env.PMX_AUTO_RUN) {
+    const criteria = approvedCriteriaWrite(name, ti, paths, base);
+    if (criteria) return criteria;
+  }
   const hit = paths.find((p) => isProtected(p, base));
   if (!hit) return null;
   const blocked = `${name} writes a protected path (${hit})`;
