@@ -41,10 +41,9 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
-- [ ] T-047 [scripts] T-045에서 발견: 리더가 `BLOCKED: <이유>`로 끝내도 실행기(`scripts/lib/auto/main.mjs` Runner.task)는 이유를 보고서용으로만 적고 고정 검사기·CI·검토로 넘어감. 검사가 실패하면 세 번 돌고서야 보류되고, 모두 통과하면 막혔다는 작업이 머지될 수도 있음. 바로 보류할지, 커밋이 있으면 어떻게 할지 정하고 고침 -> feature: auto-blocked-hold -> files: scripts/lib/auto/, scripts/lib/stop-hook.mjs, scripts/test/, AGENTS.md, docs/topics/autonomous-work.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: a leader that says BLOCKED holds its task
-
 ## Completed
 
+- [x] T-047 [scripts] T-045에서 발견: 리더가 `BLOCKED: <이유>`로 끝내도 실행기(`scripts/lib/auto/main.mjs` Runner.task)는 이유를 보고서용으로만 적고 고정 검사기·CI·검토로 넘어감. 검사가 실패하면 세 번 돌고서야 보류되고, 모두 통과하면 막혔다는 작업이 머지될 수도 있음. 바로 보류할지, 커밋이 있으면 어떻게 할지 정하고 고침 -> feature: auto-blocked-hold -> files: scripts/lib/auto/, scripts/lib/stop-hook.mjs, scripts/test/, AGENTS.md, docs/, CHANGELOG.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: a leader that says BLOCKED holds its task
 - [x] T-050 [scripts] PR을 쓰는 프로젝트는 판정 AI 대신 CI가 들어갈 브랜치의 스크립트로도 검사하고, 검토자가 고친 코드를 다시 봄. 로컬 전체 검사를 빼 같은 검사를 세 번 하지 않음 -> feature: ci-judges -> files: .github/workflows/ci.yml, .claude/skills/pmx-run/, scripts/lib/land.mjs, scripts/lib/status.mjs, scripts/lib/git-config.mjs, scripts/lib/install/adopt.mjs, scripts/test/, AGENTS.md, docs/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: CI judges pull requests with the base branch's checks
 - [x] T-043 [scripts] Node 24 → 26(현재 장기 지원 버전)으로 올림: .nvmrc, Docker 이미지, Next.js 템플릿의 @types/node. 이 컴퓨터의 25.8.0(지원 끝남)은 검사 도중 가끔 멈췄고, 26.15.0에서는 전체 테스트를 옵션 없이 세 번 돌려 한 번도 멈추지 않음(사람 결정 2026-12-21) -> files: .nvmrc, frontend/, templates/frontend/nextjs/, examples/example-domain/frontend/.nvmrc -> verify: `scripts/verify` -> skill: pmx-run -> commit: chore: Node 26
 - [x] T-049 [scripts] 자율 작업이 끝나거나 멈추면 컴퓨터 기본 알림을 띄우고, 시작·이어 하기 한 세션 창에도 완료를 답하게 함. 창을 다시 열면 도는 중·끊긴 실행을 알림 -> feature: auto-finish-notice -> files: scripts/lib/auto/, scripts/test/, .claude/skills/pmx-auto/, docs/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: tell the person when autonomous work ends

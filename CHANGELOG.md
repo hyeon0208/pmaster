@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- /pmx-auto: a leader that ends with `BLOCKED: <reason>` holds its task at once: no checks, push, review or merge, an open pull request becomes a draft, and the task is not tried again in that run. Before, it went on to the checks and could be merged. The Stop hook no longer keeps such a leader working, and the report names the local branch with its commits. In a public repository the words of a leader that was given security details stay in the local report.
 - Tests of autonomous work no longer show real desktop notifications.
 - CI judges pull requests with the base branch's own checks: the workflow has a second job, `Verify (base checks)`, that runs the `scripts/verify` and `scripts/audit-run` of the branch the pull request goes into. Where the agent opens pull requests (`git.needPR`, `autoCommit`, `autoPush`) this replaces the local full verify and the judge agent; the same reviewers read the fixes again before `scripts/land --ci` opens the pull request. The new job is not a required check. Projects without pull requests keep the judge agent.
 - Node 26 (the current LTS) instead of 24: .nvmrc, the frontend Docker images and the Next.js template's @types/node.

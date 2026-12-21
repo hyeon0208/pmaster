@@ -3,9 +3,11 @@
 // - The feature's plan is not approved yet: allow (the agent is asking the person).
 // - verify not VERIFIED: block with the failures, up to maxIterations (workflow.config.json) blocks in a row.
 // - After that: allow, and record the stop and its cause in the feature's progress.md (escape hatch).
+// - The leader of autonomous work ends with BLOCKED: allow without verify (the runner holds the task and never merges it).
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { recordFromTasks } from "./active-record.mjs";
+import { blockedReason } from "./auto/claude.mjs";
 import { updateJson } from "./state-file.mjs";
 import os from "node:os";
 import path from "node:path";
@@ -42,6 +44,7 @@ for (const dir of ["", ...subs]) {
 if (active.length === 0) process.exit(0);
 // The record of the task and its branch (stage-records), also when no prompt follows the turn that started the task.
 recordFromTasks(path.join(root, sub));
+if (process.env.PMX_AUTO_RUN && process.env.PMX_AUTO_ROLE === "leader" && blockedReason(input.last_assistant_message) !== null) process.exit(0);
 
 let max = 3;
 try {

@@ -181,8 +181,8 @@ async function waitCi(root, repo, sha, { timeoutMs = 90 * 60_000, emptyGraceMs =
   }
 }
 
-// In every text the leader gets: what the criteria check (criteriaFacts) holds it to.
-const KEEP_CRITERIA = "Do not change an acceptance.json after the commit on this branch that first added or changed it, not even its wording, and do not rewrite that commit (a rebase onto main that keeps its content is fine). Items already on main stay as they are on main. The runner compares each file with how it was first committed, before its checks and again before the merge, and sends the branch back when they differ. Fit the tests to the criteria, not the criteria to the tests. If an item is wrong or cannot be met, stop with BLOCKED: <the item and why>.";
+// In every text the leader gets: what the criteria check (criteriaFacts) holds it to, and what BLOCKED does.
+const KEEP_CRITERIA = "Do not change an acceptance.json after the commit on this branch that first added or changed it, not even its wording, and do not rewrite that commit (a rebase onto main that keeps its content is fine). Items already on main stay as they are on main. The runner compares each file with how it was first committed, before its checks and again before the merge, and sends the branch back when they differ. Fit the tests to the criteria, not the criteria to the tests. If an item is wrong or cannot be met, stop with BLOCKED: <the item and why>. BLOCKED holds the task at once, with no more checks and no second try in this run: use it only for what you cannot solve yourself, and commit what you have first.";
 
 export const leaderPrompt = (task, run, branch) => [
   "You are the leader of autonomous work (/pmx-auto) in this worktree. A person started it and is asleep: never ask the person anything and never wait for an approval.",
@@ -491,9 +491,10 @@ class Runner {
       // Always checked again (also on resume): the last merge's CI may not have finished, or main may have been fixed.
       run.mainCi = await waitCi(this.root, run.repo, git(this.root, "rev-parse", "origin/main").out, { shouldStop: () => this.stopped() });
       await this.pass();
-      // Tasks held because they could not be fixed get one more try in a new session (intent 2).
+      // Tasks held because they could not be fixed get one more try in a new session (intent 2), except the ones marked
+      // noRetry: the leader said BLOCKED, or the time ran out.
       if (!this.stopped()) {
-        for (const t of run.tasks.filter((x) => x.status === "held" && !x.retried && !/hours of work/.test(x.heldReason ?? ""))) {
+        for (const t of run.tasks.filter((x) => x.status === "held" && !x.retried && !x.noRetry)) {
           Object.assign(t, { status: "todo", retried: true, sessionId: null, round: 0, startedAt: null, activeMs: 0, previousReason: t.heldReason });
         }
         for (const t of run.tasks.filter((x) => x.status === "skipped")) t.status = "todo";
@@ -548,7 +549,7 @@ class Runner {
       this.report();
       // Three holds in a row for the same reason (login expired, CI down) stop the whole run (intent 5).
       if (task.status === "held") {
-        const key = String(task.heldReason ?? "").replace(/[0-9a-f]{7,}|\d+/g, "#").slice(0, 80);
+        const key = task.leaderBlocked || String(task.heldReason ?? "").replace(/[0-9a-f]{7,}|\d+/g, "#").slice(0, 80);
         run.holdStreak = run.holdStreak?.key === key ? { key, n: run.holdStreak.n + 1 } : { key, n: 1 };
         if (run.holdStreak.n >= 3) {
           setStop(this.dir, `3 tasks in a row held for the same reason: ${task.heldReason}`);
@@ -694,16 +695,17 @@ class Runner {
       task.blocks = all.filter((b, i) => all.findIndex((x) => key(x) === key(b)) === i).slice(-8);
       this.log({ task: task.id, event: "permission-denials", denials: r.blocks });
     }
-    if (r.leaderBlocked) task.leaderBlocked = r.leaderBlocked;
+    task.leaderBlocked = r.ok ? r.leaderBlocked : null; // this session's word only
     this.save();
     return r;
   }
 
-  hold(task, reason, pr) {
+  hold(task, reason, pr, { noRetry = false } = {}) {
     task.status = "held";
     task.heldReason = reason;
+    task.noRetry = noRetry;
     if (pr) gh(this.root, "pr", "ready", String(pr), "--undo");
-    this.log({ task: task.id, event: "held", reason });
+    this.log({ task: task.id, event: "held", reason: task.leaderBlocked ? `${reason}: ${task.leaderBlocked}` : reason });
     this.save();
   }
 
@@ -734,15 +736,22 @@ class Runner {
     for (;;) {
       tick();
       if (this.stopped()) return this.save();
-      if (task.activeMs > TASK_HOURS * 3600_000) return this.hold(task, `over ${TASK_HOURS} hours of work`, task.pr);
+      if (task.activeMs > TASK_HOURS * 3600_000) return this.hold(task, `over ${TASK_HOURS} hours of work`, task.pr, { noRetry: true });
       if (prompt) {
         task.step = "leader";
       this.log({ task: task.id, event: "step", step: task.step });
         this.save();
         const r = await this.leader(task, wt, prompt);
-        if (r.configChanged) return this.hold(task, textOf(run.lang).runner.gitConfigChanged, task.pr);
+        const blocked = (task.leaderBlocked ?? null) !== null;
+        if (r.configChanged) return this.hold(task, textOf(run.lang).runner.gitConfigChanged, task.pr, { noRetry: blocked });
         const said = String(r.text ?? "").match(/^SUMMARY:\s*(.+)$/m)?.[1];
         if (said) task.summary = said.trim();
+        // Held before a stop is looked at, or resume would go on with it. Nothing is pushed: the commits stay local.
+        if (blocked) {
+          if (git(wt, "rev-parse", "HEAD").out !== git(wt, "merge-base", "origin/main", "HEAD").out) task.localBranch = branch;
+          task.uncommitted = git(wt, "status", "--porcelain", "-uall").out.split("\n").filter(Boolean).length;
+          return this.hold(task, textOf(run.lang).runner.leaderBlocked, task.pr, { noRetry: true });
+        }
         if (this.stopped()) return this.save();
         if (!r.ok) {
           const sig = `leader: ${r.error}`;
@@ -887,6 +896,7 @@ class Runner {
       task.reviewers = new Set(this.reviews[task.id].filter((x) => x.sha === head && x.ok).map((x) => x.reviewer)).size;
       const open = new Set(openCriticals(reviews, head).map((f) => f.id));
       task.findings = this.reviews[task.id].filter((x) => x.ok).flatMap((x) => (x.findings ?? []).map((f) => ({ id: f.id, severity: f.severity, title: f.title, file: f.file, line: f.line, perspective: f.perspective ?? x.perspective, closed: !open.has(f.id) })));
+      if (task.findings.some((f) => f.perspective === "security")) task.toldSecurity = true; // kept after findings change
       if (!reasons.length) return this.merge(task, head);
       if (!facts.headContainsMain) continue; // main moved during review: rebase, check and review again
       if (facts.stopped || !facts.frozenHashOk || facts.mainCi !== "success") {

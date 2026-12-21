@@ -26,7 +26,8 @@ const cell = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
 
 // task fields used: id, title, why, status, pr, prUrl, mergeCommit, heldReason, files[{file, note, from, to}],
 // decisions[{what, why}], findings[{severity, title, fixedIn?, kept?}], unverified[string], checks, attempts[string],
-// blocks[{tool, path, reason}] (refused tool calls), leaderBlocked (the leader's BLOCKED: reason)
+// blocks[{tool, path, reason}] (refused tool calls), leaderBlocked (the leader's BLOCKED: reason), localBranch and
+// uncommitted (where a blocked task's work is), detail and toldSecurity (the leader was given security details)
 export function buildReport(run, { repo, now = new Date().toISOString(), publicRepo = false, final = null } = {}) {
   const w = textOf(run.lang).report;
   const url = (p) => `https://github.com/${repo}/${p}`;
@@ -38,6 +39,8 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   const finished = ["done", "stopped", "failed"].includes(run.status);
   const failCount = held.length + skipped.length + (final?.failed ? 1 : 0);
   const title = w.title(dateOf(run.startedAt), merged.length, failCount, !finished);
+  // A held task's leader may repeat the security details it was given: its words stay in the local copy.
+  const localOnly = (t) => publicRepo && t.status === "held" && Boolean(t.detail || t.toldSecurity);
   const L = [];
   L.push(`# ${title}`, "");
   L.push(`${w.counts(merged.length, failCount, unverified.length)}        ${duration(run.startedAt, run.endedAt ?? now, run.lang)} (${hm(run.startedAt)}~${run.endedAt ? hm(run.endedAt) : w.going})`, "");
@@ -57,7 +60,9 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   for (const t of held) {
     const rows = [`${w.happened}${t.heldReason}`, `${w.effect}${w.heldEffect(t.pr && `[#${t.pr}](${url(`pull/${t.pr}`)})`)}`];
     if (t.blocks?.length) rows.push(`${w.blocked}${t.blocks.map((b) => cell(`${b.tool}${b.path ? ` ${b.path}` : ""}: ${b.reason}`)).join(" / ")}`);
-    if (t.leaderBlocked) rows.push(`${w.leader}${cell(t.leaderBlocked)}`);
+    if (t.leaderBlocked) rows.push(`${w.leader}${localOnly(t) ? w.securityLocal : cell(t.leaderBlocked)}`);
+    if (t.localBranch) rows.push(`${w.work}${w.onBranch(t.localBranch)}`);
+    if (t.uncommitted) rows.push(`${w.work}${w.uncommitted(t.uncommitted)}`);
     if (t.attempts?.length) rows.push(`${w.tried}${t.attempts.map((a, i) => `${"①②③④⑤⑥⑦⑧⑨"[i] ?? i + 1} ${a}`).join(" ")}`);
     const open = (t.findings ?? []).filter((f) => f.severity === "critical" && !f.closed);
     for (const f of open) rows.push(`${w.code}${publicRepo && f.perspective === "security" ? w.securityLocal : `${cell(f.title)}${f.file ? ` (${f.file}${f.line ? `:${f.line}` : ""})` : ""}`}`);
@@ -85,7 +90,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   for (const t of tasks.filter((x) => x.pr || x.status === "merged")) {
     L.push(`<details><summary>${STATUS[t.status] ?? ""} ${cell(t.id)} ${cell(t.title)}${t.pr ? ` (#${t.pr})` : ""}</summary>`, "");
     if (t.why) L.push(`${w.why}${t.why}`);
-    if (t.summary) L.push(`${w.changed}${t.summary}`);
+    if (t.summary && !localOnly(t)) L.push(`${w.changed}${t.summary}`);
     if (t.files?.length) {
       L.push(w.files, "", w.filesTable, "  |---|---|---|");
       const ref = t.mergeCommit ?? t.shas?.at(-1);

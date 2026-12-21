@@ -67,7 +67,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일(누가 쓰나, 언제 읽나
 
 결과와 로그는 `.pmaster/evidence/<feature>/<run>/`에 남는다. 기능마다 최근 실행(5개, `maxSameFailure`가 더 크면 그만큼)과 마지막 통과만 남고, 30일 지난 실행은 지워진다. `scripts/audit-run`은 따로 테스트에서 지워진 단언, `expect(1).toBe(1)` 같은 빈 검사, 바뀐 보호 경로를 찾는다. CI는 pull request마다 둘을 다시 돌린다.
 
-Stop hook은 verify가 실패하는 동안 agent가 멈추지 못하게 `maxIterations`번까지 막는다. 같은 실패가 `maxSameFailure`번 연달아 나오면(앞선 실행의 결과로 셈) agent는 멈추고 시도한 것을 `progress.md`에 적는다.
+Stop hook은 verify가 실패하는 동안 agent가 멈추지 못하게 `maxIterations`번까지 막는다(`BLOCKED`로 끝낸 자율 작업 리더는 막지 않는다. 그 작업은 보류되고 머지되지 않는다). 같은 실패가 `maxSameFailure`번 연달아 나오면(앞선 실행의 결과로 셈) agent는 멈추고 시도한 것을 `progress.md`에 적는다.
 
 ## 반영과 Git 모드
 
