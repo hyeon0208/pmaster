@@ -1,0 +1,61 @@
+{
+  "feature": "auto-criteria-guard",
+  "items": [
+    {
+      "id": "lock-after-commit",
+      "description": "자율 작업 세션에서 기준 커밋 뒤 승인된 acceptance.json을 Edit·Write·MultiEdit로 바꾸면 guard가 막고, 막는 글에 파일, 승인 커밋, 실행기가 돌려보낸다는 것, BLOCKED로 멈추는 법이 있다. 커밋 전 초안과 새 파일은 막지 않는다",
+      "steps": [
+        "작업 브랜치에서 acceptance.json을 쓰기 전(초안)과 다른 기능의 새 파일을 Write로 쓴다: 막지 않는다",
+        "기준 커밋 뒤 항목의 글을 Edit로, 항목을 빼서 Write로, MultiEdit로 바꾼다: 셋 다 막고 막는 글에 파일 경로, 커밋 이름, 다른 항목 id, BLOCKED가 있다"
+      ],
+      "verify": "node --test --test-name-pattern '^lock-after-commit:' scripts/test/auto-criteria-guard.test.mjs"
+    },
+    {
+      "id": "lock-restore",
+      "description": "결과가 승인본과 같은 쓰기는 허락한다: Bash로 바뀐 파일을 Write나 Edit로 승인본으로 되돌리기, 줄바꿈·띄어쓰기만 다른 쓰기. 승인본과 다른 결과는 막는다",
+      "steps": [
+        "기준 커밋 뒤 파일을 디스크에서 바꿔 둔다(Bash로 바꾼 것과 같음)",
+        "승인본 내용을 Write로 쓰거나 바뀐 부분을 Edit로 되돌린다: 허락",
+        "승인본을 다른 들여쓰기로 쓴다: 허락. 되돌리지 않고 다른 곳을 고치는 Edit: 막음. 승인본이 커밋 내용과 다르면(main 항목을 되살린 값) 막는 글에 git checkout 명령이 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^lock-restore:' scripts/test/auto-criteria-guard.test.mjs"
+    },
+    {
+      "id": "lock-main-items",
+      "description": "main에 있던 acceptance.json을 브랜치에서 아직 커밋하지 않았을 때, main 항목을 바꾸거나 빼는 쓰기는 막고 새 항목을 더하는 쓰기는 허락한다",
+      "steps": [
+        "main에 항목이 있는 파일에 새 항목을 더한다: 허락",
+        "main 항목의 글을 바꾸거나 그 항목을 뺀다: 막음"
+      ],
+      "verify": "node --test --test-name-pattern '^lock-main-items:' scripts/test/auto-criteria-guard.test.mjs"
+    },
+    {
+      "id": "lock-runner-kept",
+      "description": "실행기가 run.json에 그 작업의 승인본을 저장해 두었으면 git 기록보다 그 값을 승인본으로 쓴다: 기준 커밋을 고쳐 쓴 뒤에도 고친 내용은 막고 저장된 승인본으로 되돌리는 쓰기는 허락한다",
+      "steps": [
+        "실행기 기록에 승인본 A가 있고 브랜치의 기준 커밋은 고쳐 쓴 B다",
+        "파일을 B 그대로 쓴다: 막음. A를 쓴다: 허락. 같은 실행이 아닌 기록은 쓰지 않는다"
+      ],
+      "verify": "node --test --test-name-pattern '^lock-runner-kept:' scripts/test/auto-criteria-guard.test.mjs"
+    },
+    {
+      "id": "lock-where",
+      "description": "막는 곳: PMX_AUTO_RUN이 있는 모든 세션(리더, 검토자), 링크나 대소문자만 다른 경로로 쓴 경우, 결과를 계산할 수 없는 도구(NotebookEdit, MCP 쓰기·지우기). 막지 않는 곳: 평소 세션, 기준 브랜치(refs/remotes/origin/main)가 없을 때",
+      "steps": [
+        "승인된 파일을 검토자 세션(PMX_AUTO_ROLE=reviewer)으로, 가리키는 링크로, 대소문자를 바꾼 경로로 Edit한다: 막음",
+        "NotebookEdit와 MCP 쓰기·지우기 도구로 승인된 파일을 건드린다: 막음",
+        "같은 Edit를 평소 세션에서, 기준 브랜치를 지운 자율 작업 세션에서 한다: 허락"
+      ],
+      "verify": "node --test --test-name-pattern '^lock-where:' scripts/test/auto-criteria-guard.test.mjs"
+    },
+    {
+      "id": "lock-matches-runner",
+      "description": "guard는 실행기의 기준 판정과 같게 판단한다: 여러 쓰기마다, 그 결과를 커밋했을 때 실행기(criteriaFacts)가 그 파일이 바뀌었다고 하는 경우에만 guard가 막는다",
+      "steps": [
+        "초안 쓰기, 커밋 뒤 바꾸기, 되돌리기, 띄어쓰기만 바꾸기, main 항목 바꾸기, 새 항목 더하기, 다른 기준 파일이 이미 바뀐 상태에서 바뀌지 않은 파일 쓰기, 실행기가 첫 머지 판정을 지난 뒤(criteriaClosed) 새 기준 파일 쓰기를 차례로 guard에 묻는다",
+        "각 결과를 커밋하고 실행기 판정(그 파일이 바뀐 파일에 드는지)을 본다: 막힌 것과 실행기가 바뀌었다고 한 것이 같다"
+      ],
+      "verify": "node --test --test-name-pattern '^lock-matches-runner:' scripts/test/auto-criteria-guard.test.mjs"
+    }
+  ]
+}
