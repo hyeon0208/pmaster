@@ -16,6 +16,7 @@ import { parseArgs } from "node:util";
 import { buildMaterial, callReviewer, enabled, loadKeys, readConfig, redactor, reviewerProblems, secretProblem } from "../cross-review.mjs";
 import { paths, readJson, stateDir } from "../auto/state.mjs";
 import { featureState } from "../task-state.mjs";
+import { resolveBase } from "../verify/git.mjs";
 import { inProgress, readTasks } from "../verify/tasks.mjs";
 import { changeOf } from "./change.mjs";
 import { configRange, parseRange, perspectiveText, rangeText, reviewerCount, seats, sizeOf, touchesScreen } from "./lineup.mjs";
@@ -103,12 +104,12 @@ function outsidePrompt(seat, stage, material, config) {
 }
 
 // The brief names files and commands, never the material itself (the record is committed; see progress.md).
-function claudeBrief(seat, stage, slug, base, config) {
+function claudeBrief(seat, stage, slug, { base, mergeBase }, config) {
   const spec = slug ? `product/features/${slug}/intent.md and acceptance.json (and implementation.md if there is one)` : "(no feature: review the change on its own)";
   const material = stage === "plan"
     ? [`Read ${spec}, and product/PRODUCT.md for policy. Do not read product/features/${slug}/cross-review.md (other opinions).`]
     : [
-      `The change: \`git diff --merge-base ${base} -- . ':(exclude)product/features/*/cross-review.md'\` and new files \`git ls-files --others --exclude-standard\`; commits \`git log ${base}..HEAD --oneline\`. Do not read any product/features/*/cross-review.md (other opinions).`,
+      `The change against ${base}: \`git diff --merge-base ${mergeBase} -- . ':(exclude)product/features/*/cross-review.md'\` and new files \`git ls-files --others --exclude-standard\`; commits \`git log ${mergeBase}..HEAD --oneline\`. Do not read any product/features/*/cross-review.md (other opinions).`,
       `The spec: ${spec}. Rules: AGENTS.md files and docs/reference-code for this stack.`,
       "You may read files and run tests or commands to confirm a problem. Do not edit files, commit or push.",
     ];
@@ -182,7 +183,7 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
   }
   if (slug !== undefined && !/^[a-z0-9-]+$/.test(slug)) return { code: 2, out: "", err: `scripts/review: bad slug "${slug}"` };
   stage ??= pickStage(root, slug);
-  const base = config.git?.mergeInto ?? "main";
+  const base = resolveBase(root, config.git?.mergeInto);
   let range;
   let from;
   try {
@@ -192,7 +193,7 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
   }
   let screen = false;
   if (stage === "code") {
-    const change = changeOf(root, base);
+    const change = changeOf(root, base.mergeBase);
     screen = touchesScreen(change.changed);
     size ??= sizeOf(change);
   } else {

@@ -15,6 +15,7 @@ const shaOf = (cwd, ref) => git(cwd, ["rev-parse", "--verify", "-q", `${ref}^{co
 // or a git error: the local branch stays first, as before.
 // Full ref names: git reads a tag or local branch named origin/main before the remote-tracking ref of that name.
 const REMOTE = "refs/remotes/origin/";
+export const ORIGIN_MAIN = `${REMOTE}main`;
 function localThenRemote(cwd, name) {
   const local = `refs/heads/${name}`, remote = `${REMOTE}${name}`;
   const a = shaOf(cwd, local), b = shaOf(cwd, remote);
@@ -25,7 +26,7 @@ function localThenRemote(cwd, name) {
 // Base = merge-base with the default branch, the same rule locally and in CI.
 // PR CI compares with the PR's target branch; elsewhere the local default branch (its remote copy when the local one is behind).
 // With git.mergeInto dev, feature branches are cut from dev, so dev is tried first (falls back to the default branch).
-// The one rule for verify, audit-run, prove-check and /pmx-status. `base` is the short name to show, `ref` the full name
+// The one rule for verify, audit-run, prove-check, /pmx-status, the reviews and pmx-session open. `base` is the short name to show, `ref` the full name
 // to give to git.
 export function resolveBase(cwd, mergeInto = "main") {
   const candidates = [];
@@ -40,6 +41,16 @@ export function resolveBase(cwd, mergeInto = "main") {
     if (mb.ok) return { base: ref.replace(/^refs\/(heads|remotes)\//, ""), ref, mergeBase: mb.out, head };
   }
   return { base: null, ref: null, mergeBase: head, head };
+}
+
+// The ref a caller means with --base <name> (exact-base-ref): the branch of that name, never a tag or branch that git
+// would read first. A full ref name, a commit id and HEAD stay as they are; origin/x is always origin's x. A name that
+// is no branch (a tag such as v1.0, a short id) is read by git, except main and dev: those fail when there is no branch.
+export function namedBase(cwd, name) {
+  if (/^refs\/|^HEAD\b|^([0-9a-f]{40}|[0-9a-f]{64})$/.test(name)) return name;
+  if (name.startsWith("origin/")) return `refs/remotes/${name}`;
+  const branch = [`refs/heads/${name}`, `${REMOTE}${name}`].find((ref) => git(cwd, ["show-ref", "--verify", "--quiet", ref]).ok);
+  return branch ?? (["main", "dev"].includes(name) ? `refs/heads/${name}` : name);
 }
 
 // Paths from git with -z: never quoted, so non-ASCII names (core.quotePath) come back as they are.

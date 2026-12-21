@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gitConfig } from "../git-config.mjs";
-import { exactRevertOf, revertExceptionAllowed, git, resolveBase } from "../verify/git.mjs";
+import { exactRevertOf, revertExceptionAllowed, git, namedBase, resolveBase } from "../verify/git.mjs";
 import { isProtectedRel } from "../guard.mjs";
 
 // Test files, relative to the audited root, at any depth so sub-projects (examples/<name>/) are included.
@@ -130,7 +130,7 @@ function main() {
   let mergeBase;
   let baseName;
   if (values.base) {
-    const mb = git(top, ["merge-base", values.base, "HEAD"]);
+    const mb = git(top, ["merge-base", namedBase(top, values.base), "HEAD"]);
     if (!mb.ok) {
       console.error(`audit-run: cannot find the base ${values.base}. Nothing was audited.`);
       return 2;

@@ -11,6 +11,7 @@ import { appendFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSyn
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveBase } from "./verify/git.mjs";
 
 export const PROVIDERS = {
   gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyEnv: "GEMINI_API_KEY" },
@@ -142,14 +143,16 @@ export function buildMaterial(root, mode, slug, config) {
     if (!existsSync(path.join(root, "product", "features", slug, "intent.md"))) return { error: `product/features/${slug}/intent.md not found` };
     return { material: featureText(root, slug) };
   }
-  const base = config.git?.mergeInto ?? "main";
-  const names = git(root, "diff", "--merge-base", base, "--name-only", "-z");
-  if (names === null) return { error: `git diff against ${base} failed (does ${base} exist?)` };
+  // The base verify compares with (exact-base-ref): base is its name to show, mergeBase the commit to give to git.
+  const { base, mergeBase } = resolveBase(root, config.git?.mergeInto);
+  if (!base) return { error: `no base branch found (${config.git?.mergeInto ?? "main"}, here or on origin)` };
+  const names = git(root, "diff", "--merge-base", mergeBase, "--name-only", "-z");
+  if (names === null) return { error: `git diff against ${base} failed` };
   const changed = names.split("\0").filter(Boolean);
   const allUntracked = (git(root, "ls-files", "--others", "--exclude-standard", "-z") ?? "").split("\0").filter(Boolean);
   const held = [...changed, ...allUntracked].filter((f) => SECRET_FILE.test(f));
   const sendable = changed.filter((f) => !neverSent(f));
-  const diff = sendable.length ? git(root, "diff", "--merge-base", base, "--", ...sendable.map((f) => `:(literal)${f}`)) ?? "" : "";
+  const diff = sendable.length ? git(root, "diff", "--merge-base", mergeBase, "--", ...sendable.map((f) => `:(literal)${f}`)) ?? "" : "";
   const untracked = allUntracked.filter((f) => !neverSent(f));
   const parts = [];
   if (slug) parts.push(featureText(root, slug));

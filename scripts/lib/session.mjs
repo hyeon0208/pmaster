@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gitConfig } from "./git-config.mjs";
 import { readTaskLines } from "./task-records.mjs";
+import { resolveBase } from "./verify/git.mjs";
 
 // Bookkeeping every task touches; land stages only its own TASKS.md line. Not counted as overlap.
 const SHARED = new Set(["TASKS.md", "CHANGELOG.md"]);
@@ -152,13 +153,15 @@ async function open(root, id, env, model = null) {
   const task = readTasks(root).get(id);
   if (!task) return fail(`${id} is not in TASKS.md`);
   const cfg = readConfig(root);
-  const base = gitConfig(cfg).mergeInto;
+  const { mergeInto } = gitConfig(cfg);
+  const { base, ref } = resolveBase(root, mergeInto);
+  if (!base) return fail(`no base branch found (${mergeInto}, here or on origin)`);
   const s = sessionsConfig(cfg);
   const branch = `feat/${id}${task.feature ? `-${task.feature}` : ""}`;
   const wt = path.join(path.dirname(root), `${path.basename(root)}-${id}`);
   if (existsSync(wt)) return fail(`${wt} already exists`);
-  const from = git(root, "rev-parse", base).stdout.trim();
-  const add = git(root, "worktree", "add", "-q", "-b", branch, wt, base);
+  const from = git(root, "rev-parse", ref).stdout.trim();
+  const add = git(root, "worktree", "add", "-q", "--no-track", "-b", branch, wt, from);
   if (add.status !== 0) return fail(`git worktree add failed: ${add.stderr.trim()}`);
   console.log(`${id}: worktree ${wt} (branch ${branch}, from ${base})`);
   const deps = path.join(wt, "scripts", "worktree-deps");

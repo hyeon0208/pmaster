@@ -15,7 +15,7 @@ import { parseArgs } from "node:util";
 import { gitConfig } from "../git-config.mjs";
 import { isProtectedRel } from "../guard.mjs";
 import { callReviewer, enabled as crossEnabled, loadKeys, readConfig as readCrossConfig, secretProblem } from "../cross-review.mjs";
-import { exactRevertOf } from "../verify/git.mjs";
+import { exactRevertOf, ORIGIN_MAIN } from "../verify/git.mjs";
 import { runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
 import { publish } from "./report.mjs";
 import { watch } from "./watch.mjs";
@@ -225,7 +225,7 @@ const criteriaPrompt = (head, reasons, { approved, files }) => [
 ].join("\n\n");
 
 // Frozen checks on one commit, in a separate worktree whose check commands are the frozen ones (stage-1 T11).
-export function frozenChecks(root, frozen, sha, dir, baseRef = "origin/main", verifyBase = baseRef) {
+export function frozenChecks(root, frozen, sha, dir, baseRef, verifyBase = baseRef) {
   rmSync(dir, { recursive: true, force: true });
   git(root, "worktree", "prune");
   const add = git(root, "worktree", "add", "--detach", dir, sha);
@@ -354,7 +354,7 @@ function withMain(v, main) {
 const NOT_CHECKED = /확인 못 함|^-\s*(?:\d{4}-\d\d-\d\d\s+)?(?:not checked|未确认)\s*[:：]/i;
 export function taskFacts(root, commit) {
   if (!commit) return {};
-  git(root, "fetch", "-q", "origin", "main");
+  git(root, "fetch", "-q", "origin", "refs/heads/main");
   const files = git(root, "diff", "--numstat", `${commit}^`, commit).out.split("\n").filter(Boolean).map((l) => {
     const [added, removed, file] = l.split("\t");
     const hunk = git(root, "diff", "-U0", `${commit}^`, commit, "--", file).out.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/m);
@@ -485,11 +485,11 @@ class Runner {
         setStop(this.dir, noRange);
         this.log({ event: "stop", reason: noRange });
       }
-      git(this.root, "fetch", "-q", "origin", "main");
-      run.startMain ??= git(this.root, "rev-parse", "origin/main").out;
+      git(this.root, "fetch", "-q", "origin", "refs/heads/main");
+      run.startMain ??= git(this.root, "rev-parse", ORIGIN_MAIN).out;
       this.report();
       // Always checked again (also on resume): the last merge's CI may not have finished, or main may have been fixed.
-      run.mainCi = await waitCi(this.root, run.repo, git(this.root, "rev-parse", "origin/main").out, { shouldStop: () => this.stopped() });
+      run.mainCi = await waitCi(this.root, run.repo, git(this.root, "rev-parse", ORIGIN_MAIN).out, { shouldStop: () => this.stopped() });
       await this.pass();
       // Tasks held because they could not be fixed get one more try in a new session (intent 2), except the ones marked
       // noRetry: the leader said BLOCKED, or the time ran out.
@@ -586,8 +586,8 @@ class Runner {
   // becomes one fix task merged the same way; if that does not settle it, the report says so at the top.
   async finalCheck(again = false) {
     const run = this.run;
-    git(this.root, "fetch", "-q", "origin", "main");
-    const head = git(this.root, "rev-parse", "origin/main").out;
+    git(this.root, "fetch", "-q", "origin", "refs/heads/main");
+    const head = git(this.root, "rev-parse", ORIGIN_MAIN).out;
     // verify against main itself: every check and acceptance item runs, but not the red check, which each pull request
     // already passed on its branch (a squash merge puts the criteria and the implementation in one commit, so red
     // cannot be judged across merges; live test 2026-12-14). audit-run still compares with the start of the run.
@@ -717,8 +717,8 @@ class Runner {
     task.startedAt ??= new Date().toISOString();
     this.save();
     if (!existsSync(wt)) {
-      git(this.root, "fetch", "-q", "origin", "main");
-      const add = git(this.root, "worktree", "add", "-b", branch, wt, "origin/main");
+      git(this.root, "fetch", "-q", "origin", "refs/heads/main");
+      const add = git(this.root, "worktree", "add", "-b", branch, wt, ORIGIN_MAIN);
       if (!add.ok) return this.hold(task, `worktree: ${add.err}`);
       sh("bash", [path.join(run.frozenDir, "scripts", "worktree-deps"), wt], { cwd: wt, env: sessionEnv(process.env) });
     }
@@ -748,7 +748,7 @@ class Runner {
         if (said) task.summary = said.trim();
         // Held before a stop is looked at, or resume would go on with it. Nothing is pushed: the commits stay local.
         if (blocked) {
-          if (git(wt, "rev-parse", "HEAD").out !== git(wt, "merge-base", "origin/main", "HEAD").out) task.localBranch = branch;
+          if (git(wt, "rev-parse", "HEAD").out !== git(wt, "merge-base", ORIGIN_MAIN, "HEAD").out) task.localBranch = branch;
           task.uncommitted = git(wt, "status", "--porcelain", "-uall").out.split("\n").filter(Boolean).length;
           return this.hold(task, textOf(run.lang).runner.leaderBlocked, task.pr, { noRetry: true });
         }
@@ -764,17 +764,19 @@ class Runner {
       }
       prompt = null;
       // Rebase onto main first: reviews and checks are only valid for the commit that will be merged.
-      git(wt, "fetch", "-q", "origin", "main");
-      if (!git(wt, "merge-base", "--is-ancestor", "origin/main", "HEAD").ok) {
-        const rb = git(wt, "rebase", "-q", "origin/main");
+      git(wt, "fetch", "-q", "origin", "refs/heads/main");
+      // Read once: the checks run code the leader wrote, which could move the ref between them and the review.
+      const main = git(wt, "rev-parse", ORIGIN_MAIN).out;
+      if (!git(wt, "merge-base", "--is-ancestor", main, "HEAD").ok) {
+        const rb = git(wt, "rebase", "-q", main);
         if (!rb.ok) {
           git(wt, "rebase", "--abort");
-          prompt = "origin/main moved and rebasing this branch onto it conflicts. Run `git rebase origin/main`, resolve the conflicts keeping both changes' intent, finish the rebase, make scripts/verify VERIFIED. Last line: DONE or BLOCKED: <reason>.\n\n" + KEEP_CRITERIA;
+          prompt = `origin/main moved and rebasing this branch onto it conflicts. Run \`git rebase ${ORIGIN_MAIN}\`, resolve the conflicts keeping both changes' intent, finish the rebase, make scripts/verify VERIFIED. Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
           continue;
         }
       }
       const head = git(wt, "rev-parse", "HEAD").out;
-      if (head === git(wt, "rev-parse", "origin/main").out) {
+      if (head === main) {
         const sig = "no commits";
         failures.set(sig, (failures.get(sig) ?? 0) + 1);
         task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
@@ -785,7 +787,7 @@ class Runner {
       if (!task.shas.includes(head)) task.shas.push(head);
       // The merge gate's criteria check first: it only reads git, and finding it out after the steps below
       // cost a whole extra round (20 to 35 minutes).
-      const early = criteriaFacts(wt, git(wt, "merge-base", "origin/main", head).out, head, task);
+      const early = criteriaFacts(wt, git(wt, "merge-base", main, head).out, head, task);
       const unmet = criteriaReasons(early.approved, early.now);
       if (unmet.length) {
         const sig = `criteria: ${unmet[0]}`;
@@ -800,7 +802,7 @@ class Runner {
       task.step = "checks";
       this.log({ task: task.id, event: "step", step: task.step });
       this.save();
-      const checks = frozenChecks(this.root, run.frozenDir, head, this.workDir("judge"));
+      const checks = frozenChecks(this.root, run.frozenDir, head, this.workDir("judge"), main);
       if (checks.verify !== "VERIFIED" || checks.audit !== "PASS") {
         const sig = `checks: ${checks.verify} / ${checks.audit}`;
         failures.set(sig, (failures.get(sig) ?? 0) + 1);
@@ -842,14 +844,14 @@ class Runner {
       task.step = `review round ${task.round}`;
       this.log({ task: task.id, event: "step", step: task.step });
       this.save();
-      const changed = git(wt, "diff", "--name-only", `origin/main...${head}`).out.split("\n").filter(Boolean);
+      const changed = git(wt, "diff", "--name-only", `${main}...${head}`).out.split("\n").filter(Boolean);
       const wtCfg = readCfg(wt);
       const safety = safetyFiles(changed, (f) => isProtectedRel(f, wtCfg));
       // The count inside the approved range, by the size of the whole change against main, measured as scripts/review
       // measures it (review-unify-rest); no valid range stops the run before any reviewer starts.
       const cross = readCrossConfig(this.root);
       const external = crossEnabled(cross) ? cross.crossReview.reviewers ?? [] : [];
-      const plan = roundPlan({ wt, head, run, task, external });
+      const plan = roundPlan({ wt, head, base: main, run, task, external });
       if (plan.stop) {
         setStop(this.dir, plan.stop);
         this.log({ task: task.id, event: "stop", reason: plan.stop });
@@ -859,7 +861,7 @@ class Runner {
       const decisions = readLines(path.join(this.runDir, "decisions.jsonl")).filter((d) => d.task === task.id);
       const ctx = {
         runDir: this.runDir, runId: run.id, root: this.root, sha: head, round: task.round, settings: path.join(run.frozenDir, "settings.json"),
-        words: run.words, acceptance: task.acceptanceApproved ?? acceptanceAt(wt, head), diff: git(wt, "diff", `origin/main...${head}`).out.slice(0, 400_000),
+        words: run.words, acceptance: task.acceptanceApproved ?? acceptanceAt(wt, head), diff: git(wt, "diff", `${main}...${head}`).out.slice(0, 400_000),
         open: openCriticals(prior, head), decisions: decisions.map((d) => `${d.id}: ${d.verdict} — ${d.reason}`).join("\n"),
         worktreeAt: (sha, seat) => {
           const d = this.workDir("review", sha.slice(0, 12), seat);
@@ -878,8 +880,8 @@ class Runner {
       if (failedSeats.length) results = results.concat(await reviewCommit(ctx, failedSeats.map((x, i) => ({ id: `${x.perspective}-retry-${task.round}-${i + 1}`, perspective: x.perspective, perspectives: x.perspectives, persona: x.persona, kind: "claude" }))));
       for (const x of results) if (x.kind === "claude") git(this.root, "worktree", "remove", "--force", this.workDir("review", head.slice(0, 12), x.reviewer));
       // The gate, with the frozen tools' facts.
-      git(wt, "fetch", "-q", "origin", "main");
-      const base = git(wt, "merge-base", "origin/main", head).out;
+      git(wt, "fetch", "-q", "origin", "refs/heads/main");
+      const base = git(wt, "merge-base", ORIGIN_MAIN, head).out;
       const criteria = criteriaFacts(wt, base, head, task);
       task.criteriaClosed = true;
       // Reviewer counts and closings come from this process's own results; stored files only keep criticals open.
@@ -889,7 +891,7 @@ class Runner {
       const facts = roundFacts({
         approval: this.approval, run, task, plan, head, checks, reviews, safety, stopped: this.stopped(), frozenHashOk: hashDir(run.frozenDir) === run.frozenHash,
         acceptanceApproved: criteria.approved, acceptanceNow: criteria.now,
-        headContainsMain: git(wt, "merge-base", "--is-ancestor", "origin/main", head).ok, autoMergeChanged: autoMergeChanged(wt, base, head),
+        headContainsMain: git(wt, "merge-base", "--is-ancestor", ORIGIN_MAIN, head).ok, autoMergeChanged: autoMergeChanged(wt, base, head),
       });
       const reasons = gateReasons(facts);
       this.log({ task: task.id, event: "gate", head, round: task.round, reasons });

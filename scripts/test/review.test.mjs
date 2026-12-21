@@ -261,7 +261,8 @@ test("auto-stage: with no arguments the review picks the task in progress, plan 
   r = await run(dir, []);
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /## Review \(code\) [\d-]+ [\d:]+ demo/);
-  assert.match(r.out, /git diff --merge-base main/);
+  const main = spawnSync("git", ["rev-parse", "refs/heads/main"], { cwd: dir, encoding: "utf8" }).stdout.trim();
+  assert.ok(r.out.includes(`The change against main: \`git diff --merge-base ${main} `), r.out);
   writeFileSync(path.join(dir, "TASKS.md"), "# Tasks\n\n## In Progress\n\n## Completed\n");
   r = await run(dir, []);
   assert.equal(r.code, 2);
