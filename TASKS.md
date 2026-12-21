@@ -41,6 +41,8 @@
 
 ## In Progress
 
+- [ ] T-049 [scripts] 자율 작업이 끝나거나 멈추면 컴퓨터 기본 알림을 띄우고, 시작·이어 하기 한 세션 창에도 완료를 답하게 함. 창을 다시 열면 도는 중·끊긴 실행을 알림 -> feature: auto-finish-notice -> files: scripts/lib/auto/, scripts/test/, .claude/skills/pmx-auto/, docs/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: tell the person when autonomous work ends
+
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
 ## Completed
