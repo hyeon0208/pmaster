@@ -40,6 +40,8 @@
 
 ## In Progress
 
+- [ ] T-050 [scripts] PR을 쓰는 프로젝트는 판정 AI 대신 CI가 들어갈 브랜치의 스크립트로도 검사하고, 검토자가 고친 코드를 다시 봄. 로컬 전체 검사를 빼 같은 검사를 세 번 하지 않음 -> feature: ci-judges -> files: .github/workflows/ci.yml, .claude/skills/pmx-run/, scripts/lib/land.mjs, scripts/lib/status.mjs, scripts/lib/git-config.mjs, scripts/lib/install/adopt.mjs, scripts/test/, AGENTS.md, docs/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: CI judges pull requests with the base branch's checks
+
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
 ## Completed

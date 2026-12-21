@@ -1,0 +1,216 @@
+// ci-judges (T-050): in a project with pull requests CI judges the change, also with the base branch's own scripts, and the
+// reviewers read the fixes again, instead of a judge agent. Other projects keep the judge agent.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { REQUIRED_CHECKS } from "../lib/install/github.mjs";
+import { stripCiMarkers } from "../lib/install/install.mjs";
+import { fakeBin, sh, write } from "./verify-helpers.mjs";
+
+const repo = path.join(import.meta.dirname, "..", "..");
+const JOB = "Verify (base checks)";
+const CI = readFileSync(path.join(repo, ".github/workflows/ci.yml"), "utf8");
+const tmp = (p) => mkdtempSync(path.join(os.tmpdir(), p));
+const ID = "git config user.email t@t; git config user.name t; git config commit.gpgsign false";
+const ok = (r) => { assert.equal(r.status, 0, r.stdout + r.stderr); return r.stdout.trim(); };
+
+// One job of the workflow, and the shell of one of its steps.
+const jobOf = (yml, name) => yml.split(/^(?= {2}[\w-]+:$)/m).find((j) => j.includes(`\n    name: ${name}\n`)) ?? "";
+function runOf(job, step) {
+  const at = job.split(/^(?= {6}- )/m).find((s) => s.startsWith(`      - name: ${step}\n`)) ?? "";
+  const block = at.split("        run: |\n")[1] ?? "";
+  return block.split("\n").map((l) => l.replace(/^ {10}/, "")).join("\n");
+}
+
+test("base-checks: a job of its own, on pull requests only; not a required check, so a real change of the checks can still be merged", () => {
+  for (const yml of [CI, stripCiMarkers(CI, { backend: "none", frontend: "none" })]) {
+    const job = jobOf(yml, JOB);
+    assert.match(job, /^ {4}if: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
+    assert.match(job, /npm ci/);
+    assert.ok(runOf(job, "Judge with the base's scripts").includes("audit-run"));
+    assert.ok(jobOf(yml, "Verify (scripts/verify)").includes("run: scripts/verify --all\n"), "the job there was stays");
+  }
+  assert.ok(!REQUIRED_CHECKS.includes(JOB));
+});
+
+// A merge commit as GitHub checks it out. The base's verify passes while <root>/code.txt says good; its audit-run while
+// there is no cheat.txt.
+function pull({ change, base = "main", tools = true }) {
+  const dir = tmp("ci-judges-");
+  ok(sh(dir, `git init -q -b ${base}; ${ID}`));
+  const files = { "code.txt": "good\n", "TASKS.md": "x\n", "sub/TASKS.md": "x\n", "sub/code.txt": "good\n" };
+  if (tools) {
+    files["scripts/verify"] = '#!/bin/bash\nroot=.; base=\nwhile [ $# -gt 0 ]; do case "$1" in --root) root=$2; shift;; --base) base=$2; shift;; esac; shift; done\necho "base verify of $root against $base"\ngit -C "$root" cat-file -e "$base^{commit}" || exit 2\ngrep -q good "$root/code.txt"\n';
+    files["scripts/audit-run"] = '#!/bin/bash\necho "base audit of $1"\n[ ! -e "$1/cheat.txt" ]\n';
+  }
+  for (const [f, t] of Object.entries(files)) write(dir, f, t);
+  if (tools) ok(sh(dir, "chmod +x scripts/*"));
+  ok(sh(dir, "git add -A; git commit -qm base; git switch -qc pr"));
+  change(dir);
+  ok(sh(dir, `git add -A; git commit -qm change --allow-empty; git switch -q --detach ${base}; git merge -q --no-ff -m merge pr`));
+  const r = sh(dir, runOf(jobOf(CI, JOB), "Judge with the base's scripts"), { BASE_REF: base, RUNNER_TEMP: tmp("ci-judges-tools-"), GITHUB_STEP_SUMMARY: "/dev/null" });
+  return { code: r.status, out: r.stdout + r.stderr };
+}
+const loose = (dir) => write(dir, "scripts/verify", "#!/bin/bash\necho always fine\n");
+
+test("base-checks: a pull request that loosens its own checks is still judged by the base's", () => {
+  const good = pull({ change: (d) => write(d, "new.txt", "x") });
+  assert.equal(good.code, 0, good.out);
+  assert.match(good.out, /base verify of/);
+  const bad = pull({ change: (d) => { loose(d); write(d, "code.txt", "broken\n"); } });
+  assert.notEqual(bad.code, 0, bad.out);
+  assert.match(bad.out, /base verify of/);
+  assert.doesNotMatch(bad.out, /always fine/);
+  assert.equal(pull({ change: loose }).code, 0, "a change of the checks alone passes when the code does");
+});
+
+test("base-checks: a failing audit or a changed sub-project fails it too, and every check still runs", () => {
+  const audit = pull({ change: (d) => write(d, "cheat.txt", "x") });
+  assert.notEqual(audit.code, 0);
+  assert.match(audit.out, /base verify of/);
+  const sub = pull({ change: (d) => write(d, "sub/code.txt", "broken\n") });
+  assert.notEqual(sub.code, 0, sub.out);
+  assert.match(sub.out, /base verify of \S*\/sub /);
+  assert.doesNotMatch(pull({ change: (d) => write(d, "new.txt", "x") }).out, /\/sub /, "an untouched sub-project is left out");
+});
+
+test("base-checks: a base without the checks yet passes with a notice; a base that is neither main nor dev fails", () => {
+  const first = pull({ tools: false, change: (d) => write(d, "new.txt", "x") });
+  assert.equal(first.code, 0, first.out);
+  assert.match(first.out, /::notice/);
+  assert.equal(pull({ base: "dev", change: (d) => write(d, "new.txt", "x") }).code, 0);
+  assert.notEqual(pull({ base: "loose", change: (d) => write(d, "new.txt", "x") }).code, 0);
+});
+
+// --- a project CI judges ---
+const GIT = { mode: "custom", mergeInto: "main", needPR: true, autoCommit: true, autoPush: true };
+const INTENT = "# cart\n<!-- pmx:ai-assumptions -->\n- x\n\n<!-- pmx:hard-decisions -->\n- x\n";
+const RECORD = "- 2026-12-10 task: T-001\n- 2026-12-10 approved: intent and acceptance (1 items) by kim\n";
+const REVIEWED = `${RECORD}- 2026-12-11 review: code 1 reviewers, 0 findings (0 fixed)\n`;
+const tasks = (progress, done) => `# Tasks\n\n## Planned\n\n## In Progress\n\n${progress}\n\n## Completed\n\n${done}\n`;
+const LINE = "T-001 [scripts] 장바구니 -> feature: cart -> verify: x -> commit: feat: cart";
+function project({ git = GIT, ci = true, lang = "ko", progress = REVIEWED, completed = true, branch = "feat/T-001-cart" } = {}) {
+  const dir = tmp("ci-judges-project-");
+  const remote = tmp("ci-judges-remote-");
+  ok(sh(remote, "git init -q --bare -b main"));
+  write(dir, "workflow.config.json", JSON.stringify({ design: "none", docsLanguage: lang, git }));
+  write(dir, ".gitignore", ".pmaster/\n");
+  write(dir, "TASKS.md", tasks("", ""));
+  if (ci) write(dir, ".github/workflows/any.yml", `jobs:\n  base-checks:\n    name: ${JOB}\n`);
+  ok(sh(dir, `git init -q -b main; ${ID}; git add -A; git commit -qm init; git remote add origin ${remote}; git push -q origin main; git switch -qc ${branch}`));
+  write(dir, "product/features/cart/intent.md", INTENT);
+  write(dir, "product/features/cart/acceptance.json", JSON.stringify({ feature: "cart", items: [{ id: "a", description: "a", steps: ["a"], verify: "false" }] }));
+  write(dir, "product/features/cart/progress.md", progress);
+  write(dir, "TASKS.md", completed ? tasks("", `- [x] ${LINE}`) : tasks(`- [ ] ${LINE}`, ""));
+  ok(sh(dir, "git add -A; git commit -qm 'feat: cart'"));
+  return { dir, remote };
+}
+const status = (dir, ...args) => ok(spawnSync(path.join(repo, "scripts", "pmx-status"), args, { cwd: dir, encoding: "utf8", env: { ...process.env, PMX_AUTO_HOME: path.join(dir, ".pmaster", "auto"), PMX_AUTO_RUN: "" } }));
+function record(dir, verdict) {
+  const key = status(dir, "judge-key", "cart");
+  const file = path.join(dir, "product/features/cart/progress.md");
+  writeFileSync(file, `${readFileSync(file, "utf8")}- 2026-12-12 re-review: ${verdict} (${key})\n`);
+  ok(sh(dir, "git add -A; git commit -qm 'chore: cart progress'"));
+}
+function land({ dir }, ...args) {
+  const log = path.join(tmp("ci-judges-gh-"), "calls");
+  const PATH = fakeBin({ gh: `echo "$@" >> ${log}\ncase "$1 $2" in "pr view") exit 1;; "pr create") echo https://example.com/pull/7;; esac` });
+  const r = spawnSync(path.join(repo, "scripts", "land"), ["--root", dir, ...args], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH } });
+  return { code: r.status, out: r.stdout + r.stderr, gh: existsSync(log) ? readFileSync(log, "utf8") : "" };
+}
+const pushed = ({ remote }) => sh(remote, "git branch --list 'feat/*'").stdout.trim();
+
+test("land-ci: pushes the reviewed branch and opens the pull request; the checks are CI's", () => {
+  const p = project();
+  record(p.dir, "CLEAR");
+  const r = land(p, "--ci");
+  assert.equal(r.code, 0, r.out);
+  assert.doesNotMatch(r.out, /^verify: |^audit-run: /m, "no local run");
+  assert.ok(!existsSync(path.join(p.dir, ".pmaster", "evidence")));
+  assert.match(pushed(p), /feat\/T-001-cart/);
+  assert.match(r.gh, /pr create --base main --head feat\/T-001-cart --title feat: cart /);
+  assert.match(r.gh, /Verify \(base checks\)/, "the body says who judges");
+  assert.doesNotMatch(r.gh, /pr merge/);
+});
+
+test("land-ci: refuses without the reviewers' re-review of this content", () => {
+  const none = project();
+  const changed = project();
+  record(changed.dir, "CLEAR");
+  write(changed.dir, "later.txt", "x");
+  ok(sh(changed.dir, "git add -A; git commit -qm later"));
+  const open = project();
+  record(open.dir, "OPEN");
+  const working = project({ completed: false });
+  for (const [p, label] of [[none, "no record"], [changed, "changed since"], [open, "a point is open"], [working, "still In Progress"]]) {
+    const r = land(p, "--ci");
+    assert.notEqual(r.code, 0, `${label}: ${r.out}`);
+    assert.match(r.out, /re-review/, label);
+    assert.equal(pushed(p) + r.gh, "", label);
+  }
+});
+
+test("land-ci: refuses where CI does not judge, on main and with loose files", () => {
+  for (const o of [{ ci: false }, { git: { ...GIT, autoPush: false } }, { git: { ...GIT, needPR: false } }, { git: undefined }]) {
+    const p = project(o);
+    const r = land(p, "--ci");
+    assert.notEqual(r.code, 0, r.out);
+    assert.match(r.out, /--ci/);
+    assert.equal(pushed(p) + r.gh, "");
+  }
+  const loose = project();
+  record(loose.dir, "CLEAR");
+  write(loose.dir, "x.txt", "x");
+  assert.notEqual(land(loose, "--ci").code, 0);
+  ok(sh(loose.dir, "rm x.txt; git switch -q main"));
+  assert.notEqual(land(loose, "--ci").code, 0);
+  assert.equal(pushed(loose), "");
+});
+
+test("status-re-review: a completed task waits for the re-review, then for landing, while the content stays", () => {
+  const { dir } = project();
+  assert.match(status(dir), /다음: .*고친 코드 다시 보기/);
+  assert.doesNotMatch(status(dir), /judge 에이전트/);
+  record(dir, "OPEN");
+  assert.match(status(dir), /고친 코드 다시 보기/);
+  record(dir, "CLEAR");
+  assert.match(status(dir), /단계: 반영/);
+  assert.match(status(dir), /scripts\/land --ci/);
+  write(dir, "later.txt", "x");
+  assert.match(status(dir), /고친 코드 다시 보기/);
+});
+
+test("status-re-review: a task in progress needs no local verify record once its code was reviewed", () => {
+  assert.match(status(project({ completed: false, progress: RECORD }).dir), /단계: 구현/);
+  const { dir } = project({ completed: false });
+  assert.match(status(dir), /고친 코드 다시 보기/);
+  assert.match(status(dir, "resume"), /re-review/);
+});
+
+test("status-re-review: a project CI does not judge keeps the judge agent; every language has the words", () => {
+  for (const o of [{ ci: false }, { git: { ...GIT, autoPush: false } }]) assert.match(status(project(o).dir), /판정 \(judge 에이전트\)/);
+  const [en, zh] = ["en", "zh"].map((lang) => status(project({ lang }).dir));
+  assert.match(en, /read the fixes again/i);
+  assert.doesNotMatch(en, /judge agent/);
+  assert.match(zh, /再看修改/);
+});
+
+test("procedure: pmx-run tells both ways, in the order that keeps the record valid", () => {
+  const skill = readFileSync(path.join(repo, ".claude/skills/pmx-run/SKILL.md"), "utf8");
+  const s5 = /^## 5\. [\s\S]*?(?=^## 6\. )/m.exec(skill)[0];
+  assert.match(skill, /Verify \(base checks\)/);
+  assert.match(s5, /same reviewer/);
+  assert.match(s5, /re-review: <CLEAR\|OPEN>/);
+  assert.match(s5, /critical[^\n]*(do not open|no pull request)/i);
+  assert.match(s5, /section 6[^\n]*before/i, "self-correct comes before the re-review");
+  assert.match(s5, /subagent_type: judge/, "projects without CI keep the judge");
+  assert.match(skill, /scripts\/land --ci/);
+  assert.doesNotMatch(skill, /add `--required`/);
+  assert.match(skill, /--origin judge[^\n]*CI|CI[^\n]*--origin judge/, "a CI failure is recorded as a mistake");
+  assert.ok(existsSync(path.join(repo, ".claude/agents/judge.md")));
+  const rules = readFileSync(path.join(repo, "AGENTS.md"), "utf8");
+  assert.match(rules, /Verify \(base checks\)/);
+});

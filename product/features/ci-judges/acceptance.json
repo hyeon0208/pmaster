@@ -1,0 +1,54 @@
+{
+  "feature": "ci-judges",
+  "items": [
+    {
+      "id": "base-checks",
+      "description": "PR의 CI에 검사 작업 'Verify (base checks)'가 있다. PR이 들어갈 브랜치에 있는 audit-run과 scripts/verify로 PR의 코드(바뀐 하위 프로젝트 포함)를 검사해서, PR이 자기 검사 스크립트를 느슨하게 고쳐도 실패한다",
+      "steps": [
+        "ci.yml의 그 작업이 PR에서만 돌고, 지금 있는 검사 작업은 그대로다",
+        "그 작업의 명령을 임시 저장소에서 돌린다: PR이 scripts/verify를 늘 통과하게 바꾸고 코드를 깨뜨리면 실패, 문제가 없으면 통과",
+        "audit-run만 실패해도, 바뀐 하위 프로젝트(자기 TASKS.md가 있는 폴더)만 실패해도 실패",
+        "들어갈 브랜치에 검사가 아직 없으면(처음 연결하는 PR) 알림을 남기고 통과, main·dev가 아닌 브랜치로 가는 PR은 실패",
+        "필수 검사로는 등록하지 않는다(검사 스크립트를 정당하게 바꾸는 PR을 사람이 머지할 수 있게)",
+        "pmx-init과 adopt로 만든 프로젝트의 워크플로에도 있고, adopt는 두 작업 모두 그 프로젝트의 Java 버전을 쓴다"
+      ],
+      "verify": "node --test --test-name-pattern '^base-checks' scripts/test/ci-judges.test.mjs"
+    },
+    {
+      "id": "land-ci",
+      "description": "scripts/land --ci는 로컬 전체 검사 없이 기능 브랜치를 올리고 PR을 연다. CI가 판정하는 프로젝트(needPR·autoCommit·autoPush가 모두 true이고 워크플로에 'Verify (base checks)'가 있음)가 아니거나, 이 브랜치가 끝낸 기능에 지금 내용의 re-review: CLEAR 기록이 없으면 이유를 말하고 거절한다. --ci 없는 land는 지금과 같다",
+      "steps": [
+        "CI가 판정하는 프로젝트: verify·audit-run을 부르지 않고 push와 PR, 본문에 CI가 판정한다는 말",
+        "워크플로가 없거나 설정이 다르면 거절하고 push하지 않음",
+        "main·dev에서나 커밋하지 않은 파일이 있으면 거절",
+        "re-review 기록이 없거나 OPEN이거나 그 뒤 내용이 바뀌었으면 거절"
+      ],
+      "verify": "node --test --test-name-pattern '^land-ci' scripts/test/ci-judges.test.mjs"
+    },
+    {
+      "id": "status-re-review",
+      "description": "CI가 판정하는 프로젝트에서 /pmx-status와 이어 하기는 판정 에이전트 대신 '고친 코드 다시 보기'를 다음 일로 보이고, 지금 내용에 대한 're-review: CLEAR (content:키)' 기록이 있으면 반영을 보인다. 다른 프로젝트는 지금과 같다",
+      "steps": [
+        "완료로 옮긴 작업, 기록 없음: 다시 보기",
+        "CLEAR 기록: 반영(scripts/land --ci). 그 뒤 파일이 바뀌거나 OPEN이면 다시 보기",
+        "진행 중 작업에 코드 검토 기록이 있으면 로컬 verify 기록이 없어도 다시 보기 단계",
+        "CI 작업이 없는 프로젝트: 판정 (judge 에이전트)",
+        "ko·en·zh 글"
+      ],
+      "verify": "node --test --test-name-pattern '^status-re-review' scripts/test/ci-judges.test.mjs"
+    },
+    {
+      "id": "procedure",
+      "description": "pmx-run 절차가 CI가 판정하는 프로젝트에서는 관련 테스트 → 검토 → 고침 → 같은 검토자가 고친 것을 다시 봄 → land --ci → CI 순서이고, 그 밖의 프로젝트는 지금처럼 전체 검사와 judge 에이전트를 쓴다고 적는다",
+      "steps": [
+        "pmx-run SKILL.md에 두 경우와 re-review 기록 형식이 있다",
+        "치명적 지적이 남으면 PR을 열지 않는다는 말이 있다",
+        "judge.md는 남아 있다",
+        "완료로 옮기기·문서·self-correct를 다시 보기 앞에 둔다(뒤에 하면 기록이 무효)",
+        "CI는 모든 검사를 기다리고(--required 아님), CI 실패는 실수 기록에 남긴다",
+        "AGENTS.md의 규칙 표가 두 경우를 적는다"
+      ],
+      "verify": "node --test --test-name-pattern '^procedure' scripts/test/ci-judges.test.mjs"
+    }
+  ]
+}

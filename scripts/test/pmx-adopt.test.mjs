@@ -146,6 +146,8 @@ test("--yes: only AGENTS.md, CLAUDE.md and .gitignore change, by added lines; th
     const ci = readFileSync(path.join(dir, ".github/workflows/pmaster.yml"), "utf8");
     assert.match(ci, /^name: pmaster$/m);
     assert.match(ci, /java-version: "21"/);
+    assert.doesNotMatch(ci, /java-version: "25"/, "every job uses the project's Java");
+    assert.match(ci, /name: Verify \(base checks\)/);
     assert.match(ci, /name: Verify \(scripts\/verify\)/);
     assert.doesNotMatch(ci, /examples|templates|pmx-init/);
     assert.equal(readFileSync(path.join(dir, ".nvmrc"), "utf8"), "22\n");
