@@ -5,7 +5,7 @@ import { newRunDir, priorRuns, prune, removeOldState, streakOf } from "./evidenc
 import { writeAtomic } from "../state-file.mjs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { changedFiles, git, resolveBase } from "./git.mjs";
+import { changedFiles, git, namedBase, resolveBase } from "./git.mjs";
 import { gitConfig } from "../git-config.mjs";
 import { runCheck, selectChecks } from "./checks.mjs";
 import { loadAll } from "./acceptance.mjs";
@@ -43,7 +43,7 @@ try {
 // --base: the caller names the comparison branch (the judge passes the base it was given); otherwise the default rule.
 let base, mergeBase, head;
 if (args.base) {
-  const mb = git(top, ["merge-base", args.base, "HEAD"]);
+  const mb = git(top, ["merge-base", namedBase(top, args.base), "HEAD"]);
   if (!mb.ok) {
     console.error(`verify: cannot find the base ${args.base}. Nothing was verified.`);
     process.exit(2);

@@ -12,6 +12,7 @@ import { runWithLimits } from "./claude.mjs";
 import { readJson, writeJson } from "./state.mjs";
 import { textOf } from "./text.mjs";
 import { changeOf } from "../review/change.mjs";
+import { ORIGIN_MAIN } from "../verify/git.mjs";
 import { PERSPECTIVES as SHARED, parseRange, perspectiveText, reviewerCount, seats, sizeOf, split, touchesScreen } from "../review/lineup.mjs";
 
 // The perspectives and personas are shared with scripts/review (review-unify); the final check adds "together".
@@ -56,7 +57,7 @@ export function rangeProblem(run) {
 // One review round of a task: the count inside the approved range by the whole change against main, measured as
 // scripts/review measures it (records left out, renames as both paths), never fewer than an earlier round (kept in
 // task.need), and that many seats. No valid range: no seats, and the reason to stop the run.
-export function roundPlan({ wt, head, base = "origin/main", run, task, external = [] }) {
+export function roundPlan({ wt, head, base = ORIGIN_MAIN, run, task, external = [] }) {
   const change = changeOf(wt, base, head);
   const need = reviewNeed({ range: run.reviewers, ...change, prev: task.need });
   if (need === undefined) return { need, change, seats: [], stop: rangeProblem(run) };

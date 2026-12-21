@@ -15,3 +15,10 @@ T-037: 자율 작업과 리뷰가 기준 브랜치를 정확한 이름으로 읽
 - 2026-12-22 decision: git replace와 CI 요약 단계는 다른 작업으로 — 이름 문제가 아니거나 자율 작업이 고칠 수 없는 파일 (by 자율 작업)
 - 2026-12-22 approved: acceptance (bug, 8 items) by 자율 작업
 - 2026-12-22 red: 여덟 항목의 테스트 10개가 모두 저마다의 단언에서 실패(커밋이 없다고 봄, 다음 작업이 `ambiguous object name`으로 보류, 시작 커밋이 태그의 커밋, verify가 빈 범위로 VERIFIED, judge가 작업자의 도구를 꺼냄 등)
+- 2026-12-22 fix: `ORIGIN_MAIN`과 `namedBase`를 verify/git.mjs에 두고 실행기·verify·audit-run이 씀. review·cross-review·pmx-session은 resolveBase, judge.md는 `<base-sha>`. 일부러 망가뜨린 다섯 가지(머지 판정·다음 작업 폴더·검토 diff·검토자 수·fetch의 이름)를 모두 테스트가 잡음
+- 2026-12-22 fix: 기존 review 테스트 auto-stage가 안내의 `git diff --merge-base main`을 못 박고 있어, 이름(`against main`)과 main의 커밋을 함께 보는 단언으로 바꿈 — 안내의 명령이 커밋을 쓰기로 한 결정 때문
+- 2026-12-22 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-22 확인 못 함: 실제 밤샘 실행에서의 동작(이번 실행은 시작 때 고정한 옛 실행기가 판정함). 가짜 gh·claude로만 확인
+- 2026-12-22 확인 못 함: 판정 AI가 judge.md의 새 순서를 실제로 따르는지(적힌 명령만 테스트가 돌림)
+- 2026-12-22 확인 못 함: 새 테스트가 Linux CI에서 통과하는지(이 컴퓨터는 macOS, GITHUB_BASE_REF=main으로는 통과)
+- 2026-12-22 self-correct: nothing due

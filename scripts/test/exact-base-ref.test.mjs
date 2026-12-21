@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { hashDir } from "../lib/auto/freeze.mjs";
 import { Runner } from "../lib/auto/main.mjs";
-import { setStop, writeJson } from "../lib/auto/state.mjs";
+import { paths, setStop, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { buildMaterial } from "../lib/cross-review.mjs";
 import { fakeBin } from "./verify-helpers.mjs";
 
@@ -95,12 +95,14 @@ const newTask = (id, more = {}) => ({ id, title: `task ${id}`, why: "", depends:
 const SHADOWS = [["tag", "origin/main"], ["branch", "origin/main"]];
 
 // A runner whose leader sessions are played by `play({ task, n, wt, work, prompt, r })`; work() makes the task's commit.
-// The frozen verify passes, logs its arguments and the commit it runs on, then runs `during` in the checkout.
+// The frozen verify passes, logs its arguments and the commit it runs on, then runs `during` in the checkout. A runner
+// that misreads main can check and review for ever: the fourth checks stop the run.
 function runnerFor(p, tasks, play, { run: more = {}, during = "" } = {}) {
   const logs = tmp("ebr-logs-");
   process.env.FAKE_LOGS = logs;
   const frozen = path.join(tmp("ebr-frozen-"), "frozen");
-  exe(path.join(frozen, "scripts", "verify"), `#!/bin/bash\necho "$*" >> "${logs}/verify"\ngit rev-parse HEAD >> "${logs}/checked"\n${during}\necho "verify: VERIFIED"\n`);
+  const enough = `[ "$(wc -l < "${logs}/checked")" -lt 4 ] || echo "x end of the test" > "${paths(stateDir(p.dir)).stop}"`;
+  exe(path.join(frozen, "scripts", "verify"), `#!/bin/bash\necho "$*" >> "${logs}/verify"\ngit rev-parse HEAD >> "${logs}/checked"\n${enough}\n${during}\necho "verify: VERIFIED"\n`);
   exe(path.join(frozen, "scripts", "audit-run"), `#!/bin/bash\necho "$*" >> "${logs}/audit"\n`);
   exe(path.join(frozen, "scripts", "worktree-deps"), "#!/bin/bash\n");
   // autoMerge off: the merge gate sends back whatever the leader did, so no test depends on a merge.
@@ -153,10 +155,15 @@ test("runner-checks: a tag or a branch named origin/main does not shrink what is
 test("runner-checks: code that moves the tracking ref during the checks does not shrink the audit and the review", async () => {
   const p = project();
   const main = p.g("rev-parse", MAIN);
-  const x = runnerFor(p, [newTask("T-1")], ({ n, work, r }) => (n > 1 ? end(r) : work()), { during: `git update-ref ${MAIN} HEAD` });
+  const x = runnerFor(p, [newTask("T-1")], ({ n, wt, work, r }) => {
+    if (n > 1) return end(r);
+    work();
+    commitIn(wt)("second.txt", "x\n");
+  }, { run: { reviewers: "1-5" }, during: `git update-ref ${MAIN} HEAD` });
   await quiet(() => x.r.task(x.run.tasks[0]));
   assert.equal(baseIn(x.read("audit")), main);
   assert.match(x.read("reviews"), /\+LEADER-CHANGE/);
+  assert.equal(x.run.tasks[0].need, 2, "two changed files get two reviewers");
 });
 
 test("runner-main-moved: the branch is put on the main that moved, whatever has its short name", async () => {
@@ -173,6 +180,24 @@ test("runner-main-moved: the branch is put on the main that moved, whatever has 
     const checked = x.read("checked").trim();
     assert.ok(checked, `the checks run with a ${shadow[0]}`);
     assert.equal(p.g("merge-base", moved, checked), moved, `the checked commit contains the new main with a ${shadow[0]}`);
+  }
+});
+
+test("runner-main-moved: the merge gate sees that main moved during the checks and review", async () => {
+  for (const shadow of SHADOWS) {
+    const p = project();
+    const other = cloneOf(p.origin);
+    const moved = other.commit("other.txt", "x\n");
+    const land = `git -C "${other.dir}" push -q origin HEAD:refs/heads/main`; // by the first checks; later ones change nothing
+    const x = runnerFor(p, [newTask("T-1")], ({ n, wt, work, r }) => {
+      if (n > 1) return end(r);
+      work();
+      gitIn(wt)(...shadow, "HEAD");
+    }, { during: land });
+    await quiet(() => x.r.task(x.run.tasks[0]));
+    const checked = x.read("checked").trim().split("\n");
+    assert.equal(checked.length, 2, `checked again before the leader is asked for more, with a ${shadow[0]}`);
+    assert.equal(p.g("merge-base", moved, checked[1]), moved);
   }
 });
 
