@@ -14,6 +14,8 @@ export const AUTO_HOME = tmp();
 export const env = {
   ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("PMX_AUTO_") && !k.startsWith("CLAUDE_CODE_") && k !== "CLAUDECODE" && k !== "CLAUDE_PROJECT_DIR" && k !== "GITHUB_ACTIONS")),
   PMX_AUTO_HOME: AUTO_HOME, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t",
+  // git 2.54 tidies a repository in the background after a commit, which breaks a clone of it made right then.
+  GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "maintenance.auto", GIT_CONFIG_VALUE_0: "false",
 };
 export const git = (cwd, ...a) => spawnSync("git", a, { cwd, encoding: "utf8", env });
 export const out = (cwd, ...a) => git(cwd, ...a).stdout.trim();

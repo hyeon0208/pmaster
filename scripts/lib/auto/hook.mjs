@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // Hooks for /pmx-auto (autonomous-work).
-// UserPromptSubmit: "/pmx-auto stop|status|resume" are handled here without the model (cost 0, works at a usage limit) and
-//   the prompt is blocked with the answer. "/pmx-auto <scope>" typed by a person is recorded as pending (prompt id) and
+// UserPromptSubmit: "/pmx-auto stop|status|report" are handled here without the model (cost 0, works at a usage limit) and
+//   the prompt is blocked with the answer. "/pmx-auto resume" starts the runner here and goes on to the model, which
+//   watches the run and tells its end in that window (auto-finish-notice). "/pmx-auto <scope>" typed by a person is recorded as pending (prompt id) and
 //   goes on to the skill. Stage-1 test T4: headless sessions show CLAUDE_CODE_ENTRYPOINT=sdk-cli and
 //   CLAUDE_CODE_SESSION_ATTENDED=0 and cannot override them, so only an attended terminal session counts.
 // PostToolUse(AskUserQuestion): the [시작] answer in the same prompt (T4-a) becomes the start approval, and the
 //   runner starts in the background (T15: it outlives the session).
+// SessionStart: a window opened during a run watches it, after a cut-off run it says so, after an end it shows the summary.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
@@ -13,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { gitConfig } from "../git-config.mjs";
 import { statusCommand } from "../status-command.mjs";
 import { summary } from "./report.mjs";
-import { clearStop, isStopped, paths, pidAlive, readJson, setStop, stateDir, writeJson } from "./state.mjs";
+import { clearStop, isStopped, paths, pendingStart, readJson, runAlive, setStop, stateDir, writeJson } from "./state.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
 
 // Subcommands are English only (one form to remember and to document).
@@ -37,16 +39,18 @@ function readCfg(root) {
   }
 }
 
+const starting = (dir, run) => pendingStart(dir, run)?.failed === false;
+
 // lang: the project's setting, for a run that has no language of its own (and when there is no run).
 export function statusText(dir, lang) {
   const run = readJson(paths(dir).run);
   const t = textOf(run?.lang ?? lang).hook;
   if (!run) return t.noRun;
-  const alive = pidAlive(run.pid);
+  const word = starting(dir, run) ? t.starting : runAlive(dir, run) ? t.running : run.status === "running" ? t.cutOff : run.status;
   const done = (run.tasks ?? []).filter((t) => t.status === "merged").length;
   const now = (run.tasks ?? []).find((t) => t.status === "working");
   return [
-    t.status(run.id, alive ? t.running : run.status, isStopped(dir)),
+    t.status(run.id, word, isStopped(dir)),
     t.progress(done, (run.tasks ?? []).length, now && `${now.title} (${now.step ?? ""})`),
     run.issue ? t.report(run.issue) : "",
   ].filter(Boolean).join("\n");
@@ -63,12 +67,16 @@ export function runnerPath(dir, mode) {
 export function startRunner(root, dir, mode = "run") {
   mkdirSync(dir, { recursive: true });
   const log = openSync(path.join(dir, "runner.log"), "a");
+  const at = new Date().toISOString();
   const child = spawn(process.execPath, [runnerPath(dir, mode), mode, "--root", root], { cwd: root, detached: true, stdio: ["ignore", log, log], env: { ...process.env, PMX_AUTO_RUNNER: "1" } });
   child.unref();
+  // watch waits for this runner to take over run.json, or says that it could not start.
+  writeJson(paths(dir).start, { pid: child.pid, at });
   return child.pid;
 }
 
-// Returns { block: reason } to stop the prompt (shown to the person), { context } to add text, or null.
+// Returns { block: reason } to stop the prompt (shown to the person), { context } to add text for the model (message: a
+// line the person sees at once), or null.
 export function onPrompt(input, env = process.env, root = env.CLAUDE_PROJECT_DIR || input.cwd) {
   const args = parseCommand(input.prompt);
   if (args === null) return null;
@@ -89,14 +97,16 @@ export function onPrompt(input, env = process.env, root = env.CLAUDE_PROJECT_DIR
   if (RESUME_WORDS.test(args)) {
     const run = readJson(paths(dir).run);
     if (!run || run.status === "done") return { block: t.nothingToResume };
-    if (pidAlive(run.pid)) return { block: `${t.alreadyRunning}\n${statusText(dir, lang)}` };
+    if (runAlive(dir, run) || starting(dir, run)) return { block: `${t.alreadyRunning}\n${statusText(dir, lang)}` };
     clearStop(dir);
     writeJson(paths(dir).approval, { ...readJson(paths(dir).approval, {}), resumedAt: new Date().toISOString(), resumedBy: "person" });
+    // A cut-off run still names its old runner, whose number another program may have now.
+    writeJson(paths(dir).run, { ...run, pid: null });
     const pid = startRunner(root, dir, "resume");
-    return { block: `${t.resumed(pid)}\n${statusText(dir, lang)}` };
+    return { context: `${t.resumed(pid)} ${t.watch}`, message: t.resumed(pid) };
   }
   const run = readJson(paths(dir).run);
-  if (run && pidAlive(run.pid)) return { block: `${t.otherRunning}\n${statusText(dir, lang)}` };
+  if (runAlive(dir, run) || starting(dir, run)) return { block: `${t.otherRunning}\n${statusText(dir, lang)}` };
   writeJson(paths(dir).pending, { promptId: input.prompt_id, sessionId: input.session_id, words: args, at: new Date().toISOString() });
   return null;
 }
@@ -163,12 +173,24 @@ export function onAnswer(input, env = process.env, root = env.CLAUDE_PROJECT_DIR
 export function unseenSummary(dir, env = process.env, lang = undefined) {
   if (!attended(env)) return null; // a headless session must not use up the one showing
   const run = readJson(paths(dir).run);
-  if (!run || !["done", "stopped", "failed"].includes(run.status) || pidAlive(run.pid)) return null;
+  if (!run || !["done", "stopped", "failed"].includes(run.status) || runAlive(dir, run)) return null;
   const key = `${run.id} ${run.endedAt}`;
   const shown = path.join(dir, "shown.json");
   if (readJson(shown)?.key === key) return null;
   writeJson(shown, { key, at: new Date().toISOString() });
   return `${textOf(run.lang ?? lang).hook.finished}\n${summary(run, lang)}`;
+}
+
+// A window the person opens (not a compaction, which goes on in the same window): a run that is going is watched there,
+// one that was cut off (the computer went off) is told every time until it is resumed or a new one starts.
+export function onOpen(input, dir, env = process.env, lang = undefined) {
+  if (!attended(env) || input.source === "compact") return null;
+  const run = readJson(paths(dir).run);
+  if (run?.status !== "running") return null;
+  const t = textOf(run.lang ?? lang).hook;
+  if (runAlive(dir, run)) return { context: `${t.live} ${t.watch}` };
+  const text = statusText(dir, lang);
+  return { context: `${t.tellFirst}\n${text}`, message: text };
 }
 
 const isMain = (() => {
@@ -189,12 +211,14 @@ if (isMain) {
   try {
     const event = input.hook_event_name;
     const root = process.env.CLAUDE_PROJECT_DIR || input.cwd;
-    let r = event === "UserPromptSubmit" ? onPrompt(input) : event === "PostToolUse" ? onAnswer(input) : null;
+    let r = event === "UserPromptSubmit" ? onPrompt(input) : event === "PostToolUse" ? onAnswer(input) : event === "SessionStart" ? onOpen(input, stateDir(root), process.env, configLang(root)) : null;
     // /pmx-status is blocked by stage-line.mjs, which drops this prompt's context: keep the one-time summary for later.
     const listing = event === "UserPromptSubmit" && statusCommand(input.prompt) !== null;
-    if (!r?.block && !listing && (event === "UserPromptSubmit" || event === "SessionStart")) {
+    // A message at a prompt: it just resumed the run (or refused a start), so an old end is not news now.
+    if (!r?.block && !(event === "UserPromptSubmit" && r?.message) && !listing && (event === "UserPromptSubmit" || event === "SessionStart")) {
       const seen = unseenSummary(stateDir(root), process.env, configLang(root));
-      if (seen) r = { context: [seen, r?.context].filter(Boolean).join("\n\n") };
+      // At a session start the model says nothing until the person types, so the person gets the summary itself.
+      if (seen) r = { context: [seen, r?.context].filter(Boolean).join("\n\n"), message: event === "SessionStart" ? seen.split("\n").slice(1).join("\n") : undefined };
     }
     if (r?.block) process.stdout.write(JSON.stringify({ decision: "block", reason: r.block }));
     else if (r?.context) process.stdout.write(JSON.stringify({ systemMessage: r.message, hookSpecificOutput: { hookEventName: event, additionalContext: r.context } }));
