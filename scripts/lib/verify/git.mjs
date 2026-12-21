@@ -26,7 +26,7 @@ function localThenRemote(cwd, name) {
 // Base = merge-base with the default branch, the same rule locally and in CI.
 // PR CI compares with the PR's target branch; elsewhere the local default branch (its remote copy when the local one is behind).
 // With git.mergeInto dev, feature branches are cut from dev, so dev is tried first (falls back to the default branch).
-// The one rule for verify, audit-run, prove-check and /pmx-status. `base` is the short name to show, `ref` the full name
+// The one rule for verify, audit-run, prove-check, /pmx-status, the reviews and pmx-session open. `base` is the short name to show, `ref` the full name
 // to give to git.
 export function resolveBase(cwd, mergeInto = "main") {
   const candidates = [];

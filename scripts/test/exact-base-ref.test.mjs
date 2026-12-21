@@ -346,18 +346,46 @@ test("reviews-base: with a local main behind origin/main, work already merged is
   assert.doesNotMatch(m.material, /LANDED/);
 });
 
+// pmx-session open T-010, with no terminal to open it in.
+function open(dir) {
+  const env = { ...process.env, HOME: tmp("ebr-user-") };
+  for (const k of Object.keys(env)) if (/^(TMUX|HC_|CMUX_|HERDR_)/.test(k)) delete env[k];
+  return spawnSync(path.join(repo, "scripts", "pmx-session"), ["open", "T-010"], { cwd: dir, env, encoding: "utf8" });
+}
+
 test("session-base: with a local main behind origin/main, a session starts from origin/main and does not track it", () => {
   const p = project();
   p.commit("TASKS.md", "# Tasks\n\n## Planned\n\n- [ ] T-010 [docs] x -> files: x/ -> verify: x -> feature: x\n");
   p.g("push", "-q", "origin", "HEAD:refs/heads/main");
   const main = mergedElsewhere(p.origin, "landed.txt", "LANDED\n");
   p.g("fetch", "-q", "origin");
-  const env = { ...process.env, HOME: tmp("ebr-user-") };
-  for (const k of Object.keys(env)) if (/^(TMUX|HC_|CMUX_|HERDR_)/.test(k)) delete env[k];
-  const o = spawnSync(path.join(repo, "scripts", "pmx-session"), ["open", "T-010"], { cwd: p.dir, env, encoding: "utf8" });
+  const o = open(p.dir);
   const wt = `${p.dir}-T-010`;
   assert.ok(existsSync(wt), o.stdout + o.stderr);
   assert.equal(gitIn(wt)("rev-parse", "HEAD"), main);
   assert.match(o.stdout, /from origin\/main/);
   assert.equal(p.g("for-each-ref", "--format=%(upstream)", "refs/heads/feat"), "", "no upstream");
+});
+
+test("reviews-base, session-base: no dev means the default branch, as in verify; no branch at all is an error, not a tag", () => {
+  const dir = path.join(tmp("ebr-local-"), "project");
+  gitIn(os.tmpdir())("init", "-q", "-b", "main", dir);
+  const g = gitIn(dir);
+  for (const [k, v] of [["user.email", "t@t"], ["user.name", "t"], ["commit.gpgsign", "false"]]) g("config", k, v);
+  put(dir, "workflow.config.json", '{"git":{"mode":"custom","mergeInto":"dev"}}');
+  put(dir, ".gitignore", ".pmaster/\n");
+  commitIn(dir)("TASKS.md", "# Tasks\n\n## Planned\n\n- [ ] T-010 [docs] x -> files: x/ -> verify: x -> feature: x\n");
+  g("switch", "-qc", "feat/x");
+  commitIn(dir)("mine.txt", "MINE\n");
+  const review = () => spawnSync(path.join(repo, "scripts", "review"), ["code", "--reviewers", "1", "--root", dir], { encoding: "utf8" });
+  assert.match(review().stdout, /The change against main: /);
+  g("branch", "-qD", "main");
+  g("tag", "main");
+  const r = review();
+  assert.equal(r.status, 2, r.stdout);
+  assert.match(r.stderr, /no base branch found/);
+  const o = open(dir);
+  assert.equal(o.status, 1, o.stdout);
+  assert.match(o.stderr, /no base branch found/);
+  assert.equal(existsSync(`${dir}-T-010`), false);
 });
