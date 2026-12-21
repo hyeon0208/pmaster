@@ -5,8 +5,11 @@
 //   2. base + repro          -> the run passes (the repro is not broken for another reason)
 //   3. base + check + repro  -> the run fails  (2 and 3 differ only by the check, so the check caught it)
 // Writes proof.md and proof.json next to the check patch (or --out). Exit 0 when all three hold, 1 otherwise, 2 on usage.
+// Each run is its own process group: past the limit the group and every descendant are cut (SIGTERM, then SIGKILL), the
+// run proves nothing whatever its exit code, and the cases after it do not run. Stopped from outside (SIGINT, SIGTERM,
+// SIGHUP), the running case is killed, its worktree removed and no proof written.
 // Usage: scripts/prove-check --check <patch> --repro <patch> --run "<command>" [--root <path>] [--base <commit>] [--out <dir>]
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -14,12 +17,20 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { gitConfig } from "./git-config.mjs";
 import { git, resolveBase } from "./verify/git.mjs";
+import { anyRunning, groupOf, signalAll } from "./verify/run.mjs";
 
 const SCRIPTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tail = (s, n = 20) => s.trimEnd().split("\n").slice(-n).join("\n");
 // Lines that name what failed (Gradle, vitest, node:test), so the proof shows it even when the tail is a summary.
 const failing = (s) => s.split("\n").filter((l) => /\bFAILED\b|^\s*(✖|×|FAIL\b|not ok\b)/.test(l)).slice(0, 20).join("\n");
-const TIMEOUT_MS = 30 * 60 * 1000;
+const LIMIT_SEC = 30 * 60;
+const GRACE_MS = 2000; // between SIGTERM and SIGKILL, as in verify
+const MAX_OUTPUT = 64 * 1024 * 1024;
+// PMX_PROVE_LIMIT_SEC (tests) can only lower the limit: a cut run never proves anything.
+export function proveLimitSec(env = process.env) {
+  const n = Number(env.PMX_PROVE_LIMIT_SEC);
+  return n > 0 && n < LIMIT_SEC ? n : LIMIT_SEC;
+}
 function mergeInto(root, top) {
   for (const dir of [root, top]) {
     try {
@@ -35,8 +46,75 @@ const CASES = [
   { name: "3 base + check + repro", patches: ["check", "repro"], expect: "fail", why: "the check does not catch the repro" },
 ];
 
-function runCase(top, base, rootRel, run, patchFiles, c) {
+// The case running now, for the signal handler: { name, top, wt, pid }.
+let current = null;
+
+// Runs the command with bash in its own process group. cut says why it was cut (timeout, output limit), else null.
+function runCommand(run, cwd, limitSec) {
+  return new Promise((resolve) => {
+    const child = spawn("bash", ["-c", run], { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    if (current) current.pid = child.pid;
+    const chunks = [];
+    let size = 0;
+    let cut = null;
+    let procs = [];
+    let exit = null;
+    let signal = null;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (cut) signalAll(child.pid, procs, "SIGKILL"); // what left the group and ignored SIGTERM
+      child.stdout.destroy();
+      child.stderr.destroy();
+      resolve({ exit, signal, cut, output: Buffer.concat(chunks).toString() });
+    };
+    const kill = (why) => {
+      if (cut || done || !(child.pid > 0)) return;
+      cut = why;
+      clearTimeout(timer);
+      procs = groupOf(child.pid) ?? [];
+      signalAll(child.pid, procs, "SIGTERM");
+      setTimeout(() => {
+        if (done) return;
+        signalAll(child.pid, procs, "SIGKILL");
+        setTimeout(finish, 1000); // a process that left the group may still hold the output
+      }, GRACE_MS);
+    };
+    const timer = setTimeout(() => kill(`timed out after ${limitSec}s`), limitSec * 1000);
+    for (const stream of [child.stdout, child.stderr]) {
+      stream.on("data", (d) => {
+        if (size > MAX_OUTPUT) return;
+        chunks.push(d);
+        size += d.length;
+        if (size > MAX_OUTPUT) kill("more than 64 MB of output");
+      });
+    }
+    child.on("error", (e) => {
+      chunks.push(Buffer.from(`\n${e.message}\n`));
+      finish();
+    });
+    child.on("exit", (code, sig) => {
+      exit = code;
+      signal = sig;
+    });
+    child.on("close", () => {
+      // Cut: end early only when every process is gone, so one in another group still gets its grace before SIGKILL.
+      if (!cut || (groupOf(child.pid)?.length === 0 && !anyRunning(procs))) finish();
+    });
+  });
+}
+
+function removeWorktree(top, wt) {
+  git(top, ["worktree", "remove", "--force", wt]);
+  rmSync(path.dirname(wt), { recursive: true, force: true });
+  git(top, ["worktree", "prune"]);
+}
+
+async function runCase(top, base, rootRel, run, patchFiles, c) {
   const wt = path.join(mkdtempSync(path.join(tmpdir(), "pmx-prove-")), "wt");
+  current = { name: c.name, top, wt, pid: null };
   try {
     const add = git(top, ["worktree", "add", "-q", "--detach", wt, base]);
     if (!add.ok) return { ...c, exit: null, ok: false, output: `git worktree add failed: ${add.err}` };
@@ -45,22 +123,34 @@ function runCase(top, base, rootRel, run, patchFiles, c) {
       if (!a.ok) return { ...c, exit: null, ok: false, output: `${p} patch does not apply at ${base.slice(0, 7)}: ${a.err}` };
     }
     spawnSync(path.join(SCRIPTS, "worktree-deps"), [wt], { encoding: "utf8" });
-    const r = spawnSync("bash", ["-c", run], { cwd: path.join(wt, rootRel), encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: TIMEOUT_MS });
-    const exit = r.status;
-    const all = `${r.stdout ?? ""}${r.stderr ?? ""}`;
-    // A signal or the timeout is not a verdict: the run did not finish, so it proves nothing either way.
-    if (exit === null) return { ...c, exit, ok: false, why: `the run did not finish (${r.error?.code === "ETIMEDOUT" ? "timed out" : `signal ${r.signal}`})`, failing: failing(all), output: tail(all) };
+    const r = await runCommand(run, path.join(wt, rootRel), proveLimitSec());
+    const { exit, output: all } = r;
+    // A cut, a signal or the limit is not a verdict: the run did not finish, so it proves nothing either way, whatever
+    // its exit code (a run that exits 3 on SIGTERM is not "the check caught it").
+    if (r.cut || exit === null) return { ...c, exit, ok: false, cut: Boolean(r.cut), why: `the run did not finish (${r.cut ?? `signal ${r.signal}`})`, failing: failing(all), output: tail(all) };
     return { ...c, exit, ok: c.expect === "pass" ? exit === 0 : exit !== 0, failing: failing(all), output: tail(all) };
   } finally {
-    git(top, ["worktree", "remove", "--force", wt]);
-    rmSync(path.dirname(wt), { recursive: true, force: true });
-    git(top, ["worktree", "prune"]);
+    current = null;
+    removeWorktree(top, wt);
   }
+}
+
+// Stopped from outside: the run is in its own group, so the signal does not reach it. Kill it, wait until it is gone,
+// remove its worktree, write no proof.
+function onStop(signal, n) {
+  const at = current;
+  if (at?.pid > 0) {
+    signalAll(at.pid, groupOf(at.pid) ?? [], "SIGKILL");
+    for (let i = 0; i < 40 && groupOf(at.pid)?.length; i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  }
+  if (at) removeWorktree(at.top, at.wt);
+  console.error(`prove-check: stopped by ${signal}${at ? ` while running case ${at.name}` : ""}. Nothing was proven; no proof was written.`);
+  process.exit(128 + n);
 }
 
 const USAGE = "usage: scripts/prove-check --check <patch> --repro <patch> --run \"<command>\" [--root <path>] [--base <commit>] [--out <dir>]";
 
-export function proveCheck(argv, cwd = process.cwd()) {
+export async function proveCheck(argv, cwd = process.cwd()) {
   // --help is not an error, and an unknown option gets the usage, not a stack trace (real-use K3).
   if (argv.includes("--help") || argv.includes("-h")) return { code: 0, out: USAGE };
   let v;
@@ -82,26 +172,32 @@ export function proveCheck(argv, cwd = process.cwd()) {
   const base = git(top, ["rev-parse", "--verify", `${baseRef}^{commit}`]).out;
   if (!base) return { code: 2, out: `prove-check: base ${baseRef} is not a commit.` };
 
-  const results = CASES.map((c) => runCase(top, base, rootRel, v.run, patchFiles, c));
+  const results = [];
+  for (const c of CASES) {
+    // A cut run already decides NOT PROVEN: the later cases would only wait for the limit again.
+    if (results.some((r) => r.cut)) results.push({ ...c, exit: null, ok: false, notRun: true, failing: "", output: "" });
+    else results.push(await runCase(top, base, rootRel, v.run, patchFiles, c));
+  }
   const failed = results.find((r) => !r.ok);
   const proven = !failed;
   const out = path.resolve(cwd, v.out ?? path.dirname(patchFiles.check));
   mkdirSync(out, { recursive: true });
   const proof = { proven, reason: failed ? failed.why : "", base, root: rootRel || ".", run: v.run, check: patchFiles.check, repro: patchFiles.repro,
-    cases: results.map(({ name, patches, expect, exit, ok, failing, output }) => ({ name, patches, expect, exit, ok, failing, output })) };
+    cases: results.map(({ name, patches, expect, exit, ok, notRun, failing, output }) => ({ name, patches, expect, exit, ok, ...(notRun ? { notRun } : {}), failing, output })) };
   writeFileSync(path.join(out, "proof.json"), JSON.stringify(proof, null, 2) + "\n");
   writeFileSync(path.join(out, "proof.md"), [
     `# proof: ${proven ? "PROVEN" : "NOT PROVEN"}`, "",
     `- base: ${base}`, `- root: ${proof.root}`, `- run: \`${v.run}\``, ...(failed ? [`- reason: ${failed.why}`] : []), "",
-    ...results.flatMap((r) => [`## ${r.name}: expect ${r.expect}, exit ${r.exit ?? "-"} ${r.ok ? "ok" : "WRONG"}`, "",
+    ...results.flatMap((r) => r.notRun ? [`## ${r.name}: expect ${r.expect}, not run`, ""] : [`## ${r.name}: expect ${r.expect}, exit ${r.exit ?? "-"} ${r.ok ? "ok" : "WRONG"}`, "",
       ...(r.failing ? ["failing lines:", "", "```", r.failing, "```", ""] : []), "output (last 20 lines):", "", "```", r.output, "```", ""]),
   ].join("\n"));
-  const lines = results.map((r) => `  ${r.ok ? "ok   " : "WRONG"} ${r.name}: expect ${r.expect}, exit ${r.exit ?? "-"}`);
+  const lines = results.map((r) => (r.notRun ? `  -     ${r.name}: expect ${r.expect}, not run` : `  ${r.ok ? "ok   " : "WRONG"} ${r.name}: expect ${r.expect}, exit ${r.exit ?? "-"}`));
   return { code: proven ? 0 : 1, out: [`prove-check: ${proven ? "PROVEN" : `NOT PROVEN (${failed.why})`}`, ...lines, `Proof: ${path.join(out, "proof.md")}`].join("\n") };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const r = proveCheck(process.argv.slice(2));
+  for (const [signal, n] of [["SIGHUP", 1], ["SIGINT", 2], ["SIGTERM", 15]]) process.once(signal, () => onStop(signal, n));
+  const r = await proveCheck(process.argv.slice(2));
   console.log(r.out);
   process.exit(r.code);
 }

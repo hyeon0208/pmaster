@@ -131,11 +131,11 @@ test("git.mergeInto dev: the default base is the merge-base with dev", () => {
 test("--help and -h print the usage and exit 0; an unknown option prints the usage and exits 2", async () => {
   const { proveCheck } = await import("../lib/prove-check.mjs");
   for (const a of ["--help", "-h"]) {
-    const r = proveCheck([a]);
+    const r = await proveCheck([a]);
     assert.equal(r.code, 0);
     assert.match(r.out, /^usage: scripts\/prove-check/);
   }
-  const bad = proveCheck(["--nope"]);
+  const bad = await proveCheck(["--nope"]);
   assert.equal(bad.code, 2);
   assert.match(bad.out, /usage: scripts\/prove-check/);
 });

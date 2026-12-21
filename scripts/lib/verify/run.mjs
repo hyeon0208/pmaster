@@ -59,7 +59,7 @@ function cpuTicks(pid, psTime) {
 
 // The live processes of a command: its process group (leader pid) and every descendant, also in another group.
 // null when ps does not work.
-function groupOf(leader) {
+export function groupOf(leader) {
   const r = spawnSync("ps", ["-ww", "-A", "-o", "pid=,ppid=,pgid=,stat=,etime=,time=,args="], { encoding: "utf8", maxBuffer: MAX_OUTPUT, timeout: 10_000, killSignal: "SIGKILL" });
   if (r.status !== 0) return null;
   const all = r.stdout.split("\n").flatMap((l) => {
@@ -74,7 +74,14 @@ function groupOf(leader) {
   return all.filter((p) => pids.has(p.pid));
 }
 
-const signalAll = (leader, procs, signal) => {
+// Whether a process of a snapshot is still running (zombies count as gone).
+export function anyRunning(procs) {
+  if (!procs.length) return false;
+  const r = spawnSync("ps", ["-o", "stat=", "-p", procs.map((p) => p.pid).join(",")], { encoding: "utf8", timeout: 10_000, killSignal: "SIGKILL" });
+  return (r.stdout ?? "").split("\n").some((l) => /^\s*[^Z\s]/.test(l));
+}
+
+export const signalAll = (leader, procs, signal) => {
   for (const pid of [-leader, ...procs.filter((p) => p.pgid !== leader).map((p) => p.pid)]) {
     try {
       process.kill(pid, signal);
