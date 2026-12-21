@@ -51,6 +51,8 @@ flowchart TD
 | 검토·판정 | VERIFIED 뒤 `review: code` 줄이 없으면 검토(pmx-review), 있으면 판정 |
 | 반영 | 마지막 `judge: VERIFIED (content:<해시>)` 줄의 해시가 지금 내용과 같음. 해시는 저장소의 모든 파일(커밋했든 안 했든, 무시 파일 빼고, 그 기능의 progress.md 빼고)의 경로와 blob id로 만들어(`scripts/pmx-status judge-key <기능>`), 판정한 내용을 그대로 커밋해도 같고 하위 프로젝트 밖의 변경도 센다. 커밋 번호만 적힌 판정 줄은 작업 트리가 깨끗하고 그 커밋이 HEAD이거나 그 뒤로 그 기능의 progress.md만 바뀌었을 때 |
 
+CI가 판정하는 프로젝트(`git-config.mjs`의 `ciJudges`: needPR·autoCommit·autoPush가 모두 true이고 워크플로에 `Verify (base checks)` 작업이 있음, ADR 0015)에서는 판정 대신 '고친 코드 다시 보기'다. `review: code` 줄이 있으면 로컬 verify 기록이 없어도 이 단계이고, 마지막 `re-review: CLEAR (content:<해시>)` 줄의 해시가 지금 내용과 같으면 반영(`scripts/land --ci`)이다. `OPEN`이거나 내용이 바뀌면 다시 보기로 돌아간다. `scripts/land --ci`도 같은 판단(`notReReviewed`)으로 거절한다.
+
 기록 줄은 날짜로 시작하는 목록 줄(`- 2026-12-16 review: code …`)만 센다. 결정 줄이 형식을 인용해도 기록이 아니다. 이 작업의 기록은 pmx-run 1절이 쓰는 마지막 `- <date> task: <id>` 줄부터다. 그 줄이 없는 옛 기록은 마지막 승인 줄부터 보고, 모델에게 넘기는 승인 목록은 승인 줄이 하나뿐인 progress.md에서만 전체를 쓴다(아니면 그 뒤만, 기획 단계면 비움: 다시 묻는 쪽으로). verify 실행은 지금 브랜치의 것만 센다.
 
 매 입력의 한 줄도 테스트 먼저 판단에 base를 고르고 견주는 git 호출 7~8개(합쳐 약 0.1초, 2026-12-19 잼)를 쓴다. 판정·반영 대기 작업, 다른 브랜치 찾기(기록마다 git 호출 3번까지), 커밋 안 한 파일, 브랜치 안내는 세션 시작·`/pmx-status`·이어 하기에서만 한다. 진행 중 작업 기록을 쓰는 데는 매 입력 git 호출 1번이 더 든다. hook은 status.mjs를 try 안에서 불러와, 거기서 오류가 나도 예전 한 줄과 중복 스킬 안내는 그대로 나온다.

@@ -13,6 +13,7 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 
 - `workflow.config.json`: `git` (`mode` fast | team | custom, `mergeInto` main | dev, `needPR`, `autoCommit`, `autoPush`; no block = fast), `stack`, `design`, `maxIterations`, `maxSameFailure`, `selfCorrect`. Meanings: `docs/configuration.md`.
 - `git.autoCommit` false (the default): you never commit; you show the commit messages and commands and a person runs them. `git.autoPush` false: you never push or open a pull request. The guard blocks both. Nobody but a person merges into `main` or `dev`.
+- Who judges: **CI judges** when `git.needPR`, `git.autoCommit` and `git.autoPush` are all true and a workflow in `.github/workflows/` has the job `Verify (base checks)` (it runs the base branch's own `scripts/verify` and `scripts/audit-run` on the pull request). Then there is no local full verify and no judge agent; the reviewers read the fixes again instead (section 5). In every other project the `judge` agent stays. The steps below say "CI judges" where they differ.
 - Task type: feature, bug or refactor. Take it from the request; if it is not clear, ask once.
 - Small feature: changes one screen or one place on the server (not both), no new table, API, outside service or library, no hard-to-reverse decision, nothing to split into parallel sessions. If all hold, say `작은 기능: <reason>` in one line (in `docsLanguage`) that the person can overturn, and write it in progress.md once pmx-plan has made the feature folder. Bugs and refactors have no small lane; "small change" elsewhere means a small feature. A small feature skips the interview, grilling and restating (`pmx-plan`), and the design step unless a new screen appears (`design-sync`); its reviews (`pmx-review`) still run, with the count its size gives inside the person's range. The one-page approval with acceptance items, failing tests first, verify, the judge and land stay.
 - Approval points (ask a person, record each one in progress.md, see 8):
@@ -78,11 +79,11 @@ When the person says "이어서 해줘" (or the like), the prompt hook adds a `p
 **Refactor**
 - No new acceptance items. Existing tests and acceptance items must pass unchanged, and the test count must not drop (verify fails if it does). Do not edit tests to make them pass. Read `pmx-architecture` for the target shape.
 
-**Every type**: when `scripts/verify` first says VERIFIED, run `pmx-review` (code stage) on the change before the judge (section 5), fix what it finds that is real, and run verify again. Features also get its plan stage inside `pmx-plan`.
+**Every type**: when `scripts/verify` first says VERIFIED, run `pmx-review` (code stage) on the change before the judge (section 5), fix what it finds that is real, and run verify again. CI judges: do this as soon as the feature's acceptance commands and the tests of what you changed pass, and after the fixes run those again, not the full verify; keep the reviewers, they read the fixes again in section 5. Features also get its plan stage inside `pmx-plan`.
 
 ## 3. Loop until VERIFIED
 
-- Run `scripts/verify` (add `--root <path>` for another project folder). Fix what it reports and run it again.
+- Run `scripts/verify` (add `--root <path>` for another project folder). Fix what it reports and run it again. CI judges: run the `verify` commands of the feature's acceptance items and the test files of what you changed instead. The Stop hook still runs the full verify when you stop with the task In Progress.
 - Write one progress.md line per iteration (format in `.claude/skills/verify/SKILL.md`).
 - When the same failure comes back, doubt your premises before trying another fix: write down what you assumed and check each assumption.
 - verify records each failure in the mistake log by itself and prints `mistake m-… recorded`. After you fix it, add why it happened: `scripts/mistakes note <id> --cause "<one line>"`.
@@ -91,12 +92,20 @@ When the person says "이어서 해줘" (or the like), the prompt hook adds a `p
 
 ## 4. Finish the change
 
-1. With VERIFIED: move the task to `## Completed` in `TASKS.md`.
+1. With VERIFIED (CI judges: with those tests passing and the review's findings fixed): move the task to `## Completed` in `TASKS.md`.
 2. Docs: if behavior a user or contributor sees changed, update `README.md`, `README.ko.md`, `README.zh.md` (and `docs/how-it-works*.md` when it describes the change) together. `npm run check:docs` checks they stay in step.
    - Project docs, before landing: if policy, data or a flow changed, update the topic doc in `docs/topics/` (keep its mermaid diagram current, front matter `description` and `paths` per `docs/topics/README.md`). Move the intent's decisions section and its ⚠ hard-to-reverse decisions into new records in `docs/adr/` (one per decision, never edit an accepted one: write a new record and mark the old `Superseded by NNNN`). If a technology choice changed, change its row in `PLAN.md` and link the record. `docs/INDEX.md` is rebuilt by the hook (or `npm run docs:index`); `npm run check:docs` fails when it is stale.
-3. `git.autoCommit` true: stage exactly the files of this change (`git add <files>`) and commit with the task's commit message (`git commit`, not `scripts/land`: land pushes or opens the pull request before the judge runs). A correction a person already applied (section "When a person corrects you") is not part of this commit. `git.autoCommit` false: commit nothing; the judge looks at the working tree.
+3. `git.autoCommit` true: stage exactly the files of this change (`git add <files>`) and commit with the task's commit message (`git commit`, not `scripts/land`: land pushes or opens the pull request before the judge or the re-review). A correction a person already applied (section "When a person corrects you") is not part of this commit. `git.autoCommit` false: commit nothing; the judge looks at the working tree.
 
 ## 5. Independent verdict
+
+**CI judges** (section 0): do section 6 now, before this: anything changed after the re-review makes its record void. Then, on the committed change:
+
+- Continue the same reviewers of the code stage (SendMessage; a seat an outside model had goes to a new Claude sub-agent with its findings) with the diff since they read it and your decision for each finding. They read the code themselves and say, for each finding, fixed or still open, and anything the fixes broke. With no finding and no change since the review there is nothing to read again; record CLEAR all the same.
+- A critical point is left: do not open a pull request. Fix it and send it to them again. After three rounds without an end, stop and ask the person.
+- Record `- <date> re-review: <CLEAR|OPEN> (<key>)` in progress.md, the key from `scripts/pmx-status judge-key <feature>`, and commit that line (no feature's progress.md is part of the key). Every task needs `-> feature: <slug>` for this, also a refactor or a chore: `scripts/land --ci` refuses a completed task without it. `/pmx-status`, resume and `scripts/land --ci` count CLEAR only while the content is what the reviewers read.
+
+**Every other project**:
 
 - Call the Agent tool with `subagent_type: judge` and pass: the repository path, the commit SHA (or "the working tree" when `git.autoCommit` is false), and the base ref (`git.mergeInto`). Do not pass your own conclusions or evidence.
 - Right after the verdict, before changing anything else, run `scripts/pmx-status judge-key <feature>` and record `- <date> judge: <VERIFIED|NOT VERIFIED|INCONCLUSIVE> (<that key>)` in progress.md. The key (`content:<hash>`) is a hash of every file in the repository as it is now (committed or not, ignored files left out), apart from the feature's progress.md, so it holds both when the judge saw a commit and when it saw the working tree (`git.autoCommit` false), and still holds after exactly that content is committed. `/pmx-status` and resume count a VERIFIED line only while the content is still what was judged.
@@ -107,16 +116,19 @@ When the person says "이어서 해줘" (or the like), the prompt hook adds a `p
 
 - If `.claude/skills/pmx-correct/SKILL.md` exists, Read it and follow it now (it writes `self-correct: nothing due` when there is nothing to do). Otherwise add `- <date> self-correct: skipped (pmx-correct not installed)` to progress.md.
 - `git.autoCommit` true: commit the progress.md lines this section wrote: with the `chore(correct): …` commit when there is one, otherwise `git commit -m "chore: <feature> progress" <progress.md>`. `scripts/land` refuses a dirty tree. `git.autoCommit` false: leave them in the working tree; `scripts/land` puts them in the commands it prints.
-- If it made a correction, call the judge again (as in 5) before landing.
+- If it made a correction, call the judge again (as in 5) before landing. (CI judges: section 5 comes after this one.)
 
 ## 7. Land
 
-- `scripts/land` reruns verify and audit-run and stops if either fails. It never merges into `main` or `dev`.
+- CI judges: `scripts/land --ci` pushes the branch and opens the pull request without a local verify. It refuses a dirty tree and content without its `re-review: CLEAR`.
+- `scripts/land` (every other project) reruns verify and audit-run and stops if either fails. It never merges into `main` or `dev`.
   - `git.autoCommit` false: it commits nothing and prints the commands for a person: the `test:` commit with the criteria and tests (first, alone, so CI's red check passes), the change commit with the task's message, then the merge (`git switch <mergeInto> && git merge --ff-only <branch>`) or, with `git.needPR`, the push and `gh pr create` with the results as the body. Show them to the person in the final message, all tasks' commands together when several ran in parallel.
   - `git.autoCommit` true: it refuses anything unstaged, commits the staged change (with nothing staged it lands HEAD), then: with `git.needPR` and `git.autoPush` it pushes the branch and opens the pull request to `git.mergeInto`; otherwise it prints the push, pull request or merge command for a person.
-- A pull request is done when its CI passes, not when it opens (when a person opened it, ask them to tell you, then wait the same way). Wait: `gh pr checks <url> --watch` (add `--required` when the repository has required checks). Right after the pull request opens, gh may say "no checks reported" and exit non-zero: wait a little and run it again; that is not a failure.
+- A pull request is done when its CI passes, not when it opens (when a person opened it, ask them to tell you, then wait the same way). Wait: `gh pr checks <url> --watch`: every check, not only the required ones (`Verify (base checks)` is not required). Right after the pull request opens, gh may say "no checks reported" and exit non-zero: wait a little and run it again; that is not a failure.
   - Passed: ask the person to merge (that is the landing approval).
-  - Failed: read the failing log (`gh run view <run-id> --log-failed`) and find the cause before you change anything. Caused by this task: move it back to In Progress and repeat from 3, then land again (the same pull request updates). Outside this task (an existing flaky test, for example): propose a separate bug task to the person, with the cause you measured. On approval, move the current task to Completed, put the new one In Progress with its own `product/features/<bug-slug>/` and red commit on this same branch, and go from 2. Its criteria approval is one more approval.
+  - Only `Verify (base checks)` failed: the base's own scripts reject this change. When the task rightly changes the checks (a new config key the old schema refuses, for example), say so with the failing lines and let the person decide; do not ask for the merge as if it had passed. Otherwise it is a failure like any other.
+  - CI judges and CI failed because of this task: also record each failing signature, `scripts/mistakes add --origin judge --class "<signature>" --task <root>#<task id> --root <root>`; CI records none by itself.
+  - Failed: read the failing log (`gh run view <run-id> --log-failed`) and find the cause before you change anything. Caused by this task: move it back to In Progress and repeat from 3, then land again (the same pull request updates; CI judges: after another re-review). Outside this task (an existing flaky test, for example): propose a separate bug task to the person, with the cause you measured. On approval, move the current task to Completed, put the new one In Progress with its own `product/features/<bug-slug>/` and red commit on this same branch, and go from 2. Its criteria approval is one more approval.
   - A check that failed and then passed on a rerun has not passed. Do not rerun jobs to get a green result.
 - Never run `git merge`, `gh pr merge`, a push to main/dev, or `--no-verify`, nor `git commit`/`git push`/`gh pr create` when `git.autoCommit`/`git.autoPush` is false. The guard blocks them; do not look for another way.
 
@@ -129,4 +141,4 @@ When the person says "이어서 해줘" (or the like), the prompt hook adds a `p
 ## 8. Report
 
 - progress.md: one line per human approval, `- <date> approval: <what was approved>`, so the count can be checked (intent + the merge into `git.mergeInto` = 2; the commits and pushes a person runs from land's commands are part of that merge, not extra approvals; one more for the design of a screen feature, unless a small feature skipped it; one more for each hard-to-reverse decision; one more for the criteria of each separate task a CI failure needed).
-- Final message: what changed and where, verify verdict and evidence path, judge verdict, how it landed (the commands for the person, commit, or PR URL), what you could not check, remaining risks, and self-correct: what was resolved, and any patch waiting for `! git apply` with its command.
+- Final message: what changed and where, verify verdict and evidence path, judge verdict (CI judges: the re-review and both CI checks), how it landed (the commands for the person, commit, or PR URL), what you could not check, remaining risks, and self-correct: what was resolved, and any patch waiting for `! git apply` with its command.

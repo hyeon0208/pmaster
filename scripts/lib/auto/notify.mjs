@@ -15,7 +15,10 @@ export function notifyCommand(title, body, platform = process.platform) {
   return null;
 }
 
-export function notify(title, body, { spawn = spawnSync, platform = process.platform } = {}) {
+// PMX_AUTO_HOME means a test's own state folder: its runs are not news for the person, unless the test asks for the
+// notification (PMX_AUTO_NOTIFY=1).
+export function notify(title, body, { spawn = spawnSync, platform = process.platform, env = process.env } = {}) {
+  if (env.PMX_AUTO_HOME && env.PMX_AUTO_NOTIFY !== "1") return false;
   try {
     const c = notifyCommand(title, body, platform);
     return Boolean(c) && spawn(c.cmd, c.args, { stdio: "ignore", timeout: 20_000, windowsHide: true, env: { ...process.env, ...c.env } }).status === 0;

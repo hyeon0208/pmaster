@@ -32,7 +32,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 기능 기획서 | `product/features/<feature>/intent.md` | AI가 쓰고 사람이 승인 | 그 기능을 구현할 때 | 예 | 지우지 않음 |
 | 완성 기준 | `product/features/<feature>/acceptance.json` | AI가 쓰고 사람이 승인(승인된 항목을 바꾸려면 사람) | `scripts/verify`가 실행마다 | 예 | 지우지 않음 |
 | 구현 계획 | `product/features/<feature>/implementation.md`, `plan.md` | AI | 큰 변경을 구현하는 동안 | 예 | 지우지 않음 |
-| 진행 기록 | `product/features/<feature>/progress.md` | AI, verify, Stop hook(덧붙이기만). pmx-run이 작업을 시작할 때 `task: <id>` 줄, 판정 뒤 `judge: <verdict> (<판정 키>)` 줄 | 그 기능을 이어서 할 때, `/pmx-status`와 이어 하기가 단계를 셀 때(날짜로 시작하는 기록 줄만) | 예 | 지우지 않음 |
+| 진행 기록 | `product/features/<feature>/progress.md` | AI, verify, Stop hook(덧붙이기만). pmx-run이 작업을 시작할 때 `task: <id>` 줄, 판정 뒤 `judge: <verdict> (<판정 키>)` 줄, CI가 판정하는 곳에서는 `re-review: <CLEAR\|OPEN> (<키>)` 줄 | 그 기능을 이어서 할 때, `/pmx-status`와 이어 하기가 단계를 셀 때(날짜로 시작하는 기록 줄만) | 예 | 지우지 않음 |
 | 검토 기록 | `product/features/<feature>/cross-review.md` | `scripts/review`와 검토자 | 검토 지적을 고칠 때 | 예 | 지우지 않음 |
 | 결정 질문(자율 작업) | `product/features/<feature>/questions.md` | 자율 작업 리더 | `scripts/pmx-auto decide`의 의견자 | 예 | 지우지 않음 |
 | 디자인 페이지 | `frontend/design/<feature>/` | AI가 쓰고 사람이 승인 | 화면 작업 전 | 예 | 지우지 않음 |

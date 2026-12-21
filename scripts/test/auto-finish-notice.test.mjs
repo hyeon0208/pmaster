@@ -39,7 +39,7 @@ const ended = (over = {}) => runOf({ status: "done", pid: null, endedAt: "2026-1
 
 // Runs the real runner (resume of an ended run) with a fake gh and osascript; notes: what the notifier was called with.
 // The runner believes it is on macOS, so the same check runs on every platform (CI is Linux).
-function runner(r, { tasks, gh = "", ci = "success", notifier = "", person = false, state = {} } = {}) {
+function runner(r, { tasks, gh = "", ci = "success", notifier = "", person = false, state = {}, ask = "1" } = {}) {
   const bin = tmp("afn-bin-");
   const note = path.join(bin, "notes");
   const exe = (name, body) => { writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`); chmodSync(path.join(bin, name), 0o755); };
@@ -51,7 +51,7 @@ function runner(r, { tasks, gh = "", ci = "success", notifier = "", person = fal
   if (notifier !== null) exe("osascript", `printf '%s\\n' "$@" >> "${note}"; echo == >> "${note}"\n${notifier}`);
   writeJson(r.p.run, ended({ autoMerge: true, tasks, endedAt: T0, frozenHash: "x", frozenDir: tmp("afn-frozen-"), ...state }));
   writeJson(r.p.approval, { by: "person", runId: "r1", resumedBy: "person", resumedAt: new Date().toISOString() });
-  const out = spawnSync(process.execPath, [path.join(AUTO, "main.mjs"), "resume", "--root", r.dir], { encoding: "utf8", timeout: 60_000, env: { ...process.env, STOP_FILE: r.p.stop, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${mac}`.trim(), PMX_AUTO_RUNNER: "1", PMX_AUTO_POLL_MS: "10", PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
+  const out = spawnSync(process.execPath, [path.join(AUTO, "main.mjs"), "resume", "--root", r.dir], { encoding: "utf8", timeout: 60_000, env: { ...process.env, STOP_FILE: r.p.stop, PMX_AUTO_NOTIFY: ask, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${mac}`.trim(), PMX_AUTO_RUNNER: "1", PMX_AUTO_POLL_MS: "10", PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
   return { out, calls: existsSync(note) ? readFileSync(note, "utf8").split("==\n").filter(Boolean) : [], run: readJson(r.p.run) };
 }
 const HELD = [{ id: "T-1", title: "a", status: "held", heldReason: "over 4 hours of work" }, { id: "T-2", title: "b", status: "held", heldReason: "over 4 hours of work" }];
@@ -62,6 +62,7 @@ test("notify-end: the runner tells the desktop once when every task was handled"
   assert.equal(calls.length, 1);
   assert.match(calls[0], /ended.*not finished|not finished/i);
   assert.match(calls[0], /Done 0 · On hold 2/);
+  assert.equal(runner(repo(), { tasks: HELD, ask: "" }).calls.length, 0, "a test's run shows nothing on the person's screen by itself");
 });
 
 test("notify-end: the texts go in as arguments or environment, never into the script; in the docs language", async () => {
@@ -107,7 +108,7 @@ test("notify-stop: silent when a person stopped it; a broken, missing or hanging
   const { notify } = await import("../lib/auto/notify.mjs");
   assert.equal(notify("t", "b", { spawn: () => { throw new Error("no such program"); }, platform: "darwin" }), false);
   let limit;
-  notify("t", "b", { spawn: (_c, _a, o) => { limit = o.timeout; return { status: 0 }; }, platform: "darwin" });
+  notify("t", "b", { spawn: (_c, _a, o) => { limit = o.timeout; return { status: 0 }; }, platform: "darwin", env: {} });
   assert.ok(limit > 0 && limit <= 30_000);
 });
 

@@ -5,13 +5,16 @@
 // - git.autoCommit true: commits the staged change on the feature branch. With git.needPR and git.autoPush it pushes the
 //   branch and opens a pull request to git.mergeInto; otherwise it prints the push or merge command.
 // - Merging into main or dev is never done here: a person runs the printed command or merges the pull request.
-// Usage: scripts/land [--root <path>] [--message <msg>]
+// - --ci (a project CI judges, git-config.mjs ciJudges): no local verify or audit-run; the last commit is pushed and its
+//   pull request opened, once the reviewers read the fixes again (re-review: CLEAR for this content in progress.md).
+// Usage: scripts/land [--root <path>] [--message <msg>] | scripts/land --ci [--root <path>]
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { gitConfig } from "./git-config.mjs";
+import { BASE_CHECKS, ciJudges, gitConfig } from "./git-config.mjs";
+import { notReReviewed } from "./status.mjs";
 import { isCriteria, isTestSide } from "./verify/red.mjs";
 import { inProgress, readTasks } from "./verify/tasks.mjs";
 
@@ -90,12 +93,12 @@ export function excludeHint(root, paths = untrackedPaths(root), { absolute = tru
 export function land(argv, env = process.env) {
   let values;
   try {
-    ({ values } = parseArgs({ args: argv, options: { root: { type: "string" }, message: { type: "string" } } }));
+    ({ values } = parseArgs({ args: argv, options: { root: { type: "string" }, message: { type: "string" }, ci: { type: "boolean" } } }));
   } catch (e) {
     const removed = /--to-main|--open-pr/.test(e.message);
     return { code: 2, out: [removed
       ? "land: --to-main and --open-pr were removed (git-modes). scripts/land prints the merge or pull request command for a person to run."
-      : `land: ${e.message}. usage: scripts/land [--root <path>] [--message <msg>]`] };
+      : `land: ${e.message}. usage: scripts/land [--root <path>] [--message <msg>] | scripts/land --ci [--root <path>]`] };
   }
   const root = path.resolve(values.root ?? ".");
   const g = gitConfig(readConfig(root));
@@ -106,6 +109,7 @@ export function land(argv, env = process.env) {
   if (PROTECTED_BRANCHES.has(branch) || branch === "HEAD") {
     return { code: 2, out: [`land: you are on ${branch}. Work on a feature branch (feat/<name>), then land.`] };
   }
+  if (values.ci) return landCi(root, branch, g, env);
   if (!g.autoCommit) return suggest(root, branch, g, values.message, env, say) ? { code: 0, out } : { code: 1, out };
 
   // The commit must be exactly what verify checked: nothing unstaged or untracked left behind.
@@ -133,7 +137,7 @@ export function land(argv, env = process.env) {
     say(`land: committed on ${branch}: ${message}`);
   } else say(`land: nothing to commit on ${branch}; landing its last commit.`);
 
-  if (g.needPR && g.autoPush) return openPr(root, branch, g.mergeInto, message, gate, env, say) ? { code: 0, out } : { code: 1, out };
+  if (g.needPR && g.autoPush) return openPr(root, branch, g.mergeInto, message, prBody(gate.result, gate.audit.out, gate.evidence, git(root, "rev-parse", "HEAD").out.trim()), env, say) ? { code: 0, out } : { code: 1, out };
   if (g.autoPush) {
     const push = git(root, "push", "-u", "origin", branch);
     say(push.ok ? `land: pushed ${branch}` : `land: push failed: ${push.err}`);
@@ -142,6 +146,30 @@ export function land(argv, env = process.env) {
   say("Next, a person runs:");
   nextSteps(root, branch, g, message ?? prTitle(root, g.mergeInto), gate, say, { pushed: g.autoPush });
   return { code: 0, out };
+}
+
+// CI judges: push the last commit and open its pull request. Nothing is committed here, so what the reviewers read
+// again is what lands.
+function landCi(root, branch, g, env) {
+  const out = [];
+  const say = (s) => out.push(s);
+  if (!ciJudges(root, readConfig(root))) {
+    return { code: 2, out: [`land: --ci is for a project whose pull requests CI judges: git.needPR, git.autoCommit and git.autoPush true, and a workflow with the job "${BASE_CHECKS}". Use the judge agent and scripts/land without --ci.`] };
+  }
+  const loose = git(root, "status", "--porcelain", "--untracked-files=all", "--", ".").out.split("\n").filter(Boolean);
+  if (loose.length) return { code: 2, out: ["land: --ci lands the last commit. Commit or remove these first:", ...loose.map((l) => `  ${l}`), ...excludeHint(root)] };
+  const open = notReReviewed(root);
+  if (open.length) {
+    return { code: 1, out: [`land: no "re-review: CLEAR (<key>)" for the content as it is now: ${open.join(", ")}. Move the task to Completed, let the same reviewers read the fixes again and record it (pmx-run section 5).`] };
+  }
+  const body = [
+    `The checks of this pull request are CI's: "Verify (scripts/verify)" with its own scripts and "${BASE_CHECKS}" with those of ${g.mergeInto}. No full verify was run before it was opened.`,
+    "",
+    "The reviewers read the change, and read it again after the fixes (cross-review.md and progress.md of the feature).",
+    "",
+    "Merge is left to a person. Protected paths need CODEOWNERS review: CI's run summary lists them.",
+  ].join("\n");
+  return { code: openPr(root, branch, g.mergeInto, null, body, env, say) ? 0 : 1, out };
 }
 
 const q = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : shq(s));
@@ -214,8 +242,8 @@ function nextSteps(root, branch, g, title, { result, audit, evidence }, say, { p
   }
 }
 
-// Push the feature branch and open a pull request to base with the results. Never merges.
-function openPr(root, branch, base, message, { result, audit, evidence }, env, say) {
+// Push the feature branch and open a pull request to base with this body. Never merges.
+function openPr(root, branch, base, message, body, env, say) {
   const push = git(root, "push", "-u", "origin", branch);
   if (!push.ok) {
     say(`land: push failed: ${push.err}`);
@@ -227,7 +255,7 @@ function openPr(root, branch, base, message, { result, audit, evidence }, env, s
     say(`land: pull request already open: ${existing.out}`);
     return true;
   }
-  const pr = run("gh", ["pr", "create", "--base", base, "--head", branch, "--title", message ?? prTitle(root, base), "--body", prBody(result, audit.out, evidence, git(root, "rev-parse", "HEAD").out.trim())], root, env);
+  const pr = run("gh", ["pr", "create", "--base", base, "--head", branch, "--title", message ?? prTitle(root, base), "--body", body], root, env);
   if (!pr.ok) {
     say(`land: gh pr create failed: ${pr.err}`);
     return false;

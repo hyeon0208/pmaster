@@ -42,7 +42,7 @@ Propose only (`--status proposed`, patch left in the folder, no apply) when it n
   - `git.autoCommit` false: ask together with the commands `scripts/land` prints. Order: the person applies the patch, the judge runs again, you run `scripts/land` again, and its commands include the correction as its own `chore(correct): <rule>` commit after the feature commit.
   - `git.autoCommit` true: do not wait. Land the feature, leave the patch `proposed`, and put the apply command in the report. If the person applies it before merging, add the correction commit to the same branch and run `scripts/land` again (same pull request).
 - After it is applied: add a row to the root `AGENTS.md` Enforced Rules (rule | means | location), commit only those files as `chore(correct): <rule>` (with `git.autoCommit` false, give that commit to the person as a command instead), then `scripts/mistakes resolve <ids> --status resolved --by "<check>" --proposal .pmaster/corrections/<id>`.
-- A correction commit is judged again (pmx-run section 6).
+- A correction commit is judged again (pmx-run section 6). Where CI judges (pmx-run section 0), the correction comes before the re-review, and landing is `scripts/land --ci`, wherever this file says `scripts/land`.
 
 ## Never
 

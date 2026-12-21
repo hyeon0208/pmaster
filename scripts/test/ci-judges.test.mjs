@@ -75,6 +75,9 @@ test("base-checks: a failing audit or a changed sub-project fails it too, and ev
   assert.notEqual(sub.code, 0, sub.out);
   assert.match(sub.out, /base verify of \S*\/sub /);
   assert.doesNotMatch(pull({ change: (d) => write(d, "new.txt", "x") }).out, /\/sub /, "an untouched sub-project is left out");
+  const hidden = pull({ change: (d) => { write(d, "sub/code.txt", "broken\n"); ok(sh(d, "rm sub/TASKS.md")); } });
+  assert.notEqual(hidden.code, 0, "dropping its TASKS.md does not hide a broken sub-project");
+  assert.equal(pull({ change: (d) => ok(sh(d, "rm -r sub")) }).code, 0, "removing it whole is fine");
 });
 
 test("base-checks: a base without the checks yet passes with a notice; a base that is neither main nor dev fails", () => {
@@ -109,9 +112,9 @@ function project({ git = GIT, ci = true, lang = "ko", progress = REVIEWED, compl
   return { dir, remote };
 }
 const status = (dir, ...args) => ok(spawnSync(path.join(repo, "scripts", "pmx-status"), args, { cwd: dir, encoding: "utf8", env: { ...process.env, PMX_AUTO_HOME: path.join(dir, ".pmaster", "auto"), PMX_AUTO_RUN: "" } }));
-function record(dir, verdict) {
-  const key = status(dir, "judge-key", "cart");
-  const file = path.join(dir, "product/features/cart/progress.md");
+function record(dir, verdict, slug = "cart") {
+  const key = status(dir, "judge-key", slug);
+  const file = path.join(dir, "product/features", slug, "progress.md");
   writeFileSync(file, `${readFileSync(file, "utf8")}- 2026-12-12 re-review: ${verdict} (${key})\n`);
   ok(sh(dir, "git add -A; git commit -qm 'chore: cart progress'"));
 }
@@ -153,8 +156,34 @@ test("land-ci: refuses without the reviewers' re-review of this content", () => 
   }
 });
 
+test("land-ci: two features landed together keep both records; a task without a feature, or no task, is refused", () => {
+  const two = project();
+  const second = (dir, line) => {
+    write(dir, "TASKS.md", tasks("", `- [x] ${LINE}\n- [x] ${line}`));
+    ok(sh(dir, "git add -A; git commit -qm second"));
+  };
+  write(two.dir, "product/features/bug/progress.md", REVIEWED.replace("T-001", "T-002"));
+  second(two.dir, "T-002 [scripts] 버그 -> feature: bug -> verify: x -> commit: fix: bug");
+  record(two.dir, "CLEAR");
+  assert.match(land(two, "--ci").out, /T-002 bug/);
+  record(two.dir, "CLEAR", "bug");
+  const r = land(two, "--ci");
+  assert.equal(r.code, 0, r.out);
+  const chore = project();
+  second(chore.dir, "T-002 [scripts] 정리 -> verify: x -> commit: chore: x");
+  record(chore.dir, "CLEAR");
+  const c = land(chore, "--ci");
+  assert.notEqual(c.code, 0);
+  assert.match(c.out, /T-002 has no "-> feature/);
+  const none = project();
+  write(none.dir, "TASKS.md", tasks("", ""));
+  ok(sh(none.dir, "git add -A; git commit -qm none"));
+  assert.match(land(none, "--ci").out, /no task/);
+  assert.equal(pushed(none) + pushed(chore), "");
+});
+
 test("land-ci: refuses where CI does not judge, on main and with loose files", () => {
-  for (const o of [{ ci: false }, { git: { ...GIT, autoPush: false } }, { git: { ...GIT, needPR: false } }, { git: undefined }]) {
+  for (const o of [{ ci: false }, { git: { ...GIT, autoPush: false } }, { git: { ...GIT, needPR: false } }, { git: null }]) {
     const p = project(o);
     const r = land(p, "--ci");
     assert.notEqual(r.code, 0, r.out);
@@ -188,6 +217,10 @@ test("status-re-review: a task in progress needs no local verify record once its
   const { dir } = project({ completed: false });
   assert.match(status(dir), /고친 코드 다시 보기/);
   assert.match(status(dir, "resume"), /re-review/);
+  record(dir, "CLEAR");
+  assert.match(status(dir), /단계: 구현/, "back In Progress after a CI failure: built again, whatever the old review said");
+  write(dir, ".pmaster/evidence/cart/20261212-000000-000-abcd/result.json", JSON.stringify({ verdict: "VERIFIED", branch: "feat/T-001-cart", startedAt: "2026-12-12T00:00:00.000Z", signatures: [], acceptance: [] }));
+  assert.doesNotMatch(status(dir), /judge 에이전트/, "also with a VERIFIED run of the Stop hook");
 });
 
 test("status-re-review: a project CI does not judge keeps the judge agent; every language has the words", () => {

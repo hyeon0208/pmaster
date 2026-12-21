@@ -32,7 +32,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 功能规划 | `product/features/<feature>/intent.md` | AI 编写，人批准 | 实现该功能时 | 是 | 不删除 |
 | 验收标准 | `product/features/<feature>/acceptance.json` | AI 编写，人批准（修改已批准的项需要人） | `scripts/verify` 每次运行 | 是 | 不删除 |
 | 实现计划 | `product/features/<feature>/implementation.md`、`plan.md` | AI | 实现大变更期间 | 是 | 不删除 |
-| 进度记录 | `product/features/<feature>/progress.md` | AI、verify 和 Stop hook（只追加）；pmx-run 在任务开始时写 `task: <id>` 行，在判定后写 `judge: <verdict> (<判定键>)` 行 | 继续该功能时，以及 `/pmx-status` 和继续功能计算阶段时（只读以日期开头的记录行） | 是 | 不删除 |
+| 进度记录 | `product/features/<feature>/progress.md` | AI、verify 和 Stop hook（只追加）；pmx-run 在任务开始时写 `task: <id>` 行，在判定后写 `judge: <verdict> (<判定键>)` 行，由 CI 判定时写 `re-review: <CLEAR\|OPEN> (<键>)` 行 | 继续该功能时，以及 `/pmx-status` 和继续功能计算阶段时（只读以日期开头的记录行） | 是 | 不删除 |
 | 评审记录 | `product/features/<feature>/cross-review.md` | `scripts/review` 和评审者 | 修复评审意见时 | 是 | 不删除 |
 | 决策问题（自主工作） | `product/features/<feature>/questions.md` | 自主工作的负责人 | `scripts/pmx-auto decide` 的意见者 | 是 | 不删除 |
 | 设计页面 | `frontend/design/<feature>/` | AI 编写，人批准 | 界面工作之前 | 是 | 不删除 |

@@ -37,7 +37,7 @@ Smell baseline (Fowler, *Refactoring* ch. 3), always a judgement call, never a h
 - Check every point yourself (no majority vote) and fill the leader decision table in `cross-review.md`: accepted or rejected, with the reason.
 - Fresh start (two or more reviewers): its alternatives are not fixes. For each, pick one of keep, change now or next task (write it in `TASKS.md`), with the reason, in the fresh start table. Do not rebuild the work for every alternative.
 - Plan stage: fix in the plan what the plan answers, without asking. What needs the person's decision joins the grilling questions (`pmx-grill`, or the one round of a small feature) with your recommended answer. In autonomous work, those questions go to `scripts/pmx-auto decide` instead. The leader decisions go into the one-page summary.
-- Code stage: fix the real findings now (a missing requirement is a bug in this task), then run `scripts/verify` again. A finding that needs a plan change goes back to the person.
+- Code stage: fix the real findings now (a missing requirement is a bug in this task), then run `scripts/verify` again (where CI judges, pmx-run 0: the tests of the change, and the same reviewers read the fixes again, pmx-run 5; keep their agent ids). A finding that needs a plan change goes back to the person.
 - Write one progress.md line: `- <date> review: <plan|code> <n> reviewers, <findings> findings (<fixed> fixed)`.
 
 Autonomous work: the runner reviews each commit itself with the same lineup and the range approved on the start screen; the leader does not run the code stage. The leader runs the plan stage, and during the run `scripts/review` uses the range approved on the start screen, whatever `--reviewers` or progress.md say.

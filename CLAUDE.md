@@ -6,4 +6,4 @@
 
 - Skills: pick one from the table in `SKILLS.md`; they live in `.claude/skills/`. Only `pmx-run` (and in pmaster `pmx-start`, `pmx-adopt`) is model-invocable; the rest have `disable-model-invocation: true` and are read by path.
 - Hooks (`.claude/settings.json`): the PreToolUse guard blocks writes to protected paths and workflow bypasses; the Stop hook runs `scripts/verify` while a task is In Progress.
-- Judge: the `judge` agent (`.claude/agents/judge.md`) gives the independent verdict that `pmx-run` asks for.
+- Judge: the `judge` agent (`.claude/agents/judge.md`) gives the independent verdict that `pmx-run` asks for in projects where CI does not judge.

@@ -251,9 +251,9 @@ export function adoptFiles(a, target, src = PMASTER, { appPackage, ownDocs, docs
     else notes.push("Java version not found in the Gradle build files: .github/workflows/pmaster.yml uses 25. Check it.");
   }
   let ci = stripCiMarkers(read(src, ".github/workflows/ci.yml"), a);
-  for (const [from, to] of [[/^name: Verify Project$/m, "name: pmaster"], [/java-version: "25"/, `java-version: "${java}"`]]) {
+  for (const [from, to] of [[/^name: Verify Project$/m, "name: pmaster"], [/java-version: "25"/g, `java-version: "${java}"`]]) {
     if (from.source.startsWith("java") && a.backend === "none") continue;
-    if (!from.test(ci)) throw new Error(`pmaster ci.yml no longer matches ${from}; update adopt.mjs`);
+    if (ci.search(from) < 0) throw new Error(`pmaster ci.yml no longer matches ${from}; update adopt.mjs`);
     ci = ci.replace(from, to);
   }
   // An app at the top (no frontend/package.json): the root npm ci installs it; there is no frontend/ to install.

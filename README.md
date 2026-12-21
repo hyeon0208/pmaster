@@ -10,13 +10,13 @@ You use it as a project template: start a new project from it, or connect it to 
 ## Why
 
 - **The bottleneck moved.** Agents write code fast. What goes wrong is that they build something other than what you meant, and you find out late. pmaster makes the agent show its understanding (draft, questions, a plain restatement, a one-page summary) and a hook blocks code until your approval is recorded (a first layer; see Limits).
-- **"Done" from the agent is not evidence.** Completion is decided by `scripts/verify` against acceptance items you approved, `scripts/audit-run` (weakened tests), and a separate judge agent that reruns both on a clean copy.
+- **"Done" from the agent is not evidence.** Completion is decided by `scripts/verify` against acceptance items you approved, `scripts/audit-run` (weakened tests), and a second run of both with the base branch's own scripts: in CI where work goes through pull requests, by a separate judge agent elsewhere.
 - **More skills do not make an agent smarter.** Every skill the model can call puts its description into every request; many similar ones crowd the context and the model picks the wrong one. pmaster keeps one entry skill on and reads the rest only when a step needs them.
 
 | | Prompting directly | Piling up skills | pmaster |
 |---|---|---|---|
 | Did the AI understand the intent? | you notice after the code is written | depends on which skill fires | restated and approved before any code; code is blocked until then |
-| Who says it is done? | the agent | the agent | `scripts/verify`, `audit-run` and a judge agent |
+| Who says it is done? | the agent | the agent | `scripts/verify`, `audit-run`, rerun by CI or a judge agent |
 | Always in the context | your prompt | every skill description | `AGENTS.md`, one entry skill, a list of docs and a one-line stage |
 | A repeated mistake | corrected again by hand | maybe another skill | turned into a check (`pmx-correct`) |
 
@@ -53,7 +53,7 @@ flowchart LR
   D --> E[build in small test-first steps]
   E --> F[scripts/verify]
   F -->|NOT VERIFIED| E
-  F -->|VERIFIED| G[pmx-review, then judge agent on a clean copy]
+  F -->|VERIFIED| G[pmx-review, then CI or a judge agent with the base's checks]
   G --> H[scripts/land prints commits and merge command]
   H -->|person runs them or merges the PR| I[main or dev]
 ```
@@ -76,7 +76,7 @@ Rules that matter are checks or hooks, not sentences in `AGENTS.md`; the text ke
 | Idea | What it means | Enforced by |
 |---|---|---|
 | Intent first | the AI's understanding is checked by a person before it builds | `pmx-plan` chain (interview when the goal is unclear, grilling, restate, intent check, one-page approval); the plan gate hook blocks code outside `product/` until approval is recorded |
-| Done from evidence | tests first; no verdict and evidence, no "done" | `scripts/verify` (red check, approved criteria, test count), `scripts/audit-run`, the `judge` agent, the Stop hook |
+| Done from evidence | tests first; no verdict and evidence, no "done" | `scripts/verify` (red check, approved criteria, test count), `scripts/audit-run`, the CI job `Verify (base checks)` or the `judge` agent, the Stop hook |
 | Structure over text | rules are lint, types and scripts | guard hook (protected paths, workflow bypasses), git hooks, CI, `npm run check:*` |
 | Few skills | only what the current step needs is in the context | see the next section |
 | The flow moves without knowing commands | one entry skill and hooks open the next step; a new session shows where the work stopped and "resume" (or "이어서 해줘", "接着做") picks it up there, in the `docsLanguage` of the project | `pmx-run`, the stage line on every prompt, `/pmx-status` (`scripts/pmx-status`), the Stop hook |

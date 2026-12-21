@@ -18,7 +18,7 @@ Only the entry skills are on (the model sees their descriptions). The others are
 | `product/` | Planning: explain the plan back in plain words before approval | off | `pmx-restate` |
 | all | Test-first inner loop under the acceptance items | off | `pmx-tdd` |
 | all | Shape modules and interfaces, decide where tests go | off | `pmx-architecture` |
-| all | Review a plan before approval and a VERIFIED change before the judge: 1 to 5 reviewers with expert personas, Claude fills any seat an outside model cannot, one fresh-start view | off | `pmx-review` |
+| all | Review a plan before approval and a change before the judge or CI: 1 to 5 reviewers with expert personas, Claude fills any seat an outside model cannot, one fresh-start view | off | `pmx-review` |
 | all | Prove a feature works and collect evidence before saying done | off | `verify` |
 | all | A mistake repeats, or a person states a rule to keep | off | `pmx-correct` |
 | `frontend/design/` | Create or change a screen design, compare it with the built screen | off | `design-sync` |

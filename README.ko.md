@@ -10,13 +10,13 @@ AI 코딩 agent(Claude Code 우선)가 만들기 전에 내 뜻을 제대로 이
 ## 왜 만들었나
 
 - **병목이 옮겨 갔다.** agent는 코드를 빨리 쓴다. 문제는 내가 원한 것과 다른 것을 만들고, 그걸 늦게 안다는 점이다. pmaster는 agent가 이해한 내용(초안, 질문, 쉬운 말로 다시 설명, 한 장 요약)을 먼저 보여 주게 하고, 승인이 기록될 때까지 hook이 코드 수정을 막는다(첫 겹, 한계 참고).
-- **agent의 "다 했어요"는 증거가 아니다.** 완료는 사람이 승인한 acceptance 항목으로 돌리는 `scripts/verify`, 약해진 테스트를 찾는 `scripts/audit-run`, 깨끗한 사본에서 둘을 다시 돌리는 별도의 judge agent가 정한다.
+- **agent의 "다 했어요"는 증거가 아니다.** 완료는 사람이 승인한 acceptance 항목으로 돌리는 `scripts/verify`, 약해진 테스트를 찾는 `scripts/audit-run`, 그리고 둘을 기준 브랜치의 스크립트로 한 번 더 돌린 결과가 정한다. PR을 쓰면 CI가, 아니면 별도의 judge agent가 돌린다.
 - **스킬이 많다고 agent가 똑똑해지지 않는다.** 모델이 부를 수 있는 스킬은 요청마다 설명이 들어간다. 비슷한 스킬이 많으면 컨텍스트가 붐비고 엉뚱한 스킬을 고른다. pmaster는 진입 스킬 하나만 켜 두고 나머지는 단계가 필요할 때만 읽는다.
 
 | | 직접 프롬프트 | 스킬을 많이 쌓기 | pmaster |
 |---|---|---|---|
 | AI가 의도를 이해했나? | 코드가 나온 뒤에야 안다 | 어떤 스킬이 불리느냐에 달림 | 코드 전에 다시 설명하고 승인받음. 그 전에는 코드 수정이 막힘 |
-| 완료는 누가 말하나? | agent | agent | `scripts/verify`, `audit-run`, judge agent |
+| 완료는 누가 말하나? | agent | agent | `scripts/verify`, `audit-run`, 다시 돌리는 CI나 judge agent |
 | 늘 컨텍스트에 있는 것 | 내 프롬프트 | 모든 스킬 설명 | `AGENTS.md`, 진입 스킬 하나, 문서 목록, 단계 한 줄 |
 | 반복되는 실수 | 매번 손으로 다시 고침 | 스킬을 또 하나 더할 수도 | 검사로 바뀜(`pmx-correct`) |
 
@@ -53,7 +53,7 @@ flowchart LR
   D --> E[테스트 먼저 작은 단계로 구현]
   E --> F[scripts/verify]
   F -->|NOT VERIFIED| E
-  F -->|VERIFIED| G[pmx-review, 그다음 깨끗한 사본에서 judge agent]
+  F -->|VERIFIED| G[pmx-review, 그다음 CI나 judge agent가 기준 브랜치의 검사로]
   G --> H[scripts/land가 커밋과 합치기 명령 출력]
   H -->|사람이 실행하거나 PR을 merge| I[main 또는 dev]
 ```
@@ -76,7 +76,7 @@ flowchart LR
 | 생각 | 뜻 | 지키는 장치 |
 |---|---|---|
 | 의도 먼저 | AI가 이해한 것을 사람이 확인한 뒤에 만든다 | `pmx-plan` 체인(목표가 흐릴 때 인터뷰, grilling, 다시 설명, 의도 확인, 한 장 승인). plan gate hook이 승인이 기록될 때까지 `product/` 밖 코드 수정을 막는다 |
-| 증거로 완료 | 테스트 먼저. 판정과 증거 없이는 "완료"가 아니다 | `scripts/verify`(red 검사, 승인된 기준, 테스트 수), `scripts/audit-run`, `judge` agent, Stop hook |
+| 증거로 완료 | 테스트 먼저. 판정과 증거 없이는 "완료"가 아니다 | `scripts/verify`(red 검사, 승인된 기준, 테스트 수), `scripts/audit-run`, CI 작업 `Verify (base checks)`나 `judge` agent, Stop hook |
 | 글보다 구조 | 규칙은 린트, 타입, 스크립트로 | guard hook(보호 경로, 작업 흐름 우회), git hooks, CI, `npm run check:*` |
 | 적은 스킬 | 지금 단계에 필요한 것만 컨텍스트에 | 다음 절 |
 | 명령을 몰라도 흐름이 진행 | 진입 스킬 하나와 hook이 다음 단계를 연다. 새 세션은 멈춘 단계를 프로젝트의 `docsLanguage`로 보여 주고 "이어서 해줘"로 거기서 잇는다 | `pmx-run`, 프롬프트마다 붙는 단계 줄, `/pmx-status`(`scripts/pmx-status`), Stop hook |
