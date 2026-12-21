@@ -21,4 +21,4 @@ T-046: 승인된 완료 기준을 고치려 하면 바로 막기.
 - 2026-12-22 verify: fe495a1에서 `NODE_OPTIONS=--v8-pool-size=0 scripts/verify` → VERIFIED (4 checks, 168 acceptance items, red 6개 통과, tests 732 -> 738, 증거 .pmaster/evidence/auto-criteria-guard/20261221-201459-103-84c8), `scripts/audit-run . --base refs/remotes/origin/main` → PASS (human interventions: 0, none)
 - 2026-12-22 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
 - 2026-12-22 self-correct: nothing due
-- 2026-12-22 확인 못 함: 실제 밤샘 실행에서 리더가 기준을 고치려다 막히는 것(이번 실행은 시작 때 고정한 옛 guard가 돎). 가짜 실행 기록과 git 저장소에서 guard를 직접 돌려서만 확인
+- 2026-12-22 확인 못 함: 실제 리더 세션에서 승인된 기준을 바꾸는 Edit가 막히는 것(바뀔 위험 때문에 시험하지 않음). 이 작업 폴더의 guard가 이 세션의 프로젝트 hook으로 도는 것과, 그 guard를 이 작업의 acceptance.json에 직접 돌려 막는 것(exit 2)만 확인. 실행기가 저장한 승인본이 출처인 다음 회차도 테스트로만 확인
