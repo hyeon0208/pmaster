@@ -17,3 +17,10 @@ T-047: 리더가 막혔다고 끝낸 작업은 바로 보류하기.
 - 2026-12-22 approved: acceptance (bug, 8 items) by 자율 작업
 - 2026-12-22 red: 여덟 항목의 테스트 10개가 모두 저마다의 단언에서 실패(검사가 돎, 정지와 겹치면 working, PR 뒤 막힘에도 다음 회차, 첫 막힘 줄을 읽음, 다시 시도함, Stop hook이 막음 등)
 - 2026-12-22 fix: `blockedReason` 하나를 실행기와 Stop hook이 같이 씀, `hold`의 `noRetry` 표시로 재시도를 가림(4시간 초과도), 보고서에 브랜치·남은 파일 수, 보안 내용을 받은 작업의 말은 공개 글에서 뺌, 리더 글에 막힘의 뜻
+- 2026-12-22 fix: 커밋이 없어 되돌려보내는 글에도 막힘의 뜻을 넣음(blocked-told 테스트에 더함), 주제 문서의 옛 설명 고침
+- 2026-12-22 decision: CHANGELOG에 `- WEAKER:` 줄을 넣지 않음 — Stop hook은 그 리더를 놓아줄 뿐이고 그 작업은 전보다 엄격하게 늘 보류됨. 규칙의 예외는 AGENTS.md 표와 CHANGELOG에 적음 (by 자율 작업)
+- 2026-12-22 self-correct: nothing due
+- 2026-12-22 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-22 확인 못 함: 실제 밤샘 실행에서 막힘을 바로 보류하는 것(이번 실행은 시작 때 고정한 옛 실행기가 판정함). 가짜 gh·claude로만 확인
+- 2026-12-22 확인 못 함: 실제 Claude Code 리더 세션이 Stop hook에 `last_assistant_message`를 넘기는지(공식 문서로만 확인, 값이 없으면 지금처럼 막음)
+- 2026-12-22 확인 못 함: 새 테스트가 Linux CI에서 통과하는지(이 컴퓨터는 macOS)

@@ -291,16 +291,16 @@ test("blocked-report: a security finding of an earlier round still keeps the lea
 
 test("blocked-told: every text the leader gets says what BLOCKED does", async () => {
   const texts = [leaderPrompt({ id: "T-1", title: "t" }, { words: "w", reviewers: "1", lang: "en" }, "b")];
-  // Sent back for missing criteria, then for the checks, then by the merge gate.
+  // Sent back for no commits, for missing criteria, for the checks and by the merge gate.
   const x = runnerFor([newTask("T-1")], (t, n, commit, r, wt) => {
-    if (n === 4) return giveUp(r);
-    if (n === 1) { put(wt, "a.txt", "a"); gitIn(wt)("add", "-A"); gitIn(wt)("commit", "-qm", "no criteria"); }
-    if (n === 2) { commit("made.txt"); put(x.logs, "fail", ""); }
-    if (n === 3) { commit("more.txt"); rmSync(path.join(x.logs, "fail")); }
+    if (n === 5) return giveUp(r);
+    if (n === 2) { put(wt, "a.txt", "a"); gitIn(wt)("add", "-A"); gitIn(wt)("commit", "-qm", "no criteria"); }
+    if (n === 3) { commit("made.txt"); put(x.logs, "fail", ""); }
+    if (n === 4) { commit("more.txt"); rmSync(path.join(x.logs, "fail")); }
     return "DONE";
   }, texts);
   await quiet(() => x.r.task(x.run.tasks[0]));
-  assert.deepEqual(texts.slice(2).map((t) => t.split(" ").slice(0, 3).join(" ")), ["The frozen checks", "The frozen checks", "Round 1 on"], "control");
+  assert.deepEqual(texts.slice(2).map((t) => t.split(" ").slice(0, 3).join(" ")), ["There are no", "The frozen checks", "The frozen checks", "Round 1 on"], "control");
   for (const t of texts) {
     assert.match(t, /BLOCKED holds the task at once/);
     assert.match(t, /no second try/);

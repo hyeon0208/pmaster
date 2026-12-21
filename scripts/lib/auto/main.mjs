@@ -779,7 +779,7 @@ class Runner {
         failures.set(sig, (failures.get(sig) ?? 0) + 1);
         task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
         if (failures.get(sig) >= 3) return this.hold(task, "the leader made no commits");
-        prompt = "There are no commits on this branch yet. Do the task and commit it.";
+        prompt = `There are no commits on this branch yet. Do the task and commit it. Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
         continue;
       }
       if (!task.shas.includes(head)) task.shas.push(head);
