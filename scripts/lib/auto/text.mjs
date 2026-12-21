@@ -1,7 +1,7 @@
 // What a person reads of autonomous work (/pmx-auto), by docsLanguage of workflow.config.json (missing or unknown: en,
 // the documented default, as status.mjs does). What is said about a run uses the run's language (run.lang, from the start
 // screen the person approved); everything else uses the project's setting. Texts only the model reads stay English.
-// Not translated: the merge gate's reasons and "over N hours of work", which the runner matches as text.
+// Not translated: the merge gate's reasons and "over N hours of work".
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -78,6 +78,7 @@ export const TEXT = {
       startScreen: "시작 화면에서 승인",
       dependsHeld: (ids, why) => `먼저 끝나야 하는 작업이 머지되지 않음: ${ids}${why ? ` (이유: ${why})` : ""}`,
       gitConfigChanged: "리더 세션 중에 git 설정이 바뀜 (실행을 멈춤)",
+      leaderBlocked: "리더 AI가 막혔다고 하고 멈춤",
       noRange: (problem) => `승인에 검토자 범위가 없거나 틀림 (${problem}) — /pmx-auto를 다시 치세요`,
       prBody: (id, title, why) => `자율 작업 ${id}: ${title}\n\n${why}\n\n(자율 작업이 만든 PR입니다. 검토와 머지 판정은 실행기가 합니다.)`,
       finalFew: (ok, need) => `최종 점검 검토자가 ${ok}명만 답함 (${need}명 필요). 함께 동작하는지 확인하지 못했습니다`,
@@ -110,6 +111,9 @@ export const TEXT = {
       next: "다음 할 일  ",
       blocked: "막힌 것     ",
       leader: "리더 설명   ",
+      work: "만든 것     ",
+      onBranch: (b) => `이 컴퓨터의 브랜치 ${b}에 커밋되어 있음`,
+      uncommitted: (n) => `커밋하지 않은 파일 ${n}개는 작업 폴더와 함께 지워짐`,
       tried: "해 본 것    ",
       code: "문제 코드   ",
       finalFailed: "✗ 최종 점검 실패",
@@ -271,6 +275,7 @@ export const TEXT = {
       startScreen: "approved on the start screen",
       dependsHeld: (ids, why) => `a task that has to come first was not merged: ${ids}${why ? ` (why: ${why})` : ""}`,
       gitConfigChanged: "the git config changed during the leader session (the run was stopped)",
+      leaderBlocked: "the leader said it is blocked",
       noRange: (problem) => `the approval has no valid reviewer range (${problem}); type /pmx-auto again`,
       prBody: (id, title, why) => `Autonomous work ${id}: ${title}\n\n${why}\n\n(Made by autonomous work. The runner does the reviews and decides the merge.)`,
       finalFew: (ok, need) => `only ${ok} final-check reviewer(s) answered (${need} needed), so it is not known whether the tasks work together`,
@@ -303,6 +308,9 @@ export const TEXT = {
       next: "What to do: ",
       blocked: "Blocked: ",
       leader: "The leader's reason: ",
+      work: "Work: ",
+      onBranch: (b) => `committed on the branch ${b} on this computer`,
+      uncommitted: (n) => `${n} ${n === 1 ? "file" : "files"} not committed, removed with the work folder`,
       tried: "Tried: ",
       code: "Problem in the code: ",
       finalFailed: "✗ The final check failed",
@@ -464,6 +472,7 @@ export const TEXT = {
       startScreen: "在开始画面批准",
       dependsHeld: (ids, why) => `必须先完成的任务没有合并：${ids}${why ? `（原因：${why}）` : ""}`,
       gitConfigChanged: "负责人会话期间 git 配置被修改（已停止运行）",
+      leaderBlocked: "负责人表示受阻并停止",
       noRange: (problem) => `批准中没有有效的评审者范围（${problem}），请重新输入 /pmx-auto`,
       prBody: (id, title, why) => `自主工作 ${id}：${title}\n\n${why}\n\n（这是自主工作创建的 PR。评审和合并判定由运行器完成。）`,
       finalFew: (ok, need) => `最终检查只有 ${ok} 名评审者回答（需要 ${need} 名），无法确认各任务能否一起正常工作`,
@@ -496,6 +505,9 @@ export const TEXT = {
       next: "下一步：",
       blocked: "被阻止的操作：",
       leader: "负责人说明：",
+      work: "已完成部分：",
+      onBranch: (b) => `已提交到本机分支 ${b}`,
+      uncommitted: (n) => `有 ${n} 个文件未提交，会随工作目录一起删除`,
       tried: "已尝试：",
       code: "有问题的代码：",
       finalFailed: "✗ 最终检查失败",

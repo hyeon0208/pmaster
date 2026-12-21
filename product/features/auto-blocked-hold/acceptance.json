@@ -1,0 +1,80 @@
+{
+  "feature": "auto-blocked-hold",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "blocked-holds",
+      "description": "리더가 막혔다고 끝내면 커밋이 있든 없든 검사·push·CI·검토 없이 그 작업을 바로 보류한다 (지금은 검사로 넘어가 통과하면 머지될 수 있음)",
+      "steps": [
+        "검사가 모두 통과하는 실행에서 가짜 리더가 커밋을 남기고 \"BLOCKED: <이유>\"로 끝낸다. 커밋 없이도 한 번 한다",
+        "작업이 보류되고 리더 세션은 한 번, 검사는 0번, PR 없음. 커밋은 로컬 작업 브랜치에 남는다",
+        "정지 요청이나 git 설정 변경이 함께 있어도 보류로 적히고 다시 하지 않는다. 다음 회차가 DONE이면 지난 막힘이 남지 않는다"
+      ],
+      "verify": "node --test --test-name-pattern '^blocked-holds:' scripts/test/auto-blocked-hold.test.mjs"
+    },
+    {
+      "id": "blocked-with-pr",
+      "description": "PR이 이미 열린 뒤에 막혔다고 하면 PR을 초안으로 돌리고 보류하며, 그 뒤 커밋을 push하거나 머지하지 않는다",
+      "steps": [
+        "첫 회차는 DONE으로 PR이 열리고 머지 판정에서 되돌아온다. 둘째 회차에서 커밋을 더하고 막혔다고 한다",
+        "보류되고 PR은 초안이 되며, 원격 브랜치는 첫 회차 커밋 그대로이고 머지 시도가 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^blocked-with-pr:' scripts/test/auto-blocked-hold.test.mjs"
+    },
+    {
+      "id": "blocked-last-word",
+      "description": "마지막 답에서 나중에 나온 말이 이긴다: 막혔다는 줄 뒤에 DONE만 있는 줄이 오면 끝난 것이고, 이유가 없거나 굵은 글씨여도 막힘이며, 문장 속 낱말은 막힘이 아니다",
+      "steps": [
+        "여러 가지 마지막 답 글을 판정한다",
+        "표현마다 막힘 여부와 이유가 위 규칙대로 나온다"
+      ],
+      "verify": "node --test --test-name-pattern '^blocked-last-word:' scripts/test/auto-blocked-hold.test.mjs"
+    },
+    {
+      "id": "blocked-not-retried",
+      "description": "막힌 작업과 4시간을 넘긴 작업은 실행 끝에 다시 하지 않고, 이것을 이유 글이 아니라 별도 표시로 가린다",
+      "steps": [
+        "한 실행에 막히는 작업, 4시간을 넘긴 작업, 이유 글에 \"hours of work\"라는 말이 있을 뿐인 보류 작업을 둔다",
+        "앞의 둘은 다시 하지 않고, 셋째만 한 번 다시 한다"
+      ],
+      "verify": "node --test --test-name-pattern '^blocked-not-retried:' scripts/test/auto-blocked-hold.test.mjs"
+    },
+    {
+      "id": "blocked-streak",
+      "description": "이유가 서로 다른 막힘이 세 번 이어져도 실행은 계속되고, 같은 이유가 세 번 이어지면 멈춘다",
+      "steps": [
+        "작업 네 개가 서로 다른 이유로 막힌다: 네 개 모두 시도한다",
+        "같은 이유로 막힌다: 세 개 뒤에 실행이 멈춘다"
+      ],
+      "verify": "node --test --test-name-pattern '^blocked-streak:' scripts/test/auto-blocked-hold.test.mjs"
+    },
+    {
+      "id": "blocked-report",
+      "description": "보고서는 리더의 이유를 한 번, 커밋이 남은 로컬 브랜치 이름과 커밋하지 않은 파일 수를 보인다. 공개 저장소에서 보안 내용을 한 번이라도 받은 작업이면 이슈에 리더의 이유와 요약을 싣지 않고 로컬 보고서에만 싣는다",
+      "steps": [
+        "막힌 작업의 보고서를 비공개·공개 저장소로 만든다",
+        "이유가 한 번, 브랜치 이름과 파일 수가 나온다",
+        "앞 회차에서 보안 지적을 받았거나 비공개 세부를 받은 작업은 PR이 있어도 공개 글에 이유와 요약이 없고 로컬 글에는 있다"
+      ],
+      "verify": "node --test --test-name-pattern '^blocked-report:' scripts/test/auto-blocked-hold.test.mjs"
+    },
+    {
+      "id": "blocked-stop-hook",
+      "description": "자율 작업 리더가 막혔다고 끝내면 Stop hook이 검사를 돌리지 않고 멈춤을 허락한다. 막힘이 아닌 답과 평소 세션은 지금처럼 막는다",
+      "steps": [
+        "진행 중 작업이 있고 검사가 실패하는 프로젝트에서 고정 복사본의 Stop hook을 리더 세션으로 부른다",
+        "마지막 답이 막힘이면 허락하고 검사 0번. DONE이거나 마지막 답이 없거나 리더 세션이 아니면 막는다"
+      ],
+      "verify": "node --test --test-name-pattern '^blocked-stop-hook:' scripts/test/auto-blocked-hold.test.mjs"
+    },
+    {
+      "id": "blocked-told",
+      "description": "리더는 처음 받는 글과 되돌려받는 모든 글에서, 막혔다고 하면 작업이 바로 끝나고 다시 하지 않으며 먼저 커밋해야 한다는 것을 듣는다",
+      "steps": [
+        "처음 글, 완료 기준·검사·머지 판정 때문에 되돌려보내는 글을 모은다",
+        "글마다 그 내용이 있다"
+      ],
+      "verify": "node --test --test-name-pattern '^blocked-told:' scripts/test/auto-blocked-hold.test.mjs"
+    }
+  ]
+}

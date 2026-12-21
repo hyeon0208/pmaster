@@ -51,7 +51,7 @@ Before implementing, read `docs/reference-code/<area>/<stack>/**/[CONTEXT]_guide
 | Do not reduce or skip tests compared with the default branch merge-base | `scripts/verify` test count comparison | `scripts/lib/verify/test-count.mjs` |
 | Framework versions in build files match the reference baseline (major.minor) | `scripts/verify` check `reference-versions` | `scripts/check-versions.mjs` |
 | Every `TASKS.md` item has a verify field | `scripts/verify` | `scripts/lib/verify/tasks.mjs` |
-| Do not stop before VERIFIED while a task is In Progress | Claude Code Stop hook (allows the stop while the plan waits for approval, and after blocking `maxIterations` times and records it in progress.md) | `.claude/settings.json`, `scripts/lib/stop-hook.mjs` |
+| Do not stop before VERIFIED while a task is In Progress | Claude Code Stop hook (allows the stop while the plan waits for approval, after blocking `maxIterations` times and records it in progress.md, and when the leader of autonomous work ends with BLOCKED: the runner holds that task and never merges it) | `.claude/settings.json`, `scripts/lib/stop-hook.mjs` |
 | Do not change the `verify` command of an approved acceptance item or delete the item (person's approval) | `scripts/verify` | `scripts/lib/verify/red.mjs` |
 | When the same failure repeats `maxSameFailure` times, stop and record the assumptions and attempts in progress.md | `scripts/verify` (STOP output, counted from the `.pmaster/evidence` results of earlier runs), Stop hook | `scripts/lib/verify/main.mjs`, `scripts/lib/verify/evidence.mjs` |
 | Do not delete test assertions or add empty checks | `scripts/audit-run` (run by land, judge and CI) | `scripts/lib/audit/` |

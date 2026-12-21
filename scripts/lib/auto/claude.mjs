@@ -46,6 +46,21 @@ function blockEntry(tool, input, reason, cwd) {
   return { tool, path: where, reason: tidy(reason).slice(0, 200) };
 }
 
+// How a leader's last answer ends: the reason when it says BLOCKED ("" without one), else null. The later of a BLOCKED
+// line and a line that is just DONE counts; both may carry markdown. Read by the runner and the Stop hook alike.
+export function blockedReason(text) {
+  let reason = null;
+  for (const line of String(text ?? "").split("\n")) {
+    if (/^[\s*_`]*DONE[\s*_`.]*$/.test(line)) {
+      reason = null;
+      continue;
+    }
+    const m = line.match(/^[\s>*_`-]*BLOCKED[*_`]*(?:\s*[:：]|\s+[-–—]\s|\s*$)(.*)$/);
+    if (m || reason === "") reason = (m ? m[1] : line).replace(/^[\s*_]+|[\s*_`]+$/g, "");
+  }
+  return reason?.split(os.homedir()).join("~") ?? null;
+}
+
 export function parseStream(text, { cwd = null } = {}) {
   const out = { sessionId: null, result: null, lastRate: null, denials: [], cost: 0, blocks: [], leaderBlocked: null };
   const uses = new Map();
@@ -74,7 +89,7 @@ export function parseStream(text, { cwd = null } = {}) {
       out.denials = l.permission_denials ?? [];
       out.cost = l.total_cost_usd ?? 0;
       for (const d of out.denials) if (!seen.has(d.tool_use_id)) out.blocks.push(blockEntry(d.tool_name, d.tool_input, "permission denied", cwd));
-      out.leaderBlocked = String(l.result ?? "").match(/^BLOCKED:\s*(.+)$/m)?.[1].trim().split(os.homedir()).join("~") ?? null;
+      out.leaderBlocked = blockedReason(l.result);
     }
   }
   out.limit = limitOf(out.lastRate, out.result);
