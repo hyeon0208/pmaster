@@ -9,3 +9,4 @@
 - 2026-12-22 decision: 사람이 테스트에서 나온 진짜 알림(영어·중국어 "could not start")을 받음 — 자율 작업 테스트가 실행기를 실제로 돌려서. `PMX_AUTO_HOME`(테스트용 상태 폴더)이 있으면 알리지 않게 함. T-049의 결함이라 여기서 함께 고침
 - 2026-12-22 다시 보기(같은 검토자): 7건 모두 고쳐짐, CLEAR. 고치면서 생긴 안내 글 오류 1건(In Progress로 돌아온 작업에 로컬 VERIFIED가 있으면 judge 에이전트를 안내)도 고치고 테스트를 더함
 - 2026-12-22 self-correct: nothing due
+- 2026-12-22 re-review: CLEAR (content:03fa5c999189)
