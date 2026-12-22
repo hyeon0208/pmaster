@@ -17,3 +17,4 @@ T-041: 출력이 없는 실패를 원인별로 구분하기.
 - 2026-12-22 verify: 2d8082f에서 `scripts/verify` → VERIFIED (4 checks, 177 acceptance items, red 4개 통과, tests 747 -> 751, 증거 .pmaster/evidence/no-output-failure/20261222-000749-052-a605), `scripts/audit-run . --base origin/main` → PASS. 처음 전체 테스트에서 실패 1건(verify-acceptance의 'items implemented one by one…'이 출력 없는 `test -f`로 3번 STOP을 확인) — 단언은 두고 명령이 이유를 출력하게 고침 (human interventions: 0, none)
 - 2026-12-22 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
 - 2026-12-22 self-correct: nothing due
+- 2026-12-22 decision: 증거 정리 수(max(5, maxSameFailure))는 그대로 — 두 배로 늘리면 main의 승인된 기준 records-cleanup/evidence-pruned가 깨짐. maxSameFailure 4 이상에서 두 배 상한은 저장된 횟수로만 닿는다는 한계를 ADR 0016·0004에 적음. AGENTS.md 규칙 표, CHANGELOG도 고침 (by 자율 작업)
