@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # design-sync
 
-Before you start, read `docs/experts/designer.md` and work from that viewpoint.
+Before you start, read `docs/experts/designer.md` and, if it is there, `product/experts/designer.md` (the same expert for this service), and work from that viewpoint.
 
 Owns `frontend/design/`. Read `design` in `workflow.config.json`:
 

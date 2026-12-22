@@ -1,0 +1,44 @@
+{
+  "feature": "fitted-guides",
+  "items": [
+    {
+      "id": "fit-skill",
+      "description": "pmx-fit 스킬이 있고 새 프로젝트와 연결한 프로젝트에 설치된다",
+      "steps": [
+        "SKILLS.md 표에 있고 설치한 두 프로젝트에 파일이 있음",
+        "스킬에 적혀 있음: 모르는 것만 묻기, 프로젝트에 있는 전문가만, 승인 뒤에만 쓰기, 사람이 없는 실행에서는 하지 않기, docsLanguage로 쓴 한두 문장, 비밀값·고객 정보·고치지 않은 약점은 쓰지 않기"
+      ],
+      "verify": "node --test --test-name-pattern '^fit-skill' scripts/test/fitted-guides.test.mjs"
+    },
+    {
+      "id": "fit-asked",
+      "description": "PRODUCT.md 승인 뒤에 맞춤 문장을 제안하게 되어 있다",
+      "steps": [
+        "새 프로젝트와 연결한 프로젝트의 TASKS.md(en, ko, zh)에서 T-001이 pmx-fit을 가리킴",
+        "pmx-plan의 0단계가 product/experts/가 없거나 정책 변경이 승인됐을 때 pmx-fit을 가리키고, 필요 없다고 한 기록이 있으면 묻지 않음",
+        "기획이 승인되기 전에도 product/experts/에는 쓸 수 있음(plan gate로 확인)"
+      ],
+      "verify": "node --test --test-name-pattern '^fit-asked' scripts/test/fitted-guides.test.mjs"
+    },
+    {
+      "id": "fit-read",
+      "description": "단계 스킬 7개와 폴더 AGENTS.md 6개가 공통 가이드와 같은 전문가의 맞춤 파일만, 있으면 읽게 한다",
+      "steps": [
+        "가리키는 맞춤 파일 목록이 공통 가이드 목록과 같음",
+        "스킬에서는 첫 작업 단계 앞에 있고, 있을 때만 읽으라고 적음",
+        "fe-feat의 맞춤 보안 파일은 공통 보안 가이드와 같은 조건",
+        "맞춤 파일이 있는 프로젝트를 업데이트하면 스킬은 새 내용이 되고 맞춤 파일은 그대로이며 고를 항목으로 나오지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^fit-read' scripts/test/fitted-guides.test.mjs"
+    },
+    {
+      "id": "fit-short",
+      "description": "check:docs가 잘못된 맞춤 파일을 막는다",
+      "steps": [
+        "폴더가 없거나, 올바른 파일(정확히 600자 포함)이나 README.md만 있으면 통과",
+        "모르는 전문가 이름, 빈 파일, 601자, docsLanguage와 다른 언어, 제목, 번호 순서, 표가 있으면 각각 파일 이름과 이유를 출력하며 실패"
+      ],
+      "verify": "node --test --test-name-pattern '^fit-short' scripts/test/fitted-guides.test.mjs"
+    }
+  ]
+}

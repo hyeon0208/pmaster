@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Owns `product/features/<slug>/`. Rules: `product/AGENTS.md`; policy: `product/PRODUCT.md`. Write in `docsLanguage` from `workflow.config.json` (field names in `acceptance.json`, the marker comments and the approval line stay English). Until the approval line in step 8 exists, the plan gate blocks writes outside `product/`, `TASKS.md` and `.pmaster/`.
 
-Before you start, read `docs/experts/planner.md` and work from that viewpoint.
+Before you start, read `docs/experts/planner.md` and, if it is there, `product/experts/planner.md` (the same expert for this service), and work from that viewpoint.
 
 Fixed order: ① interview (only when the goal is unclear) → ② intent and acceptance draft → ③ plan review (`pmx-review`) → ④ grilling → ⑤ restate → ⑥ intent check → ⑦ one-page approval. A small feature: ② → ③ → ⑥ → ⑦. `<skill>` means: Read `.claude/skills/<skill>/SKILL.md` and follow it.
 
@@ -20,7 +20,7 @@ Do not invent service terms and use them in questions. Describe a function in pl
 
 A small feature (pmx-run 0, `작은 기능: <reason>` said): skip steps 1, 3 and 4, with no `인터뷰 생략:` line; step 5 is the one round of questions, asking only what you cannot answer, with the plan review's questions for the person in it. Keep the intent short but keep its two marked sections (write "없음" when empty): the plan gate checks them.
 
-0. Read `product/PRODUCT.md` and the existing features. If the feature needs policy that is not there, propose the policy change first and stop until it is approved. Copy the policy the feature needs into the intent.
+0. Read `product/PRODUCT.md` and the existing features. If the feature needs policy that is not there, propose the policy change first and stop until it is approved. Copy the policy the feature needs into the intent. When `PRODUCT.md` is approved and there is no `product/experts/` folder, or a policy change was just approved here, run `pmx-fit` once (not when `product/experts/README.md` says `Not used`, and not in a run without a person).
 1. **Interview** (`pmx-interview`) when you cannot say who uses it, why, and what success is. Otherwise write one line the person can overturn: `인터뷰 생략: <reason>` (in `docsLanguage`).
 2. **Intent draft**: write `intent.md` with the template below and the whole `acceptance.json` draft before the plan review: every item with its `verify` command, by step 6's rules, so the reviewers check the criteria the person will approve. Pick a short slug (`[a-z0-9-]`).
 2a. **Plan review** (`pmx-review`, plan stage), also for a small feature: the reviewers see the draft separately. Fix in the plan what the plan answers; what needs the person's decision goes into the grilling questions (or, for a small feature, the one round of step 5). The person is not asked a separate review question.

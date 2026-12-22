@@ -4,7 +4,7 @@ Split the approved `product/PRODUCT.md` and `PLAN.md` into tasks. Pick skills fr
 
 ## Planned
 
-- [ ] T-001 [docs] Settle the product policy (draft made from the existing README and planning documents) -> verify: a person approves `product/PRODUCT.md` -> commit: feat: product policy
+- [ ] T-001 [docs] Settle the product policy (draft made from the existing README and planning documents) -> verify: a person approves `product/PRODUCT.md`, then the expert guides are fitted to the service with `pmx-fit` -> commit: feat: product policy
 - [ ] T-002 [docs] Settle the reference that points at the existing code -> verify: a person approves `docs/reference-code/`, `npm run check:docs` -> commit: feat: reference code
 - [ ] T-003 [docs] Pick what to fix from "Differences from pmaster" in `PLAN.md` -> verify: a person marks the picked items in `PLAN.md` -> commit: one commit per picked item
 
