@@ -52,7 +52,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const flake = process.env.FAKE_LOGS + "/flake";
 const mode = existsSync(flake) ? readFileSync(flake, "utf8") : "";
-test(${JSON.stringify(GOOD)}, () => assert.ok(true));
+test(${JSON.stringify(GOOD)}, () => assert.match(mode, /^(once|always)?$/));
 test(${JSON.stringify(BAD)}, () => {
   const again = existsSync(".pmaster/seen");
   writeFileSync(".pmaster/seen", "");
