@@ -1,0 +1,33 @@
+{
+  "feature": "protected-table",
+  "items": [
+    {
+      "id": "owners-in-table",
+      "description": "CODEOWNERS의 경로 줄은 보호 경로 표(PROTECTED_PATHS)의 owners 칸에서 나온다: git 내부·검사 기록(ask: false)이 아닌 행에는 모두 owners가 있고 그 owners가 그 행에 맞는 이 저장소의 파일을 덮으며, CODEOWNERS는 표의 owners를 표 순서대로 겹치지 않게 모은 것과 같다. 예외 하나: 연결한(adopted) 프로젝트에서는 /scripts/ 대신 /scripts/lib/와 PMASTER_SCRIPTS의 파일별 줄. guard가 막지 않는 행(guard: false)은 acceptance.json 하나뿐이고, .claude/ 안의 같은 이름 파일은 계속 보호한다. 경로 줄과 그 순서는 pmaster, backend나 frontend가 없는 프로젝트, 연결한 프로젝트에서 이 변경 전과 같다",
+      "steps": [
+        "표의 행마다 owners를 보고, 행에 맞는 추적 파일을 덮는지와 CODEOWNERS와 같은지 본다",
+        "acceptance.json이 표에 있고 isProtectedRel은 거짓, .claude/acceptance.json은 참이다",
+        "codeownersText를 네 경우(pmaster, backend 없음, frontend 없음, adopted)로 불러 머리말을 뺀 줄을 변경 전 줄을 그대로 적은 것과 비교한다"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^owners-in-table:\" scripts/test/protected-table.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - owners-in-table:[^#]*$\")\" -eq 3'"
+    },
+    {
+      "id": "no-bare-patterns",
+      "description": "표의 뜻(top, adopted, guard)이 빠진 정규식 목록을 내보내는 곳이 없다: guard.mjs에 PROTECTED가 없고, 어느 경로가 보호되는지는 protectedRow·isProtectedRel로만 답한다(연결한 프로젝트의 자기 scripts 파일은 보호하지 않고 pmaster 것은 보호)",
+      "steps": [
+        "guard.mjs와 protected-paths.mjs가 내보내는 것 가운데 정규식의 배열이 없다",
+        "adopted 설정과 아닌 설정에서 scripts/ 파일을 isProtectedRel로 묻는다"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^no-bare-patterns:\" scripts/test/protected-table.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - no-bare-patterns:[^#]*$\")\" -eq 1'"
+    },
+    {
+      "id": "closure-by-running",
+      "description": "검사 장치를 실제로 돌려 불러온 파일을 기록하고, 기록된 파일은 모두 허락 창에 ⚠ 줄이 있다: git에 없는 파일도 든 임시 복사본(자기 git 저장소, 원본 저장소와 이어지지 않음)에서 hook(.claude/settings.json)·git hook·scripts/verify·audit-run·land·check-*를 한 번씩 실행하고, 그 실행과 하위 프로세스에서 Node가 불러온 모듈과 env bash로 실행한 스크립트를 적는다. 소스 글에서는 보이지 않는 계산한 경로도 잡는다. 입구가 기록되지 않거나, 입구가 일찍 끝나 그 입구가 꼭 불러오는 모듈이 기록되지 않으면 실패한다. 소스 글을 따라가는 core-closure 판정은 그대로 남는다",
+      "steps": [
+        "임시 폴더: 스크립트가 계산한 경로의 모듈을 불러오고 셸 스크립트를 하위 프로세스로 실행함 → 기록에 둘 다 있음",
+        "이 저장소의 임시 복사본에서 모든 입구를 실행 → 입구와 그 입구가 꼭 불러오는 모듈이 기록되고, 기록된 파일마다 허락 창에 ⚠"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^closure-by-running:\" scripts/test/protected-table.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - closure-by-running:[^#]*$\")\" -eq 2'"
+    }
+  ]
+}
