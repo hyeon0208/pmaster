@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 import { changedFiles, git, namedBase, resolveBase } from "./git.mjs";
 import { gitConfig } from "../git-config.mjs";
 import { runCheck, selectChecks } from "./checks.mjs";
-import { loadAll } from "./acceptance.mjs";
+import { loadAll, runAcceptance, unknownAlone } from "./acceptance.mjs";
 import { checkRed, newItems, weakenedCriteria } from "./red.mjs";
 import { failureOf } from "./signature.mjs";
 import { logFile as mistakeLog, recordable, recordVerify, redPhase, taskKey } from "../mistakes.mjs";
@@ -63,15 +63,22 @@ const logFile = (name) => path.join(evidence, "logs", `${name}.log`);
 
 // What runs now, so a verify killed from outside (a hook's or a shell's time limit) still leaves where it was.
 const runningFile = path.join(evidence, "running.json");
-let running = null;
-const onStart = (name, command) => {
-  running = { name, command, startedAt: new Date().toISOString() };
-  writeAtomic(runningFile, `${JSON.stringify(running)}\n`);
+// Acceptance items may run side by side: the one that started first is named, the rest are listed in "others".
+const running = new Map();
+const saveRunning = () => {
+  const [first, ...rest] = running.values();
+  if (!first) rmSync(runningFile, { force: true });
+  else writeAtomic(runningFile, `${JSON.stringify(rest.length ? { ...first, others: rest.map((r) => r.name) } : first)}\n`);
+};
+const onStart = (name, command, { beside = false } = {}) => {
+  if (!beside) running.clear();
+  running.set(name, { name, command, startedAt: new Date().toISOString() });
+  saveRunning();
 };
 for (const [signal, n] of [["SIGHUP", 1], ["SIGINT", 2], ["SIGTERM", 15]]) {
   process.once(signal, () => {
     const procs = stopRunning();
-    const at = running ? ` while running ${running.name} (${Math.round((Date.now() - Date.parse(running.startedAt)) / 1000)}s)` : "";
+    const at = running.size ? ` while running ${[...running.values()].map((r) => `${r.name} (${Math.round((Date.now() - Date.parse(r.startedAt)) / 1000)}s)`).join(", ")}` : "";
     console.error([`verify: stopped by ${signal}${at}. Nothing was verified.`, ...procs.map((p) => `  still running: ${p}`), `Evidence: ${path.relative(process.cwd(), evidence) || "."}`].join("\n"));
     process.exit(128 + n);
   });
@@ -103,13 +110,20 @@ for (const check of selectChecks({ root, changed, all: args.all, mergeBase, head
   result.checks.push(await runCheck(check, root, logFile(check.name)));
 }
 
-// 5. every acceptance item, every run (the regression set)
-for (const s of sets) {
-  for (const item of s.items) {
+// 5. every acceptance item, every run (the regression set), side by side when the project says its items allow it
+running.clear();
+try {
+  result.acceptance = await runAcceptance({ sets, config: workflowConfig, run: async (s, item) => {
     const name = `acceptance-${s.feature}-${item.id}`;
-    onStart(name, item.verify);
-    result.acceptance.push({ feature: s.feature, id: item.id, command: item.verify, log: logFile(name), ...(await runWithRetry(item.verify, root, logFile(name), 600)) });
-  }
+    onStart(name, item.verify, { beside: true });
+    const r = await runWithRetry(item.verify, root, logFile(name), 600);
+    running.delete(name);
+    saveRunning();
+    return { feature: s.feature, id: item.id, command: item.verify, log: logFile(name), ...r };
+  } });
+} catch (e) {
+  stopRunning(); // one item could not be run at all (its log, for example): the ones beside it must not outlive verify
+  throw e;
 }
 
 // 6. red check for items new since the merge-base
@@ -217,6 +231,7 @@ if (mergeBase === head) lines.push("  note: merge-base is HEAD: only uncommitted
 const ran = result.checks.length + result.acceptance.length + result.red.length;
 if (result.testCount.revertOf) lines.push(`  exact revert of ${result.testCount.revertOf.slice(0, 12)}: fewer tests are allowed (a person merges reverts)`);
 lines.push(`  ran ${result.checks.length} checks, ${result.acceptance.length} acceptance items, ${result.red.length} red checks; tests ${result.testCount.base} -> ${result.testCount.current}`);
+for (const x of unknownAlone(workflowConfig, sets)) lines.push(`  note: verify.alone names "${x}" (workflow.config.json), but no acceptance item matches it.`);
 if (ran === 0) lines.push("  note: nothing changed since the merge-base and no acceptance items, so nothing ran.");
 for (const r of [...bad, ...unsure]) {
   lines.push(`  ${r.status.padEnd(12)} ${r.kind} ${r.name}${r.reason ? `: ${r.reason}` : ""}${r.log ? ` (log ${rel(r.log)})` : ""}`);

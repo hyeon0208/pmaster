@@ -91,16 +91,17 @@ export const signalAll = (leader, procs, signal) => {
 
 const describe = (p) => `${p.command} (pid ${p.pid}, running ${p.elapsed}, CPU ${p.cpu})`;
 
-// The command running now, for stopRunning.
-let current = null;
+// The commands running now (acceptance items may run side by side), for stopRunning.
+const current = new Set();
 
-// Kills the running command (verify itself was told to stop). Its processes are in their own group, so a Ctrl-C does
+// Kills every running command (verify itself was told to stop). Its processes are in their own group, so a Ctrl-C does
 // not reach them. Returns the processes that were still running.
 export function stopRunning() {
-  if (!current) return [];
-  const procs = groupOf(current) ?? [];
-  signalAll(current, procs, "SIGKILL");
-  return procs.map((p) => describe({ ...p, command: shortCommand(p.args) }));
+  return [...current].flatMap((leader) => {
+    const procs = groupOf(leader) ?? [];
+    signalAll(leader, procs, "SIGKILL");
+    return procs.map((p) => describe({ ...p, command: shortCommand(p.args) }));
+  });
 }
 
 // Runs a command in its own process group. Past timeoutSec, or when no process of it used any CPU or printed for
@@ -131,7 +132,7 @@ export function sh(cmd, cwd, timeoutSec = 600) {
       clearInterval(poll);
       child.stdout?.destroy();
       child.stderr?.destroy();
-      current = null;
+      current.delete(child.pid);
       resolve({ status: status ?? 1, output: `${Buffer.concat(out)}${Buffer.concat(err)}${note}`, timedOut });
     };
     const kill = (procs) => {
@@ -161,7 +162,7 @@ export function sh(cmd, cwd, timeoutSec = 600) {
       seen = now;
       if (idleSec >= idleLimit) timeOut(true, procs);
     }, pollSec * 1000);
-    current = child.pid ?? null;
+    if (child.pid) current.add(child.pid);
 
     for (const [stream, chunks] of [[child.stdout, out], [child.stderr, err]]) {
       stream.on("data", (d) => {

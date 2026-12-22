@@ -1,5 +1,6 @@
 // acceptance.json: criteria only (id, description, steps, verify). Results live in .pmaster/evidence, never here.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 
 export const FEATURES_DIR = "product/features";
@@ -66,4 +67,36 @@ export function loadAll(root) {
     const errors = error ? [`${rel}: invalid JSON (${error}).`] : validate(doc, feature, rel);
     return { feature, rel, items: errors.length ? [] : doc.items, errors };
   });
+}
+
+// How many acceptance items run side by side (workflow.config.json verify.parallel): 1 unless the project says its items
+// share nothing (a port, a database, a build folder). "auto" is one per CPU core, at most 6.
+export function parallelOf(config, cores = availableParallelism()) {
+  const n = config?.verify?.parallel;
+  if (n === "auto") return Math.min(6, Math.max(1, cores));
+  return Number.isInteger(n) && n >= 1 ? Math.min(16, n) : 1;
+}
+
+// verify.alone lists the items that must have the machine for themselves: "feature/id", or "feature/*" for all of one.
+export const runsAlone = (config, feature, id) =>
+  (Array.isArray(config?.verify?.alone) ? config.verify.alone : []).some((x) => x === `${feature}/${id}` || x === `${feature}/*`);
+
+// Entries of verify.alone that name no item any more (renamed, or a typo): their items would run beside others unnoticed.
+export const unknownAlone = (config, sets) =>
+  (Array.isArray(config?.verify?.alone) ? config.verify.alone : []).filter((x) => !sets.some((s) => s.items.some((i) => x === `${s.feature}/${i.id}` || x === `${s.feature}/*`)));
+
+// Runs every item with run(set, item): the ones that may share the machine first, then the others one at a time.
+// The results come back in the order of the files, however they ended.
+export async function runAcceptance({ sets, config, run }) {
+  const all = sets.flatMap((s) => s.items.map((item) => ({ s, item })));
+  const results = new Array(all.length);
+  const go = async (i) => (results[i] = await run(all[i].s, all[i].item));
+  const alone = [];
+  const beside = [];
+  all.forEach(({ s, item }, i) => (runsAlone(config, s.feature, item.id) ? alone : beside).push(i));
+  await Promise.all(Array.from({ length: parallelOf(config) }, async () => {
+    while (beside.length) await go(beside.shift());
+  }));
+  for (const i of alone) await go(i);
+  return results;
 }
