@@ -29,3 +29,4 @@ T-030: 보호 파일 목록을 표 하나에서 만들기(②③④).
 - 2026-12-23 self-correct: nothing due
 - 2026-12-23 re-review: CLEAR (content:a82251732d45)
 - 2026-12-23 re-review: CLEAR (content:57004a910ebc)
+- 2026-12-23 re-review: CLEAR (content:5c3ae5d2dffc)
