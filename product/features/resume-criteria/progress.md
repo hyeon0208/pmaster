@@ -13,3 +13,11 @@ T-053: 재개할 때 run.json에서 바뀐 승인 기준을 믿지 않기.
 - 2026-12-23 review: plan 1 reviewer, 11 findings (8 fixed in the plan, 1 known limit, 1 by decide, 1 next task)
 - 2026-12-23 approved: intent and acceptance (3 items) by 자율 작업
 - 2026-12-23 approved: acceptance (bug, 3 items) by 자율 작업
+- 2026-12-23 red: fe6290e `test: resume-criteria acceptance criteria`에서 세 항목 모두 동작을 보는 단언에서 실패(10개 가운데 7개: 바뀐 기준으로 T-1이 머지됨, HEAD를 올림, origin을 못 읽어도 시작함). 나머지 3개는 이어 가야 하는 정상 재개라 그때도 통과
+- 2026-12-23 fix: 견주는 함수 `changedCriteria`(`criteria.mjs`), origin에 묻기와 보류·멈춤(`main.mjs` `askOrigin`·`checkRecord`), 판정한 커밋만 올리기(`pushBranch`), 이유 글 세 언어. 사람이 PR 브랜치에 올린 커밋을 덮어쓰지 않는 테스트를 더함
+- 2026-12-23 verify: 이 기능의 테스트 11개, 실행기·guard·리뷰 관련 테스트 225개, `npm run check:docs`·`npm run check:config` 통과, `scripts/audit-run . --base refs/remotes/origin/main` PASS. `scripts/verify`와 전체 테스트는 PR의 CI가 돌림 (human interventions: 0, none)
+- 2026-12-23 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-23 self-correct: nothing due
+- 2026-12-23 확인 못 함: 실제 `/pmx-auto resume`에서 GitHub의 올린 커밋과 견주는 것(가짜 `gh`·`claude`와 로컬 bare 저장소로만 확인)
+- 2026-12-23 확인 못 함: origin이 1분 동안 답하지 않아 끊기는 것(저장소가 없어 바로 실패하는 경우만 확인)
+- 2026-12-23 확인 못 함: 중국어·영어 이유 글의 자연스러움(원어민 확인 없음)

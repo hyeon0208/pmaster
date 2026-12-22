@@ -300,6 +300,20 @@ test("resume-rewritten-branch: records that are as the runner left them go on", 
   }
 });
 
+test("resume-rewritten-branch: a commit a person pushed to the pull request is read but never overwritten", async () => {
+  const p = project(["T-1"]);
+  await interrupt(p, "T-1");
+  const other = path.join(tmp("arc-other-"), "clone");
+  gitIn(os.tmpdir())("clone", "-q", "-b", branchOf("T-1"), p.origin, other);
+  for (const [k, v] of [["user.email", "p@p"], ["user.name", "p"], ["commit.gpgsign", "false"]]) gitIn(other)("config", k, v);
+  const theirs = commitIn(other, { "person.txt": "theirs" });
+  gitIn(other)("push", "-q", "origin", "HEAD");
+  const x = await resume(p, () => {});
+  assert.equal(p.pushed("T-1"), theirs);
+  assert.match(x.task["T-1"].heldReason, /push failed/, why(x));
+  assert.equal(x.run.status, "done", "the criteria are the approved ones, so the run does not stop");
+});
+
 test("resume-rewritten-branch: only the commit whose criteria were judged is pushed", async () => {
   const p = project(["T-1"]);
   let judged;

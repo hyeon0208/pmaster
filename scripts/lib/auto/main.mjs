@@ -24,7 +24,7 @@ import { publish } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
 import { criteriaReasons, gateReasons, openCriticals, safetyFiles } from "./gate.mjs";
-import { acceptanceFacts, approvedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
+import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
 import { notice, notify } from "./notify.mjs";
 import { oneLine, statusText } from "./hook.mjs";
 import { finalSeats, rangeProblem, reviewCommit, roundPlan, storedReviews } from "./review.mjs";
@@ -265,9 +265,36 @@ export function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase = bas
   }
 }
 
-// Like every runner git command, without the worktree's hooks (CI scans for secrets again).
-export function pushBranch(wt, branch) {
-  return git(wt, "push", "-q", "--force-with-lease", "-u", "origin", `HEAD:refs/heads/${branch}`);
+const branchOf = (run, task) => `auto/${run.id}/${task.id}`;
+
+// Like every runner git command, without the worktree's hooks (CI scans for secrets again). head: the commit whose
+// criteria passed, not whatever HEAD is by now, so origin holds only commits that passed (changedCriteria counts on it).
+export function pushBranch(wt, branch, head = "HEAD") {
+  return git(wt, "push", "-q", "--force-with-lease", "origin", `${head}:refs/heads/${branch}`);
+}
+
+// The tasks a resumed run may still work on that have criteria to check, with main and their pushed branches as origin
+// names them. null: nothing to check, so origin is not asked. Throws when origin cannot be read: a person can resume again.
+const ORIGIN_MS = 60_000;
+function askOrigin(root, run) {
+  const ends = (t) => t.status === "merged" || (t.status === "held" && (t.retried || t.noRetry));
+  const begun = (t) => t.pr || t.acceptanceApproved || git(root, "rev-parse", "-q", "--verify", `refs/heads/${branchOf(run, t)}`).ok;
+  const tasks = run.tasks.filter((t) => !ends(t) && begun(t));
+  if (!tasks.length) return null;
+  const ask = (...args) => sh("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd: root, timeout: ORIGIN_MS });
+  const fail = (err) => { throw new Error(`origin could not be read, so the acceptance criteria in the run record were not checked (${err.split("\n")[0] || "no answer"}). Type /pmx-auto resume again`); };
+  const r = ask("ls-remote", "origin", "refs/heads/main", `refs/heads/auto/${run.id}/*`);
+  if (!r.ok) fail(r.err);
+  const heads = Object.fromEntries(r.out.split("\n").filter(Boolean).map((l) => l.split("\t").reverse()));
+  if (!heads["refs/heads/main"]) fail("no main branch");
+  // By commit, never by branch name: that would move the tracking ref, and --force-with-lease would then overwrite
+  // what a person pushed to the pull request.
+  const has = (sha) => git(root, "cat-file", "-e", `${sha}^{commit}`).ok;
+  for (const sha of Object.values(heads)) if (!has(sha)) {
+    const f = ask("fetch", "-q", "origin", sha);
+    if (!has(sha)) fail(f.err);
+  }
+  return { tasks, main: heads["refs/heads/main"], pushed: (t) => heads[`refs/heads/${branchOf(run, t)}`] ?? null };
 }
 
 const jsonAt = (cwd, ref, f) => { try { return JSON.parse(git(cwd, "show", `${ref}:${f}`).out); } catch { return null; } };
@@ -447,6 +474,7 @@ class Runner {
     const repo = gh(this.root, "repo", "view", "--json", "nameWithOwner");
     if (!repo.ok) throw new Error(`gh repo view failed: ${repo.err}`);
     run.repo = JSON.parse(repo.out).nameWithOwner;
+    const origin = this.mode === "resume" ? askOrigin(this.root, run) : null;
     this.save();
     this.registered = true;
     this.log({ event: this.mode === "run" ? "start" : "resume", tasks: run.tasks.length });
@@ -460,12 +488,13 @@ class Runner {
       }
       git(this.root, "fetch", "-q", "origin", "refs/heads/main");
       run.startMain ??= git(this.root, "rev-parse", ORIGIN_MAIN).out;
+      if (origin) this.checkRecord(origin);
       this.report();
       // Always read again (also on resume): main may have been fixed, or broken by someone else.
       this.watchMain(git(this.root, "rev-parse", ORIGIN_MAIN).out);
       await this.pass();
       // Tasks held because they could not be fixed get one more try in a new session (intent 2), except the ones marked
-      // noRetry: the leader said BLOCKED, or the time ran out.
+      // noRetry: the leader said BLOCKED, the time ran out, or its criteria in the record were not the approved ones.
       if (!this.stopped()) {
         for (const t of run.tasks.filter((x) => x.status === "held" && !x.retried && !x.noRetry)) {
           Object.assign(t, { status: "todo", retried: true, sessionId: null, round: 0, startedAt: null, activeMs: 0, previousReason: t.heldReason });
@@ -497,6 +526,31 @@ class Runner {
         }
       }
     }
+  }
+
+  // run.json was read again, and a leader may have changed it past the guard: before any task goes on, its approved
+  // criteria are checked against what the runner pushed (resume-criteria). A task that differs is held for good. When it
+  // differs from a pushed commit the record itself was changed (or a person pushed there), so the run stops too: its
+  // other values are not checked. A difference from local commits only may be a rewritten criteria commit.
+  checkRecord({ tasks, main, pushed }) {
+    const w = textOf(this.run.lang).runner;
+    const changed = [];
+    for (const task of tasks) {
+      const branch = branchOf(this.run, task);
+      const sha = pushed(task);
+      const gone = Boolean(task.pr) && !sha;
+      const differ = gone ? { pushed: [], local: [] } : changedCriteria(this.root, { main, branch: `refs/heads/${branch}`, pushed: sha, task });
+      const files = [...differ.pushed, ...differ.local];
+      this.log({ task: task.id, event: "criteria-record", main, pushed: sha, files });
+      if (!gone && !files.length) continue;
+      if (git(this.root, "rev-parse", "-q", "--verify", `refs/heads/${branch}`).ok) task.localBranch = branch;
+      this.hold(task, gone ? w.criteriaUnread : w.criteriaChanged(files.join(", ")), task.pr, { noRetry: true });
+      if (differ.pushed.length) changed.push(`${task.id}: ${differ.pushed.join(", ")}`);
+    }
+    if (!changed.length) return;
+    const reason = w.recordChanged(changed.join("; "));
+    setStop(this.dir, reason);
+    this.log({ event: "stop", reason });
   }
 
   // One pass over the task list in order; tasks added during the run (add-task) are picked up as they come.
@@ -757,7 +811,7 @@ class Runner {
 
   async task(task) {
     const run = this.run;
-    const branch = `auto/${run.id}/${task.id}`;
+    const branch = branchOf(run, task);
     const wt = this.workDir("wt", task.id);
     task.status = "working";
     task.startedAt ??= new Date().toISOString();
@@ -877,7 +931,7 @@ class Runner {
       task.step = "ci";
       this.log({ task: task.id, event: "step", step: task.step });
       this.save();
-      const push = pushBranch(wt, branch);
+      const push = pushBranch(wt, branch, head);
       if (!push.ok) return this.hold(task, `push failed: ${push.err}`, task.pr);
       const prProblem = this.pullRequest(task, wt, branch);
       if (prProblem) return this.hold(task, prProblem);
