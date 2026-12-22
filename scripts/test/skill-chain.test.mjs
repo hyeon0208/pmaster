@@ -3,12 +3,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { normalize } from "../lib/install/answers.mjs";
 import { adoptPlan, analyze } from "../lib/install/adopt.mjs";
 import { planFiles } from "../lib/install/install.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const fixture = JSON.parse(readFileSync(path.join(import.meta.dirname, "fixtures", "pmx-init", "default.answers.json"), "utf8"));
@@ -36,7 +36,7 @@ for (const [label, raw] of Object.entries(VARIANTS)) {
 }
 
 test("criterion 1 (adopt): the only skill the model can see is pmx-run", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "skill-chain-adopt-"));
+  const dir = tempDir("skill-chain-adopt-");
   const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
   spawnSync("git", ["init", "-q", "-b", "main"], { cwd: dir, env });
   writeFileSync(path.join(dir, "README.md"), "# shop\n");
@@ -72,7 +72,7 @@ test("design folder: frontend/design/ with design ai, for every frontend choice;
 });
 
 test("design folder: adopt finds design pages in frontend/design/", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "skill-chain-adopt-"));
+  const dir = tempDir("skill-chain-adopt-");
   const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
   spawnSync("git", ["init", "-q", "-b", "main"], { cwd: dir, env });
   mkdirSync(path.join(dir, "frontend/design/cart"), { recursive: true });
@@ -84,7 +84,7 @@ test("design folder: adopt finds design pages in frontend/design/", () => {
 
 test("design folder: a change only in frontend/design/ does not run the frontend check", async () => {
   const { selectChecks } = await import("../lib/verify/checks.mjs");
-  const dir = mkdtempSync(path.join(tmpdir(), "skill-chain-checks-"));
+  const dir = tempDir("skill-chain-checks-");
   mkdirSync(path.join(dir, "frontend"), { recursive: true });
   writeFileSync(path.join(dir, "frontend/package.json"), "{}");
   const names = (changed) => selectChecks({ root: dir, changed, all: false, mergeBase: "x", head: "x" }).map((c) => c.name);

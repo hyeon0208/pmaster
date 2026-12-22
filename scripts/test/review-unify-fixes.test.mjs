@@ -1,19 +1,19 @@
 // review-unify-fixes (T-019): correctness bugs left from the review-unify (T-006) review, issue #29.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { buildReport } from "../lib/auto/report.mjs";
 import { findingPerspective } from "../lib/auto/review.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const script = path.join(repo, "scripts", "review");
 const TASKS = "# Tasks\n\n## In Progress\n\n- [ ] T-001 note -> feature: demo -> verify: `x`\n\n## Completed\n";
 
 function project(config = {}, files = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), "review-fix-"));
+  const dir = tempDir("review-fix-");
   const g = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
   g("init", "-q", "-b", "main");
   const all = {
@@ -60,7 +60,7 @@ test("range-line-malformed: a reviewers line like '2 - 4' is an error, not 2", a
 });
 
 test("schema-min-max: check:config rejects review.reviewers {min:4,max:2}", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "review-fix-config-"));
+  const dir = tempDir("review-fix-config-");
   const file = path.join(dir, "workflow.config.json");
   writeFileSync(file, JSON.stringify({ review: { reviewers: { min: 4, max: 2 } } }));
   const r = spawnSync(process.execPath, [path.join(repo, "scripts", "check-config.mjs"), file], { encoding: "utf8" });

@@ -3,11 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { commit, tempProject, verify, write } from "./verify-helpers.mjs";
 import * as docsGuard from "../lib/docs-guard.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const scripts = path.join(repo, "scripts");
@@ -26,7 +26,7 @@ function guardRun(root, input) {
 }
 
 test("transcript-guarded: the agent cannot write, copy into or delete Claude Code's transcripts; memory stays open", () => {
-  const base = mkdtempSync(path.join(tmpdir(), "records-fix-guard-"));
+  const base = tempDir("records-fix-guard-");
   try {
     const root = path.join(base, "work");
     mkdirSync(root);
@@ -119,7 +119,7 @@ const ORDER = "---\ndescription: Read when changing how orders are reserved.\npa
 const DOC = "docs/topics/order.md";
 const CHUNK = docsGuard.CHUNK ?? 4 * 1024 * 1024;
 function docsProject() {
-  const root = mkdtempSync(path.join(tmpdir(), "records-fix-docs-"));
+  const root = tempDir("records-fix-docs-");
   write(root, "workflow.config.json", JSON.stringify({ docsLanguage: "ko" }));
   write(root, "backend/src/order/A.kt", "class A\n");
   write(root, "TASKS.md", "# Tasks\n\n## In Progress\n\n## Completed\n");

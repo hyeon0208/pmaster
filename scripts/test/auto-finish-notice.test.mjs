@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import * as hook from "../lib/auto/hook.mjs";
@@ -15,7 +15,7 @@ for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_")) delete 
 const scripts = path.join(import.meta.dirname, "..");
 const AUTO = path.join(scripts, "lib", "auto");
 const SKILL = path.join(scripts, "..", ".claude", "skills", "pmx-auto", "SKILL.md");
-const tmp = (p) => mkdtempSync(path.join(os.tmpdir(), p));
+const tmp = (p) => tempDir(p);
 process.env.PMX_AUTO_HOME = tmp("afn-home-");
 process.env.PMX_AUTO_WORK = tmp("afn-work-");
 const ATTENDED = { ...process.env, CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ATTENDED: "1" };

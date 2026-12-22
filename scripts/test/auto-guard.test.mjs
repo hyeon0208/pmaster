@@ -4,20 +4,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseStream } from "../lib/auto/claude.mjs";
 import { buildReport } from "../lib/auto/report.mjs";
 import { repoKey } from "../lib/auto/state.mjs";
 import { checkBash } from "../lib/guard.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 // Run as in CI even inside an autonomous session: checkBash here and the spawned guards read PMX_AUTO_RUN.
 for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_")) delete process.env[k];
 
 const GUARD = path.join(import.meta.dirname, "..", "lib", "guard.mjs");
 const MAIN = path.join(import.meta.dirname, "..", "lib", "auto", "main.mjs");
-const tmp = (p) => mkdtempSync(path.join(os.tmpdir(), p));
+const tmp = (p) => tempDir(p);
 
 function repo() {
   const dir = tmp("ag-repo-");

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseStream } from "../lib/auto/claude.mjs";
@@ -13,10 +13,11 @@ import { buildReport } from "../lib/auto/report.mjs";
 import { isStopped, setStop, writeJson } from "../lib/auto/state.mjs";
 import { TEXT } from "../lib/auto/text.mjs";
 import { commit as commitIn, fakeBin, tempProject } from "./verify-helpers.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_")) delete process.env[k];
 
-const tmp = (p) => realpathSync(mkdtempSync(path.join(os.tmpdir(), p)));
+const tmp = (p) => tempDir(p);
 const exe = (file, text) => {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, text);

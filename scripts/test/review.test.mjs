@@ -5,13 +5,13 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { ORDER, PERSPECTIVES, parseRange, reviewerCount, seats, sizeOf } from "../lib/review/lineup.mjs";
 import { pickStage } from "../lib/review/main.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const script = path.join(repo, "scripts", "review");
@@ -23,7 +23,7 @@ const TASKS = "# Tasks\n\n## In Progress\n\n- [ ] T-001 note -> feature: demo ->
 const ALL = ORDER.filter((p) => p !== "screen");
 
 function project(config, files = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), "review-"));
+  const dir = tempDir("review-");
   const g = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
   g("init", "-q", "-b", "main");
   const all = {
@@ -298,7 +298,7 @@ test("auto-range: the approved range reaches the run, the runner's count is the 
   // Start screen -> approval -> run.
   assert.equal(approvalOf({ promptId: "p", sessionId: "s", words: "T-1 검토 2-4", tasks: [{ title: "a" }], reviewers: "2-4" }).reviewers, "2-4");
   const dir = project({ docsLanguage: "ko", review: { reviewers: { min: 1, max: 3 } } });
-  const env = { ...process.env, PMX_AUTO_HOME: mkdtempSync(path.join(tmpdir(), "auto-home-")) };
+  const env = { ...process.env, PMX_AUTO_HOME: tempDir("auto-home-") };
   const p = paths(stateDir(dir, env));
   const prepare = (data) => {
     writeJson(p.pending, { promptId: "p", sessionId: "s", words: "x", at: new Date().toISOString() });

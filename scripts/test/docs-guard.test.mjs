@@ -5,9 +5,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { tempDir } from "./temp-dir.mjs";
 
 const scripts = path.join(import.meta.dirname, "..");
 const HOOK = path.join(scripts, "lib", "docs-guard.mjs");
@@ -24,7 +24,7 @@ function write(root, rel, text) {
 }
 
 function project({ docs = true, files = {} } = {}) {
-  const root = mkdtempSync(path.join(tmpdir(), "docs-guard-"));
+  const root = tempDir("docs-guard-");
   write(root, "workflow.config.json", JSON.stringify({ docsLanguage: "ko" }));
   write(root, "backend/src/order/A.kt", "class A\n");
   write(root, "frontend/src/a.ts", "export {}\n");
@@ -316,7 +316,7 @@ test("new projects: docs/topics, docs/adr, INDEX.md in docsLanguage, README link
     assert.match(t("README.md"), /\]\(docs\/INDEX\.md\)/);
     assert.match(t("PLAN.md"), /^\|---\|---\|---\|---\|$/m, lang);
     assert.doesNotMatch(t("PLAN.md"), /\{\{|<!-- if:/);
-    const out = mkdtempSync(path.join(tmpdir(), "docs-guard-init-"));
+    const out = tempDir("docs-guard-init-");
     writeFiles(out, files);
     const r = checkDocs(out);
     assert.equal(r.status, 0, `${lang}: ${r.stderr}`);
@@ -324,7 +324,7 @@ test("new projects: docs/topics, docs/adr, INDEX.md in docsLanguage, README link
 });
 
 function adoptTarget(files) {
-  const dir = path.join(mkdtempSync(path.join(tmpdir(), "docs-guard-adopt-")), "shop");
+  const dir = path.join(tempDir("docs-guard-adopt-"), "shop");
   for (const [f, t] of Object.entries({ "README.md": "# shop\n", "frontend/package.json": "{\"scripts\":{\"test\":\"vitest\"}}\n", ...files })) write(dir, f, t);
   spawnSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
   return dir;

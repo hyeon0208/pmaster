@@ -1,17 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { commit, fakeBin, sh, tempProject, verify, write } from "./verify-helpers.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 // gh stand-in: records its arguments; `pr view` finds nothing, `pr create` prints a URL.
-const ghLog = () => path.join(mkdtempSync(path.join(tmpdir(), "pmx-gh-")), "calls");
+const ghLog = () => path.join(tempDir("pmx-gh-"), "calls");
 const ghStub = (log) => `echo "$@" >> ${log}\ncase "$1 $2" in "pr view") exit 1;; "pr create") echo https://github.com/o/r/pull/7;; esac`;
 
 function project(cfg) {
   const dir = tempProject({ "workflow.config.json": JSON.stringify(cfg) });
-  const remote = mkdtempSync(path.join(tmpdir(), "pmx-remote-"));
+  const remote = tempDir("pmx-remote-");
   sh(remote, "git init -q --bare");
   sh(dir, `git remote add origin ${remote} && git push -q origin main 2>/dev/null; git update-ref refs/heads/main HEAD~0 2>/dev/null; true`);
   return { dir, remote };

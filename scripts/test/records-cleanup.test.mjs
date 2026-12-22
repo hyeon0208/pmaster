@@ -5,13 +5,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { commit, fakeBin, sh, tempProject, verify, write } from "./verify-helpers.mjs";
 import { checkBash, decide } from "../lib/guard.mjs";
 import { normalize } from "../lib/install/answers.mjs";
 import { planFiles } from "../lib/install/install.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const scripts = path.join(repo, "scripts");
@@ -135,7 +135,7 @@ test("same-failure-from-evidence: STOP comes from the evidence, without attempts
 
 test("same-failure-from-evidence: a copied, linked or renamed VERIFIED folder does not end the run of failures", () => {
   const dir = tempProject({ "workflow.config.json": JSON.stringify({ maxSameFailure: 3 }) });
-  const fake = mkdtempSync(path.join(tmpdir(), "pmx-fake-run-"));
+  const fake = tempDir("pmx-fake-run-");
   try {
     writeFileSync(path.join(fake, "result.json"), JSON.stringify({ verdict: "VERIFIED", signatures: [], acceptance: [] }));
     commit(dir, { "package.json": FAILING });
@@ -184,7 +184,7 @@ test("concurrent-verify: two verify runs at once keep separate evidence and lose
     for (const r of runs) assert.equal(resultOf(dir, r).verdict, "NOT VERIFIED");
     assert.match(verify(dir).stdout, /STOP same-failure limit: .* failed 3 times/);
     // The state-file helper: 8 processes adding 1 twenty times each lose nothing.
-    const file = path.join(mkdtempSync(path.join(tmpdir(), "pmx-state-")), "n.json");
+    const file = path.join(tempDir("pmx-state-"), "n.json");
     const mod = path.join(scripts, "lib", "state-file.mjs");
     const code = `import { updateJson } from ${JSON.stringify(mod)}; for (let i = 0; i < 20; i++) updateJson(${JSON.stringify(file)}, (o) => ({ n: (o?.n ?? 0) + 1 }));`;
     const codes = await Promise.all(Array.from({ length: 8 }, () => new Promise((resolve) => {
@@ -201,7 +201,7 @@ test("concurrent-verify: two verify runs at once keep separate evidence and lose
 const HOOK = path.join(scripts, "lib", "docs-guard.mjs");
 const ORDER = "---\ndescription: Read when changing how orders are reserved.\npaths:\n  - backend/src/order/**\n---\n# 주문\n\nBODY\n";
 function docsProject() {
-  const root = mkdtempSync(path.join(tmpdir(), "records-docs-"));
+  const root = tempDir("records-docs-");
   write(root, "workflow.config.json", JSON.stringify({ docsLanguage: "ko" }));
   write(root, "backend/src/order/A.kt", "class A\n");
   write(root, "TASKS.md", "# Tasks\n\n## In Progress\n\n## Completed\n");
@@ -358,7 +358,7 @@ test("old-state-ignored: a leftover attempts.json and docs-read folder change no
 });
 
 test("evidence-guarded: the guard protects verify's result.json files but not drive screenshots", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "records-guard-"));
+  const root = tempDir("records-guard-");
   spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m init"], { cwd: root });
   const run = ".pmaster/evidence/f/20261215-000000-000-abcd";
   const drive = ".pmaster/evidence/f/20261215-000100-drive";
@@ -374,7 +374,7 @@ test("evidence-guarded: the guard protects verify's result.json files but not dr
 });
 
 test("evidence-guarded: no new run folder can be copied, linked, moved or unpacked in; drive folders stay free", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "records-guard-"));
+  const root = tempDir("records-guard-");
   spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m init"], { cwd: root });
   const drive = ".pmaster/evidence/f/20261215-000100-drive";
   write(root, ".pmaster/evidence/f/20261215-000000-000-abcd/result.json", "{}\n");
@@ -391,7 +391,7 @@ test("evidence-guarded: no new run folder can be copied, linked, moved or unpack
 });
 
 test("evidence-guarded: a symlink does not open a protected place (through a drive folder, from elsewhere, or to .pmaster/state)", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "records-guard-"));
+  const root = tempDir("records-guard-");
   spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m init"], { cwd: root });
   const run = ".pmaster/evidence/f/20261215-000000-000-abcd";
   const drive = ".pmaster/evidence/f/20261215-000100-drive";

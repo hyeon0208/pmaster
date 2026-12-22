@@ -2,20 +2,20 @@
 // opened with the filled template instead of the same sentences every time.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { planFiles } from "../lib/install/install.mjs";
 import { bodyProblem, prTemplate } from "../lib/pr-body.mjs";
 import { adoptProject, ANSWERS, commitAll, digestOf, git, initProject, read, record, repo, sourceWith, update, write, wtOf } from "./pmx-update-helpers.mjs";
 import { fakeBin, sh, tempProject } from "./verify-helpers.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const PR = ".github/pull_request_template.md", BUG = ".github/ISSUE_TEMPLATE/bug.md", IDEA = ".github/ISSUE_TEMPLATE/feature.md", REL = ".github/release_template.md";
 const ALL = [PR, BUG, IDEA, REL];
 const SRC = "scripts/lib/install/github";
 const from = (lang, f) => read(repo, path.join(SRC, lang, f.slice(".github/".length)));
-const tmp = () => realpathSync(mkdtempSync(path.join(tmpdir(), "pmx-templates-")));
+const tmp = () => tempDir("pmx-templates-");
 const names = (dir, d) => (existsSync(path.join(dir, d)) ? readdirSync(path.join(dir, d)) : []);
 const has = (dir, f) => names(dir, path.dirname(f)).includes(path.basename(f)); // the exact case, also on macOS
 

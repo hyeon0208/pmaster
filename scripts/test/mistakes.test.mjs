@@ -3,10 +3,9 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { acceptance, commit, item, lastResult, sh, tempProject, verify, write } from "./verify-helpers.mjs";
 import { due, DEFAULTS, read, recordVerify } from "../lib/mistakes.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const fail = (msg) => JSON.stringify({ private: true, scripts: { "test:scripts": 'node -e "process.exit(0)"', "check:config": 'node -e "process.exit(0)"', "check:docs": `echo '${msg}' && exit 1` } });
 const tasks = (...lines) => `# Tasks\n\n## In Progress\n\n${lines.join("\n")}\n\n## Completed\n`;
@@ -181,7 +180,7 @@ test("STOP (same failure limit) marks the line, even in the red phase", () => {
 });
 
 test("one failing test seen by a check row and its acceptance row is one line", () => {
-  const file = path.join(mkdtempSync(path.join(tmpdir(), "pmx-ml-")), "mistakes.jsonl");
+  const file = path.join(tempDir("pmx-ml-"), "mistakes.jsonl");
   const symptom = "CountItemsTest > Then: 42를 돌려준다 FAILED";
   const failures = [
     { signature: "check backend-test: CountItemsTest > Then: N를 돌려준다 FAILED", symptom },
@@ -193,7 +192,7 @@ test("one failing test seen by a check row and its acceptance row is one line", 
 });
 
 test("node-echo-once: one failing node test seen by a check and its acceptance item is one line, whatever the durations", () => {
-  const file = path.join(mkdtempSync(path.join(tmpdir(), "pmx-ml-")), "mistakes.jsonl");
+  const file = path.join(tempDir("pmx-ml-"), "mistakes.jsonl");
   const row = (name, symptom) => ({ signature: `${name}: ${symptom.replace(/\d+/g, "N")}`, symptom });
   const failures = [
     row("check root-test-scripts", "✖ case 1 (731.808375ms)"),
@@ -207,7 +206,7 @@ test("node-echo-once: one failing node test seen by a check and its acceptance i
 
 test("a line recorded with the old duration form counts as the same mistake as a new one", () => {
   const cfg = { threshold: 2, userThreshold: 1 };
-  const file = path.join(mkdtempSync(path.join(tmpdir(), "pmx-ml-")), "mistakes.jsonl");
+  const file = path.join(tempDir("pmx-ml-"), "mistakes.jsonl");
   const record = (task, cls) => recordVerify({ file, task, root: ".", commit: "a", failures: [{ signature: cls, symptom: "✖ x" }], stopSigs: new Set(), files: [], at: "t1" });
   record(".#T-1", "acceptance demo/a: ✖ links (N.Nms)");
   assert.equal(record(".#T-1", "acceptance demo/a: ✖ links (Nms)")[0].created, false);
@@ -217,7 +216,7 @@ test("a line recorded with the old duration form counts as the same mistake as a
 });
 
 test("a repeat refreshes the commit and changed files", () => {
-  const file = path.join(mkdtempSync(path.join(tmpdir(), "pmx-ml-")), "mistakes.jsonl");
+  const file = path.join(tempDir("pmx-ml-"), "mistakes.jsonl");
   const failures = [{ signature: "check c: x", symptom: "x" }];
   recordVerify({ file, task: ".#T-1", root: ".", commit: "a", failures, stopSigs: new Set(), files: ["one"], at: "t1" });
   recordVerify({ file, task: ".#T-1", root: ".", commit: "b", failures, stopSigs: new Set(), files: ["one", "two"], at: "t2" });

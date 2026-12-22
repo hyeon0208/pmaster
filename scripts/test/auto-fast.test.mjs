@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { ciState, readCi, settled, watched } from "../lib/auto/ci.mjs";
@@ -12,10 +12,11 @@ import { gateReasons } from "../lib/auto/gate.mjs";
 import { leaderPrompt, reconcile, Runner } from "../lib/auto/main.mjs";
 import { isStopped, setStop } from "../lib/auto/state.mjs";
 import { commit as commitFiles, tempProject } from "./verify-helpers.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_") && k !== "PMX_AUTO_POLL_MS") delete process.env[k];
 
-const tmp = (p) => realpathSync(mkdtempSync(path.join(os.tmpdir(), p)));
+const tmp = (p) => tempDir(p);
 const exe = (file, text) => {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, text);

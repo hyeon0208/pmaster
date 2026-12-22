@@ -1,8 +1,7 @@
 // review-unify-rest (T-026): what the review-unify (T-006) review left after T-019, issue #29.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { gateReasons } from "../lib/auto/gate.mjs";
@@ -10,6 +9,7 @@ import { leaderPrompt, rangeProblem, roundFacts, runFromApproval } from "../lib/
 import { roundPlan } from "../lib/auto/review.mjs";
 import { paths, readJson, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { perspectiveText, seats } from "../lib/review/lineup.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const script = path.join(repo, "scripts", "review");
@@ -35,7 +35,7 @@ function commit(g, msg) {
 
 // A repository whose main (and origin/main) holds the files, on a feature branch.
 function project(config = {}, files = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), "review-rest-"));
+  const dir = tempDir("review-rest-");
   const g = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
   g("init", "-q", "-b", "main");
   const all = {
@@ -79,7 +79,7 @@ test("leader-plan-review: the leader runs the plan review with the approved rang
   assert.match(other, /reviewers: 3-5 \(by 자율 작업/);
 
   const { dir } = project();
-  const home = mkdtempSync(path.join(tmpdir(), "auto-home-"));
+  const home = tempDir("auto-home-");
   writeJson(paths(stateDir(dir, { PMX_AUTO_HOME: home })).run, { id: "20261217-000000", status: "running", reviewers: "2-4" });
   // In the run: the approved range wins over --reviewers and progress.md.
   put(dir, "product/features/demo/progress.md", "- 2026-12-17 reviewers: 1 (by 자율 작업)\n");
@@ -211,7 +211,7 @@ test("ops-perspective: logs and performance are reviewed at every reviewer count
 
 test("range-text: the start screen says fixed or picked by size and where the range came from; a bad range names its source", async () => {
   const { dir } = project({ docsLanguage: "ko", review: { reviewers: "2-4" } });
-  const e = env({ PMX_AUTO_HOME: mkdtempSync(path.join(tmpdir(), "auto-home-")) });
+  const e = env({ PMX_AUTO_HOME: tempDir("auto-home-") });
   const p = paths(stateDir(dir, e));
   const prepare = (data) => {
     writeJson(p.pending, { promptId: "p", sessionId: "s", words: "x", at: new Date().toISOString() });
