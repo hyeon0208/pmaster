@@ -51,12 +51,12 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
-- [ ] T-054 [scripts] T-046에서 남긴 것: 자율 작업 고정 검사(cc45347)에서 root-test-scripts가 flaky(실패 뒤 재실행 통과)였는데, 실행기(`scripts/lib/auto/main.mjs` frozenChecks)가 검사 worktree를 지우면서 증거 폴더(`.pmaster/evidence/_run/…/logs`)도 함께 지워 어느 테스트가 실패했는지 알 수 없음. 같은 커밋으로 전체 테스트 2번, 고정 verify --all 2번(한 번은 전체 테스트를 동시에 하나 더) 돌려 모두 통과(701개). 후보는 부하에 민감한 시간 단언(verify-hung-check, protected-approve). 실행기가 실패·flaky 검사의 로그를 실행 기록 폴더로 옮겨 둔 뒤 worktree를 지우고, 보고서·리더에게 실패한 테스트 이름을 넘김 -> feature: frozen-check-logs -> files: scripts/lib/auto/, scripts/lib/verify/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: the runner keeps the logs of failed frozen checks
 
 
 
 ## Completed
 
+- [x] T-054 [scripts] T-046에서 남긴 것: 자율 작업 고정 검사(cc45347)에서 root-test-scripts가 flaky(실패 뒤 재실행 통과)였는데, 실행기(`scripts/lib/auto/main.mjs` frozenChecks)가 검사 worktree를 지우면서 증거 폴더(`.pmaster/evidence/_run/…/logs`)도 함께 지워 어느 테스트가 실패했는지 알 수 없음. 같은 커밋으로 전체 테스트 2번, 고정 verify --all 2번(한 번은 전체 테스트를 동시에 하나 더) 돌려 모두 통과(701개). 후보는 부하에 민감한 시간 단언(verify-hung-check, protected-approve). 실행기가 실패·flaky 검사의 로그를 실행 기록 폴더로 옮겨 둔 뒤 worktree를 지우고, 보고서·리더에게 실패한 테스트 이름을 넘김 -> feature: frozen-check-logs -> files: scripts/lib/auto/, scripts/lib/verify/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: the runner keeps the logs of failed frozen checks
 - [x] T-056 [scripts] T-048에서 발견: `scripts/lib/prove-check.mjs`(와 같은 꼴의 다른 `.mjs` 진입점)는 `import.meta.url`과 `process.argv[1]`을 그대로 견줘, 링크가 든 절대 경로(macOS `/var` → `/private/var`)로 부르면 아무것도 하지 않고 종료 코드 0으로 끝남(`--help`도 출력 없음). 진입점 판정을 실제 경로로 견줄지 정하고 고침 -> feature: entry-through-link -> files: scripts/lib/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: entry points run when called through a symlinked path
 - [x] T-055 [scripts] T-048에서 남긴 것: `scripts/prove-check`가 경우마다 돌리는 `worktree-deps`(의존성 설치)에는 제한 시간이 없음. 멈추면 증명 전체가 끝나지 않음. 실행과 같은 방법(자기 묶음, 제한 시간에 묶음째 끊기)으로 제한을 둘지 정함 -> feature: prove-deps-limit -> files: scripts/lib/prove-check.mjs, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: prove-check limits the dependency install
 - [x] T-073 [scripts] 버그: gitleaks가 있는데도 실행 오류를 "gitleaks not found"로 알리고, 테스트의 가짜 gitleaks가 입력을 읽지 않아 CI가 가끔 판정 불가가 됨 -> files: scripts/lib/cross-review.mjs, scripts/test/ -> feature: gitleaks-error-reason -> verify: `scripts/verify` VERIFIED -> commit: fix: name the real gitleaks error

@@ -137,11 +137,12 @@ test("check-screen: the readiness check is in the docs language on every platfor
   }
 });
 
+const FAILED = { head: "abcdef1234567", verify: "INCONCLUSIVE", audit: "PASS", failed: [{ name: "check x", status: "flaky", tests: ["loses the race"], more: 2 }], dir: "/tmp/checks/a" };
 const fullRun = (lang) => ({
   id: "r1", lang, status: "done", startedAt: T0, endedAt: T1, startMain: "a1", issue: "https://example.com/4",
   tasks: [
-    { id: "T-1", title: "Login", why: "w", status: "merged", pr: 31, mergeCommit: "m31", summary: "s", files: Array.from({ length: 41 }, (_, i) => ({ file: `f${i}`, added: 1, removed: 0, from: 1, to: 2 })), decisions: [{ what: "lock", why: "safe" }], findings: [{ severity: "minor", title: "long text" }, { severity: "major", title: "SECRET-MAJOR", perspective: "security" }, { severity: "critical", title: "fixed one", closed: true }], checks: { verify: "VERIFIED", audit: "PASS" }, ci: { state: "success" }, round: 1, reviewers: 3 },
-    { id: "T-2", title: "Coupon", status: "held", pr: 34, heldReason: "over 4 hours of work", attempts: ["gate"], blocks: [{ tool: "Write", path: "x", reason: "guard" }], leaderBlocked: "no key", findings: [{ severity: "critical", title: "SECRET-CRITICAL", perspective: "security", closed: false }, { severity: "critical", title: "open one", file: "a.js", line: 3 }] },
+    { id: "T-1", title: "Login", why: "w", status: "merged", pr: 31, mergeCommit: "m31", summary: "s", failedChecks: [FAILED], files: Array.from({ length: 41 }, (_, i) => ({ file: `f${i}`, added: 1, removed: 0, from: 1, to: 2 })), decisions: [{ what: "lock", why: "safe" }], findings: [{ severity: "minor", title: "long text" }, { severity: "major", title: "SECRET-MAJOR", perspective: "security" }, { severity: "critical", title: "fixed one", closed: true }], checks: { verify: "VERIFIED", audit: "PASS" }, ci: { state: "success" }, round: 1, reviewers: 3 },
+    { id: "T-2", title: "Coupon", status: "held", pr: 34, heldReason: "over 4 hours of work", attempts: ["gate"], failedChecks: [FAILED], blocks: [{ tool: "Write", path: "x", reason: "guard" }], leaderBlocked: "no key", findings: [{ severity: "critical", title: "SECRET-CRITICAL", perspective: "security", closed: false }, { severity: "critical", title: "open one", file: "a.js", line: 3 }] },
     { id: "T-3", title: "Order", status: "merged", pr: 35, unverified: ["a fake payment"] },
     { id: "T-4", title: "Refund", status: "skipped" },
     { id: "T-5", title: "Later", status: "todo" },
@@ -151,7 +152,7 @@ const fullRun = (lang) => ({
 test("report-text: every part of the report and the short summary is in the run's language; security details stay private", () => {
   for (const lang of LANGS) {
     const t = textOf(lang).report;
-    const final = { verify: "NOT VERIFIED", ci: "failure", reviewers: 3, criticals: 1, failed: textOf(lang).runner.securityLocal, secret: ["SECRET-FINAL"] };
+    const final = { verify: "NOT VERIFIED", ci: "failure", reviewers: 3, criticals: 1, failed: textOf(lang).runner.securityLocal, secret: ["SECRET-FINAL"], failedCheck: FAILED };
     for (const f of [null, final, { ...final, verify: "VERIFIED", failed: null }]) {
       const pub = report.buildReport(fullRun(lang), { repo: "o/r", publicRepo: true, final: f });
       inLang(pub.title, lang, "title");

@@ -31,6 +31,7 @@ import { finalSeats, rangeProblem, reviewCommit, roundPlan, storedReviews } from
 import { configRange, parseRange, rangeText } from "../review/lineup.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
 import { BASE_CHECKS, changedPaths, ciChecksAlone, ciState, failedLogs, lightChange, readCi, watched } from "./ci.mjs";
+import { addCheck, checkNote, failedText, keepCheck } from "./check-logs.mjs";
 import { appendLine, isStopped, paths, readJson, readLines, repoKey, runAlive, setStop, stateDir, writeJson } from "./state.mjs";
 
 export const TASK_HOURS = 4;
@@ -202,6 +203,7 @@ export const leaderPrompt = (task, run, branch, { ci = false } = {}) => [
   "- In this worktree you may change protected paths (scripts/, .claude/, .github/) while this run is live, except workflow.config.json and .claude/settings*.json. If the guard still blocks something the task needs, stop with BLOCKED: <the path and why>; never copy the work to another folder to get around it.",
   `- Deploy, production database and payment keys are not available. Build what needs them as a test double that only turns on in development and tests and stops the app from starting in production, and write it in progress.md as \`- <date> ${textOf(run.lang).runner.notChecked} <what>\` (one line each, exactly this marker).`,
   "- Something needed for the goal but outside this task: if the goal cannot be met without it, run `scripts/pmx-auto add-task --title <title> --why <why>` (at most 3 in a run); otherwise write it in TASKS.md only.",
+  ...(task.failedChecks?.length ? [`The last frozen checks (the ones fixed at the start of the run) did not pass on ${task.failedChecks.at(-1).head.slice(0, 12)}.\n${checkNote(task.failedChecks.at(-1))}`] : []),
   finish(ci),
   "End your answer with two lines: `SUMMARY: <one plain sentence in the docsLanguage of workflow.config.json: what a user can do now>` and `DONE` (or `BLOCKED: <reason>`).",
 ].join("\n");
@@ -227,7 +229,8 @@ const criteriaPrompt = (head, reasons, { approved, files }, ci = false) => [
 ].join("\n\n");
 
 // Frozen checks on one commit, in a separate worktree whose check commands are the frozen ones (stage-1 T11).
-export function frozenChecks(root, frozen, sha, dir, baseRef, verifyBase = baseRef) {
+// keepIn: the folder that gets the logs of checks that did not pass, before the worktree goes; `kept` says what failed.
+export function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase = baseRef, keepIn } = {}) {
   rmSync(dir, { recursive: true, force: true });
   git(root, "worktree", "prune");
   const add = git(root, "worktree", "add", "--detach", dir, sha);
@@ -252,7 +255,11 @@ export function frozenChecks(root, frozen, sha, dir, baseRef, verifyBase = baseR
     const v = sh("bash", [path.join(frozen, "scripts", "verify"), "--all", "--base", verifyBase, "--root", dir], { cwd: dir, env });
     const a = sh("bash", [path.join(frozen, "scripts", "audit-run"), dir, "--base", baseRef], { cwd: dir, env });
     const verdict = (v.out + v.err).match(/^verify: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)/m)?.[1] ?? `exit ${v.code}`;
-    return { verify: verdict, audit: a.code === 0 ? "PASS" : `FAIL (exit ${a.code})`, report: `${v.out}\n${a.out}`.slice(-4000), revertOf, testsRemoved: /fewer tests than the merge-base/.test(v.out) };
+    const audit = a.code === 0 ? "PASS" : `FAIL (exit ${a.code})`;
+    const passed = verdict === "VERIFIED" && audit === "PASS";
+    const said = { verify: [v.err, v.out].filter(Boolean).join("\n"), audit: [a.err, a.out].filter(Boolean).join("\n") };
+    const kept = passed || !keepIn ? null : keepCheck({ dir, to: keepIn, head: sha, verify: verdict, audit, out: said });
+    return { verify: verdict, audit, report: `${said.verify}\n${said.audit}`.slice(-4000), kept, revertOf, testsRemoved: /fewer tests than the merge-base/.test(v.out) };
   } finally {
     git(root, "worktree", "remove", "--force", dir);
   }
@@ -619,7 +626,7 @@ class Runner {
     // verify against main itself: every check and acceptance item runs, but not the red check, which each pull request
     // already passed on its branch (a squash merge puts the criteria and the implementation in one commit, so red
     // cannot be judged across merges; live test 2026-12-14). audit-run still compares with the start of the run.
-    const checks = frozenChecks(this.root, run.frozenDir, head, this.workDir("judge"), run.startMain, head);
+    const checks = frozenChecks(this.root, run.frozenDir, head, this.workDir("judge"), run.startMain, { verifyBase: head, keepIn: this.checksDir() });
     const diff = git(this.root, "diff", `${run.startMain}...${head}`).out.slice(0, 400_000);
     const ctx = {
       runDir: path.join(this.runDir, "final"), runId: run.id, root: this.root, sha: head, round: again ? 2 : 1, settings: path.join(run.frozenDir, "settings.json"),
@@ -637,8 +644,8 @@ class Runner {
     const results = await reviewCommit(ctx, seats);
     for (const x of seats) git(this.root, "worktree", "remove", "--force", this.workDir("final", x.id));
     const { ok, criticals, problems, few, secret, fix } = finalOutcome({ verify: checks.verify, results, seats, lang: run.lang });
-    run.final = { head, verify: checks.verify, ci: run.mainCi, reviewers: ok.length, criticals: criticals.length, failed: null };
-    this.log({ event: "final-check", head, verify: checks.verify, reviewers: ok.length, criticals: criticals.length });
+    run.final = { head, verify: checks.verify, ci: run.mainCi, reviewers: ok.length, criticals: criticals.length, failed: null, failedCheck: checks.kept };
+    this.log({ event: "final-check", head, verify: checks.verify, reviewers: ok.length, criticals: criticals.length, ...this.keptLog(checks.kept) });
     if (few) {
       run.final.failed = few;
       return this.save();
@@ -650,6 +657,7 @@ class Runner {
       run.final.failed = problems.join("; ");
       return this.save();
     }
+    if (checks.kept) fix.failedChecks = [checks.kept]; // for its leader, and in the report after a second final check passed
     run.tasks.push(fix);
     this.save();
     await this.task(fix);
@@ -674,6 +682,14 @@ class Runner {
     }
     step(() => git(this.root, "worktree", "prune"));
     step(() => pruneRuns(path.join(this.dir, "runs"), this.run.id));
+  }
+
+  checksDir() {
+    return path.join(this.runDir, "checks");
+  }
+
+  keptLog(kept) {
+    return kept ? { failed: failedText(kept), logs: kept.dir, problem: kept.problem } : {};
   }
 
   // Worktrees live outside the protected state folder, or the guard would block every edit in them.
@@ -845,15 +861,16 @@ class Runner {
         task.step = "checks";
         this.log({ task: task.id, event: "step", step: task.step });
         this.save();
-        checks = frozenChecks(this.root, run.frozenDir, head, this.workDir("judge"), main);
+        checks = frozenChecks(this.root, run.frozenDir, head, this.workDir("judge"), main, { keepIn: this.checksDir() });
       }
       if (!ci && (checks.verify !== "VERIFIED" || checks.audit !== "PASS")) {
         const sig = `checks: ${checks.verify} / ${checks.audit}`;
         failures.set(sig, (failures.get(sig) ?? 0) + 1);
         task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
-        this.log({ task: task.id, event: "checks", head, verify: checks.verify, audit: checks.audit });
+        if (checks.kept) task.failedChecks = addCheck(task.failedChecks, checks.kept, this.checksDir());
+        this.log({ task: task.id, event: "checks", head, verify: checks.verify, audit: checks.audit, ...this.keptLog(checks.kept) });
         if (failures.get(sig) >= 3) return this.hold(task, sig, task.pr);
-        prompt = `The frozen checks (the ones fixed at the start of the run) failed on ${head.slice(0, 12)}:\n${checks.report}\nFix it and commit. Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
+        prompt = `The frozen checks (the ones fixed at the start of the run) failed on ${head.slice(0, 12)}:\n${checks.report}\n${checks.kept ? `${checkNote(checks.kept)}\n` : ""}Fix it and commit. Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
         continue;
       }
       // Push and open or update the pull request; CI runs on the head.

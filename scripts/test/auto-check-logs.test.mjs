@@ -220,6 +220,14 @@ test("failed-tests-named: two attempts that fail in different tests name both, a
   for (const n of names) assert.ok(line?.includes(n), `${n}\n${r.stdout}`);
 });
 
+test("failed-tests-named: a very long line does not hold verify up", async () => {
+  const { failedTests } = await import("../lib/verify/signature.mjs");
+  const long = ["a > ".repeat(50_000), `FAIL a${" ".repeat(100_000)}b`];
+  const start = performance.now();
+  assert.deepEqual(failedTests([...long, "✖ inner (2.7ms)"].join("\n")), ["inner"]);
+  assert.ok(performance.now() - start < 2000, `${Math.round(performance.now() - start)} ms`);
+});
+
 const inCode = (text) => [...text.matchAll(/`([^`]*)`/g)].map((m) => m[1]);
 const problemsOf = (body) => body.slice(body.indexOf("## Problems"), body.indexOf("## Task details"));
 const detailsOf = (body, id) => body.slice(body.indexOf("## Task details")).split("<details>").find((d) => d.includes(id)) ?? "";
@@ -245,7 +253,7 @@ test("failed-checks-told: the report names them for a held task, but not in publ
   assert.equal(body.includes(HOME), false, "no path of this computer's home");
   const tasks = [{ ...x.run.tasks[0], toldSecurity: true }];
   assert.equal(reportOf(x, { tasks }).body.includes("race:"), false);
-  assert.match(problemsOf(reportOf(x, { tasks }).body), /see the report on your computer/);
+  assert.match(problemsOf(reportOf(x, { tasks }).body), /in the report on your computer/);
   assert.ok(reportOf(x, { tasks, publicRepo: false }).body.includes(BAD));
 });
 
@@ -304,4 +312,19 @@ test("final-check-told: a final check that stays failed names them among the pro
     assert.ok(inCode(problem).includes(BAD), x.body);
     folderIn(problem, x.checks);
   }
+});
+
+test("frozen-logs-kept: only the last 6 checks of a task keep their logs, and only folders of this run are removed", async () => {
+  const { addCheck } = await import("../lib/auto/check-logs.mjs");
+  const to = tempDir("acl-many-");
+  const other = path.join(tempDir("acl-other-"), "theirs");
+  mkdirSync(other);
+  let list = [{ dir: other }, { dir: null }];
+  for (let i = 0; i < 7; i++) {
+    mkdirSync(path.join(to, `c${i}`));
+    list = addCheck(list, { dir: path.join(to, `c${i}`) }, to);
+  }
+  assert.deepEqual(list.map((c) => path.basename(c.dir)), ["c1", "c2", "c3", "c4", "c5", "c6"]);
+  assert.deepEqual(readdirSync(to).sort(), ["c1", "c2", "c3", "c4", "c5", "c6"]);
+  assert.ok(existsSync(other), "a folder elsewhere that the record names is not touched");
 });

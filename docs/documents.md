@@ -86,6 +86,7 @@ Everything under `.pmaster/` is made by the scripts and hooks, is not in Git (gi
 | What | Where | Who writes it | When it is read | In Git | When it is deleted |
 |---|---|---|---|---|---|
 | Run state and approval | `~/.pmaster/auto/<repo>/` | `scripts/pmx-auto` and its hooks | by the runner | no | by the runner |
+| Logs of frozen checks that did not pass | `~/.pmaster/auto/<repo>/runs/<run>/checks/` | the runner | by the leader that fixes them, and by a person (the report names the folder) | no | with the run (the 10 newest stay); the last 6 of a task |
 | Run worktrees and frozen tools | `~/.pmaster/auto-work/<repo>/<run>/` | the runner | by the leader and reviewers | no | after the run |
 | Morning report | `.pmaster/auto/<date>/report.md` | the runner | by a person after the run | no | by hand |
 | Topic doc (pmaster only) | `docs/topics/autonomous-work.md` | AI, kept up to date | before changing autonomous work | yes | never |
