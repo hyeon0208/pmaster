@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isToolError, sh } from "../lib/verify/run.mjs";
 import { tempDir } from "./temp-dir.mjs";
@@ -102,4 +102,29 @@ test("tests-clean-up: a test process removes the folders tempDir gave it when it
   assert.equal(r.status, 1);
   assert.equal(r.stdout.trim().split("\n").length, 2, "control: two folders were made");
   assert.deepEqual(readdirSync(base), ["other"]);
+});
+
+test("own-run-leaves-nothing: a test file run on its own leaves nothing, nor does what its code makes in the temp folder", () => {
+  const { base, env } = inTemp();
+  delete env.NODE_TEST_CONTEXT; // else the inner node --test runs nothing
+  const file = path.join(import.meta.dirname, "check-versions.test.mjs");
+  const r = spawnSync(process.execPath, ["--test", file], { encoding: "utf8", env });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /^ℹ pass 0$/m, "control: it ran tests");
+  const code = `import { mkdtempSync } from "node:fs";
+    import { tmpdir } from "node:os";
+    import { tempDir } from ${JSON.stringify(path.join(import.meta.dirname, "temp-dir.mjs"))};
+    tempDir("a-");
+    console.log(mkdtempSync(tmpdir() + "/code-under-test-"));`;
+  const c = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", env });
+  assert.match(c.stdout, /code-under-test-/, c.stderr);
+  assert.deepEqual(readdirSync(base), ["other"]);
+});
+
+test("direct-temp-refused: every test makes its temp folders with tempDir", () => {
+  const direct = /\bmkdtemp(Sync)?\(\s*(path\.)?join\(\s*(os\.)?tmpdir\(\)/;
+  assert.match('mkdtempSync(path.join(os.tmpdir(), "x-"))', direct, "control");
+  const bad = readdirSync(import.meta.dirname).filter((f) => f.endsWith(".mjs") && !["temp-dir.mjs", path.basename(import.meta.filename)].includes(f))
+    .filter((f) => direct.test(readFileSync(path.join(import.meta.dirname, f), "utf8")));
+  assert.deepEqual(bad, [], "use tempDir(prefix) of scripts/test/temp-dir.mjs instead of mkdtemp in the system temp folder");
 });
