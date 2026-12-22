@@ -288,7 +288,9 @@ test("the report names the test file that ran, from the project root, and hides 
     assert.equal(sign(await run(dir, "node --test hook.test.mjs", path.join(dir, "backend"))).signature, "check x: ✖ backend/hook.test.mjs > <file hook>");
     const secret = await run(dir, "node --test secret.test.mjs >/dev/null 2>&1", path.join(dir, "backend"));
     const f = sign(secret);
-    assert.match(f.symptom, /postgres:\/\/app:\*\*\*@db/);
+    // Hidden output: the signature keeps the file only; the report in the evidence keeps the cause with the secret hidden.
+    assert.equal(f.signature, "check x: ✖ backend/secret.test.mjs");
+    assert.match(readFileSync(secret.testReport, "utf8"), /postgres:\/\/app:\*\*\*@db/);
     assert.doesNotMatch(readFileSync(secret.testReport, "utf8") + f.symptom + f.signature, /hunter2/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -302,7 +304,8 @@ test("verify names the failing test and says how to make the command print when 
     commit(dir, { "x.test.mjs": failing("breaks here") });
     const r = verify(dir, "", { NODE_TEST_CONTEXT: undefined });
     assert.equal(r.status, 1, r.stdout + r.stderr);
-    assert.match(r.stdout, /node test report: ✖ x\.test\.mjs > breaks here: Error: it broke \(.*root-test-scripts\.tests\.jsonl\)/);
+    // The command hid its output, so the error text is left out (bugs-1-r3-2); the name and the report are given.
+    assert.match(r.stdout, /node test report: ✖ x\.test\.mjs > breaks here \(.*root-test-scripts\.tests\.jsonl\)/);
     assert.match(r.stdout, /the command itself printed no failure: make it print what failed/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -323,6 +326,102 @@ test("a failing test whose name holds a number that changes every run still stop
     }
     for (const out of outs.slice(0, 5)) assert.doesNotMatch(out, /STOP same-failure/);
     assert.match(outs[5], /STOP same-failure limit: "check root-test-scripts: ✖ x\.test\.mjs > sorts any list \(seed N\)" failed 6 times in a row \(maxSameFailure 3, twice that for test names that differ only in numbers\)/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// bugs-1-r3-1: real verify runs without NODE_TEST_CONTEXT (the report path, not the text path).
+const mistakeRows = (dir) => {
+  const f = path.join(dir, ".pmaster", "mistakes.jsonl");
+  return existsSync(f) ? readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+};
+const tasksMd = (line) => `# Tasks\n\n## In Progress\n\n${line}\n\n## Completed\n`;
+
+test("a test name with a temp path or a short hash that changes every run stops at twice the limit and is one mistake", () => {
+  const names = {
+    path: (i) => `reads ${tmpdir()}/demo-${i}abc/a.txt`,
+    hash: (i) => `commit ${(0x8383a8ea + i * 7919).toString(16)} is found`,
+  };
+  for (const [kind, name] of Object.entries(names)) {
+    const dir = tempProject({ "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": "node --test x.test.mjs" } }), "x.test.mjs": passing, "TASKS.md": tasksMd("- [ ] T-1 [x] work -> verify: scripts/verify") });
+    try {
+      const outs = [];
+      for (let i = 1; i <= 6; i++) {
+        commit(dir, { "x.test.mjs": `${header}${T}(${JSON.stringify(name(i))}, () => { throw new Error("not found"); });\n` });
+        const r = verify(dir, "", { NODE_TEST_CONTEXT: undefined });
+        assert.equal(r.status, 1, r.stdout + r.stderr);
+        outs.push(r.stdout);
+      }
+      for (const out of outs.slice(0, 5)) assert.doesNotMatch(out, /STOP same-failure/, kind);
+      assert.match(outs[5], /STOP same-failure limit: .* failed 6 times in a row \(maxSameFailure 3, twice that for test names that differ only in numbers\)/, kind);
+      const rows = mistakeRows(dir);
+      assert.equal(rows.length, 1, `${kind}: ${JSON.stringify(rows.map((r) => r.class))}`);
+      assert.equal(rows[0].stop, true, kind);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("one failing test seen by its check and its acceptance item is one mistake when its error text changes", () => {
+  const source = `${header}${T}("connects", () => { throw new Error("connect ECONNREFUSED 127.0.0.1:" + (40000 + Math.floor(Math.random() * 9999))); });\n`;
+  const ok = 'node -e "process.exit(0)"';
+  const crit = JSON.stringify({ feature: "f", items: [{ id: "connects", description: "connects works", steps: ["run"], verify: "node --test x.test.mjs" }, { id: "one", description: "one works", steps: ["run"], verify: ok }, { id: "two", description: "two works", steps: ["run"], verify: ok }] });
+  const dir = tempProject({
+    "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": "node --test x.test.mjs" } }),
+    "x.test.mjs": passing,
+    "product/features/f/acceptance.json": crit,
+    "TASKS.md": tasksMd("- [ ] T-1 [x] work -> verify: scripts/verify -> feature: f"),
+  });
+  try {
+    commit(dir, { "x.test.mjs": source });
+    const r = verify(dir, "", { NODE_TEST_CONTEXT: undefined });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.deepEqual(mistakeRows(dir).map((m) => m.class), ["check root-test-scripts: ✖ x.test.mjs > connects"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// bugs-1-r3-3
+test("the report names a failure only when the deciding output agrees or says nothing", async () => {
+  const dir = project({ "must-fail.test.mjs": failing("bad") });
+  try {
+    const r = await run(dir, '! node --test must-fail.test.mjs >/dev/null && { echo "Error: schema check failed"; exit 1; }');
+    assert.equal(r.status, "fail");
+    assert.equal(sign(r).signature, "check x: Error: schema check failed");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  // A naming run that came back empty (the test passed there) is signed from the output; both forms share the test's
+  // name key, so the count carries on.
+  const fromReport = failureOf({ kind: "check", name: "x", output: "✖ shared state (1.2ms)", testFailures: [{ kind: "test", file: "x.test.mjs", path: ["shared state"], error: "Error: x" }] });
+  const fromText = failureOf({ kind: "check", name: "x", output: "✖ shared state (3.4ms)\n  Error: x" });
+  assert.equal(fromReport.signature, "check x: ✖ x.test.mjs > shared state");
+  assert.equal(fromText.signature, "check x: ✖ shared state (Nms)");
+  assert.equal(fromReport.byName, "check x: ✖ shared state");
+  assert.equal(fromText.byName, fromReport.byName);
+});
+
+// bugs-1-r3-4
+test("cancelled tests and failing todo tests are not the cause, and a failing test wins over a failing file", async () => {
+  const dir = project({
+    "hooked.test.mjs": `import { ${T}, describe, before } from "node:${T}";\ndescribe("hooked", () => {\n  before(() => { throw new Error("setup broke"); });\n  ${T}("one", () => {});\n  ${T}("two", () => {});\n});\n`,
+    "todo.test.mjs": `${header}${T}("not yet", { ["to" + "do"]: true }, () => { throw new Error("todo fails"); });\n${T}("real", () => { throw new Error("real fails"); });\n`,
+    "a-broken.test.mjs": 'import { nope } from "node:fs";\n',
+    "b.test.mjs": failing("b fails"),
+  });
+  const names = (r) => r.testFailures.map((f) => `${f.file} > ${f.path.join(" > ")}`);
+  try {
+    const hooked = await run(dir, "node --test hooked.test.mjs");
+    assert.deepEqual(names(hooked), ["hooked.test.mjs > hooked"]);
+    assert.equal(sign(hooked).signature, "check x: ✖ hooked.test.mjs > hooked");
+    const todo = await run(dir, "node --test todo.test.mjs");
+    assert.deepEqual(names(todo), ["todo.test.mjs > real"]);
+    const both = await run(dir, "node --test a-broken.test.mjs b.test.mjs");
+    assert.equal(both.testFailures.length, 2);
+    assert.equal(sign(both).signature, "check x: ✖ b.test.mjs > b fails");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

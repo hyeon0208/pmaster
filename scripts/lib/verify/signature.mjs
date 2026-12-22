@@ -42,40 +42,66 @@ export function signature(name, output = "") {
 // line into progress.md (the same-failure line), so they become one space.
 const oneLine = (text) => String(text ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").trim();
 
-// structured-test-report: the failure node's own report names (node-test.mjs readTestReport), or null. A failing test wins over
-// a failing file; then the first by file path and, in one file, by report order, so parallel files sign the same way
-// every run. The test's name is exact (no number is removed): "case 1" and "case 2" are different tests.
-function reportFailure(failures) {
+// A test name with a value that changes every run (a seed, a port, a temp path, a short hash) never repeats exactly:
+// such names are also compared with numbers, paths and hashes removed, as the text path does with its line.
+const looseName = (name) => name
+  .replace(/\b[0-9a-f]{7,40}\b/gi, "#")
+  .replace(/(?:[\w.@-]+\/)+[\w.@-]+/g, "<path>")
+  .replace(/\d+/g, "N");
+
+// structured-test-report: the failure node's own report names (node-test.mjs readTestReport), or null. A failing test wins
+// over a failing file; then the first by file path and, in one file, by report order, so parallel files sign the same
+// way every run. The report comes from a later run than the one that failed (run.mjs nameFailure), so a failure is used
+// only when the deciding output names it too (its test or file name appears there), or when that output has nothing to
+// read (hidden: then its error text is left out, as the command hid it). The test's name is exact in the signature:
+// "case 1" and "case 2" are different tests.
+function reportFailure(failures, output) {
   if (!Array.isArray(failures) || !failures.length) return null;
   const order = failures.map((f, i) => ({ ...f, i })).sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.i - b.i));
-  const t = order.find((f) => f.kind === "test" && Array.isArray(f.path));
-  if (t) {
-    const line = `✖ ${oneLine(t.file)} > ${t.path.map(oneLine).join(" > ")}`.slice(0, 300);
-    return { line, symptom: t.error ? `${line}: ${oneLine(t.error)}` : line };
-  }
-  const f = order.find((x) => x.kind === "file");
+  const candidates = [...order.filter((f) => f.kind === "test" && Array.isArray(f.path)), ...order.filter((f) => f.kind === "file")];
+  const hidden = !errorLine(output);
+  const shown = oneLine(stripVTControlCharacters(output));
+  // A hook at the top of a file is reported under the file (node-test-report.mjs "<file hook>").
+  const nameOf = (f) => (f.kind === "test" && f.path.at(-1) !== "<file hook>" ? oneLine(f.path.at(-1)) : path.basename(oneLine(f.file)));
+  const f = hidden ? candidates[0] : candidates.find((c) => nameOf(c) && shown.includes(nameOf(c)));
   if (!f) return null;
-  const cause = oneLine(f.cause ?? "");
   const file = oneLine(f.file);
-  return { line: `✖ ${file}${cause ? `: ${normalize(sameTime(cause))}` : ""}`, symptom: `✖ ${file}${cause ? `: ${cause}` : ""}` };
+  if (f.kind === "test") {
+    const names = f.path.map(oneLine);
+    const line = `✖ ${file} > ${names.join(" > ")}`.slice(0, 300);
+    return { line, echo: line, loose: `✖ ${file} > ${names.map(looseName).join(" > ")}`.slice(0, 300), byName: `✖ ${looseName(names.at(-1))}`,
+      symptom: f.error && !hidden ? `${line}: ${oneLine(f.error)}` : line };
+  }
+  const cause = hidden ? "" : oneLine(f.cause ?? "");
+  const line = `✖ ${file}${cause ? `: ${normalize(sameTime(cause))}` : ""}`;
+  return { line, echo: line, loose: line, symptom: `✖ ${file}${cause ? `: ${cause}` : ""}` };
 }
 
-// One failing row of verify as { signature, symptom, silent }. node's test report comes first (structured-test-report),
-// then the output is read, then verify's own reason
-// ("failed, and the rerun timed out …"). When neither has a line to read (no output, or only skipped lines such as npm's
-// "> script" echo), the cause cannot be told: such a failure is "silent" and its signature is the name plus
-// "no output", without the exit code (grep -q exits 1 whatever failed, and a changed exit code must not restart the count).
+// node's line for a failing test in its spec output: "✖ name (1.2ms)".
+const NODE_TEST_LINE = /^✖ (.+) \([\d.]+ms\)$/;
+
+// One failing row of verify as { signature, symptom, silent, loose?, byName?, echo? }. node's test report comes first
+// (structured-test-report), then the output is read, then verify's own reason ("failed, and the rerun timed out …").
+// When neither has a line to read (no output, or only skipped lines such as npm's "> script" echo), the cause cannot be
+// told: such a failure is "silent" and its signature is the name plus "no output", without the exit code (grep -q exits 1
+// whatever failed, and a changed exit code must not restart the count).
+// loose: the signature with values that change every run removed (main.mjs counts it to twice the limit; the mistake log
+// uses it as the class). byName: the failing node test's name alone, the same whether the report or the output named it,
+// so a run whose report came back empty (a flaky test passed in the naming run) still carries on the count.
+// echo: what a check row and the acceptance row running the same test have in common (mistakes.mjs dropEchoes).
 export function failureOf(row) {
   const name = `${row.kind} ${row.name}`;
   if (row.timedOut) return { signature: signature(name, "timed out"), symptom: "timed out", silent: false };
-  const reported = reportFailure(row.testFailures);
+  const reported = reportFailure(row.testFailures, row.output ?? "");
   if (reported) {
-    // A name with a number that changes every run (a seed, a port) would never repeat: such failures are also counted
-    // by the name without numbers ("loose"), at twice the limit (main.mjs).
-    const loose = /\d/.test(reported.line) ? `${name}: ${reported.line.replace(/\d+/g, "N")}` : undefined;
-    return { signature: `${name}: ${reported.line}`, symptom: reported.symptom, silent: false, ...(loose && { loose }) };
+    const signature = `${name}: ${reported.line}`;
+    const loose = `${name}: ${reported.loose}`;
+    return { signature, symptom: reported.symptom, silent: false, echo: reported.echo,
+      ...(loose !== signature && { loose }), ...(reported.byName && { byName: `${name}: ${reported.byName}` }) };
   }
   const text = [row.output, row.reason].find((t) => errorLine(t ?? ""));
   if (text === undefined) return { signature: `${name}: no output`, symptom: "", silent: true };
-  return { signature: signature(name, text), symptom: errorLine(text), silent: false };
+  const node = NODE_TEST_LINE.exec(errorLine(text));
+  return { signature: signature(name, text), symptom: errorLine(text), silent: false,
+    ...(node && !FILE_LINE.test(errorLine(text)) && { byName: `${name}: ✖ ${looseName(oneLine(node[1]))}` }) };
 }

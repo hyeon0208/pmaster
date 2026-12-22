@@ -128,18 +128,26 @@ export function upsert(rows, entry) {
 
 // verify's hook: failures of this run as agent mistakes. Returns [{ id, created }].
 // One failing test shows up as a check row and as the acceptance row that runs it: keep the check row only.
-// The two ran separately, so a duration at the end of the line does not count.
+// The two ran separately, so a duration at the end of the line does not count, and for a failure named by node's test
+// report (structured-test-report) only the file and test are compared, not the error text (a temp path, a port).
+const echoKey = (f) => f.echo ?? sameTime(f.symptom ?? "");
 export function dropEchoes(failures) {
-  const checks = new Set(failures.filter((f) => f.signature.startsWith("check ")).map((f) => sameTime(f.symptom ?? "")));
-  return failures.filter((f) => !(f.signature.startsWith("acceptance ") && f.symptom && checks.has(sameTime(f.symptom))));
+  const checks = new Set(failures.filter((f) => f.signature.startsWith("check ") && (f.echo || f.symptom)).map(echoKey));
+  return failures.filter((f) => !(f.signature.startsWith("acceptance ") && (f.echo || f.symptom) && checks.has(echoKey(f))));
 }
 
+// Whether a STOP of this run is about this failure: by its signature, or by the keys a changing test name is also
+// counted by (signature.mjs failureOf loose, byName).
+export const stoppedBy = (f, stopSigs) => [f.signature, f.loose, f.byName].some((s) => s && stopSigs.has(s));
+
+// The class is the loose signature when there is one, so one failing test whose name holds a changing value is one
+// mistake, not a new one every run.
 export function recordVerify({ file, task, root, commit, failures, stopSigs, files, at }) {
   return update(file, (rows) => dropEchoes(failures).map((f) =>
     upsert(rows, {
-      at, source: "agent", origin: stopSigs.has(f.signature) ? ["verify", "stop"] : ["verify"],
-      class: f.signature, symptom: (f.symptom ?? "").slice(0, 300), files: files.slice(0, 20),
-      task, root, commit, stop: stopSigs.has(f.signature),
+      at, source: "agent", origin: stoppedBy(f, stopSigs) ? ["verify", "stop"] : ["verify"],
+      class: f.loose ?? f.signature, symptom: (f.symptom ?? "").slice(0, 300), files: files.slice(0, 20),
+      task, root, commit, stop: stoppedBy(f, stopSigs),
     })));
 }
 

@@ -231,8 +231,10 @@ async function nameFailure(cmd, cwd, logPath, timeoutSec, base) {
   const file = `${logPath.replace(/\.log$/, "")}.tests.jsonl`;
   writeFileSync(file, "");
   const r = await sh(cmd, cwd, timeoutSec, namingEnv(options, file));
-  appendFileSync(logPath, `\n### naming run (node test report, decides nothing): ${r.timedOut ? "timed out" : `exit ${r.status}`}\n`);
   const testFailures = readTestReport(file, base);
+  // With no report the last lines show why (node refused the options, the tests passed this time); the deciding output
+  // is in the attempts above.
+  appendFileSync(logPath, `\n### naming run (node test report, decides nothing): ${r.timedOut ? "timed out" : `exit ${r.status}`}${testFailures.length ? "" : `, no report\n${tail(r.output, 20)}`}\n`);
   if (!testFailures.length) {
     rmSync(file, { force: true });
     return {};

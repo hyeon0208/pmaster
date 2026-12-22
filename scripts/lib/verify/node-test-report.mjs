@@ -5,7 +5,7 @@
 //   { kind: "file", file, exitCode, signal, cause }                      the file itself failed (did not load, exit code,
 //                                                                         an error after its tests ended)
 // file is the test file node ran (entryFile), also for a test defined in a shared helper. Only one cause line is kept,
-// with the password of a "user:password@" address hidden: the command may have hidden its output on purpose.
+// and secrets are hidden in names, errors and causes (hide): the command may have hidden its output on purpose.
 // It never throws: a broken report only means verify falls back to reading the output.
 import { appendFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
@@ -19,7 +19,14 @@ const ERROR = /error|fail|exception|cannot|could not|not found|denied|refused|ti
 const AFTER_TEST = /^Error: Test "(.*)" at \S+ generated asynchronous activity after the test ended\. This activity created the error "(.*)" and would have caused the test to fail/s;
 const MAX_LINE = 300;
 
-const hide = (text) => String(text).replace(/(\/\/[^\s/:@]+):[^\s/@]+@/g, "$1:***@").slice(0, MAX_LINE);
+// Secrets a line may carry: the password of an address (also with no user name, or with "/" in it), an Authorization
+// Bearer or Basic value, and key=value or key:value pairs with a secret-looking key. Ordinary words of a test name
+// ("Token refresh", "password: required") stay.
+const hide = (text) => String(text)
+  .replace(/(\/\/[^\s/:@]*):[^\s@]+@/g, "$1:***@")
+  .replace(/\b(Bearer|Basic)\s+[\w.~+/=-]{8,}/g, "$1 ***")
+  .replace(/\b([\w-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)[\w-]*)(\s*=\s*|:(?=\S))[^\s&"',;]+/gi, "$1$2***")
+  .slice(0, MAX_LINE);
 
 // test:stderr names a file as the runner was given it (relative), test:fail by its real path.
 const real = new Map();
@@ -75,13 +82,13 @@ export default async function* nodeTestReport(source) {
       } else if (!NOT_THE_CAUSE.has(error.failureType)) {
         // A hook at the top of a file (after, before) is reported under the file's own path.
         const own = (name) => typeof name === "string" && (name === data.file || name === entry || canonical(name) === file);
-        const path = [own(data.name) ? "<file hook>" : data.name];
+        const path = [own(data.name) ? "<file hook>" : hide(data.name)];
         const seen = new Set();
         for (let id = data.parentId; id !== undefined && id !== null && !seen.has(id); ) {
           seen.add(id);
           const parent = names.get(key(id));
           if (!parent || own(parent.name)) break;
-          path.unshift(parent.name);
+          path.unshift(hide(parent.name));
           id = parent.parentId;
         }
         record = { kind: "test", file, path, failureType: error.failureType ?? null, error: hide(errorText(error)) };

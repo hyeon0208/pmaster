@@ -11,7 +11,7 @@ import { runCheck, selectChecks } from "./checks.mjs";
 import { loadAll } from "./acceptance.mjs";
 import { checkRed, newItems, weakenedCriteria } from "./red.mjs";
 import { errorLine, failureOf } from "./signature.mjs";
-import { logFile as mistakeLog, recordable, recordVerify, redPhase, taskKey } from "../mistakes.mjs";
+import { logFile as mistakeLog, recordable, recordVerify, redPhase, stoppedBy, taskKey } from "../mistakes.mjs";
 import { compareTestCounts } from "./test-count.mjs";
 import { checkVerifyFields, inProgress, readTasks } from "./tasks.mjs";
 import { runWithRetry, stopRunning, tail } from "./run.mjs";
@@ -152,7 +152,7 @@ const strip = (o) => JSON.parse(JSON.stringify(o, (k, v) => (k === "output" || k
 const prior = priorRuns(root, feature, evidence);
 result.streak = streakOf(prior, strip(result));
 // structured-test-report: report-signed failures also counted by their names without numbers (signature.mjs failureOf).
-result.looseSignatures = [...new Set(failed.map((f) => f.loose).filter(Boolean))];
+result.looseSignatures = [...new Set(failed.flatMap((f) => [f.loose, f.byName]).filter(Boolean))];
 const asLoose = (r) => ({ ...r, signatures: r.looseSignatures ?? [], streak: r.looseStreak });
 result.looseStreak = streakOf(prior.map(asLoose), asLoose({ ...strip(result), looseStreak: undefined }));
 writeAtomic(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
@@ -207,7 +207,7 @@ if (result.verdict !== "VERIFIED") {
       // Only real failures are mistakes; INCONCLUSIVE and flaky rows are the environment (they still count toward STOP).
       // A silent failure is never one: its signature would join failures of different causes into one mistake.
       const loud = failed.filter((f) => !f.silent);
-      const keep = red || result.verdict !== "NOT VERIFIED" ? loud.filter((f) => stopSigs.has(f.signature)) : loud;
+      const keep = red || result.verdict !== "NOT VERIFIED" ? loud.filter((f) => stoppedBy(f, stopSigs)) : loud;
       result.mistakes = recordVerify({ file, task: key, root: rootRel || ".", commit: head, failures: keep, stopSigs, files: changed, at: result.startedAt });
       if (red && !keep.length) mistakeLines.push("  note: red phase (new criteria, no implementation yet): failures are not recorded as mistakes.");
       for (const m of result.mistakes.filter((x) => x.created)) mistakeLines.push(`  mistake ${m.id} recorded. After fixing it, add the cause: scripts/mistakes note ${m.id} --cause "<one line>"`);
