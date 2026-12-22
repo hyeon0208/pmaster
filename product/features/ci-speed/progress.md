@@ -11,4 +11,6 @@ T-075: CI와 작업 속도(PR 3).
 - 2026-12-22 re-review: CLEAR (content:b44bb3b7febc)
 - 2026-12-23 re-review: CLEAR (content:3791f5fd1130)
 - 2026-12-23 note: 위 줄은 #90 뒤의 main으로 옮긴 다음의 값. git range-diff로 검토받은 패치와 같음을 확인했고(다른 것은 CHANGELOG.md에서 놓인 자리뿐) 검토자를 다시 부르지는 않음
+- 2026-12-23 note: CI가 테스트 안의 예시 글자를 건너뛴 테스트로 세어 예시 파일로 옮김. 새 검토자가 이 수정과 위의 옮기기를 확인
+- 2026-12-23 re-review: CLEAR (content:ca005aed4e2b)
 - 2026-12-22 note: 구현과 검토를 저장소 밖 복사본에서 끝낸 뒤 보호된 파일의 패치를 한 번만 부탁하기로 함
