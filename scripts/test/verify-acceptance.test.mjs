@@ -152,7 +152,9 @@ test("the best pass count of another branch does not hide progress on a new one"
 });
 
 test("items implemented one by one start the same-failure count again", () => {
-  const dir = uncommitted();
+  // Each item says what is missing: a failure that prints nothing would stop only at twice the limit (no-output-failure).
+  const loud = Object.fromEntries(["a", "b", "c"].map((id) => [id, `test -f impl-${id} || { echo 'impl-${id} is missing'; exit 1; }`]));
+  const dir = uncommitted({ [FILE]: acceptance("demo", items(loud)) });
   for (const f of ["impl-a", "impl-b"]) {
     assert.doesNotMatch(verify(dir).stdout, /STOP/);
     assert.doesNotMatch(verify(dir).stdout, /STOP/);

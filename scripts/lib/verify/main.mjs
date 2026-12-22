@@ -10,7 +10,7 @@ import { gitConfig } from "../git-config.mjs";
 import { runCheck, selectChecks } from "./checks.mjs";
 import { loadAll } from "./acceptance.mjs";
 import { checkRed, newItems, weakenedCriteria } from "./red.mjs";
-import { errorLine, signature } from "./signature.mjs";
+import { failureOf } from "./signature.mjs";
 import { logFile as mistakeLog, recordable, recordVerify, redPhase, taskKey } from "../mistakes.mjs";
 import { compareTestCounts } from "./test-count.mjs";
 import { checkVerifyFields, inProgress, readTasks } from "./tasks.mjs";
@@ -127,8 +127,8 @@ const rows = [
   ...result.schema.flatMap((s) => (s.status === "fail" ? s.errors.map((e) => ({ kind: "schema", name: s.file, status: "fail", reason: e })) : [])),
   ...(result.tasks.status === "fail" ? [{ kind: "tasks", name: "TASKS.md", status: "fail", reason: result.tasks.reason }] : []),
   ...(result.testCount.status === "fail" ? [{ kind: "tests", name: "test count", status: "fail", reason: result.testCount.reason }] : []),
-  ...result.checks.map((c) => ({ kind: "check", name: c.name, status: c.status, reason: c.reason, timedOut: c.timedOut, log: c.log, output: c.output })),
-  ...result.acceptance.map((a) => ({ kind: "acceptance", name: `${a.feature}/${a.id}`, status: a.status, reason: a.reason, timedOut: a.timedOut, log: a.log, output: a.output })),
+  ...result.checks.map((c) => ({ kind: "check", name: c.name, status: c.status, reason: c.reason, timedOut: c.timedOut, log: c.log, output: c.output, exitCode: c.exitCode })),
+  ...result.acceptance.map((a) => ({ kind: "acceptance", name: `${a.feature}/${a.id}`, status: a.status, reason: a.reason, timedOut: a.timedOut, log: a.log, output: a.output, exitCode: a.exitCode })),
   ...result.red.map((r) => ({ kind: "red", name: `${r.feature}/${r.id}`, status: r.status, reason: r.reason, timedOut: r.timedOut })),
   ...result.criteriaChanged.map((c) => ({ kind: "criteria", name: `${c.feature}/${c.id}`, status: "fail",
     reason: c.kind === "removed"
@@ -139,10 +139,8 @@ const bad = rows.filter((r) => r.status === "fail");
 const unsure = rows.filter((r) => r.status === "inconclusive" || r.status === "flaky");
 // INCONCLUSIVE counts as a failure for the same-failure limit too (agent-flow intent).
 // A cut command's signature is fixed: its output so far, the processes and the seconds differ from run to run.
-const failed = (bad.length ? bad : unsure).map((r) => {
-  const text = r.timedOut ? "timed out" : (r.output ?? r.reason ?? "");
-  return { signature: signature(`${r.kind} ${r.name}`, text), symptom: errorLine(text) };
-});
+// A failure with nothing to read (no output, no reason) is silent: its cause cannot be told (signature.mjs failureOf).
+const failed = (bad.length ? bad : unsure).map(failureOf);
 result.signatures = failed.map((f) => f.signature);
 result.verdict = bad.length ? "NOT VERIFIED" : unsure.length ? "INCONCLUSIVE" : "VERIFIED";
 result.passed = result.acceptance.filter((a) => a.status === "pass").length;
@@ -163,12 +161,16 @@ const rel = (p) => path.relative(process.cwd(), p) || ".";
 const maxSame = Number.isInteger(workflowConfig.maxSameFailure) && workflowConfig.maxSameFailure > 0 ? workflowConfig.maxSameFailure : 3;
 removeOldState(root);
 const counts = result.streak.counts;
-result.sameFailure = Object.entries(counts).filter(([, n]) => n >= maxSame).map(([sig, n]) => ({ signature: sig, count: n }));
+// A silent failure (no output to read) may come from different causes, so it stops only at twice the limit: later, but
+// never avoided by swallowing a command's output.
+const silentSigs = new Set(failed.filter((f) => f.silent).map((f) => f.signature));
+const limitOf = (sig) => (silentSigs.has(sig) ? 2 * maxSame : maxSame);
+result.sameFailure = Object.entries(counts).filter(([sig, n]) => n >= limitOf(sig)).map(([sig, n]) => ({ signature: sig, count: n }));
 if (result.sameFailure.length) {
   writeAtomic(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
   const progress = path.join(root, "product", "features", feature, "progress.md");
   const when = result.startedAt.slice(0, 16).replace("T", " ");
-  const note = result.sameFailure.map((f) => `- ${when} same-failure: ${f.signature} ×${f.count} (limit ${maxSame}). Stopped; premises and attempts follow.\n`).join("");
+  const note = result.sameFailure.map((f) => `- ${when} same-failure: ${f.signature} ×${f.count} (limit ${limitOf(f.signature)}). Stopped; premises and attempts follow.\n`).join("");
   if (feature !== "_run" && existsSync(path.dirname(progress))) appendFileSync(progress, note);
   else {
     mkdirSync(path.join(root, ".pmaster", "state"), { recursive: true });
@@ -191,7 +193,9 @@ if (result.verdict !== "VERIFIED") {
     } else {
       const red = redPhase({ top, rootRel, root, items: newItems({ top, rootRel, mergeBase, sets }), redRows: result.red });
       // Only real failures are mistakes; INCONCLUSIVE and flaky rows are the environment (they still count toward STOP).
-      const keep = red || result.verdict !== "NOT VERIFIED" ? failed.filter((f) => stopSigs.has(f.signature)) : failed;
+      // A silent failure is never one: its signature would join failures of different causes into one mistake.
+      const loud = failed.filter((f) => !f.silent);
+      const keep = red || result.verdict !== "NOT VERIFIED" ? loud.filter((f) => stopSigs.has(f.signature)) : loud;
       result.mistakes = recordVerify({ file, task: key, root: rootRel || ".", commit: head, failures: keep, stopSigs, files: changed, at: result.startedAt });
       if (red && !keep.length) mistakeLines.push("  note: red phase (new criteria, no implementation yet): failures are not recorded as mistakes.");
       for (const m of result.mistakes.filter((x) => x.created)) mistakeLines.push(`  mistake ${m.id} recorded. After fixing it, add the cause: scripts/mistakes note ${m.id} --cause "<one line>"`);
@@ -216,12 +220,15 @@ lines.push(`  ran ${result.checks.length} checks, ${result.acceptance.length} ac
 if (ran === 0) lines.push("  note: nothing changed since the merge-base and no acceptance items, so nothing ran.");
 for (const r of [...bad, ...unsure]) {
   lines.push(`  ${r.status.padEnd(12)} ${r.kind} ${r.name}${r.reason ? `: ${r.reason}` : ""}${r.log ? ` (log ${rel(r.log)})` : ""}`);
+  if (r.status !== "flaky" && failureOf(r).silent) {
+    lines.push(`      printed nothing (exit ${r.exitCode ?? "?"}): its cause cannot be told, so it is not recorded as a mistake and stops only after ${2 * maxSame} runs in a row. Make the command print what failed (do not swallow it with grep -q or /dev/null).`);
+  }
   if (r.status === "fail" && r.output) lines.push(tail(r.output, 12).replace(/^/gm, "      | "));
 }
 if (unsure.some((r) => r.status === "flaky")) lines.push("  flaky = failed, then passed on rerun. It does not count as a pass; find the cause of the flakiness.");
 if (unsure.some((r) => r.timedOut)) lines.push("  timed out = verify cut a command that did not end. The code or the environment may hang: look at the process named above. It is neither a pass nor a failure.");
 if (unsure.some((r) => r.status === "inconclusive" && !r.timedOut)) lines.push("  inconclusive = could not decide because of the environment. Run scripts/doctor; verify does not change the environment.");
-for (const f of result.sameFailure) lines.push(`  STOP same-failure limit: "${f.signature}" failed ${f.count} times in a row (maxSameFailure ${maxSame}). Stop, write your premises and attempts in progress.md, and ask a person. Do not loosen the check.`);
+for (const f of result.sameFailure) lines.push(`  STOP same-failure limit: "${f.signature}" failed ${f.count} times in a row (maxSameFailure ${maxSame}${silentSigs.has(f.signature) ? ", twice that for a failure with no output" : ""}). Stop, write your premises and attempts in progress.md, and ask a person. Do not loosen the check.`);
 lines.push(...mistakeLines);
 lines.push(`Evidence: ${rel(evidence)}`);
 console.log(lines.join("\n"));
