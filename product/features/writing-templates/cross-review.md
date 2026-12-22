@@ -80,6 +80,7 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | 자율 작업의 PR 글이 낡음 (bugs-1) | accepted | 글이 바뀌면 gh pr edit. 테스트 추가 |
 | 글 파일 읽기 오류가 실행을 멈춤 (bugs-1) | accepted | problem으로 돌려줌. 테스트 추가 |
 | 심볼릭 링크로 다른 파일이 올라감 (bugs-1) | accepted | .pmaster/pr/ 안의 일반 파일만 받음. 테스트 추가 |
+| 폴더를 가리키는 링크면 EISDIR (bugs-1, fresh-2, 재검토) | accepted | 프로젝트 자기 것으로 봄. 테스트 추가 |
 
 ### Fresh start decision
 

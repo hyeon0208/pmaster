@@ -207,6 +207,11 @@ test("tpl-land: land opens the pull request with the filled template and stops b
 
   const folder = landProject({}, { ".github/PULL_REQUEST_TEMPLATE/a.md": "## What\n" });
   assert.notEqual(land(folder, "").code, 0, "a folder of templates counts");
+  const linked = tmp();
+  mkdirSync(path.join(linked, "ours"));
+  mkdirSync(path.join(linked, ".github"));
+  symlinkSync("../ours", path.join(linked, ".github/PULL_REQUEST_TEMPLATE"));
+  assert.equal(prTemplate(linked).ours, false, "also a link to a folder");
 
   // As before without a template or without pull requests.
   const bare = land(landProject({}, {}), "");

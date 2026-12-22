@@ -16,7 +16,8 @@ export function prTemplate(root) {
       const file = path.posix.join(dir, e.name);
       if (e.isDirectory() && /^pull_request_template$/i.test(e.name)) return { file, ours: false, text: "" };
       if (e.isDirectory() || !/^pull_request_template(\.(md|txt))?$/i.test(e.name)) continue;
-      const text = readFileSync(path.join(root, file), "utf8");
+      let text = "";
+      try { text = readFileSync(path.join(root, file), "utf8"); } catch { /* a link to a folder: the project's own */ }
       return { file, ours: text.includes(TEMPLATE_MARK), text };
     }
   }
