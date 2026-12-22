@@ -93,7 +93,7 @@ function runnerFor(tasks, play, prompts = []) {
     const n = (sessions[task.id] = (sessions[task.id] ?? 0) + 1);
     const commit = (file) => {
       put(wt, `product/features/${task.id}/acceptance.json`, JSON.stringify({ feature: task.id, items: [{ id: "a", description: "d", verify: "true" }] }));
-      put(wt, file, "x\n");
+      put(wt, file, "x\n".repeat(11)); // more than a change that gets no reviewer (auto-fast)
       gitIn(wt)("add", "-A");
       gitIn(wt)("commit", "-qm", file);
     };
@@ -139,7 +139,7 @@ test("blocked-holds: BLOCKED holds the task at once, with or without commits", a
     assert.equal(x.read("claude"), "", "no reviewer runs");
     assert.equal(x.read("gh"), "", "nothing is asked of GitHub");
     assert.equal(x.g("ls-remote", "--heads", "origin", branchOf("T-1")), "", "nothing is pushed");
-    if (commits) assert.equal(x.g("show", `${branchOf("T-1")}:made.txt`), "x", "the commits stay on the branch");
+    if (commits) assert.match(x.g("show", `${branchOf("T-1")}:made.txt`), /^x\n/, "the commits stay on the branch");
   }
 });
 
