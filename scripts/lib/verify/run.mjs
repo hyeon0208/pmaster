@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { failedTests } from "./signature.mjs";
 
 // Output that means the environment is missing something, not that the code is wrong.
 // verify reports these as INCONCLUSIVE and points to scripts/doctor; it never fixes the environment.
@@ -222,6 +223,7 @@ export function timeoutReason({ afterSec, idle, processes }) {
 
 // One attempt, plus one retry after a failure. Pass after a failure is "flaky" (INCONCLUSIVE, not a pass).
 // A timeout is not run again (a pass then would not count either) and is never a pass, whatever the exit code.
+// tests: the failed tests any attempt named (a flaky command's output is that of the rerun that passed).
 export async function runWithRetry(cmd, cwd, logPath, timeoutSec, env = {}) {
   const attempts = [];
   for (let i = 0; i < 2; i++) {
@@ -233,18 +235,20 @@ export async function runWithRetry(cmd, cwd, logPath, timeoutSec, env = {}) {
   const log = attempts.map((a, i) => `### attempt ${i + 1}: ${a.timedOut ? "timed out" : `exit ${a.status}`}\n$ ${cmd}\n${a.output}`).join("\n");
   writeFileSync(logPath, log);
   const last = attempts.at(-1);
+  const named = new Set(attempts.filter((a) => a.status !== 0).flatMap((a) => failedTests(a.output)));
+  const tests = named.size ? [...named] : undefined;
   if (last.timedOut) {
     const reason = timeoutReason(last.timedOut);
     // The first run did fail: that stays the result.
-    if (attempts.length > 1) return { status: "fail", exitCode: attempts[0].status, attempts: 2, output: attempts[0].output, reason: `failed, and the rerun ${reason}` };
-    return { status: "inconclusive", exitCode: last.status, attempts: 1, output: last.output, timedOut: last.timedOut, reason };
+    if (attempts.length > 1) return { status: "fail", exitCode: attempts[0].status, attempts: 2, output: attempts[0].output, reason: `failed, and the rerun ${reason}`, tests };
+    return { status: "inconclusive", exitCode: last.status, attempts: 1, output: last.output, timedOut: last.timedOut, reason, tests };
   }
   let status;
   if (last.status === 0) status = attempts.length === 1 ? "pass" : "flaky";
   else if (isToolError(last.status, last.output)) status = "inconclusive";
   else status = "fail";
   const reason = status === "inconclusive" ? "a tool is missing or the wrong version. Run scripts/doctor." : undefined;
-  return { status, exitCode: last.status, attempts: attempts.length, output: last.output, reason };
+  return { status, exitCode: last.status, attempts: attempts.length, output: last.output, reason, tests };
 }
 
 export function tail(text, lines = 15) {

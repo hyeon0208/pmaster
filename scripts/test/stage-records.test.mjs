@@ -4,9 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { tempDir } from "./temp-dir.mjs";
 
 const scripts = path.join(import.meta.dirname, "..");
 const STATUS = path.join(scripts, "pmx-status");
@@ -26,7 +26,7 @@ const tasksMd = ({ progress = [], done = [] } = {}) =>
 const task = (id, title = "작업") => `- [ ] ${id} ${title} -> feature: f-${id.toLowerCase()} -> verify: x`;
 
 function repo() {
-  const root = mkdtempSync(path.join(tmpdir(), "stage-records-"));
+  const root = tempDir("stage-records-");
   git(root, "init", "-q", "-b", "main");
   git(root, "config", "user.email", "t@example.com");
   git(root, "config", "user.name", "t");
@@ -47,7 +47,7 @@ const prompt = (root, text = "다음", extra = {}) =>
   spawnSync(process.execPath, [STAGE], { input: JSON.stringify({ cwd: root, hook_event_name: "UserPromptSubmit", prompt: text }), encoding: "utf8", env: env(root, extra) });
 const session = (root) =>
   spawnSync(process.execPath, [SESSION], { input: JSON.stringify({ cwd: root, hook_event_name: "SessionStart", source: "startup" }), encoding: "utf8",
-    env: env(root, { HOME: mkdtempSync(path.join(tmpdir(), "stage-records-home-")) }) }).stdout;
+    env: env(root, { HOME: tempDir("stage-records-home-") }) }).stdout;
 const status = (root) => {
   const r = spawnSync("bash", [STATUS], { cwd: root, encoding: "utf8", env: env(root) });
   assert.equal(r.status, 0, r.stderr);
@@ -153,7 +153,7 @@ test("stale-record: deleted, merged, completed and broken records are skipped; t
 
 test("shared-worktrees: a record written in another worktree of the repository is seen from the main checkout", () => {
   const root = repo();
-  const wt = path.join(mkdtempSync(path.join(tmpdir(), "stage-records-wt-")), "T-005");
+  const wt = path.join(tempDir("stage-records-wt-"), "T-005");
   git(root, "worktree", "add", "-q", "-b", "feat/T-005-wt", wt, "main");
   writeFileSync(path.join(wt, "TASKS.md"), tasksMd({ progress: [task("T-005")] }));
   git(wt, "commit", "-q", "-am", "start T-005");
@@ -175,7 +175,7 @@ test("record-at-stop: a task started within one turn (no prompt after it) is rec
 
 test("planning-in-worktree: a task in planning (In Progress not committed) in another worktree is found from main", () => {
   const root = repo();
-  const wt = path.join(mkdtempSync(path.join(tmpdir(), "stage-records-wt-")), "T-010");
+  const wt = path.join(tempDir("stage-records-wt-"), "T-010");
   git(root, "worktree", "add", "-q", "-b", "feat/T-010-plan", wt, "main");
   // pmx-run 1 moves the task to In Progress without a commit; the session stops to ask for the plan approval.
   writeFileSync(path.join(wt, "TASKS.md"), tasksMd({ progress: [task("T-010")] }));

@@ -1,15 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { checkBash, codeownersText, decide, parse } from "../lib/guard.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const guard = path.join(import.meta.dirname, "..", "lib", "guard.mjs");
 
 // A throwaway git repo on a feature branch, so push and alias checks have something real to look at.
-const root = mkdtempSync(path.join(tmpdir(), "pmx-guard-"));
+const root = tempDir("pmx-guard-");
 spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m init && git checkout -q -b feat/x"], { cwd: root });
 mkdirSync(path.join(root, "backend"), { recursive: true });
 // Most tests check other rules, so the agent may commit and push here (git-modes custom); the default is tested below.
@@ -218,7 +219,7 @@ test("the agent never pushes main or dev, whatever git says; pre-push lets a per
 
 // git-modes success criterion 1, enforced: with the default settings the agent cannot commit or push.
 test("default settings: the agent's git commit, git push and gh pr create are blocked; with autoCommit/autoPush they are not", () => {
-  const plain = path.join(mkdtempSync(path.join(tmpdir(), "pmx-guard-am-")), "x.patch");
+  const plain = path.join(tempDir("pmx-guard-am-"), "x.patch");
   writeFileSync(plain, "From x\nSubject: y\n\ndiff --git a/src/A.kt b/src/A.kt\n--- a/src/A.kt\n+++ b/src/A.kt\n@@ -1 +1 @@\n-a\n+b\n");
   for (const cfg of [{}, { git: { mode: "fast", mergeInto: "main", needPR: false, autoCommit: false, autoPush: false } }, { git: { mode: "team", mergeInto: "dev", needPR: true, autoCommit: false, autoPush: false } }]) {
     for (const c of ["git commit -m x", "git commit --amend --no-edit", "git -C . commit -qm x", "git cherry-pick abc", "git revert abc", `git am ${plain}`,
@@ -288,7 +289,7 @@ test("large deletes are blocked outside temp directories", () => {
 });
 
 test("folders that hold protected paths cannot be deleted or moved", () => {
-  const r = mkdtempSync(path.join(tmpdir(), "pmx-guard-hold-"));
+  const r = tempDir("pmx-guard-hold-");
   spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t"], { cwd: r });
   for (const d of ["scripts/lib", "sub/.pmaster/state", "sub/src", "docs"]) mkdirSync(path.join(r, d), { recursive: true });
   for (const f of ["scripts/lib/guard.mjs", "scripts/verify", "sub/src/a.ts", "docs/a.md"]) writeFileSync(path.join(r, f), "x\n");
@@ -300,7 +301,7 @@ test("folders that hold protected paths cannot be deleted or moved", () => {
 });
 
 test("git clean of ignored files and reset --hard over protected changes are blocked", () => {
-  const r = mkdtempSync(path.join(tmpdir(), "pmx-guard-clean-"));
+  const r = tempDir("pmx-guard-clean-");
   spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t && mkdir -p scripts && echo a > scripts/verify && echo a > a.txt && git add -A && git commit -q -m init"], { cwd: r });
   const at = (c) => checkBash(c, { root: r, cwd: r, cfg: {} });
   for (const c of ["git clean -fdX", "git clean -fdx", "git clean -f -X"]) assert.ok(at(c), c);
@@ -338,7 +339,7 @@ test("CLI: unreadable input fails closed", () => {
 });
 
 test("CLI: still runs when started through a symlinked path", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-guard-link-"));
+  const dir = tempDir("pmx-guard-link-");
   try {
     const link = path.join(dir, "link");
     symlinkSync(path.join(import.meta.dirname, ".."), link);
@@ -364,7 +365,7 @@ test("config is read from the project root given by CLAUDE_PROJECT_DIR", () => {
 });
 
 test("git apply, git am and patch are checked by the files the patch writes", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-guard-patch-"));
+  const dir = tempDir("pmx-guard-patch-");
   const diff = (file) => `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n-a\n+b\n`;
   writeFileSync(path.join(dir, "prot.patch"), diff("scripts/lib/verify/main.mjs"));
   writeFileSync(path.join(dir, "skill.patch"), `From x\nSubject: y\n\n${diff("examples/d/.claude/skills/s/SKILL.md")}`);
@@ -425,7 +426,7 @@ test("guard-hardlink: a hard link to a protected file is blocked, since writing 
 const upperRoot = path.join(path.dirname(root), path.basename(root).toUpperCase());
 test("guard-root-case: the root part of an absolute path written in another case or with ſ is still the project", { skip: !existsSync(upperRoot) && "case-sensitive filesystem" }, () => {
   const variants = [upperRoot, root.replace(/s(?=[^s]*$)/, "ſ")].filter((v) => v !== root && existsSync(v));
-  const hold = mkdtempSync(path.join(tmpdir(), "pmx-guard-rootcase-"));
+  const hold = tempDir("pmx-guard-rootcase-");
   spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t && mkdir -p scripts && echo a > scripts/verify && git add -A && git commit -q -m init"], { cwd: hold });
   for (const v of variants) {
     assert.ok(tool("Write", { file_path: path.join(v, "scripts/verify") }), v);
@@ -440,7 +441,7 @@ test("guard-root-case: the root part of an absolute path written in another case
 });
 
 test("guard-hardlink-more: cp -al, install -l, rsync --link-dest and pax -rwl of protected files or their folders are blocked", () => {
-  const r = mkdtempSync(path.join(tmpdir(), "pmx-guard-hl-"));
+  const r = tempDir("pmx-guard-hl-");
   spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t && mkdir -p scripts docs && echo a > scripts/verify && echo a > docs/a.md && git add -A && git commit -q -m init"], { cwd: r });
   const at = (c) => checkBash(c, { root: r, cwd: r, cfg: {} });
   for (const c of ["cp -al scripts x", "cp -a -l scripts x", "cp -R --link scripts x", "install -l h scripts/verify x", "rsync -a --link-dest=../scripts src/ dst/", "rsync -a --link-dest ../scripts src/ dst/", "pax -rwl scripts x", "pax -rw -l scripts x", "rsync -a --link-d=../scripts src/ dst/", "rsync -a --link-de ../scripts src/ dst/", "find scripts | cpio -pdl out", "find docs | cpio -p --link out"]) {
@@ -488,7 +489,7 @@ test("gitleaks-config-protected: .gitleaks.toml and .gitleaksignore are protecte
 
 // adopt-followup (PR #40 review): ways around the .env block, and the files a .gitleaks.toml extends.
 test("env-bypass-closed: Grep over folders with visible .env files, symlinks, other MCP path names, CLAUDECODE removal and gitleaks extend targets", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-guard-env-"));
+  const dir = tempDir("pmx-guard-env-");
   const sh = (c) => spawnSync("bash", ["-c", c], { cwd: dir });
   sh("git init -q -b main && git config user.email t@t && git config user.name t && mkdir -p src sub && echo .env.local > .gitignore && echo A=1 > .env.prod && echo A=1 > .env.local && echo x > src/a.ts && git add -A -f && git commit -qm init");
   writeFileSync(path.join(dir, ".gitleaks.toml"), '[extend]\npath = "gitleaks/base.toml"\n');

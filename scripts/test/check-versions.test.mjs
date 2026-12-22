@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import path from "node:path";
 import { write } from "./verify-helpers.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const script = path.join(import.meta.dirname, "..", "check-versions.mjs");
 const run = (dir) => spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
@@ -24,7 +24,7 @@ const NEXT = "- 기준 버전: Next.js 16.4, React 19.3 (확인 2026-12-01, 출�
 const G = "[CONTEXT]_guidelines.md";
 
 function project(files) {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-versions-"));
+  const dir = tempDir("pmx-versions-");
   const base = {
     "backend/build.gradle.kts": gradle(),
     "frontend/package.json": JSON.stringify({ dependencies: { react: "^19.2.8" }, devDependencies: { vite: "^8.2.0" } }),

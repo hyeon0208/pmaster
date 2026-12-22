@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { CODEOWNERS, PROTECTED, codeownersText } from "../lib/guard.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 
@@ -141,7 +141,7 @@ test("core-closure-wrappers: a top-level script that runs a ⚠ module, and the 
 });
 
 test("core-closure-untracked: the walk follows a module on disk that git does not track yet", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "pmx-closure-"));
+  const root = tempDir("pmx-closure-");
   mkdirSync(path.join(root, "scripts/lib"), { recursive: true });
   mkdirSync(path.join(root, ".claude"), { recursive: true });
   writeFileSync(path.join(root, ".claude/settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ command: "node scripts/lib/guard.mjs" }] }] } }));

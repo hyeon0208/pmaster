@@ -7,7 +7,7 @@
 // Reviewers never see each other's opinions. A failed reviewer is left out and named; the run still ends 0.
 // The leader (the main model) decides per point; the report ends with an empty decision table for that.
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -317,4 +317,5 @@ async function main(argv) {
   return r.code;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) process.exitCode = await main(process.argv.slice(2));
+const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
+if (isMain) process.exitCode = await main(process.argv.slice(2));

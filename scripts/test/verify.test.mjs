@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { commit, fakeBin, lastResult, sh, tempProject, verify, write } from "./verify-helpers.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 test("all base checks pass: VERIFIED, exit 0, result.json and last-verified written", () => {
   const dir = tempProject();
@@ -76,7 +76,7 @@ test("a package with dependencies but no node_modules is INCONCLUSIVE, not a fai
 test("CI summary lists the verdict and acceptance.json changes", () => {
   const dir = tempProject();
   commit(dir, { "docs/a.md": "a\n" });
-  const summary = path.join(mkdtempSync(path.join(tmpdir(), "pmx-sum-")), "summary.md");
+  const summary = path.join(tempDir("pmx-sum-"), "summary.md");
   const r = verify(dir, "", { GITHUB_STEP_SUMMARY: summary });
   assert.equal(r.status, 0, r.stdout);
   const md = readFileSync(summary, "utf8");
@@ -168,7 +168,7 @@ test("a change under templates/<area>/<stack> runs that folder's npm run check",
 test("CI summary lists reference-code changes and baseline line edits", () => {
   const dir = tempProject({ "docs/reference-code/backend/spring-boot/[CONTEXT]_guidelines.md": SPRING_GUIDE });
   commit(dir, { "docs/reference-code/backend/spring-boot/[CONTEXT]_guidelines.md": SPRING_GUIDE.replace("4.1", "4.2") });
-  const summary = path.join(mkdtempSync(path.join(tmpdir(), "pmx-sum-")), "summary.md");
+  const summary = path.join(tempDir("pmx-sum-"), "summary.md");
   verify(dir, "", { GITHUB_STEP_SUMMARY: summary });
   const md = readFileSync(summary, "utf8");
   assert.match(md, /### reference-code changes\n\n```\n.*spring-boot/);
@@ -283,7 +283,7 @@ test("a change to the root build.gradle.kts selects the reference-versions check
 test("verify-root-checks-direct: in an adopted project config and docs checks run the protected scripts whatever the root package.json says", async () => {
   const { selectChecks } = await import("../lib/verify/checks.mjs");
   for (const scripts of [{ "check:docs": "true", "check:config": "true" }, undefined]) {
-    const dir = mkdtempSync(path.join(tmpdir(), "pmx-direct-"));
+    const dir = tempDir("pmx-direct-");
     try {
       write(dir, "package.json", JSON.stringify({ name: "app", ...(scripts ? { scripts } : {}) }));
       const checks = selectChecks({ root: dir, changed: ["docs/a.md"], all: false, mergeBase: "x", head: "x", config: { adopted: true } });

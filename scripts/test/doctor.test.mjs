@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "./temp-dir.mjs";
 
 const doctor = new URL("../doctor", import.meta.url).pathname;
 
@@ -27,7 +27,7 @@ const FAKES = {
 };
 
 function run(overrides = {}) {
-  const bin = mkdtempSync(join(tmpdir(), "pmx-doctor-"));
+  const bin = tempDir("pmx-doctor-");
   for (const [name, body] of Object.entries({ ...FAKES, ...overrides })) {
     if (body === null) continue;
     const file = join(bin, name);

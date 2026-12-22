@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { secretProblem } from "../cross-review.mjs";
+import { failedText, logFolder } from "./check-logs.mjs";
 import { textOf } from "./text.mjs";
 
 const ISSUE_LIMIT = 60_000;
@@ -27,7 +28,8 @@ const cell = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
 // task fields used: id, title, why, status, pr, prUrl, mergeCommit, heldReason, files[{file, note, from, to}],
 // decisions[{what, why}], findings[{severity, title, fixedIn?, kept?}], unverified[string], checks, attempts[string],
 // blocks[{tool, path, reason}] (refused tool calls), leaderBlocked (the leader's BLOCKED: reason), localBranch and
-// uncommitted (where a blocked task's work is), detail and toldSecurity (the leader was given security details)
+// uncommitted (where a blocked task's work is), detail and toldSecurity (the leader was given security details),
+// failedChecks (frozen checks that did not pass: check-logs.mjs)
 export function buildReport(run, { repo, now = new Date().toISOString(), publicRepo = false, final = null } = {}) {
   const w = textOf(run.lang).report;
   const url = (p) => `https://github.com/${repo}/${p}`;
@@ -41,6 +43,9 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   const title = w.title(dateOf(run.startedAt), merged.length, failCount, !finished);
   // A held task's leader may repeat the security details it was given: its words stay in the local copy.
   const localOnly = (t) => publicRepo && t.status === "held" && Boolean(t.detail || t.toldSecurity);
+  // Test names a leader wrote may tell a security problem it was given.
+  const checkLine = (c, secret) => w.failedCheck(c.head.slice(0, 7), c.verify, c.audit, secret ? w.securityLocal : failedText(c), logFolder(c));
+  const checkLines = (t) => (t.failedChecks ?? []).map((c) => checkLine(c, publicRepo && Boolean(t.detail || t.toldSecurity)));
   const L = [];
   L.push(`# ${title}`, "");
   L.push(`${w.counts(merged.length, failCount, unverified.length)}        ${duration(run.startedAt, run.endedAt ?? now, run.lang)} (${hm(run.startedAt)}~${run.endedAt ? hm(run.endedAt) : w.going})`, "");
@@ -56,7 +61,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   }
   L.push("", w.problems, "");
   const problems = [];
-  if (final?.failed) problems.push([w.finalFailed, [`${w.happened}${final.failed}`, `${w.effect}${w.finalEffect}`, `${w.next}${w.finalNext}`]]);
+  if (final?.failed) problems.push([w.finalFailed, [`${w.happened}${final.failed}`, ...(final.failedCheck ? [`${w.failedChecks}${checkLine(final.failedCheck)}`] : []), `${w.effect}${w.finalEffect}`, `${w.next}${w.finalNext}`]]);
   for (const t of held) {
     const rows = [`${w.happened}${t.heldReason}`, `${w.effect}${w.heldEffect(t.pr && `[#${t.pr}](${url(`pull/${t.pr}`)})`)}`];
     if (t.blocks?.length) rows.push(`${w.blocked}${t.blocks.map((b) => cell(`${b.tool}${b.path ? ` ${b.path}` : ""}: ${b.reason}`)).join(" / ")}`);
@@ -64,6 +69,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     if (t.localBranch) rows.push(`${w.work}${w.onBranch(t.localBranch)}`);
     if (t.uncommitted) rows.push(`${w.work}${w.uncommitted(t.uncommitted)}`);
     if (t.attempts?.length) rows.push(`${w.tried}${t.attempts.map((a, i) => `${"①②③④⑤⑥⑦⑧⑨"[i] ?? i + 1} ${a}`).join(" ")}`);
+    rows.push(...checkLines(t).map((l) => `${w.failedChecks}${l}`));
     const open = (t.findings ?? []).filter((f) => f.severity === "critical" && !f.closed);
     for (const f of open) rows.push(`${w.code}${publicRepo && f.perspective === "security" ? w.securityLocal : `${cell(f.title)}${f.file ? ` (${f.file}${f.line ? `:${f.line}` : ""})` : ""}`}`);
     rows.push(`${w.next}${w.again(t.id)}`);
@@ -102,6 +108,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     const crit = (t.findings ?? []).filter((f) => f.severity === "critical");
     if (crit.length) L.push(`${w.fixed}${crit.map((f) => `${w.critical} ${publicRepo && f.perspective === "security" && !f.closed ? w.securityFinding : cell(f.title)}${f.fixedIn ? ` → [${w.fixCommit}](${url(`commit/${f.fixedIn}`)})` : f.closed ? w.closed : w.open}`).join("; ")}`);
     L.push(w.checks(t.checks?.verify ?? "?", t.checks?.audit ?? "?", t.ci?.state ?? "?", t.round ?? 0, t.reviewers));
+    if (t.status === "merged") L.push(...checkLines(t).map((l) => `${w.failedBefore}${l}`));
     if (t.status === "merged") L.push(w.tryIt(cell(t.title)), w.revert);
     L.push("", "</details>", "");
   }

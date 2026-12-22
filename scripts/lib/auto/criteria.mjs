@@ -102,6 +102,29 @@ function withMain(v, main) {
   return Array.isArray(v) ? items : { ...v, items };
 }
 
+// On resume (resume-criteria): are the criteria in the run's record (task.acceptanceApproved, read again from run.json)
+// still the approved ones? main and pushed are commits as origin itself names them, since the leader can move the local
+// refs/remotes; pushed: the task's branch there, null when nothing was pushed. Returns the files that differ:
+// - pushed: from the last pushed commit. The runner pushes only a commit that passed criteriaFacts with the copy it held
+//   in memory, so the record has to pass the same question on that commit; a file the record lost differs too.
+// - local: files that commit does not have (nothing pushed yet, or criteria added since), from the branch's own criteria
+//   commit. A rebase may order the items differently, so only their content counts here.
+export function changedCriteria(cwd, { main, branch, pushed, task }) {
+  const baseOf = (ref) => git(cwd, "merge-base", main, ref).out;
+  const kept = task.acceptanceApproved ?? {};
+  const base = pushed ? baseOf(pushed) : null;
+  const sent = pushed ? Object.keys(acceptanceFacts(cwd, base, pushed).now ?? {}) : [];
+  const recorded = Object.fromEntries(sent.filter((f) => kept[f]).map((f) => [f, kept[f]]));
+  const first = acceptanceFacts(cwd, baseOf(branch), branch).approved ?? {};
+  const at = reader(cwd, main);
+  const byId = (v) => v && { ...(Array.isArray(v) ? {} : v), items: [...itemsOf(v)].sort((a, b) => (String(a?.id) < String(b?.id) ? -1 : 1)) };
+  const differs = (f) => !same(byId(withMain(kept[f], at(main, f))), byId(withMain(first[f] ?? null, at(main, f))));
+  return {
+    pushed: sent.length ? criteriaFacts(cwd, base, pushed, { acceptanceApproved: recorded, criteriaClosed: true }).files : [],
+    local: Object.keys(kept).filter((f) => !sent.includes(f) && differs(f)),
+  };
+}
+
 // The guard's question (T-046): may an autonomous session write `rel` (an acceptance.json, path from the worktree root)?
 // value: the file as the write leaves it (parsed, null when unreadable); undefined when the tool's result is unknown
 // (NotebookEdit, MCP tools, an Edit whose text is not found once). task: this task in the run's run.json ({} if none).

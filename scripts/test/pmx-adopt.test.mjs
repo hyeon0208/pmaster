@@ -3,11 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { normalize } from "../lib/install/answers.mjs";
 import { analyze } from "../lib/install/adopt.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const cli = path.join(repo, "scripts", "pmx-init");
@@ -39,7 +39,7 @@ const FILES = {
 const KEPT = Object.keys(FILES).filter((f) => !["AGENTS.md", "CLAUDE.md", ".gitignore"].includes(f));
 
 function project(extra = {}, { commit = true } = {}) {
-  const dir = path.join(mkdtempSync(path.join(tmpdir(), "pmx-adopt-")), "shop");
+  const dir = path.join(tempDir("pmx-adopt-"), "shop");
   for (const [f, t] of Object.entries({ ...FILES, ...extra })) {
     mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
     writeFileSync(path.join(dir, f), t);
@@ -169,7 +169,7 @@ test("--yes: only AGENTS.md, CLAUDE.md and .gitignore change, by added lines; th
 
 test("same target and answers twice -> same files, same staging, same preview", () => {
   const a = project();
-  const b = path.join(mkdtempSync(path.join(tmpdir(), "pmx-adopt-")), "shop");
+  const b = path.join(tempDir("pmx-adopt-"), "shop");
   cpSync(a, b, { recursive: true });
   try {
     const pa = adopt(a).stdout, pb = adopt(b).stdout;
@@ -358,7 +358,7 @@ const ROOT_APP = {
   "README.md": "# 루트 앱\n",
 };
 function rootApp() {
-  const dir = path.join(mkdtempSync(path.join(tmpdir(), "pmx-adopt-root-")), "root-app");
+  const dir = path.join(tempDir("pmx-adopt-root-"), "root-app");
   for (const [f, t] of Object.entries(ROOT_APP)) {
     mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
     writeFileSync(path.join(dir, f), t);

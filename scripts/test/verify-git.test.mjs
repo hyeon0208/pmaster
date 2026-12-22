@@ -2,13 +2,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { changedFiles, filesAt, git } from "../lib/verify/git.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 test("changedFiles and filesAt return Korean file names unquoted", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-git-"));
+  const dir = tempDir("pmx-git-");
   const run = (c) => execSync(c, { cwd: dir, stdio: "pipe" });
   run("git init -q && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m base");
   const base = git(dir, ["rev-parse", "HEAD"]).out;

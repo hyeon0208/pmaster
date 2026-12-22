@@ -3,11 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { criteriaFacts } from "../lib/auto/main.mjs";
 import { repoKey } from "../lib/auto/state.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 // Run as in CI even inside an autonomous session: the spawned guards read PMX_AUTO_RUN.
 for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_")) delete process.env[k];
@@ -24,7 +24,7 @@ const text = (v, indent = 2) => `${JSON.stringify(v, null, indent)}\n`;
 
 // A repository named like a runner worktree (…/<task id>), main mirrored to refs/remotes/origin/main, on a task branch.
 function fixture({ main = {} } = {}) {
-  const root = path.join(mkdtempSync(path.join(os.tmpdir(), "acg-")), "T-1");
+  const root = path.join(tempDir("acg-"), "T-1");
   mkdirSync(root);
   const g = (...a) => {
     const r = spawnSync("git", a, { cwd: root, encoding: "utf8" });
@@ -35,7 +35,7 @@ function fixture({ main = {} } = {}) {
   g("config", "user.email", "t@t");
   g("config", "user.name", "t");
   g("config", "commit.gpgsign", "false");
-  const home = mkdtempSync(path.join(os.tmpdir(), "acg-home-"));
+  const home = tempDir("acg-home-");
   const put = (rel, v) => {
     mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
     writeFileSync(path.join(root, rel), typeof v === "string" ? v : text(v));

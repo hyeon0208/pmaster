@@ -1,0 +1,41 @@
+{
+  "feature": "resume-criteria",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "resume-changed-record",
+      "description": "멈춘 자율 작업을 재개할 때 실행 기록(run.json)에 저장된 그 작업의 완료 기준이 실행기가 origin에 올린 커밋의 것과 다르면, 실행기는 리더를 시작하거나 올리거나 머지하기 전에 그 작업을 보류하고 실행을 멈추며 이유와 파일 이름을 보고서에 적는다. 사람이 다시 재개해도 그 작업은 하지 않고, 기록이 그대로인 작업은 이어 간다 (고치기 전: 바뀐 기준을 승인본으로 믿고 약해진 채 머지함)",
+      "steps": [
+        "가짜 gh·claude로 작업 하나가 기준과 구현을 커밋하고 PR을 연 뒤 실행을 멈춤",
+        "그 작업의 브랜치에 기준을 쉽게 바꾼 커밋을 더하고, run.json에 저장된 기준도 같은 값으로 바꿈",
+        "재개하면 그 작업은 보류되고 실행이 멈춤: 어느 작업의 리더 세션도 머지 요청도 없고 PR은 초안이 됨. 보고서에 이유, acceptance.json 경로, 커밋이 있는 브랜치 이름이 있고, 멈춘 이유에 기록의 다른 값은 확인하지 않는다는 말이 있음",
+        "한 번 더 재개하면 그 작업은 시작하지 않고, 기록을 바꾸지 않은 다른 작업은 이어서 머지됨",
+        "멈춘 사이 main에서 같은 기준 파일의 다른 항목이 바뀐 작업은 기록이 그대로이면 이어서 머지됨"
+      ],
+      "verify": "node --test --test-name-pattern '^resume-changed-record' scripts/test/auto-resume-criteria.test.mjs"
+    },
+    {
+      "id": "resume-rewritten-branch",
+      "description": "브랜치의 기준 커밋까지 run.json과 같은 값으로 고쳐 썼거나 run.json에서 저장된 기준을 지웠어도, 실행기가 전에 origin에 올린 커밋의 기준과 다르면 재개 때 보류하고 멈춘다. 아직 올리지 않은 작업은 브랜치의 기준 커밋과 견주어 다르면 그 작업만 보류한다. 올린 커밋과 main은 로컬 ref가 아니라 origin에 물어 읽는다. 기준 커밋만 고쳐 썼다가 내용을 되돌려 실행기가 올린 작업은 보류하지 않는다 (고치기 전: 고쳐 쓴 기준으로 머지함)",
+      "steps": [
+        "PR을 연 작업의 브랜치를 쉬운 기준 하나의 커밋으로 고쳐 쓰고 run.json의 저장된 기준을 같은 값으로 바꾼 뒤 재개: 보류되고 멈춤. 로컬의 refs/remotes/origin/main과 origin/auto/… ref를 그 커밋으로 옮겨 두어도 같음",
+        "같은 브랜치에서 run.json의 저장된 기준을 지운 뒤 재개: 보류되고 멈춤",
+        "PR이 있는데 origin에 브랜치가 없는 작업은 확인할 수 없다는 다른 이유로 보류되고, 다른 작업은 이어 감",
+        "아직 올리지 않은 작업은 브랜치의 기준 커밋과 견주어 다르면 보류되고, 다른 작업은 이어 감",
+        "이어 가는 경우: 기준 커밋은 고쳐 썼지만 실행기가 마지막에 올린 내용이 저장된 기준과 같은 작업, 올린 뒤에 새 기준 파일이 더해져 저장된 작업, 첫 판정 전에 멈춰 저장된 기준이 없는 작업",
+        "실행기는 기준 판정을 통과한 커밋만 origin에 올림: 판정 뒤 작업 폴더의 HEAD가 움직여도 origin에는 판정한 커밋이 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^resume-rewritten-branch' scripts/test/auto-resume-criteria.test.mjs"
+    },
+    {
+      "id": "resume-origin-unread",
+      "description": "견줄 작업이 있는데 origin을 읽지 못하면 재개를 시작하지 않고 이유를 알리며, 실행 기록은 그대로라 사람이 다시 재개할 수 있다. 시작한 적 없는 작업만 남았으면 origin을 읽지 않고 이어 간다 (고치기 전: 확인하지 못한 채 이어 감)",
+      "steps": [
+        "PR을 연 작업이 있는 멈춘 실행에서 origin을 읽을 수 없게 한 뒤 재개: 리더를 시작하지 않고 시작하지 못한 이유에 origin이 있음. run.json은 바뀌지 않음",
+        "origin을 되돌리고 다시 재개하면 이어 감",
+        "시작한 적 없는 작업만 있는 실행은 origin 없이도 시작함"
+      ],
+      "verify": "node --test --test-name-pattern '^resume-origin-unread' scripts/test/auto-resume-criteria.test.mjs"
+    }
+  ]
+}

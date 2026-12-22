@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
+import { tempDir } from "./temp-dir.mjs";
 
 const script = path.join(import.meta.dirname, "..", "dev-up");
 const dbName = (env) => {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-devup-"));
+  const dir = tempDir("pmx-devup-");
   if (env !== undefined) writeFileSync(path.join(dir, ".env.example"), env);
   return spawnSync("bash", [script, "--root", dir, "--db-name"], { encoding: "utf8" }).stdout.trim();
 };

@@ -3,11 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { repoKey } from "../lib/auto/state.mjs";
 import { commit, item, acceptance as acceptanceJson, tempProject, verify } from "./verify-helpers.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const scripts = path.join(import.meta.dirname, "..");
 const STATUS = path.join(scripts, "pmx-status");
@@ -33,7 +33,7 @@ const tasksMd = ({ planned = [], progress = [], done = [] }) =>
 const runName = (d) => `${d.toISOString().replace(/[-:]/g, "").replace("T", "-").replace(".", "-").slice(0, 19)}-abcd`;
 
 function repo({ tasks, branch = "feat/T-001-cart", config = { design: "ai", docsLanguage: "ko" }, features = {} } = {}) {
-  const root = mkdtempSync(path.join(tmpdir(), "resume-list-"));
+  const root = tempDir("resume-list-");
   git(root, "init", "-q", "-b", "main");
   git(root, "config", "user.email", "t@example.com");
   git(root, "config", "user.name", "t");
@@ -216,7 +216,7 @@ test("slash-without-model: /pmx-status is answered by the prompt hook, other pro
 test("session-start-summary: the session start shows the task, stage and next step in at most 4 lines", () => {
   const root = cart({ progress: APPROVED, red: true, runs: [{ verdict: "NOT VERIFIED", acceptance: acceptanceRun(3) }] });
   // The skills check also reads ~/.claude: an empty home keeps the person's own skills out of this test.
-  const home = { HOME: mkdtempSync(path.join(tmpdir(), "resume-list-home-")) };
+  const home = { HOME: tempDir("resume-list-home-") };
   const r = hook(SESSION, root, { hook_event_name: "SessionStart", source: "startup" }, home);
   assert.equal(r.status, 0);
   const lines = r.stdout.trim().split("\n");
@@ -417,7 +417,7 @@ test("stale-branch: a leftover branch of a completed or abandoned task is not th
   const out = status(root);
   assert.match(out, /진행 중\s+없음/, out);
   assert.doesNotMatch(out, /단계: /);
-  const home = { HOME: mkdtempSync(path.join(tmpdir(), "resume-list-home-")) };
+  const home = { HOME: tempDir("resume-list-home-") };
   assert.equal(hook(SESSION, root, { hook_event_name: "SessionStart", source: "startup" }, home).stdout.trim(), "");
   assert.match(prompt(root, "이어서 해줘").stdout, /nothing to resume/);
   // An open task on its own branch is still found from main.
@@ -431,7 +431,7 @@ test("stale-branch: a leftover branch of a completed or abandoned task is not th
 
 test("autonomous sessions: no session-start summary and no resume note", () => {
   const root = cart({ progress: APPROVED });
-  const env = { HOME: mkdtempSync(path.join(tmpdir(), "resume-list-home-")), PMX_AUTO_RUN: "r1", PMX_AUTO_ROLE: "leader" };
+  const env = { HOME: tempDir("resume-list-home-"), PMX_AUTO_RUN: "r1", PMX_AUTO_ROLE: "leader" };
   assert.equal(hook(SESSION, root, { hook_event_name: "SessionStart", source: "startup" }, env).stdout.trim(), "");
   assert.doesNotMatch(hook(STAGE, root, { hook_event_name: "UserPromptSubmit", prompt: "이어서 해줘" }, env).stdout, /pmaster resume:/);
 });

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { hashDir } from "../lib/auto/freeze.mjs";
@@ -12,13 +12,14 @@ import { Runner } from "../lib/auto/main.mjs";
 import { paths, setStop, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { buildMaterial } from "../lib/cross-review.mjs";
 import { fakeBin } from "./verify-helpers.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 // The same in an autonomous session and in pull-request CI: both set variables that the code under test reads.
 for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_") || k === "GITHUB_BASE_REF") delete process.env[k];
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const MAIN = "refs/remotes/origin/main";
-const tmp = (p) => realpathSync(mkdtempSync(path.join(os.tmpdir(), p)));
+const tmp = (p) => tempDir(p);
 const exe = (file, text) => {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, text);

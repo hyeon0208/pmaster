@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { acceptance, commit, item, lastResult, sh, tempProject, verify } from "./verify-helpers.mjs";
 import { resolveBase } from "../lib/verify/git.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 // A repo with main and dev, and a feature branch cut from dev.
 function repo() {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-base-"));
+  const dir = tempDir("pmx-base-");
   sh(dir, "git init -q -b main && git config user.email t@t && git config user.name t && echo a > a && git add a && git commit -qm main");
   sh(dir, "git branch dev && git checkout -q dev && echo b > b && git add b && git commit -qm dev && git checkout -q -b feat/x && echo c > c && git add c && git commit -qm feat");
   return dir;
@@ -35,7 +35,7 @@ test("mergeInto main keeps comparing with main", () => {
 });
 
 test("mergeInto dev without a dev branch falls back to the default branch", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-base-"));
+  const dir = tempDir("pmx-base-");
   try {
     sh(dir, "git init -q -b main && git config user.email t@t && git config user.name t && echo a > a && git add a && git commit -qm main && git checkout -q -b feat/y && echo c > c && git add c && git commit -qm feat");
     assert.equal(resolveBase(dir, "dev").base, "main");
@@ -48,7 +48,7 @@ test("mergeInto dev without a dev branch falls back to the default branch", () =
 // A repo whose main has one commit; `steps` runs after it on the given shell.
 // GITHUB_BASE_REF is cleared while it runs: in pull-request CI it is set and would put origin/<it> first.
 function withRepo(steps, fn) {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-base-"));
+  const dir = tempDir("pmx-base-");
   const ciBase = process.env.GITHUB_BASE_REF;
   delete process.env.GITHUB_BASE_REF;
   try {
@@ -77,7 +77,7 @@ test("base-origin-when-behind: a local main behind origin/main compares with ori
 // A git error while checking ancestry (not "not an ancestor", exit 1) keeps the local branch: the older base is stricter.
 test("a git error from merge-base --is-ancestor keeps comparing with the local main", () => {
   withRepo(BEHIND, (dir) => {
-    const bin = mkdtempSync(path.join(tmpdir(), "pmx-base-git-"));
+    const bin = tempDir("pmx-base-git-");
     const real = sh(dir, "command -v git").stdout.trim();
     writeFileSync(path.join(bin, "git"), `#!/bin/sh\ncase " $* " in *" merge-base --is-ancestor "*) echo "fatal: broken" >&2; exit 128;; esac\nexec "${real}" "$@"\n`);
     chmodSync(path.join(bin, "git"), 0o755);
