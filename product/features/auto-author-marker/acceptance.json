@@ -1,0 +1,33 @@
+{
+  "feature": "auto-author-marker",
+  "items": [
+    {
+      "id": "prompt-author",
+      "description": "리더가 받는 글의 네 표시(결정, 승인, 결정 기록 Status, 검토자)가 실행의 언어로 된 이름을 쓴다: ko 자율 작업, en autonomous work, zh 自主工作, 언어가 없거나 모르는 값이면 en. 입력값(제목, 이유, 사람의 말)을 뺀 en·zh 글에 한글이 없다. 그 글이 시킨 꼴의 줄을 읽는 쪽(taskFacts, 승인 줄, scripts/review)이 세 언어 모두에서 읽는다",
+      "steps": [
+        "ko·en·zh·언어 없음·모르는 값의 실행으로 leaderPrompt를 부른다",
+        "네 표시가 그 언어의 이름을 쓰고 en·zh 글에 한글이 없다",
+        "글에서 뽑은 결정·승인·검토자 줄을 채워 taskFacts, APPROVED, scripts/review로 읽는다"
+      ],
+      "verify": "node --test --test-name-pattern '^prompt-author' scripts/test/auto-author-marker.test.mjs"
+    },
+    {
+      "id": "decisions-read",
+      "description": "머지된 커밋의 progress.md에서 세 언어의 표시로 끝나는 결정을 모두 읽어 무엇·왜로 나눈다. 영어 대소문자, 전각 괄호, 전각 쌍점, 긴 줄표도 받는다. 표시가 없거나 사람 이름이 붙은 결정, 표시를 인용만 한 사람의 결정은 넣지 않는다",
+      "steps": [
+        "세 언어의 결정 줄, 전각 줄, 표시 없는 줄, 사람 이름 줄, 표시를 인용한 사람의 줄을 커밋한다",
+        "taskFacts가 자율 작업의 결정만 순서대로 돌려준다"
+      ],
+      "verify": "node --test --test-name-pattern '^decisions-read' scripts/test/auto-author-marker.test.mjs"
+    },
+    {
+      "id": "not-checked-stripped",
+      "description": "확인 못 한 줄을 읽을 때 세 언어의 표시(전각 괄호, 영어 대소문자 포함)를 떼어, 그 결과로 만든 보고서에 표시가 남지 않는다. 사람 이름이 붙은 것은 떼지 않는다",
+      "steps": [
+        "세 언어의 확인 못 한 줄 끝에 그 언어의 표시를, 한 줄에는 사람 이름을 붙여 커밋한다",
+        "taskFacts의 결과와 보고서에 내용과 사람 이름은 있고 표시는 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^not-checked-stripped' scripts/test/auto-author-marker.test.mjs"
+    }
+  ]
+}

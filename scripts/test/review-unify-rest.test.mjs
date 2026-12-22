@@ -74,7 +74,7 @@ test("leader-plan-review: the leader runs the plan review with the approved rang
   assert.match(text, /code stage of pmx-review/i);
   assert.doesNotMatch(text, /Skip pmx-review,/);
   // The range comes from the approval, not from the quoted words.
-  const other = leaderPrompt({ id: "T-1", title: "x" }, { words: "T-1", reviewers: "3-5" }, "auto/x");
+  const other = leaderPrompt({ id: "T-1", title: "x" }, { words: "T-1", reviewers: "3-5", lang: "ko" }, "auto/x");
   assert.match(other, /approved the range 3-5/);
   assert.match(other, /reviewers: 3-5 \(by 자율 작업/);
 

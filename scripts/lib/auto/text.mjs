@@ -74,6 +74,7 @@ export const TEXT = {
       yourself: "직접 확인해 주세요",
     },
     runner: {
+      author: "자율 작업",
       notChecked: "확인 못 함:",
       startScreen: "시작 화면에서 승인",
       dependsHeld: (ids, why) => `먼저 끝나야 하는 작업이 머지되지 않음: ${ids}${why ? ` (이유: ${why})` : ""}`,
@@ -271,6 +272,7 @@ export const TEXT = {
       yourself: "Please check these yourself",
     },
     runner: {
+      author: "autonomous work",
       notChecked: "not checked:",
       startScreen: "approved on the start screen",
       dependsHeld: (ids, why) => `a task that has to come first was not merged: ${ids}${why ? ` (why: ${why})` : ""}`,
@@ -468,6 +470,7 @@ export const TEXT = {
       yourself: "请自行确认以下事项",
     },
     runner: {
+      author: "自主工作",
       notChecked: "未确认：",
       startScreen: "在开始画面批准",
       dependsHeld: (ids, why) => `必须先完成的任务没有合并：${ids}${why ? `（原因：${why}）` : ""}`,
