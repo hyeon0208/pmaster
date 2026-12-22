@@ -9,7 +9,7 @@
 // leader starts as a Claude sub-agent. A model without a key, over its limit or failing is replaced by Claude.
 // The record (lineup, outside opinions, decision tables; never the briefs) is appended to the feature's cross-review.md.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -271,4 +271,5 @@ async function main(argv) {
   return r.code;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) process.exitCode = await main(process.argv.slice(2));
+const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
+if (isMain) process.exitCode = await main(process.argv.slice(2));

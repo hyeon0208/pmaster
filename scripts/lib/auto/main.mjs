@@ -9,9 +9,10 @@
 // the hooks frozen at the start (--settings, stage-1 test T8) and PMX_AUTO_RUN set.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statfsSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gitConfig } from "../git-config.mjs";
 import { isProtectedRel } from "../guard.mjs";
@@ -1149,6 +1150,7 @@ async function main(argv) {
   return 2;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) process.exitCode = await main(process.argv.slice(2));
+const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
+if (isMain) process.exitCode = await main(process.argv.slice(2));
 
 export { Runner, main, rangeProblem };
