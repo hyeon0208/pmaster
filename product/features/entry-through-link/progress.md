@@ -12,7 +12,7 @@ T-056: 링크가 든 경로로 불러도 스크립트가 실행되게 하기.
 - 2026-12-23 review: plan 1 reviewer, 8 findings (6 fixed in the plan, 2 alternatives kept as is)
 - 2026-12-23 approved: intent and acceptance (3 items) by 자율 작업
 - 2026-12-23 approved: acceptance (bug, 3 items) by 자율 작업
-- 2026-12-23 red: b59e44d `test: entry-through-link acceptance criteria` — 세 항목 모두 고치기 전 코드에서 실패. 링크에서는 여섯 파일만, 빈칸·한글 폴더에서는 auto/main만 실패하고 나머지 열셋은 통과
+- 2026-12-23 red: ec78382 `test: entry-through-link acceptance criteria` — 세 항목 모두 고치기 전 코드에서 실패. 링크에서는 여섯 파일만, 빈칸·한글 폴더에서는 auto/main만 실패하고 나머지 열셋은 통과
 - 2026-12-23 fix: 여섯 진입점의 판정을 양쪽 실제 경로로 바꿈, cut-with-children 테스트의 우회(실제 경로로 부르기)를 없앰. 완료 기준 세 항목, 바뀐 스크립트를 쓰는 테스트, check:docs, check:config 통과. 아래 한 건만 이 컴퓨터에서 실패. 전체 verify는 로컬에서 돌리지 않음(CI) (human interventions: 0, none)
 - 2026-12-23 발견: `cross-review.test.mjs`의 "criterion 3: rate limit, …"가 이 컴퓨터에서 실패함. 진짜 codex가 gitleaks와 같은 폴더에 깔려 있어 그것을 부름(사용 한도 오류). 이번 변경과 상관없음: codex가 보이지 않게 하면 같은 코드로 24개 모두 통과. TASKS.md T-078
 - 2026-12-23 확인 못 함: Linux에서 새 테스트(macOS에서만 돌림)
