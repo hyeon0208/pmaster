@@ -19,3 +19,4 @@
 - 2026-12-23 approval: 보호 파일 패치(scripts/check-docs.mjs, scripts/lib/install/install.mjs) by hyeonjun, 적용함
 - 2026-12-23 review: main(#91)을 합친 뒤의 다시 보기는 맥북의 새 검토자 1명이 함. 처음 검토자 5명은 맥미니 세션에서 끝남
 - 2026-12-23 re-review: CLEAR (content:8a6f0b5608e7)
+- 2026-12-23 re-review: CLEAR (content:a86c8b132754)
