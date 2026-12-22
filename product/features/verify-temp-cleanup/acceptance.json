@@ -1,0 +1,26 @@
+{
+  "feature": "verify-temp-cleanup",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "temp-removed",
+      "description": "검사 명령마다 자기 임시 폴더를 받고, 통과·실패·시간 초과 뒤에 그 폴더가 없어진다 (고치기 전: 모두 같은 임시 폴더에 남음)",
+      "steps": [
+        "$TMPDIR에 폴더를 만드는 명령을 통과, 실패, 시간 초과로 끝나게 실행",
+        "세 명령의 임시 폴더가 서로 다름",
+        "세 폴더가 모두 없음"
+      ],
+      "verify": "node --test --test-name-pattern '^temp-removed' scripts/test/verify-temp-cleanup.test.mjs"
+    },
+    {
+      "id": "verify-leaves-nothing",
+      "description": "scripts/verify가 끝나거나 밖에서 끊긴 뒤 임시 폴더에 새로 남은 것이 없고, 원래 있던 파일은 그대로다 (고치기 전: 검사마다 만든 폴더가 남음)",
+      "steps": [
+        "다른 파일이 든 임시 폴더를 TMPDIR로 주고 검사·완료 기준·red가 모두 임시 폴더를 만드는 프로젝트에서 scripts/verify 실행",
+        "원래 있던 파일만 남음",
+        "도는 중에 SIGTERM으로 끊어도 원래 있던 파일만 남음"
+      ],
+      "verify": "node --test --test-name-pattern '^verify-leaves-nothing' scripts/test/verify-temp-cleanup.test.mjs"
+    }
+  ]
+}
