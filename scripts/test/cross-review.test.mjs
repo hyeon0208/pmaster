@@ -192,6 +192,18 @@ test("criterion 3: rate limit, timeout, missing key, bad config and missing code
   }
 });
 
+// Homebrew puts codex in the same folder as gitleaks: the test above must not reach it (network, usage limit).
+test("real-codex-not-called: the missing codex test passes with a codex installed beside gitleaks and never calls it", { skip }, () => {
+  const cx = fakeCodex();
+  symlinkSync(spawnSync("sh", ["-c", "command -v gitleaks"], { encoding: "utf8" }).stdout.trim(), path.join(cx.bin, "gitleaks"));
+  const env = { ...process.env, PATH: `${cx.bin}:${process.env.PATH}` };
+  delete env.NODE_TEST_CONTEXT; // else the inner node --test runs nothing
+  const r = spawnSync(process.execPath, ["--test", "--test-reporter=tap", "--test-name-pattern", "^criterion 3: rate limit", import.meta.filename], { encoding: "utf8", timeout: 120_000, env });
+  assert.equal(existsSync(cx.mark), false, "the installed codex was called");
+  assert.match(r.stdout, /^ok \d+ - criterion 3: rate limit/m);
+  assert.equal(r.status, 0, r.stdout);
+});
+
 // Alone, so a slow machine cannot push the answering reviewer past the short limit too.
 test("criterion 3: a reviewer that never answers is left out after the time limit", { skip }, async () => {
   const srv = await server((body) => (body.model === "slow-model" ? "hang" : { text: "fast opinion" }));
