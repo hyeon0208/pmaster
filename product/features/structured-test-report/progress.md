@@ -27,3 +27,4 @@ T-044: 테스트 실패를 기계용 출력으로 읽기.
 - 2026-12-22 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
 - 2026-12-22 self-correct: nothing due
 - 2026-12-22 확인 못 함: node 20·22·24에서의 동작(NODE_OPTIONS의 `--import`·`--test-reporter` 허용, testId·parentId) — 이 컴퓨터에는 node 26.15.0만 있음. 거부되면 붙이지 않고 다시 도는 길로 감
+- 2026-12-22 verify: 1a72770에서 `scripts/verify` → VERIFIED (4 checks, 181 acceptance items, red 4개 통과, tests 751 -> 756, 증거 .pmaster/evidence/_run/20261222-015244-718-48b4), `scripts/audit-run . --base origin/main` → PASS (human interventions: 0, none)
