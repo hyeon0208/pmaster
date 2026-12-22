@@ -14,7 +14,8 @@ import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const script = path.join(repo, "scripts", "cross-review");
-const hasGitleaks = spawnSync("sh", ["-c", "command -v gitleaks"]).status === 0;
+const gitleaksPath = spawnSync("sh", ["-c", "command -v gitleaks"], { encoding: "utf8" }).stdout.trim();
+const hasGitleaks = gitleaksPath !== "";
 const skip = !hasGitleaks && !process.env.CI ? "gitleaks not installed (run scripts/doctor)" : false;
 const KEY = `sk-test-${randomBytes(12).toString("hex")}`;
 // A GitHub-token-shaped value made at run time, so no secret sits in this file.
@@ -66,6 +67,14 @@ function fakeCodex(answer = "codex says: missing error case") {
   writeFileSync(path.join(bin, "codex"), `#!/bin/sh\ntouch "${mark}"\nout=""\nwhile [ $# -gt 0 ]; do [ "$1" = "-o" ] && out="$2"; shift; done\ncat > "${bin}/prompt"\nprintf '%s\\n' "${answer}" > "$out"\n`);
   chmodSync(path.join(bin, "codex"), 0o755);
   return { bin, mark, prompt: path.join(bin, "prompt") };
+}
+
+// Only node and gitleaks, through links: the folders they are installed in may hold a real codex too.
+function withoutCodex() {
+  const bin = tempDir("without-codex-");
+  symlinkSync(process.execPath, path.join(bin, "node"));
+  symlinkSync(gitleaksPath, path.join(bin, "gitleaks"));
+  return bin;
 }
 
 function run(dir, args, env = {}) {
@@ -178,7 +187,7 @@ test("criterion 3: rate limit, timeout, missing key, bad config and missing code
       { name: "codex", provider: "codex" },
     ];
     const dir = project({ crossReview: { enabled: true, reviewers } }, { ".env": `LOCAL_API_KEY=${KEY}\n` });
-    const r = await run(dir, ["plan", "demo"], { PATH: "/usr/bin:/bin:" + path.dirname(process.execPath) + ":" + path.dirname(spawnSync("sh", ["-c", "command -v gitleaks"], { encoding: "utf8" }).stdout.trim()) });
+    const r = await run(dir, ["plan", "demo"], { PATH: `${withoutCodex()}:/usr/bin:/bin` });
     assert.equal(r.code, 0, r.err);
     assert.match(r.out, /#### good \(good-model\)\n\ngood opinion/);
     assert.match(r.out, /### Left out/);
@@ -190,6 +199,18 @@ test("criterion 3: rate limit, timeout, missing key, bad config and missing code
   } finally {
     srv.close();
   }
+});
+
+// Homebrew puts codex in the same folder as gitleaks: the test above must not reach it (network, usage limit).
+test("real-codex-not-called: the missing codex test passes with a codex installed beside gitleaks and never calls it", { skip }, () => {
+  const cx = fakeCodex();
+  symlinkSync(gitleaksPath, path.join(cx.bin, "gitleaks"));
+  const env = { ...process.env, PATH: `${cx.bin}:${process.env.PATH}` };
+  delete env.NODE_TEST_CONTEXT; // else the inner node --test runs nothing
+  const r = spawnSync(process.execPath, ["--test", "--test-reporter=tap", "--test-name-pattern", "^criterion 3: rate limit", import.meta.filename], { encoding: "utf8", timeout: 120_000, env });
+  assert.equal(existsSync(cx.mark), false, "the installed codex was called");
+  assert.match(r.stdout, /^ok \d+ - criterion 3: rate limit/m);
+  assert.equal(r.status, 0, r.stdout);
 });
 
 // Alone, so a slow machine cannot push the answering reviewer past the short limit too.

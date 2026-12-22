@@ -125,7 +125,7 @@ async function runCase(top, base, rootRel, run, patchFiles, c) {
       const a = git(wt, ["apply", patchFiles[p]]);
       if (!a.ok) return { ...c, exit: null, ok: false, output: `${p} patch does not apply at ${base.slice(0, 7)}: ${a.err}` };
     }
-    // An install that did not finish proves nothing. One that ended with an error is not looked at (T-076).
+    // An install that did not finish proves nothing. One that ended with an error is not looked at (T-085).
     const deps = await runCommand('exec "$0" "$1"', wt, proveLimitSec(), [path.join(SCRIPTS, "worktree-deps"), wt]);
     if (deps.cut || deps.exit === null) return { ...c, exit: null, ok: false, cut: true, why: `the dependency install did not finish (${deps.cut ?? `signal ${deps.signal}`})`, failing: "", output: tail(deps.output) };
     const r = await runCommand(run, path.join(wt, rootRel), proveLimitSec());
