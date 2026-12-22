@@ -122,8 +122,8 @@ test("own-run-leaves-nothing: a test file run on its own leaves nothing, nor doe
 });
 
 test("direct-temp-refused: every test makes its temp folders with tempDir", () => {
-  const direct = /\bmkdtemp(Sync)?\(\s*(path\.)?join\(\s*(os\.)?tmpdir\(\)/;
-  assert.match('mkdtempSync(path.join(os.tmpdir(), "x-"))', direct, "control");
+  const direct = /\bmkdtemp(Sync)?\([^;]*?\btmpdir\(\)/;
+  for (const c of ['mkdtempSync(path.join(os.tmpdir(), "x-"))', 'mkdtempSync(tmpdir() + "/x-")', "mkdtemp(`${tmpdir()}/x-`)"]) assert.match(c, direct, "control");
   const bad = readdirSync(import.meta.dirname).filter((f) => f.endsWith(".mjs") && !["temp-dir.mjs", path.basename(import.meta.filename)].includes(f))
     .filter((f) => direct.test(readFileSync(path.join(import.meta.dirname, f), "utf8")));
   assert.deepEqual(bad, [], "use tempDir(prefix) of scripts/test/temp-dir.mjs instead of mkdtemp in the system temp folder");
