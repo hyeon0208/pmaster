@@ -2,6 +2,12 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 
+// The commits themselves, never what the repository tells git to show for them (git-replace, T-051): `git replace` gives
+// a commit other content and .git/info/grafts other parents, for every worktree, while a push sends the real ones. Set
+// for the whole process when this file is loaded, so every git, check command and Claude session it starts has them too.
+export const REAL_COMMITS = { GIT_NO_REPLACE_OBJECTS: "1", GIT_GRAFT_FILE: "/dev/null/none" }; // a path nobody can create
+Object.assign(process.env, REAL_COMMITS);
+
 // core.fsmonitor off: it runs a program on status and diff, and the autonomous runner calls these with its GitHub login.
 export function git(cwd, args) {
   const r = spawnSync("git", ["-c", "core.fsmonitor=false", ...args], { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });

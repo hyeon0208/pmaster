@@ -16,7 +16,7 @@ import { parseArgs } from "node:util";
 import { buildMaterial, callReviewer, enabled, loadKeys, readConfig, redactor, reviewerProblems, secretProblem } from "../cross-review.mjs";
 import { paths, readJson, stateDir } from "../auto/state.mjs";
 import { featureState } from "../task-state.mjs";
-import { resolveBase } from "../verify/git.mjs";
+import { REAL_COMMITS, resolveBase } from "../verify/git.mjs";
 import { inProgress, readTasks } from "../verify/tasks.mjs";
 import { changeOf } from "./change.mjs";
 import { configRange, parseRange, perspectiveText, rangeText, RELATED_TESTS, reviewerCount, seats, sizeOf, touchesScreen } from "./lineup.mjs";
@@ -103,12 +103,16 @@ function outsidePrompt(seat, stage, material, config) {
   ].join("\n");
 }
 
+// A sub-agent's shell does not have this process's environment, and it runs git commands of its own.
+const SETUP = `export ${Object.entries(REAL_COMMITS).map(([k, v]) => `${k}=${v}`).join(" ")}`;
+
 // The brief names files and commands, never the material itself (the record is committed; see progress.md).
 function claudeBrief(seat, stage, slug, { base, mergeBase }, config) {
   const spec = slug ? `product/features/${slug}/intent.md and acceptance.json (and implementation.md if there is one)` : "(no feature: review the change on its own)";
   const material = stage === "plan"
     ? [`Read ${spec}, and product/PRODUCT.md for policy. Do not read product/features/${slug}/cross-review.md (other opinions).`]
     : [
+      `Run \`${SETUP}\` first in every shell command that uses git: a repository can make git show other content for a commit than what is pushed.`,
       `The change against ${base}: \`git diff --merge-base ${mergeBase} -- . ':(exclude)product/features/*/cross-review.md'\` and new files \`git ls-files --others --exclude-standard\`; commits \`git log ${mergeBase}..HEAD --oneline\`. Do not read any product/features/*/cross-review.md (other opinions).`,
       `The spec: ${spec}. Rules: AGENTS.md files and docs/reference-code for this stack.`,
       "You may read files and run tests or commands to confirm a problem. Do not edit files, commit or push.",
