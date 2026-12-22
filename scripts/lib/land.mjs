@@ -187,6 +187,11 @@ function landCi(root, branch, g, env, text) {
   if (open.length) {
     return { code: 1, out: [`land: no "re-review: CLEAR (<key>)" for the content as it is now: ${open.join(", ")}. Move the task to Completed, let the same reviewers read the fixes again and record it (pmx-run section 5).`] };
   }
+  const clash = conflicts(root, g.mergeInto);
+  if (clash.length) {
+    return { code: 1, out: [`land: this branch conflicts with the latest ${g.mergeInto}, so CI would not even start. Nothing was pushed. In conflict:`, ...clash.map((f) => `  ${f}`),
+      `Make a new branch from origin/${g.mergeInto}, move the commits there (git cherry-pick), solve the conflict, run the related tests again and land that branch.`] };
+  }
   const body = [
     `The checks of this pull request are CI's: "Verify (scripts/verify)" with its own scripts and "${BASE_CHECKS}" with those of ${g.mergeInto}. No full verify was run before it was opened.`,
     "",
@@ -195,6 +200,14 @@ function landCi(root, branch, g, env, text) {
     "Merge is left to a person. Protected paths need CODEOWNERS review: CI's run summary lists them.",
   ].join("\n");
   return { code: openPr(root, branch, g.mergeInto, null, bodyWith(root, text, body), env, say, Boolean(text)) ? 0 : 1, out };
+}
+
+// The files in which this branch and origin's latest base do not merge by themselves. Only origin's refs are fetched, no branch or file changes. Empty also when
+// git cannot tell (no origin, an old git): GitHub says it then.
+function conflicts(root, base) {
+  if (!git(root, "fetch", "-q", "origin", `refs/heads/${base}`).ok) return [];
+  const r = git(root, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "HEAD", "FETCH_HEAD");
+  return r.code === 1 ? r.out.split("\0").slice(1).filter(Boolean) : [];
 }
 
 const q = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : shq(s));

@@ -14,6 +14,7 @@ import { failureOf } from "./signature.mjs";
 import { logFile as mistakeLog, recordable, recordVerify, redPhase, taskKey } from "../mistakes.mjs";
 import { compareTestCounts } from "./test-count.mjs";
 import { checkVerifyFields, inProgress, readTasks } from "./tasks.mjs";
+import { passedInSuite, readSuite, saysItself, SUITE } from "./reuse.mjs";
 import { runWithRetry, stopRunning, tail } from "./run.mjs";
 
 let args;
@@ -104,17 +105,24 @@ for (const t of inProgress(tasks)) {
 // 3. test count and skips against the merge-base
 result.testCount = compareTestCounts({ top, rootRel, root, mergeBase });
 
-// 4. base checks
+// 4. base checks; the test suite also writes down which tests passed (suite-report.mjs), for step 5
+const suiteFile = path.join(evidence, "suite.jsonl");
 for (const check of selectChecks({ root, changed, all: args.all, mergeBase, head, config: workflowConfig })) {
   onStart(check.name, check.cmd);
-  result.checks.push(await runCheck(check, root, logFile(check.name)));
+  result.checks.push(await runCheck(check, root, logFile(check.name), check.name === SUITE ? { PMX_VERIFY_SUITE_REPORT: suiteFile } : {}));
 }
+const suite = !saysItself(changed) && result.checks.some((c) => c.name === SUITE && c.status === "pass") ? readSuite(suiteFile) : null;
 
-// 5. every acceptance item, every run (the regression set), side by side when the project says its items allow it
+// 5. every acceptance item, every run (the regression set), side by side when the project says its items allow it. An item
+// that names tests the suite just passed takes that result; one new since the merge-base always runs its own command.
+const fresh = new Set(newItems({ top, rootRel, mergeBase, sets }).map((n) => `${n.feature}/${n.item.id}`));
 running.clear();
 try {
   result.acceptance = await runAcceptance({ sets, config: workflowConfig, run: async (s, item) => {
     const name = `acceptance-${s.feature}-${item.id}`;
+    if (!fresh.has(`${s.feature}/${item.id}`) && passedInSuite(item.verify, root, suite)) {
+      return { feature: s.feature, id: item.id, command: item.verify, log: logFile(SUITE), status: "pass", exitCode: 0, attempts: 0, from: SUITE };
+    }
     onStart(name, item.verify, { beside: true });
     const r = await runWithRetry(item.verify, root, logFile(name), 600);
     running.delete(name);
@@ -231,6 +239,8 @@ if (mergeBase === head) lines.push("  note: merge-base is HEAD: only uncommitted
 const ran = result.checks.length + result.acceptance.length + result.red.length;
 if (result.testCount.revertOf) lines.push(`  exact revert of ${result.testCount.revertOf.slice(0, 12)}: fewer tests are allowed (a person merges reverts)`);
 lines.push(`  ran ${result.checks.length} checks, ${result.acceptance.length} acceptance items, ${result.red.length} red checks; tests ${result.testCount.base} -> ${result.testCount.current}`);
+const taken = result.acceptance.filter((a) => a.from === SUITE).length;
+if (taken) lines.push(`  ${taken} of the acceptance items name tests that ${SUITE} had just passed: its result was used, they were not run again.`);
 for (const x of unknownAlone(workflowConfig, sets)) lines.push(`  note: verify.alone names "${x}" (workflow.config.json), but no acceptance item matches it.`);
 if (ran === 0) lines.push("  note: nothing changed since the merge-base and no acceptance items, so nothing ran.");
 for (const r of [...bad, ...unsure]) {
