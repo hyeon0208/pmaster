@@ -49,6 +49,8 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-073 [scripts] 버그: gitleaks가 있는데도 실행 오류를 "gitleaks not found"로 알리고, 테스트의 가짜 gitleaks가 입력을 읽지 않아 CI가 가끔 판정 불가가 됨 -> files: scripts/lib/cross-review.mjs, scripts/test/ -> feature: gitleaks-error-reason -> verify: `scripts/verify` VERIFIED -> commit: fix: name the real gitleaks error
+
 
 
 
