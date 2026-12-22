@@ -39,7 +39,7 @@ flowchart TD
 
 | 종류 | 무엇 | 업데이트 |
 |---|---|---|
-| pmaster 파일 | `install.mjs`의 `OWNED`: scripts/, .githooks/, 프로젝트의 pmaster 스킬, judge, settings.json, workflow.schema.json, SKILLS.md, CI 파일, CODEOWNERS, docs/configuration·how-it-works·documents, docs/topics·adr의 README, product/README·AGENTS·CLAUDE, frontend/design 규칙, .editorconfig, THIRD_PARTY_NOTICES, init 프로젝트의 루트 package.json·lock·AGENTS.md·CLAUDE.md | 지금 파일의 지문이 기록과 같으면 바꿈·지움, 없으면 추가, 다르면 고를 것(기본 keep) |
+| pmaster 파일 | `install.mjs`의 `OWNED`: scripts/, .githooks/, 프로젝트의 pmaster 스킬, judge, settings.json, workflow.schema.json, SKILLS.md, CI 파일, CODEOWNERS, docs/configuration·how-it-works·documents, docs/topics·adr의 README, docs/experts, product/README·AGENTS·CLAUDE, frontend/design 규칙, .editorconfig, THIRD_PARTY_NOTICES, init 프로젝트의 루트 package.json·lock·AGENTS.md·CLAUDE.md | 지금 파일의 지문이 기록과 같으면 바꿈·지움, 없으면 추가, 다르면 고를 것(기본 keep) |
 | 블록 | adopt 프로젝트의 AGENTS.md·CLAUDE.md·.gitignore·THIRD_PARTY_NOTICES, init 프로젝트의 .gitignore(스킬 줄과 settings.local.json)의 `pmaster:begin~end` | 블록 지문이 기록과 같으면 블록 안만 바꿈, 다르면 고를 것 |
 | 설정 | `workflow.config.json` | 값은 그대로, 없는 항목은 새 버전 기본값, 예전 git 키(`branchStrategy` 등)는 같은 동작의 `git` 블록 |
 | 프로젝트 것 | product/, PLAN.md, TASKS.md, README, docs/INDEX.md, 프로젝트의 topics·adr, docs/reference-code, 앱 코드, init 프로젝트의 .gitignore에서 블록 밖, .nvmrc, 답변 파일 | 손대지 않음 |

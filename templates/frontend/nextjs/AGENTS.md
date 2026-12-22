@@ -1,6 +1,6 @@
 # Frontend Instructions
 
-Expert viewpoint: `docs/experts/frontend.md` (from the project root).
+Before you start, read `docs/experts/frontend.md` (path from the project root) and work from that viewpoint.
 
 ## Scope
 
@@ -23,6 +23,10 @@ The layers are `app -> features -> platform -> shared`. Route files in `src/app`
 | API types match the ones generated from `backend/openapi.json` | `npm run check:api` | `src/shared/api/schema.d.ts` |
 
 `eslint-rules.test.ts` tests the rules against `eslint-fixtures/`.
+
+## Design and Accessibility
+
+Use the layout, states, spacing and component structure of the design page as the implementation baseline. Do not add product UI, tokens or animations of your own. Touch targets are at least 44x44px, and a selected state is never shown by color alone. Spell out loading, error, disabled and empty states.
 
 ## Verification
 

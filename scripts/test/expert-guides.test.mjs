@@ -77,6 +77,7 @@ test("folders-point: the folder rules name their guide, the old Expert View is g
   assert.match(read(repo, "backend/AGENTS.md"), /JSON only for a document read and written whole/);
   assert.match(read(repo, "backend/AGENTS.md"), /Every behavior has a test/);
   assert.match(read(repo, "frontend/design/AGENTS.md"), /none of the root hooks/);
+  for (const d of ["frontend", "templates/frontend/nextjs"]) assert.match(read(repo, d + "/AGENTS.md"), /Spell out loading, error, disabled and empty states/, d);
   const design = read(repo, ".claude/skills/design-sync/SKILL.md");
   assert.doesNotMatch(design, /there is no design system to follow/);
   assert.match(design, /Follow the look the project already has/);
@@ -84,8 +85,8 @@ test("folders-point: the folder rules name their guide, the old Expert View is g
 
 test("spring-exception: the rule for write services is followed by its exception for outside calls", () => {
   const app = "docs/reference-code/backend/spring-boot/application/[CONTEXT]_guidelines";
-  const en = [/outside any transaction/, /in progress/, /checks the conditions again/, /cancel/, /result is unknown/];
-  const ko = [/트랜잭션 밖/, /처리 중/, /조건을 다시 확인/, /취소/, /결과를 모르면/];
+  const en = [/outside any transaction/, /in progress/, /checks the conditions again/, /cancel/, /result is unknown/, /another bean/];
+  const ko = [/트랜잭션 밖/, /처리 중/, /조건을 다시 확인/, /취소/, /결과를 모르면/, /다른 빈/];
   for (const [f, words] of [["backend/AGENTS.md", en], [app + ".md", en], [app + ".ko.md", ko]]) {
     const blocks = read(repo, f).split(/\n\s*\n/);
     const i = blocks.findIndex((b) => b.includes("XxxWriteService") && b.includes("@Transactional"));

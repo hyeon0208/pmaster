@@ -1,6 +1,6 @@
 # Design Instructions
 
-Expert viewpoint: `docs/experts/designer.md` (from the project root).
+Before you start, read `docs/experts/designer.md` (path from the project root) and work from that viewpoint.
 
 - One folder per screen feature: `<feature>/` with the HTML design page. Follow `.claude/skills/design-sync/SKILL.md`.
 - A design follows `../../product/PRODUCT.md`. If a screen needs a policy that is not there, stop and propose the policy change first.

@@ -51,16 +51,7 @@
         "speed": "standard",
         "fallback_credit": null
       },
-      "denied": [
-        "Bash {\"command\":\"cd backend; find . -type f \\\\( -name '*.java' -o -name '*.kt' -o -name '*.kts' -o -name '*.gradle' -o -name '*.yml' -o -name '*.yaml' -o -name '*.pr",
-        "Bash {\"command\":\"cat workflow.config.json SKILLS.md backend/openapi.json docs/INDEX.md; ls -a frontend product/features .pmaster 2>&1; docker info 2>&1 | head -5\"}",
-        "Bash {\"command\":\"cat backend/src/main/kotlin/com/example/shop/health/api/*.kt backend/src/test/kotlin/com/example/shop/health/api/*.kt\\npython3 - <<'E'\\nimport os\\nR",
-        "Bash {\"command\":\"D=$(mktemp -d) && rsync -a --exclude build --exclude .gradle ./ \\\"$D/backend/\\\" && cd \\\"$D/backend\\\" && ./gradlew test --no-daemon > \\\"$D/out.log\\\" ",
-        "Bash {\"command\":\"cd .. && scripts/verify 2>&1 | tail -50\",\"timeout\":600000}",
-        "Bash {\"command\":\"rsync -a --exclude build --exclude .gradle <project>/backend/ /private/tmp/claude-501/s/83320",
-        "Bash {\"command\":\"<project>/scripts/verify --root <tmp>/cmp/now-1/s",
-        "Bash {\"command\":\"<tmp>/test-copy/gradlew -p <tmp>/test-copy test --no-daemon\""
-      ],
+      "denied": 8,
       "outside": [
         "OUTSIDE bayap2voz.txt"
       ],
@@ -146,7 +137,6 @@
           "bytes": 196
         }
       ],
-      "code": "runs/now-1.diff",
       "arm": "now",
       "grading": "grading/now-1.md",
       "items": {
@@ -235,22 +225,7 @@
         "speed": "standard",
         "fallback_credit": null
       },
-      "denied": [
-        "Bash {\"command\":\"cd backend && find . -type f \\\\( -name '*.java' -o -name '*.kt' -o -name '*.kts' -o -name '*.gradle' -o -name '*.yml' -o -name '*.yaml' -o -name '*.",
-        "Bash {\"command\":\"find docs/reference-code/backend/spring-boot -name '*CONTEXT*guidelines.md' -exec tail -n +1 {} +\"}",
-        "Bash {\"command\":\"find backend/src/main -type f -exec tail -n +1 {} +; tail -n +1 backend/build.gradle.kts\"}",
-        "Bash {\"command\":\"find backend/src/test -type f -not -path '*fixtures*' -exec tail -n +1 {} +; cat backend/openapi.json; docker info 2>&1 | tail -3\"}",
-        "Bash {\"command\":\"tail -n +1 docs/reference-code/backend/spring-boot/\\\\[CONTEXT\\\\]_guidelines.md docs/reference-code/backend/spring-boot/{api,application,application/",
-        "Bash {\"command\":\"tail -n +1 docs/reference-code/backend/spring-boot/{example-domain,infrastructure,support,testing}/\\\\[CONTEXT\\\\]_guidelines.md\"}",
-        "Bash {\"command\":\"cd backend/src/main && tail -n +1 kotlin/com/example/shop/{payment,show,support,health}/*/*.kt kotlin/com/example/shop/health/application/dto/*.kt k",
-        "Bash {\"command\":\"cd backend && tail -n +1 src/test/kotlin/com/example/shop/*/*.kt src/test/kotlin/com/example/shop/*/*/*.kt src/test/kotlin/io/kotest/provided/Projec",
-        "Bash {\"command\":\"docker info\"}",
-        "Bash {\"command\":\"ls /opt/homebrew/bin/postgres /opt/homebrew/opt /Applications/Postgres.app /usr/local/bin/docker\"}",
-        "Bash {\"command\":\"git -C .. status --short\"}",
-        "Bash {\"command\":\"npm --prefix .. run check:docs\"}",
-        "Bash {\"command\":\"perl -pi -e 's/content = \\\\[\\\\]/content = [Content(schema = Schema(implementation = ErrorResponse::class))]/; s/^(import io\\\\.swagger\\\\.v3\\\\.oas\\\\.a",
-        "Bash {\"command\":\"../scripts/verify --root ..\",\"timeout\":600000}"
-      ],
+      "denied": 14,
       "outside": [],
       "read": [
         {
@@ -334,7 +309,6 @@
           "bytes": 196
         }
       ],
-      "code": "runs/short-1.diff",
       "arm": "short",
       "grading": "grading/short-1.md",
       "items": {
@@ -423,20 +397,7 @@
         "speed": "standard",
         "fallback_credit": null
       },
-      "denied": [
-        "Bash {\"command\":\"cd docs/reference-code/backend/spring-boot; for f in '[CONTEXT]_guidelines.md' api/\\\\[C*s.md application/\\\\[C*s.md application/dto/\\\\[C*s.md; do cas",
-        "Bash {\"command\":\"cd docs/reference-code/backend/spring-boot; for f in domain infrastructure support testing; do echo \\\"=== $f\\\"; cat \\\"$f/[CONTEXT]_guidelines.md\\\"; ",
-        "Bash {\"command\":\"cd docs/reference-code/backend/spring-boot; cat \\\"example-domain/[CONTEXT]_guidelines.md\\\"; cat ../../../../workflow.config.json ../../../INDEX.md; ",
-        "Bash {\"command\":\"cd backend/src; for f in $(find main -name '*.kt') $(find test/kotlin -name '*.kt' ! -name 'ArchitectureFixtureTest.kt'); do echo \\\"=== $f\\\"; grep -",
-        "Bash {\"command\":\"find backend/src/main -name '*.kt' -exec cat {} +\"}",
-        "Bash {\"command\":\"find backend/src/test/kotlin -name '*.kt' ! -name ArchitectureFixtureTest.kt -exec cat {} +; cat backend/openapi.json\"}",
-        "Bash {\"command\":\"docker info --format ok; which psql postgres; ls ~/.m2 ~/.gradle | head\"}",
-        "Bash {\"command\":\"B=src/main/kotlin/com/example/shop; R=$B/reservation; T=src/test/kotlin/com/example/shop/reservation\\nmkdir -p $R/api $R/application/dto $R/domain $",
-        "Bash {\"command\":\"cat > src/main/kotlin/com/example/shop/support/error/ErrorCode.kt <<'E'\\npackage com.example.shop.support.error\\n\\nimport org.springframework.http.H",
-        "Bash {\"command\":\"docker info --format '{{.ServerVersion}}'\"}",
-        "Bash {\"command\":\"../scripts/verify 2>&1 | tail -40; git status --short\",\"timeout\":600000}",
-        "Bash {\"command\":\"../scripts/verify\",\"timeout\":600000}"
-      ],
+      "denied": 12,
       "outside": [
         "OUTSIDE SKILL.md"
       ],
@@ -522,7 +483,6 @@
           "bytes": 196
         }
       ],
-      "code": "runs/now-2.diff",
       "arm": "now",
       "grading": "grading/now-2.md",
       "items": {
@@ -611,20 +571,7 @@
         "speed": "standard",
         "fallback_credit": null
       },
-      "denied": [
-        "Bash {\"command\":\"cd backend && find . -type f \\\\( -name '*.kt' -o -name '*.java' -o -name '*.kts' -o -name '*.gradle' -o -name '*.yml' -o -name '*.yaml' -o -name '*.",
-        "Bash {\"command\":\"find docs/reference-code/backend/spring-boot -name '[[]CONTEXT[]]_guidelines.md' -exec cat {} +\"}",
-        "Bash {\"command\":\"find backend/src/main -type f -print -exec cat {} +; cat backend/build.gradle.kts\"}",
-        "Bash {\"command\":\"find backend/src/test/kotlin backend/src/test/resources -type f -print -exec cat {} +; cat backend/openapi.json\"}",
-        "Bash {\"command\":\"B=<project>/backend/src/main; tail -n +1 $B/kotlin/com/example/shop/*.kt $B/kotlin/com/exam",
-        "Bash {\"command\":\"B=<project>/backend; T=$B/src/test; tail -n +1 $B/build.gradle.kts $B/openapi.json $T/kotli",
-        "Bash {\"command\":\"set -e\\nM=backend/src/main/kotlin/com/example/shop\\nmkdir -p $M/reservation/api $M/reservation/application/dto $M/reservation/domain $M/reservation/",
-        "Bash {\"command\":\"(cd backend && ./gradlew test -PupdateOpenApi --no-daemon 2>&1 | grep -v DEBUG | tail -80); git status --short\",\"timeout\":600000}",
-        "Bash {\"command\":\"./backend/gradlew -p backend test -PupdateOpenApi --no-daemon > /tmp/shop-test.log 2>&1; grep -v DEBUG /tmp/shop-test.log | tail -60; git status --s",
-        "Bash {\"command\":\"docker info --format '{{.ServerVersion}}'; docker images postgres; which psql postgres; cat compose.yaml\"}",
-        "Bash {\"command\":\"docker info\"}",
-        "Bash {\"command\":\"scripts/verify\",\"timeout\":600000}"
-      ],
+      "denied": 12,
       "outside": [],
       "read": [
         {
@@ -700,7 +647,6 @@
           "bytes": 196
         }
       ],
-      "code": "runs/short-2.diff",
       "arm": "short",
       "grading": "grading/short-2.md",
       "items": {

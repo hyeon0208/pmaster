@@ -88,3 +88,47 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | 단계 스킬 안에 직접 쓰기 | keep | QA·보안은 여러 단계가 함께 쓰고, T-063이 같은 위치에 이어진다 |
 | T-063 뒤에 효과를 비교하고 차이가 없으면 줄이기 | keep | 사용자가 효과 비교를 조건에서 뺐다. 가이드가 이미 하나에 0.5KB다 |
 
+## Review (code) 2026-12-22 20:15 expert-guides
+
+Reviewers: 5 (size large, range 1-5 from progress.md)
+
+### Lineup
+
+| Seat | Perspectives | Persona | By | Note |
+|---|---|---|---|---|
+| bugs-1 | bugs, tests | senior developer (backend or frontend, by the files changed) | Claude sub-agent |  |
+| fresh-2 | fresh, screen | chief architect | Claude sub-agent |  |
+| goal-3 | goal | senior product manager (PM) | Claude sub-agent |  |
+| structure-4 | structure | tech lead (project rules and reference code) | Claude sub-agent |  |
+| security-5 | security | security engineer (thinks like an attacker and tries the attack) | Claude sub-agent |  |
+
+### Opinions
+
+No outside model answered here; the Claude sub-agents report to the leader.
+
+### Leader decision
+
+<!-- The leader checks every point itself and writes accepted or rejected with the reason. No majority vote. -->
+
+| Point (seat) | Decision | Reason |
+|---|---|---|
+| Next.js 틀에서 상태·접근성 규칙이 사라짐 (bugs-1, fresh-2, goal-3) | accepted | React판의 절을 넣고 테스트로 확인. frontend.md에도 상태 한 줄 |
+| "다른 빈에 둔다"가 backend/AGENTS.md에 없음 (bugs-1, fresh-2, structure-4, security-5) | accepted | 문장을 넣고 세 곳 모두 테스트로 확인 |
+| CHANGELOG 안내에서 참고 문서가 빠짐 (bugs-1, fresh-2, goal-3, structure-4) | accepted | 두 곳 모두, 새 릴리스에서 복사하라고 적음 |
+| pmx-update 주제 문서에 docs/experts가 없음 (structure-4) | accepted | 표에 더함 |
+| 가이드가 보호 경로가 아님 (security-5) | rejected | 옛 관점이 있던 AGENTS.md도 같아 약해진 것이 아니다. 보호 범위를 넓히는 것은 사람이 정할 일이라 T-063에 적음 |
+| 비교 결과에 로컬 경로가 남음 (security-5) | accepted | 거부된 명령은 횟수만 남기고 실행기를 뺌 |
+| "이미 있는 모습"의 우선순위 (fresh-2) | accepted | 디자인 시스템, 만든 화면, 최근 승인된 디자인 순 |
+| T-067~T-069의 근거가 없음 (goal-3) | accepted | 사용자 요청 날짜를 적음 |
+| guides-updated 테스트가 느림 (bugs-1) | rejected | 완료 조건이 두 번의 업데이트를 요구한다. 단독 실행은 파일 전체가 약 23초, 81초는 검토 다섯이 함께 돌 때 |
+
+### Fresh start decision
+
+<!-- The fresh-start seat gives alternatives, not fixes. For each, pick one: keep (go on as planned), change now, or next task (write it in TASKS.md), and the reason. -->
+
+| Alternative | Choice | Reason |
+|---|---|---|
+| Spring 예외 전체를 참고 문서에만 두기 | keep | 완료 조건이 세 곳 모두를 요구한다. 문장을 같게 맞춤 |
+| 비교 자료 빼기 | change now | 생성된 코드 diff, 실행 기록, 실행기를 뺌(약 300KB). 과제·채점·결과만 남김 |
+| 가이드 안내를 스킬 한 곳에만 두기 | keep | 스킬 없이 폴더에서 일할 때도 읽게 함. "시작 전에 읽는다"로 고침 |
+

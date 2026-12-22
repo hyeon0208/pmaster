@@ -31,3 +31,6 @@ T-062: 전문가 가이드.
 - 2026-12-22 approval: 새 범위(전문가 7명, 역할과 관점만, 영어)의 기획과 완료 조건 6개 ("승인한다.")
 - 2026-12-22 red: 새 테스트 6개 모두 실패 확인(가이드, 스킬 안내, 폴더 안내, 예외, 설치, 업데이트가 아직 없음)
 - 2026-12-22 iteration 1: 구현. 새 테스트 6/6, 관련 테스트 19파일 217개, check:docs 통과. 전체 scripts/verify는 돌리지 않음(CI가 판정)
+- 2026-12-22 review: code 5 reviewers, 12 findings (10 fixed)
+- 2026-12-22 iteration 2: 리뷰 반영. expert-guides·pmx-init·pmx-adopt·check-docs·skill-chain·codeowners 테스트 82개와 check:docs 통과
+- 2026-12-22 self-correct: nothing due
