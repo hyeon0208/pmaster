@@ -16,3 +16,4 @@ T-070: 검사 명령이 남긴 임시 폴더를 지우는 verify.
 - 2026-12-22 12:52 same-failure: check root-test-scripts: ✖ temp-problems: a folder that cannot be removed is named and changes no result (Nms) ×4 (limit 3). Stopped; premises and attempts follow.
 - 2026-12-22 note: 12:51·12:52 same-failure의 전제 — 두 번째 패치(검토 수정)를 사람이 적용하기 전의 실행. 그때 완료 기준 188개는 모두 통과. 적용한 뒤 관련 테스트 92개 통과, 실패 0
 - 2026-12-22 self-correct: nothing due
+- 2026-12-22 re-review: CLEAR (content:f65dbe203e2f)
