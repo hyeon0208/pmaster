@@ -9,6 +9,7 @@ import path from "node:path";
 import * as hook from "../lib/auto/hook.mjs";
 import { isStopped, paths, readJson, setStop, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { watch } from "../lib/auto/watch.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_")) delete process.env[k];
 const scripts = path.join(import.meta.dirname, "..");
@@ -114,7 +115,7 @@ test("notify-stop: silent when a person stopped it; a broken, missing or hanging
 
 // The hook as Claude Code runs it, from a copy whose runner only stays alive for a while.
 function hookIn(r, event, input = {}, env = ATTENDED) {
-  const copy = path.join(tmp("afn-copy-"), "scripts");
+  const copy = path.join(tempDir("afn-copy-"), "scripts");
   assert.equal(spawnSync("cp", ["-R", scripts, copy]).status, 0);
   writeFileSync(path.join(copy, "lib", "auto", "main.mjs"), "setTimeout(() => {}, 3000);\n");
   const o = spawnSync(process.execPath, [path.join(copy, "lib", "auto", "hook.mjs")], { encoding: "utf8", input: JSON.stringify({ hook_event_name: event, cwd: r.dir, session_id: "s", prompt_id: "p", ...input }), env: { ...env, CLAUDE_PROJECT_DIR: r.dir } });

@@ -10,7 +10,7 @@
 
 ## 무엇
 
-- `scripts/lib/verify/run.mjs`의 `sh`가 명령마다 빈 임시 폴더를 만들어 `TMPDIR`(과 `TMP`·`TEMP`)로 넘기고, 명령이 끝나면 그 폴더만 지운다. `scripts/prove-check`도 같은 함수를 쓴다.
+- `scripts/lib/verify/run.mjs`의 `sh`가 명령마다 빈 임시 폴더를 만들어 `TMPDIR`(과 `TMP`·`TEMP`)로 넘기고, 명령이 끝나면 그 폴더만 지운다. 지우지 못한 폴더는 이름을 알린다. 폴더를 만들지 못하면(디스크가 참) 코드 실패가 아니라 INCONCLUSIVE다.
 - 폴더를 지우지 못해도 판정은 바뀌지 않는다.
 - 가장 큰 폴더를 남기던 테스트 도우미(verify-helpers, pmx-update-helpers, check-secrets, auto-finish-notice)는 테스트 파일을 따로 돌려도 끝날 때 지운다.
 
@@ -21,6 +21,7 @@
 
 ## 범위 밖
 
+- `scripts/prove-check`: 명령을 실행하는 코드가 따로라 그대로다(드물게 돌림). `TMPDIR`을 읽지 않는 프로그램(macOS의 Java, 틀 없는 `mktemp -d`)이 시스템 임시 폴더에 남기는 것.
 - 이미 쌓인 폴더 지우기(사람이 함), verify가 SIGKILL로 죽은 경우, 테스트 파일을 verify 없이 직접 돌릴 때 나머지 작은 폴더.
 
 ## AI가 정한 가정
