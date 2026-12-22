@@ -22,5 +22,8 @@ T-030: 보호 파일 목록을 표 하나에서 만들기(②③④).
 - 2026-12-23 approval: #81을 마무리해 새 PR로 올림 ("추천데로해", hyeonjun)
 - 2026-12-23 task: T-030
 - 2026-12-23 reviewers: 1-5 (by hyeonjun, 기본값)
-- 2026-12-23 approved: intent and acceptance (3 items) by hyeonjun ("추천데로해": #81의 지적을 고쳐 마무리. closure-by-running에 "일을 한 흔적" 조건을 더함)
+- 2026-12-23 approved: intent and acceptance (3 items) by hyeonjun ("추천데로해": #81의 지적을 고쳐 마무리하기로 함. closure-by-running에 "일을 한 흔적" 조건을 더함)
 - 2026-12-23 fix: #81 검토의 지적 7건 가운데 6건 반영. ④를 대신이 아니라 더한 것은 그대로(승인된 core-closure가 소스 따라가기를 요구함)
+- 2026-12-23 tests: 관련 테스트 통과, 입구 6개를 일부러 일찍 끝내면 모두 실패함을 확인. 전체 scripts/verify와 Linux는 CI에서
+- 2026-12-23 review: code 3 reviewers, 6 findings (4 fixed)
+- 2026-12-23 self-correct: nothing due

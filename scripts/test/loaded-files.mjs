@@ -51,7 +51,7 @@ registerHooks({
 });
 `);
   const bash = spawnSync("sh", ["-c", "command -v bash"], { encoding: "utf8" }).stdout.trim();
-  const PATH = fakeBin({ gh: "exit 1", claude: "exit 1" });
+  const PATH = fakeBin({ gh: "exit 1", claude: "exit 1", gitleaks: 'case "$1" in stdin) cat > /dev/null;; esac; echo "gitleaks stub $1"' });
   const shim = path.join(PATH.split(":")[0], "bash");
   writeFileSync(shim, `#!/bin/sh\nif [ -f "$1" ]; then printf '%s/%s\\n' "$(cd "$(dirname "$1")" && pwd -P)" "$(basename "$1")" >> '${log}'; fi\nexec '${bash}' "$@"\n`);
   chmodSync(shim, 0o755);

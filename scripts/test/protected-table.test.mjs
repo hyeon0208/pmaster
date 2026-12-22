@@ -3,11 +3,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as guard from "../lib/guard.mjs";
 import * as table from "../lib/protected-paths.mjs";
+import { TEXT } from "../lib/auto/text.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const { codeownersText, isProtectedRel } = guard;
@@ -113,40 +114,40 @@ spawnSync(process.env.CLAUDE_PROJECT_DIR + "/scripts/" + name.slice(0, 3), { std
   assert.deepEqual(r.files, ["scripts/hid", "scripts/lib/child.mjs", "scripts/lib/hidden.mjs", "scripts/lib/hook.mjs"]);
 });
 
-// What each entry always loads. Static imports are recorded even when an entry ends at once, so DID has what only its work
-// shows. A new entry needs a line here.
-const LOADS = {
-  "scripts/lib/guard.mjs": ["scripts/lib/protected-paths.mjs", "scripts/lib/protected-ask.mjs"],
-  "scripts/lib/plan-gate.mjs": ["scripts/lib/task-records.mjs"],
-  "scripts/lib/docs-guard.mjs": ["scripts/lib/docs-index.mjs"],
-  "scripts/lib/stop-hook.mjs": ["scripts/lib/task-records.mjs", "scripts/verify", "scripts/lib/verify/main.mjs"],
-  "scripts/lib/stage-line.mjs": ["scripts/lib/status.mjs", "scripts/lib/status-command.mjs"],
-  "scripts/lib/skills-hook.mjs": ["scripts/lib/status.mjs", "scripts/lib/update/notice.mjs"],
-  "scripts/lib/auto/hook.mjs": ["scripts/lib/auto/state.mjs"],
-  ".githooks/pre-commit": ["scripts/check-private.mjs", "scripts/check-secrets", "scripts/lib/env-files.mjs"],
-  ".githooks/pre-push": ["scripts/lib/guard.mjs", "scripts/check-secrets"],
-  "scripts/verify": ["scripts/lib/verify/main.mjs", "scripts/lib/verify/checks.mjs"],
-  "scripts/audit-run": ["scripts/lib/audit/audit.mjs"],
-  "scripts/land": ["scripts/lib/land.mjs", "scripts/verify", "scripts/audit-run"],
-  "scripts/check-config.mjs": ["scripts/lib/json-schema.mjs"],
-  "scripts/check-docs.mjs": ["scripts/lib/docs-index.mjs"],
-  "scripts/check-private.mjs": [],
-  "scripts/check-secrets": ["scripts/lib/env-files.mjs"],
-  "scripts/check-skills.mjs": [],
-  "scripts/check-versions.mjs": ["scripts/lib/gradle-versions.mjs"],
-};
-
-const DID = {
-  "scripts/lib/guard.mjs": /writes a protected path/,
-  "scripts/lib/stage-line.mjs": /T-001 demo/,
-  "scripts/lib/skills-hook.mjs": /T-001 demo/,
-  ".githooks/pre-commit": /no personal paths/,
-  "scripts/verify": /VERIFIED[\s\S]*ran [1-9]\d* checks, 1 acceptance items/,
-  "scripts/audit-run": /protected paths changed.*guard\.mjs[\s\S]*PASS/,
-  "scripts/land": /VERIFIED[\s\S]*PASS[\s\S]*git merge --ff-only feat/,
-  "scripts/check-config.mjs": /: ok/,
-  "scripts/check-private.mjs": /no personal paths/,
-  "scripts/check-skills.mjs": /[1-9]\d* skills/,
+// What each entry always loads, and what only its work shows: static imports are recorded even when an entry ends at once.
+// did is a pattern of its output, or a check of what it left in the copy. An entry that prints nothing when all is well
+// runs once more with a file spoiled. A new entry needs a line here; a hook that runs at several events, one for each.
+const HOOK = { session_id: "s1", prompt_id: "p1" };
+const ENTRIES = {
+  "scripts/lib/guard.mjs": { loads: ["scripts/lib/protected-paths.mjs", "scripts/lib/protected-ask.mjs"], did: /writes a protected path/, status: 2 },
+  "scripts/lib/plan-gate.mjs": { loads: ["scripts/lib/task-records.mjs"], spoil: { "product/features/demo/progress.md": "" }, did: /plan of feature "demo" \(T-001\) is not approved/ },
+  "scripts/lib/docs-guard.mjs PreToolUse": { loads: ["scripts/lib/docs-index.mjs"], did: /product\/features\/demo\/intent\.md/ },
+  "scripts/lib/docs-guard.mjs PostToolUse": {
+    loads: ["scripts/lib/docs-index.mjs"], input: (dir) => ({ tool_input: { file_path: path.join(dir, "docs/topics/pmx-update.md") } }),
+    spoil: { "docs/INDEX.md": "<!-- pmaster:docs-index -->\n" }, did: (dir) => readFileSync(path.join(dir, "docs/INDEX.md"), "utf8").includes("pmx-update.md"),
+  },
+  "scripts/lib/docs-guard.mjs SessionStart": { loads: ["scripts/lib/docs-index.mjs"], did: /docs\/topics\/pmx-update\.md/ },
+  "scripts/lib/stop-hook.mjs": { loads: ["scripts/lib/task-records.mjs", "scripts/verify", "scripts/lib/verify/main.mjs"], did: (dir) => existsSync(path.join(dir, ".pmaster/evidence/demo")) },
+  "scripts/lib/stage-line.mjs": { loads: ["scripts/lib/status.mjs", "scripts/lib/status-command.mjs"], did: /T-001 demo/ },
+  "scripts/lib/skills-hook.mjs": { loads: ["scripts/lib/status.mjs", "scripts/lib/update/notice.mjs"], did: /T-001 demo/ },
+  // The records of a run that was cut off, and of a start whose task list was never prepared (so no runner starts).
+  "scripts/lib/auto/hook.mjs PostToolUse": {
+    loads: ["scripts/lib/auto/state.mjs"], did: /scripts\/pmx-auto prepare/,
+    input: () => ({ tool_name: "AskUserQuestion", tool_input: {}, tool_response: { answers: { [TEXT.ko.start.question]: TEXT.ko.start.start } } }),
+  },
+  "scripts/lib/auto/hook.mjs UserPromptSubmit": { loads: ["scripts/lib/auto/state.mjs"], input: () => ({ prompt: "/pmx-auto status" }), did: /run-cut/ },
+  "scripts/lib/auto/hook.mjs SessionStart": { loads: ["scripts/lib/auto/state.mjs"], did: /run-cut/ },
+  ".githooks/pre-commit": { loads: ["scripts/check-private.mjs", "scripts/check-secrets", "scripts/lib/env-files.mjs"], did: /no personal paths[\s\S]*gitleaks stub/ },
+  ".githooks/pre-push": { loads: ["scripts/lib/guard.mjs", "scripts/check-secrets"], did: /gitleaks stub/ },
+  "scripts/verify": { loads: ["scripts/lib/verify/main.mjs", "scripts/lib/verify/checks.mjs"], did: /VERIFIED[\s\S]*ran [1-9]\d* checks, 1 acceptance items/ },
+  "scripts/audit-run": { loads: ["scripts/lib/audit/audit.mjs"], did: /protected paths changed.*guard\.mjs[\s\S]*PASS/ },
+  "scripts/land": { loads: ["scripts/lib/land.mjs", "scripts/verify", "scripts/audit-run"], did: /VERIFIED[\s\S]*PASS[\s\S]*git merge --ff-only feat/ },
+  "scripts/check-config.mjs": { loads: ["scripts/lib/json-schema.mjs"], did: /: ok/ },
+  "scripts/check-docs.mjs": { loads: ["scripts/lib/docs-index.mjs"], spoil: { "docs/INDEX.md": "<!-- pmaster:docs-index -->\n" }, did: /docs\/INDEX\.md/ },
+  "scripts/check-private.mjs": { loads: [], did: /no personal paths/ },
+  "scripts/check-secrets": { loads: ["scripts/lib/env-files.mjs"], did: /gitleaks stub/ },
+  "scripts/check-skills.mjs": { loads: [], did: /[1-9]\d* skills/ },
+  "scripts/check-versions.mjs": { loads: ["scripts/lib/gradle-versions.mjs"], spoil: { "workflow.config.json": "{" }, did: /workflow\.config\.json is not valid JSON/ },
 };
 
 // Whether an Edit of the file in an attended default-mode session is asked with the ⚠ line.
@@ -181,26 +182,43 @@ test("closure-by-running: every file the hooks, git hooks and checks load when t
   assert.equal(record("git commit -qam change").status, 0);
   const head = record("git rev-parse HEAD").output.trim();
 
-  const runs = []; // [entry, command, input]
+  const setState = `const { paths, stateDir, writeJson } = await import("./scripts/lib/auto/state.mjs"); const p = paths(stateDir(process.env.CLAUDE_PROJECT_DIR));
+writeJson(p.run, { id: "run-cut", status: "running", pid: null, tasks: [], lang: "ko" });
+writeJson(p.pending, { promptId: "p1", sessionId: "s1", lang: "ko", at: new Date().toISOString() });`;
+  const set = record("node --input-type=module", setState);
+  assert.equal(set.status, 0, set.output);
+
+  const runs = []; // [key in ENTRIES, entry, command, input]
   const edit = { tool_name: "Edit", tool_input: { file_path: path.join(dir, "scripts/lib/guard.mjs"), old_string: "a", new_string: "b" } };
   for (const [event, groups] of Object.entries(JSON.parse(readFileSync(path.join(repo, ".claude/settings.json"), "utf8")).hooks)) {
     for (const { command } of groups.flatMap((g) => g.hooks)) {
       const entry = /scripts\/[\w./-]*\w/.exec(command)?.[0];
-      runs.push([entry, command, JSON.stringify({ session_id: "s1", cwd: dir, permission_mode: "default", hook_event_name: event, prompt: "/pmx-status", source: "startup", ...edit })]);
+      const key = ENTRIES[entry] ? entry : `${entry} ${event}`;
+      const input = { ...HOOK, cwd: dir, permission_mode: "default", hook_event_name: event, prompt: "/pmx-status", source: "startup", ...edit, ...ENTRIES[key]?.input?.(dir) };
+      // auto/hook.mjs answers only a person's own window.
+      const window = entry === "scripts/lib/auto/hook.mjs" ? "CLAUDE_CODE_ENTRYPOINT=cli CLAUDE_CODE_SESSION_ATTENDED=1 " : "";
+      runs.push([key, entry, window + command, JSON.stringify(input)]);
     }
   }
   const zero = "0".repeat(40);
-  for (const f of readdirSync(path.join(repo, ".githooks"))) runs.push([`.githooks/${f}`, `.githooks/${f}`, `refs/heads/feat ${head} refs/heads/feat ${zero}\nrefs/heads/main ${head} refs/heads/main ${zero}\n`]);
+  for (const f of readdirSync(path.join(repo, ".githooks"))) runs.push([`.githooks/${f}`, `.githooks/${f}`, `.githooks/${f}`, `refs/heads/feat ${head} refs/heads/feat ${zero}\nrefs/heads/main ${head} refs/heads/main ${zero}\n`]);
   const checks = readdirSync(path.join(repo, "scripts")).filter((f) => f.startsWith("check-") && statSync(path.join(repo, "scripts", f)).isFile());
-  for (const f of ["verify", "audit-run", "land", ...checks]) runs.push([`scripts/${f}`, `${f.endsWith(".mjs") ? "node " : ""}scripts/${f}${f === "check-secrets" ? " staged" : ""}`]);
+  for (const f of ["verify", "audit-run", "land", ...checks]) runs.push([`scripts/${f}`, `scripts/${f}`, `${f.endsWith(".mjs") ? "node " : ""}scripts/${f}${f === "check-secrets" ? " staged" : ""}`]);
 
   const loaded = new Set();
-  for (const [entry, command, input] of runs) {
-    assert.ok(LOADS[entry], `${entry ?? command} is a new entry: add what it always loads to LOADS`);
+  for (const [key, entry, command, input] of runs) {
+    const want = ENTRIES[key];
+    assert.ok(want?.did, `${key} is a new entry: add what it loads and what its work shows to ENTRIES`);
     const r = record(command, input);
-    for (const f of [entry, ...LOADS[entry]]) assert.ok(r.files.includes(f), `${command} did not load ${f}:\n${r.output}`);
-    if (DID[entry]) assert.match(r.output, DID[entry], `${command} ended before its work`);
+    assert.equal(r.status, want.status ?? 0, `${command}:\n${r.output}`);
+    for (const f of [entry, ...want.loads]) assert.ok(r.files.includes(f), `${command} did not load ${f}:\n${r.output}`);
     for (const f of r.files) loaded.add(f);
+    const kept = Object.keys(want.spoil ?? {}).map((f) => [f, readFileSync(path.join(dir, f), "utf8")]);
+    for (const [f, text] of Object.entries(want.spoil ?? {})) writeFileSync(path.join(dir, f), text);
+    const shown = want.spoil ? record(command, input) : r;
+    for (const f of shown.files) loaded.add(f);
+    assert.ok(want.did instanceof RegExp ? want.did.test(shown.output) : want.did(dir), `${key} ended before its work:\n${shown.output}`);
+    for (const [f, text] of kept) writeFileSync(path.join(dir, f), text);
   }
   const missing = [];
   const files = [...loaded].sort();
