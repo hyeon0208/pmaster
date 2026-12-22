@@ -42,7 +42,6 @@
 - [ ] T-065 [scripts] 전문 지침 3단계: `adopt`가 루트에 있는 Next.js 앱을 찾고 `areas.server`·`areas.screen` 경로로 두 기준을 고름. Next.js 지침에 서버 쪽을 더함 -> depends: T-063, T-064 -> files: scripts/lib/install/, workflow.schema.json, docs/reference-code/frontend/nextjs/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: connect one-package Next.js apps
 - [ ] T-066 [docs] 전문 지침 4단계: 루트 `AGENTS.md`와 `pmx-run`에서 중복·이력·내부 구현 설명을 줄임 -> depends: T-065 -> files: AGENTS.md, .claude/skills/pmx-run/, scripts/lib/install/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: refactor: shorter root instructions
 - [ ] T-067 [scripts] (사용자 요청 2026-12-22) 리뷰에 구독 중인 CLI(Codex 등)를 검토자로 쓰기: 처음 한 번 묻고 기억함. 기획부터 -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: subscription CLIs as reviewers
-- [ ] T-068 [scripts] (사용자 요청 2026-12-22) 설치 마법사에서 디자인 도구 질문을 뺌(지금 고를 수 있는 것이 하나뿐). 기획부터 -> files: scripts/lib/install/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: no design question in the wizard
 - [ ] T-069 [scripts] (사용자 요청 2026-12-22) Codex에서 pmaster 기본 흐름(기획 → 구현 → 검증 → 리뷰) 쓰기. hook 동작을 먼저 시험함 -> depends: T-066 -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: basic flow in Codex
 - [ ] T-082 [scripts] T-051에서 남긴 것: ① `--base` 없이 부른 `scripts/verify`는 기준을 찾지 못하면(얕게 받은 저장소, `.git/shallow`에 적힌 커밋) `base none`이라 적고 HEAD와 견주어 커밋한 변경을 하나도 보지 않음(`verify/git.mjs`의 `resolveBase`, 확인함). 오류나 INCONCLUSIVE로 바꿀지, 기준 브랜치가 아직 없는 새 프로젝트는 어떻게 할지 ② `.githooks/pre-push`의 강제 push 판정(`git merge-base --is-ancestor`)은 git을 직접 불러 `git replace`로 바뀐 내용을 봄(GitHub 보호 규칙이 main을 지킴) ③ 고정 검사가 도는 동안(리더가 쓴 테스트) 바뀐 git 설정·`refs/replace/`·grafts 파일은 리더 세션 앞뒤의 비교(`gitConfigPrint`)에 걸리지 않고 다음 비교의 기준이 됨 ④ 실행기의 push는 hook 없이 하므로 비밀 검사는 올라간 뒤 CI에서만 함: 실행기가 push 전에 검사할지 -> depends: T-051 -> files: scripts/lib/verify/git.mjs, scripts/lib/verify/main.mjs, .githooks/pre-push, scripts/lib/auto/main.mjs -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: verify does not pass a change it could not compare
 - [ ] T-083 [decision] 사람이 할 일(T-051에서 남김, 자율 작업은 이 파일을 고칠 수 없음): `.claude/settings.json`의 `env`에 `GIT_NO_REPLACE_OBJECTS=1`과 `GIT_GRAFT_FILE=/dev/null/none`을 넣을지. 넣으면 대화 창과 하위 에이전트(judge, 검토자)가 부르는 git이 모두 진짜 커밋을 읽음. 하위 에이전트에도 적용되는지 먼저 확인 -> depends: T-051 -> verify: 사람 확인 -> skill: pmx-run -> commit: chore: git reads real commits in every session
@@ -52,6 +51,8 @@
 ## In Progress
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
+
+- [ ] T-068 [scripts] (사용자 요청 2026-12-22) 설치 마법사에서 디자인 도구 질문을 뺌(지금 고를 수 있는 것이 하나뿐). 기획부터 -> files: scripts/lib/install/, .claude/skills/pmx-start/, scripts/test/, docs/assets/pmx-init.tape -> feature: no-design-question -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: no design question in the wizard
 
 
 
