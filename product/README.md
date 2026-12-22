@@ -22,6 +22,7 @@ Product documents for the service built from this template.
 - Criteria only. Result fields such as `passes` fail the check; results are written to `.pmaster/evidence/<feature>/<run>/result.json`.
 - `verify` runs from the project root and exits 0 only when the behavior works. Use `npm run …`, `npx --no-install …` or `./gradlew …` so it never downloads tools.
 - Kotest specs: pass the fully qualified class name to `--tests`. A wildcard such as `'*CreateItemTest'` is not applied to Kotest specs and runs the whole suite, so one broken item fails the others too.
+- Let `verify` print what failed: a command whose output is swallowed (`| grep -q …`, `> /dev/null`) fails with nothing to tell its cause, so verify cannot tell one failure from another (it stops only at twice `maxSameFailure`).
 - Do not change or remove an item once it is on the base branch: `scripts/verify` fails and asks for human approval. Add a new id instead.
 - Commit new items with their failing tests first, then the implementation. `scripts/verify` reruns each new item at the commit that added it and fails if it already passed there.
 - Example: `examples/example-domain/product/features/example-domain/`.

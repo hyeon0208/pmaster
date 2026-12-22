@@ -40,7 +40,7 @@ test("the first run prints the new id and how to add the cause", () => {
 test("red phase: new criteria not committed, or the red commit with only product/ changes, is not recorded", () => {
   const dir = tempProject();
   commit(dir, { "TASKS.md": tasks(task("T-001", "f")) });
-  const items = ["a", "b", "c"].map((id) => item(id, `node -e "process.exit(require('fs').existsSync('impl.txt')?0:1)"`));
+  const items = ["a", "b", "c"].map((id) => item(id, `node -e "if(!require('fs').existsSync('impl.txt')){console.error('impl.txt is missing');process.exit(1)}"`));
   write(dir, "product/features/f/acceptance.json", acceptance("f", items));
   let r = verify(dir);
   assert.match(r.stdout, /verify: NOT VERIFIED/);
@@ -171,7 +171,7 @@ test("a worktree writes to the main checkout's log", () => {
 test("STOP (same failure limit) marks the line, even in the red phase", () => {
   const dir = tempProject();
   commit(dir, { "TASKS.md": tasks(task("T-001", "f")), "workflow.config.json": JSON.stringify({ maxSameFailure: 2 }) });
-  write(dir, "product/features/f/acceptance.json", acceptance("f", ["a", "b", "c"].map((id) => item(id, 'node -e "process.exit(1)"'))));
+  write(dir, "product/features/f/acceptance.json", acceptance("f", ["a", "b", "c"].map((id) => item(id, `node -e "console.error('${id} failed');process.exit(1)"`))));
   verify(dir);
   assert.equal(log(dir).length, 0);
   const r = verify(dir);

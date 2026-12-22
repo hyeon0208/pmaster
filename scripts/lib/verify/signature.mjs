@@ -35,3 +35,15 @@ export function signature(name, output = "") {
     .slice(0, 160);
   return `${name}: ${norm}`;
 }
+
+// One failing row of verify as { signature, symptom, silent }. The output is read first, then verify's own reason
+// ("failed, and the rerun timed out …"). When neither has a line to read (no output, or only skipped lines such as npm's
+// "> script" echo), the cause cannot be told: such a failure is "silent" and its signature is the name plus
+// "no output", without the exit code (grep -q exits 1 whatever failed, and a changed exit code must not restart the count).
+export function failureOf(row) {
+  const name = `${row.kind} ${row.name}`;
+  if (row.timedOut) return { signature: signature(name, "timed out"), symptom: "timed out", silent: false };
+  const text = [row.output, row.reason].find((t) => errorLine(t ?? ""));
+  if (text === undefined) return { signature: `${name}: no output`, symptom: "", silent: true };
+  return { signature: signature(name, text), symptom: errorLine(text), silent: false };
+}

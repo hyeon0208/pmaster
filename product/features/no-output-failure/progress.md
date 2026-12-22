@@ -13,3 +13,4 @@ T-041: 출력이 없는 실패를 원인별로 구분하기.
 - 2026-12-22 decision: main의 adopt-root-package `grep -q` 기준 5개는 바꾸지 않고 TASKS.md에 사람 결정 작업으로 남김 — 승인된 기준은 사람만 바꿈, 의견 셋 일치 (by 자율 작업)
 - 2026-12-22 approved: acceptance (bug, 4 items) by 자율 작업
 - 2026-12-22 red: 네 항목 모두 실패 확인 — 3번째 실행에 빈 서명 'acceptance f/x: '로 STOP, 안내 없음, 'check root-check-docs: ' 실수 줄 생김, failureOf 없음
+- 2026-12-22 fix: signature.mjs에 failureOf(출력 → 이유 → 출력 없는 실패 '<이름>: no output'), main.mjs가 출력 없는 실패의 STOP 상한을 2×maxSameFailure로, 실수 기록에서 뺌, 보고에 printed nothing (exit N) 안내. 출력 없는 실패를 고정 입력으로 쓰던 기존 테스트 2파일(mistakes, verify-acceptance)은 단언은 그대로 두고 명령이 실패 이유를 출력하게 바꿈. 문서: ADR 0016, configuration.md, how-it-works 3개, product/README.md, TASKS.md T-057
