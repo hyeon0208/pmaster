@@ -19,3 +19,4 @@ T-070: 검사 명령이 남긴 임시 폴더를 지우는 verify.
 - 2026-12-22 re-review: CLEAR (content:f65dbe203e2f)
 - 2026-12-22 note: #83과의 충돌(CHANGELOG.md, TASKS.md) 때문에 최신 main에서 새 브랜치로 커밋을 옮김. 코드는 검토한 것과 같음. PR #84 대신 새 PR
 - 2026-12-22 re-review: CLEAR (content:25e3ca9361f3)
+- 2026-12-22 note: #85가 먼저 머지되어 TASKS.md의 같은 자리가 충돌함. T-070 줄의 위치만 옮겨 풂(CHANGELOG.md도). 코드 변경 없음
