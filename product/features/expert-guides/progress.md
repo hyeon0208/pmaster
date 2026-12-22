@@ -34,3 +34,4 @@ T-062: 전문가 가이드.
 - 2026-12-22 review: code 5 reviewers, 12 findings (10 fixed)
 - 2026-12-22 iteration 2: 리뷰 반영. expert-guides·pmx-init·pmx-adopt·check-docs·skill-chain·codeowners 테스트 82개와 check:docs 통과
 - 2026-12-22 self-correct: nothing due
+- 2026-12-22 re-review: CLEAR (content:fb298c89bbc4)
