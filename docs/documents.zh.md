@@ -14,6 +14,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 技术与平台选择 | `PLAN.md` | AI 起草，人批准 | 选择技术或修改 `infra/`、compose、依赖文件时 | 是 | 不删除 |
 | 任务列表 | `TASKS.md` | AI，在任务开始和结束时 | 每个任务开始时，以及 `/pmx-status`、提示 hook 和会话开始 hook（为了在 main 上找到任务，也读本地任务分支的 TASKS.md） | 是 | 不删除（行移到 Completed） |
 | 项目介绍 | `README.md`、`README.ko.md`、`README.zh.md` | AI，随变更一起 | 人 | 是 | 不删除 |
+| issue、PR 和发布模板 | `.github/ISSUE_TEMPLATE/`、`.github/pull_request_template.md`、`.github/release_template.md` | pmaster（项目已有自己的则保留） | 编写 issue、PR 或发布说明时 | 是 | 不删除 |
 
 ## 给 AI 的指令
 
@@ -76,6 +77,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 新版本检查 | `.pmaster/state/update-check.json` | SessionStart hook（每天最多一次） | SessionStart hook | 否 | 覆盖 |
 | 本地应用状态 | `.pmaster/state/dev-up/` | `scripts/dev-up` | `scripts/dev-up --down` | 否 | 停止时 |
 | 并行会话 | `.pmaster/sessions`、`.pmaster/handoff.md`、`.pmaster/session-result.md`、`.pmaster/before-merge.patch` | `scripts/pmx-session` | 新会话和 `scripts/pmx-session results` | 否 | 会话合并之后 |
+| PR 正文 | `.pmaster/pr/<task>.md` | AI，按模板填写 | `scripts/land --body` 和自主工作运行器 | 否 | 手动 |
 | 私有名称（仅 pmaster 仓库） | `.pmaster/private-names.txt` | 人 | `scripts/check-private.mjs` | 否 | 手动 |
 | 旧版本（不再使用） | `.pmaster/state/attempts.json`、`.pmaster/state/docs-read/` | 现在没有：相同失败次数来自证据，读过的文档来自会话对话记录 | 不读 | 否 | 由下一次 verify 和会话开始删除 |
 

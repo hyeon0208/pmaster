@@ -14,6 +14,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 기술·플랫폼 선택 | `PLAN.md` | AI가 쓰고 사람이 승인 | 기술을 고르거나 `infra/`, compose, 의존성 파일을 바꿀 때 | 예 | 지우지 않음 |
 | 작업 목록 | `TASKS.md` | AI, 작업을 시작하고 끝낼 때 | 작업마다 시작할 때, `/pmx-status`·프롬프트 hook·세션 시작 hook(main에서 작업을 찾으려고 로컬 작업 브랜치의 TASKS.md도) | 예 | 지우지 않음(줄이 Completed로 옮겨짐) |
 | 프로젝트 소개 | `README.md`, `README.ko.md`, `README.zh.md` | AI, 변경과 함께 | 사람 | 예 | 지우지 않음 |
+| 이슈, PR, 릴리즈 템플릿 | `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md`, `.github/release_template.md` | pmaster(프로젝트에 자기 것이 있으면 그대로) | 이슈, PR, 릴리즈 글을 쓸 때 | 예 | 지우지 않음 |
 
 ## AI 지침
 
@@ -76,6 +77,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 새 릴리스 확인 | `.pmaster/state/update-check.json` | SessionStart hook(하루 한 번까지) | SessionStart hook | 아니오 | 덮어씀 |
 | 로컬 앱 상태 | `.pmaster/state/dev-up/` | `scripts/dev-up` | `scripts/dev-up --down` | 아니오 | 멈출 때 |
 | 병렬 세션 | `.pmaster/sessions`, `.pmaster/handoff.md`, `.pmaster/session-result.md`, `.pmaster/before-merge.patch` | `scripts/pmx-session` | 새 세션과 `scripts/pmx-session results` | 아니오 | 세션을 합친 뒤 |
+| PR 글 | `.pmaster/pr/<task>.md` | AI, 템플릿을 채워서 | `scripts/land --body`와 자율 작업 실행기 | 아니오 | 손으로 |
 | 비공개 이름(pmaster 저장소만) | `.pmaster/private-names.txt` | 사람 | `scripts/check-private.mjs` | 아니오 | 손으로 |
 | 이전 버전(더 쓰지 않음) | `.pmaster/state/attempts.json`, `.pmaster/state/docs-read/` | 지금은 없음: 같은 실패 횟수는 증거에서, 읽은 문서는 세션 대화 기록에서 판단 | 읽지 않음 | 아니오 | 다음 verify와 세션 시작이 지움 |
 

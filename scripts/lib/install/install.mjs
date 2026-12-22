@@ -25,7 +25,7 @@ export const PMASTER_ONLY = [/^docs\/topics\/autonomous-work\.md$/, /^docs\/topi
 export const OWNED = [/^scripts\//, /^\.githooks\//, /^\.claude\/(skills|agents)\//, /^\.claude\/settings\.json$/, /^workflow\.schema\.json$/, /^SKILLS\.md$/,
   /^\.github\/workflows\/(ci|pmaster)\.yml$/, /^\.github\/CODEOWNERS$/, /^docs\/(configuration|how-it-works(\.[a-z]+)?|documents(\.[a-z]+)?)\.md$/,
   /^docs\/(topics|adr)\/README\.md$/, /^docs\/experts\//, /^product\/(README|AGENTS|CLAUDE)\.md$/, /^frontend\/design\/(AGENTS|CLAUDE)\.md$/, /^\.editorconfig$/,
-  /^THIRD_PARTY_NOTICES\.md$/, /^package(-lock)?\.json$/, /^(AGENTS|CLAUDE)\.md$/];
+  /^THIRD_PARTY_NOTICES\.md$/, /^\.github\/(pull_request_template|release_template|ISSUE_TEMPLATE\/(bug|feature))\.md$/, /^package(-lock)?\.json$/, /^(AGENTS|CLAUDE)\.md$/];
 export const owned = (rel) => OWNED.some((re) => re.test(rel));
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -69,6 +69,23 @@ export function expertsFor(a) {
   if (a.design === "ai") e.push("designer");
   for (const area of ["backend", "frontend", "infra"]) if (a[area] !== "none") e.push(area);
   return e.map((n) => `docs/experts/${n}.md`);
+}
+
+// writing-templates: the pull request, issue and release templates in the project's docs language (.github/).
+export const TEMPLATES = { pr: [".github/pull_request_template.md"], issue: [".github/ISSUE_TEMPLATE/bug.md", ".github/ISSUE_TEMPLATE/feature.md"], release: [".github/release_template.md"] };
+export const templateFiles = (a, src) => Object.values(TEMPLATES).flat()
+  .map((rel) => [rel, { data: readFileSync(path.join(src, "scripts/lib/install/github", a.docsLanguage, rel.slice(".github/".length))), mode: 0o644 }]);
+
+// The template paths to leave out because the project has its own of that kind: where GitHub looks for one, in any case.
+// A kind pmaster installed before (in recorded) is pmaster's and stays managed.
+export function ownTemplates(project, recorded = {}) {
+  const inDir = (dir, re) => { try { return readdirSync(path.join(project, dir)).some((n) => re.test(n)); } catch { return false; } };
+  const own = {
+    pr: [".", "docs", ".github"].some((d) => inDir(d, /^pull_request_template(\.(md|txt))?$/i)),
+    issue: [".", "docs", ".github"].some((d) => inDir(d, /^issue_template(\.md)?$/i)),
+    release: inDir(".github", /^release_template\.md$/i),
+  };
+  return Object.entries(TEMPLATES).filter(([kind, files]) => own[kind] && !files.some((f) => recorded[f])).flatMap(([, files]) => files);
 }
 
 // The part of a text from its begin marker to the end of its end marker, or null.
@@ -288,6 +305,7 @@ export function planFiles(a, src = PMASTER) {
   const text = (s) => ({ data: Buffer.from(s), mode: 0o644 });
   const ci = readFileSync(path.join(src, ".github/workflows/ci.yml"), "utf8");
   files.set(".github/workflows/ci.yml", text(stripCiMarkers(ci, a)));
+  for (const [rel, f] of templateFiles(a, src)) files.set(rel, f);
   const has = (dir) => [...files.keys()].some((p) => under(p, dir));
   files.set(".github/CODEOWNERS", text(codeownersText(a.githubOwner, has)));
   files.set("workflow.config.json", text(workflowConfig(a)));

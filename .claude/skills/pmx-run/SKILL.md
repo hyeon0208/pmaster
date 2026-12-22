@@ -120,6 +120,7 @@ When the person says "이어서 해줘" (or the like), the prompt hook adds a `p
 
 ## 7. Land
 
+- With `git.needPR`, first write the pull request's text in `.pmaster/pr/<task>.md` (not in git) from the project's pull request template and pass it: `scripts/land [--ci] --body .pmaster/pr/<task>.md`. land stops before the checks when it is missing, not filled in or may hold a secret. Update the text when the change changes, and pass it again: land replaces the open pull request's text.
 - CI judges: `scripts/land --ci` pushes the branch and opens the pull request without a local verify. It refuses a dirty tree and content without its `re-review: CLEAR`.
 - `scripts/land` (every other project) reruns verify and audit-run and stops if either fails. It never merges into `main` or `dev`.
   - `git.autoCommit` false: it commits nothing and prints the commands for a person: the `test:` commit with the criteria and tests (first, alone, so CI's red check passes), the change commit with the task's message, then the merge (`git switch <mergeInto> && git merge --ff-only <branch>`) or, with `git.needPR`, the push and `gh pr create` with the results as the body. Show them to the person in the final message, all tasks' commands together when several ran in parallel.
