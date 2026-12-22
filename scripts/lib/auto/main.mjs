@@ -26,7 +26,7 @@ import { notice, notify } from "./notify.mjs";
 import { oneLine, statusText } from "./hook.mjs";
 import { finalSeats, rangeProblem, reviewCommit, roundPlan, storedReviews } from "./review.mjs";
 import { configRange, parseRange, rangeText } from "../review/lineup.mjs";
-import { configLang, textOf } from "./text.mjs";
+import { configLang, TEXT, textOf } from "./text.mjs";
 import { appendLine, isStopped, paths, readJson, readLines, repoKey, runAlive, setStop, stateDir, writeJson } from "./state.mjs";
 
 export const TASK_HOURS = 4;
@@ -192,13 +192,13 @@ export const leaderPrompt = (task, run, branch) => [
   `The person's words when starting: "${run.words}".`,
   "Do the task with .claude/skills/pmx-run/SKILL.md, with these autonomous rules replacing every step that asks or waits for a person:",
   "- Decide yourself: behavior, screens, data, login policy, libraries, how to build it. Never alone: put the questions of this task in one file and run `scripts/pmx-auto decide --question <file>` (Bash timeout 600000 ms). It returns independent opinions from other reviewers (user, technical and risk views); then you decide.",
-  "- Record every decision in the feature's progress.md as `- <date> decision: <what was decided> — <why> (by 자율 작업)`, and its options in the plan files.",
-  "- Every approval line names autonomous work, never a person: `- <date> approved: intent and acceptance (<n> items) by 자율 작업`. A decision record (docs/adr) says `Status: accepted by 자율 작업 (not reviewed by a person)`.",
+  `- Record every decision in the feature's progress.md as \`- <date> decision: <what was decided> — <why> (by ${textOf(run.lang).runner.author})\`, and its options in the plan files.`,
+  `- Every approval line names autonomous work, never a person: \`- <date> approved: intent and acceptance (<n> items) by ${textOf(run.lang).runner.author}\`. A decision record (docs/adr) says \`Status: accepted by ${textOf(run.lang).runner.author} (not reviewed by a person)\`.`,
   "- If TASKS.md already has a line for this task (same id or title), move that line to In Progress and keep its id. Do not add a second line for it.",
   "- Order of reasons: the person's words, then product/PRODUCT.md and earlier decisions, then how the code already works, then the smaller and easier-to-undo choice.",
   "- Commit on this branch (the criteria-and-failing-test commit first, then the implementation). Do not push, open pull requests or merge: the runner does that.",
   `- ${KEEP_CRITERIA}`,
-  `- Reviewers: the person approved the range ${run.reviewers} on the start screen. Write it in the feature's progress.md as \`- <date> reviewers: ${run.reviewers} (by 자율 작업, ${textOf(run.lang).runner.startScreen})\`; during this run scripts/review uses this range whatever --reviewers or progress.md say.`,
+  `- Reviewers: the person approved the range ${run.reviewers} on the start screen. Write it in the feature's progress.md as \`- <date> reviewers: ${run.reviewers} (by ${textOf(run.lang).runner.author}, ${textOf(run.lang).runner.startScreen})\`; during this run scripts/review uses this range whatever --reviewers or progress.md say.`,
   "- Run the plan stage of pmx-review (pmx-plan step 2a) with that range; its questions for the person go to `scripts/pmx-auto decide`. Skip the code stage of pmx-review, the judge agent and scripts/land: the runner's reviewers and merge gate replace them.",
   "- In this worktree you may change protected paths (scripts/, .claude/, .github/) while this run is live, except workflow.config.json and .claude/settings*.json. If the guard still blocks something the task needs, stop with BLOCKED: <the path and why>; never copy the work to another folder to get around it.",
   `- Deploy, production database and payment keys are not available. Build what needs them as a test double that only turns on in development and tests and stops the app from starting in production, and write it in progress.md as \`- <date> ${textOf(run.lang).runner.notChecked} <what>\` (one line each, exactly this marker).`,
@@ -278,8 +278,11 @@ function autoMergeChanged(cwd, base, head) {
 }
 
 // What a merged task changed, for the report: files with line ranges, decisions and things not verified, read from
-// the squash commit (progress.md lines `decision: … (by 자율 작업)` and the not-checked marker of any language: 확인 못 함
-// anywhere in a line; the other two only at its start, since `NOT VERIFIED` verdicts and prose are common there).
+// the squash commit (progress.md lines `- <date> decision: … (by <author>)` and the not-checked marker, of any language:
+// 확인 못 함 anywhere in a line; the other two only at its start, since `NOT VERIFIED` verdicts and prose are common there).
+// The author counts only at the end of a line, so a person's decision that quotes it is not taken for the AI's.
+const BY_AUTHOR = new RegExp(`\\s*[(（]by (?:${Object.values(TEXT).map((t) => t.runner.author).join("|")})[)）][\\s.。]*$`, "i");
+const DECISION = /^-\s*(?:\d{4}-\d\d-\d\d\s+)?decision\s*[:：]\s*(.+?)(?:(?:\s+—\s+|\s*——\s*)(.+))?$/;
 const NOT_CHECKED = /확인 못 함|^-\s*(?:\d{4}-\d\d-\d\d\s+)?(?:not checked|未确认)\s*[:：]/i;
 export function taskFacts(root, commit) {
   if (!commit) return {};
@@ -291,8 +294,8 @@ export function taskFacts(root, commit) {
     return { file, added: Number(added) || 0, removed: Number(removed) || 0, from, to: from ? from + Math.max(0, Number(hunk[2] ?? 1) - 1) : null };
   });
   const added = git(root, "diff", "-U0", `${commit}^`, commit, "--", "*progress.md").out.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).map((l) => l.slice(1));
-  const decisions = added.map((l) => l.match(/decision:\s*(.+?)(?:\s+—\s+(.+?))?\s*\(by 자율 작업\)/)).filter(Boolean).map((m) => ({ what: m[1], why: m[2] ?? "" }));
-  const unverified = added.filter((l) => NOT_CHECKED.test(l)).map((l) => l.replace(/^-\s*/, "").replace(/\s*\(by 자율 작업\)\s*$/, "").trim());
+  const decisions = added.filter((l) => BY_AUTHOR.test(l)).map((l) => l.replace(BY_AUTHOR, "").match(DECISION)).filter(Boolean).map((m) => ({ what: m[1], why: m[2] ?? "" }));
+  const unverified = added.filter((l) => NOT_CHECKED.test(l)).map((l) => l.replace(/^-\s*/, "").replace(BY_AUTHOR, "").trim());
   return { files, decisions, unverified };
 }
 

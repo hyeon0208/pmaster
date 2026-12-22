@@ -260,7 +260,7 @@ test("no-stray-korean: person-visible words live in the table, complete in every
   const auto = path.join(scripts, "lib", "auto");
   const files = [...readdirSync(auto).filter((f) => f !== "text.mjs").map((f) => path.join(auto, f)), path.join(scripts, "lib", "pmx-config.mjs")];
   for (const f of files) {
-    const code = readFileSync(f, "utf8").split("\n").map((l) => l.replace(/(^|\s)\/\/.*$/, "").replace(/by 자율 작업|확인 못 함/g, ""));
+    const code = readFileSync(f, "utf8").split("\n").map((l) => l.replace(/(^|\s)\/\/.*$/, "").replace(/확인 못 함/g, ""));
     assert.deepEqual(code.filter((l) => HANGUL.test(l)), [], f);
   }
   const keys = (o, at = "") => Object.entries(o).flatMap(([k, v]) => (v && typeof v === "object" ? keys(v, `${at}${k}.`) : [`${at}${k}:${typeof v}`])).sort();
