@@ -44,9 +44,9 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
-- [ ] T-041 [scripts] T-029에서 남긴 것: 출력을 `grep -q`로 삼키는 acceptance 명령(adopt-root-package)은 실패해도 출력이 없어 서명이 비고, 원인이 달라도 같은 실패로 세어짐. 서명이 비면 종료 코드·안내를 쓰거나 새 기준에서 출력을 삼키는 명령을 막을지 -> depends: T-029 -> verify: `scripts/verify` -> feature: no-output-failure -> skill: pmx-run -> commit: fix: failures without output are not counted as the same failure
-
 ## Completed
+
+- [x] T-041 [scripts] T-029에서 남긴 것: 출력을 `grep -q`로 삼키는 acceptance 명령(adopt-root-package)은 실패해도 출력이 없어 서명이 비고, 원인이 달라도 같은 실패로 세어짐. 서명이 비면 종료 코드·안내를 쓰거나 새 기준에서 출력을 삼키는 명령을 막을지 -> depends: T-029 -> verify: `scripts/verify` -> feature: no-output-failure -> skill: pmx-run -> commit: fix: failures without output are not counted as the same failure
 
 - [x] T-048 [scripts] T-042에서 남긴 것: `scripts/lib/prove-check.mjs`(검사 증명)와 자율 작업 실행기의 `claude` 실행(`scripts/lib/auto/claude.mjs`)은 제한 시간에 SIGTERM을 바로 아래 프로세스에만 보냄. 그것을 무시하는 자식이 있으면 끝나지 않고 손자는 남음. `scripts/lib/verify/run.mjs`의 `sh`처럼 묶음째 끊기 -> depends: T-042 -> feature: cut-with-children -> files: scripts/lib/prove-check.mjs, scripts/lib/verify/run.mjs, docs/, scripts/lib/auto/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: prove-check and the autonomous runner cut a hung command with its children
 - [x] T-046 [scripts] T-045에서 남긴 것(기획 검토): 자율 작업 리더가 기준 커밋 뒤 `product/features/*/acceptance.json`을 Edit·Write로 고치려 할 때 guard가 바로 막아 되돌아가는 일 자체를 없앰. Bash 쓰기는 지나칠 수 있어 실행기 판정은 그대로 둠 -> depends: T-045 -> feature: auto-criteria-guard -> files: scripts/lib/guard.mjs, scripts/lib/auto/, scripts/test/, docs/, CHANGELOG.md, AGENTS.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: guard keeps approved criteria unchanged in autonomous work
