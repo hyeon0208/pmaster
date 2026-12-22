@@ -59,6 +59,13 @@ export function gitConfigPrint(cwd) {
   const pointer = (() => { try { return readFileSync(path.join(cwd, ".git"), "utf8"); } catch { return "dir"; } })();
   return [read("--local"), read("--worktree"), pointer].join("\n--\n");
 }
+// What makes git show other content or parents for a commit (git-replace): refs/replace/ and the older grafts file, both
+// shared with the person's checkout, where the next commit could undo files of main unseen. The runner's own git ignores
+// them (REAL_COMMITS). Not --git-path info/grafts: that answers with GIT_GRAFT_FILE.
+function gitMarks(cwd) {
+  const file = path.join(git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir").out, "info", "grafts");
+  return `${git(cwd, "for-each-ref", "--format=%(refname) %(objectname)", "refs/replace").out}\n--\n${existsSync(file) ? readFileSync(file, "utf8") : ""}`;
+}
 const gh = (cwd, ...args) => sh("gh", args, { cwd });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const readCfg = (root) => readJson(path.join(root, "workflow.config.json"), {});
@@ -772,15 +779,18 @@ class Runner {
       }
     };
     const config = gitConfigPrint(cwd);
+    const marks = gitMarks(cwd);
     const r = await runWithLimits({ cwd, prompt, onData, settings: path.join(this.run.frozenDir, "settings.json"), resume: task.sessionId, timeoutMs: 3 * 3600_000, shouldStop: () => this.stopped(), env: { PMX_AUTO_RUN: this.run.id, PMX_AUTO_ROLE: "leader", PMX_AUTO_CI: ci ? "1" : "" } }, { shouldStop: () => this.stopped(), log: (e) => this.log({ task: task.id, ...e }) });
     // A session cut with its processes (time limit, a person's stop, or a process left holding its output).
     if (r.cut) this.log({ task: task.id, event: "leader-cut", cut: r.cut });
+    const changed = (what) => {
+      setStop(this.dir, `${task.id}: ${what} changed during the leader session`);
+      this.log({ task: task.id, event: "stop", reason: `${what} changed during the leader session` });
+      return true;
+    };
     // The guard keeps the leader from changing git config; if it changed anyway, nothing more runs git here.
-    if (gitConfigPrint(cwd) !== config) {
-      r.configChanged = true;
-      setStop(this.dir, `${task.id}: git config changed during the leader session`);
-      this.log({ task: task.id, event: "stop", reason: "git config changed during the leader session" });
-    }
+    r.configChanged = gitConfigPrint(cwd) !== config && changed("git config");
+    r.marksChanged = gitMarks(cwd) !== marks && changed("what git shows for commits (git replace, info/grafts)");
     task.sessionId = r.sessionId ?? task.sessionId;
     task.waitedMs = (task.waitedMs ?? 0) + r.waitedMs;
     task.cost = (task.cost ?? 0) + (r.cost ?? 0);
@@ -853,6 +863,7 @@ class Runner {
         const r = await this.leader(task, wt, prompt, { ci });
         const blocked = (task.leaderBlocked ?? null) !== null;
         if (r.configChanged) return this.hold(task, textOf(run.lang).runner.gitConfigChanged, task.pr, { noRetry: blocked });
+        if (r.marksChanged) return this.hold(task, textOf(run.lang).runner.gitMarksChanged, task.pr, { noRetry: blocked });
         const said = String(r.text ?? "").match(/^SUMMARY:\s*(.+)$/m)?.[1];
         if (said) task.summary = said.trim();
         // Held before a stop is looked at, or resume would go on with it. Nothing is pushed: the commits stay local.
