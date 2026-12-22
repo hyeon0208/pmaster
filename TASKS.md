@@ -43,10 +43,9 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
-- [ ] T-038 [scripts] T-028에서 남긴 것: 자율 작업의 기록 표시 `(by 자율 작업)`이 en·zh 프로젝트의 progress.md·결정 기록에도 한국어로 남음. 언어별로 적고 읽을 때는 세 언어를 모두 알아듣게(`scripts/lib/auto/main.mjs` leaderPrompt·taskFacts) -> depends: T-028 -> feature: auto-author-marker -> files: scripts/lib/auto/, scripts/test/, docs/, CHANGELOG.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: autonomous work records name their author in the docs language
-
 ## Completed
 
+- [x] T-038 [scripts] T-028에서 남긴 것: 자율 작업의 기록 표시 `(by 자율 작업)`이 en·zh 프로젝트의 progress.md·결정 기록에도 한국어로 남음. 언어별로 적고 읽을 때는 세 언어를 모두 알아듣게(`scripts/lib/auto/main.mjs` leaderPrompt·taskFacts) -> depends: T-028 -> feature: auto-author-marker -> files: scripts/lib/auto/, scripts/test/, docs/, CHANGELOG.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: autonomous work records name their author in the docs language
 - [x] T-041 [scripts] T-029에서 남긴 것: 출력을 `grep -q`로 삼키는 acceptance 명령(adopt-root-package)은 실패해도 출력이 없어 서명이 비고, 원인이 달라도 같은 실패로 세어짐. 서명이 비면 종료 코드·안내를 쓰거나 새 기준에서 출력을 삼키는 명령을 막을지 -> depends: T-029 -> verify: `scripts/verify` -> feature: no-output-failure -> skill: pmx-run -> commit: fix: failures without output are not counted as the same failure
 
 - [x] T-048 [scripts] T-042에서 남긴 것: `scripts/lib/prove-check.mjs`(검사 증명)와 자율 작업 실행기의 `claude` 실행(`scripts/lib/auto/claude.mjs`)은 제한 시간에 SIGTERM을 바로 아래 프로세스에만 보냄. 그것을 무시하는 자식이 있으면 끝나지 않고 손자는 남음. `scripts/lib/verify/run.mjs`의 `sh`처럼 묶음째 끊기 -> depends: T-042 -> feature: cut-with-children -> files: scripts/lib/prove-check.mjs, scripts/lib/verify/run.mjs, docs/, scripts/lib/auto/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: prove-check and the autonomous runner cut a hung command with its children
