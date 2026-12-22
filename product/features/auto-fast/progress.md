@@ -10,3 +10,6 @@ T-061: 작업 절차를 빠르게.
 - 2026-12-22 review: code 1 reviewers, 9 findings (9 fixed), 같은 검토자의 재검토 두 번 뒤 CLEAR
 - 2026-12-22 self-correct: nothing due
 - 2026-12-22 note: 구현과 검토를 저장소 밖 복사본에서 끝낸 뒤 보호된 파일의 패치를 한 번만 부탁하기로 함
+- 2026-12-22 approval: 사람이 검토를 마친 패치를 한 번에 적용함(git apply)
+- 2026-12-22 note: 저장소의 내용이 검토한 복사본과 같음을 파일 해시로 확인. 검토자의 CLEAR 뒤에 바뀐 것은 기록뿐(cross-review.md, TASKS.md의 T-061 줄, 이 파일). 관련 테스트 246개 통과, 전체 검사는 PR의 CI가 함
+- 2026-12-22 re-review: CLEAR (content:117ce877b642)
