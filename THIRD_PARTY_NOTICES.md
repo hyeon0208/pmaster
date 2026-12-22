@@ -63,7 +63,7 @@ SOFTWARE.
 ## garrytan/gstack
 
 - Source: https://github.com/garrytan/gstack
-- Used in: expert viewpoints summarized in backend/, frontend/, frontend/design/ and infra/ AGENTS.md
+- Used in: expert roles and viewpoints summarized in docs/experts/
 
 ```text
 MIT License

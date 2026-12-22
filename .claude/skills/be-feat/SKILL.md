@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # be-feat
 
-Owns `backend/`. Also read `backend/AGENTS.md`.
+Owns `backend/`. Also read `backend/AGENTS.md`. Before you start, read `docs/experts/backend.md` and `docs/experts/security.md` and work from those viewpoints.
 
 1. **Reference first.** Stack = `stack.backend` in `workflow.config.json` (default `spring-boot`). Read `docs/reference-code/backend/<stack>/**/[CONTEXT]_guidelines.md` and follow the same structure and naming. Never use code from `[IGNORE]_deprecated.md`. Do not read other stacks' folders.
 2. **Versions.** Build files must match the baseline line in the reference (`scripts/verify` check `reference-versions`). If they differ, change the build file to the baseline. Raising the baseline is a person's decision (new library or cost).

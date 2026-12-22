@@ -1,5 +1,5 @@
 # Application Context
-<!-- updated: 2026-12-08 -->
+<!-- updated: 2026-12-22 -->
 
 언어: [English](%5BCONTEXT%5D_guidelines.md) | 한국어
 
@@ -23,7 +23,7 @@ class ProfileReadService(
 }
 ```
 
-쓰기 Service는 `XxxWriteService`로 이름 짓고 class-level `@Transactional`을 붙인다. Service interface는 만들지 않는다.
+쓰기 Service는 `XxxWriteService`로 이름 짓고 class-level `@Transactional`을 붙인다. Service interface는 만들지 않는다. 예외: 외부 서비스(결제 등)를 호출하는 흐름은 호출하는 동안 트랜잭션을 잡지 않으므로 그 Service에는 class-level `@Transactional`을 붙이지 않는다. 짧은 트랜잭션으로 대상을 처리 중으로 바꾸고, 트랜잭션 밖에서 호출한 뒤, 두 번째 짧은 트랜잭션에서 조건을 다시 확인하고 확정한다. 조건이 어긋나면 외부 작업을 취소하고, 결과를 모르면 확인할 것으로 남긴다. 짧은 트랜잭션은 각각 다른 빈의 메서드에 둔다. 같은 클래스의 메서드를 부르면 트랜잭션을 시작하는 프록시를 거치지 않는다.
 
 ```kotlin
 @Service

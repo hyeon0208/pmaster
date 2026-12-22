@@ -1,5 +1,7 @@
 # Backend Instructions
 
+Expert viewpoint: `docs/experts/backend.md` (from the project root).
+
 ## Scope
 
 This package is a Kotlin and Spring Boot API. It uses Spring MVC, JPA, PostgreSQL, Flyway, Bean Validation, OpenAPI, Kotest and MockK by default.
@@ -17,6 +19,8 @@ Under each domain's top-level package, keep `api`, `application`, `domain` and `
 Do not nest requests and responses inside a generic DTO, or gather types with different responsibilities in `Models.kt` or `Dtos.kt`. The factory that turns an entity or domain object into a response DTO goes in the DTO's `companion object`: `from` for one argument, `of` for two or more. Do not write conversion methods inside services. By default an entity owns both its domain rules and its persisted state and extends `BaseEntity`. When size and rule complexity really grow enough to need a split, propose the options with reasons and get approval first.
 
 Name read services `XxxReadService` without a class-level `@Transactional`; put `@Transactional(readOnly = true)` only on methods that really need a read transaction. Name write services `XxxWriteService` with a class-level `@Transactional`. Do not create service interfaces.
+
+Exception: a flow that calls an outside service (a payment, for example) does not hold a transaction during the call, so its service has no class-level `@Transactional`. A short transaction marks the target in progress, the call runs outside any transaction, and a second short transaction checks the conditions again and confirms. If they no longer hold, cancel the outside effect; if the result is unknown, leave it marked to be checked.
 
 ## Enforced Rules
 
@@ -48,14 +52,10 @@ Only the `test` profile turns on SQL debugging: `org.hibernate.SQL` at `DEBUG`, 
 
 API prefix, authentication, per-domain concurrency, data retention and provider-specific runtime values follow `../PLAN.md` and `../product/PRODUCT.md`. Do not add Spring Security, caching or messaging before a real need is approved.
 
-## Expert View
-
-Review your own change as a senior backend engineer would (viewpoint adapted from gstack's engineering review, see `THIRD_PARTY_NOTICES.md`):
+## Data and Tests
 
 - Storage follows the data's queries, integrity rules and update boundaries: fields queried, constrained or updated on their own get columns or tables; JSON only for a document read and written whole.
 - Every behavior has a test, and every test would catch a real regression.
-- Smallest clear change; share code only when the behavior and its reliability are really common, not because it looks alike.
-- Boring technology first. Explicit over clever. Think through the edge cases: empty, duplicate, concurrent, too large, not allowed.
 
 ## Verification
 

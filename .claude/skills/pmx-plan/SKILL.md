@@ -8,6 +8,8 @@ disable-model-invocation: true
 
 Owns `product/features/<slug>/`. Rules: `product/AGENTS.md`; policy: `product/PRODUCT.md`. Write in `docsLanguage` from `workflow.config.json` (field names in `acceptance.json`, the marker comments and the approval line stay English). Until the approval line in step 8 exists, the plan gate blocks writes outside `product/`, `TASKS.md` and `.pmaster/`.
 
+Before you start, read `docs/experts/planner.md` and work from that viewpoint.
+
 Fixed order: ① interview (only when the goal is unclear) → ② intent and acceptance draft → ③ plan review (`pmx-review`) → ④ grilling → ⑤ restate → ⑥ intent check → ⑦ one-page approval. A small feature: ② → ③ → ⑥ → ⑦. `<skill>` means: Read `.claude/skills/<skill>/SKILL.md` and follow it.
 
 ## Terms

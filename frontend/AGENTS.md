@@ -1,5 +1,7 @@
 # Frontend Instructions
 
+Expert viewpoint: `docs/experts/frontend.md` (from the project root).
+
 ## Scope
 
 This package owns the user interface of the approved frontend profile. The default profile is React, Vite and TypeScript.
@@ -29,15 +31,6 @@ Use the layout, states, spacing and component structure of the design page as th
 ## Service-specific Extensions
 
 Per-service platform SDKs, routing, state tools and API contracts follow `../PLAN.md`. When a service needs a shared instruction changed, record it in that document first.
-
-## Expert View
-
-Review your own screen as a senior product designer and frontend engineer would (viewpoint adapted from gstack's design review, see `THIRD_PARTY_NOTICES.md`):
-
-- Every screen has one obvious next step and a clear first, second and third level; users scan, they do not read.
-- Empty, error, loading and long-content states are part of the feature, not afterthoughts.
-- Clickable things look clickable; conventions beat novelty; an element that does not earn its place is cut.
-- Each viewport is designed on purpose (thumb reach, no hover on touch), and keyboard, screen reader and contrast work.
 
 ## Verification
 
