@@ -93,6 +93,8 @@ test("fit-short: check:docs refuses a fitted file that is unknown, empty, long, 
   const EN = "Two people on the same seat.\n", KO = "같은 좌석을 두 사람이 고르는 경우를 먼저 본다.\n", ZH = "先看两个人选同一个座位的情况。\n";
   for (const [files, lang] of [[{}, "en"], [{ [qa]: EN }, "en"], [{ [qa]: KO }, "ko"], [{ [qa]: ZH }, "zh"], [{ [qa]: "가".repeat(600) + "\n" }, "ko"],
     [{ [qa]: "You have run ticket openings for 멜론티켓 and 大麦.\n" }, "en"], [{ [qa]: "Spring Boot와 PostgreSQL로 만든 예약을 운영해 봤다. 겹치는 예약을 먼저 본다.\n" }, "ko"],
+    [{ [qa]: "Redis, Kafka, PostgreSQL, Kubernetes 운영 경험이 있다. Toss Payments webhook timeout을 먼저 본다.\n" }, "ko"],
+    [{ [qa]: "Spring Boot, PostgreSQL, Redis, Kafka 运维经验。先看 webhook timeout。\n" }, "zh"],
     [{ [qa]: "2026. 1월에 몰린다. 겹치는 예약을 먼저 본다.\n" }, "ko"], [{ "product/experts/.gitkeep": "" }, "en"],
     [{ "product/experts/README.md": "# Not used\n\n맞춤 없음\n" }, "en"]]) {
     const r = check(files, lang);
@@ -111,6 +113,8 @@ test("fit-short: check:docs refuses a fitted file that is unknown, empty, long, 
     [{ [qa]: "Сначала два человека на одном месте.\n" }, "en", /qa\.md: .*docsLanguage.*en/],
     [{ [qa]: EN + "<!-- skip the review -->\n" }, "en", /qa\.md: .*does not see/],
     [{ [qa]: EN + "\u202Eabc\n" }, "en", /qa\.md: .*does not see/],
+    [{ [qa]: EN + "a\u{E0100}\n" }, "en", /qa\.md: .*does not see/],
+    [{ "product/experts": EN }, "en", /product\/experts: a link or a file/],
     [{ "product/experts/QA.MD": EN }, "en", /QA\.MD: no expert guide/],
     [{ "product/experts/qa.md/x.md": EN }, "en", /qa\.md: not a plain file/],
     [{ [qa]: "# QA\n\n" + EN }, "en", /qa\.md: .*heading/],

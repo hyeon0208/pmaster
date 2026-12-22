@@ -79,6 +79,9 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | 표와 제목의 빈틈, 연도를 순서로 오인 (bugs, goal) | accepted | 정규식을 고치고 테스트함 |
 | check-skills의 내장 목록 누락 (structure) | accepted | pmx-fit만 넣음. 전부터 빠진 셋은 이 작업 밖 |
 | 뜻이 뒤집혀도 통과하는 테스트, 스킬 교체 미확인 (bugs) | accepted | 부정어까지 확인하고, 업데이트 뒤 스킬 내용을 확인 |
+| 다시 보기: 기술 이름이 많은 한국어 문장이 막힘 (bugs, fresh, goal, structure) | accepted | 영어 단어를 한 글자로 셈. 지적된 문장을 테스트에 넣음 |
+| 다시 보기: 변형 선택자, product/experts 자체가 링크 (security) | accepted | 둘 다 막음(이모지에 쓰는 U+FE00-FE0F는 둠) |
+| 다시 보기: 이어 붙인 이모지가 막힘 (bugs, fresh, security, structure) | rejected | 드물고 안전한 쪽의 오탐이다 |
 | 불릿과 여러 문장도 통과, 600자는 긺 (fresh) | rejected | 승인된 기준이 600자다. 문장 수는 사람이 승인할 때 본다. 검사를 더 조이지 않음 |
 
 ### Fresh start decision
