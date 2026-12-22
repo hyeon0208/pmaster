@@ -10,3 +10,5 @@
 - 2026-12-23 보호 파일: `scripts/lib/install/`과 `.claude/skills/pmx-start/`는 사람이 넣어야 함. 이 worktree는 guard가 막지 않지만(보호는 세션을 연 폴더에만 걸림) 물을 창이 없는 모드라 직접 고치지 않음. 구현 전체를 .pmaster/corrections/T-068/check.patch로 남기고 임시 사본에서 시험함
 - 2026-12-23 review: code 3 reviewers, 11 findings (7 fixed)
 - 2026-12-23 self-correct: nothing due
+- 2026-12-23 re-review: CLEAR (content:d995db8039ef)
+- 2026-12-23 위 key는 패치를 적용한 내용의 key임. 적용 뒤 progress.md 말고 다른 파일이 바뀌면(main 합치기 포함) 다시 보기가 필요함. 패치가 T-068을 Completed로 옮기므로 승인 줄을 먼저 더하고 적용할 것
