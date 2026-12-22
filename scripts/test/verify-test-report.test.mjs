@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { runWithRetry } from "../lib/verify/run.mjs";
@@ -24,11 +24,11 @@ function project(files) {
 }
 
 // This file runs as a test child: NODE_TEST_CONTEXT would make the inner node --test a child too.
-async function run(dir, cmd) {
+async function run(dir, cmd, cwd = dir) {
   const saved = process.env.NODE_TEST_CONTEXT;
   delete process.env.NODE_TEST_CONTEXT;
   try {
-    return await runWithRetry(cmd, dir, path.join(dir, "logs", "c.log"), 120);
+    return await runWithRetry(cmd, cwd, path.join(dir, "logs", "c.log"), 120, dir);
   } finally {
     if (saved !== undefined) process.env.NODE_TEST_CONTEXT = saved;
   }
@@ -155,43 +155,66 @@ ${T}("runs nested", () => {
   }
 });
 
-test("the reporter is added only where node --test runs and its reporters can be paired", async () => {
-  const { testReportOptions } = await import("../lib/verify/run.mjs");
+test("the naming run is added only where node --test runs and its reporters can be paired", async () => {
+  const { testReportOptions } = await import("../lib/verify/node-test.mjs");
   const dir = project({ "package.json": JSON.stringify({ scripts: { unit: "node --test x.test.mjs", tap: "node --test --test-reporter=tap x.test.mjs", lint: "eslint ." } }) });
   try {
     const added = (cmd, nodeOptions = "") => testReportOptions(cmd, dir, nodeOptions);
-    for (const cmd of ["node --test x.test.mjs", "npm run unit", "npm run -s unit", "npm -s run unit", "sh -c 'node --test x.test.mjs | grep -q ok'"]) assert.match(added(cmd), /--test-reporter=spec --test-reporter-destination=stdout --test-reporter=file:.*node-test-report\.mjs --test-reporter-destination=stderr$/, cmd);
+    const paired = /--test-reporter=spec --test-reporter-destination=stdout --test-reporter=file:.*node-test-report\.mjs --test-reporter-destination=stderr$/;
+    for (const cmd of ["node --test x.test.mjs", "npm run unit", "npm run -s unit", "npm -s run unit", "sh -c 'node --test x.test.mjs | grep -q ok'", 'sh -c "node --test"', "(cd app && node --test)", "node --test; true", "node --test| tee out"]) assert.match(added(cmd), paired, cmd);
     assert.match(added("npm run tap"), /node-test-report\.mjs --test-reporter-destination=stderr --test-reporter-destination=stdout$/);
-    for (const cmd of ["npm run lint", "node --test-name-pattern x a.mjs", "cargo test -- --test-threads 2", "node --test --test-reporter=tap --test-reporter-destination=out.tap x.test.mjs", "node --test --test-reporter spec --test-reporter tap x.test.mjs"]) assert.equal(added(cmd), null, cmd);
+    for (const cmd of ["npm run lint", "node --test-name-pattern x a.mjs", "cargo test --test api", "cargo test -- --test-threads 2", "node --test --test-reporter=tap --test-reporter-destination=out.tap x.test.mjs", "node --test --test-reporter spec --test-reporter tap x.test.mjs"]) assert.equal(added(cmd), null, cmd);
     assert.equal(added("node --test x.test.mjs", "--test-reporter=dot"), null);
-    assert.match(added("node --test x.test.mjs", "--v8-pool-size=0"), /^--v8-pool-size=0 --import=file:/);
+    assert.match(added("node --test x.test.mjs", "--v8-pool-size=0"), /^--v8-pool-size=0 --require \S*node-test-env\.cjs /);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("node 22 and older get nothing added: their default output under verify is TAP, not spec", async () => {
-  const { testReportOptions, MIN_REPORT_NODE } = await import("../lib/verify/run.mjs");
-  assert.equal(MIN_REPORT_NODE, 23);
-  const dir = project({ "x.test.mjs": passing });
-  // A node that says it is 22 when asked, and is the real node otherwise.
-  const bin = mkdtempSync(path.join(tmpdir(), "pmx-node22-"));
-  writeFileSync(path.join(bin, "node"), `#!/bin/sh\nif [ "$1" = "-p" ] && [ "$2" = "process.versions.node" ]; then echo 22.24.0; exit 0; fi\nexec "${process.execPath}" "$@"\n`);
-  chmodSync(path.join(bin, "node"), 0o755);
-  const savedPath = process.env.PATH;
+// bugs-1-r2-1: the runs that decide pass or fail get no added option; only a run after a final failure names the tests.
+test("the deciding runs are the command alone: coverage limits, require hooks, env files and NODE_OPTIONS as without verify", async () => {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const direct = (dir, cmd) => spawnSync("sh", ["-c", cmd], { cwd: dir, env, encoding: "utf8" }).status;
+  const lib = "export function used() { return 1; }\nexport function unused() {\n  const a = 1;\n  const b = 2;\n  const c = 3;\n  return a + b + c;\n}\n";
+  const dir = project({
+    "lib.mjs": lib,
+    "cov.test.mjs": `${header}import { used } from "./lib.mjs";\n${T}("uses", () => { if (used() !== 1) throw new Error("x"); });\n`,
+    "full.mjs": "export function used() { return 1; }\n",
+    "full.test.mjs": `${header}import { used } from "./full.mjs";\n${T}("uses", () => { if (used() !== 1) throw new Error("x"); });\n`,
+    "hook.cjs": 'const fs = require("node:fs");\nrequire.extensions[".tsx"] = (m, f) => m._compile(fs.readFileSync(f, "utf8"), f);\n',
+    "ok.test.tsx": `const { ${T} } = require("node:${T}");\n${T}("tsx passes", () => {});\n`,
+    "bad.test.tsx": `const { ${T} } = require("node:${T}");\n${T}("tsx fails", () => { throw new Error("no"); });\n`,
+    "mark.cjs": "globalThis.marked = true;\n",
+    "test.vars": "NODE_OPTIONS=--require ./mark.cjs\n",
+    "marked.test.mjs": `${header}${T}("marked", () => { if (!globalThis.marked) throw new Error("not marked"); });\n`,
+    "fail.test.mjs": failing("fails here"),
+  });
   try {
-    assert.equal(testReportOptions("node --test x.test.mjs", dir, "", 22), null);
-    assert.equal(testReportOptions("node --test --test-reporter=tap x.test.mjs", dir, "", 22), null);
-    assert.equal(testReportOptions("node --test x.test.mjs", dir, "", null), null, "an unknown node gets nothing");
-    assert.match(testReportOptions("node --test x.test.mjs", dir, "", 23), /--test-reporter=spec/);
-    process.env.PATH = `${bin}:${savedPath}`;
-    const r = await run(dir, 'echo "opts=[$NODE_OPTIONS]" --test');
-    assert.equal(r.output.trim(), `opts=[${process.env.NODE_OPTIONS ?? ""}] --test`);
-    assert.equal(r.testReport, undefined);
+    const cases = [
+      ["node --test --experimental-test-coverage --test-coverage-lines=90 cov.test.mjs", 1],
+      ["node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 full.test.mjs", 0],
+      ["node -r ./hook.cjs --test ok.test.tsx", 0],
+      ["node --env-file=test.vars --test marked.test.mjs", null],
+    ];
+    for (const [cmd, expected] of cases) {
+      const status = direct(dir, cmd);
+      if (expected !== null) assert.equal(status, expected, `fixture: ${cmd}`);
+      const r = await run(dir, cmd);
+      assert.equal(r.status, status === 0 ? "pass" : "fail", cmd);
+      assert.equal(r.exitCode, status, cmd);
+    }
+    // The naming run keeps the CommonJS loader and the project's require hook.
+    const tsx = await run(dir, "node -r ./hook.cjs --test bad.test.tsx");
+    assert.equal(tsx.status, "fail");
+    assert.equal(failureOf({ kind: "check", name: "x", ...tsx }).signature, "check x: ✖ bad.test.tsx > tsx fails");
+    // The deciding runs see NODE_OPTIONS as it is; the naming run's output is not the row's output.
+    const opts = await run(dir, 'echo "opts=[$NODE_OPTIONS]"; node --test fail.test.mjs');
+    assert.match(opts.output, new RegExp(`^opts=\\[${(process.env.NODE_OPTIONS ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\]$`, "m"));
+    assert.equal(opts.testFailures.length, 1);
+    assert.match(readFileSync(path.join(dir, "logs", "c.log"), "utf8"), /### naming run \(node test report, decides nothing\)/);
   } finally {
-    process.env.PATH = savedPath;
     rmSync(dir, { recursive: true, force: true });
-    rmSync(bin, { recursive: true, force: true });
   }
 });
 
@@ -211,7 +234,7 @@ test("a test name or error with line breaks makes a one-line signature", async (
   }
 });
 
-test("a failure and a rerun that times out are signed by the first attempt's report", async () => {
+test("a failure and a rerun that times out get no naming run and are signed from the first attempt's output", async () => {
   const source = `${header}import fs from "node:fs";
 const second = fs.existsSync("ran");
 fs.writeFileSync("ran", "");
@@ -226,8 +249,8 @@ ${T}(second ? "second" : "first", () => {
     const r = await run(dir, "node --test a.test.mjs");
     assert.equal(r.status, "fail");
     assert.match(r.reason, /the rerun timed out/);
-    assert.equal(sign(r).signature, "check x: ✖ a.test.mjs > first");
-    assert.equal(r.testReport, path.join(dir, "logs", "c.tests.jsonl"));
+    assert.equal(r.testReport, undefined);
+    assert.match(sign(r).signature, /^check x: ✖ first \(/);
   } finally {
     if (saved === undefined) delete process.env.PMX_VERIFY_LIMIT_SEC;
     else process.env.PMX_VERIFY_LIMIT_SEC = saved;
@@ -235,13 +258,71 @@ ${T}(second ? "second" : "first", () => {
   }
 });
 
-test("a report with no failure is not kept in the evidence", async () => {
+test("a passing command has no naming run and leaves no report", async () => {
   const dir = project({ "x.test.mjs": passing });
   try {
     const r = await run(dir, "node --test x.test.mjs");
     assert.equal(r.status, "pass");
     assert.equal(r.testReport, undefined);
     assert.deepEqual(readdirSync(path.join(dir, "logs")), ["c.log"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// bugs-1-r2-4, r2-7, r2-8, r2-5
+test("the report names the test file that ran, from the project root, and hides what the command hid", async () => {
+  const contract = `import { ${T} } from "node:${T}";\nexport function contract(store) {\n  ${T}("saves", () => { if (store === "sql") throw new Error("sql broke"); });\n}\n`;
+  const dir = project({
+    "backend/contract.mjs": contract,
+    "backend/a.test.mjs": `import { describe } from "node:${T}";\nimport { contract } from "./contract.mjs";\ndescribe("memory store", () => contract("memory"));\n`,
+    "backend/b.test.mjs": `import { describe } from "node:${T}";\nimport { contract } from "./contract.mjs";\ndescribe("sql store", () => contract("sql"));\n`,
+    "backend/hook.test.mjs": `import { ${T}, after } from "node:${T}";\nafter(() => { throw new Error("cannot close"); });\n${T}("runs", () => {});\n`,
+    "backend/secret.test.mjs": 'console.error("connect postgres://app:hunter2@db/prod failed");\nprocess.exit(1);\n',
+  });
+  try {
+    const helper = await run(dir, "node --test a.test.mjs b.test.mjs", path.join(dir, "backend"));
+    assert.deepEqual(helper.testFailures.map((f) => `${f.file} > ${f.path.join(" > ")}`), ["backend/b.test.mjs > sql store > saves"]);
+    const fromRoot = await run(dir, "cd backend && node --test b.test.mjs");
+    assert.equal(sign(fromRoot).symptom, sign(helper).symptom);
+    assert.equal(sign(await run(dir, "node --test hook.test.mjs", path.join(dir, "backend"))).signature, "check x: ✖ backend/hook.test.mjs > <file hook>");
+    const secret = await run(dir, "node --test secret.test.mjs >/dev/null 2>&1", path.join(dir, "backend"));
+    const f = sign(secret);
+    assert.match(f.symptom, /postgres:\/\/app:\*\*\*@db/);
+    assert.doesNotMatch(readFileSync(secret.testReport, "utf8") + f.symptom + f.signature, /hunter2/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// bugs-1-r2-3
+test("verify names the failing test and says how to make the command print when its output says nothing", () => {
+  const dir = tempProject({ "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": "node --test x.test.mjs | grep -q never-printed" } }), "x.test.mjs": passing });
+  try {
+    commit(dir, { "x.test.mjs": failing("breaks here") });
+    const r = verify(dir, "", { NODE_TEST_CONTEXT: undefined });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /node test report: ✖ x\.test\.mjs > breaks here: Error: it broke \(.*root-test-scripts\.tests\.jsonl\)/);
+    assert.match(r.stdout, /the command itself printed no failure: make it print what failed/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// bugs-1-r2-2
+test("a failing test whose name holds a number that changes every run still stops, at twice the limit", () => {
+  const source = (n) => `${header}${T}("sorts any list (seed ${n})", () => { throw new Error("unsorted"); });\n`;
+  const dir = tempProject({ "package.json": JSON.stringify({ private: true, scripts: { "test:scripts": "node --test x.test.mjs" } }), "x.test.mjs": passing });
+  try {
+    const outs = [];
+    for (let i = 1; i <= 6; i++) {
+      commit(dir, { "x.test.mjs": source(1000 + i) });
+      const r = verify(dir, "", { NODE_TEST_CONTEXT: undefined });
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      outs.push(r.stdout);
+    }
+    for (const out of outs.slice(0, 5)) assert.doesNotMatch(out, /STOP same-failure/);
+    assert.match(outs[5], /STOP same-failure limit: "check root-test-scripts: ✖ x\.test\.mjs > sorts any list \(seed N\)" failed 6 times in a row \(maxSameFailure 3, twice that for test names that differ only in numbers\)/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

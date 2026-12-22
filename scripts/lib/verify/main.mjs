@@ -10,7 +10,7 @@ import { gitConfig } from "../git-config.mjs";
 import { runCheck, selectChecks } from "./checks.mjs";
 import { loadAll } from "./acceptance.mjs";
 import { checkRed, newItems, weakenedCriteria } from "./red.mjs";
-import { failureOf } from "./signature.mjs";
+import { errorLine, failureOf } from "./signature.mjs";
 import { logFile as mistakeLog, recordable, recordVerify, redPhase, taskKey } from "../mistakes.mjs";
 import { compareTestCounts } from "./test-count.mjs";
 import { checkVerifyFields, inProgress, readTasks } from "./tasks.mjs";
@@ -108,7 +108,7 @@ for (const s of sets) {
   for (const item of s.items) {
     const name = `acceptance-${s.feature}-${item.id}`;
     onStart(name, item.verify);
-    result.acceptance.push({ feature: s.feature, id: item.id, command: item.verify, log: logFile(name), ...(await runWithRetry(item.verify, root, logFile(name), 600)) });
+    result.acceptance.push({ feature: s.feature, id: item.id, command: item.verify, log: logFile(name), ...(await runWithRetry(item.verify, root, logFile(name), 600, root)) });
   }
 }
 
@@ -127,8 +127,8 @@ const rows = [
   ...result.schema.flatMap((s) => (s.status === "fail" ? s.errors.map((e) => ({ kind: "schema", name: s.file, status: "fail", reason: e })) : [])),
   ...(result.tasks.status === "fail" ? [{ kind: "tasks", name: "TASKS.md", status: "fail", reason: result.tasks.reason }] : []),
   ...(result.testCount.status === "fail" ? [{ kind: "tests", name: "test count", status: "fail", reason: result.testCount.reason }] : []),
-  ...result.checks.map((c) => ({ kind: "check", name: c.name, status: c.status, reason: c.reason, timedOut: c.timedOut, log: c.log, output: c.output, exitCode: c.exitCode, testFailures: c.testFailures })),
-  ...result.acceptance.map((a) => ({ kind: "acceptance", name: `${a.feature}/${a.id}`, status: a.status, reason: a.reason, timedOut: a.timedOut, log: a.log, output: a.output, exitCode: a.exitCode, testFailures: a.testFailures })),
+  ...result.checks.map((c) => ({ kind: "check", name: c.name, status: c.status, reason: c.reason, timedOut: c.timedOut, log: c.log, output: c.output, exitCode: c.exitCode, testFailures: c.testFailures, testReport: c.testReport })),
+  ...result.acceptance.map((a) => ({ kind: "acceptance", name: `${a.feature}/${a.id}`, status: a.status, reason: a.reason, timedOut: a.timedOut, log: a.log, output: a.output, exitCode: a.exitCode, testFailures: a.testFailures, testReport: a.testReport })),
   ...result.red.map((r) => ({ kind: "red", name: `${r.feature}/${r.id}`, status: r.status, reason: r.reason, timedOut: r.timedOut })),
   ...result.criteriaChanged.map((c) => ({ kind: "criteria", name: `${c.feature}/${c.id}`, status: "fail",
     reason: c.kind === "removed"
@@ -149,7 +149,12 @@ const code = { VERIFIED: 0, "NOT VERIFIED": 1, INCONCLUSIVE: 2 }[result.verdict]
 // The report's failures stay in its file (testReport); result.json keeps the path.
 const strip = (o) => JSON.parse(JSON.stringify(o, (k, v) => (k === "output" || k === "testFailures" ? undefined : v)));
 // The same-failure streak goes into this run's result.json, so the next run carries it on (evidence.mjs streakOf).
-result.streak = streakOf(priorRuns(root, feature, evidence), strip(result));
+const prior = priorRuns(root, feature, evidence);
+result.streak = streakOf(prior, strip(result));
+// structured-test-report: report-signed failures also counted by their names without numbers (signature.mjs failureOf).
+result.looseSignatures = [...new Set(failed.map((f) => f.loose).filter(Boolean))];
+const asLoose = (r) => ({ ...r, signatures: r.looseSignatures ?? [], streak: r.looseStreak });
+result.looseStreak = streakOf(prior.map(asLoose), asLoose({ ...strip(result), looseStreak: undefined }));
 writeAtomic(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
 if (result.verdict === "VERIFIED") {
   writeAtomic(path.join(root, ".pmaster", "state", "last-verified.json"), `${JSON.stringify({ commit: head, at: result.startedAt, root: result.root })}\n`);
@@ -165,8 +170,14 @@ const counts = result.streak.counts;
 // A silent failure (no output to read) may come from different causes, so it stops only at twice the limit: later, but
 // never avoided by swallowing a command's output.
 const silentSigs = new Set(failed.filter((f) => f.silent).map((f) => f.signature));
-const limitOf = (sig) => (silentSigs.has(sig) ? 2 * maxSame : maxSame);
+// A failure counted by its test name without numbers (a seed or port in the name) stops at twice the limit too, unless its
+// exact signature already stops.
+const looseSigs = new Set(Object.keys(result.looseStreak.counts));
+const limitOf = (sig) => (silentSigs.has(sig) || looseSigs.has(sig) ? 2 * maxSame : maxSame);
 result.sameFailure = Object.entries(counts).filter(([sig, n]) => n >= limitOf(sig)).map(([sig, n]) => ({ signature: sig, count: n }));
+if (!result.sameFailure.length) {
+  result.sameFailure = Object.entries(result.looseStreak.counts).filter(([sig, n]) => n >= 2 * maxSame).map(([sig, n]) => ({ signature: sig, count: n, loose: true }));
+}
 if (result.sameFailure.length) {
   writeAtomic(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
   const progress = path.join(root, "product", "features", feature, "progress.md");
@@ -225,13 +236,17 @@ for (const r of [...bad, ...unsure]) {
     lines.push(`      printed nothing (exit ${r.exitCode ?? "?"}): its cause cannot be told, so it is not recorded as a mistake and stops only after ${2 * maxSame} runs in a row. Make the command print what failed (do not swallow it with grep -q or /dev/null).`);
   }
   if (r.status === "fail" && r.output) lines.push(tail(r.output, 12).replace(/^/gm, "      | "));
-  // A command that hid its output (grep -q) but whose node test report names the failure.
-  else if (r.testFailures?.length && !r.output?.trim()) lines.push(`      node test report: ${failureOf(r).symptom}`);
+  // A command whose output says nothing (empty, or only npm's "> script" echo) but whose node test report names the
+  // failure: the name, the report, and how to make the command itself say it.
+  if (r.testFailures?.length && !errorLine(r.output ?? "")) {
+    lines.push(`      node test report: ${failureOf(r).symptom}${r.testReport ? ` (${rel(r.testReport)})` : ""}`);
+    lines.push("      the command itself printed no failure: make it print what failed (do not swallow it with grep -q or /dev/null).");
+  }
 }
 if (unsure.some((r) => r.status === "flaky")) lines.push("  flaky = failed, then passed on rerun. It does not count as a pass; find the cause of the flakiness.");
 if (unsure.some((r) => r.timedOut)) lines.push("  timed out = verify cut a command that did not end. The code or the environment may hang: look at the process named above. It is neither a pass nor a failure.");
 if (unsure.some((r) => r.status === "inconclusive" && !r.timedOut)) lines.push("  inconclusive = could not decide because of the environment. Run scripts/doctor; verify does not change the environment.");
-for (const f of result.sameFailure) lines.push(`  STOP same-failure limit: "${f.signature}" failed ${f.count} times in a row (maxSameFailure ${maxSame}${silentSigs.has(f.signature) ? ", twice that for a failure with no output" : ""}). Stop, write your premises and attempts in progress.md, and ask a person. Do not loosen the check.`);
+for (const f of result.sameFailure) lines.push(`  STOP same-failure limit: "${f.signature}" failed ${f.count} times in a row (maxSameFailure ${maxSame}${silentSigs.has(f.signature) ? ", twice that for a failure with no output" : f.loose ? ", twice that for test names that differ only in numbers" : ""}). Stop, write your premises and attempts in progress.md, and ask a person. Do not loosen the check.`);
 lines.push(...mistakeLines);
 lines.push(`Evidence: ${rel(evidence)}`);
 console.log(lines.join("\n"));

@@ -11,6 +11,7 @@
 
 | 항목 | 결정 | 근거 |
 |---|---|---|
+| 판정과 이름 붙이기 (검토 2회차 bugs-1-r2-1로 바꿈) | 통과·실패를 정하는 첫 시도와 재시도는 고치기 전과 똑같이 명령만 돌림. 최종 `fail`이면 node --test 명령을 한 번 더, 아래 방법으로 보고를 붙여 돌리고 그 실행은 이름만 얻음(종료 코드·출력 무시). 아래 행의 "부딪힘 때 다시 돌림"과 node 버전 판정은 없앰. 되돌리기 모듈은 `--require`로 읽는 `node-test-env.cjs` | 판정 실행에 옵션을 더하면 커버리지 하한, require 훅, env 파일, 권한 모델, 명령이 고른 node에서 결과가 바뀜(검토 실측). ADR 0017 |
 | 보고를 받는 방법 | verify가 명령의 환경에 `NODE_OPTIONS`로 `--import=<되돌리기 모듈> --test-reporter=spec --test-reporter-destination=stdout --test-reporter=<자체 reporter> --test-reporter-destination=stderr`를 더함. 자체 reporter는 아무것도 내보내지 않고 `PMX_VERIFY_TEST_REPORT`가 가리키는 증거 파일(`logs/<이름>.tests.jsonl`)에 직접 씀 | 명령 글을 고치지 않음(승인된 verify 명령을 그대로 돌림). spec은 node 26의 기본 reporter라 출력이 같음. 측정 결과(progress.md) |
 | 언제 더하나 | 명령 글과 그것이 부르는 npm 스크립트(한 단계)에 `--test` 낱말이 있을 때. 그 글과 지금 `NODE_OPTIONS`에서 `--test-reporter`가 없으면 위의 넷(spec·자체)을, 하나이고 `--test-reporter-destination`이 없으면 `--test-reporter=<자체> --test-reporter-destination=stderr --test-reporter-destination=stdout`(명령의 reporter가 stdout과 짝)을, 그 밖에는 더하지 않음 | node는 NODE_OPTIONS의 값을 명령줄 앞에 두고 reporter와 출력 대상을 차례로 짝지음, 개수가 다르면 바로 실패함(측정). 하나짜리 꼴은 adopt-root-package 기준(`--test-reporter=tap … \| grep -qE`)과 같음. 다른 실행기(gradle, vitest)에는 아무것도 바꾸지 않음 |
 | 안 보이는 곳의 reporter와 부딪힘 | 더한 시도가 node의 reporter·NODE_OPTIONS 시작 오류("must match the number of specified '--test-reporter-destination'", "is not allowed in NODE_OPTIONS", "bad option: --test-reporter/--import")를 냈고 보고에 아무것도 없으면, 그 시도를 버리고 붙이지 않은 채 다시 돌림(재시도 횟수에 넣지 않음). 순서: 충돌 판정 → 붙이지 않고 다시 → 지금의 도구 오류·실패·재시도 규칙(이후 시도도 붙이지 않음) | 스크립트 안의 스크립트까지 읽지 않으면서 거짓 실패를 만들지 않음 |
@@ -61,7 +62,8 @@
 - node의 "failing tests" 요약을 글 짐작에 더하지 않음 (추정): 사용자 의견의 덧붙임이지만 보고가 없을 때는 대개 reporter를 지정한 명령이나 다른 실행기라 효과가 작음. 지금의 글 짐작 그대로
 - 고친 뒤 처음 한 번은 옛 글 서명(`✖ 이름 (Nms)`)의 횟수와 실수 기록 묶음이 새 서명으로 이어지지 않음 (추정): T-029·T-041 때와 같음
 - node 26보다 낮아 testId·parentId가 없으면 묶음 없이 테스트 이름만 씀 (추정): 저장소 기준이 node 26(.nvmrc)
-- 사람이 읽는 출력에 쓰는 reporter는 spec(stdout) (추정): node 23 이상의 기본값과 같음. node 22 이하는 비대화형 기본이 tap이라(공식 문서) 아무것도 더하지 않음(검토 1회차 bugs-1-r1-1로 고침)
+- 이름 붙이는 실행의 사람이 읽는 출력은 spec(stdout) (추정): 그 실행의 출력은 아무것도 정하지 않으므로 node 버전마다 다른 기본값과 상관없음(검토 2회차로 판정 실행과 나눔)
+- 이름에 숫자가 든 보고 서명은 숫자를 뺀 이름으로도 세어 2×maxSameFailure에서 STOP (추정): 실행마다 바뀌는 시드·포트가 이름에 있어도 STOP을 피하지 못함, case 1·case 2의 정확한 서명은 따로(검토 2회차 bugs-1-r2-2)
 
 ## ⚠ 되돌리기 어려운 결정
 <!-- pmx:hard-decisions -->

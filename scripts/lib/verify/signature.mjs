@@ -38,25 +38,11 @@ export function signature(name, output = "") {
   return `${name}: ${normalize(sameTime(file ? line.replace(file, path.basename(file)) : line))}`;
 }
 
-// node's words for an error thrown after a test ended (a timer, a promise): the test and the error are the cause.
-const AFTER_TEST = /^Error: Test "(.*)" at \S+ generated asynchronous activity after the test ended\. This activity created the error "(.*)" and would have caused the test to fail/s;
-
-// Why a whole file failed: an error after a test ended, else the first error line it printed, else nothing.
-function fileCause(f) {
-  const messages = (f.diagnostics ?? []).map(String);
-  for (const m of messages) {
-    const after = AFTER_TEST.exec(m);
-    if (after) return `async after "${after[1]}": ${after[2]}`;
-  }
-  const line = errorLine([...messages, f.stderr ?? ""].join("\n"));
-  return ERROR.test(line) ? line : "";
-}
-
 // Names and errors from the report are the test's own text: a line break or control character would put a second record
 // line into progress.md (the same-failure line), so they become one space.
 const oneLine = (text) => String(text ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").trim();
 
-// structured-test-report: the failure node's own report names (run.mjs readTestReport), or null. A failing test wins over
+// structured-test-report: the failure node's own report names (node-test.mjs readTestReport), or null. A failing test wins over
 // a failing file; then the first by file path and, in one file, by report order, so parallel files sign the same way
 // every run. The test's name is exact (no number is removed): "case 1" and "case 2" are different tests.
 function reportFailure(failures) {
@@ -69,7 +55,7 @@ function reportFailure(failures) {
   }
   const f = order.find((x) => x.kind === "file");
   if (!f) return null;
-  const cause = oneLine(fileCause(f));
+  const cause = oneLine(f.cause ?? "");
   const file = oneLine(f.file);
   return { line: `✖ ${file}${cause ? `: ${normalize(sameTime(cause))}` : ""}`, symptom: `✖ ${file}${cause ? `: ${cause}` : ""}` };
 }
@@ -83,7 +69,12 @@ export function failureOf(row) {
   const name = `${row.kind} ${row.name}`;
   if (row.timedOut) return { signature: signature(name, "timed out"), symptom: "timed out", silent: false };
   const reported = reportFailure(row.testFailures);
-  if (reported) return { signature: `${name}: ${reported.line}`, symptom: reported.symptom, silent: false };
+  if (reported) {
+    // A name with a number that changes every run (a seed, a port) would never repeat: such failures are also counted
+    // by the name without numbers ("loose"), at twice the limit (main.mjs).
+    const loose = /\d/.test(reported.line) ? `${name}: ${reported.line.replace(/\d+/g, "N")}` : undefined;
+    return { signature: `${name}: ${reported.line}`, symptom: reported.symptom, silent: false, ...(loose && { loose }) };
+  }
   const text = [row.output, row.reason].find((t) => errorLine(t ?? ""));
   if (text === undefined) return { signature: `${name}: no output`, symptom: "", silent: true };
   return { signature: signature(name, text), symptom: errorLine(text), silent: false };

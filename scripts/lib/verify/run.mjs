@@ -1,8 +1,8 @@
 // Runs shell commands, cuts the ones that hang, tells tool problems apart from real failures, and retries once.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { namingEnv, readTestReport, testReportOptions } from "./node-test.mjs";
 
 // Output that means the environment is missing something, not that the code is wrong.
 // verify reports these as INCONCLUSIVE and points to scripts/doctor; it never fixes the environment.
@@ -194,140 +194,50 @@ export function timeoutReason({ afterSec, idle, processes }) {
   return `timed out after ${afterSec}s${idle ? " (no CPU use and no output: it hangs)" : ""}; ${where}`;
 }
 
-// structured-test-report: a command that runs node --test gets, through NODE_OPTIONS, a reporter that appends its
-// failures to a file in the evidence (node-test-report.mjs), and a module that takes it away again inside the tests
-// (node-test-env.mjs). The command's own text is not changed. node puts NODE_OPTIONS' reporters and destinations before
-// the command line's and pairs them in order, failing at start when the counts differ; so the reporter is added only
-// when the command (and an npm script it names) runs on node 23 or later and has no reporter (spec to stdout as node's
-// default, ours to stderr), or
-// one reporter without a destination (ours to stderr, theirs to stdout). The report only signs failures: the result is
-// still the exit code.
-const REPORTER = pathToFileURL(path.join(import.meta.dirname, "node-test-report.mjs")).href;
-const RESTORE = pathToFileURL(path.join(import.meta.dirname, "node-test-env.mjs")).href;
-// node refused the added options: a reporter verify could not see (deeper in the scripts), or a node too old for them.
-// Also a reporter module that is not there (a partial copy of scripts/).
-const REPORT_CLASH = /must match the number of specified '--test-reporter-destination'|is not allowed in NODE_OPTIONS|bad option: --(?:test-reporter|import)|Cannot find module '[^']*node-test-(?:env|report)\.mjs'/;
-
-const runsNodeTest = (text) => text.split(/\s+/).some((w) => w === "--test" || w.startsWith("--test="));
-
-// The scripts of the package.json in cwd that the command runs by name (npm run x, npm run-script x, npm test, npm t).
-function npmScripts(cmd, cwd) {
-  let scripts = {};
-  try {
-    scripts = JSON.parse(readFileSync(path.join(cwd, "package.json"), "utf8")).scripts ?? {};
-  } catch {}
-  const names = [...cmd.matchAll(/\bnpm\s+(?:-\S+\s+)*(?:run(?:-script)?\s+(?:-\S+\s+)*([^\s;&|-][^\s;&|]*)|(?:test|t)(?=$|[\s;&|]))/g)].map((m) => m[1] ?? "test");
-  return names.map((n) => scripts[n]).filter((s) => typeof s === "string");
-}
-
-// The reporter stands in for node's default (spec) only where spec is the default when stdout is not a terminal, as
-// under verify: node 23 and later. node 22 and older print TAP there (nodejs.org/docs/latest-v22.x/api/test.html), and
-// a command grepping that TAP would pass or fail differently, so they get nothing added (the output is read as before).
-export const MIN_REPORT_NODE = 23;
-
-// The major version of the node a command in cwd runs (PATH, and version managers that read cwd), or null. Asked once
-// per folder and PATH in a verify run.
-const majors = new Map();
-export function nodeMajor(cwd) {
-  const key = `${cwd}\0${process.env.PATH ?? ""}`;
-  if (!majors.has(key)) {
-    const r = spawnSync("sh", ["-c", "node -p process.versions.node"], { cwd, encoding: "utf8", timeout: 10_000, killSignal: "SIGKILL" });
-    const m = r.status === 0 ? /^(\d+)\./.exec(r.stdout.trim()) : null;
-    majors.set(key, m ? Number(m[1]) : null);
-  }
-  return majors.get(key);
-}
-
-// The NODE_OPTIONS that adds the reporter to cmd, or null when it is not added. major: the node that will run it.
-export function testReportOptions(cmd, cwd, nodeOptions = "", major) {
-  const text = [cmd, ...npmScripts(cmd, cwd)].join("\n");
-  if (!runsNodeTest(text)) return null;
-  if (!((major === undefined ? nodeMajor(cwd) : major) >= MIN_REPORT_NODE)) return null;
-  const all = `${text}\n${nodeOptions}`;
-  const reporters = (all.match(/--test-reporter(?=[=\s])/g) ?? []).length;
-  const destinations = (all.match(/--test-reporter-destination(?=[=\s])/g) ?? []).length;
-  let added;
-  if (reporters === 0 && destinations === 0) added = ["--test-reporter=spec", "--test-reporter-destination=stdout", `--test-reporter=${REPORTER}`, "--test-reporter-destination=stderr"];
-  else if (reporters === 1 && destinations === 0 && !/--test-reporter/.test(nodeOptions)) added = [`--test-reporter=${REPORTER}`, "--test-reporter-destination=stderr", "--test-reporter-destination=stdout"];
-  else return null;
-  return [nodeOptions.trim(), `--import=${RESTORE}`, ...added].filter(Boolean).join(" ");
-}
-
-// The failures in a report, with file paths relative to the command's folder (node names files by their real path).
-export function readTestReport(file, cwd) {
-  let text;
-  try {
-    text = readFileSync(file, "utf8");
-  } catch {
-    return [];
-  }
-  let base = cwd;
-  try {
-    base = realpathSync(cwd);
-  } catch {}
-  return text.split("\n").flatMap((line) => {
-    try {
-      const f = JSON.parse(line);
-      if ((f.kind !== "test" && f.kind !== "file") || typeof f.file !== "string") return [];
-      return [{ ...f, file: path.relative(base, f.file).split(path.sep).join("/") || f.file }];
-    } catch {
-      return [];
-    }
-  });
-}
-
-// One attempt with the test report when the command runs node --test (see above). When node refuses the added options
-// before any test reported, the attempt is run again without them, and so are the attempts after it.
-async function attempt(cmd, cwd, timeoutSec, state, reportFile) {
-  if (state.nodeOptions) {
-    writeFileSync(reportFile, "");
-    const r = await sh(cmd, cwd, timeoutSec, { NODE_OPTIONS: state.nodeOptions, PMX_VERIFY_NODE_OPTIONS: process.env.NODE_OPTIONS ?? "", PMX_VERIFY_TEST_REPORT: reportFile });
-    if (r.status === 0 || r.timedOut || !REPORT_CLASH.test(r.output) || readTestReport(reportFile, cwd).length) return { ...r, report: reportFile };
-    state.nodeOptions = null;
-    state.note = `[verify] ran again without the test report: node refused the reporter verify added (${REPORT_CLASH.exec(r.output)[0]})\n`;
-  }
-  return sh(cmd, cwd, timeoutSec);
-}
-
 // One attempt, plus one retry after a failure. Pass after a failure is "flaky" (INCONCLUSIVE, not a pass).
 // A timeout is not run again (a pass then would not count either) and is never a pass, whatever the exit code.
-export async function runWithRetry(cmd, cwd, logPath, timeoutSec) {
+// base: the project root, for the file paths of a node test report (structured-test-report, node-test.mjs).
+export async function runWithRetry(cmd, cwd, logPath, timeoutSec, base = cwd) {
   const attempts = [];
-  const state = { nodeOptions: testReportOptions(cmd, cwd, process.env.NODE_OPTIONS ?? ""), note: "" };
   for (let i = 0; i < 2; i++) {
-    const r = await attempt(cmd, cwd, timeoutSec, state, logPath.replace(/\.log$/, "") + (i === 0 ? ".tests.jsonl" : `.tests.${i + 1}.jsonl`));
+    const r = await sh(cmd, cwd, timeoutSec);
     attempts.push(r);
     if (r.status === 0 || r.timedOut) break;
     if (isToolError(r.status, r.output)) break;
   }
   const log = attempts.map((a, i) => `### attempt ${i + 1}: ${a.timedOut ? "timed out" : `exit ${a.status}`}\n$ ${cmd}\n${a.output}`).join("\n");
-  writeFileSync(logPath, state.note + log);
-  // A report with no failure says nothing: it is not kept in the evidence.
-  for (const a of attempts) {
-    let text = "";
-    try {
-      text = a.report ? readFileSync(a.report, "utf8") : "x";
-    } catch {}
-    if (a.report && !text.trim()) {
-      rmSync(a.report, { force: true });
-      a.report = null;
-    }
-  }
-  // The report of the attempt whose output is kept.
-  const report = (a) => (a.report ? { testReport: a.report, testFailures: readTestReport(a.report, cwd) } : {});
+  writeFileSync(logPath, log);
   const last = attempts.at(-1);
   if (last.timedOut) {
     const reason = timeoutReason(last.timedOut);
     // The first run did fail: that stays the result.
-    if (attempts.length > 1) return { status: "fail", exitCode: attempts[0].status, attempts: 2, output: attempts[0].output, ...report(attempts[0]), reason: `failed, and the rerun ${reason}` };
-    return { status: "inconclusive", exitCode: last.status, attempts: 1, output: last.output, ...report(last), timedOut: last.timedOut, reason };
+    if (attempts.length > 1) return { status: "fail", exitCode: attempts[0].status, attempts: 2, output: attempts[0].output, reason: `failed, and the rerun ${reason}` };
+    return { status: "inconclusive", exitCode: last.status, attempts: 1, output: last.output, timedOut: last.timedOut, reason };
   }
   let status;
   if (last.status === 0) status = attempts.length === 1 ? "pass" : "flaky";
   else if (isToolError(last.status, last.output)) status = "inconclusive";
   else status = "fail";
   const reason = status === "inconclusive" ? "a tool is missing or the wrong version. Run scripts/doctor." : undefined;
-  return { status, exitCode: last.status, attempts: attempts.length, output: last.output, ...report(last), reason };
+  const result = { status, exitCode: last.status, attempts: attempts.length, output: last.output, reason };
+  return status === "fail" ? { ...result, ...(await nameFailure(cmd, cwd, logPath, timeoutSec, base)) } : result;
+}
+
+// structured-test-report: the command failed twice; if it runs node --test, one more run with node's reporter added only
+// names the failing tests (node-test.mjs). Its exit code and output decide nothing. A report with no failure is not kept.
+async function nameFailure(cmd, cwd, logPath, timeoutSec, base) {
+  const options = testReportOptions(cmd, cwd, process.env.NODE_OPTIONS ?? "");
+  if (!options) return {};
+  const file = `${logPath.replace(/\.log$/, "")}.tests.jsonl`;
+  writeFileSync(file, "");
+  const r = await sh(cmd, cwd, timeoutSec, namingEnv(options, file));
+  appendFileSync(logPath, `\n### naming run (node test report, decides nothing): ${r.timedOut ? "timed out" : `exit ${r.status}`}\n`);
+  const testFailures = readTestReport(file, base);
+  if (!testFailures.length) {
+    rmSync(file, { force: true });
+    return {};
+  }
+  return { testReport: file, testFailures };
 }
 
 export function tail(text, lines = 15) {
