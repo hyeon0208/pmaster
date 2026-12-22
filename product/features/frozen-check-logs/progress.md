@@ -15,7 +15,7 @@ T-054: 실패한 고정 검사의 로그 남기기.
 - 2026-12-23 approved: acceptance (bug, 4 items) by 자율 작업
 - 2026-12-23 red: 8285d26 `test: frozen-check-logs acceptance criteria`에서 네 항목의 테스트 10개가 모두 동작을 보는 단언에서 실패
 - 2026-12-23 fix: 구현 뒤 다시 읽다가 `failedTests`가 아주 긴 한 줄(800KB)에서 1분 넘게 걸리는 것을 찾음. 100KB 줄로 실패하는 테스트를 먼저 넣고(9.5초), 1000자가 넘는 줄은 이름으로 보지 않게 고침
-- 2026-12-23 verify: 관련 테스트(실행기·verify·Stop hook·mistakes·land·CI·리뷰·기록) 440개 통과, 긴 줄을 고친 뒤 네 항목의 명령과 verify·Stop hook·mistakes 테스트를 다시 돌려 통과(12개, 152개), `npm run check:docs`·`npm run check:config` 통과. `scripts/verify`와 전체 테스트는 PR의 CI가 돌림 (human interventions: 0, none)
+- 2026-12-23 verify: 관련 테스트(실행기·verify·Stop hook·mistakes·land·CI·리뷰·기록) 440개 통과, 긴 줄을 고친 뒤 네 항목의 명령과 verify·Stop hook·mistakes 테스트를 다시 돌려 통과(12개, 152개), `npm run check:docs`·`npm run check:config` 통과, `scripts/audit-run . --base refs/remotes/origin/main` PASS(처음에는 가짜 프로젝트의 늘 참인 단언 하나로 FAIL, e138492에서 고침). `scripts/verify`와 전체 테스트는 PR의 CI가 돌림 (human interventions: 0, none)
 - 2026-12-23 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
 - 2026-12-23 self-correct: nothing due
 - 2026-12-23 확인 못 함: 실제 밤샘 실행에서 고정 검사가 실패해 로그가 남고 리더가 받는 것(가짜 `gh`·`claude`에 진짜 `scripts/verify`로만 확인. 리더 세션의 Read가 실행 기록 폴더를 열 수 있는 것은 이 세션에서 봄)
