@@ -1,0 +1,63 @@
+{
+  "feature": "verify-parallel",
+  "kind": "feature",
+  "items": [
+    {
+      "id": "items-beside",
+      "description": "verify.parallel이 2 이상이면 완료 기준이 동시에 돌고, 결과는 파일에 적힌 순서대로 남는다",
+      "steps": [
+        "서로를 기다려야만 통과하는 두 항목과 parallel 2로 scripts/verify 실행",
+        "둘 다 통과하고, 먼저 끝난 항목이 있어도 result.json의 순서는 파일 순서와 같음"
+      ],
+      "verify": "node --test --test-name-pattern '^items-beside' scripts/test/verify-parallel.test.mjs"
+    },
+    {
+      "id": "serial-by-default",
+      "description": "설정이 없으면 지금처럼 하나씩 차례로 돈다",
+      "steps": [
+        "설정이 없는 프로젝트와 parallel 1인 프로젝트에서 실행",
+        "한 항목이 끝난 뒤에야 다음 항목이 시작함",
+        "\"auto\"는 코어 수만큼이고 최대 6"
+      ],
+      "verify": "node --test --test-name-pattern '^serial-by-default' scripts/test/verify-parallel.test.mjs"
+    },
+    {
+      "id": "alone-items",
+      "description": "verify.alone에 적은 항목은 다른 항목과 함께 돌지 않는다",
+      "steps": [
+        "parallel 4에서 두 항목을 alone으로 적고 실행",
+        "그 항목이 시작하고 끝날 때까지 다른 항목이 시작하거나 끝나지 않음",
+        "\"기능/*\"는 그 기능의 모든 항목에 적용됨"
+      ],
+      "verify": "node --test --test-name-pattern '^alone-items' scripts/test/verify-parallel.test.mjs"
+    },
+    {
+      "id": "same-verdict",
+      "description": "실패, 불안정, 시간 초과를 하나씩 돌릴 때와 똑같이 판정한다",
+      "steps": [
+        "통과·실패·불안정·멈춤 항목을 parallel 1과 4로 실행",
+        "항목마다 상태, 종료 코드, 시도 횟수가 같음"
+      ],
+      "verify": "node --test --test-name-pattern '^same-verdict' scripts/test/verify-parallel.test.mjs"
+    },
+    {
+      "id": "stopped-beside",
+      "description": "verify를 중간에 끊으면 함께 돌던 항목이 모두 끝나고, 무엇이 돌고 있었는지 나온다",
+      "steps": [
+        "세 항목이 함께 도는 중에 verify에 SIGTERM을 보냄",
+        "running.json과 출력에 세 항목의 이름이 있음",
+        "세 항목의 프로세스가 남지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^stopped-beside' scripts/test/verify-parallel.test.mjs"
+    },
+    {
+      "id": "setting-checked",
+      "description": "잘못된 설정값은 check:config에서 막힌다",
+      "steps": [
+        "parallel 4·\"auto\", alone \"f/a\"·\"f/*\"는 통과",
+        "parallel 0·17·\"all\", alone \"*\", 모르는 칸은 실패"
+      ],
+      "verify": "node --test --test-name-pattern '^setting-checked' scripts/test/verify-parallel.test.mjs"
+    }
+  ]
+}
