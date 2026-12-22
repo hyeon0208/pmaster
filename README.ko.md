@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-17 -->
+<!-- updated: 2026-12-22 -->
 
 AI 코딩 agent(Claude Code 우선)가 만들기 전에 내 뜻을 제대로 이해했는지 먼저 확인하고, "다 했다"는 AI의 말 대신 증거로 완료를 판정하며, agent의 컨텍스트에는 스킬을 적게 두는 작업 방식이다.
 
@@ -168,7 +168,7 @@ hook, 기획 단계, 스킬, 문서, Git 모드, verify의 자세한 내용: [do
 | 새 프로젝트에 들어가는 것 | `scripts/lib/install/` |
 | README나 how-it-works | 영어 파일 먼저, 그다음 `.ko.md`와 `.zh.md`. `npm run check:docs` |
 
-`.claude/`, `.github/`, `.githooks/`, `scripts/`, `workflow.*.json`, `.gitleaks.toml`, `.gitleaksignore`는 보호 경로다. agent는 패치를 만들고 사람이 적용한다. agent의 파일 도구(Read, Grep, Edit, Write)는 `.env` 파일을 열지 않는다(`.env.example`은 된다. Bash 명령은 막지 않는다). 저장소에 일부러 올리는 `.env` 파일은 `committedEnvFiles`에 적고, 사람만 커밋한다.
+`.claude/`, `.github/`, `.githooks/`, `scripts/`, `workflow.*.json`, `.gitleaks.toml`, `.gitleaksignore`는 보호 경로다. agent가 고치려 하면 Claude Code가 바뀌는 내용을 보여 주고 묻는다. 물을 수 없는 곳에서는 agent가 패치를 만들고 사람이 적용한다. agent의 파일 도구(Read, Grep, Edit, Write)는 `.env` 파일을 열지 않는다(`.env.example`은 된다. Bash 명령은 막지 않는다). 저장소에 일부러 올리는 `.env` 파일은 `committedEnvFiles`에 적고, 사람만 커밋한다.
 
 ## Agent
 

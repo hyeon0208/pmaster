@@ -54,7 +54,7 @@ init 프로젝트의 .gitignore(`docs/adr/0013-gitignore-block-in-init-projects.
 
 ## 안전장치
 
-- 서명된 태그(`update/signature.mjs`, `docs/adr/0012-release-tags-signed-by-registered-key.md`): 시작기가 새 릴리스의 코드를 돌리기 전에, 프로젝트에 이미 있는 `scripts/lib/update/allowed_signers`(ssh 공개 열쇠)로 태그를 확인한다. 열쇠가 있으면 그 열쇠의 ssh 서명이고 태그 안 이름이 같아야 하며, 아니거나 확인할 수 없으면 미리보기도 거절한다(원본이 어디든). 열쇠가 없으면 `signature: not checked`만 보인다. 지금 목록은 비어 있다(아래 "서명 열쇠").
+- 서명된 태그(`update/signature.mjs`, `docs/adr/0012-release-tags-signed-by-registered-key.md`): 시작기가 새 릴리스의 코드를 돌리기 전에, 프로젝트에 이미 있는 `scripts/lib/update/allowed_signers`(ssh 공개 열쇠)로 태그를 확인한다. 열쇠가 있으면 그 열쇠의 ssh 서명이고 태그 안 이름이 같아야 하며, 아니거나 확인할 수 없으면 미리보기도 거절한다(원본이 어디든). 열쇠가 없으면 `signature: not checked`만 보인다. v2.0.0부터 쓰는 열쇠와 예비 열쇠가 들어 있다(아래 "서명 열쇠").
 - 약해지는 변경(`--accept-weaker`가 더 필요): 릴리스가 CHANGELOG에 적은 `- WEAKER: <글>`(기준 뒤부터 대상까지의 모든 절과 `Unreleased`, 자르지 않음), 보호 파일 삭제, `.claude/settings.json`의 hook(이벤트·matcher·명령 묶음) 빠짐 — matcher를 좁히거나 다른 이벤트로 옮겨도, `.github/CODEOWNERS` 줄 빠짐, `allowed_signers` 줄이 빠지거나 더해짐, CI 워크플로(`ci-changes.mjs`)의 머리말·job 머리·step 본문이 같은 순서로 그대로 남지 않음(빼고 보는 것: 주석, step 이름, action 버전)과 자기 `permissions`를 가진 새 job, 프로젝트에 루트·docs/ CODEOWNERS가 있는데 `.github/CODEOWNERS`를 더하기(GitHub가 그것을 먼저 읽음), 프로젝트가 고친 검사 장치(⚠) 파일을 새 버전으로 바꾸기. 미리보기 맨 위.
 - 알림만: 바뀌는 검사 장치(⚠) 파일 수, 공식 저장소가 아닌 원본, 옮긴 hook(`Moved hooks`: 이벤트·matcher·스크립트 이름이 같고 새 자리가 이 릴리스의 ⚠ 파일), 더해진 CI step·job, 대상 버전의 CHANGELOG 절이 없음(약화를 적지 않았다는 뜻이지 안전하다는 뜻이 아님).
 - 반영하는 사람: `--yes`는 업데이트 스크립트(`update/run.mjs`, 엔진 `install/update.mjs`도)가 Claude Code 안(CLAUDECODE가 있음)에서 거절한다. 사람이 Claude Code 밖 터미널에서 실행한다(창의 `! …`도 Claude Code 안이라 거절됨). AI가 CLAUDECODE를 지우는 흔한 명령은 guard가 막는다(`env-files.mjs`, 첫 겹: `env -u $X`처럼 변수로 만든 이름과 CLAUDECODE를 지우는 `node -e`·`python -c`·`perl -e`·`ruby -e`도 막음). 미리보기는 AI도 돌린다. guard는 pmx-update 명령 글을 따로 해석하지 않는다 — 2026-12-17 검토 3회 동안 명령 해석을 넓힐수록 평소 명령(`$?`)을 막거나 `cd` 우회 같은 구멍이 남았다.
@@ -71,7 +71,7 @@ init 프로젝트의 .gitignore(`docs/adr/0013-gitignore-block-in-init-projects.
 
 1. 열쇠 둘(쓰는 것, 예비)을 만든다: `ssh-keygen -t ed25519 -C pmaster-release -f <저장소 밖 경로>`. 비밀 열쇠는 저장소에 넣지 않는다.
 2. 두 공개 열쇠를 `scripts/lib/update/allowed_signers`에 한 줄씩 더한다: `release@pmaster ssh-ed25519 AAAA…`.
-3. 릴리스는 `git -c gpg.format=ssh -c user.signingkey=<비밀 열쇠> tag -s v1.1.0 -m v1.1.0`으로 태그한다. 확인: `git -c gpg.ssh.allowedSignersFile=scripts/lib/update/allowed_signers verify-tag v1.1.0`.
+3. 릴리스는 `git -c gpg.format=ssh -c user.signingkey=<비밀 열쇠> tag -s <버전> -m <버전>`으로 태그한다. 확인: `git -c gpg.ssh.allowedSignersFile=scripts/lib/update/allowed_signers verify-tag <버전>`.
 4. 열쇠를 바꿀 때는 새 열쇠를 더한 릴리스를 옛 열쇠로 서명해 먼저 낸다. 등록된 열쇠를 모두 잃으면, 그 열쇠만 가진 프로젝트는 새로 받은 pmaster 클론에서 `scripts/pmx-update --project <경로>`로만 업데이트할 수 있다(클론의 목록으로 확인).
 
 ## 세션 시작 알림

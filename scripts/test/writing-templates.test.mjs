@@ -261,7 +261,7 @@ test("tpl-auto: autonomous work uses the leader's text and falls back to the sho
   const run = { id: "R-1", lang: "en", words: "w", reviewers: "1", repo: "o/r" };
   assert.match(leaderPrompt({ id: "T-1", title: "t" }, run, "b"), /pull_request_template\.md[^\n]*\.pmaster\/pr\/T-1\.md/);
   const bin = tmp();
-  writeFileSync(path.join(bin, "gitleaks"), '#!/bin/sh\ngrep -q LEAK && exit 3\nexit 0\n');
+  writeFileSync(path.join(bin, "gitleaks"), '#!/bin/sh\ncase "$(cat)" in *LEAK*) exit 3;; esac\nexit 0\n');
   chmodSync(path.join(bin, "gitleaks"), 0o755);
   const before = process.env.PATH;
   process.env.PATH = bin + path.delimiter + before;

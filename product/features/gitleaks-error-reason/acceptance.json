@@ -1,0 +1,16 @@
+{
+  "feature": "gitleaks-error-reason",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "gl-reason",
+      "description": "gitleaks가 입력을 읽지 않고 끝나면 \"없음\"이 아니라 실제 오류를 알리고 글은 올리지 않는다. 정말 없으면 지금처럼 \"gitleaks not found\"를 알린다",
+      "steps": [
+        "입력을 읽지 않고 끝나는 가짜 gitleaks와 큰 글로 scripts/land --body를 돌린다",
+        "EPIPE를 알리고 gh를 부르지 않는지 본다",
+        "gitleaks가 없는 PATH에서 \"gitleaks not found\"가 나오는지 본다"
+      ],
+      "verify": "node --test --test-name-pattern '^gl-reason' scripts/test/gitleaks-reason.test.mjs"
+    }
+  ]
+}

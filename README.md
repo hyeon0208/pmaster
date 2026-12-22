@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-17 -->
+<!-- updated: 2026-12-22 -->
 
 A way of working for AI coding agents (Claude Code first) that checks the AI understood what you meant before it builds, decides "done" from evidence instead of the AI's word, and keeps few skills in the agent's context.
 
@@ -168,7 +168,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) (setup, the checks a pull request 
 | What a new project gets | `scripts/lib/install/` |
 | README or how-it-works | the English file first, then `.ko.md` and `.zh.md`; `npm run check:docs` |
 
-`.claude/`, `.github/`, `.githooks/`, `scripts/`, `workflow.*.json`, `.gitleaks.toml` and `.gitleaksignore` are protected: the agent prepares a patch and a person applies it. The agent's file tools (Read, Grep, Edit, Write) do not open `.env` files (`.env.example` stays open; Bash commands are not stopped); a `.env` file the project commits on purpose goes in `committedEnvFiles` and only a person commits it.
+`.claude/`, `.github/`, `.githooks/`, `scripts/`, `workflow.*.json`, `.gitleaks.toml` and `.gitleaksignore` are protected: Claude Code shows the agent's edit and asks you, and where it cannot ask, the agent prepares a patch and you apply it. The agent's file tools (Read, Grep, Edit, Write) do not open `.env` files (`.env.example` stays open; Bash commands are not stopped); a `.env` file the project commits on purpose goes in `committedEnvFiles` and only a person commits it.
 
 ## Agents
 

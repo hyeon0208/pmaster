@@ -171,6 +171,7 @@ export function secretProblem(text, keys) {
   // Run outside the project with the built-in rules only, so the change under review cannot allowlist itself.
   const { GITLEAKS_CONFIG, GITLEAKS_CONFIG_TOML, ...env } = process.env;
   const r = spawnSync("gitleaks", ["stdin", "--redact", "--no-banner", "--ignore-gitleaks-allow", "--exit-code", "3"], { cwd: os.tmpdir(), env, input: text, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (r.error && r.error.code !== "ENOENT") return `gitleaks could not run (${[r.status !== null && `exit ${r.status}`, r.error.code].filter(Boolean).join(", ")})`;
   if (r.error) return "gitleaks not found, so the material cannot be checked for secrets. Run scripts/doctor for install steps";
   if (r.status === 3) return "gitleaks found a secret in the material. Remove it from the change first";
   if (r.status !== 0) return `gitleaks could not run (exit ${r.status})`;

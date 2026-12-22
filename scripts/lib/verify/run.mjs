@@ -22,6 +22,7 @@ const TOOL_ERRORS = [
   /is already used, make sure that nothing is running on the port/, // Playwright webServer: another server holds the port
   /Cannot connect to the Docker daemon/,
   /gitleaks not found/,
+  /gitleaks could not run/,
 ];
 
 export function isToolError(status, output) {
