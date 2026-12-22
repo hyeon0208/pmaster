@@ -1,0 +1,50 @@
+{
+  "feature": "frozen-check-logs",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "frozen-logs-kept",
+      "description": "자율 작업의 고정 검사가 통과하지 못하면(실패, 실패 뒤 재실행 통과, verify가 판정 없이 끝남, audit-run 실패) 검사 폴더를 지운 뒤에도 그 검사의 로그와 verify·audit-run의 출력이 실행 기록 폴더에 남고, 통과하면 남기지 않는다. 로그를 남기지 못해도 판정은 바뀌지 않는다 (고치기 전: 검사 폴더와 함께 모두 지워짐)",
+      "steps": [
+        "한 번 실패하고 다시 돌리면 통과하는 테스트가 있는 임시 프로젝트의 커밋에 진짜 scripts/verify로 고정 검사를 돌림. 판정은 INCONCLUSIVE",
+        "검사 폴더는 없어졌고, 실행 기록 폴더의 로그에 실패한 첫 시도의 출력이 있으며 verify와 audit-run의 출력도 있음. 폴더는 이 사용자만 읽을 수 있고 증거 폴더에 있던 링크는 복사되지 않음",
+        "verify가 판정 없이 끝난 경우와 audit-run만 실패한 경우에도 남고, 둘 다 통과하면 아무것도 남지 않음",
+        "실행 기록 폴더에 쓸 수 없어도 판정은 같고 검사 폴더는 지워짐"
+      ],
+      "verify": "node --test --test-name-pattern '^frozen-logs-kept' scripts/test/auto-check-logs.test.mjs"
+    },
+    {
+      "id": "failed-tests-named",
+      "description": "scripts/verify는 실패한 검사와 실패 뒤 재실행에서 통과한 검사(flaky)의 줄 밑에 실패한 테스트 이름을 적고 result.json에도 남긴다. flaky는 실패한 첫 시도의 이름이고, 두 번 다 실패했으면 둘을 합친 것이다. 판정과 종료 코드는 그대로다 (고치기 전: flaky는 검사 이름만 적음)",
+      "steps": [
+        "테스트 둘 가운데 하나가 첫 시도에서만 실패하는 node 테스트를 검사로 둔 임시 프로젝트에서 scripts/verify를 실행",
+        "종료 코드 2, INCONCLUSIVE이고 flaky 줄 밑에 실패한 테스트의 이름이 있으며 통과한 테스트의 이름은 없음. result.json에도 같은 이름이 있음",
+        "시도마다 다른 테스트가 실패하면 종료 코드 1이고 fail 줄 밑에 두 이름이 모두 있음",
+        "node의 부모 그룹, vitest와 Gradle의 출력, ESLint의 문제 개수 줄, Gradle의 Task 줄이 섞여 있어도 실패한 테스트 이름만 한 번씩 나옴"
+      ],
+      "verify": "node --test --test-name-pattern '^failed-tests-named' scripts/test/auto-check-logs.test.mjs"
+    },
+    {
+      "id": "failed-checks-told",
+      "description": "고정 검사가 통과하지 못하면 고치라고 리더에게 보내는 글과 아침 보고서에 검사 이름, 실패한 테스트 이름, 남긴 로그의 자리가 있다. 나중에 머지된 작업도 보고서의 내역에 남되 문제로 세지 않는다. 공개 저장소의 이슈에는 홈 폴더의 경로가 나오지 않고 테스트 이름의 멘션과 HTML이 듣지 않으며, 보안 내용을 받은 작업의 테스트 이름은 싣지 않는다 (고치기 전: 판정만 있음)",
+      "steps": [
+        "가짜 gh·claude로 실행기를 돌려 고정 검사를 flaky로 만들고, 다음 리더 세션이 받은 글을 봄",
+        "글에 검사 이름, 실패한 테스트 이름, 실제로 있는 로그 폴더의 경로가 있음",
+        "같은 문제로 보류된 작업의 문제 칸과, 고쳐서 머지된 작업의 내역에 이름과 로그 자리가 있음. 머지된 작업은 실패 개수에 들지 않음",
+        "공개 저장소의 보고서에서 이름은 코드 표시 안에 있고 홈 폴더의 경로가 없으며, 보안 내용을 받은 작업은 이름 대신 내 컴퓨터 보고서를 보라고 적음. 내 컴퓨터 보고서에는 이름이 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^failed-checks-told' scripts/test/auto-check-logs.test.mjs"
+    },
+    {
+      "id": "final-check-told",
+      "description": "최종 점검의 전체 검사가 통과하지 못하면 고치는 작업(FINAL-FIX)의 리더가 받는 첫 글과 보고서에 검사 이름, 실패한 테스트 이름, 로그의 자리가 있다. 고친 뒤 다시 점검해 통과해도 FINAL-FIX의 내역에 남고, 검토자가 모자라 끝난 최종 점검에서도 보인다 (고치기 전: 전체 검사 NOT VERIFIED라는 말만 있음)",
+      "steps": [
+        "가짜 gh·claude로 최종 점검을 돌리고 고정 검사를 한 번 실패하게 함",
+        "FINAL-FIX 리더가 받은 첫 글에 실패한 테스트 이름과 실제로 있는 로그 폴더의 경로가 있음. 공개되는 작업 이유에는 이 컴퓨터의 경로가 없음",
+        "FINAL-FIX가 머지되고 다시 점검해 통과한 뒤의 보고서에서 FINAL-FIX의 내역에 이름과 로그 자리가 있음",
+        "고치지 못하고 끝난 최종 점검과 검토자가 모자라 끝난 최종 점검의 문제 칸에 이름과 로그 자리가 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^final-check-told' scripts/test/auto-check-logs.test.mjs"
+    }
+  ]
+}

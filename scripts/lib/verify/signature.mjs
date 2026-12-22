@@ -36,6 +36,23 @@ export function signature(name, output = "") {
   return `${name}: ${norm}`;
 }
 
+const NODE_FAILED = /^✖\s(.+)\s\([\d.]+ms\)$/;
+const VITEST_FAILED = /^(?:×\s(.+?)(?:\s[\d.]+ms)?|FAIL\s+(.+?)(?:\s+\[ .+ \])?)$/;
+const GRADLE_FAILED = /^([^>\s].*\s>\s.+)\sFAILED$/;
+
+// The names of the failed tests in an output, once each, without their mark and duration (frozen-check-logs). For people to
+// read: nothing is decided or counted by them. node lists the failed tests without their groups at the end; vitest prints a
+// test twice, the second time with its file, which is the one kept.
+export function failedTests(output = "") {
+  const text = stripVTControlCharacters(output);
+  const names = text.slice(text.search(/^✖ failing tests:$/m) + 1).split("\n").flatMap((l) => {
+    if (l.length > 1000) return []; // no test name (a minified file, a data dump); the patterns take minutes on a very long line
+    const m = [NODE_FAILED, VITEST_FAILED, GRADLE_FAILED].map((re) => re.exec(l.trim())).find(Boolean);
+    return m ? [m[1] ?? m[2]] : [];
+  });
+  return [...new Set(names)].filter((n) => !names.some((other) => other.endsWith(` > ${n}`)));
+}
+
 // One failing row of verify as { signature, symptom, silent }. The output is read first, then verify's own reason
 // ("failed, and the rerun timed out …"). When neither has a line to read (no output, or only skipped lines such as npm's
 // "> script" echo), the cause cannot be told: such a failure is "silent" and its signature is the name plus
