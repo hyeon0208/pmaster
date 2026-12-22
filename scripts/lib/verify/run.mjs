@@ -204,7 +204,8 @@ export function timeoutReason({ afterSec, idle, processes }) {
 const REPORTER = pathToFileURL(path.join(import.meta.dirname, "node-test-report.mjs")).href;
 const RESTORE = pathToFileURL(path.join(import.meta.dirname, "node-test-env.mjs")).href;
 // node refused the added options: a reporter verify could not see (deeper in the scripts), or a node too old for them.
-const REPORT_CLASH = /must match the number of specified '--test-reporter-destination'|is not allowed in NODE_OPTIONS|bad option: --(?:test-reporter|import)/;
+// Also a reporter module that is not there (a partial copy of scripts/).
+const REPORT_CLASH = /must match the number of specified '--test-reporter-destination'|is not allowed in NODE_OPTIONS|bad option: --(?:test-reporter|import)|Cannot find module '[^']*node-test-(?:env|report)\.mjs'/;
 
 const runsNodeTest = (text) => text.split(/\s+/).some((w) => w === "--test" || w.startsWith("--test="));
 

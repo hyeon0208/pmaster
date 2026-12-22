@@ -47,3 +47,5 @@ verify는 실패 서명으로 같은 실패가 연달아 몇 번 났는지 세�
 - 스크립트가 다시 부르는 스크립트 안의 reporter는 보지 못하고, 부딪히면 한 번 더 돈다(빠르게 실패하는 시작 오류라 비용이 작음).
 - node 26보다 낮아 testId·parentId가 없으면 묶음 없이 테스트 이름만 남는다. node 20 이하의 비대화형 기본 reporter(tap)와 달리 spec 출력이 나온다.
 - vitest(JSON reporter)와 Gradle(JUnit XML)은 아직 글 짐작이다(TASKS.md).
+- ADR 0016의 "출력 없는 실패"는 좁아진다: `node --test … | grep -q` 꼴(adopt-root-package 기준, TASKS.md T-057)도 테스트가 실패하면 보고로 이름 붙은 서명을 얻는다. 테스트가 건너뛰어졌거나 없어서 grep만 실패하면 보고가 비어 전처럼 `no output`이다. verify 보고는 그런 행에 출력 대신 `node test report: <증상>`을 적는다.
+- 테스트 안에서 돌리는 verify(이 저장소의 verify 테스트)는 `NODE_TEST_CONTEXT`를 물려받아 되돌리기 모듈이 npm 프로세스에서 이미 동작하므로 글 짐작 길을 탄다. 그래서 main의 기준 node-stop-by-test(`✖ third (`)는 그대로 통과하지만, 실제 실행에서 같은 명령은 `✖ x.test.mjs > third`로 서명된다. 되돌리기 조건을 좁히면 그 승인된 기준이 깨지므로 그대로 둔다.

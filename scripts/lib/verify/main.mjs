@@ -225,6 +225,8 @@ for (const r of [...bad, ...unsure]) {
     lines.push(`      printed nothing (exit ${r.exitCode ?? "?"}): its cause cannot be told, so it is not recorded as a mistake and stops only after ${2 * maxSame} runs in a row. Make the command print what failed (do not swallow it with grep -q or /dev/null).`);
   }
   if (r.status === "fail" && r.output) lines.push(tail(r.output, 12).replace(/^/gm, "      | "));
+  // A command that hid its output (grep -q) but whose node test report names the failure.
+  else if (r.testFailures?.length && !r.output?.trim()) lines.push(`      node test report: ${failureOf(r).symptom}`);
 }
 if (unsure.some((r) => r.status === "flaky")) lines.push("  flaky = failed, then passed on rerun. It does not count as a pass; find the cause of the flakiness.");
 if (unsure.some((r) => r.timedOut)) lines.push("  timed out = verify cut a command that did not end. The code or the environment may hang: look at the process named above. It is neither a pass nor a failure.");

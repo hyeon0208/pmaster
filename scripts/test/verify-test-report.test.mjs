@@ -86,9 +86,10 @@ test("report-file-cause: a file that fails outside its tests is signed by its na
 });
 
 test("report-swallowed-output: a command that hides its output is still signed from the report", async () => {
-  const dir = project({ "x.test.mjs": failing("breaks here") });
+  // Only the failing test: a passing one would print an "ok" line in TAP.
+  const dir = project({ "x.test.mjs": `${header}${T}("breaks here", () => { throw new Error("it broke"); });\n` });
   try {
-    for (const cmd of ["node --test x.test.mjs | grep -q never-printed", 'node --test --test-reporter=tap x.test.mjs | grep -qE "^ok never"']) {
+    for (const cmd of ["node --test x.test.mjs | grep -q never-printed", 'node --test --test-reporter=tap x.test.mjs | grep -qE "^ok"']) {
       const r = await run(dir, cmd);
       assert.equal(r.status, "fail", cmd);
       assert.equal(r.output.trim(), "", cmd);
