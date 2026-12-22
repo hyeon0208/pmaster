@@ -19,7 +19,7 @@ export function write(dir, file, text) {
 // Real node, npm and git stay reachable; terraform is never on this PATH.
 export function fakeBin(stubs = {}) {
   const bin = tempDir("pmx-verify-bin-");
-  for (const [name, body] of Object.entries({ gitleaks: "exit 0", java: "exit 0", ...stubs })) {
+  for (const [name, body] of Object.entries({ gitleaks: 'case "$1" in stdin) cat > /dev/null;; esac', java: "exit 0", ...stubs })) {
     writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`);
     chmodSync(path.join(bin, name), 0o755);
   }

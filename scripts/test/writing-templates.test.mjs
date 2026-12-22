@@ -126,7 +126,7 @@ function landProject(gitCfg, files = { [PR]: from("en", PR) }) {
 function land({ dir, remote }, args, { open = false, leak = false } = {}) {
   const log = tmp();
   const gh = 'for a in "$@"; do [ "$prev" = --body ] && printf "%s" "$a" > ' + log + '/body; prev=$a; done\necho "$1 $2" >> ' + log + '/calls\ncase "$1 $2" in "pr view") ' + (open ? "echo https://example.com/pull/7" : "exit 1") + ';; "pr create"|"pr edit") echo https://example.com/pull/7;; esac';
-  const stubs = { gh, ...(leak ? { gitleaks: 'case "$1" in stdin) exit 3;; esac; exit 0' } : {}) };
+  const stubs = { gh, ...(leak ? { gitleaks: 'case "$1" in stdin) cat > /dev/null; exit 3;; esac; exit 0' } : {}) };
   const r = sh(dir, "scripts/land --message 'feat: x' " + args, { PATH: fakeBin(stubs), CI: "", GITHUB_BASE_REF: "", GITHUB_STEP_SUMMARY: "" });
   const get = (f) => (existsSync(path.join(log, f)) ? readFileSync(path.join(log, f), "utf8") : "");
   return { code: r.status, out: r.stdout + r.stderr, body: get("body"), calls: get("calls"), pushed: sh(remote, "git branch --list feat").stdout.trim() !== "" };

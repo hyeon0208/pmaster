@@ -90,8 +90,9 @@ const patchId = (cwd, diff) => {
 // a revert that removes tests fails as before.
 export const revertExceptionAllowed = (env = process.env) => env.CLAUDECODE !== "1";
 
-export function exactRevertOf(top, mergeBase, depth = 200) {
-  if (git(top, ["status", "--porcelain"]).out) return null;
+// committed: judge HEAD as it is; the caller merges the commit, so uncommitted files do not matter.
+export function exactRevertOf(top, mergeBase, { depth = 200, committed = false } = {}) {
+  if (!committed && git(top, ["status", "--porcelain"]).out) return null;
   const mine = git(top, ["diff", "--binary", mergeBase, "HEAD"]).out;
   if (!mine) return null;
   const id = patchId(top, `${mine}\n`);

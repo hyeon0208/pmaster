@@ -183,7 +183,7 @@ test("criteria-before-checks: the merge gate still refuses on its own, and no cr
   assert.match(gateReasons({ acceptanceApproved: { f: good }, acceptanceNow: { f: criteria("new", "x") } }).join(), CHANGED);
   assert.match(gateReasons({ acceptanceApproved: {}, acceptanceNow: {} }).join(), NONE);
   // The approved criteria differ only once the review is running, so only the merge gate can see it.
-  const late = await drive([(commit) => commit({ [NEW]: good })], {
+  const late = await drive([(commit) => commit({ [NEW]: good, "made.txt": "x\n".repeat(11) })], {
     verdict: "VERIFIED",
     prepare: ({ r, task }) => {
       const log = r.log.bind(r);
