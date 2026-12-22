@@ -1,0 +1,44 @@
+{
+  "feature": "revert-in-ci",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "ci-refuses",
+      "description": "CI에서는 한 커밋을 정확히 되돌리는 변경이라도 테스트나 단언을 지우면 verify와 audit-run이 실패한다 (지금은 둘 다 통과함)",
+      "steps": [
+        "테스트를 더한 커밋이 main에 있고, 작업 브랜치에서 그 커밋을 git revert한다",
+        "GITHUB_ACTIONS만 있을 때도 CI만 있을 때도 scripts/verify는 테스트가 줄었다고 NOT VERIFIED이고 scripts/audit-run은 단언이 지워졌다고 실패한다",
+        "CI=false처럼 값이 있기만 해도 CI로 보고 실패한다"
+      ],
+      "verify": "node --test --test-name-pattern '^ci-refuses:' scripts/test/revert-in-ci.test.mjs"
+    },
+    {
+      "id": "says-why",
+      "description": "CI가 정확한 되돌리기를 거절하면 verify와 audit-run이 어느 커밋을 되돌리는 것인지, 어느 변수 때문인지, 사람이 무엇을 해야 하는지 말한다",
+      "steps": [
+        "ci-refuses의 되돌리기를 CI에서 돌리면 두 출력에 되돌린 커밋 번호와 변수 이름, 사라지는 것을 사람이 확인하라는 말이 있고, 예외로 허락했다는 말과 테스트를 되살리라는 지시는 없다",
+        "CI 워크플로처럼 audit-run의 출력을 작업 폴더의 audit-run.txt에 받아도 그 문장이 나온다",
+        "되돌리기가 아닌 테스트 삭제에는 CI에서도 그 문장이 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^says-why:' scripts/test/revert-in-ci.test.mjs"
+    },
+    {
+      "id": "own-run",
+      "description": "사람이 자기 컴퓨터에서 돌리면 완료 기준은 지우지 않는 정확한 되돌리기가 전처럼 통과하고, CI는 이 예외를 두지 않는다고 알려 준다",
+      "steps": [
+        "CI와 GITHUB_ACTIONS가 없거나 빈 값이고 Claude Code 세션이 아닐 때 같은 되돌리기를 돌린다",
+        "scripts/verify는 VERIFIED, scripts/audit-run은 PASS이고, 두 출력에 CI는 허락하지 않는다는 말이 있다"
+      ],
+      "verify": "node --test --test-name-pattern '^own-run:' scripts/test/revert-in-ci.test.mjs"
+    },
+    {
+      "id": "report-line",
+      "description": "자율 작업 보고서의 되돌리기 줄이 세 언어 모두에서, 테스트나 완료 기준을 지우는 되돌리기는 CI가 실패한다는 것과 보호 설정을 풀었다면 합친 뒤 다시 켜라는 것을 알린다",
+      "steps": [
+        "합친 작업이 있는 실행의 보고서를 ko, en, zh로 만든다",
+        "되돌리기 줄에 Revert 버튼, CI가 실패한다는 말, 잠시 끌 GitHub 설정 하나의 이름(Do not allow bypassing the above settings), 합친 뒤 다시 켜라는 말이 있다"
+      ],
+      "verify": "node --test --test-name-pattern '^report-line:' scripts/test/revert-in-ci.test.mjs"
+    }
+  ]
+}

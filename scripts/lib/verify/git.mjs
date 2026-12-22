@@ -93,9 +93,19 @@ const patchId = (cwd, diff) => {
 // committed and with a clean working tree. Returns that commit's sha, else null. Test count and removed assertions
 // let such a revert through so a person can undo a bad merge; the autonomous merge itself never merges a revert.
 // --verbatim: whitespace counts (an indentation change in Python or YAML is not part of an exact revert).
-// Only a person's run: inside a Claude Code session (CLAUDECODE=1, also the autonomous runner started from its hook)
-// a revert that removes tests fails as before.
-export const revertExceptionAllowed = (env = process.env) => env.CLAUDECODE !== "1";
+// Only a person's own run: inside a Claude Code session (CLAUDECODE=1, also the autonomous runner started from its hook)
+// and in CI, which cannot tell who opened the pull request (T-074), a revert that removes tests fails like any change.
+// GITHUB_ACTIONS too: a workflow step can overwrite CI, but not GITHUB_*.
+const ciVariable = (env) => ["GITHUB_ACTIONS", "CI"].find((name) => env[name]);
+export const revertExceptionAllowed = (env = process.env) => env.CLAUDECODE !== "1" && !ciVariable(env);
+
+// In CI: why an exact revert fails there, for the person who opened it; null for any other change. It lets nothing
+// through, so files the workflow left in the checkout (audit-run.txt) do not matter.
+export function refusedRevert(top, mergeBase, env = process.env) {
+  const name = ciVariable(env);
+  const sha = name ? exactRevertOf(top, mergeBase, { committed: true }) : null;
+  return sha && `exact revert of ${sha.slice(0, 12)}: CI (${name} is set) lets no revert remove tests or assertions, because it cannot tell who opened it; a person checks what it removes and decides.`;
+}
 
 // committed: judge HEAD as it is; the caller merges the commit, so uncommitted files do not matter.
 export function exactRevertOf(top, mergeBase, { depth = 200, committed = false } = {}) {
