@@ -57,10 +57,12 @@ export function rangeProblem(run) {
 // One review round of a task: the count inside the approved range by the whole change against main, measured as
 // scripts/review measures it (records left out, renames as both paths), never fewer than an earlier round (kept in
 // task.need), and that many seats. No valid range: no seats, and the reason to stop the run.
-export function roundPlan({ wt, head, base = ORIGIN_MAIN, run, task, external = [] }) {
+export function roundPlan({ wt, head, base = ORIGIN_MAIN, run, task, external = [], light = false }) {
   const change = changeOf(wt, base, head);
   const need = reviewNeed({ range: run.reviewers, ...change, prev: task.need });
   if (need === undefined) return { need, change, seats: [], stop: rangeProblem(run) };
+  // Too small for a reviewer (auto-fast), unless an earlier round of the task already had one.
+  if (light && !task.need) return { need: 0, light: true, change, seats: [] };
   task.need = need;
   return { need, change, seats: lineup({ count: need, changed: change.changed, external }) };
 }
