@@ -36,7 +36,6 @@
 - [ ] T-055 [scripts] T-048에서 남긴 것: `scripts/prove-check`가 경우마다 돌리는 `worktree-deps`(의존성 설치)에는 제한 시간이 없음. 멈추면 증명 전체가 끝나지 않음. 실행과 같은 방법(자기 묶음, 제한 시간에 묶음째 끊기)으로 제한을 둘지 정함 -> files: scripts/lib/prove-check.mjs, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: prove-check limits the dependency install
 - [ ] T-056 [scripts] T-048에서 발견: `scripts/lib/prove-check.mjs`(와 같은 꼴의 다른 `.mjs` 진입점)는 `import.meta.url`과 `process.argv[1]`을 그대로 견줘, 링크가 든 절대 경로(macOS `/var` → `/private/var`)로 부르면 아무것도 하지 않고 종료 코드 0으로 끝남(`--help`도 출력 없음). 진입점 판정을 실제 경로로 견줄지 정하고 고침 -> files: scripts/lib/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: entry points run when called through a symlinked path
 
-- [ ] T-071 [docs][scripts] AI가 읽는 문서는 영어로만(사용자 결정 2026-12-22): `docs/reference-code/`의 `.ko.md` 37개를 없애고 규칙을 `AGENTS.md`에 적고, 번역본을 다시 만들면 `check:docs`가 막음. 사람이 읽는 README·how-it-works·documents 번역은 그대로 둠 -> depends: T-063 -> files: docs/reference-code/, AGENTS.md, scripts/check-docs.mjs, scripts/lib/install/, scripts/test/, README.md, README.ko.md, README.zh.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: documents for the AI are English only
 - [ ] T-074 [scripts] v2.0.0 검토에서 남긴 것: 한 커밋을 정확히 되돌리는 변경은 테스트·단언 삭제가 통과하는데, 막는 조건이 `CLAUDECODE`뿐이라 AI가 연 PR도 CI에서는 통과함. CI에서 예외를 끌지, 사람의 승인을 받게 할지 정함 -> files: scripts/lib/verify/git.mjs, scripts/lib/audit/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: no revert exception in CI
 - [ ] T-064 [docs][backend] 전문 지침 2단계: `backend/AGENTS.md`의 Kotlin·Spring 규칙을 Spring 참고 문서로 옮기고 규칙 대조표를 남김. `be-feat`·`fe-feat`는 도구를 스택 문서에서 읽음. 스킬 모순 3개(리팩터링 시점, 테스트 삭제, 커밋) 수정 -> depends: T-062 -> files: backend/AGENTS.md, docs/reference-code/, .claude/skills/, scripts/lib/install/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: refactor: stack-neutral backend and frontend guidance
 - [ ] T-065 [scripts] 전문 지침 3단계: `adopt`가 루트에 있는 Next.js 앱을 찾고 `areas.server`·`areas.screen` 경로로 두 기준을 고름. Next.js 지침에 서버 쪽을 더함 -> depends: T-063, T-064 -> files: scripts/lib/install/, workflow.schema.json, docs/reference-code/frontend/nextjs/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: connect one-package Next.js apps
@@ -49,6 +48,7 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-071 [docs][scripts] AI가 읽는 문서는 영어로만(사용자 결정 2026-12-22): `docs/reference-code/`의 `.ko.md` 37개를 없애고 규칙을 `AGENTS.md`에 적고, 번역본을 다시 만들면 `check:docs`가 막음. 사람이 읽는 README·how-it-works·documents 번역은 그대로 둠 -> depends: T-063 -> files: docs/reference-code/, AGENTS.md, scripts/check-docs.mjs, scripts/lib/install/, scripts/test/, README.md, README.ko.md, README.zh.md -> feature: ai-docs-english -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: documents for the AI are English only
 
 
 
