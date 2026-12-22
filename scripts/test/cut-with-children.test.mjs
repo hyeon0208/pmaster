@@ -3,7 +3,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { runClaude } from "../lib/auto/claude.mjs";
 import { sh, tempProject } from "./verify-helpers.mjs";
@@ -63,8 +63,7 @@ function proveProject(files = {}) {
   sh(dir, "git switch -q feat");
   return { dir, check, repro, tmp: temp("pmx-cut-tmp-") };
 }
-// By its real path: called through a symlinked folder (/var on macOS) the script's main check does not match.
-const proveBin = (p) => path.join(realpathSync(p.dir), "scripts/prove-check");
+const proveBin = (p) => path.join(p.dir, "scripts/prove-check");
 const proveArgs = (p, run) => ["--check", p.check, "--repro", p.repro, "--run", run, "--base", "main"];
 const proveEnv = (p, extra = {}) => ({ ...process.env, TMPDIR: p.tmp, ...extra });
 const leftWorktrees = (p) => readdirSync(p.tmp).filter((f) => f.startsWith("pmx-prove-")).length + sh(p.dir, "git worktree list").stdout.trim().split("\n").length - 1;
