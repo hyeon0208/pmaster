@@ -1,0 +1,68 @@
+{
+  "feature": "expert-guides",
+  "items": [
+    {
+      "id": "guides-written",
+      "description": "전문가 7명의 가이드가 영어로 있고, 역할과 관점만 1KB 이하로 담으며 프레임워크 이름이 없다",
+      "steps": [
+        "planner, designer, backend, frontend, infra, qa, security의 .md가 docs/experts/에 있고 번역 파일은 없음",
+        "하나가 1KB 이하이고, 역할 문단과 \"What you look at\" 목록만 있음(번호 매긴 순서, 표, 다른 제목이 있으면 실패)",
+        "프레임워크·도구 이름(Spring, Kotlin, React, Next.js, Terraform 등 테스트에 적은 목록)이 나오면 파일과 줄을 출력하며 실패. 일부러 넣은 문서에서 실제로 실패함",
+        "THIRD_PARTY_NOTICES.md의 gstack 항목과 SKILLS.md의 출처 줄이 docs/experts/를 가리킴"
+      ],
+      "verify": "node --test --test-name-pattern '^guides-written' scripts/test/expert-guides.test.mjs"
+    },
+    {
+      "id": "guides-read",
+      "description": "단계 스킬마다 intent의 표에 있는 가이드를 일을 시작할 때 읽으라고 적는다",
+      "steps": [
+        "pmx-plan, design-sync, be-feat, fe-feat, infra-check, pmx-tdd, verify가 가리키는 가이드 목록이 표와 정확히 같고 그 파일이 있음",
+        "가이드 경로가 스킬의 첫 작업 단계나 그 앞에 있음",
+        "fe-feat는 보안 가이드를 읽을 조건 네 가지를 적음"
+      ],
+      "verify": "node --test --test-name-pattern '^guides-read' scripts/test/expert-guides.test.mjs"
+    },
+    {
+      "id": "folders-point",
+      "description": "폴더 AGENTS.md 6개가 자기 가이드를 가리키고 옛 Expert View 문단이 없다. design-sync는 이미 있는 모습을 따르게 한다",
+      "steps": [
+        "product, frontend/design, backend, frontend, templates/frontend/nextjs, infra의 AGENTS.md에 자기 가이드 경로가 있음",
+        "저장소의 AGENTS.md 어디에도 \"Expert View\" 제목이 없음",
+        "backend의 열·JSON 규칙과 동작마다 테스트 규칙, frontend/design의 루트 hook 안내는 남아 있음",
+        "design-sync에 \"there is no design system to follow\"가 없고, 프로젝트에 이미 있는 모습을 먼저 따르라고 적혀 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^folders-point' scripts/test/expert-guides.test.mjs"
+    },
+    {
+      "id": "spring-exception",
+      "description": "쓰기 서비스 전체를 트랜잭션으로 묶으라는 Spring 규칙마다 외부 호출이 있는 흐름의 예외가 바로 뒤에 있다",
+      "steps": [
+        "backend/AGENTS.md, application 참고 문서의 영어판과 한국어판에서 규칙을 찾음",
+        "세 곳 모두 같은 문단이나 바로 다음 문단(코드 블록 앞)에 예외가 있음",
+        "예외에 트랜잭션 밖 호출, 먼저 잠그기, 뒤에 다시 확인, 어긋나면 취소, 결과를 모를 때가 모두 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^spring-exception' scripts/test/expert-guides.test.mjs"
+    },
+    {
+      "id": "guides-installed",
+      "description": "새 프로젝트와 연결한 프로젝트에 맞는 가이드만 들어간다",
+      "steps": [
+        "모든 분야가 있는 새 프로젝트: 7개. Next.js 프로젝트의 frontend/AGENTS.md도 가이드를 가리킴",
+        "백엔드·프론트·디자인·인프라가 없는 새 프로젝트: 기획자, QA, 보안만",
+        "연결: Spring이 아닌 백엔드 이름에도 백엔드 가이드가 들어감",
+        "설치된 스킬과 AGENTS.md가 가리키는 가이드가 모두 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^guides-installed' scripts/test/expert-guides.test.mjs"
+    },
+    {
+      "id": "guides-updated",
+      "description": "가이드가 없던 프로젝트는 pmx-update로 받고, 직접 고친 가이드는 남고 차이가 보인다",
+      "steps": [
+        "이전 버전으로 만든 프로젝트에 업데이트 적용: 가이드가 생김",
+        "프로젝트와 새 버전이 같은 가이드를 모두 고침: 고친 내용이 남고 미리 보기에 고를 항목으로 나옴",
+        "고치지 않은 가이드는 새 내용으로 바뀜"
+      ],
+      "verify": "node --test --test-name-pattern '^guides-updated' scripts/test/expert-guides.test.mjs"
+    }
+  ]
+}

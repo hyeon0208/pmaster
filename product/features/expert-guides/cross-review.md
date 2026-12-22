@@ -47,3 +47,44 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | 효과를 잴 수 있는 주제부터 | change now | 사용자가 3개 먼저를 고름 |
 | 차이가 작으면 더 돌리기 | change now | 사용자가 고름 |
 
+## Review (plan) 2026-12-22 20:06 expert-guides
+
+Reviewers: 2 (size small, range 1-5 from progress.md)
+
+### Lineup
+
+| Seat | Perspectives | Persona | By | Note |
+|---|---|---|---|---|
+| bugs-1 | bugs, goal, security | senior developer (backend or frontend, by the files changed) | Claude sub-agent |  |
+| fresh-2 | fresh, structure, tests | chief architect | Claude sub-agent |  |
+
+### Opinions
+
+No outside model answered here; the Claude sub-agents report to the leader.
+
+### Leader decision
+
+<!-- The leader checks every point itself (no majority vote). Fix in the plan what the plan can answer; put what needs the person's decision, with a recommended answer, into the grilling questions (pmx-grill). -->
+
+| Point (seat) | Decision | Reason |
+|---|---|---|
+| Next.js 틀의 Expert View 누락 (1, 2) | accepted | `templates/frontend/nextjs/AGENTS.md:25` 확인. 6곳으로 늘림 |
+| 지우는 문단에 규칙이 있음 (1, 2) | accepted | 백엔드 두 줄과 디자인 폴더 hook 안내를 남김. 프론트 관점 줄은 버림 |
+| Spring 예외의 내용이 없음 (1, 2) | accepted | 예외의 뜻과 검사할 다섯 가지를 적음 |
+| guides-read가 위치를 안 봄 (1, 2) | accepted | 첫 작업 단계나 그 앞, 표와 정확히 같은지 봄 |
+| 업데이트가 바꾸지 않는 파일 (2) | accepted | 한계와 CHANGELOG 안내를 적음 |
+| TASKS와 intent의 범위가 다름 (1, 2) | accepted | TASKS에서 리뷰를 뺌 |
+| 출처 줄이 낡음: NOTICES, SKILLS.md (1, 2) | accepted | 둘 다 기준에 넣음 |
+| 옛 테스트가 남음 (2) | accepted | 승인 뒤 기준 커밋에서 새로 씀 |
+| guides-updated의 충돌 조건 (1) | accepted | 양쪽이 모두 고친 경우로 적음 |
+| 보안 가이드를 읽는 범위 (1) | accepted | 백엔드는 늘, 프론트는 네 가지 조건 |
+
+### Fresh start decision
+
+<!-- The fresh-start seat gives alternatives, not fixes. For each, pick one: keep (go on as planned), change now, or next task (write it in TASKS.md), and the reason. -->
+
+| Alternative | Choice | Reason |
+|---|---|---|
+| 단계 스킬 안에 직접 쓰기 | keep | QA·보안은 여러 단계가 함께 쓰고, T-063이 같은 위치에 이어진다 |
+| T-063 뒤에 효과를 비교하고 차이가 없으면 줄이기 | keep | 사용자가 효과 비교를 조건에서 뺐다. 가이드가 이미 하나에 0.5KB다 |
+
