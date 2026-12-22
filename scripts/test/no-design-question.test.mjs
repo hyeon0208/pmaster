@@ -47,7 +47,8 @@ test("ndq-wizard: the wizard does not ask for a design tool and the project keep
     assert.equal(prompts[prompts.indexOf("Infrastructure") + 1], "Frontend", "back from the infrastructure question");
     assert.deepEqual(normalize(answers), normalize({ name: "shop", githubOwner: "octo" }), "the same project as before");
     assert.equal(normalize(answers).answers.design, "ai");
-    assert.match(text, /^Design: .*workflow\.config\.json/m, "says the step is on and how to turn it off");
+    assert.match(text, /^Design: AI design page .*"design": "none"/m, "says the step is on and how to leave it out");
+    assert.match(text, /^  design: ai$/m, "the summary shows it");
   } finally {
     for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
@@ -64,8 +65,8 @@ test("ndq-answers: answers files keep their design, and the question is marked a
   assert.deepEqual(QUESTIONS.filter((q) => q.asked === false).map((q) => q.key), ["design"]);
 });
 
-test("ndq-start: /pmx-start does not ask for a design tool and says how to turn the step off", () => {
+test("ndq-start: /pmx-start does not ask for a design tool and says how to leave the step out", () => {
   const skill = readFileSync(path.join(repo, ".claude", "skills", "pmx-start", "SKILL.md"), "utf8");
   assert.doesNotMatch(skill, /^\| `design` \|/m);
-  assert.match(skill, /do not ask[^\n]*`design`[^\n]*`none`/i);
+  assert.match(skill, /`design` is `ai` \([^)]*\): mention it, do not ask; write `none` /);
 });

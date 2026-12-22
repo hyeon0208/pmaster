@@ -8,7 +8,7 @@
         "마법사를 끝까지 진행하면 Design 질문이 화면에 나오지 않음",
         "인프라 질문에서 뒤로 가면 프론트엔드 질문으로 감",
         "마법사에서 기본값만 고르면 답이 이름만 적은 답 파일의 답과 모두 같고, design은 ai",
-        "디자인 단계가 켜진다는 것과 끄는 방법을 한 줄로 알림"
+        "디자인 단계가 켜진다는 것과 빼는 방법을 한 줄로 알리고, 마지막 요약에 design: ai가 보임"
       ],
       "verify": "node --test --test-name-pattern '^ndq-wizard' scripts/test/no-design-question.test.mjs"
     },
@@ -28,7 +28,7 @@
       "description": "/pmx-start 대화도 디자인 도구를 묻지 않는다",
       "steps": [
         "스킬의 질문 표에 design 줄이 없음",
-        "묻지 않아도 none을 쓸 수 있다는 안내가 있음"
+        "디자인 단계가 켜진다고 알리고, 원하지 않으면 none을 쓰라는 안내가 있음"
       ],
       "verify": "node --test --test-name-pattern '^ndq-start' scripts/test/no-design-question.test.mjs"
     }
