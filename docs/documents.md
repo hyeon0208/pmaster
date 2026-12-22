@@ -14,6 +14,7 @@ Every document and file pmaster makes and uses: where it lives, who writes it, w
 | Technology and platform choices | `PLAN.md` | AI drafts, a person approves | when choosing technology or changing `infra/`, compose or dependency files | yes | never |
 | Task list | `TASKS.md` | AI, when a task starts and ends | at the start of every task, and by `/pmx-status`, the prompt hook and the session-start hook (also the TASKS.md of local task branches, to find the task from `main`) | yes | never (lines move to Completed) |
 | Project summary | `README.md`, `README.ko.md`, `README.zh.md` | AI, with the change | by people | yes | never |
+| Issue, pull request and release templates | `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md`, `.github/release_template.md` | pmaster (a project's own stay) | when an issue, a pull request or a release is written | yes | never |
 
 ## Instructions for the AI
 
@@ -76,6 +77,7 @@ Everything under `.pmaster/` is made by the scripts and hooks, is not in Git (gi
 | Newest release check | `.pmaster/state/update-check.json` | the SessionStart hook (at most once a day) | by the SessionStart hook | no | overwritten |
 | Local app state | `.pmaster/state/dev-up/` | `scripts/dev-up` | by `scripts/dev-up --down` | no | when stopped |
 | Parallel sessions | `.pmaster/sessions`, `.pmaster/handoff.md`, `.pmaster/session-result.md`, `.pmaster/before-merge.patch` | `scripts/pmx-session` | by the new session and `scripts/pmx-session results` | no | when the sessions are merged |
+| Pull request text | `.pmaster/pr/<task>.md` | AI, from the template | by `scripts/land --body` and the autonomous runner | no | by hand |
 | Private names (pmaster only) | `.pmaster/private-names.txt` | a person | by `scripts/check-private.mjs` | no | by hand |
 | Earlier versions (no longer used) | `.pmaster/state/attempts.json`, `.pmaster/state/docs-read/` | nothing now: the same-failure count comes from the evidence and doc reads from the session transcript | never | no | removed by the next verify run and session start |
 

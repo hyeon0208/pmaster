@@ -14,8 +14,8 @@ import { RECORD } from "../update/notice.mjs";
 import { normalize } from "./answers.mjs";
 import { githubPlan, printable } from "./github.mjs";
 import {
-  DOCS, IGNORE_MARKS, PMASTER, PMASTER_ONLY, dropSections, expertsFor, gitModeText, fill, json, recordText, rootPackage, skillsFor, skillsTable, sourceInfo, stripCiMarkers,
-  trackedFiles, under, workflowConfig,
+  DOCS, IGNORE_MARKS, PMASTER, PMASTER_ONLY, dropSections, expertsFor, gitModeText, fill, json, ownTemplates, recordText, rootPackage, skillsFor, skillsTable, sourceInfo, stripCiMarkers,
+  templateFiles, trackedFiles, under, workflowConfig,
 } from "./install.mjs";
 
 export const BRANCH = "chore/pmx-adopt";
@@ -227,6 +227,7 @@ export function adoptFiles(a, target, src = PMASTER, { appPackage, ownDocs, docs
     if (f === NOTICES && has(target, f) && docs) continue;
     files.set(f, { data: readFileSync(path.join(src, f)), mode });
   }
+  for (const [rel, f] of templateFiles(a, src)) files.set(rel, f);
   files.set("package.json", text(rootPackage(read(src, "package.json"))));
   // adopt-root-package: the app's own root package.json (and lock) stay as they are; pmaster's checks need no package.
   if (appPackage) {
@@ -300,6 +301,8 @@ export function adoptPlan(a, target, src = PMASTER) {
   // P6 ②: hooks and the chosen skills are whole folders; anything already there would run or mix in.
   const taken = [".githooks", ...skills.map((s) => `.claude/skills/${s}`)].filter((d) => has(target, d));
   for (const d of taken) refuse.push(`${d}/ already exists; pmaster needs its own ${d}/. Move or rename it first.`);
+  const own = ownTemplates(target);
+  for (const rel of own) { files.delete(rel); skip.push(rel); }
   for (const rel of sortStr(files.keys())) {
     const link = linkOnPath(target, rel);
     if (link) refuse.push(`${link} is a symlink; adopt does not write through links. Replace it with a file or folder first.`);
@@ -324,7 +327,7 @@ export function adoptPlan(a, target, src = PMASTER) {
     append.set(rel, { ...r, mode: r.created ? 0o644 : null, added: r.data.split("\n").length - (old === null ? 1 : old.split("\n").length) });
   }
   // pmx-update's record: the files and blocks written now (added with git add -f, since .pmaster/ is ignored).
-  const install = { appPackage, ownDocs, skipped: sortStr(skip) };
+  const install = { appPackage, ownDocs, skipped: sortStr(skip.filter((f) => !own.includes(f))) }; // own templates are looked up again at each update
   create.set(RECORD, { data: Buffer.from(recordText(sourceInfo(src), create, Object.fromEntries([...append.keys()].map((f) => [f, blocks[f].replace(/\n$/, "")])), install)), mode: 0o644 });
   // An ignore rule on a path adopt writes would leave it unstaged: refuse now instead of after writing (P14).
   const toWrite = [...create.keys(), ...append.keys()].filter((f) => f !== RECORD);

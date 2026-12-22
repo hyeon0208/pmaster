@@ -16,7 +16,7 @@ import { OFFICIAL_SOURCE, RECORD, compareVersions, recordedSource, newer, parseV
 import { BLOCK_MARKS, adoptBlocks, adoptFiles } from "./adopt.mjs";
 import { normalize } from "./answers.mjs";
 import { ciChanges } from "./ci-changes.mjs";
-import { PMASTER, between, initIgnoreBlock, json, owned, planFiles, recordText, sha256, skillsFor, trackedFiles, withIgnoreBlock, workflowConfig } from "./install.mjs";
+import { PMASTER, between, initIgnoreBlock, json, owned, ownTemplates, planFiles, recordText, sha256, skillsFor, trackedFiles, withIgnoreBlock, workflowConfig } from "./install.mjs";
 import { dumpText, ownPlan } from "./old-plan.mjs";
 
 const CHOICES = ["keep", "new", "merge"];
@@ -30,7 +30,8 @@ const refuse = (msg, written = false) => { throw Object.assign(new Refusal(msg),
 // it appends (only where the project's file still has one). Others: the pmx-init files pmaster owns (install.mjs OWNED)
 // and the block of .gitignore.
 export function managed(a, project, src, record) {
-  if (!a.adopt) return { files: new Map([...planFiles(a, src)].filter(([rel]) => owned(rel))), blocks: { ".gitignore": initIgnoreBlock(skillsFor(a)) } };
+  const own = ownTemplates(project, record?.files); // the project's own pull request, issue and release templates stay
+  if (!a.adopt) return { files: new Map([...planFiles(a, src)].filter(([rel]) => owned(rel) && !own.includes(rel))), blocks: { ".gitignore": initIgnoreBlock(skillsFor(a)) } };
   const rec = record?.files;
   const has = (rel) => existsSync(path.join(project, rel));
   let pkgName;
@@ -45,7 +46,7 @@ export function managed(a, project, src, record) {
   if (!has(".github/CODEOWNERS") && (has("CODEOWNERS") || has("docs/CODEOWNERS"))) skipped.add(".github/CODEOWNERS");
   const install = { appPackage, ownDocs, skipped: [...skipped].sort() };
   const { files } = adoptFiles(a, project, src, { appPackage, ownDocs, docs: false });
-  for (const rel of skipped) files.delete(rel);
+  for (const rel of [...skipped, ...own]) files.delete(rel);
   const all = adoptBlocks(src, a, { appPackage, ownDocs });
   const blocks = {};
   for (const [f, text] of Object.entries(all)) {

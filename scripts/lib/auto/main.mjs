@@ -8,6 +8,7 @@
 // The runner, not a Claude session, pushes, opens pull requests and merges. Every Claude session it starts runs with
 // the hooks frozen at the start (--settings, stage-1 test T8) and PMX_AUTO_RUN set.
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -15,6 +16,7 @@ import { parseArgs } from "node:util";
 import { gitConfig } from "../git-config.mjs";
 import { isProtectedRel } from "../guard.mjs";
 import { callReviewer, enabled as crossEnabled, loadKeys, readConfig as readCrossConfig, secretProblem } from "../cross-review.mjs";
+import { prTemplate, prTextFile, readBody } from "../pr-body.mjs";
 import { exactRevertOf, ORIGIN_MAIN } from "../verify/git.mjs";
 import { runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
 import { publish } from "./report.mjs";
@@ -197,6 +199,7 @@ export const leaderPrompt = (task, run, branch) => [
   "- If TASKS.md already has a line for this task (same id or title), move that line to In Progress and keep its id. Do not add a second line for it.",
   "- Order of reasons: the person's words, then product/PRODUCT.md and earlier decisions, then how the code already works, then the smaller and easier-to-undo choice.",
   "- Commit on this branch (the criteria-and-failing-test commit first, then the implementation). Do not push, open pull requests or merge: the runner does that.",
+  `- Write the text of the pull request the runner opens: read .github/pull_request_template.md (or the project's own) and fill it in ${prTextFile(task.id)}. Leave out the sections that do not apply, leave no guidance comment, say what was not checked, and put no security details in it. Bring it up to date when a later fix changes what it says.`,
   "- Do not run pmx-fit and do not create or change files in product/experts/: only a person approves those sentences.",
   `- ${KEEP_CRITERIA}`,
   `- Reviewers: the person approved the range ${run.reviewers} on the start screen. Write it in the feature's progress.md as \`- <date> reviewers: ${run.reviewers} (by ${textOf(run.lang).runner.author}, ${textOf(run.lang).runner.startScreen})\`; during this run scripts/review uses this range whatever --reviewers or progress.md say.`,
@@ -340,6 +343,18 @@ export function resumeAllowed({ run, approval, autoMergeNow }) {
 
 export const prBody = (run, task) => textOf(run.lang).runner.prBody(run.id, task.title, task.why);
 
+// The pull request's text: what the leader wrote from the template, then the short one that names the run; only the short
+// one, and why, when there is none, it may not be posted, or the task holds security details and the repository is not
+// known to be private. It never holds the task back.
+export function taskPr(run, task, wt, isPrivate) {
+  const short = prBody(run, task);
+  const file = prTextFile(task.id);
+  if (!existsSync(path.join(wt, file))) return { body: short, why: `no ${file}` };
+  if ((task.detail || task.toldSecurity) && !isPrivate()) return { body: short, why: "security details stay local" };
+  const r = readBody(wt, file, prTemplate(wt));
+  return r.problem ? { body: short, why: r.problem } : { body: `${r.text}\n\n---\n\n${short}`, why: null };
+}
+
 // What the final check found, in the run's words. few: too few reviewers answered. problems: for public text (security
 // findings are named only in the local report and the fix session). fix: the one task that fixes them.
 export function finalOutcome({ verify, results, seats, lang }) {
@@ -356,6 +371,27 @@ export function finalOutcome({ verify, results, seats, lang }) {
 }
 
 class Runner {
+  // Opens the task's pull request, or gives the open one its new text after a fix. Returns why it could not be opened.
+  pullRequest(task, wt, branch) {
+    const text = taskPr(this.run, task, wt, () => gh(this.root, "repo", "view", "--json", "visibility", "--jq", ".visibility").out === "PRIVATE");
+    const hash = createHash("sha256").update(text.body).digest("hex");
+    if (task.pr && task.prText === hash) return null;
+    if (text.why) this.log({ task: task.id, event: "pr-text", short: text.why });
+    if (task.pr) {
+      const edit = gh(wt, "pr", "edit", String(task.pr), "--body", text.body);
+      if (edit.ok) task.prText = hash;
+      else this.log({ task: task.id, event: "pr-text", problem: edit.err });
+      return null;
+    }
+    const pr = gh(wt, "pr", "create", "--base", "main", "--head", branch, "--title", task.title, "--body", text.body);
+    if (!pr.ok) return `gh pr create failed: ${pr.err}`;
+    task.pr = Number(pr.out.match(/\/pull\/(\d+)/)?.[1]);
+    task.prUrl = pr.out.trim();
+    task.prText = hash;
+    this.log({ task: task.id, event: "pr", pr: task.pr, url: task.prUrl });
+    return null;
+  }
+
   constructor(root, mode) {
     this.reviews = {};
     this.root = root;
@@ -753,13 +789,8 @@ class Runner {
       this.save();
       const push = pushBranch(wt, branch);
       if (!push.ok) return this.hold(task, `push failed: ${push.err}`, task.pr);
-      if (!task.pr) {
-        const pr = gh(wt, "pr", "create", "--base", "main", "--head", branch, "--title", task.title, "--body", prBody(run, task));
-        if (!pr.ok) return this.hold(task, `gh pr create failed: ${pr.err}`);
-        task.pr = Number(pr.out.match(/\/pull\/(\d+)/)?.[1]);
-        task.prUrl = pr.out.trim();
-        this.log({ task: task.id, event: "pr", pr: task.pr, url: task.prUrl });
-      }
+      const prProblem = this.pullRequest(task, wt, branch);
+      if (prProblem) return this.hold(task, prProblem);
       this.save();
       const ci = await waitCi(this.root, run.repo, head, { shouldStop: () => this.stopped() });
       if (ci === "stopped") return this.save();
