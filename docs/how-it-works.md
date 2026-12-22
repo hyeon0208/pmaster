@@ -1,5 +1,5 @@
 # How it works
-<!-- updated: 2026-12-17 -->
+<!-- updated: 2026-12-22 -->
 
 Languages: English | [한국어](how-it-works.ko.md) | [中文](how-it-works.zh.md)
 
@@ -65,7 +65,7 @@ Every document and file pmaster makes and uses, with who writes it, when it is r
 
 A command that hangs is cut with every process it started: after its limit (20 minutes for a check, 10 for an acceptance item), or after 5 minutes in which none of its processes used any CPU or printed. It is not run again, and the report, `result.json` and the log name the processes that were still running. While verify runs, `running.json` in the run folder says which command is running and since when (the one that started first, with the names of the rest in `others`).
 
-Acceptance items run one after another unless `verify.parallel` in `workflow.config.json` says how many may run at once; the items in `verify.alone` still run with nothing beside them. Each is judged the same way, and the results keep the order of the files.
+Acceptance items run one after another unless `verify.parallel` in `workflow.config.json` says how many may run at once; the items in `verify.alone` still run with nothing beside them. Each is judged the same way, and the results keep the order of the files. In pmaster itself, an item that only names tests the script test suite has just passed takes that result instead of running them again; a new item, a skipped or missing test, any other command, and a change to `package.json`, `.npmrc` or the suite's reporter are always run.
 
 Results and logs go to `.pmaster/evidence/<feature>/<run>/`; each feature keeps its newest runs (5, or `maxSameFailure` if larger) and its last pass, and runs older than 30 days are deleted. `scripts/audit-run` separately looks for assertions removed from tests, empty checks such as `expect(1).toBe(1)`, and changed protected paths. CI runs both again on every pull request.
 

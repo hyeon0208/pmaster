@@ -56,9 +56,10 @@ export function namedBase(cwd, name) {
 // Paths from git with -z: never quoted, so non-ASCII names (core.quotePath) come back as they are.
 const names = (out) => out.split("\0").filter(Boolean);
 
-// Files changed since the merge-base, including uncommitted and untracked ones, relative to the git top level.
+// Files changed since the merge-base, including uncommitted and untracked ones, relative to the git top level; a moved
+// file under both its names.
 export function changedFiles(top, mergeBase) {
-  const diff = git(top, ["diff", "--name-only", "-z", mergeBase]).out;
+  const diff = git(top, ["diff", "--name-only", "--no-renames", "-z", mergeBase]).out;
   const untracked = git(top, ["ls-files", "--others", "--exclude-standard", "-z"]).out;
   return [...new Set([...names(diff), ...names(untracked)])];
 }

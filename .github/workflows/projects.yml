@@ -1,0 +1,135 @@
+# pmaster only (pmx-init and --adopt do not copy this file): the projects that show pmaster works, each in a job of its own
+# beside ci.yml, so they add nothing to its time (docs/adr/0019). GitHub stops a merge on a failure here only once a person
+# has added both job names to the required checks of main's branch protection; the same goes for a new or renamed job.
+name: Verify Projects
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  example-domain:
+    name: Verify example-domain
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch the default branch
+        run: git fetch --no-tags origin "+refs/heads/${{ github.event.repository.default_branch }}:refs/heads/${{ github.event.repository.default_branch }}" || true
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: "**/package-lock.json"
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          curl -sSfLO "$base/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt" | grep linux_x64.tar.gz | sha256sum -c -
+          tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+          sudo mv gitleaks /usr/local/bin/
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          (cd examples/example-domain/frontend && npm ci)
+
+      - name: Install left the checks unchanged
+        run: git diff --exit-code -- scripts .githooks .github .claude workflow.config.json workflow.schema.json
+
+      - name: Verify example-domain
+        run: scripts/verify --all --root examples/example-domain
+
+      - name: Upload evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: verify-evidence-example
+          path: "**/.pmaster/evidence"
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+  pmx-init:
+    name: Verify projects made by pmx-init
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch the default branch
+        run: git fetch --no-tags origin "+refs/heads/${{ github.event.repository.default_branch }}:refs/heads/${{ github.event.repository.default_branch }}" || true
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: "**/package-lock.json"
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          curl -sSfLO "$base/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt" | grep linux_x64.tar.gz | sha256sum -c -
+          tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+          sudo mv gitleaks /usr/local/bin/
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4
+
+      - name: Install dependencies
+        run: |
+          npm ci
+
+      - name: Install left the checks unchanged
+        run: git diff --exit-code -- scripts .githooks .github .claude workflow.config.json workflow.schema.json
+
+      - name: Verify projects made by pmx-init
+        env:
+          GIT_AUTHOR_NAME: pmx-init
+          GIT_AUTHOR_EMAIL: pmx-init@example.invalid
+          GIT_COMMITTER_NAME: pmx-init
+          GIT_COMMITTER_EMAIL: pmx-init@example.invalid
+        run: |
+          # intent criterion 1: each answers file makes a project whose own verify --all is VERIFIED.
+          for name in default variant; do
+            out="$RUNNER_TEMP/pmx-init-$name"
+            scripts/pmx-init --answers "scripts/test/fixtures/pmx-init/$name.answers.json" --out "$out"
+            (cd "$out" && npm ci && if [ -d frontend ]; then (cd frontend && npm ci); fi && scripts/verify --all)
+          done

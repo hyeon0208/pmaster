@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Faster CI and landing: pmaster's own acceptance items take the result of the tests the suite has just passed, the example and pmx-init checks run in jobs of their own, `scripts/land --ci` names the files that conflict with the latest base before it pushes, and reviewers run only the related tests
+
 ## v2.0.0
 
 2.0.0 because old git settings stop working: `npm run check:config` fails on `branchStrategy`, `mainAutoCommit`, `mainLanding` and `autoPush` and prints the new `git` block. `/pmx-update` moves them.

@@ -123,6 +123,9 @@ export function seats({ stage, count, screen = false, external = [] }) {
   return out;
 }
 
+// For every reviewer that may run code (ci-speed).
+export const RELATED_TESTS = "Run only the tests that touch the change, never the whole test suite or scripts/verify: that is run apart from you, and several reviewers doing it at once slow each other down.";
+
 // The brief for one seat: persona, the perspectives it covers, in the stage's words (table: the autonomous final
 // check adds its own perspective).
 export function perspectiveText(seat, stage, table = PERSPECTIVES) {
