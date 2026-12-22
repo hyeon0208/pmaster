@@ -4,7 +4,7 @@ description: Read when you wonder why pmx-update checks a release tag's signatur
 # 0012 릴리스 태그는 프로젝트에 등록된 열쇠의 서명이어야 한다
 
 - 날짜: 2026-12-18
-- Status: accepted by 자율 작업 (not reviewed by a person)
+- Status: accepted — 자율 작업이 정하고 hyeonjun이 2026-12-23에 확정함(TASKS.md T-036)
 - 기능: `product/features/pmx-update-followups/` (TASKS.md T-035 ③)
 
 ## 맥락
