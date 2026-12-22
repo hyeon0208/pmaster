@@ -17,3 +17,4 @@ T-063: 전문가 가이드의 서비스 맞춤 부분.
 - 2026-12-22 decision: intent 무엇 1, 2의 문구를 리뷰에 따라 넓힘(새로 필요해진 전문가도 제안, "나중에"는 정책 변경 때 다시) — PR에서 사람에게 알림
 - 2026-12-22 tests: 관련 테스트 167개 통과, check:docs 통과. 전체 scripts/verify는 CI에서
 - 2026-12-22 self-correct: nothing due
+- 2026-12-22 re-review: CLEAR (content:e19ad630d957)
