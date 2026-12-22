@@ -11,3 +11,7 @@
 - 2026-12-23 보호 파일: scripts/check-docs.mjs와 scripts/lib/install/install.mjs는 guard가 막음(bypassPermissions). 패치 .pmaster/corrections/T-071/check.patch(Git에 들어가지 않아 따로 옮겨야 함)를 사람이 `git apply`한 뒤 커밋해야 끝남. TASKS.md의 완료 처리도 패치에 있음. 적용 전에는 aden-blocked와 aden-connected가 실패함
 - 2026-12-23 증명: 새 검사는 번역본이 있는 main에서는 실패하는 것이 맞아, 번역본을 지운 커밋을 기준으로 prove-check를 돌림
 - 2026-12-23 review: code 5 reviewers, 12 findings (8 fixed)
+- 2026-12-23 verify: 패치를 적용한 사본에서 scripts/verify NOT VERIFIED. 완료 기준 215개와 red 검사 4개는 통과, root-test-scripts에서 테스트 1개 실패(cross-review "criterion 3"). 이 컴퓨터에 codex가 설치돼 있어 "설치 안 됨"을 기대하는 단언이 깨짐. main에서도 같은 실패. VERIFIED는 CI에서 확인해야 함
+- 2026-12-23 self-correct: nothing due
+- 2026-12-23 re-review: CLEAR (content:a86c872cdc62)
+- 2026-12-23 위 re-review는 패치를 적용한 내용의 key임. 적용 뒤 다른 파일이 바뀌면(main 합치기 포함) 다시 보기가 필요함
