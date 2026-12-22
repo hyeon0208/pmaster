@@ -10,12 +10,12 @@
 - WEAKER: the leader of autonomous work that a person started may change protected files in its own worktree (not `workflow.config.json`, `.claude/settings*.json` or `.github/`).
 - WEAKER: where the agent opens pull requests and CI has the job `Verify (base checks)`, the local full verify and the judge agent are gone. That job is not a required check: look at it before you merge.
 - WEAKER: a failure that prints nothing stops only at twice `maxSameFailure` and makes no mistake-log line, and the count of a repeated failure starts again when more acceptance items pass.
-- WEAKER: with `git.autoMerge` (off by default) autonomous work that a person started merges its pull requests into `main` by itself after its merge gate passes.
+- WEAKER: with `git.autoMerge` (off by default) autonomous work that a person started merges its pull requests into `main` by itself after its merge gate passes. Where CI judges, a change of at most 10 lines of ordinary code merges on CI alone, without a reviewer.
 - WEAKER: a `.env` file listed in `committedEnvFiles` of `workflow.config.json` (empty by default) may be committed by a person and is left out of the secret scan.
 - WEAKER: a new acceptance item no longer needs a commit with its failing test first: a failing run that `scripts/verify` recorded on this computer counts too.
 - WEAKER: in a project connected with `pmx-init --adopt`, the app's own files at the top of `scripts/` are no longer protected, only pmaster's.
 - WEAKER: a change that exactly undoes one commit of the base branch may remove tests and assertions. Refused only inside a Claude Code session, so CI lets it through for any pull request.
-- WEAKER: the Stop hook lets the agent stop while a plan waits for approval.
+- WEAKER: the Stop hook lets the agent stop while a plan waits for approval, and where CI judges the pull requests it no longer runs `scripts/verify` at all: CI runs it before the merge.
 - WEAKER: pre-push lets a person push `git.mergeInto` directly when `git.needPR` is false (never a force push).
 - Release tags are signed from this version on: `scripts/lib/update/allowed_signers` holds the release key and a spare key.
 - The secret check of review material and pull request texts names the real error when gitleaks is there but cannot run, instead of "gitleaks not found". It stops as before.
