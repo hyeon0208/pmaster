@@ -13,3 +13,4 @@ T-060: 완료 기준을 동시에 확인하는 verify.
 - 2026-12-22 10:26 stop-hook: allowed stop after 3 blocks, verdict exit 1, cause: exit 1 (human intervention needed)
 - 2026-12-22 note: 마지막 전체 검사는 디스크가 가득 차(ENOSPC) 끝나지 못함. 검토 수정 패치를 적용한 뒤 관련 테스트 47개 통과. 전체 검사는 PR의 CI가 판정
 - 2026-12-22 self-correct: nothing due
+- 2026-12-22 re-review: CLEAR (content:a4c35918a2fc)
