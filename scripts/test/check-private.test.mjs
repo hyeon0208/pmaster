@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { tempDir } from "./temp-dir.mjs";
 
 // oss-docs O3: tracked files must not hold personal paths. Paths are built here so this file does not match itself.
 const script = path.join(import.meta.dirname, "..", "check-private.mjs");
@@ -12,7 +12,7 @@ const linux = ["", "home", "someone", "app"].join("/");
 const work = "~" + "/work/app";
 
 function repo(files, untracked = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), "check-private-"));
+  const dir = tempDir("check-private-");
   const git = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
   git("init", "-q");
   for (const [name, text] of Object.entries(files)) { mkdirSync(path.dirname(path.join(dir, name)), { recursive: true }); writeFileSync(path.join(dir, name), text); }

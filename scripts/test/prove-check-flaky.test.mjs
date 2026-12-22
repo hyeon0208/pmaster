@@ -4,14 +4,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { tempDir } from "./temp-dir.mjs";
 
 const repoRoot = path.join(import.meta.dirname, "..", "..");
 
 test("leftovers-own-tmp: a concurrent prove-check's temp folder does not fail the merge-base test", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-flaky-"));
+  const dir = tempDir("pmx-flaky-");
   const shared = tmpdir();
   const preload = path.join(dir, "other-run.mjs");
   writeFileSync(preload, `import cp from "node:child_process";

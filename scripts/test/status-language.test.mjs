@@ -3,10 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { repoKey } from "../lib/auto/state.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const scripts = path.join(import.meta.dirname, "..");
 const STATUS = path.join(scripts, "pmx-status");
@@ -31,7 +31,7 @@ const runName = (d) => `${d.toISOString().replace(/[-:]/g, "").replace("T", "-")
 // A task branch with T-001 (feature cart) in the build stage (red recorded, 3 of 5 criteria pass), a planned task
 // waiting for another, a completed one, and an uncommitted file. All titles are English.
 function repo(config) {
-  const root = mkdtempSync(path.join(tmpdir(), "status-lang-"));
+  const root = tempDir("status-lang-");
   git(root, "init", "-q", "-b", "main");
   git(root, "config", "user.email", "t@example.com");
   git(root, "config", "user.name", "t");
@@ -75,7 +75,7 @@ const hook = (script, root, input, env = {}) =>
   spawnSync(process.execPath, [script], { input: JSON.stringify({ cwd: root, ...input }), encoding: "utf8", env: { ...baseEnv(), CLAUDE_PROJECT_DIR: root, PMX_AUTO_HOME: path.join(root, ".auto-home"), ...env } });
 const prompt = (root, text) => hook(STAGE, root, { hook_event_name: "UserPromptSubmit", prompt: text }).stdout;
 const summary = (root) => {
-  const home = { HOME: mkdtempSync(path.join(tmpdir(), "status-lang-home-")) };
+  const home = { HOME: tempDir("status-lang-home-") };
   const r = hook(SESSION, root, { hook_event_name: "SessionStart", source: "startup" }, home);
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout.trim()).systemMessage;

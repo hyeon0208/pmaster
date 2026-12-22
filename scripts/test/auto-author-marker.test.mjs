@@ -1,13 +1,13 @@
 // auto-author-marker (T-038): autonomous work signs its records in the docs language (ko, en, zh); the report reads all three.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { leaderPrompt, taskFacts } from "../lib/auto/main.mjs";
 import { buildReport } from "../lib/auto/report.mjs";
 import { APPROVED } from "../lib/task-records.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const NAMES = { ko: "자율 작업", en: "autonomous work", zh: "自主工作" };
 const HANGUL = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/;
@@ -15,7 +15,7 @@ const PROGRESS = "product/features/demo/progress.md";
 
 // A repository with one commit that adds the lines to progress.md.
 function committed(lines) {
-  const dir = mkdtempSync(path.join(tmpdir(), "auto-author-"));
+  const dir = tempDir("auto-author-");
   const g = (...a) => {
     const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...a], { cwd: dir, encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);

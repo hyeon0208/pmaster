@@ -1,15 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { tempDir } from "./temp-dir.mjs";
 
 const script = path.join(import.meta.dirname, "..", "check-docs.mjs");
 const doc = (date, extra = "") => `# T\n<!-- updated: ${date} -->\n\n## A\n\n## B\n${extra}`;
 
 function run(files) {
-  const dir = mkdtempSync(path.join(tmpdir(), "check-docs-"));
+  const dir = tempDir("check-docs-");
   mkdirSync(path.join(dir, "docs"));
   for (const [name, text] of Object.entries(files)) writeFileSync(path.join(dir, name), text);
   return spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
@@ -76,7 +76,7 @@ test("English only passes", () => {
 
 test("SKILLS.md: every skill in the table needs .claude/skills/<name>/SKILL.md", () => {
   const table = "# Skills\n\n| Owner | When | Skill |\n|---|---|---|\n| all | x | `pmx-run` |\n| `backend/` | y | `be-feat` |\n";
-  const dir = mkdtempSync(path.join(tmpdir(), "check-docs-"));
+  const dir = tempDir("check-docs-");
   writeFileSync(path.join(dir, "SKILLS.md"), table);
   mkdirSync(path.join(dir, ".claude/skills/pmx-run"), { recursive: true });
   writeFileSync(path.join(dir, ".claude/skills/pmx-run/SKILL.md"), "x");
@@ -94,7 +94,7 @@ test("SKILLS.md: every skill in the table needs .claude/skills/<name>/SKILL.md",
 const ref = (line) => `# Backend\n\n- 패키지는 기능별로 나눈다.\n${line}\n`;
 const G = "docs/reference-code/backend/spring-boot/[CONTEXT]_guidelines.md";
 function runRef(files) {
-  const dir = mkdtempSync(path.join(tmpdir(), "check-docs-"));
+  const dir = tempDir("check-docs-");
   for (const [name, text] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
     writeFileSync(path.join(dir, name), text);
@@ -144,7 +144,7 @@ test("a reference example path outside the project fails", () => {
 // skill-chain criterion 6: an imported skill names its source, pinned commit, license and that it was modified.
 const SRC = "https://github.com/acme/skills/tree/0123456789abcdef0123456789abcdef01234567/skills/x";
 function runTree(files) {
-  const dir = mkdtempSync(path.join(tmpdir(), "check-docs-"));
+  const dir = tempDir("check-docs-");
   for (const [name, text] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
     writeFileSync(path.join(dir, name), text);

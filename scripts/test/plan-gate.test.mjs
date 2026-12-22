@@ -4,9 +4,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { tempDir } from "./temp-dir.mjs";
 
 const lib = path.join(import.meta.dirname, "..", "lib");
 const GATE = path.join(lib, "plan-gate.mjs");
@@ -18,7 +19,7 @@ const task = (line) => `# Tasks\n\n## Planned\n\n## In Progress\n\n${line}\n\n##
 const FEATURE_TASK = task("- [ ] T-001 [frontend] cart -> verify: `scripts/verify` -> feature: cart -> commit: feat(fe): cart");
 
 function project({ tasks = FEATURE_TASK, intent, progress, acceptance, implementation } = {}) {
-  const root = mkdtempSync(path.join(tmpdir(), "plan-gate-"));
+  const root = tempDir("plan-gate-");
   const f = path.join(root, "product", "features", "cart");
   mkdirSync(f, { recursive: true });
   if (tasks !== null) writeFileSync(path.join(root, "TASKS.md"), tasks);
@@ -150,7 +151,7 @@ test("a # after quotes, heredocs or patterns is a word: the write after it is st
 });
 test("a symlinked project root is still gated", () => {
   const root = project({ intent: INTENT_OK });
-  const link = path.join(mkdtempSync(path.join(tmpdir(), "plan-gate-link-")), "p");
+  const link = path.join(tempDir("plan-gate-link-"), "p");
   symlinkSync(root, link);
   const r = spawnSync(process.execPath, [GATE], { input: JSON.stringify({ cwd: link, tool_name: "Write", tool_input: { file_path: path.join(root, "frontend/src/a.ts") } }), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: link } });
   assert.equal(r.status, 2);

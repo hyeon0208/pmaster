@@ -1,15 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, lstatSync, mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { commit, sh, tempProject, write } from "./verify-helpers.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const script = path.join(import.meta.dirname, "..", "worktree-deps");
 
 test("a worktree with the same lockfile gets a real copy of the main checkout's node_modules", () => {
   const dir = tempProject();
-  const wt = path.join(mkdtempSync(path.join(tmpdir(), "pmx-wtdeps-")), "wt");
+  const wt = path.join(tempDir("pmx-wtdeps-"), "wt");
   try {
     commit(dir, { "frontend/package-lock.json": '{"lockfileVersion":3}\n', "frontend/package.json": "{}\n" });
     mkdirSync(path.join(dir, "frontend", "node_modules", "x"), { recursive: true });
@@ -27,7 +27,7 @@ test("a worktree with the same lockfile gets a real copy of the main checkout's 
 
 test("a different lockfile is not linked", () => {
   const dir = tempProject();
-  const wt = path.join(mkdtempSync(path.join(tmpdir(), "pmx-wtdeps-")), "wt");
+  const wt = path.join(tempDir("pmx-wtdeps-"), "wt");
   try {
     commit(dir, { "frontend/package-lock.json": '{"lockfileVersion":3}\n', "frontend/package.json": '{"name":"x","version":"1.0.0"}\n' });
     mkdirSync(path.join(dir, "frontend", "node_modules"), { recursive: true });

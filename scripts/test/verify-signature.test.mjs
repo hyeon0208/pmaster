@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { errorLine, signature } from "../lib/verify/signature.mjs";
 import { commit, tempProject, verify } from "./verify-helpers.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 test("same failure with different numbers and paths gets the same signature", () => {
   const a = signature("acceptance demo/a", "Status expected:<200> but was:<500> at src/main/Foo.kt:42 #abcdef1");
@@ -68,7 +68,7 @@ const nodeTests = (failing) => readFileSync(path.join(import.meta.dirname, "fixt
 
 // Real `node --test` output, not a pasted sample: the marks and their order are the reporter's.
 function nodeOutput(files, env = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-sig-"));
+  const dir = tempDir("pmx-sig-");
   try {
     for (const [f, t] of Object.entries(files)) {
       mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });

@@ -3,8 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { onAnswer, onPrompt, unseenSummary } from "../lib/auto/hook.mjs";
 import * as runner from "../lib/auto/main.mjs";
@@ -13,12 +12,13 @@ import { rangeProblem } from "../lib/auto/review.mjs";
 import { paths, readJson, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { configLang, TEXT, textOf } from "../lib/auto/text.mjs";
 import { watch } from "../lib/auto/watch.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const scripts = path.join(import.meta.dirname, "..");
 const HANGUL = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/;
 const HAN = /[\u4e00-\u9fff]/;
 const LANGS = ["en", "zh"];
-const tmp = (p) => mkdtempSync(path.join(os.tmpdir(), p));
+const tmp = (p) => tempDir(p);
 const T0 = "2026-12-14T00:10:00Z";
 const T1 = "2026-12-14T06:30:00Z";
 

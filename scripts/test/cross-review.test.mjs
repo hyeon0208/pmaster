@@ -3,14 +3,14 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { normalize } from "../lib/install/answers.mjs";
 import { planFiles, workflowConfig } from "../lib/install/install.mjs";
 import { saveSetup, setCrossReview, setEnvKey } from "../lib/pmx-config.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const script = path.join(repo, "scripts", "cross-review");
@@ -21,7 +21,7 @@ const KEY = `sk-test-${randomBytes(12).toString("hex")}`;
 const fakeToken = () => `ghp_${randomBytes(18).toString("hex")}`;
 
 function project(config, files = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), "cross-review-"));
+  const dir = tempDir("cross-review-");
   const g = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
   g("init", "-q", "-b", "main");
   const all = {
@@ -61,7 +61,7 @@ async function server(behave) {
 }
 
 function fakeCodex(answer = "codex says: missing error case") {
-  const bin = mkdtempSync(path.join(tmpdir(), "fake-codex-"));
+  const bin = tempDir("fake-codex-");
   const mark = path.join(bin, "called");
   writeFileSync(path.join(bin, "codex"), `#!/bin/sh\ntouch "${mark}"\nout=""\nwhile [ $# -gt 0 ]; do [ "$1" = "-o" ] && out="$2"; shift; done\ncat > "${bin}/prompt"\nprintf '%s\\n' "${answer}" > "$out"\n`);
   chmodSync(path.join(bin, "codex"), 0o755);
@@ -272,7 +272,7 @@ test("criterion 4: a worktree without .env reads the main checkout's .env; keys 
   const srv = await server(() => ({ text: "ok" }));
   try {
     const main = project({ crossReview: { enabled: true, reviewers: [local("a", srv.url)] } }, { ".env": `LOCAL_API_KEY=${KEY}\n` });
-    const wt = path.join(mkdtempSync(path.join(tmpdir(), "cross-review-wt-")), "wt");
+    const wt = path.join(tempDir("cross-review-wt-"), "wt");
     spawnSync("git", ["worktree", "add", "-q", "--detach", wt, "HEAD"], { cwd: main });
     assert.equal(existsSync(path.join(wt, ".env")), false);
     const r = await run(wt, ["plan", "demo"]);
@@ -312,7 +312,7 @@ test("criterion 4: keys are written only to a gitignored .env, keep other lines,
 });
 
 test("pmx-config: only the crossReview block of workflow.config.json changes", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "cross-review-cfg-"));
+  const dir = tempDir("cross-review-cfg-");
   const file = path.join(dir, "workflow.config.json");
   const text = readFileSync(path.join(repo, "workflow.config.json"), "utf8");
   writeFileSync(file, text);
@@ -329,7 +329,7 @@ test("pmx-config: only the crossReview block of workflow.config.json changes", (
 
 test("config schema: crossReview accepts the documented shape and refuses unknown keys and plain-http remote URLs", () => {
   const check = (config) => {
-    const dir = mkdtempSync(path.join(tmpdir(), "cross-review-schema-"));
+    const dir = tempDir("cross-review-schema-");
     writeFileSync(path.join(dir, "c.json"), JSON.stringify(config));
     return spawnSync("node", [path.join(repo, "scripts/check-config.mjs"), path.join(dir, "c.json")], { encoding: "utf8" }).status;
   };
@@ -342,7 +342,7 @@ test("config schema: crossReview accepts the documented shape and refuses unknow
 test("review fixes: null entries and a keyEnv not ending in _API_KEY are left out, untracked symlinks are not read", { skip }, async () => {
   const srv = await server(() => ({ text: "ok" }));
   try {
-    const outside = mkdtempSync(path.join(tmpdir(), "cross-review-outside-"));
+    const outside = tempDir("cross-review-outside-");
     writeFileSync(path.join(outside, "private.txt"), "DB_PASSWORD=summer-outside\n");
     const reviewers = [null, local("a", srv.url), local("steal", srv.url, { keyEnv: "GITHUB_TOKEN" })];
     const dir = project({ crossReview: { enabled: true, reviewers } }, { ".env": `LOCAL_API_KEY=${KEY}\n` });

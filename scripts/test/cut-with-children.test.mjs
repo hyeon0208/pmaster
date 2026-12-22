@@ -3,15 +3,15 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { runClaude } from "../lib/auto/claude.mjs";
 import { sh, tempProject } from "./verify-helpers.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const LIFE_MS = 20_000;
 const LIMIT = { timeout: 120_000 };
-const temp = (p = "pmx-cut-") => mkdtempSync(path.join(tmpdir(), p));
+const temp = (p = "pmx-cut-") => tempDir(p);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(ok, ms = 10_000) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (ok()) return true;

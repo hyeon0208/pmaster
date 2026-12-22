@@ -1,10 +1,9 @@
 // real-use F1, F2: the pmx-init wizard redraws a choice in place when labels wrap, and can go back a question.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
+import { tempDir } from "./temp-dir.mjs";
 
 const wizard = () => import("../lib/install/wizard.mjs");
 
@@ -44,7 +43,7 @@ test("F2: left arrow in a choice and < in a text question go back one question",
   s0.input.write("\x1b[D");
   assert.equal(await d0, BACK);
 
-  const home = mkdtempSync(path.join(tmpdir(), "pmx-wizard-"));
+  const home = tempDir("pmx-wizard-");
   const saved = { HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
   process.env.HOME = home;
   process.env.XDG_CONFIG_HOME = path.join(home, ".config");

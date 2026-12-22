@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { commit, sh, tempProject, write } from "./verify-helpers.mjs";
 import { countAsserts, isEmptyCheck } from "../lib/audit/audit.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const auditRun = path.join(import.meta.dirname, "..", "audit-run");
 const TEST = "scripts/test/sample.test.mjs";
@@ -121,7 +122,7 @@ test("without a usable base it reports exit 2 instead of passing", () => {
 });
 
 test("still runs when started through a symlinked path", () => {
-  const link = path.join(mkdtempSync(path.join(tmpdir(), "pmx-audit-link-")), "s");
+  const link = path.join(tempDir("pmx-audit-link-"), "s");
   symlinkSync(path.join(import.meta.dirname, ".."), link);
   withRepo({ [TEST]: body(3) }, (d) => commit(d, { [TEST]: body(2) }), (dir) => {
     const r = sh(dir, `${path.join(link, "audit-run")} .`);

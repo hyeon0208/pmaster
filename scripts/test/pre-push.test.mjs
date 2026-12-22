@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { tempDir } from "./temp-dir.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 const zero = "0".repeat(40);
@@ -11,7 +11,7 @@ const zero = "0".repeat(40);
 // A throwaway repo with the guard module and its own config. CLAUDE_PROJECT_DIR points elsewhere on purpose:
 // the hook must read the config of the repository being pushed, not of the session.
 function repo(cfg) {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-hooks-"));
+  const dir = tempDir("pmx-hooks-");
   spawnSync("bash", ["-c", "git init -q -b main && git config user.email t@t && git config user.name t"], { cwd: dir });
   cpSync(path.join(repoRoot, "scripts", "lib"), path.join(dir, "scripts", "lib"), { recursive: true });
   if (cfg) writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify(cfg));

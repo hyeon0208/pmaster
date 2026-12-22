@@ -2,8 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gateReasons, openCriticals } from "../lib/auto/gate.mjs";
 import { limitOf, parseStream } from "../lib/auto/claude.mjs";
@@ -13,6 +12,7 @@ import { lineup } from "../lib/auto/review.mjs";
 import { ciState } from "../lib/auto/main.mjs";
 import { paths, readJson, stateDir } from "../lib/auto/state.mjs";
 import { exactRevertOf, revertExceptionAllowed } from "../lib/verify/git.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const HEAD = "b".repeat(40);
 const review = (reviewer, extra = {}) => ({ reviewer, sha: HEAD, ok: true, round: 1, findings: [], resolved: [], ...extra });
@@ -108,7 +108,7 @@ test("frozen settings call the copy, not the worktree's scripts", () => {
 });
 
 test("freeze copies scripts read-only and the hash notices a change", () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "auto-freeze-"));
+  const root = tempDir("auto-freeze-");
   mkdirSync(path.join(root, "scripts", "lib"), { recursive: true });
   writeFileSync(path.join(root, "scripts", "verify"), "echo hi\n");
   writeFileSync(path.join(root, "package.json"), JSON.stringify({ scripts: { check: "true" } }));
@@ -122,7 +122,7 @@ test("freeze copies scripts read-only and the hash notices a change", () => {
 });
 
 function repo() {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "auto-repo-"));
+  const dir = tempDir("auto-repo-");
   const g = (...a) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
   g("init", "-q", "-b", "main");
   g("config", "user.email", "t@t");
@@ -138,7 +138,7 @@ test("hook: only a person's /pmx-auto in an attended session counts, and only [�
   writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify({ docsLanguage: "ko", git: { autoMerge: true } }));
   g("add", "-A");
   g("commit", "-qm", "init");
-  const home = mkdtempSync(path.join(os.tmpdir(), "auto-home-"));
+  const home = tempDir("auto-home-");
   const env = { PMX_AUTO_HOME: home, PATH: process.env.PATH };
   assert.equal(parseCommand("/pmx-auto 모든 작업"), "모든 작업");
   assert.equal(parseCommand("please /pmx-auto"), null);
@@ -163,7 +163,7 @@ test("hook: only a person's /pmx-auto in an attended session counts, and only [�
 });
 
 test("worktrees are outside the protected state folder, so the guard lets the leader edit them", () => {
-  const home = mkdtempSync(path.join(os.tmpdir(), "auto-home-"));
+  const home = tempDir("auto-home-");
   const work = path.join(home, "..", `${path.basename(home)}-work`, "repo", "run", "wt", "t1");
   mkdirSync(work, { recursive: true });
   writeFileSync(path.join(work, "workflow.config.json"), JSON.stringify({ git: { autoMerge: true } }));
@@ -180,7 +180,7 @@ test("hook: autoMerge off refuses /pmx-auto", () => {
   writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify({ git: {} }));
   g("add", "-A");
   g("commit", "-qm", "init");
-  const env = { PMX_AUTO_HOME: mkdtempSync(path.join(os.tmpdir(), "auto-home-")), ...ATTENDED };
+  const env = { PMX_AUTO_HOME: tempDir("auto-home-"), ...ATTENDED };
   assert.match(onPrompt({ prompt: "/pmx-auto 모든 작업", prompt_id: "p1" }, env, dir).block, /pmx-config auto/);
 });
 
@@ -215,7 +215,7 @@ function guard(dir, command, env = {}) {
 
 test("guard: the runner and Claude windows are a person's, and the state folder is protected", () => {
   const { dir } = repo();
-  const home = mkdtempSync(path.join(os.tmpdir(), "auto-home-"));
+  const home = tempDir("auto-home-");
   writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify({ git: { autoMerge: true } }));
   for (const c of ["scripts/pmx-auto run", "bash scripts/pmx-auto resume", "node scripts/lib/auto/main.mjs run", "tmux send-keys -t x hi Enter", "claude", "open -a Terminal", `echo x > ${home}/r/approval.json`, "gh pr merge 1 --squash"]) {
     assert.equal(guard(dir, c, { PMX_AUTO_HOME: home }), 2, c);
@@ -258,7 +258,7 @@ test("report: problems first, links to PRs and code lines, security details kept
 
 test("cleanup keeps the 10 newest runs and never the current one", async () => {
   const { pruneRuns } = await import("../lib/auto/main.mjs");
-  const dir = mkdtempSync(path.join(os.tmpdir(), "auto-runs-"));
+  const dir = tempDir("auto-runs-");
   const names = Array.from({ length: 13 }, (_, i) => `20261214-0000${String(i).padStart(2, "0")}`);
   for (const n of names) mkdirSync(path.join(dir, n));
   const gone = pruneRuns(dir, names[0]);
@@ -268,7 +268,7 @@ test("cleanup keeps the 10 newest runs and never the current one", async () => {
 
 test("the report summary shows once after a run ends", async () => {
   const { unseenSummary } = await import("../lib/auto/hook.mjs");
-  const dir = mkdtempSync(path.join(os.tmpdir(), "auto-state-"));
+  const dir = tempDir("auto-state-");
   writeFileSync(path.join(dir, "run.json"), JSON.stringify({ id: "r1", status: "running", pid: process.pid, tasks: [] }));
   assert.equal(unseenSummary(dir, ATTENDED), null, "not while running");
   writeFileSync(path.join(dir, "run.json"), JSON.stringify({ id: "r1", status: "done", pid: null, startedAt: "2026-12-14T00:00:00Z", endedAt: "2026-12-14T01:00:00Z", issue: "https://github.com/o/r/issues/4", tasks: [{ status: "merged" }] }));
@@ -282,7 +282,7 @@ test("add-task allows exactly 3 added tasks per run, counted once", () => {
   writeFileSync(path.join(dir, "a.txt"), "a");
   g("add", "-A");
   g("commit", "-qm", "init");
-  const home = mkdtempSync(path.join(os.tmpdir(), "auto-home-"));
+  const home = tempDir("auto-home-");
   const env = { ...process.env, PMX_AUTO_HOME: home, CLAUDE_PROJECT_DIR: dir };
   const sdir = stateDir(dir, env);
   // One added task already taken into run.json (as takeAdded does), and also in added.jsonl.
@@ -303,7 +303,7 @@ test("a retried task's draft pull request is made ready before merging", () => {
 
 test("watch shows each step in plain words and ends with how the run ended", async () => {
   const { watch, formatEvent } = await import("../lib/auto/watch.mjs");
-  const dir = mkdtempSync(path.join(os.tmpdir(), "auto-watch-"));
+  const dir = tempDir("auto-watch-");
   mkdirSync(path.join(dir, "runs", "r1"), { recursive: true });
   const ev = [
     { at: "2026-12-14T11:00:00Z", event: "start", tasks: 2 },
