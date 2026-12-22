@@ -34,7 +34,7 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 
 - Never work on `main` or `dev`. Every task gets a feature branch, in every mode. From the base (`git.mergeInto`): `git switch -c feat/<task-number>-<name>`.
 - Branch from the base itself, never from another feature branch: a stacked pull request merged out of order drops the change above it. If a failure outside your task blocks your pull request's CI, fix it as a separate task on this same branch (see 7).
-- Move the task to `## In Progress` in `TASKS.md` with `-> feature: <slug>` and `-> commit: <message>`. While it is there the Stop hook runs verify before you can stop.
+- Move the task to `## In Progress` in `TASKS.md` with `-> feature: <slug>` and `-> commit: <message>`. While it is there the Stop hook runs verify before you can stop (not where CI judges).
 - Reviewer range, once per task: when the request names it (`검토 2-4`), use it; otherwise ask one question with AskUserQuestion, options [추천 (<review.reviewers of workflow.config.json, default 1-5>)] [1-2] [2-3] [3-5] (the person may type another, such as `2-4`). Once the feature folder exists, write `- <date> task: <task id>` in its progress.md (where this task's records start; `/pmx-status` and resume read only from there), then record the range as `- <date> reviewers: <range> (by <person>)`; every `pmx-review` of the task uses it.
 - Read the docs this task needs before changing anything, with the Read tool on the whole file, and show the person one line listing them (`읽은 문서: …` in `docsLanguage`): the feature's `intent.md`, `acceptance.json` and `progress.md`; the topics in `docs/INDEX.md` whose `paths` cover the code you will change; `PLAN.md` when you choose technology or change `infra/`, compose or dependency files; `product/PRODUCT.md` when planning. The docs guard hook blocks a change until its required docs are read in this session, and again after a doc changes or the conversation is compacted. Decision records (`docs/adr/`) are read when you need the why or change a decision; they are never required.
 
@@ -83,7 +83,7 @@ When the person says "이어서 해줘" (or the like), the prompt hook adds a `p
 
 ## 3. Loop until VERIFIED
 
-- Run `scripts/verify` (add `--root <path>` for another project folder). Fix what it reports and run it again. CI judges: run the `verify` commands of the feature's acceptance items and the test files of what you changed instead. The Stop hook still runs the full verify when you stop with the task In Progress.
+- Run `scripts/verify` (add `--root <path>` for another project folder). Fix what it reports and run it again. CI judges: run the `verify` commands of the feature's acceptance items and the test files of what you changed instead. CI runs the full verify on the pull request; the Stop hook does not run it there.
 - Write one progress.md line per iteration (format in `.claude/skills/verify/SKILL.md`).
 - When the same failure comes back, doubt your premises before trying another fix: write down what you assumed and check each assumption.
 - verify records each failure in the mistake log by itself and prints `mistake m-… recorded`. After you fix it, add why it happened: `scripts/mistakes note <id> --cause "<one line>"`.

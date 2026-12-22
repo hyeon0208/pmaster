@@ -115,7 +115,7 @@ function runnerFor(p, tasks, play, { run: more = {}, during = "" } = {}) {
     const n = (sessions[task.id] = (sessions[task.id] ?? 0) + 1);
     const work = () => {
       put(wt, `product/features/${task.id}/acceptance.json`, JSON.stringify({ feature: task.id, items: [{ id: "a", description: "d", verify: "true" }] }));
-      return commitIn(wt)("made.txt", "LEADER-CHANGE\n");
+      return commitIn(wt)("made.txt", "LEADER-CHANGE\n".repeat(11)); // enough lines to get a reviewer (auto-fast)
     };
     task.leaderBlocked = null;
     play({ task, n, wt, work, prompt, r });

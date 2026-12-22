@@ -3,6 +3,7 @@
 // - The feature's plan is not approved yet: allow (the agent is asking the person).
 // - verify not VERIFIED: block with the failures, up to maxIterations (workflow.config.json) blocks in a row.
 // - After that: allow, and record the stop and its cause in the feature's progress.md (escape hatch).
+// - CI judges the project's pull requests (ciJudges): allow without verify (CI runs the whole of it before the merge).
 // - The leader of autonomous work ends with BLOCKED: allow without verify (the runner holds the task and never merges it).
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
@@ -11,6 +12,7 @@ import { blockedReason } from "./auto/claude.mjs";
 import { updateJson } from "./state-file.mjs";
 import os from "node:os";
 import path from "node:path";
+import { ciJudges } from "./git-config.mjs";
 import { featureState } from "./task-state.mjs";
 import { inProgress, readTasks } from "./verify/tasks.mjs";
 
@@ -45,13 +47,20 @@ if (active.length === 0) process.exit(0);
 // The record of the task and its branch (stage-records), also when no prompt follows the turn that started the task.
 recordFromTasks(path.join(root, sub));
 if (process.env.PMX_AUTO_RUN && process.env.PMX_AUTO_ROLE === "leader" && blockedReason(input.last_assistant_message) !== null) process.exit(0);
+// CI checks the leader's pull request as soon as the session ends (auto-fast; the runner sets this, and says so to the
+// leader), so verify does not run here first.
+if (process.env.PMX_AUTO_RUN && process.env.PMX_AUTO_ROLE === "leader" && process.env.PMX_AUTO_CI === "1") process.exit(0);
 
-let max = 3;
+let config = {};
 try {
-  max = JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8")).maxIterations ?? 3;
+  config = JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8"));
 } catch {
-  // Defaults to 3 when the config is missing or unreadable.
+  // Defaults when the config is missing or unreadable.
 }
+const max = config.maxIterations ?? 3;
+// CI runs the whole verify on the pull request before anything merges, so it does not run here at every stop. A leader
+// follows what its runner decided (PMX_AUTO_CI above). A sub-project is checked here: ciJudges only knows the root's CI.
+if (!process.env.PMX_AUTO_RUN && !sub && ciJudges(root, config)) process.exit(0);
 
 const feature = active.find((t) => t.feature)?.feature;
 

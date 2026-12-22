@@ -49,13 +49,15 @@ export function gateReasons(f) {
   if (!f.autoMerge) r.push("git.autoMerge is false at the start");
   if (f.stopped) r.push("a person stopped autonomous work");
   if (!f.inScope) r.push("this task is not in the approved scope");
-  if (f.mainCi !== "success") r.push(`main CI after the last merge is ${f.mainCi ?? "unknown"}`);
+  // main's CI may still be going (the head commit's own CI ran with the latest main in it); a failure lets only its fix in.
+  if (!["success", "pending"].includes(f.mainCi) && !(f.fixesMain && f.mainCi === "failure")) r.push(`main CI after the last merge is ${f.mainCi ?? "unknown"}`);
   if (f.alreadyMerged) r.push("this pull request was already merged by this run");
   if (!f.frozenHashOk) r.push("the frozen judging tools changed since the start");
   // 2. acceptance criteria unchanged since the plan was approved, all passing with the frozen tools
   r.push(...criteriaReasons(f.acceptanceApproved, f.acceptanceNow));
-  if (f.frozenVerify !== "VERIFIED") r.push(`frozen scripts/verify: ${f.frozenVerify ?? "not run"}`);
-  if (f.frozenAudit !== "PASS") r.push(`frozen scripts/audit-run: ${f.frozenAudit ?? "not run"}`);
+  // ciAlone: CI ran main's own scripts on the head commit (the check "Verify (base checks)" is part of f.ci then).
+  if (!f.ciAlone && f.frozenVerify !== "VERIFIED") r.push(`frozen scripts/verify: ${f.frozenVerify ?? "not run"}`);
+  if (!f.ciAlone && f.frozenAudit !== "PASS") r.push(`frozen scripts/audit-run: ${f.frozenAudit ?? "not run"}`);
   if (f.verifiedSha !== f.head) r.push("the frozen checks did not run on the head commit");
   // 3. CI on the head commit, which contains the latest main
   if (!f.headContainsMain) r.push("the head commit does not contain the latest main (rebase, then check and review again)");
@@ -63,7 +65,8 @@ export function gateReasons(f) {
   // 4. reviewed at exactly that commit, no open critical
   const reviewers = new Set((f.reviews ?? []).filter((x) => x.sha === f.head && x.ok).map((x) => x.reviewer));
   // need: the count the runner picked inside the range the person approved at the start (review-unify); fail closed.
-  if (!Number.isInteger(f.need) || f.need < 1 || f.need > 5) r.push(`no reviewer count from the approved range (got ${f.need})`);
+  // light: a change too small for a reviewer, measured by the runner (ci.mjs lightChange) before any review of the task.
+  if (f.light && f.need === 0) { /* CI alone */ } else if (!Number.isInteger(f.need) || f.need < 1 || f.need > 5) r.push(`no reviewer count from the approved range (got ${f.need})`);
   else if (reviewers.size < f.need) r.push(`${reviewers.size} reviewer(s) on the head commit, ${f.need} needed`);
   const open = openCriticals(f.reviews ?? [], f.head);
   if (open.length) r.push(`${open.length} open critical finding(s): ${open.map((x) => x.id).join(", ")}`);

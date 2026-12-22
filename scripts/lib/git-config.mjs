@@ -34,12 +34,16 @@ export function gitConfig(cfg) {
 // CI judges the change (ci-judges): the agent opens the pull request itself, and a workflow there also runs the base
 // branch's own checks. Then no local full verify and no judge agent; anywhere else they stay.
 export const BASE_CHECKS = "Verify (base checks)";
-export function ciJudges(root, cfg) {
+// The one rule. names: the files of .github/workflows; textOf(name): one file's text. Autonomous work reads them from main.
+export function judgedByCi(cfg, names, textOf) {
   const g = gitConfig(cfg);
   if (!(g.needPR && g.autoCommit && g.autoPush)) return false;
+  return names.some((f) => /\.ya?ml$/.test(f) && textOf(f).split("\n").some((l) => l.trim() === `name: ${BASE_CHECKS}`));
+}
+export function ciJudges(root, cfg) {
   try {
     const dir = path.join(root, ".github", "workflows");
-    return readdirSync(dir).some((f) => /\.ya?ml$/.test(f) && readFileSync(path.join(dir, f), "utf8").split("\n").some((l) => l.trim() === `name: ${BASE_CHECKS}`));
+    return judgedByCi(cfg, readdirSync(dir), (f) => readFileSync(path.join(dir, f), "utf8"));
   } catch {
     return false;
   }
