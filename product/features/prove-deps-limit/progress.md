@@ -12,3 +12,9 @@ T-055: 검사 증명의 의존성 설치에 제한 시간 두기.
 - 2026-12-23 review: plan 1 reviewer, 9 findings (6 fixed in the plan, 3 decided)
 - 2026-12-23 approved: intent and acceptance (3 items) by 자율 작업
 - 2026-12-23 approved: acceptance (bug, 3 items) by 자율 작업
+- 2026-12-23 red: 37e3135 `test: prove-deps-limit acceptance criteria` — 세 항목 모두 고치기 전 코드에서 실패. 구현 커밋에서 `prove-deps-killed`의 가짜 npm을 고침(하위 셸을 먼저 죽여 worktree-deps가 1로 끝나던 경합, 위쪽부터 한 번에 죽임). 고친 테스트도 고치기 전 코드에서 실패함을 확인
+- 2026-12-23 fix: 설치를 실행과 같은 `runCommand`로 띄워 30분에 묶음째 끊음, 끊기거나 신호로 죽은 설치는 증명이 아님, 신호로 죽은 명령이 남긴 자손도 끊음. 관련 테스트 42개, check:docs, check:config 통과. 전체 verify는 로컬에서 돌리지 않음(CI) (human interventions: 0, none)
+- 2026-12-23 확인 못 함: 실제 `npm ci`가 멈춘 경우(가짜 npm으로만 확인)
+- 2026-12-23 확인 못 함: Linux에서 새 테스트(macOS에서만 돌림)
+- 2026-12-23 self-correct: nothing due
+- 2026-12-23 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기가 대신함

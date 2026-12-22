@@ -189,14 +189,16 @@ test("prove-deps-stopped: a prove-check stopped during the install ends at once 
 test("prove-deps-killed: an install that a signal killed proves nothing, and what it left is cut", LIMIT, async () => {
   const pids = path.join(temp(), "pids");
   started.push(pids);
-  // Kills the worktree-deps processes right above it, and nothing further up; then it holds the output.
+  // Kills the worktree-deps processes right above it, the top one first (else it would end with 1 when its subshell
+  // dies), and nothing further up; then it holds the output.
   const p = installProject(`echo $$ >> "${pids}"
 p=$PPID
+above=
 while case "$(ps -ww -o args= -p "$p")" in *scripts/worktree-deps*) true;; *) false;; esac; do
-  up=$(ps -o ppid= -p "$p" | tr -d ' ')
-  kill -9 "$p"
-  p=$up
+  above="$p $above"
+  p=$(ps -o ppid= -p "$p" | tr -d ' ')
 done
+kill -9 $above
 exec sleep ${LIFE_MS / 1000}`);
   const start = Date.now();
   const r = spawnSync(proveBin(p), p.args, { cwd: p.dir, encoding: "utf8", env: p.env() });
