@@ -41,6 +41,7 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-070 [scripts] 검사 명령이 만든 임시 폴더가 지워지지 않아 하루에 142GB가 쌓이고 디스크가 참: `scripts/verify`가 명령마다 자기 임시 폴더를 주고 끝나면 지움 -> feature: verify-temp-cleanup -> files: scripts/lib/verify/run.mjs, scripts/test/, CHANGELOG.md -> verify: `node --test scripts/test/verify-temp-cleanup.test.mjs` -> skill: pmx-run -> commit: fix: scripts/verify removes what its commands leave in the temp folder (T-070)
 
 ## Completed
 
