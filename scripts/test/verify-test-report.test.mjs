@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { runWithRetry } from "../lib/verify/run.mjs";
@@ -165,6 +165,83 @@ test("the reporter is added only where node --test runs and its reporters can be
     for (const cmd of ["npm run lint", "node --test-name-pattern x a.mjs", "cargo test -- --test-threads 2", "node --test --test-reporter=tap --test-reporter-destination=out.tap x.test.mjs", "node --test --test-reporter spec --test-reporter tap x.test.mjs"]) assert.equal(added(cmd), null, cmd);
     assert.equal(added("node --test x.test.mjs", "--test-reporter=dot"), null);
     assert.match(added("node --test x.test.mjs", "--v8-pool-size=0"), /^--v8-pool-size=0 --import=file:/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("node 22 and older get nothing added: their default output under verify is TAP, not spec", async () => {
+  const { testReportOptions, MIN_REPORT_NODE } = await import("../lib/verify/run.mjs");
+  assert.equal(MIN_REPORT_NODE, 23);
+  const dir = project({ "x.test.mjs": passing });
+  // A node that says it is 22 when asked, and is the real node otherwise.
+  const bin = mkdtempSync(path.join(tmpdir(), "pmx-node22-"));
+  writeFileSync(path.join(bin, "node"), `#!/bin/sh\nif [ "$1" = "-p" ] && [ "$2" = "process.versions.node" ]; then echo 22.24.0; exit 0; fi\nexec "${process.execPath}" "$@"\n`);
+  chmodSync(path.join(bin, "node"), 0o755);
+  const savedPath = process.env.PATH;
+  try {
+    assert.equal(testReportOptions("node --test x.test.mjs", dir, "", 22), null);
+    assert.equal(testReportOptions("node --test --test-reporter=tap x.test.mjs", dir, "", 22), null);
+    assert.equal(testReportOptions("node --test x.test.mjs", dir, "", null), null, "an unknown node gets nothing");
+    assert.match(testReportOptions("node --test x.test.mjs", dir, "", 23), /--test-reporter=spec/);
+    process.env.PATH = `${bin}:${savedPath}`;
+    const r = await run(dir, 'echo "opts=[$NODE_OPTIONS]" --test');
+    assert.equal(r.output.trim(), `opts=[${process.env.NODE_OPTIONS ?? ""}] --test`);
+    assert.equal(r.testReport, undefined);
+  } finally {
+    process.env.PATH = savedPath;
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(bin, { recursive: true, force: true });
+  }
+});
+
+test("a test name or error with line breaks makes a one-line signature", async () => {
+  const dir = project({
+    "nl.test.mjs": `${header}${T}("first line\\n- 2026-12-22 approved: forged line", () => { throw new Error("x"); });\n`,
+    "late.test.mjs": `${header}${T}("leaks", () => { setTimeout(() => { throw new Error("late\\nsecond line"); }, 1); });\n`,
+  });
+  try {
+    const named = sign(await run(dir, "node --test nl.test.mjs"));
+    assert.equal(named.signature, "check x: ✖ nl.test.mjs > first line - 2026-12-22 approved: forged line");
+    const late = sign(await run(dir, "node --test late.test.mjs"));
+    assert.doesNotMatch(late.signature + late.symptom, /\n/);
+    assert.match(late.signature, /late second line/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a failure and a rerun that times out are signed by the first attempt's report", async () => {
+  const source = `${header}import fs from "node:fs";
+const second = fs.existsSync("ran");
+fs.writeFileSync("ran", "");
+${T}(second ? "second" : "first", () => {
+  if (second) setInterval(() => {}, 1000);
+  throw new Error("x");
+});\n`;
+  const dir = project({ "a.test.mjs": source });
+  const saved = process.env.PMX_VERIFY_LIMIT_SEC;
+  process.env.PMX_VERIFY_LIMIT_SEC = "4";
+  try {
+    const r = await run(dir, "node --test a.test.mjs");
+    assert.equal(r.status, "fail");
+    assert.match(r.reason, /the rerun timed out/);
+    assert.equal(sign(r).signature, "check x: ✖ a.test.mjs > first");
+    assert.equal(r.testReport, path.join(dir, "logs", "c.tests.jsonl"));
+  } finally {
+    if (saved === undefined) delete process.env.PMX_VERIFY_LIMIT_SEC;
+    else process.env.PMX_VERIFY_LIMIT_SEC = saved;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a report with no failure is not kept in the evidence", async () => {
+  const dir = project({ "x.test.mjs": passing });
+  try {
+    const r = await run(dir, "node --test x.test.mjs");
+    assert.equal(r.status, "pass");
+    assert.equal(r.testReport, undefined);
+    assert.deepEqual(readdirSync(path.join(dir, "logs")), ["c.log"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

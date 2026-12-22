@@ -67,7 +67,7 @@ pmaster 创建和使用的所有文档与文件（谁写、何时读、是否进
 
 结果和日志保存在 `.pmaster/evidence/<feature>/<run>/`；每个功能保留最近的运行（5 次，`maxSameFailure` 更大时取它）和最后一次通过，超过 30 天的运行会被删除。`scripts/audit-run` 另外查找从测试中删除的断言、`expect(1).toBe(1)` 这类空检查，以及改动的受保护路径。CI 在每个 pull request 上再次运行两者。
 
-verify 失败期间，Stop hook 阻止代理停止，最多 `maxIterations` 次（自主作业的负责人以 `BLOCKED` 结束时不阻止：该任务会被搁置，不会合并）。同一失败连续出现 `maxSameFailure` 次时（按之前运行的结果计数），代理停止并把尝试记录到 `progress.md`。没有可判断原因的输出的失败（例如输出被 `grep -q` 吞掉的命令）按 `<名称>: no output` 计数，到该次数的两倍才停止，也不写入错误记录。失败的 `node --test` 不按从输出中猜出的行命名，而按 node 自己的报告（verify 通过 `NODE_OPTIONS` 添加 reporter）命名为 `✖ <文件> > <分组> > <测试>`。
+verify 失败期间，Stop hook 阻止代理停止，最多 `maxIterations` 次（自主作业的负责人以 `BLOCKED` 结束时不阻止：该任务会被搁置，不会合并）。同一失败连续出现 `maxSameFailure` 次时（按之前运行的结果计数），代理停止并把尝试记录到 `progress.md`。没有可判断原因的输出的失败（例如输出被 `grep -q` 吞掉的命令）按 `<名称>: no output` 计数，到该次数的两倍才停止，也不写入错误记录。失败的 `node --test` 不按从输出中猜出的行命名，而按 node 自己的报告（在 Node 23 及以上，verify 通过 `NODE_OPTIONS` 添加 reporter）命名为 `✖ <文件> > <分组> > <测试>`。
 
 ## 落地与 Git 模式
 

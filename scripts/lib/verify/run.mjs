@@ -1,6 +1,6 @@
 // Runs shell commands, cuts the ones that hang, tells tool problems apart from real failures, and retries once.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -198,7 +198,8 @@ export function timeoutReason({ afterSec, idle, processes }) {
 // failures to a file in the evidence (node-test-report.mjs), and a module that takes it away again inside the tests
 // (node-test-env.mjs). The command's own text is not changed. node puts NODE_OPTIONS' reporters and destinations before
 // the command line's and pairs them in order, failing at start when the counts differ; so the reporter is added only
-// when the command (and an npm script it names) has no reporter (spec to stdout as node's default, ours to stderr), or
+// when the command (and an npm script it names) runs on node 23 or later and has no reporter (spec to stdout as node's
+// default, ours to stderr), or
 // one reporter without a destination (ours to stderr, theirs to stdout). The report only signs failures: the result is
 // still the exit code.
 const REPORTER = pathToFileURL(path.join(import.meta.dirname, "node-test-report.mjs")).href;
@@ -219,10 +220,29 @@ function npmScripts(cmd, cwd) {
   return names.map((n) => scripts[n]).filter((s) => typeof s === "string");
 }
 
-// The NODE_OPTIONS that adds the reporter to cmd, or null when it is not added.
-export function testReportOptions(cmd, cwd, nodeOptions = "") {
+// The reporter stands in for node's default (spec) only where spec is the default when stdout is not a terminal, as
+// under verify: node 23 and later. node 22 and older print TAP there (nodejs.org/docs/latest-v22.x/api/test.html), and
+// a command grepping that TAP would pass or fail differently, so they get nothing added (the output is read as before).
+export const MIN_REPORT_NODE = 23;
+
+// The major version of the node a command in cwd runs (PATH, and version managers that read cwd), or null. Asked once
+// per folder and PATH in a verify run.
+const majors = new Map();
+export function nodeMajor(cwd) {
+  const key = `${cwd}\0${process.env.PATH ?? ""}`;
+  if (!majors.has(key)) {
+    const r = spawnSync("sh", ["-c", "node -p process.versions.node"], { cwd, encoding: "utf8", timeout: 10_000, killSignal: "SIGKILL" });
+    const m = r.status === 0 ? /^(\d+)\./.exec(r.stdout.trim()) : null;
+    majors.set(key, m ? Number(m[1]) : null);
+  }
+  return majors.get(key);
+}
+
+// The NODE_OPTIONS that adds the reporter to cmd, or null when it is not added. major: the node that will run it.
+export function testReportOptions(cmd, cwd, nodeOptions = "", major) {
   const text = [cmd, ...npmScripts(cmd, cwd)].join("\n");
   if (!runsNodeTest(text)) return null;
+  if (!((major === undefined ? nodeMajor(cwd) : major) >= MIN_REPORT_NODE)) return null;
   const all = `${text}\n${nodeOptions}`;
   const reporters = (all.match(/--test-reporter(?=[=\s])/g) ?? []).length;
   const destinations = (all.match(/--test-reporter-destination(?=[=\s])/g) ?? []).length;
@@ -282,6 +302,17 @@ export async function runWithRetry(cmd, cwd, logPath, timeoutSec) {
   }
   const log = attempts.map((a, i) => `### attempt ${i + 1}: ${a.timedOut ? "timed out" : `exit ${a.status}`}\n$ ${cmd}\n${a.output}`).join("\n");
   writeFileSync(logPath, state.note + log);
+  // A report with no failure says nothing: it is not kept in the evidence.
+  for (const a of attempts) {
+    let text = "";
+    try {
+      text = a.report ? readFileSync(a.report, "utf8") : "x";
+    } catch {}
+    if (a.report && !text.trim()) {
+      rmSync(a.report, { force: true });
+      a.report = null;
+    }
+  }
   // The report of the attempt whose output is kept.
   const report = (a) => (a.report ? { testReport: a.report, testFailures: readTestReport(a.report, cwd) } : {});
   const last = attempts.at(-1);

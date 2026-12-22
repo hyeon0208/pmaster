@@ -52,6 +52,10 @@ function fileCause(f) {
   return ERROR.test(line) ? line : "";
 }
 
+// Names and errors from the report are the test's own text: a line break or control character would put a second record
+// line into progress.md (the same-failure line), so they become one space.
+const oneLine = (text) => String(text ?? "").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").trim();
+
 // structured-test-report: the failure node's own report names (run.mjs readTestReport), or null. A failing test wins over
 // a failing file; then the first by file path and, in one file, by report order, so parallel files sign the same way
 // every run. The test's name is exact (no number is removed): "case 1" and "case 2" are different tests.
@@ -60,13 +64,14 @@ function reportFailure(failures) {
   const order = failures.map((f, i) => ({ ...f, i })).sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.i - b.i));
   const t = order.find((f) => f.kind === "test" && Array.isArray(f.path));
   if (t) {
-    const line = `✖ ${t.file} > ${t.path.join(" > ")}`.slice(0, 300);
-    return { line, symptom: t.error ? `${line}: ${t.error}` : line };
+    const line = `✖ ${oneLine(t.file)} > ${t.path.map(oneLine).join(" > ")}`.slice(0, 300);
+    return { line, symptom: t.error ? `${line}: ${oneLine(t.error)}` : line };
   }
   const f = order.find((x) => x.kind === "file");
   if (!f) return null;
-  const cause = fileCause(f);
-  return { line: `✖ ${f.file}${cause ? `: ${normalize(sameTime(cause))}` : ""}`, symptom: `✖ ${f.file}${cause ? `: ${cause}` : ""}` };
+  const cause = oneLine(fileCause(f));
+  const file = oneLine(f.file);
+  return { line: `✖ ${file}${cause ? `: ${normalize(sameTime(cause))}` : ""}`, symptom: `✖ ${file}${cause ? `: ${cause}` : ""}` };
 }
 
 // One failing row of verify as { signature, symptom, silent }. node's test report comes first (structured-test-report),
