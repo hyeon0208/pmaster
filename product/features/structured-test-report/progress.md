@@ -15,3 +15,7 @@ T-044: 테스트 실패를 기계용 출력으로 읽기.
 - 2026-12-22 decision: 작업 종류를 기능으로, TASKS.md 커밋을 `refactor:`에서 `feat: failure signatures from a structured test report`로 바꿈 — 리팩터링은 새 기준을 둘 수 없는데 서명 글·비동기 원인·출력 삼키는 명령 처리가 바뀜, 의견 셋 일치 (by 자율 작업)
 - 2026-12-22 approved: intent and acceptance (4 items) by 자율 작업
 - 2026-12-22 decision: 기준 4의 4단계를 커밋 전에 고침 — 안쪽 스크립트의 reporter가 출력 대상까지 지정하면 개수가 맞아 부딪히지 않으므로, 다시 돌리는 길을 실제로 확인하게 출력 대상 없는 reporter로 (by 자율 작업)
+- 2026-12-22 red: 593cf3e `test: structured-test-report acceptance criteria` — 네 항목 모두 실패(서명이 통과 테스트가 찍은 `✖ fake (Nms)`, 비동기 오류는 `✖ a.test.mjs (Nms)`만, 삼킨 출력은 silent, 보고 없음)
+- 2026-12-22 fix: 새 `node-test-report.mjs`(실패를 JSON 줄로 덧붙임, 묶음 경로는 실패 순간에, stderr 파일 이름은 실제 경로로 맞춤), `node-test-env.mjs`(테스트 자식에서 NODE_OPTIONS 되돌리기), `run.mjs`(testReportOptions·readTestReport, 시도마다 보고 파일, node가 거부하면 붙이지 않고 다시), `signature.mjs`(failureOf가 보고를 먼저), `main.mjs`(행에 testFailures, result.json에서는 뺌). 처음 구현에서 로드 실패의 원인이 비었음: test:stderr는 파일을 실행기에 준 상대 경로로, test:fail은 실제 경로로 부름 — 둘 다 실제 경로로 맞춤. 문서: ADR 0017, ADR 0004 덧붙임, configuration.md, how-it-works 3개, CHANGELOG, TASKS.md T-058(vitest·Gradle)
+- 2026-12-22 verify: `scripts/verify` → VERIFIED (4 checks, 181 acceptance items, red 4개 통과, tests 751 -> 755, 증거 .pmaster/evidence/structured-test-report/20261222-013419-946-c5ad, 보고 파일 182개 — 모두 통과라 비어 있음) (human interventions: 0, none)
+- 2026-12-22 fix: `npm run -s <스크립트>`의 `-s`를 스크립트 이름으로 읽던 것을 고치고 붙이는 조건 테스트 하나를 더함

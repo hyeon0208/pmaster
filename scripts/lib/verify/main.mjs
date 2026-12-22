@@ -127,8 +127,8 @@ const rows = [
   ...result.schema.flatMap((s) => (s.status === "fail" ? s.errors.map((e) => ({ kind: "schema", name: s.file, status: "fail", reason: e })) : [])),
   ...(result.tasks.status === "fail" ? [{ kind: "tasks", name: "TASKS.md", status: "fail", reason: result.tasks.reason }] : []),
   ...(result.testCount.status === "fail" ? [{ kind: "tests", name: "test count", status: "fail", reason: result.testCount.reason }] : []),
-  ...result.checks.map((c) => ({ kind: "check", name: c.name, status: c.status, reason: c.reason, timedOut: c.timedOut, log: c.log, output: c.output, exitCode: c.exitCode })),
-  ...result.acceptance.map((a) => ({ kind: "acceptance", name: `${a.feature}/${a.id}`, status: a.status, reason: a.reason, timedOut: a.timedOut, log: a.log, output: a.output, exitCode: a.exitCode })),
+  ...result.checks.map((c) => ({ kind: "check", name: c.name, status: c.status, reason: c.reason, timedOut: c.timedOut, log: c.log, output: c.output, exitCode: c.exitCode, testFailures: c.testFailures })),
+  ...result.acceptance.map((a) => ({ kind: "acceptance", name: `${a.feature}/${a.id}`, status: a.status, reason: a.reason, timedOut: a.timedOut, log: a.log, output: a.output, exitCode: a.exitCode, testFailures: a.testFailures })),
   ...result.red.map((r) => ({ kind: "red", name: `${r.feature}/${r.id}`, status: r.status, reason: r.reason, timedOut: r.timedOut })),
   ...result.criteriaChanged.map((c) => ({ kind: "criteria", name: `${c.feature}/${c.id}`, status: "fail",
     reason: c.kind === "removed"
@@ -146,7 +146,8 @@ result.verdict = bad.length ? "NOT VERIFIED" : unsure.length ? "INCONCLUSIVE" : 
 result.passed = result.acceptance.filter((a) => a.status === "pass").length;
 const code = { VERIFIED: 0, "NOT VERIFIED": 1, INCONCLUSIVE: 2 }[result.verdict];
 
-const strip = (o) => JSON.parse(JSON.stringify(o, (k, v) => (k === "output" ? undefined : v)));
+// The report's failures stay in its file (testReport); result.json keeps the path.
+const strip = (o) => JSON.parse(JSON.stringify(o, (k, v) => (k === "output" || k === "testFailures" ? undefined : v)));
 // The same-failure streak goes into this run's result.json, so the next run carries it on (evidence.mjs streakOf).
 result.streak = streakOf(priorRuns(root, feature, evidence), strip(result));
 writeAtomic(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);

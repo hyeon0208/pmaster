@@ -153,3 +153,18 @@ ${T}("runs nested", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the reporter is added only where node --test runs and its reporters can be paired", async () => {
+  const { testReportOptions } = await import("../lib/verify/run.mjs");
+  const dir = project({ "package.json": JSON.stringify({ scripts: { unit: "node --test x.test.mjs", tap: "node --test --test-reporter=tap x.test.mjs", lint: "eslint ." } }) });
+  try {
+    const added = (cmd, nodeOptions = "") => testReportOptions(cmd, dir, nodeOptions);
+    for (const cmd of ["node --test x.test.mjs", "npm run unit", "npm run -s unit", "npm -s run unit", "sh -c 'node --test x.test.mjs | grep -q ok'"]) assert.match(added(cmd), /--test-reporter=spec --test-reporter-destination=stdout --test-reporter=file:.*node-test-report\.mjs --test-reporter-destination=stderr$/, cmd);
+    assert.match(added("npm run tap"), /node-test-report\.mjs --test-reporter-destination=stderr --test-reporter-destination=stdout$/);
+    for (const cmd of ["npm run lint", "node --test-name-pattern x a.mjs", "cargo test -- --test-threads 2", "node --test --test-reporter=tap --test-reporter-destination=out.tap x.test.mjs", "node --test --test-reporter spec --test-reporter tap x.test.mjs"]) assert.equal(added(cmd), null, cmd);
+    assert.equal(added("node --test x.test.mjs", "--test-reporter=dot"), null);
+    assert.match(added("node --test x.test.mjs", "--v8-pool-size=0"), /^--v8-pool-size=0 --import=file:/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
