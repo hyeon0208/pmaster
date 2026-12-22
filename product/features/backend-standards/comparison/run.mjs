@@ -35,7 +35,7 @@ if (cmd === "make") {
     writeFileSync(f, t.replace(mark, () => "\n" + readFileSync(path.join(here, "short.md"), "utf8").trimEnd() + mark));
     // The exception for outside calls ships whichever guide wins, so the ten questions get it too (without the link).
     const ref = "docs/reference-code/backend/spring-boot/application/[CONTEXT]_guidelines";
-    const rule = "with a class-level `@Transactional`.", refRule = "put a class-level `@Transactional` on it.";
+    const rule = "with a class-level `@Transactional`.", refRule = "`XxxWriteService` and put a class-level `@Transactional` on it.";
     for (const [g, r] of [["backend/AGENTS.md", rule], [ref + ".md", refRule]]) {
       const was = readFileSync(path.join(out, g), "utf8");
       if (was.split(r).length !== 2) throw new Error(g + ": the rule for write services is not there once");
