@@ -1,5 +1,5 @@
 # Documents and files
-<!-- updated: 2026-12-17 -->
+<!-- updated: 2026-12-22 -->
 <!-- pmaster:documents -->
 
 Languages: English | [한국어](documents.ko.md) | [中文](documents.zh.md)
@@ -23,6 +23,7 @@ Every document and file pmaster makes and uses: where it lives, who writes it, w
 | Claude Code entry | `CLAUDE.md` | a person | every session (it imports `AGENTS.md`) | yes | never |
 | Skill table | `SKILLS.md` | a person | when picking a skill | yes | never |
 | Skills and the judge | `.claude/skills/<name>/SKILL.md`, `.claude/agents/judge.md` | a person (protected) | when the step runs | yes | never |
+| Expert guides | `docs/experts/<expert>.md` | pmaster | when a stage starts (its skill names the guide) | yes | never |
 | Reference code | `docs/reference-code/<area>/<stack>/` | a person | before implementing | yes | never |
 
 ## Feature documents

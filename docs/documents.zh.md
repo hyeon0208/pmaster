@@ -1,5 +1,5 @@
 # 文档与文件
-<!-- updated: 2026-12-17 -->
+<!-- updated: 2026-12-22 -->
 <!-- pmaster:documents -->
 
 语言：[English](documents.md) | [한국어](documents.ko.md) | 中文
@@ -23,6 +23,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | Claude Code 入口 | `CLAUDE.md` | 人 | 每个会话（导入 `AGENTS.md`） | 是 | 不删除 |
 | 技能表 | `SKILLS.md` | 人 | 选择技能时 | 是 | 不删除 |
 | 技能与评审 | `.claude/skills/<name>/SKILL.md`、`.claude/agents/judge.md` | 人（受保护路径） | 运行该步骤时 | 是 | 不删除 |
+| 专家指南 | `docs/experts/<expert>.md` | pmaster | 阶段开始时（该技能会指向指南） | 是 | 不删除 |
 | 参考代码 | `docs/reference-code/<area>/<stack>/` | 人 | 实现之前 | 是 | 不删除 |
 
 ## 功能文档

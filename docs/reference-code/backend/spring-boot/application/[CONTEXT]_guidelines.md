@@ -1,5 +1,5 @@
 # Application Context
-<!-- updated: 2026-12-08 -->
+<!-- updated: 2026-12-22 -->
 
 Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
 
@@ -23,7 +23,7 @@ class ProfileReadService(
 }
 ```
 
-Name a write service `XxxWriteService` and put a class-level `@Transactional` on it. Do not make service interfaces.
+Name a write service `XxxWriteService` and put a class-level `@Transactional` on it. Do not make service interfaces. Exception: a flow that calls an outside service (a payment, for example) does not hold a transaction during the call, so its service has no class-level `@Transactional`. A short transaction marks the target in progress, the call runs outside any transaction, and a second short transaction checks the conditions again and confirms. If they no longer hold, cancel the outside effect; if the result is unknown, leave it marked to be checked. Put each short transaction in another bean's method: a call to a method of the same class does not go through the proxy that starts the transaction.
 
 ```kotlin
 @Service

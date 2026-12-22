@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # fe-feat
 
-Owns `frontend/`. Also read `frontend/AGENTS.md`.
+Owns `frontend/`. Also read `frontend/AGENTS.md`. Before you start, read `docs/experts/frontend.md` and work from that viewpoint. When the change touches sign-in, payment, personal data or HTML written by users, also read `docs/experts/security.md`.
 
 1. **Design.** If `frontend/design/<feature>/index.html` exists, build to it. If `design` is `none`, follow the reference only. If the design is missing for a screen change and `design` is `ai`, follow `.claude/skills/design-sync/SKILL.md` first.
 2. **Reference.** Stack = `stack.frontend` in `workflow.config.json` (default `react-vite`). Read `docs/reference-code/frontend/<stack>/**/[CONTEXT]_guidelines.md`; keep the layer rules (eslint boundaries enforce them). Do not read other stacks' folders.

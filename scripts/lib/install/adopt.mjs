@@ -14,7 +14,7 @@ import { RECORD } from "../update/notice.mjs";
 import { normalize } from "./answers.mjs";
 import { githubPlan, printable } from "./github.mjs";
 import {
-  DOCS, IGNORE_MARKS, PMASTER, PMASTER_ONLY, dropSections, gitModeText, fill, json, recordText, rootPackage, skillsFor, skillsTable, sourceInfo, stripCiMarkers,
+  DOCS, IGNORE_MARKS, PMASTER, PMASTER_ONLY, dropSections, expertsFor, gitModeText, fill, json, recordText, rootPackage, skillsFor, skillsTable, sourceInfo, stripCiMarkers,
   trackedFiles, under, workflowConfig,
 } from "./install.mjs";
 
@@ -220,7 +220,7 @@ export function adoptFiles(a, target, src = PMASTER, { appPackage, ownDocs, docs
   const files = new Map();
   const text = (s) => ({ data: Buffer.from(s), mode: 0o644 });
   const fixed = [".claude/agents/judge.md", ".claude/settings.json", "THIRD_PARTY_NOTICES.md", "package-lock.json", "workflow.schema.json", "docs/configuration.md",
-    "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep"];
+    "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep", ...expertsFor(a)];
   for (const [f, mode] of trackedFiles(src)) {
     if (PMASTER_ONLY.some((re) => re.test(f))) continue;
     if (!(fixed.includes(f) || skills.some((s) => under(f, `.claude/skills/${s}`)) || under(f, ".githooks") || under(f, "scripts"))) continue;

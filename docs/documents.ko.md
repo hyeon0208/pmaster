@@ -1,5 +1,5 @@
 # 문서와 파일
-<!-- updated: 2026-12-17 -->
+<!-- updated: 2026-12-22 -->
 <!-- pmaster:documents -->
 
 언어: [English](documents.md) | 한국어 | [中文](documents.zh.md)
@@ -23,6 +23,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | Claude Code 진입점 | `CLAUDE.md` | 사람 | 세션마다(`AGENTS.md`를 불러옴) | 예 | 지우지 않음 |
 | 스킬 표 | `SKILLS.md` | 사람 | 스킬을 고를 때 | 예 | 지우지 않음 |
 | 스킬과 판정자 | `.claude/skills/<name>/SKILL.md`, `.claude/agents/judge.md` | 사람(보호 경로) | 그 단계를 돌릴 때 | 예 | 지우지 않음 |
+| 전문가 가이드 | `docs/experts/<expert>.md` | pmaster | 단계를 시작할 때(그 스킬이 가이드를 가리킴) | 예 | 지우지 않음 |
 | 레퍼런스 코드 | `docs/reference-code/<area>/<stack>/` | 사람 | 구현하기 전 | 예 | 지우지 않음 |
 
 ## 기능 문서

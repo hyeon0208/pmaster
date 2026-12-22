@@ -38,4 +38,4 @@ Skills taken from other projects, changed for pmaster. Copyright notices and lic
 | review | https://github.com/mattpocock/skills/tree/1fffdf0c54d934d4cde43044cdf7477ec5284dfd/skills/engineering/code-review | MIT | one review for plans and code, 1 to 5 reviewers with personas and a fresh-start view (review-unify) | 2026-12-10 | added; changed 2026-12-15 | `pmx-review` |
 | design | https://github.com/mattpocock/skills/tree/1fffdf0c54d934d4cde43044cdf7477ec5284dfd/skills/engineering/codebase-design | MIT | shared ideas for module shape and test seams | 2026-12-10 | added | `pmx-architecture` |
 
-`pmx-restate` is written for pmaster (the in-your-own-words approach of pstack, no text copied). The expert viewpoints in the folder `AGENTS.md` files are short summaries of the review angles of [garrytan/gstack](https://github.com/garrytan/gstack) (MIT).
+`pmx-restate` is written for pmaster (the in-your-own-words approach of pstack, no text copied). The expert guides in `docs/experts/` are short summaries of the roles and viewpoints of [garrytan/gstack](https://github.com/garrytan/gstack) (MIT).

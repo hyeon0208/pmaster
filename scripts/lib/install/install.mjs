@@ -24,7 +24,7 @@ export const PMASTER_ONLY = [/^docs\/topics\/autonomous-work\.md$/, /^docs\/topi
 // project's .env rule) and .nvmrc.
 export const OWNED = [/^scripts\//, /^\.githooks\//, /^\.claude\/(skills|agents)\//, /^\.claude\/settings\.json$/, /^workflow\.schema\.json$/, /^SKILLS\.md$/,
   /^\.github\/workflows\/(ci|pmaster)\.yml$/, /^\.github\/CODEOWNERS$/, /^docs\/(configuration|how-it-works(\.[a-z]+)?|documents(\.[a-z]+)?)\.md$/,
-  /^docs\/(topics|adr)\/README\.md$/, /^product\/(README|AGENTS|CLAUDE)\.md$/, /^frontend\/design\/(AGENTS|CLAUDE)\.md$/, /^\.editorconfig$/,
+  /^docs\/(topics|adr)\/README\.md$/, /^docs\/experts\//, /^product\/(README|AGENTS|CLAUDE)\.md$/, /^frontend\/design\/(AGENTS|CLAUDE)\.md$/, /^\.editorconfig$/,
   /^THIRD_PARTY_NOTICES\.md$/, /^package(-lock)?\.json$/, /^(AGENTS|CLAUDE)\.md$/];
 export const owned = (rel) => OWNED.some((re) => re.test(rel));
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
@@ -61,6 +61,14 @@ export function skillsFor(a) {
   if (a.frontend !== "none") s.push("fe-feat");
   if (a.infra !== "none") s.push("infra-check");
   return s;
+}
+
+// The expert guides a project gets: its areas', and those every project needs (docs/experts/).
+export function expertsFor(a) {
+  const e = ["planner", "qa", "security"];
+  if (a.design === "ai") e.push("designer");
+  for (const area of ["backend", "frontend", "infra"]) if (a[area] !== "none") e.push(area);
+  return e.map((n) => `docs/experts/${n}.md`);
 }
 
 // The part of a text from its begin marker to the end of its end marker, or null.
@@ -106,7 +114,7 @@ function mapPath(f, a) {
   const fixed = [".claude/agents/judge.md", ".claude/settings.json", ".editorconfig", ".env.example", ".gitignore", ".nvmrc",
     "AGENTS.md", "CLAUDE.md", "SKILLS.md", "THIRD_PARTY_NOTICES.md", "package.json", "package-lock.json", "workflow.schema.json", "docs/configuration.md",
     "docs/how-it-works.md", "docs/documents.md", "product/README.md", "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep"];
-  if (fixed.includes(f)) return f;
+  if (fixed.includes(f) || expertsFor(a).includes(f)) return f;
   // Design pages and their rules live in frontend/design/, copied only with design ai, whatever the frontend is.
   if (under(f, "frontend/design")) return a.design === "ai" && (f === "frontend/design/AGENTS.md" || f === "frontend/design/CLAUDE.md") ? f : null;
   if (a.docsLanguage !== "en" && (f === `docs/how-it-works.${a.docsLanguage}.md` || f === `docs/documents.${a.docsLanguage}.md`)) return f;

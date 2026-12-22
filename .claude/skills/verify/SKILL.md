@@ -8,6 +8,8 @@ disable-model-invocation: true
 
 `scripts/verify` decides; this skill only runs it and collects evidence a human can look at. Never write a verdict yourself, and never edit `acceptance.json` results (there are none: results live only in `.pmaster/evidence/`).
 
+Before you start, read `docs/experts/qa.md` and work from that viewpoint.
+
 ## Feature map
 
 - Criteria: `product/features/<feature>/acceptance.json` (3 to 10 items for a feature, 1 to 10 for a bug with the reproduction first: `id`, `description`, `steps`, `verify`).
