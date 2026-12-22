@@ -16,6 +16,8 @@ import { acceptance, commit, fakeBin, item, lastResult, sh, tempProject, verify,
 const repo = path.join(import.meta.dirname, "..", "..");
 const SUITE = JSON.parse(readFileSync(path.join(repo, "package.json"), "utf8")).scripts["test:scripts"];
 const ONE = "scripts/test/a.test.mjs";
+// In a file of its own: written here, verify would count it as a skipped test of this repository.
+const SKIPPED = readFileSync(path.join(repo, "scripts/test/fixtures/ci-speed/skipped-option.txt"), "utf8").trim();
 // Every run of a test adds its name to ran.txt.
 const testFile = (tests) => `import { test } from "node:test";
 import { appendFileSync } from "node:fs";
@@ -53,7 +55,7 @@ test("reuse-passed: an item that names tests the suite just passed takes that re
 });
 
 test("reuse-only-sure: what the suite did not plainly pass is run as before", () => {
-  const p = project(T("alpha: one") + T("skipped: one", "", "{ skip: true }") + T("todo: one", "", "{ todo: true }"),
+  const p = project(T("alpha: one") + T("skipped: one", "", SKIPPED) + T("todo: one", "", "{ todo: true }"),
     [item("none", only("^nothing")), item("skip", only("^skipped")), item("todo", only("^todo")), item("wrapped", `env X=1 ${only("^alpha")}`), item("piped", only("^alpha", " | cat"))],
     { late: [item("late", only("^alpha"))] });
   for (const id of ["none", "skip", "todo", "wrapped", "piped", "late"]) assert.equal(p.of(id).from, undefined, id);
