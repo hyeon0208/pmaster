@@ -10,3 +10,5 @@
 - 2026-12-22 approval: 템플릿을 pmaster가 계속 관리함 (되돌리기 어려운 결정), PR 견본에서 "자동 검사" 칸을 뺌
 - 2026-12-22 red: 테스트 6개(항목 5개) 모두 실패 확인. 템플릿, 규칙, --body, 자율 작업의 글이 아직 없음
 - 2026-12-22 tests: 관련 테스트 통과(템플릿, land, 설치, 업데이트, 자율 작업), check:docs 통과. 전체 scripts/verify는 CI에서
+- 2026-12-22 review: code 4 reviewers, 17 findings (17 fixed)
+- 2026-12-22 self-correct: nothing due

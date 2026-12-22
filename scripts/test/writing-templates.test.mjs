@@ -2,11 +2,13 @@
 // opened with the filled template instead of the same sentences every time.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { adoptProject, commitAll, digestOf, git, initProject, read, record, repo, sourceWith, update, write, wtOf } from "./pmx-update-helpers.mjs";
+import { planFiles } from "../lib/install/install.mjs";
+import { bodyProblem, prTemplate } from "../lib/pr-body.mjs";
+import { adoptProject, ANSWERS, commitAll, digestOf, git, initProject, read, record, repo, sourceWith, update, write, wtOf } from "./pmx-update-helpers.mjs";
 import { fakeBin, sh, tempProject } from "./verify-helpers.mjs";
 
 const PR = ".github/pull_request_template.md", BUG = ".github/ISSUE_TEMPLATE/bug.md", IDEA = ".github/ISSUE_TEMPLATE/feature.md", REL = ".github/release_template.md";
@@ -25,6 +27,23 @@ test("tpl-files: a new project gets the four templates in its docs language", ()
     for (const f of ALL) assert.equal(read(dir, f), from(lang, f), lang + " " + f);
   }
   for (const f of ALL) assert.equal(read(repo, f), from("ko", f), "pmaster's own " + f);
+  // In every language land knows its template: as installed it is refused, filled in it passes.
+  const before = process.env.PATH;
+  process.env.PATH = fakeBin();
+  try {
+    for (const lang of ["en", "ko", "zh"]) {
+      const dir = tmp();
+      write(dir, PR, from(lang, PR));
+      const t = prTemplate(dir);
+      assert.equal(t.ours, true, lang);
+      assert.match(bodyProblem(from(lang, PR), t), /guidance comment/);
+      const filled = from(lang, PR).replace(/<!--[\s\S]*?-->/g, "x");
+      assert.equal(bodyProblem(filled, t), null, lang);
+      assert.match(bodyProblem(filled.replace(/^(> \*\*.*?\*\*).*$/m, "$1"), t), /summary/);
+    }
+  } finally {
+    process.env.PATH = before;
+  }
 });
 
 const upTo = (proj, src, to) => {
@@ -68,6 +87,20 @@ test("tpl-keep: a project's own template stays, and pmaster's stay managed over 
   assert.deepEqual(ALL.map((f) => has(kept, f)), [false, true, true, true]);
   assert.equal(read(kept, "docs/PULL_REQUEST_TEMPLATE.md"), "ours\n");
 
+  // A connected project that gives up its own template gets pmaster's with the next update.
+  const gave = adoptProject({ extra: { "PULL_REQUEST_TEMPLATE.md": "ours\n" } });
+  git(gave, "rm", "-q", "-f", "PULL_REQUEST_TEMPLATE.md");
+  commitAll(gave);
+  const b = git(gave, "branch", "--show-current").stdout.trim();
+  git(gave, "switch", "-q", "main");
+  assert.equal(git(gave, "merge", "-q", "--ff-only", b).status, 0);
+  assert.ok(has(upTo(gave, next, "v1.4.0"), PR));
+
+  // A release from before the templates can still be planned with this code (the base of a merge).
+  const old = sourceWith("v1.3.9", (d) => git(d, "rm", "-r", "-q", SRC));
+  const plan = planFiles({ ...ANSWERS }, old);
+  assert.ok(plan.has("scripts/verify") && !plan.has(PR));
+
   // pmaster's own files do not count as the project's: the next update replaces them.
   const later = sourceWith("v1.5.0", (d) => { for (const f of ALL) write(d, path.join(SRC, "en", f.slice(8)), from("en", f) + "\nnew line\n"); });
   for (const proj of [initProject(), (() => { const d = adoptProject(); commitAll(d); return d; })()]) {
@@ -109,10 +142,21 @@ test("tpl-land: land opens the pull request with the filled template and stops b
     assert.match(r.out, /pull_request_template\.md/);
     assert.match(r.out, /--body \.pmaster\/pr\//);
     assert.doesNotMatch(r.out, /^verify: /m, "stops before verify");
-    assert.deepEqual([r.calls, r.pushed], ["", false]);
+    assert.doesNotMatch(r.calls, /pr (create|edit)/);
+    assert.equal(r.pushed, false);
   };
   stops(null, /needs its text/, "");
   stops(null, /cannot read/);
+  const link = path.join(p.dir, TEXT);
+  mkdirSync(link, { recursive: true });
+  stops(null, /cannot read/);
+  rmSync(link, { recursive: true });
+  write(p.dir, "notes.md", FILLED);
+  stops(null, /cannot read/, "--body notes.md");
+  symlinkSync(path.join(p.dir, "notes.md"), link);
+  stops(null, /cannot read/);
+  rmSync(link);
+  rmSync(path.join(p.dir, "notes.md"));
   stops(" \n", /empty/);
   stops(from("en", PR), /guidance comment/);
   stops("> **Summary:**\n\n## Look here\n\nx\n", /summary/i);
@@ -131,6 +175,22 @@ test("tpl-land: land opens the pull request with the filled template and stops b
   assert.match(again.calls, /pr edit/);
   assert.ok(again.body.startsWith(FILLED.trim()));
 
+  // A later push without --body keeps the text a person may have changed; so does a project without a template.
+  for (const q of [p, landProject({}, {})]) {
+    const push = land(q, "", { open: true });
+    assert.equal(push.code, 0, push.out);
+    assert.doesNotMatch(push.calls, /pr (create|edit)/);
+    assert.equal(push.pushed, true);
+  }
+
+  // Text that only looks like guidance or like an empty summary.
+  for (const t of ["> **Summary:** `scripts/land --body`\n", FILLED + "\n- step\n\n  ```html\n  <!-- mine -->\n  ```\n", "<!-- pmaster:template -->\n" + FILLED]) {
+    write(p.dir, TEXT, t);
+    const y = land(p, "--body " + TEXT);
+    assert.equal(y.code, 0, y.out);
+    assert.doesNotMatch(y.body, /pmaster:template/);
+  }
+
   // A person runs the command: the file it names holds the same text.
   const asked = landProject({ autoCommit: false, autoPush: false });
   assert.notEqual(land(asked, "").code, 0);
@@ -144,6 +204,9 @@ test("tpl-land: land opens the pull request with the filled template and stops b
   assert.notEqual(land(own, "").code, 0);
   write(own.dir, TEXT, "## What\n<!-- keep me -->\nx\n");
   assert.equal(land(own, "--body " + TEXT).code, 0);
+
+  const folder = landProject({}, { ".github/PULL_REQUEST_TEMPLATE/a.md": "## What\n" });
+  assert.notEqual(land(folder, "").code, 0, "a folder of templates counts");
 
   // As before without a template or without pull requests.
   const bare = land(landProject({}, {}), "");
@@ -189,7 +252,7 @@ test("tpl-land-ci: --ci opens it with the same text and says that CI judges", ()
 });
 
 test("tpl-auto: autonomous work uses the leader's text and falls back to the short one", async () => {
-  const { leaderPrompt, taskPr } = await import("../lib/auto/main.mjs");
+  const { leaderPrompt, Runner, taskPr } = await import("../lib/auto/main.mjs");
   const run = { id: "R-1", lang: "en", words: "w", reviewers: "1", repo: "o/r" };
   assert.match(leaderPrompt({ id: "T-1", title: "t" }, run, "b"), /pull_request_template\.md[^\n]*\.pmaster\/pr\/T-1\.md/);
   const bin = tmp();
@@ -214,12 +277,41 @@ test("tpl-auto: autonomous work uses the leader's text and falls back to the sho
       assert.equal(at(FILLED, { ...task, ...more }).body, short.body, JSON.stringify(more));
       assert.ok(at(FILLED, { ...task, ...more }, true).body.startsWith(FILLED.trim()), "a private repository may show it");
     }
+    mkdirSync(path.join(wt, ".pmaster/pr/T-2.md"), { recursive: true });
+    assert.match(taskPr(run, { ...task, id: "T-2" }, wt, () => false).why, /cannot read/, "a text that cannot be read does not stop the run");
+
+    // The runner's own step, with a gh that answers with the visibility: only a repository known to be private shows it.
+    const log = tmp();
+    writeFileSync(path.join(bin, "gh"), '#!/bin/sh\nfor a in "$@"; do [ "$prev" = --body ] && printf "%s" "$a" > ' + log + '/body; prev=$a; done\necho "$1 $2" >> ' + log + '/calls\ncase "$1 $2" in "repo view") [ "$VIS" = FAIL ] && exit 1; echo "$VIS";; "pr create"|"pr edit") echo https://example.com/o/r/pull/7;; esac\n');
+    chmodSync(path.join(bin, "gh"), 0o755);
+    write(wt, TEXT, FILLED);
+    const events = [];
+    const runner = { root: wt, run, log: (e) => events.push(e), pullRequest: Runner.prototype.pullRequest };
+    const body = () => readFileSync(path.join(log, "body"), "utf8");
+    for (const [vis, shown] of [["PUBLIC", false], ["FAIL", false], ["PRIVATE", true]]) {
+      process.env.VIS = vis;
+      const t = { ...task, detail: "hole" };
+      assert.equal(runner.pullRequest(t, wt, "b"), null);
+      assert.equal(body().startsWith(FILLED.trim()), shown, vis);
+      assert.equal(t.pr, 7);
+      assert.equal(events.some((e) => e.event === "pr-text" && e.short), !shown, "why the short one was used is logged");
+      events.length = 0;
+    }
+    // After a fix the open pull request gets the new text, and only a new one.
+    const t = { ...task };
+    runner.pullRequest(t, wt, "b");
+    writeFileSync(path.join(log, "calls"), "");
+    runner.pullRequest(t, wt, "b");
+    assert.equal(readFileSync(path.join(log, "calls"), "utf8"), "");
+    write(wt, TEXT, FILLED + "\nmore\n");
+    runner.pullRequest(t, wt, "b");
+    assert.equal(readFileSync(path.join(log, "calls"), "utf8"), "pr edit\n");
+    assert.match(body(), /\nmore\n/);
   } finally {
     process.env.PATH = before;
+    delete process.env.VIS;
   }
-  const src = read(repo, "scripts/lib/auto/main.mjs");
-  assert.match(src, /"--body", pr\w*\.body\)/, "the runner opens it with that text");
-  assert.match(src, /event: "pr-text"/, "and logs why the short one was used");
+  assert.match(read(repo, "scripts/lib/auto/main.mjs"), /this\.pullRequest\(task, wt, branch\)/);
 });
 
 test("tpl-rule: the agent is told to write from the templates", () => {

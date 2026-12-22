@@ -8,7 +8,8 @@
 // - --ci (a project CI judges, git-config.mjs ciJudges): no local verify or audit-run; the last commit is pushed and its
 //   pull request opened, once the reviewers read the fixes again (re-review: CLEAR for this content in progress.md).
 // - With git.needPR and a pull request template in the project, --body <file> is needed: the text written from the
-//   template (pr-body.mjs). It is checked before anything else runs; the check results go under it, folded.
+//   template (pr-body.mjs). It is checked before anything else runs; the check results go under it, folded. A pull
+//   request that is already open needs none and then keeps its text.
 // Usage: scripts/land [--root <path>] [--message <msg>] [--body <file>] | scripts/land --ci [--root <path>] [--body <file>]
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -113,7 +114,7 @@ export function land(argv, env = process.env) {
     return { code: 2, out: [`land: you are on ${branch}. Work on a feature branch (feat/<name>), then land.`] };
   }
   // The pull request's text is checked first: verify takes minutes.
-  const asked = pullText(root, g, values);
+  const asked = pullText(root, branch, g, values, env);
   if (asked.stop) return { code: 2, out: asked.stop };
   const text = asked.text;
   if (values.ci) return landCi(root, branch, g, env, text);
@@ -156,10 +157,11 @@ export function land(argv, env = process.env) {
 }
 
 // The text written from the project's pull request template: { text } (null when none is needed) or { stop: lines }.
-function pullText(root, g, values) {
+function pullText(root, branch, g, values, env) {
   if (!g.needPR) return { text: null };
   const template = prTemplate(root);
   if (!values.body && !template) return { text: null };
+  if (!values.body && g.autoPush && openPrUrl(root, branch, env)) return { text: null }; // a new push; its text stays
   const r = values.body ? readBody(root, values.body, template) : { problem: "the pull request needs its text" };
   if (!r.problem) return r;
   const file = values.body && r.problem.startsWith(values.body) ? values.body : prTextFile("<task>");
@@ -265,6 +267,12 @@ function nextSteps(root, branch, g, title, { result, audit, evidence }, say, { p
   }
 }
 
+// The address of the branch's open pull request, or null.
+function openPrUrl(root, branch, env) {
+  const r = run("gh", ["pr", "view", branch, "--json", "url,state", "-q", "select(.state == \"OPEN\") | .url"], root, env);
+  return (r.ok && r.out) || null;
+}
+
 // Push the feature branch and open a pull request to base with this body; written: the body holds a text the agent wrote,
 // so an open pull request gets it too. Never merges.
 function openPr(root, branch, base, message, body, env, say, written) {
@@ -274,11 +282,11 @@ function openPr(root, branch, base, message, body, env, say, written) {
     return false;
   }
   say(`land: pushed ${branch}`);
-  const existing = run("gh", ["pr", "view", branch, "--json", "url,state", "-q", "select(.state == \"OPEN\") | .url"], root, env);
-  if (existing.ok && existing.out) {
-    say(`land: pull request already open: ${existing.out}`);
+  const url = openPrUrl(root, branch, env);
+  if (url) {
+    say(`land: pull request already open: ${url}`);
     if (!written) return true;
-    const edit = run("gh", ["pr", "edit", existing.out, "--body", body], root, env);
+    const edit = run("gh", ["pr", "edit", url, "--body", body], root, env);
     say(edit.ok ? "land: its text was replaced with the new one (also what a person changed there)." : `land: gh pr edit failed: ${edit.err}`);
     return edit.ok;
   }

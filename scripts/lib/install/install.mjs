@@ -5,6 +5,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { prTemplate } from "../pr-body.mjs";
 import { indexText } from "../docs-index.mjs";
 import { codeownersText } from "../guard.mjs";
 import { OFFICIAL_SOURCE, RECORD, recordedSource, releases } from "../update/notice.mjs";
@@ -73,15 +74,18 @@ export function expertsFor(a) {
 
 // writing-templates: the pull request, issue and release templates in the project's docs language (.github/).
 export const TEMPLATES = { pr: [".github/pull_request_template.md"], issue: [".github/ISSUE_TEMPLATE/bug.md", ".github/ISSUE_TEMPLATE/feature.md"], release: [".github/release_template.md"] };
-export const templateFiles = (a, src) => Object.values(TEMPLATES).flat()
-  .map((rel) => [rel, { data: readFileSync(path.join(src, "scripts/lib/install/github", a.docsLanguage, rel.slice(".github/".length))), mode: 0o644 }]);
+// None for a release from before there were templates: an update plans that old tree with this code.
+export function templateFiles(a, src) {
+  const dir = path.join(src, "scripts/lib/install/github", a.docsLanguage);
+  return existsSync(dir) ? Object.values(TEMPLATES).flat().map((rel) => [rel, { data: readFileSync(path.join(dir, rel.slice(".github/".length))), mode: 0o644 }]) : [];
+}
 
 // The template paths to leave out because the project has its own of that kind: where GitHub looks for one, in any case.
 // A kind pmaster installed before (in recorded) is pmaster's and stays managed.
 export function ownTemplates(project, recorded = {}) {
   const inDir = (dir, re) => { try { return readdirSync(path.join(project, dir)).some((n) => re.test(n)); } catch { return false; } };
   const own = {
-    pr: [".", "docs", ".github"].some((d) => inDir(d, /^pull_request_template(\.(md|txt))?$/i)),
+    pr: prTemplate(project) !== null,
     issue: [".", "docs", ".github"].some((d) => inDir(d, /^issue_template(\.md)?$/i)),
     release: inDir(".github", /^release_template\.md$/i),
   };

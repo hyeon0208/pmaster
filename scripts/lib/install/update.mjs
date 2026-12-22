@@ -44,10 +44,9 @@ export function managed(a, project, src, record) {
   // GitHub reads the first CODEOWNERS of .github/, the root and docs/: adopt leaves .github/CODEOWNERS out when the
   // project has its own elsewhere, and so does the update (adding it would silently replace the project's owners).
   if (!has(".github/CODEOWNERS") && (has("CODEOWNERS") || has("docs/CODEOWNERS"))) skipped.add(".github/CODEOWNERS");
-  for (const rel of own) skipped.add(rel);
   const install = { appPackage, ownDocs, skipped: [...skipped].sort() };
   const { files } = adoptFiles(a, project, src, { appPackage, ownDocs, docs: false });
-  for (const rel of skipped) files.delete(rel);
+  for (const rel of [...skipped, ...own]) files.delete(rel);
   const all = adoptBlocks(src, a, { appPackage, ownDocs });
   const blocks = {};
   for (const [f, text] of Object.entries(all)) {

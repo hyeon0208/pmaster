@@ -1,6 +1,6 @@
 // The text of a pull request (writing-templates): where the project's template is, and what stops a text from being
 // posted. scripts/land and autonomous work open pull requests with a text written from the template, kept in .pmaster/pr/.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { secretProblem } from "./cross-review.mjs";
 
@@ -23,26 +23,35 @@ export function prTemplate(root) {
   return null;
 }
 
-export const prTextFile = (task) => `.pmaster/pr/${task}.md`;
+const PR_TEXTS = ".pmaster/pr";
+export const prTextFile = (task) => `${PR_TEXTS}/${task}.md`;
 
-// Why this text may not be posted, or null.
+// Why this text may not be posted, or null. Guidance left over: a comment of the template that is still in the text as it
+// was, so a comment the text shows itself (in a code example) is no problem.
 export function bodyProblem(text, template) {
   if (!text.trim()) return "is empty";
   if (template?.ours) {
-    const plain = text.replace(/^(```|~~~)[\s\S]*?^\1/gm, "").replace(/`[^`\n]*`/g, "");
-    if (plain.includes("<!--")) return "still has a guidance comment (<!-- … -->): fill it in, or delete the section when it does not apply";
+    const guidance = (template.text.match(/<!--[\s\S]*?-->/g) ?? []).filter((c) => c !== TEMPLATE_MARK);
+    const left = guidance.find((c) => text.includes(c));
+    if (left) return `still has a guidance comment (${left}): fill it in, or delete the section when it does not apply`;
     const label = /^> \*\*[^*]+\*\*/m.exec(template.text)?.[0];
-    const line = label && plain.split("\n").find((l) => l.startsWith(label));
+    const line = label && text.split("\n").find((l) => l.startsWith(label));
     if (label && !line?.slice(label.length).trim()) return `has no summary line (${label} …)`;
   }
   return secretProblem(text, {});
 }
 
-// The text in file (relative to root) for this template: { text } or { problem }.
+// The text in file (relative to root) for this template: { text } or { problem }. Only a plain .md file in .pmaster/pr/:
+// a link there could post any other file, and a simple password is not something gitleaks finds.
 export function readBody(root, file, template) {
-  const abs = path.resolve(root, file);
-  if (!/\.md$/i.test(abs) || !existsSync(abs)) return { problem: `cannot read ${file} (a .md file)` };
-  const text = readFileSync(abs, "utf8");
+  let text;
+  try {
+    const abs = path.resolve(root, file);
+    if (!/\.md$/i.test(abs) || !lstatSync(abs).isFile() || path.dirname(realpathSync(abs)) !== realpathSync(path.join(root, PR_TEXTS))) throw new Error();
+    text = readFileSync(abs, "utf8").replace(TEMPLATE_MARK, "");
+  } catch {
+    return { problem: `cannot read ${file} (a plain .md file in ${PR_TEXTS}/)` };
+  }
   const problem = bodyProblem(text, template);
   return problem ? { problem: `${file} ${problem}` } : { text: text.trim() };
 }
