@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { CODEOWNERS, PROTECTED, codeownersText } from "../lib/guard.mjs";
+import { CODEOWNERS, codeownersText, isProtectedRel } from "../lib/guard.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 
@@ -34,8 +34,8 @@ test("every tracked protected path has a CODEOWNERS line", () => {
     "backend/src/test/fixtures/architecture/x/good/A.kt", "product/features/x/acceptance.json",
   ];
   for (const f of samples) {
-    if (f.endsWith("acceptance.json")) assert.ok(!PROTECTED.some((re) => re.test(f)), "acceptance.json is reviewed, not guarded");
-    else assert.ok(PROTECTED.some((re) => re.test(f)), `${f} should be protected`);
+    if (f.endsWith("acceptance.json")) assert.ok(!isProtectedRel(f), "acceptance.json is reviewed, not guarded");
+    else assert.ok(isProtectedRel(f), `${f} should be protected`);
     assert.ok(CODEOWNERS.some((l) => matches(l.glob, f)), `${f} has no CODEOWNERS line`);
   }
   assert.ok(!CODEOWNERS.some((l) => matches(l.glob, "backend/src/main/kotlin/App.kt")));

@@ -1,5 +1,5 @@
 // The one table of protected paths (T-024). The guard blocks writes to them, the permission prompt (protected-ask.mjs)
-// asks about edits to them, and its ⚠ line marks the checks themselves; CODEOWNERS (guard.mjs) is tested against it.
+// asks about edits to them, its ⚠ line marks the checks themselves, and the CODEOWNERS lines (guard.mjs) are its owners.
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import { EVIDENCE_PROTECTED } from "./verify/evidence.mjs";
@@ -39,41 +39,47 @@ export const SCRIPTS_TOP = /^scripts\/[^/]+$/;
 // also match inside sub-projects such as examples/example-domain/. A path is protected when any row matches.
 // - ask: false — never put to the permission prompt: git internals and check state (a person reviews source, not state).
 // - core: true — the checks themselves: changing one can turn a check off, so the prompt shows ⚠. A test requires it
-//   for every file the hooks, git hooks and check scripts load (scripts/test/codeowners.test.mjs).
+//   for every file the hooks, git hooks and check scripts load (scripts/test/codeowners.test.mjs
+//   follows the source, protected-table.test.mjs runs them and records what they load).
 // - top: true — a top-level scripts/ file: in an adopted project the row applies only to PMASTER_SCRIPTS.
+// - owners: the row's CODEOWNERS globs, on every row but ask: false (not in git). A glob may be on several rows; the line
+//   is written once, where it first comes. needs: a folder (frontend, backend) a project must have to get the line.
+// - guard: false — acceptance.json only: a person reviews it, but the guard does not block it.
+// Ask protectedRow or the guard's isProtectedRel whether a path is protected, never `re`: they know top, adopted and guard.
 // Rows may overlap: asked when no matching row says ask: false, ⚠ when any matching row says core: true.
 export const PROTECTED_PATHS = [
-  { re: /(^|\/)\.claude(\/|$)/ },
-  { re: /(^|\/)\.claude\/settings(\.local)?\.json$/, core: true },
-  { re: /^\.claude\/agents(\/|$)/, core: true },
-  { re: /(^|\/)\.githooks(\/|$)/, core: true },
-  { re: /^\.github(\/|$)/, core: true },
+  { re: /(^|\/)\.claude(\/|$)/, owners: ["/.claude/"] },
+  { re: /(^|\/)\.claude\/settings(\.local)?\.json$/, core: true, owners: ["/.claude/"] },
+  { re: /^\.claude\/agents(\/|$)/, core: true, owners: ["/.claude/"] },
+  { re: /(^|\/)\.githooks(\/|$)/, core: true, owners: ["/.githooks/"] },
+  { re: /^\.github(\/|$)/, core: true, owners: ["/.github/"] },
   { re: /^\.git$/, ask: false }, // a worktree's pointer to its git dir: rewriting it swaps the config git reads
   { re: /^\.git\/(config|hooks(\/|$)|info(\/|$))/, ask: false },
-  { re: SCRIPTS_TOP, top: true }, // every top-level script; in an adopted project only PMASTER_SCRIPTS
-  { re: /^scripts\/(verify|audit-run|land)$/, top: true, core: true },
+  { re: SCRIPTS_TOP, top: true, owners: ["/scripts/"] }, // every top-level script; in an adopted project only PMASTER_SCRIPTS
+  { re: /^scripts\/(verify|audit-run|land)$/, top: true, core: true, owners: ["/scripts/"] },
   // run a ⚠ module (pmx-init --mode runs git-config.mjs), or run before verify in the same worktree (worktree-deps)
-  { re: /^scripts\/(prove-check|mistakes|pmx-auto|cross-review|pmx-init|worktree-deps|pmx-update)$/, top: true, core: true },
-  { re: /^scripts\/check-[^/]+$/, top: true, core: true },
-  { re: /^scripts\/lib(\/|$)/ },
-  { re: /^scripts\/lib\/(verify|audit|auto)(\/|$)/, core: true },
+  { re: /^scripts\/(prove-check|mistakes|pmx-auto|cross-review|pmx-init|worktree-deps|pmx-update)$/, top: true, core: true, owners: ["/scripts/"] },
+  { re: /^scripts\/check-[^/]+$/, top: true, core: true, owners: ["/scripts/"] },
+  { re: /^scripts\/lib(\/|$)/, owners: ["/scripts/"] },
+  { re: /^scripts\/lib\/(verify|audit|auto)(\/|$)/, core: true, owners: ["/scripts/"] },
   // pmx-update: notice.mjs is loaded by the session-start hook; run.mjs fetches and runs install/update.mjs, which rewrites the checks
-  { re: /^scripts\/lib\/(update|install)(\/|$)/, core: true },
-  { re: /^scripts\/lib\/(guard|protected-paths|protected-ask|env-files|land|stop-hook|git-config|docs-guard|plan-gate|prove-check|mistakes)\.mjs$/, core: true },
+  { re: /^scripts\/lib\/(update|install)(\/|$)/, core: true, owners: ["/scripts/"] },
+  { re: /^scripts\/lib\/(guard|protected-paths|protected-ask|env-files|land|stop-hook|git-config|docs-guard|plan-gate|prove-check|mistakes)\.mjs$/, core: true, owners: ["/scripts/"] },
   // loaded by the hooks and checks above (the session-start, prompt and status line hooks, verify, review lineup)
-  { re: /^scripts\/lib\/(active-record|skills-hook|stage-line|status|status-command|task-records|task-state|state-file|docs-index|cross-review|gradle-versions|json-schema)\.mjs$/, core: true },
-  { re: /^scripts\/lib\/review\/(lineup|change)\.mjs$/, core: true },
-  { re: /(^|\/)workflow\.(config|schema)\.json$/, core: true },
-  { re: /^\.gitleaks(\.toml|ignore)$/, core: true }, // gitleaks rules and ignored findings: widening them turns the secret scan off
-  // acceptance.json is not here (AF15): the agent writes new criteria; verify fails on changed or removed approved items, CODEOWNERS reviews the rest.
+  { re: /^scripts\/lib\/(active-record|skills-hook|stage-line|status|status-command|task-records|task-state|state-file|docs-index|cross-review|gradle-versions|json-schema)\.mjs$/, core: true, owners: ["/scripts/"] },
+  { re: /^scripts\/lib\/review\/(lineup|change)\.mjs$/, core: true, owners: ["/scripts/"] },
+  { re: /(^|\/)workflow\.(config|schema)\.json$/, core: true, owners: ["workflow.config.json", "workflow.schema.json"] },
+  { re: /^\.gitleaks(\.toml|ignore)$/, core: true, owners: ["/.gitleaks.toml", "/.gitleaksignore"] }, // gitleaks rules and ignored findings: widening them turns the secret scan off
+  // Not blocked (AF15): the agent writes new criteria; verify fails on changed or removed approved items, a person reviews the rest.
+  { re: /(^|\/)acceptance\.json$/, guard: false, owners: ["**/acceptance.json"] },
   { re: /(^|\/)\.pmaster\/state(\/|$)/, ask: false },
   { re: EVIDENCE_PROTECTED, ask: false },
-  { re: /(^|\/)eslint\.(config|rules)\.[cm]?[jt]s$/ },
-  { re: /(^|\/)eslint\.config\.[cm]?js$/, core: true },
-  { re: /(^|\/)eslint-rules\.test\.ts$/ },
-  { re: /(^|\/)eslint-fixtures(\/|$)/ },
-  { re: /(^|\/)src\/test\/kotlin\/(.+\/)?architecture(\/|$)/ },
-  { re: /(^|\/)src\/test\/fixtures\/architecture(\/|$)/ },
+  { re: /(^|\/)eslint\.(config|rules)\.[cm]?[jt]s$/, owners: ["eslint.config.*", "eslint.rules.*"], needs: "frontend" },
+  { re: /(^|\/)eslint\.config\.[cm]?js$/, core: true, owners: ["eslint.config.*"], needs: "frontend" },
+  { re: /(^|\/)eslint-rules\.test\.ts$/, owners: ["eslint-rules.test.ts"], needs: "frontend" },
+  { re: /(^|\/)eslint-fixtures(\/|$)/, owners: ["eslint-fixtures/"], needs: "frontend" },
+  { re: /(^|\/)src\/test\/kotlin\/(.+\/)?architecture(\/|$)/, owners: ["**/architecture/"], needs: "backend" },
+  { re: /(^|\/)src\/test\/fixtures\/architecture(\/|$)/, owners: ["**/architecture/"], needs: "backend" },
 ];
 
 // Close to APFS's case folding: macOS reads ſ (U+017F) as s, ß as ss and ﬁ as fi, so ſcripts/ is scripts/.
@@ -86,7 +92,7 @@ export function protectedRow(rel, cfg) {
   const r = fold(rel);
   if (r === "" || r === ".." || r.startsWith("../")) return null;
   const adopted = cfg?.adopted === true;
-  const rows = PROTECTED_PATHS.filter((row) => row.re.test(r) && !(row.top && adopted && !PMASTER_SCRIPTS.includes(r.slice("scripts/".length))));
+  const rows = PROTECTED_PATHS.filter((row) => row.guard !== false && row.re.test(r) && !(row.top && adopted && !PMASTER_SCRIPTS.includes(r.slice("scripts/".length))));
   if (!rows.length) return null;
   return { ask: rows.every((row) => row.ask !== false), core: rows.some((row) => row.core === true) };
 }

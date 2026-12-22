@@ -19,26 +19,10 @@ import { envBashBlock, envCodeBlock, envToolBlock, gitleaksExtends, isEnvFile } 
 // The protected paths, with what the permission prompt does for each, are one table in protected-paths.mjs (T-024).
 // Re-exported here for the files that import them from the guard.
 export { PMASTER_SCRIPTS };
-export const PROTECTED = PROTECTED_PATHS.map((row) => row.re);
 
-// CODEOWNERS lines for the protected paths above (P9, pmx-init). The one source for pmaster's .github/CODEOWNERS and
-// the file pmx-init writes; `needs` names a folder the line only applies to. .git/ and .pmaster/ are not in git.
-export const CODEOWNERS = [
-  { glob: "/.claude/" },
-  { glob: "/.githooks/" },
-  { glob: "/.github/" },
-  { glob: "/scripts/" },
-  { glob: "workflow.config.json" },
-  { glob: "workflow.schema.json" },
-  { glob: "/.gitleaks.toml" },
-  { glob: "/.gitleaksignore" },
-  { glob: "**/acceptance.json" },
-  { glob: "eslint.config.*", needs: "frontend" },
-  { glob: "eslint.rules.*", needs: "frontend" },
-  { glob: "eslint-rules.test.ts", needs: "frontend" },
-  { glob: "eslint-fixtures/", needs: "frontend" },
-  { glob: "**/architecture/", needs: "backend" },
-];
+// CODEOWNERS lines (P9, pmx-init): the owners of the table's rows, each glob once. The one source for pmaster's
+// .github/CODEOWNERS and the file pmx-init writes; `needs` names a folder the line only applies to.
+export const CODEOWNERS = [...new Map(PROTECTED_PATHS.flatMap((row) => (row.owners ?? []).map((glob) => [glob, { glob, needs: row.needs }]))).values()];
 
 export function codeownersText(owner, has = () => true, { adopted = false } = {}) {
   const globs = CODEOWNERS.filter((l) => !l.needs || has(l.needs)).flatMap((l) =>
