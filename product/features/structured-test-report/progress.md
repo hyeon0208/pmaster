@@ -1,0 +1,17 @@
+# structured-test-report 진행 기록
+
+T-044: 테스트 실패를 기계용 출력으로 읽기.
+
+- 2026-12-22 task: T-044
+- 2026-12-22 reviewers: 1 (by 자율 작업, 시작 화면에서 승인)
+- 2026-12-22 측정: node 26.15.0에서 `NODE_OPTIONS`로 `--test-reporter`를 주면 명령에 자기 `--test-reporter`가 있을 때 "must match the number of specified '--test-reporter-destination'"로 바로 실패하고, 출력 대상 없이 자체 reporter 하나만 주면 사람이 읽는 출력이 사라짐. spec(stdout)과 자체 reporter(stderr, 아무것도 쓰지 않고 파일에 직접 씀)를 함께 주면 출력은 그대로이고 실패 기록이 남음. 테스트 파일 안에서 띄운 중첩 `node --test --test-reporter=spec`은 같은 NODE_OPTIONS를 물려받아 깨지므로, `--import` 모듈이 테스트 자식(NODE_TEST_CONTEXT)과 `--test-isolation=none` 실행기에서 NODE_OPTIONS를 원래 값으로 되돌림 — 중첩 실행 정상, 중첩 실패는 기록되지 않음을 확인
+- 2026-12-22 측정: node 26의 test:fail 이벤트에 testId·parentId가 있어 묶음 경로를 만들 수 있음. 파일 단위 실패(로드 실패, process.exitCode, 테스트 뒤 비동기 오류)는 이름이 파일 경로이고 error에 exitCode가 있음. 비동기 오류의 원인은 그 파일의 test:diagnostic("… generated asynchronous activity after the test ended. This activity created the error "Error: late boom" …"), 로드 실패의 원인은 그 파일의 test:stderr에만 있음
+- 2026-12-22 측정: NODE_OPTIONS에 `--test-reporter=<자체> --test-reporter-destination=stderr --test-reporter-destination=stdout`를 주고 명령이 `--test-reporter=tap`(출력 대상 없음)을 지정하면 tap이 stdout과 짝지어 TAP 출력이 그대로이고 보고도 남음. testId는 실행기의 파일 단위 테스트와 자식의 테스트가 같은 번호를 써서, 끝에 모아 경로를 만들면 묶음 이름이 파일 이름으로 바뀜 — 실패 이벤트가 올 때 경로를 만듦. `--import` 모듈은 npm 프로세스(NODE_TEST_CONTEXT 없음, `--test` 없음)에서 아무것도 바꾸지 않음
+- 2026-12-22 review: plan 1 reviewers, 9 findings (6 fixed, 3 decided)
+- 2026-12-22 decision: 기계용 보고는 NODE_OPTIONS로 붙이는 node reporter로 받음(명령 글은 그대로) — 작업 글이 두 번째 --test-reporter를 정했고 spec 요약 읽기는 글 짐작이 남음. 시작 오류일 때만 붙이지 않고 다시 돌림, 보고는 서명에만 씀. decide 의견 셋 일치 (by 자율 작업)
+- 2026-12-22 decision: 검사받는 코드가 보고 파일을 꾸밀 수 있는 위협은 받아들이고 ADR에 적음 — 출력 꾸미기와 같은 수준이고 얻는 것은 STOP을 미루는 것뿐, 판정은 종료 코드. 의견 셋 일치 (by 자율 작업)
+- 2026-12-22 decision: 이번 범위는 node만, vitest·Gradle은 TASKS.md에 바로 다음 작업으로 — 범위를 작게 해 끝까지 확인, 의견 셋 일치 (by 자율 작업)
+- 2026-12-22 decision: 서명 모양이 바뀌어 첫 실행에서 연속 횟수·실수 묶음이 한 번 끊기는 것은 받아들임, ADR 0004에 적음 — T-029·T-041과 같음, 의견 셋 일치 (by 자율 작업)
+- 2026-12-22 decision: 작업 종류를 기능으로, TASKS.md 커밋을 `refactor:`에서 `feat: failure signatures from a structured test report`로 바꿈 — 리팩터링은 새 기준을 둘 수 없는데 서명 글·비동기 원인·출력 삼키는 명령 처리가 바뀜, 의견 셋 일치 (by 자율 작업)
+- 2026-12-22 approved: intent and acceptance (4 items) by 자율 작업
+- 2026-12-22 decision: 기준 4의 4단계를 커밋 전에 고침 — 안쪽 스크립트의 reporter가 출력 대상까지 지정하면 개수가 맞아 부딪히지 않으므로, 다시 돌리는 길을 실제로 확인하게 출력 대상 없는 reporter로 (by 자율 작업)

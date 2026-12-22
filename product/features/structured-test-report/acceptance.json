@@ -1,0 +1,47 @@
+{
+  "feature": "structured-test-report",
+  "items": [
+    {
+      "id": "report-test-name",
+      "description": "자기 reporter가 없는 `node --test` 검사(npm 스크립트)가 실패하면 verify의 서명은 node 보고의 파일·묶음·테스트 이름 `✖ <파일> > <묶음> > <테스트>`이고, 보고는 증거 폴더 logs/<이름>.tests.jsonl에 남는다. 통과한 테스트가 찍은 `✖ …`·`Error: …` 글에 흔들리지 않고, 이름의 숫자만 다른 테스트(case 1, case 2)는 다른 서명이며, 같은 테스트가 오류 글을 바꿔 가며 3번 연달아 실패하면 STOP이 그 이름을 알린다 (고치기 전: 출력에서 고른 `✖ case 1 (Nms)` 줄, 보고 파일 없음)",
+      "steps": [
+        "test:scripts가 `node --test x.test.mjs`인 임시 프로젝트에서, 통과 테스트가 `✖ fake (1.0ms)`와 `Error: noise`를 찍고 묶음 group의 `case 1`이 실패하게 하고 scripts/verify 실행",
+        "result.json의 서명이 `check root-test-scripts: ✖ x.test.mjs > group > case 1`이고 logs/root-test-scripts.tests.jsonl이 있음",
+        "`case 2`가 실패하면 서명이 다름",
+        "`case 1`이 매번 다른 오류 글로 실패하며 이어서 실행: 3번째에 STOP이 `✖ x.test.mjs > group > case 1`을 알림"
+      ],
+      "verify": "node --test --test-name-pattern '^report-test-name' scripts/test/verify-test-report.test.mjs"
+    },
+    {
+      "id": "report-file-cause",
+      "description": "테스트가 아니라 파일이 실패하면 서명은 파일 이름과 원인이다: 테스트가 끝난 뒤 비동기 오류는 그 테스트 이름과 오류를 담고, 로드되지 않는 파일은 그 파일의 오류 줄(`✖ <파일>: SyntaxError: …`), 원인이 없으면(process.exitCode) `✖ <파일>` (고치기 전: 비동기 오류는 `✖ <파일> (Nms)`만, 로드 실패는 파일 이름 없이 오류 줄만)",
+      "steps": [
+        "통과한 테스트 뒤에 setTimeout 오류를 남기는 파일, 없는 export를 가져오는 파일, process.exitCode만 정하는 파일을 각각 verify의 실행 함수로 `node --test <파일>` 실행",
+        "각 실패의 서명이 위 모양이고, 비동기 오류의 숫자만 다르면 서명이 같음"
+      ],
+      "verify": "node --test --test-name-pattern '^report-file-cause' scripts/test/verify-test-report.test.mjs"
+    },
+    {
+      "id": "report-swallowed-output",
+      "description": "출력을 `grep -q`로 삼키는 `node --test` 명령이 실패해도 보고로 서명 `✖ x.test.mjs > <테스트>`를 만들고 출력 없는 실패로 세지 않는다. 자기 reporter 하나를 출력 대상 없이 지정한 꼴(`node --test --test-reporter=tap x.test.mjs | grep -qE \"^ok\"`, adopt-root-package의 기준과 같은 꼴)도 같다 (고치기 전: `no output` 서명, 출력 없는 실패)",
+      "steps": [
+        "실패하는 테스트가 든 파일에 `node --test x.test.mjs | grep -q 없는글`과 `node --test --test-reporter=tap x.test.mjs | grep -qE \"^ok\"`를 각각 verify의 실행 함수로 돌림",
+        "두 경우 모두 failureOf가 silent가 아니고 서명이 파일과 테스트 이름을 담음"
+      ],
+      "verify": "node --test --test-name-pattern '^report-swallowed-output' scripts/test/verify-test-report.test.mjs"
+    },
+    {
+      "id": "report-leaves-commands-alone",
+      "description": "보고를 붙여도 명령이 하는 일은 그대로다: 사람이 읽는 출력(spec)이 남고, 테스트 안에서 띄운 중첩 `node --test --test-reporter=spec`은 제 출력으로 돌며 그 실패는 바깥 보고에 들어가지 않는다. 자기 reporter 하나를 출력 대상 없이 지정한 명령은 그 reporter의 출력이 그대로 나오고, 출력 대상까지 지정한 명령은 제 출력과 결과가 그대로이며, 스크립트 안쪽에 숨은 reporter와 부딪히면 붙이지 않고 다시 돌려 그 결과(통과면 pass, 불안정 아님)를 쓴다. 한 명령에서 `node --test`가 여러 번 돌면 보고에 모든 실패가 쌓이고, 붙였을 때와 붙이지 않았을 때 결과(통과·실패)와 테스트 수가 같다 (고치기 전: 보고 파일이 없음)",
+      "steps": [
+        "바깥 테스트 하나가 실패하고, 다른 테스트가 실패하는 파일에 중첩 `node --test --test-reporter=spec`을 띄워 그 출력에 중첩 실패 이름이 있는지 확인하는 파일을 verify의 실행 함수로 돌림: 출력에 spec의 ✖ 줄, 보고에는 바깥 실패만",
+        "`node --test --test-reporter=tap <실패 파일>`: 출력이 TAP이고 보고에 그 실패가 있음",
+        "`node --test --test-reporter=tap --test-reporter-destination=stdout <통과 파일>`: 출력이 TAP, 결과 pass",
+        "npm 스크립트 `node --test <통과 파일> && npm run inner`의 inner가 `node --test --test-reporter=tap <통과 파일>`을 돌려 붙인 reporter와 개수가 맞지 않음: 결과 pass(불안정 아님)",
+        "`node --test a.test.mjs; node --test b.test.mjs`(둘 다 실패): 보고에 두 파일의 실패가 모두 있음",
+        "같은 파일을 verify의 실행 함수와 보고 없이 그냥 돌린 결과의 종료 코드와 spec 끝의 `ℹ tests N`·`ℹ fail N`이 같음"
+      ],
+      "verify": "node --test --test-name-pattern '^report-leaves-commands-alone' scripts/test/verify-test-report.test.mjs"
+    }
+  ]
+}
