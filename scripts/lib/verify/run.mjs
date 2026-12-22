@@ -1,6 +1,8 @@
 // Runs shell commands, cuts the ones that hang, tells tool problems apart from real failures, and retries once.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 
 // Output that means the environment is missing something, not that the code is wrong.
@@ -91,28 +93,48 @@ export const signalAll = (leader, procs, signal) => {
 
 const describe = (p) => `${p.command} (pid ${p.pid}, running ${p.elapsed}, CPU ${p.cpu})`;
 
-// The commands running now (acceptance items may run side by side), for stopRunning.
-const current = new Set();
+// The commands running now (acceptance items may run side by side) and the temp folder of each, for stopRunning.
+const current = new Map();
 
 // Kills every running command (verify itself was told to stop). Its processes are in their own group, so a Ctrl-C does
 // not reach them. Returns the processes that were still running.
 export function stopRunning() {
-  return [...current].flatMap((leader) => {
+  const left = [...current.keys()].flatMap((leader) => {
     const procs = groupOf(leader) ?? [];
     signalAll(leader, procs, "SIGKILL");
     return procs.map((p) => describe({ ...p, command: shortCommand(p.args) }));
   });
+  for (const temp of current.values()) {
+    try {
+      rmSync(temp, REMOVE);
+    } catch (e) {
+      notRemoved(temp, e);
+    }
+  }
+  return left;
 }
 
-// Runs a command in its own process group. Past timeoutSec, or when no process of it used any CPU or printed for
-// IDLE_SEC, the whole group is killed and timedOut says after how long and which processes were still there
-// ({ afterSec, idle, processes }: the ones with no child of their own, where the command hung).
+// What a command leaves in its temp folder (test fixtures) goes with it. A folder that cannot be removed changes no
+// result, but is named: folders left here once filled the disk.
+const REMOVE = { recursive: true, force: true, maxRetries: 3 };
+const notRemoved = (temp, e) => console.error(`[verify] could not remove the temp folder ${temp}: ${e.code ?? e.message}`);
+
+// Runs a command in its own process group, with a temp folder of its own that is removed when it ends.
+// Past timeoutSec, or when no process of it used any CPU or printed for IDLE_SEC, the whole group is killed and
+// timedOut says after how long and which processes were still there ({ afterSec, idle, processes }: the ones with no child of their own, where the command hung).
 export function sh(cmd, cwd, timeoutSec = 600) {
   const limit = lowered(timeoutSec, "PMX_VERIFY_LIMIT_SEC");
   const idleLimit = lowered(IDLE_SEC, "PMX_VERIFY_IDLE_SEC");
   const pollSec = Math.min(POLL_SEC, idleLimit / 4);
+  let temp;
+  try {
+    temp = mkdtempSync(path.join(os.tmpdir(), "pmx-tmp-"));
+  } catch (e) {
+    // The machine's problem (a full disk, a wrong TMPDIR), not the code's: 127 is a tool error.
+    return Promise.resolve({ status: 127, output: `[verify] could not make a temp folder for the command: ${e.message}\n`, timedOut: null });
+  }
   return new Promise((resolve) => {
-    const child = spawn("sh", ["-c", cmd], { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CI: process.env.CI ?? "" } });
+    const child = spawn("sh", ["-c", cmd], { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CI: process.env.CI ?? "", TMPDIR: temp, TMP: temp, TEMP: temp } });
     const out = [];
     const err = [];
     const started = Date.now();
@@ -132,8 +154,11 @@ export function sh(cmd, cwd, timeoutSec = 600) {
       clearInterval(poll);
       child.stdout?.destroy();
       child.stderr?.destroy();
-      current.delete(child.pid);
-      resolve({ status: status ?? 1, output: `${Buffer.concat(out)}${Buffer.concat(err)}${note}`, timedOut });
+      const result = { status: status ?? 1, output: `${Buffer.concat(out)}${Buffer.concat(err)}${note}`, timedOut };
+      rm(temp, REMOVE).catch((e) => notRemoved(temp, e)).then(() => {
+        current.delete(child.pid);
+        resolve(result);
+      });
     };
     const kill = (procs) => {
       cut = true;
@@ -162,7 +187,7 @@ export function sh(cmd, cwd, timeoutSec = 600) {
       seen = now;
       if (idleSec >= idleLimit) timeOut(true, procs);
     }, pollSec * 1000);
-    if (child.pid) current.add(child.pid);
+    if (child.pid) current.set(child.pid, temp);
 
     for (const [stream, chunks] of [[child.stdout, out], [child.stderr, err]]) {
       stream.on("data", (d) => {

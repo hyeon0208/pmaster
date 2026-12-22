@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { tempDir } from "./temp-dir.mjs";
 
 const repoRoot = path.join(import.meta.dirname, "..", "..");
 const hasGitleaks = spawnSync("sh", ["-c", "command -v gitleaks"]).status === 0;
@@ -18,7 +18,7 @@ function sh(cwd, cmd, env = process.env) {
 }
 
 function tempRepo() {
-  const dir = mkdtempSync(path.join(tmpdir(), "check-secrets-"));
+  const dir = tempDir("check-secrets-");
   cpSync(path.join(repoRoot, "scripts"), path.join(dir, "scripts"), { recursive: true });
   cpSync(path.join(repoRoot, ".githooks"), path.join(dir, ".githooks"), { recursive: true });
   sh(dir, "git init -q && git config user.email t@t && git config user.name t && git config core.hooksPath .githooks && git add . && git commit -qm init --no-verify");

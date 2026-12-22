@@ -1,8 +1,8 @@
 // Temporary git repositories with fake projects for scripts/verify tests. No Gradle or npm install needed.
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { tempDir } from "./temp-dir.mjs";
 
 const repoRoot = path.join(import.meta.dirname, "..", "..");
 
@@ -18,7 +18,7 @@ export function write(dir, file, text) {
 // Stub tools on PATH (gitleaks passes, java exists) so results do not depend on this machine.
 // Real node, npm and git stay reachable; terraform is never on this PATH.
 export function fakeBin(stubs = {}) {
-  const bin = mkdtempSync(path.join(tmpdir(), "pmx-verify-bin-"));
+  const bin = tempDir("pmx-verify-bin-");
   for (const [name, body] of Object.entries({ gitleaks: "exit 0", java: "exit 0", ...stubs })) {
     writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`);
     chmodSync(path.join(bin, name), 0o755);
@@ -31,7 +31,7 @@ const ok = 'node -e "process.exit(0)"';
 
 // A repo on branch main with one commit, then switched to branch feat. Root package.json has passing scripts.
 export function tempProject(files = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-verify-"));
+  const dir = tempDir("pmx-verify-");
   cpSync(path.join(repoRoot, "scripts"), path.join(dir, "scripts"), { recursive: true, filter: (p) => !p.includes(`${path.sep}test${path.sep}`) });
   write(dir, ".gitignore", ".pmaster/\nnode_modules/\n");
   write(dir, "package.json", JSON.stringify({ private: true, scripts: { "test:scripts": ok, "check:config": ok, "check:docs": ok } }));
