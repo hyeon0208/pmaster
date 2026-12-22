@@ -1,6 +1,7 @@
 // Makes the comparison project for one guide and runs the request in it. Manual: it spends subscription usage.
 // node run.mjs make <now|short|docs> <guide commit> <folder>     a new project with those guides and the start code, committed
 // node run.mjs ask <folder> <id> [--model <name>]                 claude -p with the request; writes runs/<id>.diff and runs/<id>.json
+// node run.mjs reads <folder> <id>                                counts the guides read again, from what the tools really showed
 // node run.mjs blind <id> <out file>                              what the grader gets: backend/src only, guide names masked
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -98,4 +99,20 @@ if (cmd === "blind") {
   const [id, out] = a;
   const parts = readFileSync(path.join(here, "runs", id + ".diff"), "utf8").split(/^(?=diff --git )/m).filter((p) => /^diff --git a\/backend\/src\//.test(p));
   writeFileSync(out, parts.join("").replace(/docs\/standards\S*|standards?\/backend\S*|\bbe-feat\b|(concurrency|external-calls|access-and-errors)(\.ko)?\.md/g, "[masked]"));
+}
+
+// A guide counts as read when most of its long lines were in a tool result, whatever command showed it (Read, cat, find | xargs tail).
+if (cmd === "reads") {
+  const dir = realpathSync(a[0]), id = a[1], f = path.join(here, "runs", id + ".json");
+  const events = readFileSync(path.join(path.dirname(dir), id + ".jsonl"), "utf8").split("\n").flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+  const texts = events.flatMap((e) => (e.type === "user" && Array.isArray(e.message?.content) ? e.message.content : [])).filter((c) => c.type === "tool_result")
+    .flatMap((c) => (typeof c.content === "string" ? [c.content] : (c.content ?? []).map((x) => x.text ?? ""))).join("\n");
+  const guides = git(dir, "ls-tree", "-r", "--name-only", "-z", "HEAD").stdout.split("\0").filter((g) => /\.md$/.test(g));
+  const read = guides.map((g) => {
+    const text = git(dir, "show", "HEAD:" + g).stdout, long = text.split("\n").filter((l) => l.trim().length >= 40);
+    return { file: g, bytes: Buffer.byteLength(text), seen: long.length ? long.filter((l) => texts.includes(l.trim())).length / long.length : 0 };
+  }).filter((g) => g.seen > 0.5).map(({ file, bytes }) => ({ file, bytes }));
+  const out = JSON.parse(readFileSync(f, "utf8"));
+  writeFileSync(f, JSON.stringify({ ...out, read }, null, 2) + "\n");
+  console.log(id, read.reduce((s, r) => s + r.bytes, 0), read.map((r) => r.file).join(" "));
 }

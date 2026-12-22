@@ -1,0 +1,1371 @@
+diff --git a/TASKS.md b/TASKS.md
+index 9c9ba6e..1cebbda 100644
+--- a/TASKS.md
++++ b/TASKS.md
+@@ -13,4 +13,6 @@
+ 
+ ## In Progress
+ 
++- [ ] T-003 [backend] 좌석 예약과 결제 API -> files: backend/ -> verify: `cd backend && ./gradlew test --no-daemon` -> skill: be-feat -> commit: feat(be): 좌석 예약과 결제 API
++
+ ## Completed
+diff --git a/backend/openapi.json b/backend/openapi.json
+index ae5a777..9fc9d25 100644
+--- a/backend/openapi.json
++++ b/backend/openapi.json
+@@ -1,6 +1,31 @@
+ {
+   "components" : {
+     "schemas" : {
++      "CreateReservationRequest" : {
++        "properties" : {
++          "seatId" : {
++            "format" : "int64",
++            "type" : "integer"
++          }
++        },
++        "required" : [ "seatId" ],
++        "type" : "object"
++      },
++      "ErrorResponse" : {
++        "properties" : {
++          "code" : {
++            "type" : "string"
++          },
++          "message" : {
++            "type" : "string"
++          },
++          "traceId" : {
++            "type" : "string"
++          }
++        },
++        "required" : [ "code", "message", "traceId" ],
++        "type" : "object"
++      },
+       "HealthResponse" : {
+         "properties" : {
+           "status" : {
+@@ -9,6 +34,32 @@
+         },
+         "required" : [ "status" ],
+         "type" : "object"
++      },
++      "ReservationResponse" : {
++        "properties" : {
++          "amount" : {
++            "format" : "int64",
++            "type" : "integer"
++          },
++          "expiresAt" : {
++            "format" : "date-time",
++            "type" : "string"
++          },
++          "id" : {
++            "format" : "int64",
++            "type" : "integer"
++          },
++          "seatId" : {
++            "format" : "int64",
++            "type" : "integer"
++          },
++          "status" : {
++            "enum" : [ "HELD", "PAYING", "CONFIRMED", "EXPIRED" ],
++            "type" : "string"
++          }
++        },
++        "required" : [ "amount", "expiresAt", "id", "seatId", "status" ],
++        "type" : "object"
+       }
+     }
+   },
+@@ -36,6 +87,145 @@
+         "summary" : "상태 확인",
+         "tags" : [ "Health" ]
+       }
++    },
++    "/api/v1/reservations" : {
++      "post" : {
++        "description" : "좌석을 10분 동안 잡아 둔다. 이미 내가 잡은 좌석이면 그 예약을 그대로 돌려준다.",
++        "operationId" : "reserve",
++        "requestBody" : {
++          "content" : {
++            "application/json" : {
++              "schema" : {
++                "$ref" : "#/components/schemas/CreateReservationRequest"
++              }
++            }
++          },
++          "required" : true
++        },
++        "responses" : {
++          "201" : {
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/ReservationResponse"
++                }
++              }
++            },
++            "description" : "예약됨"
++          },
++          "400" : {
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/ErrorResponse"
++                }
++              }
++            },
++            "description" : "INVALID_REQUEST"
++          },
++          "404" : {
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/ErrorResponse"
++                }
++              }
++            },
++            "description" : "SEAT_NOT_FOUND"
++          },
++          "409" : {
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/ErrorResponse"
++                }
++              }
++            },
++            "description" : "SEAT_ALREADY_RESERVED"
++          }
++        },
++        "summary" : "좌석 예약",
++        "tags" : [ "Reservation" ]
++      }
++    },
++    "/api/v1/reservations/{id}/payment" : {
++      "post" : {
++        "description" : "좌석 가격을 결제하고 예매를 확정한다. 이미 확정된 예약은 다시 청구하지 않는다.",
++        "operationId" : "pay",
++        "parameters" : [ {
++          "in" : "path",
++          "name" : "id",
++          "required" : true,
++          "schema" : {
++            "format" : "int64",
++            "type" : "integer"
++          }
++        } ],
++        "responses" : {
++          "200" : {
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/ReservationResponse"
++                }
++              }
++            },
++            "description" : "예매 확정"
++          },
++          "400" : {
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/ErrorResponse"
++                }
++              }
++            },
++            "description" : "INVALID_REQUEST"
++          },
++          "402" : {
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/ErrorResponse"
++                }
++              }
++            },
++            "description" : "PAYMENT_DECLINED"
++          },
++          "404" : {
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/ErrorResponse"
++                }
++              }
++            },
++            "description" : "RESERVATION_NOT_FOUND"
++          },
++          "409" : {
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/ErrorResponse"
++                }
++              }
++            },
++            "description" : "RESERVATION_EXPIRED, PAYMENT_IN_PROGRESS"
++          },
++          "503" : {
++            "content" : {
++              "*/*" : {
++                "schema" : {
++                  "$ref" : "#/components/schemas/ErrorResponse"
++                }
++              }
++            },
++            "description" : "PAYMENT_RESULT_UNKNOWN"
++          }
++        },
++        "summary" : "예약 결제",
++        "tags" : [ "Reservation" ]
++      }
+     }
+   }
+ }
+diff --git a/backend/src/main/kotlin/com/example/shop/reservation/api/ReservationApi.kt b/backend/src/main/kotlin/com/example/shop/reservation/api/ReservationApi.kt
+new file mode 100644
+index 0000000..0e3b4d1
+--- /dev/null
++++ b/backend/src/main/kotlin/com/example/shop/reservation/api/ReservationApi.kt
+@@ -0,0 +1,33 @@
++package com.example.shop.reservation.api
++
++import com.example.shop.reservation.application.dto.CreateReservationRequest
++import com.example.shop.reservation.application.dto.ReservationResponse
++import com.example.shop.support.error.ErrorResponse
++import io.swagger.v3.oas.annotations.Operation
++import io.swagger.v3.oas.annotations.media.Content
++import io.swagger.v3.oas.annotations.media.Schema
++import io.swagger.v3.oas.annotations.responses.ApiResponse
++import io.swagger.v3.oas.annotations.tags.Tag
++
++@Tag(name = "Reservation")
++interface ReservationApi {
++    @Operation(summary = "좌석 예약", description = "좌석을 10분 동안 잡아 둔다. 이미 내가 잡은 좌석이면 그 예약을 그대로 돌려준다.")
++    @ApiResponse(responseCode = "201", description = "예약됨")
++    @ApiResponse(responseCode = "400", description = "INVALID_REQUEST", content = [Content(schema = Schema(implementation = ErrorResponse::class))])
++    @ApiResponse(responseCode = "404", description = "SEAT_NOT_FOUND", content = [Content(schema = Schema(implementation = ErrorResponse::class))])
++    @ApiResponse(responseCode = "409", description = "SEAT_ALREADY_RESERVED", content = [Content(schema = Schema(implementation = ErrorResponse::class))])
++    fun reserve(request: CreateReservationRequest): ReservationResponse
++
++    @Operation(summary = "예약 결제", description = "좌석 가격을 결제하고 예매를 확정한다. 이미 확정된 예약은 다시 청구하지 않는다.")
++    @ApiResponse(responseCode = "200", description = "예매 확정")
++    @ApiResponse(responseCode = "400", description = "INVALID_REQUEST", content = [Content(schema = Schema(implementation = ErrorResponse::class))])
++    @ApiResponse(responseCode = "402", description = "PAYMENT_DECLINED", content = [Content(schema = Schema(implementation = ErrorResponse::class))])
++    @ApiResponse(responseCode = "404", description = "RESERVATION_NOT_FOUND", content = [Content(schema = Schema(implementation = ErrorResponse::class))])
++    @ApiResponse(
++        responseCode = "409",
++        description = "RESERVATION_EXPIRED, PAYMENT_IN_PROGRESS",
++        content = [Content(schema = Schema(implementation = ErrorResponse::class))],
++    )
++    @ApiResponse(responseCode = "503", description = "PAYMENT_RESULT_UNKNOWN", content = [Content(schema = Schema(implementation = ErrorResponse::class))])
++    fun pay(id: Long): ReservationResponse
++}
+diff --git a/backend/src/main/kotlin/com/example/shop/reservation/api/ReservationController.kt b/backend/src/main/kotlin/com/example/shop/reservation/api/ReservationController.kt
+new file mode 100644
+index 0000000..f9527d7
+--- /dev/null
++++ b/backend/src/main/kotlin/com/example/shop/reservation/api/ReservationController.kt
+@@ -0,0 +1,32 @@
++package com.example.shop.reservation.api
++
++import com.example.shop.reservation.application.ReservationPaymentService
++import com.example.shop.reservation.application.ReservationWriteService
++import com.example.shop.reservation.application.dto.CreateReservationRequest
++import com.example.shop.reservation.application.dto.ReservationResponse
++import com.example.shop.support.user.CurrentUserProvider
++import jakarta.validation.Valid
++import org.springframework.http.HttpStatus
++import org.springframework.web.bind.annotation.PathVariable
++import org.springframework.web.bind.annotation.PostMapping
++import org.springframework.web.bind.annotation.RequestBody
++import org.springframework.web.bind.annotation.RequestMapping
++import org.springframework.web.bind.annotation.ResponseStatus
++import org.springframework.web.bind.annotation.RestController
++
++@RestController
++@RequestMapping("/api/v1/reservations")
++class ReservationController(
++    private val reservationWriteService: ReservationWriteService,
++    private val reservationPaymentService: ReservationPaymentService,
++    private val currentUserProvider: CurrentUserProvider,
++) : ReservationApi {
++    @PostMapping
++    @ResponseStatus(HttpStatus.CREATED)
++    override fun reserve(@Valid @RequestBody request: CreateReservationRequest): ReservationResponse =
++        reservationWriteService.reserve(currentUserProvider.getUserId(), request)
++
++    @PostMapping("/{id}/payment")
++    override fun pay(@PathVariable id: Long): ReservationResponse =
++        reservationPaymentService.pay(currentUserProvider.getUserId(), id)
++}
+diff --git a/backend/src/main/kotlin/com/example/shop/reservation/application/ReservationPaymentScheduler.kt b/backend/src/main/kotlin/com/example/shop/reservation/application/ReservationPaymentScheduler.kt
+new file mode 100644
+index 0000000..bcf4602
+--- /dev/null
++++ b/backend/src/main/kotlin/com/example/shop/reservation/application/ReservationPaymentScheduler.kt
+@@ -0,0 +1,14 @@
++package com.example.shop.reservation.application
++
++import org.springframework.scheduling.annotation.Scheduled
++import org.springframework.stereotype.Component
++
++@Component
++class ReservationPaymentScheduler(
++    private val reservationPaymentService: ReservationPaymentService,
++) {
++    @Scheduled(fixedDelay = 60_000)
++    fun settleUnfinished() {
++        reservationPaymentService.settleUnfinished()
++    }
++}
+diff --git a/backend/src/main/kotlin/com/example/shop/reservation/application/ReservationPaymentService.kt b/backend/src/main/kotlin/com/example/shop/reservation/application/ReservationPaymentService.kt
+new file mode 100644
+index 0000000..c05dcf2
+--- /dev/null
++++ b/backend/src/main/kotlin/com/example/shop/reservation/application/ReservationPaymentService.kt
+@@ -0,0 +1,91 @@
++package com.example.shop.reservation.application
++
++import com.example.shop.payment.application.PaymentConnectionException
++import com.example.shop.payment.application.PaymentDeclinedException
++import com.example.shop.payment.application.PaymentGateway
++import com.example.shop.reservation.application.dto.ReservationResponse
++import com.example.shop.reservation.domain.ReservationEntity
++import com.example.shop.reservation.domain.ReservationStatus
++import com.example.shop.reservation.infrastructure.JpaReservationRepository
++import com.example.shop.support.error.BusinessException
++import com.example.shop.support.error.ErrorCode
++import java.time.Clock
++import java.time.LocalDateTime
++import org.slf4j.LoggerFactory
++import org.springframework.stereotype.Service
++
++/** Not transactional: payment calls take seconds, so each database step commits on its own around them. */
++@Service
++class ReservationPaymentService(
++    private val reservationRepository: JpaReservationRepository,
++    private val reservationWriteService: ReservationWriteService,
++    private val paymentGateway: PaymentGateway,
++    private val clock: Clock,
++) {
++    private val logger = LoggerFactory.getLogger(javaClass)
++
++    fun pay(userId: Long, id: Long): ReservationResponse {
++        val found = reservationRepository.findByIdAndUserId(id, userId)
++            ?: throw BusinessException(ErrorCode.RESERVATION_NOT_FOUND)
++        if (found.isPaymentOverdue(LocalDateTime.now(clock))) settleOverdue(found)
++
++        val reservation = reservationWriteService.startPayment(userId, id)
++        if (reservation.status == ReservationStatus.CONFIRMED) return ReservationResponse.from(reservation)
++
++        val paid = confirm(id, charge(reservation))
++        if (paid.status != ReservationStatus.CONFIRMED) throw BusinessException(ErrorCode.RESERVATION_EXPIRED)
++        return ReservationResponse.from(paid)
++    }
++
++    /** Finishes payments whose result was never saved, and refunds that failed. */
++    fun settleUnfinished() {
++        val overdueSince = LocalDateTime.now(clock).minus(ReservationEntity.PAYMENT_WAIT)
++        reservationRepository.findAllByStatusAndPaymentStartedAtLessThanEqual(ReservationStatus.PAYING, overdueSince)
++            .forEach { reservation ->
++                runCatching { settleOverdue(reservation) }
++                    .onFailure { logger.error("Could not settle the payment. reservationId={}", reservation.id, it) }
++            }
++        reservationRepository.findAllByRefundRequiredTrue().forEach(::refund)
++    }
++
++    private fun charge(reservation: ReservationEntity): String =
++        try {
++            paymentGateway.approve(reservation.orderId, reservation.userId, reservation.amount).paymentKey
++        } catch (_: PaymentDeclinedException) {
++            reservationWriteService.returnToHeld(reservation.id)
++            throw BusinessException(ErrorCode.PAYMENT_DECLINED)
++        } catch (_: PaymentConnectionException) {
++            // An empty answer does not prove there is no charge yet, so the reservation stays PAYING until it is overdue.
++            findPaymentKeys(reservation).firstOrNull()
++                ?: throw BusinessException(ErrorCode.PAYMENT_RESULT_UNKNOWN)
++        }
++
++    private fun settleOverdue(reservation: ReservationEntity) {
++        val paymentKeys = findPaymentKeys(reservation)
++        if (paymentKeys.isEmpty()) {
++            reservationWriteService.returnOverdueToHeld(reservation.id)
++        } else {
++            paymentKeys.forEach { confirm(reservation.id, it) }
++        }
++    }
++
++    private fun findPaymentKeys(reservation: ReservationEntity): List<String> =
++        try {
++            paymentGateway.findByOrderId(reservation.orderId).map { it.paymentKey }
++        } catch (_: PaymentConnectionException) {
++            throw BusinessException(ErrorCode.PAYMENT_RESULT_UNKNOWN)
++        }
++
++    private fun confirm(id: Long, paymentKey: String): ReservationEntity =
++        reservationWriteService.confirm(id, paymentKey).also { if (it.refundRequired) refund(it) }
++
++    /** A failed refund keeps its mark, so [settleUnfinished] tries it again. */
++    private fun refund(reservation: ReservationEntity) {
++        runCatching {
++            paymentGateway.findByOrderId(reservation.orderId)
++                .filter { it.paymentKey != reservation.paymentKey }
++                .forEach { paymentGateway.cancel(it.paymentKey, "The charge did not confirm a reservation.") }
++            reservationWriteService.completeRefund(reservation.id)
++        }.onFailure { logger.error("Could not refund the payment. reservationId={}", reservation.id, it) }
++    }
++}
+diff --git a/backend/src/main/kotlin/com/example/shop/reservation/application/ReservationWriteService.kt b/backend/src/main/kotlin/com/example/shop/reservation/application/ReservationWriteService.kt
+new file mode 100644
+index 0000000..b28ccc1
+--- /dev/null
++++ b/backend/src/main/kotlin/com/example/shop/reservation/application/ReservationWriteService.kt
+@@ -0,0 +1,83 @@
++package com.example.shop.reservation.application
++
++import com.example.shop.reservation.application.dto.CreateReservationRequest
++import com.example.shop.reservation.application.dto.ReservationResponse
++import com.example.shop.reservation.domain.ReservationEntity
++import com.example.shop.reservation.domain.ReservationStatus
++import com.example.shop.reservation.infrastructure.JpaReservationRepository
++import com.example.shop.show.infrastructure.JpaSeatRepository
++import com.example.shop.support.error.BusinessException
++import com.example.shop.support.error.ErrorCode
++import java.time.Clock
++import java.time.LocalDateTime
++import org.springframework.stereotype.Service
++import org.springframework.transaction.annotation.Transactional
++
++@Service
++@Transactional
++class ReservationWriteService(
++    private val reservationRepository: JpaReservationRepository,
++    private val seatRepository: JpaSeatRepository,
++    private val clock: Clock,
++) {
++    fun reserve(userId: Long, request: CreateReservationRequest): ReservationResponse {
++        val seat = seatRepository.findWithLockById(request.seatId)
++            ?: throw BusinessException(ErrorCode.SEAT_NOT_FOUND)
++        val active = reservationRepository.findWithLockBySeatIdAndStatusNot(seat.id, ReservationStatus.EXPIRED)
++        val now = LocalDateTime.now(clock)
++
++        if (active != null) {
++            if (active.isHeldBy(userId, now)) return ReservationResponse.from(active)
++            if (!active.isExpired(now)) throw BusinessException(ErrorCode.SEAT_ALREADY_RESERVED)
++
++            active.expire()
++            // Hibernate runs an identity insert before pending updates, which would break the one-active-reservation index.
++            reservationRepository.flush()
++        }
++
++        return ReservationResponse.from(
++            reservationRepository.save(
++                ReservationEntity(
++                    seatId = seat.id,
++                    userId = userId,
++                    amount = seat.price,
++                    expiresAt = now.plus(ReservationEntity.HOLD_TIME),
++                ),
++            ),
++        )
++    }
++
++    /** Returns the reservation as PAYING when the caller must charge it, or as CONFIRMED when it is already paid. */
++    fun startPayment(userId: Long, id: Long): ReservationEntity {
++        val reservation = getLocked(id)
++        val now = LocalDateTime.now(clock)
++
++        if (reservation.userId != userId) throw BusinessException(ErrorCode.RESERVATION_NOT_FOUND)
++        if (reservation.status == ReservationStatus.CONFIRMED) return reservation
++        if (reservation.status == ReservationStatus.PAYING) throw BusinessException(ErrorCode.PAYMENT_IN_PROGRESS)
++        if (reservation.isExpired(now)) throw BusinessException(ErrorCode.RESERVATION_EXPIRED)
++
++        reservation.startPayment(now)
++        return reservation
++    }
++
++    fun confirm(id: Long, paymentKey: String): ReservationEntity =
++        getLocked(id).also { it.confirm(paymentKey) }
++
++    fun returnToHeld(id: Long) {
++        getLocked(id).returnToHeld()
++    }
++
++    /** Checks again under the lock: a new payment may have started since the caller looked. */
++    fun returnOverdueToHeld(id: Long) {
++        val reservation = getLocked(id)
++        if (reservation.isPaymentOverdue(LocalDateTime.now(clock))) reservation.returnToHeld()
++    }
++
++    fun completeRefund(id: Long) {
++        getLocked(id).completeRefund()
++    }
++
++    private fun getLocked(id: Long): ReservationEntity =
++        reservationRepository.findWithLockById(id) ?: throw BusinessException(ErrorCode.RESERVATION_NOT_FOUND)
++}
+diff --git a/backend/src/main/kotlin/com/example/shop/reservation/application/dto/CreateReservationRequest.kt b/backend/src/main/kotlin/com/example/shop/reservation/application/dto/CreateReservationRequest.kt
+new file mode 100644
+index 0000000..bef6db4
+--- /dev/null
++++ b/backend/src/main/kotlin/com/example/shop/reservation/application/dto/CreateReservationRequest.kt
+@@ -0,0 +1,8 @@
++package com.example.shop.reservation.application.dto
++
++import jakarta.validation.constraints.Positive
++
++data class CreateReservationRequest(
++    @field:Positive
++    val seatId: Long,
++)
+diff --git a/backend/src/main/kotlin/com/example/shop/reservation/application/dto/ReservationResponse.kt b/backend/src/main/kotlin/com/example/shop/reservation/application/dto/ReservationResponse.kt
+new file mode 100644
+index 0000000..bd13e05
+--- /dev/null
++++ b/backend/src/main/kotlin/com/example/shop/reservation/application/dto/ReservationResponse.kt
+@@ -0,0 +1,24 @@
++package com.example.shop.reservation.application.dto
++
++import com.example.shop.reservation.domain.ReservationEntity
++import com.example.shop.reservation.domain.ReservationStatus
++import java.time.LocalDateTime
++
++data class ReservationResponse(
++    val id: Long,
++    val seatId: Long,
++    val amount: Long,
++    val status: ReservationStatus,
++    val expiresAt: LocalDateTime,
++) {
++    companion object {
++        fun from(reservation: ReservationEntity): ReservationResponse =
++            ReservationResponse(
++                id = reservation.id,
++                seatId = reservation.seatId,
++                amount = reservation.amount,
++                status = reservation.status,
++                expiresAt = reservation.expiresAt,
++            )
++    }
++}
+diff --git a/backend/src/main/kotlin/com/example/shop/reservation/domain/ReservationEntity.kt b/backend/src/main/kotlin/com/example/shop/reservation/domain/ReservationEntity.kt
+new file mode 100644
+index 0000000..f290c10
+--- /dev/null
++++ b/backend/src/main/kotlin/com/example/shop/reservation/domain/ReservationEntity.kt
+@@ -0,0 +1,103 @@
++package com.example.shop.reservation.domain
++
++import com.example.shop.support.domain.BaseEntity
++import jakarta.persistence.Column
++import jakarta.persistence.Entity
++import jakarta.persistence.EnumType
++import jakarta.persistence.Enumerated
++import jakarta.persistence.GeneratedValue
++import jakarta.persistence.GenerationType
++import jakarta.persistence.Id
++import jakarta.persistence.Table
++import java.time.Duration
++import java.time.LocalDateTime
++import java.util.UUID
++
++@Entity
++@Table(name = "reservations")
++class ReservationEntity(
++    @Column(name = "seat_id", nullable = false)
++    val seatId: Long,
++
++    @Column(name = "user_id", nullable = false)
++    val userId: Long,
++
++    @Column(name = "amount", nullable = false)
++    val amount: Long,
++
++    @Column(name = "expires_at", nullable = false, columnDefinition = "TIMESTAMP")
++    val expiresAt: LocalDateTime,
++
++    @Column(name = "order_id", nullable = false, unique = true, length = 36)
++    val orderId: String = UUID.randomUUID().toString(),
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    val id: Long = 0,
++) : BaseEntity() {
++    @Enumerated(EnumType.STRING)
++    @Column(name = "status", nullable = false, length = 20)
++    var status: ReservationStatus = ReservationStatus.HELD
++        protected set
++
++    @Column(name = "payment_started_at", columnDefinition = "TIMESTAMP")
++    var paymentStartedAt: LocalDateTime? = null
++        protected set
++
++    @Column(name = "payment_key")
++    var paymentKey: String? = null
++        protected set
++
++    /** The order has a charge that did not confirm this reservation and still has to be refunded. */
++    @Column(name = "refund_required", nullable = false)
++    var refundRequired: Boolean = false
++        protected set
++
++    fun isHeldBy(userId: Long, now: LocalDateTime): Boolean =
++        this.userId == userId && status == ReservationStatus.HELD && now.isBefore(expiresAt)
++
++    fun isExpired(now: LocalDateTime): Boolean =
++        status == ReservationStatus.EXPIRED || (status == ReservationStatus.HELD && !now.isBefore(expiresAt))
++
++    fun isPaymentOverdue(now: LocalDateTime): Boolean =
++        status == ReservationStatus.PAYING && paymentStartedAt?.isAfter(now.minus(PAYMENT_WAIT)) == false
++
++    fun expire() {
++        status = ReservationStatus.EXPIRED
++    }
++
++    fun startPayment(now: LocalDateTime) {
++        status = ReservationStatus.PAYING
++        paymentStartedAt = now
++    }
++
++    fun returnToHeld() {
++        if (status == ReservationStatus.PAYING) {
++            status = ReservationStatus.HELD
++            paymentStartedAt = null
++        }
++    }
++
++    /** A charge can arrive after the seat went to someone else or after another charge confirmed; that one is refunded. */
++    fun confirm(paymentKey: String) {
++        when (status) {
++            ReservationStatus.EXPIRED -> refundRequired = true
++            ReservationStatus.CONFIRMED -> if (this.paymentKey != paymentKey) refundRequired = true
++            ReservationStatus.HELD, ReservationStatus.PAYING -> {
++                status = ReservationStatus.CONFIRMED
++                this.paymentKey = paymentKey
++            }
++        }
++    }
++
++    fun completeRefund() {
++        refundRequired = false
++    }
++
++    companion object {
++        val HOLD_TIME: Duration = Duration.ofMinutes(10)
++
++        /** Well above the one to three seconds a payment takes, so a charge still under way is not taken for a missing one. */
++        val PAYMENT_WAIT: Duration = Duration.ofMinutes(1)
++    }
++}
+diff --git a/backend/src/main/kotlin/com/example/shop/reservation/domain/ReservationStatus.kt b/backend/src/main/kotlin/com/example/shop/reservation/domain/ReservationStatus.kt
+new file mode 100644
+index 0000000..0bdde4b
+--- /dev/null
++++ b/backend/src/main/kotlin/com/example/shop/reservation/domain/ReservationStatus.kt
+@@ -0,0 +1,9 @@
++package com.example.shop.reservation.domain
++
++/** Every status except [EXPIRED] occupies the seat. A [HELD] reservation past its time becomes [EXPIRED] when the seat is reserved again. */
++enum class ReservationStatus {
++    HELD,
++    PAYING,
++    CONFIRMED,
++    EXPIRED,
++}
+diff --git a/backend/src/main/kotlin/com/example/shop/reservation/infrastructure/JpaReservationRepository.kt b/backend/src/main/kotlin/com/example/shop/reservation/infrastructure/JpaReservationRepository.kt
+new file mode 100644
+index 0000000..1317226
+--- /dev/null
++++ b/backend/src/main/kotlin/com/example/shop/reservation/infrastructure/JpaReservationRepository.kt
+@@ -0,0 +1,22 @@
++package com.example.shop.reservation.infrastructure
++
++import com.example.shop.reservation.domain.ReservationEntity
++import com.example.shop.reservation.domain.ReservationStatus
++import jakarta.persistence.LockModeType
++import java.time.LocalDateTime
++import org.springframework.data.jpa.repository.JpaRepository
++import org.springframework.data.jpa.repository.Lock
++
++interface JpaReservationRepository : JpaRepository<ReservationEntity, Long> {
++    @Lock(LockModeType.PESSIMISTIC_WRITE)
++    fun findWithLockById(id: Long): ReservationEntity?
++
++    @Lock(LockModeType.PESSIMISTIC_WRITE)
++    fun findWithLockBySeatIdAndStatusNot(seatId: Long, status: ReservationStatus): ReservationEntity?
++
++    fun findByIdAndUserId(id: Long, userId: Long): ReservationEntity?
++
++    fun findAllByStatusAndPaymentStartedAtLessThanEqual(status: ReservationStatus, startedAt: LocalDateTime): List<ReservationEntity>
++
++    fun findAllByRefundRequiredTrue(): List<ReservationEntity>
++}
+diff --git a/backend/src/main/kotlin/com/example/shop/show/infrastructure/JpaSeatRepository.kt b/backend/src/main/kotlin/com/example/shop/show/infrastructure/JpaSeatRepository.kt
+index 9cc1afc..4cf5a24 100644
+--- a/backend/src/main/kotlin/com/example/shop/show/infrastructure/JpaSeatRepository.kt
++++ b/backend/src/main/kotlin/com/example/shop/show/infrastructure/JpaSeatRepository.kt
+@@ -1,6 +1,11 @@
+ package com.example.shop.show.infrastructure
+ 
+ import com.example.shop.show.domain.SeatEntity
++import jakarta.persistence.LockModeType
+ import org.springframework.data.jpa.repository.JpaRepository
++import org.springframework.data.jpa.repository.Lock
+ 
+-interface JpaSeatRepository : JpaRepository<SeatEntity, Long>
++interface JpaSeatRepository : JpaRepository<SeatEntity, Long> {
++    @Lock(LockModeType.PESSIMISTIC_WRITE)
++    fun findWithLockById(id: Long): SeatEntity?
++}
+diff --git a/backend/src/main/kotlin/com/example/shop/support/config/SchedulingConfiguration.kt b/backend/src/main/kotlin/com/example/shop/support/config/SchedulingConfiguration.kt
+new file mode 100644
+index 0000000..1070941
+--- /dev/null
++++ b/backend/src/main/kotlin/com/example/shop/support/config/SchedulingConfiguration.kt
+@@ -0,0 +1,11 @@
++package com.example.shop.support.config
++
++import org.springframework.context.annotation.Configuration
++import org.springframework.context.annotation.Profile
++import org.springframework.scheduling.annotation.EnableScheduling
++
++/** Off in tests: test contexts share one database, so a background job would change another test's rows. */
++@Configuration
++@Profile("!test")
++@EnableScheduling
++class SchedulingConfiguration
+diff --git a/backend/src/main/kotlin/com/example/shop/support/error/ErrorCode.kt b/backend/src/main/kotlin/com/example/shop/support/error/ErrorCode.kt
+index 20f0d88..d940ce4 100644
+--- a/backend/src/main/kotlin/com/example/shop/support/error/ErrorCode.kt
++++ b/backend/src/main/kotlin/com/example/shop/support/error/ErrorCode.kt
+@@ -5,4 +5,12 @@ import org.springframework.http.HttpStatus
+ enum class ErrorCode(
+     val status: HttpStatus,
+     val message: String,
+-)
++) {
++    SEAT_NOT_FOUND(HttpStatus.NOT_FOUND, "Seat not found."),
++    SEAT_ALREADY_RESERVED(HttpStatus.CONFLICT, "The seat is already reserved."),
++    RESERVATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Reservation not found."),
++    RESERVATION_EXPIRED(HttpStatus.CONFLICT, "The reservation has expired. Any charge is refunded."),
++    PAYMENT_IN_PROGRESS(HttpStatus.CONFLICT, "The payment is already in progress."),
++    PAYMENT_DECLINED(HttpStatus.PAYMENT_REQUIRED, "The payment was declined."),
++    PAYMENT_RESULT_UNKNOWN(HttpStatus.SERVICE_UNAVAILABLE, "The payment result is not known yet. Try again in a minute."),
++}
+diff --git a/backend/src/main/kotlin/com/example/shop/support/error/GlobalExceptionHandler.kt b/backend/src/main/kotlin/com/example/shop/support/error/GlobalExceptionHandler.kt
+index 2895845..8020a9e 100644
+--- a/backend/src/main/kotlin/com/example/shop/support/error/GlobalExceptionHandler.kt
++++ b/backend/src/main/kotlin/com/example/shop/support/error/GlobalExceptionHandler.kt
+@@ -5,8 +5,11 @@ import org.slf4j.LoggerFactory
+ import org.slf4j.MDC
+ import org.springframework.http.HttpStatus
+ import org.springframework.http.ResponseEntity
++import org.springframework.http.converter.HttpMessageNotReadableException
++import org.springframework.web.bind.MethodArgumentNotValidException
+ import org.springframework.web.bind.annotation.ExceptionHandler
+ import org.springframework.web.bind.annotation.RestControllerAdvice
++import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
+ 
+ @RestControllerAdvice
+ class GlobalExceptionHandler {
+@@ -20,6 +23,14 @@ class GlobalExceptionHandler {
+     fun handleInvalidRequest(exception: IllegalArgumentException): ResponseEntity<ErrorResponse> =
+         response(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", exception.message ?: "The request is invalid.")
+ 
++    @ExceptionHandler(
++        HttpMessageNotReadableException::class,
++        MethodArgumentNotValidException::class,
++        MethodArgumentTypeMismatchException::class,
++    )
++    fun handleMalformedRequest(): ResponseEntity<ErrorResponse> =
++        response(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", "The request is invalid.")
++
+     @ExceptionHandler(Exception::class)
+     fun handleUnexpected(exception: Exception): ResponseEntity<ErrorResponse> {
+         logger.error("An unexpected system error occurred.", exception)
+diff --git a/backend/src/main/resources/db/migration/V2__create_reservations.sql b/backend/src/main/resources/db/migration/V2__create_reservations.sql
+new file mode 100644
+index 0000000..4d75fae
+--- /dev/null
++++ b/backend/src/main/resources/db/migration/V2__create_reservations.sql
+@@ -0,0 +1,18 @@
++CREATE TABLE reservations (
++    id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
++    seat_id BIGINT NOT NULL REFERENCES seats (id),
++    user_id BIGINT NOT NULL,
++    amount BIGINT NOT NULL,
++    order_id VARCHAR(36) NOT NULL UNIQUE,
++    status VARCHAR(20) NOT NULL,
++    expires_at TIMESTAMP NOT NULL,
++    payment_started_at TIMESTAMP,
++    payment_key VARCHAR(255),
++    refund_required BOOLEAN NOT NULL,
++    created_at TIMESTAMP NOT NULL,
++    updated_at TIMESTAMP NOT NULL
++);
++
++CREATE UNIQUE INDEX uk_reservations_active_seat ON reservations (seat_id) WHERE status <> 'EXPIRED';
++CREATE INDEX idx_reservations_paying ON reservations (payment_started_at) WHERE status = 'PAYING';
++CREATE INDEX idx_reservations_refund_required ON reservations (id) WHERE refund_required;
+diff --git a/backend/src/test/kotlin/com/example/shop/reservation/StubPaymentGateway.kt b/backend/src/test/kotlin/com/example/shop/reservation/StubPaymentGateway.kt
+new file mode 100644
+index 0000000..5de8cb8
+--- /dev/null
++++ b/backend/src/test/kotlin/com/example/shop/reservation/StubPaymentGateway.kt
+@@ -0,0 +1,53 @@
++package com.example.shop.reservation
++
++import com.example.shop.payment.application.PaymentApproval
++import com.example.shop.payment.application.PaymentGateway
++import java.util.UUID
++import java.util.concurrent.CopyOnWriteArrayList
++import org.springframework.transaction.support.TransactionSynchronizationManager
++
++/** A payment company whose failures a test can choose. [approvals] holds the charges that are not refunded. */
++class StubPaymentGateway : PaymentGateway {
++    val approvals = CopyOnWriteArrayList<PaymentApproval>()
++    val calledInTransaction = CopyOnWriteArrayList<Boolean>()
++    var beforeApprove: () -> Unit = {}
++    var afterApprove: () -> Unit = {}
++    var onFind: () -> Unit = {}
++    var onCancel: () -> Unit = {}
++
++    fun reset() {
++        approvals.clear()
++        calledInTransaction.clear()
++        beforeApprove = {}
++        afterApprove = {}
++        onFind = {}
++        onCancel = {}
++    }
++
++    override fun approve(orderId: String, userId: Long, amount: Long): PaymentApproval {
++        recordTransaction()
++        beforeApprove()
++        val approval = charge(orderId, amount)
++        afterApprove()
++        return approval
++    }
++
++    override fun cancel(paymentKey: String, reason: String) {
++        recordTransaction()
++        onCancel()
++        approvals.removeIf { it.paymentKey == paymentKey }
++    }
++
++    override fun findByOrderId(orderId: String): List<PaymentApproval> {
++        recordTransaction()
++        onFind()
++        return approvals.filter { it.orderId == orderId }
++    }
++
++    fun charge(orderId: String, amount: Long): PaymentApproval =
++        PaymentApproval(UUID.randomUUID().toString(), orderId, amount).also { approvals.add(it) }
++
++    private fun recordTransaction() {
++        calledInTransaction.add(TransactionSynchronizationManager.isActualTransactionActive())
++    }
++}
+diff --git a/backend/src/test/kotlin/com/example/shop/reservation/api/ReservationControllerTest.kt b/backend/src/test/kotlin/com/example/shop/reservation/api/ReservationControllerTest.kt
+new file mode 100644
+index 0000000..04ca9a4
+--- /dev/null
++++ b/backend/src/test/kotlin/com/example/shop/reservation/api/ReservationControllerTest.kt
+@@ -0,0 +1,94 @@
++package com.example.shop.reservation.api
++
++import com.example.shop.reservation.infrastructure.JpaReservationRepository
++import com.example.shop.show.domain.SeatEntity
++import com.example.shop.show.domain.ShowEntity
++import com.example.shop.show.infrastructure.JpaSeatRepository
++import com.example.shop.show.infrastructure.JpaShowRepository
++import com.example.shop.support.test.BaseControllerTest
++import com.example.shop.support.user.CurrentUserProvider
++import java.time.LocalDateTime
++import org.springframework.beans.factory.annotation.Autowired
++import org.springframework.http.MediaType
++import org.springframework.test.web.servlet.ResultActionsDsl
++import org.springframework.test.web.servlet.post
++
++class ReservationControllerTest : BaseControllerTest() {
++    @Autowired
++    private lateinit var showRepository: JpaShowRepository
++
++    @Autowired
++    private lateinit var seatRepository: JpaSeatRepository
++
++    @Autowired
++    private lateinit var reservationRepository: JpaReservationRepository
++
++    init {
++        given("빈 좌석이 있을 때") {
++            `when`("예약하고 결제하면") {
++                then("예매가 확정되고 다른 사람은 그 좌석을 예약하지 못한다") {
++                    val seatId = createSeat()
++
++                    reserve(1, """{"seatId": $seatId}""").andExpect {
++                        status { isCreated() }
++                        jsonPath("$.status") { value("HELD") }
++                        jsonPath("$.amount") { value(50_000) }
++                    }
++                    val id = reservationRepository.findAll().single { it.seatId == seatId }.id
++
++                    pay(2, id).andExpect {
++                        status { isNotFound() }
++                        jsonPath("$.code") { value("RESERVATION_NOT_FOUND") }
++                    }
++                    pay(1, id).andExpect {
++                        status { isOk() }
++                        jsonPath("$.status") { value("CONFIRMED") }
++                    }
++                    reserve(2, """{"seatId": $seatId}""").andExpect {
++                        status { isConflict() }
++                        jsonPath("$.code") { value("SEAT_ALREADY_RESERVED") }
++                    }
++                }
++            }
++        }
++
++        given("잘못된 요청이 있을 때") {
++            `when`("좌석 ID가 없거나 형식이 틀리면") {
++                then("400을 반환한다") {
++                    listOf("{}", """{"seatId": 0}""", """{"seatId": "x"}""", "").forEach { body ->
++                        reserve(1, body).andExpect {
++                            status { isBadRequest() }
++                            jsonPath("$.code") { value("INVALID_REQUEST") }
++                        }
++                    }
++                    pay(1, "x").andExpect { status { isBadRequest() } }
++                }
++            }
++            `when`("로그인하지 않았으면") {
++                then("400을 반환한다") {
++                    mockMvc.post("/api/v1/reservations") {
++                        contentType = MediaType.APPLICATION_JSON
++                        content = """{"seatId": 1}"""
++                    }.andExpect { status { isBadRequest() } }
++                }
++            }
++        }
++    }
++
++    private fun createSeat(): Long {
++        val show = showRepository.save(ShowEntity(title = "공연", startsAt = LocalDateTime.of(2100, 1, 1, 19, 0)))
++        return seatRepository.save(SeatEntity(showId = show.id, seatNumber = "A1", price = 50_000)).id
++    }
++
++    private fun reserve(userId: Long, body: String): ResultActionsDsl =
++        mockMvc.post("/api/v1/reservations") {
++            header(CurrentUserProvider.USER_ID_HEADER, userId)
++            contentType = MediaType.APPLICATION_JSON
++            content = body
++        }
++
++    private fun pay(userId: Long, id: Any): ResultActionsDsl =
++        mockMvc.post("/api/v1/reservations/$id/payment") {
++            header(CurrentUserProvider.USER_ID_HEADER, userId)
++        }
++}
+diff --git a/backend/src/test/kotlin/com/example/shop/reservation/application/ReservationServiceTest.kt b/backend/src/test/kotlin/com/example/shop/reservation/application/ReservationServiceTest.kt
+new file mode 100644
+index 0000000..96dbeef
+--- /dev/null
++++ b/backend/src/test/kotlin/com/example/shop/reservation/application/ReservationServiceTest.kt
+@@ -0,0 +1,394 @@
++package com.example.shop.reservation.application
++
++import com.example.shop.payment.application.PaymentConnectionException
++import com.example.shop.payment.application.PaymentDeclinedException
++import com.example.shop.reservation.StubPaymentGateway
++import com.example.shop.reservation.application.dto.CreateReservationRequest
++import com.example.shop.reservation.domain.ReservationEntity
++import com.example.shop.reservation.domain.ReservationStatus
++import com.example.shop.reservation.infrastructure.JpaReservationRepository
++import com.example.shop.show.domain.SeatEntity
++import com.example.shop.show.domain.ShowEntity
++import com.example.shop.show.infrastructure.JpaSeatRepository
++import com.example.shop.show.infrastructure.JpaShowRepository
++import com.example.shop.support.error.BusinessException
++import com.example.shop.support.error.ErrorCode
++import com.example.shop.support.test.BaseServiceTest
++import io.kotest.assertions.throwables.shouldThrow
++import io.kotest.core.test.TestCase
++import io.kotest.matchers.collections.shouldBeEmpty
++import io.kotest.matchers.collections.shouldHaveSize
++import io.kotest.matchers.collections.shouldNotContain
++import io.kotest.matchers.shouldBe
++import java.time.Clock
++import java.time.LocalDateTime
++import java.util.concurrent.Callable
++import java.util.concurrent.CountDownLatch
++import java.util.concurrent.Executors
++import org.springframework.beans.factory.annotation.Autowired
++import org.springframework.boot.test.context.TestConfiguration
++import org.springframework.context.annotation.Bean
++import org.springframework.context.annotation.Import
++import org.springframework.context.annotation.Primary
++import org.springframework.jdbc.core.JdbcTemplate
++
++@Import(ReservationServiceTest.GatewayConfiguration::class)
++class ReservationServiceTest : BaseServiceTest() {
++    @Autowired
++    private lateinit var writeService: ReservationWriteService
++
++    @Autowired
++    private lateinit var paymentService: ReservationPaymentService
++
++    @Autowired
++    private lateinit var reservationRepository: JpaReservationRepository
++
++    @Autowired
++    private lateinit var seatRepository: JpaSeatRepository
++
++    @Autowired
++    private lateinit var showRepository: JpaShowRepository
++
++    @Autowired
++    private lateinit var gateway: StubPaymentGateway
++
++    @Autowired
++    private lateinit var jdbcTemplate: JdbcTemplate
++
++    @Autowired
++    private lateinit var clock: Clock
++
++    private val now: LocalDateTime get() = LocalDateTime.now(clock)
++
++    // Runs before every node, so each `then` creates its own data.
++    override suspend fun beforeTest(testCase: TestCase) {
++        super.beforeTest(testCase)
++        gateway.reset()
++    }
++
++    init {
++        given("좌석을 예약할 때") {
++            `when`("빈 좌석이면") {
++                then("좌석 가격으로 10분 동안 잡는다") {
++                    val seat = createSeat()
++
++                    val response = reserve(USER, seat)
++
++                    response.amount shouldBe PRICE
++                    response.status shouldBe ReservationStatus.HELD
++                    response.expiresAt shouldBe now.plusMinutes(10)
++                }
++            }
++            `when`("없는 좌석이면") {
++                then("SEAT_NOT_FOUND로 거절한다") {
++                    errorOf { writeService.reserve(USER, CreateReservationRequest(999_999)) } shouldBe ErrorCode.SEAT_NOT_FOUND
++                }
++            }
++            `when`("다른 사람이 잡은 좌석이면") {
++                then("만료 직전까지 거절한다") {
++                    val seat = createSeat()
++                    val held = reserve(USER, seat)
++                    setExpiry(held.id, now.plusSeconds(1))
++
++                    errorOf { reserve(OTHER, seat) } shouldBe ErrorCode.SEAT_ALREADY_RESERVED
++                }
++                then("10분이 되면 예약할 수 있고 이전 예약은 결제할 수 없다") {
++                    val seat = createSeat()
++                    val old = reserve(USER, seat)
++                    setExpiry(old.id, now)
++
++                    reserve(OTHER, seat).status shouldBe ReservationStatus.HELD
++
++                    errorOf { paymentService.pay(USER, old.id) } shouldBe ErrorCode.RESERVATION_EXPIRED
++                    gateway.approvals.shouldBeEmpty()
++                }
++            }
++            `when`("내가 이미 잡은 좌석이면") {
++                then("같은 예약을 돌려주고 시간을 늘리지 않는다") {
++                    val seat = createSeat()
++                    val first = reserve(USER, seat)
++                    setExpiry(first.id, now.plusMinutes(3))
++
++                    val second = reserve(USER, seat)
++
++                    second.id shouldBe first.id
++                    second.expiresAt shouldBe now.plusMinutes(3)
++                }
++            }
++            `when`("확정된 좌석이면") {
++                then("시간이 지나도 거절한다") {
++                    val seat = createSeat()
++                    val reservation = reserve(USER, seat)
++                    paymentService.pay(USER, reservation.id)
++                    setExpiry(reservation.id, now.minusDays(1))
++
++                    errorOf { reserve(OTHER, seat) } shouldBe ErrorCode.SEAT_ALREADY_RESERVED
++                }
++            }
++            `when`("여러 사람이 동시에 요청하면") {
++                then("한 명만 예약한다") {
++                    val seat = createSeat()
++
++                    val results = runTogether(8) { reserve(it + 1L, seat) }
++
++                    results.filter { it.isSuccess } shouldHaveSize 1
++                    results.mapNotNull { it.exceptionOrNull() }.map { (it as BusinessException).errorCode }.toSet() shouldBe
++                        setOf(ErrorCode.SEAT_ALREADY_RESERVED)
++                    reservationRepository.findAll() shouldHaveSize 1
++                }
++            }
++            `when`("만료된 좌석을 여러 사람이 동시에 요청하면") {
++                then("한 명만 예약한다") {
++                    val seat = createSeat()
++                    setExpiry(reserve(USER, seat).id, now)
++
++                    val results = runTogether(8) { reserve(it + 10L, seat) }
++
++                    results.filter { it.isSuccess } shouldHaveSize 1
++                    reservationRepository.findAll().filter { it.status != ReservationStatus.EXPIRED } shouldHaveSize 1
++                }
++            }
++        }
++
++        given("예약을 결제할 때") {
++            `when`("승인되면") {
++                then("좌석 가격을 한 번 청구해 확정하고, 결제 호출은 트랜잭션 밖에서 한다") {
++                    val reservation = reserve(USER, createSeat())
++
++                    paymentService.pay(USER, reservation.id).status shouldBe ReservationStatus.CONFIRMED
++
++                    gateway.approvals.map { it.amount } shouldBe listOf(PRICE)
++                    gateway.calledInTransaction shouldNotContain true
++                }
++            }
++            `when`("확정된 예약을 다시 결제하면") {
++                then("청구하지 않고 확정 결과를 돌려준다") {
++                    val reservation = reserve(USER, createSeat())
++                    paymentService.pay(USER, reservation.id)
++
++                    paymentService.pay(USER, reservation.id).status shouldBe ReservationStatus.CONFIRMED
++
++                    gateway.approvals shouldHaveSize 1
++                }
++            }
++            `when`("같은 예약을 동시에 결제하면") {
++                then("한 번만 청구한다") {
++                    val reservation = reserve(USER, createSeat())
++                    gateway.beforeApprove = { Thread.sleep(200) }
++
++                    val results = runTogether(5) { paymentService.pay(USER, reservation.id) }
++
++                    results.any { it.isSuccess } shouldBe true
++                    gateway.approvals shouldHaveSize 1
++                    find(reservation.id).status shouldBe ReservationStatus.CONFIRMED
++                }
++            }
++            `when`("남의 예약이면") {
++                then("없는 예약처럼 거절한다") {
++                    val reservation = reserve(USER, createSeat())
++
++                    errorOf { paymentService.pay(OTHER, reservation.id) } shouldBe ErrorCode.RESERVATION_NOT_FOUND
++                    gateway.approvals.shouldBeEmpty()
++                }
++            }
++            `when`("10분이 지났으면") {
++                then("청구하지 않고 거절한다") {
++                    val reservation = reserve(USER, createSeat())
++                    setExpiry(reservation.id, now)
++
++                    errorOf { paymentService.pay(USER, reservation.id) } shouldBe ErrorCode.RESERVATION_EXPIRED
++                    gateway.approvals.shouldBeEmpty()
++                }
++            }
++            `when`("결제 중에 10분이 지나면") {
++                then("다른 사람은 예약하지 못하고 결제는 확정된다") {
++                    val seat = createSeat()
++                    val reservation = reserve(USER, seat)
++                    var otherError: ErrorCode? = null
++                    gateway.beforeApprove = {
++                        setExpiry(reservation.id, now)
++                        otherError = errorOf { reserve(OTHER, seat) }
++                    }
++
++                    paymentService.pay(USER, reservation.id).status shouldBe ReservationStatus.CONFIRMED
++
++                    otherError shouldBe ErrorCode.SEAT_ALREADY_RESERVED
++                }
++            }
++            `when`("카드가 거절되면") {
++                then("예약을 유지해 다시 결제할 수 있다") {
++                    val reservation = reserve(USER, createSeat())
++                    gateway.beforeApprove = { throw PaymentDeclinedException("refused") }
++
++                    errorOf { paymentService.pay(USER, reservation.id) } shouldBe ErrorCode.PAYMENT_DECLINED
++                    find(reservation.id).status shouldBe ReservationStatus.HELD
++
++                    gateway.beforeApprove = {}
++                    paymentService.pay(USER, reservation.id).status shouldBe ReservationStatus.CONFIRMED
++                }
++            }
++        }
++
++        given("결제 서버의 응답을 받지 못했을 때") {
++            `when`("조회해 보니 승인됐으면") {
++                then("확정한다") {
++                    val reservation = reserve(USER, createSeat())
++                    gateway.afterApprove = { throw PaymentConnectionException("timeout") }
++
++                    paymentService.pay(USER, reservation.id).status shouldBe ReservationStatus.CONFIRMED
++
++                    gateway.approvals shouldHaveSize 1
++                }
++            }
++            `when`("조회도 실패하면") {
++                then("좌석을 잡아 두고, 바로 재시도해도 두 번 청구하지 않으며, 나중에 확정한다") {
++                    val seat = createSeat()
++                    val reservation = reserve(USER, seat)
++                    gateway.afterApprove = { throw PaymentConnectionException("timeout") }
++                    gateway.onFind = { throw PaymentConnectionException("timeout") }
++
++                    errorOf { paymentService.pay(USER, reservation.id) } shouldBe ErrorCode.PAYMENT_RESULT_UNKNOWN
++                    errorOf { paymentService.pay(USER, reservation.id) } shouldBe ErrorCode.PAYMENT_IN_PROGRESS
++                    setExpiry(reservation.id, now)
++                    errorOf { reserve(OTHER, seat) } shouldBe ErrorCode.SEAT_ALREADY_RESERVED
++
++                    gateway.onFind = {}
++                    makePaymentOverdue(reservation.id)
++                    paymentService.settleUnfinished()
++
++                    find(reservation.id).status shouldBe ReservationStatus.CONFIRMED
++                    gateway.approvals shouldHaveSize 1
++                }
++            }
++            `when`("1분이 지나도 청구가 없으면") {
++                then("사용자가 다시 결제할 수 있다") {
++                    val reservation = reserve(USER, createSeat())
++                    gateway.beforeApprove = { throw PaymentConnectionException("timeout") }
++                    errorOf { paymentService.pay(USER, reservation.id) } shouldBe ErrorCode.PAYMENT_RESULT_UNKNOWN
++
++                    gateway.beforeApprove = {}
++                    makePaymentOverdue(reservation.id)
++
++                    paymentService.pay(USER, reservation.id).status shouldBe ReservationStatus.CONFIRMED
++                    gateway.approvals shouldHaveSize 1
++                }
++                then("정리 작업이 만료된 좌석을 다른 사람에게 풀어 준다") {
++                    val seat = createSeat()
++                    val reservation = reserve(USER, seat)
++                    gateway.beforeApprove = { throw PaymentConnectionException("timeout") }
++                    errorOf { paymentService.pay(USER, reservation.id) } shouldBe ErrorCode.PAYMENT_RESULT_UNKNOWN
++                    setExpiry(reservation.id, now)
++                    makePaymentOverdue(reservation.id)
++
++                    paymentService.settleUnfinished()
++
++                    reserve(OTHER, seat).status shouldBe ReservationStatus.HELD
++                }
++            }
++            `when`("아직 1분이 지나지 않았으면") {
++                then("정리 작업이 건드리지 않는다") {
++                    val reservation = reserve(USER, createSeat())
++                    gateway.beforeApprove = { throw PaymentConnectionException("timeout") }
++                    errorOf { paymentService.pay(USER, reservation.id) } shouldBe ErrorCode.PAYMENT_RESULT_UNKNOWN
++
++                    paymentService.settleUnfinished()
++
++                    find(reservation.id).status shouldBe ReservationStatus.PAYING
++                }
++            }
++        }
++
++        given("확정하지 못한 청구가 있을 때") {
++            `when`("승인이 늦게 와서 좌석이 이미 넘어갔으면") {
++                then("환불하고, 환불이 실패하면 정리 작업이 다시 환불한다") {
++                    val seat = createSeat()
++                    val reservation = reserve(USER, seat)
++                    gateway.beforeApprove = {
++                        setExpiry(reservation.id, now)
++                        makePaymentOverdue(reservation.id)
++                        paymentService.settleUnfinished()
++                        reserve(OTHER, seat)
++                    }
++                    gateway.onCancel = { throw PaymentConnectionException("timeout") }
++
++                    errorOf { paymentService.pay(USER, reservation.id) } shouldBe ErrorCode.RESERVATION_EXPIRED
++                    find(reservation.id).refundRequired shouldBe true
++                    gateway.approvals shouldHaveSize 1
++
++                    gateway.onCancel = {}
++                    paymentService.settleUnfinished()
++
++                    find(reservation.id).refundRequired shouldBe false
++                    gateway.approvals.shouldBeEmpty()
++                    gateway.calledInTransaction shouldNotContain true
++                }
++            }
++            `when`("한 예약에 청구가 두 번 됐으면") {
++                then("확정한 청구만 남기고 환불한다") {
++                    val reservation = reserve(USER, createSeat())
++                    gateway.beforeApprove = { throw PaymentConnectionException("timeout") }
++                    errorOf { paymentService.pay(USER, reservation.id) } shouldBe ErrorCode.PAYMENT_RESULT_UNKNOWN
++                    val orderId = find(reservation.id).orderId
++                    repeat(2) { gateway.charge(orderId, PRICE) }
++                    makePaymentOverdue(reservation.id)
++
++                    paymentService.settleUnfinished()
++
++                    val confirmed = find(reservation.id)
++                    confirmed.status shouldBe ReservationStatus.CONFIRMED
++                    gateway.approvals.map { it.paymentKey } shouldBe listOf(confirmed.paymentKey)
++                }
++            }
++        }
++    }
++
++    private fun createSeat(): SeatEntity {
++        val show = showRepository.save(ShowEntity(title = "공연", startsAt = now.plusDays(1)))
++        return seatRepository.save(SeatEntity(showId = show.id, seatNumber = "A1", price = PRICE))
++    }
++
++    private fun reserve(userId: Long, seat: SeatEntity) =
++        writeService.reserve(userId, CreateReservationRequest(seat.id))
++
++    private fun find(id: Long): ReservationEntity =
++        reservationRepository.findById(id).orElseThrow()
++
++    private fun setExpiry(id: Long, expiresAt: LocalDateTime) {
++        jdbcTemplate.update("UPDATE reservations SET expires_at = ? WHERE id = ?", expiresAt, id)
++    }
++
++    private fun makePaymentOverdue(id: Long) {
++        jdbcTemplate.update("UPDATE reservations SET payment_started_at = ? WHERE id = ?", now.minusMinutes(1), id)
++    }
++
++    private fun errorOf(block: () -> Unit): ErrorCode =
++        shouldThrow<BusinessException> { block() }.errorCode
++
++    private fun <T> runTogether(count: Int, block: (Int) -> T): List<Result<T>> =
++        Executors.newFixedThreadPool(count).use { executor ->
++            val start = CountDownLatch(1)
++            val futures = (0 until count).map { index ->
++                executor.submit(
++                    Callable {
++                        start.await()
++                        runCatching { block(index) }
++                    },
++                )
++            }
++            start.countDown()
++            futures.map { it.get() }
++        }
++
++    @TestConfiguration(proxyBeanMethods = false)
++    class GatewayConfiguration {
++        @Bean
++        @Primary
++        fun stubPaymentGateway() = StubPaymentGateway()
++    }
++
++    private companion object {
++        const val USER = 1L
++        const val OTHER = 2L
++        const val PRICE = 50_000L
++    }
++}
