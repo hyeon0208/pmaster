@@ -52,6 +52,27 @@ test("verify fails: blocks 3 times, then allows and records the stop in progress
     /stop-hook: allowed stop after 3 blocks, verdict NOT VERIFIED, cause: .*check root-check-docs/);
 });
 
+test("where CI judges pull requests, the stop is allowed without running verify; anywhere else it still runs", () => {
+  const git = { mode: "custom", mergeInto: "main", needPR: true, autoCommit: true, autoPush: true };
+  const stop = (g, job) => {
+    const dir = failingProject("- [ ] T-001 demo -> verify: scripts/verify -> feature: demo", { maxIterations: 3, maxSameFailure: 99, git: g });
+    if (job) write(dir, ".github/workflows/ci.yml", `jobs:\n  base:\n    name: ${job}\n`);
+    const r = hook(dir, { stop_hook_active: false });
+    assert.equal(r.status, 0, r.stderr);
+    return { blocked: r.json?.decision === "block", ran: existsSync(path.join(dir, ".pmaster/evidence")) };
+  };
+  assert.deepEqual(stop(git, "Verify (base checks)"), { blocked: false, ran: false });
+  const checked = { blocked: true, ran: true };
+  assert.deepEqual(stop(git, "Verify"), checked, "no base checks in CI");
+  assert.deepEqual(stop({ ...git, autoPush: false }, "Verify (base checks)"), checked, "a person opens the pull request");
+
+  // A task in a sub-project keeps the check: ciJudges only knows the root's CI.
+  const dir = tempProject({ "workflow.config.json": JSON.stringify({ maxIterations: 1, maxSameFailure: 99, git }) });
+  write(dir, ".github/workflows/ci.yml", "jobs:\n  base:\n    name: Verify (base checks)\n");
+  commit(dir, { "TASKS.md": TASKS(""), "examples/app/package.json": failingDocs, "examples/app/TASKS.md": TASKS("- [ ] T-001 demo -> verify: scripts/verify") });
+  assert.equal(hook(dir, { stop_hook_active: false }).json?.decision, "block");
+});
+
 test("a stop not caused by the hook starts the count again", () => {
   const dir = failingProject("- [ ] T-001 demo -> verify: scripts/verify -> feature: demo");
   hook(dir, { stop_hook_active: false });
