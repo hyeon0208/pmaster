@@ -20,9 +20,10 @@ import { envBashBlock, envCodeBlock, envToolBlock, gitleaksExtends, isEnvFile } 
 // Re-exported here for the files that import them from the guard.
 export { PMASTER_SCRIPTS };
 
-// CODEOWNERS lines (P9, pmx-init): the owners of the table's rows, each glob once. The one source for pmaster's
-// .github/CODEOWNERS and the file pmx-init writes; `needs` names a folder the line only applies to.
-export const CODEOWNERS = [...new Map(PROTECTED_PATHS.flatMap((row) => (row.owners ?? []).map((glob) => [glob, { glob, needs: row.needs }]))).values()];
+// CODEOWNERS lines (P9, pmx-init): the owners of the table's rows, each glob once, from the first row that names it. The
+// one source for pmaster's .github/CODEOWNERS and the file pmx-init writes; `needs` names a folder the line only applies to.
+export const CODEOWNERS = PROTECTED_PATHS.flatMap((row) => (row.owners ?? []).map((glob) => ({ glob, needs: row.needs })))
+  .filter((line, i, all) => all.findIndex((l) => l.glob === line.glob) === i);
 
 export function codeownersText(owner, has = () => true, { adopted = false } = {}) {
   const globs = CODEOWNERS.filter((l) => !l.needs || has(l.needs)).flatMap((l) =>

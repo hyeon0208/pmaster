@@ -23,7 +23,7 @@
 
 - `scripts/lib/protected-paths.mjs`: 행에 `owners`·`needs`, `acceptance.json` 행(`guard: false`). `protectedRow`는 `guard: false` 행을 보지 않는다. 표의 주석에 "보호 여부는 `re`가 아니라 `protectedRow`로 묻는다"를 적는다.
 - `scripts/lib/guard.mjs`: `CODEOWNERS`를 표에서 만들고 `PROTECTED`를 없앤다. `codeownersText`의 연결한 프로젝트 규칙(`/scripts/` 대신 `/scripts/lib/`와 파일별 줄)과 `PMASTER_SCRIPTS` 다시 내보내기는 그대로.
-- `scripts/test/protected-table.test.mjs`(새 기준)와 실행 기록 도우미 `scripts/test/loaded-files.mjs`: 임시 복사본(git에 없는 파일 포함, remote 없음, 가짜 `gh`·`gitleaks`, 임시 `HOME`·`PMX_AUTO_HOME`, `PMX_*`·`CLAUDE*` 없음)에서 입구를 돌린다. `.git`은 복사하지 않고 새로 `git init`하며 `GIT_*` 환경 변수를 지우고, 복사할 파일은 `git ls-files -co --exclude-standard`로 골라 무시되는 `.env`는 가지 않는다. 입구마다 꼭 불러오는 모듈을 적어 일찍 끝난 실행을 잡는다. Node는 `module.registerHooks`(Node 26에서 release candidate, 테스트에서만), 셸 스크립트는 PATH 앞에 둔 `bash`로 적는다. 복사본의 `package.json` 검사는 빈 명령이라 테스트가 자기를 다시 부르지 않는다.
+- `scripts/test/protected-table.test.mjs`(새 기준)와 실행 기록 도우미 `scripts/test/loaded-files.mjs`: 임시 복사본(git에 없는 파일 포함, remote 없음, 가짜 `gh`·`gitleaks`, 임시 `HOME`·`PMX_AUTO_HOME`, `PMX_*`·`CLAUDE*` 없음)에서 입구를 돌린다. `.git`은 복사하지 않고 새로 `git init`하며 `GIT_*` 환경 변수를 지우고, 복사할 파일은 `git ls-files -co --exclude-standard`로 골라 무시되는 `.env`는 가지 않는다. 입구마다 꼭 불러오는 모듈을 적어 일찍 끝난 실행을 잡는다. Node는 `module.registerHooks`(Node 26에서 release candidate, 테스트에서만), 셸 스크립트는 PATH 앞에 둔 `bash`로 적는다. 복사본의 `package.json` 검사는 빈 명령이고 `TASKS.md`와 `product/features/`는 복사하지 않아 테스트가 자기를 다시 부르지 않는다.
 - `scripts/test/codeowners.test.mjs`: `PROTECTED` 단언 둘을 같은 뜻의 `isProtectedRel`로 바꾼다. 나머지는 그대로.
 - 문서: `docs/topics/protected-approval.md`, `CHANGELOG.md`.
 
