@@ -2,13 +2,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, copyFileSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { tempDir } from "./temp-dir.mjs";
 
 export const repo = path.join(import.meta.dirname, "..", "..");
 export const GUARD = path.join(repo, "scripts", "lib", "guard.mjs");
-export const tmp = () => realpathSync(mkdtempSync(path.join(tmpdir(), "pmx-update-")));
+export const tmp = () => tempDir("pmx-update-");
 export const AUTO_HOME = tmp();
 // The tests may run inside an autonomous session: drop its variables (T-011) and keep run records in a temp folder.
 export const env = {
