@@ -122,7 +122,7 @@ export function selectChecks({ root, changed, all, mergeBase, head, config = {} 
   return checks;
 }
 
-export async function runCheck(check, root, logPath) {
+export async function runCheck(check, root, logPath, env = {}) {
   const missing = check.needs.filter((n) => !hasCommand(n));
   const base = { name: check.name, command: `cd ${check.cwd} && ${check.cmd}`, log: logPath };
   if (missing.length) {
@@ -131,5 +131,5 @@ export async function runCheck(check, root, logPath) {
   if (check.nodeModules && needsInstall(path.join(root, check.nodeModules))) {
     return { ...base, status: "inconclusive", reason: `no node_modules in ${check.nodeModules}. Run npm ci there.` };
   }
-  return { ...base, ...(await runWithRetry(check.cmd, path.join(root, check.cwd), logPath, 1200)) };
+  return { ...base, ...(await runWithRetry(check.cmd, path.join(root, check.cwd), logPath, 1200, env)) };
 }

@@ -1,5 +1,5 @@
 # 工作原理
-<!-- updated: 2026-12-17 -->
+<!-- updated: 2026-12-22 -->
 
 语言: [English](how-it-works.md) | [한국어](how-it-works.ko.md) | 中文
 
@@ -65,7 +65,7 @@ pmaster 创建和使用的所有文档与文件（谁写、何时读、是否进
 
 卡住的命令会连同它启动的所有进程一起被终止：超过时限（检查 20 分钟，验收项 10 分钟），或者 5 分钟内没有任何进程使用 CPU 也没有输出。它不会重跑，报告、`result.json` 和日志会写出当时仍在运行的进程。verify 运行期间，运行文件夹中的 `running.json` 写着正在运行的命令和开始时间（同时运行多个时写最先开始的那个，其余的名字在 `others` 中）。
 
-验收项默认逐个运行。在 `workflow.config.json` 的 `verify.parallel` 中写明可同时运行的数量后，多个项会一起运行；`verify.alone` 中列出的项仍然单独运行。判定方法不变，结果按文件中的顺序记录。
+验收项默认逐个运行。在 `workflow.config.json` 的 `verify.parallel` 中写明可同时运行的数量后，多个项会一起运行；`verify.alone` 中列出的项仍然单独运行。判定方法不变，结果按文件中的顺序记录。在 pmaster 仓库中，只指向刚刚在全部脚本测试里通过的测试的项不再重跑，直接使用该结果；新的项、被跳过或不存在的测试、其他形式的命令，以及修改了 `package.json`、`.npmrc` 或结果记录器的变更，始终实际运行。
 
 结果和日志保存在 `.pmaster/evidence/<feature>/<run>/`；每个功能保留最近的运行（5 次，`maxSameFailure` 更大时取它）和最后一次通过，超过 30 天的运行会被删除。`scripts/audit-run` 另外查找从测试中删除的断言、`expect(1).toBe(1)` 这类空检查，以及改动的受保护路径。CI 在每个 pull request 上再次运行两者。
 

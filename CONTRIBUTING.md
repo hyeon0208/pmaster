@@ -26,7 +26,7 @@ scripts/doctor
    scripts/verify --all --root examples/example-domain
    ```
 
-4. Open a pull request to `main`. CI runs the private path check, `scripts/verify` (also for `examples/example-domain` and projects made by `pmx-init`), `scripts/audit-run` and a secret scan; all must pass.
+4. Open a pull request to `main`. CI runs the private path check, `scripts/verify` (also for `examples/example-domain` and projects made by `pmx-init`, in jobs of their own in `.github/workflows/projects.yml`), `scripts/audit-run` and a secret scan; all must pass.
 
 ## Protected paths
 
