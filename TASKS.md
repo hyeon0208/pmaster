@@ -37,7 +37,6 @@
 - [ ] T-080 [scripts] T-054에서 남긴 것: CI가 판정하는 저장소에서 작업의 CI가 실패하거나 flaky이면 테스트 이름이 PR의 CI 로그(GitHub 보관 기간)와 리더가 받는 로그 끝부분에만 있고 아침 보고서에는 없음. 로그 글을 읽지 말고 CI 증거(`verify-evidence`, `verify-evidence-base`)의 `result.json`에 있는 `failed`에서 이름을 읽어 CI 링크와 함께 실을지 정함(표시에만 쓰고 머지 판정과 실패 서명에는 쓰지 않음) -> depends: T-054 -> files: scripts/lib/auto/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: the report names tests that failed in CI
 - [ ] T-081 [scripts] (우선순위 높음: 자동 머지에 닿음) T-053에서 남긴 것: 재개는 완료 기준 말고도 `run.json`의 다른 값을 확인하지 않고 믿음. 차례로 ① 고정 복사본의 자리와 해시(`frozenDir`·`frozenHash`) ② 커밋 목록 `shas`(빠지면 저장된 지적이 안 보임) ③ 검토자 범위 ④ 작업 상태. 후보: 자리를 실행 번호로 계산, 해시들을 GitHub 보고서 이슈에 남기고 재개 때 견주기(첫 push 전의 완료 기준도 이것으로 확인됨). 정하기 전에 볼 것: 고정 복사본은 hook이 실행기를 띄우기 전에 견줘야 함, 이슈 번호도 `run.json`에 있음, `report()`가 이슈 본문을 덮어씀, `frozenHash`가 비면 재개 때 다시 고정함, 리더가 이슈를 고칠 수 있는지 -> depends: T-053 -> files: scripts/lib/auto/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: resume checks the rest of its run record
 
-- [ ] T-064 [docs][backend] 전문 지침 2단계: `backend/AGENTS.md`의 Kotlin·Spring 규칙을 Spring 참고 문서로 옮기고 규칙 대조표를 남김. `be-feat`·`fe-feat`는 도구를 스택 문서에서 읽음. 스킬 모순 3개(리팩터링 시점, 테스트 삭제, 커밋) 수정 -> depends: T-062 -> files: backend/AGENTS.md, docs/reference-code/, .claude/skills/, scripts/lib/install/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: refactor: stack-neutral backend and frontend guidance
 - [ ] T-065 [scripts] 전문 지침 3단계: `adopt`가 루트에 있는 Next.js 앱을 찾고 `areas.server`·`areas.screen` 경로로 두 기준을 고름. Next.js 지침에 서버 쪽을 더함 -> depends: T-063, T-064 -> files: scripts/lib/install/, workflow.schema.json, docs/reference-code/frontend/nextjs/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: connect one-package Next.js apps
 - [ ] T-066 [docs] 전문 지침 4단계: 루트 `AGENTS.md`와 `pmx-run`에서 중복·이력·내부 구현 설명을 줄임 -> depends: T-065 -> files: AGENTS.md, .claude/skills/pmx-run/, scripts/lib/install/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: refactor: shorter root instructions
 - [ ] T-067 [scripts] (사용자 요청 2026-12-22) 리뷰에 구독 중인 CLI(Codex 등)를 검토자로 쓰기: 처음 한 번 묻고 기억함. 기획부터 -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: subscription CLIs as reviewers
@@ -51,6 +50,7 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-064 [docs][backend] 전문 지침 2단계: `backend/AGENTS.md`의 Kotlin·Spring 규칙을 Spring 참고 문서로 옮기고 규칙 대조표를 남김. `be-feat`·`fe-feat`는 도구를 스택 문서에서 읽음. 스킬 모순 3개(리팩터링 시점, 테스트 삭제, 커밋) 수정 -> depends: T-062 -> feature: stack-neutral-guidance -> files: backend/AGENTS.md, docs/reference-code/, .claude/skills/, scripts/lib/install/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: refactor: stack-neutral backend and frontend guidance
 
 
 
