@@ -3,12 +3,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import * as guard from "../lib/guard.mjs";
 import * as table from "../lib/protected-paths.mjs";
 import { TEXT } from "../lib/auto/text.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const { codeownersText, isProtectedRel } = guard;
@@ -17,15 +17,11 @@ const globs = (text) => text.trim().split("\n").slice(1).map((l) => { assert.ok(
 
 // The files each glob list covers, as git itself matches the patterns (CODEOWNERS uses gitignore's).
 function covered(patterns, files) {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-owners-"));
-  try {
-    spawnSync("git", ["init", "-q"], { cwd: dir });
-    writeFileSync(path.join(dir, ".gitignore"), `${patterns.join("\n")}\n`);
-    const r = spawnSync("git", ["check-ignore", "--no-index", "-z", "--stdin"], { cwd: dir, input: files.join("\0"), encoding: "utf8" });
-    return new Set(r.stdout.split("\0").filter(Boolean));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const dir = tempDir("pmx-owners-");
+  spawnSync("git", ["init", "-q"], { cwd: dir });
+  writeFileSync(path.join(dir, ".gitignore"), `${patterns.join("\n")}\n`);
+  const r = spawnSync("git", ["check-ignore", "--no-index", "-z", "--stdin"], { cwd: dir, input: files.join("\0"), encoding: "utf8" });
+  return new Set(r.stdout.split("\0").filter(Boolean));
 }
 
 test("owners-in-table: every row a person reviews names its CODEOWNERS globs, they cover the row's files, and CODEOWNERS is exactly those", () => {
