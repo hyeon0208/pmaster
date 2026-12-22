@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Protected paths: the CODEOWNERS lines come from the same table as the guard's rules (`owners` in `scripts/lib/protected-paths.mjs`), so a new protected path cannot miss its reviewer line; the lines themselves are unchanged. `guard.mjs` no longer exports `PROTECTED` (bare patterns that did not know adopted projects): ask `isProtectedRel`. A new test runs every hook, git hook and check in a temporary copy with a small task and a change to work on, records the files they really load, computed paths included, and fails when one has no ⚠ in the permission prompt or when an entry ended before its work.
+
 ## v2.0.0
 
 2.0.0 because old git settings stop working: `npm run check:config` fails on `branchStrategy`, `mainAutoCommit`, `mainLanding` and `autoPush` and prints the new `git` block. `/pmx-update` moves them.
