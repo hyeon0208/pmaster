@@ -1,8 +1,6 @@
 # Shared Context
 <!-- updated: 2026-12-08 -->
 
-Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
-
 `shared` holds only the API client, UI, types and utilities that do not depend on a domain or feature. API types come from `shared/api/schema.d.ts`, generated from `backend/openapi.json` (`npm run check:api` checks it).
 
 The API address comes from a server-only environment variable (`API_BASE_URL`, no `NEXT_PUBLIC_` prefix). Failures are normalized to `ApiError`.

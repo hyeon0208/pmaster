@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-22 -->
+<!-- updated: 2026-12-23 -->
 
 AI 코딩 agent(Claude Code 우선)가 만들기 전에 내 뜻을 제대로 이해했는지 먼저 확인하고, "다 했다"는 AI의 말 대신 증거로 완료를 판정하며, agent의 컨텍스트에는 스킬을 적게 두는 작업 방식이다.
 
@@ -164,7 +164,7 @@ hook, 기획 단계, 스킬, 문서, Git 모드, verify의 자세한 내용: [do
 | verify가 검사하는 것 | `scripts/lib/verify/` |
 | 기본 스킬 | `.claude/skills/<name>/SKILL.md`, `SKILLS.md`의 그 줄, `scripts/check-skills.mjs`의 `BUILTIN` |
 | 판정자 | `.claude/agents/judge.md` |
-| 스택의 관례 | `docs/reference-code/<area>/<stack>/`(와 그 `.ko.md`) |
+| 스택의 관례 | `docs/reference-code/<area>/<stack>/`(영어판만 둠) |
 | 새 프로젝트에 들어가는 것 | `scripts/lib/install/` |
 | README나 how-it-works | 영어 파일 먼저, 그다음 `.ko.md`와 `.zh.md`. `npm run check:docs` |
 

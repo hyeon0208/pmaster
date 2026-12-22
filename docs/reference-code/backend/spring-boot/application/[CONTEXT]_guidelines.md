@@ -1,8 +1,6 @@
 # Application Context
 <!-- updated: 2026-12-22 -->
 
-Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
-
 Name a read service `XxxReadService` and do not put a class-level `@Transactional` on it. Put `@Transactional(readOnly = true)` only on methods that need a read transaction.
 
 ```kotlin

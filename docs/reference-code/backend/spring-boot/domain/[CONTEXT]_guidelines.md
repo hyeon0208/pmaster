@@ -1,8 +1,6 @@
 # Domain Context
 <!-- updated: 2026-12-08 -->
 
-Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
-
 By default the JPA entity is also the domain class. An entity extends `BaseEntity`, which manages `createdAt` and `updatedAt` with JPA auditing, and keeps its state and domain behavior together.
 
 ```kotlin

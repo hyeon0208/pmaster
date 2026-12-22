@@ -1,8 +1,6 @@
 # Support Context
 <!-- updated: 2026-12-08 -->
 
-Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
-
 `support` holds shared classes that do not depend on the service's domain and can be reused as they are in other projects. The template provides `BaseEntity`, `JpaAuditingConfiguration`, `TimeConfiguration` and `GlobalExceptionHandler`.
 
 ```kotlin

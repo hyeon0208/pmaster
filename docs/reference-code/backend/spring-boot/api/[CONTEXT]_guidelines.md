@@ -1,8 +1,6 @@
 # API Context
 <!-- updated: 2026-12-08 -->
 
-Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
-
 `XxxApi` holds only the Swagger API description. `XxxController` implements `XxxApi` and handles only Spring MVC annotations and the HTTP boundary.
 
 ```kotlin

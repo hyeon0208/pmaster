@@ -1,8 +1,6 @@
 # Infrastructure Context
 <!-- updated: 2026-12-08 -->
 
-Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
-
 Spring Data JPA repositories live in infrastructure.
 
 ```kotlin
