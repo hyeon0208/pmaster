@@ -3,23 +3,24 @@
 // must not break its verify.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { planFiles } from "../lib/install/install.mjs";
 import { adoptProject, ANSWERS, read, repo, tmp, write } from "./pmx-update-helpers.mjs";
 
 const REF = "docs/reference-code";
-const TRANSLATION = /\.[a-z]{2}(-[A-Z]{2})?\.md$/;
+const TRANSLATION = /\.[^./]+\.md$/;
 const GUIDE = `${REF}/backend/spring-boot/[CONTEXT]_guidelines.md`, KO = GUIDE.replace(/\.md$/, ".ko.md");
 const EN = "# B\n<!-- updated: 2026-12-08 -->\n\nText.\n", TRANSLATED = "# B\n<!-- updated: 2026-12-08 -->\n\n본문.\n";
 const project = (a) => planFiles({ ...ANSWERS, backend: "spring-boot", kotlinPackage: "com.example.shop", frontend: "react-vite", ...a });
 
-// check-docs on a small root; pmaster is told apart by scripts/lib/install/, which no project gets.
+// check-docs on a small root; pmaster is told apart by its installer, which no project gets.
+const INSTALLER = "scripts/lib/install/install.mjs";
 function check(files, { pmaster }) {
   const dir = tmp();
   for (const [f, text] of Object.entries(files)) write(dir, f, text);
-  if (pmaster) mkdirSync(path.join(dir, "scripts/lib/install"), { recursive: true });
+  if (pmaster) write(dir, INSTALLER, "");
   return spawnSync(process.execPath, [path.join(repo, "scripts/check-docs.mjs"), dir], { encoding: "utf8" });
 }
 
@@ -37,10 +38,14 @@ test("aden-gone: the reference is English only, in pmaster and in a new project"
 });
 
 test("aden-blocked: check-docs refuses a reference translation in pmaster, also one in step or without its English file", () => {
-  for (const files of [{ [GUIDE]: EN, [KO]: TRANSLATED }, { [KO]: TRANSLATED }]) {
-    const r = check(files, { pmaster: true });
-    assert.equal(r.status, 1);
-    assert.match(r.stderr, /\[CONTEXT\]_guidelines\.ko\.md: .*English only.*[Dd]elete/);
+  assert.ok(existsSync(path.join(repo, INSTALLER)) && !project({}).has(INSTALLER), "the installer tells pmaster apart");
+  for (const lang of ["ko", "ko-KR", "zh-Hans", "korean"]) {
+    const name = GUIDE.replace(/\.md$/, `.${lang}.md`);
+    for (const files of [{ [GUIDE]: EN, [name]: TRANSLATED }, { [name]: TRANSLATED }]) {
+      const r = check(files, { pmaster: true });
+      assert.equal(r.status, 1, lang);
+      assert.ok(r.stderr.split("\n").some((l) => l.startsWith(`${name}: `) && /English only.*Delete/.test(l)), r.stderr);
+    }
   }
   const r = check({ [GUIDE]: EN, "README.md": EN, "README.ko.md": TRANSLATED }, { pmaster: true });
   assert.equal(r.status, 0, r.stderr);
@@ -49,10 +54,11 @@ test("aden-blocked: check-docs refuses a reference translation in pmaster, also 
 test("aden-connected: a connected project's translation in step passes, one out of step may be deleted", () => {
   const ok = check({ [GUIDE]: EN, [KO]: TRANSLATED }, { pmaster: false });
   assert.equal(ok.status, 0, ok.stderr);
-  for (const old of [`${TRANSLATED}\n## 추가\n`, TRANSLATED.replace("12-08", "12-07"), `${TRANSLATED}\n| a |\n|---|\n`]) {
+  for (const old of [`${TRANSLATED}\n## 추가\n`, TRANSLATED.replace("12-08", "12-07"), `${TRANSLATED}\n| a |\n|---|\n`, TRANSLATED.replace(/<!--.*-->/, "")]) {
     const r = check({ [GUIDE]: EN, [KO]: old }, { pmaster: false });
     assert.equal(r.status, 1);
-    assert.match(r.stderr, /\[CONTEXT\]_guidelines\.ko\.md: .*delete it.*Languages:/);
+    assert.match(r.stderr, /\[CONTEXT\]_guidelines\.ko\.md: /);
+    assert.equal(r.stderr.match(/you may delete them, with the "Languages:" line/g)?.length, 1, r.stderr);
   }
 });
 

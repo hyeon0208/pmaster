@@ -47,7 +47,7 @@ Before implementing, read `docs/reference-code/<area>/<stack>/**/[CONTEXT]_guide
 | CODEOWNERS matches the guard's protected list (one table, `scripts/lib/protected-paths.mjs`), and every file the hooks and checks load or run (imports, `.mjs` paths, scripts run by name, their wrappers, gitleaks config) gets ⚠ in the permission prompt | `npm run test:scripts` (pmaster) | `scripts/lib/guard.mjs`, `scripts/test/codeowners.test.mjs` |
 | Git hooks are on | `scripts/doctor` checks `core.hooksPath` | `scripts/doctor` |
 | A translated document matches the English one in heading structure, updated date, and the number of code blocks, links and tables in each section | `npm run check:docs` | `scripts/check-docs.mjs` |
-| `docs/reference-code/` has no translation (`<name>.<lang>.md`); in a connected project one left from an older release passes while it matches the English file | `npm run check:docs` | `scripts/check-docs.mjs` |
+| pmaster's `docs/reference-code/` has no translation (`<name>.<lang>.md`); in any other project one is not refused, only compared with its English file | `npm run check:docs` | `scripts/check-docs.mjs` |
 | `scripts/verify` decides completion (only VERIFIED is done) | `scripts/verify`, CI job `verify` | `scripts/lib/verify/`, `.github/workflows/ci.yml` |
 | `acceptance.json` holds criteria only (no result fields such as `passes`; 3–10 items for a feature, 1–10 for a bug with the reproduction item first) | `scripts/verify` schema check | `scripts/lib/verify/acceptance.mjs` |
 | A new acceptance item gets a criteria-and-failing-test commit before the implementation commit | `scripts/verify` red check | `scripts/lib/verify/red.mjs` |

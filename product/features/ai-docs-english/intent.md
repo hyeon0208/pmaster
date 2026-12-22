@@ -23,7 +23,7 @@
 2. `AGENTS.md`에 규칙을 적는다: AI만 읽는 문서(`AGENTS.md`, `CLAUDE.md`, 스킬, 에이전트, `docs/experts/`, `docs/reference-code/`)는 영어로만 쓰고 번역본을 두지 않는다.
    - 예외: 그 안에 있는 사람에게 보일 문장, 문서 틀, 호출 문구. 연결된 프로젝트가 스스로 쓴 규칙.
    - 주제 문서, 결정 기록, `product/experts/`는 사람도 읽는 프로젝트 문서라 지금처럼 `docsLanguage`로 쓴다.
-3. `scripts/check-docs.mjs`: pmaster에서는 `docs/reference-code/` 아래의 `<이름>.<언어>.md`가 있으면 실패하고 지우라고 알린다.
+3. `scripts/check-docs.mjs`: pmaster에서는 `docs/reference-code/` 아래의 `<이름>.<언어>.md`(`zh-Hans`, `korean` 같은 이름도)가 있으면 실패하고 지우라고 알린다.
 4. 연결된 프로젝트: `/pmx-update`는 참고 문서를 건드리지 않으므로 옛 번역본이 남는다. 이것을 막으면 업데이트 뒤 verify가 실패한다. 그래서 영어판과 맞는 번역본은 통과하고, 어긋나면 지금처럼 실패하되, 번역본과 그것을 가리키는 `Languages:` 줄을 함께 지워도 된다고 알린다. CHANGELOG에도 적는다.
 5. 새 프로젝트에는 번역본이 들어가지 않는다.
 6. 번역본을 말하는 글(README 3개 언어, `docs/project/features.md`, CHANGELOG)과 설치 코드의 `.ko` 처리를 고친다. 번역본이 있다고 보는 기존 테스트 둘(`pmx-init.test.mjs`, `expert-guides.test.mjs`)도 고친다.
@@ -50,7 +50,7 @@ AI는 영어판만 읽는다. 번역본은 바꿀 때마다 두 번 고쳐야 �
 ## AI가 혼자 정한 것
 <!-- pmx:ai-assumptions -->
 - 연결된 프로젝트에서는 번역본을 막지 않음 (추정): 막으면 `/pmx-update` 뒤 verify가 실패한다.
-- pmaster인지는 `scripts/lib/install/`이 있는지로 앎 (추정): 프로젝트에는 복사되지 않는 폴더다.
+- pmaster인지는 `scripts/lib/install/install.mjs`가 있는지로 앎 (추정): 프로젝트에는 복사되지 않는 파일이다.
 - 연결된 프로젝트가 스스로 쓴 규칙에는 영어를 요구하지 않음 (추정): AI가 프로젝트의 기존 글을 번역하지 않게 한다.
 - 검사는 `docs/reference-code/`만 봄 (추정): 작업에 적힌 범위다.
 
