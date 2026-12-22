@@ -52,12 +52,11 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
-- [ ] T-074 [scripts] v2.0.0 검토에서 남긴 것: 한 커밋을 정확히 되돌리는 변경은 테스트·단언 삭제가 통과하는데, 막는 조건이 `CLAUDECODE`뿐이라 AI가 연 PR도 CI에서는 통과함. CI에서 예외를 끌지, 사람의 승인을 받게 할지 정함 -> feature: revert-in-ci -> files: scripts/lib/verify/git.mjs, scripts/lib/verify/test-count.mjs, scripts/lib/verify/main.mjs, scripts/lib/audit/audit.mjs, scripts/lib/auto/text.mjs, scripts/test/, docs/topics/autonomous-work.md, CHANGELOG.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: no revert exception in CI
-
 
 
 ## Completed
 
+- [x] T-074 [scripts] v2.0.0 검토에서 남긴 것: 한 커밋을 정확히 되돌리는 변경은 테스트·단언 삭제가 통과하는데, 막는 조건이 `CLAUDECODE`뿐이라 AI가 연 PR도 CI에서는 통과함. CI에서 예외를 끌지, 사람의 승인을 받게 할지 정함 -> feature: revert-in-ci -> files: scripts/lib/verify/git.mjs, scripts/lib/verify/test-count.mjs, scripts/lib/verify/main.mjs, scripts/lib/audit/audit.mjs, scripts/lib/auto/text.mjs, scripts/test/, docs/topics/autonomous-work.md, CHANGELOG.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: no revert exception in CI
 - [x] T-051 [scripts] T-037에서 남긴 것: `git replace`는 커밋 내용을 바꿔 보이고 작업 폴더끼리 함께 써서, 리더가 쓰면 정확한 이름으로 읽어도 검사·검토가 다른 내용을 봄(guard가 막지 않음, 코드로만 확인). 실행기·verify·audit-run·judge의 git을 `GIT_NO_REPLACE_OBJECTS=1`로 돌릴지, guard로 막을지 -> depends: T-037 -> feature: git-replace -> files: scripts/lib/verify/git.mjs, scripts/lib/auto/main.mjs, scripts/lib/auto/text.mjs, scripts/lib/review/main.mjs, scripts/check-secrets, .claude/agents/judge.md, scripts/test/, docs/topics/autonomous-work.md, CHANGELOG.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: git replace cannot change what the checks see
 - [x] T-053 [scripts] T-046에서 남긴 것(기획 decide 위험 의견): 실행기는 재개(`/pmx-auto resume`) 때 `run.json`을 다시 읽어 그 안의 저장 승인본(`acceptanceApproved`)으로 판정함. 리더가 guard가 읽지 못하는 방법(`node -e`)으로 그 값을 바꾸면 재개 뒤 약해진 기준으로 머지될 수 있음. 재개 때 저장 승인본을 브랜치의 기준 커밋 값과 견주어 다르면 보류할지 정하고 고침 -> depends: T-046 -> feature: resume-criteria -> files: scripts/lib/auto/, scripts/test/, docs/topics/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: resume does not trust criteria changed in run.json
 - [x] T-054 [scripts] T-046에서 남긴 것: 자율 작업 고정 검사(cc45347)에서 root-test-scripts가 flaky(실패 뒤 재실행 통과)였는데, 실행기(`scripts/lib/auto/main.mjs` frozenChecks)가 검사 worktree를 지우면서 증거 폴더(`.pmaster/evidence/_run/…/logs`)도 함께 지워 어느 테스트가 실패했는지 알 수 없음. 같은 커밋으로 전체 테스트 2번, 고정 verify --all 2번(한 번은 전체 테스트를 동시에 하나 더) 돌려 모두 통과(701개). 후보는 부하에 민감한 시간 단언(verify-hung-check, protected-approve). 실행기가 실패·flaky 검사의 로그를 실행 기록 폴더로 옮겨 둔 뒤 worktree를 지우고, 보고서·리더에게 실패한 테스트 이름을 넘김 -> feature: frozen-check-logs -> files: scripts/lib/auto/, scripts/lib/verify/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: the runner keeps the logs of failed frozen checks

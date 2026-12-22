@@ -16,3 +16,10 @@ T-074: CI에서는 되돌리기 예외 끄기.
 - 2026-12-23 approved: intent and acceptance (4 items) by 자율 작업
 - 2026-12-23 approved: acceptance (bug, 4 items) by 자율 작업
 - 2026-12-23 red: `test: revert-in-ci acceptance criteria` 커밋에서 네 항목 모두 동작을 보는 단언에서 실패(테스트 6개 가운데 5개: CI에서 VERIFIED가 나옴, 까닭 문장이 없음, 보고서 줄이 다름). 나머지 1개는 보통 테스트 삭제에 문장이 붙지 않는지 보는 것이라 그때도 통과
+- 2026-12-23 fix: `revertExceptionAllowed`가 CI 변수도 보고, 거절한 까닭은 `refusedRevert`가 두 검사에 같은 문장으로 줌. 보고서의 되돌리기 줄(세 언어), `docs/topics/autonomous-work.md`, `CHANGELOG.md`도 고침
+- 2026-12-23 확인: 고친 곳 여섯 군데를 복사본에서 하나씩 되돌려 보니 모두 이 기능의 테스트가 잡음
+- 2026-12-23 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-23 확인 못 함: 실제 GitHub에서 Revert 버튼으로 연 PR의 CI 화면과, 보호 설정을 잠시 끄고 합치는 과정(임시 저장소에서 CI 변수를 주어 확인)
+- 2026-12-23 확인 못 함: 중국어·영어 보고서 문장의 자연스러움(원어민 확인 없음)
+- 2026-12-23 verify: 관련 테스트 193개 통과(실패 0), 그 가운데 63개는 CI 변수를 준 채로도 통과. `npm run check:docs`·`npm run check:config` 통과, `scripts/audit-run . --base refs/remotes/origin/main` PASS. `scripts/verify`와 전체 테스트는 PR의 CI가 돌림 (human interventions: 0, none)
+- 2026-12-23 self-correct: nothing due

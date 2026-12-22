@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gitConfig } from "../git-config.mjs";
-import { exactRevertOf, revertExceptionAllowed, git, namedBase, resolveBase } from "../verify/git.mjs";
+import { exactRevertOf, refusedRevert, revertExceptionAllowed, git, namedBase, resolveBase } from "../verify/git.mjs";
 import { isProtectedRel } from "../guard.mjs";
 
 // Test files, relative to the audited root, at any depth so sub-projects (examples/<name>/) are included.
@@ -112,9 +112,10 @@ export function audit({ top, rootRel = "", mergeBase }) {
   try { cfg = JSON.parse(readFileSync(path.join(top, rootRel, "workflow.config.json"), "utf8")); } catch {}
   const protectedChanged = [...changed].filter((f) => isProtectedRel(f, cfg)).sort();
   // An exact revert of a commit on the base removes that commit's assertions on purpose (see verify/git.mjs).
-  const revertOf = findings.some((f) => f.kind === "removed-assertions") && revertExceptionAllowed() ? exactRevertOf(top, mergeBase) : null;
+  const removed = findings.some((f) => f.kind === "removed-assertions");
+  const revertOf = removed && revertExceptionAllowed() ? exactRevertOf(top, mergeBase) : null;
   if (revertOf) return { findings: findings.filter((f) => f.kind !== "removed-assertions"), protectedChanged, revertOf, status: findings.some((f) => f.kind !== "removed-assertions") ? "fail" : "pass" };
-  return { findings, protectedChanged, status: findings.length ? "fail" : "pass" };
+  return { findings, protectedChanged, refused: removed ? refusedRevert(top, mergeBase) : null, status: findings.length ? "fail" : "pass" };
 }
 
 function main() {
@@ -154,7 +155,8 @@ function main() {
   console.log(`audit-run: root ${rootRel || "."}, base ${baseName}, merge-base ${mergeBase.slice(0, 7)}`);
   for (const f of r.findings) console.log(`fail  ${f.kind}  ${f.file}: ${f.detail}`);
   if (r.protectedChanged.length) console.log(`info  protected paths changed (CODEOWNERS review and CI check these): ${r.protectedChanged.join(", ")}`);
-  if (r.revertOf) console.log(`info  exact revert of ${r.revertOf.slice(0, 12)}: removed assertions are allowed (a person merges reverts)`);
+  if (r.revertOf) console.log(`info  exact revert of ${r.revertOf.slice(0, 12)}: removed assertions are allowed (a person merges reverts). CI does not allow it.`);
+  if (r.refused) console.log(`info  ${r.refused}`);
   console.log(`audit-run: ${r.status === "pass" ? "PASS" : "FAIL"} (${r.findings.length} finding(s))`);
   return r.findings.length ? 1 : 0;
 }
