@@ -1,0 +1,11 @@
+   Before you write code, answer these in one line each and show the answers (skip a question that does not apply):
+   - Two requests change the same data at the same moment: which constraint, lock or conditional update decides who wins, and what does the loser get?
+   - The same request arrives twice: what makes the second one harmless?
+   - Which calls leave this service, and is a database transaction open while they run?
+   - An outside call times out: how do you find out what really happened?
+   - The outside call worked and saving our result failed: what brings the two back together?
+   - What did you check before a slow call that may have changed by the time it returns?
+   - Whose data is this, and where is the owner compared with the signed-in user?
+   - Which values from the client (price, owner, state) must be looked up instead of trusted?
+   - Can the caller tell the different failures apart?
+   - Which tests run requests at the same time, and which make an outside call fail?
