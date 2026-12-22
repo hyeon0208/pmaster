@@ -48,12 +48,12 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
-- [ ] T-071 [docs][scripts] AI가 읽는 문서는 영어로만(사용자 결정 2026-12-22): `docs/reference-code/`의 `.ko.md` 37개를 없애고 규칙을 `AGENTS.md`에 적고, 번역본을 다시 만들면 `check:docs`가 막음. 사람이 읽는 README·how-it-works·documents 번역은 그대로 둠 -> depends: T-063 -> files: docs/reference-code/, AGENTS.md, scripts/check-docs.mjs, scripts/lib/install/, scripts/test/, README.md, README.ko.md, README.zh.md -> feature: ai-docs-english -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: documents for the AI are English only
 
 
 
 ## Completed
 
+- [x] T-071 [docs][scripts] AI가 읽는 문서는 영어로만(사용자 결정 2026-12-22): `docs/reference-code/`의 `.ko.md` 37개를 없애고 규칙을 `AGENTS.md`에 적고, 번역본을 다시 만들면 `check:docs`가 막음. 사람이 읽는 README·how-it-works·documents 번역은 그대로 둠 -> depends: T-063 -> files: docs/reference-code/, AGENTS.md, scripts/check-docs.mjs, scripts/lib/install/, scripts/test/, README.md, README.ko.md, README.zh.md -> feature: ai-docs-english -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: documents for the AI are English only
 - [x] T-073 [scripts] 버그: gitleaks가 있는데도 실행 오류를 "gitleaks not found"로 알리고, 테스트의 가짜 gitleaks가 입력을 읽지 않아 CI가 가끔 판정 불가가 됨 -> files: scripts/lib/cross-review.mjs, scripts/test/ -> feature: gitleaks-error-reason -> verify: `scripts/verify` VERIFIED -> commit: fix: name the real gitleaks error
 - [x] T-072 [docs][scripts] (사용자 요청 2026-12-22) 이슈·PR·릴리즈 템플릿: 검토자가 한눈에 보게 종류별 템플릿을 두고, 새 프로젝트·연결·업데이트로 전달하고, `scripts/land`와 자율 작업이 채운 글로 PR을 엶 -> files: .github/, scripts/lib/install/, scripts/lib/land.mjs, scripts/lib/auto/, .claude/skills/pmx-run/, AGENTS.md, docs/ -> feature: writing-templates -> verify: `scripts/verify` VERIFIED -> commit: feat: issue, pull request and release templates
 - [x] T-063 [docs][scripts] 전문가 가이드의 서비스 맞춤 부분: `PRODUCT.md` 승인 뒤 스킬 `pmx-fit`이 전문가마다 한두 문장을 제안하고, 승인받은 것만 프로젝트가 관리하는 `product/experts/`에 씀. 단계 스킬이 자기 것만 읽음 -> depends: T-062 -> files: .claude/skills/, SKILLS.md, scripts/check-docs.mjs, scripts/lib/install/, scripts/test/, docs/, product/AGENTS.md, backend/AGENTS.md, frontend/, infra/AGENTS.md, templates/frontend/nextjs/, CHANGELOG.md -> verify: `scripts/verify` -> feature: fitted-guides -> skill: pmx-run -> commit: feat: expert guides fitted to the service

@@ -15,3 +15,5 @@
 - 2026-12-23 self-correct: nothing due
 - 2026-12-23 re-review: CLEAR (content:a86c872cdc62)
 - 2026-12-23 위 re-review는 패치를 적용한 내용의 key임. 적용 뒤 다른 파일이 바뀌면(main 합치기 포함) 다시 보기가 필요함
+- 2026-12-23 approved: intent and acceptance (4 items) by hyeonjun ("승인": 연결된 프로젝트의 옛 번역본은 막지 않음, 자동 검사는 docs/reference-code/만)
+- 2026-12-23 approval: 보호 파일 패치(scripts/check-docs.mjs, scripts/lib/install/install.mjs) by hyeonjun, 적용함
