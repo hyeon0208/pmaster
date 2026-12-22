@@ -29,7 +29,6 @@
 - [ ] T-033 [decision] 사람 확인(T-025에서 남김, `docs/adr/0008`): T-013 ④ — 같은 실패 횟수 기록을 보호된 `.pmaster/state/runs/<feature>/<run>.json`으로 옮기고 guard의 증거 보호 규칙·실행 폴더 이름 검사·보관 개수 연결을 뺄지. 사람이 확인한 ADR 0004와 안전장치를 바꾸므로 자율 작업이 정하지 않음. 승인되면 별도 작업으로 구현 -> verify: 사람 확인 -> skill: pmx-run -> commit: refactor: same-failure count in protected run records
 - [ ] T-034 [decision] 사람 확인(T-018 pmx-update): 실제 Claude Code 창에서 AI가 `/pmx-update`의 Apply 줄(`scripts/pmx-update … --yes <지문>`)을 실행하면 스크립트가 거절하는지(CLAUDECODE), 사람이 Claude Code 밖 터미널에서 같은 줄로 반영되는지, 공식 저장소(https)에서 clone과 세션 시작 알림(`git ls-remote`, 3초)이 되는지 -> verify: 사람 확인 -> skill: pmx-run -> commit: chore: confirm pmx-update apply in a real session
 - [ ] T-036 [decision] 사람이 할 일(다음 릴리스 태그를 만들기 전, T-035 ③): 릴리스 서명 열쇠와 예비 열쇠를 만들어 공개 열쇠를 `scripts/lib/update/allowed_signers`에 등록하고 다음 릴리스부터 서명한 태그로 낸다(순서: `docs/topics/pmx-update.md` "서명 열쇠"). 열쇠 없이 내면 그 릴리스를 설치한 프로젝트는 다음 릴리스의 서명을 확인하지 못한다. 함께 확인: T-035에서 자율 작업이 정한 ADR 0012(서명 정책)·0013(.gitignore 블록)·0014(`--dump-plan`) -> verify: 사람 확인 -> skill: pmx-run -> commit: chore: register release signing keys
-- [ ] T-038 [scripts] T-028에서 남긴 것: 자율 작업의 기록 표시 `(by 자율 작업)`이 en·zh 프로젝트의 progress.md·결정 기록에도 한국어로 남음. 언어별로 적고 읽을 때는 세 언어를 모두 알아듣게(`scripts/lib/auto/main.mjs` leaderPrompt·taskFacts) -> depends: T-028 -> files: scripts/lib/auto/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: autonomous work records name their author in the docs language
 - [ ] T-039 [decision] 사람 확인(T-032에서 남김): 시작 화면이 `prepare`가 출력한 글과 다르면 사람에게 뜨기 전에 막기 — `.claude/settings.json`의 PreToolUse에 AskUserQuestion을 더해 `scripts/lib/auto/hook.mjs`의 같은 비교를 쓴다(자율 작업은 이 파일을 고칠 수 없음). 답한 뒤의 확인은 그대로 둔다. 함께: 시작하지 않았다는 안내 뒤 사람이 새로 입력하면 그 뒤의 [시작]이 안내 없이 무시됨 -> depends: T-032 -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: check the start screen before it is shown
 - [ ] T-044 [scripts] T-029 검토(bugs-1-r1-7)의 설계 대안: 사람이 읽는 출력에서 정규식으로 실패를 짐작하지 말고, 아는 실행기에는 기계용 출력(node는 두 번째 `--test-reporter`로 junit이나 작은 자체 reporter를 증거 폴더에)을 받아 파일+테스트 이름으로 서명을 만들고 글 짐작은 나머지에만 씀. 테스트 뒤 비동기 오류의 원인(`ℹ Error: …` 줄)도 이때 담음(지금은 파일 이름만 남음). T-041(출력 없는 실패)과 함께 볼 것 -> depends: T-029 -> files: scripts/lib/verify/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: refactor: failure signatures from a structured test report
 - [ ] T-051 [scripts] T-037에서 남긴 것: `git replace`는 커밋 내용을 바꿔 보이고 작업 폴더끼리 함께 써서, 리더가 쓰면 정확한 이름으로 읽어도 검사·검토가 다른 내용을 봄(guard가 막지 않음, 코드로만 확인). 실행기·verify·audit-run·judge의 git을 `GIT_NO_REPLACE_OBJECTS=1`로 돌릴지, guard로 막을지 -> depends: T-037 -> files: scripts/lib/auto/, scripts/lib/verify/, scripts/lib/audit/, .claude/agents/judge.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: git replace cannot change what the checks see
@@ -43,6 +42,8 @@
 ## In Progress
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
+
+- [ ] T-038 [scripts] T-028에서 남긴 것: 자율 작업의 기록 표시 `(by 자율 작업)`이 en·zh 프로젝트의 progress.md·결정 기록에도 한국어로 남음. 언어별로 적고 읽을 때는 세 언어를 모두 알아듣게(`scripts/lib/auto/main.mjs` leaderPrompt·taskFacts) -> depends: T-028 -> feature: auto-author-marker -> files: scripts/lib/auto/, scripts/test/, docs/, CHANGELOG.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: autonomous work records name their author in the docs language
 
 ## Completed
 
