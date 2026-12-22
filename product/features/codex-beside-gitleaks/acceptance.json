@@ -1,0 +1,16 @@
+{
+  "feature": "codex-beside-gitleaks",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "real-codex-not-called",
+      "description": "codex가 gitleaks와 같은 폴더에 깔린 컴퓨터에서도 cross-review의 \"codex가 없음\" 테스트가 통과하고 깔린 codex를 부르지 않는다 (고치기 전: 진짜 codex를 불러 실패함)",
+      "steps": [
+        "gitleaks 링크와, 불리면 표시를 남기는 가짜 codex를 같은 폴더에 두고 그 폴더를 PATH의 맨 앞에 둔다",
+        "그 PATH로 cross-review.test.mjs의 criterion 3 테스트를 따로 돌린다",
+        "가짜 codex가 불린 표시가 없고 테스트가 통과한다"
+      ],
+      "verify": "node --test --test-name-pattern '^real-codex-not-called:' scripts/test/cross-review.test.mjs"
+    }
+  ]
+}

@@ -149,8 +149,8 @@ const rows = [
   ...result.schema.flatMap((s) => (s.status === "fail" ? s.errors.map((e) => ({ kind: "schema", name: s.file, status: "fail", reason: e })) : [])),
   ...(result.tasks.status === "fail" ? [{ kind: "tasks", name: "TASKS.md", status: "fail", reason: result.tasks.reason }] : []),
   ...(result.testCount.status === "fail" ? [{ kind: "tests", name: "test count", status: "fail", reason: result.testCount.reason }] : []),
-  ...result.checks.map((c) => ({ kind: "check", name: c.name, status: c.status, reason: c.reason, timedOut: c.timedOut, log: c.log, output: c.output, exitCode: c.exitCode })),
-  ...result.acceptance.map((a) => ({ kind: "acceptance", name: `${a.feature}/${a.id}`, status: a.status, reason: a.reason, timedOut: a.timedOut, log: a.log, output: a.output, exitCode: a.exitCode })),
+  ...result.checks.map((c) => ({ kind: "check", name: c.name, status: c.status, reason: c.reason, timedOut: c.timedOut, log: c.log, output: c.output, exitCode: c.exitCode, tests: c.tests })),
+  ...result.acceptance.map((a) => ({ kind: "acceptance", name: `${a.feature}/${a.id}`, status: a.status, reason: a.reason, timedOut: a.timedOut, log: a.log, output: a.output, exitCode: a.exitCode, tests: a.tests })),
   ...result.red.map((r) => ({ kind: "red", name: `${r.feature}/${r.id}`, status: r.status, reason: r.reason, timedOut: r.timedOut })),
   ...result.criteriaChanged.map((c) => ({ kind: "criteria", name: `${c.feature}/${c.id}`, status: "fail",
     reason: c.kind === "removed"
@@ -165,6 +165,7 @@ const unsure = rows.filter((r) => r.status === "inconclusive" || r.status === "f
 const failed = (bad.length ? bad : unsure).map(failureOf);
 result.signatures = failed.map((f) => f.signature);
 result.verdict = bad.length ? "NOT VERIFIED" : unsure.length ? "INCONCLUSIVE" : "VERIFIED";
+result.failed = [...bad, ...unsure].map((r) => ({ name: `${r.kind} ${r.name}`, status: r.status, tests: r.tests ?? [] }));
 result.passed = result.acceptance.filter((a) => a.status === "pass").length;
 const code = { VERIFIED: 0, "NOT VERIFIED": 1, INCONCLUSIVE: 2 }[result.verdict];
 
@@ -234,10 +235,11 @@ try {
   mistakeLines.push(`  warning: could not prune old evidence (${e.message}).`);
 }
 
+const NAMED = 10; // failed tests named under a row; result.json has them all
 const lines = [`verify: ${result.verdict} (root ${result.root}, base ${base ?? "none"}, merge-base ${mergeBase.slice(0, 7)})`];
 if (mergeBase === head) lines.push("  note: merge-base is HEAD: only uncommitted changes are compared (new items, test counts).");
 const ran = result.checks.length + result.acceptance.length + result.red.length;
-if (result.testCount.revertOf) lines.push(`  exact revert of ${result.testCount.revertOf.slice(0, 12)}: fewer tests are allowed (a person merges reverts)`);
+if (result.testCount.revertOf) lines.push(`  exact revert of ${result.testCount.revertOf.slice(0, 12)}: fewer tests are allowed (a person merges reverts). CI does not allow it.`);
 lines.push(`  ran ${result.checks.length} checks, ${result.acceptance.length} acceptance items, ${result.red.length} red checks; tests ${result.testCount.base} -> ${result.testCount.current}`);
 const taken = result.acceptance.filter((a) => a.from === SUITE).length;
 if (taken) lines.push(`  ${taken} of the acceptance items name tests that ${SUITE} had just passed: its result was used, they were not run again.`);
@@ -245,6 +247,7 @@ for (const x of unknownAlone(workflowConfig, sets)) lines.push(`  note: verify.a
 if (ran === 0) lines.push("  note: nothing changed since the merge-base and no acceptance items, so nothing ran.");
 for (const r of [...bad, ...unsure]) {
   lines.push(`  ${r.status.padEnd(12)} ${r.kind} ${r.name}${r.reason ? `: ${r.reason}` : ""}${r.log ? ` (log ${rel(r.log)})` : ""}`);
+  if (r.tests?.length) lines.push(`      failed tests: ${r.tests.slice(0, NAMED).map((t) => t.slice(0, 160)).join("; ")}${r.tests.length > NAMED ? `; and ${r.tests.length - NAMED} more` : ""}`);
   if (r.status !== "flaky" && failureOf(r).silent) {
     lines.push(`      printed nothing (exit ${r.exitCode ?? "?"}): its cause cannot be told, so it is not recorded as a mistake and stops only after ${2 * maxSame} runs in a row. Make the command print what failed (do not swallow it with grep -q or /dev/null).`);
   }

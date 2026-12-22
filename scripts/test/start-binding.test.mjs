@@ -3,15 +3,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { onAnswer, onPrompt } from "../lib/auto/hook.mjs";
 import { paths, readJson, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { textOf } from "../lib/auto/text.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const AUTO = path.join(import.meta.dirname, "..", "lib", "auto");
-const tmp = (p) => mkdtempSync(path.join(os.tmpdir(), p));
+const tmp = (p) => tempDir(p);
 
 // Never the real run's state or login. A started runner ends at once: the temporary project has no scripts/ to freeze.
 for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_")) delete process.env[k];

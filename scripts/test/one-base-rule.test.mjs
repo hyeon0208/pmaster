@@ -4,12 +4,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { checkBash } from "../lib/guard.mjs";
 import { activeTask } from "../lib/status.mjs";
 import { resolveBase } from "../lib/verify/git.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 // The same in an autonomous session and in pull-request CI: both set variables that the code under test reads.
 for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_") || k === "GITHUB_BASE_REF") delete process.env[k];
@@ -19,7 +20,7 @@ const tasksMd = (done) => `# Tasks\n\n## Planned\n\n## In Progress\n\n## Complet
 
 // A repository whose main has one commit with an empty task list.
 function withRepo(mergeInto, fn) {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-one-base-"));
+  const dir = tempDir("pmx-one-base-");
   const g = (...a) => execFileSync("git", a, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const commit = (done, msg) => {
     writeFileSync(path.join(dir, "TASKS.md"), tasksMd(done));

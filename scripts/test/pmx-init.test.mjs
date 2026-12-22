@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { QUESTIONS, normalize, visible } from "../lib/install/answers.mjs";
 import { planFiles, stripCiMarkers } from "../lib/install/install.mjs";
 import { REQUIRED_CHECKS, githubPlan, printable, runPlan } from "../lib/install/github.mjs";
 import { choicesOf, defaultFolder, defaultIndex, moveIndex, projectsDir, saveProjectsDir, userConfigFile } from "../lib/install/wizard.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const cli = path.join(repo, "scripts", "pmx-init");
@@ -20,7 +20,7 @@ const env = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT
 delete env.GITHUB_ACTIONS;
 
 function make(answers, extra = [], e = env) {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-init-"));
+  const dir = tempDir("pmx-init-");
   const file = path.join(dir, "answers.json");
   writeFileSync(file, JSON.stringify(answers));
   const out = path.join(dir, "project");
@@ -183,7 +183,7 @@ test("ci.yml: markers decide steps and lines; job names are the required checks"
 
 // git-modes success criterion 4: the mode can be switched with scripts/pmx-init --mode, in pmaster and in a project.
 test("--mode in a project: rewrites only the git block, keeps the other keys, removes old keys; other options need pmaster", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-mode-"));
+  const dir = tempDir("pmx-mode-");
   try {
     for (const [f, { data }] of planFiles(DEFAULT)) if (f === "scripts/pmx-init" || f.startsWith("scripts/lib/")) {
       mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
@@ -214,7 +214,7 @@ test("--mode in a project: rewrites only the git block, keeps the other keys, re
 });
 
 test("--mode in the pmaster clone takes --root", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-mode-root-"));
+  const dir = tempDir("pmx-mode-root-");
   try {
     writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify({ maxIterations: 3 }));
     const r = spawnSync(path.join(import.meta.dirname, "..", "pmx-init"), ["--mode", "fast", "--root", dir], { encoding: "utf8" });
@@ -226,7 +226,7 @@ test("--mode in the pmaster clone takes --root", () => {
 });
 
 test("default folder for new projects: home until set once, then kept per person outside the clone", () => {
-  const home = mkdtempSync(path.join(tmpdir(), "pmx-home-"));
+  const home = tempDir("pmx-home-");
   try {
     const env = { HOME: home };
     assert.equal(userConfigFile(env), path.join(home, ".config", "pmaster", "config.json"));
@@ -296,7 +296,7 @@ test("criteria 5 and 7: a real install commits, turns hooks on, keeps local skil
 });
 
 test("refuses a folder that is not empty, inside pmaster, or a git user that is not set", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-init-"));
+  const dir = tempDir("pmx-init-");
   const file = path.join(dir, "a.json");
   writeFileSync(file, JSON.stringify(fixture("default")));
   writeFileSync(path.join(dir, "keep.txt"), "x");
@@ -306,7 +306,7 @@ test("refuses a folder that is not empty, inside pmaster, or a git user that is 
   r = spawnSync(cli, ["--answers", file, "--out", path.join(repo, "tmp-pmx-init-out")], { encoding: "utf8", env });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /inside the pmaster clone/);
-  const home = mkdtempSync(path.join(tmpdir(), "pmx-home-"));
+  const home = tempDir("pmx-home-");
   const bare = { PATH: process.env.PATH, HOME: home, GIT_CONFIG_NOSYSTEM: "1" };
   const out = path.join(dir, "new");
   r = spawnSync(cli, ["--answers", file, "--out", out], { encoding: "utf8", env: bare });

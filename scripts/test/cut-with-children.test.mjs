@@ -3,15 +3,15 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { runClaude } from "../lib/auto/claude.mjs";
 import { sh, tempProject } from "./verify-helpers.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const LIFE_MS = 20_000;
 const LIMIT = { timeout: 120_000 };
-const temp = (p = "pmx-cut-") => mkdtempSync(path.join(tmpdir(), p));
+const temp = (p = "pmx-cut-") => tempDir(p);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(ok, ms = 10_000) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (ok()) return true;
@@ -55,16 +55,15 @@ function patch(dir, name, files) {
   sh(dir, `mkdir -p .pmaster/corrections/m-1 && git add -A && git diff --cached > "${file}" && git reset -q --hard`);
   return file;
 }
-function proveProject() {
-  const dir = tempProject({ "src/a.txt": "ok\n" });
+function proveProject(files = {}) {
+  const dir = tempProject({ "src/a.txt": "ok\n", ...files });
   sh(dir, "git switch -q main");
   const check = patch(dir, "check.patch", { "check.cjs": "process.exit(0)\n" });
   const repro = patch(dir, "repro.patch", { "src/c.txt": "forbidden\n" });
   sh(dir, "git switch -q feat");
   return { dir, check, repro, tmp: temp("pmx-cut-tmp-") };
 }
-// By its real path: called through a symlinked folder (/var on macOS) the script's main check does not match.
-const proveBin = (p) => path.join(realpathSync(p.dir), "scripts/prove-check");
+const proveBin = (p) => path.join(p.dir, "scripts/prove-check");
 const proveArgs = (p, run) => ["--check", p.check, "--repro", p.repro, "--run", run, "--base", "main"];
 const proveEnv = (p, extra = {}) => ({ ...process.env, TMPDIR: p.tmp, ...extra });
 const leftWorktrees = (p) => readdirSync(p.tmp).filter((f) => f.startsWith("pmx-prove-")).length + sh(p.dir, "git worktree list").stdout.trim().split("\n").length - 1;
@@ -129,6 +128,83 @@ test("prove-check-stopped: a prove-check stopped from outside leaves no processe
   assert.ok(!existsSync(path.join(path.dirname(p.check), "proof.json")), "a proof was written");
   assert.ok(await allDie(pidsIn(h.pids)), "the child or grandchild is still running");
   assert.equal(leftWorktrees(p), 0);
+});
+
+// The dependency install before each case (scripts/worktree-deps, T-055): a project whose lockfile makes it call npm,
+// and a PATH whose npm is the given sh body. ran is a file that the run makes, so it shows whether the run started.
+function installProject(npm) {
+  const p = proveProject({ "package-lock.json": "{}\n" });
+  const bin = temp();
+  writeFileSync(path.join(bin, "npm"), `#!/bin/sh\n${npm}\n`);
+  chmodSync(path.join(bin, "npm"), 0o755);
+  const ran = path.join(bin, "ran");
+  return { ...p, ran, args: proveArgs(p, `touch "${ran}"`), env: (extra = {}) => proveEnv(p, { PATH: `${bin}:${process.env.PATH}`, ...extra }) };
+}
+function assertInstallProvesNothing(p, r, why) {
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes(`NOT PROVEN (the dependency install did not finish (${why}))`), r.stdout);
+  const j = proof(p);
+  assert.equal(j.proven, false);
+  assert.equal(j.reason, `the dependency install did not finish (${why})`);
+  assert.deepEqual(j.cases.map((c) => [c.ok, Boolean(c.notRun)]), [[false, false], [false, true], [false, true]]);
+  assert.match(j.cases[0].output, /worktree-deps: \. npm ci/);
+  assert.ok(!existsSync(p.ran), "the run started");
+  assert.equal(leftWorktrees(p), 0);
+}
+
+test("prove-deps-cut: an install that ignores SIGTERM is cut with its grandchild, and nothing is proven", LIMIT, async () => {
+  const h = hang();
+  const p = installProject(`exec "${process.execPath}" "${h.script}" ignore`);
+  const start = Date.now();
+  const r = spawnSync(proveBin(p), p.args, { cwd: p.dir, encoding: "utf8", env: p.env({ PMX_PROVE_LIMIT_SEC: "2" }) });
+  assert.ok(Date.now() - start < LIFE_MS - 4000, `took ${Date.now() - start} ms`);
+  assertInstallProvesNothing(p, r, "timed out after 2s");
+  const pids = pidsIn(h.pids);
+  assert.equal(pids.length, 2, "the install did not hang once");
+  assert.ok(await allDie(pids), "the install or its child is still running");
+});
+
+test("prove-deps-stopped: a prove-check stopped during the install ends at once and leaves nothing", LIMIT, async () => {
+  const h = hang();
+  const p = installProject(`exec "${process.execPath}" "${h.script}" ignore`);
+  const child = spawn(proveBin(p), p.args, { cwd: p.dir, env: p.env(), stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  child.stdout.on("data", (d) => (out += d));
+  child.stderr.on("data", (d) => (out += d));
+  const code = new Promise((r) => child.on("close", (c, s) => r(c ?? s)));
+  assert.ok(await until(() => pidsIn(h.pids).length === 2, 30_000), "the install did not start");
+  const start = Date.now();
+  child.kill("SIGTERM");
+  const c = await code;
+  assert.ok(Date.now() - start < LIFE_MS - 4000, `took ${Date.now() - start} ms`);
+  assert.notEqual(c, 0);
+  assert.match(out, /stopped by SIGTERM/);
+  assert.ok(!existsSync(path.join(path.dirname(p.check), "proof.json")), "a proof was written");
+  assert.ok(!existsSync(p.ran), "the run started");
+  assert.ok(await allDie(pidsIn(h.pids)), "the install or its child is still running");
+  assert.equal(leftWorktrees(p), 0);
+});
+
+test("prove-deps-killed: an install that a signal killed proves nothing, and what it left is cut", LIMIT, async () => {
+  const pids = path.join(temp(), "pids");
+  started.push(pids);
+  // Kills the worktree-deps processes right above it, the top one first (else it would end with 1 when its subshell
+  // dies), and nothing further up; then it holds the output.
+  const p = installProject(`echo $$ >> "${pids}"
+p=$PPID
+above=
+while case "$(ps -ww -o args= -p "$p")" in *scripts/worktree-deps*) true;; *) false;; esac; do
+  above="$p $above"
+  p=$(ps -o ppid= -p "$p" | tr -d ' ')
+done
+kill -9 $above
+exec sleep ${LIFE_MS / 1000}`);
+  const start = Date.now();
+  const r = spawnSync(proveBin(p), p.args, { cwd: p.dir, encoding: "utf8", env: p.env() });
+  assert.ok(Date.now() - start < LIFE_MS - 4000, `took ${Date.now() - start} ms`);
+  assertInstallProvesNothing(p, r, "signal SIGKILL");
+  assert.equal(pidsIn(pids).length, 1);
+  assert.ok(await allDie(pidsIn(pids)), "what the install left is still running");
 });
 
 // A fake claude: prints a successful result line, then per FAKE_MODE:

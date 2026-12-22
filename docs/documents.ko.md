@@ -86,6 +86,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 무엇 | 어디 | 누가 쓰나 | 언제 읽나 | Git | 언제 지워지나 |
 |---|---|---|---|---|---|
 | 실행 상태와 승인 | `~/.pmaster/auto/<repo>/` | `scripts/pmx-auto`와 그 hook | 실행기 | 아니오 | 실행기가 |
+| 통과하지 못한 고정 검사의 로그 | `~/.pmaster/auto/<repo>/runs/<run>/checks/` | 실행기 | 고치는 리더와 사람(보고서에 폴더가 적힘) | 아니오 | 실행 기록과 함께(최근 10번만 남음), 작업마다 마지막 6번 |
 | 실행 작업 폴더와 고정 도구 | `~/.pmaster/auto-work/<repo>/<run>/` | 실행기 | 리더와 검토자 | 아니오 | 실행이 끝난 뒤 |
 | 아침 보고서 | `.pmaster/auto/<date>/report.md` | 실행기 | 실행 뒤 사람 | 아니오 | 손으로 |
 | 주제 문서(pmaster 저장소만) | `docs/topics/autonomous-work.md` | AI, 바뀔 때마다 고침 | 자율 작업을 바꾸기 전 | 예 | 지우지 않음 |

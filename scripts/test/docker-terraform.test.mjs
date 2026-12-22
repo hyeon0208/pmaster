@@ -3,12 +3,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { normalize } from "../lib/install/answers.mjs";
 import { planFiles } from "../lib/install/install.mjs";
 import { fakeBin, lastResult, tempProject, verify } from "./verify-helpers.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 // A docker that is not installed, placed first on PATH so it hides a real one (CI has /usr/bin/docker).
 const noDocker = () => fakeBin({ docker: "echo 'docker: command not found' >&2; exit 127" });
@@ -52,7 +52,7 @@ test("criterion 2: deploy settings hold no development settings", () => {
   const deploy = read("scripts/compose-deploy").replace(/^\s*#.*$/gm, "");
   assert.match(deploy, /docker compose -f compose\.yaml up -d/);
   assert.doesNotMatch(deploy, /override|-f compose\.yaml\s+-f/, "only compose.yaml");
-  const tmp = mkdtempSync(path.join(tmpdir(), "pmx-deploy-config-"));
+  const tmp = tempDir("pmx-deploy-config-");
   writeFileSync(path.join(tmp, "compose.yaml"), read("compose.yaml"));
   writeFileSync(path.join(tmp, "compose.override.yaml"), read("compose.override.yaml"));
   writeFileSync(path.join(tmp, ".env"), "");
@@ -76,7 +76,7 @@ test("criterion 3: verify reaches a verdict without Docker", () => {
 });
 
 test("criterion 3: dev-up without Docker stops with a hint instead of hanging", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-devup-nodocker-"));
+  const dir = tempDir("pmx-devup-nodocker-");
   writeFileSync(path.join(dir, "compose.yaml"), read("compose.yaml"));
   const r = spawnSync("bash", [path.join(repo, "scripts", "dev-up"), "--root", dir], { encoding: "utf8", env: { ...process.env, PATH: noDocker() }, timeout: 30000 });
   assert.equal(r.status, 1);
@@ -122,7 +122,7 @@ test("criterion 1 (live): one `docker compose up` starts backend, frontend and d
   for (const [i, frontend] of ["react-vite", "nextjs"].entries()) {
     // Own ports per run: fetch keeps connections alive, and the previous project's socket is gone.
     const port = (base) => String(base + i * 10);
-    const dir = mkdtempSync(path.join(tmpdir(), `pmx-compose-${frontend}-`));
+    const dir = tempDir(`pmx-compose-${frontend}-`);
     for (const [f, { data }] of planFiles(answers({ frontend }))) {
       mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
       writeFileSync(path.join(dir, f), data);

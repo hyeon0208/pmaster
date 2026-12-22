@@ -3,14 +3,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { runWithRetry, sh as run } from "../lib/verify/run.mjs";
 import { acceptance, commit, fakeBin, item, lastResult, sh, tempProject } from "./verify-helpers.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const LIFE_MS = 15_000;
-const temp = () => mkdtempSync(path.join(tmpdir(), "pmx-hung-"));
+const temp = () => tempDir("pmx-hung-");
 const read = (f) => (existsSync(f) ? readFileSync(f, "utf8") : "");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(ok, ms = 10_000) {

@@ -4,9 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { tempDir } from "./temp-dir.mjs";
 
 const repoRoot = path.join(import.meta.dirname, "..", "..");
 const GUARD = path.join(repoRoot, "scripts", "lib", "guard.mjs");
@@ -18,7 +18,7 @@ const HANGUL = /[가-힣]/;
 const baseEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("PMX_AUTO_") && !k.startsWith("CLAUDE_CODE_"))), CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ATTENDED: "1" };
 
 function makeRepo(lang = "ko") {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "pmx-pa-")));
+  const root = tempDir("pmx-pa-");
   const sh = (cmd) => spawnSync("bash", ["-c", cmd], { cwd: root, encoding: "utf8" });
   sh("git init -q -b main && git config user.email t@t && git config user.name t");
   for (const d of ["scripts/lib/verify", "scripts/lib/audit", "scripts/lib/auto", "scripts/test", ".claude/skills/a", ".githooks", ".github/workflows", "src", ".pmaster/state", ".pmaster/evidence/f/20261216-000000", ".pmaster/patches"]) mkdirSync(path.join(root, d), { recursive: true });
@@ -139,7 +139,7 @@ test("no-human-no-ask: modes nobody can answer, and autonomous work, block with 
 
 test("never-ask-state: git internals and check state stay blocked even when a person could answer", () => {
   const root = makeRepo();
-  const autoHome = realpathSync(mkdtempSync(path.join(tmpdir(), "pmx-pa-home-")));
+  const autoHome = tempDir("pmx-pa-home-");
   assertAsk(edit(root, "scripts/lib/x.mjs"), "control");
   for (const rel of [".git/config", ".git/hooks/pre-commit", ".git/info/exclude", ".pmaster/state/red.json", ".pmaster/evidence/f/20261216-000000/result.json"]) {
     assertBlockedNoAsk(edit(root, rel), `Edit ${rel}`);
@@ -209,7 +209,7 @@ test("bash-never-asks: Bash commands and MCP writes never get the prompt", () =>
 
 test("forgery-no-effect: records, transcripts and hook runs the agent can make do not change any verdict", () => {
   const root = makeRepo();
-  const autoHome = realpathSync(mkdtempSync(path.join(tmpdir(), "pmx-pa-home-")));
+  const autoHome = tempDir("pmx-pa-home-");
   const sha = "a".repeat(64);
   const patch = "diff --git a/scripts/lib/x.mjs b/scripts/lib/x.mjs\n--- a/scripts/lib/x.mjs\n+++ b/scripts/lib/x.mjs\n@@ -1 +1 @@\n-export const x = 1;\n+export const x = 2;\n";
   writeFileSync(path.join(root, ".pmaster/patches/fix.patch"), patch);

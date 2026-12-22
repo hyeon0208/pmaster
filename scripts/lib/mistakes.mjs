@@ -1,7 +1,7 @@
 // Mistake log for self-correct: one JSON line per mistake in the main checkout's .pmaster/mistakes.jsonl
 // (worktrees share it through the git common dir). verify writes agent lines; pmx-run writes user and judge lines;
 // pmx-correct reads `due` and resolves lines. The file is gitignored and unprotected (self-correct intent).
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { withLock, writeAtomic } from "./state-file.mjs";
 import path from "node:path";
 import { git, showAt, toTop } from "./verify/git.mjs";
@@ -9,7 +9,7 @@ import { parse } from "./verify/acceptance.mjs";
 import { sameTime } from "./verify/signature.mjs";
 import { inProgress, readTasks } from "./verify/tasks.mjs";
 import { parseArgs } from "node:util";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 export const DEFAULTS = { threshold: 2, userThreshold: 1, autoApply: true };
 
@@ -229,7 +229,8 @@ export function cli(argv, cwd = process.cwd(), now = new Date().toISOString()) {
   return { code: 2, out: usage };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
+if (isMain) {
   let r;
   try {
     r = cli(process.argv.slice(2));

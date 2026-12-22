@@ -1,0 +1,24 @@
+{
+  "feature": "test-temp-cleanup",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "own-run-leaves-nothing",
+      "description": "테스트 파일을 따로 돌려도 끝나면 임시 폴더에 아무것도 남지 않는다. 테스트가 부른 코드가 만든 폴더도 마찬가지다",
+      "steps": [
+        "빈 임시 폴더를 주고 테스트 파일 하나를 node --test로 직접 실행",
+        "끝난 뒤 그 폴더에 새로 생긴 것이 없음"
+      ],
+      "verify": "node --test --test-name-pattern '^own-run-leaves-nothing' scripts/test/verify-temp-cleanup.test.mjs"
+    },
+    {
+      "id": "direct-temp-refused",
+      "description": "새 테스트가 시스템 임시 폴더에 직접 폴더를 만들면 검사가 실패하고 무엇을 써야 하는지 알려 준다",
+      "steps": [
+        "scripts/test의 파일에서 직접 만드는 곳을 찾음",
+        "하나도 없음"
+      ],
+      "verify": "node --test --test-name-pattern '^direct-temp-refused' scripts/test/verify-temp-cleanup.test.mjs"
+    }
+  ]
+}

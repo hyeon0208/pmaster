@@ -1,21 +1,17 @@
 // Temp folders of tests, removed when the test process ends, so a test file run on its own leaves nothing either.
 // (scripts/verify also gives every command it runs a temp folder of its own and removes it.)
+// Importing this gives the process a temp folder of its own (TMPDIR), so what the code under test and its child
+// processes make there goes with it.
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-const made = [];
-export function tempDir(prefix) {
-  if (!made.length) {
-    process.on("exit", () => {
-      for (const dir of made) {
-        try {
-          rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
-        } catch {} // a left folder fails no test
-      }
-    });
-  }
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
-  made.push(dir);
-  return dir;
-}
+const own = realpathSync(mkdtempSync(path.join(tmpdir(), "pmt-")));
+process.env.TMPDIR = own;
+process.on("exit", () => {
+  try {
+    rmSync(own, { recursive: true, force: true, maxRetries: 3 });
+  } catch {} // a left folder fails no test
+});
+
+export const tempDir = (prefix) => mkdtempSync(path.join(own, prefix));

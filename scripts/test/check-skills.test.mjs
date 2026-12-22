@@ -3,9 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { tempDir } from "./temp-dir.mjs";
 
 const scripts = path.join(import.meta.dirname, "..");
 const CHECK = path.join(scripts, "check-skills.mjs");
@@ -16,7 +16,7 @@ const skill = (name, description) => `---\nname: ${name}\ndescription: ${descrip
 const put = (file, text) => { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, text); };
 
 function setup({ user = {}, plugin = {}, folder = {} } = {}) {
-  const base = mkdtempSync(path.join(tmpdir(), "check-skills-"));
+  const base = tempDir("check-skills-");
   const root = path.join(base, "project");
   const home = path.join(base, "home");
   put(path.join(root, ".claude/skills/pmx-tdd/SKILL.md"), skill("pmx-tdd", TDD));

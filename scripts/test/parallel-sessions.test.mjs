@@ -5,9 +5,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const CLI = path.join(repo, "scripts", "pmx-session");
@@ -37,7 +37,7 @@ const TASKS = `# Tasks
 const TERMINAL_ENV = /^(TMUX|TMUX_PANE|HC_.*|CMUX_.*|HERDR_.*)$/;
 
 function fixture(config, { tasks = TASKS, files = {} } = {}) {
-  const base = realpathSync(mkdtempSync(path.join(tmpdir(), "pmx sessions ")));
+  const base = tempDir("pmx sessions ");
   const root = path.join(base, "my app");
   const home = path.join(base, "home");
   const bin = path.join(base, "bin");
@@ -402,7 +402,7 @@ test("open run at the same time: every session is listed, and one open never rew
 });
 
 test("criterion 4: the schema accepts the sessions block and rejects unknown keys in it", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "pmx-sessions-config-"));
+  const dir = tempDir("pmx-sessions-config-");
   const check = (cfg) => {
     const p = path.join(dir, `${Math.random()}.json`);
     writeFileSync(p, JSON.stringify(cfg));

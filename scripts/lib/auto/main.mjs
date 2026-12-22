@@ -9,9 +9,10 @@
 // the hooks frozen at the start (--settings, stage-1 test T8) and PMX_AUTO_RUN set.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statfsSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gitConfig } from "../git-config.mjs";
 import { isProtectedRel } from "../guard.mjs";
@@ -23,13 +24,14 @@ import { publish } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
 import { criteriaReasons, gateReasons, openCriticals, safetyFiles } from "./gate.mjs";
-import { acceptanceFacts, approvedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
+import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
 import { notice, notify } from "./notify.mjs";
 import { oneLine, statusText } from "./hook.mjs";
 import { finalSeats, rangeProblem, reviewCommit, roundPlan, storedReviews } from "./review.mjs";
 import { configRange, parseRange, rangeText } from "../review/lineup.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
 import { BASE_CHECKS, changedPaths, ciChecksAlone, ciState, failedLogs, lightChange, readCi, watched } from "./ci.mjs";
+import { addCheck, checkNote, failedText, keepCheck } from "./check-logs.mjs";
 import { appendLine, isStopped, paths, readJson, readLines, repoKey, runAlive, setStop, stateDir, writeJson } from "./state.mjs";
 
 export const TASK_HOURS = 4;
@@ -56,6 +58,13 @@ export function gitConfigPrint(cwd) {
   const read = (...a) => git(cwd, "config", ...a, "--list", "-z").out.split("\0").filter((e) => !TRACKING.test(e)).join("\0");
   const pointer = (() => { try { return readFileSync(path.join(cwd, ".git"), "utf8"); } catch { return "dir"; } })();
   return [read("--local"), read("--worktree"), pointer].join("\n--\n");
+}
+// What makes git show other content or parents for a commit (git-replace): refs/replace/ and the older grafts file, both
+// shared with the person's checkout, where the next commit could undo files of main unseen. The runner's own git ignores
+// them (REAL_COMMITS). Not --git-path info/grafts: that answers with GIT_GRAFT_FILE.
+function gitMarks(cwd) {
+  const file = path.join(git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir").out, "info", "grafts");
+  return `${git(cwd, "for-each-ref", "--format=%(refname) %(objectname)", "refs/replace").out}\n--\n${existsSync(file) ? readFileSync(file, "utf8") : ""}`;
 }
 const gh = (cwd, ...args) => sh("gh", args, { cwd });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -201,6 +210,7 @@ export const leaderPrompt = (task, run, branch, { ci = false } = {}) => [
   "- In this worktree you may change protected paths (scripts/, .claude/, .github/) while this run is live, except workflow.config.json and .claude/settings*.json. If the guard still blocks something the task needs, stop with BLOCKED: <the path and why>; never copy the work to another folder to get around it.",
   `- Deploy, production database and payment keys are not available. Build what needs them as a test double that only turns on in development and tests and stops the app from starting in production, and write it in progress.md as \`- <date> ${textOf(run.lang).runner.notChecked} <what>\` (one line each, exactly this marker).`,
   "- Something needed for the goal but outside this task: if the goal cannot be met without it, run `scripts/pmx-auto add-task --title <title> --why <why>` (at most 3 in a run); otherwise write it in TASKS.md only.",
+  ...(task.failedChecks?.length ? [`The last frozen checks (the ones fixed at the start of the run) did not pass on ${task.failedChecks.at(-1).head.slice(0, 12)}.\n${checkNote(task.failedChecks.at(-1))}`] : []),
   finish(ci),
   "End your answer with two lines: `SUMMARY: <one plain sentence in the docsLanguage of workflow.config.json: what a user can do now>` and `DONE` (or `BLOCKED: <reason>`).",
 ].join("\n");
@@ -226,7 +236,8 @@ const criteriaPrompt = (head, reasons, { approved, files }, ci = false) => [
 ].join("\n\n");
 
 // Frozen checks on one commit, in a separate worktree whose check commands are the frozen ones (stage-1 T11).
-export function frozenChecks(root, frozen, sha, dir, baseRef, verifyBase = baseRef) {
+// keepIn: the folder that gets the logs of checks that did not pass, before the worktree goes; `kept` says what failed.
+export function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase = baseRef, keepIn } = {}) {
   rmSync(dir, { recursive: true, force: true });
   git(root, "worktree", "prune");
   const add = git(root, "worktree", "add", "--detach", dir, sha);
@@ -251,15 +262,46 @@ export function frozenChecks(root, frozen, sha, dir, baseRef, verifyBase = baseR
     const v = sh("bash", [path.join(frozen, "scripts", "verify"), "--all", "--base", verifyBase, "--root", dir], { cwd: dir, env });
     const a = sh("bash", [path.join(frozen, "scripts", "audit-run"), dir, "--base", baseRef], { cwd: dir, env });
     const verdict = (v.out + v.err).match(/^verify: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)/m)?.[1] ?? `exit ${v.code}`;
-    return { verify: verdict, audit: a.code === 0 ? "PASS" : `FAIL (exit ${a.code})`, report: `${v.out}\n${a.out}`.slice(-4000), revertOf, testsRemoved: /fewer tests than the merge-base/.test(v.out) };
+    const audit = a.code === 0 ? "PASS" : `FAIL (exit ${a.code})`;
+    const passed = verdict === "VERIFIED" && audit === "PASS";
+    const said = { verify: [v.err, v.out].filter(Boolean).join("\n"), audit: [a.err, a.out].filter(Boolean).join("\n") };
+    const kept = passed || !keepIn ? null : keepCheck({ dir, to: keepIn, head: sha, verify: verdict, audit, out: said });
+    return { verify: verdict, audit, report: `${said.verify}\n${said.audit}`.slice(-4000), kept, revertOf, testsRemoved: /fewer tests than the merge-base/.test(v.out) };
   } finally {
     git(root, "worktree", "remove", "--force", dir);
   }
 }
 
-// Like every runner git command, without the worktree's hooks (CI scans for secrets again).
-export function pushBranch(wt, branch) {
-  return git(wt, "push", "-q", "--force-with-lease", "-u", "origin", `HEAD:refs/heads/${branch}`);
+const branchOf = (run, task) => `auto/${run.id}/${task.id}`;
+
+// Like every runner git command, without the worktree's hooks (CI scans for secrets again). head: the commit whose
+// criteria passed, not whatever HEAD is by now, so origin holds only commits that passed (changedCriteria counts on it).
+export function pushBranch(wt, branch, head = "HEAD") {
+  return git(wt, "push", "-q", "--force-with-lease", "origin", `${head}:refs/heads/${branch}`);
+}
+
+// The tasks a resumed run may still work on that have criteria to check, with main and their pushed branches as origin
+// names them. null: nothing to check, so origin is not asked. Throws when origin cannot be read: a person can resume again.
+const ORIGIN_MS = 60_000;
+function askOrigin(root, run) {
+  const ends = (t) => t.status === "merged" || (t.status === "held" && (t.retried || t.noRetry));
+  const begun = (t) => t.pr || t.acceptanceApproved || git(root, "rev-parse", "-q", "--verify", `refs/heads/${branchOf(run, t)}`).ok;
+  const tasks = run.tasks.filter((t) => !ends(t) && begun(t));
+  if (!tasks.length) return null;
+  const ask = (...args) => sh("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd: root, timeout: ORIGIN_MS });
+  const fail = (err) => { throw new Error(`origin could not be read, so the acceptance criteria in the run record were not checked (${err.split("\n")[0] || "no answer"}). Type /pmx-auto resume again`); };
+  const r = ask("ls-remote", "origin", "refs/heads/main", `refs/heads/auto/${run.id}/*`);
+  if (!r.ok) fail(r.err);
+  const heads = Object.fromEntries(r.out.split("\n").filter(Boolean).map((l) => l.split("\t").reverse()));
+  if (!heads["refs/heads/main"]) fail("no main branch");
+  // By commit, never by branch name: that would move the tracking ref, and --force-with-lease would then overwrite
+  // what a person pushed to the pull request.
+  const has = (sha) => git(root, "cat-file", "-e", `${sha}^{commit}`).ok;
+  for (const sha of Object.values(heads)) if (!has(sha)) {
+    const f = ask("fetch", "-q", "origin", sha);
+    if (!has(sha)) fail(f.err);
+  }
+  return { tasks, main: heads["refs/heads/main"], pushed: (t) => heads[`refs/heads/${branchOf(run, t)}`] ?? null };
 }
 
 const jsonAt = (cwd, ref, f) => { try { return JSON.parse(git(cwd, "show", `${ref}:${f}`).out); } catch { return null; } };
@@ -439,6 +481,7 @@ class Runner {
     const repo = gh(this.root, "repo", "view", "--json", "nameWithOwner");
     if (!repo.ok) throw new Error(`gh repo view failed: ${repo.err}`);
     run.repo = JSON.parse(repo.out).nameWithOwner;
+    const origin = this.mode === "resume" ? askOrigin(this.root, run) : null;
     this.save();
     this.registered = true;
     this.log({ event: this.mode === "run" ? "start" : "resume", tasks: run.tasks.length });
@@ -452,12 +495,13 @@ class Runner {
       }
       git(this.root, "fetch", "-q", "origin", "refs/heads/main");
       run.startMain ??= git(this.root, "rev-parse", ORIGIN_MAIN).out;
+      if (origin) this.checkRecord(origin);
       this.report();
       // Always read again (also on resume): main may have been fixed, or broken by someone else.
       this.watchMain(git(this.root, "rev-parse", ORIGIN_MAIN).out);
       await this.pass();
       // Tasks held because they could not be fixed get one more try in a new session (intent 2), except the ones marked
-      // noRetry: the leader said BLOCKED, or the time ran out.
+      // noRetry: the leader said BLOCKED, the time ran out, or its criteria in the record were not the approved ones.
       if (!this.stopped()) {
         for (const t of run.tasks.filter((x) => x.status === "held" && !x.retried && !x.noRetry)) {
           Object.assign(t, { status: "todo", retried: true, sessionId: null, round: 0, startedAt: null, activeMs: 0, previousReason: t.heldReason });
@@ -489,6 +533,31 @@ class Runner {
         }
       }
     }
+  }
+
+  // run.json was read again, and a leader may have changed it past the guard: before any task goes on, its approved
+  // criteria are checked against what the runner pushed (resume-criteria). A task that differs is held for good. When it
+  // differs from a pushed commit the record itself was changed (or a person pushed there), so the run stops too: its
+  // other values are not checked. A difference from local commits only may be a rewritten criteria commit.
+  checkRecord({ tasks, main, pushed }) {
+    const w = textOf(this.run.lang).runner;
+    const changed = [];
+    for (const task of tasks) {
+      const branch = branchOf(this.run, task);
+      const sha = pushed(task);
+      const gone = Boolean(task.pr) && !sha;
+      const differ = gone ? { pushed: [], local: [] } : changedCriteria(this.root, { main, branch: `refs/heads/${branch}`, pushed: sha, task });
+      const files = [...differ.pushed, ...differ.local];
+      this.log({ task: task.id, event: "criteria-record", main, pushed: sha, files });
+      if (!gone && !files.length) continue;
+      if (git(this.root, "rev-parse", "-q", "--verify", `refs/heads/${branch}`).ok) task.localBranch = branch;
+      this.hold(task, gone ? w.criteriaUnread : w.criteriaChanged(files.join(", ")), task.pr, { noRetry: true });
+      if (differ.pushed.length) changed.push(`${task.id}: ${differ.pushed.join(", ")}`);
+    }
+    if (!changed.length) return;
+    const reason = w.recordChanged(changed.join("; "));
+    setStop(this.dir, reason);
+    this.log({ event: "stop", reason });
   }
 
   // One pass over the task list in order; tasks added during the run (add-task) are picked up as they come.
@@ -618,7 +687,7 @@ class Runner {
     // verify against main itself: every check and acceptance item runs, but not the red check, which each pull request
     // already passed on its branch (a squash merge puts the criteria and the implementation in one commit, so red
     // cannot be judged across merges; live test 2026-12-14). audit-run still compares with the start of the run.
-    const checks = frozenChecks(this.root, run.frozenDir, head, this.workDir("judge"), run.startMain, head);
+    const checks = frozenChecks(this.root, run.frozenDir, head, this.workDir("judge"), run.startMain, { verifyBase: head, keepIn: this.checksDir() });
     const diff = git(this.root, "diff", `${run.startMain}...${head}`).out.slice(0, 400_000);
     const ctx = {
       runDir: path.join(this.runDir, "final"), runId: run.id, root: this.root, sha: head, round: again ? 2 : 1, settings: path.join(run.frozenDir, "settings.json"),
@@ -636,8 +705,8 @@ class Runner {
     const results = await reviewCommit(ctx, seats);
     for (const x of seats) git(this.root, "worktree", "remove", "--force", this.workDir("final", x.id));
     const { ok, criticals, problems, few, secret, fix } = finalOutcome({ verify: checks.verify, results, seats, lang: run.lang });
-    run.final = { head, verify: checks.verify, ci: run.mainCi, reviewers: ok.length, criticals: criticals.length, failed: null };
-    this.log({ event: "final-check", head, verify: checks.verify, reviewers: ok.length, criticals: criticals.length });
+    run.final = { head, verify: checks.verify, ci: run.mainCi, reviewers: ok.length, criticals: criticals.length, failed: null, failedCheck: checks.kept };
+    this.log({ event: "final-check", head, verify: checks.verify, reviewers: ok.length, criticals: criticals.length, ...this.keptLog(checks.kept) });
     if (few) {
       run.final.failed = few;
       return this.save();
@@ -649,6 +718,7 @@ class Runner {
       run.final.failed = problems.join("; ");
       return this.save();
     }
+    if (checks.kept) fix.failedChecks = [checks.kept]; // for its leader, and in the report after a second final check passed
     run.tasks.push(fix);
     this.save();
     await this.task(fix);
@@ -673,6 +743,14 @@ class Runner {
     }
     step(() => git(this.root, "worktree", "prune"));
     step(() => pruneRuns(path.join(this.dir, "runs"), this.run.id));
+  }
+
+  checksDir() {
+    return path.join(this.runDir, "checks");
+  }
+
+  keptLog(kept) {
+    return kept ? { failed: failedText(kept), logs: kept.dir, problem: kept.problem } : {};
   }
 
   // Worktrees live outside the protected state folder, or the guard would block every edit in them.
@@ -701,15 +779,18 @@ class Runner {
       }
     };
     const config = gitConfigPrint(cwd);
+    const marks = gitMarks(cwd);
     const r = await runWithLimits({ cwd, prompt, onData, settings: path.join(this.run.frozenDir, "settings.json"), resume: task.sessionId, timeoutMs: 3 * 3600_000, shouldStop: () => this.stopped(), env: { PMX_AUTO_RUN: this.run.id, PMX_AUTO_ROLE: "leader", PMX_AUTO_CI: ci ? "1" : "" } }, { shouldStop: () => this.stopped(), log: (e) => this.log({ task: task.id, ...e }) });
     // A session cut with its processes (time limit, a person's stop, or a process left holding its output).
     if (r.cut) this.log({ task: task.id, event: "leader-cut", cut: r.cut });
+    const changed = (what) => {
+      setStop(this.dir, `${task.id}: ${what} changed during the leader session`);
+      this.log({ task: task.id, event: "stop", reason: `${what} changed during the leader session` });
+      return true;
+    };
     // The guard keeps the leader from changing git config; if it changed anyway, nothing more runs git here.
-    if (gitConfigPrint(cwd) !== config) {
-      r.configChanged = true;
-      setStop(this.dir, `${task.id}: git config changed during the leader session`);
-      this.log({ task: task.id, event: "stop", reason: "git config changed during the leader session" });
-    }
+    r.configChanged = gitConfigPrint(cwd) !== config && changed("git config");
+    r.marksChanged = gitMarks(cwd) !== marks && changed("what git shows for commits (git replace, info/grafts)");
     task.sessionId = r.sessionId ?? task.sessionId;
     task.waitedMs = (task.waitedMs ?? 0) + r.waitedMs;
     task.cost = (task.cost ?? 0) + (r.cost ?? 0);
@@ -740,7 +821,7 @@ class Runner {
 
   async task(task) {
     const run = this.run;
-    const branch = `auto/${run.id}/${task.id}`;
+    const branch = branchOf(run, task);
     const wt = this.workDir("wt", task.id);
     task.status = "working";
     task.startedAt ??= new Date().toISOString();
@@ -782,6 +863,7 @@ class Runner {
         const r = await this.leader(task, wt, prompt, { ci });
         const blocked = (task.leaderBlocked ?? null) !== null;
         if (r.configChanged) return this.hold(task, textOf(run.lang).runner.gitConfigChanged, task.pr, { noRetry: blocked });
+        if (r.marksChanged) return this.hold(task, textOf(run.lang).runner.gitMarksChanged, task.pr, { noRetry: blocked });
         const said = String(r.text ?? "").match(/^SUMMARY:\s*(.+)$/m)?.[1];
         if (said) task.summary = said.trim();
         // Held before a stop is looked at, or resume would go on with it. Nothing is pushed: the commits stay local.
@@ -844,22 +926,23 @@ class Runner {
         task.step = "checks";
         this.log({ task: task.id, event: "step", step: task.step });
         this.save();
-        checks = frozenChecks(this.root, run.frozenDir, head, this.workDir("judge"), main);
+        checks = frozenChecks(this.root, run.frozenDir, head, this.workDir("judge"), main, { keepIn: this.checksDir() });
       }
       if (!ci && (checks.verify !== "VERIFIED" || checks.audit !== "PASS")) {
         const sig = `checks: ${checks.verify} / ${checks.audit}`;
         failures.set(sig, (failures.get(sig) ?? 0) + 1);
         task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
-        this.log({ task: task.id, event: "checks", head, verify: checks.verify, audit: checks.audit });
+        if (checks.kept) task.failedChecks = addCheck(task.failedChecks, checks.kept, this.checksDir());
+        this.log({ task: task.id, event: "checks", head, verify: checks.verify, audit: checks.audit, ...this.keptLog(checks.kept) });
         if (failures.get(sig) >= 3) return this.hold(task, sig, task.pr);
-        prompt = `The frozen checks (the ones fixed at the start of the run) failed on ${head.slice(0, 12)}:\n${checks.report}\nFix it and commit. Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
+        prompt = `The frozen checks (the ones fixed at the start of the run) failed on ${head.slice(0, 12)}:\n${checks.report}\n${checks.kept ? `${checkNote(checks.kept)}\n` : ""}Fix it and commit. Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
         continue;
       }
       // Push and open or update the pull request; CI runs on the head.
       task.step = "ci";
       this.log({ task: task.id, event: "step", step: task.step });
       this.save();
-      const push = pushBranch(wt, branch);
+      const push = pushBranch(wt, branch, head);
       if (!push.ok) return this.hold(task, `push failed: ${push.err}`, task.pr);
       const prProblem = this.pullRequest(task, wt, branch);
       if (prProblem) return this.hold(task, prProblem);
@@ -1149,6 +1232,7 @@ async function main(argv) {
   return 2;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) process.exitCode = await main(process.argv.slice(2));
+const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
+if (isMain) process.exitCode = await main(process.argv.slice(2));
 
 export { Runner, main, rangeProblem };

@@ -6,14 +6,15 @@
 //   3. base + check + repro  -> the run fails  (2 and 3 differ only by the check, so the check caught it)
 // Writes proof.md and proof.json next to the check patch (or --out). Exit 0 when all three hold, 1 otherwise, 2 on usage.
 // Each run is its own process group: past the limit the group and every descendant are cut (SIGTERM, then SIGKILL), the
-// run proves nothing whatever its exit code, and the cases after it do not run. Stopped from outside (SIGINT, SIGTERM,
-// SIGHUP), the running case is killed, its worktree removed and no proof written.
+// run proves nothing whatever its exit code, and the cases after it do not run. The dependency install before each run
+// is cut the same way, with a limit of its own. Stopped from outside (SIGINT, SIGTERM, SIGHUP), the running case is
+// killed, its worktree removed and no proof written.
 // Usage: scripts/prove-check --check <patch> --repro <patch> --run "<command>" [--root <path>] [--base <commit>] [--out <dir>]
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gitConfig } from "./git-config.mjs";
 import { git, resolveBase } from "./verify/git.mjs";
@@ -49,10 +50,11 @@ const CASES = [
 // The case running now, for the signal handler: { name, top, wt, pid }.
 let current = null;
 
-// Runs the command with bash in its own process group. cut says why it was cut (timeout, output limit), else null.
-function runCommand(run, cwd, limitSec) {
+// Runs the command with bash in its own process group; args are its $0, $1, … cut says why it was cut (timeout, output
+// limit), else null.
+function runCommand(run, cwd, limitSec, args = []) {
   return new Promise((resolve) => {
-    const child = spawn("bash", ["-c", run], { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn("bash", ["-c", run, ...args], { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"] });
     if (current) current.pid = child.pid;
     const chunks = [];
     let size = 0;
@@ -98,6 +100,7 @@ function runCommand(run, cwd, limitSec) {
     child.on("exit", (code, sig) => {
       exit = code;
       signal = sig;
+      if (sig && !cut) signalAll(child.pid, groupOf(child.pid) ?? [], "SIGKILL"); // what it left may hold the output
     });
     child.on("close", () => {
       // Cut: end early only when every process is gone, so one in another group still gets its grace before SIGKILL.
@@ -122,7 +125,9 @@ async function runCase(top, base, rootRel, run, patchFiles, c) {
       const a = git(wt, ["apply", patchFiles[p]]);
       if (!a.ok) return { ...c, exit: null, ok: false, output: `${p} patch does not apply at ${base.slice(0, 7)}: ${a.err}` };
     }
-    spawnSync(path.join(SCRIPTS, "worktree-deps"), [wt], { encoding: "utf8" });
+    // An install that did not finish proves nothing. One that ended with an error is not looked at (T-085).
+    const deps = await runCommand('exec "$0" "$1"', wt, proveLimitSec(), [path.join(SCRIPTS, "worktree-deps"), wt]);
+    if (deps.cut || deps.exit === null) return { ...c, exit: null, ok: false, cut: true, why: `the dependency install did not finish (${deps.cut ?? `signal ${deps.signal}`})`, failing: "", output: tail(deps.output) };
     const r = await runCommand(run, path.join(wt, rootRel), proveLimitSec());
     const { exit, output: all } = r;
     // A cut, a signal or the limit is not a verdict: the run did not finish, so it proves nothing either way, whatever
@@ -195,7 +200,8 @@ export async function proveCheck(argv, cwd = process.cwd()) {
   return { code: proven ? 0 : 1, out: [`prove-check: ${proven ? "PROVEN" : `NOT PROVEN (${failed.why})`}`, ...lines, `Proof: ${path.join(out, "proof.md")}`].join("\n") };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
+if (isMain) {
   for (const [signal, n] of [["SIGHUP", 1], ["SIGINT", 2], ["SIGTERM", 15]]) process.once(signal, () => onStop(signal, n));
   const r = await proveCheck(process.argv.slice(2));
   console.log(r.out);

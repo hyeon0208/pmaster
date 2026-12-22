@@ -3,17 +3,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { REQUIRED_CHECKS } from "../lib/install/github.mjs";
 import { stripCiMarkers } from "../lib/install/install.mjs";
 import { fakeBin, sh, write } from "./verify-helpers.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const JOB = "Verify (base checks)";
 const CI = readFileSync(path.join(repo, ".github/workflows/ci.yml"), "utf8");
-const tmp = (p) => mkdtempSync(path.join(os.tmpdir(), p));
+const tmp = (p) => tempDir(p);
 const ID = "git config user.email t@t; git config user.name t; git config commit.gpgsign false";
 const ok = (r) => { assert.equal(r.status, 0, r.stdout + r.stderr); return r.stdout.trim(); };
 

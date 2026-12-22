@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { commit, sh, tempProject, write } from "./verify-helpers.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 // The check: check.mjs fails when any file under src/ contains its banned word. The run is the whole check command.
 const checkJs = (word) => `const fs=require("fs");for(const f of fs.readdirSync("src"))if(fs.readFileSync("src/"+f,"utf8").includes("${word}")){console.log("banned in "+f);process.exit(1)}`;
@@ -76,7 +77,7 @@ test("the check does not catch the repro: not proven", () => {
 });
 
 test("the base is the merge-base by default, not the failing HEAD; no temp worktree is left", () => {
-  const ownTmp = mkdtempSync(path.join(tmpdir(), "pmx-provetest-"));
+  const ownTmp = tempDir("pmx-provetest-");
   const dir = project();
   sh(dir, "git switch -q main");
   const check = patch(dir, "check.patch", { "check.cjs": checkJs("BROKEN") });

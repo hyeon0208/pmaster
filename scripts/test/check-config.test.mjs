@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tempDir } from "./temp-dir.mjs";
 
 const script = new URL("../check-config.mjs", import.meta.url).pathname;
-const dir = mkdtempSync(join(tmpdir(), "pmx-config-"));
+const dir = tempDir("pmx-config-");
 
 function check(config) {
   const file = join(dir, `${Math.random()}.json`);
