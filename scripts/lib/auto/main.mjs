@@ -197,6 +197,7 @@ export const leaderPrompt = (task, run, branch) => [
   "- If TASKS.md already has a line for this task (same id or title), move that line to In Progress and keep its id. Do not add a second line for it.",
   "- Order of reasons: the person's words, then product/PRODUCT.md and earlier decisions, then how the code already works, then the smaller and easier-to-undo choice.",
   "- Commit on this branch (the criteria-and-failing-test commit first, then the implementation). Do not push, open pull requests or merge: the runner does that.",
+  "- Do not run pmx-fit and do not create or change files in product/experts/: only a person approves those sentences.",
   `- ${KEEP_CRITERIA}`,
   `- Reviewers: the person approved the range ${run.reviewers} on the start screen. Write it in the feature's progress.md as \`- <date> reviewers: ${run.reviewers} (by ${textOf(run.lang).runner.author}, ${textOf(run.lang).runner.startScreen})\`; during this run scripts/review uses this range whatever --reviewers or progress.md say.`,
   "- Run the plan stage of pmx-review (pmx-plan step 2a) with that range; its questions for the person go to `scripts/pmx-auto decide`. Skip the code stage of pmx-review, the judge agent and scripts/land: the runner's reviewers and merge gate replace them.",

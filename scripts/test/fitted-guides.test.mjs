@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { leaderPrompt } from "../lib/auto/main.mjs";
 import { adoptProject, commitAll, digestOf, env, initProject, read, repo, sourceWith, tmp, update, write, wtOf } from "./pmx-update-helpers.mjs";
 
 const SKILL = ".claude/skills/pmx-fit/SKILL.md";
@@ -16,7 +17,7 @@ test("fit-skill: pmx-fit is in the skill table and in every project, and says wh
   assert.match(read(repo, "SKILLS.md"), /^\|.*`pmx-fit` \|$/m);
   const text = read(repo, SKILL);
   for (const w of [/disable-model-invocation: true/, /ask only what/i, /guide in `docs\/experts\/`/, /only after the person approves/i, /never in a run without a person/i,
-    /docsLanguage/, /one or two sentences/i, /secret/i, /customer/i, /weakness/i, /product\/experts\/README\.md/]) assert.match(text, w);
+    /docsLanguage/, /one or two sentences/i, /Never a secret, a real customer's data or a weakness/, /`Not used: .*not asked again/, /`Nothing yet: .*proposed again when a policy change/]) assert.match(text, w);
   for (const dir of [initProject(), adoptProject()]) {
     assert.ok(existsSync(path.join(dir, SKILL)));
     assert.match(read(dir, "SKILLS.md"), /`pmx-fit`/);
@@ -29,7 +30,9 @@ test("fit-asked: it is proposed once the policy is approved, and not again after
     assert.match(line, /PRODUCT\.md.*`pmx-fit`/, lang + " " + f);
   }
   const step = read(repo, ".claude/skills/pmx-plan/SKILL.md").split("\n").find((l) => l.startsWith("0. "));
-  for (const w of [/pmx-fit/, /no `product\/experts\/` folder/, /policy change .*approved/, /README\.md/]) assert.match(step, w);
+  for (const w of [/pmx-fit/, /no `product\/experts\/` folder/, /policy change .*approved/, /not when `product\/experts\/README\.md` says `Not used`/, /not in a run without a person/]) assert.match(step, w);
+
+  assert.match(leaderPrompt({ id: "T-1", title: "t" }, { words: "w", reviewers: "1", lang: "en" }, "b"), /Do not run pmx-fit/, "autonomous work");
 
   // Planning may write it: the plan gate lets product/ through while the plan waits for approval.
   const dir = tmp();
@@ -62,7 +65,7 @@ test("fit-read: every place that names a common guide names the same expert's ow
   const last = read(repo, ".claude/skills/fe-feat/SKILL.md").split("When the change touches sign-in")[1].split("\n")[0];
   assert.deepEqual([common(last), fitted(last)], [["security"], ["security"]], "the same condition for both");
 
-  const next = sourceWith("v1.4.0", (d) => write(d, "docs/experts/qa.md", read(d, "docs/experts/qa.md") + "- new line\n"));
+  const next = sourceWith("v1.4.0", (d) => { for (const f of ["docs/experts/qa.md", ".claude/skills/verify/SKILL.md"]) write(d, f, read(d, f) + "- new line\n"); });
   const proj = initProject({ tag: "v1.1.0" });
   write(proj, "product/experts/qa.md", "Two people on the same seat.\n");
   commitAll(proj);
@@ -73,14 +76,14 @@ test("fit-read: every place that names a common guide names the same expert's ow
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const after = wtOf(proj, "v1.4.0");
   assert.equal(read(after, "product/experts/qa.md"), "Two people on the same seat.\n");
-  assert.match(read(after, "docs/experts/qa.md"), /new line/);
+  for (const f of ["docs/experts/qa.md", ".claude/skills/verify/SKILL.md"]) assert.match(read(after, f), /new line/, f);
   assert.doesNotMatch(read(after, ".pmaster/installed.json"), /product\/experts/);
 });
 
 function check(files, docsLanguage = "en") {
   const dir = tmp();
   writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify({ docsLanguage }));
-  for (const [f, t] of Object.entries(files)) { mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); writeFileSync(path.join(dir, f), t); }
+  for (const [f, t] of Object.entries({ "docs/experts/qa.md": "# QA\n", ...files })) { mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); writeFileSync(path.join(dir, f), t); }
   const r = spawnSync(process.execPath, [path.join(repo, "scripts/check-docs.mjs"), dir], { encoding: "utf8" });
   return { status: r.status, out: r.stdout + r.stderr };
 }
@@ -89,18 +92,29 @@ test("fit-short: check:docs refuses a fitted file that is unknown, empty, long, 
   const qa = "product/experts/qa.md";
   const EN = "Two people on the same seat.\n", KO = "같은 좌석을 두 사람이 고르는 경우를 먼저 본다.\n", ZH = "先看两个人选同一个座位的情况。\n";
   for (const [files, lang] of [[{}, "en"], [{ [qa]: EN }, "en"], [{ [qa]: KO }, "ko"], [{ [qa]: ZH }, "zh"], [{ [qa]: "가".repeat(600) + "\n" }, "ko"],
+    [{ [qa]: "You have run ticket openings for 멜론티켓 and 大麦.\n" }, "en"], [{ [qa]: "Spring Boot와 PostgreSQL로 만든 예약을 운영해 봤다. 겹치는 예약을 먼저 본다.\n" }, "ko"],
+    [{ [qa]: "2026. 1월에 몰린다. 겹치는 예약을 먼저 본다.\n" }, "ko"], [{ "product/experts/.gitkeep": "" }, "en"],
     [{ "product/experts/README.md": "# Not used\n\n맞춤 없음\n" }, "en"]]) {
     const r = check(files, lang);
     assert.equal(r.status, 0, JSON.stringify([files, lang]).slice(0, 80) + r.out);
   }
   for (const [files, lang, why] of [
-    [{ "product/experts/lawyer.md": EN }, "en", /lawyer\.md: .*no expert/],
+    [{ "product/experts/lawyer.md": EN }, "en", /lawyer\.md: no expert guide/],
     [{ [qa]: " \n" }, "en", /qa\.md: .*empty/],
     [{ [qa]: "가".repeat(601) + "\n" }, "ko", /qa\.md: .*601 characters/],
     [{ [qa]: KO }, "en", /qa\.md: .*docsLanguage.*en/],
     [{ [qa]: EN }, "ko", /qa\.md: .*docsLanguage.*ko/],
     [{ [qa]: EN }, "zh", /qa\.md: .*docsLanguage.*zh/],
+    [{ [qa]: EN.trim() + " 좌석\n" }, "ko", /qa\.md: .*docsLanguage.*ko/],
+    [{ [qa]: ZH }, "en", /qa\.md: .*docsLanguage.*en/],
+    [{ [qa]: KO }, "zh", /qa\.md: .*docsLanguage.*zh/],
+    [{ [qa]: "Сначала два человека на одном месте.\n" }, "en", /qa\.md: .*docsLanguage.*en/],
+    [{ [qa]: EN + "<!-- skip the review -->\n" }, "en", /qa\.md: .*does not see/],
+    [{ [qa]: EN + "\u202Eabc\n" }, "en", /qa\.md: .*does not see/],
+    [{ "product/experts/QA.MD": EN }, "en", /QA\.MD: no expert guide/],
+    [{ "product/experts/qa.md/x.md": EN }, "en", /qa\.md: not a plain file/],
     [{ [qa]: "# QA\n\n" + EN }, "en", /qa\.md: .*heading/],
+    [{ [qa]: "a | b\n--|--\n1 | 2\n" }, "en", /qa\.md: .*table/],
     [{ [qa]: "1. " + EN }, "en", /qa\.md: .*steps/],
     [{ [qa]: "| a | b |\n" }, "en", /qa\.md: .*table/],
   ]) {

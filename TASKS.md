@@ -49,11 +49,11 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
-- [ ] T-063 [docs][scripts] 전문가 가이드의 서비스 맞춤 부분: `PRODUCT.md` 승인 뒤 스킬 `pmx-fit`이 전문가마다 한두 문장을 제안하고, 승인받은 것만 프로젝트가 관리하는 `product/experts/`에 씀. 단계 스킬이 자기 것만 읽음 -> depends: T-062 -> files: .claude/skills/, SKILLS.md, scripts/check-docs.mjs, scripts/lib/install/, scripts/test/, docs/, product/AGENTS.md, backend/AGENTS.md, frontend/, infra/AGENTS.md, templates/frontend/nextjs/, CHANGELOG.md -> verify: `scripts/verify` -> feature: fitted-guides -> skill: pmx-run -> commit: feat: expert guides fitted to the service
 
 
 ## Completed
 
+- [x] T-063 [docs][scripts] 전문가 가이드의 서비스 맞춤 부분: `PRODUCT.md` 승인 뒤 스킬 `pmx-fit`이 전문가마다 한두 문장을 제안하고, 승인받은 것만 프로젝트가 관리하는 `product/experts/`에 씀. 단계 스킬이 자기 것만 읽음 -> depends: T-062 -> files: .claude/skills/, SKILLS.md, scripts/check-docs.mjs, scripts/lib/install/, scripts/test/, docs/, product/AGENTS.md, backend/AGENTS.md, frontend/, infra/AGENTS.md, templates/frontend/nextjs/, CHANGELOG.md -> verify: `scripts/verify` -> feature: fitted-guides -> skill: pmx-run -> commit: feat: expert guides fitted to the service
 - [x] T-062 [docs][scripts] 전문가 가이드: 기획자·디자이너·백엔드·프론트엔드·인프라·QA·보안의 가이드를 `docs/experts/`에 영어로 짧게 쓰고(관점과 역할만), 단계 스킬이 일을 시작할 때 읽게 하고, 새 프로젝트·연결·업데이트로 전달함(2026-12-22 사용자 요청으로 범위 변경) -> files: docs/experts/, product/, backend/AGENTS.md, frontend/, infra/AGENTS.md, templates/frontend/nextjs/, docs/reference-code/backend/spring-boot/application/, .claude/skills/, SKILLS.md, THIRD_PARTY_NOTICES.md, scripts/lib/install/, scripts/test/, CHANGELOG.md -> verify: `scripts/verify` -> feature: expert-guides -> skill: pmx-run -> commit: feat: expert roles and guides for every area
 - [x] T-060 [scripts] `scripts/verify`가 완료 기준을 동시에 확인하게 함(`verify.parallel`, `verify.alone`): 하나씩 돌리는 데 8분 20초가 걸려 전체 검사가 약 11분 -> feature: verify-parallel -> files: scripts/lib/verify/, workflow.schema.json, workflow.config.json, scripts/test/verify-parallel.test.mjs, docs/ -> verify: `node --test scripts/test/verify-parallel.test.mjs` -> skill: pmx-run -> commit: perf: run acceptance items side by side in scripts/verify (T-060)
 - [x] T-038 [scripts] T-028에서 남긴 것: 자율 작업의 기록 표시 `(by 자율 작업)`이 en·zh 프로젝트의 progress.md·결정 기록에도 한국어로 남음. 언어별로 적고 읽을 때는 세 언어를 모두 알아듣게(`scripts/lib/auto/main.mjs` leaderPrompt·taskFacts) -> depends: T-028 -> feature: auto-author-marker -> files: scripts/lib/auto/, scripts/test/, docs/, CHANGELOG.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: autonomous work records name their author in the docs language
