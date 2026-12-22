@@ -49,6 +49,8 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-072 [docs][scripts] (사용자 요청 2026-12-22) 이슈·PR·릴리즈 템플릿: 검토자가 한눈에 보게 종류별 템플릿을 두고, 새 프로젝트·연결·업데이트로 전달하고, `scripts/land`와 자율 작업이 채운 글로 PR을 엶 -> files: .github/, scripts/lib/install/, scripts/lib/land.mjs, scripts/lib/auto/, .claude/skills/pmx-run/, AGENTS.md, docs/ -> feature: writing-templates -> verify: `scripts/verify` VERIFIED -> commit: feat: issue, pull request and release templates
+
 
 
 ## Completed
