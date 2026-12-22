@@ -54,7 +54,7 @@ test("serial-by-default: without the setting items run one at a time", () => {
     assert.equal(order(dir).length, 8);
     assert.ok(oneByOne(order(dir)), order(dir).join(" "));
   }
-  assert.deepEqual([undefined, 0, -1, 2.5, "3", 1, 4, "auto"].map((n) => parallelOf({ verify: { parallel: n } }, 4)), [1, 1, 1, 1, 1, 1, 4, 4]);
+  assert.deepEqual([undefined, 0, -1, 2.5, "3", 1, 4, 1000, "auto"].map((n) => parallelOf({ verify: { parallel: n } }, 4)), [1, 1, 1, 1, 1, 1, 4, 16, 4]);
   assert.equal(parallelOf({ verify: { parallel: "auto" } }, 32), 6);
 });
 
@@ -66,6 +66,13 @@ test("alone-items: items in verify.alone never run beside another one", () => {
     assert.equal(list.length, 8);
     for (const id of own) assert.equal(list[list.indexOf(`+${id}`) + 1], `-${id}`, list.join(" "));
   }
+});
+
+test("alone-items: an entry that matches no item is named in the report", () => {
+  const dir = project({ verify: { parallel: 2, alone: ["f/a", "f/typo", "gone/*"] } }, logs());
+  const r = verify(dir);
+  assert.equal(r.status, 0, r.stdout);
+  assert.deepEqual([...r.stdout.matchAll(/verify\.alone names "([^"]+)"/g)].map((m) => m[1]), ["f/typo", "gone/*"]);
 });
 
 test("same-verdict: a failing, a flaky and a hung item are judged side by side as they are one after another", () => {
@@ -100,6 +107,22 @@ test("stopped-beside: SIGTERM ends every item that was running and names them", 
   for (const id of ["one", "two", "three"]) assert.match(out, new RegExp(`stopped by SIGTERM.*acceptance-f-${id}`));
   const alive = (pid) => /^[^Z]/.test(spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim());
   assert.ok(await until(() => !pids().some(alive), 5000), "an item is still running");
+});
+
+test("stopped-beside: when verify itself breaks at one item, the others do not outlive it", async () => {
+  // The log of "breaks" cannot be written: its place is taken by a folder the item makes.
+  const dir = project({ verify: { parallel: 2 } }, [
+    item("stays", "echo $$ > .pmaster/stays.pid; exec sleep 60"),
+    item("breaks", "until test -s .pmaster/stays.pid; do sleep 0.1; done; cd .pmaster/evidence/_run/*/logs && mkdir acceptance-f-breaks.log"),
+    item("last", "true"),
+  ]);
+  const r = verify(dir);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /EISDIR/);
+  const pid = Number(read(path.join(dir, ".pmaster", "stays.pid")));
+  assert.ok(pid);
+  const alive = () => /^[^Z]/.test(spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" }).stdout.trim());
+  assert.ok(await until(() => !alive(), 5000), "the item beside it is still running");
 });
 
 test("setting-checked: check:config takes the setting and refuses a wrong one", () => {

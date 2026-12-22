@@ -6,5 +6,6 @@
   "design": "ai",
   "docsLanguage": "ko",
   "selfCorrect": { "threshold": 2, "userThreshold": 1, "autoApply": true },
+  "verify": { "parallel": "auto", "alone": ["verify-hung-check/hung-check-named"] },
   "crossReview": { "enabled": false, "reviewers": [] }
 }

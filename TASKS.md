@@ -41,10 +41,10 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
-- [ ] T-060 [scripts] `scripts/verify`가 완료 기준을 동시에 확인하게 함(`verify.parallel`, `verify.alone`): 하나씩 돌리는 데 8분 20초가 걸려 전체 검사가 약 11분 -> feature: verify-parallel -> files: scripts/lib/verify/, workflow.schema.json, workflow.config.json, scripts/test/verify-parallel.test.mjs, docs/ -> verify: `node --test scripts/test/verify-parallel.test.mjs` -> skill: pmx-run -> commit: perf: run acceptance items side by side in scripts/verify (T-060)
 
 ## Completed
 
+- [x] T-060 [scripts] `scripts/verify`가 완료 기준을 동시에 확인하게 함(`verify.parallel`, `verify.alone`): 하나씩 돌리는 데 8분 20초가 걸려 전체 검사가 약 11분 -> feature: verify-parallel -> files: scripts/lib/verify/, workflow.schema.json, workflow.config.json, scripts/test/verify-parallel.test.mjs, docs/ -> verify: `node --test scripts/test/verify-parallel.test.mjs` -> skill: pmx-run -> commit: perf: run acceptance items side by side in scripts/verify (T-060)
 - [x] T-038 [scripts] T-028에서 남긴 것: 자율 작업의 기록 표시 `(by 자율 작업)`이 en·zh 프로젝트의 progress.md·결정 기록에도 한국어로 남음. 언어별로 적고 읽을 때는 세 언어를 모두 알아듣게(`scripts/lib/auto/main.mjs` leaderPrompt·taskFacts) -> depends: T-028 -> feature: auto-author-marker -> files: scripts/lib/auto/, scripts/test/, docs/, CHANGELOG.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: autonomous work records name their author in the docs language
 - [x] T-041 [scripts] T-029에서 남긴 것: 출력을 `grep -q`로 삼키는 acceptance 명령(adopt-root-package)은 실패해도 출력이 없어 서명이 비고, 원인이 달라도 같은 실패로 세어짐. 서명이 비면 종료 코드·안내를 쓰거나 새 기준에서 출력을 삼키는 명령을 막을지 -> depends: T-029 -> verify: `scripts/verify` -> feature: no-output-failure -> skill: pmx-run -> commit: fix: failures without output are not counted as the same failure
 
