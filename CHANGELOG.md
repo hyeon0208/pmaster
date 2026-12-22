@@ -3,8 +3,6 @@
 ## Unreleased
 
 - Faster CI and landing: pmaster's own acceptance items take the result of the tests the suite has just passed, the example and pmx-init checks run in jobs of their own, `scripts/land --ci` names the files that conflict with the latest base before it pushes, and reviewers run only the related tests
-- Documents that only the AI reads are in English with no translation: the 37 `*.ko.md` files of `docs/reference-code/` are gone, new projects no longer get them, and in pmaster `check:docs` fails when one comes back. Translations for people (README, how-it-works, documents) stay.
-  - `/pmx-update` does not touch a project's reference code, so an existing project keeps its `*.ko.md` files and `check:docs` still passes while they match the English ones. To drop them, delete the files and the `Languages:` line in each English guide.
 
 ## v2.0.0
 
