@@ -123,7 +123,7 @@ const notRemoved = (temp, e) => console.error(`[verify] could not remove the tem
 // Runs a command in its own process group, with a temp folder of its own that is removed when it ends.
 // Past timeoutSec, or when no process of it used any CPU or printed for IDLE_SEC, the whole group is killed and
 // timedOut says after how long and which processes were still there ({ afterSec, idle, processes }: the ones with no child of their own, where the command hung).
-export function sh(cmd, cwd, timeoutSec = 600) {
+export function sh(cmd, cwd, timeoutSec = 600, env = {}) {
   const limit = lowered(timeoutSec, "PMX_VERIFY_LIMIT_SEC");
   const idleLimit = lowered(IDLE_SEC, "PMX_VERIFY_IDLE_SEC");
   const pollSec = Math.min(POLL_SEC, idleLimit / 4);
@@ -135,7 +135,7 @@ export function sh(cmd, cwd, timeoutSec = 600) {
     return Promise.resolve({ status: 127, output: `[verify] could not make a temp folder for the command: ${e.message}\n`, timedOut: null });
   }
   return new Promise((resolve) => {
-    const child = spawn("sh", ["-c", cmd], { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CI: process.env.CI ?? "", TMPDIR: temp, TMP: temp, TEMP: temp } });
+    const child = spawn("sh", ["-c", cmd], { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CI: process.env.CI ?? "", ...env, TMPDIR: temp, TMP: temp, TEMP: temp } });
     const out = [];
     const err = [];
     const started = Date.now();
@@ -222,10 +222,10 @@ export function timeoutReason({ afterSec, idle, processes }) {
 
 // One attempt, plus one retry after a failure. Pass after a failure is "flaky" (INCONCLUSIVE, not a pass).
 // A timeout is not run again (a pass then would not count either) and is never a pass, whatever the exit code.
-export async function runWithRetry(cmd, cwd, logPath, timeoutSec) {
+export async function runWithRetry(cmd, cwd, logPath, timeoutSec, env = {}) {
   const attempts = [];
   for (let i = 0; i < 2; i++) {
-    const r = await sh(cmd, cwd, timeoutSec);
+    const r = await sh(cmd, cwd, timeoutSec, env);
     attempts.push(r);
     if (r.status === 0 || r.timedOut) break;
     if (isToolError(r.status, r.output)) break;

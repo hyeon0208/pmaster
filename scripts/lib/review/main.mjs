@@ -19,7 +19,7 @@ import { featureState } from "../task-state.mjs";
 import { resolveBase } from "../verify/git.mjs";
 import { inProgress, readTasks } from "../verify/tasks.mjs";
 import { changeOf } from "./change.mjs";
-import { configRange, parseRange, perspectiveText, rangeText, reviewerCount, seats, sizeOf, touchesScreen } from "./lineup.mjs";
+import { configRange, parseRange, perspectiveText, rangeText, RELATED_TESTS, reviewerCount, seats, sizeOf, touchesScreen } from "./lineup.mjs";
 
 const TIMEOUT_MS = 120_000;
 const LANG = { en: "English", ko: "Korean", zh: "Chinese" };
@@ -112,6 +112,7 @@ function claudeBrief(seat, stage, slug, { base, mergeBase }, config) {
       `The change against ${base}: \`git diff --merge-base ${mergeBase} -- . ':(exclude)product/features/*/cross-review.md'\` and new files \`git ls-files --others --exclude-standard\`; commits \`git log ${mergeBase}..HEAD --oneline\`. Do not read any product/features/*/cross-review.md (other opinions).`,
       `The spec: ${spec}. Rules: AGENTS.md files and docs/reference-code for this stack.`,
       "You may read files and run tests or commands to confirm a problem. Do not edit files, commit or push.",
+      RELATED_TESTS,
     ];
   return [
     `#### ${seat.id} (Claude sub-agent)`,

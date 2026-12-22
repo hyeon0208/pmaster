@@ -28,7 +28,7 @@ The number of reviewers is a range the person sets once when the task starts (pm
 
 ## 2. Claude seats
 
-Start every printed brief at once, each as its own sub-agent (Agent tool) with a fresh context. Give it the brief only: never your conclusions or other reviewers' opinions. The structure seat also uses the smell baseline below; the goal seat quotes the spec line for each point.
+Start every printed brief at once, each as its own sub-agent (Agent tool) with a fresh context. Give it the brief only: never your conclusions or other reviewers' opinions. A reviewer runs only the tests that touch the change (the brief says so), never the whole suite or `scripts/verify`. The structure seat also uses the smell baseline below; the goal seat quotes the spec line for each point.
 
 Smell baseline (Fowler, *Refactoring* ch. 3), always a judgement call, never a hard violation: Mysterious Name, Duplicated Code, Feature Envy, Data Clumps, Primitive Obsession, Repeated Switches, Shotgun Surgery, Divergent Change, Speculative Generality, Message Chains, Middle Man, Refused Bequest. A documented project rule always wins over the baseline; skip anything lint, types or tests already enforce.
 
