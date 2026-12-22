@@ -1,0 +1,38 @@
+{
+  "feature": "prove-deps-limit",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "prove-deps-cut",
+      "description": "검사 증명(scripts/prove-check)의 의존성 설치가 제한 시간을 넘으면 SIGTERM을 무시하는 설치라도 스스로 끝나기 전에 자식·손자까지 끊기고, 결과는 증명되지 않음이며 검사 명령과 남은 경우는 돌지 않는다 (고치기 전: 설치가 스스로 끝날 때까지 기다린 뒤 검사 명령을 돌림)",
+      "steps": [
+        "PMX_PROVE_LIMIT_SEC로 제한을 몇 초로 줄이고, SIGTERM을 무시하며 손자를 띄워 오래 사는 가짜 npm을 PATH에 두고, package-lock.json이 있는 프로젝트에서 prove-check를 실행",
+        "가짜 npm이 스스로 끝나기 전에 prove-check가 종료 코드 1로 끝나고, 출력과 proof.json의 까닭이 의존성 설치가 끝나지 않음(timed out)임. proof.json의 첫 경우에 설치 출력의 끝부분이 있음",
+        "검사 명령은 한 번도 돌지 않았고 남은 두 경우는 not run",
+        "가짜 npm과 손자가 모두 죽어 있고 임시 worktree가 남지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^prove-deps-cut' scripts/test/cut-with-children.test.mjs"
+    },
+    {
+      "id": "prove-deps-stopped",
+      "description": "의존성 설치 도중 검사 증명이 밖에서 끊기면(SIGTERM) 설치가 스스로 끝나기를 기다리지 않고 곧 끝나며, 설치의 프로세스와 임시 worktree가 남지 않고 proof를 쓰지 않는다 (고치기 전: 설치가 끝날 때까지 신호를 처리하지 못함)",
+      "steps": [
+        "오래 사는 가짜 npm으로 설치가 시작된 뒤 prove-check에 SIGTERM을 보냄",
+        "가짜 npm이 스스로 끝나기 전에 prove-check가 0이 아닌 코드로 끝나고 끊겼다고 출력하며 proof 파일을 쓰지 않음",
+        "가짜 npm과 손자가 모두 죽어 있고 임시 worktree가 남지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^prove-deps-stopped' scripts/test/cut-with-children.test.mjs"
+    },
+    {
+      "id": "prove-deps-killed",
+      "description": "의존성 설치 스크립트(worktree-deps) 자체가 신호로 죽으면 검사 증명은 증명되지 않음이고 까닭이 의존성 설치가 끝나지 않음으로 나오며, 설치가 남긴 프로세스를 기다리지 않고 끝내고, 검사 명령과 남은 경우는 돌지 않는다 (고치기 전: 설치가 죽은 것을 보지 않고 검사 명령을 돌림)",
+      "steps": [
+        "worktree-deps를 SIGKILL로 죽인 뒤 출력을 잡고 오래 사는 가짜 npm을 PATH에 두고, package-lock.json이 있는 프로젝트에서 prove-check를 실행",
+        "가짜 npm이 스스로 끝나기 전에 종료 코드 1로 끝나고, 출력과 proof.json의 까닭이 의존성 설치가 끝나지 않음(signal SIGKILL)임",
+        "검사 명령은 한 번도 돌지 않았고 남은 두 경우는 not run",
+        "가짜 npm이 죽어 있고 임시 worktree가 남지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^prove-deps-killed' scripts/test/cut-with-children.test.mjs"
+    }
+  ]
+}
