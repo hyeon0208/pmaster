@@ -14,3 +14,4 @@ T-030: 보호 파일 목록을 표 하나에서 만들기(②③④).
 - 2026-12-22 red: 4a2f5ea — 여섯 테스트 모두 실패(표에 owners 없음, guard: false 행 없음, PROTECTED가 남음, 기록기 없음)
 - 2026-12-22 decision: 복사본에서 TASKS.md와 product/features/를 뺌 — 넣으면 복사본의 Stop hook과 verify가 이 저장소의 기준을 모두 돌리고 이 테스트를 다시 부름(120초를 넘김을 확인) (by 자율 작업)
 - 2026-12-22 fix: 표에 owners·needs와 acceptance.json 행(guard: false), guard.mjs의 CODEOWNERS는 표에서 만듦, PROTECTED 없앰, 실행 기록 도우미와 테스트. 기록된 파일에서 ⚠가 빠진 것은 없었음. json-schema를 ⚠ 목록에서 일부러 빼면 새 테스트가 잡음을 확인
+- 2026-12-22 verify: 3704841에서 `scripts/verify` → INCONCLUSIVE: 이 기능의 3개를 포함한 183개 기준과 red 3개는 통과, tests 754 -> 760. root-test-scripts만 flaky(첫 실행에서 기존 테스트 hung-check-named 하나 실패). 원인: 컴퓨터 부하로 npm이 테스트의 제한 3초 안에 뜨지 못함, 이 변경과 무관(T-054에 적음) (human interventions: 0, none)
