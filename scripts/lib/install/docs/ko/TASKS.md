@@ -8,7 +8,7 @@
 
 ## Planned
 
-- [ ] T-001 [docs] 제품 정책과 사용자 흐름 확정 -> verify: 사람이 `product/PRODUCT.md` 승인 -> commit: feat: 제품 정책
+- [ ] T-001 [docs] 제품 정책과 사용자 흐름 확정 -> verify: 사람이 `product/PRODUCT.md` 승인, 이어서 `pmx-fit`으로 전문가 가이드를 서비스에 맞춤 -> commit: feat: 제품 정책
 - [ ] T-002 [docs] 첫 기능 기획(`pmx-plan`) -> depends: T-001 -> verify: 사람이 그 기능의 `acceptance.json` 승인 -> skill: pmx-plan -> commit: test: 첫 기능 수용 기준
 - [ ] T-003 [infra] 인프라 공급자와 배포 방식 결정 -> depends: T-001 -> verify: 사람이 `PLAN.md` 승인 -> commit: feat: 인프라 계획 <!-- if:infra -->
 

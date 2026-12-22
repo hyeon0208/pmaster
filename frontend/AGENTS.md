@@ -1,6 +1,6 @@
 # Frontend Instructions
 
-Before you start, read `docs/experts/frontend.md` (path from the project root) and work from that viewpoint.
+Before you start, read `docs/experts/frontend.md` and, if it is there, `product/experts/frontend.md` (paths from the project root), and work from that viewpoint.
 
 ## Scope
 

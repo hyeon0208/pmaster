@@ -1,6 +1,6 @@
 # Backend Instructions
 
-Before you start, read `docs/experts/backend.md` (path from the project root) and work from that viewpoint.
+Before you start, read `docs/experts/backend.md` and, if it is there, `product/experts/backend.md` (paths from the project root), and work from that viewpoint.
 
 ## Scope
 

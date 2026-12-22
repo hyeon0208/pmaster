@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # infra-check
 
-Owns `infra/`. Also read `infra/README.md`. Before you start, read `docs/experts/infra.md` and `docs/experts/security.md` and work from those viewpoints.
+Owns `infra/`. Also read `infra/README.md`. Before you start, read `docs/experts/infra.md` and `docs/experts/security.md` and, if they are there, `product/experts/infra.md` and `product/experts/security.md` (the same experts for this service), and work from those viewpoints.
 
 1. Format: `terraform fmt -recursive infra` then `terraform fmt -check -recursive infra`.
 2. Validate each folder that has `.tf` files: `terraform -chdir=<dir> init -backend=false -input=false && terraform -chdir=<dir> validate`. Environments (`infra/environments/<dev|prod>/`) share the same `.tf` files and differ only in `terraform.tfvars` and `backend.hcl` (remote state, read by `terraform init -backend-config=backend.hcl`); keep it that way, and put secret values in a secret store, passing only their IDs. `scripts/verify` runs the same checks when `.tf` files change.

@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Source: https://github.com/mattpocock/skills/tree/1fffdf0c54d934d4cde43044cdf7477ec5284dfd/skills/engineering/tdd · License: MIT (Copyright (c) 2026 Matt Pocock, see `THIRD_PARTY_NOTICES.md`) · Modified for pmaster: acceptance criteria are the outer loop and TDD the inner loop; seams are agreed through the plan approval instead of a separate question; references point at pmaster files (`docs/reference-code`, `pmx-architecture`, `pmx-review`); `GLOSSARY.md` replaced by the intent's terms section.
 
-Before you start, read `docs/experts/qa.md` and work from that viewpoint.
+Before you start, read `docs/experts/qa.md` and, if it is there, `product/experts/qa.md` (the same expert for this service), and work from that viewpoint.
 
 ## Two loops
 

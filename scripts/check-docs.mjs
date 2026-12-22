@@ -9,10 +9,11 @@
 // (scripts/lib/docs-index.mjs).
 // docs/documents.md (pmaster's guide, marked <!-- pmaster:documents -->) names every file under .pmaster/ that the
 // scripts name literally (records-cleanup). A project's own docs/documents.md without the mark is not checked.
+// product/experts/*.md (fitted-guides): a known expert, short, in docsLanguage, sentences only.
 // Usage: node scripts/check-docs.mjs [root]
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { docErrors } from "./lib/docs-index.mjs";
+import { docErrors, docsLanguage } from "./lib/docs-index.mjs";
 
 const root = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, ".."));
 const BASES = ["README.md", "docs/how-it-works.md", "docs/documents.md"];
@@ -159,6 +160,39 @@ if (existsSync(skillsPath)) {
 }
 
 errors.push(...docErrors(root));
+
+// product/experts/ (pmx-fit): one or two sentences per expert in docsLanguage, so a person can judge them and the model
+// is not told how to work. README.md there records that there are none and why.
+const fitDir = path.join(root, "product", "experts");
+if (existsSync(fitDir) && !lstatSync(fitDir).isDirectory()) errors.push("product/experts: a link or a file, not a folder. Make it a plain folder in this project.");
+else if (existsSync(fitDir)) {
+  const MAX = 600;
+  const guides = path.join(root, "docs", "experts");
+  const experts = existsSync(guides) ? readdirSync(guides).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)) : [];
+  const lang = docsLanguage(root);
+  // Mostly in the language's own script: product names in another script pass, a sentence does not. For ko and zh a
+  // Latin word counts as one letter, or a few technology names would outweigh the sentence around them.
+  const count = (text, re) => (text.match(re) ?? []).length;
+  const own = { ko: /\p{Script=Hangul}/gu, zh: /\p{Script=Han}/gu }[lang];
+  const written = (text) => own
+    ? count(text, own) >= 0.4 * count(text.replace(/\p{Script=Latin}+/gu, "a"), /\p{L}/gu)
+    : count(text, /\p{Script=Latin}/gu) >= 0.7 * count(text, /\p{L}/gu);
+  for (const file of readdirSync(fitDir)) {
+    if (file === "README.md" || file.startsWith(".")) continue;
+    const add = (why) => errors.push(`product/experts/${file}: ${why}`);
+    if (!file.endsWith(".md") || !experts.includes(file.slice(0, -3))) { add(`no expert guide docs/experts/${file}, so nothing reads it. Name it after one of: ${experts.join(", ")}.`); continue; }
+    if (!lstatSync(path.join(fitDir, file)).isFile()) { add("not a plain file (a link or a folder). Write the sentences here."); continue; }
+    const text = readFileSync(path.join(fitDir, file), "utf8").trim();
+    if (!text) { add("empty. Write one or two sentences or delete the file."); continue; }
+    const n = [...text].length;
+    if (n > MAX) add(`${n} characters, at most ${MAX}. Keep the one or two sentences that matter most.`);
+    if (/<!--|[\p{Cf}\p{Co}\u{E0100}-\u{E01EF}]/u.test(text)) add("has text a person does not see (an HTML comment or invisible characters). Remove it.");
+    if (!written(text)) add(`not written in the docsLanguage of workflow.config.json (${lang}). A person has to be able to judge it; rewrite it with pmx-fit.`);
+    if (/^#{1,6}\s|^(={3,}|-{3,})\s*$/m.test(text)) add("has a heading. Sentences only.");
+    if (/^[\s>]*\d{1,2}[.)]\s/m.test(text)) add("has numbered steps. Say the viewpoint, not how to work.");
+    if (/^\s*\||^[\s:|-]*-\s*\|[\s:|-]*$/m.test(text)) add("has a table. Sentences only.");
+  }
+}
 
 // The documents guide follows the scripts: a file under .pmaster/ that a script names as a literal path, or as
 // path.join(…) parts, must appear in it by its whole path. Names built at run time are not seen.

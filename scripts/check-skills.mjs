@@ -13,7 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const THRESHOLD = 0.3;
-export const BUILTIN = new Set(["pmx-run", "pmx-start", "pmx-adopt", "pmx-plan", "pmx-interview", "pmx-grill", "pmx-restate", "pmx-tdd",
+export const BUILTIN = new Set(["pmx-run", "pmx-start", "pmx-adopt", "pmx-plan", "pmx-interview", "pmx-grill", "pmx-restate", "pmx-fit", "pmx-tdd",
   "pmx-review", "pmx-architecture", "pmx-correct", "verify", "design-sync", "be-feat", "fe-feat", "infra-check"]);
 // The job of each built-in skill, as words a skill doing the same job uses in its name or description. Word overlap
 // alone misses them (the originals of the imported skills score 0.10-0.18), so a project, user or plugin skill that

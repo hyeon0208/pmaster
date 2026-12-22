@@ -24,6 +24,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 技能表 | `SKILLS.md` | 人 | 选择技能时 | 是 | 不删除 |
 | 技能与评审 | `.claude/skills/<name>/SKILL.md`、`.claude/agents/judge.md` | 人（受保护路径） | 运行该步骤时 | 是 | 不删除 |
 | 专家指南 | `docs/experts/<expert>.md` | pmaster | 阶段开始时（该技能会指向指南） | 是 | 不删除 |
+| 贴合本服务的专家句子 | `product/experts/<expert>.md` | AI 提议，人批准（`pmx-fit`） | 与专家指南一起 | 是 | 不删除 |
 | 参考代码 | `docs/reference-code/<area>/<stack>/` | 人 | 实现之前 | 是 | 不删除 |
 
 ## 功能文档

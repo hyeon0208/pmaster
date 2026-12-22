@@ -24,6 +24,7 @@ Every document and file pmaster makes and uses: where it lives, who writes it, w
 | Skill table | `SKILLS.md` | a person | when picking a skill | yes | never |
 | Skills and the judge | `.claude/skills/<name>/SKILL.md`, `.claude/agents/judge.md` | a person (protected) | when the step runs | yes | never |
 | Expert guides | `docs/experts/<expert>.md` | pmaster | when a stage starts (its skill names the guide) | yes | never |
+| Fitted expert sentences | `product/experts/<expert>.md` | AI proposes, a person approves (`pmx-fit`) | next to the expert guide | yes | never |
 | Reference code | `docs/reference-code/<area>/<stack>/` | a person | before implementing | yes | never |
 
 ## Feature documents
