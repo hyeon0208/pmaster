@@ -139,6 +139,28 @@ test("land-ci: pushes the reviewed branch and opens the pull request; the checks
   assert.doesNotMatch(r.gh, /pr merge/);
 });
 
+test("land-conflict: a branch that conflicts with the latest main is not pushed, and the files are named", () => {
+  const p = project();
+  record(p.dir, "CLEAR");
+  const other = tmp("ci-judges-other-");
+  const onMain = (cmd) => ok(sh(other, `git clone -q ${p.remote} w${Date.now()} && cd w* && ${ID} && ${cmd} && git add -A && git commit -qm other && git push -q origin HEAD:main; cd ..; rm -r w*`));
+  onMain("echo x > unrelated.txt");
+  write(p.dir, ".git/info/exclude", "");
+  const before = sh(p.dir, "git rev-parse HEAD; git status --porcelain").stdout;
+  onMain("printf 'changed' > TASKS.md");
+  const r = land(p, "--ci");
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /conflicts with the latest main[\s\S]*^ {2}TASKS\.md$/m);
+  assert.doesNotMatch(r.out, /unrelated\.txt/);
+  assert.equal(pushed(p) + r.gh, "");
+  assert.equal(sh(p.dir, "git rev-parse HEAD; git status --porcelain").stdout, before, "nothing here changes");
+  // Behind main, but with no conflict: opened as before.
+  const q = project();
+  record(q.dir, "CLEAR");
+  ok(sh(tmp("ci-judges-other-"), `git clone -q ${q.remote} w && cd w && ${ID} && echo x > unrelated.txt && git add -A && git commit -qm other && git push -q origin HEAD:main`));
+  assert.equal(land(q, "--ci").code, 0);
+});
+
 test("land-ci: refuses without the reviewers' re-review of this content", () => {
   const none = project();
   const changed = project();
