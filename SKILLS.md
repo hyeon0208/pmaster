@@ -16,6 +16,7 @@ Only the entry skills are on (the model sees their descriptions). The others are
 | `product/` | Planning: interview when the goal is unclear | off | `pmx-interview` |
 | `product/` | Planning: question the intent draft in rounds | off | `pmx-grill` |
 | `product/` | Planning: explain the plan back in plain words before approval | off | `pmx-restate` |
+| `product/` | After the product policy is approved: fit the expert guides to this service | off | `pmx-fit` |
 | all | Test-first inner loop under the acceptance items | off | `pmx-tdd` |
 | all | Shape modules and interfaces, decide where tests go | off | `pmx-architecture` |
 | all | Review a plan before approval and a change before the judge or CI: 1 to 5 reviewers with expert personas, Claude fills any seat an outside model cannot, one fresh-start view | off | `pmx-review` |

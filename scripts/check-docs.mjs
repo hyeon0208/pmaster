@@ -9,6 +9,7 @@
 // (scripts/lib/docs-index.mjs).
 // docs/documents.md (pmaster's guide, marked <!-- pmaster:documents -->) names every file under .pmaster/ that the
 // scripts name literally (records-cleanup). A project's own docs/documents.md without the mark is not checked.
+// product/experts/*.md (fitted-guides): a known expert, short, in docsLanguage, sentences only.
 // Usage: node scripts/check-docs.mjs [root]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -159,6 +160,31 @@ if (existsSync(skillsPath)) {
 }
 
 errors.push(...docErrors(root));
+
+// product/experts/ (pmx-fit): one or two sentences per expert in docsLanguage, so a person can judge them and the model
+// is not told how to work. README.md there records that the person did not want them.
+const fitDir = path.join(root, "product", "experts");
+if (existsSync(fitDir)) {
+  const EXPERTS = ["planner", "designer", "backend", "frontend", "infra", "qa", "security"];
+  const MAX = 600;
+  const configPath = path.join(root, "workflow.config.json");
+  const lang = (existsSync(configPath) && JSON.parse(readFileSync(configPath, "utf8")).docsLanguage) || "en";
+  const hangul = /\p{Script=Hangul}/u, han = /\p{Script=Han}/u;
+  const written = { en: (t) => !hangul.test(t) && !han.test(t), ko: (t) => hangul.test(t), zh: (t) => han.test(t) && !hangul.test(t) }[lang] ?? (() => true);
+  for (const file of readdirSync(fitDir)) {
+    if (file === "README.md" || !file.endsWith(".md")) continue;
+    const add = (why) => errors.push(`product/experts/${file}: ${why}`);
+    const text = readFileSync(path.join(fitDir, file), "utf8").trim();
+    if (!EXPERTS.includes(file.slice(0, -3))) add(`there is no expert with this name. Use one of: ${EXPERTS.join(", ")}.`);
+    if (!text) { add("empty. Write one or two sentences or delete the file."); continue; }
+    const n = [...text].length;
+    if (n > MAX) add(`${n} characters, at most ${MAX}. Keep the one or two sentences that matter most.`);
+    if (!written(text)) add(`not written in the docsLanguage of workflow.config.json (${lang}). A person has to be able to judge it; rewrite it with pmx-fit.`);
+    if (/^#{1,6}\s/m.test(text)) add("has a heading. Sentences only.");
+    if (/^\s*\d+[.)]\s/m.test(text)) add("has numbered steps. Say the viewpoint, not how to work.");
+    if (/^\s*\|/m.test(text)) add("has a table. Sentences only.");
+  }
+}
 
 // The documents guide follows the scripts: a file under .pmaster/ that a script names as a literal path, or as
 // path.join(…) parts, must appear in it by its whole path. Names built at run time are not seen.

@@ -49,6 +49,7 @@ infra/**/*.tfvars
 !.claude/skills/pmx-interview/
 !.claude/skills/pmx-grill/
 !.claude/skills/pmx-restate/
+!.claude/skills/pmx-fit/
 !.claude/skills/pmx-tdd/
 !.claude/skills/pmx-review/
 !.claude/skills/pmx-architecture/

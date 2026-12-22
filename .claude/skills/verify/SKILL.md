@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 `scripts/verify` decides; this skill only runs it and collects evidence a human can look at. Never write a verdict yourself, and never edit `acceptance.json` results (there are none: results live only in `.pmaster/evidence/`).
 
-Before you start, read `docs/experts/qa.md` and work from that viewpoint.
+Before you start, read `docs/experts/qa.md` and, if it is there, `product/experts/qa.md` (the same expert for this service), and work from that viewpoint.
 
 ## Feature map
 
