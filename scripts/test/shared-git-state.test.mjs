@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { tempDir as tmp } from "./temp-dir.mjs";
@@ -16,7 +16,7 @@ const plain = { ...process.env }; // for scripts that run as their own process
 Object.assign(process.env, { PMX_AUTO_HOME: tmp("sg-home-"), PMX_AUTO_WORK: tmp("sg-work-"), PMX_AUTO_POLL_MS: "50" });
 const { hashDir } = await import("../lib/auto/freeze.mjs");
 const { readiness, readinessText, Runner } = await import("../lib/auto/main.mjs");
-const { copyOf, folderOf } = await import("../lib/auto/copy.mjs");
+const { copyOf, folderOf, publicWords } = await import("../lib/auto/copy.mjs");
 const { isStopped, paths, readLines, setStop, stateDir } = await import("../lib/auto/state.mjs");
 const { textOf } = await import("../lib/auto/text.mjs");
 
@@ -182,6 +182,42 @@ test("judged-real: the final check's reviewers are given what the run merged", a
   assert.equal(x.run.final.failed, null);
 });
 
+test("judged-real: attributes that the run itself merged hide nothing from the final check's reviewers", async () => {
+  const p = project();
+  p.commit({ ".gitattributes": HIDDEN });
+  p.commit({ "big.txt": SENT });
+  p.g("push", "-q", "origin", "HEAD:refs/heads/main");
+  p.g("checkout", "-q", "--detach", p.main); // the person's checkout stays where the run began
+  const x = runnerFor(p);
+  Object.assign(x.run, { startMain: p.main });
+  x.task.status = "merged";
+  await x.go(() => x.r.finalCheck());
+  assert.match(x.read("asked"), /^\+SENT$/m);
+});
+
+test("judged-real: only the files that main kept out of diffs when the run began stay out of what the reviewers are given", async () => {
+  const p = project({ ".gitattributes": "lock.txt -diff\n", "lock.txt": "old\n" });
+  const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT, "lock.txt": "LOCKED\n" }), { reviewers: "1-5" });
+  Object.assign(x.run, { startMain: p.main });
+  p.commit({ ".gitattributes": HIDDEN }, "merged by an earlier task of the run");
+  p.g("push", "-q", "origin", "HEAD:refs/heads/main");
+  await x.go();
+  assert.match(x.read("asked"), /^\+SENT$/m);
+  assert.doesNotMatch(x.read("asked"), /LOCKED/);
+  assert.equal(x.task.need, 4);
+});
+
+test("judged-real: a grafts file that a person made long ago does not keep a commit from being judged", async () => {
+  const p = project();
+  const head = p.commit({ "b.txt": "b\n" });
+  p.g("push", "-q", "origin", "HEAD:refs/heads/main");
+  put(p.dir, ".git/info/grafts", `${head}\n`); // shown without its parent
+  const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }));
+  await x.go();
+  assert.match(x.read("asked"), /^\+SENT$/m, x.task.heldReason);
+  assert.doesNotMatch(readinessText(readiness(p.dir), "en"), /git fetch --unshallow/);
+});
+
 test("others-at-work: what another leader changes in the shared .git during the checks and the review stays out of this round", async () => {
   const p = project();
   const other = cloneOf(p.origin);
@@ -208,6 +244,21 @@ test("others-at-work: a main that origin does not give is not judged by the copy
   assert.ok(x.read("asked"), "control: the change was pushed and reviewed");
   assert.equal(x.task.status, "held");
   assert.match(x.task.heldReason, /main .*origin/);
+  assert.doesNotMatch(x.task.heldReason, /nowhere/, "the report can be public: no folder of this computer");
+});
+
+test("others-at-work: main is what origin says, also when the copy of it on this computer stays behind", async () => {
+  const p = project();
+  const other = cloneOf(p.origin);
+  const moved = other.commit({ "other.txt": "x\n" });
+  gitIn(p.dir)("config", "remote.origin.fetch", "+refs/heads/other:refs/remotes/origin/other");
+  const x = runnerFor(p, ({ wt }) => {
+    commitIn(wt)({ ...criteria, "big.txt": SENT });
+    other.g("push", "-q", "origin", "HEAD:refs/heads/main");
+  });
+  await x.go();
+  assert.equal(p.g("rev-parse", MAIN), p.main, "control: the copy stays behind");
+  assert.equal(p.g("merge-base", moved, x.read("checked").trim().split("\n")[0]), moved);
 });
 
 test("others-at-work: a reviewer that starts later gets the main of its round, whatever the ones before it did to the copy", () => {
@@ -248,18 +299,39 @@ test("folder-needs: worktree-deps --main copies the dependencies of the checkout
   assert.ok(existsSync(path.join(own, "frontend/node_modules/x/index.js")));
 });
 
+// The guard's answer to a reviewer in the folder `own` that writes `file`; main: the checkout the runner named.
+const guardOf = (own, main, file) => spawnSync(process.execPath, [path.join(repo, "scripts", "lib", "guard.mjs")], {
+  encoding: "utf8", input: JSON.stringify({ tool_name: "Write", tool_input: { file_path: file, content: "x" }, cwd: own, permission_mode: "auto" }),
+  env: { ...plain, PMX_AUTO_HOME: process.env.PMX_AUTO_HOME, PMX_AUTO_RUN: RUN, PMX_AUTO_ROLE: "reviewer", PMX_AUTO_MAIN: main, CLAUDE_PROJECT_DIR: own },
+});
+
 test("folder-needs: a reviewer's guard keeps the person's checkout and the other task folders, and blocks every call when it cannot list them", () => {
   const p = project();
   const task = path.join(tmp("sg-task-"), "T-2");
   p.g("worktree", "add", "-q", "--detach", task);
   const own = cloneOf(p.origin).dir;
-  const write = (file, main) => spawnSync(process.execPath, [path.join(repo, "scripts", "lib", "guard.mjs")], {
-    encoding: "utf8", input: JSON.stringify({ tool_name: "Write", tool_input: { file_path: file, content: "x" }, cwd: own, permission_mode: "auto" }),
-    env: { ...plain, PMX_AUTO_HOME: process.env.PMX_AUTO_HOME, PMX_AUTO_RUN: RUN, PMX_AUTO_ROLE: "reviewer", PMX_AUTO_MAIN: main, CLAUDE_PROJECT_DIR: own },
-  });
+  const write = (file, main) => guardOf(own, main, file);
   for (const dir of [p.dir, task]) assert.equal(write(path.join(dir, "scripts", "x.mjs"), p.dir).status, 2, `${dir} is kept`);
   assert.equal(write(path.join(own, "notes.txt"), p.dir).status, 0, "control: its own folder is open");
   assert.equal(write(path.join(own, "notes.txt"), path.join(own, "nothing-here")).status, 2, "no list: blocked");
+});
+
+test("folder-needs: in a worktree of a bare clone a reviewer's guard still knows the person's folders", async () => {
+  const from = project();
+  const home = tmp("sg-bare-");
+  const bare = path.join(home, "project.git");
+  gitIn(home)("clone", "-q", "--bare", from.origin, bare);
+  for (const [k, v] of [["user.email", "t@t"], ["user.name", "t"], ["commit.gpgsign", "false"], ["maintenance.auto", "false"], ["remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"]]) gitIn(bare)("config", k, v);
+  gitIn(bare)("fetch", "-q", "origin");
+  const dir = path.join(home, "work");
+  gitIn(bare)("worktree", "add", "-q", "--detach", dir, MAIN);
+  const x = runnerFor({ ...from, dir, g: gitIn(dir) }, ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }));
+  await x.go();
+  const told = x.read("reviewer").split("|")[0];
+  const own = cloneOf(from.origin).dir;
+  const write = (file) => guardOf(own, told, file).status;
+  assert.equal(write(path.join(own, "notes.txt")), 0, "the reviewer can work in its folder");
+  assert.equal(write(path.join(dir, "scripts", "x.mjs")), 2, "the person's folder is kept");
 });
 
 test("folder-needs: the runner tells the checks and the reviewers which checkout is the person's, and names of their own for a server", async () => {
@@ -272,7 +344,7 @@ test("folder-needs: the runner tells the checks and the reviewers which checkout
   assert.equal(own.length >= 2 && own.every((l) => l.startsWith(`--main ${main} `)), true, own.join("\n"));
   const [told, suffix] = x.read("reviewer").trim().split("\n")[0].split("|");
   const checks = x.read("checks").trim().split("\n")[0];
-  assert.equal(told, main);
+  assert.equal(realpathSync(told), main);
   assert.notEqual(suffix, checks, "two servers can run at the same time");
   // scripts/dev-up with that name, in a folder with its own .git: not the person's ports and containers.
   const docker = tmp("sg-docker-");
@@ -314,9 +386,24 @@ test("not-copied: in a repository that does not hold every commit or file the ta
     await x.go();
     assert.equal(x.task.status, "held", `${how}`);
     assert.match(x.task.heldReason, /git fetch --unshallow/, `${how} ${lang}`);
+    assert.doesNotMatch(x.task.heldReason, /sg-repo-|project/, "the report can be public: no folder of this computer");
+    assert.ok(readLines(path.join(x.r.runDir, "log.jsonl")).some((l) => l.event === "not-copied" && l.problem), "the log on this computer keeps git's own words");
     assert.equal(x.read("asked"), "", "no reviewer is asked");
     assert.equal(branchOnOrigin(p), "", "nothing is pushed");
   }
+});
+
+test("not-copied: git's words in a reason name no folder of this computer and no login", () => {
+  const said = [
+    ["error: /srv/client/app did not send all necessary objects", "error: … did not send all necessary objects"],
+    ["fatal: '/Volumes/My Disk/client/o.git' does not appear to be a git repository", "fatal: '…' does not appear to be a git repository"],
+    ["cloning /srv/My Project/app/.git/objects: No space left on device", "cloning …: No space left on device"],
+    ["fatal: file:///srv/client/o.git is gone", "fatal: … is gone"],
+    ["fatal: C:\\Users\\me\\client is gone", "fatal: … is gone"],
+    ["fatal: unable to access 'https://me:secret@example.com/o/r.git/': 403", "fatal: unable to access 'https://example.com/o/r.git/': 403"],
+    ["git fetch did not bring 0123abcd", "git fetch did not bring 0123abcd"],
+  ];
+  for (const [text, shown] of said) assert.equal(publicWords(text, ["/srv/My Project/app"]), shown);
 });
 
 test("not-copied: scripts/pmx-auto check names such a repository and what to do", () => {

@@ -114,11 +114,11 @@ export function autoGrant(root, cfg, env = process.env) {
 
 // The other checkouts of the repository a session works in (the person's main checkout and worktrees). Their
 // protected paths stay protected from an autonomous session, granted or not (and a pmx-update staging worktree from any session).
-// A reviewer's folder has a .git of its own, which knows none of them: the runner names the main checkout
-// (PMX_AUTO_MAIN), and without its list the guard fails closed.
-function othersOf(root, main = process.env.PMX_AUTO_MAIN) {
-  const r = spawnSync("git", ["worktree", "list", "--porcelain"], { cwd: main || root, encoding: "utf8" });
-  if (r.status !== 0 && main) throw new Error(`the checkouts of ${main} could not be listed`);
+// A reviewer's folder has a .git of its own, which knows none of them: the runner names the checkout it was started in
+// (PMX_AUTO_MAIN), whose git lists them all, and without that list the guard fails closed.
+function othersOf(root, checkout = process.env.PMX_AUTO_MAIN) {
+  const r = spawnSync("git", ["worktree", "list", "--porcelain"], { cwd: checkout || root, encoding: "utf8" });
+  if (r.status !== 0 && checkout) throw new Error(`the checkouts of ${checkout} could not be listed`);
   if (r.status !== 0) return [];
   const own = realish(root);
   return r.stdout.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => realish(l.slice(9))).filter((w) => w !== own);

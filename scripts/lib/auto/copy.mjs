@@ -5,10 +5,10 @@
 // judged from the shared .git instead.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ORIGIN_MAIN } from "../verify/git.mjs";
+import { ORIGIN_MAIN, REAL_COMMITS } from "../verify/git.mjs";
 
 // As the runner runs git: no hooks, no fsmonitor (main.mjs).
 function git(cwd, ...args) {
@@ -16,6 +16,11 @@ function git(cwd, ...args) {
   if (r.status !== 0) throw new Error(`git ${args[0]}: ${(r.stderr || r.error?.message || "").trim().split("\n").slice(-3).join(" ")}`);
   return r.stdout.trim();
 }
+
+// The git that serves a fetch from a folder on this computer does not get these variables, so they are in its command: a
+// grafts file there would leave commits out.
+const SERVE = `${Object.entries(REAL_COMMITS).map(([k, v]) => `${k}=${v}`).join(" ")} git-upload-pack`;
+const fetch = (dir, from, ...refs) => git(dir, "fetch", "-q", "--update-head-ok", "--upload-pack", SERVE, from, ...refs);
 
 // A new, empty repository in dir. No template: it could bring hooks and an info folder. Its own setting goes before the
 // attributes file in the person's home.
@@ -26,13 +31,15 @@ function repository(dir, settings = {}) {
   for (const [k, v] of Object.entries({ "core.attributesFile": "/dev/null", "maintenance.auto": "false", ...settings })) git(dir, "config", k, v);
 }
 
-// The commits main (as origin's main), head (as HEAD) and also, with their history and tags, from the repository `from`.
-// No files: git reads which files main itself keeps out of diffs from main (attr.tree), never from the branch; a git
-// older than 2.43 shows them all.
-export function copyOf(dir, { from, main, head, also = [] }) {
-  repository(dir, { "attr.tree": ORIGIN_MAIN });
-  const refs = [[ORIGIN_MAIN, main], ...[head, ...also].map((sha, i) => [`refs/pmx/${i}`, sha])];
-  git(dir, "fetch", "-q", from, ...refs.map(([ref, sha]) => `+${sha}:${ref}`));
+// The commits main (as origin's main), head (as HEAD) and attributes, with their history and tags, from the repository
+// `from`. attributes: the commit whose rules say which files stay out of diffs, the main that the run began with: never the
+// branch, nor what the run merged since. There are no files, so git reads them there only (attr.tree); a git older than
+// 2.43 shows every file.
+export function copyOf(dir, { from, main, head, attributes = main }) {
+  const rules = "refs/pmx/attributes";
+  repository(dir, { "attr.tree": rules });
+  const refs = [[ORIGIN_MAIN, main], ["refs/pmx/head", head], [rules, attributes]];
+  fetch(dir, from, ...refs.map(([ref, sha]) => `+${sha}:${ref}`));
   // From a repository with cut history git leaves a commit out and still ends well.
   for (const [ref, sha] of refs) if (git(dir, "for-each-ref", "--format=%(objectname)", ref) !== sha) throw new Error(`git fetch did not bring ${sha}`);
   git(dir, "update-ref", "--no-deref", "HEAD", head);
@@ -44,7 +51,7 @@ export function folderOf(dir, { copy, sha, main, origin }) {
   repository(dir);
   writeFileSync(path.join(dir, ".git", "objects", "info", "alternates"), `${git(copy, "rev-parse", "--path-format=absolute", "--git-path", "objects")}\n`);
   if (origin) git(dir, "remote", "add", "origin", origin);
-  git(dir, "fetch", "-q", "--update-head-ok", copy, "+refs/*:refs/*");
+  fetch(dir, copy, "+refs/*:refs/*");
   if (main) git(dir, "update-ref", ORIGIN_MAIN, main);
   git(dir, "checkout", "-q", "--detach", sha);
 }
@@ -74,3 +81,17 @@ export function copyProblem(root) {
 // scripts/dev-up names its containers and picks its ports by this (PMX_NAME_SUFFIX, hex): a folder with a .git of its own
 // looks like the person's main checkout to it.
 export const nameSuffix = (dir) => createHash("sha256").update(dir).digest("hex").slice(0, 8);
+
+const real = (dir) => { try { return realpathSync(dir); } catch { return dir; } };
+const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Git's words for a hold reason or the report, which may become a public issue: without the folders of this computer
+// (`folders` are known ones, whose names may hold spaces) and without the login in an address.
+export function publicWords(text, folders = []) {
+  const known = folders.flatMap((f) => [f, real(f)]).sort((a, b) => b.length - a.length);
+  return known.reduce((t, f) => t.replace(new RegExp(`${literal(f)}[^\\s'":]*`, "g"), "…"), text)
+    .replace(/'(?:file:\/\/|[A-Za-z]:[\\/]|\/)[^']*'/g, "'…'")
+    .replace(/file:\/\/\S+/g, "…")
+    .replace(/(\w:\/\/)[^\s/']+@/g, "$1")
+    .replace(/(?<![\w.:/])(?:[A-Za-z]:[\\/]|\/)[^\s'":]+/g, "…");
+}
