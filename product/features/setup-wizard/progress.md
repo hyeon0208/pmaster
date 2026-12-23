@@ -12,3 +12,4 @@ T-101: 설정 화면을 시험판 모양으로 바꾸고 구성을 먼저 묻기
 - 2026-12-23 approval: 보호 파일 패치 적용(설정 화면, 화면 도구 사본, pmx-start) by hyeonjun
 - 2026-12-23 self-correct: nothing due
 - 2026-12-23 re-review: CLEAR (content:e5134a1000d7)
+- 2026-12-24 re-review: CLEAR (content:8d02fa3c7faf) (#117 위로 옮긴 뒤)
