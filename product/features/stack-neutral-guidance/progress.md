@@ -24,3 +24,5 @@
 - 2026-12-23 self-correct: nothing due
 - 2026-12-23 re-review: CLEAR (content:72efb98e33a5)
 - 2026-12-23 다시 보기에서 남긴 작은 점(고치지 않음): intent 결정표의 "검사 명령" 줄에 폴더의 `AGENTS.md` 단계가 없음(아래 절과 이 기록에는 있음), 첫 커밋 메시지에 `# Conflicts` 줄이 남음, `pmx-run`에 "매 단계마다 구조를 정리"를 더하는 변경은 테스트가 못 잡음
+- 2026-12-23 최신 main(f059c66, #105·#108·#110 병합)을 GitHub의 update-branch로 받음(d912921, 충돌 없음). 두 쪽이 함께 바꾼 파일은 `CHANGELOG.md`와 `TASKS.md`뿐. 관련 테스트 495개, `check:docs`, `check:config` 통과. 같은 검토자 3명이 겹친 부분을 다시 읽고 모두 CLEAR
+- 2026-12-23 re-review: CLEAR (content:6ad7d57353ef)
