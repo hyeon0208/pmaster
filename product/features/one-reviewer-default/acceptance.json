@@ -1,0 +1,92 @@
+{
+  "feature": "one-reviewer-default",
+  "items": [
+    {
+      "id": "default-one",
+      "description": "아무도 검토자 수를 정하지 않으면 보통 작업은 크기와 상관없이 1명이 본다(기획·코드)",
+      "steps": [
+        "수 없이 scripts/review code를 큰 변경에 돌리면 1명",
+        "scripts/review plan도 1명",
+        "남는 기록에 기본값이라고 적힘"
+      ],
+      "verify": "node --test --test-name-pattern '^default-one' scripts/test/one-reviewer-default.test.mjs"
+    },
+    {
+      "id": "risky-paths",
+      "description": "머지를 정하거나 막는 코드와 로그인·권한·결제·비밀 값·DB를 바꾸는 변경은 2명, 그 가운데 크기가 큼이면 3명이 보고, 그 밖의 보호 파일·테스트·문서는 1명이 본다",
+      "steps": [
+        "실행기, guard, verify, audit, land, CI 설정, 비밀 값 검사, .claude/agents/judge.md는 위험함",
+        "UserLoginService.kt, AuthorizationFilter.kt, JwtFilter, RefundJob.kt, PaymentController.kt, 마이그레이션은 위험함",
+        "스킬 문서, scripts/doctor, 테스트, 문서, author가 든 이름, 스타일의 token은 아님",
+        "아주 작음·작음·보통은 2명, 800줄을 넘거나 DB 변경이면 3명",
+        "scripts/의 검사 파일(보호 표의 ⚠)은 모두 위험한지 아닌지 정해져 있음",
+        "파일 이름에 한글이 있어도 같고, git이 바뀐 파일을 말하지 못하면 위험한 것으로 봄"
+      ],
+      "verify": "node --test --test-name-pattern '^risky-paths' scripts/test/one-reviewer-default.test.mjs"
+    },
+    {
+      "id": "risky-mark",
+      "description": "경로로 드러나지 않는 위험은 이 변경이 progress.md에 더한 risky 줄로 알리고, 평소 리뷰와 자율 작업의 머지 판정이 함께 센다",
+      "steps": [
+        "risky 줄을 더한 변경은 두 흐름 모두 위험한 작업의 인원",
+        "커밋하지 않은 줄과 새로 만든 progress.md도 셈",
+        "main에 전부터 있던 risky 줄은 세지 않음",
+        "이유가 없는 줄과 다른 줄에서 인용한 것은 세지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^risky-mark' scripts/test/one-reviewer-default.test.mjs"
+    },
+    {
+      "id": "person-wins",
+      "description": "같은 위험한 변경에서 사람이 정한 수가 기본값보다 우선한다",
+      "steps": [
+        "아무 수도 없으면 위험한 작업의 인원",
+        "--reviewers, progress.md, review.reviewers, 자율 작업의 승인된 수가 각각 1이면 1명",
+        "progress.md의 default는 review.reviewers를 덮지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^person-wins' scripts/test/one-reviewer-default.test.mjs"
+    },
+    {
+      "id": "auto-default",
+      "description": "자율 작업도 수를 정하지 않으면 같은 기본값을 시작 화면부터 머지 판정까지 쓴다",
+      "steps": [
+        "prepare가 default를 승인 기록에 남기고 시작 화면에 1명, 위험한 작업은 2~3명이라고 세 언어로 보임",
+        "리더의 첫 지시가 reviewers: default 줄과 risky 줄을 안내함",
+        "실행기의 인원이 scripts/review와 같음",
+        "앞 회차보다 줄지 않음",
+        "값이 없거나 틀리면 지금처럼 멈춤",
+        "10줄 이하라도 위험한 변경은 검토함"
+      ],
+      "verify": "node --test --test-name-pattern '^auto-default' scripts/test/one-reviewer-default.test.mjs"
+    },
+    {
+      "id": "final-check",
+      "description": "최종 점검은 합친 변경이 위험하면 3명, 아니면 1명이 세 관점을 모두 본다",
+      "steps": [
+        "기본값에서 1명과 3명",
+        "사람이 정한 범위는 전과 같음"
+      ],
+      "verify": "node --test --test-name-pattern '^final-check' scripts/test/one-reviewer-default.test.mjs"
+    },
+    {
+      "id": "plan-files",
+      "description": "기획 리뷰는 진행 중 작업의 files를 같은 규칙으로 재서 인원을 정한다",
+      "steps": [
+        "files에 실행기 폴더가 있으면 위험한 작업의 인원(크기는 --size)",
+        "머지를 정하는 코드가 든 윗폴더도 위험함",
+        "이 변경이 더한 risky 줄도 셈",
+        "files가 없고 risky 줄도 없으면 1명"
+      ],
+      "verify": "node --test --test-name-pattern '^plan-files' scripts/test/one-reviewer-default.test.mjs"
+    },
+    {
+      "id": "default-texts",
+      "description": "설정 설명, 스킬, 동작 문서가 새 기본값을 말하고 기본값이 1-5라고 말하지 않는다",
+      "steps": [
+        "workflow.schema.json, docs/configuration.md, pmx-auto·pmx-review·pmx-run 스킬, how-it-works 세 언어, docs/topics/autonomous-work.md",
+        "pmx-run의 시작 질문에서 추천을 고르면 reviewers: default로 적음",
+        "docs/adr/0002는 새 결정 기록으로 대신했다고 적힘"
+      ],
+      "verify": "node --test --test-name-pattern '^default-texts' scripts/test/one-reviewer-default.test.mjs"
+    }
+  ]
+}
