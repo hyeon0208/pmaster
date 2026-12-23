@@ -143,7 +143,7 @@ test("--help and -h print the usage and exit 0; an unknown option prints the usa
 
 // T-085: an install that fails in some cases only makes the cases differ by more than the check and the repro.
 // The fake npm fails in the cases named by bad.root (the root folder) and bad.other (examples/x/frontend), leaves
-// node_modules behind in the cases of bad.left, and ends its output in mid-line. The case is told by the patches: the
+// node_modules behind in the cases of bad.left, and ends its output in mid-line, about 100 lines after the cause as npm does. The case is told by the patches: the
 // check adds check.cjs (1), the repro src/c.txt (2), both 3. noGit: the install ends before it looks at any folder.
 const OTHER = "examples/x/frontend";
 const FAKE_NPM = `#!/bin/sh
@@ -152,7 +152,9 @@ n=0
 if [ -f "$top/check.cjs" ]; then n=1; fi
 if [ -f "$top/src/c.txt" ]; then n=$((n + 2)); fi
 if [ -z "$(git rev-parse --show-prefix)" ]; then bad="$BAD_ROOT"; else bad="$BAD_OTHER"; fi
-printf 'npm in case %s, no newline' "$n"
+echo "npm in case $n"
+seq 100
+printf 'no newline'
 case "$bad" in
   *$n*) case "$BAD_LEFT" in *$n*) mkdir -p node_modules;; esac; exit 1;;
 esac

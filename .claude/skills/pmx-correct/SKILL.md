@@ -31,6 +31,7 @@ Propose only (`--status proposed`, patch left in the folder, no apply) when it n
 2. In a scratch worktree outside the repository at that commit (`git worktree add --detach <scratch>/wt <base>`), write the check. `git diff` it to `.pmaster/corrections/<id>/check.patch`. Reset, then write a small input that makes the mistake again and `git diff` it to `repro.patch`.
 3. `scripts/prove-check --root <root> --check .pmaster/corrections/<id>/check.patch --repro .pmaster/corrections/<id>/repro.patch --run "<the verify check command the rule lives in, e.g. ./gradlew test>"`.
    - PROVEN: go to 5.
+   - The reason or a WRONG case says `install failed`: the run may have failed for the install, not for the check, so do not act on the lines below. Look at the install output in proof.md and prove again. When it fails again, fix the install, or the patch that breaks it (a lockfile that does not match `package.json`).
    - "propose only" (the base already fails with the check): do not apply. `resolve --status proposed --proposal .pmaster/corrections/<id>` and report it.
    - The repro breaks the run without the check: rewrite the repro and prove again. The check misses the repro: fix the check.
 4. Remove the scratch worktree.

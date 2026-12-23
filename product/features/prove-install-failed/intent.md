@@ -25,7 +25,7 @@
 ## 무엇
 
 1. `scripts/worktree-deps`: 폴더의 복사나 `npm ci`가 실패하면 `worktree-deps: <폴더> install failed, <node_modules left | no node_modules>`를 낸다. 앞의 출력이 줄바꿈 없이 끝나도 읽히게 줄을 바꾸고 낸다. 종료 코드와 나머지 동작은 그대로.
-2. `scripts/lib/prove-check.mjs`: 설치가 끝난 경우마다 실패한 폴더 목록(`installFailed`)과, 실패했으면 설치 출력의 마지막 20줄(`installOutput`)을 결과에 남긴다. 종료 코드가 0이면 그 줄이 있어도 실패로 보지 않는다. 이름 없는 실패이거나 1번 경우의 목록과 다르면 검사 명령을 돌리지 않고 남은 경우는 `not run`, 결과는 NOT PROVEN, 종료 코드 1. 까닭은 다른 폴더의 이름과 할 일(다시 돌리기, 또 실패하면 패치가 설치를 깨는 것)을 말한다.
+2. `scripts/lib/prove-check.mjs`: 설치가 끝난 경우마다 실패한 폴더 목록(`installFailed`)과, 실패했으면 설치 출력의 마지막 120줄(`installOutput`, npm은 원인 뒤에 사용법을 약 100줄 냄)을 결과에 남긴다. 종료 코드가 0이면 그 줄이 있어도 실패로 보지 않는다. 이름 없는 실패이거나 1번 경우의 목록과 다르면 검사 명령을 돌리지 않고 남은 경우는 `not run`, 결과는 NOT PROVEN, 종료 코드 1. 까닭은 다른 폴더의 이름과 할 일(다시 돌리기, 또 실패하면 패치가 설치를 깨는 것)을 말한다.
 3. 출력의 경우 줄, `proof.json`, `proof.md`에 실패한 폴더를 적는다. 실패가 없으면 화면과 `proof.md`는 지금과 같은 글.
 4. `pmx-correct` 4절의 결과 목록에 설치가 실패했을 때 할 일 한 줄. 파일 머리말, `CHANGELOG.md`.
 

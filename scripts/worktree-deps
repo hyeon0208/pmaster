@@ -4,12 +4,18 @@
 # otherwise run npm ci in the worktree. The copy is a copy-on-write clone (APFS cp -c, or --reflink), so it is fast and
 # uses no extra space. It is a real folder, not a symlink: Next.js (turbopack) rejects a node_modules symlinked from
 # outside the project.
+# A folder that fails is named on a line of its own, with what it left; scripts/prove-check compares these lines.
 # Usage: scripts/worktree-deps <worktree>
 set -u
 WT="$(cd "${1:?usage: scripts/worktree-deps <worktree>}" && pwd)"
 common="$(git -C "$WT" rev-parse --path-format=absolute --git-common-dir)" || exit 2
 MAIN="$(dirname "$common")"
 status=0
+failed() {
+  status=1
+  if [ -e "$dir/node_modules" ]; then left="node_modules left"; else left="no node_modules"; fi
+  printf '\nworktree-deps: %s install failed, %s\n' "$rel" "$left" # npm may have ended in mid-line
+}
 for lock in "$WT"/package-lock.json "$WT"/frontend/package-lock.json "$WT"/templates/*/*/package-lock.json "$WT"/examples/*/frontend/package-lock.json; do
   [ -f "$lock" ] || continue
   dir="$(dirname "$lock")"
@@ -20,11 +26,11 @@ for lock in "$WT"/package-lock.json "$WT"/frontend/package-lock.json "$WT"/templ
     if cp -cR "$src" "$dir/node_modules" 2>/dev/null || cp -R --reflink=auto "$src" "$dir/node_modules" 2>/dev/null || cp -R "$src" "$dir/node_modules"; then
       echo "worktree-deps: $rel copied from the main checkout"
     else
-      status=1
+      failed
     fi
   else
     echo "worktree-deps: $rel npm ci (lockfile differs from the main checkout or it has no node_modules)"
-    (cd "$dir" && npm ci --no-audit --no-fund --loglevel=error) || status=1
+    (cd "$dir" && npm ci --no-audit --no-fund --loglevel=error) || failed
   fi
 done
 exit $status

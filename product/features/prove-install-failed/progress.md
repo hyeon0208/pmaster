@@ -15,3 +15,9 @@ T-085: 의존성 설치 실패를 prove-check의 증명으로 세지 않기.
 - 2026-12-23 approved: intent and acceptance (6 items) by 자율 작업
 - 2026-12-23 approved: acceptance (bug, 6 items) by 자율 작업
 - 2026-12-23 red: `test: prove-install-failed acceptance criteria` — 새 테스트 12개가 모두 고치기 전 코드에서 실패. 거짓 PROVEN을 보는 8개는 지금 `prove-check: PROVEN`이 나옴
+- 2026-12-23 fix: worktree-deps가 실패한 폴더를 한 줄씩 말하고, prove-check가 그 목록을 1번 경우와 견주어 다르거나 이름이 없으면 증명 아님으로 끝냄. 설치 출력은 120줄을 남김(실제 npm의 원인 줄이 98줄 앞에 있었음). 완료 기준 6개, 관련 테스트 116개, check:docs, check:config 통과. 코드를 일부러 네 가지로 망가뜨린 복사본에서 새 테스트가 모두 실패함을 확인. 전체 verify는 로컬에서 돌리지 않음(CI) (human interventions: 0, none)
+- 2026-12-23 verify: 실제 npm 11로, 재현 패치가 package.json과 lockfile을 어긋나게 한 경우 NOT PROVEN과 폴더 이름이 나옴을 확인
+- 2026-12-23 확인 못 함: 메모리 부족이나 네트워크 끊김으로 실제 npm이 죽은 경우(가짜 npm으로만 확인)
+- 2026-12-23 확인 못 함: Linux에서 새 테스트(macOS에서만 돌림)
+- 2026-12-23 self-correct: nothing due
+- 2026-12-23 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기가 대신함
