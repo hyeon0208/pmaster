@@ -4,7 +4,7 @@ description: Read when you wonder why autonomous work no longer needs three or f
 # 0002 자율 작업의 머지 검토자 수는 사람이 승인한 범위에서 정한다
 
 - 날짜: 2026-12-15
-- Status: accepted by 자율 작업 (not reviewed by a person)
+- Status: Superseded by 0022 (2026-12-23)
 - 기능: `product/features/review-unify/` (intent 3, 2026-12-15 사용자 결정)
 
 ## 맥락

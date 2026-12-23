@@ -28,9 +28,9 @@ import { criteriaReasons, gateReasons, openCriticals, safetyFiles, same } from "
 import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
 import { notice, notify } from "./notify.mjs";
 import { oneLine, statusText } from "./hook.mjs";
-import { finalSeats, noteCodex, outsideChange, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundModels, roundPlan, unkeptReviews } from "./review.mjs";
+import { finalPlan, noteCodex, outsideChange, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundModels, roundPlan, unkeptReviews } from "./review.mjs";
 import { changedSince, dropEarlier, dropRecord, ends, keepHolds, keepState, keptState, lasting, recordRef, RUN_ID, sealedDir } from "./record.mjs";
-import { configRange, parseRange, rangeText } from "../review/lineup.mjs";
+import { configRange, DEFAULT, parseRange, rangeText } from "../review/lineup.mjs";
 import { savedAnswer, withCodex } from "../review/subscription.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
 import { BASE_CHECKS, changedPaths, ciChecksAlone, ciState, failedLogs, lightChange, readCi, watched } from "./ci.mjs";
@@ -208,7 +208,8 @@ export const leaderPrompt = (task, run, branch, { ci = false } = {}) => [
   `- Write the text of the pull request the runner opens: read .github/pull_request_template.md (or the project's own) and fill it in ${prTextFile(task.id)}. Leave out the sections that do not apply, leave no guidance comment, say what was not checked, and put no security details in it. Bring it up to date when a later fix changes what it says.`,
   "- Do not run pmx-fit and do not create or change files in product/experts/: only a person approves those sentences.",
   `- ${KEEP_CRITERIA}`,
-  `- Reviewers: the person approved the range ${run.reviewers} on the start screen. Write it in the feature's progress.md as \`- <date> reviewers: ${run.reviewers} (by ${textOf(run.lang).runner.author}, ${textOf(run.lang).runner.startScreen})\`; during this run scripts/review uses this range whatever --reviewers or progress.md say.`,
+  `- Reviewers: the person approved ${run.reviewers === DEFAULT ? "the default (1 reviewer, 2 or 3 for risky work)" : `the range ${run.reviewers}`} on the start screen. Write it in the feature's progress.md as \`- <date> reviewers: ${run.reviewers} (by ${textOf(run.lang).runner.author}, ${textOf(run.lang).runner.startScreen})\`; during this run scripts/review uses this range whatever --reviewers or progress.md say.`,
+  ...(run.reviewers === DEFAULT ? ["- Risky work is seen from the paths of the changed files: code that decides a merge, login, permissions, payment, secret values, the database. When the change is risky and no path says so (a permission check inside UserService.kt, a query that deletes), also write `- <date> risky: <why>` in that progress.md, with no security details: it only adds reviewers."] : []),
   "- Run the plan stage of pmx-review (pmx-plan step 2a) with that range; its questions for the person go to `scripts/pmx-auto decide`. Skip the code stage of pmx-review, the judge agent and scripts/land: the runner's reviewers and merge gate replace them.",
   "- In this worktree you may change protected paths (scripts/, .claude/, .github/) while this run is live, except workflow.config.json and .claude/settings*.json. If the guard still blocks something the task needs, stop with BLOCKED: <the path and why>; never copy the work to another folder to get around it.",
   `- Deploy, production database and payment keys are not available. Build what needs them as a test double that only turns on in development and tests and stops the app from starting in production, and write it in progress.md as \`- <date> ${textOf(run.lang).runner.notChecked} <what>\` (one line each, exactly this marker).`,
@@ -835,7 +836,7 @@ class Runner {
       words: run.words, acceptance: null, diff, open: [], decisions: "",
       worktreeAt: (sha, seat) => this.reviewFolder(this.workDir("final", seat), sha),
     };
-    const seats = finalSeats(run.reviewers);
+    const seats = finalPlan({ root: this.root, head, run });
     const results = await reviewCommit(ctx, seats);
     for (const x of seats) git(this.root, "worktree", "remove", "--force", this.workDir("final", x.id));
     const { ok, criticals, problems, few, secret, fix } = finalOutcome({ verify: checks.verify, results, seats, lang: run.lang });
@@ -1125,7 +1126,7 @@ class Runner {
       }
       let results = await reviewCommit(ctx, plan.seats);
       noteCodex(run, task, results, this.runDir);
-      if (plan.seats.length) this.log({ task: task.id, event: "reviews", head, round: task.round, answers: results.map((x) => ({ reviewer: x.reviewer, ok: x.ok, critical: (x.findings ?? []).filter((f) => f.severity === "critical").length, other: (x.findings ?? []).filter((f) => f.severity !== "critical").length })) });
+      if (plan.seats.length) this.log({ task: task.id, event: "reviews", head, round: task.round, need: plan.need, risky: plan.change.risky, answers: results.map((x) => ({ reviewer: x.reviewer, ok: x.ok, critical: (x.findings ?? []).filter((f) => f.severity === "critical").length, other: (x.findings ?? []).filter((f) => f.severity !== "critical").length })) });
       // A failed seat is replaced by a Claude reviewer once; fewer than needed means no merge this round.
       const failedSeats = results.filter((x) => !x.ok);
       task.checks = { verify: checks.verify, audit: checks.audit };
@@ -1305,27 +1306,28 @@ async function main(argv, { checked = false } = {}) {
     // A task with depends is skipped when those are not merged, so the person sees why on the start screen (auto-guard).
     const noWhy = tasks.filter((t) => t.depends?.length && !t.dependsWhy);
     if (noWhy.length) return console.error(`pmx-auto prepare: ${noWhy.map((t) => t.id ?? t.title).join(", ")}: depends needs dependsWhy (why it cannot work unless those are merged first). Tasks already run one at a time in order, so leave depends out when only the order matters.`), 2;
-    // The reviewer range (review-unify): the person's words as the skill read them, else review.reviewers, else 1-5.
+    // The reviewer range (review-unify): the person's words as the skill read them, else review.reviewers, else the default.
     let reviewers;
     try {
       reviewers = rangeText(data.reviewers !== undefined ? parseRange(data.reviewers) : configRange(readCrossConfig(root)));
     } catch (e) {
       return console.error(`pmx-auto prepare: ${e.message}`), 2;
     }
-    const { min, max } = parseRange(reviewers);
     // The person's Codex: their saved answer, or left out of this run. The task file, which the model writes, cannot turn it on.
     const codex = data.subscription === false ? "no" : savedAnswer(root)?.codex ?? null;
     if (![undefined, false].includes(data.subscription) && (data.subscription !== true || codex !== "yes")) return console.error('pmx-auto prepare: "subscription" can only be false (leave the subscribed Codex out of this run); a person turns it on by answering scripts/review subscription'), 2;
     // The whole start screen, kept with the tasks and the range it shows: the hook starts only for this text and [start]
     // label, so the model copies it as it is.
     const s = textOf(lang).start;
+    const range = parseRange(reviewers);
+    const reviewLine = range === DEFAULT ? s.reviewersDefault : s.reviewers(reviewers, data.reviewers !== undefined, range.min === range.max, range.min < 3);
     const cross = readCrossConfig(root);
     // The task file also stops a Codex the project turned on: the person sees that before they start.
     const shown = data.subscription === false && crossEnabled(cross) && [].concat(cross.crossReview.reviewers ?? []).some((r) => r?.provider === "codex") ? [...notes, s.codexOff] : notes;
     const screen = [
       s.question, "", s.tasks(tasks.length, overnightEstimate(pastTaskMinutes(dir), lang)),
       ...tasks.flatMap((t, i) => [`  ${i + 1}. ${t.id ? `${t.id} ` : ""}${t.title}${t.depends?.length ? s.after(t.depends.join(", "), t.dependsWhy) : ""}`, ...(t.why ? [s.why(t.why)] : [])]),
-      s.ends(tasks.length), s.review(s.reviewers(reviewers, data.reviewers !== undefined, min === max, min < 3)), ...(codex === "yes" ? [s.codex] : []), s.report, s.ready,
+      s.ends(tasks.length), s.review(reviewLine), ...(codex === "yes" ? [s.codex] : []), s.report, s.ready,
       ...(shown.length ? [s.notes(shown.join(" / "))] : []),
     ].join("\n");
     writeJson(p.pending, { ...pending, tasks, notes, reviewers, lang, codex, screen });

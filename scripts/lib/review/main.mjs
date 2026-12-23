@@ -5,7 +5,7 @@
 // No stage: the one In Progress task's feature, plan before its approval line and code after.
 // Picks 1 to 5 reviewers (the range: in an autonomous run the one the person approved on its start screen, else
 // --reviewers, the feature's progress.md "reviewers:" line, or review.reviewers in workflow.config.json; the size
-// inside it), splits every perspective over them, runs the seats
+// inside it; without any of them one, and two or three for risky work), splits every perspective over them, runs the seats
 // outside models take (cross review on, or the person's subscribed Codex, after the secret check) and prints a brief for
 // every other seat, which the leader starts as a Claude sub-agent. A model without a key, over its limit or failing is
 // replaced by Claude.
@@ -19,11 +19,12 @@ import { buildMaterial, callReviewer, enabled, loadKeys, readConfig, redactor, r
 import { attended } from "../auto/hook.mjs";
 import { paths, stateDir } from "../auto/state.mjs";
 import { configLang } from "../auto/text.mjs";
+import { clip } from "../task-records.mjs";
 import { featureState } from "../task-state.mjs";
 import { REAL_COMMITS, resolveBase } from "../verify/git.mjs";
 import { inProgress, readTasks } from "../verify/tasks.mjs";
 import { changeOf } from "./change.mjs";
-import { configRange, parseRange, perspectiveText, rangeText, RELATED_TESTS, reviewerCount, seats, sizeOf, touchesScreen, withheldText } from "./lineup.mjs";
+import { configRange, decidesMerge, DEFAULT, parseRange, perspectiveText, rangeText, RELATED_TESTS, reviewerCount, riskyPath, seats, sizeOf, touchesScreen, withheldText } from "./lineup.mjs";
 import { autoRun, codexAnswer, loginProblem, markCodexFailed, questionOf, savedAnswer, withCodex } from "./subscription.mjs";
 
 const TIMEOUT_MS = 120_000;
@@ -68,7 +69,7 @@ function autoRange(root, env) {
 }
 
 // The range and where it came from: an autonomous run's approved range, then --reviewers, the last "reviewers:" line
-// of the feature's progress.md, the config.
+// of the feature's progress.md (unless it says "default", which is no number), the config, or nowhere: the default.
 function rangeOf(root, slug, flag, config, env) {
   const approved = autoRange(root, env);
   if (approved) return approved;
@@ -86,12 +87,24 @@ function rangeOf(root, slug, flag, config, env) {
       // "<range>" or "<range> (by <who>)": anything else ("2 - 4") is an error, never its first number.
       const value = lines.at(-1)[1].match(/^(\S+)(?:\s+\(by [^)]*\))?\s*$/)?.[1];
       if (value === undefined) throw new Error(`malformed "${lines.at(-1)[1].trim()}" (write "- <date> reviewers: N or N-M (by <who>)")`);
-      return { range: parseRange(value), from: "progress.md" };
+      const range = parseRange(value);
+      if (range !== DEFAULT) return { range, from: "progress.md" };
     } catch (e) {
       throw new Error(`product/features/${slug}/progress.md reviewers line: ${e.message}`);
     }
   }
-  return { range: configRange(config), from: "config" };
+  const range = configRange(config);
+  return { range, from: range === DEFAULT ? null : "config" };
+}
+
+// A plan has no change to measure yet: the files its task names in TASKS.md, and what is in a named folder that decides
+// a merge (the folder's own name does not say so). null: nothing risky.
+function plannedRisk(root, slug) {
+  const files = inProgress(readTasks(root)).filter((t) => t.feature === slug).flatMap((t) => t.files);
+  if (!files.length) return null;
+  const inside = git(root, "ls-files", "-z", "--", ...files.map((f) => `:(literal)${f}`)) ?? "";
+  const risky = files.flatMap((f) => [f, `${f}/`]).find(riskyPath) ?? inside.split("\0").find(decidesMerge);
+  return risky ? clip(risky) : null;
 }
 
 function stageAsk(stage) {
@@ -146,14 +159,14 @@ function claudeBrief(seat, stage, slug, { base, mergeBase }, config, held) {
   ].join("\n");
 }
 
-function record({ stage, slug, count, size, range, from, lineup, unused, broken = [], opinions }) {
+function record({ stage, slug, count, size, range, from, risky, lineup, unused, broken = [], opinions }) {
   const now = new Date();
   const pad = (n) => String(n).padStart(2, "0");
   const when = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
   const lines = [
     `## Review (${stage}) ${when} ${slug ?? "(no feature)"}`,
     "",
-    `Reviewers: ${count} (size ${size}, range ${rangeText(range)} from ${from})`,
+    `Reviewers: ${count} (size ${size}, range ${rangeText(range)}${from ? ` from ${from}` : ""}${risky && range === DEFAULT ? `, risky: ${risky}` : ""})`,
     "",
     "### Lineup",
     "",
@@ -213,8 +226,9 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
     return { code: 2, out: "", err: `scripts/review: ${e.message}` };
   }
   let screen = false;
+  const change = changeOf(root, base.mergeBase);
+  const risky = (stage === "plan" ? plannedRisk(root, slug) : null) ?? change.risky;
   if (stage === "code") {
-    const change = changeOf(root, base.mergeBase);
     screen = touchesScreen(change.changed);
     size ??= sizeOf(change);
   } else {
@@ -223,7 +237,7 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
   }
   let count;
   try {
-    count = reviewerCount({ size, screen, range });
+    count = reviewerCount({ size, screen, range, risky: Boolean(risky) });
   } catch (e) {
     return { code: 2, out: "", err: `scripts/review: ${e.message}` };
   }
@@ -269,7 +283,7 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
       opinions.sort((a, b) => lineup.findIndex((s) => s.id === a.seat) - lineup.findIndex((s) => s.id === b.seat));
     }
   }
-  const text = record({ stage, slug, count, size, range, from, lineup, unused, broken, opinions });
+  const text = record({ stage, slug, count, size, range, from, risky, lineup, unused, broken, opinions });
   const claude = lineup.filter((s) => s.kind === "claude");
   const briefs = claude.length ? ["### Claude sub-agent briefs", "", `Start each as its own sub-agent (Agent tool) at the same time, with a fresh context:`, "", ...claude.map((s) => claudeBrief(s, stage, slug, base, config, used ? m.held : []))].join("\n") : "";
   let saved = "";

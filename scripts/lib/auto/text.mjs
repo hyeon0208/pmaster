@@ -25,6 +25,7 @@ export const TEXT = {
       notes: (s) => `알아 둘 것  ${s}`,
       noEstimate: "하룻밤 예상 4~8개 (추정)",
       estimate: (n, avg) => `하룻밤 예상 약 ${n}개 (지난 작업 평균 ${avg}분)`,
+      reviewersDefault: "검토자 1명 (기본값. 위험한 작업은 2~3명: 머지를 정하는 코드, 로그인·권한·결제·비밀 값·DB. 그 밖에 테스트와 문서를 뺀 변경이 10줄 이하면 검토 없이 CI만)",
       reviewers: (range, asked, fixed, few) => `검토자 ${range}명 (${asked ? "요청한 범위" : "설정 review.reviewers"}, ${fixed ? "고정" : "작업 크기로 그 안에서 고름"}. 테스트와 문서를 뺀 변경이 10줄 이하면 검토 없이 CI만${few ? ". 안전장치 파일을 바꾸는 작업도 이 인원이 봅니다" : ""})`,
     },
     hook: {
@@ -257,6 +258,7 @@ export const TEXT = {
       notes: (s) => `Good to know  ${s}`,
       noEstimate: "about 4 to 8 a night, a guess",
       estimate: (n, avg) => `about ${n} a night, earlier tasks took ${avg} min on average`,
+      reviewersDefault: "1 reviewer (the default. Risky work gets 2 or 3: code that decides a merge, login, permissions, payment, secret values, the database. Any other change of 10 lines or fewer outside tests and documents gets CI only)",
       reviewers: (range, asked, fixed, few) => `${range} reviewer(s) (${asked ? "the range you asked for" : "from the setting review.reviewers"}, ${fixed ? "fixed" : "picked inside it by the size of each task"}. A change of 10 lines or fewer outside tests and documents gets CI only${few ? ". Tasks that change safety files get this many too" : ""})`,
     },
     hook: {
@@ -489,6 +491,7 @@ export const TEXT = {
       notes: (s) => `须知      ${s}`,
       noEstimate: "预计一晚 4~8 个，仅为估计",
       estimate: (n, avg) => `预计一晚约 ${n} 个，以往任务平均 ${avg} 分钟`,
+      reviewersDefault: "评审者 1 名（默认。高风险的任务 2～3 名：决定合并的代码、登录、权限、支付、密钥等机密值、数据库。其他改动除测试和文档外不超过 10 行时只跑 CI、不评审）",
       reviewers: (range, asked, fixed, few) => `评审者 ${range} 名（${asked ? "你指定的范围" : "来自设置 review.reviewers"}，${fixed ? "固定" : "在范围内按任务大小选择"}。除测试和文档外改动不超过 10 行时只跑 CI、不评审${few ? "。修改安全装置文件的任务也由这些人数评审" : ""}）`,
     },
     hook: {

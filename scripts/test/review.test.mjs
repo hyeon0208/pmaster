@@ -217,7 +217,7 @@ test("fresh-start: two or more reviewers give fresh start its own seat; the reco
     for (const count of [2, 3, 4, 5]) assert.ok(seats({ stage, count }).some((s) => s.lead === "fresh"), `${stage} ${count}`);
   }
   const dir = project({});
-  const r = await run(dir, ["plan", "demo", "--size", "small"]);
+  const r = await run(dir, ["plan", "demo", "--size", "small", "--reviewers", "1-5"]);
   assert.equal(r.code, 0, r.err);
   assert.equal(lineupRows(r.out).length, 2);
   assert.match(r.out, /from scratch today/i);

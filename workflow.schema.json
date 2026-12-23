@@ -170,8 +170,7 @@
       "additionalProperties": false,
       "properties": {
         "reviewers": {
-          "description": "The default reviewer range when the person names none at the start of /pmx-run or /pmx-auto: one number (fixed) or { min, max }, 1 to 5, min not above max (npm run check:config checks it). The size of the work picks the count inside it (tiny 1, small 2, normal 3, large 4, large with a screen 5, moved to the nearest end). Every perspective is always covered; fewer reviewers take more each.",
-          "default": { "min": 1, "max": 5 },
+          "description": "How many reviewers when the person names no number at the start of /pmx-run or /pmx-auto. Not set: 1 reviewer, and for risky work (code that decides a merge, login, permissions, payment, secret values, the database) 2, or 3 when the change is large. Set: one number (fixed) or { min, max }, 1 to 5, min not above max (npm run check:config checks it), for risky work too; the size of the work picks the count inside it (tiny 1, small 2, normal 3, large 4, large with a screen 5, moved to the nearest end). Every perspective is always covered; fewer reviewers take more each.",
           "oneOf": [
             { "type": "integer", "minimum": 1, "maximum": 5 },
             {

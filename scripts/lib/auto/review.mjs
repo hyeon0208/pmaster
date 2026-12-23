@@ -14,7 +14,7 @@ import { readJson, writeJson } from "./state.mjs";
 import { textOf } from "./text.mjs";
 import { changeOf } from "../review/change.mjs";
 import { ORIGIN_MAIN } from "../verify/git.mjs";
-import { PERSPECTIVES as SHARED, parseRange, perspectiveText, RELATED_TESTS, reviewerCount, seats, sizeOf, split, touchesScreen, withheldText } from "../review/lineup.mjs";
+import { DEFAULT, PERSPECTIVES as SHARED, parseRange, perspectiveText, RELATED_TESTS, reviewerCount, seats, sizeOf, split, touchesScreen, withheldText } from "../review/lineup.mjs";
 import { codexFailed, markCodexFailed, withCodex } from "../review/subscription.mjs";
 
 // The perspectives and personas are shared with scripts/review (review-unify); the final check adds "together".
@@ -33,12 +33,12 @@ export function lineup({ count, changed = [], external = [] }) {
   return seats({ stage: "code", count, screen: touchesScreen(changed), external }).map((s) => ({ ...s, perspective: s.lead }));
 }
 
-// How many reviewers a commit needs: the size of the whole change against main inside the approved range, never fewer
-// than an earlier round of the same task (fixing cannot shrink the review). undefined when the range is missing or
-// invalid, which the gate refuses.
-export function reviewNeed({ range, changed = [], lines = 0, prev }) {
+// How many reviewers a commit needs: the size of the whole change against main inside the approved range (or, when the
+// person approved the default, whether it is risky), never fewer than an earlier round of the same task (fixing cannot
+// shrink the review). undefined when the range is missing or invalid, which the gate refuses.
+export function reviewNeed({ range, changed = [], lines = 0, risky, prev }) {
   try {
-    const n = reviewerCount({ size: sizeOf({ changed, lines }), screen: touchesScreen(changed), range: parseRange(range) });
+    const n = reviewerCount({ size: sizeOf({ changed, lines }), screen: touchesScreen(changed), range: parseRange(range), risky: Boolean(risky) });
     return Math.max(prev ?? 0, n);
   } catch {
     return undefined;
@@ -63,8 +63,8 @@ export function roundPlan({ wt, head, base = ORIGIN_MAIN, run, task, external = 
   const change = changeOf(wt, base, head);
   const need = reviewNeed({ range: run.reviewers, ...change, prev: task.need });
   if (need === undefined) return { need, change, seats: [], stop: rangeProblem(run) };
-  // Too small for a reviewer (auto-fast), unless an earlier round of the task already had one.
-  if (light && !task.need) return { need: 0, light: true, change, seats: [] };
+  // Too small for a reviewer (auto-fast), unless it is risky or an earlier round of the task already had one.
+  if (light && !change.risky && !task.need) return { need: 0, light: true, change, seats: [] };
   task.need = need;
   return { need, change, seats: lineup({ count: need, changed: change.changed, external }) };
 }
@@ -97,16 +97,20 @@ export function noteCodex(run, task, results, runDir) {
 }
 
 // The final check: three views (together, goal, security) on as many reviewers as the range allows, all views covered.
-export function finalSeats(range) {
+// With the default one reviewer takes all three, or three when what the run merged is risky.
+export function finalSeats(range, risky) {
   let n = 3;
   try {
-    const { min, max } = parseRange(range);
-    n = Math.min(max, Math.max(min, 3));
+    const parsed = parseRange(range);
+    if (parsed === DEFAULT) n = risky ? 3 : 1;
+    else n = Math.min(parsed.max, Math.max(parsed.min, 3));
   } catch {
     // no approved range (an older run): three, as before
   }
   return split(["together", "goal", "security"], n).map((ps, i) => ({ id: `${ps[0]}-${i + 1}`, lead: ps[0], perspective: ps[0], perspectives: ps, persona: PERSPECTIVES[ps[0]].persona, kind: "claude" }));
 }
+
+export const finalPlan = ({ root, head, run }) => finalSeats(run.reviewers, changeOf(root, run.startMain, head).risky);
 
 // Which perspective a finding belongs to: what the reviewer said, or, unsaid, security when the seat covered it (so a
 // public report never shows an unlabeled security finding), else the seat's lead.

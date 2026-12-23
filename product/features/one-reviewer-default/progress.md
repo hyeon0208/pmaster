@@ -19,3 +19,10 @@ T-114: 검토자 기본값을 1명으로, 위험한 작업만 2~3명으로.
 - 2026-12-23 decision: 보호 표에서 ⚠인 `scripts/` 파일은 위험한지 아닌지를 테스트가 모두 적어 둠 — 새 판정 코드가 모르는 사이에 1명으로 떨어지지 않게 (by 자율 작업)
 - 2026-12-23 review: plan 1 reviewers, 10 findings (8 fixed)
 - 2026-12-23 approved: intent and acceptance (8 items) by 자율 작업
+- 2026-12-23 구현: `scripts/lib/review/`(기본값, 위험 규칙, `risky:` 줄, 기획의 `files:`), `scripts/lib/auto/`(시작 화면, 리더 지시, 회차 인원, 최종 점검). 설정 설명, 스킬 셋, 동작 문서, 변경 기록을 함께 바꾸고 `docs/adr/0022`가 0002를 대신함
+- 2026-12-23 decision: `scripts/test/review.test.mjs`의 fresh-start 테스트에 `--reviewers 1-5`를 적음 — 옛 기본값에 기대어 2명이 나오던 테스트이고, 보는 것(백지에서 다시 자리와 결정 표)은 그대로 (by 자율 작업)
+- 2026-12-23 decision: 위험한 작업에서 보안 관점의 자리는 TASKS.md T-116으로 남김 — 자리 배정은 이 작업의 범위 밖 (by 자율 작업)
+- 2026-12-23 self-correct: nothing due
+- 2026-12-23 확인 못 함: 실제 밤샘 실행에서 새 기본값(가짜 `gh`·`claude`로만 확인)
+- 2026-12-23 확인 못 함: 전체 `scripts/verify`와 Linux에서의 실행(PR의 CI가 확인)
+- 2026-12-23 확인 못 함: 시작 화면과 동작 문서의 영어·중국어 글은 원어민이 보지 않음

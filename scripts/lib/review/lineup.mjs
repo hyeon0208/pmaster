@@ -1,6 +1,7 @@
 // Who reviews (review-unify intent 2-3), shared by scripts/review and the autonomous runner: how many reviewers (1 to 5,
-// the person's min-max range, the size of the work inside it), which perspectives each takes (every perspective is
-// always covered: fewer reviewers take more each), the expert persona of each, and which seats outside models take.
+// the person's min-max range, the size of the work inside it; without a number one, and two or three for risky work),
+// which perspectives each takes (every perspective is always covered: fewer reviewers take more each), the expert
+// persona of each, and which seats outside models take.
 
 export const MIN = 1;
 export const MAX = 5;
@@ -50,7 +51,7 @@ export const SIZES = { tiny: 1, small: 2, normal: 3, large: 4 };
 
 const SCREEN = /(^|\/)frontend\/|\.(tsx|jsx|css|scss|html|vue|svelte)$/;
 const SERVER = /(^|\/)backend\//;
-const DATA = /(^|\/)(migrations?|db\/migration)\/|\.sql$/;
+const DATA = /(^|\/)(migrations?|migrate|alembic|liquibase|flyway)\/|\.sql$|(^|\/)schema\.prisma$/;
 export const touchesScreen = (changed = []) => changed.some((f) => SCREEN.test(f));
 
 // The size of a code change from its whole diff against the base (never one commit: a split change stays large).
@@ -62,8 +63,26 @@ export function sizeOf({ changed = [], lines = 0 }) {
   return "normal";
 }
 
-// "3", 3, "2-4", { min, max } -> { min, max } within 1..5. Throws on anything else (no silent default), saying why.
+// Risky work, by the path of a changed file (one-reviewer-default, docs/adr/0022): code that decides or blocks a merge
+// (the autonomous runner, the guard, verify, land, the reviewer count, what CI runs, the secret scan), the database, and
+// app code whose path has a word for login, permissions, payment or secret values. Not the whole protected-path list:
+// nearly every change of pmaster is on it. What a path does not say, a "risky:" line in progress.md does (change.mjs).
+const DECIDES = /^(scripts\/(pmx-auto|verify|audit-run|land|check-secrets)$|scripts\/lib\/(auto|verify|audit)\/|scripts\/lib\/(guard|protected-paths|protected-ask|stop-hook|git-config|land|status|env-files|cross-review)\.mjs$|scripts\/lib\/review\/(lineup|change)\.mjs$|\.githooks\/|\.claude\/settings[^/]*\.json$|\.claude\/agents\/judge\.md$|\.github\/(workflows|actions)\/|\.github\/CODEOWNERS$|\.gitleaks(\.toml|ignore)$|workflow\.config\.json$|package\.json$)/;
+const WORDS = /(^|[^a-z])(auth(n|z|entic[a-z]*|ori[sz][a-z]*|orit[a-z]*)?|log-?(in|out)|sign-?(in|up|out)|sessions?|jwt|security|permissions?|roles?|passwords?|credentials?|secrets?|tokens?|[a-z]*crypt(o|or|er|ed|ion)?|pay|payments?|billing|refunds?)(?=[^a-z]|$)/;
+// Where a word says nothing: tests, documents, styles, design pages, and pmaster's own scripts (the first rule has them).
+const NO_WORDS = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[^/]+$|\.(md|css|scss)$|^frontend\/design\/|^scripts\/(lib\/|pmx-)/;
+// UserLoginService.kt -> user-login-service.kt
+const spaced = (f) => f.replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2").replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+export const decidesMerge = (f) => DECIDES.test(f);
+export const riskyPath = (f) => decidesMerge(f) || DATA.test(f) || (!NO_WORDS.test(f) && WORDS.test(spaced(f)));
+
+// Nobody set a number. Kept as this word in an autonomous run's approval and in progress.md: a missing value stays an error.
+export const DEFAULT = "default";
+
+// "3", 3, "2-4", { min, max } -> { min, max } within 1..5, and "default" as it is. Throws on anything else (no silent
+// default), saying why.
 export function parseRange(v) {
+  if (v === DEFAULT) return DEFAULT;
   let min;
   let max;
   if (typeof v === "number") min = max = v;
@@ -75,21 +94,25 @@ export function parseRange(v) {
   if (!ok) throw new Error(`reviewers must be a number or a min-max range from ${MIN} to ${MAX} (got ${JSON.stringify(v)})`);
   return { min, max };
 }
-export const rangeText = ({ min, max }) => (min === max ? `${min}` : `${min}-${max}`);
+export const rangeText = (range) => (range === DEFAULT ? DEFAULT : range.min === range.max ? `${range.min}` : `${range.min}-${range.max}`);
 
-// The configured default range (review.reviewers), 1-5 when not set. The error names where the value is.
+// The configured range (review.reviewers), "default" when not set. The error names where the value is.
 export function configRange(config) {
   try {
-    return parseRange(config?.review?.reviewers ?? { min: MIN, max: MAX });
+    return parseRange(config?.review?.reviewers ?? DEFAULT);
   } catch (e) {
     throw new Error(`workflow.config.json review.reviewers: ${e.message}`);
   }
 }
 
-// How many reviewers: the size's number moved to the nearest end of the person's range.
-export function reviewerCount({ size = "normal", screen = false, range = { min: MIN, max: MAX } }) {
+// How many reviewers: the size's number moved to the nearest end of the person's range, whatever the work. Without a
+// range one, and for risky work two, or three when it is large (every database change is).
+export function reviewerCount({ size = "normal", screen = false, range = { min: MIN, max: MAX }, risky = false }) {
   if (!(size in SIZES)) throw new Error(`size must be one of ${Object.keys(SIZES).join(", ")} (got ${size})`);
-  const { min, max } = parseRange(range);
+  const parsed = parseRange(range);
+  if (parsed === DEFAULT && !risky) return 1;
+  if (parsed === DEFAULT) return size === "large" ? 3 : 2;
+  const { min, max } = parsed;
   const want = SIZES[size] + (size === "large" && screen ? 1 : 0);
   return Math.min(max, Math.max(min, want));
 }
