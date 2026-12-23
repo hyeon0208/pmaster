@@ -13,3 +13,5 @@ T-101: 설정 화면을 시험판 모양으로 바꾸고 구성을 먼저 묻기
 - 2026-12-23 self-correct: nothing due
 - 2026-12-23 re-review: CLEAR (content:e5134a1000d7)
 - 2026-12-24 re-review: CLEAR (content:8d02fa3c7faf) (#117 위로 옮긴 뒤)
+- 2026-12-24 re-review: CLEAR (content:116f9d58ec60) (CI의 removed-assertions를 고친 뒤)
+- 2026-12-24 approval: CI 확인과 검토 뒤 AI가 #118을 병합 by hyeonjun, "확인하고 검토하고 너가 직접 머지해. 승인할게 권한"
