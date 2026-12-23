@@ -741,6 +741,12 @@ test("auto-as-approved: a resume that could not read origin sends nothing to Cod
     assert.equal(codexSeats(r).length, seats, `unread: ${unread}`);
     assert.equal(x.fake.execs(), seats);
   }
+  const listed = runnerFor({ codex: "yes", config: codexOn });
+  listed.r.restore({ run: listed.run, reviews: {}, found: listed.run, unread: true });
+  writeJson(listed.r.p.run, listed.run);
+  const r = review(listed.dir, ["plan", "demo", "--reviewers", "5"], listed.fake, { PMX_AUTO_RUN: RUN });
+  assert.equal(listed.fake.execs(), 0, "also not the one the project turned on");
+  assert.match(r.stdout, /could not be read/, "the record does not say that the person chose this");
 });
 
 test("auto-codex-seat: Codex reads a task's first review only, and never the bugs seat", async () => {
