@@ -1,0 +1,99 @@
+{
+  "feature": "shared-git-state",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "judged-real",
+      "description": "리더가 함께 쓰는 .git에 무엇을 남겨도 검토자가 받는 글과 검토자 세션의 git에는 실제로 올라가는 내용이 있고, 검토자 수는 실제 크기로 정해진다",
+      "steps": [
+        "900줄 파일을 커밋하고, git이 그 내용을 보여 주지 않게 하는 상태를 함께 쓰는 .git에 둠(고치기 전에는 검토 글에 내용이 없음)",
+        "검토자가 받은 글과 그 세션의 git diff에 파일의 내용이 있음",
+        "승인 범위가 1-5이면 큰 변경의 인원이 봄",
+        "브랜치에 커밋한 것이나 사람의 홈에 둔 것으로 같은 일을 해도 받은 글과 인원이 실제와 같음",
+        "최종 점검의 검토자가 받는 글도 같음"
+      ],
+      "verify": "node --test --test-name-pattern '^judged-real:' scripts/test/shared-git-state.test.mjs"
+    },
+    {
+      "id": "others-at-work",
+      "description": "검사와 검토가 도는 동안 함께 쓰는 .git이 바뀌어도 그 회차의 판정은 실제 내용과 origin의 main으로 한다",
+      "steps": [
+        "고정 검사와 검토자 세션이 도는 동안 다른 쪽이 사람 저장소의 .git에 같은 상태를 만들고 로컬의 main 추적 ref를 다른 커밋으로 바꿈",
+        "고정 검사가 자기 폴더를 거쳐 판정용 저장소를 바꿔도 그 뒤의 검토 글에 실제 내용이 있음",
+        "머지 판정은 origin에서 다시 받은 main으로 함",
+        "origin에서 main을 받지 못하면 까닭과 함께 보류하고 머지하지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^others-at-work:' scripts/test/shared-git-state.test.mjs"
+    },
+    {
+      "id": "own-folder",
+      "description": "고정 검사와 검토자 세션이 자기 폴더에서 git의 설정과 상태를 바꿔도 사람 저장소의 설정, refs/replace, .git/info는 그대로다",
+      "steps": [
+        "고정 검사와 검토자 세션이 git 설정, git replace, .git/info의 파일을 바꿈",
+        "끝난 뒤 사람 저장소의 셋이 시작할 때와 같음",
+        "검사와 검토 폴더, 판정에 쓴 저장소가 남지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^own-folder:' scripts/test/shared-git-state.test.mjs"
+    },
+    {
+      "id": "folder-needs",
+      "description": "자기 .git이 있는 폴더에서도 의존성 복사, 사람의 다른 작업 폴더를 지키는 guard, 서버의 이름과 포트, origin/main·태그·origin 주소가 전과 같이 동작한다",
+      "steps": [
+        "scripts/worktree-deps --main <체크아웃>이 그 체크아웃의 node_modules를 복사함",
+        "검토자 세션의 guard가 사람의 체크아웃과 다른 작업 폴더의 scripts/ 쓰기를 막음",
+        "작업 폴더 목록을 읽지 못하면 그 세션의 호출을 모두 막음",
+        "실행기가 고정 검사와 검토자에게 저마다 다른 이름을 넘기고, scripts/dev-up이 그 이름으로 사람의 체크아웃과 다른 이름과 포트를 씀",
+        "고정 검사 폴더에서 origin/main, git describe, git remote get-url origin이 사람 저장소와 같은 답을 줌"
+      ],
+      "verify": "node --test --test-name-pattern '^folder-needs:' scripts/test/shared-git-state.test.mjs"
+    },
+    {
+      "id": "not-copied",
+      "description": "판정에 쓸 저장소를 만들지 못하면 검토자를 부르거나 올리지 않고 까닭과 함께 보류하며, 시작 전 확인이 미리 알린다",
+      "steps": [
+        "이력이 잘린 저장소와 일부만 받은 저장소에서 작업이 까닭과 고치는 방법과 함께 보류됨(세 언어)",
+        "검토자를 부르지 않고 브랜치가 origin에 없음",
+        "scripts/pmx-auto check가 두 저장소에서 고치는 방법이 든 ✗ 줄을 내고, 온전한 저장소에서는 내지 않음(세 언어)"
+      ],
+      "verify": "node --test --test-name-pattern '^not-copied:' scripts/test/shared-git-state.test.mjs"
+    },
+    {
+      "id": "left-behind",
+      "description": "리더 세션 동안 결과를 바꿀 수 있는 파일이 .git에 생기거나 바뀌면 보류하고 멈추며, 이유에 바뀐 것이 모두 나온다",
+      "steps": [
+        "새로 보는 파일 둘 저마다 작업이 보류되고 실행이 멈추며 이유에 그 파일 이름이 있음(세 언어)",
+        "git 설정과 git replace가 함께 바뀌면 보류 이유와 멈춘 까닭에 둘 다 있고 찾아 지우는 명령이 있음",
+        "사람이 전부터 둔 파일은 멈추지 않고, 그 내용이 바뀌면 멈춤"
+      ],
+      "verify": "node --test --test-name-pattern '^left-behind:' scripts/test/shared-git-state.test.mjs"
+    },
+    {
+      "id": "unreadable-mark",
+      "description": "비교하는 파일을 읽지 못해도 실행 전체가 실패로 끝나지 않고 그 작업을 보류하고 멈춘다",
+      "steps": [
+        "비교하는 파일의 자리에 폴더를 둠",
+        "오류로 끝나지 않고 작업이 보류되고 실행이 멈추며 이유에 그 파일 이름이 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^unreadable-mark:' scripts/test/shared-git-state.test.mjs"
+    },
+    {
+      "id": "audit-sees-tests",
+      "description": "git이 테스트 파일의 바뀐 내용을 보여 주지 않아도 audit-run이 지워진 단언을 찾는다",
+      "steps": [
+        "브랜치에 커밋한 것 때문인 경우와 .git의 상태 때문인 경우",
+        "이름을 바꾼 테스트 파일",
+        "진짜 바이너리 파일이 함께 바뀐 경우에도 같음"
+      ],
+      "verify": "node --test --test-name-pattern '^audit-sees-tests:' scripts/test/shared-git-state.test.mjs"
+    },
+    {
+      "id": "secrets-seen",
+      "description": "저장소의 설정 때문에 git이 내용을 보여 주지 않는 글 파일의 비밀 값도 scripts/check-secrets가 찾는다",
+      "steps": [
+        "range, history, staged 셋 모두 비밀 값을 찾아 실패로 끝남",
+        "그런 설정만 있고 비밀 값이 없으면 통과함"
+      ],
+      "verify": "node --test --test-name-pattern '^secrets-seen:' scripts/test/shared-git-state.test.mjs"
+    }
+  ]
+}
