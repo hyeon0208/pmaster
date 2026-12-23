@@ -290,7 +290,7 @@ export function parse(cmd, { comments = false, groups = false } = {}) {
       return end + 1;
     }
     const end = groups ? closingParen(cmd, at + 1) : -1;
-    const sure = end >= 0 && !/<<|#/.test(cmd.slice(at, end)); // a quote in a heredoc or a comment opens nothing
+    const sure = end >= 0 && !/(?<!<)<<(?!<)|[\s;&|(]#/.test(cmd.slice(at, end)); // a quote in a heredoc or a comment opens nothing
     let depth = 0;
     let k = sure ? end : at + 1;
     for (; !sure && k < cmd.length; k++) {
@@ -486,7 +486,7 @@ export function parse(cmd, { comments = false, groups = false } = {}) {
   // Quotes left open inside skipped comments can pair up and hide a command: then read it again with no comments.
   if (comments !== "all" && from && !PLAIN.test(seen + cmd.slice(from))) return parse(cmd, { groups });
   // Data that never ended was no data (a comment read as words, say): then nothing after it may be left out.
-  if (known && within.some((what) => DATA.has(what))) return parse(cmd, { comments, groups: "all" });
+  if (known && within.some((what) => DATA.has(what) || what === "body")) return parse(cmd, { comments, groups: "all" });
   segs.subs = subs;
   return segs;
 }

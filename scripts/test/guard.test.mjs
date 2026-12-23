@@ -615,10 +615,15 @@ const GROUPED = [
   (c) => `[[ $x == (a|b) ]] && { ${c}; }`,
   (c) => `list=(a b); { ${c}; }`,
   (c) => `if ([[ -n $a ]]) && ([[ -n $b ]] || [[ -n $c ]]); then ${c}; fi`,
+  (c) => `([[ -f a ]]) && { ${c}; }; [[ -f b ]] && ls`,
   (c) => `(cd backend && [[ -f x ]]) || (${c})`,
   (c) => `case $x in a) ls;; esac; (${c})`,
   (c) => `x=$(ls # don't\n); (${c}); echo 'a) b'`,
+  (c) => `git commit -m "$(cat <<EOF\ndocs: don't\nEOF\n)"; (${c}); echo 'a) b'`,
+  (c) => `x=$(tr -d ')' <<< "$y"); (${c})`,
+  (c) => `x=$(echo "\${#y}" | tr -d ')'); (${c})`,
   (c) => `# step one\ncase by case\necho \${x}\n{ ${c}; }`,
+  (c) => `# step one; case by case\necho \${x}\n{ ${c}; }\n(ls)`,
   (c) => `{! ${c}}`, // zsh
   (c) => `{if ${c}; then ls; fi}`, // zsh
   (c) => `case $x in a) (ls);; (b | c)\n  { ${c}; };; esac`,
