@@ -43,3 +43,49 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | Claude Code의 `permissions.deny`로 두 번째 막 만들기 | 다음 작업 후보 | 공식 permissions 문서에서 `( )`, `for` 안과 `timeout` 뒤도 보는 것을 확인. 정해진 글꼴만 견줘 이 일을 대신하지 못함. `TASKS.md`에는 사람이 정한 뒤 올림 |
 | hook이 시간을 넘기거나 실패하면 막기(`onFailure`) | 다음 작업 후보 | `.claude/settings.json`을 바꾸는 일이라 이번 범위 밖. 사람이 정한 뒤 올림 |
 
+## Review (code) 2026-12-23 23:58 guard-grouped-commands
+
+Reviewers: 3 (size normal, range 1-5 from progress.md)
+
+### Lineup
+
+| Seat | Perspectives | Persona | By | Note |
+|---|---|---|---|---|
+| bugs-1 | bugs, structure | senior developer (backend or frontend, by the files changed) | Claude sub-agent |  |
+| fresh-2 | fresh, security | chief architect | Claude sub-agent |  |
+| goal-3 | goal, tests | senior product manager (PM) | Claude sub-agent |  |
+
+### Opinions
+
+No outside model answered here; the Claude sub-agents report to the leader.
+
+### Leader decision
+
+<!-- The leader checks every point itself and writes accepted or rejected with the reason. No majority vote. -->
+
+| Point (seat) | Decision | Reason |
+|---|---|---|
+| `( … )` 안 `case` 무늬의 `)`가 묶음을 닫아 `cd`가 일찍 풀림 (bugs-1, fresh-2, goal-3) | accepted | 판정 함수로 재현함. `case`~`esac`를 따라가 무늬의 `)`를 따로 읽음. 시험 추가 |
+| 배열의 값, `[[ … ]]`, `case`의 무늬, 함수 이름을 명령으로 봐 새로 막음 (bugs-1, fresh-2, goal-3) | accepted | 완료 기준 1과 어긋남. 값으로 읽게 고치고 `autoMerge`를 켠 설정까지 시험에 넣음 |
+| `if command -v vercel` 같은 확인이 새로 막힘 (bugs-1, fresh-2) | accepted | 둘째 읽기에서 `command -v`와 `-V`는 찾기만 하는 것으로 봄. 묶지 않은 꼴은 전부터 막던 것이라 그대로 둠 |
+| `$( )`, `<( )`가 따옴표 안의 `)`에서 끝남 (fresh-2) | accepted | 둘째 읽기에서 따옴표를 건너뛰고 짝을 찾음. 짝이 없으면 전처럼 셈 |
+| 따옴표 표시가 다음 낱말로 샘 (fresh-2) | accepted | 낱말이 시작될 때마다 새로 정해지게 바꿈 |
+| 붙여 쓴 `}` 앞이 따옴표면 놓침 (bugs-1) | accepted | 낱말 전체가 아니라 `{`와 `}` 글자가 따옴표 안인지로 봄 |
+| `env -S` 글 맨 앞의 옵션, `env -u HOME -S` (bugs-1) | accepted | 글을 `env`의 인자로 다시 읽음. `env`가 지운 답 변수도 이어짐 |
+| `exec -a`, `time -o`, `env -a`, `npx -p`의 값 (bugs-1, fresh-2) | accepted | 같은 옵션 표에 줄만 더함. `npx -c`와 `sudo -D`는 ADR과 T-117에 한계로 적음 |
+| git 실행과 `mv` 판정이 두 배로 느려짐 (bugs-1, fresh-2) | accepted | 두 읽기에서 같은 명령은 한 번만 판정함. 실제 명령에서 전과 같은 시간 |
+| 시간 시험이 "한 번만 판정"을 지키지 못함 (goal-3) | accepted | 갈래를 넷으로 늘림. 그 코드를 지우면 3.4초가 걸려 실패하는 것을 봄 |
+| 지워도 통과하는 코드: 따옴표 표시, `coproc`, `nocorrect` (goal-3) | accepted | 시험 추가 |
+| 지워도 통과하는 코드: 주석 뒤 다시 읽을 때의 `groups` (goal-3) | rejected | 주석을 모두 지운 읽기가 같은 명령을 다시 보므로 결과가 같음. 빼면 한 읽기 안에 두 방식이 섞여 그대로 둠 |
+| `for k in …; do unset $k; done`이 막히는 것을 사람에게 알릴 것 (goal-3) | accepted | 승인된 성공 기준과 같은 결과라 그대로 두고 PR과 보고서에 따로 적음 |
+
+### Fresh start decision
+
+<!-- The fresh-start seat gives alternatives, not fixes. For each, pick one: keep (go on as planned), change now, or next task (write it in TASKS.md), and the reason. -->
+
+| Alternative | Choice | Reason |
+|---|---|---|
+| `( )`, `{ }`, `$( )`, `case`를 한 함수가 재귀로 읽는 작은 해석기로 바꿈 | keep | 지적된 틈은 지금 구조에서 고쳤고, 바꾸려면 첫째 읽기를 없애는 것까지 다시 재야 함. 첫째 읽기를 없앨 조건을 ADR 0023에 적음 |
+| 도구 지식(`WRAPPERS`, `VALUED`, `LAUNCHERS`)을 표 하나로 모음 | next task | 이미 등록하기로 한 T-117의 글에 넣음. 새 작업은 만들지 않음 |
+| 첫째 읽기를 없앨 조건을 적음 | change now | ADR 0023의 결과에 적음 |
+

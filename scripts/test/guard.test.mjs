@@ -610,6 +610,14 @@ const GROUPED = [
   (c) => `time { ${c}; }`,
   (c) => `{ time -p ${c}; }`,
   (c) => `time if ${c}; then :; fi`,
+  (c) => `coproc ${c}`,
+  (c) => `nocorrect ${c}`, // zsh
+  (c) => `[[ $x == (a|b) ]] && { ${c}; }`,
+  (c) => `list=(a b); { ${c}; }`,
+  (c) => `case $x in a) (ls);; (b | c)\n  { ${c}; };; esac`,
+  (c) => `if grep -q x <(tr -d ')' < a.md); then ${c}; fi`,
+  (c) => `if [ "$(grep -c ")" a.md)" = 1 ]; then ${c}; fi`,
+  (c) => `echo "1">&2; { ${c}; }`,
   (c) => `cat <(${c})`,
   (c) => `echo x > >(${c})`,
   (c) => `echo "$({ ${c}; })"`,
@@ -626,6 +634,7 @@ const GROUPED = [
 
 test("guard-grouped-commands: a push to main and --no-verify are blocked in every kind of group", () => {
   for (const group of GROUPED) for (const c of [PUSH, NO_VERIFY]) assert.ok(blocked(group(c)), group(c));
+  for (const c of ['{git push origin "main"}', '{"git" push origin main}', '{ git push origin "main"}']) assert.ok(blocked(c), `zsh runs ${c}`);
 });
 
 test("guard-grouped-commands: groups of ordinary commands, and text that looks like a group, are not blocked", () => {
@@ -641,8 +650,9 @@ test("guard-grouped-commands: groups of ordinary commands, and text that looks l
     "cp src/{a,b}.ts backend/",
     "[[ -f a && ( -d b || ! -e c ) ]] && ls",
     "echo $(( (1 + 2) * 3 ))",
-    "case $x in vercel) echo a;; netlify) echo b;; esac",
-    "case $x in\n  vercel)\n    echo a;;\n  *) echo b;;\nesac",
+    'echo "{" git push origin main "}"',
+    '"if" vercel', // a command named if
+    'git commit -m "" -m "{" -m x',
     "{ npm test && npm run build; } > out.log 2>&1",
     "(cd backend && ./gradlew test)",
     'for f in a.mjs b.mjs; do node --check "$f"; done',
@@ -654,8 +664,28 @@ test("guard-grouped-commands: groups of ordinary commands, and text that looks l
   ]) assert.equal(blocked(c), null, c);
 });
 
+test("guard-grouped-commands: names of blocked tools that are only values, patterns, functions or lookups are not blocked", () => {
+  const autoMerge = { git: { ...AGENT_GIT.git, autoMerge: true } }; // with it a bare claude is blocked too
+  for (const c of [
+    "tools=(claude vercel)",
+    "tools+=(vercel)",
+    'files=(scripts/lib/auto/hook.mjs scripts/lib/auto/main.mjs); wc -l "${files[@]}"',
+    "case $x in vercel) echo a;; claude) echo b;; esac",
+    "case $x in\n  vercel)\n    echo a;;\n  *) echo b;;\nesac",
+    "case $x in (claude|vercel) echo a;; esac",
+    "(case $x in\n  vercel) echo a;;\nesac)",
+    '[[ "$x" =~ ^(claude|vercel)$ ]] && echo ok',
+    "[[ $x == a || vercel ]] || echo no",
+    "claude() { echo fake; }",
+    "vercel () { echo fake; }",
+    "if command -v vercel >/dev/null; then echo yes; fi",
+    "(command -V claude)",
+  ]) for (const cfg of [AGENT_GIT, autoMerge]) assert.equal(blocked(c, cfg), null, c);
+  for (const c of ["(vercel)", "vercel() { vercel --prod; }", "tools=($(vercel))", "case $x in a) vercel;; esac", "[[ -n $x ]] && (vercel)"]) assert.ok(blocked(c), c);
+});
+
 test("guard-grouped-commands: groups nested four deep are judged within a second", () => {
-  const nested = (n) => (n ? `echo $(echo a${n} # x\n { ${nested(n - 1)}; } ; ${nested(n - 1)})` : "git status");
+  const nested = (n) => (n ? `echo $(echo a${n} # x\n { ${nested(n - 1)}; } ; ${[1, 2, 3].map(() => nested(n - 1)).join("; ")})` : "git status");
   const start = performance.now();
   assert.equal(blocked(nested(4)), null);
   assert.ok(performance.now() - start < 1000, `${Math.round(performance.now() - start)} ms`);
@@ -712,9 +742,11 @@ test("guard-grouped-same-rules: cd counts to the end of ( ), and past the end of
     "(cd backend && ls); tee workflow.config.json",
     "{ cd scripts/lib; }; tee guard.mjs",
     "if cd scripts/lib; then tee guard.mjs; fi",
+    "(cd scripts/lib; case $x in a) tee guard.mjs;; esac)",
     "{ cp <(date) scripts/lib/guard.mjs; }",
   ]) assert.ok(blocked(c), c);
   assert.equal(blocked("(cd scripts/lib && ls); tee guard.mjs"), null, "guard.mjs in the project folder is not protected");
+  assert.equal(blocked("(cd /tmp/x; case $x in a) rm -rf build;; esac)"), null, "a pattern of case does not end the ( )");
 });
 
 test("guard-wrapper-options: the command behind the options of env, sudo and nice, and in the text of env -S, is judged", () => {
@@ -749,6 +781,12 @@ test("guard-wrapper-options: the command behind the options of env, sudo and nic
     "env --chdir=scripts/lib tee guard.mjs",
     "env --chdir scripts/lib tee guard.mjs",
     "env -C scripts/lib -S 'tee guard.mjs'",
+    "env -S '-C scripts/lib tee guard.mjs'",
+    `env -S '-u FOO ${NO_VERIFY}'`,
+    "env -u HOME -S 'scripts/review code'",
+    `exec -a x ${PUSH}`,
+    `/usr/bin/time -o out.txt ${PUSH}`,
+    "npx -p x vercel deploy",
   ]) assert.ok(blocked(c), c);
   assert.ok(blocked("env --chdir=/tmp tee scripts/lib/guard.mjs"), "blocked before the folder was read, so it stays blocked");
   for (const c of ["env -u FOO npm test", "env -C backend ./gradlew test", "env -S 'node --test' a.test.mjs", "nice -n 5 npm test", "env -S 'git push origin feat/x'", "sudo -u me git push origin feat/x", `env -S 'git commit' -m "docs: (${PUSH}) is blocked"`]) assert.equal(blocked(c), null, c);
