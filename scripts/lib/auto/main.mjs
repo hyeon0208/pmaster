@@ -27,11 +27,10 @@ import { criteriaReasons, gateReasons, openCriticals, safetyFiles, same } from "
 import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
 import { notice, notify } from "./notify.mjs";
 import { oneLine, statusText } from "./hook.mjs";
-import { finalSeats, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundPlan, unkeptReviews } from "./review.mjs";
+import { finalSeats, noteCodex, outsideChange, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundModels, roundPlan, unkeptReviews } from "./review.mjs";
 import { changedSince, dropEarlier, dropRecord, ends, keepHolds, keepState, keptState, lasting, recordRef, RUN_ID, sealedDir } from "./record.mjs";
 import { configRange, parseRange, rangeText } from "../review/lineup.mjs";
 import { savedAnswer, withCodex } from "../review/subscription.mjs";
-import { noteCodex, outsideChange, roundModels } from "./review.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
 import { BASE_CHECKS, changedPaths, ciChecksAlone, ciState, failedLogs, lightChange, readCi, watched } from "./ci.mjs";
 import { addCheck, checkNote, failedText, keepCheck } from "./check-logs.mjs";
