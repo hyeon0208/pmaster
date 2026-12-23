@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { QUESTIONS, normalize } from "../lib/install/answers.mjs";
 import { planFiles } from "../lib/install/install.mjs";
@@ -122,14 +122,33 @@ test("fix-one-answer: a line of the last screen can be changed, and only open qu
   assert.equal(await asked(t), "confirm");
   assert.match(t.text(), /com\.example\.shops/);
   assert.match(t.text(), /만들 폴더 +\S*shops\n/);
+  const work = path.join(t.home, "work");
+  mkdirSync(work);
+  await line("기본 폴더");
+  await t.press("/work", "enter");
+  assert.equal(await asked(t), "confirm");
+  assert.ok(t.text().includes(path.join(work, "shops").slice(-30)), "the suggested folder moves with the main folder");
+  await line("만들 폴더");
+  writeFileSync(path.join(work, "shops.txt"), "");
+  await t.press(".txt", "enter");
+  assert.equal(await asked(t), "out", "a file is not a folder: asked again, the answers stay");
+  assert.match(t.text(), /! 쓸 수 없는 곳입니다/);
+  await t.press("backspace", "backspace", "backspace", "backspace", "enter");
+  assert.equal(await asked(t), "confirm");
+  writeFileSync(path.join(work, "shopsx"), "");
+  await line("서비스 이름");
+  await t.press("x", "enter");
+  assert.equal(await asked(t), "out", "the folder for the new name is a file: only the folder is asked again");
+  await t.press("2", "enter");
+  assert.equal(await asked(t), "confirm");
   await line("규모");
   await t.press("left");
   assert.equal(await asked(t), "confirm", "back from a fix goes to the last screen");
   for (let i = 0; i < 20 && !t.text().includes("● 이대로 만들기"); i++) await t.press("up");
   await t.press("enter");
   const { answers, out } = await t.done;
-  assert.equal(answers.name, "shops");
-  assert.equal(path.basename(out), "shops");
+  assert.equal(answers.name, "shopsx");
+  assert.equal(out, path.join(work, "shopsx2"));
 });
 
 test("three-languages: the picked language is used on every screen and no text is missing", async () => {
@@ -219,10 +238,11 @@ test("starts-without-install: the wizard opens in a copy with no node_modules, a
 });
 
 test("leave-creates-nothing: Esc and Ctrl+C make nothing and give the terminal back", async () => {
-  for (const [until, key] of [["size", "esc"], ["name", "ctrlC"], ["confirm", "esc"], ["confirm", "ctrlC"]]) {
+  for (const [until, key] of [["size", "esc"], ["name", "ctrlC"], ["confirm", "esc"], ["confirm", "ctrlC"], ["name", "\x04"], ["size", "\x04"], ["name", "end"], ["size", "end"]]) {
     const t = await start();
     await goTo(t, until);
-    await t.press(key);
+    if (key === "end") t.input.end(); // the terminal is gone
+    else await t.press(key);
     await assert.rejects(t.done, (e) => e.message === "cancelled" && e.lang === "ko");
     assert.deepEqual(readdirSync(t.home), [], until + " " + key);
     assert.equal(t.raw.at(-1), false, "keys work as before");
