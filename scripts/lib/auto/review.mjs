@@ -10,6 +10,7 @@ import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { enabled, isSecretFile, loadKeys, callReviewer, neverSent, readConfig as readCrossConfig, redactor, secretProblem } from "../cross-review.mjs";
 import { runWithLimits } from "./claude.mjs";
+import { nameSuffix } from "./copy.mjs";
 import { readJson, writeJson } from "./state.mjs";
 import { textOf } from "./text.mjs";
 import { changeOf } from "../review/change.mjs";
@@ -211,7 +212,7 @@ const withIds = (answer, seat, round) => ({
 
 // Runs every seat for one commit and stores the answers. A seat that fails is retried once as a Claude reviewer; why an
 // outside model lost its seat is kept with the answer.
-// ctx: { runDir, sha, round, worktreeAt(sha, seat) -> path or null (the run was stopped), root, settings, words, acceptance, diff, outsideDiff, withheld, open, decisions, model, run }
+// ctx: { runDir, sha, round, worktreeAt(sha, seat) -> path or null (the run was stopped), root, checkout (the person's main checkout), settings, words, acceptance, diff, outsideDiff, withheld, open, decisions, model, run }
 export async function reviewCommit(ctx, seats) {
   if (!seats.some((s) => s.kind === "external")) ctx = { ...ctx, withheld: [] };
   const cross = readCrossConfig(ctx.root);
@@ -247,7 +248,8 @@ export async function reviewCommit(ctx, seats) {
       settings: ctx.settings,
       model: ctx.model,
       jsonSchema: REVIEW_SCHEMA,
-      env: { PMX_AUTO_RUN: ctx.runId ?? "", PMX_AUTO_ROLE: "reviewer" },
+      // A folder with a .git of its own: the guard learns the person's checkouts from PMX_AUTO_MAIN, scripts/dev-up its name.
+      env: { PMX_AUTO_RUN: ctx.runId ?? "", PMX_AUTO_ROLE: "reviewer", PMX_AUTO_MAIN: ctx.checkout ?? "", PMX_NAME_SUFFIX: nameSuffix(cwd) },
       timeoutMs: 60 * 60_000,
     });
     const answer = r.structured ?? parseAnswer(r.text);
