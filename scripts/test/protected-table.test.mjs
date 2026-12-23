@@ -168,6 +168,21 @@ test("closure-by-running: a repository inside this one is left out of the copy",
   assert.deepEqual(readdirSync(copyRepo(dir)).sort(), ["TASKS.md", "package.json", "product", "workflow.config.json"]);
 });
 
+// Autonomous work judges a checkout whose workflow.config.json is read-only (T-112).
+test("copy-writable: a repository with read-only files is copied to files the copy can change", async () => {
+  const { copyRepo, tmp } = await import("./loaded-files.mjs");
+  const dir = tmp();
+  spawnSync("git", ["init", "-q"], { cwd: dir });
+  writeFileSync(path.join(dir, "workflow.config.json"), '{ "docsLanguage": "ko" }', { mode: 0o444 });
+  writeFileSync(path.join(dir, "tool"), "#!/bin/sh\n", { mode: 0o555 });
+  const copy = copyRepo(dir);
+  const config = JSON.parse(readFileSync(path.join(copy, "workflow.config.json"), "utf8"));
+  assert.deepEqual([config.docsLanguage, config.git.needPR], ["ko", false]);
+  const ownerMode = (f) => statSync(path.join(copy, f)).mode & 0o700;
+  assert.equal(ownerMode("workflow.config.json"), 0o600);
+  assert.equal(ownerMode("tool"), 0o700);
+});
+
 test("closure-by-running: every file the hooks, git hooks and checks load when they run gets the ⚠ line", async () => {
   const { copyRepo, recorder } = await import("./loaded-files.mjs");
   const dir = copyRepo(repo);

@@ -66,10 +66,13 @@
 - [ ] T-108 [frontend][scripts] (사용자 요청 2026-12-23) 풀스택(Next.js 하나) 프로젝트. `.github/`는 사람이 패치로 적용. 기획: `product/features/fullstack/intent.md` -> depends: T-065, T-101, T-104, T-109 -> feature: fullstack -> files: compose.yaml, compose.override.yaml, .env.example, workflow.schema.json, .github/, templates/frontend/, docs/reference-code/frontend/nextjs/, scripts/lib/install/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: one-package full stack projects
 - [ ] T-109 [decision] 사람 결정: 풀스택 프로젝트에서 데이터베이스를 다룰 라이브러리. AI가 공식 문서로 후보, 추천, 이유를 내고 사람이 고름. 기획: `product/features/fullstack/intent.md` -> depends: T-065 -> verify: 사람 확인 -> skill: pmx-run -> commit: docs: full stack database library
 - [ ] T-110 [scripts] T-101 기획 검토에서 발견: `/pmx-auto`의 `prepare`가 `[decision]` 작업을 거르지 않아 "모든 작업"으로 시작하면 사람이 정할 것을 리더가 정할 수 있음. `[decision]` 작업과, ⚠ 결정에 "확인: 아직"이 남은 기능의 작업을 거절하고 이유를 보임 -> files: scripts/lib/auto/, .claude/skills/pmx-auto/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: autonomous work leaves decisions to a person
+- [ ] T-113 [scripts] T-112에서 남긴 것(급하지 않음): 자율 작업의 고정 검사(`scripts/lib/auto/main.mjs`의 `frozenChecks`)는 읽기 전용인 고정 `workflow.config.json`을 `cpSync`로 덮어써 검사할 폴더의 설정도 읽기 전용이 됨. 그 파일을 고쳐 쓰거나 복사해 고치는 프로젝트의 테스트는 CI에서 통과하고 고정 검사에서만 실패함. 권한 말고 내용만 쓰게 하고, 고정 검사 폴더의 설정을 쓸 수 있는지 보는 테스트를 둠 -> files: scripts/lib/auto/main.mjs, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: frozen checks leave the judged settings file writable
 
 ## In Progress
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
+
+- [ ] T-112 [scripts] 자율 작업 20261223-024125의 최종 점검에서 나온 문제(FINAL-FIX): 고정 검사 폴더에서는 `workflow.config.json`이 읽기 전용이라 `protected-table`의 실행 기록 테스트(closure-by-running)가 복사본을 쓰지 못해(EACCES) 실패함. CI와 보통 checkout에서는 통과함 -> feature: read-only-copy -> files: scripts/test/ -> verify: `node --test scripts/test/protected-table.test.mjs` -> skill: pmx-run -> commit: test: the recorded copy of the repository is always writable
 
 
 
