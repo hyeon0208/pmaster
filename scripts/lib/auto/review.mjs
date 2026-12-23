@@ -212,7 +212,7 @@ const withIds = (answer, seat, round) => ({
 
 // Runs every seat for one commit and stores the answers. A seat that fails is retried once as a Claude reviewer; why an
 // outside model lost its seat is kept with the answer.
-// ctx: { runDir, sha, round, worktreeAt(sha, seat) -> path or null (the run was stopped), root, checkout (the person's main checkout), settings, words, acceptance, diff, outsideDiff, withheld, open, decisions, model, run }
+// ctx: { runDir, sha, round, worktreeAt(sha, seat) -> path or null (the run was stopped), root, checkout (one of the person's: git lists the others there), settings, words, acceptance, diff, outsideDiff, withheld, open, decisions, model, run }
 export async function reviewCommit(ctx, seats) {
   if (!seats.some((s) => s.kind === "external")) ctx = { ...ctx, withheld: [] };
   const cross = readCrossConfig(ctx.root);

@@ -22,7 +22,7 @@ import { exactRevertOf, ORIGIN_MAIN } from "../verify/git.mjs";
 import { runLimited } from "../verify/limited.mjs";
 import { mainCheckout } from "../mistakes.mjs";
 import { runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
-import { copyOf, copyProblem, dropFolder, folderOf, nameSuffix } from "./copy.mjs";
+import { copyOf, copyProblem, dropFolder, folderOf, nameSuffix, publicWords } from "./copy.mjs";
 import { publish } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
@@ -830,12 +830,22 @@ class Runner {
   copy(name, commits) {
     const at = Date.now();
     try {
-      copyOf(this.copyDir(name), { from: this.root, ...commits });
+      copyOf(this.copyDir(name), { from: this.root, attributes: this.run.startMain, ...commits });
     } catch (e) {
-      return textOf(this.run.lang).runner.notCopied(e.message);
+      return this.notCopied(name, e.message);
     }
     this.log({ event: "copied", name, ms: Date.now() - at });
     return null;
+  }
+
+  // Why a commit could not be judged, in the run's words. The log on this computer keeps git's own.
+  notCopied(name, problem) {
+    this.log({ event: "not-copied", name, problem });
+    return textOf(this.run.lang).runner.notCopied(this.publicWords(problem));
+  }
+
+  publicWords(text) {
+    return publicWords(text, [this.root, this.runDir, this.workDir(), os.homedir()]);
   }
 
   // What a folder with a .git of its own still needs of the person's checkout.
@@ -843,13 +853,18 @@ class Runner {
     return { main: mainCheckout(this.root), origin: git(this.root, "config", "remote.origin.url").out };
   }
 
-  // main as origin has it now, never the copy of it that is on this computer: anyone may have moved that. problem: origin
-  // did not answer three times.
+  // main as origin says it is now, never the ref for it on this computer: anyone may have moved that, and not every clone
+  // updates it. The fetch only brings the commit. problem: that did not work three times.
   async fetchMain(cwd) {
     for (let tries = 1; ; tries++) {
-      const f = git(cwd, "fetch", "-q", "origin", "refs/heads/main");
-      if (f.ok) return { main: git(cwd, "rev-parse", ORIGIN_MAIN).out };
-      if (tries === 3 || this.stopped()) return { problem: `could not read main from origin: ${f.err.split("\n")[0]}` };
+      const said = git(cwd, "ls-remote", "origin", "refs/heads/main");
+      const main = said.out.match(/^(\w+)\trefs\/heads\/main$/m)?.[1];
+      const f = main ? git(cwd, "fetch", "-q", "origin", "refs/heads/main") : said;
+      if (main && f.ok && git(cwd, "cat-file", "-e", `${main}^{commit}`).ok) return { main };
+      if (tries === 3 || this.stopped()) {
+        this.log({ event: "main-unread", problem: f.err });
+        return { problem: `could not read main from origin: ${this.publicWords(f.err.split("\n")[0]) || "no answer"}` };
+      }
       await sleep(POLL_MS);
     }
   }
@@ -861,7 +876,7 @@ class Runner {
     try {
       folderOf(dir, { copy: this.copyDir(name), sha, main, origin: person.origin });
     } catch (e) {
-      ctx.problem = textOf(this.run.lang).runner.notCopied(e.message);
+      ctx.problem = this.notCopied(name, e.message);
       return null;
     }
     await this.installDeps(dir, task, person.main);
@@ -874,7 +889,7 @@ class Runner {
     const run = this.run;
     if (!(await this.settleMain())) return;
     const { main: head, problem: unread } = await this.fetchMain(this.root);
-    const copied = () => this.copy("final", { main: head, head, also: [run.startMain] });
+    const copied = () => this.copy("final", { main: head, head });
     // Not checked is not passed: the report says why.
     const failed = (why) => {
       run.final = { head: head ?? run.mainSha, verify: "not run", ci: run.mainCi, reviewers: 0, criticals: 0, failed: why };
@@ -889,12 +904,12 @@ class Runner {
     // cannot be judged across merges; live test 2026-12-14). audit-run still compares with the start of the run.
     const checks = frozenChecks(repo, run.frozenDir, head, this.workDir("judge"), run.startMain, { verifyBase: head, keepIn: this.checksDir(), ...this.person() });
     this.installCut(checks.installCut ?? []);
-    problem = checks.problem ? textOf(run.lang).runner.notCopied(checks.problem) : copied(); // again: the checks ran the branches' code
+    problem = checks.problem ? this.notCopied("final", checks.problem) : copied(); // again: the checks ran the branches' code
     if (problem) return failed(problem);
     const diff = git(repo, "diff", `${run.startMain}...${head}`).out.slice(0, 400_000);
     const ctx = {
       runDir: path.join(this.runDir, "final"), runId: run.id, root: this.root, sha: head, round: again ? 2 : 1, settings: path.join(run.frozenDir, "settings.json"),
-      words: run.words, acceptance: null, diff, open: [], decisions: "", checkout: this.person().main,
+      words: run.words, acceptance: null, diff, open: [], decisions: "", checkout: this.root,
       worktreeAt: (sha, seat) => this.reviewFolder(this.workDir("final", seat), { name: "final", sha, main: head, ctx }),
     };
     const seats = finalPlan({ root: repo, head, run });
@@ -1147,7 +1162,7 @@ class Runner {
         this.save();
         checks = frozenChecks(repo, run.frozenDir, head, this.workDir("judge"), main, { keepIn: this.checksDir(), ...this.person() });
         this.installCut(checks.installCut ?? [], task);
-        problem = checks.problem ? textOf(run.lang).runner.notCopied(checks.problem) : this.copy(task.id, { main, head }); // again: the checks ran the leader's code
+        problem = checks.problem ? this.notCopied(task.id, checks.problem) : this.copy(task.id, { main, head }); // again: the checks ran the leader's code
         if (problem) return this.hold(task, problem, task.pr);
       }
       if (!ci && (checks.verify !== "VERIFIED" || checks.audit !== "PASS")) {
@@ -1195,7 +1210,7 @@ class Runner {
         runDir: this.runDir, runId: run.id, root: this.root, sha: head, round: task.round, settings: path.join(run.frozenDir, "settings.json"),
         words: run.words, acceptance: task.acceptanceApproved ?? acceptanceAt(repo, head), diff: git(repo, "diff", `${main}...${head}`).out.slice(0, 400_000),
         open: openCriticals(answers(), head), decisions: decisions.map((d) => `${d.id}: ${d.verdict} — ${d.reason}`).join("\n"),
-        checkout: this.person().main, worktreeAt: (sha, seat) => this.reviewFolder(this.workDir("review", sha.slice(0, 12), seat), { name: task.id, sha, main, ctx, task }),
+        checkout: this.root, worktreeAt: (sha, seat) => this.reviewFolder(this.workDir("review", sha.slice(0, 12), seat), { name: task.id, sha, main, ctx, task }),
       };
       if (plan.seats.length) {
         task.step = `review round ${task.round}`;
