@@ -43,7 +43,8 @@ ChatGPT 구독으로 Codex를 쓰는 사람은 API 키 없이 다른 회사 모�
 ## 결과
 
 - API 키로 로그인된 Codex는 쓰지 않는다. 구독이 아니라 쓴 만큼 돈이 나간다.
-- `config.toml`은 읽지 않으므로 거기 정한 모델은 리뷰에 쓰이지 않는다. Codex의 전역 지침(`~/.codex/AGENTS.md`)과 스킬 이름은 Codex가 스스로 붙여 OpenAI로 보낸다. 끄는 설정을 찾지 못했다.
+- `config.toml`은 읽지 않으므로 거기 정한 모델은 리뷰에 쓰이지 않는다.
+- Codex의 전역 지침(`~/.codex/AGENTS.md`)과 스킬의 이름, 설명, 파일 경로는 Codex가 스스로 붙여 OpenAI로 보낸다(Codex main 소스에서 봄). 질문 글이 이것을 말한다. 전역 지침을 끄는 설정은 찾지 못했다. 스킬 목록을 끄는 설정(`skills.include_instructions`)은 소스에 있지만 0.163.0에서 되는지 확인하지 못해 쓰지 않는다(T-111에서 함께 봄).
 - 실제 모델을 부르는 리뷰, Linux, 다른 Codex 버전에서는 확인하지 않았다.
 - guard가 읽지 못하는 방법(`node -e`, `{ …; }`·`( … )`·`if`로 묶은 명령, `env -S`, `pnpm dlx`처럼 `npx`가 아닌 도구 실행기)과 AI가 `codex exec`를 직접 치는 것은 막지 못한다. 묶은 명령을 읽지 못하는 것은 guard의 다른 규칙도 같다.
 - `pmx-init`은 같은 파일이 깨져 있으면 새로 쓰므로, 그때는 저장한 답이 사라진다.

@@ -143,7 +143,7 @@ test("asked-once: the question comes in three languages and says what is sent, t
     assert.equal(q.question.split("\n").length, 6, `${lang}: ask, sent, own instructions, training, usage, company rules`);
     assert.equal(q.options.length, 2);
   }
-  const words = { ko: ["보내는 것", "스킬 이름", "사용량"], en: ["What is sent", "names of your skills", "Usage"], zh: ["发送的内容", "技能名称", "用量"] };
+  const words = { ko: ["보내는 것", "스킬 이름, 설명, 파일 경로", "사용량"], en: ["What is sent", "names, descriptions and file paths of your skills", "Usage"], zh: ["发送的内容", "技能的名称、说明和文件路径", "用量"] };
   for (const lang of LANGS) for (const w of words[lang]) assert.ok(questionOf(lang).question.includes(w), `${lang}: ${w}`);
   assert.equal(fake.execs(), 0);
 });
@@ -209,7 +209,7 @@ test("asked-once: the way to turn it off needs no login", () => {
 // changed: raise QUESTION_VERSION and put the new hash here. Only the wording: put the new hash here.
 test("asked-once: the texts belong to the version that is saved with the answer", () => {
   const texts = createHash("sha256").update(JSON.stringify(LANGS.map((lang) => questionOf(lang)))).digest("hex").slice(0, 16);
-  assert.deepEqual([QUESTION_VERSION, texts], [1, "9244cfabb3d7d218"]);
+  assert.deepEqual([QUESTION_VERSION, texts], [1, "06407e7c1e95e377"]);
 });
 
 test("asked-once: pmx-run section 1 tells to run the command beside the reviewer question", () => {

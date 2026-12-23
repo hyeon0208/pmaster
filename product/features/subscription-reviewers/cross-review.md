@@ -108,6 +108,7 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | 다시 보기: `scripts/review code`는 뺀 비밀 파일을 검토자에게 알리지 않음 (bugs-1) | accepted | 두 흐름이 같은 함수(`withheldText`)로 알림 |
 | 다시 보기: 제한 시간 테스트가 바쁜 컴퓨터에서 실패함 (bugs-1, fresh-2) | accepted | 1.5초가 로그인 확인에도 걸림. 8초로 늘림 |
 | 다시 보기: 모르는 실행을 "쓰지 않기"로만 시험함, `header`·`multiSelect`와 "쓰기는 `scripts/review`만"에 테스트 없음 (fresh-2) | accepted | 테스트 더함 |
+| 다시 보기: 질문 글이 스킬 이름만 말하고, 함께 가는 설명과 파일 경로는 말하지 않음 (bugs-1) | 사람에게 물음, 승인받아 고침 | Codex main 소스(Context7)에서 확인. 0.163.0에서는 확인하지 못함. 문서의 "끄는 설정을 찾지 못함"도 전역 지침에만 맞게 고침 |
 | 다시 보기: JSON은 맞지만 모양이 틀린 설정 파일은 답 없음으로 봄 (structure-4) | rejected | 손으로 고쳐야 생기고, 구독 중인 Codex는 켜지지 않음 |
 
 ### Fresh start decision
