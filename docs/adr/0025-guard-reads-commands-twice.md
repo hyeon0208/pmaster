@@ -1,9 +1,9 @@
 ---
 description: Read when you wonder why the guard reads every shell command twice, which grouped or wrapped forms it still cannot read, or want to change how it parses commands.
 ---
-# 0023 guard는 명령을 두 번 읽는다
+# 0025 guard는 명령을 두 번 읽는다
 
-- 날짜: 2026-12-23
+- 날짜: 2026-12-24
 - Status: accepted by hyeonjun
 - 기능: `product/features/guard-grouped-commands/` (TASKS.md T-100)
 
@@ -24,7 +24,8 @@ guard는 `;`, `|`, `&`, 줄바꿈에서만 명령을 나누고 첫 낱말로 규
 
 - 첫째 읽기는 전과 똑같다. 둘째 읽기는 묶음을 풀고 `env`, `sudo`, `nice`처럼 앞에 붙는 도구의 옵션을 읽는다. 어느 쪽이든 막으면 막는다.
 - 둘째 읽기를 위한 규칙은 따로 두지 않는다. 풀어낸 명령마다 그냥 쓴 명령과 같은 규칙을 쓴다.
-- 배열의 값, `[[ … ]]` 안, `case`의 무늬, 함수 이름, `command -v`로 찾는 이름은 명령으로 보지 않는다.
+- 둘째 읽기에서는 배열의 값, `[[ … ]]` 안, `case`의 무늬, 함수 이름, `command -v`로 찾는 이름을 명령으로 보지 않는다. 첫째 읽기는 전과 같아서 `command -v vercel`이나 여러 줄로 쓴 배열의 `vercel`은 전처럼 막힌다. 전에 읽지 않던 `<( … )` 안의 `command -v vercel`도 그냥 쓴 것처럼 막힌다.
+- 값이 끝나지 않은 채 글이 끝나면(주석의 낱말을 `case`로 읽은 때 등) 값으로 보던 것도 명령으로 보고 다시 읽는다(더 막는 쪽).
 - `( … )` 안의 `cd`는 닫는 괄호까지만 듣고 `{ …; }` 안의 `cd`는 뒤에도 듣는다. 괄호 안에서 바꾼 환경 변수는 뒤에도 바뀐 것으로 본다(더 막는 쪽).
 - 두 읽기에서 같은 명령은 한 번만 판정한다. 그래서 실제 명령 3,430개의 판정 시간은 전과 같다(명령마다 평균 2.5ms쯤). 겹칠 때마다 시간이 곱으로 늘면 hook의 제한 시간을 넘길 수 있고, 제한을 넘긴 hook은 명령을 막지 않는다.
 
@@ -33,5 +34,5 @@ guard는 `;`, `|`, `&`, 줄바꿈에서만 명령을 나누고 첫 낱말로 규
 - `docs/adr/0021`에 적은 한계 가운데 묶은 명령과 `env -S`는 이제 읽는다. `node -e`와 `pnpm dlx` 같은 실행기, AI가 `codex exec`를 직접 치는 것은 그대로 막지 못한다.
 - 그냥 쓰면 막는 명령은 묶음 안에서도 막힌다. 평소에 쓰던 것으로는 `for d in …; do rm -rf "$d"; done`과 `for k in …; do unset $k; done`이 있다. 둘째는 변수에 `CLAUDECODE`가 들 수 있어서다. 이름을 그대로 적으면 통과한다.
 - 첫째 읽기는 명령을 나무 모양으로 읽는 해석기를 새로 만들고, 실제 명령에서 막던 것이 하나도 풀리지 않는 것을 볼 때까지 둔다.
-- 여전히 읽지 못하는 것: 다른 명령을 대신 실행하는 도구(`timeout`, `xargs`, `find -exec`, `caffeinate`, `stdbuf`, zsh의 `noglob`과 `repeat`, `npx -c`, T-117), `sudo -D`로 바꾼 폴더, 따옴표 안의 `$( … )`에 든 `case` 가운데 괄호 짝이 맞지 않는 무늬.
+- 여전히 읽지 못하는 것: 다른 명령을 대신 실행하는 도구(`timeout`, `xargs`, `find -exec`, `caffeinate`, `stdbuf`, zsh의 `noglob`과 `repeat`, `npx -c`, T-118), `sudo -D`로 바꾼 폴더, `$( … )`, `<( … )` 안의 `case` 가운데 여는 괄호 없이 `a)`처럼 쓴 무늬(첫 무늬의 괄호에서 끝난 것으로 봐서 뒤의 묶음을 놓치거나, 뒤에 오는 무늬의 이름을 명령으로 볼 수 있다).
 - 스크립트 주석이나 따옴표가 엉킨 글에 `(git push origin main)` 같은 말이 있으면 잘못 막힐 수 있다. 이전 세션의 실제 명령에서는 한 번도 없었다.

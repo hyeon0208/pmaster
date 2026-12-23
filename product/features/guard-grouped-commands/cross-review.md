@@ -72,7 +72,7 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | 따옴표 표시가 다음 낱말로 샘 (fresh-2) | accepted | 낱말이 시작될 때마다 새로 정해지게 바꿈 |
 | 붙여 쓴 `}` 앞이 따옴표면 놓침 (bugs-1) | accepted | 낱말 전체가 아니라 `{`와 `}` 글자가 따옴표 안인지로 봄 |
 | `env -S` 글 맨 앞의 옵션, `env -u HOME -S` (bugs-1) | accepted | 글을 `env`의 인자로 다시 읽음. `env`가 지운 답 변수도 이어짐 |
-| `exec -a`, `time -o`, `env -a`, `npx -p`의 값 (bugs-1, fresh-2) | accepted | 같은 옵션 표에 줄만 더함. `npx -c`와 `sudo -D`는 ADR과 T-117에 한계로 적음 |
+| `exec -a`, `time -o`, `env -a`, `npx -p`의 값 (bugs-1, fresh-2) | accepted | 같은 옵션 표에 줄만 더함. `npx -c`와 `sudo -D`는 ADR과 T-118에 한계로 적음 |
 | git 실행과 `mv` 판정이 두 배로 느려짐 (bugs-1, fresh-2) | accepted | 두 읽기에서 같은 명령은 한 번만 판정함. 실제 명령에서 전과 같은 시간 |
 | 시간 시험이 "한 번만 판정"을 지키지 못함 (goal-3) | accepted | 갈래를 넷으로 늘림. 그 코드를 지우면 3.4초가 걸려 실패하는 것을 봄 |
 | 지워도 통과하는 코드: 따옴표 표시, `coproc`, `nocorrect` (goal-3) | accepted | 시험 추가 |
@@ -85,7 +85,20 @@ No outside model answered here; the Claude sub-agents report to the leader.
 
 | Alternative | Choice | Reason |
 |---|---|---|
-| `( )`, `{ }`, `$( )`, `case`를 한 함수가 재귀로 읽는 작은 해석기로 바꿈 | keep | 지적된 틈은 지금 구조에서 고쳤고, 바꾸려면 첫째 읽기를 없애는 것까지 다시 재야 함. 첫째 읽기를 없앨 조건을 ADR 0023에 적음 |
-| 도구 지식(`WRAPPERS`, `VALUED`, `LAUNCHERS`)을 표 하나로 모음 | next task | 이미 등록하기로 한 T-117의 글에 넣음. 새 작업은 만들지 않음 |
-| 첫째 읽기를 없앨 조건을 적음 | change now | ADR 0023의 결과에 적음 |
+| `( )`, `{ }`, `$( )`, `case`를 한 함수가 재귀로 읽는 작은 해석기로 바꿈 | keep | 지적된 틈은 지금 구조에서 고쳤고, 바꾸려면 첫째 읽기를 없애는 것까지 다시 재야 함. 첫째 읽기를 없앨 조건을 ADR 0025에 적음 |
+| 도구 지식(`WRAPPERS`, `VALUED`, `LAUNCHERS`)을 표 하나로 모음 | next task | 이미 등록하기로 한 T-118의 글에 넣음. 새 작업은 만들지 않음 |
+| 첫째 읽기를 없앨 조건을 적음 | change now | ADR 0025의 결과에 적음 |
 
+### Second reading of the fixes (2026-12-24)
+
+The same three reviewers read the fixes: bugs-1 CLEAR, fresh-2 and goal-3 OPEN.
+
+| Point (seat) | Decision | Reason |
+|---|---|---|
+| `([[ … ]])`에서 `]]`와 `)`가 붙으면 시험이 끝나지 않은 것으로 봐 뒤의 묶음을 놓침 (bugs-1, fresh-2, goal-3) | accepted | 판정 함수로 재현함. `]]` 바로 뒤의 `)`에서 시험을 끝냄. 시험 추가 |
+| `$( … )` 안의 heredoc이나 주석에 짝 없는 따옴표가 있으면 뒤를 놓침 (fresh-2) | accepted | 그런 글이 있으면 전처럼 괄호만 셈. 시험 추가 |
+| 배열 안의 괄호가 밖의 `( … )`를 닫아 `cd`가 일찍 풀림 (fresh-2) | accepted | 배열 안의 괄호는 배열로 셈. 시험 추가 |
+| zsh의 붙여 쓴 `{if …}`, `{! …}` (fresh-2) | accepted | `{`를 먼저 떼고 셸의 낱말을 봄. 시험 추가 |
+| 주석 안의 `case`, `[[`가 값을 열어 뒤의 명령을 놓침 (fresh-2) | accepted | 값이 끝나지 않으면 값으로 보던 것도 명령으로 다시 읽음. 시험 추가 |
+| `esac` 처리를 지켜보는 시험이 없음 (goal-3) | accepted | 시험 추가 |
+| `$( … )` 안 `case`의 한계가 따옴표 밖에서도 같음, "둘째 읽기에서는"이 빠짐 (goal-3) | accepted | ADR 0025의 문구를 고침 |

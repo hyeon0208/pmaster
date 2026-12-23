@@ -267,6 +267,7 @@ function closingParen(cmd, at) {
   return -1;
 }
 export function parse(cmd, { comments = false, groups = false } = {}) {
+  const known = groups !== "all"; // whether data is told apart; with "all" every word may be a command
   const within = []; // for groups, what is open: "(", "array", "test", and "pattern" or "body" of a case
   const skipComments = comments && !NO_COMMENTS.test(cmd);
   let seen = ""; // the command up to the last skipped comment, without comments
@@ -289,9 +290,10 @@ export function parse(cmd, { comments = false, groups = false } = {}) {
       return end + 1;
     }
     const end = groups ? closingParen(cmd, at + 1) : -1;
+    const sure = end >= 0 && !/<<|#/.test(cmd.slice(at, end)); // a quote in a heredoc or a comment opens nothing
     let depth = 0;
-    let k = end < 0 ? at + 1 : end;
-    for (; end < 0 && k < cmd.length; k++) {
+    let k = sure ? end : at + 1;
+    for (; !sure && k < cmd.length; k++) {
       if (cmd[k] === "(") depth++;
       else if (cmd[k] === ")" && --depth === 0) break;
     }
@@ -309,35 +311,33 @@ export function parse(cmd, { comments = false, groups = false } = {}) {
   // For groups: reads the words that belong to the shell and not to a command. True when nothing is left of the word.
   const shellWord = () => {
     const start = mode === null && words.every((w) => /^(time|-p)$/.test(w)); // where a command begins
-    const top = within.at(-1);
-    if (bare.first && bare.last) {
-      if (cur === "]]" && top === "test") {
-        within.pop();
-        [cur, words, redirs] = [null, [], []];
-        return true;
-      }
-      if (start && cur === "esac" && ["pattern", "body"].includes(top)) within.pop();
-      if (start && !DATA.has(top) && cur === "[[") within.push("test");
-      if (start && !DATA.has(top) && cur === "case") within.push("pattern");
-      if (start && LEADING.has(cur)) {
-        cur = null;
-        return true;
-      }
-    }
     // zsh runs {git push} as a group too; {a,b}, HEAD@{1} and -I{} are plain words.
     const opens = bare.first && cur[0] === "{" && (cur === "{" || (start && (bare.braces > 0 || /^\{[^,]+\}$/.test(cur))));
     if (opens) [cur, bare.braces] = [cur.slice(1), bare.braces - 1];
     const closes = bare.last && bare.braces < 0 && cur.endsWith("}");
     if (closes) cur = cur.slice(0, -1);
-    if (!closes && !(opens && cur === "")) return false;
-    bare = { first: false, last: false, braces: 0 };
+    const ends = closes || (opens && cur === "");
+    const top = within.at(-1);
+    if (bare.first && bare.last) {
+      if (cur === "]]" && top === "test") {
+        within.pop();
+        [cur, words, redirs] = ["", [], []];
+      }
+      if (start && cur === "esac" && ["pattern", "body"].includes(top)) within.pop();
+      if (start && cur === "[[" && known && !DATA.has(top)) within.push("test");
+      if (start && cur === "case" && known && !DATA.has(top)) within.push("pattern");
+      if (start && LEADING.has(cur)) cur = "";
+      if (cur === "") cur = null;
+    }
+    if (!ends) return cur === null;
+    bare = { first: false, last: false, braces: 0 }; // what is left is a plain word
     cur = cur || null;
     endSeg();
     return true;
   };
   // For groups: an unquoted ( or ) at i.
   const paren = (c) => {
-    const array = c === "(" && /^[A-Za-z_]\w*\+?=$/.test(cur ?? "");
+    const array = known && /^[A-Za-z_]\w*\+?=$/.test(cur ?? "");
     pushWord();
     mode = null;
     const top = within.at(-1);
@@ -349,10 +349,10 @@ export function parse(cmd, { comments = false, groups = false } = {}) {
     }
     if (c === "(" && /^\(\s*\)/.test(cmd.slice(i))) words = []; // the name of a function
     endSeg();
-    if (c === "(") within.push(array ? "array" : "(");
-    else if (top === "(" || top === "array") within.pop();
-    else return;
-    if (!array && top !== "array") segs.push({ words: [], redirs: [], inputs: [], scope: c });
+    const what = c === ")" ? top : array || top === "array" ? "array" : "("; // what this one opens or closes
+    if (c === "(") within.push(what);
+    else if (what === "(" || what === "array") within.pop();
+    if (what === "(") segs.push({ words: [], redirs: [], inputs: [], scope: c });
   };
   const pushWord = () => {
     if (cur === null) return;
@@ -445,6 +445,7 @@ export function parse(cmd, { comments = false, groups = false } = {}) {
       i = e;
       continue;
     }
+    if (groups && c === ")" && cur === "]]") pushWord(); // ([[ … ]])
     if (groups && (c === "(" || c === ")") && within.at(-1) !== "test") {
       paren(c);
       i++;
@@ -484,6 +485,8 @@ export function parse(cmd, { comments = false, groups = false } = {}) {
   endSeg();
   // Quotes left open inside skipped comments can pair up and hide a command: then read it again with no comments.
   if (comments !== "all" && from && !PLAIN.test(seen + cmd.slice(from))) return parse(cmd, { groups });
+  // Data that never ended was no data (a comment read as words, say): then nothing after it may be left out.
+  if (known && within.some((what) => DATA.has(what))) return parse(cmd, { comments, groups: "all" });
   segs.subs = subs;
   return segs;
 }
@@ -1056,7 +1059,7 @@ function checkSegment(words, ctx, depth) {
 }
 
 // Returns a reason string when the command must be blocked, else null.
-// Every command is read twice (docs/adr/0023): plainly, and opened, where groups are opened and the options of env, sudo
+// Every command is read twice (docs/adr/0025): plainly, and opened, where groups are opened and the options of env, sudo
 // and nice are read. Either reading blocks, so a mistake in the opened one never lets through what the plain one blocks.
 export function checkBash(command, ctx, depth = 0) {
   if (depth > 4) return "command nesting is too deep to check";

@@ -614,6 +614,13 @@ const GROUPED = [
   (c) => `nocorrect ${c}`, // zsh
   (c) => `[[ $x == (a|b) ]] && { ${c}; }`,
   (c) => `list=(a b); { ${c}; }`,
+  (c) => `if ([[ -n $a ]]) && ([[ -n $b ]] || [[ -n $c ]]); then ${c}; fi`,
+  (c) => `(cd backend && [[ -f x ]]) || (${c})`,
+  (c) => `case $x in a) ls;; esac; (${c})`,
+  (c) => `x=$(ls # don't\n); (${c}); echo 'a) b'`,
+  (c) => `# step one\ncase by case\necho \${x}\n{ ${c}; }`,
+  (c) => `{! ${c}}`, // zsh
+  (c) => `{if ${c}; then ls; fi}`, // zsh
   (c) => `case $x in a) (ls);; (b | c)\n  { ${c}; };; esac`,
   (c) => `if grep -q x <(tr -d ')' < a.md); then ${c}; fi`,
   (c) => `if [ "$(grep -c ")" a.md)" = 1 ]; then ${c}; fi`,
@@ -676,6 +683,7 @@ test("guard-grouped-commands: names of blocked tools that are only values, patte
     "(case $x in\n  vercel) echo a;;\nesac)",
     '[[ "$x" =~ ^(claude|vercel)$ ]] && echo ok',
     "[[ $x == a || vercel ]] || echo no",
+    "([[ $x == a || vercel ]]) && echo ok",
     "claude() { echo fake; }",
     "vercel () { echo fake; }",
     "if command -v vercel >/dev/null; then echo yes; fi",
@@ -743,6 +751,7 @@ test("guard-grouped-same-rules: cd counts to the end of ( ), and past the end of
     "{ cd scripts/lib; }; tee guard.mjs",
     "if cd scripts/lib; then tee guard.mjs; fi",
     "(cd scripts/lib; case $x in a) tee guard.mjs;; esac)",
+    "(cd scripts/lib; files=(*.mjs(N)); tee guard.mjs)",
     "{ cp <(date) scripts/lib/guard.mjs; }",
   ]) assert.ok(blocked(c), c);
   assert.equal(blocked("(cd scripts/lib && ls); tee guard.mjs"), null, "guard.mjs in the project folder is not protected");
