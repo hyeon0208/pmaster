@@ -1,0 +1,8 @@
+# T-030 결정 질문: 보호 파일 목록을 표 하나에서 (②③④)
+
+배경: 보호 경로는 `scripts/lib/protected-paths.mjs`의 `PROTECTED_PATHS` 표에 있다(행: 정규식, `ask`, `core`=허락 창 ⚠, `top`=연결한 프로젝트에서는 pmaster 이름만). 그런데 ② `.github/CODEOWNERS` 줄은 `scripts/lib/guard.mjs`의 `CODEOWNERS` 배열에 따로 적고 테스트로만 맞춘다. ③ `guard.mjs`는 표에서 정규식만 뽑은 `PROTECTED`도 내보내는데 `top`·`adopted` 뜻이 빠져 있고 테스트 하나만 쓴다. ④ "검사 장치가 불러오는 파일은 모두 ⚠" 테스트(`core-closure`, `scripts/test/codeowners.test.mjs`)는 소스 글에서 정규식으로 import·경로를 찾아, 변수로 만든 경로는 놓친다. 사람이 고른 범위는 ②③④이고 ①(⚠를 기본으로)은 하지 않는다. 승인된 `core-closure` 기준("import, 실행하는 .mjs 경로, path.join으로 실행하는 스크립트를 따라간 파일 전부, git에 없는 파일도")은 바꿀 수 없다. 자율 작업은 `.github/`를 고칠 수 없다.
+
+1. **④ 바꾸기냐 더하기냐**. 작업 줄은 "소스 글 정규식 **대신** 각 입구를 한 번 실행하며 실제로 불러온 모듈을 기록해 판정". 실측: 임시 복사본에서 hook 7개·git hook 2개·verify·audit-run·land·check-*·`pmx-auto status`를 한 번씩 돌리면(약 15초) 소스 글 방식이 찾은 58개 중 `scripts/worktree-deps` 하나만 빠지고 나머지는 모두 기록됨(그 하나는 prove-check까지 돌리면 나옴). 첫 시도에서는 돌리지 않은 입구 때문에 15개가 빠졌음. 한 번 실행은 그때 가지 않은 갈래의 동적 import·하위 스크립트를 보지 못한다.
+   (a) 정규식 방식을 지우고 실행 기록만 (b) 둘의 합집합: 실행 기록을 더하고 정규식은 실행이 가지 않은 갈래를 위해 남김 (c) 하지 않음. 추천: b. 지금 잡는 것을 하나도 잃지 않고 놓치던 것(계산한 경로)을 더 잡는다. 대가는 테스트 코드가 줄지 않고 늘며 "대신"이라는 말과 다름.
+2. **② 표의 칸**: 묻는 행(`ask: false`가 아닌 행)마다 `owners`(CODEOWNERS glob 목록, 필요하면 `needs: "frontend"|"backend"`)를 적고 `CODEOWNERS`·`codeownersText`는 표에서 만든다. 만들어지는 글은 세 경우(pmaster, 폴더가 없는 프로젝트, 연결한 프로젝트) 모두 지금과 한 글자도 다르지 않게(업데이트가 빠진 줄을 약화로 세고, 자율 작업은 `.github/CODEOWNERS`를 못 고침). `acceptance.json`은 guard가 막지 않고 검토만 받으므로 같은 표에 `guard: false` 행으로 넣는다. 추천대로 할지.
+3. **③ `PROTECTED`**: 없애고 테스트는 `isProtectedRel`을 쓴다. CODEOWNERS 머리말의 "keep in step with PROTECTED"는 `.github/`라 못 고치므로 사람 할 일로 남긴다. 추천대로 할지.
