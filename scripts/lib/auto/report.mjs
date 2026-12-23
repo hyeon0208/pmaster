@@ -76,6 +76,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     problems.push([w.notMerged(`${t.id} ${t.title}`), rows]);
   }
   for (const t of skipped) problems.push([w.skippedHead(`${t.id} ${t.title}`), [`${w.happened}${t.heldReason ?? w.dependsHeld}`]]);
+  if (run.unread) problems.push([w.unread, [`${w.happened}${w.unreadWhat}`, `${w.effect}${w.unreadEffect}`, `${w.next}${w.unreadNext}`]]);
   if (run.restored?.length) problems.push([w.restored, [`${w.happened}${w.restoredWhat(run.restored.map((x) => cell(w.restoredNames[x] ?? x)).join(", "))}`, `${w.effect}${w.restoredEffect}`]]);
   for (const { t, u } of unverified) problems.push([w.notChecked(`${t.id} ${t.title}`), [u]]);
   if (!publicRepo) for (const x of final?.secret ?? []) problems.push([w.finalSecret, [x]]);
@@ -129,6 +130,7 @@ export function publish(root, run, opts) {
   // intent 6: .pmaster/auto/<date>/report.md (a second run on the same day gets report-<id>.md beside it).
   const name = existsSync(path.join(dir, "report.md")) && !readFileSync(path.join(dir, "report.md"), "utf8").includes(run.id) ? `report-${run.id}.md` : "report.md";
   writeFileSync(path.join(dir, name), `${local.body}\n\n<!-- run ${run.id} -->\n`);
+  if (run.unread) return { url: run.issue }; // which issue is the run's comes from a run.json nobody could check
   const shared = buildReport(run, opts);
   let body = shared.body.length > ISSUE_LIMIT ? `${shared.body.slice(0, ISSUE_LIMIT)}\n\n${w.cut}` : shared.body;
   const secret = secretProblem(body, {});

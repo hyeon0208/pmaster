@@ -432,6 +432,8 @@ const riskyMsg = (key) => (/^(core\.hookspath|alias\.)/i.test(key) ? "setting co
 const TRACKING = /(^|\/)refs\/remotes(\/|$)/i;
 const TRACKING_DEST = /:((refs\/)?remotes\/|refs\/[^/:]*\*)/i; // <src>:<dst> of a refspec; refs/* covers refs/remotes
 const ORIGIN = /^origin$/i;
+const RUN_RECORD = /^(refs\/)?pmx-auto\/|^refs\/[^/]*\*/i; // the record of an autonomous run (auto/record.mjs), also under refs/*
+const OWN_RECORD = "refs/pmx-auto/ on origin holds what a resume of autonomous work is checked against; only its runner writes or removes it";
 function movesTracking(sub, rest) {
   const no = (what) => `${what} can move or drop origin's remote-tracking refs, which verify compares with; \`git fetch origin\` updates them (a person runs anything else)`;
   const ops = operands(rest);
@@ -505,6 +507,7 @@ function checkGit(args, ctx, depth) {
     if (fl.some((f) => f === "-f" || f.startsWith("--force") || f === "--mirror")) return "force push is not allowed";
     if (/f/.test(shortLetters(rest))) return "force push is not allowed";
     const ops = operands(rest);
+    if (ops.some((r) => RUN_RECORD.test(r.split(":").pop()))) return OWN_RECORD;
     const refspecs = ops.slice(1);
     if (refspecs.some((r) => r.startsWith("+"))) return "force push (+refspec) is not allowed";
     if (fl.includes("--all")) return "git push --all includes protected branches";
@@ -718,7 +721,9 @@ function checkGh(args, ctx) {
   if (words[0] === "api") {
     const text = words.slice(1).join(" ");
     if (/\/merges?(\/|\s|$)|mergePullRequest|enablePullRequestAutoMerge/.test(text)) return "merging through gh api is not allowed (the user merges)";
-    if (/\/protection(\/|\s|$)|\/rulesets/.test(text) && /-X\s*(DELETE|PUT|PATCH|POST)|--method\s*(DELETE|PUT|PATCH|POST)|-f\s|-F\s|--field|--input/i.test(text)) return "changing branch protection through gh api is not allowed";
+    const writes = /-X\s*(DELETE|PUT|PATCH|POST)|--method\s*(DELETE|PUT|PATCH|POST)|-f\s|-F\s|--field|--input/i.test(text);
+    if (writes && /refs\/pmx-auto\//i.test(text)) return OWN_RECORD;
+    if (/\/protection(\/|\s|$)|\/rulesets/.test(text) && writes) return "changing branch protection through gh api is not allowed";
   }
   return null;
 }

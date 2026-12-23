@@ -28,7 +28,7 @@ import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, main
 import { notice, notify } from "./notify.mjs";
 import { oneLine, statusText } from "./hook.mjs";
 import { finalSeats, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundPlan } from "./review.mjs";
-import { changedSince, dropEarlier, dropRecord, keepState, keptState, lasting, recordRef, RUN_ID, sealedDir } from "./record.mjs";
+import { changedSince, dropEarlier, dropRecord, keepHolds, keepState, keptState, lasting, recordRef, RUN_ID, sealedDir } from "./record.mjs";
 import { configRange, parseRange, rangeText } from "../review/lineup.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
 import { BASE_CHECKS, changedPaths, ciChecksAlone, ciState, failedLogs, lightChange, readCi, watched } from "./ci.mjs";
@@ -315,7 +315,7 @@ function askOrigin(root, run) {
 }
 
 // What a resume goes on from (resume-record): the state the runner itself kept last, with the frozen copy it started
-// with. run.json (found) only says which run it is. Throws when either cannot be told, before anything has changed.
+// with. run.json (found) only says which run it is and what is on hold. Throws when either cannot be told, before anything has changed.
 // unread: origin could not be read and no task has begun, so run.json is all there is (the runner then pushes nothing).
 function resumeState(root, dir) {
   const p = paths(dir);
@@ -492,7 +492,7 @@ class Runner {
   // Keeps the state for a resume (record.mjs). false: origin does not hold it, so nothing may be pushed or merged now;
   // the next save tries again.
   seal() {
-    if (this.unread || this.configChanged) return false;
+    if (this.run.unread || this.configChanged) return false;
     const state = { run: this.run, reviews: this.answers };
     const now = lasting(state);
     if (now === this.sealed) return true;
@@ -505,11 +505,16 @@ class Runner {
 
   // A commit would be pushed or merged, but origin does not hold the state it follows from.
   unsealed(task) {
-    const w = textOf(this.run.lang).runner;
-    if (!this.unread) return this.hold(task, w.recordUnwritten(this.sealProblem), task.pr);
-    setStop(this.dir, w.recordUnread);
-    this.log({ event: "stop", reason: w.recordUnread });
+    if (!this.run.unread) return this.hold(task, textOf(this.run.lang).runner.recordUnwritten(this.sealProblem), task.pr);
+    this.stopUnread();
     this.save();
+  }
+
+  // The run went on from a run.json that nobody could check: it ends as stopped, never as done, so nothing is cleaned up.
+  stopUnread() {
+    const reason = textOf(this.run.lang).runner.recordUnread;
+    setStop(this.dir, reason);
+    this.log({ event: "stop", reason });
   }
 
   stopped() {
@@ -548,7 +553,8 @@ class Runner {
     run.repo = JSON.parse(repo.out).nameWithOwner;
     if (this.mode === "run") {
       if (!this.seal()) throw new Error(textOf(run.lang).runner.startRefused(this.sealProblem));
-      dropEarlier(withOrigin(this.root), path.dirname(this.runDir), run.id);
+      const problem = dropEarlier(withOrigin(this.root), path.dirname(this.runDir), run.id);
+      if (problem) this.log({ event: "record-problem", problem });
     } else this.restore(state);
     this.save();
     this.registered = true;
@@ -568,6 +574,7 @@ class Runner {
       // Always read again (also on resume): main may have been fixed, or broken by someone else.
       this.watchMain(git(this.root, "rev-parse", ORIGIN_MAIN).out);
       await this.pass();
+      if (run.unread && !this.stopped()) this.stopUnread();
       // Tasks held because they could not be fixed get one more try in a new session (intent 2), except the ones marked
       // noRetry: the leader said BLOCKED, the time ran out, or its criteria in the record were not the approved ones.
       if (!this.stopped()) {
@@ -605,7 +612,7 @@ class Runner {
 
   // The resumed run (this.run) is the kept one: the reviews it had come back too, and a merge that started may be done.
   restore({ run, reviews, found, unread }) {
-    this.unread = unread;
+    if (unread) run.unread = true; // never in a kept state: such a run keeps none
     const folder = path.join(this.runDir, "reviews");
     const changed = changedSince({ run, reviews }, found, reviewFiles(this.runDir));
     for (const [file, review] of Object.entries(reviews)) writeJson(path.join(folder, file), review);
@@ -615,7 +622,8 @@ class Runner {
       run.restored = [...new Set([...(run.restored ?? []), ...changed])];
       this.log({ event: "record-restored", changed });
     }
-    reconcile(this.root, run);
+    reconcile(this.root, run); // first: what GitHub merged is merged
+    keepHolds(run, found);
   }
 
   // A leader may have changed run.json past the guard: before any task goes on, the approved criteria found there are
@@ -820,7 +828,7 @@ class Runner {
   // recent runs of a repository are kept (user decision 2026-12-14). Stopped or failed runs stay until the next start.
   cleanup() {
     const step = (fn) => { try { fn(); } catch (e) { this.log({ event: "cleanup-problem", problem: e.message }); } };
-    if (!this.unread) step(() => dropRecord(withOrigin(this.root), this.run.id));
+    step(() => { const problem = dropRecord(withOrigin(this.root), this.run.id); if (problem) throw new Error(problem); });
     for (const dir of [this.workDir(), this.run.frozenDir, sealedDir(this.runDir)]) {
       step(() => {
         if (!dir || !existsSync(dir)) return;

@@ -251,6 +251,20 @@ test("hook bypasses are blocked: no-verify, force, hooksPath, aliases", () => {
   assert.equal(blocked("git commit -m 'no verify needed'"), null);
 });
 
+test("the record of an autonomous run on origin is not written or removed by an agent (resume-record)", () => {
+  for (const c of [
+    "git push origin HEAD:refs/pmx-auto/20261223-000000",
+    "git push origin :refs/pmx-auto/20261223-000000",
+    "git push origin --delete refs/pmx-auto/20261223-000000",
+    "git push origin feat/x :pmx-auto/20261223-000000",
+    "git push --prune origin 'refs/heads/*:refs/pmx-auto/*'",
+    "git push --prune origin 'refs/*'",
+    "git push --repo=origin HEAD:refs/pmx-auto/20261223-000000",
+    "gh api -X DELETE repos/o/r/git/refs/pmx-auto/20261223-000000",
+  ]) assert.match(blocked(c) ?? "", /refs\/pmx-auto/, c);
+  for (const c of ["git push origin feat/x", "git push origin feat/pmx-auto/x", "git push origin HEAD:refs/heads/feat/pmx-auto", "git ls-remote origin 'refs/pmx-auto/*'", "gh api repos/o/r/git/matching-refs/pmx-auto/"]) assert.equal(blocked(c), null, c);
+});
+
 test("reading core.hooksPath or aliases is allowed", () => {
   for (const c of ["git config core.hooksPath", "git config --get core.hooksPath", "git config --get-regexp alias\\..*"]) assert.equal(blocked(c), null, c);
 });

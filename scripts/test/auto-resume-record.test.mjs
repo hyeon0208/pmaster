@@ -29,6 +29,8 @@ const claudeSays = (o) => JSON.stringify({ type: "result", subtype: "success", i
 //   its CI, or right after a merge
 //   main-fails: main's CI fails; critical: reviewers find a critical problem; frozen-fails: the frozen verify fails
 //   refuse-at-ci: origin starts to refuse the run's record once the task's commit is there
+// Two are read by origin's hook: refuse-delete (a record is not removed) and kill-seal, which holds a process id and the
+// hook's exit code (that runner is killed while it writes its record, which origin then takes or not).
 const bin = tempDir("arr-bin-");
 exe(path.join(bin, "gh"), `#!/bin/bash
 echo "$*" >> "$FAKE/gh"
@@ -100,7 +102,13 @@ function project(ids, { judged = true, reviewers = "1", leader = WORK, flags = [
   const origin = path.join(fake, "o.git");
   const dir = path.join(fake, "project");
   gitIn(fake)("init", "-q", "--bare", "-b", "main", origin);
-  exe(path.join(origin, "hooks", "update"), `#!/bin/sh\ncase "$1" in refs/pmx-auto/*) [ ! -f "${fake}/refuse" ] ;; esac\n`);
+  exe(path.join(origin, "hooks", "update"), `#!/bin/bash
+case "$1" in refs/pmx-auto/*) ;; *) exit 0 ;; esac
+[ -f "${fake}/refuse" ] && exit 1
+[ -f "${fake}/refuse-delete" ] && [[ "$3" =~ ^0+$ ]] && exit 1
+if read -r pid code 2>/dev/null < "${fake}/kill-seal"; then rm "${fake}/kill-seal"; kill -9 "$pid"; exit "$code"; fi
+exit 0
+`);
   gitIn(fake)("clone", "-q", origin, dir);
   const g = gitIn(dir);
   for (const [k, v] of [["user.email", "t@t"], ["user.name", "t"], ["commit.gpgsign", "false"], ["maintenance.auto", "false"]]) g("config", k, v);
@@ -291,6 +299,32 @@ test("resume-judged-values: a task is done, left alone or unknown as the runner 
   assert.deepEqual(merges(p), [1, 2]);
 });
 
+// A hold only keeps a task from being merged, so it counts even when origin did not hold it yet (auto-blocked-hold).
+test("resume-judged-values: a blocked task stays on hold when the hold could not be kept on origin", async () => {
+  const blocked = 'says="BLOCKED: no key"';
+  const settings = project(["T-1", "T-2"], { leader: `[ $id = T-1 ] && { git config foo.bar x; ${WORK}; ${blocked}; } || { ${WORK}; }` });
+  const added = (id) => `echo '{"id":"${id}","title":"title of ${id}","why":"w","task":"T-1"}' >> "$(dirname "$STOP_FILE")/runs/$PMX_AUTO_RUN/added.jsonl"`;
+  const refusing = project(["T-1"], { leader: `case $id$n in T-11) touch "$FAKE/refuse"; ${added("ADD-1")}; ${added("ADD-2")}; ${blocked};; ADD-11) ${blocked};; ADD-21) kill -9 $runner;; *) ${WORK};; esac` });
+  await all([
+    (async () => {
+      const x = await start(settings);
+      assert.deepEqual([x.run.status, x.task["T-1"].status], ["stopped", "held"], "control: a leader that changes git settings stops the run");
+      const y = await resume(settings);
+      assert.deepEqual(states(y), { "T-1": "held", "T-2": "merged" }, y.log.slice(-1500));
+      assert.deepEqual(y.sessions, ["T-2"]);
+      assert.match(problems(settings), /T-1[^]*no key/, "with the leader's reason");
+    })(),
+    (async () => {
+      const x = await start(refusing);
+      assert.equal(x.run.status, "running", `control: cut off\n${x.log.slice(-1500)}`);
+      refusing.flag("refuse", false);
+      const y = await resume(refusing);
+      assert.deepEqual(states(y), { "T-1": "held", "ADD-1": "held", "ADD-2": "merged" }, y.log.slice(-1500));
+      assert.deepEqual(y.sessions, ["ADD-2"], "also the task that was added after origin's last record");
+    })(),
+  ]);
+});
+
 test("resume-judged-values: a task does not become the one that may merge while main fails", async () => {
   const p = await cutOff(["T-1"], { leader: `case $id in MAIN-FIX*) rm -f "$FAKE/main-fails"; work;; *) ${WORK};; esac` });
   p.flag("main-fails");
@@ -371,6 +405,7 @@ test("resume-record-kept: origin holds only the hash of the state sealed on this
   const text = readFileSync(path.join(p.runDir(), "sealed", `${hash}.json`));
   assert.equal(createHash("sha256").update(text).digest("hex"), hash);
   assert.ok(String(text).includes(p.branch("T-1")), "with the commit that was pushed");
+  assert.match(JSON.parse(text).salt, /^[0-9a-f]{32}$/, "a random value, so that the hash confirms no guess");
 });
 
 test("resume-record-kept: killed while CI runs, right after a merge, or not at all, a run goes on and cleans up", async () => {
@@ -393,6 +428,18 @@ test("resume-record-kept: killed while CI runs, right after a merge, or not at a
       assert.equal(p.onOrigin(recordOf(p.id)), "");
     })(),
   ]);
+});
+
+test("resume-record-kept: killed while it writes its record, a run goes on whether origin took it or not", async () => {
+  await all([0, 1].map(async (code) => {
+    const p = project(["T-1"], { leader: `${WORK}; [ $n = 1 ] && echo "$runner ${code}" > "$FAKE/kill-seal"` });
+    const x = await start(p);
+    assert.equal(x.run.status, "running", `control: killed (${code})\n${x.log.slice(-1500)}`);
+    assert.equal(p.read("kill-seal"), "", "control: by origin's hook");
+    const y = await resume(p);
+    assert.equal(y.error, null, `exit ${code}`);
+    assert.equal(y.task["T-1"].status, "merged", y.task["T-1"].heldReason);
+  }));
 });
 
 test("resume-record-kept: killed right after it opened a pull request, a run goes on with that one", async () => {
@@ -428,6 +475,18 @@ test("resume-record-kept: a new run removes the records of this computer's earli
   assert.equal(p.onOrigin(recordOf(old)), "");
   assert.ok(p.onOrigin(recordOf(p.id)));
   assert.ok(p.onOrigin(elsewhere), "another computer may still resume its run");
+});
+
+test("resume-record-kept: a record that origin does not remove is told in the log", async () => {
+  const p = await cutOff(["T-1"]);
+  clearStop(p.state);
+  p.flag("refuse-delete");
+  await sleep(1000); // a run is named after the second it starts in
+  const x = await start(p);
+  assert.equal(x.run.status, "done", x.run.stopReason ?? x.run.error);
+  const log = readFileSync(path.join(p.runDir(), "log.jsonl"), "utf8");
+  assert.match(log, /"record-problem"/, "the earlier run's");
+  assert.match(log, /"cleanup-problem"/, "its own");
 });
 
 // ---------- what cannot be checked ----------
@@ -498,4 +557,21 @@ test("resume-record-refused: a run that went on without reading origin pushes no
   assert.deepEqual(merges(p), []);
   assert.equal(y.run.status, "stopped", y.log.slice(-1500));
   assert.match(y.run.stopReason, /record/);
+});
+
+test("resume-record-refused: a run that went on without reading origin never counts as done and removes nothing", async () => {
+  const p = await cutOff(["T-1", "T-2"]);
+  p.record((r, t) => { t["T-1"].status = t["T-2"].status = "merged"; r.issueNumber = 4242; });
+  const away = `${p.origin}-away`;
+  renameSync(p.origin, away);
+  const x = await resume(p);
+  assert.equal(x.run.status, "stopped", x.log.slice(-1500));
+  assert.match(x.run.stopReason, /record/);
+  assert.match(problems(p), /not checked/);
+  assert.doesNotMatch(p.read("gh"), /4242/, "an issue that only run.json names is not written to");
+  renameSync(away, p.origin);
+  const y = await resume(p);
+  assert.deepEqual(states(y), { "T-1": "merged", "T-2": "merged" }, y.error ?? y.log.slice(-1500));
+  assert.deepEqual(merges(p), [1, 2], "the state the runner kept was still there");
+  assert.doesNotMatch(reportOf(p), /not checked/);
 });

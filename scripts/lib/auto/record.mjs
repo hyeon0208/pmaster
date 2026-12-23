@@ -2,7 +2,7 @@
 // T-081): a leader could change that file, the frozen copy and the stored reviews past the guard, and a cut-off runner
 // is not there to write its own values back. Each save goes to runs/<id>/sealed/<hash>.json on this computer, and only
 // that hash to origin, as the message of a commit without files at refs/pmx-auto/<id> (no branch, no tag). A resume uses
-// the file that matches origin's hash and nothing else (docs/adr/0020).
+// the file that matches origin's hash; from run.json it takes only holds (keepHolds, docs/adr/0020).
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -14,6 +14,7 @@ export const recordRef = (id) => `${SPACE}${id}`;
 export const sealedDir = (runDir) => path.join(runDir, "sealed");
 
 const hashOf = (text) => createHash("sha256").update(text).digest("hex");
+const problemOf = (r) => (r.ok ? null : r.err.split("\n")[0] || "no answer");
 
 // Values that say how far a step is, not what the run is: a save that changes only these is not sent again.
 const PASSING = new Set(["step", "activeMs", "waitedMs", "cost", "mainAt"]);
@@ -32,7 +33,7 @@ export function keepState(git, runDir, id, state) {
   const commit = tree.ok ? git("-c", "user.name=pmx-auto", "-c", "user.email=pmx-auto@localhost", "commit-tree", tree.out, "-m", hash) : tree;
   // Over whatever is there: this runner's value is the right one, also after a push whose answer was lost.
   const push = commit.ok ? git("push", "-q", "origin", `+${commit.out}:${recordRef(id)}`) : commit;
-  if (!push.ok) return push.err.split("\n")[0] || "no answer";
+  if (!push.ok) return problemOf(push);
   for (const f of readdirSync(dir)) if (f !== `${hash}.json`) rmSync(path.join(dir, f), { recursive: true, force: true });
   return null;
 }
@@ -48,11 +49,30 @@ export function keptState(git, runDir, commit) {
 
 // Removes records from origin: this run's (it is done), or with others the ones earlier runs of this computer left (a new
 // run starts). A run this computer does not know belongs to another one. What cannot be removed now goes the next time.
-export const dropRecord = (git, id) => git("push", "-q", "origin", `:${recordRef(id)}`);
+// Both return null, or why origin did not do it.
+export const dropRecord = (git, id) => problemOf(git("push", "-q", "origin", `:${recordRef(id)}`));
 export function dropEarlier(git, runsDir, id) {
   const here = new Set(readdirSync(runsDir));
-  const ids = git("ls-remote", "origin", `${SPACE}*`).out.split("\n").map((l) => l.split(`\t${SPACE}`)[1]).filter((x) => x && x !== id && here.has(x));
-  if (ids.length) git("push", "-q", "origin", ...ids.map((x) => `:${recordRef(x)}`));
+  const list = git("ls-remote", "origin", `${SPACE}*`);
+  const ids = list.out.split("\n").map((l) => l.split(`\t${SPACE}`)[1]).filter((x) => x && x !== id && here.has(x));
+  return problemOf(ids.length ? git("push", "-q", "origin", ...ids.map((x) => `:${recordRef(x)}`)) : list);
+}
+
+// Holds that run.json has and the kept state does not: decided while origin did not take the state, or after a leader
+// changed git settings (nothing is pushed then). They count, although nobody can tell who wrote them, because a hold only
+// keeps a task from being merged: forgetting one would do a task again whose leader said BLOCKED (auto-blocked-hold).
+// Everything else of a task stays as it was kept. A held task that the kept list does not have is never tried.
+const HELD = ["status", "heldReason", "leaderBlocked", "localBranch", "uncommitted", "blocks", "attempts"];
+const STRICTER = ["noRetry", "retried", "toldSecurity", "criteriaClosed"];
+export function keepHolds(run, found) {
+  for (const f of [].concat(found.tasks ?? [])) {
+    const held = f?.status === "held";
+    const t = run.tasks.find((x) => x.id === f?.id);
+    if (!t && held) run.tasks.push({ ...f, noRetry: true });
+    if (!t || t.status === "merged") continue;
+    if (held && t.status !== "held") for (const k of HELD) t[k] = f[k];
+    for (const k of STRICTER) if (f[k]) t[k] = true;
+  }
 }
 
 // What was changed since, for the report: names of values, tasks and "reviews". run.json and the reviews are written
