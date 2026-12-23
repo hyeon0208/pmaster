@@ -1,8 +1,6 @@
 # Features Context
 <!-- updated: 2026-12-08 -->
 
-Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
-
 A feature keeps one user action together with the state it needs. Its public entry point is `index.ts` only.
 
 ```tsx

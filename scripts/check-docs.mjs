@@ -4,7 +4,8 @@
 // `<!-- updated: YYYY-MM-DD -->` date not older than the base.
 // Also: every skill named in the SKILLS.md table has .claude/skills/<name>/SKILL.md, and every path on a
 // `- Example:` (or `- 본보기:`) line of docs/reference-code/**/*.md exists (pmx-adopt: references point at existing code).
-// Every docs/reference-code/**/<name>.md is a base too, so its <name>.ko.md is compared the same way.
+// docs/reference-code/ is read only by the AI, so it is English only (ai-docs-english): in pmaster any
+// <name>.<lang>.md there fails. A connected project may still have those of an older release: there they are compared.
 // docs-guard: docs/topics and docs/adr front matter, docs/INDEX.md up to date, and no CLAUDE.md importing doc bodies
 // (scripts/lib/docs-index.mjs).
 // docs/documents.md (pmaster's guide, marked <!-- pmaster:documents -->) names every file under .pmaster/ that the
@@ -68,8 +69,14 @@ const mdFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) =
 const refFiles = existsSync(refRoot) ? mdFiles(refRoot) : [];
 const refBases = refFiles.map((f) => path.relative(root, f)).filter((f) => !/\.[^./]+\.md$/.test(f));
 
+// pmaster itself: no project gets the installer.
+const pmaster = existsSync(path.join(root, "scripts", "lib", "install", "install.mjs"));
+
 const errors = [];
-for (const base of [...BASES, ...refBases]) {
+if (pmaster) for (const f of refFiles.filter((f) => /\.[^./]+\.md$/.test(f)))
+  errors.push(`${path.relative(root, f)}: only the AI reads docs/reference-code, so it is English only. Delete this translation and write the English file.`);
+let stale = false;
+for (const base of pmaster ? BASES : [...BASES, ...refBases]) {
   const basePath = path.join(root, base);
   if (!existsSync(basePath)) continue;
   const dir = path.dirname(basePath);
@@ -80,6 +87,7 @@ for (const base of [...BASES, ...refBases]) {
   const baseDate = updated(baseText);
   const fix = `Make its headings match ${base} (same levels, same order), then set its <!-- updated: YYYY-MM-DD --> line.`;
 
+  const before = errors.length;
   for (const file of readdirSync(dir)) {
     const m = new RegExp(`^${stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.([^.]+)\\.md$`).exec(file);
     if (!m || !LANG.test(m[1])) continue;
@@ -113,7 +121,9 @@ for (const base of [...BASES, ...refBases]) {
     else if (baseDate && date < baseDate)
       errors.push(`${rel}: updated ${date} is older than ${base} (${baseDate}). Bring the translation up to date, then set the date.`);
   }
+  if (refBases.includes(base) && errors.length > before) stale = true;
 }
+if (stale) errors.push(`docs/reference-code: only the AI reads it, in English. Instead of updating the translations above you may delete them, with the "Languages:" line of their English files.`);
 
 const skillsPath = path.join(root, "SKILLS.md");
 if (existsSync(skillsPath)) {

@@ -272,7 +272,7 @@ function transform(to, text, a, skills) {
     if (text === null) throw new Error(`pmaster's .gitignore has no ${SKILLS_RULE} line; update install.mjs`);
   }
   if (to === "product/README.md") text = text.split("\n").filter((l) => !l.includes("examples/")).join("\n");
-  if (/^docs\/reference-code\/frontend\/nextjs\/\[CONTEXT\]_guidelines(\.ko)?\.md$/.test(to)) text = text.replaceAll("`templates/frontend/nextjs/`", "`frontend/`");
+  if (/^docs\/reference-code\/frontend\/nextjs\/\[CONTEXT\]_guidelines\.md$/.test(to)) text = text.replaceAll("`templates/frontend/nextjs/`", "`frontend/`");
   if (to === "compose.yaml" || to === "compose.override.yaml") text = stripComposeMarkers(text, a);
   if (to === "package.json") text = rootPackage(text);
   if (to === "frontend/package.json") {

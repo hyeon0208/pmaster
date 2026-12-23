@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-22 -->
+<!-- updated: 2026-12-23 -->
 
 A way of working for AI coding agents (Claude Code first) that checks the AI understood what you meant before it builds, decides "done" from evidence instead of the AI's word, and keeps few skills in the agent's context.
 
@@ -164,7 +164,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) (setup, the checks a pull request 
 | What verify checks | `scripts/lib/verify/` |
 | A built-in skill | `.claude/skills/<name>/SKILL.md`, its row in `SKILLS.md`, and `BUILTIN` in `scripts/check-skills.mjs` |
 | The judge | `.claude/agents/judge.md` |
-| A stack's conventions | `docs/reference-code/<area>/<stack>/` (and its `.ko.md`) |
+| A stack's conventions | `docs/reference-code/<area>/<stack>/` (English only) |
 | What a new project gets | `scripts/lib/install/` |
 | README or how-it-works | the English file first, then `.ko.md` and `.zh.md`; `npm run check:docs` |
 
