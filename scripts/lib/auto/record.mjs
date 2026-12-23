@@ -1,0 +1,70 @@
+// What a run was when its runner last saved it, kept so that a resume does not have to believe run.json (resume-record,
+// T-081): a leader could change that file, the frozen copy and the stored reviews past the guard, and a cut-off runner
+// is not there to write its own values back. Each save goes to runs/<id>/sealed/<hash>.json on this computer, and only
+// that hash to origin, as the message of a commit without files at refs/pmx-auto/<id> (no branch, no tag). A resume uses
+// the file that matches origin's hash and nothing else (docs/adr/0020).
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { same } from "./gate.mjs";
+
+export const RUN_ID = /^\d{8}-\d{6}$/;
+const SPACE = "refs/pmx-auto/";
+export const recordRef = (id) => `${SPACE}${id}`;
+export const sealedDir = (runDir) => path.join(runDir, "sealed");
+
+const hashOf = (text) => createHash("sha256").update(text).digest("hex");
+
+// Values that say how far a step is, not what the run is: a save that changes only these is not sent again.
+const PASSING = new Set(["step", "activeMs", "waitedMs", "cost", "mainAt"]);
+export const lasting = (state) => JSON.stringify(state, (k, v) => (PASSING.has(k) ? undefined : v));
+
+// state: { run, reviews } from the runner's memory. git(...args): the runner's git in the project, with a time limit.
+// Returns null, or why origin did not take the hash. The earlier files go only once it did, so whenever the computer goes
+// off, the file that origin names is here. The random value keeps the hash from confirming a guess of what is in the file.
+export function keepState(git, runDir, id, state) {
+  const text = JSON.stringify({ salt: randomBytes(16).toString("hex"), ...state });
+  const hash = hashOf(text);
+  const dir = sealedDir(runDir);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, `${hash}.json`), text, { flush: true });
+  const tree = git("mktree");
+  const commit = tree.ok ? git("-c", "user.name=pmx-auto", "-c", "user.email=pmx-auto@localhost", "commit-tree", tree.out, "-m", hash) : tree;
+  // Over whatever is there: this runner's value is the right one, also after a push whose answer was lost.
+  const push = commit.ok ? git("push", "-q", "origin", `+${commit.out}:${recordRef(id)}`) : commit;
+  if (!push.ok) return push.err.split("\n")[0] || "no answer";
+  for (const f of readdirSync(dir)) if (f !== `${hash}.json`) rmSync(path.join(dir, f), { recursive: true, force: true });
+  return null;
+}
+
+// The state whose hash the record's commit on origin holds, or null when that file is missing or was changed.
+export function keptState(git, runDir, commit) {
+  const hash = git("log", "-1", "--format=%B", commit).out;
+  const file = path.join(sealedDir(runDir), `${hash}.json`);
+  if (!/^[0-9a-f]{64}$/.test(hash) || !existsSync(file)) return null;
+  const text = readFileSync(file);
+  return hashOf(text) === hash ? JSON.parse(text) : null;
+}
+
+// Removes records from origin: this run's (it is done), or with others the ones earlier runs of this computer left (a new
+// run starts). A run this computer does not know belongs to another one. What cannot be removed now goes the next time.
+export const dropRecord = (git, id) => git("push", "-q", "origin", `:${recordRef(id)}`);
+export function dropEarlier(git, runsDir, id) {
+  const here = new Set(readdirSync(runsDir));
+  const ids = git("ls-remote", "origin", `${SPACE}*`).out.split("\n").map((l) => l.split(`\t${SPACE}`)[1]).filter((x) => x && x !== id && here.has(x));
+  if (ids.length) git("push", "-q", "origin", ...ids.map((x) => `:${recordRef(x)}`));
+}
+
+// What was changed since, for the report: names of values, tasks and "reviews". run.json and the reviews are written
+// before the state is kept, so after a cut-off they may be ahead of it. Named is only what that cannot explain: a value the
+// runner sets once, or something that is gone.
+export function changedSince({ run, reviews }, found, foundReviews) {
+  const names = ["words", "reviewers", "startMain", "frozenHash"].filter((k) => run[k] !== undefined && !same(run[k], found[k]));
+  const text = (t) => [t.title, t.why, t.detail, t.depends, t.dependsWhy];
+  const tasks = run.tasks.filter((t) => {
+    const f = [].concat(found.tasks ?? []).find((x) => x?.id === t.id);
+    return !f || !same(text(t), text(f)) || (t.shas ?? []).some((sha) => !f.shas?.includes(sha));
+  });
+  const lost = Object.entries(reviews).some(([file, review]) => !same(review, foundReviews[file]));
+  return [...names, ...tasks.map((t) => t.id), ...(lost ? ["reviews"] : [])];
+}

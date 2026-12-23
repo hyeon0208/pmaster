@@ -10,7 +10,7 @@ import { parseStream } from "../lib/auto/claude.mjs";
 import { hashDir } from "../lib/auto/freeze.mjs";
 import { leaderPrompt, Runner } from "../lib/auto/main.mjs";
 import { buildReport } from "../lib/auto/report.mjs";
-import { isStopped, setStop, writeJson } from "../lib/auto/state.mjs";
+import { isStopped, paths, setStop, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { TEXT } from "../lib/auto/text.mjs";
 import { commit as commitIn, fakeBin, tempProject } from "./verify-helpers.mjs";
 import { tempDir } from "./temp-dir.mjs";
@@ -79,7 +79,7 @@ function runnerFor(tasks, play, prompts = []) {
   const repo = clone();
   const logs = tmp("abh-logs-");
   process.env.FAKE_LOGS = logs;
-  const frozen = path.join(tmp("abh-frozen-"), "frozen");
+  const frozen = path.join(paths(stateDir(repo.dir)).runDir(RUN), "frozen");
   exe(path.join(frozen, "scripts", "verify"), `#!/bin/bash\necho ran >> "${logs}/verify"\n[ -e "${logs}/fail" ] && echo "verify: NOT VERIFIED" || echo "verify: VERIFIED"\n`);
   for (const f of ["audit-run", "worktree-deps"]) exe(path.join(frozen, "scripts", f), "#!/bin/bash\nexit 0\n");
   // autoMerge off: the merge gate sends back whatever the leader did, so no test depends on a merge.
@@ -218,7 +218,8 @@ test("blocked-not-retried: a mark keeps blocked and over-time tasks out of the s
     newTask("T-2", { activeMs: 5 * 3600_000 }),
     newTask("T-3", { status: "held", heldReason: "checks: a test about hours of work failed" }),
   ], () => "BLOCKED: no key");
-  writeJson(x.r.p.run, { ...x.run, status: "stopped", autoMerge: true });
+  Object.assign(x.run, { status: "stopped", autoMerge: true });
+  assert.equal(x.r.save(), true, "control: origin has the run's record");
   writeJson(x.r.p.approval, { by: "person", runId: RUN, resumedBy: "person", resumedAt: new Date().toISOString() });
   put(x.dir, "workflow.config.json", '{"docsLanguage":"en","git":{"mode":"custom","mergeInto":"main","needPR":true,"autoCommit":true,"autoPush":true,"autoMerge":true}}');
   await quiet(() => x.r.start());

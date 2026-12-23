@@ -76,6 +76,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     problems.push([w.notMerged(`${t.id} ${t.title}`), rows]);
   }
   for (const t of skipped) problems.push([w.skippedHead(`${t.id} ${t.title}`), [`${w.happened}${t.heldReason ?? w.dependsHeld}`]]);
+  if (run.restored?.length) problems.push([w.restored, [`${w.happened}${w.restoredWhat(run.restored.map((x) => cell(w.restoredNames[x] ?? x)).join(", "))}`, `${w.effect}${w.restoredEffect}`]]);
   for (const { t, u } of unverified) problems.push([w.notChecked(`${t.id} ${t.title}`), [u]]);
   if (!publicRepo) for (const x of final?.secret ?? []) problems.push([w.finalSecret, [x]]);
   if (!problems.length) L.push(w.noProblems(Boolean(final)), "");

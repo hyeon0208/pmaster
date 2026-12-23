@@ -140,10 +140,13 @@ export function parseAnswer(text) {
   }
 }
 
-export function storedReviews(runDir) {
+// Where a review is stored in runs/<id>/reviews/, and every stored one by that name.
+export const reviewFile = (r) => `${r.sha}/${r.reviewer}-r${r.round}.json`;
+export function reviewFiles(runDir) {
   const dir = path.join(runDir, "reviews");
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir).flatMap((sha) => readdirSync(path.join(dir, sha)).map((f) => readJson(path.join(dir, sha, f))).filter(Boolean));
+  if (!existsSync(dir)) return {};
+  const files = readdirSync(dir).flatMap((sha) => readdirSync(path.join(dir, sha)).map((f) => `${sha}/${f}`));
+  return Object.fromEntries(files.map((f) => [f, readJson(path.join(dir, f))]).filter(([, r]) => r));
 }
 
 const withIds = (answer, seat, round) => ({
@@ -188,7 +191,7 @@ export async function reviewCommit(ctx, seats) {
     return answer && r.ok ? { ...base, ok: true, ...withIds(answer, seat, ctx.round), cost: r.cost } : { ...base, ok: false, error: r.error ?? "no answer" };
   };
   const results = await Promise.all(seats.map(one));
-  for (const res of results) writeJson(path.join(ctx.runDir, "reviews", ctx.sha, `${res.reviewer}-r${ctx.round}.json`), res);
+  for (const res of results) writeJson(path.join(ctx.runDir, "reviews", reviewFile(res)), res);
   return results;
 }
 

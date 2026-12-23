@@ -31,8 +31,8 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | 실행 번호가 `run.json`에서 옴 (fresh-2) | 받음 | 정해진 꼴만 받음. 앞 실행의 ref를 지워 옛 실행을 되살리지 못하게 함 |
 | 공개 저장소 노출, 소금 (fresh-2) | 받음 | origin에는 무작위 값을 섞은 해시만 |
 | 바뀐 것을 사람이 모름 (bugs-1, goal-3) | 받음 | decide 4: 보고서의 문제 칸 |
-| 리더에게 git 로그인이 남음 (fresh-2) | 다음 작업 | decide 6: TASKS.md T-087. intent의 문장은 "바꾸기 더 어렵다"로 고침 |
-| T-053의 승인된 기준 두 곳과 부딪힘 (bugs-1, goal-3) | 좁힘 | decide 5: 자율 작업은 바꿀 수 없음. 새 기준을 origin을 읽을 수 있을 때로 좁히고 TASKS.md T-088 [decision] |
+| 리더에게 git 로그인이 남음 (fresh-2) | 다음 작업 | decide 6: TASKS.md T-093. intent의 문장은 "바꾸기 더 어렵다"로 고침 |
+| T-053의 승인된 기준 두 곳과 부딪힘 (bugs-1, goal-3) | 좁힘 | decide 5: 자율 작업은 바꿀 수 없음. 새 기준을 origin을 읽을 수 있을 때로 좁히고 TASKS.md T-094 [decision] |
 | `approval.json`이 범위에 없음 (goal-3) | 받음 | 범위 밖에 까닭과 함께 적음 |
 | 이름에 맞는 테스트가 없어도 `node --test`가 0 (goal-3) | 받음 | 단계마다 테스트를 나누고 기준 커밋에서 하나씩 실패를 확인함 |
 | 결정표가 "정하는 중" (셋 모두) | 받음 | decide 뒤 채움 |

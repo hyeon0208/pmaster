@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { gitConfig } from "../git-config.mjs";
 import { isProtectedRel } from "../guard.mjs";
@@ -23,11 +23,12 @@ import { runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
 import { publish } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
-import { criteriaReasons, gateReasons, openCriticals, safetyFiles } from "./gate.mjs";
+import { criteriaReasons, gateReasons, openCriticals, safetyFiles, same } from "./gate.mjs";
 import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
 import { notice, notify } from "./notify.mjs";
 import { oneLine, statusText } from "./hook.mjs";
-import { finalSeats, rangeProblem, reviewCommit, roundPlan, storedReviews } from "./review.mjs";
+import { finalSeats, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundPlan } from "./review.mjs";
+import { changedSince, dropEarlier, dropRecord, keepState, keptState, lasting, recordRef, RUN_ID, sealedDir } from "./record.mjs";
 import { configRange, parseRange, rangeText } from "../review/lineup.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
 import { BASE_CHECKS, changedPaths, ciChecksAlone, ciState, failedLogs, lightChange, readCi, watched } from "./ci.mjs";
@@ -280,28 +281,64 @@ export function pushBranch(wt, branch, head = "HEAD") {
   return git(wt, "push", "-q", "--force-with-lease", "origin", `${head}:refs/heads/${branch}`);
 }
 
-// The tasks a resumed run may still work on that have criteria to check, with main and their pushed branches as origin
-// names them. null: nothing to check, so origin is not asked. Throws when origin cannot be read: a person can resume again.
-const ORIGIN_MS = 60_000;
-function askOrigin(root, run) {
+// The tasks a resumed run may still work on that have criteria to check.
+function openTasks(root, run) {
   const ends = (t) => t.status === "merged" || (t.status === "held" && (t.retried || t.noRetry));
   const begun = (t) => t.pr || t.acceptanceApproved || git(root, "rev-parse", "-q", "--verify", `refs/heads/${branchOf(run, t)}`).ok;
-  const tasks = run.tasks.filter((t) => !ends(t) && begun(t));
-  if (!tasks.length) return null;
-  const ask = (...args) => sh("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd: root, timeout: ORIGIN_MS });
-  const fail = (err) => { throw new Error(`origin could not be read, so the acceptance criteria in the run record were not checked (${err.split("\n")[0] || "no answer"}). Type /pmx-auto resume again`); };
-  const r = ask("ls-remote", "origin", "refs/heads/main", `refs/heads/auto/${run.id}/*`);
-  if (!r.ok) fail(r.err);
+  return run.tasks.filter((t) => !ends(t) && begun(t));
+}
+
+// Git with origin, which may not answer.
+const ORIGIN_MS = 60_000;
+const withOrigin = (root) => (...args) => sh("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], { cwd: root, timeout: ORIGIN_MS });
+
+// main, the tasks' pushed branches and the run's record (record.mjs) as origin itself names them. When origin cannot be
+// read: null for a run none of whose tasks has begun, else it throws, and a person can resume again.
+function askOrigin(root, run) {
+  const ask = withOrigin(root);
+  const fail = (err) => {
+    if (!openTasks(root, run).length) return null;
+    throw new Error(`origin could not be read, so the run record was not checked (${err.split("\n")[0] || "no answer"}). Type /pmx-auto resume again`);
+  };
+  const r = ask("ls-remote", "origin", "refs/heads/main", `refs/heads/auto/${run.id}/*`, recordRef(run.id));
+  if (!r.ok) return fail(r.err);
   const heads = Object.fromEntries(r.out.split("\n").filter(Boolean).map((l) => l.split("\t").reverse()));
-  if (!heads["refs/heads/main"]) fail("no main branch");
+  if (!heads["refs/heads/main"]) return fail("no main branch");
   // By commit, never by branch name: that would move the tracking ref, and --force-with-lease would then overwrite
   // what a person pushed to the pull request.
   const has = (sha) => git(root, "cat-file", "-e", `${sha}^{commit}`).ok;
   for (const sha of Object.values(heads)) if (!has(sha)) {
     const f = ask("fetch", "-q", "origin", sha);
-    if (!has(sha)) fail(f.err);
+    if (!has(sha)) return fail(f.err);
   }
-  return { tasks, main: heads["refs/heads/main"], pushed: (t) => heads[`refs/heads/${branchOf(run, t)}`] ?? null };
+  return { main: heads["refs/heads/main"], pushed: (t) => heads[`refs/heads/${branchOf(run, t)}`] ?? null, record: heads[recordRef(run.id)] };
+}
+
+// What a resume goes on from (resume-record): the state the runner itself kept last, with the frozen copy it started
+// with. run.json (found) only says which run it is. Throws when either cannot be told, before anything has changed.
+// unread: origin could not be read and no task has begun, so run.json is all there is (the runner then pushes nothing).
+function resumeState(root, dir) {
+  const p = paths(dir);
+  const found = readJson(p.run);
+  const autoMergeNow = gitConfig(readCfg(root)).autoMerge;
+  const allow = (run) => {
+    const why = resumeAllowed({ run, approval: readJson(p.approval), autoMergeNow });
+    if (why) throw new Error(why);
+    return run;
+  };
+  allow(found);
+  const w = textOf(found.lang ?? configLang(root)).runner;
+  const refuse = (why) => { throw new Error(w.resumeRefused(why)); };
+  if (!RUN_ID.test(found.id)) refuse(w.recordMissing);
+  const runDir = p.runDir(found.id);
+  const origin = askOrigin(root, found);
+  if (origin && !origin.record) refuse(w.recordMissing);
+  const kept = origin ? keptState(withOrigin(root), runDir, origin.record) : { run: found, reviews: {} };
+  if (!kept) refuse(w.recordFile);
+  const run = allow(kept.run);
+  run.frozenDir = path.join(runDir, "frozen");
+  if (!existsSync(run.frozenDir) || hashDir(run.frozenDir) !== run.frozenHash) refuse(w.frozenChanged);
+  return { run, reviews: kept.reviews, found, origin, unread: !origin };
 }
 
 const jsonAt = (cwd, ref, f) => { try { return JSON.parse(git(cwd, "show", `${ref}:${f}`).out); } catch { return null; } };
@@ -345,7 +382,7 @@ export const KEEP_RUNS = 10;
 // Removes all but the newest KEEP_RUNS run folders (names sort by time), never the current one.
 export function pruneRuns(runsDir, current, keep = KEEP_RUNS) {
   if (!existsSync(runsDir)) return [];
-  const all = readdirSync(runsDir).filter((n) => /^\d{8}-\d{6}$/.test(n)).sort();
+  const all = readdirSync(runsDir).filter((n) => RUN_ID.test(n)).sort();
   const gone = all.slice(0, Math.max(0, all.length - keep)).filter((n) => n !== current);
   for (const n of gone) {
     sh("chmod", ["-R", "u+w", path.join(runsDir, n)]);
@@ -422,16 +459,19 @@ class Runner {
       return null;
     }
     const pr = gh(wt, "pr", "create", "--base", "main", "--head", branch, "--title", task.title, "--body", text.body);
-    if (!pr.ok) return `gh pr create failed: ${pr.err}`;
-    task.pr = Number(pr.out.match(/\/pull\/(\d+)/)?.[1]);
-    task.prUrl = pr.out.trim();
-    task.prText = hash;
+    // Open already when the runner was cut off right after it opened it: the kept state has no number yet.
+    const open = pr.ok ? null : JSON.parse(gh(wt, "pr", "view", branch, "--json", "number,url,state").out || "{}");
+    if (open && open.state !== "OPEN") return `gh pr create failed: ${pr.err}`;
+    task.pr = open?.number ?? Number(pr.out.match(/\/pull\/(\d+)/)?.[1]);
+    task.prUrl = open?.url ?? pr.out.trim();
+    task.prText = open ? null : hash;
     this.log({ task: task.id, event: "pr", pr: task.pr, url: task.prUrl });
     return null;
   }
 
   constructor(root, mode) {
     this.reviews = {};
+    this.answers = {}; // every review of this run by file (reviewFile), also those of an earlier runner process
     this.root = root;
     this.mode = mode;
     this.dir = stateDir(root);
@@ -443,15 +483,41 @@ class Runner {
     console.log(`[pmx-auto] ${JSON.stringify(event)}`);
   }
 
+  // run.json is for the person, the hooks and the leader; a resume goes on from what seal() keeps. Returns seal().
   save() {
     writeJson(this.p.run, this.run);
+    return this.seal();
+  }
+
+  // Keeps the state for a resume (record.mjs). false: origin does not hold it, so nothing may be pushed or merged now;
+  // the next save tries again.
+  seal() {
+    if (this.unread || this.configChanged) return false;
+    const state = { run: this.run, reviews: this.answers };
+    const now = lasting(state);
+    if (now === this.sealed) return true;
+    const problem = keepState(withOrigin(this.root), this.runDir, this.run.id, state);
+    if (problem && problem !== this.sealProblem) this.log({ event: "record-problem", problem });
+    this.sealProblem = problem;
+    if (!problem) this.sealed = now;
+    return !problem;
+  }
+
+  // A commit would be pushed or merged, but origin does not hold the state it follows from.
+  unsealed(task) {
+    const w = textOf(this.run.lang).runner;
+    if (!this.unread) return this.hold(task, w.recordUnwritten(this.sealProblem), task.pr);
+    setStop(this.dir, w.recordUnread);
+    this.log({ event: "stop", reason: w.recordUnread });
+    this.save();
   }
 
   stopped() {
     return isStopped(this.dir);
   }
 
-  async start() {
+  // state: what resumeState told the caller already.
+  async start(state) {
     const approval = readJson(this.p.approval);
     if (approval?.by !== "person") throw new Error("no start approval from a person (/pmx-auto, then the start answer)");
     let run = readJson(this.p.run);
@@ -461,8 +527,8 @@ class Runner {
       run = runFromApproval(approval);
       writeJson(this.p.approval, { ...approval, runId: run.id });
     } else {
-      const why = resumeAllowed({ run, approval, autoMergeNow: gitConfig(readCfg(this.root)).autoMerge });
-      if (why) throw new Error(why);
+      state ??= resumeState(this.root, this.dir);
+      run = state.run;
       run.resumeUsed = approval.resumedAt;
       run.autoMerge = run.autoMerge && gitConfig(readCfg(this.root)).autoMerge;
       run.status = "running";
@@ -472,16 +538,18 @@ class Runner {
     this.run = run;
     this.runDir = this.p.runDir(run.id);
     this.approval = readJson(this.p.approval);
-    const frozen = path.join(this.runDir, "frozen");
-    if (!run.frozenHash) {
-      run.frozenHash = freeze(this.root, frozen);
-      run.frozenDir = frozen;
+    if (this.mode === "run") {
+      run.frozenDir = path.join(this.runDir, "frozen");
+      run.frozenHash = freeze(this.root, run.frozenDir);
       run.autoMerge = gitConfig(readCfg(this.root)).autoMerge;
     }
     const repo = gh(this.root, "repo", "view", "--json", "nameWithOwner");
     if (!repo.ok) throw new Error(`gh repo view failed: ${repo.err}`);
     run.repo = JSON.parse(repo.out).nameWithOwner;
-    const origin = this.mode === "resume" ? askOrigin(this.root, run) : null;
+    if (this.mode === "run") {
+      if (!this.seal()) throw new Error(textOf(run.lang).runner.startRefused(this.sealProblem));
+      dropEarlier(withOrigin(this.root), path.dirname(this.runDir), run.id);
+    } else this.restore(state);
     this.save();
     this.registered = true;
     this.log({ event: this.mode === "run" ? "start" : "resume", tasks: run.tasks.length });
@@ -495,7 +563,7 @@ class Runner {
       }
       git(this.root, "fetch", "-q", "origin", "refs/heads/main");
       run.startMain ??= git(this.root, "rev-parse", ORIGIN_MAIN).out;
-      if (origin) this.checkRecord(origin);
+      if (state?.origin) this.checkRecord(state);
       this.report();
       // Always read again (also on resume): main may have been fixed, or broken by someone else.
       this.watchMain(git(this.root, "rev-parse", ORIGIN_MAIN).out);
@@ -535,19 +603,37 @@ class Runner {
     }
   }
 
-  // run.json was read again, and a leader may have changed it past the guard: before any task goes on, its approved
-  // criteria are checked against what the runner pushed (resume-criteria). A task that differs is held for good. When it
-  // differs from a pushed commit the record itself was changed (or a person pushed there), so the run stops too: its
-  // other values are not checked. A difference from local commits only may be a rewritten criteria commit.
-  checkRecord({ tasks, main, pushed }) {
+  // The resumed run (this.run) is the kept one: the reviews it had come back too, and a merge that started may be done.
+  restore({ run, reviews, found, unread }) {
+    this.unread = unread;
+    const folder = path.join(this.runDir, "reviews");
+    const changed = changedSince({ run, reviews }, found, reviewFiles(this.runDir));
+    for (const [file, review] of Object.entries(reviews)) writeJson(path.join(folder, file), review);
+    // Others there were written right before the cut-off; they can only keep a critical finding open.
+    this.answers = reviewFiles(this.runDir);
+    if (changed.length) {
+      run.restored = [...new Set([...(run.restored ?? []), ...changed])];
+      this.log({ event: "record-restored", changed });
+    }
+    reconcile(this.root, run);
+  }
+
+  // A leader may have changed run.json past the guard: before any task goes on, the approved criteria found there are
+  // checked against what the runner pushed (resume-criteria). A task that differs is held for good. When it differs from a
+  // pushed commit the record itself was changed (or a person pushed there), so the run stops too. A difference from local
+  // commits only may be a rewritten criteria commit. One that was rewritten together with run.json differs from the kept
+  // state (resume-record), which is also what the task goes on with.
+  checkRecord({ found, origin: { main, pushed } }) {
     const w = textOf(this.run.lang).runner;
     const changed = [];
-    for (const task of tasks) {
+    for (const task of openTasks(this.root, this.run)) {
       const branch = branchOf(this.run, task);
       const sha = pushed(task);
       const gone = Boolean(task.pr) && !sha;
-      const differ = gone ? { pushed: [], local: [] } : changedCriteria(this.root, { main, branch: `refs/heads/${branch}`, pushed: sha, task });
-      const files = [...differ.pushed, ...differ.local];
+      const approved = ([].concat(found.tasks ?? []).find((t) => t?.id === task.id) ?? task).acceptanceApproved;
+      const differ = gone ? { pushed: [], local: [] } : changedCriteria(this.root, { main, branch: `refs/heads/${branch}`, pushed: sha, task: { ...task, acceptanceApproved: approved } });
+      const kept = gone ? [] : Object.entries(task.acceptanceApproved ?? {}).filter(([f, v]) => !same(v, approved?.[f])).map(([f]) => f);
+      const files = [...new Set([...differ.pushed, ...differ.local, ...kept])];
       this.log({ task: task.id, event: "criteria-record", main, pushed: sha, files });
       if (!gone && !files.length) continue;
       if (git(this.root, "rev-parse", "-q", "--verify", `refs/heads/${branch}`).ok) task.localBranch = branch;
@@ -734,7 +820,8 @@ class Runner {
   // recent runs of a repository are kept (user decision 2026-12-14). Stopped or failed runs stay until the next start.
   cleanup() {
     const step = (fn) => { try { fn(); } catch (e) { this.log({ event: "cleanup-problem", problem: e.message }); } };
-    for (const dir of [this.workDir(), this.run.frozenDir]) {
+    if (!this.unread) step(() => dropRecord(withOrigin(this.root), this.run.id));
+    for (const dir of [this.workDir(), this.run.frozenDir, sealedDir(this.runDir)]) {
       step(() => {
         if (!dir || !existsSync(dir)) return;
         sh("chmod", ["-R", "u+w", dir]);
@@ -790,6 +877,7 @@ class Runner {
     };
     // The guard keeps the leader from changing git config; if it changed anyway, nothing more runs git here.
     r.configChanged = gitConfigPrint(cwd) !== config && changed("git config");
+    this.configChanged ||= r.configChanged; // seal() pushes, and git runs programs that its config names
     r.marksChanged = gitMarks(cwd) !== marks && changed("what git shows for commits (git replace, info/grafts)");
     task.sessionId = r.sessionId ?? task.sessionId;
     task.waitedMs = (task.waitedMs ?? 0) + r.waitedMs;
@@ -941,7 +1029,7 @@ class Runner {
       // Push and open or update the pull request; CI runs on the head.
       task.step = "ci";
       this.log({ task: task.id, event: "step", step: task.step });
-      this.save();
+      if (!this.save()) return this.unsealed(task);
       const push = pushBranch(wt, branch, head);
       if (!push.ok) return this.hold(task, `push failed: ${push.err}`, task.pr);
       const prProblem = this.pullRequest(task, wt, branch);
@@ -964,12 +1052,12 @@ class Runner {
         this.log({ task: task.id, event: "stop", reason: plan.stop });
         return this.save();
       }
-      const prior = storedReviews(this.runDir).filter((x) => task.shas.includes(x.sha));
+      const answers = () => Object.values(this.answers).filter((x) => task.shas.includes(x.sha));
       const decisions = readLines(path.join(this.runDir, "decisions.jsonl")).filter((d) => d.task === task.id);
       const ctx = {
         runDir: this.runDir, runId: run.id, root: this.root, sha: head, round: task.round, settings: path.join(run.frozenDir, "settings.json"),
         words: run.words, acceptance: task.acceptanceApproved ?? acceptanceAt(wt, head), diff: git(wt, "diff", `${main}...${head}`).out.slice(0, 400_000),
-        open: openCriticals(prior, head), decisions: decisions.map((d) => `${d.id}: ${d.verdict} — ${d.reason}`).join("\n"),
+        open: openCriticals(answers(), head), decisions: decisions.map((d) => `${d.id}: ${d.verdict} — ${d.reason}`).join("\n"),
         worktreeAt: (sha, seat) => {
           const d = this.workDir("review", sha.slice(0, 12), seat);
           if (!existsSync(d)) {
@@ -990,6 +1078,8 @@ class Runner {
       const failedSeats = results.filter((x) => !x.ok);
       task.checks = { verify: checks.verify, audit: checks.audit };
       if (failedSeats.length) results = results.concat(await reviewCommit(ctx, failedSeats.map((x, i) => ({ id: `${x.perspective}-retry-${task.round}-${i + 1}`, perspective: x.perspective, perspectives: x.perspectives, persona: x.persona, kind: "claude" }))));
+      for (const x of results) this.answers[reviewFile(x)] = x;
+      this.save();
       for (const x of results) if (x.kind === "claude") git(this.root, "worktree", "remove", "--force", this.workDir("review", head.slice(0, 12), x.reviewer));
       const ciState = await ciEnd;
       if (ciState === "stopped") return this.save();
@@ -1000,9 +1090,9 @@ class Runner {
       const base = git(wt, "merge-base", ORIGIN_MAIN, head).out;
       const criteria = criteriaFacts(wt, base, head, task);
       if (ciState === "success") task.criteriaClosed = true; // a bug split off a CI failure may still bring its criteria
-      // Reviewer counts and closings come from this process's own results; stored files only keep criticals open.
+      // Reviewer counts and closings come from this process's own results; an earlier process's only keep criticals open.
       this.reviews[task.id] = (this.reviews[task.id] ?? []).concat(results);
-      const stored = storedReviews(this.runDir).filter((x) => task.shas.includes(x.sha)).map((x) => ({ ...x, ok: false, resolved: [] }));
+      const stored = answers().map((x) => ({ ...x, ok: false, resolved: [] }));
       const reviews = [...stored, ...this.reviews[task.id]];
       this.readMain();
       const facts = roundFacts({
@@ -1049,7 +1139,7 @@ class Runner {
     task.step = "merge";
       this.log({ task: task.id, event: "step", step: task.step });
     task.mergeStarted = head;
-    this.save();
+    if (!this.save()) return this.unsealed(task);
     gh(this.root, "pr", "ready", String(task.pr)); // a held task's PR was turned into a draft; a retry undoes that
     const m = gh(this.root, "pr", "merge", String(task.pr), "--squash", "--match-head-commit", head);
     let view = {};
@@ -1130,7 +1220,8 @@ export async function decide(root, run, question, { runner = runClaude } = {}) {
   }));
 }
 
-async function main(argv) {
+// checked: this is the frozen copy's runner, and the one in the person's checkout found that copy unchanged.
+async function main(argv, { checked = false } = {}) {
   const [cmd, ...rest] = argv;
   const { values } = parseArgs({ args: rest, allowPositionals: true, options: { root: { type: "string" }, json: { type: "boolean" }, follow: { type: "boolean" }, wait: { type: "boolean" }, tasks: { type: "string" }, id: { type: "string" }, verdict: { type: "string" }, reason: { type: "string" }, title: { type: "string" }, why: { type: "string" }, question: { type: "string" } } });
   const root = path.resolve(values.root ?? process.env.CLAUDE_PROJECT_DIR ?? ".");
@@ -1212,12 +1303,16 @@ async function main(argv) {
   if (cmd === "run" || cmd === "resume") {
     if (!process.env.PMX_AUTO_RUNNER) return console.error("pmx-auto: the runner is started by the /pmx-auto hook after the start answer, or by /pmx-auto resume"), 2;
     const runner = new Runner(root, cmd);
+    let copy = null;
     try {
-      if (cmd === "resume") {
-        const run = readJson(p.run);
-        if (run) writeJson(p.run, reconcile(root, run));
+      // A resumed run goes on with the runner it started with, so a merged pull request that edited the runner or the
+      // gate cannot judge the rest of it. Nothing in the copy runs before it is known to be unchanged.
+      const state = cmd === "resume" && !checked ? resumeState(root, dir) : undefined;
+      if (state && !state.unread) copy = path.join(state.run.frozenDir, "scripts", "lib", "auto", "main.mjs");
+      if (!copy || !existsSync(copy)) {
+        copy = null;
+        await runner.start(state);
       }
-      await runner.start();
     } catch (e) {
       // It never took over run.json, so nothing else would tell the person (watch reads start.json).
       if (!runner.registered) {
@@ -1226,7 +1321,7 @@ async function main(argv) {
       }
       throw e;
     }
-    return 0;
+    return copy ? (await import(pathToFileURL(copy))).main(argv, { checked: true }) : 0;
   }
   console.error("usage: scripts/pmx-auto check [--json] | prepare --tasks <file> | status | watch [--follow | --wait] | stop | decision --id <id> --verdict reject --reason <text> | decide --question <file> | add-task --title <t> --why <w>");
   return 2;

@@ -19,7 +19,6 @@ export function frozenSettings(settingsText, frozenDir) {
 function files(dir, rel = "") {
   const out = [];
   for (const name of readdirSync(path.join(dir, rel)).sort()) {
-    if (name === "node_modules") continue;
     const r = rel ? `${rel}/${name}` : name;
     if (statSync(path.join(dir, r)).isDirectory()) out.push(...files(dir, r));
     else out.push(r);

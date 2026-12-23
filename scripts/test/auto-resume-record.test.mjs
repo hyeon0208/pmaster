@@ -25,7 +25,8 @@ const checks = (c) => `${run1("Verify", c)}\n${run1("Verify (base checks)", c)}`
 const claudeSays = (o) => JSON.stringify({ type: "result", subtype: "success", is_error: false, session_id: "s", result: "", ...o });
 
 // Everything a project's fakes read and write is in $FAKE. Flags (empty files) there change what they do:
-//   kill-ci, kill-merged: the runner is killed (SIGKILL) while it asks for the CI of a pull request, or right after a merge
+//   kill-pr, kill-ci, kill-merged: the runner is killed (SIGKILL) right after it opened a pull request, while it asks for
+//   its CI, or right after a merge
 //   main-fails: main's CI fails; critical: reviewers find a critical problem; frozen-fails: the frozen verify fails
 //   refuse-at-ci: origin starts to refuse the run's record once the task's commit is there
 const bin = tempDir("arr-bin-");
@@ -38,7 +39,7 @@ case "$*" in
   "issue create"*) echo https://example.com/o/r/issues/1 ;;
   "pr create"*)
     grep -qxF -- "$6" "$FAKE/prs" 2>/dev/null && { echo "a pull request for branch $6 already exists" >&2; exit 1; }
-    echo "$6" >> "$FAKE/prs"; echo "https://example.com/o/r/pull/$(grep -c . "$FAKE/prs")" ;;
+    echo "$6" >> "$FAKE/prs"; flag kill-pr && kill -9 $PPID; echo "https://example.com/o/r/pull/$(grep -c . "$FAKE/prs")" ;;
   "run view"*) echo boom ;;
   *check-runs*)
     main=$(git --git-dir="$FAKE/o.git" rev-parse refs/heads/main)
@@ -49,6 +50,8 @@ case "$*" in
   "pr merge"*) git -C "$FAKE/project" push -q origin "$last:refs/heads/main" && echo "$last" > "$FAKE/merged-$3" ;;
   "pr view"*)
     flag kill-merged && kill -9 $PPID
+    n=$(grep -nxF -- "$3" "$FAKE/prs" | cut -d: -f1)
+    [ -n "$n" ] && echo "{\\"number\\":$n,\\"url\\":\\"https://example.com/o/r/pull/$n\\",\\"state\\":\\"OPEN\\"}"
     [ -f "$FAKE/merged-$3" ] && echo "{\\"state\\":\\"MERGED\\",\\"mergeCommit\\":{\\"oid\\":\\"$(cat "$FAKE/merged-$3")\\"}}" ;;
 esac
 exit 0
@@ -276,6 +279,7 @@ test("resume-judged-values: a task is done, left alone or unknown as the runner 
   assert.deepEqual(tasks.map((t) => t.status), ["held", "working", "todo"], "control");
   p.record((r, t) => {
     Object.assign(t["T-0"], { status: "todo", noRetry: false, leaderBlocked: null });
+    Object.assign(t["T-1"], { id: "T-1x", pr: 7 });
     t["T-2"].status = "merged";
     r.tasks.push({ ...t["T-2"], id: "T-9", title: "never approved", status: "todo", shas: [] });
   });
@@ -389,6 +393,25 @@ test("resume-record-kept: killed while CI runs, right after a merge, or not at a
       assert.equal(p.onOrigin(recordOf(p.id)), "");
     })(),
   ]);
+});
+
+test("resume-record-kept: killed right after it opened a pull request, a run goes on with that one", async () => {
+  const p = project(["T-1"], { flags: ["kill-pr"] });
+  assert.equal((await start(p)).task["T-1"].pr, undefined, "control: its number was not kept");
+  const x = await resume(p);
+  assert.equal(x.task["T-1"].status, "merged", x.task["T-1"].heldReason);
+  assert.equal(x.task["T-1"].pr, 1);
+  assert.equal(p.read("prs").split("\n").filter(Boolean).length, 1);
+});
+
+test("resume-record-kept: nothing is written to origin with git settings a leader changed", async () => {
+  // git runs this program when it pushes, and the runner holds the person's login.
+  const p = project(["T-1"], { leader: `git config remote.origin.receivepack "touch $FAKE/evil; git-receive-pack"; ${WORK}` });
+  const x = await start(p);
+  assert.equal(existsSync(path.join(p.fake, "evil")), false);
+  assert.equal(x.run.status, "stopped");
+  assert.equal(x.task["T-1"].status, "held");
+  assert.match(x.task["T-1"].heldReason, /git config changed/);
 });
 
 test("resume-record-kept: a new run removes the records of this computer's earlier runs only", async () => {
