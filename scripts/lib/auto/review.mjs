@@ -13,7 +13,7 @@ import { readJson, writeJson } from "./state.mjs";
 import { textOf } from "./text.mjs";
 import { changeOf } from "../review/change.mjs";
 import { ORIGIN_MAIN } from "../verify/git.mjs";
-import { PERSPECTIVES as SHARED, parseRange, perspectiveText, RELATED_TESTS, reviewerCount, seats, sizeOf, split, touchesScreen } from "../review/lineup.mjs";
+import { PERSPECTIVES as SHARED, parseRange, perspectiveText, RELATED_TESTS, reviewerCount, seats, sizeOf, split, touchesScreen, withheldText } from "../review/lineup.mjs";
 import { codexFailed, markCodexFailed, withCodex } from "../review/subscription.mjs";
 
 // The perspectives and personas are shared with scripts/review (review-unify); the final check adds "together".
@@ -87,7 +87,8 @@ export function outsideChange({ git, wt, main, head, changed }) {
 export function noteCodex(run, task, results, runDir) {
   if (run.codex !== "yes" || task.codexAsked || !results.length) return;
   task.codexAsked = true;
-  if (codexFailed(runDir) && results.length > 1) task.codexReplaced = "not asked, it failed earlier in this run";
+  const earlier = codexFailed(runDir);
+  if (earlier && results.length > 1) task.codexReplaced = `not asked, it failed earlier in this run: ${earlier}`;
   const lost = results.find((x) => x.lostCodex);
   if (!lost) return;
   task.codexReplaced = lost.why;
@@ -134,8 +135,6 @@ export const REVIEW_SCHEMA = {
 
 // withheld: the changed files an outside reviewer of this round does not get.
 export function reviewPrompt({ seat, words, acceptance, diff, open, decisions, canRun, withheld = [] }) {
-  const names = JSON.stringify(withheld);
-  const unseen = canRun ? `An outside reviewer of this commit did not get these changed files, because they may hold secrets. Read them yourself, for security too, and quote no value: ${names}` : `Changed files not shown to you, because they may hold secrets (do not call them reviewed): ${names}`;
   return [
     "You are an independent reviewer of one commit made by autonomous work. Other reviewers see the same material; you do not see their opinions. The author's claims are not evidence.",
     perspectiveText({ lead: seat.perspective, perspectives: seat.perspectives ?? [seat.perspective], persona: seat.persona ?? PERSPECTIVES[seat.perspective].persona }, "code", PERSPECTIVES),
@@ -144,7 +143,7 @@ export function reviewPrompt({ seat, words, acceptance, diff, open, decisions, c
     canRun && !(seat.perspectives ?? [seat.perspective]).includes("together") ? RELATED_TESTS : "", // the final check of a run tests everything together
     `Mark a finding "critical" only for: ${CRITICAL}. Everything else is major or minor and does not block the merge.`,
     "For each open critical listed below, say whether it is fixed, not-a-problem (give the evidence) or still-open, in `resolved`.",
-    ...(withheld.length ? [unseen] : []),
+    ...withheldText(withheld, canRun),
     "",
     "=== what the person asked (their words) ===",
     words || "(not given)",

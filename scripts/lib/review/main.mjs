@@ -23,7 +23,7 @@ import { featureState } from "../task-state.mjs";
 import { REAL_COMMITS, resolveBase } from "../verify/git.mjs";
 import { inProgress, readTasks } from "../verify/tasks.mjs";
 import { changeOf } from "./change.mjs";
-import { configRange, parseRange, perspectiveText, rangeText, RELATED_TESTS, reviewerCount, seats, sizeOf, touchesScreen } from "./lineup.mjs";
+import { configRange, parseRange, perspectiveText, rangeText, RELATED_TESTS, reviewerCount, seats, sizeOf, touchesScreen, withheldText } from "./lineup.mjs";
 import { autoRun, codexAnswer, loginProblem, markCodexFailed, questionOf, savedAnswer, withCodex } from "./subscription.mjs";
 
 const TIMEOUT_MS = 120_000;
@@ -102,7 +102,7 @@ function stageAsk(stage) {
 
 const what = (stage) => (stage === "plan" ? "a feature plan (intent and acceptance criteria) before it is approved" : "a code change after its checks passed");
 
-function outsidePrompt(seat, stage, material, config) {
+function outsidePrompt(seat, stage, { material, held }, config) {
   return [
     `You are an independent reviewer of ${what(stage)}. Other reviewers see the same material; you do not see their opinions.`,
     `Lead perspective: ${seat.lead}`,
@@ -110,6 +110,7 @@ function outsidePrompt(seat, stage, material, config) {
     stageAsk(stage),
     "Say plainly when you find nothing important.",
     `Answer in ${LANG[config.docsLanguage] ?? "English"}. Under 400 words.`,
+    ...withheldText(held, false),
     "",
     "=== material ===",
     material,
@@ -120,7 +121,8 @@ function outsidePrompt(seat, stage, material, config) {
 const SETUP = `export ${Object.entries(REAL_COMMITS).map(([k, v]) => `${k}=${v}`).join(" ")}`;
 
 // The brief names files and commands, never the material itself (the record is committed; see progress.md).
-function claudeBrief(seat, stage, slug, { base, mergeBase }, config) {
+// held: the changed files an outside reviewer of this review did not get.
+function claudeBrief(seat, stage, slug, { base, mergeBase }, config, held) {
   const spec = slug ? `product/features/${slug}/intent.md and acceptance.json (and implementation.md if there is one)` : "(no feature: review the change on its own)";
   const material = stage === "plan"
     ? [`Read ${spec}, and product/PRODUCT.md for policy. Do not read product/features/${slug}/cross-review.md (other opinions).`]
@@ -137,6 +139,7 @@ function claudeBrief(seat, stage, slug, { base, mergeBase }, config) {
     `You are an independent reviewer of ${what(stage)}. You do not see the other reviewers' opinions; the author's claims are not evidence.`,
     perspectiveText(seat, stage),
     ...material,
+    ...withheldText(held, true),
     stageAsk(stage),
     `Answer in ${LANG[config.docsLanguage] ?? "English"}. Under 400 words.`,
     "",
@@ -249,13 +252,18 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
         const r = s.reviewer;
         const name = r.name ?? r.provider;
         try {
-          const text = await callReviewer(r, outsidePrompt(s, stage, m.material, config), keys, timeoutMs);
+          const text = await callReviewer(r, outsidePrompt(s, stage, m, config), keys, timeoutMs);
           opinions.push({ seat: s.id, name: `${name} (${r.model ?? r.provider})`, text: redact(text) });
         } catch (e) {
           const why = e?.name === "TimeoutError" ? `timed out after ${timeoutMs} ms` : e?.message ?? String(e);
           const auto = r.subscription && autoRun(root, env);
-          if (auto) markCodexFailed(paths(stateDir(root, env)).runDir(auto.id), redact(why));
-          toClaude(s,`replaced ${name}: ${redact(why).replace(/\s*\n\s*/g, " ").replace(/\|/g, "/").slice(0, 200)}`);
+          let unkept = "";
+          try {
+            if (auto) markCodexFailed(paths(stateDir(root, env)).runDir(auto.id), redact(why));
+          } catch (err) {
+            unkept = ` (not kept for the run: ${err.code ?? err.message})`; // Claude takes the seat all the same
+          }
+          toClaude(s, `replaced ${name}: ${redact(why).replace(/\s*\n\s*/g, " ").replace(/\|/g, "/").slice(0, 200)}${unkept}`);
         }
       }));
       opinions.sort((a, b) => lineup.findIndex((s) => s.id === a.seat) - lineup.findIndex((s) => s.id === b.seat));
@@ -263,7 +271,7 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
   }
   const text = record({ stage, slug, count, size, range, from, lineup, unused, broken, opinions });
   const claude = lineup.filter((s) => s.kind === "claude");
-  const briefs = claude.length ? ["### Claude sub-agent briefs", "", `Start each as its own sub-agent (Agent tool) at the same time, with a fresh context:`, "", ...claude.map((s) => claudeBrief(s, stage, slug, base, config))].join("\n") : "";
+  const briefs = claude.length ? ["### Claude sub-agent briefs", "", `Start each as its own sub-agent (Agent tool) at the same time, with a fresh context:`, "", ...claude.map((s) => claudeBrief(s, stage, slug, base, config, used ? m.held : []))].join("\n") : "";
   let saved = "";
   if (slug && existsSync(featureDir(root, slug))) {
     appendFileSync(path.join(featureDir(root, slug), "cross-review.md"), `${text}\n`);

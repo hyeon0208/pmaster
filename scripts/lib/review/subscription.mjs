@@ -1,8 +1,8 @@
-// The Codex a person already pays for as one reviewer (subscription-reviewers, docs/adr/0020). Their answer is kept per
+// The Codex a person already pays for as one reviewer (subscription-reviewers, docs/adr/0021). Their answer is kept per
 // project in their own config file. Only the AskUserQuestion hook writes it (auto/hook.mjs), and only for the exact
 // question below, answered by a person in the window. scripts/review, the autonomous runner and the guard read from here.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { paths, readJson, repoKey, stateDir } from "../auto/state.mjs";
@@ -104,9 +104,15 @@ export function autoRun(root, env = process.env) {
 }
 
 // One failed call ends the subscribed Codex for the whole run. The runner's rounds and the leader's reviews are different
-// processes, so the mark is a file in the run's folder.
+// processes, so the mark is a file in the run's folder. codexFailed: why it failed, or null.
 const failedFile = (runDir) => path.join(runDir, "codex-failed");
-export const codexFailed = (runDir) => existsSync(failedFile(runDir));
+export function codexFailed(runDir) {
+  try {
+    return readFileSync(failedFile(runDir), "utf8").replace(/\s+/g, " ").trim().slice(0, 200) || "no reason kept";
+  } catch (e) {
+    return e.code === "ENOENT" ? null : "its reason could not be read";
+  }
+}
 export function markCodexFailed(runDir, why) {
   mkdirSync(runDir, { recursive: true });
   writeFileSync(failedFile(runDir), `${why}\n`);

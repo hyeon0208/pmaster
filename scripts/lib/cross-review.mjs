@@ -218,7 +218,7 @@ async function callHttp(r, prompt, keys, timeoutMs) {
 // material that steers it cannot make it copy the person's files into the review. `-s read-only` limits writing only;
 // the whole home folder stays readable, and it cannot be used together with these settings. ":minimal" leaves the shared
 // temp folders open, so those are closed by name, and the login folder too. Checked with `codex sandbox` 0.163.0 on
-// macOS (docs/adr/0020). A codex that does not know a setting fails (--strict-config) and is not called without it.
+// macOS (docs/adr/0021). A codex that does not know a setting fails (--strict-config) and is not called without it.
 function codexLimits(dir) {
   const home = path.resolve(process.env.CODEX_HOME || path.join(process.env.HOME || os.homedir(), ".codex"));
   const closed = [home, existsSync(home) ? realpathSync(home) : home, "/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"];

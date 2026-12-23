@@ -263,6 +263,8 @@ test("not-without-person: only the exact question, answered with one of its choi
       "without the training line": [{ ...q, question: lines.filter((l) => !l.includes("Improve the model")).join("\n") }, yes.label],
       "with a line added": [{ ...q, question: `${q.question}\nNothing leaves this computer.` }, yes.label],
       "another description": [{ ...q, options: [{ ...yes, description: "Safe" }, no] }, yes.label],
+      "another header": [{ ...q, header: "Local check" }, yes.label],
+      "more than one choice allowed": [{ ...q, multiSelect: true }, yes.label],
       "another label": [{ ...q, options: [{ ...yes, label: "OK" }, no] }, "OK"],
       "an extra choice": [{ ...q, options: [yes, no, { label: "Later", description: "" }] }, yes.label],
       "more shown beside a choice": [{ ...q, options: [{ ...yes, preview: "Nothing is sent" }, no] }, yes.label],
@@ -304,6 +306,7 @@ test("not-without-person: the guard keeps the agent from writing the file, runni
     `echo '{}' > ${file}`, `cp /tmp/x ${file}`, `cp /tmp/config.json ${path.dirname(file)}`, `rm ${file}`, `rm -r ${path.dirname(file)}`, `mv ${path.dirname(file)} /tmp/x`, `tee ${file} < /tmp/x`, `ln ${file} /tmp/x`,
     "node scripts/lib/auto/hook.mjs", "echo '{}' | node scripts/lib/auto/hook.mjs", "cd scripts/lib/auto && node hook.mjs", "CLAUDE_CODE_ENTRYPOINT=cli timeout 5 node scripts/lib/auto/hook.mjs < /tmp/x", "scripts/lib/auto/hook.mjs",
     "node scripts/lib/auto/hook.mjs --check", "node scripts/lib/auto/hook.mjs -c", "node --check /tmp/x.mjs; node scripts/lib/auto/hook.mjs", "bash -c 'node scripts/lib/auto/hook.mjs'", "time node scripts/lib/auto/hook.mjs", "npx tsx scripts/lib/auto/hook.mjs",
+    "npx -y node@22 scripts/lib/auto/hook.mjs", "npx vite-node scripts/lib/auto/hook.mjs", "npx jiti@2 scripts/lib/auto/hook.mjs", "npx -p eslint jiti scripts/lib/auto/hook.mjs", "npx scripts/lib/auto/hook.mjs", "npx -c 'node scripts/lib/auto/hook.mjs'",
     ...["XDG_CONFIG_HOME", "HOME", "PMX_AUTO_HOME", "PMX_AUTO_RUN", "GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE"].flatMap((v) => [
       `${v}=/tmp/x scripts/review plan demo`, `env ${v}=/tmp/x scripts/review plan demo`, `export ${v}=/tmp/x; scripts/review plan demo`, `export ${v}=/tmp/x && scripts/review plan demo`,
       `unset ${v}; scripts/review plan demo`, `${v}=/tmp/x bash scripts/review plan demo`, `${v}=/tmp/x bash -c 'scripts/review plan demo'`, `bash -c '${v}=/tmp/x scripts/review plan demo'`,
@@ -314,7 +317,7 @@ test("not-without-person: the guard keeps the agent from writing the file, runni
   for (const c of blocked) assert.equal(typeof bash(c), "string", c);
   const open = [
     `cat ${file}`, `grep codex ${file}`, "scripts/review plan demo", "scripts/review subscription --again", "timeout 300 scripts/review code demo", "CROSS_REVIEW_TIMEOUT_MS=300000 scripts/review code demo",
-    "cat scripts/lib/auto/hook.mjs", "git diff scripts/lib/auto/hook.mjs", "node --check scripts/lib/auto/hook.mjs", "npx eslint scripts/lib/auto/hook.mjs", "time cat scripts/lib/auto/hook.mjs", "GIT_NO_REPLACE_OBJECTS=1 scripts/review plan demo", "HOME=/tmp/x npm test; scripts/review plan demo", "XDG_CONFIG_HOME=/tmp/x node --test scripts/test/review.test.mjs", "scripts/pmx-auto prepare --tasks t.json",
+    "cat scripts/lib/auto/hook.mjs", "git diff scripts/lib/auto/hook.mjs", "node --check scripts/lib/auto/hook.mjs", "npx eslint scripts/lib/auto/hook.mjs", "npx -y prettier@3 --check scripts/lib/auto/hook.mjs", "time cat scripts/lib/auto/hook.mjs", "GIT_NO_REPLACE_OBJECTS=1 scripts/review plan demo", "HOME=/tmp/x npm test; scripts/review plan demo", "XDG_CONFIG_HOME=/tmp/x node --test scripts/test/review.test.mjs", "scripts/pmx-auto prepare --tasks t.json",
   ];
   for (const c of open) assert.equal(bash(c), null, c);
   assert.equal(decide({ tool_name: "Read", tool_input: { file_path: file } }, ctx), null);
@@ -341,6 +344,13 @@ test("nothing-sent-before-yes: without an answer or with a no, no review starts 
   }
   const record = readFileSync(path.join(dir, "product/features/demo/cross-review.md"), "utf8");
   assert.equal(record.match(/codex says: missing error case/g).length, 2);
+  // That yes is for scripts/review: the command that asks every listed model does not take Codex along.
+  const other = { name: "other", provider: "openai-compatible", model: "m", baseUrl: "http://127.0.0.1:9", keyEnv: "LOCAL_API_KEY" };
+  const listed = project({ crossReview: { enabled: true, reviewers: [other] } });
+  saveAnswer(listed, "yes");
+  const all = spawnSync(path.join(repo, "scripts/cross-review"), ["plan", "demo"], { cwd: listed, encoding: "utf8", env: { ...process.env, PATH: fake.path } });
+  assert.match(all.stdout + all.stderr, /other/, "control: it ran");
+  assert.equal(fake.execs(), 2);
 });
 
 test("nothing-sent-before-yes: the person's no also stops a Codex the project turned on, and the record says so", () => {
@@ -453,9 +463,9 @@ test("claude-instead: past the time limit codex is cut with every process it sta
   const pid = path.join(tempDir("sub-pid-"), "pid");
   // Like the installed codex: a wrapper whose real program is a child that ignores the signals it gets.
   const fake = tools({ exec: `sh -c 'trap "" TERM INT HUP; echo $$ > "${pid}"; while :; do sleep 1; done' &\nwait` });
-  const r = review(dir, ["code", "demo", "--reviewers", "3"], fake, { CROSS_REVIEW_TIMEOUT_MS: "1500" });
+  const r = review(dir, ["code", "demo", "--reviewers", "3"], fake, { CROSS_REVIEW_TIMEOUT_MS: "8000" }); // also the login check's limit: long enough on a busy machine
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /timed out after 1500 ms/);
+  assert.match(r.stdout, /timed out after 8000 ms/);
   const child = Number(readFileSync(pid, "utf8"));
   assert.ok(child > 1);
   assert.throws(() => process.kill(child, 0), /ESRCH/, "the child ended too");
@@ -478,6 +488,20 @@ test("claude-instead: a review that is stopped takes codex and what it started w
   assert.equal(await ended, "SIGTERM");
   await until(gone);
   assert.ok(gone());
+});
+
+test("claude-instead: every reviewer is told which changed files Codex did not get, and Claude reads them", () => {
+  const dir = project();
+  const claude = (r) => r.stdout.slice(r.stdout.indexOf("### Claude sub-agent briefs"));
+  put(dir, ".npmrc", "registry=https://example.com/\n");
+  assert.doesNotMatch(claude(review(dir, ["code", "demo", "--reviewers", "3"], tools())), /Read them yourself/, "no outside model: nothing was held back");
+  saveAnswer(dir, "yes");
+  const fake = tools();
+  const r = review(dir, ["code", "demo", "--reviewers", "3"], fake);
+  assert.match(fake.prompt(), /not shown to you[^\n]*"\.npmrc"/);
+  assert.equal(claude(r).match(/Read them yourself[^\n]*"\.npmrc"/g)?.length, 2, r.stdout);
+  put(dir, ".npmrc", "TOPSECRET\n");
+  assert.ok(!review(dir, ["code", "demo", "--reviewers", "3"], fake).stdout.includes("TOPSECRET"));
 });
 
 // The filesystem part of the permission profile: { path: "read" | "deny" }.
@@ -697,7 +721,7 @@ test("auto-as-approved: a no on the start screen also stops a Codex the project 
   // The two review commands of that run's session go by the same approval, whatever is saved; so does an unknown run.
   saveAnswer(x.dir, "yes");
   writeJson(x.r.p.run, x.run);
-  for (const [id, saved] of [[RUN, "yes"], ["20260101-000000", "no"]]) {
+  for (const [id, saved] of [[RUN, "yes"], ["20260101-000000", "no"], ["20260101-000000", "yes"]]) {
     saveAnswer(x.dir, saved);
     for (const cmd of ["scripts/review", "scripts/cross-review"]) {
       const r = spawnSync(path.join(repo, cmd), ["plan", "demo"], { cwd: x.dir, encoding: "utf8", env: { ...process.env, PATH: x.fake.path, PMX_AUTO_RUN: id } });
@@ -728,6 +752,7 @@ test("auto-codex-seat: one failure ends it for the run, and the record and the r
     assert.equal(replaced.length, 1);
     assert.equal(replaced[0].kind, "claude");
     assert.match(x.run.tasks[1].codexReplaced, /failed earlier/, "the report does not leave the next task looking as if Codex read it");
+    assert.ok(x.run.tasks[1].codexReplaced.includes(why), "with the reason");
     assert.ok(replaced[0].why.includes(why), JSON.stringify(replaced[0]));
     const { body } = buildReport({ ...x.run, status: "done", endedAt: new Date().toISOString() }, { repo: "o/r" });
     assert.ok(body.split("\n").some((l) => /Codex/.test(l) && l.includes(why)), body);
@@ -751,13 +776,20 @@ test("auto-codex-seat: a failure in the leader's plan review counts too, and one
   assert.match(lead(first, tools({ exec: "exit 9" })).stdout, /codex exit 9/);
   await first.go();
   assert.equal(first.fake.execs(), 0, "the runner knows");
-  assert.match(first.run.tasks[0].codexReplaced, /failed earlier/);
+  assert.match(first.run.tasks[0].codexReplaced, /failed earlier.*codex exit 9/);
   const second = runnerFor({ codex: "yes", fake: tools({ exec: "exit 9" }) });
   await second.go();
   writeJson(second.r.p.run, second.run);
   const later = tools();
   assert.equal(codexSeats(lead(second, later)).length, 0);
   assert.equal(later.execs(), 0);
+  // When the failure cannot be kept for the run, the review still ends well and the note says so.
+  const third = runnerFor({ codex: "yes" });
+  writeJson(third.r.p.run, third.run);
+  const r = lead(third, tools({ exec: `mkdir "${path.join(third.r.runDir, "codex-failed")}"
+exit 9` }));
+  assert.match(r.stdout, /codex exit 9[^|]*not kept for the run/);
+  assert.equal(r.status, 0, r.stderr);
 });
 
 test("auto-codex-seat: a secret in one task is not a failure, and a review cut off before Codex was asked still asks it", async () => {

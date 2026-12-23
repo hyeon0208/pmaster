@@ -27,7 +27,7 @@ import { criteriaReasons, gateReasons, openCriticals, safetyFiles } from "./gate
 import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
 import { notice, notify } from "./notify.mjs";
 import { oneLine, statusText } from "./hook.mjs";
-import { finalSeats, noteCodex, outsideChange, rangeProblem,reviewCommit, roundModels, roundPlan, storedReviews } from "./review.mjs";
+import { finalSeats, noteCodex, outsideChange, rangeProblem, reviewCommit, roundModels, roundPlan, storedReviews } from "./review.mjs";
 import { configRange, parseRange, rangeText } from "../review/lineup.mjs";
 import { savedAnswer, withCodex } from "../review/subscription.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";

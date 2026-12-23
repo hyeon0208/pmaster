@@ -80,7 +80,7 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | Point (seat) | Decision | Reason |
 |---|---|---|
 | 로그아웃이나 API 키 로그인에서는 `--again`이 질문을 내지 않아 끌 수 없음 (goal-3) | accepted | 재현함. 이미 켜져 있으면(저장된 답이나 `crossReview`) 로그인과 상관없이 질문을 냄. 테스트 더함 |
-| 질문 글에 `~/.codex/AGENTS.md`와 스킬 이름도 간다는 말이 없음 (goal-3, bugs-1) | 사람에게 물음 | 맞는 지적. 승인된 글이라 혼자 바꾸지 않음. `docs/configuration.md`, ADR 0020, CHANGELOG에는 적음 |
+| 질문 글에 `~/.codex/AGENTS.md`와 스킬 이름도 간다는 말이 없음 (goal-3, bugs-1) | 사람에게 물음 | 맞는 지적. 승인된 글이라 혼자 바꾸지 않음. `docs/configuration.md`, ADR 0021, CHANGELOG에는 적음 |
 | 실제 `codex exec`가 새 인자로 답하는지 모름 (goal-3, fresh-2) | accepted (글만) | 실제 리뷰는 승인 범위("이 저장소의 변경뿐")를 넘게 되어 돌리지 않음. CHANGELOG에 가짜로만 시험했다고 적고, 돌릴지는 사람에게 물음 |
 | 리더의 기획 리뷰에서 난 실패를 실행기가 모름 (goal-3) | accepted | 승인된 "한 번 실패하면 그 실행에서는 그만"과 어긋남. 표시를 실행 폴더의 파일 `codex-failed`로 바꿔 두 쪽이 함께 봄 |
 | 실패한 뒤의 작업 보고에 Codex가 빠진 이유가 없음 (goal-3) | accepted | 작업마다 "앞서 실패해 부르지 않음"을 적음 |
@@ -101,6 +101,13 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | `npx eslint <hook>`, `time cat <hook>`이 막힘 (bugs-1) | accepted | 읽기만 하는 도구는 지나감 |
 | 안전 동작 7개를 지워도 테스트가 통과함 (fresh-2) | accepted | 테스트를 더하고, 복사본에서 7개와 guard 하나를 망가뜨려 모두 실패하는 것을 봄 |
 | "첫 검토"를 `task.need`로 짐작함 (fresh-2) | accepted | 답을 받은 뒤 적는 `task.codexAsked`로 바꿈 |
+| 다시 보기: `npx -y node@22 <hook>`, `npx vite-node <hook>`이 guard를 지나감. `npx eslint`를 풀어 준 수정이 만든 구멍 (bugs-1) | accepted | 재현함. `npx` 뒤는 막고 `eslint`, `prettier`, `biome`만 지나감 |
+| 다시 보기: 실패 표시를 쓰지 못하면 리뷰가 종료 코드 1로 끝남 (bugs-1) | accepted | 재현함. Claude가 자리를 맡고 이유에 `not kept for the run`이 붙음 |
+| 다시 보기: 뒤 작업의 보고에 실제 이유가 없음 (goal-3, bugs-1) | accepted | `codex-failed`에 적힌 이유를 함께 적음. 리더가 제한 시간을 줄여 실패시켜도 보고서에 보임 |
+| 다시 보기: `scripts/review code`는 뺀 비밀 파일을 검토자에게 알리지 않음 (bugs-1) | accepted | 두 흐름이 같은 함수(`withheldText`)로 알림 |
+| 다시 보기: 제한 시간 테스트가 바쁜 컴퓨터에서 실패함 (bugs-1, fresh-2) | accepted | 1.5초가 로그인 확인에도 걸림. 8초로 늘림 |
+| 다시 보기: 모르는 실행을 "쓰지 않기"로만 시험함, `header`·`multiSelect`와 "쓰기는 `scripts/review`만"에 테스트 없음 (fresh-2) | accepted | 테스트 더함 |
+| 다시 보기: JSON은 맞지만 모양이 틀린 설정 파일은 답 없음으로 봄 (structure-4) | rejected | 손으로 고쳐야 생기고, 구독 중인 Codex는 켜지지 않음 |
 
 ### Fresh start decision
 

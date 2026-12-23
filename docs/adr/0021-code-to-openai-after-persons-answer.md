@@ -1,7 +1,7 @@
 ---
 description: Read when you wonder why reviews ask before they use the person's Codex, why only the hook saves that answer, what Codex may read during a review, or want to add another AI as a reviewer.
 ---
-# 0020 구독 중인 Codex에는 사람이 답한 뒤에만 코드를 보낸다
+# 0021 구독 중인 Codex에는 사람이 답한 뒤에만 코드를 보낸다
 
 - 날짜: 2026-12-23
 - Status: accepted by hyeonjun
@@ -45,6 +45,6 @@ ChatGPT 구독으로 Codex를 쓰는 사람은 API 키 없이 다른 회사 모�
 - API 키로 로그인된 Codex는 쓰지 않는다. 구독이 아니라 쓴 만큼 돈이 나간다.
 - `config.toml`은 읽지 않으므로 거기 정한 모델은 리뷰에 쓰이지 않는다. Codex의 전역 지침(`~/.codex/AGENTS.md`)과 스킬 이름은 Codex가 스스로 붙여 OpenAI로 보낸다. 끄는 설정을 찾지 못했다.
 - 실제 모델을 부르는 리뷰, Linux, 다른 Codex 버전에서는 확인하지 않았다.
-- guard가 읽지 못하는 방법(`node -e`, `{ …; }`·`( … )`·`if`로 묶은 명령, `env -S`)과 AI가 `codex exec`를 직접 치는 것은 막지 못한다. 묶은 명령을 읽지 못하는 것은 guard의 다른 규칙도 같다.
+- guard가 읽지 못하는 방법(`node -e`, `{ …; }`·`( … )`·`if`로 묶은 명령, `env -S`, `pnpm dlx`처럼 `npx`가 아닌 도구 실행기)과 AI가 `codex exec`를 직접 치는 것은 막지 못한다. 묶은 명령을 읽지 못하는 것은 guard의 다른 규칙도 같다.
 - `pmx-init`은 같은 파일이 깨져 있으면 새로 쓰므로, 그때는 저장한 답이 사라진다.
 - 다른 AI를 더할 때도 같은 길을 쓴다: 질문 글, 사람의 답, 읽기 제한 확인.
