@@ -21,7 +21,10 @@ export function copyRepo(repo) {
   const files = spawnSync("git", ["ls-files", "-z", "-co", "--exclude-standard"], { cwd: repo, encoding: "utf8" }).stdout.split("\0");
   const isFile = (f) => lstatSync(path.join(repo, f), { throwIfNoEntry: false })?.isFile(); // git lists a repository inside this one as a folder
   for (const f of files.filter((f) => f && !/^(TASKS\.md$|product\/features\/)/.test(f) && isFile(f))) {
-    cpSync(path.join(repo, f), path.join(dir, f), { recursive: true });
+    const to = path.join(dir, f);
+    cpSync(path.join(repo, f), to, { recursive: true });
+    // cpSync keeps the mode, and in the checkout autonomous work judges workflow.config.json is read-only (T-112).
+    chmodSync(to, (lstatSync(to).mode & 0o777) | 0o200);
   }
   const config = JSON.parse(readFileSync(path.join(dir, "workflow.config.json"), "utf8"));
   write(dir, "workflow.config.json", JSON.stringify({ ...config, git: { mode: "fast", mergeInto: "main", needPR: false, autoCommit: false, autoPush: false } }));
