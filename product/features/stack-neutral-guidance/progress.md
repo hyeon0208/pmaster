@@ -28,3 +28,6 @@
 - 2026-12-23 re-review: CLEAR (content:6ad7d57353ef)
 - 2026-12-23 최신 main(8041fb0, #111 병합)을 GitHub의 update-branch로 한 번 더 받음(717f1c5, 충돌 없음). 두 쪽이 함께 바꾼 파일은 `.claude/skills/pmx-run/SKILL.md`, `CHANGELOG.md`, `TASKS.md`. 관련 테스트 파일 39개, 테스트 545개, `check:docs`, `check:config` 통과. 같은 검토자 3명이 겹친 부분을 다시 읽고 모두 CLEAR
 - 2026-12-23 re-review: CLEAR (content:5fb738529f81)
+- 2026-12-23 최신 main(f60315e, #113 병합)을 GitHub의 update-branch로 받음(2ced395, 충돌 없음). 두 쪽이 함께 바꾼 파일은 `TASKS.md`뿐. 관련 테스트 파일 39개, 테스트 545개, `check:docs`, `check:config` 통과. 같은 검토자 3명이 다시 읽고 모두 CLEAR
+- 2026-12-23 참고(검토자): T-102~T-104가 Spring 참고 문서의 문장을 바꾸면 `rule-map.md`와 `stack-neutral-guidance.test.mjs`의 80줄 제한도 함께 맞춰야 함. 폴더 구조를 고르게 하면 `be-feat`의 "모든 하위 지침 읽기"도 맞춰야 함
+- 2026-12-23 re-review: CLEAR (content:f82885d561b5)
