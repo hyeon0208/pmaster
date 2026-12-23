@@ -23,6 +23,7 @@ export function formatEvent(e, titles = {}, lang = undefined) {
       return line(`${t}: ${words[e.step] ?? (String(e.step).startsWith("review round") ? w.round(e.step.replace("review round ", "")) : e.step)}`);
     }
     case "leader-tool": return line(`${t}: ${e.tool === "Bash" ? w.ran : e.tool === "Edit" || e.tool === "Write" ? w.edited : e.tool} ${e.what}`);
+    case "deps-cut": return line(`${t && `${t}: `}${w.depsCut(e.folders.join(", "))}`);
     case "checks": return line(`${t}: ${w.checksFailed(e.verify, e.audit)}`);
     case "pr": return line(`${t}: PR #${e.pr} ${e.url}`);
     case "ci": return line(`${t}: ${w.ciFailed(e.state)}`);
