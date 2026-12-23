@@ -1,8 +1,6 @@
 # Example Domain Context
 <!-- updated: 2026-12-08 -->
 
-Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
-
 A new domain starts with this structure, one file per role.
 
 ```text

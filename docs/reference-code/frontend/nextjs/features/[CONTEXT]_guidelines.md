@@ -1,8 +1,6 @@
 # Features Context
 <!-- updated: 2026-12-08 -->
 
-Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
-
 A feature lives in `src/features/<name>/` and exports only through `index.ts` (the same rule as react-vite; lint enforces it). A feature holds its API functions (`api.ts`), display components, and an async Server Component that loads the data.
 
 An async Server Component cannot be unit tested with Vitest, so keep it a thin loader that fetches data and passes it to a synchronous display component. Write tests for the display component and the API functions.

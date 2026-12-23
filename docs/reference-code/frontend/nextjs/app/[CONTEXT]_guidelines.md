@@ -1,8 +1,6 @@
 # App Context
 <!-- updated: 2026-12-08 -->
 
-Languages: English | [한국어](%5BCONTEXT%5D_guidelines.ko.md)
-
 `src/app` holds only route files (`layout.tsx`, `page.tsx`, `loading.tsx`, `error.tsx`). Route files assemble features; data fetching and display live in features.
 
 Wrap the parts that need fresh data on each request in `<Suspense>` to separate them from the static shell (with `cacheComponents`). Keep the page itself synchronous so it stays in the static shell.

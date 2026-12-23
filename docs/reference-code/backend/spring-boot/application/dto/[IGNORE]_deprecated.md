@@ -1,8 +1,6 @@
 # DTO Ignore
 <!-- updated: 2026-12-08 -->
 
-Languages: English | [한국어](%5BIGNORE%5D_deprecated.ko.md)
-
 Do not put response conversion methods inside a service or inside an entity or domain object.
 
 ```kotlin

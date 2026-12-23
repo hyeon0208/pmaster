@@ -1,8 +1,6 @@
 # Features Ignore
 <!-- updated: 2026-12-08 -->
 
-Languages: English | [한국어](%5BIGNORE%5D_deprecated.ko.md)
-
 Do not load first-screen data with `useEffect` in a Client Component. Load it in a Server Component.
 
 ```tsx

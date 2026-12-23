@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-22 -->
+<!-- updated: 2026-12-23 -->
 
 一种 AI 编码代理（优先 Claude Code）的工作方式：动手之前先确认 AI 理解了你的意图，用证据而不是 AI 的一句话来判定“完成”，并让代理的上下文里只留少量技能。
 
@@ -164,7 +164,7 @@ hook、规划步骤、技能、文档、Git 模式和 verify 的细节：[docs/h
 | verify 检查的内容 | `scripts/lib/verify/` |
 | 内置技能 | `.claude/skills/<name>/SKILL.md`、`SKILLS.md` 中的那一行、`scripts/check-skills.mjs` 的 `BUILTIN` |
 | 评审代理 | `.claude/agents/judge.md` |
-| 技术栈约定 | `docs/reference-code/<area>/<stack>/`（及其 `.ko.md`） |
+| 技术栈约定 | `docs/reference-code/<area>/<stack>/`（仅英文） |
 | 新项目包含的内容 | `scripts/lib/install/` |
 | README 或 how-it-works | 先改英文文件，再改 `.ko.md` 和 `.zh.md`；`npm run check:docs` |
 
