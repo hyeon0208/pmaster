@@ -70,8 +70,6 @@
 
 ## In Progress
 
-- [ ] T-115 [scripts] T-067의 다시 보기에서 찾음(전부터 있던 문제, main도 같음): 자율 작업의 검토 도중 컴퓨터가 꺼지면 먼저 온 치명적 지적이 사라진 채 병합될 수 있음. `scripts/lib/auto/review.mjs`의 `reviewCommit`이 검토자 모두의 답을 기다린 뒤에야 파일로 씀(첫 답이 온 뒤에도 파일이 없는 것을 가짜 검토자로 확인함). 파일로 쓰기 전에 꺼지면 재개한 실행기는 앞의 답을 모르고 검토를 새로 하므로, 새 검토자가 같은 문제를 찾지 못하면 열린 지적 없이 병합됨. 파일로 쓴 뒤 봉인 전에 꺼진 것은 지금도 `unkeptReviews`가 열린 지적으로 되살림. 답이 올 때마다 파일로 써서, 재개한 뒤에도 그 지적이 닫힐 때까지 열려 있게 함. T-099도 `reviewCommit`을 고침. 답 하나가 온 뒤 꺼지는 테스트를 먼저 씀 -> feature: keep-findings -> files: scripts/lib/auto/review.mjs, scripts/test/auto-resume-record.test.mjs, docs/topics/autonomous-work.md, CHANGELOG.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: a critical finding is kept as soon as its reviewer answers
-
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
 
@@ -79,6 +77,7 @@
 
 ## Completed
 
+- [x] T-115 [scripts] T-067의 다시 보기에서 찾음(전부터 있던 문제, main도 같음): 자율 작업의 검토 도중 컴퓨터가 꺼지면 먼저 온 치명적 지적이 사라진 채 병합될 수 있음. `scripts/lib/auto/review.mjs`의 `reviewCommit`이 검토자 모두의 답을 기다린 뒤에야 파일로 씀(첫 답이 온 뒤에도 파일이 없는 것을 가짜 검토자로 확인함). 파일로 쓰기 전에 꺼지면 재개한 실행기는 앞의 답을 모르고 검토를 새로 하므로, 새 검토자가 같은 문제를 찾지 못하면 열린 지적 없이 병합됨. 파일로 쓴 뒤 봉인 전에 꺼진 것은 지금도 `unkeptReviews`가 열린 지적으로 되살림. 답이 올 때마다 파일로 써서, 재개한 뒤에도 그 지적이 닫힐 때까지 열려 있게 함. T-099도 `reviewCommit`을 고침. 답 하나가 온 뒤 꺼지는 테스트를 먼저 씀 -> feature: keep-findings -> files: scripts/lib/auto/review.mjs, scripts/test/auto-resume-record.test.mjs, docs/topics/autonomous-work.md, CHANGELOG.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: a critical finding is kept as soon as its reviewer answers
 - [x] T-105 [scripts] (사용자 요청 2026-12-23) 큰 작업을 조각으로 나눠 제안하고 PR을 합칠 순서대로 보여 줌: 1단계. 기획: `product/features/split-work/intent.md` -> depends: T-064, T-067 -> feature: split-work -> files: .claude/skills/pmx-plan/, .claude/skills/pmx-run/, scripts/lib/session.mjs, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: propose a split and list its pull requests in order
 - [x] T-114 [scripts] (사용자 결정 2026-12-23) 검토자 기본값을 1명으로, 위험한 작업만 2~3명으로. ① 위험한 작업: 머지를 정하거나 막는 코드(자율 작업 실행기, guard, verify 판정, land, CI 설정)와 로그인·권한·결제·비밀 값·DB를 바꾸는 작업. 보호 파일 목록 전체를 기준으로 쓰지 않음(최근 PR 9개가 모두 걸려 빨라지지 않음) ② 사람이 정한 수(`검토 2-4`, `--reviewers`, `review.reviewers`)가 위험한 작업에서도 늘 우선 ③ 같은 기본값을 `/pmx-auto`와 `pmx-review`가 함께 씀(추정: 지금도 한 설정을 함께 씀) ④ 시작 화면, 설정 설명, 스킬에 적힌 "기본 1-5"를 함께 바꾸고 `docs/adr/0002`를 대신할 결정 기록을 새로 씀. 앞 회차보다 검토자를 줄이지 않는 것과 10줄 이하는 검토 없이 CI만 보는 것은 그대로 -> depends: T-067 -> feature: one-reviewer-default -> files: scripts/lib/review/, scripts/lib/auto/, workflow.schema.json, .claude/skills/, docs/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: one reviewer by default, two or three for risky work
 - [x] T-112 [scripts] 자율 작업 20261223-024125의 최종 점검에서 나온 문제(FINAL-FIX): 고정 검사 폴더에서는 `workflow.config.json`이 읽기 전용이라 `protected-table`의 실행 기록 테스트(closure-by-running)가 복사본을 쓰지 못해(EACCES) 실패함. CI와 보통 checkout에서는 통과함 -> feature: read-only-copy -> files: scripts/test/ -> verify: `node --test scripts/test/protected-table.test.mjs` -> skill: pmx-run -> commit: test: the recorded copy of the repository is always writable

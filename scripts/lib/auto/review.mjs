@@ -6,11 +6,11 @@
 // critical findings still open. Claude reviewers run in a clean detached worktree at the commit and may run code;
 // cross-review models get text only (they cannot run code, so bugs and regressions always go to Claude).
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { enabled, isSecretFile, loadKeys, callReviewer, neverSent, readConfig as readCrossConfig, redactor, secretProblem } from "../cross-review.mjs";
 import { runWithLimits } from "./claude.mjs";
-import { readJson, writeJson } from "./state.mjs";
+import { readJson } from "./state.mjs";
 import { textOf } from "./text.mjs";
 import { changeOf } from "../review/change.mjs";
 import { ORIGIN_MAIN } from "../verify/git.mjs";
@@ -253,8 +253,15 @@ export async function reviewCommit(ctx, seats) {
     const answer = r.structured ?? parseAnswer(r.text);
     return answer && r.ok ? { ...base, ok: true, ...withIds(answer, seat, ctx.round), cost: r.cost } : { ...base, ok: false, error: r.error ?? "no answer" };
   };
-  const results = await Promise.all(seats.map(one));
-  for (const res of results) writeJson(path.join(ctx.runDir, "reviews", reviewFile(res)), res);
-  return results;
+  // Kept at once and down to the disk, not when all have answered (up to an hour later): when the computer goes off in
+  // between, a resume finds a critical finding only in this file (unkeptReviews). Written in place, not renamed from a
+  // temp file: a cut before the rename loses a whole answer, and half a file is no worse than none (reviewFiles skips it).
+  return Promise.all(seats.map(async (seat) => {
+    const res = await one(seat);
+    const file = path.join(ctx.runDir, "reviews", reviewFile(res));
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, `${JSON.stringify(res, null, 2)}\n`, { flush: true });
+    return res;
+  }));
 }
 
