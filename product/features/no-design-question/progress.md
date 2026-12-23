@@ -12,3 +12,7 @@
 - 2026-12-23 self-correct: nothing due
 - 2026-12-23 re-review: CLEAR (content:d995db8039ef)
 - 2026-12-23 위 key는 패치를 적용한 내용의 key임. 적용 뒤 progress.md 말고 다른 파일이 바뀌면(main 합치기 포함) 다시 보기가 필요함. 패치가 T-068을 Completed로 옮기므로 승인 줄을 먼저 더하고 적용할 것
+- 2026-12-23 approved: intent and acceptance (3 items) by hyeonjun (밤 보고의 결정에 "5번 제외하고 추천대로"라고 답함. 보호 파일 패치 .pmaster/corrections/T-068/check.patch도 승인)
+- 2026-12-23 결정 by hyeonjun: 프론트엔드가 없는 프로젝트는 마법사와 `/pmx-start`에서 design을 none으로 함. 답 파일과 --adopt는 그대로(없으면 ai). 이에 필요한 `scripts/lib/install/{answers,wizard}.mjs`와 `.claude/skills/pmx-start/SKILL.md` 수정도 승인. 완료 기준의 단계 4개를 더함(항목과 verify는 그대로)
+- 2026-12-23 최신 main(93109e3) 위로 옮김: 브랜치 feat/T-068-design-question, 자기 커밋 3개를 cherry-pick
+- 2026-12-23 red: 새 단계의 테스트까지 4개 실패 확인
