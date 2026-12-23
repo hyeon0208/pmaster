@@ -88,6 +88,12 @@ main으로 가는 push는 `.githooks/pre-push`와 GitHub 보호 규칙이 따로
 - 두 번 읽는 이유는 구현할 때 `docs/adr/`에 새 기록으로 남긴다. `docs/adr/0021`은 "묶은 명령은 막지 못한다"고 적고 있으므로 새 기록에 그 한계가 바뀐 것을 적는다(승인된 기록은 고치지 않음).
 - 구현할 때 바꾸는 것: 보호 파일 `scripts/lib/guard.mjs`, `scripts/lib/env-files.mjs`. 보호되지 않는 파일 `scripts/test/guard.test.mjs`, `docs/adr/`(새 기록)와 `docs/INDEX.md`, `CHANGELOG.md`, `TASKS.md`(자기 줄, `files`에 `scripts/lib/env-files.mjs`와 `docs/adr/`를 더함).
 
+## 구현에서 달라진 점
+
+- `scripts/lib/env-files.mjs`는 고치지 않았다. guard가 풀어낸 명령마다 그 파일의 `envBashBlock`을 그대로 부르면 되어서다. 바뀐 보호 파일은 `scripts/lib/guard.mjs` 하나다.
+- 푼 방식의 읽기는 묶음 기호가 없어도 늘 한 번 더 한다. `env`, `sudo`, `nice`의 옵션도 이쪽에서만 읽어, 첫째 읽기는 전과 똑같다.
+- 새로 막히는 것이 하나 더 있다: `for k in …; do unset $k; done`. 그냥 쓴 `unset $k`를 막는 지금 규칙과 같다(변수에 CLAUDECODE가 들 수 있음). 기획 뒤에 쌓인 실제 명령에 11번 있었다.
+
 ## 사람이 정한 것
 
 추천안대로 정함(2026-12-23).

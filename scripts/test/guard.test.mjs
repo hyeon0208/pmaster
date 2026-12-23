@@ -737,8 +737,8 @@ test("guard-wrapper-options: the command behind the options of env, sudo and nic
     (c) => `{ env -S "${c}"; }`,
   ];
   for (const wrap of wrapped) {
-    for (const c of [PUSH, NO_VERIFY, "tee workflow.config.json", "env -u CLAUDECODE git commit -m x"]) if (!/backend.*tee/.test(wrap(c))) assert.ok(blocked(wrap(c)), wrap(c));
-    for (const c of ["npm test", "git push origin feat/x", "ls"]) assert.equal(blocked(wrap(c)), null, wrap(c));
+    for (const c of [PUSH, NO_VERIFY, "tee workflow.config.json", "env -u CLAUDECODE git commit -m x"]) assert.ok(blocked(wrap(c)), wrap(c));
+    for (const c of ["npm test", "npm run build > out.log", "ls"]) assert.equal(blocked(wrap(c)), null, wrap(c));
   }
   for (const c of [
     'env -S "git commit" --no-verify -m x',
@@ -751,5 +751,5 @@ test("guard-wrapper-options: the command behind the options of env, sudo and nic
     "env -C scripts/lib -S 'tee guard.mjs'",
   ]) assert.ok(blocked(c), c);
   assert.ok(blocked("env --chdir=/tmp tee scripts/lib/guard.mjs"), "blocked before the folder was read, so it stays blocked");
-  for (const c of ["env -u FOO npm test", "env -C backend ./gradlew test", "env -S 'node --test' a.test.mjs", "nice -n 5 npm test", `env -S 'git commit' -m "docs: (${PUSH}) is blocked"`]) assert.equal(blocked(c), null, c);
+  for (const c of ["env -u FOO npm test", "env -C backend ./gradlew test", "env -S 'node --test' a.test.mjs", "nice -n 5 npm test", "env -S 'git push origin feat/x'", "sudo -u me git push origin feat/x", `env -S 'git commit' -m "docs: (${PUSH}) is blocked"`]) assert.equal(blocked(c), null, c);
 });

@@ -245,7 +245,12 @@ const NO_COMMENTS = /\$\{|\[\[|\(\(|\$\[|\$'|>&|\\\n|histchars|interactive_?comm
 // with none of NO_COMMENTS, and only when everything before the # (skipped comments aside) is PLAIN: a quote, $, (,
 // `, <, [ or \ there may mean the parser miscounted, so the # stays an ordinary word (can only block more, never less).
 const PLAIN = /^[\w \t\n./:,@%+=|&;>-]*$/;
-export function parse(cmd, { comments = false } = {}) {
+// groups: also end a command at ( ) { } and drop the shell's own words before one (if, then, do, …), so each command
+// written in a group is a segment of its own. A segment with a scope marks where a ( … ) opens and closes.
+const LEADING = new Set(["if", "then", "elif", "else", "while", "until", "do", "!", "coproc", "nocorrect"]);
+export function parse(cmd, { comments = false, groups = false } = {}) {
+  let quoted = false; // part of the current word is quoted: then { } and if are text
+  let open = 0; // how many ( are open
   const skipComments = comments && !NO_COMMENTS.test(cmd);
   let seen = ""; // the command up to the last skipped comment, without comments
   let from = 0; // where the text after the last skipped comment starts
@@ -276,8 +281,26 @@ export function parse(cmd, { comments = false } = {}) {
     return k + 1;
   };
   const isSub = (at) => cmd[at] === "`" || (cmd[at] === "$" && cmd[at + 1] === "(");
+  // For groups: ends the command at a { or } word and drops a leading word. True when nothing is left of the word.
+  const openGroup = () => {
+    const text = quoted;
+    quoted = false;
+    if (text) return false;
+    const first = mode === null && words.every((w) => w === "time");
+    if (first && /^\{[^{},]+$/.test(cur)) cur = cur.slice(1); // zsh runs {git push} as a group too
+    if (first && LEADING.has(cur)) {
+      cur = null;
+      return true;
+    }
+    if (!/^(\{|[^{}]*\})$/.test(cur)) return false; // not {a,b}, HEAD@{1} or -I{}
+    cur = cur.slice(0, -1) || null;
+    quoted = cur !== null; // the rest of the word is read as it is
+    endSeg();
+    return true;
+  };
   const pushWord = () => {
     if (cur === null) return;
+    if (groups && openGroup()) return;
     if (mode === "redir") redirs.push(cur);
     else if (mode === "heredoc") heredocs.push(cur);
     else if (mode === "input") inputs.push(cur);
@@ -299,10 +322,12 @@ export function parse(cmd, { comments = false } = {}) {
       const j = cmd.indexOf("'", i + 1);
       const e = j < 0 ? cmd.length : j;
       cur = (cur ?? "") + cmd.slice(i + 1, e);
+      quoted = true;
       i = e + 1;
       continue;
     }
     if (c === '"') {
+      quoted = true;
       let j = i + 1;
       let s = "";
       while (j < cmd.length && cmd[j] !== '"') {
@@ -320,7 +345,10 @@ export function parse(cmd, { comments = false } = {}) {
       continue;
     }
     if (c === "\\" && i + 1 < cmd.length) {
-      if (cmd[i + 1] !== "\n") cur = (cur ?? "") + cmd[i + 1];
+      if (cmd[i + 1] !== "\n") {
+        cur = (cur ?? "") + cmd[i + 1];
+        quoted = true;
+      }
       i += 2;
       continue;
     }
@@ -358,6 +386,23 @@ export function parse(cmd, { comments = false } = {}) {
       i += (c === "&" || c === "|") && cmd[i + 1] === c ? 2 : 1;
       continue;
     }
+    // <( … ) and >( … ) run too; the words after them still belong to the command.
+    if (isSub(i) || (groups && (c === "<" || c === ">") && cmd[i + 1] === "(")) {
+      const e = capture(i);
+      cur = (cur ?? "") + cmd.slice(i, e);
+      i = e;
+      continue;
+    }
+    if (groups && (c === "(" || c === ")")) {
+      pushWord();
+      if (c === ")" && !open && words.length === 1 && !redirs.length) words = []; // a pattern of case, not a command
+      open = Math.max(0, open + (c === "(" ? 1 : -1));
+      endSeg();
+      mode = null;
+      segs.push({ words: [], redirs: [], inputs: [], scope: c });
+      i++;
+      continue;
+    }
     if (c === ">" || (c === "&" && cmd[i + 1] === ">")) {
       if (cur !== null && /^\d+$/.test(cur)) cur = null;
       else pushWord();
@@ -386,23 +431,23 @@ export function parse(cmd, { comments = false } = {}) {
       } else mode = "input";
       continue;
     }
-    if (isSub(i)) {
-      const e = capture(i);
-      cur = (cur ?? "") + cmd.slice(i, e);
-      i = e;
-      continue;
-    }
     cur = (cur ?? "") + c;
     i++;
   }
   endSeg();
   // Quotes left open inside skipped comments can pair up and hide a command: then read it again with no comments.
-  if (comments !== "all" && from && !PLAIN.test(seen + cmd.slice(from))) return parse(cmd);
+  if (comments !== "all" && from && !PLAIN.test(seen + cmd.slice(from))) return parse(cmd, { groups });
   segs.subs = subs;
   return segs;
 }
 
 const WRAPPERS = new Set(["env", "command", "exec", "nohup", "time", "sudo", "nice", "npx", "builtin"]);
+// Their options that take the next word as a value.
+const VALUED = {
+  env: /^(-[iv0]*[uCP]|--unset|--chdir)$/,
+  nice: /^(-n|--adjustment)$/,
+  sudo: /^(-[ABbEHiKklNnPSs]*[CDghpRrTtUu]|--(user|group|host|prompt|chdir|chroot|role|type|other-user|close-from|command-timeout))$/,
+};
 const flags = (args) => args.filter((a) => a.startsWith("-"));
 const operands = (args) => args.filter((a) => !a.startsWith("-"));
 const shortLetters = (args) => args.filter((a) => /^-[a-zA-Z]+$/.test(a)).map((a) => a.slice(1)).join("");
@@ -832,12 +877,31 @@ function rmTargets(bin, args) {
   return operands(args);
 }
 
+// The command behind env, sudo, nice and the like, judged as if it stood alone: their options are read, env -C is a cd
+// for it, and env -S makes one command of its text and the words after it.
+function checkWrapped([wrapper, ...rest], ctx, depth) {
+  const tool = path.basename(wrapper);
+  let w = rest;
+  while (w.length && (w[0].startsWith("-") || ASSIGNMENT.test(w[0]))) {
+    const split = tool === "env" && /^(?:-[iv0]*S|--split-string(?:=|$))([\s\S]*)$/.exec(w[0]);
+    if (split) {
+      const [text = "", ...args] = split[1] ? [split[1], ...w.slice(1)] : w.slice(1);
+      return checkBash([text, ...args.map((a) => `'${a.replaceAll("'", "'\\''")}'`)].join(" "), ctx, depth + 1);
+    }
+    const dir = tool === "env" && /^(?:-[iv0]*C|--chdir(?:=|$))([\s\S]*)$/.exec(w[0]);
+    if (dir) ctx = { ...ctx, cwd: absPath(dir[1] || w[1] || ".", ctx) };
+    w = w.slice(VALUED[tool]?.test(w[0]) ? 2 : 1);
+  }
+  return envBashBlock(w.join(" ")) ?? checkSegment(w, ctx, depth);
+}
+
 function checkSegment(words, ctx, depth) {
   let w = words.map((x) => expand(x, ctx));
   const answer = checkAnswer(w, ctx);
   if (answer) return answer;
   if (w.some(setsAnswerVar)) ctx = { ...ctx, answerMoved: true }; // for a shell it starts (HOME=x bash -c '…')
   while (w.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) w = w.slice(1);
+  if (ctx.opened && WRAPPERS.has(path.basename(w[0] ?? ""))) return checkWrapped(w, ctx, depth);
   while (w.length && WRAPPERS.has(path.basename(w[0]))) {
     w = w.slice(1);
     while (w.length && (w[0].startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]))) w = w.slice(1);
@@ -936,14 +1000,24 @@ function checkSegment(words, ctx, depth) {
 }
 
 // Returns a reason string when the command must be blocked, else null.
+// Every command is read twice (docs/adr/0023): plainly, and opened, where groups are opened and the options of env, sudo
+// and nice are read. Either reading blocks, so a mistake in the opened one never lets through what the plain one blocks.
 export function checkBash(command, ctx, depth = 0) {
   if (depth > 4) return "command nesting is too deep to check";
-  const env = envBashBlock(command);
-  if (env) return env;
-  const segs = parse(command, { comments: depth === 0 });
+  // Both readings reach the same inner commands: judged once each, or every level of nesting would double the time.
+  const judged = ctx.judged ?? new Map();
+  const key = JSON.stringify([command, depth, ctx.cwd, Boolean(ctx.answerMoved)]);
+  const read = (opened) => readCommand(command, { ...ctx, judged, opened }, depth);
+  if (!judged.has(key)) judged.set(key, envBashBlock(command) ?? read(false) ?? read(true));
+  return judged.get(key);
+}
+
+function readCommand(command, ctx, depth) {
+  const groups = ctx.opened;
+  const segs = parse(command, { comments: depth === 0, groups });
   // Also check the reading where every word-start # is a comment, so no split of quotes across comments hides a command.
   if (depth === 0 && command.includes("#")) {
-    const all = parse(command, { comments: "all" });
+    const all = parse(command, { comments: "all", groups });
     segs.push(...all);
     segs.subs.push(...all.subs);
   }
@@ -953,7 +1027,10 @@ export function checkBash(command, ctx, depth = 0) {
     if (r) return r;
   }
   let local = { ...ctx };
+  const outer = []; // a cd inside ( … ) ends with it
   for (const seg of segs) {
+    if (seg.scope === "(") outer.push(local);
+    if (seg.scope === ")") local = outer.pop() ?? local;
     for (const target of seg.redirs) {
       if (isProtected(target, local)) return `redirect writes a protected path (${target})`;
     }
@@ -962,7 +1039,7 @@ export function checkBash(command, ctx, depth = 0) {
       local = { ...local, cwd: absPath(second, local) };
       continue;
     }
-    const r = checkSegment(seg.words, { ...local, inputs: seg.inputs }, depth);
+    const r = (groups ? envBashBlock(seg.words.join(" ")) : null) ?? checkSegment(seg.words, { ...local, inputs: seg.inputs }, depth);
     if (r) return r;
   }
   return null;
