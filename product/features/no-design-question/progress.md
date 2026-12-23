@@ -16,3 +16,7 @@
 - 2026-12-23 결정 by hyeonjun: 프론트엔드가 없는 프로젝트는 마법사와 `/pmx-start`에서 design을 none으로 함. 답 파일과 --adopt는 그대로(없으면 ai). 이에 필요한 `scripts/lib/install/{answers,wizard}.mjs`와 `.claude/skills/pmx-start/SKILL.md` 수정도 승인. 완료 기준의 단계 4개를 더함(항목과 verify는 그대로)
 - 2026-12-23 최신 main(93109e3) 위로 옮김: 브랜치 feat/T-068-design-question, 자기 커밋 3개를 cherry-pick
 - 2026-12-23 red: 새 단계의 테스트까지 4개 실패 확인
+- 2026-12-23 승인 줄의 "5번"은 밤 보고의 T-069 시험 여부로, 이 작업과 상관없음
+- 2026-12-23 self-correct: nothing due
+- 2026-12-23 re-review: CLEAR (content:61d909c9cf4a)
+- 2026-12-23 다시 보기의 작은 점 중 고치지 않은 것: 뒤로 갔다 오면 요약에서 design이 frontend보다 먼저 나올 수 있음(값은 같음), `asked: false`와 `unasked`가 겹침, `none` 안내에 켜는 방법이 없음
