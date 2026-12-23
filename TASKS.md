@@ -68,12 +68,12 @@
 - [ ] T-109 [decision] 사람 결정: 풀스택 프로젝트에서 데이터베이스를 다룰 라이브러리. AI가 공식 문서로 후보, 추천, 이유를 내고 사람이 고름. 기획: `product/features/fullstack/intent.md` -> depends: T-065 -> verify: 사람 확인 -> skill: pmx-run -> commit: docs: full stack database library
 - [ ] T-110 [scripts] T-101 기획 검토에서 발견: `/pmx-auto`의 `prepare`가 `[decision]` 작업을 거르지 않아 "모든 작업"으로 시작하면 사람이 정할 것을 리더가 정할 수 있음. `[decision]` 작업과, ⚠ 결정에 "확인: 아직"이 남은 기능의 작업을 거절하고 이유를 보임 -> files: scripts/lib/auto/, .claude/skills/pmx-auto/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: autonomous work leaves decisions to a person
 - [ ] T-113 [scripts] T-112에서 남긴 것(급하지 않음): 자율 작업의 고정 검사(`scripts/lib/auto/main.mjs`의 `frozenChecks`)는 읽기 전용인 고정 `workflow.config.json`을 `cpSync`로 덮어써 검사할 폴더의 설정도 읽기 전용이 됨. 그 파일을 고쳐 쓰거나 복사해 고치는 프로젝트의 테스트는 CI에서 통과하고 고정 검사에서만 실패함. 권한 말고 내용만 쓰게 하고, 고정 검사 폴더의 설정을 쓸 수 있는지 보는 테스트를 둠 -> files: scripts/lib/auto/main.mjs, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: frozen checks leave the judged settings file writable
-- [ ] T-114 [scripts] (사용자 결정 2026-12-23) 검토자 기본값을 1명으로, 위험한 작업만 2~3명으로. ① 위험한 작업: 머지를 정하거나 막는 코드(자율 작업 실행기, guard, verify 판정, land, CI 설정)와 로그인·권한·결제·비밀 값·DB를 바꾸는 작업. 보호 파일 목록 전체를 기준으로 쓰지 않음(최근 PR 9개가 모두 걸려 빨라지지 않음) ② 사람이 정한 수(`검토 2-4`, `--reviewers`, `review.reviewers`)가 위험한 작업에서도 늘 우선 ③ 같은 기본값을 `/pmx-auto`와 `pmx-review`가 함께 씀(추정: 지금도 한 설정을 함께 씀) ④ 시작 화면, 설정 설명, 스킬에 적힌 "기본 1-5"를 함께 바꾸고 `docs/adr/0002`를 대신할 결정 기록을 새로 씀. 앞 회차보다 검토자를 줄이지 않는 것과 10줄 이하는 검토 없이 CI만 보는 것은 그대로 -> depends: T-067 -> files: scripts/lib/review/, scripts/lib/auto/, workflow.schema.json, .claude/skills/, docs/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: one reviewer by default, two or three for risky work
 
 ## In Progress
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-114 [scripts] (사용자 결정 2026-12-23) 검토자 기본값을 1명으로, 위험한 작업만 2~3명으로. ① 위험한 작업: 머지를 정하거나 막는 코드(자율 작업 실행기, guard, verify 판정, land, CI 설정)와 로그인·권한·결제·비밀 값·DB를 바꾸는 작업. 보호 파일 목록 전체를 기준으로 쓰지 않음(최근 PR 9개가 모두 걸려 빨라지지 않음) ② 사람이 정한 수(`검토 2-4`, `--reviewers`, `review.reviewers`)가 위험한 작업에서도 늘 우선 ③ 같은 기본값을 `/pmx-auto`와 `pmx-review`가 함께 씀(추정: 지금도 한 설정을 함께 씀) ④ 시작 화면, 설정 설명, 스킬에 적힌 "기본 1-5"를 함께 바꾸고 `docs/adr/0002`를 대신할 결정 기록을 새로 씀. 앞 회차보다 검토자를 줄이지 않는 것과 10줄 이하는 검토 없이 CI만 보는 것은 그대로 -> depends: T-067 -> feature: one-reviewer-default -> files: scripts/lib/review/, scripts/lib/auto/, workflow.schema.json, .claude/skills/, docs/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: one reviewer by default, two or three for risky work
 
 
 
