@@ -1,0 +1,46 @@
+{
+  "feature": "stack-neutral-guidance",
+  "items": [
+    {
+      "id": "sng-moved",
+      "description": "backend/AGENTS.md의 Kotlin·Spring 규칙이 모두 Spring 참고 문서에 있고, backend/AGENTS.md에는 스택과 상관없는 규칙만 남는다",
+      "steps": [
+        "규칙 대조표(rule-map.md)의 줄마다, 적힌 문장 전체가 적힌 문서에 있고 줄 수가 테스트에 적힌 수와 같음",
+        "대조표에 옛 backend/AGENTS.md의 모든 절과, 두 스킬에서 빠진 명령이 있음",
+        "backend/AGENTS.md에 Kotlin·Spring 도구 이름이 없고 3KB 이하이며, 스택의 참고 문서를 가리킴",
+        "새 Spring 프로젝트에 두 문서가 그대로 들어감(패키지 이름만 바뀜)"
+      ],
+      "verify": "node --test --test-name-pattern '^sng-moved' scripts/test/stack-neutral-guidance.test.mjs"
+    },
+    {
+      "id": "sng-commands",
+      "description": "스택마다 첫 참고 문서에 명령이 있고, 그 명령이 실제로 있는 것이다",
+      "steps": [
+        "spring-boot, react-vite, nextjs의 첫 참고 문서에 전체 검사, 테스트 하나, API 계약(타입) 다시 만들기가 적힌 Commands 절이 있음",
+        "전체 검사 명령이 scripts/verify가 그 폴더에 돌리는 명령과 같음",
+        "npm 명령은 그 스택의 package.json에 있는 이름이고, 백엔드가 있어야 있는 명령은 그렇다고 적혀 있음",
+        "완료 기준의 verify에 쓸 때 어느 폴더에서 돌리는지 적혀 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^sng-commands' scripts/test/stack-neutral-guidance.test.mjs"
+    },
+    {
+      "id": "sng-skills",
+      "description": "be-feat와 fe-feat는 순서만 갖고, 도구와 명령은 스택 문서에서 읽는다",
+      "steps": [
+        "두 스킬에 스택의 도구 이름과 명령이 없고, 도구·이름·명령은 스택 문서에서 온다고 적혀 있음",
+        "검사 명령은 checks 설정, 스택 문서의 Commands, 폴더의 AGENTS.md 순으로 찾고, 없으면 짐작하지 않고 사람에게 묻고 넣을 checks 항목을 줌. scripts/verify가 그 검사를 돌리지 않을 때도 항목을 줌"
+      ],
+      "verify": "node --test --test-name-pattern '^sng-skills' scripts/test/stack-neutral-guidance.test.mjs"
+    },
+    {
+      "id": "sng-conflicts",
+      "description": "스킬끼리 어긋난 3곳이 상위 규칙과 맞는다",
+      "steps": [
+        "리팩터링은 구현 중이 아니라 검사를 통과한 뒤 리뷰 단계에서 한다고 pmx-run, pmx-tdd, pmx-review가 같이 말함",
+        "DEEPENING.md는 낡은 테스트를 바로 지우라고 하지 않고 사람의 승인을 받게 함",
+        "be-feat는 직접 커밋하라고 하지 않고, 커밋은 git.autoCommit을 따른다고 함"
+      ],
+      "verify": "node --test --test-name-pattern '^sng-conflicts' scripts/test/stack-neutral-guidance.test.mjs"
+    }
+  ]
+}

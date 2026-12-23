@@ -33,6 +33,8 @@
 - Faster CI and landing: pmaster's own acceptance items take the result of the tests the suite has just passed, the example and pmx-init checks run in jobs of their own, `scripts/land --ci` names the files that conflict with the latest base before it pushes, and reviewers run only the related tests
 - Documents that only the AI reads are in English with no translation: the 37 `*.ko.md` files of `docs/reference-code/` are gone, new projects no longer get them, and in pmaster `check:docs` fails when one comes back. Translations for people (README, how-it-works, documents) stay.
   - `/pmx-update` does not touch a project's reference code, so an existing project keeps its `*.ko.md` files and `check:docs` still passes while they match the English ones. To drop them, delete the files and the `Languages:` line in each English guide.
+- Backend guidance for any stack: `backend/AGENTS.md` keeps only rules that hold in every stack, and the Kotlin and Spring rules are in `docs/reference-code/backend/spring-boot/`. `be-feat` and `fe-feat` name no tools: they take commands from `checks` in `workflow.config.json`, then the `Commands` section of the stack's first guide, then the folder's `AGENTS.md`, and otherwise ask. Refactoring waits for the review step, tests are removed only with a person's approval, and `be-feat` leaves commits to `git.autoCommit`.
+  - `/pmx-update` changes only the skills in an existing project; its `AGENTS.md` and reference code stay, and the skills keep using the commands written there. To move over by hand, copy the `Commands` section into your stack's first `[CONTEXT]_guidelines.md`; with Spring Boot, also take the new `backend/AGENTS.md` and `docs/reference-code/backend/spring-boot/` together, keeping your own changes.
 
 ## v2.0.0
 

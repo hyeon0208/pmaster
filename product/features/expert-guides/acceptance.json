@@ -37,8 +37,8 @@
       "id": "spring-exception",
       "description": "쓰기 서비스 전체를 트랜잭션으로 묶으라는 Spring 규칙마다 외부 호출이 있는 흐름의 예외가 바로 뒤에 있다",
       "steps": [
-        "backend/AGENTS.md, application 참고 문서의 영어판과 한국어판에서 규칙을 찾음",
-        "세 곳 모두 같은 문단이나 바로 다음 문단(코드 블록 앞)에 예외가 있음",
+        "docs/reference-code/backend/spring-boot의 application 참고 문서에서 규칙을 찾음. backend/AGENTS.md나 다른 Spring 참고 문서에도 규칙이 있으면 함께 찾음",
+        "규칙이 있는 문서마다 같은 문단이나 바로 다음 문단(코드 블록 앞)에 예외가 있음",
         "예외에 트랜잭션 밖 호출, 먼저 잠그기, 뒤에 다시 확인, 어긋나면 취소, 결과를 모를 때가 모두 있음"
       ],
       "verify": "node --test --test-name-pattern '^spring-exception' scripts/test/expert-guides.test.mjs"

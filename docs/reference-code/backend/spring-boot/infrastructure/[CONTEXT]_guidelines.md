@@ -1,7 +1,7 @@
 # Infrastructure Context
-<!-- updated: 2026-12-08 -->
+<!-- updated: 2026-12-23 -->
 
-Spring Data JPA repositories live in infrastructure.
+Spring Data JPA repositories live in `infrastructure`, with no wrapper or adapter around them.
 
 ```kotlin
 interface JpaProfileRepository : JpaRepository<ProfileEntity, Long>
