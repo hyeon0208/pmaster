@@ -205,9 +205,8 @@ const withIds = (answer, seat, round) => ({
   findings: (answer.findings ?? []).map((f, i) => ({ ...f, perspective: findingPerspective(f, seat), id: `${seat.id}-r${round}-${i + 1}` })),
 });
 
-// Runs every seat for one commit and stores the answers. A seat that fails is retried once as a Claude reviewer; why an
-// outside model lost its seat is kept with the answer.
-// ctx: { runDir, sha, round, worktreeAt(sha) -> path, root, settings, words, acceptance, diff, outsideDiff, withheld, open, decisions, model, run }
+// Runs every seat for one commit and stores the answers. A seat that fails is retried once as a Claude reviewer.
+// ctx: { runDir, sha, round, worktreeAt(sha) -> path, root, settings, words, acceptance, diff, open, decisions, model, run }
 export async function reviewCommit(ctx, seats) {
   if (!seats.some((s) => s.kind === "external")) ctx = { ...ctx, withheld: [] };
   const cross = readCrossConfig(ctx.root);
