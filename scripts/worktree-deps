@@ -9,14 +9,20 @@
 # (lib/verify/limited.mjs), its half-made node_modules is removed, or the next run would take it for an installed one, and
 # it and the folders after it are named as cut. The same goes for a stop from outside (SIGHUP, SIGINT, SIGTERM).
 # PMX_DEPS_LIMIT_SEC can only lower the limit. --no-limit is for scripts/prove-check, which cuts this whole script itself.
-# Usage: scripts/worktree-deps [--no-limit] <worktree>
+# --main names the main checkout, for a folder with a .git of its own (the checks and reviewers of autonomous work).
+# Usage: scripts/worktree-deps [--no-limit] [--main <checkout>] <worktree>
 set -u
+usage="usage: scripts/worktree-deps [--no-limit] [--main <checkout>] <worktree>"
 timed=yes
 if [ "${1:-}" = --no-limit ]; then timed=no; shift; fi
-WT="$(cd "${1:?usage: scripts/worktree-deps [--no-limit] <worktree>}" && pwd)"
+MAIN=
+if [ "${1:-}" = --main ]; then MAIN="${2:?$usage}"; shift 2; fi
+WT="$(cd "${1:?$usage}" && pwd)"
 LIMITED="$(cd "$(dirname "$0")" && pwd)/lib/verify/limited.mjs"
-common="$(git -C "$WT" rev-parse --path-format=absolute --git-common-dir)" || exit 2
-MAIN="$(dirname "$common")"
+if [ -z "$MAIN" ]; then
+  common="$(git -C "$WT" rev-parse --path-format=absolute --git-common-dir)" || exit 2
+  MAIN="$(dirname "$common")"
+fi
 limit=1800
 if [[ "${PMX_DEPS_LIMIT_SEC:-}" =~ ^[0-9]{1,4}$ ]] && ((10#$PMX_DEPS_LIMIT_SEC > 0 && 10#$PMX_DEPS_LIMIT_SEC < limit)); then
   limit=$((10#$PMX_DEPS_LIMIT_SEC))

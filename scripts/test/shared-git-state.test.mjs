@@ -15,7 +15,8 @@ for (const k of Object.keys(process.env)) if (/^PMX_(AUTO_|NAME_SUFFIX$)/.test(k
 const plain = { ...process.env }; // for scripts that run as their own process
 Object.assign(process.env, { PMX_AUTO_HOME: tmp("sg-home-"), PMX_AUTO_WORK: tmp("sg-work-"), PMX_AUTO_POLL_MS: "50" });
 const { hashDir } = await import("../lib/auto/freeze.mjs");
-const { gitConfigPrint, readiness, readinessText, Runner } = await import("../lib/auto/main.mjs");
+const { readiness, readinessText, Runner } = await import("../lib/auto/main.mjs");
+const { copyOf, folderOf } = await import("../lib/auto/copy.mjs");
 const { isStopped, paths, readLines, setStop, stateDir } = await import("../lib/auto/state.mjs");
 const { textOf } = await import("../lib/auto/text.mjs");
 
@@ -209,11 +210,22 @@ test("others-at-work: a main that origin does not give is not judged by the copy
   assert.match(x.task.heldReason, /main .*origin/);
 });
 
+test("others-at-work: a reviewer that starts later gets the main of its round, whatever the ones before it did to the copy", () => {
+  const p = project();
+  const head = p.commit({ "b.txt": "b\n" });
+  const [copy, own] = ["copy", "own"].map((n) => path.join(tmp("sg-late-"), n));
+  copyOf(copy, { from: p.dir, main: p.main, head });
+  gitIn(copy)("update-ref", MAIN, head);
+  folderOf(own, { copy, sha: head, main: p.main });
+  assert.equal(gitIn(own)("rev-parse", MAIN), p.main);
+});
+
 test("own-folder: what the checks and a reviewer change in their own .git does not reach the person's repository", async () => {
   const p = project();
   const other = p.g("commit-tree", `${p.main}^{tree}`, "-m", "shown instead");
   const change = (who) => `git config user.name ${who}; git config core.attributesFile /${who}; git replace -f ${p.main} HEAD; mkdir -p ${common}/info; echo "* -diff" > ${common}/info/attributes; echo x > ${common}/info/${who}`;
-  const state = () => ({ config: gitConfigPrint(p.dir), replaced: p.g("for-each-ref", "refs/replace"), info: existsSync(path.join(p.dir, ".git/info")) ? readdirSync(path.join(p.dir, ".git/info")).sort() : [] });
+  // Left out: which branch the runner's own task branch tracks, written when it makes the leader's folder.
+  const state = () => ({ config: p.g("config", "--local", "--list").split("\n").filter((l) => !l.startsWith(`branch.auto/${RUN}/`)), replaced: p.g("for-each-ref", "refs/replace"), info: existsSync(path.join(p.dir, ".git/info")) ? readdirSync(path.join(p.dir, ".git/info")).sort() : [] });
   const before = state();
   const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }), { during: change("checks"), reviewer: change("reviewer") });
   await x.go();
