@@ -14,3 +14,8 @@
 - 2026-12-23 re-review: CLEAR (content:502cd3f4f31a)
 - 2026-12-23 위 key는 패치를 적용한 내용의 key임. 적용 뒤 progress.md 말고 다른 파일이 바뀌면(#93이 바뀌거나 main 합치기 포함) 다시 보기가 필요함. 패치가 T-064를 Completed로 옮기므로 승인 줄을 먼저 더하고 적용할 것
 - 2026-12-23 패치를 넣기 전 이 브랜치에서는 `sng-skills`와 `sng-conflicts`가 실패함(보호 파일인 스킬을 고쳐야 통과함). 패치를 적용한 사본에서는 새 테스트 4개와 관련 테스트 168개(새 테스트 포함), `check:docs`, `check:config` 통과
+- 2026-12-23 approved: intent and acceptance (4 items) by hyeonjun
+- 2026-12-23 approval: 보호 파일 패치(.pmaster/corrections/T-064/check.patch, 스킬 7개) (by hyeonjun)
+- 2026-12-23 decision: 명령을 찾는 순서에 폴더의 `AGENTS.md`를 둠 — `Commands` 절이 없는 기존 프로젝트가 작업마다 질문받지 않게 함 (by hyeonjun)
+- 2026-12-23 decision: 이미 승인된 `spring-exception`(expert-guides)은 단계 글의 틀린 파일 위치만 고침, 항목과 verify는 그대로 (by hyeonjun)
+- 2026-12-23 #93이 11:29에 병합돼 커밋 4개를 최신 main(9e05f82) 위의 새 브랜치 `refactor/T-064-stack-guidance`로 옮김. 겹친 곳은 `TASKS.md`의 T-064 줄 자리 하나. 승인된 패치를 Edit로 넣었고 패치와 글자까지 같음(`TASKS.md` 자리만 #104의 줄과 떨어뜨림). 앞의 CLEAR key는 이제 맞지 않아 다시 보기를 받음

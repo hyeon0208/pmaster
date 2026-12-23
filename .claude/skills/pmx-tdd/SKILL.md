@@ -35,5 +35,5 @@ Tests verify behavior through public interfaces, not implementation details. It 
 
 - Red before green: the failing test first, then only enough code to pass.
 - One seam, one test, one minimal implementation per cycle. No speculative features.
-- Refactoring is not part of the loop; it comes after VERIFIED in the review step (`pmx-review`).
+- Refactoring is not part of the loop; it comes after the checks pass, in the review step (`pmx-review`).
 - Never delete or weaken an assertion to get green; `scripts/audit-run` reports it.
