@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A large change is proposed in pieces before any code. `pmx-plan` cuts it into tasks that can each be merged alone, and `scripts/pmx-session plan` now shows the files of each one, what can run at the same time, what waits, and the order to merge them in with the reasons. Sessions open side by side only after a clear yes; any other answer means one after another. Where `git.autoMerge` is on, the pieces are done one after another (`/pmx-auto` does not run them side by side yet).
+  - New `scripts/pmx-session prs [task...]`: the open pull requests of the tasks in `TASKS.md`, in merge order, with the link, what changes, the check results and why each one has its place. It asks GitHub (`gh`) what is merged, and it never puts a pull request from a fork in the order.
 - One reviewer looks at a change by default, whatever its size, in `pmx-review` and `/pmx-auto`. Risky work gets 2, or 3 when the change is large: code that decides or blocks a merge (the autonomous runner, guard, verify, land, CI settings), login, permissions, payment, secret values and the database. Before, the size alone picked 1 to 5. A number you set (`검토 2-4`, `--reviewers`, `review.reviewers`) always wins, for risky work too. To keep the old counts, set `"review": { "reviewers": { "min": 1, "max": 5 } }` in `workflow.config.json`.
   - The paths of the changed files show whether work is risky. When they do not (a permission check inside `UserService.kt`), a line `- <date> risky: <why>` that the change adds to the feature's progress.md does. It only adds reviewers. The review record says why the work counted as risky.
   - The final check of `/pmx-auto` has 3 reviewers when what the run merged is risky, and otherwise 1 who takes all three views.

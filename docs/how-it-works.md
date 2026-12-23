@@ -1,11 +1,11 @@
 # How it works
-<!-- updated: 2026-12-23 -->
+<!-- updated: 2026-12-24 -->
 
 Languages: English | [한국어](how-it-works.ko.md) | [中文](how-it-works.zh.md)
 
 ## Flow
 
-A project starts from `scripts/pmx-init` (an existing one is connected with `scripts/pmx-init --adopt`, whose `checks` replace the default backend and frontend checks): answers go to `pmx-init.answers.json` and `workflow.config.json`. Every change request goes through the `pmx-run` skill, which picks the procedure for the task type (feature, planning only, bug, refactor) and reads the stage skills listed in `SKILLS.md`. When the work splits into tasks, `scripts/pmx-session plan` shows which may run at the same time (no depends between them, no shared files, different features); a person picks parallel or one after another, and `scripts/pmx-session open` gives each parallel task its own worktree and a new terminal session that starts from a short handoff file.
+A project starts from `scripts/pmx-init` (an existing one is connected with `scripts/pmx-init --adopt`, whose `checks` replace the default backend and frontend checks): answers go to `pmx-init.answers.json` and `workflow.config.json`. Every change request goes through the `pmx-run` skill, which picks the procedure for the task type (feature, planning only, bug, refactor) and reads the stage skills listed in `SKILLS.md`. A large change is cut into pieces before any code, each one task and one pull request that can be merged alone. `scripts/pmx-session plan` shows the files of each piece, which may run at the same time (no depends between them, no shared files, different features) and the order to merge them in. A person picks parallel or one after another; without a clear yes, and where `git.autoMerge` is on, they are done one after another. For parallel work `scripts/pmx-session open` gives each parallel task its own worktree and a new terminal session that starts from a short handoff file. `scripts/pmx-session prs` lists the open pull requests of the tasks in merge order: link, what changes, check results and why each has its place.
 
 ## Planning
 
