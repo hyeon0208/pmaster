@@ -51,7 +51,7 @@ test("F2: left arrow in a choice and < in a text question go back one question",
     const s = streams(80);
     const done = runWizard({ input: s.input, output: s.output, githubLogin: "octo" });
     // name, back from the language choice, name again, then defaults; < on the package goes back to the backend choice.
-    for (const k of ["a1\n", "\x1b[D", "b2\n", "\r", "\r", "\r", "<\n", "\r", "\n", "\r", "\r", "\r", "\r", "\n", "\n", "\n", "\r"]) {
+    for (const k of ["a1\n", "\x1b[D", "b2\n", "\r", "\r", "\r", "<\n", "\r", "\n", "\r", "\r", "\r", "\n", "\n", "\n", "\r"]) {
       await tick();
       s.input.write(k);
     }

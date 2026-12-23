@@ -23,13 +23,11 @@ Type "my-shop"
 Sleep 300ms
 Enter
 Sleep 700ms
-# document language, Git mode (fast), backend, Kotlin package, frontend, design, infra, auto apply
+# document language, Git mode (fast), backend, Kotlin package, frontend, infra, auto apply
 Enter
 Sleep 900ms
 Enter
 Sleep 900ms
-Enter
-Sleep 700ms
 Enter
 Sleep 700ms
 Enter

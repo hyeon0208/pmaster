@@ -59,8 +59,8 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | 안내문이 따로 있는 상수에 있음 (fresh-2) | accepted | 질문의 `note`로 옮김 |
 | `ndq-start`와 안내 단언이 느슨함 (goal-3) | accepted | 문장을 그대로 견주게 좁힘 |
 | F2 테스트에 키가 하나 남음 (세 명 모두) | accepted | `\r` 하나를 뺌 |
-| 프론트엔드가 없어도 디자인 파일이 들어감 (bugs-1, fresh-2) | 사람 확인 필요 | 전의 기본값과 같음. 마법사에서만 `none`으로 할지 보고에 남김 |
-| README 그림에 디자인 질문이 보임 (bugs-1, goal-3) | 사람 확인 필요 | 이 컴퓨터에 `vhs`가 없음. 작업 지시가 `TASKS.md`는 자기 줄만 고치라고 해 보고에 남김 |
+| 프론트엔드가 없어도 디자인 파일이 들어감 (bugs-1, fresh-2) | accepted | 사람이 정함(2026-12-23): 마법사와 `/pmx-start`에서는 `none` |
+| README 그림에 디자인 질문이 보임 (bugs-1, goal-3) | 남은 일 | 이 컴퓨터에 `vhs`가 없음. PR에 남은 일로 적음 |
 | README의 "마법사 키" 설명 (bugs-1) | rejected | 바로 뒤에 가리키는 예시 파일에 design이 있고, 같은 문장이 design의 `none`을 설명함 |
 | 스킬 표와 `QUESTIONS`의 키를 견주는 테스트 (fresh-2) | rejected | 요청 범위 밖. 표의 한 줄에 키가 여럿 있어 따로 정할 일 |
 
@@ -71,5 +71,5 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | Alternative | Choice | Reason |
 |---|---|---|
 | 질문에 `note`를 두고 그 자리에서 값과 안내를 넣음 (fresh-2) | change now | 상수 하나가 줄고 요약에도 보임 |
-| 마법사에서만 프론트엔드가 없으면 `none` (fresh-2) | keep | 사람이 정할 것 |
+| 마법사에서만 프론트엔드가 없으면 `none` (fresh-2) | change now | 사람이 정함(2026-12-23). 답 파일과 `--adopt`는 그대로 |
 
