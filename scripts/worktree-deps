@@ -5,16 +5,55 @@
 # uses no extra space. It is a real folder, not a symlink: Next.js (turbopack) rejects a node_modules symlinked from
 # outside the project.
 # A folder that fails is named on a line of its own, with what it left; scripts/prove-check compares these lines.
-# Usage: scripts/worktree-deps <worktree>
+# All folders together get 30 minutes. The copy or npm ci that runs past them is cut with every process it started
+# (lib/verify/limited.mjs), its half-made node_modules is removed, or the next run would take it for an installed one, and
+# it and the folders after it are named as cut. The same goes for a stop from outside (SIGHUP, SIGINT, SIGTERM).
+# PMX_DEPS_LIMIT_SEC can only lower the limit. --no-limit is for scripts/prove-check, which cuts this whole script itself.
+# Usage: scripts/worktree-deps [--no-limit] <worktree>
 set -u
-WT="$(cd "${1:?usage: scripts/worktree-deps <worktree>}" && pwd)"
+timed=yes
+if [ "${1:-}" = --no-limit ]; then timed=no; shift; fi
+WT="$(cd "${1:?usage: scripts/worktree-deps [--no-limit] <worktree>}" && pwd)"
+LIMITED="$(cd "$(dirname "$0")" && pwd)/lib/verify/limited.mjs"
 common="$(git -C "$WT" rev-parse --path-format=absolute --git-common-dir)" || exit 2
 MAIN="$(dirname "$common")"
+limit=1800
+if [[ "${PMX_DEPS_LIMIT_SEC:-}" =~ ^[0-9]{1,4}$ ]] && ((10#$PMX_DEPS_LIMIT_SEC > 0 && 10#$PMX_DEPS_LIMIT_SEC < limit)); then
+  limit=$((10#$PMX_DEPS_LIMIT_SEC))
+fi
+SECONDS=0 # bash counts from here
 status=0
+running=
+# Runs the command in $dir, in the background so that a signal is handled at once. 124: cut, or no time was left.
+limited() {
+  if [ "$timed" = yes ]; then set -- node "$LIMITED" $((limit - SECONDS)) "$@"; fi
+  (cd "$dir" && exec "$@") &
+  running=$!
+  wait "$running"
+  local code=$?
+  running=
+  return $code
+}
+stopped() {
+  trap '' HUP INT TERM
+  if [ -n "$running" ]; then
+    kill -TERM "$running" 2>/dev/null
+    wait "$running"
+    rm -rf "$dir/node_modules"
+  fi
+  trap - "$1"
+  kill -s "$1" $$
+}
+for signal in HUP INT TERM; do trap "stopped $signal" "$signal"; done
 failed() {
   status=1
+  local how=failed
+  if [ "$timed" = yes ] && [ "$1" -eq 124 ]; then
+    how="cut at the ${limit}s limit"
+    rm -rf "$dir/node_modules"
+  fi
   if [ -e "$dir/node_modules" ]; then left="node_modules left"; else left="no node_modules"; fi
-  printf '\nworktree-deps: %s install failed, %s\n' "$rel" "$left" # npm may have ended in mid-line
+  printf '\nworktree-deps: %s install %s, %s\n' "$rel" "$how" "$left" # npm may have ended in mid-line
 }
 for lock in "$WT"/package-lock.json "$WT"/frontend/package-lock.json "$WT"/templates/*/*/package-lock.json "$WT"/examples/*/frontend/package-lock.json; do
   [ -f "$lock" ] || continue
@@ -23,14 +62,14 @@ for lock in "$WT"/package-lock.json "$WT"/frontend/package-lock.json "$WT"/templ
   if [ -e "$dir/node_modules" ]; then echo "worktree-deps: $rel has node_modules"; continue; fi
   src="$MAIN/$rel/node_modules"
   if [ "$MAIN" != "$WT" ] && [ -d "$src" ] && cmp -s "$lock" "$MAIN/$rel/package-lock.json"; then
-    if cp -cR "$src" "$dir/node_modules" 2>/dev/null || cp -R --reflink=auto "$src" "$dir/node_modules" 2>/dev/null || cp -R "$src" "$dir/node_modules"; then
+    if limited cp -cR "$src" "$dir/node_modules" 2>/dev/null || limited cp -R --reflink=auto "$src" "$dir/node_modules" 2>/dev/null || limited cp -R "$src" "$dir/node_modules"; then
       echo "worktree-deps: $rel copied from the main checkout"
     else
-      failed
+      failed $?
     fi
   else
     echo "worktree-deps: $rel npm ci (lockfile differs from the main checkout or it has no node_modules)"
-    (cd "$dir" && npm ci --no-audit --no-fund --loglevel=error) || failed
+    limited npm ci --no-audit --no-fund --loglevel=error || failed $?
   fi
 done
 exit $status

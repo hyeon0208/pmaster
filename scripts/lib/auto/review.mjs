@@ -176,7 +176,7 @@ const withIds = (answer, seat, round) => ({
 });
 
 // Runs every seat for one commit and stores the answers. A seat that fails is retried once as a Claude reviewer.
-// ctx: { runDir, sha, round, worktreeAt(sha) -> path, root, settings, words, acceptance, diff, open, decisions, model, run }
+// ctx: { runDir, sha, round, worktreeAt(sha, seat) -> path or null (the run was stopped), root, settings, words, acceptance, diff, open, decisions, model, run }
 export async function reviewCommit(ctx, seats) {
   const cross = readCrossConfig(ctx.root);
   const keys = enabled(cross) ? loadKeys(ctx.root, cross.crossReview.reviewers ?? []) : {};
@@ -198,7 +198,8 @@ export async function reviewCommit(ctx, seats) {
       base.kind = "claude";
       base.replaced = true;
     }
-    const cwd = ctx.worktreeAt(ctx.sha, seat.id);
+    const cwd = await ctx.worktreeAt(ctx.sha, seat.id);
+    if (!cwd) return { ...base, ok: false, error: "stopped" };
     const r = await (ctx.run ?? runWithLimits)({
       cwd,
       prompt: reviewPrompt({ ...ctx, seat, canRun: true }),
