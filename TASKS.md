@@ -72,13 +72,12 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
-- [ ] T-112 [scripts] 자율 작업 20261223-024125의 최종 점검에서 나온 문제(FINAL-FIX): 고정 검사 폴더에서는 `workflow.config.json`이 읽기 전용이라 `protected-table`의 실행 기록 테스트(closure-by-running)가 복사본을 쓰지 못해(EACCES) 실패함. CI와 보통 checkout에서는 통과함 -> feature: read-only-copy -> files: scripts/test/ -> verify: `node --test scripts/test/protected-table.test.mjs` -> skill: pmx-run -> commit: test: the recorded copy of the repository is always writable
-
 
 
 
 ## Completed
 
+- [x] T-112 [scripts] 자율 작업 20261223-024125의 최종 점검에서 나온 문제(FINAL-FIX): 고정 검사 폴더에서는 `workflow.config.json`이 읽기 전용이라 `protected-table`의 실행 기록 테스트(closure-by-running)가 복사본을 쓰지 못해(EACCES) 실패함. CI와 보통 checkout에서는 통과함 -> feature: read-only-copy -> files: scripts/test/ -> verify: `node --test scripts/test/protected-table.test.mjs` -> skill: pmx-run -> commit: test: the recorded copy of the repository is always writable
 - [x] T-077 [scripts] T-055에서 남긴 것: `scripts/worktree-deps`를 부르는 다른 곳(`scripts/lib/auto/main.mjs` 네 곳, `scripts/lib/session.mjs`, `scripts/lib/install/update.mjs`)은 제한 시간이 없어 설치가 멈추면 자율 작업 실행기, 새 세션 열기, 업데이트가 서 있음. 호출처마다 둘지 `scripts/worktree-deps` 안에 둘지 정함 -> feature: deps-limit -> files: scripts/worktree-deps, scripts/lib/verify/limited.mjs, scripts/lib/prove-check.mjs, scripts/lib/auto/, scripts/lib/session.mjs, scripts/lib/install/update.mjs, scripts/test/, .claude/skills/pmx-run/SKILL.md, .claude/agents/judge.md, docs/topics/, CHANGELOG.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: every dependency install has a time limit
 - [x] T-085 [scripts] (처음 번호는 T-076, #97과 겹쳐 바꿈) T-055에서 남긴 것(의견 셋이 다음 작업으로 권함): `scripts/prove-check`는 0이 아닌 코드로 끝난 의존성 설치를 보지 않음. 3번 경우(기준+검사+재현)에서만 `npm ci`가 실패하면(메모리 부족으로 npm만 죽는 경우 포함) 검사 명령이 node_modules가 없어 실패하고 이것을 "검사가 잡음"으로 세어 거짓 PROVEN이 남. 재현: 세 번째 호출에서만 1로 끝나는 가짜 npm과 node_modules가 있어야 통과하는 `--run`. 후보: 1·2번의 설치는 성공했는데 3번만 실패하면 증명 아님(늘 실패하는 상관없는 폴더는 막지 않음. 실패한 폴더가 경우마다 다르면 폴더별 결과가 필요) -> feature: prove-install-failed -> files: scripts/lib/prove-check.mjs, scripts/worktree-deps, scripts/test/, .claude/skills/pmx-correct/SKILL.md, CHANGELOG.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: a failed install in the last case is not a proof
 - [x] T-081 [scripts] (우선순위 높음: 자동 머지에 닿음) T-053에서 남긴 것: 재개는 완료 기준 말고도 `run.json`의 다른 값을 확인하지 않고 믿음. 차례로 ① 고정 복사본의 자리와 해시(`frozenDir`·`frozenHash`) ② 커밋 목록 `shas`(빠지면 저장된 지적이 안 보임) ③ 검토자 범위 ④ 작업 상태 ⑤ 작업 번호와 PR 번호(T-053 검토의 보안 지적, 맥미니의 `~/.pmaster/auto/pmaster-06510d7a0a/runs/20261222-170224/reviews/daa376b…`). 후보: 자리를 실행 번호로 계산, 해시들을 GitHub 보고서 이슈에 남기고 재개 때 견주기(첫 push 전의 완료 기준도 이것으로 확인됨). 정하기 전에 볼 것: 고정 복사본은 hook이 실행기를 띄우기 전에 견줘야 함, 이슈 번호도 `run.json`에 있음, `report()`가 이슈 본문을 덮어씀, `frozenHash`가 비면 재개 때 다시 고정함, 리더가 이슈를 고칠 수 있는지 -> depends: T-053 -> feature: resume-record -> files: scripts/lib/auto/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: resume checks the rest of its run record
