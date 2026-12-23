@@ -290,7 +290,7 @@ export function parse(cmd, { comments = false, groups = false } = {}) {
       return end + 1;
     }
     const end = groups ? closingParen(cmd, at + 1) : -1;
-    const sure = end >= 0 && !/(?<!<)<<(?!<)|[\s;&|(]#/.test(cmd.slice(at, end)); // a quote in a heredoc or a comment opens nothing
+    const sure = end >= 0 && !/(?<!<)<<(?!<)|[\s;&|()]#/.test(cmd.slice(at, end)); // a quote in a heredoc or a comment opens nothing
     let depth = 0;
     let k = sure ? end : at + 1;
     for (; !sure && k < cmd.length; k++) {

@@ -110,9 +110,11 @@ bugs-1, fresh-2 and goal-3 read 9ac8254: all CLEAR, nothing critical. The points
 | Point (seat) | Decision | Reason |
 |---|---|---|
 | `<<<`나 주석이 아닌 `#`만 있어도 `$( … )`의 따옴표를 보지 않아 뒤를 놓침 (bugs-1, fresh-2, goal-3) | accepted | heredoc의 `<<`와 낱말 첫머리의 `#`만 봄. 시험 추가 |
-| 주석이 연 `case`를 뒤의 `)`가 `body`로 바꿔 다시 읽지 않음 (bugs-1, fresh-2, goal-3) | accepted | 끝나지 않은 `body`도 다시 읽음. 시험 추가. 주석의 `[[`를 진짜 `]]`가 닫는 꼴은 드물어 ADR 0025에 한계로 적음 |
+| 주석이 연 `case`를 뒤의 `)`가 `body`로 바꿔 다시 읽지 않음 (bugs-1, fresh-2, goal-3) | accepted | 끝나지 않은 `body`도 다시 읽음. 시험 추가. 주석의 `[[`나 `case`를 진짜 `]]`나 `case … esac`가 닫는 꼴은 드물어 ADR 0025에 한계로 적음 |
 | `]])`를 나누는 줄과 heredoc 확인을 빼도 시험이 통과함 (goal-3) | accepted | 시험 추가. 두 줄을 각각 뺀 사본에서 실패하는 것을 봄 |
 | ADR의 `case` 한계가 묶음만 말함. 묶지 않은 명령도 놓침 (bugs-1) | accepted | "뒤의 명령"으로 고침 |
 | 다시 읽기가 intent에 없음 (goal-3) | accepted | "구현에서 달라진 점"에 적음 |
-| 전부터 있던 틈: `${`가 있는 글에서 주석의 짝 없는 따옴표가 뒤를 삼킴 (bugs-1, fresh-2) | next task 후보 | 첫째 읽기를 바꾸는 일이라 이번 범위 밖. ADR 0025에 적고 보고서에서 사람에게 물음 |
+| 전부터 있던 틈: `2>&1`이나 `${`가 있는 글에서 주석의 짝 없는 따옴표가 뒤를 삼킴 (bugs-1, fresh-2) | next task 후보 | 첫째 읽기를 바꾸는 일이라 이번 범위 밖. ADR 0025에 적고 보고서에서 사람에게 물음 |
 | 전부터 있던 틈: 커밋 메시지 heredoc의 닫히지 않은 `(` 뒤를 놓침 (bugs-1) | next task 후보 | 위와 같음 |
+
+The same reviewers read d418672 (the two lines and their tests): all CLEAR. fresh-2 and goal-3 asked for two words in the decision record's limits (`case … esac`, `2>&1`): done. bugs-1 found a comment right after a `)` inside `$( … )`: fixed with a test. A `case` that ends in `fi esac` without a `;` may be blocked for the name of a pattern (bugs-1): left, very rare.

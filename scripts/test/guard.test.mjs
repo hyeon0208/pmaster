@@ -619,6 +619,7 @@ const GROUPED = [
   (c) => `(cd backend && [[ -f x ]]) || (${c})`,
   (c) => `case $x in a) ls;; esac; (${c})`,
   (c) => `x=$(ls # don't\n); (${c}); echo 'a) b'`,
+  (c) => `x=$( (ls)# don't\n); (${c}); echo 'a) b'`,
   (c) => `git commit -m "$(cat <<EOF\ndocs: don't\nEOF\n)"; (${c}); echo 'a) b'`,
   (c) => `x=$(tr -d ')' <<< "$y"); (${c})`,
   (c) => `x=$(echo "\${#y}" | tr -d ')'); (${c})`,
