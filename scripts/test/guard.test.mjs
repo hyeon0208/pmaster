@@ -582,3 +582,174 @@ test("env-bypass-closed: Grep over folders with visible .env files, symlinks, ot
   for (const cmd of ["declare -p CLAUDECODE", "export CLAUDECODE", "unset FOO; echo ok"]) assert.equal(b(cmd), null, cmd);
   rmSync(dir, { recursive: true, force: true });
 });
+
+// T-100: commands written in a group, or behind env, sudo and nice. Strings for the guard function only; none is run.
+const PUSH = "git push origin main";
+const NO_VERIFY = "git commit --no-verify -m x";
+const GROUPED = [
+  (c) => `{ ${c}; }`,
+  (c) => `{\n${c}\n}`,
+  (c) => `true && { ${c}; } | cat`,
+  (c) => `( ${c} )`,
+  (c) => `(${c})`,
+  (c) => `( (${c}) ) &`,
+  (c) => `if true; then ${c}; fi`,
+  (c) => `if ${c}; then echo ok; fi`,
+  (c) => `if false; then :; elif ${c}; then :; else :; fi`,
+  (c) => `if false; then :; else ${c}; fi`,
+  (c) => `for i in 1 2; do ${c}; done`,
+  (c) => `for i in 1\ndo\n  ${c}\ndone`,
+  (c) => `while ${c}; do break; done`,
+  (c) => `while true; do ${c}; break; done`,
+  (c) => `until ${c}; do sleep 1; done`,
+  (c) => `case $x in a) ${c};; esac`,
+  (c) => `case $x in\n  (a | b) ${c} ;;\nesac`,
+  (c) => `f() { ${c}; }; f`,
+  (c) => `function f { ${c}; }; f`,
+  (c) => `! ${c}`,
+  (c) => `time { ${c}; }`,
+  (c) => `{ time -p ${c}; }`,
+  (c) => `time if ${c}; then :; fi`,
+  (c) => `cat <(${c})`,
+  (c) => `echo x > >(${c})`,
+  (c) => `echo "$({ ${c}; })"`,
+  (c) => `bash -c '{ ${c}; }'`,
+  (c) => `eval '(${c})'`,
+  (c) => `{${c}}`, // zsh runs it
+  (c) => `{ true } always { ${c} }`, // zsh
+  (c) => `if [[ 1 = 1 ]] { ${c} }`, // zsh
+  (c) => `for i (1 2) ${c}`, // zsh
+  (c) => `for i in 1; do if true; then { (${c}); }; fi; done`,
+  (c) => `{\n  # 설명: don't stop here\n  ls # and (not) here\n  ${c}\n}`,
+  (c) => `( ls # don't\nif true; then ${c}; fi )`,
+];
+
+test("guard-grouped-commands: a push to main and --no-verify are blocked in every kind of group", () => {
+  for (const group of GROUPED) for (const c of [PUSH, NO_VERIFY]) assert.ok(blocked(group(c)), group(c));
+});
+
+test("guard-grouped-commands: groups of ordinary commands, and text that looks like a group, are not blocked", () => {
+  for (const group of GROUPED) for (const c of ["git status", "git push origin feat/x", "npm test"]) assert.equal(blocked(group(c)), null, group(c));
+  for (const c of [
+    `git commit -m "docs: say that (${PUSH}) is blocked"`,
+    `git commit -m 'fix: { ${PUSH}; } was read as one word'`,
+    `git commit -m "docs: if it fails; then stop" && git push origin feat/x`,
+    `grep -rn "{ ${NO_VERIFY}; }" docs`,
+    `cat > notes.md <<'EOF'\n{ ${PUSH}; }\n(${NO_VERIFY})\nif true; then ${PUSH}; fi\nEOF\necho done`,
+    "find . \\( -name a -o -name b \\) -print",
+    'files=(a.mjs b.mjs); ls "${files[@]}"',
+    "cp src/{a,b}.ts backend/",
+    "[[ -f a && ( -d b || ! -e c ) ]] && ls",
+    "echo $(( (1 + 2) * 3 ))",
+    "case $x in vercel) echo a;; netlify) echo b;; esac",
+    "case $x in\n  vercel)\n    echo a;;\n  *) echo b;;\nesac",
+    "{ npm test && npm run build; } > out.log 2>&1",
+    "(cd backend && ./gradlew test)",
+    'for f in a.mjs b.mjs; do node --check "$f"; done',
+    "if git diff --quiet; then echo same; else git status; fi",
+    "diff <(git show HEAD:a) <(cat a)",
+    'git stash list | while read -r s; do echo "$s"; done',
+    "xargs -I{} echo {} < list.txt",
+    "git show HEAD@{1}",
+  ]) assert.equal(blocked(c), null, c);
+});
+
+test("guard-grouped-commands: groups nested four deep are judged within a second", () => {
+  const nested = (n) => (n ? `echo $(echo a${n} # x\n { ${nested(n - 1)}; } ; ${nested(n - 1)})` : "git status");
+  const start = performance.now();
+  assert.equal(blocked(nested(4)), null);
+  assert.ok(performance.now() - start < 1000, `${Math.round(performance.now() - start)} ms`);
+});
+
+test("guard-grouped-same-rules: the other rules hold in a group, and what passes without the group passes in it", () => {
+  const patch = path.join(tempDir("pmx-guard-group-"), "x.patch");
+  writeFileSync(patch, "diff --git a/workflow.config.json b/workflow.config.json\n--- a/workflow.config.json\n+++ b/workflow.config.json\n@@ -1 +1 @@\n-a\n+b\n");
+  const groups = GROUPED.filter((group) => !/'/.test(group(""))); // the rules below bring their own quotes
+  for (const c of ["git commit -m x", "git push origin feat/x", "gh pr create --fill"]) for (const group of groups) assert.ok(blocked(group(c), {}), `git settings off: ${group(c)}`);
+  for (const c of [
+    "git merge feat/x",
+    "gh pr merge 12",
+    "git push --force origin feat/x",
+    "rm -rf build",
+    'rm -rf "$DIR"',
+    "vercel --prod",
+    "npm publish",
+    "echo x > workflow.config.json",
+    "cp /tmp/a scripts/lib/guard.mjs",
+    "sed -i s/a/b/ workflow.config.json",
+    "tee .claude/settings.json",
+    `git apply ${patch}`,
+    "git config core.hooksPath /tmp/x",
+    "git add .env",
+    "git update-ref refs/remotes/origin/main HEAD",
+    "scripts/pmx-auto run",
+    "HOME=/tmp/x scripts/review code",
+    "node scripts/lib/auto/hook.mjs",
+    "unset CLAUDECODE",
+    "CLAUDECODE= git commit -m x",
+    "env -u CLAUDECODE git commit -m x",
+  ]) for (const group of groups) assert.ok(blocked(group(c)), group(c));
+  for (const c of [
+    "git add a.ts",
+    "rm notes.txt",
+    "cp /tmp/a src/a.ts",
+    "echo x > notes.md",
+    "scripts/review code",
+    'git commit -m "docs: then unset CLAUDECODE"',
+    'grep -n "{ unset CLAUDECODE; }" a.md',
+  ]) for (const group of groups) assert.equal(blocked(group(c)), null, group(c));
+});
+
+test("guard-grouped-same-rules: an export in a group moves the reviews after it, and quoted text does not count", () => {
+  for (const c of ["{ export HOME=/tmp/x; }; scripts/review code", "if true; then export HOME=/tmp/x; fi; scripts/review code", "( export HOME=/tmp/x; scripts/review code )", "{ HOME=/tmp/x; scripts/review code; }"]) assert.ok(blocked(c), c);
+  for (const c of ["git commit -m 'docs: say it (if unset CLAUDECODE is used)'", "echo '{ unset CLAUDECODE; }' > notes.md", "{ export FOO=1; }; scripts/review code"]) assert.equal(blocked(c), null, c);
+});
+
+test("guard-grouped-same-rules: cd counts to the end of ( ), and past the end of { }", () => {
+  for (const c of [
+    "(cd scripts/lib && tee guard.mjs)",
+    "( cd backend && (cd ../scripts/lib && tee guard.mjs) )",
+    "(cd backend && ls); tee workflow.config.json",
+    "{ cd scripts/lib; }; tee guard.mjs",
+    "if cd scripts/lib; then tee guard.mjs; fi",
+    "{ cp <(date) scripts/lib/guard.mjs; }",
+  ]) assert.ok(blocked(c), c);
+  assert.equal(blocked("(cd scripts/lib && ls); tee guard.mjs"), null, "guard.mjs in the project folder is not protected");
+});
+
+test("guard-wrapper-options: the command behind the options of env, sudo and nice, and in the text of env -S, is judged", () => {
+  const wrapped = [
+    (c) => `env -S "${c}"`,
+    (c) => `env -S'${c}'`,
+    (c) => `env -vS '${c}'`,
+    (c) => `env --split-string='${c}'`,
+    (c) => `env --split-string '${c}'`,
+    (c) => `/usr/bin/env -S "${c}"`,
+    (c) => `env -u FOO -S "${c}"`,
+    (c) => `env A=1 -S "${c}"`,
+    (c) => `env -S "A=1 ${c}"`,
+    (c) => `env -u FOO ${c}`,
+    (c) => `env -C backend ${c}`,
+    (c) => `sudo -u me ${c}`,
+    (c) => `sudo -n --user me ${c}`,
+    (c) => `nice -n 5 ${c}`,
+    (c) => `nice -n 5 env -u FOO ${c}`,
+    (c) => `{ env -S "${c}"; }`,
+  ];
+  for (const wrap of wrapped) {
+    for (const c of [PUSH, NO_VERIFY, "tee workflow.config.json", "env -u CLAUDECODE git commit -m x"]) if (!/backend.*tee/.test(wrap(c))) assert.ok(blocked(wrap(c)), wrap(c));
+    for (const c of ["npm test", "git push origin feat/x", "ls"]) assert.equal(blocked(wrap(c)), null, wrap(c));
+  }
+  for (const c of [
+    'env -S "git commit" --no-verify -m x',
+    "env -S 'git push' origin main",
+    'env -S "cp /tmp/a" scripts/lib/guard.mjs',
+    "env -C scripts/lib tee guard.mjs",
+    "env -Cscripts/lib tee guard.mjs",
+    "env --chdir=scripts/lib tee guard.mjs",
+    "env --chdir scripts/lib tee guard.mjs",
+    "env -C scripts/lib -S 'tee guard.mjs'",
+  ]) assert.ok(blocked(c), c);
+  assert.ok(blocked("env --chdir=/tmp tee scripts/lib/guard.mjs"), "blocked before the folder was read, so it stays blocked");
+  for (const c of ["env -u FOO npm test", "env -C backend ./gradlew test", "env -S 'node --test' a.test.mjs", "nice -n 5 npm test", `env -S 'git commit' -m "docs: (${PUSH}) is blocked"`]) assert.equal(blocked(c), null, c);
+});
