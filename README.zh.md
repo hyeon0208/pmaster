@@ -32,7 +32,7 @@ scripts/pmx-init
 ```
 
 1. `git config` 这一行由你自己运行：guard 会阻止代理修改 hook 设置。`scripts/doctor` 列出缺少的工具；缺少必需工具时以 1 退出。只有 Java 失败时（它会指出所需版本），仍可创建没有后端的项目。
-2. `scripts/pmx-init` 询问服务名、文档语言、Git 模式、技术栈和目录，创建只包含所选内容的新项目，并完成首次提交和 git hooks。在 Claude Code 中，`/pmx-start` 以对话方式问同样的问题。
+2. `scripts/pmx-init` 每个画面只显示一个问题，同时显示进度、已选答案和每个选项的说明。它询问文档语言、服务名、规模、组成（页面与服务器分开、只要服务器、只要页面）、技术栈、目录结构、Git 模式和目录，并可在最后一个画面逐项修改。然后创建只包含所选内容的新项目，并完成首次提交和 git hooks。在 Claude Code 中，`/pmx-start` 以对话方式问同样的问题。
    已有项目先运行 `scripts/pmx-init --adopt <repo>`（预览），再加 `--yes` 在 `chore/pmx-adopt` 分支写入 pmaster 的检查、hook 和技能（也可用 `/pmx-adopt`）。项目代码不会改动；只在 `AGENTS.md`、`CLAUDE.md` 和 `.gitignore` 末尾追加行，项目的测试命令写入 `workflow.config.json` 的 `checks`。没有 GitHub `origin` 的仓库需要含 `githubOwner`（CODEOWNERS 所有者）的答案文件：用 `--print-answers` 输出草稿，加上该键，再用 `--answers <file>` 传入。根目录已有自己 `package.json` 的项目（例如位于顶层的 Next.js 应用）会保留该文件和 lock 不变；把应用的测试命令写入 `checks`。已连接的项目只保护 pmaster 自己的脚本和 `scripts/lib/`，应用在 `scripts/` 下的其他文件仍可修改。`--yes` 只暂存文件，不提交。之后由人审查并提交，用 `git config core.hooksPath .githooks` 开启 hook，运行 `npm ci && scripts/verify --all`，再把 `chore/pmx-adopt` 合并到 `main`。
 3. 在项目中运行 `npm ci`（有前端时还要 `(cd frontend && npm ci)`），然后 `scripts/verify --all`。单独的 `scripts/verify` 只检查自基准分支以来的变化，所以在新项目上不运行任何检查。
 4. 开始第一个功能：在项目目录打开 `claude`，用自己的话提出需求，例如“给购物车加上优惠券”。`pmx-run` 技能会接手并从规划开始：分轮提问并附推荐答案，复述计划，展示带验收项的一页摘要请你批准。之后才开始写代码。

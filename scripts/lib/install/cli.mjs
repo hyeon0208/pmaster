@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { normalize } from "./answers.mjs";
+import { TEXT } from "./screen/text.mjs";
 import { ghReady, githubPlan, printable, runPlan } from "./github.mjs";
 import { checkIdentity, checkOut, dirtyWarning, enableHooks, firstCommit, planFiles, withRecord, writeFiles } from "./install.mjs";
 
@@ -39,12 +40,16 @@ if (args.answers) {
 } else {
   if (!process.stdin.isTTY) fail("run it in a terminal for the wizard, or pass --answers <file> --out <folder>", 2);
   const login = spawnSync("gh", ["api", "user", "--jq", ".login"], { encoding: "utf8" });
-  const { runWizard } = await import("./wizard.mjs");
+  const { runWizard, stoppedText } = await import("./wizard.mjs");
   try {
     const w = await runWizard({ githubLogin: login.status === 0 ? login.stdout.trim() : undefined });
     raw = w.answers;
     out ??= w.out;
-  } catch { fail("cancelled", 130); }
+  } catch (e) {
+    if (e.message !== "cancelled") throw e;
+    console.error(stoppedText(e.lang));
+    process.exit(130);
+  }
 }
 
 const { answers, errors } = normalize(raw);
@@ -60,7 +65,9 @@ if (dirty) console.error(dirty);
 const files = withRecord(planFiles(answers));
 writeFiles(out, files);
 firstCommit(out, answers);
-console.log(`pmx-init: ${files.size} files in ${out}, first commit "chore: pmx-init"`);
+// After the wizard the messages are in the person's language; with an answers file (scripts, agents) in English.
+const says = args.answers ? null : TEXT[answers.docsLanguage].after;
+console.log(says ? `✔ ${says.made(files.size, out)}` : `pmx-init: ${files.size} files in ${out}, first commit "chore: pmx-init"`);
 
 let plan = args.github ? githubPlan(args.github, answers) : githubPlan("<owner>/<repo>", answers);
 let pushed = false;
@@ -84,13 +91,12 @@ enableHooks(out);
 for (const w of plan.warnings) console.error(`warning: ${w}`);
 if (!pushed) {
   // The first push skips pre-push once (--no-verify); the agent's guard blocks that, so a person runs these (real-use K2).
-  console.log(`\nTo put it on GitHub (create the repository first), a person runs these in a terminal in ${out} (an AI agent is blocked from --no-verify):\n${printable(plan)}`);
+  console.log(`\n${says ? says.github(out) : `To put it on GitHub (create the repository first), a person runs these in a terminal in ${out} (an AI agent is blocked from --no-verify):`}\n${printable(plan)}`);
 }
 // cross-review: offered only in the terminal wizard; keys are typed there, never in an answers file.
 if (!args.answers && process.stdin.isTTY) {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  const setUp = await new Promise((r) => rl.question("\nCross review (other AI models also review plans and code; off by default). Set it up now? [y/N] ", (v) => { rl.close(); r(/^y(es)?$/i.test(v.trim())); }));
-  if (setUp) {
+  const { askCrossReview } = await import("./wizard.mjs");
+  if (await askCrossReview(answers.docsLanguage)) {
     spawnSync(path.join(out, "scripts", "pmx-config"), ["cross-review"], { cwd: out, stdio: "inherit" });
     // The project starts clean: the changed setting gets its own commit (real-use F7).
     const changed = spawnSync("git", ["status", "--porcelain", "--", "workflow.config.json"], { cwd: out, encoding: "utf8" }).stdout.trim();
@@ -98,7 +104,7 @@ if (!args.answers && process.stdin.isTTY) {
     if (c && c.status !== 0) console.log(`workflow.config.json is not committed yet: cd ${out} && git commit -m "chore: cross review settings" -- workflow.config.json`);
     else if (c && pushed) console.log(`The cross review commit is not pushed yet: cd ${out} && git push`);
   }
-  else console.log(`Later: cd ${out} && scripts/pmx-config cross-review`);
+  else console.log(`\n${says.cross.title} (${says.crossLater}): cd ${out} && scripts/pmx-config cross-review`);
 }
-console.log("\nCommits and pushes: change git.autoCommit / git.autoPush in workflow.config.json at any time (git.mode then reads custom).");
-console.log(`\nNext: cd ${out} && npm ci${answers.frontend !== "none" ? " && (cd frontend && npm ci)" : ""} && scripts/verify --all`);
+console.log(`\n${says ? says.git : "Commits and pushes: change git.autoCommit / git.autoPush in workflow.config.json at any time (git.mode then reads custom)."}`);
+console.log(`\n${says ? says.next : "Next"}: cd ${out} && npm ci${answers.frontend !== "none" ? " && (cd frontend && npm ci)" : ""} && scripts/verify --all`);

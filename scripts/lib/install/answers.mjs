@@ -11,8 +11,8 @@ export const dbName = (name) => name.replaceAll("-", "_");
 
 // Each question: key, label, kind (text | choice | bool), options (choice), fallback (default), when (shown only if).
 // disabled options are shown but cannot be picked; warn is printed when the option is picked.
-// asked: false is not asked by the wizard or /pmx-start: they take unasked(answers), and the wizard prints the note of
-// that value. An answers file may still set it, and gets the fallback when it does not.
+// asked: false is not asked by the wizard or /pmx-start: they take unasked(answers) and the wizard
+// shows it on the last screen. An answers file may still set it, and gets the fallback when it does not.
 export const QUESTIONS = [
   { key: "name", label: "Service name (lowercase letters, digits, -)", kind: "text", check: (v) => NAME.test(v) && !v.endsWith("-") },
   {
@@ -51,10 +51,6 @@ export const QUESTIONS = [
   {
     key: "design", label: "Design", kind: "choice", fallback: () => "ai",
     asked: false, unasked: (a) => (a.frontend === "none" ? "none" : "ai"),
-    note: {
-      ai: 'Design: AI design page (the only tool for now, not asked). For a project without it, use --answers with "design": "none".',
-      none: "Design: none (no frontend, not asked).",
-    },
     options: [
       { value: "ai", label: "AI design page (HTML)" },
       { value: "pen", label: "Pen", disabled: "not available yet" },
@@ -69,7 +65,20 @@ export const QUESTIONS = [
   { key: "githubOwner", label: "GitHub owner for CODEOWNERS", kind: "text", check: (v) => OWNER.test(v) },
 ];
 
-export const DATABASE_NOTE = "Database: PostgreSQL (fixed, not asked).";
+// Asked before the stacks, and not kept: the answer decides which stacks are asked, and the others become "none".
+export const SHAPES = [
+  { value: "fullstack", disabled: "not available yet" },
+  { value: "split", asks: ["backend", "frontend"] },
+  { value: "backend", asks: ["backend"] },
+  { value: "frontend", asks: ["frontend"] },
+];
+
+// Folder structures of the server code. Only the one the reference code has can be picked; the others are shown.
+export const STRUCTURES = [
+  { value: "feature-layered" },
+  { value: "hexagonal", disabled: "not available yet" },
+  { value: "layered", disabled: "not available yet" },
+];
 
 export const visible = (q, a) => !q.when || q.when(a);
 

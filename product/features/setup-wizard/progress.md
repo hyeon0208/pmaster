@@ -7,3 +7,7 @@ T-101: 설정 화면을 시험판 모양으로 바꾸고 구성을 먼저 묻기
 - 2026-12-23 review: plan 1 reviewers, 12 findings (기획서 5개 전체, 이 기능은 2건 고침)
 - 2026-12-23 reviewers: 1 (by hyeonjun)
 - 2026-12-23 approved: intent and acceptance (10 items) by hyeonjun
+- 2026-12-23 approval: 화면(써 본 뒤) by hyeonjun, "맘에들어 진행해."
+- 2026-12-23 review: code 1 reviewers, 8 findings (8 fixed)
+- 2026-12-23 approval: 보호 파일 패치 적용(설정 화면, 화면 도구 사본, pmx-start) by hyeonjun
+- 2026-12-23 self-correct: nothing due
