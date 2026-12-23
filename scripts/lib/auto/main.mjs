@@ -502,6 +502,16 @@ class Runner {
     return !problem;
   }
 
+  // Before a commit is pushed or merged origin has to hold the state. One lost answer does not hold the task: it would
+  // be done and reviewed again.
+  async saved() {
+    for (let tries = 1; !this.save(); tries++) {
+      if (tries === 3 || this.run.unread || this.configChanged) return false;
+      await sleep(POLL_MS);
+    }
+    return true;
+  }
+
   // A commit would be pushed or merged, but origin does not hold the state it follows from.
   unsealed(task) {
     if (!this.run.unread) return this.hold(task, textOf(this.run.lang).runner.recordUnwritten(this.sealProblem), task.pr);
@@ -905,6 +915,7 @@ class Runner {
     return r;
   }
 
+  // Another value that a hold sets belongs in HOLD (record.mjs) too, or a resume may lose it.
   hold(task, reason, pr, { noRetry = false } = {}) {
     task.status = "held";
     task.heldReason = reason;
@@ -939,7 +950,9 @@ class Runner {
     // waiting: what CI and the reviewers said when the task was put back until main is fixed.
     let prompt = task.sessionId ? task.waiting ?? "Continue the task where you stopped." : leaderPrompt(task, run, branch, { ci });
     task.waiting = null;
-    task.round ??= 0;
+    // Never a round number twice: reviews are stored under it, and those of a second try, or of a round that a cut-off
+    // kept out of the state, would replace earlier ones with their open findings.
+    task.round = Math.max(task.round ?? 0, ...Object.values(this.answers).filter((x) => task.shas.includes(x.sha)).map((x) => Number(x.round) || 0));
     // Working time only: time the runner was not running (computer off) and usage-limit waits are left out.
     let mark = Date.now();
     let waitedSeen = task.waitedMs ?? 0;
@@ -1037,7 +1050,7 @@ class Runner {
       // Push and open or update the pull request; CI runs on the head.
       task.step = "ci";
       this.log({ task: task.id, event: "step", step: task.step });
-      if (!this.save()) return this.unsealed(task);
+      if (!(await this.saved())) return this.unsealed(task);
       const push = pushBranch(wt, branch, head);
       if (!push.ok) return this.hold(task, `push failed: ${push.err}`, task.pr);
       const prProblem = this.pullRequest(task, wt, branch);
@@ -1140,14 +1153,16 @@ class Runner {
   async merge(task, head) {
     const run = this.run;
     if (this.stopped()) return this.save();
+    task.step = "merge";
+      this.log({ task: task.id, event: "step", step: task.step });
+    task.mergeStarted = head;
+    if (!(await this.saved())) return this.unsealed(task);
+    // Asked right before the merge: origin may have taken minutes to answer.
+    if (this.stopped()) return this.save();
     if (hashDir(run.frozenDir) !== run.frozenHash) {
       setStop(this.dir, "frozen tools changed");
       return this.save();
     }
-    task.step = "merge";
-      this.log({ task: task.id, event: "step", step: task.step });
-    task.mergeStarted = head;
-    if (!this.save()) return this.unsealed(task);
     gh(this.root, "pr", "ready", String(task.pr)); // a held task's PR was turned into a draft; a retry undoes that
     const m = gh(this.root, "pr", "merge", String(task.pr), "--squash", "--match-head-commit", head);
     let view = {};

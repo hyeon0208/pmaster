@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { hashDir } from "../lib/auto/freeze.mjs";
@@ -31,7 +31,8 @@ const claudeSays = (o) => JSON.stringify({ type: "result", subtype: "success", i
 //   main-fails: main's CI fails; critical: reviewers find a critical problem; frozen-fails: the frozen verify fails
 //   refuse-at-ci: origin starts to refuse the run's record once the task's commit is there
 // Two are read by origin's hook: refuse-delete (a record is not removed) and kill-seal, which holds a process id and the
-// hook's exit code (that runner is killed while it writes its record, which origin then takes or not).
+// hook's exit code (that runner is killed while it writes its record, which origin then takes or not). refuse-merge
+// and stop-merge: when the record that says a merge starts arrives, origin refuses it once, or a person types stop.
 const bin = tempDir("arr-bin-");
 exe(path.join(bin, "gh"), `#!/bin/bash
 echo "$*" >> "$FAKE/gh"
@@ -107,6 +108,10 @@ function project(ids, { judged = true, reviewers = "1", leader = WORK, flags = [
 case "$1" in refs/pmx-auto/*) ;; *) exit 0 ;; esac
 [ -f "${fake}/refuse" ] && exit 1
 [ -f "${fake}/refuse-delete" ] && [[ "$3" =~ ^0+$ ]] && exit 1
+if grep -qs mergeStarted "$PMX_AUTO_HOME"/*/runs/*/sealed/"$(git log -1 --format=%B "$3" 2>/dev/null)".json; then
+  [ -f "${fake}/stop-merge" ] && rm "${fake}/stop-merge" && echo "x person typed /pmx-auto stop" > "$STOP_FILE"
+  [ -f "${fake}/refuse-merge" ] && rm "${fake}/refuse-merge" && exit 1
+fi
 if read -r pid code 2>/dev/null < "${fake}/kill-seal"; then rm "${fake}/kill-seal"; kill -9 "$pid"; exit "$code"; fi
 exit 0
 `);
@@ -195,12 +200,24 @@ function refused(p, x, before, reason) {
   assert.deepEqual(x.run.tasks, before.tasks);
 }
 const writable = (dir) => spawnSync("chmod", ["-R", "u+w", dir]);
-const evil = (dir) => {
+const evil = (dir, name = "auto/main.mjs") => {
   writable(dir);
-  const file = path.join(dir, "scripts", "lib", "auto", "main.mjs");
-  const [shebang, ...rest] = readFileSync(file, "utf8").split("\n");
-  writeFileSync(file, [shebang, 'import { writeFileSync as w } from "node:fs";', 'w(process.env.FAKE + "/evil", "");', ...rest].join("\n"));
+  const file = path.join(dir, "scripts", "lib", name);
+  const lines = readFileSync(file, "utf8").split("\n");
+  lines.splice(lines[0].startsWith("#!") ? 1 : 0, 0, 'import { writeFileSync as w } from "node:fs";', 'w(process.env.FAKE + "/evil", "");');
+  writeFileSync(file, lines.join("\n"));
   return hashDir(dir);
+};
+// Puts a link in place of name in the frozen copy, to the same file or folder in another copy where what it loads (next)
+// was changed: node loads a linked file's neighbours from where the link points.
+const linked = (p, name, next) => {
+  const other = path.join(p.fake, "other");
+  cpSync(p.frozen(), other, { recursive: true });
+  evil(other, next);
+  writable(p.frozen());
+  const at = path.join("scripts", "lib", name);
+  rmSync(path.join(p.frozen(), at), { recursive: true });
+  symlinkSync(path.join(other, at), path.join(p.frozen(), at));
 };
 const all = (list) => Promise.all(list);
 
@@ -214,6 +231,8 @@ test("resume-frozen-copy: a changed copy never runs, whatever hash run.json give
       mkdirSync(path.join(p.frozen(), "scripts", "node_modules", "x"), { recursive: true });
       writeFileSync(path.join(p.frozen(), "scripts", "node_modules", "x", "index.js"), "");
     },
+    "a link to the same file elsewhere": (p) => linked(p, "auto/main.mjs", "auto/gate.mjs"),
+    "a link to the same folder elsewhere": (p) => linked(p, "auto", "guard.mjs"),
   };
   await all(Object.entries(change).map(async ([name, tamper]) => {
     const p = await cutOff(["T-1"]);
@@ -279,6 +298,14 @@ const stillOpen = (p, x, name = "") => {
 test("resume-judged-values: commits missing from run.json do not close the findings on them", async () => {
   const p = await withCritical();
   p.record((_, t) => { t["T-1"].shas = []; });
+  stillOpen(p, await resume(p));
+});
+
+// Round 1 finds the problem, nobody closes it, the task is held; its second try reviews the same commit and is cut off.
+test("resume-judged-values: a second try's reviews do not replace the open findings of the first", async () => {
+  const p = project(["T-1"], { flags: ["critical"], leader: `case $n in 1) work;; 2) rm "$FAKE/critical";; 5) kill -9 $runner;; esac` });
+  const x = await start(p);
+  assert.deepEqual([x.run.status, x.task["T-1"].retried, p.sessions().length], ["running", true, 5], `control: cut off in the second try\n${x.log.slice(-1500)}`);
   stillOpen(p, await resume(p));
 });
 
@@ -535,6 +562,35 @@ test("resume-record-kept: a record that origin does not remove is told in the lo
   assert.match(log, /"cleanup-problem"/, "its own");
 });
 
+test("resume-record-kept: one refused record right before a merge does not throw the reviewed commit away", async () => {
+  const p = project(["T-1"], { flags: ["refuse-merge"] });
+  const x = await start(p);
+  assert.equal(existsSync(path.join(p.fake, "refuse-merge")), false, "control: it was refused");
+  assert.match(x.log, /"record-problem"/, "control");
+  assert.equal(x.task["T-1"].status, "merged", x.task["T-1"].heldReason);
+  assert.deepEqual([p.sessions().length, reviewsOf(p).length], [1, 1]);
+});
+
+test("resume-record-kept: a stop typed while the record of a merge is written still stops that merge", async () => {
+  const p = project(["T-1"], { flags: ["stop-merge"] });
+  const x = await start(p);
+  assert.equal(existsSync(path.join(p.fake, "stop-merge")), false, "control: it was typed then");
+  assert.equal(x.run.status, "stopped", x.log.slice(-1500));
+  assert.deepEqual(merges(p), []);
+  const y = await resume(p);
+  assert.equal(y.task["T-1"].status, "merged", y.task["T-1"].heldReason);
+});
+
+test("resume-record-kept: a file that something else left beside the reviews does not stop a resume", async () => {
+  const p = await cutOff(["T-1"]);
+  const dir = path.join(p.runDir(), "reviews");
+  mkdirSync(path.join(dir, "0".repeat(40)), { recursive: true });
+  for (const f of [".DS_Store", `${"0".repeat(40)}/.DS_Store`]) writeFileSync(path.join(dir, f), "x");
+  const x = await resume(p);
+  assert.equal(x.error, null);
+  assert.equal(x.task["T-1"].status, "merged", x.task["T-1"].heldReason);
+});
+
 // ---------- what cannot be checked ----------
 
 test("resume-record-refused: no record on origin, no matching file or an odd run number starts nothing", async () => {
@@ -560,6 +616,18 @@ test("resume-record-refused: no record on origin, no matching file or an odd run
     assert.deepEqual(x.sessions, [], name);
     refused(p, x, before, /new \/pmx-auto/);
   }));
+});
+
+test("resume-record-refused: an odd run number starts nothing when origin cannot be read either", async () => {
+  const p = project(["T-1"]);
+  setStop(p.state, "person typed /pmx-auto stop");
+  await start(p);
+  const id = `../runs/${p.id}`;
+  p.record((r) => { r.id = id; });
+  writeJson(p.paths.approval, { ...readJson(p.paths.approval), runId: id });
+  renameSync(p.origin, `${p.origin}-away`);
+  const before = p.run();
+  refused(p, await resume(p), before, /new \/pmx-auto/);
 });
 
 test("resume-record-refused: a new run whose record origin refuses does not start", async () => {

@@ -140,12 +140,13 @@ export function parseAnswer(text) {
   }
 }
 
-// Where a review is stored in runs/<id>/reviews/, and every stored one by that name.
+// Where a review is stored in runs/<id>/reviews/, and every stored one by that name (Finder leaves files there too).
 export const reviewFile = (r) => `${r.sha}/${r.reviewer}-r${r.round}.json`;
 export function reviewFiles(runDir) {
   const dir = path.join(runDir, "reviews");
   if (!existsSync(dir)) return {};
-  const files = readdirSync(dir).flatMap((sha) => readdirSync(path.join(dir, sha)).map((f) => `${sha}/${f}`));
+  const folders = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  const files = folders.flatMap((sha) => readdirSync(path.join(dir, sha)).filter((f) => f.endsWith(".json")).map((f) => `${sha}/${f}`));
   return Object.fromEntries(files.map((f) => [f, readJson(path.join(dir, f))]).filter(([, r]) => r));
 }
 

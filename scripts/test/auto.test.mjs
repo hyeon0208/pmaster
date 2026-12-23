@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gateReasons, openCriticals } from "../lib/auto/gate.mjs";
 import { limitOf, parseStream } from "../lib/auto/claude.mjs";
@@ -119,6 +119,33 @@ test("freeze copies scripts read-only and the hash notices a change", () => {
   chmodSync(path.join(dest, "scripts", "verify"), 0o644);
   writeFileSync(path.join(dest, "scripts", "verify"), "exit 0\n");
   assert.notEqual(hashDir(dest), h);
+});
+
+test("the frozen copy holds no links, and its hash tells a link or a moved border between files", () => {
+  const root = tempDir("auto-freeze-");
+  const put = (f, text) => { mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); writeFileSync(path.join(root, f), text); };
+  put("scripts/a", "A");
+  put("scripts/lib/b", "B");
+  put("elsewhere/c", "C");
+  symlinkSync(path.join(root, "elsewhere", "c"), path.join(root, "scripts", "linked"));
+  const dest = path.join(root, "frozen");
+  const h = freeze(root, dest);
+  put("elsewhere/c", "changed later");
+  assert.equal(hashDir(dest), h, "a link in the project is copied as what it pointed to");
+  const swap = (name, change) => {
+    const at = path.join(dest, "scripts", name);
+    renameSync(at, path.join(root, "aside"));
+    change(at);
+    assert.notEqual(hashDir(dest), h, name);
+    rmSync(at, { recursive: true });
+    renameSync(path.join(root, "aside"), at);
+    assert.equal(hashDir(dest), h, "control: as it was");
+  };
+  swap("a", (at) => symlinkSync(path.join(root, "aside"), at));
+  swap("lib", (at) => symlinkSync(path.join(root, "aside"), at));
+  for (const f of ["a", "lib/b"]) rmSync(path.join(dest, "scripts", f));
+  writeFileSync(path.join(dest, "scripts", "a"), "A\0scripts/lib/b\0B");
+  assert.notEqual(hashDir(dest), h, "one file that holds the next one's name and text");
 });
 
 function repo() {

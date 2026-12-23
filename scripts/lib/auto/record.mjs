@@ -2,7 +2,7 @@
 // T-081): a leader could change that file, the frozen copy and the stored reviews past the guard, and a cut-off runner
 // is not there to write its own values back. Each save goes to runs/<id>/sealed/<hash>.json on this computer, and only
 // that hash to origin, as the message of a commit without files at refs/pmx-auto/<id> (no branch, no tag). A resume uses
-// the file that matches origin's hash; from run.json it takes only holds (keepHolds, docs/adr/0020).
+// the file that matches origin's hash; from run.json it takes only what holds a task back (keepHolds, docs/adr/0020).
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -73,7 +73,8 @@ const holdOf = (t) => Object.fromEntries(HOLD.map((k) => [k, t[k]]));
 export function keepHolds(run, found) {
   for (const f of [].concat(found.tasks ?? [])) {
     const t = run.tasks.find((x) => x.id === f?.id);
-    if (t) for (const k of ["toldSecurity", "criteriaClosed"]) if (f[k]) t[k] = true; // these also only hold back
+    // Marks that also only hold back: no public words of its leader, no new criteria files.
+    if (t) for (const k of ["toldSecurity", "criteriaClosed"]) if (f[k]) t[k] = true;
     if (f?.status !== "held" || (t && (ends(t) || same(holdOf(t), holdOf(f))))) continue;
     if (!t) {
       run.tasks.push({ ...f, noRetry: true, unkept: true });

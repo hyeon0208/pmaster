@@ -22,13 +22,13 @@ const env = { ...process.env, CLAUDE_PROJECT_DIR: repoRoot };
 const TEAM = { git: { mode: "team", mergeInto: "dev", needPR: true, autoCommit: false, autoPush: false } };
 const FAST = { git: { mode: "fast", mergeInto: "main", needPR: false, autoCommit: false, autoPush: false } };
 // line may be a function of the repo, to name real commits made by setup.
-function prePush(line, cfg = TEAM, setup) {
+function prePush(line, cfg = TEAM, setup, as = env) {
   const dir = repo(cfg);
   try {
     const shas = setup?.(dir);
     // The branch rules are under test, not the secret scan that follows them.
     if (setup) writeFileSync(path.join(dir, "scripts", "check-secrets"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-    return spawnSync("bash", [path.join(repoRoot, ".githooks", "pre-push")], { cwd: dir, input: typeof line === "function" ? line(shas) : line, encoding: "utf8", env });
+    return spawnSync("bash", [path.join(repoRoot, ".githooks", "pre-push")], { cwd: dir, input: typeof line === "function" ? line(shas) : line, encoding: "utf8", env: as });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -48,6 +48,18 @@ test("pushing to dev is refused", () => {
 test("deleting main or dev is refused, even when main pushes are allowed", () => {
   assert.equal(prePush(`(delete) ${zero} refs/heads/dev abc\n`).status, 1);
   assert.equal(prePush(`(delete) ${zero} refs/heads/main abc\n`, FAST).status, 1);
+});
+
+// The second layer for forms the guard does not read (resume-record). A person may clean up what an old run left.
+test("the record of an autonomous run is not written or removed by an agent's push", () => {
+  const push = (claude) => {
+    const { CLAUDECODE, ...person } = env;
+    const line = `(delete) ${zero} refs/pmx-auto/20261223-000000 abc\n`;
+    return prePush(line, TEAM, undefined, claude ? { ...person, CLAUDECODE: "1" } : person);
+  };
+  assert.equal(push(true).status, 1);
+  assert.match(push(true).stderr, /refs\/pmx-auto/);
+  assert.equal(push(false).status, 0);
 });
 
 // Two real commits on main: a, then b on top of it; c is a sibling of b (a rewrite).

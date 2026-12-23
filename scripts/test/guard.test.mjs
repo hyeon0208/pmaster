@@ -260,11 +260,15 @@ test("the record of an autonomous run on origin is not written or removed by an 
     "git push origin feat/x :pmx-auto/20261223-000000",
     `git push --prune origin 'refs/heads/${any}:refs/pmx-auto/${any}'`,
     `git push --prune origin 'refs/${any}'`,
+    "git push --prune origin 'refs*:refs*'",
+    "git push --prune origin '*:*'",
     "git push --repo=origin HEAD:refs/pmx-auto/20261223-000000",
     ...["-X DELETE", "-XDELETE", "-X=DELETE", "-iX DELETE", "--method DELETE", "--method=DELETE"].map((x) => `gh api ${x} repos/o/r/git/refs/pmx-auto/20261223-000000`),
+    ...["refs%2Fpmx-auto%2F1", "refs/pmx%2Dauto/1", "refs/heads/../pmx-auto/1"].map((x) => `gh api -X DELETE repos/o/r/git/${x}`),
     ...["-f ref=", "-fref=", "-F ref=", "--field ref=", "--raw-field ref=", "--raw-field=ref="].map((x) => `gh api repos/o/r/git/refs ${x}refs/pmx-auto/20261223-000000`),
   ]) assert.match(blocked(c) ?? "", /refs\/pmx-auto/, c);
-  for (const c of ["git push origin feat/x", "git push origin feat/pmx-auto/x", "git push origin HEAD:refs/heads/feat/pmx-auto", `git ls-remote origin 'refs/pmx-auto/${any}'`, "gh api repos/o/r/git/matching-refs/pmx-auto/"]) assert.equal(blocked(c), null, c);
+  assert.ok(blocked("git -c remote.origin.push=:refs/pmx-auto/20261223-000000 push origin"), "a refspec given as a setting");
+  for (const c of ["git push origin feat/x", `git push origin 'feat/${any}'`, "git push origin feat/pmx-auto/x", "git push origin HEAD:refs/heads/feat/pmx-auto", `git ls-remote origin 'refs/pmx-auto/${any}'`, "gh api repos/o/r/git/matching-refs/pmx-auto/"]) assert.equal(blocked(c), null, c);
 });
 
 test("reading core.hooksPath or aliases is allowed", () => {
