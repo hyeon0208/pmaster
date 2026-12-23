@@ -139,10 +139,11 @@ test("asked-once: the question comes in three languages and says what is sent, t
     assert.match(q.question, /OpenAI/, lang);
     assert.match(q.question, /Improve the model for everyone/, lang);
     assert.match(q.question, /Settings > Data controls/, lang);
-    assert.equal(q.question.split("\n").length, 5, `${lang}: ask, sent, training, usage, company rules`);
+    assert.match(q.question.split("\n")[2], /~\/\.codex\/AGENTS\.md/, `${lang}: the person's own instructions go too, said right after what is sent`);
+    assert.equal(q.question.split("\n").length, 6, `${lang}: ask, sent, own instructions, training, usage, company rules`);
     assert.equal(q.options.length, 2);
   }
-  const words = { ko: ["보내는 것", "사용량"], en: ["What is sent", "Usage"], zh: ["发送的内容", "用量"] };
+  const words = { ko: ["보내는 것", "스킬 이름", "사용량"], en: ["What is sent", "names of your skills", "Usage"], zh: ["发送的内容", "技能名称", "用量"] };
   for (const lang of LANGS) for (const w of words[lang]) assert.ok(questionOf(lang).question.includes(w), `${lang}: ${w}`);
   assert.equal(fake.execs(), 0);
 });
@@ -208,7 +209,7 @@ test("asked-once: the way to turn it off needs no login", () => {
 // changed: raise QUESTION_VERSION and put the new hash here. Only the wording: put the new hash here.
 test("asked-once: the texts belong to the version that is saved with the answer", () => {
   const texts = createHash("sha256").update(JSON.stringify(LANGS.map((lang) => questionOf(lang)))).digest("hex").slice(0, 16);
-  assert.deepEqual([QUESTION_VERSION, texts], [1, "b2d8323cc87df2db"]);
+  assert.deepEqual([QUESTION_VERSION, texts], [1, "9244cfabb3d7d218"]);
 });
 
 test("asked-once: pmx-run section 1 tells to run the command beside the reviewer question", () => {

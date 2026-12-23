@@ -80,7 +80,7 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | Point (seat) | Decision | Reason |
 |---|---|---|
 | 로그아웃이나 API 키 로그인에서는 `--again`이 질문을 내지 않아 끌 수 없음 (goal-3) | accepted | 재현함. 이미 켜져 있으면(저장된 답이나 `crossReview`) 로그인과 상관없이 질문을 냄. 테스트 더함 |
-| 질문 글에 `~/.codex/AGENTS.md`와 스킬 이름도 간다는 말이 없음 (goal-3, bugs-1) | 사람에게 물음 | 맞는 지적. 승인된 글이라 혼자 바꾸지 않음. `docs/configuration.md`, ADR 0021, CHANGELOG에는 적음 |
+| 질문 글에 `~/.codex/AGENTS.md`와 스킬 이름도 간다는 말이 없음 (goal-3, bugs-1) | 사람에게 물음, 승인받아 고침 | 맞는 지적. 승인된 글이라 혼자 바꾸지 않고 물음. 2026-12-23에 승인받아 세 언어에 한 줄 더함(intent의 "질문 글에 더한 한 줄"). `docs/configuration.md`, ADR 0021, CHANGELOG에는 이미 적혀 있음 |
 | 실제 `codex exec`가 새 인자로 답하는지 모름 (goal-3, fresh-2) | accepted (글만) | 실제 리뷰는 승인 범위("이 저장소의 변경뿐")를 넘게 되어 돌리지 않음. CHANGELOG에 가짜로만 시험했다고 적고, 돌릴지는 사람에게 물음 |
 | 리더의 기획 리뷰에서 난 실패를 실행기가 모름 (goal-3) | accepted | 승인된 "한 번 실패하면 그 실행에서는 그만"과 어긋남. 표시를 실행 폴더의 파일 `codex-failed`로 바꿔 두 쪽이 함께 봄 |
 | 실패한 뒤의 작업 보고에 Codex가 빠진 이유가 없음 (goal-3) | accepted | 작업마다 "앞서 실패해 부르지 않음"을 적음 |

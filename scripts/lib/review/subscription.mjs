@@ -20,6 +20,7 @@ const TEXT = {
     question: [
       "이 프로젝트의 리뷰에 Codex(ChatGPT 구독)도 쓸까요? 답을 기억하고 다음부터 묻지 않습니다.",
       "보내는 것: 리뷰마다 기획 글이나 바뀐 코드 전체가 OpenAI로 갑니다. git에 아직 넣지 않은 새 파일도 들어가고, 자율 작업에서는 요청한 글도 갑니다. 비밀값이 보이면 보내지 않습니다.",
+      "내 Codex 개인 지침(~/.codex/AGENTS.md)과 스킬 이름도 함께 갑니다.",
       "학습: Free·Plus·Pro 같은 개인 계정은 \"Improve the model for everyone\" 설정이 켜져 있으면(기본값) 보낸 내용이 학습에 쓰일 수 있습니다. pmaster는 이 설정을 볼 수 없으니 ChatGPT의 Settings > Data controls에서 확인하세요.",
       "사용량: 구독 한도를 씁니다. 요금제에 따라 ChatGPT와 함께 쓰는 한도입니다. 회사 요금제나 크레딧을 산 계정은 돈이 더 나갈 수 있습니다.",
       "회사 코드라면 회사 규칙을 먼저 확인하세요.",
@@ -36,6 +37,7 @@ const TEXT = {
     question: [
       "Should this project's reviews also use Codex (your ChatGPT subscription)? The answer is kept and not asked again.",
       "What is sent: for each review, the whole plan or all of the changed code goes to OpenAI. New files not yet in git are included, and in autonomous work your request too. When a secret is found, nothing is sent.",
+      "Your personal Codex instructions (~/.codex/AGENTS.md) and the names of your skills are sent too.",
       "Training: with a personal account (Free, Plus, Pro), what is sent may be used for training while the setting \"Improve the model for everyone\" is on (the default). pmaster cannot see this setting; check it in ChatGPT under Settings > Data controls.",
       "Usage: this uses your subscription's limit, which some plans share with ChatGPT. A company plan, or an account with bought credits, may be charged more.",
       "For company code, check your company's rules first.",
@@ -52,6 +54,7 @@ const TEXT = {
     question: [
       "这个项目的评审也使用 Codex（ChatGPT 订阅）吗？会记住你的回答，以后不再询问。",
       "发送的内容：每次评审时，整份计划或全部改动的代码会发送到 OpenAI。尚未加入 git 的新文件也包括在内，自主工作中还会发送你的请求。发现密钥时不会发送。",
+      "你的 Codex 个人指令（~/.codex/AGENTS.md）和技能名称也会一并发送。",
       "训练：Free、Plus、Pro 等个人账号在 \"Improve the model for everyone\" 设置开启时（默认开启），发送的内容可能被用于训练。pmaster 看不到这项设置，请在 ChatGPT 的 Settings > Data controls 中确认。",
       "用量：会使用订阅额度。根据套餐，这可能是与 ChatGPT 共用的额度。公司套餐或购买了点数的账号可能会产生额外费用。",
       "如果是公司的代码，请先确认公司的规定。",
