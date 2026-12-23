@@ -109,6 +109,11 @@ export async function runWizard({ input = process.stdin, output = process.stdout
   for (let n = 0; n < QUESTIONS.length; n++) {
     const q = QUESTIONS[n];
     if (!visible(q, a)) continue;
+    if (q.asked === false) {
+      a[q.key] = q.unasked(a);
+      output.write(`${q.note[a[q.key]]}\n`);
+      continue;
+    }
     if (q.key === "backend") output.write(`${DATABASE_NOTE}\n`);
     let v;
     if (q.kind === "text") {

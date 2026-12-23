@@ -20,12 +20,11 @@ Ask in the person's language, a few questions at a time, each with its default a
 | `backend` | `spring-boot` | `none`; NestJS is not available yet (say so, do not offer it) |
 | `kotlinPackage` | `com.example.<name without ->` | only with a backend |
 | `frontend` | `react-vite` | `nextjs` (experimental, outside the v1 scope: say this; it calls the Spring API), `none`; Next.js full stack is not available yet |
-| `design` | `ai` | `none`; Pen is not available yet |
 | `infra` | `terraform` | `none` |
 | `autoApply` | `true` | apply unprotected self-corrections directly |
 | `githubOwner` | `gh api user --jq .login` | for CODEOWNERS |
 
-Database is PostgreSQL; mention it, do not ask. Also ask for the folder (empty or new, outside this clone; default `../<name>`) and whether to put it on GitHub now (`<owner>/<repo>` of an existing empty repository).
+Database is PostgreSQL; mention it, do not ask. `design` is `ai` (the AI design page, the only tool for now): mention it, do not ask; write `none` when the person says they want no design step. When `frontend` is `none`, write `"design": "none"` in the answers file (left out, it means `ai`) and say so. Also ask for the folder (empty or new, outside this clone; default `../<name>`) and whether to put it on GitHub now (`<owner>/<repo>` of an existing empty repository).
 
 ## 2. Install
 
