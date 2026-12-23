@@ -1,0 +1,69 @@
+{
+  "feature": "split-work",
+  "items": [
+    {
+      "id": "split-plan",
+      "description": "scripts/pmx-session plan이 조각마다 바꾸는 파일, 동시에 할 것과 기다릴 것, 합치는 순서와 그 이유를 보여 준다",
+      "steps": [
+        "조각마다 제목과 files가 보임",
+        "동시에 할 수 있는 조각은 같은 Round에 있음",
+        "합치는 순서에서 기대는 조각과 같은 파일을 바꾸는 조각은 뒤에 오고 이유가 붙음",
+        "목록 밖의 끝나지 않은 작업을 기다리는 조각은 맨 뒤에 오고, 그 조각끼리도 depends 순서를 지킴"
+      ],
+      "verify": "node --test --test-name-pattern '^split-plan' scripts/test/split-work.test.mjs"
+    },
+    {
+      "id": "split-one-by-one",
+      "description": "자동 머지가 켜져 있으면 plan이 병렬을 권하지 않고 합치는 순서대로 하나씩 하라고 말한다",
+      "steps": [
+        "git.autoMerge가 true면 worktree 병렬이라고 말하지 않고 하나씩 하라는 줄과 이유가 나옴",
+        "false면 지금처럼 병렬이라고 나옴"
+      ],
+      "verify": "node --test --test-name-pattern '^split-one-by-one' scripts/test/split-work.test.mjs"
+    },
+    {
+      "id": "split-skills",
+      "description": "pmx-plan은 큰 변경을 조각으로 나누는 법을, pmx-run은 나누기를 보여 주고 묻는 법과 승인하지 않으면 하나씩 하는 것을 말한다",
+      "steps": [
+        "pmx-plan: 조각은 그것만 머지돼도 깨지지 않고, 조각마다 자기 기능 폴더와 완료 기준을 두며, 자율 작업의 리더는 나누지 않음",
+        "pmx-run: 분명한 승인만 병렬이고 그 밖의 답은 하나씩",
+        "pmx-run: 나누기 승인은 머지 승인이 아님",
+        "pmx-run: git.needPR이면 pmx-session prs의 목록을 순서대로 보여 줌"
+      ],
+      "verify": "node --test --test-name-pattern '^split-skills' scripts/test/split-work.test.mjs"
+    },
+    {
+      "id": "pr-order",
+      "description": "scripts/pmx-session prs가 열린 PR을 합칠 순서대로 보여 준다: 링크, 바뀌는 내용, 그 순서인 이유",
+      "steps": [
+        "창을 연 기록 없이 TASKS.md의 작업과 브랜치 이름의 작업 번호로 PR을 찾음",
+        "기대는 작업의 PR은 뒤에 오고 이유가 붙음",
+        "기대던 PR이 머지됐으면 TASKS.md를 아직 받지 않았어도 기다리지 않음",
+        "TASKS.md에 끝났다고 적혔어도 PR이 열려 있으면 아직 머지되지 않은 것으로 봄",
+        "작업을 지정하면 그 작업만 나오고, PR이 없는 작업은 없다고 나옴"
+      ],
+      "verify": "node --test --test-name-pattern '^pr-order' scripts/test/split-work.test.mjs"
+    },
+    {
+      "id": "pr-checks",
+      "description": "PR마다 검사 결과를 통과, 실패(이름), 진행 중, 없음으로 보여 주고 초안과 충돌도 알린다",
+      "steps": [
+        "하나라도 실패하면 다른 검사가 진행 중이어도 실패와 그 이름",
+        "건너뛴 검사는 실패가 아님",
+        "검사가 없으면 통과라고 말하지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^pr-checks' scripts/test/split-work.test.mjs"
+    },
+    {
+      "id": "pr-outside",
+      "description": "포크에서 온 PR과 작업을 알 수 없는 PR은 순서에 넣지 않고 따로 알리며, GitHub에 물을 수 없으면 이유를 말하고 실패한다",
+      "steps": [
+        "포크의 브랜치 이름이 작업 번호와 같아도 그 작업의 PR로 세지 않음",
+        "TASKS.md에 없는 작업과 번호가 없는 브랜치도 순서 밖에 이유와 함께 나옴",
+        "PR 제목의 줄바꿈은 목록의 다른 줄처럼 보이지 않음",
+        "gh가 실패하면 그 오류를 보이고 1로 끝남"
+      ],
+      "verify": "node --test --test-name-pattern '^pr-outside' scripts/test/split-work.test.mjs"
+    }
+  ]
+}
