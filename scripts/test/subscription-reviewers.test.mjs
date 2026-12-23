@@ -306,7 +306,7 @@ test("not-without-person: the guard keeps the agent from writing the file, runni
     `echo '{}' > ${file}`, `cp /tmp/x ${file}`, `cp /tmp/config.json ${path.dirname(file)}`, `rm ${file}`, `rm -r ${path.dirname(file)}`, `mv ${path.dirname(file)} /tmp/x`, `tee ${file} < /tmp/x`, `ln ${file} /tmp/x`,
     "node scripts/lib/auto/hook.mjs", "echo '{}' | node scripts/lib/auto/hook.mjs", "cd scripts/lib/auto && node hook.mjs", "CLAUDE_CODE_ENTRYPOINT=cli timeout 5 node scripts/lib/auto/hook.mjs < /tmp/x", "scripts/lib/auto/hook.mjs",
     "node scripts/lib/auto/hook.mjs --check", "node scripts/lib/auto/hook.mjs -c", "node --check /tmp/x.mjs; node scripts/lib/auto/hook.mjs", "bash -c 'node scripts/lib/auto/hook.mjs'", "time node scripts/lib/auto/hook.mjs", "npx tsx scripts/lib/auto/hook.mjs",
-    "npx -y node@22 scripts/lib/auto/hook.mjs", "npx vite-node scripts/lib/auto/hook.mjs", "npx jiti@2 scripts/lib/auto/hook.mjs", "npx -p eslint jiti scripts/lib/auto/hook.mjs", "npx scripts/lib/auto/hook.mjs", "npx -c 'node scripts/lib/auto/hook.mjs'",
+    "npx -y node@22 scripts/lib/auto/hook.mjs", "npx vite-node scripts/lib/auto/hook.mjs", "npx jiti@2 scripts/lib/auto/hook.mjs", "npx -p eslint jiti scripts/lib/auto/hook.mjs", "npx scripts/lib/auto/hook.mjs", "npx -c 'node scripts/lib/auto/hook.mjs'", "npx eslint@npm:node@22 scripts/lib/auto/hook.mjs", "npx someone/eslint scripts/lib/auto/hook.mjs", "npx --package=node@22 eslint scripts/lib/auto/hook.mjs",
     ...["XDG_CONFIG_HOME", "HOME", "PMX_AUTO_HOME", "PMX_AUTO_RUN", "GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE"].flatMap((v) => [
       `${v}=/tmp/x scripts/review plan demo`, `env ${v}=/tmp/x scripts/review plan demo`, `export ${v}=/tmp/x; scripts/review plan demo`, `export ${v}=/tmp/x && scripts/review plan demo`,
       `unset ${v}; scripts/review plan demo`, `${v}=/tmp/x bash scripts/review plan demo`, `${v}=/tmp/x bash -c 'scripts/review plan demo'`, `bash -c '${v}=/tmp/x scripts/review plan demo'`,
@@ -317,7 +317,7 @@ test("not-without-person: the guard keeps the agent from writing the file, runni
   for (const c of blocked) assert.equal(typeof bash(c), "string", c);
   const open = [
     `cat ${file}`, `grep codex ${file}`, "scripts/review plan demo", "scripts/review subscription --again", "timeout 300 scripts/review code demo", "CROSS_REVIEW_TIMEOUT_MS=300000 scripts/review code demo",
-    "cat scripts/lib/auto/hook.mjs", "git diff scripts/lib/auto/hook.mjs", "node --check scripts/lib/auto/hook.mjs", "npx eslint scripts/lib/auto/hook.mjs", "npx -y prettier@3 --check scripts/lib/auto/hook.mjs", "time cat scripts/lib/auto/hook.mjs", "GIT_NO_REPLACE_OBJECTS=1 scripts/review plan demo", "HOME=/tmp/x npm test; scripts/review plan demo", "XDG_CONFIG_HOME=/tmp/x node --test scripts/test/review.test.mjs", "scripts/pmx-auto prepare --tasks t.json",
+    "cat scripts/lib/auto/hook.mjs", "git diff scripts/lib/auto/hook.mjs", "node --check scripts/lib/auto/hook.mjs", "npx eslint scripts/lib/auto/hook.mjs", "npx -y prettier@3 --check scripts/lib/auto/hook.mjs", "npx biome check scripts/lib/auto/hook.mjs", "npx eslint --max-warnings 0 scripts/lib/guard.mjs scripts/lib/auto/hook.mjs", "time cat scripts/lib/auto/hook.mjs", "GIT_NO_REPLACE_OBJECTS=1 scripts/review plan demo", "HOME=/tmp/x npm test; scripts/review plan demo", "XDG_CONFIG_HOME=/tmp/x node --test scripts/test/review.test.mjs", "scripts/pmx-auto prepare --tasks t.json",
   ];
   for (const c of open) assert.equal(bash(c), null, c);
   assert.equal(decide({ tool_name: "Read", tool_input: { file_path: file } }, ctx), null);
@@ -500,6 +500,7 @@ test("claude-instead: every reviewer is told which changed files Codex did not g
   const r = review(dir, ["code", "demo", "--reviewers", "3"], fake);
   assert.match(fake.prompt(), /not shown to you[^\n]*"\.npmrc"/);
   assert.equal(claude(r).match(/Read them yourself[^\n]*"\.npmrc"/g)?.length, 2, r.stdout);
+  assert.match(claude(r), /do not open a \.env file/, "the agent never reads one");
   put(dir, ".npmrc", "TOPSECRET\n");
   assert.ok(!review(dir, ["code", "demo", "--reviewers", "3"], fake).stdout.includes("TOPSECRET"));
 });

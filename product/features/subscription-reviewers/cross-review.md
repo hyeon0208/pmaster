@@ -101,7 +101,8 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | `npx eslint <hook>`, `time cat <hook>`이 막힘 (bugs-1) | accepted | 읽기만 하는 도구는 지나감 |
 | 안전 동작 7개를 지워도 테스트가 통과함 (fresh-2) | accepted | 테스트를 더하고, 복사본에서 7개와 guard 하나를 망가뜨려 모두 실패하는 것을 봄 |
 | "첫 검토"를 `task.need`로 짐작함 (fresh-2) | accepted | 답을 받은 뒤 적는 `task.codexAsked`로 바꿈 |
-| 다시 보기: `npx -y node@22 <hook>`, `npx vite-node <hook>`이 guard를 지나감. `npx eslint`를 풀어 준 수정이 만든 구멍 (bugs-1) | accepted | 재현함. `npx` 뒤는 막고 `eslint`, `prettier`, `biome`만 지나감 |
+| 다시 보기: `npx -y node@22 <hook>`, `npx vite-node <hook>`이 guard를 지나감. `npx eslint`를 풀어 준 수정이 만든 구멍 (bugs-1) | accepted | 재현함. `npx` 바로 뒤가 `eslint`, `prettier`, `biome`일 때만 지나감. 다른 꾸러미를 가리키는 이름(`eslint@npm:node@22`, `someone/eslint`)은 막음 (bugs-1, fresh-2) |
+| 다시 보기: Claude에게 `.env`도 직접 읽으라고 함 (bugs-1) | accepted | 열지 말고 커밋해도 되는지만 보라고 바꿈 |
 | 다시 보기: 실패 표시를 쓰지 못하면 리뷰가 종료 코드 1로 끝남 (bugs-1) | accepted | 재현함. Claude가 자리를 맡고 이유에 `not kept for the run`이 붙음 |
 | 다시 보기: 뒤 작업의 보고에 실제 이유가 없음 (goal-3, bugs-1) | accepted | `codex-failed`에 적힌 이유를 함께 적음. 리더가 제한 시간을 줄여 실패시켜도 보고서에 보임 |
 | 다시 보기: `scripts/review code`는 뺀 비밀 파일을 검토자에게 알리지 않음 (bugs-1) | accepted | 두 흐름이 같은 함수(`withheldText`)로 알림 |

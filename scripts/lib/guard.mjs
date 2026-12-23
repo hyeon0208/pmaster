@@ -773,14 +773,15 @@ function movesAnswer({ words }) {
 }
 
 // Whether the file at words[at], behind a launcher, is what runs and not what a tool reads (`npx eslint <file>`,
-// `node --check <file>`). npx can fetch any runtime (`npx node@22 <file>`), so only the tools known to read pass.
+// `node --check <file>`). npx can fetch any runtime (`npx node@22 <file>`), so only a tool known to read passes there,
+// named right after npx.
 const NPX_READERS = new Set(["eslint", "prettier", "biome"]);
 function startsFile(words, first, at) {
   const before = words.slice(first, at).map((w) => path.basename(w));
   if (before.at(-2) === "node" && ["--check", "-c"].includes(before.at(-1))) return false;
   if (before.includes("npx")) {
-    const named = before.slice(before.indexOf("npx") + 1).filter((w) => !w.startsWith("-")).map((w) => w.replace(/@.*$/, ""));
-    return !named.length || named.some((w) => !NPX_READERS.has(w));
+    const [tool] = words.slice(first + before.indexOf("npx") + 1, at).filter((w) => !["-y", "--yes"].includes(w));
+    return !NPX_READERS.has(tool?.replace(/@[\w.^~-]+$/, "")); // a version, never another package (eslint@npm:node)
   }
   return before.some((w) => RUNTIMES.has(w)) || before.every((w) => w.startsWith("-") || ASSIGNMENT.test(w) || /^[\d.]+[smhd]?$/.test(w) || LAUNCHERS.has(w));
 }

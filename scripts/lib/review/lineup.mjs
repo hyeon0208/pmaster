@@ -131,7 +131,7 @@ export const RELATED_TESTS = "Run only the tests that touch the change, never th
 export function withheldText(files, canRun) {
   if (!files?.length) return [];
   const names = JSON.stringify(files);
-  return [canRun ? `An outside reviewer did not get these changed files, because they may hold secrets. Read them yourself, for security too, and quote no value: ${names}` : `Changed files not shown to you, because they may hold secrets (do not call them reviewed): ${names}`];
+  return [canRun ? `An outside reviewer did not get these changed files, because they may hold secrets. Read them yourself, for security too, and quote no value; do not open a .env file, only say whether it should be committed: ${names}` : `Changed files not shown to you, because they may hold secrets (do not call them reviewed): ${names}`];
 }
 
 // The brief for one seat: persona, the perspectives it covers, in the stage's words (table: the autonomous final
