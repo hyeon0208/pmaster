@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- What `/pmx-auto` checks and reviews is what it merges, whatever a leader session leaves in the `.git` folder it shares with your checkout. The runner now judges each commit in a repository of its own, and the frozen checks and the reviewers work in folders with their own `.git`. Update soon if you use `/pmx-auto`.
+  - `scripts/pmx-auto check` tries this before a start and says what to do when it does not work: a clone with cut history (`git fetch --unshallow`) or one that holds only part of the files (clone it again). A task that meets this during a run is put on hold with git's reason.
+  - When main cannot be read from origin, the task is put on hold after three tries. Before, the copy of main on your computer was used.
+  - When a leader session changes the git settings and the marks that decide what git shows, the report names both and says how to remove them. A file there that cannot be read no longer ends the whole run.
+  - Reviewer sessions no longer get the Claude memory you built up for the project.
+- `scripts/audit-run` finds removed assertions, and `scripts/check-secrets` finds secrets, also in text files that git is set not to show. **You may see new findings in files that were skipped before.** With a git older than 2.41, `scripts/check-secrets` says that it may not see all of them; CI does.
 - One reviewer looks at a change by default, whatever its size, in `pmx-review` and `/pmx-auto`. Risky work gets 2, or 3 when the change is large: code that decides or blocks a merge (the autonomous runner, guard, verify, land, CI settings), login, permissions, payment, secret values and the database. Before, the size alone picked 1 to 5. A number you set (`검토 2-4`, `--reviewers`, `review.reviewers`) always wins, for risky work too. To keep the old counts, set `"review": { "reviewers": { "min": 1, "max": 5 } }` in `workflow.config.json`.
   - The paths of the changed files show whether work is risky. When they do not (a permission check inside `UserService.kt`), a line `- <date> risky: <why>` that the change adds to the feature's progress.md does. It only adds reviewers. The review record says why the work counted as risky.
   - The final check of `/pmx-auto` has 3 reviewers when what the run merged is risky, and otherwise 1 who takes all three views.
