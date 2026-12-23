@@ -19,3 +19,8 @@
 - 2026-12-23 decision: 명령을 찾는 순서에 폴더의 `AGENTS.md`를 둠 — `Commands` 절이 없는 기존 프로젝트가 작업마다 질문받지 않게 함 (by hyeonjun)
 - 2026-12-23 decision: 이미 승인된 `spring-exception`(expert-guides)은 단계 글의 틀린 파일 위치만 고침, 항목과 verify는 그대로 (by hyeonjun)
 - 2026-12-23 #93이 11:29에 병합돼 커밋 4개를 최신 main 위의 새 브랜치로 옮김. 그사이 #104(T-068)도 병합돼 한 번 더 옮겨 `refactor/T-064-stack-neutral`이 됨(e55459c 위). 겹친 곳은 `TASKS.md`의 T-064 줄 자리 하나. 승인된 패치를 Edit로 넣었고 패치와 글자까지 같음(`TASKS.md` 자리만 #104의 줄과 떨어뜨림). 앞의 CLEAR key는 이제 맞지 않아 다시 보기를 받음
+- 2026-12-23 위 승인 줄의 근거: 밤 보고서의 T-064 질문 1번("기획과 완료 기준 4개 승인")에 "추천대로"라고 답함
+- 2026-12-23 확인: 최신 main(e55459c) 위에서 관련 테스트 206개(기준 4개와 `spring-exception` 포함), `check:docs`, `check:config` 통과. 전체 `scripts/verify`는 PR의 CI가 돌림
+- 2026-12-23 self-correct: nothing due
+- 2026-12-23 re-review: CLEAR (content:72efb98e33a5)
+- 2026-12-23 다시 보기에서 남긴 작은 점(고치지 않음): intent 결정표의 "검사 명령" 줄에 폴더의 `AGENTS.md` 단계가 없음(아래 절과 이 기록에는 있음), 첫 커밋 메시지에 `# Conflicts` 줄이 남음, `pmx-run`에 "매 단계마다 구조를 정리"를 더하는 변경은 테스트가 못 잡음
