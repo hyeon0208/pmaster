@@ -67,7 +67,7 @@ export const PROTECTED_PATHS = [
   { re: /^scripts\/lib\/(guard|protected-paths|protected-ask|env-files|land|pr-body|stop-hook|git-config|docs-guard|plan-gate|prove-check|mistakes)\.mjs$/, core: true, owners: ["/scripts/"] },
   // loaded by the hooks and checks above (the session-start, prompt and status line hooks, verify, review lineup)
   { re: /^scripts\/lib\/(active-record|skills-hook|stage-line|status|status-command|task-records|task-state|state-file|docs-index|cross-review|gradle-versions|json-schema)\.mjs$/, core: true, owners: ["/scripts/"] },
-  { re: /^scripts\/lib\/review\/(lineup|change)\.mjs$/, core: true, owners: ["/scripts/"] },
+  { re: /^scripts\/lib\/review\/(lineup|change|subscription)\.mjs$/, core: true, owners: ["/scripts/"] },
   { re: /(^|\/)workflow\.(config|schema)\.json$/, core: true, owners: ["workflow.config.json", "workflow.schema.json"] },
   { re: /^\.gitleaks(\.toml|ignore)$/, core: true, owners: ["/.gitleaks.toml", "/.gitleaksignore"] }, // gitleaks rules and ignored findings: widening them turns the secret scan off
   // Not blocked (AF15): the agent writes new criteria; verify fails on changed or removed approved items, a person reviews the rest.

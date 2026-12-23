@@ -6,11 +6,12 @@
 // Before sending, the material is scanned with gitleaks and for the configured key values; a hit sends nothing.
 // Reviewers never see each other's opinions. A failed reviewer is left out and named; the run still ends 0.
 // The leader (the main model) decides per point; the report ends with an empty decision table for that.
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { codexAnswer, loginProblem, runCodex, withCodex } from "./review/subscription.mjs";
 import { resolveBase } from "./verify/git.mjs";
 
 export const PROVIDERS = {
@@ -26,7 +27,8 @@ const MAX_FILE_BYTES = 200_000;
 // earlier cross-review reports (reviewers must not see other opinions).
 const SECRET_FILE = /(^|\/)(\.env(?!\.example$)(\.[^/]*)?|[^/]*\.(pem|key|p12|pfx|jks|keystore|ppk)|id_(rsa|dsa|ecdsa|ed25519)[^/]*|\.netrc|\.npmrc|\.pgpass|credentials(\.json)?)$/i;
 const OPINIONS = /(^|\/)product\/features\/[^/]+\/cross-review\.md$/;
-export const neverSent = (f) => SECRET_FILE.test(f) || OPINIONS.test(f);
+export const isSecretFile = (f) => SECRET_FILE.test(f);
+export const neverSent = (f) => isSecretFile(f) || OPINIONS.test(f);
 
 export function readConfig(root) {
   try {
@@ -212,36 +214,48 @@ async function callHttp(r, prompt, keys, timeoutMs) {
   return text;
 }
 
-// Codex CLI in an empty folder, read-only, with only PATH and HOME (its login) in the environment, told not to run
-// commands. Its read-only sandbox still allows reading files, so this lowers the risk of the material steering it to
-// read secrets; it does not remove it (see README of the plan: remaining risk).
-function callCodex(r, prompt, timeoutMs) {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "cross-review-codex-"));
-  const out = path.join(dir, "answer.txt");
-  const args = ["exec", "-C", dir, "--skip-git-repo-check", "-s", "read-only", "--ephemeral", "-o", out];
-  if (r.model) args.push("-m", r.model);
-  args.push("-");
-  return new Promise((resolve, reject) => {
-    const done = (fn, v) => { clearTimeout(timer); rmSync(dir, { recursive: true, force: true }); fn(v); };
-    const env = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...(process.env.CODEX_HOME ? { CODEX_HOME: process.env.CODEX_HOME } : {}) };
-    const child = spawn("codex", args, { cwd: dir, env, stdio: ["pipe", "ignore", "pipe"] });
-    let err = "";
-    const timer = setTimeout(() => { child.kill("SIGKILL"); done(reject, new Error(`timed out after ${timeoutMs} ms`)); }, timeoutMs);
-    child.stderr.on("data", (d) => { err += d; });
-    child.on("error", (e) => done(reject, new Error(e.code === "ENOENT" ? "codex CLI not installed" : e.message)));
-    child.on("close", (code) => {
-      if (code !== 0) return done(reject, new Error(`codex exit ${code}: ${err.trim().split("\n").pop() ?? ""}`));
-      const text = readText(out);
-      return text?.trim() ? done(resolve, text) : done(reject, new Error("empty answer"));
-    });
-    child.stdin.on("error", () => {});
-    child.stdin.end(`Do not run any commands or read any files; answer from the text below only.\n\n${prompt}`);
-  });
+// What a command that Codex runs may read: the folder it was given and the system files programs need (":minimal"), so
+// material that steers it cannot make it copy the person's files into the review. `-s read-only` limits writing only;
+// the whole home folder stays readable, and it cannot be used together with these settings. ":minimal" leaves the shared
+// temp folders open, so those are closed by name, and the login folder too. Checked with `codex sandbox` 0.163.0 on
+// macOS (docs/adr/0021). A codex that does not know a setting fails (--strict-config) and is not called without it.
+function codexLimits(dir) {
+  const home = path.resolve(process.env.CODEX_HOME || path.join(process.env.HOME || os.homedir(), ".codex"));
+  const closed = [home, existsSync(home) ? realpathSync(home) : home, "/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"];
+  const rules = [[":minimal", "read"], [dir, "read"], ...[...new Set(closed)].map((p) => [p, "deny"])];
+  const settings = [
+    'default_permissions="pmx-review"',
+    `permissions.pmx-review.filesystem={${rules.map(([p, how]) => `${JSON.stringify(p)}="${how}"`).join(",")}}`,
+    "permissions.pmx-review.network.enabled=false",
+  ];
+  return ["--ignore-user-config", "--strict-config", ...settings.flatMap((s) => ["-c", s])];
 }
 
-export function callReviewer(r, prompt, keys, timeoutMs) {
+// Codex CLI in an empty folder, with the limits above and only its login in the environment, told not to run commands.
+async function callCodex(r, prompt, timeoutMs) {
+  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "cross-review-codex-")));
+  const out = path.join(dir, "answer.txt");
+  const args = ["exec", "-C", dir, "--skip-git-repo-check", "--ephemeral", ...codexLimits(dir), "-o", out, ...(r.model ? ["-m", r.model] : []), "-"];
+  try {
+    const done = await runCodex(args, { cwd: dir, timeoutMs, input: `Do not run any commands or read any files; answer from the text below only.\n\n${prompt}` });
+    if (done.missing) throw new Error("codex CLI not installed");
+    if (done.timedOut) throw new Error(`timed out after ${timeoutMs} ms`);
+    if (done.code !== 0) throw new Error(`codex exit ${done.code}: ${done.stderr.trim().split("\n").pop().replaceAll(os.homedir(), "~")}`);
+    const text = readText(out);
+    if (!text?.trim()) throw new Error("empty answer");
+    return text;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// refused and subscription: see withCodex (review/subscription.mjs). The login is looked at again right before each call.
+export async function callReviewer(r, prompt, keys, timeoutMs) {
   const problems = reviewerProblems(r);
-  if (problems.length) return Promise.reject(new Error(`bad config: ${problems.join("; ")}`));
+  if (problems.length) throw new Error(`bad config: ${problems.join("; ")}`);
+  if (r.refused) throw new Error(r.refused);
+  const login = r.subscription ? await loginProblem() : null;
+  if (login) throw new Error(login);
   return r.provider === "codex" ? callCodex(r, prompt, timeoutMs) : callHttp(r, prompt, keys, timeoutMs);
 }
 
@@ -270,7 +284,9 @@ export function report({ mode, date, opinions, failed }) {
 export async function run({ root, mode, slug, env = process.env }) {
   const config = readConfig(root);
   if (!enabled(config)) return { code: 0, out: "cross review: off (crossReview.enabled is not true; nothing was sent)", err: "" };
-  const reviewers = Array.isArray(config.crossReview.reviewers) ? config.crossReview.reviewers : [];
+  const listed = Array.isArray(config.crossReview.reviewers) ? config.crossReview.reviewers : [];
+  const answer = codexAnswer(root, env);
+  const reviewers = withCodex(listed, answer === "yes" ? null : answer); // a person's yes is for scripts/review only
   if (!reviewers.length) return { code: 0, out: "cross review: on, but no reviewers are set (scripts/pmx-config cross-review). Nothing was sent.", err: "" };
   const keys = loadKeys(root, reviewers, env);
   const redact = redactor(keys);

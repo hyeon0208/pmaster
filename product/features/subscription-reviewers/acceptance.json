@@ -1,0 +1,106 @@
+{
+  "feature": "subscription-reviewers",
+  "items": [
+    {
+      "id": "asked-once",
+      "description": "`scripts/review subscription`은 Codex가 ChatGPT로 로그인돼 있고, 답을 저장할 수 있는 창이고, 이 프로젝트의 답이 없을 때만 질문 글과 선택지를 ko·en·zh로 출력한다. 글에는 보내는 것, 학습에 쓰일 수 있음과 끄는 곳, 사용량과 요금이 있다. 답한 뒤에는 같은 저장소의 다른 작업 폴더에서도 묻지 않고, 다른 프로젝트에서는 묻는다. `--again`은 답이 있어도 출력한다. 질문의 판 번호가 오르면 다시 묻는다. 어느 때도 `codex exec`를 부르지 않고, 로그인 출력을 옮기지 않는다. `pmx-run` 1절이 이 명령을 검토자 수 질문과 함께 쓰라고 적는다",
+      "steps": [
+        "가짜 codex가 stderr로 `Logged in using ChatGPT`를 내게 하고 답 없이 세 언어로 부름 → 질문 글마다 보내는 것, `Improve the model for everyone`, 사용량이 있음",
+        "Codex 없음, 로그인 없음, API 키 로그인, 알아볼 수 없는 글, 답하지 않는 가짜(시간 제한), 터미널이 아닌 창, crossReview에 켜진 Codex → 질문 없이 이유 한 줄. API 키 출력의 글은 나오지 않음",
+        "crossReview.enabled가 false이고 목록에만 Codex가 있음 → 질문 글",
+        "답을 저장한 뒤 원래 폴더와 worktree에서 부름 → 질문 없음, 다른 저장소에서 부름 → 질문 글",
+        "`--again`을 붙임 → 질문 글, 저장된 판 번호가 낮음 → 질문 글",
+        "가짜 codex가 받은 명령 기록에 `exec`가 없음",
+        "`pmx-run` SKILL.md의 1절에 `scripts/review subscription`이 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^asked-once' scripts/test/subscription-reviewers.test.mjs"
+    },
+    {
+      "id": "answer-remembered",
+      "description": "사람이 창에서 쓰기나 쓰지 않기를 고르면 hook이 사람 설정 파일(`XDG_CONFIG_HOME`을 따름)에 이 프로젝트의 답을 적고, 저장한 답과 바꾸는 방법을 창에 바로 알린다. 파일에 있던 다른 값과 다른 프로젝트의 답은 그대로다. 검토자 수 질문과 함께 물어도 저장된다",
+      "steps": [
+        "projectsDir와 다른 프로젝트의 답이 있는 파일을 둠",
+        "hook을 프로세스로 실행해 검토자 수 질문과 이 질문의 답을 함께 보냄 → 이 프로젝트의 답이 저장되고 나머지는 같음, 출력 JSON의 systemMessage에 답과 `--again`",
+        "다시 물어 반대로 답함 → 값이 바뀜"
+      ],
+      "verify": "node --test --test-name-pattern '^answer-remembered' scripts/test/subscription-reviewers.test.mjs"
+    },
+    {
+      "id": "not-without-person",
+      "description": "사람의 답 없이는 리뷰의 Codex가 켜지지 않는다. 질문 글이나 선택지 이름·설명이 하나라도 다르거나, 선택지가 아닌 글로 답했거나, 화면 없는 세션이나 자율 작업 세션이면 hook이 저장하지 않고, 사람이 보는 창에서는 켜지지 않았다고 알린다. AI의 도구가 사람 설정 파일을 쓰거나 지우거나, hook을 직접 돌리거나, 설정 폴더를 바꾸는 환경 변수를 붙여 리뷰를 돌리는 것은 guard가 막는다. 설정 파일을 읽는 것과 평소의 리뷰 실행은 막지 않는다",
+      "steps": [
+        "바른 질문과 답 → 저장됨(대조). 같은 입력에서 학습 줄만 빼거나, 선택지 설명만 바꾸거나, 다른 글로 답함 → 저장 안 됨, systemMessage에 켜지지 않았다는 말",
+        "같은 입력에서 환경만 attended가 아니거나 PMX_AUTO_RUN이 있음 → 저장 안 됨",
+        "guard에 설정 파일의 Edit, Write, `echo >`, `cp`, `rm`과 `node scripts/lib/auto/hook.mjs`를 넣음 → 모두 막힘",
+        "guard에 `XDG_CONFIG_HOME=/tmp/x scripts/review plan demo`와 HOME, PMX_AUTO_HOME을 바꾼 것, `env`와 `export`로 바꾼 것을 넣음 → 모두 막힘",
+        "guard에 설정 파일의 Read와 `scripts/review plan demo`를 넣음 → 통과"
+      ],
+      "verify": "node --test --test-name-pattern '^not-without-person' scripts/test/subscription-reviewers.test.mjs"
+    },
+    {
+      "id": "nothing-sent-before-yes",
+      "description": "답이 없거나 쓰지 않기이면 기획 리뷰와 코드 리뷰 모두 구독 검토자를 부르지 않는다. 쓰지 않기이면 프로젝트 `crossReview`에 Codex가 켜져 있어도 그 사람의 리뷰에서는 부르지 않는다. 쓰기이면 `crossReview.enabled`가 false여도 부르고 의견이 리뷰 기록에 남는다",
+      "steps": [
+        "답 없음, 쓰지 않기로 각각 `scripts/review plan`과 `code` → 가짜 codex의 `exec` 기록 없음",
+        "crossReview에 Codex를 켜고 쓰지 않기 → `exec` 기록 없음, 자리 표에 이유",
+        "쓰기로 `scripts/review plan`과 `code` → `exec` 한 번씩, cross-review.md에 의견"
+      ],
+      "verify": "node --test --test-name-pattern '^nothing-sent-before-yes' scripts/test/subscription-reviewers.test.mjs"
+    },
+    {
+      "id": "one-seat",
+      "description": "구독 중인 Codex는 한 리뷰에서 한 자리만 맡는다. 코드 리뷰의 문제 찾기 자리는 Claude가 맡고, 검토자가 1명이면 구독 중인 Codex는 자리를 받지 않는다. 프로젝트 설정의 다른 모델이 먼저 자리를 받고 그 규칙은 바뀌지 않는다. 설정에 Codex가 이미 켜져 있으면 두 번 들어가지 않는다",
+      "steps": [
+        "쓰기로 검토자 1명, 2명, 5명 리뷰 → Codex 자리 0, 1, 1",
+        "코드 리뷰의 bugs 자리는 Claude",
+        "crossReview에 다른 모델 하나를 켬 → 그 모델 다음 자리가 Codex",
+        "crossReview에 다른 모델 하나를 켜고 검토자 1명으로 기획 리뷰 → 지금처럼 그 모델이 맡고 Codex는 없음",
+        "crossReview에 Codex를 켬 → Codex 자리 하나"
+      ],
+      "verify": "node --test --test-name-pattern '^one-seat' scripts/test/subscription-reviewers.test.mjs"
+    },
+    {
+      "id": "claude-instead",
+      "description": "쓰기로 답한 뒤 Codex가 없어지거나, 로그인이 풀리거나, API 키 로그인으로 바뀌거나, 실패하거나, 제한 시간을 넘거나, 보낼 글에 비밀값이 있으면 Claude가 그 자리를 맡고 자리 표에 이유가 남는다. 앞의 세 경우와 비밀값이 있는 경우에는 `codex exec`를 부르지 않는다. 제한 시간을 넘으면 Codex가 띄운 프로세스까지 끝난다. 리뷰는 종료 코드 0으로 끝난다",
+      "steps": [
+        "경우마다 가짜 codex를 바꿔 `scripts/review code`를 돌림",
+        "자리 표에 Claude와 이유, 종료 코드 0. API 키 출력의 글은 기록에 없음",
+        "없음, 로그인 없음, API 키, 비밀값 → `exec` 기록 없음",
+        "자식 프로세스를 띄우고 답하지 않는 가짜 codex로 제한 시간을 넘김 → 자식도 끝나 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^claude-instead' scripts/test/subscription-reviewers.test.mjs"
+    },
+    {
+      "id": "reads-only-its-folder",
+      "description": "Codex를 부르는 인자가 사람의 Codex 설정을 읽지 않게 하고, 읽을 수 있는 곳을 넘긴 임시 폴더와 실행에 꼭 필요한 시스템 파일로 좁히고, 로그인 폴더 읽기를 막는다. 모르는 설정이면 실패하게 하고, 실패하면 제한 없이 다시 부르지 않고 Claude가 맡는다. 실제로 막히는지는 이 테스트가 아니라 구현 첫 단계의 `codex sandbox` 확인으로 본다(progress.md에 결과를 적음)",
+      "steps": [
+        "가짜 codex가 받은 인자에 `--ignore-user-config`, `--strict-config`, 읽을 곳을 정한 권한 설정이 있고 `-s`나 `--sandbox`가 없음",
+        "권한 설정에 홈 폴더나 `/`를 읽게 하는 값이 없고 CODEX_HOME은 막혀 있음(CODEX_HOME을 정한 경우와 정하지 않은 경우)",
+        "가짜 codex가 모르는 설정이라며 실패 → `exec` 한 번뿐, 자리는 Claude"
+      ],
+      "verify": "node --test --test-name-pattern '^reads-only-its-folder' scripts/test/subscription-reviewers.test.mjs"
+    },
+    {
+      "id": "auto-as-approved",
+      "description": "저장된 답이 쓰기이면 자율 작업의 시작 화면에 Codex가 한 자리를 맡고, 코드와 요청한 글이 OpenAI로 가며, 구독 한도를 쓴다는 줄이 ko·en·zh로 있다. [시작]으로 승인된 값만 실행 기록에 들어가고, 실행 도중 저장된 답이 바뀌어도 리더의 기획 리뷰와 실행기는 승인된 값을 쓴다. 사람이 빼라고 하면 그 실행에서는 쓰지 않는다. 저장된 답이 쓰기가 아니면 화면에 줄이 없고 작업 파일로 켤 수도 없다. 값이 없는 옛 승인은 쓰지 않는 것으로 본다",
+      "steps": [
+        "쓰기로 prepare → 화면에 줄, 그 화면으로 시작 → 승인 기록에 Codex",
+        "작업 파일에 subscription false → 줄 없음, 승인 기록에 Codex 없음",
+        "쓰지 않기에서 작업 파일에 subscription true → prepare가 거절",
+        "승인된 실행에서 저장된 답을 쓰지 않기로 바꿔도 커밋 검토와 기획 리뷰 자리에 Codex 하나, 승인되지 않은 실행과 값이 없는 옛 실행에서 쓰기로 바꿔도 0"
+      ],
+      "verify": "node --test --test-name-pattern '^auto-as-approved' scripts/test/subscription-reviewers.test.mjs"
+    },
+    {
+      "id": "auto-codex-seat",
+      "description": "자율 작업의 실행기는 작업마다 첫 검토에만 Codex를 부르고, 문제 찾기 자리는 Claude가 맡는다. 부르기 직전에 로그인을 다시 보고, 한 번 실패하면 그 실행에서는 더 부르지 않는다. Claude가 대신한 이유가 검토 기록과 보고서에 남는다. Codex로 보내는 글에는 비밀 파일(.env, 키 파일)과 앞선 검토 기록의 내용이 없다",
+      "steps": [
+        "승인된 실행의 첫 검토 → Codex 한 자리, 고친 뒤의 검토 → 0",
+        "가짜 codex가 실패 → Claude가 맡고 검토 기록과 보고서에 이유, 다음 작업의 첫 검토에서도 `exec` 없음",
+        "로그인이 API 키로 바뀜 → `exec` 없음, 이유가 남음",
+        "커밋에 `.pem` 파일과 cross-review.md가 있음 → 가짜 codex가 받은 글에 두 파일의 내용이 없음"
+      ],
+      "verify": "node --test --test-name-pattern '^auto-codex-seat' scripts/test/subscription-reviewers.test.mjs"
+    }
+  ]
+}
