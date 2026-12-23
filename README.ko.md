@@ -105,7 +105,7 @@ flowchart LR
 | 문서 | 영어, 한국어, 중국어 | — | — |
 | 커밋과 push | `scripts/land`가 출력한 명령을 사람이 실행(기본). `git.autoCommit`, `git.autoPush`면 AI | — | — |
 | 병렬 세션(`scripts/pmx-session`) | — | tmux, Herdr, cmux | 그 밖의 터미널: 실행할 명령을 출력 |
-| `pmx-review`에서 다른 모델의 검토(`scripts/review`, 한꺼번에 보내기는 `scripts/cross-review`, 기본 꺼짐, 모델이 못 맡는 자리는 Claude가 대신) | — | Gemini, OpenRouter, Groq, Codex CLI, OpenAI 호환 | — |
+| `pmx-review`에서 다른 모델의 검토(`scripts/review`, 한꺼번에 보내기는 `scripts/cross-review`, 기본 꺼짐, 모델이 못 맡는 자리는 Claude가 대신) | — | Gemini, OpenRouter, Groq, Codex CLI(ChatGPT 구독으로도 됨, 프로젝트마다 한 번 물음), OpenAI 호환 | — |
 
 Next.js는 실제 프로젝트에 써 본 뒤 지원으로 옮긴다. 세션과 교차 검토가 "실험"인 이유는 한계 절에 있다.
 
@@ -190,7 +190,7 @@ hook, 기획 단계, 스킬, 문서, Git 모드, verify의 자세한 내용: [do
 - Self-correct는 verify의 실패 서명으로 실수를 묶는다. 식별자 이름이 들어간 린트·타입 오류는 식별자마다 서명이 달라서, 이름이 다른 반복은 같은 실수로 세지 않는다.
 - 실수 기록(`.pmaster/mistakes.jsonl`)은 git에 없고 보호되지 않는다. 실수가 이미 강제되는지 판단하고 수단을 고르는 것은 agent의 판단이다. `scripts/prove-check`는 새 검사가 재현을 잡고 기준에서 통과한다는 것만 보여 준다. 원인을 겨누는지는 `chore(correct)` 커밋을 검토하는 사람이 본다.
 - 병렬 세션: tmux와 Herdr 창은 개발 중 한 번 열어 확인했고, cmux는 문서대로 만들었을 뿐 실행해 보지 않았다. 자동 테스트는 가짜 터미널 프로그램을 쓴다.
-- 교차 검토는 로컬 가짜 서버와 가짜 `codex`로만 시험했고, 실제 외부 API로는 시험하지 않았다. 무료 등급은 보낸 내용을 학습에 쓸 수 있다.
+- 교차 검토는 로컬 가짜 서버와 가짜 `codex`로만 시험했고, 실제 외부 API로는 시험하지 않았다. 무료 등급은 보낸 내용을 학습에 쓸 수 있다. 개인 ChatGPT 계정도 "Improve the model for everyone" 설정을 끄지 않았으면 그렇다. 리뷰 중에 Codex가 다른 파일을 읽지 못하는 것은 macOS에서 Codex의 샌드박스 명령으로만 확인했고 실제 리뷰로는 보지 않았다.
 - 스킬의 효과 측정과 자동 삭제는 아직 없다("스킬이 많으면 컨텍스트가 오염된다" 참고).
 
 ## 라이선스

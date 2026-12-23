@@ -20,3 +20,6 @@ T-067: 구독 중인 Codex를 검토자로 쓰기.
 - 2026-12-23 확인 (가): 실제 `codex sandbox`(0.163.0, macOS, 모델 호출 없음)로 읽기 제한을 봄. 내용은 출력하지 않고 읽히는지만 봄. 대조로 지금 방식(`:read-only`)은 홈 목록, `~/.zshrc`, `~/.ssh` 목록, `~/.codex/auth.json`, 이 저장소가 모두 읽힘. 새 권한 설정은 모두 막음. `:minimal`은 `/tmp`를 열어 두어 `/tmp`와 `/var/tmp`를 따로 막으니 막힘(넘긴 폴더가 `/tmp` 안에 있어도 그 폴더는 읽힘). 쓰기와 네트워크도 막힘. 남는 것: `/`와 `/Applications`의 목록, `/etc`, `/usr`, `/Library/Preferences`
 - 2026-12-23 확인 (가): 틀린 설정 이름은 `codex sandbox`에서 실패하거나 더 좁게 막힘(홈이 열린 경우 없음). `codex exec`의 `--strict-config`는 (나)에서만 볼 수 있음
 - 2026-12-23 red: 완료 기준 9개의 테스트를 먼저 씀. 새 파일 `scripts/lib/review/subscription.mjs`가 아직 없어 9개 모두 실패
+- 2026-12-23 implement: 기준 9개의 테스트 22개 통과. 관련 기존 테스트(리뷰, 자율 작업, guard, 보호 파일, 문서) 통과, `npm run check:docs`·`check:config` 통과. 전체 검사는 CI가 함
+- 2026-12-23 확인 (가): 코드가 실제로 만든 설정 그대로 `codex sandbox`(모델 호출 없음)를 돌림. 넘긴 폴더만 읽히고 홈 목록, `~/.codex/auth.json`, 이 저장소, `/tmp`, 다른 임시 파일, 쓰기, 네트워크는 막힘
+- 2026-12-23 하지 않음 (나): 실제 리뷰 1번은 돌리지 않음. `codex exec`는 사람의 전역 지침(`~/.codex/AGENTS.md`)과 스킬 이름을 스스로 붙여 OpenAI로 보내고(Codex 소스, Context7), 끄는 설정을 찾지 못함. 승인은 "보내는 것은 이 저장소의 변경뿐"이라 넘지 않음. 그래서 확인 못 함: `codex exec`가 새 인자(`--strict-config`와 권한 설정)로 실제로 답하는지, 120초 안에 끝나는지

@@ -27,8 +27,9 @@ import { criteriaReasons, gateReasons, openCriticals, safetyFiles } from "./gate
 import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
 import { notice, notify } from "./notify.mjs";
 import { oneLine, statusText } from "./hook.mjs";
-import { finalSeats, rangeProblem, reviewCommit, roundPlan, storedReviews } from "./review.mjs";
+import { finalSeats, noteCodex, outsideDiff, rangeProblem, reviewCommit, roundModels, roundPlan, storedReviews } from "./review.mjs";
 import { configRange, parseRange, rangeText } from "../review/lineup.mjs";
+import { savedAnswer } from "../review/subscription.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
 import { BASE_CHECKS, changedPaths, ciChecksAlone, ciState, failedLogs, lightChange, readCi, watched } from "./ci.mjs";
 import { addCheck, checkNote, failedText, keepCheck } from "./check-logs.mjs";
@@ -356,7 +357,7 @@ export function pruneRuns(runsDir, current, keep = KEEP_RUNS) {
 
 // A new run from the person's [시작] approval: the words, the reviewer range and the tasks they saw on the start screen.
 export function runFromApproval(approval) {
-  return { id: runId(), status: "running", words: approval.words, reviewers: approval.reviewers, lang: approval.lang, tasks: approval.tasks.map((t, i) => ({ id: t.id ?? `t${i + 1}`, title: t.title, why: t.why ?? "", depends: t.depends ?? [], dependsWhy: t.dependsWhy ?? "", status: "todo", shas: [] })), merged: [], startedAt: new Date().toISOString(), mainCi: null };
+  return { id: runId(), status: "running", words: approval.words, reviewers: approval.reviewers, lang: approval.lang, codex: approval.codex ?? null, tasks: approval.tasks.map((t, i) => ({ id: t.id ?? `t${i + 1}`, title: t.title, why: t.why ?? "", depends: t.depends ?? [], dependsWhy: t.dependsWhy ?? "", status: "todo", shas: [] })), merged: [], startedAt: new Date().toISOString(), mainCi: null };
 }
 
 // The merge gate's facts for one review round, from what the runner collected; the reviewer count is the round's plan
@@ -957,7 +958,7 @@ class Runner {
       // The count inside the approved range, by the size of the whole change against main, measured as scripts/review
       // measures it (review-unify-rest); no valid range stops the run before any reviewer starts.
       const cross = readCrossConfig(this.root);
-      const external = crossEnabled(cross) ? cross.crossReview.reviewers ?? [] : [];
+      const external = roundModels(run, task, crossEnabled(cross) ? cross.crossReview.reviewers ?? [] : []);
       const plan = roundPlan({ wt, head, base: main, run, task, external, light: lightChange({ git, wt, main, head, safety }) });
       if (plan.stop) {
         setStop(this.dir, plan.stop);
@@ -969,6 +970,7 @@ class Runner {
       const ctx = {
         runDir: this.runDir, runId: run.id, root: this.root, sha: head, round: task.round, settings: path.join(run.frozenDir, "settings.json"),
         words: run.words, acceptance: task.acceptanceApproved ?? acceptanceAt(wt, head), diff: git(wt, "diff", `${main}...${head}`).out.slice(0, 400_000),
+        outsideDiff: outsideDiff({ git, wt, main, head, changed }),
         open: openCriticals(prior, head), decisions: decisions.map((d) => `${d.id}: ${d.verdict} — ${d.reason}`).join("\n"),
         worktreeAt: (sha, seat) => {
           const d = this.workDir("review", sha.slice(0, 12), seat);
@@ -985,6 +987,7 @@ class Runner {
         this.save();
       }
       let results = await reviewCommit(ctx, plan.seats);
+      noteCodex(run, task, results);
       if (plan.seats.length) this.log({ task: task.id, event: "reviews", head, round: task.round, answers: results.map((x) => ({ reviewer: x.reviewer, ok: x.ok, critical: (x.findings ?? []).filter((f) => f.severity === "critical").length, other: (x.findings ?? []).filter((f) => f.severity !== "critical").length })) });
       // A failed seat is replaced by a Claude reviewer once; fewer than needed means no merge this round.
       const failedSeats = results.filter((x) => !x.ok);
@@ -1110,8 +1113,8 @@ export async function decide(root, run, question, { runner = runClaude } = {}) {
     "", question,
   ].join("\n");
   const cross = readCrossConfig(root);
-  // intent 4: the enabled cross-review models (at most 4) when on, otherwise three Claude sessions.
-  const external = crossEnabled(cross) ? (cross.crossReview.reviewers ?? []).slice(0, 4) : [];
+  // intent 4: the enabled cross-review models (at most 4, without Codex when the person left it out) when on, otherwise three Claude sessions.
+  const external = crossEnabled(cross) ? (cross.crossReview.reviewers ?? []).filter((r) => run.codex !== "no" || r.provider !== "codex").slice(0, 4) : [];
   const all = Object.keys(VIEWS);
   const views = external.length ? external.map((_, i) => all[i % all.length]) : all;
   const keys = external.length ? loadKeys(root, external) : {};
@@ -1167,16 +1170,19 @@ async function main(argv) {
       return console.error(`pmx-auto prepare: ${e.message}`), 2;
     }
     const { min, max } = parseRange(reviewers);
+    // The person's Codex: their saved answer, or left out of this run. The task file, which the model writes, cannot turn it on.
+    const codex = data.subscription === false ? "no" : savedAnswer(root)?.codex ?? null;
+    if (![undefined, false].includes(data.subscription) && (data.subscription !== true || codex !== "yes")) return console.error('pmx-auto prepare: "subscription" can only be false (leave the subscribed Codex out of this run); a person turns it on by answering scripts/review subscription'), 2;
     // The whole start screen, kept with the tasks and the range it shows: the hook starts only for this text and [start]
     // label, so the model copies it as it is.
     const s = textOf(lang).start;
     const screen = [
       s.question, "", s.tasks(tasks.length, overnightEstimate(pastTaskMinutes(dir), lang)),
       ...tasks.flatMap((t, i) => [`  ${i + 1}. ${t.id ? `${t.id} ` : ""}${t.title}${t.depends?.length ? s.after(t.depends.join(", "), t.dependsWhy) : ""}`, ...(t.why ? [s.why(t.why)] : [])]),
-      s.ends(tasks.length), s.review(s.reviewers(reviewers, data.reviewers !== undefined, min === max, min < 3)), s.report, s.ready,
+      s.ends(tasks.length), s.review(s.reviewers(reviewers, data.reviewers !== undefined, min === max, min < 3)), ...(codex === "yes" ? [s.codex] : []), s.report, s.ready,
       ...(notes.length ? [s.notes(notes.join(" / "))] : []),
     ].join("\n");
-    writeJson(p.pending, { ...pending, tasks, notes, reviewers, lang, screen });
+    writeJson(p.pending, { ...pending, tasks, notes, reviewers, lang, codex, screen });
     console.log(`AskUserQuestion options, exactly: ${[s.start, s.change, s.cancel].map((x) => `"${x}"`).join(", ")}. The question text, as it is (put the result of check after "${s.ready.trim()}", on that line; every other line must stay the same or nothing starts):\n\n${screen}`);
     return 0;
   }

@@ -13,6 +13,7 @@ import { repoKey } from "./auto/state.mjs";
 import { gitConfig } from "./git-config.mjs";
 import { askOrBlock } from "./protected-ask.mjs";
 import { PMASTER_SCRIPTS, PROTECTED_PATHS, fold, protectedRow, realish } from "./protected-paths.mjs";
+import { userConfigFile } from "./review/subscription.mjs";
 import { EVIDENCE_PROTECTED as EVIDENCE_RUN } from "./verify/evidence.mjs";
 import { envBashBlock, envCodeBlock, envToolBlock, gitleaksExtends, isEnvFile } from "./env-files.mjs";
 
@@ -56,6 +57,13 @@ const underAutoHome = (given) => {
   const home = realish(autoHome());
   const abs = realish(given);
   return abs === home || abs.startsWith(`${home}/`) || home.startsWith(`${abs}/`);
+};
+
+// subscription-reviewers (T-067): whether reviews send code to the person's Codex is their answer in this file, saved
+// only by the AskUserQuestion hook. The agent does not write, replace or remove it, nor a folder that holds it.
+const underUserConfig = (given) => {
+  const forms = (p) => [fold(p), fold(realish(p))];
+  return forms(userConfigFile()).some((file) => forms(given).some((abs) => file === abs || file.startsWith(`${abs}/`)));
 };
 
 // auto-guard (intent decision 4, 2026-12-15): the leader of a live autonomous run may change protected paths inside its
@@ -161,7 +169,7 @@ const inTranscripts = (abs, ctx) => {
 export function isProtected(word, ctx) {
   if (!word) return false;
   const abs = absPath(word, ctx);
-  if (underAutoHome(abs) || inTranscripts(abs, ctx)) return true;
+  if (underAutoHome(abs) || underUserConfig(abs) || inTranscripts(abs, ctx)) return true;
   const rel = path.relative(ctx.root, abs);
   // Judged where the path really goes: a symlink in the worktree may lead into another checkout or out of the worktree.
   const real = realish(abs);
@@ -186,7 +194,7 @@ export function holdsProtected(word, ctx) {
   if (rel.startsWith("..") || path.isAbsolute(rel)) {
     if ((ctx.others ?? []).some((o) => inside(o, realish(abs)) || inside(realish(abs), o))) return true;
     // A transcript, or a folder holding the projects folder (a hard link to a transcript is the transcript).
-    if (inTranscripts(abs, ctx) || claudeProjects(ctx).some((p) => inside(realish(abs), p) || inside(path.resolve(abs), p))) return true;
+    if (underUserConfig(abs) || inTranscripts(abs, ctx) || claudeProjects(ctx).some((p) => inside(realish(abs), p) || inside(path.resolve(abs), p))) return true;
     return inside(realish(abs), realish(ctx.root));
   }
   if (isProtected(word, ctx)) return true;
@@ -747,6 +755,40 @@ function checkAuto(bin, args, ctx) {
   return null;
 }
 
+// subscription-reviewers: the agent cannot give the person's answer about Codex by running the hook itself, or by
+// pointing a review (or the start screen) at a config or state folder it filled in.
+const ANSWER_VARS = /^(XDG_CONFIG_HOME|HOME|PMX_AUTO_HOME)$/;
+const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/;
+const LAUNCHERS = new Set([...WRAPPERS, "timeout", "gtimeout", "caffeinate", "setsid", "stdbuf", "xargs", "bash", "sh", "zsh", "dash", "ksh", "node", "source", "."]);
+const setsAnswerVar = (word) => ANSWER_VARS.test(ASSIGNMENT.exec(word)?.[1] ?? "");
+const firstCommand = (words) => words.findIndex((w) => !ASSIGNMENT.test(w));
+
+// Whether a segment changes one of them for the commands after it: `HOME=x` alone, export, declare, unset.
+function movesAnswer({ words }) {
+  const at = firstCommand(words);
+  if (at < 0) return words.some(setsAnswerVar);
+  return ["export", "declare", "typeset", "readonly", "local", "unset"].includes(words[at]) && words.slice(at + 1).some((w) => ANSWER_VARS.test(w.split("=")[0]));
+}
+
+function checkAnswer(words, ctx) {
+  const first = firstCommand(words);
+  if (first < 0) return null;
+  const isRun = (re) => {
+    const at = words.findIndex((w, i) => i >= first && !w.startsWith("-") && [absPath(w, ctx), realish(absPath(w, ctx))].some((p) => re.test(p)));
+    return at === first || (at > first && LAUNCHERS.has(path.basename(words[first]))) ? at : -1;
+  };
+  if (isRun(/\/auto\/hook\.mjs$/) >= 0 && !words.some((w) => w === "--check" || w === "-c")) return "Claude Code runs scripts/lib/auto/hook.mjs, not the agent: it records what a person answered";
+  let at = isRun(/\/scripts\/(review|cross-review)$|\/review\/main\.mjs$|\/cross-review\.mjs$/);
+  if (at < 0) {
+    at = isRun(/\/scripts\/pmx-auto$|\/auto\/main\.mjs$/);
+    if (at < 0 || !words.slice(at + 1).includes("prepare")) return null;
+  }
+  const before = words.slice(0, at);
+  const env = before.some((w) => path.basename(w) === "env");
+  const moved = ctx.answerMoved || before.some((w) => setsAnswerVar(w) || (env && (ANSWER_VARS.test(w.replace(/^(-u|--unset=)/, "")) || /^(-|-[a-zA-Z]*i[a-zA-Z]*|--ignore-environment)$/.test(w))));
+  return moved ? `${path.basename(words[at])} reads the person's answer about Codex from their own folders; the agent does not run it with another XDG_CONFIG_HOME, HOME or PMX_AUTO_HOME` : null;
+}
+
 const DEPLOY = [
   [/^terraform$/, (a) => ["apply", "destroy", "import"].includes(operands(a)[0])],
   [/^kubectl$/, (a) => ["apply", "create", "delete", "replace", "rollout", "scale", "patch", "set", "edit"].includes(operands(a)[0])],
@@ -765,6 +807,9 @@ function rmTargets(bin, args) {
 
 function checkSegment(words, ctx, depth) {
   let w = words.map((x) => expand(x, ctx));
+  const answer = checkAnswer(w, ctx);
+  if (answer) return answer;
+  if (w.some(setsAnswerVar)) ctx = { ...ctx, answerMoved: true }; // for a shell it starts (HOME=x bash -c '…')
   while (w.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) w = w.slice(1);
   while (w.length && WRAPPERS.has(path.basename(w[0]))) {
     w = w.slice(1);
@@ -875,6 +920,7 @@ export function checkBash(command, ctx, depth = 0) {
     segs.push(...all);
     segs.subs.push(...all.subs);
   }
+  if (segs.some(movesAnswer)) ctx = { ...ctx, answerMoved: true };
   for (const inner of segs.subs) {
     const r = checkBash(inner, ctx, depth + 1);
     if (r) return r;

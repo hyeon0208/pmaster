@@ -7,13 +7,14 @@
 // cross-review models get text only (they cannot run code, so bugs and regressions always go to Claude).
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { enabled, loadKeys, callReviewer, readConfig as readCrossConfig, secretProblem } from "../cross-review.mjs";
+import { enabled, loadKeys, callReviewer, neverSent, readConfig as readCrossConfig, redactor, secretProblem } from "../cross-review.mjs";
 import { runWithLimits } from "./claude.mjs";
 import { readJson, writeJson } from "./state.mjs";
 import { textOf } from "./text.mjs";
 import { changeOf } from "../review/change.mjs";
 import { ORIGIN_MAIN } from "../verify/git.mjs";
 import { PERSPECTIVES as SHARED, parseRange, perspectiveText, RELATED_TESTS, reviewerCount, seats, sizeOf, split, touchesScreen } from "../review/lineup.mjs";
+import { withCodex } from "../review/subscription.mjs";
 
 // The perspectives and personas are shared with scripts/review (review-unify); the final check adds "together".
 export const PERSPECTIVES = {
@@ -65,6 +66,26 @@ export function roundPlan({ wt, head, base = ORIGIN_MAIN, run, task, external = 
   if (light && !task.need) return { need: 0, light: true, change, seats: [] };
   task.need = need;
   return { need, change, seats: lineup({ count: need, changed: change.changed, external }) };
+}
+
+// The outside models of a round (called before roundPlan sets task.need). The person's Codex, as approved on the start
+// screen, reads only a task's first review, and none any more once it failed in this run: it uses up their subscription.
+export function roundModels(run, task, listed) {
+  return withCodex(listed, run.codex === "yes" && (task.need || run.codexFailed) ? null : run.codex);
+}
+
+// The diff an outside model gets: without secret files and earlier review records, as scripts/review leaves them out.
+export function outsideDiff({ git, wt, main, head, changed }) {
+  const files = changed.filter((f) => !neverSent(f));
+  return files.length ? git(wt, "diff", `${main}...${head}`, "--", ...files.map((f) => `:(literal)${f}`)).out.slice(0, 400_000) : "";
+}
+
+// Keeps why Claude took the subscribed Codex's seat, for the report. A secret in the change is not Codex's failure.
+export function noteCodex(run, task, results) {
+  const lost = results.find((x) => x.lostCodex);
+  if (!lost) return;
+  task.codexReplaced = lost.why;
+  if (lost.lostCodex === "failed") run.codexFailed = true;
 }
 
 // The final check: three views (together, goal, security) on as many reviewers as the range allows, all views covered.
@@ -151,28 +172,34 @@ const withIds = (answer, seat, round) => ({
   findings: (answer.findings ?? []).map((f, i) => ({ ...f, perspective: findingPerspective(f, seat), id: `${seat.id}-r${round}-${i + 1}` })),
 });
 
-// Runs every seat for one commit and stores the answers. A seat that fails is retried once as a Claude reviewer.
-// ctx: { runDir, sha, round, worktreeAt(sha) -> path, root, settings, words, acceptance, diff, open, decisions, model, run }
+// Runs every seat for one commit and stores the answers. A seat that fails is retried once as a Claude reviewer; why an
+// outside model lost its seat is kept with the answer.
+// ctx: { runDir, sha, round, worktreeAt(sha) -> path, root, settings, words, acceptance, diff, outsideDiff, open, decisions, model, run }
 export async function reviewCommit(ctx, seats) {
   const cross = readCrossConfig(ctx.root);
   const keys = enabled(cross) ? loadKeys(ctx.root, cross.crossReview.reviewers ?? []) : {};
   const one = async (seat) => {
     const base = { reviewer: seat.id, perspective: seat.perspective, perspectives: seat.perspectives ?? [seat.perspective], persona: seat.persona, kind: seat.kind, sha: ctx.sha, round: ctx.round, at: new Date().toISOString() };
     if (seat.kind === "external") {
-      const prompt = `${reviewPrompt({ ...ctx, seat, canRun: false })}\n\nAnswer with one JSON object only: ${JSON.stringify(REVIEW_SCHEMA)}`;
+      const prompt = `${reviewPrompt({ ...ctx, diff: ctx.outsideDiff ?? ctx.diff, seat, canRun: false })}\n\nAnswer with one JSON object only: ${JSON.stringify(REVIEW_SCHEMA)}`;
       const secret = secretProblem(prompt, keys);
+      let why = `not sent: ${secret}`;
       if (!secret) {
         try {
           const answer = parseAnswer(await callReviewer(seat.reviewer, prompt, keys, 10 * 60_000));
           if (answer) return { ...base, ok: true, ...withIds(answer, seat, ctx.round) };
-        } catch {
+          why = "the answer was not the JSON it was asked for";
+        } catch (e) {
           // falls through to a Claude reviewer (intent 3: a reviewer that does not answer is replaced by Claude)
+          why = e.message;
         }
       }
+      if (seat.reviewer.subscription) base.lostCodex = secret ? "not sent" : "failed";
       seat = { ...seat, kind: "claude", id: `${seat.perspective}-claude-for-${seat.id}` };
       base.reviewer = seat.id;
       base.kind = "claude";
       base.replaced = true;
+      base.why = redactor(keys)(why).slice(0, 200);
     }
     const cwd = ctx.worktreeAt(ctx.sha, seat.id);
     const r = await (ctx.run ?? runWithLimits)({

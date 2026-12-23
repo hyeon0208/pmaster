@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // One review for plans and code (review-unify, the pmx-review skill):
 //   scripts/review [plan|code] [<slug>] [--reviewers N|N-M] [--size tiny|small|normal|large] [--root <path>]
+//   scripts/review subscription [--again]   the question whether reviews may use the person's Codex, or why not to ask
 // No stage: the one In Progress task's feature, plan before its approval line and code after.
 // Picks 1 to 5 reviewers (the range: in an autonomous run the one the person approved on its start screen, else
 // --reviewers, the feature's progress.md "reviewers:" line, or review.reviewers in workflow.config.json; the size
 // inside it), splits every perspective over them, runs the seats
-// outside models take (cross review on, after the secret check) and prints a brief for every other seat, which the
-// leader starts as a Claude sub-agent. A model without a key, over its limit or failing is replaced by Claude.
+// outside models take (cross review on, or the person's subscribed Codex, after the secret check) and prints a brief for
+// every other seat, which the leader starts as a Claude sub-agent. A model without a key, over its limit or failing is
+// replaced by Claude.
 // The record (lineup, outside opinions, decision tables; never the briefs) is appended to the feature's cross-review.md.
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, realpathSync } from "node:fs";
@@ -14,16 +16,19 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { buildMaterial, callReviewer, enabled, loadKeys, readConfig, redactor, reviewerProblems, secretProblem } from "../cross-review.mjs";
+import { attended } from "../auto/hook.mjs";
 import { paths, readJson, stateDir } from "../auto/state.mjs";
+import { configLang } from "../auto/text.mjs";
 import { featureState } from "../task-state.mjs";
 import { REAL_COMMITS, resolveBase } from "../verify/git.mjs";
 import { inProgress, readTasks } from "../verify/tasks.mjs";
 import { changeOf } from "./change.mjs";
 import { configRange, parseRange, perspectiveText, rangeText, RELATED_TESTS, reviewerCount, seats, sizeOf, touchesScreen } from "./lineup.mjs";
+import { loginProblem, questionOf, savedAnswer, withCodex } from "./subscription.mjs";
 
 const TIMEOUT_MS = 120_000;
 const LANG = { en: "English", ko: "Korean", zh: "Chinese" };
-const USAGE = "usage: scripts/review [plan|code] [<slug>] [--reviewers N|N-M] [--size tiny|small|normal|large] [--root <path>]";
+const USAGE = "usage: scripts/review [plan|code] [<slug>] [--reviewers N|N-M] [--size tiny|small|normal|large] [--root <path>]\n       scripts/review subscription [--again] [--root <path>]";
 
 const git = (root, ...args) => {
   const r = spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
@@ -36,9 +41,9 @@ export function pickStage(root, slug) {
   return featureState(root, slug).missing.some((m) => m.startsWith("the approval line")) ? "plan" : "code";
 }
 
-// The approved range of the autonomous run this session belongs to (PMX_AUTO_RUN is the runner's running run), read
-// from the runner's state, which the leader cannot write; null outside such a run (review-unify-rest).
-function autoRange(root, env) {
+// The autonomous run this session belongs to (PMX_AUTO_RUN is the runner's running run), read from the runner's state,
+// which the leader cannot write; null outside such a run (review-unify-rest).
+function autoRun(root, env) {
   if (!env.PMX_AUTO_RUN) return null;
   let run;
   try {
@@ -46,7 +51,33 @@ function autoRange(root, env) {
   } catch {
     return null;
   }
-  if (run?.id !== env.PMX_AUTO_RUN || run.status !== "running") return null;
+  return run?.id === env.PMX_AUTO_RUN && run.status === "running" ? run : null;
+}
+
+// Whether this review may use Codex: what the person approved on the run's start screen, else their saved answer.
+function codexAnswer(root, env) {
+  if (!env.PMX_AUTO_RUN) return savedAnswer(root, env)?.codex;
+  const run = autoRun(root, env);
+  return run?.codex === "yes" && run.codexFailed ? null : run?.codex;
+}
+
+// The question for AskUserQuestion, or one line that says why not to ask. Calls no model.
+async function subscription(root, again, env = process.env) {
+  const no = (why) => `review subscription: no question: ${why}`;
+  if (!attended(env)) return no("this window cannot keep the answer (only a person's own Claude Code terminal window can)");
+  const saved = savedAnswer(root, env);
+  if (!again && saved?.current) return no(`already answered for this project: ${saved.codex} (scripts/review subscription --again asks again)`);
+  const config = readConfig(root);
+  if (!again && enabled(config) && [].concat(config.crossReview.reviewers ?? []).some((r) => r?.provider === "codex")) return no("crossReview in workflow.config.json already uses Codex (scripts/review subscription --again lets the person answer for themselves)");
+  const problem = await loginProblem(env);
+  if (problem) return no(problem);
+  return `Ask the person this with AskUserQuestion, every text exactly as it is (with any other text the answer is not saved):\n${JSON.stringify(questionOf(configLang(root)), null, 2)}`;
+}
+
+// The range the person approved for that run.
+function autoRange(root, env) {
+  const run = autoRun(root, env);
+  if (!run) return null;
   try {
     return { range: parseRange(run.reviewers), from: "the autonomous run's start screen" };
   } catch (e) {
@@ -211,7 +242,8 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
   } catch (e) {
     return { code: 2, out: "", err: `scripts/review: ${e.message}` };
   }
-  const models = enabled(config) && Array.isArray(config.crossReview.reviewers) ? config.crossReview.reviewers.filter((r) => !reviewerProblems(r).length) : [];
+  const listed = enabled(config) && Array.isArray(config.crossReview.reviewers) ? config.crossReview.reviewers.filter((r) => !reviewerProblems(r).length) : [];
+  const models = withCodex(listed, codexAnswer(root, env));
   const broken = enabled(config) && Array.isArray(config.crossReview.reviewers) ? config.crossReview.reviewers.filter((r) => reviewerProblems(r).length) : [];
   const lineup = seats({ stage, count, screen, external: models });
   const used = lineup.filter((s) => s.kind === "external").length;
@@ -260,15 +292,17 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
 async function main(argv) {
   let parsed;
   try {
-    parsed = parseArgs({ args: argv, allowPositionals: true, options: { reviewers: { type: "string" }, size: { type: "string" }, root: { type: "string" } } });
+    parsed = parseArgs({ args: argv, allowPositionals: true, options: { reviewers: { type: "string" }, size: { type: "string" }, root: { type: "string" }, again: { type: "boolean", default: false } } });
   } catch (e) {
     console.error(`${e.message}\n${USAGE}`);
     return 2;
   }
   const { values, positionals } = parsed;
   const [stage, slug, extra] = positionals;
-  if ((stage !== undefined && !["plan", "code"].includes(stage)) || extra !== undefined) return console.error(USAGE), 2;
+  const asking = stage === "subscription" && slug === undefined;
+  if ((stage !== undefined && !asking && !["plan", "code"].includes(stage)) || extra !== undefined || (values.again && !asking)) return console.error(USAGE), 2;
   const root = values.root ? path.resolve(values.root) : (git(process.cwd(), "rev-parse", "--show-toplevel") ?? process.cwd()).trim();
+  if (asking) return console.log(await subscription(root, values.again)), 0;
   const r = await run({ root, stage, slug, reviewers: values.reviewers, size: values.size });
   if (r.out) console.log(r.out);
   if (r.err) console.error(r.err);

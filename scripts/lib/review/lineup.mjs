@@ -114,7 +114,7 @@ export function seats({ stage, count, screen = false, external = [] }) {
     persona: PERSPECTIVES[perspectives[0]].persona,
     kind: "claude",
   }));
-  const queue = [...external];
+  const queue = external.filter((r) => count > 1 || !r?.subscription); // the only seat goes to someone who can open the code
   for (const s of out) {
     if (!queue.length) break;
     if (stage === "code" && s.lead === "bugs") continue;
