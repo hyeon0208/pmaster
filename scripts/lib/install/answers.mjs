@@ -11,6 +11,8 @@ export const dbName = (name) => name.replaceAll("-", "_");
 
 // Each question: key, label, kind (text | choice | bool), options (choice), fallback (default), when (shown only if).
 // disabled options are shown but cannot be picked; warn is printed when the option is picked.
+// asked: false is not asked by the wizard or /pmx-start: they take unasked(answers), and the wizard prints the note of
+// that value. An answers file may still set it, and gets the fallback when it does not.
 export const QUESTIONS = [
   { key: "name", label: "Service name (lowercase letters, digits, -)", kind: "text", check: (v) => NAME.test(v) && !v.endsWith("-") },
   {
@@ -48,6 +50,11 @@ export const QUESTIONS = [
   },
   {
     key: "design", label: "Design", kind: "choice", fallback: () => "ai",
+    asked: false, unasked: (a) => (a.frontend === "none" ? "none" : "ai"),
+    note: {
+      ai: 'Design: AI design page (the only tool for now, not asked). For a project without it, use --answers with "design": "none".',
+      none: "Design: none (no frontend, not asked).",
+    },
     options: [
       { value: "ai", label: "AI design page (HTML)" },
       { value: "pen", label: "Pen", disabled: "not available yet" },
