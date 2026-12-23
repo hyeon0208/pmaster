@@ -27,9 +27,10 @@ import { criteriaReasons, gateReasons, openCriticals, safetyFiles } from "./gate
 import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
 import { notice, notify } from "./notify.mjs";
 import { oneLine, statusText } from "./hook.mjs";
-import { finalSeats, noteCodex, outsideChange, rangeProblem, reviewCommit, roundModels, roundPlan, storedReviews } from "./review.mjs";
+import { finalSeats, rangeProblem, reviewCommit, roundPlan, storedReviews } from "./review.mjs";
 import { configRange, parseRange, rangeText } from "../review/lineup.mjs";
 import { savedAnswer, withCodex } from "../review/subscription.mjs";
+import { noteCodex, outsideChange, roundModels } from "./review.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
 import { BASE_CHECKS, changedPaths, ciChecksAlone, ciState, failedLogs, lightChange, readCi, watched } from "./ci.mjs";
 import { addCheck, checkNote, failedText, keepCheck } from "./check-logs.mjs";
@@ -968,9 +969,9 @@ class Runner {
       const prior = storedReviews(this.runDir).filter((x) => task.shas.includes(x.sha));
       const decisions = readLines(path.join(this.runDir, "decisions.jsonl")).filter((d) => d.task === task.id);
       const ctx = {
+        ...outsideChange({ git, wt, main, head, changed }),
         runDir: this.runDir, runId: run.id, root: this.root, sha: head, round: task.round, settings: path.join(run.frozenDir, "settings.json"),
         words: run.words, acceptance: task.acceptanceApproved ?? acceptanceAt(wt, head), diff: git(wt, "diff", `${main}...${head}`).out.slice(0, 400_000),
-        ...outsideChange({ git, wt, main, head, changed }),
         open: openCriticals(prior, head), decisions: decisions.map((d) => `${d.id}: ${d.verdict} — ${d.reason}`).join("\n"),
         worktreeAt: (sha, seat) => {
           const d = this.workDir("review", sha.slice(0, 12), seat);
