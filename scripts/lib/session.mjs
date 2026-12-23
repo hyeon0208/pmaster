@@ -22,6 +22,8 @@ const RESULT = ".pmaster/session-result.md";
 // One file per task: opens run at the same time never rewrite each other's record.
 const REGISTRY = ".pmaster/sessions";
 const ASIDE = ".pmaster/before-merge.patch";
+// Claude Code's Bash tool ends a command after 10 minutes at most: the install has to end, and the session open, before.
+const INSTALL_SEC = 8 * 60;
 export const PROMPT = `Read ${HANDOFF} first and do the task it describes.`;
 
 // A plain relative folder or file. Anything else (a glob, a space-separated list, ".", an absolute path) is
@@ -126,7 +128,7 @@ function movePlan(root, wt, slug) {
   return `moved ${rel} (not committed) to the worktree`;
 }
 
-function handoff(wt, task, branch, base, stack) {
+function handoff(wt, task, branch, base, stack, installed) {
   const docs = ["AGENTS.md", ...task.areas.map((a) => `${a}/AGENTS.md`)];
   if (task.feature) for (const f of ["intent.md", "acceptance.json", "implementation.md", "progress.md"]) docs.push(`product/features/${task.feature}/${f}`);
   // The reference guides of this project's stack (AGENTS.md "Reference Code").
@@ -136,7 +138,7 @@ function handoff(wt, task, branch, base, stack) {
 - Task (TASKS.md line): ${task.line}
 - Folder: ${wt} (branch ${branch}, from ${base}). Work only here.
 - Read first: ${docs.filter((d) => existsSync(path.join(wt, d))).join(", ")}
-
+${installed ? "" : "- The dependency install failed here. Run `scripts/worktree-deps .` (Bash timeout 600000) before any check.\n"}
 Do the task with pmx-run. Put the task line above under "## In Progress" in TASKS.md (add it if it is missing).
 When it is done, save your final report, with the commit commands scripts/land printed, to ${RESULT}: the session that
 opened this one collects it and prints the merge order (land's merge command does not work from this folder).
@@ -165,14 +167,17 @@ async function open(root, id, env, model = null) {
   if (add.status !== 0) return fail(`git worktree add failed: ${add.stderr.trim()}`);
   console.log(`${id}: worktree ${wt} (branch ${branch}, from ${base})`);
   const deps = path.join(wt, "scripts", "worktree-deps");
+  let installed = true;
   if (existsSync(deps)) {
-    const r = spawnSync(deps, [wt], { encoding: "utf8", env });
-    if (r.status !== 0) console.log(`note: scripts/worktree-deps failed; run it before scripts/verify there:\n${r.stdout}${r.stderr}`);
+    console.log(`Preparing node_modules there (up to ${INSTALL_SEC / 60} minutes) …`);
+    const r = spawnSync(deps, [wt], { encoding: "utf8", env: { ...env, PMX_DEPS_LIMIT_SEC: env.PMX_DEPS_LIMIT_SEC || String(INSTALL_SEC) }, maxBuffer: 64 * 1024 * 1024 });
+    installed = r.status === 0;
+    if (!installed) console.log(`note: scripts/worktree-deps failed; run it before scripts/verify there:\n${r.stdout}${r.stderr}`);
   }
   const moved = movePlan(root, wt, task.feature);
   if (moved) console.log(moved);
   mkdirSync(path.join(wt, ".pmaster"), { recursive: true });
-  writeFileSync(path.join(wt, HANDOFF), handoff(wt, task, branch, base, cfg.stack));
+  writeFileSync(path.join(wt, HANDOFF), handoff(wt, task, branch, base, cfg.stack, installed));
 
   // --model: the model the opening session uses, so the new one does not fall back to the default (real-use F14).
   const flags = model ? ["--model", model] : [];

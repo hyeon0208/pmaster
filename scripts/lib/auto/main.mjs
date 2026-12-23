@@ -19,6 +19,7 @@ import { isProtectedRel } from "../guard.mjs";
 import { callReviewer, enabled as crossEnabled, loadKeys, readConfig as readCrossConfig, secretProblem } from "../cross-review.mjs";
 import { prTemplate, prTextFile, readBody } from "../pr-body.mjs";
 import { exactRevertOf, ORIGIN_MAIN } from "../verify/git.mjs";
+import { runLimited } from "../verify/limited.mjs";
 import { runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
 import { publish } from "./report.mjs";
 import { watch } from "./watch.mjs";
@@ -236,6 +237,11 @@ const criteriaPrompt = (head, reasons, { approved, files }, ci = false) => [
   `${finish(ci)} Last line: DONE or BLOCKED: <reason>.`,
 ].join("\n\n");
 
+// The folders whose dependency install scripts/worktree-deps cut at its time limit, and what a leader is told of them.
+// Only the folders: npm's own output may hold a registry's address or login.
+const cutInstalls = (out) => [...out.matchAll(/^worktree-deps: (.+) install cut at the \d+s limit, /gm)].map(([, folder]) => folder);
+const cutNote = (folders) => (folders.length ? `The dependency install was cut at its time limit in: ${folders.join(", ")}. npm did not end; that is a problem of the environment. Do not change code or lockfiles for it.` : "");
+
 // Frozen checks on one commit, in a separate worktree whose check commands are the frozen ones (stage-1 T11).
 // keepIn: the folder that gets the logs of checks that did not pass, before the worktree goes; `kept` says what failed.
 export function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase = baseRef, keepIn } = {}) {
@@ -259,7 +265,7 @@ export function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase = bas
     if (git(dir, "status", "--porcelain").out) git(dir, "-c", "user.name=pmx-auto", "-c", "user.email=pmx-auto@localhost", "commit", "-qam", "pmx-auto: frozen check commands");
     // The checks run the branch's own code (tests the leader wrote), so they get no GitHub login, like the leader.
     const env = sessionEnv(process.env);
-    sh("bash", [path.join(frozen, "scripts", "worktree-deps"), dir], { cwd: dir, env });
+    const installCut = cutInstalls(sh("bash", [path.join(frozen, "scripts", "worktree-deps"), dir], { cwd: dir, env }).out);
     const v = sh("bash", [path.join(frozen, "scripts", "verify"), "--all", "--base", verifyBase, "--root", dir], { cwd: dir, env });
     const a = sh("bash", [path.join(frozen, "scripts", "audit-run"), dir, "--base", baseRef], { cwd: dir, env });
     const verdict = (v.out + v.err).match(/^verify: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)/m)?.[1] ?? `exit ${v.code}`;
@@ -267,7 +273,7 @@ export function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase = bas
     const passed = verdict === "VERIFIED" && audit === "PASS";
     const said = { verify: [v.err, v.out].filter(Boolean).join("\n"), audit: [a.err, a.out].filter(Boolean).join("\n") };
     const kept = passed || !keepIn ? null : keepCheck({ dir, to: keepIn, head: sha, verify: verdict, audit, out: said });
-    return { verify: verdict, audit, report: `${said.verify}\n${said.audit}`.slice(-4000), kept, revertOf, testsRemoved: /fewer tests than the merge-base/.test(v.out) };
+    return { verify: verdict, audit, report: [`${said.verify}\n${said.audit}`.slice(-4000), cutNote(installCut)].filter(Boolean).join("\n"), installCut, kept, revertOf, testsRemoved: /fewer tests than the merge-base/.test(v.out) };
   } finally {
     git(root, "worktree", "remove", "--force", dir);
   }
@@ -782,6 +788,33 @@ class Runner {
     }
   }
 
+  // The dependencies of a leader's or reviewer's folder, installed without the GitHub login (the branch's code may run).
+  // Not waited for in one blocking call: reviewers work meanwhile. A person's stop cuts it; the script then removes the
+  // half-made node_modules, which may take a while. Returns the folders whose install was cut at the limit.
+  async installDeps(wt, task) {
+    const r = await runLimited("bash", [path.join(this.run.frozenDir, "scripts", "worktree-deps"), wt], { cwd: wt, env: sessionEnv(process.env), shouldStop: () => this.stopped(), graceMs: 30_000 });
+    return this.installCut(cutInstalls(r.stdout), task);
+  }
+
+  // Tells the person: the log (and with it the progress lines) each time, the report once a folder. No task: the final check.
+  installCut(folders, task) {
+    if (!folders.length) return folders;
+    this.log({ task: task?.id, event: "deps-cut", folders });
+    const cuts = (this.run.installCuts ??= {});
+    const at = task?.id ?? "";
+    cuts[at] = [...new Set([...(cuts[at] ?? []), ...folders])];
+    return folders;
+  }
+
+  // A reviewer's own checkout with its dependencies. null after a stop: no reviewer starts then.
+  async reviewFolder(dir, sha, task) {
+    if (!existsSync(dir)) {
+      git(this.root, "worktree", "add", "--detach", dir, sha);
+      await this.installDeps(dir, task);
+    }
+    return this.stopped() ? null : dir;
+  }
+
   // Final check (intent 5): the whole change since the start, reviewed together, all checks again. A critical finding
   // becomes one fix task merged the same way; if that does not settle it, the report says so at the top.
   async finalCheck(again = false) {
@@ -793,23 +826,18 @@ class Runner {
     // already passed on its branch (a squash merge puts the criteria and the implementation in one commit, so red
     // cannot be judged across merges; live test 2026-12-14). audit-run still compares with the start of the run.
     const checks = frozenChecks(this.root, run.frozenDir, head, this.workDir("judge"), run.startMain, { verifyBase: head, keepIn: this.checksDir() });
+    this.installCut(checks.installCut ?? []);
     const diff = git(this.root, "diff", `${run.startMain}...${head}`).out.slice(0, 400_000);
     const ctx = {
       runDir: path.join(this.runDir, "final"), runId: run.id, root: this.root, sha: head, round: again ? 2 : 1, settings: path.join(run.frozenDir, "settings.json"),
       words: run.words, acceptance: null, diff, open: [], decisions: "",
-      worktreeAt: (sha, seat) => {
-        const d = this.workDir("final", seat);
-        if (!existsSync(d)) {
-          git(this.root, "worktree", "add", "--detach", d, sha);
-          sh("bash", [path.join(run.frozenDir, "scripts", "worktree-deps"), d], { cwd: d, env: sessionEnv(process.env) });
-        }
-        return d;
-      },
+      worktreeAt: (sha, seat) => this.reviewFolder(this.workDir("final", seat), sha),
     };
     const seats = finalSeats(run.reviewers);
     const results = await reviewCommit(ctx, seats);
     for (const x of seats) git(this.root, "worktree", "remove", "--force", this.workDir("final", x.id));
     const { ok, criticals, problems, few, secret, fix } = finalOutcome({ verify: checks.verify, results, seats, lang: run.lang });
+    if (few && this.stopped()) return this.save(); // the reviewers did not get to answer: a resume does this check again
     run.final = { head, verify: checks.verify, ci: run.mainCi, reviewers: ok.length, criticals: criticals.length, failed: null, failedCheck: checks.kept };
     this.log({ event: "final-check", head, verify: checks.verify, reviewers: ok.length, criticals: criticals.length, ...this.keptLog(checks.kept) });
     if (few) {
@@ -939,8 +967,8 @@ class Runner {
       git(this.root, "fetch", "-q", "origin", "refs/heads/main");
       const add = git(this.root, "worktree", "add", "-b", branch, wt, ORIGIN_MAIN);
       if (!add.ok) return this.hold(task, `worktree: ${add.err}`);
-      sh("bash", [path.join(run.frozenDir, "scripts", "worktree-deps"), wt], { cwd: wt, env: sessionEnv(process.env) });
     }
+    const installCut = await this.installDeps(wt, task); // also after a resume: a stop may have cut the first one
     const failures = new Map();
     // Does CI alone check this change? Read again each round from what the branch changes; the leader is told the same.
     const cfg = readJson(path.join(run.frozenDir, "workflow.config.json"), {});
@@ -951,6 +979,7 @@ class Runner {
     let ci = ciAlone();
     // waiting: what CI and the reviewers said when the task was put back until main is fixed.
     let prompt = task.sessionId ? task.waiting ?? "Continue the task where you stopped." : leaderPrompt(task, run, branch, { ci });
+    prompt = [prompt, cutNote(installCut)].filter(Boolean).join("\n\n");
     task.waiting = null;
     // Never a round number twice: reviews are stored under it, and those of a second try, or of a round that a cut-off
     // kept out of the state, would replace earlier ones with their open findings.
@@ -1038,6 +1067,7 @@ class Runner {
         this.log({ task: task.id, event: "step", step: task.step });
         this.save();
         checks = frozenChecks(this.root, run.frozenDir, head, this.workDir("judge"), main, { keepIn: this.checksDir() });
+        this.installCut(checks.installCut ?? [], task);
       }
       if (!ci && (checks.verify !== "VERIFIED" || checks.audit !== "PASS")) {
         const sig = `checks: ${checks.verify} / ${checks.audit}`;
@@ -1083,14 +1113,7 @@ class Runner {
         runDir: this.runDir, runId: run.id, root: this.root, sha: head, round: task.round, settings: path.join(run.frozenDir, "settings.json"),
         words: run.words, acceptance: task.acceptanceApproved ?? acceptanceAt(wt, head), diff: git(wt, "diff", `${main}...${head}`).out.slice(0, 400_000),
         open: openCriticals(answers(), head), decisions: decisions.map((d) => `${d.id}: ${d.verdict} — ${d.reason}`).join("\n"),
-        worktreeAt: (sha, seat) => {
-          const d = this.workDir("review", sha.slice(0, 12), seat);
-          if (!existsSync(d)) {
-            git(this.root, "worktree", "add", "--detach", d, sha);
-            sh("bash", [path.join(run.frozenDir, "scripts", "worktree-deps"), d], { cwd: d, env: sessionEnv(process.env) });
-          }
-          return d;
-        },
+        worktreeAt: (sha, seat) => this.reviewFolder(this.workDir("review", sha.slice(0, 12), seat), sha, task),
       };
       if (plan.seats.length) {
         task.step = `review round ${task.round}`;
@@ -1102,7 +1125,7 @@ class Runner {
       // A failed seat is replaced by a Claude reviewer once; fewer than needed means no merge this round.
       const failedSeats = results.filter((x) => !x.ok);
       task.checks = { verify: checks.verify, audit: checks.audit };
-      if (failedSeats.length) results = results.concat(await reviewCommit(ctx, failedSeats.map((x, i) => ({ id: `${x.perspective}-retry-${task.round}-${i + 1}`, perspective: x.perspective, perspectives: x.perspectives, persona: x.persona, kind: "claude" }))));
+      if (failedSeats.length && !this.stopped()) results = results.concat(await reviewCommit(ctx, failedSeats.map((x, i) => ({ id: `${x.perspective}-retry-${task.round}-${i + 1}`, perspective: x.perspective, perspectives: x.perspectives, persona: x.persona, kind: "claude" }))));
       for (const x of results) this.answers[reviewFile(x)] = x;
       this.save();
       for (const x of results) if (x.kind === "claude") git(this.root, "worktree", "remove", "--force", this.workDir("review", head.slice(0, 12), x.reviewer));

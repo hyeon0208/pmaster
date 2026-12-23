@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { cutLine, fakeTool, LIFE_MS, LIMIT, LOCK, NPM_SAID, soon, until } from "./deps-limit-helpers.mjs";
 import { digestOf, git as gitAs, initProject, source, update } from "./pmx-update-helpers.mjs";
@@ -128,6 +128,25 @@ test("deps-runner: a task starts after a cut install, which the leader, the log,
   }
   assert.ok(!readFileSync(path.join(x.r.runDir, "log.jsonl"), "utf8").includes(NPM_SAID), "npm's output is in the log");
   assert.ok(await npm.dead());
+});
+
+test("deps-runner: a stop during the install of a task's folder starts no leader, and a resume installs there again", LIMIT, async () => {
+  const hangs = fakeTool("npm", "hang");
+  const x = runnerFor(({ t }) => (t.leaderBlocked = "end of the test"));
+  const folder = path.join(x.r.workDir("wt", "T-1"), "node_modules");
+  const start = Date.now();
+  const waiting = until(() => hangs.pids().length === 2).then(() => setStop(x.r.dir, "person typed /pmx-auto stop"));
+  await x.play(hangs);
+  await waiting;
+  soon(start);
+  assert.equal(x.prompts.length, 0, "the leader started after the stop");
+  assert.ok(await hangs.dead());
+  assert.ok(!existsSync(folder), "a half node_modules is left");
+  rmSync(x.r.p.stop);
+  await x.play(fakeTool("npm", "work"));
+  assert.equal(x.prompts.length, 1);
+  assert.doesNotMatch(x.prompts[0], TOLD);
+  assert.ok(existsSync(folder), "not installed again");
 });
 
 test("deps-review: the installs of two reviewers run side by side, and both reviewers answer after they are cut", LIMIT, async () => {

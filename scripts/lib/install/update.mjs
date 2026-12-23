@@ -541,7 +541,11 @@ function verifyAndFinish(p, { branch, wt, undo }) {
   const g = gitIn(wt);
   console.log(`Written in ${wt} (branch ${branch}) and staged; your checkout is unchanged. Running scripts/verify there …`);
   // The checks of a fresh worktree need node_modules: the release's worktree-deps copies them from this checkout.
-  if (existsSync(path.join(wt, "scripts", "worktree-deps"))) spawnSync(path.join(wt, "scripts", "worktree-deps"), [wt], { cwd: wt, encoding: "utf8" });
+  const deps = path.join(wt, "scripts", "worktree-deps");
+  if (existsSync(deps)) {
+    const r = spawnSync(deps, [wt], { cwd: wt, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    if (r.status !== 0) console.log(`note: scripts/worktree-deps failed; scripts/verify runs without what is missing:\n${r.stdout}${r.stderr}`);
+  }
   const v = spawnSync(path.join(wt, "scripts", "verify"), [], { cwd: wt, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const text = `${v.stdout ?? ""}${v.stderr ?? ""}`.trimEnd().split("\n");
   console.log(text.slice(-40).join("\n"));
