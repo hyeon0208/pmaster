@@ -18,4 +18,4 @@
 - 2026-12-23 approval: 보호 파일 패치(.pmaster/corrections/T-064/check.patch, 스킬 7개) (by hyeonjun)
 - 2026-12-23 decision: 명령을 찾는 순서에 폴더의 `AGENTS.md`를 둠 — `Commands` 절이 없는 기존 프로젝트가 작업마다 질문받지 않게 함 (by hyeonjun)
 - 2026-12-23 decision: 이미 승인된 `spring-exception`(expert-guides)은 단계 글의 틀린 파일 위치만 고침, 항목과 verify는 그대로 (by hyeonjun)
-- 2026-12-23 #93이 11:29에 병합돼 커밋 4개를 최신 main(9e05f82) 위의 새 브랜치 `refactor/T-064-stack-guidance`로 옮김. 겹친 곳은 `TASKS.md`의 T-064 줄 자리 하나. 승인된 패치를 Edit로 넣었고 패치와 글자까지 같음(`TASKS.md` 자리만 #104의 줄과 떨어뜨림). 앞의 CLEAR key는 이제 맞지 않아 다시 보기를 받음
+- 2026-12-23 #93이 11:29에 병합돼 커밋 4개를 최신 main 위의 새 브랜치로 옮김. 그사이 #104(T-068)도 병합돼 한 번 더 옮겨 `refactor/T-064-stack-neutral`이 됨(e55459c 위). 겹친 곳은 `TASKS.md`의 T-064 줄 자리 하나. 승인된 패치를 Edit로 넣었고 패치와 글자까지 같음(`TASKS.md` 자리만 #104의 줄과 떨어뜨림). 앞의 CLEAR key는 이제 맞지 않아 다시 보기를 받음

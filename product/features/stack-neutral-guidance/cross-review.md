@@ -94,3 +94,8 @@ No outside model answered here; the Claude sub-agents report to the leader.
 ### Re-review
 
 세 자리 모두 CLEAR. 작은 점은 모두 고침: "검사 없음" 답에 날짜와 답한 사람을 남기고 보고에 밝힘(bugs-1, fresh-2), CI가 판정하면 그 로그에서 검사 이름을 봄(bugs-1, fresh-2), `pmx-adopt`가 `Commands`에 돌리는 폴더도 쓰게 함(bugs-1), 대조표에 두 줄과 옮기지 않은 문장의 이유를 더함(goal-3), 날짜만 바뀐 `testing` 문서를 되돌림(goal-3). 고치지 않은 것: 글을 새로 더하는 모순(예: "매 단계마다 구조를 정리")은 테스트가 다 잡을 수 없음(goal-3).
+
+### 사람이 정한 것 (2026-12-23, hyeonjun)
+
+- 기획과 완료 기준 4개, 스킬 패치를 승인함. 명령을 찾는 순서에 폴더의 `AGENTS.md`를 두는 것도 승인함.
+- `spring-exception`은 단계 글의 틀린 파일 위치만 고침. 항목, 설명, verify는 그대로임.
