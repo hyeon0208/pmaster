@@ -10,7 +10,7 @@ import path from "node:path";
 import { hashDir } from "../lib/auto/freeze.mjs";
 import { main, Runner } from "../lib/auto/main.mjs";
 import { buildReport } from "../lib/auto/report.mjs";
-import { clearStop, readJson, setStop, writeJson } from "../lib/auto/state.mjs";
+import { clearStop, paths, readJson, setStop, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_")) delete process.env[k];
@@ -92,7 +92,7 @@ function project(ids, { judged = true, files = {} } = {}) {
   g("push", "-q", "origin", "HEAD:refs/heads/main");
   g("fetch", "-q", "origin");
   const logs = tmp("arc-logs-");
-  const frozen = path.join(tmp("arc-frozen-"), "frozen");
+  const frozen = path.join(paths(stateDir(dir)).runDir(RUN), "frozen");
   exe(path.join(frozen, "scripts", "verify"), `#!/bin/bash\n[ -e "${logs}/frozen-fails" ] && echo "verify: NOT VERIFIED" || echo "verify: VERIFIED"\n`);
   for (const f of ["audit-run", "worktree-deps"]) exe(path.join(frozen, "scripts", f), "#!/bin/bash\nexit 0\n");
   writeFileSync(path.join(frozen, "workflow.config.json"), JSON.stringify(CONFIG));
@@ -108,6 +108,13 @@ function project(ids, { judged = true, files = {} } = {}) {
     const r = readJson(p.paths.run);
     change(Object.fromEntries(r.tasks.map((t) => [t.id, t])));
     writeJson(p.paths.run, r);
+  };
+  // What the runner itself kept: saved by a runner, so a resume goes on from it (resume-record).
+  p.save = (change = () => {}) => {
+    const { r } = runner(p, "run");
+    begin(p, r);
+    change(Object.fromEntries(p.run.tasks.map((t) => [t.id, t])));
+    assert.equal(r.save(), true, "control: origin has the record");
   };
   return p;
 }
@@ -205,7 +212,8 @@ test("resume-changed-record: criteria changed in run.json hold the task and stop
 test("resume-changed-record: a task held before is checked too, as it would get its second try", async () => {
   const p = project(["T-1"]);
   await interrupt(p, "T-1");
-  p.record((t) => Object.assign(t["T-1"], { status: "held", heldReason: "CI failure", acceptanceApproved: { [fileOf("T-1")]: EASY } }));
+  p.save((t) => Object.assign(t["T-1"], { status: "held", heldReason: "CI failure" }));
+  p.record((t) => { t["T-1"].acceptanceApproved = { [fileOf("T-1")]: EASY }; });
   const x = await resume(p);
   assert.equal(x.task["T-1"].status, "held");
   assert.deepEqual(x.sessions, []);

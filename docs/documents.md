@@ -1,5 +1,5 @@
 # Documents and files
-<!-- updated: 2026-12-22 -->
+<!-- updated: 2026-12-23 -->
 <!-- pmaster:documents -->
 
 Languages: English | [한국어](documents.ko.md) | [中文](documents.zh.md)
@@ -86,6 +86,7 @@ Everything under `.pmaster/` is made by the scripts and hooks, is not in Git (gi
 | What | Where | Who writes it | When it is read | In Git | When it is deleted |
 |---|---|---|---|---|---|
 | Run state and approval | `~/.pmaster/auto/<repo>/` | `scripts/pmx-auto` and its hooks | by the runner | no | by the runner |
+| State a stopped run goes on from | `~/.pmaster/auto/<repo>/runs/<run>/sealed/`; its hash on origin at `refs/pmx-auto/<run>` | the runner, at each save | by the runner on `/pmx-auto resume` | no (the ref holds only the hash) | when the run is done; the ref of a stopped run when this computer starts a new one |
 | Logs of frozen checks that did not pass | `~/.pmaster/auto/<repo>/runs/<run>/checks/` | the runner | by the leader that fixes them, and by a person (the report names the folder) | no | with the run (the 10 newest stay); the last 6 of a task |
 | Run worktrees and frozen tools | `~/.pmaster/auto-work/<repo>/<run>/` | the runner | by the leader and reviewers | no | after the run |
 | Morning report | `.pmaster/auto/<date>/report.md` | the runner | by a person after the run | no | by hand |
