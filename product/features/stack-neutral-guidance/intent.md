@@ -64,7 +64,7 @@
 - 스택 문서의 명령은 `Commands`라는 영어 제목의 절에 둠 (추정): 스킬이 제목으로 찾는다.
 - 검사로 막는 규칙 표(Konsist)도 Spring 참고 문서로 옮김 (추정): Kotlin 검사 도구의 규칙이다.
 - `checks`도 `Commands`도 없으면 폴더의 `AGENTS.md`에 적힌 명령을 쓰고, 그것도 없을 때 물음 (추정): 이미 있는 프로젝트가 업데이트 뒤 작업마다 질문을 받지 않게 한다.
-- 이미 있는 테스트 `spring-exception`은 `backend/AGENTS.md`에 쓰기 서비스 규칙이 있다고 봄. 규칙이 있는 문서마다 예외가 바로 뒤에 있는지 보게 고치고, Spring application 문서에는 규칙이 꼭 있어야 함 (추정): 완료 기준의 설명과 명령은 그대로다. 단계 글의 "backend/AGENTS.md"와 "세 곳 모두"는 이제 맞지 않으며, 승인된 글이라 사람이 고칠지 정한다.
+- 이미 있는 테스트 `spring-exception`은 `backend/AGENTS.md`에 쓰기 서비스 규칙이 있다고 봄. 규칙이 있는 문서마다 예외가 바로 뒤에 있는지 보게 고치고, Spring application 문서에는 규칙이 꼭 있어야 함 (추정): 완료 기준의 설명과 명령은 그대로다. 단계 글의 틀린 파일 위치("backend/AGENTS.md", 한국어판, "세 곳 모두")만 고친다(hyeonjun 승인 2026-12-23).
 
 ## ⚠ 되돌리기 어려운 결정
 <!-- pmx:hard-decisions -->
