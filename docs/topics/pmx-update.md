@@ -63,6 +63,7 @@ init 프로젝트의 .gitignore(`docs/adr/0013-gitignore-block-in-init-projects.
 - 예전 답변 파일(`branchStrategy` 등, git 모드 전)은 프로젝트의 `git` 블록, 없으면 예전 키와 같은 동작의 git 모드로 읽는다(파일은 그대로).
 - 새 버전의 docs guard가 쓰는 `docs/INDEX.md`가 없으면 프로젝트의 topics·adr로 만들어 더한다(있으면 손대지 않음). adopt가 프로젝트 자체 문서를 검사 밖에 둔 곳(`ownDocs`)에는 더하지 않는다.
 - 반영 위치: 미리보기·반영은 `git.mergeInto` 브랜치에서만 한다(다른 브랜치면 거절 — 그 브랜치의 합치지 않은 일이 업데이트 브랜치에 섞이지 않게). 반영은 프로젝트 옆 worktree(`<프로젝트>-pmx-update-<버전>`)의 새 브랜치에 쓰고 그곳에서 verify를 돌린다. 사람의 checkout과 그 안에서 도는 Claude Code 세션의 hook·guard는 사람이 합칠 때까지 옛 버전 그대로다. 되돌리기는 `git worktree remove --force <worktree> && git branch -D <브랜치>`.
+- 의존성 설치: verify 앞의 `scripts/worktree-deps`는 30분에 스스로 끊는다(T-077, `docs/topics/autonomous-work.md`의 "의존성 설치"). 실패하거나 끊기면 그 출력과 함께 알리고 verify로 간다. 빠진 것은 verify가 정한다.
 - 기록 없는 프로젝트: 태그마다 scripts/·.githooks/·.claude/skills/의 추적 파일이 같은 수를 세어 가장 많은 태그(같으면 새 것)를 보이고, 절반 미만이면 모름. `--base <태그>`를 줘야 반영. 기록이 없으면 프로젝트에 없는 파일은 지운 것이 아니라 추가로 본다. 옛 릴리스도 새 버전 코드도 옛 트리를 계획할 수 없으면(v1.0.0 adopt) 옛 파일을 바이트 그대로 기준으로 쓰고 블록은 기준 없음(고를 것)으로 둔다. 실제 v1.0.0으로 만든 init·adopt 프로젝트에서 반영과 verify VERIFIED를 확인했다(2026-12-17).
 
 ## 서명 열쇠 (사람)

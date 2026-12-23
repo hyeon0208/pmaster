@@ -79,6 +79,11 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   for (const t of skipped) problems.push([w.skippedHead(`${t.id} ${t.title}`), [`${w.happened}${t.heldReason ?? w.dependsHeld}`]]);
   if (run.unread) problems.push([w.unread, [`${w.happened}${w.unreadWhat}`, `${w.effect}${w.unreadEffect}`, `${w.next}${w.unreadNext}`]]);
   if (run.restored?.length) problems.push([w.restored, [`${w.happened}${w.restoredWhat(run.restored.map((x) => cell(w.restoredNames[x] ?? x)).join(", "))}`, `${w.effect}${w.restoredEffect}`]]);
+  // Keyed by task id; the final check's own key is empty.
+  for (const [id, folders] of Object.entries(run.installCuts ?? {})) {
+    const t = tasks.find((x) => x.id === id);
+    problems.push([w.installCut(t ? `${t.id} ${t.title}` : w.final.replace(/^#+ /, "")), [`${w.happened}${w.installCutWhat(cell(folders.join(", ")))}`, `${w.effect}${w.installCutEffect}`, `${w.next}${w.installCutNext}`]]);
+  }
   for (const { t, u } of unverified) problems.push([w.notChecked(`${t.id} ${t.title}`), [u]]);
   if (!publicRepo) for (const x of final?.secret ?? []) problems.push([w.finalSecret, [x]]);
   if (!problems.length) L.push(w.noProblems(Boolean(final)), "");
