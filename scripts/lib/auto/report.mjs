@@ -28,7 +28,7 @@ const cell = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
 // task fields used: id, title, why, status, pr, prUrl, mergeCommit, heldReason, files[{file, note, from, to}],
 // decisions[{what, why}], findings[{severity, title, fixedIn?, kept?}], unverified[string], checks, attempts[string],
 // blocks[{tool, path, reason}] (refused tool calls), leaderBlocked (the leader's BLOCKED: reason), localBranch and
-// uncommitted (where a blocked task's work is), detail and toldSecurity (the leader was given security details),
+// uncommitted (where a blocked task's work is), unkept (a resume found the hold only in run.json), detail and toldSecurity (the leader was given security details),
 // failedChecks (frozen checks that did not pass: check-logs.mjs)
 export function buildReport(run, { repo, now = new Date().toISOString(), publicRepo = false, final = null } = {}) {
   const w = textOf(run.lang).report;
@@ -72,10 +72,13 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     rows.push(...checkLines(t).map((l) => `${w.failedChecks}${l}`));
     const open = (t.findings ?? []).filter((f) => f.severity === "critical" && !f.closed);
     for (const f of open) rows.push(`${w.code}${publicRepo && f.perspective === "security" ? w.securityLocal : `${cell(f.title)}${f.file ? ` (${f.file}${f.line ? `:${f.line}` : ""})` : ""}`}`);
+    if (t.unkept) rows.push(`${w.unkept}${w.unkeptWhat}`);
     rows.push(`${w.next}${w.again(t.id)}`);
     problems.push([w.notMerged(`${t.id} ${t.title}`), rows]);
   }
   for (const t of skipped) problems.push([w.skippedHead(`${t.id} ${t.title}`), [`${w.happened}${t.heldReason ?? w.dependsHeld}`]]);
+  if (run.unread) problems.push([w.unread, [`${w.happened}${w.unreadWhat}`, `${w.effect}${w.unreadEffect}`, `${w.next}${w.unreadNext}`]]);
+  if (run.restored?.length) problems.push([w.restored, [`${w.happened}${w.restoredWhat(run.restored.map((x) => cell(w.restoredNames[x] ?? x)).join(", "))}`, `${w.effect}${w.restoredEffect}`]]);
   for (const { t, u } of unverified) problems.push([w.notChecked(`${t.id} ${t.title}`), [u]]);
   if (!publicRepo) for (const x of final?.secret ?? []) problems.push([w.finalSecret, [x]]);
   if (!problems.length) L.push(w.noProblems(Boolean(final)), "");
@@ -129,6 +132,7 @@ export function publish(root, run, opts) {
   // intent 6: .pmaster/auto/<date>/report.md (a second run on the same day gets report-<id>.md beside it).
   const name = existsSync(path.join(dir, "report.md")) && !readFileSync(path.join(dir, "report.md"), "utf8").includes(run.id) ? `report-${run.id}.md` : "report.md";
   writeFileSync(path.join(dir, name), `${local.body}\n\n<!-- run ${run.id} -->\n`);
+  if (run.unread) return { url: run.issue }; // which issue is the run's comes from a run.json nobody could check
   const shared = buildReport(run, opts);
   let body = shared.body.length > ISSUE_LIMIT ? `${shared.body.slice(0, ISSUE_LIMIT)}\n\n${w.cut}` : shared.body;
   const secret = secretProblem(body, {});

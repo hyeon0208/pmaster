@@ -1,0 +1,67 @@
+{
+  "feature": "prove-install-failed",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "prove-install-last",
+      "description": "의존성 설치가 마지막 경우(기준+검사+재현)에서만 실패하면 검사 증명(scripts/prove-check)은 증명되지 않음이고, 까닭에 실패한 폴더가 나온다 (고치기 전: 아무것도 잡지 않는 검사가 PROVEN)",
+      "steps": [
+        "package-lock.json이 있는 프로젝트에서, 검사 패치와 재현 패치가 함께 있을 때만 1로 끝나는 가짜 npm을 PATH에 두고, 언제나 통과하는 검사와 node_modules가 있어야 통과하는 --run으로 prove-check를 실행",
+        "종료 코드가 1이고 출력과 proof.json의 까닭이 의존성 설치 실패와 그 폴더(.)를 말함",
+        "세 번째 경우의 검사 명령은 돌지 않았고, proof.json의 그 경우에 설치 출력의 끝부분이 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^prove-install-last' scripts/test/prove-check.test.mjs"
+    },
+    {
+      "id": "prove-install-some",
+      "description": "설치가 1번만, 2번만, 1·3번, 2·3번 경우에서 실패해도 증명되지 않음이고 까닭은 의존성 설치 실패와 그 폴더를 말한다 (고치기 전: 넷 모두 PROVEN)",
+      "steps": [
+        "1번만 실패, --run은 node_modules가 있고 검사가 있으면 실패하는 꼴(기준 코드가 이미 걸림)",
+        "2번만 실패, --run은 node_modules가 있고 재현이 있으면 실패하는 꼴(재현이 실행을 깸)",
+        "1·3번 실패, --run은 재현이 있을 때만 node_modules가 필요한 꼴",
+        "2·3번 실패, --run은 검사가 있을 때만 node_modules가 필요한 꼴",
+        "넷 모두 종료 코드 1이고 까닭이 의존성 설치와 폴더(.)를 말함",
+        "1번만 실패해 1번의 실행도 실패하면 까닭이 'propose only'가 아니라 의존성 설치이고, proof.json의 1번 경우에 설치 출력이 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^prove-install-some' scripts/test/prove-check.test.mjs"
+    },
+    {
+      "id": "prove-install-folders",
+      "description": "늘 실패하는 상관없는 폴더가 있어도 다른 폴더가 마지막 경우에서만 실패한 것과, 같은 폴더가 마지막 경우에서만 node_modules 없이 실패한 것을 가려내 증명되지 않음으로 한다 (고치기 전: 둘 다 PROVEN)",
+      "steps": [
+        "examples/x/frontend는 세 경우 모두, 루트는 3번에서만 실패하게 하고, 가짜 npm은 줄바꿈 없이 끝나는 글을 낸 뒤 끝남",
+        "종료 코드 1이고 까닭에 루트(.)가 나오고 examples/x/frontend는 나오지 않음",
+        "루트가 세 경우 모두에서 실패하되 1·2번은 node_modules를 남기고 3번은 남기지 않게 하면 종료 코드 1이고 까닭이 의존성 설치를 말함"
+      ],
+      "verify": "node --test --test-name-pattern '^prove-install-folders' scripts/test/prove-check.test.mjs"
+    },
+    {
+      "id": "prove-install-unknown",
+      "description": "의존성 설치가 어느 폴더인지 말하지 않고 실패하면 세 경우 모두 그래도 증명되지 않는다 (고치기 전: PROVEN)",
+      "steps": [
+        "worktree-deps가 폴더를 보기 전에 0이 아닌 코드로 끝나게 하고(가짜 git이 --git-common-dir에만 실패), 실수를 정말 잡는 검사로 prove-check를 실행",
+        "종료 코드 1이고 까닭이 의존성 설치가 폴더 이름 없이 실패했음을 말하며, 검사 명령은 돌지 않고 남은 두 경우는 not run"
+      ],
+      "verify": "node --test --test-name-pattern '^prove-install-unknown' scripts/test/prove-check.test.mjs"
+    },
+    {
+      "id": "prove-install-always",
+      "description": "세 경우 모두에서 똑같이 설치가 실패하는 상관없는 폴더는 증명을 막지 않고, 그 폴더 이름이 경우마다 출력, proof.json, proof.md에 나온다 (고치기 전: 설치가 실패했다는 말이 어디에도 없음)",
+      "steps": [
+        "examples/x/frontend의 설치만 세 경우 모두에서 실패하게 하고, 실수를 정말 잡는 검사로 prove-check를 실행",
+        "PROVEN이고 종료 코드 0",
+        "출력의 세 경우 줄, proof.json의 installFailed, proof.md에 그 폴더 이름이 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^prove-install-always' scripts/test/prove-check.test.mjs"
+    },
+    {
+      "id": "deps-names-failed",
+      "description": "scripts/worktree-deps는 복사가 실패한 폴더와 npm ci가 실패한 폴더를 한 줄씩 말하고, node_modules가 남았는지도 말한다 (고치기 전: 종료 코드 1뿐)",
+      "steps": [
+        "가짜 cp가 언제나 1로 끝나게 하고, 메인 체크아웃과 lockfile이 같은 폴더로 실행하면 종료 코드 1이고 'worktree-deps: frontend install failed, no node_modules' 줄이 있음",
+        "가짜 npm이 node_modules를 만들고 줄바꿈 없는 글을 낸 뒤 1로 끝나게 하고, lockfile이 다른 폴더로 실행하면 종료 코드 1이고 'worktree-deps: frontend install failed, node_modules left' 줄이 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^deps-names-failed' scripts/test/worktree-deps.test.mjs"
+    }
+  ]
+}

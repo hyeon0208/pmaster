@@ -10,7 +10,7 @@
 //   is saved here too (review/subscription.mjs), so the agent cannot give it.
 // SessionStart: a window opened during a run watches it, after a cut-off run it says so, after an end it shows the summary.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readFileSync, realpathSync } from "node:fs";
+import { mkdirSync, openSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gitConfig } from "../git-config.mjs";
@@ -58,19 +58,15 @@ export function statusText(dir, lang) {
   ].filter(Boolean).join("\n");
 }
 
-// A new run starts from the checkout the person approved (its tools are frozen at once); a resumed run starts from the
-// frozen copy, so a merged pull request that edited the runner or the gate cannot judge the rest of the run.
-export function runnerPath(dir, mode) {
-  const frozen = mode === "resume" ? readJson(paths(dir).run)?.frozenDir : null;
-  const copy = frozen && path.join(frozen, "scripts", "lib", "auto", "main.mjs");
-  return copy && existsSync(copy) ? copy : path.join(path.dirname(fileURLToPath(import.meta.url)), "main.mjs");
-}
+// Always the runner beside this hook, in the person's checkout. A resumed run goes on with its frozen copy's runner, but
+// this one checks that copy first: run.json, which names it, may have been changed (resume-record).
+const RUNNER = path.join(path.dirname(fileURLToPath(import.meta.url)), "main.mjs");
 
 export function startRunner(root, dir, mode = "run") {
   mkdirSync(dir, { recursive: true });
   const log = openSync(path.join(dir, "runner.log"), "a");
   const at = new Date().toISOString();
-  const child = spawn(process.execPath, [runnerPath(dir, mode), mode, "--root", root], { cwd: root, detached: true, stdio: ["ignore", log, log], env: { ...process.env, PMX_AUTO_RUNNER: "1" } });
+  const child = spawn(process.execPath, [RUNNER, mode, "--root", root], { cwd: root, detached: true, stdio: ["ignore", log, log], env: { ...process.env, PMX_AUTO_RUNNER: "1" } });
   child.unref();
   // watch waits for this runner to take over run.json, or says that it could not start.
   writeJson(paths(dir).start, { pid: child.pid, at });

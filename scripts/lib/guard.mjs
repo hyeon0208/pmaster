@@ -430,7 +430,7 @@ function gitAlias(name, ctx) {
 
 // git settings that make git run a program, read another config or talk to another server (review of #27: a leader's
 // core.fsmonitor would run under the runner's GitHub login). Nobody sets them through the agent.
-const GIT_RISKY = /^(core\.(hookspath|fsmonitor|sshcommand|pager|editor|askpass|gitproxy|worktree|attributesfile|excludesfile)|alias\.|include\.|includeif\.|filter\.|diff\.external|diff\..+\.(textconv|command)|merge\..+\.driver|credential\.|gpg\.|ssh\.|url\.|http\.|remote\..+\.(url|pushurl|fetch|receivepack|uploadpack|proxy)|protocol\.|uploadpack\.|receive\.|sequence\.editor|interactive\.difffilter|extensions\.)/i;
+const GIT_RISKY = /^(core\.(hookspath|fsmonitor|sshcommand|pager|editor|askpass|gitproxy|worktree|attributesfile|excludesfile)|alias\.|include\.|includeif\.|filter\.|diff\.external|diff\..+\.(textconv|command)|merge\..+\.driver|credential\.|gpg\.|ssh\.|url\.|http\.|remote\..+\.(url|pushurl|push|fetch|receivepack|uploadpack|proxy)|protocol\.|uploadpack\.|receive\.|sequence\.editor|interactive\.difffilter|extensions\.)/i;
 const riskyMsg = (key) => (/^(core\.hookspath|alias\.)/i.test(key) ? "setting core.hooksPath or a git alias is not allowed" : `setting git ${key.split("=")[0]} is not allowed (it can run a program or change where git reads from)`);
 
 // one-base-rule (T-027): verify, audit-run and /pmx-status compare with origin's remote-tracking refs (verify/git.mjs
@@ -440,6 +440,8 @@ const riskyMsg = (key) => (/^(core\.hookspath|alias\.)/i.test(key) ? "setting co
 const TRACKING = /(^|\/)refs\/remotes(\/|$)/i;
 const TRACKING_DEST = /:((refs\/)?remotes\/|refs\/[^/:]*\*)/i; // <src>:<dst> of a refspec; refs/* covers refs/remotes
 const ORIGIN = /^origin$/i;
+const RUN_RECORD = /^(refs\/)?(pmx-auto\/|[^/]*\*)/i; // the record of an autonomous run (auto/record.mjs), also under refs/* or *
+const OWN_RECORD = "refs/pmx-auto/ on origin holds what a resume of autonomous work is checked against; only its runner writes or removes it";
 function movesTracking(sub, rest) {
   const no = (what) => `${what} can move or drop origin's remote-tracking refs, which verify compares with; \`git fetch origin\` updates them (a person runs anything else)`;
   const ops = operands(rest);
@@ -513,6 +515,7 @@ function checkGit(args, ctx, depth) {
     if (fl.some((f) => f === "-f" || f.startsWith("--force") || f === "--mirror")) return "force push is not allowed";
     if (/f/.test(shortLetters(rest))) return "force push is not allowed";
     const ops = operands(rest);
+    if (ops.some((r) => RUN_RECORD.test(r.split(":").pop()))) return OWN_RECORD;
     const refspecs = ops.slice(1);
     if (refspecs.some((r) => r.startsWith("+"))) return "force push (+refspec) is not allowed";
     if (fl.includes("--all")) return "git push --all includes protected branches";
@@ -708,6 +711,11 @@ function checkPatchCmd(args, ctx) {
   return null;
 }
 
+// Does a gh api call write: by one of these methods or with fields, in every way gh reads them (-X PUT, -XPUT, -X=PUT, -iX PUT)?
+const apiWrites = (text, methods) => new RegExp(`(^|\\s)(-i*X|--method)[\\s=]*(${methods})|(^|\\s)(-i*f|--(raw-)?field|--input)`, "i").test(text);
+
+const unescaped = (text) => { try { return decodeURIComponent(text); } catch { return text; } };
+
 function checkGh(args, ctx) {
   let i = 0;
   const words = [];
@@ -721,12 +729,14 @@ function checkGh(args, ctx) {
   // Opening a pull request or writing refs through the API is a push too.
   if (words[0] === "api" && !gitConfig(ctx.cfg).autoPush) {
     const text = words.slice(1).join(" ");
-    if (/\/(pulls|git\/refs|git\/commits|contents)(\/|\s|$)/.test(text) && /-X\s*(POST|PUT|PATCH)|--method\s*(POST|PUT|PATCH)|-f\s|-F\s|--field|--raw-field|--input/i.test(text)) return NO_PUSH;
+    if (/\/(pulls|git\/refs|git\/commits|contents)(\/|\s|$)/.test(text) && apiWrites(text, "POST|PUT|PATCH")) return NO_PUSH;
   }
   if (words[0] === "api") {
     const text = words.slice(1).join(" ");
     if (/\/merges?(\/|\s|$)|mergePullRequest|enablePullRequestAutoMerge/.test(text)) return "merging through gh api is not allowed (the user merges)";
-    if (/\/protection(\/|\s|$)|\/rulesets/.test(text) && /-X\s*(DELETE|PUT|PATCH|POST)|--method\s*(DELETE|PUT|PATCH|POST)|-f\s|-F\s|--field|--input/i.test(text)) return "changing branch protection through gh api is not allowed";
+    const writes = apiWrites(text, "DELETE|PUT|PATCH|POST");
+    if (writes && /git\/refs|graphql/i.test(text) && /refs\S*pmx-auto/i.test(unescaped(text))) return OWN_RECORD;
+    if (/\/protection(\/|\s|$)|\/rulesets/.test(text) && writes) return "changing branch protection through gh api is not allowed";
   }
   return null;
 }

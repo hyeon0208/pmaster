@@ -101,7 +101,7 @@ const SHADOWS = [["tag", "origin/main"], ["branch", "origin/main"]];
 function runnerFor(p, tasks, play, { run: more = {}, during = "" } = {}) {
   const logs = tmp("ebr-logs-");
   process.env.FAKE_LOGS = logs;
-  const frozen = path.join(tmp("ebr-frozen-"), "frozen");
+  const frozen = path.join(paths(stateDir(p.dir)).runDir(RUN), "frozen");
   const enough = `[ "$(wc -l < "${logs}/checked")" -lt 4 ] || echo "x end of the test" > "${paths(stateDir(p.dir)).stop}"`;
   exe(path.join(frozen, "scripts", "verify"), `#!/bin/bash\necho "$*" >> "${logs}/verify"\ngit rev-parse HEAD >> "${logs}/checked"\n${enough}\n${during}\necho "verify: VERIFIED"\n`);
   exe(path.join(frozen, "scripts", "audit-run"), `#!/bin/bash\necho "$*" >> "${logs}/audit"\n`);
@@ -243,7 +243,8 @@ test("runner-next-task: the next task starts from main, not from what an earlier
 // The end of a run with one merged task: start() again, so the start commit, main's CI and the final check are read.
 async function finish(p, more) {
   const x = runnerFor(p, [newTask("T-1", { status: "merged", pr: 7 })], () => assert.fail("no leader runs"), { run: more });
-  writeJson(x.r.p.run, { ...x.run, status: "stopped", autoMerge: true });
+  Object.assign(x.run, { status: "stopped", autoMerge: true });
+  assert.equal(x.r.save(), true, "control: origin has the run's record");
   writeJson(x.r.p.approval, { by: "person", runId: RUN, resumedBy: "person", resumedAt: new Date().toISOString() });
   await quiet(() => x.r.start());
   assert.equal(x.r.run.status, "done", x.r.run.error ?? x.r.run.stopReason);
