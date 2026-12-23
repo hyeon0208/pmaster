@@ -6,6 +6,14 @@
 root="$(git rev-parse --show-toplevel)"
 zero=0000000000000000000000000000000000000000
 while read -r _ local_sha remote_ref remote_sha; do
+  # What a resume of autonomous work is checked against: only its runner writes it (its git runs no hooks). A person may
+  # remove what an old run left.
+  case "$remote_ref" in refs/pmx-auto/*)
+    if [ -n "${CLAUDECODE:-}" ]; then
+      echo "pre-push: push to $remote_ref is blocked (the record of an autonomous run; only its runner writes or removes it)." >&2
+      exit 1
+    fi ;;
+  esac
   branch="${remote_ref#refs/heads/}"
   if [ "$branch" = main ] || [ "$branch" = dev ]; then
     allowed=no

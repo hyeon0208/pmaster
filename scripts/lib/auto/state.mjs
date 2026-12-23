@@ -2,6 +2,7 @@
 // change the commit and void the review). One folder per repository, shared by its worktrees:
 //   ~/.pmaster/auto/<repo>/  pending.json (a person typed /pmx-auto), approval.json ([시작] picked), stop (flag),
 //   start.json (the runner the hook started last), run.json (the run), runs/<id>/frozen (judging tools copied at start), runs/<id>/reviews/<sha>/<reviewer>.json,
+//   runs/<id>/sealed/<hash>.json (what a resume goes on from: record.mjs),
 //   runs/<id>/decisions.jsonl, runs/<id>/log.jsonl
 // The guard blocks the agent from writing here (PMX_AUTO_HOME overrides the location for tests).
 import { spawnSync } from "node:child_process";

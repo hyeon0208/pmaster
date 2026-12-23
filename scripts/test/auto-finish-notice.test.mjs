@@ -6,7 +6,9 @@ import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { hashDir } from "../lib/auto/freeze.mjs";
 import * as hook from "../lib/auto/hook.mjs";
+import { Runner } from "../lib/auto/main.mjs";
 import { isStopped, paths, readJson, setStop, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { watch } from "../lib/auto/watch.mjs";
 import { tempDir } from "./temp-dir.mjs";
@@ -19,6 +21,7 @@ const tmp = (p) => tempDir(p);
 process.env.PMX_AUTO_HOME = tmp("afn-home-");
 process.env.PMX_AUTO_WORK = tmp("afn-work-");
 const ATTENDED = { ...process.env, CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ATTENDED: "1" };
+const RUN = "20261221-030000";
 const T0 = "2026-12-21T03:00:00.000Z";
 const ISSUE = "https://example.com/o/r/issues/7";
 const DEAD = spawnSync(process.execPath, ["-e", ""]).pid;
@@ -35,7 +38,7 @@ function repo(lang = "en") {
   const state = stateDir(dir);
   return { dir, state, p: paths(state) };
 }
-const runOf = (over = {}) => ({ id: "r1", lang: "en", status: "running", pid: process.pid, startedAt: T0, words: "w", reviewers: "1", issue: ISSUE, issueNumber: 7, merged: [], tasks: [{ id: "T-1", title: "a", status: "merged" }, { id: "T-2", title: "b", status: "merged" }], ...over });
+const runOf = (over = {}) => ({ id: RUN, lang: "en", status: "running", pid: process.pid, startedAt: T0, words: "w", reviewers: "1", issue: ISSUE, issueNumber: 7, merged: [], tasks: [{ id: "T-1", title: "a", status: "merged" }, { id: "T-2", title: "b", status: "merged" }], ...over });
 const ended = (over = {}) => runOf({ status: "done", pid: null, endedAt: "2026-12-21T04:00:00.000Z", ...over });
 
 // Runs the real runner (resume of an ended run) with a fake gh and osascript; notes: what the notifier was called with.
@@ -50,8 +53,13 @@ function runner(r, { tasks, gh = "", ci = "success", notifier = "", person = fal
   writeFileSync(mac, 'Object.defineProperty(process, "platform", { value: "darwin" });');
   exe("caffeinate", "exit 0");
   if (notifier !== null) exe("osascript", `printf '%s\\n' "$@" >> "${note}"; echo == >> "${note}"\n${notifier}`);
-  writeJson(r.p.run, ended({ autoMerge: true, tasks, endedAt: T0, frozenHash: "x", frozenDir: tmp("afn-frozen-"), ...state }));
-  writeJson(r.p.approval, { by: "person", runId: "r1", resumedBy: "person", resumedAt: new Date().toISOString() });
+  const runDir = r.p.runDir(RUN);
+  const frozenDir = path.join(runDir, "frozen");
+  mkdirSync(frozenDir, { recursive: true });
+  // Saved by a runner, so origin has the record a resume needs (resume-record).
+  const before = Object.assign(new Runner(r.dir, "run"), { runDir, run: ended({ autoMerge: true, tasks, endedAt: T0, frozenHash: hashDir(frozenDir), frozenDir, ...state }) });
+  assert.equal(before.save(), true, "control: origin has the run's record");
+  writeJson(r.p.approval, { by: "person", runId: RUN, resumedBy: "person", resumedAt: new Date().toISOString() });
   const out = spawnSync(process.execPath, [path.join(AUTO, "main.mjs"), "resume", "--root", r.dir], { encoding: "utf8", timeout: 60_000, env: { ...process.env, STOP_FILE: r.p.stop, PMX_AUTO_NOTIFY: ask, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${mac}`.trim(), PMX_AUTO_RUNNER: "1", PMX_AUTO_POLL_MS: "10", PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
   return { out, calls: existsSync(note) ? readFileSync(note, "utf8").split("==\n").filter(Boolean) : [], run: readJson(r.p.run) };
 }
@@ -162,8 +170,8 @@ async function watched(r, opts, steps) {
 test("wait-end: --wait says nothing until the run ends, then the summary and the report link", async () => {
   const r = repo();
   writeJson(r.p.run, runOf());
-  mkdirSync(r.p.runDir("r1"), { recursive: true });
-  writeFileSync(path.join(r.p.runDir("r1"), "log.jsonl"), `${JSON.stringify({ at: T0, event: "start", tasks: 2 })}\n`);
+  mkdirSync(r.p.runDir(RUN), { recursive: true });
+  writeFileSync(path.join(r.p.runDir(RUN), "log.jsonl"), `${JSON.stringify({ at: T0, event: "start", tasks: 2 })}\n`);
   const w = await watched(r, { wait: true }, [() => {}, () => writeJson(r.p.run, ended())]);
   assert.deepEqual(w.waits, [0, 0], "no progress lines");
   assert.match(w.out, /Done 2/);
@@ -242,7 +250,7 @@ test("open-window: a window opened during a run watches it; one opened after the
   writeJson(r.p.run, runOf());
   assert.match(hookIn(r, "SessionStart", { source: "startup" }).context, /Watching/);
   assert.equal(hookIn(r, "SessionStart", { source: "compact" }).context, "", "the same window goes on after a compaction");
-  for (const env of [{ ...ATTENDED, CLAUDE_CODE_ENTRYPOINT: "sdk-cli" }, { ...ATTENDED, PMX_AUTO_RUN: "r1" }]) assert.equal(hookIn(r, "SessionStart", { source: "startup" }, env).context, "");
+  for (const env of [{ ...ATTENDED, CLAUDE_CODE_ENTRYPOINT: "sdk-cli" }, { ...ATTENDED, PMX_AUTO_RUN: RUN }]) assert.equal(hookIn(r, "SessionStart", { source: "startup" }, env).context, "");
   writeJson(r.p.run, ended());
   const o = hookIn(r, "SessionStart", { source: "startup" });
   assert.match(o.message, /Done 2/);

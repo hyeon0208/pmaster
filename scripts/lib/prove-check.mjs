@@ -4,6 +4,9 @@
 //   1. base + check          -> the run passes (the check does not flag the existing code)
 //   2. base + repro          -> the run passes (the repro is not broken for another reason)
 //   3. base + check + repro  -> the run fails  (2 and 3 differ only by the check, so the check caught it)
+// That holds only while the dependency install ends the same in all three: when it fails in other folders than in case 1,
+// or without naming one, nothing is proven and the run and the later cases do not start. A folder that fails in every
+// case (one the check does not need) blocks nothing and is named in the proof.
 // Writes proof.md and proof.json next to the check patch (or --out). Exit 0 when all three hold, 1 otherwise, 2 on usage.
 // Each run is its own process group: past the limit the group and every descendant are cut (SIGTERM, then SIGKILL), the
 // run proves nothing whatever its exit code, and the cases after it do not run. The dependency install before each run
@@ -25,6 +28,7 @@ const tail = (s, n = 20) => s.trimEnd().split("\n").slice(-n).join("\n");
 // Lines that name what failed (Gradle, vitest, node:test), so the proof shows it even when the tail is a summary.
 const failing = (s) => s.split("\n").filter((l) => /\bFAILED\b|^\s*(✖|×|FAIL\b|not ok\b)/.test(l)).slice(0, 20).join("\n");
 const LIMIT_SEC = 30 * 60;
+const INSTALL_LINES = 120; // npm ci puts about 100 lines of usage after the cause
 const GRACE_MS = 2000; // between SIGTERM and SIGKILL, as in verify
 const MAX_OUTPUT = 64 * 1024 * 1024;
 // PMX_PROVE_LIMIT_SEC (tests) can only lower the limit: a cut run never proves anything.
@@ -47,6 +51,23 @@ const CASES = [
   { name: "3 base + check + repro", patches: ["check", "repro"], expect: "fail", why: "the check does not catch the repro" },
 ];
 
+// The folders whose install failed and what each left, as scripts/worktree-deps says (stdout alone: npm's stderr could
+// cut into a line); ["?"] when it failed without naming one.
+function failedInstalls({ exit, stdout }) {
+  if (exit === 0) return [];
+  const named = [...stdout.matchAll(/^worktree-deps: (.+) install failed, (.+)$/gm)].map(([, folder, left]) => `${folder} (${left})`);
+  return named.length ? named : ["?"];
+}
+
+const installNote = (r) => (r.installFailed?.length ? `install failed: ${r.installFailed.join(", ")}` : "");
+
+// Why these installs prove nothing, or null. first: the folders that failed in case 1.
+function installReason(failed, first) {
+  if (failed.includes("?")) return "the dependency install failed and named no folder: see its output, fix it and run it again";
+  const differ = [...failed.filter((f) => !first.includes(f)), ...first.filter((f) => !failed.includes(f))];
+  return differ.length ? `the dependency install failed in some cases only: ${differ.join(", ")}. Run it again; if it fails again, a patch breaks the install` : null;
+}
+
 // The case running now, for the signal handler: { name, top, wt, pid }.
 let current = null;
 
@@ -57,6 +78,7 @@ function runCommand(run, cwd, limitSec, args = []) {
     const child = spawn("bash", ["-c", run, ...args], { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"] });
     if (current) current.pid = child.pid;
     const chunks = [];
+    const stdout = [];
     let size = 0;
     let cut = null;
     let procs = [];
@@ -70,7 +92,7 @@ function runCommand(run, cwd, limitSec, args = []) {
       if (cut) signalAll(child.pid, procs, "SIGKILL"); // what left the group and ignored SIGTERM
       child.stdout.destroy();
       child.stderr.destroy();
-      resolve({ exit, signal, cut, output: Buffer.concat(chunks).toString() });
+      resolve({ exit, signal, cut, output: Buffer.concat(chunks).toString(), stdout: Buffer.concat(stdout).toString() });
     };
     const kill = (why) => {
       if (cut || done || !(child.pid > 0)) return;
@@ -89,6 +111,7 @@ function runCommand(run, cwd, limitSec, args = []) {
       stream.on("data", (d) => {
         if (size > MAX_OUTPUT) return;
         chunks.push(d);
+        if (stream === child.stdout) stdout.push(d);
         size += d.length;
         if (size > MAX_OUTPUT) kill("more than 64 MB of output");
       });
@@ -115,7 +138,8 @@ function removeWorktree(top, wt) {
   git(top, ["worktree", "prune"]);
 }
 
-async function runCase(top, base, rootRel, run, patchFiles, c) {
+// first: the result of case 1, once it is there.
+async function runCase(top, base, rootRel, run, patchFiles, c, first) {
   const wt = path.join(mkdtempSync(path.join(tmpdir(), "pmx-prove-")), "wt");
   current = { name: c.name, top, wt, pid: null };
   try {
@@ -125,9 +149,13 @@ async function runCase(top, base, rootRel, run, patchFiles, c) {
       const a = git(wt, ["apply", patchFiles[p]]);
       if (!a.ok) return { ...c, exit: null, ok: false, output: `${p} patch does not apply at ${base.slice(0, 7)}: ${a.err}` };
     }
-    // An install that did not finish proves nothing. One that ended with an error is not looked at (T-085).
+    // An install that did not finish proves nothing.
     const deps = await runCommand('exec "$0" "$1"', wt, proveLimitSec(), [path.join(SCRIPTS, "worktree-deps"), wt]);
     if (deps.cut || deps.exit === null) return { ...c, exit: null, ok: false, cut: true, why: `the dependency install did not finish (${deps.cut ?? `signal ${deps.signal}`})`, failing: "", output: tail(deps.output) };
+    const installFailed = failedInstalls(deps);
+    c = { ...c, installFailed, ...(installFailed.length ? { installOutput: tail(deps.output, INSTALL_LINES) } : {}) };
+    const why = installReason(installFailed, first?.installFailed ?? installFailed);
+    if (why) return { ...c, exit: null, ok: false, badInstall: true, why, failing: "", output: "" };
     const r = await runCommand(run, path.join(wt, rootRel), proveLimitSec());
     const { exit, output: all } = r;
     // A cut, a signal or the limit is not a verdict: the run did not finish, so it proves nothing either way, whatever
@@ -179,24 +207,26 @@ export async function proveCheck(argv, cwd = process.cwd()) {
 
   const results = [];
   for (const c of CASES) {
-    // A cut run already decides NOT PROVEN: the later cases would only wait for the limit again.
-    if (results.some((r) => r.cut)) results.push({ ...c, exit: null, ok: false, notRun: true, failing: "", output: "" });
-    else results.push(await runCase(top, base, rootRel, v.run, patchFiles, c));
+    // A cut run or a bad install already decides NOT PROVEN: the later cases would only wait for the limit again.
+    if (results.some((r) => r.cut || r.badInstall)) results.push({ ...c, exit: null, ok: false, notRun: true, failing: "", output: "" });
+    else results.push(await runCase(top, base, rootRel, v.run, patchFiles, c, results[0]));
   }
-  const failed = results.find((r) => !r.ok);
+  // The install first: a case may have failed only because of it.
+  const failed = results.find((r) => r.badInstall) ?? results.find((r) => !r.ok);
   const proven = !failed;
   const out = path.resolve(cwd, v.out ?? path.dirname(patchFiles.check));
   mkdirSync(out, { recursive: true });
   const proof = { proven, reason: failed ? failed.why : "", base, root: rootRel || ".", run: v.run, check: patchFiles.check, repro: patchFiles.repro,
-    cases: results.map(({ name, patches, expect, exit, ok, notRun, failing, output }) => ({ name, patches, expect, exit, ok, ...(notRun ? { notRun } : {}), failing, output })) };
+    cases: results.map(({ name, patches, expect, exit, ok, notRun, installFailed, installOutput, failing, output }) => ({ name, patches, expect, exit, ok, ...(notRun ? { notRun } : {}), installFailed, installOutput, failing, output })) };
   writeFileSync(path.join(out, "proof.json"), JSON.stringify(proof, null, 2) + "\n");
   writeFileSync(path.join(out, "proof.md"), [
     `# proof: ${proven ? "PROVEN" : "NOT PROVEN"}`, "",
     `- base: ${base}`, `- root: ${proof.root}`, `- run: \`${v.run}\``, ...(failed ? [`- reason: ${failed.why}`] : []), "",
     ...results.flatMap((r) => r.notRun ? [`## ${r.name}: expect ${r.expect}, not run`, ""] : [`## ${r.name}: expect ${r.expect}, exit ${r.exit ?? "-"} ${r.ok ? "ok" : "WRONG"}`, "",
+      ...(installNote(r) ? [installNote(r), "", "```", r.installOutput, "```", ""] : []),
       ...(r.failing ? ["failing lines:", "", "```", r.failing, "```", ""] : []), "output (last 20 lines):", "", "```", r.output, "```", ""]),
   ].join("\n"));
-  const lines = results.map((r) => (r.notRun ? `  -     ${r.name}: expect ${r.expect}, not run` : `  ${r.ok ? "ok   " : "WRONG"} ${r.name}: expect ${r.expect}, exit ${r.exit ?? "-"}`));
+  const lines = results.map((r) => (r.notRun ? `  -     ${r.name}: expect ${r.expect}, not run` : `  ${r.ok ? "ok   " : "WRONG"} ${r.name}: expect ${r.expect}, exit ${r.exit ?? "-"}${installNote(r) && `, ${installNote(r)}`}`));
   return { code: proven ? 0 : 1, out: [`prove-check: ${proven ? "PROVEN" : `NOT PROVEN (${failed.why})`}`, ...lines, `Proof: ${path.join(out, "proof.md")}`].join("\n") };
 }
 

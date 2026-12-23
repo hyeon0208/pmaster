@@ -5,6 +5,7 @@
 // Reviewers do not see each other's answers. They get the person's words, the acceptance criteria, the diff and the
 // critical findings still open. Claude reviewers run in a clean detached worktree at the commit and may run code;
 // cross-review models get text only (they cannot run code, so bugs and regressions always go to Claude).
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { enabled, loadKeys, callReviewer, readConfig as readCrossConfig, secretProblem } from "../cross-review.mjs";
@@ -140,10 +141,33 @@ export function parseAnswer(text) {
   }
 }
 
-export function storedReviews(runDir) {
+// Where a review is stored in runs/<id>/reviews/, and every stored one by that name (Finder leaves files there too).
+export const reviewFile = (r) => `${r.sha}/${r.reviewer}-r${r.round}.json`;
+export function reviewFiles(runDir) {
   const dir = path.join(runDir, "reviews");
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir).flatMap((sha) => readdirSync(path.join(dir, sha)).map((f) => readJson(path.join(dir, sha, f))).filter(Boolean));
+  if (!existsSync(dir)) return {};
+  const folders = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  const files = folders.flatMap((sha) => readdirSync(path.join(dir, sha)).filter((f) => f.endsWith(".json")).map((f) => `${sha}/${f}`));
+  return Object.fromEntries(files.map((f) => [f, readJson(path.join(dir, f))]).filter(([, r]) => r));
+}
+
+// Reviews found beside the kept ones (record.mjs): written right before the runner was cut off, or by anyone. Only their
+// critical findings count, as open ones, under a file name and ids that no kept or later review gets: findings go by
+// their id (gate.mjs openCriticals), so one with the id of another would hide that one. Their text is one line, or it could
+// look like another finding in the list the reviewers get.
+export function unkeptReviews(kept, found) {
+  const text = (x) => (typeof x === "string" ? x : JSON.stringify(x) ?? "").replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim();
+  const extra = {};
+  for (const [file, review] of Object.entries(found)) {
+    if (kept[file]) continue;
+    const sha = path.dirname(file);
+    const critical = [].concat(review.findings ?? []).filter((f) => f?.severity === "critical").map((f) => ({ severity: "critical", title: text(f.title), detail: text(f.detail) }));
+    // Named after what it says, so that the next resume finds the same one again and not one more.
+    const reviewer = `unkept-${createHash("sha256").update(JSON.stringify([sha, critical])).digest("hex").slice(0, 12)}`;
+    const own = { reviewer, sha, round: 0, ok: false, resolved: [], findings: critical.map((f, i) => ({ id: `${reviewer}-${i + 1}`, ...f })) };
+    if (critical.length && !kept[reviewFile(own)]) extra[reviewFile(own)] = own;
+  }
+  return extra;
 }
 
 const withIds = (answer, seat, round) => ({
@@ -188,7 +212,7 @@ export async function reviewCommit(ctx, seats) {
     return answer && r.ok ? { ...base, ok: true, ...withIds(answer, seat, ctx.round), cost: r.cost } : { ...base, ok: false, error: r.error ?? "no answer" };
   };
   const results = await Promise.all(seats.map(one));
-  for (const res of results) writeJson(path.join(ctx.runDir, "reviews", ctx.sha, `${res.reviewer}-r${ctx.round}.json`), res);
+  for (const res of results) writeJson(path.join(ctx.runDir, "reviews", reviewFile(res)), res);
   return results;
 }
 
