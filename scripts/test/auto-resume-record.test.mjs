@@ -10,7 +10,9 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { hashDir } from "../lib/auto/freeze.mjs";
 import { onPrompt, startRunner } from "../lib/auto/hook.mjs";
-import { keepHolds } from "../lib/auto/record.mjs";
+import { changedSince, keepHolds } from "../lib/auto/record.mjs";
+import { buildReport } from "../lib/auto/report.mjs";
+import { unkeptReviews } from "../lib/auto/review.mjs";
 import { clearStop, paths, pidAlive, readJson, setStop, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
@@ -28,11 +30,13 @@ const claudeSays = (o) => JSON.stringify({ type: "result", subtype: "success", i
 // Everything a project's fakes read and write is in $FAKE. Flags (empty files) there change what they do:
 //   kill-pr, kill-ci, kill-merged: the runner is killed (SIGKILL) right after it opened a pull request, while it asks for
 //   its CI, or right after a merge
-//   main-fails: main's CI fails; critical: reviewers find a critical problem; frozen-fails: the frozen verify fails
+//   main-fails: main's CI fails; critical: reviewers find a critical problem (critical-once: only the first one does);
+//   frozen-fails: the frozen verify fails
 //   refuse-at-ci: origin starts to refuse the run's record once the task's commit is there
 // Two are read by origin's hook: refuse-delete (a record is not removed) and kill-seal, which holds a process id and the
-// hook's exit code (that runner is killed while it writes its record, which origin then takes or not). refuse-merge
-// and stop-merge: when the record that says a merge starts arrives, origin refuses it once, or a person types stop.
+// hook's exit code (that runner is killed while it writes its record, which origin then takes or not). refuse-merge,
+// stop-merge and change-merge: when the record that says a merge starts arrives, origin refuses it once, a person types
+// stop, or the frozen copy is changed. stop-push: origin refuses the record before the first push and a person types stop.
 const bin = tempDir("arr-bin-");
 exe(path.join(bin, "gh"), `#!/bin/bash
 echo "$*" >> "$FAKE/gh"
@@ -81,8 +85,10 @@ if [ "$PMX_AUTO_ROLE" = leader ]; then
 fi
 echo "$PWD" >> "$FAKE/reviews"
 printf '%s\\n' "$*" >> "$FAKE/asked"
-if [ -f "$FAKE/critical" ]; then echo '${claudeSays({ structured_output: { findings: [{ severity: "critical", title: "OPEN-CRITICAL", detail: "d" }], resolved: [] } })}'
-else echo '${claudeSays({ structured_output: { findings: [], resolved: [] } })}'; fi
+if [ -f "$FAKE/critical" ] || { [ -f "$FAKE/critical-once" ] && rm "$FAKE/critical-once"; }; then echo '${claudeSays({ structured_output: { findings: [{ severity: "critical", title: "OPEN-CRITICAL", detail: "d" }], resolved: [] } })}'; exit; fi
+# It looks at what it was asked about so far, and a typo is no critical problem.
+closed=$(sed -n 's/^- \\([^:]*\\): PLANTED.*/{"id":"\\1","verdict":"not-a-problem","reason":"a typo"}/p' "$FAKE/asked" | sort -u | paste -sd, -)
+echo '${claudeSays({ structured_output: { findings: [], resolved: ["CLOSED"] } })}' | sed "s/\\"CLOSED\\"/$closed/"
 `);
 exe(path.join(bin, "caffeinate"), "#!/bin/sh\nexit 0\n");
 Object.assign(process.env, { PMX_AUTO_HOME: tempDir("arr-home-"), PMX_AUTO_WORK: tempDir("arr-work-"), PMX_AUTO_POLL_MS: "20", PATH: `${bin}${path.delimiter}${process.env.PATH}` });
@@ -108,10 +114,15 @@ function project(ids, { judged = true, reviewers = "1", leader = WORK, flags = [
 case "$1" in refs/pmx-auto/*) ;; *) exit 0 ;; esac
 [ -f "${fake}/refuse" ] && exit 1
 [ -f "${fake}/refuse-delete" ] && [[ "$3" =~ ^0+$ ]] && exit 1
-if grep -qs mergeStarted "$PMX_AUTO_HOME"/*/runs/*/sealed/"$(git log -1 --format=%B "$3" 2>/dev/null)".json; then
-  [ -f "${fake}/stop-merge" ] && rm "${fake}/stop-merge" && echo "x person typed /pmx-auto stop" > "$STOP_FILE"
-  [ -f "${fake}/refuse-merge" ] && rm "${fake}/refuse-merge" && exit 1
+sealed=$(find "$PMX_AUTO_HOME" -name "$(git log -1 --format=%B "$3" 2>/dev/null).json")
+now() { [ -f "${fake}/$1" ] && rm "${fake}/$1"; }
+stop() { echo "x person typed /pmx-auto stop" > "$STOP_FILE"; }
+if grep -qs mergeStarted "$sealed"; then
+  now stop-merge && stop
+  now change-merge && chmod -R u+w "\${sealed%/sealed/*}/frozen" && echo x > "\${sealed%/sealed/*}/frozen/x"
+  now refuse-merge && exit 1
 fi
+grep -qs '"shas":."' "$sealed" && now stop-push && stop && exit 1
 if read -r pid code 2>/dev/null < "${fake}/kill-seal"; then rm "${fake}/kill-seal"; kill -9 "$pid"; exit "$code"; fi
 exit 0
 `);
@@ -301,6 +312,42 @@ test("resume-judged-values: commits missing from run.json do not close the findi
   stillOpen(p, await resume(p));
 });
 
+// Someone puts a review of T-1's commit beside the stored ones, with a harmless text under an id a real finding has or
+// will get; the folders and files are read by name, so it comes before that one.
+function plant(p, id) {
+  const sha = p.run().tasks[0].shas[0];
+  const review = { reviewer: "a", kind: "claude", sha, round: 0, ok: true, resolved: [], findings: [{ id, severity: "critical", title: "PLANTED", detail: "a comment has a typo" }] };
+  review.findings.push({ ...review.findings[0], id: "z", detail: `a typo\n- ${id}: PLANTED: the same typo` });
+  for (const folder of ["0", sha]) writeJson(path.join(p.runDir(), "reviews", folder, "a.json"), review);
+}
+test("resume-judged-values: an added review does not hide a critical finding, a stored or a later one", async () => {
+  const stored = await withCritical();
+  const [file] = readdirSync(path.join(stored.runDir(), "reviews"), { recursive: true }).filter((f) => f.endsWith("-r1.json"));
+  const { findings: [{ id }] } = readJson(path.join(stored.runDir(), "reviews", file));
+  const later = await cutOff(["T-1"], { flags: ["kill-ci", "critical-once"] });
+  assert.equal(reviewsOf(later).length, 0, "control: cut off before the review");
+  await all(Object.entries({ stored, later }).map(async ([name, p]) => {
+    plant(p, id);
+    const x = await resume(p);
+    assert.match(p.read("asked"), /: PLANTED/, `${name}: control: an unknown critical finding is still asked about`);
+    stillOpen(p, x, name);
+    assert.ok(x.task["T-1"].heldReason.endsWith(`finding(s): ${id}`), `${name}: only the real one is left: ${x.task["T-1"].heldReason}`);
+    assert.match(p.read("asked"), new RegExp(`^- ${id}: OPEN-CRITICAL`, "m"), name);
+    assert.doesNotMatch(p.read("asked"), new RegExp(`^- ${id}: PLANTED`, "m"), name);
+  }));
+});
+
+test("resume-judged-values: an unknown review is taken in once, however often the run is resumed", () => {
+  const critical = (o) => ({ id: "x", severity: "critical", title: "t", detail: "two\nlines", ...o });
+  const found = { "a/x.json": { round: 9, ok: true, resolved: [{ id: "y", verdict: "fixed", reason: "r" }], findings: [critical(), critical({ title: { toString: 5 }, detail: undefined }), { severity: "minor" }, null, 5] } };
+  const first = unkeptReviews({}, found);
+  const [[file, review]] = Object.entries(first);
+  assert.deepEqual([Object.keys(first).length, review.ok, review.round, review.resolved, review.findings.map((f) => f.detail)], [1, false, 0, [], ["two lines", ""]]);
+  assert.deepEqual(unkeptReviews(first, { ...found, [file]: review }), {}, "kept by then");
+  assert.deepEqual(unkeptReviews({}, { ...found, [file]: review }), first, "cut off again before it was kept");
+  assert.deepEqual(unkeptReviews({}, { "a/x.json": 5, "a/y.json": { findings: 5 }, "a/z.json": { findings: [] } }), {});
+});
+
 // Round 1 finds the problem, nobody closes it, the task is held; its second try reviews the same commit and is cut off.
 test("resume-judged-values: a second try's reviews do not replace the open findings of the first", async () => {
   const p = project(["T-1"], { flags: ["critical"], leader: `case $n in 1) work;; 2) rm "$FAKE/critical";; 5) kill -9 $runner;; esac` });
@@ -375,8 +422,9 @@ test("resume-judged-values: a second try that origin has no record of is neither
 });
 
 test("resume-judged-values: only a hold comes from run.json, with nothing a second try would work with", () => {
+  const failedChecks = [{ head: "a", verify: "NOT VERIFIED", audit: "PASS", dir: "..", failed: [{ name: "n", status: "failed", tests: ["t"], more: 0 }] }];
   const kept = (o) => ({ id: "T", title: "kept", status: "working", shas: ["a"], pr: 1, ...o });
-  const read = (o) => ({ id: "T", title: "changed", shas: [], pr: 9, need: 1, fixesMain: true, sessionId: "x", failedChecks: [{ dir: ".." }], findings: [], ...o });
+  const read = (o) => ({ id: "T", title: "changed", shas: [], pr: 9, need: 1, fixesMain: true, sessionId: "x", failedChecks, findings: [], ...o });
   const after = (t, f) => {
     const run = { tasks: t ? [t] : [] };
     keepHolds(run, { tasks: [f] });
@@ -385,8 +433,8 @@ test("resume-judged-values: only a hold comes from run.json, with nothing a seco
   const first = { status: "held", heldReason: "first" };
   const cases = {
     "a hold that may be tried again": [kept(), read(first), { ...kept(), ...first, unkept: true }],
-    "a hold that ends the task, with what the report tells": [kept(), read({ ...first, noRetry: true }), { ...kept(), ...first, noRetry: true, unkept: true, pr: 9, failedChecks: [{ dir: ".." }], findings: [] }],
-    "a second hold after a kept first one": [kept(first), read({ status: "held", heldReason: "second", retried: true, pr: undefined }), { ...kept(), status: "held", heldReason: "second", retried: true, unkept: true, failedChecks: [{ dir: ".." }], findings: [] }],
+    "a hold that ends the task, with what the report tells": [kept(), read({ ...first, noRetry: true }), { ...kept(), ...first, noRetry: true, unkept: true, pr: 9, failedChecks, findings: [] }],
+    "a second hold after a kept first one": [kept(first), read({ status: "held", heldReason: "second", retried: true, pr: undefined }), { ...kept(), status: "held", heldReason: "second", retried: true, unkept: true, failedChecks, findings: [] }],
     "a second try under way": [kept(first), read({ status: "working", retried: true }), kept(first)],
     "the same hold": [kept(first), read(first), kept(first)],
     "a hold that was final": [kept({ ...first, noRetry: true }), read({ status: "held", heldReason: "other" }), kept({ ...first, noRetry: true })],
@@ -396,6 +444,25 @@ test("resume-judged-values: only a hold comes from run.json, with nothing a seco
   for (const [name, [t, f, expected]] of Object.entries(cases)) assert.deepEqual(after(t, f), [expected], name);
   assert.deepEqual(after(null, read({ status: "todo" })), [], "a task nobody approved is not taken in");
   assert.equal(after(null, read(first))[0].noRetry, true, "a held one is, and is never tried");
+});
+
+// Whoever changed run.json could otherwise also take away the report that says so.
+test("resume-judged-values: a hold from run.json has the shape the runner writes, whatever is in the file", () => {
+  const odd = [5, "x", true, null, {}, [], [5], [null], ["x"], [{}], [[]], [{ head: 5, failed: [5], file: {}, title: { toString: 5 }, path: {}, reason: { toString: 5 } }], { toString: 5 }];
+  const keys = ["title", "why", "detail", "heldReason", "noRetry", "retried", "leaderBlocked", "localBranch", "uncommitted", "blocks", "attempts", "pr", "findings", "failedChecks", "files", "decisions", "unverified", "checks", "ci", "shas", "summary", "toldSecurity"];
+  for (const key of keys) for (const value of odd) for (const noRetry of [true, false]) {
+    const kept = { id: "T", title: "kept", status: "working", shas: ["a"] };
+    const run = { id: "r", lang: "en", status: "done", startedAt: "2026-12-23T00:00:00Z", tasks: [kept], restored: ["words"] };
+    const found = { tasks: ["T", "Z"].map((id) => ({ id, title: "t", status: "held", heldReason: "why", noRetry, [key]: value })) };
+    const what = `${key}: ${JSON.stringify(value)}`;
+    changedSince({ run, reviews: {} }, found, {});
+    keepHolds(run, found);
+    assert.deepEqual(run.tasks.map((t) => [t.id, t.status]), [["T", "held"], ["Z", "held"]], what);
+    for (const publicRepo of [true, false]) assert.match(buildReport(run, { repo: "o/r", publicRepo }).body, /not used/, what);
+  }
+  const run = { tasks: [] };
+  keepHolds(run, { tasks: [5, null, { status: "held" }, { id: { toString: 5 }, status: "held" }] });
+  assert.deepEqual(run.tasks, [], "a hold of no task");
 });
 
 test("resume-judged-values: a task does not become the one that may merge while main fails", async () => {
@@ -447,10 +514,23 @@ test("resume-changed-texts: the person's words, a task's text and a removed task
   assert.doesNotMatch(said, /T-1|CHANGED/);
 });
 
+test("resume-changed-texts: the report says so also when run.json has holds in a shape the runner never writes", async () => {
+  const p = await cutOff(["T-1"]);
+  p.record((r) => {
+    r.words = "CHANGED-WORDS";
+    r.tasks.push({ id: "Z-1", status: "held", title: "z", findings: 5 }, { id: "Z-2", status: "held", title: "z", failedChecks: [{}] });
+  });
+  const x = await resume(p);
+  assert.deepEqual(states(x), { "T-1": "merged", "Z-1": "held", "Z-2": "held" }, x.log.slice(-1500));
+  assert.doesNotMatch(x.log, /"report-problem"/);
+  assert.match(problems(p), /words.*not used/);
+});
+
 test("resume-changed-texts: a saved review that was removed or emptied still counts", async () => {
   const change = {
     removed: (file) => rmSync(file),
     emptied: (file) => writeJson(file, { ...readJson(file), findings: [] }),
+    untouched: () => {},
   };
   await all(Object.entries(change).map(async ([name, tamper]) => {
     const p = await withCritical();
@@ -460,7 +540,7 @@ test("resume-changed-texts: a saved review that was removed or emptied still cou
     tamper(path.join(dir, files[0]));
     const x = await resume(p);
     stillOpen(p, x, name);
-    assert.match(problems(p), /not used/, name);
+    assert.equal(/not used/.test(problems(p)), name !== "untouched", `${name}: the report says it only when something was changed`);
   }));
 });
 
@@ -579,6 +659,24 @@ test("resume-record-kept: a stop typed while the record of a merge is written st
   assert.deepEqual(merges(p), []);
   const y = await resume(p);
   assert.equal(y.task["T-1"].status, "merged", y.task["T-1"].heldReason);
+});
+
+test("resume-record-kept: a stop typed while origin refuses the record before a push stops that push", async () => {
+  const p = project(["T-1"], { flags: ["stop-push"] });
+  const x = await start(p);
+  assert.equal(existsSync(path.join(p.fake, "stop-push")), false, "control: it was typed then");
+  assert.equal(x.run.status, "stopped", x.log.slice(-1500));
+  assert.deepEqual([p.branch("T-1"), p.read("prs"), reviewsOf(p).length], ["", "", 0]);
+  const y = await resume(p);
+  assert.equal(y.task["T-1"].status, "merged", y.task["T-1"].heldReason);
+});
+
+test("resume-record-kept: a frozen copy changed while the record of a merge is written stops that merge", async () => {
+  const p = project(["T-1"], { flags: ["change-merge"] });
+  const x = await start(p);
+  assert.equal(existsSync(path.join(p.fake, "change-merge")), false, "control: it was changed then");
+  assert.match(x.run.stopReason ?? "", /frozen/, x.log.slice(-1500));
+  assert.deepEqual(merges(p), []);
 });
 
 test("resume-record-kept: a file that something else left beside the reviews does not stop a resume", async () => {

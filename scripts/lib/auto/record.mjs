@@ -65,23 +65,37 @@ export const ends = (t) => t.status === "merged" || (t.status === "held" && Bool
 // changed git settings (nothing is pushed then). They count, because a hold only keeps a task from being merged:
 // forgetting one would do a task again whose leader said BLOCKED (auto-blocked-hold). Nobody can tell who wrote them, so
 // the report says so (unkept). Taken are only a hold's own values, and from a task that is over also what the report
-// tells about it, which a second try would work with. A task that run.json does not hold goes on as it was kept, and a
-// held one that the kept list does not have is never tried.
-const HOLD = ["status", "heldReason", "noRetry", "retried", "leaderBlocked", "localBranch", "uncommitted", "blocks", "attempts"];
-const REPORTED = ["pr", "findings", "failedChecks"];
-const holdOf = (t) => Object.fromEntries(HOLD.map((k) => [k, t[k]]));
+// tells about it, which a second try would work with, all in the shape the runner writes: the report is made from them,
+// and it also says what was changed. A task that run.json does not hold goes on as it was kept, and a held one that the
+// kept list does not have is never tried.
+const str = (x) => (typeof x === "string" ? x : "");
+const flag = (x) => x === true;
+const int = (x) => (Number.isInteger(x) ? x : 0);
+const list = (of) => (x) => (Array.isArray(x) ? x.map(of) : []);
+const shaped = (shape) => (x) => Object.fromEntries(Object.entries(shape).map(([k, of]) => [k, of(x?.[k])]));
+const HOLD = { status: str, heldReason: str, noRetry: flag, retried: flag, leaderBlocked: str, localBranch: str, uncommitted: int, blocks: list(shaped({ tool: str, path: str, reason: str })), attempts: list(str) };
+const REPORTED = {
+  pr: int,
+  findings: list(shaped({ id: str, severity: str, title: str, file: str, line: int, perspective: str, closed: flag })),
+  failedChecks: list(shaped({ head: str, verify: str, audit: str, dir: str, failed: list(shaped({ name: str, status: str, tests: list(str), more: int })) })),
+};
+const TASK = { title: str, why: str, detail: str, toldSecurity: flag, added: flag, fixesMain: flag };
+const pick = (t, shape) => Object.fromEntries(Object.entries(shape).map(([k, of]) => [k, t[k] == null ? t[k] : of(t[k])]));
+const holdOf = (t) => pick(t, HOLD);
 export function keepHolds(run, found) {
   for (const f of [].concat(found.tasks ?? [])) {
     const t = run.tasks.find((x) => x.id === f?.id);
     // Marks that also only hold back: no public words of its leader, no new criteria files.
     if (t) for (const k of ["toldSecurity", "criteriaClosed"]) if (f[k]) t[k] = true;
-    if (f?.status !== "held" || (t && (ends(t) || same(holdOf(t), holdOf(f))))) continue;
+    if (f?.status !== "held") continue;
+    const hold = holdOf(f);
+    if (t && (ends(t) || same(holdOf(t), hold))) continue;
     if (!t) {
-      run.tasks.push({ ...f, noRetry: true, unkept: true });
+      if (str(f.id)) run.tasks.push({ id: f.id, ...pick(f, TASK), shas: [], ...hold, ...pick(f, REPORTED), noRetry: true, unkept: true });
       continue;
     }
-    Object.assign(t, holdOf(f), { retried: t.retried || f.retried, unkept: true });
-    if (ends(t)) for (const k of REPORTED) t[k] = f[k] ?? t[k];
+    Object.assign(t, hold, { retried: t.retried || hold.retried, unkept: true });
+    if (ends(t)) for (const [k, v] of Object.entries(pick(f, REPORTED))) t[k] = v ?? t[k];
   }
 }
 
@@ -93,7 +107,7 @@ export function changedSince({ run, reviews }, found, foundReviews) {
   const text = (t) => [t.title, t.why, t.detail, t.depends, t.dependsWhy];
   const tasks = run.tasks.filter((t) => {
     const f = [].concat(found.tasks ?? []).find((x) => x?.id === t.id);
-    return !f || !same(text(t), text(f)) || (t.shas ?? []).some((sha) => !f.shas?.includes(sha));
+    return !f || !same(text(t), text(f)) || (t.shas ?? []).some((sha) => ![].concat(f.shas ?? []).includes(sha));
   });
   const lost = Object.entries(reviews).some(([file, review]) => !same(review, foundReviews[file]));
   return [...names, ...tasks.map((t) => t.id), ...(lost ? ["reviews"] : [])];

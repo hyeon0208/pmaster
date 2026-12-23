@@ -27,7 +27,7 @@ import { criteriaReasons, gateReasons, openCriticals, safetyFiles, same } from "
 import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
 import { notice, notify } from "./notify.mjs";
 import { oneLine, statusText } from "./hook.mjs";
-import { finalSeats, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundPlan } from "./review.mjs";
+import { finalSeats, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundPlan, unkeptReviews } from "./review.mjs";
 import { changedSince, dropEarlier, dropRecord, ends, keepHolds, keepState, keptState, lasting, recordRef, RUN_ID, sealedDir } from "./record.mjs";
 import { configRange, parseRange, rangeText } from "../review/lineup.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
@@ -503,11 +503,12 @@ class Runner {
   }
 
   // Before a commit is pushed or merged origin has to hold the state. One lost answer does not hold the task: it would
-  // be done and reviewed again.
+  // be done and reviewed again. This may take minutes, so the callers look at a person's stop afterwards.
   async saved() {
     for (let tries = 1; !this.save(); tries++) {
       if (tries === 3 || this.run.unread || this.configChanged) return false;
       await sleep(POLL_MS);
+      if (this.stopped()) return false;
     }
     return true;
   }
@@ -622,11 +623,12 @@ class Runner {
   // The resumed run (this.run) is the kept one: the reviews it had come back too, and a merge that started may be done.
   restore({ run, reviews, found, unread }) {
     if (unread) run.unread = true; // never in a kept state: such a run keeps none
-    const folder = path.join(this.runDir, "reviews");
-    const changed = changedSince({ run, reviews }, found, reviewFiles(this.runDir));
-    for (const [file, review] of Object.entries(reviews)) writeJson(path.join(folder, file), review);
-    // Others there were written right before the cut-off; they can only keep a critical finding open.
-    this.answers = reviewFiles(this.runDir);
+    const files = reviewFiles(this.runDir);
+    const changed = changedSince({ run, reviews }, found, files);
+    const unkept = unkeptReviews(reviews, files);
+    this.answers = { ...reviews, ...unkept };
+    for (const [file, review] of Object.entries(this.answers)) writeJson(path.join(this.runDir, "reviews", file), review);
+    if (Object.keys(unkept).length) this.log({ event: "reviews-unkept", files: Object.keys(unkept) });
     if (changed.length) {
       run.restored = [...new Set([...(run.restored ?? []), ...changed])];
       this.log({ event: "record-restored", changed });
@@ -915,7 +917,7 @@ class Runner {
     return r;
   }
 
-  // Another value that a hold sets belongs in HOLD (record.mjs) too, or a resume may lose it.
+  // Another value that a hold sets belongs in HOLD (record.mjs) too, with its shape, or a resume may lose it.
   hold(task, reason, pr, { noRetry = false } = {}) {
     task.status = "held";
     task.heldReason = reason;
@@ -1050,7 +1052,9 @@ class Runner {
       // Push and open or update the pull request; CI runs on the head.
       task.step = "ci";
       this.log({ task: task.id, event: "step", step: task.step });
-      if (!(await this.saved())) return this.unsealed(task);
+      const saved = await this.saved();
+      if (this.stopped()) return this.save();
+      if (!saved) return this.unsealed(task);
       const push = pushBranch(wt, branch, head);
       if (!push.ok) return this.hold(task, `push failed: ${push.err}`, task.pr);
       const prProblem = this.pullRequest(task, wt, branch);
@@ -1156,9 +1160,10 @@ class Runner {
     task.step = "merge";
       this.log({ task: task.id, event: "step", step: task.step });
     task.mergeStarted = head;
-    if (!(await this.saved())) return this.unsealed(task);
-    // Asked right before the merge: origin may have taken minutes to answer.
+    // Both are asked again after it: origin may have taken minutes to answer.
+    const saved = await this.saved();
     if (this.stopped()) return this.save();
+    if (!saved) return this.unsealed(task);
     if (hashDir(run.frozenDir) !== run.frozenHash) {
       setStop(this.dir, "frozen tools changed");
       return this.save();
