@@ -1,7 +1,7 @@
 ---
 description: Read when you wonder why the pmx-init wizard's screen tool (@clack/core) is a copy in scripts/lib/install/screen/vendor/ and not a dependency, or want to update or replace it.
 ---
-# 0023 설정 화면 도구는 저장소에 사본으로 둔다
+# 0026 설정 화면 도구는 저장소에 사본으로 둔다
 
 - 날짜: 2026-12-23
 - Status: accepted by hyeonjun

@@ -60,6 +60,7 @@ test("ndq-wizard: without a frontend the design is none, also after going back t
   assert.equal(visits, 2);
   assert.equal(changed.answers.frontend, "react-vite");
   assert.equal(changed.answers.design, "ai");
+  assert.match(changed.last, /^ Design: AI design page/m, "the last screen follows the changed setup");
 });
 
 test("ndq-answers: answers files keep their design, and the question is marked as not asked", () => {
