@@ -1,6 +1,6 @@
 # subscription-reviewers 진행 기록
 
-T-067: 구독 중인 Codex를 검토자로 쓰기. 기획만 하고 멈춤(구현 없음).
+T-067: 구독 중인 Codex를 검토자로 쓰기.
 
 - 2026-12-23 task: T-067
 - 2026-12-23 reviewers: 1-5 (by hyeonjun)
@@ -12,3 +12,11 @@ T-067: 구독 중인 Codex를 검토자로 쓰기. 기획만 하고 멈춤(구�
 - 2026-12-23 검토 뒤 바뀐 기준: `auto-codex-seat`는 새 항목(verify도 새것). 나머지 8개는 설명과 단계만 고치고 verify는 그대로
 - 2026-12-23 하지 못함: 따져 묻기와 되묻기는 사람이 있어야 해서 하지 않음. 따져 묻기는 질문 8개의 답으로 일부 대신했고, 남은 질문 7개와 쉬운 말 설명은 승인 때 함께 봄
 - 2026-12-23 멈춤: 사람 승인 대기(intent, 완료 기준 9개, 질문 7개). 테스트와 구현은 시작하지 않음. 다음은 승인 줄을 적고 실제 `codex sandbox` 확인
+- 2026-12-23 approved: intent and acceptance (9 items) by hyeonjun
+- 2026-12-23 approval: 기획, 완료 기준 9개, 질문 7개(모두 추천안), intent.md의 "구현 때 바꿀 보호 파일" 목록 (by hyeonjun). 원문: "추천대로 진행해"
+- 2026-12-23 approval: 실제 Codex는 (가) 모델을 부르지 않는 읽기 제한 확인, (나) 막히면 실제 리뷰 딱 1번(이 저장소의 변경만, 비밀값 검사 먼저, 실패해도 다시 하지 않음)까지 (by hyeonjun)
+- 2026-12-23 decision: 기본 검토자는 지금 연 세션의 AI이고 다른 회사 AI를 더 쓰는지만 물음. 이번 후보는 Codex 하나 — 원문 "어떤 에이전트를 쓸지는 현재 연 ai 세션정보로 판단하는게낫지 않을까?" (by hyeonjun)
+- 2026-12-23 최신 main(e55459c, #104 병합) 위의 새 브랜치 `feat/T-067-codex-seat`로 옮김. 겹친 곳은 `TASKS.md`의 T-067 줄 자리 하나
+- 2026-12-23 확인 (가): 실제 `codex sandbox`(0.163.0, macOS, 모델 호출 없음)로 읽기 제한을 봄. 내용은 출력하지 않고 읽히는지만 봄. 대조로 지금 방식(`:read-only`)은 홈 목록, `~/.zshrc`, `~/.ssh` 목록, `~/.codex/auth.json`, 이 저장소가 모두 읽힘. 새 권한 설정은 모두 막음. `:minimal`은 `/tmp`를 열어 두어 `/tmp`와 `/var/tmp`를 따로 막으니 막힘(넘긴 폴더가 `/tmp` 안에 있어도 그 폴더는 읽힘). 쓰기와 네트워크도 막힘. 남는 것: `/`와 `/Applications`의 목록, `/etc`, `/usr`, `/Library/Preferences`
+- 2026-12-23 확인 (가): 틀린 설정 이름은 `codex sandbox`에서 실패하거나 더 좁게 막힘(홈이 열린 경우 없음). `codex exec`의 `--strict-config`는 (나)에서만 볼 수 있음
+- 2026-12-23 red: 완료 기준 9개의 테스트를 먼저 씀. 새 파일 `scripts/lib/review/subscription.mjs`가 아직 없어 9개 모두 실패
