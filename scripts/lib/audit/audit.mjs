@@ -62,6 +62,7 @@ export const isEmptyCheck = (line) => {
 };
 
 // Parses `git diff -U0 -M` into files with removed and added lines (renames keep their hunks, so removals still show).
+// hidden: git shows no lines, because the file is binary or because it was told to treat it so.
 function parseDiff(text) {
   const files = [];
   let f = null;
@@ -73,10 +74,24 @@ function parseDiff(text) {
       continue;
     }
     if (!f || line.startsWith("+++") || line.startsWith("---")) continue;
+    if (/^Binary files .* differ$/.test(line)) f.hidden = true;
     if (line.startsWith("-")) f.removed.push(line.slice(1));
     else if (line.startsWith("+")) f.added.push(line.slice(1));
   }
   return files;
+}
+
+const DIFF = ["diff", "-U0", "-M", "--no-color"];
+function diffFiles(top, args) {
+  const diff = git(top, [...DIFF, ...args]);
+  if (!diff.ok) throw new Error(`git diff failed: ${diff.err}`);
+  return parseDiff(diff.out);
+}
+
+// A hidden test file's lines, read as text whatever git was told (shared-git-state).
+function shownLines(top, mergeBase, f) {
+  const parts = diffFiles(top, ["--text", mergeBase, "--", ...new Set([f.from, f.to].map((p) => `:(literal)${p}`))]);
+  return { ...f, removed: parts.flatMap((x) => x.removed), added: parts.flatMap((x) => x.added) };
 }
 
 export function audit({ top, rootRel = "", mergeBase }) {
@@ -84,15 +99,14 @@ export function audit({ top, rootRel = "", mergeBase }) {
   const rel = (p) => (p.startsWith(prefix) ? p.slice(prefix.length) : null);
   const findings = [];
   // Working tree against the merge-base: committed and uncommitted changes, like scripts/verify.
-  const diff = git(top, ["diff", "-U0", "-M", "--no-color", mergeBase, "--", rootRel || "."]);
-  if (!diff.ok) throw new Error(`git diff failed: ${diff.err}`);
-  const files = parseDiff(diff.out);
+  const files = diffFiles(top, [mergeBase, "--", rootRel || "."]);
   const changed = new Set();
-  for (const f of files) {
-    const from = rel(f.from);
-    const to = rel(f.to);
+  for (const file of files) {
+    const from = rel(file.from);
+    const to = rel(file.to);
     for (const p of [from, to]) if (p) changed.add(p);
     if (![from, to].some((p) => p && TEST_FILE.test(p))) continue;
+    const f = file.hidden ? shownLines(top, mergeBase, file) : file;
     const shown = to ?? from;
     const removed = f.removed.reduce((n, l) => n + countAsserts(l), 0);
     const added = f.added.reduce((n, l) => n + countAsserts(l), 0);
