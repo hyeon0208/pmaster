@@ -12,7 +12,7 @@ import { hashDir } from "../lib/auto/freeze.mjs";
 import { onPrompt, startRunner } from "../lib/auto/hook.mjs";
 import { changedSince, keepHolds } from "../lib/auto/record.mjs";
 import { buildReport } from "../lib/auto/report.mjs";
-import { unkeptReviews } from "../lib/auto/review.mjs";
+import { reviewCommit, reviewFiles, unkeptReviews } from "../lib/auto/review.mjs";
 import { clearStop, paths, pidAlive, readJson, setStop, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
@@ -32,6 +32,8 @@ const claudeSays = (o) => JSON.stringify({ type: "result", subtype: "success", i
 //   its CI, or right after a merge
 //   main-fails: main's CI fails; critical: reviewers find a critical problem (critical-once: only the first one does);
 //   frozen-fails: the frozen verify fails
+//   kill-review: the runner is killed while a reviewer still works, once the critical answer of another one is on disk
+//   (or did not get there in 3 seconds); closes: reviewers say that the critical problem is solved
 //   refuse-at-ci: origin starts to refuse the run's record once the task's commit is there
 // Two are read by origin's hook: refuse-delete (a record is not removed) and kill-seal, which holds a process id and the
 // hook's exit code (that runner is killed while it writes its record, which origin then takes or not). refuse-merge,
@@ -85,9 +87,16 @@ if [ "$PMX_AUTO_ROLE" = leader ]; then
 fi
 echo "$PWD" >> "$FAKE/reviews"
 printf '%s\\n' "$*" >> "$FAKE/asked"
-if [ -f "$FAKE/critical" ] || { [ -f "$FAKE/critical-once" ] && rm "$FAKE/critical-once"; }; then echo '${claudeSays({ structured_output: { findings: [{ severity: "critical", title: "OPEN-CRITICAL", detail: "d" }], resolved: [] } })}'; exit; fi
+# Reviewers run at the same time. One of them gets a flag: of two mv one fails, while two rm may both say that they did it.
+take() { mv "$FAKE/$1" "$FAKE/$1.$$" 2>/dev/null; }
+if [ -f "$FAKE/critical" ] || take critical-once; then echo '${claudeSays({ structured_output: { findings: [{ severity: "critical", title: "OPEN-CRITICAL", detail: "d" }], resolved: [] } })}'; exit; fi
+if take kill-review; then
+  for i in $(seq 30); do grep -rqs OPEN-CRITICAL "$(dirname "$STOP_FILE")"/runs/*/reviews && break; sleep 0.1; done
+  kill -9 $PPID; exit
+fi
 # It looks at what it was asked about so far, and a typo is no critical problem.
-closed=$(sed -n 's/^- \\([^:]*\\): PLANTED.*/{"id":"\\1","verdict":"not-a-problem","reason":"a typo"}/p' "$FAKE/asked" | sort -u | paste -sd, -)
+seen=PLANTED; [ -f "$FAKE/closes" ] && seen=OPEN-CRITICAL
+closed=$(sed -n 's/^- \\([^:]*\\): '$seen'.*/{"id":"\\1","verdict":"not-a-problem","reason":"a typo"}/p' "$FAKE/asked" | sort -u | paste -sd, -)
 echo '${claudeSays({ structured_output: { findings: [], resolved: ["CLOSED"] } })}' | sed "s/\\"CLOSED\\"/$closed/"
 `);
 exe(path.join(bin, "caffeinate"), "#!/bin/sh\nexit 0\n");
@@ -786,4 +795,78 @@ test("resume-record-refused: a run that went on without reading origin never cou
   assert.deepEqual(states(y), { "T-1": "merged", "T-2": "merged" }, y.error ?? y.log.slice(-1500));
   assert.deepEqual(merges(p), [1, 2], "the state the runner kept was still there");
   assert.doesNotMatch(reportOf(p), /not checked/);
+});
+
+// ---------- a critical finding is kept as soon as its reviewer answers ----------
+
+// Two fake reviewers of one commit. bugs-1 finds a critical problem at once; goal-2 waits until the test lets it answer.
+function twoReviewers() {
+  const runDir = tempDir("arr-early-");
+  const seat = (id, perspective) => ({ id, perspective, perspectives: [perspective], persona: "p", kind: "claude" });
+  let answer;
+  const waiting = new Promise((resolve, reject) => { answer = { resolve, reject }; });
+  const findings = [{ severity: "critical", title: "data loss", detail: "d" }];
+  const ctx = {
+    runDir, root: runDir, sha: "a".repeat(40), round: 1, settings: "", words: "", acceptance: null, diff: "", open: [], decisions: "", runId: "r",
+    worktreeAt: async (_, id) => path.join(runDir, id),
+    run: async ({ cwd }) => (cwd.endsWith("bugs-1") ? { ok: true, structured: { findings, resolved: [] } } : waiting),
+  };
+  const result = reviewCommit(ctx, [seat("bugs-1", "bugs"), seat("goal-2", "goal")]);
+  result.catch(() => {}); // the test looks at it later
+  return { runDir, sha: ctx.sha, answer, result };
+}
+async function firstAnswer({ runDir, sha }) {
+  const file = `${sha}/bugs-1-r1.json`;
+  for (const end = Date.now() + 2000; !reviewFiles(runDir)[file]; await sleep(10)) assert.ok(Date.now() < end, "the first answer is not on disk while the other reviewer works");
+  return reviewFiles(runDir);
+}
+
+test("early-finding-on-disk: the first answer is a file, and an open finding for a resume, while another reviewer works", async () => {
+  const review = twoReviewers();
+  const files = await firstAnswer(review);
+  assert.deepEqual(Object.keys(files), [`${review.sha}/bugs-1-r1.json`]);
+  assert.deepEqual(Object.values(unkeptReviews({}, files)).flatMap((r) => r.findings.map((f) => [f.severity, f.title])), [["critical", "data loss"]]);
+
+  review.answer.resolve({ ok: true, structured: { findings: [], resolved: [] } });
+  const results = await review.result;
+  assert.deepEqual(results.map((r) => [r.reviewer, r.ok, r.findings.map((f) => f.id)]), [["bugs-1", true, ["bugs-1-r1-1"]], ["goal-2", true, []]]);
+  assert.deepEqual(reviewFiles(review.runDir), JSON.parse(JSON.stringify(Object.fromEntries(results.map((r) => [`${r.sha}/${r.reviewer}-r1.json`, r])))));
+});
+
+test("early-finding-on-disk: when the other reviewer ends in an error, the first answer stays and the error is told", async () => {
+  const review = twoReviewers();
+  await firstAnswer(review);
+  review.answer.reject(new Error("no more memory"));
+  await assert.rejects(review.result, /no more memory/);
+  assert.deepEqual(Object.keys(reviewFiles(review.runDir)), [`${review.sha}/bugs-1-r1.json`]);
+});
+
+// Cut off while the second of two reviewers works; the first one answered with a critical finding.
+async function cutOffInReview() {
+  const p = project(["T-1"], { reviewers: "2", flags: ["critical-once", "kill-review"] });
+  const x = await start(p);
+  assert.equal(x.run.status, "running", `control: the runner was killed\n${x.log.slice(-1500)}`);
+  assert.equal(reviewsOf(p).length, 2, "control: both reviewers had started");
+  return p;
+}
+const askedAgain = (p) => [...new Set([...p.read("asked").matchAll(/^- ([^:\n]+): OPEN-CRITICAL/gm)].map((m) => m[1]))];
+
+test("early-finding-blocks-merge: cut off twice during the review, the finding stays open as one and nothing is merged", async () => {
+  const p = await cutOffInReview();
+  p.flag("kill-review");
+  const second = await resume(p);
+  assert.equal(second.run.status, "running", `control: killed again\n${second.log.slice(-1500)}`);
+  const x = await resume(p);
+  stillOpen(p, x);
+  const asked = askedAgain(p);
+  assert.equal(asked.length, 1, `the new reviewers were told of it, as one finding: ${asked}`);
+  assert.ok(x.task["T-1"].heldReason.endsWith(`1 open critical finding(s): ${asked[0]}`), x.task["T-1"].heldReason);
+});
+
+test("early-finding-blocks-merge: once a new reviewer says why the finding is solved, the task is merged", async () => {
+  const p = await cutOffInReview();
+  p.flag("closes");
+  const x = await resume(p);
+  assert.equal(askedAgain(p).length, 1, "the new reviewers were told of it");
+  assert.deepEqual([states(x), merges(p)], [{ "T-1": "merged" }, [1]], x.log.slice(-1500));
 });
