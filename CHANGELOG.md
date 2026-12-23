@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- What `/pmx-auto` checks and reviews is what it merges, whatever a leader session leaves in the `.git` folder it shares with your checkout. The runner now judges each commit in a repository of its own, and the frozen checks and the reviewers work in folders with their own `.git`. Update soon if you use `/pmx-auto`.
+  - `scripts/pmx-auto check` tries this before a start and says what to do when it does not work: a clone with cut history (`git fetch --unshallow`) or one that holds only part of the files (clone it again). A task that meets this during a run is put on hold with git's reason.
+  - When main cannot be read from origin, the task is put on hold after three tries. Before, the copy of main on your computer was used.
+  - When a leader session changes the git settings and the marks that decide what git shows, the report names both and says how to remove them. A file there that cannot be read no longer ends the whole run.
+  - Reviewer sessions no longer get the Claude memory you built up for the project.
+- `scripts/audit-run` finds removed assertions, and `scripts/check-secrets` finds secrets, also in text files that git is set not to show. **You may see new findings in files that were skipped before.** With a git older than 2.41, `scripts/check-secrets` says that it may not see all of them; CI does.
 - The guard reads the commands inside a group. A command it blocks when written plainly (a push to main, `--no-verify`, a large delete, a write to a protected file and the rest) is now also blocked in `{ …; }`, `( … )`, `if`, `for`, `while`, `case`, a function or `<( … )`, in the text of `env -S`, and behind options that take a value (`env -u NAME`, `env -C DIR`, `sudo -u NAME`, `nice -n N`, `exec -a NAME`, `time -o FILE`, `npx -p PACKAGE`). Before, it passed there. Nothing that was blocked before passes now.
   - `for d in …; do rm -rf "$d"; done` and `for k in …; do unset $k; done` are blocked now, as `rm -rf "$d"` and `unset $k` are on their own. Write the names out instead.
   - Tools that run another command (`timeout`, `xargs`, `find -exec` and the like) are not read yet.

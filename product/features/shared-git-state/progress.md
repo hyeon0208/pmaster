@@ -22,3 +22,14 @@ T-087: 리더와 실행기가 함께 쓰는 .git 폴더의 보안 지적 고치�
 - 2026-12-23 review: plan 1 reviewers, 11 findings (11 fixed)
 - 2026-12-23 approved: intent and acceptance (9 items) by 자율 작업
 - 2026-12-23 approved: acceptance (bug, 9 items) by 자율 작업
+- 2026-12-24 구현: `scripts/lib/auto/copy.mjs`(판정에 쓰는 저장소와 폴더), `scripts/lib/auto/main.mjs`(회차, 최종 점검, main 받기, 앞뒤 비교, 시작 전 확인), `review.mjs`, `text.mjs`, `scripts/lib/guard.mjs`, `scripts/worktree-deps --main`. `audit-run`과 `check-secrets`는 커밋을 따로 나눔. 동작 문서, `docs/adr/0023`, 변경 기록을 함께 바꿈
+- 2026-12-24 decision: 판정에 쓰는 저장소는 bare가 아닌 보통 저장소로 만듦 — 사람의 git 설정에 따라 bare 저장소를 거절하는 경우가 있음 (by 자율 작업)
+- 2026-12-24 decision: 보호 경로를 정하는 설정은 리더의 작업 폴더가 아니라 판정하는 커밋에서 읽음 — 커밋하지 않은 파일이 판정에 섞이지 않음 (by 자율 작업)
+- 2026-12-24 decision: 먼저 도는 검토자가 저장소를 바꿔도, 늦게 띄우는 검토자의 폴더에는 그 회차의 main을 직접 넣음 — 다른 검토자가 빌려 읽는 중이라 새로 만들 수 없음 (by 자율 작업)
+- 2026-12-24 decision: 사람이 자기 컴퓨터에서 돌리는 리뷰와 push 전 검사는 TASKS.md T-117로, 동시에 돌 때의 앞뒤 비교는 T-106으로 넘김 — 이 작업의 범위 밖 (by 자율 작업)
+- 2026-12-24 decision: 테스트 `own-folder`는 실행기 자신이 적는 작업 브랜치의 추적 설정을 빼고 견줌 — 고정 검사나 검토자가 바꾼 것이 아니고 전부터 있던 동작임 (by 자율 작업)
+- 2026-12-24 self-correct: nothing due
+- 2026-12-24 확인 못 함: 실제 밤샘 실행에서 따로 만든 저장소로 판정하는 것(가짜 `gh`·`claude`로만 확인)
+- 2026-12-24 확인 못 함: git-lfs를 쓰는 저장소와 옛 git(2.43 전)
+- 2026-12-24 확인 못 함: 전체 `scripts/verify`와 Linux에서의 실행(PR의 CI가 확인)
+- 2026-12-24 확인 못 함: 새로 더한 영어·중국어 글은 원어민이 보지 않음
