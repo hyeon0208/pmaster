@@ -105,7 +105,7 @@ What the model always sees is kept small, in one place each:
 | Documents | English, Korean, Chinese | — | — |
 | Commits and pushes | a person runs the commands `scripts/land` prints (default); the AI with `git.autoCommit`, `git.autoPush` | — | — |
 | Parallel sessions (`scripts/pmx-session`) | — | tmux, Herdr, cmux | other terminals: the command to run is printed |
-| Reviews by other models in `pmx-review` (`scripts/review`; `scripts/cross-review` sends to all at once; off by default, Claude fills any seat a model cannot) | — | Gemini, OpenRouter, Groq, Codex CLI, OpenAI-compatible | — |
+| Reviews by other models in `pmx-review` (`scripts/review`; `scripts/cross-review` sends to all at once; off by default, Claude fills any seat a model cannot) | — | Gemini, OpenRouter, Groq, Codex CLI (also with your ChatGPT subscription, asked once per project), OpenAI-compatible | — |
 
 Next.js becomes supported after it has been used on a real project. What "experimental" means for sessions and cross review is under Limits.
 
@@ -190,7 +190,7 @@ Claude Code is the main target: the hooks (guard, plan gate, docs guard, stage l
 - Self-correct groups mistakes by verify's failure signature. Lint and type errors that name an identifier get a different signature per identifier, so a repeat with different names is not counted as the same mistake.
 - The mistake log (`.pmaster/mistakes.jsonl`) is not in git and not protected; deciding whether a mistake is already enforced and choosing the means is the agent's judgment. `scripts/prove-check` only shows that the new check catches the repro and passes on the base; whether it aims at the cause is for a person reviewing the `chore(correct)` commit.
 - Parallel sessions: tmux and Herdr windows were opened once during development; cmux follows its docs and has not been run. The automated tests use fake terminal programs.
-- Cross review has been tested only against a local fake server and a fake `codex`, not real outside APIs. Free tiers may train on what is sent.
+- Cross review has been tested only against a local fake server and a fake `codex`, not real outside APIs. Free tiers may train on what is sent, and so may a personal ChatGPT account unless its "Improve the model for everyone" setting is off. That Codex cannot read your other files during a review was checked with its own sandbox command on macOS only, without a real review.
 - Skills are not yet measured or removed automatically (see "Too many skills pollute the context").
 
 ## License
