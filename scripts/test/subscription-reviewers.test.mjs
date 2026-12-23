@@ -10,7 +10,7 @@ import path from "node:path";
 import test from "node:test";
 import { hashDir } from "../lib/auto/freeze.mjs";
 import { onAnswer, onPrompt } from "../lib/auto/hook.mjs";
-import { Runner } from "../lib/auto/main.mjs";
+import { runFromApproval, Runner } from "../lib/auto/main.mjs";
 import { buildReport } from "../lib/auto/report.mjs";
 import { paths, readJson, setStop, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { textOf } from "../lib/auto/text.mjs";
@@ -590,7 +590,7 @@ test("auto-as-approved: the start screen says Codex reviews, what it gets and th
     assert.equal(r.status, 0, r.stderr);
     const line = screenOf(r, t.s).split("\n").find((l) => l.includes("Codex"));
     assert.match(line ?? "", { ko: /한 자리.*코드와 요청한 글.*OpenAI.*구독 한도/, en: /one seat.*code and your request.*OpenAI.*subscription/, zh: /一个席位.*代码和你的请求.*OpenAI.*订阅额度/ }[lang], lang);
-    assert.equal(t.start(screenOf(r, t.s)).codex, "yes");
+    assert.equal(runFromApproval(t.start(screenOf(r, t.s))).codex, "yes", "the run goes by the approved screen");
   }
 });
 
@@ -616,7 +616,7 @@ test("auto-as-approved: the screen says so when the task file also turns off a C
     const t = startScreen(lang, codexOn);
     const r = t.prepare({ subscription: false });
     assert.match(screenOf(r, t.s), /Codex.*crossReview|crossReview.*Codex/, lang);
-    assert.equal(t.start(screenOf(r, t.s)).codex, "no");
+    assert.equal(runFromApproval(t.start(screenOf(r, t.s))).codex, "no", "the run goes by the approved screen");
     assert.doesNotMatch(t.prepare().stdout, /Codex/);
   }
 });
@@ -729,6 +729,17 @@ test("auto-as-approved: a no on the start screen also stops a Codex the project 
       assert.equal(r.status, 0, r.stderr);
       assert.equal(x.fake.execs(), 0, `${cmd} ${id}: ${r.stdout}`);
     }
+  }
+});
+
+test("auto-as-approved: a resume that could not read origin sends nothing to Codex, as nobody could check the yes in run.json", () => {
+  for (const [unread, seats] of [[false, 1], [true, 0]]) {
+    const x = runnerFor({ codex: "yes" });
+    x.r.restore({ run: x.run, reviews: {}, found: x.run, unread });
+    writeJson(x.r.p.run, x.run);
+    const r = review(x.dir, ["plan", "demo", "--reviewers", "5"], x.fake, { PMX_AUTO_RUN: RUN });
+    assert.equal(codexSeats(r).length, seats, `unread: ${unread}`);
+    assert.equal(x.fake.execs(), seats);
   }
 });
 

@@ -38,7 +38,7 @@ T-067: 구독 중인 Codex를 검토자로 쓰기.
 - 2026-12-23 re-review: CLEAR (content:b843b12e8aa7)
 - 2026-12-23 실제 Codex 리뷰는 사용 한도가 끝나 아직 하지 못함 — 원문 "codex 무료한도 끝나서 아직 테스트못한다." (by hyeonjun). 승인됐던 (나) 1번도 지금은 하지 않음. 실제 `codex`는 어떤 명령으로도 부르지 않음(`login status`, `sandbox` 포함). 한도가 풀리면 할 일은 T-099
 - 2026-12-23 질문 글은 바꾸지 않음: 전역 지침과 스킬 이름도 OpenAI로 간다는 줄은 아직 승인되지 않음 — 원문 "1. 무슨말이야. 나머지 추천데로" (by hyeonjun)
-- 2026-12-23 최신 main(f059c66, #108·#110 병합)을 GitHub의 update-branch로 받음(f4dad9d). 겹친 줄(`docs/INDEX.md`, `auto/main.mjs`, `auto/report.mjs`)은 먼저 비켜 두었다가 되돌려 넣음. T-081의 봉인과 함께 봄: `run.codex`와 `task.codexAsked`는 봉인에 들어가고, 재개는 `run.json`이 아니라 봉인의 값을 씀
-- 2026-12-23 남은 점(고치지 않음, `auto/record.mjs`가 승인 목록 밖): 멈춘 사이 누가 `run.json`의 `codex` 값을 바꾸면 그 값은 쓰이지 않지만, 보고서의 "바뀐 값" 이름에는 나오지 않음(`changedSince`의 목록에 없음)
+- 2026-12-23 최신 main(f059c66, #108·#110 병합)을 GitHub의 update-branch로 받음(f4dad9d). 겹친 줄(`docs/INDEX.md`, `auto/main.mjs`, `auto/report.mjs`)은 먼저 비켜 두었다가 되돌려 넣음. T-081의 봉인과 함께 봄: `run.codex`와 `task.codexAsked`는 봉인에 들어가고, 재개는 `run.json`이 아니라 봉인의 값을 씀(예외: origin을 읽지 못한 재개는 `run.json`으로 이어 감, 아래 다시 보기 4회차)
+- 2026-12-23 남은 점(고치지 않음, `auto/record.mjs`가 승인 목록 밖): 멈춘 사이 누가 `run.json`의 `codex` 값을 바꾸면 그 값은 쓰지 않지만(origin을 읽지 못한 재개는 `no`로 바꿈), 보고서의 "바뀐 값" 이름에는 나오지 않음(`changedSince`의 목록에 없음)
 - 2026-12-23 새 작업 등록: T-099(한도가 풀리고 사람이 전역 지침·스킬 이름이 나가는 것을 허락하면 실제 리뷰 1번), T-100(guard가 묶은 명령의 안쪽을 읽지 못함). 원격 브랜치와 도는 실행의 T-077 브랜치에 같은 번호가 없음을 봄
 - 2026-12-23 확인: main을 받은 뒤 관련 테스트 파일 43개, 테스트 567개 모두 통과. `npm run check:docs`·`check:config` 통과. 전체 검사는 CI가 함

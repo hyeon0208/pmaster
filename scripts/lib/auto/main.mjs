@@ -623,7 +623,8 @@ class Runner {
 
   // The resumed run (this.run) is the kept one: the reviews it had come back too, and a merge that started may be done.
   restore({ run, reviews, found, unread }) {
-    if (unread) run.unread = true; // never in a kept state: such a run keeps none
+    // Never in a kept state: such a run keeps none. Nobody could check that the person allowed Codex, so nothing goes there.
+    if (unread) Object.assign(run, { unread: true, codex: "no" });
     const files = reviewFiles(this.runDir);
     const changed = changedSince({ run, reviews }, found, files);
     const unkept = unkeptReviews(reviews, files);
