@@ -703,6 +703,9 @@ function checkPatchCmd(args, ctx) {
   return null;
 }
 
+// Does a gh api call write: by one of these methods or with fields, in every way gh reads them (-X PUT, -XPUT, -X=PUT, -iX PUT)?
+const apiWrites = (text, methods) => new RegExp(`(^|\\s)(-i*X|--method)[\\s=]*(${methods})|(^|\\s)(-i*f|--(raw-)?field|--input)`, "i").test(text);
+
 function checkGh(args, ctx) {
   let i = 0;
   const words = [];
@@ -716,12 +719,12 @@ function checkGh(args, ctx) {
   // Opening a pull request or writing refs through the API is a push too.
   if (words[0] === "api" && !gitConfig(ctx.cfg).autoPush) {
     const text = words.slice(1).join(" ");
-    if (/\/(pulls|git\/refs|git\/commits|contents)(\/|\s|$)/.test(text) && /-X\s*(POST|PUT|PATCH)|--method\s*(POST|PUT|PATCH)|-f\s|-F\s|--field|--raw-field|--input/i.test(text)) return NO_PUSH;
+    if (/\/(pulls|git\/refs|git\/commits|contents)(\/|\s|$)/.test(text) && apiWrites(text, "POST|PUT|PATCH")) return NO_PUSH;
   }
   if (words[0] === "api") {
     const text = words.slice(1).join(" ");
     if (/\/merges?(\/|\s|$)|mergePullRequest|enablePullRequestAutoMerge/.test(text)) return "merging through gh api is not allowed (the user merges)";
-    const writes = /-X\s*(DELETE|PUT|PATCH|POST)|--method\s*(DELETE|PUT|PATCH|POST)|-f\s|-F\s|--field|--input/i.test(text);
+    const writes = apiWrites(text, "DELETE|PUT|PATCH|POST");
     if (writes && /refs\/pmx-auto\//i.test(text)) return OWN_RECORD;
     if (/\/protection(\/|\s|$)|\/rulesets/.test(text) && writes) return "changing branch protection through gh api is not allowed";
   }

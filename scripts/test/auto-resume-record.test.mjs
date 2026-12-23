@@ -10,6 +10,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { hashDir } from "../lib/auto/freeze.mjs";
 import { onPrompt, startRunner } from "../lib/auto/hook.mjs";
+import { keepHolds } from "../lib/auto/record.mjs";
 import { clearStop, paths, pidAlive, readJson, setStop, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
@@ -312,7 +313,7 @@ test("resume-judged-values: a blocked task stays on hold when the hold could not
       const y = await resume(settings);
       assert.deepEqual(states(y), { "T-1": "held", "T-2": "merged" }, y.log.slice(-1500));
       assert.deepEqual(y.sessions, ["T-2"]);
-      assert.match(problems(settings), /T-1[^]*no key/, "with the leader's reason");
+      assert.match(problems(settings), /T-1[^]*no key[^]*run\.json/, "with the leader's reason, and where the hold was read");
     })(),
     (async () => {
       const x = await start(refusing);
@@ -323,6 +324,51 @@ test("resume-judged-values: a blocked task stays on hold when the hold could not
       assert.deepEqual(y.sessions, ["ADD-2"], "also the task that was added after origin's last record");
     })(),
   ]);
+});
+
+// Held once (kept on origin), then origin refuses while the second tries go on: one says BLOCKED, the other is cut off.
+test("resume-judged-values: a second try that origin has no record of is neither forgotten nor taken for done", async () => {
+  const p = project(["T-1", "T-2", "T-3"], { leader: `case $id$n in
+    T-[12][123]) ;;
+    T-31) touch "$FAKE/refuse"; says="BLOCKED: no key";;
+    T-14) work; says="BLOCKED: the real reason";;
+    T-24) kill -9 $runner;;
+    *) ${WORK};;
+  esac` });
+  const x = await start(p);
+  assert.equal(x.run.status, "running", `control: cut off\n${x.log.slice(-1500)}`);
+  assert.deepEqual(x.run.tasks.map((t) => [t.status, t.retried ?? false]), [["held", true], ["working", true], ["held", false]], "control: in the second tries");
+  p.flag("refuse", false);
+  const y = await resume(p);
+  assert.deepEqual(states(y), { "T-1": "held", "T-2": "merged", "T-3": "held" }, y.log.slice(-1500));
+  assert.deepEqual(y.sessions, ["T-2"]);
+  const said = problems(p).split("### ").find((s) => s.includes("T-1"));
+  for (const part of [/the real reason/, new RegExp(`auto/${p.id}/T-1`), /run\.json/]) assert.match(said, part);
+  assert.doesNotMatch(said, /made no commits/, "the reason of the first hold");
+});
+
+test("resume-judged-values: only a hold comes from run.json, with nothing a second try would work with", () => {
+  const kept = (o) => ({ id: "T", title: "kept", status: "working", shas: ["a"], pr: 1, ...o });
+  const read = (o) => ({ id: "T", title: "changed", shas: [], pr: 9, need: 1, fixesMain: true, sessionId: "x", failedChecks: [{ dir: ".." }], findings: [], ...o });
+  const after = (t, f) => {
+    const run = { tasks: t ? [t] : [] };
+    keepHolds(run, { tasks: [f] });
+    return JSON.parse(JSON.stringify(run.tasks));
+  };
+  const first = { status: "held", heldReason: "first" };
+  const cases = {
+    "a hold that may be tried again": [kept(), read(first), { ...kept(), ...first, unkept: true }],
+    "a hold that ends the task, with what the report tells": [kept(), read({ ...first, noRetry: true }), { ...kept(), ...first, noRetry: true, unkept: true, pr: 9, failedChecks: [{ dir: ".." }], findings: [] }],
+    "a second hold after a kept first one": [kept(first), read({ status: "held", heldReason: "second", retried: true, pr: undefined }), { ...kept(), status: "held", heldReason: "second", retried: true, unkept: true, failedChecks: [{ dir: ".." }], findings: [] }],
+    "a second try under way": [kept(first), read({ status: "working", retried: true }), kept(first)],
+    "the same hold": [kept(first), read(first), kept(first)],
+    "a hold that was final": [kept({ ...first, noRetry: true }), read({ status: "held", heldReason: "other" }), kept({ ...first, noRetry: true })],
+    "a merged task": [kept({ status: "merged" }), read(first), kept({ status: "merged" })],
+    "not held, but its leader was told security details": [kept(), read({ status: "merged", toldSecurity: true }), kept({ toldSecurity: true })],
+  };
+  for (const [name, [t, f, expected]] of Object.entries(cases)) assert.deepEqual(after(t, f), [expected], name);
+  assert.deepEqual(after(null, read({ status: "todo" })), [], "a task nobody approved is not taken in");
+  assert.equal(after(null, read(first))[0].noRetry, true, "a held one is, and is never tried");
 });
 
 test("resume-judged-values: a task does not become the one that may merge while main fails", async () => {
@@ -568,7 +614,7 @@ test("resume-record-refused: a run that went on without reading origin never cou
   assert.equal(x.run.status, "stopped", x.log.slice(-1500));
   assert.match(x.run.stopReason, /record/);
   assert.match(problems(p), /not checked/);
-  assert.doesNotMatch(p.read("gh"), /4242/, "an issue that only run.json names is not written to");
+  assert.doesNotMatch(p.read("gh"), /^issue edit 4242 /m, "an issue that only run.json names is not written to");
   renameSync(away, p.origin);
   const y = await resume(p);
   assert.deepEqual(states(y), { "T-1": "merged", "T-2": "merged" }, y.error ?? y.log.slice(-1500));

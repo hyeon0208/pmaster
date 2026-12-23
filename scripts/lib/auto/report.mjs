@@ -28,7 +28,7 @@ const cell = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
 // task fields used: id, title, why, status, pr, prUrl, mergeCommit, heldReason, files[{file, note, from, to}],
 // decisions[{what, why}], findings[{severity, title, fixedIn?, kept?}], unverified[string], checks, attempts[string],
 // blocks[{tool, path, reason}] (refused tool calls), leaderBlocked (the leader's BLOCKED: reason), localBranch and
-// uncommitted (where a blocked task's work is), detail and toldSecurity (the leader was given security details),
+// uncommitted (where a blocked task's work is), unkept (a resume found the hold only in run.json), detail and toldSecurity (the leader was given security details),
 // failedChecks (frozen checks that did not pass: check-logs.mjs)
 export function buildReport(run, { repo, now = new Date().toISOString(), publicRepo = false, final = null } = {}) {
   const w = textOf(run.lang).report;
@@ -72,6 +72,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     rows.push(...checkLines(t).map((l) => `${w.failedChecks}${l}`));
     const open = (t.findings ?? []).filter((f) => f.severity === "critical" && !f.closed);
     for (const f of open) rows.push(`${w.code}${publicRepo && f.perspective === "security" ? w.securityLocal : `${cell(f.title)}${f.file ? ` (${f.file}${f.line ? `:${f.line}` : ""})` : ""}`}`);
+    if (t.unkept) rows.push(`${w.unkept}${w.unkeptWhat}`);
     rows.push(`${w.next}${w.again(t.id)}`);
     problems.push([w.notMerged(`${t.id} ${t.title}`), rows]);
   }

@@ -28,7 +28,7 @@ import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, main
 import { notice, notify } from "./notify.mjs";
 import { oneLine, statusText } from "./hook.mjs";
 import { finalSeats, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundPlan } from "./review.mjs";
-import { changedSince, dropEarlier, dropRecord, keepHolds, keepState, keptState, lasting, recordRef, RUN_ID, sealedDir } from "./record.mjs";
+import { changedSince, dropEarlier, dropRecord, ends, keepHolds, keepState, keptState, lasting, recordRef, RUN_ID, sealedDir } from "./record.mjs";
 import { configRange, parseRange, rangeText } from "../review/lineup.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
 import { BASE_CHECKS, changedPaths, ciChecksAlone, ciState, failedLogs, lightChange, readCi, watched } from "./ci.mjs";
@@ -283,7 +283,6 @@ export function pushBranch(wt, branch, head = "HEAD") {
 
 // The tasks a resumed run may still work on that have criteria to check.
 function openTasks(root, run) {
-  const ends = (t) => t.status === "merged" || (t.status === "held" && (t.retried || t.noRetry));
   const begun = (t) => t.pr || t.acceptanceApproved || git(root, "rev-parse", "-q", "--verify", `refs/heads/${branchOf(run, t)}`).ok;
   return run.tasks.filter((t) => !ends(t) && begun(t));
 }
@@ -910,6 +909,7 @@ class Runner {
     task.status = "held";
     task.heldReason = reason;
     task.noRetry = noRetry;
+    task.unkept = false;
     if (pr) gh(this.root, "pr", "ready", String(pr), "--undo");
     this.log({ task: task.id, event: "held", reason: task.leaderBlocked ? `${reason}: ${task.leaderBlocked}` : reason });
     this.save();

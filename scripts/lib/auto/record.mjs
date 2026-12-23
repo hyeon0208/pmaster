@@ -58,20 +58,29 @@ export function dropEarlier(git, runsDir, id) {
   return problemOf(ids.length ? git("push", "-q", "origin", ...ids.map((x) => `:${recordRef(x)}`)) : list);
 }
 
+// A task this run does not work on again.
+export const ends = (t) => t.status === "merged" || (t.status === "held" && Boolean(t.retried || t.noRetry));
+
 // Holds that run.json has and the kept state does not: decided while origin did not take the state, or after a leader
-// changed git settings (nothing is pushed then). They count, although nobody can tell who wrote them, because a hold only
-// keeps a task from being merged: forgetting one would do a task again whose leader said BLOCKED (auto-blocked-hold).
-// Everything else of a task stays as it was kept. A held task that the kept list does not have is never tried.
-const HELD = ["status", "heldReason", "leaderBlocked", "localBranch", "uncommitted", "blocks", "attempts"];
-const STRICTER = ["noRetry", "retried", "toldSecurity", "criteriaClosed"];
+// changed git settings (nothing is pushed then). They count, because a hold only keeps a task from being merged:
+// forgetting one would do a task again whose leader said BLOCKED (auto-blocked-hold). Nobody can tell who wrote them, so
+// the report says so (unkept). Taken are only a hold's own values, and from a task that is over also what the report
+// tells about it, which a second try would work with. A task that run.json does not hold goes on as it was kept, and a
+// held one that the kept list does not have is never tried.
+const HOLD = ["status", "heldReason", "noRetry", "retried", "leaderBlocked", "localBranch", "uncommitted", "blocks", "attempts"];
+const REPORTED = ["pr", "findings", "failedChecks"];
+const holdOf = (t) => Object.fromEntries(HOLD.map((k) => [k, t[k]]));
 export function keepHolds(run, found) {
   for (const f of [].concat(found.tasks ?? [])) {
-    const held = f?.status === "held";
     const t = run.tasks.find((x) => x.id === f?.id);
-    if (!t && held) run.tasks.push({ ...f, noRetry: true });
-    if (!t || t.status === "merged") continue;
-    if (held && t.status !== "held") for (const k of HELD) t[k] = f[k];
-    for (const k of STRICTER) if (f[k]) t[k] = true;
+    if (t) for (const k of ["toldSecurity", "criteriaClosed"]) if (f[k]) t[k] = true; // these also only hold back
+    if (f?.status !== "held" || (t && (ends(t) || same(holdOf(t), holdOf(f))))) continue;
+    if (!t) {
+      run.tasks.push({ ...f, noRetry: true, unkept: true });
+      continue;
+    }
+    Object.assign(t, holdOf(f), { retried: t.retried || f.retried, unkept: true });
+    if (ends(t)) for (const k of REPORTED) t[k] = f[k] ?? t[k];
   }
 }
 

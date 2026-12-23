@@ -252,17 +252,19 @@ test("hook bypasses are blocked: no-verify, force, hooksPath, aliases", () => {
 });
 
 test("the record of an autonomous run on origin is not written or removed by an agent (resume-record)", () => {
+  const any = "*"; // apart from the slash: verify's test count takes a slash and a star for the start of a comment
   for (const c of [
     "git push origin HEAD:refs/pmx-auto/20261223-000000",
     "git push origin :refs/pmx-auto/20261223-000000",
     "git push origin --delete refs/pmx-auto/20261223-000000",
     "git push origin feat/x :pmx-auto/20261223-000000",
-    "git push --prune origin 'refs/heads/*:refs/pmx-auto/*'",
-    "git push --prune origin 'refs/*'",
+    `git push --prune origin 'refs/heads/${any}:refs/pmx-auto/${any}'`,
+    `git push --prune origin 'refs/${any}'`,
     "git push --repo=origin HEAD:refs/pmx-auto/20261223-000000",
-    "gh api -X DELETE repos/o/r/git/refs/pmx-auto/20261223-000000",
+    ...["-X DELETE", "-XDELETE", "-X=DELETE", "-iX DELETE", "--method DELETE", "--method=DELETE"].map((x) => `gh api ${x} repos/o/r/git/refs/pmx-auto/20261223-000000`),
+    ...["-f ref=", "-fref=", "-F ref=", "--field ref=", "--raw-field ref=", "--raw-field=ref="].map((x) => `gh api repos/o/r/git/refs ${x}refs/pmx-auto/20261223-000000`),
   ]) assert.match(blocked(c) ?? "", /refs\/pmx-auto/, c);
-  for (const c of ["git push origin feat/x", "git push origin feat/pmx-auto/x", "git push origin HEAD:refs/heads/feat/pmx-auto", "git ls-remote origin 'refs/pmx-auto/*'", "gh api repos/o/r/git/matching-refs/pmx-auto/"]) assert.equal(blocked(c), null, c);
+  for (const c of ["git push origin feat/x", "git push origin feat/pmx-auto/x", "git push origin HEAD:refs/heads/feat/pmx-auto", `git ls-remote origin 'refs/pmx-auto/${any}'`, "gh api repos/o/r/git/matching-refs/pmx-auto/"]) assert.equal(blocked(c), null, c);
 });
 
 test("reading core.hooksPath or aliases is allowed", () => {
@@ -277,7 +279,7 @@ test("an existing git alias is resolved before checking", () => {
 });
 
 test("merges are blocked, merge queries are not", () => {
-  for (const c of ["git merge feat/x", "gh pr merge 12 --squash", "gh -R o/r pr merge 1", "gh api repos/o/r/pulls/1/merge -X PUT", "gh api -X DELETE repos/o/r/branches/main/protection"]) assert.ok(blocked(c), c);
+  for (const c of ["git merge feat/x", "gh pr merge 12 --squash", "gh -R o/r pr merge 1", "gh api repos/o/r/pulls/1/merge -X PUT", "gh api -X DELETE repos/o/r/branches/main/protection", "gh api --method=PUT repos/o/r/branches/main/protection"]) assert.ok(blocked(c), c);
   assert.equal(blocked("git merge --abort"), null);
   assert.equal(blocked('gh api "repos/o/r/pulls?state=merged"'), null);
   assert.equal(blocked("gh api repos/o/r/branches/main/protection"), null, "reading protection is fine");
