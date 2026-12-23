@@ -30,3 +30,4 @@ T-100: 묶어 쓴 명령도 guard가 읽게 하기.
 - 2026-12-24 사람의 말: "남은일 이어서 진행해. 검토 1". 검토자 3명은 d418672까지 읽고 모두 CLEAR였음. 그 뒤의 마지막 차이 67a31ef(코드 한 글자, 시험 한 줄, ADR의 문구 두 곳)는 그 지적을 한 bugs-1 한 명만 읽고 CLEAR함. 나머지 둘은 사용 한도로 읽지 못함
 - 2026-12-24 확인: origin/main은 48b0ddf 그대로라 받을 것이 없음. 열린 PR #119(T-087)와는 `CHANGELOG.md`, `TASKS.md`, `docs/INDEX.md`가 겹치고 `scripts/lib/guard.mjs`는 다른 곳을 고쳐 저절로 합쳐짐(`git merge-tree`). #118(T-101)과는 `docs/INDEX.md`가 겹침
 - 2026-12-24 re-review: CLEAR (content:f675682089bc)
+- 2026-12-24 확인: 최신 origin/main(c178ab0, #121)을 GitHub의 update-branch로 받음(첫 번째, 강제 push 없음). 겹친 `CHANGELOG.md`와 `TASKS.md`의 내 줄은 먼저 빼 두었다가 main의 새 줄 옆에 그대로 되돌려 넣음. guard 코드와 시험은 바뀌지 않았고, main의 guard도 실제 명령을 견준 때와 같음
