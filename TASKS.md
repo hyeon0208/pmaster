@@ -73,12 +73,12 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
-- [ ] T-105 [scripts] (사용자 요청 2026-12-23) 큰 작업을 조각으로 나눠 제안하고 PR을 합칠 순서대로 보여 줌: 1단계. 기획: `product/features/split-work/intent.md` -> depends: T-064, T-067 -> feature: split-work -> files: .claude/skills/pmx-plan/, .claude/skills/pmx-run/, scripts/lib/session.mjs, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: propose a split and list its pull requests in order
 
 
 
 ## Completed
 
+- [x] T-105 [scripts] (사용자 요청 2026-12-23) 큰 작업을 조각으로 나눠 제안하고 PR을 합칠 순서대로 보여 줌: 1단계. 기획: `product/features/split-work/intent.md` -> depends: T-064, T-067 -> feature: split-work -> files: .claude/skills/pmx-plan/, .claude/skills/pmx-run/, scripts/lib/session.mjs, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: propose a split and list its pull requests in order
 - [x] T-114 [scripts] (사용자 결정 2026-12-23) 검토자 기본값을 1명으로, 위험한 작업만 2~3명으로. ① 위험한 작업: 머지를 정하거나 막는 코드(자율 작업 실행기, guard, verify 판정, land, CI 설정)와 로그인·권한·결제·비밀 값·DB를 바꾸는 작업. 보호 파일 목록 전체를 기준으로 쓰지 않음(최근 PR 9개가 모두 걸려 빨라지지 않음) ② 사람이 정한 수(`검토 2-4`, `--reviewers`, `review.reviewers`)가 위험한 작업에서도 늘 우선 ③ 같은 기본값을 `/pmx-auto`와 `pmx-review`가 함께 씀(추정: 지금도 한 설정을 함께 씀) ④ 시작 화면, 설정 설명, 스킬에 적힌 "기본 1-5"를 함께 바꾸고 `docs/adr/0002`를 대신할 결정 기록을 새로 씀. 앞 회차보다 검토자를 줄이지 않는 것과 10줄 이하는 검토 없이 CI만 보는 것은 그대로 -> depends: T-067 -> feature: one-reviewer-default -> files: scripts/lib/review/, scripts/lib/auto/, workflow.schema.json, .claude/skills/, docs/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: one reviewer by default, two or three for risky work
 - [x] T-112 [scripts] 자율 작업 20261223-024125의 최종 점검에서 나온 문제(FINAL-FIX): 고정 검사 폴더에서는 `workflow.config.json`이 읽기 전용이라 `protected-table`의 실행 기록 테스트(closure-by-running)가 복사본을 쓰지 못해(EACCES) 실패함. CI와 보통 checkout에서는 통과함 -> feature: read-only-copy -> files: scripts/test/ -> verify: `node --test scripts/test/protected-table.test.mjs` -> skill: pmx-run -> commit: test: the recorded copy of the repository is always writable
 - [x] T-077 [scripts] T-055에서 남긴 것: `scripts/worktree-deps`를 부르는 다른 곳(`scripts/lib/auto/main.mjs` 네 곳, `scripts/lib/session.mjs`, `scripts/lib/install/update.mjs`)은 제한 시간이 없어 설치가 멈추면 자율 작업 실행기, 새 세션 열기, 업데이트가 서 있음. 호출처마다 둘지 `scripts/worktree-deps` 안에 둘지 정함 -> feature: deps-limit -> files: scripts/worktree-deps, scripts/lib/verify/limited.mjs, scripts/lib/prove-check.mjs, scripts/lib/auto/, scripts/lib/session.mjs, scripts/lib/install/update.mjs, scripts/test/, .claude/skills/pmx-run/SKILL.md, .claude/agents/judge.md, docs/topics/, CHANGELOG.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: every dependency install has a time limit

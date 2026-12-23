@@ -1,11 +1,11 @@
 # 工作原理
-<!-- updated: 2026-12-23 -->
+<!-- updated: 2026-12-24 -->
 
 语言: [English](how-it-works.md) | [한국어](how-it-works.ko.md) | 中文
 
 ## 流程
 
-项目从 `scripts/pmx-init` 开始（已有项目用 `scripts/pmx-init --adopt` 接入，其 `checks` 取代默认的后端和前端检查）：答案写入 `pmx-init.answers.json` 和 `workflow.config.json`。每个变更请求都经过 `pmx-run` 技能，它按任务类型（功能、仅规划、缺陷、重构）选择流程，并读取 `SKILLS.md` 中列出的阶段技能。工作拆成多个任务时，`scripts/pmx-session plan` 显示哪些可以同时进行（彼此无 depends、无共享文件、属于不同功能）；由人选择并行或依次进行，`scripts/pmx-session open` 为每个并行任务创建 worktree，并在新的终端会话中从简短的交接文件开始。
+项目从 `scripts/pmx-init` 开始（已有项目用 `scripts/pmx-init --adopt` 接入，其 `checks` 取代默认的后端和前端检查）：答案写入 `pmx-init.answers.json` 和 `workflow.config.json`。每个变更请求都经过 `pmx-run` 技能，它按任务类型（功能、仅规划、缺陷、重构）选择流程，并读取 `SKILLS.md` 中列出的阶段技能。大的变更在写代码之前先拆成几块，每块是一个任务，也是一个可以单独合并的 PR。`scripts/pmx-session plan` 显示每块要改的文件、哪些可以同时进行（彼此无 depends、无共享文件、属于不同功能）以及合并顺序。由人选择并行或依次进行；没有明确同意，或开启了 `git.autoMerge` 时，依次进行。并行时，`scripts/pmx-session open` 为每个并行任务创建 worktree，并在新的终端会话中从简短的交接文件开始。`scripts/pmx-session prs` 按合并顺序列出各任务打开的 PR：链接、改动内容、检查结果，以及排在该位置的原因。
 
 ## 规划
 

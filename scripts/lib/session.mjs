@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Parallel sessions (parallel-sessions). scripts/pmx-session:
-//   plan [--json] <task...>  rounds of tasks that may run at the same time, and why the others wait
+//   plan [--json] <task...>  rounds of tasks that may run at the same time, and the order to merge them in, with why
 //   open <task>              worktree + branch from git.mergeInto, handoff file, claude in a new terminal session
 //   results                  the commit commands every opened session left, gathered in one place, and the merge
 //                            order that works from this folder
+//   prs [task...]            the open pull requests of the tasks in TASKS.md, in the order to merge them (asks gh)
 // A terminal is one file in ./terminals/ (name, order, detect(env), open(ctx)); unknown terminals get the command.
 // claude starts with one argument, a short prompt pointing at the handoff file: the person's permission settings
 // apply as they are.
@@ -12,7 +13,7 @@ import { accessSync, constants, cpSync, existsSync, mkdirSync, readdirSync, read
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gitConfig } from "./git-config.mjs";
-import { readTaskLines } from "./task-records.mjs";
+import { clip, dependsOrder, readTaskLines } from "./task-records.mjs";
 import { resolveBase } from "./verify/git.mjs";
 
 // Bookkeeping every task touches; land stages only its own TASKS.md line. Not counted as overlap.
@@ -85,7 +86,18 @@ export function plan(tasks, ids) {
     const why = conflicts(tasks, ancestors, a, b);
     if (why.length) apart.push({ a, b, why: why.join("; ") });
   }));
-  return { rounds, apart, blocked };
+  return { rounds, apart, blocked, order: mergeSteps(tasks, { rounds, apart, blocked }) };
+}
+
+// The order to merge in, and why each task has its place. One that waits for a task outside the list comes last.
+function mergeSteps(tasks, { rounds, apart, blocked }) {
+  const waits = new Map(blocked.map((b) => [b.id, b.waits]));
+  const ids = [...rounds.flat(), ...dependsOrder([...waits.keys()].map((id) => tasks.get(id)), waits).map((t) => t.id)];
+  return ids.map((id, i) => {
+    const why = waits.has(id) ? [`waits for ${waits.get(id).join(", ")} (not done and not in this list)`] : [];
+    for (const other of ids.slice(0, i)) for (const x of apart) if ([x.a, x.b].includes(id) && [x.a, x.b].includes(other)) why.push(`after ${other} (${x.why})`);
+    return { id, why: why.join("; ") || "needs none of the others, may go first" };
+  });
 }
 
 const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
@@ -225,6 +237,7 @@ function results(root, ids) {
     done.push(e);
   }
   if (!g.needPR && done.length) console.log(mergeOrder(root, g.mergeInto, done).join("\n"));
+  if (g.needPR && done.length) console.log(`The pull requests in merge order: scripts/pmx-session prs ${done.map((e) => e.id).join(" ")}`);
   return 0;
 }
 
@@ -281,11 +294,60 @@ function mergeOrder(root, base, done) {
 
 function fail(msg) { console.error(`pmx-session: ${msg}`); return 1; }
 
-function printPlan(p) {
-  p.rounds.forEach((r, i) => console.log(`Round ${i + 1}${r.length > 1 ? ` (parallel, ${r.length} worktrees)` : ""}: ${r.join(", ")}`));
-  for (const b of p.blocked) console.log(`Waiting: ${b.id} needs ${b.waits.join(", ")} (not done and not in this list)`);
-  if (p.apart.length) console.log("Not together:");
-  for (const x of p.apart) console.log(`  ${x.a} / ${x.b}: ${x.why}`);
+// With git.autoMerge on, the guard refuses an open by the AI: the rounds only say what is separate.
+function printPlan(p, tasks, autoMerge) {
+  const together = (n) => (autoMerge ? " (separate work)" : ` (parallel, ${n} worktrees)`);
+  p.rounds.forEach((r, i) => console.log(`Round ${i + 1}${r.length > 1 ? together(r.length) : ""}: ${r.join(", ")}`));
+  if (p.blocked.length) console.log(`Waiting: ${p.blocked.map((b) => b.id).join(", ")}`);
+  if (autoMerge) console.log("git.autoMerge is on, so the AI opens no sessions here: do these one after another, in the merge order.");
+  console.log("Merge order:");
+  p.order.forEach(({ id, why }, i) => console.log(`  ${i + 1}. ${id} ${tasks.get(id).title}: ${why}\n     files: ${tasks.get(id).files.join(", ") || "none named"}`));
+}
+
+// The task a branch is for: the first task number in its name (feat/T-010-orders, auto/<run>/T-010).
+const taskOf = (branch) => branch.match(/(?:^|[/_-])(T-\d+)(?!\w)/)?.[1] ?? null;
+
+function pullRequests(root, base, state, fields = []) {
+  const r = spawnSync("gh", ["pr", "list", "--base", base, "--state", state, "--limit", "100", "--json", ["headRefName", "isCrossRepository", ...fields].join(",")], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0) throw new Error(`gh pr list failed: ${r.error?.message ?? r.stderr.trim()}`);
+  return JSON.parse(r.stdout).map((pr) => ({ ...pr, task: taskOf(pr.headRefName) }));
+}
+
+// GitHub's check runs (status, conclusion) and commit statuses (state) in a few words. A failure counts at once.
+function checksText(rollup) {
+  const all = (rollup ?? []).map((c) => ({ name: clip(c.name ?? c.context, 60), state: c.status && c.status !== "COMPLETED" ? "PENDING" : c.conclusion || c.state }));
+  const going = all.filter((c) => ["PENDING", "EXPECTED"].includes(c.state));
+  const failed = all.filter((c) => !going.includes(c) && !["SUCCESS", "SKIPPED", "NEUTRAL"].includes(c.state));
+  if (failed.length) return `failed (${failed.map((c) => c.name).join(", ")})`;
+  if (going.length) return `running (${going.length} of ${all.length} not finished)`;
+  return all.length ? `passed (${all.length})` : "none reported";
+}
+
+// Only GitHub knows what is merged: TASKS.md here may be older than the last merge. Anyone can name a branch of a fork
+// after a task, so a fork's pull request never gets a place in the order.
+function prs(root, tasks, asked) {
+  const { mergeInto } = gitConfig(readConfig(root));
+  const open = pullRequests(root, mergeInto, "open", ["number", "title", "url", "isDraft", "mergeable", "additions", "deletions", "changedFiles", "statusCheckRollup"]);
+  const merged = new Set(pullRequests(root, mergeInto, "merged").filter((pr) => !pr.isCrossRepository).map((pr) => pr.task));
+  const listed = open.filter((pr) => !pr.isCrossRepository && tasks.has(pr.task));
+  const of = (id) => listed.filter((pr) => pr.task === id);
+  const now = new Map([...tasks].map(([id, t]) => [id, { ...t, done: !of(id).length && (t.done || merged.has(id)) }]));
+  const ids = asked.length ? asked.filter((id) => !now.get(id).done) : [...now.keys()].filter((id) => of(id).length);
+  const landed = asked.filter((id) => !ids.includes(id));
+  if (landed.length) console.log(`Merged, or Completed in TASKS.md with no open pull request: ${landed.join(", ")}`);
+  console.log(ids.length ? `Pull requests to ${mergeInto}, in the order to merge them:` : `No open pull request to ${mergeInto} is for ${asked.length ? "these tasks" : "a task in TASKS.md (a branch names its task, such as feat/T-010-orders)"}.`);
+  plan(now, ids).order.forEach(({ id, why }, i) => {
+    console.log(`${i + 1}. ${id} ${now.get(id).title}${of(id).length ? "" : ": no open pull request yet"}`);
+    for (const pr of of(id)) {
+      console.log(`   ${pr.url}\n   Changes: ${clip(pr.title)} (${pr.changedFiles} files, +${pr.additions} -${pr.deletions})`);
+      console.log(`   Checks: ${checksText(pr.statusCheckRollup)}${pr.isDraft ? "; a draft, not ready to merge" : ""}${pr.mergeable === "CONFLICTING" ? `; conflicts with ${mergeInto}` : ""}`);
+    }
+    console.log(`   Why here: ${why}`);
+  });
+  const left = open.filter((pr) => !listed.includes(pr) && (!asked.length || asked.includes(pr.task)))
+    .map((pr) => `#${pr.number} (${pr.isCrossRepository ? "from a fork" : pr.task ? `${pr.task} is not in TASKS.md` : "its branch names no task"})`);
+  if (left.length) console.log(`Not listed: ${left.join(", ")}`);
+  return 0;
 }
 
 async function main(argv) {
@@ -295,15 +357,19 @@ async function main(argv) {
   const top = git(cwd, "rev-parse", "--show-toplevel");
   const root = top.status === 0 ? top.stdout.trim() : cwd;
   const [cmd, ...rest] = args;
-  if (cmd === "plan") {
-    const json = rest.includes("--json");
-    const ids = rest.filter((a) => a !== "--json");
+  if (cmd === "plan" || cmd === "prs") {
+    const json = cmd === "plan" && rest.includes("--json");
+    const ids = rest.filter((a) => !json || a !== "--json");
     const tasks = readTasks(root);
     const unknown = ids.filter((id) => !tasks.has(id));
-    if (!ids.length || unknown.length) return fail(unknown.length ? `not in TASKS.md: ${unknown.join(", ")}` : "usage: pmx-session plan [--json] <task...>");
+    if (unknown.length) return fail(`not in TASKS.md: ${unknown.join(", ")}`);
+    if (cmd === "prs") {
+      try { return prs(root, tasks, ids); } catch (e) { return fail(e.message); }
+    }
+    if (!ids.length) return fail("usage: pmx-session plan [--json] <task...>");
     const p = plan(tasks, ids);
     if (json) console.log(JSON.stringify(p));
-    else printPlan(p);
+    else printPlan(p, tasks, gitConfig(readConfig(root)).autoMerge);
     return 0;
   }
   if (cmd === "open") {
@@ -313,7 +379,7 @@ async function main(argv) {
     if (ids.length === 1 && (m < 0 || /^[\w.:[\]-]+$/.test(model ?? ""))) return open(root, ids[0], process.env, model);
   }
   if (cmd === "results") return results(root, rest);
-  return fail("usage: pmx-session plan [--json] <task...> | open <task> [--model <id>] | results [task...]  [--root <path>]");
+  return fail("usage: pmx-session plan [--json] <task...> | open <task> [--model <id>] | results [task...] | prs [task...]  [--root <path>]");
 }
 
 // realpath on both sides: reached through a symbolic link, argv[1] keeps the link while import.meta.url does not.

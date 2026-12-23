@@ -154,6 +154,9 @@ test("pr-order: asked for some tasks, only those are listed, also one without a 
   assert.equal(unknown.status, 1);
   assert.match(unknown.stderr, /not in TASKS\.md: T-099/);
   assert.match(ok(project()(["prs"])), /No open pull request/);
+  const landed = ok(project({ prs: [pr("feat/T-010-orders-api", { state: "MERGED" }), pr("feat/T-011-orders-ui")] })(["prs", "T-010", "T-011"]));
+  assert.deepEqual(order(landed), ["T-011"]);
+  assert.match(landed, /^Merged[^\n]*: T-010$/m, "a merged task is named, not listed");
 });
 
 test("pr-checks: passed, failed by name, still running or none, and a draft or a conflict", () => {
@@ -196,4 +199,15 @@ test("pr-outside: a title cannot add lines to the list, and a failing gh is an e
   const r = project()(["prs"], { FAKE_GH_ERROR: "To get started with GitHub CLI, please run: gh auth login" });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /gh auth login/);
+});
+
+test("results: where work goes through pull requests, it points to their list in merge order", () => {
+  const root = tempDir("split-results-");
+  const put = (f, text) => { mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); writeFileSync(path.join(root, f), text); };
+  put("TASKS.md", TASKS);
+  put("workflow.config.json", JSON.stringify({ git: { needPR: true } }));
+  put("session/.pmaster/session-result.md", "https://github.com/o/r/pull/12\n");
+  put(".pmaster/sessions/T-010.json", JSON.stringify({ id: "T-010", worktree: path.join(root, "session"), branch: "feat/T-010-orders-api", opened: "2026-12-24T00:00:00.000Z" }));
+  const r = spawnSync(path.join(repo, "scripts", "pmx-session"), ["results", "--root", root], { encoding: "utf8" });
+  assert.match(ok(r), /scripts\/pmx-session prs T-010$/m);
 });

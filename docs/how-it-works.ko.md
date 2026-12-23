@@ -1,11 +1,11 @@
 # 동작 방식
-<!-- updated: 2026-12-23 -->
+<!-- updated: 2026-12-24 -->
 
 언어: [English](how-it-works.md) | 한국어 | [中文](how-it-works.zh.md)
 
 ## 흐름
 
-프로젝트는 `scripts/pmx-init`로 시작한다(이미 있는 프로젝트는 `scripts/pmx-init --adopt`로 연결하며, 그 `checks`가 기본 백엔드·프론트엔드 검사를 대신한다). 답은 `pmx-init.answers.json`과 `workflow.config.json`에 들어간다. 모든 변경 요청은 `pmx-run` 스킬을 거친다. `pmx-run`은 작업 종류(기능, 기획만, 버그, 리팩터링)에 맞는 절차를 고르고 `SKILLS.md`에 있는 단계 스킬을 읽는다. 작업이 여러 개로 나뉘면 `scripts/pmx-session plan`이 동시에 돌릴 수 있는 작업을 보여 준다(서로 depends 없음, 같은 파일 없음, 다른 기능). 사람이 병렬과 순차 중에 고르고, `scripts/pmx-session open`이 병렬 작업마다 worktree와 짧은 인계 파일로 시작하는 새 터미널 세션을 연다.
+프로젝트는 `scripts/pmx-init`로 시작한다(이미 있는 프로젝트는 `scripts/pmx-init --adopt`로 연결하며, 그 `checks`가 기본 백엔드·프론트엔드 검사를 대신한다). 답은 `pmx-init.answers.json`과 `workflow.config.json`에 들어간다. 모든 변경 요청은 `pmx-run` 스킬을 거친다. `pmx-run`은 작업 종류(기능, 기획만, 버그, 리팩터링)에 맞는 절차를 고르고 `SKILLS.md`에 있는 단계 스킬을 읽는다. 큰 변경은 코드를 쓰기 전에 조각으로 나눈다. 조각 하나는 작업 하나이자 그것만 합쳐도 되는 PR 하나다. `scripts/pmx-session plan`이 조각마다 바꾸는 파일, 동시에 돌릴 수 있는 조각(서로 depends 없음, 같은 파일 없음, 다른 기능), 합치는 순서를 보여 준다. 사람이 병렬과 순차 중에 고르며, 분명히 승인하지 않았거나 `git.autoMerge`가 켜져 있으면 하나씩 한다. 병렬이면 `scripts/pmx-session open`이 병렬 작업마다 worktree와 짧은 인계 파일로 시작하는 새 터미널 세션을 연다. `scripts/pmx-session prs`는 작업들의 열린 PR을 합칠 순서대로 보여 준다: 링크, 바뀌는 내용, 검사 결과, 그 순서인 이유.
 
 ## 기획
 
