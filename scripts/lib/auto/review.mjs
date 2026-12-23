@@ -7,14 +7,14 @@
 // cross-review models get text only (they cannot run code, so bugs and regressions always go to Claude).
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { enabled, loadKeys, callReviewer, neverSent, readConfig as readCrossConfig, redactor, secretProblem } from "../cross-review.mjs";
+import { enabled, isSecretFile, loadKeys, callReviewer, neverSent, readConfig as readCrossConfig, redactor, secretProblem } from "../cross-review.mjs";
 import { runWithLimits } from "./claude.mjs";
 import { readJson, writeJson } from "./state.mjs";
 import { textOf } from "./text.mjs";
 import { changeOf } from "../review/change.mjs";
 import { ORIGIN_MAIN } from "../verify/git.mjs";
 import { PERSPECTIVES as SHARED, parseRange, perspectiveText, RELATED_TESTS, reviewerCount, seats, sizeOf, split, touchesScreen } from "../review/lineup.mjs";
-import { withCodex } from "../review/subscription.mjs";
+import { codexFailed, markCodexFailed, withCodex } from "../review/subscription.mjs";
 
 // The perspectives and personas are shared with scripts/review (review-unify); the final check adds "together".
 export const PERSPECTIVES = {
@@ -68,24 +68,30 @@ export function roundPlan({ wt, head, base = ORIGIN_MAIN, run, task, external = 
   return { need, change, seats: lineup({ count: need, changed: change.changed, external }) };
 }
 
-// The outside models of a round (called before roundPlan sets task.need). The person's Codex, as approved on the start
-// screen, reads only a task's first review, and none any more once it failed in this run: it uses up their subscription.
-export function roundModels(run, task, listed) {
-  return withCodex(listed, run.codex === "yes" && (task.need || run.codexFailed) ? null : run.codex);
+// The outside models of a round. The person's Codex, as approved on the start screen, reads only a task's first review,
+// and none any more once it failed in this run: it uses up their subscription.
+export function roundModels(run, task, listed, runDir) {
+  return withCodex(listed, run.codex === "yes" && (task.codexAsked || codexFailed(runDir)) ? null : run.codex);
 }
 
-// The diff an outside model gets: without secret files and earlier review records, as scripts/review leaves them out.
-export function outsideDiff({ git, wt, main, head, changed }) {
+// What an outside model gets of the change: the diff without secret files and earlier review records, as scripts/review
+// leaves them out. withheld: the secret files, by name, so no reviewer takes them for reviewed.
+export function outsideChange({ git, wt, main, head, changed }) {
   const files = changed.filter((f) => !neverSent(f));
-  return files.length ? git(wt, "diff", `${main}...${head}`, "--", ...files.map((f) => `:(literal)${f}`)).out.slice(0, 400_000) : "";
+  const outsideDiff = files.length ? git(wt, "diff", `${main}...${head}`, "--", ...files.map((f) => `:(literal)${f}`)).out.slice(0, 400_000) : "";
+  return { outsideDiff, withheld: changed.filter(isSecretFile) };
 }
 
-// Keeps why Claude took the subscribed Codex's seat, for the report. A secret in the change is not Codex's failure.
-export function noteCodex(run, task, results) {
+// After a task's first review: Codex had its turn, and why Claude took its seat is kept for the report. A secret in the
+// change is not Codex's failure. The only seat is never Codex's, so then nothing was taken over.
+export function noteCodex(run, task, results, runDir) {
+  if (run.codex !== "yes" || task.codexAsked || !results.length) return;
+  task.codexAsked = true;
+  if (codexFailed(runDir) && results.length > 1) task.codexReplaced = "not asked, it failed earlier in this run";
   const lost = results.find((x) => x.lostCodex);
   if (!lost) return;
   task.codexReplaced = lost.why;
-  if (lost.lostCodex === "failed") run.codexFailed = true;
+  if (lost.lostCodex === "failed") markCodexFailed(runDir, lost.why);
 }
 
 // The final check: three views (together, goal, security) on as many reviewers as the range allows, all views covered.
@@ -126,7 +132,10 @@ export const REVIEW_SCHEMA = {
   },
 };
 
-export function reviewPrompt({ seat, words, acceptance, diff, open, decisions, canRun }) {
+// withheld: the changed files an outside reviewer of this round does not get.
+export function reviewPrompt({ seat, words, acceptance, diff, open, decisions, canRun, withheld = [] }) {
+  const names = JSON.stringify(withheld);
+  const unseen = canRun ? `An outside reviewer of this commit did not get these changed files, because they may hold secrets. Read them yourself, for security too, and quote no value: ${names}` : `Changed files not shown to you, because they may hold secrets (do not call them reviewed): ${names}`;
   return [
     "You are an independent reviewer of one commit made by autonomous work. Other reviewers see the same material; you do not see their opinions. The author's claims are not evidence.",
     perspectiveText({ lead: seat.perspective, perspectives: seat.perspectives ?? [seat.perspective], persona: seat.persona ?? PERSPECTIVES[seat.perspective].persona }, "code", PERSPECTIVES),
@@ -135,6 +144,7 @@ export function reviewPrompt({ seat, words, acceptance, diff, open, decisions, c
     canRun && !(seat.perspectives ?? [seat.perspective]).includes("together") ? RELATED_TESTS : "", // the final check of a run tests everything together
     `Mark a finding "critical" only for: ${CRITICAL}. Everything else is major or minor and does not block the merge.`,
     "For each open critical listed below, say whether it is fixed, not-a-problem (give the evidence) or still-open, in `resolved`.",
+    ...(withheld.length ? [unseen] : []),
     "",
     "=== what the person asked (their words) ===",
     words || "(not given)",
@@ -174,8 +184,9 @@ const withIds = (answer, seat, round) => ({
 
 // Runs every seat for one commit and stores the answers. A seat that fails is retried once as a Claude reviewer; why an
 // outside model lost its seat is kept with the answer.
-// ctx: { runDir, sha, round, worktreeAt(sha) -> path, root, settings, words, acceptance, diff, outsideDiff, open, decisions, model, run }
+// ctx: { runDir, sha, round, worktreeAt(sha) -> path, root, settings, words, acceptance, diff, outsideDiff, withheld, open, decisions, model, run }
 export async function reviewCommit(ctx, seats) {
+  if (!seats.some((s) => s.kind === "external")) ctx = { ...ctx, withheld: [] };
   const cross = readCrossConfig(ctx.root);
   const keys = enabled(cross) ? loadKeys(ctx.root, cross.crossReview.reviewers ?? []) : {};
   const one = async (seat) => {

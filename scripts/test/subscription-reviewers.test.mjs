@@ -2,7 +2,8 @@
 // by the hook from the person's own answer, one seat, and Claude in that seat whenever Codex cannot answer.
 // No real codex, login, network or config file: a fake codex sits first on PATH and every home is a temp folder.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -15,7 +16,7 @@ import { paths, readJson, setStop, stateDir, writeJson } from "../lib/auto/state
 import { textOf } from "../lib/auto/text.mjs";
 import { contextFor, decide } from "../lib/guard.mjs";
 import { userConfigFile as wizardConfigFile } from "../lib/install/wizard.mjs";
-import { questionOf, saveAnswer, savedAnswer, userConfigFile } from "../lib/review/subscription.mjs";
+import { QUESTION_VERSION, questionOf, saveAnswer, savedAnswer, userConfigFile } from "../lib/review/subscription.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
@@ -64,6 +65,7 @@ function tools({ login = LOGIN, exec = ANSWER } = {}) {
 log="${log}"
 n=$(ls "$log" | grep -c '^call-')
 printf '%s\\n' "$@" > "$log/call-$n-$1"
+env > "$log/env-$n-$1"
 if [ "$1" = login ]; then
 ${login}
 exit
@@ -80,6 +82,7 @@ ${exec}
     path: `${bin}:/usr/bin:/bin`,
     execs: () => calls("exec").length,
     args: () => readFileSync(path.join(log, calls("exec").at(-1)), "utf8").trim().split("\n"),
+    env: () => Object.keys(Object.fromEntries(readFileSync(path.join(log, calls("exec").at(-1).replace("call-", "env-")), "utf8").split("\n").map((l) => l.split("=")))),
     prompt: () => readFileSync(path.join(log, readdirSync(log).filter((f) => f.startsWith("prompt-")).sort().at(-1)), "utf8"),
   };
 }
@@ -193,6 +196,21 @@ test("asked-once: one answer covers every worktree of the project and no other p
   assert.equal(fake.execs(), 0);
 });
 
+test("asked-once: the way to turn it off needs no login", () => {
+  const out = [tools({ login: "echo 'Not logged in' >&2; exit 1" }), tools({ login: `echo '${API_KEY_LINE}' >&2` }), tools({ login: null })];
+  const answered = project();
+  saveAnswer(answered, "yes");
+  for (const dir of [answered, project(codexOn)]) for (const fake of out) assert.ok(asked(review(dir, ["subscription", "--again"], fake)));
+  assert.equal(asked(review(project(), ["subscription", "--again"], out[0])), null, "nothing to turn off");
+});
+
+// A changed question must not pass for the one people answered. When what is sent, or what it says about training or cost,
+// changed: raise QUESTION_VERSION and put the new hash here. Only the wording: put the new hash here.
+test("asked-once: the texts belong to the version that is saved with the answer", () => {
+  const texts = createHash("sha256").update(JSON.stringify(LANGS.map((lang) => questionOf(lang)))).digest("hex").slice(0, 16);
+  assert.deepEqual([QUESTION_VERSION, texts], [1, "b2d8323cc87df2db"]);
+});
+
 test("asked-once: pmx-run section 1 tells to run the command beside the reviewer question", () => {
   const skill = readFileSync(path.join(repo, ".claude/skills/pmx-run/SKILL.md"), "utf8");
   const section = skill.slice(skill.indexOf("## 1. Branch and task"), skill.indexOf("## Split work"));
@@ -285,7 +303,8 @@ test("not-without-person: the guard keeps the agent from writing the file, runni
   const blocked = [
     `echo '{}' > ${file}`, `cp /tmp/x ${file}`, `cp /tmp/config.json ${path.dirname(file)}`, `rm ${file}`, `rm -r ${path.dirname(file)}`, `mv ${path.dirname(file)} /tmp/x`, `tee ${file} < /tmp/x`, `ln ${file} /tmp/x`,
     "node scripts/lib/auto/hook.mjs", "echo '{}' | node scripts/lib/auto/hook.mjs", "cd scripts/lib/auto && node hook.mjs", "CLAUDE_CODE_ENTRYPOINT=cli timeout 5 node scripts/lib/auto/hook.mjs < /tmp/x", "scripts/lib/auto/hook.mjs",
-    ...["XDG_CONFIG_HOME", "HOME", "PMX_AUTO_HOME"].flatMap((v) => [
+    "node scripts/lib/auto/hook.mjs --check", "node scripts/lib/auto/hook.mjs -c", "node --check /tmp/x.mjs; node scripts/lib/auto/hook.mjs", "bash -c 'node scripts/lib/auto/hook.mjs'", "time node scripts/lib/auto/hook.mjs", "npx tsx scripts/lib/auto/hook.mjs",
+    ...["XDG_CONFIG_HOME", "HOME", "PMX_AUTO_HOME", "PMX_AUTO_RUN", "GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE"].flatMap((v) => [
       `${v}=/tmp/x scripts/review plan demo`, `env ${v}=/tmp/x scripts/review plan demo`, `export ${v}=/tmp/x; scripts/review plan demo`, `export ${v}=/tmp/x && scripts/review plan demo`,
       `unset ${v}; scripts/review plan demo`, `${v}=/tmp/x bash scripts/review plan demo`, `${v}=/tmp/x bash -c 'scripts/review plan demo'`, `bash -c '${v}=/tmp/x scripts/review plan demo'`,
     ]),
@@ -295,7 +314,7 @@ test("not-without-person: the guard keeps the agent from writing the file, runni
   for (const c of blocked) assert.equal(typeof bash(c), "string", c);
   const open = [
     `cat ${file}`, `grep codex ${file}`, "scripts/review plan demo", "scripts/review subscription --again", "timeout 300 scripts/review code demo", "CROSS_REVIEW_TIMEOUT_MS=300000 scripts/review code demo",
-    "cat scripts/lib/auto/hook.mjs", "git diff scripts/lib/auto/hook.mjs", "node --check scripts/lib/auto/hook.mjs", "HOME=/tmp/x npm test; scripts/review plan demo", "XDG_CONFIG_HOME=/tmp/x node --test scripts/test/review.test.mjs", "scripts/pmx-auto prepare --tasks t.json",
+    "cat scripts/lib/auto/hook.mjs", "git diff scripts/lib/auto/hook.mjs", "node --check scripts/lib/auto/hook.mjs", "npx eslint scripts/lib/auto/hook.mjs", "time cat scripts/lib/auto/hook.mjs", "GIT_NO_REPLACE_OBJECTS=1 scripts/review plan demo", "HOME=/tmp/x npm test; scripts/review plan demo", "XDG_CONFIG_HOME=/tmp/x node --test scripts/test/review.test.mjs", "scripts/pmx-auto prepare --tasks t.json",
   ];
   for (const c of open) assert.equal(bash(c), null, c);
   assert.equal(decide({ tool_name: "Read", tool_input: { file_path: file } }, ctx), null);
@@ -338,6 +357,33 @@ test("nothing-sent-before-yes: the person's no also stops a Codex the project tu
   const all = spawnSync(path.join(repo, "scripts/cross-review"), ["plan", "demo"], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH: fake.path } });
   assert.match(all.stdout, /codex: the person chose not to use Codex/);
   assert.equal(fake.execs(), 1);
+});
+
+test("nothing-sent-before-yes: an answer that cannot be read, or a no to an older question, is not taken for no answer", () => {
+  const dir = project(codexOn);
+  const file = userConfigFile();
+  const stays = (why) => {
+    const fake = tools();
+    const r = review(dir, ["code", "demo", "--reviewers", "3"], fake);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(rowsOf(r.stdout).some((s) => /Claude/.test(s.by) && s.note.includes(why)), r.stdout);
+    const all = spawnSync(path.join(repo, "scripts/cross-review"), ["plan", "demo"], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH: fake.path } });
+    assert.ok(all.stdout.includes(`codex: `) && all.stdout.includes(why), all.stdout + all.stderr);
+    assert.equal(fake.execs(), 0);
+  };
+  saveAnswer(dir, "no");
+  const good = readJson(file);
+  const old = structuredClone(good);
+  for (const e of Object.values(old.subscriptionReviewers)) e.asked = 0;
+  writeJson(file, old);
+  stays("chose not to use Codex");
+  assert.ok(asked(review(dir, ["subscription", "--again"], tools())));
+  try {
+    writeFileSync(file, "{ not json");
+    stays("could not be read");
+  } finally {
+    writeJson(file, good);
+  }
 });
 
 test("one-seat: Codex takes one seat, never the bugs seat of a code review and never the only one, after the project's own models", () => {
@@ -387,8 +433,12 @@ test("claude-instead: whenever Codex cannot answer, Claude takes the seat, the r
     assert.ok(!(record + r.stdout + r.stderr).includes("sk-proj"));
     assert.equal(fake.execs(), execs, why);
   }
+  const shut = tools();
+  chmodSync(path.join(shut.bin, "codex"), 0o644);
+  assert.match(review(project(), ["subscription"], shut).stdout, /no question: codex could not be started/);
   const dir = project();
   saveAnswer(dir, "yes");
+  assert.match(review(dir, ["code", "demo", "--reviewers", "3"], shut).stdout, /codex could not be started/);
   writeFileSync(path.join(dir, "src/app.js"), "export const a = 'TOPSECRET';\n");
   const fake = tools();
   const r = review(dir, ["code", "demo", "--reviewers", "3"], fake);
@@ -411,6 +461,25 @@ test("claude-instead: past the time limit codex is cut with every process it sta
   assert.throws(() => process.kill(child, 0), /ESRCH/, "the child ended too");
 });
 
+test("claude-instead: a review that is stopped takes codex and what it started with it", async () => {
+  const dir = project();
+  saveAnswer(dir, "yes");
+  const pid = path.join(tempDir("sub-pid-"), "pid");
+  const fake = tools({ exec: `sh -c 'trap "" TERM INT HUP; echo $$ > "${pid}"; while :; do sleep 1; done' &\nwait` });
+  const r = spawn(script, ["code", "demo", "--reviewers", "3"], { cwd: dir, stdio: "ignore", env: { ...process.env, ...ATTENDED, PATH: fake.path } });
+  const ended = new Promise((resolve) => r.on("exit", (code, signal) => resolve(signal)));
+  const until = async (done) => { for (let i = 0; i < 200 && !done(); i += 1) await new Promise((ok) => setTimeout(ok, 50)); };
+  await until(() => existsSync(pid) && readFileSync(pid, "utf8").trim());
+  const child = Number(readFileSync(pid, "utf8"));
+  assert.ok(child > 1);
+  const gone = () => { try { process.kill(child, 0); return false; } catch { return true; } };
+  assert.ok(!gone(), "control: it runs");
+  r.kill("SIGTERM");
+  assert.equal(await ended, "SIGTERM");
+  await until(gone);
+  assert.ok(gone());
+});
+
 // The filesystem part of the permission profile: { path: "read" | "deny" }.
 function readRules(args) {
   const value = args.find((a) => a.startsWith("permissions.") && a.includes(".filesystem="));
@@ -426,7 +495,8 @@ test("reads-only-its-folder: codex gets no config of the person, may read only i
     const dir = project();
     saveAnswer(dir, "yes");
     const fake = tools();
-    review(dir, ["code", "demo", "--reviewers", "3"], fake, env);
+    review(dir, ["code", "demo", "--reviewers", "3"], fake, { ...env, OPENAI_API_KEY: "sk-x", GH_TOKEN: "t", SOME_SECRET: "s" });
+    assert.deepEqual(fake.env().filter((k) => /KEY|TOKEN|SECRET|CLAUDE|XDG|GIT/.test(k)), [], "only its login reaches it");
     const args = fake.args();
     for (const a of ["--ignore-user-config", "--strict-config", "--ephemeral"]) assert.ok(args.includes(a), a);
     for (const a of ["-s", "--sandbox", "--add-dir"]) assert.ok(!args.includes(a), a);
@@ -437,9 +507,10 @@ test("reads-only-its-folder: codex gets no config of the person, may read only i
     assert.ok(readable.includes(":minimal"));
     assert.equal(path.basename(readable.find((p) => p !== ":minimal")), path.basename(given), "only the folder it was given");
     assert.equal(rules[home], "deny", JSON.stringify(rules));
-    assert.equal(rules["/tmp"], "deny", ":minimal alone leaves the shared temp folder open");
+    for (const p of ["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"]) assert.equal(rules[p], "deny", `${p}: :minimal alone leaves the shared temp folders open`);
     const profile = args.find((a) => a.startsWith("default_permissions="));
     assert.ok(args.some((a) => a.startsWith(`permissions.${JSON.parse(profile.split("=")[1])}.filesystem=`)), "the profile it defines is the one it uses");
+    assert.ok(args.includes(`permissions.${JSON.parse(profile.split("=")[1])}.network.enabled=false`));
   }
 });
 
@@ -457,8 +528,8 @@ test("reads-only-its-folder: a codex that does not know the limits is not called
 // ---------- autonomous work ----------
 
 // One typed /pmx-auto and its start screen. prepare(data) returns the process; start() answers [start] to its screen.
-function startScreen(lang) {
-  const dir = project({ docsLanguage: lang, git: { autoMerge: true } });
+function startScreen(lang, config = {}) {
+  const dir = project({ docsLanguage: lang, git: { autoMerge: true }, ...config });
   const bin = tempDir("sub-gh-");
   exe(path.join(bin, "gh"), "#!/bin/sh\nexit 1\n"); // a started runner ends at once, and there is nothing to freeze
   const env = { ...ATTENDED, PMX_AUTO_HOME: process.env.PMX_AUTO_HOME };
@@ -515,6 +586,16 @@ test("auto-as-approved: left out when the person says so, and never turned on by
   }
 });
 
+test("auto-as-approved: the screen says so when the task file also turns off a Codex that the project turned on", () => {
+  for (const lang of LANGS) {
+    const t = startScreen(lang, codexOn);
+    const r = t.prepare({ subscription: false });
+    assert.match(screenOf(r, t.s), /Codex.*crossReview|crossReview.*Codex/, lang);
+    assert.equal(t.start(screenOf(r, t.s)).codex, "no");
+    assert.doesNotMatch(t.prepare().stdout, /Codex/);
+  }
+});
+
 // The real runner loop with fake gh, claude and codex; the gh answers with a passing CI unless a test says otherwise.
 const check = (name, conclusion) => JSON.stringify({ name, status: "completed", conclusion, details_url: "https://github.com/o/r/actions/runs/1/job/55" });
 const ci = (how) => `${check("Verify (scripts/verify)", how)}\n${check("Verify (base checks)", "success")}\n`;
@@ -544,7 +625,7 @@ case "$*" in
 esac
 exit 0
 `);
-  exe(path.join(fake.bin, "claude"), `#!/bin/bash\necho '{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":${FOUND}}'\n`);
+  exe(path.join(fake.bin, "claude"), `#!/bin/bash\nprintf '%s\\n' "$@" >> "${path.join(fake.bin, "claude-prompts")}"\necho '{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":${FOUND}}'\n`);
   const frozen = path.join(tempDir("sub-frozen-"), "frozen");
   for (const f of ["verify", "audit-run", "worktree-deps"]) exe(path.join(frozen, "scripts", f), "#!/bin/bash\necho 'verify: VERIFIED'\n");
   writeFileSync(path.join(frozen, "workflow.config.json"), text);
@@ -558,7 +639,7 @@ exit 0
     const n = (seen[task.id] = (seen[task.id] ?? 0) + 1);
     Object.assign(task, { leaderBlocked: null, sessionId: "s" });
     if (n > 3) { setStop(r.dir, "end of the test"); return { ok: true, text: "DONE" }; }
-    const files = { [`product/features/${task.id}/acceptance.json`]: JSON.stringify({ feature: task.id, items: [{ id: "a", description: "d", verify: "true" }] }), [`${task.id}-${n}.js`]: big(task.id), ...play?.files };
+    const files = { [`product/features/${task.id}/acceptance.json`]: JSON.stringify({ feature: task.id, items: [{ id: "a", description: "d", verify: "true" }] }), [`${task.id}-${n}.js`]: big(task.id), ...play?.files, ...play?.filesOf?.[task.id] };
     for (const [f, t] of Object.entries(files)) put(wt, f, t);
     gitIn(wt)("add", "-A");
     gitIn(wt)("commit", "-qm", "work");
@@ -613,7 +694,17 @@ test("auto-as-approved: a no on the start screen also stops a Codex the project 
   } finally {
     process.env.PATH = PATH;
   }
-  assert.equal(x.fake.execs(), 0);
+  // The two review commands of that run's session go by the same approval, whatever is saved; so does an unknown run.
+  saveAnswer(x.dir, "yes");
+  writeJson(x.r.p.run, x.run);
+  for (const [id, saved] of [[RUN, "yes"], ["20260101-000000", "no"]]) {
+    saveAnswer(x.dir, saved);
+    for (const cmd of ["scripts/review", "scripts/cross-review"]) {
+      const r = spawnSync(path.join(repo, cmd), ["plan", "demo"], { cwd: x.dir, encoding: "utf8", env: { ...process.env, PATH: x.fake.path, PMX_AUTO_RUN: id } });
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(x.fake.execs(), 0, `${cmd} ${id}: ${r.stdout}`);
+    }
+  }
 });
 
 test("auto-codex-seat: Codex reads a task's first review only, and never the bugs seat", async () => {
@@ -636,6 +727,7 @@ test("auto-codex-seat: one failure ends it for the run, and the record and the r
     const replaced = x.stored().filter((s) => s.replaced);
     assert.equal(replaced.length, 1);
     assert.equal(replaced[0].kind, "claude");
+    assert.match(x.run.tasks[1].codexReplaced, /failed earlier/, "the report does not leave the next task looking as if Codex read it");
     assert.ok(replaced[0].why.includes(why), JSON.stringify(replaced[0]));
     const { body } = buildReport({ ...x.run, status: "done", endedAt: new Date().toISOString() }, { repo: "o/r" });
     assert.ok(body.split("\n").some((l) => /Codex/.test(l) && l.includes(why)), body);
@@ -650,4 +742,41 @@ test("auto-codex-seat: what Codex gets has no key file, .env file or earlier rev
   for (const text of ["PEMTEXT", "ENVTEXT", "EARLIERTEXT"]) assert.ok(!sent.includes(text), text);
   assert.match(sent, /KEPTTEXT/, "control: the rest of the change is there");
   assert.match(sent, /T-1-1\.js/);
+});
+
+test("auto-codex-seat: a failure in the leader's plan review counts too, and one in the runner stops the leader's", async () => {
+  const lead = (x, fake) => review(x.dir, ["plan", "demo", "--reviewers", "5"], fake, { PMX_AUTO_RUN: RUN });
+  const first = runnerFor({ codex: "yes" });
+  writeJson(first.r.p.run, first.run);
+  assert.match(lead(first, tools({ exec: "exit 9" })).stdout, /codex exit 9/);
+  await first.go();
+  assert.equal(first.fake.execs(), 0, "the runner knows");
+  assert.match(first.run.tasks[0].codexReplaced, /failed earlier/);
+  const second = runnerFor({ codex: "yes", fake: tools({ exec: "exit 9" }) });
+  await second.go();
+  writeJson(second.r.p.run, second.run);
+  const later = tools();
+  assert.equal(codexSeats(lead(second, later)).length, 0);
+  assert.equal(later.execs(), 0);
+});
+
+test("auto-codex-seat: a secret in one task is not a failure, and a review cut off before Codex was asked still asks it", async () => {
+  const held = runnerFor({ codex: "yes", ids: ["T-1", "T-2"], play: { filesOf: { "T-1": { "notes.md": "TOPSECRET\n" } } } });
+  await held.go();
+  assert.equal(held.fake.execs(), 1, "the second task still has its Codex");
+  assert.match(held.run.tasks[0].codexReplaced, /not sent/);
+  assert.equal(held.run.tasks[1].codexReplaced, undefined);
+  const cut = runnerFor({ codex: "yes" });
+  Object.assign(cut.run.tasks[0], { need: 3 }); // saved before the reviewers were started
+  await cut.go();
+  assert.equal(cut.fake.execs(), 1);
+});
+
+test("auto-codex-seat: the reviewers are told which files Codex did not get, and Claude reads them", async () => {
+  const x = runnerFor({ codex: "yes", play: { files: { ".npmrc": "registry=https://example.com/\n", "product/features/T-1/cross-review.md": "EARLIER\n" } } });
+  await x.go();
+  assert.match(x.fake.prompt(), /not shown to you[^\n]*"\.npmrc"/);
+  const claude = readFileSync(path.join(x.fake.bin, "claude-prompts"), "utf8");
+  assert.match(claude, /Read them yourself[^\n]*"\.npmrc"/);
+  assert.doesNotMatch(claude, /Read them yourself[^\n]*cross-review/, "earlier opinions are not pointed out");
 });

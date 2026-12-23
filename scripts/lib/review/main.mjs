@@ -17,14 +17,14 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { buildMaterial, callReviewer, enabled, loadKeys, readConfig, redactor, reviewerProblems, secretProblem } from "../cross-review.mjs";
 import { attended } from "../auto/hook.mjs";
-import { paths, readJson, stateDir } from "../auto/state.mjs";
+import { paths, stateDir } from "../auto/state.mjs";
 import { configLang } from "../auto/text.mjs";
 import { featureState } from "../task-state.mjs";
 import { REAL_COMMITS, resolveBase } from "../verify/git.mjs";
 import { inProgress, readTasks } from "../verify/tasks.mjs";
 import { changeOf } from "./change.mjs";
 import { configRange, parseRange, perspectiveText, rangeText, RELATED_TESTS, reviewerCount, seats, sizeOf, touchesScreen } from "./lineup.mjs";
-import { loginProblem, questionOf, savedAnswer, withCodex } from "./subscription.mjs";
+import { autoRun, codexAnswer, loginProblem, markCodexFailed, questionOf, savedAnswer, withCodex } from "./subscription.mjs";
 
 const TIMEOUT_MS = 120_000;
 const LANG = { en: "English", ko: "Korean", zh: "Chinese" };
@@ -41,35 +41,17 @@ export function pickStage(root, slug) {
   return featureState(root, slug).missing.some((m) => m.startsWith("the approval line")) ? "plan" : "code";
 }
 
-// The autonomous run this session belongs to (PMX_AUTO_RUN is the runner's running run), read from the runner's state,
-// which the leader cannot write; null outside such a run (review-unify-rest).
-function autoRun(root, env) {
-  if (!env.PMX_AUTO_RUN) return null;
-  let run;
-  try {
-    run = readJson(paths(stateDir(root, env)).run);
-  } catch {
-    return null;
-  }
-  return run?.id === env.PMX_AUTO_RUN && run.status === "running" ? run : null;
-}
-
-// Whether this review may use Codex: what the person approved on the run's start screen, else their saved answer.
-function codexAnswer(root, env) {
-  if (!env.PMX_AUTO_RUN) return savedAnswer(root, env)?.codex;
-  const run = autoRun(root, env);
-  return run?.codex === "yes" && run.codexFailed ? null : run?.codex;
-}
-
-// The question for AskUserQuestion, or one line that says why not to ask. Calls no model.
+// The question for AskUserQuestion, or one line that says why not to ask. Calls no model. Asked again to turn off a Codex
+// that is in use, it needs no login.
 async function subscription(root, again, env = process.env) {
   const no = (why) => `review subscription: no question: ${why}`;
   if (!attended(env)) return no("this window cannot keep the answer (only a person's own Claude Code terminal window can)");
   const saved = savedAnswer(root, env);
   if (!again && saved?.current) return no(`already answered for this project: ${saved.codex} (scripts/review subscription --again asks again)`);
   const config = readConfig(root);
-  if (!again && enabled(config) && [].concat(config.crossReview.reviewers ?? []).some((r) => r?.provider === "codex")) return no("crossReview in workflow.config.json already uses Codex (scripts/review subscription --again lets the person answer for themselves)");
-  const problem = await loginProblem(env);
+  const listed = enabled(config) && [].concat(config.crossReview.reviewers ?? []).some((r) => r?.provider === "codex");
+  if (!again && listed) return no("crossReview in workflow.config.json already uses Codex (scripts/review subscription --again lets the person answer for themselves)");
+  const problem = again && (saved || listed) ? null : await loginProblem(env);
   if (problem) return no(problem);
   return `Ask the person this with AskUserQuestion, every text exactly as it is (with any other text the answer is not saved):\n${JSON.stringify(questionOf(configLang(root)), null, 2)}`;
 }
@@ -271,7 +253,9 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
           opinions.push({ seat: s.id, name: `${name} (${r.model ?? r.provider})`, text: redact(text) });
         } catch (e) {
           const why = e?.name === "TimeoutError" ? `timed out after ${timeoutMs} ms` : e?.message ?? String(e);
-          toClaude(s, `replaced ${name}: ${redact(why).replace(/\s*\n\s*/g, " ").replace(/\|/g, "/").slice(0, 200)}`);
+          const auto = r.subscription && autoRun(root, env);
+          if (auto) markCodexFailed(paths(stateDir(root, env)).runDir(auto.id), redact(why));
+          toClaude(s,`replaced ${name}: ${redact(why).replace(/\s*\n\s*/g, " ").replace(/\|/g, "/").slice(0, 200)}`);
         }
       }));
       opinions.sort((a, b) => lineup.findIndex((s) => s.id === a.seat) - lineup.findIndex((s) => s.id === b.seat));

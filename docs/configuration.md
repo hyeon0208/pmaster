@@ -44,9 +44,9 @@ Kept per person, not in the project (`$XDG_CONFIG_HOME/pmaster/config.json` when
 | `projectsDir` | `scripts/pmx-init` | Default folder for new projects |
 | `subscriptionReviewers` | the answer you pick in Claude Code | Per project: whether its reviews may use your Codex (ChatGPT subscription). The AI cannot write it |
 
-The Codex question comes once per project, when a task starts, if Codex is logged in with ChatGPT (`codex login status`), not with an API key. It says what is sent to OpenAI, that a personal account's data may be used for training and where to turn that off, and what it uses. Nothing is sent before a yes. Your answer holds in every worktree of the project.
+The Codex question comes once per project, when a task starts, if Codex is logged in with ChatGPT (`codex login status`), not with an API key. It says what is sent to OpenAI, that a personal account's data may be used for training and where to turn that off, and what it uses. Nothing is sent before a yes. Your answer holds in every worktree of the project. If you only use `/pmx-auto`, nothing asks you: ask the AI to run `scripts/review subscription`.
 
 - Use Codex: it takes one seat in reviews with two or more reviewers. When it is not installed, logged out, over its limit or slow, Claude takes the seat and the record says why. The time limit of `scripts/review` is 2 minutes; `CROSS_REVIEW_TIMEOUT_MS` changes it.
-- Do not use Codex: a Codex in the project's `crossReview.reviewers` is not called for you either.
-- To change it, ask the AI to run `scripts/review subscription --again`. For one autonomous run, say "without Codex" when you start it.
+- Do not use Codex: a Codex in the project's `crossReview.reviewers` is not called for you either. When this file cannot be read, no Codex is called.
+- To change it, ask the AI to run `scripts/review subscription --again`. This also works when Codex is logged out. For one autonomous run, say "without Codex" when you start it.
 - During a review Codex may read only the folder it is given and system files, and your `config.toml` is not used, so neither is a model you set there. Codex itself adds your global `~/.codex/AGENTS.md` and the names of your skills to what it sends; no setting to stop that was found.

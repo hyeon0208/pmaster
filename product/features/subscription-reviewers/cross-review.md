@@ -56,3 +56,59 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | `/pmx-review codex on\|off`를 사람이 직접 치고 hook이 처리 (fresh-2) | keep | 질문 글을 견주지 않아도 되지만 사람이 고른 4①, 5①과 다르고 먼저 묻지도 못함 |
 | 답을 `~/.pmaster/auto/<repoKey>/`에 저장 (fresh-2) | keep | 이미 막혀 있는 자리라 guard 변경이 줄지만 사람이 고른 1①과 다름 |
 
+## Review (code) 2026-12-23 12:18 subscription-reviewers
+
+Reviewers: 4 (size large, range 1-5 from progress.md)
+
+### Lineup
+
+| Seat | Perspectives | Persona | By | Note |
+|---|---|---|---|---|
+| bugs-1 | bugs, security | senior developer (backend or frontend, by the files changed) | Claude sub-agent |  |
+| fresh-2 | fresh, tests | chief architect | Claude sub-agent |  |
+| goal-3 | goal | senior product manager (PM) | Claude sub-agent |  |
+| structure-4 | structure | tech lead (project rules and reference code) | Claude sub-agent |  |
+
+### Opinions
+
+No outside model answered here; the Claude sub-agents report to the leader.
+
+### Leader decision
+
+<!-- The leader checks every point itself and writes accepted or rejected with the reason. No majority vote. -->
+
+| Point (seat) | Decision | Reason |
+|---|---|---|
+| 로그아웃이나 API 키 로그인에서는 `--again`이 질문을 내지 않아 끌 수 없음 (goal-3) | accepted | 재현함. 이미 켜져 있으면(저장된 답이나 `crossReview`) 로그인과 상관없이 질문을 냄. 테스트 더함 |
+| 질문 글에 `~/.codex/AGENTS.md`와 스킬 이름도 간다는 말이 없음 (goal-3, bugs-1) | 사람에게 물음 | 맞는 지적. 승인된 글이라 혼자 바꾸지 않음. `docs/configuration.md`, ADR 0020, CHANGELOG에는 적음 |
+| 실제 `codex exec`가 새 인자로 답하는지 모름 (goal-3, fresh-2) | accepted (글만) | 실제 리뷰는 승인 범위("이 저장소의 변경뿐")를 넘게 되어 돌리지 않음. CHANGELOG에 가짜로만 시험했다고 적고, 돌릴지는 사람에게 물음 |
+| 리더의 기획 리뷰에서 난 실패를 실행기가 모름 (goal-3) | accepted | 승인된 "한 번 실패하면 그 실행에서는 그만"과 어긋남. 표시를 실행 폴더의 파일 `codex-failed`로 바꿔 두 쪽이 함께 봄 |
+| 실패한 뒤의 작업 보고에 Codex가 빠진 이유가 없음 (goal-3) | accepted | 작업마다 "앞서 실패해 부르지 않음"을 적음 |
+| `/pmx-auto`만 쓰는 사람에게 켜는 법을 알리지 않음 (goal-3) | accepted | `docs/configuration.md`에 한 줄 |
+| 한국어·중국어 보고서에서 Codex가 빠진 이유가 영어 (goal-3) | rejected | 다른 모델이 빠진 이유와 `codex`의 오류 글도 영어 그대로 적는다. 이것만 번역하면 표가 둘이 된다. 앞의 이름표는 세 언어임 |
+| 실행에서 뺀 Codex가 `scripts/cross-review`로는 불림, 같은 규칙이 네 곳에 있음 (structure-4) | accepted | 재현함. `codexAnswer`를 `subscription.mjs`로 옮겨 두 명령이 함께 쓰고, decide도 `withCodex`를 씀 |
+| 설정 파일이 깨지면 "쓰지 않기"가 사라짐 (structure-4, fresh-2) | accepted | 재현함. 파일이 없을 때만 답 없음이고, 읽지 못하면 Codex를 부르지 않음. `install/wizard.mjs`가 깨진 파일을 덮어쓰는 것은 승인된 목록 밖이라 두고 ADR에 한계로 적음 |
+| 질문 글을 바꾸고 판 번호를 잊을 수 있음 (structure-4) | accepted | 세 언어 글의 해시와 판 번호를 테스트에 고정 |
+| 새 guard 규칙이 AGENTS.md 표와 topic에 없음 (structure-4) | accepted | 표에 한 줄(AGENTS.md는 보호 파일이 아님), topic 고침 |
+| `subscription.mjs`가 맡은 일이 많음 (structure-4) | next | 나누려면 새 보호 파일이 필요해 승인된 목록 밖. 보고서에 적음 |
+| `node hook.mjs --check`가 guard를 지나 답을 저장함 (bugs-1) | accepted | 재현함. `node --check <파일>` 꼴만 허용 |
+| `GIT_DIR`로 다른 저장소의 "쓰기"를 빌림 (bugs-1) | accepted | guard가 `GIT_DIR`, `GIT_COMMON_DIR`, `GIT_WORK_TREE`를 바꾼 리뷰를 막음. `repoKey`(`auto/state.mjs`)는 목록 밖이라 그대로 |
+| `PMX_AUTO_RUN`을 붙이거나 지우면 "쓰지 않기"가 풀림 (bugs-1) | accepted | 실행 기록이 없으면 부르지 않고, guard가 이 변수 바꾸기를 막음 |
+| 보안 관점을 맡은 Codex가 빠진 파일을 모르고 통과시킴 (bugs-1) | accepted | 뺀 비밀 파일의 이름을 바깥 모델에 알리고, Claude 검토자에게는 보안까지 직접 읽으라고 함 |
+| 작업 파일의 `subscription: false`가 프로젝트의 Codex를 말없이 끔 (bugs-1) | accepted | 시작 화면의 "알아 둘 것"에 나옴. 승인된 기준의 "줄 없음"(Codex가 자리를 맡는다는 줄)은 그대로 |
+| `codex`에 실행 권한이 없으면 오류로 끝남 (bugs-1) | accepted | 이유 한 줄로 바꿈 |
+| `{ …; }`, `( … )`, `if`, `env -S`는 guard를 지나감 (bugs-1) | accepted (글만) | 확인함. `{ git push origin main; }`도 지나가는 전부터 있던 구멍. ADR에 한계로 적고 다음 작업으로 사람에게 물음 |
+| `npx eslint <hook>`, `time cat <hook>`이 막힘 (bugs-1) | accepted | 읽기만 하는 도구는 지나감 |
+| 안전 동작 7개를 지워도 테스트가 통과함 (fresh-2) | accepted | 테스트를 더하고, 복사본에서 7개와 guard 하나를 망가뜨려 모두 실패하는 것을 봄 |
+| "첫 검토"를 `task.need`로 짐작함 (fresh-2) | accepted | 답을 받은 뒤 적는 `task.codexAsked`로 바꿈 |
+
+### Fresh start decision
+
+<!-- The fresh-start seat gives alternatives, not fixes. For each, pick one: keep (go on as planned), change now, or next task (write it in TASKS.md), and the reason. -->
+
+| Alternative | Choice | Reason |
+|---|---|---|
+| Codex 실행을 `codex-cli.mjs` 한 파일로 | next task(사람에게 물음) | 새 보호 파일이라 승인된 목록 밖. 지금 동작은 같음 |
+| 답을 `stateDir(root)`에 저장 | keep | 저장 위치는 사람이 고름(답 1①) |
+| 답을 적용하는 곳을 하나로 | change now (일부) | `codexAnswer`와 `withCodex`로 모음. 실행기의 "첫 검토에만"은 실행기에만 있는 규칙이라 `roundModels`에 남김 |
+| 사람이 친 명령으로 답 받기 | keep | 검토자 수와 함께 묻는 것이 승인된 방식(답 3②) |

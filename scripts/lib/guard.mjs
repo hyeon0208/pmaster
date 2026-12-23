@@ -756,10 +756,12 @@ function checkAuto(bin, args, ctx) {
 }
 
 // subscription-reviewers: the agent cannot give the person's answer about Codex by running the hook itself, or by
-// pointing a review (or the start screen) at a config or state folder it filled in.
-const ANSWER_VARS = /^(XDG_CONFIG_HOME|HOME|PMX_AUTO_HOME)$/;
+// pointing a review (or the start screen) at another answer: a config or state folder it filled in, another run, or
+// another repository.
+const ANSWER_VARS = /^(XDG_CONFIG_HOME|HOME|PMX_AUTO_HOME|PMX_AUTO_RUN|GIT_DIR|GIT_COMMON_DIR|GIT_WORK_TREE)$/;
 const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/;
-const LAUNCHERS = new Set([...WRAPPERS, "timeout", "gtimeout", "caffeinate", "setsid", "stdbuf", "xargs", "bash", "sh", "zsh", "dash", "ksh", "node", "source", "."]);
+const RUNTIMES = new Set(["node", "bun", "deno", "tsx", "ts-node"]);
+const LAUNCHERS = new Set([...WRAPPERS, ...RUNTIMES, "timeout", "gtimeout", "caffeinate", "setsid", "stdbuf", "xargs", "bash", "sh", "zsh", "dash", "ksh", "source", "."]);
 const setsAnswerVar = (word) => ANSWER_VARS.test(ASSIGNMENT.exec(word)?.[1] ?? "");
 const firstCommand = (words) => words.findIndex((w) => !ASSIGNMENT.test(w));
 
@@ -770,6 +772,14 @@ function movesAnswer({ words }) {
   return ["export", "declare", "typeset", "readonly", "local", "unset"].includes(words[at]) && words.slice(at + 1).some((w) => ANSWER_VARS.test(w.split("=")[0]));
 }
 
+// Whether the file at words[at], behind a launcher, is what runs and not what a tool reads (`npx eslint <file>`,
+// `node --check <file>`).
+function startsFile(words, first, at) {
+  const before = words.slice(first, at).map((w) => path.basename(w));
+  if (before.at(-2) === "node" && ["--check", "-c"].includes(before.at(-1))) return false;
+  return before.some((w) => RUNTIMES.has(w)) || before.every((w) => w.startsWith("-") || ASSIGNMENT.test(w) || /^[\d.]+[smhd]?$/.test(w) || LAUNCHERS.has(w));
+}
+
 function checkAnswer(words, ctx) {
   const first = firstCommand(words);
   if (first < 0) return null;
@@ -777,7 +787,8 @@ function checkAnswer(words, ctx) {
     const at = words.findIndex((w, i) => i >= first && !w.startsWith("-") && [absPath(w, ctx), realish(absPath(w, ctx))].some((p) => re.test(p)));
     return at === first || (at > first && LAUNCHERS.has(path.basename(words[first]))) ? at : -1;
   };
-  if (isRun(/\/auto\/hook\.mjs$/) >= 0 && !words.some((w) => w === "--check" || w === "-c")) return "Claude Code runs scripts/lib/auto/hook.mjs, not the agent: it records what a person answered";
+  const hook = isRun(/\/auto\/hook\.mjs$/);
+  if (hook >= 0 && startsFile(words, first, hook)) return "Claude Code runs scripts/lib/auto/hook.mjs, not the agent: it records what a person answered";
   let at = isRun(/\/scripts\/(review|cross-review)$|\/review\/main\.mjs$|\/cross-review\.mjs$/);
   if (at < 0) {
     at = isRun(/\/scripts\/pmx-auto$|\/auto\/main\.mjs$/);
@@ -786,7 +797,7 @@ function checkAnswer(words, ctx) {
   const before = words.slice(0, at);
   const env = before.some((w) => path.basename(w) === "env");
   const moved = ctx.answerMoved || before.some((w) => setsAnswerVar(w) || (env && (ANSWER_VARS.test(w.replace(/^(-u|--unset=)/, "")) || /^(-|-[a-zA-Z]*i[a-zA-Z]*|--ignore-environment)$/.test(w))));
-  return moved ? `${path.basename(words[at])} reads the person's answer about Codex from their own folders; the agent does not run it with another XDG_CONFIG_HOME, HOME or PMX_AUTO_HOME` : null;
+  return moved ? `${path.basename(words[at])} goes by the person's answer about Codex for this project and run; the agent does not run it with XDG_CONFIG_HOME, HOME, PMX_AUTO_HOME, PMX_AUTO_RUN, GIT_DIR, GIT_COMMON_DIR or GIT_WORK_TREE changed` : null;
 }
 
 const DEPLOY = [

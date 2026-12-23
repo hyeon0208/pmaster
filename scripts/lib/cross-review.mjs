@@ -11,7 +11,7 @@ import { appendFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, realp
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loginProblem, REFUSED, runCodex, savedAnswer, withCodex } from "./review/subscription.mjs";
+import { codexAnswer, loginProblem, runCodex, withCodex } from "./review/subscription.mjs";
 import { resolveBase } from "./verify/git.mjs";
 
 export const PROVIDERS = {
@@ -27,7 +27,8 @@ const MAX_FILE_BYTES = 200_000;
 // earlier cross-review reports (reviewers must not see other opinions).
 const SECRET_FILE = /(^|\/)(\.env(?!\.example$)(\.[^/]*)?|[^/]*\.(pem|key|p12|pfx|jks|keystore|ppk)|id_(rsa|dsa|ecdsa|ed25519)[^/]*|\.netrc|\.npmrc|\.pgpass|credentials(\.json)?)$/i;
 const OPINIONS = /(^|\/)product\/features\/[^/]+\/cross-review\.md$/;
-export const neverSent = (f) => SECRET_FILE.test(f) || OPINIONS.test(f);
+export const isSecretFile = (f) => SECRET_FILE.test(f);
+export const neverSent = (f) => isSecretFile(f) || OPINIONS.test(f);
 
 export function readConfig(root) {
   try {
@@ -252,7 +253,7 @@ async function callCodex(r, prompt, timeoutMs) {
 export async function callReviewer(r, prompt, keys, timeoutMs) {
   const problems = reviewerProblems(r);
   if (problems.length) throw new Error(`bad config: ${problems.join("; ")}`);
-  if (r.refused) throw new Error(REFUSED);
+  if (r.refused) throw new Error(r.refused);
   const login = r.subscription ? await loginProblem() : null;
   if (login) throw new Error(login);
   return r.provider === "codex" ? callCodex(r, prompt, timeoutMs) : callHttp(r, prompt, keys, timeoutMs);
@@ -284,7 +285,8 @@ export async function run({ root, mode, slug, env = process.env }) {
   const config = readConfig(root);
   if (!enabled(config)) return { code: 0, out: "cross review: off (crossReview.enabled is not true; nothing was sent)", err: "" };
   const listed = Array.isArray(config.crossReview.reviewers) ? config.crossReview.reviewers : [];
-  const reviewers = withCodex(listed, savedAnswer(root, env)?.codex === "no" ? "no" : null); // a person's yes is for scripts/review only
+  const answer = codexAnswer(root, env);
+  const reviewers = withCodex(listed, answer === "yes" ? null : answer); // a person's yes is for scripts/review only
   if (!reviewers.length) return { code: 0, out: "cross review: on, but no reviewers are set (scripts/pmx-config cross-review). Nothing was sent.", err: "" };
   const keys = loadKeys(root, reviewers, env);
   const redact = redactor(keys);

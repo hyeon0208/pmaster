@@ -2,16 +2,17 @@
 // project in their own config file. Only the AskUserQuestion hook writes it (auto/hook.mjs), and only for the exact
 // question below, answered by a person in the window. scripts/review, the autonomous runner and the guard read from here.
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { repoKey } from "../auto/state.mjs";
+import { paths, readJson, repoKey, stateDir } from "../auto/state.mjs";
 import { groupOf, signalAll } from "../verify/run.mjs";
 
 // Raise it when what is sent, or what the question says about training or cost, changes: a yes to an older question
-// does not count and the person is asked again. A wording fix does not raise it.
+// does not count and the person is asked again. A wording fix does not raise it. A test holds the texts of this version.
 export const QUESTION_VERSION = 1;
-export const REFUSED = "the person chose not to use Codex";
+// The answers that stop every Codex, also one the project turned on, and why its seat goes to Claude.
+const LEFT_OUT = { no: "the person chose not to use Codex", unreadable: "the person's answer about Codex could not be read" };
 const LOGIN_MS = 10_000;
 
 const TEXT = {
@@ -75,17 +76,49 @@ export function questionOf(lang) {
 // The same file as pmx-init's (install/wizard.mjs).
 export const userConfigFile = (env = process.env) => path.join(env.XDG_CONFIG_HOME || path.join(env.HOME || os.homedir(), ".config"), "pmaster", "config.json");
 
-// This project's answer: { codex: "yes" | "no", current }, or null. A yes to an older question is no answer; a no still
-// holds, but the newer question is asked (current false).
+// This project's answer: { codex: "yes" | "no" | "unreadable", current }, or null. A yes to an older question is no
+// answer; a no still holds, but the newer question is asked (current false). A file that is there but cannot be read may
+// hold a no, so it is never taken for no answer: code that was sent cannot be taken back.
 export function savedAnswer(root, env = process.env) {
   let entry;
   try {
-    entry = JSON.parse(readFileSync(userConfigFile(env), "utf8")).subscriptionReviewers[repoKey(root)];
-  } catch {
-    return null;
+    entry = JSON.parse(readFileSync(userConfigFile(env), "utf8"))?.subscriptionReviewers?.[repoKey(root)];
+  } catch (e) {
+    return e.code === "ENOENT" ? null : { codex: "unreadable", current: false };
   }
   const current = entry?.asked >= QUESTION_VERSION;
   return entry?.codex === "no" || (entry?.codex === "yes" && current) ? { codex: entry.codex, current } : null;
+}
+
+// The autonomous run this session belongs to (PMX_AUTO_RUN is the runner's running run), read from the runner's state,
+// which the leader cannot write; null outside such a run (review-unify-rest).
+export function autoRun(root, env = process.env) {
+  if (!env.PMX_AUTO_RUN) return null;
+  let run;
+  try {
+    run = readJson(paths(stateDir(root, env)).run);
+  } catch {
+    return null;
+  }
+  return run?.id === env.PMX_AUTO_RUN && run.status === "running" ? run : null;
+}
+
+// One failed call ends the subscribed Codex for the whole run. The runner's rounds and the leader's reviews are different
+// processes, so the mark is a file in the run's folder.
+const failedFile = (runDir) => path.join(runDir, "codex-failed");
+export const codexFailed = (runDir) => existsSync(failedFile(runDir));
+export function markCodexFailed(runDir, why) {
+  mkdirSync(runDir, { recursive: true });
+  writeFileSync(failedFile(runDir), `${why}\n`);
+}
+
+// The answer a review command goes by: in an autonomous run what the person approved on its start screen, else what is
+// saved. In a session of a run that is not known, nothing is.
+export function codexAnswer(root, env = process.env) {
+  if (!env.PMX_AUTO_RUN) return savedAnswer(root, env)?.codex;
+  const run = autoRun(root, env);
+  if (!run) return "unreadable";
+  return run.codex === "yes" && codexFailed(paths(stateDir(root, env)).runDir(run.id)) ? null : run.codex;
 }
 
 // Keeps everything else in the file, its permissions and a link to it. A file that is not a JSON object is left alone,
@@ -119,8 +152,8 @@ export function takeAnswer({ questions = [], answers = {}, root, lang, sameText,
   const asked = questions.find((q) => sameText(want.question, q.question)) ?? questions.find(like);
   if (!asked) return null;
   const refuse = (why) => {
-    const kept = savedAnswer(root, env);
-    return { context: `The person's answer about Codex was NOT saved (${why}). To ask again, run scripts/review subscription and put its question and choices into AskUserQuestion exactly as printed.`, message: kept ? t.kept(t[kept.codex][0], why) : t.refused(why) };
+    const kept = t[savedAnswer(root, env)?.codex]?.[0];
+    return { context: `The person's answer about Codex was NOT saved (${why}). To ask again, run scripts/review subscription and put its question and choices into AskUserQuestion exactly as printed.`, message: kept ? t.kept(kept, why) : t.refused(why) };
   };
   const fixed = sameText(want.question, asked.question) && asked.header === want.header && !asked.multiSelect && sameChoices(asked.options, want.options);
   if (!fixed) return refuse(t.changed);
@@ -135,17 +168,19 @@ export function takeAnswer({ questions = [], answers = {}, root, lang, sameText,
 }
 
 // The outside models of a review with the person's answer applied. "yes" adds the subscribed Codex at the end, unless the
-// project already lists a Codex. "no" also stops the project's Codex: it goes last and is never called (callReviewer).
+// project already lists a Codex. "no" also stops the project's Codex: it goes last and is never called (callReviewer
+// throws what refused says).
 export function withCodex(models, answer) {
   const isCodex = (r) => r?.provider === "codex";
-  if (answer === "no") return [...models.filter((r) => !isCodex(r)), ...models.filter(isCodex).map((r) => ({ ...r, refused: true }))];
+  if (LEFT_OUT[answer]) return [...models.filter((r) => !isCodex(r)), ...models.filter(isCodex).map((r) => ({ ...r, refused: LEFT_OUT[answer] }))];
   if (answer === "yes" && !models.some(isCodex)) return [...models, { name: "Codex subscription", provider: "codex", subscription: true }];
   return models;
 }
 
 // Runs the codex CLI with only PATH, HOME and CODEX_HOME in its environment, in a process group of its own: the installed
 // codex is a wrapper, and killing only that leaves the real program running. The whole group ends with it, at the time
-// limit, and when this process is told to stop. Resolves to { code, stdout, stderr, timedOut, missing }.
+// limit, and when this process is told to stop. Resolves to { code, stdout, stderr, timedOut, missing }, or rejects when
+// it could not be started.
 export function runCodex(args, { cwd = os.tmpdir(), input = "", timeoutMs }) {
   const { PATH = "", HOME = "", CODEX_HOME } = process.env;
   return new Promise((resolve, reject) => {
@@ -166,7 +201,7 @@ export function runCodex(args, { cwd = os.tmpdir(), input = "", timeoutMs }) {
     };
     child.on("error", (e) => {
       if (e.code === "ENOENT") return end(resolve, { code: null, ...out, missing: true });
-      end(reject, e);
+      end(reject, new Error(`codex could not be started (${e.code ?? e.message})`));
     });
     if (!child.pid) return;
     for (const s of signals) process.once(s, onSignal);
@@ -186,7 +221,12 @@ export function runCodex(args, { cwd = os.tmpdir(), input = "", timeoutMs }) {
 // null when Codex is logged in with a ChatGPT subscription, else why it is not used. codex's own words are never passed
 // on: for an API key they hold a part of it.
 export async function loginProblem(env = process.env) {
-  const r = await runCodex(["login", "status"], { timeoutMs: Math.min(LOGIN_MS, Number(env.CROSS_REVIEW_TIMEOUT_MS) || LOGIN_MS) });
+  let r;
+  try {
+    r = await runCodex(["login", "status"], { timeoutMs: Math.min(LOGIN_MS, Number(env.CROSS_REVIEW_TIMEOUT_MS) || LOGIN_MS) });
+  } catch (e) {
+    return e.message;
+  }
   if (r.missing) return "codex CLI not installed";
   if (r.timedOut) return "codex login status did not answer";
   const text = `${r.stdout}\n${r.stderr}`;
