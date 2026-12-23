@@ -84,15 +84,21 @@ test("folders-point: the folder rules name their guide, the old Expert View is g
 });
 
 test("spring-exception: the rule for write services is followed by its exception for outside calls", () => {
-  const app = "docs/reference-code/backend/spring-boot/application/[CONTEXT]_guidelines";
-  const en = [/outside any transaction/, /in progress/, /checks the conditions again/, /cancel/, /result is unknown/, /another bean/];
-  for (const [f, words] of [["backend/AGENTS.md", en], [app + ".md", en]]) {
+  const app = "docs/reference-code/backend/spring-boot/application/[CONTEXT]_guidelines.md";
+  const words = [/outside any transaction/, /in progress/, /checks the conditions again/, /cancel/, /result is unknown/, /another bean/];
+  // The rule lives in the application guide (T-064); any other backend document that states it needs the exception too.
+  const docs = readdirSync(path.join(repo, "docs/reference-code/backend/spring-boot"), { recursive: true })
+    .filter((f) => f.endsWith(".md")).map((f) => `docs/reference-code/backend/spring-boot/${f}`);
+  const stated = [];
+  for (const f of ["backend/AGENTS.md", ...docs]) {
     const blocks = read(repo, f).split(/\n\s*\n/);
     const i = blocks.findIndex((b) => b.includes("XxxWriteService") && b.includes("@Transactional"));
-    assert.ok(i >= 0, f + ": the rule");
+    if (i < 0) continue;
+    stated.push(f);
     const near = [blocks[i], blocks[i + 1] ?? ""].filter((b) => !b.startsWith("```"));
     assert.ok(near.some((b) => words.every((w) => w.test(b))), f + ": the whole exception right after the rule");
   }
+  assert.ok(stated.includes(app), app + ": the rule");
 });
 
 const has = (dir) => EXPERTS.filter((e) => existsSync(path.join(dir, fileOf(e))));

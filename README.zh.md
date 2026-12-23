@@ -105,7 +105,7 @@ flowchart LR
 | 文档 | 英文、韩文、中文 | — | — |
 | 提交和推送 | 人运行 `scripts/land` 输出的命令（默认）；开启 `git.autoCommit`、`git.autoPush` 时由 AI | — | — |
 | 并行会话（`scripts/pmx-session`） | — | tmux、Herdr、cmux | 其他终端：输出要运行的命令 |
-| `pmx-review` 中其他模型的评审（`scripts/review`，一次发给全部用 `scripts/cross-review`，默认关闭，模型无法承担的席位由 Claude 代替） | — | Gemini、OpenRouter、Groq、Codex CLI、OpenAI 兼容 | — |
+| `pmx-review` 中其他模型的评审（`scripts/review`，一次发给全部用 `scripts/cross-review`，默认关闭，模型无法承担的席位由 Claude 代替） | — | Gemini、OpenRouter、Groq、Codex CLI（也可用 ChatGPT 订阅，每个项目询问一次）、OpenAI 兼容 | — |
 
 Next.js 在真实项目中使用过后才会转为支持。会话和交叉评审为何是“实验”，见限制一节。
 
@@ -190,7 +190,7 @@ hook、规划步骤、技能、文档、Git 模式和 verify 的细节：[docs/h
 - Self-correct 按 verify 的失败签名归组错误。包含标识符名的 lint 和类型错误每个标识符签名不同，因此名称不同的重复不算同一错误。
 - 错误日志（`.pmaster/mistakes.jsonl`）不在 git 中且不受保护；判断错误是否已被强制以及选择手段，是代理的判断。`scripts/prove-check` 只说明新检查能捕获复现并在基准上通过；是否针对原因，由审查 `chore(correct)` 提交的人判断。
 - 并行会话：tmux 和 Herdr 窗口在开发中实际打开过一次；cmux 按其文档实现，尚未运行过。自动测试使用假的终端程序。
-- 交叉评审只用本地假服务器和假的 `codex` 测试过，未用真实外部 API 测试。免费层可能用发送的内容训练。
+- 交叉评审只用本地假服务器和假的 `codex` 测试过，未用真实外部 API 测试。免费层可能用发送的内容训练；个人 ChatGPT 账号若未关闭 "Improve the model for everyone" 设置也一样。评审期间 Codex 无法读取其他文件这一点，只在 macOS 上用 Codex 的沙箱命令确认过，没有用真实评审确认。
 - 技能尚不能自动衡量或删除（见“技能过多会污染上下文”）。
 
 ## 许可证

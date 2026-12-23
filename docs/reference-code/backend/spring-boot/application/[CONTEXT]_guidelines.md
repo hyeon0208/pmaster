@@ -1,7 +1,7 @@
 # Application Context
-<!-- updated: 2026-12-22 -->
+<!-- updated: 2026-12-23 -->
 
-Name a read service `XxxReadService` and do not put a class-level `@Transactional` on it. Put `@Transactional(readOnly = true)` only on methods that need a read transaction.
+Services own use cases and transactions. Name a read service `XxxReadService` and do not put a class-level `@Transactional` on it. Put `@Transactional(readOnly = true)` only on methods that need a read transaction.
 
 ```kotlin
 @Service

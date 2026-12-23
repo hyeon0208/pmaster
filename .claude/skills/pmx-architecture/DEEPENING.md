@@ -1,6 +1,6 @@
 # Deepening
 
-Source: https://github.com/mattpocock/skills/tree/1fffdf0c54d934d4cde43044cdf7477ec5284dfd/skills/engineering/codebase-design · License: MIT (see `THIRD_PARTY_NOTICES.md`) · Modified for pmaster: unchanged copy of the companion file.
+Source: https://github.com/mattpocock/skills/tree/1fffdf0c54d934d4cde43044cdf7477ec5284dfd/skills/engineering/codebase-design · License: MIT (see `THIRD_PARTY_NOTICES.md`) · Modified for pmaster: old tests are removed only with a person's approval.
 
 How to deepen a cluster of shallow modules safely, given its dependencies. Assumes the vocabulary in [SKILL.md](SKILL.md): **module**, **interface**, **seam**, **adapter**.
 
@@ -33,7 +33,7 @@ Third-party services (Stripe, Twilio, etc.) you don't control. The deepened modu
 
 ## Testing strategy: replace, don't layer
 
-- Old unit tests on shallow modules become waste once tests at the deepened module's interface exist; delete them.
+- Old unit tests on shallow modules become waste once tests at the deepened module's interface exist: propose removing them, naming the new test that covers each. A person approves before they go (`pmx-run` section 0); until then they stay and pass.
 - Write new tests at the deepened module's interface. The **interface is the test surface**.
 - Tests assert on observable outcomes through the interface, not internal state.
 - Tests should survive internal refactors, since they describe behaviour, not implementation. If a test has to change when the implementation changes, it's testing past the interface.

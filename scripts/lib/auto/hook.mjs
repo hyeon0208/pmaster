@@ -6,13 +6,15 @@
 //   goes on to the skill. Stage-1 test T4: headless sessions show CLAUDE_CODE_ENTRYPOINT=sdk-cli and
 //   CLAUDE_CODE_SESSION_ATTENDED=0 and cannot override them, so only an attended terminal session counts.
 // PostToolUse(AskUserQuestion): the [시작] answer in the same prompt (T4-a) becomes the start approval, and the
-//   runner starts in the background (T15: it outlives the session).
+//   runner starts in the background (T15: it outlives the session). The answer whether reviews may use the person's Codex
+//   is saved here too (review/subscription.mjs), so the agent cannot give it.
 // SessionStart: a window opened during a run watches it, after a cut-off run it says so, after an end it shows the summary.
 import { spawn } from "node:child_process";
 import { mkdirSync, openSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gitConfig } from "../git-config.mjs";
+import { takeAnswer } from "../review/subscription.mjs";
 import { statusCommand } from "../status-command.mjs";
 import { summary } from "./report.mjs";
 import { clearStop, isStopped, paths, pendingStart, readJson, runAlive, setStop, stateDir, writeJson } from "./state.mjs";
@@ -107,10 +109,10 @@ export function onPrompt(input, env = process.env, root = env.CLAUDE_PROJECT_DIR
   return null;
 }
 
-// What the person approved with [시작]: the pending request as the start screen showed it, with the reviewer range and
-// the language.
+// What the person approved with [시작]: the pending request as the start screen showed it, with the reviewer range, the
+// language and whether Codex reviews.
 export function approvalOf(pending) {
-  return { by: "person", promptId: pending.promptId, sessionId: pending.sessionId, words: pending.words, tasks: pending.tasks, notes: pending.notes ?? [], reviewers: pending.reviewers, lang: pending.lang, at: new Date().toISOString(), runId: null };
+  return { by: "person", promptId: pending.promptId, sessionId: pending.sessionId, words: pending.words, tasks: pending.tasks, notes: pending.notes ?? [], reviewers: pending.reviewers, lang: pending.lang, codex: pending.codex ?? null, at: new Date().toISOString(), runId: null };
 }
 
 // Characters that break, hide or reorder a line: line and paragraph separators, controls, zero width, direction.
@@ -164,6 +166,19 @@ export function onAnswer(input, env = process.env, root = env.CLAUDE_PROJECT_DIR
   return { context: `${t.started(pid)} ${t.watch}` };
 }
 
+// The person's answer whether this project's reviews may use their Codex. Other questions in the same call are fine: each
+// answer belongs to its own question.
+export function onReviewerAnswer(input, env = process.env, root = env.CLAUDE_PROJECT_DIR || input.cwd) {
+  if (input.tool_name !== "AskUserQuestion" || !attended(env)) return null;
+  return takeAnswer({ questions: input.tool_input?.questions, answers: input.tool_response?.answers, root, lang: configLang(root), sameText: (want, shown) => !screenDiff(want, shown ?? "", ""), env });
+}
+
+const both = (...results) => {
+  const found = results.filter(Boolean);
+  const join = (key) => found.map((r) => r[key]).filter(Boolean).join("\n\n") || undefined;
+  return found.length ? { context: join("context"), message: join("message") } : null;
+};
+
 // The report summary once, at the next prompt or session start after a run ends (intent 1-4: "끝나면 창에 나오고,
 //창이 닫혀 있었으면 다음에 열 때 나온다").
 export function unseenSummary(dir, env = process.env, lang = undefined) {
@@ -207,7 +222,7 @@ if (isMain) {
   try {
     const event = input.hook_event_name;
     const root = process.env.CLAUDE_PROJECT_DIR || input.cwd;
-    let r = event === "UserPromptSubmit" ? onPrompt(input) : event === "PostToolUse" ? onAnswer(input) : event === "SessionStart" ? onOpen(input, stateDir(root), process.env, configLang(root)) : null;
+    let r = event === "UserPromptSubmit" ? onPrompt(input) : event === "PostToolUse" ? both(onAnswer(input), onReviewerAnswer(input)) : event === "SessionStart" ? onOpen(input, stateDir(root), process.env, configLang(root)) : null;
     // /pmx-status is blocked by stage-line.mjs, which drops this prompt's context: keep the one-time summary for later.
     const listing = event === "UserPromptSubmit" && statusCommand(input.prompt) !== null;
     // A message at a prompt: it just resumed the run (or refused a start), so an old end is not news now.

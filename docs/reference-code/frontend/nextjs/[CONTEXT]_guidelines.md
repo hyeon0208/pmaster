@@ -1,5 +1,5 @@
 # Next.js Stack Context
-<!-- updated: 2026-12-08 -->
+<!-- updated: 2026-12-23 -->
 
 - Baseline: Next.js 16.4, React 19.3 (checked 2026-12-01, source https://nextjs.org/docs/app/guides/ai-agents, https://www.npmjs.com/package/next)
 
@@ -12,6 +12,16 @@ Layers: `app -> features -> platform -> shared`. Folders, naming rules and the A
 For Next.js APIs, check the docs of the installed version first (`node_modules/next/dist/docs/`, included since 16.2), not memory. `next dev` rewrites a managed block in `AGENTS.md`; do not remove that block.
 
 Comments say only why (an outside constraint, the reason for a bug workaround). Do not write comments that describe what the code does (review rule). Lint blocks TODO and FIXME.
+
+## Commands
+
+Run them in `templates/frontend/nextjs/`, after `npm ci`. An acceptance `verify` command starts in the project root: put `cd <that folder> && ` before the command there. `api:types` and `check:api` exist only in a project with a backend.
+
+| Need | Command |
+|---|---|
+| API types, lint (with the layer rules), tests and build (what `scripts/verify` runs) | `npm run check` |
+| One test file, also in an acceptance `verify` command | `npm run test -- <path>` or `npx --no-install vitest run <path>` |
+| Write `src/shared/api/schema.d.ts` again after `backend/openapi.json` changed | `npm run api:types` |
 
 ## Sources (approved 2026-12-01, revised as they are used)
 | Source | Used for |

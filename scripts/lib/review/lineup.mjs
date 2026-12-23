@@ -114,7 +114,7 @@ export function seats({ stage, count, screen = false, external = [] }) {
     persona: PERSPECTIVES[perspectives[0]].persona,
     kind: "claude",
   }));
-  const queue = [...external];
+  const queue = external.filter((r) => count > 1 || !r?.subscription); // the only seat goes to someone who can open the code
   for (const s of out) {
     if (!queue.length) break;
     if (stage === "code" && s.lead === "bugs") continue;
@@ -125,6 +125,14 @@ export function seats({ stage, count, screen = false, external = [] }) {
 
 // For every reviewer that may run code (ci-speed).
 export const RELATED_TESTS = "Run only the tests that touch the change, never the whole test suite or scripts/verify: that is run apart from you, and several reviewers doing it at once slow each other down.";
+
+// The line about changed secret files that outside models do not get, by name only: an outside model (canRun false) must
+// not call them reviewed, and Claude reads them. files: none when every reviewer sees everything.
+export function withheldText(files, canRun) {
+  if (!files?.length) return [];
+  const names = JSON.stringify(files);
+  return [canRun ? `An outside reviewer did not get these changed files, because they may hold secrets. Read them yourself, for security too, and quote no value; do not open a .env file, only say whether it should be committed: ${names}` : `Changed files not shown to you, because they may hold secrets (do not call them reviewed): ${names}`];
+}
 
 // The brief for one seat: persona, the perspectives it covers, in the stage's words (table: the autonomous final
 // check adds its own perspective).

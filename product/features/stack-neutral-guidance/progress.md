@@ -1,0 +1,33 @@
+# stack-neutral-guidance progress
+
+- 2026-12-23 task: T-064
+- 2026-12-23 reviewers: 1-5 (by hyeonjun)
+- 2026-12-23 브랜치는 origin/docs/T-071-ai-docs-english(#93, 병합 전) 위에 만듦(작업 지시). #93이 병합될 때까지 PR을 열지 않음
+- 2026-12-23 review: plan 2 reviewers, 14 findings (12 fixed)
+- 2026-12-23 작업 지시 by hyeonjun: 상위 기획(승인 2026-12-22)의 3번과 5번의 스킬 모순 3개만, 검토자 1-5
+- 2026-12-23 사람 승인 대기: 이 작업의 기획과 완료 기준 4개를 사람이 아직 보지 않음. 승인하면 `approved: intent and acceptance (4 items) by <사람>` 줄을 더함
+- 2026-12-23 red: 새 테스트 4개 실패 확인
+- 2026-12-23 보호 파일: `.claude/skills/`는 사람이 넣어야 함. 구현을 .pmaster/corrections/T-064/check.patch로 남기고 임시 사본에서 시험함
+- 2026-12-23 상위 성공 기준 4번: 이 변경으로 만든 새 Spring 프로젝트에서 하위 에이전트가 `be-feat`를 따라 `GET /api/v1/server-time`을 만듦. 참고 문서를 읽고 `./gradlew test --tests <전체 이름>`(구현 전 실패, 뒤 통과), `-PupdateOpenApi`, `npm run api:types`, `./gradlew test --no-daemon`(16개 통과), `npm run check`(통과)를 골라 씀. 시험 뒤에 고친 글(폴더와 `cd` 안내 등)로는 다시 돌리지 않음
+- 2026-12-23 review: code 3 reviewers, 16 findings (14 fixed)
+- 2026-12-23 self-correct: nothing due
+- 2026-12-23 re-review: CLEAR (content:502cd3f4f31a)
+- 2026-12-23 위 key는 패치를 적용한 내용의 key임. 적용 뒤 progress.md 말고 다른 파일이 바뀌면(#93이 바뀌거나 main 합치기 포함) 다시 보기가 필요함. 패치가 T-064를 Completed로 옮기므로 승인 줄을 먼저 더하고 적용할 것
+- 2026-12-23 패치를 넣기 전 이 브랜치에서는 `sng-skills`와 `sng-conflicts`가 실패함(보호 파일인 스킬을 고쳐야 통과함). 패치를 적용한 사본에서는 새 테스트 4개와 관련 테스트 168개(새 테스트 포함), `check:docs`, `check:config` 통과
+- 2026-12-23 approved: intent and acceptance (4 items) by hyeonjun
+- 2026-12-23 approval: 보호 파일 패치(.pmaster/corrections/T-064/check.patch, 스킬 7개) (by hyeonjun)
+- 2026-12-23 decision: 명령을 찾는 순서에 폴더의 `AGENTS.md`를 둠 — `Commands` 절이 없는 기존 프로젝트가 작업마다 질문받지 않게 함 (by hyeonjun)
+- 2026-12-23 decision: 이미 승인된 `spring-exception`(expert-guides)은 단계 글의 틀린 파일 위치만 고침, 항목과 verify는 그대로 (by hyeonjun)
+- 2026-12-23 #93이 11:29에 병합돼 커밋 4개를 최신 main 위의 새 브랜치로 옮김. 그사이 #104(T-068)도 병합돼 한 번 더 옮겨 `refactor/T-064-stack-neutral`이 됨(e55459c 위). 겹친 곳은 `TASKS.md`의 T-064 줄 자리 하나. 승인된 패치를 Edit로 넣었고 패치와 글자까지 같음(`TASKS.md` 자리만 #104의 줄과 떨어뜨림). 앞의 CLEAR key는 이제 맞지 않아 다시 보기를 받음
+- 2026-12-23 위 승인 줄의 근거: 밤 보고서의 T-064 질문 1번("기획과 완료 기준 4개 승인")에 "추천대로"라고 답함
+- 2026-12-23 확인: 최신 main(e55459c) 위에서 관련 테스트 206개(기준 4개와 `spring-exception` 포함), `check:docs`, `check:config` 통과. 전체 `scripts/verify`는 PR의 CI가 돌림
+- 2026-12-23 self-correct: nothing due
+- 2026-12-23 re-review: CLEAR (content:72efb98e33a5)
+- 2026-12-23 다시 보기에서 남긴 작은 점(고치지 않음): intent 결정표의 "검사 명령" 줄에 폴더의 `AGENTS.md` 단계가 없음(아래 절과 이 기록에는 있음), 첫 커밋 메시지에 `# Conflicts` 줄이 남음, `pmx-run`에 "매 단계마다 구조를 정리"를 더하는 변경은 테스트가 못 잡음
+- 2026-12-23 최신 main(f059c66, #105·#108·#110 병합)을 GitHub의 update-branch로 받음(d912921, 충돌 없음). 두 쪽이 함께 바꾼 파일은 `CHANGELOG.md`와 `TASKS.md`뿐. 관련 테스트 495개, `check:docs`, `check:config` 통과. 같은 검토자 3명이 겹친 부분을 다시 읽고 모두 CLEAR
+- 2026-12-23 re-review: CLEAR (content:6ad7d57353ef)
+- 2026-12-23 최신 main(8041fb0, #111 병합)을 GitHub의 update-branch로 한 번 더 받음(717f1c5, 충돌 없음). 두 쪽이 함께 바꾼 파일은 `.claude/skills/pmx-run/SKILL.md`, `CHANGELOG.md`, `TASKS.md`. 관련 테스트 파일 39개, 테스트 545개, `check:docs`, `check:config` 통과. 같은 검토자 3명이 겹친 부분을 다시 읽고 모두 CLEAR
+- 2026-12-23 re-review: CLEAR (content:5fb738529f81)
+- 2026-12-23 최신 main(f60315e, #113 병합)을 GitHub의 update-branch로 받음(2ced395, 충돌 없음). 두 쪽이 함께 바꾼 파일은 `TASKS.md`뿐. 관련 테스트 파일 39개, 테스트 545개, `check:docs`, `check:config` 통과. 같은 검토자 3명이 다시 읽고 모두 CLEAR
+- 2026-12-23 참고(검토자): T-102~T-104가 Spring 참고 문서의 문장을 바꾸면 `rule-map.md`와 `stack-neutral-guidance.test.mjs`의 80줄 제한도 함께 맞춰야 함. 폴더 구조를 고르게 하면 `be-feat`의 "모든 하위 지침 읽기"도 맞춰야 함
+- 2026-12-23 re-review: CLEAR (content:f82885d561b5)
