@@ -43,6 +43,13 @@ A person who does not know the code should understand it from its names.
 * Avoid names that say nothing: `Manager`, `Util`, `Helper`, `Common`, and `process` or `handle` on their own (`handlePaymentError` is fine). Names a framework requires are fine.
 * This applies only to names you add. Do not rename what is already there unless asked.
 
+## Questions About the Service
+
+When a person asks about this service (what it does, how it works, why it is so, what is planned), search the project docs before you answer, every time, also in the middle of other work and without `/pmx-ask`. Read `.claude/skills/pmx-ask/SKILL.md` and follow it.
+
+* Answer from what the docs say and name the doc and line. Do not answer from memory or from what usually holds in such services.
+* When the docs do not say it, tell the person so first. Then look in the code and say that the answer comes from there. Never guess.
+
 ## Enforced Rules
 
 | Rule | Enforced by | Where |
@@ -50,7 +57,7 @@ A person who does not know the code should understand it from its names.
 | Do not commit secrets (a `.env` file listed in `committedEnvFiles` of `workflow.config.json` passes when a person commits it) | gitleaks: pre-commit and pre-push git hooks and CI | `scripts/check-secrets`, `.githooks/`, `.github/workflows/ci.yml`, `scripts/lib/env-files.mjs` |
 | The agent's file tools do not read or write `.env` files (`*.example` stays open), and the agent does not clear `CLAUDECODE` (the pre-commit hook tells its commits apart by it) | PreToolUse guard on Read, Grep (a folder search that would see a `.env` file needs a type or a glob that leaves it out; a glob that could match one is refused, since ripgrep globs also reach ignored files), Edit, Write and MCP path arguments, judged where links lead; a Bash command that reads or writes one (`cat`, `echo >>`, `cp`) is not stopped | `scripts/lib/guard.mjs`, `.claude/settings.json` |
 | Read a doc's whole file in the session before changing a file it requires (topic `paths`, the feature in progress, `PLAN.md`, `product/PRODUCT.md`); read it again after it changes or the conversation is compacted | PreToolUse/PostToolUse/SessionStart docs guard, judged from the session transcript; it lets the change through with a warning when the transcript cannot be read or a Read result's format is not understood (`docs/adr/0003`); the guard blocks the agent's writes to Claude Code's transcripts (`projects/`, except each project's `memory/`) | `scripts/lib/docs-guard.mjs`, `.claude/settings.json` |
-| `docs/INDEX.md` matches the topics and decision records; their front matter has `description` ("Read when …") and topics have `paths` that match files; no `CLAUDE.md` imports a doc body | `npm run check:docs` | `scripts/lib/docs-index.mjs` |
+| `docs/INDEX.md` matches the topics and decision records and says whether there is a policy, glossary, screen design and feature plan; the front matter of topics and records has `description` ("Read when …") and topics have `paths` that match files; no `CLAUDE.md` imports a doc body | `npm run check:docs` | `scripts/lib/docs-index.mjs` |
 | Every skill in the `SKILLS.md` table has `.claude/skills/<name>/SKILL.md` | `npm run check:docs` | `scripts/check-docs.mjs` |
 | `docs/documents.md` lists every `.pmaster/` path the scripts name | `npm run check:docs` | `scripts/check-docs.mjs` |
 | CODEOWNERS matches the guard's protected list (one table, `scripts/lib/protected-paths.mjs`), and every file the hooks and checks load or run (imports, `.mjs` paths, scripts run by name, their wrappers, gitleaks config) gets ⚠ in the permission prompt | `npm run test:scripts` (pmaster) | `scripts/lib/protected-paths.mjs`, `scripts/lib/guard.mjs`, `scripts/test/codeowners.test.mjs`, `scripts/test/protected-table.test.mjs` |

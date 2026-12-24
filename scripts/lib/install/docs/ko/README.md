@@ -13,4 +13,4 @@ scripts/verify          # VERIFIED여야 완료
 ```
 
 기획·계획·작업: `product/PRODUCT.md`, `PLAN.md`, `TASKS.md`.
-문서 색인(주제 문서·결정 기록): [docs/INDEX.md](docs/INDEX.md).
+문서 색인(정책·용어집·화면·기획·주제 문서·결정 기록): [docs/INDEX.md](docs/INDEX.md). Claude Code에서 `/pmx-ask <질문>`을 치면 이 문서들에서 찾아 답한다.

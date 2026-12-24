@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { indexText } from "../docs-index.mjs";
+import { indexBlocker, indexText } from "../docs-index.mjs";
 import { fromOldKeys, gitConfig, oldKeysIn, withMode } from "../git-config.mjs";
 import { protectedRow } from "../protected-paths.mjs";
 import { OFFICIAL_SOURCE, RECORD, compareVersions, recordedSource, newer, parseVersion, readRecord, releases } from "../update/notice.mjs";
@@ -386,11 +386,15 @@ export function plan(o) {
   const oldSkills = Object.keys(baseHashes).map((rel) => /^\.claude\/skills\/([^/]+)\//.exec(rel)?.[1]).filter(Boolean);
   const actions = [...fileActions(project, next.files, baseHashes), ...blockActions(project, next.blocks, blockBase, a.adopt ? null : [...skillsFor(a), ...oldSkills])];
   // The docs guard of this release needs docs/INDEX.md next to docs/topics/README.md. It is the project's generated
-  // file, so it is only added when missing (built from the project's own topics and decisions), never replaced.
+  // file, built from the project's own docs: added when missing, and written again when this release words it differently
+  // (the docs check compares the whole text). An index without pmaster's mark is the project's own and stays.
   const guide = next.files.has("docs/topics/README.md") || existsSync(path.join(project, "docs/topics/README.md"));
   // Not where adopt left the project's own docs unchecked (ownDocs): adding the index would opt it in unasked.
   if (guide && !next.install?.ownDocs && !existsSync(path.join(project, "docs/INDEX.md"))) {
     actions.push({ rel: "docs/INDEX.md", kind: "add", newData: Buffer.from(indexText(project, a.docsLanguage)), mode: 0o644, newHash: null, curHash: null });
+  } else if (existsSync(path.join(project, "docs/INDEX.md")) && !indexBlocker(project)) {
+    const cur = readFileSync(path.join(project, "docs/INDEX.md")), next = Buffer.from(indexText(project));
+    if (!cur.equals(next)) actions.push({ rel: "docs/INDEX.md", kind: "replace", newData: next, newHash: sha256(next), curHash: sha256(cur) });
   }
   for (const x of actions) x.abs = path.join(project, x.rel);
 
@@ -529,6 +533,13 @@ export function apply(p, o) {
     touched.push(x.rel);
   }
   if (p.config.text) { writeFileSync(at("workflow.config.json"), p.config.text); touched.push("workflow.config.json"); }
+  // The index is made again here, by the docs-index.mjs the update leaves and from the files of this branch: the checkout
+  // the plan read may hold files that are not committed, and a kept docs-index.mjs or merged settings word it otherwise.
+  if (existsSync(at("docs/INDEX.md")) && !indexBlocker(wt) && existsSync(at("scripts/lib/docs-index.mjs"))) {
+    const r = spawnSync(process.execPath, [at("scripts/lib/docs-index.mjs"), wt], { cwd: wt, encoding: "utf8" });
+    if (r.status !== 0) console.log(`note: docs/INDEX.md was not made again: ${r.stderr.trim()}`);
+    touched.push("docs/INDEX.md");
+  }
   mkdirSync(at(".pmaster"), { recursive: true });
   writeFileSync(at(RECORD), p.recordData);
   // -f: pmaster's own files are meant to be tracked even where an older ignore rule (a new skill folder) would hide them.

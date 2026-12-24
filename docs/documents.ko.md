@@ -24,7 +24,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 프로젝트 규칙 | `AGENTS.md`(폴더마다 둔 `AGENTS.md`도) | 사람, 바로잡기가 규칙 줄을 더함 | 세션마다 | 예 | 지우지 않음 |
 | Claude Code 진입점 | `CLAUDE.md` | 사람 | 세션마다(`AGENTS.md`를 불러옴) | 예 | 지우지 않음 |
 | 스킬 표 | `SKILLS.md` | 사람 | 스킬을 고를 때 | 예 | 지우지 않음 |
-| 스킬과 판정자 | `.claude/skills/<name>/SKILL.md`, `.claude/agents/judge.md` | 사람(보호 경로) | 그 단계를 돌릴 때 | 예 | 지우지 않음 |
+| 스킬과 판정자 | `.claude/skills/<name>/SKILL.md`, `.claude/agents/<name>.md` | 사람(보호 경로) | 그 단계를 돌릴 때 | 예 | 지우지 않음 |
 | 전문가 가이드 | `docs/experts/<expert>.md` | pmaster | 단계를 시작할 때(그 스킬이 가이드를 가리킴) | 예 | 지우지 않음 |
 | 서비스에 맞춘 전문가 문장 | `product/experts/<expert>.md` | AI가 제안하고 사람이 승인(`pmx-fit`) | 전문가 가이드와 함께 | 예 | 지우지 않음 |
 | 레퍼런스 코드 | `docs/reference-code/<area>/<stack>/` | 사람 | 구현하기 전 | 예 | 지우지 않음 |

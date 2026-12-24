@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Ask about your service. When you ask what it does, how it works, why it is so or what is planned, Claude searches the project docs first and answers with the doc and line. When the docs do not say it, it tells you so, then looks in the code and says that the answer comes from there. The rule is in `AGENTS.md`, so it holds in every session. `/pmx-ask <question>` asks an agent that can only read and search.
+  - `docs/INDEX.md` also names the product policy, the glossary, the screen designs and the feature plans, or says that there are none yet.
+  - `/pmx-update` makes a `docs/INDEX.md` that pmaster generated again, in the new form. A project's own docs index is not changed.
 - `/pmx-auto` makes tasks that do not overlap at the same time, at most 2, and merges them one by one through the same gate. After each merge the others are brought onto the new main and get CI and their review again. They keep their place in the line meanwhile, and a task with something to fix does not wait in it. The new setting `auto.parallel` (1 to 4) changes the number; 1 makes them one after another, as before. A run started before the update goes on one by one.
   - Two tasks overlap when `TASKS.md` names the same files or folders, the same feature, or one depends on the other. A task without `files` is made alone. **Write exact files instead of folders**: tasks that name a wide folder rarely run together.
   - The start screen shows how many run at once, which pairs, and why the others do not.
