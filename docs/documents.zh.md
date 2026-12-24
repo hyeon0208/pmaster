@@ -88,6 +88,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 运行状态与批准 | `~/.pmaster/auto/<repo>/` | `scripts/pmx-auto` 及其 hook | 运行器 | 否 | 由运行器 |
 | 停止的运行继续时使用的状态 | `~/.pmaster/auto/<repo>/runs/<run>/sealed/`，其哈希值在 origin 的 `refs/pmx-auto/<run>` | 运行器（每次保存时） | `/pmx-auto resume` 时由运行器 | 否（ref 中只有哈希值） | 运行完成时；停止的运行的 ref 在本机开始新运行时删除 |
 | 未通过的固定检查的日志 | `~/.pmaster/auto/<repo>/runs/<run>/checks/` | 运行器 | 负责修复的负责人和人（报告中写明文件夹） | 否 | 随运行记录删除（保留最近 10 次），每个任务保留最后 6 次 |
+| 用来判定提交的仓库 | `~/.pmaster/auto/<repo>/runs/<run>/git/<task>-…/` | 运行器，每轮重新创建 | 运行器（固定检查和审查者从中借用对象） | 否 | 任务结束时 |
 | 运行工作树与冻结的工具 | `~/.pmaster/auto-work/<repo>/<run>/` | 运行器 | 负责人和评审者 | 否 | 运行结束后 |
 | 早晨报告 | `.pmaster/auto/<date>/report.md` | 运行器 | 运行后的人 | 否 | 手动 |
 | 主题文档（仅 pmaster 仓库） | `docs/topics/autonomous-work.md` | AI，随变化更新 | 修改自主工作之前 | 是 | 不删除 |

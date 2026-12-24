@@ -10,10 +10,11 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { enabled, isSecretFile, loadKeys, callReviewer, neverSent, readConfig as readCrossConfig, redactor, secretProblem } from "../cross-review.mjs";
 import { runWithLimits } from "./claude.mjs";
+import { nameSuffix } from "./copy.mjs";
 import { readJson, writeJson } from "./state.mjs";
 import { textOf } from "./text.mjs";
 import { changeOf } from "../review/change.mjs";
-import { ORIGIN_MAIN } from "../verify/git.mjs";
+import { apartVars, ORIGIN_MAIN } from "../verify/git.mjs";
 import { DEFAULT, PERSPECTIVES as SHARED, parseRange, perspectiveText, RELATED_TESTS, reviewerCount, seats, sizeOf, split, touchesScreen, withheldText } from "../review/lineup.mjs";
 import { codexFailed, markCodexFailed, withCodex } from "../review/subscription.mjs";
 
@@ -75,12 +76,39 @@ export function roundModels(run, task, listed, runDir) {
   return withCodex(listed, run.codex === "yes" && (task.codexAsked || codexFailed(runDir)) ? null : run.codex);
 }
 
+// A patch as the reviewers are given it. diff: every file's part, the longest ones cut to one length when all of it is too
+// long for a prompt. missing: the changed files that are cut, or that git shows as binary ones. Without NUL bytes, which no
+// prompt can hold.
+const CHARS = 400_000;
+export function givenOf(patch) {
+  const parts = patch.replaceAll("\0", "").split(/(?<=\n)(?=diff --git )/);
+  let room = Number(process.env.PMX_AUTO_DIFF_CHARS || CHARS);
+  let most = Infinity;
+  for (const [i, size] of parts.map((p) => p.length).sort((a, b) => a - b).entries()) {
+    const share = Math.floor(room / (parts.length - i));
+    if (size > share) {
+      most = share;
+      break;
+    }
+    room -= size;
+  }
+  const lines = (p) => p.split("\n");
+  const binary = (l) => l.startsWith("Binary files ") && l.endsWith(" differ");
+  const whole = (p) => p.length <= most && !lines(p).some(binary);
+  const name = (p) => lines(p)[0].replace(/^diff --git /, "").replace(/^a\/(.+) b\/\1$/, "$1");
+  return {
+    diff: parts.map((p) => (p.length <= most ? p : `${p.slice(0, most)}\n(the rest of this file is not shown)\n`)).join(""),
+    missing: parts.filter((p) => !whole(p)).map(name),
+  };
+}
+const missingText = (files, canRun) => (files.length ? [`These changed files are not in the diff below, or only in part (${canRun ? "look at them yourself, with git diff --text or by opening them" : "do not call them reviewed"}): ${JSON.stringify(files)}`] : []);
+
 // What an outside model gets of the change: the diff without secret files and earlier review records, as scripts/review
-// leaves them out. withheld: the secret files, by name, so no reviewer takes them for reviewed.
-export function outsideChange({ git, wt, main, head, changed }) {
+// leaves them out. withheld: the secret files, by name, so no reviewer takes them for reviewed. patchOf(files): the patch
+// of these files.
+export function outsideChange({ patchOf, changed }) {
   const files = changed.filter((f) => !neverSent(f));
-  const outsideDiff = files.length ? git(wt, "diff", `${main}...${head}`, "--", ...files.map((f) => `:(literal)${f}`)).out.slice(0, 400_000) : "";
-  return { outsideDiff, withheld: changed.filter(isSecretFile) };
+  return { outside: files.length ? givenOf(patchOf(files.map((f) => `:(literal)${f}`))) : { diff: "", missing: [] }, withheld: changed.filter(isSecretFile) };
 }
 
 // After a task's first review: Codex had its turn, and why Claude took its seat is kept for the report. A secret in the
@@ -139,7 +167,8 @@ export const REVIEW_SCHEMA = {
 };
 
 // withheld: the changed files an outside reviewer of this round does not get.
-export function reviewPrompt({ seat, words, acceptance, diff, open, decisions, canRun, withheld = [] }) {
+// missing: the changed files that are not in the diff, or only in part.
+export function reviewPrompt({ seat, words, acceptance, diff, missing = [], open, decisions, canRun, withheld = [] }) {
   return [
     "You are an independent reviewer of one commit made by autonomous work. Other reviewers see the same material; you do not see their opinions. The author's claims are not evidence.",
     perspectiveText({ lead: seat.perspective, perspectives: seat.perspectives ?? [seat.perspective], persona: seat.persona ?? PERSPECTIVES[seat.perspective].persona }, "code", PERSPECTIVES),
@@ -149,6 +178,7 @@ export function reviewPrompt({ seat, words, acceptance, diff, open, decisions, c
     `Mark a finding "critical" only for: ${CRITICAL}. Everything else is major or minor and does not block the merge.`,
     "For each open critical listed below, say whether it is fixed, not-a-problem (give the evidence) or still-open, in `resolved`.",
     ...withheldText(withheld, canRun),
+    ...missingText(missing, canRun),
     "",
     "=== what the person asked (their words) ===",
     words || "(not given)",
@@ -211,7 +241,7 @@ const withIds = (answer, seat, round) => ({
 
 // Runs every seat for one commit and stores the answers. A seat that fails is retried once as a Claude reviewer; why an
 // outside model lost its seat is kept with the answer.
-// ctx: { runDir, sha, round, worktreeAt(sha, seat) -> path or null (the run was stopped), root, settings, words, acceptance, diff, outsideDiff, withheld, open, decisions, model, run }
+// ctx: { runDir, sha, round, worktreeAt(sha, seat) -> path or null (the run was stopped), root, checkout (one of the person's: git lists the others there), settings, words, acceptance, diff, missing, outside, withheld, open, decisions, model, run }
 export async function reviewCommit(ctx, seats) {
   if (!seats.some((s) => s.kind === "external")) ctx = { ...ctx, withheld: [] };
   const cross = readCrossConfig(ctx.root);
@@ -219,7 +249,7 @@ export async function reviewCommit(ctx, seats) {
   const one = async (seat) => {
     const base = { reviewer: seat.id, perspective: seat.perspective, perspectives: seat.perspectives ?? [seat.perspective], persona: seat.persona, kind: seat.kind, sha: ctx.sha, round: ctx.round, at: new Date().toISOString() };
     if (seat.kind === "external") {
-      const prompt = `${reviewPrompt({ ...ctx, diff: ctx.outsideDiff ?? ctx.diff, seat, canRun: false })}\n\nAnswer with one JSON object only: ${JSON.stringify(REVIEW_SCHEMA)}`;
+      const prompt = `${reviewPrompt({ ...ctx, ...ctx.outside, seat, canRun: false })}\n\nAnswer with one JSON object only: ${JSON.stringify(REVIEW_SCHEMA)}`;
       const secret = secretProblem(prompt, keys);
       let why = `not sent: ${secret}`;
       if (!secret) {
@@ -247,7 +277,9 @@ export async function reviewCommit(ctx, seats) {
       settings: ctx.settings,
       model: ctx.model,
       jsonSchema: REVIEW_SCHEMA,
-      env: { PMX_AUTO_RUN: ctx.runId ?? "", PMX_AUTO_ROLE: "reviewer" },
+      // A folder with a .git of its own: the guard learns the person's checkouts from PMX_AUTO_MAIN, scripts/dev-up its
+      // name. Git shows there what the reviewers are given (apartVars).
+      env: { ...apartVars(cwd), PMX_AUTO_RUN: ctx.runId ?? "", PMX_AUTO_ROLE: "reviewer", PMX_AUTO_MAIN: ctx.checkout ?? "", PMX_NAME_SUFFIX: nameSuffix(cwd) },
       timeoutMs: 60 * 60_000,
     });
     const answer = r.structured ?? parseAnswer(r.text);

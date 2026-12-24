@@ -9,7 +9,7 @@
 // the hooks frozen at the start (--settings, stage-1 test T8) and PMX_AUTO_RUN set.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -18,9 +18,11 @@ import { gitConfig } from "../git-config.mjs";
 import { isProtectedRel } from "../guard.mjs";
 import { callReviewer, enabled as crossEnabled, loadKeys, readConfig as readCrossConfig, secretProblem } from "../cross-review.mjs";
 import { prTemplate, prTextFile, readBody } from "../pr-body.mjs";
-import { exactRevertOf, ORIGIN_MAIN } from "../verify/git.mjs";
-import { runLimited } from "../verify/limited.mjs";
+import { apartVars, exactRevertOf, gitEnv, ORIGIN_MAIN, PATCH } from "../verify/git.mjs";
+import { LEFTOVER_MS, runLimited } from "../verify/limited.mjs";
+import { mainCheckout } from "../mistakes.mjs";
 import { runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
+import { copyOf, copyProblem, dropFolder, folderOf, nameSuffix, publicWords, withoutLogin } from "./copy.mjs";
 import { publish } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
@@ -28,7 +30,7 @@ import { criteriaReasons, gateReasons, openCriticals, safetyFiles, same } from "
 import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
 import { notice, notify } from "./notify.mjs";
 import { oneLine, statusText } from "./hook.mjs";
-import { finalPlan, noteCodex, outsideChange, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundModels, roundPlan, unkeptReviews } from "./review.mjs";
+import { finalPlan, givenOf, noteCodex, outsideChange, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundModels, roundPlan, unkeptReviews } from "./review.mjs";
 import { changedSince, dropEarlier, dropRecord, ends, keepHolds, keepState, keptState, lasting, recordRef, RUN_ID, sealedDir } from "./record.mjs";
 import { configRange, DEFAULT, parseRange, rangeText } from "../review/lineup.mjs";
 import { savedAnswer, withCodex } from "../review/subscription.mjs";
@@ -41,6 +43,10 @@ export const TASK_HOURS = 4;
 // The hook's stop reason. scripts/pmx-auto stop has another one: an agent can run it, so the person is told.
 const PERSON_STOP = /^person typed /;
 const POLL_MS = Number(process.env.PMX_AUTO_POLL_MS || 15_000);
+const MAIN_MS = 20 * POLL_MS; // how long main is asked for: five minutes, a short break in the network does not end a night's work
+// How long one question to origin may take, and one fetch of main: origin may take the connection and never answer.
+const ORIGIN_MS = Number(process.env.PMX_AUTO_ORIGIN_MS || 60_000);
+const FETCH_MS = 10 * 60_000;
 
 const sh = (cmd, args, opts = {}) => {
   const r = spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, ...opts });
@@ -49,7 +55,15 @@ const sh = (cmd, args, opts = {}) => {
 // No git hooks in the runner's own git commands: with a relative core.hooksPath they come from the branch, which the
 // leader may change (auto-guard), and the runner holds the GitHub login. The frozen checks and CI cover what hooks check.
 // core.fsmonitor runs a program on status and diff, so it is off too; a changed git config stops the task (gitConfigPrint).
-const git = (cwd, ...args) => sh("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], { cwd });
+const OWN = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
+const git = (cwd, ...args) => sh("git", [...OWN, ...args], { cwd, env: gitEnv(cwd) });
+
+// The patch of a change. What git cannot show is not judged: this throws with git's reason.
+function patchOf(repo, range, files = []) {
+  const r = git(repo, "diff", ...PATCH, range, "--", ...files);
+  if (!r.ok) throw new Error(`git diff: ${r.err.split("\n")[0] || "no answer"}`);
+  return r.out;
+}
 
 // The repository's own git config (shared by every worktree) and the worktree's: what the runner's git reads. The
 // leader may not change it (guard); the runner checks it did not before it runs git there with its GitHub login.
@@ -62,12 +76,15 @@ export function gitConfigPrint(cwd) {
   const pointer = (() => { try { return readFileSync(path.join(cwd, ".git"), "utf8"); } catch { return "dir"; } })();
   return [read("--local"), read("--worktree"), pointer].join("\n--\n");
 }
-// What makes git show other content or parents for a commit (git-replace): refs/replace/ and the older grafts file, both
-// shared with the person's checkout, where the next commit could undo files of main unseen. The runner's own git ignores
-// them (REAL_COMMITS). Not --git-path info/grafts: that answers with GIT_GRAFT_FILE.
+// What makes git show a commit other than it is: refs/replace/ and these files of the shared .git. The runner judges in
+// repositories of its own (copy.mjs), but the marks stay in the person's checkout, where the next commit could undo files
+// of main unseen. A file that is not there or cannot be read counts as why. Not --git-path info/grafts: that answers with
+// GIT_GRAFT_FILE.
+const MARK_FILES = ["info/attributes", "info/grafts", "shallow"];
 function gitMarks(cwd) {
-  const file = path.join(git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir").out, "info", "grafts");
-  return `${git(cwd, "for-each-ref", "--format=%(refname) %(objectname)", "refs/replace").out}\n--\n${existsSync(file) ? readFileSync(file, "utf8") : ""}`;
+  const common = git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir").out;
+  const files = MARK_FILES.map((f) => { try { return readFileSync(path.join(common, f), "utf8"); } catch (e) { return e.code; } });
+  return [git(cwd, "for-each-ref", "--format=%(refname) %(objectname)", "refs/replace").out, ...files].join("\n--\n");
 }
 const gh = (cwd, ...args) => sh("gh", args, { cwd });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -82,6 +99,8 @@ export function readiness(root, { platform = process.platform } = {}) {
   const w = textOf(cfg.docsLanguage).check;
   add(w.autoMerge, gitConfig(cfg).autoMerge);
   add(w.clean, !git(root, "status", "--porcelain").out);
+  const unread = copyProblem(root);
+  add(w.commits(unread), !unread);
   const auth = sh("gh", ["auth", "status"]);
   add(w.login, auth.ok);
   add(w.workflow, /workflow/.test(auth.out + auth.err));
@@ -244,16 +263,19 @@ const criteriaPrompt = (head, reasons, { approved, files }, ci = false) => [
 const cutInstalls = (out) => [...out.matchAll(/^worktree-deps: (.+) install cut at the \d+s limit, /gm)].map(([, folder]) => folder);
 const cutNote = (folders) => (folders.length ? `The dependency install was cut at its time limit in: ${folders.join(", ")}. npm did not end; that is a problem of the environment. Do not change code or lockfiles for it.` : "");
 
-// Frozen checks on one commit, in a separate worktree whose check commands are the frozen ones (stage-1 T11).
-// keepIn: the folder that gets the logs of checks that did not pass, before the worktree goes; `kept` says what failed.
-export function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase = baseRef, keepIn } = {}) {
-  rmSync(dir, { recursive: true, force: true });
-  git(root, "worktree", "prune");
-  const add = git(root, "worktree", "add", "--detach", dir, sha);
-  if (!add.ok) return { verify: `could not check out ${sha}: ${add.err}`, audit: "not run" };
+// Frozen checks on one commit of the repository root (the runner's copy), in a folder with a .git of its own whose check
+// commands are the frozen ones (stage-1 T11). keepIn: the folder that gets the logs of checks that did not pass, before
+// this one goes; `kept` says what failed. checkout: the person's. problem: no folder.
+export function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase = baseRef, keepIn, checkout = root } = {}) {
+  try {
+    folderOf(dir, { copy: root, sha, from: checkout });
+  } catch (e) {
+    dropFolder(dir);
+    return { verify: `could not check out ${sha}`, audit: "not run", problem: e.message };
+  }
   try {
     // Facts about the commit itself, read in this clean checkout before the frozen commands go in.
-    const base = git(dir, "merge-base", baseRef, sha).out;
+    const base = git(root, "merge-base", baseRef, sha).out;
     const revertOf = exactRevertOf(dir, base);
     const pkg = path.join(dir, "package.json");
     if (existsSync(pkg)) {
@@ -266,10 +288,12 @@ export function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase = bas
     if (existsSync(path.join(frozen, "workflow.config.json"))) cpSync(path.join(frozen, "workflow.config.json"), path.join(dir, "workflow.config.json"));
     if (git(dir, "status", "--porcelain").out) git(dir, "-c", "user.name=pmx-auto", "-c", "user.email=pmx-auto@localhost", "commit", "-qam", "pmx-auto: frozen check commands");
     // The checks run the branch's own code (tests the leader wrote), so they get no GitHub login, like the leader.
-    const env = sessionEnv(process.env);
-    const installCut = cutInstalls(sh("bash", [path.join(frozen, "scripts", "worktree-deps"), dir], { cwd: dir, env }).out);
-    const v = sh("bash", [path.join(frozen, "scripts", "verify"), "--all", "--base", verifyBase, "--root", dir], { cwd: dir, env });
-    const a = sh("bash", [path.join(frozen, "scripts", "audit-run"), dir, "--base", baseRef], { cwd: dir, env });
+    const env = { ...sessionEnv(process.env), PMX_NAME_SUFFIX: nameSuffix(dir) };
+    const apart = { ...env, ...apartVars(dir) }; // an install may need the person's settings, a check may not go by them
+    // The audit first: it reads the files here, and an install or a test of the branch could change them.
+    const a = sh("bash", [path.join(frozen, "scripts", "audit-run"), dir, "--base", baseRef], { cwd: dir, env: apart });
+    const installCut = cutInstalls(sh("bash", [path.join(frozen, "scripts", "worktree-deps"), "--main", mainCheckout(checkout), dir], { cwd: dir, env }).out);
+    const v = sh("bash", [path.join(frozen, "scripts", "verify"), "--all", "--base", verifyBase, "--root", dir], { cwd: dir, env: apart });
     const verdict = (v.out + v.err).match(/^verify: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)/m)?.[1] ?? `exit ${v.code}`;
     const audit = a.code === 0 ? "PASS" : `FAIL (exit ${a.code})`;
     const passed = verdict === "VERIFIED" && audit === "PASS";
@@ -277,7 +301,7 @@ export function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase = bas
     const kept = passed || !keepIn ? null : keepCheck({ dir, to: keepIn, head: sha, verify: verdict, audit, out: said });
     return { verify: verdict, audit, report: [`${said.verify}\n${said.audit}`.slice(-4000), cutNote(installCut)].filter(Boolean).join("\n"), installCut, kept, revertOf, testsRemoved: /fewer tests than the merge-base/.test(v.out) };
   } finally {
-    git(root, "worktree", "remove", "--force", dir);
+    dropFolder(dir);
   }
 }
 
@@ -296,8 +320,7 @@ function openTasks(root, run) {
 }
 
 // Git with origin, which may not answer.
-const ORIGIN_MS = 60_000;
-const withOrigin = (root) => (...args) => sh("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], { cwd: root, timeout: ORIGIN_MS });
+const withOrigin = (root) => (...args) => sh("git", [...OWN, ...args], { cwd: root, timeout: ORIGIN_MS });
 
 // main, the tasks' pushed branches and the run's record (record.mjs) as origin itself names them. When origin cannot be
 // read: null for a run none of whose tasks has begun, else it throws, and a person can resume again.
@@ -479,6 +502,7 @@ class Runner {
   constructor(root, mode) {
     this.reviews = {};
     this.answers = {}; // every review of this run by file (reviewFile), also those of an earlier runner process
+    this.copies = new Map(); // where the copy of each task (and "final") is now (copy)
     this.root = root;
     this.mode = mode;
     this.dir = stateDir(root);
@@ -521,9 +545,9 @@ class Runner {
     return true;
   }
 
-  // A commit would be pushed or merged, but origin does not hold the state it follows from.
-  unsealed(task) {
-    if (!this.run.unread) return this.hold(task, textOf(this.run.lang).runner.recordUnwritten(this.sealProblem), task.pr);
+  // A commit would be pushed or merged, but origin does not hold the state it follows from, or does not give main.
+  unsealed(task, reason = textOf(this.run.lang).runner.recordUnwritten(this.sealProblem)) {
+    if (!this.run.unread) return this.hold(task, reason, task.pr);
     this.stopUnread();
     this.save();
   }
@@ -585,12 +609,16 @@ class Runner {
         setStop(this.dir, noRange);
         this.log({ event: "stop", reason: noRange });
       }
-      git(this.root, "fetch", "-q", "origin", "refs/heads/main");
-      run.startMain ??= git(this.root, "rev-parse", ORIGIN_MAIN).out;
+      const { main, problem } = await this.mainToBeginAt();
+      if (problem && !this.stopped()) {
+        setStop(this.dir, problem);
+        this.log({ event: "stop", reason: problem });
+      }
+      if (main && !run.unread) run.startMain ??= main;
       if (state?.origin) this.checkRecord(state);
       this.report();
       // Always read again (also on resume): main may have been fixed, or broken by someone else.
-      this.watchMain(git(this.root, "rev-parse", ORIGIN_MAIN).out);
+      if (main) this.watchMain(main);
       await this.pass();
       if (run.unread && !this.stopped()) this.stopUnread();
       // Tasks held because they could not be fixed get one more try in a new session (intent 2), except the ones marked
@@ -611,6 +639,7 @@ class Runner {
       this.log({ event: "error", message: e.message });
     } finally {
       guard?.kill();
+      dropFolder(path.join(this.runDir, "git"));
       run.pid = null;
       run.endedAt = new Date().toISOString();
       this.save();
@@ -794,8 +823,9 @@ class Runner {
   // The dependencies of a leader's or reviewer's folder, installed without the GitHub login (the branch's code may run).
   // Not waited for in one blocking call: reviewers work meanwhile. A person's stop cuts it; the script then removes the
   // half-made node_modules, which may take a while. Returns the folders whose install was cut at the limit.
-  async installDeps(wt, task) {
-    const r = await runLimited("bash", [path.join(this.run.frozenDir, "scripts", "worktree-deps"), wt], { cwd: wt, env: sessionEnv(process.env), shouldStop: () => this.stopped(), graceMs: 30_000 });
+  // from: the main checkout, for a folder that is no worktree of it.
+  async installDeps(wt, task, from) {
+    const r = await runLimited("bash", [path.join(this.run.frozenDir, "scripts", "worktree-deps"), ...(from ? ["--main", from] : []), wt], { cwd: wt, env: sessionEnv(process.env), shouldStop: () => this.stopped(), graceMs: 30_000 });
     return this.installCut(cutInstalls(r.stdout), task);
   }
 
@@ -809,12 +839,79 @@ class Runner {
     return folders;
   }
 
-  // A reviewer's own checkout with its dependencies. null after a stop: no reviewer starts then.
-  async reviewFolder(dir, sha, task) {
-    if (!existsSync(dir)) {
-      git(this.root, "worktree", "add", "--detach", dir, sha);
-      await this.installDeps(dir, task);
+  // The repository that the commits of a task (or "final") are judged in, made again each time and in a new place: the
+  // checks and the reviewers run the leader's code, know the place that their folder borrows from, and may leave a
+  // process behind. copy returns why it could not be made, in the run's words, or null.
+  copyDir(name) {
+    return this.copies.get(name);
+  }
+
+  copy(name, commits) {
+    const at = Date.now();
+    this.dropCopy(name);
+    try {
+      mkdirSync(path.join(this.runDir, "git"), { recursive: true });
+      this.copies.set(name, mkdtempSync(path.join(this.runDir, "git", `${name}-`)));
+      copyOf(this.copyDir(name), { from: this.root, attributes: this.run.startMain, ...commits });
+    } catch (e) {
+      return this.notCopied(name, e.message);
     }
+    this.log({ event: "copied", name, ms: Date.now() - at });
+    return null;
+  }
+
+  dropCopy(name) {
+    if (this.copies.has(name)) dropFolder(this.copyDir(name));
+    this.copies.delete(name);
+  }
+
+  // Why a commit could not be judged, in the run's words. The log on this computer keeps git's own, but for a login.
+  notCopied(name, problem) {
+    this.log({ event: "not-copied", name, problem: withoutLogin(problem) });
+    return textOf(this.run.lang).runner.notCopied(this.publicWords(problem));
+  }
+
+  // Why nobody reviews a commit that git could not show, in the run's words.
+  notShown(problem) {
+    return textOf(this.run.lang).runner.notShown(this.publicWords(problem));
+  }
+
+  publicWords(text) {
+    return publicWords(text, [this.root, this.runDir, this.workDir(), os.homedir()]);
+  }
+
+  // main as origin says it is now, never the ref for it on this computer: anyone may have moved that, and not every clone
+  // updates it. The fetch only brings the commit. problem: that did not work for MAIN_MS. A person's stop is seen meanwhile.
+  async fetchMain(cwd) {
+    const ask = (ms, ...args) => runLimited("git", [...OWN, ...args], { cwd, limitSec: ms / 1000, leftoverMs: LEFTOVER_MS, shouldStop: () => this.stopped() });
+    for (const until = Date.now() + MAIN_MS; ; await sleep(POLL_MS)) {
+      let said = await ask(ORIGIN_MS, "ls-remote", "origin", "refs/heads/main");
+      const main = said.stdout.match(/^(\w+)\trefs\/heads\/main$/m)?.[1];
+      if (main && !this.stopped()) said = await ask(FETCH_MS, "fetch", "-q", "origin", "refs/heads/main");
+      if (main && said.exit === 0 && git(cwd, "cat-file", "-e", `${main}^{commit}`).ok) return { main };
+      if (Date.now() < until && !this.stopped()) continue;
+      const why = said.cut ?? said.output.trim();
+      this.log({ event: "main-unread", problem: withoutLogin(why) });
+      return { problem: textOf(this.run.lang).runner.mainUnread(this.publicWords(why.split("\n")[0]) || "no answer") };
+    }
+  }
+
+  // The main that a run or a task begins at. A run that goes on although origin could not be read (unread) has only the one
+  // on this computer; it never pushes, reviews or merges.
+  async mainToBeginAt() {
+    return this.run.unread ? { main: git(this.root, "rev-parse", ORIGIN_MAIN).out } : this.fetchMain(this.root);
+  }
+
+  // A reviewer's own checkout with its dependencies. null after a stop, or when it could not be made (ctx.problem says
+  // why): no reviewer starts then.
+  async reviewFolder(dir, { name, sha, main, ctx, task }) {
+    try {
+      folderOf(dir, { copy: this.copyDir(name), sha, main, from: this.root, attributes: true });
+    } catch (e) {
+      ctx.problem = this.notCopied(name, e.message);
+      return null;
+    }
+    await this.installDeps(dir, task, mainCheckout(this.root));
     return this.stopped() ? null : dir;
   }
 
@@ -823,22 +920,40 @@ class Runner {
   async finalCheck(again = false) {
     const run = this.run;
     if (!(await this.settleMain())) return;
-    git(this.root, "fetch", "-q", "origin", "refs/heads/main");
-    const head = git(this.root, "rev-parse", ORIGIN_MAIN).out;
+    const { main: head, problem: unread } = await this.fetchMain(this.root);
+    if (this.stopped()) return this.save(); // a resume does this check again
+    const copied = () => this.copy("final", { main: head, head });
+    // Not checked is not passed: the report says why.
+    const failed = (why) => {
+      run.final = { head: head ?? run.mainSha, verify: "not run", ci: run.mainCi, reviewers: 0, criticals: 0, failed: why };
+      this.log({ event: "final-check", head, verify: "not run", reviewers: 0, criticals: 0, problem: why });
+      this.save();
+    };
+    let problem = unread ?? copied();
+    if (problem) return failed(problem);
     // verify against main itself: every check and acceptance item runs, but not the red check, which each pull request
     // already passed on its branch (a squash merge puts the criteria and the implementation in one commit, so red
     // cannot be judged across merges; live test 2026-12-14). audit-run still compares with the start of the run.
-    const checks = frozenChecks(this.root, run.frozenDir, head, this.workDir("judge"), run.startMain, { verifyBase: head, keepIn: this.checksDir() });
+    const checks = frozenChecks(this.copyDir("final"), run.frozenDir, head, this.workDir("judge"), run.startMain, { verifyBase: head, keepIn: this.checksDir(), checkout: this.root });
     this.installCut(checks.installCut ?? []);
-    const diff = git(this.root, "diff", `${run.startMain}...${head}`).out.slice(0, 400_000);
+    problem = checks.problem ? this.notCopied("final", checks.problem) : copied(); // again: the checks ran the branches' code
+    if (problem) return failed(problem);
+    const repo = this.copyDir("final");
+    let given;
+    try {
+      given = givenOf(patchOf(repo, `${run.startMain}...${head}`));
+    } catch (e) {
+      return failed(this.notShown(e.message));
+    }
     const ctx = {
       runDir: path.join(this.runDir, "final"), runId: run.id, root: this.root, sha: head, round: again ? 2 : 1, settings: path.join(run.frozenDir, "settings.json"),
-      words: run.words, acceptance: null, diff, open: [], decisions: "",
-      worktreeAt: (sha, seat) => this.reviewFolder(this.workDir("final", seat), sha),
+      words: run.words, acceptance: null, ...given, open: [], decisions: "", checkout: this.root,
+      worktreeAt: (sha, seat) => this.reviewFolder(this.workDir("final", seat), { name: "final", sha, main: head, ctx }),
     };
-    const seats = finalPlan({ root: this.root, head, run });
+    const seats = finalPlan({ root: repo, head, run });
     const results = await reviewCommit(ctx, seats);
-    for (const x of seats) git(this.root, "worktree", "remove", "--force", this.workDir("final", x.id));
+    dropFolder(this.workDir("final"));
+    if (ctx.problem && !this.stopped()) return failed(ctx.problem);
     const { ok, criticals, problems, few, secret, fix } = finalOutcome({ verify: checks.verify, results, seats, lang: run.lang });
     if (few && this.stopped()) return this.save(); // the reviewers did not get to answer: a resume does this check again
     run.final = { head, verify: checks.verify, ci: run.mainCi, reviewers: ok.length, criticals: criticals.length, failed: null, failedCheck: checks.kept };
@@ -920,15 +1035,16 @@ class Runner {
     const r = await runWithLimits({ cwd, prompt, onData, settings: path.join(this.run.frozenDir, "settings.json"), resume: task.sessionId, timeoutMs: 3 * 3600_000, shouldStop: () => this.stopped(), env: { PMX_AUTO_RUN: this.run.id, PMX_AUTO_ROLE: "leader", PMX_AUTO_CI: ci ? "1" : "" } }, { shouldStop: () => this.stopped(), log: (e) => this.log({ task: task.id, ...e }) });
     // A session cut with its processes (time limit, a person's stop, or a process left holding its output).
     if (r.cut) this.log({ task: task.id, event: "leader-cut", cut: r.cut });
-    const changed = (what) => {
-      setStop(this.dir, `${task.id}: ${what} changed during the leader session`);
-      this.log({ task: task.id, event: "stop", reason: `${what} changed during the leader session` });
-      return true;
-    };
     // The guard keeps the leader from changing git config; if it changed anyway, nothing more runs git here.
-    r.configChanged = gitConfigPrint(cwd) !== config && changed("git config");
+    r.configChanged = gitConfigPrint(cwd) !== config;
     this.configChanged ||= r.configChanged; // seal() pushes, and git runs programs that its config names
-    r.marksChanged = gitMarks(cwd) !== marks && changed("what git shows for commits (git replace, info/grafts)");
+    r.marksChanged = gitMarks(cwd) !== marks;
+    const changed = [r.configChanged && "git config", r.marksChanged && `what git shows for commits (git replace, .git/${MARK_FILES.join(", .git/")})`].filter(Boolean);
+    if (changed.length) {
+      const reason = `${changed.join(" and ")} changed during the leader session`;
+      setStop(this.dir, `${task.id}: ${reason}`);
+      this.log({ task: task.id, event: "stop", reason });
+    }
     task.sessionId = r.sessionId ?? task.sessionId;
     task.waitedMs = (task.waitedMs ?? 0) + r.waitedMs;
     task.cost = (task.cost ?? 0) + (r.cost ?? 0);
@@ -960,26 +1076,36 @@ class Runner {
   }
 
   async task(task) {
+    try {
+      await this.rounds(task);
+    } finally {
+      this.dropCopy(task.id);
+    }
+  }
+
+  async rounds(task) {
     const run = this.run;
     const branch = branchOf(run, task);
     const wt = this.workDir("wt", task.id);
     task.status = "working";
     task.startedAt ??= new Date().toISOString();
     this.save();
+    const begin = await this.mainToBeginAt();
+    if (this.stopped()) return this.save();
+    if (begin.problem) return this.hold(task, begin.problem, task.pr);
+    let lastMain = begin.main; // as origin last named it
     if (!existsSync(wt)) {
-      git(this.root, "fetch", "-q", "origin", "refs/heads/main");
-      const add = git(this.root, "worktree", "add", "-b", branch, wt, ORIGIN_MAIN);
+      const add = git(this.root, "worktree", "add", "-b", branch, wt, lastMain);
       if (!add.ok) return this.hold(task, `worktree: ${add.err}`);
     }
     const installCut = await this.installDeps(wt, task); // also after a resume: a stop may have cut the first one
     const failures = new Map();
     // Does CI alone check this change? Read again each round from what the branch changes; the leader is told the same.
     const cfg = readJson(path.join(run.frozenDir, "workflow.config.json"), {});
-    const ciAlone = () => {
-      const main = git(wt, "rev-parse", ORIGIN_MAIN).out;
-      return ciChecksAlone({ git, wt, main, cfg, changed: changedPaths(git, wt, `${main}...HEAD`) });
-    };
-    let ci = ciAlone();
+    const ciAlone = (cwd) => ciChecksAlone({ git, wt: cwd, main: lastMain, cfg, changed: changedPaths(git, cwd, `${lastMain}...HEAD`) });
+    let ci = ciAlone(wt);
+    // Where the commits of each round are judged. The leader's folder is only for the leader, the rebase and the push.
+    let repo;
     // waiting: what CI and the reviewers said when the task was put back until main is fixed.
     let prompt = task.sessionId ? task.waiting ?? "Continue the task where you stopped." : leaderPrompt(task, run, branch, { ci });
     prompt = [prompt, cutNote(installCut)].filter(Boolean).join("\n\n");
@@ -1005,13 +1131,13 @@ class Runner {
         this.save();
         const r = await this.leader(task, wt, prompt, { ci });
         const blocked = (task.leaderBlocked ?? null) !== null;
-        if (r.configChanged) return this.hold(task, textOf(run.lang).runner.gitConfigChanged, task.pr, { noRetry: blocked });
-        if (r.marksChanged) return this.hold(task, textOf(run.lang).runner.gitMarksChanged, task.pr, { noRetry: blocked });
+        const left = [r.configChanged && textOf(run.lang).runner.gitConfigChanged, r.marksChanged && textOf(run.lang).runner.gitMarksChanged].filter(Boolean);
+        if (left.length) return this.hold(task, left.join(" / "), task.pr, { noRetry: blocked });
         const said = String(r.text ?? "").match(/^SUMMARY:\s*(.+)$/m)?.[1];
         if (said) task.summary = said.trim();
         // Held before a stop is looked at, or resume would go on with it. Nothing is pushed: the commits stay local.
         if (blocked) {
-          if (git(wt, "rev-parse", "HEAD").out !== git(wt, "merge-base", ORIGIN_MAIN, "HEAD").out) task.localBranch = branch;
+          if (git(wt, "rev-parse", "HEAD").out !== git(wt, "merge-base", lastMain, "HEAD").out) task.localBranch = branch;
           task.uncommitted = git(wt, "status", "--porcelain", "-uall").out.split("\n").filter(Boolean).length;
           return this.hold(task, textOf(run.lang).runner.leaderBlocked, task.pr, { noRetry: true });
         }
@@ -1027,14 +1153,23 @@ class Runner {
       }
       prompt = null;
       // Rebase onto main first: reviews and checks are only valid for the commit that will be merged.
-      git(wt, "fetch", "-q", "origin", "refs/heads/main");
       // Read once: the checks run code the leader wrote, which could move the ref between them and the review.
-      const main = git(wt, "rev-parse", ORIGIN_MAIN).out;
+      const { main, problem: unread } = await this.fetchMain(wt);
+      if (this.stopped()) return this.save();
+      if (unread) return this.unsealed(task, unread);
+      lastMain = main;
       if (!git(wt, "merge-base", "--is-ancestor", main, "HEAD").ok) {
         const rb = git(wt, "rebase", "-q", main);
         if (!rb.ok) {
+          const files = git(wt, "diff", "--name-only", "--diff-filter=U", "-z").out.split("\0").filter(Boolean);
           git(wt, "rebase", "--abort");
-          prompt = `origin/main moved and rebasing this branch onto it conflicts. Run \`git rebase ${ORIGIN_MAIN}\`, resolve the conflicts keeping both changes' intent, finish the rebase. ${finish(ci)} Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
+          const sig = `rebase onto main ${main.slice(0, 12)} failed`;
+          failures.set(sig, (failures.get(sig) ?? 0) + 1);
+          task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
+          if (failures.get(sig) >= 3) return this.hold(task, textOf(run.lang).runner.rebaseHeld(main.slice(0, 12), files.slice(0, 10).join(", ") || this.publicWords(rb.err.split("\n")[0])), task.pr);
+          // The ref on this computer is not brought up to date in every clone: then only the commit itself will do.
+          const onto = git(wt, "rev-parse", ORIGIN_MAIN).out === main ? ORIGIN_MAIN : main;
+          prompt = `origin/main moved and rebasing this branch onto it conflicts. Run \`git rebase ${onto}\`, resolve the conflicts keeping both changes' intent, finish the rebase. ${finish(ci)} Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
           continue;
         }
       }
@@ -1048,9 +1183,16 @@ class Runner {
         continue;
       }
       if (!task.shas.includes(head)) task.shas.push(head);
+      const copied = (now = main) => {
+        const why = this.copy(task.id, { main: now, head });
+        repo = this.copyDir(task.id);
+        return why;
+      };
+      let problem = copied();
+      if (problem) return this.hold(task, problem, task.pr);
       // The merge gate's criteria check first: it only reads git, and finding it out after the steps below
       // cost a whole extra round (20 to 35 minutes).
-      const early = criteriaFacts(wt, git(wt, "merge-base", main, head).out, head, task);
+      const early = criteriaFacts(repo, git(repo, "merge-base", main, head).out, head, task);
       const unmet = criteriaReasons(early.approved, early.now);
       if (unmet.length) {
         const sig = `criteria: ${unmet[0]}`;
@@ -1063,14 +1205,16 @@ class Runner {
         continue;
       }
       // Where CI runs main's own scripts on the pull request, the same checks are not run here a second time.
-      ci = ciAlone();
-      let checks = { ciAlone: true, verify: "by CI", audit: "by CI", revertOf: ci ? exactRevertOf(wt, main, { committed: true }) : null };
+      ci = ciAlone(repo);
+      let checks = { ciAlone: true, verify: "by CI", audit: "by CI", revertOf: ci ? exactRevertOf(repo, main, { committed: true }) : null };
       if (!ci) {
         task.step = "checks";
         this.log({ task: task.id, event: "step", step: task.step });
         this.save();
-        checks = frozenChecks(this.root, run.frozenDir, head, this.workDir("judge"), main, { keepIn: this.checksDir() });
+        checks = frozenChecks(repo, run.frozenDir, head, this.workDir("judge"), main, { keepIn: this.checksDir(), checkout: this.root });
         this.installCut(checks.installCut ?? [], task);
+        problem = checks.problem ? this.notCopied(task.id, checks.problem) : copied(); // again: the checks ran the leader's code
+        if (problem) return this.hold(task, problem, task.pr);
       }
       if (!ci && (checks.verify !== "VERIFIED" || checks.audit !== "PASS")) {
         const sig = `checks: ${checks.verify} / ${checks.audit}`;
@@ -1081,6 +1225,16 @@ class Runner {
         if (failures.get(sig) >= 3) return this.hold(task, sig, task.pr);
         prompt = `The frozen checks (the ones fixed at the start of the run) failed on ${head.slice(0, 12)}:\n${checks.report}\n${checks.kept ? `${checkNote(checks.kept)}\n` : ""}Fix it and commit. Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
         continue;
+      }
+      // What the reviewers are given, read before the push: what git cannot show is not pushed either.
+      const range = `${main}...${head}`;
+      const changed = changedPaths(git, repo, range);
+      if (!changed) return this.hold(task, "git could not list the changed files", task.pr);
+      let given;
+      try {
+        given = { ...givenOf(patchOf(repo, range)), ...outsideChange({ patchOf: (files) => patchOf(repo, range, files), changed }) };
+      } catch (e) {
+        return this.hold(task, this.notShown(e.message), task.pr);
       }
       // Push and open or update the pull request; CI runs on the head.
       task.step = "ci";
@@ -1096,15 +1250,13 @@ class Runner {
       // Review exactly this commit, while its CI runs.
       const ciEnd = waitCi(this.root, run.repo, head, { needed: checks.ciAlone ? [BASE_CHECKS] : [], shouldStop: () => this.stopped() });
       task.round += 1;
-      const changed = changedPaths(git, wt, `${main}...${head}`);
-      if (!changed) return this.hold(task, "git could not list the changed files", task.pr);
-      const wtCfg = readCfg(wt);
-      const safety = safetyFiles(changed, (f) => isProtectedRel(f, wtCfg));
+      const headCfg = jsonAt(repo, head, "workflow.config.json") ?? {};
+      const safety = safetyFiles(changed, (f) => isProtectedRel(f, headCfg));
       // The count inside the approved range, by the size of the whole change against main, measured as scripts/review
       // measures it (review-unify-rest); no valid range stops the run before any reviewer starts.
       const cross = readCrossConfig(this.root);
       const external = roundModels(run, task, crossEnabled(cross) ? cross.crossReview.reviewers ?? [] : [], this.runDir);
-      const plan = roundPlan({ wt, head, base: main, run, task, external, light: lightChange({ git, wt, main, head, safety }) });
+      const plan = roundPlan({ wt: repo, head, base: main, run, task, external, light: lightChange({ git, wt: repo, main, head, safety }) });
       if (plan.stop) {
         setStop(this.dir, plan.stop);
         this.log({ task: task.id, event: "stop", reason: plan.stop });
@@ -1113,11 +1265,11 @@ class Runner {
       const answers = () => Object.values(this.answers).filter((x) => task.shas.includes(x.sha));
       const decisions = readLines(path.join(this.runDir, "decisions.jsonl")).filter((d) => d.task === task.id);
       const ctx = {
-        ...outsideChange({ git, wt, main, head, changed }),
+        ...given,
         runDir: this.runDir, runId: run.id, root: this.root, sha: head, round: task.round, settings: path.join(run.frozenDir, "settings.json"),
-        words: run.words, acceptance: task.acceptanceApproved ?? acceptanceAt(wt, head), diff: git(wt, "diff", `${main}...${head}`).out.slice(0, 400_000),
+        words: run.words, acceptance: task.acceptanceApproved ?? acceptanceAt(repo, head),
         open: openCriticals(answers(), head), decisions: decisions.map((d) => `${d.id}: ${d.verdict} — ${d.reason}`).join("\n"),
-        worktreeAt: (sha, seat) => this.reviewFolder(this.workDir("review", sha.slice(0, 12), seat), sha, task),
+        checkout: this.root, worktreeAt: (sha, seat) => this.reviewFolder(this.workDir("review", sha.slice(0, 12), seat), { name: task.id, sha, main, ctx, task }),
       };
       if (plan.seats.length) {
         task.step = `review round ${task.round}`;
@@ -1133,15 +1285,19 @@ class Runner {
       if (failedSeats.length && !this.stopped()) results = results.concat(await reviewCommit(ctx, failedSeats.map((x, i) => ({ id: `${x.perspective}-retry-${task.round}-${i + 1}`, perspective: x.perspective, perspectives: x.perspectives, persona: x.persona, kind: "claude" }))));
       for (const x of results) this.answers[reviewFile(x)] = x;
       this.save();
-      for (const x of results) if (x.kind === "claude") git(this.root, "worktree", "remove", "--force", this.workDir("review", head.slice(0, 12), x.reviewer));
+      dropFolder(this.workDir("review", head.slice(0, 12)));
+      if (ctx.problem && !this.stopped()) return this.hold(task, ctx.problem, task.pr);
       const ciState = await ciEnd;
       if (ciState === "stopped") return this.save();
       task.ci = { sha: head, state: ciState };
       if (ciState !== "success") this.log({ task: task.id, event: "ci", head, state: ciState });
       // The gate, with the frozen tools' facts.
-      git(wt, "fetch", "-q", "origin", "refs/heads/main");
-      const base = git(wt, "merge-base", ORIGIN_MAIN, head).out;
-      const criteria = criteriaFacts(wt, base, head, task);
+      const now = await this.fetchMain(wt);
+      if (this.stopped()) return this.save();
+      problem = now.problem ?? copied(now.main);
+      if (problem) return this.hold(task, problem, task.pr);
+      const base = git(repo, "merge-base", now.main, head).out;
+      const criteria = criteriaFacts(repo, base, head, task);
       if (ciState === "success") task.criteriaClosed = true; // a bug split off a CI failure may still bring its criteria
       // Reviewer counts and closings come from this process's own results; an earlier process's only keep criticals open.
       this.reviews[task.id] = (this.reviews[task.id] ?? []).concat(results);
@@ -1151,7 +1307,7 @@ class Runner {
       const facts = roundFacts({
         approval: this.approval, run, task, plan, head, checks, reviews, safety, stopped: this.stopped(), frozenHashOk: hashDir(run.frozenDir) === run.frozenHash,
         acceptanceApproved: criteria.approved, acceptanceNow: criteria.now,
-        headContainsMain: git(wt, "merge-base", "--is-ancestor", ORIGIN_MAIN, head).ok, autoMergeChanged: autoMergeChanged(wt, base, head),
+        headContainsMain: git(repo, "merge-base", "--is-ancestor", now.main, head).ok, autoMergeChanged: autoMergeChanged(repo, base, head),
       });
       const reasons = gateReasons(facts);
       this.log({ task: task.id, event: "gate", head, round: task.round, reasons });

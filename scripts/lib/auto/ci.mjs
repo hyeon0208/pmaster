@@ -2,6 +2,7 @@
 // itself (auto-fast). gh(cwd, ...args) and git(cwd, ...args) are the runner's own.
 import { BASE_CHECKS, judgedByCi } from "../git-config.mjs";
 import { RECORD } from "../review/change.mjs";
+import { WHOLE } from "../verify/git.mjs";
 import { isTestFile } from "../verify/test-count.mjs";
 
 // CI state from GitHub's check runs and statuses. needed: check names that must have run and passed; "missing" when all
@@ -59,7 +60,7 @@ export function failedLogs(gh, root, repo, sha, max = 6000) {
 // The files a range changes, a moved file as its old and new path. -z: git quotes names outside ASCII otherwise, and no
 // rule about paths would match them. null when git cannot say.
 export function changedPaths(git, wt, range) {
-  const r = git(wt, "diff", "--name-only", "--no-renames", "-z", range);
+  const r = git(wt, "diff", WHOLE, "--name-only", "--no-renames", "-z", range);
   return r.ok ? r.out.split("\0").filter(Boolean) : null;
 }
 
@@ -87,7 +88,7 @@ export const LIGHT_LINES = 10;
 export const LIGHT_TEST_LINES = 150;
 export function lightChange({ git, wt, main, head, safety }) {
   if (safety.length) return false;
-  const r = git(wt, "diff", "--numstat", "--no-renames", "-z", `${main}...${head}`);
+  const r = git(wt, "diff", WHOLE, "--numstat", "--no-renames", "-z", `${main}...${head}`);
   if (!r.ok) return false;
   let lines = 0;
   let testLines = 0;
