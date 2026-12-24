@@ -31,7 +31,7 @@ import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, main
 import { notice, notify } from "./notify.mjs";
 import { dropOrigin, originEnv, originRepo } from "./origin.mjs";
 import { nextTask, pairsOf, parallelOf, isOver, Turns } from "./order.mjs";
-import { beforeFile, isMark, leftChanged, MARK_FILES, publicName, SharedGit } from "./shared-git.mjs";
+import { beforeFile, isMark, leftChanged, MARK_FILES, ownState, publicName, SharedGit } from "./shared-git.mjs";
 import { oneLine, statusText } from "./hook.mjs";
 import { finalPlan, givenOf, noteCodex, outsideChange, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundModels, roundPlan, unkeptReviews } from "./review.mjs";
 import { changedSince, dropEarlier, dropRecord, ends, keepHolds, keepState, keptState, lasting, recordRef, RUN_ID, sealedDir } from "./record.mjs";
@@ -50,6 +50,7 @@ const MAIN_MS = 20 * POLL_MS; // how long main is asked for: five minutes, a sho
 // How long one question to origin may take, and one fetch of main: origin may take the connection and never answer.
 const ORIGIN_MS = Number(process.env.PMX_AUTO_ORIGIN_MS || 60_000);
 const FETCH_MS = 10 * 60_000;
+const TURN_MS = 30 * 60_000; // how long a leader that resolves a conflict with main keeps its turn to be merged
 
 const sh = (cmd, args, opts = {}) => {
   const r = spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, ...opts });
@@ -253,7 +254,8 @@ const cutNote = (folders) => (folders.length ? `The dependency install was cut a
 // Frozen checks on one commit of the repository root (the runner's copy), in a folder with a .git of its own whose check
 // commands are the frozen ones (stage-1 T11). keepIn: the folder that gets the logs of checks that did not pass, before
 // this one goes; `kept` says what failed. checkout: the person's. problem: no folder. Other tasks go on meanwhile.
-export async function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase = baseRef, keepIn, checkout = root } = {}) {
+// shouldStop: cuts the checks; the caller asks it too, since what is returned then says nothing about the commit.
+export async function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase = baseRef, keepIn, checkout = root, shouldStop = () => false } = {}) {
   try {
     folderOf(dir, { copy: root, sha, from: checkout });
   } catch (e) {
@@ -278,7 +280,7 @@ export async function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase
     const env = { ...sessionEnv(process.env), PMX_NAME_SUFFIX: nameSuffix(dir) };
     const apart = { ...env, ...apartVars(dir) }; // an install may need the person's settings, a check may not go by them
     // The audit first: it reads the files here, and an install or a test of the branch could change them.
-    const run = (name, args, vars) => runLimited("bash", [path.join(frozen, "scripts", name), ...args], { cwd: dir, env: vars });
+    const run = (name, args, vars) => (shouldStop() ? { output: "", stdout: "" } : runLimited("bash", [path.join(frozen, "scripts", name), ...args], { cwd: dir, env: vars, shouldStop }));
     const a = await run("audit-run", [dir, "--base", baseRef], apart);
     const installCut = cutInstalls((await run("worktree-deps", ["--main", mainCheckout(checkout), dir], env)).stdout);
     const v = await run("verify", ["--all", "--base", verifyBase, "--root", dir], apart);
@@ -286,7 +288,7 @@ export async function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase
     const audit = a.exit === 0 ? "PASS" : `FAIL (exit ${a.exit})`;
     const passed = verdict === "VERIFIED" && audit === "PASS";
     const said = { verify: v.output.trim(), audit: a.output.trim() };
-    const kept = passed || !keepIn ? null : keepCheck({ dir, to: keepIn, head: sha, verify: verdict, audit, out: said });
+    const kept = passed || !keepIn || shouldStop() ? null : keepCheck({ dir, to: keepIn, head: sha, verify: verdict, audit, out: said });
     return { verify: verdict, audit, report: [`${said.verify}\n${said.audit}`.slice(-4000), cutNote(installCut)].filter(Boolean).join("\n"), installCut, kept, revertOf, testsRemoved: /fewer tests than the merge-base/.test(v.stdout) };
   } finally {
     dropFolder(dir);
@@ -510,6 +512,7 @@ class Runner {
     this.answers = {}; // every review of this run by file (reviewFile), also those of an earlier runner process
     this.copies = new Map(); // where the copy of each task (and "final") is now (copy)
     this.turns = new Turns(); // whose turn it is to be merged
+    this.turnMs = TURN_MS;
     this.root = root;
     this.mode = mode;
     this.dir = stateDir(root);
@@ -540,7 +543,7 @@ class Runner {
   // Keeps the state for a resume (record.mjs). false: origin does not hold it, so nothing may be pushed or merged now;
   // the next save tries again.
   seal() {
-    if (this.run.unread || this.configChanged) return false;
+    if (this.run.unread) return false;
     const state = { run: this.run, reviews: this.answers };
     const now = lasting(state);
     if (now === this.sealed) return true;
@@ -555,7 +558,7 @@ class Runner {
   // be done and reviewed again. This may take minutes, so the callers look at a person's stop afterwards.
   async saved() {
     for (let tries = 1; !this.save(); tries++) {
-      if (tries === 3 || this.run.unread || this.configChanged) return false;
+      if (tries === 3 || this.run.unread) return false;
       await sleep(POLL_MS);
       if (this.stopped()) return false;
     }
@@ -758,9 +761,9 @@ class Runner {
     const run = this.run;
     if (run.tasks.every(isOver)) return null;
     // main's CI is never waited for here: only a failure changes what comes next (auto-fast). Then its fix is all that starts.
-    const fix = run.tasks.find((t) => t.fixesMain && !isOver(t));
-    if (fix && !going.has(fix)) return fix;
-    if (this.mainProblem()) return fix ? null : this.fixMain(run.tasks.findIndex((t) => !isOver(t) && !going.has(t)));
+    const fix = this.openFix();
+    if (fix) return going.has(fix) ? null : fix;
+    if (this.mainProblem()) return this.fixMain(run.tasks.findIndex((t) => !isOver(t) && !going.has(t)));
     for (let next; (next = nextTask(run, going)); ) {
       if (next.start) return next.start;
       next.skip.status = "skipped";
@@ -808,6 +811,11 @@ class Runner {
   // Something is wrong with main: its CI failed, never started, or never ended.
   mainProblem() {
     return !["success", "pending"].includes(this.readMain());
+  }
+
+  // The task that fixes main, until it is over. Everything else waits for it, whatever CI says of main meanwhile.
+  openFix() {
+    return this.run.tasks.find((t) => t.fixesMain && !isOver(t));
   }
 
   // main's CI failed: the task that fixes it goes in at this place in the list (-1: the end). null: the run stops instead,
@@ -991,7 +999,8 @@ class Runner {
     // verify against main itself: every check and acceptance item runs, but not the red check, which each pull request
     // already passed on its branch (a squash merge puts the criteria and the implementation in one commit, so red
     // cannot be judged across merges; live test 2026-12-14). audit-run still compares with the start of the run.
-    const checks = await frozenChecks(this.copyDir("final"), run.frozenDir, head, this.workDir("judge", "final"), run.startMain, { verifyBase: head, keepIn: this.checksDir(), checkout: this.root });
+    const checks = await frozenChecks(this.copyDir("final"), run.frozenDir, head, this.workDir("judge", "final"), run.startMain, { verifyBase: head, keepIn: this.checksDir(), checkout: this.root, shouldStop: () => this.stopped() });
+    if (this.stopped()) return this.save(); // a resume does this check again
     this.installCut(checks.installCut ?? []);
     problem = checks.problem ? this.notCopied("final", checks.problem) : copied(); // again: the checks ran the branches' code
     if (problem) return failed(problem);
@@ -1043,7 +1052,7 @@ class Runner {
   cleanup() {
     const step = (fn) => { try { fn(); } catch (e) { this.log({ event: "cleanup-problem", problem: e.message }); } };
     step(() => { const problem = dropRecord(withOrigin(this.origin), this.run.id); if (problem) throw new Error(problem); });
-    for (const dir of [this.workDir(), this.run.frozenDir, sealedDir(this.runDir)]) {
+    for (const dir of [this.workDir(), this.run.frozenDir, sealedDir(this.runDir), beforeFile(this.runDir)]) {
       step(() => {
         if (!dir || !existsSync(dir)) return;
         sh("chmod", ["-R", "u+w", dir]);
@@ -1088,12 +1097,12 @@ class Runner {
       }
     };
     const { run } = this;
-    const lost = (found) => textOf(run.lang).runner.gitSharedChanged(found.who.join(", "), found.names.map(publicName).join(", "));
-    const early = this.shared.begin(task.id, cwd);
+    const early = this.shared.begin(task.id);
     run.gitState = this.shared.hash; // kept before the leader works, so also a resume after a cut-off knows it
+    task.gitOwn ??= ownState(cwd);
     this.save();
     if (early.names.length) {
-      this.stopForGit(task, lost(early));
+      this.stopForGit(early);
       task.leaderBlocked = null;
       return { ok: false, error: "the shared .git changed" };
     }
@@ -1103,15 +1112,14 @@ class Runner {
     // The guard keeps the leader from changing the .git that all folders share; if it changed anyway, the run stops. The
     // task is held (rounds) when only its leader can have done it. Else nobody is: the person's night is not lost for a
     // task that did nothing.
-    const found = this.shared.end(task.id, cwd);
+    const found = this.shared.end(task.id);
     run.gitState = this.shared.hash;
+    const own = ownState(cwd) !== task.gitOwn; // its folder's own settings, which nobody else changes
     const alone = found.who.length === 1;
-    r.configChanged = found.own || (alone && found.names.some((n) => !isMark(n)));
+    r.configChanged = own || (alone && found.names.some((n) => !isMark(n)));
     r.marksChanged = alone && found.names.some(isMark);
-    this.configChanged ||= r.configChanged; // from here on nothing more is kept for a resume (seal)
-    if (found.names.length && !alone) this.stopForGit(task, lost(found));
-    const changed = [r.configChanged && "git config", r.marksChanged && `what git shows for commits (git replace, .git/${MARK_FILES.join(", .git/")})`].filter(Boolean);
-    if (changed.length) this.stopForGit(task, `${changed.join(" and ")} changed during the leader session`, `${task.id}: `);
+    if (found.names.length) this.stopForGit(found);
+    else if (own) this.stopForGit({ who: [task.id], names: ["config.worktree"] });
     task.sessionId = r.sessionId ?? task.sessionId;
     task.waitedMs = (task.waitedMs ?? 0) + r.waitedMs;
     task.cost = (task.cost ?? 0) + (r.cost ?? 0);
@@ -1131,10 +1139,13 @@ class Runner {
     return r;
   }
 
-  // The first reason stays: a leader that is cut by this stop finds the same change.
-  stopForGit(task, reason, before = "") {
-    this.log({ task: task.id, event: "stop", reason });
-    if (!this.gitStop) setStop(this.dir, `${before}${reason}`);
+  // Which .git changed, and by whom when only one task was at work (SharedGit). The first reason stays: a leader that is
+  // cut by this stop finds the same change.
+  stopForGit({ who, names }) {
+    const what = [names.some((n) => !isMark(n)) && "git config", names.some(isMark) && `what git shows for commits (git replace, .git/${MARK_FILES.join(", .git/")})`].filter(Boolean);
+    const reason = who.length === 1 ? `${what.join(" and ")} changed during the leader session` : textOf(this.run.lang).runner.gitSharedChanged(who.join(", "), names.map(publicName).join(", "));
+    this.log({ ...(who.length === 1 && { task: who[0] }), event: "stop", reason });
+    if (!this.gitStop) setStop(this.dir, who.length === 1 ? `${who[0]}: ${reason}` : reason);
     this.gitStop = true;
   }
 
@@ -1180,6 +1191,14 @@ class Runner {
     if (!existsSync(wt)) {
       const add = git(this.root, "worktree", "add", "-b", branch, wt, lastMain);
       if (!add.ok) return this.hold(task, `worktree: ${add.err}`);
+    } else if (task.gitOwn && ownState(wt) !== task.gitOwn) {
+      // An earlier session changed this folder's own git settings: a new folder has none. The commits are on the branch.
+      this.log({ task: task.id, event: "folder-again" });
+      dropFolder(wt);
+      git(this.root, "worktree", "prune");
+      const add = git(this.root, "worktree", "add", wt, branch);
+      if (!add.ok) return this.hold(task, `worktree: ${add.err}`);
+      task.gitOwn = null;
     }
     const installCut = await this.shared.during(task.id, () => this.installDeps(wt, task)); // also after a resume: a stop may have cut the first one
     const failures = new Map();
@@ -1190,6 +1209,7 @@ class Runner {
     // Where the commits of each round are judged. The leader's folder is only for the leader, the rebase and the push.
     let repo;
     // waiting: what CI and the reviewers said when the task was put back until main is fixed.
+    let conflict = false; // the prompt only asks to resolve a conflict with main
     let prompt = task.sessionId ? task.waiting ?? "Continue the task where you stopped." : leaderPrompt(task, run, branch, { ci });
     prompt = [prompt, cutNote(installCut)].filter(Boolean).join("\n\n");
     task.waiting = null;
@@ -1209,11 +1229,14 @@ class Runner {
       if (this.stopped()) return this.save();
       if (task.activeMs > TASK_HOURS * 3600_000) return this.hold(task, `over ${TASK_HOURS} hours of work`, task.pr, { noRetry: true });
       if (prompt) {
-        this.turns.give(task);
+        // One with a conflict was put back by another's merge, not by its own fault: it keeps its turn, for a while.
+        if (!conflict) this.turns.give(task);
+        const late = conflict && setTimeout(() => this.turns.give(task), this.turnMs);
+        conflict = false;
         task.step = "leader";
       this.log({ task: task.id, event: "step", step: task.step });
         this.save();
-        const r = await this.leader(task, wt, prompt, { ci });
+        const r = await this.leader(task, wt, prompt, { ci }).finally(() => clearTimeout(late));
         const blocked = (task.leaderBlocked ?? null) !== null;
         const left = [r.configChanged && textOf(run.lang).runner.gitConfigChanged, r.marksChanged && textOf(run.lang).runner.gitMarksChanged].filter(Boolean);
         if (left.length) return this.hold(task, left.join(" / "), task.pr, { noRetry: blocked });
@@ -1255,6 +1278,7 @@ class Runner {
           // The ref on this computer is not brought up to date in every clone: then only the commit itself will do.
           const onto = git(wt, "rev-parse", ORIGIN_MAIN).out === main ? ORIGIN_MAIN : main;
           prompt = `origin/main moved and rebasing this branch onto it conflicts. Run \`git rebase ${onto}\`, resolve the conflicts keeping both changes' intent, finish the rebase. ${finish(ci)} Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
+          conflict = true;
           continue;
         }
       }
@@ -1296,7 +1320,8 @@ class Runner {
         task.step = "checks";
         this.log({ task: task.id, event: "step", step: task.step });
         this.save();
-        checks = await frozenChecks(repo, run.frozenDir, head, this.workDir("judge", task.id), main, { keepIn: this.checksDir(), checkout: this.root });
+        checks = await this.shared.during(task.id, () => frozenChecks(repo, run.frozenDir, head, this.workDir("judge", task.id), main, { keepIn: this.checksDir(), checkout: this.root, shouldStop: () => this.stopped() }));
+        if (this.stopped()) return this.save();
         this.installCut(checks.installCut ?? [], task);
         problem = checks.problem ? this.notCopied(task.id, checks.problem) : copied(); // again: the checks ran the leader's code
         if (problem) return this.hold(task, problem, task.pr);
@@ -1363,13 +1388,14 @@ class Runner {
         this.log({ task: task.id, event: "step", step: task.step });
         this.save();
       }
-      let results = await reviewCommit(ctx, plan.seats);
+      const review = (seats) => this.shared.during(task.id, () => reviewCommit(ctx, seats));
+      let results = await review(plan.seats);
       noteCodex(run, task, results, this.runDir);
       if (plan.seats.length) this.log({ task: task.id, event: "reviews", head, round: task.round, need: plan.need, risky: plan.change.risky, answers: results.map((x) => ({ reviewer: x.reviewer, ok: x.ok, critical: (x.findings ?? []).filter((f) => f.severity === "critical").length, other: (x.findings ?? []).filter((f) => f.severity !== "critical").length })) });
       // A failed seat is replaced by a Claude reviewer once; fewer than needed means no merge this round.
       const failedSeats = results.filter((x) => !x.ok);
       task.checks = { verify: checks.verify, audit: checks.audit };
-      if (failedSeats.length && !this.stopped()) results = results.concat(await reviewCommit(ctx, failedSeats.map((x, i) => ({ id: `${x.perspective}-retry-${task.round}-${i + 1}`, perspective: x.perspective, perspectives: x.perspectives, persona: x.persona, kind: "claude" }))));
+      if (failedSeats.length && !this.stopped()) results = results.concat(await review(failedSeats.map((x, i) => ({ id: `${x.perspective}-retry-${task.round}-${i + 1}`, perspective: x.perspective, perspectives: x.perspectives, persona: x.persona, kind: "claude" }))));
       for (const x of results) this.answers[reviewFile(x)] = x;
       this.save();
       dropFolder(this.workDir("review", head.slice(0, 12)));
@@ -1378,9 +1404,16 @@ class Runner {
       if (ciState === "stopped") return this.save();
       task.ci = { sha: head, state: ciState };
       if (ciState !== "success") this.log({ task: task.id, event: "ci", head, state: ciState });
-      // The gate, with the frozen tools' facts. One task at a time from here until its merge is known. One that has to go
-      // round again because another was merged keeps its turn, or small tasks could put off a large one for good.
-      await this.turn(task);
+      // Reviewer counts and closings come from this process's own results; an earlier process's only keep criticals open.
+      this.reviews[task.id] = (this.reviews[task.id] ?? []).concat(results);
+      const stored = answers().map((x) => ({ ...x, ok: false, resolved: [] }));
+      const reviews = [...stored, ...this.reviews[task.id]];
+      // For the leader: these keep it from being merged on any main.
+      const toFix = ciState === "failure" || openCriticals(reviews, head).length > 0;
+      // The gate, with the frozen tools' facts. One task at a time from its turn until its merge is known. One that has to go
+      // round again because another was merged keeps its turn, or small tasks could put off a large one for good. One with
+      // something to fix does not line up: its leader hears of it at once.
+      if (!toFix) await this.turn(task);
       if (this.stopped()) return this.save();
       const now = await this.fetchMain();
       if (this.stopped()) return this.save();
@@ -1389,16 +1422,13 @@ class Runner {
       const base = git(repo, "merge-base", now.main, head).out;
       const criteria = criteriaFacts(repo, base, head, task);
       if (ciState === "success") task.criteriaClosed = true; // a bug split off a CI failure may still bring its criteria
-      // Reviewer counts and closings come from this process's own results; an earlier process's only keep criticals open.
-      this.reviews[task.id] = (this.reviews[task.id] ?? []).concat(results);
-      const stored = answers().map((x) => ({ ...x, ok: false, resolved: [] }));
-      const reviews = [...stored, ...this.reviews[task.id]];
       this.readMain();
       const facts = roundFacts({
         approval: this.approval, run, task, plan, head, checks, reviews, safety, stopped: this.stopped(), frozenHashOk: hashDir(run.frozenDir) === run.frozenHash,
         acceptanceApproved: criteria.approved, acceptanceNow: criteria.now,
         headContainsMain: git(repo, "merge-base", "--is-ancestor", now.main, head).ok, autoMergeChanged: autoMergeChanged(repo, base, head),
       });
+      if (this.openFix() && !task.fixesMain) facts.mainCi = "failure";
       const reasons = gateReasons(facts);
       this.log({ task: task.id, event: "gate", head, round: task.round, reasons });
       task.reviewers = new Set(this.reviews[task.id].filter((x) => x.sha === head && x.ok).map((x) => x.reviewer)).size;
@@ -1406,10 +1436,8 @@ class Runner {
       task.findings = this.reviews[task.id].filter((x) => x.ok).flatMap((x) => (x.findings ?? []).map((f) => ({ id: f.id, severity: f.severity, title: f.title, file: f.file, line: f.line, perspective: f.perspective ?? x.perspective, closed: !open.has(f.id) })));
       if (task.findings.some((f) => f.perspective === "security")) task.toldSecurity = true; // kept after findings change
       if (!reasons.length) return this.merge(task, head);
-      if (!facts.headContainsMain) {
-        this.log({ task: task.id, event: "main-moved", head, main: now.main });
-        continue; // during the review: rebase, check and review again
-      }
+      if (!facts.headContainsMain) this.log({ task: task.id, event: "main-moved", head, main: now.main });
+      if (!facts.headContainsMain && !toFix) continue; // during the review: rebase, check and review again
       // main's CI failed meanwhile: this task waits, with its pull request, until the task that fixes main is merged.
       const findings = results.flatMap((x) => x.findings ?? []);
       const say = () => fixPrompt(task.round, head, reasons, findings, { ci, ciState, logs: ciState === "success" ? "" : failedLogs(gh, this.origin, run.repo, head) || gh(this.origin, "pr", "checks", String(task.pr)).out.slice(-3000) });

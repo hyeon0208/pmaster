@@ -41,11 +41,11 @@ export function pairsOf(root, tasks) {
 
 export const isOver = (task) => ["merged", "held", "skipped"].includes(task.status);
 
-// The task that fixes main is waited for by all, so it waits for nobody.
-const besideEach = (a, b) => a.fixesMain || b.fixesMain || ((a.beside ?? []).includes(b.id) && (b.beside ?? []).includes(a.id));
+const besideEach = (a, b) => (a.beside ?? []).includes(b.id) && (b.beside ?? []).includes(a.id);
 
 // What to do now, while the tasks in going (a Map by task) are at work: start a task, or skip one because of a task it depends on
-// (missing). null: wait for one of them. A task starts once every earlier one that it may not be made beside is over.
+// (missing). null: wait for one of them. A task starts once every earlier one that it may not be made beside is over. The
+// task that fixes main is no part of this: it goes before all (Runner.startable).
 export function nextTask(run, going) {
   const open = run.tasks.filter((t) => !isOver(t));
   const missing = (task) => run.tasks.filter((t) => (task.depends ?? []).includes(t.id) && t.status !== "merged");

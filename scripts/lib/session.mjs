@@ -263,7 +263,7 @@ function printPlan(p, tasks, autoMerge) {
   const together = (n) => (autoMerge ? " (separate work)" : ` (parallel, ${n} worktrees)`);
   p.rounds.forEach((r, i) => console.log(`Round ${i + 1}${r.length > 1 ? together(r.length) : ""}: ${r.join(", ")}`));
   if (p.blocked.length) console.log(`Waiting: ${p.blocked.map((b) => b.id).join(", ")}`);
-  if (autoMerge) console.log("git.autoMerge is on, so the AI opens no sessions here: do these one after another, in the merge order.");
+  if (autoMerge) console.log("git.autoMerge is on, so the AI opens no sessions here: do these one after another, in the merge order. A person can have what is separate made at the same time by typing /pmx-auto <tasks>.");
   console.log("Merge order:");
   p.order.forEach(({ id, why }, i) => console.log(`  ${i + 1}. ${id} ${tasks.get(id).title}: ${why}\n     files: ${tasks.get(id).files.join(", ") || "none named"}`));
 }

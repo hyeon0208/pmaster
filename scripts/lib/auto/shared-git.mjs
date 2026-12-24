@@ -4,7 +4,7 @@
 // as they were. What a run left changed keeps it from being resumed (leftChanged), or the change would be the new start.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { sessionEnv } from "./claude.mjs";
 
@@ -27,10 +27,12 @@ export const MARK_FILES = ["info/attributes", "info/grafts", "shallow"];
 const REPLACE = "git replace";
 export const isMark = (name) => name === REPLACE || name.startsWith(".git/");
 
-// name -> its values. A file that is not there has none; one that cannot be read has why.
+// name -> its values. A file that is not there has none; one that cannot be read has why. config.worktree: settings that
+// count only for this folder (git sparse-checkout keeps some there), which a resume would take over too.
 export function gitState(cwd) {
   const state = {};
-  for (const entry of git(cwd, "config", "--local", "--list", "-z").split("\0")) {
+  const settings = [["--local"], ["--file", path.join(git(cwd, "rev-parse", "--absolute-git-dir"), "config.worktree")]];
+  for (const entry of settings.flatMap((from) => git(cwd, "config", ...from, "--list", "-z").split("\0"))) {
     if (!entry || TRACKING.test(entry)) continue;
     const [name, ...value] = entry.split("\n");
     (state[name] ??= []).push(value.length ? value.join("\n") : null);
@@ -41,8 +43,8 @@ export function gitState(cwd) {
   return state;
 }
 
-// What only this folder has: its own settings, and the file that names its .git.
-const ownState = (cwd) => JSON.stringify([read(path.join(cwd, ".git")), read(path.join(git(cwd, "rev-parse", "--absolute-git-dir"), "config.worktree"))]);
+// What only a leader's folder has, as a hash: its own settings, and the file that names its .git.
+export const ownState = (cwd) => hashOf(JSON.stringify([read(path.join(cwd, ".git")), read(path.join(git(cwd, "rev-parse", "--absolute-git-dir"), "config.worktree"))]));
 
 // One line for each name, which a person can read too.
 const written = (state) => Object.keys(state).sort().map((name) => `${JSON.stringify([name, ...state[name]])}\n`).join("");
@@ -66,8 +68,8 @@ export function leftChanged(root, runDir, hash) {
 
 export class SharedGit {
   #before = null; // the state as the first of the leaders at work found it
-  #leaders = new Map(); // the leaders at work: task -> its folder's own state as it began
-  #busy = new Set(); // the tasks whose own code may run in a shared folder now: a leader, or its folder's install
+  #leaders = new Set(); // the tasks whose leader is at work
+  #busy = new Set(); // the tasks whose code may run now: in a leader, an install, the frozen checks or a reviewer
   #since = new Set(); // the tasks that were at work since the state was last seen as it was
 
   constructor(root, runDir) {
@@ -88,7 +90,7 @@ export class SharedGit {
   }
 
   // A leader begins. What changed while nobody was at work is the person's own doing.
-  begin(task, cwd) {
+  begin(task) {
     if (this.#leaders.size) {
       const found = this.#look();
       if (found.names.length) return found;
@@ -98,30 +100,33 @@ export class SharedGit {
       mkdirSync(this.runDir, { recursive: true });
       writeFileSync(beforeFile(this.runDir), written(this.#before), { mode: 0o600 });
     }
-    this.#leaders.set(task, ownState(cwd));
+    this.#leaders.add(task);
     this.#busy.add(task);
     this.#since.add(task);
     return { names: [], who: [] };
   }
 
-  // It ended. own: its folder's own state changed, which nobody else does.
-  end(task, cwd) {
-    const own = this.#leaders.get(task) !== ownState(cwd);
+  // It ended.
+  end(task) {
     this.#leaders.delete(task);
     this.#busy.delete(task);
     const found = this.#look();
-    if (!this.#leaders.size && !found.names.length) this.#before = null;
-    return { own, ...found };
+    if (!this.#leaders.size && !found.names.length) {
+      this.#before = null;
+      rmSync(beforeFile(this.runDir), { force: true });
+    }
+    return found;
   }
 
-  // The install of a task's folder runs its branch's code beside the leaders of other tasks.
-  async during(task, install) {
+  // Another step that runs the code of a task's branch beside the leaders of other tasks.
+  async during(task, step) {
     this.#busy.add(task);
     this.#since.add(task);
     try {
-      return await install();
+      return await step();
     } finally {
       this.#busy.delete(task);
+      if (this.#before) this.#look();
     }
   }
 }
