@@ -1,0 +1,69 @@
+{
+  "feature": "nextjs-adopt",
+  "items": [
+    {
+      "id": "nxa-find",
+      "description": "adopt가 Next.js 앱 하나를 어디에 있든 찾아 답 초안에 넣는다",
+      "steps": [
+        "루트의 app/, src/app/, pages/, 모노레포의 apps/web 가운데 한 곳에 앱이 있으면 frontend가 nextjs임",
+        "route 파일, app/이나 pages/ 옆의 proxy나 middleware 파일, pages/api/, 'use server', server-only, getServerSideProps, getStaticProps, next/headers, 'use cache' 가운데 하나라도 있으면 backend가 nextjs임",
+        "Spring 서버가 함께 있으면 frontend는 nextjs이고 backend는 spring-boot임",
+        "루트와 src/ 둘 다에 app/이 있으면 루트 것을 쓰고 그렇게 알림"
+      ],
+      "verify": "node --test --test-name-pattern '^nxa-find' scripts/test/nextjs-adopt.test.mjs"
+    },
+    {
+      "id": "nxa-ask",
+      "description": "찾지 못하거나 애매하면 고르지 않고 묻고, 그 질문이 사람에게 닿는다",
+      "steps": [
+        "Next.js 앱이 둘 이상이면 frontend와 backend가 none이고, 찾은 앱의 폴더를 모두 말함",
+        "next에 의존하지만 app/이나 pages/ 폴더가 없으면 고르지 않고 이유를 말함. frontend/에 React + Vite 앱이 따로 있으면 frontend는 react-vite 그대로이고 찾은 Next.js 앱을 알림",
+        "--print-answers의 stdout은 그대로 읽을 수 있는 답 JSON이고, 물을 것은 stderr에 나옴(전부터 있던 알림도 함께)",
+        "pmx-adopt 스킬이 이 질문을 사람에게 묻고 답을 받기 전에는 연결하지 않는다고 적음"
+      ],
+      "verify": "node --test --test-name-pattern '^nxa-ask' scripts/test/nextjs-adopt.test.mjs"
+    },
+    {
+      "id": "nxa-no-server",
+      "description": "서버 코드가 없는 Next.js 앱에는 화면 쪽만 들어간다",
+      "steps": [
+        "루트의 앱에 서버 코드가 없으면 frontend는 nextjs, backend는 none이고, fe-feat와 frontend 지침은 설치되고 be-feat와 backend 지침은 설치되지 않음",
+        "페이지가 데이터베이스나 비밀값을 직접 읽는지 묻고, pmx-adopt 스킬이 그렇다는 답을 backend에 nextjs로 적게 함"
+      ],
+      "verify": "node --test --test-name-pattern '^nxa-no-server' scripts/test/nextjs-adopt.test.mjs"
+    },
+    {
+      "id": "nxa-install",
+      "description": "서버 코드가 있는 루트의 Next.js 앱을 실제로 연결하면 두 단계 스킬이 들어가고, 앱의 파일은 그대로이고, CI가 맞는 폴더에서 설치한다",
+      "steps": [
+        "adopt가 만든 답 초안 그대로 --yes로 연결하면 be-feat, fe-feat, backend와 frontend 지침이 있고 SKILLS.md에 두 스킬의 줄이 있음",
+        "workflow.config.json의 stack이 frontend와 backend 모두 nextjs이고 check-config가 통과함",
+        "연결 전에 있던 앱의 모든 파일이 바이트까지 같음(줄만 더하는 AGENTS.md, CLAUDE.md, .gitignore, THIRD_PARTY_NOTICES.md는 빼고)",
+        "pmaster.yml에 Java 설치가 없고, 미리 보기에 Java 버전이나 Kotlin 아키텍처 테스트 알림이 없음",
+        "루트에 package.json이 없는 모노레포에서는 pmaster.yml과 다음 단계 안내의 설치 줄이 frontend/가 아니라 찾은 앱 폴더로 들어감"
+      ],
+      "verify": "node --test --test-name-pattern '^nxa-install' scripts/test/nextjs-adopt.test.mjs"
+    },
+    {
+      "id": "nxa-skills",
+      "description": "Next.js 앱에서 두 단계 스킬이 서버, 보안, 화면 지침과 Next.js 참고 문서를 늘 읽게 한다",
+      "steps": [
+        "fe-feat가 stack.frontend가 nextjs일 때, be-feat가 stack.backend가 nextjs일 때 세 지침(backend, security, frontend)을 시작 전에 읽으라고 하고, 설치되지 않은 것은 건너뛰라고 함",
+        "be-feat가 stack.backend가 nextjs일 때 맡는 곳을 backend/가 아니라 Next.js 앱의 서버 코드라고 하고, 참고 문서와 검사 명령을 docs/reference-code/frontend/nextjs/에서 찾으라고 함",
+        "pmx-adopt가 서버 코드가 있는 Next.js 앱의 참고 문서에 Server 절을 쓰게 하고, 그 절에 pmaster의 server/ 문서에 있는 규칙과 출처를 옮기게 함. 입력 검사나 권한 확인이 없는 코드는 본보기로 삼지 않고 사람에게 알리라고 함"
+      ],
+      "verify": "node --test --test-name-pattern '^nxa-skills' scripts/test/nextjs-adopt.test.mjs"
+    },
+    {
+      "id": "nxa-guide",
+      "description": "Next.js 참고 문서에 서버 쪽이 있고 새 Next.js 프로젝트에도 들어간다",
+      "steps": [
+        "server/ 문서에 Route Handler, Server Action의 입력과 권한 확인, 서버 전용 코드, 사용자별 캐시가 있고 주제마다 공식 문서 주소가 있음",
+        "첫 문서가 server/ 문서를 가리키고 화면만 있다는 옛 문장이 없으며, features 문서는 Server Action 규칙을 되풀이하지 않고 가리킴",
+        "데이터베이스 라이브러리 이름을 정하지 않음",
+        "pmx-init으로 만든 Next.js 프로젝트에 server/ 문서가 들어감"
+      ],
+      "verify": "node --test --test-name-pattern '^nxa-guide' scripts/test/nextjs-adopt.test.mjs"
+    }
+  ]
+}

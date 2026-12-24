@@ -48,7 +48,7 @@ test("guides-written: seven short guides in English with a role and a viewpoint,
 
 const guidesIn = (text) => [...new Set([...text.matchAll(/docs\/experts\/([a-z-]+)\.md/g)].map((m) => m[1]))].sort();
 const STAGES = {
-  "pmx-plan": ["planner"], "design-sync": ["designer"], "be-feat": ["backend", "security"], "fe-feat": ["frontend", "security"],
+  "pmx-plan": ["planner"], "design-sync": ["designer"], "be-feat": ["backend", "frontend", "security"], "fe-feat": ["backend", "frontend", "security"],
   "infra-check": ["infra", "security"], "pmx-tdd": ["qa"], verify: ["qa"],
 };
 
@@ -102,10 +102,11 @@ test("spring-exception: the rule for write services is followed by its exception
 });
 
 const has = (dir) => EXPERTS.filter((e) => existsSync(path.join(dir, fileOf(e))));
-// Every guide a file of the project names is there.
+// Every guide a file of the project names is there, except in a paragraph that says to skip the ones that are not (T-065).
+const withoutSkipped = (text) => text.split("\n\n").filter((p) => !p.includes("Skip a guide that is not installed.")).join("\n\n");
 function namedAreThere(dir) {
   const files = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith(".md") && !f.includes("node_modules") && (f.startsWith(".claude/skills/") || f.endsWith("AGENTS.md")));
-  const named = [...new Set(files.flatMap((f) => guidesIn(read(dir, f))))].sort();
+  const named = [...new Set(files.flatMap((f) => guidesIn(withoutSkipped(read(dir, f)))))].sort();
   assert.ok(named.length > 0);
   assert.deepEqual(named.filter((e) => !has(dir).includes(e)), []);
 }

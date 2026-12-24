@@ -1,9 +1,9 @@
 # Next.js Stack Context
-<!-- updated: 2026-12-23 -->
+<!-- updated: 2026-12-24 -->
 
 - Baseline: Next.js 16.4, React 19.3 (checked 2026-12-01, source https://nextjs.org/docs/app/guides/ai-agents, https://www.npmjs.com/package/next)
 
-**Experimental stack.** It is not in the public v1 supported scope until the user has used it on a real project. The first version is frontend only and calls the Spring (later NestJS) API. The skeleton is `templates/frontend/nextjs/`.
+**Experimental stack.** It is not in the public v1 supported scope until the user has used it on a real project. The skeleton for a new project, `templates/frontend/nextjs/`, has screens only and calls a separate API such as Spring. For an app that has its own server code (Route Handlers, Server Actions, data read on the server), follow `server/` as well.
 
 `scripts/verify` compares the `next` and `react` versions declared in `package.json` with the baseline above, down to major.minor. When you raise a version, check that the guides below still hold for it, then update the baseline line.
 

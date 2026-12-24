@@ -14,7 +14,7 @@ import { RECORD } from "../update/notice.mjs";
 import { normalize } from "./answers.mjs";
 import { githubPlan, printable } from "./github.mjs";
 import {
-  DOCS, IGNORE_MARKS, PMASTER, PMASTER_ONLY, dropSections, expertsFor, gitModeText, fill, json, ownTemplates, recordText, rootPackage, skillsFor, skillsTable, sourceInfo, stripCiMarkers,
+  DOCS, IGNORE_MARKS, PMASTER, PMASTER_ONLY, dropSections, expertsFor, gitModeText, fill, hasBackendPackage, json, ownTemplates, recordText, rootPackage, skillsFor, skillsTable, sourceInfo, stripCiMarkers,
   templateFiles, trackedFiles, under, workflowConfig,
 } from "./install.mjs";
 
@@ -79,6 +79,62 @@ function gradleIncludes(root) {
   return out;
 }
 
+function dependencies(root, rel) {
+  try { const p = JSON.parse(read(root, rel)); return { ...p.dependencies, ...p.devDependencies }; } catch { return {}; }
+}
+
+// What Next.js itself runs only on the server (nextjs-adopt). A folder name such as server/ or db/ proves nothing.
+const SERVER_FILE = /^(?:app\/(?:.+\/)?route|proxy|middleware)\.[^./]+$|^pages\/api\//;
+const SERVER_DIRECTIVE = /(?:^|[{;])\s*(['"])use (?:server|cache(?:: [\w-]+)?)\1/m;
+const SERVER_IMPORT = /^(?!\s*(?:\/\/|\/?\*)).*\b(?:from|import|require)\s*\(?\s*(['"])(?:server-only|next\/headers)\1/m;
+const SERVER_PROPS = /^\s*export\s+(?:(?:async\s+)?function|const|let|var)\s+get(?:ServerSide|Static)Props\b|^\s*export\s*\{[^}]*\bget(?:ServerSide|Static)Props\b/m;
+
+// The tracked packages that depend on next -> [{ dir, base, routes, ignored, files }]. `routes` are the folders Next.js
+// reads its pages from (none: not an app), `base` the folder they are in. With one beside package.json, Next.js takes no
+// routes from those in src/ (`ignored`).
+function nextApps(target, tree = tracked(target)) {
+  const inside = (f, dir) => dir === "." || under(f, dir);
+  const packages = tree.filter((f) => path.posix.basename(f) === "package.json").map((f) => path.posix.dirname(f));
+  return packages.filter((dir) => dependencies(target, path.posix.join(dir, "package.json")).next).map((dir) => {
+    const nested = packages.filter((p) => p !== dir && inside(p, dir));
+    const files = tree.filter((f) => inside(f, dir) && !nested.some((p) => under(f, p)));
+    const routesIn = (base) => ["app", "pages"].map((d) => path.posix.join(base, d)).filter((d) => files.some((f) => under(f, d)));
+    const src = path.posix.join(dir, "src");
+    const top = routesIn(dir), inSrc = routesIn(src);
+    return top.length ? { dir, base: dir, routes: top, ignored: inSrc, files } : { dir, base: src, routes: inSrc, ignored: [], files };
+  });
+}
+
+// Reads the app's sources. The ones in an ignored src/app or src/pages count too: the app still runs what it imports.
+function hasServerCode(target, app) {
+  return app.files.some((f) => {
+    if (!/\.[cm]?[jt]sx?$/.test(f)) return false;
+    const rel = path.posix.relative(app.base, f);
+    if (SERVER_FILE.test(rel)) return true;
+    let text;
+    try { text = read(target, f); } catch { return false; } // a dangling link, or left out by a sparse checkout
+    return SERVER_DIRECTIVE.test(text) || SERVER_IMPORT.test(text) || (rel.startsWith("pages/") && SERVER_PROPS.test(text));
+  });
+}
+
+const placeOf = (app) => (app.dir === "." ? "the project root" : JSON.stringify(app.dir));
+
+// What the Next.js apps say about the answers, and what only the person can say. Several apps, or a package without its
+// routes, are asked about and never guessed.
+function nextDraft(target, apps, backend) {
+  const names = (xs) => xs.map((x) => `${placeOf(x)}${hasServerCode(target, x) ? " (has server code)" : ""}`).join(", ");
+  const write = `write "nextjs" in frontend of the answers${backend === "none" ? ", and in backend too when it has server code" : ""}`;
+  const found = apps.filter((x) => x.routes.length);
+  if (!apps.length) return { frontend: "none", backend, notes: [] };
+  if (!found.length) return { frontend: "none", backend, notes: [`next is a dependency in ${names(apps)}, but there is no app/, pages/, src/app/ or src/pages/ folder there, so it was not taken for a Next.js app. If it is one, ${write}.`] };
+  if (found.length > 1) return { frontend: "none", backend, notes: [`${found.length} Next.js apps found: ${names(found)}. Which of them should pmaster's skills work on? For the chosen one, ${write}.`] };
+  const [app] = found;
+  const notes = app.ignored.length ? [`${app.routes.join(", ")} and ${app.ignored.join(", ")} are both there: Next.js ignores the routes in src/, so only the first was taken for the app's.`] : [];
+  if (backend !== "none") return { frontend: "nextjs", backend, notes };
+  if (hasServerCode(target, app)) return { frontend: "nextjs", backend: "nextjs", notes };
+  return { frontend: "nextjs", backend, notes: [...notes, 'no server code found in the Next.js app. Does a page read a database or a secret directly? If so, write "nextjs" in backend of the answers.'] };
+}
+
 // Answers draft from the build files, folders and git (P15). Returns { answers, notes }.
 export function analyze(target) {
   const files = tracked(target);
@@ -96,18 +152,23 @@ export function analyze(target) {
   a.gitMode = branches.some((b) => b === "dev" || /^[^/]+\/dev$/.test(b)) ? "team" : "fast";
 
   const gradleText = ["backend/build.gradle.kts", "build.gradle.kts", "backend/build.gradle", "build.gradle"].filter((f) => has(target, f)).map((f) => read(target, f)).join("\n");
-  if (/org\.springframework\.boot/.test(gradleText)) a.backend = "spring-boot";
-  else {
-    a.backend = "none";
-    if (has(target, "backend")) notes.push("backend/ exists but is not Spring Boot: write its stack name in the answers (backend).");
-  }
+  a.backend = /org\.springframework\.boot/.test(gradleText) ? "spring-boot" : "none";
   a.frontend = "none";
-  if (has(target, "frontend/package.json")) {
-    let deps = {};
-    try { const p = JSON.parse(read(target, "frontend/package.json")); deps = { ...p.dependencies, ...p.devDependencies }; } catch {}
-    if (deps.next) a.frontend = "nextjs";
-    else if (deps.react && deps.vite) a.frontend = "react-vite";
+  const apps = nextApps(target, files);
+  const deps = dependencies(target, "frontend/package.json");
+  if (has(target, "frontend/package.json") && !deps.next) {
+    if (deps.react && deps.vite) a.frontend = "react-vite";
     else notes.push("frontend/package.json is neither Next.js nor React + Vite: write its stack name in the answers (frontend).");
+    const others = apps.filter((x) => x.routes.length).map(placeOf);
+    if (others.length) notes.push(`a Next.js app is also in ${others.join(", ")}. The answers keep the app in frontend/, so pmaster's skills do not cover the Next.js one.`);
+  } else {
+    const next = nextDraft(target, apps, a.backend);
+    Object.assign(a, { frontend: next.frontend, backend: next.backend });
+    notes.push(...next.notes);
+  }
+  if (has(target, "backend") && a.backend !== "spring-boot") {
+    notes.push(a.backend === "none" ? "backend/ exists but is not Spring Boot: write its stack name in the answers (backend)."
+      : 'backend/ exists but is not Spring Boot, and the Next.js app has server code too. Which of the two should be-feat own? The answers say the Next.js app; for backend/, write its stack name in the answers (backend).');
   }
   a.design = files.some((f) => f.startsWith("design/") || f.startsWith("frontend/design/")) ? "ai" : "none";
   a.infra = files.some((f) => f.endsWith(".tf")) ? "terraform" : "none";
@@ -178,6 +239,19 @@ function appended(old, block, prefix = "") {
 
 const L = (lang, ko, en) => (lang === "ko" ? ko : en);
 
+// The folders of the Next.js apps below the root.
+const nextFolders = (target) => sortStr(nextApps(target).filter((x) => x.routes.length && x.dir !== ".").map((x) => x.dir));
+
+// The folders pmaster.yml runs npm ci in after the one at the root: frontend/ when it is there. Without it and without a
+// root package.json of the app's own (appPackage), each Next.js app where it is. Every other case stays as it was, since
+// an update plans this file again for projects connected before.
+function installFolders(target, a, appPackage) {
+  if (a.frontend === "none") return [];
+  if (has(target, "frontend/package.json")) return ["frontend"];
+  return a.frontend === "nextjs" && !appPackage ? nextFolders(target) : [];
+}
+const installLine = (dir) =>`(cd ${/^\w[\w./-]*$/.test(dir) ? dir : `'${dir.replaceAll("'", "'\\''")}'`} && npm ci)`;
+
 // Differences from the pmaster baseline that a script can find (P10). The skill adds reference differences later.
 export function differences(target, a, src = PMASTER) {
   const files = tracked(target);
@@ -192,9 +266,9 @@ export function differences(target, a, src = PMASTER) {
   if (prot.length) out.push(L(lang, `보호 경로가 되는 기존 파일 ${prot.length}개(agent가 고치지 못함): ${prot.map((f) => `\`${f}\``).join(", ")}.`, `${prot.length} existing files become protected paths (the agent cannot edit them): ${prot.map((f) => `\`${f}\``).join(", ")}.`));
   if (!has(target, ".editorconfig")) out.push(L(lang, "`.editorconfig`가 없다(pmaster에는 있음).", "No `.editorconfig` (pmaster has one)."));
   else if (read(target, ".editorconfig") !== read(src, ".editorconfig")) out.push(L(lang, "`.editorconfig`가 pmaster와 다르다.", "`.editorconfig` differs from pmaster's."));
-  if (a.backend !== "none" && !files.some((f) => /(^|\/)src\/test\/kotlin\/(.+\/)?architecture\//.test(f))) out.push(L(lang, "아키텍처 테스트(`src/test/kotlin/**/architecture/`)가 없다.", "No architecture tests (`src/test/kotlin/**/architecture/`)."));
+  if (hasBackendPackage(a) && !files.some((f) => /(^|\/)src\/test\/kotlin\/(.+\/)?architecture\//.test(f))) out.push(L(lang, "아키텍처 테스트(`src/test/kotlin/**/architecture/`)가 없다.", "No architecture tests (`src/test/kotlin/**/architecture/`)."));
   if (a.frontend !== "none" && !files.some((f) => /(^|\/)eslint\.rules\.[cm]?[jt]s$/.test(f))) out.push(L(lang, "프론트 eslint 경계 규칙(`eslint.rules.*`)이 없다.", "No frontend eslint boundary rules (`eslint.rules.*`)."));
-  if (a.backend !== "none" && has(target, "frontend/package.json")) {
+  if (hasBackendPackage(a) && has(target, "frontend/package.json")) {
     let scripts = {};
     try { scripts = JSON.parse(read(target, "frontend/package.json")).scripts ?? {}; } catch {}
     if (!scripts["check:api"]) out.push(L(lang, "API 계약 검사(`check:api`, OpenAPI → 프론트 타입)가 없다.", "No API contract check (`check:api`, OpenAPI -> frontend types)."));
@@ -207,7 +281,7 @@ export function differences(target, a, src = PMASTER) {
   const hooksDir = path.join(target, ".git", "hooks");
   const hooks = existsSync(hooksDir) ? readdirSync(hooksDir).filter((f) => !f.endsWith(".sample")) : [];
   if (hooks.length) out.push(L(lang, `\`.git/hooks\`의 기존 hook(${sortStr(hooks).join(", ")})은 \`core.hooksPath\`를 켜면 돌지 않는다.`, `Existing hooks in \`.git/hooks\` (${sortStr(hooks).join(", ")}) stop running once \`core.hooksPath\` is set.`));
-  if (a.frontend !== "none" && !has(target, "frontend/package.json") && !has(target, "package.json")) out.push(L(lang, "`pmaster.yml`은 프론트가 `frontend/`에 있다고 본다. 위치가 다르면 고쳐야 한다.", "`pmaster.yml` assumes the frontend is in `frontend/`; adjust it."));
+  if (a.frontend !== "none" && !has(target, "package.json") && !installFolders(target, a, false).length) out.push(L(lang, "`pmaster.yml`은 프론트가 `frontend/`에 있다고 본다. 위치가 다르면 고쳐야 한다.", "`pmaster.yml` assumes the frontend is in `frontend/`; adjust it."));
   out.push(L(lang, "기존 코드에서 만든 레퍼런스와 pmaster 레퍼런스의 차이: 레퍼런스를 쓸 때 더한다.", "Differences between the reference made from the existing code and pmaster's: added when the reference is written."));
   return out;
 }
@@ -246,19 +320,32 @@ export function adoptFiles(a, target, src = PMASTER, { appPackage, ownDocs, docs
   files.set(".github/CODEOWNERS", text(codeownersText(a.githubOwner, ownerDirs, { adopted: true })));
 
   let java = "25";
-  if (a.backend !== "none") {
+  if (hasBackendPackage(a)) {
     const j = backendGradleVersions(target).values.Java;
     if (j) java = j;
     else notes.push("Java version not found in the Gradle build files: .github/workflows/pmaster.yml uses 25. Check it.");
   }
   let ci = stripCiMarkers(read(src, ".github/workflows/ci.yml"), a);
   for (const [from, to] of [[/^name: Verify Project$/m, "name: pmaster"], [/java-version: "25"/g, `java-version: "${java}"`]]) {
-    if (from.source.startsWith("java") && a.backend === "none") continue;
+    if (from.source.startsWith("java") && !hasBackendPackage(a)) continue;
     if (ci.search(from) < 0) throw new Error(`pmaster ci.yml no longer matches ${from}; update adopt.mjs`);
     ci = ci.replace(from, to);
   }
-  // An app at the top (no frontend/package.json): the root npm ci installs it; there is no frontend/ to install.
-  if (appPackage && !has(target, "frontend/package.json")) ci = ci.split("\n").filter((l) => !/^\s*\(cd frontend && npm ci\)\s*$/.test(l)).join("\n");
+  // The frontend/ line becomes one line per folder to install: none for an app at the top, which the root npm ci
+  // installs. A frontend that is in no folder known here keeps the line, and differences() says to adjust it.
+  const folders = installFolders(target, a, appPackage);
+  if (appPackage || folders.length) {
+    ci = ci.split("\n").flatMap((l) => {
+      const indent = /^(\s*)\(cd frontend && npm ci\)\s*$/.exec(l)?.[1];
+      return indent === undefined ? [l] : folders.map((d) => indent + installLine(d));
+    }).join("\n");
+  }
+  for (const d of a.frontend === "nextjs" ? nextFolders(target) : []) {
+    const installed = folders.includes(d), lock = has(target, `${d}/package-lock.json`);
+    if (installed && !lock && d !== "frontend") notes.push(`${d} has no package-lock.json: .github/workflows/pmaster.yml runs npm ci there, which fails without it. Commit one or change that step.`);
+    // Below the app's own root package.json, an app without a lock of its own is one of its workspaces.
+    if (!installed && (lock || !appPackage)) notes.push(`.github/workflows/pmaster.yml does not install ${d}. If its checks should run, a person adds ${installLine(d)} after npm ci there; run it before scripts/verify too.`);
+  }
   files.set(".github/workflows/pmaster.yml", text(ci));
 
   if (docs) {
@@ -387,6 +474,7 @@ export function applyAdopt(target, plan) {
 export const undoText = (branch) => `git reset --hard && git switch ${branch} && git branch -D ${BRANCH}` +
   " (then, if they were made, remove node_modules/ and .pmaster/ at the root yourself)";
 
+// Call it before writing: pmaster's own root package.json would be taken for the app's.
 export function nextText(target, a, branch) {
   const repo = /github\.com[:/]([^/]+\/[^/.]+)/.exec(git(target, ["remote", "get-url", "origin"]).stdout.trim())?.[1] ?? `${a.githubOwner ?? "<owner>"}/<repo>`;
   const protection = githubPlan(repo, a).steps.filter((s) => s.args[0] === "gh");
@@ -395,7 +483,7 @@ export function nextText(target, a, branch) {
     "Next:",
     "  1. Review: git diff --cached --stat, then commit after approval: git commit -m \"chore: pmx-adopt\"",
     "  2. A person turns on the hooks (the guard blocks the agent from it): ! git config core.hooksPath .githooks",
-    `  3. npm ci${a.frontend !== "none" && has(target, "frontend/package.json") ? " && (cd frontend && npm ci)" : ""} && scripts/verify --all`,
+    `  3. ${["npm ci", ...installFolders(target, a, has(target, "package.json")).map(installLine), "scripts/verify --all"].join(" && ")}`,
     "  4. Branch protection is not changed by adopt. To turn it on, a person runs:",
     ...printable({ steps: protection }).split("\n").map((l) => `     ${l}`),
     `Undo: ${undoText(branch)}`,
@@ -408,7 +496,11 @@ export function adoptMain({ adopt, answers: answersFile, yes, printAnswers }, lo
   const refused = checkTarget(target);
   if (refused.length) { err(`pmx-init --adopt: refused, nothing written:\n  ${refused.join("\n  ")}`); return 2; }
   const draft = analyze(target);
-  if (printAnswers) { log(json(draft.answers).trimEnd()); return 0; }
+  if (printAnswers) {
+    log(json(draft.answers).trimEnd());
+    if (draft.notes.length) err(["To check:", ...draft.notes.map((n) => `  ! ${n}`)].join("\n")); // stdout stays the answers file
+    return 0;
+  }
   let raw = draft.answers;
   if (answersFile) {
     try { raw = JSON.parse(readFileSync(answersFile, "utf8")); } catch (e) { err(`pmx-init --adopt: ${answersFile}: ${e.message}`); return 2; }
@@ -421,12 +513,13 @@ export function adoptMain({ adopt, answers: answersFile, yes, printAnswers }, lo
   if (plan.refuse.length) return 2;
   if (!yes) { log("Nothing written. Check the lists above, then run again with --yes to write."); return 0; }
   const branch = git(target, ["branch", "--show-current"]).stdout.trim();
+  const next = nextText(target, answers, branch);
   try {
     applyAdopt(target, plan);
   } catch (e) {
     err(`pmx-init --adopt: failed after starting to write: ${e.message.split("\n")[0]}\nUndo: ${undoText(branch)}`);
     return 1;
   }
-  log(nextText(target, answers, branch));
+  log(next);
   return 0;
 }

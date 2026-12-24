@@ -1,0 +1,93 @@
+# Server Context
+<!-- updated: 2026-12-24 -->
+
+The server code of a Next.js app: Route Handlers, Server Actions, the proxy and the modules they call. `server/` is the name of this guide, not a folder an app needs: an existing app keeps its own layout. Handlers and actions can be called without going through the screen, so each one checks for itself.
+
+This guide names no database library. Use the one the project has chosen.
+
+## Route Handlers
+
+- Check who is calling, and that this person has permission for this record, inside the handler. Do not leave it to the proxy alone.
+- Treat the body, the query and the `[param]` folders as untrusted: check the content type, the size and the shape before use. A TypeScript type checks nothing at run time.
+- Answer an error with a status and a short message. What went wrong inside goes to the server log, never into the answer.
+- A Server Component reads data from its source (a server-only module) and does not `fetch` the app's own handler. That call costs an extra round trip and fails while the page is built.
+
+```ts
+import { renameOrder } from '@/data/orders'
+
+const MAX_BYTES = 10_000
+const STATUS = { 'signed-out': 401, 'not-found': 404, invalid: 400 }
+
+export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (!request.headers.get('content-type')?.startsWith('application/json')) return new Response(null, { status: 415 })
+  // Before the body is read: afterwards a huge one is already in memory.
+  const size = Number(request.headers.get('content-length'))
+  if (!(size > 0 && size <= MAX_BYTES)) return new Response(null, { status: 413 })
+
+  const { id } = await params
+  const body = await request.json().catch(() => null)
+  const result = await renameOrder({ orderId: id, title: body?.title })
+  return Response.json(result, { status: result.ok ? 200 : STATUS[result.reason] })
+}
+```
+
+Sources: https://nextjs.org/docs/app/guides/backend-for-frontend, https://nextjs.org/docs/app/api-reference/file-conventions/route
+
+## Server Actions
+
+Send changes from a screen through Server Actions (async functions in a `'use server'` file).
+
+- In every action check that the person is signed in, that they are allowed to change this record (being signed in is not enough), and that the input is valid. Hiding the form is not a check.
+- Return only what the screen shows, not the stored record: the return value goes to the browser.
+- Keep the action thin and let a server-only module do these checks (`renameOrder` below), so a handler for the same change cannot forget them.
+- Then refresh what changed: `updateTag` when the person must see their own change at once, `revalidateTag` with a profile when a short delay is fine, `revalidatePath` for one route.
+
+```ts
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { renameOrder } from '@/data/orders'
+
+export async function renameOrderAction(orderId: string, form: FormData) {
+  const result = await renameOrder({ orderId, title: form.get('title') })
+  if (result.ok) revalidatePath('/orders')
+  return result
+}
+```
+
+Sources: https://nextjs.org/docs/app/guides/data-security, https://nextjs.org/docs/app/guides/server-actions
+
+## Server-only code
+
+- Only `server-only` modules read the database or a secret: they start with `import 'server-only'`, and the build fails when a Client Component imports one.
+- These modules check permission and return the few fields the caller needs.
+- A value whose name starts with `NEXT_PUBLIC_` is written into the browser bundle. Never put a secret there.
+
+```ts
+import 'server-only'
+
+type Renamed = { ok: true; title: string } | { ok: false; reason: 'signed-out' | 'not-found' | 'invalid' }
+
+export async function renameOrder(input: { orderId: unknown; title: unknown }): Promise<Renamed> {
+  const user = await currentUser()
+  if (!user) return { ok: false, reason: 'signed-out' }
+  const change = parseRename(input)
+  if (!change) return { ok: false, reason: 'invalid' }
+  const order = await findOrder(change.orderId)
+  // One answer for "not yours" and "not there", so a stranger cannot learn which orders exist.
+  if (!order || order.ownerId !== user.id) return { ok: false, reason: 'not-found' }
+  await saveTitle(order.id, change.title)
+  return { ok: true, title: change.title }
+}
+```
+
+Sources: https://nextjs.org/docs/app/guides/data-security, https://nextjs.org/docs/app/guides/environment-variables
+
+## Per-user data and caches
+
+- `use cache` and `use cache: remote` keep one entry for everyone who calls with the same arguments. Do not put one person's data there: read it on each request, or use `use cache: private`, which needs `cacheComponents` in `next.config.ts`.
+- That rule is stricter than the official docs, which also allow passing an id read from the session to a cached function. An existing app that does this may stay as it is, when the id never comes from the caller.
+- `cookies()` and `headers()` cannot be read inside `use cache`. Read them outside. Arguments and tags are stored as plain text, so never pass a token or personal data.
+- Do not cache a handler that checks permission: an answer from the cache is sent without running the check.
+
+Sources: https://nextjs.org/docs/app/api-reference/directives/use-cache-private, https://nextjs.org/docs/app/api-reference/directives/use-cache-remote, https://nextjs.org/docs/app/guides/authentication-with-cache-components, https://nextjs.org/docs/app/getting-started/caching, https://nextjs.org/docs/app/guides/backend-for-frontend
