@@ -14,7 +14,7 @@ import { nameSuffix } from "./copy.mjs";
 import { readJson, writeJson } from "./state.mjs";
 import { textOf } from "./text.mjs";
 import { changeOf } from "../review/change.mjs";
-import { ORIGIN_MAIN, PATCH } from "../verify/git.mjs";
+import { apartVars, ORIGIN_MAIN } from "../verify/git.mjs";
 import { DEFAULT, PERSPECTIVES as SHARED, parseRange, perspectiveText, RELATED_TESTS, reviewerCount, seats, sizeOf, split, touchesScreen, withheldText } from "../review/lineup.mjs";
 import { codexFailed, markCodexFailed, withCodex } from "../review/subscription.mjs";
 
@@ -77,10 +77,11 @@ export function roundModels(run, task, listed, runDir) {
 }
 
 // What an outside model gets of the change: the diff without secret files and earlier review records, as scripts/review
-// leaves them out. withheld: the secret files, by name, so no reviewer takes them for reviewed.
-export function outsideChange({ git, wt, main, head, changed }) {
+// leaves them out. withheld: the secret files, by name, so no reviewer takes them for reviewed. patchOf(files): the diff
+// of these files.
+export function outsideChange({ patchOf, changed }) {
   const files = changed.filter((f) => !neverSent(f));
-  const outsideDiff = files.length ? git(wt, "diff", ...PATCH, `${main}...${head}`, "--", ...files.map((f) => `:(literal)${f}`)).out.slice(0, 400_000) : "";
+  const outsideDiff = files.length ? patchOf(files.map((f) => `:(literal)${f}`)) : "";
   return { outsideDiff, withheld: changed.filter(isSecretFile) };
 }
 
@@ -145,7 +146,7 @@ export function reviewPrompt({ seat, words, acceptance, diff, open, decisions, c
     "You are an independent reviewer of one commit made by autonomous work. Other reviewers see the same material; you do not see their opinions. The author's claims are not evidence.",
     perspectiveText({ lead: seat.perspective, perspectives: seat.perspectives ?? [seat.perspective], persona: seat.persona ?? PERSPECTIVES[seat.perspective].persona }, "code", PERSPECTIVES),
     "Put the perspective that found it in each finding's `perspective`.",
-    canRun ? "You are in a clean checkout of the commit. Read files and run tests or commands to confirm problems (`git diff --no-ext-diff`: a diff program of the person's may show less). Do not edit, commit or push." : "Answer from the text below only.",
+    canRun ? "You are in a clean checkout of the commit. Read files and run tests or commands to confirm problems. Do not edit, commit or push." : "Answer from the text below only.",
     canRun && !(seat.perspectives ?? [seat.perspective]).includes("together") ? RELATED_TESTS : "", // the final check of a run tests everything together
     `Mark a finding "critical" only for: ${CRITICAL}. Everything else is major or minor and does not block the merge.`,
     "For each open critical listed below, say whether it is fixed, not-a-problem (give the evidence) or still-open, in `resolved`.",
@@ -248,8 +249,9 @@ export async function reviewCommit(ctx, seats) {
       settings: ctx.settings,
       model: ctx.model,
       jsonSchema: REVIEW_SCHEMA,
-      // A folder with a .git of its own: the guard learns the person's checkouts from PMX_AUTO_MAIN, scripts/dev-up its name.
-      env: { PMX_AUTO_RUN: ctx.runId ?? "", PMX_AUTO_ROLE: "reviewer", PMX_AUTO_MAIN: ctx.checkout ?? "", PMX_NAME_SUFFIX: nameSuffix(cwd) },
+      // A folder with a .git of its own: the guard learns the person's checkouts from PMX_AUTO_MAIN, scripts/dev-up its
+      // name. Git shows there what the reviewers are given (apartVars).
+      env: { ...apartVars(cwd), PMX_AUTO_RUN: ctx.runId ?? "", PMX_AUTO_ROLE: "reviewer", PMX_AUTO_MAIN: ctx.checkout ?? "", PMX_NAME_SUFFIX: nameSuffix(cwd) },
       timeoutMs: 60 * 60_000,
     });
     const answer = r.structured ?? parseAnswer(r.text);

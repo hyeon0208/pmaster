@@ -8,14 +8,29 @@ import path from "node:path";
 export const REAL_COMMITS = { GIT_NO_REPLACE_OBJECTS: "1", GIT_GRAFT_FILE: "/dev/null/none" }; // a path nobody can create
 Object.assign(process.env, REAL_COMMITS);
 
+// The folders where commits are judged (auto/copy.mjs), each with the file that git takes there for the settings in the
+// person's home. Those settings, the computer's and the GIT_ variables decide too what a diff shows and whether it works,
+// so none of them counts there. Every function that starts git in a folder it is given asks gitEnv, so no call can forget it.
+const apart = new Map();
+export const setApart = (dir, settings) => apart.set(dir, settings);
+// The variables of a process in such a folder that differ from this one's (undefined: not there); {} for any other folder.
+export function apartVars(dir) {
+  if (!apart.has(dir)) return {};
+  const none = Object.fromEntries(Object.keys(process.env).filter((k) => k.startsWith("GIT_")).map((k) => [k, undefined]));
+  return { ...none, ...REAL_COMMITS, GIT_CONFIG_GLOBAL: apart.get(dir), GIT_CONFIG_NOSYSTEM: "1", GIT_ATTR_NOSYSTEM: "1" };
+}
+export const gitEnv = (dir) => ({ ...process.env, ...apartVars(dir) });
+
 // core.fsmonitor off: it runs a program on status and diff, and the autonomous runner calls these with its GitHub login.
 export function git(cwd, args) {
-  const r = spawnSync("git", ["-c", "core.fsmonitor=false", ...args], { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync("git", ["-c", "core.fsmonitor=false", ...args], { cwd, env: gitEnv(cwd), encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
 }
 
+// For the files, the size and the patch of a change that is judged: also the submodules that .gitmodules leaves out.
+export const WHOLE = "--ignore-submodules=none";
 // For a patch that is judged or parsed: the same text whatever diff program or format the person uses.
-export const PATCH = ["--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/"];
+export const PATCH = [WHOLE, "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/"];
 
 const shaOf = (cwd, ref) => git(cwd, ["rev-parse", "--verify", "-q", `${ref}^{commit}`]).out; // "" when there is none
 
@@ -88,7 +103,7 @@ export function toTop(rootRel, p) {
 }
 
 const patchId = (cwd, diff) => {
-  const r = spawnSync("git", ["patch-id", "--verbatim"], { cwd, input: diff, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync("git", ["patch-id", "--verbatim"], { cwd, env: gitEnv(cwd), input: diff, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return (r.stdout ?? "").trim().split(/\s+/)[0] || null;
 };
 
