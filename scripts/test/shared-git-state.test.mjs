@@ -150,24 +150,47 @@ test("judged-real: attributes that the branch itself commits do not leave its ch
   const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT, ".gitattributes": HIDDEN }), { reviewers: "1-5" });
   await x.go();
   assert.match(x.read("asked"), /^\+SENT$/m);
+  assert.match(x.read("session"), /^\+SENT$/m, "git in a reviewer's session shows it");
   assert.equal(x.task.need, 4);
 });
 
-test("judged-real: attributes in the person's home hide nothing from the reviewers and their count", async () => {
+// Runs step as a person whose home holds these files.
+async function atHome(files, step) {
   const home = tmp("sg-user-");
-  put(home, ".config/git/attributes", HIDDEN);
+  for (const [f, t] of Object.entries(files)) put(home, f, t);
   const before = { HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
   Object.assign(process.env, { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") });
   try {
-    const x = runnerFor(project(), ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }), { reviewers: "1-5" });
-    await x.go();
-    assert.match(x.read("asked"), /^\+SENT$/m);
-    assert.match(x.read("session"), /^\+SENT$/m);
-    assert.equal(x.task.need, 4);
+    await step();
   } finally {
     for (const [k, v] of Object.entries(before)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
-});
+}
+
+test("judged-real: attributes in the person's home hide nothing from the reviewers and their count", () => atHome({ ".config/git/attributes": HIDDEN }, async () => {
+  const x = runnerFor(project(), ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }), { reviewers: "1-5" });
+  await x.go();
+  assert.match(x.read("asked"), /^\+SENT$/m);
+  assert.match(x.read("session"), /^\+SENT$/m);
+  assert.equal(x.task.need, 4);
+}));
+
+test("judged-real: a diff program that the person uses does not change what the reviewers are given", () => atHome({ ".gitconfig": "[diff]\n\texternal = true\n\tnoprefix = true\n" }, async () => {
+  const p = project();
+  const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }), { reviewers: "1-5" });
+  await x.go();
+  assert.match(x.read("asked"), /^diff --git a\/big\.txt b\/big\.txt$/m);
+  assert.match(x.read("asked"), /^\+SENT$/m);
+  assert.match(x.read("session"), /^\+SENT$/m, "git in a reviewer's session shows it");
+  assert.equal(x.task.need, 4);
+  p.commit({ "big.txt": SENT });
+  p.g("push", "-q", "origin", "HEAD:refs/heads/main");
+  const y = runnerFor(p);
+  Object.assign(y.run, { startMain: p.main });
+  y.task.status = "merged";
+  await y.go(() => y.r.finalCheck());
+  assert.match(y.read("asked"), /^\+SENT$/m, "nor the final check's");
+}));
 
 test("judged-real: the final check's reviewers are given what the run merged", async () => {
   const p = project();
@@ -234,6 +257,28 @@ test("others-at-work: what another leader changes in the shared .git during the 
   assert.equal(checked.length, 2, "the merge gate sees that main moved, so the change is checked again on it");
   assert.equal(p.g("merge-base", moved, checked[1]), moved);
   for (const e of readLines(path.join(x.r.runDir, "log.jsonl")).filter((l) => l.event === "reviews")) assert.equal(e.answers.every((a) => a.ok), true);
+});
+
+test("others-at-work: a process that the checks left behind does not change what the reviewers are given", async () => {
+  // It goes on writing where the folder of the checks borrowed its objects.
+  const during = `lent=$(cat .git/objects/info/alternates)
+( for i in $(seq 200); do mkdir -p "$lent/../info" && printf '* -diff\\n' > "$lent/../info/attributes"; sleep 0.02; done ) > /dev/null 2>&1 &`;
+  const x = runnerFor(project(), ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }), { reviewers: "1-5", during });
+  await x.go();
+  assert.match(x.read("asked"), /^\+SENT$/m);
+  assert.match(x.read("session"), /^\+SENT$/m);
+  assert.equal(x.task.need, 4);
+});
+
+test("others-at-work: a person's stop while origin does not answer leaves the final check to the resume", async () => {
+  const p = project();
+  const x = runnerFor(p);
+  x.task.status = "merged";
+  Object.assign(x.run, { startMain: p.main });
+  p.g("config", "remote.origin.url", "/nowhere");
+  setTimeout(() => setStop(x.r.dir, "typed by a person"), 200);
+  await x.go(() => x.r.finalCheck());
+  assert.equal(x.run.final, undefined);
 });
 
 test("others-at-work: a main that origin does not give is not judged by the copy of it on this computer", async () => {
@@ -320,6 +365,7 @@ test("others-at-work: a run that goes on although origin cannot be read begins a
   });
   await started(p, x, { unread: true });
   assert.equal(from, p.main);
+  assert.equal(x.run.startMain, undefined, "a later resume asks origin");
   assert.equal(x.run.status, "stopped", x.run.error);
   assert.equal(x.task.status, "working", "it is not held: a resume goes on with it");
   assert.equal(x.read("checked"), "", "nothing is checked");
@@ -423,6 +469,18 @@ test("folder-needs: a reviewer's guard keeps the person's checkout and the other
   assert.equal(write(path.join(own, "notes.txt"), "").status, 2, "a reviewer that was not told the checkout: blocked");
 });
 
+test("folder-needs: a reviewer of a runner from before PMX_AUTO_MAIN works in a worktree of the person's repository, which lists the folders itself", () => {
+  const p = project();
+  const { r } = runnerFor(p);
+  const own = r.workDir("review", "0123abcd", "bugs-1");
+  p.g("worktree", "add", "-q", "--detach", own);
+  const call = (...a) => guardCall(own, { PMX_AUTO_ROLE: "reviewer" }, ...a).status;
+  assert.equal(call("Bash", { command: "git log -1 && cat a.txt" }), 0);
+  assert.equal(call("Read", { file_path: path.join(own, "a.txt") }), 0);
+  assert.equal(call("Write", { file_path: path.join(own, "notes.txt"), content: "x" }), 0);
+  assert.equal(call("Write", { file_path: path.join(p.dir, "scripts", "x.mjs"), content: "x" }), 2, "the person's checkout is kept");
+});
+
 test("folder-needs: in a worktree of a bare clone a reviewer's guard still knows the person's folders", async () => {
   const from = project();
   const home = tmp("sg-bare-");
@@ -478,7 +536,9 @@ test("folder-needs: a session changes nothing in the other work folders of its r
       assert.match(blocked.stderr, /own folder .*temporary/, "the reason says where it can write");
       const patch = path.join(own, "x.patch");
       writeFileSync(patch, "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n");
-      for (const c of [`echo x > ${dir}/a.txt`, `cp a.txt ${dir}/a.txt`, `rm -rf ${dir}`, `cd ${dir} && rm a.txt`, `cd ${dir} && git apply ${patch}`, `git -C ${dir} reset --hard`, `cd ${dir} && git reset --hard`, `git -C ${dir} commit -qam x`, `git -C ${dir} checkout -q --detach HEAD~1`, `git --git-dir ${dir}/.git reset --soft HEAD~1`, `git worktree remove ${dir}`]) assert.equal(bash(c).status, 2, c);
+      for (const c of [`echo x > ${dir}/a.txt`, `cp a.txt ${dir}/a.txt`, `rm -rf ${dir}`, `cd ${dir} && rm a.txt`, `cd ${dir} && git apply ${patch}`, `git -C ${dir} reset --hard`, `cd ${dir} && git reset --hard`, `git -C ${dir} commit -qam x`, `git -C ${dir} checkout -q --detach HEAD~1`, `git --git-dir ${dir}/.git reset --soft HEAD~1`, `git worktree remove ${dir}`,
+        `git --git-dir=${dir}/.git reset --soft HEAD~1`, `GIT_DIR=${dir}/.git git reset --soft HEAD~1`, `env GIT_DIR=${dir}/.git git reset --soft HEAD~1`, `export GIT_DIR=${dir}/.git; git reset --soft HEAD~1`, `GIT_WORK_TREE=${dir} git checkout -- .`,
+        `git worktree add --detach ${dir}/new`, `git worktree add -b x ${path.dirname(dir)}/T-9 HEAD`, `git init ${dir}/new`, `git clone -q . ${dir}/new`, `mkdir -p ${dir}/new`, `ln -s /etc ${dir}/new`]) assert.equal(bash(c).status, 2, c);
       for (const c of [`cat ${dir}/a.txt`, `git -C ${dir} log -1`, `git -C ${dir} diff`]) assert.equal(bash(c).status, 0, c);
     }
     assert.equal(bash(`rm -rf ${r.workDir()}`).status, 2, "nor all of them at once");
@@ -529,6 +589,15 @@ function incomplete() {
   gitIn(full.origin)("config", "uploadpack.allowFilter", "true");
   return { full, clones: [["--depth", "1"], ["--filter=blob:none"]].map((how) => ({ how, clone: () => cloneOf(`file://${full.origin}`, ...how) })) };
 }
+
+test("not-copied: a login in git's words does not get into the log or the reason", () => {
+  const { r } = runnerFor(project());
+  const said = r.notCopied("T-1", "fatal: unable to access 'https://user:SECRET@example.com/o/r': no answer");
+  assert.doesNotMatch(said, /SECRET/);
+  const log = readFileSync(path.join(r.runDir, "log.jsonl"), "utf8");
+  assert.match(log, /example\.com/, "control: git's words are kept");
+  assert.doesNotMatch(log, /SECRET/);
+});
 
 test("not-copied: in a repository that does not hold every commit or file the task is held with the reason, and nothing is reviewed or pushed", async () => {
   for (const { how, clone } of incomplete().clones) for (const lang of LANGS) {
