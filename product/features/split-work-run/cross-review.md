@@ -46,3 +46,33 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | 리더 하나만 두고 CI를 기다리는 동안 다음 것 시작 | keep | 의견 셋 일치. 사람이 2026-12-23에 정한 것. `auto.parallel` 1이 하나씩 도는 길로 남음 |
 
 
+## Review (code) 2026-12-24 21:28 split-work-run
+
+Reviewers: 1 (size tiny, range default from --reviewers)
+
+### Lineup
+
+| Seat | Perspectives | Persona | By | Note |
+|---|---|---|---|---|
+| bugs-1 | bugs, fresh, goal, structure, security, tests | senior developer (backend or frontend, by the files changed) | Claude sub-agent |  |
+
+Not used (more models than seats): Codex subscription
+
+### Opinions
+
+No outside model answered here; the Claude sub-agents report to the leader.
+
+### Leader decision
+
+<!-- The leader checks every point itself and writes accepted or rejected with the reason. No majority vote. -->
+
+| Point (seat) | Decision | Reason |
+|---|---|---|
+| T-117에 `auto/review.mjs`가 빠짐 (bugs-1 1) | 고침 | 작업 글이 그 파일을 말함. 설명 문서도 더함 |
+| T-126이 `main.mjs`·`record.mjs`만 적음 (bugs-1 2) | 고침 | `ci.mjs`와 `report.mjs`도 `gh`를 부름을 확인함. `scripts/lib/auto/`로 둠 |
+| T-089는 방법이 정해지지 않음 (bugs-1 3) | 고침 | `scripts/lib/verify/`로 되돌림. 같은 눈으로 나머지를 다시 봐 T-091에 `prove-check.mjs`를 더함 |
+| 잰 결과가 progress.md에 없음 (bugs-1 4) | 고침 | 고친 뒤 다시 재어 적음 |
+| T-123의 글이 셋이라고 함 (bugs-1 5) | 하지 않음 | 맞는 지적(`push failed`는 이미 `publicWords`를 거침)이지만 전부터 있던 글이고 이 작업은 `files`만 바꿈. 사람에게 알림 |
+| T-128에 `skill`이 없음 (bugs-1 6) | 고침 | `pmx-run`을 적음 |
+| 다른 방법: 시작할 때 리더가 `files`를 다시 확인 (bugs-1) | keep | 틀린 줄은 리베이스와 다시 받는 CI·검토가 잡음. 규칙을 더할지는 사람에게 물음 |
+
