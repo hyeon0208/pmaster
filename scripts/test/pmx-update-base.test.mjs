@@ -17,7 +17,7 @@ test("gitignore-block: the skill lines of .gitignore are a pmaster block that fo
   const block = blockOf(text, ...MARKS);
   assert.match(block, /^\.claude\/skills\/\*$/m);
   assert.match(block, /^!\.claude\/skills\/pmx-update\/$/m);
-  assert.equal(record(fresh).blocks[".gitignore"], sha(block));
+  assert.equal(record(fresh).blocks[".gitignore"], `sha256:${sha(block)}`);
   assert.ok(!outside(text, ...MARKS).includes(".claude/skills/"), "the skill lines are only in the block");
 
   const src = sourceWith("v1.3.0", (d) => {
@@ -45,7 +45,7 @@ test("gitignore-block: the skill lines of .gitignore are a pmaster block that fo
     assert.match(blockOf(now, ...MARKS), /^!\.claude\/skills\/pmx-extra\/$/m);
     assert.ok(!ignored(wt, ".claude/skills/pmx-extra/SKILL.md"), "the new skill folder is not ignored");
     assert.deepEqual(paths.map((f) => ignored(wt, f)), was, "nothing else changes between ignored and not");
-    assert.equal(record(wt).blocks[".gitignore"], sha(blockOf(now, ...MARKS)));
+    assert.equal(record(wt).blocks[".gitignore"], `sha256:${sha(blockOf(now, ...MARKS))}`);
     if (!old) assert.equal(outside(now, ...MARKS), outside(before, ...MARKS));
     else {
       const pm = (l) => /^!?\.claude\/skills\/(\*|pmx-[\w-]+\/|verify\/)$/.test(l) || l === ".claude/settings.local.json" || l.startsWith("# Claude Code: only the required skills");
