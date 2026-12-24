@@ -1,0 +1,367 @@
+// shared-git-restore (T-129): git settings that change in the .git all leaders share are put back, and the run goes on. The
+// real runner runs in temp repositories with fake gh, claude and frozen tools; the fake gh merges for real into the origin.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { tempDir as tmp } from "./temp-dir.mjs";
+
+for (const k of Object.keys(process.env)) if (/^(PMX_(AUTO_|NAME_SUFFIX$)|GIT_|CLAUDE_PROJECT_DIR$)/.test(k)) delete process.env[k];
+const plain = { ...process.env };
+Object.assign(process.env, { PMX_AUTO_HOME: tmp("sgr-home-"), PMX_AUTO_WORK: tmp("sgr-work-"), PMX_AUTO_POLL_MS: "20" });
+const { Runner } = await import("../lib/auto/main.mjs");
+const { hashDir } = await import("../lib/auto/freeze.mjs");
+const { buildReport } = await import("../lib/auto/report.mjs");
+const { clearStop, readLines, setStop, writeJson } = await import("../lib/auto/state.mjs");
+const { textOf } = await import("../lib/auto/text.mjs");
+
+const LANGS = ["ko", "en", "zh"];
+const RUN = "20261225-000000";
+const exe = (file, text) => {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, text);
+  chmodSync(file, 0o755);
+};
+const gitIn = (dir) => (...a) => {
+  const r = spawnSync("git", a, { cwd: dir, encoding: "utf8", env: plain });
+  assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
+  return r.stdout.trim();
+};
+const put = (dir, file, text) => {
+  mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+  writeFileSync(path.join(dir, file), text);
+};
+
+const checks = ["Verify", "Verify (base checks)"].map((name) => `${JSON.stringify({ name, status: "completed", conclusion: "success", details_url: "https://github.com/o/r/actions/runs/1/job/55" })}\n`).join("");
+const bin = tmp("sgr-bin-");
+exe(path.join(bin, "gh"), `#!/bin/bash
+for last; do :; done
+case "$*" in
+  "repo view --json nameWithOwner") echo '{"nameWithOwner":"o/r"}' ;;
+  "issue create"*) echo https://example.com/o/r/issues/1 ;;
+  "pr create"*) echo x >> "$FAKE_LOGS/prs"; echo "https://example.com/o/r/pull/$(grep -c x "$FAKE_LOGS/prs")" ;;
+  *check-runs*) printf '%s' "$FAKE_CHECKS" ;;
+  "pr merge"*)
+    o() { git --git-dir="$FAKE_ORIGIN" "$@"; }
+    o merge-base --is-ancestor refs/heads/main "$last" && o update-ref refs/heads/main "$last" && echo "$last" > "$FAKE_LOGS/merged-$3" ;;
+  "pr view"*) [ -f "$FAKE_LOGS/merged-$3" ] && echo "{\\"state\\":\\"MERGED\\",\\"mergeCommit\\":{\\"oid\\":\\"$(cat "$FAKE_LOGS/merged-$3")\\"}}" ;;
+esac
+exit 0
+`);
+// For the fake claude and the frozen tools. common: the .git that all share. seen <name> waits for a mark that another
+// session makes, back until the setting pmx.test is gone. person changes a setting of the person's repository.
+const HELPERS = `
+common=$(git rev-parse --path-format=absolute --git-common-dir)
+mark() { touch "$FAKE_LOGS/$1"; }
+seen() { for i in $(seq 1000); do [ -e "$FAKE_LOGS/$1" ] && return; sleep 0.02; done; }
+back() { for i in $(seq 500); do [ -z "$(git -C "$PERSON" config pmx.test)" ] && mark "back-$id" && return; sleep 0.02; done; }
+person() { git -C "$PERSON" config "$@"; mark changed; }
+`;
+// As a leader it runs $FAKE_LEADER ($id: its task), which may set `says`. Anyone else runs $FAKE_REVIEWER, finds nothing.
+exe(path.join(bin, "claude"), `#!/bin/bash
+id=$(basename "$PWD"); says=DONE
+${HELPERS}
+if [ "$PMX_AUTO_ROLE" = leader ]; then
+  work() { mkdir -p "product/features/$id"; echo '{"feature":"f","items":[{"id":"a","description":"d","verify":"true"}]}' > "product/features/$id/acceptance.json"; seq 20 > "$id.txt"; git add -A; git commit -qm work; }
+  echo "$id" >> "$FAKE_LOGS/leaders"
+  eval "$FAKE_LEADER" >&2
+  printf '{"type":"result","subtype":"success","is_error":false,"session_id":"s","result":"%s"}\\n' "$says"
+  exit
+fi
+eval "$FAKE_REVIEWER" >&2
+echo '{"type":"result","subtype":"success","is_error":false,"result":"seen","structured_output":{"findings":[],"resolved":[]}}'
+`);
+exe(path.join(bin, "caffeinate"), "#!/bin/sh\nexit 0\n");
+Object.assign(process.env, { PATH: `${bin}${path.delimiter}${process.env.PATH}`, FAKE_CHECKS: checks });
+
+const CONFIG = (lang) => JSON.stringify({ docsLanguage: lang, git: { mode: "custom", mergeInto: "main", needPR: true, autoCommit: true, autoPush: true, autoMerge: true } });
+function project({ lang = "en", judged = true, settings = [] } = {}) {
+  const origin = path.join(tmp("sgr-origin-"), "o.git");
+  gitIn(os.tmpdir())("init", "-q", "--bare", "-b", "main", origin);
+  const dir = path.join(tmp("sgr-repo-"), "project");
+  gitIn(os.tmpdir())("clone", "-q", origin, dir);
+  const g = gitIn(dir);
+  for (const [k, v] of [["user.email", "t@t"], ["user.name", "t"], ["commit.gpgsign", "false"], ["maintenance.auto", "false"]]) g("config", k, v);
+  g("checkout", "-q", "-B", "main");
+  put(dir, "workflow.config.json", CONFIG(lang));
+  put(dir, ".gitignore", ".pmaster/\n");
+  put(dir, ".github/workflows/ci.yml", `jobs:\n  a:\n    name: Verify${judged ? " (base checks)" : ""}\n`);
+  put(dir, "kept/a.txt", "a\n");
+  g("add", "-A");
+  g("commit", "-qm", "init");
+  g("push", "-q", "origin", "HEAD:refs/heads/main");
+  g("fetch", "-q", "origin");
+  for (const [k, v] of settings) g("config", "--add", k, v);
+  return { dir, origin, g, lang, common: path.join(dir, ".git"), settings: () => g("config", "--local", "--list", "-z").split("\0").sort() };
+}
+
+const newTask = (id, beside) => ({ id, title: `title of ${id}`, why: "", depends: [], status: "todo", shas: [], ...(beside && { beside }) });
+const apart = (...ids) => ids.map((id) => newTask(id, ids.filter((x) => x !== id)));
+
+// The real runner with these tasks. leader, reviewer, verify and deps: the shell that each of them runs.
+function runnerFor(p, tasks, { leader = "work", reviewer = "", verify = "", deps = "" } = {}) {
+  const logs = tmp("sgr-logs-");
+  Object.assign(process.env, { FAKE_LOGS: logs, FAKE_ORIGIN: p.origin, PERSON: p.dir, FAKE_LEADER: leader, FAKE_REVIEWER: reviewer });
+  const r = new Runner(p.dir, "resume");
+  const runDir = r.p.runDir(RUN);
+  const frozen = path.join(runDir, "frozen");
+  exe(path.join(frozen, "scripts", "verify"), `#!/bin/bash\n${HELPERS}\n${verify}\necho "verify: VERIFIED"\n`);
+  exe(path.join(frozen, "scripts", "audit-run"), "#!/bin/bash\nexit 0\n");
+  exe(path.join(frozen, "scripts", "worktree-deps"), `#!/bin/bash\n${HELPERS}\n${deps}\nexit 0\n`);
+  writeFileSync(path.join(frozen, "workflow.config.json"), CONFIG(p.lang));
+  const main = p.g("rev-parse", "HEAD");
+  const run = { id: RUN, status: "running", words: "w", reviewers: "1", lang: p.lang, parallel: 2, tasks, merged: [], autoMerge: true, mainCi: "success", mainSha: main, mainAt: Date.now(), startMain: main, repo: "o/r", frozenDir: frozen, frozenHash: hashDir(frozen) };
+  Object.assign(r, { run, runDir, approval: { by: "person", runId: RUN }, report() {} });
+  const x = { p, r, run, logs, runDir };
+  x.task = (id) => run.tasks.find((t) => t.id === id);
+  x.has = (n) => existsSync(path.join(logs, n));
+  x.events = (event) => readLines(path.join(runDir, "log.jsonl")).filter((e) => e.event === event);
+  x.stop = () => (existsSync(r.p.stop) ? readFileSync(r.p.stop, "utf8") : "");
+  x.states = () => Object.fromEntries(run.tasks.map((t) => [t.id, t.status]));
+  x.go = async () => (await quiet(() => r.pass()), x);
+  return x;
+}
+async function quiet(step) {
+  const log = console.log;
+  console.log = () => {};
+  try {
+    return await step();
+  } finally {
+    console.log = log;
+  }
+}
+// The run as a person resumes it, with the real start and end of the runner.
+async function resumed(x, leader = "work") {
+  process.env.FAKE_LEADER = leader;
+  writeJson(x.r.p.approval, { by: "person", runId: RUN, words: "w", resumedBy: "person", resumedAt: new Date().toISOString() });
+  clearStop(x.r.dir);
+  const r = new Runner(x.p.dir, "resume");
+  await quiet(() => r.start());
+  return r.run;
+}
+const wentOn = (x, ...ids) => {
+  assert.equal(x.stop(), "", "the run goes on");
+  assert.deepEqual(x.states(), Object.fromEntries(ids.map((id) => [id, "merged"])), x.run.tasks.map((t) => t.heldReason).join("; "));
+};
+const hasTest = (p) => p.settings().some((s) => s.startsWith("pmx.test\n"));
+const BOTH = 'mark "in-$id"; seen in-T-1; seen in-T-2;';
+
+// ---------- put back ----------
+
+const MANY = [["pmx.keep", "a"], ["pmx.gone", "here"], ["pmx.many", "one"], ["pmx.many", "two\nlines"], ["pmx.many", "three"], ["url.https://a.b/c.insteadOf", "x:"]];
+const CHANGE = "git config pmx.test x; git config pmx.keep b; git config --unset pmx.gone; git config --unset pmx.many one; git config --add url.https://a.b/c.insteadOf y:;";
+
+test("put-back: settings that a leader adds, changes and removes are as before when its step ends, and both tasks are merged", async () => {
+  const p = project({ settings: MANY });
+  const before = p.settings();
+  const x = await runnerFor(p, apart("T-1", "T-2"), { leader: `${BOTH} if [ $id = T-1 ]; then ${CHANGE} mark changed; else seen changed; back; fi; work` }).go();
+  assert.ok(x.has("back-T-2"), "while the other leader is still at work");
+  assert.deepEqual(p.settings(), before);
+  wentOn(x, "T-1", "T-2");
+});
+
+test("put-back: also when one leader is at work", async () => {
+  const p = project({ settings: MANY });
+  const before = p.settings();
+  const x = await runnerFor(p, [newTask("T-1")], { leader: `${CHANGE} work` }).go();
+  assert.deepEqual(p.settings(), before);
+  wentOn(x, "T-1");
+});
+
+test("put-back: what an install, the frozen checks or a reviewer changes beside a leader is put back when that step ends", async () => {
+  const change = 'seen in-T-1; [ -e "$FAKE_LOGS/changed" ] || person pmx.test x';
+  const cases = {
+    install: { deps: `case "$PWD" in */wt/T-2) ${change};; esac` },
+    checks: { verify: change, judged: false },
+    reviewer: { reviewer: change },
+  };
+  for (const [name, { judged, ...opts }] of Object.entries(cases)) {
+    const p = project({ judged });
+    const before = p.settings();
+    const x = await runnerFor(p, apart("T-1", "T-2"), { ...opts, leader: "if [ $id = T-1 ]; then mark in-T-1; seen changed; back; fi; work" }).go();
+    assert.ok(x.has("changed") && x.has("back-T-1"), `${name}: put back while the leader beside it is still at work`);
+    assert.deepEqual(p.settings(), before, name);
+    wentOn(x, "T-1", "T-2");
+  }
+});
+
+test("put-back: a change that is found right before a merge is put back, and the merge goes on", async () => {
+  const p = project();
+  const x = runnerFor(p, apart("T-1", "T-2"), { leader: "if [ $id = T-1 ]; then mark in-T-1; seen changed; back; else seen in-T-1; fi; work" });
+  const merge = x.r.merge.bind(x.r);
+  let first;
+  x.r.merge = async (task, head) => {
+    if (first) return merge(task, head);
+    first = task.id;
+    p.g("config", "pmx.test", "x");
+    writeFileSync(path.join(x.logs, "changed"), "");
+    await merge(task, head);
+    assert.equal(task.status, "merged", "in the same try");
+  };
+  await x.go();
+  assert.equal(first, "T-2", "control: the other leader was still at work");
+  assert.equal(hasTest(p), false);
+  wentOn(x, "T-1", "T-2");
+});
+
+// ---------- the settings of a leader's own folder ----------
+
+const OWN = [["extensions.worktreeConfig", "true"]];
+
+test("own-folder: a task whose own folder has changed settings goes on in a new one, with its commits and all files", async () => {
+  const sparse = "git sparse-checkout set --no-cone /product/ >/dev/null";
+  for (const change of ["git config --worktree pmx.test x", sparse]) {
+    const p = project({ settings: OWN });
+    const x = await runnerFor(p, [newTask("T-1")], { leader: `work; echo more > more.txt; git add -A; git commit -qm more; ${change}; [ -e kept/a.txt ] || mark missing` }).go();
+    assert.equal(x.has("missing"), change === sparse, "control");
+    wentOn(x, "T-1");
+    assert.equal(readFileSync(path.join(x.logs, "leaders"), "utf8"), "T-1\n", "its leader is not asked again");
+    const wt = x.r.workDir("wt", "T-1");
+    assert.equal(spawnSync("git", ["config", "pmx.test"], { cwd: wt, env: plain }).status, 1, "without the setting");
+    for (const f of ["kept/a.txt", "T-1.txt", "more.txt"]) assert.ok(existsSync(path.join(wt, f)), `${change}: ${f}`);
+    assert.deepEqual(gitIn(p.origin)("log", "--format=%s", "main").split("\n"), ["more", "work", "init"]);
+    assert.ok(!buildReport(x.run).includes(textOf("en").report.folderAgain("T-1 title of T-1")), "no file was lost, so there is nothing to tell");
+  }
+});
+
+test("own-folder: the report says how many files that were not committed went with the old folder", async () => {
+  for (const lang of LANGS) {
+    const x = await runnerFor(project({ lang, settings: OWN }), [newTask("T-1")], { leader: "work; echo x > one; echo x > two; git config --worktree pmx.test x" }).go();
+    wentOn(x, "T-1");
+    const said = buildReport(x.run).split("\n### ").find((s) => s.includes(textOf(lang).report.folderAgain("T-1 title of T-1")));
+    assert.match(said ?? "", /(^|[^\d-])2([^\d]|$)/m, `${lang}: ${said}`);
+  }
+});
+
+test("own-folder: a task that ended with BLOCKED is held as before and keeps its folder", async () => {
+  const x = await runnerFor(project({ settings: OWN }), [newTask("T-1")], { leader: 'work; echo x > left; git config --worktree pmx.test x; says="BLOCKED: no key"' }).go();
+  assert.deepEqual([x.task("T-1").status, x.task("T-1").leaderBlocked], ["held", "no key"]);
+  assert.equal(x.task("T-1").heldReason, textOf("en").runner.leaderBlocked);
+  assert.ok(existsSync(path.join(x.r.workDir("wt", "T-1"), "left")));
+  assert.equal(x.stop(), "");
+});
+
+// ---------- what a branch tracks ----------
+
+test("tracking-stays: what a branch tracks stays changed when another setting is put back", async () => {
+  const p = project();
+  const x = await runnerFor(p, [newTask("T-1")], { leader: "git config alias.x '!x'; git config branch.other.remote origin; git config branch.other.merge refs/heads/other; work" }).go();
+  assert.deepEqual(p.settings().filter((s) => /^(alias|branch\.other)\./.test(s)), ["branch.other.merge\nrefs/heads/other", "branch.other.remote\norigin"]);
+  wentOn(x, "T-1");
+});
+
+test("tracking-stays: a branch that tracked origin and is made to track something else tracks origin again", async () => {
+  const p = project();
+  p.g("config", "branch.main.remote", "origin");
+  const x = await runnerFor(p, [newTask("T-1")], { leader: "git config branch.main.remote other; work" }).go();
+  assert.equal(p.g("config", "--get-all", "branch.main.remote"), "origin");
+  wentOn(x, "T-1");
+});
+
+// ---------- what a person is told ----------
+
+const SECRET = 'git config pmx.test s3cret; git config "url.https://t0ken@secret.example/.insteadOf" ex:;';
+
+test("told: the report names the tasks at work, what changed and how often, without a value, and the run is complete", async () => {
+  for (const lang of LANGS) {
+    const p = project({ lang });
+    const x = runnerFor(p, apart("T-1", "T-2"), { leader: `${BOTH} if [ $id = T-1 ]; then ${SECRET} mark changed; else seen changed; back; git config pmx.test again; fi; work` });
+    // A person stops it after the first merge, and it goes on later: both parts are in one report.
+    const merge = x.r.merge.bind(x.r);
+    x.r.merge = (task, head) => merge(task, head).finally(() => setStop(x.r.dir, "person typed /pmx-auto stop"));
+    await x.go();
+    assert.equal(x.run.merged.length, 1, `control: ${x.stop()}`);
+    const run = await resumed(x);
+    assert.equal(run.status, "done", run.stopReason ?? run.error);
+    assert.deepEqual(run.tasks.map((t) => t.status), ["merged", "merged"]);
+
+    const days = path.join(p.dir, ".pmaster", "auto");
+    const report = readFileSync(path.join(days, readdirSync(days)[0], "report.md"), "utf8");
+    const w = textOf(lang).report;
+    assert.ok(report.includes(w.complete), `${lang}: ${report}`);
+    const parts = report.split("\n### ").filter((s) => s.includes(w.putBack));
+    assert.equal(parts.length, 1, "one entry");
+    for (const said of ["T-1", "T-2", "pmx.test", "url.….insteadof", "git-put-back.jsonl"]) assert.ok(parts[0].includes(said), `${lang}: ${said} in ${parts[0]}`);
+    assert.equal(parts[0].split("pmx.test").length, 2, "one name, once");
+    assert.match(parts[0], /pmx\.test[^,，]*2/, "how often");
+    for (const text of [report, readFileSync(path.join(x.runDir, "log.jsonl"), "utf8")]) assert.doesNotMatch(text, /s3cret|t0ken|secret\.example/);
+    assert.ok(x.events("git-put-back").length >= 2);
+
+    const file = path.join(x.runDir, "git-put-back.jsonl");
+    assert.equal(statSync(file).mode & 0o077, 0, "only the person reads it");
+    for (const value of ["s3cret", "again", "https://t0ken@secret.example/"]) assert.ok(readFileSync(file, "utf8").includes(value), value);
+    assert.equal(existsSync(path.join(x.runDir, "frozen")), false, "control: the run was cleaned up");
+  }
+});
+
+// ---------- what is not put back ----------
+
+test("else-stops: a setting is put back once a settings file that was locked for a moment is free", async () => {
+  const p = project();
+  const lock = path.join(p.common, "config.lock");
+  const x = runnerFor(p, [newTask("T-1")], { leader: `git config pmx.test x; touch "${lock}"; work` });
+  const opener = spawn("sh", ["-c", 'while [ ! -e "$1" ]; do sleep 0.02; done; sleep 1; rm "$1"', "sh", lock], { stdio: "ignore" });
+  try {
+    await x.go();
+  } finally {
+    opener.kill();
+  }
+  assert.equal(hasTest(p), false);
+  wentOn(x, "T-1");
+});
+
+test("else-stops: when the file stays locked the run stops, and it is not resumed until a person undoes the change", async () => {
+  for (const [tasks, held] of [[[newTask("T-1")], ["held"]], [apart("T-1", "T-2"), ["working", "working"]]]) {
+    const p = project();
+    const lock = path.join(p.common, "config.lock");
+    const both = tasks.length === 2;
+    const x = await runnerFor(p, tasks, { leader: `${both ? BOTH : ""} work; if [ $id = T-1 ]; then git config pmx.test x; touch "${lock}"; mark changed; else seen changed; sleep 0.3; fi` }).go();
+    assert.match(x.stop(), /pmx\.test/, "the reason names it");
+    assert.deepEqual(Object.values(x.states()), held);
+    assert.equal(p.g("config", "pmx.test"), "x");
+    rmSync(lock);
+    await assert.rejects(resumed(x), /pmx\.test/);
+    p.g("config", "--unset", "pmx.test");
+    const run = await resumed(x, '[ -e "$id.txt" ] || work');
+    assert.deepEqual([run.status, ...run.tasks.map((t) => t.status)], ["done", ...tasks.map(() => "merged")], run.stopReason ?? run.error);
+  }
+});
+
+test("else-stops: with a mark that makes git show something else, no setting is put back and both are in the reason", async () => {
+  const marks = {
+    "git replace": 'git replace HEAD "$(git commit-tree HEAD^{tree} -m other)"',
+    ".git/info/grafts": 'mkdir -p "$common/info"; echo x > "$common/info/grafts"',
+    ".git/info/attributes": 'mkdir -p "$common/info"; echo "* -diff" > "$common/info/attributes"',
+    ".git/shallow": 'git rev-parse HEAD > "$common/shallow"',
+  };
+  for (const [name, mark] of Object.entries(marks)) {
+    const p = project();
+    const x = await runnerFor(p, apart("T-1", "T-2"), { leader: `${BOTH} work; if [ $id = T-1 ]; then git config pmx.test x; ${mark}; mark changed; else seen changed; sleep 0.3; fi` }).go();
+    for (const said of ["pmx.test", name]) assert.ok(x.stop().includes(said), `${said} in ${x.stop()}`);
+    assert.deepEqual(x.states(), { "T-1": "working", "T-2": "working" });
+    assert.equal(p.g("config", "pmx.test"), "x");
+    assert.deepEqual(x.events("git-put-back"), []);
+  }
+});
+
+test("else-stops: when git cannot read the settings, nothing is written anywhere and the run stops", async () => {
+  const p = project();
+  const files = () => readdirSync(p.common).filter((f) => !/^(index|logs|objects|refs|worktrees|FETCH_HEAD|ORIG_HEAD|packed-refs)$/.test(f)).sort();
+  const before = files();
+  const x = runnerFor(p, [newTask("T-1")], { leader: `work; printf '[broken\\n' >> "$common/config"; cp "$common/config" "$FAKE_LOGS/config"` });
+  const [here, there] = [process.cwd(), tmp("sgr-cwd-")];
+  process.chdir(there); // a path that git did not answer would lead here
+  try {
+    await x.go();
+  } finally {
+    process.chdir(here);
+  }
+  assert.notEqual(x.stop(), "", "the run stops");
+  assert.equal(x.task("T-1").status, "held");
+  assert.equal(readFileSync(path.join(p.common, "config"), "utf8"), readFileSync(path.join(x.logs, "config"), "utf8"));
+  assert.deepEqual(files(), before);
+  assert.deepEqual(readdirSync(there), []);
+  assert.equal(existsSync(path.join(x.runDir, "git-put-back.jsonl")), false);
+});

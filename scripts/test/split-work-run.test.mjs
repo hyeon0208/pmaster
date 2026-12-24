@@ -565,6 +565,8 @@ test("main-fix-beside: checks of main that are late stop nothing while a task is
 // ---------- the .git that all leaders share ----------
 
 const BOTH = 'mark "in-$id"; seen in-T-1; seen in-T-2;';
+// A change that stops the run: a setting would be put back (shared-git-restore).
+const GRAFT = 'echo x > "$(git rev-parse --path-format=absolute --git-common-dir)/info/grafts"';
 async function leaders(script, tasks, opts) {
   process.env.FAKE_LEADER = script;
   const x = runnerFor(tasks, null, opts);
@@ -585,22 +587,22 @@ test("shared-git-who: when two leaders were at work nobody is held, and the reas
 });
 
 test("shared-git-who: a leader that said BLOCKED is held then too", async () => {
-  const x = await leaders(`${BOTH} [ $id = T-1 ] && { git config pmx.test x; says="BLOCKED: no key"; } || { seen T-1-out; sleep 0.3; }; mark "$id-out"`, apart("T-1", "T-2"));
+  const x = await leaders(`${BOTH} [ $id = T-1 ] && { ${GRAFT}; says="BLOCKED: no key"; } || { seen T-1-out; sleep 0.3; }; mark "$id-out"`, apart("T-1", "T-2"));
   assert.deepEqual(states(x), { "T-1": "held", "T-2": "working" });
   assert.equal(x.task("T-1").leaderBlocked, "no key");
 });
 
 test("shared-git-who: a leader that was alone at work since the state was last seen unchanged is held", async () => {
   // The first is merged with nothing changed; only then the second changes something.
-  const x = await leaders(`${BOTH} if [ $id = T-2 ]; then seen merged-1; git config pmx.test x; else work; fi`, apart("T-1", "T-2"));
+  const x = await leaders(`${BOTH} if [ $id = T-2 ]; then seen merged-1; ${GRAFT}; else work; fi`, apart("T-1", "T-2"));
   assert.equal(x.task("T-2").status, "held");
-  assert.equal(x.task("T-2").heldReason, textOf("en").runner.gitConfigChanged);
+  assert.equal(x.task("T-2").heldReason, textOf("en").runner.gitMarksChanged);
   assert.notEqual(x.task("T-1").status, "held");
   assert.ok(x.stop, "the run stops");
 });
 
 test("shared-git-who: a change that is found as another leader begins holds the one that was at work, and the reason says so", async () => {
-  process.env.FAKE_LEADER = `${BOTH} if [ $id = T-1 ]; then seen T-2-reviewed; git config pmx.test x; mark changed; sleep 60; else work; fi`;
+  process.env.FAKE_LEADER = `${BOTH} if [ $id = T-1 ]; then seen T-2-reviewed; ${GRAFT}; mark changed; sleep 60; else work; fi`;
   const x = runnerFor(apart("T-1", "T-2"), null);
   x.ci(null, null);
   writeFileSync(path.join(x.logs, "ci"), checks(null));
@@ -610,12 +612,12 @@ test("shared-git-who: a change that is found as another leader begins holds the 
   await Promise.all([x.go(), change.then(() => writeFileSync(path.join(x.logs, "ci"), checks("failure")))]); // T-2's leader is asked again
   assert.deepEqual(states(x), { "T-1": "held", "T-2": "working" });
   const stop = readFileSync(x.r.p.stop, "utf8");
-  assert.match(stop, /T-1: git config changed during the leader session/);
+  assert.match(stop, /T-1: what git shows for commits .* changed during the leader session/);
   assert.doesNotMatch(stop, /T-2/);
 });
 
 test("shared-git-who: the install and the frozen checks of a task count as its work, so the leader beside them is not held", async () => {
-  const change = 'git -C "$PERSON" config pmx.test x; touch "$FAKE_LOGS/changed"';
+  const change = 'echo x > "$PERSON/.git/info/grafts"; touch "$FAKE_LOGS/changed"';
   const wait = 'for i in $(seq 500); do [ -e "$FAKE_LOGS/in-T-1" ] && break; sleep 0.02; done';
   const cases = {
     install: { deps: `case "$PWD" in */wt/T-2) ${wait}; ${change};; esac` },
@@ -627,12 +629,12 @@ test("shared-git-who: the install and the frozen checks of a task count as its w
     const x = await leaders('if [ $id = T-1 ]; then mark in-T-1; seen changed; sleep 20; mark went-on; else work; fi', apart("T-1", "T-2"), { p, ...opts });
     assert.equal(existsSync(path.join(x.logs, "went-on")), false, `${name}: the run stops when that step ends, not only when a leader does`);
     assert.notEqual(x.task("T-1").status, "held", `${name}: ${x.stop}`);
-    for (const said of ["T-1", "T-2", "pmx.test"]) assert.ok(x.stop.includes(said), `${name}: ${x.stop}`);
+    for (const said of ["T-1", "T-2", ".git/info/grafts"]) assert.ok(x.stop.includes(said), `${name}: ${x.stop}`);
   }
 });
 
 test("shared-git-who: nothing is merged once a leader that is still at work changed something", async () => {
-  process.env.FAKE_LEADER = 'if [ $id = T-1 ]; then mark in-T-1; seen T-2-reviewed; git config pmx.test x; mark changed; exec sleep 60; else seen in-T-1; work; fi';
+  process.env.FAKE_LEADER = `if [ $id = T-1 ]; then mark in-T-1; seen T-2-reviewed; ${GRAFT}; mark changed; exec sleep 60; else seen in-T-1; work; fi`;
   const x = runnerFor(apart("T-1", "T-2"), null);
   writeFileSync(path.join(x.logs, "ci"), checks(null));
   const log = x.r.log.bind(x.r);
@@ -641,19 +643,19 @@ test("shared-git-who: nothing is merged once a leader that is still at work chan
   await Promise.all([x.go(), change.then(() => writeFileSync(path.join(x.logs, "ci"), checks("success")))]);
   assert.deepEqual(x.events("gate", "T-2")[0].reasons, [], "control: every other condition was met");
   assert.deepEqual(x.run.merged, []);
-  assert.match(readFileSync(x.r.p.stop, "utf8"), /T-1: git config changed/);
+  assert.match(readFileSync(x.r.p.stop, "utf8"), /T-1: what git shows for commits/);
   assert.deepEqual(states(x), { "T-1": "held", "T-2": "working" });
 });
 
 test("shared-git-who: a change that is there when a step of another task ends stops the run, also when it is put back right after", async () => {
-  process.env.FAKE_LEADER = 'if [ $id = T-1 ]; then mark in-T-1; seen checking; git config pmx.test x; mark changed; seen step-over; git config --unset pmx.test; else seen in-T-1; fi; work';
+  process.env.FAKE_LEADER = `if [ $id = T-1 ]; then mark in-T-1; seen checking; ${GRAFT}; mark changed; seen step-over; rm "$(git rev-parse --path-format=absolute --git-common-dir)/info/grafts"; else seen in-T-1; fi; work`;
   const verify = 'touch "$FAKE_LOGS/checking"; for i in $(seq 500); do [ -e "$FAKE_LOGS/changed" ] && break; sleep 0.02; done; echo "verify: VERIFIED"';
   const x = runnerFor(apart("T-1", "T-2"), null, { p: project({ judged: false }), verify });
   const beside = x.r.beside.bind(x.r);
   x.r.beside = (task, step) => beside(task, step).finally(() => existsSync(path.join(x.logs, "changed")) && writeFileSync(path.join(x.logs, "step-over"), ""));
   await x.go();
   const stop = existsSync(x.r.p.stop) ? readFileSync(x.r.p.stop, "utf8") : "";
-  for (const said of ["T-1", "T-2", "pmx.test"]) assert.ok(stop.includes(said), stop);
+  for (const said of ["T-1", "T-2", ".git/info/grafts"]) assert.ok(stop.includes(said), stop);
   assert.deepEqual(states(x), { "T-1": "working", "T-2": "working" });
 });
 
@@ -728,7 +730,8 @@ test("shared-git-who: a runner that was cut off while a leader was at work is no
   const p = project();
   // The leader changes a setting, and at that moment the computer goes off: what is on disk and on origin then is kept.
   process.env.STATE = new Runner(p.dir, "resume").dir;
-  const x = await leaders('git config pmx.test x; cp -R "$STATE" "$FAKE_LOGS/cut"; git --git-dir "$FAKE_ORIGIN" rev-parse refs/pmx-auto/${PMX_AUTO_RUN} > "$FAKE_LOGS/ref"', [newTask("T-1")], { p });
+  const x = await leaders('git config pmx.test x; cp -R "$STATE" "$FAKE_LOGS/cut"; git --git-dir "$FAKE_ORIGIN" rev-parse refs/pmx-auto/${PMX_AUTO_RUN} > "$FAKE_LOGS/ref"; says="BLOCKED: cut"', [newTask("T-1")], { p });
+  p.g("config", "pmx.test", "x"); // as it was then: a runner that goes on puts it back
   rmSync(x.r.dir, { recursive: true });
   cpSync(path.join(x.logs, "cut"), x.r.dir, { recursive: true });
   gitIn(p.origin)("update-ref", `refs/pmx-auto/${RUN}`, x.read("ref").trim());
@@ -739,11 +742,13 @@ test("shared-git-who: a runner that was cut off while a leader was at work is no
   assert.equal(run.status, "done", run.stopReason ?? run.error);
 });
 
-test("shared-git-who: a held task whose own folder has a changed setting is tried again in a new folder, beside a task that goes on where it was", async () => {
+test("shared-git-who: a task that was stopped with a changed setting in its own folder goes on in a new one, beside a task that goes on where it was", async () => {
   const p = project();
   p.g("config", "extensions.worktreeConfig", "true");
-  const x = await leaders(`${BOTH} if [ $id = T-1 ]; then work; git config --worktree pmx.test x; else seen T-1-out; sleep 0.3; fi; mark "$id-out"`, apart("T-1", "T-2"), { p });
-  assert.deepEqual(states(x), { "T-1": "held", "T-2": "working" }, "control");
+  process.env.FAKE_LEADER = `${BOTH} if [ $id = T-1 ]; then work; git config --worktree pmx.test x; mark T-1-out; fi; exec sleep 60`;
+  const x = runnerFor(apart("T-1", "T-2"), null, { p });
+  await Promise.all([x.go(), until("the change", () => existsSync(path.join(x.logs, "T-1-out"))).finally(() => setStop(x.r.dir, "person typed /pmx-auto stop"))]);
+  assert.deepEqual(states(x), { "T-1": "working", "T-2": "working" }, "control");
   const wt = x.r.workDir("wt", "T-1");
   assert.equal(gitIn(wt)("config", "pmx.test"), "x", "control: it is still there");
   process.env.FAKE_LEADER = 'echo "$id $(git config pmx.test) $*" >> "$FAKE_LOGS/again"; [ -e "$id.txt" ] || work';
@@ -754,13 +759,13 @@ test("shared-git-who: a held task whose own folder has a changed setting is trie
   assert.match(again["T-2"], /--resume/, "the state of the other task was kept");
 });
 
-test("shared-git-who: a setting of a leader's own folder holds that leader's task, also when two were at work", async () => {
+test("shared-git-who: a setting of a leader's own folder holds nobody and stops nothing, also when two are at work", async () => {
   const p = project();
   p.g("config", "extensions.worktreeConfig", "true");
-  const x = await leaders(`${BOTH} if [ $id = T-1 ]; then git config --worktree pmx.test x; else seen T-1-out; sleep 0.3; fi; mark "$id-out"`, apart("T-1", "T-2"), { p });
-  assert.deepEqual(states(x), { "T-1": "held", "T-2": "working" });
-  assert.equal(x.task("T-1").heldReason, textOf("en").runner.gitConfigChanged);
-  assert.ok(x.stop, "the run stops");
+  const x = await leaders(`${BOTH} work; if [ $id = T-1 ]; then git config --worktree pmx.test x; else seen T-1-out; sleep 0.3; fi; mark "$id-out"`, apart("T-1", "T-2"), { p });
+  assert.deepEqual(states(x), { "T-1": "merged", "T-2": "merged" });
+  assert.equal(x.task("T-1").heldReason, undefined);
+  assert.equal(x.stop, "", "the run goes on");
 });
 
 // The run as a person resumes it, with the real start of the runner.
@@ -776,17 +781,18 @@ test("shared-git-who: a resume is refused while the change is there, and goes on
   for (const lang of LANGS) {
     const p = project({ lang });
     p.g("config", "pmx.test", "as it was");
-    const x = await leaders(`${BOTH} [ $id = T-1 ] && git config pmx.test x || { seen T-1-out; sleep 0.3; }; mark "$id-out"`, apart("T-1", "T-2"), { p, lang });
+    const x = await leaders(`${BOTH} [ $id = T-1 ] && { git config pmx.test x; ${GRAFT}; } || { seen T-1-out; sleep 0.3; }; mark "$id-out"`, apart("T-1", "T-2"), { p, lang });
     assert.deepEqual(states(x), { "T-1": "working", "T-2": "working" }, "control");
     process.env.FAKE_LEADER = "work";
     await assert.rejects(resumed(x), (e) => {
-      assert.ok(e.message.includes("pmx.test") && e.message.includes("/pmx-auto resume"), `${lang}: ${e.message}`);
+      for (const said of ["pmx.test", ".git/info/grafts", "/pmx-auto resume"]) assert.ok(e.message.includes(said), `${lang}: ${e.message}`);
       const file = e.message.match(/\/[^\s:,'"`()（）]+git-before[^\s:,'"`()（）]*/)?.[0];
       assert.match(readFileSync(file, "utf8"), /pmx\.test[^\n]*as it was/, "what to put back");
       assert.equal(statSync(file).mode & 0o077, 0, "only the person reads it");
       return true;
     });
     x.p.g("config", "pmx.test", "as it was");
+    rmSync(path.join(p.dir, ".git", "info", "grafts"));
     const run = await resumed(x);
     assert.equal(run.status, "done", run.stopReason ?? run.error);
     assert.deepEqual(run.tasks.map((t) => t.status), ["merged", "merged"]);
