@@ -2,12 +2,12 @@
 // before an autonomous session writes an acceptance.json (auto-criteria-guard, T-046). One function for both, so the
 // guard blocks exactly the writes the runner would send back.
 import { spawnSync } from "node:child_process";
-import { ORIGIN_MAIN } from "../verify/git.mjs";
+import { gitEnv, ORIGIN_MAIN } from "../verify/git.mjs";
 import { itemsOf, same } from "./gate.mjs";
 
 // As the runner runs git: no hooks, no fsmonitor (main.mjs).
 const git = (cwd, ...args) => {
-  const r = spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const r = spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], { cwd, env: gitEnv(cwd), encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   return { ok: r.status === 0, out: (r.stdout ?? "").trim() };
 };
 

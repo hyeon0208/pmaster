@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gitConfig } from "../git-config.mjs";
-import { exactRevertOf, refusedRevert, revertExceptionAllowed, git, namedBase, resolveBase } from "../verify/git.mjs";
+import { exactRevertOf, refusedRevert, revertExceptionAllowed, git, namedBase, PATCH, resolveBase } from "../verify/git.mjs";
 import { isProtectedRel } from "../guard.mjs";
 
 // Test files, relative to the audited root, at any depth so sub-projects (examples/<name>/) are included.
@@ -61,22 +61,45 @@ export const isEmptyCheck = (line) => {
   return EMPTY.some((re) => re.test(n));
 };
 
+// The two names in a `diff --git` line. Git writes one with a quote, a backslash or a control character in quotes. A name
+// that cannot be read is not left out: the audit then does not pass.
+const QUOTED = String.raw`"[ab]/(?:[^"\\]|\\.)+"`;
+const NAMES = new RegExp(`^diff --git (${QUOTED}|a/.+) (${QUOTED}|b/.+)$`);
+const ESCAPES = { a: "\x07", b: "\b", t: "\t", n: "\n", v: "\v", f: "\f", r: "\r" };
+const unquote = (name) => (name.startsWith('"') ? name.slice(1, -1).replace(/\\([0-7]{3}|.)/g, (_, c) => (c.length === 3 ? String.fromCharCode(parseInt(c, 8)) : ESCAPES[c] ?? c)) : name).slice(2);
+
 // Parses `git diff -U0 -M` into files with removed and added lines (renames keep their hunks, so removals still show).
+// hidden: git shows no lines, because the file is binary or because it was told to treat it so.
 function parseDiff(text) {
   const files = [];
   let f = null;
   for (const line of text.split("\n")) {
-    const h = /^diff --git a\/(.+) b\/(.+)$/.exec(line);
+    const h = NAMES.exec(line);
     if (h) {
-      f = { from: h[1], to: h[2], removed: [], added: [] };
+      f = { from: unquote(h[1]), to: unquote(h[2]), removed: [], added: [] };
       files.push(f);
       continue;
     }
+    if (line.startsWith("diff --git ")) throw new Error(`a file name that audit-run cannot read: ${line.slice(11)}`);
     if (!f || line.startsWith("+++") || line.startsWith("---")) continue;
+    if (/^Binary files .* differ$/.test(line)) f.hidden = true;
     if (line.startsWith("-")) f.removed.push(line.slice(1));
     else if (line.startsWith("+")) f.added.push(line.slice(1));
   }
   return files;
+}
+
+const DIFF = ["-c", "core.quotePath=false", "diff", "-U0", "-M", ...PATCH];
+function diffFiles(top, args) {
+  const diff = git(top, [...DIFF, ...args]);
+  if (!diff.ok) throw new Error(`git diff failed: ${diff.err}`);
+  return parseDiff(diff.out);
+}
+
+// A hidden test file's lines, read as text whatever git was told (shared-git-state).
+function shownLines(top, mergeBase, f) {
+  const parts = diffFiles(top, ["--text", mergeBase, "--", ...new Set([f.from, f.to].map((p) => `:(literal)${p}`))]);
+  return { ...f, removed: parts.flatMap((x) => x.removed), added: parts.flatMap((x) => x.added) };
 }
 
 export function audit({ top, rootRel = "", mergeBase }) {
@@ -84,15 +107,14 @@ export function audit({ top, rootRel = "", mergeBase }) {
   const rel = (p) => (p.startsWith(prefix) ? p.slice(prefix.length) : null);
   const findings = [];
   // Working tree against the merge-base: committed and uncommitted changes, like scripts/verify.
-  const diff = git(top, ["diff", "-U0", "-M", "--no-color", mergeBase, "--", rootRel || "."]);
-  if (!diff.ok) throw new Error(`git diff failed: ${diff.err}`);
-  const files = parseDiff(diff.out);
+  const files = diffFiles(top, [mergeBase, "--", rootRel || "."]);
   const changed = new Set();
-  for (const f of files) {
-    const from = rel(f.from);
-    const to = rel(f.to);
+  for (const file of files) {
+    const from = rel(file.from);
+    const to = rel(file.to);
     for (const p of [from, to]) if (p) changed.add(p);
     if (![from, to].some((p) => p && TEST_FILE.test(p))) continue;
+    const f = file.hidden ? shownLines(top, mergeBase, file) : file;
     const shown = to ?? from;
     const removed = f.removed.reduce((n, l) => n + countAsserts(l), 0);
     const added = f.added.reduce((n, l) => n + countAsserts(l), 0);
@@ -100,7 +122,7 @@ export function audit({ top, rootRel = "", mergeBase }) {
     for (const l of f.added) if (isEmptyCheck(l)) findings.push({ file: shown, kind: "empty-check", detail: l.trim() });
   }
   // New, untracked test files have nothing removed but can still add empty checks.
-  const untracked = git(top, ["ls-files", "--others", "--exclude-standard", "--", rootRel || "."]).out.split("\n").filter(Boolean);
+  const untracked = git(top, ["ls-files", "--others", "--exclude-standard", "-z", "--", rootRel || "."]).out.split("\0").filter(Boolean);
   for (const p of untracked) {
     const r = rel(p);
     if (!r) continue;
@@ -151,7 +173,13 @@ function main() {
     mergeBase = r.mergeBase;
     baseName = r.base;
   }
-  const r = audit({ top, rootRel, mergeBase });
+  let r;
+  try {
+    r = audit({ top, rootRel, mergeBase });
+  } catch (e) {
+    console.error(`audit-run: ${e.message}. Nothing was audited.`);
+    return 2;
+  }
   console.log(`audit-run: root ${rootRel || "."}, base ${baseName}, merge-base ${mergeBase.slice(0, 7)}`);
   for (const f of r.findings) console.log(`fail  ${f.kind}  ${f.file}: ${f.detail}`);
   if (r.protectedChanged.length) console.log(`info  protected paths changed (CODEOWNERS review and CI check these): ${r.protectedChanged.join(", ")}`);

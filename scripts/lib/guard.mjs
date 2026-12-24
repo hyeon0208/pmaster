@@ -114,14 +114,31 @@ export function autoGrant(root, cfg, env = process.env) {
 
 // The other checkouts of the repository a session works in (the person's main checkout and worktrees). Their
 // protected paths stay protected from an autonomous session, granted or not (and a pmx-update staging worktree from any session).
-function othersOf(root) {
-  const r = spawnSync("git", ["worktree", "list", "--porcelain"], { cwd: root, encoding: "utf8" });
-  if (r.status !== 0) return [];
+// A reviewer's folder has a .git of its own, which knows none of them: git lists them all in the checkout that the runner
+// named (PMX_AUTO_MAIN). The runner of a run that began before T-087 names none and gives its reviewers worktrees of the
+// person's repository, where git lists them too. A reviewer in a folder of the run without any list is blocked.
+function othersOf(root, { PMX_AUTO_MAIN: checkout, PMX_AUTO_RUN: run, PMX_AUTO_ROLE: role } = process.env) {
+  const r = spawnSync("git", ["worktree", "list", "--porcelain"], { cwd: checkout || root, encoding: "utf8" });
+  if (r.status !== 0 && checkout) throw new Error(`the checkouts of ${checkout} could not be listed`);
   const own = realish(root);
-  return r.stdout.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => realish(l.slice(9))).filter((w) => w !== own);
+  const others = (r.status === 0 ? r.stdout : "").split("\n").filter((l) => l.startsWith("worktree ")).map((l) => realish(l.slice(9))).filter((w) => w !== own);
+  if (role === "reviewer" && !others.length && runFolder(root, run)) throw new Error("the person's checkouts are not known, so their protected paths are not either");
+  return others;
 }
 const isUpdateStaging = (w) => /-pmx-update-v\d+\.\d+\.\d+$/.test(w); // worktreeFor in install/update.mjs
-const otherOf = (ctx, abs) => (ctx.others ?? []).find((o) => inside(o, realish(abs)));
+// The folder that holds all work folders of the session's run (Runner.workDir): the leaders', the reviewers' and the checks'.
+// It is named after the run. Each of them belongs to one session, and git lists only some, so they are told by their place.
+function runFolder(root, id) {
+  for (let dir = realish(root); dir !== path.dirname(dir); dir = path.dirname(dir)) if (path.basename(dir) === id) return dir;
+  return null;
+}
+const otherSession = (ctx, real) => Boolean(ctx.run) && inside(ctx.run, real) && !inside(realish(ctx.root), real);
+// A word of a command that names such a folder, also as the value of an option or a variable (--output=…, GIT_DIR=…).
+const namesOther = (ctx, word) => Boolean(ctx.run) && otherSession(ctx, realish(absPath(word.replace(/^[\w-]+=/, ""), ctx)));
+const otherOf = (ctx, abs) => {
+  const real = realish(abs);
+  return otherSession(ctx, real) ? ctx.run : (ctx.others ?? []).find((o) => inside(o, real));
+};
 
 // T-035: git in a pmx-update staging worktree. Its files wait there, staged, until a person commits them, so git that
 // drops or rewrites them needs a person. A list of what is open, not of what is closed: rebase, read-tree and the like
@@ -174,7 +191,7 @@ export function isProtected(word, ctx) {
   // Judged where the path really goes: a symlink in the worktree may lead into another checkout or out of the worktree.
   const real = realish(abs);
   const other = ctx.others && !inside(realish(ctx.root), real) && otherOf(ctx, real);
-  if (other) return isProtectedRel(path.relative(other, real));
+  if (other) return other === ctx.run || isProtectedRel(path.relative(other, real));
   // A path that goes through a symlink into a protected place is that place (a link to .pmaster/state or into
   // .pmaster/evidence, made where writing is allowed, does not open it).
   const realRel = relIn(realish(ctx.root), real);
@@ -192,7 +209,7 @@ export function holdsProtected(word, ctx) {
   const abs = absPath(word, ctx);
   const rel = relIn(realish(ctx.root), realish(abs)) ?? path.relative(ctx.root, abs);
   if (rel.startsWith("..") || path.isAbsolute(rel)) {
-    if ((ctx.others ?? []).some((o) => inside(o, realish(abs)) || inside(realish(abs), o))) return true;
+    if ([...(ctx.others ?? []), ctx.run].some((o) => o && (inside(o, realish(abs)) || inside(realish(abs), o)))) return true;
     // A transcript, or a folder holding the projects folder (a hard link to a transcript is the transcript).
     if (underUserConfig(abs) || inTranscripts(abs, ctx) || claudeProjects(ctx).some((p) => inside(realish(abs), p) || inside(path.resolve(abs), p))) return true;
     return inside(realish(abs), realish(ctx.root));
@@ -578,7 +595,7 @@ function checkGit(args, ctx, depth) {
     if (a === "-c" || a === "-C" || a === "--git-dir" || a === "--work-tree" || a === "--namespace") {
       const v = args[i + 1] ?? "";
       if (a === "-c" && GIT_RISKY.test(v)) return riskyMsg(v);
-      if (a === "-C") ctx = { ...ctx, cwd: absPath(v, ctx) };
+      if (a === "-C" || (/^--(git-dir|work-tree)$/.test(a) && otherSession(ctx, realish(absPath(v, ctx))))) ctx = { ...ctx, cwd: absPath(v, ctx) };
       i += 2;
     } else {
       if (/^-c./.test(a) && GIT_RISKY.test(a.slice(2))) return riskyMsg(a.slice(2));
@@ -595,6 +612,12 @@ function checkGit(args, ctx, depth) {
     const alias = gitAlias(sub, ctx);
     if (alias) return alias.startsWith("!") ? checkBash(`${alias.slice(1)} ${rest.join(" ")}`, ctx, depth + 1) : checkGit([...parse(alias)[0]?.words ?? [], ...rest], ctx, depth + 1);
   }
+
+  // Another session's folder of the same run is only read, also when git works elsewhere and is given its path.
+  const reads = stagingOpen(sub, rest) && !["add", "commit", "push", "fetch"].includes(sub);
+  const from = sub === "clone" ? operands(rest)[0] : null;
+  const given = sub !== "fetch" && rest.some((a) => a !== from && namesOther(ctx, a));
+  if (!reads && (given || otherSession(ctx, realish(ctx.cwd)))) return `git ${sub} changes the folder of another session of this run`;
 
   // The worktree git works in (after -C and cd), and one that worktree move or remove names from outside.
   const staging = [otherOf(ctx, ctx.cwd)].find((o) => o && isUpdateStaging(o));
@@ -926,6 +949,8 @@ const DEPLOY = [
   [/^npm$/, (a) => operands(a)[0] === "publish"],
 ];
 
+const WRITES_THERE = new Set(["mkdir", "curl", "wget", "npm", "npx", "pnpm", "yarn"]);
+
 function rmTargets(bin, args) {
   if (bin === "find") return args.includes("-delete") ? operands(args).slice(0, 1) : [];
   return operands(args);
@@ -959,6 +984,7 @@ function checkSegment(words, ctx, depth) {
   const answer = checkAnswer(w, ctx);
   if (answer) return answer;
   if (w.some(setsAnswerVar)) ctx = { ...ctx, answerMoved: true }; // for a shell it starts (HOME=x bash -c '…')
+  if (w.some((x) => /^GIT_\w+=/.test(x) && namesOther(ctx, x))) return "a git variable names the folder of another session of this run";
   while (w.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) w = w.slice(1);
   if (ctx.opened && WRAPPERS.has(path.basename(w[0] ?? ""))) return checkWrapped(w, ctx, depth);
   while (w.length && WRAPPERS.has(path.basename(w[0]))) {
@@ -1002,6 +1028,8 @@ function checkSegment(words, ctx, depth) {
     if ((recursive || bin === "find") && targets.some((t) => holdsProtected(t, ctx))) return `${bin} deletes a folder that holds protected paths`;
     return null;
   }
+  // Commands that write where they work or where an option of theirs says.
+  if (WRITES_THERE.has(bin) && (otherSession(ctx, realish(ctx.cwd)) || args.some((a) => namesOther(ctx, a)))) return `${bin} changes the folder of another session of this run`;
   // Commands that write their operands.
   if (["tee", "mv", "truncate", "touch", "chmod", "chown", "unlink", "shred", "rmdir"].includes(bin)) {
     if (operands(args).some((a) => isProtected(a, ctx))) return `${bin} writes a protected path`;
@@ -1036,12 +1064,13 @@ function checkSegment(words, ctx, depth) {
     if (dest && isProtected(dest, ctx)) return `${bin} writes a protected path`;
     return null;
   }
-  // Archives unpack into the folder after -C/--directory (tar) or -d (unzip).
+  // Archives unpack into the folder after -C/--directory (tar) or -d (unzip), else where the command works.
   if (["tar", "bsdtar", "gtar", "unzip"].includes(bin)) {
     const flag = bin === "unzip" ? ["-d"] : ["-C", "--directory"];
     const i = args.findIndex((a) => flag.includes(a));
     const eq = args.find((a) => a.startsWith("--directory="));
-    const dest = i >= 0 ? args[i + 1] : eq?.slice("--directory=".length);
+    const unpacks = bin === "unzip" ? !/[lptvzZ]/.test(shortLetters(args)) : /^-?[a-zA-Z]*x/.test(args[0] ?? "") || /x/.test(shortLetters(args)) || args.some((a) => a === "--extract" || a === "--get");
+    const dest = i >= 0 ? args[i + 1] : eq?.slice("--directory=".length) ?? (unpacks ? "." : undefined);
     if (dest && isProtected(dest, ctx)) return `${bin} unpacks into a protected path`;
     return null;
   }
@@ -1099,9 +1128,11 @@ function readCommand(command, ctx, depth) {
     for (const target of seg.redirs) {
       if (isProtected(target, local)) return `redirect writes a protected path (${target})`;
     }
-    const [first, second] = seg.words;
-    if ((first === "cd" || first === "pushd") && second && !second.startsWith("-")) {
-      local = { ...local, cwd: absPath(second, local) };
+    const [first, ...rest] = seg.words;
+    while (/^-[LPe@qs]+$/.test(rest[0] ?? "")) rest.shift(); // cd -P <folder>; not pushd -n, which stays where it is
+    if (rest[0] === "--") rest.shift();
+    if ((first === "cd" || first === "pushd") && rest[0] && !rest[0].startsWith("-")) {
+      local = { ...local, cwd: absPath(rest[0], local) };
       continue;
     }
     const wrapped = groups && seg.words.some((w) => WRAPPERS.has(path.basename(w))); // read differently when opened
@@ -1197,6 +1228,7 @@ export function contextFor(input) {
   const others = othersOf(root);
   const ctx = { root, cwd: input.cwd || root, cfg, transcript: input.transcript_path, others: process.env.PMX_AUTO_RUN ? others : others.filter(isUpdateStaging) };
   if (process.env.PMX_AUTO_RUN) {
+    ctx.run = runFolder(root, process.env.PMX_AUTO_RUN);
     let grant; // looked up once, and only when a protected path comes up
     ctx.grant = () => (grant === undefined ? (grant = autoGrant(root, cfg)) : grant);
   }
@@ -1226,7 +1258,8 @@ if (isMain) {
     process.exit(0);
   }
   if (reason) {
-    process.stderr.write(`agent-flow guard blocked: ${reason}. Protected paths, merges and deploys are changed by a person through review.\n`);
+    const where = process.env.PMX_AUTO_RUN ? " An autonomous session writes only in its own folder and in temporary folders." : "";
+    process.stderr.write(`agent-flow guard blocked: ${reason}. Protected paths, merges and deploys are changed by a person through review.${where}\n`);
     process.exit(2);
   }
   process.exit(0);
