@@ -62,7 +62,8 @@ export const isEmptyCheck = (line) => {
 };
 
 // Parses `git diff -U0 -M` into files with removed and added lines (renames keep their hunks, so removals still show).
-// hidden: git shows no lines, because the file is binary or because it was told to treat it so.
+// hidden: git shows no lines, because the file is binary or because it was told to treat it so. A file whose name cannot be
+// read is not left out: the audit then does not pass.
 function parseDiff(text) {
   const files = [];
   let f = null;
@@ -73,6 +74,7 @@ function parseDiff(text) {
       files.push(f);
       continue;
     }
+    if (line.startsWith("diff --git ")) throw new Error(`a file name that audit-run cannot read: ${line.slice(11)}`);
     if (!f || line.startsWith("+++") || line.startsWith("---")) continue;
     if (/^Binary files .* differ$/.test(line)) f.hidden = true;
     if (line.startsWith("-")) f.removed.push(line.slice(1));
@@ -81,7 +83,8 @@ function parseDiff(text) {
   return files;
 }
 
-const DIFF = ["diff", "-U0", "-M", "--no-color"];
+// The same output whatever the settings of the repository or of the person say.
+const DIFF = ["-c", "core.quotePath=false", "diff", "-U0", "-M", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"];
 function diffFiles(top, args) {
   const diff = git(top, [...DIFF, ...args]);
   if (!diff.ok) throw new Error(`git diff failed: ${diff.err}`);
@@ -114,7 +117,7 @@ export function audit({ top, rootRel = "", mergeBase }) {
     for (const l of f.added) if (isEmptyCheck(l)) findings.push({ file: shown, kind: "empty-check", detail: l.trim() });
   }
   // New, untracked test files have nothing removed but can still add empty checks.
-  const untracked = git(top, ["ls-files", "--others", "--exclude-standard", "--", rootRel || "."]).out.split("\n").filter(Boolean);
+  const untracked = git(top, ["ls-files", "--others", "--exclude-standard", "-z", "--", rootRel || "."]).out.split("\0").filter(Boolean);
   for (const p of untracked) {
     const r = rel(p);
     if (!r) continue;
