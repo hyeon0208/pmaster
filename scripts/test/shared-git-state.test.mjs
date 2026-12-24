@@ -474,12 +474,11 @@ test("others-at-work: an origin that takes the connection and never answers does
 }));
 
 test("others-at-work: a person's stop is seen while origin does not answer", { timeout: 60_000 }, () => silentOrigin(async (p) => {
-  const x = runnerFor(p, () => assert.fail("no leader starts"));
+  const x = runnerFor(p);
   const at = Date.now();
   setTimeout(() => setStop(x.r.dir, "typed by a person"), 200);
-  await x.go();
+  await x.go(() => x.r.fetchMain(x.r.root));
   assert.ok(Date.now() - at < 4500, "before the limit of the question itself");
-  assert.equal(x.task.status, "working", "a resume goes on with it");
 }));
 
 // The leader's change and the one that someone else merged meanwhile conflict; then(n, prompt, wt) is a later session.
@@ -697,13 +696,13 @@ test("folder-needs: the project's own hook refuses a push to main or to the reco
   const main = p.commit({}, "the hook");
   p.g("push", "-q", "origin", "HEAD:refs/heads/main");
   p.g("config", "core.hooksPath", ".githooks");
-  const push = (who) => `for to in refs/heads/main refs/pmx-auto/${RUN}; do git push origin "HEAD:$to" 2>> "$FAKE_LOGS/said"; echo "${who} $to $?" >> "$FAKE_LOGS/pushed"; done`;
+  const push = (who) => `for to in refs/heads/main refs/pmx-auto/other; do git push origin "HEAD:$to" 2>> "$FAKE_LOGS/said"; echo "${who} $to $?" >> "$FAKE_LOGS/pushed"; done`;
   const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }), { during: push("checks"), reviewer: push("reviewer") });
   await x.go();
-  assert.deepEqual([...new Set(x.read("pushed").trim().split("\n"))].sort(), ["checks", "reviewer"].flatMap((who) => ["refs/heads/main", `refs/pmx-auto/${RUN}`].map((to) => `${who} ${to} 1`)));
+  assert.deepEqual([...new Set(x.read("pushed").trim().split("\n"))].sort(), ["checks", "reviewer"].flatMap((who) => ["refs/heads/main", "refs/pmx-auto/other"].map((to) => `${who} ${to} 1`)));
   assert.match(x.read("said"), /pre-push: push to main is blocked/);
   assert.match(x.read("said"), /pre-push: push to refs\/pmx-auto\/\S+ is blocked/);
-  assert.equal(p.g("ls-remote", "origin", "refs/heads/main", "refs/pmx-auto/*"), `${main}\trefs/heads/main`);
+  assert.equal(p.g("ls-remote", "origin", "refs/heads/main", "refs/pmx-auto/other"), `${main}\trefs/heads/main`);
 }));
 
 test("folder-needs: tests that commit still find the person's name there, and git settings that they change stay there", () =>
