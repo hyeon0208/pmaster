@@ -223,6 +223,9 @@ test("revert exception: an exact revert of a commit on main is found, anything m
   g("switch", "-qc", "revert");
   g("revert", "--no-edit", "HEAD");
   assert.equal(exactRevertOf(dir, merged), merged);
+  g("config", "diff.external", "true");
+  g("config", "diff.noprefix", "true");
+  assert.equal(exactRevertOf(dir, merged), merged, "also with a diff program and format of the person's own");
   assert.equal(revertExceptionAllowed({ CLAUDECODE: "1" }), false, "not inside a Claude session");
   assert.equal(revertExceptionAllowed({}), true);
   writeFileSync(path.join(dir, "a.test.mjs"), "test('a', () => { assert(1) });\n");

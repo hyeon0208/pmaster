@@ -6,19 +6,22 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { tempDir as tmp } from "./temp-dir.mjs";
 
-// The runner's own variables would reach the code under test; the two of git-replace are set when it is loaded.
-for (const k of Object.keys(process.env)) if (/^PMX_(AUTO_|NAME_SUFFIX$)/.test(k) || ["GITHUB_BASE_REF", "GIT_NO_REPLACE_OBJECTS", "GIT_GRAFT_FILE", "GIT_ATTR_SOURCE"].includes(k)) delete process.env[k];
+// The runner's own variables would reach the code under test, and so would git's: a reviewer's session names the settings
+// that git reads there. The two of git-replace are set when that code is loaded.
+for (const k of Object.keys(process.env)) if (/^(PMX_(AUTO_|NAME_SUFFIX$)|GIT_|GITHUB_BASE_REF$)/.test(k)) delete process.env[k];
 const plain = { ...process.env }; // for scripts that run as their own process
-Object.assign(process.env, { PMX_AUTO_HOME: tmp("sg-home-"), PMX_AUTO_WORK: tmp("sg-work-"), PMX_AUTO_POLL_MS: "50" });
+Object.assign(process.env, { PMX_AUTO_HOME: tmp("sg-home-"), PMX_AUTO_WORK: tmp("sg-work-"), PMX_AUTO_POLL_MS: "50", PMX_AUTO_ORIGIN_MS: "5000" });
 const { hashDir } = await import("../lib/auto/freeze.mjs");
 const { readiness, readinessText, Runner } = await import("../lib/auto/main.mjs");
-const { copyOf, folderOf, publicWords } = await import("../lib/auto/copy.mjs");
+const { copyOf, copyProblem, folderOf, publicWords } = await import("../lib/auto/copy.mjs");
 const { isStopped, paths, readLines, setStop, stateDir } = await import("../lib/auto/state.mjs");
 const { textOf } = await import("../lib/auto/text.mjs");
+const { changeOf } = await import("../lib/review/change.mjs");
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const MAIN = "refs/remotes/origin/main";
@@ -154,17 +157,28 @@ test("judged-real: attributes that the branch itself commits do not leave its ch
   assert.equal(x.task.need, 4);
 });
 
-// Runs step as a person whose home holds these files.
-async function atHome(files, step) {
-  const home = tmp("sg-user-");
-  for (const [f, t] of Object.entries(files)) put(home, f, t);
-  const before = { HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
-  Object.assign(process.env, { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") });
+// Runs step with these variables, then puts back what was there.
+async function withEnv(vars, step) {
+  const before = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, vars);
   try {
     await step();
   } finally {
     for (const [k, v] of Object.entries(before)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
+}
+// Runs step as a person whose home holds these files.
+function atHome(files, step) {
+  const home = tmp("sg-user-");
+  for (const [f, text] of Object.entries(files)) put(home, f, text);
+  return withEnv({ HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") }, () => step(home));
+}
+// Runs step with a git that fails for the calls that match the shell pattern, with these words.
+function failingGit(pattern, words, step) {
+  const dir = tmp("sg-git-");
+  const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+  exe(path.join(dir, "git"), `#!/bin/sh\ncase "$*" in ${pattern}) echo "${words}" >&2; exit 128 ;; esac\nexec "${real}" "$@"\n`);
+  return withEnv({ PATH: `${dir}${path.delimiter}${process.env.PATH}` }, step);
 }
 
 test("judged-real: attributes in the person's home hide nothing from the reviewers and their count", () => atHome({ ".config/git/attributes": HIDDEN }, async () => {
@@ -175,19 +189,24 @@ test("judged-real: attributes in the person's home hide nothing from the reviewe
   assert.equal(x.task.need, 4);
 }));
 
-test("judged-real: a diff program that the person uses does not change what the reviewers are given", () => atHome({ ".gitconfig": "[diff]\n\texternal = true\n\tnoprefix = true\n\tignoreSubmodules = all\n" }, async () => {
+// Git settings of a person, or that a session left in their home, that change what a diff shows or whether it works.
+const OWN_WAYS = {
+  "a diff program and format of the person's own": "[diff]\n\texternal = true\n\tnoprefix = true\n\tignoreSubmodules = all\n",
+  "a setting that takes every file for a large one": "[core]\n\tbigFileThreshold = 1\n",
+  "a setting that takes every file for a binary one": '[diff "default"]\n\tbinary = true\n',
+  "a setting that makes git diff fail": '[diff "default"]\n\txfuncname = "("\n',
+};
+// A round and a final check: what the reviewers are given, what git shows in their session and to the checks, and their count.
+async function seenWhole() {
   const p = project();
   const x = runnerFor(p, ({ wt }) => {
     commitIn(wt)({ ...criteria, "big.txt": SENT });
     gitIn(wt)("update-index", "--add", "--cacheinfo", `160000,${p.main},sub`);
     gitIn(wt)("commit", "-qm", "a submodule");
-  }, { reviewers: "1-5", reviewer: `git diff --no-ext-diff ${MAIN} HEAD >> "$FAKE_LOGS/own"` });
+  }, { reviewers: "1-5", during: `git diff ${MAIN} HEAD >> "$FAKE_LOGS/checks-saw"` });
   await x.go();
-  assert.match(x.read("asked"), /^diff --git a\/big\.txt b\/big\.txt$/m);
-  assert.match(x.read("asked"), /^\+SENT$/m);
-  assert.match(x.read("asked"), /^\+Subproject commit /m);
-  assert.match(x.read("asked"), /git diff --no-ext-diff/, "a reviewer is told how git shows it in its own session");
-  assert.match(x.read("own"), /^\+SENT$/m);
+  assert.match(x.read("asked"), /^diff --git a\/big\.txt b\/big\.txt$/m, x.task.heldReason);
+  for (const n of ["asked", "session", "checks-saw"]) for (const line of [/^\+SENT$/m, /^\+Subproject commit /m]) assert.match(x.read(n), line, n);
   assert.equal(x.task.need, 4);
   const q = project();
   q.commit({ "big.txt": SENT });
@@ -197,7 +216,61 @@ test("judged-real: a diff program that the person uses does not change what the 
   y.task.status = "merged";
   await y.go(() => y.r.finalCheck());
   assert.match(y.read("asked"), /^\+SENT$/m, "nor the final check's");
+}
+for (const [what, settings] of Object.entries(OWN_WAYS)) {
+  test(`judged-real: ${what} hides nothing from the reviewers and their count`, () => atHome({ ".gitconfig": settings }, seenWhole));
+}
+test("judged-real: git settings in the person's environment hide nothing from the reviewers and their count", () =>
+  withEnv({ GIT_EXTERNAL_DIFF: "true", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.bigFileThreshold", GIT_CONFIG_VALUE_0: "1" }, seenWhole));
+
+test("judged-real: a submodule that the branch itself tells git to leave out is in what the reviewers are given", async () => {
+  const p = project();
+  const x = runnerFor(p, ({ wt }) => {
+    commitIn(wt)({ ...criteria, ".gitmodules": '[submodule "sub"]\n\tpath = sub\n\turl = https://example.com/sub\n\tignore = all\n' });
+    gitIn(wt)("update-index", "--add", "--cacheinfo", `160000,${p.main},sub`);
+    gitIn(wt)("commit", "-qm", "a submodule");
+  });
+  await x.go();
+  assert.match(x.read("asked"), /^\+Subproject commit /m);
+  const own = path.join(tmp("sg-own-"), "own");
+  gitIn(os.tmpdir())("clone", "-q", "-b", `auto/${RUN}/T-1`, p.dir, own);
+  const change = changeOf(own, p.main, "HEAD");
+  assert.deepEqual([change.changed, change.lines], [[".gitmodules", "sub"], 5]);
+});
+
+test("judged-real: a change that git cannot show is neither reviewed nor pushed, and the reason says so", async () => {
+  for (const lang of LANGS) await failingGit("*--src-prefix=a/*...*", "fatal: no diff today", async () => {
+    const p = project();
+    const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }), { lang });
+    await x.go();
+    assert.equal(x.task.status, "held");
+    assert.equal(x.task.heldReason, textOf(lang).runner.notShown("git diff: fatal: no diff today"));
+    assert.equal(x.read("asked"), "", "no reviewer is asked");
+    assert.equal(branchOnOrigin(p), "", "nothing is pushed");
+    const y = runnerFor(p, null, { lang });
+    Object.assign(y.run, { startMain: p.main });
+    y.task.status = "merged";
+    await y.go(() => y.r.finalCheck());
+    assert.equal(y.run.final.failed, x.task.heldReason, "nor does the final check pass");
+    assert.equal(y.read("asked"), "");
+  });
+});
+
+test("judged-real: a change that git cannot measure counts as a large and risky one", () => failingGit("*--numstat*", "fatal: no", () => {
+  const p = project();
+  const head = p.commit({ "b.txt": "b\n" });
+  const change = changeOf(p.dir, p.main, head);
+  assert.equal(change.lines, Infinity);
+  assert.match(change.risky, /git could not/);
 }));
+
+test("judged-real: a program that shows files in another way does not hide the line that says a change is risky", () => {
+  const p = project({ ".gitattributes": "*.md diff=own\n" });
+  p.g("config", "diff.own.textconv", "true"); // shows nothing
+  const head = p.commit({ "product/features/t/progress.md": "- 2026-12-24 risky: deletes rows\n" });
+  assert.doesNotMatch(p.g("diff", p.main, head), /deletes rows/, "control");
+  assert.equal(changeOf(p.dir, p.main, head).risky, "deletes rows");
+});
 
 test("judged-real: the final check's reviewers are given what the run merged", async () => {
   const p = project();
@@ -378,10 +451,41 @@ test("others-at-work: a run that goes on although origin cannot be read begins a
   assert.equal(x.read("checked"), "", "nothing is checked");
 });
 
+// An origin that takes the connection and never says a word.
+async function silentOrigin(step) {
+  const open = new Set();
+  const server = net.createServer((s) => { open.add(s); s.on("error", () => {}); }).listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const p = project();
+  p.g("config", "remote.origin.url", `git://127.0.0.1:${server.address().port}/o.git`);
+  try {
+    await step(p);
+  } finally {
+    for (const s of open) s.destroy();
+    server.close();
+  }
+}
+
+test("others-at-work: an origin that takes the connection and never answers does not hold up the run for ever", { timeout: 60_000 }, () => silentOrigin(async (p) => {
+  const x = runnerFor(p, () => assert.fail("no leader starts"), { lang: "ko" });
+  await x.go();
+  assert.equal(x.task.status, "held");
+  assert.equal(x.task.heldReason, textOf("ko").runner.mainUnread("timed out after 5s"));
+}));
+
+test("others-at-work: a person's stop is seen while origin does not answer", { timeout: 60_000 }, () => silentOrigin(async (p) => {
+  const x = runnerFor(p, () => assert.fail("no leader starts"));
+  const at = Date.now();
+  setTimeout(() => setStop(x.r.dir, "typed by a person"), 200);
+  await x.go();
+  assert.ok(Date.now() - at < 4500, "before the limit of the question itself");
+  assert.equal(x.task.status, "working", "a resume goes on with it");
+}));
+
 // The leader's change and the one that someone else merged meanwhile conflict; then(n, prompt, wt) is a later session.
-async function conflicting(then) {
+async function conflicting(then, lang) {
   const p = behind({ "a.txt": "theirs\n" });
-  const x = runnerFor(p);
+  const x = runnerFor(p, null, { lang });
   let n = 0;
   x.r.leader = async (task, wt, prompt) => {
     task.leaderBlocked = null;
@@ -411,11 +515,13 @@ test("others-at-work: a leader whose change conflicts is told to put it on the m
 });
 
 test("others-at-work: a change that conflicts with the same main three times is held, and the reason names the files", async () => {
-  const x = await conflicting(() => {});
-  assert.equal(x.task.status, "held");
-  assert.equal(x.sessions(), 3);
-  assert.match(x.task.heldReason, /a\.txt/);
-  assert.equal(x.read("checked"), "", "nothing is checked");
+  for (const lang of LANGS) {
+    const x = await conflicting(() => {}, lang);
+    assert.equal(x.task.status, "held");
+    assert.equal(x.sessions(), 3);
+    assert.equal(x.task.heldReason, textOf(lang).runner.rebaseHeld(x.p.moved.slice(0, 12), "a.txt"));
+    assert.equal(x.read("checked"), "", "nothing is checked");
+  }
 });
 
 test("others-at-work: a reviewer that starts later gets the main of its round, whatever the ones before it did to the copy", () => {
@@ -552,6 +658,10 @@ test("folder-needs: a session changes nothing in the other work folders of its r
         `git worktree add --detach ${dir}/new`, `git worktree add -b x ${path.dirname(dir)}/T-9 HEAD`, `git init ${dir}/new`, `git clone -q . ${dir}/new`, `mkdir -p ${dir}/new`, `ln -s /etc ${dir}/new`]) assert.equal(bash(c).status, 2, c);
       for (const c of [`cat ${dir}/a.txt`, `git -C ${dir} log -1`, `git -C ${dir} diff`]) assert.equal(bash(c).status, 0, c);
     }
+    const [dir] = kept;
+    for (const c of [`cd -P ${dir} && rm a.txt`, `cd -- ${dir} && git reset --hard`, `pushd -- ${dir} && rm a.txt`, `cd ${dir} && tar -xf /tmp/x.tar`, `cd ${dir} && tar xzf /tmp/x.tgz`, `cd ${dir} && unzip -o /tmp/x.zip`,
+      `curl -o ${dir}/a.txt https://example.com/a`, `curl --output=${dir}/a.txt https://example.com/a`, `cd ${dir} && curl -O https://example.com/a`, `wget -P ${dir} https://example.com/a`, `cd ${dir}; npm ci`, `npm --prefix ${dir} ci`]) assert.equal(bash(c).status, 2, c);
+    for (const c of [`cd -P ${dir} && cat a.txt`, `cd ${dir} && tar -cf /tmp/x.tar a.txt`, `cd ${dir} && unzip -l /tmp/x.zip`, "tar -xf /tmp/x.tar", "curl -o a.html https://example.com/a", "npm ci"]) assert.equal(bash(c).status, 0, c);
     assert.equal(bash(`rm -rf ${r.workDir()}`).status, 2, "nor all of them at once");
   }
 });
@@ -581,6 +691,31 @@ test("folder-needs: the runner tells the checks and the reviewers which checkout
   }
 });
 
+test("folder-needs: the project's own hook refuses a push to main or to the record of a run also from the folders of the checks and the reviewers", () => withEnv({ CLAUDECODE: "1" }, async () => {
+  const p = project();
+  exe(path.join(p.dir, ".githooks/pre-push"), readFileSync(path.join(repo, ".githooks/pre-push"), "utf8"));
+  const main = p.commit({}, "the hook");
+  p.g("push", "-q", "origin", "HEAD:refs/heads/main");
+  p.g("config", "core.hooksPath", ".githooks");
+  const push = (who) => `for to in refs/heads/main refs/pmx-auto/${RUN}; do git push origin "HEAD:$to" 2>> "$FAKE_LOGS/said"; echo "${who} $to $?" >> "$FAKE_LOGS/pushed"; done`;
+  const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }), { during: push("checks"), reviewer: push("reviewer") });
+  await x.go();
+  assert.deepEqual([...new Set(x.read("pushed").trim().split("\n"))].sort(), ["checks", "reviewer"].flatMap((who) => ["refs/heads/main", `refs/pmx-auto/${RUN}`].map((to) => `${who} ${to} 1`)));
+  assert.match(x.read("said"), /pre-push: push to main is blocked/);
+  assert.match(x.read("said"), /pre-push: push to refs\/pmx-auto\/\S+ is blocked/);
+  assert.equal(p.g("ls-remote", "origin", "refs/heads/main", "refs/pmx-auto/*"), `${main}\trefs/heads/main`);
+}));
+
+test("folder-needs: tests that commit still find the person's name there, and git settings that they change stay there", () =>
+  atHome({ ".gitconfig": "[user]\n\tname = Some One\n\temail = one@example.com\n[init]\n\tdefaultBranch = trunk\n" }, async (home) => {
+    const before = readFileSync(path.join(home, ".gitconfig"), "utf8");
+    const commit = (who) => `( git init -q "$FAKE_LOGS/${who}-new" && cd "$FAKE_LOGS/${who}-new" && git commit -q --allow-empty -m x && echo "${who} $(git log -1 --format='%an %ae') $(git branch --show-current)" >> "$FAKE_LOGS/who"; git config --global user.name changed )`;
+    const x = runnerFor(project(), ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }), { during: commit("checks"), reviewer: commit("reviewer") });
+    await x.go();
+    assert.deepEqual([...new Set(x.read("who").trim().split("\n"))], ["checks", "reviewer"].map((who) => `${who} Some One one@example.com trunk`));
+    assert.equal(readFileSync(path.join(home, ".gitconfig"), "utf8"), before);
+  }));
+
 test("folder-needs: origin/main, the tags and origin's address are there in the folder of the checks", async () => {
   const p = project();
   p.g("tag", "v1");
@@ -608,6 +743,29 @@ test("not-copied: a login in git's words does not get into the log or the reason
   const log = readFileSync(path.join(r.runDir, "log.jsonl"), "utf8");
   assert.match(log, /example\.com/, "control: git's words are kept");
   assert.doesNotMatch(log, /SECRET/);
+});
+
+test("not-copied: nor does one in what git says when it cannot read main", () => failingGit("*ls-remote*", "fatal: unable to access 'https://user:SECRET@example.com/o/r': no answer", async () => {
+  const x = runnerFor(project());
+  let said;
+  await x.go(async () => { said = await x.r.fetchMain(x.r.root); });
+  const log = readFileSync(path.join(x.r.runDir, "log.jsonl"), "utf8");
+  assert.match(log, /main-unread.*example\.com/, "control: git's words are kept");
+  assert.doesNotMatch(log + said.problem, /SECRET/);
+}));
+
+test("not-copied: a repository is copied with the object format that it has, whatever git's default is", async () => {
+  const made = (format) => {
+    const dir = path.join(tmp("sg-format-"), "project");
+    gitIn(os.tmpdir())("init", "-q", `--object-format=${format}`, dir);
+    for (const [k, v] of [["user.email", "t@t"], ["user.name", "t"], ["commit.gpgsign", "false"], ["maintenance.auto", "false"]]) gitIn(dir)("config", k, v);
+    commitIn(dir)({ "a.txt": "a\n" });
+    return dir;
+  };
+  for (const format of ["sha1", "sha256"]) for (const def of ["sha1", "sha256"]) {
+    await withEnv({ GIT_DEFAULT_HASH: def }, () => assert.equal(copyProblem(made(format)), null, `${format}, default ${def}`));
+    await atHome({ ".gitconfig": `[init]\n\tdefaultObjectFormat = ${def}\n` }, () => assert.equal(copyProblem(made(format)), null, `${format}, default ${def} in the home`));
+  }
 });
 
 test("not-copied: in a repository that does not hold every commit or file the task is held with the reason, and nothing is reviewed or pushed", async () => {
@@ -641,16 +799,11 @@ test("not-copied: a commit that no branch names any more is brought too when the
   const p = project();
   const head = p.commit({ "b.txt": "b\n" });
   p.g("push", "-q", "origin", "HEAD:refs/heads/main");
-  const config = path.join(tmp("sg-user-"), "gitconfig");
-  writeFileSync(config, "[protocol]\n\tversion = 0\n");
-  process.env.GIT_CONFIG_GLOBAL = config;
-  try {
+  return atHome({ ".gitconfig": "[protocol]\n\tversion = 0\n" }, () => {
     const copy = path.join(tmp("sg-old-"), "copy");
     copyOf(copy, { from: p.dir, main: head, head, attributes: p.main });
     assert.equal(gitIn(copy)("rev-parse", "HEAD~1"), p.main);
-  } finally {
-    delete process.env.GIT_CONFIG_GLOBAL;
-  }
+  });
 });
 
 test("not-copied: scripts/pmx-auto check names such a repository and what to do", () => {
