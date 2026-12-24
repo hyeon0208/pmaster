@@ -15,3 +15,5 @@ T-138: 설치 기록의 지문을 비밀값으로 잘못 잡는 문제.
 - 2026-12-24 review: code 1 reviewers, 1 findings (1 fixed in the docs)
 - 2026-12-24 self-correct: nothing due
 - 2026-12-24 re-review: CLEAR (content:9a7869f5f7ac)
+- 2026-12-24 note: main이 #131로 바뀌어 한 번 맞춤. 겹친 것은 `TASKS.md`의 줄 자리뿐이라 T-133 줄을 한 줄 위로 옮겼고, 이 작업의 코드는 그대로. 다시 확인: `check:docs`, 관련 테스트 17개 통과
+- 2026-12-24 re-review: CLEAR (content:9135c869dcbe)
