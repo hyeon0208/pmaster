@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `/pmx-auto` keeps each reviewer's answer on disk as soon as it comes. When the computer goes off while another reviewer still works, a critical problem that was already found stays open after `/pmx-auto resume`, and the task is not merged until a reviewer closes it with a reason. Before, that answer was lost and the task could be merged. A run started before this update goes on with its own copy of the old code.
 - The guard reads the commands inside a group. A command it blocks when written plainly (a push to main, `--no-verify`, a large delete, a write to a protected file and the rest) is now also blocked in `{ …; }`, `( … )`, `if`, `for`, `while`, `case`, a function or `<( … )`, in the text of `env -S`, and behind options that take a value (`env -u NAME`, `env -C DIR`, `sudo -u NAME`, `nice -n N`, `exec -a NAME`, `time -o FILE`, `npx -p PACKAGE`). Before, it passed there. Nothing that was blocked before passes now.
   - `for d in …; do rm -rf "$d"; done` and `for k in …; do unset $k; done` are blocked now, as `rm -rf "$d"` and `unset $k` are on their own. Write the names out instead.
   - Tools that run another command (`timeout`, `xargs`, `find -exec` and the like) are not read yet.
