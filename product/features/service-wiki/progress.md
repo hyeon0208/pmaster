@@ -12,3 +12,6 @@ T-134: 묻기.
 - 2026-12-25 approval: 평소 질문에도 항상 위키부터 찾는 규칙 by hyeonjun, "항상 질문을 하면 위키를 먼저 검색해서 정리해논 사실기반으로 답변하게해"
 - 2026-12-25 self-correct: nothing due
 - 2026-12-25 re-review: CLEAR (content:30871bd68b2c)
+- 2026-12-25 approval: 카파시 방식으로 다시 짠 위키 설계 by hyeonjun, "승인."
+- 2026-12-25 approval: 견본의 구성, 사용법의 언어, 원본 문서를 git에 올리지 않기, 목차 합치기 by hyeonjun, "견본 좋아, 추천대로"
+- 2026-12-25 review: plan 1 reviewers, 11 findings (11 fixed). progress.md는 /pmx-status가 써서 지우는 목록에서 뺌
