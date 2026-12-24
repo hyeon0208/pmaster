@@ -10,9 +10,10 @@ import os from "node:os";
 import path from "node:path";
 import { ORIGIN_MAIN, REAL_COMMITS } from "../verify/git.mjs";
 
-// As the runner runs git: no hooks, no fsmonitor (main.mjs).
+// As the runner runs git: no hooks, no fsmonitor (main.mjs). Protocol 2 whatever the person's settings say: the older ones
+// do not serve every commit that is asked for by its number.
 function git(cwd, ...args) {
-  const r = spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const r = spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "protocol.version=2", ...args], { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   if (r.status !== 0) throw new Error(`git ${args[0]}: ${(r.stderr || r.error?.message || "").trim().split("\n").slice(-3).join(" ")}`);
   return r.stdout.trim();
 }

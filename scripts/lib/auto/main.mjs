@@ -43,6 +43,7 @@ export const TASK_HOURS = 4;
 // The hook's stop reason. scripts/pmx-auto stop has another one: an agent can run it, so the person is told.
 const PERSON_STOP = /^person typed /;
 const POLL_MS = Number(process.env.PMX_AUTO_POLL_MS || 15_000);
+const MAIN_TRIES = 20; // about five minutes: a short break in the network does not end a night's work
 
 const sh = (cmd, args, opts = {}) => {
   const r = spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, ...opts });
@@ -531,9 +532,9 @@ class Runner {
     return true;
   }
 
-  // A commit would be pushed or merged, but origin does not hold the state it follows from.
-  unsealed(task) {
-    if (!this.run.unread) return this.hold(task, textOf(this.run.lang).runner.recordUnwritten(this.sealProblem), task.pr);
+  // A commit would be pushed or merged, but origin does not hold the state it follows from, or does not give main.
+  unsealed(task, reason = textOf(this.run.lang).runner.recordUnwritten(this.sealProblem)) {
+    if (!this.run.unread) return this.hold(task, reason, task.pr);
     this.stopUnread();
     this.save();
   }
@@ -595,12 +596,16 @@ class Runner {
         setStop(this.dir, noRange);
         this.log({ event: "stop", reason: noRange });
       }
-      git(this.root, "fetch", "-q", "origin", "refs/heads/main");
-      run.startMain ??= git(this.root, "rev-parse", ORIGIN_MAIN).out;
+      const { main, problem } = await this.mainToBeginAt();
+      if (problem && !this.stopped()) {
+        setStop(this.dir, problem);
+        this.log({ event: "stop", reason: problem });
+      }
+      if (main) run.startMain ??= main;
       if (state?.origin) this.checkRecord(state);
       this.report();
       // Always read again (also on resume): main may have been fixed, or broken by someone else.
-      this.watchMain(git(this.root, "rev-parse", ORIGIN_MAIN).out);
+      if (main) this.watchMain(main);
       await this.pass();
       if (run.unread && !this.stopped()) this.stopUnread();
       // Tasks held because they could not be fixed get one more try in a new session (intent 2), except the ones marked
@@ -854,19 +859,25 @@ class Runner {
   }
 
   // main as origin says it is now, never the ref for it on this computer: anyone may have moved that, and not every clone
-  // updates it. The fetch only brings the commit. problem: that did not work three times.
+  // updates it. The fetch only brings the commit. problem: that did not work MAIN_TRIES times.
   async fetchMain(cwd) {
     for (let tries = 1; ; tries++) {
       const said = git(cwd, "ls-remote", "origin", "refs/heads/main");
       const main = said.out.match(/^(\w+)\trefs\/heads\/main$/m)?.[1];
       const f = main ? git(cwd, "fetch", "-q", "origin", "refs/heads/main") : said;
       if (main && f.ok && git(cwd, "cat-file", "-e", `${main}^{commit}`).ok) return { main };
-      if (tries === 3 || this.stopped()) {
+      if (tries === MAIN_TRIES || this.stopped()) {
         this.log({ event: "main-unread", problem: f.err });
         return { problem: `could not read main from origin: ${this.publicWords(f.err.split("\n")[0]) || "no answer"}` };
       }
       await sleep(POLL_MS);
     }
+  }
+
+  // The main that a run or a task begins at. A run that goes on although origin could not be read (unread) has only the one
+  // on this computer; it never pushes, reviews or merges.
+  async mainToBeginAt() {
+    return this.run.unread ? { main: git(this.root, "rev-parse", ORIGIN_MAIN).out } : this.fetchMain(this.root);
   }
 
   // A reviewer's own checkout with its dependencies. null after a stop, or when it could not be made (ctx.problem says
@@ -1052,19 +1063,19 @@ class Runner {
     task.status = "working";
     task.startedAt ??= new Date().toISOString();
     this.save();
+    const begin = await this.mainToBeginAt();
+    if (this.stopped()) return this.save();
+    if (begin.problem) return this.hold(task, begin.problem, task.pr);
+    let lastMain = begin.main; // as origin last named it
     if (!existsSync(wt)) {
-      git(this.root, "fetch", "-q", "origin", "refs/heads/main");
-      const add = git(this.root, "worktree", "add", "-b", branch, wt, ORIGIN_MAIN);
+      const add = git(this.root, "worktree", "add", "-b", branch, wt, lastMain);
       if (!add.ok) return this.hold(task, `worktree: ${add.err}`);
     }
     const installCut = await this.installDeps(wt, task); // also after a resume: a stop may have cut the first one
     const failures = new Map();
     // Does CI alone check this change? Read again each round from what the branch changes; the leader is told the same.
     const cfg = readJson(path.join(run.frozenDir, "workflow.config.json"), {});
-    const ciAlone = (cwd) => {
-      const main = git(cwd, "rev-parse", ORIGIN_MAIN).out;
-      return ciChecksAlone({ git, wt: cwd, main, cfg, changed: changedPaths(git, cwd, `${main}...HEAD`) });
-    };
+    const ciAlone = (cwd) => ciChecksAlone({ git, wt: cwd, main: lastMain, cfg, changed: changedPaths(git, cwd, `${lastMain}...HEAD`) });
     let ci = ciAlone(wt);
     // Where the commits of each round are judged. The leader's folder is only for the leader, the rebase and the push.
     const repo = this.copyDir(task.id);
@@ -1099,7 +1110,7 @@ class Runner {
         if (said) task.summary = said.trim();
         // Held before a stop is looked at, or resume would go on with it. Nothing is pushed: the commits stay local.
         if (blocked) {
-          if (git(wt, "rev-parse", "HEAD").out !== git(wt, "merge-base", ORIGIN_MAIN, "HEAD").out) task.localBranch = branch;
+          if (git(wt, "rev-parse", "HEAD").out !== git(wt, "merge-base", lastMain, "HEAD").out) task.localBranch = branch;
           task.uncommitted = git(wt, "status", "--porcelain", "-uall").out.split("\n").filter(Boolean).length;
           return this.hold(task, textOf(run.lang).runner.leaderBlocked, task.pr, { noRetry: true });
         }
@@ -1118,12 +1129,20 @@ class Runner {
       // Read once: the checks run code the leader wrote, which could move the ref between them and the review.
       const { main, problem: unread } = await this.fetchMain(wt);
       if (this.stopped()) return this.save();
-      if (unread) return this.hold(task, unread, task.pr);
+      if (unread) return this.unsealed(task, unread);
+      lastMain = main;
       if (!git(wt, "merge-base", "--is-ancestor", main, "HEAD").ok) {
         const rb = git(wt, "rebase", "-q", main);
         if (!rb.ok) {
+          const files = git(wt, "diff", "--name-only", "--diff-filter=U", "-z").out.split("\0").filter(Boolean);
           git(wt, "rebase", "--abort");
-          prompt = `origin/main moved and rebasing this branch onto it conflicts. Run \`git rebase ${ORIGIN_MAIN}\`, resolve the conflicts keeping both changes' intent, finish the rebase. ${finish(ci)} Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
+          const sig = `rebase onto main ${main.slice(0, 12)} failed`;
+          failures.set(sig, (failures.get(sig) ?? 0) + 1);
+          task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
+          if (failures.get(sig) >= 3) return this.hold(task, `${sig} 3 times: ${files.slice(0, 10).join(", ") || this.publicWords(rb.err.split("\n")[0])}`, task.pr);
+          // The ref on this computer is not brought up to date in every clone: then only the commit itself will do.
+          const onto = git(wt, "rev-parse", ORIGIN_MAIN).out === main ? ORIGIN_MAIN : main;
+          prompt = `origin/main moved and rebasing this branch onto it conflicts. Run \`git rebase ${onto}\`, resolve the conflicts keeping both changes' intent, finish the rebase. ${finish(ci)} Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
           continue;
         }
       }

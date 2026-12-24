@@ -270,10 +270,10 @@ function behind(files) {
   return { ...p, moved, land: () => other.g("push", "-q", "origin", "HEAD:refs/heads/main") };
 }
 // The runner of a run that a person resumes.
-async function started(p, x) {
+async function started(p, x, state = {}) {
   writeFileSync(x.r.p.approval, JSON.stringify({ by: "person", runId: RUN, resumedBy: "person", resumedAt: new Date().toISOString() }));
   x.r.report = () => {};
-  await x.go(() => x.r.start({ run: x.run, reviews: {}, found: x.run }));
+  await x.go(() => x.r.start({ run: x.run, reviews: {}, found: x.run, ...state }));
 }
 
 test("others-at-work: a run and its tasks begin at the main that origin names, also when the copy of it on this computer stays behind", async () => {
@@ -308,6 +308,21 @@ test("others-at-work: when origin does not give main, a run stops before its fir
   assert.equal(y.task.status, "held");
   assert.match(y.task.heldReason, /main .*origin/);
   assert.equal(sessions, 0);
+});
+
+test("others-at-work: a run that goes on although origin cannot be read begins at the main it has, and stops when it would push", async () => {
+  const p = project();
+  p.g("config", "remote.origin.url", "/nowhere");
+  let from;
+  const x = runnerFor(p, ({ wt }) => {
+    from = gitIn(wt)("rev-parse", "HEAD");
+    commitIn(wt)(criteria);
+  });
+  await started(p, x, { unread: true });
+  assert.equal(from, p.main);
+  assert.equal(x.run.status, "stopped", x.run.error);
+  assert.equal(x.task.status, "working", "it is not held: a resume goes on with it");
+  assert.equal(x.read("checked"), "", "nothing is checked");
 });
 
 // The leader's change and the one that someone else merged meanwhile conflict; then(n, prompt, wt) is a later session.
@@ -364,8 +379,7 @@ test("own-folder: what the checks and a reviewer change in their own .git does n
   const p = project();
   const other = p.g("commit-tree", `${p.main}^{tree}`, "-m", "shown instead");
   const change = (who) => `git config user.name ${who}; git config core.attributesFile /${who}; git replace -f ${p.main} HEAD; mkdir -p ${common}/info; echo "* -diff" > ${common}/info/attributes; echo x > ${common}/info/${who}`;
-  // Left out: which branch the runner's own task branch tracks, written when it makes the leader's folder.
-  const state = () => ({ config: p.g("config", "--local", "--list").split("\n").filter((l) => !l.startsWith(`branch.auto/${RUN}/`)), replaced: p.g("for-each-ref", "refs/replace"), info: existsSync(path.join(p.dir, ".git/info")) ? readdirSync(path.join(p.dir, ".git/info")).sort() : [] });
+  const state = () => ({ config: p.g("config", "--local", "--list"), replaced: p.g("for-each-ref", "refs/replace"), info: existsSync(path.join(p.dir, ".git/info")) ? readdirSync(path.join(p.dir, ".git/info")).sort() : [] });
   const before = state();
   const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }), { during: change("checks"), reviewer: change("reviewer") });
   await x.go();
