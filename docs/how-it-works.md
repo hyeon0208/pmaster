@@ -42,6 +42,7 @@ Only `pmx-run` is model-invocable. The stage skills have `disable-model-invocati
 | Document | Holds |
 |---|---|
 | `product/PRODUCT.md` | what the product does and its rules (policy source) |
+| `product/GLOSSARY.md` | the words of the service and their code names, only ones a person confirmed |
 | `PLAN.md` | what was chosen: stack, versions, hosting, one row each |
 | `docs/topics/<name>.md` | how a part works now, with a mermaid diagram; `paths` in its front matter name the code that needs it read first |
 | `docs/adr/NNNN-<title>.md` | why something was chosen; not edited, replaced by a new record |

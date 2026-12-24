@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # pmx-tdd
 
-Source: https://github.com/mattpocock/skills/tree/1fffdf0c54d934d4cde43044cdf7477ec5284dfd/skills/engineering/tdd · License: MIT (Copyright (c) 2026 Matt Pocock, see `THIRD_PARTY_NOTICES.md`) · Modified for pmaster: acceptance criteria are the outer loop and TDD the inner loop; seams are agreed through the plan approval instead of a separate question; references point at pmaster files (`docs/reference-code`, `pmx-architecture`, `pmx-review`); `GLOSSARY.md` replaced by the intent's terms section.
+Source: https://github.com/mattpocock/skills/tree/1fffdf0c54d934d4cde43044cdf7477ec5284dfd/skills/engineering/tdd · License: MIT (Copyright (c) 2026 Matt Pocock, see `THIRD_PARTY_NOTICES.md`) · Modified for pmaster: acceptance criteria are the outer loop and TDD the inner loop; seams are agreed through the plan approval instead of a separate question; references point at pmaster files (`docs/reference-code`, `pmx-architecture`, `pmx-review`); `GLOSSARY.md` is `product/GLOSSARY.md` together with the intent's terms section.
 
 Before you start, read `docs/experts/qa.md` and, if it is there, `product/experts/qa.md` (the same expert for this service), and work from that viewpoint.
 
@@ -15,7 +15,7 @@ Before you start, read `docs/experts/qa.md` and, if it is there, `product/expert
 - **Outer:** each item in the approved `product/features/<slug>/acceptance.json`. Its `verify` command fails before the change (the red commit, or the red run `scripts/verify` records when `git.autoCommit` is false) and passes after. `scripts/verify` decides.
 - **Inner:** red → green, one small slice at a time, until the outer item passes.
 
-Read the testing guide in `docs/reference-code/<area>/<stack>/` first; it is the source for test style (Kotest `BehaviorSpec`, vitest and so on). Use the terms in the intent's terms section for test names.
+Read the testing guide in `docs/reference-code/<area>/<stack>/` first; it is the source for test style (Kotest `BehaviorSpec`, vitest and so on). Use the terms in the intent's terms section for test names, and `product/GLOSSARY.md` for the rest.
 
 ## Seams: where tests go
 

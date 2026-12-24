@@ -1,0 +1,58 @@
+{
+  "feature": "readable-code",
+  "items": [
+    {
+      "id": "glossary-in-new-project",
+      "description": "새 프로젝트를 만들면 product/GLOSSARY.md가 고른 문서 언어로 생긴다",
+      "steps": [
+        "한국어, 영어, 중국어로 각각 새 프로젝트의 파일을 만든다",
+        "세 언어 모두 \"용어, 코드 이름, 쉬운 설명\" 세 칸짜리 빈 표가 그 언어로 들어 있다"
+      ],
+      "verify": "node --test --test-name-pattern '^glossary-in-new-project:' scripts/test/readable-code.test.mjs"
+    },
+    {
+      "id": "glossary-in-connected-project",
+      "description": "기존 프로젝트를 연결하면 용어집이 생기고, 이미 있는 용어집은 연결할 때도 업데이트할 때도 바뀌지 않는다",
+      "steps": [
+        "용어집이 없는 프로젝트를 연결하면 고른 문서 언어로 생긴다",
+        "용어집이 있는 프로젝트를 연결하면 한 글자도 바뀌지 않는다",
+        "용어를 적은 프로젝트와 용어집이 없는 예전 프로젝트에 업데이트를 돌려도 용어집을 고치거나 만들지 않는다",
+        "다른 자리에 용어집이 이미 있으면 연결 미리보기가 그 파일을 알려 주고, 그 파일은 바꾸지 않는다"
+      ],
+      "verify": "node --test --test-name-pattern '^glossary-in-connected-project:' scripts/test/readable-code.test.mjs"
+    },
+    {
+      "id": "terms-kept-after-approval",
+      "description": "기획 지침이 사람이 확인한 용어만, 승인받은 뒤에 용어집으로 옮기게 한다",
+      "steps": [
+        "초안을 쓰기 전에 용어집을 읽고, 같은 말이 다른 코드 이름으로 있으면 승인 전에 사람에게 묻게 한다",
+        "기획서의 용어 절에 용어, 코드 이름, 쉬운 설명을 적고 승인 화면에서 함께 보여 주게 한다",
+        "승인 기록을 쓴 뒤에 용어집으로 옮기고, 용어집이 없으면 만들게 한다",
+        "사람이 확인하지 않는 자율 작업은 용어집을 고치지 않게 한다"
+      ],
+      "verify": "node --test --test-name-pattern '^terms-kept-after-approval:' scripts/test/readable-code.test.mjs"
+    },
+    {
+      "id": "naming-rules",
+      "description": "새 프로젝트와 연결한 프로젝트의 AI 지침에 이름 규칙이 있다",
+      "steps": [
+        "용어집이 있으면 그 코드 이름을 쓰고, 한 뜻에 한 이름만 쓰라는 규칙이 있다",
+        "폴더, 클래스와 파일, 메서드 이름이 각각 무엇을 말해야 하는지와 예가 있다",
+        "뜻이 흐린 이름의 예와, 프레임워크가 정한 이름은 예외라는 말이 있다",
+        "새로 짓는 이름에만 적용하고, 이미 있는 이름은 요청 없이 바꾸지 않는다는 말이 있다",
+        "어떤 스택을 골라도, 연결한 프로젝트에도 같은 규칙이 들어간다"
+      ],
+      "verify": "node --test --test-name-pattern '^naming-rules:' scripts/test/readable-code.test.mjs"
+    },
+    {
+      "id": "review-checks-names",
+      "description": "코드 검토를 시작하면 검토자가 이름을 확인하라는 지시를 받는다",
+      "steps": [
+        "scripts/review code를 돌린 결과에 용어집과 다른 새 이름, 뜻이 흐린 새 이름을 찾으라는 지시가 있다",
+        "검토자가 한 명이든 여러 명이든, 바깥 AI가 함께 있어도, 저장소를 직접 열어 보는 검토자가 이 지시를 받는다",
+        "기획 검토의 지시에는 들어가지 않는다"
+      ],
+      "verify": "node --test --test-name-pattern '^review-checks-names:' scripts/test/readable-code.test.mjs"
+    }
+  ]
+}

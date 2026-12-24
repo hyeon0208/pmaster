@@ -3,6 +3,7 @@
 Product documents for the service built from this template.
 
 - `PRODUCT.md`: product policy (source of truth for what the service does).
+- `GLOSSARY.md`: the words of the service, one table row each: the term, its code name (English) and a plain meaning. Only terms a person confirmed.
 - `features/<feature>/`: one folder per feature.
   - `intent.md`: what and why, success criteria
   - `acceptance.json`: 3 to 10 core behaviors that must pass before the feature counts as done (format below). A bug fix that is not part of an existing feature may use `"kind": "bug"` with 1 to 10 items, the reproduction first
