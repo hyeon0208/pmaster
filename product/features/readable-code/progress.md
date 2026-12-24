@@ -1,0 +1,9 @@
+# readable-code 진행 기록
+
+T-102: 이름 규칙과 용어집.
+
+- 2026-12-24 task: T-102
+- 2026-12-23 approval: 기획서(세 구조, 용어집, 이름 규칙)와 ⚠ 결정 by hyeonjun, "승인 추천데로"
+- 2026-12-24 review: plan 1 reviewers, 10 findings (10 fixed)
+- 2026-12-24 reviewers: default (by hyeonjun)
+- 2026-12-24 approved: intent and acceptance (5 items) by hyeonjun
