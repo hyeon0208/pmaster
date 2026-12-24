@@ -89,7 +89,7 @@ flowchart LR
 - **진입 스킬 하나만 켠다.** 프로젝트에서 모델이 부를 수 있는 것은 `pmx-run`뿐이다(pmaster 저장소에서는 `pmx-start`, `pmx-adopt`도). 단계 스킬(기획, TDD, 리뷰, 백엔드, 프론트엔드, 인프라, verify)은 `disable-model-invocation: true`이고, 단계가 필요할 때 `pmx-run`이 경로로 읽는다. 사람은 여전히 `/<name>`으로 부를 수 있다. 이유: [ADR 0004](docs/project/adr/0004-built-in-skills-off-and-read-by-path.md).
 - **직접 넣는 스킬은 쓰는 곳에.** 화면용으로 넣은 스킬은 `frontend/design/.claude/skills/`에 두고, 그 폴더에서 시작한 세션에서만 읽힌다. 그런 세션에서는 hook이 돌지 않는다(한계 참고).
 - **중복은 알려 준다.** `npm run check:skills`가 프로젝트, 사용자 스킬, 플러그인의 설명을 비교해 남길 스킬 하나를 추천한다(합치지 않는다). 스킬 구성이 바뀌면 SessionStart hook이 이를 돌린다.
-- **문서는 넣지 않고 목록만.** 어떤 `CLAUDE.md`도 문서 본문을 끌어오지 않는다. 세션은 문서마다 한 줄인 목록으로 시작하고, docs guard hook이 변경에 필요한 문서(기능의 intent, 그 코드를 다루는 주제 문서)를 먼저 읽어야 고칠 수 있게 한다.
+- **문서는 넣지 않고 목록만.** 어떤 `CLAUDE.md`도 문서 본문을 끌어오지 않는다. 세션은 문서마다 한 줄인 목록으로 시작하고, docs guard hook이 변경에 필요한 문서(기능의 intent, 그 코드를 다루는 주제 문서)를 먼저 읽어야 고칠 수 있게 한다. `/pmx-ask <질문>`은 문서에서 찾아 근거 문서와 줄을 대며 답한다.
 - **스택 지식은 한곳에**, `docs/reference-code/`. 그 프로젝트 스택의 폴더만 읽는다.
 - **아직 없음:** 스킬마다 효과를 재고 더는 도움이 안 되는 스킬을 지우는 일은 별도 기능으로 계획되어 있다. 지금 `scripts/eval-skills`는 변경 요청에는 `pmx-run`이 불리고 질문에는 안 불리는지 손으로 확인하는 시험일 뿐이다.
 

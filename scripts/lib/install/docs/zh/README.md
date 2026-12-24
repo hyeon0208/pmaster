@@ -13,4 +13,4 @@ scripts/verify          # VERIFIED 才算完成
 ```
 
 规划、计划与任务:`product/PRODUCT.md`、`PLAN.md`、`TASKS.md`。
-文档索引(主题文档与决策记录):[docs/INDEX.md](docs/INDEX.md)。
+文档索引(政策、术语表、界面、规划、主题文档与决策记录):[docs/INDEX.md](docs/INDEX.md)。在 Claude Code 中输入 `/pmx-ask <问题>`，即可从这些文档中查找答案。

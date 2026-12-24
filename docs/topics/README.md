@@ -20,4 +20,4 @@ paths:
 
 `description` (English) starts with "Read when" and says when to read it. `paths` lists the code that needs this doc read first: the docs guard hook blocks a change to a matching file until the doc is read in the session (and again after the doc changes or the conversation is compacted). Each entry must match at least one file.
 
-`docs/INDEX.md` lists every topic and decision record. It is generated (`npm run docs:index`, and by the hook when the agent writes a doc); `npm run check:docs` fails when it is out of date.
+`docs/INDEX.md` lists every topic and decision record, and says where the policy, glossary, screen designs and feature plans are. It is generated (`npm run docs:index`, and by the hook when the agent writes a doc); `npm run check:docs` fails when it is out of date.
