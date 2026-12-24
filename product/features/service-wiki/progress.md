@@ -10,3 +10,5 @@ T-134: 묻기.
 - 2026-12-24 묻기 구현 → 4개 항목 실패 → 통과 (human interventions: 1, 보호 파일 패치 적용)
 - 2026-12-24 approval: 보호 파일 패치 적용 by hyeonjun
 - 2026-12-25 approval: 평소 질문에도 항상 위키부터 찾는 규칙 by hyeonjun, "항상 질문을 하면 위키를 먼저 검색해서 정리해논 사실기반으로 답변하게해"
+- 2026-12-25 self-correct: nothing due
+- 2026-12-25 re-review: CLEAR (content:30871bd68b2c)
