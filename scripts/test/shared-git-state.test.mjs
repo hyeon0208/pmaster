@@ -292,6 +292,14 @@ test("judged-real: a file with tabs in its name and a moved one count with their
   assert.equal(changeOf(p.dir, odd, moved).lines, 1);
 });
 
+test("judged-real: a file that main keeps out of diffs counts no lines, whatever the branch says of it", () => {
+  const p = project({ ".gitattributes": "lock.txt -diff\n", "lock.txt": "old\n" });
+  const head = p.commit({ "lock.txt": SENT, "src/a.mjs": "a();\n", ".gitattributes": "src/a.mjs -diff\n" });
+  const copy = path.join(tmp("sg-kept-"), "copy");
+  copyOf(copy, { from: p.dir, main: p.main, head });
+  assert.equal(changeOf(copy, p.main, head).lines, 3, "one of a.mjs, two of .gitattributes");
+});
+
 const NOT_WHOLE = /^These changed files are not in the diff below, or only in part.*$/m;
 test("judged-real: the reviewers are told which changed files they are not shown, and those count too", async () => {
   const p = project({ ".gitattributes": "lock.txt -diff\n", "lock.txt": "old\n" });
