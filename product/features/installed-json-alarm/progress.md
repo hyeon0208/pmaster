@@ -1,0 +1,12 @@
+# installed-json-alarm 진행 기록
+
+T-138: 설치 기록의 지문을 비밀값으로 잘못 잡는 문제.
+
+- 2026-12-24 task: T-138
+- 2026-12-24 reviewers: 1 (by hyeonjun)
+- 2026-12-24 note: 기획만 함. 승인 전이라 테스트와 코드는 없음
+- 2026-12-24 note: 견본 확인(main 95b503e, gitleaks 8.30.1): 새 프로젝트의 이력, 연결 브랜치, v2.0.0 프로젝트의 업데이트 기록에서 각각 generic-api-key 1건(`scripts/check-secrets` 줄). 업데이트는 계획이 만든 기록을 올려 두고 검사했고, 실제 반영(`--yes`)은 사람만 하므로 돌리지 않음
+- 2026-12-24 review: plan 1 reviewers, 11 findings (9 fixed in the plan, 2 for the person)
+- 2026-12-24 note: 번호는 T-132로 받았으나, 커밋 직전에 #128(T-106)의 브랜치가 T-132를 다른 작업에 써서 빈 번호 T-138로 바꿈. 브랜치 이름은 그대로
+- 2026-12-24 approved: acceptance (bug, 3 items) by hyeonjun
+- 2026-12-24 approval: 승인 요청(`installed-json-approval`)을 쉬운 말로 다시 설명받고 답함: "네". 승인된 것: 지문 앞에 `sha256:`을 붙이는 방법, 완료 기준 3개, 보호 파일 2개(`scripts/lib/install/install.mjs`, `scripts/lib/update/notice.mjs`), 다음 pmaster 릴리스는 이 작업 뒤로 함, 이미 막힌 프로젝트에는 고친 버전으로 다시 연결하라고 안내함
