@@ -23,7 +23,7 @@ Only the entry skills are on (the model sees their descriptions). The others are
 | all | Prove a feature works and collect evidence before saying done | off | `verify` |
 | all | A mistake repeats, or a person states a rule to keep | off | `pmx-correct` |
 | `frontend/design/` | Create or change a screen design, compare it with the built screen | off | `design-sync` |
-| `backend/` | Change the API, domain or persistence | off | `be-feat` |
+| `backend/`, or the server code of a Next.js app | Change the API, domain or persistence | off | `be-feat` |
 | `frontend/` | Change screens or frontend code | off | `fe-feat` |
 | `infra/` | Change Terraform | off | `infra-check` |
 

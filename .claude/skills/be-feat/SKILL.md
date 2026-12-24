@@ -1,12 +1,14 @@
 ---
 name: be-feat
-description: Backend stage for backend/. Use when a task changes the backend (API, domain, persistence), from pmx-run or directly. Reads the reference code for the configured stack, implements with that stack's tools, and passes its checks with the architecture rules and the API contract.
+description: Backend stage for backend/, or for the server code of a Next.js app (stack.backend nextjs). Use when a task changes the backend (API, domain, persistence), from pmx-run or directly. Reads the reference code for the configured stack, implements with that stack's tools, and passes its checks with the architecture rules and the API contract.
 disable-model-invocation: true
 ---
 
 # be-feat
 
 Owns `backend/`. Also read `backend/AGENTS.md`. Before you start, read `docs/experts/backend.md` and `docs/experts/security.md` and, if they are there, `product/experts/backend.md` and `product/experts/security.md` (the same experts for this service), and work from those viewpoints.
+
+**Next.js app:** when `stack.backend` in `workflow.config.json` is `nextjs`, this skill owns the server code of the Next.js app instead of `backend/`: Route Handlers, Server Actions, the proxy, server-only modules and the data its pages read. Before you start, always read all three viewpoints: `docs/experts/backend.md`, `docs/experts/security.md` and `docs/experts/frontend.md`, and `product/experts/backend.md`, `product/experts/security.md` and `product/experts/frontend.md`. Skip a guide that is not installed. The reference is `docs/reference-code/frontend/nextjs/`, server side included: read it wherever a step below names `docs/reference-code/backend/<stack>/`, and take the check commands and the app's folder from the `Commands` section of its first guide.
 
 1. **Reference first.** Stack = `stack.backend` in `workflow.config.json` (default `spring-boot`). Read `docs/reference-code/backend/<stack>/**/[CONTEXT]_guidelines.md` and follow the same structure and naming. Never use code from `[IGNORE]_deprecated.md`. Do not read other stacks' folders. Test tools, naming and commands come from there, not from this file; where the reference does not say (an adopted project may have none yet), follow the existing code and tests.
 2. **Versions.** Build files must match the baseline line in the reference (`scripts/verify` check `reference-versions`). If they differ, change the build file to the baseline. Raising the baseline is a person's decision (new library or cost).

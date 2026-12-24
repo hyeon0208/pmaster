@@ -64,6 +64,10 @@ export function skillsFor(a) {
   return s;
 }
 
+// A backend in a package of its own. With backend "nextjs" the server code is inside the Next.js app, so the project
+// needs no Java in CI, no Kotlin architecture tests and no API contract between two packages.
+export const hasBackendPackage = (a) => a.backend !== "none" && a.backend !== "nextjs";
+
 // The expert guides a project gets: its areas', and those every project needs (docs/experts/).
 export function expertsFor(a) {
   const e = ["planner", "qa", "security"];
@@ -166,7 +170,7 @@ export function dropSections(text, headings) {
 
 // ci.yml markers (`# pmx-init: pmaster-only|backend|frontend`): on a "- name:" line the whole step, else that line.
 export function stripCiMarkers(text, a) {
-  const keep = (tag) => tag === "backend" ? a.backend !== "none" : tag === "frontend" ? a.frontend !== "none" : false;
+  const keep = (tag) => tag === "backend" ? hasBackendPackage(a) : tag === "frontend" ? a.frontend !== "none" : false;
   const lines = text.split("\n");
   const out = [];
   for (let i = 0; i < lines.length; i++) {

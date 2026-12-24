@@ -1,5 +1,5 @@
 # Features Context
-<!-- updated: 2026-12-08 -->
+<!-- updated: 2026-12-24 -->
 
 A feature lives in `src/features/<name>/` and exports only through `index.ts` (the same rule as react-vite; lint enforces it). A feature holds its API functions (`api.ts`), display components, and an async Server Component that loads the data.
 
@@ -23,6 +23,6 @@ export async function HealthSection() {
 }
 ```
 
-Send changes through Server Actions (async functions in a `'use server'` file). Inside the action, validate the input and check permissions before calling the API, then refresh the changed screen with `revalidatePath` or `revalidateTag`. Treat an action like a public HTTP endpoint.
+Send changes through Server Actions. What each action must check, return and refresh is in `../server/[CONTEXT]_guidelines.md`.
 
 Sources: https://nextjs.org/docs/app/guides/testing/vitest, https://nextjs.org/docs/app/getting-started/mutating-data, vercel/next-learn dashboard

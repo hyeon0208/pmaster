@@ -82,6 +82,9 @@ test("nxa-find: one Next.js app is found wherever it is, and its server code is 
   const both = stackOf({ "package.json": NEXT, "app/page.tsx": PAGE, "src/app/page.tsx": PAGE, "src/app/api/route.ts": ROUTE });
   assert.deepEqual(both.stack, ["nextjs", "none"], "Next.js ignores src/app when app/ is there, so its route is not server code");
   assert.match(both.notes, /src\/app[^\n]*ignore|ignore[^\n]*src\/app/);
+  // Next.js ignores src/pages only as routes: the app still runs what it imports from there.
+  const layers = stackOf({ "package.json": NEXT, "app/page.tsx": PAGE, "src/pages/home/ui.tsx": PAGE, "src/pages/home/save.ts": "'use server'\n\nexport async function save() {}\n" });
+  assert.deepEqual(layers.stack, ["nextjs", "nextjs"]);
 });
 
 test("nxa-ask: what cannot be decided is asked and not guessed, and the question reaches the person", () => {
@@ -100,6 +103,10 @@ test("nxa-ask: what cannot be decided is asked and not guessed, and the question
   const vite = stackOf({ ...under("frontend", { "package.json": VITE, "src/main.tsx": PAGE }), ...under("apps/web", { "package.json": NEXT, "app/page.tsx": PAGE, "app/api/route.ts": ROUTE }) });
   assert.deepEqual(vite.stack, ["react-vite", "none"]);
   assert.match(vite.notes, /apps\/web/);
+
+  const other = stackOf({ "backend/main.py": "print(1)\n", ...under("web", { "package.json": NEXT, "app/page.tsx": PAGE, "proxy.ts": "export function proxy() {}\n" }) });
+  assert.deepEqual(other.stack, ["nextjs", "nextjs"]);
+  assert.match(other.notes, /backend\/[^\n]*Next\.js app[^\n]*Which[^\n]*be-feat/, "with a server in backend/ too, the person says which one be-feat owns");
 
   const dir = sample({ ...two, "backend/main.py": "print(1)\n" });
   const r = adopt(dir, "--print-answers");
@@ -175,6 +182,21 @@ test("nxa-install: connecting for real gives both stage skills, leaves the app b
   assert.equal(t.status, 0, t.stdout + t.stderr);
   assert.deepEqual([...new Set(installs(workflow(two)))], ["(cd apps/admin && npm ci)", "(cd 'apps/my site' && npm ci)"]);
   assert.match(t.stdout, /apps\/admin[^\n]*package-lock\.json/, "npm ci would fail there");
+
+  // Where the frontend/ line or the root npm ci was right, it stays the only one: an update must not change the CI of a
+  // project that was connected before. The apps those lines do not install are named.
+  const site = { "package.json": NEXT, "package-lock.json": lock, "app/page.tsx": PAGE };
+  for (const [name, files, want] of [
+    ["frontend/ and another app", { ...under("frontend", site), ...under("docs-site", site) }, ["(cd frontend && npm ci)"]],
+    ["a root package without workspaces", { "package.json": '{"name":"tools"}', "package-lock.json": lock, ...under("docs-site", site) }, []],
+  ]) {
+    const d = sample(files);
+    const { notes, files: planned } = adoptFiles({ ...analyze(d).answers, frontend: "nextjs" }, d, repo, { appPackage: "package.json" in files, ownDocs: false });
+    assert.deepEqual([...new Set(installs(planned.get(".github/workflows/pmaster.yml").data.toString()))], want, name);
+    assert.match(notes.join("\n"), /docs-site[^\n]*\(cd docs-site && npm ci\)/, name);
+  }
+  const workspaces = sample({ "package.json": '{"workspaces":["apps/*"]}', "package-lock.json": lock, ...under("apps/web", { "package.json": NEXT, "app/page.tsx": PAGE }) });
+  assert.doesNotMatch(adopt(workspaces).stdout, /cd apps\/web/, "the root npm ci installs a workspace");
 });
 
 const GUIDES = ["backend", "frontend", "security"];
