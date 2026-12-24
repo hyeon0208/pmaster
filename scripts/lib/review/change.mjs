@@ -41,7 +41,7 @@ export function changeOf(root, base, head) {
   for (const f of (names ?? "").split("\0").filter(Boolean)) {
     if (!RECORD.test(f)) changed.push(f);
   }
-  const added = (git(root, "diff", ...range, "-U0", "--no-ext-diff", "--no-color", "--", PROGRESS) ?? "").split("\n").filter((l) => /^\+(?!\+\+ )/.test(l)).map((l) => l.slice(1));
+  const added = (git(root, "diff", ...range, "-U0", "--no-ext-diff", "--no-textconv", "--no-color", "--", PROGRESS) ?? "").split("\n").filter((l) => /^\+(?!\+\+ )/.test(l)).map((l) => l.slice(1));
   let mark = markIn(added.join("\n"));
   const result = () => {
     const why = names === null ? "git could not list the changed files" : changed.find(riskyPath) ?? mark;

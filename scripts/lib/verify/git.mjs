@@ -14,6 +14,9 @@ export function git(cwd, args) {
   return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
 }
 
+// For a patch that is judged or parsed: the same text whatever diff program or format the person uses.
+export const PATCH = ["--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/"];
+
 const shaOf = (cwd, ref) => git(cwd, ["rev-parse", "--verify", "-q", `${ref}^{commit}`]).out; // "" when there is none
 
 // A local branch behind its remote copy (a pull request merged on GitHub, not pulled yet) would make work already on
@@ -110,7 +113,7 @@ export function refusedRevert(top, mergeBase, env = process.env) {
 // committed: judge HEAD as it is; the caller merges the commit, so uncommitted files do not matter.
 export function exactRevertOf(top, mergeBase, { depth = 200, committed = false } = {}) {
   if (!committed && git(top, ["status", "--porcelain"]).out) return null;
-  const mine = git(top, ["diff", "--binary", mergeBase, "HEAD"]).out;
+  const mine = git(top, ["diff", "--binary", ...PATCH, mergeBase, "HEAD"]).out;
   if (!mine) return null;
   const id = patchId(top, `${mine}\n`);
   if (!id) return null;
@@ -118,7 +121,7 @@ export function exactRevertOf(top, mergeBase, { depth = 200, committed = false }
   for (const c of commits) {
     const parent = git(top, ["rev-parse", "-q", "--verify", `${c}^1`]);
     if (!parent.ok) continue;
-    if (patchId(top, `${git(top, ["diff", "--binary", c, parent.out]).out}\n`) === id) return c;
+    if (patchId(top, `${git(top, ["diff", "--binary", ...PATCH, c, parent.out]).out}\n`) === id) return c;
   }
   return null;
 }

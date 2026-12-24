@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gitConfig } from "../git-config.mjs";
-import { exactRevertOf, refusedRevert, revertExceptionAllowed, git, namedBase, resolveBase } from "../verify/git.mjs";
+import { exactRevertOf, refusedRevert, revertExceptionAllowed, git, namedBase, PATCH, resolveBase } from "../verify/git.mjs";
 import { isProtectedRel } from "../guard.mjs";
 
 // Test files, relative to the audited root, at any depth so sub-projects (examples/<name>/) are included.
@@ -83,8 +83,7 @@ function parseDiff(text) {
   return files;
 }
 
-// The same output whatever the settings of the repository or of the person say.
-const DIFF = ["-c", "core.quotePath=false", "diff", "-U0", "-M", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"];
+const DIFF = ["-c", "core.quotePath=false", "diff", "-U0", "-M", ...PATCH];
 function diffFiles(top, args) {
   const diff = git(top, [...DIFF, ...args]);
   if (!diff.ok) throw new Error(`git diff failed: ${diff.err}`);

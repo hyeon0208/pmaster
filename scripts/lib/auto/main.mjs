@@ -9,7 +9,7 @@
 // the hooks frozen at the start (--settings, stage-1 test T8) and PMX_AUTO_RUN set.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -18,11 +18,11 @@ import { gitConfig } from "../git-config.mjs";
 import { isProtectedRel } from "../guard.mjs";
 import { callReviewer, enabled as crossEnabled, loadKeys, readConfig as readCrossConfig, secretProblem } from "../cross-review.mjs";
 import { prTemplate, prTextFile, readBody } from "../pr-body.mjs";
-import { exactRevertOf, ORIGIN_MAIN } from "../verify/git.mjs";
+import { exactRevertOf, ORIGIN_MAIN, PATCH } from "../verify/git.mjs";
 import { runLimited } from "../verify/limited.mjs";
 import { mainCheckout } from "../mistakes.mjs";
 import { runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
-import { copyOf, copyProblem, dropFolder, folderOf, nameSuffix, publicWords } from "./copy.mjs";
+import { copyOf, copyProblem, dropFolder, folderOf, nameSuffix, publicWords, withoutLogin } from "./copy.mjs";
 import { publish } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
@@ -490,6 +490,7 @@ class Runner {
   constructor(root, mode) {
     this.reviews = {};
     this.answers = {}; // every review of this run by file (reviewFile), also those of an earlier runner process
+    this.copies = new Map(); // where the copy of each task (and "final") is now (copy)
     this.root = root;
     this.mode = mode;
     this.dir = stateDir(root);
@@ -601,7 +602,7 @@ class Runner {
         setStop(this.dir, problem);
         this.log({ event: "stop", reason: problem });
       }
-      if (main) run.startMain ??= main;
+      if (main && !run.unread) run.startMain ??= main;
       if (state?.origin) this.checkRecord(state);
       this.report();
       // Always read again (also on resume): main may have been fixed, or broken by someone else.
@@ -626,7 +627,7 @@ class Runner {
       this.log({ event: "error", message: e.message });
     } finally {
       guard?.kill();
-      dropFolder(this.copyDir());
+      dropFolder(path.join(this.runDir, "git"));
       run.pid = null;
       run.endedAt = new Date().toISOString();
       this.save();
@@ -826,15 +827,19 @@ class Runner {
     return folders;
   }
 
-  // The repository that the commits of a task (or "final") are judged in, made again each time: the checks and the
-  // reviewers run the leader's code. Returns why it could not be made, in the run's words, or null.
-  copyDir(name = "") {
-    return path.join(this.runDir, "git", name);
+  // The repository that the commits of a task (or "final") are judged in, made again each time and in a new place: the
+  // checks and the reviewers run the leader's code, know the place that their folder borrows from, and may leave a
+  // process behind. copy returns why it could not be made, in the run's words, or null.
+  copyDir(name) {
+    return this.copies.get(name);
   }
 
   copy(name, commits) {
     const at = Date.now();
+    this.dropCopy(name);
     try {
+      mkdirSync(path.join(this.runDir, "git"), { recursive: true });
+      this.copies.set(name, mkdtempSync(path.join(this.runDir, "git", `${name}-`)));
       copyOf(this.copyDir(name), { from: this.root, attributes: this.run.startMain, ...commits });
     } catch (e) {
       return this.notCopied(name, e.message);
@@ -843,9 +848,14 @@ class Runner {
     return null;
   }
 
-  // Why a commit could not be judged, in the run's words. The log on this computer keeps git's own.
+  dropCopy(name) {
+    if (this.copies.has(name)) dropFolder(this.copyDir(name));
+    this.copies.delete(name);
+  }
+
+  // Why a commit could not be judged, in the run's words. The log on this computer keeps git's own, but for a login.
   notCopied(name, problem) {
-    this.log({ event: "not-copied", name, problem });
+    this.log({ event: "not-copied", name, problem: withoutLogin(problem) });
     return textOf(this.run.lang).runner.notCopied(this.publicWords(problem));
   }
 
@@ -867,7 +877,7 @@ class Runner {
       const f = main ? git(cwd, "fetch", "-q", "origin", "refs/heads/main") : said;
       if (main && f.ok && git(cwd, "cat-file", "-e", `${main}^{commit}`).ok) return { main };
       if (tries === MAIN_TRIES || this.stopped()) {
-        this.log({ event: "main-unread", problem: f.err });
+        this.log({ event: "main-unread", problem: withoutLogin(f.err) });
         return { problem: `could not read main from origin: ${this.publicWords(f.err.split("\n")[0]) || "no answer"}` };
       }
       await sleep(POLL_MS);
@@ -885,7 +895,7 @@ class Runner {
   async reviewFolder(dir, { name, sha, main, ctx, task }) {
     const person = this.person();
     try {
-      folderOf(dir, { copy: this.copyDir(name), sha, main, origin: person.origin });
+      folderOf(dir, { copy: this.copyDir(name), sha, main, origin: person.origin, attributes: true });
     } catch (e) {
       ctx.problem = this.notCopied(name, e.message);
       return null;
@@ -900,6 +910,7 @@ class Runner {
     const run = this.run;
     if (!(await this.settleMain())) return;
     const { main: head, problem: unread } = await this.fetchMain(this.root);
+    if (this.stopped()) return this.save(); // a resume does this check again
     const copied = () => this.copy("final", { main: head, head });
     // Not checked is not passed: the report says why.
     const failed = (why) => {
@@ -909,15 +920,15 @@ class Runner {
     };
     let problem = unread ?? copied();
     if (problem) return failed(problem);
-    const repo = this.copyDir("final");
     // verify against main itself: every check and acceptance item runs, but not the red check, which each pull request
     // already passed on its branch (a squash merge puts the criteria and the implementation in one commit, so red
     // cannot be judged across merges; live test 2026-12-14). audit-run still compares with the start of the run.
-    const checks = frozenChecks(repo, run.frozenDir, head, this.workDir("judge"), run.startMain, { verifyBase: head, keepIn: this.checksDir(), ...this.person() });
+    const checks = frozenChecks(this.copyDir("final"), run.frozenDir, head, this.workDir("judge"), run.startMain, { verifyBase: head, keepIn: this.checksDir(), ...this.person() });
     this.installCut(checks.installCut ?? []);
     problem = checks.problem ? this.notCopied("final", checks.problem) : copied(); // again: the checks ran the branches' code
     if (problem) return failed(problem);
-    const diff = git(repo, "diff", `${run.startMain}...${head}`).out.slice(0, 400_000);
+    const repo = this.copyDir("final");
+    const diff = git(repo, "diff", ...PATCH, `${run.startMain}...${head}`).out.slice(0, 400_000);
     const ctx = {
       runDir: path.join(this.runDir, "final"), runId: run.id, root: this.root, sha: head, round: again ? 2 : 1, settings: path.join(run.frozenDir, "settings.json"),
       words: run.words, acceptance: null, diff, open: [], decisions: "", checkout: this.root,
@@ -1052,7 +1063,7 @@ class Runner {
     try {
       await this.rounds(task);
     } finally {
-      dropFolder(this.copyDir(task.id));
+      this.dropCopy(task.id);
     }
   }
 
@@ -1078,7 +1089,7 @@ class Runner {
     const ciAlone = (cwd) => ciChecksAlone({ git, wt: cwd, main: lastMain, cfg, changed: changedPaths(git, cwd, `${lastMain}...HEAD`) });
     let ci = ciAlone(wt);
     // Where the commits of each round are judged. The leader's folder is only for the leader, the rebase and the push.
-    const repo = this.copyDir(task.id);
+    let repo;
     // waiting: what CI and the reviewers said when the task was put back until main is fixed.
     let prompt = task.sessionId ? task.waiting ?? "Continue the task where you stopped." : leaderPrompt(task, run, branch, { ci });
     prompt = [prompt, cutNote(installCut)].filter(Boolean).join("\n\n");
@@ -1156,7 +1167,12 @@ class Runner {
         continue;
       }
       if (!task.shas.includes(head)) task.shas.push(head);
-      let problem = this.copy(task.id, { main, head });
+      const copied = (now = main) => {
+        const why = this.copy(task.id, { main: now, head });
+        repo = this.copyDir(task.id);
+        return why;
+      };
+      let problem = copied();
       if (problem) return this.hold(task, problem, task.pr);
       // The merge gate's criteria check first: it only reads git, and finding it out after the steps below
       // cost a whole extra round (20 to 35 minutes).
@@ -1181,7 +1197,7 @@ class Runner {
         this.save();
         checks = frozenChecks(repo, run.frozenDir, head, this.workDir("judge"), main, { keepIn: this.checksDir(), ...this.person() });
         this.installCut(checks.installCut ?? [], task);
-        problem = checks.problem ? this.notCopied(task.id, checks.problem) : this.copy(task.id, { main, head }); // again: the checks ran the leader's code
+        problem = checks.problem ? this.notCopied(task.id, checks.problem) : copied(); // again: the checks ran the leader's code
         if (problem) return this.hold(task, problem, task.pr);
       }
       if (!ci && (checks.verify !== "VERIFIED" || checks.audit !== "PASS")) {
@@ -1227,7 +1243,7 @@ class Runner {
       const ctx = {
         ...outsideChange({ git, wt: repo, main, head, changed }),
         runDir: this.runDir, runId: run.id, root: this.root, sha: head, round: task.round, settings: path.join(run.frozenDir, "settings.json"),
-        words: run.words, acceptance: task.acceptanceApproved ?? acceptanceAt(repo, head), diff: git(repo, "diff", `${main}...${head}`).out.slice(0, 400_000),
+        words: run.words, acceptance: task.acceptanceApproved ?? acceptanceAt(repo, head), diff: git(repo, "diff", ...PATCH, `${main}...${head}`).out.slice(0, 400_000),
         open: openCriticals(answers(), head), decisions: decisions.map((d) => `${d.id}: ${d.verdict} — ${d.reason}`).join("\n"),
         checkout: this.root, worktreeAt: (sha, seat) => this.reviewFolder(this.workDir("review", sha.slice(0, 12), seat), { name: task.id, sha, main, ctx, task }),
       };
@@ -1254,7 +1270,7 @@ class Runner {
       // The gate, with the frozen tools' facts.
       const now = await this.fetchMain(wt);
       if (this.stopped()) return this.save();
-      problem = now.problem ?? this.copy(task.id, { main: now.main, head });
+      problem = now.problem ?? copied(now.main);
       if (problem) return this.hold(task, problem, task.pr);
       const base = git(repo, "merge-base", now.main, head).out;
       const criteria = criteriaFacts(repo, base, head, task);

@@ -175,18 +175,25 @@ test("judged-real: attributes in the person's home hide nothing from the reviewe
   assert.equal(x.task.need, 4);
 }));
 
-test("judged-real: a diff program that the person uses does not change what the reviewers are given", () => atHome({ ".gitconfig": "[diff]\n\texternal = true\n\tnoprefix = true\n" }, async () => {
+test("judged-real: a diff program that the person uses does not change what the reviewers are given", () => atHome({ ".gitconfig": "[diff]\n\texternal = true\n\tnoprefix = true\n\tignoreSubmodules = all\n" }, async () => {
   const p = project();
-  const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }), { reviewers: "1-5" });
+  const x = runnerFor(p, ({ wt }) => {
+    commitIn(wt)({ ...criteria, "big.txt": SENT });
+    gitIn(wt)("update-index", "--add", "--cacheinfo", `160000,${p.main},sub`);
+    gitIn(wt)("commit", "-qm", "a submodule");
+  }, { reviewers: "1-5", reviewer: `git diff --no-ext-diff ${MAIN} HEAD >> "$FAKE_LOGS/own"` });
   await x.go();
   assert.match(x.read("asked"), /^diff --git a\/big\.txt b\/big\.txt$/m);
   assert.match(x.read("asked"), /^\+SENT$/m);
-  assert.match(x.read("session"), /^\+SENT$/m, "git in a reviewer's session shows it");
+  assert.match(x.read("asked"), /^\+Subproject commit /m);
+  assert.match(x.read("asked"), /git diff --no-ext-diff/, "a reviewer is told how git shows it in its own session");
+  assert.match(x.read("own"), /^\+SENT$/m);
   assert.equal(x.task.need, 4);
-  p.commit({ "big.txt": SENT });
-  p.g("push", "-q", "origin", "HEAD:refs/heads/main");
-  const y = runnerFor(p);
-  Object.assign(y.run, { startMain: p.main });
+  const q = project();
+  q.commit({ "big.txt": SENT });
+  q.g("push", "-q", "origin", "HEAD:refs/heads/main");
+  const y = runnerFor(q);
+  Object.assign(y.run, { startMain: q.main });
   y.task.status = "merged";
   await y.go(() => y.r.finalCheck());
   assert.match(y.read("asked"), /^\+SENT$/m, "nor the final check's");
@@ -466,7 +473,11 @@ test("folder-needs: a reviewer's guard keeps the person's checkout and the other
   for (const dir of [p.dir, task]) assert.equal(write(path.join(dir, "scripts", "x.mjs"), p.dir).status, 2, `${dir} is kept`);
   assert.equal(write(path.join(own, "notes.txt"), p.dir).status, 0, "control: its own folder is open");
   assert.equal(write(path.join(own, "notes.txt"), path.join(own, "nothing-here")).status, 2, "no list: blocked");
-  assert.equal(write(path.join(own, "notes.txt"), "").status, 2, "a reviewer that was not told the checkout: blocked");
+  const { r } = runnerFor(p);
+  const untold = r.workDir("review", "0123abcd", "bugs-1");
+  gitIn(os.tmpdir())("clone", "-q", p.origin, untold);
+  assert.equal(guardOf(untold, "", path.join(untold, "notes.txt")).status, 2, "a reviewer that was not told the checkout: blocked");
+  assert.equal(guardOf(untold, p.dir, path.join(untold, "notes.txt")).status, 0, "control: told");
 });
 
 test("folder-needs: a reviewer of a runner from before PMX_AUTO_MAIN works in a worktree of the person's repository, which lists the folders itself", () => {

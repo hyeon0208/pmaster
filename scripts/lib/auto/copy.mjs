@@ -29,17 +29,18 @@ function repository(dir, settings = {}) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(path.dirname(dir), { recursive: true });
   git(path.dirname(dir), "init", "-q", "--template=", dir);
-  for (const [k, v] of Object.entries({ "core.attributesFile": "/dev/null", "maintenance.auto": "false", ...settings })) git(dir, "config", k, v);
+  for (const [k, v] of Object.entries({ "core.attributesFile": "/dev/null", "maintenance.auto": "false", "diff.ignoreSubmodules": "none", ...settings })) git(dir, "config", k, v);
 }
+
+const RULES = "refs/pmx/attributes";
 
 // The commits main (as origin's main), head (as HEAD) and attributes, with their history and tags, from the repository
 // `from`. attributes: the commit whose rules say which files stay out of diffs, the main that the run began with: never the
 // branch, nor what the run merged since. There are no files, so git reads them there only (attr.tree); a git older than
 // 2.43 shows every file.
 export function copyOf(dir, { from, main, head, attributes = main }) {
-  const rules = "refs/pmx/attributes";
-  repository(dir, { "attr.tree": rules });
-  const refs = [[ORIGIN_MAIN, main], ["refs/pmx/head", head], [rules, attributes]];
+  repository(dir, { "attr.tree": RULES });
+  const refs = [[ORIGIN_MAIN, main], ["refs/pmx/head", head], [RULES, attributes]];
   fetch(dir, from, ...refs.map(([ref, sha]) => `+${sha}:${ref}`));
   // From a repository with cut history git leaves a commit out and still ends well.
   for (const [ref, sha] of refs) if (git(dir, "for-each-ref", "--format=%(objectname)", ref) !== sha) throw new Error(`git fetch did not bring ${sha}`);
@@ -48,13 +49,15 @@ export function copyOf(dir, { from, main, head, attributes = main }) {
 
 // A checkout of sha with a .git of its own: the refs of the copy and origin's address, the objects borrowed from the copy.
 // main: what origin's main is there, whatever a session that is already at work made of the copy's.
-export function folderOf(dir, { copy, sha, main, origin }) {
+// attributes: git shows files there by the rules that copyOf was given, not by the ones that sha commits (a reviewer's).
+export function folderOf(dir, { copy, sha, main, origin, attributes = false }) {
   repository(dir);
   writeFileSync(path.join(dir, ".git", "objects", "info", "alternates"), `${git(copy, "rev-parse", "--path-format=absolute", "--git-path", "objects")}\n`);
   if (origin) git(dir, "remote", "add", "origin", origin);
   fetch(dir, copy, "+refs/*:refs/*");
   if (main) git(dir, "update-ref", ORIGIN_MAIN, main);
   git(dir, "checkout", "-q", "--detach", sha);
+  if (attributes) git(dir, "config", "attr.tree", RULES);
 }
 
 // A process that a check left behind may still write there: what stays goes with the run's folders later.
@@ -86,6 +89,10 @@ export const nameSuffix = (dir) => createHash("sha256").update(dir).digest("hex"
 const real = (dir) => { try { return realpathSync(dir); } catch { return dir; } };
 const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// Git's words for the log on this computer: without the login in an address.
+const LOGIN = /(\w:\/\/)[^\s/']+@/g;
+export const withoutLogin = (text) => text.replace(LOGIN, "$1");
+
 // Git's words for a hold reason or the report, which may become a public issue: without the folders of this computer
 // (`folders` are known ones, whose names may hold spaces) and without the login in an address.
 export function publicWords(text, folders = []) {
@@ -93,6 +100,6 @@ export function publicWords(text, folders = []) {
   return known.reduce((t, f) => t.replace(new RegExp(`${literal(f)}[^\\s'":]*`, "g"), "…"), text)
     .replace(/'(?:file:\/\/|[A-Za-z]:[\\/]|\/)[^']*'/g, "'…'")
     .replace(/file:\/\/\S+/g, "…")
-    .replace(/(\w:\/\/)[^\s/']+@/g, "$1")
+    .replace(LOGIN, "$1")
     .replace(/(?<![\w.:/])(?:[A-Za-z]:[\\/]|\/)[^\s'":]+/g, "…");
 }
