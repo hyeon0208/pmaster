@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `/pmx-auto` keeps each reviewer's answer on disk as soon as it comes. When the computer goes off while another reviewer still works, a critical problem that was already found stays open after `/pmx-auto resume`, and the task is not merged until a reviewer closes it with a reason. Before, that answer was lost and the task could be merged. A run started before this update goes on with its own copy of the old code.
 - What `/pmx-auto` checks and reviews is what it merges, whatever a leader session leaves in the `.git` folder it shares with your checkout. The runner now judges each commit in a repository of its own, and the frozen checks and the reviewers work in folders with their own `.git`. Update soon if you use `/pmx-auto`.
   - `scripts/pmx-auto check` tries this before a start and says what to do when it does not work: a clone with cut history (`git fetch --unshallow`) or one that holds only part of the files (clone it again). A task that meets this during a run is put on hold with git's reason.
   - A run and each of its tasks begin at the main that origin names, and are judged against it. When it cannot be read for about five minutes, a run stops before its first task and a task is put on hold. Before, the copy of main on your computer was used.
