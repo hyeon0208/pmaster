@@ -17,3 +17,5 @@ T-138: 설치 기록의 지문을 비밀값으로 잘못 잡는 문제.
 - 2026-12-24 re-review: CLEAR (content:9a7869f5f7ac)
 - 2026-12-24 note: main이 #131로 바뀌어 한 번 맞춤. 겹친 것은 `TASKS.md`의 줄 자리뿐이라 T-133 줄을 한 줄 위로 옮겼고, 이 작업의 코드는 그대로. 다시 확인: `check:docs`, 관련 테스트 17개 통과
 - 2026-12-24 re-review: CLEAR (content:9135c869dcbe)
+- 2026-12-25 note: main이 #133, #134로 바뀌어 `TASKS.md`와 `CHANGELOG.md`에서 겹침. 이 작업의 줄 자리만 옮겨 맞췄고(T-133, T-138 줄, CHANGELOG 3줄) main의 줄과 이 작업의 코드는 그대로. 다시 확인: 관련 테스트 173개, `check:docs`, `check:config`, `audit-run` 통과
+- 2026-12-25 re-review: CLEAR (content:f4ec3e1826ac)
