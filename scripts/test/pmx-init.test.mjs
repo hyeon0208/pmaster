@@ -6,7 +6,7 @@ import path from "node:path";
 import { QUESTIONS, normalize, visible } from "../lib/install/answers.mjs";
 import { planFiles, stripCiMarkers } from "../lib/install/install.mjs";
 import { REQUIRED_CHECKS, githubPlan, printable, runPlan } from "../lib/install/github.mjs";
-import { choicesOf, defaultFolder, defaultIndex, moveIndex, projectsDir, saveProjectsDir, userConfigFile } from "../lib/install/wizard.mjs";
+import { choicesOf, defaultFolder, defaultIndex, projectsDir, saveProjectsDir, userConfigFile } from "../lib/install/wizard.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
@@ -59,7 +59,8 @@ test("wizard model: NestJS and Pen cannot be picked, defaults, hidden questions"
     const opts = choicesOf(q(k));
     const i = opts.findIndex((o) => o.value === v);
     assert.ok(opts[i].disabled);
-    for (let s = 0; s < opts.length; s++) assert.notEqual(moveIndex(opts, s, 1), i);
+    // It can be looked at, but Enter on it stays on the question (setup-wizard.test.mjs, shape-before-stack).
+    assert.notEqual(defaultIndex({ ...q(k), fallback: () => v }, {}), i, "never the default");
   }
   const pick = (k, a = {}) => choicesOf(q(k))[defaultIndex(q(k), a)].value;
   assert.equal(pick("design"), "ai");
