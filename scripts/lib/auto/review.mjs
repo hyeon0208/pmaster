@@ -11,7 +11,7 @@ import path from "node:path";
 import { enabled, isSecretFile, loadKeys, callReviewer, neverSent, readConfig as readCrossConfig, redactor, secretProblem } from "../cross-review.mjs";
 import { runWithLimits } from "./claude.mjs";
 import { nameSuffix } from "./copy.mjs";
-import { readJson, writeJson } from "./state.mjs";
+import { readJson } from "./state.mjs";
 import { textOf } from "./text.mjs";
 import { changeOf } from "../review/change.mjs";
 import { apartVars, ORIGIN_MAIN } from "../verify/git.mjs";
