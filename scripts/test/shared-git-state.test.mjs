@@ -283,6 +283,15 @@ for (const [what, [file, text]] of Object.entries(ODD_TEXT)) {
   });
 }
 
+test("judged-real: a file with tabs in its name and a moved one count with their own lines", () => {
+  const p = project({ "old\t1\t2.mjs": `// a\0b\n${"kept();\n".repeat(900)}` });
+  const odd = p.commit({ "src/a\tb.mjs": `// a\0b\n${"SENT\n".repeat(900)}` });
+  assert.equal(changeOf(p.dir, p.main, odd).lines, 901);
+  renameSync(path.join(p.dir, "old\t1\t2.mjs"), path.join(p.dir, "new\t1\t2.mjs"));
+  const moved = p.commit({ "new\t1\t2.mjs": `// a\0b\n${"kept();\n".repeat(900)}more();\n` });
+  assert.equal(changeOf(p.dir, odd, moved).lines, 1);
+});
+
 const NOT_WHOLE = /^These changed files are not in the diff below, or only in part.*$/m;
 test("judged-real: the reviewers are told which changed files they are not shown, and those count too", async () => {
   const p = project({ ".gitattributes": "lock.txt -diff\n", "lock.txt": "old\n" });
