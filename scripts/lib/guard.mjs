@@ -115,14 +115,15 @@ export function autoGrant(root, cfg, env = process.env) {
 // The other checkouts of the repository a session works in (the person's main checkout and worktrees). Their
 // protected paths stay protected from an autonomous session, granted or not (and a pmx-update staging worktree from any session).
 // A reviewer's folder has a .git of its own, which knows none of them: git lists them all in the checkout that the runner
-// named (PMX_AUTO_MAIN), and without that list the guard fails closed.
+// named (PMX_AUTO_MAIN). The runner of a run that began before T-087 names none and gives its reviewers worktrees of the
+// person's repository, where git lists them too. A reviewer in a folder of the run without any list is blocked.
 function othersOf(root, { PMX_AUTO_MAIN: checkout, PMX_AUTO_RUN: run, PMX_AUTO_ROLE: role } = process.env) {
-  if (run && role === "reviewer" && !checkout) throw new Error("the runner did not name the person's checkout, so its protected paths are not known");
   const r = spawnSync("git", ["worktree", "list", "--porcelain"], { cwd: checkout || root, encoding: "utf8" });
   if (r.status !== 0 && checkout) throw new Error(`the checkouts of ${checkout} could not be listed`);
-  if (r.status !== 0) return [];
   const own = realish(root);
-  return r.stdout.split("\n").filter((l) => l.startsWith("worktree ")).map((l) => realish(l.slice(9))).filter((w) => w !== own);
+  const others = (r.status === 0 ? r.stdout : "").split("\n").filter((l) => l.startsWith("worktree ")).map((l) => realish(l.slice(9))).filter((w) => w !== own);
+  if (role === "reviewer" && !others.length && runFolder(root, run)) throw new Error("the person's checkouts are not known, so their protected paths are not either");
+  return others;
 }
 const isUpdateStaging = (w) => /-pmx-update-v\d+\.\d+\.\d+$/.test(w); // worktreeFor in install/update.mjs
 // The folder that holds all work folders of the session's run (Runner.workDir): the leaders', the reviewers' and the checks'.
@@ -132,6 +133,8 @@ function runFolder(root, id) {
   return null;
 }
 const otherSession = (ctx, real) => Boolean(ctx.run) && inside(ctx.run, real) && !inside(realish(ctx.root), real);
+// A word of a command that names such a folder, also as the value of an option or a variable (--output=…, GIT_DIR=…).
+const namesOther = (ctx, word) => Boolean(ctx.run) && otherSession(ctx, realish(absPath(word.replace(/^[\w-]+=/, ""), ctx)));
 const otherOf = (ctx, abs) => {
   const real = realish(abs);
   return otherSession(ctx, real) ? ctx.run : (ctx.others ?? []).find((o) => inside(o, real));
@@ -610,10 +613,11 @@ function checkGit(args, ctx, depth) {
     if (alias) return alias.startsWith("!") ? checkBash(`${alias.slice(1)} ${rest.join(" ")}`, ctx, depth + 1) : checkGit([...parse(alias)[0]?.words ?? [], ...rest], ctx, depth + 1);
   }
 
-  // Another session's folder of the same run is only read.
+  // Another session's folder of the same run is only read, also when git works elsewhere and is given its path.
   const reads = stagingOpen(sub, rest) && !["add", "commit", "push", "fetch"].includes(sub);
-  const moves = sub === "worktree" && ["move", "remove"].includes(rest[0]) && operands(rest.slice(1)).some((a) => otherSession(ctx, realish(absPath(a, ctx))));
-  if (moves || (!reads && otherSession(ctx, realish(ctx.cwd)))) return `git ${sub} changes the folder of another session of this run`;
+  const from = sub === "clone" ? operands(rest)[0] : null;
+  const given = sub !== "fetch" && rest.some((a) => a !== from && namesOther(ctx, a));
+  if (!reads && (given || otherSession(ctx, realish(ctx.cwd)))) return `git ${sub} changes the folder of another session of this run`;
 
   // The worktree git works in (after -C and cd), and one that worktree move or remove names from outside.
   const staging = [otherOf(ctx, ctx.cwd)].find((o) => o && isUpdateStaging(o));
@@ -978,6 +982,7 @@ function checkSegment(words, ctx, depth) {
   const answer = checkAnswer(w, ctx);
   if (answer) return answer;
   if (w.some(setsAnswerVar)) ctx = { ...ctx, answerMoved: true }; // for a shell it starts (HOME=x bash -c '…')
+  if (w.some((x) => /^GIT_\w+=/.test(x) && namesOther(ctx, x))) return "a git variable names the folder of another session of this run";
   while (w.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) w = w.slice(1);
   if (ctx.opened && WRAPPERS.has(path.basename(w[0] ?? ""))) return checkWrapped(w, ctx, depth);
   while (w.length && WRAPPERS.has(path.basename(w[0]))) {
@@ -1022,6 +1027,7 @@ function checkSegment(words, ctx, depth) {
     return null;
   }
   // Commands that write their operands.
+  if (bin === "mkdir" && operands(args).some((a) => namesOther(ctx, a))) return "mkdir changes the folder of another session of this run";
   if (["tee", "mv", "truncate", "touch", "chmod", "chown", "unlink", "shred", "rmdir"].includes(bin)) {
     if (operands(args).some((a) => isProtected(a, ctx))) return `${bin} writes a protected path`;
     if (["mv", "rmdir"].includes(bin) && operands(args).slice(0, bin === "mv" ? -1 : undefined).some((a) => holdsProtected(a, ctx))) return `${bin} moves or removes a folder that holds protected paths`;
