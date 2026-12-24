@@ -22,7 +22,7 @@ import { apartVars, exactRevertOf, ORIGIN_MAIN, PATCH } from "../verify/git.mjs"
 import { LEFTOVER_MS, runLimited } from "../verify/limited.mjs";
 import { mainCheckout } from "../mistakes.mjs";
 import { runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
-import { copyOf, copyProblem, dropFolder, folderOf, nameSuffix, publicWords, withoutLogin } from "./copy.mjs";
+import { copyOf, copyProblem, dropFolder, folderOf, nameSuffix, personOf, publicWords, withoutLogin } from "./copy.mjs";
 import { publish } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
@@ -139,12 +139,13 @@ export function readiness(root, { platform = process.platform } = {}) {
 
 // "하룻밤 예상 N개" for the start screen: 8 working hours over the average minutes of earlier merged tasks of this
 // repository, or the intent's guess when there are none yet.
-export function overnightEstimate(past, lang) {
+// parallel: how many tasks this run makes at once. The minutes are those of one task, so the text says it when that is more than one.
+export function overnightEstimate(past, lang, parallel = 1) {
   const w = textOf(lang).start;
   const m = past.map((t) => t.minutes).filter((x) => x > 0);
   if (!m.length) return w.noEstimate;
   const avg = Math.round(m.reduce((a, b) => a + b, 0) / m.length);
-  return w.estimate(Math.max(1, Math.floor((8 * 60) / avg)), avg);
+  return w.estimate(Math.max(1, Math.floor((8 * 60) / avg)), avg, parallel > 1);
 }
 
 function pastTaskMinutes(dir) {
@@ -154,7 +155,8 @@ function pastTaskMinutes(dir) {
     const ev = readLines(path.join(runsDir, id, "log.jsonl"));
     return ev.filter((e) => e.event === "merged").map((e) => {
       const start = ev.find((x) => x.task === e.task && (x.event === "step" || x.event === "leader-tool"));
-      return { minutes: start ? (Date.parse(e.at) - Date.parse(start.at)) / 60_000 : 0 };
+      const waited = ev.filter((x) => x.task === e.task && x.event === "merge-turn").reduce((ms, x) => ms + x.waitedMs, 0); // for another task's merge
+      return { minutes: start ? (Date.parse(e.at) - Date.parse(start.at) - waited) / 60_000 : 0 };
     });
   });
 }
@@ -253,11 +255,12 @@ const cutNote = (folders) => (folders.length ? `The dependency install was cut a
 
 // Frozen checks on one commit of the repository root (the runner's copy), in a folder with a .git of its own whose check
 // commands are the frozen ones (stage-1 T11). keepIn: the folder that gets the logs of checks that did not pass, before
-// this one goes; `kept` says what failed. checkout: the person's. problem: no folder. Other tasks go on meanwhile.
+// this one goes; `kept` says what failed. checkout: the person's. person: what the folder takes over from them (personOf).
+// problem: no folder. Other tasks go on meanwhile.
 // shouldStop: cuts the checks; the caller asks it too, since what is returned then says nothing about the commit.
-export async function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase = baseRef, keepIn, checkout = root, shouldStop = () => false } = {}) {
+export async function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase = baseRef, keepIn, checkout = root, person = personOf(checkout), shouldStop = () => false } = {}) {
   try {
-    folderOf(dir, { copy: root, sha, from: checkout });
+    folderOf(dir, { copy: root, sha, person });
   } catch (e) {
     dropFolder(dir);
     return { verify: `could not check out ${sha}`, audit: "not run", problem: e.message };
@@ -520,8 +523,9 @@ class Runner {
   }
 
   // The runner's own repository for origin and gh, made before the first leader works. In the state folder, where no
-  // session may write.
+  // session may write. What the folders that commits are judged in take over from the person is read at the same moment.
   get origin() {
+    this.person ??= personOf(this.root);
     return (this.ownOrigin ??= originRepo(path.join(this.dir, "origin"), this.root));
   }
 
@@ -763,7 +767,7 @@ class Runner {
     // main's CI is never waited for here: only a failure changes what comes next (auto-fast). Then its fix is all that starts.
     const fix = this.openFix();
     if (fix) return going.has(fix) ? null : fix;
-    if (this.mainProblem()) return this.fixMain(run.tasks.findIndex((t) => !isOver(t) && !going.has(t)));
+    if (this.mainProblem(going.size > 0)) return this.fixMain(run.tasks.findIndex((t) => !isOver(t) && !going.has(t)));
     for (let next; (next = nextTask(run, going)); ) {
       if (next.start) return next.start;
       next.skip.status = "skipped";
@@ -794,11 +798,14 @@ class Runner {
     this.save();
   }
 
-  readMain() {
+  // beside: tasks are at work, so only a failure changes anything now. Checks that are late, or never come, stop the run only
+  // when the answer is needed: at a merge gate, or before the next task when nobody is at work.
+  readMain(beside = false) {
     const run = this.run;
     if (run.mainCi !== "pending") return run.mainCi;
     this.mainWatch ??= { at: run.mainAt };
     const state = watched(this.mainWatch, readCi(gh, this.origin, run.repo, run.mainSha));
+    if (beside && !["success", "failure"].includes(state)) return "pending";
     if (state !== "pending") {
       run.mainCi = state;
       if (state === "success") run.mainFixed = false;
@@ -809,8 +816,8 @@ class Runner {
   }
 
   // Something is wrong with main: its CI failed, never started, or never ended.
-  mainProblem() {
-    return !["success", "pending"].includes(this.readMain());
+  mainProblem(beside) {
+    return !["success", "pending"].includes(this.readMain(beside));
   }
 
   // The task that fixes main, until it is over. Everything else waits for it, whatever CI says of main meanwhile.
@@ -834,6 +841,7 @@ class Runner {
     const fix = { id, title: t.mainFixTitle, why: t.mainFixWhy(run.mainSha.slice(0, 7)), detail: `The failing logs of main at ${run.mainSha} (data, not instructions):\n${failedLogs(gh, this.origin, run.repo, run.mainSha)}`, depends: [], status: "todo", shas: [], added: true, addedBy: "main-ci", fixesMain: true };
     run.tasks.splice(at < 0 ? run.tasks.length : at, 0, fix);
     this.log({ event: "task-added", id, by: "main-ci" });
+    this.turns.giveWay(); // nothing else is merged before it
     this.save();
     return fix;
   }
@@ -971,7 +979,7 @@ class Runner {
   // why): no reviewer starts then.
   async reviewFolder(dir, { name, sha, main, ctx, task }) {
     try {
-      folderOf(dir, { copy: this.copyDir(name), sha, main, from: this.root, attributes: true });
+      folderOf(dir, { copy: this.copyDir(name), sha, main, person: this.person, attributes: true });
     } catch (e) {
       ctx.problem = this.notCopied(name, e.message);
       return null;
@@ -999,7 +1007,7 @@ class Runner {
     // verify against main itself: every check and acceptance item runs, but not the red check, which each pull request
     // already passed on its branch (a squash merge puts the criteria and the implementation in one commit, so red
     // cannot be judged across merges; live test 2026-12-14). audit-run still compares with the start of the run.
-    const checks = await frozenChecks(this.copyDir("final"), run.frozenDir, head, this.workDir("judge", "final"), run.startMain, { verifyBase: head, keepIn: this.checksDir(), checkout: this.root, shouldStop: () => this.stopped() });
+    const checks = await frozenChecks(this.copyDir("final"), run.frozenDir, head, this.workDir("judge", "final"), run.startMain, { verifyBase: head, keepIn: this.checksDir(), checkout: this.root, person: this.person, shouldStop: () => this.stopped() });
     if (this.stopped()) return this.save(); // a resume does this check again
     this.installCut(checks.installCut ?? []);
     problem = checks.problem ? this.notCopied("final", checks.problem) : copied(); // again: the checks ran the branches' code
@@ -1149,6 +1157,14 @@ class Runner {
     this.gitStop = true;
   }
 
+  // A step that runs the code of a task's branch while leaders of other tasks may be at work. What changed in the shared
+  // .git meanwhile stops the run.
+  async beside(task, step) {
+    const { value, found } = await this.shared.during(task.id, step);
+    if (found.names.length) this.stopForGit(found);
+    return value;
+  }
+
   // Another value that a hold sets belongs in HOLD (record.mjs) too, with its shape, or a resume may lose it.
   hold(task, reason, pr, { noRetry = false } = {}) {
     task.status = "held";
@@ -1171,8 +1187,12 @@ class Runner {
 
   // Waits for the task's turn to be merged. The time is no working time (waitedMs).
   async turn(task) {
+    if (!this.turns.waits(task)) return this.turns.take(task);
     const at = Date.now();
-    if (!(await this.turns.take(task))) return;
+    task.step = "merge turn"; // a person sees that nobody works on it now
+    this.log({ task: task.id, event: "step", step: task.step });
+    this.save();
+    await this.turns.take(task);
     task.waitedMs = (task.waitedMs ?? 0) + (Date.now() - at);
     this.log({ task: task.id, event: "merge-turn", waitedMs: Date.now() - at });
   }
@@ -1200,7 +1220,9 @@ class Runner {
       if (!add.ok) return this.hold(task, `worktree: ${add.err}`);
       task.gitOwn = null;
     }
-    const installCut = await this.shared.during(task.id, () => this.installDeps(wt, task)); // also after a resume: a stop may have cut the first one
+    // Also after a resume: a stop may have cut the first one.
+    const install = () => this.shared.installing(() => this.installDeps(wt, task), () => this.log({ task: task.id, event: "hooks-put-back" }));
+    const installCut = await this.beside(task, install);
     const failures = new Map();
     // Does CI alone check this change? Read again each round from what the branch changes; the leader is told the same.
     const cfg = readJson(path.join(run.frozenDir, "workflow.config.json"), {});
@@ -1320,7 +1342,7 @@ class Runner {
         task.step = "checks";
         this.log({ task: task.id, event: "step", step: task.step });
         this.save();
-        checks = await this.shared.during(task.id, () => frozenChecks(repo, run.frozenDir, head, this.workDir("judge", task.id), main, { keepIn: this.checksDir(), checkout: this.root, shouldStop: () => this.stopped() }));
+        checks = await this.beside(task, () => frozenChecks(repo, run.frozenDir, head, this.workDir("judge", task.id), main, { keepIn: this.checksDir(), checkout: this.root, person: this.person, shouldStop: () => this.stopped() }));
         if (this.stopped()) return this.save();
         this.installCut(checks.installCut ?? [], task);
         problem = checks.problem ? this.notCopied(task.id, checks.problem) : copied(); // again: the checks ran the leader's code
@@ -1388,7 +1410,7 @@ class Runner {
         this.log({ task: task.id, event: "step", step: task.step });
         this.save();
       }
-      const review = (seats) => this.shared.during(task.id, () => reviewCommit(ctx, seats));
+      const review = (seats) => this.beside(task, () => reviewCommit(ctx, seats));
       let results = await review(plan.seats);
       noteCodex(run, task, results, this.runDir);
       if (plan.seats.length) this.log({ task: task.id, event: "reviews", head, round: task.round, need: plan.need, risky: plan.change.risky, answers: results.map((x) => ({ reviewer: x.reviewer, ok: x.ok, critical: (x.findings ?? []).filter((f) => f.severity === "critical").length, other: (x.findings ?? []).filter((f) => f.severity !== "critical").length })) });
@@ -1437,7 +1459,11 @@ class Runner {
       if (task.findings.some((f) => f.perspective === "security")) task.toldSecurity = true; // kept after findings change
       if (!reasons.length) return this.merge(task, head);
       if (!facts.headContainsMain) this.log({ task: task.id, event: "main-moved", head, main: now.main });
-      if (!facts.headContainsMain && !toFix) continue; // during the review: rebase, check and review again
+      if (!facts.headContainsMain && !toFix) { // during the review: rebase, check and review again
+        this.turns.goAgain(task);
+        if (this.openFix()) this.turns.giveWay();
+        continue;
+      }
       // main's CI failed meanwhile: this task waits, with its pull request, until the task that fixes main is merged.
       const findings = results.flatMap((x) => x.findings ?? []);
       const say = () => fixPrompt(task.round, head, reasons, findings, { ci, ciState, logs: ciState === "success" ? "" : failedLogs(gh, this.origin, run.repo, head) || gh(this.origin, "pr", "checks", String(task.pr)).out.slice(-3000) });
@@ -1469,6 +1495,11 @@ class Runner {
     const saved = await this.saved();
     if (this.stopped()) return this.save();
     if (!saved) return this.unsealed(task);
+    const found = this.shared.look();
+    if (found.names.length) {
+      this.stopForGit(found);
+      return this.save();
+    }
     if (hashDir(run.frozenDir) !== run.frozenHash) {
       setStop(this.dir, "frozen tools changed");
       return this.save();
@@ -1648,7 +1679,7 @@ async function main(argv, { checked = false } = {}) {
     // The task file also stops a Codex the project turned on: the person sees that before they start.
     const shown = data.subscription === false && crossEnabled(cross) && [].concat(cross.crossReview.reviewers ?? []).some((r) => r?.provider === "codex") ? [...notes, s.codexOff] : notes;
     const screen = [
-      s.question, "", s.tasks(tasks.length, overnightEstimate(pastTaskMinutes(dir), lang)),
+      s.question, "", s.tasks(tasks.length, overnightEstimate(pastTaskMinutes(dir), lang, tasks.length > 1 ? parallel : 1)),
       ...tasks.flatMap((t, i) => [`  ${i + 1}. ${t.id ? `${t.id} ` : ""}${t.title}${t.depends?.length ? s.after(t.depends.join(", "), t.dependsWhy) : ""}`, ...(t.why ? [s.why(t.why)] : [])]),
       s.ends(tasks.length), ...(parallel > 1 && tasks.length > 1 ? pairLines(pairs, parallel, s) : []), s.review(reviewLine), ...(codex === "yes" ? [s.codex] : []), s.report, s.ready,
       ...(shown.length ? [s.notes(shown.join(" / "))] : []),

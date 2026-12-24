@@ -59,22 +59,38 @@ export function nextTask(run, going) {
   return open.length && !going.size ? skip(open[0]) : null;
 }
 
-// One task at a time, in the order they came. One that has it may take it again. take says whether it had to wait.
+// One task at a time, in the order they came. One that has it may take it again.
 export class Turns {
   #line = [];
+  #again = null; // the task that has the turn while it goes round again
+
+  // Does it have to wait for another one?
+  waits(task) {
+    return this.#line.length > 0 && !this.#line.some((x) => x.task === task);
+  }
 
   async take(task) {
-    if (this.#line.some((x) => x.task === task)) return false;
-    const waits = this.#line.length > 0;
+    if (this.#again === task) this.#again = null;
+    if (this.#line.some((x) => x.task === task)) return;
     await new Promise((go) => {
       this.#line.push({ task, go });
       this.#line[0].go();
     });
-    return waits;
   }
 
   give(task) {
+    if (this.#again === task) this.#again = null;
     this.#line = this.#line.filter((x) => x.task !== task);
     this.#line[0]?.go();
+  }
+
+  // It keeps its turn while it is brought onto the new main, checked and reviewed again ...
+  goAgain(task) {
+    this.#again = task;
+  }
+
+  // ... unless something more urgent needs the turn meanwhile.
+  giveWay() {
+    if (this.#again) this.give(this.#again);
   }
 }

@@ -18,6 +18,7 @@ const { hashDir } = await import("../lib/auto/freeze.mjs");
 const { onAnswer, onPrompt, statusText } = await import("../lib/auto/hook.mjs");
 const { clearStop, isStopped, paths, readJson, readLines, setStop, stateDir, writeJson } = await import("../lib/auto/state.mjs");
 const { textOf } = await import("../lib/auto/text.mjs");
+const { formatEvent } = await import("../lib/auto/watch.mjs");
 const { autoLine } = await import("../lib/status.mjs");
 
 const LANGS = ["ko", "en", "zh"];
@@ -67,7 +68,7 @@ esac
 exit 0
 `);
 // As a leader it runs $FAKE_LEADER ($id: its task; seen <name> waits for a mark that another session makes), which may
-// set \`says\`. Anyone else finds nothing.
+// set \`says\`. Anyone else runs $FAKE_REVIEWER, if there is one, and finds nothing.
 exe(path.join(bin, "claude"), `#!/bin/bash
 if [ "$PMX_AUTO_ROLE" = leader ]; then
   id=$(basename "$PWD"); says=DONE
@@ -79,6 +80,7 @@ if [ "$PMX_AUTO_ROLE" = leader ]; then
   printf '{"type":"result","subtype":"success","is_error":false,"session_id":"s","result":"%s"}\\n' "$says"
   exit
 fi
+eval "$FAKE_REVIEWER" >&2
 echo '{"type":"result","subtype":"success","is_error":false,"result":"seen","structured_output":{"findings":[],"resolved":[]}}'
 `);
 exe(path.join(bin, "caffeinate"), "#!/bin/sh\nexit 0\n");
@@ -155,14 +157,20 @@ function runnerFor(tasks, play, { p = project(), parallel = 2, lang = "en", veri
     };
     Object.assign(task, { leaderBlocked: null, sessionId: "s" });
     try {
-      if (n > 4) setStop(r.dir, "end of the test"); // no test needs more; never loop
+      if (n > 4) x.looped = setStop(r.dir, "end of the test") ?? true; // no test needs more
       else if ((await play({ task, n, wt, work })) === "BLOCKED") task.leaderBlocked = "no key";
       return { ok: true, text: "DONE" };
     } finally {
       x.going.delete(task.id);
     }
   };
-  x.go = (step = () => r.pass()) => quiet(step);
+  x.go = async (step = () => r.pass()) => {
+    try {
+      return await quiet(step);
+    } finally {
+      assert.equal(x.looped, undefined, "a leader was asked again and again");
+    }
+  };
   return x;
 }
 async function quiet(step) {
@@ -292,9 +300,10 @@ test("one-merge: while one task is being merged no other is judged, and the next
     if (!x.run.merged.length) {
       const other = task.id === "T-1" ? "T-2" : "T-1";
       await until("the other one is reviewed", () => x.events("reviews", other).length);
-      await pause(300);
-      held = 300;
+      await pause(1000);
+      held = 1000;
       assert.deepEqual(x.events("gate", other), [], "it is not judged against a main that is about to change");
+      assert.equal(x.task(other).step, "merge turn", "a person sees that it waits, and for what");
     }
     return merge(task, head);
   };
@@ -305,7 +314,14 @@ test("one-merge: while one task is being merged no other is judged, and the next
   assert.ok(x.events("reviews", second.task).some((e) => e.head === second.sha), "the merged commit itself was reviewed");
   const order = x.read("order").trim().split("\n");
   assert.ok(order.indexOf(`ci ${second.sha}`) < order.indexOf(`merge ${second.sha}`) && order.includes(`ci ${second.sha}`));
-  assert.ok(x.task(second.task).waitedMs >= held - 50, "waiting is no working time");
+  const { waitedMs, activeMs, startedAt } = x.task(second.task);
+  assert.ok(waitedMs >= held - 50, "waiting is no working time");
+  const untilAgain = Date.parse(x.events("main-moved", second.task)[0].at) - Date.parse(startedAt);
+  assert.ok(activeMs <= untilAgain - waitedMs + 100, `the 4 hours of a task do not count it: ${activeMs} of ${untilAgain}, ${waitedMs} waited`);
+});
+
+test("one-merge: the progress lines say that a task waits for its turn, in each language", () => {
+  for (const lang of LANGS) assert.ok(formatEvent({ event: "step", task: "T-1", step: "merge turn" }, {}, lang).endsWith(textOf(lang).watch.mergeTurn), lang);
 });
 
 test("one-merge: a task that has to be checked again after another's merge keeps its turn before one that comes later", async () => {
@@ -424,7 +440,8 @@ test("failed-alone: an error of the runner in one task ends the others first, an
   });
   await assert.rejects(x.go(), /boom/);
   assert.equal(ended, true, "nobody is at work any more when the run ends");
-  assert.deepEqual([x.run.merged, x.count("T-3")], [[], 0]);
+  assert.deepEqual([x.run.merged, x.count("T-1"), x.count("T-3")], [[], 1, 0]);
+  assert.equal(isStopped(x.r.dir), false, "the error itself ended the other leader, no stop did");
 });
 
 test("failed-alone: three holds in a row for one reason are counted as the tasks end, not as they are listed", async () => {
@@ -496,6 +513,55 @@ test("main-fix-beside: nothing else starts or is merged beside the fix, also whe
   assert.deepEqual(new Set(Object.values(states(x))), new Set(["merged"]));
 });
 
+test("main-fix-beside: the fix is merged before a task that is checked again, although that one had the turn", async () => {
+  for (const known of ["at the merge", "while that task is checked again"]) await fixFirst(known === "at the merge");
+});
+
+async function fixFirst(atOnce) {
+  const x = runnerFor(apart("T-1", "T-2"), async ({ task, work }) => {
+    if (task.id === "T-2") await until("the first is being merged", () => x.merging);
+    const head = work();
+    if (task.id === "MAIN-FIX-1") x.ci(head, "success");
+  });
+  const merge = x.r.merge.bind(x.r);
+  x.r.merge = async (task, head) => {
+    x.merging = true;
+    if (task.id === "T-1") {
+      await until("the second one waits for its turn", () => x.task("T-2").step === "merge turn");
+      x.ci(null, atOnce ? "failure" : null); // main's, after this merge
+      writeFileSync(path.join(x.logs, "ci"), checks(null)); // from here on a CI ends only when told so
+    }
+    return merge(task, head);
+  };
+  const drive = async () => {
+    await until("the second one goes round again", () => x.events("main-moved", "T-2").length);
+    if (!atOnce) x.ci(x.run.mainSha, "failure");
+    await until("the fix is merged while the second one's CI goes on", () => x.task("MAIN-FIX-1")?.status === "merged");
+    writeFileSync(path.join(x.logs, "ci"), checks("success"));
+  };
+  await Promise.all([x.go(), drive().catch((e) => { setStop(x.r.dir, "the test failed"); throw e; })]);
+  assert.deepEqual(x.run.merged.map((m) => m.task), ["T-1", "MAIN-FIX-1", "T-2"]);
+}
+
+test("main-fix-beside: checks of main that are late stop nothing while a task is at work, and ones that never come do at its gate", async () => {
+  for (const late of [true, false]) {
+    const x = runnerFor([newTask("T-1")], async ({ work }) => {
+      const asked = () => x.read("order").split("\n").filter((l) => l === `ci ${x.run.mainSha}`).length;
+      x.r.mainWatch = { at: Date.now() - 4 * 60_000 }; // longer than checks may take to show up
+      const before = asked();
+      await until("the runner looks at main beside the leader", () => asked() > before + 2);
+      assert.equal(isStopped(x.r.dir), false);
+      if (late) x.ci(x.run.mainSha, "success");
+      work();
+    });
+    x.run.mainCi = "pending";
+    writeFileSync(path.join(x.logs, `ci-${x.run.mainSha}`), "");
+    await x.go();
+    assert.equal(x.task("T-1").status, late ? "merged" : "working");
+    if (!late) assert.match(readFileSync(x.r.p.stop, "utf8"), /main CI .*none/);
+  }
+});
+
 // ---------- the .git that all leaders share ----------
 
 const BOTH = 'mark "in-$id"; seen in-T-1; seen in-T-2;';
@@ -558,9 +624,94 @@ test("shared-git-who: the install and the frozen checks of a task count as its w
   for (const [name, { judged, ...opts }] of Object.entries(cases)) {
     const p = project({ judged });
     process.env.PERSON = p.dir;
-    const x = await leaders('if [ $id = T-1 ]; then mark in-T-1; seen changed; else work; fi', apart("T-1", "T-2"), { p, ...opts });
+    const x = await leaders('if [ $id = T-1 ]; then mark in-T-1; seen changed; sleep 20; mark went-on; else work; fi', apart("T-1", "T-2"), { p, ...opts });
+    assert.equal(existsSync(path.join(x.logs, "went-on")), false, `${name}: the run stops when that step ends, not only when a leader does`);
     assert.notEqual(x.task("T-1").status, "held", `${name}: ${x.stop}`);
     for (const said of ["T-1", "T-2", "pmx.test"]) assert.ok(x.stop.includes(said), `${name}: ${x.stop}`);
+  }
+});
+
+test("shared-git-who: nothing is merged once a leader that is still at work changed something", async () => {
+  process.env.FAKE_LEADER = 'if [ $id = T-1 ]; then mark in-T-1; seen T-2-reviewed; git config pmx.test x; mark changed; exec sleep 60; else seen in-T-1; work; fi';
+  const x = runnerFor(apart("T-1", "T-2"), null);
+  writeFileSync(path.join(x.logs, "ci"), checks(null));
+  const log = x.r.log.bind(x.r);
+  x.r.log = (e) => { log(e); if (e.event === "reviews") writeFileSync(path.join(x.logs, "T-2-reviewed"), ""); };
+  const change = until("the change", () => existsSync(path.join(x.logs, "changed")));
+  await Promise.all([x.go(), change.then(() => writeFileSync(path.join(x.logs, "ci"), checks("success")))]);
+  assert.deepEqual(x.events("gate", "T-2")[0].reasons, [], "control: every other condition was met");
+  assert.deepEqual(x.run.merged, []);
+  assert.match(readFileSync(x.r.p.stop, "utf8"), /T-1: git config changed/);
+  assert.deepEqual(states(x), { "T-1": "held", "T-2": "working" });
+});
+
+test("shared-git-who: a change that is there when a step of another task ends stops the run, also when it is put back right after", async () => {
+  process.env.FAKE_LEADER = 'if [ $id = T-1 ]; then mark in-T-1; seen checking; git config pmx.test x; mark changed; seen step-over; git config --unset pmx.test; else seen in-T-1; fi; work';
+  const verify = 'touch "$FAKE_LOGS/checking"; for i in $(seq 500); do [ -e "$FAKE_LOGS/changed" ] && break; sleep 0.02; done; echo "verify: VERIFIED"';
+  const x = runnerFor(apart("T-1", "T-2"), null, { p: project({ judged: false }), verify });
+  const beside = x.r.beside.bind(x.r);
+  x.r.beside = (task, step) => beside(task, step).finally(() => existsSync(path.join(x.logs, "changed")) && writeFileSync(path.join(x.logs, "step-over"), ""));
+  await x.go();
+  const stop = existsSync(x.r.p.stop) ? readFileSync(x.r.p.stop, "utf8") : "";
+  for (const said of ["T-1", "T-2", "pmx.test"]) assert.ok(stop.includes(said), stop);
+  assert.deepEqual(states(x), { "T-1": "working", "T-2": "working" });
+});
+
+test("shared-git-who: what a leader changes and puts back reaches no folder that another's commit is judged in", async () => {
+  // The folder of the frozen checks, then a reviewer's: each says what it has while the change is there.
+  const look = `echo "$(git config core.hooksPath)|$(git config user.name)|$(git config remote.origin.url)|$(echo $(ls .git/hooks))" >> "$FAKE_LOGS/taken"
+touch "$FAKE_LOGS/looked"; for i in $(seq 500); do [ -e "$FAKE_LOGS/back" ] && break; sleep 0.02; done`;
+  const change = 'cd "$PERSON"; git config core.hooksPath /elsewhere; git config user.name other; git config remote.origin.url /elsewhere; echo exit > .git/hooks/pre-push; cd "$OLDPWD"';
+  const putBack = 'cd "$PERSON"; git config --unset core.hooksPath; git config user.name t; git config remote.origin.url "$FAKE_ORIGIN"; rm .git/hooks/pre-push; cd "$OLDPWD"';
+  try {
+    for (const judged of [false, true]) {
+      const p = project({ judged });
+      exe(path.join(p.dir, ".git", "hooks", "pre-commit"), "#!/bin/sh\nexit 0\n");
+      Object.assign(process.env, {
+        PERSON: p.dir, FAKE_REVIEWER: judged ? look : "",
+        FAKE_LEADER: `if [ $id = T-1 ]; then seen in-T-2; mark ended; else mark in-T-2; seen judging; ${change}; mark changed; seen looked; ${putBack}; mark back; fi; work`,
+      });
+      const x = runnerFor(apart("T-1", "T-2"), null, { p, verify: `${look}; echo "verify: VERIFIED"` });
+      const beside = x.r.beside.bind(x.r);
+      x.r.beside = async (task, step) => {
+        if (task.id === "T-1" && existsSync(path.join(x.logs, "ended"))) {
+          writeFileSync(path.join(x.logs, "judging"), "");
+          await until("the change", () => existsSync(path.join(x.logs, "changed")));
+        }
+        return beside(task, step);
+      };
+      await x.go();
+      const taken = x.read("taken").trim().split("\n");
+      assert.ok(taken.length > 1, "control");
+      assert.deepEqual([...new Set(taken)], [`|t|${p.origin}|pre-commit`]);
+      assert.deepEqual(states(x), { "T-1": "merged", "T-2": "merged" });
+      assert.equal(isStopped(x.r.dir), false);
+    }
+  } finally {
+    delete process.env.FAKE_REVIEWER;
+  }
+});
+
+test("shared-git-who: git hooks that an install turns on are put back, and neither its task nor the one beside it is stopped", async () => {
+  for (const parallel of [2, 1]) {
+    const p = project();
+    p.g("config", "core.hooksPath", ".githooks");
+    // As husky does. The leader beside it ends while the install still runs.
+    const deps = `case "$PWD" in */wt/T-2)
+      for i in $(seq 500); do [ -e "$FAKE_LOGS/in-T-1" ] && break; sleep 0.02; done
+      git config core.hooksPath .husky/_; touch "$FAKE_LOGS/set"
+      for i in $(seq 500); do [ -e "$FAKE_LOGS/T-1-reviewed" ] && break; sleep 0.02; done;;
+    esac`;
+    process.env.FAKE_LEADER = 'mark "in-$id"; [ $id = T-2 ] || [ $ALONE ] || seen set; work';
+    process.env.ALONE = parallel === 1 ? "yes" : "";
+    const x = runnerFor(apart("T-1", "T-2"), null, { p, deps, parallel });
+    const log = x.r.log.bind(x.r);
+    x.r.log = (e) => { log(e); if (e.event === "reviews") writeFileSync(path.join(x.logs, `${e.task}-reviewed`), ""); };
+    await x.go();
+    assert.deepEqual(states(x), { "T-1": "merged", "T-2": "merged" }, x.task("T-2").heldReason);
+    assert.equal(isStopped(x.r.dir), false);
+    assert.equal(p.g("config", "--get-all", "core.hooksPath"), ".githooks");
+    assert.deepEqual(x.events("hooks-put-back").map((e) => e.task), ["T-2"]);
   }
 });
 
@@ -783,6 +934,21 @@ test("own-origin: a commit that a person pushed to the task's branch is not over
   assert.match(x.task("T-1").heldReason, /push failed/);
 });
 
+test("own-origin: a runner that was cut off between a push and its record can push that task again", async () => {
+  process.env.FAKE_LEADER = 'work; echo "$*" > again.txt; git add -A; git commit -qm again';
+  const x = runnerFor([newTask("T-1")], null);
+  writeFileSync(path.join(x.logs, "ci"), checks(null));
+  await Promise.all([x.go(), until("the review", () => x.events("reviews").length).then(() => setStop(x.r.dir, "person typed /pmx-auto stop"))]);
+  const branch = `refs/heads/auto/${RUN}/T-1`;
+  assert.ok(x.task("T-1").pushed && x.p.onOrigin(branch) === x.task("T-1").pushed, "control");
+  delete x.task("T-1").pushed;
+  assert.equal(x.r.save(), true, "what was kept before the push was known");
+  writeFileSync(path.join(x.logs, "ci"), checks("success"));
+  const run = await resumed(x);
+  assert.equal(run.tasks[0].status, "merged", run.tasks[0].heldReason ?? run.stopReason);
+  assert.equal(run.tasks[0].shas.length, 2, "control: there was something new to push");
+});
+
 // ---------- the setting and the start screen ----------
 
 const LINES = `# Tasks
@@ -797,9 +963,10 @@ const LINES = `# Tasks
 `;
 const idsOf = (...ids) => ids.map((id) => ({ id, title: `title of ${id}`, why: "w" }));
 // What prepare makes of a task file, up to the run that the runner starts from the person's answer.
-function prepared(data, { lang = "en", auto } = {}) {
+function prepared(data, { lang = "en", auto, log = [] } = {}) {
   const dir = tmp("swr-prepare-");
   gitIn(dir)("init", "-q", "-b", "main");
+  put(paths(stateDir(dir)).runDir("20260101-000000"), "log.jsonl", log.map((e) => `${JSON.stringify(e)}\n`).join(""));
   put(dir, "workflow.config.json", JSON.stringify({ ...CONFIG(lang), ...(auto && { auto }) }));
   put(dir, "TASKS.md", LINES);
   const env = { PMX_AUTO_HOME: process.env.PMX_AUTO_HOME, CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ATTENDED: "1" };
@@ -879,6 +1046,18 @@ test("parallel-setting: the start screen shows the number, the pairs and why oth
     const none = prepared({ tasks: idsOf("T-012", "T-013") }, { lang }).screen;
     assert.ok(none.includes(s.noneTogether), `${lang}: ${none}`);
     for (const alone of [prepared({ tasks: idsOf("T-010", "T-012"), parallel: 1 }, { lang }), prepared({ tasks: idsOf("T-010") }, { lang })]) assert.doesNotMatch(alone.screen, new RegExp(s.together.trim()), "one at a time as before");
+  }
+});
+
+test("parallel-setting: the guess for a night leaves out the wait for a turn, and says that it is for one task at a time", () => {
+  const at = (time) => `2026-01-01T${time}:00.000Z`;
+  const log = [{ at: at("00:00"), task: "T-1", event: "step", step: "leader" }, { at: at("01:20"), task: "T-1", event: "merge-turn", waitedMs: 30 * 60_000 }, { at: at("01:30"), task: "T-1", event: "merged" }];
+  for (const lang of LANGS) {
+    const { estimate } = textOf(lang).start;
+    const guess = (parallel) => prepared({ tasks: idsOf("T-010", "T-012"), parallel }, { lang, log }).screen;
+    assert.notEqual(estimate(8, 60, true), estimate(8, 60, false), "control");
+    assert.ok(guess(2).includes(estimate(8, 60, true)), `${lang}: ${guess(2)}`);
+    assert.ok(guess(1).includes(estimate(8, 60, false)), `${lang}: ${guess(1)}`);
   }
 });
 

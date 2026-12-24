@@ -27,13 +27,21 @@ export const MARK_FILES = ["info/attributes", "info/grafts", "shallow"];
 const REPLACE = "git replace";
 export const isMark = (name) => name === REPLACE || name.startsWith(".git/");
 
+// Which folder's git hooks count, as entries of the settings that all folders share.
+const HOOKS = "core.hooksPath";
+const isHooks = (entry) => entry.split("\n")[0] === HOOKS.toLowerCase();
+const entries = (cwd, ...from) => git(cwd, "config", ...from, "--list", "-z").split("\0").filter(Boolean);
+const hooksOf = (cwd) => entries(cwd, "--local").filter(isHooks);
+
 // name -> its values. A file that is not there has none; one that cannot be read has why. config.worktree: settings that
 // count only for this folder (git sparse-checkout keeps some there), which a resume would take over too.
-export function gitState(cwd) {
+// hooks: take these entries for the shared ones (SharedGit.installing).
+export function gitState(cwd, hooks) {
   const state = {};
-  const settings = [["--local"], ["--file", path.join(git(cwd, "rev-parse", "--absolute-git-dir"), "config.worktree")]];
-  for (const entry of settings.flatMap((from) => git(cwd, "config", ...from, "--list", "-z").split("\0"))) {
-    if (!entry || TRACKING.test(entry)) continue;
+  const shared = entries(cwd, "--local");
+  const own = entries(cwd, "--file", path.join(git(cwd, "rev-parse", "--absolute-git-dir"), "config.worktree"));
+  for (const entry of [...(hooks ? [...shared.filter((e) => !isHooks(e)), ...hooks] : shared), ...own]) {
+    if (TRACKING.test(entry)) continue;
     const [name, ...value] = entry.split("\n");
     (state[name] ??= []).push(value.length ? value.join("\n") : null);
   }
@@ -71,6 +79,8 @@ export class SharedGit {
   #leaders = new Set(); // the tasks whose leader is at work
   #busy = new Set(); // the tasks whose code may run now: in a leader, an install, the frozen checks or a reviewer
   #since = new Set(); // the tasks that were at work since the state was last seen as it was
+  #installs = 0; // how many installs of leaders' folders run now
+  #hooks; // the entries for the git hooks as the first of them found them
 
   constructor(root, runDir) {
     this.root = root;
@@ -82,20 +92,27 @@ export class SharedGit {
     return this.#before && hashOf(written(this.#before));
   }
 
-  // names: what changed. who: the tasks that were at work meanwhile.
-  #look() {
-    const names = differ(this.#before, gitState(this.root));
+  // names: what changed since the first of the leaders at work began. who: the tasks that were at work meanwhile. Nothing is
+  // compared while no leader works.
+  look() {
+    if (!this.#before) return { names: [], who: [] };
+    const names = differ(this.#before, this.#now());
     if (!names.length) this.#since = new Set(this.#busy);
     return { names, who: [...this.#since] };
   }
 
-  // A leader begins. What changed while nobody was at work is the person's own doing.
+  #now() {
+    return gitState(this.root, this.#installs ? this.#hooks : undefined);
+  }
+
+  // A leader begins. What changed while no leader was at work is taken as the person's own doing, although an install, a
+  // check or a reviewer may have run then (T-093).
   begin(task) {
     if (this.#leaders.size) {
-      const found = this.#look();
+      const found = this.look();
       if (found.names.length) return found;
     } else {
-      this.#before = gitState(this.root);
+      this.#before = this.#now();
       this.#since = new Set(this.#busy);
       mkdirSync(this.runDir, { recursive: true });
       writeFileSync(beforeFile(this.runDir), written(this.#before), { mode: 0o600 });
@@ -110,7 +127,7 @@ export class SharedGit {
   end(task) {
     this.#leaders.delete(task);
     this.#busy.delete(task);
-    const found = this.#look();
+    const found = this.look();
     if (!this.#leaders.size && !found.names.length) {
       this.#before = null;
       rmSync(beforeFile(this.runDir), { force: true });
@@ -118,15 +135,33 @@ export class SharedGit {
     return found;
   }
 
-  // Another step that runs the code of a task's branch beside the leaders of other tasks.
+  // Another step that runs the code of a task's branch beside the leaders of other tasks: what it returns, and what changed.
   async during(task, step) {
     this.#busy.add(task);
     this.#since.add(task);
+    let value;
+    try {
+      value = await step();
+    } finally {
+      this.#busy.delete(task);
+    }
+    return { value, found: this.look() };
+  }
+
+  // The install of a leader's folder. A project's install scripts may turn on git hooks of their own (husky), which writes
+  // the shared settings and so turns off the hooks of the person's checkout too. That is put back when the install ends (then
+  // putBack is called) and is no change until then. Whatever else it changes counts like any other change.
+  async installing(step, putBack) {
+    if (!this.#installs++) this.#hooks = hooksOf(this.root);
     try {
       return await step();
     } finally {
-      this.#busy.delete(task);
-      if (this.#before) this.#look();
+      if (JSON.stringify(hooksOf(this.root)) !== JSON.stringify(this.#hooks)) {
+        git(this.root, "config", "--local", "--unset-all", HOOKS);
+        for (const entry of this.#hooks) git(this.root, "config", "--local", "--add", HOOKS, entry.split("\n").slice(1).join("\n"));
+        putBack();
+      }
+      this.#installs--;
     }
   }
 }
