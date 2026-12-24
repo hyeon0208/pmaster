@@ -261,6 +261,95 @@ test("others-at-work: main is what origin says, also when the copy of it on this
   assert.equal(p.g("merge-base", moved, x.read("checked").trim().split("\n")[0]), moved);
 });
 
+// A clone whose copy of origin's main is never brought up to date, and a commit that someone else then puts on main.
+function behind(files) {
+  const p = project();
+  const other = cloneOf(p.origin);
+  const moved = other.commit(files);
+  p.g("config", "remote.origin.fetch", "+refs/heads/other:refs/remotes/origin/other");
+  return { ...p, moved, land: () => other.g("push", "-q", "origin", "HEAD:refs/heads/main") };
+}
+// The runner of a run that a person resumes.
+async function started(p, x) {
+  writeFileSync(x.r.p.approval, JSON.stringify({ by: "person", runId: RUN, resumedBy: "person", resumedAt: new Date().toISOString() }));
+  x.r.report = () => {};
+  await x.go(() => x.r.start({ run: x.run, reviews: {}, found: x.run }));
+}
+
+test("others-at-work: a run and its tasks begin at the main that origin names, also when the copy of it on this computer stays behind", async () => {
+  const p = behind({ "other.txt": "x\n" });
+  p.land();
+  let from;
+  const x = runnerFor(p, ({ wt, task }) => {
+    from = gitIn(wt)("rev-parse", "HEAD");
+    task.leaderBlocked = "ends here";
+  });
+  await started(p, x);
+  assert.equal(p.g("rev-parse", MAIN), p.main, "control: the copy stays behind");
+  assert.equal(from, p.moved, "the task begins there");
+  assert.equal(x.run.startMain, p.moved);
+  assert.equal(x.run.mainSha, p.moved, "the CI of that commit says how main is");
+  assert.equal(x.task.localBranch, undefined, "a leader that made no commit left none");
+});
+
+test("others-at-work: when origin does not give main, a run stops before its first task and a task is held before its leader works", async () => {
+  const [p, q] = [project(), project()];
+  for (const one of [p, q]) one.g("config", "remote.origin.url", "/nowhere");
+  let sessions = 0;
+  const x = runnerFor(p, () => { sessions += 1; });
+  await started(p, x);
+  assert.equal(x.run.status, "stopped", x.run.error);
+  assert.match(x.run.stopReason, /main .*origin/);
+  assert.doesNotMatch(x.run.stopReason, /nowhere/);
+  assert.equal(x.run.startMain, undefined, "a resume asks again");
+  assert.equal(x.task.status, "todo");
+  const y = runnerFor(q, () => { sessions += 1; });
+  await y.go();
+  assert.equal(y.task.status, "held");
+  assert.match(y.task.heldReason, /main .*origin/);
+  assert.equal(sessions, 0);
+});
+
+// The leader's change and the one that someone else merged meanwhile conflict; then(n, prompt, wt) is a later session.
+async function conflicting(then) {
+  const p = behind({ "a.txt": "theirs\n" });
+  const x = runnerFor(p);
+  let n = 0;
+  x.r.leader = async (task, wt, prompt) => {
+    task.leaderBlocked = null;
+    n += 1;
+    if (n === 1) {
+      commitIn(wt)({ ...criteria, "a.txt": "mine\n", "big.txt": SENT });
+      p.land();
+    } else if (n > 6) setStop(x.r.dir, "end of the test"); // a runner that asks for ever
+    else then({ n, prompt, wt, stop: () => setStop(x.r.dir, "end of the test") });
+    return { ok: true, text: "DONE" };
+  };
+  await x.go();
+  return { ...x, p, sessions: () => n };
+}
+
+test("others-at-work: a leader whose change conflicts is told to put it on the main that origin names", async () => {
+  const x = await conflicting(({ n, prompt, wt, stop }) => {
+    if (n > 2) return stop();
+    const g = (...a) => spawnSync("git", a, { cwd: wt, encoding: "utf8", env: { ...plain, GIT_EDITOR: "true" } });
+    assert.notEqual(g("rebase", prompt.match(/`git rebase (\S+)`/)[1]).status, 0, "the command it is given brings the conflict");
+    put(wt, "a.txt", "both\n");
+    g("add", "-A");
+    assert.equal(g("rebase", "--continue").status, 0);
+  });
+  assert.equal(x.p.g("rev-parse", MAIN), x.p.main, "control: the copy on this computer stays behind");
+  assert.equal(x.p.g("merge-base", x.p.moved, x.read("checked").trim().split("\n")[0]), x.p.moved, "then the change is checked on that main");
+});
+
+test("others-at-work: a change that conflicts with the same main three times is held, and the reason names the files", async () => {
+  const x = await conflicting(() => {});
+  assert.equal(x.task.status, "held");
+  assert.equal(x.sessions(), 3);
+  assert.match(x.task.heldReason, /a\.txt/);
+  assert.equal(x.read("checked"), "", "nothing is checked");
+});
+
 test("others-at-work: a reviewer that starts later gets the main of its round, whatever the ones before it did to the copy", () => {
   const p = project();
   const head = p.commit({ "b.txt": "b\n" });
@@ -299,11 +388,14 @@ test("folder-needs: worktree-deps --main copies the dependencies of the checkout
   assert.ok(existsSync(path.join(own, "frontend/node_modules/x/index.js")));
 });
 
-// The guard's answer to a reviewer in the folder `own` that writes `file`; main: the checkout the runner named.
-const guardOf = (own, main, file) => spawnSync(process.execPath, [path.join(repo, "scripts", "lib", "guard.mjs")], {
-  encoding: "utf8", input: JSON.stringify({ tool_name: "Write", tool_input: { file_path: file, content: "x" }, cwd: own, permission_mode: "auto" }),
-  env: { ...plain, PMX_AUTO_HOME: process.env.PMX_AUTO_HOME, PMX_AUTO_RUN: RUN, PMX_AUTO_ROLE: "reviewer", PMX_AUTO_MAIN: main, CLAUDE_PROJECT_DIR: own },
+// The guard's exit code for a call of an autonomous session that works in the folder `own`.
+const GUARD = path.join(repo, "scripts", "lib", "guard.mjs");
+const guardCall = (own, env, tool_name, tool_input) => spawnSync(process.execPath, [GUARD], {
+  encoding: "utf8", input: JSON.stringify({ tool_name, tool_input, cwd: own, permission_mode: "auto" }),
+  env: { ...plain, PMX_AUTO_HOME: process.env.PMX_AUTO_HOME, PMX_AUTO_WORK: process.env.PMX_AUTO_WORK, PMX_AUTO_RUN: RUN, CLAUDE_PROJECT_DIR: own, ...env },
 });
+// A reviewer there that writes `file`; main: the checkout the runner named.
+const guardOf = (own, main, file) => guardCall(own, { PMX_AUTO_ROLE: "reviewer", PMX_AUTO_MAIN: main }, "Write", { file_path: file, content: "x" });
 
 test("folder-needs: a reviewer's guard keeps the person's checkout and the other task folders, and blocks every call when it cannot list them", () => {
   const p = project();
@@ -314,6 +406,7 @@ test("folder-needs: a reviewer's guard keeps the person's checkout and the other
   for (const dir of [p.dir, task]) assert.equal(write(path.join(dir, "scripts", "x.mjs"), p.dir).status, 2, `${dir} is kept`);
   assert.equal(write(path.join(own, "notes.txt"), p.dir).status, 0, "control: its own folder is open");
   assert.equal(write(path.join(own, "notes.txt"), path.join(own, "nothing-here")).status, 2, "no list: blocked");
+  assert.equal(write(path.join(own, "notes.txt"), "").status, 2, "a reviewer that was not told the checkout: blocked");
 });
 
 test("folder-needs: in a worktree of a bare clone a reviewer's guard still knows the person's folders", async () => {
@@ -332,6 +425,50 @@ test("folder-needs: in a worktree of a bare clone a reviewer's guard still knows
   const write = (file) => guardOf(own, told, file).status;
   assert.equal(write(path.join(own, "notes.txt")), 0, "the reviewer can work in its folder");
   assert.equal(write(path.join(dir, "scripts", "x.mjs")), 2, "the person's folder is kept");
+});
+
+test("folder-needs: reviewers at work at the same time cannot write in each other's folder", async () => {
+  // Each reviewer waits for the other's folder and asks the guard of its own session about a file in both.
+  const reviewer = `for i in $(seq 100); do [ "$(ls .. | wc -l)" -ge 2 ] && break; sleep 0.05; done
+for d in ../*/; do for f in notes.txt scripts/a.mjs; do printf '{"tool_name":"Write","tool_input":{"file_path":"%s/%s","content":"x"},"cwd":"%s"}' "$(cd "$d" && pwd)" $f "$PWD" | CLAUDE_PROJECT_DIR="$PWD" "${process.execPath}" "${GUARD}"
+code=$?; echo "$([ "$(cd "$d" && pwd)" = "$PWD" ] && echo own || echo other) $f $code" >> "$FAKE_LOGS/wrote"; done; done`;
+  const x = runnerFor(project(), ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }), { reviewers: "2", reviewer });
+  await x.go();
+  const wrote = x.read("wrote").trim().split("\n").sort();
+  assert.deepEqual(wrote, ["other notes.txt 2", "other notes.txt 2", "other scripts/a.mjs 2", "other scripts/a.mjs 2", "own notes.txt 0", "own notes.txt 0", "own scripts/a.mjs 2", "own scripts/a.mjs 2"]);
+});
+
+test("folder-needs: a session changes nothing in the other work folders of its run, and still reads them", () => {
+  const p = project();
+  const { r } = runnerFor(p);
+  const made = (...at) => {
+    const dir = r.workDir(...at);
+    gitIn(os.tmpdir())("clone", "-q", p.origin, dir);
+    return dir;
+  };
+  const [reviewer, ...others] = [made("review", "0123abcd", "bugs-1"), made("review", "0123abcd", "fresh-2"), made("final", "together-1"), made("judge")];
+  const leaders = ["T-1", "T-2"].map((id) => r.workDir("wt", id));
+  for (const dir of leaders) p.g("worktree", "add", "-q", "--detach", dir);
+  const sessions = [
+    [reviewer, { PMX_AUTO_ROLE: "reviewer", PMX_AUTO_MAIN: p.dir }, [...others, ...leaders]],
+    [leaders[0], { PMX_AUTO_ROLE: "leader" }, [reviewer, ...others, leaders[1]]],
+  ];
+  for (const [own, env, kept] of sessions) {
+    const bash = (command) => guardCall(own, env, "Bash", { command });
+    const write = (file) => guardCall(own, env, "Write", { file_path: file, content: "x" });
+    assert.equal(write(path.join(own, "notes.txt")).status, 0, "control: its own folder is open");
+    assert.equal(write(path.join(tmp("sg-scratch-"), "notes.txt")).status, 0, "control: a temporary folder is open");
+    for (const dir of kept) {
+      const blocked = write(path.join(dir, "notes.txt"));
+      assert.equal(blocked.status, 2, `${own} writes in ${dir}`);
+      assert.match(blocked.stderr, /own folder .*temporary/, "the reason says where it can write");
+      const patch = path.join(own, "x.patch");
+      writeFileSync(patch, "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-a\n+b\n");
+      for (const c of [`echo x > ${dir}/a.txt`, `cp a.txt ${dir}/a.txt`, `rm -rf ${dir}`, `cd ${dir} && rm a.txt`, `cd ${dir} && git apply ${patch}`, `git -C ${dir} reset --hard`, `cd ${dir} && git reset --hard`, `git -C ${dir} commit -qam x`, `git -C ${dir} checkout -q --detach HEAD~1`, `git --git-dir ${dir}/.git reset --soft HEAD~1`, `git worktree remove ${dir}`]) assert.equal(bash(c).status, 2, c);
+      for (const c of [`cat ${dir}/a.txt`, `git -C ${dir} log -1`, `git -C ${dir} diff`]) assert.equal(bash(c).status, 0, c);
+    }
+    assert.equal(bash(`rm -rf ${r.workDir()}`).status, 2, "nor all of them at once");
+  }
 });
 
 test("folder-needs: the runner tells the checks and the reviewers which checkout is the person's, and names of their own for a server", async () => {
@@ -404,6 +541,22 @@ test("not-copied: git's words in a reason name no folder of this computer and no
     ["git fetch did not bring 0123abcd", "git fetch did not bring 0123abcd"],
   ];
   for (const [text, shown] of said) assert.equal(publicWords(text, ["/srv/My Project/app"]), shown);
+});
+
+test("not-copied: a commit that no branch names any more is brought too when the person's git is set to the old way of fetching", () => {
+  const p = project();
+  const head = p.commit({ "b.txt": "b\n" });
+  p.g("push", "-q", "origin", "HEAD:refs/heads/main");
+  const config = path.join(tmp("sg-user-"), "gitconfig");
+  writeFileSync(config, "[protocol]\n\tversion = 0\n");
+  process.env.GIT_CONFIG_GLOBAL = config;
+  try {
+    const copy = path.join(tmp("sg-old-"), "copy");
+    copyOf(copy, { from: p.dir, main: head, head, attributes: p.main });
+    assert.equal(gitIn(copy)("rev-parse", "HEAD~1"), p.main);
+  } finally {
+    delete process.env.GIT_CONFIG_GLOBAL;
+  }
 });
 
 test("not-copied: scripts/pmx-auto check names such a repository and what to do", () => {
@@ -480,6 +633,7 @@ test("unreadable-mark: a file there that cannot be read holds the task and stops
 test("audit-sees-tests: a removed assertion is found in a test file that git is told not to show", () => {
   const file = "scripts/test/x.test.mjs";
   const both = "assert.equal(one, 1);\nassert.equal(two, 2);\n";
+  const korean = "scripts/test/로그인.test.mjs";
   const ways = {
     committed: (p) => p.commit({ [file]: "assert.equal(one, 1);\n", ".gitattributes": HIDDEN }),
     "in the shared .git": (p) => { p.commit({ [file]: "assert.equal(one, 1);\n" }); p.hide(); },
@@ -488,15 +642,38 @@ test("audit-sees-tests: a removed assertion is found in a test file that git is 
       p.commit({ "scripts/test/y y.test.mjs": `${"// a line that stays\n".repeat(20)}assert.equal(one, 1);\n`, ".gitattributes": HIDDEN });
     },
     "beside a real binary file": (p) => p.commit({ [file]: "assert.equal(one, 1);\n", ".gitattributes": "*.mjs -diff\n", "logo.png": "\0\x01new" }),
+    "in a file with a Korean name": (p) => p.commit({ [korean]: "assert.equal(one, 1);\n" }),
+    "in a file with a Korean name that git does not show": (p) => p.commit({ [korean]: "assert.equal(one, 1);\n", ".gitattributes": HIDDEN }),
+    "with diffs set to have no prefixes": (p) => { p.g("config", "diff.noprefix", "true"); p.commit({ [file]: "assert.equal(one, 1);\n" }); },
+    "with a diff program of the person's own": (p) => { p.g("config", "diff.external", "true"); p.commit({ [file]: "assert.equal(one, 1);\n" }); },
   };
   for (const [how, change] of Object.entries(ways)) {
-    const p = project({ [file]: how.startsWith("moved") ? `${"// a line that stays\n".repeat(20)}${both}` : both, "logo.png": "\0\x01old" });
+    const p = project({ [korean]: both, [file]: how.startsWith("moved") ? `${"// a line that stays\n".repeat(20)}${both}` : both, "logo.png": "\0\x01old" });
     p.g("switch", "-qc", "feat/x");
     change(p);
     const r = spawnSync(path.join(repo, "scripts", "audit-run"), [p.dir, "--base", "main"], { encoding: "utf8", env: { ...plain, CI: "", GITHUB_ACTIONS: "" } });
     assert.equal(r.status, 1, `${how}: ${r.stdout}${r.stderr}`);
-    assert.match(r.stdout, /removed-assertions +scripts\/test\/[xy ]+\.test\.mjs/, how);
+    assert.match(r.stdout, /removed-assertions +scripts\/test\/(x|y y|로그인)\.test\.mjs/, how);
   }
+});
+
+test("audit-sees-tests: a changed file whose name git writes in quotes does not pass", () => {
+  const file = 'scripts/test/a"b.test.mjs';
+  const p = project({ [file]: "assert.equal(one, 1);\nassert.equal(two, 2);\n" });
+  p.g("switch", "-qc", "feat/x");
+  p.commit({ [file]: "assert.equal(one, 1);\n" });
+  const r = spawnSync(path.join(repo, "scripts", "audit-run"), [p.dir, "--base", "main"], { encoding: "utf8", env: { ...plain, CI: "", GITHUB_ACTIONS: "" } });
+  assert.notEqual(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stderr, /a\\"b\.test\.mjs/, "it says which");
+});
+
+test("audit-sees-tests: an empty check is found in a new test file with a Korean name that is not committed yet", () => {
+  const p = project();
+  p.g("switch", "-qc", "feat/x");
+  put(p.dir, "scripts/test/로그인.test.mjs", "assert.ok(true);\n");
+  const r = spawnSync(path.join(repo, "scripts", "audit-run"), [p.dir, "--base", "main"], { encoding: "utf8", env: { ...plain, CI: "", GITHUB_ACTIONS: "" } });
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /empty-check +scripts\/test\/로그인\.test\.mjs/);
 });
 
 const hasGitleaks = spawnSync("sh", ["-c", "command -v gitleaks"]).status === 0;
