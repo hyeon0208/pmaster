@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { enabled, isSecretFile, loadKeys, callReviewer, neverSent, readConfig as readCrossConfig, redactor, secretProblem } from "../cross-review.mjs";
 import { runWithLimits } from "./claude.mjs";
-import { readJson } from "./state.mjs";
+import { readJson, writeJson } from "./state.mjs";
 import { textOf } from "./text.mjs";
 import { changeOf } from "../review/change.mjs";
 import { ORIGIN_MAIN } from "../verify/git.mjs";
