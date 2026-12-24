@@ -49,3 +49,9 @@ T-087: 리더와 실행기가 함께 쓰는 .git 폴더의 보안 지적 고치�
 - 2026-12-24 decision: `audit-run`의 전부터 있던 틈도 여기서 고치고 커밋을 나눔 — 의견 셋과 검토자 일치 (by 자율 작업)
 - 2026-12-24 review: plan 2 reviewers, 13 findings (9 fixed)
 - 2026-12-24 새 테스트 11개가 고치기 전 코드에서 실패함: `folder-needs` 3, `others-at-work` 4, `not-copied` 1, `audit-sees-tests` 3. 전에 있던 것은 통과
+- 2026-12-24 구현(이어서): `scripts/lib/guard.mjs`(세션마다 자기 폴더에만 쓰기), `scripts/lib/auto/main.mjs`(시작·새 작업·첫 CI 판단이 origin이 답한 main을 씀, 5분쯤 다시 해 보기, 겹침 3번이면 보류), `scripts/lib/auto/copy.mjs`(새 통신 규칙), `scripts/lib/audit/audit.mjs`(읽지 못한 파일이 있으면 통과하지 않음. 커밋은 따로). 새 테스트 11개가 모두 통과함
+- 2026-12-24 decision: 다른 세션의 폴더인지는 실행 번호와 이름이 같은 윗 폴더로 판단하고, 사람의 폴더를 듣지 못한 검토자 세션은 모두 막음 — 저장소 이름을 다시 계산하지 않아 git이 없는 폴더에서도 같음 (by 자율 작업)
+- 2026-12-24 decision: origin 없이 이어 가던 재개는 올릴 때가 되어도 main을 읽지 못하면 작업을 보류하지 않고 멈춤 — 보류하면 다음 재개가 이어 가지 못함. 테스트 `others-at-work` 하나를 더했고, 전처럼 보류하게 되돌린 복사본에서 실패함 (by 자율 작업)
+- 2026-12-24 decision: 실행기가 작업 브랜치의 추적 설정을 더는 적지 않으므로, 테스트 `own-folder`는 이제 아무것도 빼지 않고 견줌(앞의 결정을 대신함) (by 자율 작업)
+- 2026-12-24 확인 못 함: 200MB보다 큰 저장소에서 걸리는 시간
+- 2026-12-24 self-correct: nothing due
