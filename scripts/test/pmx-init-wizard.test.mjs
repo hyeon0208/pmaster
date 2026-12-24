@@ -1,66 +1,50 @@
-// real-use F1, F2: the pmx-init wizard redraws a choice in place when labels wrap, and can go back a question.
+// real-use F1, F2: the pmx-init wizard redraws a choice in place when lines wrap, and can go back a question.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import path from "node:path";
-import { PassThrough } from "node:stream";
+import { runWizard } from "../lib/install/wizard.mjs";
+import { terminal } from "./terminal-screen.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
-const wizard = () => import("../lib/install/wizard.mjs");
+const start = (size) => {
+  const t = terminal(size);
+  const done = runWizard({ input: t.input, output: t.output, githubLogin: "octo", env: { HOME: tempDir("pmx-wizard-"), LANG: "en" } });
+  done.catch(() => {}); // a stop is checked at the end of the test
+  return { ...t, done };
+};
 
-function streams(columns) {
-  const input = new PassThrough();
-  input.setRawMode = () => {};
-  const output = new PassThrough();
-  output.columns = columns;
-  let text = "";
-  output.on("data", (d) => { text += d; });
-  return { input, output, text: () => text };
-}
-const tick = () => new Promise((r) => setTimeout(r, 15));
-
-test("F1: moving in a choice goes up as many rows as the wrapped labels took", async () => {
-  const { choose, rowsOf } = await wizard();
-  assert.equal(rowsOf("x".repeat(80), 40), 2);
-  assert.equal(rowsOf("\x1b[2mshort\x1b[22m", 40), 1);
-  const s = streams(40);
-  const q = { label: "Mode", kind: "choice", options: [{ value: "a", label: "a ".repeat(30) }, { value: "b", label: "b" }] };
-  const done = choose(q, {}, s.input, s.output);
-  await tick();
-  s.input.write("\x1b[B");
-  await tick();
-  s.input.write("\r");
-  assert.equal((await done).value, "b");
-  // first label "> a a …" is 62 characters: 2 rows at 40 columns, plus 1 for "b"
-  assert.match(s.text(), /\x1b\[3A/);
-  assert.doesNotMatch(s.text(), /\x1b\[2A/);
+test("F1: moving in a choice redraws it in place, also when the lines wrap in a narrow window", async () => {
+  const t = start({ columns: 40, rows: 40 });
+  await t.press("enter", "shop", "enter");
+  const before = t.text().split("\n");
+  await t.press("down", "up");
+  assert.deepEqual(t.text().split("\n"), before, "the same screen after moving there and back");
+  await t.press("down");
+  assert.equal(t.text().match(/●/g).length, 1, "one cursor");
+  assert.equal(t.text().match(/How big is the service\?/g).length, 1, "the question is there once");
+  assert.equal(t.scrolled(), 0);
+  await t.press("esc");
+  await assert.rejects(t.done, /cancelled/);
 });
 
-test("F2: left arrow in a choice and < in a text question go back one question", async () => {
-  const { runWizard, BACK, choose } = await wizard();
-  const s0 = streams(80);
-  const d0 = choose({ label: "x", kind: "bool", fallback: () => true }, {}, s0.input, s0.output);
-  await tick();
-  s0.input.write("\x1b[D");
-  assert.equal(await d0, BACK);
-
-  const home = tempDir("pmx-wizard-");
-  const saved = { HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
-  process.env.HOME = home;
-  process.env.XDG_CONFIG_HOME = path.join(home, ".config");
-  try {
-    const s = streams(80);
-    const done = runWizard({ input: s.input, output: s.output, githubLogin: "octo" });
-    // name, back from the language choice, name again, then defaults; < on the package goes back to the backend choice.
-    for (const k of ["a1\n", "\x1b[D", "b2\n", "\r", "\r", "\r", "<\n", "\r", "\n", "\r", "\r", "\r", "\n", "\n", "\n", "\r"]) {
-      await tick();
-      s.input.write(k);
-    }
-    const { answers } = await done;
-    assert.equal(answers.name, "b2");
-    assert.equal(answers.docsLanguage, "en");
-    assert.equal(answers.backend, "spring-boot");
-    assert.equal(answers.githubOwner, "octo");
-  } finally {
-    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
-  }
+test("F2: left arrow in a choice and in an empty text question goes back one question", async () => {
+  const t = start({ columns: 100, rows: 40 });
+  await t.press("enter", "a1", "enter", "left");
+  assert.match(t.text(), /What is the service called\?[^]*› a1/, "back from a choice, with the answer kept");
+  await t.press("left", "left", "left");
+  assert.match(t.text(), /What is the service called\?/, "the arrow moves inside a text that is not empty");
+  t.input.write("\x05"); // to the end of the line
+  await t.press("backspace", "backspace", "backspace", "backspace");
+  assert.match(t.text(), /What is the service called\?/, "holding backspace only empties the text");
+  await t.press("left");
+  assert.match(t.text(), /Which language should we use\?/, "back from an empty text");
+  await t.press("enter");
+  for (let i = 0; i < 4 && !t.text().includes("› "); i++) await t.press();
+  await t.press("backspace", "backspace", "b2", "enter");
+  for (let i = 0; i < 20 && !t.text().includes("Create it like this?"); i++) await t.press("enter");
+  await t.press("enter");
+  const { answers } = await t.done;
+  assert.equal(answers.name, "b2");
+  assert.equal(answers.docsLanguage, "en");
+  assert.equal(answers.backend, "spring-boot");
+  assert.equal(answers.githubOwner, "octo");
 });

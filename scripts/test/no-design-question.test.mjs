@@ -3,83 +3,64 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { PassThrough } from "node:stream";
 import { QUESTIONS, normalize } from "../lib/install/answers.mjs";
+import { TEXT } from "../lib/install/screen/text.mjs";
 import { runWizard } from "../lib/install/wizard.mjs";
+import { terminal } from "./terminal-screen.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 
-// Answers each prompt when it appears, so the test does not depend on how many questions there are.
-async function drive(reply) {
-  const input = new PassThrough();
-  input.setRawMode = () => {};
-  const output = new PassThrough();
-  output.columns = 200;
-  const prompts = [];
-  let text = "";
-  let left = "";
-  output.on("data", (d) => {
-    text += d;
-    left += d;
-    for (let m; (m = /\? ([^\n]*?)(?:  \x1b\[2m\(← back\)\x1b\[22m\n|: )/.exec(left)); left = left.slice(m.index + m[0].length)) {
-      prompts.push(m[1]);
-      setTimeout(() => input.write(reply(m[1], prompts)), 15);
-    }
-  });
-  const { answers } = await runWizard({ input, output, githubLogin: "octo" });
-  return { answers, prompts, text };
-}
-
-// Runs the wizard with a home folder of its own.
-async function wizard(reply) {
-  const home = tempDir("pmx-ndq-");
-  const saved = { HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
-  process.env.HOME = home;
-  process.env.XDG_CONFIG_HOME = path.join(home, ".config");
-  try {
-    return await drive(reply);
-  } finally {
-    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+// Goes through the wizard: keys(title) gives the keys before Enter, or BACK. Keeps the titles asked and all screens.
+const BACK = Symbol("back");
+async function wizard(keys) {
+  const t = terminal({ columns: 100, rows: 50 });
+  const done = runWizard({ input: t.input, output: t.output, githubLogin: "octo", env: { HOME: tempDir("pmx-ndq-"), LANG: "en" } });
+  await t.press();
+  const prompts = [], screens = [];
+  for (let i = 0; i < 40; i++) {
+    screens.push(t.text());
+    if (t.text().includes(TEXT.en.ui.confirm)) break;
+    const { title } = Object.values(TEXT.en.q).find((q) => t.text().includes(q.ask));
+    prompts.push(title);
+    const k = keys(title) ?? (title === "Service name" ? ["shop"] : []);
+    await t.press(...(k === BACK ? ["left"] : [...k, "enter"]));
   }
+  await t.press("enter");
+  const { answers } = await done;
+  return { answers, prompts, text: screens.join("\n"), last: screens.at(-1) };
 }
-const BACK = "\x1b[D";
-const LAST = "\x1b[A\r"; // up from the first option: the last one (None)
 
 test("ndq-wizard: the wizard does not ask for a design tool and the project keeps the default", { timeout: 20000 }, async () => {
   let back = false;
-  const { answers, prompts, text } = await wizard((label) => {
-    if (label.startsWith("Service name")) return "shop\n";
-    if (label.startsWith("Infrastructure") && !back) { back = true; return BACK; }
-    return "\r";
+  const { answers, prompts, text, last } = await wizard((title) => {
+    if (title === "Folders" && !back) { back = true; return BACK; }
   });
   assert.ok(!prompts.some((p) => /design/i.test(p)), prompts.join(" | "));
-  assert.equal(prompts[prompts.indexOf("Infrastructure") + 1], "Frontend", "back from the infrastructure question");
+  assert.equal(prompts[prompts.indexOf("Folders") + 1], "Screens", "back from the question after the screens");
   assert.deepEqual(normalize(answers), normalize({ name: "shop", githubOwner: "octo" }), "the same project as before");
   assert.equal(normalize(answers).answers.design, "ai");
-  assert.match(text, /^Design: AI design page .*"design": "none"/m, "says the step is on and how to leave it out");
-  assert.match(text, /^  design: ai$/m, "the summary shows it");
+  assert.match(text.replace(/[│\s]+/g, " "), /The AI design page comes with it\. To leave it out, set "design": "none"/, "says the step is on and how to leave it out");
+  assert.match(last, /^ Design: AI design page/m, "the last screen shows it");
 });
 
-test("ndq-wizard: without a frontend the design is none, also after going back to change the frontend", { timeout: 20000 }, async () => {
-  const none = await wizard((label) => (label.startsWith("Service name") ? "shop\n" : label === "Frontend" ? LAST : "\r"));
+test("ndq-wizard: without a frontend the design is none, also after going back to change the setup", { timeout: 20000 }, async () => {
+  const none = await wizard((title) => (title === "Setup" ? ["down"] : undefined));
   assert.equal(none.answers.frontend, "none");
   assert.equal(none.answers.design, "none");
   assert.deepEqual(normalize(none.answers).errors, []);
-  assert.match(none.text, /^Design: none \(no frontend/m, "says so");
-  assert.doesNotMatch(none.text, /^Design: AI design page/m);
-  assert.match(none.text, /^  design: none$/m, "the summary shows it");
+  assert.match(none.last, /^ Design: none/m, "the last screen says so");
+  assert.doesNotMatch(none.text, /AI design page/);
 
   let visits = 0;
-  const changed = await wizard((label) => {
-    if (label.startsWith("Service name")) return "shop\n";
-    if (label === "Frontend") return ++visits === 1 ? LAST : "\r";
-    if (label === "Infrastructure" && visits === 1) return BACK;
-    return "\r";
+  const changed = await wizard((title) => {
+    if (title === "Setup") return ++visits === 1 ? ["down"] : ["up"];
+    if (title === "Server" && visits === 1) return BACK;
   });
   assert.equal(visits, 2);
   assert.equal(changed.answers.frontend, "react-vite");
   assert.equal(changed.answers.design, "ai");
+  assert.match(changed.last, /^ Design: AI design page/m, "the last screen follows the changed setup");
 });
 
 test("ndq-answers: answers files keep their design, and the question is marked as not asked", () => {
