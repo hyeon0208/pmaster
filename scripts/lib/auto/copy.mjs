@@ -5,7 +5,7 @@
 // judged from the shared .git instead. Nor from the settings of this computer or of its person: see setApart (git.mjs).
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { gitEnv, ORIGIN_MAIN, REAL_COMMITS, setApart } from "../verify/git.mjs";
@@ -27,7 +27,7 @@ const fetch = (dir, env, from, ...refs) => run(dir, env, "fetch", "-q", "--updat
 
 // A new, empty repository in dir for commits of the repository `from`, with its object format and not git's default.
 // No template: it could bring hooks and an info folder. The attributes file in the person's home is not a setting, so it
-// is turned off by one. home: the file git takes there for the settings in the person's home.
+// is turned off by one. home: the file git takes there for the settings in the person's home; the folder may not exist yet.
 function repository(dir, from, { home = "/dev/null", ...settings } = {}) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(path.dirname(dir), { recursive: true });
@@ -36,15 +36,43 @@ function repository(dir, from, { home = "/dev/null", ...settings } = {}) {
   for (const [k, v] of Object.entries({ "core.attributesFile": "/dev/null", "maintenance.auto": "false", ...settings })) git(dir, "config", k, v);
 }
 
-// The person's own settings that a project's tests may need, and that change nothing of what git shows.
+// What git answers to the person in a folder of theirs, "" when it has no answer.
+const answer = (cwd, ...args) => (spawnSync("git", args, { cwd, encoding: "utf8" }).stdout ?? "").trim();
+
+// The person's own settings that a project's tests may need, and that change nothing of what git shows: those for every
+// folder go in the home file there, and who the person is in this project (from: their checkout) in the folder's own.
 const KEPT = "^(user\\.(name|email)|init\\.defaultbranch|safe\\.directory)$";
-function keepSettings(dir, file) {
-  writeFileSync(file, "");
-  const said = spawnSync("git", ["config", "-z", "--get-regexp", KEPT], { cwd: path.dirname(dir), encoding: "utf8" }).stdout ?? "";
-  for (const [k, ...v] of said.split("\0").filter(Boolean).map((e) => e.split("\n"))) git(dir, "config", "--file", file, "--add", k, v.join("\n"));
+function keepSettings(dir, home, from) {
+  writeFileSync(home, "");
+  for (const [k, ...v] of answer(path.dirname(dir), "config", "-z", "--get-regexp", KEPT).split("\0").filter(Boolean).map((e) => e.split("\n"))) git(dir, "config", "--file", home, "--add", k, v.join("\n"));
+  for (const k of from ? ["user.name", "user.email"] : []) {
+    const v = answer(from, "config", k);
+    if (v) git(dir, "config", k, v);
+  }
+}
+
+// The project's own git hooks, so that they refuse there what they refuse in the person's checkout: its core.hooksPath, or
+// a copy of the hooks in its .git folder.
+function keepHooks(dir, from) {
+  const at = answer(from, "config", "core.hooksPath");
+  if (at) return git(dir, "config", "core.hooksPath", at);
+  const hooks = answer(from, "rev-parse", "--path-format=absolute", "--git-path", "hooks");
+  if (hooks && existsSync(hooks)) cpSync(hooks, path.join(dir, ".git", "hooks"), { recursive: true, filter: (f) => !f.endsWith(".sample") });
 }
 
 const RULES = "refs/pmx/attributes";
+// Git shows every file as text, also one that holds bytes git takes for a binary file's, but for these kinds, where it looks
+// for itself. The weakest rule: what RULES says of a file goes first.
+const NO_TEXT = [
+  "png jpg jpeg gif webp avif heic tif tiff bmp ico icns psd woff woff2 ttf otf eot mp3 mp4 m4a mov webm ogg wav",
+  "pdf doc docx xls xlsx ppt pptx zip gz tgz bz2 xz zst 7z jar war aar apk ipa class pyc wasm o a so dylib dll exe",
+  "bin dat db sqlite lockb keystore jks p12 pfx der gpg kdbx",
+].join(" ").split(" ");
+function showText(dir) {
+  const file = path.join(dir, ".git", "as-text");
+  writeFileSync(file, `* diff\n${NO_TEXT.map((x) => `*.[${[...x].map((c) => `${c}${c.toUpperCase()}`).join("][")}] !diff\n`).join("")}`);
+  git(dir, "config", "core.attributesFile", file);
+}
 
 // The commits main (as origin's main), head (as HEAD) and attributes, with their history and tags, from the repository
 // `from`. attributes: the commit whose rules say which files stay out of diffs, the main that the run began with: never the
@@ -52,6 +80,7 @@ const RULES = "refs/pmx/attributes";
 // 2.43 shows every file.
 export function copyOf(dir, { from, main, head, attributes = main }) {
   repository(dir, from, { "attr.tree": RULES });
+  showText(dir);
   const refs = [[ORIGIN_MAIN, main], ["refs/pmx/head", head], [RULES, attributes]];
   fetch(dir, process.env, from, ...refs.map(([ref, sha]) => `+${sha}:${ref}`));
   // From a repository with cut history git leaves a commit out and still ends well.
@@ -59,22 +88,26 @@ export function copyOf(dir, { from, main, head, attributes = main }) {
   git(dir, "update-ref", "--no-deref", "HEAD", head);
 }
 
-// A checkout of sha with a .git of its own: the refs of the copy and origin's address, the objects borrowed from the copy.
+// A checkout of sha with a .git of its own: the refs of the copy, the objects borrowed from the copy.
 // main: what origin's main is there, whatever a session that is already at work made of the copy's.
-// hooks: the project's core.hooksPath, so that its pre-push hook refuses there what it refuses in the person's checkout.
-// attributes: git shows files there by the rules that copyOf was given, not by the ones that sha commits (a reviewer's).
+// from: the person's checkout, for origin's address, the git hooks and the person's name.
+// attributes: git shows files there as in the copy, not by the rules that sha commits (a reviewer's).
 // Whoever starts a session or a check there gives it apartVars(dir).
-export function folderOf(dir, { copy, sha, main, origin, hooks, attributes = false }) {
+export function folderOf(dir, { copy, sha, main, from, attributes = false }) {
   const home = path.join(dir, ".git", "home.gitconfig"); // each folder has its own: what a check sets there stays there
   repository(dir, copy, { home });
-  keepSettings(dir, home);
+  keepSettings(dir, home, from);
   writeFileSync(path.join(dir, ".git", "objects", "info", "alternates"), `${git(copy, "rev-parse", "--path-format=absolute", "--git-path", "objects")}\n`);
+  const origin = from && answer(from, "config", "remote.origin.url");
   if (origin) git(dir, "remote", "add", "origin", origin);
   fetch(dir, gitEnv(dir), copy, "+refs/*:refs/*");
   if (main) git(dir, "update-ref", ORIGIN_MAIN, main);
   git(dir, "checkout", "-q", "--detach", sha);
-  if (attributes) git(dir, "config", "attr.tree", RULES);
-  if (hooks) git(dir, "config", "core.hooksPath", hooks);
+  if (attributes) {
+    git(dir, "config", "attr.tree", RULES);
+    showText(dir);
+  }
+  if (from) keepHooks(dir, from);
 }
 
 // A process that a check left behind may still write there: what stays goes with the run's folders later.

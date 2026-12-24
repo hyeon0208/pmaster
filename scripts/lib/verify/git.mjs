@@ -1,5 +1,6 @@
 // Git helpers: comparison base, changed files, files at a commit.
 import { spawnSync } from "node:child_process";
+import { mkdirSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 // The commits themselves, never what the repository tells git to show for them (git-replace, T-051): `git replace` gives
@@ -10,20 +11,30 @@ Object.assign(process.env, REAL_COMMITS);
 
 // The folders where commits are judged (auto/copy.mjs), each with the file that git takes there for the settings in the
 // person's home. Those settings, the computer's and the GIT_ variables decide too what a diff shows and whether it works,
-// so none of them counts there. Every function that starts git in a folder it is given asks gitEnv, so no call can forget it.
+// so none of them counts there. A function that starts git in a folder it is given has to ask gitEnv. A folder is known by
+// where it really is, and so is all that lies in it.
 const apart = new Map();
-export const setApart = (dir, settings) => apart.set(dir, settings);
+const real = (dir) => { try { return realpathSync(dir); } catch { return path.resolve(dir); } };
+export function setApart(dir, settings) {
+  mkdirSync(dir, { recursive: true });
+  apart.set(real(dir), settings);
+}
+function settingsOf(dir) {
+  for (let d = real(dir); ; d = path.dirname(d)) if (apart.has(d) || d === path.dirname(d)) return apart.get(d);
+}
 // The variables of a process in such a folder that differ from this one's (undefined: not there); {} for any other folder.
-export function apartVars(dir) {
-  if (!apart.has(dir)) return {};
+export function apartVars(dir = ".") {
+  const settings = settingsOf(dir);
+  if (!settings) return {};
   const none = Object.fromEntries(Object.keys(process.env).filter((k) => k.startsWith("GIT_")).map((k) => [k, undefined]));
-  return { ...none, ...REAL_COMMITS, GIT_CONFIG_GLOBAL: apart.get(dir), GIT_CONFIG_NOSYSTEM: "1", GIT_ATTR_NOSYSTEM: "1" };
+  return { ...none, ...REAL_COMMITS, GIT_CONFIG_GLOBAL: settings, GIT_CONFIG_NOSYSTEM: "1", GIT_ATTR_NOSYSTEM: "1" };
 }
 export const gitEnv = (dir) => ({ ...process.env, ...apartVars(dir) });
 
-// core.fsmonitor off: it runs a program on status and diff, and the autonomous runner calls these with its GitHub login.
+// No hooks and no core.fsmonitor: git runs them on status and diff too, a relative core.hooksPath takes them from the branch,
+// and the autonomous runner calls these with its GitHub login.
 export function git(cwd, args) {
-  const r = spawnSync("git", ["-c", "core.fsmonitor=false", ...args], { cwd, env: gitEnv(cwd), encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], { cwd, env: gitEnv(cwd), encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
 }
 

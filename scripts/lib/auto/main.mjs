@@ -30,7 +30,7 @@ import { criteriaReasons, gateReasons, openCriticals, safetyFiles, same } from "
 import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
 import { notice, notify } from "./notify.mjs";
 import { oneLine, statusText } from "./hook.mjs";
-import { finalPlan, noteCodex, outsideChange, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundModels, roundPlan, unkeptReviews } from "./review.mjs";
+import { finalPlan, givenOf, noteCodex, outsideChange, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundModels, roundPlan, unkeptReviews } from "./review.mjs";
 import { changedSince, dropEarlier, dropRecord, ends, keepHolds, keepState, keptState, lasting, recordRef, RUN_ID, sealedDir } from "./record.mjs";
 import { configRange, DEFAULT, parseRange, rangeText } from "../review/lineup.mjs";
 import { savedAnswer, withCodex } from "../review/subscription.mjs";
@@ -58,11 +58,11 @@ const sh = (cmd, args, opts = {}) => {
 const OWN = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
 const git = (cwd, ...args) => sh("git", [...OWN, ...args], { cwd, env: gitEnv(cwd) });
 
-// A change as the reviewers are given it. What git cannot show is not judged: this throws with git's reason.
+// The patch of a change. What git cannot show is not judged: this throws with git's reason.
 function patchOf(repo, range, files = []) {
   const r = git(repo, "diff", ...PATCH, range, "--", ...files);
   if (!r.ok) throw new Error(`git diff: ${r.err.split("\n")[0] || "no answer"}`);
-  return r.out.slice(0, 400_000);
+  return r.out;
 }
 
 // The repository's own git config (shared by every worktree) and the worktree's: what the runner's git reads. The
@@ -265,11 +265,10 @@ const cutNote = (folders) => (folders.length ? `The dependency install was cut a
 
 // Frozen checks on one commit of the repository root (the runner's copy), in a folder with a .git of its own whose check
 // commands are the frozen ones (stage-1 T11). keepIn: the folder that gets the logs of checks that did not pass, before
-// this one goes; `kept` says what failed. main: the person's main checkout; origin: its address; hooks: its core.hooksPath.
-// problem: no folder.
-export function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase = baseRef, keepIn, main = mainCheckout(root), origin, hooks } = {}) {
+// this one goes; `kept` says what failed. checkout: the person's. problem: no folder.
+export function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase = baseRef, keepIn, checkout = root } = {}) {
   try {
-    folderOf(dir, { copy: root, sha, origin, hooks });
+    folderOf(dir, { copy: root, sha, from: checkout });
   } catch (e) {
     dropFolder(dir);
     return { verify: `could not check out ${sha}`, audit: "not run", problem: e.message };
@@ -291,9 +290,10 @@ export function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase = bas
     // The checks run the branch's own code (tests the leader wrote), so they get no GitHub login, like the leader.
     const env = { ...sessionEnv(process.env), PMX_NAME_SUFFIX: nameSuffix(dir) };
     const apart = { ...env, ...apartVars(dir) }; // an install may need the person's settings, a check may not go by them
-    const installCut = cutInstalls(sh("bash", [path.join(frozen, "scripts", "worktree-deps"), "--main", main, dir], { cwd: dir, env }).out);
-    const v = sh("bash", [path.join(frozen, "scripts", "verify"), "--all", "--base", verifyBase, "--root", dir], { cwd: dir, env: apart });
+    // The audit first: it reads the files here, and an install or a test of the branch could change them.
     const a = sh("bash", [path.join(frozen, "scripts", "audit-run"), dir, "--base", baseRef], { cwd: dir, env: apart });
+    const installCut = cutInstalls(sh("bash", [path.join(frozen, "scripts", "worktree-deps"), "--main", mainCheckout(checkout), dir], { cwd: dir, env }).out);
+    const v = sh("bash", [path.join(frozen, "scripts", "verify"), "--all", "--base", verifyBase, "--root", dir], { cwd: dir, env: apart });
     const verdict = (v.out + v.err).match(/^verify: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)/m)?.[1] ?? `exit ${v.code}`;
     const audit = a.code === 0 ? "PASS" : `FAIL (exit ${a.code})`;
     const passed = verdict === "VERIFIED" && audit === "PASS";
@@ -880,12 +880,6 @@ class Runner {
     return publicWords(text, [this.root, this.runDir, this.workDir(), os.homedir()]);
   }
 
-  // What a folder with a .git of its own still needs of the person's checkout. hooks: not asked with git(), which turns
-  // them off.
-  person() {
-    return { main: mainCheckout(this.root), origin: git(this.root, "config", "remote.origin.url").out, hooks: sh("git", ["config", "core.hooksPath"], { cwd: this.root }).out };
-  }
-
   // main as origin says it is now, never the ref for it on this computer: anyone may have moved that, and not every clone
   // updates it. The fetch only brings the commit. problem: that did not work for MAIN_MS. A person's stop is seen meanwhile.
   async fetchMain(cwd) {
@@ -911,14 +905,13 @@ class Runner {
   // A reviewer's own checkout with its dependencies. null after a stop, or when it could not be made (ctx.problem says
   // why): no reviewer starts then.
   async reviewFolder(dir, { name, sha, main, ctx, task }) {
-    const person = this.person();
     try {
-      folderOf(dir, { copy: this.copyDir(name), sha, main, origin: person.origin, hooks: person.hooks, attributes: true });
+      folderOf(dir, { copy: this.copyDir(name), sha, main, from: this.root, attributes: true });
     } catch (e) {
       ctx.problem = this.notCopied(name, e.message);
       return null;
     }
-    await this.installDeps(dir, task, person.main);
+    await this.installDeps(dir, task, mainCheckout(this.root));
     return this.stopped() ? null : dir;
   }
 
@@ -941,20 +934,20 @@ class Runner {
     // verify against main itself: every check and acceptance item runs, but not the red check, which each pull request
     // already passed on its branch (a squash merge puts the criteria and the implementation in one commit, so red
     // cannot be judged across merges; live test 2026-12-14). audit-run still compares with the start of the run.
-    const checks = frozenChecks(this.copyDir("final"), run.frozenDir, head, this.workDir("judge"), run.startMain, { verifyBase: head, keepIn: this.checksDir(), ...this.person() });
+    const checks = frozenChecks(this.copyDir("final"), run.frozenDir, head, this.workDir("judge"), run.startMain, { verifyBase: head, keepIn: this.checksDir(), checkout: this.root });
     this.installCut(checks.installCut ?? []);
     problem = checks.problem ? this.notCopied("final", checks.problem) : copied(); // again: the checks ran the branches' code
     if (problem) return failed(problem);
     const repo = this.copyDir("final");
-    let diff;
+    let given;
     try {
-      diff = patchOf(repo, `${run.startMain}...${head}`);
+      given = givenOf(patchOf(repo, `${run.startMain}...${head}`));
     } catch (e) {
       return failed(this.notShown(e.message));
     }
     const ctx = {
       runDir: path.join(this.runDir, "final"), runId: run.id, root: this.root, sha: head, round: again ? 2 : 1, settings: path.join(run.frozenDir, "settings.json"),
-      words: run.words, acceptance: null, diff, open: [], decisions: "", checkout: this.root,
+      words: run.words, acceptance: null, ...given, open: [], decisions: "", checkout: this.root,
       worktreeAt: (sha, seat) => this.reviewFolder(this.workDir("final", seat), { name: "final", sha, main: head, ctx }),
     };
     const seats = finalPlan({ root: repo, head, run });
@@ -1218,7 +1211,7 @@ class Runner {
         task.step = "checks";
         this.log({ task: task.id, event: "step", step: task.step });
         this.save();
-        checks = frozenChecks(repo, run.frozenDir, head, this.workDir("judge"), main, { keepIn: this.checksDir(), ...this.person() });
+        checks = frozenChecks(repo, run.frozenDir, head, this.workDir("judge"), main, { keepIn: this.checksDir(), checkout: this.root });
         this.installCut(checks.installCut ?? [], task);
         problem = checks.problem ? this.notCopied(task.id, checks.problem) : copied(); // again: the checks ran the leader's code
         if (problem) return this.hold(task, problem, task.pr);
@@ -1239,7 +1232,7 @@ class Runner {
       if (!changed) return this.hold(task, "git could not list the changed files", task.pr);
       let given;
       try {
-        given = { diff: patchOf(repo, range), ...outsideChange({ patchOf: (files) => patchOf(repo, range, files), changed }) };
+        given = { ...givenOf(patchOf(repo, range)), ...outsideChange({ patchOf: (files) => patchOf(repo, range, files), changed }) };
       } catch (e) {
         return this.hold(task, this.notShown(e.message), task.pr);
       }
