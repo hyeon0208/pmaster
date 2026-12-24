@@ -18,6 +18,7 @@ const plain = { ...process.env }; // for scripts that run as their own process
 Object.assign(process.env, { PMX_AUTO_HOME: tmp("sg-home-"), PMX_AUTO_WORK: tmp("sg-work-"), PMX_AUTO_POLL_MS: "50", PMX_AUTO_ORIGIN_MS: "5000" });
 const { hashDir } = await import("../lib/auto/freeze.mjs");
 const { readiness, readinessText, Runner } = await import("../lib/auto/main.mjs");
+const { changedPaths, lightChange } = await import("../lib/auto/ci.mjs");
 const { copyOf, copyProblem, folderOf, publicWords } = await import("../lib/auto/copy.mjs");
 const { isStopped, paths, readLines, setStop, stateDir } = await import("../lib/auto/state.mjs");
 const { textOf } = await import("../lib/auto/text.mjs");
@@ -236,6 +237,23 @@ test("judged-real: a submodule that the branch itself tells git to leave out is 
   gitIn(os.tmpdir())("clone", "-q", "-b", `auto/${RUN}/T-1`, p.dir, own);
   const change = changeOf(own, p.main, "HEAD");
   assert.deepEqual([change.changed, change.lines], [[".gitmodules", "sub"], 5]);
+});
+
+test("judged-real: a new commit of a submodule that main tells git to leave out still gets a reviewer", () => {
+  const p = project({ ".gitmodules": '[submodule "sub"]\n\tpath = sub\n\turl = https://example.com/sub\n\tignore = all\n' });
+  const bump = (sha) => {
+    p.g("update-index", "--add", "--cacheinfo", `160000,${sha},sub`);
+    p.g("commit", "-qm", "a submodule");
+    return p.g("rev-parse", "HEAD");
+  };
+  const main = bump(p.main);
+  const head = bump(main);
+  const git = (cwd, ...args) => {
+    const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+    return { ok: r.status === 0, out: r.stdout };
+  };
+  assert.deepEqual(changedPaths(git, p.dir, `${main}...${head}`), ["sub"]);
+  assert.equal(lightChange({ git, wt: p.dir, main, head, safety: [] }), false);
 });
 
 test("judged-real: a change that git cannot show is neither reviewed nor pushed, and the reason says so", async () => {
