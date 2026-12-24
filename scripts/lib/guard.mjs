@@ -949,6 +949,8 @@ const DEPLOY = [
   [/^npm$/, (a) => operands(a)[0] === "publish"],
 ];
 
+const WRITES_THERE = new Set(["mkdir", "curl", "wget", "npm", "npx", "pnpm", "yarn"]);
+
 function rmTargets(bin, args) {
   if (bin === "find") return args.includes("-delete") ? operands(args).slice(0, 1) : [];
   return operands(args);
@@ -1026,8 +1028,9 @@ function checkSegment(words, ctx, depth) {
     if ((recursive || bin === "find") && targets.some((t) => holdsProtected(t, ctx))) return `${bin} deletes a folder that holds protected paths`;
     return null;
   }
+  // Commands that write where they work or where an option of theirs says.
+  if (WRITES_THERE.has(bin) && (otherSession(ctx, realish(ctx.cwd)) || args.some((a) => namesOther(ctx, a)))) return `${bin} changes the folder of another session of this run`;
   // Commands that write their operands.
-  if (bin === "mkdir" && operands(args).some((a) => namesOther(ctx, a))) return "mkdir changes the folder of another session of this run";
   if (["tee", "mv", "truncate", "touch", "chmod", "chown", "unlink", "shred", "rmdir"].includes(bin)) {
     if (operands(args).some((a) => isProtected(a, ctx))) return `${bin} writes a protected path`;
     if (["mv", "rmdir"].includes(bin) && operands(args).slice(0, bin === "mv" ? -1 : undefined).some((a) => holdsProtected(a, ctx))) return `${bin} moves or removes a folder that holds protected paths`;
@@ -1061,12 +1064,13 @@ function checkSegment(words, ctx, depth) {
     if (dest && isProtected(dest, ctx)) return `${bin} writes a protected path`;
     return null;
   }
-  // Archives unpack into the folder after -C/--directory (tar) or -d (unzip).
+  // Archives unpack into the folder after -C/--directory (tar) or -d (unzip), else where the command works.
   if (["tar", "bsdtar", "gtar", "unzip"].includes(bin)) {
     const flag = bin === "unzip" ? ["-d"] : ["-C", "--directory"];
     const i = args.findIndex((a) => flag.includes(a));
     const eq = args.find((a) => a.startsWith("--directory="));
-    const dest = i >= 0 ? args[i + 1] : eq?.slice("--directory=".length);
+    const unpacks = bin === "unzip" ? !/[lptvzZ]/.test(shortLetters(args)) : /^-?[a-zA-Z]*x/.test(args[0] ?? "") || /x/.test(shortLetters(args)) || args.some((a) => a === "--extract" || a === "--get");
+    const dest = i >= 0 ? args[i + 1] : eq?.slice("--directory=".length) ?? (unpacks ? "." : undefined);
     if (dest && isProtected(dest, ctx)) return `${bin} unpacks into a protected path`;
     return null;
   }
@@ -1124,9 +1128,11 @@ function readCommand(command, ctx, depth) {
     for (const target of seg.redirs) {
       if (isProtected(target, local)) return `redirect writes a protected path (${target})`;
     }
-    const [first, second] = seg.words;
-    if ((first === "cd" || first === "pushd") && second && !second.startsWith("-")) {
-      local = { ...local, cwd: absPath(second, local) };
+    const [first, ...rest] = seg.words;
+    while (/^-[LPe@qs]+$/.test(rest[0] ?? "")) rest.shift(); // cd -P <folder>; not pushd -n, which stays where it is
+    if (rest[0] === "--") rest.shift();
+    if ((first === "cd" || first === "pushd") && rest[0] && !rest[0].startsWith("-")) {
+      local = { ...local, cwd: absPath(rest[0], local) };
       continue;
     }
     const wrapped = groups && seg.words.some((w) => WRAPPERS.has(path.basename(w))); // read differently when opened
