@@ -1,5 +1,5 @@
 # Documents and files
-<!-- updated: 2026-12-23 -->
+<!-- updated: 2026-12-24 -->
 <!-- pmaster:documents -->
 
 Languages: English | [한국어](documents.ko.md) | [中文](documents.zh.md)
@@ -11,6 +11,7 @@ Every document and file pmaster makes and uses: where it lives, who writes it, w
 | What | Where | Who writes it | When it is read | In Git | When it is deleted |
 |---|---|---|---|---|---|
 | Product policy | `product/PRODUCT.md` | AI drafts, a person approves | when planning a feature | yes | never |
+| Glossary (term, code name, plain meaning) | `product/GLOSSARY.md` | AI, only terms a person confirmed, after the plan is approved | when planning, naming something and reviewing code | yes | never |
 | Technology and platform choices | `PLAN.md` | AI drafts, a person approves | when choosing technology or changing `infra/`, compose or dependency files | yes | never |
 | Task list | `TASKS.md` | AI, when a task starts and ends | at the start of every task, and by `/pmx-status`, the prompt hook and the session-start hook (also the TASKS.md of local task branches, to find the task from `main`) | yes | never (lines move to Completed) |
 | Project summary | `README.md`, `README.ko.md`, `README.zh.md` | AI, with the change | by people | yes | never |

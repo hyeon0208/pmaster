@@ -320,7 +320,7 @@ export function planFiles(a, src = PMASTER) {
   };
   const conds = { backend: a.backend !== "none", frontend: a.frontend !== "none", infra: a.infra !== "none",
     "frontend-only": a.frontend !== "none" && a.backend === "none" };
-  for (const [doc, to] of [["README.md", "README.md"], ["PLAN.md", "PLAN.md"], ["TASKS.md", "TASKS.md"], ["PRODUCT.md", "product/PRODUCT.md"]]) {
+  for (const [doc, to] of [["README.md", "README.md"], ["PLAN.md", "PLAN.md"], ["TASKS.md", "TASKS.md"], ["PRODUCT.md", "product/PRODUCT.md"], ["GLOSSARY.md", "product/GLOSSARY.md"]]) {
     files.set(to, text(fill(readFileSync(path.join(DOCS, a.docsLanguage, doc), "utf8"), vars, conds)));
   }
   files.set("docs/INDEX.md", text(indexText(null, a.docsLanguage, []))); // docs-guard: no topics or decisions yet

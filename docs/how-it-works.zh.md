@@ -42,6 +42,7 @@
 | 文档 | 内容 |
 |---|---|
 | `product/PRODUCT.md` | 产品做什么、遵循什么规则（政策来源） |
+| `product/GLOSSARY.md` | 服务使用的词语及其代码名称，只含经人确认的词语 |
 | `PLAN.md` | 选了什么：技术栈、版本、托管，每项一行 |
 | `docs/topics/<name>.md` | 某部分现在如何工作，附 mermaid 图；front matter 中的 `paths` 指出需要先读此文档的代码 |
 | `docs/adr/NNNN-<title>.md` | 为何这样选；不修改，由新记录取代 |

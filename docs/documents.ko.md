@@ -1,5 +1,5 @@
 # 문서와 파일
-<!-- updated: 2026-12-23 -->
+<!-- updated: 2026-12-24 -->
 <!-- pmaster:documents -->
 
 언어: [English](documents.md) | 한국어 | [中文](documents.zh.md)
@@ -11,6 +11,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 무엇 | 어디 | 누가 쓰나 | 언제 읽나 | Git | 언제 지워지나 |
 |---|---|---|---|---|---|
 | 제품 정책 | `product/PRODUCT.md` | AI가 쓰고 사람이 승인 | 기능을 기획할 때 | 예 | 지우지 않음 |
+| 용어집(용어, 코드 이름, 쉬운 설명) | `product/GLOSSARY.md` | AI가 쓰되 사람이 확인한 말만, 기획 승인 뒤에 | 기획할 때, 이름을 지을 때, 코드를 검토할 때 | 예 | 지우지 않음 |
 | 기술·플랫폼 선택 | `PLAN.md` | AI가 쓰고 사람이 승인 | 기술을 고르거나 `infra/`, compose, 의존성 파일을 바꿀 때 | 예 | 지우지 않음 |
 | 작업 목록 | `TASKS.md` | AI, 작업을 시작하고 끝낼 때 | 작업마다 시작할 때, `/pmx-status`·프롬프트 hook·세션 시작 hook(main에서 작업을 찾으려고 로컬 작업 브랜치의 TASKS.md도) | 예 | 지우지 않음(줄이 Completed로 옮겨짐) |
 | 프로젝트 소개 | `README.md`, `README.ko.md`, `README.zh.md` | AI, 변경과 함께 | 사람 | 예 | 지우지 않음 |

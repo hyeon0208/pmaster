@@ -213,7 +213,7 @@ export function differences(target, a, src = PMASTER) {
 }
 
 // The files adopt writes for these answers (a Map, path -> { data, mode }) and its notes. `docs: false` leaves out the
-// project's own planning files (PLAN.md, TASKS.md, product/PRODUCT.md), which pmx-update never touches.
+// project's own planning files (PLAN.md, TASKS.md, product/PRODUCT.md, product/GLOSSARY.md), which pmx-update never touches.
 export function adoptFiles(a, target, src = PMASTER, { appPackage, ownDocs, docs = true }) {
   const skills = skillsFor(a);
   const notes = [];
@@ -274,6 +274,7 @@ export function adoptFiles(a, target, src = PMASTER, { appPackage, ownDocs, docs
     files.set("PLAN.md", text(fill(read(DOCS, path.join(a.docsLanguage, "adopt-PLAN.md")), vars, {})));
     files.set("TASKS.md", text(fill(read(DOCS, path.join(a.docsLanguage, "adopt-TASKS.md")), vars, {})));
     files.set("product/PRODUCT.md", text(fill(read(DOCS, path.join(a.docsLanguage, "PRODUCT.md")), vars, {})));
+    files.set("product/GLOSSARY.md", text(fill(read(DOCS, path.join(a.docsLanguage, "GLOSSARY.md")), vars, {})));
     files.differences = vars.differences;
   }
   // docs-guard: topic docs, decision records and their index, only when the project has none of its own. Its own docs
@@ -314,6 +315,10 @@ export function adoptPlan(a, target, src = PMASTER) {
   // GitHub also reads CODEOWNERS at the root and in docs/.
   const otherOwners = ["CODEOWNERS", "docs/CODEOWNERS"].filter((f) => has(target, f));
   if (otherOwners.length && create.has(".github/CODEOWNERS")) { create.delete(".github/CODEOWNERS"); skip.push(".github/CODEOWNERS"); notes.push(`the project keeps its own ${otherOwners.join(", ")}; add the protected paths to it by hand.`); }
+
+  // The AI reads the glossary in one place only: tell the person about one kept somewhere else.
+  const glossaries = sortStr(git(target, ["ls-files", "-co", "--exclude-standard", "-z"]).stdout.split("\0").filter((f) => /(^|\/)(glossary|용어집|术语表)\.mdx?$/i.test(f.normalize("NFC"))));
+  if (create.has("product/GLOSSARY.md") && glossaries.length) notes.push(`the project keeps its own ${glossaries.map((f) => JSON.stringify(f)).join(", ")}: it stays as it is, and the AI reads only product/GLOSSARY.md. Move its words there by hand.`);
 
   const append = new Map();
   const blocks = adoptBlocks(src, a, { appPackage, ownDocs });

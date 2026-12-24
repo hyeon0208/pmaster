@@ -28,3 +28,25 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | 지침 글만 보는 테스트 (bugs-1) | accepted | PR에 AI가 실제로 따르는지는 확인하지 못한다고 적음 |
 | 다른 자리의 용어집 (bugs-1) | 추천 ⓐ | 승인 때 사람에게 보임 |
 | `handle`의 범위 (bugs-1) | 추천 ⓐ | 승인 때 사람에게 보임 |
+
+## Review (code) 2026-12-24 14:13 readable-code
+
+Reviewers: 2 (size normal, range default, risky: scripts/lib/review/lineup.mjs)
+
+### Leader decision
+
+| Point (seat) | Decision | Reason |
+|---|---|---|
+| 나누거나 병렬로 열면 용어가 그 작업에 실리지 않음 (bugs, structure) | fixed | `pmx-run` 2a가 작업 브랜치에서 옮김. 조각마다 용어 표를 두고 첫 조각만 옮김 |
+| 용어 테스트가 틀린 지침을 통과시킴 (structure) | fixed | 순서와 문장을 함께 확인. 지침 글을 보는 테스트라는 한계는 남음 |
+| 이름 규칙 테스트가 느슨함 (structure) | fixed | 예외와 폴더, 클래스, 메서드 규칙을 문장으로 확인 |
+| 링크이거나 ignore된 용어집이면 연결 거부 (bugs) | 그대로 둠 | `PRODUCT.md`와 같은 규칙. 이유를 알리고 아무것도 쓰지 않음 |
+| 추적 안 된 용어집은 알리지 않음 (bugs) | fixed | 추적 안 된 파일, `.mdx`, `용어집.md`, `术语表.md`도 찾음 |
+| 알림이 경로를 그대로 찍음 (bugs) | fixed | 따옴표로 감싸 제어 문자가 나오지 않음 |
+| 출처 설명이 틀려짐 (bugs, structure) | fixed | 두 파일의 설명을 고침 |
+| `git ls-files`를 다시 씀 (bugs) | 해당 없음 | 이제 추적 안 된 파일도 찾으므로 `tracked()`와 다름 |
+| 어느 표인지 없음, 우선순위 없음 (structure) | fixed | `product/GLOSSARY.md`를 적고, 기획서의 용어가 먼저라고 적음 |
+| 자율 작업에서 용어가 부딪힐 때 (structure) | fixed | 용어집의 이름을 따르고 새 용어는 progress.md에 적음 |
+| 두 기능을 병렬로 하면 용어집에서 충돌할 수 있음 (bugs, 재검토) | 다음 작업에서 | 병합 안내가 TASKS.md만 말함. 막지 않음 |
+
+두 자리 모두 재검토에서 CLEAR.

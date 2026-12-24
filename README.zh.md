@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-23 -->
+<!-- updated: 2026-12-24 -->
 
 一种 AI 编码代理（优先 Claude Code）的工作方式：动手之前先确认 AI 理解了你的意图，用证据而不是 AI 的一句话来判定“完成”，并让代理的上下文里只留少量技能。
 
@@ -136,7 +136,7 @@ Next.js 在真实项目中使用过后才会转为支持。会话和交叉评审
 | `SKILLS.md`、`.claude/skills/` | 什么工作用哪个技能，以及技能本身 | 所选技能 |
 | `.claude/agents/judge.md`、`.claude/settings.json` | judge 代理；hook | 有 |
 | `workflow.config.json` | Git 模式、会话、交叉评审、上限（[docs/configuration.md](docs/configuration.md)） | 有 |
-| `product/` | `PRODUCT.md`（政策）和每个功能一个目录：intent、验收项、progress、实现计划、交叉评审 | 空 |
+| `product/` | `PRODUCT.md`（政策）、`GLOSSARY.md`（服务词语及其代码名称）和每个功能一个目录：intent、验收项、progress、实现计划、交叉评审 | 空 |
 | `PLAN.md`、`TASKS.md` | 所选技术栈和托管、任务列表 | 有 |
 | `docs/topics/`、`docs/adr/`、`docs/INDEX.md` | 各部分现在如何工作、为何这样选、自动生成的索引 | 有 |
 | `backend/`、`frontend/`、`infra/`、`frontend/design/` | 技术栈起点 | 所选的 |
