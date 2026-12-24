@@ -196,7 +196,7 @@ test("runner-no-login: the runner's push skips worktree hooks and frozen checks 
   g("push", "-q", "origin", "HEAD:refs/heads/control");
   assert.ok(existsSync(mark), "control: the hook runs on a plain push");
   rmSync(mark);
-  const r = pushBranch(dir, "auto/r/T-1");
+  const r = await pushBranch(dir, "auto/r/T-1");
   assert.ok(r.ok, r.err);
   assert.equal(existsSync(mark), false, "the runner's push must not run the worktree's hook");
 
@@ -211,7 +211,7 @@ test("runner-no-login: the runner's push skips worktree hooks and frozen checks 
   process.env.GITHUB_TOKEN = "ghp_runner_login";
   try {
     const sha = g("rev-parse", "HEAD").stdout.trim();
-    const c = frozenChecks(dir, frozen, sha, path.join(tmp("ag-judge-"), "judge"), "main");
+    const c = await frozenChecks(dir, frozen, sha, path.join(tmp("ag-judge-"), "judge"), "main");
     assert.equal(c.verify, "VERIFIED");
     assert.equal(existsSync(checkoutMark), false, "the runner's checkout must not run the branch's hooks");
   } finally {
@@ -325,18 +325,19 @@ test("still-blocked: symlinks out of the worktree, the .git pointer, git config 
 });
 
 test("runner-no-login: the runner's git ignores core.fsmonitor and notices git config the leader changed", async () => {
-  const { frozenChecks, gitConfigPrint } = await import("../lib/auto/main.mjs");
+  const { frozenChecks } = await import("../lib/auto/main.mjs");
+  const { gitState } = await import("../lib/auto/shared-git.mjs");
   const { dir, g } = repo();
   writeFileSync(path.join(dir, "a.txt"), "a\n");
   g("add", "-A");
   g("commit", "-qm", "init");
-  const before = gitConfigPrint(dir);
+  const before = gitState(dir);
   const mark = path.join(tmp("ag-fsm-"), "ran");
   const evil = path.join(path.dirname(mark), "evil.sh");
   writeFileSync(evil, `#!/bin/sh\ntouch "${mark}"\n`);
   chmodSync(evil, 0o755);
   g("config", "core.fsmonitor", evil);
-  assert.notEqual(gitConfigPrint(dir), before, "a changed git config is noticed");
+  assert.notDeepEqual(gitState(dir), before, "a changed git config is noticed");
   g("status", "--porcelain");
   assert.ok(existsSync(mark), "control: plain git status runs the fsmonitor program");
   rmSync(mark);
@@ -344,6 +345,6 @@ test("runner-no-login: the runner's git ignores core.fsmonitor and notices git c
   mkdirSync(path.join(frozen, "scripts"), { recursive: true });
   for (const f of ["verify", "audit-run", "worktree-deps"]) writeFileSync(path.join(frozen, "scripts", f), `#!/bin/bash\n${f === "verify" ? 'echo "verify: VERIFIED"' : "exit 0"}\n`);
   writeFileSync(path.join(frozen, "workflow.config.json"), "{}\n");
-  frozenChecks(dir, frozen, g("rev-parse", "HEAD").stdout.trim(), path.join(tmp("ag-judge-"), "judge"), "main");
+  await frozenChecks(dir, frozen, g("rev-parse", "HEAD").stdout.trim(), path.join(tmp("ag-judge-"), "judge"), "main");
   assert.equal(existsSync(mark), false, "the runner's git must not run core.fsmonitor");
 });

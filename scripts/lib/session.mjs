@@ -13,11 +13,9 @@ import { accessSync, constants, cpSync, existsSync, mkdirSync, readdirSync, read
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gitConfig } from "./git-config.mjs";
-import { clip, dependsOrder, readTaskLines } from "./task-records.mjs";
+import { clip, conflicts, dependsOrder, needed, readTasks } from "./task-records.mjs";
 import { resolveBase } from "./verify/git.mjs";
 
-// Bookkeeping every task touches; land stages only its own TASKS.md line. Not counted as overlap.
-const SHARED = new Set(["TASKS.md", "CHANGELOG.md"]);
 const HANDOFF = ".pmaster/handoff.md";
 const RESULT = ".pmaster/session-result.md";
 // One file per task: opens run at the same time never rewrite each other's record.
@@ -27,42 +25,8 @@ const ASIDE = ".pmaster/before-merge.patch";
 const INSTALL_SEC = 8 * 60;
 export const PROMPT = `Read ${HANDOFF} first and do the task it describes.`;
 
-// A plain relative folder or file. Anything else (a glob, a space-separated list, ".", an absolute path) is
-// treated as overlapping every task, so a bad files field never lets work run in parallel.
-const PLAIN = /^(?!\.\.?(\/|$))[\w.@+-]+(\/[\w.@+-]+)*$/;
-
-export function readTasks(root) {
-  return new Map(readTaskLines(root).filter((t) => t.id).map((t) => [t.id, { ...t, done: t.checked || t.section === "Completed" }]));
-}
-
-// Compared in lower case: APFS and NTFS are case-insensitive by default.
-const overlaps = (a, b) => {
-  const x = a.toLowerCase(), y = b.toLowerCase();
-  return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
-};
-
-// Why a and b cannot run at the same time; empty when they can.
-function conflicts(tasks, ancestors, a, b) {
-  const why = [];
-  if (ancestors.get(b).has(a)) why.push(`depends: ${b} needs ${a}`);
-  if (ancestors.get(a).has(b)) why.push(`depends: ${a} needs ${b}`);
-  const ta = tasks.get(a), tb = tasks.get(b);
-  if (ta.feature && ta.feature === tb.feature) why.push(`feature: both are ${ta.feature} (one acceptance.json)`);
-  const fa = ta.files.filter((f) => !SHARED.has(f)), fb = tb.files.filter((f) => !SHARED.has(f));
-  for (const [t, f] of [[a, fa], [b, fb]]) {
-    if (!f.length) why.push(`files: ${t} names no files (add "-> files: <folders or files>")`);
-    for (const x of f.filter((x) => !PLAIN.test(x))) why.push(`files: ${t} has "${x}", not a plain folder or file path (comma-separated, relative, no wildcards)`);
-  }
-  for (const x of fa.filter((v) => PLAIN.test(v))) for (const y of fb.filter((v) => PLAIN.test(v))) if (overlaps(x, y)) why.push(`files: ${x} and ${y} overlap`);
-  return why;
-}
-
 export function plan(tasks, ids) {
-  const reach = (id, seen = new Set()) => {
-    for (const d of tasks.get(id)?.depends ?? []) if (!seen.has(d)) { seen.add(d); reach(d, seen); }
-    return seen;
-  };
-  const ancestors = new Map(ids.map((id) => [id, reach(id)]));
+  const ancestors = new Map(ids.map((id) => [id, needed(tasks, id)]));
   // A task waits while something it needs is neither in this list nor done.
   const blocked = ids.map((id) => ({ id, waits: [...ancestors.get(id)].filter((d) => !ids.includes(d) && !tasks.get(d)?.done) }))
     .filter((b) => b.waits.length);
@@ -84,7 +48,7 @@ export function plan(tasks, ids) {
   const apart = [];
   ids.forEach((a, i) => ids.slice(i + 1).forEach((b) => {
     const why = conflicts(tasks, ancestors, a, b);
-    if (why.length) apart.push({ a, b, why: why.join("; ") });
+    if (why.length) apart.push({ a, b, why: why.map((w) => w.text).join("; ") });
   }));
   return { rounds, apart, blocked, order: mergeSteps(tasks, { rounds, apart, blocked }) };
 }
@@ -299,7 +263,7 @@ function printPlan(p, tasks, autoMerge) {
   const together = (n) => (autoMerge ? " (separate work)" : ` (parallel, ${n} worktrees)`);
   p.rounds.forEach((r, i) => console.log(`Round ${i + 1}${r.length > 1 ? together(r.length) : ""}: ${r.join(", ")}`));
   if (p.blocked.length) console.log(`Waiting: ${p.blocked.map((b) => b.id).join(", ")}`);
-  if (autoMerge) console.log("git.autoMerge is on, so the AI opens no sessions here: do these one after another, in the merge order.");
+  if (autoMerge) console.log("git.autoMerge is on, so the AI opens no sessions here: do these one after another, in the merge order. A person can have what is separate made at the same time by typing /pmx-auto <tasks>.");
   console.log("Merge order:");
   p.order.forEach(({ id, why }, i) => console.log(`  ${i + 1}. ${id} ${tasks.get(id).title}: ${why}\n     files: ${tasks.get(id).files.join(", ") || "none named"}`));
 }

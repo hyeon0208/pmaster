@@ -102,7 +102,7 @@ test("split-plan: pieces that wait for a task outside the list come last, in dep
 test("split-one-by-one: with git.autoMerge on, plan says one after another and why", () => {
   const on = ok(project({ config: { git: { autoMerge: true } } })(["plan", "T-010", "T-012"]));
   assert.doesNotMatch(on, /worktrees/);
-  assert.match(on, /git\.autoMerge is on.*one after another/);
+  assert.match(on, /git\.autoMerge is on.*one after another.*\/pmx-auto/);
   const off = ok(project({ config: { git: { autoMerge: false } } })(["plan", "T-010", "T-012"]));
   assert.match(off, /parallel, 2 worktrees/);
   assert.doesNotMatch(off, /autoMerge/);
@@ -117,7 +117,7 @@ test("split-skills: pmx-plan cuts a large change, pmx-run shows the split, asks,
   assert.match(split, /Only a clear yes to parallel opens sessions/);
   assert.match(split, /any other answer[^.]*one after another/);
   assert.match(split, /not an approval to merge/);
-  assert.match(split, /git\.autoMerge/);
+  assert.match(split, /git\.autoMerge.*one after another.*\/pmx-auto <tasks>/);
   assert.match(split, /scripts\/pmx-session prs/);
 });
 

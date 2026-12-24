@@ -65,6 +65,48 @@ export function dependsOrder(tasks, open) {
   return out;
 }
 
+// ---------- which tasks may be made at the same time (scripts/pmx-session plan, autonomous work) ----------
+
+// Bookkeeping every task touches; land stages only its own TASKS.md line. Not counted as overlap.
+const SHARED = new Set(["TASKS.md", "CHANGELOG.md"]);
+
+// A plain relative folder or file. Anything else (a glob, a space-separated list, ".", an absolute path) is
+// treated as overlapping every task, so a bad files field never lets work run in parallel.
+const PLAIN = /^(?!\.\.?(\/|$))[\w.@+-]+(\/[\w.@+-]+)*$/;
+
+export function readTasks(root) {
+  return new Map(readTaskLines(root).filter((t) => t.id).map((t) => [t.id, { ...t, done: t.checked || t.section === "Completed" }]));
+}
+
+// Compared in lower case: APFS and NTFS are case-insensitive by default.
+const overlaps = (a, b) => {
+  const x = a.toLowerCase(), y = b.toLowerCase();
+  return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
+};
+
+// Every task that id needs, directly or through another one.
+export function needed(tasks, id, seen = new Set()) {
+  for (const d of tasks.get(id)?.depends ?? []) if (!seen.has(d)) { seen.add(d); needed(tasks, d, seen); }
+  return seen;
+}
+
+// Why a and b cannot run at the same time; empty when they can. Each: kind, what it is about (of), and the words for it.
+export function conflicts(tasks, ancestors, a, b) {
+  const why = [];
+  const add = (kind, of, text) => why.push({ kind, of, text });
+  if (ancestors.get(b).has(a)) add("order", [b, a], `depends: ${b} needs ${a}`);
+  if (ancestors.get(a).has(b)) add("order", [a, b], `depends: ${a} needs ${b}`);
+  const ta = tasks.get(a), tb = tasks.get(b);
+  if (ta.feature && ta.feature === tb.feature) add("feature", [ta.feature], `feature: both are ${ta.feature} (one acceptance.json)`);
+  const fa = ta.files.filter((f) => !SHARED.has(f)), fb = tb.files.filter((f) => !SHARED.has(f));
+  for (const [t, f] of [[a, fa], [b, fb]]) {
+    if (!f.length) add("unknown", [t], `files: ${t} names no files (add "-> files: <folders or files>")`);
+    for (const x of f.filter((x) => !PLAIN.test(x))) add("unknown", [t], `files: ${t} has "${x}", not a plain folder or file path (comma-separated, relative, no wildcards)`);
+  }
+  for (const x of fa.filter((v) => PLAIN.test(v))) for (const y of fb.filter((v) => PLAIN.test(v))) if (overlaps(x, y)) add("files", [x, y], `files: ${x} and ${y} overlap`);
+  return why;
+}
+
 // progress.md record lines count only as dated list lines of their own ("- 2026-12-16 review: code …"): a decision
 // line that quotes a format ("… the `review: code` line …") is not a record.
 const DATED = String.raw`^[ \t]*-[ \t]*\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?[ \t]+`;

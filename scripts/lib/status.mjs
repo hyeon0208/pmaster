@@ -500,8 +500,8 @@ export function autoLine(root, env = process.env) {
     if (!run || !pidAlive(run.pid) || Date.now() - statSync(file).mtimeMs > DAY) return null;
     const tasks = run.tasks ?? [];
     const merged = tasks.filter((t) => t.status === "merged").length;
-    const now = tasks.find((t) => t.status === "working");
-    return words(root).auto(merged, tasks.length, now ? `${clip(now.title, 40)}${now.step ? ` (${clip(now.step, 30)})` : ""}` : "");
+    const now = tasks.filter((t) => t.status === "working").map((t) => `${clip(t.title, 40)}${t.step ? ` (${clip(t.step, 30)})` : ""}`);
+    return words(root).auto(merged, tasks.length, now.join(", "));
   } catch {
     return null;
   }

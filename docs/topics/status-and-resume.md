@@ -36,7 +36,7 @@ flowchart TD
 - 진행 중 작업 기록: 매 입력 hook(`stage-line.mjs`)과 Stop hook(`stop-hook.mjs`, 작업이 In Progress일 때 멈출 때마다. 한 번의 입력 안에서 시작한 작업도 기록됨)이 In Progress에 작업 번호 있는 줄이 있고 지금 브랜치가 작업 브랜치이면 `<git 공통 폴더>/pmaster/active/<작업 번호>.json`(`id`, `branch`, `feature`, 프로젝트 폴더 `prefix`, 처음 본 때 `at`)에 쓴다. 하위 프로젝트(`examples/<이름>`, 자기 TASKS.md)의 기록은 `<폴더>__<작업 번호>.json`으로 따로 두고, 각 프로젝트는 자기 기록만 읽고 지운다. 같은 clone의 모든 worktree가 함께 보고 커밋되지 않는다. 내용이 같으면 다시 쓰지 않고, base·main·dev, 분리된 HEAD, `auto/` 브랜치, 자율 작업 세션(`PMX_AUTO_RUN`)에서는 쓰지 않는다. 같은 hook이 지금 TASKS.md가 완료로 적은 작업의 기록을 지운다. 읽지 못하는 기록은 없는 것으로 친다(`scripts/lib/active-record.mjs`).
 - 다음 작업: Planned를 의존 순서로(파일 순서에서 의존이 먼저 나온 첫 작업부터), 끝나지 않은 의존은 `(T-… 뒤)`.
 - 완료: 기능 progress.md의 마지막 날짜로 최신순 5개(`all`이면 전부), 날짜가 같으면 파일 순서, 날짜 없는 항목은 뒤에.
-- 자율 작업: `run.json`의 실행기 pid가 살아 있고 그 파일이 24시간 안에 바뀌었을 때만 맨 위 한 줄.
+- 자율 작업: `run.json`의 실행기 pid가 살아 있고 그 파일이 24시간 안에 바뀌었을 때만 맨 위 한 줄. 함께 도는 작업은 모두 적는다.
 - 글의 언어: 사람에게 보이는 글(칸 이름, 단계 이름, 자세히, 다음, 커밋 안 한 파일 줄, 자율 작업 줄, 세션 요약, 이어 하기 말)은 `workflow.config.json`의 `docsLanguage`(ko·en·zh)로 고른다. 없거나 모르는 값이면 en(문서화된 기본값). 모델에게 주는 문장(이어 하기 안내, 매 입력 단계 줄)은 영어 그대로이고 단계 이름만 그 언어로 인용한다(영어 키를 옆에). 요약이 보여 주는 이어 하기 말(ko `이어서 해줘`, en `resume`, zh `接着做`)은 hook이 알아듣는 말이다.
 
 ## 단계

@@ -6,11 +6,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { secretProblem } from "../cross-review.mjs";
 import { failedText, logFolder } from "./check-logs.mjs";
+import { originEnv } from "./origin.mjs";
 import { textOf } from "./text.mjs";
 
 const ISSUE_LIMIT = 60_000;
 const gh = (cwd, args, input) => {
-  const r = spawnSync("gh", args, { cwd, input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync("gh", args, { cwd, env: originEnv(cwd), input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
 };
 
@@ -145,13 +146,13 @@ export function publish(root, run, opts) {
   const file = path.join(dir, `issue-${run.id}.md`);
   writeFileSync(file, body);
   if (!run.issueNumber) {
-    const r = gh(root, ["issue", "create", "--title", shared.title, "--body-file", file]);
+    const r = gh(opts.origin ?? root, ["issue", "create", "--title", shared.title, "--body-file", file]);
     if (!r.ok) return { url: null, problem: r.err };
     run.issue = r.out.split("\n").pop();
     run.issueNumber = Number(run.issue.match(/\/issues\/(\d+)/)?.[1]);
     return { url: run.issue };
   }
-  const r = gh(root, ["issue", "edit", String(run.issueNumber), "--title", shared.title, "--body-file", file]);
+  const r = gh(opts.origin ?? root, ["issue", "edit", String(run.issueNumber), "--title", shared.title, "--body-file", file]);
   return { url: run.issue, problem: r.ok ? null : r.err };
 }
 
