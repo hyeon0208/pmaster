@@ -22,3 +22,4 @@ T-065: 루트나 모노레포에 있는 Next.js 앱을 연결하고 서버와 �
 - 2026-12-24 review: code 1 reviewers, 8 findings (7 fixed), 나머지 1개(`scripts/lib/session.mjs`)는 승인된 보호 파일 밖이라 사람에게 알림
 - 2026-12-24 확인: 관련 시험 235개, `check:docs`, `check:config` 통과
 - 2026-12-24 self-correct: nothing due
+- 2026-12-24 re-review: CLEAR (content:4001fdd11083)
