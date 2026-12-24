@@ -61,16 +61,22 @@ export const isEmptyCheck = (line) => {
   return EMPTY.some((re) => re.test(n));
 };
 
+// The two names in a `diff --git` line. Git writes one with a quote, a backslash or a control character in quotes. A name
+// that cannot be read is not left out: the audit then does not pass.
+const QUOTED = String.raw`"[ab]/(?:[^"\\]|\\.)+"`;
+const NAMES = new RegExp(`^diff --git (${QUOTED}|a/.+) (${QUOTED}|b/.+)$`);
+const ESCAPES = { a: "\x07", b: "\b", t: "\t", n: "\n", v: "\v", f: "\f", r: "\r" };
+const unquote = (name) => (name.startsWith('"') ? name.slice(1, -1).replace(/\\([0-7]{3}|.)/g, (_, c) => (c.length === 3 ? String.fromCharCode(parseInt(c, 8)) : ESCAPES[c] ?? c)) : name).slice(2);
+
 // Parses `git diff -U0 -M` into files with removed and added lines (renames keep their hunks, so removals still show).
-// hidden: git shows no lines, because the file is binary or because it was told to treat it so. A file whose name cannot be
-// read is not left out: the audit then does not pass.
+// hidden: git shows no lines, because the file is binary or because it was told to treat it so.
 function parseDiff(text) {
   const files = [];
   let f = null;
   for (const line of text.split("\n")) {
-    const h = /^diff --git a\/(.+) b\/(.+)$/.exec(line);
+    const h = NAMES.exec(line);
     if (h) {
-      f = { from: h[1], to: h[2], removed: [], added: [] };
+      f = { from: unquote(h[1]), to: unquote(h[2]), removed: [], added: [] };
       files.push(f);
       continue;
     }
@@ -167,7 +173,13 @@ function main() {
     mergeBase = r.mergeBase;
     baseName = r.base;
   }
-  const r = audit({ top, rootRel, mergeBase });
+  let r;
+  try {
+    r = audit({ top, rootRel, mergeBase });
+  } catch (e) {
+    console.error(`audit-run: ${e.message}. Nothing was audited.`);
+    return 2;
+  }
   console.log(`audit-run: root ${rootRel || "."}, base ${baseName}, merge-base ${mergeBase.slice(0, 7)}`);
   for (const f of r.findings) console.log(`fail  ${f.kind}  ${f.file}: ${f.detail}`);
   if (r.protectedChanged.length) console.log(`info  protected paths changed (CODEOWNERS review and CI check these): ${r.protectedChanged.join(", ")}`);
