@@ -56,5 +56,6 @@ T-106: 실행기가 겹치지 않는 조각을 동시에 만들고 차례로 머
 - 2026-12-24 decision: 빠져 있던 파일도 더함(설명 문서 `docs/topics/autonomous-work.md`, T-082의 테스트, T-092의 `text.mjs`, T-125의 `verify/git.mjs`) — 적지 않으면 겹치는데 함께 돌 수 있다고 나옴
 - 2026-12-24 decision: 동작이 그대로인 정리(T-066, T-125, T-131)에는 테스트를 적지 않음 — 정리는 있던 테스트를 바꾸지 않고 통과해야 함
 - 2026-12-24 review: code 1 reviewers, 6 findings (5 fixed)
-- 2026-12-24 검증: `files`가 있는 열린 작업 42개의 861짝 가운데 겹치는 짝이 775에서 457로 줄고, 함께 돌 수 있는 짝은 86에서 404로 늘음. `scripts/pmx-session plan`의 차례는 34에서 23으로 줄음. 자율 작업을 고치는 작업들은 `auto/main.mjs`를 나누는 T-131 전까지 서로 겹침
+- 2026-12-24 검증: `files`가 있는 열린 작업 42개의 861짝 가운데 겹치는 짝이 775에서 457로 줄고, 함께 돌 수 있는 짝은 86에서 404로 늘음. `scripts/pmx-session plan`의 차례는 T-128을 뺀 41개로 34에서 23으로 줄음. 자율 작업을 고치는 작업들은 `auto/main.mjs`를 나누는 T-131 전까지 서로 겹침
 - 2026-12-24 self-correct: nothing due
+- 2026-12-24 re-review: CLEAR (content:ac8233b58ae3)
