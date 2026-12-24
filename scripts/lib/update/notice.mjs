@@ -9,6 +9,9 @@ import path from "node:path";
 
 export const OFFICIAL_SOURCE = "https://github.com/hyeon0208/pmaster.git";
 export const RECORD = ".pmaster/installed.json";
+// Written before each hash of the record: a bare hash after the name scripts/check-secrets is a secret to gitleaks
+// (docs/adr/0029).
+export const HASH_PREFIX = "sha256:";
 export const CHECK = ".pmaster/state/update-check.json";
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -52,8 +55,15 @@ export function recordedSource(url) {
   return `https://${u.host.toLowerCase()}${p}`;
 }
 
+// The project's record with bare hashes, whichever form it was written in (bare ones up to v2.0.0).
 export function readRecord(root) {
-  try { return JSON.parse(readFileSync(path.join(root, RECORD), "utf8")); } catch { return null; }
+  try {
+    const record = JSON.parse(readFileSync(path.join(root, RECORD), "utf8"));
+    for (const hashes of [record.files, record.blocks]) {
+      for (const name in hashes) if (String(hashes[name]).startsWith(HASH_PREFIX)) hashes[name] = hashes[name].slice(HASH_PREFIX.length);
+    }
+    return record;
+  } catch { return null; }
 }
 
 // The newest release tag at source, or null (offline, timeout, not https).

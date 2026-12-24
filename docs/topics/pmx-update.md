@@ -50,7 +50,7 @@ init 프로젝트의 .gitignore(`docs/adr/0013-gitignore-block-in-init-projects.
 
 기준 내용(`plannedAt`, `old-plan.mjs`, `docs/adr/0014-old-release-plans-itself.md`): merge와 기록 없는 프로젝트의 기준은 옛 릴리스의 자기 planner가 하위 프로세스에서 낸다. `install/update.mjs --dump-plan <파일> --project <경로>`가 버전 번호가 있는 JSON(`PLAN_VERSION`)을 쓰고, 그것이 없는 v1.0.0의 init은 `planFiles`를 부른다. 그 커밋이 릴리스 태그이고 대상의 조상일 때만 돌린다(기록의 `commit`은 누구나 고칠 수 있음). 안 되면(adopt v1.0.0, 오류, 60초 초과, 모르는 버전) 새 버전 코드로 계획하고, 그것도 안 되면 옛 파일을 바이트 그대로 쓴다. 미리보기의 `Base files:` 줄이 어느 쪽인지 보인다.
 
-기록(`.pmaster/installed.json`): `version`(그 커밋까지의 가장 새 릴리스 태그), `commit`, `source`(https만; 로컬 `--source`는 적지 않고 앞의 값을 둠), `files`(pmaster 파일마다 sha256), `blocks`(블록마다 sha256, 시작 표시부터 끝 표시까지), adopt 프로젝트는 `install`(adopt가 정한 `appPackage`·`ownDocs`와 프로젝트 파일에 맡긴 `skipped` 경로 — 업데이트도 같은 집합을 계획하고 `skipped`는 더하지 않음). 원본은 사용자 이름·토큰·질의를 뺀 https 주소이고, 공식 저장소의 어떤 표기(`.git` 없음, 대소문자)도 공식 주소로 적는다. 업데이트 뒤 기록에는 keep한 파일도 새 버전의 지문을 적는다(다음에도 프로젝트가 고친 파일로 보임). `.pmaster/`는 무시 목록에 그대로 두고 `git add -f`로 넣는다.
+기록(`.pmaster/installed.json`): `version`(그 커밋까지의 가장 새 릴리스 태그), `commit`, `source`(https만; 로컬 `--source`는 적지 않고 앞의 값을 둠), `files`(pmaster 파일마다 `sha256:<지문>`), `blocks`(블록마다 `sha256:<지문>`, 시작 표시부터 끝 표시까지), adopt 프로젝트는 `install`(adopt가 정한 `appPackage`·`ownDocs`와 프로젝트 파일에 맡긴 `skipped` 경로 — 업데이트도 같은 집합을 계획하고 `skipped`는 더하지 않음). 머리말 `sha256:`은 지문이 비밀값 검사에 걸리지 않게 하며(`docs/adr/0029-record-hashes-named-sha256.md`), `readRecord`가 떼고 읽는다. v2.0.0까지의 기록에는 없고 그대로 읽는다. 원본은 사용자 이름·토큰·질의를 뺀 https 주소이고, 공식 저장소의 어떤 표기(`.git` 없음, 대소문자)도 공식 주소로 적는다. 업데이트 뒤 기록에는 keep한 파일도 새 버전의 지문을 적는다(다음에도 프로젝트가 고친 파일로 보임). `.pmaster/`는 무시 목록에 그대로 두고 `git add -f`로 넣는다.
 
 ## 안전장치
 
@@ -81,6 +81,7 @@ init 프로젝트의 .gitignore(`docs/adr/0013-gitignore-block-in-init-projects.
 
 ## 알려진 한계
 
+- 머리말 없는 옛 기록이 이력에 있는 프로젝트는 이력 전체를 보는 비밀값 검사(CI에 비교할 앞 커밋이 없을 때)에 걸린다. 새 커밋만 보는 PR과 push의 검사에는 걸리지 않는다.
 - 준비 worktree의 git 규칙은 `GIT_DIR=`·`GIT_WORK_TREE=`를 앞에 붙인 명령과 스크립트 파일 안의 git을 보지 못한다(이 checkout과 같은 빈틈).
 - guard는 글자를 이어 붙여 만든 CLAUDECODE, 스크립트 파일, 환경을 통째로 비우고 띄우는 코드를 보지 못한다.
 - CLAUDECODE 확인은 스크립트가 하는 첫 겹이다. AI가 Claude Code 밖에서 도는 다른 프로그램을 통해 스크립트를 부르면(예: 스스로 띄운 다른 터미널) 지나갈 수 있다. 반영은 옆 worktree의 새 브랜치에만 되고 사람의 checkout·세션은 바뀌지 않으며 합치기는 사람·CI가 한다.

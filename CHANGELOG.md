@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The secret check no longer stops a project over pmaster's own record. `.pmaster/installed.json` lists a hash for each pmaster file, and the one after `scripts/check-secrets` was taken for a secret: every connection's pull request, a new project's first CI run and some updates failed. The hashes are now written as `sha256:…`. The check itself is unchanged and still finds a real secret in that file.
+  - A connected project gets the new form with its next `/pmx-update`. Records in the old form are still read.
+  - **Is your connection's pull request stopped by this?** Drop the `chore/pmx-adopt` branch and connect again with this version.
 - `/pmx-auto` makes tasks that do not overlap at the same time, at most 2, and merges them one by one through the same gate. After each merge the others are brought onto the new main and get CI and their review again. They keep their place in the line meanwhile, and a task with something to fix does not wait in it. The new setting `auto.parallel` (1 to 4) changes the number; 1 makes them one after another, as before. A run started before the update goes on one by one.
   - Two tasks overlap when `TASKS.md` names the same files or folders, the same feature, or one depends on the other. A task without `files` is made alone. **Write exact files instead of folders**: tasks that name a wide folder rarely run together.
   - The start screen shows how many run at once, which pairs, and why the others do not.
