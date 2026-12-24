@@ -83,12 +83,11 @@
 
 ## In Progress
 
-- [ ] T-134 [docs][scripts] (사용자 요청 2026-12-24) 서비스 위키 ①: 목차에 정책, 용어집, 화면, 기획을 더하고 `/pmx-ask`로 묻기. 기획: `product/features/service-wiki/intent.md` -> depends: T-102 -> feature: service-wiki -> files: .claude/skills/pmx-ask/, SKILLS.md, scripts/lib/docs-index.mjs, scripts/lib/docs-guard.mjs, scripts/lib/install/, .gitignore, README.md, docs/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: ask the project docs
-
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
 ## Completed
 
+- [x] T-134 [docs][scripts] (사용자 요청 2026-12-24) 서비스 위키 ①: 목차에 정책, 용어집, 화면, 기획을 더하고 `/pmx-ask`로 묻기. 기획: `product/features/service-wiki/intent.md` -> depends: T-102 -> feature: service-wiki -> files: .claude/skills/pmx-ask/, .claude/agents/pmx-ask.md, AGENTS.md, SKILLS.md, scripts/lib/docs-index.mjs, scripts/lib/docs-guard.mjs, scripts/lib/install/, .gitignore, README.md, docs/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: ask the project docs
 - [x] T-106 [scripts] (사용자 요청 2026-12-23) `/pmx-auto` 실행기가 겹치지 않는 조각을 동시에 만들고 차례로 머지: 2단계. 동시에 도는 조각은 기본 최대 2개이고 설정으로 바꿈(사용자 결정 2026-12-23, 기획에 AI 추정으로 적힌 "기본 3"을 대신함). T-087에서 넘김: 리더가 여럿이면 한 리더가 바꾼 함께 쓰는 `.git`의 상태와 git 설정이 다른 리더의 앞뒤 비교에 걸림(판정은 따로 만든 저장소에서 하므로 결과는 맞지만 엉뚱한 작업이 보류됨). 무엇과 견줄지, 실행기의 fetch·push·봉인이 함께 쓰는 설정을 어떻게 읽을지 여기서 정함. 기획: `product/features/split-work/intent.md` -> depends: T-087, T-105 -> feature: split-work-run -> files: scripts/lib/auto/, scripts/lib/session.mjs, scripts/lib/status.mjs, .claude/skills/pmx-auto/, .claude/skills/pmx-plan/, workflow.schema.json, docs/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: autonomous work runs separate pieces at the same time
 - [x] T-065 [scripts] 전문 지침 3단계: `adopt`가 루트, `src/`, 모노레포 안에 있는 Next.js 앱을 찾고, 서버 코드가 있으면 서버 스킬도 넣음. Next.js 앱에서는 서버, 보안, 화면 지침을 늘 함께 읽음(경로로 고르는 `areas` 설정은 만들지 않음, 사용자 결정 2026-12-24). Next.js 지침에 서버 쪽을 더함 -> depends: T-063, T-064, T-102 -> feature: nextjs-adopt -> files: scripts/lib/install/, .claude/skills/be-feat/, .claude/skills/fe-feat/, .claude/skills/pmx-adopt/, docs/, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: connect one-package Next.js apps
 - [x] T-102 [docs][scripts] (사용자 요청 2026-12-23) 이름 규칙과 용어집(`product/GLOSSARY.md`): 나누는 순서의 ①. 기획: `product/features/readable-code/intent.md` -> depends: T-064 -> feature: readable-code -> files: AGENTS.md, .claude/skills/, product/, scripts/lib/install/, scripts/lib/review/, docs/documents.md, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: naming rules and a glossary

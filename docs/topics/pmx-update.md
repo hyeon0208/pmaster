@@ -42,7 +42,7 @@ flowchart TD
 | pmaster 파일 | `install.mjs`의 `OWNED`: scripts/, .githooks/, 프로젝트의 pmaster 스킬, judge, settings.json, workflow.schema.json, SKILLS.md, CI 파일, CODEOWNERS, docs/configuration·how-it-works·documents, docs/topics·adr의 README, docs/experts, `.github/`의 PR·이슈·릴리즈 템플릿(프로젝트가 고른 언어. 프로젝트에 자기 것이 있으면 그 종류는 넣지 않음, `ownTemplates`), product/README·AGENTS·CLAUDE, frontend/design 규칙, .editorconfig, THIRD_PARTY_NOTICES, init 프로젝트의 루트 package.json·lock·AGENTS.md·CLAUDE.md | 지금 파일의 지문이 기록과 같으면 바꿈·지움, 없으면 추가, 다르면 고를 것(기본 keep) |
 | 블록 | adopt 프로젝트의 AGENTS.md·CLAUDE.md·.gitignore·THIRD_PARTY_NOTICES, init 프로젝트의 .gitignore(스킬 줄과 settings.local.json)의 `pmaster:begin~end` | 블록 지문이 기록과 같으면 블록 안만 바꿈, 다르면 고를 것 |
 | 설정 | `workflow.config.json` | 값은 그대로, 없는 항목은 새 버전 기본값, 예전 git 키(`branchStrategy` 등)는 같은 동작의 `git` 블록 |
-| 프로젝트 것 | product/, PLAN.md, TASKS.md, README, docs/INDEX.md, 프로젝트의 topics·adr, docs/reference-code, 앱 코드, init 프로젝트의 .gitignore에서 블록 밖, .nvmrc, 답변 파일 | 손대지 않음 |
+| 프로젝트 것 | product/, PLAN.md, TASKS.md, README, docs/INDEX.md(pmaster 표시가 있으면 다시 만듦), 프로젝트의 topics·adr, docs/reference-code, 앱 코드, init 프로젝트의 .gitignore에서 블록 밖, .nvmrc, 답변 파일 | 손대지 않음 |
 
 고를 것은 `--diff <경로>`로 두 쪽(지금 프로젝트 것과 새 버전)을 본다. 고를 것: `changed`(양쪽이 고침: keep·new·merge), `own`(pmaster가 새로 넣는 자리에 프로젝트 파일), `gone`(프로젝트가 지웠고 pmaster가 바꿈), `removed`(프로젝트가 고쳤고 pmaster가 지움). merge는 기준 버전 내용(아래, 지문이 기록과 같을 때만)으로 `git merge-file`, 충돌이면 keep. package.json을 keep하면 package-lock.json도 그대로.
 
@@ -61,7 +61,7 @@ init 프로젝트의 .gitignore(`docs/adr/0013-gitignore-block-in-init-projects.
 - 준비 worktree: `<프로젝트>-pmx-update-<버전>`의 보호 경로는 자율 작업이 아닐 때도 guard가 이 checkout의 보호 경로처럼 다룬다(`contextFor`의 `others`). 사람이 커밋하기 전에 AI가 그곳의 안전장치 파일을 Edit·Write·cp 등으로 바꾸지 못한다. 그곳을 향한 git은 읽기(status·diff·log·show·`stash list` 등)와 add·commit·push·refspec 없는 fetch만 되고(`stagingOpen`), 나머지(stash·checkout·reset·clean·rebase …)와 밖에서 부른 `git worktree move`·강제 `remove`는 사람이 한다. 이름이 정확히 `-pmx-update-v1.2.3` 모양인 worktree만이다. 다른 worktree(scratch 복사본, 병렬 작업 폴더)는 자율 작업에서만 지킨다.
 - 원본: 기록은 커밋된 파일이라 누구나 고칠 수 있다. 기록의 원본이 공식 저장소가 아니면 명령줄 `--source`로 직접 적어야 받고, 세션 시작 알림은 공식 저장소에만 묻는다.
 - 예전 답변 파일(`branchStrategy` 등, git 모드 전)은 프로젝트의 `git` 블록, 없으면 예전 키와 같은 동작의 git 모드로 읽는다(파일은 그대로).
-- 새 버전의 docs guard가 쓰는 `docs/INDEX.md`가 없으면 프로젝트의 topics·adr로 만들어 더한다(있으면 손대지 않음). adopt가 프로젝트 자체 문서를 검사 밖에 둔 곳(`ownDocs`)에는 더하지 않는다.
+- `docs/INDEX.md`는 프로젝트의 문서로 만드는 파일이다. 없으면 만들어 더하고, pmaster 표시가 있는 것은 파일과 설정을 다 쓴 준비 worktree에서 그곳의 `docs-index.mjs`로 다시 만든다(문서 검사가 글자까지 비교하므로 새 버전의 형식에 맞춤). 표시가 없는 프로젝트의 목차는 손대지 않는다. adopt가 프로젝트 자체 문서를 검사 밖에 둔 곳(`ownDocs`)에는 더하지 않는다.
 - 반영 위치: 미리보기·반영은 `git.mergeInto` 브랜치에서만 한다(다른 브랜치면 거절 — 그 브랜치의 합치지 않은 일이 업데이트 브랜치에 섞이지 않게). 반영은 프로젝트 옆 worktree(`<프로젝트>-pmx-update-<버전>`)의 새 브랜치에 쓰고 그곳에서 verify를 돌린다. 사람의 checkout과 그 안에서 도는 Claude Code 세션의 hook·guard는 사람이 합칠 때까지 옛 버전 그대로다. 되돌리기는 `git worktree remove --force <worktree> && git branch -D <브랜치>`.
 - 의존성 설치: verify 앞의 `scripts/worktree-deps`는 30분에 스스로 끊는다(T-077, `docs/topics/autonomous-work.md`의 "의존성 설치"). 실패하거나 끊기면 그 출력과 함께 알리고 verify로 간다. 빠진 것은 verify가 정한다.
 - 기록 없는 프로젝트: 태그마다 scripts/·.githooks/·.claude/skills/의 추적 파일이 같은 수를 세어 가장 많은 태그(같으면 새 것)를 보이고, 절반 미만이면 모름. `--base <태그>`를 줘야 반영. 기록이 없으면 프로젝트에 없는 파일은 지운 것이 아니라 추가로 본다. 옛 릴리스도 새 버전 코드도 옛 트리를 계획할 수 없으면(v1.0.0 adopt) 옛 파일을 바이트 그대로 기준으로 쓰고 블록은 기준 없음(고를 것)으로 둔다. 실제 v1.0.0으로 만든 init·adopt 프로젝트에서 반영과 verify VERIFIED를 확인했다(2026-12-17).

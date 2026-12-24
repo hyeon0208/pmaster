@@ -43,6 +43,13 @@ A person who does not know the code should understand it from its names.
 * Avoid names that say nothing: `Manager`, `Util`, `Helper`, `Common`, and `process` or `handle` on their own (`handlePaymentError` is fine). Names a framework requires are fine.
 * This applies only to names you add. Do not rename what is already there unless asked.
 
+## Questions About the Service
+
+When a person asks about this service (what it does, how it works, why it is so, what is planned), search the project docs before you answer, every time, also in the middle of other work and without `/pmx-ask`. Read `.claude/skills/pmx-ask/SKILL.md` and follow it.
+
+* Answer from what the docs say and name the doc and line. Do not answer from memory or from what usually holds in such services.
+* When the docs do not say it, tell the person so first. Then look in the code and say that the answer comes from there. Never guess.
+
 ## Enforced Rules
 
 | Rule | Enforced by | Where |

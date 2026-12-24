@@ -5,7 +5,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { indexBlocker, indexText } from "../docs-index.mjs";
+import { indexBlocker, indexText, placeFiles } from "../docs-index.mjs";
 import { codeownersText, isProtectedRel } from "../guard.mjs";
 import { excludeHint, untrackedPaths } from "../land.mjs";
 import { backendGradleVersions } from "../gradle-versions.mjs";
@@ -293,7 +293,7 @@ export function adoptFiles(a, target, src = PMASTER, { appPackage, ownDocs, docs
   const notes = [];
   const files = new Map();
   const text = (s) => ({ data: Buffer.from(s), mode: 0o644 });
-  const fixed = [".claude/agents/judge.md", ".claude/settings.json", "THIRD_PARTY_NOTICES.md", "package-lock.json", "workflow.schema.json", "docs/configuration.md",
+  const fixed = [".claude/agents/judge.md", ".claude/agents/pmx-ask.md", ".claude/settings.json", "THIRD_PARTY_NOTICES.md", "package-lock.json", "workflow.schema.json", "docs/configuration.md",
     "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep", ...expertsFor(a)];
   for (const [f, mode] of trackedFiles(src)) {
     if (PMASTER_ONLY.some((re) => re.test(f))) continue;
@@ -369,7 +369,7 @@ export function adoptFiles(a, target, src = PMASTER, { appPackage, ownDocs, docs
   if (ownDocs) notes.push(`the project has its own docs/adr, docs/topics or docs/index.md: docs-guard files were not added, and its docs are not checked. To opt in, give topic docs and decision records pmaster's front matter (docs/topics/README.md in pmaster) and run ${appPackage ? "node scripts/lib/docs-index.mjs" : "npm run docs:index"}.`);
   else {
     for (const f of ["docs/topics/README.md", "docs/adr/README.md"]) files.set(f, { data: readFileSync(path.join(src, f)), mode: 0o644 });
-    if (docs) files.set("docs/INDEX.md", text(indexText(null, a.docsLanguage, [])));
+    if (docs) files.set("docs/INDEX.md", text(indexText(null, a.docsLanguage, [], [...placeFiles(target), ...files.keys()])));
   }
   return { files, notes };
 }

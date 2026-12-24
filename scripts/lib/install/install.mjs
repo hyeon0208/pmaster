@@ -14,7 +14,7 @@ import { dbName, defaultPackage, gitBlock } from "./answers.mjs";
 export const PMASTER = path.resolve(import.meta.dirname, "..", "..", "..");
 export const DOCS = path.join(import.meta.dirname, "docs");
 
-const REQUIRED_SKILLS = ["pmx-run", "verify", "pmx-correct", "pmx-plan", "pmx-interview", "pmx-grill", "pmx-restate", "pmx-fit", "pmx-tdd", "pmx-review", "pmx-architecture", "pmx-auto", "pmx-status", "pmx-update"];
+const REQUIRED_SKILLS = ["pmx-run", "verify", "pmx-correct", "pmx-plan", "pmx-interview", "pmx-grill", "pmx-restate", "pmx-fit", "pmx-tdd", "pmx-review", "pmx-architecture", "pmx-auto", "pmx-status", "pmx-ask", "pmx-update"];
 // pmaster-only parts: they need the whole pmaster clone (templates/, every stack), so a new project never gets them.
 export const PMASTER_ONLY = [/^docs\/topics\/autonomous-work\.md$/, /^docs\/topics\/status-and-resume\.md$/, /^docs\/topics\/protected-approval\.md$/, /^docs\/topics\/pmx-update\.md$/, /^docs\/adr\/\d{4}-/, /^scripts\/test\//, /^scripts\/lib\/install\//, /^scripts\/check-private\.mjs$/, /^scripts\/eval-skills$/];
 
@@ -136,7 +136,7 @@ export const under = (f, dir) => f === dir || f.startsWith(`${dir}/`);
 function mapPath(f, a) {
   if (PMASTER_ONLY.some((re) => re.test(f))) return null;
   const skills = skillsFor(a);
-  const fixed = [".claude/agents/judge.md", ".claude/settings.json", ".editorconfig", ".env.example", ".gitignore", ".nvmrc",
+  const fixed = [".claude/agents/judge.md", ".claude/agents/pmx-ask.md", ".claude/settings.json", ".editorconfig", ".env.example", ".gitignore", ".nvmrc",
     "AGENTS.md", "CLAUDE.md", "SKILLS.md", "THIRD_PARTY_NOTICES.md", "package.json", "package-lock.json", "workflow.schema.json", "docs/configuration.md",
     "docs/how-it-works.md", "docs/documents.md", "product/README.md", "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep"];
   if (fixed.includes(f) || expertsFor(a).includes(f)) return f;
@@ -327,7 +327,7 @@ export function planFiles(a, src = PMASTER) {
   for (const [doc, to] of [["README.md", "README.md"], ["PLAN.md", "PLAN.md"], ["TASKS.md", "TASKS.md"], ["PRODUCT.md", "product/PRODUCT.md"], ["GLOSSARY.md", "product/GLOSSARY.md"]]) {
     files.set(to, text(fill(readFileSync(path.join(DOCS, a.docsLanguage, doc), "utf8"), vars, conds)));
   }
-  files.set("docs/INDEX.md", text(indexText(null, a.docsLanguage, []))); // docs-guard: no topics or decisions yet
+  files.set("docs/INDEX.md", text(indexText(null, a.docsLanguage, [], [...files.keys()]))); // docs-guard: no topics or decisions yet
   return new Map([...files].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
 }
 

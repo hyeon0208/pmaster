@@ -28,10 +28,10 @@
 |---|---|---|---|
 | PreToolUse | `guard.mjs` | 보호 경로, 작업 흐름 우회, `git.autoCommit` / `git.autoPush`가 꺼져 있을 때 커밋과 push, 배포 명령 | 예 |
 | PreToolUse | `plan-gate.mjs` | 진행 중인 기능의 승인이 기록되지 않았을 때 `product/` 밖 코드 수정 | 예 |
-| PreToolUse, PostToolUse | `docs-guard.mjs` | 필요한 문서를 이번 세션에 읽지 않았거나(또는 그 뒤 바뀌었으면) 변경을 막는다. 읽었는지는 그 세션의 대화 기록으로 판단한다. 주제 문서나 결정 기록을 쓰면 `docs/INDEX.md`를 다시 만든다 | 예 |
+| PreToolUse, PostToolUse | `docs-guard.mjs` | 필요한 문서를 이번 세션에 읽지 않았거나(또는 그 뒤 바뀌었으면) 변경을 막는다. 읽었는지는 그 세션의 대화 기록으로 판단한다. 목차의 바탕이 되는 문서를 쓰면 `docs/INDEX.md`를 다시 만든다 | 예 |
 | UserPromptSubmit | `stage-line.mjs` | 기록으로 계산한(`status.mjs`) 진행 중인 작업의 단계 한 줄. `/pmx-status`는 직접 답하고(작업 목록, 모델 없이, `docsLanguage`의 글), "이어서 해줘"(또는 "resume", "接着做")에는 이어 갈 단계·기록된 승인·커밋 안 한 파일을 덧붙인다 | `/pmx-status`에 답할 때만 |
 | Stop | `stop-hook.mjs` | 작업이 In Progress일 때 `scripts/verify`를 돌리고, 실패하면 멈춤을 `maxIterations`번까지 막는다 | 예 |
-| SessionStart | `skills-hook.mjs`, `docs-guard.mjs` | 스킬 구성이 바뀌었으면 중복 스킬을 알리고, 진행 중(또는 반영 대기) 작업과 그 단계·다음 할 일, 문서 목록(문서마다 한 줄)을 보여 준다 | 아니오 |
+| SessionStart | `skills-hook.mjs`, `docs-guard.mjs` | 스킬 구성이 바뀌었으면 중복 스킬을 알리고, 진행 중(또는 반영 대기) 작업과 그 단계·다음 할 일, 문서 목록(문서마다 한 줄), 질문에는 `pmx-ask`처럼 답하라는 안내를 보여 준다 | 아니오 |
 
 ## 스킬
 
@@ -46,7 +46,7 @@
 | `PLAN.md` | 무엇을 골랐나: 스택, 버전, 호스팅, 한 줄씩 |
 | `docs/topics/<name>.md` | 한 부분이 지금 어떻게 동작하나, mermaid 그림과 함께. 프론트매터의 `paths`는 이 문서를 먼저 읽어야 하는 코드 |
 | `docs/adr/NNNN-<title>.md` | 왜 그렇게 골랐나. 고치지 않고 새 기록으로 대체한다 |
-| `docs/INDEX.md` | 주제 문서와 결정 기록의 자동 목록(`npm run docs:index`) |
+| `docs/INDEX.md` | 주제 문서와 결정 기록의 자동 목록과, 정책, 용어집, 화면, 기획이 있는 곳(`npm run docs:index`). `/pmx-ask <질문>`이 여기서 찾아 답한다 |
 | `TASKS.md` | 다음에 할 일 |
 | `product/features/<slug>/progress.md` | 기능 하나의 기록: 시도, 승인, 멈춤 |
 

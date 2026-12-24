@@ -4,6 +4,15 @@
 
 `npm run docs:index`가 문서마다 제목과 description을 모아 만든다. 손으로 고치지 않는다.
 
+## 정책, 용어, 화면, 기획
+
+| 문서 | 위치 |
+|---|---|
+| 제품 정책 | [product/PRODUCT.md](../product/PRODUCT.md) |
+| 용어집 (용어와 코드 이름) | product/GLOSSARY.md: 아직 없음. |
+| 화면 디자인 (기능마다 폴더 하나) | [frontend/design/](../frontend/design/) |
+| 기능별 기획 (기능마다 폴더 하나. 무엇을 왜 만들기로 했나. 끝났는지는 TASKS.md에 있다) | [product/features/](../product/features/) |
+
 ## 주제 문서 (지금 어떻게 동작하나)
 
 | 문서 | 언제 읽나 |
