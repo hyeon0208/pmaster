@@ -21,3 +21,4 @@ T-065: 루트나 모노레포에 있는 Next.js 앱을 연결하고 서버와 �
 - 2026-12-24 확인: 연결한 견본에서 `scripts/verify --all`은 앱 검사, 설정, 문서가 통과하고 비밀값 검사만 실패함. `.pmaster/installed.json`에 적힌 `scripts/check-secrets`의 지문을 비밀값으로 잘못 봄. 이 변경 전의 코드(fc5d36e)로 연결해도 같은 전부터 있던 문제라 고치지 않고 사람에게 알림
 - 2026-12-24 review: code 1 reviewers, 8 findings (7 fixed), 나머지 1개(`scripts/lib/session.mjs`)는 승인된 보호 파일 밖이라 사람에게 알림
 - 2026-12-24 확인: 관련 시험 235개, `check:docs`, `check:config` 통과
+- 2026-12-24 self-correct: nothing due
