@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -19,6 +19,8 @@ Object.assign(process.env, { PMX_AUTO_HOME: tmp("sg-home-"), PMX_AUTO_WORK: tmp(
 const { hashDir } = await import("../lib/auto/freeze.mjs");
 const { readiness, readinessText, Runner } = await import("../lib/auto/main.mjs");
 const { changedPaths, lightChange } = await import("../lib/auto/ci.mjs");
+const { reviewPrompt } = await import("../lib/auto/review.mjs");
+const { exactRevertOf, gitEnv } = await import("../lib/verify/git.mjs");
 const { copyOf, copyProblem, folderOf, publicWords } = await import("../lib/auto/copy.mjs");
 const { isStopped, paths, readLines, setStop, stateDir } = await import("../lib/auto/state.mjs");
 const { textOf } = await import("../lib/auto/text.mjs");
@@ -255,6 +257,87 @@ test("judged-real: a new commit of a submodule that main tells git to leave out 
   assert.deepEqual(changedPaths(git, p.dir, `${main}...${head}`), ["sub"]);
   assert.equal(lightChange({ git, wt: p.dir, main, head, safety: [] }), false);
 });
+
+// Text files that git takes for binary ones by what they hold: Node runs the first, editors open the second.
+const ODD_TEXT = {
+  "a NUL byte in a comment": ["big.mjs", `// a\0b\n${"SENT\n".repeat(900)}`],
+  "text of two bytes a letter": ["big.txt", Buffer.from(`\uFEFF${SENT}`, "utf16le")],
+};
+for (const [what, [file, text]] of Object.entries(ODD_TEXT)) {
+  test(`judged-real: ${what} hides nothing from the reviewers and their count`, async () => {
+    const p = project();
+    const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, [file]: text }), { reviewers: "1-5" });
+    await x.go();
+    assert.match(x.read("asked"), /^\+SENT$/m, x.task.heldReason);
+    assert.match(x.read("session").replaceAll("\0", ""), /^\+SENT$/m, "git in a reviewer's session shows it");
+    assert.equal(x.task.need, 4);
+    const q = project();
+    const head = q.commit({ [file]: text });
+    assert.ok(changeOf(q.dir, q.main, head).lines >= 900, "nor from the count of scripts/review");
+    q.g("push", "-q", "origin", "HEAD:refs/heads/main");
+    const y = runnerFor(q);
+    Object.assign(y.run, { startMain: q.main });
+    y.task.status = "merged";
+    await y.go(() => y.r.finalCheck());
+    assert.match(y.read("asked"), /^\+SENT$/m, "nor from the final check's");
+  });
+}
+
+const NOT_WHOLE = /^These changed files are not in the diff below, or only in part.*$/m;
+test("judged-real: the reviewers are told which changed files they are not shown, and those count too", async () => {
+  const p = project({ ".gitattributes": "lock.txt -diff\n", "lock.txt": "old\n" });
+  const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, "logo.png": `\x89PNG\0${SENT}`, "lock.txt": "LOCKED\n", "src/a b.mjs": "shown();\n" }), { reviewers: "1-5" });
+  Object.assign(x.run, { startMain: p.main });
+  await x.go();
+  const told = x.read("asked").match(NOT_WHOLE)?.[0] ?? "";
+  for (const file of ["logo.png", "lock.txt"]) assert.ok(told.includes(`"${file}"`), `${file}: ${told}`);
+  assert.doesNotMatch(told, /a b\.mjs/);
+  assert.match(x.read("asked"), /^\+shown\(\);$/m);
+  assert.equal(x.task.need, 4, "a picture is not a change of no lines");
+});
+
+test("judged-real: a change that is too long for the text is cut in its longest files, and the reviewers are told which", () => withEnv({ PMX_AUTO_DIFF_CHARS: "20000" }, async () => {
+  const files = { "aaa.txt": "LONG LINE\n".repeat(4000), "mmm.txt": "MIDDLE\n".repeat(4000), "zzz.mjs": "last();\n" };
+  const cut = (x, who) => {
+    const asked = x.read("asked");
+    assert.match(asked, /^\+last\(\);$/m, `${who}: a short file is there whole`);
+    for (const line of [/^\+LONG LINE$/m, /^\+MIDDLE$/m]) assert.match(asked, line, `${who}: the beginning of a long one`);
+    const told = asked.match(NOT_WHOLE)?.[0] ?? "";
+    for (const file of ["aaa.txt", "mmm.txt"]) assert.ok(told.includes(`"${file}"`), `${who}: ${told}`);
+    assert.doesNotMatch(told, /zzz/);
+    assert.ok(asked.length < 30_000, `${who}: ${asked.length}`);
+  };
+  const p = project();
+  const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, ...files }));
+  await x.go();
+  cut(x, "a round");
+  const q = project();
+  q.commit(files);
+  q.g("push", "-q", "origin", "HEAD:refs/heads/main");
+  const y = runnerFor(q);
+  Object.assign(y.run, { startMain: q.main });
+  y.task.status = "merged";
+  await y.go(() => y.r.finalCheck());
+  cut(y, "the final check");
+}));
+
+test("judged-real: an outside model that has only the text is told what is not in it", () => {
+  const seat = { perspective: "goal" };
+  const said = reviewPrompt({ seat, open: [], diff: "", missing: ["aaa.txt"], canRun: false });
+  assert.match(said.match(NOT_WHOLE)?.[0] ?? "", /do not call them reviewed.*"aaa\.txt"/);
+  assert.doesNotMatch(reviewPrompt({ seat, open: [], diff: "", missing: [], canRun: false }), NOT_WHOLE);
+});
+
+test("judged-real: a folder is judged without the person's settings however its path is written", () => atHome({ ".gitconfig": OWN_WAYS["a setting that takes every file for a binary one"] }, () => {
+  const p = project();
+  const head = p.commit({ "big.txt": SENT });
+  const copy = path.join(tmp("sg-named-"), "copy");
+  copyOf(copy, { from: p.dir, main: p.main, head });
+  const link = path.join(tmp("sg-link-"), "copy");
+  symlinkSync(copy, link);
+  for (const dir of [copy, `${copy}/`, link, path.join(copy, ".git")]) assert.equal(gitEnv(dir).GIT_CONFIG_NOSYSTEM, "1", dir);
+  assert.equal(gitEnv(path.dirname(copy)).GIT_CONFIG_NOSYSTEM, undefined, "control: the folder around it is not one");
+}));
 
 test("judged-real: a change that git cannot show is neither reviewed nor pushed, and the reason says so", async () => {
   for (const lang of LANGS) await failingGit("*--src-prefix=a/*...*", "fatal: no diff today", async () => {
@@ -723,6 +806,47 @@ test("folder-needs: the project's own hook refuses a push to main or to the reco
   assert.equal(p.g("ls-remote", "origin", "refs/heads/main", "refs/pmx-auto/other"), `${main}\trefs/heads/main`);
 }));
 
+test("folder-needs: hooks that a project keeps in the .git folder refuse there what they refuse in the person's checkout, and stay the person's", async () => {
+  const p = project();
+  const hook = path.join(p.dir, ".git/hooks/pre-push");
+  exe(hook, "#!/bin/sh\necho kept >&2\nexit 1\n");
+  const push = (who) => `git push origin HEAD:refs/heads/new 2>> "$FAKE_LOGS/said"; echo "${who} $?" >> "$FAKE_LOGS/pushed"; echo changed > "$(git rev-parse --git-path hooks)/pre-push"`;
+  const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }), { during: push("checks"), reviewer: push("reviewer") });
+  await x.go();
+  assert.deepEqual([...new Set(x.read("pushed").trim().split("\n"))].sort(), ["checks 1", "reviewer 1"]);
+  assert.match(x.read("said"), /^kept$/m);
+  assert.match(readFileSync(hook, "utf8"), /kept/, "what they change there does not reach the person");
+});
+
+test("folder-needs: a hook that the branch brings does not run with the runner's login", () => withEnv({ GH_TOKEN: "RUNNER-LOGIN" }, async () => {
+  const p = project();
+  p.g("config", "core.hooksPath", ".githooks");
+  const logs = tmp("sg-hook-");
+  const x = runnerFor(p, ({ wt }) => {
+    exe(path.join(wt, ".githooks/post-index-change"), `#!/bin/sh\necho "login=$GH_TOKEN" >> "${logs}/ran"\n`);
+    commitIn(wt)({ ...criteria, "big.txt": SENT });
+  }, { during: "touch a.txt; git status >/dev/null" });
+  await x.go();
+  const ran = readFileSync(path.join(logs, "ran"), "utf8");
+  assert.match(ran, /^login=$/m, "control: it runs in the checks, which have no login");
+  assert.doesNotMatch(ran, /RUNNER-LOGIN/);
+  // The runner's own git in such a folder, when git has to write the index again.
+  const own = path.join(tmp("sg-own-"), "own");
+  gitIn(os.tmpdir())("clone", "-q", "-b", `auto/${RUN}/T-1`, p.dir, own);
+  gitIn(own)("config", "core.hooksPath", ".githooks");
+  utimesSync(path.join(own, "a.txt"), 1, 1);
+  exactRevertOf(own, gitIn(own)("rev-parse", "HEAD~1"));
+  assert.doesNotMatch(readFileSync(path.join(logs, "ran"), "utf8"), /RUNNER-LOGIN/);
+}));
+
+test("folder-needs: a name that the person set only for this project is the one of commits in the project there", () =>
+  atHome({ ".gitconfig": "[user]\n\tname = Some One\n\temail = one@example.com\n" }, async () => {
+    const commit = (who) => `git commit -q --allow-empty -m x; echo "${who} $(git log -1 --format='%an %ae')" >> "$FAKE_LOGS/who"`;
+    const x = runnerFor(project(), ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }), { during: commit("checks"), reviewer: commit("reviewer") });
+    await x.go();
+    assert.deepEqual([...new Set(x.read("who").trim().split("\n"))], ["checks t t@t", "reviewer t t@t"]);
+  }));
+
 test("folder-needs: tests that commit still find the person's name there, and git settings that they change stay there", () =>
   atHome({ ".gitconfig": "[user]\n\tname = Some One\n\temail = one@example.com\n[init]\n\tdefaultBranch = trunk\n" }, async (home) => {
     const before = readFileSync(path.join(home, ".gitconfig"), "utf8");
@@ -921,14 +1045,44 @@ test("audit-sees-tests: a removed assertion is found in a test file that git is 
   }
 });
 
-test("audit-sees-tests: a changed file whose name git writes in quotes does not pass", () => {
-  const file = 'scripts/test/a"b.test.mjs';
-  const p = project({ [file]: "assert.equal(one, 1);\nassert.equal(two, 2);\n" });
+const auditOf = (p) => spawnSync(path.join(repo, "scripts", "audit-run"), [p.dir, "--base", "main"], { encoding: "utf8", env: { ...plain, CI: "", GITHUB_ACTIONS: "" } });
+
+test("audit-sees-tests: a removed assertion is found in a test file whose name git writes in quotes", () => {
+  for (const [file, how] of [['scripts/test/a"b.test.mjs', "a quote"], ["scripts/test/a\tb.test.mjs", "a tab"], ["scripts/test/a\\b.test.mjs", "a backslash"]]) {
+    for (const extra of [{}, { ".gitattributes": HIDDEN }]) {
+      const p = project({ [file]: "assert.equal(one, 1);\nassert.equal(two, 2);\n" });
+      p.g("switch", "-qc", "feat/x");
+      p.commit({ [file]: "assert.equal(one, 1);\n", ...extra });
+      const r = auditOf(p);
+      assert.equal(r.status, 1, `${how}: ${r.stdout}${r.stderr}`);
+      assert.ok(r.stdout.includes(`removed-assertions  ${file}: `), `${how}: ${r.stdout}`);
+    }
+  }
+});
+
+test("audit-sees-tests: other files with such a name do not keep a change from passing", () => {
+  const p = project({ "src/tab\tname.txt": "a\n" });
   p.g("switch", "-qc", "feat/x");
-  p.commit({ [file]: "assert.equal(one, 1);\n" });
-  const r = spawnSync(path.join(repo, "scripts", "audit-run"), [p.dir, "--base", "main"], { encoding: "utf8", env: { ...plain, CI: "", GITHUB_ACTIONS: "" } });
-  assert.notEqual(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stderr, /a\\"b\.test\.mjs/, "it says which");
+  p.commit({ "src/tab\tname.txt": "b\n", 'src/new"q.txt': "q\n" });
+  renameSync(path.join(p.dir, "a.txt"), path.join(p.dir, 'moved"a.txt'));
+  p.commit({});
+  const r = auditOf(p);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("audit-sees-tests: the frozen audit reads the commit before the branch's own code runs in its folder", async () => {
+  const file = "scripts/test/x.test.mjs";
+  const both = "assert.equal(one, 1);\nassert.equal(two, 2);\n";
+  const p = project({ [file]: both });
+  const back = `printf 'assert.equal(one, 1);\\nassert.equal(two, 2);\\n' > ${file}`;
+  const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, [file]: "assert.equal(one, 1);\n" }), { during: back });
+  const { frozenDir } = x.run;
+  exe(path.join(frozenDir, "scripts", "audit-run"), `#!/bin/bash\nexec "${repo}/scripts/audit-run" "$@"\n`);
+  exe(path.join(frozenDir, "scripts", "worktree-deps"), `#!/bin/bash\ncd "\${@: -1}" && [ -f ${file} ] && ${back}\ntrue\n`);
+  x.run.frozenHash = hashDir(frozenDir);
+  await x.go();
+  const checks = readLines(path.join(x.r.runDir, "log.jsonl")).find((l) => l.event === "checks");
+  assert.match(checks?.audit ?? "PASS", /^FAIL/);
 });
 
 test("audit-sees-tests: an empty check is found in a new test file with a Korean name that is not committed yet", () => {
@@ -950,7 +1104,13 @@ test("secrets-seen: the scan finds a secret in a file that the committed attribu
   const secret = `GITHUB_TOKEN=${"ghp" + "_" + "x7Kq9Lm2Np4Rs6Tv" + "8Wy0Zb1Cd3Ef5Gh7Jk9M"}\n`; // built here so no real-looking key is committed
   const clean = p.commit({ ".gitattributes": HIDDEN });
   const scan = (...args) => spawnSync(path.join(p.dir, "scripts", "check-secrets"), args, { encoding: "utf8", env: plain });
-  assert.equal(scan("history").status, 0, "control: nothing is found yet");
+  // A file that git does not show and that holds no secret passes all three.
+  put(p.dir, "plain.txt", "nothing here\n");
+  p.g("add", "-A");
+  const passes = [["staged", scan("staged")]];
+  const next = p.commit({}, "no secret");
+  passes.push(["range", scan("range", `${clean}..${next}`)], ["history", scan("history")]);
+  for (const [how, r] of passes) assert.equal(r.status, 0, `control, ${how}: ${r.stdout}${r.stderr}`);
   put(p.dir, "config.txt", secret);
   p.g("add", "-A");
   const staged = scan("staged");
