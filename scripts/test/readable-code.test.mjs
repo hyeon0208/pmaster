@@ -73,8 +73,9 @@ test("glossary-in-connected-project: made when missing, and never changed by con
 
   // A glossary in another place: the person hears about it before anything is written, and it stays as it is.
   const elsewhere = existing({ "docs/Glossary.md": MINE });
+  write(elsewhere, "용어집.md", MINE); // not in git yet
   const preview = adopt(elsewhere, "en");
-  assert.match(preview, /^ {2}! .*docs\/Glossary\.md.*product\/GLOSSARY\.md/m);
+  assert.match(preview, /^ {2}! .*docs\/Glossary\.md.*용어집\.md.*product\/GLOSSARY\.md/m);
   assert.ok(!existsSync(path.join(elsewhere, GLOSSARY)), "the preview writes nothing");
   adopt(elsewhere, "en", "--yes");
   assertEmptyGlossary(read(elsewhere, GLOSSARY), "en");
@@ -112,15 +113,24 @@ test("terms-kept-after-approval: planning asks about a clash before the approval
 
   const terms = section(plan, "## Terms");
   assert.match(terms, /Only terms the person confirms/);
-  assert.match(terms, /same table: the term, its code name \(English\) and a plain meaning/);
-  assert.match(terms, /already there with another code name.*ask the person before the approval/s);
+  for (const part of ["the term", "code name (English)", "plain meaning"]) assert.ok(terms.includes(part), part);
+  const clash = terms.split(/(?<=\.) /).find((s) => s.includes("another code name")) ?? "";
+  assert.match(clash, /ask the person.*before the approval/, "a clash is asked about, in the same sentence");
   assert.match(plan, /^\| 용어 \| 코드 이름 \| 쉬운 설명 \|$/m, "the intent template has the table");
 
-  assert.match(step(7), /terms/, "the approval page shows them");
-  const move = step(8);
-  assert.ok(move.indexOf("approved: intent and acceptance") < move.indexOf("GLOSSARY.md"), "after the approval line");
-  assert.match(move, /make the file/);
-  assert.match(move, /autonomous work.*does not change/i);
+  assert.match(step(7), /the confirmed terms/, "the approval page shows them");
+  assert.match(step(8), /approved: intent and acceptance/);
+  assert.match(step(8), /Leave `product\/GLOSSARY\.md` as it is/, "planning does not write it: the file would stay behind in this folder");
+  const feature = section(read(repo, ".claude/skills/pmx-run/SKILL.md"), "## 2. Procedure by type").split("**Feature**")[1].split("**Bug**")[0].split("\n");
+  const at = (start) => feature.findIndex((l) => l.startsWith(start));
+  assert.ok(at("1. ") >= 0 && at("1. ") < at("2a. ") && at("2a. ") < at("3. "), "after the approval of step 1, before the first commit of step 3");
+  assert.match(feature[at("1. ")], /not approved, run `pmx-plan`/);
+  const move = feature[at("2a. ")];
+  assert.match(move, /copy the confirmed terms of the approved intent.*`product\/GLOSSARY\.md`/);
+  assert.match(move, /on this task's branch/);
+  assert.match(move, /missing, make it/);
+  assert.match(move, /Skip this.*autonomous work/);
+  assert.match(plan, /every piece but the first of the merge order, the line `Glossary: /, "a split copies them once");
   assert.match(read(repo, "scripts/lib/auto/main.mjs"), /do not (create or )?change .*product\/GLOSSARY\.md/i, "the leader of autonomous work is told so too");
 });
 
@@ -131,7 +141,9 @@ test("naming-rules: the same rules reach every stack and connected projects", ()
     assert.match(s, /one name for one meaning/i, label);
     for (const what of ["folder", "class", "file", "method"]) assert.match(s, new RegExp(what, "i"), `${label}: ${what}`);
     for (const example of ["placeOrder", "cancelPayment", "Manager", "Util", "Helper", "Common", "process", "handle"]) assert.ok(s.includes(`\`${example}\``), `${label}: ${example}`);
-    assert.match(s, /framework/i, label);
+    assert.match(s, /framework requires are fine/i, label);
+    assert.match(s, /`handlePaymentError` is fine/, label);
+    assert.match(s, /a folder name says .* class or file name .* method name what it does/i, label);
     assert.match(s, /only to (the )?names you add/i, label);
     assert.match(s, /do not rename/i, label);
   };

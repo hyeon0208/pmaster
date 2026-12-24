@@ -1,6 +1,6 @@
 # Design It Twice
 
-Source: https://github.com/mattpocock/skills/tree/1fffdf0c54d934d4cde43044cdf7477ec5284dfd/skills/engineering/codebase-design · License: MIT (see `THIRD_PARTY_NOTICES.md`) · Modified for pmaster: GLOSSARY.md replaced by the intent terms section; otherwise unchanged.
+Source: https://github.com/mattpocock/skills/tree/1fffdf0c54d934d4cde43044cdf7477ec5284dfd/skills/engineering/codebase-design · License: MIT (see `THIRD_PARTY_NOTICES.md`) · Modified for pmaster: GLOSSARY.md is `product/GLOSSARY.md` together with the intent terms section; otherwise unchanged.
 
 When the user wants to explore alternative interfaces for a chosen deepening candidate, use this parallel sub-agent pattern. Based on "Design It Twice" (Ousterhout): your first idea is unlikely to be the best.
 
@@ -29,7 +29,7 @@ Prompt each sub-agent with a separate technical brief (file paths, coupling deta
 - Agent 3: "Optimise for the most common caller: make the default case trivial."
 - Agent 4 (if applicable): "Design around ports & adapters for cross-seam dependencies."
 
-Include the [SKILL.md](SKILL.md) ideas, the reference code paths and the intent terms section in the brief so each sub-agent names things consistently with the architecture language and the project's domain language.
+Include the [SKILL.md](SKILL.md) ideas, the reference code paths, the intent terms section and, for the rest, `product/GLOSSARY.md` (when it is there) in the brief so each sub-agent names things consistently with the architecture language and the project's domain language.
 
 Each sub-agent outputs:
 

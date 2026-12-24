@@ -7,11 +7,12 @@ export const MIN = 1;
 export const MAX = 5;
 
 // Perspectives in priority order: the i-th reviewer leads the i-th one (intent 3 size table), the rest are spread.
+// Names are looked at from the bugs perspective: its reviewer of a code change is always one who can open the glossary.
 export const PERSPECTIVES = {
   bugs: {
     persona: "senior developer (backend or frontend, by the files changed)",
     plan: "Find problems: missing cases, criteria that contradict each other or cannot be checked.",
-    code: "Find problems: run the code and try to break it (tests, edge cases, the app or script itself). Bugs, and anything that used to work and stops working. Operations: what is logged when it fails, and slow or wasteful work (performance).",
+    code: "Find problems: run the code and try to break it (tests, edge cases, the app or script itself). Bugs, and anything that used to work and stops working. Operations: what is logged when it fails, and slow or wasteful work (performance). Names the change adds: one that differs from its code name in product/GLOSSARY.md (when the file is there), and one that does not say what it is for (AGENTS.md, Naming). Names that were there before are not a problem.",
   },
   fresh: {
     persona: "chief architect",

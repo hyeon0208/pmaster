@@ -34,6 +34,15 @@ Before screen work, check the design page in `frontend/design/<feature>/` (`desi
 
 Before implementing, read `docs/reference-code/<area>/<stack>/**/[CONTEXT]_guidelines.md` for this project's stack (for example `backend/spring-boot`, `frontend/react-vite`) and use the same patterns. Do not read other stack folders. Do not use code from `[IGNORE]_deprecated.md` in new code. The reference is the source of conventions and code style. When you change a convention or style, always change the reference with it. When a project finds a better pattern, leave a proposal for pmaster; the change is made in the pmaster source. Existing projects' references are never overwritten automatically.
 
+## Naming
+
+A person who does not know the code should understand it from its names.
+
+* Use the code names in `product/GLOSSARY.md` when the file is there, and one name for one meaning everywhere.
+* A folder name says what the folder is about, a class or file name what it is responsible for, a method name what it does (`placeOrder`, `cancelPayment`).
+* Avoid names that say nothing: `Manager`, `Util`, `Helper`, `Common`, and `process` or `handle` on their own (`handlePaymentError` is fine). Names a framework requires are fine.
+* This applies only to names you add. Do not rename what is already there unless asked.
+
 ## Enforced Rules
 
 | Rule | Enforced by | Where |

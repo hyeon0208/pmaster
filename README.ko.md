@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-23 -->
+<!-- updated: 2026-12-24 -->
 
 AI 코딩 agent(Claude Code 우선)가 만들기 전에 내 뜻을 제대로 이해했는지 먼저 확인하고, "다 했다"는 AI의 말 대신 증거로 완료를 판정하며, agent의 컨텍스트에는 스킬을 적게 두는 작업 방식이다.
 
@@ -136,7 +136,7 @@ Java는 Spring Boot 백엔드에만 필요하다. doctor가 없다거나 오래�
 | `SKILLS.md`, `.claude/skills/` | 어떤 일에 어떤 스킬을 쓰는지, 그리고 스킬 | 고른 스킬 |
 | `.claude/agents/judge.md`, `.claude/settings.json` | judge agent, hook | 있음 |
 | `workflow.config.json` | Git 모드, 세션, 교차 검토, 한도([docs/configuration.md](docs/configuration.md)) | 있음 |
-| `product/` | `PRODUCT.md`(정책)와 기능마다 폴더 하나: intent, acceptance 항목, progress, 구현 계획, 교차 검토 | 비어 있음 |
+| `product/` | `PRODUCT.md`(정책), `GLOSSARY.md`(서비스에서 쓰는 말과 코드 이름)와 기능마다 폴더 하나: intent, acceptance 항목, progress, 구현 계획, 교차 검토 | 비어 있음 |
 | `PLAN.md`, `TASKS.md` | 고른 스택과 호스팅, 작업 목록 | 있음 |
 | `docs/topics/`, `docs/adr/`, `docs/INDEX.md` | 각 부분이 지금 어떻게 동작하나, 왜 그렇게 골랐나, 자동으로 만드는 색인 | 있음 |
 | `backend/`, `frontend/`, `infra/`, `frontend/design/` | 스택 출발점 | 고른 것 |

@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-23 -->
+<!-- updated: 2026-12-24 -->
 
 A way of working for AI coding agents (Claude Code first) that checks the AI understood what you meant before it builds, decides "done" from evidence instead of the AI's word, and keeps few skills in the agent's context.
 
@@ -136,7 +136,7 @@ Java is needed only for a Spring Boot backend: if doctor reports it missing or t
 | `SKILLS.md`, `.claude/skills/` | Which skill to use for which work, and the skills | chosen skills |
 | `.claude/agents/judge.md`, `.claude/settings.json` | Judge agent; hooks | yes |
 | `workflow.config.json` | Git mode, sessions, cross review, limits ([docs/configuration.md](docs/configuration.md)) | yes |
-| `product/` | `PRODUCT.md` (policy) and one folder per feature: intent, acceptance items, progress, implementation plan, cross review | empty |
+| `product/` | `PRODUCT.md` (policy), `GLOSSARY.md` (the words of the service and their code names) and one folder per feature: intent, acceptance items, progress, implementation plan, cross review | empty |
 | `PLAN.md`, `TASKS.md` | Chosen stack and hosting, task list | yes |
 | `docs/topics/`, `docs/adr/`, `docs/INDEX.md` | How each part works now, why it was chosen, and the generated index | yes |
 | `backend/`, `frontend/`, `infra/`, `frontend/design/` | Stack starting points | chosen ones |
