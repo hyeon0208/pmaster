@@ -286,7 +286,7 @@ for (const [what, [file, text]] of Object.entries(ODD_TEXT)) {
 const NOT_WHOLE = /^These changed files are not in the diff below, or only in part.*$/m;
 test("judged-real: the reviewers are told which changed files they are not shown, and those count too", async () => {
   const p = project({ ".gitattributes": "lock.txt -diff\n", "lock.txt": "old\n" });
-  const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, "logo.png": `\x89PNG\0${SENT}`, "lock.txt": "LOCKED\n", "src/a b.mjs": "shown();\n" }), { reviewers: "1-5" });
+  const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, "logo.png": `\x89PNG\0${SENT}`, "lock.txt": "LOCKED\n", "src/a b.mjs": "shown();\n// end\n" }), { reviewers: "1-5" });
   Object.assign(x.run, { startMain: p.main });
   await x.go();
   const told = x.read("asked").match(NOT_WHOLE)?.[0] ?? "";
@@ -297,7 +297,7 @@ test("judged-real: the reviewers are told which changed files they are not shown
 });
 
 test("judged-real: a change that is too long for the text is cut in its longest files, and the reviewers are told which", () => withEnv({ PMX_AUTO_DIFF_CHARS: "20000" }, async () => {
-  const files = { "aaa.txt": "LONG LINE\n".repeat(4000), "mmm.txt": "MIDDLE\n".repeat(4000), "zzz.mjs": "last();\n" };
+  const files = { "aaa.txt": "LONG LINE\n".repeat(4000), "mmm.txt": "MIDDLE\n".repeat(4000), "zzz.mjs": "last();\n// end\n" };
   const cut = (x, who) => {
     const asked = x.read("asked");
     assert.match(asked, /^\+last\(\);$/m, `${who}: a short file is there whole`);
