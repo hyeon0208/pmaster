@@ -12,3 +12,4 @@ T-102: 이름 규칙과 용어집.
 - 2026-12-24 approval: 보호 파일 패치 적용 by hyeonjun
 - 2026-12-24 self-correct: nothing due
 - 2026-12-24 re-review: CLEAR (content:9080453da4f2) (#125 위로 옮긴 뒤)
+- 2026-12-24 re-review: CLEAR (content:6678ebeda0eb) (#122 위의 새 브랜치로 옮긴 뒤)
