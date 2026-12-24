@@ -9,7 +9,8 @@ import os from "node:os";
 import path from "node:path";
 import { hashDir } from "../lib/auto/freeze.mjs";
 import { gateReasons } from "../lib/auto/gate.mjs";
-import { gitConfigPrint, leaderPrompt, Runner } from "../lib/auto/main.mjs";
+import { leaderPrompt, Runner } from "../lib/auto/main.mjs";
+import { gitState } from "../lib/auto/shared-git.mjs";
 import { isStopped, setStop } from "../lib/auto/state.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
@@ -200,6 +201,7 @@ test("criteria-before-checks: the merge gate still refuses on its own, and no cr
   assert.match(after.prompts[2], CHANGED);
 });
 
+const gitConfigPrint = (dir) => JSON.stringify(gitState(dir));
 test("tracking-config-ignored: a push -u or a deleted branch in another window is not a config change", () => {
   const { dir, g } = clone();
   const before = gitConfigPrint(dir);

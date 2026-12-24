@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `/pmx-auto` makes tasks that do not overlap at the same time, at most 2, and merges them one by one through the same gate. After each merge the others are brought onto the new main and get CI and their review again. The new setting `auto.parallel` (1 to 4) changes the number; 1 makes them one after another, as before. A run started before the update goes on one by one.
+  - Two tasks overlap when `TASKS.md` names the same files or folders, the same feature, or one depends on the other. A task without `files` is made alone. **Write exact files instead of folders**: tasks that name a wide folder rarely run together.
+  - The start screen shows how many run at once, which pairs, and why the others do not.
+  - Only the order matters? Put `after` in the task file: the task starts when the earlier one is merged or held. `depends` still skips it when the earlier one is held.
+  - `/pmx-auto status` and `/pmx-status` name every task that is being made.
+  - Both share one usage limit, so time spent waiting for the limit does not get shorter. Set `auto.parallel` to 1 when the tests of two tasks would share a fixed port or a database.
+- The runner of `/pmx-auto` fetches, pushes and calls `gh` from a repository of its own, with the git settings from the start of the run. A leader session that changes the settings of your checkout does not reach it, and a commit you push to a task's branch is not overwritten.
+- When the shared `.git` changes while leaders work, the run stops. The task is held when only one was at work; otherwise nobody is, and the reason names the tasks and what changed. `/pmx-auto resume` refuses until it is undone, and says in which file on your computer the values from before are.
+- `scripts/pmx-auto check` says so when the project uses git-lfs: a work folder cannot fetch large files that are not on your computer yet.
 - `scripts/pmx-init --adopt` finds a Next.js app wherever it is: at the root, in `src/`, or in a folder of a monorepo. When the app has server code (Route Handlers, Server Actions, a proxy and the like), the project gets the backend skill and guide too, and CI has no Java step for it. Before, only an app in `frontend/` was found, and its server code was not seen.
   - What it cannot decide it asks: several apps, a `next` dependency without an app folder, or whether pages read a database or a secret directly. `--print-answers` now shows these questions on stderr, and `/pmx-adopt` asks them before it connects.
   - In a monorepo without a root `package.json` and without `frontend/`, `pmaster.yml` installs in the app's folder. Before, it went into a `frontend/` that is not there and failed. The preview names a Next.js app that `pmaster.yml` does not install.

@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { tempDir as tmp } from "./temp-dir.mjs";
 
-for (const k of Object.keys(process.env)) if (/^(PMX_(AUTO_|NAME_SUFFIX$)|GIT_)/.test(k)) delete process.env[k];
+for (const k of Object.keys(process.env)) if (/^(PMX_(AUTO_|NAME_SUFFIX$)|GIT_|CLAUDE_PROJECT_DIR$)/.test(k)) delete process.env[k];
 const plain = { ...process.env };
 Object.assign(process.env, { PMX_AUTO_HOME: tmp("swr-home-"), PMX_AUTO_WORK: tmp("swr-work-"), PMX_AUTO_POLL_MS: "20" });
 const LIB = path.join(import.meta.dirname, "..", "lib");
@@ -51,6 +51,7 @@ git config remote.origin.url >> "$FAKE_LOGS/gh-origin"
 for last; do :; done
 case "$*" in
   "repo view --json nameWithOwner") echo '{"nameWithOwner":"o/r"}' ;;
+  "repo view --json nameWithOwner,"*) exit 1 ;; # scripts/pmx-auto check: not on GitHub, so it asks no more
   "issue create"*) echo https://example.com/o/r/issues/1 ;;
   "pr create"*) echo x >> "$FAKE_LOGS/prs"; echo "https://example.com/o/r/pull/$(grep -c x "$FAKE_LOGS/prs")" ;;
   *check-runs*)
@@ -193,7 +194,7 @@ test("side-by-side: two tasks that do not overlap are made at the same time, and
 });
 
 test("side-by-side: with 1, or no number in an older run, the same tasks go one after another", async () => {
-  for (const parallel of [1, undefined]) {
+  for (const parallel of [1, null]) {
     const x = runnerFor(apart("T-1", "T-2", "T-3"), async ({ work }) => { await pause(30); work(); }, { parallel });
     await x.go();
     assert.equal(x.together, 1);

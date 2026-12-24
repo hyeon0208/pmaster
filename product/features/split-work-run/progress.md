@@ -25,3 +25,14 @@ T-106: 실행기가 겹치지 않는 조각을 동시에 만들고 차례로 머
 - 2026-12-24 decision: 겹침 규칙은 그대로 두고 `files`에 폴더 대신 정확한 파일을 적게 안내함 — 의견 셋 일치. 테스트와 문서를 세지 않으면 진짜 겹침이 가려짐 (by 자율 작업)
 - 2026-12-24 decision: PR은 하나로 하고 실행기 자신의 저장소를 첫 구현 커밋으로 함 — 의견 셋 일치 (by 자율 작업)
 - 2026-12-24 approved: intent and acceptance (10 items) by 자율 작업
+- 2026-12-24 구현 1: 실행기 자신의 저장소(`scripts/lib/auto/origin.mjs`). fetch·push·봉인·gh가 시작할 때의 git 설정으로 돎. 커밋 `feat: the runner reaches origin from a repository of its own`
+- 2026-12-24 구현 2: 무엇을 언제 시작하고 누가 머지 차례인지는 `order.mjs`, 함께 쓰는 `.git`의 앞뒤 비교는 `shared-git.mjs`, 나머지는 `main.mjs`
+- 2026-12-24 decision: 겹침 규칙을 `scripts/lib/session.mjs`에서 `scripts/lib/task-records.mjs`로 옮김 — 실행기가 읽는 파일은 보호 목록에 있어야 하는데 `session.mjs`는 거기에 없고 `task-records.mjs`는 있음. 규칙은 그대로임 (by 자율 작업)
+- 2026-12-24 decision: 작업 파일의 `after`는 목록에서 앞에 있는 작업만 적을 수 있음 — 뒤의 것을 적으면 서로 기다릴 수 있음 (by 자율 작업)
+- 2026-12-24 decision: add-task의 번호는 실행 폴더의 `added/` 안에 파일을 먼저 만든 쪽이 가짐 — 두 리더가 같은 때에 불러도 번호가 겹치지 않음 (by 자율 작업)
+- 2026-12-24 decision: 열린 작업의 `files`를 정확한 파일로 좁히는 일은 여기서 하지 않고 T-128로 남김 — 작업마다 코드를 봐야 하고 이 변경과 따로 검토할 수 있음 (by 자율 작업)
+- 2026-12-24 검증: 완료 기준 10개, 관련 테스트 527개, check:config, check:docs 통과. scripts/verify와 전체 테스트는 PR의 CI가 돌림
+- 2026-12-24 확인 못 함: 진짜 GitHub에서 실행기 자신의 저장소로 fetch·push·봉인·gh가 되는지 (테스트는 이 컴퓨터의 폴더를 origin으로 쓰고 gh는 대역임)
+- 2026-12-24 확인 못 함: 진짜 리더 둘이 함께 도는 밤샘 실행과 그때 줄어드는 시간
+- 2026-12-24 확인 못 함: SSH 주소의 origin, 키체인 로그인, git-lfs를 쓰는 프로젝트, Windows
+- 2026-12-24 self-correct: nothing due

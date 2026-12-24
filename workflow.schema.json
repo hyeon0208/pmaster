@@ -84,6 +84,14 @@
         }
       }
     },
+    "auto": {
+      "description": "Autonomous work (/pmx-auto). parallel: how many tasks are made at the same time when they do not overlap (TASKS.md files, feature and depends); they are merged one by one either way. 1: one task after another. The start screen shows it, and a person can name another number for one run. Set 1 when tasks share something their folders do not keep apart, such as a fixed port. Owner: split-work-run.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "parallel": { "type": "integer", "minimum": 1, "maximum": 4, "default": 2 }
+      }
+    },
     "sessions": {
       "description": "Parallel work: whether a task opened with scripts/pmx-session open gets a new terminal session, and whether that window closes when claude ends. A missing block uses the defaults. Owner: parallel-sessions.",
       "type": "object",

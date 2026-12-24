@@ -124,7 +124,7 @@ function runnerFor(tasks, play, { frozenScripts = {} } = {}) {
     else play({ task, n, work, r, flake });
     return { ok: true, text: "DONE" };
   };
-  return { r, run, sessions, flake, logs, checks: path.join(r.runDir, "checks"), left: () => existsSync(r.workDir("judge")) };
+  return { r, run, sessions, flake, logs, checks: path.join(r.runDir, "checks"), left: () => existsSync(r.workDir("judge")) && readdirSync(r.workDir("judge")).length > 0 };
 }
 
 const filesIn = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => !e.isDirectory()).map((e) => path.join(e.parentPath, e.name)) : []);

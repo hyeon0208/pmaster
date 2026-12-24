@@ -50,10 +50,10 @@ export function statusText(dir, lang) {
   if (!run) return t.noRun;
   const word = starting(dir, run) ? t.starting : runAlive(dir, run) ? t.running : run.status === "running" ? t.cutOff : run.status;
   const done = (run.tasks ?? []).filter((t) => t.status === "merged").length;
-  const now = (run.tasks ?? []).find((t) => t.status === "working");
+  const now = (run.tasks ?? []).filter((t) => t.status === "working").map((t) => `${t.title} (${t.step ?? ""})`).join(", ");
   return [
     t.status(run.id, word, isStopped(dir)),
-    t.progress(done, (run.tasks ?? []).length, now && `${now.title} (${now.step ?? ""})`),
+    t.progress(done, (run.tasks ?? []).length, now),
     run.issue ? t.report(run.issue) : "",
   ].filter(Boolean).join("\n");
 }
@@ -109,10 +109,10 @@ export function onPrompt(input, env = process.env, root = env.CLAUDE_PROJECT_DIR
   return null;
 }
 
-// What the person approved with [시작]: the pending request as the start screen showed it, with the reviewer range, the
-// language and whether Codex reviews.
+// What the person approved with [시작]: the pending request as the start screen showed it, with the reviewer range, how
+// many tasks at once, the language and whether Codex reviews.
 export function approvalOf(pending) {
-  return { by: "person", promptId: pending.promptId, sessionId: pending.sessionId, words: pending.words, tasks: pending.tasks, notes: pending.notes ?? [], reviewers: pending.reviewers, lang: pending.lang, codex: pending.codex ?? null, at: new Date().toISOString(), runId: null };
+  return { by: "person", promptId: pending.promptId, sessionId: pending.sessionId, words: pending.words, tasks: pending.tasks, notes: pending.notes ?? [], reviewers: pending.reviewers, parallel: pending.parallel, lang: pending.lang, codex: pending.codex ?? null, at: new Date().toISOString(), runId: null };
 }
 
 // Characters that break, hide or reorder a line: line and paragraph separators, controls, zero width, direction.

@@ -393,6 +393,7 @@ test("resume-judged-values: a blocked task stays on hold when the hold could not
     (async () => {
       const x = await start(settings);
       assert.deepEqual([x.run.status, x.task["T-1"].status], ["stopped", "held"], "control: a leader that changes git settings stops the run");
+      gitIn(settings.dir)("config", "--unset", "foo.bar"); // while it is there, no resume (split-work-run)
       const y = await resume(settings);
       assert.deepEqual(states(y), { "T-1": "held", "T-2": "merged" }, y.log.slice(-1500));
       assert.deepEqual(y.sessions, ["T-2"]);
