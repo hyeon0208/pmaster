@@ -12,3 +12,5 @@ T-138: 설치 기록의 지문을 비밀값으로 잘못 잡는 문제.
 - 2026-12-24 approval: 승인 요청(`installed-json-approval`)을 쉬운 말로 다시 설명받고 답함: "네". 승인된 것: 지문 앞에 `sha256:`을 붙이는 방법, 완료 기준 3개, 보호 파일 2개(`scripts/lib/install/install.mjs`, `scripts/lib/update/notice.mjs`), 다음 pmaster 릴리스는 이 작업 뒤로 함, 이미 막힌 프로젝트에는 고친 버전으로 다시 연결하라고 안내함
 - 2026-12-24 21:30 지문을 `sha256:`을 붙여 적고 읽을 때 뗌 → 기준 3개 실패 → 기준 3개와 관련 테스트 99개 통과 (human interventions: 0)
 - 2026-12-24 note: 테스트 밖의 견본 4개(새 프로젝트, 빈 프로젝트와 Next.js 앱의 연결, v2.0.0 프로젝트의 업데이트 기록)가 모두 `no leaks found`. 가짜 비밀값 5종은 견본 3개에서 모두 1건씩 잡힘. 연결한 견본의 `scripts/verify --all`이 VERIFIED(고치기 전에는 `secrets`에서 실패)
+- 2026-12-24 review: code 1 reviewers, 1 findings (1 fixed in the docs)
+- 2026-12-24 self-correct: nothing due

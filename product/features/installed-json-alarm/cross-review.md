@@ -30,3 +30,27 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | 다음 릴리스를 T-138 뒤로 할지 (중요) | 사람에게 물음 | v2.0.0 뒤 `scripts/check-secrets`가 두 번 바뀐 것을 확인. T-138를 먼저 넣기를 추천 |
 | 지문의 꼴 (중요, 되돌리기 어려움) | 사람에게 물음 | `sha256:`을 추천 |
 
+## Review (code) 2026-12-24 21:26 installed-json-alarm
+
+Reviewers: 1 (size normal, range 1 from --reviewers)
+
+### Lineup
+
+| Seat | Perspectives | Persona | By | Note |
+|---|---|---|---|---|
+| bugs-1 | bugs, fresh, goal, structure, security, tests | senior developer (backend or frontend, by the files changed) | Claude sub-agent |  |
+
+Not used (more models than seats): Codex subscription
+
+### Opinions
+
+No outside model answered here; the Claude sub-agents report to the leader.
+
+### Leader decision
+
+<!-- The leader checks every point itself and writes accepted or rejected with the reason. No majority vote. -->
+
+| Point (seat) | Decision | Reason |
+|---|---|---|
+| 업데이트를 revert하면 옛 꼴의 줄이 새 커밋에 들어가 PR과 push 검사에도 걸리는데, 문서는 걸리지 않는다고 적음 (bugs-1, 작음) | 받음 | 맞음. 코드는 그대로 두고 `docs/topics/pmx-update.md`, `docs/adr/0029`, intent의 문장을 고침 |
+

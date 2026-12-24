@@ -30,6 +30,6 @@ description: Read when you wonder why the hashes in .pmaster/installed.json star
 ## 결과
 
 - 연결한 프로젝트의 기록은 다음 업데이트 때 새 꼴로 다시 쓰인다. 릴리스에 나간 뒤에는 두 꼴을 계속 읽어야 한다.
-- 이력에 남은 옛 기록은 이력 전체를 보는 검사에서 다시 걸린다.
+- 이력에 남은 옛 기록은 이력 전체를 보는 검사에서 다시 걸린다. 새 꼴로 온 업데이트를 revert하면 옛 꼴의 줄이 새 커밋에 다시 들어가 PR과 push의 검사에도 걸린다.
 - 이 꼴을 읽지 못하는 옛 업데이트 코드는 파일을 덮어쓰지 않고 고를 것으로 보인다. 업데이트는 늘 새 버전의 코드가 하므로 평소에는 만나지 않는다.
 - gitleaks를 올릴 때 새 규칙이 이 꼴을 잡으면 `scripts/test/record-secret-scan.test.mjs`가 실패한다.
