@@ -9,6 +9,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, write
 import os from "node:os";
 import path from "node:path";
 import { gitEnv, ORIGIN_MAIN, REAL_COMMITS, setApart } from "../verify/git.mjs";
+import { sessionEnv } from "./claude.mjs";
 
 // As the runner runs git: no hooks, no fsmonitor (main.mjs). Protocol 2 whatever the person's settings say: the older ones
 // do not serve every commit that is asked for by its number.
@@ -82,7 +83,7 @@ export function copyOf(dir, { from, main, head, attributes = main }) {
   repository(dir, from, { "attr.tree": RULES });
   showText(dir);
   const refs = [[ORIGIN_MAIN, main], ["refs/pmx/head", head], [RULES, attributes]];
-  fetch(dir, process.env, from, ...refs.map(([ref, sha]) => `+${sha}:${ref}`));
+  fetch(dir, sessionEnv(process.env), from, ...refs.map(([ref, sha]) => `+${sha}:${ref}`));
   // From a repository with cut history git leaves a commit out and still ends well.
   for (const [ref, sha] of refs) if (git(dir, "for-each-ref", "--format=%(objectname)", ref) !== sha) throw new Error(`git fetch did not bring ${sha}`);
   git(dir, "update-ref", "--no-deref", "HEAD", head);

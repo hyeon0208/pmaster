@@ -196,7 +196,7 @@ test("runner-no-login: the runner's push skips worktree hooks and frozen checks 
   g("push", "-q", "origin", "HEAD:refs/heads/control");
   assert.ok(existsSync(mark), "control: the hook runs on a plain push");
   rmSync(mark);
-  const r = pushBranch(dir, "auto/r/T-1");
+  const r = await pushBranch(dir, "auto/r/T-1");
   assert.ok(r.ok, r.err);
   assert.equal(existsSync(mark), false, "the runner's push must not run the worktree's hook");
 

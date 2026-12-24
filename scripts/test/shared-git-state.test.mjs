@@ -482,12 +482,12 @@ test("others-at-work: a person's stop while origin does not answer leaves the fi
 test("others-at-work: a main that origin does not give is not judged by the copy of it on this computer", async () => {
   const p = project();
   // origin is gone once the reviewer works, after the push.
-  const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }), { reviewer: `git -C "${p.dir}" config remote.origin.url /nowhere` });
+  const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }), { reviewer: `mv "${p.origin}" "${p.origin}.gone" 2>/dev/null` });
   await x.go();
   assert.ok(x.read("asked"), "control: the change was pushed and reviewed");
   assert.equal(x.task.status, "held");
   assert.match(x.task.heldReason, /main .*origin/);
-  assert.doesNotMatch(x.task.heldReason, /nowhere/, "the report can be public: no folder of this computer");
+  assert.ok(!x.task.heldReason.includes(path.dirname(p.origin)), "the report can be public: no folder of this computer");
 });
 
 test("others-at-work: main is what origin says, also when the copy of it on this computer stays behind", async () => {
