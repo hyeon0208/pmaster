@@ -563,16 +563,33 @@ export function parse(cmd, { comments = false, groups = false, start = 0, closes
   return segs;
 }
 
-const WRAPPERS = new Set(["env", "command", "exec", "nohup", "time", "sudo", "nice", "npx", "builtin"]);
-// Their options that take the next word as a value.
-const VALUED = {
-  env: /^(-[iv0]*[uCPa]|--unset|--chdir|--argv0)$/,
-  exec: /^-[cl]*a$/,
-  nice: /^(-n|--adjustment)$/,
-  npx: /^(-p|--package)$/,
-  time: /^(-[ahlpqv]*[fo]|--format|--output)$/,
-  sudo: /^(-[ABbEHiKklNnPSs]*[CDghpRrTtUu]|--(user|group|host|prompt|chdir|chroot|role|type|other-user|close-from|command-timeout))$/,
+// The tools that run the command written after them, all in this one table. valued: their options that take the next word as
+// a value. skip: the words of their own before the command. dir and text: the option that names the folder the command
+// runs in, and the one that holds the command as text; name: the option that says which text in the command stands for a name
+// the tool reads. What is glued to the option is the first group.
+const TIMEOUT = { valued: /^(-[fpv]*[ks]|--(kill-after|signal))$/, skip: 1 };
+const RUNNERS = {
+  env: { valued: /^(-[iv0]*[uCPa]|--unset|--chdir|--argv0)$/, dir: /^(?:-[iv0]*C|--chdir(?:=|$))([\s\S]*)$/, text: /^(?:-[iv0]*S|--split-string(?:=|$))([\s\S]*)$/ },
+  command: {},
+  exec: { valued: /^-[cl]*a$/ },
+  nohup: {},
+  time: { valued: /^(-[ahlpqv]*[fo]|--format|--output)$/ },
+  sudo: { valued: /^(-[ABbEHiKklNnPSs]*[CDghpRrTtUu]|--(user|group|host|prompt|chdir|chroot|role|type|other-user|close-from|command-timeout))$/, dir: /^(?:-[ABbEHiKklNnPSs]*D|--chdir(?:=|$))([\s\S]*)$/ },
+  nice: { valued: /^(-n|--adjustment)$/ },
+  npx: { valued: /^(-[pw]|--(package|workspace))$/, text: /^(?:-y?c=?|--call(?:=|$))([\s\S]*)$/ },
+  builtin: {},
+  timeout: TIMEOUT,
+  gtimeout: TIMEOUT,
+  xargs: { valued: /^(-[0oprtx]*[adEIJLnPRSs]|--(arg-file|delimiter|max-args|max-procs|max-chars|process-slot-var))$/, name: /^(?:-[0oprtx]*[IJi]|--replace(?:=|$))([\s\S]*)$/ },
+  caffeinate: { valued: /^-[dimsu]*[tw]$/ },
+  stdbuf: { valued: /^(-[eio]|--(input|output|error))$/ },
+  setsid: {},
+  noglob: {}, // zsh
+  repeat: { skip: 1 }, // zsh
 };
+const WRAPPERS = new Set(Object.keys(RUNNERS));
+const FIRST_READING = new Set(["env", "command", "exec", "nohup", "time", "sudo", "nice", "npx", "builtin"]); // it stays as it was
+const UNKNOWN = "$stdin"; // a name xargs reads, judged like any variable
 const flags = (args) => args.filter((a) => a.startsWith("-"));
 const operands = (args) => args.filter((a) => !a.startsWith("-"));
 const shortLetters = (args) => args.filter((a) => /^-[a-zA-Z]+$/.test(a)).map((a) => a.slice(1)).join("");
@@ -947,7 +964,7 @@ function checkAuto(bin, args, ctx) {
 const ANSWER_VARS = /^(XDG_CONFIG_HOME|HOME|PMX_AUTO_HOME|PMX_AUTO_RUN|GIT_DIR|GIT_COMMON_DIR|GIT_WORK_TREE)$/;
 const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/;
 const RUNTIMES = new Set(["node", "bun", "deno", "tsx", "ts-node"]);
-const LAUNCHERS = new Set([...WRAPPERS, ...RUNTIMES, "timeout", "gtimeout", "caffeinate", "setsid", "stdbuf", "xargs", "bash", "sh", "zsh", "dash", "ksh", "source", "."]);
+const LAUNCHERS = new Set([...WRAPPERS, ...RUNTIMES, "bash", "sh", "zsh", "dash", "ksh", "source", "."]);
 const setsAnswerVar = (word) => ANSWER_VARS.test(ASSIGNMENT.exec(word)?.[1] ?? "");
 const envMovesAnswer = (word) => ANSWER_VARS.test(word.replace(/^(-u|--unset=)/, "")) || /^(-|-[a-zA-Z]*i[a-zA-Z]*|--ignore-environment)$/.test(word); // an argument of env
 const firstCommand = (words) => words.findIndex((w) => !ASSIGNMENT.test(w));
@@ -1006,32 +1023,75 @@ const DEPLOY = [
 
 const WRITES_THERE = new Set(["mkdir", "curl", "wget", "npm", "npx", "pnpm", "yarn"]);
 
+// The places find starts from, as written before its expression.
+function findStarts(args) {
+  const first = args.findIndex((a) => !/^-([HLPEXdsx]+|O\d)$/.test(a));
+  return args.slice(first, args.findIndex((a, i) => i >= first && /^[-(!]/.test(a)));
+}
+
 function rmTargets(bin, args) {
-  if (bin === "find") return args.includes("-delete") ? operands(args).slice(0, 1) : [];
+  if (bin === "find") return args.includes("-delete") ? [...operands(args).slice(0, 1), ...findStarts(args)] : [];
   return operands(args);
 }
 
-// The command behind env, sudo, nice and the like, judged as if it stood alone: their options are read, env -C is a cd
-// for it, and env -S reads its text and the words after it as its own arguments.
+// The command behind env, sudo, timeout and the like, judged as if it stood alone: their options are read, env -C and
+// sudo -D are a cd for it, and the text of env -S and npx -c is read with the words after it as its arguments.
 function checkWrapped([wrapper, ...rest], ctx, depth) {
   const tool = path.basename(wrapper);
   if (tool === "command" && /^-p?[vV]/.test(rest[0] ?? "")) return null; // only says where the command is
+  if (ctx.behind >= 10) return "a command behind more than ten tools is too deep to check; run it without them";
+  ctx = { ...ctx, behind: (ctx.behind ?? 0) + 1, fed: ctx.fed || tool === "xargs" };
+  const { valued, skip = 0, dir, text, name } = RUNNERS[tool];
   let w = rest;
+  let read = null; // the text that stands for a name
   while (w.length && (w[0].startsWith("-") || ASSIGNMENT.test(w[0]))) {
-    const own = w.slice(0, VALUED[tool]?.test(w[0]) ? 2 : 1);
-    if (tool === "env") {
-      const split = /^(?:-[iv0]*S|--split-string(?:=|$))([\s\S]*)$/.exec(w[0]);
-      if (split) {
-        const [text = "", ...args] = split[1] ? [split[1], ...w.slice(1)] : w.slice(1);
-        return checkBash(["env", text, ...args.map((a) => `'${a.replaceAll("'", "'\\''")}'`)].join(" "), ctx, depth + 1);
-      }
-      const dir = /^(?:-[iv0]*C|--chdir(?:=|$))([\s\S]*)$/.exec(w[0]);
-      if (dir) ctx = { ...ctx, cwd: absPath(dir[1] || w[1] || ".", ctx) };
-      if (own.some(envMovesAnswer)) ctx = { ...ctx, answerMoved: true };
+    const own = w.slice(0, valued?.test(w[0]) ? 2 : 1);
+    const split = text?.exec(w[0]);
+    if (split) {
+      const [line = "", ...args] = split[1] ? [split[1], ...w.slice(1)] : w.slice(1);
+      const quoted = args.map((a) => `'${a.replaceAll("'", "'\\''")}'`);
+      return checkBash([...(tool === "env" ? ["env"] : []), line, ...quoted].join(" "), ctx, depth + 1); // env -S may hold options of env
     }
+    const folder = dir?.exec(w[0]);
+    if (folder) ctx = { ...ctx, cwd: absPath(folder[1] || w[1] || ".", ctx) };
+    const stands = name?.exec(w[0]);
+    if (stands) read = stands[1] || own[1] || "{}";
+    if (tool === "env" && own.some(envMovesAnswer)) ctx = { ...ctx, answerMoved: true };
     w = w.slice(own.length);
   }
+  w = w.slice(skip);
+  if (tool === "repeat") while (LEADING.has(w[0])) w = w.slice(1); // repeat 3 do …; done
+  if (read) w = w.map((a) => a.replaceAll(read, UNKNOWN));
   return envBashBlock(w.join(" ")) ?? checkSegment(w, ctx, depth);
+}
+
+const LARGE_DELETE = "outside a temp directory is a large delete (needs a person)";
+// Inside a temp directory and not in the project.
+function isScratch(word, ctx) {
+  const abs = absPath(word, ctx);
+  return !/[*?$]/.test(word) && underTmp(abs) && !inside(ctx.root, abs);
+}
+
+// The commands find runs on what it finds, each judged as if it stood alone. {} is something in the place find starts from (or
+// that place, when it is a protected file); of several places, the one the rules are strictest about. -execdir and -okdir
+// run in the folder of what is found. rm there deletes what -delete does.
+function checkFound(args, ctx, depth) {
+  let place = null;
+  for (let i = 0; i < args.length; i++) {
+    if (!/^-(exec|ok)(dir)?$/.test(args[i])) continue;
+    if (!place) {
+      const starts = findStarts(args);
+      const found = (starts.length ? starts : ["."]).map((s) => path.join(s, "{}"));
+      place = absPath([...found, ...starts].find((p) => isProtected(p, ctx)) ?? found.find((p) => !isScratch(p, ctx)) ?? found[0], ctx);
+    }
+    const end = args.findIndex((a, k) => k > i && (a === ";" || (a === "+" && args[k - 1] === "{}")));
+    const w = args.slice(i + 1, end < 0 ? undefined : end).map((a) => a.replaceAll("{}", () => place));
+    if (path.basename(w[0] ?? "") === "rm" && !isScratch(place, ctx)) return `find -exec rm ${LARGE_DELETE}`;
+    const r = envBashBlock(w.join(" ")) ?? checkSegment(w, args[i].endsWith("dir") ? { ...ctx, cwd: path.dirname(place) } : ctx, depth);
+    if (r || end < 0) return r;
+    i = end;
+  }
+  return null;
 }
 
 function checkSegment(words, ctx, depth) {
@@ -1042,7 +1102,11 @@ function checkSegment(words, ctx, depth) {
   if (w.some((x) => /^GIT_\w+=/.test(x) && namesOther(ctx, x))) return "a git variable names the folder of another session of this run";
   while (w.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) w = w.slice(1);
   if (ctx.opened && WRAPPERS.has(path.basename(w[0] ?? ""))) return checkWrapped(w, ctx, depth);
-  while (w.length && WRAPPERS.has(path.basename(w[0]))) {
+  if (ctx.fed && w.length) { // behind xargs: as written, and with a name xargs reads, which the guard cannot know
+    ctx = { ...ctx, fed: false };
+    return checkSegment(w, ctx, depth) ?? checkSegment([...w, UNKNOWN], ctx, depth);
+  }
+  while (w.length && FIRST_READING.has(path.basename(w[0]))) {
     w = w.slice(1);
     while (w.length && (w[0].startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0]))) w = w.slice(1);
   }
@@ -1065,6 +1129,9 @@ function checkSegment(words, ctx, depth) {
   if (bin === "patch") return checkPatchCmd(args, ctx);
   for (const [re, test] of DEPLOY) if (re.test(bin) && test(args)) return `${bin} ${operands(args)[0] ?? ""} is a deploy or publish command (needs a person)`.replace(/ +\(/, " (");
 
+  const found = bin === "find" ? checkFound(args, ctx, depth) : null;
+  if (found) return found;
+
   // Large deletes: rm with -r and -f (split or joined), find -delete. Allowed only inside temp directories.
   if (bin === "rm" || bin === "find") {
     const letters = shortLetters(args);
@@ -1072,12 +1139,7 @@ function checkSegment(words, ctx, depth) {
     const force = /f/.test(letters) || args.includes("--force");
     const targets = rmTargets(bin, args);
     if ((bin === "find" && args.includes("-delete")) || (recursive && force)) {
-      const scratch = (t) => {
-        const abs = absPath(t, ctx);
-        const inProject = abs === ctx.root || abs.startsWith(`${ctx.root}/`);
-        return !/[*?$]/.test(t) && underTmp(abs) && !inProject;
-      };
-      if (!targets.length || !targets.every(scratch)) return `${bin === "rm" ? "rm -rf" : "find -delete"} outside a temp directory is a large delete (needs a person)`;
+      if (!targets.length || !targets.every((t) => isScratch(t, ctx))) return `${bin === "rm" ? "rm -rf" : "find -delete"} ${LARGE_DELETE}`;
     }
     if (targets.some((t) => isProtected(t, ctx))) return `${bin} deletes a protected path`;
     if ((recursive || bin === "find") && targets.some((t) => holdsProtected(t, ctx))) return `${bin} deletes a folder that holds protected paths`;
@@ -1143,8 +1205,8 @@ function checkSegment(words, ctx, depth) {
 }
 
 // Returns a reason string when the command must be blocked, else null.
-// Every command is read three times (docs/adr/0025, 0042): plainly; opened, where groups are opened and the options of
-// env, sudo and nice are read; and opened with comments skipped as the shell skips them. Any reading blocks, so a mistake
+// Every command is read three times (docs/adr/0025, 0042, 0043): plainly; opened, where groups are opened and the tools in
+// RUNNERS are read with their options; and opened with comments skipped as the shell skips them. Any reading blocks, so a mistake
 // in a later one never lets through what an earlier one blocks.
 export function checkBash(command, ctx, depth = 0) {
   if (depth > 4) return "command nesting is too deep to check";

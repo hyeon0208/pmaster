@@ -90,6 +90,7 @@
 | [0040 Next.js 새 프로젝트는 화면과 서버를 폴더로 나누고 파일 이름으로 역할을 말한다](../adr/0040-nextjs-screens-and-server-apart.md) | Read when you wonder why a new Next.js project has components/, server/, schemas/ and lib/ instead of features/, platform/ and shared/, why there is no index.ts, why both lint and server-only guard the server code, or want to change that structure. |
 | [0041 자율 작업 세션의 git은 이 컴퓨터의 저장소에만 닿는다](../adr/0041-session-git-reaches-only-this-computer.md) | Read when you wonder why git in the sessions of autonomous work cannot fetch or push over the network, why public repositories are refused too, what this does not stop, or want to change any of these. |
 | [0042 guard는 주석을 셸처럼 건너뛰는 읽기를 하나 더 한다](../adr/0042-guard-reads-comments-as-the-shell.md) | Read when you wonder why the guard reads a command a third time, how it tells a comment or the end of a $( … ) apart, or want to drop one of the readings. |
+| [0043 다른 명령을 실행하는 도구는 표 하나로 읽는다](../adr/0043-one-table-of-tools-that-run-a-command.md) | Read when you wonder how the guard reads the command behind timeout, xargs or find -exec, which such tools it does not read, or want to add one. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 
