@@ -88,6 +88,7 @@
 | [0032 자율 작업은 바뀐 git 설정을 되돌리고 계속한다](../adr/0032-changed-git-settings-are-put-back.md) | Read when you wonder why autonomous work puts changed git settings back and goes on, why a changed mark (git replace, grafts, attributes, shallow) still stops the run, why leaders have no .git of their own, or want to change either. |
 | [0033 자율 작업은 main 보호 규칙 없이도 시작하고, 이 컴퓨터에서 검사한 변경은 CI를 기다리지 않는다](../adr/0033-main-rule-optional-and-ci-not-awaited.md) | Read when you wonder why autonomous work starts without a protection rule on main, merges while the pull request's CI still runs, reads main's CI by the names of its checks, or want to change any of these. |
 | [0040 Next.js 새 프로젝트는 화면과 서버를 폴더로 나누고 파일 이름으로 역할을 말한다](../adr/0040-nextjs-screens-and-server-apart.md) | Read when you wonder why a new Next.js project has components/, server/, schemas/ and lib/ instead of features/, platform/ and shared/, why there is no index.ts, why both lint and server-only guard the server code, or want to change that structure. |
+| [0041 자율 작업 세션의 git은 이 컴퓨터의 저장소에만 닿는다](../adr/0041-session-git-reaches-only-this-computer.md) | Read when you wonder why git in the sessions of autonomous work cannot fetch or push over the network, why public repositories are refused too, what this does not stop, or want to change any of these. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

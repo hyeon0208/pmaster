@@ -187,7 +187,7 @@ export class SharedGit {
   }
 
   // A leader begins. What changed while no leader was at work is taken as the person's own doing, although an install, a
-  // check or a reviewer may have run then (T-093).
+  // check or a reviewer may have run then (T-161).
   begin(task) {
     let found = NOTHING;
     if (this.#leaders.size) {

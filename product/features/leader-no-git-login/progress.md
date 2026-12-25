@@ -19,3 +19,10 @@ T-093: 리더의 git 로그인 막기.
 - 2026-12-26 review: plan 1 reviewers, 7 findings (6 fixed)
 - 2026-12-26 approved: intent and acceptance (5 items) by 자율 작업
 - 2026-12-26 red: `test: leader-no-git-login acceptance criteria` — 새 테스트 8개가 고치기 전 코드에서 모두 실패(세션이 저장된 로그인으로 임시 서버에 올림, ssh 프로그램이 불림, 도우미가 로그인을 줌, 리더의 글과 시작 화면에 말이 없음)
+- 2026-12-26 fix: `sessionEnv`가 맨 나중에 git 로그인을 빼는 값을 넣음. 고정 검사의 환경도 같은 함수로 만듦. 순서를 거꾸로 바꾸면 `whole-run`이 검토자 단계에서 실패하는 것을 확인함
+- 2026-12-26 decision: 0020과 0033은 고치지 않고 새 결정 기록 0041에 바뀐 말을 적음 — 받아들인 기록은 고치지 않는 것이 규칙임(intent에는 두 기록을 고친다고 적었음) (by 자율 작업)
+- 2026-12-26 verify: 완료 기준 5개, 관련 테스트 파일 39개(622개)를 보통 환경과 세션 환경에서, git을 쓰는 다른 테스트 파일 8개를 세션 환경에서 돌림. 실패한 3개는 이 변경과 상관없음: pre-push 2개는 이 세션의 `PMX_AUTO_RUN` 때문이고(빼면 통과), `main-ci-by-name` 1개는 컴퓨터가 바쁠 때만 실패함(그 파일만 돌리면 26개 모두 통과). `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 PR의 CI가 돌림 (human interventions: 0, none)
+- 2026-12-26 확인 못 함: Linux에서 새 테스트(macOS에서만 돌림, CI가 Linux에서 돌림)
+- 2026-12-26 확인 못 함: 실제 macOS 키체인, Windows의 로그인 도우미, git-lfs, 실제 밤샘 실행(임시 서버와 가짜 `ssh`·`gh`·`claude`로만 확인)
+- 2026-12-26 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-26 self-correct: nothing due

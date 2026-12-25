@@ -15,7 +15,8 @@ paths:
 - 리더의 권한: 리더는 그 실행의 자기 작업 폴더 안에서만 보호 경로(scripts/, .claude/ 등)를 고칠 수 있다. guard는 모두 맞을 때만 허락한다: 역할이 리더, `run.json`이 그 실행이고 running, `stop` 없음, 같은 실행의 사람 승인, 그리고 실행기(`auto/main.mjs run|resume`)가 guard 프로세스의 조상(환경 변수만 꾸민 세션은 막힘).
 - 허락돼도 막는 것: `workflow.config.json`, `.claude/settings*.json`, `.github/`(CI는 리뷰 전에 저장소 토큰으로 돈다), `.git`과 worktree의 `.git` 포인터, `.pmaster/state`, 검사 증거의 실행 폴더(`.pmaster/evidence`와 그 기능 폴더·실행 폴더, 같은 실패 횟수의 근거. 화면 사진의 `*-drive` 폴더는 제외), git 설정 바꾸기, 작업 폴더 밖을 가리키는 링크(경로는 링크를 푼 실제 위치로 판단), `~/.pmaster/auto`, Claude Code 대화 기록(`~/.claude/projects`, 각 프로젝트의 `memory/`는 제외, 문서 guard의 근거), 사람의 다른 체크아웃(원래 폴더와 worktree)의 보호 경로, 머지·main push·hooksPath.
 - 끊기: 실행기가 띄우는 `claude`(리더, 검토자, decide)는 자기 프로세스 묶음으로 돌고, 제한 시간(리더 3시간, 검토자 1시간, decide 4분)이나 사람의 정지에 그 묶음과 모든 자손을 SIGTERM, 10초 뒤 SIGKILL로 끊는다(T-048, `claude.mjs`의 `runClaude`). 끊긴 세션은 result 줄을 받았어도 성공이 아니다. `claude`가 끝났는데 남긴 프로세스가 출력을 잡고 있으면 5초 뒤 같이 끊고 결과는 그대로 본다. 끊긴 까닭은 로그에 `leader-cut`으로 남는다.
-- 실행기는 자기 git 명령을 모두 git hook과 `core.fsmonitor` 없이 돌리고, 리더 세션 동안 바뀐 git 설정은 되돌리며([함께 만들기](autonomous-parallel.md). 다른 창의 `git push -u`·`git branch -d`가 바꾸는 추적 설정, 곧 값이 `origin`인 `branch.<이름>.remote`와 `refs/heads/…`인 `branch.<이름>.merge`는 실행기가 쓰지 않으므로 비교에서 뺀다. 다른 branch 설정이나 원격 추가는 되돌린다), 고정 검사와 의존성 설치는 GitHub 로그인 없이 돌린다(리더가 쓴 코드가 실행기 로그인으로 돌지 않게).
+- 실행기는 자기 git 명령을 모두 git hook과 `core.fsmonitor` 없이 돌리고, 리더 세션 동안 바뀐 git 설정은 되돌리며([함께 만들기](autonomous-parallel.md). 다른 창의 `git push -u`·`git branch -d`가 바꾸는 추적 설정, 곧 값이 `origin`인 `branch.<이름>.remote`와 `refs/heads/…`인 `branch.<이름>.merge`는 실행기가 쓰지 않으므로 비교에서 뺀다. 다른 branch 설정이나 원격 추가는 되돌린다), 고정 검사와 의존성 설치는 로그인 없이 돌린다(리더가 쓴 코드가 실행기 로그인으로 돌지 않게).
+- 로그인 없는 git(T-093, 왜는 `docs/adr/0041`, `claude.mjs`의 `sessionEnv`): 리더, 검토자, decide, 의존성 설치, 고정 검사, 함께 쓰는 폴더에서 도는 실행기의 git에는 `gh` 로그인이 없고, git은 이 컴퓨터의 저장소에만 닿는다. http(s)와 SSH는 fetch도 push도 git이 거절하고(`transport 'https' not allowed`), 로그인 도우미와 비밀번호 묻기도 꺼져 git-lfs도 로그인을 받지 못한다. main은 실행기가 받아 옮긴다. 사람이 정해 둔 `GIT_…` 변수가 이기지 않도록 이 값을 맨 나중에 넣는다: 새 단계의 환경에 무엇을 더하려면 결과에 덮어쓰지 말고 `sessionEnv(process.env, 더할 것)`으로 준다.
 - 막힌 호출(도구, 경로, 이유)과 리더의 `BLOCKED:` 이유는 보류된 작업의 보고서에 나온다.
 - 치우기: 실행이 끝나면 고정 복사본과 작업 폴더를 지우고 최근 10번의 실행 기록만 남긴다. 정지·실패한 실행은 `resume`을 위해 다음 시작 때까지 둔다.
 
@@ -48,15 +49,17 @@ paths:
 
 ## 한계
 
-- 자동 모드는 프롬프트에 적힌 위험한 명령을 막지 않는다. main은 guard와 pre-push가 지키고, GitHub에 PR 필수 규칙이 있으면 GitHub도 막는다. 규칙이 없고 이 컴퓨터에 SSH나 키체인 로그인이 있으면, guard가 읽지 못하는 방법의 push는 막을 것이 없다(T-093). 보고서가 그렇게 들어온 커밋을 보인다.
+- 자동 모드는 프롬프트에 적힌 위험한 명령을 막지 않는다. main은 guard, pre-push, 로그인 없는 git이 지키고, GitHub에 PR 필수 규칙이 있으면 GitHub도 막는다. 로그인을 빼는 것은 세션의 환경 변수로 하므로 그 환경을 물려받지 않는 코드까지 막지는 않는다(운영체제의 격리는 T-163). 실행기가 머지하지 않은 커밋이 main에 들어오면 보고서가 보인다.
 - 허락된 리더가 guard가 읽지 못하는 방법으로 쓰는 것은 막지 못한다. 대신 그 결과도 고정 검사와 범위 안 검토자를 거쳐야 머지된다.
 - 설치가 계속 멈추면 회차마다 검토자 폴더에 30분(실패한 자리를 다시 띄우면 한 번 더), 고정 검사에 30분이 든다. 이것은 작업의 4시간 제한에 들어가지만 작업 폴더의 첫 설치 30분은 들어가지 않는다. `scripts/worktree-deps`와 도우미가 함께 SIGKILL되면 npm은 남는다(실행기는 자손까지 찾아 끊음). 가짜 npm으로만 확인했다.
-- 새 작업 폴더는 GitHub 로그인 없이 만든다. git-lfs 저장소에서 이 컴퓨터에 없는 큰 파일이 필요하면 그 작업은 보류될 수 있다. `scripts/pmx-auto check`가 미리 알린다.
+- git 저장소를 의존성으로 새로 받아야 하는 작업은 설치가 실패해 보류될 수 있다. 리더는 무엇이 필요한지 적고 막힘으로 끝낸다. 잠금 파일이 같으면 사람의 폴더에서 복사하므로 그대로다. npm 11의 `npm ci`는 잠금 파일에 있는 공개 GitHub 의존성을 git 없이 받는다(2026-12-26 확인).
+- 새 작업 폴더는 로그인 없이 만든다. git-lfs 저장소에서 이 컴퓨터에 없는 큰 파일이 필요하면 그 작업은 보류될 수 있다. `scripts/pmx-auto check`가 미리 알린다.
 - 실행기가 조상인지는 `ps`로 본다. `ps`가 없는 곳(Windows)에서는 허락이 나지 않아 지금처럼 막힌다.
 
 ## 확인하지 않은 것과 남은 틈
 
 - 제한 시간·정지·남은 프로세스에 claude를 묶음째 끊는 것(T-048)은 가짜 `claude`로만 확인했고, 실제 claude가 SIGTERM 뒤 10초 안에 대화 기록을 다 쓰는지는 보지 않았다. 스스로 새 session을 만들고 부모가 먼저 죽은 뒤 생긴 손자는 남을 수 있다. Claude Code의 Bash 도구는 명령마다 자기 묶음(셸)을 쓰므로, 이미 끝난 도구 호출이 배경에 남긴 서버(부모가 1로 바뀜)는 claude의 묶음도 자손도 아니어서 끊기지 않는다.
+- 로그인 없는 git(T-093)은 이 컴퓨터의 임시 서버와 가짜 `ssh`·`gh`·`claude`로 확인했다. 실제 GitHub, macOS 키체인, Windows의 로그인 도우미, git-lfs, 실제 밤샘 실행에서는 보지 않았다.
 - Windows의 잠자기 막기는 시험하지 않았다. 사용 한도에 실제로 걸렸을 때의 신호도 아직 본 적이 없다.
 
 원본: `docs/topics/autonomous-work.md`(상태 파일의 작업 폴더, 머지 판정의 세션 규칙, 의존성 설치, 고정 검사의 로그, 알려진 한계. 2026-12-26에 옮김)

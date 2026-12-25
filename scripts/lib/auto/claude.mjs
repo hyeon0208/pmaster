@@ -108,15 +108,30 @@ export function parseStream(text, { cwd = null } = {}) {
   return out;
 }
 
-// Sessions the runner starts get no GitHub login: no token variables and an empty gh config folder, so a leader
-// cannot read CI through a forged path, open pull requests or merge with gh. The runner keeps its own login.
+// Sessions the runner starts, and every other step that runs a task's code, get no GitHub login: no token variables and an
+// empty gh config folder, so a leader cannot read CI through a forged path, open pull requests or merge with gh. The runner
+// keeps its own login (origin.mjs).
 const GH_VARS = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_HOST"];
 let emptyGh = null;
+// extra: more variables, undefined for one that is not to be there (apartVars).
 export function sessionEnv(base, extra = {}) {
   emptyGh ??= mkdtempSync(path.join(os.tmpdir(), "pmx-auto-nogh-"));
   const env = { ...base };
   for (const k of GH_VARS) delete env[k];
-  return { ...env, GH_CONFIG_DIR: emptyGh, ...extra };
+  return withoutGitLogin({ ...env, GH_CONFIG_DIR: emptyGh, ...extra });
+}
+
+// Git's own login too (T-093, docs/adr/0041): git started with these variables reaches only repositories on this computer,
+// wherever a login lies (keychain, SSH key, address, header, ~/.netrc). The empty helper and the two for prompts are for what
+// asks git for a login and connects by itself (git-lfs). Set last: the person may have the same variables. Their other
+// settings from GIT_CONFIG_COUNT stay, and so does SSH_AUTH_SOCK, which may sign commits. Code that starts git without
+// these variables is not stopped.
+function withoutGitLogin(env) {
+  const n = Number(env.GIT_CONFIG_COUNT) || 0;
+  return {
+    ...env, GIT_ALLOW_PROTOCOL: "file", GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "false",
+    GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: "credential.helper", [`GIT_CONFIG_VALUE_${n}`]: "",
+  };
 }
 
 const GRACE_MS = 10_000; // SIGTERM to SIGKILL: time for claude to write its session (resume) and git to drop index.lock

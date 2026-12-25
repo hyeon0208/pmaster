@@ -237,6 +237,7 @@ export const leaderPrompt = (task, run, branch, { ci = false } = {}) => [
   "- If TASKS.md already has a line for this task (same id or title), move that line to In Progress and keep its id. Do not add a second line for it.",
   "- Order of reasons: the person's words, then product/PRODUCT.md and earlier decisions, then how the code already works, then the smaller and easier-to-undo choice.",
   "- Commit on this branch (the criteria-and-failing-test commit first, then the implementation). Do not push, open pull requests or merge: the runner does that.",
+  "- Git reaches only repositories on this computer here and has no login; origin/main is brought by the runner. When the task cannot be done without more (a new dependency that is a git repository, for example), do not look for another way: stop with BLOCKED: <what has to be fetched, for the person to do>.",
   `- Write the text of the pull request the runner opens: read .github/pull_request_template.md (or the project's own) and fill it in ${prTextFile(task.id)}. Leave out the sections that do not apply, leave no guidance comment, say what was not checked, and put no security details in it. Bring it up to date when a later fix changes what it says.`,
   "- Do not run pmx-fit and do not create or change files in product/experts/, and do not change product/GLOSSARY.md: only a person approves those sentences and words. When a new term clashes with the glossary, keep the glossary's code name; write new terms in the feature's progress.md for the person.",
   `- ${KEEP_CRITERIA}`,
@@ -304,8 +305,9 @@ export async function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase
     if (existsSync(path.join(frozen, "workflow.config.json"))) cpSync(path.join(frozen, "workflow.config.json"), path.join(dir, "workflow.config.json"));
     if (git(dir, "status", "--porcelain").out) git(dir, "-c", "user.name=pmx-auto", "-c", "user.email=pmx-auto@localhost", "commit", "-qam", "pmx-auto: frozen check commands");
     // The checks run the branch's own code (tests the leader wrote), so they get no GitHub login, like the leader.
-    const env = { ...sessionEnv(process.env), PMX_NAME_SUFFIX: nameSuffix(dir) };
-    const apart = { ...env, ...apartVars(dir) }; // an install may need the person's settings, a check may not go by them
+    const name = { PMX_NAME_SUFFIX: nameSuffix(dir) };
+    const env = sessionEnv(process.env, name);
+    const apart = sessionEnv(process.env, { ...name, ...apartVars(dir) }); // an install may need the person's settings, a check may not go by them
     // The audit first: it reads the files here, and an install or a test of the branch could change them.
     const run = (name, args, vars) => (shouldStop() ? { output: "", stdout: "" } : runLimited("bash", [path.join(frozen, "scripts", name), ...args], { cwd: dir, env: vars, shouldStop }));
     const a = await run("audit-run", [dir, "--base", baseRef], apart);

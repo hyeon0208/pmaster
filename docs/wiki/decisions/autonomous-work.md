@@ -15,6 +15,7 @@ description: 자율 작업(/pmx-auto)에서 무엇을 왜 골랐고, 무엇을 �
 | 실행기 하나가 기본 2개까지 함께 만들고 하나씩 머지 | 겹치지 않는 작업도 앞 작업을 기다렸음 | 준비된 것부터 머지하기 | 큰 그림은 사람, 세부는 AI | [0027](../../adr/0027-one-runner-several-leaders.md) |
 | 바뀐 git 설정은 되돌리고 계속, 표시가 바뀌면 멈춤 | 설정 하나 때문에 죄 없는 작업까지 그 밤에 끝나지 못함 | 리더마다 저장소를 따로 주기 | hyeonjun | [0032](../../adr/0032-changed-git-settings-are-put-back.md) |
 | main 보호 규칙 없이도 시작하고, 이 컴퓨터에서 검사한 변경은 CI를 기다리지 않음 | 무료 요금제의 비공개 저장소는 규칙을 걸 수 없음. 같은 검사를 두 번 기다림 | 규칙을 필수로 두기 | hyeonjun | [0033](../../adr/0033-main-rule-optional-and-ci-not-awaited.md) |
+| 자율 작업 세션의 git은 이 컴퓨터의 저장소에만 닿음 | 스크립트가 부른 push가 사람의 로그인으로 올라갈 수 있었음 | 로그인 없는 읽기는 남기기, 운영체제로 격리하기 | AI | [0041](../../adr/0041-session-git-reaches-only-this-computer.md) |
 
 "AI"는 자율 작업이 정했고 사람이 검토하지 않은 결정이다.
 
