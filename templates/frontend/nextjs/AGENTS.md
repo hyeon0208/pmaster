@@ -20,6 +20,7 @@ Before a UI change, read `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`, t
 | `src/server/db`, `auth`, `integrations` | Server code that several features use, such as the API client |
 | `src/schemas` | Input rules and types that screens and server share |
 | `src/lib` | Small tools; browser adapters in `src/lib/browser` |
+| `src/test` | Test setup and helpers |
 
 A page reads data through a service and passes it to components. A feature has the same name in `components` and `server`. The first guide says which way in to use.
 

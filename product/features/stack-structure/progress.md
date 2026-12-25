@@ -26,3 +26,4 @@ T-150: 폴더 구조를 고른 기술 스택에 맞추기.
 - 2026-12-25 구현: 새 Next.js 틀, 검사 규칙, 참고 문서, 설치 화면의 그림, `pmx-start`와 `fe-feat`, React + Vite의 `integrations`, ADR 0040, CHANGELOG, README 세 개
 - 2026-12-25 확인: 기준 9개 가운데 8개 통과. `sst-integrations`는 옛 견본 폴더 `platform/`이 남아 있어 실패함. 보호 파일이라 사람이 지움
 - 2026-12-25 확인: 참고 문서의 예시 코드를 임시 사본에 넣어 `next build`, `tsc`, 검사가 통과함
+- 2026-12-25 review: code 1 reviewers, 7 findings (7 fixed)

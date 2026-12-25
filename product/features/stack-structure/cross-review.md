@@ -33,3 +33,32 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | 11. 검사 2를 같은 기능의 서비스로 좁힘 (bugs-1) | 사람에게 물음 | 사람이 고른 문장보다 좁음. 추천은 좁히기 |
 | 다른 길: React + Vite의 이름 변경을 뺌 (bugs-1) | 그대로 둠 | 사람이 범위에 넣음. 이름뿐이라 작음 |
 
+## Review (code) 2026-12-25 11:34 stack-structure
+
+Reviewers: 1 (size large, range 1 from --reviewers)
+
+### Lineup
+
+| Seat | Perspectives | Persona | By | Note |
+|---|---|---|---|---|
+| bugs-1 | bugs, fresh, goal, structure, security, tests, screen | senior developer (backend or frontend, by the files changed) | Claude sub-agent |  |
+
+Not used (more models than seats): Codex subscription
+
+### Opinions
+
+No outside model answered here; the Claude sub-agents report to the leader.
+
+### Leader decision
+
+<!-- The leader checks every point itself and writes accepted or rejected with the reason. No majority vote. -->
+
+| Point (seat) | Decision | Reason |
+|---|---|---|
+| 1. 정상 import가 막힘: `public`의 그림, `instrumentation.node`, `sentry.server.config` (bugs-1) | 받음 | 시험으로 재현함. 그림과 JSON 같은 파일은 어디서나, `src` 바로 아래 파일은 서로와 `*.config` 파일을 가져올 수 있게 함 |
+| 2. 하위 폴더의 레포지토리가 검사를 피함 (bugs-1) | 받음 | 재현함. 폴더 깊이와 상관없이 파일 이름 끝으로 봄 |
+| 3. `.js`, `.jsx`가 구조 검사를 받지 않음 (bugs-1) | 받음 | 재현함. 같은 규칙을 JavaScript 파일에도 씀 |
+| 4. 우리 관례가 `server` 문서에 있음 (bugs-1) | 받음 | 두 문단에서 우리 폴더와 파일 이름을 뺌(첫 문서에 이미 있음). 시험이 코드 블록을 뺀 본문 전체를 봄 |
+| 5. 실패 글에 대상이 빠짐 (bugs-1) | 받음 | 가져온 파일과 가져오는 파일의 이름을 말함 |
+| 6. 액션 예시가 이어지지 않고 `null`에서 멈춤 (bugs-1) | 받음 | `placeOrder`와 `parseNewOrder`를 예시에 넣고 `unknown`을 받게 함. 예시를 임시 사본에서 빌드함 |
+| 7. 표에 `src/test`가 없음 (bugs-1) | 받음 | 틀의 `AGENTS.md`와 첫 문서에 더함. 시험 도우미는 구조 검사에서 뺌 |

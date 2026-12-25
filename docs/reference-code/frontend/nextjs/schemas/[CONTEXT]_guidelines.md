@@ -6,12 +6,24 @@
 A schema checks the shape of a value, never permission: that is the service's job. A screen may use it for a quick message, and the server checks again with the same function.
 
 ```ts
+export type NewOrder = { itemId: string }
 export type OrderRename = { orderId: string; title: string }
 
-export function parseOrderRename(input: { orderId: unknown; title: unknown }): OrderRename | null {
-  const title = typeof input.title === 'string' ? input.title.trim() : ''
-  if (typeof input.orderId !== 'string' || !title || title.length > 100) return null
-  return { orderId: input.orderId, title }
+// The value comes from outside, so it can be anything, also null.
+const text = (input: unknown, field: string): string => {
+  const value = (input as Record<string, unknown> | null | undefined)?.[field]
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+export function parseNewOrder(input: unknown): NewOrder | null {
+  const itemId = text(input, 'itemId')
+  return itemId ? { itemId } : null
+}
+
+export function parseOrderRename(input: unknown): OrderRename | null {
+  const orderId = text(input, 'orderId')
+  const title = text(input, 'title')
+  return orderId && title && title.length <= 100 ? { orderId, title } : null
 }
 ```
 

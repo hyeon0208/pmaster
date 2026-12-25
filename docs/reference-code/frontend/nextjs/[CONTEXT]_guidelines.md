@@ -23,6 +23,7 @@ src/server/orders/             order-actions.ts, order-service.ts, order-reposit
 src/server/db/ auth/ integrations/   server code that several features use
 src/schemas/order-schema.ts    input rules and types, for screens and server
 src/lib/                       small tools, such as date formatting
+src/test/                      test setup and helpers
 ```
 
 | File | Job | Names in it |

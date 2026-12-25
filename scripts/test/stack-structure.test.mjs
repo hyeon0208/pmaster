@@ -144,8 +144,8 @@ test("sst-guide: a connected app can take the server rules without our folder na
   assert.doesNotMatch(server, /@\/data\//);
   assert.match(server, /@\/server\/orders\/order-service/);
   for (const title of ["Route Handlers", "Server Actions", "Server-only code", "Per-user data and caches"]) {
-    const rules = section(server, title).split("\n").filter((l) => l.startsWith("- ")).join("\n");
-    assert.doesNotMatch(rules, /src\/(server|components|schemas|lib|app)\b|-service\.ts|-repository\.ts|-actions\.ts/, title);
+    const rules = section(server, title).replace(/^```[^]*?^```$|https:\S+/gm, "");
+    assert.doesNotMatch(rules, /\b(server|components|schemas|lib)\/\w|-service\b|-repository\b|-actions\b/, title);
   }
 });
 

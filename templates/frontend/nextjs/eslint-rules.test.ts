@@ -10,7 +10,7 @@ import { boundariesConfig, knownFolders, todoRule } from './eslint.rules.js'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.')
 
 // Without this "@/" would be the src of this package: the resolver looks for tsconfig.json where the process runs.
-const fixturePaths = { files: ['**/*.{ts,tsx}'], languageOptions: { parser: tseslint.parser }, settings: { 'import/resolver': { typescript: { project: path.join(root, 'eslint-fixtures/boundaries/tsconfig.json') } } } }
+const fixturePaths = { files: ['**/*.{js,jsx,mjs,ts,tsx}'], languageOptions: { parser: tseslint.parser }, settings: { 'import/resolver': { typescript: { project: path.join(root, 'eslint-fixtures/boundaries/tsconfig.json') } } } }
 
 async function lint(dir: string, file: string) {
   const eslint = new ESLint({
@@ -52,6 +52,16 @@ describe('sst-components: components take only the actions from the server', () 
     expect(await imports('src/components/orders/order-list.tsx', "import { x } from '@/utils/leak'")).toContain('src/lib')
   })
 
+  it('checks JavaScript files as well', async () => {
+    for (const ext of ['js', 'jsx', 'mjs']) expect(await imports(`src/components/orders/order-list.${ext}`, `import { x } from '${SERVICE}'`), ext).toContain('*-actions.ts')
+    expect(await imports('src/utils/leak.js', 'export const x = 1')).toContain('src/lib')
+  })
+
+  it('passes a picture outside src, and names the file when it stops an import outside the structure', async () => {
+    expect(await imports('src/components/ui/logo.tsx', "import logo from '../../../public/logo.svg'")).toBe('')
+    expect(await imports('src/components/ui/logo.tsx', "import { x } from '../../../sentry.server.config'")).toContain('../../../sentry.server.config')
+  })
+
   it('passes actions, schemas, lib and components of any feature', async () => {
     const code = [ACTIONS, '@/schemas/order-schema', '@/lib/format-date', '@/lib/browser/share', '@/components/ui/button', '../orders/order-form'].map((from, i) => `import { x as x${i} } from '${from}'`)
     expect(await imports('src/components/cart/cart-summary.tsx', ...code)).toBe('')
@@ -65,6 +75,7 @@ describe('sst-repository: a repository is called only by the service of its feat
     ['src/server/payments/payment-service.ts', REPOSITORY],
     ['src/server/integrations/api-client.ts', REPOSITORY],
     ['src/lib/format-date.ts', REPOSITORY],
+    ['src/server/payments/payment-service.ts', '@/server/orders/data/item-repository'],
   ])('fails in %s', async (file, from) => {
     for (const code of waysToImport(from)) expect(await imports(file, code), code).not.toBe('')
     expect(await imports('src/server/payments/payment-service.ts', `import { x } from '${REPOSITORY}'`)).toContain('service of its own feature')
@@ -79,9 +90,13 @@ describe('sst-repository: a repository is called only by the service of its feat
 
 describe('sst-app: app goes through a service or an action', () => {
   it.each(['src/app/(app)/orders/page.tsx', 'src/app/api/orders/route.ts', 'src/proxy.ts', 'src/instrumentation.ts'])('fails in %s on a repository, the database and unnamed server files', async (file) => {
-    for (const from of [REPOSITORY, DB, '@/server/orders/order-query', '@/server/auth/auth-repository']) {
+    for (const from of [REPOSITORY, DB, '@/server/orders/order-query', '@/server/auth/auth-repository', '@/server/auth/data/user-repository']) {
       for (const code of waysToImport(from)) expect(await imports(file, code), `${from}: ${code}`).toContain('*-service.ts')
     }
+  })
+
+  it('passes what instrumentation.ts loads: a file beside it and a config at the root', async () => {
+    expect(await imports('src/instrumentation.ts', "const a = import('./instrumentation.node')", "const b = import('../sentry.server.config')")).toBe('')
   })
 
   it('passes services, actions and server/auth', async () => {

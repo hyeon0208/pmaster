@@ -27,7 +27,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
   const { id } = await params
   const body = await request.json().catch(() => null)
-  const change = parseOrderRename({ orderId: id, title: body?.title })
+  const change = parseOrderRename({ ...body, orderId: id })
   if (!change) return Response.json({ ok: false, reason: 'invalid' }, { status: 400 })
   const result = await renameOrder(change)
   return Response.json(result, { status: result.ok ? 200 : STATUS[result.reason] })
@@ -54,7 +54,7 @@ import { revalidatePath } from 'next/cache'
 import { parseNewOrder } from '@/schemas/order-schema'
 import { placeOrder } from '@/server/orders/order-service'
 
-export async function placeOrderAction(input: { itemId: unknown }) {
+export async function placeOrderAction(input: unknown) {
   const order = parseNewOrder(input)
   if (!order) return { ok: false, reason: 'invalid' }
   const result = await placeOrder(order)
@@ -74,11 +74,18 @@ Sources: https://nextjs.org/docs/app/guides/data-security, https://nextjs.org/do
 ```ts
 import 'server-only'
 
-import type { OrderRename } from '@/schemas/order-schema'
+import type { NewOrder, OrderRename } from '@/schemas/order-schema'
 import { currentUser } from '@/server/auth/current-user'
-import { findOrderById, saveOrderTitle } from '@/server/orders/order-repository'
+import { findOrderById, saveOrder, saveOrderTitle } from '@/server/orders/order-repository'
 
+type Placed = { ok: true; id: string } | { ok: false; reason: 'signed-out' }
 type Renamed = { ok: true; title: string } | { ok: false; reason: 'signed-out' | 'not-found' }
+
+export async function placeOrder(order: NewOrder): Promise<Placed> {
+  const user = await currentUser()
+  if (!user) return { ok: false, reason: 'signed-out' }
+  return { ok: true, id: await saveOrder({ itemId: order.itemId, ownerId: user.id }) }
+}
 
 export async function renameOrder(change: OrderRename): Promise<Renamed> {
   const user = await currentUser()
@@ -91,7 +98,7 @@ export async function renameOrder(change: OrderRename): Promise<Renamed> {
 }
 ```
 
-The repository, `order-repository.ts`, only reads and saves. It decides nothing, and only the service of its own feature calls it. `db` is the client of the library the project has chosen.
+The module that talks to the database only reads and saves; it decides nothing. `db` is the client of the library the project has chosen.
 
 ```ts
 import 'server-only'
@@ -102,12 +109,16 @@ export async function findOrderById(id: string): Promise<{ id: string; ownerId: 
   return db.orders.find(id)
 }
 
+export async function saveOrder(order: { itemId: string; ownerId: string }): Promise<string> {
+  return db.orders.insert(order)
+}
+
 export async function saveOrderTitle(id: string, title: string): Promise<void> {
   await db.orders.update(id, { title })
 }
 ```
 
-A separate API server is called through one client, `server/integrations/api-client.ts`, which the service uses. Its address is a server-only variable, and a failure becomes an `ApiError`.
+Call a separate API server through one server-only client. Its address is a server-only variable, and a failure becomes an `ApiError`.
 
 ```ts
 import 'server-only'
