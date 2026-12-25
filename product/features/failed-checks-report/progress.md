@@ -15,3 +15,8 @@ T-088: 실패한 고정 검사를 보고서에 짧고 빠짐없이, 공개해도
 - 2026-12-26 approved: intent and acceptance (7 items) by 자율 작업
 - 2026-12-26 approved: acceptance (bug, 7 items) by 자율 작업
 - 2026-12-26 red: 일곱 항목의 명령이 모두 고치기 전 코드에서 실패(각각 동작을 보는 단언에서, safe-to-publish-2는 확인할 함수가 아직 없어서)
+- 2026-12-26 fix: 최종 점검의 기록과 고치는 작업의 첫 기록이 한 객체라 통과 표시가 옮아가는 것을 구현 중에 찾아 나눔
+- 2026-12-26 verify: 바꾼 모듈을 쓰는 테스트 파일 34개(584개 테스트)와 일곱 항목의 명령 통과, `npm run check:docs`·`npm run check:config` 통과. `scripts/verify`와 전체 테스트는 PR의 CI가 돌림 (human interventions: 0, none)
+- 2026-12-26 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-26 확인 못 함: 실제 밤샘 실행의 보고서와 GitHub 이슈에서 보이는 모습(가짜 `gh`·`claude`에 진짜 `scripts/verify`로만 확인)
+- 2026-12-26 확인 못 함: Linux(이 컴퓨터의 macOS에서만 돌림, CI가 Linux에서 돌림)

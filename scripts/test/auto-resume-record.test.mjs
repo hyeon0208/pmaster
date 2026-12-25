@@ -433,7 +433,7 @@ test("resume-judged-values: a second try that origin has no record of is neither
 });
 
 test("resume-judged-values: only a hold comes from run.json, with nothing a second try would work with", () => {
-  const failedChecks = [{ head: "a", verify: "NOT VERIFIED", audit: "PASS", dir: "..", failed: [{ name: "n", status: "failed", tests: ["t"], more: 0 }] }];
+  const failedChecks = [{ head: "a", verify: "NOT VERIFIED", audit: "PASS", dir: "..", more: 2, passedLater: true, failed: [{ name: "n", status: "failed", tests: ["t"], more: 0 }] }];
   const kept = (o) => ({ id: "T", title: "kept", status: "working", shas: ["a"], pr: 1, ...o });
   const read = (o) => ({ id: "T", title: "changed", shas: [], pr: 9, need: 1, fixesMain: true, sessionId: "x", failedChecks, findings: [], ...o });
   const after = (t, f) => {

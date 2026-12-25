@@ -247,7 +247,7 @@ export const leaderPrompt = (task, run, branch, { ci = false } = {}) => [
   `- Deploy, production database and payment keys are not available. Build what needs them as a test double that only turns on in development and tests and stops the app from starting in production, and write it in progress.md as \`- <date> ${textOf(run.lang).runner.notChecked} <what>\` (one line each, exactly this marker).`,
   "- Something needed for the goal but outside this task: if the goal cannot be met without it, run `scripts/pmx-auto add-task --title <title> --why <why>` (at most 3 in a run); otherwise write it in TASKS.md only.",
   ...(run.parallel > 1 && run.tasks.length > 1 ? ["- Another leader may be at work on another task of this run, in its own folder. Never use `git stash`: every folder shares it (commit instead). A number you take (T-..., docs/adr/...) may be taken by then: look again after a rebase."] : []),
-  ...(task.failedChecks?.length ? [`The last frozen checks (the ones fixed at the start of the run) did not pass on ${task.failedChecks.at(-1).head.slice(0, 12)}.\n${checkNote(task.failedChecks.at(-1))}`] : []),
+  ...(task.failedChecks?.length && !task.failedChecks.at(-1).passedLater ? [`The last frozen checks (the ones fixed at the start of the run) did not pass on ${task.failedChecks.at(-1).head.slice(0, 12)}.\n${checkNote(task.failedChecks.at(-1))}`] : []),
   finish(ci),
   "End your answer with two lines: `SUMMARY: <one plain sentence in the docsLanguage of workflow.config.json: what a user can do now>` and `DONE` (or `BLOCKED: <reason>`).",
 ].join("\n");
@@ -1097,7 +1097,7 @@ class Runner {
       run.final.failed = problems.join("; ");
       return this.save();
     }
-    if (checks.kept) fix.failedChecks = [checks.kept]; // for its leader, and in the report after a second final check passed
+    if (checks.kept) fix.failedChecks = [{ ...checks.kept }]; // for its leader, and in the report after a second final check passed
     run.tasks.push(fix);
     this.save();
     await this.task(fix);
@@ -1434,12 +1434,13 @@ class Runner {
         const sig = `checks: ${checks.verify} / ${checks.audit}`;
         failures.set(sig, (failures.get(sig) ?? 0) + 1);
         task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
-        if (checks.kept) task.failedChecks = addCheck(task.failedChecks, checks.kept, this.checksDir());
+        if (checks.kept) task.failedChecks = addCheck(task.failedChecks, checks.kept, this.checksDir(), run.final?.failedCheck?.dir);
         this.log({ task: task.id, event: "checks", head, verify: checks.verify, audit: checks.audit, ...this.keptLog(checks.kept) });
         if (failures.get(sig) >= 3) return this.hold(task, sig, task.pr);
         prompt = `The frozen checks (the ones fixed at the start of the run) failed on ${head.slice(0, 12)}:\n${checks.report}\n${checks.kept ? `${checkNote(checks.kept)}\n` : ""}Fix it and commit. Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
         continue;
       }
+      if (!ci && task.failedChecks?.length) task.failedChecks.at(-1).passedLater = true;
       // What the reviewers are given, read before the push: what git cannot show is not pushed either.
       const range = `${main}...${head}`;
       const changed = changedPaths(git, repo, range);

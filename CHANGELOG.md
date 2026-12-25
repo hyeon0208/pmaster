@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The report of `/pmx-auto` tells failed checks shortly and completely. A task whose checks failed many times no longer pushes the task details and the final check out of the GitHub issue: only its newest failure has the names, and what is left out is counted.
+  - When a run stops while a task is being fixed, the report names its failed checks and how to go on.
+  - A task that starts again is no longer told of a failure that later checks already passed.
+  - The logs that the final check points to are kept while its fix is tried again.
+  - Two security findings are fixed.
 - `/pmx-auto` keeps a reviewer's finished answer when Claude Code marks the session as failed at its very end. Before, the answer was thrown away and the task went round once more. A review that timed out, was stopped, hit an API error or did not finish its answer still does not count.
   - An answer that speaks of a "rate limit" is no longer taken for your own usage limit, which made the run wait and ask again.
   - Reviewers are told that they have 60 minutes and to answer within 45 with what they have found.

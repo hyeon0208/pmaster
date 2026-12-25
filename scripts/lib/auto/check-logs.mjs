@@ -9,7 +9,11 @@ export const KEEP_CHECKS = 6; // of one task
 const MAX_NAMES = 10;
 const MAX_LENGTH = 160;
 
-const tilde = (text) => text.replaceAll(`${os.homedir()}/`, "~/");
+function tilde(text) {
+  const home = path.resolve(os.homedir() || "/");
+  const real = existsSync(home) ? realpathSync(home) : home;
+  return [real, home].filter((h) => h !== path.parse(h).root).reduce((t, h) => t.replaceAll(h, "~"), text);
+}
 
 // The names come from code on the branch: one short line each, without the folders of this computer.
 function plain(text, dir) {
@@ -17,22 +21,24 @@ function plain(text, dir) {
   return tilde(short).replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim().slice(0, MAX_LENGTH);
 }
 
-// The checks verify named as failed, from the run its last line points to. None when it ended before it wrote one.
+// The checks verify named as failed, from the run its last line points to, and how many more there were. None when it
+// ended before it wrote one.
 function failedChecks(dir, out) {
   const run = out.match(/^Evidence: .*?([^/\n]+\/[^/\n]+)$/m)?.[1];
   const failed = run && readJson(path.join(dir, ".pmaster", "evidence", run, "result.json"))?.failed;
-  if (!Array.isArray(failed)) return [];
-  return failed.slice(0, MAX_NAMES).map(({ name, status, tests = [] }) => ({
+  if (!Array.isArray(failed)) return { failed: [], more: 0 };
+  const named = failed.slice(0, MAX_NAMES).map(({ name, status, tests = [] }) => ({
     name: plain(name, dir), status: plain(status, dir), tests: tests.slice(0, MAX_NAMES).map((t) => plain(t, dir)), more: Math.max(0, tests.length - MAX_NAMES),
   }));
+  return { failed: named, more: failed.length - named.length };
 }
 
 // Copies the evidence in the worktree dir and what both commands printed into a new folder under `to`. Only files: a link
 // the branch's code left could point anywhere. Never throws: a log that cannot be kept changes no verdict.
 export function keepCheck({ dir, to, head, verify, audit, out }) {
-  const kept = { head, verify, audit, failed: [], dir: null };
+  const kept = { head, verify, audit, failed: [], more: 0, dir: null };
   try {
-    kept.failed = failedChecks(dir, out.verify);
+    Object.assign(kept, failedChecks(dir, out.verify));
     mkdirSync(to, { recursive: true });
     const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
     kept.dir = mkdtempSync(path.join(to, `${stamp}-${head.slice(0, 12)}-`)); // only this user can open it
@@ -47,18 +53,39 @@ export function keepCheck({ dir, to, head, verify, audit, out }) {
   return kept;
 }
 
+// The folders of these checks that lie right in `to`, without the one that is still named elsewhere (inUse).
+export const foldersToDrop = (checks, to, inUse) => checks.map((c) => c.dir)
+  .filter((dir) => typeof dir === "string" && dir !== inUse && dir === path.join(to, path.basename(dir)));
+
 // The task's record with one more check; the logs of the ones that no longer fit are removed from `to`.
-export function addCheck(earlier = [], kept, to) {
+export function addCheck(earlier = [], kept, to, inUse) {
   const all = [...earlier, kept];
-  for (const old of all.slice(0, -KEEP_CHECKS)) if (old.dir) rmSync(path.join(to, path.basename(old.dir)), { recursive: true, force: true });
+  for (const dir of foldersToDrop(all.slice(0, -KEEP_CHECKS), to, inUse)) rmSync(dir, { recursive: true, force: true });
   return all.slice(-KEEP_CHECKS);
 }
 
 // The names as text that is safe in a public issue: in code spans, so a mention or HTML in a test name does nothing.
 const code = (text) => `\`${text.replaceAll("`", "'")}\``;
-export const failedText = ({ failed }) => failed
-  .map((f) => `${code(f.name)} (${f.status})${f.tests.length ? `: ${f.tests.map(code).join(", ")}${f.more ? ` +${f.more}` : ""}` : ""}`)
-  .join("; ");
+const MORE = { checks: (n) => `+${n} more checks`, tests: (n) => `+${n} more tests` };
+// limit: the characters the names may take, checks before their tests; a name is never cut. What is left out is counted
+// (a check that is left out only as a check).
+export function failedText({ failed, more = 0 }, { limit = Infinity, words = MORE } = {}) {
+  let left = limit;
+  const fitting = (texts) => {
+    const end = texts.findIndex((t) => (left -= t.length) < 0);
+    return end < 0 ? texts : texts.slice(0, end);
+  };
+  const heads = fitting(failed.map((f) => `${code(f.name)} (${f.status})`));
+  const rows = heads.map((head, i) => {
+    const all = failed[i].tests.map(code);
+    const tests = fitting(all);
+    const out = all.length - tests.length + failed[i].more;
+    const said = [tests.join(", "), out ? words.tests(out) : ""].filter(Boolean).join(" ");
+    return said ? `${head}: ${said}` : head;
+  });
+  const out = failed.length - heads.length + more;
+  return [...rows, ...(out ? [words.checks(out)] : [])].join("; ");
+}
 
 export const logFolder = ({ dir }) => (dir ? tilde(dir) : "");
 

@@ -29,7 +29,7 @@
 3. `report.mjs`, `text.mjs`: 위 결정표대로 싣는다. 새 글은 세 언어에 함께 넣는다.
 4. `main.mjs`: 고정 검사가 통과하면(verify `VERIFIED`와 audit `PASS`) 마지막 실패 기록에 표시하고 첫 글에서 뺀다. 최종 점검의 로그 폴더는 지우지 않는다.
 5. `record.mjs`: 재개 때 옮기는 값에 새 개수와 통과 표시를 더한다.
-6. `docs/topics/autonomous-work.md`, `CHANGELOG.md`.
+6. `docs/wiki/architecture/autonomous-sessions.md`, `CHANGELOG.md`.
 
 ## 왜
 

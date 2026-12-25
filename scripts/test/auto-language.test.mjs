@@ -137,7 +137,7 @@ test("check-screen: the readiness check is in the docs language on every platfor
   }
 });
 
-const FAILED = { head: "abcdef1234567", verify: "INCONCLUSIVE", audit: "PASS", failed: [{ name: "check x", status: "flaky", tests: ["loses the race"], more: 2 }], dir: "/tmp/checks/a" };
+const FAILED = { head: "abcdef1234567", verify: "INCONCLUSIVE", audit: "PASS", failed: [{ name: "check x", status: "flaky", tests: ["loses the race"], more: 2 }], more: 3, dir: "/tmp/checks/a" };
 const fullRun = (lang) => ({
   id: "r1", lang, status: "done", startedAt: T0, endedAt: T1, startMain: "a1", issue: "https://example.com/4",
   tasks: [
@@ -146,6 +146,7 @@ const fullRun = (lang) => ({
     { id: "T-3", title: "Order", status: "merged", pr: 35, unverified: ["a fake payment"] },
     { id: "T-4", title: "Refund", status: "skipped" },
     { id: "T-5", title: "Later", status: "todo" },
+    { id: "T-6", title: "Stock", status: "working", failedChecks: [{ ...FAILED, dir: null, passedLater: true }, FAILED] },
   ],
 });
 
