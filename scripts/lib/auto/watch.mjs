@@ -12,6 +12,9 @@ const short = (sha) => String(sha ?? "").slice(0, 7);
 
 export function formatEvent(e, titles = {}, lang = undefined) {
   const w = textOf(lang).watch;
+  // The findings of who answered ("0 critical" from nobody reads as passed), and why the others (kinds) did not.
+  const found = (ok, critical, other) => (ok ? w.found(critical, other) : "");
+  const lost = (kinds, next) => (kinds.some(Boolean) ? w.unanswered(kinds.length, [...new Set(kinds.filter(Boolean).map((k) => w.noAnswer[k]))].join(", "), next) : "");
   const t = e.task ? `${e.task}${titles[e.task] ? ` ${titles[e.task]}` : ""}` : "";
   const at = e.at ? `${hm(e.at)} ` : "";
   const line = (s) => `${at}${s}`;
@@ -30,7 +33,8 @@ export function formatEvent(e, titles = {}, lang = undefined) {
     case "reviews": {
       const ok = e.answers.filter((a) => a.ok);
       const crit = ok.reduce((n, a) => n + a.critical, 0);
-      return line(`${t}: ${w.reviews(e.round, ok.length, e.answers.length, crit, ok.reduce((n, a) => n + a.other, 0))}`);
+      const next = e.retrying ? w.reviewAgain : e.again ? w.noMerge : null;
+      return line(`${t}: ${w.reviews(e.round, ok.length, e.answers.length, e.again)}${found(ok.length, crit, ok.reduce((n, a) => n + a.other, 0))}${lost(e.answers.filter((a) => !a.ok).map((a) => a.noAnswer), next)}`);
     }
     case "gate": return line(`${t}: ${e.reasons.length ? w.gateMissed(e.reasons.slice(0, 2).join("; ")) : w.gatePassed}`);
     case "merged": return line(`${t}: ${w.merged(e.pr, short(e.head))}`);
@@ -39,7 +43,7 @@ export function formatEvent(e, titles = {}, lang = undefined) {
     case "held": return line(`${t}: ${w.held(e.reason)}`);
     case "task-added": return line(w.taskAdded(e.id));
     case "limit-wait": return line(`${t}: ${w.limit(hm(e.until))}`);
-    case "final-check": return line(w.final(e.verify, e.reviewers, e.criticals));
+    case "final-check": return line(`${w.final(e.verify, e.reviewers)}${found(e.reviewers, e.criticals)}${lost(e.noAnswer ?? [])}`);
     case "stop": return line(w.stop(e.reason));
     case "error": return line(w.error(e.message));
     default: return null; // report problems, cleanup and denials stay in the log

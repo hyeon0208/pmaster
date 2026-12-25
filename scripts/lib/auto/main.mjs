@@ -1034,7 +1034,7 @@ class Runner {
     const { ok, criticals, problems, few, secret, fix } = finalOutcome({ verify: checks.verify, results, seats, lang: run.lang });
     if (few && this.stopped()) return this.save(); // the reviewers did not get to answer: a resume does this check again
     run.final = { head, verify: checks.verify, ci: run.mainCi, reviewers: ok.length, criticals: criticals.length, failed: null, failedCheck: checks.kept };
-    this.log({ event: "final-check", head, verify: checks.verify, reviewers: ok.length, criticals: criticals.length, ...this.keptLog(checks.kept) });
+    this.log({ event: "final-check", head, verify: checks.verify, reviewers: ok.length, criticals: criticals.length, noAnswer: results.filter((x) => !x.ok).map((x) => x.noAnswer), ...this.keptLog(checks.kept) });
     if (few) {
       run.final.failed = few;
       return this.save();
@@ -1444,11 +1444,17 @@ class Runner {
       const review = (seats) => this.beside(task, () => reviewCommit(ctx, seats));
       let results = await review(plan.seats);
       noteCodex(run, task, results, this.runDir);
-      if (plan.seats.length) this.log({ task: task.id, event: "reviews", head, round: task.round, need: plan.need, risky: plan.change.risky, answers: results.map((x) => ({ reviewer: x.reviewer, ok: x.ok, critical: (x.findings ?? []).filter((f) => f.severity === "critical").length, other: (x.findings ?? []).filter((f) => f.severity !== "critical").length })) });
       // A failed seat is replaced by a Claude reviewer once; fewer than needed means no merge this round.
       const failedSeats = results.filter((x) => !x.ok);
+      const retrying = failedSeats.length > 0 && !this.stopped();
+      const told = (list, more) => this.log({ task: task.id, event: "reviews", head, round: task.round, need: plan.need, risky: plan.change.risky, ...more, answers: list.map((x) => ({ reviewer: x.reviewer, ok: x.ok, noAnswer: x.noAnswer, critical: (x.findings ?? []).filter((f) => f.severity === "critical").length, other: (x.findings ?? []).filter((f) => f.severity !== "critical").length })) });
+      if (plan.seats.length) told(results, { retrying });
       task.checks = { verify: checks.verify, audit: checks.audit };
-      if (failedSeats.length && !this.stopped()) results = results.concat(await review(failedSeats.map((x, i) => ({ id: `${x.perspective}-retry-${task.round}-${i + 1}`, perspective: x.perspective, perspectives: x.perspectives, persona: x.persona, kind: "claude" }))));
+      if (retrying) {
+        const again = await review(failedSeats.map((x, i) => ({ id: `${x.perspective}-retry-${task.round}-${i + 1}`, perspective: x.perspective, perspectives: x.perspectives, persona: x.persona, kind: "claude" })));
+        told(again, { again: true });
+        results = results.concat(again);
+      }
       for (const x of results) this.answers[reviewFile(x)] = x;
       this.save();
       dropFolder(this.workDir("review", head.slice(0, 12)));

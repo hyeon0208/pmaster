@@ -28,7 +28,7 @@ const exe = (file, text) => {
 };
 
 // The fake claude plays FAKE_DIR/play.json: one entry per call (the last one again after that): lines to print, then exit
-// with a code, hang, or die by a signal. It keeps the prompt of each call.
+// with a code, hang until it is cut, or die by a signal. It keeps the prompt of each call.
 const bin = tempDir("rak-bin-");
 writeFileSync(path.join(bin, "fake.mjs"), `import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const dir = process.env.FAKE_DIR;
@@ -38,7 +38,10 @@ while (existsSync(dir + "/prompt-" + n)) n += 1;
 writeFileSync(dir + "/prompt-" + n, process.argv[process.argv.indexOf("-p") + 1]);
 const play = all[Math.min(n, all.length - 1)];
 for (const l of play.lines) console.log(JSON.stringify(l));
-if (play.hang) setTimeout(() => {}, 20_000);
+if (play.hang) {
+  process.on("SIGTERM", () => process.exit(0)); // ends well when it is cut, so only the cut speaks against its answer
+  setTimeout(() => {}, 20_000);
+}
 else if (play.kill) process.kill(process.pid, "SIGKILL");
 else process.exitCode = play.exit ?? 1;
 `);
@@ -59,12 +62,13 @@ const ends = (more = {}) => ({ type: "result", subtype: "success", is_error: tru
 const FINISHED = [says({ type: "text", text: "done" }), gives(), taken(), ends()];
 
 // One review of HEAD in round 2 by a fake session. opts: what the runner gives runClaude, changed for the test.
-async function review(plays, opts = {}, how = {}) {
+async function review(plays, opts = {}, how = {}, more = {}) {
   const dir = played(...[].concat(plays));
   const runDir = tempDir("rak-run-");
   let given;
   const ctx = {
     runDir, root: runDir, sha: HEAD, round: 2, settings: "", words: "", acceptance: null, diff: "", open: [], decisions: "", runId: "r", worktreeAt: async () => runDir,
+    ...more,
     run: (o) => runWithLimits((given = { ...o, bin: path.join(bin, "claude"), settings: null, env: { ...o.env, FAKE_DIR: dir }, ...opts }), how),
   };
   const [res] = await reviewCommit(ctx, [{ id: "bugs-1", lead: "bugs", perspective: "bugs", perspectives: ["bugs"], persona: "p", kind: "claude" }]);
@@ -96,6 +100,13 @@ test("finished-answer-kept: a critical finding in such an answer blocks the merg
   assert.deepEqual(gate(res, []), ["1 open critical finding(s): bugs-1-r2-1"]);
 });
 
+test("finished-answer-kept: an answer that speaks of a rate limit is no usage limit", LIMIT, async () => {
+  const answer = { ...ANSWER, summary: "no rate limit on login; the lock resets at midnight" };
+  const { res, prompts } = await review({ lines: [gives(answer), taken(), ends({ structured_output: answer })] }, {}, { wait: async () => assert.fail("waited for a usage limit") });
+  assert.equal(res.ok, true, res.error);
+  assert.equal(prompts.length, 1);
+});
+
 const other = { findings: [], resolved: [{ id: "old-1", verdict: "fixed", reason: "x" }] };
 const wrong = { findings: [{ severity: "none", title: "t", detail: "d" }], resolved: ANSWER.resolved };
 const head = FINISHED.slice(0, 3);
@@ -125,7 +136,8 @@ test("unfinished-answer-refused: anything less is no reviewer and closes no crit
     return res;
   };
   for (const [name, play] of Object.entries(REFUSED)) await refused(name, play);
-  // Cut off after the whole answer was handed in.
+  // Cut off after the whole answer was handed in. A stop does not reach a reviewer that already works yet (T-099); once it
+  // does, its answer must not count either.
   const hang = { lines: FINISHED, hang: true };
   assert.equal((await refused("timed out", hang, { timeoutMs: 1500, graceMs: 300 })).session?.cut, "timeout");
   assert.equal((await refused("stopped", hang, { graceMs: 300, pollMs: 100, shouldStop: () => true })).session?.cut, "stopped");
@@ -147,13 +159,15 @@ test("session-end-recorded: a review keeps how its session ended, and no text of
 test("time-budget-told: a reviewer that runs code knows its time limit; a text-only model is told none", LIMIT, async () => {
   const { given } = await review({ lines: FINISHED });
   const minutes = given.timeoutMs / 60_000;
-  assert.equal(minutes, 60);
   assert.match(given.prompt, new RegExp(`\\b${minutes} minutes\\b`));
-  assert.match(given.prompt, /\b45 minutes\b/);
+  assert.match(given.prompt, new RegExp(`within ${minutes * 0.75} minutes\\b`));
   assert.match(given.prompt, /mutation/);
   assert.match(given.prompt, /summary[^\n]*did not check/);
-  const seat = { id: "goal-2", perspective: "goal", perspectives: ["goal"], persona: "p" };
-  assert.doesNotMatch(reviewPrompt({ seat, words: "", acceptance: null, diff: "", open: [], decisions: "", canRun: false }), /minutes/);
+  const prompt = (perspective, canRun) => reviewPrompt({ seat: { id: "x", perspective, perspectives: [perspective], persona: "p" }, words: "", acceptance: null, diff: "", open: [], decisions: "", canRun });
+  assert.doesNotMatch(prompt("goal", false), /minutes/);
+  // The final check runs everything together: it has the same limit, but its runs need not be short.
+  assert.match(prompt("together", true), new RegExp(`within ${minutes * 0.75} minutes\\b`));
+  assert.doesNotMatch(prompt("together", true), /mutation|few minutes/);
 });
 
 test("time-budget-told: after a wait for the usage limit the time starts again, and the reviewer is told", LIMIT, async () => {
@@ -162,7 +176,7 @@ test("time-budget-told: after a wait for the usage limit the time starts again, 
   const { res, prompts } = await review([limited, { lines: FINISHED }], {}, { now: () => now, wait: async (ms) => { now += ms; } });
   assert.equal(res.ok, true, res.error);
   assert.match(prompts[1], /^Continue where you stopped/);
-  assert.match(prompts[1], /\b60 minutes\b/);
+  assert.match(prompts[1], /You have \d+ minutes from now/);
 });
 
 // ---------- progress ----------
@@ -189,6 +203,25 @@ test("progress-says-why: the line says why nobody answered and that the seat is 
   }
   // A log written before this has no reason.
   assert.equal(ko({ answers: [no(undefined)] }), "T-1: 검토 1회차 0/1명 답함");
+});
+
+test("progress-says-why: the final check counts no findings when nobody answered, and says why", () => {
+  const ko = (e) => formatEvent({ event: "final-check", verify: "VERIFIED", ...e }, {}, "ko");
+  assert.equal(ko({ reviewers: 0, criticals: 0, noAnswer: ["timeout"] }), "최종 점검: 전체 검사 VERIFIED, 검토자 0명 (답 없음 1명: 시간 초과)");
+  assert.equal(ko({ reviewers: 1, criticals: 0, noAnswer: [] }), "최종 점검: 전체 검사 VERIFIED, 검토자 1명, 치명적 0건");
+  assert.equal(ko({ reviewers: 0, criticals: 0 }), "최종 점검: 전체 검사 VERIFIED, 검토자 0명");
+  assert.doesNotMatch(formatEvent({ event: "final-check", verify: "VERIFIED", reviewers: 0, criticals: 0, noAnswer: ["failed"] }, {}, "en"), /critical/);
+});
+
+test("progress-says-why: a stop, a folder that could not be made and an empty answer are told apart", LIMIT, async () => {
+  const kind = async (play, more) => (await review(play, {}, {}, more)).res.noAnswer;
+  assert.equal(await kind({ lines: [] }, { worktreeAt: async () => null }), "stopped");
+  // The runner says on its own object, while the folder is made, why it could not be.
+  const runDir = tempDir("rak-run-");
+  const ctx = { runDir, root: runDir, sha: HEAD, round: 1, words: "", acceptance: null, diff: "", open: [], decisions: "", worktreeAt: async () => ((ctx.problem = "the copy failed"), null) };
+  assert.equal((await reviewCommit(ctx, [{ id: "bugs-1", perspective: "bugs", kind: "claude" }]))[0].noAnswer, "failed");
+  assert.equal(await kind({ lines: [says({ type: "text", text: "done" }), ends({ is_error: false, result: "done", structured_output: undefined })], exit: 0 }), "empty");
+  for (const [lang, words] of [["ko", /쓸 수 있는 답이 없음/], ["en", /no usable answer/], ["zh", /没有可用的回答/]]) assert.match(formatEvent(event({ answers: [no("empty")], retrying: true }), {}, lang), words);
 });
 
 // The whole runner on one task of a temp repository, with fake gh, claude and frozen tools.

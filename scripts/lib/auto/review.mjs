@@ -8,11 +8,13 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { enabled, isSecretFile, loadKeys, callReviewer, neverSent, readConfig as readCrossConfig, redactor, secretProblem } from "../cross-review.mjs";
 import { runWithLimits } from "./claude.mjs";
 import { nameSuffix } from "./copy.mjs";
 import { readJson } from "./state.mjs";
 import { textOf } from "./text.mjs";
+import { validate } from "../json-schema.mjs";
 import { changeOf } from "../review/change.mjs";
 import { apartVars, ORIGIN_MAIN } from "../verify/git.mjs";
 import { DEFAULT, PERSPECTIVES as SHARED, parseRange, perspectiveText, RELATED_TESTS, reviewerCount, seats, sizeOf, split, touchesScreen, withheldText } from "../review/lineup.mjs";
@@ -166,6 +168,13 @@ export const REVIEW_SCHEMA = {
   },
 };
 
+// How long a Claude reviewer has. It is told, and to answer before that: one that is cut off counts for nothing (T-157).
+const REVIEW_MS = 60 * 60_000;
+const MINUTES = REVIEW_MS / 60_000;
+const TIME_LIMIT = `You have ${MINUTES} minutes from now (note the time with \`date\`). After that you are cut off and nothing you found counts, so give your answer within ${MINUTES * 0.75} minutes, with what you have found by then.`;
+const SHORT_RUNS = "Keep single commands to a few minutes: only small samples of mutation or load tests."; // not for the final check, which tests everything together
+const TIME_USE = "Look at the riskiest parts first. Report a problem you saw but could not confirm as what it is, and say in `summary` what you did not check.";
+
 // withheld: the changed files an outside reviewer of this round does not get.
 // missing: the changed files that are not in the diff, or only in part.
 export function reviewPrompt({ seat, words, acceptance, diff, missing = [], open, decisions, canRun, withheld = [] }) {
@@ -174,7 +183,8 @@ export function reviewPrompt({ seat, words, acceptance, diff, missing = [], open
     perspectiveText({ lead: seat.perspective, perspectives: seat.perspectives ?? [seat.perspective], persona: seat.persona ?? PERSPECTIVES[seat.perspective].persona }, "code", PERSPECTIVES),
     "Put the perspective that found it in each finding's `perspective`.",
     canRun ? "You are in a clean checkout of the commit. Read files and run tests or commands to confirm problems. Do not edit, commit or push." : "Answer from the text below only.",
-    canRun && !(seat.perspectives ?? [seat.perspective]).includes("together") ? RELATED_TESTS : "", // the final check of a run tests everything together
+    ...(canRun && !(seat.perspectives ?? [seat.perspective]).includes("together") ? [RELATED_TESTS, SHORT_RUNS] : []), // the final check of a run tests everything together
+    ...(canRun ? [TIME_LIMIT, TIME_USE] : []),
     `Mark a finding "critical" only for: ${CRITICAL}. Everything else is major or minor and does not block the merge.`,
     "For each open critical listed below, say whether it is fixed, not-a-problem (give the evidence) or still-open, in `resolved`.",
     ...withheldText(withheld, canRun),
@@ -234,6 +244,36 @@ export function unkeptReviews(kept, found) {
   return extra;
 }
 
+// How a Claude session ended, kept with its review: why Claude Code marks a session with a finished answer as failed is not
+// known (T-157), and a record without this could not tell.
+const sessionEnd = (r) => ({
+  subtype: r.result?.subtype ?? null,
+  is_error: r.result?.is_error ?? null,
+  exitCode: r.exitCode ?? null,
+  cut: r.cut ?? null,
+  terminal_reason: r.result?.terminal_reason ?? null,
+  api_error_status: r.result?.api_error_status ?? null,
+  structured_output: Boolean(r.structured),
+});
+
+// Why the answer of a session that did not end well does not count, or null when it does: the reviewer handed in the whole
+// answer as its last word, and nothing but the error mark speaks against it. An answer that counts can merge a change and
+// close critical findings, so everything unknown is refused. Never with a word of the answer: it may be a security finding.
+function notCounted(r) {
+  const end = sessionEnd(r);
+  if (["timeout", "stopped"].includes(end.cut)) return r.error;
+  if (r.limit) return "the usage limit was reached";
+  if (!r.result) return `the session ended without a result: ${r.error}`.slice(0, 200); // what claude wrote to stderr, or its exit code
+  if (end.subtype !== "success") return `the session ended with ${end.subtype}`;
+  if (end.api_error_status !== null) return `the session ended with API error ${end.api_error_status}`;
+  if (![null, "completed"].includes(end.terminal_reason)) return `the session ended with ${end.terminal_reason}`;
+  if (![0, 1].includes(end.exitCode)) return `the session ended with exit code ${end.exitCode}`;
+  if (!r.structured) return "the session failed without an answer";
+  if (validate(REVIEW_SCHEMA, r.structured).length) return "the session failed and its answer does not have the form asked for";
+  if (!isDeepStrictEqual(r.handedIn, r.structured)) return "the session failed and its answer was not its last word";
+  return null;
+}
+
 const withIds = (answer, seat, round) => ({
   ...answer,
   findings: (answer.findings ?? []).map((f, i) => ({ ...f, perspective: findingPerspective(f, seat), id: `${seat.id}-r${round}-${i + 1}` })),
@@ -241,9 +281,9 @@ const withIds = (answer, seat, round) => ({
 
 // Runs every seat for one commit and stores the answers. A seat that fails is retried once as a Claude reviewer; why an
 // outside model lost its seat is kept with the answer.
-// ctx: { runDir, sha, round, worktreeAt(sha, seat) -> path or null (the run was stopped), root, checkout (one of the person's: git lists the others there), settings, words, acceptance, diff, missing, outside, withheld, open, decisions, model, run }
+// ctx: { runDir, sha, round, worktreeAt(sha, seat) -> path or null (the run was stopped, or problem says why it could not be made), root, checkout (one of the person's: git lists the others there), settings, words, acceptance, diff, missing, outside, withheld, open, decisions, model, run }
 export async function reviewCommit(ctx, seats) {
-  if (!seats.some((s) => s.kind === "external")) ctx = { ...ctx, withheld: [] };
+  const withheld = seats.some((s) => s.kind === "external") ? ctx.withheld : [];
   const cross = readCrossConfig(ctx.root);
   const keys = enabled(cross) ? loadKeys(ctx.root, cross.crossReview.reviewers ?? []) : {};
   const one = async (seat) => {
@@ -270,20 +310,23 @@ export async function reviewCommit(ctx, seats) {
       base.why = redactor(keys)(why).slice(0, 200);
     }
     const cwd = await ctx.worktreeAt(ctx.sha, seat.id);
-    if (!cwd) return { ...base, ok: false, error: "stopped" };
+    if (!cwd) return { ...base, ok: false, ...(ctx.problem ? { noAnswer: "failed", error: "no folder to review in" } : { noAnswer: "stopped", error: "stopped" }) };
     const r = await (ctx.run ?? runWithLimits)({
       cwd,
-      prompt: reviewPrompt({ ...ctx, seat, canRun: true }),
+      prompt: reviewPrompt({ ...ctx, withheld, seat, canRun: true }),
       settings: ctx.settings,
       model: ctx.model,
       jsonSchema: REVIEW_SCHEMA,
       // A folder with a .git of its own: the guard learns the person's checkouts from PMX_AUTO_MAIN, scripts/dev-up its
       // name. Git shows there what the reviewers are given (apartVars).
       env: { ...apartVars(cwd), PMX_AUTO_RUN: ctx.runId ?? "", PMX_AUTO_ROLE: "reviewer", PMX_AUTO_MAIN: ctx.checkout ?? "", PMX_NAME_SUFFIX: nameSuffix(cwd) },
-      timeoutMs: 60 * 60_000,
+      timeoutMs: REVIEW_MS,
+      resumeNote: TIME_LIMIT,
     });
-    const answer = r.structured ?? parseAnswer(r.text);
-    return answer && r.ok ? { ...base, ok: true, ...withIds(answer, seat, ctx.round), cost: r.cost } : { ...base, ok: false, error: r.error ?? "no answer" };
+    const answer = r.structured ?? (r.ok ? parseAnswer(r.text) : null);
+    const problem = r.ok ? (answer ? null : "no answer") : notCounted(r);
+    if (problem) return { ...base, ok: false, noAnswer: r.ok ? "empty" : ["timeout", "stopped"].includes(r.cut) ? r.cut : "failed", error: problem, session: sessionEnd(r) };
+    return { ...base, ok: true, ...withIds(answer, seat, ctx.round), cost: r.cost, ...(!r.ok && { session: sessionEnd(r) }) };
   };
   // Kept at once and down to the disk, not when all have answered (up to an hour later): when the computer goes off in
   // between, a resume finds a critical finding only in this file (unkeptReviews). Written in place, not renamed from a
