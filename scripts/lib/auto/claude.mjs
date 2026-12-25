@@ -12,7 +12,8 @@ export function limitOf(lastRate, result) {
   const info = lastRate?.rate_limit_info;
   const blocked = info && !["allowed", "allowed_warning"].includes(info.status);
   const errored = result?.is_error || (result && result.subtype !== "success");
-  const mentions = /usage limit|rate limit|limit reached|resets? at/i.test(String(result?.result ?? ""));
+  // With an answer handed in, the text is that answer: a review may speak of a rate limit (T-157).
+  const mentions = !result?.structured_output && /usage limit|rate limit|limit reached|resets? at/i.test(String(result?.result ?? ""));
   if (!blocked && !(errored && mentions)) return null;
   const windows = info?.unifiedWindows ?? {};
   const notAllowed = (s) => Boolean(s) && !String(s).startsWith("allowed");
@@ -63,7 +64,9 @@ export function blockedReason(text) {
 }
 
 export function parseStream(text, { cwd = null } = {}) {
-  const out = { sessionId: null, result: null, lastRate: null, denials: [], cost: 0, blocks: [], leaderBlocked: null };
+  // handedIn: the input of the StructuredOutput call, when that is the session's last word and Claude Code took it.
+  const out = { sessionId: null, result: null, lastRate: null, denials: [], cost: 0, blocks: [], leaderBlocked: null, handedIn: null };
+  let lastSaid = null;
   const uses = new Map();
   const seen = new Set();
   for (const line of text.split("\n")) {
@@ -77,6 +80,11 @@ export function parseStream(text, { cwd = null } = {}) {
     if (l.session_id) out.sessionId = l.session_id;
     if (l.type === "rate_limit_event") out.lastRate = l;
     for (const c of Array.isArray(l.message?.content) ? l.message.content : []) {
+      if (l.type === "assistant") {
+        lastSaid = c;
+        out.handedIn = null;
+      }
+      if (c.type === "tool_result" && !c.is_error && lastSaid?.name === "StructuredOutput" && c.tool_use_id === lastSaid.id) out.handedIn = lastSaid.input;
       if (c.type === "tool_use") uses.set(c.id, c);
       if (c.type !== "tool_result" || !c.is_error) continue;
       const reason = blockReason(c.content);
@@ -115,7 +123,7 @@ const GRACE_MS = 10_000; // SIGTERM to SIGKILL: time for claude to write its ses
 const LEFTOVER_MS = 5000; // after claude ended, how long a process it left may keep its output open
 
 // opts: cwd, prompt, settings (frozen settings file), env, model, resume, permissionMode, jsonSchema, timeoutMs, onLine,
-// shouldStop; graceMs and pollMs only shorten the waits for tests.
+// shouldStop, resumeNote (told after a wait for the usage limit); graceMs and pollMs only shorten the waits for tests.
 // claude runs in its own process group. At the time limit or a person's stop the group and every descendant are cut
 // (SIGTERM, SIGKILL after graceMs) and the result is not ok (cut: "timeout" | "stopped"). When claude ended but a
 // process it left still holds the output, that group is cut too and the result stands (cut: "leftover").
@@ -207,7 +215,7 @@ export async function runWithLimits(opts, { now = () => Date.now(), wait = sleep
       waited += step;
     }
     if (shouldStop()) break;
-    r = await runClaude({ ...opts, resume: r.sessionId ?? opts.resume, prompt: "Continue where you stopped (the usage limit has reset)." });
+    r = await runClaude({ ...opts, resume: r.sessionId ?? opts.resume, prompt: `Continue where you stopped (the usage limit has reset).${opts.resumeNote ? ` ${opts.resumeNote}` : ""}` });
   }
   return { ...r, waitedMs: waited };
 }
