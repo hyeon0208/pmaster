@@ -48,7 +48,7 @@ test("gitignore-block: the skill lines of .gitignore are a pmaster block that fo
     assert.equal(record(wt).blocks[".gitignore"], `sha256:${sha(blockOf(now, ...MARKS))}`);
     if (!old) assert.equal(outside(now, ...MARKS), outside(before, ...MARKS));
     else {
-      const pm = (l) => /^!?\.claude\/skills\/(\*|pmx-[\w-]+\/|verify\/)$/.test(l) || l === ".claude/settings.local.json" || l.startsWith("# Claude Code: only the required skills");
+      const pm = (l) => /^!?\.claude\/skills\/(\*|pmx-[\w-]+\/|verify\/)$/.test(l) || l === ".claude/settings.local.json" || l === "/docs/raw/" || l.startsWith("# Claude Code: only the required skills");
       assert.equal(now.replace(`${blockOf(now, ...MARKS)}\n`, ""), before.split("\n").filter((l) => !pm(l)).join("\n"), "every other line, in order");
     }
   }

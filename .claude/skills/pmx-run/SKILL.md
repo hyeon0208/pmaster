@@ -82,6 +82,8 @@ When the person says "이어서 해줘" (or the like), the prompt hook adds a `p
 **Refactor**
 - No new acceptance items. Existing tests and acceptance items must pass unchanged, and the test count must not drop (verify fails if it does). Do not edit tests to make them pass. Read `pmx-architecture` for the target shape.
 
+**A document to file in the wiki** (a person gives one: "위키에 정리해줘"): `pmx-wiki` from its start, in place of sections 1 to 3 here; it comes back to section 4.
+
 **Every type**: when `scripts/verify` first says VERIFIED, run `pmx-review` (code stage) on the change before the judge (section 5), fix what it finds that is real, and run verify again. CI judges: do this as soon as the feature's acceptance commands and the tests of what you changed pass, and after the fixes run those again, not the full verify; keep the reviewers, they read the fixes again in section 5. Features also get its plan stage inside `pmx-plan`.
 
 ## 3. Loop until VERIFIED

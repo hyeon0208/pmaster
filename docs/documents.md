@@ -47,6 +47,7 @@ Every document and file pmaster makes and uses: where it lives, who writes it, w
 |---|---|---|---|---|---|
 | Wiki page (what the service does and how it works now, by subject) | `docs/wiki/<kind>/<name>.md`, `docs/wiki/overview.md` | AI, kept up to date | to answer a question or plan a change; before changing the code under its `paths`, if it has any (the docs guard blocks until it is read) | yes | never (edited as it changes) |
 | Rules for wiki pages | `docs/wiki/README.md` | pmaster | before writing a page | yes | never |
+| Originals of documents filed in the wiki | `docs/raw/<date>-<name>` | AI copies them after the plan is approved (`pmx-wiki`), or a person | when the pages are compared with them | no (gitignored) | by a person; they are gone with the folder, so keep your own |
 | Topic doc (how a part works now, not moved to the wiki yet) | `docs/topics/<name>.md` | AI, kept up to date | before changing the code under its `paths` (the docs guard blocks until it is read) | yes | never (edited as it changes) |
 | Decision record (why) | `docs/adr/NNNN-<title>.md` | AI, a person approves | when you need the why or change a decision | yes | never (superseded by a new record) |
 | Wiki index | `docs/wiki/index.md` | `npm run docs:index` and the docs guard | first, when a question is asked or a change is planned | yes | rebuilt |
