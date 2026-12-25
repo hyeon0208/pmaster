@@ -76,6 +76,7 @@ if [ "$PMX_AUTO_ROLE" = leader ]; then
   seen() { for i in $(seq 1000); do [ -e "$FAKE_LOGS/$1" ] && return; sleep 0.02; done; }
   work() { mkdir -p "product/features/$id"; echo '{"feature":"f","items":[{"id":"a","description":"d","verify":"true"}]}' > "product/features/$id/acceptance.json"; seq 20 > "$id.txt"; git add -A; git commit -qm work; }
   echo "$id" >> "$FAKE_LOGS/leaders"
+  echo '{"type":"system","subtype":"init","session_id":"s"}' # the real one says it first, so a session that is cut has it too
   eval "$FAKE_LEADER" >&2
   printf '{"type":"result","subtype":"success","is_error":false,"session_id":"s","result":"%s"}\\n' "$says"
   exit

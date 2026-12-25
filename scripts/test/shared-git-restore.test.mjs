@@ -14,6 +14,7 @@ Object.assign(process.env, { PMX_AUTO_HOME: tmp("sgr-home-"), PMX_AUTO_WORK: tmp
 const { Runner } = await import("../lib/auto/main.mjs");
 const { hashDir } = await import("../lib/auto/freeze.mjs");
 const { buildReport } = await import("../lib/auto/report.mjs");
+const { SharedGit } = await import("../lib/auto/shared-git.mjs");
 const { clearStop, readLines, setStop, writeJson } = await import("../lib/auto/state.mjs");
 const { textOf } = await import("../lib/auto/text.mjs");
 
@@ -206,6 +207,30 @@ test("put-back: a change that is found right before a merge is put back, and the
   wentOn(x, "T-1", "T-2");
 });
 
+test("put-back: the settings file is as it was, with the order that an include needs and a setting without a value", async () => {
+  const p = project();
+  const file = path.join(p.common, "config");
+  put(p.dir, ".git/included", "[user]\n\temail = included@x\n");
+  writeFileSync(file, `${readFileSync(file, "utf8").replace(/\temail = .*\n/, "")}[pmx]\n\tflag\n[include]\n\tpath = included\n[user]\n\temail = own@x\n`);
+  const before = readFileSync(file, "utf8");
+  const x = await runnerFor(p, [newTask("T-1")], { leader: "work; git config include.path elsewhere; git config pmx.flag false" }).go();
+  assert.equal(readFileSync(file, "utf8"), before);
+  assert.deepEqual([p.g("config", "user.email"), p.g("config", "--type=bool", "pmx.flag")], ["own@x", "true"]);
+  wentOn(x, "T-1");
+});
+
+test("put-back: git hooks are as before when the first leader began while another task was being installed", async () => {
+  const p = project({ settings: [["core.hooksPath", ".githooks"]] });
+  const shared = new SharedGit(p.dir, tmp("sgr-run-"));
+  await shared.installing(async () => {
+    p.g("config", "core.hooksPath", ".husky/_");
+    shared.begin("T-1");
+  }, () => {});
+  p.g("config", "core.hooksPath", "/elsewhere");
+  assert.deepEqual(shared.end("T-1"), { names: [], putBack: ["core.hookspath"], who: ["T-1"] });
+  assert.equal(p.g("config", "core.hooksPath"), ".githooks");
+});
+
 // ---------- the settings of a leader's own folder ----------
 
 const OWN = [["extensions.worktreeConfig", "true"]];
@@ -214,15 +239,23 @@ test("own-folder: a task whose own folder has changed settings goes on in a new 
   const sparse = "git sparse-checkout set --no-cone /product/ >/dev/null";
   for (const change of ["git config --worktree pmx.test x", sparse]) {
     const p = project({ settings: OWN });
-    const x = await runnerFor(p, [newTask("T-1")], { leader: `work; echo more > more.txt; git add -A; git commit -qm more; ${change}; [ -e kept/a.txt ] || mark missing` }).go();
+    const x = runnerFor(p, [newTask("T-1")], { leader: `work; echo more > more.txt; git add -A; git commit -qm more; ${change}; [ -e kept/a.txt ] || mark missing` });
+    // Looked at right before the merge: the folder of a merged task is removed.
+    const wt = x.r.workDir("wt", "T-1");
+    const merge = x.r.merge.bind(x.r);
+    let found;
+    x.r.merge = (task, head) => {
+      found = { setting: spawnSync("git", ["config", "pmx.test"], { cwd: wt, env: plain }).status, files: ["kept/a.txt", "T-1.txt", "more.txt"].filter((f) => existsSync(path.join(wt, f))) };
+      return merge(task, head);
+    };
+    await x.go();
     assert.equal(x.has("missing"), change === sparse, "control");
     wentOn(x, "T-1");
     assert.equal(readFileSync(path.join(x.logs, "leaders"), "utf8"), "T-1\n", "its leader is not asked again");
-    const wt = x.r.workDir("wt", "T-1");
-    assert.equal(spawnSync("git", ["config", "pmx.test"], { cwd: wt, env: plain }).status, 1, "without the setting");
-    for (const f of ["kept/a.txt", "T-1.txt", "more.txt"]) assert.ok(existsSync(path.join(wt, f)), `${change}: ${f}`);
+    assert.equal(found.setting, 1, "without the setting");
+    assert.deepEqual(found.files, ["kept/a.txt", "T-1.txt", "more.txt"], change);
     assert.deepEqual(gitIn(p.origin)("log", "--format=%s", "main").split("\n"), ["more", "work", "init"]);
-    assert.ok(!buildReport(x.run).includes(textOf("en").report.folderAgain("T-1 title of T-1")), "no file was lost, so there is nothing to tell");
+    assert.ok(!buildReport(x.run, {}).body.includes(textOf("en").report.folderAgain("T-1 title of T-1")), "no file was lost, so there is nothing to tell");
   }
 });
 
@@ -230,9 +263,21 @@ test("own-folder: the report says how many files that were not committed went wi
   for (const lang of LANGS) {
     const x = await runnerFor(project({ lang, settings: OWN }), [newTask("T-1")], { leader: "work; echo x > one; echo x > two; git config --worktree pmx.test x" }).go();
     wentOn(x, "T-1");
-    const said = buildReport(x.run).split("\n### ").find((s) => s.includes(textOf(lang).report.folderAgain("T-1 title of T-1")));
+    const said = buildReport(x.run, {}).body.split("\n### ").find((s) => s.includes(textOf(lang).report.folderAgain("T-1 title of T-1")));
     assert.match(said ?? "", /(^|[^\d-])2([^\d]|$)/m, `${lang}: ${said}`);
   }
+});
+
+test("own-folder: commits that are not on the branch are kept too, and a folder whose commits do not follow the branch stays", async () => {
+  const more = "git checkout -q --detach; echo more > more.txt; git add -A; git commit -qm more";
+  const on = await runnerFor(project({ settings: OWN }), [newTask("T-1")], { leader: `work; ${more}; git config --worktree pmx.test x` }).go();
+  wentOn(on, "T-1");
+  assert.deepEqual(gitIn(on.p.origin)("log", "--format=%s", "main").split("\n"), ["more", "work", "init"]);
+
+  const off = await runnerFor(project({ settings: OWN }), [newTask("T-1")], { leader: "work; git checkout -q --detach HEAD~1; echo x > other.txt; git add -A; git commit -qm other; git config --worktree pmx.test x" }).go();
+  assert.equal(off.task("T-1").status, "held");
+  assert.match(off.task("T-1").heldReason, /^worktree: /);
+  assert.ok(existsSync(path.join(off.r.workDir("wt", "T-1"), "other.txt")));
 });
 
 test("own-folder: a task that ended with BLOCKED is held as before and keeps its folder", async () => {
@@ -267,7 +312,13 @@ const SECRET = 'git config pmx.test s3cret; git config "url.https://t0ken@secret
 test("told: the report names the tasks at work, what changed and how often, without a value, and the run is complete", async () => {
   for (const lang of LANGS) {
     const p = project({ lang });
-    const x = runnerFor(p, apart("T-1", "T-2"), { leader: `${BOTH} if [ $id = T-1 ]; then ${SECRET} mark changed; else seen changed; back; git config pmx.test again; fi; work` });
+    const x = runnerFor(p, apart("T-1", "T-2"), { leader: `${BOTH} if [ $id = T-1 ]; then ${SECRET} mark changed; else seen told; git config pmx.test again; fi; work` });
+    // The second change comes once the first is put back and told: one that comes in between counts as one with it.
+    const log = x.r.log.bind(x.r);
+    x.r.log = (e) => {
+      log(e);
+      if (e.event === "git-put-back") writeFileSync(path.join(x.logs, "told"), "");
+    };
     // A person stops it after the first merge, and it goes on later: both parts are in one report.
     const merge = x.r.merge.bind(x.r);
     x.r.merge = (task, head) => merge(task, head).finally(() => setStop(x.r.dir, "person typed /pmx-auto stop"));
@@ -294,6 +345,30 @@ test("told: the report names the tasks at work, what changed and how often, with
     for (const value of ["s3cret", "again", "https://t0ken@secret.example/"]) assert.ok(readFileSync(file, "utf8").includes(value), value);
     assert.equal(existsSync(path.join(x.runDir, "frozen")), false, "control: the run was cleaned up");
   }
+});
+
+test("told: what is written down is what was there when it was put back, also when another git held the file and changed it first", async () => {
+  const p = project();
+  const file = path.join(p.common, "config");
+  const x = runnerFor(p, [newTask("T-1")], { leader: `git config pmx.test first; touch "${file}.lock"; work` });
+  const other = spawn("sh", ["-c", 'while [ ! -e "$1.lock" ]; do sleep 0.02; done; sleep 1; cp "$1" "$1.new"; git config --file "$1.new" pmx.test second; mv "$1.new" "$1"; rm "$1.lock"', "sh", file], { stdio: "ignore" });
+  try {
+    await x.go();
+  } finally {
+    other.kill();
+  }
+  assert.equal(hasTest(p), false);
+  assert.deepEqual(readLines(path.join(x.runDir, "git-put-back.jsonl")).map((l) => l.found), [{ "pmx.test": ["second"] }]);
+  wentOn(x, "T-1");
+});
+
+test("told: each setting is told with the tasks that were at work when it changed", async () => {
+  const p = project();
+  const x = await runnerFor(p, [newTask("T-1"), newTask("T-2")], { leader: "[ $id = T-1 ] && git config pmx.one x || git config pmx.two x; work" }).go();
+  wentOn(x, "T-1", "T-2");
+  const said = buildReport(x.run, {}).body.split("\n### ").find((s) => s.includes(textOf("en").report.putBack));
+  assert.match(said, /pmx\.one \([^)]*T-1\)/);
+  assert.match(said, /pmx\.two \([^)]*T-2\)/);
 });
 
 // ---------- what is not put back ----------
@@ -344,6 +419,26 @@ test("else-stops: with a mark that makes git show something else, no setting is 
     assert.equal(p.g("config", "pmx.test"), "x");
     assert.deepEqual(x.events("git-put-back"), []);
   }
+});
+
+test("else-stops: when git answers with another repository than before, nothing is written in either and it stays changed", () => {
+  const p = project();
+  const above = gitIn(path.dirname(p.dir));
+  above("init", "-q");
+  above("config", "pmx.outer", "x");
+  const files = [path.join(path.dirname(p.dir), ".git", "config"), path.join(p.common, "config")];
+  const runDir = tmp("sgr-run-");
+  const shared = new SharedGit(p.dir, runDir);
+  shared.begin("T-1");
+  p.g("config", "pmx.test", "x");
+  rmSync(path.join(p.common, "HEAD")); // git looks further up then
+  assert.equal(p.g("config", "pmx.outer"), "x", "control: it answers with the one above");
+  const before = files.map((f) => readFileSync(f, "utf8"));
+  const found = shared.end("T-1");
+  assert.ok(found.names.includes("pmx.outer"), "it stays changed, so the run stops");
+  assert.deepEqual(found.putBack, []);
+  assert.deepEqual(files.map((f) => readFileSync(f, "utf8")), before);
+  assert.equal(existsSync(path.join(runDir, "git-put-back.jsonl")), false);
 });
 
 test("else-stops: when git cannot read the settings, nothing is written anywhere and the run stops", async () => {

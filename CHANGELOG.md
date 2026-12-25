@@ -22,7 +22,7 @@
   - The start screen shows how many run at once, which pairs, and why the others do not.
   - Only the order matters? Put `after` in the task file: the task starts when the earlier one is merged or held. `depends` still skips it when the earlier one is held.
   - `/pmx-auto status` and `/pmx-status` name every task that is being made, also one that waits for the merge of another.
-  - Both share one usage limit, so time spent waiting for the limit does not get shorter. Set `auto.parallel` to 1 when the tests of two tasks would share a fixed port or a database, or when the project's install scripts write git settings other than `core.hooksPath`.
+  - Both share one usage limit, so time spent waiting for the limit does not get shorter. Set `auto.parallel` to 1 when the tests of two tasks would share a fixed port or a database, or when a changed git setting would disturb the other task until it is put back.
   - The start screen's guess for a night is for one task at a time, and says so.
 - The secret check no longer stops a project over pmaster's own record. `.pmaster/installed.json` lists a hash for each pmaster file, and the one after `scripts/check-secrets` was taken for a secret: every connection's pull request, a new project's first CI run and some updates failed. The hashes are now written as `sha256:…`. The check itself is unchanged and still finds a real secret in that file.
   - A connected project gets the new form with its next `/pmx-update`. Records in the old form are still read.
@@ -31,7 +31,9 @@
 - `/pmx-auto stop` ends the checks that the runner runs on a task at once. Before, it waited for them, often many minutes.
 - The runner of `/pmx-auto` fetches, pushes and calls `gh` from a repository of its own, with the git settings from the start of the run. A leader session that changes the settings of your checkout does not reach it, and a commit you push to a task's branch is not overwritten.
 - With `git.autoMerge` on, `scripts/pmx-session plan` says that `/pmx-auto <tasks>` can make the separate ones at the same time.
-- When the shared `.git` changes while leaders work, the run stops. The task is held when only one was at work; otherwise nobody is, and the reason names the tasks and what changed. `/pmx-auto resume` refuses until it is undone, and says in which file on your computer the values from before are.
+- When git settings change in the shared `.git` while leaders work, `/pmx-auto` puts them back to what they were when the leaders began, and goes on. The report names the tasks at work and the settings: check the commits of those tasks, and set a setting again if you changed it yourself. The values from before they were put back are in `git-put-back.jsonl` in the run's record on your computer.
+  - A leader that changes the settings of its own work folder only gets a new folder and goes on. Its commits are kept; the report says how many files that were not committed are gone.
+- When what git shows for commits changes there (`git replace`, `.git/info/grafts` and the like), or a setting cannot be put back, the run stops. The task is held when only one was at work; otherwise nobody is, and the reason names the tasks and what changed. `/pmx-auto resume` refuses until it is undone, and says in which file on your computer the values from before are.
 - The checks and reviewers of `/pmx-auto` get your git hooks, name and origin address as they were when the run began, not as a session that works beside them has them at that moment.
 - When the dependency install of a task turns on git hooks of its own (husky does), `/pmx-auto` puts `core.hooksPath` of your checkout back.
 - `scripts/pmx-auto check` says so when the project uses git-lfs: a work folder cannot fetch large files that are not on your computer yet.

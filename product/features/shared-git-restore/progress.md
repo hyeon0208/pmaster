@@ -17,3 +17,9 @@
 - 2026-12-25 approved: intent and acceptance (5 items) by hyeonjun
 - 2026-12-25 approval: 바뀌는 승인 기준 2개의 글 (split-work-run/`shared-git-who`, auto-criteria-first/`tracking-config-ignored`) (hyeonjun)
 - 2026-12-25 확인: 구현 전에 새 기준 5개와 바뀌는 기준 2개(`shared-git-who`, `tracking-config-ignored`)의 명령이 모두 실패함. `else-stops`의 두 테스트(표시가 함께 바뀜, 설정을 읽지 못함)는 지금도 통과하는 동작을 지키는 것임
+- 2026-12-25 review: code 2 reviewers, 7 findings (7 fixed) — Codex는 사용 한도로 Claude가 대신함
+- 2026-12-25 확인: 검토 지적마다 더한 테스트 6개는 고치기 전 코드에서 실패하고, 고친 코드에서 통과함
+- 2026-12-25 확인: 검토 뒤에 고친 패치를 사람이 적용함(보호 파일). 적용 전에 실패하던 테스트 6개를 포함해 관련 테스트 파일 10개가 통과함
+- 2026-12-25 approval: 커밋하고 PR까지 올림 (hyeonjun, "PR 까지 해줘")
+- 2026-12-25 note: 고친 코드 다시 보기에서 나온 작은 문제 5개는 T-154로 남김. 결정 기록 번호는 main의 0030과 겹쳐 0032로 바꿈
+- 2026-12-25 self-correct: nothing due

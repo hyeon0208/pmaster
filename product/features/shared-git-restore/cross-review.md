@@ -86,3 +86,40 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | 설정만 되돌리고 표시는 지금처럼 멈춤 (fresh-2 A ②) | change now | 사람이 고름(2026-12-25). 바뀌는 승인 기준이 4개에서 2개로 줆 |
 | 미룸 (fresh-2 A ①) | keep | 사람이 지금 하기로 정함 |
 
+## Review (code) 2026-12-25 01:32 shared-git-restore
+
+Reviewers: 2 (size normal, range default, risky: scripts/lib/auto/main.mjs)
+
+### Lineup
+
+| Seat | Perspectives | Persona | By | Note |
+|---|---|---|---|---|
+| bugs-1 | bugs, goal, security | senior developer (backend or frontend, by the files changed) | Claude sub-agent |  |
+| fresh-2 | fresh, structure, tests | chief architect | Claude sub-agent | replaced Codex subscription: codex exit 1: ERROR: You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at Dec 27th, 2026 8:1 |
+
+### Opinions
+
+No outside model answered here; the Claude sub-agents report to the leader.
+
+### Leader decision
+
+<!-- The leader checks every point itself and writes accepted or rejected with the reason. No majority vote. -->
+
+| Point (seat) | Decision | Reason |
+|---|---|---|
+| 되돌리는 사이 새로 설정된 값이 기록에서 빠짐 (fresh-2 1, bugs-1 1) | accepted, 고침 | 검토 전에 30번 중 3번 재현. `config.lock`을 잡은 채 적고 바꿈 |
+| 상위 폴더의 다른 저장소 설정을 덮어씀 (bugs-1 2) | accepted, 고침 | 재현함. 시작할 때의 `.git`과 다르면 아무 데도 쓰지 않고 멈춤 |
+| 다른 작업의 설치와 겹치면 hook 설정을 잘못된 값으로 되돌림 (fresh-2 3, bugs-1 3) | accepted, 고침 | 재현함. 설치 전의 hook 값을 따로 둠 |
+| 폴더를 새로 만들 때 브랜치 밖의 커밋이 사라짐 (fresh-2 2, bugs-1 4) | accepted, 고침 | 옛 폴더의 HEAD에서 새로 만듦. 브랜치에서 이어지지 않으면 폴더를 두고 보류 |
+| 값이 없는 설정을 되돌리지 못함 (fresh-2 5, bugs-1 5) | accepted, 고침 | 재현함. 파일 원문으로 되돌려 그대로 남음 |
+| 설정의 순서가 바뀌어도 되돌렸다고 봄 (fresh-2 4) | accepted, 고침 | 재현함(`user.email`이 바뀜). 파일 원문으로 되돌리고, 테스트가 파일 전체를 견줌 |
+| 보고서가 다른 때의 변경을 합침 (fresh-2 6) | accepted, 고침 | 설정마다 그때 일하던 작업을 적음 |
+
+### Fresh start decision
+
+<!-- The fresh-start seat gives alternatives, not fixes. For each, pick one: keep (go on as planned), change now, or next task (write it in TASKS.md), and the reason. -->
+
+| Alternative | Choice | Reason |
+|---|---|---|
+| 이름마다 지우고 더하지 말고, 시작할 때의 파일 원문을 `config.lock`을 잡고 한 번에 바꿈 (fresh-2 5) | change now | 위 지적 넷이 한 번에 풀리고 되돌리는 동안 아무도 설정을 바꾸지 못함. `docs/adr/0032`에 두 방법을 적음 |
+

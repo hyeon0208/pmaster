@@ -4,7 +4,7 @@ description: Read when you wonder why autonomous work makes at most two tasks at
 # 0027 한 실행기가 겹치지 않는 작업을 함께 만들고 하나씩 머지한다
 
 - 날짜: 2026-12-24
-- Status: accepted by 자율 작업 (not reviewed by a person)
+- Status: accepted by 자율 작업 (not reviewed by a person). 함께 쓰는 `.git`의 설정이 바뀌면 멈춘다는 부분은 Superseded by 0032 (2026-12-25)
 - 기능: `product/features/split-work-run/` (TASKS.md T-106). 큰 그림과 "한 실행기가 리더 여럿", "기본 최대 2개"는 사람이 정함(`product/features/split-work/intent.md`, 2026-12-23)
 
 ## 맥락

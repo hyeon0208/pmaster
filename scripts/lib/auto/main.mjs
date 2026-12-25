@@ -58,11 +58,14 @@ const sh = (cmd, args, opts = {}) => {
 };
 // No git hooks in the runner's own git commands: with a relative core.hooksPath they come from the branch, which the
 // leader may change (auto-guard), and the runner holds the GitHub login. The frozen checks and CI cover what hooks check.
-// core.fsmonitor runs a program on status and diff, so it is off too; a changed git config stops the run (shared-git.mjs).
+// core.fsmonitor runs a program on status and diff, so it is off too; a changed git config is put back (shared-git.mjs).
 const OWN = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
 // Without the runner's GitHub login: the person's folders and the leaders' share one .git. What needs the login goes
 // through the runner's own repository (origin.mjs).
 const git = (cwd, ...args) => sh("git", [...OWN, ...args], { cwd, env: sessionEnv(process.env, apartVars(cwd)) });
+
+// How many files of a work folder are not committed.
+const uncommitted = (wt) => git(wt, "status", "--porcelain", "-uall").out.split("\n").filter(Boolean).length;
 
 // The patch of a change. What git cannot show is not judged: this throws with git's reason.
 function patchOf(repo, range, files = []) {
@@ -1108,26 +1111,25 @@ class Runner {
     const early = this.shared.begin(task.id);
     run.gitState = this.shared.hash; // kept before the leader works, so also a resume after a cut-off knows it
     task.gitOwn ??= ownState(cwd);
+    this.gitChanged(early);
     this.save();
     if (early.names.length) {
-      this.stopForGit(early);
       task.leaderBlocked = null;
       return { ok: false, error: "the shared .git changed" };
     }
     const r = await runWithLimits({ cwd, prompt, onData, settings: path.join(this.run.frozenDir, "settings.json"), resume: task.sessionId, timeoutMs: 3 * 3600_000, shouldStop: () => this.stopped(), env: { PMX_AUTO_RUN: this.run.id, PMX_AUTO_ROLE: "leader", PMX_AUTO_CI: ci ? "1" : "" } }, { shouldStop: () => this.stopped(), log: (e) => this.log({ task: task.id, ...e }) });
     // A session cut with its processes (time limit, a person's stop, or a process left holding its output).
     if (r.cut) this.log({ task: task.id, event: "leader-cut", cut: r.cut });
-    // The guard keeps the leader from changing the .git that all folders share; if it changed anyway, the run stops. The
-    // task is held (rounds) when only its leader can have done it. Else nobody is: the person's night is not lost for a
-    // task that did nothing.
+    // The guard keeps the leader from changing the .git that all folders share. If it changed anyway, settings are put back;
+    // when that is not possible the run stops, and the task is held (rounds) when only its leader can have done it. Else
+    // nobody is: the person's night is not lost for a task that did nothing.
     const found = this.shared.end(task.id);
     run.gitState = this.shared.hash;
-    const own = ownState(cwd) !== task.gitOwn; // its folder's own settings, which nobody else changes
     const alone = found.who.length === 1;
-    r.configChanged = own || (alone && found.names.some((n) => !isMark(n)));
+    r.configChanged = alone && found.names.some((n) => !isMark(n));
     r.marksChanged = alone && found.names.some(isMark);
-    if (found.names.length) this.stopForGit(found);
-    else if (own) this.stopForGit({ who: [task.id], names: ["config.worktree"] });
+    r.folderChanged = ownState(cwd) !== task.gitOwn; // its folder's own settings, which nobody else changes
+    this.gitChanged(found);
     task.sessionId = r.sessionId ?? task.sessionId;
     task.waitedMs = (task.waitedMs ?? 0) + r.waitedMs;
     task.cost = (task.cost ?? 0) + (r.cost ?? 0);
@@ -1147,22 +1149,50 @@ class Runner {
     return r;
   }
 
+  // What SharedGit found. Settings that were put back go to the log and the report, by name only: a value may be a login.
+  // What is still changed stops the run.
+  gitChanged({ names, putBack, who }) {
+    if (putBack.length) {
+      const shown = putBack.map(publicName);
+      this.log({ event: "git-put-back", tasks: who, names: shown });
+      const told = (this.run.gitPutBack ??= {});
+      for (const name of new Set(shown)) told[name] = { times: (told[name]?.times ?? 0) + 1, tasks: [...new Set([...(told[name]?.tasks ?? []), ...who])] };
+    }
+    if (names.length) this.stopForGit({ who, names });
+  }
+
   // Which .git changed, and by whom when only one task was at work (SharedGit). The first reason stays: a leader that is
   // cut by this stop finds the same change.
   stopForGit({ who, names }) {
     const what = [names.some((n) => !isMark(n)) && "git config", names.some(isMark) && `what git shows for commits (git replace, .git/${MARK_FILES.join(", .git/")})`].filter(Boolean);
-    const reason = who.length === 1 ? `${what.join(" and ")} changed during the leader session` : textOf(this.run.lang).runner.gitSharedChanged(who.join(", "), names.map(publicName).join(", "));
+    const reason = who.length === 1 ? `${what.join(" and ")} changed during the leader session: ${names.map(publicName).join(", ")}` : textOf(this.run.lang).runner.gitSharedChanged(who.join(", "), names.map(publicName).join(", "));
     this.log({ ...(who.length === 1 && { task: who[0] }), event: "stop", reason });
     if (!this.gitStop) setStop(this.dir, who.length === 1 ? `${who[0]}: ${reason}` : reason);
     this.gitStop = true;
   }
 
-  // A step that runs the code of a task's branch while leaders of other tasks may be at work. What changed in the shared
-  // .git meanwhile stops the run.
+  // A step that runs the code of a task's branch while leaders of other tasks may be at work, and what changed in the shared
+  // .git meanwhile.
   async beside(task, step) {
     const { value, found } = await this.shared.during(task.id, step);
-    if (found.names.length) this.stopForGit(found);
+    this.gitChanged(found);
     return value;
+  }
+
+  // A new work folder for a task whose session changed the git settings of its own folder: a new one has none. The commits
+  // are kept, also when the leader left the branch (git checkout --detach). Files that were not committed go, and the
+  // report says how many. Returns why it could not be made; the old folder stays when its commits do not follow the branch.
+  folderAgain(task, wt, branch) {
+    const tip = git(this.root, "rev-parse", "--verify", `refs/heads/${branch}`).out;
+    const head = git(wt, "rev-parse", "--verify", "HEAD").out || tip;
+    if (tip && !git(this.root, "merge-base", "--is-ancestor", tip, head).ok) return `worktree: the commits in ${path.basename(wt)} do not follow ${branch}`;
+    task.lostFiles = (task.lostFiles ?? 0) + uncommitted(wt);
+    this.log({ task: task.id, event: "folder-again" });
+    dropFolder(wt);
+    git(this.root, "worktree", "prune");
+    const add = git(this.root, "worktree", "add", "-B", branch, wt, head);
+    task.gitOwn = null;
+    return add.ok ? null : `worktree: ${add.err}`;
   }
 
   // Another value that a hold sets belongs in HOLD (record.mjs) too, with its shape, or a resume may lose it.
@@ -1212,13 +1242,8 @@ class Runner {
       const add = git(this.root, "worktree", "add", "-b", branch, wt, lastMain);
       if (!add.ok) return this.hold(task, `worktree: ${add.err}`);
     } else if (task.gitOwn && ownState(wt) !== task.gitOwn) {
-      // An earlier session changed this folder's own git settings: a new folder has none. The commits are on the branch.
-      this.log({ task: task.id, event: "folder-again" });
-      dropFolder(wt);
-      git(this.root, "worktree", "prune");
-      const add = git(this.root, "worktree", "add", wt, branch);
-      if (!add.ok) return this.hold(task, `worktree: ${add.err}`);
-      task.gitOwn = null;
+      const problem = this.folderAgain(task, wt, branch);
+      if (problem) return this.hold(task, problem);
     }
     // Also after a resume: a stop may have cut the first one.
     const install = () => this.shared.installing(() => this.installDeps(wt, task), () => this.log({ task: task.id, event: "hooks-put-back" }));
@@ -1267,10 +1292,16 @@ class Runner {
         // Held before a stop is looked at, or resume would go on with it. Nothing is pushed: the commits stay local.
         if (blocked) {
           if (git(wt, "rev-parse", "HEAD").out !== git(wt, "merge-base", lastMain, "HEAD").out) task.localBranch = branch;
-          task.uncommitted = git(wt, "status", "--porcelain", "-uall").out.split("\n").filter(Boolean).length;
+          task.uncommitted = uncommitted(wt);
           return this.hold(task, textOf(run.lang).runner.leaderBlocked, task.pr, { noRetry: true });
         }
         if (this.stopped()) return this.save();
+        if (r.folderChanged) {
+          const problem = this.folderAgain(task, wt, branch);
+          if (problem) return this.hold(task, problem, task.pr);
+          await this.beside(task, install);
+          if (this.stopped()) return this.save();
+        }
         if (!r.ok) {
           const sig = `leader: ${r.error}`;
           failures.set(sig, (failures.get(sig) ?? 0) + 1);
@@ -1496,10 +1527,8 @@ class Runner {
     if (this.stopped()) return this.save();
     if (!saved) return this.unsealed(task);
     const found = this.shared.look();
-    if (found.names.length) {
-      this.stopForGit(found);
-      return this.save();
-    }
+    this.gitChanged(found);
+    if (found.names.length) return this.save();
     if (hashDir(run.frozenDir) !== run.frozenHash) {
       setStop(this.dir, "frozen tools changed");
       return this.save();
