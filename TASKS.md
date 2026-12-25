@@ -91,6 +91,8 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-156 [scripts][docs] T-139의 1회차 검토에서 찾음: 예전 목차가 git에 없으면 업데이트가 중간에 멈추고, 빈 `docs/wiki/`가 업데이트를 막고, 위키의 `build`·`dist` 폴더를 검사하지 않고, 주제 문서를 옮길 때 `paths`가 빠져도 통과하고, 옛 목차 링크가 남아도 알리지 않음. v2.1.0과 T-137보다 먼저 -> feature: wiki-update-checks -> files: scripts/lib/docs-index.mjs, scripts/check-docs.mjs, scripts/lib/install/update.mjs, scripts/test/wiki-update-checks.test.mjs, docs/topics/pmx-update.md, docs/topics/README.md, docs/wiki/README.md, docs/how-it-works.ko.md, docs/how-it-works.zh.md, CHANGELOG.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: the wiki update and docs check gaps
+
 
 ## Completed
 
