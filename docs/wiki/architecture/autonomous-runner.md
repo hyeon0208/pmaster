@@ -47,7 +47,7 @@ flowchart TD
 | hook `scripts/lib/auto/hook.mjs` | 사람의 대화 창 | `/pmx-auto` 입력과 [시작] 답 기록, 실행기 띄우기, `status`·`stop`·`report` 처리(모델을 부르지 않음), `resume`은 실행기를 띄운 뒤 모델에게 넘겨 그 창이 지켜보게 함, 끝난 뒤 요약 한 번 보여 주기(`/pmx-status`로 막힌 입력에서는 건너뜀) | 화면 없는 세션(`CLAUDE_CODE_ENTRYPOINT=sdk-cli`)과 자율 작업 세션의 입력은 시작으로 받지 않음 |
 | 시작한 창 | 사람의 대화 창 | [시작] 뒤 `scripts/pmx-auto watch --follow`로 진행을 한 줄씩 실시간으로 보여 줌(사용자 결정 2026-12-14). 창을 닫아도 작업은 계속되고 `/pmx-auto watch`로 다시 봄. `resume` 뒤도 같고, 끝나면 그 창에서 결과를 답함 | 작업을 직접 진행 |
 | 실행기 `scripts/lib/auto/main.mjs` | 따로 도는 Node 프로세스 | worktree, push, PR, 검토자 실행, 머지 판정, 머지, 보고서, 정리 | 되돌리기 PR 머지 |
-| 리더 | 실행기가 띄운 `claude -p --permission-mode auto --settings <고정 설정>`(GitHub 로그인 없이) | 기획(결정은 `scripts/pmx-auto decide`, 기획 리뷰는 시작 화면에서 승인된 범위로. 작은 작업은 둘 다 건너뜀), 테스트, 구현(CI가 판정하면 관련 테스트만), 커밋, `add-task`(최대 3개) | push, PR, 머지(guard가 막음), 치명적 지적 닫기 |
+| 리더 | 실행기가 띄운 `claude -p --permission-mode auto --settings <고정 설정>`(`gh`와 git 로그인 없이, [세션](autonomous-sessions.md)) | 기획(결정은 `scripts/pmx-auto decide`, 기획 리뷰는 시작 화면에서 승인된 범위로. 작은 작업은 둘 다 건너뜀), 테스트, 구현(CI가 판정하면 관련 테스트만), 커밋, `add-task`(최대 3개) | push, PR, 머지(guard가 막음), 치명적 지적 닫기 |
 | 검토자 | 실행기가 띄운 별도 세션·교차 검토 모델 | 그 커밋 하나를 서로 모르게 검토 | 코드 수정 |
 
 ## 어느 파일을 고칠 때든 지킬 것
