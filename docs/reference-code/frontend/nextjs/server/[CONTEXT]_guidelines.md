@@ -38,7 +38,7 @@ Sources: https://nextjs.org/docs/app/guides/backend-for-frontend, https://nextjs
 
 ## Server Actions
 
-Send changes from a screen through Server Actions (async functions in a `'use server'` file).
+A change from a screen can come in through a Server Action (an async function in a `'use server'` file) or a Route Handler. Next.js allows both, and an app keeps the way it already uses.
 
 - In every action check the input, and make sure on every call that the person is signed in and allowed to change this record (being signed in is not enough). Hiding the form is not a check.
 - Return only what the screen shows, not the stored record: the return value goes to the browser.

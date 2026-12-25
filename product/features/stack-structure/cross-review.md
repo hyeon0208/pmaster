@@ -65,3 +65,6 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | 다시 읽기: `lib`, `schemas`가 `server` 안의 JSON을 가져올 수 있음 (bugs-1) | 받음 | 1번을 고치다 생긴 틈. 시험으로 재현하고 막음 |
 | 다시 읽기: `scss`, `sass`가 막힘 (bugs-1) | 받음 | 목록에 더함 |
 | 다시 읽기: 시험 파일을 가져와 검사를 돌아감 (bugs-1) | 받음 | 재현함. 시험 파일을 가져오는 것을 막음 |
+| 옮긴 뒤 새 검토자: `server` 문서가 액션을 유일한 길처럼 적음 (bugs-2) | 받음 | 연결한 앱에도 가는 문장이라, 액션과 Route Handler 둘 다 된다고 고침. 기본값은 첫 문서에만 둠 |
+| 옮긴 뒤 새 검토자: `TASKS.md`에 옛 목차 자리 (bugs-2) | 받음 | `docs/wiki/index.md`로 고침 |
+| 옮긴 뒤 새 검토자: 액션이 `server/db`를 바로 가져올 수 있음 (bugs-2) | 뒤로 미룸 | 맞는 지적이지만 승인된 기준에 없는 새 검사. T-152로 등록 |
