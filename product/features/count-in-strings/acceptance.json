@@ -1,0 +1,44 @@
+{
+  "feature": "count-in-strings",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "count-js-text",
+      "description": "JavaScript·TypeScript 테스트 파일에서 글(따옴표, 백틱), 정규식, // 주석 속의 /*와 글 속의 //는 주석의 시작이 아니다. 그 뒤의 테스트를 모두 센다. 진짜 주석 속 테스트는 세지 않는다",
+      "steps": [
+        "refs/heads/*와 */가 든 글 사이에 테스트가 있는 예를 센다",
+        "${ } 안에 글이 또 있는 백틱, /*나 따옴표나 백틱이 든 정규식, 나눗셈, /*가 든 // 주석, 닫히지 않은 따옴표가 있는 예를 센다",
+        "실제 테스트 수와 같은지 본다"
+      ],
+      "verify": "node --test --test-name-pattern '^count-js-text' scripts/test/verify-test-count.test.mjs"
+    },
+    {
+      "id": "count-kotlin-text",
+      "description": "Kotlin 테스트 파일에서 글(따옴표, \"\"\", 문자, 백틱 이름) 속의 /*와 //는 주석이 아니다. 그 뒤의 테스트를 모두 센다. 진짜 주석 속 테스트는 세지 않는다",
+      "steps": [
+        "src/**가 든 글과 \"\"\" 글, ${ } 안의 글, 백틱 이름, 따옴표 문자가 있는 예를 센다",
+        "실제 테스트 수와 같은지 본다"
+      ],
+      "verify": "node --test --test-name-pattern '^count-kotlin-text' scripts/test/verify-test-count.test.mjs"
+    },
+    {
+      "id": "count-kotlin-nested",
+      "description": "Kotlin의 겹친 블록 주석(/* /** */ */)은 짝이 맞는 */까지 주석이다. 그 안의 테스트는 세지 않고, 그 뒤의 테스트는 센다",
+      "steps": [
+        "/** */ 주석이 든 테스트 묶음을 /* */로 막은 예를 센다",
+        "막은 테스트는 빠지고 뒤의 테스트만 세는지 본다"
+      ],
+      "verify": "node --test --test-name-pattern '^count-kotlin-nested' scripts/test/verify-test-count.test.mjs"
+    },
+    {
+      "id": "count-deleted-between",
+      "description": "/*가 든 글과 */가 든 글 사이의 테스트를 지우거나 건너뛰게 하면 verify가 실패하고 파일 이름과 수를 말한다",
+      "steps": [
+        "JavaScript와 Kotlin에서 두 글 사이에 테스트가 있는 프로젝트를 만들고, 그 테스트를 지운 뒤 scripts/verify를 돌린다",
+        "그 테스트를 건너뛰게 바꾸고 scripts/verify를 돌린다",
+        "둘 다 실패하고 파일 이름이 나오는지 본다"
+      ],
+      "verify": "node --test --test-name-pattern '^count-deleted-between' scripts/test/verify-test-count.test.mjs"
+    }
+  ]
+}

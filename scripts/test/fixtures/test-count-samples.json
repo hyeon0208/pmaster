@@ -19,5 +19,46 @@
     "commentedOut": "// it('a', () => {})\n/* test('b', () => {}) */\nit('c', () => { fetch('http://x//y') })",
     "skipIf": "it.skipIf(true)('a', () => {})\ntest.concurrent.skip('b', () => {})",
     "conditionalSkip": "test(\"a\", { skip }, () => {})"
+  },
+  "text": {
+    "js": [
+      {"why":"a ref pattern in one string and its end in another","text":"test(\"a\", () => { fetch(\"+refs/heads/*:refs/x\") })\ntest(\"b\", () => {})\ntest(\"c\", () => { run(\"_run/*/logs\") })\n","tests":3},
+      {"why":"single quotes and an escaped quote","text":"test('a', () => { glob('it\\'s src/**') })\ntest('b', () => {})\n/* c */ test('d', () => {})\n","tests":3},
+      {"why":"two slashes in a string","text":"test('a', () => { f('a//b') }); test('b', () => {})\n","tests":2},
+      {"why":"a template with a string inside its braces","text":"test('a', () => { f(`${g({ x: '}`/*' })}/*`) })\ntest('b', () => {})\n/* c */\n","tests":2},
+      {"why":"a template inside a template","text":"test('a', () => { f(`x ${y ? `/* ${z}` : '//'} /*`) })\ntest('b', () => {})\n/* c */\n","tests":2},
+      {"why":"a regular expression with a comment sign","text":"test('a', () => { assert.match(x, /src\\/\\*\\*|[/*]/) })\ntest('b', () => {})\nassert.doesNotMatch(y, /gone\\/\\*\\*/)\ntest('c', () => {})\n","tests":3},
+      {"why":"regular expressions with quotes","text":"const q = /[\"'`]/\nif (x) /`/.test(y)\ntest('a', () => { f('src/**') })\ntest('b', () => {})\n/* ` */\n","tests":2},
+      {"why":"divisions","text":"const h = (a + b) / 2 // test('x')\nconst w = c / d / 2 // it('y')\ntest('a', () => {})\nconst g = 'src/**'\ntest('b', () => {})\n/* c */\n","tests":2},
+      {"why":"a line comment with a comment sign","text":"// all of src/**\ntest('a', () => {})\n/* c */\ntest('b', () => {})\n","tests":2},
+      {"why":"quotes and an address in the text of a page","text":"test('a', () => { render(<p>Don't</p>) })\ntest('b', () => { render(<a>http://x.y</a>) }); test('c', () => { f('/*') })\ntest('d', () => {})\n/* c */\n","tests":4},
+      {"why":"quotes in comments, and tests that are commented out","text":"// don't ` \"\ntest('a', () => {})\n/* it's `\ntest('x', () => {})\n*/\n// test('y', () => {})\nf('src/**')\ntest('b', () => {})\n/* test('z') */\n","tests":2},
+      {"why":"a backtick that is never closed","text":"test('a', () => { f('/*') })\n<p>`</p>\ntest('b', () => {})\n/* test('x') */\n","tests":2}
+    ],
+    "kotlin": [
+      {"why":"a path pattern in a string","text":"Then(\"a\") { f(\"src/**\") }\nThen(\"b\") { }\n/* Then(\"x\") { } */\n","tests":2},
+      {"why":"two slashes in a string","text":"Then(\"a\") { f(\"a//b\") }; Then(\"b\") { }\n","tests":2},
+      {"why":"a raw string over lines, with quotes","text":"Then(\"a\") { f(\"\"\"\n  \"/*\" and \\\n\"\"\") }\nThen(\"b\") { }\n/* c */\n","tests":2},
+      {"why":"strings inside the braces of a string","text":"Then(\"a\") { f(\"${m[\"k/*\"]} /* ${g { \"}\" }}\") }\nThen(\"b\") { }\nval r = \"\"\"${m[\"/*\"]}/*\"\"\"\nThen(\"c\") { }\n/* c */\n","tests":3},
+      {"why":"a quote as a character","text":"val q = '\"' // Then(\"x\") { }\nval e = '\\''\nThen(\"a\") { f(\"/*\") }\nThen(\"b\") { }\n/* c */\n","tests":2},
+      {"why":"a name in backticks","text":"@Test fun `it's a /* b`() {}\n@Test fun `b // c`() {}\n@Test fun c() {}\n/* c */\n","tests":3},
+      {"why":"a comment right after a colon","text":"val a://Then(\"x\") { }\n  String = \"/*\"\nThen(\"a\") { }\n/* c */\n","tests":1}
+    ],
+    "nested": [
+      {"why":"a block with a doc comment inside","text":"Then(\"a\") { }\n/*\n/** why */\nThen(\"x\") { }\n/* */ */\nThen(\"b\") { }\n","tests":2}
+    ]
+  },
+  "between": {
+    "js": {
+      "file": "scripts/test/a.test.mjs",
+      "all": "test(\"a\", () => { f(\"src/**\") })\ntest(\"b\", () => {})\ntest(\"c\", () => { f(\"x/*/y\") })\n",
+      "deleted": "test(\"a\", () => { f(\"src/**\") })\ntest(\"c\", () => { f(\"x/*/y\") })\n",
+      "disabled": "test(\"a\", () => { f(\"src/**\") })\ntest.skip(\"b\", () => {})\ntest(\"c\", () => { f(\"x/*/y\") })\n"
+    },
+    "kotlin": {
+      "all": "Then(\"a\") { f(\"src/**\") }\nThen(\"b\") { }\nThen(\"c\") { f(\"x/*/y\") }\n",
+      "deleted": "Then(\"a\") { f(\"src/**\") }\nThen(\"c\") { f(\"x/*/y\") }\n",
+      "disabled": "Then(\"a\") { f(\"src/**\") }\nxThen(\"b\") { }\nThen(\"c\") { f(\"x/*/y\") }\n"
+    }
   }
 }
