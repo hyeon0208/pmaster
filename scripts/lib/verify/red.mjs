@@ -63,78 +63,43 @@ function introducingCommit(top, mergeBase, file, id) {
   return commits.find((c) => ids(showAt(top, c, file)).has(id)) ?? null;
 }
 
-// Copy-on-write where the disk can (APFS, then GNU cp). Returns null, or what a failed copy says: { what, r }.
-const COPY = ["-cR", "-R --reflink=auto", "-R"].map((how) => `{ rm -rf "$DST"; cp ${how} "$SRC" "$DST"; }`).join(" || ");
-async function copyOf(what, src, dst) {
-  mkdirSync(path.dirname(dst), { recursive: true });
-  const r = await sh(COPY, path.dirname(dst), 600, { SRC: src, DST: dst });
-  return r.status === 0 && !r.timedOut ? null : { what, r };
-}
+// Copy-on-write where the disk can (APFS, then GNU cp). "/." copies what a linked node_modules leads to.
+const COPY = ["-cR", "-R --reflink=auto", "-R"].map((how) => `{ rm -rf "$DST"; cp ${how} "$SRC/." "$DST"; }`).join(" || ");
 
-// The links of a copied node_modules that lead to a package outside it, as npm makes them for a workspace and for file:
-// dependencies: in the copy a relative one leads to that package in the checkout. Returns the folders of those (from top).
-// One the commit does not have gets a link to the installed package.
-function ownPackages({ top, wt, src, dst }) {
+// npm links the packages of a workspace and file: dependencies with relative links, and pnpm its store. In a copy those
+// would lead into the checkout, where nothing is installed or built, so they get the place they lead to in the project.
+function keepOutsideLinks(src, dst) {
   const from = realpathSync(src);
-  const entries = (dir) => readdirSync(path.join(dst, dir), { withFileTypes: true }).map((e) => ({ name: path.join(dir, e.name), e }));
-  return entries("").flatMap((x) => (x.name.startsWith("@") && x.e.isDirectory() ? entries(x.name) : [x])).flatMap(({ name, e }) => {
-    const to = e.isSymbolicLink() ? readlinkSync(path.join(dst, name)) : null;
-    if (!to || path.isAbsolute(to)) return [];
-    const target = path.resolve(from, path.dirname(name), to);
-    if (target.startsWith(from + path.sep) || !existsSync(target)) return [];
-    const rel = path.relative(realpathSync(top), target) || ".";
-    if (rel.split(path.sep)[0] !== "..") {
-      if (rel.split(path.sep).includes("node_modules")) return []; // the store of pnpm
-      if (existsSync(path.join(wt, rel, "package.json"))) return [rel];
-    }
-    rmSync(path.join(dst, name));
-    symlinkSync(target, path.join(dst, name));
-    return [];
-  });
-}
-
-// What git ignores in a package that others import: its build output. Not in one without an entry point (an app), and no
-// name that starts with a dot (.env, .next, caches).
-function buildOutput(top, wt, rel) {
-  const { doc } = parse(readFileSync(path.join(wt, rel, "package.json"), "utf8"));
-  if (!["main", "module", "types", "typings", "exports"].some((k) => doc?.[k])) return [];
-  return git(top, ["--literal-pathspecs", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--", rel]).out
-    .split("\0").filter(Boolean)
-    .filter((f) => !path.relative(rel, f).split(path.sep).some((name) => name.startsWith(".") || name === "node_modules"));
+  const links = spawnSync("find", [dst, "-type", "l", "-print0"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout.split("\0").filter(Boolean);
+  for (const link of links) {
+    const to = readlinkSync(link);
+    const target = path.resolve(from, path.relative(dst, path.dirname(link)), to);
+    if (path.isAbsolute(to) || target.startsWith(from + path.sep)) continue;
+    rmSync(link);
+    symlinkSync(target, link);
+  }
 }
 
 // node_modules folders are not in git; every folder of the old commit gets the current one, so its tests can run.
-// Next.js refuses one that is linked from outside the project, so it gets a copy, and so do the packages of the project
-// that this copy leads to. Returns null, or what could not be copied (copyOf).
-async function bringNodeModules({ top, wt, rootRel, onStart }) {
-  const has = (rel, name = "") => existsSync(path.join(top, rel, "node_modules", name));
-  const copies = [];
-  const links = [];
-  const walk = (rel) => {
-    if (has(rel)) (has(rel, "next") ? copies : links).push(rel);
-    for (const e of readdirSync(path.join(wt, rel), { withFileTypes: true })) {
-      if (e.isDirectory() && e.name !== "node_modules" && e.name !== ".git") walk(path.join(rel, e.name));
-    }
-  };
-  walk(rootRel || ".");
-  for (const rel of copies) { // grows by the packages found on the way
-    const [src, dst] = [top, wt].map((dir) => path.join(dir, rel, "node_modules"));
-    if (existsSync(dst)) continue;
-    onStart?.("red-copy-node_modules", `copy ${path.join(rel, "node_modules")}`);
-    const failed = await copyOf(`node_modules of ${rel}`, `${src}/.`, dst); // "/.": what a linked node_modules leads to
-    if (failed) return failed;
-    for (const pkg of ownPackages({ top, wt, src, dst })) {
-      if (has(pkg)) copies.push(pkg);
-      for (const f of buildOutput(top, wt, pkg)) {
-        if (existsSync(path.join(wt, f))) continue;
-        const failed = await copyOf(f, path.join(top, f.replace(/\/$/, "")), path.join(wt, f.replace(/\/$/, "")));
-        if (failed) return failed;
-      }
+// Next.js refuses one that is linked from outside the project, so it gets a copy. Nothing else comes from the project:
+// a build output there may already hold the code that the criterion waits for.
+// Returns null, or the folder whose copy failed and the result of the copy.
+async function bringNodeModules({ root, wtRoot, onStart }, rel = ".") {
+  const src = path.join(root, rel, "node_modules");
+  const dst = path.join(wtRoot, rel, "node_modules");
+  if (existsSync(src) && !existsSync(dst)) {
+    if (!existsSync(path.join(src, "next"))) symlinkSync(src, dst, "dir");
+    else {
+      onStart?.("red-copy-node_modules", `copy ${path.join(rel, "node_modules")}`);
+      const r = await sh(COPY, wtRoot, 600, { SRC: src, DST: dst });
+      if (r.status !== 0 || r.timedOut) return { folder: rel, r };
+      keepOutsideLinks(src, dst);
     }
   }
-  for (const rel of links) {
-    const dst = path.join(wt, rel, "node_modules");
-    if (!existsSync(dst)) symlinkSync(path.join(top, rel, "node_modules"), dst, "dir");
+  for (const e of readdirSync(path.join(wtRoot, rel), { withFileTypes: true })) {
+    if (!e.isDirectory() || e.name === "node_modules" || e.name === ".git") continue;
+    const failed = await bringNodeModules({ root, wtRoot, onStart }, path.join(rel, e.name));
+    if (failed) return failed;
   }
   return null;
 }
@@ -169,11 +134,11 @@ async function runInWorktree({ top, rootRel, root, commit, group, where, prepare
   try {
     const wtRoot = path.join(wt, rootRel);
     prepare?.(wtRoot);
-    const failed = await bringNodeModules({ top, wt, rootRel, onStart });
+    const failed = await bringNodeModules({ root, wtRoot, onStart });
     if (failed) {
-      const { what, r } = failed;
+      const { folder, r } = failed;
       const why = r.timedOut ? timeoutReason(r.timedOut) : `${tail(r.output, 3).replaceAll("\n", " | ")}. Check the free disk space and that npm ci works there.`;
-      for (const n of group) results.push({ feature: n.feature, id: n.item.id, commit, status: "inconclusive", timedOut: r.timedOut, reason: `could not copy ${what} for the red check (Next.js needs a copy): ${why}`, output: r.output });
+      for (const n of group) results.push({ feature: n.feature, id: n.item.id, commit, status: "inconclusive", timedOut: r.timedOut, reason: `could not copy node_modules of ${folder} for the red check (Next.js needs a copy): ${why}`, output: r.output });
       return;
     }
     for (const n of group) {

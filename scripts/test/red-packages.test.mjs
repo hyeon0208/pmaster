@@ -11,13 +11,12 @@ const DEEP = "templates/frontend/app";
 const FILE = "product/features/demo/acceptance.json";
 
 // Commits one criterion per command and runs the red check on them; installed are files that git ignores.
-async function red({ commands, installed = {}, prepare = () => {}, then = () => {}, onStart }) {
+async function red({ commands, installed = {}, prepare = () => {}, onStart }) {
   const dir = tempProject({ "frontend/package.json": "{}\n", [`${DEEP}/package.json`]: "{}\n" });
   for (const [f, text] of Object.entries(installed)) write(dir, f, text);
   prepare(dir);
   const items = Object.entries(commands).map(([id, command]) => item(id, command));
   commit(dir, { [FILE]: acceptance("demo", items) });
-  then(dir);
   const mergeBase = sh(dir, "git rev-parse main").stdout.trim();
   const results = await checkRed({ onStart, top: dir, rootRel: "", root: dir, mergeBase, items: items.map((i) => ({ feature: "demo", rel: FILE, item: i })) });
   return { dir, of: Object.fromEntries(results.map((r) => [r.id, r])) };
@@ -55,6 +54,17 @@ test("deep-packages: a folder without Next.js gets a link, and links that are in
     commands: { one: `test -L loop && test -L ${DEEP}/node_modules` },
   });
   assert.match(of.one.reason ?? "", /already passed/, of.one.output);
+});
+
+test("deep-packages: with a project in a folder of the repository, only that project gets its packages", async () => {
+  const dir = tempProject({ "sub/app/package.json": "{}\n", "other/package.json": "{}\n" });
+  write(dir, "sub/app/node_modules/dep/index.js", "\n");
+  write(dir, "other/node_modules/dep/index.js", "\n");
+  const one = item("one", "test -f app/node_modules/dep/index.js && test ! -e ../other/node_modules");
+  commit(dir, { [`sub/${FILE}`]: acceptance("demo", [one]) });
+  const mergeBase = sh(dir, "git rev-parse main").stdout.trim();
+  const [r] = await checkRed({ top: dir, rootRel: "sub", root: path.join(dir, "sub"), mergeBase, items: [{ feature: "demo", rel: FILE, item: one }] });
+  assert.match(r.reason ?? "", /already passed/, r.output);
 });
 
 // Next.js refuses a node_modules that is linked from outside the project; `test ! -L` stands in for that.
@@ -150,36 +160,41 @@ test("next-copied: a copy with a read-only folder does not stay in the temp fold
 });
 
 // npm links the packages of a workspace and file: dependencies with relative links: node_modules/shared -> ../../shared.
-test("next-copied: a package of the project keeps its build output, and its code is that of the commit", async () => {
+// Each kind of link here leads to a package of its own, whose build output git ignores.
+test("next-copied: the packages of the project stay the installed ones, and their folders stay as the commit has them", async () => {
+  const lib = (name) => ({ [`${name}/package.json`]: `{"name":"${name}","main":"dist/index.js"}\n`, [`${name}/dist/index.js`]: "module.exports = 1;\n", [`${name}/env/.env`]: "KEY=1\n" });
   const { of } = await red({
-    installed: { "frontend/node_modules/next/index.js": "next\n", "shared/dist/index.js": "module.exports = 1;\n", "shared/.env": "KEY=1\n", "shared/node_modules/dep/index.js": "\n", "tool/dist/index.js": "\n" },
+    installed: { "frontend/node_modules/next/index.js": "next\n", ...lib("shared"), ...lib("scoped"), ...lib("stored"), "tool/package.json": '{"name":"tool","bin":"bin/tool.js"}\n', "tool/bin/tool.js": "#!/usr/bin/env node\nrequire('../dist/cli.js');\n", "tool/dist/cli.js": "\n" },
     prepare: (dir) => {
-      write(dir, ".git/info/exclude", "dist/\n.env\n");
-      write(dir, "shared/package.json", '{"name":"shared","main":"dist/index.js"}\n');
-      write(dir, "shared/src/index.js", "old\n");
-      write(dir, "tool/package.json", '{"name":"tool"}\n'); // no entry point: an app, which nothing imports
-      sh(dir, "git add -A && git commit -qm shared");
-      mkdirSync(path.join(dir, "frontend/node_modules/@acme"), { recursive: true });
-      symlinkSync("../../shared", path.join(dir, "frontend/node_modules/shared"));
-      symlinkSync("../../../shared", path.join(dir, "frontend/node_modules/@acme/shared"));
-      symlinkSync("../../tool", path.join(dir, "frontend/node_modules/tool"));
+      write(dir, ".git/info/exclude", "dist/\nenv/\n");
+      chmodSync(path.join(dir, "tool/bin/tool.js"), 0o755);
+      const link = (to, name) => {
+        mkdirSync(path.dirname(path.join(dir, "frontend/node_modules", name)), { recursive: true });
+        symlinkSync(to, path.join(dir, "frontend/node_modules", name));
+      };
+      link("../../shared", "shared");
+      link("../../../scoped", "@acme/scoped");
+      link("../../../../stored", ".pnpm/node_modules/stored");
+      link("../../tool", "tool");
+      link("../tool/bin/tool.js", ".bin/tool");
+      link("next", "alias");
     },
-    then: (dir) => write(dir, "shared/src/index.js", "new\n"),
     commands: {
       plain: `cd frontend && node -e "require('shared')"`,
-      scoped: `cd frontend && node -e "require('@acme/shared')"`,
+      scoped: `cd frontend && node -e "require('@acme/scoped')"`,
+      stored: `cd frontend/node_modules/.pnpm && node -e "require('stored')"`,
+      command: "cd frontend && npx --no-install tool",
+      inside: 'test "$(readlink frontend/node_modules/alias)" = next && test "$(readlink frontend/node_modules/.bin/tool)" = ../tool/bin/tool.js',
+      folders: "for p in shared scoped stored tool; do test -f $p/package.json && test ! -e $p/dist && test ! -e $p/env || exit 1; done",
       unwritten: `cd frontend && node -e "require('shared'); require('./feature.js')"`,
-      code: "grep -q old frontend/node_modules/shared/src/index.js",
-      dependencies: "test -f shared/node_modules/dep/index.js && test ! -L shared/node_modules",
-      secrets: "test ! -e shared/.env",
-      app: "test ! -e tool/dist",
+      own: `cd shared && node -e "require('./dist/index.js')"`,
     },
   });
-  for (const id of ["plain", "scoped", "code", "dependencies", "secrets", "app"]) assert.match(of[id].reason ?? "", /already passed/, `${id}: ${of[id].output}`);
-  assert.equal(of.unwritten.status, "pass", of.unwritten.output);
+  for (const id of ["plain", "scoped", "stored", "command", "inside", "folders"]) assert.match(of[id].reason ?? "", /already passed/, `${id}: ${of[id].output}`);
+  for (const id of ["unwritten", "own"]) assert.equal(of[id].status, "pass", `${id}: ${of[id].output}`);
 });
 
-test("next-copied: a linked package that the commit does not have is the installed one", async () => {
+test("next-copied: a linked package outside the repository is the installed one", async () => {
   const outside = tempDir("pmx-red-outside-");
   write(outside, "index.js", "module.exports = 1;\n");
   const TMPDIR = path.join(tempDir("pmx-red-tmp-"), "deeper"); // so that the relative link does not fit there by chance
