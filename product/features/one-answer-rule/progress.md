@@ -5,7 +5,7 @@ T-160: 검토 답을 세는 규칙 하나로.
 - 2026-12-26 task: T-160
 - 2026-12-26 reviewers: 1 (by 자율 작업, 시작 화면에서 승인)
 - 2026-12-26 size: 작지 않음 — 고치는 코드는 파일 하나지만 머지 관문이 세는 검토자를 정함 (by 자율 작업)
-- 2026-12-26 읽은 문서: TASKS.md T-160, product/PRODUCT.md, product/features/review-answer-kept/, docs/wiki/architecture/autonomous-{review,runner}.md, docs/wiki/policy/autonomous-merge.md, pmx-run·pmx-plan·pmx-review 스킬
+- 2026-12-26 읽은 문서: TASKS.md T-160, product/PRODUCT.md, product/features/review-answer-kept/, docs/wiki/architecture/autonomous-{review,runner,judging}.md, docs/wiki/policy/autonomous-merge.md, pmx-run·pmx-plan·pmx-review 스킬
 - 2026-12-26 확인: 이 컴퓨터의 자율 작업 검토 기록에서 센 답 109개가 모두 `REVIEW_SCHEMA`에 맞음(모두 Claude). 대화 기록이 남은 검토 세션 130개가 모두 StructuredOutput으로 답하고 그것이 마지막 말임. 외부 모델의 실제 답은 기록에 없음
 - 2026-12-26 decision: Claude 검토자는 `structured_output`만 세고 글의 JSON은 세지 않음 — 의견 셋 일치, 글은 예나 초안일 수 있음 (by 자율 작업)
 - 2026-12-26 decision: 정상으로 끝난 세션에는 "마지막 말" 조건을 더하지 않음 — 의견 셋 일치, Claude Code가 정상이라고 한 답임 (by 자율 작업)
@@ -20,3 +20,6 @@ T-160: 검토 답을 세는 규칙 하나로.
 - 2026-12-26 확인 못 함: 실제 밤샘 실행(가짜 `claude`·`gh`로만 확인)
 - 2026-12-26 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
 - 2026-12-26 self-correct: nothing due
+- 2026-12-26 note: `criticalsOf`를 `unkeptReviews`(재개 때 봉인에 없는 검토)와 함께 씀. 검토자가 보안이라고 적은 지적은 거기서도 그 표시가 남고 `unkept-…` 번호가 달라짐. 재개는 고정 복사본의 같은 코드로 돌므로 한 실행 안에서는 번호가 같음
+- 2026-12-26 확인: `main.mjs`가 걸린 위키 페이지(merge-gate, sessions, start, resume, parallel)를 구현 뒤에 읽음. 고칠 문장 없음. PR 글은 실행기의 검사(`taskPr`)를 통과함
+- 2026-12-26 verify: 바뀐 모듈, `TASKS.md`, `CHANGELOG.md`를 읽는 다른 테스트 파일 22개도 모두 통과 (human interventions: 0, none)
