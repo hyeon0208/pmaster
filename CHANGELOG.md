@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v2.1.0
+
+- WEAKER: one reviewer looks at a plan or a change by default (2 or 3 for risky work) instead of 1 to 5 by its size, and the final check of `/pmx-auto` has 1 reviewer instead of 3 when nothing risky was merged. To keep the old counts, set `"review": { "reviewers": { "min": 1, "max": 5 } }` in `workflow.config.json`.
+- WEAKER: when a leader session of `/pmx-auto` changes git settings, the runner puts them back, goes on and names them in the report (it still stops when one cannot be put back). Before, the task was held and the run stopped.
 - Folders that fit the stack. A new Next.js project keeps screens and server code apart: `src/components/<feature>` for screens, `src/server/<feature>` for `*-actions.ts`, `*-service.ts` and `*-repository.ts`, `src/schemas` for the input rules and types both use, and `src/lib` for small tools. **Existing projects keep their folders, names and checks**, also after `/pmx-update`.
   - Lint stops a component that imports server code other than an action, a repository called by anything but a service of its own feature, a page or route that skips the service, and code in a folder outside the structure. Every server file has `import 'server-only'`, so the build also stops browser code that imports one.
   - The Next.js guide says what each folder and file is for, which way in to use (`route.ts`, an action, or the page itself), and which of this is a Next.js rule and which is our choice.
