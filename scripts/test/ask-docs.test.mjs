@@ -10,11 +10,11 @@ import { adoptProject, commitAll, digestOf, env, git, initProject, landAdopt, re
 
 const SKILL = ".claude/skills/pmx-ask/SKILL.md";
 const AGENT = ".claude/agents/pmx-ask.md";
-const INDEX = "docs/INDEX.md";
+const INDEX = "docs/wiki/index.md";
 const PLACES = ["product/PRODUCT.md", "product/GLOSSARY.md", "frontend/design/", "product/features/"];
 const NONE = { en: "None yet.", ko: "아직 없음.", zh: "暂无。" };
 const row = (text, place) => text.split("\n").find((l) => l.startsWith("|") && l.includes(place)) ?? "";
-const links = (text, place) => row(text, place).includes(`](../${place})`);
+const links = (text, place) => row(text, place).includes(`](../../${place})`);
 const checkDocs = (root) => spawnSync(process.execPath, [path.join(root, "scripts/check-docs.mjs"), root], { encoding: "utf8", env });
 const hook = (root, input) => spawnSync(process.execPath, [path.join(repo, "scripts/lib/docs-guard.mjs")], {
   input: JSON.stringify({ cwd: root, session_id: "s1", ...input }), encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: root },
@@ -45,7 +45,7 @@ test("index-all-kinds: every kind has a place in the index, and one more plan or
       assert.ok(links(full, place), `${lang}: ${place} is linked`);
       assert.ok(!row(full, place).includes(NONE[lang]), `${lang}: ${place}`);
     }
-    assert.equal(full.split("\n").filter((l) => l.startsWith("## ")).length, 3, "places, topics, decisions");
+    assert.equal(full.split("\n").filter((l) => l.startsWith("## ")).length, 10, "the overview, seven kinds of wiki page, decisions, places");
     write(root, "frontend/design/pay/index.html", "<html></html>\n");
     write(root, "product/features/pay/intent.md", "# Pay\n");
     assert.equal(indexText(root, lang), full, `${lang}: one more plan or screen`);
@@ -61,7 +61,7 @@ test("index-all-kinds: every kind has a place in the index, and one more plan or
     assert.equal(r.status, 0, r.stderr);
     assert.ok(links(read(project, INDEX), place), `${place} after`);
     passes(project);
-    write(project, INDEX, read(project, INDEX).replace(`[${place}](../${place})`, place));
+    write(project, INDEX, read(project, INDEX).replace(`[${place}](../../${place})`, place));
     assert.match(checkDocs(project).stderr, /out of date.*the first or last policy, glossary, screen or plan/, "the check names this reason");
     hook(project, { hook_event_name: "PostToolUse", tool_name: "Write", tool_input: { file_path: path.join(project, file) }, tool_response: {} });
   }
@@ -81,9 +81,9 @@ test("ask-command: the skill answers with sources, says what is not written, and
 
   const steps = body.split("\n").filter((l) => /^\d+\. /.test(l));
   const step = (re) => { const i = steps.findIndex((l) => re.test(l)); assert.ok(i >= 0, `no step for ${re}`); return i; };
-  assert.ok(step(/docs\/INDEX\.md/) < step(/not in the docs/), "the docs come before the code");
+  assert.ok(step(/docs\/wiki\/index\.md/) < step(/not in the docs/), "the docs come before the code");
   assert.match(steps[step(/not in the docs/)], /say so.*code.*say that the answer comes from the code/);
-  assert.match(body, /How it works now: topic docs, then `product\/PRODUCT\.md`, then the code/);
+  assert.match(body, /How it works now: wiki pages, then topic docs .*then `product\/PRODUCT\.md`, then the code/);
   assert.match(body, /Why: decision records, then the feature's `intent\.md`/);
   assert.match(body, /disagree.*say so/);
   assert.match(body, /`file:line`/);
@@ -143,7 +143,7 @@ test("every-project: new and connected projects can ask, and a project's own ind
   }
   const index = read(wtOf(connected), INDEX);
   assert.ok(links(index, "product/PRODUCT.md"));
-  assert.match(index, /\[Our app\]\(topics\/app\.md\)/);
+  assert.match(index, /\[Our app\]\(\.\.\/topics\/app\.md\)/);
   passes(wtOf(connected));
   assert.equal(readFileSync(path.join(wtOf(own), "docs/index.md"), "utf8"), OWN);
 });
@@ -165,11 +165,11 @@ test("every-project: the index fits what a clone has, not what lies in one perso
   write(dirty, "product/features/cart/intent.md", "# Cart\n");
   // A project that keeps its own docs-index.mjs gets the index that one writes, not the release's.
   const LIB = "scripts/lib/docs-index.mjs";
-  const src = sourceWith("v1.3.0", (d) => write(d, LIB, read(d, LIB).replace('title: "Docs index"', 'title: "Docs of v1.3.0"')));
+  const src = sourceWith("v1.3.0", (d) => write(d, LIB, read(d, LIB).replace('title: "Service wiki"', 'title: "Docs of v1.3.0"')));
   const kept = initProject();
   write(kept, LIB, `${read(kept, LIB)}// ours\n`);
   commitAll(kept);
-  for (const [dir, title] of [[dirty, "# Docs of v1.3.0"], [kept, "# Docs index"]]) {
+  for (const [dir, title] of [[dirty, "# Docs of v1.3.0"], [kept, "# Service wiki"]]) {
     const p = update(dir, ["--source", src, "--to", "v1.3.0"]);
     const r = update(dir, ["--source", src, "--to", "v1.3.0", "--yes", digestOf(p)]);
     assert.equal(r.status, 0, r.stdout + r.stderr);

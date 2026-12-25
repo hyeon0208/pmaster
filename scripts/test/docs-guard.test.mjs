@@ -1,5 +1,5 @@
 // docs-guard criteria: required docs must be read (whole file, by the main agent) before code changes; unrelated
-// folders need nothing; a changed doc or a compacted conversation needs a new read; docs/INDEX.md is generated and
+// folders need nothing; a changed doc or a compacted conversation needs a new read; docs/wiki/index.md is generated and
 // checked; the session start carries the doc list, never doc bodies. Reads come from the session transcript
 // (records-cleanup), so these fixtures write transcript entries the way Claude Code does.
 import { test } from "node:test";
@@ -227,7 +227,7 @@ test("criterion 3: the agent's own edit of a doc and progress.md appends do not 
 
 test("criterion 4: docs:index writes INDEX.md and check-docs passes", () => {
   const root = project();
-  const index = readFileSync(path.join(root, "docs/INDEX.md"), "utf8");
+  const index = readFileSync(path.join(root, "docs/wiki/index.md"), "utf8");
   assert.match(index, /docs\/topics\/order\.md|topics\/order\.md/);
   assert.match(index, /0001-orders-in-postgres\.md/);
   assert.match(index, /Read when changing how orders are reserved\./);
@@ -241,7 +241,7 @@ test("criterion 4: a doc missing from INDEX.md, or a removed one still listed, f
   write(root, "docs/topics/auth.md", "---\ndescription: Read when changing login.\npaths:\n  - frontend/src/**\n---\n# 인증\n");
   let r = checkDocs(root);
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /INDEX\.md/);
+  assert.match(r.stderr, /wiki\/index\.md/);
   assert.match(r.stderr, /auth\.md/);
   spawnSync(process.execPath, [INDEX, root]);
   assert.equal(checkDocs(root).status, 0);
@@ -267,7 +267,7 @@ test("criterion 4: the hook rebuilds INDEX.md when the agent writes a topic", ()
   const root = project();
   write(root, "docs/topics/auth.md", "---\ndescription: Read when changing login.\npaths:\n  - frontend/src/**\n---\n# 인증\n");
   hook(root, { hook_event_name: "PostToolUse", tool_name: "Write", tool_input: { file_path: path.join(root, "docs/topics/auth.md") }, tool_response: {} });
-  assert.match(readFileSync(path.join(root, "docs/INDEX.md"), "utf8"), /auth\.md/);
+  assert.match(readFileSync(path.join(root, "docs/wiki/index.md"), "utf8"), /auth\.md/);
   assert.equal(checkDocs(root).status, 0);
 });
 
@@ -306,14 +306,14 @@ import { adoptPlan, analyze } from "../lib/install/adopt.mjs";
 const fixture = (n) => JSON.parse(readFileSync(path.join(import.meta.dirname, "fixtures", "pmx-init", `${n}.answers.json`), "utf8"));
 
 test("new projects: docs/topics, docs/adr, INDEX.md in docsLanguage, README link, PLAN.md table; check-docs passes", () => {
-  for (const [lang, extra, heading] of [["en", {}, "Topics"], ["ko", {}, "주제 문서"], ["zh", { frontend: "none" }, "主题文档"], ["en", { backend: "none", kotlinPackage: undefined, infra: "none" }, "Topics"]]) {
+  for (const [lang, extra, heading] of [["en", {}, "Service wiki"], ["ko", {}, "서비스 위키"], ["zh", { frontend: "none" }, "服务 Wiki"], ["en", { backend: "none", kotlinPackage: undefined, infra: "none" }, "Service wiki"]]) {
     const { answers, errors } = normalize({ ...fixture("default"), docsLanguage: lang, ...extra });
     assert.deepEqual(errors, []);
     const files = planFiles(answers);
-    for (const f of ["docs/topics/README.md", "docs/adr/README.md", "docs/INDEX.md"]) assert.ok(files.has(f), `${lang}: ${f}`);
+    for (const f of ["docs/topics/README.md", "docs/adr/README.md", "docs/wiki/README.md", "docs/wiki/index.md"]) assert.ok(files.has(f), `${lang}: ${f}`);
     const t = (f) => files.get(f).data.toString("utf8");
-    assert.match(t("docs/INDEX.md"), new RegExp(heading));
-    assert.match(t("README.md"), /\]\(docs\/INDEX\.md\)/);
+    assert.match(t("docs/wiki/index.md"), new RegExp(heading));
+    assert.match(t("README.md"), /\]\(docs\/wiki\/index\.md\)/);
     assert.match(t("PLAN.md"), /^\|---\|---\|---\|---\|$/m, lang);
     assert.doesNotMatch(t("PLAN.md"), /\{\{|<!-- if:/);
     const out = tempDir("docs-guard-init-");
@@ -337,16 +337,16 @@ const adoptFiles = (dir) => {
 
 test("connected projects: docs files are added only when the project has none of its own", () => {
   const fresh = adoptFiles(adoptTarget({}));
-  for (const f of ["docs/topics/README.md", "docs/adr/README.md", "docs/INDEX.md"]) assert.ok(fresh.create.has(f), f);
+  for (const f of ["docs/topics/README.md", "docs/adr/README.md", "docs/wiki/README.md", "docs/wiki/index.md"]) assert.ok(fresh.create.has(f), f);
   assert.match(fresh.create.get("PLAN.md").data.toString("utf8"), /^\|---\|---\|---\|---\|$/m);
   const own = adoptFiles(adoptTarget({ "docs/adr/001-old.md": "# old\n" }));
-  for (const f of ["docs/topics/README.md", "docs/adr/README.md", "docs/INDEX.md"]) assert.ok(!own.create.has(f), f);
+  for (const f of ["docs/topics/README.md", "docs/adr/README.md", "docs/wiki/README.md", "docs/wiki/index.md"]) assert.ok(!own.create.has(f), f);
   assert.ok(own.notes.some((n) => /docs-guard/.test(n)));
   // A project's own docs/index.md (any case) also keeps pmaster's docs files out, on case-sensitive disks too.
   for (const name of ["docs/index.md", "docs/Index.md"]) {
     const dir = adoptTarget({ [name]: "# my index\n" });
     const plan = adoptFiles(dir);
-    for (const f of ["docs/topics/README.md", "docs/adr/README.md", "docs/INDEX.md"]) assert.ok(!plan.create.has(f), `${name}: ${f}`);
+    for (const f of ["docs/topics/README.md", "docs/adr/README.md", "docs/wiki/README.md", "docs/wiki/index.md"]) assert.ok(!plan.create.has(f), `${name}: ${f}`);
     assert.ok(plan.notes.some((n) => /docs-guard/.test(n)), name);
   }
 });
@@ -382,10 +382,10 @@ test("review 2: a project's own docs/topics stays unchecked until it opts in wit
 
 test("review 2: once on (pmaster's topics guide is there), a deleted INDEX.md fails check-docs", () => {
   const root = project();
-  spawnSync("rm", [path.join(root, "docs/INDEX.md")]);
+  spawnSync("rm", [path.join(root, "docs/wiki/index.md")]);
   const r = checkDocs(root);
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /INDEX\.md is missing/);
+  assert.match(r.stderr, /docs\/wiki\/index\.md is missing/);
 });
 
 test("review 3: CLAUDE.md @ lines fail only for docs/, PLAN.md and product/ in a project that is on", () => {

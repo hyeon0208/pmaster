@@ -4,7 +4,7 @@ Technical and platform decisions for {{name}}. Product policy lives in `product/
 
 ## Stack
 
-One row per choice; link the decision record (`docs/adr/NNNN-….md`) that says why. Versions follow the baseline in `docs/reference-code/`. Data ownership, auth and concurrency are not here: they go in topic docs (`docs/topics/`, listed in `docs/INDEX.md`).
+One row per choice; link the decision record (`docs/adr/NNNN-….md`) that says why. Versions follow the baseline in `docs/reference-code/`. Data ownership, auth and concurrency are not here: they go in the service wiki (`docs/wiki/`, listed in `docs/wiki/index.md`).
 
 | Area | Choice | Version | Decision record |
 |---|---|---|---|

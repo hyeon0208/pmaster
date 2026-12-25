@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { indexBlocker, indexText } from "../docs-index.mjs";
+import { docsOn, hasOldIndex, INDEX, indexBlocker, indexText, OLD_INDEX, ownWiki } from "../docs-index.mjs";
 import { fromOldKeys, gitConfig, oldKeysIn, withMode } from "../git-config.mjs";
 import { protectedRow } from "../protected-paths.mjs";
 import { OFFICIAL_SOURCE, RECORD, compareVersions, recordedSource, newer, parseVersion, readRecord, releases } from "../update/notice.mjs";
@@ -385,16 +385,20 @@ export function plan(o) {
   }
   const oldSkills = Object.keys(baseHashes).map((rel) => /^\.claude\/skills\/([^/]+)\//.exec(rel)?.[1]).filter(Boolean);
   const actions = [...fileActions(project, next.files, baseHashes), ...blockActions(project, next.blocks, blockBase, a.adopt ? null : [...skillsFor(a), ...oldSkills])];
-  // The docs guard of this release needs docs/INDEX.md next to docs/topics/README.md. It is the project's generated
-  // file, built from the project's own docs: added when missing, and written again when this release words it differently
-  // (the docs check compares the whole text). An index without pmaster's mark is the project's own and stays.
-  const guide = next.files.has("docs/topics/README.md") || existsSync(path.join(project, "docs/topics/README.md"));
-  // Not where adopt left the project's own docs unchecked (ownDocs): adding the index would opt it in unasked.
-  if (guide && !next.install?.ownDocs && !existsSync(path.join(project, "docs/INDEX.md"))) {
-    actions.push({ rel: "docs/INDEX.md", kind: "add", newData: Buffer.from(indexText(project, a.docsLanguage)), mode: 0o644, newHash: null, curHash: null });
-  } else if (existsSync(path.join(project, "docs/INDEX.md")) && !indexBlocker(project)) {
-    const cur = readFileSync(path.join(project, "docs/INDEX.md")), next = Buffer.from(indexText(project));
-    if (!cur.equals(next)) actions.push({ rel: "docs/INDEX.md", kind: "replace", newData: next, newHash: sha256(next), curHash: sha256(cur) });
+  // The docs guard of this release needs its index, docs/wiki/index.md. It is the project's generated file, built from the
+  // project's own docs: added when missing, and written again when this release words it differently (the docs check
+  // compares the whole text); the one an earlier release left at docs/INDEX.md goes. An index without pmaster's mark is
+  // the project's own and stays. Not where adopt left the project's own docs unchecked (ownDocs): adding the index would
+  // opt it in unasked.
+  if (docsOn(project) || (next.files.has("docs/topics/README.md") && !next.install?.ownDocs)) {
+    if (ownWiki(project)) refuse("docs/wiki/ is the project's own folder, and this release keeps the service wiki there: its files would be checked by pmaster's rules. Rename it (for example git mv docs/wiki docs/our-wiki), commit, then run the update again");
+    const cur = readOr(path.join(project, INDEX));
+    if (!indexBlocker(project)) {
+      const fresh = Buffer.from(cur ? indexText(project) : indexText(project, a.docsLanguage));
+      if (!cur) actions.push({ rel: INDEX, kind: "add", newData: fresh, mode: 0o644, newHash: null, curHash: null });
+      else if (!cur.equals(fresh)) actions.push({ rel: INDEX, kind: "replace", newData: fresh, newHash: sha256(fresh), curHash: sha256(cur) });
+      if (hasOldIndex(project)) actions.push({ rel: OLD_INDEX, kind: "delete", newData: null, newHash: null, curHash: sha256(readOr(path.join(project, OLD_INDEX))) });
+    }
   }
   for (const x of actions) x.abs = path.join(project, x.rel);
 
@@ -512,7 +516,7 @@ export function apply(p, o) {
   if (add0.status !== 0) refuse(`could not make the worktree ${wt}: ${add0.stderr.trim()}`);
   const undo = `git worktree remove --force ${wt} && git branch -D ${branch}`;
 
-  const touched = [];
+  let touched = [];
   const at = (rel) => path.join(wt, rel);
   for (const x of p.actions) {
     if (x.block) {
@@ -535,10 +539,11 @@ export function apply(p, o) {
   if (p.config.text) { writeFileSync(at("workflow.config.json"), p.config.text); touched.push("workflow.config.json"); }
   // The index is made again here, by the docs-index.mjs the update leaves and from the files of this branch: the checkout
   // the plan read may hold files that are not committed, and a kept docs-index.mjs or merged settings word it otherwise.
-  if (existsSync(at("docs/INDEX.md")) && !indexBlocker(wt) && existsSync(at("scripts/lib/docs-index.mjs"))) {
+  if (existsSync(at(INDEX)) && !indexBlocker(wt) && existsSync(at("scripts/lib/docs-index.mjs"))) {
     const r = spawnSync(process.execPath, [at("scripts/lib/docs-index.mjs"), wt], { cwd: wt, encoding: "utf8" });
-    if (r.status !== 0) console.log(`note: docs/INDEX.md was not made again: ${r.stderr.trim()}`);
-    touched.push("docs/INDEX.md");
+    if (r.status !== 0) console.log(`note: ${INDEX} was not made again: ${r.stderr.trim()}`);
+    // A kept docs-index.mjs of an earlier release writes and checks the old place: one index, where that one looks.
+    if (hasOldIndex(wt)) { rmSync(at(INDEX)); touched = [...touched.filter((f) => f !== INDEX), OLD_INDEX]; } else touched.push(INDEX);
   }
   mkdirSync(at(".pmaster"), { recursive: true });
   writeFileSync(at(RECORD), p.recordData);

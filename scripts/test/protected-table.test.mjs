@@ -120,7 +120,7 @@ const ENTRIES = {
   "scripts/lib/docs-guard.mjs PreToolUse": { loads: ["scripts/lib/docs-index.mjs"], did: /product\/features\/demo\/intent\.md/ },
   "scripts/lib/docs-guard.mjs PostToolUse": {
     loads: ["scripts/lib/docs-index.mjs"], input: (dir) => ({ tool_input: { file_path: path.join(dir, "docs/topics/pmx-update.md") } }),
-    spoil: { "docs/INDEX.md": "<!-- pmaster:docs-index -->\n" }, did: (dir) => readFileSync(path.join(dir, "docs/INDEX.md"), "utf8").includes("pmx-update.md"),
+    spoil: { "docs/wiki/index.md": "<!-- pmaster:docs-index -->\n" }, did: (dir) => readFileSync(path.join(dir, "docs/wiki/index.md"), "utf8").includes("pmx-update.md"),
   },
   "scripts/lib/docs-guard.mjs SessionStart": { loads: ["scripts/lib/docs-index.mjs"], did: /docs\/topics\/pmx-update\.md/ },
   "scripts/lib/stop-hook.mjs": { loads: ["scripts/lib/task-records.mjs", "scripts/verify", "scripts/lib/verify/main.mjs"], did: (dir) => existsSync(path.join(dir, ".pmaster/evidence/demo")) },
@@ -139,7 +139,7 @@ const ENTRIES = {
   "scripts/audit-run": { loads: ["scripts/lib/audit/audit.mjs"], did: /protected paths changed.*guard\.mjs[\s\S]*PASS/ },
   "scripts/land": { loads: ["scripts/lib/land.mjs", "scripts/verify", "scripts/audit-run"], did: /VERIFIED[\s\S]*PASS[\s\S]*git merge --ff-only feat/ },
   "scripts/check-config.mjs": { loads: ["scripts/lib/json-schema.mjs"], did: /: ok/ },
-  "scripts/check-docs.mjs": { loads: ["scripts/lib/docs-index.mjs"], spoil: { "docs/INDEX.md": "<!-- pmaster:docs-index -->\n" }, did: /docs\/INDEX\.md/ },
+  "scripts/check-docs.mjs": { loads: ["scripts/lib/docs-index.mjs"], spoil: { "docs/wiki/index.md": "<!-- pmaster:docs-index -->\n" }, did: /docs\/wiki\/index\.md/ },
   "scripts/check-private.mjs": { loads: [], did: /no personal paths/ },
   "scripts/check-secrets": { loads: ["scripts/lib/env-files.mjs"], did: /gitleaks stub/ },
   "scripts/check-skills.mjs": { loads: [], did: /[1-9]\d* skills/ },

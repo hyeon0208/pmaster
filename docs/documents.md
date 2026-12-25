@@ -1,5 +1,5 @@
 # Documents and files
-<!-- updated: 2026-12-24 -->
+<!-- updated: 2026-12-25 -->
 <!-- pmaster:documents -->
 
 Languages: English | [한국어](documents.ko.md) | [中文](documents.zh.md)
@@ -45,9 +45,11 @@ Every document and file pmaster makes and uses: where it lives, who writes it, w
 
 | What | Where | Who writes it | When it is read | In Git | When it is deleted |
 |---|---|---|---|---|---|
-| Topic doc (how a part works now) | `docs/topics/<name>.md` | AI, kept up to date | before changing the code under its `paths` (the docs guard blocks until it is read) | yes | never (edited as it changes) |
+| Wiki page (what the service does and how it works now, by subject) | `docs/wiki/<kind>/<name>.md`, `docs/wiki/overview.md` | AI, kept up to date | to answer a question or plan a change; before changing the code under its `paths`, if it has any (the docs guard blocks until it is read) | yes | never (edited as it changes) |
+| Rules for wiki pages | `docs/wiki/README.md` | pmaster | before writing a page | yes | never |
+| Topic doc (how a part works now, not moved to the wiki yet) | `docs/topics/<name>.md` | AI, kept up to date | before changing the code under its `paths` (the docs guard blocks until it is read) | yes | never (edited as it changes) |
 | Decision record (why) | `docs/adr/NNNN-<title>.md` | AI, a person approves | when you need the why or change a decision | yes | never (superseded by a new record) |
-| Docs index | `docs/INDEX.md` | `npm run docs:index` and the docs guard | at the start of a session (one line per doc) | yes | rebuilt |
+| Wiki index | `docs/wiki/index.md` | `npm run docs:index` and the docs guard | first, when a question is asked or a change is planned | yes | rebuilt |
 | How it works, settings, this guide | `docs/how-it-works.md`, `docs/configuration.md`, `docs/documents.md` (and translations) | a person or AI with the change | by people | yes | never |
 
 ## Settings

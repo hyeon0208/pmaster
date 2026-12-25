@@ -5,7 +5,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { indexBlocker, indexText, placeFiles } from "../docs-index.mjs";
+import { INDEX, indexBlocker, indexText, ownWiki, placeFiles } from "../docs-index.mjs";
 import { codeownersText, isProtectedRel } from "../guard.mjs";
 import { excludeHint, untrackedPaths } from "../land.mjs";
 import { backendGradleVersions } from "../gradle-versions.mjs";
@@ -205,13 +205,15 @@ export function analyze(target) {
 // when the root package.json is the app's) and leaves out rows of checks that are off there.
 function agentsBlock(src, a, { appPackage = false, ownDocs = false } = {}) {
   const drop = ["Project Initialization", ...(a.design === "none" ? ["Design Synchronization"] : [])];
-  const off = ["CODEOWNERS matches the guard", "| `docs/documents.md` lists every", ...(ownDocs ? ["| Read a doc's whole file", "| `docs/INDEX.md` matches"] : [])];
+  const off = ["CODEOWNERS matches the guard", "| `docs/documents.md` lists every", ...(ownDocs ? ["| Read a doc's whole file", "| `docs/wiki/index.md` matches"] : [])];
   let t = dropSections(read(src, "AGENTS.md"), drop).split("\n").filter((l) => !off.some((o) => l.includes(o))).join("\n");
   if (!t.includes(".github/workflows/ci.yml")) throw new Error('pmaster AGENTS.md no longer names ".github/workflows/ci.yml"; update adopt.mjs agentsBlock');
   t = t.replaceAll(".github/workflows/ci.yml", ".github/workflows/pmaster.yml");
   if (appPackage) t = t.replaceAll("`npm run check:docs`", "`node scripts/check-docs.mjs`");
   const swaps = [
     ["the matching implementation reference, then the existing code", "the existing code, then the implementation reference that points at it"],
+    // Its docs are where it keeps them: the block names no wiki that is not there.
+    ...(ownDocs ? [[/The service wiki, `docs\/wiki\/`, .*?`docs\/wiki\/index\.md` lists them all\./.exec(t)?.[0] ?? "The service wiki, `docs/wiki/`, …", "How things work now and why is in the project's own docs (`docs/`)."]] : []),
     ["The reference is the source of conventions and code style.", "This project's reference points at the existing code. When the reference and the existing code differ, the existing code is right; fix the reference."],
   ];
   for (const [from, to] of swaps) {
@@ -364,12 +366,12 @@ export function adoptFiles(a, target, src = PMASTER, { appPackage, ownDocs, docs
     files.set("product/GLOSSARY.md", text(fill(read(DOCS, path.join(a.docsLanguage, "GLOSSARY.md")), vars, {})));
     files.differences = vars.differences;
   }
-  // docs-guard: topic docs, decision records and their index, only when the project has none of its own. Its own docs
+  // docs-guard: the wiki, topic docs, decision records and their index, only when the project has none of its own. Its own docs
   // stay as they are and are not checked or guarded until it opts in (npm run docs:index writes the marked index).
-  if (ownDocs) notes.push(`the project has its own docs/adr, docs/topics or docs/index.md: docs-guard files were not added, and its docs are not checked. To opt in, give topic docs and decision records pmaster's front matter (docs/topics/README.md in pmaster) and run ${appPackage ? "node scripts/lib/docs-index.mjs" : "npm run docs:index"}.`);
+  if (ownDocs) notes.push(`the project has its own docs/adr, docs/topics, docs/wiki or docs/index.md: docs-guard files were not added, and its docs are not checked. To opt in, rename an index of its own, give its wiki pages, topic docs and decision records pmaster's front matter (docs/wiki/README.md and docs/adr/README.md in pmaster) and run ${appPackage ? "node scripts/lib/docs-index.mjs" : "npm run docs:index"}.`);
   else {
-    for (const f of ["docs/topics/README.md", "docs/adr/README.md"]) files.set(f, { data: readFileSync(path.join(src, f)), mode: 0o644 });
-    if (docs) files.set("docs/INDEX.md", text(indexText(null, a.docsLanguage, [], [...placeFiles(target), ...files.keys()])));
+    for (const f of ["docs/wiki/README.md", "docs/topics/README.md", "docs/adr/README.md"]) files.set(f, { data: readFileSync(path.join(src, f)), mode: 0o644 });
+    if (docs) files.set(INDEX, text(indexText(null, a.docsLanguage, [], [...placeFiles(target), ...files.keys()])));
   }
   return { files, notes };
 }
@@ -382,7 +384,7 @@ export const BLOCK_MARKS = { "AGENTS.md": [MD_BEGIN, MD_END], "CLAUDE.md": [MD_B
 export function adoptPlan(a, target, src = PMASTER) {
   const skills = skillsFor(a);
   const appPackage = has(target, "package.json");
-  const ownDocs = ["docs/topics", "docs/adr", "docs/INDEX.md"].some((d) => has(target, d)) || Boolean(indexBlocker(target));
+  const ownDocs = ["docs/topics", "docs/adr", "docs/INDEX.md"].some((d) => has(target, d)) || ownWiki(target) || Boolean(indexBlocker(target));
   const { files, notes } = adoptFiles(a, target, src, { appPackage, ownDocs });
   const vars = { differences: files.differences };
   const create = new Map(), skip = [], refuse = [];

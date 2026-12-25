@@ -1,16 +1,17 @@
 #!/usr/bin/env node
-// Project docs (docs-guard): topic docs (docs/topics/<name>.md, how it works now) and decision records
-// (docs/adr/NNNN-<title>.md, why it was chosen). Each has front matter in one form only, read the same way by the
-// hook (scripts/lib/docs-guard.mjs) and the check (scripts/check-docs.mjs):
+// Project docs (docs-guard, wiki-frame): the service wiki (docs/wiki/<kind>/<name>.md, one page per subject), topic docs not
+// moved there yet (docs/topics/<name>.md, how it works now) and decision records (docs/adr/NNNN-<title>.md, why it was
+// chosen). Each has front matter in one form only, read the same way by the hook (scripts/lib/docs-guard.mjs) and the
+// check (scripts/check-docs.mjs):
 //   ---
-//   description: Read when <situation>.      (English)
-//   paths:                                   (topics only: code that needs this doc read first)
+//   description: <one line>                  (wiki pages: in docsLanguage; topics and records: English, "Read when …")
+//   paths:                                   (code that needs this doc read first; topics always, wiki pages when there is some)
 //     - backend/src/**/order/**
 //   ---
-// This module builds docs/INDEX.md from titles and descriptions, finds the docs a file change needs, and lists
-// what is wrong with the docs. Usage: node scripts/lib/docs-index.mjs [root]  (writes docs/INDEX.md)
+// This module builds docs/wiki/index.md from titles and descriptions, finds the docs a file change needs, and lists
+// what is wrong with the docs. Usage: node scripts/lib/docs-index.mjs [root]  (writes docs/wiki/index.md)
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { activeState } from "./task-state.mjs";
@@ -19,6 +20,12 @@ const KINDS = [
   { kind: "topic", dir: "docs/topics", name: /^[a-z0-9]+(-[a-z0-9]+)*\.md$/, rule: "<english-name>.md" },
   { kind: "adr", dir: "docs/adr", name: /^\d{4}-[a-z0-9]+(-[a-z0-9]+)*\.md$/, rule: "NNNN-<english-title>.md" },
 ];
+// The kinds of wiki page, one folder each. overview.md, the service at a glance, is in none of them.
+const WIKI = "docs/wiki";
+const WIKI_KINDS = ["policy", "features", "screens", "architecture", "operations", "decisions", "lessons"];
+const WIKI_PLACE = new RegExp(`^(overview|(${WIKI_KINDS.join("|")})/[^/]+)\\.md$`);
+const WIKI_RULE = `${WIKI}/overview.md or ${WIKI}/<kind>/<english-name>.md, with <kind> one of ${WIKI_KINDS.join(", ")}`;
+const MAX_LINE = 150; // a wiki page's description: the ones with paths are in every session
 const SKIP = /^README(\.[^.]+)?\.md$/;
 
 // Glob to RegExp for paths entries: ** any folders, * and ? within one name. Own code, not fs.globSync or
@@ -50,28 +57,37 @@ export function projectFiles(root, dir = "") {
   });
 }
 
-// { description, paths, title } or null when the file has no front matter.
+// { description, paths, title, other } or null when the file has no front matter. paths: null when it is not there, empty
+// when nothing in it can be read; other: lines that are neither description nor paths.
 export function frontMatter(text) {
   const m = /^---\n([\s\S]*?)\n---\n/.exec(text.replace(/\r\n/g, "\n"));
   const title = /^#\s+(.+)$/m.exec(m ? text.slice(m[0].length) : text)?.[1].trim() ?? null;
   if (!m) return null;
-  const out = { description: null, paths: null, title };
+  const out = { description: null, paths: null, title, other: [] };
   let list = null;
   for (const line of m[1].split("\n")) {
     const item = /^\s+-\s+(.+?)\s*$/.exec(line);
     if (item && list) { out[list].push(item[1].replace(/^["']|["']$/g, "")); continue; }
     const kv = /^([a-z]+):\s*(.*?)\s*$/.exec(line);
     list = null;
-    if (!kv) continue;
-    if (kv[1] === "description") out.description = kv[2] || null;
-    if (kv[1] === "paths" && kv[2] === "") { out.paths = []; list = "paths"; }
+    if (kv?.[1] === "description") out.description = kv[2] || null;
+    else if (kv?.[1] === "paths") { out.paths = []; if (kv[2] === "") list = "paths"; }
+    else if (line.trim()) out.other.push(line.trim());
   }
   return out;
 }
 
-// Every topic and decision record: { rel, kind, name, title, description, paths, front }. READMEs are guides, not docs.
+// Every wiki page, topic and decision record: { rel, kind, name, title, description, paths, front }, a wiki page also with
+// its folder (section). READMEs are guides, not docs; so is the index.
 export function collectDocs(root) {
   const docs = [];
+  for (const rel of projectFiles(root, WIKI).sort()) {
+    const name = rel.slice(WIKI.length + 1);
+    if (!name.endsWith(".md") || SKIP.test(name) || name.toLowerCase() === "index.md") continue;
+    const front = frontMatter(readFileSync(path.join(root, rel), "utf8"));
+    docs.push({ rel, kind: "wiki", section: name.includes("/") ? name.split("/")[0] : "overview", name, nameOk: /^[a-z0-9]+(-[a-z0-9]+)*\.md$/.test(path.basename(name)), rule: WIKI_RULE, front,
+      title: front?.title ?? name, description: front?.description ?? "", paths: front?.paths ?? [] });
+  }
   for (const k of KINDS) {
     const dir = path.join(root, k.dir);
     if (!existsSync(dir)) continue;
@@ -87,7 +103,7 @@ export function collectDocs(root) {
 }
 
 // The other places to look things up. The index names each one once, with a link when something is there, and never the
-// single plans or screens: a line per feature would make every two feature branches conflict in docs/INDEX.md.
+// single plans or screens: a line per feature would make every two feature branches conflict in the index.
 const PLACES = [
   { key: "policy", rel: "product/PRODUCT.md", file: /^product\/PRODUCT\.md$/ },
   { key: "terms", rel: "product/GLOSSARY.md", file: /^product\/GLOSSARY\.md$/ },
@@ -105,9 +121,9 @@ export function placeFiles(root) {
 }
 
 const LABELS = {
-  en: { title: "Docs index", intro: "Generated by `npm run docs:index` from each doc's title and description. Do not edit by hand.", places: "Policy, terms, screens and plans", where: "Where", policy: "Product policy", terms: "Glossary (terms and code names)", screens: "Screen designs (a folder per feature)", plans: "Feature plans (a folder per feature: what was planned and why; TASKS.md says whether it is done)", topics: "Topics (how it works now)", adr: "Decisions (why it was chosen)", doc: "Doc", when: "Read when", none: "None yet." },
-  ko: { title: "문서 색인", intro: "`npm run docs:index`가 문서마다 제목과 description을 모아 만든다. 손으로 고치지 않는다.", places: "정책, 용어, 화면, 기획", where: "위치", policy: "제품 정책", terms: "용어집 (용어와 코드 이름)", screens: "화면 디자인 (기능마다 폴더 하나)", plans: "기능별 기획 (기능마다 폴더 하나. 무엇을 왜 만들기로 했나. 끝났는지는 TASKS.md에 있다)", topics: "주제 문서 (지금 어떻게 동작하나)", adr: "결정 기록 (왜 그렇게 골랐나)", doc: "문서", when: "언제 읽나", none: "아직 없음." },
-  zh: { title: "文档索引", intro: "由 `npm run docs:index` 根据每篇文档的标题和 description 生成。不要手动修改。", places: "政策、术语、界面和规划", where: "位置", policy: "产品政策", terms: "术语表（术语和代码名称）", screens: "界面设计（每个功能一个文件夹）", plans: "功能规划（每个功能一个文件夹：计划做什么、为什么；是否完成见 TASKS.md）", topics: "主题文档（现在如何运作）", adr: "决策记录（为什么这样选择）", doc: "文档", when: "何时阅读", none: "暂无。" },
+  en: { title: "Service wiki", intro: "Generated by `npm run docs:index` from each doc's title and description. Do not edit by hand.", places: "Where policy, terms, screens and plans are", where: "Where", policy: "Product policy", terms: "Glossary (terms and code names)", screens: "Screen designs (a folder per feature)", plans: "Feature plans (a folder per feature: what was planned and why; TASKS.md says whether it is done)", topics: "Topics not moved to the wiki yet (how it works now)", adr: "Decision records (why it was chosen)", doc: "Doc", when: "Read when", none: "None yet.", overview: "The service at a glance", policy_: "Policy", features_: "Features", screens_: "Screens", architecture_: "Architecture", operations_: "Operations", decisions_: "Decisions at a glance", lessons_: "Lessons" },
+  ko: { title: "서비스 위키", intro: "`npm run docs:index`가 문서마다 제목과 description을 모아 만든다. 손으로 고치지 않는다.", places: "정책, 용어, 화면, 기획이 있는 곳", where: "위치", policy: "제품 정책", terms: "용어집 (용어와 코드 이름)", screens: "화면 디자인 (기능마다 폴더 하나)", plans: "기능별 기획 (기능마다 폴더 하나. 무엇을 왜 만들기로 했나. 끝났는지는 TASKS.md에 있다)", topics: "아직 위키로 옮기지 않은 주제 문서 (지금 어떻게 동작하나)", adr: "결정 기록 (왜 그렇게 골랐나)", doc: "문서", when: "언제 읽나", none: "아직 없음.", overview: "서비스 한눈에 보기", policy_: "정책", features_: "기능", screens_: "화면", architecture_: "구조", operations_: "운영", decisions_: "결정 요약", lessons_: "배운 점" },
+  zh: { title: "服务 Wiki", intro: "由 `npm run docs:index` 根据每篇文档的标题和 description 生成。不要手动修改。", places: "政策、术语、界面和规划的位置", where: "位置", policy: "产品政策", terms: "术语表（术语和代码名称）", screens: "界面设计（每个功能一个文件夹）", plans: "功能规划（每个功能一个文件夹：计划做什么、为什么；是否完成见 TASKS.md）", topics: "尚未移入 Wiki 的主题文档（现在如何运作）", adr: "决策记录（为什么这样选择）", doc: "文档", when: "何时阅读", none: "暂无。", overview: "服务一览", policy_: "政策", features_: "功能", screens_: "界面", architecture_: "架构", operations_: "运维", decisions_: "决定摘要", lessons_: "经验教训" },
 };
 
 export function docsLanguage(root) {
@@ -119,18 +135,27 @@ const cell = (s) => String(s).replaceAll("|", "\\|");
 // files: what the places are told from; an installer passes the files it is about to write.
 export function indexText(root, lang = docsLanguage(root), docs = collectDocs(root), files = placeFiles(root)) {
   const L = LABELS[lang] ?? LABELS.en;
-  const places = PLACES.map((p) => `| ${L[p.key]} | ${files.some((f) => p.file.test(f)) ? `[${p.rel}](../${p.rel})` : `${p.rel}: ${L.none}`} |`);
+  const places = PLACES.map((p) => `| ${L[p.key]} | ${files.some((f) => p.file.test(f)) ? `[${p.rel}](../../${p.rel})` : `${p.rel}: ${L.none}`} |`);
   const table = (kind) => {
     const rows = docs.filter((d) => d.kind === kind);
     if (!rows.length) return [L.none];
-    return [`| ${L.doc} | ${L.when} |`, "|---|---|", ...rows.map((d) => `| [${cell(d.title)}](${d.rel.slice("docs/".length)}) | ${cell(d.description)} |`)];
+    return [`| ${L.doc} | ${L.when} |`, "|---|---|", ...rows.map((d) => `| [${cell(d.title)}](../${d.rel.slice("docs/".length)}) | ${cell(d.description)} |`)];
   };
-  return [`# ${L.title}`, "", INDEX_MARK, "", L.intro, "", `## ${L.places}`, "", `| ${L.doc} | ${L.where} |`, "|---|---|", ...places, "", `## ${L.topics}`, "", ...table("topic"), "", `## ${L.adr}`, "", ...table("adr"), ""].join("\n");
+  // One heading per kind, also without a page: what is missing shows. Topics only while some are left.
+  const wiki = ["overview", ...WIKI_KINDS].flatMap((s) => {
+    const pages = docs.filter((d) => d.kind === "wiki" && d.section === s);
+    return [`## ${L[`${s}_`] ?? L[s]} (${s === "overview" ? "overview.md" : `${s}/`})`, "", ...(pages.length ? pages.map((d) => `- [${d.title}](${d.name}): ${d.description}`) : [L.none]), ""];
+  });
+  const topics = docs.some((d) => d.kind === "topic") ? [`## ${L.topics}`, "", ...table("topic"), ""] : [];
+  return [`# ${L.title}`, "", INDEX_MARK, "", L.intro, "", ...wiki, ...topics, `## ${L.adr}`, "", ...table("adr"), "", `## ${L.places}`, "", `| ${L.doc} | ${L.where} |`, "|---|---|", ...places, ""].join("\n");
 }
 
 // Marks for the files pmaster writes. The guard and the check are on only when one of them is in a file with exactly
 // that name (a case-insensitive disk also finds docs/index.md for docs/INDEX.md), so a connected project's own docs/
 // is never checked, blocked or overwritten until it opts in with npm run docs:index.
+// OLD_INDEX is where releases up to v2.0.0 put the index.
+export const INDEX = `${WIKI}/index.md`;
+export const OLD_INDEX = "docs/INDEX.md";
 export const INDEX_MARK = "<!-- pmaster:docs-index -->";
 export const GUIDE_MARK = "<!-- pmaster:docs-guard -->";
 
@@ -144,22 +169,36 @@ export function exactExists(root, rel) {
   return true;
 }
 const hasMark = (root, rel, mark) => exactExists(root, rel) && readFileSync(path.join(root, rel), "utf8").includes(mark);
-export const docsOn = (root) => hasMark(root, "docs/INDEX.md", INDEX_MARK) || hasMark(root, "docs/topics/README.md", GUIDE_MARK);
+const WIKI_GUIDE = `${WIKI}/README.md`;
+export const docsOn = (root) => [INDEX, OLD_INDEX].some((f) => hasMark(root, f, INDEX_MARK)) || [WIKI_GUIDE, "docs/topics/README.md"].some((f) => hasMark(root, f, GUIDE_MARK));
+export const hasOldIndex = (root) => hasMark(root, OLD_INDEX, INDEX_MARK);
 
-// Why docs/INDEX.md cannot be written: a file of the project's own is there (any case of index.md without the mark).
-export function indexBlocker(root) {
-  let names = [];
-  try { names = readdirSync(path.join(root, "docs")); } catch { return null; }
-  const own = names.find((n) => n.toLowerCase() === "index.md" && !(n === "INDEX.md" && hasMark(root, "docs/INDEX.md", INDEX_MARK)));
-  return own ? `docs/${own} is the project's own file` : null;
+const names = (root, dir) => { try { return readdirSync(path.join(root, dir)); } catch { return []; } };
+
+// docs/wiki/ (any case) is there without one of pmaster's marks: the project's own folder, not the service wiki.
+export function ownWiki(root) {
+  const dir = names(root, "docs").find((n) => n.toLowerCase() === "wiki");
+  return dir !== undefined && !(hasMark(root, INDEX, INDEX_MARK) || hasMark(root, WIKI_GUIDE, GUIDE_MARK));
 }
 
-// Writes docs/INDEX.md unless the project has its own index file there. Returns null or the reason it was not written.
+// Why the index cannot be written: a file of the project's own is there (any case of docs/wiki/index.md without the mark),
+// or the project has an index of its own at docs/index.md, and two would leave it open which one to read.
+export function indexBlocker(root) {
+  for (const [dir, ours] of [["docs", OLD_INDEX], [WIKI, INDEX]]) {
+    const own = names(root, dir).find((n) => n.toLowerCase() === "index.md" && !(`${dir}/${n}` === ours && hasMark(root, ours, INDEX_MARK)));
+    if (own) return `${dir}/${own} is the project's own file`;
+  }
+  return null;
+}
+
+// Writes the index unless the project has one of its own, and takes away the one pmaster left at the old place. Returns
+// null or the reason it was not written.
 export function writeIndex(root) {
   const blocked = indexBlocker(root);
   if (blocked) return blocked;
-  mkdirSync(path.join(root, "docs"), { recursive: true });
-  writeFileSync(path.join(root, "docs", "INDEX.md"), indexText(root));
+  mkdirSync(path.join(root, WIKI), { recursive: true });
+  writeFileSync(path.join(root, INDEX), indexText(root));
+  if (hasOldIndex(root)) rmSync(path.join(root, OLD_INDEX));
   return null;
 }
 
@@ -176,7 +215,7 @@ export function requiredDocs(root, rel) {
   if (/^product\/features\/[^/]+\/intent\.md$/.test(rel)) add("product/PRODUCT.md", "policy for planning");
   if (FREE.some((re) => re.test(rel))) return out;
   for (const d of collectDocs(root)) {
-    if (d.kind !== "topic") continue;
+    if (d.kind === "adr") continue;
     const hit = d.paths.find((p) => matches(rel, p));
     if (hit) add(d.rel, `paths ${hit}`);
   }
@@ -186,35 +225,56 @@ export function requiredDocs(root, rel) {
   return out;
 }
 
+// What is wrong with a wiki page's place and front matter. Its language is told by its letters: one of the language's own
+// script is enough, so a line of product names passes and a line in another language does not.
+const SCRIPT = { ko: /\p{Script=Hangul}/u, zh: /\p{Script=Han}/u, en: /\p{Script=Latin}/u };
+function wikiErrors(d, lang) {
+  if (!WIKI_PLACE.test(d.name)) return [`${d.rel}: not a place for a page. Put it at ${WIKI_RULE}.`];
+  const errors = [];
+  if (!d.nameOk) errors.push(`${d.rel}: file name must be English, lower case, words joined by -.`);
+  if (!d.front) return [...errors, `${d.rel}: no front matter. Start it with ---, description: <one line in ${lang}>, ---.`];
+  if (!SCRIPT[lang].test(d.description) || d.description.length > MAX_LINE) errors.push(`${d.rel}: description must be one line in ${lang} (docsLanguage), at most ${MAX_LINE} characters, that says what the page answers.`);
+  if (d.front.other.length) errors.push(`${d.rel}: front matter has only description and paths, not "${d.front.other[0]}".`);
+  if (d.front.paths && !d.paths.length) errors.push(`${d.rel}: paths is there but no path can be read from it. Write one "  - <glob>" line per path under paths:, or leave paths out.`);
+  return errors;
+}
+
+// The same for a topic or a decision record.
+function recordErrors(d) {
+  const errors = d.nameOk ? [] : [`${d.rel}: file name must be ${d.rule} (English, lower case, words joined by -).`];
+  if (!d.front) return [...errors, `${d.rel}: no front matter. Start it with ---, description: Read when …, ---.`];
+  if (!/^Read when \S/.test(d.description)) errors.push(`${d.rel}: description must start with "Read when" (English, when to read this doc).`);
+  if (d.kind === "topic" && !d.paths.length) errors.push(`${d.rel}: no paths. List the code that needs this topic read first (paths: then "  - <glob>" lines).`);
+  return errors;
+}
+
 // What is wrong with the docs, as messages that say how to fix it. Nothing is checked until docsOn(root).
 export function docErrors(root) {
   const errors = [];
   if (!docsOn(root)) return errors;
   const files = projectFiles(root);
   {
+    const lang = docsLanguage(root) in SCRIPT ? docsLanguage(root) : "en";
     for (const d of collectDocs(root)) {
-      if (!d.nameOk) errors.push(`${d.rel}: file name must be ${d.rule} (English, lower case, words joined by -).`);
-      if (!d.front) { errors.push(`${d.rel}: no front matter. Start it with ---, description: Read when …, ---.`); continue; }
-      if (!/^Read when \S/.test(d.description)) errors.push(`${d.rel}: description must start with "Read when" (English, when to read this doc).`);
-      if (d.kind !== "topic") continue;
-      if (!d.paths.length) errors.push(`${d.rel}: no paths. List the code that needs this topic read first (paths: then "  - <glob>" lines).`);
+      errors.push(...(d.kind === "wiki" ? wikiErrors(d, lang) : recordErrors(d)));
+      if (d.kind === "adr") continue;
       for (const p of d.paths) {
         if (!files.some((f) => matches(f, p))) errors.push(`${d.rel}: paths entry ${p} matches no file. Fix it to point at the current code.`);
       }
     }
-    const indexFile = path.join(root, "docs", "INDEX.md");
     const want = indexText(root);
     const blocked = indexBlocker(root);
-    const have = !blocked && exactExists(root, "docs/INDEX.md") ? readFileSync(indexFile, "utf8") : null;
-    if (blocked) errors.push(`docs/INDEX.md cannot be generated: ${blocked}. Rename it, then run npm run docs:index.`);
-    else if (have === null) errors.push("docs/INDEX.md is missing. Run npm run docs:index.");
+    const have = !blocked && exactExists(root, INDEX) ? readFileSync(path.join(root, INDEX), "utf8") : null;
+    if (blocked) errors.push(`${INDEX} cannot be generated: ${blocked}. Rename it, then run npm run docs:index.`);
+    else if (hasOldIndex(root)) errors.push(`${OLD_INDEX} is the index of an earlier release; it moved to ${INDEX}. Run npm run docs:index, which moves it.`);
+    else if (have === null) errors.push(`${INDEX} is missing. Run npm run docs:index.`);
     else if (have !== want) {
-      const listed = [...have.matchAll(/\]\(((?:topics|adr)\/[^)]+)\)/g)].map((m) => `docs/${m[1]}`);
+      const listed = [...have.matchAll(/\]\(([^)]+\.md)\)/g)].map((m) => path.posix.join(WIKI, m[1])).filter((f) => f.startsWith("docs/"));
       const docs = collectDocs(root).map((d) => d.rel);
       const missing = docs.filter((d) => !listed.includes(d));
       const gone = listed.filter((d) => !docs.includes(d));
       const what = [missing.length && `missing ${missing.join(", ")}`, gone.length && `lists removed ${gone.join(", ")}`].filter(Boolean).join("; ");
-      errors.push(`docs/INDEX.md is out of date${what ? ` (${what})` : " (a title or description changed, or the first or last policy, glossary, screen or plan came or went)"}. Run npm run docs:index.`);
+      errors.push(`${INDEX} is out of date${what ? ` (${what})` : " (a title or description changed, or the first or last policy, glossary, screen or plan came or went)"}. Run npm run docs:index.`);
     }
   }
     // Project doc bodies stay out of every session: no CLAUDE.md imports docs/, PLAN.md or product/ (AGENTS.md is fine).
@@ -238,6 +298,6 @@ const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathS
 if (isMain) {
   const root = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, "..", ".."));
   const blocked = writeIndex(root);
-  if (blocked) { console.error(`docs/INDEX.md not written: ${blocked}. Rename it to use pmaster's index.`); process.exitCode = 1; }
-  else console.log("docs/INDEX.md written");
+  if (blocked) { console.error(`${INDEX} not written: ${blocked}. Rename it to use pmaster's index.`); process.exitCode = 1; }
+  else console.log(`${INDEX} written`);
 }
