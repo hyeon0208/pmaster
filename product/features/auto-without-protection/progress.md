@@ -24,3 +24,5 @@
 - 2026-12-26 iteration 2: 기준 7개와 관련 테스트 통과
 - 2026-12-26 self-correct: nothing due
 - 2026-12-26 re-review: CLEAR (content:a32a86395c88)
+- 2026-12-26 note: v2.1.0 릴리스 준비(#144)가 먼저 병합되어 다시 rebase함. `CHANGELOG.md`와 `TASKS.md`만 겹쳤고 코드는 그대로. 느슨해지는 점 세 가지를 `WEAKER`로 적는 일은 T-159로 넘김(지금 적으면 `pmx-update` 테스트가 실패함)
+- 2026-12-26 re-review: CLEAR (content:4e57d10e1b29)
