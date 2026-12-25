@@ -151,7 +151,7 @@ test("checked-and-landed: a fresh reviewer compares, and the records fit the gat
 
 test("plain-words: asking in ordinary words leads to the skill, in every project with the wiki", () => {
   const rule = (root) => read(root, "AGENTS.md").split("\n").filter((l) => l.includes(SKILL));
-  assert.match(rule(repo)[0] ?? "", /위키에 정리해줘/);
+  assert.match(rule(repo)[0] ?? "", /file this in the wiki/);
   assert.match(read(repo, ".claude/skills/pmx-run/SKILL.md"), /^\*\*.*wiki\*\*.*`pmx-wiki`/m);
   assert.match(read(repo, "SKILLS.md"), /^\|.*\| off \| `pmx-wiki` \|$/m);
 
