@@ -20,6 +20,7 @@ import { PMASTER, between, initIgnoreBlock, json, owned, OWN_RAW_NOTE, ownRaw, o
 import { dumpText, ownPlan } from "./old-plan.mjs";
 
 const CHOICES = ["keep", "new", "merge"];
+const inGit = (dir, rel) => spawnSync("git", ["ls-files", "--error-unmatch", "--", rel], { cwd: dir }).status === 0;
 const branchFor = (to) => `chore/pmx-update-${to}`;
 const hashOf = (buf) => (buf === null || buf === undefined ? null : sha256(buf));
 const readOr = (p) => { try { return readFileSync(p); } catch { return null; } };
@@ -391,13 +392,14 @@ export function plan(o) {
   // the project's own and stays. Not where adopt left the project's own docs unchecked (ownDocs): adding the index would
   // opt it in unasked.
   if (docsOn(project) || (next.files.has("docs/topics/README.md") && !next.install?.ownDocs)) {
-    if (ownWiki(project)) refuse("docs/wiki/ is the project's own folder, and this release keeps the service wiki there: its files would be checked by pmaster's rules. Rename it (for example git mv docs/wiki docs/our-wiki), commit, then run the update again");
+    if (ownWiki(project)) refuse("docs/wiki/ is the project's own folder, and this release keeps the service wiki there: its files would be checked by pmaster's rules. Rename it (for example git mv docs/wiki docs/our-wiki), commit, then run the update again. Delete it when it is empty");
     const cur = readOr(path.join(project, INDEX));
     if (!indexBlocker(project)) {
       const fresh = Buffer.from(cur ? indexText(project) : indexText(project, a.docsLanguage));
       if (!cur) actions.push({ rel: INDEX, kind: "add", newData: fresh, mode: 0o644, newHash: null, curHash: null });
       else if (!cur.equals(fresh)) actions.push({ rel: INDEX, kind: "replace", newData: fresh, newHash: sha256(fresh), curHash: sha256(cur) });
-      if (hasOldIndex(project)) actions.push({ rel: OLD_INDEX, kind: "delete", newData: null, newHash: null, curHash: sha256(readOr(path.join(project, OLD_INDEX))) });
+      // One that git does not know is not in the update's branch: a note tells of it below.
+      if (hasOldIndex(project) && inGit(project, OLD_INDEX)) actions.push({ rel: OLD_INDEX, kind: "delete", newData: null, newHash: null, curHash: sha256(readOr(path.join(project, OLD_INDEX))) });
     }
   }
   for (const x of actions) x.abs = path.join(project, x.rel);
@@ -436,6 +438,12 @@ export function plan(o) {
   }
   const { weaker, checkers, moved, notes } = safety(actions, cfg);
   if (ownRaw(project) && !next.install?.ownDocs) notes.push(OWN_RAW_NOTE);
+  // A kept docs-index.mjs of an earlier release keeps its index at the old place (see apply). README.md and PLAN.md are the
+  // project's own files, but pmx-init wrote the link in them.
+  const moves = hasOldIndex(project) && actions.some((x) => x.rel === INDEX) && choosing.get("scripts/lib/docs-index.mjs")?.choice !== "keep";
+  if (moves && !inGit(project, OLD_INDEX)) notes.push(`${OLD_INDEX} is not in git, so the update leaves it in your folder. After the merge, npm run docs:index takes it away`);
+  const linking = moves ? ["README.md", "PLAN.md"].filter((f) => readOr(path.join(project, f))?.includes(OLD_INDEX)) : [];
+  if (linking.length) notes.push(`${linking.join(", ")} still name ${OLD_INDEX}, which moves to ${INDEX}: change the link yourself, the update leaves these files as they are`);
   const declared = declaredWeaker(src, from ?? base, to);
   weaker.unshift(...declared.weaker);
   if (declared.silent) notes.unshift(`CHANGELOG has no section for ${to}: the release does not say whether it weakens a check`);
@@ -529,8 +537,11 @@ export function apply(p, o) {
     }
     const data = finalData(x);
     if (data === undefined) continue;
-    if (data === null) rmSync(at(x.rel), { force: true });
-    else {
+    if (data === null) {
+      // Not in the branch: the checkout the plan read has a file git does not know. It stays there, and `git add` of it fails.
+      if (!existsSync(at(x.rel))) continue;
+      rmSync(at(x.rel));
+    } else {
       mkdirSync(path.dirname(at(x.rel)), { recursive: true });
       writeFileSync(at(x.rel), data);
       chmodSync(at(x.rel), x.mode ?? (existsSync(x.abs) ? statSync(x.abs).mode & 0o777 : 0o644));

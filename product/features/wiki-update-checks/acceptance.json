@@ -1,0 +1,55 @@
+{
+  "feature": "wiki-update-checks",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "untracked-index",
+      "description": "예전 목차(docs/INDEX.md)가 git에 없어도 업데이트가 끝까지 된다 (고치기 전: git add에서 중간에 멈춤)",
+      "steps": [
+        "예전 목차가 디스크에만 있고 커밋되지 않은 프로젝트를 업데이트한다",
+        "업데이트가 끝까지 되고, 준비 폴더에는 새 목차(docs/wiki/index.md)만 있다",
+        "사람의 폴더에 있던 파일은 그대로 있다"
+      ],
+      "verify": "node --test --test-name-pattern '^untracked-index:' scripts/test/wiki-update-checks.test.mjs"
+    },
+    {
+      "id": "empty-wiki",
+      "description": "빈 docs/wiki/ 폴더가 있어도 업데이트가 막히지 않는다 (고치기 전: 풀 수 없는 안내와 함께 거절됨)",
+      "steps": [
+        "비어 있거나 숨은 파일만 있는 docs/wiki/가 있는 프로젝트를 업데이트하면 끝까지 된다",
+        "사람이 만든 파일이 든 docs/wiki/는 전처럼 아무것도 쓰기 전에 멈춘다"
+      ],
+      "verify": "node --test --test-name-pattern '^empty-wiki:' scripts/test/wiki-update-checks.test.mjs"
+    },
+    {
+      "id": "every-folder",
+      "description": "docs/wiki/ 안의 build, dist 같은 폴더에 둔 페이지도 빠짐없이 검사한다 (고치기 전: 말없이 건너뜀)",
+      "steps": [
+        "docs/wiki/build/와 docs/wiki/architecture/dist/에 둔 페이지는 자리가 틀렸다고 문서 검사가 실패한다",
+        "그 페이지의 paths에 맞는 코드는 읽기 전에 고칠 수 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^every-folder:' scripts/test/wiki-update-checks.test.mjs"
+    },
+    {
+      "id": "paths-moved",
+      "description": "주제 문서를 위키로 옮기면서 \"이 코드를 고치기 전에 읽을 문서\" 연결(paths)이 빠지면 문서 검사가 실패한다 (고치기 전: 통과함)",
+      "steps": [
+        "주제 문서를 지우고 만든 위키 페이지에 원래 paths 가운데 하나가 없으면 실패하고, 빠진 항목과 고칠 방법을 말한다",
+        "원래 paths를 모두 옮기거나 여러 페이지에 나눠 옮기면 통과한다",
+        "가리키던 코드가 없어진 항목은 옮기지 않아도 통과한다",
+        "git 저장소가 아닌 폴더에서는 전처럼 검사한다"
+      ],
+      "verify": "node --test --test-name-pattern '^paths-moved:' scripts/test/wiki-update-checks.test.mjs"
+    },
+    {
+      "id": "old-link-note",
+      "description": "업데이트 뒤 README.md나 PLAN.md에 옛 목차 링크가 남으면 알려 준다 (고치기 전: 말하지 않음)",
+      "steps": [
+        "두 파일에 docs/INDEX.md가 적힌 프로젝트의 업데이트 미리보기가 두 파일 이름과 새 자리를 말한다",
+        "적혀 있지 않으면 말하지 않는다",
+        "파일은 고치지 않는다"
+      ],
+      "verify": "node --test --test-name-pattern '^old-link-note:' scripts/test/wiki-update-checks.test.mjs"
+    }
+  ]
+}

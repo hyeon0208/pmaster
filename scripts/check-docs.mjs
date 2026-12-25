@@ -7,14 +7,18 @@
 // docs/reference-code/ is read only by the AI, so it is English only (ai-docs-english): in pmaster any
 // <name>.<lang>.md there fails. A connected project may still have those of an older release: there they are compared.
 // docs-guard: docs/wiki, docs/topics and docs/adr front matter, docs/wiki/index.md up to date, and no CLAUDE.md importing doc bodies
-// (scripts/lib/docs-index.mjs).
+// (scripts/lib/docs-index.mjs). A topic doc that is gone since the merge-base left its paths on a wiki page.
 // docs/documents.md (pmaster's guide, marked <!-- pmaster:documents -->) names every file under .pmaster/ that the
 // scripts name literally (records-cleanup). A project's own docs/documents.md without the mark is not checked.
 // product/experts/*.md (fitted-guides): a known expert, short, in docsLanguage, sentences only.
 // Usage: node scripts/check-docs.mjs [root]
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { docErrors, docsLanguage } from "./lib/docs-index.mjs";
+import * as docsIndex from "./lib/docs-index.mjs";
+import { gitConfig } from "./lib/git-config.mjs";
+import { git, resolveBase } from "./lib/verify/git.mjs";
+
+const { docErrors, docsLanguage } = docsIndex;
 
 const root = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, ".."));
 const BASES = ["README.md", "docs/how-it-works.md", "docs/documents.md"];
@@ -71,6 +75,17 @@ const refBases = refFiles.map((f) => path.relative(root, f)).filter((f) => !/\.[
 
 // pmaster itself: no project gets the installer.
 const pmaster = existsSync(path.join(root, "scripts", "lib", "install", "install.mjs"));
+
+// The topic docs at the commit verify compares with: { rel, text }. None outside a git repository.
+function topicsBefore() {
+  for (const k of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]) delete process.env[k]; // set inside git hooks: root says which repository
+  let config = {};
+  try { config = JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8")); } catch {}
+  const { mergeBase } = resolveBase(root, gitConfig(config).mergeInto);
+  if (!mergeBase) return [];
+  return git(root, ["ls-tree", "--name-only", "-z", mergeBase, "docs/topics/"]).out.split("\0").filter((f) => f.endsWith(".md") && !/README(\.[^.]+)?\.md$/.test(f))
+    .map((rel) => ({ rel, text: git(root, ["show", `${mergeBase}:./${rel}`]).out + "\n" })); // git() trims the last newline
+}
 
 const errors = [];
 if (pmaster) for (const f of refFiles.filter((f) => /\.[^./]+\.md$/.test(f)))
@@ -169,7 +184,7 @@ if (existsSync(skillsPath)) {
   }
 }
 
-errors.push(...docErrors(root));
+errors.push(...docErrors(root), ...(docsIndex.lostPaths?.(root, topicsBefore()) ?? [])); // a project may keep an older docs-index.mjs, which has no lostPaths
 
 // product/experts/ (pmx-fit): one or two sentences per expert in docsLanguage, so a person can judge them and the model
 // is not told how to work. README.md there records that there are none and why.

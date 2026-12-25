@@ -46,4 +46,4 @@ paths:
 - End with where it came from: the paths of the plans, records or documents it was made from. For a document a person gave, its name and the date it was received: the original is in `docs/raw/`, which git ignores (`.claude/skills/pmx-wiki/SKILL.md`).
 - No secrets, no personal data, and no details of a security problem that is not fixed.
 
-`npm run check:docs` fails on a page in the wrong place, broken front matter, a path that matches nothing, and an index that is out of date. The rest is up to whoever writes and reviews the page.
+`npm run check:docs` fails on a page in the wrong place, broken front matter, a path that matches nothing, a moved topic doc whose `paths` were left out, and an index that is out of date. The rest is up to whoever writes and reviews the page.

@@ -31,7 +31,7 @@
 | PreToolUse、PostToolUse | `docs-guard.mjs` | 所需文档未在本会话读过（或读后已变化）时阻止变更，是否读过由该会话自己的对话记录判断；写入索引所依据的文档时重建 `docs/wiki/index.md` | 是 |
 | UserPromptSubmit | `stage-line.mjs` | 根据记录（`status.mjs`）计算的进行中任务阶段，一行；直接回答 `/pmx-status`（任务列表，不经模型，用 `docsLanguage` 的文字）；遇到“接着做”（或“이어서 해줘”、“resume”）时附上继续的位置、已记录的批准和未提交的文件 | 仅在回答 `/pmx-status` 时 |
 | Stop | `stop-hook.mjs` | 任务处于 In Progress 时运行 `scripts/verify`，失败则阻止停止，最多 `maxIterations` 次 | 是 |
-| SessionStart | `skills-hook.mjs`、`docs-guard.mjs` | 技能集合变化时报告重复技能；显示进行中（或等待合入）的任务及其阶段和下一步；列出文档（每个一行），并提示按 `pmx-ask` 的方式回答提问 | 否 |
+| SessionStart | `skills-hook.mjs`、`docs-guard.mjs` | 技能集合变化时报告重复技能；显示进行中（或等待合入）的任务及其阶段和下一步；列出文档（每个一行；Wiki 只列出改代码前必须先读的页面），并提示按 `pmx-ask` 的方式回答提问 | 否 |
 
 ## 技能
 

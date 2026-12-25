@@ -11,8 +11,8 @@
   - The docs index also names the product policy, the glossary, the screen designs and the feature plans, or says that there are none yet.
   - `/pmx-update` makes an index that pmaster generated again, in the new form. A project's own docs index is not changed.
 - A place for the service wiki. What the service does and how it works now goes in `docs/wiki/`, one page per subject, in a folder per kind: policy, features, screens, architecture, operations, decisions, lessons. The rules are in `docs/wiki/README.md`, and `npm run check:docs` fails on a page that breaks them. Questions look there first.
-  - **The docs index moved** from `docs/INDEX.md` to `docs/wiki/index.md`. `/pmx-update` moves it. If you link to the old place, change the link.
-  - A page can name the code that needs it read first (`paths`), like a topic doc. `docs/topics/` works as before; write new docs in the wiki.
+  - **The docs index moved** from `docs/INDEX.md` to `docs/wiki/index.md`. `/pmx-update` moves it. If you link to the old place, change the link: the preview says so when your `README.md` or `PLAN.md` does.
+  - A page can name the code that needs it read first (`paths`), like a topic doc. `docs/topics/` works as before; write new docs in the wiki. When you move a topic doc there, the check fails if some of its `paths` are left out.
   - **Do you have a `docs/wiki/` of your own?** Where pmaster checks your docs, `/pmx-update` stops before it writes anything and asks you to rename the folder.
 - File a document in the wiki. Give Claude a plan, a policy or notes and say "file this in the wiki", or type `/pmx-wiki <file or text>`. It shows the new pages, the changed pages, what conflicts with what is written now and what it leaves out, and writes only after you approve. A change of `product/PRODUCT.md` is asked for separately. Secrets and personal data are never written, and a second agent compares the pages with the original.
   - The original is kept in `docs/raw/`, which git now ignores. **Git does not hold it, so keep your own copy.**
