@@ -91,6 +91,8 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-157 [scripts] (사용자 요청 2026-12-25) 자율 작업에서 검토자가 완성한 답이 버려짐: 세션이 오류로 표시되면 형식에 맞는 답도 버려 검토자 0명으로 셈. 세션이 어떻게 끝났는지 기록하고, 완성된 답을 인정할 조건을 정하고, 검토 지시문에 시간 제한을 알리고, 진행 표시에 답이 없는 이유와 다시 검토한다는 것을 보여 줌 -> feature: review-answer-kept -> files: scripts/lib/auto/review.mjs, scripts/lib/auto/claude.mjs, scripts/lib/auto/main.mjs, scripts/lib/auto/watch.mjs, scripts/lib/auto/text.mjs, scripts/test/review-answer-kept.test.mjs, docs/topics/autonomous-work.md, CHANGELOG.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: a reviewer's finished answer is kept when its session ends as an error
+
 
 ## Completed
 

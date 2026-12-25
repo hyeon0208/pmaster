@@ -1,0 +1,274 @@
+// review-answer-kept (T-157): a reviewer's finished answer counts although Claude Code marks its session as failed, and
+// nothing less does. A fake claude prints stream-json lines; the real runClaude, reviewCommit, merge gate and runner read them.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { runWithLimits } from "../lib/auto/claude.mjs";
+import { hashDir } from "../lib/auto/freeze.mjs";
+import { gateReasons } from "../lib/auto/gate.mjs";
+import { Runner } from "../lib/auto/main.mjs";
+import { reviewCommit, reviewFiles, reviewPrompt } from "../lib/auto/review.mjs";
+import { setStop } from "../lib/auto/state.mjs";
+import { formatEvent } from "../lib/auto/watch.mjs";
+import { tempDir } from "./temp-dir.mjs";
+
+for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_") && k !== "PMX_AUTO_POLL_MS") delete process.env[k];
+process.env.PMX_AUTO_HOME = tempDir("rak-home-");
+process.env.PMX_AUTO_WORK = tempDir("rak-work-");
+
+const LIMIT = { timeout: 120_000 };
+const HEAD = "a".repeat(40);
+const exe = (file, text) => {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, text);
+  chmodSync(file, 0o755);
+};
+
+// The fake claude plays FAKE_DIR/play.json: one entry per call (the last one again after that): lines to print, then exit
+// with a code, hang, or die by a signal. It keeps the prompt of each call.
+const bin = tempDir("rak-bin-");
+writeFileSync(path.join(bin, "fake.mjs"), `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+const dir = process.env.FAKE_DIR;
+const all = JSON.parse(readFileSync(dir + "/play.json", "utf8"));
+let n = 0;
+while (existsSync(dir + "/prompt-" + n)) n += 1;
+writeFileSync(dir + "/prompt-" + n, process.argv[process.argv.indexOf("-p") + 1]);
+const play = all[Math.min(n, all.length - 1)];
+for (const l of play.lines) console.log(JSON.stringify(l));
+if (play.hang) setTimeout(() => {}, 20_000);
+else if (play.kill) process.kill(process.pid, "SIGKILL");
+else process.exitCode = play.exit ?? 1;
+`);
+exe(path.join(bin, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${path.join(bin, "fake.mjs")}" "$@"\n`);
+const played = (...plays) => {
+  const dir = tempDir("rak-play-");
+  writeFileSync(path.join(dir, "play.json"), JSON.stringify(plays));
+  return dir;
+};
+
+// The lines of a session. ANSWER closes a critical of an earlier round, so an answer that counts by mistake is seen.
+const TEXT = "TEXT-OF-THE-ANSWER";
+const ANSWER = { summary: TEXT, findings: [{ severity: "major", perspective: "bugs", title: "slow", detail: "d" }], resolved: [{ id: "old-1", verdict: "fixed", reason: "ran it" }] };
+const says = (...content) => ({ type: "assistant", message: { role: "assistant", content }, parent_tool_use_id: null, session_id: "s-1" });
+const gives = (input = ANSWER) => says({ type: "tool_use", id: "tu-1", name: "StructuredOutput", input });
+const taken = (more = {}) => ({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "tu-1", content: "Structured output provided successfully", ...more }] }, parent_tool_use_id: null, session_id: "s-1" });
+const ends = (more = {}) => ({ type: "result", subtype: "success", is_error: true, result: JSON.stringify(more.structured_output ?? ANSWER), structured_output: ANSWER, session_id: "s-1", ...more });
+const FINISHED = [says({ type: "text", text: "done" }), gives(), taken(), ends()];
+
+// One review of HEAD in round 2 by a fake session. opts: what the runner gives runClaude, changed for the test.
+async function review(plays, opts = {}, how = {}) {
+  const dir = played(...[].concat(plays));
+  const runDir = tempDir("rak-run-");
+  let given;
+  const ctx = {
+    runDir, root: runDir, sha: HEAD, round: 2, settings: "", words: "", acceptance: null, diff: "", open: [], decisions: "", runId: "r", worktreeAt: async () => runDir,
+    run: (o) => runWithLimits((given = { ...o, bin: path.join(bin, "claude"), settings: null, env: { ...o.env, FAKE_DIR: dir }, ...opts }), how),
+  };
+  const [res] = await reviewCommit(ctx, [{ id: "bugs-1", lead: "bugs", perspective: "bugs", perspectives: ["bugs"], persona: "p", kind: "claude" }]);
+  assert.deepEqual(Object.values(reviewFiles(runDir)), [JSON.parse(JSON.stringify(res))], "the stored review is another one");
+  const prompts = [0, 1].map((n) => path.join(dir, `prompt-${n}`)).filter((f) => existsSync(f)).map((f) => readFileSync(f, "utf8"));
+  return { res, given, prompts };
+}
+// What the merge gate says about the reviewers and the critical finding of round 1.
+const OLD = { reviewer: "goal-1", kind: "claude", sha: "b".repeat(40), round: 1, ok: true, resolved: [], findings: [{ id: "old-1", severity: "critical", title: "t", detail: "d" }] };
+const gate = (res, earlier = [OLD]) => gateReasons({ head: HEAD, need: 1, reviews: [...earlier, res] }).filter((x) => /reviewer|critical/.test(x));
+
+test("finished-answer-kept: an answer handed in completely counts although the session is marked as failed", LIMIT, async () => {
+  for (const [name, play] of Object.entries({
+    "exit code 1": { lines: FINISHED },
+    "exit code 0": { lines: FINISHED, exit: 0 },
+    "ended as completed": { lines: [...FINISHED.slice(0, 3), ends({ terminal_reason: "completed", api_error_status: null })] },
+  })) {
+    const { res } = await review(play);
+    assert.equal(res.ok, true, `${name}: ${res.error}`);
+    assert.deepEqual(res.findings, [{ severity: "major", perspective: "bugs", title: "slow", detail: "d", id: "bugs-1-r2-1" }], name);
+    assert.deepEqual(gate(res), [], name);
+  }
+});
+
+test("finished-answer-kept: a critical finding in such an answer blocks the merge", LIMIT, async () => {
+  const answer = { findings: [{ severity: "critical", title: "data loss", detail: "d" }], resolved: [] };
+  const { res } = await review({ lines: [gives(answer), taken(), ends({ structured_output: answer })] });
+  assert.equal(res.ok, true, res.error);
+  assert.deepEqual(gate(res, []), ["1 open critical finding(s): bugs-1-r2-1"]);
+});
+
+const other = { findings: [], resolved: [{ id: "old-1", verdict: "fixed", reason: "x" }] };
+const wrong = { findings: [{ severity: "none", title: "t", detail: "d" }], resolved: ANSWER.resolved };
+const head = FINISHED.slice(0, 3);
+const REFUSED = {
+  "no result line": { lines: head },
+  "error_during_execution": { lines: [...head, ends({ subtype: "error_during_execution" })] },
+  "error_max_structured_output_retries": { lines: [...head, ends({ subtype: "error_max_structured_output_retries" })] },
+  "weekly usage limit": { lines: [...head, { type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "seven_day" } }, ends()] },
+  "an API error status": { lines: [...head, ends({ api_error_status: 529 })] },
+  "another end than completed": { lines: [...head, ends({ terminal_reason: "api_error" })] },
+  "killed by a signal": { lines: FINISHED, kill: true },
+  "an unknown exit code": { lines: FINISHED, exit: 3 },
+  "JSON only in the text": { lines: [says({ type: "text", text: JSON.stringify(ANSWER) }), ends({ structured_output: undefined })] },
+  "not the schema": { lines: [gives(wrong), taken(), ends({ structured_output: wrong })] },
+  "something said after the answer": { lines: [...head, says({ type: "text", text: "wait" }), ends()] },
+  "the answer was not taken": { lines: [gives(), taken({ is_error: true }), ends()] },
+  "no word that the answer was taken": { lines: [gives(), ends()] },
+  "another answer than the one handed in": { lines: [gives(other), taken(), ends()] },
+  "no answer handed in": { lines: [says({ type: "text", text: "done" }), ends()] },
+};
+
+test("unfinished-answer-refused: anything less is no reviewer and closes no critical finding", LIMIT, async () => {
+  const refused = async (name, play, opts) => {
+    const { res } = await review(play, opts);
+    assert.equal(res.ok, false, name);
+    assert.deepEqual(gate(res), ["0 reviewer(s) on the head commit, 1 needed", "1 open critical finding(s): old-1"], name);
+    return res;
+  };
+  for (const [name, play] of Object.entries(REFUSED)) await refused(name, play);
+  // Cut off after the whole answer was handed in.
+  const hang = { lines: FINISHED, hang: true };
+  assert.equal((await refused("timed out", hang, { timeoutMs: 1500, graceMs: 300 })).session?.cut, "timeout");
+  assert.equal((await refused("stopped", hang, { graceMs: 300, pollMs: 100, shouldStop: () => true })).session?.cut, "stopped");
+});
+
+test("session-end-recorded: a review keeps how its session ended, and no text of an answer that does not count", LIMIT, async () => {
+  const end = { subtype: "success", is_error: true, exitCode: 1, cut: null, terminal_reason: null, api_error_status: null, structured_output: true };
+  assert.deepEqual((await review({ lines: FINISHED })).res.session, end, "counted, but marked as failed");
+  const failed = (await review({ lines: [...head, ends({ terminal_reason: "api_error", api_error_status: 529 })] })).res;
+  assert.deepEqual(failed.session, { ...end, terminal_reason: "api_error", api_error_status: 529 });
+  assert.deepEqual((await review(REFUSED["no result line"])).res.session, { ...end, subtype: null, is_error: null, structured_output: false });
+  for (const [name, play] of Object.entries(REFUSED)) {
+    const { res } = await review(play);
+    assert.match(res.error, /^[^\n]{5,200}$/, name);
+    assert.doesNotMatch(JSON.stringify(res), new RegExp(TEXT), name);
+  }
+});
+
+test("time-budget-told: a reviewer that runs code knows its time limit; a text-only model is told none", LIMIT, async () => {
+  const { given } = await review({ lines: FINISHED });
+  const minutes = given.timeoutMs / 60_000;
+  assert.equal(minutes, 60);
+  assert.match(given.prompt, new RegExp(`\\b${minutes} minutes\\b`));
+  assert.match(given.prompt, /\b45 minutes\b/);
+  assert.match(given.prompt, /mutation/);
+  assert.match(given.prompt, /summary[^\n]*did not check/);
+  const seat = { id: "goal-2", perspective: "goal", perspectives: ["goal"], persona: "p" };
+  assert.doesNotMatch(reviewPrompt({ seat, words: "", acceptance: null, diff: "", open: [], decisions: "", canRun: false }), /minutes/);
+});
+
+test("time-budget-told: after a wait for the usage limit the time starts again, and the reviewer is told", LIMIT, async () => {
+  const limited = { lines: [{ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour" } }, { type: "result", subtype: "success", is_error: true, result: "usage limit reached", session_id: "s-1" }] };
+  let now = 0;
+  const { res, prompts } = await review([limited, { lines: FINISHED }], {}, { now: () => now, wait: async (ms) => { now += ms; } });
+  assert.equal(res.ok, true, res.error);
+  assert.match(prompts[1], /^Continue where you stopped/);
+  assert.match(prompts[1], /\b60 minutes\b/);
+});
+
+// ---------- progress ----------
+
+const event = (more) => ({ task: "T-1", event: "reviews", round: 1, ...more });
+const yes = { reviewer: "a", ok: true, critical: 1, other: 2 };
+const no = (noAnswer) => ({ reviewer: "b", ok: false, critical: 0, other: 0, noAnswer });
+
+test("progress-says-why: the line says why nobody answered and that the seat is reviewed again", () => {
+  const ko = (e) => formatEvent(event(e), {}, "ko");
+  assert.equal(ko({ answers: [no("timeout")], retrying: true }), "T-1: 검토 1회차 0/1명 답함 (답 없음 1명: 시간 초과 → 다시 검토함)");
+  assert.equal(ko({ answers: [yes, no("failed")], retrying: true }), "T-1: 검토 1회차 1/2명 답함, 치명적 1건, 그 밖 2건 (답 없음 1명: 실행 실패 → 다시 검토함)");
+  assert.equal(ko({ answers: [no("stopped")] }), "T-1: 검토 1회차 0/1명 답함 (답 없음 1명: 정지)");
+  assert.equal(ko({ answers: [yes], again: true }), "T-1: 검토 1회차 (다시 검토) 1/1명 답함, 치명적 1건, 그 밖 2건");
+  assert.equal(ko({ answers: [no("failed")], again: true }), "T-1: 검토 1회차 (다시 검토) 0/1명 답함 (답 없음 1명: 실행 실패 → 이번 회차는 머지하지 않음)");
+  for (const [lang, critical, reasons] of [["en", /critical/, { timeout: /timed out/, failed: /failed/, stopped: /stopped/ }], ["zh", /严重/, { timeout: /超时/, failed: /失败/, stopped: /停止/ }]]) {
+    for (const [kind, says] of Object.entries(reasons)) {
+      const line = formatEvent(event({ answers: [no(kind)], retrying: true }), {}, lang);
+      assert.match(line, says);
+      assert.match(line, /again|重新/);
+      assert.doesNotMatch(line, critical, "no count of findings when nobody answered");
+    }
+    assert.match(formatEvent(event({ answers: [no("failed")], again: true }), {}, lang), /no merge|不合并/);
+  }
+  // A log written before this has no reason.
+  assert.equal(ko({ answers: [no(undefined)] }), "T-1: 검토 1회차 0/1명 답함");
+});
+
+// The whole runner on one task of a temp repository, with fake gh, claude and frozen tools.
+const gitIn = (dir) => (...a) => {
+  const r = spawnSync("git", a, { cwd: dir, encoding: "utf8" });
+  assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
+  return r.stdout.trim();
+};
+const CHECKS = ["Verify (scripts/verify)", "Verify (base checks)"].map((name) => JSON.stringify({ name, status: "completed", conclusion: "success" })).join("\n");
+exe(path.join(bin, "gh"), `#!/bin/bash
+for last; do :; done
+case "$*" in
+  "pr create"*) echo "https://example.com/o/r/pull/1" ;;
+  *check-runs*) echo '${CHECKS}' ;;
+  "pr merge"*) git -C "$FAKE_REPO" push -q origin "$last:refs/heads/main" && echo "$last" > "$FAKE_DIR/merged" ;;
+  "pr view"*) [ -f "$FAKE_DIR/merged" ] && echo "{\\"state\\":\\"MERGED\\",\\"mergeCommit\\":{\\"oid\\":\\"$(cat "$FAKE_DIR/merged")\\"}}" ;;
+esac
+exit 0
+`);
+process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+
+async function runTask(...plays) {
+  const CONFIG = JSON.stringify({ docsLanguage: "en", git: { mode: "custom", mergeInto: "main", needPR: true, autoCommit: true, autoPush: true, autoMerge: true } });
+  const origin = path.join(tempDir("rak-origin-"), "o.git");
+  gitIn(os.tmpdir())("init", "-q", "--bare", "-b", "main", origin);
+  const dir = path.join(tempDir("rak-repo-"), "project");
+  gitIn(os.tmpdir())("clone", "-q", origin, dir);
+  const g = gitIn(dir);
+  for (const [k, v] of [["user.email", "t@t"], ["user.name", "t"], ["commit.gpgsign", "false"], ["maintenance.auto", "false"]]) g("config", k, v);
+  g("checkout", "-q", "-B", "main");
+  mkdirSync(path.join(dir, ".github", "workflows"), { recursive: true });
+  for (const [f, t] of Object.entries({ "workflow.config.json": CONFIG, ".gitignore": ".pmaster/\n", ".github/workflows/ci.yml": "jobs:\n  base:\n    name: Verify (base checks)\n" })) writeFileSync(path.join(dir, f), t);
+  g("add", "-A");
+  g("commit", "-qm", "init");
+  g("push", "-q", "origin", "HEAD:refs/heads/main");
+  g("fetch", "-q", "origin");
+  Object.assign(process.env, { FAKE_DIR: played(...plays), FAKE_REPO: dir });
+  const frozenDir = path.join(tempDir("rak-frozen-"), "frozen");
+  for (const f of ["verify", "audit-run", "worktree-deps"]) exe(path.join(frozenDir, "scripts", f), "#!/bin/bash\nexit 0\n");
+  writeFileSync(path.join(frozenDir, "workflow.config.json"), CONFIG);
+  const task = { id: "T-1", title: "t", why: "", depends: [], status: "todo", shas: [] };
+  const run = { id: "20261225-000000", status: "running", words: "w", reviewers: "1", lang: "ko", tasks: [task], merged: [], autoMerge: true, mainCi: "success", mainSha: g("rev-parse", "HEAD"), mainAt: Date.now(), repo: "o/r", frozenDir, frozenHash: hashDir(frozenDir) };
+  const r = new Runner(dir, "resume");
+  Object.assign(r, { run, runDir: r.p.runDir(run.id), approval: { by: "person", runId: run.id }, report() {} });
+  mkdirSync(r.runDir, { recursive: true });
+  let sessions = 0;
+  r.leader = async (t, wt) => {
+    Object.assign(t, { leaderBlocked: null, sessionId: "s" });
+    sessions += 1;
+    if (sessions > 1) setStop(r.dir, "end of the test");
+    else {
+      mkdirSync(path.join(wt, "product", "features", "t"), { recursive: true });
+      writeFileSync(path.join(wt, "product", "features", "t", "acceptance.json"), JSON.stringify({ feature: "t", items: [{ id: "a", description: "d", verify: "true" }] }));
+      writeFileSync(path.join(wt, "a.js"), "x\n".repeat(11)); // more lines than a change that gets no reviewer
+      gitIn(wt)("add", "-A");
+      gitIn(wt)("commit", "-qm", "work");
+    }
+    return { ok: true, text: "DONE" };
+  };
+  const log = console.log;
+  console.log = () => {};
+  try {
+    await r.task(task);
+  } finally {
+    console.log = log;
+  }
+  const text = readFileSync(path.join(r.runDir, "log.jsonl"), "utf8");
+  const events = text.trim().split("\n").map((l) => JSON.parse(l));
+  return { task, text, lines: events.filter((e) => e.event === "reviews").map(({ at, ...e }) => formatEvent(e, {}, "ko")) };
+}
+const CRASHED = { lines: [says({ type: "text", text: TEXT }), ends({ structured_output: undefined })] };
+
+test("progress-says-why: the runner tells the review that is done again and its result, and only a counted answer merges", LIMIT, async () => {
+  const good = await runTask(CRASHED, { lines: FINISHED });
+  assert.deepEqual(good.lines, ["T-1: 검토 1회차 0/1명 답함 (답 없음 1명: 실행 실패 → 다시 검토함)", "T-1: 검토 1회차 (다시 검토) 1/1명 답함, 치명적 0건, 그 밖 1건"]);
+  assert.equal(good.task.status, "merged", good.task.heldReason);
+  assert.doesNotMatch(good.text, new RegExp(TEXT));
+  const bad = await runTask(CRASHED);
+  assert.deepEqual(bad.lines, ["T-1: 검토 1회차 0/1명 답함 (답 없음 1명: 실행 실패 → 다시 검토함)", "T-1: 검토 1회차 (다시 검토) 0/1명 답함 (답 없음 1명: 실행 실패 → 이번 회차는 머지하지 않음)"]);
+  assert.notEqual(bad.task.status, "merged");
+  assert.match(bad.text, /0 reviewer\(s\) on the head commit, 1 needed/);
+  assert.doesNotMatch(bad.text, new RegExp(TEXT));
+});

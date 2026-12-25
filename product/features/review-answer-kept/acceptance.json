@@ -1,0 +1,59 @@
+{
+  "feature": "review-answer-kept",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "finished-answer-kept",
+      "description": "검토자가 답을 끝까지 냈는데 Claude Code가 세션을 오류로 표시하면(result 줄이 subtype success, is_error true), 아래 조건을 모두 만족하는 답은 검토자 한 명의 답으로 세고 지적을 모두 남긴다 (고치기 전: 답을 버리고 검토자 0명으로 셈)",
+      "steps": [
+        "가짜 claude가 StructuredOutput으로 답을 내고 성공 결과를 받은 뒤, subtype success, is_error true, structured_output이 있는 result 줄을 쓰고 끝난다",
+        "조건: 시간 초과·정지로 끊기지 않음, 사용 한도 아님, 종료 코드 0이나 1, api_error_status 없음, terminal_reason이 없거나 completed, 답이 REVIEW_SCHEMA에 맞음, 세션의 마지막 말이 그 StructuredOutput 호출이고 내용이 같음",
+        "검토 기록이 ok true이고 지적(심각도, 제목, 번호)이 모두 남음",
+        "그 답에 치명적 지적이 있으면 머지 관문이 막음"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^finished-answer-kept:\" scripts/test/review-answer-kept.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - finished-answer-kept:[^#]*$\")\" -ge 1'"
+    },
+    {
+      "id": "unfinished-answer-refused",
+      "description": "끝나지 않았거나 믿을 수 없는 답은 지금처럼 인정하지 않는다. 검토자 수에 들지 않고, 열린 치명적 지적을 닫지 못한다",
+      "steps": [
+        "경우마다 가짜 claude로 확인: 시간 초과, 사람의 정지, result 줄 없음, error_during_execution, error_max_structured_output_retries, 사용 한도(주간), api_error_status 있음, terminal_reason이 completed가 아님, 신호로 죽음",
+        "답의 꼴도 확인: structured_output 없이 글에만 JSON이 있음, REVIEW_SCHEMA에 맞지 않음, StructuredOutput 뒤에 다른 말이 있음, 그 호출이 실패함, 호출의 내용과 structured_output이 다름",
+        "모두 ok false이고, 머지 관문이 \"0 reviewer(s) on the head commit, 1 needed\"로 막고, 그 답의 resolved가 앞 회차의 치명적 지적을 닫지 못함"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^unfinished-answer-refused:\" scripts/test/review-answer-kept.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - unfinished-answer-refused:[^#]*$\")\" -ge 1'"
+    },
+    {
+      "id": "session-end-recorded",
+      "description": "검토 기록에 세션이 어떻게 끝났는지 남긴다. 실패한 검토와, 오류 표시가 있는데 인정한 검토 모두",
+      "steps": [
+        "기록의 session 칸에 subtype, is_error, exitCode, cut, terminal_reason, api_error_status, structured_output이 있었는지가 있음",
+        "인정하지 않은 까닭이 error 칸에 한 줄로 있음",
+        "답의 내용은 error 칸에 들어가지 않음 (고치기 전: 답 JSON의 앞 300자가 들어감)"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^session-end-recorded:\" scripts/test/review-answer-kept.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - session-end-recorded:[^#]*$\")\" -ge 1'"
+    },
+    {
+      "id": "time-budget-told",
+      "description": "코드를 돌릴 수 있는 검토자에게 시간 제한을 알려, 끊기기 전에 그때까지 찾은 것으로 답하게 한다",
+      "steps": [
+        "검토 지시문에 제한 시간과 늦어도 답할 시간이 있고, 실제 제한(timeoutMs)과 같은 값에서 나옴",
+        "한 번에 오래 걸리는 실행(변이 테스트, 부하 시험)을 짧게 하고, 다 보지 못한 것은 summary에 적으라고 함",
+        "사용 한도를 기다렸다 이어 갈 때는 제한 시간이 새로 시작한다고 알림",
+        "코드를 돌리지 못하는 외부 모델의 지시문에는 없음"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^time-budget-told:\" scripts/test/review-answer-kept.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - time-budget-told:[^#]*$\")\" -ge 1'"
+    },
+    {
+      "id": "progress-says-why",
+      "description": "진행 표시가 답이 없는 이유와 다시 검토한다는 것을 보여 준다",
+      "steps": [
+        "답한 검토자가 없으면 \"치명적 0건\"을 쓰지 않고, 답이 없는 이유(시간 초과, 정지, 실행 실패)와 다시 검토한다는 것을 씀",
+        "일부만 답하면 지금 줄 뒤에 이유를 붙임",
+        "다시 한 검토의 결과도 한 줄로 나옴 (고치기 전: 나오지 않음)",
+        "ko, en, zh 모두 같고, 로그와 진행 표시에 답의 내용이 들어가지 않음"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^progress-says-why:\" scripts/test/review-answer-kept.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - progress-says-why:[^#]*$\")\" -ge 1'"
+    }
+  ]
+}
