@@ -41,3 +41,4 @@ T-153: 깊은 폴더의 패키지도 이어 주기.
 - 2026-12-26 verify: 실제 설치(Next.js 16.4.6, React 19.2.0) 두 프로젝트에서 기준 13개를 main과 견줌. React를 함께 쓰는 프로젝트의 5개는 모두 main과 같음. 다른 프로젝트의 8개는 보통 앱의 `next build`만 달라짐(맞는 실패 → already passed, 새 것이 맞음). 빌드 결과가 git에 없는 내부 패키지를 쓰는 `next build`는 main과 같이 틀림(T-168)
 - 2026-12-26 verify: 새 테스트 18개, 바꾼 코드를 거치는 기존 테스트 파일 21개 통과. 코드를 일부러 열다섯 가지로 망가뜨린 복사본에서 새 테스트가 모두 실패함(하나는 처음에 놓쳐 테스트를 고친 뒤 잡음)
 - 2026-12-26 verify: 실제 Next.js 템플릿의 `next build`와 vitest(깊은 폴더, 바로 아래 폴더), 복사 도중 SIGTERM으로 멈추기를 이 코드로 다시 확인함 (human interventions: 0, none)
+- 2026-12-26 verify: 실제 `next build`로 내부 패키지를 불러 쓰는 앱 둘을 main과 견줌(Next.js 템플릿의 패키지를 복사하고 링크는 직접 만든 workspaces). 결과물이 git에 있는 패키지를 쓰는 앱은 맞는 실패 → already passed로 맞게 바뀜. 결과물이 git에 없는 패키지를 쓰는 앱은 main과 같이 맞는 실패로 셈: 복사본에서는 `Module not found`, 링크로는 `Could not find the Next.js package`(T-168)
