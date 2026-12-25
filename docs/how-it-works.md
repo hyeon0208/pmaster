@@ -48,6 +48,7 @@ Only `pmx-run` is model-invocable. The stage skills have `disable-model-invocati
 | `docs/topics/<name>.md` | how a part works now, for what was not moved to the wiki yet |
 | `docs/adr/NNNN-<title>.md` | why something was chosen; not edited, replaced by a new record |
 | `docs/wiki/index.md` | generated list of every page and decision, and where policy, glossary, screens and plans are (`npm run docs:index`); `/pmx-ask <question>` answers from it |
+| `docs/raw/` | originals of documents a person gave to file in the wiki; not in git. `/pmx-wiki <file or text>` (or "file this in the wiki") shows new pages, changed pages and conflicts, and writes after the approval |
 | `TASKS.md` | what to do next |
 | `product/features/<slug>/progress.md` | the record of one feature: attempts, approvals, stops |
 

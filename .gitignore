@@ -34,6 +34,8 @@ infra/**/*.tfvars
 # verify evidence and state, at the repo root and in --root projects
 .pmaster/
 
+# Documents people gave to file in the wiki (pmx-wiki): the originals stay out of git.
+/docs/raw/
 # Claude Code: only the required skills are shared; skills added locally stay out of git.
 .claude/skills/*
 !.claude/skills/pmx-run/
@@ -57,4 +59,5 @@ infra/**/*.tfvars
 !.claude/skills/pmx-status/
 !.claude/skills/pmx-update/
 !.claude/skills/pmx-ask/
+!.claude/skills/pmx-wiki/
 .claude/settings.local.json

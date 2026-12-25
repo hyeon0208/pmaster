@@ -89,7 +89,7 @@ flowchart LR
 - **只开启一个入口技能。** 项目中模型可调用的只有 `pmx-run`（pmaster 仓库中还有 `pmx-start` 和 `pmx-adopt`）。阶段技能（规划、TDD、评审、后端、前端、基础设施、verify）设置了 `disable-model-invocation: true`；步骤需要时由 `pmx-run` 按路径读取。人仍可用 `/<name>` 运行。原因：[ADR 0004](docs/project/adr/0004-built-in-skills-off-and-read-by-path.md)。
 - **自己添加的技能放在使用的地方。** 为界面添加的技能放在 `frontend/design/.claude/skills/`，只在从该目录启动的会话中加载；这样的会话不运行 hook（见限制）。
 - **重复会被报告。** `npm run check:skills` 比较项目、用户技能和插件的描述，推荐保留其中一个（不做合并）。技能集合变化时，SessionStart hook 会运行它。
-- **文档只列出，不加载。** 没有任何 `CLAUDE.md` 引入文档正文。会话以每个文档一行的列表开始；docs guard hook 要求代理先读完变更所需的文档（功能的 intent、覆盖该代码的主题文档）才能编辑。`/pmx-ask <问题>` 从文档中查找答案，并给出所依据的文档和行。
+- **文档只列出，不加载。** 没有任何 `CLAUDE.md` 引入文档正文。会话以每个文档一行的列表开始；docs guard hook 要求代理先读完变更所需的文档（功能的 intent、覆盖该代码的主题文档）才能编辑。`/pmx-ask <问题>` 从文档中查找答案，并给出所依据的文档和行。用 `/pmx-wiki` 交来文档，批准计划后会整理进 Wiki。
 - **技术栈知识集中在一处**，即 `docs/reference-code/`，只读取项目所用技术栈的目录。
 - **尚未实现：** 衡量每个技能并删除不再有用的技能，计划作为单独的功能。目前 `scripts/eval-skills` 只是手动检查变更请求会调用 `pmx-run`、提问不会。
 

@@ -27,7 +27,7 @@ function updated(dir, to = "v1.2.0", src = source()) {
   return { wt: wtOf(dir, to), preview: p.stdout };
 }
 // v1.3.0 has no rule for the originals, as the releases before this feature; v1.4.0 brings it.
-const LIBS = ["install", "adopt"].map((n) => `scripts/lib/install/${n}.mjs`);
+const LIBS = [".gitignore", ...["install", "adopt"].map((n) => `scripts/lib/install/${n}.mjs`)];
 function withoutThenWith() {
   let now;
   const src = sourceWith("v1.3.0", (d) => {
