@@ -77,7 +77,7 @@ const HOLD = { status: str, heldReason: str, noRetry: flag, retried: flag, leade
 const REPORTED = {
   pr: int,
   findings: list(shaped({ id: str, severity: str, title: str, file: str, line: int, perspective: str, closed: flag })),
-  failedChecks: list(shaped({ head: str, verify: str, audit: str, dir: str, failed: list(shaped({ name: str, status: str, tests: list(str), more: int })) })),
+  failedChecks: list(shaped({ head: str, verify: str, audit: str, dir: str, more: int, passedLater: flag, failed: list(shaped({ name: str, status: str, tests: list(str), more: int })) })),
 };
 const TASK = { title: str, why: str, detail: str, toldSecurity: flag, added: flag, fixesMain: flag };
 const pick = (t, shape) => Object.fromEntries(Object.entries(shape).map(([k, of]) => [k, t[k] == null ? t[k] : of(t[k])]));

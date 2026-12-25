@@ -12,6 +12,7 @@ import { textOf } from "./text.mjs";
 
 const ISSUE_LIMIT = 60_000;
 const OTHERS_SHOWN = 20;
+const NAMES_SHOWN = 600; // characters, of one task's failed checks
 const gh = (cwd, args, input) => {
   const r = spawnSync("gh", args, { cwd, env: originEnv(cwd), input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
@@ -48,8 +49,11 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   // A held task's leader may repeat the security details it was given: its words stay in the local copy.
   const localOnly = (t) => publicRepo && t.status === "held" && Boolean(t.detail || t.toldSecurity);
   // Test names a leader wrote may tell a security problem it was given.
-  const checkLine = (c, secret) => w.failedCheck(c.head.slice(0, 7), c.verify, c.audit, secret ? w.securityLocal : failedText(c), logFolder(c));
-  const checkLines = (t) => (t.failedChecks ?? []).map((c) => checkLine(c, publicRepo && Boolean(t.detail || t.toldSecurity)));
+  const told = (list) => publicRepo && list.some((t) => t.detail || t.toldSecurity);
+  const names = (c, secret) => (secret ? w.securityLocal : failedText(c, { limit: NAMES_SHOWN, words: w.more }));
+  const checkLine = (c, said) => w.failedCheck(c.head.slice(0, 7), c.verify, c.audit, said, logFolder(c), c.passedLater);
+  // Names only for the newest: with those of all six, one task could push the rest of the report out of the issue.
+  const checkLines = (t) => (t.failedChecks ?? []).map((c, i, all) => checkLine(c, i === all.length - 1 ? names(c, told([t])) : ""));
   const L = [];
   L.push(`# ${title}`, "");
   L.push(`${w.counts(merged.length, failCount, unverified.length)}        ${duration(run.startedAt, run.endedAt ?? now, run.lang)} (${hm(run.startedAt)}~${run.endedAt ? hm(run.endedAt) : w.going})`, "");
@@ -65,7 +69,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   }
   L.push("", w.problems, "");
   const problems = [];
-  if (final?.failed) problems.push([w.finalFailed, [`${w.happened}${final.failed}`, ...(final.failedCheck ? [`${w.failedChecks}${checkLine(final.failedCheck)}`] : []), `${w.effect}${w.finalEffect}`, `${w.next}${w.finalNext}`]]);
+  if (final?.failed) problems.push([w.finalFailed, [`${w.happened}${final.failed}`, ...(final.failedCheck ? [`${w.failedChecks}${checkLine(final.failedCheck, names(final.failedCheck, told([...tasks, { detail: final.secret?.length }])))}`] : []), `${w.effect}${w.finalEffect}`, `${w.next}${w.finalNext}`]]);
   for (const t of held) {
     const rows = [`${w.happened}${t.heldReason}`, `${w.effect}${w.heldEffect(t.pr && `[#${t.pr}](${url(`pull/${t.pr}`)})`)}`];
     if (t.blocks?.length) rows.push(`${w.blocked}${t.blocks.map((b) => cell(`${b.tool}${b.path ? ` ${b.path}` : ""}: ${b.reason}`)).join(" / ")}`);
@@ -79,6 +83,9 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     if (t.unkept) rows.push(`${w.unkept}${w.unkeptWhat}`);
     rows.push(`${w.next}${w.again(t.id)}`);
     problems.push([w.notMerged(`${t.id} ${t.title}`), rows]);
+  }
+  for (const t of finished ? tasks.filter((x) => ["working", "todo"].includes(x.status) && x.failedChecks?.length && !x.failedChecks.at(-1).passedLater) : []) {
+    problems.push([w.cutOff(`${t.id} ${t.title}`), [...checkLines(t).map((l) => `${w.failedChecks}${l}`), `${w.effect}${w.cutOffEffect}`, `${w.next}${w.cutOffNext}`]]);
   }
   for (const t of skipped) problems.push([w.skippedHead(`${t.id} ${t.title}`), [`${w.happened}${t.heldReason ?? w.dependsHeld}`]]);
   if (run.unread) problems.push([w.unread, [`${w.happened}${w.unreadWhat}`, `${w.effect}${w.unreadEffect}`, `${w.next}${w.unreadNext}`]]);

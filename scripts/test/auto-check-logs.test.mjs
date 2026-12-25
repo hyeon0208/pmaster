@@ -7,8 +7,10 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { freeze, hashDir } from "../lib/auto/freeze.mjs";
-import { Runner } from "../lib/auto/main.mjs";
-import { buildReport } from "../lib/auto/report.mjs";
+import * as checkLogs from "../lib/auto/check-logs.mjs";
+import { leaderPrompt, Runner } from "../lib/auto/main.mjs";
+import { keepHolds } from "../lib/auto/record.mjs";
+import { buildReport, publish } from "../lib/auto/report.mjs";
 import { setStop } from "../lib/auto/state.mjs";
 import { commit, fakeBin, lastResult, tempProject, verify } from "./verify-helpers.mjs";
 import { tempDir } from "./temp-dir.mjs";
@@ -327,4 +329,162 @@ test("frozen-logs-kept: only the last 6 checks of a task keep their logs, and on
   assert.deepEqual(list.map((c) => path.basename(c.dir)), ["c1", "c2", "c3", "c4", "c5", "c6"]);
   assert.deepEqual(readdirSync(to).sort(), ["c1", "c2", "c3", "c4", "c5", "c6"]);
   assert.ok(existsSync(other), "a folder elsewhere that the record names is not touched");
+});
+
+// ---------- failed-checks-report (T-088): what the report and the leader say about failed checks ----------
+
+const { checkNote, keepCheck } = checkLogs;
+// The record of frozen checks in which these failed, made from the result verify leaves.
+function recordOf(failed, head = "abcdef1234567") {
+  const dir = tempDir("acl-result-");
+  const run = path.join(dir, ".pmaster", "evidence", "_run", "x");
+  mkdirSync(run, { recursive: true });
+  writeFileSync(path.join(run, "result.json"), JSON.stringify({ failed }));
+  return keepCheck({ dir, to: path.join(tempDir("acl-kept-"), "checks"), head, verify: "NOT VERIFIED", audit: "PASS", out: { verify: "Evidence: .pmaster/evidence/_run/x", audit: "" } });
+}
+const listOf = (n, make) => Array.from({ length: n }, (_, i) => make(String(i + 1).padStart(2, "0")));
+const long = "long ".repeat(25);
+const LONG = listOf(14, (c) => ({ name: `check-${c} ${long}`, status: "fail", tests: listOf(30, (t) => `test-${t} @someone <b> ${long}`) }));
+const SHORT = listOf(14, (c) => ({ name: `check-${c}`, status: "fail", tests: c === "01" ? listOf(13, (t) => `test-${t}`) : [] }));
+const runOf = (tasks) => ({ id: "r1", lang: "en", status: "done", startedAt: "2026-12-26T00:00:00Z", endedAt: "2026-12-26T05:00:00Z", tasks });
+const heldTask = (id, failedChecks) => ({ id, title: `task ${id}`, status: "held", heldReason: "checks", pr: 5, shas: [], failedChecks });
+const linesOf = (body) => body.split("\n").filter((l) => l.startsWith("- Failed checks: "));
+const sumOf = (text, what) => [...text.matchAll(new RegExp(`\\+(\\d+) more ${what}`, "g"))].reduce((n, m) => n + Number(m[1]), 0);
+const namedIn = (text, start) => inCode(text).filter((c) => c.startsWith(start)).length;
+
+test("report-not-cut: six long failures of each task leave the details and the final check in the issue", () => {
+  for (const count of [1, 10]) {
+    const dir = tempDir("acl-issue-");
+    const run = runOf(listOf(count, (n) => heldTask(`T-${n}`, listOf(6, (i) => recordOf(LONG, `aaaaa${i}000000`)))));
+    publish(dir, run, { repo: "o/r", publicRepo: true, final: { verify: "VERIFIED", ci: "success", reviewers: 1, criticals: 0, failed: null } });
+    const issue = readFileSync(filesIn(dir).find((f) => f.endsWith("issue-r1.md")), "utf8");
+    assert.doesNotMatch(issue, /Cut because it is long/);
+    assert.equal(issue.split("<details>").length - 1, count);
+    assert.match(issue, /\(VERIFIED\)/, "the final check");
+    const lines = linesOf(issue);
+    assert.equal(lines.length, 6 * count);
+    lines.slice(0, 6).forEach((line, i) => {
+      assert.ok(line.includes(`aaaaa0${i + 1}`) && line.includes("NOT VERIFIED") && line.includes("/checks/"), line);
+      assert.equal(line.includes("check-01"), i === 5, "only the newest failure has names");
+      assert.doesNotMatch(line.replace(/`[^`]*`/g, ""), /[`<@]/, "every name is in a code span");
+    });
+  }
+});
+
+test("left-out-counted: checks and tests that are not named are counted, for the leader and in the report", () => {
+  const note = checkNote(recordOf(SHORT));
+  assert.deepEqual([namedIn(note, "check-"), namedIn(note, "test-")], [10, 10], note);
+  assert.deepEqual([sumOf(note, "checks"), sumOf(note, "tests")], [4, 3], note);
+  const all = LONG.map((f, i) => (i ? f : { ...f, tests: f.tests.slice(0, 13) }));
+  const [line] = linesOf(buildReport(runOf([heldTask("T-1", [recordOf(all)])]), { repo: "o/r" }).body);
+  const checks = namedIn(line, "check-");
+  assert.ok(checks > 1 && checks < 10, line);
+  assert.equal(checks + sumOf(line, "checks"), 14, line);
+  const first = line.slice(line.indexOf("`check-01"), line.indexOf("`check-02"));
+  assert.equal(namedIn(first, "test-") + sumOf(first, "tests"), 13, line);
+});
+
+test("left-out-counted: the counts stay in a hold taken from run.json, and a log that was not kept is said", () => {
+  const kept = JSON.parse(JSON.stringify(recordOf(SHORT)));
+  const run = runOf([]);
+  keepHolds(run, { tasks: [heldTask("T-1", [kept])] });
+  const [line] = linesOf(buildReport(run, { repo: "o/r" }).body);
+  assert.equal(namedIn(line, "check-") + sumOf(line, "checks"), 14, line);
+  assert.doesNotMatch(line, /logs were not kept/);
+  const [none] = linesOf(buildReport(runOf([heldTask("T-1", [{ ...kept, dir: null }])]), { repo: "o/r" }).body);
+  assert.match(none, /logs were not kept/);
+});
+
+test("safe-to-publish-1: the first finding stays fixed", () => {
+  for (const name of [`reads ${HOME}`, `${HOME}: gone`, `"${HOME}"`, `${HOME}. Then`, `${HOME}-old/x`, `in ${HOME}/x`, `/tmp${HOME}`]) {
+    const { body } = buildReport(runOf([heldTask("T-1", [recordOf([{ name, status: "fail", tests: [name] }])])]), { repo: "o/r", publicRepo: true });
+    assert.equal(linesOf(body).length, 1);
+    assert.equal(body.includes(HOME), false, name);
+  }
+});
+
+test("safe-to-publish-2: the second finding stays fixed", () => {
+  const to = path.join(tempDir("acl-records-"), "checks");
+  const inside = `${to}/20261226-000000-abc`;
+  for (const dir of ["/x/..", `${to}/..`, `${to}/.`, to, "..", ".", `${to}/a/..`, `${to}/a/../..`, "", null, 5]) assert.deepEqual(checkLogs.foldersToDrop([{ dir }], to), [], String(dir));
+  assert.deepEqual(checkLogs.foldersToDrop([{ dir: "/x/.." }, { dir: inside }], to), [inside]);
+});
+
+test("stopped-task-told: a run that stops while a task is being fixed names its failed checks among the problems", async () => {
+  const x = await once({}, "once");
+  assert.equal(x.run.tasks[0].status, "working");
+  const told = (status, { publicRepo = true, more = {} } = {}) => buildReport({ ...x.run, status, stopReason: "stop", tasks: [{ ...x.run.tasks[0], ...more }] }, { repo: "o/r", publicRepo });
+  const { title, body } = told("stopped");
+  assert.doesNotMatch(title, /[1-9]\d* failed/);
+  const problem = problemsOf(body);
+  assert.match(problem, /### .*T-1/);
+  assert.match(problem, /root-test-scripts/);
+  assert.ok(inCode(problem).includes(BAD), body);
+  assert.match(problem, /\/pmx-auto resume/);
+  folderIn(problem, x.checks);
+  assert.doesNotMatch(problemsOf(told("running").body), /T-1/, "still being worked on");
+  for (const more of [{ toldSecurity: true }, { detail: "d" }]) {
+    assert.equal(told("stopped", { more }).body.includes("race:"), false);
+    assert.ok(told("stopped", { more, publicRepo: false }).body.includes(BAD));
+    const final = { verify: "NOT VERIFIED", failed: "f", failedCheck: x.run.tasks[0].failedChecks[0] };
+    const ended = (publicRepo) => buildReport({ ...x.run, status: "done", tasks: [{ id: "T-2", title: "t", status: "merged", ...more }] }, { repo: "o/r", publicRepo, final }).body;
+    assert.equal(ended(true).includes("race:"), false);
+    assert.ok(ended(false).includes(BAD));
+  }
+});
+
+test("stopped-task-told: a task whose later checks passed is not told as failing", async () => {
+  const x = runnerFor([newTask("T-1")], ({ n, work, flake }) => {
+    if (n > 1) flake(null);
+    work(`made${n}.txt`);
+  });
+  x.flake("once");
+  x.r.turn = async () => setStop(x.r.dir, "end of the test");
+  await quiet(() => x.r.task(x.run.tasks[0]));
+  const [task] = x.run.tasks;
+  assert.deepEqual([task.status, task.failedChecks.length, x.sessions.length], ["working", 1, 2]);
+  assert.doesNotMatch(problemsOf(buildReport({ ...x.run, status: "stopped" }, { repo: "o/r" }).body), /T-1/);
+});
+
+test("passed-not-told: a new session hears of the last failure only when no later checks passed", async () => {
+  const x = runnerFor([newTask("T-1")], ({ n, work, r, flake }) => {
+    if (n === 4) return setStop(r.dir, "end of the test");
+    flake(n === 2 ? null : "once");
+    work(`made${n}.txt`);
+  });
+  const [task] = x.run.tasks;
+  x.r.pullRequest = () => "another reason";
+  await quiet(() => x.r.task(task));
+  assert.deepEqual([task.status, task.heldReason, task.failedChecks.length], ["held", "another reason", 1]);
+  const [line] = linesOf(reportOf(x).body);
+  assert.ok(line.includes(BAD), "the report keeps it");
+  assert.match(line, /passed later/);
+  Object.assign(task, { status: "todo", retried: true, sessionId: null });
+  await quiet(() => x.r.task(task));
+  const { prompt } = x.sessions[2];
+  assert.match(prompt, /You are the leader/);
+  assert.doesNotMatch(prompt, /did not pass on/);
+  assert.equal(prompt.includes(BAD), false);
+  assert.equal(task.failedChecks.length, 2, "it failed again");
+  const again = leaderPrompt(task, x.run, "b");
+  assert.ok(again.includes(`did not pass on ${task.failedChecks[1].head.slice(0, 12)}`), "the new failure is told");
+  assert.ok(again.includes(BAD));
+  assert.ok(leaderPrompt({ ...task, failedChecks: [recordOf(SHORT)] }, x.run, "b").includes("check-01"), "one that never passed is told");
+});
+
+test("final-logs-stay: the folder the final check names outlives the later failures of its fix", async () => {
+  let old;
+  const x = await finalOf(({ task, n, work, r }) => {
+    if (n > 1) return setStop(r.dir, "end of the test");
+    old = listOf(6, (i) => path.join(r.checksDir(), `old-${i}`));
+    old.forEach((dir) => mkdirSync(dir));
+    task.failedChecks.push(...old.map((dir) => ({ ...task.failedChecks[0], dir })));
+    work("fixed.txt");
+  });
+  const fix = x.run.tasks.find((t) => t.id === "FINAL-FIX");
+  const { dir } = x.run.final.failedCheck;
+  assert.equal(fix.failedChecks.length, 6);
+  assert.equal(fix.failedChecks.some((c) => c.dir === dir), false, "it is no longer in the task's record");
+  assert.ok(existsSync(dir));
+  assert.deepEqual(old.map((d) => existsSync(d)), [false, true, true, true, true, true], "the oldest that nothing names is removed");
 });
