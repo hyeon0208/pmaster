@@ -79,6 +79,7 @@
 | [0029 설치 기록의 지문에 `sha256:`을 붙여 적는다](../adr/0029-record-hashes-named-sha256.md) | Read when you wonder why the hashes in .pmaster/installed.json start with sha256:, why the secret check has no exception for that file, or want to change how the record is written. |
 | [0030 서비스 위키는 종류별 폴더와 목차 하나로 둔다](../adr/0030-wiki-by-kind-of-page.md) | Read when you wonder why the service wiki has a folder per kind of page, why the docs index moved to docs/wiki/index.md, why an update stops at a project's own docs/wiki/, or want to change any of these. |
 | [0031 받은 문서의 원본은 git에 올리지 않고, 승인받은 계획대로만 위키에 쓴다](../adr/0031-raw-documents-stay-out-of-git.md) | Read when you wonder why docs/raw/ is ignored by git, why some projects do not get that rule, why pmx-wiki writes without an intent and acceptance items, or want to change any of these. |
+| [0040 Next.js 새 프로젝트는 화면과 서버를 폴더로 나누고 파일 이름으로 역할을 말한다](../adr/0040-nextjs-screens-and-server-apart.md) | Read when you wonder why a new Next.js project has components/, server/, schemas/ and lib/ instead of features/, platform/ and shared/, why there is no index.ts, why both lint and server-only guard the server code, or want to change that structure. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

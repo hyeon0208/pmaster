@@ -10,8 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "next build",
-    "api:types": "openapi-typescript ../../../backend/openapi.json -o src/shared/api/schema.d.ts",
-    "check:api": "openapi-typescript ../../../backend/openapi.json -o src/shared/api/schema.d.ts --check || (echo \"Generated API types are out of date. Run npm run api:types and commit src/shared/api/schema.d.ts.\" && exit 1)",
+    "api:types": "openapi-typescript ../../../backend/openapi.json -o src/schemas/api-schema.d.ts",
+    "check:api": "openapi-typescript ../../../backend/openapi.json -o src/schemas/api-schema.d.ts --check || (echo \"Generated API types are out of date. Run npm run api:types and commit src/schemas/api-schema.d.ts.\" && exit 1)",
     "check": "npm run check:api && npm run lint && npm run test && npm run build"
   },
   "dependencies": {

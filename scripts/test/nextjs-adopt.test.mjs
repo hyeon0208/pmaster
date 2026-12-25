@@ -251,9 +251,9 @@ test("nxa-guide: the Next.js reference has the server side with its official sou
   const first = read(`${NEXT_REFERENCE}${G}`);
   assert.ok(first.includes("`server/`"));
   assert.doesNotMatch(first, /The first version is frontend only/);
-  const features = read(`${NEXT_REFERENCE}features/${G}`);
-  assert.ok(features.includes(`server/${G}`));
-  assert.doesNotMatch(features, /validate the input|check permissions|public HTTP endpoint/);
+  const components = read(`${NEXT_REFERENCE}components/${G}`);
+  assert.ok(components.includes(`server/${G}`));
+  assert.doesNotMatch(components, /validate the input|check permissions|public HTTP endpoint/);
 
   const { answers, errors } = normalize({ name: "shop", githubOwner: "me", frontend: "nextjs", backend: "none" });
   assert.deepEqual(errors, []);

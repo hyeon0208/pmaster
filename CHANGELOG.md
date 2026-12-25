@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Folders that fit the stack. A new Next.js project keeps screens and server code apart: `src/components/<feature>` for screens, `src/server/<feature>` for `*-actions.ts`, `*-service.ts` and `*-repository.ts`, `src/schemas` for the input rules and types both use, and `src/lib` for small tools. **Existing projects keep their folders, names and checks**, also after `/pmx-update`.
+  - Lint stops a component that imports server code other than an action, a repository called by anything but a service of its own feature, a page or route that skips the service, and code in a folder outside the structure. Every server file has `import 'server-only'`, so the build also stops browser code that imports one.
+  - The Next.js guide says what each folder and file is for, which way in to use (`route.ts`, an action, or the page itself), and which of this is a Next.js rule and which is our choice.
+  - `scripts/pmx-init` and `/pmx-start` show the folders of the screen stack you are on.
+  - In a new React + Vite project the layer `platform` is now called `integrations`. The other layers are the same.
 - Ask about your service. When you ask what it does, how it works, why it is so or what is planned, Claude searches the project docs first and answers with the doc and line. When the docs do not say it, it tells you so, then looks in the code and says that the answer comes from there. The rule is in `AGENTS.md`, so it holds in every session. `/pmx-ask <question>` asks an agent that can only read and search.
   - The docs index also names the product policy, the glossary, the screen designs and the feature plans, or says that there are none yet.
   - `/pmx-update` makes an index that pmaster generated again, in the new form. A project's own docs index is not changed.

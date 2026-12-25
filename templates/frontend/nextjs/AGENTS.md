@@ -12,15 +12,29 @@ Before a UI change, read `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`, t
 
 ## Architecture
 
-The layers are `app -> features -> platform -> shared`. Route files in `src/app` take the role of the react-vite pages layer (`src/pages` is not used: Next.js reserves it for the Pages Router). Fetch data in Server Components, and keep API calls and error normalization in `src/shared/api`.
+| Folder | Holds |
+|---|---|
+| `src/app` | Ways in: pages, layouts and `api/…/route.ts` |
+| `src/components/<feature>`, `src/components/ui` | Screens of a feature, and what several features use |
+| `src/server/<feature>` | `*-actions.ts` (requests from our screens), `*-service.ts` (rules and permission), `*-repository.ts` (database) |
+| `src/server/db`, `auth`, `integrations` | Server code that several features use, such as the API client |
+| `src/schemas` | Input rules and types that screens and server share |
+| `src/lib` | Small tools; browser adapters in `src/lib/browser` |
+| `src/test` | Test setup and helpers |
+
+A page reads data through a service and passes it to components. A feature has the same name in `components` and `server`. The first guide says which way in to use.
 
 ## Enforced Rules
 
 | Rule | Enforced by | Where |
 |---|---|---|
-| Dependency direction `app -> features -> platform -> shared`; another feature is imported only through its `index.ts` | `boundaries/dependencies`, `npm run lint` | `eslint.rules.js` |
+| `components` imports from `server` only `*-actions.ts` | `boundaries/dependencies`, `npm run lint` | `eslint.rules.js` |
+| A repository is called only by a service of its own feature | `boundaries/dependencies`, `npm run lint` | `eslint.rules.js` |
+| `app` does not import a repository or `server/db` | `boundaries/dependencies`, `npm run lint` | `eslint.rules.js` |
+| Code in `src` is in one of the folders above | `no-restricted-syntax`, `npm run lint` | `eslint.rules.js` |
+| Every `server` file has `import 'server-only'`; `'use server'` is only in `*-actions.ts` | `no-restricted-syntax`, `npm run lint`; `npm run build` when browser code imports one | `eslint.rules.js` |
 | No TODO or FIXME comments | `no-warning-comments`, `npm run lint` | `eslint.rules.js` |
-| API types match the ones generated from `backend/openapi.json` | `npm run check:api` | `src/shared/api/schema.d.ts` |
+| API types match the ones generated from `backend/openapi.json` | `npm run check:api` | `src/schemas/api-schema.d.ts` |
 
 `eslint-rules.test.ts` tests the rules against `eslint-fixtures/`.
 
@@ -30,7 +44,7 @@ Use the layout, states, spacing and component structure of the design page as th
 
 ## Verification
 
-Run the related tests and `npm run check`. Async Server Components are not tested with Vitest (Next.js testing guide), so keep them as thin loaders and test the display components and API functions.
+Run the related tests and `npm run check`. Async Server Components are not tested with Vitest (Next.js testing guide), so keep them as thin loaders in `page.tsx` and test the components and services.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

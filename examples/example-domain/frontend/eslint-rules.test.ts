@@ -34,7 +34,14 @@ describe('boundaries rule', () => {
 
   it('passes allowed directions', async () => {
     expect(await lint('boundaries', 'src/pages/home/good.ts')).toEqual([])
-    expect(await lint('boundaries', 'src/platform/good.ts')).toEqual([])
+    expect(await lint('boundaries', 'src/integrations/good.ts')).toEqual([])
+  })
+
+  it('sst-integrations: features may import integrations, shared may not', async () => {
+    const eslint = new ESLint({ cwd: path.join(root, 'eslint-fixtures', 'boundaries'), overrideConfigFile: true, overrideConfig: [boundariesConfig] })
+    const messages = async (file: string) => (await eslint.lintText("import { ok } from '../../integrations/good'", { filePath: file }))[0].messages.map((m) => m.message)
+    expect(await messages('src/features/cart/share.ts')).toEqual([])
+    expect((await messages('src/shared/ui/share.ts'))[0]).toContain('integrations -> shared')
   })
 })
 

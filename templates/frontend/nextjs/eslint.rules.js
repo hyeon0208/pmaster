@@ -2,19 +2,39 @@
 import boundaries from 'eslint-plugin-boundaries'
 import tseslint from 'typescript-eslint'
 
-const LAYERS = 'Allowed direction: app -> features -> platform -> shared. Route files in src/app play the pages layer of react-vite.'
+const WHERE = 'Put code in src/app, src/components/<feature>, src/server/<feature>, src/schemas or src/lib.'
+const COMPONENTS = 'src/components may import only *-actions.ts from src/server. Read data in page.tsx and pass it in as props; put shared types in src/schemas.'
+const REPOSITORY = 'A *-repository.ts is called only by a service of its own feature (*-service.ts). Call that service instead.'
+const APP = 'From src/server, src/app may import only *-service.ts, *-actions.ts and src/server/auth (not its repository). Call a service.'
+
+const el = (type, captured) => ({ element: { type, ...(captured && { captured }) } })
+const file = (categories) => ({ file: { categories } })
+const EXT = '{js,jsx,mjs,cjs,ts,tsx,mts,cts}'
+const CODE = `src/**/*.${EXT}`
+const TESTS = `src/**/*.test.${EXT}`
 
 export const boundariesConfig = {
-  files: ['**/*.{ts,tsx}'],
+  files: [CODE],
+  ignores: [TESTS, 'src/test/**'],
   languageOptions: { parser: tseslint.parser },
   plugins: { boundaries },
   settings: {
     'import/resolver': { typescript: { alwaysTryTypes: true } },
     'boundaries/elements': [
       { type: 'app', pattern: 'src/app' },
-      { type: 'features', pattern: 'src/features/*' },
-      { type: 'platform', pattern: 'src/platform' },
-      { type: 'shared', pattern: 'src/shared' },
+      { type: 'components', pattern: 'src/components/*' },
+      { type: 'server', pattern: 'src/server/*', capture: ['feature'] },
+      { type: 'schemas', pattern: 'src/schemas' },
+      { type: 'lib', pattern: 'src/lib' },
+    ],
+    'boundaries/files': [
+      { category: 'entry', pattern: `**/src/*.${EXT}` }, // proxy.ts and instrumentation.ts, next to app
+      { category: 'config', pattern: `**/*.config.${EXT}` }, // sentry.server.config.ts, loaded by instrumentation.ts
+      { category: 'asset', pattern: '**/*.{css,scss,sass,json,md,txt,svg,png,jpg,jpeg,gif,webp,avif,ico,woff,woff2}' },
+      { category: 'test', pattern: `**/*.test.${EXT}` },
+      { category: 'actions', pattern: `**/src/server/**/*-actions.${EXT}` },
+      { category: 'service', pattern: `**/src/server/**/*-service.${EXT}` },
+      { category: 'repository', pattern: `**/src/server/**/*-repository.${EXT}` },
     ],
   },
   rules: {
@@ -22,19 +42,51 @@ export const boundariesConfig = {
       'error',
       {
         default: 'disallow',
-        message: `{{from.element.types}} must not import {{to.element.types}}. ${LAYERS} Move the code down to a lower layer or pass it in from the caller.`,
+        checkInternals: true, // an action and the repository beside it are in the same folder
+        checkUnknownLocals: true,
+        message: `This import is not allowed: {{from.file.path}} must not import {{dependency.source}}. ${WHERE}`,
+        // The last policy that matches wins.
         policies: [
-          { from: { element: { type: 'app' } }, allow: { to: { element: { type: ['features', 'platform', 'shared'] } } } },
-          { from: { element: { type: 'features' } }, allow: { to: { element: { type: ['features', 'platform', 'shared'] } } } },
-          { from: { element: { type: 'platform' } }, allow: { to: { element: { type: 'shared' } } } },
-          {
-            disallow: { to: { element: { type: 'features', fileInternalPath: '!index.{ts,tsx}' } } },
-            message: 'Import a feature only through its index.ts, not its internal files. Export what you need from that feature\'s index.ts.',
-          },
+          { allow: { to: file('asset') } },
+          { disallow: { to: el('server') } },
+          { from: file('entry'), allow: { to: [file('entry'), file('config')] } },
+          { from: [el('app'), file('entry')], allow: { to: [el('app'), el('components'), el('schemas'), el('lib')] } },
+          { from: el('components'), allow: { to: [el('components'), el('schemas'), el('lib')] } },
+          { from: el('server'), allow: { to: [el('server'), el('schemas'), el('lib')] } },
+          { from: el('schemas'), allow: { to: [el('schemas'), el('lib')] } },
+          { from: el('lib'), allow: { to: el('lib') } },
+          { from: el('components'), disallow: { to: el('server') }, message: COMPONENTS },
+          { from: el('components'), allow: { to: file('actions') } },
+          { from: [el('app'), file('entry')], disallow: { to: el('server') }, message: APP },
+          { from: [el('app'), file('entry')], allow: { to: [file('service'), file('actions'), el('server', { feature: 'auth' })] } },
+          { from: [el('app'), file('entry')], disallow: { to: file('repository') }, message: APP },
+          { from: el('server'), disallow: { to: file('repository') }, message: REPOSITORY },
+          { from: file('service'), allow: { to: { ...el('server', { feature: '{{from.element.captured.feature}}' }), ...file('repository') } } },
+          { disallow: { to: file('test') }, message: 'Do not import a test file: these rules do not check what it imports.' },
         ],
       },
     ],
   },
+}
+
+const USE_SERVER = "ExpressionStatement[directive='use server']"
+const noUseServer = { selector: USE_SERVER, message: "Write 'use server' only at the top of src/server/<feature>/<name>-actions.ts." }
+const serverOnly = { selector: "Program:not(:has(> ImportDeclaration[source.value='server-only']))", message: "Start every file in src/server with import 'server-only', so the build stops browser code that imports it." }
+const useServer = { selector: `Program:not(:has(> ${USE_SERVER}))`, message: "Start an *-actions.ts file with 'use server'." }
+const ACTIONS = `src/server/**/*-actions.${EXT}`
+
+export const serverFiles = [
+  { files: [CODE], ignores: ['src/server/**'], rules: { 'no-restricted-syntax': ['error', noUseServer] } },
+  { files: [`src/server/**/*.${EXT}`], ignores: [ACTIONS, TESTS], rules: { 'no-restricted-syntax': ['error', noUseServer, serverOnly] } },
+  { files: [ACTIONS], rules: { 'no-restricted-syntax': ['error', useServer, serverOnly] } },
+]
+
+// boundaries cannot say where to put a file in a folder it does not know, so this does. It comes after serverFiles.
+export const knownFolders = {
+  files: [CODE],
+  ignores: [`src/*.${EXT}`,'src/{app,schemas,lib,test}/**', 'src/{components,server}/*/**'],
+  languageOptions: { parser: tseslint.parser },
+  rules: { 'no-restricted-syntax': ['error', { selector: 'Program', message: `This folder is not part of the structure. ${WHERE}` }] },
 }
 
 // no-warning-comments cannot take a custom message; the lint script prints how to fix it.

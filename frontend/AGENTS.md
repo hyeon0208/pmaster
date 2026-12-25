@@ -18,7 +18,7 @@ Manage server state with the chosen server state tool and selection state inside
 
 | Rule | Enforced by | Where |
 |---|---|---|
-| Dependency direction `app -> pages -> features -> platform -> shared`; another feature is imported only through its `index.ts` | `boundaries/dependencies`, `npm run lint` | `eslint.rules.js` |
+| Dependency direction `app -> pages -> features -> integrations -> shared`; another feature is imported only through its `index.ts` | `boundaries/dependencies`, `npm run lint` | `eslint.rules.js` |
 | No TODO or FIXME comments | `no-warning-comments`, `npm run lint` | `eslint.rules.js` |
 | API types match the ones generated from `backend/openapi.json` | `npm run check:api` | `src/shared/api/schema.d.ts` |
 
