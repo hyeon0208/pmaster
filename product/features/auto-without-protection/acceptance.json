@@ -1,0 +1,81 @@
+{
+  "feature": "auto-without-protection",
+  "items": [
+    {
+      "id": "no-ci-wait",
+      "description": "이 컴퓨터의 고정 검사를 통과한 PR은 CI가 끝나기를 기다리지 않고 병합하고, 확인되지 않았거나 실패한 PR은 병합하지 않는다",
+      "steps": [
+        "고정 검사가 VERIFIED이고 PASS이면 CI가 도는 중, 아직 없음, 응답 없음이어도 각각 병합함",
+        "고정 검사가 실패하면 CI가 성공해도 병합하지 않음",
+        "판정할 때 CI가 이미 실패했으면 병합하지 않음",
+        "CI만으로 판정하는 변경은 CI가 실패, 도는 중, 없음, 응답 없음이면 각각 병합하지 않음",
+        "필수 CI 규칙 때문에 GitHub가 병합을 거절하면 보류하지 않고 CI가 끝난 뒤 다시 병합함"
+      ],
+      "verify": "node --test --test-name-pattern '^no-ci-wait' scripts/test/auto-without-protection.test.mjs"
+    },
+    {
+      "id": "main-ci-by-name",
+      "description": "병합 뒤 main의 CI는 정해진 검사를 이름으로 보고, 실패하면 고치는 작업이 먼저 들어간다",
+      "steps": [
+        "Scan secrets만 끝나고 Verify (scripts/verify)가 도는 중이면 통과로 보지 않고 다시 봄",
+        "그 뒤 Verify가 실패하면 고치는 작업이 맨 앞에 들어가고 다른 병합은 기다림",
+        "정해진 검사가 main에서 돌지 않으면 실행을 멈추지 않고 보고서에 알림"
+      ],
+      "verify": "node --test --test-name-pattern '^main-ci-by-name' scripts/test/auto-without-protection.test.mjs"
+    },
+    {
+      "id": "no-rule-push",
+      "description": "needPR이 false여도 자율 작업 세션의 main과 dev push는 guard와 pre-push가 저마다 막는다",
+      "steps": [
+        "PMX_AUTO_RUN이 있으면 .githooks/pre-push가 main과 dev push를 거절함",
+        "같은 설정에서 guard도 git push origin main과 HEAD:main을 막음",
+        "PMX_AUTO_RUN이 없는 사람의 fast 모드 main push는 전처럼 지나감"
+      ],
+      "verify": "node --test --test-name-pattern '^no-rule-push' scripts/test/auto-without-protection.test.mjs"
+    },
+    {
+      "id": "no-rule-warns",
+      "description": "보호 규칙이 없거나 걸 수 없거나 읽지 못하면 준비 확인이 ✗ 대신 ?와 원인별 안내를 보인다",
+      "steps": [
+        "404 Branch not protected, 403 요금제 제한, 그 밖의 실패의 안내가 서로 다름",
+        "PR 필수나 필수 CI가 빠진 규칙(pmx-init의 fast 규칙)이면 빠진 줄만 ?",
+        "한쪽 API만 읽었을 때: 규칙을 찾았으면 ✓, 못 찾았으면 확인하지 못함",
+        "규칙이 없을 때의 안내에 붙여 넣을 명령이 있고, needPR이 false면 사람의 main push를 막지 않는 규칙임",
+        "다른 ✗가 없으면 scripts/pmx-auto check가 0으로 끝남",
+        "읽지 못했으면 PR 승인이 필수가 아니라고 ✓로 보이지 않고, 필수이면 ✗",
+        "ko, en, zh 모두",
+        "정해진 검사 가운데 main에 없는 것이 있으면 ✗가 아니라 ?로 이름을 알림"
+      ],
+      "verify": "node --test --test-name-pattern '^no-rule-warns' scripts/test/auto-without-protection.test.mjs"
+    },
+    {
+      "id": "no-rule-start-screen",
+      "description": "보호 규칙이 없거나 확인하지 못한 채 시작하면 시작 화면이 그 사실을 보인다",
+      "steps": [
+        "prepare가 출력한 화면의 알아 둘 것에 나옴 (ko, en, zh)",
+        "그 줄을 뺀 화면으로 답하면 시작되지 않음",
+        "보호 규칙이 있으면 나오지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^no-rule-start-screen' scripts/test/auto-without-protection.test.mjs"
+    },
+    {
+      "id": "no-rule-report",
+      "description": "실행기가 병합하지 않은 커밋이 실행 중에 main에 들어왔으면 보고서가 알린다",
+      "steps": [
+        "다른 커밋이 main에 들어오면 문제 칸에 짧은 번호와 제목이 나옴 (ko, en, zh)",
+        "실행기가 병합한 것만 있으면 나오지 않음",
+        "시작 로그에 보호 규칙의 상태와 기다릴 검사 이름이 남음"
+      ],
+      "verify": "node --test --test-name-pattern '^no-rule-report' scripts/test/auto-without-protection.test.mjs"
+    },
+    {
+      "id": "not-pushed-yet",
+      "description": "아직 push하지 않은 저장소에서는 브랜치 이름이 빈 안내 대신 아직 푸시하지 않았다고 알린다",
+      "steps": [
+        "기본 브랜치 이름이 빈 글이면 아직 푸시하지 않음 ✗ 한 줄",
+        "보호 규칙과 필수 CI 줄은 나오지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^not-pushed-yet' scripts/test/auto-without-protection.test.mjs"
+    }
+  ]
+}
