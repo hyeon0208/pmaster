@@ -30,7 +30,8 @@ export const boundariesConfig = {
     'boundaries/files': [
       { category: 'entry', pattern: `**/src/*.${EXT}` }, // proxy.ts and instrumentation.ts, next to app
       { category: 'config', pattern: `**/*.config.${EXT}` }, // sentry.server.config.ts, loaded by instrumentation.ts
-      { category: 'asset', pattern: '**/*.{css,json,md,txt,svg,png,jpg,jpeg,gif,webp,avif,ico,woff,woff2}' },
+      { category: 'asset', pattern: '**/*.{css,scss,sass,json,md,txt,svg,png,jpg,jpeg,gif,webp,avif,ico,woff,woff2}' },
+      { category: 'test', pattern: `**/*.test.${EXT}` },
       { category: 'actions', pattern: `**/src/server/**/*-actions.${EXT}` },
       { category: 'service', pattern: `**/src/server/**/*-service.${EXT}` },
       { category: 'repository', pattern: `**/src/server/**/*-repository.${EXT}` },
@@ -47,6 +48,7 @@ export const boundariesConfig = {
         // The last policy that matches wins.
         policies: [
           { allow: { to: file('asset') } },
+          { disallow: { to: el('server') } },
           { from: file('entry'), allow: { to: [file('entry'), file('config')] } },
           { from: [el('app'), file('entry')], allow: { to: [el('app'), el('components'), el('schemas'), el('lib')] } },
           { from: el('components'), allow: { to: [el('components'), el('schemas'), el('lib')] } },
@@ -60,6 +62,7 @@ export const boundariesConfig = {
           { from: [el('app'), file('entry')], disallow: { to: file('repository') }, message: APP },
           { from: el('server'), disallow: { to: file('repository') }, message: REPOSITORY },
           { from: file('service'), allow: { to: { ...el('server', { feature: '{{from.element.captured.feature}}' }), ...file('repository') } } },
+          { disallow: { to: file('test') }, message: 'Do not import a test file: these rules do not check what it imports.' },
         ],
       },
     ],

@@ -42,8 +42,13 @@ describe('sst-components: components take only the actions from the server', () 
 
   it('fails when lib or schemas import the server, and says so', async () => {
     for (const file of ['src/lib/format-date.ts', 'src/schemas/order-schema.ts']) {
-      for (const from of [SERVICE, ACTIONS]) expect(await imports(file, `import { x } from '${from}'`), file).toContain('must not import')
+      for (const from of [SERVICE, ACTIONS, '@/server/orders/prices.json']) expect(await imports(file, `import { x } from '${from}'`), `${file}: ${from}`).toContain('must not import')
     }
+    expect(await imports('src/server/orders/order-service.ts', "import { x } from './prices.json'")).toBe('')
+  })
+
+  it('fails when a component imports a test file, which these rules do not check', async () => {
+    expect(await imports('src/components/orders/order-list.tsx', "import { x } from '../../../../../src/components/health/health-status.test'")).toContain('test file')
   })
 
   it('fails on a file outside the known folders and on importing one, with where to put it', async () => {

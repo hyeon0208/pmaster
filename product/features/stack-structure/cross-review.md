@@ -62,3 +62,6 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | 5. 실패 글에 대상이 빠짐 (bugs-1) | 받음 | 가져온 파일과 가져오는 파일의 이름을 말함 |
 | 6. 액션 예시가 이어지지 않고 `null`에서 멈춤 (bugs-1) | 받음 | `placeOrder`와 `parseNewOrder`를 예시에 넣고 `unknown`을 받게 함. 예시를 임시 사본에서 빌드함 |
 | 7. 표에 `src/test`가 없음 (bugs-1) | 받음 | 틀의 `AGENTS.md`와 첫 문서에 더함. 시험 도우미는 구조 검사에서 뺌 |
+| 다시 읽기: `lib`, `schemas`가 `server` 안의 JSON을 가져올 수 있음 (bugs-1) | 받음 | 1번을 고치다 생긴 틈. 시험으로 재현하고 막음 |
+| 다시 읽기: `scss`, `sass`가 막힘 (bugs-1) | 받음 | 목록에 더함 |
+| 다시 읽기: 시험 파일을 가져와 검사를 돌아감 (bugs-1) | 받음 | 재현함. 시험 파일을 가져오는 것을 막음 |
