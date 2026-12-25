@@ -68,7 +68,10 @@ test("next-copied: a node_modules that is a link itself is copied from where it 
   const store = tempDir("pmx-red-store-");
   write(store, "next/index.js", "next\n");
   const { of } = await red({
-    prepare: (dir) => symlinkSync(store, path.join(dir, DEEP, "node_modules"), "dir"),
+    prepare: (dir) => {
+      write(dir, ".git/info/exclude", "node_modules\n"); // .gitignore's "node_modules/" leaves out a link
+      symlinkSync(store, path.join(dir, DEEP, "node_modules"), "dir");
+    },
     commands: { build: `cd ${DEEP} && test ! -L node_modules && test -f node_modules/next/index.js` },
   });
   assert.match(of.build.reason ?? "", /already passed/, of.build.output);

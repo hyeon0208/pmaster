@@ -25,6 +25,9 @@
   - `find … -exec rm` outside a temp folder is blocked like `find … -delete`, and both now look at every folder `find` starts from.
   - A command behind more than ten such tools is blocked. The message says to run it without them.
 - The guard reads the command after a comment such as `# don't`. Before, a lone quote in a comment could hide everything after it when the text also had `2>&1` or `${x}`, and so could a heredoc with a lone `(` in a quoted `$( … )`. Everything it blocked before is still blocked. Of about 67,000 real commands one more is blocked: a write to a protected file that such a comment had hidden.
+- The red check of `scripts/verify` (a new criterion must fail before its code exists) now has the installed packages of every folder, not only of the project and the folders right under it. Before, a criterion in `templates/frontend/nextjs` could count as red only because its packages were missing.
+  - A folder with Next.js gets a copy of `node_modules` instead of a link, which `next build` refuses. On a disk without copy-on-write this takes the time and space of a full copy. When the copy fails, the result is INCONCLUSIVE.
+  - `npx` that does not find the package (`npx canceled due to missing packages`, or the `tsc` of another package) is a tool problem: INCONCLUSIVE instead of a failure.
 
 ## v2.1.0
 

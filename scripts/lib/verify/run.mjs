@@ -12,6 +12,8 @@ const TOOL_ERRORS = [
   /command not found/,
   /^(?:sh|bash|zsh)(?:: line \d+)?: .*: not found$/m,
   /will be installed/, // npx about to download a package that should come from node_modules
+  /npx canceled due to missing packages/, // the same with --no-install
+  /This is not the tsc command you are looking for/, // npx tsc without typescript runs another package named tsc
   // Only bare package names: a missing relative module (./Page) is code not written yet, which counts as red.
   /Cannot find (module|package) '(?![./])/,
   /Could not resolve '(?![./])/,

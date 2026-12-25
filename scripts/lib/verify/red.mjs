@@ -62,14 +62,25 @@ function introducingCommit(top, mergeBase, file, id) {
   return commits.find((c) => ids(showAt(top, c, file)).has(id)) ?? null;
 }
 
-// node_modules folders are not in git; link the current ones so old commits can run their tests.
-function linkNodeModules(root, wtRoot) {
-  const dirs = [".", ...readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)];
-  for (const d of dirs) {
-    const src = path.join(root, d, "node_modules");
-    const dst = path.join(wtRoot, d, "node_modules");
-    if (existsSync(src) && existsSync(path.join(wtRoot, d)) && !existsSync(dst)) symlinkSync(src, dst, "dir");
+// Copy-on-write where the disk can (APFS, then GNU cp). "/." copies what a linked node_modules leads to.
+const COPY = ["-cR", "-R --reflink=auto", "-R"].map((how) => `{ rm -rf "$DST"; cp ${how} "$SRC/." "$DST"; }`).join(" || ");
+
+// node_modules folders are not in git; every folder of the old commit gets the current one, so its tests can run.
+// Next.js refuses one that is linked from outside the project, so it gets a copy.
+// Returns the folder whose copy failed, or null.
+async function bringNodeModules(root, wtRoot, rel = ".") {
+  const src = path.join(root, rel, "node_modules");
+  const dst = path.join(wtRoot, rel, "node_modules");
+  if (existsSync(src) && !existsSync(dst)) {
+    if (!existsSync(path.join(src, "next"))) symlinkSync(src, dst, "dir");
+    else if ((await sh(COPY, wtRoot, 600, { SRC: src, DST: dst })).status !== 0) return rel;
   }
+  for (const e of readdirSync(path.join(wtRoot, rel), { withFileTypes: true })) {
+    if (!e.isDirectory() || e.name === "node_modules" || e.name === ".git") continue;
+    const failed = await bringNodeModules(root, wtRoot, path.join(rel, e.name));
+    if (failed) return failed;
+  }
+  return null;
 }
 
 // What a run at a commit or in a test-only copy means for the red check.
@@ -96,8 +107,12 @@ async function runInWorktree({ top, rootRel, root, commit, group, where, prepare
   process.once("exit", remove);
   try {
     const wtRoot = path.join(wt, rootRel);
-    linkNodeModules(root, wtRoot);
     prepare?.(wtRoot);
+    const failed = await bringNodeModules(root, wtRoot);
+    if (failed) {
+      for (const n of group) results.push({ feature: n.feature, id: n.item.id, commit, status: "inconclusive", reason: `could not copy node_modules of ${failed} for the red check (Next.js needs a copy). Check the free disk space and that npm ci works there.` });
+      return;
+    }
     for (const n of group) {
       // The current command runs there, so a command cannot be swapped after the red run.
       onStart?.(`red-${n.feature}-${n.item.id}`, n.item.verify);
