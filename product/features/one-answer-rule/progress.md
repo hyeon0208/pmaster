@@ -23,3 +23,5 @@ T-160: 검토 답을 세는 규칙 하나로.
 - 2026-12-26 note: `criticalsOf`를 `unkeptReviews`(재개 때 봉인에 없는 검토)와 함께 씀. 검토자가 보안이라고 적은 지적은 거기서도 그 표시가 남고 `unkept-…` 번호가 달라짐. 재개는 고정 복사본의 같은 코드로 돌므로 한 실행 안에서는 번호가 같음
 - 2026-12-26 확인: `main.mjs`가 걸린 위키 페이지(merge-gate, sessions, start, resume, parallel)를 구현 뒤에 읽음. 고칠 문장 없음. PR 글은 실행기의 검사(`taskPr`)를 통과함
 - 2026-12-26 verify: 바뀐 모듈, `TASKS.md`, `CHANGELOG.md`를 읽는 다른 테스트 파일 22개도 모두 통과 (human interventions: 0, none)
+- 2026-12-26 note: main(#155, T-122) 위로 rebase함. `CHANGELOG.md`와 `TASKS.md`만 충돌했고 두 쪽의 줄을 모두 남김. 완료 기준은 바뀌지 않음
+- 2026-12-26 verify: rebase 뒤 완료 기준 4개와 관련 테스트 파일 22개를 돌려 `main-ci-by-name` 하나 말고 모두 통과. 그 하나는 고치지 않은 main의 사본에서도 같은 부하(50쯤, 코어 11)에서 똑같이 실패하므로 이 변경과 상관없음, 부하가 내려간 뒤에는 통과함. T-169로 남김. `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음 (human interventions: 0, none)
