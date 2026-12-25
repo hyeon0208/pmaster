@@ -97,4 +97,4 @@ Everything under `.pmaster/` is made by the scripts and hooks, is not in Git (gi
 | Repositories that commits are judged in | `~/.pmaster/auto/<repo>/runs/<run>/git/<task>-…/` | the runner, again each round | by the runner; the checks and reviewers borrow its objects | no | when the task ends |
 | Run worktrees and frozen tools | `~/.pmaster/auto-work/<repo>/<run>/` | the runner | by the leader and reviewers | no | after the run |
 | Morning report | `.pmaster/auto/<date>/report.md` | the runner | by a person after the run | no | by hand |
-| Topic doc (pmaster only) | `docs/topics/autonomous-work.md` | AI, kept up to date | before changing autonomous work | yes | never |
+| Wiki pages on autonomous work (pmaster only) | `docs/wiki/architecture/autonomous-*.md`, `docs/wiki/policy/autonomous-merge.md` | AI, kept up to date | before changing autonomous work | yes | never |

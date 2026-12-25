@@ -277,7 +277,7 @@ test("default-texts: the settings, skills and documents tell the new default and
   const setting = JSON.parse(read("workflow.schema.json")).properties.review.properties.reviewers;
   assert.equal(setting.default, undefined);
   assert.match(setting.description, /1 reviewer/);
-  const files = ["docs/configuration.md", ".claude/skills/pmx-auto/SKILL.md", ".claude/skills/pmx-review/SKILL.md", ".claude/skills/pmx-run/SKILL.md", "docs/how-it-works.md", "docs/how-it-works.ko.md", "docs/how-it-works.zh.md", "docs/topics/autonomous-work.md"];
+  const files = ["docs/configuration.md", ".claude/skills/pmx-auto/SKILL.md", ".claude/skills/pmx-review/SKILL.md", ".claude/skills/pmx-run/SKILL.md", "docs/how-it-works.md", "docs/how-it-works.ko.md", "docs/how-it-works.zh.md", "docs/wiki/policy/autonomous-merge.md"];
   const OLD = /(default|기본|默认)[^.。\n]{0,30}\b1-5\b|\| `\{ "min": 1, "max": 5 \}` \|/;
   assert.deepEqual(files.filter((f) => OLD.test(read(f))), [], "the old default");
   assert.deepEqual(files.filter((f) => !/risky work|위험한 작업|高风险/.test(read(f))), [], "the new one");

@@ -97,4 +97,4 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 用来判定提交的仓库 | `~/.pmaster/auto/<repo>/runs/<run>/git/<task>-…/` | 运行器，每轮重新创建 | 运行器（固定检查和审查者从中借用对象） | 否 | 任务结束时 |
 | 运行工作树与冻结的工具 | `~/.pmaster/auto-work/<repo>/<run>/` | 运行器 | 负责人和评审者 | 否 | 运行结束后 |
 | 早晨报告 | `.pmaster/auto/<date>/report.md` | 运行器 | 运行后的人 | 否 | 手动 |
-| 主题文档（仅 pmaster 仓库） | `docs/topics/autonomous-work.md` | AI，随变化更新 | 修改自主工作之前 | 是 | 不删除 |
+| 自主工作的 Wiki 页面（仅 pmaster 仓库） | `docs/wiki/architecture/autonomous-*.md`、`docs/wiki/policy/autonomous-merge.md` | AI，随变化更新 | 修改自主工作之前 | 是 | 不删除 |
