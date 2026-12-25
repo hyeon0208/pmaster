@@ -323,6 +323,28 @@ test("refuses a folder that is not empty, inside pmaster, or a git user that is 
   assert.equal(r.status, 2);
 });
 
+test("own-repo-only: a git user set only in the repository the command runs in does not count", () => {
+  const dir = tempDir("pmx-init-");
+  const file = path.join(dir, "a.json");
+  writeFileSync(file, JSON.stringify(fixture("default")));
+  const clone = path.join(dir, "clone");
+  const home = path.join(dir, "home");
+  for (const d of [clone, home]) mkdirSync(d);
+  git(clone, "init", "-q");
+  git(clone, "config", "user.name", "here");
+  git(clone, "config", "user.email", "here@example.com");
+  const out = path.join(dir, "new");
+  const run = () => spawnSync(cli, ["--answers", file, "--out", out], { cwd: clone, encoding: "utf8", env: { PATH: process.env.PATH, HOME: home, GIT_CONFIG_NOSYSTEM: "1" } });
+  let r = run();
+  assert.equal(r.status, 2, "the new project is another repository");
+  assert.match(r.stderr, /git has no user name or email/);
+  assert.throws(() => readdirSync(out));
+  writeFileSync(path.join(home, ".gitconfig"), "[user]\n\tname = everywhere\n\temail = everywhere@example.com\n");
+  r = run();
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(git(out, "log", "-1", "--format=%an <%ae> %cn <%ce>"), "everywhere <everywhere@example.com> everywhere <everywhere@example.com>");
+});
+
 test("every .nvmrc has the same Node version as the root one CI uses", () => {
   const root = readFileSync(path.join(repo, ".nvmrc"), "utf8").trim();
   for (const f of spawnSync("git", ["ls-files", "**/.nvmrc"], { cwd: repo, encoding: "utf8" }).stdout.split("\n").filter(Boolean)) {

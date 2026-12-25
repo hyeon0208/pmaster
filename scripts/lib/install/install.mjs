@@ -362,8 +362,10 @@ export function checkOut(out, src = PMASTER) {
 }
 
 // Git author for the first commit: never a name git makes up. Returns an error message or null.
+// What only the repository of the current folder sets does not count: the new project is another repository.
 export function checkIdentity(env = process.env) {
-  const get = (k) => spawnSync("git", ["config", "--get", k], { encoding: "utf8", env }).stdout.trim();
+  const get = (k) => spawnSync("git", ["config", "--show-scope", "--get-all", k], { encoding: "utf8", env }).stdout
+    .split("\n").filter((l) => l && !/^(local|worktree)\t/.test(l)).at(-1)?.replace(/^\w+\t/, "").trim();
   const name = get("user.name"), email = get("user.email");
   const author = (env.GIT_AUTHOR_NAME || name) && (env.GIT_AUTHOR_EMAIL || email);
   const committer = (env.GIT_COMMITTER_NAME || name) && (env.GIT_COMMITTER_EMAIL || email);
