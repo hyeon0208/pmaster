@@ -1,0 +1,55 @@
+{
+  "feature": "leader-no-git-login",
+  "items": [
+    {
+      "id": "no-http",
+      "description": "자율 작업 세션의 환경을 물려받은 git은 이 컴퓨터에 저장된 로그인으로 http 저장소에 닿지 않는다",
+      "steps": [
+        "로그인을 요구하는 임시 git 서버에, 같은 push와 fetch가 사람의 환경에서는 되고 세션의 환경에서는 git이 거절함",
+        "로그인이 있는 곳마다 같음: 로그인 도우미, 주소별 로그인 도우미, 헤더 설정, ~/.netrc, 주소를 바꾸는 설정(같은 주소, 별칭), 따로 정한 push 주소",
+        "origin이라는 이름으로 올려도, 주소를 바로 적어도, 스크립트 안에서 git을 불러도 같음",
+        "세션의 환경에서 git credential fill은 로그인을 주지 않고, 로그인 도우미와 비밀번호를 묻는 프로그램을 부르지 않으며, 기다리지 않고 끝남"
+      ],
+      "verify": "node --test --test-name-pattern '^no-http:' scripts/test/leader-no-git-login.test.mjs"
+    },
+    {
+      "id": "no-ssh",
+      "description": "자율 작업 세션의 환경을 물려받은 git은 SSH로 저장소에 닿지 않는다",
+      "steps": [
+        "ssh:// 주소와 git@… 주소의 fetch와 push가 모두 실패함",
+        "사람의 설정이나 환경 변수가 정한 ssh 프로그램이 불리지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^no-ssh:' scripts/test/leader-no-git-login.test.mjs"
+    },
+    {
+      "id": "whole-run",
+      "description": "실제 실행기에서 작업의 코드를 돌리는 모든 단계의 git에 로그인이 없고, 실행기는 전처럼 올리고 머지한다",
+      "steps": [
+        "로그인을 요구하는 서버가 origin인 실행에서 리더, 검토자, 의존성 설치, 고정 검사가 스크립트로 push를 하면 단계마다 git이 거절하고 origin에 그 브랜치가 생기지 않음",
+        "decide가 띄우는 세션도 같음",
+        "같은 실행에서 실행기가 작업 브랜치를 올리고 그 작업이 머지됨",
+        "사람이 GIT_ALLOW_PROTOCOL, GIT_SSH_COMMAND, GIT_CONFIG_COUNT를 정해 둔 채 시작한 실행에서도 모두 같음"
+      ],
+      "verify": "node --test --test-name-pattern '^whole-run:' scripts/test/leader-no-git-login.test.mjs"
+    },
+    {
+      "id": "rest-works",
+      "description": "로그인이 필요 없는 git은 세션에서 그대로 된다",
+      "steps": [
+        "로그인 도우미가 불리지 않는 세션의 환경에서, 이 컴퓨터의 폴더에 있는 저장소로 fetch와 push를 함",
+        "같은 환경에서 사람이 환경 변수(GIT_CONFIG_COUNT)로 준 다른 git 설정이 그대로 쓰임",
+        "SSH 키로 커밋에 서명하는 데 쓰는 SSH_AUTH_SOCK이 남아 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^rest-works:' scripts/test/leader-no-git-login.test.mjs"
+    },
+    {
+      "id": "told",
+      "description": "리더와 사람이 세션의 git이 이 컴퓨터 밖에 닿지 않는다는 것을 안다",
+      "steps": [
+        "리더의 첫 글에 git이 이 컴퓨터의 저장소에만 닿는다는 것과, 꼭 필요하면 다른 길을 찾지 말고 무엇이 필요한지 적어 BLOCKED로 끝내라는 말이 있음",
+        "main에 PR 필수 규칙이 없거나 확인하지 못했을 때 시작 화면의 줄이 세 언어 모두에서 자율 작업 세션의 git에 로그인이 없다고 말함"
+      ],
+      "verify": "node --test --test-name-pattern '^told:' scripts/test/leader-no-git-login.test.mjs"
+    }
+  ]
+}
