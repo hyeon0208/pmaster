@@ -1,0 +1,34 @@
+{
+  "feature": "red-nested-packages",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "deep-packages",
+      "description": "구현 전 확인은 깊은 폴더의 설치된 패키지도 이어 주어, 처음부터 통과하던 기준이 패키지가 없어서 실패한 것으로 지나가지 않는다 (고치기 전: templates/frontend/app 같은 폴더에는 node_modules가 없어 맞게 실패함으로 셈)",
+      "steps": [
+        "두 단계보다 깊은 폴더에 패키지를 설치하고, 그 패키지만 있으면 통과하는 기준을 커밋한 뒤 verify를 돌리면 그 기준은 already passed로 실패함",
+        "같은 폴더에서 구현이 없어서 실패하는 기준은 맞게 실패함",
+        "커밋하지 않은 기준을 테스트 파일만 넣고 다시 돌릴 때도, 그 테스트로 처음 생긴 깊은 폴더가 패키지를 받음"
+      ],
+      "verify": "node --test --test-name-pattern '^deep-packages' scripts/test/red-packages.test.mjs"
+    },
+    {
+      "id": "next-copied",
+      "description": "Next.js가 설치된 폴더에는 깊이와 상관없이 링크가 아닌 진짜 node_modules를 주고, 복사하지 못하면 기준을 돌리지 않고 INCONCLUSIVE로 끝낸다 (고치기 전: 바로 아래 폴더도 링크라 next build가 거절하고 맞게 실패함으로 셈)",
+      "steps": [
+        "바로 아래 폴더와 깊은 폴더의 node_modules에 next가 있으면 꺼낸 코드의 node_modules는 링크가 아니고 내용이 같음. 지금 폴더의 것은 바뀌지 않음",
+        "지금 node_modules가 다른 폴더로 이어진 링크여도 꺼낸 코드의 것은 진짜 폴더임",
+        "복사가 실패하면 그 기준은 inconclusive이고 까닭에 폴더 이름이 나오며, 임시 worktree가 남지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^next-copied' scripts/test/red-packages.test.mjs"
+    },
+    {
+      "id": "missing-package-unsure",
+      "description": "설치되지 않은 패키지를 npx로 불러서 난 실패는 맞는 실패가 아니라 INCONCLUSIVE다 (고치기 전: npx canceled due to missing packages와 This is not the tsc command you are looking for를 맞게 실패함으로 셈)",
+      "steps": [
+        "두 문구를 내고 1로 끝나는 기준은 구현 전 확인에서 inconclusive"
+      ],
+      "verify": "node --test --test-name-pattern '^missing-package-unsure' scripts/test/red-packages.test.mjs"
+    }
+  ]
+}
