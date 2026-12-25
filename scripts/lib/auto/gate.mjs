@@ -10,22 +10,22 @@ export function safetyFiles(changed, isProtectedRel) {
 
 // Critical findings still open on the head commit (intent 3, "리더"). A critical raised in any round stays open until,
 // in a later round on the head: at least one Claude reviewer (it can run the code; reviewers never wrote it) says
-// fixed or not-a-problem with a reason, and no reviewer of that round says still-open. The leader's own decision
-// cannot close it.
+// fixed or not-a-problem with a reason, and no reviewer of that round says still-open, also in an answer that does not
+// count (it can only hold a merge back). The leader's own decision cannot close it.
 export function openCriticals(reviews, head) {
   const raised = new Map();
   for (const r of reviews) {
     for (const f of r.findings ?? []) if (f.severity === "critical" && !raised.has(f.id)) raised.set(f.id, { ...f, reviewer: r.reviewer, round: r.round ?? 0 });
   }
-  const onHead = reviews.filter((x) => x.sha === head && x.ok);
-  const lastRound = Math.max(-1, ...onHead.map((x) => x.round ?? 0));
-  const latest = onHead.filter((x) => (x.round ?? 0) === lastRound);
-  const verdicts = (id) => latest.flatMap((r) => (r.resolved ?? []).filter((c) => c?.id === id).map((c) => ({ ...c, kind: r.kind })));
+  const onHead = reviews.filter((x) => x.sha === head);
+  const lastRound = Math.max(-1, ...onHead.filter((x) => x.ok).map((x) => x.round ?? 0));
+  const latest = onHead.filter((x) => (x.round ?? 0) >= lastRound);
+  const verdicts = (id) => latest.flatMap((r) => (r.resolved ?? []).filter((c) => c?.id === id).map((c) => ({ ...c, kind: r.kind, counts: r.ok })));
   const closed = (f) => {
     if (!(lastRound > f.round)) return false;
     const v = verdicts(f.id);
     if (v.some((c) => c.verdict === "still-open")) return false;
-    return v.some((c) => c.kind === "claude" && ["fixed", "not-a-problem"].includes(c.verdict) && String(c.reason ?? "").trim());
+    return v.some((c) => c.counts && c.kind === "claude" && ["fixed", "not-a-problem"].includes(c.verdict) && String(c.reason ?? "").trim());
   };
   return [...raised.values()].filter((f) => !closed(f));
 }

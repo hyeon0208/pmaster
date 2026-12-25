@@ -502,7 +502,7 @@ export function taskPr(run, task, wt, isPrivate) {
 export function finalOutcome({ verify, results, seats, lang }) {
   const t = textOf(lang).runner;
   const ok = results.filter((x) => x.ok);
-  const criticals = ok.flatMap((x) => (x.findings ?? []).filter((f) => f.severity === "critical").map((f) => ({ ...f, perspective: f.perspective ?? x.perspective })));
+  const criticals = results.flatMap((x) => (x.findings ?? []).filter((f) => f.severity === "critical").map((f) => ({ ...f, perspective: f.perspective ?? x.perspective })));
   const problems = [...(verify === "VERIFIED" ? [] : [t.allChecks(verify)]), ...criticals.map((f) => (f.perspective === "security" ? t.securityLocal : f.title))];
   return {
     ok, criticals, problems,
@@ -1088,12 +1088,12 @@ class Runner {
     if (few && this.stopped()) return this.save(); // the reviewers did not get to answer: a resume does this check again
     run.final = { head, verify: checks.verify, ci: run.mainCi, reviewers: ok.length, criticals: criticals.length, failed: null, failedCheck: checks.kept };
     this.log({ event: "final-check", head, verify: checks.verify, reviewers: ok.length, criticals: criticals.length, noAnswer: results.filter((x) => !x.ok).map((x) => x.noAnswer), ...this.keptLog(checks.kept) });
-    if (few) {
-      run.final.failed = few;
-      return this.save();
-    }
     // Security findings are described only in the local report and the fix session, never in public text (PR, issue).
     run.final.secret = secret;
+    if (few) {
+      run.final.failed = [few, ...(criticals.length ? problems : [])].join("; "); // a person looks: nobody fixes these now
+      return this.save();
+    }
     if (!problems.length) return this.save();
     if (again || this.stopped() || run.tasks.some((t) => t.id === "FINAL-FIX")) {
       run.final.failed = problems.join("; ");

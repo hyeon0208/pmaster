@@ -43,7 +43,7 @@ export function formatEvent(e, titles = {}, lang = undefined) {
     case "held": return line(`${t}: ${w.held(e.reason)}`);
     case "task-added": return line(w.taskAdded(e.id));
     case "limit-wait": return line(`${t}: ${w.limit(hm(e.until))}`);
-    case "final-check": return line(`${w.final(e.verify, e.reviewers)}${found(e.reviewers, e.criticals)}${lost(e.noAnswer ?? [])}`);
+    case "final-check": return line(`${w.final(e.verify, e.reviewers)}${found(e.reviewers || e.criticals, e.criticals)}${lost(e.noAnswer ?? [])}`);
     case "stop": return line(w.stop(e.reason));
     case "error": return line(w.error(e.message));
     default: return null; // report problems, cleanup and denials stay in the log

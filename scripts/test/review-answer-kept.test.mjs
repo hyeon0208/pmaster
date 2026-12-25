@@ -188,7 +188,7 @@ const closes = ANSWER.resolved;
 const well = (answer) => ({ lines: [gives(answer), taken(), ends({ is_error: false, structured_output: answer })], exit: 0 });
 const refusedByGate = ["0 reviewer(s) on the head commit, 1 needed", "1 open critical finding(s): old-1"];
 const WRONG_FORMS = {
-  "a severity that was not offered": { findings: [{ severity: "Critical", title: TEXT, detail: "d" }], resolved: closes },
+  "a severity that was not offered": { findings: [{ severity: "high", title: TEXT, detail: "d" }], resolved: closes },
   "no resolved": { findings: [{ severity: "major", title: TEXT, detail: "d" }] },
   "findings is no list": { findings: { severity: "major", title: TEXT, detail: "d" }, resolved: closes },
   "a finding without its detail": { findings: [{ severity: "major", title: TEXT }], resolved: closes },
@@ -209,7 +209,7 @@ test("wrong-form-refused: an answer in another form than asked for is no reviewe
     const { res } = await review(well(answer));
     assert.equal(res.ok, false, name);
     assert.equal(res.noAnswer, "empty", name);
-    assert.match(res.error, /form/, name);
+    assert.match(res.error, /form.*: (findings|resolved)[\w/]* must /, `${name}: says which field`);
     assert.deepEqual(gate(res), refusedByGate, name);
     assert.doesNotMatch(JSON.stringify(res), new RegExp(TEXT), name);
   }
@@ -224,7 +224,7 @@ test("wrong-form-refused: a right answer counts, and cannot say who gave it or f
 });
 
 // The same with an outside model in the seat: a server on this computer that answers `says`. asked: what it was sent.
-async function outside(answer, play = well({ findings: [], resolved: [] })) {
+async function outside(answer, play = well({ findings: [], resolved: [] }), more = {}) {
   let asked = "";
   const server = http.createServer((req, res) => {
     req.on("data", (d) => { asked += d; });
@@ -237,7 +237,7 @@ async function outside(answer, play = well({ findings: [], resolved: [] })) {
     writeFileSync(path.join(root, "workflow.config.json"), JSON.stringify({ crossReview: { enabled: true, reviewers: [reviewer] } }));
     writeFileSync(path.join(root, ".env"), "RAK_API_KEY=k-0123\n");
     const seat = { ...SEAT, id: "goal-2", lead: "goal", perspective: "goal", perspectives: ["goal", "security"], kind: "external", reviewer };
-    return { ...(await review(play, {}, {}, { root, withheld: [], outside: { diff: "", missing: [] } }, seat)), asked };
+    return { ...(await review(play, {}, {}, { root, withheld: [], outside: { diff: "", missing: [] }, ...more }, seat)), asked };
   } finally {
     server.closeAllConnections();
     server.close();
@@ -249,7 +249,7 @@ test("outside-same-rule: an outside model's answer counts by the same form, or C
     const { res, asked } = await outside(JSON.stringify(answer));
     assert.notEqual(asked, "", name);
     assert.deepEqual([res.ok, res.kind, res.replaced, res.reviewer], [true, "claude", true, "goal-claude-for-goal-2"], name);
-    assert.match(res.why, /form/, name);
+    assert.match(res.why, /form.*: (findings|resolved)[\w/]* must /, `${name}: says which field`);
     assert.doesNotMatch(JSON.stringify(res), new RegExp(TEXT), name);
   }
   // In the right form it counts, with other words around it, and stays a model that cannot close a critical finding.
@@ -257,7 +257,7 @@ test("outside-same-rule: an outside model's answer counts by the same form, or C
   assert.deepEqual([res.ok, res.kind, res.replaced, res.findings.length], [true, "external", undefined, 1]);
   assert.deepEqual(gate(res), ["1 open critical finding(s): old-1"]);
   assert.match(asked, /`resolved`[^.]*even when it is empty/);
-  assert.match(asked, /leave out[^.]*never null/);
+  assert.match(asked, /leave out an optional field \(`perspective`, `file`, `line`, `summary`\)[^.]*never null/);
 });
 
 const LOSS = { severity: "critical", title: "data loss", detail: "all rows" };
@@ -265,6 +265,7 @@ const WITH_CRITICAL = {
   "another finding is wrong": { findings: [LOSS, { severity: "minor", title: "x", detail: "y", line: null }], resolved: closes },
   "a field of the critical one is wrong": { findings: [{ ...LOSS, line: null }], resolved: closes },
   "the critical one has no detail": { findings: [{ severity: "critical", title: LOSS.title }], resolved: closes },
+  "critical is written in another way": { findings: [{ ...LOSS, severity: " Critical" }], resolved: closes },
 };
 const closing = (id) => ({ reviewer: "bugs-1", kind: "claude", sha: HEAD, round: 3, ok: true, findings: [], resolved: [{ id, verdict: "not-a-problem", reason: "ran it" }, ...closes] });
 
@@ -276,9 +277,16 @@ test("critical-stays-open: a critical finding of an answer in a wrong form block
     assert.deepEqual(gate(res), [refusedByGate[0], "2 open critical finding(s): old-1, bugs-1-r2-1"], name);
     assert.deepEqual(gate(closing("bugs-1-r2-1"), [OLD, res]), [], `${name}: closed in the next round`);
   }
+  // Where it is and what it is about stay, or an ordinary bug would be told as a security problem.
+  const placed = await outside(JSON.stringify({ findings: [{ ...LOSS, perspective: "goal", file: "src/a.js", line: 7 }, { ...LOSS, perspective: 5, file: {}, line: "7" }] }));
+  const [first, second] = placed.res.findings;
+  assert.deepEqual([first.perspective, first.file, first.line], ["goal", "src/a.js", 7]);
+  assert.deepEqual([second.perspective, second.file, second.line], ["security", undefined, undefined]);
   // The reviewer's own security label stays, also in a seat that does not look at security.
-  const labeled = await review(well({ findings: [{ ...LOSS, perspective: "security", line: null }], resolved: [] }));
-  assert.equal(labeled.res.findings[0].perspective, "security");
+  for (const perspective of ["security", "Security "]) {
+    const labeled = await review(well({ findings: [{ ...LOSS, perspective, line: null }], resolved: [] }));
+    assert.equal(labeled.res.findings[0].perspective, "security", perspective);
+  }
   // As before, nothing of a session marked as failed (T-157).
   const { res } = await review({ lines: [gives(WITH_CRITICAL["another finding is wrong"]), taken(), ends({ structured_output: WITH_CRITICAL["another finding is wrong"] })] });
   assert.deepEqual([res.ok, res.findings], [false, undefined]);
@@ -298,6 +306,33 @@ test("critical-stays-open: one of an outside model stays beside the findings of 
   const { res } = await outside(JSON.stringify(WITH_CRITICAL["another finding is wrong"]), CRASHED);
   assert.equal(res.ok, false, "the Claude in its seat did not answer");
   assert.deepEqual(gate(res), [refusedByGate[0], "2 open critical finding(s): old-1, goal-2-r2-1"]);
+  // Nor does it start: a person stopped the run meanwhile. A resume finds the finding only in this record.
+  const stopped = (await outside(JSON.stringify(WITH_CRITICAL["another finding is wrong"]), CRASHED, { worktreeAt: async () => null })).res;
+  assert.deepEqual([stopped.ok, stopped.noAnswer, stopped.findings.map((f) => f.id)], [false, "stopped", ["goal-2-r2-1"]]);
+});
+
+test("critical-stays-open: a still-open in a refused answer keeps the finding open, whatever another reviewer of the round says", LIMIT, async () => {
+  const fixed = { reviewer: "goal-9", kind: "claude", sha: HEAD, round: 2, ok: true, findings: [], resolved: closes };
+  const open = { id: "old-1", verdict: "still-open", reason: TEXT };
+  const blocked = ["1 open critical finding(s): old-1"];
+  for (const [name, answer] of Object.entries({
+    "another finding is wrong": { findings: [{ severity: "minor", title: "x", detail: "y", line: null }], resolved: [open] },
+    "summary is null": { findings: [], resolved: [open], summary: null },
+    "it has no reason": { findings: [], resolved: [{ id: "old-1", verdict: "still-open" }] },
+  })) {
+    // The Claude in the outside model's seat says nothing of the earlier finding, or did not answer.
+    for (const play of [undefined, CRASHED]) {
+      const { res } = await outside(JSON.stringify(answer), play);
+      assert.deepEqual(gate(res, [OLD, fixed]), blocked, name);
+      assert.doesNotMatch(JSON.stringify(res), new RegExp(TEXT), name);
+    }
+    // A Claude's own refused answer, and the seat reviewed again without a word of it.
+    const { res } = await review(well(answer));
+    assert.equal(res.ok, false, name);
+    assert.deepEqual(gate(res, [OLD, fixed]), blocked, name);
+    assert.deepEqual(gate(closing("x"), [OLD, fixed, res]), [], `${name}: closed in the next round`);
+  }
+  assert.deepEqual(gate(fixed), [], "control: closed when nobody says still-open");
 });
 
 // ---------- progress ----------
@@ -384,7 +419,7 @@ async function runTask(...plays) {
   for (const f of ["verify", "audit-run", "worktree-deps"]) exe(path.join(frozenDir, "scripts", f), "#!/bin/bash\nexit 0\n");
   writeFileSync(path.join(frozenDir, "workflow.config.json"), CONFIG);
   const task = { id: "T-1", title: "t", why: "", depends: [], status: "todo", shas: [] };
-  const run = { id: "20261225-000000", status: "running", words: "w", reviewers: "1", lang: "ko", tasks: [task], merged: [], autoMerge: true, mainCi: "success", mainSha: g("rev-parse", "HEAD"), mainAt: Date.now(), repo: "o/r", frozenDir, frozenHash: hashDir(frozenDir) };
+  const run = { id: "20261225-000000", status: "running", words: "w", reviewers: "1", lang: "ko", tasks: [task], merged: [], autoMerge: true, mainCi: "success", mainSha: g("rev-parse", "HEAD"), startMain: g("rev-parse", "HEAD"), mainAt: Date.now(), repo: "o/r", frozenDir, frozenHash: hashDir(frozenDir) };
   const r = new Runner(dir, "resume");
   Object.assign(r, { run, runDir: r.p.runDir(run.id), approval: { by: "person", runId: run.id }, report() {} });
   mkdirSync(r.runDir, { recursive: true });
@@ -411,7 +446,7 @@ async function runTask(...plays) {
   }
   const text = readFileSync(path.join(r.runDir, "log.jsonl"), "utf8");
   const events = text.trim().split("\n").map((l) => JSON.parse(l));
-  return { task, text, lines: events.filter((e) => e.event === "reviews").map(({ at, ...e }) => formatEvent(e, {}, "ko")) };
+  return { r, task, text, lines: events.filter((e) => e.event === "reviews").map(({ at, ...e }) => formatEvent(e, {}, "ko")) };
 }
 const CRASHED = { lines: [says({ type: "text", text: TEXT }), ends({ structured_output: undefined })] };
 
@@ -436,4 +471,24 @@ test("critical-stays-open: the runner does not merge over it, and keeps a securi
   assert.notEqual(task.status, "merged");
   assert.equal(task.toldSecurity, true);
   assert.deepEqual(task.findings.map((f) => [f.severity, f.perspective, f.closed]), [["critical", "security", false]]);
+});
+
+test("critical-stays-open: the final check names a critical finding of a refused answer", LIMIT, async () => {
+  const wrong = (perspective) => well({ findings: [{ ...LOSS, perspective, line: null }], resolved: [] });
+  for (const [perspective, named] of [["goal", /data loss/], ["security", /^(?!.*data loss)/]]) {
+    const { r, task } = await runTask({ lines: FINISHED }, wrong(perspective));
+    assert.equal(task.status, "merged", task.heldReason);
+    const log = console.log;
+    console.log = () => {};
+    try {
+      await r.finalCheck();
+    } finally {
+      console.log = log;
+    }
+    assert.deepEqual([r.run.final.reviewers, r.run.final.criticals], [0, 1], perspective);
+    assert.match(r.run.final.failed, named, perspective);
+    assert.deepEqual(r.run.final.secret, perspective === "security" ? ["data loss: all rows"] : []);
+    const event = readFileSync(path.join(r.runDir, "log.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((e) => e.event === "final-check");
+    assert.match(formatEvent(event, {}, "ko"), /검토자 0명, 치명적 1건 \(답 없음 1명/);
+  }
 });
