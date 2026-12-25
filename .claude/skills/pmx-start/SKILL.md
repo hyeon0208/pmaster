@@ -17,7 +17,7 @@ Ask in the person's language, a few questions at a time, each with its default a
 | `docsLanguage` | `en` | `en`, `ko`, `zh`: language of PRODUCT.md, intent, progress, TASKS, PLAN |
 | setup | screens and server apart | asked before the stacks and not written in the answers (`SHAPES`): apart (ask both stacks), server only (`frontend` is `none`), screens only (`backend` is `none`); full stack in one project is not available yet (say so, do not offer it). Ask the size first (small, medium, large) and say which setup fits it |
 | `backend` | `spring-boot` | `none`; NestJS is not available yet (say so, do not offer it) |
-| `frontend` | `react-vite` | `nextjs` (experimental, outside the v1 scope: say this; it calls the Spring API), `none`; Next.js full stack is not available yet |
+| `frontend` | `react-vite` | `nextjs` (experimental, outside the v1 scope: say this; it calls the Spring API), `none`; Next.js full stack is not available yet. Show the folder tree of each stack from `scripts/lib/install/screen/text.mjs`. Each has one structure, so do not ask about it |
 | folder structure | by feature, then by role | only with a backend, not written in the answers (`STRUCTURES`): show the folder tree with its good and bad points from `scripts/lib/install/screen/text.mjs`; the other two are shown as not available yet |
 | `kotlinPackage` | `com.example.<name without ->` | only with a backend |
 | `gitMode` | `fast` | `fast`: feature branch → `main`, no pull request; `team`: feature branch → `dev` by pull request (gitflow). In both the AI does not commit or push, it shows the commands. `custom` (last): ask the four below. Explain each mode in one or two lines (`MODE_HELP` in `scripts/lib/git-config.mjs`); it can be changed later with `scripts/pmx-init --mode` |

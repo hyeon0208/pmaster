@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { HealthStatus } from './HealthStatus'
+import { HealthStatus } from './health-status'
 
 describe('HealthStatus', () => {
   it('shows the API status', () => {

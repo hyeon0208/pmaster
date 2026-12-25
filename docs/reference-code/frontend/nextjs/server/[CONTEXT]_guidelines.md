@@ -1,22 +1,23 @@
 # Server Context
-<!-- updated: 2026-12-24 -->
+<!-- updated: 2026-12-25 -->
 
-The server code of a Next.js app: Route Handlers, Server Actions, the proxy and the modules they call. `server/` is the name of this guide, not a folder an app needs: an existing app keeps its own layout. Handlers and actions can be called without going through the screen, so each one checks for itself.
+The server code of a Next.js app: Route Handlers, Server Actions, the proxy and the modules they call. The examples use the folders of a new project, which the first guide explains; a connected app keeps its own layout and takes only the rules. Handlers and actions can both be called without going through the screen, so each one checks its input, and the module they call checks permission.
 
 This guide names no database library. Use the one the project has chosen.
 
 ## Route Handlers
 
-- Check who is calling, and that this person has permission for this record, inside the handler. Do not leave it to the proxy alone.
+- On every call, check who is calling and that this person has permission for this record, in the server-only module the handler calls. Do not leave it to the proxy alone.
 - Treat the body, the query and the `[param]` folders as untrusted: check the content type, the size and the shape before use. A TypeScript type checks nothing at run time.
 - Answer an error with a status and a short message. What went wrong inside goes to the server log, never into the answer.
 - A Server Component reads data from its source (a server-only module) and does not `fetch` the app's own handler. That call costs an extra round trip and fails while the page is built.
 
 ```ts
-import { renameOrder } from '@/data/orders'
+import { parseOrderRename } from '@/schemas/order-schema'
+import { renameOrder } from '@/server/orders/order-service'
 
 const MAX_BYTES = 10_000
-const STATUS = { 'signed-out': 401, 'not-found': 404, invalid: 400 }
+const STATUS = { 'signed-out': 401, 'not-found': 404 }
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!request.headers.get('content-type')?.startsWith('application/json')) return new Response(null, { status: 415 })
@@ -26,7 +27,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
   const { id } = await params
   const body = await request.json().catch(() => null)
-  const result = await renameOrder({ orderId: id, title: body?.title })
+  const change = parseOrderRename({ orderId: id, title: body?.title })
+  if (!change) return Response.json({ ok: false, reason: 'invalid' }, { status: 400 })
+  const result = await renameOrder(change)
   return Response.json(result, { status: result.ok ? 200 : STATUS[result.reason] })
 }
 ```
@@ -37,19 +40,24 @@ Sources: https://nextjs.org/docs/app/guides/backend-for-frontend, https://nextjs
 
 Send changes from a screen through Server Actions (async functions in a `'use server'` file).
 
-- In every action check that the person is signed in, that they are allowed to change this record (being signed in is not enough), and that the input is valid. Hiding the form is not a check.
+- In every action check the input, and make sure on every call that the person is signed in and allowed to change this record (being signed in is not enough). Hiding the form is not a check.
 - Return only what the screen shows, not the stored record: the return value goes to the browser.
-- Keep the action thin and let a server-only module do these checks (`renameOrder` below), so a handler for the same change cannot forget them.
+- Keep the action thin and let a server-only module check permission, so a handler for the same change cannot forget it.
 - Then refresh what changed: `updateTag` when the person must see their own change at once, `revalidateTag` with a profile when a short delay is fine, `revalidatePath` for one route.
 
 ```ts
 'use server'
 
-import { revalidatePath } from 'next/cache'
-import { renameOrder } from '@/data/orders'
+import 'server-only'
 
-export async function renameOrderAction(orderId: string, form: FormData) {
-  const result = await renameOrder({ orderId, title: form.get('title') })
+import { revalidatePath } from 'next/cache'
+import { parseNewOrder } from '@/schemas/order-schema'
+import { placeOrder } from '@/server/orders/order-service'
+
+export async function placeOrderAction(input: { itemId: unknown }) {
+  const order = parseNewOrder(input)
+  if (!order) return { ok: false, reason: 'invalid' }
+  const result = await placeOrder(order)
   if (result.ok) revalidatePath('/orders')
   return result
 }
@@ -66,18 +74,56 @@ Sources: https://nextjs.org/docs/app/guides/data-security, https://nextjs.org/do
 ```ts
 import 'server-only'
 
-type Renamed = { ok: true; title: string } | { ok: false; reason: 'signed-out' | 'not-found' | 'invalid' }
+import type { OrderRename } from '@/schemas/order-schema'
+import { currentUser } from '@/server/auth/current-user'
+import { findOrderById, saveOrderTitle } from '@/server/orders/order-repository'
 
-export async function renameOrder(input: { orderId: unknown; title: unknown }): Promise<Renamed> {
+type Renamed = { ok: true; title: string } | { ok: false; reason: 'signed-out' | 'not-found' }
+
+export async function renameOrder(change: OrderRename): Promise<Renamed> {
   const user = await currentUser()
   if (!user) return { ok: false, reason: 'signed-out' }
-  const change = parseRename(input)
-  if (!change) return { ok: false, reason: 'invalid' }
-  const order = await findOrder(change.orderId)
+  const order = await findOrderById(change.orderId)
   // One answer for "not yours" and "not there", so a stranger cannot learn which orders exist.
   if (!order || order.ownerId !== user.id) return { ok: false, reason: 'not-found' }
-  await saveTitle(order.id, change.title)
+  await saveOrderTitle(order.id, change.title)
   return { ok: true, title: change.title }
+}
+```
+
+The repository, `order-repository.ts`, only reads and saves. It decides nothing, and only the service of its own feature calls it. `db` is the client of the library the project has chosen.
+
+```ts
+import 'server-only'
+
+import { db } from '@/server/db/client'
+
+export async function findOrderById(id: string): Promise<{ id: string; ownerId: string; title: string } | null> {
+  return db.orders.find(id)
+}
+
+export async function saveOrderTitle(id: string, title: string): Promise<void> {
+  await db.orders.update(id, { title })
+}
+```
+
+A separate API server is called through one client, `server/integrations/api-client.ts`, which the service uses. Its address is a server-only variable, and a failure becomes an `ApiError`.
+
+```ts
+import 'server-only'
+
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message)
+  }
+}
+
+const baseUrl = () => process.env.API_BASE_URL ?? 'http://localhost:8080'
+
+export async function getJson<T>(path: string): Promise<T> {
+  const response = await fetch(`${baseUrl()}${path}`)
+  if (!response.ok) throw new ApiError(response.status, `request failed: ${response.status}`)
+  return (await response.json()) as T
 }
 ```
 

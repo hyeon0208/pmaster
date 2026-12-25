@@ -9,11 +9,14 @@ import { boundariesConfig, knownFolders, todoRule } from './eslint.rules.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.')
 
+// Without this "@/" would be the src of this package: the resolver looks for tsconfig.json where the process runs.
+const fixturePaths = { files: ['**/*.{ts,tsx}'], languageOptions: { parser: tseslint.parser }, settings: { 'import/resolver': { typescript: { project: path.join(root, 'eslint-fixtures/boundaries/tsconfig.json') } } } }
+
 async function lint(dir: string, file: string) {
   const eslint = new ESLint({
     cwd: path.join(root, 'eslint-fixtures', dir),
     overrideConfigFile: true,
-    overrideConfig: [boundariesConfig, { files: ['**/*.ts'], languageOptions: { parser: tseslint.parser }, rules: todoRule }],
+    overrideConfig: [boundariesConfig, fixturePaths, { files: ['**/*.ts'], languageOptions: { parser: tseslint.parser }, rules: todoRule }],
   })
   const [result] = await eslint.lintFiles([file])
   return result.messages
@@ -21,7 +24,7 @@ async function lint(dir: string, file: string) {
 
 // The imports of a file that need not exist: only what it imports is in eslint-fixtures/boundaries.
 async function imports(file: string, ...code: string[]) {
-  const eslint = new ESLint({ cwd: path.join(root, 'eslint-fixtures', 'boundaries'), overrideConfigFile: true, overrideConfig: [boundariesConfig, knownFolders] })
+  const eslint = new ESLint({ cwd: path.join(root, 'eslint-fixtures', 'boundaries'), overrideConfigFile: true, overrideConfig: [boundariesConfig, fixturePaths, knownFolders] })
   const [result] = await eslint.lintText(code.join('\n'), { filePath: file })
   return result.messages.map((m) => m.message).join('\n')
 }
@@ -50,7 +53,7 @@ describe('sst-components: components take only the actions from the server', () 
   })
 
   it('passes actions, schemas, lib and components of any feature', async () => {
-    const code = [ACTIONS, '@/schemas/order-schema', '@/lib/format-date', '@/lib/browser/share', '@/components/ui/button', './order-form'].map((from, i) => `import { x as x${i} } from '${from}'`)
+    const code = [ACTIONS, '@/schemas/order-schema', '@/lib/format-date', '@/lib/browser/share', '@/components/ui/button', '../orders/order-form'].map((from, i) => `import { x as x${i} } from '${from}'`)
     expect(await imports('src/components/cart/cart-summary.tsx', ...code)).toBe('')
   })
 })

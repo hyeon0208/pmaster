@@ -59,7 +59,7 @@
       "description": "Next.js 참고 문서에 서버 쪽이 있고 새 Next.js 프로젝트에도 들어간다",
       "steps": [
         "server/ 문서에 Route Handler, Server Action의 입력과 권한 확인, 서버 전용 코드, 사용자별 캐시가 있고 주제마다 공식 문서 주소가 있음",
-        "첫 문서가 server/ 문서를 가리키고 화면만 있다는 옛 문장이 없으며, features 문서는 Server Action 규칙을 되풀이하지 않고 가리킴",
+        "첫 문서가 server/ 문서를 가리키고 화면만 있다는 옛 문장이 없으며, components 문서는 Server Action 규칙을 되풀이하지 않고 가리킴",
         "데이터베이스 라이브러리 이름을 정하지 않음",
         "pmx-init으로 만든 Next.js 프로젝트에 server/ 문서가 들어감"
       ],

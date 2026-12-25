@@ -1,5 +1,5 @@
-# Platform Context
-<!-- updated: 2026-12-08 -->
+# Integrations Context
+<!-- updated: 2026-12-25 -->
 
 Wrap browser and outside SDK calls in small adapters.
 

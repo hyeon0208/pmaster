@@ -1,5 +1,5 @@
 # Server Ignore
-<!-- updated: 2026-12-24 -->
+<!-- updated: 2026-12-25 -->
 
 Do not trust the caller for who they are or what they own, and do not send the stored record back.
 
@@ -20,4 +20,10 @@ export default async function Orders() {
 }
 ```
 
-Sources: https://nextjs.org/docs/app/guides/data-security, https://nextjs.org/docs/app/guides/backend-for-frontend
+Do not put the `NEXT_PUBLIC_` prefix on a server-only API address or secret. It ends up in the browser bundle.
+
+```ts
+const baseUrl = process.env.NEXT_PUBLIC_API_SECRET_URL
+```
+
+Sources: https://nextjs.org/docs/app/guides/data-security, https://nextjs.org/docs/app/guides/backend-for-frontend, https://nextjs.org/docs/app/guides/environment-variables

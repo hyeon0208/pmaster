@@ -1,5 +1,5 @@
-# Platform Ignore
-<!-- updated: 2026-12-08 -->
+# Lib Ignore
+<!-- updated: 2026-12-25 -->
 
 Do not use `window` or `document` directly in a Server Component. It fails during server rendering.
 

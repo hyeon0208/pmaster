@@ -4,12 +4,17 @@ const TREES = {
   "feature-layered": (t) => ["order/            " + t.order, "  api/              " + t.request, "  application/      " + t.handle, "  domain/           " + t.rules, "  infrastructure/   " + t.store, "payment/          " + t.payment, "  ..."],
   hexagonal: (t) => ["order/            " + t.order, "  domain/           " + t.rules, "  application/      " + t.jobs, "    PlaceOrder", "    port/OrderStore", "  adapter/          " + t.outside, "    in/web/  out/db/"],
   layered: (t) => ["controller/       " + t.request, "  OrderController", "  PaymentController", "service/          " + t.handle, "  OrderService", "repository/       " + t.store, "  OrderRepository"],
+  "react-vite": (t) => ["app/              " + t.start, "pages/            " + t.pages, "features/order/   " + t.order, "integrations/     " + t.outside, "shared/           " + t.common],
+  nextjs: (t) => ["app/                " + t.waysIn, "components/orders/  " + t.screens, "server/orders/      " + t.server, "  actions, service, repository", "schemas/            " + t.input, "lib/                " + t.tools],
 };
 const tree = (name, words, good, bad) => ({ tree: TREES[name](words), good, bad });
 
-const KO = { order: "주문", payment: "결제", request: "요청 받기", handle: "처리", rules: "규칙", store: "저장", jobs: "할 일과 연결 약속", outside: "바깥 연결" };
-const EN = { order: "orders", payment: "payments", request: "takes requests", handle: "does the work", rules: "rules", store: "saves", jobs: "jobs and ports", outside: "outside links" };
-const ZH = { order: "订单", payment: "支付", request: "接收请求", handle: "处理", rules: "规则", store: "保存", jobs: "任务与接口", outside: "外部连接" };
+const KO = { order: "주문", payment: "결제", request: "요청 받기", handle: "처리", rules: "규칙", store: "저장", jobs: "할 일과 연결 약속", outside: "바깥 연결",
+  start: "시작, 주소 연결", pages: "주소마다 화면 하나", common: "함께 쓰는 것", waysIn: "들어오는 곳 (주소)", screens: "화면", server: "서버 코드", input: "입력 규칙과 타입", tools: "작은 도구" };
+const EN = { order: "orders", payment: "payments", request: "takes requests", handle: "does the work", rules: "rules", store: "saves", jobs: "jobs and ports", outside: "outside links",
+  start: "startup, routing", pages: "one per address", common: "used everywhere", waysIn: "ways in (addresses)", screens: "screens", server: "server code", input: "input rules, types", tools: "small tools" };
+const ZH = { order: "订单", payment: "支付", request: "接收请求", handle: "处理", rules: "规则", store: "保存", jobs: "任务与接口", outside: "外部连接",
+  start: "启动与路由", pages: "每个地址一个页面", common: "公用部分", waysIn: "入口（地址）", screens: "页面", server: "服务器代码", input: "输入规则和类型", tools: "小工具" };
 
 export const TEXT = {
   ko: {
@@ -42,8 +47,8 @@ export const TEXT = {
         "spring-boot": { label: "Kotlin + Spring Boot", lines: ["데이터베이스는 PostgreSQL을 씁니다."] },
         nestjs: { label: "NestJS", lines: ["TypeScript로 만드는 서버입니다."] } } },
       frontend: { title: "화면", ask: "화면은 무엇으로 만들까요?", options: {
-        "react-vite": { label: "React + Vite", lines: ["로그인 뒤에 쓰는 서비스에 잘 맞습니다."] },
-        nextjs: { label: "Next.js", tag: "실험 중", lines: ["검색에 잘 나와야 하는 서비스에 맞습니다.", "아직 실험 단계이고 v1 범위 밖입니다."] } },
+        "react-vite": { label: "React + Vite", ...tree("react-vite", KO), lines: ["로그인 뒤에 쓰는 서비스에 잘 맞습니다."] },
+        nextjs: { label: "Next.js", tag: "실험 중", ...tree("nextjs", KO), lines: ["검색에 잘 나와야 하는 서비스에 맞습니다.", "아직 실험 단계이고 v1 범위 밖입니다."] } },
         all: ["AI 디자인 페이지가 함께 켜집니다. 빼려면 답 파일(--answers)에 \"design\": \"none\"을 적습니다."] },
       structure: { title: "폴더 구조", ask: "서버 코드 폴더를 어떻게 나눌까요?", options: {
         "feature-layered": { label: "기능별 + 역할별", ...tree("feature-layered", KO, "기능도 역할도 바로 보입니다", "작은 서비스에는 폴더가 많습니다") },
@@ -98,8 +103,8 @@ export const TEXT = {
         "spring-boot": { label: "Kotlin + Spring Boot", lines: ["The database is PostgreSQL."] },
         nestjs: { label: "NestJS", lines: ["A server written in TypeScript."] } } },
       frontend: { title: "Screens", ask: "What should the screens be built with?", options: {
-        "react-vite": { label: "React + Vite", lines: ["Good for services people use after signing in."] },
-        nextjs: { label: "Next.js", tag: "experimental", lines: ["Good for services people find by search.", "Still experimental and outside the v1 scope."] } },
+        "react-vite": { label: "React + Vite", ...tree("react-vite", EN), lines: ["Good for services people use after signing in."] },
+        nextjs: { label: "Next.js", tag: "experimental", ...tree("nextjs", EN), lines: ["Good for services people find by search.", "Still experimental and outside the v1 scope."] } },
         all: ["The AI design page comes with it. To leave it out, set \"design\": \"none\" in an answers file (--answers)."] },
       structure: { title: "Folders", ask: "How should the server code be split into folders?", options: {
         "feature-layered": { label: "Feature + role", ...tree("feature-layered", EN, "feature and role are easy to see", "many folders for a small service") },
@@ -154,8 +159,8 @@ export const TEXT = {
         "spring-boot": { label: "Kotlin + Spring Boot", lines: ["数据库使用 PostgreSQL。"] },
         nestjs: { label: "NestJS", lines: ["用 TypeScript 编写的服务器。"] } } },
       frontend: { title: "页面", ask: "页面用什么开发？", options: {
-        "react-vite": { label: "React + Vite", lines: ["适合登录后使用的服务。"] },
-        nextjs: { label: "Next.js", tag: "实验中", lines: ["适合需要被搜索到的服务。", "仍在实验阶段，不在 v1 范围内。"] } },
+        "react-vite": { label: "React + Vite", ...tree("react-vite", ZH), lines: ["适合登录后使用的服务。"] },
+        nextjs: { label: "Next.js", tag: "实验中", ...tree("nextjs", ZH), lines: ["适合需要被搜索到的服务。", "仍在实验阶段，不在 v1 范围内。"] } },
         all: ["会同时启用 AI 设计页面。不需要时，在答案文件（--answers）中写 \"design\": \"none\"。"] },
       structure: { title: "目录结构", ask: "服务器代码的目录如何划分？", options: {
         "feature-layered": { label: "按功能 + 角色", ...tree("feature-layered", ZH, "功能和角色一目了然", "对小服务来说目录偏多") },

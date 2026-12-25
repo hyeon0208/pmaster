@@ -1,5 +1,5 @@
-# Features Ignore
-<!-- updated: 2026-12-08 -->
+# Components Ignore
+<!-- updated: 2026-12-25 -->
 
 Do not load first-screen data with `useEffect` in a Client Component. Load it in a Server Component.
 

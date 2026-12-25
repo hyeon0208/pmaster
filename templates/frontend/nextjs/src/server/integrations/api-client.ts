@@ -1,3 +1,5 @@
+import 'server-only'
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -7,7 +9,7 @@ export class ApiError extends Error {
   }
 }
 
-// Server Components call the API directly, so the base URL is a server-only variable (no NEXT_PUBLIC_ prefix).
+// Only server code calls the API, so the base URL is a server-only variable (no NEXT_PUBLIC_ prefix).
 const baseUrl = () => process.env.API_BASE_URL ?? 'http://localhost:8080'
 
 export async function getJson<T>(path: string): Promise<T> {

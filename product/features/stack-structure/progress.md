@@ -23,3 +23,6 @@ T-150: 폴더 구조를 고른 기술 스택에 맞추기.
 - 2026-12-25 승인 뒤 바뀐 기준: `sst-guide`에 "들어오는 곳" 표의 단계 하나를 더함(hyeonjun이 승인함). 확인 명령과 나머지는 그대로
 - 2026-12-25 최신 main(0141176) 위로 옮김. 겹친 것은 `TASKS.md`의 줄 자리뿐
 - 2026-12-25 red: 최신 main(0141176) 위에서 기준 9개가 모두 실패함. 까닭: `sst-components`, `sst-repository`, `sst-app`은 검사 설정에 새 규칙(`knownFolders`)이 아직 없음, `sst-server-only`는 `server-only`를 요구하지 않고 새 폴더가 없음, `sst-project`는 `components` 폴더가 없음, `sst-guide`는 새 절이 없음, `sst-screen`은 그림이 없음, `sst-integrations`는 `integrations`가 아무 규칙에도 없음, `sst-update`는 `fe-feat`에 옛 자리가 적혀 있음. 패키지가 없어서 실패한 것은 없음
+- 2026-12-25 구현: 새 Next.js 틀, 검사 규칙, 참고 문서, 설치 화면의 그림, `pmx-start`와 `fe-feat`, React + Vite의 `integrations`, ADR 0040, CHANGELOG, README 세 개
+- 2026-12-25 확인: 기준 9개 가운데 8개 통과. `sst-integrations`는 옛 견본 폴더 `platform/`이 남아 있어 실패함. 보호 파일이라 사람이 지움
+- 2026-12-25 확인: 참고 문서의 예시 코드를 임시 사본에 넣어 `next build`, `tsc`, 검사가 통과함
