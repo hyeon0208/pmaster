@@ -11,7 +11,7 @@
 // This module builds docs/wiki/index.md from titles and descriptions, finds the docs a file change needs, and lists
 // what is wrong with the docs. Usage: node scripts/lib/docs-index.mjs [root]  (writes docs/wiki/index.md)
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { activeState } from "./task-state.mjs";
@@ -77,11 +77,18 @@ export function frontMatter(text) {
   return out;
 }
 
+// Every file under docs/wiki/, whatever its folder is called: a page in build/ is in the wrong place, not left out.
+function wikiFiles(root, dir = WIKI) {
+  let entries = [];
+  try { entries = readdirSync(path.join(root, dir), { withFileTypes: true }); } catch { return []; }
+  return entries.flatMap((e) => (e.isDirectory() ? wikiFiles(root, `${dir}/${e.name}`) : e.isFile() ? [`${dir}/${e.name}`] : []));
+}
+
 // Every wiki page, topic and decision record: { rel, kind, name, title, description, paths, front }, a wiki page also with
 // its folder (section). READMEs are guides, not docs; so is the index.
 export function collectDocs(root) {
   const docs = [];
-  for (const rel of projectFiles(root, WIKI).sort()) {
+  for (const rel of wikiFiles(root).sort()) {
     const name = rel.slice(WIKI.length + 1);
     if (!name.endsWith(".md") || SKIP.test(name) || name.toLowerCase() === "index.md") continue;
     const front = frontMatter(readFileSync(path.join(root, rel), "utf8"));
@@ -178,11 +185,18 @@ export const hasOldIndex = (root) => hasMark(root, OLD_INDEX, INDEX_MARK);
 
 const names = (root, dir) => { try { return readdirSync(path.join(root, dir)); } catch { return []; } };
 
-// docs/wiki/ (any case) is there without one of pmaster's marks: the project's own folder, not the service wiki.
+// docs/wiki/ (any case) is there without one of pmaster's marks: the project's own, not the service wiki. Only a real
+// folder of exactly that name with nothing but folders and hidden files (.DS_Store) in it is nobody's; a file, a link or a
+// submodule that is not checked out looks empty too, and pmaster cannot write in it.
 export function ownWiki(root) {
   const dir = names(root, "docs").find((n) => n.toLowerCase() === "wiki");
-  return dir !== undefined && !(hasMark(root, INDEX, INDEX_MARK) || hasMark(root, WIKI_GUIDE, GUIDE_MARK));
+  return dir !== undefined && !(hasMark(root, INDEX, INDEX_MARK) || hasMark(root, WIKI_GUIDE, GUIDE_MARK)) && !(dir === "wiki" && emptyFolder(path.join(root, WIKI)) && !isSubmodule(root, WIKI));
 }
+function emptyFolder(dir) {
+  if (!lstatSync(dir).isDirectory()) return false;
+  return readdirSync(dir, { withFileTypes: true }).every((e) => (e.isDirectory() ? emptyFolder(path.join(dir, e.name)) : e.isFile() && e.name.startsWith(".")));
+}
+const isSubmodule = (root, rel) => (spawnSync("git", ["ls-files", "-s", "--", rel], { cwd: root, encoding: "utf8" }).stdout ?? "").startsWith("160000");
 
 // Why the index cannot be written: a file of the project's own is there (any case of docs/wiki/index.md without the mark),
 // or the project has an index of its own at docs/index.md, and two would leave it open which one to read.
@@ -249,6 +263,24 @@ function recordErrors(d) {
   if (!/^Read when \S/.test(d.description)) errors.push(`${d.rel}: description must start with "Read when" (English, when to read this doc).`);
   if (d.kind === "topic" && !d.paths.length) errors.push(`${d.rel}: no paths. List the code that needs this topic read first (paths: then "  - <glob>" lines).`);
   return errors;
+}
+
+// Topics that are gone since `before` ([{ rel, text }], the topics at the commit to compare with) without all their paths:
+// each file an entry named must be named by a wiki page, or by a path that a topic got since. A path a topic had all along
+// does not count: that code asked for one doc more. Told by files, not by the words of the entry, so a topic can be split
+// over pages. An entry whose code is gone needs nothing.
+export function lostPaths(root, before) {
+  if (!docsOn(root)) return [];
+  const docs = collectDocs(root).filter((d) => d.kind !== "adr");
+  const gone = before.filter((b) => !docs.some((d) => d.rel === b.rel));
+  if (!gone.length) return [];
+  const files = projectFiles(root);
+  const had = new Map(before.map((b) => [b.rel, frontMatter(b.text)?.paths ?? []]));
+  const now = docs.flatMap((d) => d.paths.filter((p) => !had.get(d.rel)?.includes(p)));
+  return gone.flatMap(({ rel, text }) => (frontMatter(text)?.paths ?? []).flatMap((p) => {
+    const left = files.find((f) => matches(f, p) && !now.some((n) => matches(f, n)));
+    return left ? [`${rel} is gone, but no page took over its path ${p} (for example ${left}): that code can now change without reading what the topic said. Put it under paths: of the wiki page that has it now.`] : [];
+  }));
 }
 
 // What is wrong with the docs, as messages that say how to fix it. Nothing is checked until docsOn(root).

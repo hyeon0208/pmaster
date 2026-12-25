@@ -18,4 +18,4 @@ paths:
 
 `description` (English) starts with "Read when" and says when to read it. `paths` lists the code that needs this doc read first: the docs guard hook blocks a change to a matching file until the doc is read in the session (and again after the doc changes or the conversation is compacted). Each entry must match at least one file.
 
-When you move one to the wiki, take every `paths` entry along: no check notices one that is left out, and the code it named is no longer guarded. `docs/wiki/index.md` lists the topics that are left here.
+When you move one to the wiki, take every `paths` entry along: `npm run check:docs` fails while a file that an entry named is on no page (compared with the commit your branch started from). `docs/wiki/index.md` lists the topics that are left here.

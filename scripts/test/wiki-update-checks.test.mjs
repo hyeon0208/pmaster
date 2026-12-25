@@ -1,7 +1,7 @@
 // wiki-update-checks (T-156): the gaps the review of the wiki frame (T-139) found in the update and the docs check.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { docErrors, INDEX_MARK, requiredDocs } from "../lib/docs-index.mjs";
@@ -42,6 +42,8 @@ test("untracked-index: an old index that git does not have does not stop the upd
   const proj = earlier();
   write(proj, OLD, OLD_INDEX);
   assert.match(git(proj, "status", "--porcelain").stdout, /\?\? docs\/INDEX\.md/);
+  assert.match(preview(proj).stdout, /docs\/INDEX\.md is not in git/);
+  assert.doesNotMatch(preview(proj).stdout, /delete docs\/INDEX\.md/);
   const wt = updated(proj);
   assert.ok(existsSync(path.join(wt, INDEX)));
   assert.equal(git(wt, "ls-files", "--", OLD).stdout, "");
@@ -61,6 +63,21 @@ test("empty-wiki: an empty docs/wiki/ is not the project's own wiki, one with fi
   assert.notEqual(p.status, 0);
   assert.match(p.stdout + p.stderr, /docs\/wiki\/ is the project's own folder/);
   assert.ok(!existsSync(wtOf(own)));
+
+  // What only looks empty: nothing can be written there, so the preview refuses and no work folder is left.
+  const file = earlier();
+  write(file, "docs/wiki", "a file\n");
+  const link = earlier();
+  mkdirSync(path.join(link, "docs/notes"), { recursive: true });
+  symlinkSync("notes", path.join(link, "docs/wiki"));
+  const submodule = earlier();
+  mkdirSync(path.join(submodule, "docs/wiki"), { recursive: true });
+  git(submodule, "update-index", "--add", "--cacheinfo", `160000,${git(submodule, "rev-parse", "HEAD").stdout.trim()},docs/wiki`);
+  for (const dir of [file, link, submodule]) {
+    const r = update(dir, ARGS);
+    assert.match(r.stdout + r.stderr, /refused, nothing written: docs\/wiki\/ is the project's own folder/);
+    assert.notEqual(r.status, 0);
+  }
 });
 
 test("every-folder: a page in build/ or dist/ is checked and guards its code like any other", () => {
@@ -89,6 +106,8 @@ test("paths-moved: a topic that leaves without its paths fails the docs check", 
   const r = check(root);
   assert.equal(r.status, 1, r.text);
   assert.match(r.text, /docs\/topics\/app\.md.*lib\/\*\*.*paths/);
+  const hooked = spawnSync(process.execPath, [path.join(repo, "scripts/check-docs.mjs"), root], { encoding: "utf8", env: { ...env, GIT_DIR: path.join(tmp(), "other.git") } });
+  assert.equal(hooked.status, 1, "GIT_DIR of a git hook does not point it elsewhere");
   assert.doesNotMatch(r.text, /src\/\*\*|gone\/\*\*/);
 
   // Split over two pages, in other words: every file is still named.
@@ -96,6 +115,22 @@ test("paths-moved: a topic that leaves without its paths fails the docs check", 
   makeIndex(root);
   const ok = check(root);
   assert.equal(ok.status, 0, ok.text);
+
+  // Folded into a topic that stays: a path it got since counts, one it had all along does not.
+  const fold = start();
+  const OTHER = "docs/topics/other.md";
+  git(fold, "checkout", "-q", "--", ".");
+  git(fold, "switch", "-q", "main");
+  write(fold, OTHER, topic(["src/**"]));
+  makeIndex(fold);
+  commitAll(fold);
+  git(fold, "switch", "-q", "-C", "work");
+  write(fold, OTHER, topic(["src/**", "lib/**"]));
+  rmSync(path.join(fold, TOPIC));
+  makeIndex(fold);
+  const folded = check(fold);
+  assert.match(folded.text, /no page took over its path src\/\*\*/);
+  assert.doesNotMatch(folded.text, /its path lib/);
 
   const plain = check(project({ [TOPIC]: topic(["src/**"]) }));
   assert.equal(plain.status, 0, `not a git repository: ${plain.text}`);
