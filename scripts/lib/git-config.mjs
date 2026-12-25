@@ -49,6 +49,22 @@ export function ciJudges(root, cfg) {
   }
 }
 
+// The checks of pmaster's own CI, by the names of their jobs.
+export const REQUIRED_CHECKS = ["Verify (scripts/verify)", "Scan secrets"];
+// The protection rule that pmx-init --github sets, as GitHub's API takes it. checks: the ones a pull request has to pass.
+export function protectionBody(withPullRequest, checks = REQUIRED_CHECKS) {
+  return {
+    required_status_checks: withPullRequest && checks.length ? { strict: false, contexts: checks } : null,
+    enforce_admins: withPullRequest,
+    required_pull_request_reviews: withPullRequest ? { required_approving_review_count: 0 } : null,
+    restrictions: null,
+    allow_force_pushes: false,
+    allow_deletions: false,
+  };
+}
+// needPR false: a person merges into mergeInto locally and pushes it, so that branch cannot require pull requests.
+export const needsPullRequest = (g, branch) => !(branch === g.mergeInto && !g.needPR);
+
 // The mode the values amount to: a preset name when they equal it, otherwise custom.
 export function modeOf(g) {
   return Object.keys(PRESETS).find((m) => VALUES.every((k) => PRESETS[m][k] === g[k])) ?? "custom";

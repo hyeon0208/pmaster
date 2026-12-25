@@ -1,20 +1,10 @@
 // pmx-init --github: first push and branch protection, matching pmaster's own protection (P16).
 // Without --github, or without a logged-in gh, the same commands are printed for a person to run.
 import { spawnSync } from "node:child_process";
+import { needsPullRequest, protectionBody, REQUIRED_CHECKS } from "../git-config.mjs";
 import { gitBlock } from "./answers.mjs";
 
-export const REQUIRED_CHECKS = ["Verify (scripts/verify)", "Scan secrets"];
-
-export function protectionBody(withPullRequest) {
-  return {
-    required_status_checks: withPullRequest ? { strict: false, contexts: REQUIRED_CHECKS } : null,
-    enforce_admins: withPullRequest,
-    required_pull_request_reviews: withPullRequest ? { required_approving_review_count: 0 } : null,
-    restrictions: null,
-    allow_force_pushes: false,
-    allow_deletions: false,
-  };
-}
+export { REQUIRED_CHECKS };
 
 // Returns { steps: [{ args, input? }], warnings: [] }. args[0] is the program.
 export function githubPlan(repo, a) {
@@ -24,9 +14,8 @@ export function githubPlan(repo, a) {
   for (const b of branches) steps.push({ args: ["git", "push", "-u", "origin", b] });
   const warnings = [];
   for (const b of branches) {
-    // needPR false: a person merges into mergeInto locally and pushes it, so that branch cannot require pull requests.
     // Force pushes and deletes stay blocked on every branch (git-modes D2).
-    const pr = !(b === g.mergeInto && !g.needPR);
+    const pr = needsPullRequest(g, b);
     if (!pr) warnings.push(`needPR is false: ${b} only blocks force pushes and deletes; CI runs after ${b} moves, not before.`);
     steps.push({ args: ["gh", "api", "-X", "PUT", `repos/${repo}/branches/${b}/protection`, "--input", "-"], input: JSON.stringify(protectionBody(pr)) });
   }

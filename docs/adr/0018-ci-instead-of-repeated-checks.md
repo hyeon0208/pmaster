@@ -5,7 +5,7 @@ description: Read when you wonder why autonomous work runs no frozen checks wher
 
 - 날짜: 2026-12-22
 - Status: accepted by hyeonjun
-- 기능: `product/features/auto-fast/` (TASKS.md T-061). `docs/adr/0015`를 자율 작업과 Stop hook까지 넓힌다.
+- 기능: `product/features/auto-fast/` (TASKS.md T-061). `docs/adr/0015`를 자율 작업과 Stop hook까지 넓힌다. CI가 판정하지 않는 변경이 머지 전에 CI를 기다리는 것은 `docs/adr/0033`이 바꾸었다.
 
 ## 맥락
 

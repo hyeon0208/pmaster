@@ -1,16 +1,16 @@
 // What the runner asks GitHub's checks, and when it lets CI judge a pull request instead of running the frozen checks
 // itself (auto-fast). gh(cwd, ...args) and git(cwd, ...args) are the runner's own.
-import { BASE_CHECKS, judgedByCi } from "../git-config.mjs";
+import { BASE_CHECKS, judgedByCi, REQUIRED_CHECKS } from "../git-config.mjs";
 import { RECORD } from "../review/change.mjs";
 import { WHOLE } from "../verify/git.mjs";
 import { isTestFile } from "../verify/test-count.mjs";
 
 // CI state from GitHub's check runs and statuses. needed: check names that must have run and passed; "missing" when all
-// others passed without one of them.
+// others passed without one of them. "failing": one failed and others still go on.
 export function ciState(checkRuns, statuses = [], needed = []) {
   const all = [...checkRuns.map((c) => ({ done: c.status === "completed", good: ["success", "skipped", "neutral"].includes(c.conclusion) })), ...statuses.map((s) => ({ done: s.state !== "pending", good: s.state === "success" }))];
   if (!all.length) return "none";
-  if (all.some((x) => !x.done)) return "pending";
+  if (all.some((x) => !x.done)) return all.some((x) => x.done && !x.good) ? "failing" : "pending";
   if (!all.every((x) => x.good)) return "failure";
   return needed.every((name) => checkRuns.some((c) => c.name === name && c.conclusion === "success")) ? "success" : "missing";
 }
@@ -24,6 +24,12 @@ export function readCi(gh, root, repo, sha, needed = []) {
   const runs = askCheckRuns(gh, root, repo, sha);
   const statuses = gh(root, "api", "--paginate", `repos/${repo}/commits/${sha}/status?per_page=100`, "--jq", ".statuses[] | tojson");
   return runs.ok && statuses.ok ? ciState(rows(runs), rows(statuses), needed) : "unknown";
+}
+
+// Which of these checks did not run and pass on that commit.
+export function notRun(gh, root, repo, sha, names) {
+  const runs = rows(askCheckRuns(gh, root, repo, sha));
+  return names.filter((name) => !runs.some((c) => c.name === name && c.conclusion === "success"));
 }
 
 export const CI_TIMEOUT_MS = 90 * 60_000;
@@ -67,12 +73,58 @@ export function changedPaths(git, wt, range) {
 // Files that decide what CI runs. A change to one is checked by the frozen tools too, since CI would run the changed one.
 const DECIDES_CI = /^(\.github\/|package\.json$|workflow\.config\.json$)/;
 
+// The texts of the workflows at a commit, by path.
+const workflowsAt = (git, wt, ref) => new Map(git(wt, "ls-tree", "--name-only", "-z", ref, ".github/workflows/").out.split("\0").filter((f) => /\.ya?ml$/.test(f)).map((f) => [f, git(wt, "show", `${ref}:${f}`).out]));
+
+// The checks of pmaster's CI that the workflows at this commit have. Main's CI is read by these names: with any check
+// that passed taken for "CI passed", the secret scan alone would say so while the tests still run.
+export function checksAt(git, wt, ref) {
+  const names = [...workflowsAt(git, wt, ref).values()].flatMap((text) => [...text.matchAll(/^\s*name:\s*(["']?)(.+?)\1\s*$/gm)].map((m) => m[2]));
+  return REQUIRED_CHECKS.filter((name) => names.includes(name));
+}
+
+// What GitHub's rules ask of a branch: { pr, checks, approvals, read, why, said }. approvals: how many a person has to give.
+// read: both places that hold rules answered. why: how come something is not asked: "none" (no rule), "partial" (a rule
+// without it), "plan" (a private repository of this plan cannot have one) or "unread" (nobody knows; said: what GitHub said).
+export function branchRules(gh, root, repo, branch) {
+  const rules = gh(root, "api", `repos/${repo}/rules/branches/${branch}`);
+  // Classic branch protection (what pmx-init --github sets) is not in the rules API.
+  const classic = gh(root, "api", `repos/${repo}/branches/${branch}/protection`);
+  const parsed = (r) => {
+    try {
+      return r.ok ? JSON.parse(r.out) : null;
+    } catch {
+      return null; // an answer that is no JSON is not known, and must not end a run
+    }
+  };
+  const answer = (r) => {
+    const text = `${r.out} ${r.err}`;
+    if (parsed(r)) return "read";
+    if (/Branch not protected/.test(text)) return "none";
+    return /403/.test(text) && /Upgrade to GitHub/.test(text) ? "plan" : "unread";
+  };
+  const answers = [rules, classic].map(answer);
+  const list = parsed(rules) ?? [];
+  const old = parsed(classic) ?? {};
+  const pull = list.filter((x) => x.type === "pull_request");
+  const contexts = list.filter((x) => x.type === "required_status_checks").flatMap((x) => x.parameters?.required_status_checks ?? []);
+  const unread = answers.indexOf("unread");
+  return {
+    pr: Boolean(pull.length || old.required_pull_request_reviews),
+    checks: Boolean(contexts.length || old.required_status_checks?.contexts?.length || old.required_status_checks?.checks?.length),
+    approvals: Math.max(0, old.required_pull_request_reviews?.required_approving_review_count ?? 0, ...pull.map((x) => x.parameters?.required_approving_review_count ?? 0)),
+    read: unread < 0,
+    why: unread >= 0 ? "unread" : answers.includes("plan") ? "plan" : parsed(classic) || list.length ? "partial" : "none",
+    said: unread < 0 ? "" : ([rules, classic][unread].err || [rules, classic][unread].out).split("\n")[0].replace(/^gh: /, "").slice(0, 200) || "no answer",
+  };
+}
+
 // Does CI alone check this change? Only where main's own workflow has the job that runs the base branch's scripts, and
 // the change does not touch what decides CI. cfg: the frozen workflow.config.json.
 export function ciChecksAlone({ git, wt, main, cfg, changed }) {
   if (!changed || changed.some((f) => DECIDES_CI.test(f))) return false;
-  const files = git(wt, "ls-tree", "--name-only", "-z", main, ".github/workflows/").out.split("\0");
-  return judgedByCi(cfg, files, (f) => git(wt, "show", `${main}:${f}`).out);
+  const files = workflowsAt(git, wt, main);
+  return judgedByCi(cfg, [...files.keys()], (f) => files.get(f));
 }
 export { BASE_CHECKS };
 
