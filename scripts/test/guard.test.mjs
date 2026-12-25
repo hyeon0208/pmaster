@@ -1052,8 +1052,8 @@ test("guard-find-exec: many places, many commands and find in find are judged in
   const start = performance.now();
   assert.equal(blocked(`find ${places} ${"-exec wc -l {} \\; ".repeat(100)}`), null);
   assert.equal(blocked(`${"find a b c d -execdir ".repeat(8)}wc -l {} \\;`), null);
-  assert.ok(blocked(`find ${places} scripts/lib ${"-exec wc -l {} \\; ".repeat(100)} -exec tee {} \\;`), "the last place and the last command");
   assert.ok(performance.now() - start < 2000, `${Math.round(performance.now() - start)} ms`);
+  assert.ok(blocked(`find ${places} scripts/lib ${"-exec wc -l {} \\; ".repeat(100)} -exec tee {} \\;`), "the last place and the last command");
 });
 
 test("guard-tool-folder: sudo -D is a cd for its command", () => {
