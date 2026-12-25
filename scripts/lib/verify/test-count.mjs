@@ -11,8 +11,78 @@ const isJsTest = (f) => /\.test\.(ts|tsx|js|mjs)$/.test(f);
 export const isTestFile = (f) => !f.split("/").some((part) => IGNORED_DIRS.has(part)) && (isKotlinTest(f) || isJsTest(f));
 
 const count = (text, res) => res.reduce((n, re) => n + (text.match(re)?.length ?? 0), 0);
-// Commented-out tests are not tests. Block comments, then line comments (not after ":" so URLs in strings survive).
-const stripComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/.*$/gm, "$1");
+
+// What follows a quote: the string up to its end, or up to a ${ } in it, which is code again. A quote with no end (in the
+// text of a page) starts no string. [\s\S] goes over lines, . does not.
+const JS_STRINGS = {
+  '"': /(?:\\[\s\S]|[^"\\\n])*"/y,
+  "'": /(?:\\[\s\S]|[^'\\\n])*'/y,
+  "`": /(?:\\[\s\S]|(?!\$\{)[^`\\])*(?:`|\$\{)/y,
+};
+const KT_STRINGS = {
+  '"""': /[\s\S]*?(?:"""+|\$\{)/y,
+  '"': /(?:\\.|(?!\$\{)[^"\\\n])*(?:"|\$\{)/y,
+  "'": /(?:\\.|[^'\\\n])+'/y,
+  "`": /[^`\n]*`/y,
+};
+// A regular expression, not a division: told by what stands before it. After ")" only as in `if (x) /a/`.
+const JS_REGEX = /(?<=(?:^|[(,=:[!&|?{;]|=>|\b(?:return|typeof|case|await|of|in))\s*|\)\s+(?=\/\S))\/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\//y;
+// Not after ":", so an address in the text of a page is no comment.
+const JS_COMMENT = /(?<![:\\])\/\/.*|\/\*[\s\S]*?\*\//y;
+const KT_LINE_COMMENT = /\/\/.*/y;
+
+const matchAt = (re, text, at) => {
+  re.lastIndex = at;
+  return re.exec(text)?.[0] ?? "";
+};
+
+// Kotlin block comments nest: a commented-out block may hold a /** */ of its own.
+function kotlinBlockComment(text, at) {
+  if (!text.startsWith("/*", at)) return "";
+  let depth = 0;
+  for (const m of text.slice(at).matchAll(/\/\*|\*\//g)) {
+    depth += m[0] === "/*" ? 1 : -1;
+    if (depth === 0) return text.slice(at, at + m.index + 2);
+  }
+  return "";
+}
+
+// Commented-out tests are not tests. Reads from the start, so that a comment sign in a string ("src/**") starts no comment.
+// Strings stay as they are: skip marks are read from them ("!name"), and a string read wrongly then hides no test.
+function stripComments(text, kt) {
+  const strings = kt ? KT_STRINGS : JS_STRINGS;
+  const open = []; // the strings around the current ${ }, each with the braces open inside it
+  let out = "";
+  let i = 0;
+  const keep = (s) => {
+    out += s;
+    i += s.length;
+  };
+  const keepString = (quote) => {
+    const s = matchAt(strings[quote], text, i);
+    if (s.endsWith("${")) open.push({ quote, braces: 0 });
+    keep(s);
+  };
+  while (i < text.length) {
+    const comment = kt ? matchAt(KT_LINE_COMMENT, text, i) || kotlinBlockComment(text, i) : matchAt(JS_COMMENT, text, i);
+    if (comment) {
+      i += comment.length;
+      continue;
+    }
+    const quote = Object.keys(strings).find((q) => text.startsWith(q, i));
+    if (quote) {
+      keep(quote);
+      keepString(quote);
+      continue;
+    }
+    const code = matchAt(/[^"'`{}/]+/y, text, i) || (!kt && matchAt(JS_REGEX, text, i)) || text[i];
+    keep(code);
+    if (!open.length) continue;
+    if (code === "{") open.at(-1).braces++;
+    else if (code === "}" && open.at(-1).braces-- === 0) keepString(open.pop().quote);
+  }
+  return out;
+}
 
 // Kotest (all spec styles) and JUnit. Disabling: x-prefixed builders, enabled = false, enabledIf,
 // a "!" name prefix, "f:" focus (runs only the focused test), @Ignored, @Disabled.
@@ -34,7 +104,7 @@ const JS_SKIPS = [/(?<![\w.$])(?:it|test|describe)(?:\.concurrent)?\.(?:skip|tod
 
 export function measure(file, text) {
   const kt = isKotlinTest(file);
-  text = stripComments(text);
+  text = stripComments(text, kt);
   return { tests: count(text, kt ? KT_TESTS : JS_TESTS), skips: count(text, kt ? KT_SKIPS : JS_SKIPS) };
 }
 
