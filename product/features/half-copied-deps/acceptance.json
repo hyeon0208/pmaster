@@ -1,0 +1,25 @@
+{
+  "feature": "half-copied-deps",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "copy-starts-clean",
+      "description": "node_modules 복사가 일부만 되고 실패하면 scripts/worktree-deps는 남은 것을 지운 뒤 다음 방법으로 처음부터 복사한다 (고치기 전: 남은 폴더 안에 복사해 node_modules/node_modules가 되고, copied와 0으로 끝남)",
+      "steps": [
+        "첫 번째 cp만, 또는 첫 번째와 두 번째 cp가 일부만 만들고 실패하는 가짜 cp로 worktree-deps를 실행한다",
+        "0으로 끝나고 copied라고 하며, 원본의 패키지가 node_modules 바로 아래에 있고 node_modules/node_modules와 앞의 cp가 남긴 것은 없음",
+        "남은 것을 지우지 못하면 그 안에 복사하지 않고, 설치가 실패했다고 하며 1로 끝남"
+      ],
+      "verify": "node --test --test-name-pattern '^copy-starts-clean' scripts/test/worktree-deps.test.mjs"
+    },
+    {
+      "id": "failed-copy-removed",
+      "description": "모든 방법의 복사가 실패하면 일부만 복사된 node_modules를 남기지 않아, 다음 실행이 그것을 설치된 것으로 보지 않는다 (고치기 전: 1로 끝나지만 폴더가 남고, 다시 실행하면 has node_modules와 0으로 끝남)",
+      "steps": [
+        "늘 일부만 만들고 실패하는 가짜 cp로 worktree-deps를 실행하면 1로 끝나고, 그 폴더를 install failed, no node_modules로 말하며 node_modules가 없음",
+        "되는 cp로 다시 실행하면 복사하고 0으로 끝남"
+      ],
+      "verify": "node --test --test-name-pattern '^failed-copy-removed' scripts/test/worktree-deps.test.mjs"
+    }
+  ]
+}
