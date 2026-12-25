@@ -940,6 +940,7 @@ test("guard-behind-tools: a command behind timeout, xargs, caffeinate and the li
   behind([
     (c) => `npx -c '${c}'`,
     (c) => `npx -yc '${c}'`,
+    (c) => `npx -c='${c}'`,
     (c) => `npx -y -p x -c '${c}'`,
     (c) => `npx --package x --call '${c}'`,
     (c) => `npx --call='${c}'`,

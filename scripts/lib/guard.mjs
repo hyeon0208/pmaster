@@ -576,7 +576,7 @@ const RUNNERS = {
   time: { valued: /^(-[ahlpqv]*[fo]|--format|--output)$/ },
   sudo: { valued: /^(-[ABbEHiKklNnPSs]*[CDghpRrTtUu]|--(user|group|host|prompt|chdir|chroot|role|type|other-user|close-from|command-timeout))$/, dir: /^(?:-[ABbEHiKklNnPSs]*D|--chdir(?:=|$))([\s\S]*)$/ },
   nice: { valued: /^(-n|--adjustment)$/ },
-  npx: { valued: /^(-[pw]|--(package|workspace))$/, text: /^(?:-y?c|--call(?:=|$))([\s\S]*)$/ },
+  npx: { valued: /^(-[pw]|--(package|workspace))$/, text: /^(?:-y?c=?|--call(?:=|$))([\s\S]*)$/ },
   builtin: {},
   timeout: TIMEOUT,
   gtimeout: TIMEOUT,
