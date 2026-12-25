@@ -1,0 +1,77 @@
+{
+  "feature": "failed-checks-report",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "report-not-cut",
+      "description": "한 작업의 고정 검사가 긴 이름으로 6번 실패해도 이슈에 작업별 내역과 최종 점검이 남는다. 마지막 실패만 이름을 싣고 앞선 실패는 커밋, 판정, 로그 자리를 적는다 (고치기 전: 이슈가 60,000자에서 잘려 뒤의 내용이 사라짐)",
+      "steps": [
+        "검사 14개와 긴 이름의 테스트 30개씩이 실패한 기록 6번이 있는 보류된 작업으로 공개 저장소의 이슈 글을 만듦",
+        "올릴 글로 저장된 파일이 잘리지 않고 작업별 내역과 최종 점검이 있음. 그런 작업이 10개여도 같음",
+        "마지막 실패의 줄에 이름이 있고, 앞선 다섯 줄에는 커밋, 판정, 로그 자리만 있음",
+        "자른 줄에서도 이름은 모두 코드 표시 안에 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^report-not-cut:' scripts/test/auto-check-logs.test.mjs"
+    },
+    {
+      "id": "left-out-counted",
+      "description": "싣지 못한 실패한 검사와 테스트의 개수가 보고서와 리더의 글에 나온다. 로그를 남기지 못했으면 보고서가 그렇게 말한다 (고치기 전: 10개를 넘는 검사가 말없이 빠짐)",
+      "steps": [
+        "검사 14개가 실패하고 첫 검사에서 테스트 13개가 실패한 verify 결과로 기록을 만듦",
+        "리더의 글에 검사 10개의 이름과 나머지 4개라는 말, 첫 검사의 테스트 10개와 나머지 3개라는 말이 있음",
+        "길이 때문에 더 적게 실은 보고서의 줄에서는 실은 검사와 빠졌다고 적은 검사의 합이 14이고, 실은 첫 검사의 테스트와 빠졌다고 적은 테스트의 합이 13. 통째로 빠진 검사의 테스트는 따로 세지 않음",
+        "개수는 재개 때 실행 기록에서 옮긴 보류에서도 남음",
+        "로그 폴더가 없는 기록의 줄은 로그를 남기지 못했다고 함"
+      ],
+      "verify": "node --test --test-name-pattern '^left-out-counted:' scripts/test/auto-check-logs.test.mjs"
+    },
+    {
+      "id": "safe-to-publish-1",
+      "description": "보안 지적 2건 수정 (1/2)",
+      "steps": [
+        "재현 테스트가 고치기 전에는 실패하고 고친 뒤에는 통과함"
+      ],
+      "verify": "node --test --test-name-pattern '^safe-to-publish-1:' scripts/test/auto-check-logs.test.mjs"
+    },
+    {
+      "id": "safe-to-publish-2",
+      "description": "보안 지적 2건 수정 (2/2)",
+      "steps": [
+        "재현 테스트가 고치기 전에는 실패하고 고친 뒤에는 통과함"
+      ],
+      "verify": "node --test --test-name-pattern '^safe-to-publish-2:' scripts/test/auto-check-logs.test.mjs"
+    },
+    {
+      "id": "stopped-task-told",
+      "description": "작업을 고치는 중에 실행이 멈추면 보고서의 문제 칸에 그 작업의 실패한 검사와 로그 자리, 이어서 하는 방법이 있다. 실패 개수에는 들지 않는다 (고치기 전: 아무 데도 없음)",
+      "steps": [
+        "가짜 gh·claude로 실행기를 돌려 고정 검사를 실패하게 하고 다음 리더 세션에서 정지함",
+        "멈춘 실행의 보고서 문제 칸에 작업, 검사와 테스트 이름, 실제로 있는 로그 폴더, /pmx-auto resume이 있음",
+        "제목의 실패 개수는 0이고, 아직 도는 실행의 보고서에는 이 항목이 없음",
+        "뒤에 통과한 실패만 있는 작업에는 이 항목이 없음",
+        "새 항목도 이미 있는 공개 규칙을 따름: 보안 내용을 받은 작업의 이름은 이 컴퓨터의 보고서에만 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^stopped-task-told:' scripts/test/auto-check-logs.test.mjs"
+    },
+    {
+      "id": "passed-not-told",
+      "description": "고정 검사가 뒤의 커밋에서 통과한 작업을 새 세션으로 다시 시작하면, 첫 글이 옛 실패를 마지막 실패라고 하지 않는다. 뒤에 다시 실패했으면 그 실패를 알린다 (고치기 전: 이미 고친 실패를 알림)",
+      "steps": [
+        "커밋 A에서 실패하고 B에서 통과한 뒤 다른 이유로 보류된 작업을 다시 시작함",
+        "새 세션의 첫 글에 A의 실패가 없고, 보고서에는 뒤에 통과했다는 말과 함께 있음",
+        "통과한 적이 없는 작업과, A에서 실패하고 B에서 통과한 뒤 C에서 다시 실패한 작업의 첫 글에는 마지막 실패가 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^passed-not-told:' scripts/test/auto-check-logs.test.mjs"
+    },
+    {
+      "id": "final-logs-stay",
+      "description": "최종 점검이 가리키는 로그 폴더는 고치는 작업이 여러 번 더 실패해도 지워지지 않는다 (고치기 전: 7번째 실패에서 지워짐)",
+      "steps": [
+        "실행기로 최종 점검을 실패하게 하고, 고치는 작업의 기록이 6번 찬 상태에서 한 번 더 실패하게 함",
+        "최종 점검이 가리키는 폴더가 있고, 작업의 기록은 마지막 6번임",
+        "최종 점검이 가리키지 않는 오래된 폴더는 지워짐"
+      ],
+      "verify": "node --test --test-name-pattern '^final-logs-stay:' scripts/test/auto-check-logs.test.mjs"
+    }
+  ]
+}
