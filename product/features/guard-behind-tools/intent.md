@@ -62,7 +62,7 @@ guard는 명령의 첫 낱말로 규칙을 고른다. `env`, `sudo`, `nice` 등 
 ## 범위 밖
 
 - guard가 모르는 이름: `git ls-files | xargs sed -i …`, `echo main | xargs git push origin`, 프로젝트 폴더에서 시작한 `find . -name '*.mjs' -exec sed -i … {} +`. 무엇이 들어올지는 실행해야 알고, `sed -i … "$f"`가 지금 통과하는 것과 같다. main push는 `.githooks/pre-push`와 GitHub 보호 규칙이 따로 막는다.
-- 표에 없는 도구: `npm exec`, `pnpm dlx`, `parallel`, `watch`, `flock`, `script`, `ssh`, `docker exec`. `npm exec`은 실제 명령 67,963개에서 한 번, `parallel`, `watch`, `flock`은 한 번도 쓰지 않았다. 이 뒤의 배포 명령은 pre-push와 CI가 잡지 못하므로 새 작업(T-169)으로 등록한다. `arch`, `doas`, `sudo -e <보호 파일>`도 그 작업에 적는다. 버전을 붙인 `npx vercel@latest`도 전처럼 지나간다.
+- 표에 없는 도구: `npm exec`, `pnpm dlx`, `parallel`, `watch`, `flock`, `script`, `ssh`, `docker exec`. `npm exec`은 실제 명령 67,963개에서 한 번, `parallel`, `watch`, `flock`은 한 번도 쓰지 않았다. 이 뒤의 배포 명령은 pre-push와 CI가 잡지 못하므로 새 작업(T-172)으로 등록한다. `arch`, `doas`, `sudo -e <보호 파일>`도 그 작업에 적는다. 버전을 붙인 `npx vercel@latest`도 전처럼 지나간다.
 - 자율 작업 세션이 다른 세션의 폴더에 쓰는 덜 흔한 꼴: 이미 있는 규칙이 이 도구들 뒤에서도 듣게만 한다. 목록을 늘리지 않기로 한 결정(`product/features/shared-git-state/progress.md`, 2026-12-24)을 따르고, 구조로 막는 답은 T-121이다.
 - `builtin cd`처럼 도구를 앞에 붙인 `cd`와 `export`가 뒤의 명령에 미치는 것. 전부터 있던 틈이다.
 - `sh -c 'sed -i … "$1"' _ {}`처럼 뒤의 낱말을 `$1`로 받는 글. 그냥 쓴 `sh -c '…"$1"' _ <보호 파일>`도 지금 통과한다. `sh -c '… {} …'`는 읽는다.

@@ -33,5 +33,5 @@ guard는 명령의 첫 낱말로 규칙을 고른다. `env`, `sudo`처럼 앞에
 - 이전 세션의 실제 명령 67,963개에서 풀린 것 0개, 새로 막힌 것 0개. 이 도구들이 든 3,014개의 판정 시간은 7%쯤 늘었다.
 - 도구를 무작위로 겹친 서로 다른 글 1,200개를 bash와 zsh에서 가짜 `git`으로 돌려 견줬다. 셸이 실제로 부른 main push 1,143개 가운데 전에는 945개를 놓쳤고 이제 놓친 것이 없다. `sudo -D`, `setsid`, `gtimeout`, `find -ok`과 GNU판 도구는 돌려 보지 못했다(글로만 시험).
 - ADR 0025의 "여전히 읽지 못하는 것" 가운데 `timeout`, `xargs`, `find -exec`, `caffeinate`, `stdbuf`, `noglob`, `repeat`, `npx -c`, `sudo -D`는 이제 읽는다.
-- 여전히 읽지 못하는 것: `npm exec`, `pnpm dlx`, `npx vercel@latest`처럼 버전을 붙인 이름, `parallel`, `watch`, `flock`, `script`, `arch`, `doas`, `sudo -e`(T-169), 줄여 쓴 긴 옵션(`timeout --sig KILL`), `sh -c '… "$1"' _ {}`의 `"$1"`, 도구를 앞에 붙인 `cd`와 `export`가 뒤의 명령에 미치는 것(`builtin cd`).
+- 여전히 읽지 못하는 것: `npm exec`, `pnpm dlx`, `npx vercel@latest`처럼 버전을 붙인 이름, `parallel`, `watch`, `flock`, `script`, `arch`, `doas`, `sudo -e`(T-172), 줄여 쓴 긴 옵션(`timeout --sig KILL`), `sh -c '… "$1"' _ {}`의 `"$1"`, 도구를 앞에 붙인 `cd`와 `export`가 뒤의 명령에 미치는 것(`builtin cd`).
 - `xargs`가 읽을 이름과 프로젝트 폴더에서 시작한 `find`가 찾을 이름은 실행해야 알 수 있어, 거기에 쓰는 `sed -i`나 `echo main | xargs git push origin`은 지나간다. main push는 `.githooks/pre-push`와 GitHub 보호 규칙이, 보호 파일은 CODEOWNERS와 CI가 다시 본다.
