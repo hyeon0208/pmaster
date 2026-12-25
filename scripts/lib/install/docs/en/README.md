@@ -13,4 +13,4 @@ scripts/verify          # VERIFIED means done
 ```
 
 Planning, design and tasks: `product/PRODUCT.md`, `PLAN.md`, `TASKS.md`.
-Docs index (policy, glossary, screens, plans, topics and decisions): [docs/INDEX.md](docs/INDEX.md). In Claude Code, `/pmx-ask <question>` answers from these docs.
+Service wiki (how it works now; also where policy, glossary, screens, plans and decisions are): [docs/wiki/index.md](docs/wiki/index.md). In Claude Code, `/pmx-ask <question>` answers from these docs.

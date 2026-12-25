@@ -4,7 +4,7 @@
 
 ## Stack
 
-고른 것 하나에 한 줄. 이유는 결정 기록(`docs/adr/NNNN-….md`)에 쓰고 링크한다. 버전은 `docs/reference-code/`의 기준 버전을 따른다. 데이터 책임·인증·동시성은 여기 쓰지 않고 주제 문서(`docs/topics/`, 목록은 `docs/INDEX.md`)에 쓴다.
+고른 것 하나에 한 줄. 이유는 결정 기록(`docs/adr/NNNN-….md`)에 쓰고 링크한다. 버전은 `docs/reference-code/`의 기준 버전을 따른다. 데이터 책임·인증·동시성은 여기 쓰지 않고 서비스 위키(`docs/wiki/`, 목록은 `docs/wiki/index.md`)에 쓴다.
 
 | 분야 | 고른 것 | 버전 | 결정 기록 |
 |---|---|---|---|

@@ -10,8 +10,8 @@
 //                starts a new transcript. A subagent sees only its own transcript (<session>/subagents/agent-<id>.jsonl),
 //                so its reads unlock only its own changes. progress.md is an append-only log the agent and the Stop hook
 //                keep writing, so for it any read in the transcript counts.
-//   PostToolUse  a write to a doc docs/INDEX.md is made from rebuilds it.
-//   SessionStart lists the docs (one line each, no bodies), how to answer a question and the task in progress, and removes the read records of
+//   PostToolUse  a write to a doc the index (docs/wiki/index.md) is made from rebuilds it.
+//   SessionStart lists the docs (one line each, no bodies; of the wiki only the pages code needs read first), how to answer a question and the task in progress, and removes the read records of
 //                earlier versions (.pmaster/state/docs-read/).
 // Reads only count through the Read tool (not cat). First layer like plan-gate: a script that writes files itself gets
 // through. Fails open: an error, or a transcript that cannot be read, never blocks work (the latter is warned).
@@ -233,7 +233,7 @@ export function postToolUse(input, root) {
   const file = ti.file_path ?? ti.notebook_path;
   if (typeof file !== "string") return;
   const r = rel(path.resolve(input.cwd ?? root, file), root);
-  if (r !== null && /^(docs\/(topics|adr)\/[^/]+\.md|product\/.+|frontend\/design\/.+)$/.test(r) && docsOn(root)) writeIndex(root);
+  if (r !== null && /^(docs\/((topics|adr)\/[^/]+|wiki\/.+)\.md|product\/.+|frontend\/design\/.+)$/.test(r) && docsOn(root)) writeIndex(root);
 }
 
 export function preToolUse(input, root, warn = (m) => process.stderr.write(`${m}\n`)) {
@@ -275,6 +275,7 @@ export function preToolUse(input, root, warn = (m) => process.stderr.write(`${m}
   return null;
 }
 
+const WIKI_INDEX = "docs/wiki/index.md"; // not from docs-index.mjs: a project may keep an older one that does not export it
 const ASK_SKILL = ".claude/skills/pmx-ask/SKILL.md";
 export function sessionStart(input, root) {
   // Read records of earlier versions: no longer used, and never counted as reads.
@@ -282,11 +283,12 @@ export function sessionStart(input, root) {
     rmSync(path.join(root, ".pmaster", "state", "docs-read"), { recursive: true, force: true });
   } catch {}
   const lines = [];
-  const docs = docsOn(root) ? collectDocs(root) : [];
+  const docs = docsOn(root) ? collectDocs(root).filter((d) => d.kind !== "wiki" || d.paths.length) : [];
   if (docs.length) {
-    lines.push("Project docs (read a doc with the Read tool when its line applies; editing code under a topic's paths is blocked until it is read):");
+    lines.push("Project docs (read a doc with the Read tool when its line applies; editing code under the paths of a topic or wiki page is blocked until it is read):");
     for (const d of docs) lines.push(`- ${d.rel} — ${d.description || "(no description)"}`);
   }
+  if (docsOn(root) && existsSync(path.join(root, WIKI_INDEX))) lines.push(`${WIKI_INDEX} lists every page of the service wiki (policy, features, screens, architecture, operations, decisions, lessons): look there before you answer a question about this service, plan, or change how it behaves.`);
   if (docsOn(root) && existsSync(path.join(root, ASK_SKILL))) lines.push(`When the person asks a question about this service or its code (how it works, why it is so, what is planned), read ${ASK_SKILL} and answer that way.`);
   const state = activeState(root);
   if (state) lines.push(`In progress: ${state.task.id}${state.feature ? ` (feature ${state.feature.slug}: product/features/${state.feature.slug}/)` : ""}`);

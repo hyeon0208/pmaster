@@ -1,5 +1,5 @@
 # How it works
-<!-- updated: 2026-12-24 -->
+<!-- updated: 2026-12-25 -->
 
 Languages: English | [한국어](how-it-works.ko.md) | [中文](how-it-works.zh.md)
 
@@ -28,10 +28,10 @@ Registered in `.claude/settings.json`; the code is in `scripts/lib/`.
 |---|---|---|---|
 | PreToolUse | `guard.mjs` | Protected paths, workflow bypasses, commits and pushes when `git.autoCommit` / `git.autoPush` are off, deploy commands | yes |
 | PreToolUse | `plan-gate.mjs` | Code outside `product/` while the feature in progress has no recorded approval | yes |
-| PreToolUse, PostToolUse | `docs-guard.mjs` | Blocks a change whose required docs were not read in this session (or changed since), judged from the session's own transcript; rebuilds `docs/INDEX.md` when a doc it is made from is written | yes |
+| PreToolUse, PostToolUse | `docs-guard.mjs` | Blocks a change whose required docs were not read in this session (or changed since), judged from the session's own transcript; rebuilds `docs/wiki/index.md` when a doc it is made from is written | yes |
 | UserPromptSubmit | `stage-line.mjs` | One line with the stage of the task in progress, computed from the records (`status.mjs`); answers `/pmx-status` itself (the task list, no model); in the `docsLanguage` words; on "resume" (or "이어서 해줘", "接着做") adds where to resume, the recorded approvals and the uncommitted files | only `/pmx-status`, to answer it |
 | Stop | `stop-hook.mjs` | Runs `scripts/verify` while a task is In Progress and blocks the stop on failure, up to `maxIterations` times | yes |
-| SessionStart | `skills-hook.mjs`, `docs-guard.mjs` | Reports duplicate skills when the set changed; shows the task in progress (or waiting to land), its stage and next step; lists the docs (one line each) and says to answer questions the way `pmx-ask` does | no |
+| SessionStart | `skills-hook.mjs`, `docs-guard.mjs` | Reports duplicate skills when the set changed; shows the task in progress (or waiting to land), its stage and next step; lists the docs (one line each; of the wiki, the pages code needs read first) and says to answer questions the way `pmx-ask` does | no |
 
 ## Skills
 
@@ -44,9 +44,10 @@ Only `pmx-run` is model-invocable. The stage skills have `disable-model-invocati
 | `product/PRODUCT.md` | what the product does and its rules (policy source) |
 | `product/GLOSSARY.md` | the words of the service and their code names, only ones a person confirmed |
 | `PLAN.md` | what was chosen: stack, versions, hosting, one row each |
-| `docs/topics/<name>.md` | how a part works now, with a mermaid diagram; `paths` in its front matter name the code that needs it read first |
+| `docs/wiki/<kind>/<name>.md` | the service wiki, one page per subject: policy, features, screens, architecture, operations, decisions, lessons; `paths` in its front matter name the code that needs it read first |
+| `docs/topics/<name>.md` | how a part works now, for what was not moved to the wiki yet |
 | `docs/adr/NNNN-<title>.md` | why something was chosen; not edited, replaced by a new record |
-| `docs/INDEX.md` | generated list of topics and decisions, and where policy, glossary, screens and plans are (`npm run docs:index`); `/pmx-ask <question>` answers from it |
+| `docs/wiki/index.md` | generated list of every page and decision, and where policy, glossary, screens and plans are (`npm run docs:index`); `/pmx-ask <question>` answers from it |
 | `TASKS.md` | what to do next |
 | `product/features/<slug>/progress.md` | the record of one feature: attempts, approvals, stops |
 

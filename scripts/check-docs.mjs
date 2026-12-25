@@ -6,7 +6,7 @@
 // `- Example:` (or `- 본보기:`) line of docs/reference-code/**/*.md exists (pmx-adopt: references point at existing code).
 // docs/reference-code/ is read only by the AI, so it is English only (ai-docs-english): in pmaster any
 // <name>.<lang>.md there fails. A connected project may still have those of an older release: there they are compared.
-// docs-guard: docs/topics and docs/adr front matter, docs/INDEX.md up to date, and no CLAUDE.md importing doc bodies
+// docs-guard: docs/wiki, docs/topics and docs/adr front matter, docs/wiki/index.md up to date, and no CLAUDE.md importing doc bodies
 // (scripts/lib/docs-index.mjs).
 // docs/documents.md (pmaster's guide, marked <!-- pmaster:documents -->) names every file under .pmaster/ that the
 // scripts name literally (records-cleanup). A project's own docs/documents.md without the mark is not checked.

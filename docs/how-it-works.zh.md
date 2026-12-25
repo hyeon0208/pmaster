@@ -1,5 +1,5 @@
 # 工作原理
-<!-- updated: 2026-12-24 -->
+<!-- updated: 2026-12-25 -->
 
 语言: [English](how-it-works.md) | [한국어](how-it-works.ko.md) | 中文
 
@@ -28,7 +28,7 @@
 |---|---|---|---|
 | PreToolUse | `guard.mjs` | 受保护路径、绕过流程、`git.autoCommit` / `git.autoPush` 关闭时的提交和推送、部署命令 | 是 |
 | PreToolUse | `plan-gate.mjs` | 进行中的功能没有批准记录时，`product/` 以外的代码修改 | 是 |
-| PreToolUse、PostToolUse | `docs-guard.mjs` | 所需文档未在本会话读过（或读后已变化）时阻止变更，是否读过由该会话自己的对话记录判断；写入索引所依据的文档时重建 `docs/INDEX.md` | 是 |
+| PreToolUse、PostToolUse | `docs-guard.mjs` | 所需文档未在本会话读过（或读后已变化）时阻止变更，是否读过由该会话自己的对话记录判断；写入索引所依据的文档时重建 `docs/wiki/index.md` | 是 |
 | UserPromptSubmit | `stage-line.mjs` | 根据记录（`status.mjs`）计算的进行中任务阶段，一行；直接回答 `/pmx-status`（任务列表，不经模型，用 `docsLanguage` 的文字）；遇到“接着做”（或“이어서 해줘”、“resume”）时附上继续的位置、已记录的批准和未提交的文件 | 仅在回答 `/pmx-status` 时 |
 | Stop | `stop-hook.mjs` | 任务处于 In Progress 时运行 `scripts/verify`，失败则阻止停止，最多 `maxIterations` 次 | 是 |
 | SessionStart | `skills-hook.mjs`、`docs-guard.mjs` | 技能集合变化时报告重复技能；显示进行中（或等待合入）的任务及其阶段和下一步；列出文档（每个一行），并提示按 `pmx-ask` 的方式回答提问 | 否 |
@@ -44,9 +44,10 @@
 | `product/PRODUCT.md` | 产品做什么、遵循什么规则（政策来源） |
 | `product/GLOSSARY.md` | 服务使用的词语及其代码名称，只含经人确认的词语 |
 | `PLAN.md` | 选了什么：技术栈、版本、托管，每项一行 |
-| `docs/topics/<name>.md` | 某部分现在如何工作，附 mermaid 图；front matter 中的 `paths` 指出需要先读此文档的代码 |
+| `docs/wiki/<kind>/<name>.md` | 服务 Wiki，每个主题一页：政策、功能、界面、架构、运维、决定、经验教训；front matter 中的 `paths` 指出需要先读此页面的代码 |
+| `docs/topics/<name>.md` | 尚未移入 Wiki 的部分现在如何工作 |
 | `docs/adr/NNNN-<title>.md` | 为何这样选；不修改，由新记录取代 |
-| `docs/INDEX.md` | 主题文档和决定记录的自动列表，以及政策、术语表、界面和规划的位置（`npm run docs:index`）；`/pmx-ask <问题>` 据此回答 |
+| `docs/wiki/index.md` | 所有页面和决定记录的自动列表，以及政策、术语表、界面和规划的位置（`npm run docs:index`）；`/pmx-ask <问题>` 据此回答 |
 | `TASKS.md` | 接下来要做的事 |
 | `product/features/<slug>/progress.md` | 一个功能的记录：尝试、批准、停止 |
 

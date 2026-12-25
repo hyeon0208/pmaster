@@ -4,7 +4,7 @@
 
 ## Stack
 
-每个选择一行,原因写在决策记录(`docs/adr/NNNN-….md`)并链接。版本遵循 `docs/reference-code/` 的基准版本。数据职责、认证和并发不写在这里,写在主题文档(`docs/topics/`,列表见 `docs/INDEX.md`)。
+每个选择一行,原因写在决策记录(`docs/adr/NNNN-….md`)并链接。版本遵循 `docs/reference-code/` 的基准版本。数据职责、认证和并发不写在这里,写在服务 Wiki(`docs/wiki/`,列表见 `docs/wiki/index.md`)。
 
 | 领域 | 选择 | 版本 | 决策记录 |
 |---|---|---|---|

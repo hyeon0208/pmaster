@@ -1,0 +1,84 @@
+{
+  "feature": "wiki-frame",
+  "items": [
+    {
+      "id": "wiki-index",
+      "description": "목차 하나(docs/wiki/index.md)에서 모든 위키 페이지를 종류별로 찾는다",
+      "steps": [
+        "일곱 종류(policy, features, screens, architecture, operations, decisions, lessons)와 overview.md의 페이지가 제 종류 아래에 제목, 링크, 한 줄 설명으로 나온다",
+        "종류의 이름은 문서 언어(한국어, 영어, 중국어)로 나오고, 페이지가 없는 종류는 \"아직 없음\"으로 나온다",
+        "정책, 용어집, 화면, 기획의 자리와 결정 기록도 같은 목차에 있고, 목차의 모든 링크는 있는 파일이나 폴더로 이어진다",
+        "아직 옮기지 않은 주제 문서(docs/topics/)는 있는 동안만 목차에 나온다",
+        "AI가 위키 페이지를 쓰면 목차가 저절로 다시 만들어지고 문서 검사를 통과한다"
+      ],
+      "verify": "node --test --test-name-pattern '^wiki-index:' scripts/test/wiki-frame.test.mjs"
+    },
+    {
+      "id": "one-index",
+      "description": "예전 목차(docs/INDEX.md)는 새 자리로 옮겨지고, 목차가 둘이 되지 않는다",
+      "steps": [
+        "목차를 다시 만들면 새 자리에 쓰고 pmaster가 만든 옛 목차는 지운다",
+        "pmaster가 만든 옛 목차가 남아 있으면 문서 검사가 실패하고 고치는 명령을 말한다",
+        "사람이 직접 만든 docs/index.md나 docs/wiki/index.md는 덮어쓰지도 지우지도 않는다",
+        "pmaster 저장소에는 새 목차만 있다"
+      ],
+      "verify": "node --test --test-name-pattern '^one-index:' scripts/test/wiki-frame.test.mjs"
+    },
+    {
+      "id": "page-rules",
+      "description": "규칙에 어긋난 위키 페이지는 문서 검사가 파일과 고치는 법을 말하며 막는다",
+      "steps": [
+        "일곱 종류가 아닌 폴더, 더 깊은 폴더, 영어 소문자가 아닌 파일 이름은 실패한다",
+        "머리말이나 한 줄 설명이 없거나, 한 줄 설명이 문서 언어가 아니거나 150자를 넘으면 실패한다",
+        "paths가 있는데 비었거나, 읽을 수 없는 모양이거나, 맞는 파일이 없으면 실패한다",
+        "규칙을 지킨 페이지는 paths가 있든 없든 통과한다",
+        "규칙은 docs/wiki/README.md에 있다"
+      ],
+      "verify": "node --test --test-name-pattern '^page-rules:' scripts/test/wiki-frame.test.mjs"
+    },
+    {
+      "id": "read-first",
+      "description": "코드를 고치기 전에 꼭 읽을 페이지를 위키에서도 정하고, 옮기지 않은 주제 문서도 전처럼 막는다",
+      "steps": [
+        "위키 페이지의 paths에 맞는 코드는 그 페이지를 읽기 전에는 고칠 수 없고, 읽으면 고칠 수 있다",
+        "위키 페이지와 주제 문서가 같은 코드를 가리키면 둘 다 읽어야 한다",
+        "paths가 없는 페이지는 아무것도 막지 않는다"
+      ],
+      "verify": "node --test --test-name-pattern '^read-first:' scripts/test/wiki-frame.test.mjs"
+    },
+    {
+      "id": "wiki-first",
+      "description": "서비스에 관해 물으면 위키를 먼저 찾고, 기능이 바뀌면 위키 페이지를 고치도록 지침이 말한다",
+      "steps": [
+        "새 세션의 안내가 위키 목차를 가리키고, 코드를 고치기 전에 읽어야 하는 페이지는 한 줄씩 보여 준다",
+        "묻기 지침(pmx-ask)은 위키 목차부터 읽고, 지금 동작은 위키 페이지, 아직 옮기지 않은 주제 문서, PRODUCT.md, 코드 순서로 찾는다",
+        "정책이 서로 다르면 PRODUCT.md가 맞다고 한다",
+        "작업 지침(pmx-run)과 AGENTS.md는 새 문서를 위키에 쓰고 docs/wiki/README.md의 규칙을 따르게 한다",
+        "실제 답이 맞고 쉬운지는 사람이 본다"
+      ],
+      "verify": "node --test --test-name-pattern '^wiki-first:' scripts/test/wiki-frame.test.mjs"
+    },
+    {
+      "id": "new-projects",
+      "description": "새 프로젝트와 연결한 프로젝트가 새 자리의 목차와 페이지 규칙을 받는다",
+      "steps": [
+        "새 프로젝트와 연결한 프로젝트에 docs/wiki/index.md와 docs/wiki/README.md가 있고, docs/INDEX.md는 없으며, 문서 검사를 통과한다",
+        "새 프로젝트의 README가 새 목차로 이어진다",
+        "pmaster 자신의 위키 페이지는 새 프로젝트에도 연결한 프로젝트에도 들어가지 않는다",
+        "자기 docs/wiki/나 docs/index.md가 있는 프로젝트를 연결하면 그 문서를 바꾸지도 검사하지도 않고, 그 프로젝트의 AGENTS.md는 없는 위키를 가리키지 않는다"
+      ],
+      "verify": "node --test --test-name-pattern '^new-projects:' scripts/test/wiki-frame.test.mjs"
+    },
+    {
+      "id": "update-moves",
+      "description": "이미 쓰던 프로젝트를 업데이트하면 목차가 새 자리로 옮겨지고, 그 프로젝트의 문서는 바뀌지 않는다",
+      "steps": [
+        "옛 자리의 목차가 있던 프로젝트는 업데이트 뒤 새 목차만 있고, 그 프로젝트의 주제 문서가 목차에 나오며, 문서 검사를 통과한다",
+        "그 프로젝트의 위키 페이지와 주제 문서는 업데이트 전과 똑같고, pmaster 자신의 위키 페이지는 들어오지 않는다",
+        "직접 고친 옛 목차 도구를 그대로 두기로 한 프로젝트에도 목차는 하나만 있고 문서 검사를 통과하며, 읽기 강제가 그대로 막는다",
+        "pmaster 문서 검사를 켠 프로젝트에 사람이 만든 docs/wiki/가 이미 있으면 아무것도 쓰기 전에 멈추고 무엇을 해야 하는지 말한다"
+      ],
+      "verify": "node --test --test-name-pattern '^update-moves:' scripts/test/wiki-frame.test.mjs"
+    }
+  ]
+}

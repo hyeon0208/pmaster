@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-24 -->
+<!-- updated: 2026-12-25 -->
 
 A way of working for AI coding agents (Claude Code first) that checks the AI understood what you meant before it builds, decides "done" from evidence instead of the AI's word, and keeps few skills in the agent's context.
 
@@ -138,7 +138,7 @@ Java is needed only for a Spring Boot backend: if doctor reports it missing or t
 | `workflow.config.json` | Git mode, sessions, cross review, limits ([docs/configuration.md](docs/configuration.md)) | yes |
 | `product/` | `PRODUCT.md` (policy), `GLOSSARY.md` (the words of the service and their code names) and one folder per feature: intent, acceptance items, progress, implementation plan, cross review | empty |
 | `PLAN.md`, `TASKS.md` | Chosen stack and hosting, task list | yes |
-| `docs/topics/`, `docs/adr/`, `docs/INDEX.md` | How each part works now, why it was chosen, and the generated index | yes |
+| `docs/wiki/`, `docs/adr/` | The service wiki with its generated index (how things work now), and why they were chosen | yes |
 | `backend/`, `frontend/`, `infra/`, `frontend/design/` | Stack starting points | chosen ones |
 | `compose.yaml`, `compose.override.yaml` | App, database and frontend (deploy-safe), dev-only additions | with a backend |
 | `scripts/`, `.githooks/`, `.github/` | verify, audit-run, land, doctor and the hooks' code; git hooks; CI | yes |

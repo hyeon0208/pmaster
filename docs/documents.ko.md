@@ -1,5 +1,5 @@
 # 문서와 파일
-<!-- updated: 2026-12-24 -->
+<!-- updated: 2026-12-25 -->
 <!-- pmaster:documents -->
 
 언어: [English](documents.md) | 한국어 | [中文](documents.zh.md)
@@ -45,9 +45,11 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 
 | 무엇 | 어디 | 누가 쓰나 | 언제 읽나 | Git | 언제 지워지나 |
 |---|---|---|---|---|---|
-| 주제 문서(지금 어떻게 동작하나) | `docs/topics/<name>.md` | AI, 바뀔 때마다 고침 | 그 `paths` 아래 코드를 바꾸기 전(읽기 전까지 문서 guard가 막음) | 예 | 지우지 않음(고쳐 가며 씀) |
+| 위키 페이지(서비스가 무엇을 하고 지금 어떻게 동작하나, 주제별) | `docs/wiki/<kind>/<name>.md`, `docs/wiki/overview.md` | AI, 바뀔 때마다 고침 | 질문에 답하거나 변경을 기획할 때. `paths`가 있으면 그 아래 코드를 바꾸기 전(읽기 전까지 문서 guard가 막음) | 예 | 지우지 않음(고쳐 가며 씀) |
+| 위키 페이지 규칙 | `docs/wiki/README.md` | pmaster | 페이지를 쓰기 전 | 예 | 지우지 않음 |
+| 주제 문서(지금 어떻게 동작하나, 아직 위키로 옮기지 않은 것) | `docs/topics/<name>.md` | AI, 바뀔 때마다 고침 | 그 `paths` 아래 코드를 바꾸기 전(읽기 전까지 문서 guard가 막음) | 예 | 지우지 않음(고쳐 가며 씀) |
 | 결정 기록(왜) | `docs/adr/NNNN-<title>.md` | AI가 쓰고 사람이 승인 | 이유가 필요하거나 결정을 바꿀 때 | 예 | 지우지 않음(새 기록으로 대체) |
-| 문서 색인 | `docs/INDEX.md` | `npm run docs:index`와 문서 guard | 세션 시작 때(문서마다 한 줄) | 예 | 다시 만들어짐 |
+| 위키 목차 | `docs/wiki/index.md` | `npm run docs:index`와 문서 guard | 질문을 받거나 변경을 기획할 때 가장 먼저 | 예 | 다시 만들어짐 |
 | 동작 방식, 설정, 이 가이드 | `docs/how-it-works.md`, `docs/configuration.md`, `docs/documents.md`(번역본 포함) | 사람이나 AI, 변경과 함께 | 사람 | 예 | 지우지 않음 |
 
 ## 설정

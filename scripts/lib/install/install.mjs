@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { prTemplate } from "../pr-body.mjs";
-import { indexText } from "../docs-index.mjs";
+import { INDEX, indexText } from "../docs-index.mjs";
 import { codeownersText } from "../guard.mjs";
 import { HASH_PREFIX, OFFICIAL_SOURCE, RECORD, recordedSource, releases } from "../update/notice.mjs";
 import { dbName, defaultPackage, gitBlock } from "./answers.mjs";
@@ -19,13 +19,13 @@ const REQUIRED_SKILLS = ["pmx-run", "verify", "pmx-correct", "pmx-plan", "pmx-in
 export const PMASTER_ONLY = [/^docs\/topics\/autonomous-work\.md$/, /^docs\/topics\/status-and-resume\.md$/, /^docs\/topics\/protected-approval\.md$/, /^docs\/topics\/pmx-update\.md$/, /^docs\/adr\/\d{4}-/, /^scripts\/test\//, /^scripts\/lib\/install\//, /^scripts\/check-private\.mjs$/, /^scripts\/eval-skills$/];
 
 // pmx-update (T-018): the files pmaster owns in a project, recorded with their hash and replaced on update when the
-// project has not changed them. The rest is the project's: product/, PLAN.md, TASKS.md, README, docs/INDEX.md, its own
-// topics and decisions, reference code (never overwritten in an existing project), app code, the answers,
+// project has not changed them. The rest is the project's: product/, PLAN.md, TASKS.md, README, docs/wiki/index.md, its
+// own wiki pages, topics and decisions, reference code (never overwritten in an existing project), app code, the answers,
 // workflow.config.json (merged, not replaced), .gitignore outside its pmaster block (a whole-file swap could drop a
 // project's .env rule) and .nvmrc.
 export const OWNED = [/^scripts\//, /^\.githooks\//, /^\.claude\/(skills|agents)\//, /^\.claude\/settings\.json$/, /^workflow\.schema\.json$/, /^SKILLS\.md$/,
   /^\.github\/workflows\/(ci|pmaster)\.yml$/, /^\.github\/CODEOWNERS$/, /^docs\/(configuration|how-it-works(\.[a-z]+)?|documents(\.[a-z]+)?)\.md$/,
-  /^docs\/(topics|adr)\/README\.md$/, /^docs\/experts\//, /^product\/(README|AGENTS|CLAUDE)\.md$/, /^frontend\/design\/(AGENTS|CLAUDE)\.md$/, /^\.editorconfig$/,
+  /^docs\/(wiki|topics|adr)\/README\.md$/, /^docs\/experts\//, /^product\/(README|AGENTS|CLAUDE)\.md$/, /^frontend\/design\/(AGENTS|CLAUDE)\.md$/, /^\.editorconfig$/,
   /^THIRD_PARTY_NOTICES\.md$/, /^\.github\/(pull_request_template|release_template|ISSUE_TEMPLATE\/(bug|feature))\.md$/, /^package(-lock)?\.json$/, /^(AGENTS|CLAUDE)\.md$/];
 export const owned = (rel) => OWNED.some((re) => re.test(rel));
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
@@ -139,12 +139,13 @@ function mapPath(f, a) {
   const skills = skillsFor(a);
   const fixed = [".claude/agents/judge.md", ".claude/agents/pmx-ask.md", ".claude/settings.json", ".editorconfig", ".env.example", ".gitignore", ".nvmrc",
     "AGENTS.md", "CLAUDE.md", "SKILLS.md", "THIRD_PARTY_NOTICES.md", "package.json", "package-lock.json", "workflow.schema.json", "docs/configuration.md",
-    "docs/how-it-works.md", "docs/documents.md", "product/README.md", "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep"];
+    "docs/how-it-works.md", "docs/documents.md", "docs/wiki/README.md", "product/README.md", "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep"];
   if (fixed.includes(f) || expertsFor(a).includes(f)) return f;
   // Design pages and their rules live in frontend/design/, copied only with design ai, whatever the frontend is.
   if (under(f, "frontend/design")) return a.design === "ai" && (f === "frontend/design/AGENTS.md" || f === "frontend/design/CLAUDE.md") ? f : null;
   if (a.docsLanguage !== "en" && (f === `docs/how-it-works.${a.docsLanguage}.md` || f === `docs/documents.${a.docsLanguage}.md`)) return f;
   if (skills.some((s) => under(f, `.claude/skills/${s}`))) return f;
+  // Of docs/wiki/ only the rules (fixed): the pages are about pmaster itself.
   if (under(f, ".githooks") || under(f, "scripts") || under(f, "docs/adr") || under(f, "docs/topics")) return f;
   if (a.backend === "spring-boot" && (under(f, "backend") || under(f, "docs/reference-code/backend/spring-boot"))) return f;
   if (a.frontend === "react-vite" && (under(f, "frontend") || under(f, "docs/reference-code/frontend/react-vite"))) return f;
@@ -328,7 +329,7 @@ export function planFiles(a, src = PMASTER) {
   for (const [doc, to] of [["README.md", "README.md"], ["PLAN.md", "PLAN.md"], ["TASKS.md", "TASKS.md"], ["PRODUCT.md", "product/PRODUCT.md"], ["GLOSSARY.md", "product/GLOSSARY.md"]]) {
     files.set(to, text(fill(readFileSync(path.join(DOCS, a.docsLanguage, doc), "utf8"), vars, conds)));
   }
-  files.set("docs/INDEX.md", text(indexText(null, a.docsLanguage, [], [...files.keys()]))); // docs-guard: no topics or decisions yet
+  files.set(INDEX, text(indexText(null, a.docsLanguage, [], [...files.keys()]))); // docs-guard: no pages or decisions yet
   return new Map([...files].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
 }
 
