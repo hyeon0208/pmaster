@@ -26,3 +26,4 @@
 - 2026-12-25 확인: 최신 main 위로 옮긴 뒤 관련 테스트 파일 17개가 모두 통과함(전체 검사는 CI가 함)
 - 2026-12-25 re-review: CLEAR (content:620548b1fa23)
 - 2026-12-25 re-review: CLEAR (content:c15b70f65e4f) — main의 #142 위로 옮긴 뒤 다시 봄
+- 2026-12-25 re-review: CLEAR (content:183d50c472c0) — main의 #140 위로 옮긴 뒤 다시 봄. 그 뒤 TASKS.md의 빈 줄 하나만 되살림

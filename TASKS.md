@@ -91,6 +91,7 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+
 ## Completed
 
 - [x] T-150 [docs][frontend][scripts] (사용자 요청 2026-12-25) 폴더 구조를 고른 기술 스택에 맞추기: Next.js를 `app`, `components`, `server`, `schemas`, `lib` 구조로 바꾸고 자동 검사 세 가지를 더함, 설치 화면이 고른 스택의 구조를 보여 줌, React + Vite는 `platform`을 `integrations`로. 이미 있는 프로젝트는 그대로. 기획: `product/features/stack-structure/intent.md` -> files: templates/frontend/nextjs/, docs/reference-code/frontend/, frontend/, examples/example-domain/frontend/, scripts/lib/install/screen/text.mjs, .claude/skills/pmx-start/SKILL.md, .claude/skills/fe-feat/SKILL.md, scripts/test/stack-structure.test.mjs, scripts/test/setup-wizard.test.mjs, scripts/test/nextjs-adopt.test.mjs, scripts/test/stack-neutral-guidance.test.mjs, product/features/nextjs-adopt/acceptance.json, docs/adr/, docs/wiki/index.md, README.md, README.ko.md, README.zh.md -> verify: `scripts/verify` -> skill: pmx-run -> feature: stack-structure -> commit: feat: folder structure that fits the chosen stack
