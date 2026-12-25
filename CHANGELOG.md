@@ -12,6 +12,9 @@
   - `/pmx-auto status` and `/pmx-status` name every task that is being made, also one that waits for the merge of another.
   - Both share one usage limit, so time spent waiting for the limit does not get shorter. Set `auto.parallel` to 1 when the tests of two tasks would share a fixed port or a database, or when the project's install scripts write git settings other than `core.hooksPath`.
   - The start screen's guess for a night is for one task at a time, and says so.
+- The secret check no longer stops a project over pmaster's own record. `.pmaster/installed.json` lists a hash for each pmaster file, and the one after `scripts/check-secrets` was taken for a secret: every connection's pull request, a new project's first CI run and some updates failed. The hashes are now written as `sha256:…`. The check itself is unchanged and still finds a real secret in that file.
+  - A connected project gets the new form with its next `/pmx-update`. Records in the old form are still read.
+  - **Is your connection's pull request stopped by this?** Drop the `chore/pmx-adopt` branch and connect again with this version.
 - `/pmx-auto stop` ends the checks that the runner runs on a task at once. Before, it waited for them, often many minutes.
 - The runner of `/pmx-auto` fetches, pushes and calls `gh` from a repository of its own, with the git settings from the start of the run. A leader session that changes the settings of your checkout does not reach it, and a commit you push to a task's branch is not overwritten.
 - With `git.autoMerge` on, `scripts/pmx-session plan` says that `/pmx-auto <tasks>` can make the separate ones at the same time.

@@ -1,0 +1,37 @@
+{
+  "feature": "installed-json-alarm",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "record-not-flagged",
+      "description": "pmaster가 쓴 설치 기록은 비밀값 검사에 걸리지 않는다: 새 프로젝트, 기존 프로젝트 연결, 업데이트 (고치기 전: 세 경우 모두 generic-api-key로 1건)",
+      "steps": [
+        "새 프로젝트의 이력 전체, 연결 브랜치의 새 커밋, 옛 꼴의 기록을 가진 프로젝트를 scripts/check-secrets가 바뀐 릴리스로 올린 업데이트를 각각 그 프로젝트의 scripts/check-secrets로 검사",
+        "세 경우 모두 0건으로 끝남",
+        "기본 규칙에 자기 규칙(HOUSE-와 숫자 8자) 하나를 더한 .gitleaks.toml이 있는 프로젝트를 연결해도 0건"
+      ],
+      "verify": "node --test --test-name-pattern '^record-not-flagged' scripts/test/record-secret-scan.test.mjs"
+    },
+    {
+      "id": "real-secret-in-record-found",
+      "description": "설치 기록에 진짜 비밀값이 들어가면 여전히 찾고, 찾은 줄은 그 비밀값의 줄뿐이다 (고치기 전: 지문 줄이 함께 잡혀 2건)",
+      "steps": [
+        "실행할 때 조립한 가짜 비밀값을 기록에 한 종류씩 넣음: AWS 꼴, GitHub 꼴, client_secret에 글자와 숫자 40자, client_secret에 64자 16진수, 이름에 secret이 든 경로(scripts/check-secrets2)에 sha256: 없는 64자 16진수",
+        "다섯 경우 모두 scripts/check-secrets가 실패함",
+        "같은 커밋을 gitleaks의 JSON 보고서로 뽑으면 1건이고, 줄 번호가 넣은 줄과 같음"
+      ],
+      "verify": "node --test --test-name-pattern '^real-secret-in-record-found' scripts/test/record-secret-scan.test.mjs"
+    },
+    {
+      "id": "both-record-forms-update",
+      "description": "옛 꼴과 새 꼴의 기록에서 업데이트 계획이 같고, 업데이트가 쓴 기록은 새 꼴이다 (고치기 전: 새 꼴을 쓰지 않고, 새 꼴을 읽으면 바꿀 파일이 모두 고를 것으로 나옴)",
+      "steps": [
+        "같은 프로젝트를 옛 꼴의 기록과 새 꼴의 기록으로 각각 업데이트 미리보기",
+        "바꿈, 추가, 지움, 고를 것, 블록과 확인용 지문이 서로 같음. 프로젝트가 고친 파일은 두 경우 모두 고를 것",
+        "프로젝트와 릴리스가 함께 고친 파일을 merge로 고르면 두 꼴 모두 합쳐짐",
+        "업데이트가 쓴 기록의 파일 지문과 블록 지문이 모두 sha256:으로 시작함"
+      ],
+      "verify": "node --test --test-name-pattern '^both-record-forms-update' scripts/test/record-secret-scan.test.mjs"
+    }
+  ]
+}

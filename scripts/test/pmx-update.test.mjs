@@ -16,12 +16,12 @@ test("record-written: pmx-init and adopt leave .pmaster/installed.json with vers
   const r = record(init);
   assert.equal(r.version, "v1.1.0");
   assert.equal(r.commit, out(source(), "rev-parse", "v1.1.0^{commit}"));
-  assert.equal(r.files["scripts/verify"], sha(readFileSync(path.join(init, "scripts/verify"))));
-  assert.equal(r.files["AGENTS.md"], sha(readFileSync(path.join(init, "AGENTS.md"))));
+  assert.equal(r.files["scripts/verify"], `sha256:${sha(readFileSync(path.join(init, "scripts/verify")))}`);
+  assert.equal(r.files["AGENTS.md"], `sha256:${sha(readFileSync(path.join(init, "AGENTS.md")))}`);
   assert.ok(!r.files["PLAN.md"] && !r.files["TASKS.md"] && !r.files["workflow.config.json"], "project files are not pmaster's");
   const ignore = blockOf(read(init, ".gitignore"), "# pmaster:begin", "# pmaster:end");
   assert.match(ignore, /^!\.claude\/skills\/pmx-run\/$/m, "the skill lines of .gitignore are a pmaster block (T-035)");
-  assert.equal(r.blocks[".gitignore"], sha(ignore));
+  assert.equal(r.blocks[".gitignore"], `sha256:${sha(ignore)}`);
   assert.ok(!r.files[".gitignore"], "the rest of .gitignore is the project's");
   assert.equal(out(init, "ls-files", ".pmaster/installed.json"), ".pmaster/installed.json", "committed although .pmaster/ is ignored");
 
@@ -30,9 +30,9 @@ test("record-written: pmx-init and adopt leave .pmaster/installed.json with vers
   assert.ok(staged.includes(".pmaster/installed.json"), staged.join(","));
   const a = record(adopted);
   assert.equal(a.version, "v1.1.0");
-  assert.equal(a.files["scripts/verify"], sha(readFileSync(path.join(adopted, "scripts/verify"))));
+  assert.equal(a.files["scripts/verify"], `sha256:${sha(readFileSync(path.join(adopted, "scripts/verify")))}`);
   const agents = read(adopted, "AGENTS.md");
-  assert.equal(a.blocks["AGENTS.md"], sha(blockOf(agents, "<!-- pmaster:begin -->", "<!-- pmaster:end -->")));
+  assert.equal(a.blocks["AGENTS.md"], `sha256:${sha(blockOf(agents, "<!-- pmaster:begin -->", "<!-- pmaster:end -->"))}`);
   assert.ok(!a.files["AGENTS.md"], "an adopted AGENTS.md is the project's; only its block is recorded");
 
   // The record is committed: no token from the clone's origin, and any spelling of the official URL is the official one.
@@ -86,7 +86,7 @@ test("preview-apply: the preview lists changes and changes nothing; --yes with i
   assert.match(read(wt, "AGENTS.md"), /Fixture rule from v1\.2\.0/);
   assert.equal(record(wt).version, "v1.2.0");
   assert.equal(record(wt).source, "https://github.com/hyeon0208/pmaster.git", "a local --source is not written into the committed record");
-  assert.equal(record(wt).files["scripts/doctor"], sha(readFileSync(path.join(wt, "scripts/doctor"))));
+  assert.equal(record(wt).files["scripts/doctor"], `sha256:${sha(readFileSync(path.join(wt, "scripts/doctor")))}`);
   const changed = out(wt, "status", "--porcelain").split("\n").map((l) => l.slice(3));
   assert.ok(changed.includes(".pmaster/installed.json") && changed.includes("scripts/new-tool"), changed.join(","));
   assert.ok(!changed.some((l) => l.startsWith("PLAN.md") || l.startsWith("TASKS.md") || l.startsWith("product/PRODUCT.md")), "project files untouched");
@@ -106,7 +106,7 @@ test("modified-kept: a pmaster file the project changed is kept by default; --ch
   const r = update(proj, ["--source", source(), "--to", "v1.2.0", "--yes", digestOf(p)]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(read(wtOf(proj), "scripts/doctor"), mine, "kept");
-  assert.equal(record(wtOf(proj)).files["scripts/doctor"], sha(read(source(), "scripts/doctor")), "the record holds pmaster's new hash, so the file still counts as changed by the project");
+  assert.equal(record(wtOf(proj)).files["scripts/doctor"], `sha256:${sha(read(source(), "scripts/doctor"))}`, "the record holds pmaster's new hash, so the file still counts as changed by the project");
 
   const merged = initProject();
   write(merged, "scripts/doctor", `# project head line\n${read(merged, "scripts/doctor")}`);

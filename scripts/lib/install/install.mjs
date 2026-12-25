@@ -8,7 +8,7 @@ import path from "node:path";
 import { prTemplate } from "../pr-body.mjs";
 import { indexText } from "../docs-index.mjs";
 import { codeownersText } from "../guard.mjs";
-import { OFFICIAL_SOURCE, RECORD, recordedSource, releases } from "../update/notice.mjs";
+import { HASH_PREFIX, OFFICIAL_SOURCE, RECORD, recordedSource, releases } from "../update/notice.mjs";
 import { dbName, defaultPackage, gitBlock } from "./answers.mjs";
 
 export const PMASTER = path.resolve(import.meta.dirname, "..", "..", "..");
@@ -49,9 +49,10 @@ export function sourceInfo(src = PMASTER) {
 // project's own files), so pmx-update plans the same set instead of guessing.
 export function recordText(info, files, blocks = {}, install = undefined) {
   const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
+  const hash = (data) => `${HASH_PREFIX}${sha256(data)}`;
   const fileHashes = {};
-  for (const [rel, { data }] of files) if (owned(rel)) fileHashes[rel] = sha256(data);
-  const blockHashes = Object.fromEntries(Object.entries(blocks).map(([f, b]) => [f, sha256(b)]));
+  for (const [rel, { data }] of files) if (owned(rel)) fileHashes[rel] = hash(data);
+  const blockHashes = Object.fromEntries(Object.entries(blocks).map(([f, b]) => [f, hash(b)]));
   return json({ version: info.version, commit: info.commit, source: info.source, files: sorted(fileHashes), blocks: sorted(blockHashes), ...(install ? { install } : {}) });
 }
 
