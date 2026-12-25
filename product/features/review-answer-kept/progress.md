@@ -15,3 +15,4 @@ T-157: 자율 작업에서 검토자가 완성한 답이 버려지지 않게 하
 - 2026-12-26 self-correct: nothing due
 - 2026-12-26 re-review: CLEAR (content:6a73c3e574fc)
 - 2026-12-26 re-review: CLEAR (content:b3441454c25b)
+- 2026-12-26 re-review: CLEAR (content:95b5d8738743)
