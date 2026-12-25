@@ -32,3 +32,5 @@ T-093: 리더의 git 로그인 막기.
 - 2026-12-26 note: 새 작업 번호는 함께 도는 다른 브랜치와 겹쳐 T-164~T-167로 정함
 - 2026-12-26 note: main(#152, T-088) 위로 rebase함. `TASKS.md`만 충돌했고 main의 T-088과 T-161은 그대로, 이 작업의 줄은 T-164~T-167로 남김. 완료 기준은 바뀌지 않음
 - 2026-12-26 확인: rebase 뒤 완료 기준 5개와 관련 테스트 435개(자율 작업, 함께 쓰는 git, 위키, 문서 검사, pre-push. `PMX_AUTO_*` 변수는 빼고 돌림) 통과. `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음
+- 2026-12-26 note: main(#150, T-096) 위로 다시 rebase함. `CHANGELOG.md`만 충돌했고 두 항목을 모두 남김. 완료 기준은 바뀌지 않음. main에는 T-161이 두 줄 있음(T-088과 T-096에서 남긴 것, 이 작업의 것이 아니라 고치지 않음)
+- 2026-12-26 확인: rebase 뒤 완료 기준 5개와 관련 테스트 파일 27개(449개, `PMX_AUTO_*` 변수는 빼고 돌림) 통과. `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음
