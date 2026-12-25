@@ -6,6 +6,12 @@
   - An answer that speaks of a "rate limit" is no longer taken for your own usage limit, which made the run wait and ask again.
   - Reviewers are told that they have 60 minutes and to answer within 45 with what they have found.
   - The progress lines say why a reviewer did not answer, that the review is done again, and how that ended. Nobody answered? Then no "0 critical" is shown.
+- `/pmx-auto` starts without a protection rule on `main`. A private repository on GitHub's free plan cannot have one. `scripts/pmx-auto check` now shows a missing rule or missing required CI as `?` with the reason, and where no rule is set, the command that sets one. The start screen says that only this computer's guard and git hook stop a direct push to `main`.
+  - **A pull request is merged without waiting for its CI** when the same checks already passed on this computer. A CI failure seen by then still stops the merge. Where CI is the judge, or where GitHub requires its checks, the run waits for them as before. A change that fails only in CI can therefore reach `main` for a while; its fix then goes first.
+  - After a merge, `main` counts as passed only when `Verify (scripts/verify)` and `Scan secrets` both passed, not when the first of them ends. If one does not run on `main`, the report says so and the run goes on.
+  - The report names commits that came to `main` during the run and that the runner did not merge, your own merges too.
+  - The pre-push hook refuses `main` and `dev` to every session of autonomous work, whatever `git.needPR` says. Your own pushes are as before.
+  - A repository with nothing pushed yet is told so, in one line.
 
 ## v2.1.0
 

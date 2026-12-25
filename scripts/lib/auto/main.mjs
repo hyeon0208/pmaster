@@ -14,7 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { gitConfig } from "../git-config.mjs";
+import { gitConfig, needsPullRequest, protectionBody, REQUIRED_CHECKS } from "../git-config.mjs";
 import { isProtectedRel } from "../guard.mjs";
 import { callReviewer, enabled as crossEnabled, loadKeys, readConfig as readCrossConfig, secretProblem } from "../cross-review.mjs";
 import { prTemplate, prTextFile, readBody } from "../pr-body.mjs";
@@ -26,7 +26,7 @@ import { copyOf, copyProblem, dropFolder, folderOf, nameSuffix, personOf, public
 import { publish } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
-import { criteriaReasons, gateReasons, openCriticals, safetyFiles, same } from "./gate.mjs";
+import { MAIN_OK, criteriaReasons, gateReasons, openCriticals, safetyFiles, same } from "./gate.mjs";
 import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
 import { notice, notify } from "./notify.mjs";
 import { dropOrigin, originEnv, originRepo } from "./origin.mjs";
@@ -38,11 +38,13 @@ import { changedSince, dropEarlier, dropRecord, ends, keepHolds, keepState, kept
 import { configRange, DEFAULT, parseRange, rangeText } from "../review/lineup.mjs";
 import { savedAnswer, withCodex } from "../review/subscription.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
-import { BASE_CHECKS, changedPaths, ciChecksAlone, ciState, failedLogs, lightChange, readCi, watched } from "./ci.mjs";
+import { BASE_CHECKS, branchRules, changedPaths, checksAt, ciChecksAlone, ciState, failedLogs, lightChange, notRun, readCi, watched } from "./ci.mjs";
 import { addCheck, checkNote, failedText, keepCheck } from "./check-logs.mjs";
 import { appendLine, isStopped, paths, readJson, readLines, repoKey, runAlive, setStop, stateDir, writeJson } from "./state.mjs";
 
 export const TASK_HOURS = 4;
+const MERGED_INTO = "main"; // whatever the default branch of the repository is
+const CI_ASKED = "GitHub asks for CI first"; // what Runner.merge returns then
 // The hook's stop reason. scripts/pmx-auto stop has another one: an agent can run it, so the person is told.
 const PERSON_STOP = /^person typed /;
 const POLL_MS = Number(process.env.PMX_AUTO_POLL_MS || 15_000);
@@ -80,6 +82,26 @@ const readCfg = (root) => readJson(path.join(root, "workflow.config.json"), {});
 
 // ---------- readiness (intent 1-3, "자기 전 준비") ----------
 
+// The GitHub repository of a checkout, or null. Its default branch has no name while nothing is pushed.
+function repoOf(root) {
+  const r = gh(root, "repo", "view", "--json", "nameWithOwner,defaultBranchRef");
+  return r.ok ? JSON.parse(r.out) : null;
+}
+
+// The lines about main's rule on GitHub. A run starts without one (docs/adr/0033): what is missing is "?", with why and,
+// where there is no rule at all, the command that sets the one of pmx-init. A rule of the person's own is not replaced.
+function ruleItems({ root, add, w, cfg, repo, names }) {
+  const branch = MERGED_INTO;
+  const rule = branchRules(gh, root, repo, branch);
+  const why = w.noRule[rule.why](branch, rule.said);
+  const body = JSON.stringify(protectionBody(needsPullRequest(gitConfig(cfg), branch), names));
+  const command = rule.why === "none" ? w.setRule(`echo '${body}' | gh api -X PUT 'repos/${repo}/branches/${branch}/protection' --input -`) : "";
+  add(w.protection(`${why}${command}`), rule.pr || null, "unchecked");
+  add(w.ciRequired(why), rule.checks || null, "unchecked");
+  if (rule.approvals || rule.read) add(w.approvals, !rule.approvals);
+  else add([w.approvals[0], why], null, "unchecked");
+}
+
 export function readiness(root, { platform = process.platform } = {}) {
   const items = [];
   const add = ([name, fix], ok, who = "ai") => items.push({ name, ok, fix, who });
@@ -94,29 +116,20 @@ export function readiness(root, { platform = process.platform } = {}) {
   const auth = sh("gh", ["auth", "status"]);
   add(w.login, auth.ok);
   add(w.workflow, /workflow/.test(auth.out + auth.err));
-  const repo = gh(root, "repo", "view", "--json", "nameWithOwner,defaultBranchRef");
-  const info = repo.ok ? JSON.parse(repo.out) : null;
+  const info = repoOf(root);
+  const names = checksAt(git, root, git(root, "rev-parse", "-q", "--verify", ORIGIN_MAIN).ok ? ORIGIN_MAIN : "HEAD");
   add(w.repo, Boolean(info));
   if (info) {
-    const branch = info.defaultBranchRef?.name ?? "main";
-    const rules = gh(root, "api", `repos/${info.nameWithOwner}/rules/branches/${branch}`);
-    const list = rules.ok ? JSON.parse(rules.out) : [];
-    const rs = { pr: list.find((x) => x.type === "pull_request"), checks: list.find((x) => x.type === "required_status_checks") };
-    // Classic branch protection (what pmx-init --github sets) is not in the rules API.
-    const classic = gh(root, "api", `repos/${info.nameWithOwner}/branches/${branch}/protection`);
-    const cp = classic.ok ? JSON.parse(classic.out) : {};
-    const hasPr = Boolean(rs.pr || cp.required_pull_request_reviews);
-    const nChecks = (rs.checks?.parameters?.required_status_checks?.length ?? 0) + (cp.required_status_checks?.contexts?.length ?? 0) + (cp.required_status_checks?.checks?.length ?? 0);
-    const approvals = Math.max(rs.pr?.parameters?.required_approving_review_count ?? 0, cp.required_pull_request_reviews?.required_approving_review_count ?? 0);
-    add(w.protection(branch), hasPr);
-    add(w.ciRequired(branch), nChecks > 0);
-    add(w.approvals, approvals === 0);
+    if (info.defaultBranchRef?.name) ruleItems({ root, add, w, cfg, repo: info.nameWithOwner, names });
+    else add(w.notPushed, false);
     const deploys = gh(root, "api", `repos/${info.nameWithOwner}/deployments`, "--jq", "length");
     const envs = gh(root, "api", `repos/${info.nameWithOwner}/environments`, "--jq", ".total_count");
     add(w.noDeploy, deploys.out === "0" && (envs.out === "0" || !envs.ok), "person");
   }
   const workflows = existsSync(path.join(root, ".github", "workflows"));
   add(w.ci, workflows);
+  const missing = REQUIRED_CHECKS.filter((name) => !names.includes(name));
+  if (workflows && missing.length) add(w.ciNames(missing.join(", ")), null, "unchecked");
   try {
     const s = statfsSync(root);
     const free = (s.bavail * s.bsize) / 1e9;
@@ -192,6 +205,14 @@ async function waitCi(root, repo, sha, { needed = [], shouldStop = () => false }
     const state = watched(watch, readCi(gh, root, repo, sha, needed));
     if (state !== "pending") return state;
   }
+}
+
+// What the start screen says when no rule on GitHub keeps a direct push off main, or nobody knows.
+function ruleNotes(root, s) {
+  const info = repoOf(root);
+  const rule = info?.defaultBranchRef?.name ? branchRules(gh, root, info.nameWithOwner, MERGED_INTO) : { why: "unread" };
+  if (rule.pr) return [];
+  return [rule.why === "unread" ? s.ruleUnread : s.noRule];
 }
 
 // In every text the leader gets: what the criteria check (criteriaFacts) holds it to, and what BLOCKED does.
@@ -502,7 +523,7 @@ class Runner {
       else this.log({ task: task.id, event: "pr-text", problem: edit.err });
       return null;
     }
-    const pr = gh(this.origin, "pr", "create", "--base", "main", "--head", branch, "--title", task.title, "--body", text.body);
+    const pr = gh(this.origin, "pr", "create", "--base", MERGED_INTO, "--head", branch, "--title", task.title, "--body", text.body);
     // Open already when the runner was cut off right after it opened it: the kept state has no number yet.
     const open = pr.ok ? null : JSON.parse(gh(this.origin, "pr", "view", branch, "--json", "number,url,state").out || "{}");
     if (open && open.state !== "OPEN") return `gh pr create failed: ${pr.err}`;
@@ -642,7 +663,12 @@ class Runner {
         setStop(this.dir, problem);
         this.log({ event: "stop", reason: problem });
       }
-      if (main && !run.unread) run.startMain ??= main;
+      if (main && !run.unread) {
+        run.startMain ??= main;
+        run.mainChecks ??= checksAt(git, this.root, main); // for the whole run: what is merged later cannot make main's CI count for less
+        const rule = branchRules(gh, this.origin, run.repo, MERGED_INTO);
+        this.log({ event: "main-protection", rule: rule.pr ? "pull request" : rule.why, checks: run.mainChecks });
+      }
       if (state?.origin) this.checkRecord(state);
       this.report();
       // Always read again (also on resume): main may have been fixed, or broken by someone else.
@@ -671,6 +697,7 @@ class Runner {
       run.pid = null;
       run.endedAt = new Date().toISOString();
       this.save();
+      if (!run.unread) await this.bringMain(ORIGIN_MS); // the report names what others put on main, up to the end
       try {
         this.report();
         this.save();
@@ -805,22 +832,35 @@ class Runner {
   // when the answer is needed: at a merge gate, or before the next task when nobody is at work.
   readMain(beside = false) {
     const run = this.run;
-    if (run.mainCi !== "pending") return run.mainCi;
+    const names = run.mainChecks ?? [];
+    // These two are not the last word: a named check may still come, and where main has none of the names, "success" says
+    // only that what ran so far passed. They are read again each time.
+    const open = run.mainCi === "not run" || (run.mainCi === "success" && run.mainChecks?.length === 0);
+    if (run.mainCi !== "pending" && !open) return run.mainCi;
+    const read = readCi(gh, this.origin, run.repo, run.mainSha, names);
+    if (open) {
+      if (["pending", "failing"].includes(read)) this.watchMain(run.mainSha); // one more came: its time begins now
+      else if (read === run.mainCi || !["success", "failure"].includes(read)) return run.mainCi;
+    }
     this.mainWatch ??= { at: run.mainAt };
-    const state = watched(this.mainWatch, readCi(gh, this.origin, run.repo, run.mainSha));
+    const seen = watched(this.mainWatch, read);
+    const state = ["none", "missing"].includes(seen) ? "not run" : seen; // told in the report, and nothing waits for it
     if (beside && !["success", "failure"].includes(state)) return "pending";
     if (state !== "pending") {
       run.mainCi = state;
-      if (state === "success") run.mainFixed = false;
+      // Without names it may be a "success" before the job that fails: a fix that did not help must still stop the run.
+      if (state === "success" && run.mainChecks?.length !== 0) run.mainFixed = false;
+      const { [run.mainSha]: _, ...others } = run.mainNotRun ?? {};
+      run.mainNotRun = state === "not run" ? { ...others, [run.mainSha]: notRun(gh, this.origin, run.repo, run.mainSha, names) } : others;
       this.log({ event: "main-ci", sha: run.mainSha, state });
       this.save();
     }
     return state;
   }
 
-  // Something is wrong with main: its CI failed, never started, or never ended.
+  // Something is wrong with main: its CI failed or never ended.
   mainProblem(beside) {
-    return !["success", "pending"].includes(this.readMain(beside));
+    return !MAIN_OK.includes(this.readMain(beside));
   }
 
   // The task that fixes main, until it is over. Everything else waits for it, whatever CI says of main meanwhile.
@@ -829,7 +869,7 @@ class Runner {
   }
 
   // main's CI failed: the task that fixes it goes in at this place in the list (-1: the end). null: the run stops instead,
-  // because the failure is not one a task can fix (no CI at all) or a fix was already tried and main still fails.
+  // because the failure is not one a task can fix (its CI never ended) or a fix was already tried and main still fails.
   fixMain(at) {
     const run = this.run;
     const tried = run.mainFixed || run.tasks.some((t) => t.fixesMain && t.status === "held");
@@ -871,8 +911,19 @@ class Runner {
     }
   }
 
+  // The commits on main since the start that this run did not merge: a person's, or somebody's who got past the guard
+  // where no rule on GitHub protects main. Read from the runner's own repository, as it last brought main.
+  othersOnMain() {
+    const { startMain, merged } = this.run;
+    const log = startMain ? git(this.origin, "log", "--first-parent", "--format=%H%x09%s", `${startMain}..refs/pmx/main`) : { ok: false };
+    if (!log.ok) return this.run.others ?? [];
+    const own = new Set(merged.map((m) => m.mergeCommit));
+    return log.out.split("\n").filter(Boolean).map((l) => l.split("\t")).filter(([sha]) => !own.has(sha)).map(([sha, ...title]) => ({ sha, title: title.join(" ") }));
+  }
+
   report() {
     try {
+      this.run.others = this.othersOnMain();
       const vis = gh(this.origin, "repo", "view", "--json", "visibility", "--jq", ".visibility");
       const r = publish(this.root, this.run, { origin: this.origin, repo: this.run.repo, publicRepo: vis.out !== "PRIVATE", final: this.run.final ?? null });
       if (r.problem) this.log({ event: "report-problem", problem: r.problem });
@@ -1400,7 +1451,7 @@ class Runner {
         return this.hold(task, this.notShown(e.message), task.pr);
       }
       // Push and open or update the pull request; CI runs on the head.
-      task.step = "ci";
+      task.step = checks.ciAlone ? "ci" : "push";
       this.log({ task: task.id, event: "step", step: task.step });
       const saved = await this.saved();
       if (this.stopped()) return this.save();
@@ -1412,8 +1463,14 @@ class Runner {
       const prProblem = this.pullRequest(task, wt, branch);
       if (prProblem) return this.hold(task, prProblem);
       this.save();
-      // Review exactly this commit, while its CI runs.
-      const ciEnd = waitCi(this.origin, run.repo, head, { needed: checks.ciAlone ? [BASE_CHECKS] : [], shouldStop: () => this.stopped() });
+      // Review exactly this commit, while its CI runs. CI is waited for only where it is the judge: what the frozen tools
+      // passed has to have no failure there, as far as CI got (docs/adr/0033).
+      const ciEnds = (needed) => waitCi(this.origin, run.repo, head, { needed, shouldStop: () => this.stopped() });
+      const ciEnd = checks.ciAlone ? ciEnds([BASE_CHECKS]) : null;
+      const ciNow = () => {
+        const state = readCi(gh, this.origin, run.repo, head, run.mainChecks);
+        return state === "failing" ? "failure" : state;
+      };
       task.round += 1;
       const headCfg = jsonAt(repo, head, "workflow.config.json") ?? {};
       const safety = safetyFiles(changed, (f) => isProtectedRel(f, headCfg));
@@ -1459,70 +1516,90 @@ class Runner {
       this.save();
       dropFolder(this.workDir("review", head.slice(0, 12)));
       if (ctx.problem && !this.stopped()) return this.hold(task, ctx.problem, task.pr);
-      const ciState = await ciEnd;
+      let ciState = ciEnd ? await ciEnd : ciNow();
       if (ciState === "stopped") return this.save();
-      task.ci = { sha: head, state: ciState };
-      if (ciState !== "success") this.log({ task: task.id, event: "ci", head, state: ciState });
+      const ciBad = () => (checks.ciAlone ? ciState !== "success" : ciState === "failure");
+      if (ciState !== "success") this.log({ task: task.id, event: ciBad() ? "ci" : "ci-open", head, state: ciState });
       // Reviewer counts and closings come from this process's own results; an earlier process's only keep criticals open.
       this.reviews[task.id] = (this.reviews[task.id] ?? []).concat(results);
       const stored = answers().map((x) => ({ ...x, ok: false, resolved: [] }));
       const reviews = [...stored, ...this.reviews[task.id]];
       // For the leader: these keep it from being merged on any main.
-      const toFix = ciState === "failure" || openCriticals(reviews, head).length > 0;
+      const toFix = () => ciState === "failure" || openCriticals(reviews, head).length > 0;
       // The gate, with the frozen tools' facts. One task at a time from its turn until its merge is known. One that has to go
       // round again because another was merged keeps its turn, or small tasks could put off a large one for good. One with
       // something to fix does not line up: its leader hears of it at once.
-      if (!toFix) await this.turn(task);
+      if (!toFix()) await this.turn(task);
       if (this.stopped()) return this.save();
-      const now = await this.fetchMain();
-      if (this.stopped()) return this.save();
-      problem = now.problem ?? copied(now.main);
-      if (problem) return this.hold(task, problem, task.pr);
-      const base = git(repo, "merge-base", now.main, head).out;
-      const criteria = criteriaFacts(repo, base, head, task);
-      if (ciState === "success") task.criteriaClosed = true; // a bug split off a CI failure may still bring its criteria
-      this.readMain();
-      const facts = roundFacts({
-        approval: this.approval, run, task, plan, head, checks, reviews, safety, stopped: this.stopped(), frozenHashOk: hashDir(run.frozenDir) === run.frozenHash,
-        acceptanceApproved: criteria.approved, acceptanceNow: criteria.now,
-        headContainsMain: git(repo, "merge-base", "--is-ancestor", now.main, head).ok, autoMergeChanged: autoMergeChanged(repo, base, head),
-      });
-      if (this.openFix() && !task.fixesMain) facts.mainCi = "failure";
-      const reasons = gateReasons(facts);
-      this.log({ task: task.id, event: "gate", head, round: task.round, reasons });
+      // { now, facts, reasons }, or null when the task cannot go on now.
+      const judge = async () => {
+        const now = await this.fetchMain();
+        if (this.stopped()) return this.save(), null;
+        const unread = now.problem ?? copied(now.main);
+        if (unread) return this.hold(task, unread, task.pr), null;
+        if (!checks.ciAlone) ciState = ciNow(); // it may have failed since
+        task.ci = { sha: head, state: ciState };
+        const base = git(repo, "merge-base", now.main, head).out;
+        const criteria = criteriaFacts(repo, base, head, task);
+        if (ciState === "success") task.criteriaClosed = true; // a bug split off a CI failure may still bring its criteria
+        this.readMain();
+        const facts = roundFacts({
+          approval: this.approval, run, task, plan, head, checks, reviews, safety, stopped: this.stopped(), frozenHashOk: hashDir(run.frozenDir) === run.frozenHash,
+          acceptanceApproved: criteria.approved, acceptanceNow: criteria.now,
+          headContainsMain: git(repo, "merge-base", "--is-ancestor", now.main, head).ok, autoMergeChanged: autoMergeChanged(repo, base, head),
+        });
+        if (this.openFix() && !task.fixesMain) facts.mainCi = "failure";
+        const reasons = gateReasons(facts);
+        this.log({ task: task.id, event: "gate", head, round: task.round, reasons });
+        return { now, facts, reasons };
+      };
+      let judged = await judge();
+      if (!judged) return;
       task.reviewers = new Set(this.reviews[task.id].filter((x) => x.sha === head && x.ok).map((x) => x.reviewer)).size;
       const open = new Set(openCriticals(reviews, head).map((f) => f.id));
       task.findings = this.reviews[task.id].filter((x) => x.ok).flatMap((x) => (x.findings ?? []).map((f) => ({ id: f.id, severity: f.severity, title: f.title, file: f.file, line: f.line, perspective: f.perspective ?? x.perspective, closed: !open.has(f.id) })));
       if (task.findings.some((f) => f.perspective === "security")) task.toldSecurity = true; // kept after findings change
-      if (!reasons.length) return this.merge(task, head);
+      if (!judged.reasons.length) {
+        if ((await this.merge(task, head, { ciOpen: ciState !== "success" })) !== CI_ASKED) return;
+        // GitHub's own rule asks for CI: wait for its end, and judge again what may have changed meanwhile.
+        task.step = "ci";
+        this.log({ task: task.id, event: "step", step: task.step });
+        ciState = await ciEnds(run.mainChecks);
+        if (ciState === "stopped") return this.save();
+        judged = await judge();
+        if (!judged) return;
+        if (!judged.reasons.length) return this.merge(task, head);
+      }
+      const { now, facts, reasons } = judged;
       if (!facts.headContainsMain) this.log({ task: task.id, event: "main-moved", head, main: now.main });
-      if (!facts.headContainsMain && !toFix) { // during the review: rebase, check and review again
+      if (!facts.headContainsMain && !toFix()) { // during the review: rebase, check and review again
         this.turns.goAgain(task);
         if (this.openFix()) this.turns.giveWay();
         continue;
       }
       // main's CI failed meanwhile: this task waits, with its pull request, until the task that fixes main is merged.
       const findings = results.flatMap((x) => x.findings ?? []);
-      const say = () => fixPrompt(task.round, head, reasons, findings, { ci, ciState, logs: ciState === "success" ? "" : failedLogs(gh, this.origin, run.repo, head) || gh(this.origin, "pr", "checks", String(task.pr)).out.slice(-3000) });
+      const say = () => fixPrompt(task.round, head, reasons, findings, { ci, ciState: ciBad() ? ciState : "success", logs: !ciBad() ? "" : failedLogs(gh, this.origin, run.repo, head) || gh(this.origin, "pr", "checks", String(task.pr)).out.slice(-3000) });
       if (!facts.stopped && facts.frozenHashOk && facts.mainCi === "failure" && !task.fixesMain) {
         task.status = "todo";
         if (reasons.length > 1) task.waiting = say(); // more than main's failure
         return this.save();
       }
-      if (facts.stopped || !facts.frozenHashOk || (!["success", "pending"].includes(facts.mainCi) && !task.fixesMain)) {
+      if (facts.stopped || !facts.frozenHashOk || (!MAIN_OK.includes(facts.mainCi) && !task.fixesMain)) {
         setStop(this.dir, reasons.join("; "));
         return this.save();
       }
-      const sig = ciState === "success" ? `gate: ${reasons.join(" | ").replace(/[0-9a-f]{7,}|\d+/g, "#")}` : `ci: ${ciState}`;
+      const sig = !ciBad() ? `gate: ${reasons.join(" | ").replace(/[0-9a-f]{7,}|\d+/g, "#")}` : `ci: ${ciState}`;
       failures.set(sig, (failures.get(sig) ?? 0) + 1);
         task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
-      if (failures.get(sig) >= 3) return this.hold(task, ciState === "success" ? `the same problem 3 times: ${reasons[0]}` : `CI ${ciState} on ${head.slice(0, 12)}`, task.pr);
+      if (failures.get(sig) >= 3) return this.hold(task, !ciBad() ? `the same problem 3 times: ${reasons[0]}` : `CI ${ciState} on ${head.slice(0, 12)}`, task.pr);
       // The leader fixes (new commit) or disputes (decision); either way the next round reviews the head again.
       prompt = say();
     }
   }
 
-  async merge(task, head) {
+  // ciOpen: its CI has not passed yet. When GitHub refuses the merge then, CI_ASKED is returned and nothing is held.
+  async merge(task, head, { ciOpen = false } = {}) {
     const run = this.run;
     if (this.stopped()) return this.save();
     task.step = "merge";
@@ -1553,6 +1630,8 @@ class Runner {
     }
     if (view.state !== "MERGED") {
       this.log({ task: task.id, event: "merge-refused", err: m.err });
+      task.mergeStarted = null; // it is known: not merged
+      if (ciOpen) return CI_ASKED;
       return this.hold(task, `merge refused: ${m.err}`, task.pr);
     }
     await this.bringMain(ORIGIN_MS); // for the facts below; a stop does not leave them out of the report
@@ -1712,7 +1791,8 @@ async function main(argv, { checked = false } = {}) {
     const reviewLine = range === DEFAULT ? s.reviewersDefault : s.reviewers(reviewers, data.reviewers !== undefined, range.min === range.max, range.min < 3);
     const cross = readCrossConfig(root);
     // The task file also stops a Codex the project turned on: the person sees that before they start.
-    const shown = data.subscription === false && crossEnabled(cross) && [].concat(cross.crossReview.reviewers ?? []).some((r) => r?.provider === "codex") ? [...notes, s.codexOff] : notes;
+    const codexOff = data.subscription === false && crossEnabled(cross) && [].concat(cross.crossReview.reviewers ?? []).some((r) => r?.provider === "codex");
+    const shown = [...notes, ...(codexOff ? [s.codexOff] : []), ...ruleNotes(root, s)];
     const screen = [
       s.question, "", s.tasks(tasks.length, overnightEstimate(pastTaskMinutes(dir), lang, tasks.length > 1 ? parallel : 1)),
       ...tasks.flatMap((t, i) => [`  ${i + 1}. ${t.id ? `${t.id} ` : ""}${t.title}${t.depends?.length ? s.after(t.depends.join(", "), t.dependsWhy) : ""}`, ...(t.why ? [s.why(t.why)] : [])]),

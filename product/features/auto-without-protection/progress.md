@@ -1,0 +1,28 @@
+# auto-without-protection progress
+
+- 2026-12-25 task: T-144
+- 2026-12-25 note: 기획만 함. 검토와 승인 전이라 테스트와 코드는 없음
+- 2026-12-25 확인: 판정 함수를 직접 돌림. 이름을 정하지 않으면 검사가 모두 건너뜀이거나 비밀값 검사만 끝나도 success. fast 모드의 pre-push 규칙은 main push를 허락함. pmx-init --github의 fast 규칙에는 PR 필수와 필수 CI가 없음
+- 2026-12-25 확인 못 함: 무료 요금제 비공개 저장소의 실제 403 답(사용자가 전한 글로만 앎)
+- 2026-12-25 risky: 자율 작업의 병합 조건과 main push를 막는 규칙을 바꿈
+- 2026-12-25 reviewers: default (by hyeonjun)
+- 2026-12-25 approval: 보호 규칙이 없을 때 남는 위험(리더가 guard가 읽지 못하는 방법으로 main에 올림)은 시작 화면에 알리고 진행함. T-093도 바로 함 (hyeonjun, "추천데로")
+- 2026-12-25 review: plan 2 reviewers, 14 findings (12 fixed) — Codex는 사용 한도로 Claude가 대신함
+- 2026-12-25 approval: 실행기가 병합하지 않은 main의 변경을 보고서에 알림 (hyeonjun, "필요해보이는데")
+- 2026-12-25 note: 보호가 너무 빡빡하다는 말에 정해진 검사가 없으면 막던 기준(no-rule-unknown-ci)을 빼고 ?로 알림. 검토 뒤에 바뀐 것
+- 2026-12-25 approval: PR의 CI가 끝나기를 꼭 기다리지 않음 (hyeonjun, "완료될떄 까지 꼭 기다려야하는게 아닌걸로해줘"). 처음 요청의 "병합 전 CI 통과 확인"을 대신함. 기획 검토 뒤에 바뀐 것
+- 2026-12-25 approved: intent and acceptance (7 items) by hyeonjun
+- 2026-12-25 approval: 승인된 기준 auto-fast/ci-with-review의 글을 "CI가 판정하는 변경은 둘 다 통과해야 머지한다"로 고침, 보호 파일 6개 변경 (hyeonjun)
+- 2026-12-25 note: T-129가 병합되어(#141) 새 main(7a064f3)에서 시작. `scripts/lib/install/`은 연결한 프로젝트에 복사되지 않아, 보호 규칙의 내용과 검사 이름을 `scripts/lib/git-config.mjs`로 옮기고 `github.mjs`가 그것을 씀(보호 파일 2개가 더 바뀜)
+- 2026-12-25 red: 기준 7개마다 실패하는 테스트가 있음 (21개 가운데 19개 실패, 2개는 지금도 지켜지는 것)
+- 2026-12-25 note: 보호 파일은 9개가 바뀜(기획의 6개, `git-config.mjs`, `install/github.mjs`, 진행 줄에 단계 이름을 더한 `auto/watch.mjs`)
+- 2026-12-25 note: 정해진 검사가 main에서 끝내 돌지 않으면 멈추던 옛 테스트(`split-work-run`의 `main-fix-beside` 가운데 한 부분)를 승인된 새 기준(`main-ci-by-name`: 멈추지 않고 알림)에 맞춤. 그 기준의 글과 명령은 그대로
+- 2026-12-25 iteration 1: 관련 테스트에서 GitHub의 빈 답 하나로 실행 전체가 실패하는 버그를 찾아 고침. 읽을 수 없는 답은 "확인하지 못함"
+- 2026-12-25 review: code 2 reviewers, 11 findings (8 fixed)
+- 2026-12-26 review: 고친 코드를 같은 검토자 2명이 다시 봄. 작은 지적 2개(고치는 작업이 되풀이됨, 거절된 병합을 답 없음으로 적음)를 더 고치고, 정해진 이름이 하나만 있을 때 이름 밖의 검사가 늦게 실패하는 것은 그대로 둠(기준이 이름으로 보기로 함)
+- 2026-12-26 approval: 보호 파일 9개의 패치를 적용함 (hyeonjun)
+- 2026-12-26 iteration 2: 기준 7개와 관련 테스트 통과
+- 2026-12-26 self-correct: nothing due
+- 2026-12-26 re-review: CLEAR (content:a32a86395c88)
+- 2026-12-26 note: v2.1.0 릴리스 준비(#144)가 먼저 병합되어 다시 rebase함. `CHANGELOG.md`와 `TASKS.md`만 겹쳤고 코드는 그대로. 느슨해지는 점 세 가지를 `WEAKER`로 적는 일은 T-159로 넘김(지금 적으면 `pmx-update` 테스트가 실패함)
+- 2026-12-26 re-review: CLEAR (content:4e57d10e1b29)

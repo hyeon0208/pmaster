@@ -544,7 +544,7 @@ async function fixFirst(atOnce) {
   assert.deepEqual(x.run.merged.map((m) => m.task), ["T-1", "MAIN-FIX-1", "T-2"]);
 }
 
-test("main-fix-beside: checks of main that are late stop nothing while a task is at work, and ones that never come do at its gate", async () => {
+test("main-fix-beside: checks of main that are late stop nothing while a task is at work, and ones that never come are only told", async () => {
   for (const late of [true, false]) {
     const x = runnerFor([newTask("T-1")], async ({ work }) => {
       const asked = () => x.read("order").split("\n").filter((l) => l === `ci ${x.run.mainSha}`).length;
@@ -558,8 +558,9 @@ test("main-fix-beside: checks of main that are late stop nothing while a task is
     x.run.mainCi = "pending";
     writeFileSync(path.join(x.logs, `ci-${x.run.mainSha}`), "");
     await x.go();
-    assert.equal(x.task("T-1").status, late ? "merged" : "working");
-    if (!late) assert.match(readFileSync(x.r.p.stop, "utf8"), /main CI .*none/);
+    assert.equal(x.task("T-1").status, "merged");
+    assert.equal(isStopped(x.r.dir), false);
+    assert.equal(Object.keys(x.run.mainNotRun ?? {}).length, late ? 0 : 1); // the report names them (auto-without-protection)
   }
 });
 

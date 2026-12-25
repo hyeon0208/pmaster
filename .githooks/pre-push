@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Second layer (agent-flow, git-modes): refuses pushes to main or dev, including deletes, unless workflow.config.json
-# allows it (that branch is git.mergeInto and git.needPR is false: a person merged into it). An allowed push must be a
+# allows it (that branch is git.mergeInto and git.needPR is false: a person merged into it). A session of autonomous work
+# (PMX_AUTO_RUN) never pushes them: only its runner merges, and its git runs no hooks. An allowed push must be a
 # fast-forward: a force push to main or dev is always refused. Also blocks pushes whose new commits contain secrets.
 # CI runs the secret scan again for pushes made with --no-verify, and branch protection refuses force pushes on GitHub.
 root="$(git rev-parse --show-toplevel)"
@@ -17,7 +18,7 @@ while read -r _ local_sha remote_ref remote_sha; do
   branch="${remote_ref#refs/heads/}"
   if [ "$branch" = main ] || [ "$branch" = dev ]; then
     allowed=no
-    if [ "$local_sha" != "$zero" ] && ROOT="$root" BRANCH="$branch" node --input-type=module -e '
+    if [ -z "${PMX_AUTO_RUN:-}" ] && [ "$local_sha" != "$zero" ] && ROOT="$root" BRANCH="$branch" node --input-type=module -e '
       const { pushAllowed, readConfig } = await import(`file://${process.env.ROOT}/scripts/lib/guard.mjs`);
       process.exit(pushAllowed(process.env.BRANCH, readConfig(process.env.ROOT)) ? 0 : 1);
     ' 2>/dev/null; then allowed=yes; fi
