@@ -138,7 +138,7 @@ test("next-copied: the next way of copying starts without what the failed one le
   const { of } = await redWith({
     cp: `[ -e "${calls}" ] && exec "${real}" "$@"\ntouch "${calls}"\nmkdir -p "$DST/half"\nexit 1`,
     installed: NEXT,
-    commands: { build: `cd ${DEEP} && test -f node_modules/next/index.js && test ! -e node_modules/half` },
+    commands: { build: `cd ${DEEP} && test ! -L node_modules && test -f node_modules/next/index.js && test ! -e node_modules/half` },
   });
   assert.match(of.build.reason ?? "", /already passed/, of.build.output);
 });
@@ -150,7 +150,11 @@ test("next-copied: a copy with a read-only folder does not stay in the temp fold
     await redWith({
       env: { TMPDIR },
       installed: NEXT,
-      prepare: (dir) => chmodSync((own = path.join(dir, DEEP, "node_modules/next")), 0o555),
+      prepare: (dir) => {
+        own = path.join(dir, DEEP, "node_modules/next");
+        symlinkSync("../../../../../shared", path.join(own, "shared"));
+        chmodSync(own, 0o555);
+      },
       commands: { build: "exit 1" },
     });
     assert.deepEqual(readdirSync(TMPDIR).filter((f) => f.startsWith("pmx-red-")), []);
@@ -159,9 +163,45 @@ test("next-copied: a copy with a read-only folder does not stay in the temp fold
   }
 });
 
+// A copy beside what stays linked loads a shared library twice: hooks of React break then. one stands in for React.
+test("next-copied: a criterion that passes only when all packages are linked is not red", async () => {
+  const { of } = await red({
+    installed: { "node_modules/next/index.js": "next\n", "node_modules/one/index.js": "module.exports = {};\n", "shared/index.js": "module.exports = require('one');\n", "frontend/node_modules/lib/index.js": "module.exports = require('one');\n" },
+    prepare: (dir) => symlinkSync("../shared", path.join(dir, "node_modules/shared")),
+    commands: {
+      workspace: `node -e "if (require('shared') !== require('one')) { console.log('two copies'); process.exit(1); }"`,
+      nested: `cd frontend && node -e "if (require('lib') !== require('one')) { console.log('two copies'); process.exit(1); }"`,
+    },
+  });
+  for (const id of ["workspace", "nested"]) assert.match(of[id].reason ?? "", /already passed/, `${id}: ${of[id].output}`);
+});
+
+test("next-copied: what does not pass with the copy is judged by a run with links, in a checkout of its own", async () => {
+  const runs = path.join(tempDir("pmx-red-runs-"), "runs");
+  const { of } = await red({
+    installed: { "frontend/node_modules/next/index.js": "next\n" },
+    commands: {
+      red: `echo red >> "${runs}"; echo "not written yet"; exit 1`,
+      passes: `echo passes >> "${runs}"; test ! -L frontend/node_modules`,
+      leaves: "test -e left && exit 0; touch left; exit 1",
+      "tool-in-copy": "test -L frontend/node_modules || exit 127; exit 1",
+      "tool-in-links": "test -L frontend/node_modules && exit 127; exit 1",
+    },
+  });
+  assert.deepEqual(Object.fromEntries(Object.entries(of).map(([id, r]) => [id, r.status])), { red: "pass", passes: "fail", leaves: "pass", "tool-in-copy": "pass", "tool-in-links": "inconclusive" });
+  assert.deepEqual(readFileSync(runs, "utf8").trim().split("\n"), ["red", "passes", "red"]);
+});
+
+test("deep-packages: without Next.js a criterion runs once", async () => {
+  const runs = path.join(tempDir("pmx-red-runs-"), "runs");
+  const { of } = await red({ installed: { [`${DEEP}/node_modules/dep/index.js`]: "\n" }, commands: { red: `echo red >> "${runs}"; exit 1` } });
+  assert.equal(of.red.status, "pass");
+  assert.equal(readFileSync(runs, "utf8"), "red\n");
+});
+
 // npm links the packages of a workspace and file: dependencies with relative links: node_modules/shared -> ../../shared.
 // Each kind of link here leads to a package of its own, whose build output git ignores.
-test("next-copied: the packages of the project stay the installed ones, and their folders stay as the commit has them", async () => {
+test("next-copied: the packages of the project still work, and their folders stay as the commit has them", async () => {
   const lib = (name) => ({ [`${name}/package.json`]: `{"name":"${name}","main":"dist/index.js"}\n`, [`${name}/dist/index.js`]: "module.exports = 1;\n", [`${name}/env/.env`]: "KEY=1\n" });
   const { of } = await red({
     installed: { "frontend/node_modules/next/index.js": "next\n", ...lib("shared"), ...lib("scoped"), ...lib("stored"), "tool/package.json": '{"name":"tool","bin":"bin/tool.js"}\n', "tool/bin/tool.js": "#!/usr/bin/env node\nrequire('../dist/cli.js');\n", "tool/dist/cli.js": "\n" },

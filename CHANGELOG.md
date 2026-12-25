@@ -39,7 +39,8 @@
 - `/pmx-auto` reviews very long changes. The text for a session was given as a command argument, and the operating system limits how long that may be: with a long change in Korean, Japanese or Chinese the reviewer could not start, and the task was held. The text now goes in on standard input, for every session.
 - The red check of `scripts/verify` (a new criterion must fail before its code exists) now has the installed packages of every folder, not only of the project and the folders right under it. Before, a criterion in `templates/frontend/nextjs` could count as red only because its packages were missing.
   - A folder with Next.js gets a copy of `node_modules` instead of a link, which `next build` refuses. On a disk without copy-on-write this takes the time and space of a full copy. When the copy fails, the result is INCONCLUSIVE and says why.
-  - Not yet: `next build` of an app that imports another package of the project (an npm workspace or a `file:` dependency) still fails there, as before.
+  - A criterion that does not pass with the copy runs again with links only, and that run decides. So in a project with Next.js a criterion that is really red runs twice.
+  - Not yet: `next build` of an app that imports another package of the project (an npm workspace or a `file:` dependency) whose build output is not in git still fails there, as before.
   - `npx` that does not find the package (`npx canceled due to missing packages`, or the `tsc` of another package) is a tool problem: INCONCLUSIVE instead of a failure.
 
 ## v2.1.0
