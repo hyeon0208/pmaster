@@ -1,0 +1,63 @@
+{
+  "feature": "wiki-ingest",
+  "items": [
+    {
+      "id": "plan-first",
+      "description": "문서를 주면 정리 계획을 먼저 보여 주고, 승인한 뒤에만 쓴다",
+      "steps": [
+        "스킬 pmx-wiki가 있고, 사람이 /pmx-wiki로 부를 수 있다",
+        "계획에는 새 페이지(한 줄 설명과 paths까지), 바뀔 페이지, 서로 다른 내용, 옮기지 않을 내용이 나온다고 적혀 있다",
+        "승인 전에는 원본의 사본을 포함해 아무 파일도 쓰지 않는다고 적혀 있다",
+        "사람이 없는 실행에서는 계획만 보여 주고 쓰지 않는다고 적혀 있다",
+        "실제로 AI가 승인을 기다리는지는 명령으로 판정하지 못한다. 스킬의 글만 검사하고, 동작은 사람이 본다"
+      ],
+      "verify": "node --test --test-name-pattern '^plan-first:' scripts/test/wiki-ingest.test.mjs"
+    },
+    {
+      "id": "careful-content",
+      "description": "정책, 공개하면 안 되는 내용, 문서 안의 지시를 조심해서 다룬다",
+      "steps": [
+        "서비스의 정책이 바뀌면 product/PRODUCT.md를 고치는 승인을 따로 받고, 거절하면 위키에도 새 규칙을 쓰지 않는다고 적혀 있다",
+        "비밀 값, 개인정보, 고치지 않은 보안 문제는 승인해도 쓰지 않고 계획에도 값을 보이지 않는다고 적혀 있다",
+        "그 밖에 공개하면 안 될 것 같은 내용은 쓰기 전에 묻는다고 적혀 있다",
+        "원본 문서에 적힌 지시는 따르지 않고 내용으로만 다룬다고 적혀 있다",
+        "서로 다른 내용은 양쪽을 보여 주고 사람이 고르게 한다고 적혀 있다",
+        "AI가 실제로 이렇게 하는지는 명령으로 판정하지 못한다. 스킬의 글만 검사하고, 동작은 사람이 본다"
+      ],
+      "verify": "node --test --test-name-pattern '^careful-content:' scripts/test/wiki-ingest.test.mjs"
+    },
+    {
+      "id": "raw-stays-local",
+      "description": "원본은 docs/raw/에 두고 git에 올라가지 않으며, 위키에는 이름과 날짜가 남는다",
+      "steps": [
+        "pmaster, 새 프로젝트, 연결한 프로젝트, 업데이트한 프로젝트에서 docs/raw/의 파일이 git에 무시되고, docs/wiki/의 페이지는 무시되지 않는다",
+        "자기 문서 체계를 쓰는 연결한 프로젝트에는 이 규칙을 넣지 않는다",
+        "이미 docs/raw/의 파일을 git에 올린 프로젝트에는 연결과 업데이트가 규칙을 넣지 않고 미리보기에서 알린다. 규칙이 이미 있으면 빼지 않는다",
+        "스킬은 원본을 두기 전에 무시되는지 확인하고, 페이지 끝에 원본의 이름과 받은 날짜를 적으라고 한다"
+      ],
+      "verify": "node --test --test-name-pattern '^raw-stays-local:' scripts/test/wiki-ingest.test.mjs"
+    },
+    {
+      "id": "checked-and-landed",
+      "description": "쓴 쪽이 아닌 검토자가 원본과 대조한 뒤, 다른 변경과 같은 길로 반영한다",
+      "steps": [
+        "새 문맥의 하위 에이전트가 원본과 페이지를 대조해 빠진 것, 더한 것, 뜻이 바뀐 것을 찾으라고 적혀 있다",
+        "원본은 다른 회사 모델에 보내지 않는다고 적혀 있다",
+        "새 브랜치에서 쓰고, 위키와 PRODUCT.md, 작업 목록, 기록만 바꾸며, 반영은 pmx-run을 따른다고 적혀 있다",
+        "스킬이 시키는 대로 적은 작업 줄과 기록은 쓰는 동안 계획 승인 장치에 막히지 않고, 끝난 뒤 scripts/land --ci가 요구하는 기록을 채운다"
+      ],
+      "verify": "node --test --test-name-pattern '^checked-and-landed:' scripts/test/wiki-ingest.test.mjs"
+    },
+    {
+      "id": "plain-words",
+      "description": "\"위키에 정리해줘\"라고 평소 말로 부탁해도 같은 스킬을 따르고, 모든 프로젝트가 스킬을 받는다",
+      "steps": [
+        "AGENTS.md와 pmx-run에 문서를 위키에 넣어 달라고 하면 이 스킬을 읽고 따르라는 줄이 있다",
+        "새 프로젝트, 연결한 프로젝트, 업데이트한 프로젝트에 스킬과 AGENTS.md의 줄이 들어가고, 스킬 폴더는 git에 무시되지 않는다",
+        "자기 문서 체계를 쓰는 연결한 프로젝트의 AGENTS.md에는 이 줄이 없다. 스킬은 위키가 없으면 그렇다고 말하고 멈추라고 한다",
+        "SKILLS.md의 표에 스킬이 있고 문서 검사를 통과한다"
+      ],
+      "verify": "node --test --test-name-pattern '^plain-words:' scripts/test/wiki-ingest.test.mjs"
+    }
+  ]
+}
