@@ -35,3 +35,4 @@ T-150: 폴더 구조를 고른 기술 스택에 맞추기.
 - 2026-12-25 review: code 1 reviewers, 3 findings (2 fixed), 새 검토자(앞 검토자는 다른 컴퓨터에 있었음). 남은 1개는 승인 범위 밖의 새 검사라 T-152로 등록
 - 2026-12-25 self-correct: nothing due
 - 2026-12-25 re-review: CLEAR (content:fa2078a7690c)
+- 2026-12-25 최신 main(1b001ac)을 합침(사람이 `git merge`를 실행). 겹친 것은 `TASKS.md`와 자동 목차뿐이고 양쪽 줄을 모두 살림. 다른 세션이 T-151을 먼저 써서 우리가 등록한 것은 T-153으로 바꿈

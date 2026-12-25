@@ -14,7 +14,7 @@ import { RECORD } from "../update/notice.mjs";
 import { normalize } from "./answers.mjs";
 import { githubPlan, printable } from "./github.mjs";
 import {
-  DOCS, IGNORE_MARKS, PMASTER, PMASTER_ONLY, dropSections, expertsFor, gitModeText, fill, hasBackendPackage, json, ownTemplates, recordText, rootPackage, skillsFor, skillsTable, sourceInfo, stripCiMarkers,
+  DOCS, IGNORE_MARKS, OWN_RAW_NOTE, PMASTER, PMASTER_ONLY, RAW_RULE, dropSections, expertsFor, gitModeText, fill, hasBackendPackage, json, ownRaw, ownTemplates, recordText, rootPackage, skillsFor, skillsTable, sourceInfo, stripCiMarkers,
   templateFiles, trackedFiles, under, workflowConfig,
 } from "./install.mjs";
 
@@ -205,7 +205,7 @@ export function analyze(target) {
 // when the root package.json is the app's) and leaves out rows of checks that are off there.
 function agentsBlock(src, a, { appPackage = false, ownDocs = false } = {}) {
   const drop = ["Project Initialization", ...(a.design === "none" ? ["Design Synchronization"] : [])];
-  const off = ["CODEOWNERS matches the guard", "| `docs/documents.md` lists every", ...(ownDocs ? ["| Read a doc's whole file", "| `docs/wiki/index.md` matches"] : [])];
+  const off = ["CODEOWNERS matches the guard", "| `docs/documents.md` lists every", ...(ownDocs ? ["| Read a doc's whole file", "| `docs/wiki/index.md` matches", "`.claude/skills/pmx-wiki/SKILL.md`"] : [])];
   let t = dropSections(read(src, "AGENTS.md"), drop).split("\n").filter((l) => !off.some((o) => l.includes(o))).join("\n");
   if (!t.includes(".github/workflows/ci.yml")) throw new Error('pmaster AGENTS.md no longer names ".github/workflows/ci.yml"; update adopt.mjs agentsBlock');
   t = t.replaceAll(".github/workflows/ci.yml", ".github/workflows/pmaster.yml");
@@ -229,8 +229,8 @@ function claudeBlock(src) {
   return `${MD_BEGIN}\n## pmaster (Claude Code)\n\n${lines.join("\n")}\n${MD_END}\n`;
 }
 
-const gitignoreBlock = (skills) =>
-  `${GI_BEGIN}\n/node_modules/\n.pmaster/\n.claude/skills/*\n${skills.map((s) => `!.claude/skills/${s}/`).join("\n")}\n.claude/settings.local.json\n${GI_END}\n`;
+const gitignoreBlock = (skills, raw) =>
+  `${GI_BEGIN}\n/node_modules/\n.pmaster/\n${raw ? `${RAW_RULE}\n` : ""}.claude/skills/*\n${skills.map((s) => `!.claude/skills/${s}/`).join("\n")}\n.claude/settings.local.json\n${GI_END}\n`;
 
 // Existing text + block, with only lines added. A missing final newline is added first (reported as newlineFix).
 function appended(old, block, prefix = "") {
@@ -377,7 +377,7 @@ export function adoptFiles(a, target, src = PMASTER, { appPackage, ownDocs, docs
 }
 
 // The pmaster blocks adopt puts in AGENTS.md, CLAUDE.md, .gitignore and THIRD_PARTY_NOTICES.md.
-export const adoptBlocks = (src, a, flags) => ({ "AGENTS.md": agentsBlock(src, a, flags), "CLAUDE.md": claudeBlock(src), ".gitignore": gitignoreBlock(skillsFor(a)), [NOTICES]: `${MD_BEGIN}\n${read(src, NOTICES).trim()}\n${MD_END}\n` });
+export const adoptBlocks = (src, a, flags) => ({ "AGENTS.md": agentsBlock(src, a, flags), "CLAUDE.md": claudeBlock(src), ".gitignore": gitignoreBlock(skillsFor(a), !flags.ownDocs && !flags.ownRaw), [NOTICES]: `${MD_BEGIN}\n${read(src, NOTICES).trim()}\n${MD_END}\n` });
 export const BLOCK_MARKS = { "AGENTS.md": [MD_BEGIN, MD_END], "CLAUDE.md": [MD_BEGIN, MD_END], [NOTICES]: [MD_BEGIN, MD_END], ".gitignore": [GI_BEGIN, GI_END] };
 
 // answers (normalized, adopt) -> { create, append, skip, refuse, notes, differences }. Pure apart from reading.
@@ -410,7 +410,9 @@ export function adoptPlan(a, target, src = PMASTER) {
   if (create.has("product/GLOSSARY.md") && glossaries.length) notes.push(`the project keeps its own ${glossaries.map((f) => JSON.stringify(f)).join(", ")}: it stays as it is, and the AI reads only product/GLOSSARY.md. Move its words there by hand.`);
 
   const append = new Map();
-  const blocks = adoptBlocks(src, a, { appPackage, ownDocs });
+  const keepsRaw = ownRaw(target);
+  if (keepsRaw && !ownDocs) notes.push(OWN_RAW_NOTE);
+  const blocks = adoptBlocks(src, a, { appPackage, ownDocs, ownRaw: keepsRaw });
   for (const rel of [...APPEND, ...(has(target, NOTICES) ? [NOTICES] : [])]) {
     const link = linkOnPath(target, rel);
     if (link) { refuse.push(`${link} is a symlink; adopt does not write through links (for example CLAUDE.md -> AGENTS.md). Replace it with a file first.`); continue; }

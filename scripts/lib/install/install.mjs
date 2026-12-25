@@ -14,7 +14,7 @@ import { dbName, defaultPackage, gitBlock } from "./answers.mjs";
 export const PMASTER = path.resolve(import.meta.dirname, "..", "..", "..");
 export const DOCS = path.join(import.meta.dirname, "docs");
 
-const REQUIRED_SKILLS = ["pmx-run", "verify", "pmx-correct", "pmx-plan", "pmx-interview", "pmx-grill", "pmx-restate", "pmx-fit", "pmx-tdd", "pmx-review", "pmx-architecture", "pmx-auto", "pmx-status", "pmx-ask", "pmx-update"];
+const REQUIRED_SKILLS = ["pmx-run", "verify", "pmx-correct", "pmx-plan", "pmx-interview", "pmx-grill", "pmx-restate", "pmx-fit", "pmx-tdd", "pmx-review", "pmx-architecture", "pmx-auto", "pmx-status", "pmx-ask", "pmx-wiki", "pmx-update"];
 // pmaster-only parts: they need the whole pmaster clone (templates/, every stack), so a new project never gets them.
 export const PMASTER_ONLY = [/^docs\/topics\/autonomous-work\.md$/, /^docs\/topics\/status-and-resume\.md$/, /^docs\/topics\/protected-approval\.md$/, /^docs\/topics\/pmx-update\.md$/, /^docs\/adr\/\d{4}-/, /^scripts\/test\//, /^scripts\/lib\/install\//, /^scripts\/check-private\.mjs$/, /^scripts\/eval-skills$/];
 
@@ -103,17 +103,28 @@ export function between(text, [begin, end]) {
   return i < 0 || j < 0 ? null : text.slice(i, j + end.length);
 }
 
-// The pmaster block of a pmx-init project's .gitignore (T-035): only the skill rules and the local settings, so a new
-// skill's line comes with an update and no other rule of the file moves. Adopted projects' block is in adopt.mjs.
+// The pmaster block of a pmx-init project's .gitignore (T-035): only the skill rules, the local settings and
+// the wiki's originals, so a new skill's line comes with an update and no other rule of the file moves. Adopted projects' block is in adopt.mjs.
 export const IGNORE_MARKS = ["# pmaster:begin", "# pmaster:end"];
 const SKILLS_RULE = ".claude/skills/*";
 const LOCAL_SETTINGS = ".claude/settings.local.json";
-export const initIgnoreBlock = (skills) => [IGNORE_MARKS[0], SKILLS_RULE, ...skills.map((s) => `!.claude/skills/${s}/`), LOCAL_SETTINGS, IGNORE_MARKS[1]].join("\n");
+// The originals of documents filed into the wiki (pmx-wiki) stay out of git.
+export const RAW_RULE = "/docs/raw/";
+const RAW_NOTE = "# Documents people gave to file in the wiki (pmx-wiki): the originals stay out of git.";
+export const initIgnoreBlock = (skills, { raw = true } = {}) => [IGNORE_MARKS[0], ...(raw ? [RAW_RULE] : []), SKILLS_RULE, ...skills.map((s) => `!.claude/skills/${s}/`), LOCAL_SETTINGS, IGNORE_MARKS[1]].join("\n");
+
+// The project keeps files of its own in git in docs/raw/: with the rule, new ones there would drop out of commits without
+// a word, so it gets none. One that has the rule keeps it: an original committed by force must not uncover the others.
+export function ownRaw(project) {
+  const rules = existsSync(path.join(project, ".gitignore")) ? readFileSync(path.join(project, ".gitignore"), "utf8").split(/\r?\n/) : [];
+  return !rules.includes(RAW_RULE) && spawnSync("git", ["ls-files", "--", "docs/raw"], { cwd: project, encoding: "utf8" }).stdout.trim() !== "";
+}
+export const OWN_RAW_NOTE = "docs/raw/ has files of the project in git, so pmaster does not ignore it. pmx-wiki keeps no copy of a document there; to have it do so, move those files, commit, and add /docs/raw/ to .gitignore.";
 
 // The text with the block where its skills rule was and without the lines the block now holds (exact lines only; every
 // other line stays in its order). null when there is no skills rule to put it at, or a marker is already there.
 export function withIgnoreBlock(text, block, skills) {
-  const ours = new Set([SKILLS_RULE, LOCAL_SETTINGS, "# Claude Code: only the required skills are shared; skills added locally stay out of git.", ...skills.map((s) => `!.claude/skills/${s}/`)]);
+  const ours = new Set([RAW_RULE, RAW_NOTE, SKILLS_RULE, LOCAL_SETTINGS, "# Claude Code: only the required skills are shared; skills added locally stay out of git.", ...skills.map((s) => `!.claude/skills/${s}/`)]);
   const lines = text.split("\n");
   const at = lines.indexOf(SKILLS_RULE);
   if (at < 0 || IGNORE_MARKS.some((m) => text.includes(m))) return null;

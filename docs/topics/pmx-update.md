@@ -40,13 +40,15 @@ flowchart TD
 | 종류 | 무엇 | 업데이트 |
 |---|---|---|
 | pmaster 파일 | `install.mjs`의 `OWNED`: scripts/, .githooks/, 프로젝트의 pmaster 스킬, judge, settings.json, workflow.schema.json, SKILLS.md, CI 파일, CODEOWNERS, docs/configuration·how-it-works·documents, docs/wiki·topics·adr의 README, docs/experts, `.github/`의 PR·이슈·릴리즈 템플릿(프로젝트가 고른 언어. 프로젝트에 자기 것이 있으면 그 종류는 넣지 않음, `ownTemplates`), product/README·AGENTS·CLAUDE, frontend/design 규칙, .editorconfig, THIRD_PARTY_NOTICES, init 프로젝트의 루트 package.json·lock·AGENTS.md·CLAUDE.md | 지금 파일의 지문이 기록과 같으면 바꿈·지움, 없으면 추가, 다르면 고를 것(기본 keep) |
-| 블록 | adopt 프로젝트의 AGENTS.md·CLAUDE.md·.gitignore·THIRD_PARTY_NOTICES, init 프로젝트의 .gitignore(스킬 줄과 settings.local.json)의 `pmaster:begin~end` | 블록 지문이 기록과 같으면 블록 안만 바꿈, 다르면 고를 것 |
+| 블록 | adopt 프로젝트의 AGENTS.md·CLAUDE.md·.gitignore·THIRD_PARTY_NOTICES, init 프로젝트의 .gitignore(스킬 줄, settings.local.json, `/docs/raw/`)의 `pmaster:begin~end` | 블록 지문이 기록과 같으면 블록 안만 바꿈, 다르면 고를 것 |
 | 설정 | `workflow.config.json` | 값은 그대로, 없는 항목은 새 버전 기본값, 예전 git 키(`branchStrategy` 등)는 같은 동작의 `git` 블록 |
 | 프로젝트 것 | product/, PLAN.md, TASKS.md, README, docs/wiki/index.md(pmaster 표시가 있으면 다시 만듦), 프로젝트의 위키 페이지·topics·adr, docs/reference-code, 앱 코드, init 프로젝트의 .gitignore에서 블록 밖, .nvmrc, 답변 파일 | 손대지 않음 |
 
 고를 것은 `--diff <경로>`로 두 쪽(지금 프로젝트 것과 새 버전)을 본다. 고를 것: `changed`(양쪽이 고침: keep·new·merge), `own`(pmaster가 새로 넣는 자리에 프로젝트 파일), `gone`(프로젝트가 지웠고 pmaster가 바꿈), `removed`(프로젝트가 고쳤고 pmaster가 지움). merge는 기준 버전 내용(아래, 지문이 기록과 같을 때만)으로 `git merge-file`, 충돌이면 keep. package.json을 keep하면 package-lock.json도 그대로.
 
-init 프로젝트의 .gitignore(`docs/adr/0013-gitignore-block-in-init-projects.md`): 블록이 생기기 전에 만든 프로젝트는 pmaster가 쓴 줄(`.claude/skills/*`, `!.claude/skills/<pmaster 스킬>/`, 그 주석, `.claude/settings.local.json`)만 빼고 `.claude/skills/*`가 있던 자리에 블록을 둔다. 다른 줄은 순서까지 그대로다. `.claude/skills/*` 줄이 없으면 고를 것(기본 keep, new는 파일 끝에 블록).
+init 프로젝트의 .gitignore(`docs/adr/0013-gitignore-block-in-init-projects.md`): 블록이 생기기 전에 만든 프로젝트는 pmaster가 쓴 줄(`.claude/skills/*`, `!.claude/skills/<pmaster 스킬>/`, 그 주석, `.claude/settings.local.json`)와 `/docs/raw/`만 빼고 `.claude/skills/*`가 있던 자리에 블록을 둔다. 다른 줄은 순서까지 그대로다. `.claude/skills/*` 줄이 없으면 고를 것(기본 keep, new는 파일 끝에 블록).
+
+두 블록의 `/docs/raw/`(위키로 정리한 문서의 원본, `docs/adr/0031-raw-documents-stay-out-of-git.md`)는 프로젝트가 이미 `docs/raw/`의 파일을 git에 올렸고 그 규칙이 없으면 넣지 않고 미리보기 `Notes`에 알린다(`ownRaw`). 규칙이 이미 있으면 빼지 않는다. `ownDocs` 프로젝트에는 넣지 않는다.
 
 기준 내용(`plannedAt`, `old-plan.mjs`, `docs/adr/0014-old-release-plans-itself.md`): merge와 기록 없는 프로젝트의 기준은 옛 릴리스의 자기 planner가 하위 프로세스에서 낸다. `install/update.mjs --dump-plan <파일> --project <경로>`가 버전 번호가 있는 JSON(`PLAN_VERSION`)을 쓰고, 그것이 없는 v1.0.0의 init은 `planFiles`를 부른다. 그 커밋이 릴리스 태그이고 대상의 조상일 때만 돌린다(기록의 `commit`은 누구나 고칠 수 있음). 안 되면(adopt v1.0.0, 오류, 60초 초과, 모르는 버전) 새 버전 코드로 계획하고, 그것도 안 되면 옛 파일을 바이트 그대로 쓴다. 미리보기의 `Base files:` 줄이 어느 쪽인지 보인다.
 

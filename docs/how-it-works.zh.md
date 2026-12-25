@@ -48,6 +48,7 @@
 | `docs/topics/<name>.md` | 尚未移入 Wiki 的部分现在如何工作 |
 | `docs/adr/NNNN-<title>.md` | 为何这样选；不修改，由新记录取代 |
 | `docs/wiki/index.md` | 所有页面和决定记录的自动列表，以及政策、术语表、界面和规划的位置（`npm run docs:index`）；`/pmx-ask <问题>` 据此回答 |
+| `docs/raw/` | 人交来整理进 Wiki 的文档原件；不进 git。`/pmx-wiki <文件或文本>`（或直接说“整理进 Wiki”）先展示新页面、要改的页面和相互矛盾之处，批准后才写入 |
 | `TASKS.md` | 接下来要做的事 |
 | `product/features/<slug>/progress.md` | 一个功能的记录：尝试、批准、停止 |
 

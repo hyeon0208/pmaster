@@ -12,6 +12,7 @@ Only the entry skills are on (the model sees their descriptions). The others are
 | all | Autonomous work overnight: a person types `/pmx-auto <scope>`; tasks are built, reviewed and merged until the scope is done | off | `pmx-auto` |
 | all | See the tasks in progress, next and done and the stage of the task in progress: a person types `/pmx-status` (answered by the prompt hook, no model) | off | `pmx-status` |
 | all | Ask about the service (how it works, why, what is planned): a person types `/pmx-ask <question>` and gets an answer with the doc and line it comes from | off | `pmx-ask` |
+| all | File a document a person gives into the service wiki: they say "위키에 정리해줘" or type `/pmx-wiki <file or text>`; the plan is shown and approved first | off | `pmx-wiki` |
 | all | Bring a connected project to a newer pmaster release: a person types `/pmx-update` (preview, choices; the person applies in their own terminal) | off | `pmx-update` |
 | `product/` | Plan a feature: intent and acceptance criteria approved by a person, no code | off | `pmx-plan` |
 | `product/` | Planning: interview when the goal is unclear | off | `pmx-interview` |
