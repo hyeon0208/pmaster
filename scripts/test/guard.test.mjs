@@ -806,3 +806,114 @@ test("guard-wrapper-options: the command behind the options of env, sudo and nic
   assert.ok(blocked("env --chdir=/tmp tee scripts/lib/guard.mjs"), "blocked before the folder was read, so it stays blocked");
   for (const c of ["env -u FOO npm test", "env -C backend ./gradlew test", "env -S 'node --test' a.test.mjs", "nice -n 5 npm test", "env -S 'git push origin feat/x'", "sudo -u me git push origin feat/x", `env -S 'git commit' -m "docs: (${PUSH}) is blocked"`]) assert.equal(blocked(c), null, c);
 });
+
+// T-122: a comment, or a heredoc in a $( … ), does not hide the command after it. Strings for the guard function only; none
+// is run. What bash and zsh do with each form was checked with a git that only notes it was called.
+const HIDDEN = [PUSH, NO_VERIFY, "echo x > workflow.config.json", "unset CLAUDECODE"];
+const OPEN = ["git status", "git push origin feat/x", "npm test", "echo x > notes.md"];
+const eachIn = (forms) => {
+  for (const form of forms) {
+    for (const c of HIDDEN) assert.ok(blocked(form(c)), form(c));
+    for (const c of OPEN) assert.equal(blocked(form(c)), null, form(c));
+  }
+};
+const COMMENTS = ["# don't", '# say "hi', "# it's (a", "# a) b", "# see <<EOF", "# case x in", "# [[ a", "# ${x", "#!don't", "# don't \\", "# don't\r"];
+const SYNTAX = ["ls 2>&1", "echo ${x}", "[[ -n a ]]", "(( 1 ))", "echo $'a'", "ls \\\n -a", "echo $(( 1 << 2 ))"];
+
+test("guard-comment-quotes: a command after a comment is judged, whatever the comment and the rest of the text hold", () => {
+  for (const comment of COMMENTS) for (const syntax of SYNTAX) {
+    eachIn([
+      (c) => `${syntax} ${comment}\n${c}`,
+      (c) => `${comment}\n${syntax}\n${c}`,
+      (c) => `${syntax};${comment}\n{ ${c}; }`,
+    ]);
+  }
+  eachIn([
+    (c) => `# don't\necho \${x}\n(${c})`,
+    (c) => `# don't\necho \${x}\nif true; then ${c}; fi`,
+    (c) => `( # don't\necho \${x}\n${c} )`,
+    (c) => `(ls) # don't\necho \${x}\n${c}`,
+    (c) => `ls & # don't\necho \${x}; wait\n${c}`,
+    (c) => `ls | # don't\ncat 2>&1; ${c}`,
+    (c) => `ls 2>&1 |# don't\ncat; ${c}`,
+    (c) => `ls 2>&1 &&# don't\n${c}`,
+    (c) => `ls 2>&1 &&#don't\n${c}`,
+    (c) => `ls 2>&1\n(#don't\n${c})`,
+    (c) => `ls 2>&1; (#don't\n${c})`,
+    (c) => `x=$(#don't\necho \${x}\n${c})`,
+    (c) => `echo "it's" \${x} # it's\n${c} # isn't`,
+    (c) => `# don't\necho \${x}\ncat <<EOF\ndon't (\nEOF\n${c}`,
+    (c) => `bash -c '# say "hi\necho \${x}\n${c}'`,
+    (c) => `bash -c "# don't\n${c}"`,
+  ]);
+});
+
+test("guard-comment-quotes: a # that starts no comment does not hide the rest of its line", () => {
+  eachIn([
+    (c) => `# don't\necho \${x%% #*}; ${c}`,
+    (c) => `# don't\necho \${x:-a # b}; ${c}`,
+    (c) => `# don't\necho "\${x:-"a # b"}"; ${c}`,
+    (c) => `# don't\necho \${#x} $# a#b; ${c}`,
+    (c) => `# don't\n(( y = #x )); ${c}`,
+    (c) => `# don't\n[[ a =~ ^(b|#) ]] || ${c}`,
+    (c) => `# don't\n[[ a == # ]] || ${c}`,
+    (c) => `# don't\nls *(#qN) \${x}; ${c}`, // zsh
+    (c) => `# don't\nls (a|#*) (b)#; ${c}`, // zsh
+    (c) => `# don't\necho $'it\\'s # a'; ${c}`,
+    (c) => `# don't\necho \\# '# a' "# b" \${x}; ${c}`,
+  ]);
+});
+
+test("guard-comment-quotes: a blocked command that is only in a comment or in quoted text is not blocked", () => {
+  for (const c of [
+    `ls 2>&1 # then ${PUSH}`,
+    `# ${PUSH}\necho \${x}`,
+    `echo \${x} # it's not (${PUSH})\nls`,
+    `ls 2>&1 # don't\necho '${PUSH}'`,
+    `# don't\ngit commit -m "docs: say that\n${PUSH}\nis blocked" 2>&1`,
+    `cat > notes.md <<'EOF' 2>&1\n# it's\n${PUSH}\nEOF\nls # don't`,
+    `# base's scripts\nfor f in a b; do node --check "$f" 2>&1 | tail -3; done # it's fine`,
+  ]) assert.equal(blocked(c), null, c);
+});
+
+test("guard-comment-quotes: 5,000 lines with a comment are judged within two seconds", () => {
+  const start = performance.now();
+  assert.equal(blocked(`${"echo ${x} # don't\n".repeat(5000)}git status`), null);
+  assert.ok(performance.now() - start < 2000, `${Math.round(performance.now() - start)} ms`);
+});
+
+test("guard-substitution-end: nested and never closed $( … ) with comments and heredocs are judged within two seconds", () => {
+  const nested = (n) => (n ? `echo "$(cat <<'E'\n(it's\nE\necho a${n} # don't\n{ ${nested(n - 1)}; }; bash -c '# say "hi\n${n}'; ${nested(n - 1)}\n)"` : "git status");
+  const start = performance.now();
+  assert.equal(blocked(nested(3)), null);
+  assert.ok(blocked(nested(3).replaceAll("git status", PUSH)));
+  for (const open of ["echo $(", 'echo "$(', "echo $(( ", "cat <( # don't\n"]) blocked(`${open.repeat(1000)}ls`);
+  assert.ok(performance.now() - start < 2000, `${Math.round(performance.now() - start)} ms`);
+});
+
+test("guard-substitution-end: a command after or in a $( … ) is judged, whatever heredoc, comment or case is in it", () => {
+  const bodies = ["(open", "1) a", "don't", 'say "hi', ":( it's"];
+  for (const body of bodies) {
+    eachIn([
+      (c) => `x=$(cat <<'EOF'\n${body}\nEOF\n); ${c}`,
+      (c) => `echo "$(cat <<'EOF'\n${body}\nEOF\n)"; ${c}`,
+      (c) => `git commit -m "$(cat <<EOF\n${body}\nEOF\n)" && ${c}`,
+      (c) => `cat <(cat <<'EOF'\n${body}\nEOF\n); ${c}`,
+      (c) => `x=$(cat <<'EOF'\n${body}\nEOF\n${c}\n)`,
+      (c) => `x=$(echo a # ${body}\n); ${c}`,
+      (c) => `x=$( # ${body}\necho 2>&1\n${c})`,
+      (c) => `echo "$(echo "$(ls # ${body}\n)"; ${c})"`,
+    ]);
+  }
+  for (const c of [
+    `x=$(cat <<'EOF'\n(open\n${PUSH}\nEOF\n)`,
+    `git commit -m "$(cat <<'EOF'\ndocs: don't (see below)\n${PUSH}\nEOF\n)" 2>&1`,
+    `x=$(ls # don't (${PUSH})\n)`,
+  ]) assert.equal(blocked(c), null, c);
+  eachIn([
+    (c) => `x=$(case a in a) echo b;; esac); ${c}`,
+    (c) => `x=$(case a in b) ls;; a) ${c};; esac)`,
+    (c) => `echo "$(case a in a) echo "(";; esac)"; ${c}`,
+    (c) => `echo "$(case a in b) ls;; a) ${c};; esac)"`,
+  ]);
+});

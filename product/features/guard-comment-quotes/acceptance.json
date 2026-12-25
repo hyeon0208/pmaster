@@ -1,0 +1,31 @@
+{
+  "feature": "guard-comment-quotes",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "guard-comment-quotes",
+      "description": "재현: 주석에 짝 없는 따옴표, 괄호, <<가 있어도 그 뒤의 막는 명령을 막는다. 글에 2>&1, ${ … }, [[ … ]], (( … )), $'…', 줄 이음이 있어도 같다 (고치기 전: 통과)",
+      "steps": [
+        "guard의 판정 함수에 글자만 넣는다. 명령은 실행하지 않는다",
+        "주석(don't, say \"hi, see <<EOF, \\로 끝나는 것, CRLF)과 위의 문법을 앞뒤로 섞고 그 뒤에 main push, --no-verify 커밋, 보호 파일 쓰기, CLAUDECODE 지우기를 그냥, 또는 { }, ( ), if 안에 넣으면 모두 막는다",
+        "bash -c의 글 안에 든 주석, 빈칸 없이 붙은 주석(&&# don't, |# don't, 명령이 시작되는 자리의 (#don't) 뒤의 명령도 막는다",
+        "같은 자리에 평소 명령을 넣으면 통과한다. 막는 명령이 주석이나 따옴표 안의 글일 뿐이라 지금 통과하는 것은 계속 통과한다",
+        "#이 주석이 아닌 자리(${x%% #*}, ${x:-a # b}, [[ … ]], zsh의 (#q…), a#b) 뒤에 같은 줄로 온 막는 명령도 막는다",
+        "주석이 든 줄 5,000개를 2초 안에 판정한다"
+      ],
+      "verify": "node --test --test-name-pattern '^guard-comment-quotes' scripts/test/guard.test.mjs"
+    },
+    {
+      "id": "guard-substitution-end",
+      "description": "$( … )와 <( … ) 안에 짝 없는 괄호나 따옴표가 든 heredoc, 주석, case 무늬가 있어도 그 안과 뒤의 막는 명령을 막는다 (고치기 전: 큰따옴표 안의 heredoc에 여는 괄호가 있을 때, 안의 주석에 don't가 있을 때, 큰따옴표 안 case의 둘째 무늬에서 통과)",
+      "steps": [
+        "heredoc에 여는 괄호, 닫는 괄호, 따옴표가 하나만 있는 $( … )를 그냥, 큰따옴표 안에, <( … )로 쓰고 뒤에 막는 명령을 넣으면 막는다",
+        "$( … ) 안의 주석에 짝 없는 따옴표나 괄호가 있고, 막는 명령이 그 안이나 뒤에 있으면 막는다",
+        "여는 괄호 없이 쓴 case 무늬가 $( … ) 안에 있어도 안과 뒤의 막는 명령을 막는다",
+        "heredoc과 주석이 든 $( … )와 bash -c를 세 겹으로 겹친 명령과, 닫히지 않은 $( 1,000개를 2초 안에 판정한다",
+        "같은 자리에 평소 명령을 넣으면 통과한다. 막는 명령이 heredoc의 글일 뿐이라 지금 통과하는 것은 계속 통과한다"
+      ],
+      "verify": "node --test --test-name-pattern '^guard-substitution-end' scripts/test/guard.test.mjs"
+    }
+  ]
+}
