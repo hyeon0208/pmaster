@@ -61,6 +61,15 @@ failed() {
   if [ -e "$dir/node_modules" ]; then left="node_modules left"; else left="no node_modules"; fi
   printf '\nworktree-deps: %s install %s, %s\n' "$rel" "$how" "$left" # npm may have ended in mid-line
 }
+# One way of copying, with these cp options. What a failed cp left is removed at once: the next cp would copy into it, and
+# the next run would take it for an installed one. When it cannot be removed, no other cp starts.
+copy() {
+  [ ! -e "$dir/node_modules" ] || return 1
+  limited cp "$@" "$src" "$dir/node_modules" && return
+  local code=$?
+  rm -rf "$dir/node_modules"
+  return $code
+}
 for lock in "$WT"/package-lock.json "$WT"/frontend/package-lock.json "$WT"/templates/*/*/package-lock.json "$WT"/examples/*/frontend/package-lock.json; do
   [ -f "$lock" ] || continue
   dir="$(dirname "$lock")"
@@ -68,7 +77,7 @@ for lock in "$WT"/package-lock.json "$WT"/frontend/package-lock.json "$WT"/templ
   if [ -e "$dir/node_modules" ]; then echo "worktree-deps: $rel has node_modules"; continue; fi
   src="$MAIN/$rel/node_modules"
   if [ "$MAIN" != "$WT" ] && [ -d "$src" ] && cmp -s "$lock" "$MAIN/$rel/package-lock.json"; then
-    if limited cp -cR "$src" "$dir/node_modules" 2>/dev/null || limited cp -R --reflink=auto "$src" "$dir/node_modules" 2>/dev/null || limited cp -R "$src" "$dir/node_modules"; then
+    if copy -cR 2>/dev/null || copy -R --reflink=auto 2>/dev/null || copy -R; then
       echo "worktree-deps: $rel copied from the main checkout"
     else
       failed $?
