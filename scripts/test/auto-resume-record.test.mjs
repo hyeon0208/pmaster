@@ -386,14 +386,14 @@ test("resume-judged-values: a task is done, left alone or unknown as the runner 
 // A hold only keeps a task from being merged, so it counts even when origin did not hold it yet (auto-blocked-hold).
 test("resume-judged-values: a blocked task stays on hold when the hold could not be kept on origin", async () => {
   const blocked = 'says="BLOCKED: no key"';
-  const settings = project(["T-1", "T-2"], { leader: `[ $id = T-1 ] && { git config foo.bar x; touch "$FAKE/refuse"; ${WORK}; ${blocked}; } || { ${WORK}; }` });
+  const settings = project(["T-1", "T-2"], { leader: `[ $id = T-1 ] && { echo x > "$(git rev-parse --path-format=absolute --git-common-dir)/info/grafts"; touch "$FAKE/refuse"; ${WORK}; ${blocked}; } || { ${WORK}; }` });
   const added = (id) => `echo '{"id":"${id}","title":"title of ${id}","why":"w","task":"T-1"}' >> "$(dirname "$STOP_FILE")/runs/$PMX_AUTO_RUN/added.jsonl"`;
   const refusing = project(["T-1"], { leader: `case $id$n in T-11) touch "$FAKE/refuse"; ${added("ADD-1")}; ${added("ADD-2")}; ${blocked};; ADD-11) ${blocked};; ADD-21) kill -9 $runner;; *) ${WORK};; esac` });
   await all([
     (async () => {
       const x = await start(settings);
-      assert.deepEqual([x.run.status, x.task["T-1"].status], ["stopped", "held"], "control: a leader that changes git settings stops the run");
-      gitIn(settings.dir)("config", "--unset", "foo.bar"); // while it is there, no resume (split-work-run)
+      assert.deepEqual([x.run.status, x.task["T-1"].status], ["stopped", "held"], "control: a leader that changes what git shows stops the run");
+      rmSync(path.join(settings.dir, ".git", "info", "grafts")); // while it is there, no resume (split-work-run)
       settings.flag("refuse", false);
       const y = await resume(settings);
       assert.deepEqual(states(y), { "T-1": "held", "T-2": "merged" }, y.log.slice(-1500));
@@ -620,9 +620,9 @@ test("resume-record-kept: nothing is written to origin with git settings a leade
   const p = project(["T-1"], { leader: `git config remote.origin.receivepack "touch $FAKE/evil; git-receive-pack"; ${WORK}` });
   const x = await start(p);
   assert.equal(existsSync(path.join(p.fake, "evil")), false);
-  assert.equal(x.run.status, "stopped");
-  assert.equal(x.task["T-1"].status, "held");
-  assert.match(x.task["T-1"].heldReason, /git config changed/);
+  assert.equal(x.run.status, "done", x.run.stopReason ?? x.run.error);
+  assert.equal(x.task["T-1"].status, "merged");
+  assert.deepEqual(gitIn(p.dir)("config", "--list").match(/receivepack/g), null, "it was put back");
 });
 
 test("resume-record-kept: a new run removes the records of this computer's earlier runs only", async () => {

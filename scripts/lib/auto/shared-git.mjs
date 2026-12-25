@@ -1,10 +1,11 @@
 // The .git that the person's folder and every leader's folder share (T-106): its settings, and the marks that make git show
 // a commit other than it is. A leader may not change them (guard); the runner compares them before and after it works. With
 // several leaders at work nobody can tell which of them did it, so this also says who was at work since they were last seen
-// as they were. What a run left changed keeps it from being resumed (leftChanged), or the change would be the new start.
+// as they were. Changed settings are put back and the run goes on (T-129); a changed mark, or a setting that cannot be put
+// back, stops it. What a run left changed keeps it from being resumed (leftChanged), or the change would be the new start.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { sessionEnv } from "./claude.mjs";
 
@@ -28,10 +29,24 @@ const REPLACE = "git replace";
 export const isMark = (name) => name === REPLACE || name.startsWith(".git/");
 
 // Which folder's git hooks count, as entries of the settings that all folders share.
-const HOOKS = "core.hooksPath";
-const isHooks = (entry) => entry.split("\n")[0] === HOOKS.toLowerCase();
+const HOOKS = "core.hookspath"; // as git lists it
+const isHooks = (entry) => entry.split("\n")[0] === HOOKS;
 const entries = (cwd, ...from) => git(cwd, "config", ...from, "--list", "-z").split("\0").filter(Boolean);
 const hooksOf = (cwd) => entries(cwd, "--local").filter(isHooks);
+const named = (list, name) => list.filter((entry) => entry.split("\n")[0] === name);
+// Gives a setting these entries in the file that `where` names for git config, which runs no git hook.
+function setEntries(cwd, where, name, list) {
+  git(cwd, "config", ...where, "--unset-all", name);
+  for (const entry of list) git(cwd, "config", ...where, "--add", name, entry.split("\n").slice(1).join("\n"));
+}
+// The .git that all folders share; empty when git cannot read it.
+const commonDir = (cwd) => git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir");
+// The file of the shared settings as it is.
+function configOf(cwd) {
+  const common = commonDir(cwd);
+  const file = realpathSync(path.join(common, "config"));
+  return { common, file, mode: statSync(file).mode & 0o777, config: readFileSync(file) };
+}
 
 // name -> its values. A file that is not there has none; one that cannot be read has why. config.worktree: settings that
 // count only for this folder (git sparse-checkout keeps some there), which a resume would take over too.
@@ -46,7 +61,7 @@ export function gitState(cwd, hooks) {
     (state[name] ??= []).push(value.length ? value.join("\n") : null);
   }
   state[REPLACE] = git(cwd, "for-each-ref", "--format=%(refname) %(objectname)", "refs/replace").split("\n").filter(Boolean);
-  const common = git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir");
+  const common = commonDir(cwd);
   for (const f of MARK_FILES) state[`.git/${f}`] = read(path.join(common, f));
   return state;
 }
@@ -64,6 +79,24 @@ export const publicName = (name) => (isMark(name) ? name : name.replace(/^([^.]+
 
 // Where the values are written down that a leader's work began with. Only the person can read it: they may hold a login.
 export const beforeFile = (runDir) => path.join(runDir, "git-before.jsonl");
+// The values that were found when settings were put back, kept as long as the run's record: a person may have set them.
+export const PUT_BACK = "git-put-back.jsonl";
+
+// How long putting back is tried: another git may hold the settings file for a moment.
+const LOCKED_MS = 3000;
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+// Makes git's lock file with this content; false when another git holds it all that time.
+function locked(lock, content) {
+  for (const end = Date.now() + LOCKED_MS; ; sleep(100)) {
+    try {
+      writeFileSync(lock, content, { flag: "wx", mode: 0o600 });
+      return true;
+    } catch (e) {
+      if (e.code !== "EEXIST") rmSync(lock, { force: true }); // half written: the disk is full, for example
+      if (e.code !== "EEXIST" || Date.now() > end) return false;
+    }
+  }
+}
 
 // What is not now as it was when that state (hash) was written down, by name; none when nothing changed.
 export function leftChanged(root, runDir, hash) {
@@ -74,8 +107,12 @@ export function leftChanged(root, runDir, hash) {
   return differ(Object.fromEntries(text.split("\n").filter(Boolean).map((l) => JSON.parse(l)).map(([name, ...values]) => [name, values])), now);
 }
 
+const NOTHING = { names: [], putBack: [], who: [] };
+
 export class SharedGit {
   #before = null; // the state as the first of the leaders at work found it
+  #start; // the file of the shared settings then (configOf), and the entries for the git hooks
+  #stuck = false; // putting back failed: what is there now is for the person to see
   #leaders = new Set(); // the tasks whose leader is at work
   #busy = new Set(); // the tasks whose code may run now: in a leader, an install, the frozen checks or a reviewer
   #since = new Set(); // the tasks that were at work since the state was last seen as it was
@@ -92,13 +129,57 @@ export class SharedGit {
     return this.#before && hashOf(written(this.#before));
   }
 
-  // names: what changed since the first of the leaders at work began. who: the tasks that were at work meanwhile. Nothing is
-  // compared while no leader works.
+  // names: what changed since the first of the leaders at work began, and stays so. putBack: the settings that changed and
+  // are as before again. who: the tasks that were at work meanwhile. Nothing is compared while no leader works.
   look() {
-    if (!this.#before) return { names: [], who: [] };
-    const names = differ(this.#before, this.#now());
+    if (!this.#before) return NOTHING;
+    const who = [...this.#since];
+    const changed = differ(this.#before, this.#now());
+    const names = this.#putBack(changed, who);
     if (!names.length) this.#since = new Set(this.#busy);
-    return { names, who: [...this.#since] };
+    return { names, putBack: changed.filter((name) => !names.includes(name)), who };
+  }
+
+  // Returns what is still changed. Nothing is put back when a mark changed too (the run stops, and a person looks at all
+  // of it) or when git cannot read the settings of this repository.
+  // The file is replaced as git itself does it: with config.lock held and by a rename. So nobody sets anything between what
+  // is written down and what is replaced, and the order of the settings stays (an include counts for what comes after it).
+  #putBack(changed, who) {
+    if (!changed.length || changed.some(isMark) || this.#stuck) return changed;
+    const { common, file, mode, config } = this.#start;
+    if (commonDir(this.root) !== common) return changed; // also when a damaged .git makes git answer with a repository above it
+    const lock = `${file}.lock`;
+    this.#stuck = true; // until it worked
+    if (!locked(lock, config)) return changed;
+    try {
+      const now = this.#now();
+      const names = differ(this.#before, now);
+      const found = Object.fromEntries(names.map((name) => [name, now[name] ?? []]));
+      appendFileSync(path.join(this.runDir, PUT_BACK), `${JSON.stringify({ at: new Date().toISOString(), tasks: who, found })}\n`, { mode: 0o600 });
+      this.#keep(lock, names);
+      chmodSync(lock, mode);
+      renameSync(lock, file);
+    } catch {
+      rmSync(lock, { force: true });
+      return changed;
+    }
+    const left = differ(this.#before, this.#now());
+    this.#stuck = left.length > 0;
+    return left;
+  }
+
+  // In the file that is to be the settings again: what is no change (names) stays as it is now, such as what a branch
+  // tracks. The git hooks are as they were before the installs that ran when the first leader began.
+  #keep(lock, names) {
+    const where = ["--file", lock];
+    const [was, now] = [entries(this.root, ...where), entries(this.root, "--local")];
+    for (const name of new Set([...was, ...now].map((entry) => entry.split("\n")[0]))) {
+      const list = named(now, name);
+      if (!names.includes(name) && JSON.stringify(named(was, name)) !== JSON.stringify(list)) setEntries(this.root, where, name, list);
+    }
+    if (!names.includes(HOOKS)) return;
+    this.#hooks = this.#start.hooks;
+    if (JSON.stringify(was.filter(isHooks)) !== JSON.stringify(this.#hooks)) setEntries(this.root, where, HOOKS, this.#hooks);
   }
 
   #now() {
@@ -108,11 +189,13 @@ export class SharedGit {
   // A leader begins. What changed while no leader was at work is taken as the person's own doing, although an install, a
   // check or a reviewer may have run then (T-093).
   begin(task) {
+    let found = NOTHING;
     if (this.#leaders.size) {
-      const found = this.look();
+      found = this.look();
       if (found.names.length) return found;
     } else {
       this.#before = this.#now();
+      this.#start = { ...configOf(this.root), hooks: this.#installs ? this.#hooks : hooksOf(this.root) };
       this.#since = new Set(this.#busy);
       mkdirSync(this.runDir, { recursive: true });
       writeFileSync(beforeFile(this.runDir), written(this.#before), { mode: 0o600 });
@@ -120,7 +203,7 @@ export class SharedGit {
     this.#leaders.add(task);
     this.#busy.add(task);
     this.#since.add(task);
-    return { names: [], who: [] };
+    return found;
   }
 
   // It ended.
@@ -150,16 +233,15 @@ export class SharedGit {
 
   // The install of a leader's folder. A project's install scripts may turn on git hooks of their own (husky), which writes
   // the shared settings and so turns off the hooks of the person's checkout too. That is put back when the install ends (then
-  // putBack is called) and is no change until then. Whatever else it changes counts like any other change.
-  async installing(step, putBack) {
+  // tell is called) and is no change until then. Whatever else it changes counts like any other change.
+  async installing(step, tell) {
     if (!this.#installs++) this.#hooks = hooksOf(this.root);
     try {
       return await step();
     } finally {
       if (JSON.stringify(hooksOf(this.root)) !== JSON.stringify(this.#hooks)) {
-        git(this.root, "config", "--local", "--unset-all", HOOKS);
-        for (const entry of this.#hooks) git(this.root, "config", "--local", "--add", HOOKS, entry.split("\n").slice(1).join("\n"));
-        putBack();
+        setEntries(this.root, ["--local"], HOOKS, this.#hooks);
+        tell();
       }
       this.#installs--;
     }

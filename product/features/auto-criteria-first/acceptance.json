@@ -18,13 +18,13 @@
     },
     {
       "id": "tracking-config-ignored",
-      "description": "리더 세션 동안 같은 저장소의 다른 창에서 git push -u를 하거나 그 branch를 지워도 실행이 멈추지 않는다. git이 프로그램을 돌리거나 다른 곳으로 보내게 할 수 있는 설정이 바뀌면 지금처럼 멈춘다 (고치기 전: branch.<이름>.remote·merge 두 줄에도 git config changed로 실행 전체가 멈춤)",
+      "description": "리더 세션 동안 같은 저장소의 다른 창에서 git push -u를 하거나 그 branch를 지워도 실행이 멈추지 않는다. git이 프로그램을 돌리거나 다른 곳으로 보내게 할 수 있는 설정이 바뀌면 되돌린다 (고치기 전: branch.<이름>.remote·merge 두 줄에도 git config changed로 실행 전체가 멈춤)",
       "steps": [
         "임시 저장소에서 실제 git push -u origin 전후의 gitConfigPrint가 같음(branch 이름에 점·빗금이 있어도, branch를 지운 뒤도)",
         "값이 origin이 아닌 branch.<이름>.remote, refs/heads/로 시작하지 않는 branch.<이름>.merge, branch.<이름>.pushRemote·rebase는 다르게 나옴",
         "core.hooksPath·core.fsmonitor·alias·url·credential·include·filter·remote 설정은 다르게 나옴",
         "줄바꿈이 든 값 안에 branch 추적 줄처럼 보이는 글을 넣어도 다르게 나옴",
-        "실행기의 리더 단계를 돌려, 세션 중 추적 줄만 더해지면 멈추지 않고 alias가 더해지면 멈춤"
+        "실행기의 리더 단계를 돌려, 세션 중 추적 줄만 더해지면 그대로 두고 alias가 더해지면 되돌림. 둘 다 멈추지 않음"
       ],
       "verify": "node --test --test-name-pattern '^tracking-config-ignored' scripts/test/auto-criteria-first.test.mjs"
     },

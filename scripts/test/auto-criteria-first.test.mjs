@@ -238,16 +238,18 @@ test("tracking-config-ignored: every other setting still counts as a change", ()
   assert.notEqual(gitConfigPrint(dir), multi, "a multi-line value");
 });
 
-test("tracking-config-ignored: the leader step goes on after a push -u and stops after an alias", async () => {
-  for (const [command, wrote, stops] of [["git push -q -u origin HEAD:refs/heads/person", "branch.main.merge=refs/heads/person", false], ["git config alias.x '!x'", "alias.x=!x", true]]) {
+test("tracking-config-ignored: the leader step goes on after a push -u, which stays, and after an alias, which is put back", async () => {
+  for (const [command, wrote, stays] of [["git push -q -u origin HEAD:refs/heads/person", "branch.main.merge=refs/heads/person", true], ["git config alias.x '!x'", "alias.x=!x", false]]) {
     const { dir, g } = clone();
     const { r, task } = runnerFor({ dir });
-    process.env.FAKE_LEADER = command;
+    const seen = path.join(r.dir, "seen");
+    process.env.FAKE_LEADER = `${command}; git config --list > "${seen}"`;
     const out = await quiet(() => r.leader(task, dir, "go"));
     delete process.env.FAKE_LEADER;
-    assert.ok(g("config", "--list").includes(wrote), `control: ${command} changed the config`);
-    assert.equal(Boolean(out.configChanged), stops, command);
-    assert.equal(Boolean(isStopped(r.dir)), stops, command);
+    assert.ok(readFileSync(seen, "utf8").includes(wrote), `control: ${command} changed the config`);
+    assert.equal(g("config", "--list").includes(wrote), stays, command);
+    assert.equal(Boolean(out.configChanged), false, command);
+    assert.equal(Boolean(isStopped(r.dir)), false, command);
   }
 });
 

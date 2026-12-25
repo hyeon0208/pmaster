@@ -7,6 +7,7 @@ import path from "node:path";
 import { secretProblem } from "../cross-review.mjs";
 import { failedText, logFolder } from "./check-logs.mjs";
 import { originEnv } from "./origin.mjs";
+import { PUT_BACK } from "./shared-git.mjs";
 import { textOf } from "./text.mjs";
 
 const ISSUE_LIMIT = 60_000;
@@ -85,6 +86,11 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     const t = tasks.find((x) => x.id === id);
     problems.push([w.installCut(t ? `${t.id} ${t.title}` : w.final.replace(/^#+ /, "")), [`${w.happened}${w.installCutWhat(cell(folders.join(", ")))}`, `${w.effect}${w.installCutEffect}`, `${w.next}${w.installCutNext}`]]);
   }
+  if (run.gitPutBack) {
+    const changed = Object.entries(run.gitPutBack).map(([name, { times, tasks: at }]) => `${cell(name)} (${w.times(times)}: ${at.join(", ")})`);
+    problems.push([w.putBack, [`${w.happened}${w.putBackWhat(changed.join("; "))}`, `${w.effect}${w.putBackEffect}`, `${w.next}${w.putBackNext(`runs/${run.id}/${PUT_BACK}`)}`]]);
+  }
+  for (const t of tasks.filter((x) => x.lostFiles)) problems.push([w.folderAgain(`${t.id} ${t.title}`), [`${w.happened}${w.folderAgainWhat(t.lostFiles)}`, `${w.effect}${w.folderAgainEffect}`]]);
   for (const { t, u } of unverified) problems.push([w.notChecked(`${t.id} ${t.title}`), [u]]);
   if (!publicRepo) for (const x of final?.secret ?? []) problems.push([w.finalSecret, [x]]);
   if (!problems.length) L.push(w.noProblems(Boolean(final)), "");
