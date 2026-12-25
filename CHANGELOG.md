@@ -18,7 +18,7 @@
   - The pre-push hook refuses `main` and `dev` to every session of autonomous work, whatever `git.needPR` says. Your own pushes are as before.
   - A repository with nothing pushed yet is told so, in one line.
 - `scripts/worktree-deps` no longer takes a half-done copy of `node_modules` for a finished install. When one way of copying failed midway, the next one copied into the folder it left, and the broken install was reported as "copied". What a failed copy leaves is now removed before the next try, and when every way fails.
-- `scripts/verify` counts tests correctly when a test file has `/*` or `//` in a string, such as `"src/**"` or `"refs/heads/*"`. Before, everything up to the next `*/` was taken for a comment: deleting a test there went unnoticed, and changing such a string could fail with "fewer tests" although none was deleted. Regular expressions and Kotlin block comments inside each other are read correctly too.
+- `scripts/verify` counts tests correctly when a test file has `/*` or `//` in a string, such as `"src/**"` or `"refs/heads/*"`. Before, everything up to the next `*/` was taken for a comment: deleting a test there went unnoticed, and changing such a string could fail with "fewer tests" although none was deleted. Comment signs in regular expressions and Kotlin block comments inside each other are handled too. A lone backtick in the text of a page can still mislead the count.
 
 ## v2.1.0
 

@@ -94,11 +94,14 @@ test("a moved test file with a Korean path is compared under its new path, not a
 });
 
 const countsTests = (file, samples) => {
-  for (const { why, text, tests } of samples) assert.equal(measure(file, text).tests, tests, why);
+  const wrong = samples.filter(({ text, tests }) => measure(file, text).tests !== tests);
+  assert.deepEqual(wrong.map((s) => s.why), []);
 };
 
 test("count-js-text: comment signs in strings, templates, regular expressions and line comments hide no test", () => {
-  countsTests("frontend/src/a.test.tsx", S.text.js);
+  const { js, regexAfter, divisionAfter } = S.text;
+  const after = ({ text, tests, starts }) => starts.map((start) => ({ why: `after "${start}"`, text: text.replace("@", () => start), tests }));
+  countsTests("frontend/src/a.test.tsx", [...js, ...after(regexAfter), ...after(divisionAfter)]);
 });
 
 test("count-kotlin-text: comment signs in strings, raw strings, characters and backtick names hide no test", () => {

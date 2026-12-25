@@ -24,9 +24,15 @@ const KT_STRINGS = {
   '"': /(?:\\.|(?!\$\{)[^"\\\n])*(?:"|\$\{)/y,
   "'": /(?:\\.|[^'\\\n])+'/y,
   "`": /[^`\n]*`/y,
+  // With $$ before the quote, ${ is only text.
+  '$$"""': /[\s\S]*?"""+/y,
+  '$$"': /(?:\\.|[^"\\\n])*"/y,
 };
-// A regular expression, not a division: told by what stands before it. After ")" only as in `if (x) /a/`.
-const JS_REGEX = /(?<=(?:^|[(,=:[!&|?{;]|=>|\b(?:return|typeof|case|await|of|in))\s*|\)\s+(?=\/\S))\/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\//y;
+const JS_REGEX = /\/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\//y;
+// What a regular expression stands after. After anything else a "/" divides: also after "n!" and "i++".
+const JS_BEFORE_REGEX = /(?:^|[(,=:[&|?{;]|=>|(?<!\+)\+|(?<![\w$)\]])!|(?<![.\w$])(?:return|typeof|case|await|of|in|else))$/;
+// The ")" of a condition is followed by a statement, any other ")" is the end of a value.
+const JS_PARENS = /(?<![.\w$])(?:if|while|with|for(?:\s+await)?)\s*\(|[()]/g;
 // Not after ":", so an address in the text of a page is no comment.
 const JS_COMMENT = /(?<![:\\])\/\/.*|\/\*[\s\S]*?\*\//y;
 const KT_LINE_COMMENT = /\/\/.*/y;
@@ -48,15 +54,19 @@ function kotlinBlockComment(text, at) {
 }
 
 // Commented-out tests are not tests. Reads from the start, so that a comment sign in a string ("src/**") starts no comment.
-// Strings stay as they are: skip marks are read from them ("!name"), and a string read wrongly then hides no test.
+// Strings stay as they are: skip marks are read from them ("!name").
 function stripComments(text, kt) {
   const strings = kt ? KT_STRINGS : JS_STRINGS;
   const open = []; // the strings around the current ${ }, each with the braces open inside it
+  const conditions = []; // for each open "(", whether it is that of a condition
+  let afterCondition = false;
+  let before = ""; // the end of the code kept so far, without the comments and spaces after it
   let out = "";
   let i = 0;
   const keep = (s) => {
     out += s;
     i += s.length;
+    before = s.trimEnd().slice(-10) || before;
   };
   const keepString = (quote) => {
     const s = matchAt(strings[quote], text, i);
@@ -71,12 +81,24 @@ function stripComments(text, kt) {
     }
     const quote = Object.keys(strings).find((q) => text.startsWith(q, i));
     if (quote) {
+      const dollars = before.endsWith("$$") && `$$${quote}` in strings ? "$$" : "";
       keep(quote);
-      keepString(quote);
+      keepString(dollars + quote);
       continue;
     }
-    const code = matchAt(/[^"'`{}/]+/y, text, i) || (!kt && matchAt(JS_REGEX, text, i)) || text[i];
+    if (!kt && text[i] === "/" && (JS_BEFORE_REGEX.test(before) || (afterCondition && before.endsWith(")")))) {
+      const regex = matchAt(JS_REGEX, text, i);
+      if (regex) {
+        keep(regex);
+        continue;
+      }
+    }
+    const code = matchAt(/[^"'`{}/]+/y, text, i) || text[i];
     keep(code);
+    for (const [paren] of code.matchAll(JS_PARENS)) {
+      if (paren === ")") afterCondition = conditions.pop();
+      else conditions.push(paren !== "(");
+    }
     if (!open.length) continue;
     if (code === "{") open.at(-1).braces++;
     else if (code === "}" && open.at(-1).braces-- === 0) keepString(open.pop().quote);
