@@ -2,7 +2,7 @@
 // whether the model waits for the approval is not. The ignore rule for the originals and the records are checked as they work.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { decide } from "../lib/plan-gate.mjs";
@@ -26,17 +26,23 @@ function updated(dir, to = "v1.2.0", src = source()) {
   assert.equal(r.status, 0, r.stdout + r.stderr);
   return { wt: wtOf(dir, to), preview: p.stdout };
 }
-// v1.3.0 has no rule for the originals, as the releases before this feature; v1.4.0 brings it.
-const LIBS = [".gitignore", ...["install", "adopt"].map((n) => `scripts/lib/install/${n}.mjs`)];
+// v1.3.0 has neither the rule for the originals nor the skill, as the releases before this feature; v1.4.0 brings both.
+let SOURCES;
 function withoutThenWith() {
+  if (SOURCES) return SOURCES;
+  const INSTALL = "scripts/lib/install/install.mjs", ADOPT = "scripts/lib/install/adopt.mjs";
+  const files = [".gitignore", "AGENTS.md", "SKILLS.md", INSTALL, ADOPT, SKILL];
   let now;
   const src = sourceWith("v1.3.0", (d) => {
-    now = LIBS.map((f) => read(d, f));
-    for (const f of LIBS) write(d, f, read(d, f).replaceAll(RULE, "/not-the-rule/"));
+    now = files.map((f) => read(d, f));
+    for (const f of [".gitignore", "AGENTS.md", "SKILLS.md"]) write(d, f, read(d, f).split("\n").filter((l) => !l.includes("pmx-wiki")).join("\n"));
+    write(d, INSTALL, read(d, INSTALL).replace('"pmx-wiki", ', ""));
+    for (const f of [".gitignore", INSTALL, ADOPT]) write(d, f, read(d, f).replaceAll(RULE, "/not-the-rule/"));
+    rmSync(path.join(d, path.dirname(SKILL)), { recursive: true });
   });
-  LIBS.forEach((f, i) => write(src, f, now[i]));
+  files.forEach((f, i) => write(src, f, now[i]));
   commitTag(src, "v1.4.0");
-  return src;
+  return (SOURCES = src);
 }
 
 test("plan-first: the plan is shown and approved before anything is written", () => {
@@ -155,11 +161,16 @@ test("plain-words: asking in ordinary words leads to the skill, in every project
   assert.match(read(repo, ".claude/skills/pmx-run/SKILL.md"), /^\*\*.*wiki\*\*.*`pmx-wiki`/m);
   assert.match(read(repo, "SKILLS.md"), /^\|.*\| off \| `pmx-wiki` \|$/m);
 
-  const connected = adoptProject();
-  landAdopt(connected);
-  const fresh = initProject();
-  commitAll(fresh);
-  for (const dir of [fresh, connected, updated(fresh).wt, updated(connected).wt]) {
+  const src = withoutThenWith();
+  const oldConnected = adoptProject({ tag: "v1.3.0", src });
+  landAdopt(oldConnected);
+  const oldFresh = initProject({ tag: "v1.3.0", src });
+  commitAll(oldFresh);
+  for (const dir of [oldFresh, oldConnected]) {
+    assert.ok(!existsSync(path.join(dir, SKILL)), "not there before the update");
+    assert.deepEqual(rule(dir), []);
+  }
+  for (const dir of [initProject(), adoptProject(), updated(oldFresh, "v1.4.0", src).wt, updated(oldConnected, "v1.4.0", src).wt]) {
     assert.ok(existsSync(path.join(dir, SKILL)));
     assert.ok(!ignored(dir, SKILL));
     assert.equal(rule(dir).length, 1);
