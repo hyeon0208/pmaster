@@ -51,3 +51,14 @@ T-153: 깊은 폴더의 패키지도 이어 주기.
 - 2026-12-26 verify: 실제 Prisma 6.19.0에서 `prisma generate`를 하는 기준과 `node_modules/.prisma`를 지우는 기준을 돌린 뒤 지금 설치된 것을 봄. `apps/web`(Next.js 있음, 없음)과 Next.js가 있는 `frontend`에서 모두 그대로임(`frontend`는 main에서는 바뀜). `checkRed`를 불러 확인했고 `scripts/verify` 전체를 두 번 돌려 보지는 않음
 - 2026-12-26 verify: 실제 Next.js 16.4.6: workspace에서 `/old-page`가 없어졌는지 보는 기준이 맞게 실패함(main은 already passed). pnpm 10 workspace에서 `next build`와 React hook을 쓰는 내부 패키지가 already passed, 구현이 없는 기준은 맞게 실패함(main은 셋 다 INCONCLUSIVE). 3회차의 두 프로젝트 기준 13개는 그때와 같은 결과
 - 2026-12-26 verify: 새 테스트 29개, 바꾼 코드를 거치는 기존 테스트 파일 21개 통과. 코드를 일부러 스물네 가지로 망가뜨린 복사본에서 새 테스트가 모두 실패함(하나는 처음에 놓쳐 테스트를 더한 뒤 잡음). 실제 Next.js 템플릿의 `next build`와 vitest, 복사 도중 SIGTERM으로 멈추기도 다시 확인함 (human interventions: 0, none)
+- 2026-12-26 5회차 검토(실행기): 치명적 2건, 중요 1건, 작은 것 2건. 모두 맞음. 4회차 decision의 "main이 건드리지 않던 폴더를 바꾸지 않으면서"는 틀렸음: Node 26의 `readdirSync(…, { recursive: true, withFileTypes: true })`는 링크를 따라가, 지금 폴더의 git에 있는 링크와 설치된 링크를 고쳐 썼음
+- 2026-12-26 원인: 1~5회차의 치명적 지적은 거의 모두 복사본에서 지금 폴더로 링크하거나 이미 만든 결과를 가져와서 생김. 그래서 고치지 않고 방법을 바꿈
+- 2026-12-26 decision: 복사본의 링크를 고치는 코드를 걷어 내고, 내부 패키지는 꺼낸 코드의 것을 씀. git에 없는 빌드 결과는 그 커밋 뒤로 바뀌지 않은 패키지의 것만 파일로 복사 — 검토자가 T-168로 제안한 방법. 링크만 걷어 내면 `dist/`가 git에 없는 pnpm workspace의 기준이 모두 INCONCLUSIVE가 되어 함께 넣음 (by 자율 작업)
+- 2026-12-26 decision: 깊은 폴더에 패키지가 있으면 Next.js가 없어도 모두 복사 — pnpm은 깊은 폴더의 링크가 저장소의 `node_modules`로 가므로, 그것을 링크하면 `prisma generate`가 지금 설치된 것을 바꿈 (by 자율 작업)
+- 2026-12-26 decision: 두 번째 실행은 main과 똑같은 방법으로 하고, already passed를 더하거나 복사본에서 돌지 못한 것을 판정할 때만 씀 (by 자율 작업)
+- 2026-12-26 decision: Vite의 `Failed to resolve entry for package`를 도구 문제 문구에 더함 — 내부 패키지의 빌드 결과가 없을 때 나오며, 맞는 실패로 세면 이 작업이 고치려던 문제가 그대로 남음 (by 자율 작업)
+- 2026-12-26 fix: 새 테스트를 돌리는 함수가 확인 앞뒤로 프로젝트의 모든 파일·링크와 `git status`를 견줌. 지금 폴더를 바꾸면 어떤 테스트든 실패함
+- 2026-12-26 verify: 실제 설치에서 main과 견줌. pnpm 10 workspace에서 코드를 기존 `packages/pricing`에 넣는 작업의 vitest·tsc 기준은 맞게 실패하고, 바뀌지 않은 `packages/ui`(`dist/`가 git에 없음)를 쓰는 기준은 already passed(Next.js 있음, 없음). 링크가 든 `file:` 패키지, 예제 앱 둘이 쓰는 라이브러리(1초 안에 끝남), `--root shop`(Next.js가 `shop`에, React가 위에 설치됨), Prisma 6.19.0(pnpm, `apps/web`, `frontend`)도 맞음. 앞 회차의 프로젝트들은 main보다 나빠진 것이 없음. 새 코드가 바꾼 프로젝트 파일은 없음
+- 2026-12-26 verify: Next.js가 바깥 링크를 거절하는 문구를 15.5.6, 16.0.7, 16.2.0, 16.4.6에서 직접 봄. 두 문구를 모두 테스트함
+- 2026-12-26 verify: 새 테스트 38개, 바꾼 코드를 거치는 기존 테스트 파일 21개 통과. 코드를 일부러 서른다섯 가지로 망가뜨린 복사본에서 새 테스트가 모두 실패함(넷은 처음에 놓쳐 테스트 셋과 망가뜨리는 방법 하나를 고친 뒤 잡음). 실제 Next.js 템플릿의 `next build`와 vitest, 복사 도중 SIGTERM으로 멈추기도 다시 확인함 (human interventions: 0, none)
+- 2026-12-26 확인 못 함: 이 실제 설치들은 구현 전 확인(`checkRed`)만 불러 봄. `scripts/verify` 전체와 Linux는 PR의 CI가 돌림
