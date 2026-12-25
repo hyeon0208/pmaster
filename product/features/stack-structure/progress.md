@@ -16,3 +16,10 @@ T-150: 폴더 구조를 고른 기술 스택에 맞추기.
 - 2026-12-25 검토 뒤 바뀐 기준: `sst-components`, `sst-repository`, `sst-server-only`, `sst-guide`, `sst-screen`, `sst-update`의 단계. 확인 명령은 그대로
 - 2026-12-25 확인: 검토의 지적을 임시 사본과 코드에서 다시 봄. `src/utils`의 파일로 검사를 돌아가는 길은 `no-unknown-files`와 `no-unknown-dependencies`로 막힘
 - 2026-12-25 남은 것: verify의 "구현 전에는 실패해야 함" 확인은 저장소 바로 아래 폴더의 `node_modules`만 이어 주어(`red.mjs`의 `linkNodeModules`), `templates/frontend/nextjs`에서는 패키지가 없어서 실패한 것도 맞게 실패한 것으로 봄. 이 작업은 실제로 실패한 까닭을 여기에 적음. 고치는 것은 다른 작업
+- 2026-12-25 approved: intent and acceptance (9 items) by hyeonjun, 원문 "추천데로"
+- 2026-12-25 승인할 때 사람이 본 것: 승인 요청의 B 구조와 추천, AI가 더한 검사, 완료 기준 9개, 보호 파일 목록, `nxa-guide`의 낱말 변경("features 문서"가 "components 문서"로)
+- 2026-12-25 approval: 보호 파일 변경 by hyeonjun: `templates/frontend/nextjs/`의 `eslint.rules.js`, `eslint.config.mjs`, `eslint-rules.test.ts`, `eslint-fixtures/`, `frontend/`와 `examples/example-domain/frontend/`의 `eslint.rules.js`, `eslint-rules.test.ts`, `eslint-fixtures/`, `scripts/lib/install/screen/text.mjs`, `.claude/skills/`의 `pmx-start`, `fe-feat`의 `SKILL.md`
+- 2026-12-25 답 by hyeonjun: 레포지토리는 같은 기능의 서비스만 부름. 질문 1은 추천 대신 "들어오는 곳" 표로 정함. 사람이 바로잡은 말: "app/api/…/route.ts가 우리 내부 서버 컨트롤러 코드도 정의되는데 너가 외부 API만 정의한다고 했다"
+- 2026-12-25 승인 뒤 바뀐 기준: `sst-guide`에 "들어오는 곳" 표의 단계 하나를 더함(hyeonjun이 승인함). 확인 명령과 나머지는 그대로
+- 2026-12-25 최신 main(0141176) 위로 옮김. 겹친 것은 `TASKS.md`의 줄 자리뿐
+- 2026-12-25 red: 최신 main(0141176) 위에서 기준 9개가 모두 실패함. 까닭: `sst-components`, `sst-repository`, `sst-app`은 검사 설정에 새 규칙(`knownFolders`)이 아직 없음, `sst-server-only`는 `server-only`를 요구하지 않고 새 폴더가 없음, `sst-project`는 `components` 폴더가 없음, `sst-guide`는 새 절이 없음, `sst-screen`은 그림이 없음, `sst-integrations`는 `integrations`가 아무 규칙에도 없음, `sst-update`는 `fe-feat`에 옛 자리가 적혀 있음. 패키지가 없어서 실패한 것은 없음

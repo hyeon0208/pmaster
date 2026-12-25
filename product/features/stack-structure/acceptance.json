@@ -1,0 +1,103 @@
+{
+  "feature": "stack-structure",
+  "items": [
+    {
+      "id": "sst-components",
+      "description": "Next.js의 components가 server에서 *-actions.ts가 아닌 것을 가져오면 검사가 실패한다",
+      "steps": [
+        "서비스, 레포지토리, server/db를 가져오거나 server의 타입만 가져오는 컴포넌트가 실패함. import()와 다시 내보내기로 가져와도 같음",
+        "lib나 schemas가 server를 가져오면 실패함",
+        "src/utils처럼 정하지 않은 폴더에 둔 파일과, 그 파일을 가져오는 컴포넌트가 실패함",
+        "실패 글이 무엇을 대신 쓰거나 어디에 둘지 말함",
+        "order-actions.ts, schemas, lib, 다른 기능의 컴포넌트를 가져오는 것은 통과함"
+      ],
+      "verify": "cd templates/frontend/nextjs && npx --no-install vitest run eslint-rules.test.ts -t sst-components"
+    },
+    {
+      "id": "sst-repository",
+      "description": "레포지토리는 같은 기능의 서비스만 부를 수 있다",
+      "steps": [
+        "같은 폴더의 액션, 다시 내보내는 index.ts, 다른 기능의 서비스, lib의 파일이 레포지토리를 가져오면 실패함. import()로 가져와도 같음",
+        "같은 기능의 서비스와 시험 파일이 가져오는 것은 통과함"
+      ],
+      "verify": "cd templates/frontend/nextjs && npx --no-install vitest run eslint-rules.test.ts -t sst-repository"
+    },
+    {
+      "id": "sst-app",
+      "description": "app은 레포지토리와 server/db를 직접 부르지 못한다",
+      "steps": [
+        "page, route 파일과 src/proxy.ts가 레포지토리나 server/db를 가져오면 실패함. import()로 가져와도 같음",
+        "이름이 -actions나 -service로 끝나지 않는 server/orders의 파일도 실패함",
+        "서비스, 액션, server/auth를 가져오는 것은 통과함"
+      ],
+      "verify": "cd templates/frontend/nextjs && npx --no-install vitest run eslint-rules.test.ts -t sst-app"
+    },
+    {
+      "id": "sst-server-only",
+      "description": "서버 파일은 server-only로 시작하고, 브라우저에서 도는 화면 코드가 가져오면 빌드가 실패한다. 'use server'는 액션 파일에만 있다",
+      "steps": [
+        "import 'server-only'가 없는 server 파일은 검사가 실패하고, 'use server' 파일도 같음",
+        "'use server'를 page.tsx나 다른 파일에 쓰면 검사가 실패하고, *-actions.ts에 없어도 실패함",
+        "새 틀의 사본에 서비스를 가져오는 'use client' 컴포넌트를 넣으면 next build가 실패하고 server-only를 이유로 말함",
+        "바꾸지 않은 사본은 next build가 통과함"
+      ],
+      "verify": "node --test --test-name-pattern '^sst-server-only' scripts/test/stack-structure.test.mjs"
+    },
+    {
+      "id": "sst-project",
+      "description": "새 Next.js 프로젝트가 새 구조로 만들어진다",
+      "steps": [
+        "pmx-init으로 만든 frontend/src에 app, components, server, schemas가 있고 features, platform, shared와 index.ts가 없음",
+        "components와 server의 파일 이름이 소문자와 -이고 기능 이름(health)이 두 곳에서 같음",
+        "Spring이 함께 있으면 api:types와 check:api가 src/schemas/api-schema.d.ts를 쓰고, 화면만 있으면 두 명령이 없음",
+        "frontend/AGENTS.md가 새 구조와 검사 세 가지를 말하고 옛 층을 말하지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^sst-project' scripts/test/stack-structure.test.mjs"
+    },
+    {
+      "id": "sst-guide",
+      "description": "Next.js 참고 문서가 새 구조를 설명하고 공식 규칙과 우리 관례를 나눠 적는다",
+      "steps": [
+        "첫 문서에 폴더와 파일 이름의 역할이 있고, Next.js의 규칙과 우리가 고른 관례가 다른 절에 있음. 공식 규칙에는 nextjs.org 주소가 있음",
+        "app, components, server, schemas, lib 문서가 있고 features, platform, shared 문서가 없음",
+        "데이터를 읽는 자리, 별도 API 서버를 부르는 자리, 만들어진 타입의 자리, 브라우저 기능의 자리, schemas의 방향, index.ts를 두지 않는 것이 적혀 있음",
+        "들어오는 곳마다 무엇을 쓰는지(화면이 다시 읽기, 내려받기, 외부 호출은 route.ts, 우리 화면의 등록·수정·삭제는 액션, 첫 조회는 page.tsx가 서비스를 바로 부름)와, 이것이 우리 관례이고, route.ts와 액션이 모두 입력값을 확인하고 권한은 서비스가 확인한다는 것이 적혀 있음. route.ts가 외부용만이라는 말이 없음",
+        "server 문서의 규칙 절에는 우리 폴더 이름을 따르라는 말이 없고, 연결한 앱은 자기 구조를 지킨다고 적음. 예시는 첫 문서와 같은 자리를 씀",
+        "레포지토리와 액션의 예시가 있고 데이터베이스 라이브러리 이름을 정하지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^sst-guide' scripts/test/stack-structure.test.mjs"
+    },
+    {
+      "id": "sst-screen",
+      "description": "설치 화면과 pmx-start가 고른 스택의 구조를 보여 주고, 하나뿐이면 묻지 않는다",
+      "steps": [
+        "화면 스택 질문에서 React + Vite와 Next.js 위에 커서를 두면 그 스택의 폴더 그림이 한국어, 영어, 중국어로 보임",
+        "그림에 나오는 폴더가 새 프로젝트에 실제로 있거나 참고 문서의 첫 문서에 있음",
+        "80x24 창에서 세 언어 모두 그림, 실험 중 안내, 디자인 페이지를 빼는 방법까지 잘리지 않음",
+        "화면만 만들 때 구조 질문이 없고, Spring을 고르면 지금처럼 구조를 물음",
+        "pmx-start가 화면 스택의 그림을 보여 주라고 하고, 구조가 하나인 스택에서는 묻지 말라고 함"
+      ],
+      "verify": "node --test --test-name-pattern '^sst-screen' scripts/test/stack-structure.test.mjs"
+    },
+    {
+      "id": "sst-integrations",
+      "description": "React + Vite의 platform이 integrations로 바뀐다",
+      "steps": [
+        "features가 integrations를 가져오는 것은 통과하고, shared가 가져오면 실패함",
+        "참고 문서, 검사 규칙, frontend/AGENTS.md와 예시 프로젝트에 platform이라는 층이 남지 않음",
+        "react-vite 참고 문서의 다른 층 이름과 방향은 그대로임"
+      ],
+      "verify": "cd frontend && npx --no-install vitest run eslint-rules.test.ts -t sst-integrations && cd .. && node --test --test-name-pattern '^sst-integrations' scripts/test/stack-structure.test.mjs"
+    },
+    {
+      "id": "sst-update",
+      "description": "옛 구조의 프로젝트가 업데이트를 받아도 구조와 검사가 그대로이고, 바뀐 스킬이 두 구조에 모두 맞는다",
+      "steps": [
+        "v2.0.0으로 만든 Next.js 프로젝트와 React + Vite 프로젝트의 업데이트 계획에 frontend/의 코드와 검사 규칙, docs/reference-code/가 없음(React + Vite의 platform도 그대로)",
+        "업데이트가 넣는 fe-feat가 src/shared/api나 src/schemas 같은 한 구조의 자리를 적지 않고 참고 문서들이 말하는 자리를 쓰라고 함",
+        "v2.0.0의 Next.js 참고 문서들과 새 참고 문서들이 저마다 만들어진 타입 파일의 자리를 말함"
+      ],
+      "verify": "node --test --test-name-pattern '^sst-update' scripts/test/stack-structure.test.mjs"
+    }
+  ]
+}

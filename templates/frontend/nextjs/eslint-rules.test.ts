@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import tseslint from 'typescript-eslint'
-import { boundariesConfig, todoRule } from './eslint.rules.js'
+import { boundariesConfig, knownFolders, todoRule } from './eslint.rules.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '.')
 
@@ -19,22 +19,72 @@ async function lint(dir: string, file: string) {
   return result.messages
 }
 
-describe('boundaries rule', () => {
-  it('fails when shared imports features, with how to fix', async () => {
-    const messages = await lint('boundaries', 'src/shared/bad-upward.ts')
-    expect(messages.map((m) => m.ruleId)).toContain('boundaries/dependencies')
-    expect(messages[0].message).toContain('Allowed direction')
+// The imports of a file that need not exist: only what it imports is in eslint-fixtures/boundaries.
+async function imports(file: string, ...code: string[]) {
+  const eslint = new ESLint({ cwd: path.join(root, 'eslint-fixtures', 'boundaries'), overrideConfigFile: true, overrideConfig: [boundariesConfig, knownFolders] })
+  const [result] = await eslint.lintText(code.join('\n'), { filePath: file })
+  return result.messages.map((m) => m.message).join('\n')
+}
+
+const SERVICE = '@/server/orders/order-service'
+const REPOSITORY = '@/server/orders/order-repository'
+const ACTIONS = '@/server/orders/order-actions'
+const DB = '@/server/db/client'
+const waysToImport = (from: string) => [`import { x } from '${from}'`, `import type { X } from '${from}'`, `export { x } from '${from}'`, `const x = import('${from}')`]
+
+describe('sst-components: components take only the actions from the server', () => {
+  it.each([SERVICE, REPOSITORY, DB, '@/server/auth/session', '@/server/orders/order-query'])('fails on %s, however it is imported', async (from) => {
+    for (const code of waysToImport(from)) expect(await imports('src/components/orders/order-list.tsx', code), code).toContain('*-actions.ts')
   })
 
-  it('fails on a deep import into another feature', async () => {
-    const messages = await lint('boundaries', 'src/features/order/bad-deep.ts')
-    expect(messages.map((m) => m.ruleId)).toContain('boundaries/dependencies')
-    expect(messages[0].message).toContain('index.ts')
+  it('fails when lib or schemas import the server, and says so', async () => {
+    for (const file of ['src/lib/format-date.ts', 'src/schemas/order-schema.ts']) {
+      for (const from of [SERVICE, ACTIONS]) expect(await imports(file, `import { x } from '${from}'`), file).toContain('must not import')
+    }
   })
 
-  it('passes allowed directions', async () => {
+  it('fails on a file outside the known folders and on importing one, with where to put it', async () => {
+    expect(await imports('src/utils/leak.ts', 'export const x = 1')).toContain('src/lib')
+    expect(await imports('src/server/leak.ts', 'export const x = 1')).toContain('src/server/<feature>')
+    expect(await imports('src/components/orders/order-list.tsx', "import { x } from '@/utils/leak'")).toContain('src/lib')
+  })
+
+  it('passes actions, schemas, lib and components of any feature', async () => {
+    const code = [ACTIONS, '@/schemas/order-schema', '@/lib/format-date', '@/lib/browser/share', '@/components/ui/button', './order-form'].map((from, i) => `import { x as x${i} } from '${from}'`)
+    expect(await imports('src/components/cart/cart-summary.tsx', ...code)).toBe('')
+  })
+})
+
+describe('sst-repository: a repository is called only by the service of its feature', () => {
+  it.each([
+    ['src/server/orders/order-actions.ts', './order-repository'],
+    ['src/server/orders/index.ts', './order-repository'],
+    ['src/server/payments/payment-service.ts', REPOSITORY],
+    ['src/server/integrations/api-client.ts', REPOSITORY],
+    ['src/lib/format-date.ts', REPOSITORY],
+  ])('fails in %s', async (file, from) => {
+    for (const code of waysToImport(from)) expect(await imports(file, code), code).not.toBe('')
+    expect(await imports('src/server/payments/payment-service.ts', `import { x } from '${REPOSITORY}'`)).toContain('service of its own feature')
+  })
+
+  it('passes in the service of the feature and in tests', async () => {
+    expect(await imports('src/server/orders/order-service.ts', "import { x } from './order-repository'")).toBe('')
+    expect(await imports('src/server/orders/order-repository.test.ts', "import { x } from './order-repository'")).toBe('')
+    expect(await imports('src/server/payments/payment-service.ts', `import { x } from '${SERVICE}'`)).toBe('')
+  })
+})
+
+describe('sst-app: app goes through a service or an action', () => {
+  it.each(['src/app/(app)/orders/page.tsx', 'src/app/api/orders/route.ts', 'src/proxy.ts', 'src/instrumentation.ts'])('fails in %s on a repository, the database and unnamed server files', async (file) => {
+    for (const from of [REPOSITORY, DB, '@/server/orders/order-query', '@/server/auth/auth-repository']) {
+      for (const code of waysToImport(from)) expect(await imports(file, code), `${from}: ${code}`).toContain('*-service.ts')
+    }
+  })
+
+  it('passes services, actions and server/auth', async () => {
+    expect(await imports('src/proxy.ts', "import { x } from '@/server/auth/session'")).toBe('')
+    expect(await imports('src/app/api/orders/route.ts', `import { x } from '${SERVICE}'`)).toBe('')
     expect(await lint('boundaries', 'src/app/good.ts')).toEqual([])
-    expect(await lint('boundaries', 'src/platform/good.ts')).toEqual([])
   })
 })
 

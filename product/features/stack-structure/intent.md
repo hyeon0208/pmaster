@@ -1,6 +1,6 @@
 # 고른 기술 스택에 맞는 폴더 구조(stack-structure) intent
 
-- 상태: 기획 초안(T-150). 완료 기준의 승인은 아직 받지 않았다.
+- 상태: 기획 승인(hyeonjun, 2026-12-25). T-150에서 구현한다.
 
 ## 한 장 요약
 - 무엇·누구: 새 Next.js 프로젝트를 만든 사람이 폴더와 파일 이름만 보고 화면 코드와 서버 코드를 구분하고, 한 기능의 파일을 찾고, 파일마다 무엇을 맡는지 안다. 설치할 때는 고른 스택의 폴더 구조를 미리 본다.
@@ -32,7 +32,7 @@
 ### Next.js의 새 구조
 
 ```text
-src/app/                      주소만. (app)/orders/page.tsx, 외부에서 부르는 api/.../route.ts
+src/app/                      들어오는 곳. (app)/orders/page.tsx, api/orders/route.ts
 src/components/orders/        주문 화면: order-list.tsx, order-form.tsx
 src/components/ui/            함께 쓰는 버튼, 모달
 src/server/orders/            order-actions.ts, order-service.ts, order-repository.ts
@@ -43,17 +43,31 @@ src/lib/                      날짜 표시 같은 작은 도구
 
 | 파일 | 맡는 일 | 이름 |
 |---|---|---|
-| `order-actions.ts` | 우리 화면의 저장, 수정, 삭제 요청을 받음 | 함수 `placeOrderAction` |
+| `app/api/orders/route.ts` | 주소로 들어온 요청을 받는 컨트롤러 | 함수 `GET`, `POST` (Next.js가 정함) |
+| `order-actions.ts` | 우리 화면의 등록, 수정, 삭제 요청을 받음 | 함수 `placeOrderAction` |
 | `order-service.ts` | 규칙과 권한 확인 | 함수 `placeOrder` |
 | `order-repository.ts` | DB에서 읽고 저장 | 함수 `findOrderById` |
 | `order-list.tsx` | 화면 | 컴포넌트 `OrderList` |
 
 - 기능 이름은 `components`와 `server`에서 똑같이 쓴다. 파일 이름은 소문자와 `-`로 쓴다.
-- 화면이 읽기만 하면 `page.tsx`가 서비스를 바로 부른다. `route.ts`는 외부(웹훅, 앱, 상태 확인)에서 부를 때만 두고, 규칙을 쓰지 않고 서비스를 부른다.
+
+**들어오는 곳** (hyeonjun, 2026-12-25)
+
+| 상황 | 들어오는 곳 |
+|---|---|
+| 우리 화면이 브라우저에서 데이터를 다시 읽을 때(자동 완성, 더 보기) | `app/api/orders/route.ts` |
+| 파일 내려받기처럼 응답을 직접 다뤄야 할 때 | `app/api/…/route.ts` |
+| 모바일 앱, 결제사 알림 같은 외부 호출 | `app/api/…/route.ts` |
+| 우리 화면의 등록, 수정, 삭제 | `order-actions.ts` (기본) |
+| 페이지를 처음 열 때의 조회 | `page.tsx`가 서비스를 바로 부름. `route.ts`를 거치지 않음 |
+
+- 모두 서비스를 거쳐 레포지토리로 간다. `route.ts`는 내부와 외부를 가리지 않는 컨트롤러이고, 규칙을 쓰지 않고 서비스를 부른다.
+- 등록, 수정, 삭제도 `route.ts`로 만들 수 있다. 한 기능을 두 방식으로 만들지 않도록 우리 화면은 액션을 기본으로 하고, 외부에서도 쓰면 `route.ts`를 만들어 같은 서비스를 부른다. 이것은 Next.js 규칙이 아니라 우리 관례다.
+- `route.ts`와 액션은 둘 다 외부에서 부를 수 있다. 두 곳 모두 입력값을 확인하고, 권한은 서비스가 확인한다.
 
 ### 자동 검사
 1. `components`가 `server`에서 가져올 수 있는 것은 `*-actions.ts`뿐이다. 타입만 가져오는 것도 막는다.
-2. 레포지토리는 서비스만 부른다.
+2. 레포지토리는 같은 기능의 서비스만 부른다. 다른 기능의 것이 필요하면 그 기능의 서비스를 부른다.
 3. `app`은 레포지토리나 `server/db`를 직접 부르지 않는다.
 
 여기에 `server` 파일은 `import 'server-only'`로 시작해 빌드에서도 막는다. `'use server'` 파일도 같다. 공식 문서가 둘을 함께 써도 된다고 적고 있고, 실제로 빌드해 확인했다.
@@ -85,10 +99,11 @@ src/lib/                      날짜 표시 같은 작은 도구
 | 여러 파일을 다시 내보내는 파일(barrel)을 피하고 파일에서 바로 가져옴 | `index.ts`를 두지 않음 |
 
 **우리가 고른 관례** (공식 문서는 폴더를 어떻게 나눌지 정하지 않는다: "Next.js is unopinionated about how you organize and colocate your project files")
-- `app`에는 주소만 두는 것. 공식 문서의 세 가지 예시 가운데 하나("Store project files outside of `app`")와 같다.
+- `app`에는 들어오는 곳만 두고 규칙과 화면 조각을 두지 않는 것. 공식 문서의 세 가지 예시 가운데 하나("Store project files outside of `app`")와 같다.
 - `components`, `server`, `schemas`, `lib`라는 이름과 기능별로 나누는 것
 - `-actions`, `-service`, `-repository`로 끝나는 파일 이름, 소문자와 `-`, `Action`으로 끝나는 함수 이름
 - 위 자동 검사 세 가지
+- 우리 화면의 등록, 수정, 삭제는 액션으로 하는 것. Next.js는 `route.ts`로 하는 것도 막지 않는다
 
 ### 막히는 점과 추천
 
@@ -135,7 +150,7 @@ B 구조로 견본을 만들어 빌드, 검사, 테스트를 돌려 보고 정�
 - `server` 문서의 예시가 쓰는 `@/data/orders`는 새 자리(`@/server/orders/order-service`)로 바꾸고, 연결한 앱은 자기 구조를 지킨다고 적는다.
 - 이미 있는 프로젝트: 업데이트는 `frontend/`와 `docs/reference-code/`를 건드리지 않는다(`install.mjs`의 `OWNED`). 하지만 `fe-feat` 스킬은 새 것으로 바뀌는데 거기에 `src/shared/api/schema.d.ts`가 적혀 있다. 자리 이름 대신 "그 스택의 참고 문서들이 말하는 파일"로 고쳐 옛 구조와 새 구조에 모두 맞게 한다. v2.0.0으로 만든 프로젝트에서는 그 자리가 첫 문서가 아니라 `shared` 문서에 있다.
 - 바뀌는 앞 결정(hyeonjun, 2026-12-25): `fullstack` 기준 5는 "Next.js는 이 구조 하나"가 되고, `readable-code`의 "화면의 폴더 구조 바꾸기: 지금 구조를 그대로 씀"은 여기서 바꾼다. `fullstack`의 `areas.server`, `areas.screen` 문장은 T-065의 지침을 그대로 쓰고 경로로 기준을 고르는 설정은 만들지 않는다로 고친다(hyeonjun, 2026-12-24).
-- `nextjs-adopt`의 승인된 기준 `nxa-guide`는 "features 문서는 Server Action 규칙을 되풀이하지 않고 가리킴"이라고 적고 있다. 그 문서가 `components` 문서로 바뀌므로 그 낱말만 함께 고친다. 확인 명령은 그대로다. 사람의 승인을 받는다.
+- `nextjs-adopt`의 승인된 기준 `nxa-guide`는 "features 문서는 Server Action 규칙을 되풀이하지 않고 가리킴"이라고 적고 있다. 그 문서가 `components` 문서로 바뀌므로 그 낱말만 함께 고친다. 확인 명령은 그대로다(hyeonjun이 승인함, 2026-12-25).
 - 다른 작업과의 순서: 지금 열려 있는 PR과 진행 중인 작업(T-129)은 같은 파일을 고치지 않는다. T-103과 T-104는 `scripts/lib/install/`과 `docs/reference-code/`가 겹치므로 이 작업 뒤에 하고, `scripts/lib`를 옮기는 T-107은 그보다 뒤에 한다. T-108은 이 구조를 쓰므로 이 작업이 먼저다.
 - 보호 파일(검사 규칙과 그 시험, 견본, 설치 화면의 글, 스킬 둘)은 사람이 승인한 목록만 바꾼다. 옛 견본 파일을 옮기고 지우는 것은 AI가 할 수 없으므로 사람이 한 번 실행할 명령을 준다.
 - 한 작업, PR 하나로 한다. 설치 화면의 그림은 새 틀과 같아야 하고, React + Vite 변경은 이름뿐이라 따로 나눌 만큼 크지 않다.
@@ -157,8 +172,8 @@ B 구조로 견본을 만들어 빌드, 검사, 테스트를 돌려 보고 정�
 
 ## ⚠ 되돌리기 어려운 결정
 <!-- pmx:hard-decisions -->
-- Next.js의 폴더 구조: 선택지 ⓐ 지금처럼 `features`, `platform`, `shared` / ⓑ 화면은 `components/<기능>`, 서버는 `server/<기능>`, 고른 것 ⓑ, 이유: 화면과 서버가 폴더로 갈리고 파일 이름이 역할을 말함, 바꿀 때 비용: 이 구조로 만든 프로젝트는 계속 이 구조를 쓰므로 나중에 바꾸면 두 구조를 함께 돌봐야 함, 확인: 구조를 고른 것은 hyeonjun 2026-12-25("좋아 B로 확정하면 좋을것같은데"). 이 기획의 승인은 아직
+- Next.js의 폴더 구조: 선택지 ⓐ 지금처럼 `features`, `platform`, `shared` / ⓑ 화면은 `components/<기능>`, 서버는 `server/<기능>`, 고른 것 ⓑ, 이유: 화면과 서버가 폴더로 갈리고 파일 이름이 역할을 말함, 바꿀 때 비용: 이 구조로 만든 프로젝트는 계속 이 구조를 쓰므로 나중에 바꾸면 두 구조를 함께 돌봐야 함, 확인: 구조를 고른 것은 hyeonjun 2026-12-25("좋아 B로 확정하면 좋을것같은데"). 기획 승인은 hyeonjun 2026-12-25("추천데로")
 
-## 사람에게 물을 것
-1. 우리 화면이 페이지를 옮기지 않고 데이터를 다시 읽어야 할 때(자동 완성, 계속 내려 보기, 몇 초마다 새로 고침)와 파일 내려받기. B 구조는 `route.ts`를 외부에서 부를 때만 쓰는데, 공식 문서는 이런 읽기에 Server Action을 쓰지 말고 Route Handler를 쓰라고 한다. 추천: 먼저 주소의 검색 조건을 바꿔 `page.tsx`가 다시 읽게 하고, 그것으로 안 될 때만 서비스를 부르는 읽기 전용 `route.ts`를 허용한다. 액션은 한 번에 하나씩 실행되어 읽기에 쓰면 느려진다. 답을 받기 전에는 구조를 바꾸지 않는다.
-2. 검사 2를 "서비스만"에서 "같은 기능의 서비스만"으로 좁힐지. 추천: 좁힌다. 결제 서비스가 주문 레포지토리를 바로 부르면 주문의 권한 확인을 건너뛴다. 필요하면 주문 서비스를 부른다. 두 기능을 한꺼번에 저장하는 방법은 DB 도구를 정하는 T-109에서 함께 정한다. 완료 기준 초안은 추천대로 적었고, 답이 다르면 `sst-repository`의 한 줄을 고친다.
+## 사람이 답한 것
+1. 화면이 페이지를 옮기지 않고 데이터를 다시 읽을 때: 추천(읽기 전용 `route.ts`를 예외로 허용) 대신 위 "들어오는 곳" 표로 정했다. `route.ts`는 내부와 외부를 가리지 않는 컨트롤러다(hyeonjun, 2026-12-25).
+2. 레포지토리는 같은 기능의 서비스만 부른다(hyeonjun, 2026-12-25). 두 기능을 한꺼번에 저장하는 방법은 DB 도구를 정하는 T-109에서 함께 정한다.
