@@ -9,7 +9,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { updateJson } from "../state-file.mjs";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { filesAt, git, showAt, toTop } from "./git.mjs";
@@ -66,30 +66,64 @@ function introducingCommit(top, mergeBase, file, id) {
 // Copy-on-write where the disk can (APFS, then GNU cp). "/." copies what a linked node_modules leads to.
 const COPY = ["-cR", "-R --reflink=auto", "-R"].map((how) => `{ rm -rf "$DST"; cp ${how} "$SRC/." "$DST"; }`).join(" || ");
 
+// Folders of the checkout, relative to it, that have a node_modules in the project now and none of their own.
+function packageFolders(root, wtRoot, rel = ".") {
+  const here = path.join(rel, "node_modules");
+  // lstat: a node_modules link that is in git is there, also when it leads nowhere.
+  const own = existsSync(path.join(root, here)) && !lstatSync(path.join(wtRoot, here), { throwIfNoEntry: false }) ? [rel] : [];
+  const inside = readdirSync(path.join(wtRoot, rel), { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== "node_modules" && e.name !== ".git");
+  return [...own, ...inside.flatMap((e) => packageFolders(root, wtRoot, path.join(rel, e.name)))];
+}
+
+// Links in the copied node_modules of a folder that lead out of the installed ones, to a package of the project (npm
+// workspaces, file:) or elsewhere: { link, to: where the installed one leads }.
+function linksOut({ root, wtRoot }, folders, rel) {
+  const copy = path.join(wtRoot, rel, "node_modules");
+  const at = (folder) => path.join(realpathSync(root), folder, "node_modules");
+  const installed = realpathSync(path.join(root, rel, "node_modules"));
+  const homes = installed === at(rel) ? folders.map(at) : [installed]; // from a linked node_modules the others are not where its links say
+  return readdirSync(copy, { recursive: true, withFileTypes: true }).filter((e) => e.isSymbolicLink()).flatMap((e) => {
+    const link = path.join(e.parentPath, e.name);
+    const text = readlinkSync(link);
+    const to = path.resolve(installed, path.relative(copy, e.parentPath), text);
+    const stays = !path.isAbsolute(text) && homes.some((home) => to.startsWith(home + path.sep));
+    return stays ? [] : [{ link, to }];
+  });
+}
+
 // node_modules folders are not in git; every folder of the old commit gets the current one, so its tests can run.
-// copyNext: Next.js refuses one that is linked from outside the project, so where it is installed a copy is made.
 // Nothing else comes from the project: a build output there may already hold the code that the criterion waits for.
-// Returns { copied: whether one was copied }, with failed: { folder, r } when a copy did not work.
-async function bringNodeModules({ root, wtRoot, copyNext, onStart }, rel = ".") {
-  const src = path.join(root, rel, "node_modules");
-  const dst = path.join(wtRoot, rel, "node_modules");
-  let copied = false;
-  if (existsSync(src) && !existsSync(dst)) {
-    if (!copyNext || !existsSync(path.join(src, "next"))) symlinkSync(src, dst, "dir");
-    else {
-      onStart?.("red-copy-node_modules", `copy ${path.join(rel, "node_modules")}`);
-      const r = await sh(COPY, wtRoot, 600, { SRC: src, DST: dst });
-      if (r.status !== 0 || r.timedOut) return { copied, failed: { folder: rel, r } };
-      copied = true;
+// - copyAll, where Next.js is installed: a copy of each one, since Next.js refuses packages linked from outside.
+// - Otherwise links for the project and the folders right under it. Deeper ones are copies, so that what a criterion
+//   writes there does not reach the installed packages; their links out lead to where the installed ones lead.
+// Returns { partial: the copies of all are not the same as the install }, or { failed: { folder, r } }.
+async function bringNodeModules({ root, wtRoot, copyAll, onStart }) {
+  const folders = packageFolders(root, wtRoot);
+  const all = copyAll && folders.some((rel) => existsSync(path.join(root, rel, "node_modules", "next")));
+  // One install may serve several folders, through a node_modules that is a link itself: copies of it are not one any more.
+  const installed = new Map(folders.map((rel) => [rel, realpathSync(path.join(root, rel, "node_modules"))]));
+  const near = folders.filter((rel) => !rel.includes(path.sep));
+  const linked = all ? [] : folders.filter((rel) => near.some((n) => installed.get(n) === installed.get(rel)));
+  const copied = folders.filter((rel) => !linked.includes(rel));
+  for (const rel of folders) {
+    const src = path.join(root, rel, "node_modules");
+    const dst = path.join(wtRoot, rel, "node_modules");
+    if (linked.includes(rel)) {
+      symlinkSync(src, dst, "dir");
+      continue;
     }
+    onStart?.("red-copy-node_modules", `copy ${path.join(rel, "node_modules")}`);
+    const r = await sh(COPY, wtRoot, 600, { SRC: src, DST: dst });
+    if (r.status !== 0 || r.timedOut) return { failed: { folder: rel, r } };
   }
-  for (const e of readdirSync(path.join(wtRoot, rel), { withFileTypes: true })) {
-    if (!e.isDirectory() || e.name === "node_modules" || e.name === ".git") continue;
-    const inside = await bringNodeModules({ root, wtRoot, copyNext, onStart }, path.join(rel, e.name));
-    if (inside.failed) return inside;
-    copied ||= inside.copied;
+  const out = copied.flatMap((rel) => linksOut({ root, wtRoot }, folders, rel));
+  if (all) return { partial: out.length > 0 || new Set(installed.values()).size < folders.length };
+  for (const { link, to } of out) {
+    chmodSync(path.dirname(link), 0o755); // a package may have read-only folders
+    rmSync(link);
+    symlinkSync(to, link);
   }
-  return { copied };
+  return { partial: false };
 }
 
 // What a run at a commit or in a test-only copy means for the red check.
@@ -102,24 +136,36 @@ function judgeRun(r, where) {
   return { status: "pass" };
 }
 
-// Runs each item of a group at a commit, first with copies of node_modules where Next.js needs them. A copy beside
-// packages that stay linked can break an item (two copies of React), so it never makes an item red: one that does not
-// pass there runs again in a checkout of its own that has only links, and that run is the verdict.
+// What Next.js says when its packages are linked from outside the project: it did not start, so a pass says nothing.
+const NEXT_REFUSED = /Could not find the Next\.js package|(points out of|leaves) the filesystem root/;
+
+// Runs each item of a group at a commit, where Next.js is installed with a copy of all packages. When that copy is not
+// the whole install, it lacks the build output of the packages of the project, so an item that fails there is not red
+// yet: it runs again in a checkout of its own with the installed packages linked, and that run is the verdict.
 async function runInWorktree(run, results) {
-  const { copied, rows } = await runOnce({ ...run, copyNext: true });
-  const failed = copied ? rows.filter((r) => r.exitCode !== 0 || r.timedOut) : [];
+  const { partial, rows } = await runOnce({ ...run, copyAll: true });
+  const failed = partial ? rows.filter((r) => r.exitCode !== 0 && !r.timedOut) : [];
   const group = run.group.filter((n) => failed.some((r) => r.feature === n.feature && r.id === n.item.id));
-  results.push(...rows.filter((r) => !failed.includes(r)));
-  if (group.length) results.push(...(await runOnce({ ...run, group, copyNext: false })).rows);
+  const again = group.length ? (await runOnce({ ...run, group, copyAll: false })).rows : [];
+  for (const first of rows) {
+    const second = again.find((r) => r.feature === first.feature && r.id === first.id);
+    if (!second) {
+      results.push(first);
+      continue;
+    }
+    const verdict = second.exitCode === 0 && NEXT_REFUSED.test(second.output) ? first : second;
+    const part = (r, what) => `== ${what}${r === verdict ? " (the verdict)" : ""}\n${r.output ?? r.reason}\n`;
+    results.push({ ...verdict, output: part(first, "with a copy of node_modules") + part(second, "with node_modules linked") });
+  }
 }
 
 // One detached worktree of commit; prepare(wtRoot) may add files first. Returns a result row for each item.
-async function runOnce({ top, rootRel, root, commit, group, where, prepare, onStart, copyNext }) {
-  const same = (row) => ({ copied: false, rows: group.map((n) => ({ feature: n.feature, id: n.item.id, commit, status: "inconclusive", ...row })) });
+async function runOnce({ top, rootRel, root, commit, group, where, prepare, onStart, copyAll }) {
+  const undecided = (row) => ({ partial: false, rows: group.map((n) => ({ feature: n.feature, id: n.item.id, commit, status: "inconclusive", ...row })) });
   const wt = mkdtempSync(path.join(tmpdir(), "pmx-red-"));
   rmSync(wt, { recursive: true });
   const added = git(top, ["worktree", "add", "--detach", "-q", wt, commit]);
-  if (!added.ok) return same({ reason: `could not check out ${commit.slice(0, 7)} for the red check: ${added.err}` });
+  if (!added.ok) return undecided({ reason: `could not check out ${commit.slice(0, 7)} for the red check: ${added.err}` });
   // Also when verify is stopped here (process.exit in main.mjs runs no finally).
   const remove = () => {
     git(top, ["worktree", "remove", "--force", wt]);
@@ -131,11 +177,11 @@ async function runOnce({ top, rootRel, root, commit, group, where, prepare, onSt
   try {
     const wtRoot = path.join(wt, rootRel);
     prepare?.(wtRoot);
-    const { copied, failed } = await bringNodeModules({ root, wtRoot, copyNext, onStart });
+    const { partial, failed } = await bringNodeModules({ root, wtRoot, copyAll, onStart });
     if (failed) {
       const { folder, r } = failed;
       const why = r.timedOut ? timeoutReason(r.timedOut) : `${tail(r.output, 3).replaceAll("\n", " | ")}. Check the free disk space and that npm ci works there.`;
-      return same({ timedOut: r.timedOut, reason: `could not copy node_modules of ${folder} for the red check (Next.js needs a copy): ${why}`, output: r.output });
+      return undecided({ timedOut: r.timedOut, reason: `could not copy node_modules of ${folder} for the red check: ${why}`, output: r.output });
     }
     const rows = [];
     for (const n of group) {
@@ -144,7 +190,7 @@ async function runOnce({ top, rootRel, root, commit, group, where, prepare, onSt
       const r = await sh(n.item.verify, wtRoot, 600);
       rows.push({ feature: n.feature, id: n.item.id, commit, ...judgeRun(r, where), exitCode: r.status, output: r.output });
     }
-    return { copied, rows };
+    return { partial, rows };
   } finally {
     process.off("exit", remove);
     remove();

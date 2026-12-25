@@ -47,11 +47,57 @@ test("deep-packages: a deep folder that only the uncommitted tests bring gets th
   assert.match(r.reason ?? "", /already passed/, r.output);
 });
 
-test("deep-packages: a folder without Next.js gets a link, and links that are in git are not followed", async () => {
+test("deep-packages: without Next.js only a folder right under the project gets a link, and links that are in git are not followed", async () => {
   const { of } = await red({
-    installed: { [`${DEEP}/node_modules/dep/index.js`]: "\n" },
+    installed: { "frontend/node_modules/dep/index.js": "\n", [`${DEEP}/node_modules/dep/index.js`]: "\n" },
     prepare: (dir) => symlinkSync(".", path.join(dir, "loop")),
-    commands: { one: `test -L loop && test -L ${DEEP}/node_modules` },
+    commands: { one: `test -L loop && test -L frontend/node_modules && test ! -L ${DEEP}/node_modules` },
+  });
+  assert.match(of.one.reason ?? "", /already passed/, of.one.output);
+});
+
+// "with a package of the project" is an install that a copy does not hold whole: there a criterion runs a second time.
+for (const [what, next, shared] of [["without Next.js", false, false], ["with Next.js", true, false], ["with a package of the project", false, true], ["with both", true, true]]) {
+  test(`deep-packages: what a red criterion writes in a deep node_modules ${what} does not reach the installed one`, async () => {
+    const own = `${DEEP}/node_modules`;
+    const { dir, of } = await red({
+      installed: { [`${own}/dep/index.js`]: "installed\n", ...(next && { [`${own}/next/index.js`]: "next\n" }), "shared/index.js": "\n" },
+      prepare: (dir) => shared && symlinkSync("../../../../shared", path.join(dir, own, "shared")),
+      commands: { red: `cd ${DEEP} && echo changed > node_modules/dep/index.js; rm -r node_modules; exit 1` },
+    });
+    assert.equal(of.red.status, "pass", of.red.reason);
+    assert.equal(readFileSync(path.join(dir, own, "dep/index.js"), "utf8"), "installed\n");
+  });
+}
+
+test("deep-packages: a package of the project in a deep folder is the installed one", async () => {
+  const { of } = await red({
+    installed: { [`${DEEP}/node_modules/dep/index.js`]: "\n", "shared/package.json": '{"main":"dist/index.js"}\n', "shared/dist/index.js": "\n" },
+    prepare: (dir) => (write(dir, ".git/info/exclude", "dist/\n"), symlinkSync("../../../../shared", path.join(dir, DEEP, "node_modules/shared"))),
+    commands: { one: `cd ${DEEP} && node -e "require('shared')"` },
+  });
+  assert.match(of.one.reason ?? "", /already passed/, of.one.output);
+});
+
+for (const next of [false, true]) {
+  test(`deep-packages: a deep folder that shares the packages of the project does not load them twice ${next ? "with" : "without"} Next.js`, async () => {
+    const { of } = await red({
+      installed: { "node_modules/one/index.js": "module.exports = {};\n", "node_modules/lib/index.js": "module.exports = require('one');\n", ...(next && { "node_modules/next/index.js": "\n" }) },
+      prepare: (dir) => {
+        write(dir, ".git/info/exclude", "node_modules\n");
+        symlinkSync("../../../node_modules", path.join(dir, DEEP, "node_modules"));
+      },
+      commands: { one: `node -e "const at = (d) => require('node:module').createRequire(process.cwd() + d); if (at('/${DEEP}/x.js')('one') !== at('/x.js')('lib')) { console.log('two copies'); process.exit(1); }"` },
+    });
+    assert.match(of.one.reason ?? "", /already passed/, of.one.output);
+  });
+}
+
+test("deep-packages: a node_modules link in git that leads nowhere in the checkout stays as it is", async () => {
+  const { of } = await red({
+    installed: { "apps/b/package.json": "{}\n", "apps/b/node_modules/dep/index.js": "\n", "apps/a/package.json": "{}\n" },
+    prepare: (dir) => symlinkSync("../b/node_modules", path.join(dir, "apps/a/node_modules")),
+    commands: { one: 'test "$(readlink apps/a/node_modules)" = ../b/node_modules' },
   });
   assert.match(of.one.reason ?? "", /already passed/, of.one.output);
 });
@@ -73,8 +119,9 @@ for (const folder of ["frontend", DEEP]) {
     const mark = path.join(tempDir("pmx-red-seen-"), "seen");
     const { dir, of } = await red({
       installed: { [`${folder}/node_modules/next/index.js`]: "next\n" },
-      commands: { build: `cd ${folder} && test ! -L node_modules && cp node_modules/next/index.js "${mark}" && echo changed > node_modules/next/index.js` },
+      commands: { build: `cd ${folder} && test ! -L node_modules && cp node_modules/next/index.js "${mark}" && echo changed > node_modules/next/index.js`, red: `cd ${folder} && echo changed > node_modules/next/index.js; exit 1` },
     });
+    assert.equal(of.red.status, "pass", of.red.output);
     assert.equal(of.build.status, "fail", of.build.output);
     assert.match(of.build.reason, /already passed/);
     assert.equal(readFileSync(mark, "utf8"), "next\n");
@@ -176,12 +223,16 @@ test("next-copied: a criterion that passes only when all packages are linked is 
   for (const id of ["workspace", "nested"]) assert.match(of[id].reason ?? "", /already passed/, `${id}: ${of[id].output}`);
 });
 
-test("next-copied: what does not pass with the copy is judged by a run with links, in a checkout of its own", async () => {
+// A link to a package of the project: the copy is not the whole install.
+const withShared = (dir) => symlinkSync("../../shared", path.join(dir, "frontend/node_modules/shared"));
+
+test("next-copied: what fails with a copy that is not the whole install is judged by a run with links, in a checkout of its own", async () => {
   const runs = path.join(tempDir("pmx-red-runs-"), "runs");
   const { of } = await red({
     installed: { "frontend/node_modules/next/index.js": "next\n" },
+    prepare: withShared,
     commands: {
-      red: `echo red >> "${runs}"; echo "not written yet"; exit 1`,
+      red: `echo red >> "${runs}"; test -L frontend/node_modules && echo "seen with links" || echo "seen with the copy"; exit 1`,
       passes: `echo passes >> "${runs}"; test ! -L frontend/node_modules`,
       leaves: "test -e left && exit 0; touch left; exit 1",
       "tool-in-copy": "test -L frontend/node_modules || exit 127; exit 1",
@@ -190,6 +241,39 @@ test("next-copied: what does not pass with the copy is judged by a run with link
   });
   assert.deepEqual(Object.fromEntries(Object.entries(of).map(([id, r]) => [id, r.status])), { red: "pass", passes: "fail", leaves: "pass", "tool-in-copy": "pass", "tool-in-links": "inconclusive" });
   assert.deepEqual(readFileSync(runs, "utf8").trim().split("\n"), ["red", "passes", "red"]);
+  assert.match(of.red.output, /with a copy of node_modules\nseen with the copy\n[^]*with node_modules linked \(the verdict\)\nseen with links/);
+});
+
+test("next-copied: a run with links that passes because Next.js did not start is not the verdict", async () => {
+  const says = path.join(tempDir("pmx-red-says-"), "says.txt");
+  writeFileSync(says, "Error: Could not find the Next.js package (next/package.json)\n");
+  const { of } = await red({
+    installed: { "frontend/node_modules/next/index.js": "next\n" },
+    prepare: withShared,
+    commands: { gone: `if test -L frontend/node_modules; then cat "${says}"; else echo "built /old-page"; exit 1; fi` },
+  });
+  assert.equal(of.gone.status, "pass", of.gone.reason);
+  assert.match(of.gone.output, /with a copy of node_modules \(the verdict\)\nbuilt \/old-page/);
+});
+
+test("next-copied: a criterion runs once when the copy is the whole install", async () => {
+  const runs = path.join(tempDir("pmx-red-runs-"), "runs");
+  const { of } = await red({
+    installed: { "node_modules/tool/index.js": "\n", "frontend/node_modules/next/index.js": "next\n", [`${DEEP}/node_modules/dep/index.js`]: "\n" },
+    prepare: (dir) => (symlinkSync("next", path.join(dir, "frontend/node_modules/alias")), symlinkSync("../../node_modules/tool", path.join(dir, "frontend/node_modules/tool"))),
+    commands: { red: `echo red >> "${runs}"; exit 1`, copies: `test ! -L node_modules && test ! -L frontend/node_modules && test ! -L ${DEEP}/node_modules` },
+  });
+  assert.equal(of.red.status, "pass");
+  assert.match(of.copies.reason ?? "", /already passed/, "a link beside the copies");
+  assert.equal(readFileSync(runs, "utf8"), "red\n");
+});
+
+test("next-copied: a criterion that was cut does not run again", async () => {
+  const runs = path.join(tempDir("pmx-red-runs-"), "runs");
+  const { of } = await redWith({ env: { PMX_VERIFY_LIMIT_SEC: "2" }, installed: { "frontend/node_modules/next/index.js": "next\n" }, prepare: withShared, commands: { hangs: `echo hangs >> "${runs}"; sleep 30` } });
+  assert.equal(of.hangs.status, "inconclusive");
+  assert.ok(of.hangs.timedOut);
+  assert.equal(readFileSync(runs, "utf8"), "hangs\n");
 });
 
 test("deep-packages: without Next.js a criterion runs once", async () => {

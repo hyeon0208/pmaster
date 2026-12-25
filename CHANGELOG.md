@@ -26,8 +26,8 @@
   - A command behind more than ten such tools is blocked. The message says to run it without them.
 - The guard reads the command after a comment such as `# don't`. Before, a lone quote in a comment could hide everything after it when the text also had `2>&1` or `${x}`, and so could a heredoc with a lone `(` in a quoted `$( … )`. Everything it blocked before is still blocked. Of about 67,000 real commands one more is blocked: a write to a protected file that such a comment had hidden.
 - The red check of `scripts/verify` (a new criterion must fail before its code exists) now has the installed packages of every folder, not only of the project and the folders right under it. Before, a criterion in `templates/frontend/nextjs` could count as red only because its packages were missing.
-  - A folder with Next.js gets a copy of `node_modules` instead of a link, which `next build` refuses. On a disk without copy-on-write this takes the time and space of a full copy. When the copy fails, the result is INCONCLUSIVE and says why.
-  - A criterion that does not pass with the copy runs again with links only, and that run decides. So in a project with Next.js a criterion that is really red runs twice.
+  - Where Next.js is installed, all `node_modules` are copied, because `next build` refuses links. Elsewhere only folders two or more levels deep are copied, so that a criterion cannot change what is installed there. On a disk without copy-on-write this takes the time and space of a full copy. When the copy fails, the result is INCONCLUSIVE and says why.
+  - In a project with Next.js and npm workspaces or `file:` dependencies, a criterion that fails with the copy runs a second time with links to the installed packages, and that run decides. The log keeps both outputs.
   - Not yet: `next build` of an app that imports another package of the project (an npm workspace or a `file:` dependency) whose build output is not in git still fails there, as before.
   - `npx` that does not find the package (`npx canceled due to missing packages`, or the `tsc` of another package) is a tool problem: INCONCLUSIVE instead of a failure.
 

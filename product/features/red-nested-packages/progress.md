@@ -42,3 +42,12 @@ T-153: 깊은 폴더의 패키지도 이어 주기.
 - 2026-12-26 verify: 새 테스트 18개, 바꾼 코드를 거치는 기존 테스트 파일 21개 통과. 코드를 일부러 열다섯 가지로 망가뜨린 복사본에서 새 테스트가 모두 실패함(하나는 처음에 놓쳐 테스트를 고친 뒤 잡음)
 - 2026-12-26 verify: 실제 Next.js 템플릿의 `next build`와 vitest(깊은 폴더, 바로 아래 폴더), 복사 도중 SIGTERM으로 멈추기를 이 코드로 다시 확인함 (human interventions: 0, none)
 - 2026-12-26 verify: 실제 `next build`로 내부 패키지를 불러 쓰는 앱 둘을 main과 견줌(Next.js 템플릿의 패키지를 복사하고 링크는 직접 만든 workspaces). 결과물이 git에 있는 패키지를 쓰는 앱은 맞는 실패 → already passed로 맞게 바뀜. 결과물이 git에 없는 패키지를 쓰는 앱은 main과 같이 맞는 실패로 셈: 복사본에서는 `Module not found`, 링크로는 `Could not find the Next.js package`(T-168)
+- 2026-12-26 4회차 검토(실행기): 치명적 1건, 중요 1건, 작은 것 4건. 모두 맞아서 고침. 3회차 decision의 "링크만 있는 실행은 main과 같은 조건"은 깊은 폴더에서 틀렸음: main은 그 폴더를 링크하지 않았고, 링크하니 옛 커밋의 기준이 쓴 것이 지금 설치된 패키지를 바꿈
+- 2026-12-26 decision: 깊은 폴더는 언제나 복사하고, 링크는 main이 링크하던 두 자리(저장소, 바로 아래 폴더)에만 둠. 두 번째 실행에서 깊은 복사본의 밖으로 나가는 링크는 지금 설치된 자리를 가리킴 — main이 건드리지 않던 폴더를 바꾸지 않으면서 내부 패키지의 빌드 결과가 보임 (by 자율 작업)
+- 2026-12-26 decision: Next.js가 있으면 모든 `node_modules`를 복사하고, 복사본이 설치 전체이면 한 번만 돌림 — 검토자가 권한 방법. 일부만 복사할 때보다 두 번 도는 일이 적고 pnpm workspace의 `next build`도 됨. 대신 Next.js와 관계없는 폴더도 복사함 (by 자율 작업)
+- 2026-12-26 decision: 두 번째 실행이 Next.js의 거절 문구를 내고 통과하면 첫 실행으로 판정하고, 끊긴 기준은 다시 돌리지 않으며, 로그에 두 출력을 모두 남김 (by 자율 작업)
+- 2026-12-26 decision: 저장소와 바로 아래 폴더의 링크로 지금 설치된 것이 바뀔 수 있는 것은 main과 같아 T-170으로 남김 — 모든 프로젝트에 복사 비용이 생기는 일이라 따로 정함 (by 자율 작업)
+- 2026-12-26 fix: 직접 찾은 것 하나를 함께 고침: 깊은 폴더의 `node_modules`가 저장소의 것으로 이어진 링크이면 따로 복사하지 않음(복사하면 React가 두 벌이 됨)
+- 2026-12-26 verify: 실제 Prisma 6.19.0에서 `prisma generate`를 하는 기준과 `node_modules/.prisma`를 지우는 기준을 돌린 뒤 지금 설치된 것을 봄. `apps/web`(Next.js 있음, 없음)과 Next.js가 있는 `frontend`에서 모두 그대로임(`frontend`는 main에서는 바뀜). `checkRed`를 불러 확인했고 `scripts/verify` 전체를 두 번 돌려 보지는 않음
+- 2026-12-26 verify: 실제 Next.js 16.4.6: workspace에서 `/old-page`가 없어졌는지 보는 기준이 맞게 실패함(main은 already passed). pnpm 10 workspace에서 `next build`와 React hook을 쓰는 내부 패키지가 already passed, 구현이 없는 기준은 맞게 실패함(main은 셋 다 INCONCLUSIVE). 3회차의 두 프로젝트 기준 13개는 그때와 같은 결과
+- 2026-12-26 verify: 새 테스트 29개, 바꾼 코드를 거치는 기존 테스트 파일 21개 통과. 코드를 일부러 스물네 가지로 망가뜨린 복사본에서 새 테스트가 모두 실패함(하나는 처음에 놓쳐 테스트를 더한 뒤 잡음). 실제 Next.js 템플릿의 `next build`와 vitest, 복사 도중 SIGTERM으로 멈추기도 다시 확인함 (human interventions: 0, none)
