@@ -92,3 +92,36 @@ test("a moved test file with a Korean path is compared under its new path, not a
   commit(dir, {}, "move");
   assert.equal(verify(dir).status, 0);
 });
+
+const countsTests = (file, samples) => {
+  const wrong = samples.filter(({ text, tests }) => measure(file, text).tests !== tests);
+  assert.deepEqual(wrong.map((s) => s.why), []);
+};
+
+test("count-js-text: comment signs in strings, templates, regular expressions and line comments hide no test", () => {
+  const { js, regexAfter, divisionAfter } = S.text;
+  const after = ({ text, tests, starts }) => starts.map((start) => ({ why: `after "${start}"`, text: text.replace("@", () => start), tests }));
+  countsTests("frontend/src/a.test.tsx", [...js, ...after(regexAfter), ...after(divisionAfter)]);
+});
+
+test("count-kotlin-text: comment signs in strings, raw strings, characters and backtick names hide no test", () => {
+  countsTests(KT, S.text.kotlin);
+});
+
+test("count-kotlin-nested: a Kotlin block comment ends at its own end, not at that of a comment inside it", () => {
+  countsTests(KT, S.text.nested);
+});
+
+test("count-deleted-between: a test deleted or disabled between two strings with comment signs fails verify", () => {
+  for (const [file, s] of [[S.between.js.file, S.between.js], [KT, S.between.kotlin]]) {
+    const dir = tempProject({ [file]: s.all });
+    write(dir, file, s.deleted);
+    const deleted = verify(dir);
+    assert.equal(deleted.status, 1, deleted.stdout);
+    assert.ok(deleted.stdout.includes(`fewer tests than the merge-base (${file} 3 -> 2)`), deleted.stdout);
+    write(dir, file, s.disabled);
+    const disabled = verify(dir);
+    assert.equal(disabled.status, 1, disabled.stdout);
+    assert.ok(disabled.stdout.includes(`more skipped or disabled tests than the merge-base (${file} 0 -> 1)`), disabled.stdout);
+  }
+});

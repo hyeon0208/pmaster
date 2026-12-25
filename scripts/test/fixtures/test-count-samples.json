@@ -19,5 +19,76 @@
     "commentedOut": "// it('a', () => {})\n/* test('b', () => {}) */\nit('c', () => { fetch('http://x//y') })",
     "skipIf": "it.skipIf(true)('a', () => {})\ntest.concurrent.skip('b', () => {})",
     "conditionalSkip": "test(\"a\", { skip }, () => {})"
+  },
+  "text": {
+    "js": [
+      {"why":"double quotes","text":"fetch(\"+refs/heads/*:refs/x\")\ntest('b', () => {})\nf('*/')\n","tests":1},
+      {"why":"an escaped double quote","text":"f(\"a\\\"/*\")\ntest('b', () => {})\nf('*/')\n","tests":1},
+      {"why":"single quotes with an escaped quote","text":"f('it\\'s src/**')\ntest('b', () => {})\nf('*/')\n","tests":1},
+      {"why":"a string that goes on after a line end","text":"f('a\\\n/*')\ntest('b', () => {})\nf('*/')\n","tests":1},
+      {"why":"two slashes in a string","text":"f('a//b'); test('b', () => {})\n","tests":1},
+      {"why":"a template over lines","text":"f(`a\n'/*`)\ntest('b', () => {})\nf('*/')\n","tests":1},
+      {"why":"a template with an escaped backtick","text":"f(`\\`/*`)\ntest('b', () => {})\nf('*/')\n","tests":1},
+      {"why":"a template with an escaped ${","text":"f(`\\${/*`)\ntest('b', () => {})\nf('*/')\n","tests":1},
+      {"why":"a template with a string inside its braces","text":"f(`${g('`/*')}`)\ntest('b', () => {})\nf('*/')\n","tests":1},
+      {"why":"a template with braces inside its braces","text":"f(`${g({ x: 1 }, '`/*')}`)\ntest('b', () => {})\nf('*/')\n","tests":1},
+      {"why":"a template after its braces","text":"f(`${x}/*`)\ntest('b', () => {})\nf('*/')\n","tests":1},
+      {"why":"a template inside a template","text":"f(`x ${y ? `/* ${z}` : '//'} /*`)\ntest('b', () => {})\nf('*/')\n","tests":1},
+      {"why":"a comment inside the braces of a template","text":"f(`${x /* ` */}`) // test('x', () => {})\ntest('b', () => {})\n","tests":1},
+      {"why":"a regular expression with escapes","text":"assert.match(x, /src\\/\\*\\*/)\ntest('b', () => {})\nassert.doesNotMatch(y, /gone\\/\\*\\*/)\n","tests":1},
+      {"why":"a regular expression with a quote after an escaped slash","text":"f(/\\/`/, `/*`)\ntest('b', () => {})\nf('*/')\n","tests":1},
+      {"why":"a regular expression with a slash in brackets","text":"f(/[/`]/, `/*`)\ntest('b', () => {})\nf('*/')\n","tests":1},
+      {"why":"a regular expression with an escaped bracket in brackets","text":"f(/[\\]/`]/, `/*`)\ntest('b', () => {})\nf('*/')\n","tests":1},
+      {"why":"a regular expression with a comment sign in brackets, after a comment line","text":"const q = [\n  // why\n  /[/*]/,\n]\ntest('b', () => {})\nf('*/')\n","tests":1},
+      {"why":"a regular expression with quotes after a comment line, and a template later","text":"const q = [\n  // any quote\n  /[\"'`]/,\n]\ntest('a', () => {})\n// test('x', () => {})\ntest('c', () => { f(`y`) })\n","tests":2},
+      {"why":"slashes after one another in a regular expression that is not seen as one","text":"}\n/a\\//.test(y); test('b', () => {})\n","tests":1},
+      {"why":"a line comment with a comment sign","text":"// all of src/**\ntest('b', () => {})\nf('*/')\n","tests":1},
+      {"why":"quotes in comments","text":"// don't ` \"\n/* it's `\ntest('x', () => {})\n*/\ntest('b', () => {})\n/* test('z') */\n// test('y') `\n","tests":1},
+      {"why":"a quote in the text of a page","text":"<p>Don't</p>\n// test('x', () => {})\ntest('b', () => {})\n","tests":1},
+      {"why":"a double quote in the text of a page","text":"<p>5\" wide</p>\n// test(\"x\", () => {})\ntest('b', () => {})\n","tests":1},
+      {"why":"an address in the text of a page","text":"<a>http://x.y</a>; test('b', () => {})\n","tests":1},
+      {"why":"a backtick that is never closed","text":"<p>`</p>\n// test('x', () => {})\ntest('b', () => {})\n","tests":1}
+    ],
+    "regexAfter": {"text":"@ /[`]/.test(f(`/*`))\ntest('b', () => {})\nf('*/')\n","tests":1,"starts":["","(","x,","x =","x:","[","!","x && !","x &&","x ||","x ?","{","x;","=>","x +","return","typeof","case","await","y of","y in","else","if (x)","if (f(x))","while(x)","for (;;)","for await (y of z)","with (x)","x = // why\n","x = /* why */","return /* why */"]},
+    "divisionAfter": {"text":"@ /2; // test('x', () => {})\ntest('b', () => {})\n","tests":1,"starts":["x","2","(x + y)","f(x)","f(if (x) y)","x.if (y)","x[0]","n!","f(x)!","x[0]!","i++","'s'","`s`","x.of","$in","x /* return */","x // return\n"]},
+    "kotlin": [
+      {"why":"a path pattern","text":"f(\"src/**\")\nThen(\"b\") { }\nf(\"*/\")\n","tests":1},
+      {"why":"an escaped quote","text":"f(\"a\\\"/*\")\nThen(\"b\") { }\nf(\"*/\")\n","tests":1},
+      {"why":"two slashes in a string","text":"f(\"a//b\"); Then(\"b\") { }\n","tests":1},
+      {"why":"a quote that is never closed on its line","text":"a \"\n// Then(\"x\") { }\nThen(\"b\") { }\n","tests":1},
+      {"why":"a raw string over lines, with quotes","text":"f(\"\"\"\n a/* \n\"\"\")\nThen(\"b\") { }\nf(\"*/\")\n","tests":1},
+      {"why":"a raw string that ends with a backslash","text":"f(\"\"\"C:\\\"\"\") // Then(\"x\") { }\nf(\"\"\"y\"\"\")\nThen(\"b\") { }\n","tests":1},
+      {"why":"a raw string that ends with a quote","text":"f(\"\"\"say \"hi\"\"\"\") // Then(\"x\") { }\nThen(\"b\") { }\n","tests":1},
+      {"why":"a string inside the braces of a string","text":"f(\"${m[\"/*\"]}\")\nThen(\"b\") { }\nf(\"*/\")\n","tests":1},
+      {"why":"braces inside the braces of a string","text":"f(\"${g { } + h(\"/*\")}\")\nThen(\"b\") { }\nf(\"*/\")\n","tests":1},
+      {"why":"a string after its braces","text":"f(\"${x}/*\")\nThen(\"b\") { }\nf(\"*/\")\n","tests":1},
+      {"why":"an escaped $ in a string","text":"f(\"\\${/*\")\nThen(\"b\") { }\nf(\"*/\")\n","tests":1},
+      {"why":"a raw string inside the braces of a raw string","text":"f(\"\"\"${m[\"\"\"/*\"\"\"]}\"\"\")\nThen(\"b\") { }\nf(\"*/\")\n","tests":1},
+      {"why":"a raw string where one $ is text","text":"f($$\"\"\"${ ' \"\"\") // Then(\"x\") { } '\nThen(\"b\") { }\n","tests":1},
+      {"why":"a string where one $ is text","text":"f($$\"${ '\") // Then(\"x\") { }\nThen(\"b\", 'y') { }\n","tests":1},
+      {"why":"a quote as a character","text":"val q = '\"'; f(\"/*\")\nThen(\"b\") { }\nf(\"*/\")\n","tests":1},
+      {"why":"an escaped character","text":"val e = '\\''; val q = '\"'; f(\"/*\")\nThen(\"b\") { }\nf(\"*/\")\n","tests":1},
+      {"why":"a name in backticks","text":"@Test fun `a /* b`() {}\n@Test fun b() {}\nf(\"*/\")\n","tests":2},
+      {"why":"a name in backticks with one quote","text":"fun `5\" // it's`() {}; Then(\"b\") { }\n","tests":1},
+      {"why":"a line comment with a comment sign","text":"// all of src/**\nThen(\"b\") { }\nf(\"*/\")\n","tests":1},
+      {"why":"a comment right after a colon","text":"val a://Then(\"x\") { }\n  String = \"y\"\nThen(\"b\") { }\n","tests":1}
+    ],
+    "nested": [
+      {"why":"a block with a doc comment inside","text":"Then(\"a\") { }\n/*\n/** why */\nThen(\"x\") { }\n/* */ */\nThen(\"b\") { }\n","tests":2},
+      {"why":"a block with two levels inside","text":"/* /* /* */ Then(\"x\") { } */ Then(\"y\") { } */ Then(\"b\") { }\n/* c */\n","tests":1}
+    ]
+  },
+  "between": {
+    "js": {
+      "file": "scripts/test/a.test.mjs",
+      "all": "test(\"a\", () => { f(\"src/**\") })\ntest(\"b\", () => {})\ntest(\"c\", () => { f(\"x/*/y\") })\n",
+      "deleted": "test(\"a\", () => { f(\"src/**\") })\ntest(\"c\", () => { f(\"x/*/y\") })\n",
+      "disabled": "test(\"a\", () => { f(\"src/**\") })\ntest.skip(\"b\", () => {})\ntest(\"c\", () => { f(\"x/*/y\") })\n"
+    },
+    "kotlin": {
+      "all": "Then(\"a\") { f(\"src/**\") }\nThen(\"b\") { }\nThen(\"c\") { f(\"x/*/y\") }\n",
+      "deleted": "Then(\"a\") { f(\"src/**\") }\nThen(\"c\") { f(\"x/*/y\") }\n",
+      "disabled": "Then(\"a\") { f(\"src/**\") }\nxThen(\"b\") { }\nThen(\"c\") { f(\"x/*/y\") }\n"
+    }
   }
 }
