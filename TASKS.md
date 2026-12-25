@@ -89,6 +89,8 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-155 [scripts] 자율 작업 20261225-020347의 최종 점검에서 나온 문제(FINAL-FIX): pmx-init이 명령을 실행한 저장소에만 적힌 git 이름도 있는 것으로 쳐서, 새 프로젝트의 첫 커밋이 git이 지어낸 이름으로 만들어질 수 있음. 최종 점검의 폴더에는 그런 설정이 있어 기존 테스트가 실패함 -> feature: init-identity -> files: scripts/lib/install/install.mjs, scripts/test/pmx-init.test.mjs, CHANGELOG.md -> verify: `node --test scripts/test/pmx-init.test.mjs` -> skill: pmx-run -> commit: fix: pmx-init does not count a git user set only in the current repository
+
 ## Completed
 
 - [x] T-140 [docs][scripts] (사용자 요청 2026-12-25) 서비스 위키: 받은 문서를 위키로 정리하는 스킬. 새 페이지, 바뀔 페이지, 서로 다른 내용을 보여 주고 승인 뒤에 씀. 원본은 `docs/raw/`(git에 안 올림). 기획: `product/features/service-wiki/intent.md` -> depends: T-139 -> feature: wiki-ingest -> files: .claude/skills/pmx-wiki/SKILL.md, .claude/skills/pmx-run/SKILL.md, SKILLS.md, AGENTS.md, .gitignore, scripts/lib/install/install.mjs, scripts/lib/install/adopt.mjs, scripts/lib/install/update.mjs, docs/adr/, docs/wiki/README.md, docs/wiki/index.md, docs/topics/pmx-update.md, docs/project/features.md, docs/documents.md, docs/documents.ko.md, docs/documents.zh.md, docs/how-it-works.md, docs/how-it-works.ko.md, docs/how-it-works.zh.md, README.md, README.ko.md, README.zh.md, CHANGELOG.md, scripts/test/wiki-ingest.test.mjs, scripts/test/pmx-update-base.test.mjs -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: file documents into the wiki
