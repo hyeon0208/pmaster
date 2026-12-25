@@ -108,13 +108,7 @@ export function stopRunning() {
     signalAll(leader, procs, "SIGKILL");
     return procs.map((p) => describe({ ...p, command: shortCommand(p.args) }));
   });
-  for (const temp of current.values()) {
-    try {
-      rmSync(temp, REMOVE);
-    } catch (e) {
-      notRemoved(temp, e);
-    }
-  }
+  for (const temp of current.values()) removeTemp(temp);
   return left;
 }
 
@@ -122,6 +116,13 @@ export function stopRunning() {
 // result, but is named: folders left here once filled the disk.
 const REMOVE = { recursive: true, force: true, maxRetries: 3 };
 const notRemoved = (temp, e) => console.error(`[verify] could not remove the temp folder ${temp}: ${e.code ?? e.message}`);
+export function removeTemp(temp) {
+  try {
+    rmSync(temp, REMOVE);
+  } catch (e) {
+    notRemoved(temp, e);
+  }
+}
 
 // Runs a command in its own process group, with a temp folder of its own that is removed when it ends.
 // Past timeoutSec, or when no process of it used any CPU or printed for IDLE_SEC, the whole group is killed and

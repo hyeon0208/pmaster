@@ -1,7 +1,7 @@
 // The red check at the commit that added a criterion: which node_modules it gets, and what a missing package means (T-153).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, lstatSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { checkRed, checkRedFromTests } from "../lib/verify/red.mjs";
 import { acceptance, commit, item, sh, tempProject, write } from "./verify-helpers.mjs";
@@ -11,14 +11,15 @@ const DEEP = "templates/frontend/app";
 const FILE = "product/features/demo/acceptance.json";
 
 // Commits one criterion per command and runs the red check on them; installed are files that git ignores.
-async function red({ commands, installed = {}, prepare = () => {} }) {
+async function red({ commands, installed = {}, prepare = () => {}, then = () => {}, onStart }) {
   const dir = tempProject({ "frontend/package.json": "{}\n", [`${DEEP}/package.json`]: "{}\n" });
   for (const [f, text] of Object.entries(installed)) write(dir, f, text);
   prepare(dir);
   const items = Object.entries(commands).map(([id, command]) => item(id, command));
   commit(dir, { [FILE]: acceptance("demo", items) });
+  then(dir);
   const mergeBase = sh(dir, "git rev-parse main").stdout.trim();
-  const results = await checkRed({ top: dir, rootRel: "", root: dir, mergeBase, items: items.map((i) => ({ feature: "demo", rel: FILE, item: i })) });
+  const results = await checkRed({ onStart, top: dir, rootRel: "", root: dir, mergeBase, items: items.map((i) => ({ feature: "demo", rel: FILE, item: i })) });
   return { dir, of: Object.fromEntries(results.map((r) => [r.id, r])) };
 }
 
@@ -45,6 +46,15 @@ test("deep-packages: a deep folder that only the uncommitted tests bring gets th
   write(dir, `${DEEP}/node_modules/dep/index.js`, "module.exports = 1;\n");
   const [r] = await checkRedFromTests({ top: dir, rootRel: "", root: dir, items: [{ feature: "demo", rel: FILE, item: one }], changed: [FILE, `${DEEP}/new.test.mjs`] });
   assert.match(r.reason ?? "", /already passed/, r.output);
+});
+
+test("deep-packages: a folder without Next.js gets a link, and links that are in git are not followed", async () => {
+  const { of } = await red({
+    installed: { [`${DEEP}/node_modules/dep/index.js`]: "\n" },
+    prepare: (dir) => symlinkSync(".", path.join(dir, "loop")),
+    commands: { one: `test -L loop && test -L ${DEEP}/node_modules` },
+  });
+  assert.match(of.one.reason ?? "", /already passed/, of.one.output);
 });
 
 // Next.js refuses a node_modules that is linked from outside the project; `test ! -L` stands in for that.
@@ -77,26 +87,110 @@ test("next-copied: a node_modules that is a link itself is copied from where it 
   assert.match(of.build.reason ?? "", /already passed/, of.build.output);
 });
 
-test("next-copied: a node_modules that cannot be copied leaves the criterion undecided", async () => {
-  const mark = path.join(tempDir("pmx-red-ran-"), "ran");
-  const bin = tempDir("pmx-red-bin-");
-  writeFileSync(path.join(bin, "cp"), "#!/bin/sh\nexit 1\n");
-  chmodSync(path.join(bin, "cp"), 0o755);
-  const PATH = process.env.PATH;
-  let done;
-  try {
-    done = await red({
-      installed: { [`${DEEP}/node_modules/next/index.js`]: "next\n" },
-      prepare: () => (process.env.PATH = `${bin}:${PATH}`),
-      commands: { build: `touch "${mark}"; exit 1` },
-    });
-  } finally {
-    process.env.PATH = PATH;
+// Runs the check with these variables set, and with this shell script as cp when it is given.
+async function redWith({ cp, env = {}, ...options }) {
+  const vars = { ...env };
+  if (cp) {
+    const bin = tempDir("pmx-red-bin-");
+    writeFileSync(path.join(bin, "cp"), `#!/bin/sh\n${cp}\n`);
+    chmodSync(path.join(bin, "cp"), 0o755);
+    vars.PATH = `${bin}:${process.env.PATH}`;
   }
-  assert.equal(done.of.build.status, "inconclusive", done.of.build.reason);
-  assert.match(done.of.build.reason, /templates\/frontend\/app/);
-  assert.ok(!existsSync(mark), "the criterion ran without its packages");
-  assert.equal(sh(done.dir, "git worktree list").stdout.trim().split("\n").length, 1, "the worktree is left");
+  const before = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+  try {
+    return await red({ ...options, prepare: (dir) => (options.prepare?.(dir), Object.assign(process.env, vars)) });
+  } finally {
+    for (const [k, v] of Object.entries(before)) v === undefined ? delete process.env[k] : (process.env[k] = v);
+  }
+}
+const NEXT = { [`${DEEP}/node_modules/next/index.js`]: "next\n" };
+
+for (const [what, cp, env, reason] of [
+  ["says why", 'echo "cp: secret.js: Permission denied" >&2; exit 1', {}, /templates\/frontend\/app.*Permission denied/],
+  ["says that it was cut", "sleep 30", { PMX_VERIFY_LIMIT_SEC: "1" }, /templates\/frontend\/app.*timed out after 1s/],
+]) {
+  test(`next-copied: a node_modules that cannot be copied leaves the criterion undecided and ${what}`, async () => {
+    const mark = path.join(tempDir("pmx-red-ran-"), "ran");
+    const started = [];
+    const { dir, of } = await redWith({ cp, env, installed: NEXT, commands: { build: `touch "${mark}"; exit 1` }, onStart: (name) => started.push(name) });
+    assert.equal(of.build.status, "inconclusive", of.build.reason);
+    assert.match(of.build.reason, reason);
+    assert.equal(Boolean(of.build.timedOut), "PMX_VERIFY_LIMIT_SEC" in env);
+    assert.deepEqual(started, ["red-copy-node_modules"], "a verify that is killed now does not say where it was");
+    assert.ok(!existsSync(mark), "the criterion ran without its packages");
+    assert.equal(sh(dir, "git worktree list").stdout.trim().split("\n").length, 1, "the worktree is left");
+  });
+}
+
+test("next-copied: the next way of copying starts without what the failed one left", async () => {
+  const calls = path.join(tempDir("pmx-red-calls-"), "calls");
+  const real = sh(".", "command -v cp").stdout.trim();
+  const { of } = await redWith({
+    cp: `[ -e "${calls}" ] && exec "${real}" "$@"\ntouch "${calls}"\nmkdir -p "$DST/half"\nexit 1`,
+    installed: NEXT,
+    commands: { build: `cd ${DEEP} && test -f node_modules/next/index.js && test ! -e node_modules/half` },
+  });
+  assert.match(of.build.reason ?? "", /already passed/, of.build.output);
+});
+
+test("next-copied: a copy with a read-only folder does not stay in the temp folder", async () => {
+  const TMPDIR = tempDir("pmx-red-tmp-");
+  let own;
+  try {
+    await redWith({
+      env: { TMPDIR },
+      installed: NEXT,
+      prepare: (dir) => chmodSync((own = path.join(dir, DEEP, "node_modules/next")), 0o555),
+      commands: { build: "exit 1" },
+    });
+    assert.deepEqual(readdirSync(TMPDIR).filter((f) => f.startsWith("pmx-red-")), []);
+  } finally {
+    chmodSync(own, 0o755);
+  }
+});
+
+// npm links the packages of a workspace and file: dependencies with relative links: node_modules/shared -> ../../shared.
+test("next-copied: a package of the project keeps its build output, and its code is that of the commit", async () => {
+  const { of } = await red({
+    installed: { "frontend/node_modules/next/index.js": "next\n", "shared/dist/index.js": "module.exports = 1;\n", "shared/.env": "KEY=1\n", "shared/node_modules/dep/index.js": "\n", "tool/dist/index.js": "\n" },
+    prepare: (dir) => {
+      write(dir, ".git/info/exclude", "dist/\n.env\n");
+      write(dir, "shared/package.json", '{"name":"shared","main":"dist/index.js"}\n');
+      write(dir, "shared/src/index.js", "old\n");
+      write(dir, "tool/package.json", '{"name":"tool"}\n'); // no entry point: an app, which nothing imports
+      sh(dir, "git add -A && git commit -qm shared");
+      mkdirSync(path.join(dir, "frontend/node_modules/@acme"), { recursive: true });
+      symlinkSync("../../shared", path.join(dir, "frontend/node_modules/shared"));
+      symlinkSync("../../../shared", path.join(dir, "frontend/node_modules/@acme/shared"));
+      symlinkSync("../../tool", path.join(dir, "frontend/node_modules/tool"));
+    },
+    then: (dir) => write(dir, "shared/src/index.js", "new\n"),
+    commands: {
+      plain: `cd frontend && node -e "require('shared')"`,
+      scoped: `cd frontend && node -e "require('@acme/shared')"`,
+      unwritten: `cd frontend && node -e "require('shared'); require('./feature.js')"`,
+      code: "grep -q old frontend/node_modules/shared/src/index.js",
+      dependencies: "test -f shared/node_modules/dep/index.js && test ! -L shared/node_modules",
+      secrets: "test ! -e shared/.env",
+      app: "test ! -e tool/dist",
+    },
+  });
+  for (const id of ["plain", "scoped", "code", "dependencies", "secrets", "app"]) assert.match(of[id].reason ?? "", /already passed/, `${id}: ${of[id].output}`);
+  assert.equal(of.unwritten.status, "pass", of.unwritten.output);
+});
+
+test("next-copied: a linked package that the commit does not have is the installed one", async () => {
+  const outside = tempDir("pmx-red-outside-");
+  write(outside, "index.js", "module.exports = 1;\n");
+  const TMPDIR = path.join(tempDir("pmx-red-tmp-"), "deeper"); // so that the relative link does not fit there by chance
+  mkdirSync(TMPDIR);
+  const { of } = await redWith({
+    env: { TMPDIR },
+    installed: { "frontend/node_modules/next/index.js": "next\n" },
+    prepare: (dir) => symlinkSync(path.relative(realpathSync(path.join(dir, "frontend/node_modules")), realpathSync(outside)), path.join(dir, "frontend/node_modules/outside")),
+    commands: { one: `cd frontend && node -e "require('outside')"` },
+  });
+  assert.match(of.one.reason ?? "", /already passed/, of.one.output);
 });
 
 // What npx printed where the package was not installed (npm 11, 2026-12-26). Never print these texts from here: the red
