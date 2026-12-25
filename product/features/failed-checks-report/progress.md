@@ -20,3 +20,4 @@ T-088: 실패한 고정 검사를 보고서에 짧고 빠짐없이, 공개해도
 - 2026-12-26 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
 - 2026-12-26 확인 못 함: 실제 밤샘 실행의 보고서와 GitHub 이슈에서 보이는 모습(가짜 `gh`·`claude`에 진짜 `scripts/verify`로만 확인)
 - 2026-12-26 확인 못 함: Linux(이 컴퓨터의 macOS에서만 돌림, CI가 Linux에서 돌림)
+- 2026-12-26 self-correct: nothing due

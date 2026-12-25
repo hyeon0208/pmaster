@@ -403,7 +403,6 @@ test("safe-to-publish-1: the first finding stays fixed", () => {
   }
 });
 
-// Only asks which folders would go: nothing is removed here.
 test("safe-to-publish-2: the second finding stays fixed", () => {
   const to = path.join(tempDir("acl-records-"), "checks");
   const inside = `${to}/20261226-000000-abc`;
