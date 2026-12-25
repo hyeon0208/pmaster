@@ -15,3 +15,11 @@ T-153: 깊은 폴더의 패키지도 이어 주기.
 - 2026-12-26 decision: lockfile이 달라도 지금 설치된 것을 씀 — 전과 같음. 막으면 패키지를 더하는 작업은 끝낼 수 없음 (by 자율 작업)
 - 2026-12-26 approved: intent and acceptance (3 items) by 자율 작업
 - 2026-12-26 approved: acceptance (bug, 3 items) by 자율 작업
+- 2026-12-26 red: `test: red-nested-packages acceptance criteria` — 새 테스트 8개가 고치기 전 코드에서 모두 실패. 그 뒤 테스트 준비 코드 하나를 고침(링크인 `node_modules`가 git에 커밋되던 것)이고, 고친 테스트도 고치기 전 코드에서 8개 모두 실패
+- 2026-12-26 fix: `linkNodeModules`를 `bringNodeModules`로 바꿔 모든 폴더를 따라가고, `next`가 있으면 복사함. 도구 문제 목록에 문구 두 개를 더함
+- 2026-12-26 verify: 완료 기준 3개(테스트 8개), 구현 전 확인을 쓰는 기존 테스트 파일 6개, `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 PR의 CI가 돌림 (human interventions: 0, none)
+- 2026-12-26 verify: 실제 Next.js 템플릿을 깊은 폴더와 바로 아래 폴더에 두고 구현 전 확인을 돌림. 두 곳 모두 `next build`와 vitest가 됨(기준 3개에 15초, 둘을 함께 돌림)
+- 2026-12-26 verify: 복사 도중 verify를 SIGTERM으로 멈추면 바로 끝나고 worktree, 프로세스, 임시 폴더가 남지 않음(멈춰 있는 가짜 `cp`)
+- 2026-12-26 확인 못 함: Linux에서 새 테스트와 Next.js 복사에 걸리는 시간(macOS에서만 돌림, 새 테스트는 CI가 Linux에서 돌림)
+- 2026-12-26 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-26 self-correct: nothing due
