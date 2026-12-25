@@ -134,7 +134,7 @@ flowchart TD
 ### 검토자의 답을 세는 조건 (T-157, `scripts/lib/auto/review.mjs`)
 
 - 세션이 정상으로 끝났으면 그 답을 센다. Claude Code가 세션을 오류로 표시했어도(`subtype: success`에 `is_error: true`) 답을 끝까지 낸 경우가 있어(2026-12-25 daeta-ai) `notCounted`가 아래를 모두 볼 때만 센다: 시간 초과·정지로 끊기지 않음, 사용 한도 아님, 종료 코드 0이나 1, `api_error_status` 없음, `terminal_reason`이 없거나 `completed`, 답이 `REVIEW_SCHEMA`에 맞음, 세션의 마지막 말이 Claude Code가 받아들인 StructuredOutput 호출이고 내용이 같음(`claude.mjs`의 `handedIn`).
-- 센 답은 머지를 열고 앞 회차의 치명적 지적을 닫을 수 있다. 그래서 모르는 값은 세지 않는 쪽으로 두고, 정상으로 끝난 세션의 규칙(T-158)과 달리 오류로 끝난 세션의 글에서 JSON을 찾아내지 않는다.
+- 센 답은 머지를 열고 앞 회차의 치명적 지적을 닫을 수 있다. 그래서 모르는 값은 세지 않는 쪽으로 두고, 정상으로 끝난 세션의 규칙(T-159)과 달리 오류로 끝난 세션의 글에서 JSON을 찾아내지 않는다.
 - 사용 한도는 `rate_limit_event`로 안다. 답이 없는 오류 세션에서만 글의 "usage limit" 같은 말도 본다(`limitOf`). 답이 있으면 그 글이 검토 내용이라, 거기 적힌 "rate limit"을 한도로 보고 끝없이 기다린다.
 - 왜 `is_error`가 켜지는지는 모른다. 실패한 검토와 오류 표시가 있는데 센 검토의 기록에는 `session` 칸(`subtype`, `is_error`, `exitCode`, `cut`, `terminal_reason`, `api_error_status`, 답이 있었는지)이 있으니, 다시 생기면 이것부터 본다. 세지 않은 답의 내용은 보안 지적일 수 있어 기록과 로그에 적지 않는다.
 - 검토자는 60분(`REVIEW_MS`) 뒤에 끊기고 그때까지 찾은 것은 버려진다. 지시문이 이 제한과 45분 안에 답하라는 것을 알린다. 사용 한도를 기다렸다 이어 가면 제한도 새로 시작하고, 그것도 알린다.

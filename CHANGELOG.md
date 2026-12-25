@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `/pmx-auto` keeps a reviewer's finished answer when Claude Code marks the session as failed at its very end. Before, the answer was thrown away and the task went round once more. A review that timed out, was stopped, hit an API error or did not finish its answer still does not count.
+  - An answer that speaks of a "rate limit" is no longer taken for your own usage limit, which made the run wait and ask again.
+  - Reviewers are told that they have 60 minutes and to answer within 45 with what they have found.
+  - The progress lines say why a reviewer did not answer, that the review is done again, and how that ended. Nobody answered? Then no "0 critical" is shown.
+
 ## v2.1.0
 
 - WEAKER: one reviewer looks at a plan or a change by default (2 or 3 for risky work) instead of 1 to 5 by its size, and the final check of `/pmx-auto` has 1 reviewer instead of 3 when nothing risky was merged. To keep the old counts, set `"review": { "reviewers": { "min": 1, "max": 5 } }` in `workflow.config.json`.
@@ -32,10 +37,6 @@
   - A connected project gets the new form with its next `/pmx-update`. Records in the old form are still read.
   - **Is your connection's pull request stopped by this?** Drop the `chore/pmx-adopt` branch and connect again with this version.
 - `scripts/pmx-init` stops when your git name and email are set only in the repository you run it from. The new project is another repository and does not get them, so its first commit could carry a name git made up. Set them with `git config --global`.
-- `/pmx-auto` keeps a reviewer's finished answer when Claude Code marks the session as failed at its very end. Before, the answer was thrown away and the task went round once more. A review that timed out, was stopped, hit an API error or did not finish its answer still does not count.
-  - An answer that speaks of a "rate limit" is no longer taken for your own usage limit, which made the run wait and ask again.
-  - Reviewers are told that they have 60 minutes and to answer within 45 with what they have found.
-  - The progress lines say why a reviewer did not answer, that the review is done again, and how that ended. Nobody answered? Then no "0 critical" is shown.
 - `/pmx-auto stop` ends the checks that the runner runs on a task at once. Before, it waited for them, often many minutes.
 - The runner of `/pmx-auto` fetches, pushes and calls `gh` from a repository of its own, with the git settings from the start of the run. A leader session that changes the settings of your checkout does not reach it, and a commit you push to a task's branch is not overwritten.
 - With `git.autoMerge` on, `scripts/pmx-session plan` says that `/pmx-auto <tasks>` can make the separate ones at the same time.

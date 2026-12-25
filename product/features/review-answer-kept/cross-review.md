@@ -33,5 +33,5 @@ No outside model answered here; the Claude sub-agents report to the leader.
 
 | Alternative | Choice | Reason |
 |---|---|---|
-| 답을 세는 규칙을 함수 하나로 모으고 Claude는 structured_output만 받기 (fresh-2) | next task | 정상 세션의 규칙을 바꾸는 일이라 이번 요청 밖. T-158 |
+| 답을 세는 규칙을 함수 하나로 모으고 Claude는 structured_output만 받기 (fresh-2) | next task | 정상 세션의 규칙을 바꾸는 일이라 이번 요청 밖. T-159 |
 
