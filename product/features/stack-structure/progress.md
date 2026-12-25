@@ -33,3 +33,5 @@ T-150: 폴더 구조를 고른 기술 스택에 맞추기.
 - 2026-12-25 최신 main(b8264d7) 위로 옮김. 겹친 것은 자동으로 만드는 목차뿐이고, main의 새 자리(`docs/wiki/index.md`)를 따름
 - 2026-12-25 확인: 기준 9개 모두 통과. 관련 시험, 화면 프로젝트 셋의 lint, test, build, `check:docs` 통과
 - 2026-12-25 review: code 1 reviewers, 3 findings (2 fixed), 새 검토자(앞 검토자는 다른 컴퓨터에 있었음). 남은 1개는 승인 범위 밖의 새 검사라 T-152로 등록
+- 2026-12-25 self-correct: nothing due
+- 2026-12-25 re-review: CLEAR (content:fa2078a7690c)
