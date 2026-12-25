@@ -29,7 +29,7 @@ description: Read when you wonder why git in the sessions of autonomous work can
 - 이 값은 맨 나중에 넣는다. 사람이 같은 `GIT_…` 변수를 정해 두었어도 이긴다.
 - `SSH_AUTH_SOCK`은 남긴다. SSH 키로 커밋에 서명하는 저장소에서 리더의 커밋이 모두 실패하지 않게 한다.
 - 끄는 설정은 두지 않는다.
-- 운영체제의 격리(T-163), 재개 때 origin 주소와 홈의 git 설정 확인(T-162), 리더가 없을 때 바뀐 설정과 `.git/hooks`(T-161)는 따로 한다.
+- 운영체제의 격리(T-166), 재개 때 origin 주소와 홈의 git 설정 확인(T-165), 리더가 없을 때 바뀐 설정과 `.git/hooks`(T-164)는 따로 한다.
 
 ## 결과
 
