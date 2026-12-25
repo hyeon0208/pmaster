@@ -267,6 +267,8 @@ const PLAIN = /^[\w \t\n./:,@%+=|&;>-]*$/;
 // an array, the inside of [[ … ]] and the patterns of a case are data, not commands.
 const LEADING = new Set(["if", "then", "elif", "else", "while", "until", "do", "!", "coproc", "nocorrect"]);
 const DATA = new Set(["array", "test", "pattern"]);
+const ARITHMETIC = /^\(\((?:[^()\n]|\([^()\n]*\))*\)\)/; // (( … )) on one line, where # and << are no comment and no heredoc
+const EXPANSION = /^\$\{[^\s|]/; // ${ … }; with a blank or | after the { it runs a command
 // Where the ( at `at` closes, leaving out the ones in quotes; -1 when it does not.
 function closingParen(cmd, at) {
   let depth = 0;
@@ -283,10 +285,23 @@ function closingParen(cmd, at) {
   }
   return -1;
 }
-export function parse(cmd, { comments = false, groups = false } = {}) {
+// Whether the # at i, the first character of a word, starts a comment in a shell. Right after ( ) | & it may be a zsh pattern,
+// (#i) (a|#b) (a)#, so there only when a blank follows or the ( begins a command.
+function startsComment(cmd, i, start) {
+  if (i === start || /^([\s;]|[()|&]#\s)/.test(cmd.slice(i - 1, i + 2)) || /^(&&|\|\|)$/.test(cmd.slice(i - 2, i))) return true;
+  const before = cmd.slice(cmd.lastIndexOf("\n", i - 1) + 1, i - 1).trimEnd();
+  return cmd[i - 1] === "(" && /^$|[;&|({]$/.test(before);
+}
+// comments "shell" (with groups): a # that starts a word is a comment whatever stands before it, and a $( … ) ends where
+// the shell ends it, after the comments, heredocs and case patterns in it (docs/adr/0042). closes is for the parser itself:
+// it reads one $( … ) from start and returns only where it ends (-1: nowhere).
+export function parse(cmd, { comments = false, groups = false, start = 0, closes = null } = {}) {
   const known = groups !== "all"; // whether data is told apart; with "all" every word may be a command
   const within = []; // for groups, what is open: "(", "array", "test", and "pattern" or "body" of a case
-  const skipComments = comments && !NO_COMMENTS.test(cmd);
+  const shell = comments === "shell";
+  const ends = closes ?? new Map(); // where the $( … ) at each place ends, so each is read once however deep it is
+  let expansions = 0; // open ${ … }, where a blank or a # is text
+  const skipComments = comments && !shell && !NO_COMMENTS.test(cmd);
   let seen = ""; // the command up to the last skipped comment, without comments
   let from = 0; // where the text after the last skipped comment starts
   const segs = [];
@@ -305,6 +320,14 @@ export function parse(cmd, { comments = false, groups = false } = {}) {
       const end = e < 0 ? cmd.length : e;
       subs.push(cmd.slice(at + 1, end));
       return end + 1;
+    }
+    if (shell) {
+      const sum = ARITHMETIC.exec(cmd.slice(at + 1));
+      if (!ends.has(at)) ends.set(at, sum ? at + sum[0].length : parse(cmd, { comments, groups, start: at + 2, closes: ends }));
+      if (ends.get(at) >= 0) {
+        subs.push(cmd.slice(at + 2, ends.get(at)));
+        return ends.get(at) + 1;
+      }
     }
     const end = groups ? closingParen(cmd, at + 1) : -1;
     const sure = end >= 0 && !/(?<!<)<<(?!<)|[\s;&|()]#/.test(cmd.slice(at, end)); // a quote in a heredoc or a comment opens nothing
@@ -388,9 +411,16 @@ export function parse(cmd, { comments = false, groups = false } = {}) {
     redirs = [];
     inputs = [];
   };
-  let i = 0;
+  let i = start;
   while (i < cmd.length) {
     const c = cmd[i];
+    const expands = shell && c === "$" && EXPANSION.test(cmd.slice(i, i + 3));
+    if (shell && c === "$" && cmd[i + 1] === "'") {
+      const [all, text] = /^\$'((?:[^'\\]|\\[^])*)'?/.exec(cmd.slice(i)); // \' does not end it
+      add(text.replace(/\\([^])/g, "$1"));
+      i += all.length;
+      continue;
+    }
     if (c === "'") {
       const j = cmd.indexOf("'", i + 1);
       const e = j < 0 ? cmd.length : j;
@@ -401,7 +431,10 @@ export function parse(cmd, { comments = false, groups = false } = {}) {
     if (c === '"') {
       let j = i + 1;
       let s = "";
-      while (j < cmd.length && cmd[j] !== '"') {
+      let open = 0; // ${ … } in the text, which may hold quotes of its own
+      while (j < cmd.length && (open || cmd[j] !== '"')) {
+        if (shell && EXPANSION.test(cmd.slice(j, j + 3))) open++;
+        else if (open && cmd[j] === "}") open--;
         if (cmd[j] === "\\" && j + 1 < cmd.length) {
           s += cmd[j + 1];
           j += 2;
@@ -418,6 +451,18 @@ export function parse(cmd, { comments = false, groups = false } = {}) {
     if (c === "\\" && i + 1 < cmd.length) {
       if (cmd[i + 1] !== "\n") add(cmd[i + 1]);
       i += 2;
+      continue;
+    }
+    if (expands || (expansions && !isSub(i))) {
+      if (expands) expansions++;
+      else if (c === "}") expansions--;
+      add(expands ? "${" : c);
+      i += expands ? 2 : 1;
+      continue;
+    }
+    if (shell && c === "#" && cur === null && mode === null && within.at(-1) !== "test" && startsComment(cmd, i, start)) {
+      const nl = cmd.indexOf("\n", i);
+      i = nl < 0 ? cmd.length : nl;
       continue;
     }
     // A comment: # at the start of a word after a blank, newline or ; runs to the end of the line (the newline is kept,
@@ -464,6 +509,15 @@ export function parse(cmd, { comments = false, groups = false } = {}) {
     }
     if (groups && c === ")" && cur === "]]") pushWord(); // ([[ … ]])
     if (groups && (c === "(" || c === ")") && within.at(-1) !== "test") {
+      if (closes && c === ")") {
+        pushWord();
+        if (!within.length) return i;
+      }
+      if (shell && c === "(" && cur === null && ARITHMETIC.test(cmd.slice(i))) {
+        i = capture(i - 1);
+        add("((…))");
+        continue;
+      }
       paren(c);
       i++;
       continue;
@@ -499,9 +553,10 @@ export function parse(cmd, { comments = false, groups = false } = {}) {
     add(c, true);
     i++;
   }
+  if (closes) return -1;
   endSeg();
   // Quotes left open inside skipped comments can pair up and hide a command: then read it again with no comments.
-  if (comments !== "all" && from && !PLAIN.test(seen + cmd.slice(from))) return parse(cmd, { groups });
+  if (comments === true && from && !PLAIN.test(seen + cmd.slice(from))) return parse(cmd, { groups });
   // Data that never ended was no data (a comment read as words, say): then nothing after it may be left out.
   if (known && within.some((what) => DATA.has(what) || what === "body")) return parse(cmd, { comments, groups: "all" });
   segs.subs = subs;
@@ -1088,16 +1143,17 @@ function checkSegment(words, ctx, depth) {
 }
 
 // Returns a reason string when the command must be blocked, else null.
-// Every command is read twice (docs/adr/0025): plainly, and opened, where groups are opened and the options of env, sudo
-// and nice are read. Either reading blocks, so a mistake in the opened one never lets through what the plain one blocks.
+// Every command is read three times (docs/adr/0025, 0042): plainly; opened, where groups are opened and the options of
+// env, sudo and nice are read; and opened with comments skipped as the shell skips them. Any reading blocks, so a mistake
+// in a later one never lets through what an earlier one blocks.
 export function checkBash(command, ctx, depth = 0) {
   if (depth > 4) return "command nesting is too deep to check";
   const passed = ctx.passed ?? new Set();
   const read = (opened) => readCommand(command, { ...ctx, passed, opened }, depth);
-  return once(passed, [command, depth, ctx.cwd, Boolean(ctx.answerMoved)], () => envBashBlock(command) ?? read(false) ?? read(true));
+  return once(passed, [command, depth, ctx.cwd, Boolean(ctx.answerMoved)], () => envBashBlock(command) ?? read(false) ?? read(true) ?? read("shell"));
 }
 
-// Both readings meet the same commands: each is judged once, or every level of nesting would double the time. A block
+// The readings meet the same commands: each is judged once, or every level of nesting would double the time. A block
 // ends the whole call, so what comes up again has passed.
 function once(passed, what, judge) {
   const key = JSON.stringify(what);
@@ -1107,10 +1163,11 @@ function once(passed, what, judge) {
 }
 
 function readCommand(command, ctx, depth) {
-  const groups = ctx.opened;
-  const segs = parse(command, { comments: depth === 0, groups });
+  const groups = Boolean(ctx.opened);
+  const shell = ctx.opened === "shell";
+  const segs = parse(command, { comments: shell ? "shell" : depth === 0, groups });
   // Also check the reading where every word-start # is a comment, so no split of quotes across comments hides a command.
-  if (depth === 0 && command.includes("#")) {
+  if (depth === 0 && !shell && command.includes("#")) {
     const all = parse(command, { comments: "all", groups });
     segs.push(...all);
     segs.subs.push(...all.subs);
