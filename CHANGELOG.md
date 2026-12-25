@@ -12,6 +12,7 @@
   - The report names commits that came to `main` during the run and that the runner did not merge, your own merges too.
   - The pre-push hook refuses `main` and `dev` to every session of autonomous work, whatever `git.needPR` says. Your own pushes are as before.
   - A repository with nothing pushed yet is told so, in one line.
+- `scripts/worktree-deps` no longer takes a half-done copy of `node_modules` for a finished install. When one way of copying failed midway, the next one copied into the folder it left, and the broken install was reported as "copied". What a failed copy leaves is now removed before the next try, and when every way fails.
 
 ## v2.1.0
 
