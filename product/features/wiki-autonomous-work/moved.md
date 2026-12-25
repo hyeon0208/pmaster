@@ -34,7 +34,7 @@
 | 106-108 | 머지 판정: 진짜 커밋 읽기 |  | `docs/wiki/architecture/autonomous-judging.md` |
 | 109 | 머지 판정: 되돌리기 |  | `docs/wiki/architecture/autonomous-merge-gate.md` |
 | 110-111 | 머지 판정: 치명적 지적은 다음 회차에서 Claude 검토자가 근거를 대고 "고침"  |  | `docs/wiki/architecture/autonomous-review.md` |
-| 112 | 머지 판정: 검토자 | 크기마다의 인원과 위험한 작업의 예외는 `docs/wiki/policy/autonomous-merge.md`로 옮김 | `docs/wiki/architecture/autonomous-review.md` |
+| 112 | 머지 판정: 검토자 | 크기마다의 인원과 위험한 작업의 예외는 `docs/wiki/policy/autonomous-merge.md`로 옮김. 거기에 "10줄 이하의 0명은 범위와 상관없다"를 더함(코드 `roundPlan`에서 확인) | `docs/wiki/architecture/autonomous-review.md` |
 | 113 | 머지 판정: 검토자 수의 기본값 | 인원은 `docs/wiki/policy/autonomous-merge.md`로 옮김 | `docs/wiki/architecture/autonomous-review.md` |
 | 114-120 | 머지 판정 |  | `docs/wiki/architecture/autonomous-review.md` |
 | 121-128 | 머지 판정 | 123줄 "위의 두 판정"을 "바로 위의 두 판정"으로, 125줄에 흐름 그림의 링크 | `docs/wiki/architecture/autonomous-merge-gate.md` |
