@@ -175,6 +175,9 @@ const TIME_LIMIT = `You have ${MINUTES} minutes from now (note the time with \`d
 const SHORT_RUNS = "Keep single commands to a few minutes: only small samples of mutation or load tests."; // not for the final check, which tests everything together
 const TIME_USE = "Look at the riskiest parts first. Report a problem you saw but could not confirm as what it is, and say in `summary` what you did not check.";
 
+// What an outside model is told of the form; a wrong one costs it its seat.
+const OUTSIDE_FORM = "Always give `resolved`, even when it is empty, and leave out a field you do not know, never null. Answer with one JSON object only, in this form:";
+
 // withheld: the changed files an outside reviewer of this round does not get.
 // missing: the changed files that are not in the diff, or only in part.
 export function reviewPrompt({ seat, words, acceptance, diff, missing = [], open, decisions, canRun, withheld = [] }) {
@@ -203,13 +206,13 @@ export function reviewPrompt({ seat, words, acceptance, diff, missing = [], open
   ].join("\n");
 }
 
-// Lenient JSON from a text-only model: the first {...} block that parses.
-export function parseAnswer(text) {
+// The JSON in the text of an outside model, which can only answer in text; judgeAnswer says whether it counts. Never for a
+// Claude reviewer: JSON in its text may be an example or a draft (T-160).
+function parseAnswer(text) {
   const m = String(text ?? "").match(/\{[\s\S]*\}/);
   if (!m) return null;
   try {
-    const v = JSON.parse(m[0]);
-    return Array.isArray(v.findings) ? { findings: v.findings, resolved: Array.isArray(v.resolved) ? v.resolved : [], summary: v.summary ?? "" } : null;
+    return JSON.parse(m[0]);
   } catch {
     return null;
   }
@@ -225,17 +228,23 @@ export function reviewFiles(runDir) {
   return Object.fromEntries(files.map((f) => [f, readJson(path.join(dir, f))]).filter(([, r]) => r));
 }
 
+// The critical findings in what a reviewer said, whatever else is wrong with it: only their text, and the reviewer's own
+// security label, which keeps it out of public text.
+const oneLine = (x) => (typeof x === "string" ? x : JSON.stringify(x) ?? "").replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim();
+const criticalsOf = (said) => [].concat(said.findings ?? [])
+  .filter((f) => f?.severity === "critical")
+  .map((f) => ({ severity: "critical", title: oneLine(f.title), detail: oneLine(f.detail), ...(f.perspective === "security" && { perspective: "security" }) }));
+
 // Reviews found beside the kept ones (record.mjs): written right before the runner was cut off, or by anyone. Only their
 // critical findings count, as open ones, under a file name and ids that no kept or later review gets: findings go by
 // their id (gate.mjs openCriticals), so one with the id of another would hide that one. Their text is one line, or it could
 // look like another finding in the list the reviewers get.
 export function unkeptReviews(kept, found) {
-  const text = (x) => (typeof x === "string" ? x : JSON.stringify(x) ?? "").replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim();
   const extra = {};
   for (const [file, review] of Object.entries(found)) {
     if (kept[file]) continue;
     const sha = path.dirname(file);
-    const critical = [].concat(review.findings ?? []).filter((f) => f?.severity === "critical").map((f) => ({ severity: "critical", title: text(f.title), detail: text(f.detail) }));
+    const critical = criticalsOf(review);
     // Named after what it says, so that the next resume finds the same one again and not one more.
     const reviewer = `unkept-${createHash("sha256").update(JSON.stringify([sha, critical])).digest("hex").slice(0, 12)}`;
     const own = { reviewer, sha, round: 0, ok: false, resolved: [], findings: critical.map((f, i) => ({ id: `${reviewer}-${i + 1}`, ...f })) };
@@ -256,10 +265,8 @@ const sessionEnd = (r) => ({
   structured_output: Boolean(r.structured),
 });
 
-// Why the answer of a session that did not end well does not count, or null when it does: the reviewer handed in the whole
-// answer as its last word, and nothing but the error mark speaks against it. An answer that counts can merge a change and
-// close critical findings, so everything unknown is refused. Never with a word of the answer: it may be a security finding.
-function notCounted(r) {
+// Why a session that did not end well cannot give an answer, or null when nothing but the error mark speaks against it.
+function badEnd(r) {
   const end = sessionEnd(r);
   if (["timeout", "stopped"].includes(end.cut)) return r.error;
   if (r.limit) return "the usage limit was reached";
@@ -268,15 +275,29 @@ function notCounted(r) {
   if (end.api_error_status !== null) return `the session ended with API error ${end.api_error_status}`;
   if (![null, "completed"].includes(end.terminal_reason)) return `the session ended with ${end.terminal_reason}`;
   if (![0, 1].includes(end.exitCode)) return `the session ended with exit code ${end.exitCode}`;
-  if (!r.structured) return "the session failed without an answer";
-  if (validate(REVIEW_SCHEMA, r.structured).length) return "the session failed and its answer does not have the form asked for";
-  if (!isDeepStrictEqual(r.handedIn, r.structured)) return "the session failed and its answer was not its last word";
   return null;
+}
+
+// The one rule for which answers count, of a Claude session or an outside model (no session): { answer } or { problem }.
+// An answer that counts can merge a change and close critical findings, so everything unknown is refused: it has the whole
+// form asked for, and in a session marked as failed it was handed in as the last word. Only the answer's own fields are
+// taken; who gave it, and for which commit, only the runner says. problem never holds a word of the answer: it may be a
+// security finding. open: the critical findings of an answer refused for its form, which stay open whatever else is wrong.
+function judgeAnswer(answer, session = { ok: true }) {
+  const failed = !session.ok;
+  const ended = failed ? badEnd(session) : null;
+  if (ended) return { problem: ended };
+  if (!answer) return { problem: failed ? "the session failed without an answer" : "no answer" };
+  if (validate(REVIEW_SCHEMA, answer).length) {
+    return { problem: `${failed ? "the session failed and its" : "the"} answer does not have the form asked for`, ...(!failed && { open: criticalsOf(answer) }) };
+  }
+  if (failed && !isDeepStrictEqual(session.handedIn, answer)) return { problem: "the session failed and its answer was not its last word" };
+  return { answer: { findings: answer.findings, resolved: answer.resolved, summary: answer.summary ?? "" } };
 }
 
 const withIds = (answer, seat, round) => ({
   ...answer,
-  findings: (answer.findings ?? []).map((f, i) => ({ ...f, perspective: findingPerspective(f, seat), id: `${seat.id}-r${round}-${i + 1}` })),
+  findings: answer.findings.map((f, i) => ({ ...f, perspective: findingPerspective(f, seat), id: `${seat.id}-r${round}-${i + 1}` })),
 });
 
 // Runs every seat for one commit and stores the answers. A seat that fails is retried once as a Claude reviewer; why an
@@ -288,15 +309,18 @@ export async function reviewCommit(ctx, seats) {
   const keys = enabled(cross) ? loadKeys(ctx.root, cross.crossReview.reviewers ?? []) : {};
   const one = async (seat) => {
     const base = { reviewer: seat.id, perspective: seat.perspective, perspectives: seat.perspectives ?? [seat.perspective], persona: seat.persona, kind: seat.kind, sha: ctx.sha, round: ctx.round, at: new Date().toISOString() };
+    let left = []; // critical findings of an outside model whose answer did not count, under its own seat's ids
     if (seat.kind === "external") {
-      const prompt = `${reviewPrompt({ ...ctx, ...ctx.outside, seat, canRun: false })}\n\nAnswer with one JSON object only: ${JSON.stringify(REVIEW_SCHEMA)}`;
+      const prompt = `${reviewPrompt({ ...ctx, ...ctx.outside, seat, canRun: false })}\n\n${OUTSIDE_FORM} ${JSON.stringify(REVIEW_SCHEMA)}`;
       const secret = secretProblem(prompt, keys);
       let why = `not sent: ${secret}`;
       if (!secret) {
         try {
-          const answer = parseAnswer(await callReviewer(seat.reviewer, prompt, keys, 10 * 60_000));
+          const said = parseAnswer(await callReviewer(seat.reviewer, prompt, keys, 10 * 60_000));
+          const { answer, problem, open = [] } = judgeAnswer(said);
           if (answer) return { ...base, ok: true, ...withIds(answer, seat, ctx.round) };
-          why = "the answer was not the JSON it was asked for";
+          why = said ? problem : "the answer was not the JSON it was asked for";
+          left = withIds({ findings: open }, seat, ctx.round).findings;
         } catch (e) {
           // falls through to a Claude reviewer (intent 3: a reviewer that does not answer is replaced by Claude)
           why = e.message;
@@ -309,8 +333,13 @@ export async function reviewCommit(ctx, seats) {
       base.replaced = true;
       base.why = redactor(keys)(why).slice(0, 200);
     }
+    // A review without an answer that counts, with the critical findings that stay open.
+    const refused = (more, open = []) => {
+      const findings = [...left, ...withIds({ findings: open }, seat, ctx.round).findings];
+      return { ...base, ok: false, ...more, ...(findings.length && { findings }) };
+    };
     const cwd = await ctx.worktreeAt(ctx.sha, seat.id);
-    if (!cwd) return { ...base, ok: false, ...(ctx.problem ? { noAnswer: "failed", error: "no folder to review in" } : { noAnswer: "stopped", error: "stopped" }) };
+    if (!cwd) return refused({ ...(ctx.problem ? { noAnswer: "failed", error: "no folder to review in" } : { noAnswer: "stopped", error: "stopped" }) });
     const r = await (ctx.run ?? runWithLimits)({
       cwd,
       prompt: reviewPrompt({ ...ctx, withheld, seat, canRun: true }),
@@ -323,10 +352,10 @@ export async function reviewCommit(ctx, seats) {
       timeoutMs: REVIEW_MS,
       resumeNote: TIME_LIMIT,
     });
-    const answer = r.structured ?? (r.ok ? parseAnswer(r.text) : null);
-    const problem = r.ok ? (answer ? null : "no answer") : notCounted(r);
-    if (problem) return { ...base, ok: false, noAnswer: r.ok ? "empty" : ["timeout", "stopped"].includes(r.cut) ? r.cut : "failed", error: problem, session: sessionEnd(r) };
-    return { ...base, ok: true, ...withIds(answer, seat, ctx.round), cost: r.cost, ...(!r.ok && { session: sessionEnd(r) }) };
+    const { answer, problem, open } = judgeAnswer(r.structured, r);
+    if (problem) return refused({ noAnswer: r.ok ? "empty" : ["timeout", "stopped"].includes(r.cut) ? r.cut : "failed", error: problem, session: sessionEnd(r) }, open);
+    const counted = withIds(answer, seat, ctx.round);
+    return { ...base, ok: true, ...counted, findings: [...left, ...counted.findings], cost: r.cost, ...(!r.ok && { session: sessionEnd(r) }) };
   };
   // Kept at once and down to the disk, not when all have answered (up to an hour later): when the computer goes off in
   // between, a resume finds a critical finding only in this file (unkeptReviews). Written in place, not renamed from a

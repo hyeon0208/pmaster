@@ -14,3 +14,9 @@ T-160: 검토 답을 세는 규칙 하나로.
 - 2026-12-26 review: plan 1 reviewers, 8 findings (6 fixed)
 - 2026-12-26 approved: intent and acceptance (4 items) by 자율 작업
 - 2026-12-26 red: `test: one-answer-rule acceptance criteria` — 새 테스트 7개가 고치기 전 코드에서 모두 실패, 전부터 있던 11개는 통과
+- 2026-12-26 fix: 답을 세는 규칙을 `judgeAnswer` 하나로 모음. `main.mjs`는 `task.findings`가 세지 않은 답의 남은 지적도 담게 한 줄만 바꿈
+- 2026-12-26 verify: 완료 기준 4개 통과. 자율 작업과 검토의 테스트 파일 26개를 함께 돌려 하나(`main-ci-by-name`) 말고 모두 통과. 그 하나는 컴퓨터가 바쁠 때(부하 17, 코어 11) 기다리는 시간을 넘긴 것으로 보이고(T-093에서도 같았음) 따로 돌리면 통과. `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 PR의 CI가 돌림 (human interventions: 0, none)
+- 2026-12-26 확인 못 함: 실제 외부 모델과 Codex가 형식을 얼마나 지키는지(가짜 서버로만 확인, 실제 답의 기록이 없음)
+- 2026-12-26 확인 못 함: 실제 밤샘 실행(가짜 `claude`·`gh`로만 확인)
+- 2026-12-26 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-26 self-correct: nothing due

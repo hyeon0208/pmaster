@@ -276,6 +276,9 @@ test("critical-stays-open: a critical finding of an answer in a wrong form block
     assert.deepEqual(gate(res), [refusedByGate[0], "2 open critical finding(s): old-1, bugs-1-r2-1"], name);
     assert.deepEqual(gate(closing("bugs-1-r2-1"), [OLD, res]), [], `${name}: closed in the next round`);
   }
+  // The reviewer's own security label stays, also in a seat that does not look at security.
+  const labeled = await review(well({ findings: [{ ...LOSS, perspective: "security", line: null }], resolved: [] }));
+  assert.equal(labeled.res.findings[0].perspective, "security");
   // As before, nothing of a session marked as failed (T-157).
   const { res } = await review({ lines: [gives(WITH_CRITICAL["another finding is wrong"]), taken(), ends({ structured_output: WITH_CRITICAL["another finding is wrong"] })] });
   assert.deepEqual([res.ok, res.findings], [false, undefined]);

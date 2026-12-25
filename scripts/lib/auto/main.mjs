@@ -1560,7 +1560,7 @@ class Runner {
       if (!judged) return;
       task.reviewers = new Set(this.reviews[task.id].filter((x) => x.sha === head && x.ok).map((x) => x.reviewer)).size;
       const open = new Set(openCriticals(reviews, head).map((f) => f.id));
-      task.findings = this.reviews[task.id].filter((x) => x.ok).flatMap((x) => (x.findings ?? []).map((f) => ({ id: f.id, severity: f.severity, title: f.title, file: f.file, line: f.line, perspective: f.perspective ?? x.perspective, closed: !open.has(f.id) })));
+      task.findings = this.reviews[task.id].flatMap((x) => (x.findings ?? []).map((f) => ({ id: f.id, severity: f.severity, title: f.title, file: f.file, line: f.line, perspective: f.perspective ?? x.perspective, closed: !open.has(f.id) })));
       if (task.findings.some((f) => f.perspective === "security")) task.toldSecurity = true; // kept after findings change
       if (!judged.reasons.length) {
         if ((await this.merge(task, head, { ciOpen: ciState !== "success" })) !== CI_ASKED) return;
