@@ -97,4 +97,4 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 커밋을 판정하는 저장소 | `~/.pmaster/auto/<repo>/runs/<run>/git/<task>-…/` | 실행기, 회차마다 새로 | 실행기(고정 검사와 검토자는 객체를 빌려 읽음) | 아니오 | 작업이 끝나면 |
 | 실행 작업 폴더와 고정 도구 | `~/.pmaster/auto-work/<repo>/<run>/` | 실행기 | 리더와 검토자 | 아니오 | 실행이 끝난 뒤 |
 | 아침 보고서 | `.pmaster/auto/<date>/report.md` | 실행기 | 실행 뒤 사람 | 아니오 | 손으로 |
-| 주제 문서(pmaster 저장소만) | `docs/topics/autonomous-work.md` | AI, 바뀔 때마다 고침 | 자율 작업을 바꾸기 전 | 예 | 지우지 않음 |
+| 자율 작업 위키 페이지(pmaster 저장소만) | `docs/wiki/architecture/autonomous-*.md`, `docs/wiki/policy/autonomous-merge.md` | AI, 바뀔 때마다 고침 | 자율 작업을 바꾸기 전 | 예 | 지우지 않음 |

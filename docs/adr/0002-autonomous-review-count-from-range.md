@@ -29,4 +29,4 @@ description: Read when you wonder why autonomous work no longer needs three or f
 
 ## 이유
 
-사람이 정한 값이 늘 우선이다(intent 3). 대신 범위가 리더 손에 닿지 않게 하고, 값이 없으면 닫힌 쪽(머지 안 함)으로 둬서 약해지는 곳을 사람이 고른 인원으로만 한정했다. 위험은 `docs/topics/autonomous-work.md`의 알려진 한계에 적었다.
+사람이 정한 값이 늘 우선이다(intent 3). 대신 범위가 리더 손에 닿지 않게 하고, 값이 없으면 닫힌 쪽(머지 안 함)으로 둬서 약해지는 곳을 사람이 고른 인원으로만 한정했다. 위험은 `docs/wiki/architecture/autonomous-review.md`의 한계에 적었다.

@@ -1,0 +1,80 @@
+---
+description: 자율 작업의 시작과 끝: 시작 승인, main 보호 규칙 확인, 끝을 알리기, 사람에게 보이는 글의 언어와 PR 본문
+paths:
+  - scripts/lib/auto/hook.mjs
+  - scripts/lib/auto/notify.mjs
+  - scripts/lib/auto/text.mjs
+  - scripts/lib/auto/watch.mjs
+  - scripts/lib/auto/report.mjs
+  - scripts/lib/auto/state.mjs
+  - scripts/lib/auto/ci.mjs
+  - scripts/lib/auto/main.mjs
+  - scripts/pmx-auto
+  - .claude/skills/pmx-auto/**
+---
+# 자율 작업: 시작과 알림
+
+## 시작 승인 (`scripts/lib/auto/hook.mjs` onAnswer)
+
+승인되는 것은 사람이 화면에서 본 것이다. `prepare`는 출력한 화면 글(작업 줄과 이유, 검토자 줄, 알아 둘 것)을 작업 목록·범위와 함께 `pending.json`에 적고, hook은 사람이 답한 질문 글의 모든 줄을 순서·개수까지 그 글과 견준다.
+
+- 공백 차이와 빈 줄은 무시한다. "준비" 줄만 이름 뒤에 `check` 결과를 한 줄로 덧붙일 수 있다.
+- 제목·이유·알아 둘 것 등의 줄바꿈과 숨은 문자(제어, 폭 없는, 방향 바꿈)는 `prepare`가 빈칸으로 바꾼다. 화면 글에 있으면 hook은 줄바꿈으로 센다. 그래서 가짜 줄을 만들지 못한다.
+- 같은 호출에서 다른 질문을 함께 물었으면 승인하지 않는다.
+- 시작을 골랐는데 시작하지 않으면(글이 다름, 다른 언어의 질문, 준비 안 됨, 1시간 지남) 모델에게 이유(다른 줄)를 알리고 사람의 창에도 `systemMessage`로 바로 알린다. `pending.json`은 남아 같은 요청에서 다시 물을 수 있다.
+
+## main 보호 규칙 (T-144, `docs/adr/0033`)
+
+GitHub의 규칙이 없어도 시작한다. `ci.mjs`의 `branchRules`가 규칙을 묻는 두 API의 답을 함께 읽고, `check`(`ruleItems`), 시작 화면(`ruleNotes`), 시작 로그(`main-protection`)가 그것을 쓴다.
+
+| GitHub의 답 | `why` | 준비 확인 |
+|---|---|---|
+| 한쪽에라도 있음 | | ✓ |
+| 규칙은 있지만 그것이 없음 | `partial` | `?`, 무엇이 빠졌는지 |
+| 404 `Branch not protected` | `none` | `?`, 붙여 넣을 명령(`protectionBody`: `pmx-init --github`와 같은 규칙, main에 있는 검사만) |
+| 403 `Upgrade to GitHub` | `plan` | `?`, 이 요금제로는 걸 수 없음 |
+| 그 밖 | `unread` | `?`, GitHub가 한 말 |
+
+- 사람의 PR 승인이 필수이면 ✗다. 한쪽이라도 읽지 못했으면 필수가 아니라고 하지 않고 `?`다.
+- 규칙은 저장소의 기본 브랜치가 아니라 실행기가 머지하는 `main`(`MERGED_INTO`)의 것을 묻는다.
+- 기본 브랜치 이름이 비어 있으면 아직 push하지 않은 저장소다: ✗ 한 줄만 내고 규칙은 묻지 않는다.
+- PR 필수 규칙이 없거나 모르면 시작 화면의 "알아 둘 것"에 나온다.
+- 실행기가 머지하지 않은 커밋(`run.others`, `othersOnMain`)은 보고서의 문제 칸에 번호와 제목으로 나온다. 사람이 그사이 머지한 것도 나온다. 머지한 뒤 GitHub의 답을 받지 못한 PR이 있으면 그 가운데 있을 수 있다고 번호를 함께 적는다. 끝나기 전에 main을 한 번 더 받아 온다.
+- `.githooks/pre-push`는 `PMX_AUTO_RUN`이 있으면 `git` 설정을 보지 않고 main과 dev를 막는다. 리더가 자기 작업 폴더의 hook을 고칠 수 있으므로 실수를 막는 겹일 뿐이다.
+
+## 끝을 알리기 (2026-12-21 사용자 결정)
+
+실행이 끝나거나 멈추면 두 곳에서 알린다.
+
+- 컴퓨터 알림: 실행기가 끝에서 한 번 띄운다(`scripts/lib/auto/notify.mjs`, macOS `osascript`, Windows PowerShell, 다른 곳은 없음). 완료·보류·정지·오류·시작 못 함 모두이고, 사람이 `/pmx-auto stop`으로 멈춘 것만 뺀다(`scripts/pmx-auto stop`은 에이전트도 부를 수 있어 알린다). 글은 인자나 환경 변수로 넘긴다. 20초 안에 끝나지 않거나 실패해도 실행 결과는 그대로다.
+- 그 창: 모델이 `scripts/pmx-auto watch --wait`를 백그라운드로 함께 돌린다. 끝날 때까지 아무것도 내지 않고, 끝나면 요약을 내어 모델을 깨운다(진행을 보이는 Monitor는 30분마다 끊기므로 끝을 맡기지 않는다).
+- 창을 새로 열 때(SessionStart, 압축 뒤 제외): 도는 실행은 지켜보라고 모델에게, 끊긴 실행과 못 본 요약은 사람에게도 바로 보인다.
+- 끊김: `run.json`이 running인데 실행기가 없으면(컴퓨터 꺼짐) status·watch·창 열기가 끊겼다는 말과 `/pmx-auto resume`을 보인다. 부팅 전에 마지막으로 저장된 실행은 같은 pid가 있어도 없는 것으로 본다(`runAlive`).
+- hook은 띄운 실행기의 pid를 `start.json`에 적는다. 그 실행기가 `run.json`을 맡기 전이면 watch는 옛 실행의 끝을 보이지 않고 기다리고, 맡지 못하고 죽으면 시작하지 못했다는 말과 이유를 낸다. 맡기 전에 다시 친 `resume`은 실행기를 더 띄우지 않는다(status는 "시작하는 중").
+
+## 글의 언어
+
+PR 본문: 리더가 프로젝트의 PR 템플릿을 채워 `.pmaster/pr/<작업>.md`에 두면 실행기(`Runner.pullRequest`, `taskPr`)가 그 글과 짧은 안내로 PR을 열고, 고친 뒤 글이 바뀌면 PR도 바꾼다. 글이 없거나 `scripts/lib/pr-body.mjs`의 검사에 걸리거나, 비공개로 확인되지 않은 저장소에서 보안 내용이 있는 작업(`detail`, `toldSecurity`)이면 짧은 안내만 쓰고 이유를 `log.jsonl`에 `pr-text`로 남긴다. 작업을 막지는 않는다.
+
+사람에게 보이는 글(시작 화면, 준비 확인, hook의 답, 진행 줄, 보류 이유, PR 본문, 보고서, `scripts/pmx-config auto` 소개)은 `scripts/lib/auto/text.mjs`의 ko·en·zh 표에서 `docsLanguage`로 고른다. 없거나 모르는 값이면 en이다.
+
+- 시작 화면은 `prepare`가 질문·칸 이름·선택지까지 모두 출력하고 그 언어를 `pending.json`에 적는다. hook은 그 언어의 질문과 시작 선택지 짝만, 화면이 준비된 글과 같을 때 승인으로 받는다(위 "시작 승인").
+- 실행의 언어는 승인에서 `run.json`의 `lang`으로 이어져 끝까지 같다. 그 실행을 말하는 글은 설정이 바뀌어도 실행의 언어다. `lang`이 없는 옛 실행은 지금 설정을 쓴다.
+- 번역하지 않는 것: 머지 관문의 이유와 `over N hours of work`, git이나 `gh`가 실패한 까닭(`push failed: …`, `worktree: …`, `merge refused: …`, `git could not list the changed files`), 리더 모델만 읽는 글(영어).
+- 기록 표시: 리더는 progress.md와 결정 기록에 정한 쪽을 실행의 언어로 적는다. ko `자율 작업`, en `autonomous work`, zh `自主工作`(글 표의 `runner.author`)이고 `(by …)`, `approved: … by …`, `Status: accepted by … (not reviewed by a person)`의 꼴은 세 언어가 같다(`scripts/review`와 상태 계산이 읽음). 실행기는 언어와 상관없이 세 이름을 모두 읽는다: `- <날짜> decision:`으로 시작하고 표시로 끝나는 줄만 보고서의 "AI가 정한 것"에 넣고(전각 괄호·쌍점, `——`도 받음), 확인 못 한 줄에서는 표시를 뗀다. 이미 적힌 기록이 있으므로 이름을 바꿔도 옛 이름은 계속 읽어야 한다.
+- 검증하지 못한 것의 표시: 리더는 progress.md에 ko `확인 못 함:`, en `not checked:`, zh `未确认：`로 적고 실행기는 셋을 모두 읽는다. 뒤의 둘은 `- <날짜> not checked: …`처럼 줄머리에서만 읽는다(`NOT VERIFIED` 판정 줄과 섞이지 않게).
+
+## 한계
+
+- AI가 tmux 같은 도구로 띄워 조종하는 대화 창은 hook이 사람의 창과 구별하지 못한다. `git.autoMerge`가 켜져 있으면 guard가 그런 명령을 막지만 모든 우회를 막지는 못한다.
+- 시작 화면의 "준비" 줄에 모델이 덧붙인 글과 선택지 설명의 내용은 견주지 않는다(정확한 줄이 같은 화면에 보임). 화면이 준비된 글과 다른 것은 사람이 답한 뒤에야 잡는다.
+- 컴퓨터가 갑자기 꺼지면 그때는 알리지 못하고 다음에 창을 열 때 알린다. 창을 새로 열어도 모델은 사람이 첫 입력을 하기 전에는 지켜보기 시작하지 않는다. 사용 한도에 걸린 동안에는 창의 답이 없다(컴퓨터 알림은 온다). macOS 알림은 스크립트 편집기 이름으로 뜨고 알림이 꺼져 있으면 보이지 않는다. Windows 알림은 실제로 띄워 보지 않았다.
+- 시작하지 않았다는 안내 뒤 사람이 새로 입력하면 요청 번호가 바뀌어, 그 뒤의 [시작]은 안내 없이 무시된다. `/pmx-auto <범위>`를 다시 쳐야 한다.
+
+## 확인하지 않은 것
+
+- en·zh 글은 원어민이 확인하지 않았고, 실제 Claude Code 창에서 모델이 시작 화면을 그대로 옮기는지도 아직 보지 않았다.
+
+보호 규칙 없이 시작하는 것에서 확인하지 않은 것은 [머지 관문](autonomous-merge-gate.md)에 있다.
+
+원본: `docs/topics/autonomous-work.md`(시작 승인, main 보호 규칙, 끝을 알리기, 글의 언어, 알려진 한계. 2026-12-26에 옮김)

@@ -10,11 +10,11 @@
 
 ## 정책 (policy/)
 
-아직 없음.
+- [자율 작업의 승인과 머지 조건](policy/autonomous-merge.md): 자율 작업(/pmx-auto)에서 사람이 승인하는 것, 머지되는 조건, 검토자 수와 예외
 
 ## 기능 (features/)
 
-아직 없음.
+- [자율 작업](features/autonomous-work.md): 자율 작업(/pmx-auto)을 켜고, 시작하고, 지켜보고, 멈추고, 이어 가는 법과 쓸 수 없는 때
 
 ## 화면 (screens/)
 
@@ -22,7 +22,14 @@
 
 ## 구조 (architecture/)
 
-아직 없음.
+- [자율 작업: 따로 만든 저장소에서 판정하기](architecture/autonomous-judging.md): 자율 작업이 커밋을 따로 만든 저장소에서 판정하는 법: 저장소 만들기, 거기서 git이 보여 주는 것, 진짜 커밋 읽기
+- [자율 작업: 머지 관문 (`scripts/lib/auto/gate.mjs`)](architecture/autonomous-merge-gate.md): 자율 작업이 머지해도 되는지 판정하는 법: 조건, CI를 보는 법, main 읽기, 완료 기준, 막힘으로 끝난 작업, 되돌리기
+- [자율 작업: 함께 만들기와 함께 쓰는 .git](architecture/autonomous-parallel.md): 자율 작업이 겹치지 않는 작업을 함께 만드는 법: 겹침, 머지 차례, 바뀐 git 설정 되돌리기, 실행기가 origin에 닿는 길
+- [자율 작업: 이어 가기 (`/pmx-auto resume`)](architecture/autonomous-resume.md): 멈춘 자율 작업을 이어 가는 법: 봉인한 상태, 되살리는 지적과 보류, 재개 때 확인하는 완료 기준, 재개하지 않는 때
+- [자율 작업: 검토자](architecture/autonomous-review.md): 자율 작업의 검토자: 몇 명이 무엇을 보나, 위험한 작업, 구독 중인 Codex, 답을 세는 조건, 지적을 닫는 법, 최종 점검
+- [자율 작업 실행기](architecture/autonomous-runner.md): 자율 작업 실행기의 흐름, 역할, 고정한 검사 도구, 상태 파일, 그리고 어느 파일을 고치든 지킬 규칙과 더 읽을 페이지
+- [자율 작업: 세션과 작업 폴더](architecture/autonomous-sessions.md): 자율 작업의 리더와 검토자 세션: 어디에 쓸 수 있나, 언제 끊기나, 의존성 설치, 통과하지 못한 고정 검사의 로그
+- [자율 작업: 시작과 알림](architecture/autonomous-start.md): 자율 작업의 시작과 끝: 시작 승인, main 보호 규칙 확인, 끝을 알리기, 사람에게 보이는 글의 언어와 PR 본문
 
 ## 운영 (operations/)
 
@@ -30,17 +37,16 @@
 
 ## 결정 요약 (decisions/)
 
-아직 없음.
+- [자율 작업에 관한 결정](decisions/autonomous-work.md): 자율 작업(/pmx-auto)에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 
 ## 배운 점 (lessons/)
 
-아직 없음.
+- [자율 작업에서 배운 점](lessons/autonomous-work.md): 자율 작업(/pmx-auto)에서 겪은 문제, 원인, 그래서 바꾼 것
 
 ## 아직 위키로 옮기지 않은 주제 문서 (지금 어떻게 동작하나)
 
 | 문서 | 언제 읽나 |
 |---|---|
-| [자율 작업 (/pmx-auto)](../topics/autonomous-work.md) | Read when changing autonomous work (/pmx-auto): the runner, its merge gate, reviewers, frozen tools, hooks or report. |
 | [pmaster 새 버전 가져오기(pmx-update)](../topics/pmx-update.md) | Read when changing how a connected project takes a new pmaster release (/pmx-update), its record .pmaster/installed.json, or the session-start release notice. |
 | [보호 파일 변경 허락 창](../topics/protected-approval.md) | Read when changing how the agent's edit of a protected file is put to Claude Code's permission prompt, or what stays blocked. |
 | [작업 목록과 이어 하기 (/pmx-status)](../topics/status-and-resume.md) | Read when changing /pmx-status, the stage computed for a task, the session-start summary or how "이어서 해줘" resumes work. |

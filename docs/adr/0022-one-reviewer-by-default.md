@@ -48,4 +48,4 @@ description: Read when you wonder why one reviewer looks at a change by default,
 
 최근 머지 25개 가운데 코드를 바꾼 것은 22개다. 이 목록의 초안으로 재면 14개가 위험한 작업이고(크기는 보통 9개, 큼 5개) 8개는 1명이 된다. pmaster는 안전장치를 만드는 저장소라 많이 걸리는 편이다.
 
-경로 규칙은 놓치는 것이 있다. 그래서 줄을 두고, 새로 생기는 `scripts/`의 검사 파일은 위험한지 아닌지를 테스트에 적어야 통과하게 했다. 전의 인원으로 돌아가려면 `review.reviewers`에 `{ "min": 1, "max": 5 }`를 적는다. 남은 한계는 `docs/topics/autonomous-work.md`의 "알려진 한계"에 있다.
+경로 규칙은 놓치는 것이 있다. 그래서 줄을 두고, 새로 생기는 `scripts/`의 검사 파일은 위험한지 아닌지를 테스트에 적어야 통과하게 했다. 전의 인원으로 돌아가려면 `review.reviewers`에 `{ "min": 1, "max": 5 }`를 적는다. 남은 한계는 `docs/wiki/architecture/autonomous-review.md`의 "한계"에 있다.
