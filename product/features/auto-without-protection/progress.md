@@ -15,3 +15,11 @@
 - 2026-12-25 approval: 승인된 기준 auto-fast/ci-with-review의 글을 "CI가 판정하는 변경은 둘 다 통과해야 머지한다"로 고침, 보호 파일 6개 변경 (hyeonjun)
 - 2026-12-25 note: T-129가 병합되어(#141) 새 main(7a064f3)에서 시작. `scripts/lib/install/`은 연결한 프로젝트에 복사되지 않아, 보호 규칙의 내용과 검사 이름을 `scripts/lib/git-config.mjs`로 옮기고 `github.mjs`가 그것을 씀(보호 파일 2개가 더 바뀜)
 - 2026-12-25 red: 기준 7개마다 실패하는 테스트가 있음 (21개 가운데 19개 실패, 2개는 지금도 지켜지는 것)
+- 2026-12-25 note: 보호 파일은 9개가 바뀜(기획의 6개, `git-config.mjs`, `install/github.mjs`, 진행 줄에 단계 이름을 더한 `auto/watch.mjs`)
+- 2026-12-25 note: 정해진 검사가 main에서 끝내 돌지 않으면 멈추던 옛 테스트(`split-work-run`의 `main-fix-beside` 가운데 한 부분)를 승인된 새 기준(`main-ci-by-name`: 멈추지 않고 알림)에 맞춤. 그 기준의 글과 명령은 그대로
+- 2026-12-25 iteration 1: 관련 테스트에서 GitHub의 빈 답 하나로 실행 전체가 실패하는 버그를 찾아 고침. 읽을 수 없는 답은 "확인하지 못함"
+- 2026-12-25 review: code 2 reviewers, 11 findings (8 fixed)
+- 2026-12-26 review: 고친 코드를 같은 검토자 2명이 다시 봄. 작은 지적 2개(고치는 작업이 되풀이됨, 거절된 병합을 답 없음으로 적음)를 더 고치고, 정해진 이름이 하나만 있을 때 이름 밖의 검사가 늦게 실패하는 것은 그대로 둠(기준이 이름으로 보기로 함)
+- 2026-12-26 approval: 보호 파일 9개의 패치를 적용함 (hyeonjun)
+- 2026-12-26 iteration 2: 기준 7개와 관련 테스트 통과
+- 2026-12-26 self-correct: nothing due

@@ -40,6 +40,14 @@ export function criteriaReasons(approved, now) {
   return same(approved, now) ? [] : ["acceptance criteria changed after plan approval"];
 }
 
+// What CI may be on a commit that the frozen tools checked: anything but failed. They ran the same checks here, so nobody
+// waits for CI to do it again (the person's decision of 2026-12-25, docs/adr/0033).
+const CI_OPEN = ["success", "pending", "none", "missing", "unknown", "timeout"];
+
+// What main's CI may be while tasks go on and are merged: passed, still going (the head commit was checked with the latest
+// main in it), or run without the named checks (the report says so).
+export const MAIN_OK = ["success", "pending", "not run"];
+
 // facts: see the runner's roundFacts. Returns a list of reasons; empty means merge.
 export function gateReasons(f) {
   const r = [];
@@ -49,8 +57,8 @@ export function gateReasons(f) {
   if (!f.autoMerge) r.push("git.autoMerge is false at the start");
   if (f.stopped) r.push("a person stopped autonomous work");
   if (!f.inScope) r.push("this task is not in the approved scope");
-  // main's CI may still be going (the head commit's own CI ran with the latest main in it); a failure lets only its fix in.
-  if (!["success", "pending"].includes(f.mainCi) && !(f.fixesMain && f.mainCi === "failure")) r.push(`main CI after the last merge is ${f.mainCi ?? "unknown"}`);
+  // A failure of main's CI lets only its fix in.
+  if (!MAIN_OK.includes(f.mainCi) && !(f.fixesMain && f.mainCi === "failure")) r.push(`main CI after the last merge is ${f.mainCi ?? "unknown"}`);
   if (f.alreadyMerged) r.push("this pull request was already merged by this run");
   if (!f.frozenHashOk) r.push("the frozen judging tools changed since the start");
   // 2. acceptance criteria unchanged since the plan was approved, all passing with the frozen tools
@@ -61,7 +69,8 @@ export function gateReasons(f) {
   if (f.verifiedSha !== f.head) r.push("the frozen checks did not run on the head commit");
   // 3. CI on the head commit, which contains the latest main
   if (!f.headContainsMain) r.push("the head commit does not contain the latest main (rebase, then check and review again)");
-  if (f.ci?.sha !== f.head || f.ci?.state !== "success") r.push(`CI on the head commit: ${f.ci?.sha === f.head ? f.ci?.state : "not run on this commit"}`);
+  const checkedHere = !f.ciAlone && f.frozenVerify === "VERIFIED" && f.frozenAudit === "PASS";
+  if (f.ci?.sha !== f.head || !(checkedHere ? CI_OPEN : ["success"]).includes(f.ci?.state)) r.push(`CI on the head commit: ${f.ci?.sha === f.head ? f.ci?.state : "not run on this commit"}`);
   // 4. reviewed at exactly that commit, no open critical
   const reviewers = new Set((f.reviews ?? []).filter((x) => x.sha === f.head && x.ok).map((x) => x.reviewer));
   // need: the count the runner picked inside the range the person approved at the start (review-unify); fail closed.

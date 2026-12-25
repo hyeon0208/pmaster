@@ -16,7 +16,7 @@ const { gateReasons } = await import("../lib/auto/gate.mjs");
 const { hashDir } = await import("../lib/auto/freeze.mjs");
 const { onAnswer, onPrompt } = await import("../lib/auto/hook.mjs");
 const { buildReport } = await import("../lib/auto/report.mjs");
-const { isStopped, paths, readJson, readLines, setStop, stateDir, writeJson } = await import("../lib/auto/state.mjs");
+const { clearStop, isStopped, paths, readJson, readLines, setStop, stateDir, writeJson } = await import("../lib/auto/state.mjs");
 const { textOf } = await import("../lib/auto/text.mjs");
 
 const repoRoot = path.resolve(import.meta.dirname, "..", "..");
@@ -34,6 +34,9 @@ const gitIn = (dir) => (...a) => {
   return r.stdout.trim();
 };
 
+// One problem of a report: from its heading to the next one.
+const problemIn = (body, heading) => body.split(/\n#+ /).find((s) => s.startsWith(heading));
+
 // ---------- a fake GitHub ----------
 // Its answers are files in $FAKE: ci-<commit> (else ci) for the check runs, gone-silent when it does not answer about
 // them, rules and classic for the two questions about protection (with .err when it refuses). With `required` it refuses a
@@ -47,8 +50,8 @@ case "$*" in
   "repo view --json nameWithOwner,defaultBranchRef") cat "$FAKE/repo" ;;
   "repo view --json nameWithOwner") echo '{"nameWithOwner":"o/r"}' ;;
   "repo view --json visibility"*) echo PRIVATE ;;
-  *"/rules/branches/"*) echo asked >> "$FAKE/asked-rules"; answer rules ;;
-  *"/protection") echo asked >> "$FAKE/asked-rules"; answer classic ;;
+  *"/rules/branches/"*) echo "$2" >> "$FAKE/asked-rules"; answer rules ;;
+  *"/protection") echo "$2" >> "$FAKE/asked-rules"; answer classic ;;
   *"/deployments"*|*"/environments"*) echo 0 ;;
   "issue create"*) echo https://example.com/o/r/issues/1 ;;
   "pr create"*) echo x >> "$FAKE/prs"; echo "https://example.com/o/r/pull/$(grep -c x "$FAKE/prs")" ;;
@@ -63,7 +66,7 @@ case "$*" in
       state="$FAKE/ci-$last"; [ -f "$state" ] || state="$FAKE/ci"
       if [ -f "$FAKE/always-refused" ] || grep -q in_progress "$state"; then
         [ -f "$FAKE/ci-after" ] && cp "$FAKE/ci-after" "$FAKE/ci-$last"
-        [ -f "$FAKE/meanwhile" ] && sh "$FAKE/meanwhile" >&2 && rm "$FAKE/meanwhile"
+        [ -f "$FAKE/meanwhile" ] && env -u GIT_CONFIG_GLOBAL sh "$FAKE/meanwhile" >&2 && rm "$FAKE/meanwhile"
         echo "X Pull request #$3 is not mergeable: the base branch policy prohibits the merge." >&2; exit 1
       fi
     fi
@@ -248,13 +251,15 @@ test("no-ci-wait: a change that only CI judges still needs its CI", async () => 
   assert.equal(gateReasons(facts("pending", { ...checked, ci: { sha: "a".repeat(40), state: "pending" } })).length, 1, "read for another commit");
 
   // The runner: it waits, and merges once CI passed.
-  let sha;
-  const x = going([newTask("T-1")], ({ work }) => (sha = work()), { git: JUDGED, jobs: [VERIFY, SECRETS, BASE], ci: GOING });
-  let waited = false;
-  setTimeout(() => { waited = !x.has("merge-asked"); x.says(sha, PASS); }, 4000);
-  await x.go();
-  assert.equal(x.run.tasks[0].status, "merged", x.run.tasks[0].heldReason);
-  assert.equal(waited, true, "nothing was merged while CI was going");
+  for (const [name, ci] of Object.entries({ "CI goes on": GOING, "the base branch's checks are not there yet": check(VERIFY, "success") + check(SECRETS, "success") })) {
+    let sha;
+    const x = going([newTask("T-1")], ({ work }) => (sha = work()), { git: JUDGED, jobs: [VERIFY, SECRETS, BASE], ci });
+    let waited = false;
+    setTimeout(() => { waited = Boolean(sha) && !x.has("merge-asked"); x.says(sha, PASS); }, 4000);
+    await x.go();
+    assert.equal(x.run.tasks[0].status, "merged", `${name}: ${x.run.tasks[0].heldReason}`);
+    assert.equal(waited, true, `nothing was merged: ${name}`);
+  }
 });
 
 test("no-ci-wait: when GitHub's required checks refuse the merge, it is asked again after CI, and not held", async () => {
@@ -281,6 +286,7 @@ test("no-ci-wait: when GitHub's required checks refuse the merge, it is asked ag
   await never.go();
   assert.equal(never.run.tasks[0].status, "held");
   assert.match(never.run.tasks[0].heldReason, /merge refused: .*base branch policy/);
+  assert.equal(never.run.tasks[0].mergeStarted, null, "known not to be merged");
 });
 
 test("no-ci-wait: main that moved while CI was waited for is taken in before the merge", async () => {
@@ -291,18 +297,19 @@ test("no-ci-wait: main that moved while CI was waited for is taken in before the
   put(x.fake, "meanwhile", `git clone -q "$FAKE_ORIGIN" "${other}" && cd "${other}" && echo x > meanwhile.txt && git add -A && git -c user.name=o -c user.email=o@o -c commit.gpgsign=false commit -qm meanwhile && git push -q origin HEAD:refs/heads/main\n`);
   await x.go();
   assert.equal(x.run.tasks[0].status, "merged", x.run.tasks[0].heldReason);
+  assert.equal(x.has("meanwhile"), false, "control: main moved");
   const files = gitIn(x.origin)("ls-tree", "--name-only", "main").split("\n");
   assert.ok(files.includes("meanwhile.txt") && files.includes("T-1.js"), files.join(" "));
 });
 
 test("main-ci-by-name: main's CI has not passed while a named check goes on or is not there yet, and its failure gets a fix first", async () => {
   for (const [name, first] of Object.entries({ "goes on": GOING, "not there yet": check(SECRETS, "success") })) {
-    const x = going([newTask("T-1"), newTask("T-2")], ({ task, work }) => {
-      if (task.id === "T-2") {
+    const x = going([newTask("T-1"), newTask("T-2")], ({ task, n, work }) => {
+      if (task.id === "T-2" && n === 1) {
         assert.equal(x.r.readMain(), "pending", name);
         x.says(x.run.mainSha, FAIL); // Verify ends after T-2 was begun
       }
-      work();
+      if (n === 1) work();
     });
     put(x.fake, "main-ci", first);
     await x.go();
@@ -321,7 +328,7 @@ test("main-ci-by-name: a named check that does not run on main is told in the re
     assert.equal(isStopped(x.r.dir), false, name);
     for (const lang of LANGS) {
       const { body } = buildReport({ ...x.run, lang }, { repo: "o/r" });
-      const part = body.split("\n### ").find((s) => s.startsWith(textOf(lang).report.notRun));
+      const part = problemIn(body, textOf(lang).report.notRun);
       assert.ok(part?.includes(VERIFY), `${name} ${lang}\n${body}`);
       assert.equal(part.includes(SECRETS), name === "none ran", `${name} ${lang}: only what did not run`);
     }
@@ -335,6 +342,60 @@ test("main-ci-by-name: a named check that does not run on main is told in the re
   x.says(x.run.mainSha, FAIL);
   assert.equal(await quiet(() => x.r.mainProblem()), true);
   assert.equal(x.run.mainCi, "failure");
+  // Or it came, went on and passed: nothing is left to tell.
+  x.r.watchMain(x.run.mainSha);
+  x.run.mainAt -= 5 * 60_000;
+  const seen = [check(SECRETS, "success"), GOING, PASS].map((ci) => (x.says(x.run.mainSha, ci), x.r.readMain()));
+  assert.deepEqual(seen, ["not run", "pending", "success"]);
+  assert.deepEqual(x.run.mainNotRun, {});
+});
+
+test("main-ci-by-name: what a review or CI finds goes to the leader also when the named checks do not run on main", async () => {
+  const x = going([newTask("T-1")], ({ n, work, r }) => (n > 1 ? setStop(r.dir, "end of the test") : work()), { ci: FAIL });
+  x.r.watchMain(x.run.mainSha);
+  x.run.mainAt -= 5 * 60_000;
+  x.says(x.run.mainSha, check(SECRETS, "success"));
+  await x.go();
+  assert.equal(x.run.mainCi, "not run", "control");
+  assert.match(x.sessions[1]?.prompt ?? "", /^CI is failure on/);
+});
+
+test("main-ci-by-name: where main has none of the names, a job that shows up after the others passed still counts", async () => {
+  const x = going([]);
+  x.run.mainChecks = [];
+  x.r.watchMain(x.run.mainSha);
+  const seen = [check("Build", "success"), check("Build", "success") + check("E2E", null), check("Build", "success") + check("E2E", "failure")].map((ci) => (x.says(x.run.mainSha, ci), x.r.readMain()));
+  assert.deepEqual(seen, ["success", "pending", "failure"]);
+
+  // A fix that did not help stops the run, also when such a "success" came in between.
+  x.run.mainFixed = true;
+  x.r.watchMain(x.run.mainSha);
+  x.says(x.run.mainSha, check("Build", "success"));
+  assert.equal(x.r.readMain(), "success");
+  x.says(x.run.mainSha, check("Build", "success") + check("E2E", "failure"));
+  assert.equal(x.r.readMain(), "failure");
+  assert.equal(await quiet(() => x.r.fixMain(-1)), null);
+  assert.equal(isStopped(x.r.dir), true);
+});
+
+test("main-ci-by-name: a resumed run keeps the names it started with", async () => {
+  github({ classic: PR_RULE });
+  const p = project();
+  const first = new Runner(p.dir, "run");
+  writeJson(first.p.approval, { by: "person", words: "w", reviewers: "1", lang: "en", tasks: [newTask("T-1")] });
+  played(first, [], ({ r }) => setStop(r.dir, "end of the test"));
+  await quiet(() => first.start());
+  assert.equal(first.run.status, "stopped", first.run.error);
+  put(p.dir, ".github/workflows/ci.yml", "jobs:\n  a:\n    name: Build\n"); // merged meanwhile
+  p.g("commit", "-qam", "no named checks");
+  p.g("push", "-q", "origin", "HEAD:refs/heads/main");
+  writeJson(first.p.approval, { by: "person", runId: first.run.id, words: "w", resumedBy: "person", resumedAt: new Date().toISOString() });
+  clearStop(first.dir);
+  const second = new Runner(p.dir, "resume");
+  played(second, [], ({ r }) => setStop(r.dir, "end of the test"));
+  await quiet(() => second.start());
+  assert.equal(second.run.id, first.run.id, second.run.error);
+  assert.deepEqual(second.run.mainChecks, [VERIFY, SECRETS]);
 });
 
 // The hook of this repository, in a throwaway one with the config and the guard module.
@@ -415,9 +476,18 @@ test("no-rule-warns: only what a rule leaves out is ?, and a rule found in one p
   assert.deepEqual(states({ rules: { err: NO_ACCESS }, classic: PR_RULE }), [true, true, null]);
   const unread = itemsOf({ classic: { err: NO_ACCESS } });
   assert.match(unread.pr.fix, /Resource not accessible/, "not found in the one that was read is not known");
+  assert.deepEqual(states({ rules: "", classic: "" }), [null, null, null], "an empty answer is not known, and ends nothing");
   const strict = (n) => JSON.stringify({ required_pull_request_reviews: { required_approving_review_count: n } });
   assert.equal(itemsOf({ classic: strict(1) }).approvals.ok, false, "the AI cannot approve its own pull request");
   assert.equal(itemsOf({ rules: { err: NO_ACCESS }, classic: strict(1) }).approvals.ok, false);
+});
+
+test("no-rule-warns: the rules asked about are those of main, where the runner merges, whatever the default branch is", () => {
+  const branches = () => new Set(readFileSync(path.join(process.env.FAKE, "asked-rules"), "utf8").trim().split("\n").map((l) => /branches\/([^/]+)/.exec(l)[1]));
+  itemsOf({ branch: "dev", classic: PR_RULE });
+  assert.deepEqual([...branches()], ["main"]);
+  startScreen({ branch: "dev", classic: PR_RULE }, "en");
+  assert.deepEqual([...branches()], ["main"]);
 });
 
 test("no-rule-warns: the command to paste sets pmx-init's rule, which keeps a person's own push to main when needPR is false", () => {
@@ -445,6 +515,7 @@ test("no-rule-warns: a named check that main's CI does not have is ? with its na
     assert.match(line ?? "", /^\? /, x.text);
     assert.ok(!line.includes(SECRETS), line);
     assert.ok(!itemsOf({ classic: PR_RULE }, { lang }).text.includes(VERIFY), "control: both are there");
+    assert.ok(!itemsOf({ classic: PR_RULE }, { lang, jobs: [`"${VERIFY}"`, `'${SECRETS}'`] }).text.includes(VERIFY), "a name in quotes is the same name");
   }
 });
 
@@ -526,10 +597,20 @@ test("no-rule-report: a commit that the runner did not merge is in the report, b
       work();
     });
     assert.deepEqual(x.run.merged.map((m) => m.task), ["T-1"]);
-    const part = x.body.split("\n### ").find((s) => s.startsWith(textOf(lang).report.others));
+    const part = problemIn(x.body, textOf(lang).report.others);
     assert.ok(part?.includes(other.slice(0, 7)) && part.includes("straight to main, hello"), `${lang}\n${x.body}`);
     assert.match(part, /`[^`]*@someone[^`]*`/, "a title calls nobody on GitHub");
     assert.ok(!part.includes(x.run.merged[0].mergeCommit.slice(0, 7)), "the runner's own merge is not one of them");
+  }
+});
+
+test("no-rule-report: a merge that GitHub never answered about is named beside them", () => {
+  for (const lang of LANGS) {
+    const run = { id: RUN, lang, status: "stopped", stopReason: "x", tasks: [newTask("T-1", { status: "working", pr: 7, mergeStarted: "a".repeat(40) })], merged: [], others: [{ sha: "b".repeat(40), title: "title of T-1 (#7)" }] };
+    const said = problemIn(buildReport(run, { repo: "o/r" }).body, textOf(lang).report.others);
+    assert.ok(said?.includes(textOf(lang).report.othersUnknown("#7")), said);
+    run.tasks[0].mergeStarted = null;
+    assert.ok(!buildReport(run, { repo: "o/r" }).body.includes(textOf(lang).report.othersUnknown("#7")), lang);
   }
 });
 
@@ -544,7 +625,7 @@ test("no-rule-report: also a commit that came after the last merge", async () =>
     other = dir;
   });
   assert.ok(existsSync(other), "control: it was pushed");
-  assert.ok(x.body.split("\n### ").find((s) => s.startsWith(textOf("en").report.others))?.includes("late one"), x.body);
+  assert.ok(problemIn(x.body, textOf("en").report.others)?.includes("late one"), x.body);
 });
 
 test("no-rule-report: nothing is said when only the runner merged, and the log says how main is guarded and which checks count", async () => {

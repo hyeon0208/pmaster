@@ -11,6 +11,7 @@ import { PUT_BACK } from "./shared-git.mjs";
 import { textOf } from "./text.mjs";
 
 const ISSUE_LIMIT = 60_000;
+const OTHERS_SHOWN = 20;
 const gh = (cwd, args, input) => {
   const r = spawnSync("gh", args, { cwd, env: originEnv(cwd), input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
@@ -32,6 +33,7 @@ const cell = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
 // blocks[{tool, path, reason}] (refused tool calls), leaderBlocked (the leader's BLOCKED: reason), localBranch and
 // uncommitted (where a blocked task's work is), unkept (a resume found the hold only in run.json), detail and toldSecurity (the leader was given security details),
 // failedChecks (frozen checks that did not pass: check-logs.mjs), codexReplaced (why Claude took the subscribed Codex's seat)
+// Of the run: others[{sha, title}] (commits on main that it did not merge), mainNotRun{commit of main: names of checks}.
 export function buildReport(run, { repo, now = new Date().toISOString(), publicRepo = false, final = null } = {}) {
   const w = textOf(run.lang).report;
   const url = (p) => `https://github.com/${repo}/${p}`;
@@ -90,6 +92,18 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     const changed = Object.entries(run.gitPutBack).map(([name, { times, tasks: at }]) => `${cell(name)} (${w.times(times)}: ${at.join(", ")})`);
     problems.push([w.putBack, [`${w.happened}${w.putBackWhat(changed.join("; "))}`, `${w.effect}${w.putBackEffect}`, `${w.next}${w.putBackNext(`runs/${run.id}/${PUT_BACK}`)}`]]);
   }
+  if (run.others?.length) {
+    // A title is somebody's text: as code it calls nobody on GitHub and makes no link.
+    const named = run.others.slice(0, OTHERS_SHOWN).map((c) => `${c.sha.slice(0, 7)} \`${cell(c.title.replaceAll("`", "'").slice(0, 120))}\``);
+    // A merge whose answer never came may be among them.
+    const unknown = tasks.filter((t) => t.status === "working" && t.mergeStarted && t.pr).map((t) => `#${t.pr}`);
+    problems.push([w.others, [`${w.happened}${w.othersWhat(named.join(", "), run.others.length - named.length)}`, ...(unknown.length ? [w.othersUnknown(unknown.join(", "))] : []), `${w.effect}${w.othersEffect}`, `${w.next}${w.othersNext}`]]);
+  }
+  const notRun = Object.entries(run.mainNotRun ?? {});
+  if (notRun.length) {
+    const names = [...new Set(notRun.flatMap(([, list]) => list))];
+    problems.push([w.notRun, [`${w.happened}${w.notRunWhat(names.join(", "), notRun.map(([sha]) => sha.slice(0, 7)).join(", "))}`, `${w.effect}${w.notRunEffect}`, `${w.next}${w.notRunNext}`]]);
+  }
   for (const t of tasks.filter((x) => x.lostFiles)) problems.push([w.folderAgain(`${t.id} ${t.title}`), [`${w.happened}${w.folderAgainWhat(t.lostFiles)}`, `${w.effect}${w.folderAgainEffect}`]]);
   for (const { t, u } of unverified) problems.push([w.notChecked(`${t.id} ${t.title}`), [u]]);
   if (!publicRepo) for (const x of final?.secret ?? []) problems.push([w.finalSecret, [x]]);
@@ -130,7 +144,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   }
   L.push(w.final, "");
   if (!final) L.push(finished ? w.noFinal : w.notYet);
-  else L.push(w.finalLine(final.verify === "VERIFIED" ? "✓" : "✗", final.verify, final.ci === "success" ? "✓" : "✗", final.failed ? "✗" : "✓", final.reviewers, final.criticals));
+  else L.push(w.finalLine(final.verify === "VERIFIED" ? "✓" : "✗", final.verify, { success: "✓", "not run": "?" }[final.ci] ?? "✗", final.failed ? "✗" : "✓", final.reviewers, final.criticals));
   if (run.startMain) L.push("", `[${w.compare}](${url(`compare/${run.startMain}...main`)})`);
   return { title, body: L.join("\n") };
 }

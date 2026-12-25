@@ -19,7 +19,7 @@ export function formatEvent(e, titles = {}, lang = undefined) {
     case "start": return line(w.start(e.tasks));
     case "resume": return line(w.resume(e.tasks));
     case "step": {
-      const words = { leader: w.leader, checks: w.checks, ci: w.ci, "merge turn": w.mergeTurn, merge: w.merge };
+      const words = { leader: w.leader, checks: w.checks, push: w.push, ci: w.ci, "merge turn": w.mergeTurn, merge: w.merge };
       return line(`${t}: ${words[e.step] ?? (String(e.step).startsWith("review round") ? w.round(e.step.replace("review round ", "")) : e.step)}`);
     }
     case "leader-tool": return line(`${t}: ${e.tool === "Bash" ? w.ran : e.tool === "Edit" || e.tool === "Write" ? w.edited : e.tool} ${e.what}`);

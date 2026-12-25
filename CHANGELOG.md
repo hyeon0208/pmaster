@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- WEAKER: `/pmx-auto` starts when `main` has no protection rule or required CI on GitHub. Before, it did not start. Without a rule, only this computer's guard and git hook stop a direct push to `main`.
+- WEAKER: `/pmx-auto` merges a pull request without waiting for its CI when the same checks already passed on this computer. A change that fails only in CI can reach `main` for a while; its fix then goes first. Where CI is the judge, or where GitHub requires its checks, it waits as before.
+- `/pmx-auto` starts without a protection rule on `main`. A private repository on GitHub's free plan cannot have one. `scripts/pmx-auto check` now shows a missing rule or missing required CI as `?` with the reason, and where no rule is set, the command that sets one. The start screen says that only this computer's guard and git hook stop a direct push to `main`.
+  - **A pull request is merged without waiting for its CI** when the same checks already passed on this computer. A CI failure seen by then still stops the merge. Where CI is the judge, or where GitHub requires its checks, the run waits for them as before. A change that fails only in CI can therefore reach `main` for a while; its fix then goes first.
+  - After a merge, `main` counts as passed only when `Verify (scripts/verify)` and `Scan secrets` both passed, not when the first of them ends. If one does not run on `main`, the report says so and the run goes on.
+  - The report names commits that came to `main` during the run and that the runner did not merge, your own merges too.
+  - The pre-push hook refuses `main` and `dev` to every session of autonomous work, whatever `git.needPR` says. Your own pushes are as before.
+  - A repository with nothing pushed yet is told so, in one line.
+
 ## v2.1.0
 
 - WEAKER: one reviewer looks at a plan or a change by default (2 or 3 for risky work) instead of 1 to 5 by its size, and the final check of `/pmx-auto` has 1 reviewer instead of 3 when nothing risky was merged. To keep the old counts, set `"review": { "reviewers": { "min": 1, "max": 5 } }` in `workflow.config.json`.
