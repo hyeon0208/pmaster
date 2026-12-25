@@ -13,3 +13,4 @@ T-157: 자율 작업에서 검토자가 완성한 답이 버려지지 않게 하
 - 2026-12-26 review: code 2 reviewers, 8 findings (7 fixed, 1 next task T-158)
 - 2026-12-26 확인 못 함: 실제 Claude Code 세션에서 is_error가 다시 켜지는 경우
 - 2026-12-26 self-correct: nothing due
+- 2026-12-26 re-review: CLEAR (content:6a73c3e574fc)
