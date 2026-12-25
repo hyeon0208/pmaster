@@ -917,3 +917,165 @@ test("guard-substitution-end: a command after or in a $( … ) is judged, whatev
     (c) => `echo "$(case a in b) ls;; a) ${c};; esac)"`,
   ]);
 });
+
+// T-118: the command behind a tool that runs another one is judged as if it stood alone. Strings for the guard function only;
+// none is run. What the tools of macOS do with their options was checked with a git that only notes it was called.
+const BEHIND = [...HIDDEN, "vercel --prod", "rm -rf build", "tee workflow.config.json"];
+const TOOLS = [
+  "timeout 60", "timeout -k 5 60s", "timeout -k5 -s KILL 60", "timeout --signal=KILL --kill-after 5 1m", "timeout -pk 5 -- 60", "gtimeout --foreground 60", "/usr/bin/timeout 60",
+  "xargs", "xargs -0", "xargs -n 1", "xargs -n1 -P4", "xargs -0n 1", "xargs -I {}", "xargs -0I{}", "xargs -J % -L 1", "xargs --max-args 1 --null", "xargs --max-args=1 -a list.txt",
+  "caffeinate", "caffeinate -dims", "caffeinate -it 60", "caffeinate -t 60 -w 12",
+  "stdbuf -oL", "stdbuf -o L -e 0", "stdbuf --output=L", "stdbuf --output L",
+  "setsid", "setsid -w", "noglob", "repeat 3", "repeat $n",
+];
+const behind = (forms) => {
+  for (const form of forms) {
+    for (const c of BEHIND) assert.ok(blocked(form(c)), form(c));
+    for (const c of OPEN) assert.equal(blocked(form(c)), null, form(c));
+  }
+};
+
+test("guard-behind-tools: a command behind timeout, xargs, caffeinate and the like is judged by the rules it has alone", () => {
+  behind(TOOLS.map((tool) => (c) => `${tool} ${c}`));
+  behind([
+    (c) => `npx -c '${c}'`,
+    (c) => `npx -yc '${c}'`,
+    (c) => `npx -y -p x -c '${c}'`,
+    (c) => `npx --package x --call '${c}'`,
+    (c) => `npx --call='${c}'`,
+    (c) => `repeat 3 do ${c}; done`, // zsh
+    (c) => `repeat 3; do ${c}; done`,
+    (c) => `repeat 3 { ${c} }`,
+  ]);
+});
+
+test("guard-behind-tools: tools in front of each other, in groups and in nested shells", () => {
+  behind([
+    (c) => `timeout 60 nice -n 5 ${c}`,
+    (c) => `sudo -u me timeout 60 env -u FOO ${c}`,
+    (c) => `ls | xargs -n 1 timeout 5 ${c}`,
+    (c) => `caffeinate -i bash -c '${c}'`,
+    (c) => `ls | xargs -I{} sh -c '${c}'`,
+    (c) => `if true; then { timeout 60 ${c}; }; fi`,
+    (c) => `echo "$(timeout 60 ${c})"`,
+    (c) => `env -S 'timeout 60 ${c}'`,
+    (c) => `A=1 timeout 60 env B=2 ${c}`,
+  ]);
+  for (const c of ["timeout 60 env -u CLAUDECODE git commit -m x", "timeout 60 env HOME=/tmp/x scripts/review code", "timeout 60 scripts/pmx-auto run"]) assert.ok(blocked(c), c);
+});
+
+test("guard-behind-tools: a name xargs reads counts as a variable does", () => {
+  for (const c of [
+    "ls | xargs rm -rf",
+    "ls | xargs rm -rf /tmp/x",
+    "ls | xargs -I{} rm -rf {}",
+    "ls | xargs -I{} rm -rf /tmp/x/{}",
+    "ls | xargs -I % sh -c 'rm -rf /tmp/x/%'",
+    "ls | xargs -i rm -rf /tmp/x/{}",
+    "ls | xargs tee workflow.config.json",
+    "ls | xargs -I{} cp {} scripts/lib/guard.mjs",
+  ]) assert.ok(blocked(c), c);
+  assert.ok(blocked("git worktree list | xargs git worktree remove --force", AGENT_GIT, "/nowhere"), "a worktree outside the temp directories");
+  for (const c of ["git ls-files | xargs sed -i s/a/b/", "ls | xargs -I{} cp {} /tmp/x", "ls | xargs -I{} git show {}"]) assert.equal(blocked(c), null, c);
+});
+
+test("guard-behind-tools: ordinary commands, and blocked ones that are only text, are not blocked", () => {
+  for (const c of [
+    `git ls-files | xargs grep -n "${PUSH}"`,
+    `git ls-files -z | xargs -0 grep -ln 'vercel --prod'`,
+    `timeout 60 grep -rn "${NO_VERIFY}" docs`,
+    `git commit -m "docs: timeout 60 ${PUSH} is blocked"`,
+    `git commit -m "docs: say so" -m "xargs rm -rf build"`,
+    "timeout 120 npx tsx src/bench.ts",
+    "npx eslint -c eslint.config.js .",
+    "ls | xargs",
+    "caffeinate -t 60",
+    "command -v timeout xargs vercel",
+    "man xargs",
+  ]) assert.equal(blocked(c), null, c);
+  assert.ok(blocked(`timeout 60 ${PUSH}`), "the same push behind the tool is");
+});
+
+test("guard-behind-tools: more than ten tools in front of a command are blocked, and judged in time", () => {
+  assert.equal(blocked(`${"nohup ".repeat(10)}git status`), null);
+  const start = performance.now();
+  for (const tool of ["nohup ", "timeout 5 ", "xargs -n 1 "]) assert.match(blocked(`${tool.repeat(50)}git status`) ?? "", /run it without them/);
+  assert.ok(performance.now() - start < 2000, `${Math.round(performance.now() - start)} ms`);
+});
+
+test("guard-find-exec: a command behind -exec, -execdir, -ok and -okdir is judged by the rules it has alone", () => {
+  behind(["-exec", "-execdir", "-ok", "-okdir"].flatMap((exec) => [
+    (c) => `find . -name '*.log' ${exec} ${c} \\;`,
+    (c) => `find -L backend docs -type f ${exec} ${c} ';'`,
+    (c) => `find . ${exec} ${c} {} +`,
+    (c) => `find . ${exec} ls {} \\; ${exec} ${c} \\;`,
+    (c) => `find . ${exec} sh -c '${c}' _ {} \\;`,
+    (c) => `find . ${exec} env -u FOO ${c} \\;`,
+    (c) => `ls | xargs -I{} find {} ${exec} timeout 5 ${c} \\;`,
+  ]));
+});
+
+test("guard-find-exec: what find finds in a protected place is not written", () => {
+  for (const c of [
+    "find scripts/lib -name '*.mjs' -exec sed -i s/a/b/ {} +",
+    "find scripts/lib -name '*.mjs' -exec sh -c 'sed -i s/a/b/ {}' \\;",
+    "find workflow.config.json -exec sed -i s/a/b/ {} \\;",
+    "find docs scripts/lib /tmp/x -type f -exec tee {} \\;",
+    "find scripts/lib docs -name x -exec cp /tmp/a {} \\;",
+    "find scripts/lib -name x -exec chmod 777 {} +",
+    "find scripts/lib -name a.mjs -execdir tee guard.mjs \\;",
+  ]) assert.ok(blocked(c), c);
+  for (const c of [
+    "find scripts/lib -name '*.mjs' -exec cat {} +",
+    `find scripts/lib -name '*.mjs' -exec grep -l '${PUSH}' {} \\;`,
+    "find scripts/lib -name '*.mjs' -exec cp {} /tmp/x \\;",
+    "find docs backend -name '*.md' -exec sed -i s/a/b/ {} +",
+    "find . -name '*.png' -exec mv {} shots/ \\;",
+    "find . \\( -name a -o -name b \\) ! -name c -exec wc -l {} +",
+  ]) assert.equal(blocked(c), null, c);
+});
+
+test("guard-find-exec: -exec rm is a delete like -delete, and every place find starts from counts", () => {
+  for (const c of [
+    "find . -name '*.log' -exec rm {} \\;",
+    "find -name '*.log' -exec rm -f {} +",
+    "find /tmp/a . -exec rm {} +",
+    'find "$DIR" -type f -exec rm {} +',
+    "find /tmp/a . -delete",
+    "find /tmp/a scripts -name x -delete",
+  ]) assert.ok(blocked(c), c);
+  for (const c of ["find /tmp/a -name '*.log' -exec rm {} \\;", "find /tmp/a /tmp/b -type f -exec rm {} +", "find /tmp/a /tmp/b -name x -delete"]) assert.equal(blocked(c), null, c);
+});
+
+test("guard-find-exec: many places, many commands and find in find are judged in time", () => {
+  const places = Array.from({ length: 100 }, (_, i) => `d${i}`).join(" ");
+  const start = performance.now();
+  assert.equal(blocked(`find ${places} ${"-exec wc -l {} \\; ".repeat(100)}`), null);
+  assert.equal(blocked(`${"find a b c d -execdir ".repeat(8)}wc -l {} \\;`), null);
+  assert.ok(blocked(`find ${places} scripts/lib ${"-exec wc -l {} \\; ".repeat(100)} -exec tee {} \\;`), "the last place and the last command");
+  assert.ok(performance.now() - start < 2000, `${Math.round(performance.now() - start)} ms`);
+});
+
+test("guard-tool-folder: sudo -D is a cd for its command", () => {
+  for (const option of ["-D scripts/lib", "-Dscripts/lib", "-nD scripts/lib", "--chdir=scripts/lib", "--chdir scripts/lib", "-u me -D scripts/lib"]) {
+    assert.ok(blocked(`sudo ${option} tee guard.mjs`), option);
+    assert.equal(blocked(`sudo ${option.replace("scripts/lib", "docs")} tee guard.mjs`), null, option);
+  }
+});
+
+test("guard-tool-folder: an autonomous session does not write another session's folder behind a tool", () => {
+  const run = path.join(tempDir("pmx-guard-run-"), "20261226-000000");
+  const [own, other] = ["T-1", "T-2"].map((task) => path.join(run, "wt", task));
+  for (const dir of [own, other]) mkdirSync(path.join(dir, "docs"), { recursive: true });
+  const judge = (command) => checkBash(command, { root: own, cwd: own, cfg: AGENT_GIT, run, others: [] });
+  for (const c of [
+    `timeout 5 tee ${other}/a.md`,
+    `ls | xargs touch ${other}/a.md`,
+    `ls | xargs -I{} cp {} ${other}/docs`,
+    `find ${other} -name a.md -exec sed -i s/a/b/ {} +`,
+    `find . -name a.md -exec cp {} ${other}/docs \\;`,
+    `sudo -D ${other} tee a.md`,
+    `timeout 5 git -C ${other} reset --hard`,
+  ]) assert.ok(judge(c), c);
+  for (const c of [`timeout 5 cat ${other}/a.md`, `find ${other} -name a.md -exec grep -n x {} +`, `find . -name a.md -exec sed -i s/a/b/ {} +`, `ls | xargs -I{} cp {} ${own}/docs`, "timeout 5 tee a.md"]) assert.equal(judge(c), null, c);
+});
