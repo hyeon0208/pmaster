@@ -1,0 +1,61 @@
+{
+  "feature": "leave-decisions",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "decision-left-out",
+      "description": "목록에 TASKS.md의 끝나지 않은 [decision] 작업이 있으면 prepare가 그 작업을 빼고 시작 화면에 번호와 이유를 보인다 (고치기 전: 그대로 할 작업에 들어감)",
+      "steps": [
+        "사람이 /pmx-auto를 친 뒤 보통 작업과 [decision] 작업이 함께 든 목록으로 prepare를 돌린다",
+        "할 작업과 개수에는 보통 작업만 있고, 뺀 작업의 번호·제목·이유와 다시 맡기는 법이 화면에 있음",
+        "[시작]을 고르면 승인 기록에 보통 작업만 있음",
+        "끝난 [decision] 작업은 이유로 보지 않음",
+        "본문에만 [decision]이라는 글자가 있는 작업은 남음",
+        "표시가 이 폴더의 TASKS.md나 origin/main의 TASKS.md 가운데 한쪽에만 있어도 뺌"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^decision-left-out:\" scripts/test/leave-decisions.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - decision-left-out:[^#]*$\")\" -ge 1'"
+    },
+    {
+      "id": "unconfirmed-left-out",
+      "description": "기능의 intent.md에 확인이 남은 되돌리기 어려운 결정이 있으면 그 기능의 작업을 빼고 이유를 보인다",
+      "steps": [
+        "표시된 절에 '확인: 아직', 'confirmed: not yet', '确认：尚未'(쌍점이 없거나 <아직>인 꼴 포함)가 있으면 뺌",
+        "사람과 날짜가 적힌 확인, 확인을 적지 않은 결정, 다른 절의 글, 백틱 안의 글은 빼지 않음",
+        "pmx-plan 스킬의 intent.md 틀에 있는 그 절을 그대로 둔 기획도 뺌"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^unconfirmed-left-out:\" scripts/test/leave-decisions.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - unconfirmed-left-out:[^#]*$\")\" -ge 1'"
+    },
+    {
+      "id": "behind-decision-left-out",
+      "description": "사람이 정할 작업에 depends로 걸린 작업도 빼고, 무엇을 먼저 정해야 하는지 보인다",
+      "steps": [
+        "TASKS.md의 depends가 끝나지 않은 [decision] 작업을 바로, 또는 끝나지 않은 다른 작업을 거쳐 가리키면 목록에 그 결정이 없어도 뺌",
+        "작업 파일의 depends가 뺀 작업을 가리켜도 뺌",
+        "끝난 작업 너머의 결정은 이유로 보지 않음",
+        "after만 뺀 작업을 가리키는 작업은 남고 그 번호만 지워짐",
+        "확인이 남은 기능의 작업에 걸린 작업도 뺌",
+        "작업 파일의 depends에서 TASKS.md의 depends로 이어져도 뺌. 서로 돌고 도는 depends에서도 끝남"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^behind-decision-left-out:\" scripts/test/leave-decisions.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - behind-decision-left-out:[^#]*$\")\" -ge 1'"
+    },
+    {
+      "id": "nothing-left-refused",
+      "description": "남는 작업이 없으면 prepare가 이유를 docsLanguage로 내고 거절하며 아무것도 시작할 수 없다",
+      "steps": [
+        "[decision] 작업만 든 목록으로 ko, en, zh에서 prepare를 돌린다",
+        "종료 코드 2, 작업 번호와 그 언어의 이유가 나옴",
+        "앞서 준비한 화면이 있어도 지워져, 그 화면으로 [시작]을 골라도 승인되지 않음"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^nothing-left-refused:\" scripts/test/leave-decisions.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - nothing-left-refused:[^#]*$\")\" -ge 1'"
+    },
+    {
+      "id": "no-way-around",
+      "description": "작업 파일에서 번호를 빼거나 소문자로 적거나, 화면에서 뺀 작업을 지워도 지나가지 못한다",
+      "steps": [
+        "번호 없이 제목에 T- 번호를 적음, 소문자 번호, 번호 없이 TASKS.md와 같은 제목: 모두 빠짐",
+        "화면에서 뺀 작업의 줄을 지우고 [시작]을 고르면 시작하지 않음"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^no-way-around:\" scripts/test/leave-decisions.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - no-way-around:[^#]*$\")\" -ge 1'"
+    }
+  ]
+}
