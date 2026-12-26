@@ -91,6 +91,7 @@
 | [0041 자율 작업 세션의 git은 이 컴퓨터의 저장소에만 닿는다](../adr/0041-session-git-reaches-only-this-computer.md) | Read when you wonder why git in the sessions of autonomous work cannot fetch or push over the network, why public repositories are refused too, what this does not stop, or want to change any of these. |
 | [0042 guard는 주석을 셸처럼 건너뛰는 읽기를 하나 더 한다](../adr/0042-guard-reads-comments-as-the-shell.md) | Read when you wonder why the guard reads a command a third time, how it tells a comment or the end of a $( … ) apart, or want to drop one of the readings. |
 | [0043 다른 명령을 실행하는 도구는 표 하나로 읽는다](../adr/0043-one-table-of-tools-that-run-a-command.md) | Read when you wonder how the guard reads the command behind timeout, xargs or find -exec, which such tools it does not read, or want to add one. |
+| [0044 새로 겹친 작업 번호만 실패시키고, 전부터 있던 것은 알린다](../adr/0044-new-duplicate-task-numbers-fail.md) | Read when you wonder why verify fails on a task number used twice only when this change made it so, why scripts/land --ci looks at TASKS.md merged with the latest base, or want every duplicate to fail. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

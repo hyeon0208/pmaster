@@ -5,7 +5,7 @@ import { newRunDir, priorRuns, prune, removeOldState, streakOf } from "./evidenc
 import { writeAtomic } from "../state-file.mjs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { changedFiles, git, namedBase, resolveBase } from "./git.mjs";
+import { changedFiles, git, namedBase, resolveBase, showAt } from "./git.mjs";
 import { gitConfig } from "../git-config.mjs";
 import { runCheck, selectChecks } from "./checks.mjs";
 import { loadAll, runAcceptance, unknownAlone } from "./acceptance.mjs";
@@ -13,7 +13,7 @@ import { checkRed, newItems, weakenedCriteria } from "./red.mjs";
 import { failureOf } from "./signature.mjs";
 import { logFile as mistakeLog, recordable, recordVerify, redPhase, taskKey } from "../mistakes.mjs";
 import { compareTestCounts } from "./test-count.mjs";
-import { checkVerifyFields, inProgress, readTasks } from "./tasks.mjs";
+import { checkVerifyFields, inProgress, numbersUsedTwice, readTasks, twiceText } from "./tasks.mjs";
 import { passedInSuite, readSuite, saysItself, SUITE } from "./reuse.mjs";
 import { runWithRetry, stopRunning, tail } from "./run.mjs";
 
@@ -93,8 +93,9 @@ const result = { verdict: null, root: rootRel || ".", commit: head, base, mergeB
 const sets = loadAll(root);
 for (const s of sets) result.schema.push({ feature: s.feature, file: s.rel, status: s.errors.length ? "fail" : "pass", errors: s.errors });
 
-// 2. TASKS.md verify fields; an In Progress feature task needs criteria to check against
-result.tasks = checkVerifyFields(tasks);
+// 2. TASKS.md verify fields and numbers; an In Progress feature task needs criteria to check against
+result.tasks = { ...checkVerifyFields(tasks), twice: numbersUsedTwice(tasks, showAt(top, mergeBase, `${prefix}TASKS.md`)) };
+const twiceNow = result.tasks.twice.filter((t) => t.added), twiceBefore = result.tasks.twice.filter((t) => !t.added);
 for (const t of inProgress(tasks)) {
   if (t.feature && !sets.some((s) => s.feature === t.feature)) {
     result.schema.push({ feature: t.feature, file: `product/features/${t.feature}/acceptance.json`, status: "fail",
@@ -148,6 +149,7 @@ rmSync(runningFile, { force: true });
 const rows = [
   ...result.schema.flatMap((s) => (s.status === "fail" ? s.errors.map((e) => ({ kind: "schema", name: s.file, status: "fail", reason: e })) : [])),
   ...(result.tasks.status === "fail" ? [{ kind: "tasks", name: "TASKS.md", status: "fail", reason: result.tasks.reason }] : []),
+  ...(twiceNow.length ? [{ kind: "tasks", name: "TASKS.md", status: "fail", reason: twiceText(twiceNow) }] : []),
   ...(result.testCount.status === "fail" ? [{ kind: "tests", name: "test count", status: "fail", reason: result.testCount.reason }] : []),
   ...result.checks.map((c) => ({ kind: "check", name: c.name, status: c.status, reason: c.reason, timedOut: c.timedOut, log: c.log, output: c.output, exitCode: c.exitCode, tests: c.tests })),
   ...result.acceptance.map((a) => ({ kind: "acceptance", name: `${a.feature}/${a.id}`, status: a.status, reason: a.reason, timedOut: a.timedOut, log: a.log, output: a.output, exitCode: a.exitCode, tests: a.tests })),
@@ -241,6 +243,7 @@ if (mergeBase === head) lines.push("  note: merge-base is HEAD: only uncommitted
 const ran = result.checks.length + result.acceptance.length + result.red.length;
 if (result.testCount.revertOf) lines.push(`  exact revert of ${result.testCount.revertOf.slice(0, 12)}: fewer tests are allowed (a person merges reverts). CI does not allow it.`);
 lines.push(`  ran ${result.checks.length} checks, ${result.acceptance.length} acceptance items, ${result.red.length} red checks; tests ${result.testCount.base} -> ${result.testCount.current}`);
+if (twiceBefore.length) lines.push(`  note: already so on the base, not counted against this change: ${twiceText(twiceBefore)}`);
 const taken = result.acceptance.filter((a) => a.from === SUITE).length;
 if (taken) lines.push(`  ${taken} of the acceptance items name tests that ${SUITE} had just passed: its result was used, they were not run again.`);
 for (const x of unknownAlone(workflowConfig, sets)) lines.push(`  note: verify.alone names "${x}" (workflow.config.json), but no acceptance item matches it.`);

@@ -51,7 +51,7 @@ flowchart TD
 | 검토·판정 | VERIFIED 뒤 `review: code` 줄이 없으면 검토(pmx-review), 있으면 판정 |
 | 반영 | 마지막 `judge: VERIFIED (content:<해시>)` 줄의 해시가 지금 내용과 같음. 해시는 저장소의 모든 파일(커밋했든 안 했든, 무시 파일 빼고, 그 기능의 progress.md 빼고)의 경로와 blob id로 만들어(`scripts/pmx-status judge-key <기능>`), 판정한 내용을 그대로 커밋해도 같고 하위 프로젝트 밖의 변경도 센다. 커밋 번호만 적힌 판정 줄은 작업 트리가 깨끗하고 그 커밋이 HEAD이거나 그 뒤로 그 기능의 progress.md만 바뀌었을 때 |
 
-CI가 판정하는 프로젝트(`git-config.mjs`의 `ciJudges`: needPR·autoCommit·autoPush가 모두 true이고 워크플로에 `Verify (base checks)` 작업이 있음, ADR 0015)에서는 판정 대신 '고친 코드 다시 보기'다. `review: code` 줄이 있으면 로컬 verify 기록이 없어도 이 단계이고, 마지막 `re-review: CLEAR (content:<해시>)` 줄의 해시가 지금 내용과 같으면 반영(`scripts/land --ci`)이다. `OPEN`이거나 내용이 바뀌면 다시 보기로 돌아간다. `scripts/land --ci`도 같은 판단(`notReReviewed`)으로 거절한다.
+CI가 판정하는 프로젝트(`git-config.mjs`의 `ciJudges`: needPR·autoCommit·autoPush가 모두 true이고 워크플로에 `Verify (base checks)` 작업이 있음, ADR 0015)에서는 판정 대신 '고친 코드 다시 보기'다. `review: code` 줄이 있으면 로컬 verify 기록이 없어도 이 단계이고, 마지막 `re-review: CLEAR (content:<해시>)` 줄의 해시가 지금 내용과 같으면 반영(`scripts/land --ci`)이다. `OPEN`이거나 내용이 바뀌면 다시 보기로 돌아간다. `scripts/land --ci`도 같은 판단(`notReReviewed`)으로 거절한다. 이 판단은 번호만 보고 base에서 이미 완료인 작업을 빼므로, `land --ci`는 그 앞에서 최신 base와 합친 TASKS.md에 번호가 겹치는지 먼저 본다(`verify/tasks.mjs`의 `numbersUsedTwice`, `scripts/verify`와 같은 함수).
 
 기록 줄은 날짜로 시작하는 목록 줄(`- 2026-12-16 review: code …`)만 센다. 결정 줄이 형식을 인용해도 기록이 아니다. 이 작업의 기록은 pmx-run 1절이 쓰는 마지막 `- <date> task: <id>` 줄부터다. 그 줄이 없는 옛 기록은 마지막 승인 줄부터 보고, 모델에게 넘기는 승인 목록은 승인 줄이 하나뿐인 progress.md에서만 전체를 쓴다(아니면 그 뒤만, 기획 단계면 비움: 다시 묻는 쪽으로). verify 실행은 지금 브랜치의 것만 센다.
 
