@@ -15,3 +15,6 @@ T-127: 아주 긴 글도 세션에 전달하기.
 - 2026-12-26 구현: `runClaude`가 글을 표준 입력으로 넘김. 가짜 `claude`가 글을 인자에서 읽던 테스트 파일 6개를 함께 고침(단언은 그대로). 완료 기준 3개와 그 파일들의 테스트 188개 통과, 가짜 `claude`를 쓰는 나머지 파일도 통과. `auto-without-protection`의 `main-ci-by-name` 하나는 함께 돌릴 때만 한 번 실패함(이미 적힌 T-169) (human interventions: 0, none)
 - 2026-12-26 확인 못 함: 실제 `claude`가 긴 글을 표준 입력으로 받는 것, 특히 `--resume`·`--json-schema`와 함께. guard가 자율 작업 세션의 `claude` 실행을 막아, Claude Code 문서와 Anthropic의 claude-code-base-action을 근거로 함
 - 2026-12-26 self-correct: nothing due
+- 2026-12-26 1회차 검토(실행기): 작은 것 3건, 모두 맞음. 위키 문장을 고침. 자율 작업은 Claude 로그인 만료로 여기서 보류됐고, 사람이 이어 가라고 해 이 창에서 마무리함
+- 2026-12-26 verify: 최신 main(8c8af04)에 리베이스함(`TASKS.md`만 충돌, 두 완료 줄을 모두 남김). 관련 테스트 파일 9개의 테스트 208개 통과
+- 2026-12-26 verify: 실제 `claude`에 짧은 글을 표준 입력으로 줌. `--json-schema`와 함께, 그리고 그 세션을 `--resume`으로 이어 둘 다 맞는 구조화된 답을 받음. 위의 "확인 못 함" 가운데 긴 글만 남음
