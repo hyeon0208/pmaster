@@ -15,3 +15,8 @@ T-173: 닫힌 치명적 지적이 같은 커밋에서 다시 열리지 않게 �
 - 2026-12-27 approved: intent and acceptance (3 items) by 자율 작업
 - 2026-12-27 approved: acceptance (bug, 3 items) by 자율 작업
 - 2026-12-27 red: 새 테스트 3개가 고치기 전 코드에서 모두 실패(완료 기준의 명령 3개가 모두 1로 끝남). `review-answer-kept.test.mjs`의 전부터 있던 22개는 통과
+- 2026-12-27 fix: `gate.mjs`의 `openCriticals`가 회차 번호로 마지막 닫힘과 마지막 "아직 열림"을 견줌. `main.mjs`의 `reviewsNow` 하나로 검토자에게 묻는 목록과 관문의 검토 목록을 만듦
+- 2026-12-27 verify: 완료 기준 3개의 명령 통과. 실행기·작업 목록·변경 기록·위키를 다루는 테스트 파일 68개(테스트 1078개) 모두 통과. `check:docs`·`check:config`·`check:skills` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음, PR의 CI가 돌림 (human interventions: 0, none)
+- 2026-12-27 확인 못 함: 실제 밤샘 실행에서 같은 커밋을 여러 회차 검토하는 것과 재개 뒤 다시 묻는 것 (가짜 `gh`·`claude`로만 확인)
+- 2026-12-27 self-correct: nothing due
+- 2026-12-27 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
