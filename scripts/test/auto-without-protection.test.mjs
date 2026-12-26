@@ -59,6 +59,7 @@ case "$*" in
   *check-runs*)
     [ -f "$FAKE/gone-silent" ] && exit 1
     sha=$(sed -E 's#.*commits/([0-9a-f]+)/.*#\\1#' <<< "$*")
+    echo "$sha" >> "$FAKE/asked-ci"
     if [ -f "$FAKE/ci-$sha" ]; then cat "$FAKE/ci-$sha"; else cat "$FAKE/ci"; fi ;;
   "pr merge"*)
     echo "$last" >> "$FAKE/merge-asked"
@@ -170,8 +171,10 @@ function played(r, sessions, play) {
     return { ok: true, text: "DONE" };
   };
 }
-// A run that is going, with these tasks. verify, audit: what the frozen tools say. ms: a person's stop after that long.
-function going(tasks, play = ({ work }) => work(), { git = FAST, jobs, ci, verify = "VERIFIED", audit = 0, ms = 15_000 } = {}) {
+// Ends a run that would never end by itself. Far above what a run takes (about 10 s), also on a busy computer.
+const HUNG_MS = 5 * 60_000;
+// A run that is going, with these tasks. verify, audit: what the frozen tools say.
+function going(tasks, play = ({ work }) => work(), { git = FAST, jobs, ci, verify = "VERIFIED", audit = 0 } = {}) {
   const fake = github({ ci });
   const p = project({ git, jobs });
   const r = new Runner(p.dir, "resume");
@@ -190,7 +193,7 @@ function going(tasks, play = ({ work }) => work(), { git = FAST, jobs, ci, verif
   x.has = (f) => existsSync(path.join(fake, f));
   x.says = (sha, text) => put(fake, `ci-${sha}`, text);
   x.go = async (step = () => r.pass()) => {
-    const late = setTimeout(() => setStop(r.dir, "end of the test"), ms);
+    const late = setTimeout(() => setStop(r.dir, "end of the test"), HUNG_MS);
     await quiet(step).finally(() => clearTimeout(late));
     return x;
   };
@@ -254,9 +257,23 @@ test("no-ci-wait: a change that only CI judges still needs its CI", async () => 
   for (const [name, ci] of Object.entries({ "CI goes on": GOING, "the base branch's checks are not there yet": check(VERIFY, "success") + check(SECRETS, "success") })) {
     let sha;
     const x = going([newTask("T-1")], ({ work }) => (sha = work()), { git: JUDGED, jobs: [VERIFY, SECRETS, BASE], ci });
+    // CI passes once the reviews are in and the runner asked about it 50 more times: by then it would have merged.
+    const reviewed = () => readLines(path.join(x.r.runDir, "log.jsonl")).some((e) => e.event === "reviews");
+    const asked = () => readFileSync(path.join(x.fake, "asked-ci"), "utf8").split("\n").filter((l) => l === sha).length;
     let waited = false;
-    setTimeout(() => { waited = Boolean(sha) && !x.has("merge-asked"); x.says(sha, PASS); }, 4000);
-    await x.go();
+    let from = null;
+    const ciPasses = setInterval(() => {
+      if (!reviewed()) return;
+      from ??= asked();
+      if (asked() < from + 50) return;
+      clearInterval(ciPasses);
+      waited = !x.has("merge-asked");
+      x.says(sha, PASS);
+    }, 20);
+    await x.go().finally(() => {
+      clearInterval(ciPasses);
+      x.says(sha, PASS); // a runner that did not wait would go on asking for ever
+    });
     assert.equal(x.run.tasks[0].status, "merged", `${name}: ${x.run.tasks[0].heldReason}`);
     assert.equal(waited, true, `nothing was merged: ${name}`);
   }
@@ -589,7 +606,7 @@ async function night(answers, lang, play, set = {}) {
   writeJson(r.p.approval, { by: "person", words: "w", reviewers: "1", lang, tasks: [newTask("T-1")] });
   const sessions = [];
   played(r, sessions, play);
-  const late = setTimeout(() => setStop(r.dir, "end of the test"), 60_000);
+  const late = setTimeout(() => setStop(r.dir, "end of the test"), HUNG_MS);
   await quiet(() => r.start()).finally(() => clearTimeout(late));
   const run = readJson(r.p.run);
   assert.equal(run.status, "done", run.error ?? run.stopReason);
