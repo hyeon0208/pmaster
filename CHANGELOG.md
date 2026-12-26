@@ -3,6 +3,9 @@
 ## Unreleased
 
 - The guard judges a `patch` command the same when only the current folder, or only the project's path, goes through a link (on macOS every temp folder does). Before, it took the project's own folder for one outside and let a patch of a protected file through. `git apply` and `git am` were not affected.
+- `/pmx-auto` no longer takes on what you have to decide. With "all tasks", an open `[decision]` task could go to the AI. Such tasks are now left out, and the start screen lists each with the reason. When nothing is left, nothing starts.
+  - Also left out: tasks of a feature whose `intent.md` says `확인: 아직` (`confirmed: not yet`, `确认：尚未`) for a hard-to-reverse decision, and tasks that depend on one of these.
+  - **To hand such a task over**, decide it, take `[decision]` off or write who confirmed it and when, bring that to `main`, pull it on this computer and type `/pmx-auto` again. New plans say `확인: 아직` until a person confirms; older plans without these words are not left out.
 - The report of `/pmx-auto` tells failed checks shortly and completely. A task whose checks failed many times no longer pushes the task details and the final check out of the GitHub issue: only its newest failure has the names, and what is left out is counted.
   - When a run stops while a task is being fixed, the report names its failed checks and how to go on.
   - A task that starts again is no longer told of a failure that later checks already passed.
