@@ -35,7 +35,7 @@ const bin = tempDir("rak-bin-");
 writeFileSync(path.join(bin, "fake.mjs"), `import { readFileSync, writeFileSync } from "node:fs";
 const dir = process.env.FAKE_DIR;
 const all = JSON.parse(readFileSync(dir + "/play.json", "utf8"));
-const prompt = process.argv[process.argv.indexOf("-p") + 1];
+const prompt = readFileSync(0, "utf8");
 const mine = all.filter((p) => p.to && prompt.includes(p.to));
 const plays = mine.length ? mine : all.filter((p) => !p.to);
 let n = 0;

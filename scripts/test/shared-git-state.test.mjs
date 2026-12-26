@@ -88,7 +88,7 @@ esac
 // git then shows in its session and what the runner told the session.
 exe(path.join(bin, "claude"), `#!/bin/sh
 if [ "$PMX_AUTO_ROLE" = leader ]; then eval "$FAKE_LEADER" >&2; echo '{"type":"result","subtype":"success","is_error":false,"result":"DONE"}'; exit; fi
-printf '%s\\n' "$*" >> "$FAKE_LOGS/asked"
+printf '%s\\n' "$(cat)" >> "$FAKE_LOGS/asked"
 eval "$FAKE_REVIEWER" >&2
 git diff ${MAIN} HEAD >> "$FAKE_LOGS/session"
 echo "$PMX_AUTO_MAIN|$PMX_NAME_SUFFIX" >> "$FAKE_LOGS/reviewer"
