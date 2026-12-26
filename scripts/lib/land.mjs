@@ -20,7 +20,8 @@ import { BASE_CHECKS, ciJudges, gitConfig } from "./git-config.mjs";
 import { prTemplate, prTextFile, readBody, withDetails } from "./pr-body.mjs";
 import { notReReviewed } from "./status.mjs";
 import { isCriteria, isTestSide } from "./verify/red.mjs";
-import { inProgress, readTasks } from "./verify/tasks.mjs";
+import { parseTaskLines } from "./task-records.mjs";
+import { inProgress, numbersUsedTwice, readTasks, twiceText } from "./verify/tasks.mjs";
 
 const SCRIPTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PROTECTED_BRANCHES = new Set(["main", "dev"]);
@@ -183,14 +184,16 @@ function landCi(root, branch, g, env, text) {
   }
   const loose = git(root, "status", "--porcelain", "--untracked-files=all", "--", ".").out.split("\n").filter(Boolean);
   if (loose.length) return { code: 2, out: ["land: --ci lands the last commit. Commit or remove these first:", ...loose.map((l) => `  ${l}`), ...excludeHint(root)] };
-  const open = notReReviewed(root);
-  if (open.length) {
-    return { code: 1, out: [`land: no "re-review: CLEAR (<key>)" for the content as it is now: ${open.join(", ")}. Move the task to Completed, let the same reviewers read the fixes again and record it (pmx-run section 5).`] };
-  }
-  const clash = conflicts(root, g.mergeInto);
+  // Before the re-review: solving either changes the content, which makes that record void.
+  const { clash, twice } = mergedWith(root, g.mergeInto);
   if (clash.length) {
     return { code: 1, out: [`land: this branch conflicts with the latest ${g.mergeInto}, so CI would not even start. Nothing was pushed. In conflict:`, ...clash.map((f) => `  ${f}`),
       `Make a new branch from origin/${g.mergeInto}, move the commits there (git cherry-pick), solve the conflict, run the related tests again and land that branch.`] };
+  }
+  if (twice.length) return { code: 1, out: [`land: merged with the latest ${g.mergeInto}, a task number in TASKS.md names more than one task. Nothing was pushed. ${twiceText(twice)}`] };
+  const open = notReReviewed(root);
+  if (open.length) {
+    return { code: 1, out: [`land: no "re-review: CLEAR (<key>)" for the content as it is now: ${open.join(", ")}. Move the task to Completed, let the same reviewers read the fixes again and record it (pmx-run section 5).`] };
   }
   const body = [
     `The checks of this pull request are CI's: "Verify (scripts/verify)" with its own scripts and "${BASE_CHECKS}" with those of ${g.mergeInto}. No full verify was run before it was opened.`,
@@ -202,12 +205,17 @@ function landCi(root, branch, g, env, text) {
   return { code: openPr(root, branch, g.mergeInto, null, bodyWith(root, text, body), env, say, Boolean(text)) ? 0 : 1, out };
 }
 
-// The files in which this branch and origin's latest base do not merge by themselves. Only origin's refs are fetched, no branch or file changes. Empty also when
-// git cannot tell (no origin, an old git): GitHub says it then.
-function conflicts(root, base) {
-  if (!git(root, "fetch", "-q", "origin", `refs/heads/${base}`).ok) return [];
+// This branch merged with origin's latest base. clash: the files that do not merge by themselves. twice: without a clash,
+// the task numbers that then name two tasks because of this branch, or that did before and whose task it completes (the
+// base's completed line of that number would pass for this one). Only origin's refs are fetched, no branch or file
+// changes. Both empty also when git cannot tell (no origin, an old git): GitHub and CI say it then.
+function mergedWith(root, base) {
+  if (!git(root, "fetch", "-q", "origin", `refs/heads/${base}`).ok) return { clash: [], twice: [] };
   const r = git(root, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "HEAD", "FETCH_HEAD");
-  return r.code === 1 ? r.out.split("\0").slice(1).filter(Boolean) : [];
+  const [tree, ...files] = r.out.split("\0");
+  if (r.code !== 0) return { clash: r.code === 1 ? files.filter(Boolean) : [], twice: [] };
+  const tasksAt = (at) => git(root, "show", `${at}:./TASKS.md`).out;
+  return { clash: [], twice: numbersUsedTwice(parseTaskLines(tasksAt(tree)), tasksAt("FETCH_HEAD")).filter((t) => t.added || t.completes) };
 }
 
 const q = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : shq(s));

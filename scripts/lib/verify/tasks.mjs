@@ -1,7 +1,8 @@
-// TASKS.md: every task line needs a verify field; the In Progress section names the active task and its feature.
+// TASKS.md: every task line needs a verify field, and a number names one task; the In Progress section names the active
+// task and its feature.
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { readTaskLines } from "../task-records.mjs";
+import { parseTaskLines, readTaskLines } from "../task-records.mjs";
 
 export function readTasks(root) {
   if (!existsSync(path.join(root, "TASKS.md"))) return null;
@@ -22,3 +23,18 @@ export function checkVerifyFields(tasks) {
     reason: missing.length ? `${missing.join(", ")} in TASKS.md has no verify field. Add "-> verify: <command or check>".` : undefined,
   };
 }
+
+// The numbers that more than one task line has, each with its lines. added: this change made it so (more lines than in the
+// base's TASKS.md, counted per number). Two branches cannot see each other's numbers, so the later one finds out here.
+// Everything that looks a task up by its number takes one of the lines and loses the other.
+export function numbersUsedTwice(tasks, baseText) {
+  const byId = (list) => Map.groupBy(list.filter((t) => t.id), (t) => t.id);
+  const before = byId(parseTaskLines(baseText ?? ""));
+  return [...byId(tasks ?? [])].filter(([, lines]) => lines.length > 1).map(([id, lines]) => {
+    const old = before.get(id) ?? [];
+    const completed = (list) => list.filter((t) => t.section === "Completed").length;
+    return { id, lines: lines.map((t) => ({ section: t.section, title: t.title })), added: lines.length > old.length, completes: completed(lines) > completed(old) };
+  });
+}
+
+export const twiceText = (list) => `${list.map((t) => `${t.id} is on ${t.lines.length} task lines (${t.lines.map((l) => `${l.section} "${l.title}"`).join(", ")})`).join("; ")}. Different tasks: give the one that is not merged yet a new number, also where its feature's files name it. The same task: delete the line that is left over.`;

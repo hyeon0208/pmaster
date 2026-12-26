@@ -64,6 +64,7 @@ Every document and file pmaster makes and uses, with who writes it, when it is r
 | Acceptance items of the task in progress (`product/features/<feature>/acceptance.json`) | an item's `verify` command fails |
 | Red check | a new item already passed at the commit that added it; uncommitted (`git.autoCommit` false): it passed without an earlier verify run that saw it fail with the same tests (criteria and tests come before the code) |
 | Approved criteria | an item on the base was changed or removed |
+| Task numbers in `TASKS.md` | the change puts a number on a second task line; one already so on the base is only a note |
 | Test count | a test file has fewer tests or more skips than at the base |
 
 A command that hangs is cut with every process it started: after its limit (20 minutes for a check, 10 for an acceptance item), or after 5 minutes in which none of its processes used any CPU or printed. It is not run again, and the report, `result.json` and the log name the processes that were still running. While verify runs, `running.json` in the run folder says which command is running and since when (the one that started first, with the names of the rest in `others`).
