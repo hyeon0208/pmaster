@@ -14,6 +14,7 @@ T-086: 겹친 작업 번호 알리기.
 - 2026-12-26 구현: `numbersUsedTwice`(verify/tasks.mjs) 하나를 `scripts/verify`와 `scripts/land --ci`가 같이 씀. `land --ci`는 충돌과 겹친 번호를 다시 보기 기록보다 먼저 봄
 - 2026-12-26 decision: 겹친 T-161 가운데 나중에 들어온 것(#150, T-096에서 남긴 것)을 T-180으로 바꿈 — 먼저 들어온 쪽을 그대로 둠. T-173까지는 이 실행의 다른 브랜치가 쓰고 있어 사이를 비움 (by 자율 작업)
 - 2026-12-26 decision: 실행기가 머지 직전에 번호를 다시 보는 것은 다음 작업(T-181) — 머지 관문을 바꾸는 일이라 이 버그의 범위를 넘음 (by 자율 작업)
-- 2026-12-26 확인: 새 테스트 3개와 관련 테스트 파일 16개(224개) 통과, `npm run check:docs`·`npm run check:config` 통과. 지금 TASKS.md에 겹친 번호 0개
+- 2026-12-26 decision: 판정 방법과 이유를 `docs/adr/0044`에 적음 (by 자율 작업)
+- 2026-12-26 확인: 새 테스트 3개와, verify·land를 돌리거나 바꾼 문서를 읽는 테스트 파일 통과, `npm run check:docs`·`npm run check:config` 통과. 지금 TASKS.md에 겹친 번호 0개
 - 2026-12-26 확인 못 함: 전체 `scripts/verify`와 전체 테스트는 돌리지 않음(PR의 CI가 돌림)
 - 2026-12-26 self-correct: nothing due

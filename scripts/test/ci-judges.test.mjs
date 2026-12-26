@@ -206,7 +206,7 @@ test("land-ci: two features landed together keep both records; a task without a 
 
 test("twice-land-says-why: a task number that would name two tasks on the latest main is refused by name, and nothing is pushed", () => {
   const line = (id, title, done) => `- [${done ? "x" : " "}] ${id} [scripts] ${title} -> feature: cart -> verify: x`;
-  const list = (planned, done) => `# Tasks\n\n## Planned\n\n${planned}\n\n## In Progress\n\n## Notes\n\ntext\n\n## Completed\n\n${done}\n`;
+  const list = (planned, done) => `# Tasks\n\n## Planned\n\n${planned}\n\n## In Progress\n\n## Completed\n\n${done}\n`;
   const CART = `- [x] ${LINE}`;
   // main: what main has when the branch starts; branch: what the branch makes of it; later: what lands on origin's main meanwhile.
   const make = ({ main, branch, later }) => {
@@ -225,8 +225,9 @@ test("twice-land-says-why: a task number that would name two tasks on the latest
     }
     return p;
   };
-  const a = line("T-009", "a", false);
-  const landed = make({ main: list(a, ""), branch: list(a, `${CART}`).replace(a, `${line("T-002", "검색", false)}\n${a}`), later: list(a, "").replace("text", `text\n\n${line("T-002", "결제", true)}`) });
+  // Lines apart from each other, so the two sides merge without a conflict.
+  const done = ["T-007", "T-008", "T-009"].map((id) => line(id, "끝남", true)).join("\n");
+  const landed = make({ main: list("", done), branch: list(line("T-002", "검색", false), `${CART}\n${done}`), later: list("", `${done}\n${line("T-002", "결제", true)}`) });
   const r = land(landed, "--ci");
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /T-002 .*"검색".*"결제"/);

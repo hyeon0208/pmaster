@@ -28,7 +28,11 @@ export function checkVerifyFields(tasks) {
 // base's TASKS.md, counted per number). Two branches cannot see each other's numbers, so the later one finds out here.
 // Everything that looks a task up by its number takes one of the lines and loses the other.
 export function numbersUsedTwice(tasks, baseText) {
-  const byId = (list) => Map.groupBy(list.filter((t) => t.id), (t) => t.id);
+  const byId = (list) => {
+    const map = new Map();
+    for (const t of list) if (t.id) map.set(t.id, [...(map.get(t.id) ?? []), t]);
+    return map;
+  };
   const before = byId(parseTaskLines(baseText ?? ""));
   return [...byId(tasks ?? [])].filter(([, lines]) => lines.length > 1).map(([id, lines]) => {
     const old = before.get(id) ?? [];
