@@ -1,0 +1,43 @@
+{
+  "feature": "security-seat",
+  "items": [
+    {
+      "id": "security-second",
+      "description": "위험한 작업을 검토자 2명 이상이 보면 둘째 자리를 보안 관점이 이끈다 (전: 백지에서 다시). 바깥 모델이 켜진 2명짜리 코드 검토만 전의 배정 그대로다",
+      "steps": [
+        "바깥 모델 없이 위험한 변경(예: scripts/land)을 `scripts/review`의 기획 단계와 코드 단계로 돌린다",
+        "둘째 자리의 첫 관점이 security이고 페르소나가 보안 엔지니어임. 첫 자리는 bugs 그대로임",
+        "사람이 수를 정한 때(2~5명)에도 같고, 인원은 사람이 정한 수 그대로임",
+        "몇 명이든 모든 관점을 누군가 한 번씩 맡음",
+        "사람이 수를 정한 때에도 검토 기록의 `Reviewers:` 줄에 위험한 작업으로 본 이유가 있음",
+        "위험하지 않은 변경의 자리는 전과 같음(둘째 자리는 fresh)"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^security-second:\" scripts/test/security-seat.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - security-second:[^#]*$\")\" -ge 3'"
+    },
+    {
+      "id": "claude-holds-security",
+      "description": "위험한 작업에서 보안 관점이 든 자리는 바깥 모델이 맡지 않는다 (전: 3명인 코드 검토와 2명인 기획 검토에서 바깥 모델이 맡음)",
+      "steps": [
+        "바깥 모델을 하나, 또는 자리보다 많이 켜고 기획·코드 단계와 1~5명을 모두 본다",
+        "security가 든 자리는 늘 Claude이고, 코드 검토의 bugs 자리도 Claude임",
+        "검토자가 2명 이상이면 바깥 모델이 맡는 자리가 여전히 하나 이상임",
+        "2명인 코드 검토는 전의 배정임: bugs·goal·security는 Claude, fresh·structure·tests는 바깥 모델",
+        "바깥 모델이 사람이 쓰지 않기로 한 Codex뿐이면 2명인 코드 검토에서도 둘째 자리가 security임",
+        "위험하지 않은 변경에서 바깥 모델이 맡는 자리는 전과 같음"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^claude-holds-security:\" scripts/test/security-seat.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - claude-holds-security:[^#]*$\")\" -ge 2'"
+    },
+    {
+      "id": "same-in-runner",
+      "description": "자율 작업의 실행기도 같은 배정을 쓰고, 한 커밋의 배정은 회차가 달라도 같다",
+      "steps": [
+        "위험한 변경(보통 크기와 큰 것)에서 실행기(`roundPlan`)의 자리와 관점이 `scripts/review`와 같음",
+        "Codex가 첫 검토를 한 커밋을 다시 검토하면 자리 이름과 관점이 첫 회차와 같고, 맡는 쪽만 Claude로 바뀜. 그 사이 다른 커밋을 검토했어도 같음",
+        "그 커밋에서 bugs 자리가 두 회차 모두 답하지 않으면 머지 관문이 검토자가 모자란다고 막음",
+        "Codex를 더 부르지 않는 다음 커밋부터는 2명이면 둘째 자리가 security이고 Claude가 맡음",
+        "Codex가 그 실행에서 앞서 실패했으면 첫 커밋부터 둘째 자리가 security임"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^same-in-runner:\" scripts/test/security-seat.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - same-in-runner:[^#]*$\")\" -ge 3'"
+    }
+  ]
+}
