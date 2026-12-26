@@ -1,0 +1,16 @@
+{
+  "feature": "fetch-advice-in-session",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "session-fetch-advice",
+      "description": "자율 작업 세션에서 추적 ref를 바꾸는 git 명령이 막힐 때, 글이 main은 실행기가 받아 오니 지금 있는 origin/main으로 계속하라고 말하고 git fetch origin을 권하지 않음",
+      "steps": [
+        "PMX_AUTO_RUN을 넣고 guard를 실제로 실행해 git update-ref, git fetch의 refspec, git push . HEAD:origin/main, git remote set-url origin을 물음: 모두 막히고(종료 코드 2), 글에 실행기가 main을 받아 온다는 말과 지금 있는 origin/main으로 계속하라는 말이 있고, git fetch origin과 나머지는 사람이 한다는 말이 없음",
+        "PMX_AUTO_RUN을 환경에서 지우고 같은 명령을 물음: 모두 막히고, 글이 전처럼 git fetch origin을 알림",
+        "PMX_AUTO_RUN이 있어도 그냥 git fetch origin은 guard가 막지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^session-fetch-advice:' scripts/test/guard.test.mjs"
+    }
+  ]
+}

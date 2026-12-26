@@ -1167,3 +1167,25 @@ test("guard-tool-folder: an autonomous session does not write another session's 
   ]) assert.ok(judge(c), c);
   for (const c of [`timeout 5 cat ${other}/a.md`, `find ${other} -name a.md -exec grep -n x {} +`, `find . -name a.md -exec sed -i s/a/b/ {} +`, `ls | xargs -I{} cp {} ${own}/docs`, "timeout 5 tee a.md"]) assert.equal(judge(c), null, c);
 });
+
+test("session-fetch-advice: a session of autonomous work is told that the runner brings main, not to fetch", () => {
+  const judge = (command, run) => {
+    const env = { ...process.env, CLAUDE_PROJECT_DIR: root };
+    for (const k of Object.keys(env)) if (k.startsWith("PMX_AUTO_")) delete env[k]; // this test may run in such a session
+    if (run) env.PMX_AUTO_RUN = "20261227-000000";
+    return spawnSync(process.execPath, [guard], { input: JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: root }), encoding: "utf8", env });
+  };
+  for (const c of [
+    "git update-ref refs/remotes/origin/main HEAD",
+    "git fetch . HEAD:refs/remotes/origin/main",
+    "git push . HEAD:origin/main",
+    "git remote set-url origin ../fake",
+  ]) {
+    const [person, session] = [judge(c, false), judge(c, true)];
+    assert.deepEqual([person.status, session.status], [2, 2], c);
+    assert.match(person.stderr, /which verify compares with; `git fetch origin` updates them \(a person runs anything else\)/, c);
+    assert.match(session.stderr, /which verify compares with; the runner brings main.*: go on with origin\/main as it is/, c);
+    assert.doesNotMatch(session.stderr, /git fetch origin|a person runs anything else/, c);
+  }
+  assert.equal(judge("git fetch origin", true).status, 0, "a plain fetch is left to git");
+});
