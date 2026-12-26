@@ -254,6 +254,8 @@ export function reviewFiles(runDir) {
 // The critical findings in what a reviewer said, whatever else is wrong with it: their text, and what they are about and
 // where when that is readable (without its perspective an ordinary bug could be told as a security problem).
 const oneLine = (x) => (typeof x === "string" ? x : JSON.stringify(x) ?? "").replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim();
+// A leader's dispute as the reviewers get it: one line, or the rest of it could look like another part of their prompt.
+export const disputeLine = (d) => oneLine(`- ${d.id}: ${d.verdict} — ${d.reason}`);
 const isWord = (x, word) => typeof x === "string" && x.trim().toLowerCase() === word;
 const criticalsOf = (said) => [].concat(said.findings ?? [])
   .filter((f) => isWord(f?.severity, "critical"))

@@ -34,7 +34,7 @@ import { nextTask, pairsOf, parallelOf, isOver, Turns } from "./order.mjs";
 import { personDecides } from "./person-decides.mjs";
 import { beforeFile, isMark, leftChanged, MARK_FILES, ownState, publicName, SharedGit } from "./shared-git.mjs";
 import { oneLine, statusText } from "./hook.mjs";
-import { finalPlan, givenOf, noteCodex, outsideChange, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundModels, roundPlan, unkeptReviews } from "./review.mjs";
+import { disputeLine, finalPlan, givenOf, noteCodex, outsideChange, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundModels, roundPlan, unkeptReviews } from "./review.mjs";
 import { changedSince, dropEarlier, dropRecord, ends, keepHolds, keepState, keptState, lasting, recordRef, RUN_ID, sealedDir } from "./record.mjs";
 import { configRange, DEFAULT, parseRange, rangeText } from "../review/lineup.mjs";
 import { savedAnswer, withCodex } from "../review/subscription.mjs";
@@ -1504,7 +1504,7 @@ class Runner {
         ...given,
         runDir: this.runDir, runId: run.id, root: this.root, sha: head, round: task.round, settings: path.join(run.frozenDir, "settings.json"),
         words: run.words, acceptance: task.acceptanceApproved ?? acceptanceAt(repo, head),
-        open: openCriticals(reviewsNow(), head), decisions: decisions.map((d) => `${d.id}: ${d.verdict} — ${d.reason}`).join("\n"),
+        open: openCriticals(reviewsNow(), head), decisions: decisions.map(disputeLine).join("\n"),
         checkout: this.root, worktreeAt: (sha, seat) => this.reviewFolder(this.workDir("review", sha.slice(0, 12), seat), { name: task.id, sha, main, ctx, task }),
         shouldStop: () => this.stopped(),
       };

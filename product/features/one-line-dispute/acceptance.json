@@ -1,0 +1,16 @@
+{
+  "feature": "one-line-dispute",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "one-line-dispute",
+      "description": "리더가 지적에 적은 이의는 줄바꿈이 있어도 다음 검토자가 받는 글에서 이의 칸의 한 줄이다 (고치기 전: 뒤의 줄이 다른 칸의 글처럼 보임)",
+      "steps": [
+        "가짜 claude로 실행기를 돌린다. 1회차에 치명적 지적이 나오고, 리더가 이유와 번호에 줄바꿈과 칸 제목을 넣은 이의를 적음",
+        "2회차 검토자가 받는 글에서 이의 칸은 이의마다 '- '로 시작하는 한 줄이고, 적은 말은 모두 남아 있음",
+        "검토자가 받는 글에 칸 제목은 하나씩만 있고, 열린 지적 목록은 실행기가 묻는 지적 그대로임"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^one-line-dispute:\" scripts/test/review-answer-kept.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - one-line-dispute:[^#]*$\")\" -ge 1'"
+    }
+  ]
+}
