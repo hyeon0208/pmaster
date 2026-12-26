@@ -256,6 +256,16 @@ export function reviewFiles(runDir) {
 const oneLine = (x) => (typeof x === "string" ? x : JSON.stringify(x) ?? "").replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim();
 // A leader's dispute as the reviewers get it: one line, or the rest of it could look like another part of their prompt.
 export const disputeLine = (d) => oneLine(`- ${d.id}: ${d.verdict} — ${d.reason}`);
+// The open critical findings that none of these answers gave: from before a resume, or from an earlier round. One of no
+// known perspective counts as security, so that its text never gets into a public report (findingPerspective).
+export function openElsewhere(open, answers) {
+  const given = new Set(answers.flatMap((x) => (x.findings ?? []).map((f) => f.id)));
+  return open.filter((f) => !given.has(f.id)).map((f) => ({ ...f, perspective: Object.hasOwn(PERSPECTIVES, f.perspective) ? f.perspective : "security" }));
+}
+// One of them as the leader gets it: one line, cut when it is very long, since nobody can tell who wrote a restored one.
+const TOLD = 4000; // characters
+const told = (x) => { const s = oneLine(x); return s.length > TOLD ? `${s.slice(0, TOLD)}… (cut)` : s; };
+export const findingLine = (f) => `- ${f.id}: ${told(f.title)}: ${told(f.detail)}${f.file ? ` (${told(f.file)}${f.line ? `:${f.line}` : ""})` : ""}`;
 const isWord = (x, word) => typeof x === "string" && x.trim().toLowerCase() === word;
 const criticalsOf = (said) => [].concat(said.findings ?? [])
   .filter((f) => isWord(f?.severity, "critical"))

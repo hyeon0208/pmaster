@@ -16,3 +16,4 @@ T-119: 재개할 때 되살린 지적의 내용 보여 주기.
 - 2026-12-27 approved: intent and acceptance (3 items) by 자율 작업
 - 2026-12-27 approved: acceptance (bug, 3 items) by 자율 작업
 - 2026-12-27 red: 새 테스트 4개가 고치기 전 코드에서 실패함(완료 기준의 명령 3개가 모두 1로 끝남). 리더의 글과 보고서에 번호만 있음
+- 2026-12-27 fix: `review.mjs`의 `openElsewhere`가 이번 답에 없는 열린 치명적 지적을 고르고(관점을 모르면 보안), `main.mjs`가 그것을 보고서의 지적과 리더의 글에 더함. `report.mjs`는 `unkept-…`의 제목과 파일을 코드 표시로 감싸고, 보안 지적을 받은 작업의 요약을 머지되기 전에는 공개 이슈에 싣지 않음
