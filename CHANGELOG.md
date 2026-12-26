@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- WEAKER: `/pmx-auto` starts when `main` has no protection rule or no required CI, or when GitHub does not let it read them. The start screen or `scripts/pmx-auto check` says so. Before, it did not start.
+- WEAKER: `/pmx-auto` merges a pull request without waiting for its CI when the same checks passed on this computer. A CI failure seen by then still stops the merge, and where CI is the judge or GitHub requires its checks, it waits as before.
+- WEAKER: `/pmx-auto` goes on when no CI ran on `main` after a merge, and says so in the report. Before, the run stopped.
 - The guard judges a `patch` command the same when only the current folder, or only the project's path, goes through a link (on macOS every temp folder does). Before, it took the project's own folder for one outside and let a patch of a protected file through. `git apply` and `git am` were not affected.
 - `/pmx-auto` no longer takes on what you have to decide. With "all tasks", an open `[decision]` task could go to the AI. Such tasks are now left out, and the start screen lists each with the reason. When nothing is left, nothing starts.
   - Also left out: tasks of a feature whose `intent.md` says `확인: 아직` (`confirmed: not yet`, `确认：尚未`) for a hard-to-reverse decision, and tasks that depend on one of these.

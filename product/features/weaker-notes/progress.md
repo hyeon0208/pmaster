@@ -13,3 +13,6 @@ T-159: 느슨해진 점 세 가지를 변경 기록에 적기. 자율 작업 202
 - 2026-12-27 approved: intent and acceptance (2 items) by 자율 작업
 - 2026-12-27 approved: acceptance (bug, 2 items) by 자율 작업
 - 2026-12-27 red: 새 테스트 2개가 실패함(가짜 릴리스에 실제 변경 기록의 항목 213개, 미리보기에 세 줄이 없음). 두 출력 모두 verify의 `isToolError`가 도구 문제로 읽지 않음
+- 2026-12-27 구현: 가짜 릴리스가 자기 변경 기록을 쓰고, `Unreleased`에 `WEAKER` 세 줄을 적음. 완료 기준 2개와 `pmx-update-helpers.mjs`를 쓰는 테스트 파일 18개의 테스트 92개 통과 (human interventions: 0, none)
+- 2026-12-27 남긴 것: 인용한 도구 오류를 도구 문제로 읽는 verify의 문제는 T-193으로 적음(앞의 브랜치에서는 T-191이었으나 그 번호는 main에서 다른 작업이 씀)
+- 2026-12-27 self-correct: nothing due
