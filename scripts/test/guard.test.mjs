@@ -427,6 +427,71 @@ test("patches of protected files are blocked when the project's path goes throug
   assert.match(at(`patch -p1 < ${prot}`, link) ?? "", /protected path/);
 });
 
+// Only one of the two paths goes through the link. The links are made here, so the case is the same on every system.
+function linkedProject() {
+  const dir = tempDir("pmx-guard-one-link-");
+  const real = path.join(dir, "real");
+  const link = path.join(dir, "link");
+  const outside = path.join(dir, "outside");
+  for (const folder of [path.join(real, "backend"), path.join(real, "scripts"), outside]) mkdirSync(folder, { recursive: true });
+  spawnSync("git", ["init", "-q"], { cwd: real });
+  symlinkSync(real, link);
+  symlinkSync(outside, path.join(dir, "outside-link"));
+  symlinkSync(path.join(real, "backend"), path.join(dir, "to-backend"));
+  symlinkSync(path.join(real, "scripts"), path.join(dir, "to-scripts"));
+  symlinkSync(outside, path.join(real, "leads-out"));
+  const patch = (name, file) => {
+    writeFileSync(path.join(dir, name), `--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n-a\n+b\n`);
+    return path.join(dir, name);
+  };
+  const at = (command, project, cwd) => checkBash(command, { root: project, cwd, cfg: AGENT_GIT });
+  return { dir, real, link, outside, prot: patch("prot.patch", "scripts/verify"), plain: patch("plain.patch", "backend/A.kt"), at };
+}
+
+test("patch-through-link: a patch of a protected file is blocked when only the folder or only the project's path goes through a link", () => {
+  const { dir, real, link, outside, prot, plain, at } = linkedProject();
+  for (const [project, folder] of [[link, real], [real, link]]) {
+    const where = `project ${path.basename(project)}, folder ${path.basename(folder)}`;
+    const forms = (file) => [
+      [`patch -p1 < ${file}`, folder], [`patch < ${file}`, folder], [`patch -p1 -i ${file}`, folder],
+      [`patch -d ${folder} -p1 < ${file}`, project], [`patch -d ${folder} -p1 < ${file}`, outside], [`cd ${folder} && patch -p1 < ${file}`, project],
+    ];
+    for (const [command, cwd] of forms(prot)) assert.match(at(command, project, cwd) ?? "", /protected path/, `${command} (${where})`);
+    for (const [command, cwd] of forms(plain)) assert.equal(at(command, project, cwd), null, `${command} (${where})`);
+  }
+  for (const project of [real, link]) {
+    assert.match(at(`patch -p2 < ${prot}`, project, path.join(dir, "to-scripts")) ?? "", /protected path/, "a link outside that leads to a folder of the project");
+    assert.equal(at(`patch -p1 < ${plain}`, project, path.join(dir, "to-backend")), null);
+    for (const folder of [outside, path.join(dir, "outside-link")]) assert.equal(at(`patch -p1 < ${prot}`, project, folder), null, "another folder's own scripts/verify");
+  }
+  for (const [project, cwd] of [[link, real], [real, link]]) {
+    const hook = spawnSync(process.execPath, [guard], {
+      input: JSON.stringify({ tool_name: "Bash", tool_input: { command: `patch -p1 < ${prot}` }, cwd }),
+      env: { ...process.env, CLAUDE_PROJECT_DIR: project, PMX_AUTO_RUN: "" }, encoding: "utf8",
+    });
+    assert.equal(hook.status, 2, `the hook, project ${path.basename(project)}`);
+    assert.match(hook.stderr, /protected path/);
+  }
+});
+
+test("patch-unread-through-link: a patch that cannot be read is blocked when only one of the two paths goes through a link", () => {
+  const { dir, real, link, outside, plain, at } = linkedProject();
+  const missing = path.join(dir, "missing.patch");
+  for (const [project, folder] of [[link, real], [real, link]]) {
+    const where = `project ${path.basename(project)}, folder ${path.basename(folder)}`;
+    assert.match(at("git diff | patch -p1", project, folder) ?? "", /pipe/, where);
+    assert.match(at(`patch -p1 < ${missing}`, project, folder) ?? "", /cannot read the patch/, where);
+    assert.match(at(`git diff | patch -d ${folder}/not-made-yet -p1`, project, project) ?? "", /pipe/, where);
+  }
+  for (const project of [real, link]) {
+    assert.match(at("git diff | patch -p1", project, path.join(dir, "to-backend")) ?? "", /pipe/);
+    assert.match(at("git diff | patch -p1", project, path.join(project, "leads-out")) ?? "", /pipe/, "blocked before, so still blocked");
+    for (const cwd of [real, link]) assert.match(at("git diff | git apply --directory=leads-out", project, cwd) ?? "", /pipe/, "blocked before, so still blocked");
+    for (const folder of [outside, path.join(dir, "outside-link")]) assert.equal(at("git diff | patch -p1", project, folder), null);
+  }
+  assert.equal(at(`patch -p1 < ${plain}`, link, real), null);
+});
+
 test("adopted-scripts-unprotected: an adopted project's own scripts are writable, pmaster's are not; elsewhere all of scripts/ stays guarded", async () => {
   const { PMASTER_SCRIPTS } = await import("../lib/guard.mjs");
   const adopted = { ...AGENT_GIT, adopted: true };
