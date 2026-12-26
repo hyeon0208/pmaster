@@ -23,3 +23,5 @@
 - 2026-12-27 verify: 자율 작업·검토·문서의 관련 테스트 파일 24개를 더 돌려 309개 통과, 1개 실패(`auto-without-protection`의 `main-ci-by-name`). 부하 38쯤(코어 11)에서 고치지 않은 main(d534597)의 사본과 나란히 3번 돌려 둘 다 3번 모두 같은 실패라 이 변경과 상관없음(T-169). 앞의 5개와 합쳐 파일 29개, 405개 통과. `scripts/verify`와 전체 테스트는 돌리지 않음 (human interventions: 0, none)
 - 2026-12-27 note: 결정 기록(docs/adr)은 따로 쓰지 않음. 되돌리기 어려운 결정이 없고, 왜 그렇게 했는지는 `docs/wiki/architecture/autonomous-review.md`에 있음(T-160과 같음)
 - 2026-12-27 self-correct: nothing due
+- 2026-12-27 note: main(5ead2a3, #174) 위로 rebase함. `TASKS.md`의 완료 줄(T-170, T-180)만 충돌했고 둘 다 남김. 완료 기준은 바뀌지 않음
+- 2026-12-27 verify: rebase 뒤 완료 기준 4개, 관련 테스트 파일 8개, `scripts/audit-run`, `npm run check:docs`, `npm run check:config` 통과. `subscription-reviewers`의 시간제한 테스트 하나는 처음에 실패하고 다시 돌린 4번은 통과함(까닭은 확인하지 못함, 이 변경이 고치지 않은 코드. T-191로 남김). `scripts/verify`와 전체 테스트는 돌리지 않음 (human interventions: 0, none)
