@@ -221,7 +221,8 @@ const NO_PACKAGE = /(?:Failed to resolve import|Could not resolve|Can't resolve)
 //   fails there and could not run with the copies.
 // - The build output that came along holds the new code, and the item passes: it is red when it fails with the copies
 //   alone and with links, there not for a missing package. One run is not enough: with links a deep folder has no packages.
-//   When Next.js refuses the links, the copies alone decide in the same way.
+//   When Next.js refuses the links, the copies alone decide in the same way, but not when a file is missing there: that
+//   may be the build output itself.
 async function runInWorktree(run, results) {
   const { whole, brought, folders = [], rows } = await runOnce({ ...run, copy: true });
   const installed = (name) => folders.some((rel) => existsSync(path.join(run.root, rel, "node_modules", name)));
@@ -244,7 +245,8 @@ async function runInWorktree(run, results) {
     if (passed || (first.status === "inconclusive" && second?.status === "pass")) verdict = second;
     else if (first.exitCode === 0 && second) {
       const last = refused ? bare : second;
-      if (last.status === "pass" && !lacks(last)) verdict = last;
+      const noFile = refused && /ENOENT|Cannot find module/.test(last.output);
+      if (last.status === "pass" && !lacks(last) && !noFile) verdict = last;
     }
     const part = (r, what) => (r ? `== ${what}${r === verdict ? " (the verdict)" : ""}\n${r.output ?? r.reason}\n` : "");
     results.push({ ...verdict, output: part(first, "with a copy of node_modules") + part(bare, "with a copy of node_modules, without build output") + part(second, "with node_modules linked") });

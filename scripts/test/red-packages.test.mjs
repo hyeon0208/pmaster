@@ -471,11 +471,12 @@ test("next-copied: when Next.js refuses the links, a build that passes is red on
     prepare: (dir) => (ignoreOutput(dir), linkTo(dir, "frontend", "ui", "packages/ui")),
     commands: {
       build: `${refused}; test -f frontend/node_modules/ui/dist/index.js || { echo "Module not found: Can't resolve 'ui'"; exit 1; }`,
+      reads: `${refused}; node -e "require('node:fs').readdirSync('packages/ui/dist')"`,
       page: `${refused}; test -f packages/ui/dist/cancel.js || { echo "no page /cancel"; exit 1; }`,
     },
     code: (dir) => write(dir, "packages/ui/dist/cancel.js", "\n"),
   });
-  assert.match(of.build.reason ?? "", /already passed/, of.build.output);
+  for (const id of ["build", "reads"]) assert.match(of[id].reason ?? "", /already passed/, `${id}: ${of[id].status}`);
   assert.equal(of.page.status, "pass", of.page.reason);
   assert.match(of.page.output, /without build output \(the verdict\)\nno page \/cancel/);
 });
