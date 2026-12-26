@@ -33,3 +33,5 @@
 - 2026-12-27 decision: bugs-1-r3-5(`codex exec --json`에서 실패를 읽기)는 지금 하지 않고 T-111에 적음 — 실제 Codex를 부르지 않고는 그 출력의 모양을 확인할 수 없음 (by 자율 작업)
 - 2026-12-27 note: main(653d8c4, #178) 위로 rebase함. 충돌 없음, 완료 기준은 바뀌지 않음
 - 2026-12-27 verify: 완료 기준 4개, 관련 테스트 파일 12개, `scripts/audit-run`, `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음, CI가 돌림 (human interventions: 0, none)
+- 2026-12-27 note: main(bca23ce, #177) 위로 rebase함. `TASKS.md`의 할 일 목록만 충돌함: main이 끝낸 T-167은 완료에만 두고, T-169는 여기서 덧붙인 줄을 남김. 겹친 번호 없음, 완료 기준은 바뀌지 않음
+- 2026-12-27 verify: rebase 뒤 완료 기준 4개, 관련 테스트 파일 13개(238개 테스트), `scripts/audit-run`, `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음, CI가 돌림 (human interventions: 0, none)
