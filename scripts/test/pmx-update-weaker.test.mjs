@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { adoptProject, digestOf, initProject, landAdopt, read, repo, source, sourceWith, state, update, weakerLines, write, wtOf } from "./pmx-update-helpers.mjs";
+import { adoptProject, commitTag, digestOf, initProject, landAdopt, out, read, repo, source, sourceWith, state, update, weakerLines, write, wtOf } from "./pmx-update-helpers.mjs";
 
 // pmx-update-followups (T-035): what the preview counts as weakening a safety check, beyond deleted files.
 
@@ -103,5 +103,29 @@ test("hook-moved: a hook whose script only moved to another ⚠ protected place 
     const q = preview(proj2, moved(to, place), "v1.3.0");
     assert.ok(weakerLines(q.stdout).some((l) => /drops the hook Stop .*stop-hook\.mjs/.test(l)), `${to}:\n${q.stdout}`);
     assert.doesNotMatch(q.stdout, /Moved hooks/);
+  }
+});
+
+// weaker-notes (T-159)
+test("own-changelog: the fixture releases have a changelog of their own, so what pmaster's says changes no update test", () => {
+  const entries = read(repo, "CHANGELOG.md").split("\n").filter((l) => /^\s*- /.test(l));
+  assert.ok(entries.length, "the real changelog has entries");
+  for (const tag of ["v1.1.0", "v1.2.0"]) {
+    const own = out(source(), "show", `${tag}:CHANGELOG.md`).split("\n");
+    assert.ok(own.includes("## Unreleased"), tag);
+    // Only the number: an entry that quotes a tool's error in the output reads as a tool problem to verify's red check.
+    assert.equal(own.filter((l) => entries.includes(l)).length, 0, `${tag} has entries of the real changelog`);
+  }
+});
+
+test("auto-weaker-shown: an update from v2.1.0 shows what became weaker in autonomous work", () => {
+  const src = sourceWith("v2.1.0", (d) => write(d, "CHANGELOG.md", `${read(repo, "CHANGELOG.md")}\n`));
+  write(src, "scripts/doctor", `${read(src, "scripts/doctor")}# later\n`);
+  commitTag(src, "v99.0.0"); // after every real release: the lines stay shown once Unreleased has its version
+  const p = preview(initProject({ src, tag: "v2.1.0" }), src, "v99.0.0");
+  assert.equal(p.status, 0, p.stdout + p.stderr);
+  const weaker = weakerLines(p.stdout);
+  for (const says of [/\/pmx-auto.* starts .*protection rule.*required CI/, /merges a pull request without waiting for its CI/, /goes on when no CI ran on `main`/]) {
+    assert.equal(weaker.filter((l) => says.test(l)).length, 1, `${says}:\n${p.stdout}`);
   }
 });
