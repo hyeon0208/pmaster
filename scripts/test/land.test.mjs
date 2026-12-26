@@ -258,6 +258,69 @@ test("without --message, reads the commit field of the task this change moves to
   }
 });
 
+// T-151: with git.autoCommit false nothing is staged, so the task is read from the files as they are, not from the index.
+const taskFile = (planned, inProgress, done) => `# Tasks\n\n## Planned\n${planned}\n\n## In Progress\n${inProgress}\n\n## Completed\n${done}\n`;
+const EARLIER = "- [x] T-1 earlier work -> verify: true -> commit: feat: earlier work";
+const WORK = "- [ ] T-2 add feature -> verify: true -> commit: feat: add feature";
+const LATER = "- [ ] T-3 found on the way -> verify: true -> commit: fix: found on the way";
+const DONE = `${WORK.replace("[ ]", "[x]")}\n${EARLIER}`;
+const landWith = (cfg, before, after, { stage = false } = {}) => {
+  const { dir, remote } = project(cfg);
+  try {
+    commit(dir, { "TASKS.md": before }, "task");
+    write(dir, "TASKS.md", after);
+    write(dir, "feature.txt", "x\n");
+    if (stage) sh(dir, "git add TASKS.md feature.txt");
+    return { ...land(dir, ""), subject: sh(dir, "git log -1 --format=%s").stdout.trim() };
+  } finally {
+    clean(dir, remote);
+  }
+};
+
+for (const needPR of [false, true]) {
+  test(`finished-task-message: autoCommit off, needPR ${needPR}: the printed commands have the message of the task just moved to Completed`, () => {
+    const r = landWith({ git: { mode: "custom", mergeInto: "main", needPR, autoCommit: false, autoPush: false } }, taskFile("", WORK, EARLIER), taskFile("", "", DONE));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /git add -- TASKS\.md feature\.txt && git commit -m 'feat: add feature'/);
+    if (needPR) assert.match(r.stdout, /gh pr create .* --title 'feat: add feature'/);
+    assert.doesNotMatch(r.stdout, /<commit message>|no commit message found/);
+    assert.equal(r.subject, "task", "nothing is committed");
+  });
+}
+
+test("finished-with-follow-up: autoCommit off: a follow-up task written in the same change does not hide the message", () => {
+  const r = landWith({}, taskFile("", WORK, EARLIER), taskFile(LATER, "", DONE));
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /git commit -m 'feat: add feature'/);
+});
+
+test("finished-with-follow-up: autoCommit on: a follow-up task staged with the change does not hide the message", () => {
+  const r = landWith(COMMITS, taskFile("", WORK, EARLIER), taskFile(LATER, "", DONE), { stage: true });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.subject, "feat: add feature");
+});
+
+// A wrong message is worse than none: only one task that this change finishes gives it.
+for (const [name, before, after] of [
+  ["only a new planned task", taskFile("", "", EARLIER), taskFile(LATER, "", EARLIER)],
+  ["only an earlier completed task, reworded", taskFile("", "", EARLIER), taskFile("", "", EARLIER.replace("verify: true", "verify: npm test"))],
+  ["two tasks finished at once", taskFile(LATER, WORK, EARLIER), taskFile("", "", `${LATER.replace("[ ]", "[x]")}\n${DONE}`)],
+]) {
+  test(`autoCommit off, no message is guessed: ${name}`, () => {
+    const r = landWith({}, before, after);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /git commit -m '<commit message>'/);
+    assert.match(r.stdout, /no commit message found/);
+  });
+}
+
+test("autoCommit on, no message is guessed: a planned task staged with other work", () => {
+  const r = landWith(COMMITS, taskFile("", "", EARLIER), taskFile(LATER, "", EARLIER), { stage: true });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stdout, /no commit message/);
+  assert.equal(r.subject, "task", "nothing is committed");
+});
+
 test("a removed assertion stops the landing even when verify passes", () => {
   const { dir, remote } = project(COMMITS);
   try {
