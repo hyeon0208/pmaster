@@ -302,6 +302,14 @@ test("no-ci-wait: main that moved while CI was waited for is taken in before the
   assert.ok(files.includes("meanwhile.txt") && files.includes("T-1.js"), files.join(" "));
 });
 
+test("busy-computer: a run whose steps are slow is not stopped by the test itself", async () => {
+  const x = await going([newTask("T-1")], ({ work }) => {
+    spawnSync("sleep", ["16"]);
+    work();
+  }).go();
+  assert.equal(x.run.tasks[0].status, "merged", x.run.tasks[0].heldReason ?? "stopped before the merge");
+});
+
 test("main-ci-by-name: main's CI has not passed while a named check goes on or is not there yet, and its failure gets a fix first", async () => {
   for (const [name, first] of Object.entries({ "goes on": GOING, "not there yet": check(SECRETS, "success") })) {
     const x = going([newTask("T-1"), newTask("T-2")], ({ task, n, work }) => {

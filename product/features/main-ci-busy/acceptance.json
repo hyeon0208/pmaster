@@ -1,0 +1,15 @@
+{
+  "feature": "main-ci-busy",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "busy-computer",
+      "description": "auto-without-protection 테스트의 자율 작업 실행은 컴퓨터가 느려 한 단계가 16초 걸려도 테스트가 스스로 멈추지 않고 작업을 머지까지 끝낸다",
+      "steps": [
+        "리더의 한 단계가 16초 걸리는 실행을 돌림(전에는 테스트가 15초 뒤에 실행을 멈춤)",
+        "작업이 머지됨"
+      ],
+      "verify": "node --test --test-name-pattern '^busy-computer' scripts/test/auto-without-protection.test.mjs"
+    }
+  ]
+}
