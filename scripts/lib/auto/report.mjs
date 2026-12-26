@@ -148,7 +148,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     }
     if (t.decisions?.length) L.push(`${w.decided}${t.decisions.map((d) => `${cell(d.what)}${d.why ? w.because(cell(d.why)) : ""}`).join("; ")}`);
     const crit = (t.findings ?? []).filter((f) => f.severity === "critical");
-    if (crit.length) L.push(`${w.fixed}${crit.map((f) => `${w.critical} ${publicRepo && f.perspective === "security" && !f.closed ? w.securityFinding : titleOf(f)}${f.fixedIn ? ` → [${w.fixCommit}](${url(`commit/${f.fixedIn}`)})` : f.closed ? w.closed : w.open}`).join("; ")}`);
+    if (crit.length) L.push(`${w.fixed}${crit.map((f) => `${w.critical} ${publicRepo && f.perspective === "security" && !f.closed ? w.securityFinding : `${titleOf(f)}${placeOf(f)}`}${f.fixedIn ? ` → [${w.fixCommit}](${url(`commit/${f.fixedIn}`)})` : f.closed ? w.closed : w.open}`).join("; ")}`);
     L.push(w.checks(t.checks?.verify ?? "?", t.checks?.audit ?? "?", t.ci?.state ?? "?", t.round ?? 0, t.reviewers));
     if (t.codexReplaced) L.push(w.codexReplaced(cell(t.codexReplaced)));
     if (t.status === "merged") L.push(...checkLines(t).map((l) => `${w.failedBefore}${l}`));

@@ -940,7 +940,9 @@ test("restored-finding-to-leader: the leader reads what an open finding from bef
 
 test("restored-finding-in-report: the report names an open finding from before the resume, and its text does nothing on GitHub", async () => {
   const { p } = await resumedWith({ perspective: "goal", title: `wrong \`total\` for @someone [x](http://x.example) ${"long ".repeat(100)}END`, detail: "DETAIL", file: "a.js", line: 3 });
-  for (const [name, text] of Object.entries({ local: problems(p), issue: issueOf(p).split("## Problems")[1].split("## Task details")[0] })) {
+  const parts = (text) => text.split("## Problems")[1].split("## Task details");
+  const [local, issue] = [parts(reportOf(p)), parts(issueOf(p))];
+  for (const [name, text] of Object.entries({ "local, problems": local[0], "local, details": local[1], "issue, problems": issue[0], "issue, details": issue[1] })) {
     assert.match(text, /`wrong 'total' for @someone \[x\]\(http:\/\/x\.example\) long [^`\n]*` \(`a\.js:3`\)/, name);
     assert.doesNotMatch(text, /DETAIL|END/, name);
   }
