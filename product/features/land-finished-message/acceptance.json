@@ -1,0 +1,26 @@
+{
+  "feature": "land-finished-message",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "finished-task-message",
+      "description": "git.autoCommit이 false인 프로젝트에서 작업을 Completed로 옮긴 뒤 아무것도 스테이지하지 않고 scripts/land를 돌리면, 사람이 실행할 명령에 그 작업 줄의 commit: 메시지가 들어간다 (고치기 전: <commit message>)",
+      "steps": [
+        "작업 줄을 In Progress에서 Completed로 옮기고 파일을 바꾼 뒤, 스테이지하지 않고 --message 없이 scripts/land를 실행한다",
+        "출력된 git commit 명령에 그 작업의 메시지가 있고, git.needPR이면 PR 제목도 같음",
+        "<commit message>와 메시지를 찾지 못했다는 줄이 없고, 커밋은 만들지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^finished-task-message' scripts/test/land.test.mjs"
+    },
+    {
+      "id": "finished-with-follow-up",
+      "description": "같은 변경에서 Planned에 후속 작업을 적어도, scripts/land는 끝낸 작업의 메시지를 쓴다. git.autoCommit이 true든 false든 같다 (고치기 전: 더해진 줄이 둘이라 메시지를 찾지 못함)",
+      "steps": [
+        "작업을 Completed로 옮기면서 commit:이 있는 새 작업 줄을 Planned에 더한다",
+        "git.autoCommit이 false면 출력된 git commit 명령에 끝낸 작업의 메시지가 있음",
+        "git.autoCommit이 true면 스테이지한 변경이 끝낸 작업의 메시지로 커밋됨"
+      ],
+      "verify": "node --test --test-name-pattern '^finished-with-follow-up' scripts/test/land.test.mjs"
+    }
+  ]
+}
