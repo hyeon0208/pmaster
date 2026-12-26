@@ -43,13 +43,11 @@ function readConfig(root) {
 // The commit message: --message, else the commit: field of the In Progress task,
 // else of the one task this change finishes (pmx-run moves the task to Completed before landing): done in TASKS.md now
 // and not in the last commit. The file is read, not the index: with git.autoCommit false nothing is staged.
-const COMMIT_FIELD = /->\s*commit:\s*(.*?)\s*(?:->|$)/;
 function commitMessage(root, given) {
   if (given) return given;
   if (!existsSync(path.join(root, "TASKS.md"))) return null;
-  const line = readFileSync(path.join(root, "TASKS.md"), "utf8").split("\n");
   const task = inProgress(readTasks(root))[0];
-  if (task) return line.find((l) => l.includes(task.id) && COMMIT_FIELD.test(l))?.match(COMMIT_FIELD)?.[1] || null;
+  if (task) return field(task.line, "commit") || null;
   const done = (tasks) => tasks.filter((t) => t.checked || t.section === "Completed");
   const name = (t) => `${t.id} ${t.title}`; // not the whole line: rewording an old one does not finish it again
   const before = new Set(done(parseTaskLines(git(root, "show", "HEAD:./TASKS.md").out)).map(name));
