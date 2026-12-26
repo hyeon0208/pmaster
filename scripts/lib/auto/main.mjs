@@ -1080,6 +1080,7 @@ class Runner {
       runDir: path.join(this.runDir, "final"), runId: run.id, root: this.root, sha: head, round: again ? 2 : 1, settings: path.join(run.frozenDir, "settings.json"),
       words: run.words, acceptance: null, ...given, open: [], decisions: "", checkout: this.root,
       worktreeAt: (sha, seat) => this.reviewFolder(this.workDir("final", seat), { name: "final", sha, main: head, ctx }),
+      shouldStop: () => this.stopped(),
     };
     const seats = finalPlan({ root: repo, head, run });
     const results = await reviewCommit(ctx, seats);
@@ -1499,6 +1500,7 @@ class Runner {
         words: run.words, acceptance: task.acceptanceApproved ?? acceptanceAt(repo, head),
         open: openCriticals(answers(), head), decisions: decisions.map((d) => `${d.id}: ${d.verdict} — ${d.reason}`).join("\n"),
         checkout: this.root, worktreeAt: (sha, seat) => this.reviewFolder(this.workDir("review", sha.slice(0, 12), seat), { name: task.id, sha, main, ctx, task }),
+        shouldStop: () => this.stopped(),
       };
       if (plan.seats.length) {
         task.step = `review round ${task.round}`;

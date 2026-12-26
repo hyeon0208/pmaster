@@ -1,0 +1,38 @@
+{
+  "feature": "stop-cuts-reviewers",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "stop-cuts-reviewer",
+      "description": "재현: 검토자가 일하는 동안 사람이 /pmx-auto stop을 치면, 실행기는 그 검토자의 답을 기다리지 않고 세션을 끊은 뒤 멈춘다 (고치기 전: 검토자가 스스로 끝날 때까지 기다림, 최대 1시간)",
+      "steps": [
+        "가짜 gh와 claude로 실행기 전체를 돌린다. 검토자는 시작하면 사람의 정지를 남기고, 끊기지 않으면 30초 뒤에야 문제 없음으로 답한다",
+        "실행은 정지로 끝나고, 검토자는 답하기 전에 끊는 신호를 받는다",
+        "검토 기록에는 답이 없고 이유가 정지로 남으며, 그 자리를 다시 띄우지 않고 머지하지 않는다",
+        "사용 한도에 걸려 기다리던 검토자도 정지 뒤에 다시 시작하지 않는다"
+      ],
+      "verify": "node --test --test-name-pattern '^stop-cuts-reviewer:' scripts/test/auto-resume-record.test.mjs"
+    },
+    {
+      "id": "cut-review-done-again",
+      "description": "정지로 끊긴 검토는 답으로 세지 않고, 이어서 하면 그 커밋을 처음부터 다시 검토한다. 끊기기 전에 다른 검토자가 낸 치명적 지적은 닫힐 때까지 열려 있다",
+      "steps": [
+        "검토자 둘 가운데 하나가 치명적 지적으로 답한 뒤, 다른 하나가 일하는 동안 정지한다. 일하던 검토자는 끊긴다",
+        "이어서 하면 두 자리를 모두 다시 검토하고, 새 검토자가 받은 글에 그 지적이 있다",
+        "새 검토자가 그 지적을 말하지 않으면 머지하지 않고 보류한다",
+        "새 검토자가 이유와 함께 풀렸다고 하면 머지한다"
+      ],
+      "verify": "node --test --test-name-pattern '^cut-review-done-again:' scripts/test/auto-resume-record.test.mjs"
+    },
+    {
+      "id": "stop-cuts-final-check",
+      "description": "모든 작업이 끝난 뒤의 최종 점검에서도 정지하면 일하던 검토자를 끊고, 이어서 하면 최종 점검을 다시 해서 끝낸다",
+      "steps": [
+        "작업 하나를 머지한 뒤 최종 점검의 검토자가 일하는 동안 정지한다",
+        "검토자는 답하기 전에 끊기고, 실행은 정지로 끝나며, 최종 점검의 결과를 적지 않는다",
+        "이어서 하면 최종 점검을 다시 하고 실행이 완료로 끝난다"
+      ],
+      "verify": "node --test --test-name-pattern '^stop-cuts-final-check:' scripts/test/auto-resume-record.test.mjs"
+    }
+  ]
+}

@@ -13,7 +13,7 @@ description: 자율 작업(/pmx-auto)을 켜고, 시작하고, 지켜보고, 멈
 | 시작 | `/pmx-auto T-010 진행해` → 화면에서 작업 목록과 검토자 수를 보고 [시작] |
 | 지켜보기 | 시작한 창에 진행이 한 줄씩 나온다. 창을 닫아도 작업은 계속되고 `/pmx-auto watch`로 다시 본다 |
 | 상태, 보고서 | `/pmx-auto status`, `/pmx-auto report` |
-| 멈추기 | `/pmx-auto stop` |
+| 멈추기 | `/pmx-auto stop`. 일하던 AI와 검토자를 바로 끊는다. Codex 같은 바깥 모델이 검토 중이면 최대 10분 기다린다 |
 | 이어 가기 | `/pmx-auto resume` |
 
 - **함께 만드는 수:** 기본 2개, 최대 4개(`auto.parallel`). 고치는 파일이 겹치지 않는 작업만 함께 만들고, 머지는 하나씩 한다.
@@ -40,7 +40,7 @@ description: 자율 작업(/pmx-auto)을 켜고, 시작하고, 지켜보고, 멈
 
 ## 예정
 
-- 정지했을 때 이미 도는 검토자도 바로 끊기 (T-099)
+- 정지했을 때 바깥 모델의 검토도 바로 끊기 (T-198)
 - CI에서 실패한 테스트 이름을 보고서에 싣기 (T-080)
 
 구조와 규칙은 [자율 작업 실행기](../architecture/autonomous-runner.md), 왜 이렇게 했는지는 [결정](../decisions/autonomous-work.md)과 [배운 점](../lessons/autonomous-work.md)에 있다.

@@ -342,11 +342,13 @@ const withIds = (answer, seat, round) => ({
 // outside model lost its seat is kept with the answer.
 // seat: the place in the lineup that a record belongs to, the same whoever answers for it and in whichever round (the gate
 // counts these); reviewer: who answered, which names the file and the findings.
-// ctx: { runDir, sha, round, worktreeAt(sha, seat) -> path or null (the run was stopped, or problem says why it could not be made), root, checkout (one of the person's: git lists the others there), settings, words, acceptance, diff, missing, outside, withheld, open, decisions, model, run }
+// ctx: { runDir, sha, round, worktreeAt(sha, seat) -> path or null (the run was stopped, or problem says why it could not be made), root, checkout (one of the person's: git lists the others there), settings, words, acceptance, diff, missing, outside, withheld, open, decisions, model, run,
+// shouldStop() -> true once the run was stopped: a Claude session is cut then, an outside model's answer is waited for }
 export async function reviewCommit(ctx, seats) {
   const withheld = seats.some((s) => s.kind === "external") ? ctx.withheld : [];
   const cross = readCrossConfig(ctx.root);
   const keys = enabled(cross) ? loadKeys(ctx.root, cross.crossReview.reviewers ?? []) : {};
+  const shouldStop = ctx.shouldStop ?? (() => false);
   const one = async (seat) => {
     const base = { reviewer: seat.id, seat: seat.seat ?? seat.id, perspective: seat.perspective, perspectives: seat.perspectives ?? [seat.perspective], persona: seat.persona, kind: seat.kind, sha: ctx.sha, round: ctx.round, at: new Date().toISOString() };
     const noBlocks = { findings: [], resolved: [] };
@@ -394,8 +396,9 @@ export async function reviewCommit(ctx, seats) {
       // name. Git shows there what the reviewers are given (apartVars).
       env: { ...apartVars(cwd), PMX_AUTO_RUN: ctx.runId ?? "", PMX_AUTO_ROLE: "reviewer", PMX_AUTO_MAIN: ctx.checkout ?? "", PMX_NAME_SUFFIX: nameSuffix(cwd) },
       timeoutMs: REVIEW_MS,
+      shouldStop,
       resumeNote: TIME_LIMIT,
-    });
+    }, { shouldStop });
     const { answer, problem, blocks } = judgeAnswer(r.structured, r);
     if (problem) return refused({ noAnswer: r.ok ? "empty" : ["timeout", "stopped"].includes(r.cut) ? r.cut : "failed", error: problem, session: sessionEnd(r) }, blocks);
     const counted = withIds(answer, seat, ctx.round);
