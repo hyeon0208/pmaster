@@ -2,7 +2,7 @@
 #   release@pmaster ssh-ed25519 AAAA...
 # scripts/pmx-update checks a new release's tag against the list already in the project before it runs the release's code.
 # No key here: nothing is checked, and the preview says so. With a key, a tag it did not sign is refused.
-# How to make and register keys: docs/topics/pmx-update.md in pmaster. Register a spare key too: a project that holds only
+# How to make and register keys: docs/wiki/operations/release-signing.md in pmaster. Register a spare key too: a project that holds only
 # a lost key can update only from a fresh pmaster clone.
 release@pmaster ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL3+eiAfIlbCanZO6C4JnHGNFGquxR0rhZA4aCPQcxJr
 release@pmaster ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMxD9Gvg6eB45K+0ldX6T023ZoSdcWnLDb5KjqnbWBm5

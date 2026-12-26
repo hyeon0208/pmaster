@@ -25,5 +25,5 @@ pmx-update는 원본에서 받은 새 릴리스의 코드를 미리보기 때부
 
 ## 결과
 
-- 사람이 pmx-update가 든 첫 릴리스를 태그하기 전에 열쇠와 예비 열쇠를 등록해야 첫 설치본부터 보호된다(TASKS.md). 순서는 `docs/topics/pmx-update.md`의 "서명 열쇠".
+- 사람이 pmx-update가 든 첫 릴리스를 태그하기 전에 열쇠와 예비 열쇠를 등록해야 첫 설치본부터 보호된다(TASKS.md). 순서는 `docs/wiki/operations/release-signing.md`.
 - 테스트는 자기 열쇠를 만들고, 테스트용 릴리스의 목록은 비운다. 실제 열쇠를 등록해도 깨지지 않는다.

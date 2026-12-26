@@ -8,7 +8,7 @@ Planning documents (intent, plan, progress notes) hold personal paths, project n
 
 ## Decision
 
-`intent/` is excluded from git (`.git/info/exclude`). What others need from it is summarized in English in `docs/project/` ([../features.md](../features.md) and these ADRs). `scripts/check-private.mjs` fails when a tracked file holds a personal path or a name from the local `.pmaster/private-names.txt`.
+`intent/` is excluded from git (`.git/info/exclude`). What others need from it is summarized in English in `docs/project/` (these ADRs, and the feature list, which is in the service wiki in Korean since 2026-12-26: [built-features.md](../../wiki/features/built-features.md)). `scripts/check-private.mjs` fails when a tracked file holds a personal path or a name from the local `.pmaster/private-names.txt`.
 
 ## Consequences
 

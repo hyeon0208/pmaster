@@ -119,10 +119,10 @@ const ENTRIES = {
   "scripts/lib/plan-gate.mjs": { loads: ["scripts/lib/task-records.mjs"], spoil: { "product/features/demo/progress.md": "" }, did: /plan of feature "demo" \(T-001\) is not approved/ },
   "scripts/lib/docs-guard.mjs PreToolUse": { loads: ["scripts/lib/docs-index.mjs"], did: /product\/features\/demo\/intent\.md/ },
   "scripts/lib/docs-guard.mjs PostToolUse": {
-    loads: ["scripts/lib/docs-index.mjs"], input: (dir) => ({ tool_input: { file_path: path.join(dir, "docs/topics/pmx-update.md") } }),
+    loads: ["scripts/lib/docs-index.mjs"], input: (dir) => ({ tool_input: { file_path: path.join(dir, "docs/wiki/architecture/pmx-update.md") } }),
     spoil: { "docs/wiki/index.md": "<!-- pmaster:docs-index -->\n" }, did: (dir) => readFileSync(path.join(dir, "docs/wiki/index.md"), "utf8").includes("pmx-update.md"),
   },
-  "scripts/lib/docs-guard.mjs SessionStart": { loads: ["scripts/lib/docs-index.mjs"], did: /docs\/topics\/pmx-update\.md/ },
+  "scripts/lib/docs-guard.mjs SessionStart": { loads: ["scripts/lib/docs-index.mjs"], did: /docs\/wiki\/architecture\/pmx-update\.md/ },
   "scripts/lib/stop-hook.mjs": { loads: ["scripts/lib/task-records.mjs", "scripts/verify", "scripts/lib/verify/main.mjs"], did: (dir) => existsSync(path.join(dir, ".pmaster/evidence/demo")) },
   "scripts/lib/stage-line.mjs": { loads: ["scripts/lib/status.mjs", "scripts/lib/status-command.mjs"], did: /T-001 demo/ },
   "scripts/lib/skills-hook.mjs": { loads: ["scripts/lib/status.mjs", "scripts/lib/update/notice.mjs"], did: /T-001 demo/ },

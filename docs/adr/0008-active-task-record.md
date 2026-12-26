@@ -24,7 +24,7 @@ description: Read when you wonder how /pmx-status and resume find a task on anot
 
 ## 결정
 
-- ⑤를 한다. `scripts/lib/stage-line.mjs`(매 입력)와 `scripts/lib/stop-hook.mjs`(작업이 In Progress일 때 멈출 때마다)가 `scripts/lib/active-record.mjs`로 `<git 공통 폴더>/pmaster/active/<작업 번호>.json`(`id`, `branch`, `feature`, `at`)을 쓰고, `status.mjs`의 다른 브랜치 찾기는 이 기록만 본다. 쓰지 않는 때, 지우는 때, 거르는 규칙은 `docs/topics/status-and-resume.md`에 둔다.
+- ⑤를 한다. `scripts/lib/stage-line.mjs`(매 입력)와 `scripts/lib/stop-hook.mjs`(작업이 In Progress일 때 멈출 때마다)가 `scripts/lib/active-record.mjs`로 `<git 공통 폴더>/pmaster/active/<작업 번호>.json`(`id`, `branch`, `feature`, `at`)을 쓰고, `status.mjs`의 다른 브랜치 찾기는 이 기록만 본다. 쓰지 않는 때, 지우는 때, 거르는 규칙은 `docs/wiki/architecture/status-and-resume.md`에 둔다.
 - 기록의 브랜치가 어느 worktree에 체크아웃되어 있으면 그 폴더의 TASKS.md를 디스크에서 읽는다(기획 중이라 In Progress 줄이 커밋되지 않은 작업, 1회차 검토). 기록 없이 `git worktree list`만으로 찾는 안은 같은 폴더에서 main으로 옮긴 경우(가장 흔한 경우)를 찾지 못해 기록과 함께 쓴다.
 - 하위 프로젝트의 기록은 폴더(`prefix`)로 따로 둔다(같은 작업 번호가 겹치지 않게).
 - 브랜치 이름 훑기는 뺀다. 기록이 없으면 안내하지 않는다(틀린 안내보다 안내 없음).

@@ -1,5 +1,5 @@
 ---
-description: Read when changing /pmx-status, the stage computed for a task, the session-start summary or how "이어서 해줘" resumes work.
+description: 작업 목록과 단계를 기록에서 계산하는 법(/pmx-status), 세션 시작 요약, "이어서 해줘"로 잇는 법
 paths:
   - scripts/lib/status.mjs
   - scripts/lib/task-records.mjs
@@ -61,12 +61,17 @@ CI가 판정하는 프로젝트(`git-config.mjs`의 `ciJudges`: needPR·autoComm
 
 입력 전체가 이어 하기 요청일 때만(띄어쓰기·끝 문장부호 무시): `이어서 해줘`, `아까 하던 거 이어서 해줘`, `다시 이어서 하자`, `작업 재개해줘`, `하던 거 계속해`, `resume`, `pick up where we left off`, `接着做`, `接着干`, `继续之前的工作`(`刚才`·`上次`), `恢复工作` 꼴(중국어는 앞 `请`·뒤 `吧`, 끝 `。！？` 허용). `continue`, `继续`, `继续说`, `계속 설명해 줘`, `계속 진행해`처럼 답을 이어 달라는 말은 건드리지 않는다. 자율 작업 세션(`PMX_AUTO_RUN`)에서는 이어 하기 안내도 세션 시작 요약도 넣지 않는다(리더가 받는 "Continue the task where you stopped."와 겹치지 않게, 보여 줄 사람이 없고 작업은 실행기가 정함). hook이 알아듣지 못한 말로 이어 하기를 부탁받으면 pmx-run Resume 절에 따라 모델이 `scripts/pmx-status resume`으로 같은 안내를 얻는다. 안내에는 단계, pmx-run의 절, progress.md에 이미 기록된 승인(다시 묻지 않음), 커밋 안 한 파일(20개까지, stash·checkout·restore·clean·reset 금지), main·dev·base 위면 작업 브랜치로 옮기자고 먼저 말할 것을 넣는다. 기록의 글은 한 줄로 자르고 제어 문자를 뺀다.
 
-## 알려진 한계
+## 한계
 
-- 실제 Claude Code 창에서 세션을 끊고 다시 여는 시험은 하지 않았다(hook 입력·출력 단위 테스트만). TASKS.md T-016이 사람 확인.
 - hook은 이어 하기 말을 정해진 꼴만 알아듣는다. `please continue`처럼 목록에 없는 말이면 hook 안내가 붙지 않고, 모델이 이어 하기로 알아들으면 `scripts/pmx-status resume`을 부른다.
 - 다른 브랜치 찾기는 진행 중 작업 기록에 기댄다. 이 기록이 생기기 전에 시작한 작업이나 다른 clone의 작업은 그 브랜치에서 한 번 입력하거나 멈춰야 보이고, 작업을 시작한 첫 차례 도중에 세션이 강제로 끊기면 기록이 없다. 다른 worktree에 체크아웃된 브랜치는 `git switch`로 옮길 수 없다(안내는 같음).
 - 테스트는 result.json·red.json을 손으로 만든다. 실제 verify 결과의 필드 이름이 바뀌면 함께 바꿔야 한다(TASKS.md T-017).
-- 이 문서는 pmaster에만 있고 새 프로젝트에는 복사하지 않는다(결정 기록을 가리키므로, 자율 작업 문서와 같음).
 - 하위 프로젝트(`scripts/verify --root`)의 작업은 그 폴더에서 `scripts/pmx-status --root <폴더>`로 본다. 세션 요약은 프로젝트 루트의 TASKS.md만 본다.
-- 결정 기록: 0005(프롬프트 hook이 답함), 0006(기록에서 단계 계산), 0008(진행 중 작업 기록, 다른 대안을 하지 않은 이유).
+
+## 확인하지 않은 것
+
+- 실제 Claude Code 창에서 세션을 끊고 다시 여는 시험은 하지 않았다(hook 입력·출력 단위 테스트만). TASKS.md T-016이 사람 확인.
+
+결정 기록: [0005](../../adr/0005-status-answered-by-prompt-hook.md)(프롬프트 hook이 답함), [0006](../../adr/0006-stage-from-records.md)(기록에서 단계 계산), [0008](../../adr/0008-active-task-record.md)(진행 중 작업 기록, 다른 대안을 하지 않은 이유).
+
+원본: `docs/topics/status-and-resume.md`(2026-12-26에 옮김)
