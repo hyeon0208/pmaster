@@ -11,7 +11,7 @@ import { runWithLimits } from "../lib/auto/claude.mjs";
 import { hashDir } from "../lib/auto/freeze.mjs";
 import { gateReasons } from "../lib/auto/gate.mjs";
 import { Runner } from "../lib/auto/main.mjs";
-import { reviewCommit, reviewFiles, reviewPrompt } from "../lib/auto/review.mjs";
+import { PERSPECTIVES, reviewCommit, reviewFiles, reviewPrompt } from "../lib/auto/review.mjs";
 import { setStop } from "../lib/auto/state.mjs";
 import { formatEvent } from "../lib/auto/watch.mjs";
 import { tempDir } from "./temp-dir.mjs";
@@ -29,15 +29,27 @@ const exe = (file, text) => {
 };
 
 // The fake claude plays FAKE_DIR/play.json: one entry per call (the last one again after that): lines to print, then exit
-// with a code, hang until it is cut, or die by a signal. It keeps the prompt of each call.
+// with a code, hang until it is cut, or die by a signal. It keeps the prompt of each call. An entry with `to` is for the
+// prompts that hold those words, and only those count for its turn: reviewers of one round start at the same time.
 const bin = tempDir("rak-bin-");
-writeFileSync(path.join(bin, "fake.mjs"), `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+writeFileSync(path.join(bin, "fake.mjs"), `import { readFileSync, writeFileSync } from "node:fs";
 const dir = process.env.FAKE_DIR;
 const all = JSON.parse(readFileSync(dir + "/play.json", "utf8"));
+const prompt = process.argv[process.argv.indexOf("-p") + 1];
+const mine = all.filter((p) => p.to && prompt.includes(p.to));
+const plays = mine.length ? mine : all.filter((p) => !p.to);
 let n = 0;
-while (existsSync(dir + "/prompt-" + n)) n += 1;
-writeFileSync(dir + "/prompt-" + n, process.argv[process.argv.indexOf("-p") + 1]);
-const play = all[Math.min(n, all.length - 1)];
+let turn = 0;
+for (;; n += 1) {
+  const file = dir + "/prompt-" + n;
+  try {
+    writeFileSync(file, prompt, { flag: "wx" });
+    break;
+  } catch {
+    if (!mine.length || readFileSync(file, "utf8").includes(mine[0].to)) turn += 1;
+  }
+}
+const play = plays[Math.min(turn, plays.length - 1)];
 for (const l of play.lines) console.log(JSON.stringify(l));
 if (play.hang) {
   process.on("SIGTERM", () => process.exit(0)); // ends well when it is cut, so only the cut speaks against its answer
@@ -318,6 +330,7 @@ test("critical-stays-open: a still-open in a refused answer keeps the finding op
   for (const [name, answer] of Object.entries({
     "another finding is wrong": { findings: [{ severity: "minor", title: "x", detail: "y", line: null }], resolved: [open] },
     "summary is null": { findings: [], resolved: [open], summary: null },
+    "the verdict is written in another way": { findings: [], resolved: [{ ...open, verdict: " Still-open" }] },
     "it has no reason": { findings: [], resolved: [{ id: "old-1", verdict: "still-open" }] },
   })) {
     // The Claude in the outside model's seat says nothing of the earlier finding, or did not answer.
@@ -333,6 +346,17 @@ test("critical-stays-open: a still-open in a refused answer keeps the finding op
     assert.deepEqual(gate(closing("x"), [OLD, fixed, res]), [], `${name}: closed in the next round`);
   }
   assert.deepEqual(gate(fixed), [], "control: closed when nobody says still-open");
+});
+
+test("one-seat-once: a seat counts once over two rounds on one commit, also when Claude took it in one of them", LIMIT, async () => {
+  const gateOf = (...reviews) => gateReasons({ head: HEAD, need: 2, reviews }).filter((x) => /reviewer|critical/.test(x));
+  const right = { findings: [], resolved: [] };
+  const taken = (await outside("no JSON", well(right), { round: 1 })).res;
+  const own = (await outside(JSON.stringify(right))).res;
+  assert.deepEqual([taken, own].map((x) => [x.ok, x.reviewer, x.seat]), [[true, "goal-claude-for-goal-2", "goal-2"], [true, "goal-2", "goal-2"]]);
+  assert.deepEqual(gateOf(taken, own), ["1 reviewer(s) on the head commit, 2 needed"]);
+  const { res } = await review(well(right));
+  assert.deepEqual(gateOf(taken, own, res), [], "control: two seats");
 });
 
 // ---------- progress ----------
@@ -357,6 +381,9 @@ test("progress-says-why: the line says why nobody answered and that the seat is 
     }
     assert.match(formatEvent(event({ answers: [no("failed")], again: true }), {}, lang), /no merge|不合并/);
   }
+  // A critical finding of an answer that does not count holds the merge back, so the line does not say 0.
+  assert.equal(ko({ answers: [yes, { ...no("empty"), critical: 1 }], retrying: true }), "T-1: 검토 1회차 1/2명 답함, 치명적 2건, 그 밖 2건 (답 없음 1명: 쓸 수 있는 답이 없음 → 다시 검토함)");
+  assert.equal(ko({ answers: [{ ...no("empty"), critical: 1 }], retrying: true }), "T-1: 검토 1회차 0/1명 답함, 치명적 1건, 그 밖 0건 (답 없음 1명: 쓸 수 있는 답이 없음 → 다시 검토함)");
   // A log written before this has no reason.
   assert.equal(ko({ answers: [no(undefined)] }), "T-1: 검토 1회차 0/1명 답함");
 });
@@ -399,7 +426,9 @@ exit 0
 `);
 process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
 
-async function runTask(...plays) {
+// rounds: how many reviews of the one commit, the leader makes no other.
+const runTask = (...plays) => runTaskWith({}, ...plays);
+async function runTaskWith({ reviewers = "1", rounds = 1 }, ...plays) {
   const CONFIG = JSON.stringify({ docsLanguage: "en", git: { mode: "custom", mergeInto: "main", needPR: true, autoCommit: true, autoPush: true, autoMerge: true } });
   const origin = path.join(tempDir("rak-origin-"), "o.git");
   gitIn(os.tmpdir())("init", "-q", "--bare", "-b", "main", origin);
@@ -419,7 +448,7 @@ async function runTask(...plays) {
   for (const f of ["verify", "audit-run", "worktree-deps"]) exe(path.join(frozenDir, "scripts", f), "#!/bin/bash\nexit 0\n");
   writeFileSync(path.join(frozenDir, "workflow.config.json"), CONFIG);
   const task = { id: "T-1", title: "t", why: "", depends: [], status: "todo", shas: [] };
-  const run = { id: "20261225-000000", status: "running", words: "w", reviewers: "1", lang: "ko", tasks: [task], merged: [], autoMerge: true, mainCi: "success", mainSha: g("rev-parse", "HEAD"), startMain: g("rev-parse", "HEAD"), mainAt: Date.now(), repo: "o/r", frozenDir, frozenHash: hashDir(frozenDir) };
+  const run = { id: "20261225-000000", status: "running", words: "w", reviewers, lang: "ko", tasks: [task], merged: [], autoMerge: true, mainCi: "success", mainSha: g("rev-parse", "HEAD"), startMain: g("rev-parse", "HEAD"), mainAt: Date.now(), repo: "o/r", frozenDir, frozenHash: hashDir(frozenDir) };
   const r = new Runner(dir, "resume");
   Object.assign(r, { run, runDir: r.p.runDir(run.id), approval: { by: "person", runId: run.id }, report() {} });
   mkdirSync(r.runDir, { recursive: true });
@@ -427,8 +456,8 @@ async function runTask(...plays) {
   r.leader = async (t, wt) => {
     Object.assign(t, { leaderBlocked: null, sessionId: "s" });
     sessions += 1;
-    if (sessions > 1) setStop(r.dir, "end of the test");
-    else {
+    if (sessions > rounds) setStop(r.dir, "end of the test");
+    else if (sessions === 1) {
       mkdirSync(path.join(wt, "product", "features", "t"), { recursive: true });
       writeFileSync(path.join(wt, "product", "features", "t", "acceptance.json"), JSON.stringify({ feature: "t", items: [{ id: "a", description: "d", verify: "true" }] }));
       writeFileSync(path.join(wt, "a.js"), "x\n".repeat(11)); // more lines than a change that gets no reviewer
@@ -462,10 +491,22 @@ test("progress-says-why: the runner tells the review that is done again and its 
   assert.doesNotMatch(bad.text, new RegExp(TEXT));
 });
 
+test("one-seat-once: a retry and the seat's own answer in the next round are one reviewer, so the seat that never answered is missing", LIMIT, async () => {
+  const to = PERSPECTIVES.bugs.persona;
+  const right = well({ findings: [], resolved: [] });
+  // The bugs seat: no answer, its retry answers, and in round 2 it answers itself. The other seat never does.
+  const { task, text } = await runTaskWith({ reviewers: "2", rounds: 2 }, { ...CRASHED, to }, { ...right, to }, CRASHED);
+  const rounds = text.trim().split("\n").map((l) => JSON.parse(l)).filter((e) => e.event === "reviews").map((e) => [e.round, e.answers.filter((a) => a.ok).map((a) => a.reviewer)]);
+  assert.deepEqual(rounds, [[1, []], [1, ["bugs-retry-1-1"]], [2, ["bugs-1"]], [2, []]]);
+  assert.notEqual(task.status, "merged");
+  assert.equal(task.reviewers, 1);
+  assert.equal(text.match(/1 reviewer\(s\) on the head commit, 2 needed/g)?.length, 2);
+});
+
 test("critical-stays-open: the runner does not merge over it, and keeps a security one out of public text", LIMIT, async () => {
   const answer = { findings: [{ ...LOSS, perspective: "security", line: null }], resolved: [] };
   const { task, text, lines } = await runTask(well(answer), well({ findings: [], resolved: [] }));
-  assert.match(lines[0], /0\/1명 답함 \(답 없음 1명: 쓸 수 있는 답이 없음 → 다시 검토함\)/);
+  assert.match(lines[0], /0\/1명 답함, 치명적 1건, 그 밖 0건 \(답 없음 1명: 쓸 수 있는 답이 없음 → 다시 검토함\)/);
   assert.match(lines[1], /1\/1명 답함/);
   assert.match(text, /1 open critical finding/);
   assert.notEqual(task.status, "merged");

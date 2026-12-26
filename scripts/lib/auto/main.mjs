@@ -26,7 +26,7 @@ import { copyOf, copyProblem, dropFolder, folderOf, nameSuffix, personOf, public
 import { publish } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
-import { MAIN_OK, criteriaReasons, gateReasons, openCriticals, safetyFiles, same } from "./gate.mjs";
+import { criteriaReasons, gateReasons, MAIN_OK, openCriticals, reviewersOn, safetyFiles, same } from "./gate.mjs";
 import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
 import { notice, notify } from "./notify.mjs";
 import { dropOrigin, originEnv, originRepo } from "./origin.mjs";
@@ -1511,7 +1511,7 @@ class Runner {
       if (plan.seats.length) told(results, { retrying });
       task.checks = { verify: checks.verify, audit: checks.audit };
       if (retrying) {
-        const again = await review(failedSeats.map((x, i) => ({ id: `${x.perspective}-retry-${task.round}-${i + 1}`, perspective: x.perspective, perspectives: x.perspectives, persona: x.persona, kind: "claude" })));
+        const again = await review(failedSeats.map((x, i) => ({ id: `${x.perspective}-retry-${task.round}-${i + 1}`, seat: x.seat, perspective: x.perspective, perspectives: x.perspectives, persona: x.persona, kind: "claude" })));
         told(again, { again: true });
         results = results.concat(again);
       }
@@ -1558,7 +1558,7 @@ class Runner {
       };
       let judged = await judge();
       if (!judged) return;
-      task.reviewers = new Set(this.reviews[task.id].filter((x) => x.sha === head && x.ok).map((x) => x.reviewer)).size;
+      task.reviewers = reviewersOn(this.reviews[task.id], head);
       const open = new Set(openCriticals(reviews, head).map((f) => f.id));
       task.findings = this.reviews[task.id].flatMap((x) => (x.findings ?? []).map((f) => ({ id: f.id, severity: f.severity, title: f.title, file: f.file, line: f.line, perspective: f.perspective ?? x.perspective, closed: !open.has(f.id) })));
       if (task.findings.some((f) => f.perspective === "security")) task.toldSecurity = true; // kept after findings change

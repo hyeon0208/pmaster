@@ -317,15 +317,17 @@ const withIds = (answer, seat, round) => ({
 
 // Runs every seat for one commit and stores the answers. A seat that fails is retried once as a Claude reviewer; why an
 // outside model lost its seat is kept with the answer.
+// seat: the place in the lineup that a record belongs to, the same whoever answers for it and in whichever round (the gate
+// counts these); reviewer: who answered, which names the file and the findings.
 // ctx: { runDir, sha, round, worktreeAt(sha, seat) -> path or null (the run was stopped, or problem says why it could not be made), root, checkout (one of the person's: git lists the others there), settings, words, acceptance, diff, missing, outside, withheld, open, decisions, model, run }
 export async function reviewCommit(ctx, seats) {
   const withheld = seats.some((s) => s.kind === "external") ? ctx.withheld : [];
   const cross = readCrossConfig(ctx.root);
   const keys = enabled(cross) ? loadKeys(ctx.root, cross.crossReview.reviewers ?? []) : {};
   const one = async (seat) => {
-    const base = { reviewer: seat.id, perspective: seat.perspective, perspectives: seat.perspectives ?? [seat.perspective], persona: seat.persona, kind: seat.kind, sha: ctx.sha, round: ctx.round, at: new Date().toISOString() };
-    const nothing = { findings: [], resolved: [] };
-    let left = nothing; // what the refused answer of an outside model holds back, its findings under its own seat's ids
+    const base = { reviewer: seat.id, seat: seat.seat ?? seat.id, perspective: seat.perspective, perspectives: seat.perspectives ?? [seat.perspective], persona: seat.persona, kind: seat.kind, sha: ctx.sha, round: ctx.round, at: new Date().toISOString() };
+    const noBlocks = { findings: [], resolved: [] };
+    let outsideBlocks = noBlocks; // what the refused answer of an outside model holds back, its findings under its own seat's ids
     if (seat.kind === "external") {
       const prompt = `${reviewPrompt({ ...ctx, ...ctx.outside, seat, canRun: false })}\n\n${OUTSIDE_FORM} ${JSON.stringify(REVIEW_SCHEMA)}`;
       const secret = secretProblem(prompt, keys);
@@ -333,10 +335,10 @@ export async function reviewCommit(ctx, seats) {
       if (!secret) {
         try {
           const said = parseAnswer(await callReviewer(seat.reviewer, prompt, keys, 10 * 60_000));
-          const { answer, problem, blocks = nothing } = judgeAnswer(said);
+          const { answer, problem, blocks = noBlocks } = judgeAnswer(said);
           if (answer) return { ...base, ok: true, ...withIds(answer, seat, ctx.round) };
           why = said ? problem : "the answer was not the JSON it was asked for";
-          left = withIds(blocks, seat, ctx.round);
+          outsideBlocks = withIds(blocks, seat, ctx.round);
         } catch (e) {
           // falls through to a Claude reviewer (intent 3: a reviewer that does not answer is replaced by Claude)
           why = e.message;
@@ -349,10 +351,10 @@ export async function reviewCommit(ctx, seats) {
       base.replaced = true;
       base.why = redactor(keys)(why).slice(0, 200);
     }
-    const withLeft = (more) => ({ findings: [...left.findings, ...more.findings], resolved: [...left.resolved, ...more.resolved] });
+    const withOutsideBlocks = (own) => ({ findings: [...outsideBlocks.findings, ...own.findings], resolved: [...outsideBlocks.resolved, ...own.resolved] });
     // A review without an answer that counts, with what it holds back.
-    const refused = (more, blocks = nothing) => {
-      const { findings, resolved } = withLeft(withIds(blocks, seat, ctx.round));
+    const refused = (more, blocks = noBlocks) => {
+      const { findings, resolved } = withOutsideBlocks(withIds(blocks, seat, ctx.round));
       return { ...base, ok: false, ...more, ...(findings.length && { findings }), ...(resolved.length && { resolved }) };
     };
     const cwd = await ctx.worktreeAt(ctx.sha, seat.id);
@@ -372,7 +374,7 @@ export async function reviewCommit(ctx, seats) {
     const { answer, problem, blocks } = judgeAnswer(r.structured, r);
     if (problem) return refused({ noAnswer: r.ok ? "empty" : ["timeout", "stopped"].includes(r.cut) ? r.cut : "failed", error: problem, session: sessionEnd(r) }, blocks);
     const counted = withIds(answer, seat, ctx.round);
-    return { ...base, ok: true, ...counted, ...withLeft(counted), cost: r.cost, ...(!r.ok && { session: sessionEnd(r) }) };
+    return { ...base, ok: true, ...counted, ...withOutsideBlocks(counted), cost: r.cost, ...(!r.ok && { session: sessionEnd(r) }) };
   };
   // Kept at once and down to the disk, not when all have answered (up to an hour later): when the computer goes off in
   // between, a resume finds a critical finding only in this file (unkeptReviews). Written in place, not renamed from a

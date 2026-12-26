@@ -32,9 +32,9 @@ export function formatEvent(e, titles = {}, lang = undefined) {
     case "ci": return line(`${t}: ${w.ciFailed(e.state)}`);
     case "reviews": {
       const ok = e.answers.filter((a) => a.ok);
-      const crit = ok.reduce((n, a) => n + a.critical, 0);
+      const crit = e.answers.reduce((n, a) => n + a.critical, 0); // one of an answer that does not count holds the merge back too
       const next = e.retrying ? w.reviewAgain : e.again ? w.noMerge : null;
-      return line(`${t}: ${w.reviews(e.round, ok.length, e.answers.length, e.again)}${found(ok.length, crit, ok.reduce((n, a) => n + a.other, 0))}${lost(e.answers.filter((a) => !a.ok).map((a) => a.noAnswer), next)}`);
+      return line(`${t}: ${w.reviews(e.round, ok.length, e.answers.length, e.again)}${found(ok.length || crit, crit, ok.reduce((n, a) => n + a.other, 0))}${lost(e.answers.filter((a) => !a.ok).map((a) => a.noAnswer), next)}`);
     }
     case "gate": return line(`${t}: ${e.reasons.length ? w.gateMissed(e.reasons.slice(0, 2).join("; ")) : w.gatePassed}`);
     case "merged": return line(`${t}: ${w.merged(e.pr, short(e.head))}`);

@@ -30,6 +30,10 @@ export function openCriticals(reviews, head) {
   return [...raised.values()].filter((f) => !closed(f));
 }
 
+// How many reviewers answered on the head commit: seats, not names. A seat answers under another name when Claude takes it
+// over or it is reviewed again, and in a later round on the same commit under its own.
+export const reviewersOn = (reviews, head) => new Set(reviews.filter((x) => x.sha === head && x.ok).map((x) => x.seat)).size;
+
 export const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export const itemsOf = (x) => (Array.isArray(x) ? x : x?.items ?? []);
 // At least one acceptance file of the task with at least one item (intent 3-2: criteria fixed at plan approval).
@@ -72,11 +76,11 @@ export function gateReasons(f) {
   const checkedHere = !f.ciAlone && f.frozenVerify === "VERIFIED" && f.frozenAudit === "PASS";
   if (f.ci?.sha !== f.head || !(checkedHere ? CI_OPEN : ["success"]).includes(f.ci?.state)) r.push(`CI on the head commit: ${f.ci?.sha === f.head ? f.ci?.state : "not run on this commit"}`);
   // 4. reviewed at exactly that commit, no open critical
-  const reviewers = new Set((f.reviews ?? []).filter((x) => x.sha === f.head && x.ok).map((x) => x.reviewer));
+  const reviewers = reviewersOn(f.reviews ?? [], f.head);
   // need: the count the runner picked inside the range the person approved at the start (review-unify); fail closed.
   // light: a change too small for a reviewer, measured by the runner (ci.mjs lightChange) before any review of the task.
   if (f.light && f.need === 0) { /* CI alone */ } else if (!Number.isInteger(f.need) || f.need < 1 || f.need > 5) r.push(`no reviewer count from the approved range (got ${f.need})`);
-  else if (reviewers.size < f.need) r.push(`${reviewers.size} reviewer(s) on the head commit, ${f.need} needed`);
+  else if (reviewers < f.need) r.push(`${reviewers} reviewer(s) on the head commit, ${f.need} needed`);
   const open = openCriticals(f.reviews ?? [], f.head);
   if (open.length) r.push(`${open.length} open critical finding(s): ${open.map((x) => x.id).join(", ")}`);
   // 5. nothing loosened to pass

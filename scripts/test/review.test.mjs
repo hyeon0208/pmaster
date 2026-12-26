@@ -327,7 +327,7 @@ test("auto-range: the approved range reaches the run, the runner's count is the 
 
   // The gate: the runner's count replaces "3, or 5 for safety files"; no count means no merge.
   const HEAD = "b".repeat(40);
-  const rev = (reviewer) => ({ reviewer, sha: HEAD, ok: true, round: 1, findings: [], resolved: [] });
+  const rev = (reviewer) => ({ reviewer, seat: reviewer, sha: HEAD, ok: true, round: 1, findings: [], resolved: [] });
   const good = {
     approval: { by: "person", runId: "r1" }, run: { id: "r1" }, autoMerge: true, stopped: false, inScope: true, mainCi: "success",
     alreadyMerged: false, frozenHashOk: true, acceptanceApproved: { a: [1] }, acceptanceNow: { a: [1] }, frozenVerify: "VERIFIED",
