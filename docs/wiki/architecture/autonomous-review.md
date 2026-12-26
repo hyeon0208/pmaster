@@ -5,6 +5,7 @@ paths:
   - scripts/lib/auto/review.mjs
   - scripts/lib/auto/claude.mjs
   - scripts/lib/auto/main.mjs
+  - scripts/lib/cross-review.mjs
 ---
 # 자율 작업: 검토자
 
@@ -40,10 +41,10 @@ paths:
   | 오류로 표시된 Claude 세션(`subtype: success`에 `is_error: true`. 답을 끝까지 낸 경우가 있음, 2026-12-25 daeta-ai) | 위와 같음 | 시간 초과·정지로 끊기지 않음, 사용 한도 아님, 종료 코드 0이나 1, `api_error_status` 없음, `terminal_reason`이 없거나 `completed`(`badEnd`), 세션의 마지막 말이 Claude Code가 받아들인 StructuredOutput 호출이고 내용이 같음(`claude.mjs`의 `handedIn`) |
   | 외부 모델 | 글에서 꺼낸 JSON(`parseAnswer`는 여기에만 씀). Codex는 선택 칸의 `null`을 뺀 뒤(아래) | 없음 |
 
-- Codex에게는 답의 형식을 `codex exec --output-schema`로도 정해 준다(T-170). OpenAI는 이 형식을 엄격 모드로만 받으므로 `strictForm`이 `REVIEW_SCHEMA`에서 만든다: 모든 칸이 필수, 다른 칸 금지, 모든 칸에 `type`, 선택 칸(`perspective`, `file`, `line`, `summary`)은 `null` 허용. 그래서 이 형식으로 물은 답에서만 선택 칸의 `null`을 없는 것으로 본다(`withoutNulls`). 필수 칸의 `null`과, Claude나 다른 외부 모델의 `null`은 틀린 형식이다. `REVIEW_SCHEMA`에 칸을 더할 때 `type`을 빼면 형식이 거절될 수 있다(`codex-answer-form.test.mjs`가 잡음).
+- Codex에게는 답의 형식을 `codex exec --output-schema`로도 정해 준다(T-170). OpenAI는 이 형식을 엄격 모드로만 받으므로 `strictSchema`가 `REVIEW_SCHEMA`에서 만든다: 모든 칸이 필수, 다른 칸 금지, 모든 칸에 `type`, 선택 칸(`perspective`, `file`, `line`, `summary`)은 `null` 허용. 그래서 이 형식으로 물은 답에서만 선택 칸의 `null`을 없는 것으로 본다(`withoutNulls`). 필수 칸의 `null`과, Claude나 다른 외부 모델의 `null`은 틀린 형식이다. `REVIEW_SCHEMA`에 칸을 더할 때 `type`을 빼면 형식이 거절될 수 있다(`codex-answer-form.test.mjs`가 잡음).
   - 실행기의 검토 자리에서만 넘긴다. `scripts/review`, `scripts/cross-review`, decide는 글로 답을 받는다.
   - 옵션을 모르거나 형식을 거절당한 Codex는 다시 부르지 않고 Claude가 맡는다. `--output-schema`는 0.41.0부터 있고 늘 넘기는 `--strict-config`는 0.130.0보다 뒤에 생겨서, 이 옵션만 모르는 버전은 없다. 다시 부르면 코드가 두 번 나간다.
-  - 실패한 까닭은 stderr의 마지막 `error:` 줄(API의 JSON이면 그 `message`), 없으면 마지막 줄이다. Codex가 거기 되풀이한 지시문의 줄은 코드가 들 수 있어 뺀다(`cross-review.mjs`의 `codexProblem`).
+  - 실패한 까닭은 stderr의 마지막 `error:` 줄(API의 JSON이면 그 `message`), 없으면 마지막 줄이다. Codex가 거기 되풀이한 지시문의 줄은 코드가 들 수 있어 뺀다(`cross-review.mjs`의 `codexProblem`). 신호로 끝난 Codex는 줄 가운데서 끊겼을 수 있어 stderr를 보지 않는다. 200자가 넘으면 앞과 끝을 남긴다(`shortReason`): OpenAI는 거절한 칸의 이름을 끝에 적는다.
 - 답에서는 `findings`, `resolved`, `summary`만 가져온다. 누가 어느 커밋을 봤는지는 실행기만 적는다: 답에 `kind`나 `sha`가 있어도 쓰지 않는다.
 - 형식이 틀린 답: 외부 모델 자리는 Claude가 맡고(구독 중인 Codex는 실패로 표시됨. 지시문이 틀리기 쉬운 칸을 미리 알림), Claude 자리는 다시 검토한다. 세지 않은 답은 머지를 막을 수만 있고 열 수는 없다(`blocksOf`): 심각도가 `critical`인 지적(대소문자와 빈칸은 보지 않음)은 열린 지적으로, 앞 회차의 지적을 "아직 열림"이라고 한 것은 번호만 남기고, "고침"과 "문제 아님"은 버린다. 둘 다 버리면 막히던 머지가 열린다. 외부 모델의 것은 대신한 Claude의 기록에 있고 지적의 번호는 외부 자리의 것이다. 기록을 따로 만들지 않는 것은 실행기가 `ok`가 아닌 기록마다 자리를 다시 검토하기 때문이다. 오류로 표시된 세션의 답에서는 아무것도 남기지 않는다.
 - 사용 한도는 `rate_limit_event`로 안다. 답이 없는 오류 세션에서만 글의 "usage limit" 같은 말도 본다(`limitOf`). 답이 있으면 그 글이 검토 내용이라, 거기 적힌 "rate limit"을 한도로 보고 끝없이 기다린다.

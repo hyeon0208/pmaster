@@ -71,7 +71,7 @@ flowchart TD
 | [승인과 머지 조건](../policy/autonomous-merge.md) (정책) | `auto/gate.mjs`(`gateReasons`), `review/lineup.mjs`(인원) |
 | [머지 관문](autonomous-merge-gate.md) | `auto/gate.mjs`, `auto/ci.mjs`, `auto/criteria.mjs`, `auto/claude.mjs`(`blockedReason`) |
 | [따로 만든 저장소에서 판정하기](autonomous-judging.md) | `auto/copy.mjs`, `auto/shared-git.mjs`(`gitState`), `auto/review.mjs`(`givenOf`), `review/change.mjs` |
-| [검토자](autonomous-review.md) | `auto/review.mjs`, `auto/claude.mjs`(`handedIn`, `limitOf`), `review/`의 모든 파일 |
+| [검토자](autonomous-review.md) | `auto/review.mjs`, `auto/claude.mjs`(`handedIn`, `limitOf`), `review/`의 모든 파일, `cross-review.mjs` |
 | [시작과 알림](autonomous-start.md) | `auto/hook.mjs`, `auto/person-decides.mjs`, `auto/notify.mjs`, `auto/text.mjs`, `auto/watch.mjs`, `auto/report.mjs`, `auto/state.mjs`(`runAlive`), `auto/ci.mjs`(`branchRules`), `scripts/pmx-auto`와 스킬 |
 | [이어 가기](autonomous-resume.md) | `auto/record.mjs`, `auto/state.mjs`, `auto/criteria.mjs`(`changedCriteria`), `auto/freeze.mjs`(`hashDir`) |
 | [세션과 작업 폴더](autonomous-sessions.md) | `auto/claude.mjs`, `auto/freeze.mjs`, `auto/check-logs.mjs`, `auto/report.mjs`(실패한 검사의 이름) |

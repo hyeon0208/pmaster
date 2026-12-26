@@ -18,7 +18,7 @@ import { validate } from "../json-schema.mjs";
 import { changeOf } from "../review/change.mjs";
 import { apartVars, ORIGIN_MAIN } from "../verify/git.mjs";
 import { DEFAULT, PERSPECTIVES as SHARED, parseRange, perspectiveText, RELATED_TESTS, reviewerCount, seats, sizeOf, split, touchesScreen, withheldText } from "../review/lineup.mjs";
-import { codexFailed, markCodexFailed, withCodex } from "../review/subscription.mjs";
+import { codexFailed, markCodexFailed, shortReason, withCodex } from "../review/subscription.mjs";
 
 // The perspectives and personas are shared with scripts/review (review-unify); the final check adds "together".
 export const PERSPECTIVES = {
@@ -171,13 +171,13 @@ export const REVIEW_SCHEMA = {
 // The same form for Codex, which takes only OpenAI's strict one: every field is required, no other is allowed, and one that
 // may be left out may be null instead. withoutNulls takes those nulls out of the answer again, and no other: null in a
 // required field stays a wrong form, and so does any null of a reviewer that was not told to write it (judgeAnswer).
-function strictForm(schema) {
-  if (schema.type === "array") return { ...schema, items: strictForm(schema.items) };
+function strictSchema(schema) {
+  if (schema.type === "array") return { ...schema, items: strictSchema(schema.items) };
   if (schema.type !== "object") return schema;
-  const properties = Object.entries(schema.properties).map(([k, s]) => [k, schema.required.includes(k) ? strictForm(s) : { ...s, type: [s.type, "null"] }]);
+  const properties = Object.entries(schema.properties).map(([k, s]) => [k, schema.required.includes(k) ? strictSchema(s) : { ...s, type: [s.type, "null"] }]);
   return { ...schema, required: Object.keys(schema.properties), additionalProperties: false, properties: Object.fromEntries(properties) };
 }
-const CODEX_FORM = strictForm(REVIEW_SCHEMA);
+const CODEX_SCHEMA = strictSchema(REVIEW_SCHEMA);
 function withoutNulls(schema, value) {
   if (schema?.type === "array" && Array.isArray(value)) return value.map((v) => withoutNulls(schema.items, v));
   if (schema?.type !== "object" || !value || typeof value !== "object" || Array.isArray(value)) return value;
@@ -194,7 +194,7 @@ const TIME_USE = "Look at the riskiest parts first. Report a problem you saw but
 
 // What an outside model is told of the form; a wrong one costs it its seat.
 const OUTSIDE_FORM = "Always give `resolved`, even when it is empty, and leave out an optional field (`perspective`, `file`, `line`, `summary`) you do not know, never null. Answer with one JSON object only, in this form:";
-const CODEX_FORM_TEXT = "Always give every field, `resolved` even when it is empty, and null for an optional one (`perspective`, `file`, `line`, `summary`) you do not know. Answer with one JSON object only, in this form:";
+const CODEX_FORM = "Always give every field, `resolved` even when it is empty, and null for an optional one (`perspective`, `file`, `line`, `summary`) you do not know. Answer with one JSON object only, in this form:";
 
 // withheld: the changed files an outside reviewer of this round does not get.
 // missing: the changed files that are not in the diff, or only in part.
@@ -347,14 +347,14 @@ export async function reviewCommit(ctx, seats) {
     const noBlocks = { findings: [], resolved: [] };
     let outsideBlocks = noBlocks; // what the refused answer of an outside model holds back, its findings under its own seat's ids
     if (seat.kind === "external") {
-      const form = seat.reviewer.provider === "codex" ? CODEX_FORM : undefined;
-      const prompt = `${reviewPrompt({ ...ctx, ...ctx.outside, seat, canRun: false })}\n\n${form ? CODEX_FORM_TEXT : OUTSIDE_FORM} ${JSON.stringify(form ?? REVIEW_SCHEMA)}`;
+      const isCodex = seat.reviewer.provider === "codex";
+      const prompt = `${reviewPrompt({ ...ctx, ...ctx.outside, seat, canRun: false })}\n\n${isCodex ? CODEX_FORM : OUTSIDE_FORM} ${JSON.stringify(isCodex ? CODEX_SCHEMA : REVIEW_SCHEMA)}`;
       const secret = secretProblem(prompt, keys);
       let why = `not sent: ${secret}`;
       if (!secret) {
         try {
-          const text = parseAnswer(await callReviewer(seat.reviewer, prompt, keys, 10 * 60_000, form));
-          const said = form ? withoutNulls(REVIEW_SCHEMA, text) : text;
+          const parsed = parseAnswer(await callReviewer(seat.reviewer, prompt, keys, 10 * 60_000, isCodex ? CODEX_SCHEMA : undefined));
+          const said = isCodex ? withoutNulls(REVIEW_SCHEMA, parsed) : parsed;
           const { answer, problem, blocks = noBlocks } = judgeAnswer(said);
           if (answer) return { ...base, ok: true, ...withIds(answer, seat, ctx.round) };
           why = said ? problem : "the answer was not the JSON it was asked for";
@@ -369,7 +369,7 @@ export async function reviewCommit(ctx, seats) {
       base.reviewer = seat.id;
       base.kind = "claude";
       base.replaced = true;
-      base.why = redactor(keys)(why).slice(0, 200);
+      base.why = shortReason(redactor(keys)(why));
     }
     const withOutsideBlocks = (own) => ({ findings: [...outsideBlocks.findings, ...own.findings], resolved: [...outsideBlocks.resolved, ...own.resolved] });
     // A review without an answer that counts, with what it holds back.

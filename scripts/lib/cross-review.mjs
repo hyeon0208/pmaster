@@ -256,6 +256,7 @@ async function callCodex(r, prompt, timeoutMs, form) {
     const done = await runCodex(args, { cwd: dir, timeoutMs, input });
     if (done.missing) throw new Error("codex CLI not installed");
     if (done.timedOut) throw new Error(`timed out after ${timeoutMs} ms`);
+    if (done.code === null) throw new Error("codex was killed"); // maybe in the middle of a line
     if (done.code !== 0) throw new Error(`codex exit ${done.code}: ${codexProblem(done.stderr, input)}`);
     const text = readText(out);
     if (!text?.trim()) throw new Error("empty answer");

@@ -24,6 +24,12 @@
 - 2026-12-27 note: 결정 기록(docs/adr)은 따로 쓰지 않음. 되돌리기 어려운 결정이 없고, 왜 그렇게 했는지는 `docs/wiki/architecture/autonomous-review.md`에 있음(T-160과 같음)
 - 2026-12-27 self-correct: nothing due
 - 2026-12-27 note: main(5ead2a3, #174) 위로 rebase함. `TASKS.md`의 완료 줄(T-170, T-180)만 충돌했고 둘 다 남김. 완료 기준은 바뀌지 않음
-- 2026-12-27 verify: rebase 뒤 완료 기준 4개, 관련 테스트 파일 8개, `scripts/audit-run`, `npm run check:docs`, `npm run check:config` 통과. `subscription-reviewers`의 시간제한 테스트 하나는 처음에 실패하고 다시 돌린 4번은 통과함(까닭은 확인하지 못함, 이 변경이 고치지 않은 코드. T-192로 남김). `scripts/verify`와 전체 테스트는 돌리지 않음 (human interventions: 0, none)
-- 2026-12-27 note: main(3e9cb49, #176) 위로 다시 rebase함. `TASKS.md`의 완료 줄(T-170, T-184)만 충돌했고 둘 다 남김. main이 T-191을 먼저 써서 여기서 남긴 테스트 작업은 T-192로 바꿈. 완료 기준은 바뀌지 않음
+- 2026-12-27 verify: rebase 뒤 완료 기준 4개, 관련 테스트 파일 8개, `scripts/audit-run`, `npm run check:docs`, `npm run check:config` 통과. `subscription-reviewers`의 시간제한 테스트 하나는 처음에 실패하고 다시 돌린 4번은 통과함(까닭은 확인하지 못함, 이 변경이 고치지 않은 코드. 새 번호 없이 T-169에 함께 적음). `scripts/verify`와 전체 테스트는 돌리지 않음 (human interventions: 0, none)
+- 2026-12-27 note: main(3e9cb49, #176) 위로 다시 rebase함. `TASKS.md`의 완료 줄(T-170, T-184)만 충돌했고 둘 다 남김. 여기서 남긴 테스트 작업의 번호를 main이 먼저 써서 한 번 바꿈(다음 rebase에서 또 겹쳐 T-169에 합침, 아래). 완료 기준은 바뀌지 않음
 - 2026-12-27 verify: rebase 뒤 완료 기준 4개, 관련 테스트 파일 8개(136개 테스트), `scripts/audit-run`, `npm run check:docs`, `npm run check:config` 모두 통과. `scripts/verify`와 전체 테스트는 돌리지 않음 (human interventions: 0, none)
+- 2026-12-27 fix: CI 실패와 치명적 지적 bugs-1-r3-1의 까닭은 같음: 여기서 남긴 작업의 번호를 main(#173)도 써서, 실행기의 rebase 뒤 한 번호가 두 작업을 가리킴. 두 번째로 겹친 것이라 새 번호를 또 쓰지 않고 같은 종류의 T-169(바쁠 때 실패하는 테스트)에 합침. verify의 `numbersUsedTwice`로 이 변경이 더한 겹침이 없음을 봄
+- 2026-12-27 fix: bugs-1-r3-2. `runCodex`가 받은 조각마다 따로 글자로 바꿔, 조각 사이에서 잘린 한글이 깨지고 되풀이된 지시문의 줄이 까닭에 남음. `setEncoding`으로 고침. 신호로 끝난 Codex는 줄 가운데서 끊겼을 수 있어 stderr를 보지 않고 "codex was killed"라고만 적음. 200KB가 넘는 한글 지시문의 테스트가 고치기 전 실패함
+- 2026-12-27 fix: bugs-1-r3-3(긴 까닭은 앞과 끝을 남김, `shortReason`을 세 곳이 함께 씀), r3-4(형식의 `type`을 견주고, `ERROR:` 줄이 둘인 경우와 따옴표가 든 `message`를 더함. 검토자의 변형 셋을 다시 만들어 모두 테스트가 잡는 것을 봄), r3-6(위키 `paths`와 실행기 페이지의 표에 `cross-review.mjs`), r3-7(`CODEX_SCHEMA`·`CODEX_FORM`·`parsed`로 이름을 바꿈)
+- 2026-12-27 decision: bugs-1-r3-5(`codex exec --json`에서 실패를 읽기)는 지금 하지 않고 T-111에 적음 — 실제 Codex를 부르지 않고는 그 출력의 모양을 확인할 수 없음 (by 자율 작업)
+- 2026-12-27 note: main(653d8c4, #178) 위로 rebase함. 충돌 없음, 완료 기준은 바뀌지 않음
+- 2026-12-27 verify: 완료 기준 4개, 관련 테스트 파일 12개, `scripts/audit-run`, `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음, CI가 돌림 (human interventions: 0, none)

@@ -111,7 +111,7 @@ export function autoRun(root, env = process.env) {
 const failedFile = (runDir) => path.join(runDir, "codex-failed");
 export function codexFailed(runDir) {
   try {
-    return readFileSync(failedFile(runDir), "utf8").replace(/\s+/g, " ").trim().slice(0, 200) || "no reason kept";
+    return shortReason(readFileSync(failedFile(runDir), "utf8").replace(/\s+/g, " ").trim()) || "no reason kept";
   } catch (e) {
     return e.code === "ENOENT" ? null : "its reason could not be read";
   }
@@ -186,6 +186,10 @@ export function withCodex(models, answer) {
   return models;
 }
 
+// Why a model lost its seat, in at most 200 characters: a longer one keeps its start and its end, where OpenAI names the
+// field of a form that it refuses. Mask key values before this: one that is cut in half is no longer found.
+export const shortReason = (why) => (why.length <= 200 ? why : `${why.slice(0, 90)} … ${why.slice(-107)}`);
+
 // Runs the codex CLI with only PATH, HOME and CODEX_HOME in its environment, in a process group of its own: the installed
 // codex is a wrapper, and killing only that leaves the real program running. The whole group ends with it, at the time
 // limit, and when this process is told to stop. Resolves to { code, stdout, stderr, timedOut, missing }, or rejects when
@@ -219,7 +223,7 @@ export function runCodex(args, { cwd = os.tmpdir(), input = "", timeoutMs }) {
       kill();
       timer = setTimeout(() => end(resolve, { code: null, ...out }), 2000); // something that left the group may hold the output
     }, timeoutMs);
-    for (const k of ["stdout", "stderr"]) child[k].on("data", (d) => { out[k] += d; });
+    for (const k of ["stdout", "stderr"]) child[k].setEncoding("utf8").on("data", (d) => { out[k] += d; }); // a letter may be cut between two pieces
     child.on("exit", () => signalAll(child.pid, [], "SIGKILL")); // what it left behind
     child.on("close", (code) => end(resolve, { code, ...out }));
     child.stdin.on("error", () => {});

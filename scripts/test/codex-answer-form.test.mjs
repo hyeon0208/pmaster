@@ -51,14 +51,14 @@ ${exec}
 const answers = (value) => fakeCodex(`cat > "$out" <<'JSON'\n${JSON.stringify(value)}\nJSON`);
 
 // One review by an outside model in a seat that also looks at security. claude: how often a Claude had to take the seat.
-async function review(fake, reviewer = { name: "Codex subscription", provider: "codex", subscription: true }) {
+async function review(fake, reviewer = { name: "Codex subscription", provider: "codex", subscription: true }, words = WORDS) {
   const runDir = tempDir("caf-run-");
   writeFileSync(path.join(runDir, "workflow.config.json"), JSON.stringify({ crossReview: { enabled: true, reviewers: [{ ...reviewer, subscription: undefined }] } }));
   writeFileSync(path.join(runDir, ".env"), "CAF_API_KEY=k-0123\n");
   let claude = 0;
   const seat = { id: "goal-2", lead: "goal", perspective: "goal", perspectives: ["goal", "security"], persona: "p", kind: "external", reviewer };
   const ctx = {
-    runDir, root: runDir, sha: HEAD, round: 1, settings: "", words: WORDS, acceptance: null, diff: "", missing: [], outside: { diff: "", missing: [] }, withheld: [], open: [], decisions: "",
+    runDir, root: runDir, sha: HEAD, round: 1, settings: "", words, acceptance: null, diff: "", missing: [], outside: { diff: "", missing: [] }, withheld: [], open: [], decisions: "",
     worktreeAt: async () => runDir,
     run: async () => ((claude += 1), { ok: true, structured: { findings: [], resolved: [] }, result: { subtype: "success", is_error: false } }),
   };
@@ -76,6 +76,7 @@ async function review(fake, reviewer = { name: "Codex subscription", provider: "
 function checkStrict(strict, plain, at = "form") {
   const types = [].concat(strict.type);
   assert.ok(types.every((t) => typeof t === "string"), `${at}: has a type`);
+  assert.deepEqual(types.filter((t) => t !== "null"), [plain.type], `${at}: the type that judgeAnswer asks for`);
   assert.deepEqual(strict.enum, plain.enum, at);
   if (types.includes("object")) {
     const keys = Object.keys(plain.properties);
@@ -188,6 +189,9 @@ ERROR: {
 }
 TEXT
 exit 1`, "codex exit 1: Invalid schema for response_format 'codex_output_schema': 'line' is missing."],
+  "it reports an error, then the one it ended with": [`echo 'ERROR: stream error, trying again' >&2; echo '{"message": "not of an error"}' >&2
+echo 'ERROR: {"message": "the \\"form\\" was refused"}' >&2
+exit 1`, 'codex exit 1: the \\"form\\" was refused'],
 };
 
 test("old-codex: one that does not take the form is called once, Claude takes the seat, and the record says why", LIMIT, async () => {
@@ -196,6 +200,21 @@ test("old-codex: one that does not take the form is called once, Claude takes th
     const { res, claude } = await review(fake);
     assert.deepEqual([fake.calls(), res.ok, res.kind, res.lostCodex, claude], [1, true, "claude", "failed", 1], name);
     assert.equal(res.why, why, name);
+  }
+});
+
+test("old-codex: a long reason keeps its end, where the refused field is named", LIMIT, async () => {
+  const said = "Invalid schema for response_format 'codex_output_schema': In context=('properties', 'findings', 'items'), 'required' is required to be supplied and to be an array including every key in properties. Missing 'line'.";
+  const { res } = await review(fakeCodex(`echo "ERROR: {\\"message\\": \\"${said}\\"}" >&2; exit 1`));
+  assert.ok(res.why.length <= 200, `${res.why.length}`);
+  assert.match(res.why, /^codex exit 1: Invalid schema for response_format .* … .*Missing 'line'\.$/);
+});
+
+test("old-codex: a long prompt in Korean, which reaches the runner in pieces, is not taken for the reason either", LIMIT, async () => {
+  const words = Array.from({ length: 4000 }, (_, i) => `${i % 2 ? "error: " : ""}환불 함수가 음수 금액을 받으면 두 번 돌려준다 ${i}`).join("\n"); // over 200 KB; a pipe gives 64 KB at most
+  for (const [end, why] of [["exit 1", "codex exit 1: "], ["kill -9 $$", "codex was killed"]]) {
+    const { res } = await review(fakeCodex(`${ECHO}\necho >&2\n${end}`), undefined, words);
+    assert.equal(res.why, why);
   }
 });
 
