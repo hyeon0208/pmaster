@@ -274,6 +274,27 @@ test("criterion 2: the handoff names the reference guides of the project's stack
   assert.match(readFileSync(path.join(f.base, "my app-T-010", ".pmaster/handoff.md"), "utf8"), /docs\/reference-code\/backend\/spring-boot\//);
 });
 
+// The guide folders the handoff of T-010 tells the new session to read first.
+function guidesFor(stack, tasks = TASKS) {
+  const files = { "docs/reference-code/frontend/nextjs/guide.md": "# guide\n", "docs/reference-code/backend/spring-boot/guide.md": "# guide\n" };
+  const f = fixture({ stack }, { tasks, files });
+  const r = f.run(["open", "T-010"]);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  const handoff = readFileSync(path.join(f.base, "my app-T-010", ".pmaster/handoff.md"), "utf8");
+  return /^- Read first: (.*)$/m.exec(handoff)[1].split(", ").filter((d) => d.startsWith("docs/reference-code/"));
+}
+
+test("nextjs-server-guides: a server task of a Next.js app is told to read the Next.js guides", () => {
+  assert.deepEqual(guidesFor({ frontend: "nextjs", backend: "nextjs" }), ["docs/reference-code/frontend/nextjs/"]);
+});
+
+test("the handoff names each guide folder once, and only those of the task's areas", () => {
+  const both = TASKS.replace("T-010 [backend]", "T-010 [frontend][backend]");
+  assert.deepEqual(guidesFor({ frontend: "nextjs", backend: "nextjs" }, both), ["docs/reference-code/frontend/nextjs/"]);
+  assert.deepEqual(guidesFor({ frontend: "nextjs", backend: "spring-boot" }), ["docs/reference-code/backend/spring-boot/"]);
+  assert.deepEqual(guidesFor({ frontend: "nextjs", backend: "spring-boot" }, both).sort(), ["docs/reference-code/backend/spring-boot/", "docs/reference-code/frontend/nextjs/"]);
+});
+
 test("results: commit commands from every opened session, gathered in one place", () => {
   const f = fixture();
   assert.equal(f.run(["open", "T-010"]).status, 0);
