@@ -35,3 +35,5 @@
 - 2026-12-27 verify: 완료 기준 4개, 관련 테스트 파일 12개, `scripts/audit-run`, `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음, CI가 돌림 (human interventions: 0, none)
 - 2026-12-27 note: main(bca23ce, #177) 위로 rebase함. `TASKS.md`의 할 일 목록만 충돌함: main이 끝낸 T-167은 완료에만 두고, T-169는 여기서 덧붙인 줄을 남김. 겹친 번호 없음, 완료 기준은 바뀌지 않음
 - 2026-12-27 verify: rebase 뒤 완료 기준 4개, 관련 테스트 파일 13개(238개 테스트), `scripts/audit-run`, `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음, CI가 돌림 (human interventions: 0, none)
+- 2026-12-27 note: main(930ec7d, #179) 위로 rebase함. `TASKS.md`만 충돌함: main이 끝낸 T-169는 main의 완료 줄 그대로 두고, 거기 덧붙였던 `subscription-reviewers`의 시간제한 테스트는 #179가 고치지 않아 T-183으로 나눔(어느 브랜치와 기록에도 쓰인 적 없는 빈 번호라 다시 겹치지 않음). 완료 기준은 바뀌지 않음
+- 2026-12-27 verify: rebase 뒤 완료 기준 4개, 관련 테스트 파일 12개(168개 테스트), main이 고친 `main-ci-by-name` 테스트 5개, `scripts/audit-run`, `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음, CI가 돌림 (human interventions: 0, none)
