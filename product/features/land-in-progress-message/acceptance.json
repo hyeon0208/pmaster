@@ -1,0 +1,27 @@
+{
+  "feature": "land-in-progress-message",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "in-progress-own-message",
+      "description": "In Progress에 작업이 있을 때 scripts/land는 그 작업 줄의 commit: 메시지를 쓴다. 그 번호가 적힌 다른 작업 줄이 목록 위에 있어도 같다 (고치기 전: 위에 있는 줄의 메시지를 씀)",
+      "steps": [
+        "In Progress의 작업에 기대는(depends:) 예정 작업을 Planned에 두고, 파일을 바꾼 뒤 --message 없이 scripts/land를 실행한다",
+        "git.autoCommit이 false면 출력된 git commit 명령에 진행 중인 작업의 메시지가 있음",
+        "git.autoCommit이 true면 스테이지한 변경이 진행 중인 작업의 메시지로 커밋됨",
+        "번호의 앞부분이 같은 작업(T-2와 T-20)이 위에 있어도 같음"
+      ],
+      "verify": "node --test --test-name-pattern '^in-progress-own-message' scripts/test/land.test.mjs"
+    },
+    {
+      "id": "in-progress-without-message",
+      "description": "In Progress의 작업 줄에 commit:이 없으면 scripts/land는 다른 작업의 메시지를 쓰지 않고 찾지 못했다고 말한다 (고치기 전: 그 번호가 적힌 다른 줄의 메시지를 씀)",
+      "steps": [
+        "commit:이 없는 작업을 In Progress에, 그 작업에 기대는 commit: 있는 예정 작업을 Planned에 두고 --message 없이 scripts/land를 실행한다",
+        "git.autoCommit이 false면 출력된 명령에 <commit message>가 있고, 메시지를 찾지 못했다는 줄이 있음",
+        "git.autoCommit이 true면 메시지가 없다고 거절하고 커밋하지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^in-progress-without-message' scripts/test/land.test.mjs"
+    }
+  ]
+}

@@ -321,6 +321,37 @@ test("autoCommit on, no message is guessed: a planned task staged with other wor
   assert.equal(r.subject, "task", "nothing is committed");
 });
 
+// T-182: the number of the task in progress is also on the lines of tasks that depend on it, and T-2 is a part of T-20.
+const NEXT = "- [ ] T-3 next step -> depends: T-2 -> verify: true -> commit: feat: next step";
+const LONGER_NUMBER = "- [ ] T-20 other work -> verify: true -> commit: feat: other work";
+for (const [name, planned] of [["a task that depends on it", NEXT], ["a task whose number starts with the same digits", LONGER_NUMBER]]) {
+  const tasks = taskFile(planned, WORK, EARLIER);
+  test(`in-progress-own-message: autoCommit off: ${name} is listed above, the printed commands have the message of the task in progress`, () => {
+    const r = landWith({}, tasks, tasks);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /git commit -m 'feat: add feature'/);
+  });
+  test(`in-progress-own-message: autoCommit on: ${name} is listed above, the commit has the message of the task in progress`, () => {
+    const r = landWith(COMMITS, tasks, tasks, { stage: true });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(r.subject, "feat: add feature");
+  });
+}
+
+const NO_MESSAGE = taskFile(NEXT, WORK.replace(/ -> commit: .*/, ""), EARLIER);
+test("in-progress-without-message: autoCommit off: the message of a task that depends on it is not used", () => {
+  const r = landWith({}, NO_MESSAGE, NO_MESSAGE);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /git commit -m '<commit message>'/);
+  assert.match(r.stdout, /no commit message found/);
+});
+test("in-progress-without-message: autoCommit on: land refuses instead of using the message of a task that depends on it", () => {
+  const r = landWith(COMMITS, NO_MESSAGE, NO_MESSAGE, { stage: true });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stdout, /no commit message/);
+  assert.equal(r.subject, "task", "nothing is committed");
+});
+
 test("a removed assertion stops the landing even when verify passes", () => {
   const { dir, remote } = project(COMMITS);
   try {
