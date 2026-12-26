@@ -1,0 +1,37 @@
+{
+  "feature": "closed-stays-closed",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "closed-next-round",
+      "description": "검토자가 근거를 대고 닫은 치명적 지적은 같은 커밋을 한 회차 더 검토해도 닫혀 있어, 남은 지적이 닫히면 머지된다 (고치기 전: 아무도 다시 말하지 않아 도로 열림)",
+      "steps": [
+        "가짜 claude로 실행기를 돌린다. 1회차에 치명적 지적 둘이 나오고, 같은 커밋에서 2회차에 하나는 닫히고 하나는 아직 열림",
+        "3회차 검토자는 남은 하나만 질문받고 그것을 닫음",
+        "3회차 뒤에 머지됨"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^closed-next-round:\" scripts/test/review-answer-kept.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - closed-next-round:[^#]*$\")\" -ge 1'"
+    },
+    {
+      "id": "closing-rule",
+      "description": "머지 관문은 같은 커밋에서 앞 회차의 닫힘을 인정하고, 닫힌 회차나 그 뒤 회차에 '아직 열림'이 있으면 다시 연다 (고치기 전: 마지막 회차의 닫힘만 인정함)",
+      "steps": [
+        "2회차에 닫히고 3회차가 말하지 않으면 닫힘. 검토 목록의 순서가 달라도 같음",
+        "닫힌 회차나 그 뒤 회차에 '아직 열림'이 있으면 열림: 세지 않은 답의 것, 다른 커밋을 본 답의 것도",
+        "다시 열린 지적은 그 뒤 회차에서 센 Claude 답이 근거를 대야 닫힘. 외부 모델, 세지 않은 답, 근거 없는 답은 닫지 못함",
+        "다른 커밋에서 닫힌 것과 지적이 나온 회차에 닫힌 것은 인정하지 않음"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^closing-rule:\" scripts/test/auto.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - closing-rule:[^#]*$\")\" -ge 1'"
+    },
+    {
+      "id": "asked-again-after-resume",
+      "description": "재개한 실행기는 앞 프로세스에서 닫힌 치명적 지적도 첫 회차에 다시 묻는다 (고치기 전: 묻지 않는데 관문은 열린 것으로 셈)",
+      "steps": [
+        "1회차에 나온 치명적 지적이 2회차에 닫히고, 다른 치명적 지적이 열린 채 실행이 멈춤",
+        "이어 가는 실행기가 같은 커밋을 다시 검토할 때, 첫 검토에서 검토자가 받는 열린 지적 목록에 둘이 모두 있음",
+        "검토자가 둘을 닫으면 그 회차 뒤에 머지됨"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^asked-again-after-resume:\" scripts/test/review-answer-kept.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - asked-again-after-resume:[^#]*$\")\" -ge 1'"
+    }
+  ]
+}

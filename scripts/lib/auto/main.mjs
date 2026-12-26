@@ -1492,13 +1492,19 @@ class Runner {
         this.log({ task: task.id, event: "stop", reason: plan.stop });
         return this.save();
       }
-      const answers = () => Object.values(this.answers).filter((x) => task.shas.includes(x.sha));
+      // What the reviewers are asked about and what the gate judges: the same, or a finding could stay open that nobody is
+      // asked about. Reviewer counts and closings come from this process's own results; an earlier process's only keep
+      // criticals open.
+      const reviewsNow = () => {
+        const stored = Object.values(this.answers).filter((x) => task.shas.includes(x.sha)).map((x) => ({ ...x, ok: false, resolved: [] }));
+        return [...stored, ...(this.reviews[task.id] ?? [])];
+      };
       const decisions = readLines(path.join(this.runDir, "decisions.jsonl")).filter((d) => d.task === task.id);
       const ctx = {
         ...given,
         runDir: this.runDir, runId: run.id, root: this.root, sha: head, round: task.round, settings: path.join(run.frozenDir, "settings.json"),
         words: run.words, acceptance: task.acceptanceApproved ?? acceptanceAt(repo, head),
-        open: openCriticals(answers(), head), decisions: decisions.map((d) => `${d.id}: ${d.verdict} — ${d.reason}`).join("\n"),
+        open: openCriticals(reviewsNow(), head), decisions: decisions.map((d) => `${d.id}: ${d.verdict} — ${d.reason}`).join("\n"),
         checkout: this.root, worktreeAt: (sha, seat) => this.reviewFolder(this.workDir("review", sha.slice(0, 12), seat), { name: task.id, sha, main, ctx, task }),
         shouldStop: () => this.stopped(),
       };
@@ -1529,10 +1535,8 @@ class Runner {
       if (ciState === "stopped") return this.save();
       const ciBad = () => (checks.ciAlone ? ciState !== "success" : ciState === "failure");
       if (ciState !== "success") this.log({ task: task.id, event: ciBad() ? "ci" : "ci-open", head, state: ciState });
-      // Reviewer counts and closings come from this process's own results; an earlier process's only keep criticals open.
       this.reviews[task.id] = (this.reviews[task.id] ?? []).concat(results);
-      const stored = answers().map((x) => ({ ...x, ok: false, resolved: [] }));
-      const reviews = [...stored, ...this.reviews[task.id]];
+      const reviews = reviewsNow();
       // For the leader: these keep it from being merged on any main.
       const toFix = () => ciState === "failure" || openCriticals(reviews, head).length > 0;
       // The gate, with the frozen tools' facts. One task at a time from its turn until its merge is known. One that has to go
