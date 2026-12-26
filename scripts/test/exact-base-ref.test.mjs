@@ -39,7 +39,7 @@ esac
 exe(path.join(bin, "caffeinate"), "#!/bin/sh\nexit 0\n");
 // Only reviewers reach this claude (the tests play the leaders); it logs what they were asked and finds nothing.
 exe(path.join(bin, "claude"), `#!/bin/sh
-printf '%s\\n' "$*" >> "$FAKE_LOGS/reviews"
+printf '%s\\n' "$(cat)" >> "$FAKE_LOGS/reviews"
 echo '{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":{"findings":[],"resolved":[]}}'
 `);
 process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;

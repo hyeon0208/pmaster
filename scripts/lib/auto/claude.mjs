@@ -139,18 +139,19 @@ const LEFTOVER_MS = 5000; // after claude ended, how long a process it left may 
 
 // opts: cwd, prompt, settings (frozen settings file), env, model, resume, permissionMode, jsonSchema, timeoutMs, onLine,
 // shouldStop, resumeNote (told after a wait for the usage limit); graceMs and pollMs only shorten the waits for tests.
+// The prompt goes in on standard input: the operating system limits how long arguments may be (T-127).
 // claude runs in its own process group. At the time limit or a person's stop the group and every descendant are cut
 // (SIGTERM, SIGKILL after graceMs) and the result is not ok (cut: "timeout" | "stopped"). When claude ended but a
 // process it left still holds the output, that group is cut too and the result stands (cut: "leftover").
 export function runClaude(opts) {
-  const args = ["-p", opts.prompt, "--output-format", "stream-json", "--verbose", "--permission-mode", opts.permissionMode ?? "auto"];
+  const args = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", opts.permissionMode ?? "auto"];
   if (opts.settings) args.push("--settings", opts.settings);
   if (opts.model) args.push("--model", opts.model);
   if (opts.resume) args.push("--resume", opts.resume);
   if (opts.jsonSchema) args.push("--json-schema", JSON.stringify(opts.jsonSchema));
   for (const t of opts.disallowedTools ?? []) args.push("--disallowedTools", t);
   return new Promise((resolve) => {
-    const child = spawn(opts.bin ?? "claude", args, { cwd: opts.cwd, env: sessionEnv(process.env, opts.env), stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const child = spawn(opts.bin ?? "claude", args, { cwd: opts.cwd, env: sessionEnv(process.env, opts.env), stdio: ["pipe", "pipe", "pipe"], detached: true });
     let out = "";
     let err = "";
     let cut = null;
@@ -202,6 +203,8 @@ export function runClaude(opts) {
       stopTimers();
       resolve({ ...parseStream(""), ok: false, error: e.code === "ENOENT" ? "claude CLI not found" : e.message });
     });
+    child.stdin.on("error", () => {}); // claude ended before it read all of it: how it ended says why
+    child.stdin.end(opts.prompt);
     child.on("exit", (code) => {
       exitCode = code;
       if (!cut && !done) leftover = setTimeout(() => kill("leftover"), LEFTOVER_MS);

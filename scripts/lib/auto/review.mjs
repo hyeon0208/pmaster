@@ -79,8 +79,8 @@ export function roundModels(run, task, listed, runDir) {
 }
 
 // A patch as the reviewers are given it. diff: every file's part, the longest ones cut to one length when all of it is too
-// long for a prompt. missing: the changed files that are cut, or that git shows as binary ones. Without NUL bytes, which no
-// prompt can hold.
+// long for a prompt. missing: the changed files that are cut, or that git shows as binary ones. Without NUL bytes, which say
+// nothing to a reader.
 const CHARS = 400_000;
 export function givenOf(patch) {
   const parts = patch.replaceAll("\0", "").split(/(?<=\n)(?=diff --git )/);

@@ -86,7 +86,7 @@ esac
 // As a leader this claude runs FAKE_LEADER; as a reviewer it logs what it was asked and what git shows it.
 exe(path.join(bin, "claude"), `#!/bin/sh
 if [ "$PMX_AUTO_ROLE" = leader ]; then eval "$FAKE_LEADER" >&2; echo '{"type":"result","subtype":"success","is_error":false,"result":"DONE"}'; exit; fi
-printf '%s\\n' "$*" >> "$FAKE_LOGS/asked"
+printf '%s\\n' "$(cat)" >> "$FAKE_LOGS/asked"
 git diff ${MAIN} HEAD >> "$FAKE_LOGS/session"
 echo '{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":{"findings":[],"resolved":[]}}'
 `);

@@ -71,7 +71,7 @@ exe(path.join(bin, "claude"), `#!/bin/bash
 if [ "$PMX_AUTO_ROLE" = leader ]; then
   id=$(basename "$PWD")
   echo "$id" >> "$FAKE/sessions"
-  printf '%s\\n' "$*" >> "$FAKE/prompts"
+  printf '%s\\n' "$(cat)" >> "$FAKE/prompts"
   n=$(grep -cxF -- "$id" "$FAKE/sessions")
   runner=$PPID
   work() {
@@ -86,7 +86,7 @@ if [ "$PMX_AUTO_ROLE" = leader ]; then
   exit
 fi
 echo "$PWD" >> "$FAKE/reviews"
-printf '%s\\n' "$*" >> "$FAKE/asked"
+printf '%s\\n' "$(cat)" >> "$FAKE/asked"
 # Reviewers run at the same time. One of them gets a flag: of two mv one fails, while two rm may both say that they did it.
 take() { mv "$FAKE/$1" "$FAKE/$1.$$" 2>/dev/null; }
 if [ -f "$FAKE/critical" ] || take critical-once; then echo '${claudeSays({ structured_output: { findings: [{ severity: "critical", title: "OPEN-CRITICAL", detail: "d" }], resolved: [] } })}'; exit; fi
