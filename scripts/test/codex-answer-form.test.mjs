@@ -200,8 +200,11 @@ test("old-codex: one that does not take the form is called once, Claude takes th
 });
 
 test("old-codex: the reason never holds a line of the prompt", LIMIT, async () => {
-  for (const [exec, why] of [["echo 'usage limit' >&2; exit 9", "codex exit 9: usage limit"], ["exit 9", "codex exit 9: "]]) {
-    const { res } = await review(fakeCodex(`${ECHO}\n${exec}`));
-    assert.equal(res.why, why);
+  const indented = `sed 's/^/  /' "$(dirname "$0")/prompt" >&2; echo >&2`;
+  for (const echo of [ECHO, `${ECHO}; echo >&2`, indented]) {
+    for (const [exec, why] of [["echo 'usage limit' >&2; exit 9", "codex exit 9: usage limit"], ["exit 9", "codex exit 9: "]]) {
+      const { res } = await review(fakeCodex(`${echo}\n${exec}`));
+      assert.equal(res.why, why, echo);
+    }
   }
 });

@@ -14,3 +14,9 @@
 - 2026-12-26 review: plan 1 reviewers, 7 findings (7 fixed)
 - 2026-12-26 approved: intent and acceptance (4 items) by 자율 작업
 - 2026-12-26 red: `test: codex-answer-form acceptance criteria` — 새 테스트 7개 가운데 5개가 구현 전 코드에서 실패(완료 기준 4개 모두). 통과한 2개는 지금 동작을 지키는 것(`scripts/review`는 형식을 넘기지 않음, HTTP 모델은 그대로). 지금은 실패 까닭에 되풀이된 지시문의 줄이 들어가는 것도 봄
+- 2026-12-26 implement: `strictForm`·`withoutNulls`(`auto/review.mjs`), `--output-schema`와 `codexProblem`(`cross-review.mjs`). `judgeAnswer`는 그대로. `REVIEW_SCHEMA`의 enum 칸 둘에 `type`을 더함(엄격 모드 문서의 예가 모두 `type`을 함께 적음)
+- 2026-12-26 fix: 테스트의 가짜 codex가 지시문을 줄바꿈 없이 되풀이해 오류 줄이 붙음 — 코드가 되풀이된 지시문 전체도 빼게 하고, 줄바꿈이 있는 것과 들여 쓴 것도 테스트에 더함
+- 2026-12-26 verify: 완료 기준 4개 통과, 바로 닿는 테스트 파일 5개(96개 테스트) 통과. `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 PR의 CI가 돌림 (human interventions: 0, none)
+- 2026-12-26 확인 못 함: 실제 Codex와 OpenAI가 이 엄격한 형식을 받는지(가짜 `codex`로만 확인, 실제로 부르는 것은 T-111에서 사람의 허락 뒤)
+- 2026-12-26 확인 못 함: 형식 때문에 자리를 잃는 일이 실제로 줄었는지(견줄 기록이 없음)
+- 2026-12-26 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
