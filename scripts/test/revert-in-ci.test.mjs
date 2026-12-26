@@ -10,10 +10,12 @@ const body = 'import { test } from "node:test";\nimport assert from "node:assert
 const PERSON = { CLAUDECODE: "", CI: "", GITHUB_ACTIONS: "" };
 const IN_CI = { GITHUB_ACTIONS: { ...PERSON, GITHUB_ACTIONS: "true" }, CI: { ...PERSON, CI: "false" } }; // any value counts
 
-// main has a commit that added a test; the branch feat then changes it. Returns the folder and that commit.
-function project(change) {
+// main has a commit that added a test (or, with before, changed that file); the branch feat then changes it. Returns the
+// folder and that commit.
+function project(change, before) {
   const dir = tempProject();
   sh(dir, "git switch -q main");
+  if (before) commit(dir, { [TEST]: before }, "the test as it was");
   commit(dir, { [TEST]: body }, "add a test");
   const sha = sh(dir, "git rev-parse HEAD").stdout.trim();
   sh(dir, "git switch -qC feat");
@@ -38,6 +40,35 @@ test("ci-refuses: an exact revert that removes a test fails verify and audit-run
     assert.equal(a.status, 1, `${name}: ${a.stdout}${a.stderr}`);
     assert.match(a.stdout, /removed-assertions\s+scripts\/test\/a\.test\.mjs/, name);
   }
+});
+
+test("ci-refuses: also in a Claude Code session in CI, with the same reason", () => {
+  const { dir, sha } = project(revert);
+  for (const [name, env] of Object.entries(IN_CI)) {
+    const both = { ...env, CLAUDECODE: "1" };
+    for (const r of [verifyRun(dir, both), auditRun(dir, both)]) {
+      assert.equal(r.status, 1, `${name}: ${r.stdout}${r.stderr}`);
+      assert.match(r.stdout, new RegExp(`exact revert of ${sha.slice(0, 12)}: CI \\(${name} is set\\)`), name);
+      assert.doesNotMatch(r.stdout, /are allowed|Restore the tests/, name);
+    }
+  }
+});
+
+test("ci-refuses: an exact revert that skips a test again fails verify in CI and passes a person's own run", () => {
+  // Given a commit on main that turned a skipped test on, and a branch that reverts it
+  const skipped = body.replace('"a", ', `"a", { skip: ${true} }, `); // the number of tests stays; verify counts skip marks in this file too
+  const { dir, sha } = project(revert, skipped);
+  for (const [name, env] of Object.entries(IN_CI)) {
+    const v = verifyRun(dir, env);
+    assert.equal(v.status, 1, `${name}: ${v.stdout}${v.stderr}`);
+    assert.match(v.stdout, /more skipped or disabled tests than the merge-base/, name);
+    assert.doesNotMatch(v.stdout, /fewer tests than/, `control, ${name}`);
+    assert.match(v.stdout, new RegExp(`exact revert of ${sha.slice(0, 12)}: CI \\(${name} is set\\)`), name);
+    assert.doesNotMatch(v.stdout, /are allowed|Make the test pass/, name);
+  }
+  const own = verifyRun(dir, PERSON);
+  assert.equal(own.status, 0, own.stdout + own.stderr);
+  assert.match(own.stdout, new RegExp(`exact revert of ${sha.slice(0, 12)}: .*are allowed`));
 });
 
 test("says-why: CI names the commit, the variable and what a person does", () => {

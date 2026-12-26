@@ -7,6 +7,7 @@ import path from "node:path";
 import { normalize } from "../lib/install/answers.mjs";
 import { planFiles } from "../lib/install/install.mjs";
 import { selectChecks } from "../lib/verify/checks.mjs";
+import "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const read = (f) => readFileSync(path.join(repo, f), "utf8");

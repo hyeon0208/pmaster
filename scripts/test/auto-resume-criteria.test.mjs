@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { changedCriteria } from "../lib/auto/criteria.mjs";
 import { hashDir } from "../lib/auto/freeze.mjs";
 import { main, Runner } from "../lib/auto/main.mjs";
 import { buildReport } from "../lib/auto/report.mjs";
@@ -257,6 +258,40 @@ test("resume-rewritten-branch: a rewritten branch with the same change in the re
     assert.deepEqual(x.sessions, [], name);
     assert.deepEqual(merges(p), [], name);
   }
+});
+
+// With main at the pushed commit nothing on the branch is new, so its criteria would not be compared.
+test("resume-rewritten-branch: main is where origin says it is, not where the local copy was moved to", async () => {
+  const p = project(["T-1", "T-2"]);
+  await interrupt(p, "T-1");
+  const pushed = p.pushed("T-1");
+  rewrite(p, "T-1");
+  p.record((t) => { t["T-1"].acceptanceApproved = { [fileOf("T-1")]: EASY }; });
+  for (const ref of ["refs/remotes/origin/main", "refs/heads/main"]) p.g("update-ref", ref, pushed);
+  const x = await resume(p);
+  assert.deepEqual(states(x), { "T-1": "held", "T-2": "todo" }, why(x));
+  assert.equal(x.run.status, "stopped");
+  assert.deepEqual(x.sessions, []);
+  assert.deepEqual(merges(p), []);
+});
+
+// The same criteria after a rebase before the first push: judged by content, main's own items as main has them.
+test("resume-rewritten-branch: main's items and the order of items make no difference, another text does", () => {
+  const shared = "product/features/shared/acceptance.json";
+  const kept = criteria(["old", "on main"], ["new", "as approved"]);
+  const now = (main, branch) => {
+    const p = project([], { files: { [shared]: main } });
+    const base = p.g("rev-parse", "HEAD");
+    p.g("switch", "-qc", "work");
+    commitIn(p.dir, { [shared]: branch });
+    return changedCriteria(p.dir, { main: base, branch: "refs/heads/work", pushed: null, task: { acceptanceApproved: { [shared]: kept } } });
+  };
+  const old = criteria(["old", "on main"]);
+  const none = { pushed: [], local: [] };
+  const edited = [["old", "a person changed it"], ["later", "added on main"]];
+  assert.deepEqual(now(criteria(...edited), criteria(...edited, ["new", "as approved"])), none, "main changed and added items");
+  assert.deepEqual(now(old, criteria(["new", "as approved"], ["old", "on main"])), none, "another order");
+  assert.deepEqual(now(old, criteria(["old", "on main"], ["new", "easier"])), { pushed: [], local: [shared] }, "control: a changed item");
 });
 
 test("resume-rewritten-branch: a pushed branch that is gone from origin holds only its task, for another reason", async () => {

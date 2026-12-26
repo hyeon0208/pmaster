@@ -72,12 +72,12 @@ function fakeCodex(answer = "codex says: missing error case") {
   return { bin, mark, prompt: path.join(bin, "prompt") };
 }
 
-// Only node and gitleaks, through links: the folders they are installed in may hold a real codex too.
-function withoutCodex() {
-  const bin = tempDir("without-codex-");
-  symlinkSync(process.execPath, path.join(bin, "node"));
-  symlinkSync(gitleaksPath, path.join(bin, "gitleaks"));
-  return bin;
+// A PATH with only these tools and the system's, through links: the folders they are installed in may hold others too
+// (a real codex, gitleaks).
+function pathWith(tools) {
+  const bin = tempDir("only-tools-");
+  for (const [name, file] of Object.entries(tools)) symlinkSync(file, path.join(bin, name));
+  return `${bin}:/usr/bin:/bin`;
 }
 
 function run(dir, args, env = {}) {
@@ -190,7 +190,7 @@ test("criterion 3: rate limit, timeout, missing key, bad config and missing code
       { name: "codex", provider: "codex" },
     ];
     const dir = project({ crossReview: { enabled: true, reviewers } }, { ".env": `LOCAL_API_KEY=${KEY}\n` });
-    const r = await run(dir, ["plan", "demo"], { PATH: `${withoutCodex()}:/usr/bin:/bin` });
+    const r = await run(dir, ["plan", "demo"], { PATH: pathWith({ node: process.execPath, gitleaks: gitleaksPath }) });
     assert.equal(r.code, 0, r.err);
     assert.match(r.out, /#### good \(good-model\)\n\ngood opinion/);
     assert.match(r.out, /### Left out/);
@@ -217,7 +217,7 @@ test("real-codex-not-called: the missing codex test passes with a codex installe
   symlinkSync(gitleaksPath, path.join(cx.bin, "gitleaks"));
   const r = innerTests("^criterion 3: rate limit", { PATH: `${cx.bin}:${process.env.PATH}` });
   assert.equal(existsSync(cx.mark), false, "the installed codex was called");
-  assert.match(r.stdout, /^ok \d+ - criterion 3: rate limit/m);
+  assert.match(r.stdout, /^ok \d+ - criterion 3: rate limit[^#\n]*$/m, `it did not run: ${r.stdout}`);
   assert.equal(r.status, 0, r.stdout);
 });
 
@@ -289,7 +289,7 @@ test("criterion 4: without gitleaks nothing is sent (fails closed)", async () =>
   const srv = await server(() => ({ text: "x" }));
   try {
     const dir = project({ crossReview: { enabled: true, reviewers: [local("a", srv.url)] } }, { ".env": `LOCAL_API_KEY=${KEY}\n` });
-    const r = await run(dir, ["plan", "demo"], { PATH: `/usr/bin:/bin:${path.dirname(process.execPath)}` });
+    const r = await run(dir, ["plan", "demo"], { PATH: pathWith({ node: process.execPath }) });
     assert.equal(r.code, 1);
     assert.match(r.err, /gitleaks not found/);
     assert.equal(srv.requests.length, 0);

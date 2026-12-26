@@ -14,3 +14,9 @@ T-090: 막은 버그가 되살아나면 테스트가 실패하게 하기 (밤샘
 - 2026-12-26 approved: acceptance (bug, 3 items) by 자율 작업
 - 2026-12-26 red: 세 항목 모두 동작을 보는 단언에서 실패(불러오지 않는 파일 2개, 남은 폴더의 이름 없음, node 폴더의 gitleaks를 써서 안쪽 테스트 실패)
 - 2026-12-26 확인 못 함: #94·#95의 원래 지적 글(이 컴퓨터의 gh에 로그인이 없음). 작업 줄에 적힌 말대로 고침
+- 2026-12-26 fix: ① 옮긴 `main`이 결과를 바꾸는 자리(올린 커밋)를 보는 테스트와, main의 항목·항목 순서를 견주는 규칙의 테스트 ② 링크를 거친 프로젝트 경로에서 보호 파일 패치를 막는지 보는 테스트(맥이 아니어도 봄) ③ 모든 테스트 파일이 `temp-dir.mjs`를 불러오는지 보고, 빠진 두 파일에 넣음 ④ `temp-dir.mjs`가 지우지 못한 폴더를 알림 ⑤ 안쪽 테스트를 건너뛰면 실패, node 폴더의 codex·gitleaks가 보이지 않게 PATH를 링크로만 만듦 ⑥ `CLAUDECODE`와 CI가 함께 있을 때와 skip을 되살리는 되돌리기
+- 2026-12-26 확인: 복사본에 버그 11개를 하나씩 되살리니 고친 테스트가 모두 실패함. 옛 테스트로도 돌려 본 10개는 모두 통과했음(지적대로 잡지 못했음). 되살린 것: ① 로컬 `origin/main`을 믿음, main의 항목을 맞추지 않음, 순서까지 견줌 ② `gitTop`이 실제 경로를 맞추지 않음 ③ 테스트 파일에서 불러오기를 뺌 ④ 알리지 않음 ⑤ 안쪽 테스트를 건너뜀, node 폴더를 PATH에 넣음(고친 테스트만 돌림) ⑥ Claude 세션이면 까닭을 말하지 않음, Claude 세션의 CI를 통과시킴, skip이 늘어난 것을 잊음
+- 2026-12-26 verify: 고친 테스트 파일 7개의 테스트 129개 통과(실패 0, 건너뜀 0), CI 변수를 준 채로도 같음. 완료 기준 3개 통과. `npm run check:docs`·`check:config`·`check:skills` 통과, `scripts/audit-run . --base refs/remotes/origin/main` PASS, 테스트 수 1322 → 1330 (human interventions: 0, none)
+- 2026-12-26 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-26 확인 못 함: 전체 `scripts/verify`와 Linux에서의 실행(PR의 CI가 확인)
+- 2026-12-26 self-correct: nothing due

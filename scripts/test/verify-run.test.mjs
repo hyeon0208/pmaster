@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isToolError } from "../lib/verify/run.mjs";
+import "./temp-dir.mjs";
 
 test("Playwright's port-in-use error is a tool problem; an assertion failure is not", () => {
   const busy = "Error: http://localhost:5173 is already used, make sure that nothing is running on the port/url or set reuseExistingServer:true in config.webServer.";
