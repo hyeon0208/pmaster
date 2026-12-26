@@ -1,0 +1,15 @@
+{
+  "feature": "nextjs-handoff",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "nextjs-server-guides",
+      "description": "서버 코드도 Next.js 앱에 있는 프로젝트(stack.backend가 nextjs)에서 백엔드만 고치는 작업으로 새 세션을 열면, 안내 파일의 먼저 읽을 문서에 Next.js 지침 폴더가 있다 (고치기 전: 없는 폴더를 찾아 말없이 빠짐)",
+      "steps": [
+        "stack.backend가 nextjs이고 docs/reference-code/frontend/nextjs/가 있는 프로젝트에서 [backend] 작업을 scripts/pmx-session open으로 연다",
+        "새 폴더의 .pmaster/handoff.md의 Read first 줄에 docs/reference-code/frontend/nextjs/가 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^nextjs-server-guides' scripts/test/parallel-sessions.test.mjs"
+    }
+  ]
+}
