@@ -180,3 +180,15 @@ test("assertion-after-regex: an assertion removed after a regular expression wit
   const line = "  assert.match(x, /[/*]/);";
   failsOn(TEST, body(1).replace("  assert", `${line} assert.ok(y);\n  assert`), (d) => commit(d, { [TEST]: body(1).replace("  assert", `${line}\n  assert`) }));
 });
+
+test("a test file that becomes a link to a copy of itself counts as removed, and a new test file is no error", () => {
+  failsOn(TEST, body(3), (d) => {
+    write(d, "copy.mjs", body(3));
+    rmSync(path.join(d, TEST));
+    symlinkSync("../../copy.mjs", path.join(d, TEST));
+  });
+  withRepo({ [TEST]: body(1) }, (d) => commit(d, { "scripts/test/new.test.mjs": body(2) }), (dir) => {
+    const r = run(dir);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  });
+});

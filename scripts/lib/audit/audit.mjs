@@ -83,6 +83,7 @@ function parseDiff(text) {
     }
     if (line.startsWith("diff --git ")) throw new Error(`a file name that audit-run cannot read: ${line.slice(11)}`);
     if (!f || line.startsWith("+++") || line.startsWith("---")) continue;
+    if (line.startsWith("new file mode ")) f.isNew = true;
     if (/^Binary files .* differ$/.test(line)) f.hidden = true;
     if (line.startsWith("-")) f.removed.push(line.slice(1));
     else if (line.startsWith("+")) f.added.push(line.slice(1));
@@ -106,13 +107,13 @@ function shownLines(top, mergeBase, f) {
 // The assertions of a whole file before and after the change. One that is put in a string or a block comment by the lines
 // around it is on no changed line.
 function assertsInFile(top, mergeBase, f) {
-  const base = showAt(top, mergeBase, f.from);
-  if (base === null && f.removed.length) throw new Error(`cannot read ${f.from} at ${mergeBase.slice(0, 7)}`);
+  const base = f.isNew ? "" : showAt(top, mergeBase, f.from);
+  if (base === null) throw new Error(`cannot read ${f.from} at ${mergeBase.slice(0, 7)}`);
   // Never through a link: that would count the assertions of another file.
   const now = path.join(top, f.to);
   const current = lstatSync(now, { throwIfNoEntry: false })?.isFile() ? readFileSync(now, "utf8") : "";
   const count = (name, text) => countInCode(readSource(text, name.endsWith(".kt")), [ASSERT]);
-  return { base: count(f.from, base ?? ""), current: count(f.to, current) };
+  return { base: count(f.from, base), current: count(f.to, current) };
 }
 
 export function audit({ top, rootRel = "", mergeBase }) {
