@@ -166,7 +166,7 @@ function record({ stage, slug, count, size, range, from, risky, lineup, unused, 
   const lines = [
     `## Review (${stage}) ${when} ${slug ?? "(no feature)"}`,
     "",
-    `Reviewers: ${count} (size ${size}, range ${rangeText(range)}${from ? ` from ${from}` : ""}${risky && range === DEFAULT ? `, risky: ${risky}` : ""})`,
+    `Reviewers: ${count} (size ${size}, range ${rangeText(range)}${from ? ` from ${from}` : ""}${risky ? `, risky: ${risky}` : ""})`,
     "",
     "### Lineup",
     "",
@@ -244,7 +244,7 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
   const listed = enabled(config) && Array.isArray(config.crossReview.reviewers) ? config.crossReview.reviewers.filter((r) => !reviewerProblems(r).length) : [];
   const models = withCodex(listed, codexAnswer(root, env));
   const broken = enabled(config) && Array.isArray(config.crossReview.reviewers) ? config.crossReview.reviewers.filter((r) => reviewerProblems(r).length) : [];
-  const lineup = seats({ stage, count, screen, external: models });
+  const lineup = seats({ stage, count, screen, external: models, risky: Boolean(risky) });
   const used = lineup.filter((s) => s.kind === "external").length;
   const unused = models.slice(used);
   const m = buildMaterial(root, stage, slug, config);

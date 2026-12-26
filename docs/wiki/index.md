@@ -92,6 +92,7 @@
 | [0044 새로 겹친 작업 번호만 실패시키고, 전부터 있던 것은 알린다](../adr/0044-new-duplicate-task-numbers-fail.md) | Read when you wonder why verify fails on a task number used twice only when this change made it so, why scripts/land --ci looks at TASKS.md merged with the latest base, or want every duplicate to fail. |
 | [0045 따로 배포하는 앱마다 역할 이름의 폴더 하나를 두고, 설정에 앱 목록으로 적는다](../adr/0045-one-folder-per-deployed-app.md) | Read when you wonder why a new project's folders are named after their role (web/, mobile/, backend/), why a web-only project keeps its server inside web/, or why apps are a list in workflow.config.json, or want to add a stack or platform. |
 | [0046 패키지 관리자는 실행하는 하위 명령일 때만 앞에 붙는 도구로 읽는다](../adr/0046-package-runners-read-by-their-subcommand.md) | Read when you wonder how the guard reads the command behind npm exec, pnpm dlx, yarn or bunx, why a version after a name is dropped, which deploys still pass, or want to add a package manager. |
+| [0047 위험한 작업은 둘째 자리가 보안부터 보고, 그 자리는 Claude가 맡는다](../adr/0047-security-leads-the-second-seat.md) | Read when you wonder why security leads the second review seat for risky work, why an outside model never holds that seat, why two-seat code reviews keep Codex's seat, or want to change who looks at what. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

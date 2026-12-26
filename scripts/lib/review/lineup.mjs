@@ -46,6 +46,7 @@ export const PERSPECTIVES = {
   },
 };
 export const ORDER = ["bugs", "fresh", "goal", "structure", "security", "tests", "screen"];
+const RISKY_ORDER = ["bugs", "security", ...ORDER.filter((p) => !["bugs", "security"].includes(p))];
 
 // Reviewers by size (intent 3): tiny 1, small 2, normal 3, large 4, large with a screen 5.
 export const SIZES = { tiny: 1, small: 2, normal: 3, large: 4 };
@@ -127,10 +128,17 @@ export function split(list, n) {
   return seats;
 }
 
+// Whether any of these outside models is one that a review may call (withCodex keeps one the person left out).
+export const canAsk = (external) => external.some((r) => !r?.refused);
+
 // The seats: [{ id, lead, perspectives, persona, kind: "claude" | "external", reviewer? }]. Outside models take seats
 // from the front, except a code review's bugs seat, which Claude keeps (it runs the code). A model left over is unused.
-export function seats({ stage, count, screen = false, external = [] }) {
-  const list = ORDER.filter((p) => p !== "screen" || screen);
+// risky: security leads the second seat, and the seat that has it is never an outside model's (docs/adr/0047). Only a code
+// review with two seats keeps the ordinary ones while an outside model can be asked (outside): Claude has security there
+// too, and that model keeps the seat the person was told of.
+export function seats({ stage, count, screen = false, external = [], risky = false, outside = canAsk(external) }) {
+  const order = risky && !(stage === "code" && count === 2 && outside) ? RISKY_ORDER : ORDER;
+  const list = order.filter((p) => p !== "screen" || screen);
   const out = split(list, count).map((perspectives, i) => ({
     id: `${perspectives[0]}-${i + 1}`,
     lead: perspectives[0],
@@ -142,6 +150,7 @@ export function seats({ stage, count, screen = false, external = [] }) {
   for (const s of out) {
     if (!queue.length) break;
     if (stage === "code" && s.lead === "bugs") continue;
+    if (risky && s.perspectives.includes("security")) continue;
     Object.assign(s, { kind: "external", reviewer: queue.shift() });
   }
   return out;

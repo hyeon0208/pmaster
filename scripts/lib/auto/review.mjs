@@ -17,7 +17,7 @@ import { textOf } from "./text.mjs";
 import { validate } from "../json-schema.mjs";
 import { changeOf } from "../review/change.mjs";
 import { apartVars, ORIGIN_MAIN } from "../verify/git.mjs";
-import { DEFAULT, PERSPECTIVES as SHARED, parseRange, perspectiveText, RELATED_TESTS, reviewerCount, seats, sizeOf, split, touchesScreen, withheldText } from "../review/lineup.mjs";
+import { canAsk, DEFAULT, PERSPECTIVES as SHARED, parseRange, perspectiveText, RELATED_TESTS, reviewerCount, seats, sizeOf, split, touchesScreen, withheldText } from "../review/lineup.mjs";
 import { codexFailed, markCodexFailed, shortReason, withCodex } from "../review/subscription.mjs";
 
 // The perspectives and personas are shared with scripts/review (review-unify); the final check adds "together".
@@ -32,8 +32,8 @@ const CRITICAL = "goal not met; something that worked is broken; data loss; secr
 
 // The reviewers of one commit (review-unify intent 3): the count the runner picked, every perspective split over them,
 // outside models in the seats after the first, Claude always on bugs (it can run the code; only Claude closes criticals).
-export function lineup({ count, changed = [], external = [] }) {
-  return seats({ stage: "code", count, screen: touchesScreen(changed), external }).map((s) => ({ ...s, perspective: s.lead }));
+export function lineup({ count, changed = [], external = [], risky, outside }) {
+  return seats({ stage: "code", count, screen: touchesScreen(changed), external, risky: Boolean(risky), outside }).map((s) => ({ ...s, perspective: s.lead }));
 }
 
 // How many reviewers a commit needs: the size of the whole change against main inside the approved range (or, when the
@@ -62,6 +62,8 @@ export function rangeProblem(run) {
 // One review round of a task: the count inside the approved range by the whole change against main, measured as
 // scripts/review measures it (records left out, renames as both paths), never fewer than an earlier round (kept in
 // task.need), and that many seats. No valid range: no seats, and the reason to stop the run.
+// task.outsideAt: for each reviewed commit, whether an outside model could be asked at its first review. The gate counts the
+// seats that answered on a commit by name, so they stay the same in its later rounds, when Codex is not asked any more.
 export function roundPlan({ wt, head, base = ORIGIN_MAIN, run, task, external = [], light = false }) {
   const change = changeOf(wt, base, head);
   const need = reviewNeed({ range: run.reviewers, ...change, prev: task.need });
@@ -69,7 +71,8 @@ export function roundPlan({ wt, head, base = ORIGIN_MAIN, run, task, external = 
   // Too small for a reviewer (auto-fast), unless it is risky or an earlier round of the task already had one.
   if (light && !change.risky && !task.need) return { need: 0, light: true, change, seats: [] };
   task.need = need;
-  return { need, change, seats: lineup({ count: need, changed: change.changed, external }) };
+  const outside = ((task.outsideAt ??= {})[head] ??= canAsk(external));
+  return { need, change, seats: lineup({ count: need, changed: change.changed, external, risky: change.risky, outside }) };
 }
 
 // The outside models of a round. The person's Codex, as approved on the start screen, reads only a task's first review,
