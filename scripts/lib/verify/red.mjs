@@ -100,13 +100,16 @@ function linksOut({ project, root, wtRoot }, folders, rel) {
   });
 }
 
-// Not build output that another package needs, or secret: these stay where they are.
-const LEFT_OUT = /^(node_modules|\.git|\.pmaster|\.next|\.turbo|\.cache|coverage|\.DS_Store|\.env.*|.*\.(log|tsbuildinfo|pem|key))$/;
+// These stay where they are. No package needs the first ones. It may need the others: secrets, and build output with the
+// name of a test report.
+const UNNEEDED = /^(node_modules|\.git|\.pmaster|\.next|\.turbo|\.cache|\.DS_Store|.*\.(log|tsbuildinfo))$/;
+const HELD_BACK = /^(coverage|\.env.*|.*\.(pem|key))$/;
 
 // The packages of the project that the copies lead to are there as the commit has them, without the build output that git
 // does not have. It is brought for those that did not change since the commit, nor anything they lead to: any other may
-// already hold the code that the criterion waits for. Returns whether every package has what it has in the project.
-function bringBuildOutput({ top, project, wt, commit }, links) {
+// already hold the code that the criterion waits for. So may what is brought, when it is made from files elsewhere
+// (runInWorktree looks again). Returns { whole: every package has what it has in the project, brought: some output was }.
+function bringBuildOutput({ top, project, root, wt, commit }, links) {
   const list = (args, to) => { // null: git cannot tell
     const r = git(top, ["--literal-pathspecs", "ls-files", "-z", "--others", ...args, "--", path.relative(project, to) || "."]);
     return r.ok ? r.out.split("\0").filter(Boolean) : null;
@@ -119,22 +122,37 @@ function bringBuildOutput({ top, project, wt, commit }, links) {
     size = changed.size;
     for (const l of links) if (changed.has(l.to)) changed.add(l.from);
   }
-  let whole = true;
+  // The packages can read a .env file of the project, too.
+  let whole = !own.length || ![project, realpathSync(root)].some((dir) => readdirSync(dir).some((name) => HELD_BACK.test(name) && list([], path.join(dir, name))?.length !== 0));
+  let brought = false;
   for (const to of own) {
-    const files = list([], to)?.filter((f) => !path.relative(path.relative(project, to), f).split(path.sep).some((name) => LEFT_OUT.test(name)));
+    const rel = path.relative(project, to);
+    const has = (f, names) => path.relative(rel, f).split(path.sep).some((name) => names.test(name));
+    const needed = list([], to)?.filter((f) => !has(f, UNNEEDED));
+    const files = needed?.filter((f) => !has(f, HELD_BACK));
+    const submodule = /^160000 /m.test(git(top, ["--literal-pathspecs", "ls-files", "-s", "--", rel || "."]).out); // empty in a new checkout
+    const noPackages = existsSync(path.join(to, "node_modules")) && !existsSync(path.join(wt, rel, "node_modules"));
+    if (needed?.length !== files?.length || submodule || noPackages) whole = false;
     // Not brought either: a repository in it ("name/"), and a package that holds the folder that links to it (the project).
     const stays = !files || changed.has(to) || files.some((f) => f.endsWith("/")) || links.some((l) => l.to === to && isIn(to, l.from));
     if (stays) whole &&= files?.length === 0;
-    else for (const f of files) bringFile(path.join(top, f), path.join(wt, f));
+    else for (const f of files) bringFile(path.join(top, f), path.join(wt, f)) ? (brought = true) : (whole = false);
   }
-  return whole;
+  return { whole, brought };
 }
 
+// Returns false for a file that verify may not read.
 function bringFile(src, dst) {
-  if (lstatSync(dst, { throwIfNoEntry: false })) return;
+  if (lstatSync(dst, { throwIfNoEntry: false })) return true;
   mkdirSync(path.dirname(dst), { recursive: true });
-  if (lstatSync(src).isSymbolicLink()) symlinkSync(readlinkSync(src), dst);
-  else copyFileSync(src, dst, constants.COPYFILE_FICLONE);
+  try {
+    if (lstatSync(src).isSymbolicLink()) symlinkSync(readlinkSync(src), dst);
+    else copyFileSync(src, dst, constants.COPYFILE_FICLONE);
+    return true;
+  } catch (e) {
+    if (e.code === "EACCES" || e.code === "EPERM") return false;
+    throw e;
+  }
 }
 
 // node_modules folders are not in git, so the old commit gets the current ones, and its tests can run.
@@ -142,8 +160,9 @@ function bringFile(src, dst) {
 //   levels deep has packages, every folder gets a copy. No link in it is changed and none leads to the project, so what a
 //   criterion writes stays in the checkout, and it does not see code that is newer than the commit.
 // - Otherwise the project and the folders right under it get a link, and deeper ones nothing.
-// Returns { whole: nothing the project has is missing }, or { failed: { folder, r } } when a copy did not work.
-async function bringNodeModules({ top, rootRel, root, wt, wtRoot, commit, copy, onStart }) {
+// Returns { whole: nothing the project has is missing, brought: build output came along, behind: some stayed behind }, or
+// { failed: { folder, r } } when a copy did not work. With output false no build output comes along.
+async function bringNodeModules({ top, rootRel, root, wt, wtRoot, commit, copy, output = true, onStart }) {
   const folders = packageFolders(root, wtRoot);
   const near = folders.filter((rel) => !rel.includes(path.sep));
   if (!copy || (near.length === folders.length && !folders.some((rel) => existsSync(path.join(root, rel, "node_modules", "next"))))) {
@@ -157,9 +176,10 @@ async function bringNodeModules({ top, rootRel, root, wt, wtRoot, commit, copy, 
   }
   const project = realpathSync(top);
   const links = folders.flatMap((rel) => linksOut({ project, root, wtRoot }, folders, rel));
-  let output;
+  if (!output) return { whole: false };
+  let built;
   try {
-    output = bringBuildOutput({ top, project, wt, commit }, links);
+    built = bringBuildOutput({ top, project, root, wt, commit }, links);
   } catch (e) {
     return { failed: { folder: "a package of the project", r: { output: e.message } } };
   }
@@ -167,16 +187,19 @@ async function bringNodeModules({ top, rootRel, root, wt, wtRoot, commit, copy, 
   const apart = new Set(folders.map((rel) => realpathSync(path.join(root, rel, "node_modules")))).size === folders.length;
   // npm puts packages of a workspace above the project when that is a folder of the repository.
   const above = rootRel.split("/").some((_, i, parts) => rootRel && existsSync(path.join(top, ...parts.slice(0, i), "node_modules")));
-  return { whole: output && apart && !above && links.every((l) => l.own) };
+  return { whole: built.whole && apart && !above && links.every((l) => l.own), brought: built.brought, behind: !built.whole };
 }
 
+// Vite, about a package without its build output. Where none stayed behind, its code is not written yet: red.
+const NO_OUTPUT = /Failed to resolve entry for package "/;
+
 // What a run at a commit or in a test-only copy means for the red check.
-function judgeRun(r, where) {
+function judgeRun(r, where, behind = false) {
   // First: a hang says neither that the item passed nor that it failed there.
   if (r.timedOut) return { status: "inconclusive", timedOut: r.timedOut, reason: `${timeoutReason(r.timedOut)}. At ${where}; a hang is not a red result: a test for a hang needs its own shorter limit, so that it fails.` };
   if (r.status === 0) return { status: "fail", reason: `already passed at ${where}. Write the criterion and a failing test before the implementation.` };
   if (NO_TESTS.some((re) => re.test(r.output))) return { status: "fail", reason: `its test did not exist yet at ${where}. Write the criterion together with a failing test, then the implementation.` };
-  if (isToolError(r.status, r.output)) return { status: "inconclusive", reason: `could not run at ${where} (tool problem, not a red result). Run scripts/doctor.` };
+  if (isToolError(r.status, r.output) || (behind && NO_OUTPUT.test(r.output))) return { status: "inconclusive", reason: `could not run at ${where} (tool problem, not a red result). Run scripts/doctor.` };
   return { status: "pass" };
 }
 
@@ -184,29 +207,36 @@ function judgeRun(r, where) {
 // 15.5 to 16.2).
 const NEXT_REFUSED = /Could not find the Next\.js package|points out of the filesystem root/;
 
-// Runs each item of a group at a commit, with copies of the packages where links do not do (bringNodeModules). When
-// something is missing beside the copies, what fails there runs in a second checkout with links, too: it already passed
-// when it passes there, and is red when it fails there and could not run with the copies.
+// Runs each item of a group at a commit, with copies of the packages where links do not do (bringNodeModules). The copies
+// can be wrong in two ways. What they may have wrong runs in a second checkout with links, too:
+// - Something is missing beside them, and the item fails: it already passed when it passes with links, and is red when it
+//   fails there and could not run with the copies.
+// - The build output that came along holds the new code, and the item passes: it is red when it fails with the copies
+//   alone and with links. One of them is not enough: with links a deep folder has no packages.
 async function runInWorktree(run, results) {
-  const { whole, rows } = await runOnce({ ...run, copy: true });
+  const { whole, brought, rows } = await runOnce({ ...run, copy: true });
+  const find = (list, n) => list.find((r) => r.feature === n.feature && r.id === (n.item?.id ?? n.id));
+  const again = async (some, how) => (some.length ? (await runOnce({ ...run, ...how, group: run.group.filter((n) => find(some, n)) })).rows : []);
   const failed = whole ? [] : rows.filter((r) => r.exitCode !== 0 && !r.timedOut);
-  const group = run.group.filter((n) => failed.some((r) => r.feature === n.feature && r.id === n.item.id));
-  const again = group.length ? (await runOnce({ ...run, group, copy: false })).rows : [];
+  const alone = await again(brought ? rows.filter((r) => r.exitCode === 0) : [], { copy: true, output: false });
+  const linked = await again([...failed, ...alone.filter((r) => r.status === "pass")], { copy: false });
   for (const first of rows) {
-    const second = again.find((r) => r.feature === first.feature && r.id === first.id);
+    const second = find(linked, first);
     if (!second) {
       results.push(first);
       continue;
     }
-    const passed = second.exitCode === 0 && !NEXT_REFUSED.test(second.output);
-    const verdict = passed || (first.status === "inconclusive" && second.status === "pass") ? second : first;
-    const part = (r, what) => `== ${what}${r === verdict ? " (the verdict)" : ""}\n${r.output ?? r.reason}\n`;
-    results.push({ ...verdict, output: part(first, "with a copy of node_modules") + part(second, "with node_modules linked") });
+    const refused = NEXT_REFUSED.test(second.output);
+    const passed = second.exitCode === 0 && !refused;
+    const red = second.status === "pass" && (first.exitCode === 0 ? !refused : first.status === "inconclusive");
+    const verdict = passed || red ? second : first;
+    const part = (r, what) => (r ? `== ${what}${r === verdict ? " (the verdict)" : ""}\n${r.output ?? r.reason}\n` : "");
+    results.push({ ...verdict, output: part(first, "with a copy of node_modules") + part(find(alone, first), "with a copy of node_modules, without build output") + part(second, "with node_modules linked") });
   }
 }
 
 // One detached worktree of commit; prepare(wtRoot) may add files first. Returns a result row for each item.
-async function runOnce({ top, rootRel, root, commit, group, where, prepare, onStart, copy }) {
+async function runOnce({ top, rootRel, root, commit, group, where, prepare, onStart, copy, output }) {
   const undecided = (row) => ({ whole: true, rows: group.map((n) => ({ feature: n.feature, id: n.item.id, commit, status: "inconclusive", ...row })) });
   const temp = mkdtempSync(path.join(tmpdir(), "pmx-red-")); // only this user can look into it
   const wt = path.join(temp, path.basename(temp));
@@ -225,7 +255,7 @@ async function runOnce({ top, rootRel, root, commit, group, where, prepare, onSt
   try {
     const wtRoot = path.join(wt, rootRel);
     prepare?.(wtRoot);
-    const { whole, failed } = await bringNodeModules({ top, rootRel, root, wt, wtRoot, commit, copy, onStart });
+    const { whole, brought, behind, failed } = await bringNodeModules({ top, rootRel, root, wt, wtRoot, commit, copy, output, onStart });
     if (failed) {
       const { folder, r } = failed;
       const why = r.timedOut ? timeoutReason(r.timedOut) : `${tail(r.output, 3).replaceAll("\n", " | ")}. Check the free disk space and that npm ci works there.`;
@@ -236,9 +266,9 @@ async function runOnce({ top, rootRel, root, commit, group, where, prepare, onSt
       // The current command runs there, so a command cannot be swapped after the red run.
       onStart?.(`red-${n.feature}-${n.item.id}`, n.item.verify);
       const r = await sh(n.item.verify, wtRoot, 600);
-      rows.push({ feature: n.feature, id: n.item.id, commit, ...judgeRun(r, where), exitCode: r.status, output: r.output });
+      rows.push({ feature: n.feature, id: n.item.id, commit, ...judgeRun(r, where, behind), exitCode: r.status, output: r.output });
     }
-    return { whole, rows };
+    return { whole, brought, rows };
   } finally {
     process.off("exit", remove);
     remove();

@@ -13,7 +13,8 @@ const FILE = "product/features/demo/acceptance.json";
 // Everything in a folder: what a file holds, where a link leads. Links are not followed.
 const contentOf = (dir) => Object.fromEntries(readdirSync(dir, { withFileTypes: true }).filter((e) => e.name !== ".git").flatMap((e) => {
   const file = path.join(dir, e.name);
-  return e.isDirectory() ? [[file, "folder"], ...Object.entries(contentOf(file))] : [[file, e.isSymbolicLink() ? `-> ${readlinkSync(file)}` : readFileSync(file, "utf8")]];
+  const text = () => lstatSync(file).mode & 0o400 ? readFileSync(file, "utf8") : "cannot be read";
+  return e.isDirectory() ? [[file, "folder"], ...Object.entries(contentOf(file))] : [[file, e.isSymbolicLink() ? `-> ${readlinkSync(file)}` : text()]];
 }));
 
 // Commits one criterion per command, then runs code (the implementation) and the red check. installed are files that are
@@ -145,10 +146,74 @@ test("deep-packages: build output is not brought when the tsconfig.json of the p
 });
 
 test("deep-packages: secrets of a package stay out of the checkout, and only this user can look into it", async () => {
-  const { of } = await red({
+  const mark = path.join(tempDir("pmx-red-seen-"), "seen");
+  await red({
     installed: { ...WEB, ...pkg("ui", "dist/index.js"), "packages/ui/dist/index.js": "\n", "packages/ui/dist/.env.local": "KEY=1\n", "packages/ui/env/server.pem": "KEY\n" },
     prepare: (dir) => (ignoreOutput(dir), linkTo(dir, "apps/web", "ui", "packages/ui")),
-    commands: { one: `test -f packages/ui/dist/index.js && test ! -e packages/ui/dist/.env.local && test ! -e packages/ui/env && node -e "process.exit(require('node:fs').statSync('..').mode & 0o77)"` },
+    // Written down: a run with links has no build output here, and then the criterion is red.
+    commands: { one: `test -f packages/ui/dist/index.js && test ! -e packages/ui/dist/.env.local && test ! -e packages/ui/env && node -e "process.exit(require('node:fs').statSync('..').mode & 0o77)" && echo kept out >> "${mark}"` },
+  });
+  assert.equal(readFileSync(mark, "utf8"), "kept out\n");
+});
+
+// The package db of the project, linked from the project's own node_modules as npm does it, reads a file that git does not
+// have and that does not come into the checkout. Beside the copies the criterion fails only for that.
+const dbReads = (file) => ({ ...WEB, "apps/web/node_modules/.vite/x": "\n", ...pkg("db", "index.js"), "packages/db/index.js": `require("node:fs").readFileSync(require("node:path").join(__dirname, "${file}"));\n` });
+const nested = (dir, folder) => sh(dir, `cd "${folder}" && git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -qm init`);
+for (const [what, file, prepare] of [
+  ["a .env file of its own", ".env"],
+  [".env of the project", "../../.env"],
+  ["build output in a folder called coverage", "dist/coverage/index.js"],
+  ["a file that cannot be read by verify", "dist/data.bin", (dir) => (write(dir, "packages/db/index.js", "require('node:fs').statSync(require('node:path').join(__dirname, 'dist/data.bin'));\n"), chmodSync(path.join(dir, "packages/db/dist/data.bin"), 0))],
+  ["a repository inside it", "dist/vendor/x.js", (dir) => nested(dir, "packages/db/dist/vendor")],
+  ["a submodule", "index.js", (dir) => nested(dir, "packages/db")],
+  ["packages of its own, and git ignores it", "node_modules/dep/index.js", (dir) => write(dir, ".git/info/exclude", "packages/db/\n")],
+]) {
+  test(`deep-packages: a criterion that passes is not red because a package of the project needs what stayed behind (${what})`, async () => {
+    const { of } = await red({
+      installed: { ...(file !== "index.js" && { [`packages/db/${file}`]: "\n" }), ...dbReads(file) },
+      prepare: (dir) => (write(dir, ".git/info/exclude", "dist/\n.env\n"), prepare?.(dir), linkTo(dir, ".", "db", "packages/db")),
+      commands: { passes: `cd apps/web && node -e "require('db')" 2> /dev/null || { echo no; exit 1; }`, red: "echo not yet; exit 1" },
+    });
+    assert.match(of.passes.reason ?? "", /already passed/, of.passes.output);
+    assert.equal(of.red.status, "pass", of.red.reason);
+  });
+}
+
+test("deep-packages: a criterion is red when it passes only through build output that holds the new code", async () => {
+  const { of } = await red({
+    installed: {
+      ...WEB, "apps/web/node_modules/.vite/x": "\n", "schemas/order.json": "{}\n", ...pkg("pricing", "index.js"), "packages/pricing/index.js": "exports.price = 1;\n",
+      ...pkg("kit", "dist/index.js"), "packages/kit/dist/index.js": "exports.price = 1;\n", // a bundle with pricing in it
+      ...pkg("types", "dist/order.js"), "packages/types/dist/order.js": "\n",
+      "packages/types/generate.js": "const fs = require('node:fs'); fs.mkdirSync(__dirname + '/dist', { recursive: true }); for (const f of fs.readdirSync(__dirname + '/../../schemas')) fs.writeFileSync(__dirname + '/dist/' + f.replace('json', 'js'), '');\n",
+    },
+    prepare: (dir) => {
+      ignoreOutput(dir);
+      for (const name of ["pricing", "kit", "types"]) linkTo(dir, ".", name, `packages/${name}`);
+    },
+    commands: {
+      bundled: "grep -q discount packages/kit/dist/index.js",
+      generated: "node packages/types/generate.js && test -f packages/types/dist/cancel.js",
+      "passes-anyway": "test -f packages/pricing/index.js",
+    },
+    code: (dir) => {
+      commit(dir, { "packages/pricing/index.js": "exports.price = 1; exports.discount = 1;\n", "schemas/cancel.json": "{}\n" });
+      write(dir, "packages/kit/dist/index.js", "exports.price = 1; exports.discount = 1;\n");
+      write(dir, "packages/types/dist/cancel.js", "\n");
+    },
+  });
+  for (const id of ["bundled", "generated"]) assert.equal(of[id].status, "pass", `${id}: ${of[id].reason}`);
+  assert.match(of.bundled.output, /with node_modules linked \(the verdict\)/);
+  assert.match(of["passes-anyway"].reason ?? "", /already passed/);
+});
+
+// With links a deep folder has no packages: a failure there says nothing about a criterion that does not need build output.
+test("deep-packages: a criterion that passes with its packages stays passed beside build output", async () => {
+  const { of } = await red({
+    installed: { ...WEB, "apps/web/node_modules/dep/index.js": "\n", ...pkg("ui", "dist/index.js"), "packages/ui/dist/index.js": "\n" },
+    prepare: (dir) => (ignoreOutput(dir), linkTo(dir, "apps/web", "ui", "packages/ui")),
+    commands: { one: 'cd apps/web && { test -f node_modules/dep/index.js || { echo "dep is not here"; exit 1; }; }' },
   });
   assert.match(of.one.reason ?? "", /already passed/, of.one.output);
 });
@@ -373,6 +438,17 @@ for (const text of ["Error: Could not find the Next.js package (next/package.jso
   });
 }
 
+test("next-copied: a build that passes stays passed when Next.js refuses the links", async () => {
+  const says = path.join(tempDir("pmx-red-says-"), "says.txt");
+  writeFileSync(says, "Error: Could not find the Next.js package (next/package.json)\n");
+  const { of } = await red({
+    installed: { "frontend/node_modules/next/index.js": "next\n", ...pkg("ui", "dist/index.js"), "packages/ui/dist/index.js": "\n" },
+    prepare: (dir) => (ignoreOutput(dir), linkTo(dir, "frontend", "ui", "packages/ui")),
+    commands: { build: `if test -L frontend/node_modules; then cat "${says}"; exit 1; fi; test -f frontend/node_modules/ui/dist/index.js` },
+  });
+  assert.match(of.build.reason ?? "", /already passed/, of.build.output);
+});
+
 test("next-copied: a criterion runs once when the copy is the whole install", async () => {
   const runs = path.join(tempDir("pmx-red-runs-"), "runs");
   const { of } = await red({
@@ -462,7 +538,6 @@ test("next-copied: a linked package outside the repository is the installed one"
 // check of this criterion would take its own failure for a missing package.
 for (const [what, text] of [
   ["npx", 'npm error npx canceled due to missing packages and no YES option: ["next@16.5.3"]'],
-  ["Vite", 'Error: Failed to resolve entry for package "@acme/ui". The package may have incorrect main/module/exports specified in its package.json.'],
   ["the tsc of another package", "                This is not the tsc command you are looking for                "],
 ]) {
   test(`missing-package-unsure: ${what} that did not find the package is not a red result`, async () => {
@@ -472,3 +547,15 @@ for (const [what, text] of [
     assert.equal(of.one.status, "inconclusive");
   });
 }
+
+test("missing-package-unsure: Vite that does not find a package's entry is undecided only when its build output stayed behind", async () => {
+  const says = path.join(tempDir("pmx-red-says-"), "says.txt");
+  writeFileSync(says, 'Error: Failed to resolve entry for package "ui". The package may have incorrect main/module/exports specified in its package.json.\n');
+  const vite = `cd apps/web && node -e "require.resolve('ui/package.json')" && cat "${says}"; exit 1`;
+  const layout = { installed: { ...WEB, ...pkg("ui", "dist/index.js") }, commands: { vite } };
+  const prepare = (dir) => (ignoreOutput(dir), linkTo(dir, "apps/web", "ui", "packages/ui"));
+  const notWritten = await red({ ...layout, prepare });
+  assert.equal(notWritten.of.vite.status, "pass", notWritten.of.vite.reason);
+  const behind = await red({ ...layout, prepare, code: (dir) => (commit(dir, { "packages/ui/src.js": "\n" }), write(dir, "packages/ui/dist/index.js", "\n")) });
+  assert.equal(behind.of.vite.status, "inconclusive");
+});

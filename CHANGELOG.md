@@ -40,9 +40,9 @@
 - The red check of `scripts/verify` (a new criterion must fail before its code exists) now has the installed packages of every folder, not only of the project and the folders right under it. Before, a criterion in `templates/frontend/nextjs` could count as red only because its packages were missing.
   - Where Next.js is installed (`next build` refuses links) or a folder two or more levels deep has packages, all `node_modules` are copied, so what a criterion writes there does not reach your installed packages. On a disk without copy-on-write this takes the time and space of a full copy. When the copy fails, the result is INCONCLUSIVE and says why.
   - Other packages of the project (npm or pnpm workspaces, `file:` dependencies) are there as they were at that commit. Build output that is not in git is copied only for packages that did not change since, without `.env`, `*.pem` and `*.key` files.
-  - Where the copies may lack something, a criterion that fails with them runs a second time the way it did before. The log keeps both outputs.
-  - Not yet: a package that changed since the commit and whose build output is not in git. `next build` of an app that imports it still fails there, as before.
-  - `npx` that does not find the package (`npx canceled due to missing packages`, or the `tsc` of another package) and Vite's `Failed to resolve entry for package` are tool problems: INCONCLUSIVE instead of a failure.
+  - Where the copies may lack something, such as the `.env` file of a package, a criterion that fails with them runs a second time the way it did before. One that passes beside copied build output runs again without that output, since it may already hold the new code. The log keeps every output.
+  - Not yet: a package that changed since the commit and whose build output is not in git. `next build` of an app that imports it still fails there, as before, and another criterion that needs it can end INCONCLUSIVE.
+  - `npx` that does not find the package (`npx canceled due to missing packages`, or the `tsc` of another package) and Vite's `Failed to resolve entry for package` are tool problems: INCONCLUSIVE instead of a failure. The message of Vite counts so only here, and only when the build output of a package stayed behind.
 
 ## v2.1.0
 
