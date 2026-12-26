@@ -18,3 +18,5 @@ T-086: 겹친 작업 번호 알리기.
 - 2026-12-26 확인: 새 테스트 3개와, verify·land를 돌리거나 바꾼 문서를 읽는 테스트 파일 통과, `npm run check:docs`·`npm run check:config` 통과. 지금 TASKS.md에 겹친 번호 0개
 - 2026-12-26 확인 못 함: 전체 `scripts/verify`와 전체 테스트는 돌리지 않음(PR의 CI가 돌림)
 - 2026-12-26 self-correct: nothing due
+- 2026-12-26 note: main(#156, T-160) 위로 rebase함. `CHANGELOG.md`와 `TASKS.md`가 충돌했고 두 쪽의 줄을 모두 남김. 완료 기준은 바뀌지 않음
+- 2026-12-26 확인: rebase 뒤 새 테스트 3개와 자율 작업·guard 테스트 파일 10개(226개) 통과. `shared-git-state`, `deps-limit`, `deps-limit-callers`는 돌리지 않음(CI가 돌림)
