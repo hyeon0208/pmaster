@@ -761,13 +761,19 @@ test("auto-codex-seat: Codex reads a task's first review only, and never the bug
   assert.match(x.fake.prompt(), /the person's request/);
 });
 
-test("auto-codex-seat: a wrong entry in the project's list is logged and takes no seat, and one without its key gives its seat to Claude", async () => {
-  const other = { name: "other", provider: "openai-compatible", model: "m", baseUrl: "http://127.0.0.1:9", keyEnv: "LOCAL_API_KEY" };
-  const x = runnerFor({ codex: "yes", config: { crossReview: { enabled: true, reviewers: [{ name: "old", provider: "gemini" }, other] } } });
-  await x.go();
+test("auto-codex-seat: a wrong entry in the project's list is logged and takes no seat, and one without its key is not called", async () => {
+  const model = (name, keyEnv) => ({ name, provider: "openai-compatible", model: "m", baseUrl: "http://127.0.0.1:9", keyEnv });
+  const x = runnerFor({ config: { crossReview: { enabled: true, reviewers: [{ name: "old", provider: "gemini" }, model("away", "SUB_TEST_API_KEY"), model("other", "LOCAL_API_KEY")] } } });
+  process.env.SUB_TEST_API_KEY = "sub-test-key";
+  try {
+    await x.go();
+  } finally {
+    delete process.env.SUB_TEST_API_KEY;
+  }
   assert.match(readFileSync(path.join(x.r.runDir, "log.jsonl"), "utf8"), /"event":"models-not-used","why":\["old: model is required"\]/);
-  assert.deepEqual(x.stored().filter((s) => s.why).map((s) => [s.seat, s.why]), [["fresh-2", "no API key: set LOCAL_API_KEY in .env (scripts/pmx-config cross-review)"]]);
-  assert.equal(x.fake.execs(), 1, "Codex has the seat after it");
+  const why = Object.fromEntries(x.stored().map((s) => [s.seat, s.why]));
+  assert.match(why["fresh-2"], /fetch failed/, "its key was found, and nothing listens there");
+  assert.match(why["goal-3"], /^no API key: set LOCAL_API_KEY /);
 });
 
 test("auto-codex-seat: one failure ends it for the run, and the record and the report say why Claude took over", async () => {
