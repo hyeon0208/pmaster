@@ -164,8 +164,8 @@ function bringFile(src, dst) {
 //   levels deep has packages, every folder gets a copy. No link in it is changed and none leads to the project, so what a
 //   criterion writes stays in the checkout, and it does not see code that is newer than the commit.
 // - Otherwise the project and the folders right under it get a link, and deeper ones nothing.
-// Returns { whole: nothing the project has is missing, brought: build output came along, behind: some stayed behind }, or
-// { failed: { folder, r } } when a copy did not work. With output false no build output comes along.
+// Returns { whole: nothing the project has is missing, brought: build output came along, behind: some stayed behind,
+// folders: those with a node_modules }, or { failed: { folder, r } } when a copy did not work. With output false no build output comes along.
 async function bringNodeModules({ top, rootRel, root, wt, wtRoot, commit, copy, output = true, onStart }) {
   const folders = packageFolders(root, wtRoot);
   const near = folders.filter((rel) => !rel.includes(path.sep));
@@ -191,7 +191,7 @@ async function bringNodeModules({ top, rootRel, root, wt, wtRoot, commit, copy, 
   const apart = new Set(folders.map((rel) => realpathSync(path.join(root, rel, "node_modules")))).size === folders.length;
   // npm puts packages of a workspace above the project when that is a folder of the repository.
   const above = rootRel.split("/").some((_, i, parts) => rootRel && existsSync(path.join(top, ...parts.slice(0, i), "node_modules")));
-  return { whole: built.whole && apart && !above && links.every((l) => l.own), brought: built.brought, behind: built.behind };
+  return { whole: built.whole && apart && !above && links.every((l) => l.own), brought: built.brought, behind: built.behind, folders };
 }
 
 // Vite, about a package without its build output. Where none stayed behind, its code is not written yet: red.
@@ -211,8 +211,9 @@ function judgeRun(r, where, behind = false) {
 // 15.5 to 16.2).
 const NEXT_REFUSED = /Could not find the Next\.js package|points out of the filesystem root/;
 
-// Vite, Rollup, esbuild and webpack, about a package that is not installed there.
-const NO_PACKAGE = /(Failed to resolve import|Could not resolve|Can't resolve) ["'](?![./]|@\/)/;
+// Vite, Rollup, esbuild and webpack, about a package that is not installed there. They say the same about code that is not
+// written yet, by a name that stands for a folder ("~/cart"): only a name that is installed in the project is a package.
+const NO_PACKAGE = /(?:Failed to resolve import|Could not resolve|Can't resolve) ["']((?:@[^/"']+\/)?[^./"'][^/"']*)/g;
 
 // Runs each item of a group at a commit, with copies of the packages where links do not do (bringNodeModules). The copies
 // can be wrong in two ways. What they may have wrong runs in a second checkout with links, too:
@@ -220,8 +221,11 @@ const NO_PACKAGE = /(Failed to resolve import|Could not resolve|Can't resolve) [
 //   fails there and could not run with the copies.
 // - The build output that came along holds the new code, and the item passes: it is red when it fails with the copies
 //   alone and with links, there not for a missing package. One run is not enough: with links a deep folder has no packages.
+//   When Next.js refuses the links, the copies alone decide in the same way.
 async function runInWorktree(run, results) {
-  const { whole, brought, rows } = await runOnce({ ...run, copy: true });
+  const { whole, brought, folders = [], rows } = await runOnce({ ...run, copy: true });
+  const installed = (name) => folders.some((rel) => existsSync(path.join(run.root, rel, "node_modules", name)));
+  const lacks = (r) => [...r.output.matchAll(NO_PACKAGE)].some(([, name]) => installed(name));
   const find = (list, n) => list.find((r) => r.feature === n.feature && r.id === (n.item?.id ?? n.id));
   const again = async (some, how) => (some.length ? (await runOnce({ ...run, ...how, group: run.group.filter((n) => find(some, n)) })).rows : []);
   const failed = whole ? [] : rows.filter((r) => r.exitCode !== 0 && !r.timedOut);
@@ -236,8 +240,12 @@ async function runInWorktree(run, results) {
     }
     const refused = NEXT_REFUSED.test(second?.output);
     const passed = second?.exitCode === 0 && !refused;
-    const red = second?.status === "pass" && (first.exitCode === 0 ? !refused && !NO_PACKAGE.test(second.output) : first.status === "inconclusive");
-    const verdict = passed || red ? second : first;
+    let verdict = first;
+    if (passed || (first.status === "inconclusive" && second?.status === "pass")) verdict = second;
+    else if (first.exitCode === 0 && second) {
+      const last = refused ? bare : second;
+      if (last.status === "pass" && !lacks(last)) verdict = last;
+    }
     const part = (r, what) => (r ? `== ${what}${r === verdict ? " (the verdict)" : ""}\n${r.output ?? r.reason}\n` : "");
     results.push({ ...verdict, output: part(first, "with a copy of node_modules") + part(bare, "with a copy of node_modules, without build output") + part(second, "with node_modules linked") });
   }
@@ -263,7 +271,7 @@ async function runOnce({ top, rootRel, root, commit, group, where, prepare, onSt
   try {
     const wtRoot = path.join(wt, rootRel);
     prepare?.(wtRoot);
-    const { whole, brought, behind, failed } = await bringNodeModules({ top, rootRel, root, wt, wtRoot, commit, copy, output, onStart });
+    const { whole, brought, behind, folders, failed } = await bringNodeModules({ top, rootRel, root, wt, wtRoot, commit, copy, output, onStart });
     if (failed) {
       const { folder, r } = failed;
       const why = r.timedOut ? timeoutReason(r.timedOut) : `${tail(r.output, 3).replaceAll("\n", " | ")}. Check the free disk space and that npm ci works there.`;
@@ -276,7 +284,7 @@ async function runOnce({ top, rootRel, root, commit, group, where, prepare, onSt
       const r = await sh(n.item.verify, wtRoot, 600);
       rows.push({ feature: n.feature, id: n.item.id, commit, ...judgeRun(r, where, behind), exitCode: r.status, output: r.output });
     }
-    return { whole, brought, rows };
+    return { whole, brought, folders, rows };
   } finally {
     process.off("exit", remove);
     remove();

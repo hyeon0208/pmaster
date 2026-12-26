@@ -191,6 +191,8 @@ test("deep-packages: packages inside the build output of a package come along, a
 });
 
 test("deep-packages: a criterion is red when it passes only through build output that holds the new code", async () => {
+  const says = path.join(tempDir("pmx-red-says-"), "says.txt");
+  writeFileSync(says, ["Failed to resolve import \"~/cancel.js\"", "Could not resolve \"#gen/cancel.js\"", "Can't resolve '@gen/cancel'", "Can't resolve 'src/cancel'"].join("\n"));
   const { of } = await red({
     installed: {
       ...WEB, "apps/web/node_modules/.vite/x": "\n", "schemas/order.json": "{}\n", ...pkg("pricing", "index.js"), "packages/pricing/index.js": "exports.price = 1;\n",
@@ -209,6 +211,8 @@ test("deep-packages: a criterion is red when it passes only through build output
       bundled: "grep -q discount packages/kit/dist/index.js",
       generated: "node packages/types/generate.js && test -f packages/types/dist/cancel.js",
       "needs-another": "node packages/types/words.js && node packages/types/generate.js && test -f packages/types/dist/cancel.js",
+      // Bundlers say the same about a name that stands for a folder of the project: that code is not written yet.
+      alias: `node packages/types/generate.js && { test -f packages/types/dist/cancel.js || { cat "${says}"; exit 1; }; }`,
       "passes-anyway": "test -f packages/pricing/index.js && echo ran",
     },
     code: (dir) => {
@@ -217,7 +221,7 @@ test("deep-packages: a criterion is red when it passes only through build output
       write(dir, "packages/types/dist/cancel.js", "\n");
     },
   });
-  for (const id of ["bundled", "generated", "needs-another"]) assert.equal(of[id].status, "pass", `${id}: ${of[id].reason}`);
+  for (const id of ["bundled", "generated", "needs-another", "alias"]) assert.equal(of[id].status, "pass", `${id}: ${of[id].reason}`);
   assert.match(of.bundled.output, /with node_modules linked \(the verdict\)/);
   assert.match(of["passes-anyway"].reason ?? "", /already passed/);
   assert.match(of["passes-anyway"].output, /with a copy of node_modules \(the verdict\)\nran\n[^]*without build output\nran\n/);
@@ -226,13 +230,13 @@ test("deep-packages: a criterion is red when it passes only through build output
 // With links a deep folder has no packages: a failure there says nothing about a criterion that does not need build output.
 test("deep-packages: a criterion that passes with its packages stays passed beside build output", async () => {
   const { of } = await red({
-    installed: { ...WEB, "apps/web/node_modules/dep/index.js": "\n", ...pkg("ui", "dist/index.js"), "packages/ui/dist/index.js": "\n" },
+    installed: { ...WEB, "apps/web/node_modules/dep/index.js": "\n", "apps/web/node_modules/@acme/dep/index.js": "\n", ...pkg("ui", "dist/index.js"), "packages/ui/dist/index.js": "\n" },
     prepare: (dir) => (ignoreOutput(dir), linkTo(dir, "apps/web", "ui", "packages/ui")),
     commands: {
       one: 'cd apps/web && { test -f node_modules/dep/index.js || { echo "dep is not here"; exit 1; }; }',
       // It needs the build output as well: then only the words tell that the package is missing.
       vite: `cd apps/web && { test -f node_modules/ui/dist/index.js || { echo 'Error: Failed to resolve import "ui" from "app.test.js". Does the file exist?'; exit 1; }; }`,
-      esbuild: `cd apps/web && { test -f node_modules/ui/dist/index.js || { echo 'X [ERROR] Could not resolve "@acme/ui"'; exit 1; }; }`,
+      esbuild: `cd apps/web && { test -f node_modules/ui/dist/index.js || { echo 'X [ERROR] Could not resolve "@acme/dep/part"'; exit 1; }; }`,
     },
   });
   for (const id of ["one", "vite", "esbuild"]) assert.match(of[id].reason ?? "", /already passed/, `${id}: ${of[id].status}`);
@@ -458,15 +462,22 @@ for (const text of ["Error: Could not find the Next.js package (next/package.jso
   });
 }
 
-test("next-copied: a build that passes stays passed when Next.js refuses the links", async () => {
+test("next-copied: when Next.js refuses the links, a build that passes is red only when it lacks the new code without build output", async () => {
   const says = path.join(tempDir("pmx-red-says-"), "says.txt");
   writeFileSync(says, "Error: Could not find the Next.js package (next/package.json)\n");
+  const refused = `if test -L frontend/node_modules; then cat "${says}"; exit 1; fi`;
   const { of } = await red({
     installed: { "frontend/node_modules/next/index.js": "next\n", ...pkg("ui", "dist/index.js"), "packages/ui/dist/index.js": "\n" },
     prepare: (dir) => (ignoreOutput(dir), linkTo(dir, "frontend", "ui", "packages/ui")),
-    commands: { build: `if test -L frontend/node_modules; then cat "${says}"; exit 1; fi; test -f frontend/node_modules/ui/dist/index.js` },
+    commands: {
+      build: `${refused}; test -f frontend/node_modules/ui/dist/index.js || { echo "Module not found: Can't resolve 'ui'"; exit 1; }`,
+      page: `${refused}; test -f packages/ui/dist/cancel.js || { echo "no page /cancel"; exit 1; }`,
+    },
+    code: (dir) => write(dir, "packages/ui/dist/cancel.js", "\n"),
   });
   assert.match(of.build.reason ?? "", /already passed/, of.build.output);
+  assert.equal(of.page.status, "pass", of.page.reason);
+  assert.match(of.page.output, /without build output \(the verdict\)\nno page \/cancel/);
 });
 
 test("next-copied: a criterion runs once when the copy is the whole install", async () => {
