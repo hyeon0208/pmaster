@@ -84,6 +84,46 @@ test("CI summary lists the verdict and acceptance.json changes", () => {
   assert.match(md, /### acceptance.json changes\n\nnone/);
 });
 
+const taskList = (planned, completed = "") => `# Tasks\n\n\`\`\`md\n- [ ] T-001 example -> verify: x\n\`\`\`\n\n## Planned\n\n${planned}\n\n## Completed\n\n${completed}\n`;
+const line = (id, title, done = false) => `- [${done ? "x" : " "}] ${id} ${title} -> verify: npm test`;
+
+test("twice-new-fails: a task number this change gives to a second task fails; a free number and a code block's example do not", () => {
+  const dir = tempProject({ "TASKS.md": taskList(line("T-001", "first"), line("T-002", "old cart", true)) });
+  commit(dir, { "TASKS.md": taskList(`${line("T-001", "first")}\n${line("T-002", "new search")}`, line("T-002", "old cart", true)) });
+  const r = verify(dir);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /fail\s+tasks TASKS\.md: T-002 .*Planned "new search".*Completed "old cart".*new number/);
+  assert.doesNotMatch(r.stdout, /T-001/);
+  assert.deepEqual(lastResult(dir).tasks.twice.map((t) => t.id), ["T-002"]);
+  commit(dir, { "TASKS.md": taskList(`${line("T-001", "first")}\n${line("T-003", "new search")}`, line("T-002", "old cart", true)) });
+  const free = verify(dir);
+  assert.equal(free.status, 0, free.stdout);
+
+  const fresh = tempProject();
+  commit(fresh, { "TASKS.md": taskList(`${line("T-005", "a")}\n${line("T-005", "b")}`) });
+  const f = verify(fresh);
+  assert.equal(f.status, 1, f.stdout);
+  assert.match(f.stdout, /T-005/);
+});
+
+test("twice-old-noted: a number already used twice on the base is a note; using it once more, or another one twice, fails", () => {
+  const cart = line("T-002", "cart"), search = line("T-002", "search"), pay = line("T-003", "pay");
+  const dir = tempProject({ "TASKS.md": taskList(`${cart}\n${search}\n${pay}`) });
+  commit(dir, { "docs/a.md": "a\n" });
+  const r = verify(dir);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /note: .*T-002 .*"cart".*"search"/);
+  commit(dir, { "TASKS.md": taskList(`${cart}\n${search}\n${pay}\n${line("T-002", "third")}`) });
+  const more = verify(dir);
+  assert.equal(more.status, 1, more.stdout);
+  assert.match(more.stdout, /fail\s+tasks TASKS\.md: T-002 /);
+  commit(dir, { "TASKS.md": taskList(`${cart}\n${pay}\n${line("T-003", "search")}`) });
+  const other = verify(dir);
+  assert.equal(other.status, 1, other.stdout);
+  assert.match(other.stdout, /fail\s+tasks TASKS\.md: T-003 /);
+  assert.doesNotMatch(other.stdout, /T-002/);
+});
+
 test("TASKS.md task without a verify field fails", () => {
   const dir = tempProject();
   commit(dir, { "TASKS.md": "# Tasks\n\n## Planned\n\n- [ ] T-001 do it -> verify: npm test\n- [ ] T-002 no check here\n" });

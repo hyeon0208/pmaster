@@ -204,6 +204,51 @@ test("land-ci: two features landed together keep both records; a task without a 
   assert.equal(pushed(none) + pushed(chore), "");
 });
 
+test("twice-land-says-why: a task number that would name two tasks on the latest main is refused by name, and nothing is pushed", () => {
+  const line = (id, title, done) => `- [${done ? "x" : " "}] ${id} [scripts] ${title} -> feature: cart -> verify: x`;
+  const list = (planned, done) => `# Tasks\n\n## Planned\n\n${planned}\n\n## In Progress\n\n## Notes\n\ntext\n\n## Completed\n\n${done}\n`;
+  const CART = `- [x] ${LINE}`;
+  // main: what main has when the branch starts; branch: what the branch makes of it; later: what lands on origin's main meanwhile.
+  const make = ({ main, branch, later }) => {
+    const p = project();
+    ok(sh(p.dir, "git switch -q main"));
+    write(p.dir, "TASKS.md", main);
+    ok(sh(p.dir, "git commit -qam tasks; git push -q origin main; git switch -q feat/T-001-cart; git reset -q --soft main"));
+    write(p.dir, "TASKS.md", branch);
+    ok(sh(p.dir, "git add -A; git commit -qm 'feat: cart'"));
+    record(p.dir, "CLEAR");
+    if (later) {
+      const w = path.join(tmp("ci-judges-other-"), "w");
+      ok(sh(p.dir, `git clone -q ${p.remote} ${w}`));
+      write(w, "TASKS.md", later);
+      ok(sh(w, `${ID}; git commit -qam other; git push -q origin HEAD:main`));
+    }
+    return p;
+  };
+  const a = line("T-009", "a", false);
+  const landed = make({ main: list(a, ""), branch: list(a, `${CART}`).replace(a, `${line("T-002", "검색", false)}\n${a}`), later: list(a, "").replace("text", `text\n\n${line("T-002", "결제", true)}`) });
+  const r = land(landed, "--ci");
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /T-002 .*"검색".*"결제"/);
+  assert.match(r.out, /new number/);
+  assert.equal(pushed(landed) + r.gh, "");
+
+  // Twice on main already, one of them completed: the branch completes the other.
+  const old = line("T-002", "결제", true);
+  const both = make({ main: list(line("T-002", "검색", false), old), branch: list("", `${CART}\n${line("T-002", "검색", true)}\n${old}`) });
+  const b = land(both, "--ci");
+  assert.equal(b.code, 1, b.out);
+  assert.match(b.out, /T-002 .*"검색".*"결제"/);
+  assert.equal(pushed(both) + b.gh, "");
+
+  // Twice on main, but not this branch's business.
+  const main = list(`${line("T-002", "검색", false)}\n${line("T-002", "결제", false)}`, "");
+  const apart = make({ main, branch: main.replace(/\n$/, `${CART}\n`) });
+  const c = land(apart, "--ci");
+  assert.equal(c.code, 0, c.out);
+  assert.match(pushed(apart), /feat\/T-001-cart/);
+});
+
 test("land-ci: refuses where CI does not judge, on main and with loose files", () => {
   for (const o of [{ ci: false }, { git: { ...GIT, autoPush: false } }, { git: { ...GIT, needPR: false } }, { git: null }]) {
     const p = project(o);

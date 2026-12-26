@@ -1,0 +1,38 @@
+{
+  "feature": "task-number-twice",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "twice-new-fails",
+      "description": "브랜치가 이미 있는 작업 번호를 다른 작업에 또 쓰면 scripts/verify가 NOT VERIFIED로 끝나고 번호, 두 줄의 칸과 제목, 할 일을 말한다 (고치기 전: VERIFIED). 코드 블록 안의 예시 줄은 세지 않는다",
+      "steps": [
+        "완료된 T-002가 있는 TASKS.md를 기준 브랜치에 두고, 브랜치에서 예정 작업 T-002를 더해 scripts/verify를 돌린다",
+        "실패하고 T-002, Completed, Planned, 두 제목, 새 번호를 주라는 말이 나오는지 본다",
+        "브랜치의 작업에 새 번호를 주면 VERIFIED인지 본다. 코드 블록의 예시 T-001과 같은 번호의 작업이 하나 있어도 통과한다",
+        "기준 브랜치에 TASKS.md가 없고 새 TASKS.md에 겹친 번호가 있으면 실패하는지 본다"
+      ],
+      "verify": "node --test --test-name-pattern '^twice-new-fails' scripts/test/verify.test.mjs"
+    },
+    {
+      "id": "twice-old-noted",
+      "description": "기준 브랜치에 이미 겹친 번호가 있으면 scripts/verify는 번호를 note로 알리고 판정은 바꾸지 않는다. 그 번호를 한 번 더 쓰면 실패한다",
+      "steps": [
+        "기준 브랜치의 TASKS.md에 T-002가 두 줄 있는 프로젝트에서 다른 파일만 바꾸고 scripts/verify를 돌린다",
+        "VERIFIED이고 note에 T-002가 나오는지 본다",
+        "브랜치에서 T-002를 세 번째로 쓰면 실패하는지, T-002를 고치면서 T-003을 겹치게 하면(겹친 번호의 총수는 그대로) 실패하는지 본다"
+      ],
+      "verify": "node --test --test-name-pattern '^twice-old-noted' scripts/test/verify.test.mjs"
+    },
+    {
+      "id": "twice-land-says-why",
+      "description": "이 브랜치를 origin의 최신 기준 브랜치와 합치면 작업 번호가 겹치거나, 전부터 겹친 번호의 작업을 이 브랜치가 완료로 옮겼으면 scripts/land --ci가 번호와 작업 제목을 대고 거절하고 올리지 않는다. 다른 작업이 함께 끝났어도 같다 (고치기 전: 혼자면 이유 없이 거절, 함께면 그대로 올림)",
+      "steps": [
+        "로컬 main에는 없고 origin의 main에만 완료된 T-002가 있을 때, 다시 보기까지 끝난 T-001과 함께 다른 작업 T-002를 더한 브랜치에서 scripts/land --ci를 돌린다",
+        "거절하는 글에 T-002와 두 작업의 제목이 있고 아무것도 올리지 않았는지 본다",
+        "기준 브랜치에 T-002가 완료와 예정에 한 줄씩 있고 브랜치가 예정 줄을 완료로 옮긴 경우에도 같은지 본다",
+        "기준 브랜치에 전부터 겹친 다른 번호가 있고 브랜치가 그 번호를 건드리지 않았으면 그대로 올리는지 본다"
+      ],
+      "verify": "node --test --test-name-pattern '^twice-land-says-why' scripts/test/ci-judges.test.mjs"
+    }
+  ]
+}
