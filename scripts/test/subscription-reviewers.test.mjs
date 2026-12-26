@@ -651,7 +651,7 @@ case "$*" in
 esac
 exit 0
 `);
-  exe(path.join(fake.bin, "claude"), `#!/bin/bash\nprintf '%s\\n' "$@" >> "${path.join(fake.bin, "claude-prompts")}"\necho '{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":${FOUND}}'\n`);
+  exe(path.join(fake.bin, "claude"), `#!/bin/bash\nprintf '%s\\n' "$(cat)" >> "${path.join(fake.bin, "claude-prompts")}"\necho '{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":${FOUND}}'\n`);
   const frozen = path.join(tempDir("sub-frozen-"), "frozen");
   for (const f of ["verify", "audit-run", "worktree-deps"]) exe(path.join(frozen, "scripts", f), "#!/bin/bash\necho 'verify: VERIFIED'\n");
   writeFileSync(path.join(frozen, "workflow.config.json"), text);

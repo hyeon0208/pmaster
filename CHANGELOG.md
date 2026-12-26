@@ -36,6 +36,7 @@
 - `scripts/land` finds the commit message of a task that was just moved to `Completed`. With `git.autoCommit` false (the default) the printed commands said `<commit message>` although the task had a `commit:` field, and you had to pass `--message`. A follow-up task written into `TASKS.md` in the same change no longer hides the message either.
   - When a change finishes two tasks or none, no message is guessed: pass `--message`. With `git.autoCommit` true, a change that only adds a planned task is no longer committed under that task's message.
 - `scripts/pmx-session open` tells the new session to read the Next.js guides for server work too. When the server code is in the Next.js app (`stack.backend` is `nextjs`), a task that changes only the backend was given no guide, and nothing said so.
+- `/pmx-auto` reviews very long changes. The text for a session was given as a command argument, and the operating system limits how long that may be: with a long change in Korean, Japanese or Chinese the reviewer could not start, and the task was held. The text now goes in on standard input, for every session.
 
 ## v2.1.0
 
