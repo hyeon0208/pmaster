@@ -824,8 +824,8 @@ export function patchTargets(text, strip) {
 
 // A patch applied in `dir` must not write a protected path. A patch that cannot be read is blocked: it cannot be checked.
 function patchWrites(files, dir, strip, ctx, what) {
-  const rel = path.relative(ctx.root, dir);
-  const outside = rel === ".." || rel.startsWith("../") || path.isAbsolute(rel);
+  // Outside only when both the path as written and the real one are: one of dir and ctx.root may go through a link.
+  const outside = relIn(ctx.root, dir) === null && relIn(realish(ctx.root), realish(dir)) === null;
   if (outside && !otherOf(ctx, dir)) return null; // another repository or a scratch worktree
   if (!files.length) return `${what} reads the patch from a pipe, so its files cannot be checked; pass the patch file`;
   for (const f of files) {

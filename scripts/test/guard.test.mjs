@@ -434,6 +434,7 @@ function linkedProject() {
   const link = path.join(dir, "link");
   const outside = path.join(dir, "outside");
   for (const folder of [path.join(real, "backend"), path.join(real, "scripts"), outside]) mkdirSync(folder, { recursive: true });
+  spawnSync("git", ["init", "-q"], { cwd: real });
   symlinkSync(real, link);
   symlinkSync(outside, path.join(dir, "outside-link"));
   symlinkSync(path.join(real, "backend"), path.join(dir, "to-backend"));
@@ -485,6 +486,7 @@ test("patch-unread-through-link: a patch that cannot be read is blocked when onl
   for (const project of [real, link]) {
     assert.match(at("git diff | patch -p1", project, path.join(dir, "to-backend")) ?? "", /pipe/);
     assert.match(at("git diff | patch -p1", project, path.join(project, "leads-out")) ?? "", /pipe/, "blocked before, so still blocked");
+    for (const cwd of [real, link]) assert.match(at("git diff | git apply --directory=leads-out", project, cwd) ?? "", /pipe/, "blocked before, so still blocked");
     for (const folder of [outside, path.join(dir, "outside-link")]) assert.equal(at("git diff | patch -p1", project, folder), null);
   }
   assert.equal(at(`patch -p1 < ${plain}`, link, real), null);
