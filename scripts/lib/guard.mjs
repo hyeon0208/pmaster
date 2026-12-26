@@ -566,8 +566,13 @@ export function parse(cmd, { comments = false, groups = false, start = 0, closes
 // The tools that run the command written after them, all in this one table. valued: their options that take the next word as
 // a value. skip: the words of their own before the command. dir and text: the option that names the folder the command
 // runs in, and the one that holds the command as text; name: the option that says which text in the command stands for a name
-// the tool reads. What is glued to the option is the first group.
+// the tool reads. What is glued to the option is the first group. shell: the switch that makes the command text for a shell.
+// A package manager runs a command only after its word for that (sub), or with none when it is a deploy tool (bins: pnpm and
+// yarn run an installed tool by its name); its other words are its own. pkg: the command may carry a version.
 const TIMEOUT = { valued: /^(-[fpv]*[ks]|--(kill-after|signal))$/, skip: 1 };
+const NPM = { pkg: true, valued: /^(-[a-z]*[cwCL]|--(call|package|workspace|prefix|cache|registry|userconfig|globalconfig|loglevel|script-shell|node-options|tag|otp))$/, text: /^(?:-[abd-z]*c=?|--call(?:=|$))([\s\S]*)$/ };
+const PNPM = { pkg: true, valued: /^(-[CF]|--(package|allow-build|dir|prefix|filter|filter-prod|registry|reporter|loglevel|store-dir|env-file|cpu|os|libc|workspace-concurrency))$/, dir: /^(?:-C|--dir(?:=|$))([\s\S]*)$/, shell: /^(-[a-z]*c|--shell-mode)$/ };
+const YARN_BUN = { pkg: true, valued: /^(-p|--(package|cwd))$/, dir: /^--cwd(?:=|$)([\s\S]*)$/ };
 const RUNNERS = {
   env: { valued: /^(-[iv0]*[uCPa]|--unset|--chdir|--argv0)$/, dir: /^(?:-[iv0]*C|--chdir(?:=|$))([\s\S]*)$/, text: /^(?:-[iv0]*S|--split-string(?:=|$))([\s\S]*)$/ },
   command: {},
@@ -576,7 +581,15 @@ const RUNNERS = {
   time: { valued: /^(-[ahlpqv]*[fo]|--format|--output)$/ },
   sudo: { valued: /^(-[ABbEHiKklNnPSs]*[CDghpRrTtUu]|--(user|group|host|prompt|chdir|chroot|role|type|other-user|close-from|command-timeout))$/, dir: /^(?:-[ABbEHiKklNnPSs]*D|--chdir(?:=|$))([\s\S]*)$/ },
   nice: { valued: /^(-n|--adjustment)$/ },
-  npx: { valued: /^(-[pw]|--(package|workspace))$/, text: /^(?:-y?c=?|--call(?:=|$))([\s\S]*)$/ },
+  npx: { ...NPM, valued: new RegExp(`^-p$|${NPM.valued.source}`) }, // -p is --package here, a switch of npm exec
+  npm: { ...NPM, sub: /^(exec|x)$/ },
+  pnpm: { ...PNPM, sub: /^(dlx|exec)$/, bins: true },
+  pn: { ...PNPM, sub: /^(dlx|exec)$/, bins: true },
+  pnpx: PNPM,
+  pnx: PNPM,
+  yarn: { ...YARN_BUN, sub: /^(dlx|exec)$/, bins: true },
+  bun: { ...YARN_BUN, sub: /^x$/, bins: true },
+  bunx: YARN_BUN,
   builtin: {},
   timeout: TIMEOUT,
   gtimeout: TIMEOUT,
@@ -589,6 +602,7 @@ const RUNNERS = {
 };
 const WRAPPERS = new Set(Object.keys(RUNNERS));
 const FIRST_READING = new Set(["env", "command", "exec", "nohup", "time", "sudo", "nice", "npx", "builtin"]); // it stays as it was
+const VERSION = /(?<=[^/])@[^/:@]+$/; // vercel@latest, not vercel@npm:other
 const UNKNOWN = "$stdin"; // a name xargs reads, judged like any variable
 const flags = (args) => args.filter((a) => a.startsWith("-"));
 const operands = (args) => args.filter((a) => !a.startsWith("-"));
@@ -1038,6 +1052,21 @@ function rmTargets(bin, args) {
   return operands(args);
 }
 
+// The words after the tool, without a package manager's word for running a command, or null when it runs none here.
+function wordsBehind({ valued, sub, bins }, args) {
+  if (!sub) return args;
+  const own = [];
+  let w = args;
+  while (w[0]?.startsWith("-") || (bins && w[0] === "run")) { // yarn run -T vercel
+    const n = valued.test(w[0]) ? 2 : 1;
+    if (w[0] !== "run") own.push(...w.slice(0, n));
+    w = w.slice(n);
+  }
+  if (sub.test(w[0] ?? "")) return [...own, ...w.slice(1)];
+  return bins && DEPLOY.some(([re]) => re.test(w[0] ?? "")) ? [...own, ...w] : null;
+}
+const runsCommand = ([tool = "", ...args]) => WRAPPERS.has(path.basename(tool)) && wordsBehind(RUNNERS[path.basename(tool)], args) !== null;
+
 // The command behind env, sudo, timeout and the like, judged as if it stood alone: their options are read, env -C and
 // sudo -D are a cd for it, and the text of env -S and npx -c is read with the words after it as its arguments.
 function checkWrapped([wrapper, ...rest], ctx, depth) {
@@ -1045,8 +1074,9 @@ function checkWrapped([wrapper, ...rest], ctx, depth) {
   if (tool === "command" && /^-p?[vV]/.test(rest[0] ?? "")) return null; // only says where the command is
   if (ctx.behind >= 10) return "a command behind more than ten tools is too deep to check; run it without them";
   ctx = { ...ctx, behind: (ctx.behind ?? 0) + 1, fed: ctx.fed || tool === "xargs" };
-  const { valued, skip = 0, dir, text, name } = RUNNERS[tool];
-  let w = rest;
+  const { valued, skip = 0, dir, text, name, shell, pkg } = RUNNERS[tool];
+  let w = wordsBehind(RUNNERS[tool], rest);
+  let asText = false;
   let read = null; // the text that stands for a name
   while (w.length && (w[0].startsWith("-") || ASSIGNMENT.test(w[0]))) {
     const own = w.slice(0, valued?.test(w[0]) ? 2 : 1);
@@ -1058,6 +1088,7 @@ function checkWrapped([wrapper, ...rest], ctx, depth) {
     }
     const folder = dir?.exec(w[0]);
     if (folder) ctx = { ...ctx, cwd: absPath(folder[1] || w[1] || ".", ctx) };
+    if (shell?.test(w[0])) asText = true;
     const stands = name?.exec(w[0]);
     if (stands) read = stands[1] || own[1] || "{}";
     if (tool === "env" && own.some(envMovesAnswer)) ctx = { ...ctx, answerMoved: true };
@@ -1066,6 +1097,8 @@ function checkWrapped([wrapper, ...rest], ctx, depth) {
   w = w.slice(skip);
   if (tool === "repeat") while (LEADING.has(w[0])) w = w.slice(1); // repeat 3 do …; done
   if (read) w = w.map((a) => a.replaceAll(read, UNKNOWN));
+  if (asText) return checkBash(w.join(" "), ctx, depth + 1);
+  if (pkg && w.length) w = [w[0].replace(VERSION, ""), ...w.slice(1)];
   return envBashBlock(w.join(" ")) ?? checkSegment(w, ctx, depth);
 }
 
@@ -1105,7 +1138,7 @@ function checkSegment(words, ctx, depth) {
   if (w.some(setsAnswerVar)) ctx = { ...ctx, answerMoved: true }; // for a shell it starts (HOME=x bash -c '…')
   if (w.some((x) => /^GIT_\w+=/.test(x) && namesOther(ctx, x))) return "a git variable names the folder of another session of this run";
   while (w.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) w = w.slice(1);
-  if (ctx.opened && WRAPPERS.has(path.basename(w[0] ?? ""))) return checkWrapped(w, ctx, depth);
+  if (ctx.opened && runsCommand(w)) return checkWrapped(w, ctx, depth);
   if (ctx.fed && w.length) { // behind xargs: as written, and with a name xargs reads, which the guard cannot know
     ctx = { ...ctx, fed: false };
     return checkSegment(w, ctx, depth) ?? checkSegment([...w, UNKNOWN], ctx, depth);

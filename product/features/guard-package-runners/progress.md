@@ -15,3 +15,10 @@ T-172: npm exec와 pnpm dlx 뒤의 명령도 guard가 읽기.
 - 2026-12-27 approved: intent and acceptance (3 items) by 자율 작업
 - 2026-12-27 approved: acceptance (bug, 3 items) by 자율 작업
 - 2026-12-27 red: 세 항목의 verify가 모두 실패하는 것을 보고 기준과 시험을 커밋함
+- 2026-12-27 패키지 관리자의 하위 명령과 버전 읽기 구현 → 시험 7개 실패 → 7개 통과 (human interventions: 0)
+- 2026-12-27 확인(마친 코드): 실제 명령 70,770개에서 풀린 것 0개, 새로 막힌 것 51개(`vercel deploy` 44개, `vercel alias` 7개). 명령의 글은 보지 않고 막은 이유로만 셈(ADR 0046)
+- 2026-12-27 확인: guard를 쓰는 시험 파일을 모두 돌려 465개 통과, 1개 실패. 실패한 `main-ci-by-name`(`auto-without-protection.test.mjs`)은 다른 시험과 함께 돌 때 한 번 실패했고, 혼자 두 번 돌려 모두 통과함. 컴퓨터가 바쁘면 main에서도 실패한다고 이미 등록된 문제(T-169)임
+- 2026-12-27 확인 못 함: 패키지 관리자를 실제로 돌려 명령이 어떻게 전달되는지 견주는 시험(이 세션의 허락 검사가 거절해 하지 않음. 공식 문서, 도움말, npm의 소스로만 확인함)
+- 2026-12-27 확인 못 함: `bun`이 실행 낱말 없이 배포 도구를 실행하는지와 yarn 1의 `exec` 옵션(문서에서 직접 확인하지 못함)
+- 2026-12-27 확인 못 함: 전체 시험과 `scripts/verify`(CI가 돌림)
+- 2026-12-27 self-correct: nothing due
