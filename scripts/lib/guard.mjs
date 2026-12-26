@@ -630,7 +630,11 @@ const ORIGIN = /^origin$/i;
 const RUN_RECORD = /^(refs\/)?(pmx-auto\/|[^/]*\*)/i; // the record of an autonomous run (auto/record.mjs), also under refs/* or *
 const OWN_RECORD = "refs/pmx-auto/ on origin holds what a resume of autonomous work is checked against; only its runner writes or removes it";
 function movesTracking(sub, rest) {
-  const no = (what) => `${what} can move or drop origin's remote-tracking refs, which verify compares with; \`git fetch origin\` updates them (a person runs anything else)`;
+  // In a session of autonomous work git refuses that fetch too, and no person is there (docs/adr/0041).
+  const advice = process.env.PMX_AUTO_RUN
+    ? "the runner brings main, and git in this session reaches only repositories on this computer: go on with origin/main as it is"
+    : "`git fetch origin` updates them (a person runs anything else)";
+  const no = (what) => `${what} can move or drop origin's remote-tracking refs, which verify compares with; ${advice}`;
   const ops = operands(rest);
   if (sub === "fast-import") return no("git fast-import");
   if (sub === "update-ref") {
