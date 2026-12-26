@@ -19,3 +19,5 @@
 - 2026-12-27 확인 못 함: 실제 바깥 모델과 실제 밤샘 실행에서의 새 자리(가짜 `codex`·`claude`와 단위 테스트로만 확인)
 - 2026-12-27 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
 - 2026-12-27 self-correct: nothing due
+- 2026-12-27 verify: 완료 기준 3개, 관련 테스트 374개(검토, 자율 작업, 재개, guard, 위키·문서), `scripts/audit-run`, `npm run check:docs`·`check:skills`·`check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음, PR의 CI가 돌림 (human interventions: 0, none)
+- 2026-12-27 note: 사람이 수를 정한 실행의 리더가 `risky:` 줄을 안내받지 않는 틈을 T-195로 남김
