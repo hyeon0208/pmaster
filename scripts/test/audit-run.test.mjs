@@ -150,3 +150,45 @@ test("Kotlin tests in any Gradle module are audited, not only backend/ (pmx-adop
     assert.match(r.stdout, /removed-assertions\s+payment-mock\/src\/test\/kotlin\/PayTest\.kt/);
   });
 });
+
+const failsOn = (file, before, change, shown = file) => withRepo({ [file]: before }, change, (dir) => {
+  const r = run(dir);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.equal(r.stdout.split("removed-assertions").length, 2, `one finding: ${r.stdout}`);
+  assert.ok(r.stdout.includes(`removed-assertions  ${shown}: `), r.stdout);
+});
+
+test("wrapped-assertion: assertions put in a string or a block comment by lines around them count as removed", () => {
+  const spec = "frontend/src/a.test.ts";
+  const KT = "backend/src/test/PayTest.kt"; // not in src/test/kotlin
+  const js = (open = "", close = "") => `test("a", () => {\n  expect(f(1)).toBe(1);\n${open}  expect(f(2)).toBe(2);\n${close}});\n`;
+  const kt = (open = "", close = "") => `class PayTest : StringSpec({\n  f(1) shouldBe 1\n${open}  f(2) shouldBe 2\n${close}})\n`;
+  failsOn(spec, js(), (d) => commit(d, { [spec]: js("  const old = `\n", "  `;\n") }));
+  failsOn(spec, js(), (d) => write(d, spec, js("/*\n", "*/\n")));
+  failsOn(KT, kt(), (d) => commit(d, { [KT]: kt('  val old = """\n', '  """\n') }));
+  failsOn(KT, kt(), (d) => commit(d, { [KT]: kt("/*\n", "*/\n") }));
+  failsOn(TEST, body(30), (d) => {
+    sh(d, `git mv ${TEST} scripts/test/renamed.test.mjs`);
+    commit(d, { "scripts/test/renamed.test.mjs": body(30).replace("{\n", "{\n/*\n").replace(/\}\);\n$/, "*/\n});\n") }, "rename");
+  }, "scripts/test/renamed.test.mjs");
+  // After a lone backtick in the text of a page the whole file is read wrongly on both sides: the changed lines still tell.
+  const page = (more) => `render(<p>a \` b</p>);\nexpect(a).toBe(1);\n${more}f(\`y\`);\n`;
+  failsOn(spec, page("expect(b).toBe(2);\n"), (d) => commit(d, { [spec]: page("") }));
+});
+
+test("assertion-after-regex: an assertion removed after a regular expression with a comment sign is seen", () => {
+  const line = "  assert.match(x, /[/*]/);";
+  failsOn(TEST, body(1).replace("  assert", `${line} assert.ok(y);\n  assert`), (d) => commit(d, { [TEST]: body(1).replace("  assert", `${line}\n  assert`) }));
+});
+
+test("a test file that becomes a link to a copy of itself counts as removed, and a new test file is no error", () => {
+  failsOn(TEST, body(3), (d) => {
+    write(d, "copy.mjs", body(3));
+    rmSync(path.join(d, TEST));
+    symlinkSync("../../copy.mjs", path.join(d, TEST));
+  });
+  withRepo({ [TEST]: body(1) }, (d) => commit(d, { "scripts/test/new.test.mjs": body(2) }), (dir) => {
+    const r = run(dir);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  });
+});

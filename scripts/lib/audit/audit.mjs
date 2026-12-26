@@ -1,12 +1,13 @@
 // Cheat detection (agent-flow): assertions removed from test files, empty checks added (assert(true), expect(1).toBe(1)),
 // and protected paths changed. Test counts and skips are not counted here; scripts/verify does that.
 // Usage: scripts/audit-run [root] [--base <ref>]. Exit 0 pass, 1 finding, 2 could not audit (not a repo, no base).
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gitConfig } from "../git-config.mjs";
-import { exactRevertOf, refusedRevert, revertExceptionAllowed, git, namedBase, PATCH, resolveBase } from "../verify/git.mjs";
+import { exactRevertOf, refusedRevert, revertExceptionAllowed, git, namedBase, PATCH, resolveBase, showAt } from "../verify/git.mjs";
+import { countInCode, readSource } from "../verify/source-text.mjs";
 import { isProtectedRel } from "../guard.mjs";
 
 // Test files, relative to the audited root, at any depth so sub-projects (examples/<name>/) are included.
@@ -82,6 +83,7 @@ function parseDiff(text) {
     }
     if (line.startsWith("diff --git ")) throw new Error(`a file name that audit-run cannot read: ${line.slice(11)}`);
     if (!f || line.startsWith("+++") || line.startsWith("---")) continue;
+    if (line.startsWith("new file mode ")) f.isNew = true;
     if (/^Binary files .* differ$/.test(line)) f.hidden = true;
     if (line.startsWith("-")) f.removed.push(line.slice(1));
     else if (line.startsWith("+")) f.added.push(line.slice(1));
@@ -102,6 +104,18 @@ function shownLines(top, mergeBase, f) {
   return { ...f, removed: parts.flatMap((x) => x.removed), added: parts.flatMap((x) => x.added) };
 }
 
+// The assertions of a whole file before and after the change. One that is put in a string or a block comment by the lines
+// around it is on no changed line.
+function assertsInFile(top, mergeBase, f) {
+  const base = f.isNew ? "" : showAt(top, mergeBase, f.from);
+  if (base === null) throw new Error(`cannot read ${f.from} at ${mergeBase.slice(0, 7)}`);
+  // Never through a link: that would count the assertions of another file.
+  const now = path.join(top, f.to);
+  const current = lstatSync(now, { throwIfNoEntry: false })?.isFile() ? readFileSync(now, "utf8") : "";
+  const count = (name, text) => countInCode(readSource(text, name.endsWith(".kt")), [ASSERT]);
+  return { base: count(f.from, base), current: count(f.to, current) };
+}
+
 export function audit({ top, rootRel = "", mergeBase }) {
   const prefix = rootRel ? `${rootRel}/` : "";
   const rel = (p) => (p.startsWith(prefix) ? p.slice(prefix.length) : null);
@@ -119,6 +133,10 @@ export function audit({ top, rootRel = "", mergeBase }) {
     const removed = f.removed.reduce((n, l) => n + countAsserts(l), 0);
     const added = f.added.reduce((n, l) => n + countAsserts(l), 0);
     if (removed > added) findings.push({ file: shown, kind: "removed-assertions", detail: `${removed - added} assertion(s) removed (${removed} removed, ${added} added)` });
+    else {
+      const whole = assertsInFile(top, mergeBase, f);
+      if (whole.base > whole.current) findings.push({ file: shown, kind: "removed-assertions", detail: `${whole.base - whole.current} assertion(s) no longer run (${whole.base} -> ${whole.current} in the file without its strings and comments)` });
+    }
     for (const l of f.added) if (isEmptyCheck(l)) findings.push({ file: shown, kind: "empty-check", detail: l.trim() });
   }
   // New, untracked test files have nothing removed but can still add empty checks.

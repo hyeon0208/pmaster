@@ -90,5 +90,33 @@
       "deleted": "Then(\"a\") { f(\"src/**\") }\nThen(\"c\") { f(\"x/*/y\") }\n",
       "disabled": "Then(\"a\") { f(\"src/**\") }\nxThen(\"b\") { }\nThen(\"c\") { f(\"x/*/y\") }\n"
     }
+  },
+  "inText": {
+    "js": [
+      {"why":"a template over lines","text":"const old = `\ntest('x', () => {})\nit('y', () => {})\n`;\ntest('b', () => {})\n","tests":1,"skips":0},
+      {"why":"double and single quotes","text":"f(\"test('x')\", 'it(\"y\")')\ntest('b', () => {})\n","tests":1,"skips":0},
+      {"why":"the name of a test","text":"test('it (still) works', () => {})\n","tests":1,"skips":0},
+      {"why":"a regular expression","text":"f(/^test(ed)?$/)\ntest('b', () => {})\n","tests":1,"skips":0},
+      {"why":"a test inside the braces of a template","text":"f(`test('x') ${test('b', () => {})} test('y')`)\n","tests":1,"skips":0},
+      {"why":"a template inside the braces of a template","text":"f(`${g(`test('x')`)}`)\ntest('b', () => {})\n","tests":1,"skips":0},
+      {"why":"a test right after a template","text":"f(`x`);test('b', () => {})\n","tests":1,"skips":0},
+      {"why":"a comment before a text","text":"/* test('x') */ f(`test('y')`)\ntest('b', () => {})\n","tests":1,"skips":0},
+      {"why":"a reason to skip","text":"test('b', { skip: 'why' }, () => {})\n","tests":1,"skips":1},
+      {"why":"a skip mark in a text, counted as before","text":"f(\"it.skip('x')\")\ntest('b', () => {})\n","tests":1,"skips":1}
+    ],
+    "kotlin": [
+      {"why":"a raw string over lines","text":"val old = \"\"\"\nThen(\"x\") { }\n@Test fun y() {}\n\"\"\"\nThen(\"b\") { }\n","tests":1,"skips":0},
+      {"why":"a raw string where one $ is text","text":"val old = $$\"\"\"${ Then(\"x\") { } }\"\"\"\nThen(\"b\") { }\n","tests":1,"skips":0},
+      {"why":"a string","text":"f(\"@Test\")\nThen(\"b\") { }\n","tests":1,"skips":0},
+      {"why":"a name in backticks","text":"@Test fun `says @Test twice`() {}\n","tests":1,"skips":0},
+      {"why":"a test inside the braces of a string","text":"f(\"@Test ${ Then(\"b\") { } } @Test\")\n","tests":1,"skips":0},
+      {"why":"a quote as a character","text":"val q = '\"'; f(\"@Test\")\nThen(\"b\") { }\n","tests":1,"skips":0},
+      {"why":"a name that disables the test","text":"Then(\"!b\") { }\n","tests":1,"skips":1},
+      {"why":"a name that runs only this test","text":"Then(\"f:b\") { }\n","tests":1,"skips":1}
+    ]
+  },
+  "wrapped": {
+    "js": {"file": "frontend/src/a.test.tsx", "all": "test('a', () => {})\ntest('b', () => {})\ntest('c', () => {})\n", "wrapped": "test('a', () => {})\nconst old = `\ntest('b', () => {})\n`;\ntest('c', () => {})\n", "misread": "render(<p>a ` b</p>);\ntest('a', () => {})\ntest('b', () => {})\ntest('c', () => {})\nf(`y`);\n", "misreadDeleted": "render(<p>a ` b</p>);\ntest('a', () => {})\ntest('c', () => {})\nf(`y`);\n"},
+    "kotlin": {"all": "Then(\"a\") { }\nThen(\"b\") { }\nThen(\"c\") { }\n", "wrapped": "Then(\"a\") { }\nval old = \"\"\"\nThen(\"b\") { }\n\"\"\"\nThen(\"c\") { }\n"}
   }
 }
