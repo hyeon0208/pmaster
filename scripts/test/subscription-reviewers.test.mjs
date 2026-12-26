@@ -761,6 +761,21 @@ test("auto-codex-seat: Codex reads a task's first review only, and never the bug
   assert.match(x.fake.prompt(), /the person's request/);
 });
 
+test("auto-codex-seat: a wrong entry in the project's list is logged and takes no seat, and one without its key is not called", async () => {
+  const model = (name, keyEnv) => ({ name, provider: "openai-compatible", model: "m", baseUrl: "http://127.0.0.1:9", keyEnv });
+  const x = runnerFor({ config: { crossReview: { enabled: true, reviewers: [{ name: "old", provider: "gemini" }, model("away", "SUB_TEST_API_KEY"), model("other", "LOCAL_API_KEY")] } } });
+  process.env.SUB_TEST_API_KEY = "sub-test-key";
+  try {
+    await x.go();
+  } finally {
+    delete process.env.SUB_TEST_API_KEY;
+  }
+  assert.match(readFileSync(path.join(x.r.runDir, "log.jsonl"), "utf8"), /"event":"models-not-used","why":\["old: model is required"\]/);
+  const why = Object.fromEntries(x.stored().map((s) => [s.seat, s.why]));
+  assert.match(why["fresh-2"], /fetch failed/, "its key was found, and nothing listens there");
+  assert.match(why["goal-3"], /^no API key: set LOCAL_API_KEY /);
+});
+
 test("auto-codex-seat: one failure ends it for the run, and the record and the report say why Claude took over", async () => {
   const failing = { "usage limit reached": { exec: "echo 'usage limit reached' >&2; exit 1" }, "API key": { login: `echo '${API_KEY_LINE}' >&2` } };
   for (const [why, how] of Object.entries(failing)) {

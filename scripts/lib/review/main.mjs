@@ -15,7 +15,7 @@ import { appendFileSync, existsSync, readFileSync, realpathSync } from "node:fs"
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { buildMaterial, callReviewer, enabled, loadKeys, readConfig, redactor, reviewerProblems, secretProblem } from "../cross-review.mjs";
+import { buildMaterial, callReviewer, enabled, loadKeys, outsideModels, readConfig, redactor, reviewerProblems, secretProblem } from "../cross-review.mjs";
 import { attended } from "../auto/hook.mjs";
 import { paths, stateDir } from "../auto/state.mjs";
 import { configLang } from "../auto/text.mjs";
@@ -25,7 +25,7 @@ import { REAL_COMMITS, resolveBase } from "../verify/git.mjs";
 import { inProgress, readTasks } from "../verify/tasks.mjs";
 import { changeOf } from "./change.mjs";
 import { configRange, decidesMerge, DEFAULT, parseRange, perspectiveText, rangeText, RELATED_TESTS, reviewerCount, riskyPath, seats, sizeOf, touchesScreen, withheldText } from "./lineup.mjs";
-import { autoRun, codexAnswer, loginProblem, markCodexFailed, questionOf, savedAnswer, shortReason, withCodex } from "./subscription.mjs";
+import { autoRun, codexAnswer, loginProblem, markCodexFailed, questionOf, savedAnswer, shortReason } from "./subscription.mjs";
 
 const TIMEOUT_MS = 120_000;
 const LANG = { en: "English", ko: "Korean", zh: "Chinese" };
@@ -159,14 +159,15 @@ function claudeBrief(seat, stage, slug, { base, mergeBase }, config, held) {
   ].join("\n");
 }
 
-function record({ stage, slug, count, size, range, from, risky, lineup, unused, broken = [], opinions }) {
+// outsideSeats: how many seats the outside models had at first; Claude may have taken them since (note).
+function record({ stage, slug, count, size, range, from, risky, lineup, outsideSeats, unused, broken = [], opinions }) {
   const now = new Date();
   const pad = (n) => String(n).padStart(2, "0");
   const when = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
   const lines = [
     `## Review (${stage}) ${when} ${slug ?? "(no feature)"}`,
     "",
-    `Reviewers: ${count} (size ${size}, range ${rangeText(range)}${from ? ` from ${from}` : ""}${risky && range === DEFAULT ? `, risky: ${risky}` : ""})`,
+    `Reviewers: ${count} (size ${size}, range ${rangeText(range)}${from ? ` from ${from}` : ""}${risky ? `, risky: ${risky}` : ""})`,
     "",
     "### Lineup",
     "",
@@ -176,7 +177,8 @@ function record({ stage, slug, count, size, range, from, risky, lineup, unused, 
     "",
   ];
   for (const r of broken) lines.push(`${r.name ?? r.provider}: not used, bad config (${reviewerProblems(r).join("; ")})`, "");
-  if (unused.length) lines.push(`Not used (more models than seats): ${unused.map((r) => r.name ?? r.provider).join(", ")}`, "");
+  for (const r of unused.filter((r) => r.refused)) lines.push(`${r.name ?? r.provider}: not used, ${r.refused}`, "");
+  if (unused.length) lines.push(`Not used (${outsideSeats ? "more models than seats" : "every seat is Claude's"}): ${unused.map((r) => r.name ?? r.provider).join(", ")}`, "");
   lines.push("### Opinions", "");
   if (!opinions.length) lines.push("No outside model answered here; the Claude sub-agents report to the leader.", "");
   for (const o of opinions) lines.push(`#### ${o.seat}: ${o.name}`, "", o.text.trim(), "");
@@ -241,12 +243,13 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
   } catch (e) {
     return { code: 2, out: "", err: `scripts/review: ${e.message}` };
   }
-  const listed = enabled(config) && Array.isArray(config.crossReview.reviewers) ? config.crossReview.reviewers.filter((r) => !reviewerProblems(r).length) : [];
-  const models = withCodex(listed, codexAnswer(root, env));
-  const broken = enabled(config) && Array.isArray(config.crossReview.reviewers) ? config.crossReview.reviewers.filter((r) => reviewerProblems(r).length) : [];
-  const lineup = seats({ stage, count, screen, external: models });
+  const listed = enabled(config) && Array.isArray(config.crossReview.reviewers) ? config.crossReview.reviewers : [];
+  const keys = listed.length ? loadKeys(root, listed, env) : {};
+  const models = outsideModels(listed, codexAnswer(root, env), keys);
+  const broken = listed.filter((r) => reviewerProblems(r).length);
+  const lineup = seats({ stage, count, screen, external: models, risky: Boolean(risky) });
   const used = lineup.filter((s) => s.kind === "external").length;
-  const unused = models.slice(used);
+  const unused = models.filter((r) => !lineup.some((s) => s.reviewer === r));
   const m = buildMaterial(root, stage, slug, config);
   if (m.error) return { code: m.error.startsWith("nothing to review") ? 0 : 2, out: m.error.startsWith("nothing to review") ? `review: ${m.error}` : "", err: m.error.startsWith("nothing to review") ? "" : `scripts/review: ${m.error}` };
 
@@ -254,7 +257,6 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
   const opinions = [];
   let warning = "";
   if (used) {
-    const keys = loadKeys(root, models, env);
     const redact = redactor(keys);
     const secret = secretProblem(m.material, keys);
     if (secret) {
@@ -283,7 +285,7 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
       opinions.sort((a, b) => lineup.findIndex((s) => s.id === a.seat) - lineup.findIndex((s) => s.id === b.seat));
     }
   }
-  const text = record({ stage, slug, count, size, range, from, risky, lineup, unused, broken, opinions });
+  const text = record({ stage, slug, count, size, range, from, risky, lineup, outsideSeats: used, unused, broken, opinions });
   const claude = lineup.filter((s) => s.kind === "claude");
   const briefs = claude.length ? ["### Claude sub-agent briefs", "", `Start each as its own sub-agent (Agent tool) at the same time, with a fresh context:`, "", ...claude.map((s) => claudeBrief(s, stage, slug, base, config, used ? m.held : []))].join("\n") : "";
   let saved = "";

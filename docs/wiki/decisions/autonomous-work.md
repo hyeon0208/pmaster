@@ -11,6 +11,7 @@ description: 자율 작업(/pmx-auto)에서 무엇을 왜 골랐고, 무엇을 �
 | 봉인한 상태로만 이어 감 | 꺼진 사이 이 컴퓨터의 기록이 바뀔 수 있음 | 이어 가기를 없애기 | AI | [0020](../../adr/0020-resume-from-sealed-state.md) |
 | 구독 중인 Codex에는 사람이 답한 뒤에만 코드를 보냄 | 한 번 보낸 코드는 되돌려 받을 수 없음 | 로그인돼 있으면 바로 쓰기 | hyeonjun | [0021](../../adr/0021-code-to-openai-after-persons-answer.md) |
 | 기본 검토자 1명, 위험하면 2~3명 | 작은 작업에도 여럿이 붙어 느렸음 | 보호 파일 전체를 위험으로 보기 | 수는 사람, 세부 기준은 AI | [0022](../../adr/0022-one-reviewer-by-default.md) |
+| 위험한 작업은 둘째 자리가 보안부터 보고 Claude가 맡음 | 보안이 다른 관점 뒤에 붙었고, 코드를 돌리지 못하는 바깥 모델이 맡기도 했음 | 순서는 두고 바깥 모델만 앉히지 않기, 2명일 때 Codex 빼기 | AI | [0047](../../adr/0047-security-leads-the-second-seat.md) |
 | 판정하는 저장소를 따로 둠 | 검사한 것과 머지되는 것이 달라질 수 있었음 | 위험한 표시를 하나씩 막기 | AI | [0023](../../adr/0023-judged-in-a-repository-of-its-own.md) |
 | 실행기 하나가 기본 2개까지 함께 만들고 하나씩 머지 | 겹치지 않는 작업도 앞 작업을 기다렸음 | 준비된 것부터 머지하기 | 큰 그림은 사람, 세부는 AI | [0027](../../adr/0027-one-runner-several-leaders.md) |
 | 바뀐 git 설정은 되돌리고 계속, 표시가 바뀌면 멈춤 | 설정 하나 때문에 죄 없는 작업까지 그 밤에 끝나지 못함 | 리더마다 저장소를 따로 주기 | hyeonjun | [0032](../../adr/0032-changed-git-settings-are-put-back.md) |

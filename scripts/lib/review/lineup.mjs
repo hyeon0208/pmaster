@@ -46,6 +46,7 @@ export const PERSPECTIVES = {
   },
 };
 export const ORDER = ["bugs", "fresh", "goal", "structure", "security", "tests", "screen"];
+const RISKY_ORDER = ["bugs", "security", ...ORDER.filter((p) => !["bugs", "security"].includes(p))];
 
 // Reviewers by size (intent 3): tiny 1, small 2, normal 3, large 4, large with a screen 5.
 export const SIZES = { tiny: 1, small: 2, normal: 3, large: 4 };
@@ -127,11 +128,21 @@ export function split(list, n) {
   return seats;
 }
 
+// More seats for a commit that already had some (kept): those stay as they are, and each new one has the next perspective
+// of the list that leads none of them.
+const withMore = (kept, list, n) => [...kept, ...list.filter((p) => !kept.some(([lead]) => lead === p)).slice(0, n - kept.length).map((p) => [p])];
+
 // The seats: [{ id, lead, perspectives, persona, kind: "claude" | "external", reviewer? }]. Outside models take seats
 // from the front, except a code review's bugs seat, which Claude keeps (it runs the code). A model left over is unused.
-export function seats({ stage, count, screen = false, external = [] }) {
-  const list = ORDER.filter((p) => p !== "screen" || screen);
-  const out = split(list, count).map((perspectives, i) => ({
+// risky: security leads the second seat, and the seat that has it is never an outside model's (docs/adr/0047). Only a code
+// review with two seats keeps the ordinary ones while an outside model can be called (not refused, see outsideModels):
+// Claude has security there too, and that model, whatever its place in the list, gets the seat the person was told of.
+// kept: the perspectives of each seat at an earlier review of the same commit.
+export function seats({ stage, count, screen = false, external = [], risky = false, kept }) {
+  const canCall = external.some((r) => !r?.refused);
+  const order = risky && (kept || !(stage === "code" && count === 2 && canCall)) ? RISKY_ORDER : ORDER;
+  const list = order.filter((p) => p !== "screen" || screen);
+  const out = (kept ? withMore(kept, list, count) : split(list, count)).map((perspectives, i) => ({
     id: `${perspectives[0]}-${i + 1}`,
     lead: perspectives[0],
     perspectives,
@@ -139,9 +150,11 @@ export function seats({ stage, count, screen = false, external = [] }) {
     kind: "claude",
   }));
   const queue = external.filter((r) => count > 1 || !r?.subscription); // the only seat goes to someone who can open the code
+  if (risky) queue.sort((a, b) => Boolean(a?.refused) - Boolean(b?.refused));
   for (const s of out) {
     if (!queue.length) break;
     if (stage === "code" && s.lead === "bugs") continue;
+    if (risky && s.perspectives.includes("security")) continue;
     Object.assign(s, { kind: "external", reviewer: queue.shift() });
   }
   return out;

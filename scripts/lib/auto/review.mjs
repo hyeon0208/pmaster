@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { enabled, isSecretFile, loadKeys, callReviewer, neverSent, readConfig as readCrossConfig, redactor, secretProblem } from "../cross-review.mjs";
+import { enabled, isSecretFile, loadKeys, callReviewer, neverSent, outsideModels, readConfig as readCrossConfig, redactor, secretProblem } from "../cross-review.mjs";
 import { runWithLimits } from "./claude.mjs";
 import { nameSuffix } from "./copy.mjs";
 import { readJson } from "./state.mjs";
@@ -18,7 +18,7 @@ import { validate } from "../json-schema.mjs";
 import { changeOf } from "../review/change.mjs";
 import { apartVars, ORIGIN_MAIN } from "../verify/git.mjs";
 import { DEFAULT, PERSPECTIVES as SHARED, parseRange, perspectiveText, RELATED_TESTS, reviewerCount, seats, sizeOf, split, touchesScreen, withheldText } from "../review/lineup.mjs";
-import { codexFailed, markCodexFailed, shortReason, withCodex } from "../review/subscription.mjs";
+import { codexFailed, markCodexFailed, shortReason } from "../review/subscription.mjs";
 
 // The perspectives and personas are shared with scripts/review (review-unify); the final check adds "together".
 export const PERSPECTIVES = {
@@ -32,8 +32,8 @@ const CRITICAL = "goal not met; something that worked is broken; data loss; secr
 
 // The reviewers of one commit (review-unify intent 3): the count the runner picked, every perspective split over them,
 // outside models in the seats after the first, Claude always on bugs (it can run the code; only Claude closes criticals).
-export function lineup({ count, changed = [], external = [] }) {
-  return seats({ stage: "code", count, screen: touchesScreen(changed), external }).map((s) => ({ ...s, perspective: s.lead }));
+export function lineup({ count, changed = [], external = [], risky, kept }) {
+  return seats({ stage: "code", count, screen: touchesScreen(changed), external, risky: Boolean(risky), kept }).map((s) => ({ ...s, perspective: s.lead }));
 }
 
 // How many reviewers a commit needs: the size of the whole change against main inside the approved range (or, when the
@@ -62,6 +62,8 @@ export function rangeProblem(run) {
 // One review round of a task: the count inside the approved range by the whole change against main, measured as
 // scripts/review measures it (records left out, renames as both paths), never fewer than an earlier round (kept in
 // task.need), and that many seats. No valid range: no seats, and the reason to stop the run.
+// task.seatsAt: for each reviewed commit, the perspectives of its seats. The gate counts the seats that answered on a commit
+// by name, so in its later rounds they stay the same and a higher count only adds to them.
 export function roundPlan({ wt, head, base = ORIGIN_MAIN, run, task, external = [], light = false }) {
   const change = changeOf(wt, base, head);
   const need = reviewNeed({ range: run.reviewers, ...change, prev: task.need });
@@ -69,13 +71,16 @@ export function roundPlan({ wt, head, base = ORIGIN_MAIN, run, task, external = 
   // Too small for a reviewer (auto-fast), unless it is risky or an earlier round of the task already had one.
   if (light && !change.risky && !task.need) return { need: 0, light: true, change, seats: [] };
   task.need = need;
-  return { need, change, seats: lineup({ count: need, changed: change.changed, external }) };
+  const seatsAt = (task.seatsAt ??= {});
+  const list = lineup({ count: need, changed: change.changed, external, risky: change.risky, kept: seatsAt[head] });
+  seatsAt[head] = list.map((s) => s.perspectives);
+  return { need, change, seats: list };
 }
 
 // The outside models of a round. The person's Codex, as approved on the start screen, reads only a task's first review,
 // and none any more once it failed in this run: it uses up their subscription.
-export function roundModels(run, task, listed, runDir) {
-  return withCodex(listed, run.codex === "yes" && (task.codexAsked || codexFailed(runDir)) ? null : run.codex);
+export function roundModels(run, task, listed, runDir, keys) {
+  return outsideModels(listed, run.codex === "yes" && (task.codexAsked || codexFailed(runDir)) ? null : run.codex, keys);
 }
 
 // A patch as the reviewers are given it. diff: every file's part, the longest ones cut to one length when all of it is too
