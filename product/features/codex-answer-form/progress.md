@@ -20,3 +20,6 @@
 - 2026-12-26 확인 못 함: 실제 Codex와 OpenAI가 이 엄격한 형식을 받는지(가짜 `codex`로만 확인, 실제로 부르는 것은 T-111에서 사람의 허락 뒤)
 - 2026-12-26 확인 못 함: 형식 때문에 자리를 잃는 일이 실제로 줄었는지(견줄 기록이 없음)
 - 2026-12-26 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-27 verify: 자율 작업·검토·문서의 관련 테스트 파일 24개를 더 돌려 309개 통과, 1개 실패(`auto-without-protection`의 `main-ci-by-name`). 부하 38쯤(코어 11)에서 고치지 않은 main(d534597)의 사본과 나란히 3번 돌려 둘 다 3번 모두 같은 실패라 이 변경과 상관없음(T-169). 앞의 5개와 합쳐 파일 29개, 405개 통과. `scripts/verify`와 전체 테스트는 돌리지 않음 (human interventions: 0, none)
+- 2026-12-27 note: 결정 기록(docs/adr)은 따로 쓰지 않음. 되돌리기 어려운 결정이 없고, 왜 그렇게 했는지는 `docs/wiki/architecture/autonomous-review.md`에 있음(T-160과 같음)
+- 2026-12-27 self-correct: nothing due
