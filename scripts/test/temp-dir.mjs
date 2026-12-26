@@ -11,7 +11,9 @@ process.env.TMPDIR = own;
 process.on("exit", () => {
   try {
     rmSync(own, { recursive: true, force: true, maxRetries: 3 });
-  } catch {} // a left folder fails no test
+  } catch (e) {
+    console.error(`temp-dir: could not remove ${own} (${e.code ?? e.message})`); // told, but it fails no test
+  }
 });
 
 export const tempDir = (prefix) => mkdtempSync(path.join(own, prefix));

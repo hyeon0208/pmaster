@@ -12,6 +12,9 @@ import { planFiles, workflowConfig } from "../lib/install/install.mjs";
 import { saveSetup, setCrossReview, setEnvKey } from "../lib/pmx-config.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
+// A session of autonomous work has these: the codex answer would then be read from its run.
+for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_")) delete process.env[k];
+
 const repo = path.join(import.meta.dirname, "..", "..");
 const script = path.join(repo, "scripts", "cross-review");
 const gitleaksPath = spawnSync("sh", ["-c", "command -v gitleaks"], { encoding: "utf8" }).stdout.trim();
@@ -69,12 +72,12 @@ function fakeCodex(answer = "codex says: missing error case") {
   return { bin, mark, prompt: path.join(bin, "prompt") };
 }
 
-// Only node and gitleaks, through links: the folders they are installed in may hold a real codex too.
-function withoutCodex() {
-  const bin = tempDir("without-codex-");
-  symlinkSync(process.execPath, path.join(bin, "node"));
-  symlinkSync(gitleaksPath, path.join(bin, "gitleaks"));
-  return bin;
+// A PATH with only these tools and the system's, through links: the folders they are installed in may hold others too
+// (a real codex, gitleaks).
+function pathWith(tools) {
+  const bin = tempDir("only-tools-");
+  for (const [name, file] of Object.entries(tools)) symlinkSync(file, path.join(bin, name));
+  return `${bin}:/usr/bin:/bin`;
 }
 
 function run(dir, args, env = {}) {
@@ -187,7 +190,7 @@ test("criterion 3: rate limit, timeout, missing key, bad config and missing code
       { name: "codex", provider: "codex" },
     ];
     const dir = project({ crossReview: { enabled: true, reviewers } }, { ".env": `LOCAL_API_KEY=${KEY}\n` });
-    const r = await run(dir, ["plan", "demo"], { PATH: `${withoutCodex()}:/usr/bin:/bin` });
+    const r = await run(dir, ["plan", "demo"], { PATH: pathWith({ node: process.execPath, gitleaks: gitleaksPath }) });
     assert.equal(r.code, 0, r.err);
     assert.match(r.out, /#### good \(good-model\)\n\ngood opinion/);
     assert.match(r.out, /### Left out/);
@@ -201,15 +204,36 @@ test("criterion 3: rate limit, timeout, missing key, bad config and missing code
   }
 });
 
+// Tests of this file in a process of their own, as TAP: a skipped one is "ok ... # SKIP".
+function innerTests(pattern, vars) {
+  const env = { ...process.env, ...vars };
+  delete env.NODE_TEST_CONTEXT; // else the inner node --test runs nothing
+  return spawnSync(process.execPath, ["--test", "--test-reporter=tap", "--test-name-pattern", pattern, import.meta.filename], { encoding: "utf8", timeout: 120_000, env });
+}
+
 // Homebrew puts codex in the same folder as gitleaks: the test above must not reach it (network, usage limit).
 test("real-codex-not-called: the missing codex test passes with a codex installed beside gitleaks and never calls it", { skip }, () => {
   const cx = fakeCodex();
   symlinkSync(gitleaksPath, path.join(cx.bin, "gitleaks"));
-  const env = { ...process.env, PATH: `${cx.bin}:${process.env.PATH}` };
-  delete env.NODE_TEST_CONTEXT; // else the inner node --test runs nothing
-  const r = spawnSync(process.execPath, ["--test", "--test-reporter=tap", "--test-name-pattern", "^criterion 3: rate limit", import.meta.filename], { encoding: "utf8", timeout: 120_000, env });
+  const r = innerTests("^criterion 3: rate limit", { PATH: `${cx.bin}:${process.env.PATH}` });
   assert.equal(existsSync(cx.mark), false, "the installed codex was called");
-  assert.match(r.stdout, /^ok \d+ - criterion 3: rate limit/m);
+  assert.match(r.stdout, /^ok \d+ - criterion 3: rate limit[^#\n]*$/m, `it did not run: ${r.stdout}`);
+  assert.equal(r.status, 0, r.stdout);
+});
+
+// The folder node is installed in may hold both too (an npm prefix, /usr/local/bin).
+test("node-folder-unseen: the missing codex and missing gitleaks tests pass with both installed beside node", () => {
+  const cx = fakeCodex();
+  symlinkSync(process.execPath, path.join(cx.bin, "node"));
+  writeFileSync(path.join(cx.bin, "gitleaks"), "#!/bin/sh\ncat > /dev/null\n");
+  chmodSync(path.join(cx.bin, "gitleaks"), 0o755);
+  // Node resolves links in process.execPath, so the inner test is told that it runs from this folder.
+  const preload = path.join(cx.bin, "node-folder.mjs");
+  writeFileSync(preload, `process.execPath = ${JSON.stringify(path.join(cx.bin, "node"))};\n`);
+  const r = innerTests("^criterion 3: rate limit|^criterion 4: without", { PATH: `${cx.bin}:${process.env.PATH}`, NODE_OPTIONS: `--import=${preload}` });
+  assert.equal(existsSync(cx.mark), false, "the codex beside node was called");
+  assert.match(r.stdout, /^ok \d+ - criterion 3: rate limit[^#\n]*$/m, r.stdout);
+  assert.match(r.stdout, /^ok \d+ - criterion 4: without[^#\n]*$/m, r.stdout);
   assert.equal(r.status, 0, r.stdout);
 });
 
@@ -265,7 +289,7 @@ test("criterion 4: without gitleaks nothing is sent (fails closed)", async () =>
   const srv = await server(() => ({ text: "x" }));
   try {
     const dir = project({ crossReview: { enabled: true, reviewers: [local("a", srv.url)] } }, { ".env": `LOCAL_API_KEY=${KEY}\n` });
-    const r = await run(dir, ["plan", "demo"], { PATH: `/usr/bin:/bin:${path.dirname(process.execPath)}` });
+    const r = await run(dir, ["plan", "demo"], { PATH: pathWith({ node: process.execPath }) });
     assert.equal(r.code, 1);
     assert.match(r.err, /gitleaks not found/);
     assert.equal(srv.requests.length, 0);

@@ -405,6 +405,28 @@ test("git apply, git am and patch are checked by the files the patch writes", ()
   assert.match(blocked("git diff | git apply"), /pipe/);
 });
 
+// git prints the real path of its folder; the project may be opened through a link (every temp folder on macOS is one).
+test("patches of protected files are blocked when the project's path goes through a link", () => {
+  const dir = tempDir("pmx-guard-linked-");
+  const real = path.join(dir, "real");
+  const link = path.join(dir, "link");
+  mkdirSync(path.join(real, "backend"), { recursive: true });
+  symlinkSync(real, link);
+  spawnSync("git", ["init", "-q"], { cwd: real });
+  const patch = (name, file) => {
+    writeFileSync(path.join(dir, name), `--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n-a\n+b\n`);
+    return path.join(dir, name);
+  };
+  const prot = patch("prot.patch", "scripts/verify");
+  const plain = patch("plain.patch", "backend/A.kt");
+  const at = (command, cwd) => checkBash(command, { root: link, cwd, cfg: AGENT_GIT });
+  for (const cwd of [link, real]) for (const c of ["git apply", "git am", "cd backend && git apply", `git -C ${link} apply`, `git -C ${real} apply`]) {
+    assert.match(at(`${c} ${prot}`, cwd) ?? "", /protected path/, `${c} in ${path.basename(cwd)}`);
+    assert.equal(at(`${c} ${plain}`, cwd), null, `${c} of an ordinary file in ${path.basename(cwd)}`);
+  }
+  assert.match(at(`patch -p1 < ${prot}`, link) ?? "", /protected path/);
+});
+
 test("adopted-scripts-unprotected: an adopted project's own scripts are writable, pmaster's are not; elsewhere all of scripts/ stays guarded", async () => {
   const { PMASTER_SCRIPTS } = await import("../lib/guard.mjs");
   const adopted = { ...AGENT_GIT, adopted: true };
