@@ -488,3 +488,50 @@ test("final-logs-stay: the folder the final check names outlives the later failu
   assert.ok(existsSync(dir));
   assert.deepEqual(old.map((d) => existsSync(d)), [false, true, true, true, true, true], "the oldest that nothing names is removed");
 });
+
+// ---------- three-security-findings (T-185) ----------
+
+test("three-security-findings-1: the first finding stays fixed", () => {
+  const record = recordOf([{ name: "unit", status: "fail", tests: ["name of a test"] }]);
+  const task = (id, status, more = {}) => ({ ...heldTask(id, undefined), status, ...more });
+  const bodyOf = (tasks, final, publicRepo) => buildReport({ ...runOf(tasks), status: "stopped", stopReason: "stop" }, { repo: "o/r", publicRepo, final }).body;
+  const passed = { verify: "VERIFIED", ci: "success", reviewers: 1, criticals: 0, failed: null };
+  const failed = { ...passed, verify: "NOT VERIFIED", failed: "f", failedCheck: record };
+  for (const id of ["FINAL-FIX", "T-2"]) {
+    for (const status of ["held", "merged", "working"]) {
+      const failing = task(id, status, { failedChecks: [record] });
+      for (const more of [{ toldSecurity: true }, { detail: "d" }]) {
+        for (const final of [null, passed, failed]) {
+          const tasks = [task("T-1", "merged", more), failing];
+          assert.equal(bodyOf(tasks, final, true).includes("name of a test"), false, `${id} ${status}`);
+          assert.ok(bodyOf(tasks, final, false).includes("name of a test"), `${id} ${status}`);
+        }
+      }
+      const others = [task("T-1", "merged"), failing];
+      assert.equal(bodyOf(others, { ...failed, secret: ["s"] }, true).includes("name of a test"), false, `${id} ${status}`);
+      assert.ok(bodyOf(others, { ...failed, secret: [] }, true).includes("name of a test"), `${id} ${status}`);
+    }
+  }
+});
+
+test("three-security-findings-2: the second finding stays fixed", () => {
+  const status = "fail) @someone <b>x</b> `y` (";
+  const { body } = buildReport(runOf([heldTask("T-1", [recordOf([{ name: "unit", status, tests: ["t"] }])])]), { repo: "o/r", publicRepo: true });
+  const [line] = linesOf(body);
+  assert.ok(inCode(line).some((c) => c.includes("@someone")), line);
+  assert.doesNotMatch(line.replace(/`[^`]*`/g, ""), /[`<@]/, line);
+});
+
+test("three-security-findings-3: the third finding stays fixed", () => {
+  const home = tempDir("acl-parent-");
+  const to = path.join(home, "checks");
+  mkdirSync(path.join(to, "a"), { recursive: true });
+  writeFileSync(path.join(home, "stays"), "");
+  const kept = Array.from({ length: 6 }, () => ({ dir: null }));
+  for (const dir of [`${to}/..`, `${to}/.`, to, `${to}/a/..`, `${to}/a/../..`, home, "", null, 5]) {
+    checkLogs.addCheck([{ dir }, ...kept.slice(1)], { dir: null }, to);
+    assert.ok(existsSync(path.join(home, "stays")) && existsSync(path.join(to, "a")), String(dir));
+  }
+  checkLogs.addCheck([{ dir: path.join(to, "a") }, ...kept.slice(1)], { dir: null }, to);
+  assert.deepEqual([existsSync(path.join(to, "a")), existsSync(to)], [false, true]);
+});
