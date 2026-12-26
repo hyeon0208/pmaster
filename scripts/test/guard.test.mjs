@@ -1091,6 +1091,88 @@ test("guard-behind-tools: more than ten tools in front of a command are blocked,
   assert.ok(performance.now() - start < 2000, `${Math.round(performance.now() - start)} ms`);
 });
 
+// T-172: the command behind a package runner is judged as if it stood alone. Strings for the guard function only; none is run.
+// The options are read as the tools' own docs, help and (npm) source say.
+const PACKAGE_RUNNERS = [
+  "npm exec", "npm exec --", "npm x --", "npm exec --package=x --", "npm exec --package x -y --", "npm -w web exec --", "npm --prefix web exec", "npm --prefix=web -y x",
+  "pnpm dlx", "pnpm --package=x dlx", "pnpm dlx --package x --allow-build y", "pnpm exec", "pnpm exec --", "pnpm -r exec", "pnpm --filter web exec", "pnpm -F web --reporter silent exec",
+  "pn dlx", "pn exec", "pnpx", "pnpx --package x", "pnx",
+  "yarn dlx", "yarn dlx -p x", "yarn dlx --package x -q", "yarn exec", "yarn exec --",
+  "bunx", "bunx --bun", "bunx -p x", "bunx --package x", "bun x", "bun x --bun", "/opt/homebrew/bin/npm exec --",
+];
+
+test("guard-package-runners: a command behind npm exec, pnpm dlx and the like is judged by the rules it has alone", () => {
+  behind(PACKAGE_RUNNERS.map((tool) => (c) => `${tool} ${c}`));
+});
+
+test("guard-package-runners: a command given as text", () => {
+  behind([
+    (c) => `npm exec -c '${c}'`,
+    (c) => `npm exec --call='${c}'`,
+    (c) => `npm x --package x --call '${c}'`,
+    (c) => `npm -c '${c}' exec`,
+    (c) => `npx -qc '${c}'`,
+    (c) => `pnpm exec -c '${c}'`,
+    (c) => `pnpm -r exec --shell-mode '${c}'`,
+    (c) => `pnpx --package x -c '${c}'`,
+    (c) => `pnpm dlx -c --package x '${c}'`,
+  ]);
+  assert.ok(blocked("pnpm exec -c 'git push' origin main"), "the words after the text belong to it");
+});
+
+test("guard-package-runners: with other tools, groups and nested shells", () => {
+  behind([
+    (c) => `timeout 60 npm exec -- ${c}`,
+    (c) => `env -u FOO pnpm dlx ${c}`,
+    (c) => `ls | xargs -n 1 npm exec -- ${c}`,
+    (c) => `find . -name x -exec pnpm exec ${c} \\;`,
+    (c) => `npm exec -- env -u FOO ${c}`,
+    (c) => `pnpm exec bash -c '${c}'`,
+    (c) => `if true; then { yarn dlx ${c}; }; fi`,
+    (c) => `cd web && bash -c "npm exec -- ${c}"`,
+  ]);
+  assert.ok(blocked("ls | xargs npm publish"));
+});
+
+test("guard-package-runners: the folder pnpm, yarn and bun work in", () => {
+  for (const form of [(d) => `pnpm -C ${d} exec`, (d) => `pnpm exec -C ${d}`, (d) => `pnpm --dir=${d} exec`, (d) => `pnpm --dir ${d} dlx`, (d) => `yarn --cwd ${d} exec`, (d) => `yarn --cwd=${d} exec`, (d) => `bun --cwd=${d} x`]) {
+    assert.ok(blocked(`${form("scripts/lib")} tee guard.mjs`), form("scripts/lib"));
+    assert.equal(blocked(`${form("docs")} tee guard.mjs`), null, form("docs"));
+  }
+});
+
+test("guard-package-runners: the package manager's own commands and text are read as before", () => {
+  for (const c of ["npm publish", "npm publish --access public", "timeout 60 npm publish"]) assert.ok(blocked(c), c);
+  for (const c of [
+    "npm test", "npm install", "npm install vercel", "npm run build", "npm run exec vercel", "npm link", "npm exec", "npm --prefix web test", "npm view vercel",
+    "pnpm add vercel", "pnpm install", "pnpm -r build", "pnpm --filter web test", "yarn add vercel@latest", "yarn", "bun test", "bun install",
+    "pnpm exec eslint -c eslint.config.js .", "npm exec -- eslint -c eslint.config.js .", "npm exec -- tsc --noEmit", "pnpm dlx create-vite web",
+    'git commit -m "fix: npm exec -- vercel deploy is blocked"', "grep -rn 'pnpm dlx vercel deploy' docs",
+  ]) assert.equal(blocked(c), null, c);
+  assert.ok(blocked("npm exec -- vercel deploy"), "the deploy itself is");
+});
+
+test("guard-package-version: a version after the name changes nothing", () => {
+  for (const tool of ["npx", "npx -y", "npm exec --", "pnpm dlx", "pnpx", "yarn dlx", "bunx", "npx --prefix web", "npx -y --registry https://r.example.com"]) {
+    for (const name of ["vercel", "vercel@latest", "vercel@50.1.0", "vercel@^50", "'vercel@>=50'"]) {
+      for (const c of ["deploy", "--prod", "", "alias set a b"]) assert.ok(blocked(`${tool} ${name} ${c}`), `${tool} ${name} ${c}`);
+      for (const c of ["ls", "env ls"]) assert.equal(blocked(`${tool} ${name} ${c}`), null, `${tool} ${name} ${c}`);
+    }
+    for (const c of ["eslint@9 .", "@scope/name@1.2.3 deploy", "@scope/name deploy", "create-vite@latest web"]) assert.equal(blocked(`${tool} ${c}`), null, `${tool} ${c}`);
+  }
+});
+
+test("guard-package-bins: a deploy tool that pnpm, yarn or bun runs by its name", () => {
+  for (const c of [
+    "pnpm vercel deploy", "pnpm --filter web vercel deploy", "pn vercel --prod", "pnpm -C web vercel", "yarn vercel --prod", "yarn run vercel deploy", "yarn run -T vercel deploy",
+    "yarn --cwd web fly deploy", "bun run vercel deploy", "timeout 60 pnpm vercel deploy", "yarn npm publish",
+  ]) assert.ok(blocked(c), c);
+  for (const c of [
+    "pnpm vercel ls", "yarn docker build .", "pnpm rm -rf x", "pnpm patch x", "pnpm deploy out", "pnpm install", "yarn install", "bun install", "pnpm add vercel", "yarn remove vercel",
+    "pnpm env use --global 24", "pnpm run build", "yarn run -T tsc",
+  ]) assert.equal(blocked(c), null, c);
+});
+
 test("guard-find-exec: a command behind -exec, -execdir, -ok and -okdir is judged by the rules it has alone", () => {
   behind(["-exec", "-execdir", "-ok", "-okdir"].flatMap((exec) => [
     (c) => `find . -name '*.log' ${exec} ${c} \\;`,
