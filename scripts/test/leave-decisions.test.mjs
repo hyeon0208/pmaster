@@ -115,7 +115,7 @@ test("unconfirmed-left-out: a task whose feature has a hard-to-reverse decision 
     assert.deepEqual(r.kept, ["T-1"], hard);
     assert.match(lineOf(r.screen, "T-6"), /cart/, hard);
   }
-  const decided = ["없음", "Library: pg, 확인: hyeonjun, 2026-12-23", "Library: pg", "Library: pg, 확인 자율 작업 2026-12-18", "Until then write `확인: 아직`"].map((x) => HARD(`- ${x}`));
+  const decided = ["없음", "Library: pg, 확인: hyeonjun, 2026-12-23", "Library: pg", "Library: pg, 확인 자율 작업 2026-12-18", "Until then write `확인: 아직`"].map((x) => HARD(`- ${x}`)).concat(`The part after \`<!-- pmx:hard-decisions -->\` with the words 확인: 아직\n\n${HARD("- 없음")}`);
   for (const hard of decided) assert.deepEqual(project({ hard }).prepare(task("T-1"), task("T-6")).kept, ["T-1", "T-6"], hard);
 });
 

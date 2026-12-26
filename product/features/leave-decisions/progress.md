@@ -14,3 +14,9 @@ T-110: 자율 작업이 사람이 정할 작업을 빼고 이유를 보임.
 - 2026-12-26 decision: 자율 작업이 정한 되돌리기 어려운 결정은 `확인 자율 작업 <날짜>`로 적고 막지 않음 — 의견 둘과 기획 검토가 같음 (by 자율 작업)
 - 2026-12-26 review: plan 2 reviewers, 14 findings (11 fixed)
 - 2026-12-26 approved: acceptance (bug, 5 items) by 자율 작업
+- 2026-12-26 red: `test: leave-decisions acceptance criteria` — 테스트 6개가 고치기 전 코드에서 모두 실패
+- 2026-12-26 fix: `person-decides.mjs`를 더하고 `prepare`가 사람이 정할 작업을 뺌. 실제 `TASKS.md`로 돌려 보니 표시 줄을 본문에서 말하는 기획(이 기능의 것)을 잘못 빼서, 한 줄로 따로 있는 표시만 보게 고치고 테스트를 더함. 기획 93개 가운데 걸리는 것은 `fullstack` 하나
+- 2026-12-27 verify: 완료 기준 5개 통과. 관련 테스트 파일 78개를 돌림. 실패 둘: `no-stray-korean`(정해진 말을 글 표로 옮겨 고침, 다시 통과), `main-ci-by-name`(T-169의 기다리는 시간 문제, 따로 돌리면 통과). 마지막 코드로 `prepare`를 쓰는 파일을 다시 돌려 통과. `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음 (human interventions: 0, none)
+- 2026-12-27 확인 못 함: 실제 Claude Code 창에서 뺀 작업이 여럿일 때 시작 화면이 어떻게 보이는지
+- 2026-12-27 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-27 self-correct: nothing due

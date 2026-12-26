@@ -31,6 +31,7 @@ import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, main
 import { notice, notify } from "./notify.mjs";
 import { dropOrigin, originEnv, originRepo } from "./origin.mjs";
 import { nextTask, pairsOf, parallelOf, isOver, Turns } from "./order.mjs";
+import { personDecides } from "./person-decides.mjs";
 import { beforeFile, isMark, leftChanged, MARK_FILES, ownState, publicName, SharedGit } from "./shared-git.mjs";
 import { oneLine, statusText } from "./hook.mjs";
 import { finalPlan, givenOf, noteCodex, outsideChange, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundModels, roundPlan, unkeptReviews } from "./review.mjs";
@@ -1711,6 +1712,23 @@ function pairLines({ beside, apart, unknown }, parallel, s) {
   return [together.length ? `${s.together}${s.togetherUpTo(parallel, some(together))}` : s.noneTogether, ...(others.length ? [`${s.apart}${others.join(", ")}`] : [])];
 }
 
+// The list of a start in two: kept, and leftOut with why a person has to decide each. A mark counts in this folder and on
+// origin/main, where the leaders begin.
+function splitForPerson(root, tasks) {
+  const here = (rel) => (existsSync(path.join(root, rel)) ? readFileSync(path.join(root, rel), "utf8") : null);
+  const onMain = (rel) => {
+    const r = git(root, "show", `${ORIGIN_MAIN}:${rel}`);
+    return r.ok ? r.out : null;
+  };
+  const [folder, main] = [here, onMain].map((read) => personDecides(read, tasks));
+  const leftOut = tasks.map((task, i) => ({ task, why: folder[i] ?? main[i] })).filter((x) => x.why);
+  const gone = new Set(leftOut.map((x) => x.task));
+  const kept = tasks.filter((t) => !gone.has(t));
+  const goneIds = new Set([...gone].map((t) => t.id).filter(Boolean));
+  return { kept: kept.map((t) => ({ ...t, after: t.after.filter((id) => !goneIds.has(id)) })), leftOut };
+}
+const leftOutLines = (leftOut, s) => (leftOut.length ? [s.leftOut(leftOut.length), ...leftOut.map(({ task, why }) => `  - ${task.id ? `${task.id} ` : ""}${task.title} (${s.leftOutWhy[why.kind](why.of)})`)] : []);
+
 // The task that a leader's command is about: the one whose work folder it is called in (Runner.workDir). With one task at
 // work it can only be that one. unknown: several are, and it was called somewhere else.
 function calledFor(run, root) {
@@ -1761,13 +1779,20 @@ async function main(argv, { checked = false } = {}) {
     const list = Array.isArray(data) ? data : data.tasks;
     if (!Array.isArray(list) || !list.length || list.some((t) => !oneLine(t.title))) return console.error("pmx-auto prepare: tasks must be a non-empty list of { id, title, why }"), 2;
     // Every text is one visible line, on the screen and in what the leader gets (start-binding).
-    const tasks = list.map((t) => ({ ...t, id: oneLine(t.id) || undefined, title: oneLine(t.title), why: oneLine(t.why), depends: t.depends?.map(oneLine), dependsWhy: oneLine(t.dependsWhy), after: [].concat(t.after ?? []).map(oneLine), files: [].concat(t.files ?? []).map(oneLine) }));
+    const listed = list.map((t) => ({ ...t, id: oneLine(t.id) || undefined, title: oneLine(t.title), why: oneLine(t.why), depends: t.depends?.map(oneLine), dependsWhy: oneLine(t.dependsWhy), after: [].concat(t.after ?? []).map(oneLine), files: [].concat(t.files ?? []).map(oneLine) }));
     const notes = [].concat(data.notes ?? []).map(oneLine);
     // A task with depends is skipped when those are not merged, so the person sees why on the start screen (auto-guard).
-    const noWhy = tasks.filter((t) => t.depends?.length && !t.dependsWhy);
+    const noWhy = listed.filter((t) => t.depends?.length && !t.dependsWhy);
     if (noWhy.length) return console.error(`pmx-auto prepare: ${noWhy.map((t) => t.id ?? t.title).join(", ")}: depends needs dependsWhy (why it cannot work unless those are merged first). When only the order matters, use "after" instead: the task then starts when those are merged or held.`), 2;
-    const early = tasks.filter((t, i) => t.after.some((id) => !tasks.slice(0, i).some((x) => x.id === id)));
+    const early = listed.filter((t, i) => t.after.some((id) => !listed.slice(0, i).some((x) => x.id === id)));
     if (early.length) return console.error(`pmx-auto prepare: ${early.map((t) => t.id ?? t.title).join(", ")}: "after" can only name tasks that come earlier in this list`), 2;
+    const s = textOf(lang).start;
+    const { kept: tasks, leftOut } = splitForPerson(root, listed);
+    if (!tasks.length) {
+      const { promptId, sessionId, words, at } = pending;
+      writeJson(p.pending, { promptId, sessionId, words, at }); // an earlier screen must not start either
+      return console.error(`pmx-auto prepare: a person has to decide every task of this list, so nothing can start. Tell the person this as it is, and do not change these records yourself:\n${leftOutLines(leftOut, s).join("\n")}`), 2;
+    }
     // How many at once (split-work-run): the person's words for this run, else auto.parallel; and which of them do not overlap.
     let parallel;
     try {
@@ -1789,7 +1814,6 @@ async function main(argv, { checked = false } = {}) {
     if (![undefined, false].includes(data.subscription) && (data.subscription !== true || codex !== "yes")) return console.error('pmx-auto prepare: "subscription" can only be false (leave the subscribed Codex out of this run); a person turns it on by answering scripts/review subscription'), 2;
     // The whole start screen, kept with the tasks and the range it shows: the hook starts only for this text and [start]
     // label, so the model copies it as it is.
-    const s = textOf(lang).start;
     const range = parseRange(reviewers);
     const reviewLine = range === DEFAULT ? s.reviewersDefault : s.reviewers(reviewers, data.reviewers !== undefined, range.min === range.max, range.min < 3);
     const cross = readCrossConfig(root);
@@ -1799,7 +1823,7 @@ async function main(argv, { checked = false } = {}) {
     const screen = [
       s.question, "", s.tasks(tasks.length, overnightEstimate(pastTaskMinutes(dir), lang, tasks.length > 1 ? parallel : 1)),
       ...tasks.flatMap((t, i) => [`  ${i + 1}. ${t.id ? `${t.id} ` : ""}${t.title}${t.depends?.length ? s.after(t.depends.join(", "), t.dependsWhy) : ""}`, ...(t.why ? [s.why(t.why)] : [])]),
-      s.ends(tasks.length), ...(parallel > 1 && tasks.length > 1 ? pairLines(pairs, parallel, s) : []), s.review(reviewLine), ...(codex === "yes" ? [s.codex] : []), s.report, s.ready,
+      ...leftOutLines(leftOut, s), s.ends(tasks.length), ...(parallel > 1 && tasks.length > 1 ? pairLines(pairs, parallel, s) : []), s.review(reviewLine), ...(codex === "yes" ? [s.codex] : []), s.report, s.ready,
       ...(shown.length ? [s.notes(shown.join(" / "))] : []),
     ].join("\n");
     writeJson(p.pending, { ...pending, tasks, notes, reviewers, parallel, lang, codex, screen });

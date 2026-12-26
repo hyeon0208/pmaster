@@ -2,6 +2,7 @@
 description: 자율 작업의 시작과 끝: 시작 승인, main 보호 규칙 확인, 끝을 알리기, 사람에게 보이는 글의 언어와 PR 본문
 paths:
   - scripts/lib/auto/hook.mjs
+  - scripts/lib/auto/person-decides.mjs
   - scripts/lib/auto/notify.mjs
   - scripts/lib/auto/text.mjs
   - scripts/lib/auto/watch.mjs
@@ -22,6 +23,16 @@ paths:
 - 제목·이유·알아 둘 것 등의 줄바꿈과 숨은 문자(제어, 폭 없는, 방향 바꿈)는 `prepare`가 빈칸으로 바꾼다. 화면 글에 있으면 hook은 줄바꿈으로 센다. 그래서 가짜 줄을 만들지 못한다.
 - 같은 호출에서 다른 질문을 함께 물었으면 승인하지 않는다.
 - 시작을 골랐는데 시작하지 않으면(글이 다름, 다른 언어의 질문, 준비 안 됨, 1시간 지남) 모델에게 이유(다른 줄)를 알리고 사람의 창에도 `systemMessage`로 바로 알린다. `pending.json`은 남아 같은 요청에서 다시 물을 수 있다.
+
+## 사람이 정할 작업 빼기 (T-110, `scripts/lib/auto/person-decides.mjs`)
+
+`prepare`는 사람이 정할 작업을 목록에서 빼고, 시작 화면에 번호, 제목, 이유를 한 줄씩 보인다. 남는 작업이 없으면 앞서 준비한 화면도 지우고 거절한다. 무엇이 사람이 정할 작업인지는 [정책](../policy/autonomous-merge.md)에 있다.
+
+- 판단은 모델이 쓰는 작업 파일이 아니라 `TASKS.md`와 기능의 `intent.md`로 한다. 이 폴더의 것과 이 컴퓨터가 마지막으로 받은 origin/main의 것을 모두 보고, 한쪽이라도 그렇다고 하면 뺀다. 작업 파일로 예외를 두는 길은 없다.
+- 확인이 남았다는 것은 `<!-- pmx:hard-decisions -->` 절의 정해진 말로만 안다: `확인: 아직`, `confirmed: not yet`, `确认：尚未`. `pmx-plan`의 틀이 이 말로 시작한다.
+- `depends`는 끝나지 않은 작업만 따라간다. `after`가 뺀 작업을 가리키면 그 번호만 지운다.
+- 번호를 모르는 작업은 번호 칸과 제목에 든 `T-` 번호, `TASKS.md`와 같은 제목으로 찾는다.
+- 잡지 못하는 것: 확인을 아예 적지 않은 결정, `TASKS.md`에 `feature`가 없는 작업의 기획, `TASKS.md`에서 찾을 수 없게 적은 작업, 도는 중에 `add-task`로 더한 작업(T-191). 표시를 지우거나 확인을 적은 것이 사람인지도 알 수 없다.
 
 ## main 보호 규칙 (T-144, `docs/adr/0033`)
 
