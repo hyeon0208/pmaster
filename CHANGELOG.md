@@ -5,7 +5,7 @@
 - WEAKER: `/pmx-auto` starts when `main` has no protection rule or no required CI, or when GitHub does not let it read them. The start screen or `scripts/pmx-auto check` says so. Before, it did not start.
 - WEAKER: `/pmx-auto` merges a pull request without waiting for its CI when the same checks passed on this computer. A CI failure seen by then still stops the merge, and where CI is the judge or GitHub requires its checks, it waits as before.
 - WEAKER: `/pmx-auto` goes on when no CI ran on `main` after a merge, and says so in the report. Before, the run stopped.
-- The guard reads the command behind `npm exec` (`npm x`), `pnpm dlx`, `pnpm exec`, `pnpx`, `yarn dlx`, `yarn exec`, `bunx`, `bun x` and `bun exec`, and judges it by the rules it has when written alone. Before, `npm exec -- vercel deploy` passed while `npx vercel deploy` was blocked.
+- The guard reads the command behind `npm exec` (`npm x`, `npm exe`), `pnpm dlx`, `pnpm exec`, `pnpx`, `yarn dlx`, `yarn exec`, `bunx`, `bun x` and `bun exec`, and judges it by the rules it has when written alone. Before, `npm exec -- vercel deploy` passed while `npx vercel deploy` was blocked.
   - A version after the name changes nothing: `npx vercel@latest --prod` is blocked like `npx vercel --prod`.
   - `pnpm vercel deploy`, `yarn vercel deploy` and `bun run vercel deploy` are blocked too. The package managers' own commands (`npm install`, `pnpm add vercel`) are read as before.
   - An option it does not know, such as `--cafile ca.pem`, does not hide the command after it. More than twenty such options before the command are blocked.

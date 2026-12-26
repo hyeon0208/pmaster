@@ -1190,6 +1190,33 @@ test("guard-package-runners: many options and runners in front of each other are
   assert.ok(performance.now() - start < 2000, `${Math.round(performance.now() - start)} ms`);
 });
 
+// Two commands on one line with the same words are two commands when the folder or the input file differs.
+test("guard-package-runners: the same command again, in another folder or with another input", () => {
+  const dir = tempDir("pmx-guard-patch-");
+  const diff = (file) => `--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n-a\n+b\n`;
+  writeFileSync(path.join(dir, "ok.patch"), diff("docs/a.md"));
+  writeFileSync(path.join(dir, "bad.patch"), diff("workflow.config.json"));
+  for (const c of ["npx -p x patch -p1", "npx timeout 60 patch -p1", "timeout 60 npx patch -p1", "npm exec -- git apply", "pnpm dlx patch -p1", "timeout 60 patch -p1"]) {
+    const [ok, bad] = ["ok", "bad"].map((name) => `${c} < ${dir}/${name}.patch`);
+    assert.equal(blocked(`${ok}; ${ok}`), null, ok);
+    for (const line of [bad, `${ok}; ${bad}`, `${ok} && ${bad}`, `! ${ok}; ! ${bad}`]) assert.ok(blocked(line), line);
+  }
+  for (const c of ["pnpm exec tee guard.mjs", "npm exec -- tee guard.mjs", "npx -p x tee guard.mjs"]) {
+    assert.equal(blocked(`${c}; ${c}`), null, c);
+    assert.ok(blocked(`${c}; cd scripts/lib; ${c}`), c);
+  }
+  assert.equal(blocked("timeout 5 npx rm -rf /tmp/x"), null);
+  assert.ok(blocked("timeout 5 npx rm -rf /tmp/x; ls | xargs npx rm -rf /tmp/x"), "behind xargs it deletes more");
+  assert.match(blocked(`timeout 5 npx git status; ${"nohup ".repeat(10)}npx git status`) ?? "", /run it without them/);
+  assert.ok(blocked(`npm exec -- scripts/review code; HOME=/tmp/x npm exec -- scripts/review code`));
+});
+
+test("guard-package-runners: npm's other spellings, and a folder named like a deploy tool", () => {
+  for (const c of ["npm exe -- vercel deploy", "npm exec --yes true vercel deploy", "npm --offline false exec vercel deploy", "npx --yes true vercel deploy"]) assert.ok(blocked(c), c);
+  for (const c of ["yarn --cwd vercel", "pnpm -C vercel", "pnpm --dir terraform import", "pnpm -C vercel install"]) assert.equal(blocked(c), null, c);
+  for (const c of ["yarn --cwd vercel vercel deploy", "pnpm -C vercel vercel deploy", "pnpm --dir=vercel vercel deploy"]) assert.ok(blocked(c), c);
+});
+
 test("guard-package-version: a version after the name changes nothing", () => {
   for (const tool of ["npx", "npx -y", "npm exec --", "pnpm dlx", "pnpx", "yarn dlx", "bunx", "npx --prefix web", "npx -y --registry https://r.example.com"]) {
     for (const name of ["vercel", "vercel@latest", "vercel@50.1.0", "vercel@^50", "'vercel@>=50'"]) {

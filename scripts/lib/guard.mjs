@@ -595,7 +595,7 @@ const PNPM = { dir: /^(?:-C|--dir(?:=|$))([\s\S]*)$/, shell: /^(-[a-z]*c|--shell
 const CWD = /^--cwd(?:=|$)([\s\S]*)$/;
 const PACKAGE_RUNNERS = {
   npx: NPM,
-  npm: { ...NPM, sub: /^(exec|x)$/ },
+  npm: { ...NPM, sub: /^(exec?|x)$/ }, // npm takes exe for exec
   pnpm: { ...PNPM, sub: /^(dlx|exec)$/, bins: true },
   pn: { ...PNPM, sub: /^(dlx|exec)$/, bins: true },
   pnpx: PNPM,
@@ -1105,7 +1105,7 @@ function checkPackageRunner(tool, w, ctx, depth, how = { runs: !PACKAGE_RUNNERS[
     const command = [word.replace(VERSION, ""), ...words.slice(1)];
     return envBashBlock(command.join(" ")) ?? checkSegment(command, behind, depth);
   };
-  const judge = (words) => once(ctx.passed, [tool, words, how, depth, ctx.cwd, Boolean(ctx.answerMoved), ctx.behind, ctx.fed], () => commandAt(words));
+  const judge = (words) => once(ctx, [tool, words, how, depth], () => commandAt(words));
   while (w[0]?.startsWith("-") || ASSIGNMENT.test(w[0] ?? "")) {
     const [option, next] = w;
     const line = text?.exec(option);
@@ -1114,16 +1114,16 @@ function checkPackageRunner(tool, w, ctx, depth, how = { runs: !PACKAGE_RUNNERS[
       if (r) return r;
     }
     if (shell?.test(option)) how = { ...how, asText: true };
-    const both = next !== undefined && !next.startsWith("-") && !SWITCHES.test(option) && !ASSIGNMENT.test(option);
-    if (both) {
+    const folder = dir?.exec(option);
+    const value = next !== undefined && !next.startsWith("-") && !ASSIGNMENT.test(option) && (!SWITCHES.test(option) || /^(true|false)$/.test(next)); // --yes false
+    if (value && !folder) {
       how = { ...how, both: how.both + 1 };
       if (how.both > 20) return `${tool} with more than twenty options before the command is too long to check`;
       const r = judge(w.slice(1));
       if (r) return r;
     }
-    const folder = dir?.exec(option);
     if (folder) ctx = { ...ctx, cwd: absPath(folder[1] || next || ".", ctx) };
-    w = w.slice(both ? 2 : 1);
+    w = w.slice(value && !folder?.[1] ? 2 : 1);
   }
   return judge(w);
 }
@@ -1280,13 +1280,14 @@ export function checkBash(command, ctx, depth = 0) {
   if (depth > 4) return "command nesting is too deep to check";
   const passed = ctx.passed ?? new Set();
   const read = (opened) => readCommand(command, { ...ctx, passed, opened }, depth);
-  return once(passed, [command, depth, ctx.cwd, Boolean(ctx.answerMoved)], () => envBashBlock(command) ?? read(false) ?? read(true) ?? read("shell"));
+  return once({ ...ctx, passed }, [command, depth], () => envBashBlock(command) ?? read(false) ?? read(true) ?? read("shell"));
 }
 
 // The readings meet the same commands: each is judged once, or every level of nesting would double the time. A block
-// ends the whole call, so what comes up again has passed.
-function once(passed, what, judge) {
-  const key = JSON.stringify(what);
+// ends the whole call, so what comes up again has passed. All of ctx that a command can change (folder, input, tools before
+// it) is part of what was judged; left out are what stays the same for the whole call, and which reading it is.
+function once({ passed, root, cfg, transcript, others, run, grant, opened, ...state }, what, judge) {
+  const key = JSON.stringify([what, state]);
   if (passed.has(key)) return null;
   passed.add(key);
   return judge();
@@ -1324,7 +1325,7 @@ function readCommand(command, ctx, depth) {
     }
     const wrapped = groups && seg.words.some((w) => WRAPPERS.has(path.basename(w))); // read differently when opened
     const r = (groups ? envBashBlock(seg.words.join(" ")) : null)
-      ?? once(ctx.passed, [seg.words, seg.inputs, depth, local.cwd, Boolean(local.answerMoved), wrapped], () => checkSegment(seg.words, { ...local, inputs: seg.inputs }, depth));
+      ?? once({ ...local, inputs: seg.inputs }, [seg.words, depth, wrapped], () => checkSegment(seg.words, { ...local, inputs: seg.inputs }, depth));
     if (r) return r;
   }
   return null;
