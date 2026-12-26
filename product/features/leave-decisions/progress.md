@@ -21,3 +21,8 @@ T-110: 자율 작업이 사람이 정할 작업을 빼고 이유를 보임.
 - 2026-12-27 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
 - 2026-12-27 self-correct: nothing due
 - 2026-12-27 note: main(#166) 위로 rebase함. `TASKS.md`의 완료 목록만 충돌했고 두 쪽의 줄(T-153, T-110)을 모두 남김. 완료 기준은 바뀌지 않음. 완료 기준 5개와 관련 테스트 파일 16개, `npm run check:docs`, `npm run check:config` 통과 (human interventions: 0, none)
+- 2026-12-27 note: main(#171) 위로 rebase함. `TASKS.md`의 완료 목록만 충돌했고 두 쪽의 줄(T-185, T-110)을 모두 남김. 완료 기준은 바뀌지 않음
+- 2026-12-27 fix: 1회차 검토의 지적. 치명적 둘: 이 폴더와 origin/main의 기록을 하나로 합쳐 `depends`가 한쪽에서 다른 쪽으로 이어짐(fresh-2-r1-1, bugs-1-r1-4), 끝난 작업은 목록에 있어도 거기서 멈춤(fresh-2-r1-2). 그 밖: 번호를 아는 작업은 제목으로 찾지 않음(bugs-1-r1-1), 화면에 `git pull`을 적음(r1-2), 확인이 남았다는 말의 꼴을 더 읽음(r1-3), `depends`의 소문자 번호(r1-5의 일부). 지적마다 테스트가 고치기 전에 실패하고 고친 뒤 통과함
+- 2026-12-27 decision: 보통 작업의 번호에 결정 작업의 제목을 단 것(bugs-1-r1-5의 나머지)은 고치지 않고 T-191에 적음 — 제목의 번호까지 보면 "T-2에서 남긴 것" 같은 보통 작업을 잘못 뺌(bugs-1-r1-1), 제목은 화면에 보임 (by 자율 작업)
+- 2026-12-27 decision: 백틱 안의 확인 말은 그대로 세지 않음 — 승인된 완료 기준이 그렇게 정함. `pmx-plan`에 기획에는 백틱 없이 적으라고 더함 (by 자율 작업)
+- 2026-12-27 verify: 완료 기준 5개와 관련 테스트 파일 17개, `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음 (human interventions: 0, none)

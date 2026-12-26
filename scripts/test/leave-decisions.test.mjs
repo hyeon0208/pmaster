@@ -79,6 +79,16 @@ function project({ lang = "en", hard = HARD("- 없음") } = {}) {
     approval: () => readJson(p.approval),
   };
 }
+// A project whose origin/main and folder say different things. Each: the lines of TASKS.md, and what cart's plan says.
+function apart(main, folder) {
+  const t = project();
+  for (const [i, side] of [main, folder].entries()) {
+    t.put("TASKS.md", ["## Planned", ...side.lines, ""].join("\n"));
+    t.put("product/features/cart/intent.md", intentOf(HARD(side.plan ?? "- 없음")));
+    if (!i) t.toMain();
+  }
+  return t;
+}
 const lineOf = (text, word) => text.split("\n").find((l) => l.includes(word)) ?? "";
 
 test("decision-left-out: a [decision] task is not among the tasks to do; the screen shows it with the reason, and [start] approves only the rest", () => {
@@ -90,6 +100,7 @@ test("decision-left-out: a [decision] task is not among the tasks to do; the scr
   for (const id of ["T-2", "T-3"]) assert.match(lineOf(r.screen, id), new RegExp(`${id} title of ${id} \\(.*\\[decision\\]`));
   assert.match(r.screen, /Left out/);
   assert.match(lineOf(r.screen, "Left out"), /\/pmx-auto/, "how to hand it over later");
+  assert.match(lineOf(r.screen, "Left out"), /pull/, "the records of this computer are what is read");
   t.start(r.screen);
   assert.deepEqual(t.approval().tasks.map((x) => x.id), ["T-1", "T-12"]);
 });
@@ -109,7 +120,11 @@ test("unconfirmed-left-out: a task whose feature has a hard-to-reverse decision 
   const skill = readFileSync(path.join(REPO, ".claude/skills/pmx-plan/SKILL.md"), "utf8");
   const template = skill.slice(skill.indexOf("## ⚠ 되돌리기 어려운 결정"), skill.lastIndexOf("```"));
   assert.match(template, /pmx:hard-decisions/);
-  const waiting = ["확인: 아직", "확인 <아직>", "**확인**: 아직 (T-2)", "confirmed: not yet", "Confirmed not yet", "确认：尚未", "确认: 尚未"].map((x) => HARD(`- Library: pg, ${x}`));
+  const waiting = ["확인: 아직", "확인 <아직>", "**확인**: 아직 (T-2)", "confirmed: not yet", "Confirmed not yet", "确认：尚未", "确认: 尚未", "确认：尚未确认", "확인: 아직임", "확인: _아직_"].map((x) => HARD(`- Library: pg, ${x}`)).concat(
+    HARD("- A lone ` sign\n- Library: pg, 확인: 아직\n- Another ` sign"),
+    HARD("- Library: pg, 확인: 아직").replace("<!--", "  <!--"),
+    "<!-- pmx:hard-decisions -->\n## ⚠ 되돌리기 어려운 결정\n- Library: pg, 확인: 아직\n",
+  );
   for (const hard of [...waiting, template]) {
     const r = project({ hard }).prepare(task("T-1"), task("T-6"));
     assert.deepEqual(r.kept, ["T-1"], hard);
@@ -129,6 +144,28 @@ test("behind-decision-left-out: a task that needs one of those tasks is left out
   assert.deepEqual(r.tasks.at(-1).after, ["T-1"], "only the order: it stays, without the number that is gone");
 });
 
+test("behind-decision-left-out: depends in one of the folder and origin/main leads to a mark that only the other has", () => {
+  const [ordinary, decision] = ["- [ ] T-2 [backend] Database -> verify: x", "- [ ] T-2 [decision] Database -> verify: x"];
+  const [free, bound] = ["- [ ] T-4 [backend] Orders -> verify: x", "- [ ] T-4 [backend] Orders -> depends: T-2 -> verify: x"];
+  for (const [main, folder] of [[[decision, free], [ordinary, bound]], [[ordinary, bound], [decision, free]]]) {
+    const r = apart({ lines: main }, { lines: folder }).prepare(task("T-1"), task("T-4"));
+    assert.deepEqual(r.kept, ["T-1"]);
+    assert.match(lineOf(r.screen, "T-4 title"), /T-2\b.*first/);
+  }
+  // The feature is named in one, the plan nobody confirmed is in the other.
+  const waiting = "- Library: pg, 확인: 아직";
+  const [named, unnamed] = ["- [ ] T-6 [backend] Cart -> verify: x -> feature: cart", "- [ ] T-6 [backend] Cart -> verify: x"];
+  assert.deepEqual(apart({ lines: [unnamed], plan: waiting }, { lines: [named] }).prepare(task("T-1"), task("T-6")).kept, ["T-1"]);
+  assert.deepEqual(apart({ lines: [named] }, { lines: [unnamed], plan: waiting }).prepare(task("T-1"), task("T-6")).kept, ["T-1"]);
+});
+
+test("behind-decision-left-out: a finished task stops the search also when the list has it with depends of its own", () => {
+  const finished = task("T-10", { depends: ["T-2"], dependsWhy: "w" });
+  const r = project().prepare(finished, task("T-8"), task("T-20", { depends: ["T-10"], dependsWhy: "w" }), task("T-4"));
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.kept, ["T-10", "T-8", "T-20"]);
+});
+
 test("nothing-left-refused: with nothing left prepare refuses in the docs language, and an earlier screen no longer starts", () => {
   for (const [lang, word] of [["ko", /사람이 정할/], ["en", /a person decides/], ["zh", /由人决定/]]) {
     const t = project({ lang });
@@ -143,10 +180,20 @@ test("nothing-left-refused: with nothing left prepare refuses in the docs langua
   }
 });
 
+test("no-way-around: a task with a number of its own is not taken for the decision that its title speaks of", () => {
+  const decision = "- [ ] T-2 [decision] Database -> verify: x";
+  const later = "- [ ] T-9 [scripts] Left over from T-2: tidy logs -> verify: x";
+  const entry = task("T-9", { title: "Left over from T-2" });
+  for (const [main, folder] of [[[decision], [decision, later]], [[decision, later], [decision]]]) assert.deepEqual(apart({ lines: main }, { lines: folder }).prepare(entry).kept, ["T-9"]);
+  // Finished in both: no other line is looked for either.
+  assert.deepEqual(project().prepare(task("T-10", { title: "Index, needed by T-2" })).kept, ["T-10"]);
+});
+
 test("no-way-around: a number left out or written otherwise, or a line taken off the screen, does not let a decision through", () => {
   const t = project();
   const named = [{ title: "T-2 pick the database", why: "w" }, { id: "t-2", title: "x", why: "w" }, { title: "Which host", why: "w" }, { title: "Which database: a person picks one", why: "w" }];
   for (const entry of named) assert.deepEqual(t.prepare(task("T-1"), entry).kept, ["T-1"], JSON.stringify(entry));
+  assert.deepEqual(t.prepare(task("T-1"), task("T-20", { depends: ["t-2"], dependsWhy: "w" })).kept, ["T-1"], "a lower-case number in depends");
   const { screen } = t.prepare(task("T-1"), task("T-2"));
   const shown = screen.split("\n").filter((l) => !l.includes("T-2")).join("\n");
   assert.notEqual(shown, screen);

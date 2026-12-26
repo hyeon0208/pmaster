@@ -1712,16 +1712,16 @@ function pairLines({ beside, apart, unknown }, parallel, s) {
   return [together.length ? `${s.together}${s.togetherUpTo(parallel, some(together))}` : s.noneTogether, ...(others.length ? [`${s.apart}${others.join(", ")}`] : [])];
 }
 
-// The list of a start in two: kept, and leftOut with why a person has to decide each. A mark counts in this folder and on
-// origin/main, where the leaders begin.
+// The list of a start in two: kept, and leftOut with why a person has to decide each. The records are those of this
+// folder and of origin/main, where the leaders begin.
 function splitForPerson(root, tasks) {
   const here = (rel) => (existsSync(path.join(root, rel)) ? readFileSync(path.join(root, rel), "utf8") : null);
   const onMain = (rel) => {
     const r = git(root, "show", `${ORIGIN_MAIN}:${rel}`);
     return r.ok ? r.out : null;
   };
-  const [folder, main] = [here, onMain].map((read) => personDecides(read, tasks));
-  const leftOut = tasks.map((task, i) => ({ task, why: folder[i] ?? main[i] })).filter((x) => x.why);
+  const why = personDecides([here, onMain], tasks);
+  const leftOut = tasks.map((task, i) => ({ task, why: why[i] })).filter((x) => x.why);
   const gone = new Set(leftOut.map((x) => x.task));
   const kept = tasks.filter((t) => !gone.has(t));
   const goneIds = new Set([...gone].map((t) => t.id).filter(Boolean));
