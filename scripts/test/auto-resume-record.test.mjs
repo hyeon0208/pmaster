@@ -34,6 +34,9 @@ const claudeSays = (o) => JSON.stringify({ type: "result", subtype: "success", i
 //   frozen-fails: the frozen verify fails
 //   kill-review: the runner is killed while a reviewer still works, once the critical answer of another one is on disk
 //   (or did not get there in 3 seconds); closes: reviewers say that the critical problem is solved
+//   stop-review, stop-final: a person types stop while a reviewer of a task, or of the final check, works; that reviewer
+//   answers only after 30 seconds and leaves the file cut when it is cut before; stop-limit: a person types stop while a
+//   reviewer waits for the usage limit, which resets two seconds later
 //   refuse-at-ci: origin starts to refuse the run's record once the task's commit is there
 // Two are read by origin's hook: refuse-delete (a record is not removed) and kill-seal, which holds a process id and the
 // hook's exit code (that runner is killed while it writes its record, which origin then takes or not). refuse-merge,
@@ -93,6 +96,20 @@ if [ -f "$FAKE/critical" ] || take critical-once; then echo '${claudeSays({ stru
 if take kill-review; then
   for i in $(seq 30); do grep -rqs OPEN-CRITICAL "$(dirname "$STOP_FILE")"/runs/*/reviews && break; sleep 0.1; done
   kill -9 $PPID; exit
+fi
+stops() { echo "x person typed /pmx-auto stop" > "$STOP_FILE"; }
+if take stop-limit; then
+  stops
+  echo '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","rateLimitType":"five_hour","resetsAt":RESET}}' | sed "s/RESET/$(($(date +%s) - 58))/"
+  echo '${claudeSays({ is_error: true, result: "usage limit reached" })}'; exit
+fi
+where=review; case "$PWD" in */final/*) where=final ;; esac
+if take "stop-$where"; then
+  trap 'touch "$FAKE/cut"; exit 143' TERM
+  # The critical answer of another reviewer comes first.
+  ls "$FAKE"/critical-once.* >/dev/null 2>&1 && for i in $(seq 100); do grep -rqs OPEN-CRITICAL "$(dirname "$STOP_FILE")"/runs/*/reviews && break; sleep 0.1; done
+  stops
+  for i in $(seq 300); do sleep 0.1; done
 fi
 # It looks at what it was asked about so far, and a typo is no critical problem.
 seen=PLANTED; [ -f "$FAKE/closes" ] && seen=OPEN-CRITICAL
@@ -871,4 +888,67 @@ test("early-finding-blocks-merge: once a new reviewer says why the finding is so
   const x = await resume(p);
   assert.equal(askedAgain(p).length, 1, "the new reviewers were told of it");
   assert.deepEqual([states(x), merges(p)], [{ "T-1": "merged" }, [1]], x.log.slice(-1500));
+});
+
+// ---------- a stop cuts the reviewers at work (T-099) ----------
+
+const typedStop = (p, x) => {
+  assert.equal(x.run.status, "stopped", x.log.slice(-1500));
+  assert.match(x.run.stopReason, /person typed/);
+};
+const wasCut = (p) => assert.equal(existsSync(path.join(p.fake, "cut")), true, "the reviewer was cut before it answered");
+const keptReviews = (p) => Object.values(reviewFiles(p.runDir()));
+
+test("stop-cuts-reviewer: a stop typed while a reviewer works ends it, and it counts as no answer", async () => {
+  const p = project(["T-1"], { flags: ["stop-review"] });
+  typedStop(p, await start(p));
+  wasCut(p);
+  assert.deepEqual(keptReviews(p).map((r) => [r.ok, r.noAnswer]), [[false, "stopped"]]);
+  assert.equal(reviewsOf(p).length, 1, "nobody is asked again after the stop");
+  assert.deepEqual(merges(p), []);
+});
+
+test("stop-cuts-reviewer: a reviewer that waits for the usage limit does not start again after a stop", async () => {
+  const p = project(["T-1"], { flags: ["stop-limit"] });
+  typedStop(p, await start(p));
+  assert.equal(reviewsOf(p).length, 1);
+  assert.deepEqual(keptReviews(p).map((r) => r.ok), [false]);
+  assert.deepEqual(merges(p), []);
+});
+
+// Stopped while the second of two reviewers works; the first one answered with a critical finding.
+async function stoppedInReview() {
+  const p = project(["T-1"], { reviewers: "2", flags: ["critical-once", "stop-review"] });
+  typedStop(p, await start(p));
+  wasCut(p);
+  assert.deepEqual(keptReviews(p).map((r) => r.ok).sort(), [false, true]);
+  assert.equal(reviewsOf(p).length, 2);
+  return p;
+}
+
+test("cut-review-done-again: after a resume the finding from before the stop still keeps the task from being merged", async () => {
+  const p = await stoppedInReview();
+  const x = await resume(p);
+  stillOpen(p, x);
+  assert.equal(askedAgain(p).length, 1, "the new reviewers were told of it");
+});
+
+test("cut-review-done-again: after a resume both seats review again, and the task is merged once the finding is solved", async () => {
+  const p = await stoppedInReview();
+  p.flag("closes");
+  const x = await resume(p);
+  assert.deepEqual([states(x), merges(p)], [{ "T-1": "merged" }, [1]], x.log.slice(-1500));
+  assert.equal(reviewsOf(p).length, 4);
+});
+
+test("stop-cuts-final-check: a stop ends the reviewer of the final check, and a resume does that check again", async () => {
+  const p = project(["T-1"], { flags: ["stop-final"] });
+  const x = await start(p);
+  typedStop(p, x);
+  assert.deepEqual(states(x), { "T-1": "merged" }, "control: stopped in the final check");
+  wasCut(p);
+  assert.equal(x.run.final ?? null, null);
+  const y = await resume(p);
+  assert.equal(y.run.status, "done", y.log.slice(-1500));
+  assert.ok(y.run.final.reviewers > 0 && !y.run.final.failed, JSON.stringify(y.run.final));
 });
