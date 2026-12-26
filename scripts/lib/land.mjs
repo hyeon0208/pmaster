@@ -20,7 +20,7 @@ import { BASE_CHECKS, ciJudges, gitConfig } from "./git-config.mjs";
 import { prTemplate, prTextFile, readBody, withDetails } from "./pr-body.mjs";
 import { notReReviewed } from "./status.mjs";
 import { isCriteria, isTestSide } from "./verify/red.mjs";
-import { parseTaskLines } from "./task-records.mjs";
+import { field, parseTaskLines, readTaskLines } from "./task-records.mjs";
 import { inProgress, numbersUsedTwice, readTasks, twiceText } from "./verify/tasks.mjs";
 
 const SCRIPTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -41,7 +41,8 @@ function readConfig(root) {
 }
 
 // The commit message: --message, else the commit: field of the In Progress task,
-// else of the one task line this change stages into TASKS.md (pmx-run moves the task to Completed before landing).
+// else of the one task this change finishes (pmx-run moves the task to Completed before landing): done in TASKS.md now
+// and not in the last commit. The file is read, not the index: with git.autoCommit false nothing is staged.
 const COMMIT_FIELD = /->\s*commit:\s*(.*?)\s*(?:->|$)/;
 function commitMessage(root, given) {
   if (given) return given;
@@ -49,9 +50,11 @@ function commitMessage(root, given) {
   const line = readFileSync(path.join(root, "TASKS.md"), "utf8").split("\n");
   const task = inProgress(readTasks(root))[0];
   if (task) return line.find((l) => l.includes(task.id) && COMMIT_FIELD.test(l))?.match(COMMIT_FIELD)?.[1] || null;
-  const added = git(root, "diff", "--cached", "-U0", "--", "TASKS.md").out.split("\n")
-    .filter((l) => l.startsWith("+") && !l.startsWith("+++") && COMMIT_FIELD.test(l));
-  return added.length === 1 ? added[0].match(COMMIT_FIELD)[1] || null : null;
+  const done = (tasks) => tasks.filter((t) => t.checked || t.section === "Completed");
+  const name = (t) => `${t.id} ${t.title}`; // not the whole line: rewording an old one does not finish it again
+  const before = new Set(done(parseTaskLines(git(root, "show", "HEAD:./TASKS.md").out)).map(name));
+  const finished = done(readTaskLines(root)).filter((t) => !before.has(name(t)));
+  return finished.length === 1 ? field(finished[0].line, "commit") || null : null;
 }
 
 function prBody(result, audit, evidence, landed) {

@@ -33,6 +33,8 @@
 - `scripts/verify` fails when a change gives a task number in `TASKS.md` to a second task, and names both tasks. Two branches could take the same number, and after the merge one of the tasks was read as finished.
   - **Does your `TASKS.md` already have a number twice?** verify only tells you in a note. Nothing is blocked.
   - `scripts/land --ci` looks at `TASKS.md` as it will be after the merge with the latest `main`, and refuses such a number by name. Before, it said "no task is completed on this branch", or opened the pull request without the re-review of that task.
+- `scripts/land` finds the commit message of a task that was just moved to `Completed`. With `git.autoCommit` false (the default) the printed commands said `<commit message>` although the task had a `commit:` field, and you had to pass `--message`. A follow-up task written into `TASKS.md` in the same change no longer hides the message either.
+  - When a change finishes two tasks or none, no message is guessed: pass `--message`. With `git.autoCommit` true, a change that only adds a planned task is no longer committed under that task's message.
 
 ## v2.1.0
 
