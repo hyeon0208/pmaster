@@ -49,6 +49,8 @@ export function source() {
     chmodSync(path.join(dir, f), st.mode & 0o777);
   }
   write(dir, "scripts/verify", STUB_OK, 0o755);
+  // Not pmaster's own changelog: a WEAKER line there would show in every preview (T-159).
+  write(dir, "CHANGELOG.md", "# Changelog\n\n## Unreleased\n\n## v1.0.0\n\nFirst public release.\n");
   // The fixtures' tags are not signed: no release key here, also once pmaster itself has one.
   write(dir, "scripts/lib/update/allowed_signers", "# no keys in the fixtures\n");
   git(dir, "init", "-q", "-b", "main");

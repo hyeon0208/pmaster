@@ -11,3 +11,6 @@ T-159: 느슨해진 점 세 가지를 변경 기록에 적기.
 - 2026-12-26 decision: 기존 T-144 항목은 두고 `WEAKER` 세 줄을 `Unreleased` 맨 위에 따로 적음 — v2.1.0과 같은 모양이고, 미리보기는 줄마다 하나씩 보임 (by 자율 작업)
 - 2026-12-26 approved: intent and acceptance (2 items) by 자율 작업
 - 2026-12-26 approved: acceptance (bug, 2 items) by 자율 작업
+- 2026-12-26 red: 새 테스트 2개가 실패함(가짜 릴리스에 실제 변경 기록의 항목이 있음, 미리보기에 세 줄이 없음)
+- 2026-12-26 구현: 가짜 릴리스가 자기 변경 기록을 쓰고, `Unreleased`에 `WEAKER` 세 줄을 적음. 완료 기준 2개와 `pmx-update-helpers.mjs`를 쓰는 테스트 파일 전부의 테스트 92개 통과 (human interventions: 0, none)
+- 2026-12-26 self-correct: nothing due

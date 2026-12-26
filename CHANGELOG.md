@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- WEAKER: `/pmx-auto` starts when `main` has no protection rule or no required CI, or when GitHub does not let it read them. The start screen or `scripts/pmx-auto check` says so. Before, it did not start.
+- WEAKER: `/pmx-auto` merges a pull request without waiting for its CI when the same checks passed on this computer. A CI failure seen by then still stops the merge, and where CI is the judge or GitHub requires its checks, it waits as before.
+- WEAKER: `/pmx-auto` goes on when no CI ran on `main` after a merge, and says so in the report. Before, the run stopped.
 - The report of `/pmx-auto` tells failed checks shortly and completely. A task whose checks failed many times no longer pushes the task details and the final check out of the GitHub issue: only its newest failure has the names, and what is left out is counted.
   - When a run stops while a task is being fixed, the report names its failed checks and how to go on.
   - A task that starts again is no longer told of a failure that later checks already passed.
