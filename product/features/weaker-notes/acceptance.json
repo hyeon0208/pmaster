@@ -1,0 +1,24 @@
+{
+  "feature": "weaker-notes",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "own-changelog",
+      "description": "업데이트 테스트의 가짜 릴리스는 자기 변경 기록만 쓴다: 이 저장소의 CHANGELOG.md에 무엇을 적어도 업데이트 테스트의 결과가 같다 (고치기 전: 실제 CHANGELOG.md를 그대로 복사함)",
+      "steps": [
+        "pmx-update-helpers.mjs의 source로 가짜 릴리스 v1.1.0과 v1.2.0을 만듦",
+        "두 릴리스의 CHANGELOG.md에 이 저장소의 CHANGELOG.md에 있는 항목이 하나도 없음"
+      ],
+      "verify": "node --test --test-name-pattern '^own-changelog' scripts/test/pmx-update-weaker.test.mjs"
+    },
+    {
+      "id": "auto-weaker-shown",
+      "description": "v2.1.0에서 이 저장소의 CHANGELOG.md를 가진 새 버전으로 올리는 미리보기는 자율 작업이 느슨해진 점 세 가지를 WEAKER로 보인다 (고치기 전: 하나도 나오지 않음)",
+      "steps": [
+        "이 저장소의 CHANGELOG.md를 가진 v2.1.0과 그 뒤 버전을 만들고, v2.1.0으로 만든 프로젝트에서 업데이트 미리보기",
+        "WEAKER 줄에 셋이 각각 나옴: main 보호 규칙이나 필수 CI 없이 시작함, PR의 CI를 기다리지 않고 병합함, 병합 뒤 main에서 CI가 돌지 않아도 계속함"
+      ],
+      "verify": "node --test --test-name-pattern '^auto-weaker-shown' scripts/test/pmx-update-weaker.test.mjs"
+    }
+  ]
+}
