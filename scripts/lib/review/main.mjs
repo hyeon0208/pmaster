@@ -25,7 +25,7 @@ import { REAL_COMMITS, resolveBase } from "../verify/git.mjs";
 import { inProgress, readTasks } from "../verify/tasks.mjs";
 import { changeOf } from "./change.mjs";
 import { configRange, decidesMerge, DEFAULT, parseRange, perspectiveText, rangeText, RELATED_TESTS, reviewerCount, riskyPath, seats, sizeOf, touchesScreen, withheldText } from "./lineup.mjs";
-import { autoRun, codexAnswer, loginProblem, markCodexFailed, questionOf, savedAnswer, withCodex } from "./subscription.mjs";
+import { autoRun, codexAnswer, loginProblem, markCodexFailed, questionOf, savedAnswer, shortReason, withCodex } from "./subscription.mjs";
 
 const TIMEOUT_MS = 120_000;
 const LANG = { en: "English", ko: "Korean", zh: "Chinese" };
@@ -277,7 +277,7 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
           } catch (err) {
             unkept = ` (not kept for the run: ${err.code ?? err.message})`; // Claude takes the seat all the same
           }
-          toClaude(s, `replaced ${name}: ${redact(why).replace(/\s*\n\s*/g, " ").replace(/\|/g, "/").slice(0, 200)}${unkept}`);
+          toClaude(s, `replaced ${name}: ${shortReason(redact(why).replace(/\s*\n\s*/g, " ").replace(/\|/g, "/"))}${unkept}`);
         }
       }));
       opinions.sort((a, b) => lineup.findIndex((s) => s.id === a.seat) - lineup.findIndex((s) => s.id === b.seat));

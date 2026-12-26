@@ -1,0 +1,39 @@
+# codex-answer-form progress
+
+- 2026-12-26 task: T-170
+- 2026-12-26 reviewers: 1 (by 자율 작업, 시작 화면에서 승인)
+- 2026-12-26 size: 작지 않음 — 고치는 파일은 적지만 어느 검토를 셀지 정하는 코드(`scripts/lib/auto/review.mjs`)라 기획 검토와 decide를 함
+- 2026-12-26 확인: `--output-schema`는 Codex 0.41.0부터 있고(0.40.0에는 없음), `--ignore-user-config`는 0.125.0에, `--strict-config`는 0.135.0에 있음(0.130.0에는 없음). openai/codex의 태그별 `codex-rs/exec/src/cli.rs`에서 봄
+- 2026-12-26 확인: `codex exec`는 형식을 엄격 모드로 보냄(openai/codex의 `core/src/session/turn.rs`). 엄격 모드의 규칙은 OpenAI의 Structured Outputs 문서에서 봄
+- 2026-12-26 확인: 지금까지의 실행 12개의 검토 기록 111개에 외부 모델이 답한 것이 하나도 없음. 형식 때문에 자리를 잃은 기록도 없어 줄었는지 견줄 수 없음
+- 2026-12-26 알림: T-111은 사람의 허락 전에 실제 `codex`를 어떤 명령으로도 부르지 말라고 하는데, 그 줄을 읽기 전에 `codex --version`, `codex exec --help`, `codex login status`를 한 번씩 돌림. 모델을 부르거나 코드를 보내는 명령은 아님. 그 뒤로는 부르지 않음
+- 2026-12-26 decision: Codex용 엄격한 형식을 `REVIEW_SCHEMA`에서 만들고, 이 형식으로 물은 답에서만 선택 칸의 `null`을 뺌 — T-160의 완료 기준은 다른 답의 `line: null`을 세지 않음. 의견 셋이 모두 같음 (by 자율 작업)
+- 2026-12-26 decision: 옵션을 모르거나 형식을 거절당한 Codex를 다시 부르지 않음 — 옛 버전은 `--strict-config`에서 이미 실패하고, 다시 부르면 코드가 두 번 나감. 의견 셋이 모두 같음 (by 자율 작업)
+- 2026-12-26 decision: 실패한 까닭을 `error:` 줄에서 적음 — 의견 둘과 기획 검토가 마지막 줄로는 까닭을 알 수 없다고 함 (by 자율 작업)
+- 2026-12-26 decision: 실제 Codex로 확인하기 전에 켬 — Claude가 자리를 맡아 머지는 안전하고, 확인은 사람의 허락이 필요한 T-111에 있음 (by 자율 작업)
+- 2026-12-26 review: plan 1 reviewers, 7 findings (7 fixed)
+- 2026-12-26 approved: intent and acceptance (4 items) by 자율 작업
+- 2026-12-26 red: `test: codex-answer-form acceptance criteria` — 새 테스트 7개 가운데 5개가 구현 전 코드에서 실패(완료 기준 4개 모두). 통과한 2개는 지금 동작을 지키는 것(`scripts/review`는 형식을 넘기지 않음, HTTP 모델은 그대로). 지금은 실패 까닭에 되풀이된 지시문의 줄이 들어가는 것도 봄
+- 2026-12-26 implement: `strictForm`·`withoutNulls`(`auto/review.mjs`), `--output-schema`와 `codexProblem`(`cross-review.mjs`). `judgeAnswer`는 그대로. `REVIEW_SCHEMA`의 enum 칸 둘에 `type`을 더함(엄격 모드 문서의 예가 모두 `type`을 함께 적음)
+- 2026-12-26 fix: 테스트의 가짜 codex가 지시문을 줄바꿈 없이 되풀이해 오류 줄이 붙음 — 코드가 되풀이된 지시문 전체도 빼게 하고, 줄바꿈이 있는 것과 들여 쓴 것도 테스트에 더함
+- 2026-12-26 verify: 완료 기준 4개 통과, 바로 닿는 테스트 파일 5개(96개 테스트) 통과. `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 PR의 CI가 돌림 (human interventions: 0, none)
+- 2026-12-26 확인 못 함: 실제 Codex와 OpenAI가 이 엄격한 형식을 받는지(가짜 `codex`로만 확인, 실제로 부르는 것은 T-111에서 사람의 허락 뒤)
+- 2026-12-26 확인 못 함: 형식 때문에 자리를 잃는 일이 실제로 줄었는지(견줄 기록이 없음)
+- 2026-12-26 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-27 verify: 자율 작업·검토·문서의 관련 테스트 파일 24개를 더 돌려 309개 통과, 1개 실패(`auto-without-protection`의 `main-ci-by-name`). 부하 38쯤(코어 11)에서 고치지 않은 main(d534597)의 사본과 나란히 3번 돌려 둘 다 3번 모두 같은 실패라 이 변경과 상관없음(T-169). 앞의 5개와 합쳐 파일 29개, 405개 통과. `scripts/verify`와 전체 테스트는 돌리지 않음 (human interventions: 0, none)
+- 2026-12-27 note: 결정 기록(docs/adr)은 따로 쓰지 않음. 되돌리기 어려운 결정이 없고, 왜 그렇게 했는지는 `docs/wiki/architecture/autonomous-review.md`에 있음(T-160과 같음)
+- 2026-12-27 self-correct: nothing due
+- 2026-12-27 note: main(5ead2a3, #174) 위로 rebase함. `TASKS.md`의 완료 줄(T-170, T-180)만 충돌했고 둘 다 남김. 완료 기준은 바뀌지 않음
+- 2026-12-27 verify: rebase 뒤 완료 기준 4개, 관련 테스트 파일 8개, `scripts/audit-run`, `npm run check:docs`, `npm run check:config` 통과. `subscription-reviewers`의 시간제한 테스트 하나는 처음에 실패하고 다시 돌린 4번은 통과함(까닭은 확인하지 못함, 이 변경이 고치지 않은 코드. 새 번호 없이 T-169에 함께 적음). `scripts/verify`와 전체 테스트는 돌리지 않음 (human interventions: 0, none)
+- 2026-12-27 note: main(3e9cb49, #176) 위로 다시 rebase함. `TASKS.md`의 완료 줄(T-170, T-184)만 충돌했고 둘 다 남김. 여기서 남긴 테스트 작업의 번호를 main이 먼저 써서 한 번 바꿈(다음 rebase에서 또 겹쳐 T-169에 합침, 아래). 완료 기준은 바뀌지 않음
+- 2026-12-27 verify: rebase 뒤 완료 기준 4개, 관련 테스트 파일 8개(136개 테스트), `scripts/audit-run`, `npm run check:docs`, `npm run check:config` 모두 통과. `scripts/verify`와 전체 테스트는 돌리지 않음 (human interventions: 0, none)
+- 2026-12-27 fix: CI 실패와 치명적 지적 bugs-1-r3-1의 까닭은 같음: 여기서 남긴 작업의 번호를 main(#173)도 써서, 실행기의 rebase 뒤 한 번호가 두 작업을 가리킴. 두 번째로 겹친 것이라 새 번호를 또 쓰지 않고 같은 종류의 T-169(바쁠 때 실패하는 테스트)에 합침. verify의 `numbersUsedTwice`로 이 변경이 더한 겹침이 없음을 봄
+- 2026-12-27 fix: bugs-1-r3-2. `runCodex`가 받은 조각마다 따로 글자로 바꿔, 조각 사이에서 잘린 한글이 깨지고 되풀이된 지시문의 줄이 까닭에 남음. `setEncoding`으로 고침. 신호로 끝난 Codex는 줄 가운데서 끊겼을 수 있어 stderr를 보지 않고 "codex was killed"라고만 적음. 200KB가 넘는 한글 지시문의 테스트가 고치기 전 실패함
+- 2026-12-27 fix: bugs-1-r3-3(긴 까닭은 앞과 끝을 남김, `shortReason`을 세 곳이 함께 씀), r3-4(형식의 `type`을 견주고, `ERROR:` 줄이 둘인 경우와 따옴표가 든 `message`를 더함. 검토자의 변형 셋을 다시 만들어 모두 테스트가 잡는 것을 봄), r3-6(위키 `paths`와 실행기 페이지의 표에 `cross-review.mjs`), r3-7(`CODEX_SCHEMA`·`CODEX_FORM`·`parsed`로 이름을 바꿈)
+- 2026-12-27 decision: bugs-1-r3-5(`codex exec --json`에서 실패를 읽기)는 지금 하지 않고 T-111에 적음 — 실제 Codex를 부르지 않고는 그 출력의 모양을 확인할 수 없음 (by 자율 작업)
+- 2026-12-27 note: main(653d8c4, #178) 위로 rebase함. 충돌 없음, 완료 기준은 바뀌지 않음
+- 2026-12-27 verify: 완료 기준 4개, 관련 테스트 파일 12개, `scripts/audit-run`, `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음, CI가 돌림 (human interventions: 0, none)
+- 2026-12-27 note: main(bca23ce, #177) 위로 rebase함. `TASKS.md`의 할 일 목록만 충돌함: main이 끝낸 T-167은 완료에만 두고, T-169는 여기서 덧붙인 줄을 남김. 겹친 번호 없음, 완료 기준은 바뀌지 않음
+- 2026-12-27 verify: rebase 뒤 완료 기준 4개, 관련 테스트 파일 13개(238개 테스트), `scripts/audit-run`, `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음, CI가 돌림 (human interventions: 0, none)
+- 2026-12-27 note: main(930ec7d, #179) 위로 rebase함. `TASKS.md`만 충돌함: main이 끝낸 T-169는 main의 완료 줄 그대로 두고, 거기 덧붙였던 `subscription-reviewers`의 시간제한 테스트는 #179가 고치지 않아 T-183으로 나눔(어느 브랜치와 기록에도 쓰인 적 없는 빈 번호라 다시 겹치지 않음). 완료 기준은 바뀌지 않음
+- 2026-12-27 verify: rebase 뒤 완료 기준 4개, 관련 테스트 파일 12개(168개 테스트), main이 고친 `main-ci-by-name` 테스트 5개, `scripts/audit-run`, `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음, CI가 돌림 (human interventions: 0, none)

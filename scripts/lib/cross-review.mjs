@@ -7,7 +7,7 @@
 // Reviewers never see each other's opinions. A failed reviewer is left out and named; the run still ends 0.
 // The leader (the main model) decides per point; the report ends with an empty decision table for that.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -231,16 +231,33 @@ function codexLimits(dir) {
   return ["--ignore-user-config", "--strict-config", ...settings.flatMap((s) => ["-c", s])];
 }
 
+// Why codex failed, from what it wrote to stderr: its last "error:" line, or the message when that starts a JSON answer of
+// the API, else the last line. After an unknown option or a refused form the last line is only a hint or a bracket. codex
+// repeats what it was asked there, so those lines are left out: they may hold the code under review.
+function codexProblem(stderr, input) {
+  const asked = new Set(input.split("\n").map((l) => l.trim()));
+  const lines = stderr.replaceAll(input, "\n").split("\n").filter((l) => l.trim() && !asked.has(l.trim()));
+  const at = lines.findLastIndex((l) => /^error:/i.test(l));
+  const message = at < 0 ? null : lines.slice(at).join("\n").match(/"message":\s*"((?:[^"\\]|\\.)*)"/);
+  return (message?.[1] ?? lines.at(at) ?? "").trim().replaceAll(os.homedir(), "~");
+}
+
 // Codex CLI in an empty folder, with the limits above and only its login in the environment, told not to run commands.
-async function callCodex(r, prompt, timeoutMs) {
+// form: the JSON schema of the answer, in OpenAI's strict form; none: it answers in text. Every codex that knows the limits
+// knows --output-schema (0.41.0; --strict-config came after 0.130.0), so it is not called again without it.
+async function callCodex(r, prompt, timeoutMs, form) {
   const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "cross-review-codex-")));
   const out = path.join(dir, "answer.txt");
-  const args = ["exec", "-C", dir, "--skip-git-repo-check", "--ephemeral", ...codexLimits(dir), "-o", out, ...(r.model ? ["-m", r.model] : []), "-"];
+  const formFile = path.join(dir, "form.json");
+  const args = ["exec", "-C", dir, "--skip-git-repo-check", "--ephemeral", ...codexLimits(dir), "-o", out, ...(form ? ["--output-schema", formFile] : []), ...(r.model ? ["-m", r.model] : []), "-"];
+  const input = `Do not run any commands or read any files; answer from the text below only.\n\n${prompt}`;
   try {
-    const done = await runCodex(args, { cwd: dir, timeoutMs, input: `Do not run any commands or read any files; answer from the text below only.\n\n${prompt}` });
+    if (form) writeFileSync(formFile, JSON.stringify(form));
+    const done = await runCodex(args, { cwd: dir, timeoutMs, input });
     if (done.missing) throw new Error("codex CLI not installed");
     if (done.timedOut) throw new Error(`timed out after ${timeoutMs} ms`);
-    if (done.code !== 0) throw new Error(`codex exit ${done.code}: ${done.stderr.trim().split("\n").pop().replaceAll(os.homedir(), "~")}`);
+    if (done.code === null) throw new Error("codex was killed"); // maybe in the middle of a line
+    if (done.code !== 0) throw new Error(`codex exit ${done.code}: ${codexProblem(done.stderr, input)}`);
     const text = readText(out);
     if (!text?.trim()) throw new Error("empty answer");
     return text;
@@ -250,13 +267,14 @@ async function callCodex(r, prompt, timeoutMs) {
 }
 
 // refused and subscription: see withCodex (review/subscription.mjs). The login is looked at again right before each call.
-export async function callReviewer(r, prompt, keys, timeoutMs) {
+// form: see callCodex; another model is not given it.
+export async function callReviewer(r, prompt, keys, timeoutMs, form) {
   const problems = reviewerProblems(r);
   if (problems.length) throw new Error(`bad config: ${problems.join("; ")}`);
   if (r.refused) throw new Error(r.refused);
   const login = r.subscription ? await loginProblem() : null;
   if (login) throw new Error(login);
-  return r.provider === "codex" ? callCodex(r, prompt, timeoutMs) : callHttp(r, prompt, keys, timeoutMs);
+  return r.provider === "codex" ? callCodex(r, prompt, timeoutMs, form) : callHttp(r, prompt, keys, timeoutMs);
 }
 
 export function report({ mode, date, opinions, failed }) {

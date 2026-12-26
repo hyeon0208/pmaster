@@ -38,6 +38,8 @@
   - Each reviewer counts once. Before, one that was replaced or asked again could count twice when the same commit was reviewed again, and stand in for one that never answered.
   - In the final check nothing is reviewed again. The report says that an answer is missing, and names a critical finding in it.
   - Do you use an outside model or your Codex as a reviewer? An answer in a wrong form now costs it its seat, and your Codex is then not asked again in that run. The report says so for Codex. For another model only the review record in the run's folder says why.
+  - Codex is now given the form through its own option, `--output-schema`, and may write `null` for what it does not know, so a small slip in the form should cost it its seat less often. This was checked with a stand-in for Codex only, not with the real one.
+  - When Codex fails, the reason shown is its error line, not the last line it printed, and never a line of what it was sent.
 - `scripts/verify` fails when a change gives a task number in `TASKS.md` to a second task, and names both tasks. Two branches could take the same number, and after the merge one of the tasks was read as finished.
   - **Does your `TASKS.md` already have a number twice?** verify only tells you in a note. Nothing is blocked.
   - `scripts/land --ci` looks at `TASKS.md` as it will be after the merge with the latest `main`, and refuses such a number by name. Before, it said "no task is completed on this branch", or opened the pull request without the re-review of that task.
