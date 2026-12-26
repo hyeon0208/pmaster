@@ -1493,10 +1493,10 @@ class Runner {
         return this.save();
       }
       // What the reviewers are asked about and what the gate judges: the same, or a finding could stay open that nobody is
-      // asked about. Reviewer counts and closings come from this process's own results; an earlier process's only keep
-      // criticals open.
+      // asked about. Reviewer counts and closings come from the results that this process judged; every other stored answer (an
+      // earlier process's, or of a round that ended with the task held) only keeps criticals open, its still-open too.
       const reviewsNow = () => {
-        const stored = Object.values(this.answers).filter((x) => task.shas.includes(x.sha)).map((x) => ({ ...x, ok: false, resolved: [] }));
+        const stored = Object.values(this.answers).filter((x) => task.shas.includes(x.sha)).map((x) => ({ ...x, ok: false }));
         return [...stored, ...(this.reviews[task.id] ?? [])];
       };
       const decisions = readLines(path.join(this.runDir, "decisions.jsonl")).filter((d) => d.task === task.id);
