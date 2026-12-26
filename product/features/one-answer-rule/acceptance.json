@@ -1,0 +1,50 @@
+{
+  "feature": "one-answer-rule",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "text-json-refused",
+      "description": "정상으로 끝난 Claude 검토 세션에 structured_output이 없으면, 글에 형식에 맞는 JSON이 있어도 검토자로 세지 않는다 (고치기 전: 글에서 JSON을 찾아 셈)",
+      "steps": [
+        "가짜 claude가 글로만 답 JSON을 쓰고 subtype success, is_error false로 끝난다",
+        "검토 기록이 ok false이고 이유는 '쓸 수 있는 답이 없음'(empty)임",
+        "머지 관문이 \"0 reviewer(s) on the head commit, 1 needed\"로 막고, 그 답의 resolved가 앞 회차의 치명적 지적을 닫지 못함",
+        "답의 내용은 검토 기록에 들어가지 않음"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^text-json-refused:\" scripts/test/review-answer-kept.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - text-json-refused:[^#]*$\")\" -ge 1'"
+    },
+    {
+      "id": "wrong-form-refused",
+      "description": "정상으로 끝난 Claude 검토 세션의 structured_output이 REVIEW_SCHEMA에 맞지 않으면 검토자로 세지 않는다 (고치기 전: 형식을 보지 않고 셈)",
+      "steps": [
+        "경우마다 확인: 약속하지 않은 심각도, resolved가 없음, findings가 목록이 아님, 지적에 detail이 없음, resolved의 이유가 없음 (치명적 지적이 없는 답)",
+        "모두 ok false이고, 머지 관문이 막고, 앞 회차의 치명적 지적을 닫지 못하고, 답의 내용이 기록에 없음",
+        "형식에 맞는 답은 그대로 세고, 답에 sha·kind·reviewer·round·ok 같은 칸이 더 있어도 실행기가 적은 값이 남음"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^wrong-form-refused:\" scripts/test/review-answer-kept.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - wrong-form-refused:[^#]*$\")\" -ge 1'"
+    },
+    {
+      "id": "outside-same-rule",
+      "description": "외부 모델의 답도 같은 형식 규칙으로 센다. 형식이 틀리면 그 자리를 Claude 검토자가 맡는다 (고치기 전: findings 목록만 있으면 셈)",
+      "steps": [
+        "이 컴퓨터의 가짜 서버가 외부 모델로 답한다",
+        "심각도가 약속하지 않은 값이거나 resolved가 없는 답: Claude 검토자가 대신 보고, 기록의 why에 형식이 틀렸다는 말이 있고 외부 모델의 답 내용은 없음",
+        "형식에 맞는 답: 앞뒤에 다른 글이 있어도 외부 모델 한 명으로 세고, kind는 external로 남음",
+        "외부 모델의 지시문에 resolved를 늘 넣고 모르는 선택 칸은 빼라는 말이 있음"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^outside-same-rule:\" scripts/test/review-answer-kept.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - outside-same-rule:[^#]*$\")\" -ge 1'"
+    },
+    {
+      "id": "critical-stays-open",
+      "description": "형식이 틀려 세지 않은 답이라도 심각도가 critical인 지적은 열린 지적으로 남아 머지를 막는다 (고치기 전: 지적은 남지만 그 답을 검토자로도 셈)",
+      "steps": [
+        "정상으로 끝난 Claude 세션이 형식이 틀린 답을 낸다: 다른 지적이 틀린 경우, 치명적 지적 자체의 칸이 틀린 경우(line이 null, detail이 없음)",
+        "그 답은 검토자로 세지 않고, 치명적 지적은 머지 관문에서 열린 지적으로 나오며, 다음 회차의 Claude 검토자가 근거를 대면 닫힘",
+        "외부 모델이 그런 답을 내면 대신한 Claude의 지적과 다른 번호로 남고, 대신한 Claude가 답하지 못해도 남음",
+        "실행기가 다시 한 검토에 지적이 없어도 머지하지 않고, 남은 보안 지적은 보안 지적으로 표시되어 공개 글을 가리는 조건(toldSecurity)이 켜짐",
+        "오류로 표시된 세션의 답에서는 지금처럼 아무것도 남기지 않음"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^critical-stays-open:\" scripts/test/review-answer-kept.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - critical-stays-open:[^#]*$\")\" -ge 1'"
+    }
+  ]
+}

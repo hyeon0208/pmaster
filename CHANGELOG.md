@@ -25,6 +25,11 @@
   - `find … -exec rm` outside a temp folder is blocked like `find … -delete`, and both now look at every folder `find` starts from.
   - A command behind more than ten such tools is blocked. The message says to run it without them.
 - The guard reads the command after a comment such as `# don't`. Before, a lone quote in a comment could hide everything after it when the text also had `2>&1` or `${x}`, and so could a heredoc with a lone `(` in a quoted `$( … )`. Everything it blocked before is still blocked. Of about 67,000 real commands one more is blocked: a write to a protected file that such a comment had hidden.
+- `/pmx-auto` counts a review only when its answer has the form that was asked for, whoever gave it. Before, a review in another form could count as a reviewer, and a finding marked "Critical" instead of "critical" did not stop the merge. JSON in the text of a Claude reviewer no longer counts as its answer.
+  - Such a review is done again by Claude. An answer handed in with a wrong form can still hold a merge back, never let one through: its critical findings, "Critical" too, block until a reviewer closes them, and an earlier finding that it calls still open stays open. Of JSON that a Claude only wrote in its text nothing is kept.
+  - Each reviewer counts once. Before, one that was replaced or asked again could count twice when the same commit was reviewed again, and stand in for one that never answered.
+  - In the final check nothing is reviewed again. The report says that an answer is missing, and names a critical finding in it.
+  - Do you use an outside model or your Codex as a reviewer? An answer in a wrong form now costs it its seat, and your Codex is then not asked again in that run. The report says so for Codex. For another model only the review record in the run's folder says why.
 
 ## v2.1.0
 

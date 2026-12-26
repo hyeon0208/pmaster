@@ -158,7 +158,7 @@ test("range-wiring: the approved range reaches the run, the round's count and se
   assert.equal(plan.seats.length, 3);
   assert.equal(task.need, 3);
 
-  const rev = (reviewer) => ({ reviewer, sha: head, ok: true, round: 1, findings: [], resolved: [] });
+  const rev = (reviewer) => ({ reviewer, seat: reviewer, sha: head, ok: true, round: 1, findings: [], resolved: [] });
   const facts = {
     approval: { by: "person", runId: "r1" }, run: { id: "r1" }, autoMerge: true, stopped: false, inScope: true, mainCi: "success",
     alreadyMerged: false, frozenHashOk: true, acceptanceApproved: { a: [1] }, acceptanceNow: { a: [1] }, frozenVerify: "VERIFIED",

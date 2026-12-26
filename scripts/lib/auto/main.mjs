@@ -26,7 +26,7 @@ import { copyOf, copyProblem, dropFolder, folderOf, nameSuffix, personOf, public
 import { publish } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
-import { MAIN_OK, criteriaReasons, gateReasons, openCriticals, safetyFiles, same } from "./gate.mjs";
+import { criteriaReasons, gateReasons, MAIN_OK, openCriticals, reviewersOn, safetyFiles, same } from "./gate.mjs";
 import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
 import { notice, notify } from "./notify.mjs";
 import { dropOrigin, originEnv, originRepo } from "./origin.mjs";
@@ -502,7 +502,7 @@ export function taskPr(run, task, wt, isPrivate) {
 export function finalOutcome({ verify, results, seats, lang }) {
   const t = textOf(lang).runner;
   const ok = results.filter((x) => x.ok);
-  const criticals = ok.flatMap((x) => (x.findings ?? []).filter((f) => f.severity === "critical").map((f) => ({ ...f, perspective: f.perspective ?? x.perspective })));
+  const criticals = results.flatMap((x) => (x.findings ?? []).filter((f) => f.severity === "critical").map((f) => ({ ...f, perspective: f.perspective ?? x.perspective })));
   const problems = [...(verify === "VERIFIED" ? [] : [t.allChecks(verify)]), ...criticals.map((f) => (f.perspective === "security" ? t.securityLocal : f.title))];
   return {
     ok, criticals, problems,
@@ -1088,12 +1088,12 @@ class Runner {
     if (few && this.stopped()) return this.save(); // the reviewers did not get to answer: a resume does this check again
     run.final = { head, verify: checks.verify, ci: run.mainCi, reviewers: ok.length, criticals: criticals.length, failed: null, failedCheck: checks.kept };
     this.log({ event: "final-check", head, verify: checks.verify, reviewers: ok.length, criticals: criticals.length, noAnswer: results.filter((x) => !x.ok).map((x) => x.noAnswer), ...this.keptLog(checks.kept) });
-    if (few) {
-      run.final.failed = few;
-      return this.save();
-    }
     // Security findings are described only in the local report and the fix session, never in public text (PR, issue).
     run.final.secret = secret;
+    if (few) {
+      run.final.failed = [few, ...(criticals.length ? problems : [])].join("; "); // a person looks: nobody fixes these now
+      return this.save();
+    }
     if (!problems.length) return this.save();
     if (again || this.stopped() || run.tasks.some((t) => t.id === "FINAL-FIX")) {
       run.final.failed = problems.join("; ");
@@ -1511,7 +1511,7 @@ class Runner {
       if (plan.seats.length) told(results, { retrying });
       task.checks = { verify: checks.verify, audit: checks.audit };
       if (retrying) {
-        const again = await review(failedSeats.map((x, i) => ({ id: `${x.perspective}-retry-${task.round}-${i + 1}`, perspective: x.perspective, perspectives: x.perspectives, persona: x.persona, kind: "claude" })));
+        const again = await review(failedSeats.map((x, i) => ({ id: `${x.perspective}-retry-${task.round}-${i + 1}`, seat: x.seat, perspective: x.perspective, perspectives: x.perspectives, persona: x.persona, kind: "claude" })));
         told(again, { again: true });
         results = results.concat(again);
       }
@@ -1558,9 +1558,9 @@ class Runner {
       };
       let judged = await judge();
       if (!judged) return;
-      task.reviewers = new Set(this.reviews[task.id].filter((x) => x.sha === head && x.ok).map((x) => x.reviewer)).size;
+      task.reviewers = reviewersOn(this.reviews[task.id], head);
       const open = new Set(openCriticals(reviews, head).map((f) => f.id));
-      task.findings = this.reviews[task.id].filter((x) => x.ok).flatMap((x) => (x.findings ?? []).map((f) => ({ id: f.id, severity: f.severity, title: f.title, file: f.file, line: f.line, perspective: f.perspective ?? x.perspective, closed: !open.has(f.id) })));
+      task.findings = this.reviews[task.id].flatMap((x) => (x.findings ?? []).map((f) => ({ id: f.id, severity: f.severity, title: f.title, file: f.file, line: f.line, perspective: f.perspective ?? x.perspective, closed: !open.has(f.id) })));
       if (task.findings.some((f) => f.perspective === "security")) task.toldSecurity = true; // kept after findings change
       if (!judged.reasons.length) {
         if ((await this.merge(task, head, { ciOpen: ciState !== "success" })) !== CI_ASKED) return;

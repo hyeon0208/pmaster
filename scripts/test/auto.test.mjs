@@ -15,7 +15,7 @@ import { exactRevertOf, revertExceptionAllowed } from "../lib/verify/git.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const HEAD = "b".repeat(40);
-const review = (reviewer, extra = {}) => ({ reviewer, sha: HEAD, ok: true, round: 1, findings: [], resolved: [], ...extra });
+const review = (reviewer, extra = {}) => ({ reviewer, seat: reviewer, sha: HEAD, ok: true, round: 1, findings: [], resolved: [], ...extra });
 const good = () => ({
   approval: { by: "person", runId: "r1" }, run: { id: "r1" }, autoMerge: true, stopped: false, inScope: true, mainCi: "success",
   alreadyMerged: false, frozenHashOk: true, acceptanceApproved: { a: [1] }, acceptanceNow: { a: [1] }, frozenVerify: "VERIFIED",
@@ -68,6 +68,10 @@ test("gate: a critical stays open until a later round's reviewer closes it with 
   assert.equal(openCriticals([...r1, r2(fixed, { kind: "external" })], NEW).length, 1, "a text-only model cannot close it");
   assert.equal(openCriticals([...r1, r2(fixed), r2([{ id: crit.id, verdict: "still-open", reason: "not fixed" }], { reviewer: "bugs-2" })], NEW).length, 1, "one still-open keeps it open");
   assert.equal(openCriticals([...r1, r2(fixed)], NEW).length, 0);
+  // An answer that does not count closes nothing, and its still-open holds, also from a round after the last counted one.
+  const refused = (verdict, round) => r2([{ id: crit.id, verdict, reason: "r" }], { reviewer: "bugs-2", ok: false, round });
+  assert.equal(openCriticals([...r1, r2([]), refused("fixed", 2)], NEW).length, 1);
+  assert.equal(openCriticals([...r1, r2(fixed), refused("still-open", 3)], NEW).length, 1);
   const facts = { ...good(), reviews: r1 };
   assert.match(gateReasons(facts).join(" "), /open critical/);
 });

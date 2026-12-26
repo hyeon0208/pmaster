@@ -10,25 +10,29 @@ export function safetyFiles(changed, isProtectedRel) {
 
 // Critical findings still open on the head commit (intent 3, "리더"). A critical raised in any round stays open until,
 // in a later round on the head: at least one Claude reviewer (it can run the code; reviewers never wrote it) says
-// fixed or not-a-problem with a reason, and no reviewer of that round says still-open. The leader's own decision
-// cannot close it.
+// fixed or not-a-problem with a reason, and no reviewer of that round says still-open, also in an answer that does not
+// count (it can only hold a merge back). The leader's own decision cannot close it.
 export function openCriticals(reviews, head) {
   const raised = new Map();
   for (const r of reviews) {
     for (const f of r.findings ?? []) if (f.severity === "critical" && !raised.has(f.id)) raised.set(f.id, { ...f, reviewer: r.reviewer, round: r.round ?? 0 });
   }
-  const onHead = reviews.filter((x) => x.sha === head && x.ok);
-  const lastRound = Math.max(-1, ...onHead.map((x) => x.round ?? 0));
-  const latest = onHead.filter((x) => (x.round ?? 0) === lastRound);
-  const verdicts = (id) => latest.flatMap((r) => (r.resolved ?? []).filter((c) => c?.id === id).map((c) => ({ ...c, kind: r.kind })));
+  const onHead = reviews.filter((x) => x.sha === head);
+  const lastRound = Math.max(-1, ...onHead.filter((x) => x.ok).map((x) => x.round ?? 0));
+  const latest = onHead.filter((x) => (x.round ?? 0) >= lastRound);
+  const verdicts = (id) => latest.flatMap((r) => (r.resolved ?? []).filter((c) => c?.id === id).map((c) => ({ ...c, kind: r.kind, counts: r.ok })));
   const closed = (f) => {
     if (!(lastRound > f.round)) return false;
     const v = verdicts(f.id);
     if (v.some((c) => c.verdict === "still-open")) return false;
-    return v.some((c) => c.kind === "claude" && ["fixed", "not-a-problem"].includes(c.verdict) && String(c.reason ?? "").trim());
+    return v.some((c) => c.counts && c.kind === "claude" && ["fixed", "not-a-problem"].includes(c.verdict) && String(c.reason ?? "").trim());
   };
   return [...raised.values()].filter((f) => !closed(f));
 }
+
+// How many reviewers answered on the head commit: seats, not names. A seat answers under another name when Claude takes it
+// over or it is reviewed again, and in a later round on the same commit under its own.
+export const reviewersOn = (reviews, head) => new Set(reviews.filter((x) => x.sha === head && x.ok).map((x) => x.seat)).size;
 
 export const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export const itemsOf = (x) => (Array.isArray(x) ? x : x?.items ?? []);
@@ -72,11 +76,11 @@ export function gateReasons(f) {
   const checkedHere = !f.ciAlone && f.frozenVerify === "VERIFIED" && f.frozenAudit === "PASS";
   if (f.ci?.sha !== f.head || !(checkedHere ? CI_OPEN : ["success"]).includes(f.ci?.state)) r.push(`CI on the head commit: ${f.ci?.sha === f.head ? f.ci?.state : "not run on this commit"}`);
   // 4. reviewed at exactly that commit, no open critical
-  const reviewers = new Set((f.reviews ?? []).filter((x) => x.sha === f.head && x.ok).map((x) => x.reviewer));
+  const reviewers = reviewersOn(f.reviews ?? [], f.head);
   // need: the count the runner picked inside the range the person approved at the start (review-unify); fail closed.
   // light: a change too small for a reviewer, measured by the runner (ci.mjs lightChange) before any review of the task.
   if (f.light && f.need === 0) { /* CI alone */ } else if (!Number.isInteger(f.need) || f.need < 1 || f.need > 5) r.push(`no reviewer count from the approved range (got ${f.need})`);
-  else if (reviewers.size < f.need) r.push(`${reviewers.size} reviewer(s) on the head commit, ${f.need} needed`);
+  else if (reviewers < f.need) r.push(`${reviewers} reviewer(s) on the head commit, ${f.need} needed`);
   const open = openCriticals(f.reviews ?? [], f.head);
   if (open.length) r.push(`${open.length} open critical finding(s): ${open.map((x) => x.id).join(", ")}`);
   // 5. nothing loosened to pass
