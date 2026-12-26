@@ -30,7 +30,7 @@ guard는 앞에 붙는 도구를 표(`RUNNERS`)에서 한 낱말로 찾는다. `
 1. 표의 한 줄에 실행하는 하위 명령(`sub`)을 적을 수 있게 한다. `npm`, `pnpm`, `pn`, `yarn`, `bun`은 자기 옵션 뒤의 첫 낱말이 그 하위 명령일 때만 도구로 읽고, 아니면 지금처럼 읽는다. 그래서 `npm publish`는 계속 막고 `npm install`은 계속 통과한다.
 2. `pnpm`, `yarn`, `bun`은 그 낱말(또는 `run`과 그 옵션 뒤의 낱말)이 배포 규칙에 있는 이름일 때도 도구로 읽는다. 규칙에 `npm`이 있어 `yarn npm publish`(yarn의 게시 명령)도 막히게 된다.
 3. 명령을 받는 방법이 다르다. npm의 `-c`는 값이 명령인 글이고, pnpm의 `-c`(`--shell-mode`)는 값이 없고 남은 낱말을 이어 셸에 넘긴다. pnpm의 `-C`와 `--dir`, yarn과 bun의 `--cwd`는 `cd`와 같다. 옵션은 명령 이름 앞에 있는 것만 도구의 것으로 읽는다: `pnpm exec eslint -c eslint.config.js .`의 `-c`는 eslint의 것이다.
-4. 값을 받는 흔한 옵션(`--prefix`, `--filter`, `--registry` 등)을 표에 적는다. `npx`에도 더한다: 지금은 `npx --prefix web vercel deploy`가 `web`을 명령으로 봐서 지나간다. 실제 명령에도 `npx --prefix`가 6번 있었다.
+4. (코드 검토 뒤 바꿈) 값을 받는 옵션을 목록으로 적지 않는다. 값이 없는 것이 분명한 옵션이 아니면 다음 낱말을 값으로 본 때와 명령으로 본 때를 모두 판정한다. `npx`도 같다: 지금은 `npx --prefix web vercel deploy`가 `web`을 명령으로 봐서 지나간다. 실제 명령에도 `npx --prefix`가 6번 있었다.
 5. 패키지 실행 도구 뒤의 명령 이름에서 `@버전`을 뗀다. `이름@npm:다른이름`처럼 다른 패키지를 가리키는 꼴은 그대로 둔다. `startsFile`의 버전 정규식은 바꾸지 않는다: 넓히면 지금 막는 것이 풀린다.
 
 첫째 읽기가 벗기는 이름(`FIRST_READING`)은 그대로다(ADR 0043). 새 도구는 둘째와 셋째 읽기가 읽는다.
@@ -55,7 +55,7 @@ guard는 앞에 붙는 도구를 표(`RUNNERS`)에서 한 낱말로 찾는다. `
 - `pnpm git push origin main`처럼 실행 낱말 없이 배포가 아닌 명령을 쓴 꼴. main push는 pre-push와 GitHub 보호 규칙이 다시 막는다. 도구의 이름(`env`, `exec`)까지 읽으면 pnpm 자신의 하위 명령과 섞인다.
 - `yarn workspace web …`, `yarn workspaces foreach … exec`, `corepack pnpm dlx …`.
 - `npm exec vercel --package vercel deploy`: npm은 `--` 앞이면 이름 뒤의 옵션도 자기 것으로 읽는다. 값을 붙여 쓴 `--package=vercel`은 읽는다.
-- 표에 없는 옵션이 값을 띄어 받는 꼴(`npx --cafile x vercel deploy`).
+- `npm exec -w web`, `pnpm --filter web exec`이 바꾸는 폴더.
 - `package.json`의 스크립트 안에 있는 명령(`npm run deploy`).
 - 드문 도구(위 표).
 

@@ -1152,13 +1152,51 @@ test("guard-package-runners: the package manager's own commands and text are rea
   assert.ok(blocked("npm exec -- vercel deploy"), "the deploy itself is");
 });
 
+// Whether an option takes the next word is not known for each of them, so the command is looked for at both places.
+test("guard-package-runners: options before the command, whichever of them take a value", () => {
+  const options = {
+    npx: ["-p x", "--package x", "-w web", "--workspace web", "-C web", "-L user", "--location user", "--prefix web", "--cache x", "--registry https://r.example.com", "--userconfig x", "--globalconfig x", "--loglevel warn", "--script-shell sh", "--shell zsh", "--node-options x", "--tag next", "--otp 1", "--cafile ca.pem", "--before 2026-01-01", "--include dev", "--scope @x", "--not-known", "--not-known x", "--offline", "--no-install", "-q"],
+    "pnpm exec": ["-F web", "--filter web", "-C web", "--dir web", "--package x", "--allow-build x", "--prefix web", "--registry https://r.example.com", "--reporter silent", "--loglevel warn", "--store-dir x", "--env-file .env.example", "--cpu x64", "--os linux", "--libc musl", "--workspace-concurrency 2", "--no-proxy x", "-r"],
+    "yarn dlx": ["-p x", "--package x", "-q", "--cwd web"],
+    "bun x": ["--config b.toml", "--env-file .env.example", "--cwd web", "--bun", "-p x"],
+  };
+  options["npm exec"] = options.npx;
+  options["pnpm dlx"] = options["pnpm exec"];
+  options.bunx = options["bun x"];
+  for (const [tool, list] of Object.entries(options)) for (const o of list) {
+    const [manager, sub = ""] = tool.split(" ");
+    for (const c of ["vercel deploy", PUSH, "rm -rf build"]) for (const form of [`${tool} ${o} ${c}`, `${manager} ${o} ${sub} ${c}`, `${tool} --not-known ${o} ${c}`]) assert.ok(blocked(form), form);
+    assert.equal(blocked(`${tool} ${o} eslint .`), null, `${tool} ${o}`);
+  }
+  // An option left without its value does not take the next option for it.
+  for (const o of ["--tag -p x", "--tag -w web", "--tag --package x", "--cache -p x", "--not-known -y"]) for (const c of [...BEHIND, "npm publish"]) assert.ok(blocked(`npx ${o} ${c}`), `npx ${o} ${c}`);
+});
+
+test("guard-package-runners: yarn exec and bun exec run text", () => {
+  behind([(c) => `yarn exec '${c}'`, (c) => `yarn --cwd web exec '${c}'`, (c) => `yarn exec 'ls && ${c}'`, (c) => `bun exec '${c}'`, (c) => `bun exec 'ls; ${c}'`]);
+  for (const c of ["yarn exec 'tsc & babel src --out-dir lib'", `yarn exec git commit -m "docs: (${PUSH}) is blocked"`]) assert.equal(blocked(c), null, c);
+});
+
+test("guard-package-runners: a script or test that is only given a review file is not one that starts it", () => {
+  for (const c of ["export HOME=/tmp/x; npm run lint -- scripts/lib/review/main.mjs", "HOME=/tmp/x npm test -- scripts/review", "npm exec -- eslint scripts/lib/auto/hook.mjs"]) assert.equal(blocked(c), null, c);
+  for (const c of ["HOME=/tmp/x npm exec -- scripts/review code", "npm exec -- node scripts/lib/auto/hook.mjs", "pnpm dlx node@22 scripts/lib/auto/hook.mjs"]) assert.ok(blocked(c), c);
+});
+
+test("guard-package-runners: many options and runners in front of each other are judged in time", () => {
+  const start = performance.now();
+  assert.match(blocked(`npx ${"--a b ".repeat(200)}ls`) ?? "", /too long to check/);
+  assert.equal(blocked(`npx ${"--a b ".repeat(20)}ls`), null);
+  for (const c of [`${"npx --a ".repeat(50)}ls`, `${"npm --a b exec --c ".repeat(50)}ls`, `${"pnpm exec -c --a ".repeat(50)}ls`]) blocked(c);
+  assert.ok(performance.now() - start < 2000, `${Math.round(performance.now() - start)} ms`);
+});
+
 test("guard-package-version: a version after the name changes nothing", () => {
   for (const tool of ["npx", "npx -y", "npm exec --", "pnpm dlx", "pnpx", "yarn dlx", "bunx", "npx --prefix web", "npx -y --registry https://r.example.com"]) {
     for (const name of ["vercel", "vercel@latest", "vercel@50.1.0", "vercel@^50", "'vercel@>=50'"]) {
       for (const c of ["deploy", "--prod", "", "alias set a b"]) assert.ok(blocked(`${tool} ${name} ${c}`), `${tool} ${name} ${c}`);
       for (const c of ["ls", "env ls"]) assert.equal(blocked(`${tool} ${name} ${c}`), null, `${tool} ${name} ${c}`);
     }
-    for (const c of ["eslint@9 .", "@scope/name@1.2.3 deploy", "@scope/name deploy", "create-vite@latest web"]) assert.equal(blocked(`${tool} ${c}`), null, `${tool} ${c}`);
+    for (const c of ["eslint@9 .", "@scope/name@1.2.3 deploy", "@scope/name deploy", "create-vite@latest web", "vercel@npm:other deploy"]) assert.equal(blocked(`${tool} ${c}`), null, `${tool} ${c}`);
   }
 });
 
