@@ -107,8 +107,10 @@ function movePlan(root, wt, slug) {
 function handoff(wt, task, branch, base, stack, installed) {
   const docs = ["AGENTS.md", ...task.areas.map((a) => `${a}/AGENTS.md`)];
   if (task.feature) for (const f of ["intent.md", "acceptance.json", "implementation.md", "progress.md"]) docs.push(`product/features/${task.feature}/${f}`);
-  // The reference guides of this project's stack (AGENTS.md "Reference Code").
-  for (const area of ["backend", "frontend"]) if (task.areas.includes(area) && stack?.[area]) docs.push(`docs/reference-code/${area}/${stack[area]}/`);
+  // The reference guides of this project's stack (AGENTS.md "Reference Code"). Next.js has one folder, server side included.
+  const guides = ["backend", "frontend"].filter((area) => task.areas.includes(area) && stack?.[area])
+    .map((area) => `docs/reference-code/${stack[area] === "nextjs" ? "frontend" : area}/${stack[area]}/`);
+  docs.push(...new Set(guides));
   return `# Handoff: ${task.id}
 
 - Task (TASKS.md line): ${task.line}
