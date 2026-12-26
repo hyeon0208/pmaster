@@ -24,4 +24,6 @@
 - 2026-12-27 note: 결정 기록(docs/adr)은 따로 쓰지 않음. 되돌리기 어려운 결정이 없고, 왜 그렇게 했는지는 `docs/wiki/architecture/autonomous-review.md`에 있음(T-160과 같음)
 - 2026-12-27 self-correct: nothing due
 - 2026-12-27 note: main(5ead2a3, #174) 위로 rebase함. `TASKS.md`의 완료 줄(T-170, T-180)만 충돌했고 둘 다 남김. 완료 기준은 바뀌지 않음
-- 2026-12-27 verify: rebase 뒤 완료 기준 4개, 관련 테스트 파일 8개, `scripts/audit-run`, `npm run check:docs`, `npm run check:config` 통과. `subscription-reviewers`의 시간제한 테스트 하나는 처음에 실패하고 다시 돌린 4번은 통과함(까닭은 확인하지 못함, 이 변경이 고치지 않은 코드. T-191로 남김). `scripts/verify`와 전체 테스트는 돌리지 않음 (human interventions: 0, none)
+- 2026-12-27 verify: rebase 뒤 완료 기준 4개, 관련 테스트 파일 8개, `scripts/audit-run`, `npm run check:docs`, `npm run check:config` 통과. `subscription-reviewers`의 시간제한 테스트 하나는 처음에 실패하고 다시 돌린 4번은 통과함(까닭은 확인하지 못함, 이 변경이 고치지 않은 코드. T-192로 남김). `scripts/verify`와 전체 테스트는 돌리지 않음 (human interventions: 0, none)
+- 2026-12-27 note: main(3e9cb49, #176) 위로 다시 rebase함. `TASKS.md`의 완료 줄(T-170, T-184)만 충돌했고 둘 다 남김. main이 T-191을 먼저 써서 여기서 남긴 테스트 작업은 T-192로 바꿈. 완료 기준은 바뀌지 않음
+- 2026-12-27 verify: rebase 뒤 완료 기준 4개, 관련 테스트 파일 8개(136개 테스트), `scripts/audit-run`, `npm run check:docs`, `npm run check:config` 모두 통과. `scripts/verify`와 전체 테스트는 돌리지 않음 (human interventions: 0, none)
