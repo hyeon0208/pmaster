@@ -164,15 +164,16 @@ for (const [what, file, prepare] of [
   ["a .env file of its own", ".env"],
   [".env of the project", "../../.env"],
   ["build output in a folder called coverage", "dist/coverage/index.js"],
+  ["what a tool wrote for it elsewhere in the project", "../../generated/client.js"],
   ["a file that cannot be read by verify", "dist/data.bin", (dir) => (write(dir, "packages/db/index.js", "require('node:fs').statSync(require('node:path').join(__dirname, 'dist/data.bin'));\n"), chmodSync(path.join(dir, "packages/db/dist/data.bin"), 0))],
   ["a repository inside it", "dist/vendor/x.js", (dir) => nested(dir, "packages/db/dist/vendor")],
   ["a submodule", "index.js", (dir) => nested(dir, "packages/db")],
-  ["packages of its own, and git ignores it", "node_modules/dep/index.js", (dir) => write(dir, ".git/info/exclude", "packages/db/\n")],
+  ["packages of its own, and git ignores it", "node_modules/dep/index.js", (dir) => (write(dir, ".git/info/exclude", "packages/db/\n"), write(dir, "packages/other/index.js", "\n"))],
 ]) {
   test(`deep-packages: a criterion that passes is not red because a package of the project needs what stayed behind (${what})`, async () => {
     const { of } = await red({
       installed: { ...(file !== "index.js" && { [`packages/db/${file}`]: "\n" }), ...dbReads(file) },
-      prepare: (dir) => (write(dir, ".git/info/exclude", "dist/\n.env\n"), prepare?.(dir), linkTo(dir, ".", "db", "packages/db")),
+      prepare: (dir) => (write(dir, ".git/info/exclude", "dist/\n.env\ngenerated/\n"), prepare?.(dir), linkTo(dir, ".", "db", "packages/db")),
       commands: { passes: `cd apps/web && node -e "require('db')" 2> /dev/null || { echo no; exit 1; }`, red: "echo not yet; exit 1" },
     });
     assert.match(of.passes.reason ?? "", /already passed/, of.passes.output);
@@ -180,22 +181,35 @@ for (const [what, file, prepare] of [
   });
 }
 
+test("deep-packages: packages inside the build output of a package come along, and a folder in it has its own", async () => {
+  const { of } = await red({
+    installed: { ...WEB, ...pkg("ui", "dist/index.js"), "packages/ui/dist/index.js": "require('one');\n", "packages/ui/dist/node_modules/one/index.js": "\n", "packages/ui/example/package.json": "{}\n", "packages/ui/example/node_modules/two/index.js": "\n" },
+    prepare: (dir) => (ignoreOutput(dir), linkTo(dir, "apps/web", "ui", "packages/ui")),
+    commands: { one: "cd apps/web && node -e \"require('ui')\" && test -f ../../packages/ui/example/node_modules/two/index.js" },
+  });
+  assert.match(of.one.reason ?? "", /already passed/, of.one.output);
+});
+
 test("deep-packages: a criterion is red when it passes only through build output that holds the new code", async () => {
   const { of } = await red({
     installed: {
       ...WEB, "apps/web/node_modules/.vite/x": "\n", "schemas/order.json": "{}\n", ...pkg("pricing", "index.js"), "packages/pricing/index.js": "exports.price = 1;\n",
       ...pkg("kit", "dist/index.js"), "packages/kit/dist/index.js": "exports.price = 1;\n", // a bundle with pricing in it
       ...pkg("types", "dist/order.js"), "packages/types/dist/order.js": "\n",
+      ...pkg("words", "dist/index.js"), "packages/words/dist/index.js": "\n",
+      // As tsc says it: by its name, which alone would mean that a package is not installed.
+      "packages/types/words.js": "try { require('words'); } catch { console.log(\"Cannot find module 'words'\"); process.exit(1); }\n",
       "packages/types/generate.js": "const fs = require('node:fs'); fs.mkdirSync(__dirname + '/dist', { recursive: true }); for (const f of fs.readdirSync(__dirname + '/../../schemas')) fs.writeFileSync(__dirname + '/dist/' + f.replace('json', 'js'), '');\n",
     },
     prepare: (dir) => {
       ignoreOutput(dir);
-      for (const name of ["pricing", "kit", "types"]) linkTo(dir, ".", name, `packages/${name}`);
+      for (const name of ["pricing", "kit", "types", "words"]) linkTo(dir, ".", name, `packages/${name}`);
     },
     commands: {
       bundled: "grep -q discount packages/kit/dist/index.js",
       generated: "node packages/types/generate.js && test -f packages/types/dist/cancel.js",
-      "passes-anyway": "test -f packages/pricing/index.js",
+      "needs-another": "node packages/types/words.js && node packages/types/generate.js && test -f packages/types/dist/cancel.js",
+      "passes-anyway": "test -f packages/pricing/index.js && echo ran",
     },
     code: (dir) => {
       commit(dir, { "packages/pricing/index.js": "exports.price = 1; exports.discount = 1;\n", "schemas/cancel.json": "{}\n" });
@@ -203,9 +217,10 @@ test("deep-packages: a criterion is red when it passes only through build output
       write(dir, "packages/types/dist/cancel.js", "\n");
     },
   });
-  for (const id of ["bundled", "generated"]) assert.equal(of[id].status, "pass", `${id}: ${of[id].reason}`);
+  for (const id of ["bundled", "generated", "needs-another"]) assert.equal(of[id].status, "pass", `${id}: ${of[id].reason}`);
   assert.match(of.bundled.output, /with node_modules linked \(the verdict\)/);
   assert.match(of["passes-anyway"].reason ?? "", /already passed/);
+  assert.match(of["passes-anyway"].output, /with a copy of node_modules \(the verdict\)\nran\n[^]*without build output\nran\n/);
 });
 
 // With links a deep folder has no packages: a failure there says nothing about a criterion that does not need build output.
@@ -213,9 +228,14 @@ test("deep-packages: a criterion that passes with its packages stays passed besi
   const { of } = await red({
     installed: { ...WEB, "apps/web/node_modules/dep/index.js": "\n", ...pkg("ui", "dist/index.js"), "packages/ui/dist/index.js": "\n" },
     prepare: (dir) => (ignoreOutput(dir), linkTo(dir, "apps/web", "ui", "packages/ui")),
-    commands: { one: 'cd apps/web && { test -f node_modules/dep/index.js || { echo "dep is not here"; exit 1; }; }' },
+    commands: {
+      one: 'cd apps/web && { test -f node_modules/dep/index.js || { echo "dep is not here"; exit 1; }; }',
+      // It needs the build output as well: then only the words tell that the package is missing.
+      vite: `cd apps/web && { test -f node_modules/ui/dist/index.js || { echo 'Error: Failed to resolve import "ui" from "app.test.js". Does the file exist?'; exit 1; }; }`,
+      esbuild: `cd apps/web && { test -f node_modules/ui/dist/index.js || { echo 'X [ERROR] Could not resolve "@acme/ui"'; exit 1; }; }`,
+    },
   });
-  assert.match(of.one.reason ?? "", /already passed/, of.one.output);
+  for (const id of ["one", "vite", "esbuild"]) assert.match(of[id].reason ?? "", /already passed/, `${id}: ${of[id].status}`);
 });
 
 // What a linked package holds is no part of the copy: links in it lead on into the project.
@@ -554,7 +574,7 @@ test("missing-package-unsure: Vite that does not find a package's entry is undec
   const vite = `cd apps/web && node -e "require.resolve('ui/package.json')" && cat "${says}"; exit 1`;
   const layout = { installed: { ...WEB, ...pkg("ui", "dist/index.js") }, commands: { vite } };
   const prepare = (dir) => (ignoreOutput(dir), linkTo(dir, "apps/web", "ui", "packages/ui"));
-  const notWritten = await red({ ...layout, prepare });
+  const notWritten = await red({ ...layout, prepare: (dir) => (prepare(dir), write(dir, "out/report.js", "\n")) }); // not of the package
   assert.equal(notWritten.of.vite.status, "pass", notWritten.of.vite.reason);
   const behind = await red({ ...layout, prepare, code: (dir) => (commit(dir, { "packages/ui/src.js": "\n" }), write(dir, "packages/ui/dist/index.js", "\n")) });
   assert.equal(behind.of.vite.status, "inconclusive");
