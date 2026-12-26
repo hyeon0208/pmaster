@@ -125,3 +125,31 @@ test("count-deleted-between: a test deleted or disabled between two strings with
     assert.ok(disabled.stdout.includes(`more skipped or disabled tests than the merge-base (${file} 0 -> 1)`), disabled.stdout);
   }
 });
+
+test("wrapped-test: a test wrapped in a string fails verify like a deleted one", () => {
+  const { js, kotlin } = S.wrapped;
+  const said = (file, before, after) => {
+    const dir = tempProject({ [file]: before });
+    write(dir, file, after);
+    const r = verify(dir);
+    assert.equal(r.status, 1, `${file}: ${r.stdout}`);
+    return r.stdout;
+  };
+  for (const [file, s] of [[js.file, js], [KT, kotlin]]) {
+    const out = said(file, s.all, s.wrapped);
+    assert.ok(out.includes(`fewer tests than the merge-base (${file} 3 -> 2)`), out);
+  }
+  // A lone backtick in the text of a page hides the tests after it on both sides: the count that takes strings in still drops.
+  const out = said(js.file, js.misread, js.misreadDeleted);
+  assert.ok(out.includes(`fewer tests than the merge-base (${js.file} 3 -> 2`), out);
+});
+
+test("shape-in-text: a test shape that starts in a string, a name or a regular expression is not counted; skip marks are, as before", () => {
+  for (const [file, samples] of [[S.wrapped.js.file, S.inText.js], [KT, S.inText.kotlin]]) {
+    const wrong = samples.filter(({ text, tests, skips }) => {
+      const m = measure(file, text);
+      return m.tests !== tests || m.skips !== skips;
+    });
+    assert.deepEqual(wrong.map((s) => s.why), []);
+  }
+});
