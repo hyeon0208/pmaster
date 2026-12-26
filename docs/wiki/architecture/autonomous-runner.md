@@ -90,7 +90,7 @@ flowchart TD
 | `run.json` | 실행기 | 작업 단계, PR, 머지 기록. 화면·hook·리더가 읽고, 재개는 믿지 않음 |
 | `runs/<id>/sealed/` | 실행기 | 재개가 쓰는 상태. origin `refs/pmx-auto/<id>`의 해시와 맞는 파일만 |
 | `origin/` | 실행기 | 실행기가 fetch·push·봉인·`gh`를 하는 저장소. 실행이 끝나거나 멈추면 지움 |
-| `stop` | hook(`stop`) | 있으면 새 머지를 막고 5초 안에 알아채 세션을 묶음째 끊음(SIGKILL까지 10초 더) |
+| `stop` | hook(`stop`) | 있으면 새 머지를 막고 5초 안에 알아채 `claude` 세션(리더, 검토자)을 묶음째 끊음(SIGKILL까지 10초 더). 바깥 모델의 검토는 끊지 않음([검토자](autonomous-review.md)의 한계) |
 | `runs/<id>/` | 실행기 | 고정 복사본, 검토 기록, 결정 의견, 로그, 통과하지 못한 고정 검사의 로그(`checks/`), 리더가 일하기 전의 git 설정과 표시(`git-before.jsonl`, 로그인이 들 수 있어 본인만 읽음. 리더가 모두 끝나고 바뀐 것이 없으면 지움), 되돌리기 전의 git 설정(`git-put-back.jsonl`, 역시 본인만 읽음. 실행 기록과 함께 남음), 판정에 쓰는 저장소(`git/`, 작업이 끝나면 지움), Codex가 실패했다는 표시(`codex-failed`, 리더의 `scripts/review`도 씀) |
 
 작업 폴더(`~/.pmaster/auto-work/`)와 세션의 권한은 [세션과 작업 폴더](autonomous-sessions.md)에 있다.
