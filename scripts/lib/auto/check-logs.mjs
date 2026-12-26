@@ -75,7 +75,7 @@ export function failedText({ failed, more = 0 }, { limit = Infinity, words = MOR
     const end = texts.findIndex((t) => (left -= t.length) < 0);
     return end < 0 ? texts : texts.slice(0, end);
   };
-  const heads = fitting(failed.map((f) => `${code(f.name)} (${f.status})`));
+  const heads = fitting(failed.map((f) => `${code(f.name)} (${code(f.status)})`));
   const rows = heads.map((head, i) => {
     const all = failed[i].tests.map(code);
     const tests = fitting(all);
