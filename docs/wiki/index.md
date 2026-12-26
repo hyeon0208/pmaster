@@ -15,6 +15,7 @@
 ## 기능 (features/)
 
 - [자율 작업](features/autonomous-work.md): 자율 작업(/pmx-auto)을 켜고, 시작하고, 지켜보고, 멈추고, 이어 가는 법과 쓸 수 없는 때
+- [만든 기능의 기록](features/built-features.md): pmaster에 기능을 더한 순서와 이유. 만들 때의 기록이라 지금 동작은 구조 쪽과 코드가 맞고, 뒤에 바뀐 것을 확인한 줄에만 표시가 있다
 
 ## 화면 (screens/)
 
@@ -30,10 +31,15 @@
 - [자율 작업 실행기](architecture/autonomous-runner.md): 자율 작업 실행기의 흐름, 역할, 고정한 검사 도구, 상태 파일, 그리고 어느 파일을 고치든 지킬 규칙과 더 읽을 페이지
 - [자율 작업: 세션과 작업 폴더](architecture/autonomous-sessions.md): 자율 작업의 리더와 검토자 세션: 어디에 쓸 수 있나, 언제 끊기나, 의존성 설치, 통과하지 못한 고정 검사의 로그
 - [자율 작업: 시작과 알림](architecture/autonomous-start.md): 자율 작업의 시작과 끝: 시작 승인, main 보호 규칙 확인, 끝을 알리기, 사람에게 보이는 글의 언어와 PR 본문
+- [Claude Code의 동작을 시험한 기록](architecture/claude-code-behavior.md): pmaster가 기대는 Claude Code의 hook·스킬 동작을 시험한 결과. 2026-12-01에 2.1.333에서 확인했고, 그 뒤로는 일부만 다시 시험했다
+- [새 버전 가져오기의 안전장치](architecture/pmx-update-safety.md): pmaster 새 버전을 가져올 때의 안전장치: 태그 서명 확인, 약해지는 변경, 누가 반영하나, 준비 worktree의 보호, 원본의 자리
+- [pmaster 새 버전 가져오기(pmx-update)](architecture/pmx-update.md): 연결한 프로젝트가 pmaster 새 버전을 가져오는 법(/pmx-update): 흐름, 파일 종류마다 하는 일, 설치 기록, 기준 내용, 새 버전 알림
+- [보호 파일 변경 허락 창](architecture/protected-approval.md): AI가 보호 파일을 고칠 때 Claude Code 허락 창으로 묻는 법, 늘 막는 것, 보호 경로의 표와 ⚠ 목록
+- [작업 목록과 이어 하기 (/pmx-status)](architecture/status-and-resume.md): 작업 목록과 단계를 기록에서 계산하는 법(/pmx-status), 세션 시작 요약, "이어서 해줘"로 잇는 법
 
 ## 운영 (operations/)
 
-아직 없음.
+- [릴리스 서명 열쇠 (사람)](operations/release-signing.md): pmaster 릴리스에 서명하는 열쇠를 만들고 등록하고 바꾸는 법, 서명한 태그를 다는 명령
 
 ## 결정 요약 (decisions/)
 
@@ -42,14 +48,6 @@
 ## 배운 점 (lessons/)
 
 - [자율 작업에서 배운 점](lessons/autonomous-work.md): 자율 작업(/pmx-auto)에서 겪은 문제, 원인, 그래서 바꾼 것
-
-## 아직 위키로 옮기지 않은 주제 문서 (지금 어떻게 동작하나)
-
-| 문서 | 언제 읽나 |
-|---|---|
-| [pmaster 새 버전 가져오기(pmx-update)](../topics/pmx-update.md) | Read when changing how a connected project takes a new pmaster release (/pmx-update), its record .pmaster/installed.json, or the session-start release notice. |
-| [보호 파일 변경 허락 창](../topics/protected-approval.md) | Read when changing how the agent's edit of a protected file is put to Claude Code's permission prompt, or what stays blocked. |
-| [작업 목록과 이어 하기 (/pmx-status)](../topics/status-and-resume.md) | Read when changing /pmx-status, the stage computed for a task, the session-start summary or how "이어서 해줘" resumes work. |
 
 ## 결정 기록 (왜 그렇게 골랐나)
 

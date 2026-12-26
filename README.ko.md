@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-25 -->
+<!-- updated: 2026-12-26 -->
 
 AI 코딩 agent(Claude Code 우선)가 만들기 전에 내 뜻을 제대로 이해했는지 먼저 확인하고, "다 했다"는 AI의 말 대신 증거로 완료를 판정하며, agent의 컨텍스트에는 스킬을 적게 두는 작업 방식이다.
 
@@ -145,7 +145,7 @@ Java는 Spring Boot 백엔드에만 필요하다. doctor가 없다거나 오래�
 | `docs/` | 동작 방식, 설정, 레퍼런스 코드 | 있음 |
 | `templates/` | 다른 스택(Next.js) | 고르면 `frontend/`로 |
 | `examples/` | 기능 하나가 든 데모 프로젝트([examples/README.md](examples/README.md)) | 없음 |
-| `docs/project/` | pmaster 자체의 개발 기록: 기능, 실험, 결정 | 없음 |
+| `docs/project/` | pmaster 자체의 초기 결정 | 없음 |
 | `THIRD_PARTY_NOTICES.md` | 다른 프로젝트에서 가져온 스킬의 라이선스 | 있음 |
 
 ## 동작 방식
@@ -154,7 +154,7 @@ hook, 기획 단계, 스킬, 문서, Git 모드, verify의 자세한 내용: [do
 
 ## 기여자: 어디를 고치나
 
-[CONTRIBUTING.md](CONTRIBUTING.md)부터 읽는다(준비, pull request가 통과해야 하는 검사, 보호 경로). 왜 이렇게 되어 있는지는 [docs/project/features.md](docs/project/features.md)와 [docs/project/adr/](docs/project/adr/)의 결정 기록에 있다.
+[CONTRIBUTING.md](CONTRIBUTING.md)부터 읽는다(준비, pull request가 통과해야 하는 검사, 보호 경로). 왜 이렇게 되어 있는지는 [기능마다 무엇을 왜 더했나](docs/wiki/features/built-features.md)와 [docs/project/adr/](docs/project/adr/)의 결정 기록에 있다.
 
 | 바꾸려는 것 | 볼 곳 |
 |---|---|

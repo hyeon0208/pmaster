@@ -21,7 +21,7 @@ intent는 진행 중 작업의 단계를 AI가 짐작하지 않고 기록에서 
 
 ## 결정
 
-- 단계는 기존 기록(TASKS.md, progress.md의 날짜 기록 줄, red 기록, verify 증거, git)에서 읽기만 해서 계산한다. 단계마다의 근거는 `docs/topics/status-and-resume.md`에 둔다(여기에 다시 적지 않음).
+- 단계는 기존 기록(TASKS.md, progress.md의 날짜 기록 줄, red 기록, verify 증거, git)에서 읽기만 해서 계산한다. 단계마다의 근거는 `docs/wiki/architecture/status-and-resume.md`에 둔다(여기에 다시 적지 않음).
 - 이 작업의 기록이 어디서 시작하는지는 pmx-run 1절이 쓰는 `- <date> task: <id>` 줄로 정한다. 그 줄이 없는 옛 기록만 마지막 승인 줄로 자른다.
 - 판정은 pmx-run 5절이 `- <date> judge: <verdict> (content:<해시>)`로 적는다. 해시는 저장소의 모든 파일(그 기능의 progress.md 빼고)의 경로와 blob id로 만든 내용 키(`scripts/pmx-status judge-key`)라, 판정이 커밋을 봤든 작업 트리를 봤든(`git.autoCommit` false) 같고, 그 내용을 그대로 커밋해도 판정이 남으며, 판정 뒤 무엇이든 바뀌면 다시 판정이다.
 - 반영 여부는 base(`origin/<base>` 먼저)의 TASKS.md가 그 작업을 완료로 적었는지로 본다.

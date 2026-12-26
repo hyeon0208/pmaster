@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-25 -->
+<!-- updated: 2026-12-26 -->
 
 A way of working for AI coding agents (Claude Code first) that checks the AI understood what you meant before it builds, decides "done" from evidence instead of the AI's word, and keeps few skills in the agent's context.
 
@@ -145,7 +145,7 @@ Java is needed only for a Spring Boot backend: if doctor reports it missing or t
 | `docs/` | How it works, configuration, reference code | yes |
 | `templates/` | Other stacks (Next.js) | as `frontend/` when chosen |
 | `examples/` | A demo project with one feature ([examples/README.md](examples/README.md)) | no |
-| `docs/project/` | Development records of pmaster itself: features, experiments, decisions | no |
+| `docs/project/` | Early decisions of pmaster itself | no |
 | `THIRD_PARTY_NOTICES.md` | Licenses of the skills taken from other projects | yes |
 
 ## How it works
@@ -154,7 +154,7 @@ The hooks, planning steps, skills, documents, git modes and verify in detail: [d
 
 ## For contributors: where to change what
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md) (setup, the checks a pull request must pass, protected paths). Why things are the way they are: [docs/project/features.md](docs/project/features.md) and the decisions in [docs/project/adr/](docs/project/adr/).
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) (setup, the checks a pull request must pass, protected paths). Why things are the way they are: [what each feature added and why](docs/wiki/features/built-features.md) (in Korean) and the decisions in [docs/project/adr/](docs/project/adr/).
 
 | To change | Look at |
 |---|---|

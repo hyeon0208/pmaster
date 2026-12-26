@@ -16,7 +16,7 @@ export const DOCS = path.join(import.meta.dirname, "docs");
 
 const REQUIRED_SKILLS = ["pmx-run", "verify", "pmx-correct", "pmx-plan", "pmx-interview", "pmx-grill", "pmx-restate", "pmx-fit", "pmx-tdd", "pmx-review", "pmx-architecture", "pmx-auto", "pmx-status", "pmx-ask", "pmx-wiki", "pmx-update"];
 // pmaster-only parts: they need the whole pmaster clone (templates/, every stack), so a new project never gets them.
-export const PMASTER_ONLY = [/^docs\/topics\/autonomous-work\.md$/, /^docs\/topics\/status-and-resume\.md$/, /^docs\/topics\/protected-approval\.md$/, /^docs\/topics\/pmx-update\.md$/, /^docs\/adr\/\d{4}-/, /^scripts\/test\//, /^scripts\/lib\/install\//, /^scripts\/check-private\.mjs$/, /^scripts\/eval-skills$/];
+export const PMASTER_ONLY = [/^docs\/adr\/\d{4}-/, /^scripts\/test\//, /^scripts\/lib\/install\//, /^scripts\/check-private\.mjs$/, /^scripts\/eval-skills$/];
 
 // pmx-update (T-018): the files pmaster owns in a project, recorded with their hash and replaced on update when the
 // project has not changed them. The rest is the project's: product/, PLAN.md, TASKS.md, README, docs/wiki/index.md, its

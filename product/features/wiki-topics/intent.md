@@ -30,7 +30,7 @@
 | `architecture/claude-code-behavior.md` | `docs/project/experiments.md` | 없음 |
 
 - `pmx-update.md`를 나눈 덕에 덜 읽는 것은 `scripts/lib/guard.mjs`뿐이다. 새 버전을 놓는 코드(`install.mjs`, `adopt.mjs`)는 보호 파일과 `CODEOWNERS`도 다루므로 지금처럼 안전장치 쪽까지 읽는다.
-- 기능 목록과 시험 결과의 `description`에는 "만들 때의 기록", 시험한 버전과 날짜, 그 뒤로 다시 시험하지 않았다는 것을 적는다. `/pmx-ask`가 옛 모습을 지금 동작으로 답하지 않게 하기 위해서다.
+- 기능 목록과 시험 결과의 `description`에는 "만들 때의 기록", 시험한 버전과 날짜, 그 뒤로 어디까지 다시 시험했는지를 적는다. `/pmx-ask`가 옛 모습을 지금 동작으로 답하지 않게 하기 위해서다.
 - 영어와 중국어 README의 링크에는 한국어 문서라고 적는다.
 - 원본의 줄마다 옮긴 곳이나 옮기지 않은 이유를 `moved.md`의 표에 적는다. 원본은 커밋 7a929c8의 것이다. 테스트가 읽으므로 T-143에서도 남긴다.
 - 원본을 가리키던 곳을 새 페이지로 고친다: README 세 언어, `docs/project/README.md`, `docs/project/adr/`와 `docs/adr/0006`·`0008`·`0012`(경로만), `scripts/lib/install/update.mjs`와 `scripts/lib/update/allowed_signers`의 주석, `scripts/test/protected-table.test.mjs`.

@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-25 -->
+<!-- updated: 2026-12-26 -->
 
 一种 AI 编码代理（优先 Claude Code）的工作方式：动手之前先确认 AI 理解了你的意图，用证据而不是 AI 的一句话来判定“完成”，并让代理的上下文里只留少量技能。
 
@@ -145,7 +145,7 @@ Next.js 在真实项目中使用过后才会转为支持。会话和交叉评审
 | `docs/` | 工作原理、配置、参考代码 | 有 |
 | `templates/` | 其他技术栈（Next.js） | 选中时作为 `frontend/` |
 | `examples/` | 含一个功能的演示项目（[examples/README.md](examples/README.md)） | 无 |
-| `docs/project/` | pmaster 自身的开发记录：功能、实验、决定 | 无 |
+| `docs/project/` | pmaster 自身的早期决定 | 无 |
 | `THIRD_PARTY_NOTICES.md` | 从其他项目引入的技能的许可证 | 有 |
 
 ## 工作原理
@@ -154,7 +154,7 @@ hook、规划步骤、技能、文档、Git 模式和 verify 的细节：[docs/h
 
 ## 贡献者：改哪里
 
-先读 [CONTRIBUTING.md](CONTRIBUTING.md)（准备、pull request 必须通过的检查、受保护路径）。为什么这样设计，见 [docs/project/features.md](docs/project/features.md) 和 [docs/project/adr/](docs/project/adr/) 中的决定记录。
+先读 [CONTRIBUTING.md](CONTRIBUTING.md)（准备、pull request 必须通过的检查、受保护路径）。为什么这样设计，见[每个功能增加了什么、为什么](docs/wiki/features/built-features.md)（韩文）和 [docs/project/adr/](docs/project/adr/) 中的决定记录。
 
 | 想改的 | 看哪里 |
 |---|---|

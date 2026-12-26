@@ -4,7 +4,7 @@
 // Default: preview only. `--yes <digest>`: the digest the preview printed, so what is written is what the person saw;
 // then a new branch, the files, the merged workflow.config.json, the record, staging and the project's scripts/verify.
 // Files the project changed are kept unless the person chooses otherwise; nothing outside pmaster's files and blocks
-// is touched. Changes that weaken a safety check need --accept-weaker as well. Why and how: docs/topics/pmx-update.md.
+// is touched. Changes that weaken a safety check need --accept-weaker as well. Why and how: docs/wiki/architecture/pmx-update.md.
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";

@@ -1,5 +1,5 @@
 ---
-description: Read when changing how the agent's edit of a protected file is put to Claude Code's permission prompt, or what stays blocked.
+description: AI가 보호 파일을 고칠 때 Claude Code 허락 창으로 묻는 법, 늘 막는 것, 보호 경로의 표와 ⚠ 목록
 paths:
   - scripts/lib/protected-ask.mjs
   - scripts/lib/protected-paths.mjs
@@ -36,7 +36,7 @@ flowchart TD
 | 사람이 있는 터미널 세션이 아님(`attended()`: `CLAUDE_CODE_ENTRYPOINT=cli`, `CLAUDE_CODE_SESSION_ATTENDED=1`; SDK·`-p`·`--permission-prompt-tool`) | 막음, `! git apply` 안내 |
 | 그 밖의 보호 파일 | `ask` |
 
-`pmx-update` 반영(`scripts/pmx-update … --yes <지문>`)은 이 창으로 묻지 않는다. Claude Code 안(CLAUDECODE)에서는 업데이트 스크립트가 스스로 거절하고, 사람이 Claude Code 밖 터미널에서 실행한다. 업데이트 준비 worktree(`<프로젝트>-pmx-update-<버전>`)의 보호 경로는 자율 작업이 아닐 때도 이 checkout의 보호 경로처럼 다루고, 그곳의 git은 읽기·add·commit·push·fetch만 연다. 자세히는 `docs/topics/pmx-update.md`, 왜는 `docs/adr/0011-update-applied-in-persons-terminal.md`.
+`pmx-update` 반영(`scripts/pmx-update … --yes <지문>`)은 이 창으로 묻지 않는다. Claude Code 안(CLAUDECODE)에서는 업데이트 스크립트가 스스로 거절하고, 사람이 Claude Code 밖 터미널에서 실행한다. 업데이트 준비 worktree(`<프로젝트>-pmx-update-<버전>`)의 보호 경로는 자율 작업이 아닐 때도 이 checkout의 보호 경로처럼 다루고, 그곳의 git은 읽기·add·commit·push·fetch만 연다. 자세히는 [새 버전 가져오기의 안전장치](pmx-update-safety.md), 왜는 `docs/adr/0011-update-applied-in-persons-terminal.md`.
 
 보호 경로는 `scripts/lib/protected-paths.mjs`의 표 하나에 있다. 행마다 `ask: false`(묻지 않고 늘 막음: `.git`, `.pmaster/state/`, 검사 증거)와 `core: true`(⚠), CODEOWNERS glob인 `owners`(git에 없는 `ask: false` 행만 빼고 모두; `needs`는 그 줄이 필요한 폴더)를 적는다. `.github/CODEOWNERS`의 경로 줄은 `guard.mjs`가 이 `owners`를 표 순서대로 겹치지 않게 모아 만든다(연결한 프로젝트만 `/scripts/` 대신 `/scripts/lib/`와 pmaster 스크립트별 줄). `acceptance.json`은 `guard: false` 행이다: 사람이 검토하지만 guard가 막지 않는다. 어느 경로가 보호되는지는 행의 정규식이 아니라 `protectedRow`·`isProtectedRel`로 묻는다(`top`·`adopted`·`guard`의 뜻이 거기에 있음). 한 경로에 여러 행이 맞으면, 하나라도 `ask: false`면 막고 하나라도 `core`면 ⚠를 붙인다.
 
@@ -44,13 +44,19 @@ flowchart TD
 
 연결한(adopted) 프로젝트에서 guard가 표 밖 이유로 보호하는 최상위 `scripts/` 파일(`.gitleaks.toml`이 `[extend]`로 읽는 파일)도 묻는다: 창의 판정은 설정 없이 표만 본다.
 
-## 알려진 한계
+## 한계
 
-- guard를 거치지 않는 보호 파일 변경(`node -e` 등)은 막지 못한다(기존 구멍). CODEOWNERS·CI가 잡는다.
-- 사람이 설치한 PermissionRequest hook·mod는 창에 대신 답할 수 있다. AI가 `~/.claude/settings.json`에 그런 hook을 심는 것도 guard 밖이다.
-- 창에는 `permissionDecisionReason`이 보이지 않았다(2026-12-16 실제 세션). 같은 글을 `systemMessage`로도 내고, 보이는지는 사람 확인 작업에서 본다.
-- "다시 묻지 않기"·허용 규칙이 hook의 `ask`를 건너뛰는지는 머지 전 사람 시험으로 본다.
+- guard를 거치지 않는 보호 파일 변경은 막지 못한다(기존 구멍). CODEOWNERS·CI가 잡는다.
+- 사람이 설치한 PermissionRequest hook·mod는 창에 대신 답할 수 있다. 그런 hook이 생기는 것은 guard가 지키는 범위 밖이다.
+- 창에는 `permissionDecisionReason`이 보이지 않았다(2026-12-16 실제 세션). 그래서 같은 글을 `systemMessage`로도 낸다.
 - `core-closure`는 소스 글에서 경로를 찾아 계산한 경로를 놓치고, `closure-by-running`은 입구를 한 번 돌려 그때 가지 않은 갈래와 `sh`나 셸의 절대 경로로 실행한 스크립트를 놓친다. 계산한 경로가 가지 않은 갈래에 있으면 둘 다 놓친다.
 - 대소문자만 다른 경로는 실제 철자(`realpathSync.native`)와 달라 막는다.
-- auto 모드의 묻기에 분류기가 답하지 않는지, mod가 창을 건너뛰지 않는지는 코드로 확인할 수 없어 머지 전 사람 확인(T-023)에서 본다.
 - 쉬운 말 요약은 AI가 대화에 쓴 글이다. 창에는 실제 diff와 guard 글만 있다. 약화를 작은 변경 여러 개로 나눠 승인받는 것은 ⚠로만 돕는다.
+
+## 확인하지 않은 것
+
+- 창에 보이지 않은 `permissionDecisionReason` 대신 내는 `systemMessage`가 보이는지는 사람 확인 작업에서 본다.
+- "다시 묻지 않기"·허용 규칙이 hook의 `ask`를 건너뛰는지는 머지 전 사람 시험으로 본다.
+- auto 모드의 묻기에 분류기가 답하지 않는지, mod가 창을 건너뛰지 않는지는 코드로 확인할 수 없어 머지 전 사람 확인(T-023)에서 본다.
+
+원본: `docs/topics/protected-approval.md`(2026-12-26에 옮김)
