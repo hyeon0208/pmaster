@@ -112,6 +112,18 @@ export function reviewerProblems(r) {
   return p;
 }
 
+const noKey = (name) => `no API key: set ${name} in .env (scripts/pmx-config cross-review)`;
+
+// The outside models of a review, the same for scripts/review and the autonomous runner: the project's valid entries with
+// the person's answer about Codex applied (withCodex). refused: why one cannot be called, as far as that shows before a
+// call; callReviewer throws it. A missing login, a limit or a secret in the change shows only at the call.
+export function outsideModels(listed, answer, keys) {
+  return withCodex(listed.filter((r) => !reviewerProblems(r).length), answer).map((r) => {
+    const name = r.provider === "codex" ? undefined : keyEnvOf(r); // codex has a login of its own
+    return r.refused || !name || keys[name] ? r : { ...r, refused: noKey(name) };
+  });
+}
+
 function git(root, ...args) {
   const r = spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return r.status === 0 ? r.stdout : null;
@@ -197,7 +209,7 @@ export function promptFor(mode, material, config) {
 async function callHttp(r, prompt, keys, timeoutMs) {
   const name = keyEnvOf(r);
   const key = keys[name];
-  if (!key) throw new Error(`no API key: set ${name} in .env (scripts/pmx-config cross-review)`);
+  if (!key) throw new Error(noKey(name));
   const base = (r.baseUrl ?? PROVIDERS[r.provider].baseUrl).replace(/\/+$/, "");
   const res = await fetch(`${base}/chat/completions`, {
     method: "POST",
@@ -266,7 +278,8 @@ async function callCodex(r, prompt, timeoutMs, form) {
   }
 }
 
-// refused and subscription: see withCodex (review/subscription.mjs). The login is looked at again right before each call.
+// refused: see outsideModels. subscription: see withCodex (review/subscription.mjs). The login is looked at again right
+// before each call.
 // form: see callCodex; another model is not given it.
 export async function callReviewer(r, prompt, keys, timeoutMs, form) {
   const problems = reviewerProblems(r);

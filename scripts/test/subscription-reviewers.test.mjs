@@ -761,6 +761,15 @@ test("auto-codex-seat: Codex reads a task's first review only, and never the bug
   assert.match(x.fake.prompt(), /the person's request/);
 });
 
+test("auto-codex-seat: a wrong entry in the project's list is logged and takes no seat, and one without its key gives its seat to Claude", async () => {
+  const other = { name: "other", provider: "openai-compatible", model: "m", baseUrl: "http://127.0.0.1:9", keyEnv: "LOCAL_API_KEY" };
+  const x = runnerFor({ codex: "yes", config: { crossReview: { enabled: true, reviewers: [{ name: "old", provider: "gemini" }, other] } } });
+  await x.go();
+  assert.match(readFileSync(path.join(x.r.runDir, "log.jsonl"), "utf8"), /"event":"models-not-used","why":\["old: model is required"\]/);
+  assert.deepEqual(x.stored().filter((s) => s.why).map((s) => [s.seat, s.why]), [["fresh-2", "no API key: set LOCAL_API_KEY in .env (scripts/pmx-config cross-review)"]]);
+  assert.equal(x.fake.execs(), 1, "Codex has the seat after it");
+});
+
 test("auto-codex-seat: one failure ends it for the run, and the record and the report say why Claude took over", async () => {
   const failing = { "usage limit reached": { exec: "echo 'usage limit reached' >&2; exit 1" }, "API key": { login: `echo '${API_KEY_LINE}' >&2` } };
   for (const [why, how] of Object.entries(failing)) {

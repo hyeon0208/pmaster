@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { gitConfig, needsPullRequest, protectionBody, REQUIRED_CHECKS } from "../git-config.mjs";
 import { isProtectedRel } from "../guard.mjs";
-import { callReviewer, enabled as crossEnabled, loadKeys, readConfig as readCrossConfig, secretProblem } from "../cross-review.mjs";
+import { callReviewer, enabled as crossEnabled, loadKeys, readConfig as readCrossConfig, reviewerProblems, secretProblem } from "../cross-review.mjs";
 import { prTemplate, prTextFile, readBody } from "../pr-body.mjs";
 import { apartVars, exactRevertOf, ORIGIN_MAIN, PATCH } from "../verify/git.mjs";
 import { LEFTOVER_MS, runLimited } from "../verify/limited.mjs";
@@ -1481,7 +1481,10 @@ class Runner {
       // The count inside the approved range, by the size of the whole change against main, measured as scripts/review
       // measures it (review-unify-rest); no valid range stops the run before any reviewer starts.
       const cross = readCrossConfig(this.root);
-      const external = roundModels(run, task, crossEnabled(cross) ? cross.crossReview.reviewers ?? [] : [], this.runDir);
+      const listed = crossEnabled(cross) ? cross.crossReview.reviewers ?? [] : [];
+      const wrong = listed.filter((r) => reviewerProblems(r).length).map((r) => `${r?.name ?? r?.provider}: ${reviewerProblems(r).join("; ")}`);
+      if (wrong.length) this.log({ task: task.id, event: "models-not-used", why: wrong });
+      const external = roundModels(run, task, listed, this.runDir, listed.length ? loadKeys(this.root, listed) : {});
       const plan = roundPlan({ wt: repo, head, base: main, run, task, external, light: lightChange({ git, wt: repo, main, head, safety }) });
       if (plan.stop) {
         setStop(this.dir, plan.stop);
