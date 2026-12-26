@@ -1,0 +1,39 @@
+{
+  "feature": "guard-package-runners",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "guard-package-runners",
+      "description": "재현: npm exec, npm x, pnpm dlx, pnpm exec, pnpx, pnx, pn, yarn dlx, yarn exec, bunx, bun x 뒤에 온 명령을 그냥 쓴 것과 같은 규칙으로 막는다 (고치기 전: 통과)",
+      "steps": [
+        "guard의 판정 함수에 글자만 넣는다. 명령은 실행하지 않는다",
+        "도구마다 옵션 없이, --를 넣어, 하위 명령의 앞과 뒤에 값을 붙이거나 띄운 옵션을 넣어 쓰고 그 뒤에 배포, main push, --no-verify 커밋, 보호 파일 쓰기, 임시 폴더 밖의 rm -rf를 넣으면 막는다",
+        "npm exec -c '…'와 npm -c '…' exec의 글, pnpm의 -c와 --shell-mode 뒤의 글을 읽어 막는다",
+        "timeout, env, xargs, find -exec, bash -c, 묶음과 섞어도 막는다. xargs npm publish는 계속 막는다",
+        "pnpm의 -C와 --dir, yarn과 bun의 --cwd가 가리킨 보호 폴더에 쓰면 막고, 다른 폴더면 통과한다",
+        "npm publish는 계속 막고, npm test, npm install, npm run build, pnpm add vercel, pnpm install, yarn add vercel@latest, bun test와 이 도구 뒤의 평소 명령은 통과한다. 명령 이름 뒤의 옵션은 그 명령의 것이다: pnpm exec eslint -c eslint.config.js .와 npm exec -- eslint -c eslint.config.js .는 통과한다. 막는 명령이 커밋 메시지나 검색할 글일 뿐이면 통과한다"
+      ],
+      "verify": "node --test --test-name-pattern '^guard-package-runners' scripts/test/guard.test.mjs"
+    },
+    {
+      "id": "guard-package-version",
+      "description": "npx, npm exec, pnpm dlx, yarn dlx, bunx 뒤의 명령 이름에 버전을 붙여도 버전이 없는 것과 같이 판정한다 (고치기 전: 통과)",
+      "steps": [
+        "vercel@latest, vercel@50.1.0, vercel@^50, 'vercel@>=50'으로 쓴 배포를 막고, 하위 명령 없이 쓴 vercel@latest도 vercel처럼 막는다",
+        "vercel@latest ls와 vercel@latest env ls, eslint@9, @scope/name@1.2.3은 통과한다",
+        "값을 띄어 쓴 옵션이 앞에 있어도 막는다: npx --prefix web vercel deploy, npx -y --registry <주소> vercel@latest --prod"
+      ],
+      "verify": "node --test --test-name-pattern '^guard-package-version' scripts/test/guard.test.mjs"
+    },
+    {
+      "id": "guard-package-bins",
+      "description": "pnpm, yarn, bun 뒤에 실행 낱말 없이 배포 도구를 쓴 명령을 막는다 (고치기 전: 통과)",
+      "steps": [
+        "pnpm vercel deploy, pnpm --filter web vercel deploy, pn vercel --prod, yarn vercel --prod, yarn run vercel deploy, yarn run -T vercel deploy, yarn --cwd web fly deploy, bun run vercel deploy를 막는다",
+        "배포가 아닌 pnpm vercel ls와 yarn docker build는 통과한다",
+        "자기 하위 명령은 명령으로 읽지 않는다: pnpm rm -rf x, pnpm patch x, pnpm deploy out, pnpm install, yarn install, bun install, pnpm add vercel은 통과한다"
+      ],
+      "verify": "node --test --test-name-pattern '^guard-package-bins' scripts/test/guard.test.mjs"
+    }
+  ]
+}

@@ -91,6 +91,7 @@
 | [0043 다른 명령을 실행하는 도구는 표 하나로 읽는다](../adr/0043-one-table-of-tools-that-run-a-command.md) | Read when you wonder how the guard reads the command behind timeout, xargs or find -exec, which such tools it does not read, or want to add one. |
 | [0044 새로 겹친 작업 번호만 실패시키고, 전부터 있던 것은 알린다](../adr/0044-new-duplicate-task-numbers-fail.md) | Read when you wonder why verify fails on a task number used twice only when this change made it so, why scripts/land --ci looks at TASKS.md merged with the latest base, or want every duplicate to fail. |
 | [0045 따로 배포하는 앱마다 역할 이름의 폴더 하나를 두고, 설정에 앱 목록으로 적는다](../adr/0045-one-folder-per-deployed-app.md) | Read when you wonder why a new project's folders are named after their role (web/, mobile/, backend/), why a web-only project keeps its server inside web/, or why apps are a list in workflow.config.json, or want to add a stack or platform. |
+| [0046 패키지 관리자는 실행하는 하위 명령일 때만 앞에 붙는 도구로 읽는다](../adr/0046-package-runners-read-by-their-subcommand.md) | Read when you wonder how the guard reads the command behind npm exec, pnpm dlx, yarn or bunx, why a version after a name is dropped, which deploys still pass, or want to add a package manager. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 
