@@ -21,3 +21,5 @@
 - 2026-12-27 self-correct: nothing due
 - 2026-12-27 verify: 완료 기준 3개, 관련 테스트 374개(검토, 자율 작업, 재개, guard, 위키·문서), `scripts/audit-run`, `npm run check:docs`·`check:skills`·`check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음, PR의 CI가 돌림 (human interventions: 0, none)
 - 2026-12-27 note: 사람이 수를 정한 실행의 리더가 `risky:` 줄을 안내받지 않는 틈을 T-195로 남김
+- 2026-12-27 note: main(a0ac22b, #181) 위로 rebase함. `TASKS.md`만 충돌했고(할 일의 T-193·T-195, 완료의 T-159·T-116) 양쪽을 모두 남김. 완료 기준은 바뀌지 않음
+- 2026-12-27 verify: rebase 뒤 완료 기준 3개, 관련 테스트 파일 12개(127개 테스트), `scripts/audit-run`, `npm run check:docs`·`check:skills`·`check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음, CI가 돌림 (human interventions: 0, none)
