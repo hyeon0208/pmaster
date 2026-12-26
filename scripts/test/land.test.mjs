@@ -314,6 +314,13 @@ for (const [name, before, after] of [
   });
 }
 
+test("autoCommit on, no message is guessed: a planned task staged with other work", () => {
+  const r = landWith(COMMITS, taskFile("", "", EARLIER), taskFile(LATER, "", EARLIER), { stage: true });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stdout, /no commit message/);
+  assert.equal(r.subject, "task", "nothing is committed");
+});
+
 test("a removed assertion stops the landing even when verify passes", () => {
   const { dir, remote } = project(COMMITS);
   try {
