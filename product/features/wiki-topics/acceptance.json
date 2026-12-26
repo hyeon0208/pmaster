@@ -1,0 +1,47 @@
+{
+  "feature": "wiki-topics",
+  "items": [
+    {
+      "id": "pages-in-wiki",
+      "description": "남은 주제 문서 3개와 docs/project/의 기능 목록, 실험 기록을 위키에서 찾고, 원본은 없다",
+      "steps": [
+        "docs/topics/의 pmx-update.md, protected-approval.md, status-and-resume.md와 docs/project/의 features.md, experiments.md가 없다",
+        "다섯 원본마다 끝의 \"원본:\" 줄에 그 경로를 적은 위키 페이지가 하나 이상 있고, 위키의 목차가 그 페이지를 모두 싣는다",
+        "위키의 목차에 \"아직 위키로 옮기지 않은 주제 문서\" 절이 없다",
+        "새 프로젝트와 연결한 프로젝트에는 이 페이지들이 들어가지 않는다"
+      ],
+      "verify": "node --test --test-name-pattern '^pages-in-wiki:' scripts/test/wiki-topics.test.mjs"
+    },
+    {
+      "id": "every-line-placed",
+      "description": "다섯 원본의 모든 줄에 옮긴 페이지나 옮기지 않은 이유가 있고, 지우기 전에 다른 검토자가 대조했다",
+      "steps": [
+        "product/features/wiki-topics/moved.md의 표가 커밋 7a929c8의 원본 다섯(95, 56, 72, 29, 42줄)을 머리말 뒤부터 끝까지 빠짐없이 덮고, 줄마다 있는 위키 페이지나 옮기지 않은 이유가 있다",
+        "progress.md에 만든 쪽이 아닌 검토자가 원본과 페이지를 대조한 기록이 있고, 남은 빠진 것이 0이다",
+        "대조가 맞는지는 명령으로 판정하지 못한다. 기록이 있는지만 검사한다"
+      ],
+      "verify": "node --test --test-name-pattern '^every-line-placed:' scripts/test/wiki-topics.test.mjs"
+    },
+    {
+      "id": "read-before-change",
+      "description": "원본이 먼저 읽게 하던 코드는 고치기 전에 위키 페이지를 읽게 하고, 상관없는 쪽까지 요구하지 않는다",
+      "steps": [
+        "세 주제 문서의 paths가 가리키던 파일은 모두, 그 문서를 원본으로 적은 위키 페이지를 먼저 읽게 한다",
+        "scripts/lib/guard.mjs는 업데이트에 관한 페이지 가운데 준비 worktree를 설명하는 것을 요구하고, scripts/lib/install/update.mjs보다 적게 요구한다",
+        "scripts/lib/update/allowed_signers와 scripts/lib/update/signature.mjs는 열쇠를 만들고 바꾸는 법(ssh-keygen)이 적힌 페이지도 요구한다"
+      ],
+      "verify": "node --test --test-name-pattern '^read-before-change:' scripts/test/wiki-topics.test.mjs"
+    },
+    {
+      "id": "links-follow",
+      "description": "지금 읽는 문서와 코드가 지운 문서를 가리키지 않고, 링크가 끊어지지 않는다",
+      "steps": [
+        "docs/의 문서(위키 페이지 끝의 원본 표시는 빼고), README 세 언어, CONTRIBUTING.md, AGENTS.md, 스킬, scripts/의 코드(테스트는 빼고)에 지운 다섯 문서의 경로가 없다",
+        "TASKS.md의 끝나지 않은 작업 가운데 files:에 지운 문서를 적은 줄이 없다",
+        "위키 페이지, docs/project/와 docs/adr/의 문서, README 세 언어의 상대 링크가 모두 있는 파일을 가리킨다",
+        "설치 프로그램의 pmaster 전용 목록(PMASTER_ONLY)에 docs/topics/의 문서가 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^links-follow:' scripts/test/wiki-topics.test.mjs"
+    }
+  ]
+}
