@@ -1,0 +1,34 @@
+{
+  "feature": "test-gaps",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "every-test-loads-temp-dir",
+      "description": "scripts/test의 테스트 파일이 temp-dir.mjs를 불러오지 않으면(직접이든 도우미 파일을 거쳐서든) 검사가 실패하고 그 파일의 이름을 알려 준다. 그래서 임시 폴더를 어떤 꼴로 만들어도 테스트가 끝나면 지워진다",
+      "steps": [
+        "scripts/test의 *.test.mjs마다 불러오는 파일을 따라감",
+        "temp-dir.mjs에 닿지 않는 파일이 하나도 없음"
+      ],
+      "verify": "node --test --test-name-pattern '^every-test-loads-temp-dir' scripts/test/verify-temp-cleanup.test.mjs"
+    },
+    {
+      "id": "left-folder-named",
+      "description": "테스트가 끝날 때 임시 폴더를 지우지 못하면 그 폴더의 경로를 알려 주고, 테스트 결과는 바꾸지 않는다",
+      "steps": [
+        "tempDir로 받은 폴더 안에 지울 수 없는 폴더를 만들고 끝나는 프로세스를 실행",
+        "표준 오류에 남은 폴더의 경로가 있고 종료 코드는 0"
+      ],
+      "verify": "node --test --test-name-pattern '^left-folder-named' scripts/test/verify-temp-cleanup.test.mjs"
+    },
+    {
+      "id": "node-folder-unseen",
+      "description": "codex나 gitleaks가 없을 때를 보는 cross-review 테스트는 node와 같은 폴더에 둘이 깔려 있어도 건너뛰지 않고 통과하며, 깔린 codex를 부르지 않는다",
+      "steps": [
+        "node가 있는 폴더에 가짜 codex와 가짜 gitleaks를 둠",
+        "cross-review.test.mjs의 두 테스트(codex 없음, gitleaks 없음)를 그 node로 따로 실행",
+        "둘 다 건너뛰지 않고 통과하고 가짜 codex는 불리지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^node-folder-unseen' scripts/test/cross-review.test.mjs"
+    }
+  ]
+}

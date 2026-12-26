@@ -121,6 +121,39 @@ test("own-run-leaves-nothing: a test file run on its own leaves nothing, nor doe
   assert.deepEqual(readdirSync(base), ["other"]);
 });
 
+test("left-folder-named: a folder that cannot be removed is named when the test process ends, and changes no result", () => {
+  const { env } = inTemp();
+  const code = `import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+    import { tempDir } from ${JSON.stringify(path.join(import.meta.dirname, "temp-dir.mjs"))};
+    const d = tempDir("a-") + "/ro";
+    mkdirSync(d);
+    writeFileSync(d + "/f", "x");
+    chmodSync(d, 0o500);
+    console.log(d);`;
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", env });
+  const ro = r.stdout.trim();
+  assert.ok(existsSync(ro), "control: it could not be removed");
+  chmodSync(ro, 0o700); // so that this process can remove it
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stderr.includes(path.dirname(path.dirname(ro))), `the left folder is not named: ${r.stderr}`);
+});
+
+// Whatever way a test makes its temp folders, they are under the folder of its process once temp-dir.mjs is loaded.
+const loadsTempDir = (file, seen = new Set()) => {
+  if (file === "temp-dir.mjs") return true;
+  if (seen.has(file)) return false;
+  seen.add(file);
+  const text = readFileSync(path.join(import.meta.dirname, file), "utf8");
+  return [...text.matchAll(/^(?:import|\}) .*?"\.\/([^"/]+\.mjs)";/gm)].some(([, next]) => loadsTempDir(next, seen));
+};
+
+test("every-test-loads-temp-dir: directly or through a helper, so its temp folders go when it ends", () => {
+  assert.equal(loadsTempDir("terminal-screen.mjs"), false, "control: a file that does not load it");
+  assert.equal(loadsTempDir("verify-helpers.mjs"), true, "control: a helper that loads it");
+  const bad = readdirSync(import.meta.dirname).filter((f) => f.endsWith(".test.mjs") && !loadsTempDir(f));
+  assert.deepEqual(bad, [], 'add import "./temp-dir.mjs" (or make temp folders with its tempDir(prefix))');
+});
+
 test("direct-temp-refused: every test makes its temp folders with tempDir", () => {
   const direct = /\bmkdtemp(Sync)?\([^;]*?\btmpdir\(\)/;
   for (const c of ['mkdtempSync(path.join(os.tmpdir(), "x-"))', 'mkdtempSync(tmpdir() + "/x-")', "mkdtemp(`${tmpdir()}/x-`)"]) assert.match(c, direct, "control");
