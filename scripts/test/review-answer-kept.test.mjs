@@ -12,7 +12,7 @@ import { hashDir } from "../lib/auto/freeze.mjs";
 import { gateReasons } from "../lib/auto/gate.mjs";
 import { Runner } from "../lib/auto/main.mjs";
 import { PERSPECTIVES, reviewCommit, reviewFiles, reviewPrompt } from "../lib/auto/review.mjs";
-import { setStop } from "../lib/auto/state.mjs";
+import { clearStop, setStop } from "../lib/auto/state.mjs";
 import { formatEvent } from "../lib/auto/watch.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
@@ -426,9 +426,10 @@ exit 0
 `);
 process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
 
-// rounds: how many reviews of the one commit, the leader makes no other.
+// rounds: how many reviews of the one commit, the leader makes no other. resumed: how many more by a second runner, which
+// has only what the first one kept.
 const runTask = (...plays) => runTaskWith({}, ...plays);
-async function runTaskWith({ reviewers = "1", rounds = 1 }, ...plays) {
+async function runTaskWith({ reviewers = "1", rounds = 1, resumed = 0 }, ...plays) {
   const CONFIG = JSON.stringify({ docsLanguage: "en", git: { mode: "custom", mergeInto: "main", needPR: true, autoCommit: true, autoPush: true, autoMerge: true } });
   const origin = path.join(tempDir("rak-origin-"), "o.git");
   gitIn(os.tmpdir())("init", "-q", "--bare", "-b", "main", origin);
@@ -449,14 +450,12 @@ async function runTaskWith({ reviewers = "1", rounds = 1 }, ...plays) {
   writeFileSync(path.join(frozenDir, "workflow.config.json"), CONFIG);
   const task = { id: "T-1", title: "t", why: "", depends: [], status: "todo", shas: [] };
   const run = { id: "20261225-000000", status: "running", words: "w", reviewers, lang: "ko", tasks: [task], merged: [], autoMerge: true, mainCi: "success", mainSha: g("rev-parse", "HEAD"), startMain: g("rev-parse", "HEAD"), mainAt: Date.now(), repo: "o/r", frozenDir, frozenHash: hashDir(frozenDir) };
-  const r = new Runner(dir, "resume");
-  Object.assign(r, { run, runDir: r.p.runDir(run.id), approval: { by: "person", runId: run.id }, report() {} });
-  mkdirSync(r.runDir, { recursive: true });
   let sessions = 0;
-  r.leader = async (t, wt) => {
+  let last = rounds;
+  const leader = async (t, wt) => {
     Object.assign(t, { leaderBlocked: null, sessionId: "s" });
     sessions += 1;
-    if (sessions > rounds) setStop(r.dir, "end of the test");
+    if (sessions > last) setStop(r.dir, "end of the test");
     else if (sessions === 1) {
       mkdirSync(path.join(wt, "product", "features", "t"), { recursive: true });
       writeFileSync(path.join(wt, "product", "features", "t", "acceptance.json"), JSON.stringify({ feature: "t", items: [{ id: "a", description: "d", verify: "true" }] }));
@@ -466,10 +465,23 @@ async function runTaskWith({ reviewers = "1", rounds = 1 }, ...plays) {
     }
     return { ok: true, text: "DONE" };
   };
+  const runner = (answers) => {
+    const x = new Runner(dir, "resume");
+    return Object.assign(x, { run, runDir: x.p.runDir(run.id), approval: { by: "person", runId: run.id }, report() {}, leader, answers });
+  };
+  let r = runner({});
+  mkdirSync(r.runDir, { recursive: true });
   const log = console.log;
   console.log = () => {};
   try {
     await r.task(task);
+    if (resumed) {
+      assert.notEqual(task.status, "merged");
+      clearStop(r.dir);
+      last = sessions + resumed;
+      r = runner(JSON.parse(JSON.stringify(r.answers)));
+      await r.task(task);
+    }
   } finally {
     console.log = log;
   }
@@ -512,6 +524,34 @@ test("critical-stays-open: the runner does not merge over it, and keeps a securi
   assert.notEqual(task.status, "merged");
   assert.equal(task.toldSecurity, true);
   assert.deepEqual(task.findings.map((f) => [f.severity, f.perspective, f.closed]), [["critical", "security", false]]);
+});
+
+// The ids of the open critical findings that the reviewer of each round was asked about.
+const askedIn = () => [0, 1, 2, 3].map((n) => path.join(process.env.FAKE_DIR, `prompt-${n}`)).filter((f) => existsSync(f))
+  .map((f) => [...readFileSync(f, "utf8").split("=== open critical findings from earlier rounds ===")[1].split("\n===")[0].matchAll(/^- (\S+):/gm)].map((m) => m[1]));
+const OTHER = { ...LOSS, title: "wrong total" };
+const [FIRST, SECOND] = ["bugs-1-r1-1", "bugs-1-r1-2"];
+const verdict = (id, v) => ({ id, verdict: v, reason: "ran it" });
+
+test("closed-next-round: two critical findings closed in different rounds on one commit do not open again", LIMIT, async () => {
+  const { task, text } = await runTaskWith({ rounds: 3 },
+    well({ findings: [LOSS, OTHER], resolved: [] }),
+    well({ findings: [], resolved: [verdict(FIRST, "fixed"), verdict(SECOND, "still-open")] }),
+    well({ findings: [], resolved: [verdict(SECOND, "not-a-problem")] }));
+  assert.deepEqual(askedIn(), [[], [FIRST, SECOND], [SECOND]]);
+  assert.equal(task.status, "merged", text.match(/open critical finding[^"]*/g)?.at(-1));
+  assert.equal(task.shas.length, 1);
+  assert.deepEqual(task.findings.map((f) => [f.id, f.closed]), [[FIRST, true], [SECOND, true]]);
+});
+
+test("asked-again-after-resume: a runner that goes on asks about a critical finding that the runner before it saw closed", LIMIT, async () => {
+  const { task, text } = await runTaskWith({ rounds: 2, resumed: 1 },
+    well({ findings: [LOSS, OTHER], resolved: [] }),
+    well({ findings: [], resolved: [verdict(FIRST, "fixed"), verdict(SECOND, "still-open")] }),
+    well({ findings: [], resolved: [verdict(FIRST, "fixed"), verdict(SECOND, "fixed")] }));
+  assert.deepEqual(askedIn(), [[], [FIRST, SECOND], [FIRST, SECOND]]);
+  assert.equal(task.status, "merged", text.match(/open critical finding[^"]*/g)?.at(-1));
+  assert.equal(task.shas.length, 1);
 });
 
 test("critical-stays-open: the final check names a critical finding of a refused answer", LIMIT, async () => {
