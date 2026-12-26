@@ -20,3 +20,4 @@ T-110: 자율 작업이 사람이 정할 작업을 빼고 이유를 보임.
 - 2026-12-27 확인 못 함: 실제 Claude Code 창에서 뺀 작업이 여럿일 때 시작 화면이 어떻게 보이는지
 - 2026-12-27 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
 - 2026-12-27 self-correct: nothing due
+- 2026-12-27 note: main(#166) 위로 rebase함. `TASKS.md`의 완료 목록만 충돌했고 두 쪽의 줄(T-153, T-110)을 모두 남김. 완료 기준은 바뀌지 않음. 완료 기준 5개와 관련 테스트 파일 16개, `npm run check:docs`, `npm run check:config` 통과 (human interventions: 0, none)
