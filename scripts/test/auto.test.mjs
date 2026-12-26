@@ -76,6 +76,34 @@ test("gate: a critical stays open until a later round's reviewer closes it with 
   assert.match(gateReasons(facts).join(" "), /open critical/);
 });
 
+test("closing-rule: a critical closed on this commit stays closed in later rounds, until a still-open of that round or a later one", () => {
+  const NEW = "c".repeat(40);
+  const [a, b] = ["bugs-1-r1-1", "bugs-1-r1-2"].map((id) => ({ id, severity: "critical", title: id, detail: "d" }));
+  const r1 = review("bugs-1", { findings: [a, b] });
+  const said = (round, verdicts, extra = {}) => ({ reviewer: "bugs-1", kind: "claude", sha: NEW, ok: true, round, findings: [], resolved: Object.entries(verdicts).map(([id, verdict]) => ({ id, verdict, reason: "ran it" })), ...extra });
+  const open = (...later) => openCriticals([r1, ...later], NEW).map((f) => f.id);
+  const closesA = said(2, { [a.id]: "fixed", [b.id]: "still-open" });
+  const closesB = said(3, { [b.id]: "not-a-problem" });
+  assert.deepEqual(open(closesA, closesB), [], "closed in different rounds");
+  assert.deepEqual(open(closesB, closesA), [], "the rounds count, not the order of the list");
+  assert.deepEqual(open(closesA, said(3, {})), [b.id], "nobody spoke of it again");
+
+  const holds = { "an answer that counts": {}, "an answer that does not count": { ok: false }, "an outside model": { kind: "external" }, "an answer on another commit": { sha: "d".repeat(40) } };
+  for (const [name, extra] of Object.entries(holds)) {
+    const held = said(3, { [a.id]: "still-open" }, { reviewer: "goal-2", ...extra });
+    assert.deepEqual(open(closesA, closesB, held), [a.id], `${name}: a later round`);
+    assert.deepEqual(open(closesA, closesB, { ...held, round: 2 }), [a.id], `${name}: the same round`);
+    assert.deepEqual(open(closesA, closesB, held, said(4, {})), [a.id], `${name}: it stays open when nobody speaks of it`);
+    assert.deepEqual(open(closesA, closesB, held, said(4, { [a.id]: "fixed" })), [], `${name}: closed again`);
+    for (const [why, not] of Object.entries({ "an outside model": { kind: "external" }, "an answer that does not count": { ok: false }, "no reason": { resolved: [{ id: a.id, verdict: "fixed", reason: " " }] } })) {
+      assert.deepEqual(open(closesA, closesB, held, said(4, { [a.id]: "fixed" }, not)), [a.id], `${name}: ${why} cannot close it again`);
+    }
+  }
+  const both = { [a.id]: "fixed", [b.id]: "fixed" };
+  assert.deepEqual(open(said(2, both, { sha: "d".repeat(40) }), said(3, {})), [a.id, b.id], "closed on another commit");
+  assert.deepEqual(open(said(1, both), said(2, {})), [a.id, b.id], "closed in the round that raised it");
+});
+
 test("usage limits: allowed is not a limit, a rejected five-hour window waits, a weekly one stops", () => {
   const ev = (status, extra = {}) => ({ type: "rate_limit_event", rate_limit_info: { status, rateLimitType: "five_hour", unifiedWindows: { five_hour: { status, resetsAt: 100 }, seven_day: { status: "allowed", resetsAt: 900 } }, ...extra } });
   assert.equal(limitOf(ev("allowed_warning"), { subtype: "success" }), null);
