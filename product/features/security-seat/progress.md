@@ -12,3 +12,10 @@
 - 2026-12-27 review: plan 1 reviewers, 7 findings (7 fixed)
 - 2026-12-27 decision: 위의 "승인된 값으로 봄"을 바꿔, 바깥 모델을 부를 수 있었는지를 커밋별로 남김 — 기획 검토가 찾음: 승인된 값은 Codex에만 있고 `crossReview`는 회차마다 다시 읽음. 다시 물은 의견 셋 일치. 바깥 모델을 더 부르지 않는 다음 커밋부터는 2명이어도 보안이 둘째 자리를 이끎 (by 자율 작업)
 - 2026-12-27 approved: intent and acceptance (3 items) by 자율 작업
+- 2026-12-27 red: `test: security-seat acceptance criteria` — 새 테스트 8개가 구현 전 코드에서 모두 실패
+- 2026-12-27 implement: `seats`(위험한 작업의 순서, 보안이 든 자리는 바깥 모델 금지, `canAsk`), `roundPlan`(커밋별 `task.outsideAt`), `scripts/review`(위험 여부를 넘기고 수를 정한 때에도 이유를 적음). 머지 관문과 인원 규칙은 그대로
+- 2026-12-27 note: 결정 기록은 0047. 같은 실행의 T-172 브랜치가 0046을 먼저 씀
+- 2026-12-27 확인: 새 규칙 여섯 곳을 하나씩 망가뜨린 사본에서 새 테스트가 모두 실패함(망가뜨리지 않은 사본은 통과)
+- 2026-12-27 확인 못 함: 실제 바깥 모델과 실제 밤샘 실행에서의 새 자리(가짜 `codex`·`claude`와 단위 테스트로만 확인)
+- 2026-12-27 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-27 self-correct: nothing due
