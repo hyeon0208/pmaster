@@ -1,0 +1,37 @@
+{
+  "feature": "app-folders-connect",
+  "items": [
+    {
+      "id": "app-find",
+      "description": "연결할 때 앱을 위치와 상관없이 모두 찾는다",
+      "steps": [
+        "apps/shop(Next.js), apps/admin(React + Vite), server(Spring Boot)가 모두 역할과 함께 제안됨",
+        "맨 위에 있는 앱은 path \".\"으로 제안됨",
+        "서버 코드가 있는 Next.js 앱은 screen과 server로 제안되고, 확실하지 않으면 To check에서 물음",
+        "모르는 스택의 앱과 쓸 수 없는 글자가 든 폴더의 앱은 목록에 짐작해 넣지 않고 To check에서 물음"
+      ],
+      "verify": "node --test --test-name-pattern '^app-find' scripts/test/app-connect.test.mjs"
+    },
+    {
+      "id": "app-propose",
+      "description": "찾은 앱마다 검사 명령을 제안하고, 승인한 목록을 설정에 적는다",
+      "steps": [
+        "apps/shop의 package.json에 있는 check나 test 명령이 checks로 제안되고, 없으면 없다고 알림",
+        "--yes 뒤 설정에 apps가 있고 stack이 없으며, 앱마다 의존성 설치가 pmaster.yml에 있음",
+        "앱의 기존 파일은 바뀌지 않음",
+        "pmx-adopt 스킬이 목록을 보여 주고 승인받으라고 하며, 앱 하나를 고르라고 하지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^app-propose' scripts/test/app-connect.test.mjs"
+    },
+    {
+      "id": "app-connected",
+      "description": "이미 연결한 프로젝트와 옛 답 파일이 그대로 동작한다",
+      "steps": [
+        "frontend와 backend만 적힌 옛 답 파일로 연결하면 지금과 같은 stack이 적힘",
+        "Next.js 앱이 맨 위나 apps/web에 있는 연결된 프로젝트를 업데이트해도 pmaster.yml의 설치 줄, 설정, 도는 검사가 그대로이고 실패하지 않음",
+        "업데이트한 뒤 node scripts/lib/apps.mjs가 stack에서 읽은 앱을 보여 주고, 자리를 모르면 위치 모름이라고 말함"
+      ],
+      "verify": "node --test --test-name-pattern '^app-connected' scripts/test/app-connect.test.mjs"
+    }
+  ]
+}

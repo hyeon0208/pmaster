@@ -131,5 +131,5 @@ jobs:
           for name in default variant; do
             out="$RUNNER_TEMP/pmx-init-$name"
             scripts/pmx-init --answers "scripts/test/fixtures/pmx-init/$name.answers.json" --out "$out"
-            (cd "$out" && npm ci && if [ -d frontend ]; then (cd frontend && npm ci); fi && scripts/verify --all)
+            (cd "$out" && npm ci && for app in web frontend; do if [ -d "$app" ]; then (cd "$app" && npm ci) || exit 1; fi; done && scripts/verify --all)
           done
