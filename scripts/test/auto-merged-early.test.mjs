@@ -88,10 +88,11 @@ esac
 exit 0
 `, 0o755);
 // The n-th review of the task runs $FAKE/review-<n>, or $FAKE/review-any, which may set found (a perspective: a critical
-// finding of it) and title. It says that every finding with the usual title that it is asked about is fixed.
+// finding of it), title and verdict: what it says of every finding with the usual title that it is asked about ("fixed").
 put(bin, "claude", `#!/bin/bash
 asked=$(cat)
 found=""
+verdict=fixed
 if [[ "$PWD" == */review/* ]]; then
   echo x >> "$FAKE/reviews"
   step="$FAKE/review-$(grep -c x "$FAKE/reviews")"
@@ -99,7 +100,7 @@ if [[ "$PWD" == */review/* ]]; then
   [ -f "$step" ] && . "$step" >&2
 fi
 [ -n "$found" ] && found='{"severity":"critical","perspective":"'$found'","title":"'\${title:-THE-PROBLEM}'","detail":"the detail"}'
-closed=$(sed -n 's/^- \\([^:]*\\): THE-PROBLEM.*/{"id":"\\1","verdict":"fixed","reason":"seen"}/p' <<< "$asked" | sort -u | paste -sd, -)
+closed=$(sed -n 's/^- \\([^:]*\\): THE-PROBLEM.*/{"id":"\\1","verdict":"'$verdict'","reason":"seen"}/p' <<< "$asked" | sort -u | paste -sd, -)
 echo '{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":{"findings":['"$found"'],"resolved":['"$closed"']}}'
 `, 0o755);
 for (const f of ["caffeinate", "osascript"]) put(bin, f, "#!/bin/sh\nexit 0\n", 0o755);
@@ -566,6 +567,18 @@ test("early-merge-report: a finding that only the second pull request has is not
   assert.ok(x.body.split(/\n#+ /).find((p) => p.startsWith(EN.notMerged("T-1 the title"))).includes("OTHER"), "it is told with the task that is on hold");
 });
 
+test("early-merge-report: a finding that a reviewer of the second pull request says is still there is open on main", async () => {
+  // Closed on the commit that a person merged; CI failed on it, so the leader goes on.
+  const x = await night({
+    leader: (s) => (s.n < 4 ? fixEachTime(s) : s.block("stuck")),
+    reviews: ["found=security\n", `${mergeNow(1)}git rev-parse HEAD >> "$FAKE/red"\n`, "verdict=still-open\n"],
+  });
+  assert.equal(x.task.status, "held");
+  assert.equal(x.task.mergedEarly[0].sha, x.task.shas[1]);
+  assert.ok(problemOf(x.body, "en").includes("THE-PROBLEM") && problemOf(x.body, "en").includes(EN.earlyOpen), x.body);
+  assert.equal(x.task.toldSecurity, true);
+});
+
 test("early-merge-report: checks and reviewers are counted up to the merge", async () => {
   const x = await night({ leader: firstThenFix, reviews: [`touch "$FAKE/slow-ci"\n${mergeNow(1)}rm "$FAKE/slow-ci"\n${FOUND}touch "$FAKE/slow-ci"\n`] });
   assert.ok(problemOf(x.body, "en").includes(EN.earlyChecks("pending", 0)), x.body);
@@ -731,7 +744,7 @@ test("early-merge-nothing-left: a task that was skipped goes on once a person me
 test("early-merge-keeps-fixes: main's fix is merged while the second pull request goes round again", async () => {
   // Main fails after the early merge, and T-2 ends then: the fix of main starts beside T-1, and needs the turn that T-1 has.
   // The reviews of T-1 end once it is merged.
-  const wait = `if [ -f "$FAKE/pr-1.json" ] && [ ! -f b.js ]; then for i in $(seq 100); do [ -s "$FAKE/own" ] && { touch "$FAKE/gave-way"; break; }; sleep 0.1; done; fi\n`;
+  const wait = `if [ -f "$FAKE/pr-1.json" ] && [ ! -f b.js ]; then for i in $(seq 300); do [ -s "$FAKE/own" ] && { touch "$FAKE/gave-way"; break; }; sleep 0.1; done; fi\n`;
   let mine = 0;
   const x = await night({
     parallel: 2, more: [{ id: "T-2", beside: ["T-1"] }], reviews: [REMEMBER + FOUND],
