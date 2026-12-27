@@ -27,7 +27,8 @@ after(() => {
 });
 
 // A fake claude that starts processes as Claude Code does: every command of the AI, and every hook, is a child that leads
-// its own group, and only the shell of a command reads a file in shell-snapshots. The command ends after 4 s and leaves
+// its own group, and only the shell of a command reads a file in shell-snapshots (and runs pwd last, so it stays a shell).
+// The command ends after 4 s and leaves
 // three processes: one in its group, one there that ignores SIGTERM, one in a group of its own. The hook ends at once and
 // leaves a server. FAKE_MODE "done" ends with success after 5 s, "stay" goes on.
 const FAKE = `import { spawn } from "node:child_process";
@@ -40,7 +41,7 @@ sh(\`: "\${dir}/shell-snapshots/snapshot-sh-1.sh"
 sleep ${LIFE_SEC} & echo $! >> "\${left}"
 (trap '' TERM; exec sleep ${LIFE_SEC}) & echo $! >> "\${left}"
 "\${process.execPath}" -e '\${apart}' "\${left}" &
-sleep 4\`);
+sleep 4 && pwd -P > /dev/null\`);
 sh(\`sleep ${LIFE_SEC} & echo $! >> "\${path.join(dir, "server")}"\`);
 console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "DONE", session_id: "s-1" }));
 setTimeout(() => process.exit(0), process.env.FAKE_MODE === "done" ? 5000 : ${LIFE_SEC * 1000});
