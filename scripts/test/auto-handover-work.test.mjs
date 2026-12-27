@@ -703,6 +703,20 @@ test("queue-next: work handed over between the last look at the queue and the en
   assert.equal(pendingStart(dir, readJson(p.run))?.failed, false, "this process is named as the one that starts");
 });
 
+for (const [name, later] of [["in the very moment the run before ended", 0], ["after the clock was set back", 1000]]) {
+  test(`same-moment: a runner that goes on with the next work ${name} is named as the one that starts`, (t) => {
+    const now = Date.now();
+    t.mock.timers.enable({ apis: ["Date"], now });
+    const dir = tempDir("ahw-moment-");
+    const p = paths(dir);
+    const id = "20261227-000000";
+    const run = { id, lang: "ko", status: "done", pid: process.pid, startedAt: new Date(now - 1000).toISOString(), endedAt: new Date(now + later).toISOString(), tasks: [] };
+    wait(dir, { lang: "ko", behind: id, data: { tasks: [task(1)] } });
+    runner.Runner.prototype.release.call({ run, dir, p, runDir: p.runDir(id), next: null });
+    assert.equal(pendingStart(dir, readJson(p.run))?.failed, false);
+  });
+}
+
 test("queue-next: a window that follows a run sees its last lines, also when the next one has begun", async () => {
   const dir = tempDir("ahw-watch-");
   const p = paths(dir);

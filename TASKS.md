@@ -103,6 +103,7 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-221 [scripts] main의 CI가 5cc169d에서 실패함(자율 작업의 MAIN-FIX-1): 다음 자율 작업을 시작한다고 적은 시각이 앞 실행이 끝난 시각과 같은 밀리초이면 시작하는 실행기가 없다고 읽혀, T-214의 테스트가 리눅스에서 가끔 실패함. 적는 시각을 늘 앞 실행의 끝보다 뒤로 함 -> depends: T-214 -> feature: next-start-same-moment -> files: scripts/lib/auto/main.mjs, scripts/test/auto-handover-work.test.mjs -> verify: `node --test scripts/test/auto-handover-work.test.mjs` -> skill: pmx-run -> commit: fix: the next autonomous work is seen as starting right after the run before
 
 ## Completed
 
