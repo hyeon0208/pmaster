@@ -13,12 +13,13 @@
   const show = () => {
     const wanted = new URLSearchParams(location.hash.slice(1));
     document.documentElement.classList.toggle("canvas-live", wanted.has("live"));
-    for (const kind of ["app", "state"]) {
-      const parts = [...document.querySelectorAll(`[data-${kind}]`)];
-      const namesOf = (part) => part.dataset[kind].trim().split(/\s+/);
-      const name = wanted.get(kind) ?? (parts.length ? namesOf(parts[0])[0] : "");
-      for (const part of parts) part.toggleAttribute("data-off", !namesOf(part).includes(name));
-    }
+    const namesOf = (part, kind) => part.dataset[kind].trim().split(/\s+/);
+    const chosen = ["app", "state"].map((kind) => {
+      const first = document.querySelector(`[data-${kind}]`);
+      return [kind, wanted.get(kind) ?? (first ? namesOf(first, kind)[0] : "")];
+    });
+    for (const part of document.querySelectorAll("[data-app], [data-state]"))
+      part.toggleAttribute("data-off", chosen.some(([kind, name]) => part.dataset[kind] !== undefined && !namesOf(part, kind).includes(name)));
   };
   const tell = (message) => parent.postMessage({ canvas: message }, "*"); // a file has no origin to name
 

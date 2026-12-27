@@ -26,7 +26,7 @@ Manage server state with the chosen server state tool and selection state inside
 
 ## Design and Accessibility
 
-Use the layout, states, spacing and component structure of the design page as the implementation baseline. Do not add product UI, tokens or animations of your own. Touch targets are at least 44x44px, and a selected state is never shown by color alone. Spell out loading, error, disabled and empty states.
+Use the layout, states, spacing and component structure of the approved design as the implementation baseline. Do not add product UI, tokens or animations of your own. Touch targets are at least 44x44px, and a selected state is never shown by color alone. Spell out loading, error, disabled and empty states.
 
 ## Service-specific Extensions
 

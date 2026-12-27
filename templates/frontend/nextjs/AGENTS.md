@@ -40,7 +40,7 @@ A page reads data through a service and passes it to components. A feature has t
 
 ## Design and Accessibility
 
-Use the layout, states, spacing and component structure of the design page as the implementation baseline. Do not add product UI, tokens or animations of your own. Touch targets are at least 44x44px, and a selected state is never shown by color alone. Spell out loading, error, disabled and empty states.
+Use the layout, states, spacing and component structure of the approved design as the implementation baseline. Do not add product UI, tokens or animations of your own. Touch targets are at least 44x44px, and a selected state is never shown by color alone. Spell out loading, error, disabled and empty states.
 
 ## Verification
 

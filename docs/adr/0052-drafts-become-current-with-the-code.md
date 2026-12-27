@@ -22,7 +22,7 @@ description: Read when you wonder why a design draft becomes the current screen 
 ## 결정
 
 - 작업을 완료로 옮길 때 `node scripts/lib/design-canvas.mjs apply <작업>`을 돌린다.
-- 그 작업의 `progress.md`에 디자인 승인 줄이 있어야 바꾼다. 같은 기능의 앞 작업이 받은 승인은 세지 않는다.
+- 그 작업의 `progress.md`에 디자인 승인 줄이 있어야 바꾼다. 같은 기능의 다른 작업이 받은 승인과, 어느 작업의 것인지 알 수 없는(`task:` 줄이 없는) 승인은 세지 않는다.
 - 디자인 단계를 건너뛰는 작은 기능은 승인 없이 지금 화면을 코드에 맞게 고칠 수 있다. 그 화면에 "디자인 승인 없이 고침"이 보이고 PR에도 적는다. 막으면 지금 화면이 실제와 달라진다.
 
 ## 결과

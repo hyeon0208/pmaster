@@ -238,6 +238,28 @@ test("dc-draft: a new screen and a new line are marked, and one press hides and 
   });
 });
 
+test("dc-draft: with nothing but new drafts, hiding them says so on the board and there is nothing to walk through", async () => {
+  for (const [lang, words] of [["ko", /지금 화면이 없습니다/], ["en", /no current screen/i], ["zh", /没有当前界面/]]) {
+    const design = shop();
+    design.screens = { a: { draft: { task: "T-031", name: "a" } }, b: { draft: { task: "T-031", name: "b" } } };
+    design.flows = [{ id: "new", name: "새 흐름", steps: [{ from: "a", to: "b", did: "x", draft: "T-031" }] }];
+    await withPage(shopFolder(canvasFiles(design, { lang })), {}, (page) => {
+      const isTold = () => !page.one("#nothing").hidden;
+      assert.equal(isTold(), false);
+      page.one("#drafts").click();
+      assert.equal(page.all(".card").length, 0);
+      assert.equal(isTold(), true);
+      assert.match(page.one("#nothing").textContent, words);
+      assert.ok(page.one("#walk").disabled);
+      page.one("#drafts").click();
+      assert.equal(isTold(), false);
+      assert.equal(page.one("#walk").disabled, false);
+      page.press("#walk");
+      assert.match(page.title(), /^a/);
+    });
+  }
+});
+
 test("dc-draft: the notes of a draft name its task and say whether it is approved", async () => {
   await withPage(shopFolder(), {}, (page) => {
     page.card("cart", true).click();
@@ -290,6 +312,20 @@ test("dc-view: a state is chosen, and the screen's page shows only that state's 
     page.press("#close");
     page.card("cart", false, "mobile").click();
     assert.equal(await phone(), false);
+  });
+});
+
+test("dc-view: a part for one app and one state shows only when both are chosen", async () => {
+  const parts = '<i id="both" data-app="mobile" data-state="empty">x</i><i id="either" data-app="web mobile" data-state="filled empty">x</i>';
+  const files = { ...canvasFiles(), "design/screens/cart.html": screenPage("cart", "장바구니", { more: parts }) };
+  await withPage(shopFolder(files), {}, async (page) => {
+    for (const [app, state, isShown] of [["web", "담은 빵 있음", false], ["web", "비어 있음", false], ["mobile", "담은 빵 있음", false], ["mobile", "비어 있음", true]]) {
+      page.card("cart", false, app).click();
+      page.press("#states button", state);
+      assert.equal(!(await page.inside("#both")).hasAttribute("data-off"), isShown, `${app}, ${state}`);
+      assert.equal((await page.inside("#either")).hasAttribute("data-off"), false, `${app}, ${state}`);
+      page.press("#close");
+    }
   });
 });
 
@@ -347,6 +383,33 @@ test("dc-view: the back button and the arrow keys move along the flow, also from
     assert.equal(page.title(), "결제", "a key that moves in a text field");
     page.key("Escape", await page.inside("button"));
     assert.equal(page.isLarge(), false);
+  });
+});
+
+test("dc-view: the keys work wherever the focus is, and only while a screen is large", async () => {
+  await withPage(shopFolder(), {}, (page) => {
+    const { body } = page.document; // a browser moves the focus here when the page that had it is replaced
+    page.key("ArrowRight", body);
+    assert.equal(page.isLarge(), false);
+    page.card("home").click();
+    page.key("ArrowRight", body);
+    page.key("ArrowRight", body);
+    assert.equal(page.title(), "결제");
+    page.key("ArrowLeft", body);
+    assert.equal(page.title(), "장바구니");
+    page.press("#close");
+    page.key("ArrowRight", body);
+    assert.equal(page.isLarge(), false);
+  });
+});
+
+test("dc-view: the walk starts in the app that has screens", async () => {
+  const design = shop();
+  for (const screen of Object.values(design.screens)) screen.apps = ["mobile"];
+  await withPage(shopFolder(canvasFiles(design)), {}, (page) => {
+    page.press("#walk");
+    assert.equal(page.title(), "첫 화면");
+    assert.match(page.address()[0], /app=mobile/);
   });
 });
 
@@ -463,6 +526,35 @@ test("dc-apply: without this task's design approval nothing changes, and an earl
   assert.equal(canvas(dir, "apply", "T-031").status, 0);
 });
 
+test("dc-apply: an approval written under another task, or under no task, does not count", () => {
+  const plan = "- 2026-12-20 approved: intent and acceptance (3 items) by me\n", approval = "- 2026-12-21 approval: design coupon\n";
+  for (const progress of [`- 2026-12-20 task: T-031\n${plan}- 2026-12-21 task: T-040\n${approval}`, `${plan}${approval}`]) {
+    const dir = repoOf(canvasFiles(), { "product/features/coupon/progress.md": progress });
+    refuses(dir, /approval: design/);
+    nothingChanged(dir);
+  }
+  const dir = repoOf(canvasFiles(), { "product/features/coupon/progress.md": `- 2026-12-20 task: T-031\n${plan}${approval}- 2026-12-22 task: T-040\n` });
+  assert.equal(canvas(dir, "apply", "T-031").status, 0, "its own approval, with another task after it");
+});
+
+test("dc-apply: a current screen that git does not have is not overwritten", () => {
+  const dir = repoOf(canvasFiles(), { ".gitignore": "design/screens/cart.html\n" });
+  const before = read(dir, "design/screens/cart.html");
+  refuses(dir, /cart\.html.*commit/i);
+  assert.equal(read(dir, "design/screens/cart.html"), before);
+  nothingChanged(dir);
+});
+
+test("dc-apply: from a folder inside the project the commands refuse instead of finding nothing to do", () => {
+  const dir = repoOf(canvasFiles());
+  for (const args of [["apply", "T-031"], ["start"]]) {
+    const r = canvas(path.join(dir, "design"), ...args);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /project root/);
+  }
+  nothingChanged(dir);
+});
+
 test("dc-apply: a task with no draft, and a project with no canvas, change nothing and succeed", () => {
   for (const [dir, task] of [[repoOf(canvasFiles()), "T-010"], [repoOf({}), "T-031"]]) {
     const r = canvas(dir, "apply", task);
@@ -509,6 +601,58 @@ test("dc-check: broken lines, buttons and files are named with their screen", ()
   failsWith({ ...canvasFiles(), "design/screens/old.html": screenPage("old", "x") }, "screens/old.html");
   failsWith({ ...canvasFiles(), "design/screens/home.draft.html": screenPage("home", "x") }, "screens/home.draft.html");
   failsWith({ ...changed((d) => { d.screens.alone = { name: "혼자" }; }) }, "alone");
+});
+
+test("dc-check: a step from a state, and a way between screens that no app has together, are named", () => {
+  failsWith(changed((d) => { d.flows[0].steps[3].from = "cart:filled"; }), "cart:filled");
+  const apart = (d) => { d.screens.pay.apps = ["mobile"]; d.screens.done.apps = ["web"]; };
+  failsWith(changed(apart), "design/index.html", "pay", "done");
+  failsWith(changed(apart), "screens/pay.html", "done");
+  passes(shopFolder(changed((d) => { d.screens.done.apps = ["mobile"]; })), "both have the mobile app");
+  failsWith(changed((d) => { d.screens.pay.apps = []; }), "pay");
+});
+
+test("dc-check: a part for a state or an app that is not there is named", () => {
+  failsWith(withScreen("cart", '<p data-state="filled emty">x</p>'), "screens/cart.html", "emty");
+  failsWith(withScreen("cart", '<p data-state="used">x</p>'), "screens/cart.html", "used");
+  failsWith(withScreen("home", "<p data-app='mobil'>x</p>"), "screens/home.html", "mobil");
+  passes(shopFolder(withScreen("cart.draft", '<p data-state="used filled" data-app="web mobile">x</p>')));
+});
+
+test("dc-check: the frame counts as loaded only by an element that loads it", () => {
+  const screen = `../../${FRAME}/screen.js`, element = `<script src="${screen}"></script>`;
+  const page = screenPage("home", "x"), index = canvasFiles()["design/index.html"];
+  for (const instead of [`<p>"${screen}"</p>`, `<!-- ${element} -->`, `<script>const a = '<script src="${screen}">';</script>`, `<link rel="stylesheet" href="${screen}">`, `<template>${element}</template>`])
+    failsWith({ ...canvasFiles(), "design/screens/home.html": page.replace(element, instead) }, "screens/home.html", screen);
+  passes(shopFolder({ ...canvasFiles(), "design/screens/home.html": page.replace(element, `<script defer src='${screen}'></script>`) }), "written another way");
+  for (const file of ["canvas.css", "canvas.js"]) {
+    const line = index.split("\n").find((l) => l.includes(file));
+    failsWith({ ...canvasFiles(), "design/index.html": index.replace(line, `<!-- ${line} -->`) }, "design/index.html", file);
+  }
+});
+
+test("dc-check: the line that stops requests stands in the head before all that loads", () => {
+  const put = (html, instead) => html.replace(`${CSP}\n`, "").replace(...instead);
+  for (const instead of [["</head>", `${CSP}</head>`], ["<body>", `<body>${CSP}`], ["<title>", `<!-- ${CSP} --><title>`], ["<title>", `<script>const a = \`${CSP}\`;</script><title>`], ["<title>", `<img src="a.png">${CSP}<title>`], ["<title>", `</head>${CSP}<title>`], ["<title>", `text ${CSP}<title>`], ["<title>", `<!-- a --!><img src="a.png"><!-- -->${CSP}<title>`]]) {
+    failsWith({ ...canvasFiles(), "design/screens/home.html": put(screenPage("home", "x"), instead) }, "screens/home.html", "Content-Security-Policy");
+    failsWith({ ...canvasFiles(), "design/index.html": put(canvasFiles()["design/index.html"], instead) }, "design/index.html", "Content-Security-Policy");
+  }
+  passes(shopFolder({ ...canvasFiles(), "design/screens/home.html": put(screenPage("home", "x"), ["</title>", `</title><!-- mine -->${CSP}`]) }), "after the title");
+});
+
+test("dc-check: a page that leaves for an address outside by itself fails", () => {
+  for (const more of [
+    '<form action="https://example.com/pay"><button>x</button></form>', '<button formaction="//example.com/pay">x</button>',
+    "<script>location.href = 'https://example.com'</script>", '<script>window.open("https://example.com")</script>', "<script>location.replace(`https://example.com`)</script>",
+  ]) failsWith(withScreen("home", more), "screens/home.html", "example.com");
+  failsWith(withScreen("home", '<meta http-equiv="refresh" content="0; url=https://example.com">'), "screens/home.html", "refresh");
+  passes(shopFolder(withScreen("home", '<form action="#"><button>x</button></form><p>location: https://example.com</p>')));
+});
+
+test("dc-check: a canvas whose list is written a little differently is still checked", () => {
+  const index = canvasFiles()["design/index.html"];
+  for (const id of ['id = "design-canvas"', "ID='design-canvas'"]) failsWith({ ...canvasFiles(), "design/index.html": index.replace('id="design-canvas"', id) }, "design/index.html");
+  failsWith(changed((d) => { delete d.apps[0].id; }), "apps[0]");
 });
 
 test("dc-check: anything fetched from outside, or no line that stops it, fails; a link in the text is fine", () => {
@@ -625,6 +769,14 @@ test("dc-records: a draft on the canvas waits for its approval like a design pag
   assert.notEqual(taskStage(dir, TASK).key, "design");
   write(dir, "product/features/coupon/progress.md", `- 2026-12-01 task: T-010\n- 2026-12-02 approval: design coupon\n${PLAN["product/features/coupon/progress.md"]}`);
   assert.equal(featureState(dir, "coupon").waiting, true, "the approval of an earlier task of the same feature");
+});
+
+test("dc-records: the design approval of another task, or of no task, does not end the wait", () => {
+  const plan = PLAN["product/features/coupon/progress.md"], approval = "- 2026-12-21 approval: design coupon\n";
+  for (const progress of [`${plan}- 2026-12-21 task: T-040\n${approval}`, `- 2026-12-20 approved: intent and acceptance (3 items) by me\n${approval}`]) {
+    const dir = tempProject({ ...projectFiles, ...canvasFiles(), ...PLAN, "product/features/coupon/progress.md": progress });
+    assert.equal(featureState(dir, "coupon").waiting, true, progress);
+  }
 });
 
 test("dc-records: another feature's draft is not this feature's design", () => {

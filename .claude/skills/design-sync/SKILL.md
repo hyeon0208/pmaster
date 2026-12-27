@@ -47,7 +47,7 @@ The list has one screen and one step per line, and `<` in it is written `\u003c`
 }
 ```
 
-- `about` is one short line under the name; `does` what the user does there; `rules` what was decided. The first of the `states` is shown first; `"to": "cart:empty"` leads to one state. All texts in `docsLanguage`, for a person who does not know the code.
+- `about` is one short line under the name; `does` what the user does there; `rules` what was decided. The first of the `states` is shown first; `"to": "cart:empty"` leads to one state (`from` is a screen without a state). All texts in `docsLanguage`, for a person who does not know the code.
 - A draft of a screen that exists writes only what changes in its `draft`. A new screen has nothing but its `draft`. A step that is new has `"draft": "<task>"`.
 - `did` says what the user did ("Pressed pay") or what happened ("Card refused"). Where a screen stands is worked out from the steps; a way back is written under its name.
 - Add the app `{"id":"mobile","name":"Mobile","width":390,"height":844}` when a mobile app is made too or the screens are used on phones. A screen that only some apps have names them: `"apps":["mobile"]`.
@@ -68,17 +68,17 @@ A screen's page is plain HTML with its style inside, at its real size, for examp
 <body>
   <p data-state="filled">2 salt breads <button data-go="pay">Pay</button></p>
   <p data-state="empty">Nothing in the cart.</p>
-  <nav data-app="mobile">only in the mobile app</nav>
 </body>
 </html>
 ```
 
 - The path of `screen.js` goes up to the project root: one more `../` when the design folder lies inside another folder.
-- `data-state` and `data-app` show a part only in these states or apps (several names with spaces between). `data-go="<id>"` or `"<id>:<state>"` on the button that leads on, for every step of the list that starts here.
+- The Content-Security-Policy line stands in `<head>` with nothing but other `<meta>` and the `<title>` before it.
+- `data-state="empty error"` shows a part only in these `states` of the screen, `data-app="mobile"` only in this app of `apps`; a part with both needs both. `data-go="<id>"` or `"<id>:<state>"` on the button that leads on, for every step of the list that starts here.
 - The page has only what the user sees. What to know about it goes in `does` and `rules`.
 - Nothing from the internet: put styles and pictures in the page (`data:`) or beside it. Sample data only, never a real person's: the pages are in git.
 
-`npm run check:docs` says what is wrong: a step or button to a screen that is not there, a missing page, something loaded from outside.
+`npm run check:docs` says what is wrong: a step or button to a screen that is not there or that no app has together with this one, a part for an unknown state or app, a missing page, something loaded from outside or a page that goes there by itself.
 
 ## Before implementation (design: ai)
 
@@ -87,7 +87,7 @@ A small feature (pmx-run 0) that adds to a screen already there, with no new scr
 1. Read `product/features/<feature>/` (intent, acceptance) and `product/PRODUCT.md` for the screen's purpose and rules.
 2. Draw the screens on the canvas as drafts of the task in progress: a new screen, or a copy of the current page as `<id>.draft.html` with the change, with one state for each one the acceptance items mention (empty, filled, error, loading). Add the steps that lead there and on. A screen the flow passes that is not on the canvas yet is added too: as it is in the app now, as a current screen, when it is built. Follow the look the project already has: its design system, else its built screens, else the latest approved design; with none yet, use your own style and keep it on later screens. Real labels and sample data, no lorem ipsum. Run `npm run check:docs`.
 3. Show it: `open <design folder>/index.html` (macOS) and give the link of each draft, `file://<absolute path>/<design folder>/index.html#<id>/draft`. When the canvas does not have every screen of the service yet, say so.
-4. Ask what to change. Edit and show again until the person approves. Record `- <date> approval: design <feature>` in progress.md, after this task's `task:` line, and write `"approved":"<date>"` in each of its `draft`s.
+4. Ask what to change. Edit and show again until the person approves. Record `- <date> approval: design <feature>` in progress.md, after this task's `- <date> task: <id>` line and before the line of any other task (an approval anywhere else does not count), and write `"approved":"<date>"` in each of its `draft`s.
 
 ## After implementation
 

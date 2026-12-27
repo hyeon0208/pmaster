@@ -132,3 +132,12 @@ export function region(progress, id) {
   const cut = approvals.at(-1);
   return { text: cut ? progress.slice(cut.index) : progress, marked: false, single: approvals.length <= 1 };
 }
+
+// Only the lines that are surely this task's: from its last "task:" line to the next one, which is another task's. "" when it
+// has no such line. For an approval that may not come from another task.
+export function ownRecords(progress, id) {
+  const { text, marked } = region(progress, id);
+  if (!marked) return "";
+  const next = [...text.matchAll(rec("task: T-\\d+\\b", "gm"))][1];
+  return next ? text.slice(0, next.index) : text;
+}

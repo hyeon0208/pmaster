@@ -8,15 +8,15 @@
     ko: { all: "모두", drafts: "새 시안 함께 보기", walk: "처음부터 따라가 보기", appChoice: "볼 앱", flows: "흐름으로 가기", board: "디자인 캔버스. 끌어서 움직이고 화면을 눌러 크게 봅니다", smaller: "작게", larger: "크게", fit: "전체 보기",
       draft: "새 시안", current: "지금 화면", pair: "나란히", versions: "볼 판", states: "화면 상태", back: "이전", full: "전체화면", withNotes: "설명 보기", close: "캔버스로", open: "크게 보기",
       does: "사용자가 하는 일", rules: "정한 것", status: "상태", now: "지금", waiting: "승인 기다리는 중", approved: "승인함", applied: "적용됨", unapproved: "적용됨. 디자인 승인 없이 고침", task: "작업", date: "날짜", app: "앱", becomes: "적용", becomesHow: "코드와 함께 머지되면 지금 화면이 됨", next: "다음 화면", end: "여기서 끝납니다.",
-      empty: "아직 화면이 없습니다. 첫 화면을 디자인하면 여기에 보입니다.", broken: "index.html에 적은 화면과 흐름을 읽지 못했습니다. npm run check:docs가 고칠 곳을 알려 줍니다." },
+      empty: "아직 화면이 없습니다. 첫 화면을 디자인하면 여기에 보입니다.", nothing: "여기에 보일 지금 화면이 없습니다. '새 시안 함께 보기'를 켜거나 다른 앱을 골라 보세요.", broken: "index.html에 적은 화면과 흐름을 읽지 못했습니다. npm run check:docs가 고칠 곳을 알려 줍니다." },
     en: { all: "All", drafts: "Show new drafts", walk: "Walk through from the start", appChoice: "App to show", flows: "Go to a flow", board: "Design canvas. Drag to move, press a screen to see it large", smaller: "Smaller", larger: "Larger", fit: "Show all",
       draft: "New draft", current: "Current screen", pair: "Side by side", versions: "Version to show", states: "State of the screen", back: "Back", full: "Full screen", withNotes: "Show notes", close: "To the canvas", open: "Show large",
       does: "What the user does", rules: "What was decided", status: "Status", now: "Now", waiting: "Waiting for approval", approved: "Approved", applied: "In use", unapproved: "In use. Changed without a design approval", task: "Task", date: "Date", app: "App", becomes: "Takes effect", becomesHow: "Becomes the current screen when it is merged with its code", next: "Next screen", end: "It ends here.",
-      empty: "No screens yet. The first screen you design shows here.", broken: "The screens and flows in index.html could not be read. npm run check:docs says what to fix." },
+      empty: "No screens yet. The first screen you design shows here.", nothing: "There is no current screen to show here. Turn on 'Show new drafts' or choose another app.", broken: "The screens and flows in index.html could not be read. npm run check:docs says what to fix." },
     zh: { all: "全部", drafts: "同时显示新方案", walk: "从头走一遍", appChoice: "要看的应用", flows: "跳到流程", board: "设计画布。拖动可移动，点击界面可放大", smaller: "缩小", larger: "放大", fit: "查看全部",
       draft: "新方案", current: "当前界面", pair: "并排", versions: "要看的版本", states: "界面状态", back: "上一个", full: "全屏", withNotes: "显示说明", close: "回到画布", open: "放大查看",
       does: "用户做什么", rules: "已决定的事", status: "状态", now: "现在", waiting: "等待批准", approved: "已批准", applied: "已采用", unapproved: "已采用。未经设计批准修改", task: "任务", date: "日期", app: "应用", becomes: "生效", becomesHow: "与代码一起合并后成为当前界面", next: "下一个界面", end: "到此结束。",
-      empty: "还没有界面。设计第一个界面后会显示在这里。", broken: "无法读取 index.html 中的界面和流程。npm run check:docs 会指出要修改的地方。" },
+      empty: "还没有界面。设计第一个界面后会显示在这里。", nothing: "这里没有当前界面。请打开“同时显示新方案”，或选择其他应用。", broken: "无法读取 index.html 中的界面和流程。npm run check:docs 会指出要修改的地方。" },
   };
   const T = TEXT[document.documentElement.lang] ?? TEXT.en;
 
@@ -57,6 +57,8 @@
   const inApp = (id, app) => (screens[id].apps ?? screens[id].draft?.apps ?? [app.id]).includes(app.id);
   const isNew = (step) => Boolean(step.draft) || !hasCurrent(step.from) || !hasCurrent(idOf(step.to));
   const stepsOf = (flow) => (flow.steps ?? []).filter((step) => has(step.from) && has(idOf(step.to)));
+  // The steps of a flow that the board shows now, in one app.
+  const stepsShown = (flow, app) => stepsOf(flow).filter((step) => (withDrafts || !isNew(step)) && inApp(step.from, app) && inApp(idOf(step.to), app));
   // The version a way on leads to: whoever looks at drafts stays with drafts where there is one.
   const versionAfter = (id, isDraft) => (isDraft && hasDraft(id)) || !hasCurrent(id);
 
@@ -143,7 +145,9 @@
   const button = (label, press, attributes = {}) => el("button", { type: "button", class: "button", click: press, ...attributes }, label);
   const world = el("div", { id: "world" });
   const flowButtons = el("nav", { id: "flows", "aria-label": T.flows });
-  const board = el("main", { id: "board", "aria-label": T.board }, world, flowButtons, el("div", { id: "zoom" },
+  const nothing = el("p", { id: "nothing", class: "notice", role: "status", hidden: true }, T.nothing);
+  const walkButton = button(T.walk, () => walk(), { id: "walk", class: "button main" });
+  const board = el("main", { id: "board", "aria-label": T.board }, world, nothing, flowButtons, el("div", { id: "zoom" },
     button("−", () => zoom(0.8), { "aria-label": T.smaller }), button("+", () => zoom(1.25), { "aria-label": T.larger }), button(T.fit, () => showAll())));
 
   const addressOf = (id, isDraft, app, state, isLive) =>
@@ -166,7 +170,7 @@
   // One flow in one app: its cards in columns and rows, and a line with what the user did to each screen of the next
   // column. A way that goes elsewhere is written under the name of the screen it leaves.
   function drawLane(flow, app, top) {
-    const steps = stepsOf(flow).filter((step) => (withDrafts || !isNew(step)) && inApp(step.from, app) && inApp(idOf(step.to), app));
+    const steps = stepsShown(flow, app);
     if (!steps.length) return null;
     const w = app.width * cardScale(app), h = app.height * cardScale(app);
     const places = placesOf(steps);
@@ -208,6 +212,8 @@
       }
     }
     world.replaceChildren(drawing, ...nodes);
+    nothing.hidden = lanes.length > 0;
+    walkButton.disabled = !lanes.length;
     const laneOf = (flow) => lanes.find((lane) => lane.flow === flow);
     flowButtons.replaceChildren(...flows.filter(laneOf).map((flow) => button(flow.name, () => showArea(laneOf(flow), READABLE))));
   }
@@ -370,7 +376,8 @@
   }
 
   function followsKeysAndPresses() {
-    large.addEventListener("keydown", (event) => { if (event.key.startsWith("Arrow")) onKey(event.key); });
+    // On the document: the focus falls out of the dialog when the page that had it is replaced.
+    document.addEventListener("keydown", (event) => { if (large.open && event.key.startsWith("Arrow")) onKey(event.key); });
     large.addEventListener("cancel", (event) => { event.preventDefault(); onKey("Escape"); });
     large.addEventListener("close", () => { // told a little later: a screen may be open again
       if (large.open) return;
@@ -396,10 +403,10 @@
   }
 
   function walk() {
-    const app = shownApp ?? (innerWidth < 600 ? [...apps].sort((a, b) => a.width - b.width)[0] : apps[0]);
-    const first = flows.flatMap(stepsOf).find((step) => inApp(step.from, app) && (withDrafts || !isNew(step)));
-    if (!first) return;
-    open({ id: first.from, isDraft: false, app });
+    const byWidth = innerWidth < 600 ? [...apps].sort((a, b) => a.width - b.width) : apps;
+    const starts = (shownApp ? [shownApp] : byWidth).flatMap((app) => flows.flatMap((flow) => stepsShown(flow, app)).slice(0, 1).map((step) => ({ id: step.from, isDraft: false, app })));
+    if (!starts.length) return;
+    open(starts[0]);
     fill(true);
   }
 
@@ -417,7 +424,7 @@
     const isAnyNew = Object.keys(screens).some(hasDraft) || flows.flatMap(stepsOf).some(isNew);
     const drafts = el("input", { type: "checkbox", id: "drafts", checked: true, change: () => { withDrafts = drafts.checked; draw(); } });
     document.body.append(
-      el("header", {}, heading, appChoice, el("label", { class: "check", hidden: !isAnyNew }, drafts, T.drafts), button(T.walk, walk, { id: "walk", class: "button main" })),
+      el("header", {}, heading, appChoice, el("label", { class: "check", hidden: !isAnyNew }, drafts, T.drafts), walkButton),
       board, large);
     movesByHand();
     followsKeysAndPresses();
