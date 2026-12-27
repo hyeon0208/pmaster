@@ -1,7 +1,7 @@
 // test() for a file whose tests take long and mostly wait for the processes they start. node runs the tests of one file
 // one after another; here the file runs again in PARTS processes, each with its share of the tests, and every test takes
-// its result from there. A process each, since such tests change process.env. Names, files and --test-name-pattern stay
-// as with node's own test().
+// its result from there. A process each, since such tests change process.env. test(name[, options][, fn]) and
+// --test-name-pattern work as with node's own test(); how long a test itself took is told below it.
 import { test as nodeTest } from "node:test";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -13,12 +13,22 @@ const REPORTER = `--test-reporter=${new URL("side-by-side-reporter.mjs", import.
 const parts = [];
 let count = 0;
 
+// A part ends with the process that started it, however that one ends.
+if (part !== undefined) {
+  process.on("disconnect", () => process.exit(1));
+  process.channel?.unref();
+}
+
+// The options that name tests, written as --option=value or as two words.
+const naming = process.execArgv.flatMap((a, i, all) => {
+  const [, option, value] = /^(--test-(?:name|skip)-pattern)(?:=(.*))?$/s.exec(a) ?? [];
+  return option ? [`${option}=${value ?? all[i + 1]}`] : [];
+});
+
 // Starts one part. What it returns gives the result of a test by its name.
 function start(n) {
   const { NODE_TEST_CONTEXT, ...env } = process.env;
-  const named = process.execArgv.filter((a) => /^--test-(name|skip)-pattern=/.test(a));
-  const child = spawn(process.execPath, [...named, REPORTER, process.argv[1]], { env: { ...env, PMX_TEST_PART: String(n) }, stdio: ["ignore", "inherit", "inherit", "pipe"] });
-  process.on("exit", () => child.kill());
+  const child = spawn(process.execPath, [...naming, REPORTER, process.argv[1]], { env: { ...env, PMX_TEST_PART: String(n) }, stdio: ["ignore", "inherit", "inherit", "pipe", "ipc"] });
   const results = new Map();
   const waiting = new Map();
   let ended;
@@ -42,17 +52,20 @@ function start(n) {
   });
 }
 
-export function test(name, fn) {
+export function test(name, ...rest) {
   const n = count++ % PARTS;
   if (part !== undefined) {
-    if (n === Number(part)) nodeTest(name, fn);
+    if (n === Number(part)) nodeTest(name, ...rest);
     return;
   }
+  const where = new Error().stack.split("\n")[2].trim(); // node names this file as the place of every test
   nodeTest(name, async (t) => {
     // The first test that node picks starts them all.
     if (!parts.length) for (let i = 0; i < PARTS; i++) parts.push(start(i));
     const r = await parts[n](name);
-    if (r.error) throw new Error(r.error);
-    if (r.skip) t.skip(r.skip);
+    if (r.ms !== undefined) t.diagnostic(`took ${Math.round(r.ms)} ms itself`);
+    if (r.skip !== undefined) t.skip(r.skip);
+    if (r.todo !== undefined) t.todo(r.todo);
+    if (r.error) throw new Error(`${r.error}\nthe test is ${where}`);
   });
 }

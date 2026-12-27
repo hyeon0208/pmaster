@@ -39,7 +39,8 @@ const put = (dir, file, text) => {
   writeFileSync(path.join(dir, file), text);
 };
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-async function until(what, seen, ms = 20_000) {
+// This limit and those in the fakes only end a broken run: on a busy computer one step may take most of a minute.
+async function until(what, seen, ms = 120_000) {
   for (const end = Date.now() + ms; !seen(); await pause(5)) if (Date.now() > end) assert.fail(`never seen: ${what}`);
 }
 
