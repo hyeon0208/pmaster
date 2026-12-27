@@ -1,8 +1,9 @@
 ---
-description: 앱이 어디에 있는지 아는 법: 설정의 앱 목록, 목록이 없는 프로젝트, 기본 검사, 디자인 폴더, 목록을 읽는 곳
+description: 앱이 어디에 있는지 아는 법: 설정의 앱 목록, 목록이 없는 프로젝트, 기본 검사, 연결할 때 앱을 찾는 법, 디자인 폴더
 paths:
   - scripts/lib/apps.mjs
   - scripts/lib/verify/checks.mjs
+  - scripts/lib/install/find-apps.mjs
 ---
 # 앱 목록
 
@@ -50,15 +51,31 @@ flowchart LR
 
 `pmx-init`은 화면을 `web/`, 서버를 `backend/`, 디자인 규칙을 `design/`에 만들고 `apps`에 화면부터 적는다. pmaster 저장소의 원본은 `frontend/`와 `templates/frontend/nextjs/`에 그대로 있고, 만들 때 `install.mjs`의 `mapPath`(자리)와 `inFolders`(글 속의 이름)가 바꾼다. 원본에 폴더 이름을 새로 적으면 `inFolders`도 고친다. 빠뜨리면 `scripts/test/app-new-project.test.mjs`의 `app-new`가 실패한다. 화면이 없거나 답이 `design: none`이면 `design/`을 만들지 않는다.
 
+## 기존 프로젝트를 연결할 때
+
+`pmx-init --adopt`는 git에 올라간 파일에서 앱을 모두 찾아 답 파일의 `apps`와 `checks`로 제안한다(`install/find-apps.mjs`). 사람이 목록을 승인하면 설정에 `apps`를 적고 `stack`은 적지 않는다.
+
+| 앱으로 보는 것 | 기준 |
+|---|---|
+| Next.js | `next` 의존성과 `app/`이나 `pages/`(`src/` 안도). 서버 코드가 있으면 `server` 역할도. 없으면 물음 |
+| React + Vite | `react`, `vite` 의존성과 `index.html`. `frontend/`는 의존성만으로 |
+| Spring Boot | `src/main`에 `@SpringBootApplication`이 있는 모듈마다 하나. 없으면 플러그인을 켠 모듈, 그것도 없으면 `backend/` |
+
+- 짐작하지 않고 `To check`에서 묻는 것: `start`나 `dev` 명령이 있는 다른 패키지, 다른 언어의 빌드 파일, 정체를 모르는 `frontend/`와 `backend/`, 목록에 쓸 수 없는 글자가 든 폴더의 앱.
+- 검사는 앱의 npm `check`, 없으면 `test`, Gradle 빌드마다 `./gradlew test` 하나다. 맨 위의 앱은 `paths`가 `"./"`(모든 파일)라 나중에 생긴 폴더도 본다. 이것은 다른 앱을 본 것으로 세지 않는다. 어느 앱에도 명령이 없으면 `checks: []`를 적어 기본 검사가 늘 실패하지 않게 하고, `scripts/verify`가 "검사 없는 앱"으로 매번 알린다.
+- 답 파일은 `apps`와 `frontend`, `backend`를 함께 받지 않는다. 스킬, 전문가 지침, CI의 Java는 `apps`에서 계산한 두 값으로 고른다(`answers.mjs`의 `areaStacks`). `apps`가 없는 옛 답 파일은 전처럼 `stack`을 적는다.
+- `pmaster.yml`은 앱마다 `npm ci`를 한다. 자기 lock이 없는 npm workspace의 앱은 workspace가 있는 폴더에서 한다. CODEOWNERS의 lint·구조 규칙 줄은 앱의 역할로 넣는다. `stack`으로 연결한 옛 프로젝트는 둘 다 전과 같다(`frontend/`, `backend/` 폴더로 정함).
+- 업데이트는 설치 줄과 CODEOWNERS를 답 파일의 `apps`로 다시 계획한다. 연결한 뒤 설정에 앱을 더하면 `pmaster.yml`의 설치 줄은 사람이 더한다.
+
 ## 디자인 폴더
 
 프로젝트마다 하나다. `frontend/design/`이 있으면 그것, 없으면 `design/`이다. 둘 다 없으면 `apps`가 있는 프로젝트만 `design/`으로 본다. 위키 목차는 git이 아는 파일로 정한다(clone마다 같아야 하므로).
 
 ## 한계
 
-- 연결한(`--adopt`) 프로젝트의 CODEOWNERS는 lint·구조 규칙 줄을 아직 `frontend/`, `backend/` 폴더가 있는지로 넣는다(T-208). `pmx-init`으로 만든 프로젝트는 화면이 어느 폴더에 있든 넣는다.
+- 연결할 때 pnpm, yarn, Maven의 검사 명령은 만들지 않는다. `pmaster.yml`의 설치도 `npm ci`뿐이라 `package-lock.json`이 없는 앱은 `To check`에서 알린다.
 - `scripts/dev-up`은 화면 앱의 compose 서비스 이름이 폴더 이름과 같다고 본다. 서버 앱이 여럿이면 `gradlew`가 있는 첫 앱을 띄운다.
 
 왜: `docs/adr/0045`(역할 이름의 폴더와 목록), `0048`(`stack`과 함께 쓰지 않음), `0049`(디자인 폴더).
 
-원본: `product/features/app-folders/intent.md`, `product/features/app-folders-list/`
+원본: `product/features/app-folders/intent.md`, `product/features/app-folders-list/`, `product/features/app-folders-connect/`

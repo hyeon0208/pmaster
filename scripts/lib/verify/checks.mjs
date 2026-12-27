@@ -57,8 +57,9 @@ function templateDirs(root) {
   return sub(base).flatMap((area) => sub(path.join(base, area)).map((stack) => `templates/${area}/${stack}`));
 }
 
-// A configured check runs when a changed path is under one of its folders ("dir/") or equals one of its paths.
-const matches = (c, changed) => changed.some((f) => c.paths.some((p) => (p.endsWith("/") ? f.startsWith(p) : f === p)));
+// A configured check runs when a changed path is under one of its folders ("dir/", or "./" for the whole project) or
+// equals one of its paths.
+const matches = (c, changed) => changed.some((f) => c.paths.some((p) => p === "./" || (p.endsWith("/") ? f.startsWith(p) : f === p)));
 
 const RUNS_API = /\bnpm run check:api(?![\w:-])/;
 

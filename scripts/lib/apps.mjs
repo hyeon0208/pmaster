@@ -24,6 +24,7 @@ export const STACKS = {
 const ROLES = ["screen", "server"];
 // A path goes into commands: no space or shell character, no "-" first, nothing that leaves the project.
 const APP_PATH = /^(\.|(?!-)(?!(.*\/)?\.{1,2}(\/|$))[A-Za-z0-9._@-]+(\/[A-Za-z0-9._@-]+)*)$/;
+export const isAppPath = (p) => APP_PATH.test(p);
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const usable = (a) => isObject(a) && typeof a.path === "string" && APP_PATH.test(a.path) && typeof a.stack === "string" && Array.isArray(a.roles);

@@ -17,11 +17,13 @@ export function gradleVersions(text) {
   };
 }
 
-// The backend's versions, item by item: <dir>/build.gradle.kts first, then the root build.gradle.kts
+// The backend's versions, item by item: <dir>/build.gradle.kts first, then those of the folders above it up to the root
 // (a multi-project build declares plugins at the root with `apply false` and the toolchain in the module, pmx-adopt P11).
 // Returns { files, values, source: { item: file }, conflicts: [{ file, plugin, bom }] }.
 export function backendGradleVersions(root, dir = "backend") {
-  const files = [...new Set([path.posix.join(dir, "build.gradle.kts"), "build.gradle.kts"])].filter((f) => existsSync(path.join(root, f)));
+  const folders = [dir];
+  while (folders.at(-1) !== ".") folders.push(path.posix.dirname(folders.at(-1)));
+  const files = folders.map((d) => path.posix.join(d, "build.gradle.kts")).filter((f) => existsSync(path.join(root, f)));
   const values = {}, source = {}, conflicts = [];
   for (const file of files) {
     const r = gradleVersions(readFileSync(path.join(root, file), "utf8"));

@@ -42,7 +42,7 @@ test("criterion 1 (adopt): the only skill the model can see is pmx-run", () => {
   writeFileSync(path.join(dir, "README.md"), "# shop\n");
   spawnSync("git", ["add", "."], { cwd: dir, env });
   spawnSync("git", ["commit", "-qm", "init"], { cwd: dir, env });
-  const a = answersOf({ ...analyze(dir).answers, githubOwner: "me", backend: "spring-boot", frontend: "react-vite", design: "ai", infra: "terraform" }, { adopt: true });
+  const a = answersOf({ ...analyze(dir).answers, apps: undefined, githubOwner: "me", backend: "spring-boot", frontend: "react-vite", design: "ai", infra: "terraform" }, { adopt: true });
   const plan = adoptPlan(a, dir);
   assert.deepEqual(visibleSkills(plan.create), ["pmx-run"]);
 });

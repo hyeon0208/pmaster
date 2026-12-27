@@ -1,5 +1,6 @@
 // pmx-init answers: the questions (shared by the terminal wizard and /pmx-start), defaults and validation.
 // An answers file is the whole input of an install: the same file always gives the same project.
+import { appProblems, STACKS } from "../apps.mjs";
 import { MODE_HELP, MODES, PRESETS } from "../git-config.mjs";
 
 const NAME = /^[a-z][a-z0-9-]{0,39}$/;
@@ -95,8 +96,35 @@ export function gitBlock(a) {
   return { mode: "custom", mergeInto: a.mergeInto, needPR: a.needPR, autoCommit: a.autoCommit, autoPush: a.autoPush };
 }
 
-export function checkChecks(v) {
-  if (!Array.isArray(v) || !v.length) return ["checks: must be a non-empty list"];
+// The apps of a project that is being connected, as workflow.config.json takes them; [] when it has none.
+function checkApps(v) {
+  if (!Array.isArray(v)) return ["apps: must be a list"];
+  const errors = v.length ? appProblems({ apps: v }).map((p) => `${p.path} ${p.message}`) : [];
+  v.forEach((app, i) => { for (const k of Object.keys(app ?? {})) if (!["path", "stack", "roles"].includes(k)) errors.push(`apps/${i}/${k}: unknown key`); });
+  return errors;
+}
+
+// The one stack per area that picks the skills, the guides and Java in CI, from the list. A server of its own comes before
+// a Next.js app that is also a server, which needs no Java; Spring Boot comes first of all.
+function areaStacks(apps) {
+  const stacks = (role) => apps.filter((a) => a.roles.includes(role)).map((a) => a.stack);
+  const servers = stacks("server");
+  return {
+    backend: servers.find((s) => s === "spring-boot") ?? servers.find((s) => !STACKS[s]?.canServe) ?? servers[0] ?? "none",
+    frontend: stacks("screen")[0] ?? "none",
+  };
+}
+
+// The answers as they are kept in the project: backend and frontend come from the list, so they are not written beside it.
+export function savedAnswers(a) {
+  if (!a.apps) return a;
+  const { backend, frontend, ...rest } = a;
+  return rest;
+}
+
+// emptyOk: apps without any command. [] then keeps the default checks from running, which would always fail there.
+export function checkChecks(v, { emptyOk = false } = {}) {
+  if (!Array.isArray(v) || (!v.length && !emptyOk)) return ["checks: must be a non-empty list"];
   const errors = [];
   v.forEach((c, i) => {
     const at = `checks[${i}]`;
@@ -113,19 +141,29 @@ export function checkChecks(v) {
 }
 
 // Returns { answers, errors }. answers has a fixed key order and only the keys that apply.
-// adopt: answers for pmx-init --adopt; the result starts with "adopt": true and may end with checks.
+// adopt: answers for pmx-init --adopt; the result starts with "adopt": true and may end with apps and checks.
+// With apps, backend and frontend of the result come from the list. An older answers file has these two and no apps.
 export function normalize(raw, { adopt = false } = {}) {
   const errors = [];
   const a = {};
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { answers: null, errors: ["answers must be a JSON object"] };
   const questions = adopt ? ADOPT_QUESTIONS : QUESTIONS;
-  const known = new Set([...questions.map((q) => q.key), ...(adopt ? ["adopt", "checks"] : [])]);
+  const listed = adopt && raw.apps !== undefined;
+  const isInList = (q) => listed && ["backend", "frontend"].includes(q.key);
+  const known = new Set([...questions.map((q) => q.key), ...(adopt ? ["adopt", "apps", "checks"] : [])]);
   for (const k of Object.keys(raw)) if (!known.has(k)) errors.push(`${k}: unknown key`);
   if (adopt && raw.adopt !== undefined && raw.adopt !== true) errors.push("adopt: must be true");
-  if (adopt && raw.checks !== undefined) errors.push(...checkChecks(raw.checks));
+  if (listed) {
+    errors.push(...checkApps(raw.apps));
+    for (const q of questions) if (isInList(q) && q.key in raw) errors.push(`${q.key}: "apps" says this now, and the two could differ. Remove "${q.key}" and keep "apps"`);
+    if (errors.length) return { answers: null, errors };
+    Object.assign(a, areaStacks(raw.apps));
+  }
+  if (adopt && raw.checks !== undefined) errors.push(...checkChecks(raw.checks, { emptyOk: listed && raw.apps.length > 0 }));
   // Choices first: kotlinPackage and the main-only keys depend on them.
   const order = [...questions.filter((q) => q.kind === "choice"), ...questions.filter((q) => q.kind !== "choice")];
   for (const q of order) {
+    if (isInList(q)) continue;
     let v = raw[q.key];
     if (!visible(q, { ...raw, ...a })) {
       if (v !== undefined) errors.push(`${q.key}: does not apply with these answers; remove it`);
@@ -145,6 +183,7 @@ export function normalize(raw, { adopt = false } = {}) {
   if (errors.length) return { answers: null, errors };
   const answers = adopt ? { adopt: true } : {};
   for (const q of questions) if (q.key in a) answers[q.key] = a[q.key];
+  if (listed) answers.apps = raw.apps;
   if (adopt && raw.checks !== undefined) answers.checks = raw.checks;
   return { answers, errors };
 }

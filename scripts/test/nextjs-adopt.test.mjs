@@ -37,10 +37,14 @@ function sample(files) {
   return dir;
 }
 const under = (dir, files) => Object.fromEntries(Object.entries(files).map(([f, text]) => [`${dir}/${f}`, text]));
+// The draft as adopt reads it: frontend and backend come from its list of apps (app-folders-connect).
+const draftOf = (dir) => normalize(analyze(dir).answers, { adopt: true });
+// Answers from before there was a list.
+const oldAnswers = (dir, stacks) => { const { apps, ...rest } = analyze(dir).answers; return { ...rest, ...stacks }; };
 const stackOf = (files) => {
-  const { answers, notes } = analyze(sample(files));
-  assert.deepEqual(normalize(answers, { adopt: true }).errors, []);
-  return { stack: [answers.frontend, answers.backend], notes: notes.join("\n") };
+  const { answers, errors } = draftOf(sample(files));
+  assert.deepEqual(errors, []);
+  return { stack: [answers.frontend, answers.backend], places: answers.apps.map((a) => a.path), notes: analyze(sample(files)).notes.join("\n") };
 };
 
 test("nxa-find: one Next.js app is found wherever it is, and its server code is told by what Next.js itself defines", () => {
@@ -90,10 +94,10 @@ test("nxa-find: one Next.js app is found wherever it is, and its server code is 
 test("nxa-ask: what cannot be decided is asked and not guessed, and the question reaches the person", () => {
   const two = { ...under("apps/web", { "package.json": NEXT, "app/page.tsx": PAGE, "app/api/route.ts": ROUTE }), ...under("apps/admin", { "package.json": NEXT, "src/app/page.tsx": PAGE }) };
   const several = stackOf(two);
-  assert.deepEqual(several.stack, ["none", "none"]);
-  const line = several.notes.split("\n").find((l) => l.includes("apps/web"));
-  assert.match(line, /apps\/admin/, "both folders are in one question");
-  assert.match(line, /nextjs/, "and what to write");
+  assert.deepEqual(several.places, ["apps/admin", "apps/web"], "several apps are all listed, and none is chosen");
+  const line = several.notes.split("\n").find((l) => l.includes("apps/admin"));
+  assert.match(line, /database/, "only what the files do not say is asked");
+  assert.match(line, /roles/, "and what to write");
 
   const noFolder = stackOf({ "package.json": NEXT, "lib/a.ts": "export const a = 1\n" });
   assert.deepEqual(noFolder.stack, ["none", "none"]);
@@ -101,19 +105,19 @@ test("nxa-ask: what cannot be decided is asked and not guessed, and the question
   assert.deepEqual(stackOf(under("frontend", { "package.json": NEXT })).stack, ["none", "none"], "the same in frontend/");
 
   const vite = stackOf({ ...under("frontend", { "package.json": VITE, "src/main.tsx": PAGE }), ...under("apps/web", { "package.json": NEXT, "app/page.tsx": PAGE, "app/api/route.ts": ROUTE }) });
-  assert.deepEqual(vite.stack, ["react-vite", "none"]);
-  assert.match(vite.notes, /apps\/web/);
+  assert.deepEqual(vite.stack, ["nextjs", "nextjs"]);
+  assert.deepEqual(vite.places, ["apps/web", "frontend"], "the app in frontend/ does not hide the other one");
 
   const other = stackOf({ "backend/main.py": "print(1)\n", ...under("web", { "package.json": NEXT, "app/page.tsx": PAGE, "proxy.ts": "export function proxy() {}\n" }) });
   assert.deepEqual(other.stack, ["nextjs", "nextjs"]);
-  assert.match(other.notes, /backend\/[^\n]*Next\.js app[^\n]*Which[^\n]*be-feat/, "with a server in backend/ too, the person says which one be-feat owns");
+  assert.match(other.notes, /not in the list[^\n]*"backend"[^\n]*Which of them are apps/, "a server in backend/ of another stack is asked about");
 
   const dir = sample({ ...two, "backend/main.py": "print(1)\n" });
   const r = adopt(dir, "--print-answers");
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), analyze(dir).answers, "stdout is only the answers");
-  assert.match(r.stderr, /apps\/web/);
-  assert.match(r.stderr, /backend\/ exists but is not Spring Boot/, "the notes there were before, too");
+  assert.match(r.stderr, /apps\/admin/);
+  assert.match(r.stderr, /not in the list[^\n]*"backend"/, "the notes about other stacks, too");
   assert.equal(git(dir, "status", "--porcelain").stdout, "");
 
   const step = skill("pmx-adopt").split(/^## /m).find((s) => s.startsWith("1. Answers"));
@@ -124,9 +128,9 @@ test("nxa-ask: what cannot be decided is asked and not guessed, and the question
 
 test("nxa-no-server: an app without server code gets the screen side only, and the person is asked about direct reads", () => {
   const dir = sample({ "package.json": NEXT, "package-lock.json": "{}", "app/page.tsx": PAGE });
-  const { answers, notes } = analyze(dir);
+  const { answers } = draftOf(dir);
   assert.deepEqual([answers.frontend, answers.backend], ["nextjs", "none"]);
-  assert.match(notes.join("\n"), /database[^\n]*secret[^\n]*backend/);
+  assert.match(analyze(dir).notes.join("\n"), /database[^\n]*secret[^\n]*"server"[^\n]*roles/);
   const r = adopt(dir, "--yes");
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const there = (f) => existsSync(path.join(dir, f));
@@ -134,7 +138,7 @@ test("nxa-no-server: an app without server code gets the screen side only, and t
   for (const f of [".claude/skills/be-feat", "docs/experts/backend.md"]) assert.ok(!there(f), f);
 
   const line = skill("pmx-adopt").split("\n").find((l) => /database/.test(l) && /secret/.test(l)) ?? "";
-  assert.match(line, /yes[^\n]*`backend`[^\n]*`"nextjs"`|yes[^\n]*`backend: "nextjs"`/i);
+  assert.match(line, /yes[^\n]*`"server"`[^\n]*`roles`/i);
 });
 
 const APPENDED = ["AGENTS.md", "CLAUDE.md", ".gitignore", "THIRD_PARTY_NOTICES.md"];
@@ -155,7 +159,7 @@ test("nxa-install: connecting for real gives both stage skills, leaves the app b
   for (const f of [".claude/skills/be-feat/SKILL.md", ".claude/skills/fe-feat/SKILL.md", "docs/experts/backend.md", "docs/experts/frontend.md", "docs/experts/security.md"]) assert.ok(existsSync(path.join(dir, f)), f);
   const table = readFileSync(path.join(dir, "SKILLS.md"), "utf8");
   for (const s of ["be-feat", "fe-feat"]) assert.match(table, new RegExp(`\\| \`${s}\` \\|$`, "m"));
-  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, "workflow.config.json"), "utf8")).stack, { backend: "nextjs", frontend: "nextjs" });
+  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, "workflow.config.json"), "utf8")).apps, [{ path: ".", stack: "nextjs", roles: ["screen", "server"] }]);
   const config = spawnSync(process.execPath, [path.join(repo, "scripts/check-config.mjs"), path.join(dir, "workflow.config.json")], { encoding: "utf8" });
   assert.equal(config.status, 0, config.stderr);
   for (const [f, data] of Object.entries(before)) if (!APPENDED.includes(f)) assert.ok(readFileSync(path.join(dir, f)).equals(data), `${f} changed`);
@@ -172,12 +176,12 @@ test("nxa-install: connecting for real gives both stage skills, leaves the app b
   assert.match(m.stdout, /npm ci && \(cd apps\/web && npm ci\) && scripts\/verify --all/);
   assert.doesNotMatch(m.stdout, /cd frontend|assumes the frontend/);
   // pmx-update plans the same file later, when pmaster's own package.json is at the root.
-  const later = adoptFiles(analyze(mono).answers, mono, repo, { appPackage: false, ownDocs: false, docs: false }).files;
+  const later = adoptFiles(draftOf(mono).answers, mono, repo, { appPackage: false, ownDocs: false, docs: false }).files;
   assert.equal(later.get(".github/workflows/pmaster.yml").data.toString(), workflow(mono));
 
   const two = sample({ ...under("apps/my site", { "package.json": NEXT, "package-lock.json": lock, "app/page.tsx": PAGE }), ...under("apps/admin", { "package.json": NEXT, "pages/index.tsx": PAGE }) });
   const file = path.join(path.dirname(two), "answers.json");
-  writeFileSync(file, JSON.stringify({ ...analyze(two).answers, frontend: "nextjs" }));
+  writeFileSync(file, JSON.stringify(oldAnswers(two, { frontend: "nextjs", backend: "none" })));
   const t = adopt(two, "--yes", "--answers", file);
   assert.equal(t.status, 0, t.stdout + t.stderr);
   assert.deepEqual([...new Set(installs(workflow(two)))], ["(cd apps/admin && npm ci)", "(cd 'apps/my site' && npm ci)"]);
@@ -191,7 +195,7 @@ test("nxa-install: connecting for real gives both stage skills, leaves the app b
     ["a root package without workspaces", { "package.json": '{"name":"tools"}', "package-lock.json": lock, ...under("docs-site", site) }, []],
   ]) {
     const d = sample(files);
-    const { notes, files: planned } = adoptFiles({ ...analyze(d).answers, frontend: "nextjs" }, d, repo, { appPackage: "package.json" in files, ownDocs: false });
+    const { notes, files: planned } = adoptFiles(oldAnswers(d, { frontend: "nextjs", backend: "none" }), d, repo, { appPackage: "package.json" in files, ownDocs: false });
     assert.deepEqual([...new Set(installs(planned.get(".github/workflows/pmaster.yml").data.toString()))], want, name);
     assert.match(notes.join("\n"), /docs-site[^\n]*\(cd docs-site && npm ci\)/, name);
   }

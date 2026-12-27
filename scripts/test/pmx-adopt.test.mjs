@@ -79,7 +79,8 @@ test("analyze: draft answers from the build files, folders and git", () => {
     assert.deepEqual(notes, []);
     assert.deepEqual(answers, {
       adopt: true, name: "shop-practice", docsLanguage: "ko", gitMode: "fast",
-      backend: "spring-boot", frontend: "react-vite", design: "none", infra: "none", autoApply: true, githubOwner: "someone",
+      design: "none", infra: "none", autoApply: true, githubOwner: "someone",
+      apps: [{ path: "backend", stack: "spring-boot", roles: ["server"] }, { path: "frontend", stack: "react-vite", roles: ["screen"] }],
       checks: [
         { name: "gradle-test", cwd: ".", command: "./gradlew test --no-daemon", paths: ["backend/", "payment-mock/", "build.gradle.kts", "settings.gradle.kts", "gradlew"], needs: ["java", "docker"] },
         { name: "frontend-check", cwd: "frontend", command: "npm run check", paths: ["frontend/"], needs: ["npm"] },
@@ -374,6 +375,8 @@ function answersFile(dir, extra) {
   writeFileSync(f, JSON.stringify({ ...analyze(dir).answers, ...extra }));
   return f;
 }
+// Answers from before there was a list of apps (app-folders-connect).
+const oldAnswersFile = (dir, extra) => answersFile(dir, { apps: undefined, checks: undefined, backend: "none", ...extra });
 const APP_CHECK = { name: "app-test", cwd: ".", command: "npm test", paths: ["app/", "lib/"], needs: ["npm"] };
 
 test("adopt-keeps-root-package: the app's package.json and lock stay byte for byte and are listed as skipped", () => {
@@ -429,10 +432,10 @@ test("adopted-codeowners: adopted mark in the config, CODEOWNERS per pmaster scr
 test("root-app-ci: a Next.js app at the top gets no cd frontend in pmaster.yml or the next steps; no checks is pointed out", () => {
   const dir = rootApp();
   try {
-    const pre = adopt(dir, "--answers", answersFile(dir, { frontend: "nextjs" }));
+    const pre = adopt(dir, "--answers", oldAnswersFile(dir, { frontend: "nextjs" }));
     assert.equal(pre.status, 0, pre.stdout + pre.stderr);
     assert.match(pre.stdout, /! .*root package\.json.*checks/);
-    const r = adopt(dir, "--yes", "--answers", answersFile(dir, { frontend: "nextjs", checks: [APP_CHECK] }));
+    const r = adopt(dir, "--yes", "--answers", oldAnswersFile(dir, { frontend: "nextjs", checks: [APP_CHECK] }));
     assert.equal(r.status, 0, r.stdout + r.stderr);
     const ci = readFileSync(path.join(dir, ".github/workflows/pmaster.yml"), "utf8");
     assert.doesNotMatch(ci, /cd frontend/);
@@ -466,7 +469,7 @@ test("a frontend outside frontend/ without a root package.json keeps its CI inst
   try {
     git(dir, "mv", "frontend", "web");
     git(dir, "commit", "-q", "-m", "move");
-    const r = adopt(dir, "--yes", "--answers", answersFile(dir, { frontend: "react-vite" }));
+    const r = adopt(dir, "--yes", "--answers", oldAnswersFile(dir, { backend: "spring-boot", frontend: "react-vite" }));
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(readFileSync(path.join(dir, ".github/workflows/pmaster.yml"), "utf8"), /cd frontend && npm ci/);
     assert.match(readFileSync(path.join(dir, "PLAN.md"), "utf8"), /`pmaster\.yml` assumes the frontend is in `frontend\/`|`pmaster\.yml`은 프론트가/);
