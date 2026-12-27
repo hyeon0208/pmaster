@@ -46,8 +46,9 @@ async function openPage(dir, { at = "design", hash = "" } = {}) {
     url: pathToFileURL(file).href + hash, runScripts: "dangerously", resources: "usable", pretendToBeVisual: true, virtualConsole,
     beforeParse(window) {
       window.ResizeObserver = class { observe() {} };
-      // jsdom lays nothing out: a label is as high as two lines of text for each way it names.
+      // jsdom lays nothing out: a label is as high as two lines of text for each way it names, a large page has 640x500.
       Object.defineProperty(window.HTMLElement.prototype, "offsetHeight", { get() { return this.matches(".dids") ? LABEL * this.children.length : 0; } });
+      for (const [side, room] of [["clientWidth", 640], ["clientHeight", 500]]) Object.defineProperty(window.Element.prototype, side, { get() { return this.matches(".fit") ? room : 0; } });
       window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
       window.HTMLDialogElement.prototype.close = function () { if (this.open) { this.removeAttribute("open"); setTimeout(() => this.dispatchEvent(new window.Event("close"))); } };
       window.Element.prototype.requestFullscreen = async function () { if (this.localName === "dialog") throw new TypeError("Fullscreen request denied"); page.full++; };
@@ -202,8 +203,14 @@ test("dc-board: dragging, the zoom buttons and a flow's name move the board", as
     moves(() => { pointer("pointerdown", page.one("#board"), 100, 100); pointer("pointermove", page.window, 160, 130); pointer("pointerup", page.window, 160, 130); }, "drag");
     page.card("home").click();
     assert.equal(page.isLarge(), false, "the end of a drag is not a press");
-    moves(() => page.press("#zoom button", "크게"), "larger");
-    moves(() => page.press("#zoom button", "작게"), "smaller");
+    const scale = () => number(/scale\((.+)\)/.exec(place())[1]);
+    const first = scale();
+    page.press("#zoom button", "크게");
+    const larger = scale();
+    assert.ok(larger > first);
+    page.press("#zoom button", "작게");
+    assert.ok(scale() < larger);
+    moves(() => page.one("#board").dispatchEvent(new page.window.WheelEvent("wheel", { deltaY: 50, bubbles: true, cancelable: true })), "wheel");
     page.press("#flows button", "빵 사기");
     moves(() => page.press("#flows button", "주문 취소하기"), "to a flow");
     moves(() => page.press("#zoom button", "전체 보기"), "show all");
@@ -282,7 +289,7 @@ test("dc-draft: a new way back is marked under a current screen, and its other w
   design.flows[0].steps.push({ from: "done", to: "home", did: "빵 더 보기 누름", draft: "T-031" }, { from: "done", to: "cart", did: "다시 담기 누름" });
   await withPage(shopFolder(canvasFiles(design)), {}, (page) => {
     const ways = () => [...page.card("done").querySelectorAll(".way")].map((e) => [e.textContent, e.classList.contains("new")]);
-    assert.deepEqual(ways(), [["새 시안빵 더 보기 누름 → 첫 화면", true], ["다시 담기 누름 → 장바구니", false]]);
+    assert.deepEqual(ways(), [["새 시안 빵 더 보기 누름 → 첫 화면", true], ["다시 담기 누름 → 장바구니", false]]);
     page.one("#drafts").click();
     assert.deepEqual(ways(), [["다시 담기 누름 → 장바구니", false]]);
   });
@@ -307,12 +314,12 @@ test("dc-draft: a draft for other apps leaves the current screen where it is and
     assert.deepEqual(shown(page, "pay"), ["mobile draft", "web", "web draft"]);
     page.card("cart", true, "mobile").click();
     page.press(".next button", "결제하기 누름결제, 새 시안");
-    assert.equal(page.title(), "결제새 시안");
+    assert.equal(page.title(), "결제 새 시안");
     page.press("#close");
     page.one("#drafts").click();
     assert.deepEqual(shown(page, "pay"), ["web"]);
   });
-  await withPage(shopFolder(canvasFiles(more)), { hash: "#pay/draft" }, (page) => assert.equal(page.title(), "결제새 시안"));
+  await withPage(shopFolder(canvasFiles(more)), { hash: "#pay/draft" }, (page) => assert.equal(page.title(), "결제 새 시안"));
 });
 
 test("dc-draft: with nothing but new drafts, hiding them says so on the board and there is nothing to walk through", async () => {
@@ -335,6 +342,54 @@ test("dc-draft: with nothing but new drafts, hiding them says so on the board an
       assert.match(page.title(), /^a/);
     });
   }
+});
+
+test("dc-draft: hiding the drafts leaves every current screen, also one that only new lines lead to", async () => {
+  const first = shop(); // the first task in a project whose screens are already there
+  first.screens = { home: first.screens.home, coupon: first.screens.coupon };
+  first.flows = [{ id: "buy", name: "빵 사기", steps: [{ from: "home", to: "coupon", did: "쿠폰 누름", draft: "T-031" }] }];
+  await withPage(shopFolder(canvasFiles(first)), {}, (page) => {
+    page.one("#drafts").click();
+    assert.deepEqual(page.all(".card").map((c) => c.dataset.screen), ["home", "home"], "web and mobile");
+    assert.ok(page.one("#nothing").hidden);
+    assert.equal(page.all("#world .line, .did").length, 0);
+    page.press("#walk");
+    assert.equal(page.title(), "첫 화면");
+  });
+
+  const many = shop();
+  let seed = 7;
+  const below = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  many.screens = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`s${i}`, below(3) ? { name: `s${i}`, ...(below(3) ? {} : { draft: { task: "T-031", about: "x" } }) } : { draft: { task: "T-031", name: `s${i}` } }]));
+  many.flows = Array.from({ length: 10 }, (_, i) => ({ id: `f${i}`, name: `f${i}`, steps: Array.from({ length: 7 }, (__, j) => {
+    const [from, to] = [`s${i * 4 + below(4)}`, `s${i * 4 + below(4)}`];
+    return { from, to, did: `${j}`, ...(below(2) ? { draft: "T-031" } : {}) };
+  }) }));
+  const named = new Set(many.flows.flatMap((flow) => flow.steps.flatMap((step) => [step.from, step.to])));
+  const current = Object.keys(many.screens).filter((id) => named.has(id) && many.screens[id].name);
+  await withPage(shopFolder(canvasFiles(many)), {}, (page) => {
+    const spots = () => new Map(page.all('.card[data-draft="false"][data-app="web"]').map((c) => [c.dataset.screen, boxOf(c).x]));
+    const before = spots();
+    page.one("#drafts").click();
+    assert.deepEqual([...spots().keys()].sort(), [...current].sort());
+    assert.deepEqual([...spots()].sort(), [...before].sort(), "each stays in its column");
+    assert.equal(page.all('.card[data-draft="true"], .did.new').length, 0);
+    const boxes = page.all(".card").map(boxOf);
+    for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) assert.equal(overlap(a, b), false);
+  });
+});
+
+test("dc-draft: with the drafts hidden the large view offers no draft, unless its address is opened", async () => {
+  await withPage(shopFolder(), {}, async (page) => {
+    page.one("#drafts").click();
+    page.card("cart").click();
+    assert.ok(page.one("#versions").hidden);
+    const moved = new Promise((done) => page.window.addEventListener("hashchange", () => setTimeout(done, 10), { once: true }));
+    page.window.location.hash = "#cart/draft";
+    await moved;
+    assert.equal(page.title(), "장바구니 새 시안");
+    assert.equal(page.one("#versions").hidden, false);
+  });
 });
 
 test("dc-draft: the notes of a draft name its task and say whether it is approved", async () => {
@@ -376,6 +431,16 @@ test("dc-view: a press or Enter shows a screen large with its notes", async () =
   });
 });
 
+test("dc-view: a large page fills the room it has, and the pages on the board take no press or focus", async () => {
+  await withPage(shopFolder(), {}, (page) => {
+    assert.ok(page.all(".card .frame").every((frame) => frame.hasAttribute("inert")));
+    page.card("home").click();
+    const frame = page.one("#show .frame");
+    assert.equal(frame.hasAttribute("inert"), false);
+    assert.deepEqual([frame.style.width, frame.style.height, frame.firstElementChild.style.transform], ["640px", "400px", "scale(0.5)"]);
+  });
+});
+
 test("dc-view: a state is chosen, and the screen's page shows only that state's parts", async () => {
   await withPage(shopFolder(), {}, async (page) => {
     const visible = async () => { const [frame] = await page.shown(); return [...frame.contentDocument.querySelectorAll("[data-state]")].filter((e) => !e.hasAttribute("data-off")).map((e) => e.textContent); };
@@ -412,6 +477,9 @@ test("dc-view: a screen with a draft is seen as current, as draft or side by sid
     page.card("cart", true).click();
     assert.equal(chosen(), "새 시안");
     assert.match(page.address()[0], /^screens\/cart\.draft\.html#/);
+    page.press("#states button", "쿠폰 넣음");
+    page.press("#versions button", "지금 화면");
+    assert.match(page.address()[0], /state=filled/, "the other version starts with its first state");
     page.press("#versions button", "나란히");
     assert.deepEqual(page.address().map((a) => a.split("#")[0]), ["screens/cart.html", "screens/cart.draft.html"]);
     page.press("#versions button", "지금 화면");
@@ -435,9 +503,9 @@ test("dc-view: the walk starts at the first screen, full screen, and the buttons
     assert.equal(page.title(), "장바구니", "from a current screen to a current screen");
     page.press("#versions button", "새 시안");
     (await page.inside('[data-go="coupon"]')).click();
-    assert.equal(page.title(), "쿠폰 고르기새 시안");
+    assert.equal(page.title(), "쿠폰 고르기 새 시안");
     (await page.inside("[data-go]")).click();
-    assert.equal(page.title(), "장바구니새 시안", "a draft leads to a draft");
+    assert.equal(page.title(), "장바구니 새 시안", "a draft leads to a draft");
     assert.match(page.address()[0], /state=used/);
     (await page.inside('[data-go="pay"]')).click();
     assert.equal(page.title(), "결제", "and to the current screen where there is none");
@@ -496,13 +564,13 @@ test("dc-view: a new way from a screen without a draft is offered, marked as new
   design.flows[0].steps.push({ from: "pay", to: "timeout", did: "카드사 응답 없음", draft: "T-031" }, { from: "done", to: "cart:used", did: "쿠폰으로 다시", draft: "T-031" });
   await withPage(shopFolder(canvasFiles(design)), {}, (page) => {
     page.card("pay").click();
-    assert.deepEqual(page.texts(".next strong"), ["카드 승인", "카드 거절", "새 시안카드사 응답 없음"]);
-    page.press("#hops button", "새 시안카드사 응답 없음");
-    assert.equal(page.title(), "응답 없음새 시안");
+    assert.deepEqual(page.texts(".next strong"), ["카드 승인", "카드 거절", "새 시안 카드사 응답 없음"]);
+    page.press("#hops button", "새 시안 카드사 응답 없음");
+    assert.equal(page.title(), "응답 없음 새 시안");
     page.press("#close");
     page.card("done").click();
     page.key("ArrowRight");
-    assert.equal(page.title(), "장바구니새 시안");
+    assert.equal(page.title(), "장바구니 새 시안");
     assert.match(page.address()[0], /state=used/);
     page.press("#close");
     page.one("#drafts").click();
@@ -546,14 +614,14 @@ test("dc-view: links and forms in a screen do not leave it", async () => {
 test("dc-view: the address of a draft opens it at once", async () => {
   await withPage(shopFolder(), { hash: "#cart/draft" }, (page) => {
     assert.ok(page.isLarge());
-    assert.equal(page.title(), "장바구니새 시안");
+    assert.equal(page.title(), "장바구니 새 시안");
   });
   await withPage(shopFolder(), { hash: "#cart" }, async (page) => {
     assert.equal(page.title(), "장바구니");
     const moved = new Promise((done) => page.window.addEventListener("hashchange", () => setTimeout(done, 10), { once: true }));
     page.window.location.hash = "#cancel/draft";
     await moved;
-    assert.equal(page.title(), "주문 취소새 시안", "another address while one is open");
+    assert.equal(page.title(), "주문 취소 새 시안", "another address while one is open");
     assert.equal(page.address().length, 1);
   });
   for (const hash of ["#nothing/draft", "#constructor", "#"]) await withPage(shopFolder(), { hash }, (page) => assert.equal(page.isLarge(), false, hash));
@@ -676,6 +744,17 @@ test("dc-apply: an approval written under another task, or under no task, does n
   }
   const dir = repoOf(canvasFiles(), { "product/features/coupon/progress.md": `- 2026-12-20 task: T-031\n${plan}${approval}- 2026-12-22 task: T-040\n` });
   assert.equal(canvas(dir, "apply", "T-031").status, 0, "its own approval, with another task after it");
+});
+
+test("dc-apply: the approval names the feature and is a line of its own; work that was taken up again keeps it", () => {
+  const plan = "- 2026-12-20 task: T-031\n- 2026-12-20 approved: intent and acceptance (3 items) by me\n";
+  for (const line of ["- 2026-12-21 approval: design reasons", "- 2026-12-21 approval: design-canvas waiting", "- 2026-12-21 approval: design not given yet", "- 2026-12-21 approval: design coupon-list", "<!--\n- 2026-12-21 approval: design coupon\n-->", "```\n- 2026-12-21 approval: design coupon\n```"]) {
+    const dir = repoOf(canvasFiles(), { "product/features/coupon/progress.md": `${plan}${line}\n` });
+    refuses(dir, /approval: design coupon/);
+    nothingChanged(dir);
+  }
+  const again = repoOf(canvasFiles(), { "product/features/coupon/progress.md": `- 2026-12-01 task: T-010\n${plan}- 2026-12-21 approval: design coupon by me\n- 2026-12-22 task: T-031\n` });
+  assert.equal(canvas(again, "apply", "T-031").status, 0);
 });
 
 test("dc-apply: a current screen that git does not have is not overwritten", () => {
@@ -830,6 +909,26 @@ test("dc-check: anything fetched from outside, or no line that stops it, fails; 
   failsWith({ ...canvasFiles(), "design/screens/home.html": screenPage("home", "x").replace(CSP, "") }, "screens/home.html", "Content-Security-Policy");
   failsWith({ ...canvasFiles(), "design/index.html": canvasFiles()["design/index.html"].replace(CSP, "") }, "design/index.html", "Content-Security-Policy");
   passes(shopFolder(withScreen("home", '<a href="https://example.com/help">https://example.com/help</a>')));
+});
+
+test("dc-check: a style or script beside the page is read too, and what it imports", () => {
+  const page = (more, files) => ({ ...withScreen("home", more), ...files });
+  const link = '<link rel="stylesheet" href="shop.css?v=1">';
+  failsWith(page(link, { "design/screens/shop.css": "@import 'https://fonts.example.com/css';" }), "screens/home.html", "shop.css", "fonts.example.com");
+  failsWith(page(link, { "design/screens/shop.css": "@import '../look/font.css';", "design/look/font.css": "@import url(../screens/shop.css);\n@font-face { src: url(https://fonts.example.com/a.woff2) }" }), "look/font.css", "fonts.example.com");
+  failsWith(page('<script src="shop.js"></script>', { "design/screens/shop.js": "location.href = 'https://example.com'" }), "shop.js", "example.com");
+  passes(shopFolder(page(`${link}<script src="shop.js"></script><link rel="icon" href="data:,">`, { "design/screens/shop.css": "body { background: url(a.png) }", "design/screens/shop.js": "const help = 'https://example.com';" })));
+});
+
+test("dc-check: an address written in another way is found", () => {
+  failsWith(withScreen("home", '<img src="&#104;ttps&#x3a;//example.com/a.png">'), "example.com");
+  failsWith(withScreen("home", '<div style="background: image-set(\'a.png\' 1x, \'https://example.com/b.png\' 2x)"></div>'), "example.com");
+});
+
+test("dc-check: texts that are no text and a wrong date of use are named", () => {
+  for (const [key, value] of [["about", 3], ["does", { a: 1 }], ["applied", "2026-12-01"], ["applied", { date: 1 }]]) failsWith(changed((d) => { d.screens.home[key] = value; }), '"home"', `"${key}"`);
+  failsWith(changed((d) => { d.screens.cart.draft.does = ["x"]; }), '"cart"', '"does"');
+  failsWith(changed((d) => { d.name = {}; }), '"name"');
 });
 
 test("dc-check: a list that cannot be read and a wrong path to the frame fail", () => {
@@ -995,6 +1094,15 @@ test("dc-records: a canvas that cannot be read stops neither the status nor the 
     assert.ok(taskStage(dir, TASK).key, json);
     assert.match(statusText(dir), /T-031/, json);
   }
+});
+
+test("dc-records: a canvas file that cannot be opened stops neither the status nor the hooks, and the check says so", () => {
+  const dir = tempProject({ ...projectFiles, ...PLAN, "design/index.html/x": "" });
+  assert.equal(featureState(dir, "coupon").waiting, false);
+  assert.match(statusText(dir), /T-031/);
+  const r = checkDocs(dir);
+  assert.equal(r.status, 1);
+  assert.match(r.out, /design\/index\.html.*cannot be read/);
 });
 
 test("dc-records: a feature with a design page of its own is as before", () => {

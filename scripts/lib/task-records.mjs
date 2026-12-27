@@ -133,11 +133,13 @@ export function region(progress, id) {
   return { text: cut ? progress.slice(cut.index) : progress, marked: false, single: approvals.length <= 1 };
 }
 
-// Only the lines that are surely this task's: from its last "task:" line to the next one, which is another task's. "" when it
-// has no such line. For an approval that may not come from another task.
+// Only the lines that are surely this task's: from its "task:" line to the next one of another task. Work that was taken up
+// again has a second line of its own: the last run of them counts as one. "" when it has no such line. For an approval that
+// may not come from another task.
 export function ownRecords(progress, id) {
-  const { text, marked } = region(progress, id);
-  if (!marked) return "";
-  const next = [...text.matchAll(rec("task: T-\\d+\\b", "gm"))][1];
-  return next ? text.slice(0, next.index) : text;
+  const marks = [...progress.matchAll(rec("task: (T-\\d+)\\b", "gm"))];
+  const last = marks.findLastIndex((mark) => mark[1] === id);
+  if (last < 0) return "";
+  const other = marks.slice(0, last).findLastIndex((mark) => mark[1] !== id);
+  return progress.slice(marks[other + 1].index, marks[last + 1]?.index);
 }

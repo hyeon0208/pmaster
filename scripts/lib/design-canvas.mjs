@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameS
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { designFolder, readConfig } from "./apps.mjs";
-import { DESIGN_APPROVED, ownRecords } from "./task-records.mjs";
+import { DESIGN_APPROVED, ownRecords, rec } from "./task-records.mjs";
 import { git } from "./verify/git.mjs";
 import { readTasks } from "./verify/tasks.mjs";
 
@@ -35,12 +35,17 @@ const taskOf = (tasks, id) => tasks.find((t) => t.id === id);
 function readCanvas(root) {
   if (readConfig(root).design === "none") return null;
   const at = designFolder(root);
-  const html = read(path.join(root, at, "index.html"));
+  let html;
+  try {
+    html = read(path.join(root, at, "index.html"));
+  } catch { // it is there and cannot be opened
+    return { root, at, html: "", design: null };
+  }
   if (html === null || !IS_CANVAS.test(html)) return null;
   try {
-    return { at, html, design: JSON.parse(LIST.exec(html)[2]) };
+    return { root, at, html, design: JSON.parse(LIST.exec(html)[2]) };
   } catch {
-    return { at, html, design: null };
+    return { root, at, html, design: null };
   }
 }
 
@@ -48,14 +53,19 @@ function readCanvas(root) {
 function shapeProblems(design) {
   if (!isObject(design) || !Array.isArray(design.apps) || !isObject(design.screens) || !Array.isArray(design.flows))
     return [`the JSON in <script type="application/json" id="design-canvas"> cannot be read. It needs "apps" (a list), "screens" (an object) and "flows" (a list), and "<" written as \\u003c`];
-  const problems = design.apps.length ? [] : ['"apps" is empty. Say at least one app the screens are for'];
+  const isNoText = (value) => value !== undefined && typeof value !== "string";
+  const problems = ["name", "note"].filter((key) => isNoText(design[key])).map((key) => `the "${key}" of the canvas is not a text`);
+  if (!design.apps.length) problems.push('"apps" is empty. Say at least one app the screens are for');
   for (const [i, app] of design.apps.entries())
     if (!isObject(app) || !isText(app.id) || !ID.test(app.id) || !isText(app.name) || !(app.width > 0) || !(app.height > 0)) problems.push(`apps[${i}] needs "id" (a-z, 0-9, -), "name", "width" and "height"`);
   for (const [id, screen] of Object.entries(design.screens)) {
     if (!ID.test(id)) problems.push(`the screen id "${id}" is also a file name: use only a-z, 0-9 and -`);
     if (!isObject(screen) || (screen.draft !== undefined && !isObject(screen.draft))) { problems.push(`the screen "${id}" is not an object, or its "draft" is not`); continue; }
     if (!isText(screen.name) && !isText(screen.draft?.name)) problems.push(`the screen "${id}" has no "name" (a new screen has it in its "draft")`);
-    for (const { states, rules, apps } of [screen, screen.draft ?? {}]) {
+    for (const version of [screen, screen.draft ?? {}]) {
+      const { states, rules, apps, applied } = version;
+      for (const key of ["name", "about", "does", "approved"]) if (isNoText(version[key])) problems.push(`the "${key}" of "${id}" is not a text`);
+      if (applied !== undefined && (!isObject(applied) || isNoText(applied.date) || isNoText(applied.task))) problems.push(`the "applied" of "${id}" is { "date": "<date>", "task": "<task>" }`);
       if (states !== undefined && (!isObject(states) || Object.entries(states).some(([name, label]) => !ID.test(name) || !isText(label)))) problems.push(`the states of "${id}" are { "<a-z, 0-9, ->": "<name a person reads>" }`);
       if (rules !== undefined && (!Array.isArray(rules) || !rules.every(isText))) problems.push(`the rules of "${id}" are a list of sentences`);
       if (apps !== undefined && (!Array.isArray(apps) || apps.some((name) => !design.apps.some((app) => app?.id === name)))) problems.push(`the screen "${id}" names an app that "apps" does not have`);
@@ -110,30 +120,57 @@ const loads = ({ name, of, isIdle }, file) => !isIdle &&
   (file.endsWith(".js") ? name === "script" && of.src === file && /^(?:text\/javascript)?$/i.test(of.type ?? "") : name === "link" && of.href === file && /^stylesheet$/i.test(of.rel ?? ""));
 const elementFor = (file) => (file.endsWith(".js") ? `<script src="${file}"></script>` : `<link rel="stylesheet" href="${file}">`);
 
+// An attribute may write any character by its number, and a browser leaves out line ends in an address.
+const plain = (value) => value.replace(/&#(?:x([\da-f]+)|(\d+));?/gi, (_, hex, number) => { const code = hex ? parseInt(hex, 16) : Number(number); return code <= 0x10ffff ? String.fromCodePoint(code) : ""; }).replace(/[\t\r\n]/g, "");
+
 // A page may name an address in its text and its links, but fetches nothing from one and does not go to one by itself.
 const ADDRESS = /^\s*((?:https?:)?\/\/\S+)/i;
 const FETCHES = /^(?:src|xlink:href|data|poster|action|formaction)$/;
-const IN_STYLE = [/\burl\(\s*["']?\s*((?:https?:)?\/\/[^\s"')]+)/i, /@import\s+["']\s*((?:https?:)?\/\/[^\s"']+)/i];
+const IN_STYLE = [/\burl\(\s*["']?\s*((?:https?:)?\/\/[^\s"')]+)/i, /@import\s+["']\s*((?:https?:)?\/\/[^\s"']+)/i, /\bimage-set\([^;}]*?["']\s*((?:https?:)?\/\/[^\s"']+)/i];
 const IN_SCRIPT = /\b(?:location(?:\.href)?\s*=|location\.(?:assign|replace)\(|open\(|fetch\(|import\b\s*\(?|from\b)\s*["'`]\s*((?:https?:)?\/\/[^\s"'`]+)/i;
 function addressesOf({ name, of, inside }) {
-  const values = Object.entries(of), isLink = name === "a" || name === "area";
-  const fetched = [...values.filter(([key]) => FETCHES.test(key) || (key === "href" && !isLink)).map(([, value]) => value), ...(of.srcset ?? "").split(",")];
+  const values = Object.entries(of).map(([key, value]) => [key, plain(value)]), isLink = name === "a" || name === "area";
+  const fetched = [...values.filter(([key]) => FETCHES.test(key) || (key === "href" && !isLink)).map(([, value]) => value), ...plain(of.srcset ?? "").split(",")];
   const scripts = [name === "script" ? inside : "", ...values.filter(([key]) => key.startsWith("on")).map(([, value]) => value)];
   return [
     ...fetched.map((value) => ADDRESS.exec(value)),
-    ...IN_STYLE.map((re) => re.exec(name === "style" ? inside : of.style ?? "")),
+    ...IN_STYLE.map((re) => re.exec(name === "style" ? inside : plain(of.style ?? ""))),
     ...scripts.map((script) => IN_SCRIPT.exec(script)),
   ].filter(Boolean).map(([, address]) => address);
 }
 const HOLDS_PAGE = /^(?:iframe|frame|object|embed)$/;
 
-function pageProblems(html, files) {
+// The styles and scripts of the project that a page loads, and the styles these import: [{ name, text }]. folder: where the page is.
+const IMPORTS = /@import\s+(?:url\(\s*)?["']?([^"')\s;]+)/gi;
+function filesOf(tags, folder) {
+  const found = new Map();
+  const add = (address, from) => {
+    if (/^\s*(?:[a-z][\w+.-]*:|\/\/|#|$)/i.test(address)) return;
+    const file = path.resolve(from, address.trim().replace(/[?#].*$/, ""));
+    if (found.has(file) || !/\.(?:css|m?js)$/i.test(file) || !existsSync(file) || !statSync(file).isFile()) return;
+    const text = readFileSync(file, "utf8");
+    found.set(file, text);
+    if (/\.css$/i.test(file)) for (const [, next] of text.matchAll(IMPORTS)) add(next, path.dirname(file));
+  };
+  for (const { name, of, inside } of tags) {
+    if (name === "script") add(plain(of.src ?? ""), folder);
+    if (name === "link") add(plain(of.href ?? ""), folder);
+    if (name === "style") for (const [, next] of inside.matchAll(IMPORTS)) add(next, folder);
+  }
+  return [...found].map(([file, text]) => ({ name: file, text }));
+}
+
+function pageProblems(html, files, folder) {
   const tags = tagsOf(html);
   const problems = files.filter((file) => !tags.some((tag) => loads(tag, file))).map((file) => `it does not load the canvas's own file. Write it exactly so: ${elementFor(file)}`);
   if (!hasCsp(html)) problems.push(`the line that stops requests to the internet is not where it works. Write ${CSP} in <head>, with nothing but other <meta> and the <title> before it (Content-Security-Policy)`);
   if (tags.some(({ name, of }) => name === "meta" && /^\s*refresh\s*$/i.test(of["http-equiv"] ?? ""))) problems.push('it goes to another page by itself (<meta http-equiv="refresh">). Remove that line');
   for (const name of new Set(tags.map((tag) => tag.name).filter((name) => HOLDS_PAGE.test(name)))) problems.push(`it holds another page (<${name}>), which is not checked. Put what it shows in the page itself`);
   for (const address of new Set(tags.flatMap(addressesOf))) problems.push(`it loads ${address} from the internet or goes there. Put what it needs in the page or in a file beside it`);
+  for (const { name, text } of filesOf(tags, folder)) {
+    const address = (/\.css$/i.test(name) ? IN_STYLE : [IN_SCRIPT]).map((re) => re.exec(text)?.[1]).find(Boolean);
+    if (address) problems.push(`it uses ${path.relative(folder, name).split(path.sep).join("/")}, which loads ${address} from the internet or goes there. Put what it needs in a file beside it`);
+  }
   return problems;
 }
 
@@ -179,7 +216,7 @@ function flowProblems(design) {
 }
 
 // Each problem of the pages in screens/: [name, what].
-function screenProblems({ at, design, pages }) {
+function screenProblems({ root, at, design, pages }) {
   const { apps, screens } = design;
   const problems = [];
   const wanted = new Map(); // the page of each version: { id, isDraft }
@@ -195,7 +232,7 @@ function screenProblems({ at, design, pages }) {
     const valuesOf = (attribute) => tags.map(({ of }) => of[attribute]).filter((value) => value !== undefined);
     const missing = (attribute, isThere) => [...new Set(valuesOf(attribute).flatMap((value) => value.trim().split(/\s+/)))].filter((word) => !isThere(word));
     const messages = [
-      ...pageProblems(page, [script]),
+      ...pageProblems(page, [script], path.join(root, at, "screens")),
       ...valuesOf("data-go").map((target) => targetProblem(screens, target, isDraft) ?? (isApart(design, seen.apps ?? apps.map((app) => app.id), target) ? `the screen "${idOf(target)}", and no app has both screens` : null)).filter(Boolean).map((problem) => `a button goes to ${problem}`),
       ...missing("data-state", (state) => Object.hasOwn(seen.states ?? {}, state)).map((state) => `a part is for the state "${state}", which the "states" of this screen do not have`),
       ...missing("data-app", (name) => apps.some((app) => app.id === name)).map((name) => `a part is for the app "${name}", which "apps" does not have`),
@@ -207,15 +244,15 @@ function screenProblems({ at, design, pages }) {
 }
 
 // Everything wrong with a canvas whose list has the right shape: [ "<file>: <what>" ].
-function problemsOf({ at, html, design, pages, tasks }) {
+function problemsOf({ root, at, html, design, pages, tasks }) {
   const up = path.posix.relative(at, FRAME);
   const unknown = draftsIn(design).filter(({ task }) => !taskOf(tasks, task));
   const ofIndex = [
-    ...pageProblems(html.replace(LIST, ""), [`${up}/canvas.css`, `${up}/canvas.js`]),
+    ...pageProblems(html.replace(LIST, ""), [`${up}/canvas.css`, `${up}/canvas.js`], path.join(root, at)),
     ...flowProblems(design),
     ...unknown.map(({ task, where }) => `${where} is a draft of ${task ?? "no task"}, which TASKS.md does not have. Write the task that makes it`),
   ];
-  return [...ofIndex.map((message) => `${at}/index.html: ${message}.`), ...screenProblems({ at, design, pages }).map(([name, message]) => `${at}/screens/${name}: ${message}.`)];
+  return [...ofIndex.map((message) => `${at}/index.html: ${message}.`), ...screenProblems({ root, at, design, pages }).map(([name, message]) => `${at}/screens/${name}: ${message}.`)];
 }
 
 // What is still a draft: [{ task, where }], screens first.
@@ -257,9 +294,11 @@ function draftTasks(root, slug) {
 // task: count only the drafts of this one. Another task of the feature may have drafts that wait for their own approval.
 const draftsFor = (root, slug, task) => draftTasks(root, slug).filter((id) => task === undefined || id === task);
 export const hasDesign = (root, slug, task) => hasOwnPage(root, slug) || draftsFor(root, slug, task).length > 0;
-const isApproved = (progress, task) => DESIGN_APPROVED.test(ownRecords(progress, task));
+// The line names the feature and is a record of its own, not an example in a comment or a code block.
+const NO_RECORD = /(?:<!--[\s\S]*?-->|^```[\s\S]*?^```|(?:<!--|^```)[\s\S]*)/gm;
+const isApproved = (progress, task, slug) => rec(`approv(?:al|ed): design ${slug}(?![\\w-])`).test(ownRecords(progress, task).replace(NO_RECORD, ""));
 // A draft that no person has approved. It needs the approval of its own task, not one of the feature's other tasks.
-export const isDraftWaiting = (root, slug, progress, task) => draftsFor(root, slug, task).some((id) => !isApproved(progress, id));
+export const isDraftWaiting = (root, slug, progress, task) => draftsFor(root, slug, task).some((id) => !isApproved(progress, id, slug));
 export const isDesignWaiting = (root, slug, progress, task) => (hasOwnPage(root, slug) && !DESIGN_APPROVED.test(progress)) || isDraftWaiting(root, slug, progress, task);
 
 // ---------- the commands ----------
@@ -345,7 +384,7 @@ function apply(root, task, date = new Date().toLocaleDateString("sv")) {
 
   const feature = taskOf(tasks, task).feature;
   const progress = feature ? read(path.join(root, "product", "features", feature, "progress.md")) ?? "" : "";
-  if (!isApproved(progress, task))
+  if (!isApproved(progress, task, feature))
     return stop(feature ? `No person has approved the design of this task: product/features/${feature}/progress.md has no line "- <date> approval: design ${feature}" after "- <date> task: ${task}" and before the next task's.` : `The line of ${task} in TASKS.md names no feature ("-> feature: <slug>"), so its line "- <date> approval: design <slug>" cannot be found.`);
 
   const { ids, design } = withApplied(canvas.design, task, date);

@@ -210,7 +210,7 @@ const words = (root) => {
 // Where pmx-run picks the work up again, for the model.
 const STEP = {
   plan: "pmx-run section 2 Feature step 1 (pmx-plan): finish what the plan lacks, then the one-page approval",
-  design: "pmx-run section 2 Feature step 2 (design-sync): show the drafts on the design canvas and get them approved",
+  design: "pmx-run section 2 Feature step 2 (design-sync): show the drafts on the design canvas and get them approved. The line \"- <date> approval: design <feature>\" counts only after this task's own \"- <date> task: <id>\" line in progress.md and before another task's: when the person did approve and it stands elsewhere, put it there",
   red: "pmx-run section 2 Feature step 3 (pmx-tdd): write the failing tests for the approved criteria and commit them first",
   build: "pmx-run section 2 Feature step 4 and section 3 (pmx-tdd red-green steps): implement until scripts/verify says VERIFIED",
   stopped: "pmx-run section 3: the same-failure limit was hit; write premises and attempts in progress.md and ask a person, do not retry",

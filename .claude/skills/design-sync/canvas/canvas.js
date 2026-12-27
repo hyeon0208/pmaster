@@ -58,8 +58,9 @@
   const inApp = (id, app) => isIn(id, false, app) || isIn(id, true, app);
   const isNew = (step, app) => Boolean(step.draft) || !isIn(step.from, false, app) || !isIn(idOf(step.to), false, app);
   const stepsOf = (flow) => (flow.steps ?? []).filter((step) => has(step.from) && has(idOf(step.to)));
-  // The steps of a flow that the board shows now, in one app.
-  const stepsShown = (flow, app) => stepsOf(flow).filter((step) => (withDrafts || !isNew(step, app)) && inApp(step.from, app) && inApp(idOf(step.to), app));
+  // The steps of a flow in one app, also those of drafts that are hidden now: they still say where a current screen stands.
+  const stepsIn = (flow, app) => stepsOf(flow).filter((step) => inApp(step.from, app) && inApp(idOf(step.to), app));
+  const idsOf = (steps) => [...new Set(steps.flatMap((step) => [step.from, idOf(step.to)]))];
   // The version a way on leads to: whoever looks at drafts stays with drafts where there is one.
   const versionAfter = (id, isDraft, app) => (isDraft && isIn(id, true, app)) || !isIn(id, false, app);
 
@@ -111,28 +112,30 @@
     return column;
   }
 
-  // The places of a flow's cards: [{ id, isDraft, column, row }]. A draft stands under its current screen.
+  // The places of a flow's cards: [{ id, isDraft, column, row }]. A draft stands under its current screen. With the drafts
+  // hidden every current screen of the flow is still there, also one that only a new step names.
   function placesOf(steps, app) {
     const column = columnsOf(steps, app);
     const places = [];
     const placeOf = (id, isDraft) => places.find((p) => p.id === id && p.isDraft === isDraft);
-    const isPlaced = (id) => Boolean(placeOf(id, false) ?? placeOf(id, true));
+    const visited = new Set();
     const put = (id, isDraft, from) => {
       let row = from;
       while (places.some((p) => p.column === column.get(id) && p.row === row)) row++;
       places.push({ id, isDraft, column: column.get(id), row });
     };
     const place = (id, row) => {
+      visited.add(id);
       if (isIn(id, false, app)) put(id, false, row);
       if (withDrafts && isIn(id, true, app)) put(id, true, row);
       const ways = steps.filter((step) => step.from === id);
       for (const step of [...ways.filter((s) => !isNew(s, app)), ...ways.filter((s) => isNew(s, app))]) {
         const to = idOf(step.to), from = [placeOf(id, isNew(step, app)), placeOf(id, !isNew(step, app))].find(Boolean);
-        if (column.get(to) === from.column + 1 && !isPlaced(to)) place(to, from.row);
+        if (column.get(to) === column.get(id) + 1 && !visited.has(to)) place(to, from?.row ?? row);
       }
     };
-    const ids = [...new Set(steps.flatMap((step) => [step.from, idOf(step.to)]))].sort((a, b) => column.get(a) - column.get(b));
-    for (const id of ids) if (!isPlaced(id)) place(id, Math.max(-1, ...places.map((p) => p.row)) + 1);
+    const ids = idsOf(steps).sort((a, b) => column.get(a) - column.get(b));
+    for (const id of ids) if (!visited.has(id)) place(id, Math.max(-1, ...places.map((p) => p.row)) + 1);
     return places;
   }
 
@@ -159,9 +162,9 @@
     el("div", { class: "frame", style: { width: px(app.width * k), height: px(app.height * k) }, inert: !isLive },
       el("iframe", { src: addressOf(id, isDraft, app, state, isLive), title: screenOf(id, isDraft).name, width: app.width, height: app.height, loading: isLive ? undefined : "lazy", "data-draft": String(isDraft), style: { transform: `scale(${k})` } }));
   const tag = () => el("em", { class: "tag" }, T.draft);
-  const nameWithTag = (id, isDraft) => [screenOf(id, isDraft).name, ...(isDraft ? [tag()] : [])];
+  const nameWithTag = (id, isDraft) => [screenOf(id, isDraft).name, ...(isDraft ? [" ", tag()] : [])];
   // What the user does on a way on. Among the ways of a current screen a new one has the tag.
-  const wayName = (step, isDraft, app) => [...(!isDraft && isNew(step, app) ? [tag()] : []), step.did];
+  const wayName = (step, isDraft, app) => [...(!isDraft && isNew(step, app) ? [tag(), " "] : []), step.did];
   // Where a way leads: a new way to the draft, like its line on the board.
   const after = (step, isDraft, app) => { const id = idOf(step.to), isNextDraft = versionAfter(id, isDraft || isNew(step, app), app); return { isNextDraft, name: screenOf(id, isNextDraft).name }; };
 
@@ -179,10 +182,10 @@
   // column (one line for all ways between the same two cards). A way that goes elsewhere is written under the name of the
   // screen it leaves.
   function drawLane(flow, app, top) {
-    const steps = stepsShown(flow, app);
-    if (!steps.length) return null;
+    const all = stepsIn(flow, app), steps = all.filter((step) => withDrafts || !isNew(step, app));
+    const places = placesOf(all, app);
+    if (!places.length) return null;
     const w = app.width * cardScale(app), h = app.height * cardScale(app);
-    const places = placesOf(steps, app);
     const spot = (p) => ({ x: p.column * (w + GAP), y: top + LANE_TITLE + p.row * (h + CAPTION + ROW_GAP) + CAPTION, w });
     const placeFor = (id, step) => [isNew(step, app), !isNew(step, app)].map((isDraft) => places.find((p) => p.id === id && p.isDraft === isDraft)).find(Boolean);
     const lines = [], labels = [], joined = new Map(), elsewhere = new Map(places.map((p) => [p, []]));
@@ -358,7 +361,7 @@
     show.replaceChildren(...(isPair ? [false, true] : [isDraft]).map((draft) => el("figure", { class: draft ? "new" : "" },
       isPair ? el("figcaption", {}, draft ? T.draft : T.current) : null,
       el("div", { class: "fit" }, page(id, draft, app, isPair ? firstState(draft) : state, { isLive: true })))));
-    choose(versions, isIn(id, false, app) && isIn(id, true, app) ? [
+    choose(versions, (withDrafts || isDraft) && isIn(id, false, app) && isIn(id, true, app) ? [
       { label: T.current, isOn: !isPair && !isDraft, pick: turn(versions, { isDraft: false, isPair: false, state: firstState(false) }) },
       { label: T.draft, isOn: !isPair && isDraft, pick: turn(versions, { isDraft: true, isPair: false, state: firstState(true) }) },
       { label: T.pair, isOn: isPair, pick: turn(versions, { isDraft: true, isPair: true }) }] : []);
@@ -445,7 +448,7 @@
 
   function walk() {
     const byWidth = innerWidth < 600 ? [...apps].sort((a, b) => a.width - b.width) : apps;
-    const starts = (shownApp ? [shownApp] : byWidth).flatMap((app) => flows.flatMap((flow) => stepsShown(flow, app)).slice(0, 1).map((step) => ({ id: step.from, isDraft: false, app })));
+    const starts = (shownApp ? [shownApp] : byWidth).flatMap((app) => idsOf(flows.flatMap((flow) => stepsIn(flow, app))).filter((id) => withDrafts || isIn(id, false, app)).slice(0, 1).map((id) => ({ id, isDraft: false, app })));
     if (!starts.length) return;
     open(starts[0]);
     fill(true);

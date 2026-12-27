@@ -35,8 +35,7 @@ h1 small { display: block; color: var(--mute); font-size: 13px; font-weight: 400
 .caption strong { display: block; font-size: 31px }
 .caption > span { display: block; font-size: 23px; color: var(--mute) }
 .way.new { color: var(--new) }
-.tag { font-style: normal; font-weight: 600; font-size: .68em; background: var(--new); color: var(--on-new); border-radius: 7px; padding: .18em .5em; margin-left: .4em; vertical-align: .12em }
-.tag:first-child { margin: 0 .4em 0 0 }
+.tag { font-style: normal; font-weight: 600; font-size: .68em; background: var(--new); color: var(--on-new); border-radius: 7px; padding: .18em .5em; margin: 0 .15em; vertical-align: .12em }
 .frame { overflow: hidden; border-radius: 12px; background: #fff; box-shadow: 0 0 0 2px var(--line), 0 8px 22px #0002 }
 .card .frame { pointer-events: none }
 .card:hover .frame { box-shadow: 0 0 0 5px var(--ink) }

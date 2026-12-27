@@ -76,7 +76,7 @@ A screen's page is plain HTML with its style inside, at its real size, for examp
 - The Content-Security-Policy line stands in `<head>` with nothing but other `<meta>` and the `<title>` before it.
 - `data-state="empty error"` shows a part only in these `states` of the screen, `data-app="mobile"` only in this app of `apps`; a part with both needs both. `data-go="<id>"` or `"<id>:<state>"` on the button that leads on, for every step of the list that starts here.
 - The page has only what the user sees. What to know about it goes in `does` and `rules`.
-- Nothing from the internet, and no other page inside (`<iframe>`, `<object>`, `<embed>`): put styles and pictures in the page (`data:`) or beside it. Sample data only, never a real person's: the pages are in git.
+- Nothing from the internet, and no other page inside (`<iframe>`, `<object>`, `<embed>`): put styles and pictures in the page (`data:`) or beside it. The files beside it load nothing from there either. Sample data only, never a real person's: the pages are in git.
 
 `npm run check:docs` says what is wrong: a step or button to a screen that is not there or that no app has together with this one, a part for an unknown state or app, a missing page, something loaded from outside or a page that goes there by itself.
 
