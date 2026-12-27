@@ -60,6 +60,13 @@ test("good too", async () => {});`);
   assert.match(r.out, /# SKIP WHY-SKIPPED/);
 });
 
+test("long-failure-told: an error after the last test fails the file", () => {
+  const r = run('test("good", () => { setTimeout(() => { throw new Error("LATE-ERROR"); }, 100); });');
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /LATE-ERROR/);
+  assert.equal(run('test("good", () => {});').status, 0, "control");
+});
+
 test("long-names-kept: only the named test runs, and the suite's list has it under its file", () => {
   const body = 'for (const name of ["x: one", "x: two", "y: three"]) test(name, () => mark(name.slice(3)));';
   const one = run(body, "--test-name-pattern", "^x: two");

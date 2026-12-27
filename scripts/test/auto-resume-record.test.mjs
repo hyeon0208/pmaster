@@ -1,7 +1,7 @@
 // resume-record (T-081): `/pmx-auto resume` goes on from the state the runner sealed (its hash is on origin), not from
 // what run.json says by then. Real runner processes, started the way the hook starts them, in temp repositories with
 // fake gh and claude; the test plays someone who changes the files after the runner was killed.
-import { test } from "node:test";
+import { test } from "./side-by-side.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -34,7 +34,7 @@ const claudeSays = (o) => JSON.stringify({ type: "result", subtype: "success", i
 //   main-fails: main's CI fails; critical: reviewers find a critical problem (critical-once: only the first one does);
 //   frozen-fails: the frozen verify fails
 //   kill-review: the runner is killed while a reviewer still works, once the critical answer of another one is on disk
-//   (or did not get there in 3 seconds); closes: reviewers say that the critical problem is solved
+//   (or did not get there in 20 seconds); closes: reviewers say that the critical problem is solved
 //   stop-review, stop-final: a person types stop while a reviewer of a task, or of the final check, works; that reviewer
 //   answers only after 30 seconds and leaves the file cut when it is cut before; stop-limit: a person types stop while a
 //   reviewer waits for the usage limit, which resets two seconds later
@@ -100,7 +100,7 @@ infinal() { [ $where = final ] && take "$1"; }
 [ $where = final ] && [ -f "$FAKE/silent-final" ] && exit 1
 if [ -f "$FAKE/critical" ] || take critical-once || infinal critical-final; then echo '${claudeSays({ structured_output: { findings: [{ severity: "critical", title: "OPEN-CRITICAL", detail: "d" }], resolved: [] } })}'; exit; fi
 if take kill-review || infinal kill-final; then
-  for i in $(seq 30); do grep -rqs OPEN-CRITICAL "$(dirname "$STOP_FILE")"/runs/*/reviews "$(dirname "$STOP_FILE")"/runs/*/final/reviews && break; sleep 0.1; done
+  for i in $(seq 200); do grep -rqs OPEN-CRITICAL "$(dirname "$STOP_FILE")"/runs/*/reviews "$(dirname "$STOP_FILE")"/runs/*/final/reviews && break; sleep 0.1; done
   kill -9 $PPID; exit
 fi
 stops() { echo "x person typed /pmx-auto stop" > "$STOP_FILE"; }
@@ -196,7 +196,7 @@ exit 0
 // The runner is a child of this process; its environment is this one's at the moment it starts.
 const environ = (p) => Object.assign(process.env, { FAKE: p.fake, STOP_FILE: p.paths.stop });
 async function ended(p, pid) {
-  for (const end = Date.now() + 90_000; pidAlive(pid); await sleep(20)) assert.ok(Date.now() < end, `the runner did not end: ${readFileSync(path.join(p.state, "runner.log"), "utf8").slice(-2000)}`);
+  for (const end = Date.now() + 300_000; pidAlive(pid); await sleep(20)) assert.ok(Date.now() < end, `the runner did not end: ${readFileSync(path.join(p.state, "runner.log"), "utf8").slice(-2000)}`);
   const run = p.run();
   return { run, error: readJson(p.paths.start)?.error ?? null, task: Object.fromEntries((run?.tasks ?? []).map((t) => [t.id, t])), log: readFileSync(path.join(p.state, "runner.log"), "utf8") };
 }
@@ -841,7 +841,7 @@ function twoReviewers() {
 }
 async function firstAnswer({ runDir, sha }) {
   const file = `${sha}/bugs-1-r1.json`;
-  for (const end = Date.now() + 2000; !reviewFiles(runDir)[file]; await sleep(10)) assert.ok(Date.now() < end, "the first answer is not on disk while the other reviewer works");
+  for (const end = Date.now() + 20_000; !reviewFiles(runDir)[file]; await sleep(10)) assert.ok(Date.now() < end, "the first answer is not on disk while the other reviewer works");
   return reviewFiles(runDir);
 }
 

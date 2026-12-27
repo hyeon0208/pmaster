@@ -1,7 +1,7 @@
 // split-work-run (T-106): autonomous work makes tasks that do not overlap at the same time and merges them one after
 // another. The real runner loop runs in temp repositories with fake gh, claude and frozen tools; the fake gh merges for
 // real into the origin, and only what contains origin's main.
-import { test } from "node:test";
+import { test } from "./side-by-side.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -73,7 +73,7 @@ exe(path.join(bin, "claude"), `#!/bin/bash
 if [ "$PMX_AUTO_ROLE" = leader ]; then
   id=$(basename "$PWD"); says=DONE
   mark() { touch "$FAKE_LOGS/$1"; }
-  seen() { for i in $(seq 1000); do [ -e "$FAKE_LOGS/$1" ] && return; sleep 0.02; done; }
+  seen() { for i in $(seq 6000); do [ -e "$FAKE_LOGS/$1" ] && return; sleep 0.02; done; }
   work() { mkdir -p "product/features/$id"; echo '{"feature":"f","items":[{"id":"a","description":"d","verify":"true"}]}' > "product/features/$id/acceptance.json"; seq 20 > "$id.txt"; git add -A; git commit -qm work; }
   echo "$id" >> "$FAKE_LOGS/leaders"
   echo '{"type":"system","subtype":"init","session_id":"s"}' # the real one says it first, so a session that is cut has it too
@@ -96,7 +96,7 @@ function project({ lang = "en", judged = true, files = {} } = {}) {
 while read -r old new ref; do
   [ -e "$FAKE_LOGS/hold-\${ref##*/}" ] || continue
   touch "$FAKE_LOGS/push-began"
-  for i in $(seq 500); do [ -e "$FAKE_LOGS/let-go" ] && exit 0; sleep 0.02; done
+  for i in $(seq 6000); do [ -e "$FAKE_LOGS/let-go" ] && exit 0; sleep 0.02; done
   touch "$FAKE_LOGS/push-gave-up"
   exit 1
 done
@@ -620,7 +620,7 @@ test("shared-git-who: a change that is found as another leader begins holds the 
 
 test("shared-git-who: the install and the frozen checks of a task count as its work, so the leader beside them is not held", async () => {
   const change = 'echo x > "$PERSON/.git/info/grafts"; touch "$FAKE_LOGS/changed"';
-  const wait = 'for i in $(seq 500); do [ -e "$FAKE_LOGS/in-T-1" ] && break; sleep 0.02; done';
+  const wait = 'for i in $(seq 6000); do [ -e "$FAKE_LOGS/in-T-1" ] && break; sleep 0.02; done';
   const cases = {
     install: { deps: `case "$PWD" in */wt/T-2) ${wait}; ${change};; esac` },
     checks: { verify: `${wait}; ${change}; echo "verify: VERIFIED"`, judged: false },
@@ -651,7 +651,7 @@ test("shared-git-who: nothing is merged once a leader that is still at work chan
 
 test("shared-git-who: a change that is there when a step of another task ends stops the run, also when it is put back right after", async () => {
   process.env.FAKE_LEADER = `if [ $id = T-1 ]; then mark in-T-1; seen checking; ${GRAFT}; mark changed; seen step-over; rm "$(git rev-parse --path-format=absolute --git-common-dir)/info/grafts"; else seen in-T-1; fi; work`;
-  const verify = 'touch "$FAKE_LOGS/checking"; for i in $(seq 500); do [ -e "$FAKE_LOGS/changed" ] && break; sleep 0.02; done; echo "verify: VERIFIED"';
+  const verify = 'touch "$FAKE_LOGS/checking"; for i in $(seq 6000); do [ -e "$FAKE_LOGS/changed" ] && break; sleep 0.02; done; echo "verify: VERIFIED"';
   const x = runnerFor(apart("T-1", "T-2"), null, { p: project({ judged: false }), verify });
   const beside = x.r.beside.bind(x.r);
   x.r.beside = (task, step) => beside(task, step).finally(() => existsSync(path.join(x.logs, "changed")) && writeFileSync(path.join(x.logs, "step-over"), ""));
@@ -664,7 +664,7 @@ test("shared-git-who: a change that is there when a step of another task ends st
 test("shared-git-who: what a leader changes and puts back reaches no folder that another's commit is judged in", async () => {
   // The folder of the frozen checks, then a reviewer's: each says what it has while the change is there.
   const look = `echo "$(git config core.hooksPath)|$(git config user.name)|$(git config remote.origin.url)|$(echo $(ls .git/hooks))" >> "$FAKE_LOGS/taken"
-touch "$FAKE_LOGS/looked"; for i in $(seq 500); do [ -e "$FAKE_LOGS/back" ] && break; sleep 0.02; done`;
+touch "$FAKE_LOGS/looked"; for i in $(seq 6000); do [ -e "$FAKE_LOGS/back" ] && break; sleep 0.02; done`;
   const change = 'cd "$PERSON"; git config core.hooksPath /elsewhere; git config user.name other; git config remote.origin.url /elsewhere; echo exit > .git/hooks/pre-push; cd "$OLDPWD"';
   const putBack = 'cd "$PERSON"; git config --unset core.hooksPath; git config user.name t; git config remote.origin.url "$FAKE_ORIGIN"; rm .git/hooks/pre-push; cd "$OLDPWD"';
   try {
@@ -702,9 +702,9 @@ test("shared-git-who: git hooks that an install turns on are put back, and neith
     p.g("config", "core.hooksPath", ".githooks");
     // As husky does. The leader beside it ends while the install still runs.
     const deps = `case "$PWD" in */wt/T-2)
-      for i in $(seq 500); do [ -e "$FAKE_LOGS/in-T-1" ] && break; sleep 0.02; done
+      for i in $(seq 6000); do [ -e "$FAKE_LOGS/in-T-1" ] && break; sleep 0.02; done
       git config core.hooksPath .husky/_; touch "$FAKE_LOGS/set"
-      for i in $(seq 500); do [ -e "$FAKE_LOGS/T-1-reviewed" ] && break; sleep 0.02; done;;
+      for i in $(seq 6000); do [ -e "$FAKE_LOGS/T-1-reviewed" ] && break; sleep 0.02; done;;
     esac`;
     process.env.FAKE_LEADER = 'mark "in-$id"; [ $id = T-2 ] || [ $ALONE ] || seen set; work';
     process.env.ALONE = parallel === 1 ? "yes" : "";
@@ -1136,7 +1136,7 @@ test("right-task: a leader that may not be alone is told so", () => {
 test("checks-beside: while the frozen checks of one task run, the leader of another goes on, and each checks its own commit", async () => {
   // The checks of a task end only after the checks of the other one began, which needs its leader to have ended.
   const verify = `me=$(ls T-*.txt | head -1); echo "$me $(git rev-parse HEAD) $PWD" >> "$FAKE_LOGS/checked"; touch "$FAKE_LOGS/began-$me"
-for i in $(seq 500); do [ -e "$FAKE_LOGS/began-T-1.txt" ] && [ -e "$FAKE_LOGS/began-T-2.txt" ] && ok=1 && break; sleep 0.02; done
+for i in $(seq 6000); do [ -e "$FAKE_LOGS/began-T-1.txt" ] && [ -e "$FAKE_LOGS/began-T-2.txt" ] && ok=1 && break; sleep 0.02; done
 [ "$(git rev-parse HEAD) $PWD" = "$(grep "^$me" "$FAKE_LOGS/checked" | tail -1 | cut -d' ' -f2-)" ] || ok=
 [ -n "$ok" ] && echo "verify: VERIFIED" || echo "verify: NOT VERIFIED"`;
   const heads = {};
@@ -1185,7 +1185,7 @@ test("checks-beside: a person's stop cuts a push that origin does not answer, an
 
 test("checks-beside: a person's stop cuts the frozen checks, and the task can be resumed", () => stopIn({
   began: "verify-began", ended: "verify-ended", p: project({ judged: false }),
-  verify: 'touch "$FAKE_LOGS/verify-began"; for i in $(seq 500); do [ -e "$FAKE_LOGS/let-go" ] && break; sleep 0.02; done; [ -e "$FAKE_LOGS/let-go" ] || touch "$FAKE_LOGS/verify-ended"; echo "verify: VERIFIED"',
+  verify: 'touch "$FAKE_LOGS/verify-began"; for i in $(seq 6000); do [ -e "$FAKE_LOGS/let-go" ] && break; sleep 0.02; done; [ -e "$FAKE_LOGS/let-go" ] || touch "$FAKE_LOGS/verify-ended"; echo "verify: VERIFIED"',
 }));
 
 // ---------- before the start ----------

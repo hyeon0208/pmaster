@@ -10,3 +10,8 @@ T-203: 자율 작업 20261226-144214의 최종 점검에서 나온 문제(FINAL-
 - 2026-12-27 decision: T-200(기다림의 제한이 짧음)을 함께 고침 — 함께 돌면 테스트 하나는 느려져 그 제한에 더 자주 걸림 (by 자율 작업)
 - 2026-12-27 approved: acceptance (bug, 3 items) by 자율 작업
 - 2026-12-27 red: 새 테스트 4개가 실패함(`side-by-side.mjs`가 없음)
+- 2026-12-27 구현: `scripts/test/side-by-side.mjs`의 `test`가 파일을 프로세스 네 개로 다시 돌려 테스트를 나눠 맡기고, 부모는 같은 이름의 최상위 테스트로 결과를 알림. 두 파일의 import 한 줄과 기다림의 제한(20초·90초를 120초·300초로)만 바뀜
+- 2026-12-27 확인: 두 파일을 함께 돌려 `auto-resume-record` 6분, `split-work-run` 4분 23초(전에는 다른 테스트 옆에서 `split-work-run` 하나가 7분 51초). 부하 평균 29~49에서 두 번 모두 116개가 통과. 전체 테스트의 결과를 재사용하던 완료 기준은 그대로 재사용됨
+- 2026-12-27 verify: 새 테스트 5개와 두 파일의 116개, `npm run check:docs`, `npm run check:config`, `scripts/audit-run` 통과. `scripts/verify`와 전체 테스트는 PR의 CI가 돌림 (human interventions: 0, none)
+- 2026-12-27 확인 못 함: 이 컴퓨터에서 전체 테스트가 20분 안에 끝나는지(자율 작업에서는 전체를 돌리지 않음. 다음 최종 점검이 확인함)
+- 2026-12-27 self-correct: nothing due
