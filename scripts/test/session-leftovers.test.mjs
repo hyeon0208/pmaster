@@ -124,6 +124,12 @@ test("shared-server-kept: an MCP server, a hook and a build daemon with its work
   assert.deepEqual(pids(note(all)), [20, 21]);
 });
 
+test("ended-session-leaves-none: a command that only names a build daemon is noted", () => {
+  const note = commandNotes(10);
+  const names = [...SHELL.slice(0, 3), `${SHELL[3]} && eval 'pkill -f GradleDaemon; node server.js &'`];
+  assert.deepEqual(pids(note(look(CLAUDE, names, [21, 20, 20, "node server.js"]))), [20, 21]);
+});
+
 test("shared-server-kept: a number that another program got since is not ours", () => {
   const note = commandNotes(10);
   note(look(CLAUDE, SHELL, [21, 20, 20, "sleep 9"]));

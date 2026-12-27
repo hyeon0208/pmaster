@@ -26,6 +26,8 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | 동기 git이 1초 관찰을 막음 (fresh-2-2) | accepted, 문서만 | 별도 프로세스는 이 버그에 비해 큼. 놓칠 수 있는 것에 적음 |
 | 번호 재사용과 MCP 서버의 테스트가 없음 (fresh-2-5) | accepted | `commandNotes`에 목록을 넣는 테스트 2개를 더함 |
 | ps 해석이 `groupOf`와 겹침 (fresh-2-6) | rejected | 읽는 칸과 실패할 때의 답이 다르고, verify의 코드를 함께 바꾸게 됨 |
+| 다시 보기: 데몬의 이름만 적힌 명령(`pkill -f GradleDaemon` 등)도 데몬으로 봄 (bugs-1, fresh-2) | accepted | `java`로 도는 것만 데몬으로 보고 테스트를 더함 |
+| 다시 보기: 거절된 검토의 기록에 `leftovers`가 없음 (bugs-1, fresh-2) | accepted | 거절된 기록에도 남김 |
 
 ### Fresh start decision
 

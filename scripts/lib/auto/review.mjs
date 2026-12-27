@@ -412,7 +412,7 @@ export async function reviewCommit(ctx, seats) {
       resumeNote: TIME_LIMIT,
     }, { shouldStop });
     const { answer, problem, blocks } = judgeAnswer(r.structured, r);
-    if (problem) return refused({ noAnswer: r.ok ? "empty" : ["timeout", "stopped"].includes(r.cut) ? r.cut : "failed", error: problem, session: sessionEnd(r) }, blocks);
+    if (problem) return refused({ noAnswer: r.ok ? "empty" : ["timeout", "stopped"].includes(r.cut) ? r.cut : "failed", error: problem, session: sessionEnd(r), ...(r.leftovers && { leftovers: r.leftovers }) }, blocks);
     const counted = withIds(answer, seat, ctx.round);
     return { ...base, ok: true, ...counted, ...withOutsideBlocks(counted), cost: r.cost, ...(r.leftovers && { leftovers: r.leftovers }), ...(!r.ok && { session: sessionEnd(r) }) };
   };

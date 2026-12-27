@@ -11,7 +11,7 @@ const PS = ["-ww", "-A", "-o", "pid=,ppid=,pgid=,stat=,lstart=,args="];
 const OPTS = { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 10_000, killSignal: "SIGKILL", env: { ...process.env, LC_ALL: "C" } };
 // The shell of the AI's command reads the snapshot of the person's shell; no hook or MCP server does (seen 2026-12-27).
 const COMMAND = /\/shell-snapshots\//;
-const SHARED = /\b(GradleDaemon|KotlinCompileDaemon)\b/;
+const SHARED = /^\S*\bjava\s.*\b(GradleDaemon|KotlinCompileDaemon)\b/; // java itself, not a command that names one
 
 export const parse = (text) => text.split("\n").flatMap((l) => {
   const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S+\s+\S+\s+\S+\s+\S+\s+\S+)\s+(.*)$/.exec(l);
