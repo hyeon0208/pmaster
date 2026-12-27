@@ -421,7 +421,7 @@ export async function reviewCommit(ctx, seats) {
   // between, a resume finds a critical finding only in this file (unkeptReviews). Written in place, not renamed from a
   // temp file: a cut before the rename loses a whole answer, and half a file is no worse than none (reviewFiles skips it).
   return Promise.all(seats.map(async (seat) => {
-    const res = await one(seat);
+    const res = { ...(await one(seat)), answeredAt: new Date().toISOString() };
     const file = path.join(ctx.runDir, "reviews", reviewFile(res));
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, `${JSON.stringify(res, null, 2)}\n`, { flush: true });

@@ -20,10 +20,12 @@ const askCheckRuns = (gh, root, repo, sha) => gh(root, "api", "--paginate", `rep
 
 // The state right now, without waiting. A question GitHub did not answer is no answer ("unknown", asked again), never
 // "no checks" or a pass.
-export function readCi(gh, root, repo, sha, needed = []) {
+// later(time): the check ended too late to count; it was still going then.
+export function readCi(gh, root, repo, sha, needed = [], later = () => false) {
   const runs = askCheckRuns(gh, root, repo, sha);
   const statuses = gh(root, "api", "--paginate", `repos/${repo}/commits/${sha}/status?per_page=100`, "--jq", ".statuses[] | tojson");
-  return runs.ok && statuses.ok ? ciState(rows(runs), rows(statuses), needed) : "unknown";
+  const then = (list, ended, going) => rows(list).map((c) => (later(c[ended]) ? { ...c, ...going } : c));
+  return runs.ok && statuses.ok ? ciState(then(runs, "completed_at", { status: "in_progress", conclusion: null }), then(statuses, "updated_at", { state: "pending" }), needed) : "unknown";
 }
 
 // Which of these checks did not run and pass on that commit.
