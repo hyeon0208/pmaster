@@ -41,11 +41,12 @@ const placeOf = (f) => (f.file ? ` (${textFor(f)(`${f.file}${f.line ? `:${f.line
 // blocks[{tool, path, reason}] (refused tool calls), leaderBlocked (the leader's BLOCKED: reason), localBranch and
 // uncommitted (where a blocked task's work is), unkept (a resume found the hold only in run.json), detail and toldSecurity (the leader was given security details),
 // failedChecks (frozen checks that did not pass: check-logs.mjs), codexReplaced (why Claude took the subscribed Codex's seat)
-// mergedEarly[{pr, sha, ci, reviewers}] (its pull requests that somebody merged before the runner did, Runner.mergedEarly)
+// mergedEarly[{pr, sha, ci, reviewers}] (its pull requests that somebody merged before the
+// runner did, Runner.noticeEarlyMerge; base: the branch, when it was not main), openOnMain (Runner.settleEarly)
 // Of the run: others[{sha, title}] (commits on main that it did not merge), mainNotRun{commit of main: names of checks}.
 const openOnes = (t) => (t.findings ?? []).filter((f) => f.severity === "critical" && !f.closed);
-// Critical findings that nobody fixed are on main: only a pull request that was merged early can bring them there.
-export const openOnMain = (t) => t.status === "merged" && openOnes(t).length > 0;
+// The critical findings that nobody fixed and that are on main: only a pull request that was merged early can bring them there.
+export const openOnMain = (t) => (t.status === "merged" ? openOnes(t) : t.openOnMain ?? []);
 
 export function buildReport(run, { repo, now = new Date().toISOString(), publicRepo = false, final = null } = {}) {
   const w = textOf(run.lang).report;
@@ -68,16 +69,17 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   // Names only for the newest: with those of all six, one task could push the rest of the report out of the issue.
   const checkLines = (t) => (t.failedChecks ?? []).map((c, i, all) => checkLine(c, i === all.length - 1 ? names(c) : ""));
   const prLink = (pr) => `[#${pr}](${url(`pull/${pr}`)})`;
-  const openLines = (t) => openOnes(t).map((f) => `${w.code}${publicRepo && f.perspective === "security" ? w.securityLocal : `${titleOf(f)}${placeOf(f)}`}`);
+  const openLines = (found) => found.map((f) => `${w.code}${publicRepo && f.perspective === "security" ? w.securityLocal : `${titleOf(f)}${placeOf(f)}`}`);
   // Where what was fixed after an early merge is.
   const fixedLater = (t) => {
     if (t.status === "merged") return t.mergedEarly.some((e) => e.pr === t.pr) ? w.earlyNothing : w.earlyFixed(prLink(t.pr));
-    return t.pr ? w.earlyWaits(prLink(t.pr)) : t.localBranch ? w.onBranch(t.localBranch) : t.status === "held" ? w.earlyNothing : w.earlyGoing;
+    const rest = [t.mergedEarly.at(-1).base && w.earlyNotMain, t.pr && w.earlyWaits(prLink(t.pr)), t.localBranch && w.onBranch(t.localBranch)].filter(Boolean);
+    return rest.join(" / ") || (t.status === "held" ? w.earlyNothing : w.earlyGoing);
   };
   const L = [];
   L.push(`# ${title}`, "");
   L.push(`${w.counts(merged.length, failCount, unverified.length)}        ${duration(run.startedAt, run.endedAt ?? now, run.lang)} (${hm(run.startedAt)}~${run.endedAt ? hm(run.endedAt) : w.going})`, "");
-  L.push(w.state(run.status === "done" ? (held.length || skipped.length ? w.unfinishedHeld(held.length + skipped.length) : final?.failed ? w.unfinishedFinal : tasks.some(openOnMain) ? w.unfinishedOpen : w.complete) : run.status === "running" ? w.going : run.status === "stopped" ? w.stopped(run.stopReason) : w.failed(run.error ?? "")), "");
+  L.push(w.state(run.status === "done" ? (held.length || skipped.length ? w.unfinishedHeld(held.length + skipped.length) : final?.failed ? w.unfinishedFinal : tasks.some((t) => openOnMain(t).length) ? w.unfinishedOpen : w.complete) : run.status === "running" ? w.going : run.status === "stopped" ? w.stopped(run.stopReason) : w.failed(run.error ?? "")), "");
   L.push(w.table, "|---|---|---|---|---|");
   const rest = tasks.filter((t) => !["held", "skipped"].includes(t.status));
   const order = [...held, ...skipped, ...rest.filter((t) => t.unverified?.length), ...rest.filter((t) => !t.unverified?.length)];
@@ -98,21 +100,23 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   if (final?.failed) problems.push([w.finalFailed, [`${w.happened}${final.failed}`, ...(final.failedCheck ? [`${w.failedChecks}${checkLine(final.failedCheck, names(final.failedCheck))}`] : []), `${w.effect}${w.finalEffect}`, `${w.next}${w.finalNext}`]]);
   for (const t of tasks.filter((x) => x.mergedEarly)) {
     const open = openOnMain(t);
-    const rows = t.mergedEarly.map((e) => `${w.happened}${w.earlyWhat(prLink(e.pr), String(e.sha ?? "?").slice(0, 7))}${w.earlyChecks(e.ci ?? w.earlyUnknown, e.reviewers)}`);
-    rows.push(...(open ? openLines(t) : []), `${w.effect}${fixedLater(t)}`, `${w.next}${open ? w.earlyOpen : w.earlyNext}`);
+    const rows = t.mergedEarly.map((e) => `${w.happened}${w.earlyWhat(prLink(e.pr), String(e.sha ?? "?").slice(0, 7), e.base)}${w.earlyChecks(e.ci ?? w.earlyUnknown, e.reviewers)}`);
+    const todo = open.length ? w.earlyOpen : t.mergedEarly.at(-1).base ? w.earlyElsewhere : t.status !== "merged" && (t.pr || t.localBranch) ? w.earlyRest : w.earlyNext;
+    rows.push(...openLines(open), `${w.effect}${fixedLater(t)}`, `${w.next}${todo}`);
     problems.push([w.early(`${t.id} ${t.title}`), rows]);
   }
   for (const t of held) {
     const draft = t.pr && prLink(t.pr);
     const onMain = t.mergedEarly?.filter((e) => !e.base).map((e) => prLink(e.pr)).join(", ");
-    const rows = [`${w.happened}${t.heldReason}`, `${w.effect}${onMain ? w.heldRest(onMain, draft) : w.heldEffect(draft)}`];
+    const rows = [`${w.happened}${t.heldReason}`, `${w.effect}${onMain ? w.heldRest(onMain, draft || t.localBranch, draft) : w.heldEffect(draft)}`];
     if (t.blocks?.length) rows.push(`${w.blocked}${t.blocks.map((b) => cell(`${b.tool}${b.path ? ` ${b.path}` : ""}: ${b.reason}`)).join(" / ")}`);
     if (t.leaderBlocked) rows.push(`${w.leader}${localOnly(t) ? w.securityLocal : cell(t.leaderBlocked)}`);
     if (t.localBranch) rows.push(`${w.work}${w.onBranch(t.localBranch)}`);
     if (t.uncommitted) rows.push(`${w.work}${w.uncommitted(t.uncommitted)}`);
     if (t.attempts?.length) rows.push(`${w.tried}${t.attempts.map((a, i) => `${"①②③④⑤⑥⑦⑧⑨"[i] ?? i + 1} ${a}`).join(" ")}`);
     rows.push(...checkLines(t).map((l) => `${w.failedChecks}${l}`));
-    rows.push(...openLines(t));
+    const above = t.mergedEarly ? openOnMain(t).map((f) => f.id) : []; // told with the early merge
+    rows.push(...openLines(openOnes(t).filter((f) => !above.includes(f.id))));
     if (t.unkept) rows.push(`${w.unkept}${w.unkeptWhat}`);
     rows.push(`${w.next}${w.again(t.id)}`);
     problems.push([w.notMerged(`${t.id} ${t.title}`), rows]);
@@ -225,7 +229,7 @@ export function summary(run, lang) {
   const tasks = run.tasks ?? [];
   const n = (s) => tasks.filter((t) => t.status === s).length;
   return [
-    w.summary(run.id, run.status === "done" ? (n("held") + n("skipped") || run.final?.failed || tasks.some(openOnMain) ? w.unfinished : w.complete) : run.status),
+    w.summary(run.id, run.status === "done" ? (n("held") + n("skipped") || run.final?.failed || tasks.some((t) => openOnMain(t).length) ? w.unfinished : w.complete) : run.status),
     w.summaryCounts(n("merged"), n("held"), n("skipped"), run.endedAt && duration(run.startedAt, run.endedAt, run.lang ?? lang)),
     ...(whyEnded(run) ? [whyEnded(run)] : []),
     run.issue ? w.link(run.issue) : w.noLink,

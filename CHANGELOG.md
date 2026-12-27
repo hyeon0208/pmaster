@@ -3,7 +3,7 @@
 ## Unreleased
 
 - In `/pmx-auto`, you can merge a pull request while its task is still being worked on, and the fixes made after that are not lost. They go out as a new pull request from the latest `main`, with the same checks and reviews. Before, they could stay on the branch while the report said the task was merged.
-  - When nothing was left to fix, the task ends as done and its leader is not started again.
+  - When nothing was left to fix, the task ends as done and its leader is not started again. That holds for a task on hold too, when you merge its pull request yourself.
   - The report says which pull request was merged first, at which commit, what had been checked by then and where the later fixes are. A critical finding that nobody fixed is shown there, and the run is not called complete.
 - Connecting an existing project (`/pmx-adopt`, `scripts/pmx-init --adopt`) finds every Next.js, React + Vite and Spring Boot app, wherever it is, and proposes each with its folder, roles and check command. You approve or correct the list before anything is written. Before, only apps in some folders were found, and with several Next.js apps you had to choose one.
   - The settings get `apps` instead of `stack`, and CI installs each app in its folder.

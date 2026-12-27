@@ -30,7 +30,7 @@ export function notify(title, body, { spawn = spawnSync, platform = process.plat
 // What the notification says about an ended run.
 export function notice(run) {
   const w = textOf(run.lang).notify;
-  const left = (run.tasks ?? []).some((t) => t.status !== "merged" || openOnMain(t)) || run.final?.failed;
+  const left = (run.tasks ?? []).some((t) => t.status !== "merged" || openOnMain(t).length) || run.final?.failed;
   const title = run.status === "stopped" ? w.stopped : run.status === "failed" ? w.failed : left ? w.unfinished : w.done;
   return { title, body: [summary(run).split("\n")[1], whyEnded(run)].filter(Boolean).join("\n") };
 }
