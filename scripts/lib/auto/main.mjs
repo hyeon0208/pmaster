@@ -808,8 +808,9 @@ class Runner {
     const look = () => {
       if (run.status !== "done") return notStarted(dir, dropWaiting(dir), textOf(run.lang).runner.aheadEnded(whyEnded(run) ?? run.status));
       this.next ??= takeNext(dir);
-      // Named as the runner that starts, so that nobody else starts one meanwhile (pendingStart).
-      if (this.next) writeJson(p.start, { pid: process.pid, at: new Date().toISOString() });
+      // Named as the runner that starts, so that nobody else starts one meanwhile (pendingStart). That counts only when it is
+      // later than the end of this run, which can be this very millisecond, or ahead of a clock that was set back.
+      if (this.next) writeJson(p.start, { pid: process.pid, at: new Date(Math.max(Date.now(), Date.parse(run.endedAt) + 1)).toISOString() });
     };
     if (run.status === "done") writeJson(path.join(this.runDir, "run.json"), last); // for a window that watches it: the next takes run.json
     look();
