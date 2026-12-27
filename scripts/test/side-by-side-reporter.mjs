@@ -14,6 +14,7 @@ export default async function* reporter(source) {
     }
     const error = failed && [failed, ...inner].join("\n");
     inner = [];
-    writeSync(3, `${JSON.stringify({ name: data.name, error, skip: data.skip, todo: data.todo, ms: data.details.duration_ms })}\n`);
+    const line = JSON.stringify({ name: data.name, error, skip: data.skip, todo: data.todo, ms: data.details.duration_ms });
+    writeSync(3, `${line.replace(/[\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16)}`)}\n`); // readline ends a line at these too
   }
 }

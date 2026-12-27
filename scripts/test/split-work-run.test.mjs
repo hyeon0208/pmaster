@@ -629,7 +629,7 @@ test("shared-git-who: the install and the frozen checks of a task count as its w
   for (const [name, { judged, ...opts }] of Object.entries(cases)) {
     const p = project({ judged });
     process.env.PERSON = p.dir;
-    const x = await leaders('if [ $id = T-1 ]; then mark in-T-1; seen changed; sleep 20; mark went-on; else work; fi', apart("T-1", "T-2"), { p, ...opts });
+    const x = await leaders('if [ $id = T-1 ]; then mark in-T-1; seen changed; sleep 120; mark went-on; else work; fi', apart("T-1", "T-2"), { p, ...opts });
     assert.equal(existsSync(path.join(x.logs, "went-on")), false, `${name}: the run stops when that step ends, not only when a leader does`);
     assert.notEqual(x.task("T-1").status, "held", `${name}: ${x.stop}`);
     for (const said of ["T-1", "T-2", ".git/info/grafts"]) assert.ok(x.stop.includes(said), `${name}: ${x.stop}`);

@@ -11,12 +11,13 @@ const part = process.env.PMX_TEST_PART;
 delete process.env.PMX_TEST_PART; // not for the processes that a test starts
 const REPORTER = `--test-reporter=${new URL("side-by-side-reporter.mjs", import.meta.url).href}`;
 const parts = [];
-let count = 0;
+const names = new Set();
 
 // A part ends with the process that started it, however that one ends.
 if (part !== undefined) {
+  if (!process.channel) throw new Error("PMX_TEST_PART is only for the processes that side-by-side.mjs starts: unset it"); // else most tests would not run, and nothing would say so
   process.on("disconnect", () => process.exit(1));
-  process.channel?.unref();
+  process.channel.unref();
 }
 
 // The options that name tests, written as --option=value or as two words.
@@ -53,7 +54,10 @@ function start(n) {
 }
 
 export function test(name, ...rest) {
-  const n = count++ % PARTS;
+  // The results go by name, so a second test of that name could take the result of the first.
+  if (typeof name !== "string" || names.has(name)) throw new Error(`side-by-side: every test needs a name of its own: ${name}`);
+  const n = names.size % PARTS;
+  names.add(name);
   if (part !== undefined) {
     if (n === Number(part)) nodeTest(name, ...rest);
     return;

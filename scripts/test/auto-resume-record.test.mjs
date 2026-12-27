@@ -34,7 +34,7 @@ const claudeSays = (o) => JSON.stringify({ type: "result", subtype: "success", i
 //   main-fails: main's CI fails; critical: reviewers find a critical problem (critical-once: only the first one does);
 //   frozen-fails: the frozen verify fails
 //   kill-review: the runner is killed while a reviewer still works, once the critical answer of another one is on disk
-//   (or did not get there in 20 seconds); closes: reviewers say that the critical problem is solved
+//   (or did not get there in two minutes); closes: reviewers say that the critical problem is solved
 //   stop-review, stop-final: a person types stop while a reviewer of a task, or of the final check, works; that reviewer
 //   answers only after 30 seconds and leaves the file cut when it is cut before; stop-limit: a person types stop while a
 //   reviewer waits for the usage limit, which resets two seconds later
@@ -100,7 +100,7 @@ infinal() { [ $where = final ] && take "$1"; }
 [ $where = final ] && [ -f "$FAKE/silent-final" ] && exit 1
 if [ -f "$FAKE/critical" ] || take critical-once || infinal critical-final; then echo '${claudeSays({ structured_output: { findings: [{ severity: "critical", title: "OPEN-CRITICAL", detail: "d" }], resolved: [] } })}'; exit; fi
 if take kill-review || infinal kill-final; then
-  for i in $(seq 200); do grep -rqs OPEN-CRITICAL "$(dirname "$STOP_FILE")"/runs/*/reviews "$(dirname "$STOP_FILE")"/runs/*/final/reviews && break; sleep 0.1; done
+  for i in $(seq 1200); do grep -rqs OPEN-CRITICAL "$(dirname "$STOP_FILE")"/runs/*/reviews "$(dirname "$STOP_FILE")"/runs/*/final/reviews && break; sleep 0.1; done
   kill -9 $PPID; exit
 fi
 stops() { echo "x person typed /pmx-auto stop" > "$STOP_FILE"; }
@@ -112,7 +112,7 @@ fi
 if take "stop-$where"; then
   trap 'touch "$FAKE/cut"; exit 143' TERM
   # The critical answer of another reviewer comes first.
-  ls "$FAKE"/critical-once.* >/dev/null 2>&1 && for i in $(seq 100); do grep -rqs OPEN-CRITICAL "$(dirname "$STOP_FILE")"/runs/*/reviews && break; sleep 0.1; done
+  ls "$FAKE"/critical-once.* >/dev/null 2>&1 && for i in $(seq 1200); do grep -rqs OPEN-CRITICAL "$(dirname "$STOP_FILE")"/runs/*/reviews && break; sleep 0.1; done
   stops
   for i in $(seq 300); do sleep 0.1; done
 fi

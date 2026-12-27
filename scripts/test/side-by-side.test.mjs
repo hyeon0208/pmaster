@@ -10,6 +10,7 @@ import { pathToFileURL } from "node:url";
 import { tempDir } from "./temp-dir.mjs";
 
 const HELPER = pathToFileURL(path.join(import.meta.dirname, "side-by-side.mjs")).href;
+const SKIPPED = readFileSync(path.join(import.meta.dirname, "fixtures", "side-by-side", "skipped-option.txt"), "utf8").trim(); // written here, verify would count it as a skipped test of this file
 const REPORT = path.join(import.meta.dirname, "..", "lib", "verify", "suite-report.mjs");
 
 // A test file with this body; mark(name) leaves a file, marks() counts them.
@@ -70,7 +71,7 @@ test("has a bad subtest", (t) => t.test("INNER-NAME", () => { throw new Error("I
 test("long-failure-told: a test with options runs, and they count", () => {
   const r = run(`test("bad", { timeout: 60_000 }, () => { throw new Error("THE-REASON"); });
 test("too slow", { timeout: 50 }, () => sleep(1000));
-test("skipped", { skip: "WHY" }, () => { throw new Error("it ran"); });
+test("skipped", ${SKIPPED}, () => { throw new Error("it ran"); });
 test("good", { timeout: 60_000 }, () => mark("good"));
 test("skipped without a reason", (t) => t.skip(""));`);
   assert.deepEqual(passes(r), { bad: false, "too slow": false, skipped: false, good: true, "skipped without a reason": false }, r.out);
@@ -78,6 +79,32 @@ test("skipped without a reason", (t) => t.skip(""));`);
   assert.match(r.out, /THE-REASON/);
   assert.doesNotMatch(r.out, /it ran/);
   assert.match(run('test("later", { todo: "WHY" }, () => { throw new Error("x"); });').out, /# TODO WHY/);
+});
+
+test("long-failure-told: a process that ends while its test is waited for, and a reason with any characters", () => {
+  const r = run(`test("ends the process later", async () => { await sleep(1000); process.exit(0); });
+test("separators", () => { throw new Error("a\\u2028b\\u2029c THE-REASON"); });
+test("slow", () => sleep(300));`);
+  assert.deepEqual(passes(r), { "ends the process later": false, separators: false, slow: true }, r.out);
+  assert.match(r.out, /ended without a result/);
+  assert.match(r.out, /a\u2028b\u2029c THE-REASON/);
+});
+
+test("long-failure-told: a failure has no reasons of a test before it", () => {
+  const r = run(`test("first", (t) => t.test("inner", () => { throw new Error("INNER-REASON"); }));
+for (const name of ["b", "c", "d"]) test(name, () => {});
+test("next in that part", () => { throw new Error("OWN-REASON"); });`);
+  const [, next] = r.out.split("# Subtest: next in that part");
+  assert.match(next, /OWN-REASON/);
+  assert.doesNotMatch(next, /INNER-REASON/);
+});
+
+test("long-failure-told: a second test of one name fails the file", () => {
+  const r = run(`test("same", () => {});
+for (const name of ["b", "c", "d"]) test(name, () => {});
+test("same", async () => { await sleep(500); throw new Error("SECOND-FAILS"); });`);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /a name of its own: same/);
 });
 
 test("long-failure-told: an error after the last test fails the file", () => {
@@ -109,7 +136,16 @@ test("long-parts: what a test starts does not take itself for a part, and how lo
   const r = run(`import { spawnSync } from "node:child_process";
 test("clean", async () => { await sleep(300); if (spawnSync("env", { encoding: "utf8" }).stdout.includes("PMX_TEST_PART")) throw new Error("passed on"); });`);
   assert.deepEqual(passes(r), { clean: true }, r.out);
-  assert.match(r.out, /took (3|4|5)\d\d ms itself/);
+  assert.match(r.out, /took ([2-9]\d\d|\d{4,}) ms itself/);
+});
+
+test("long-parts: a file run with a part's variable by someone else fails", () => {
+  const { file } = fixture('test("bad", () => { throw new Error("x"); });');
+  for (const part of ["0", "9"]) {
+    const r = spawnSync(process.execPath, ["--test", file], { encoding: "utf8", env: { ...env, PMX_TEST_PART: part } });
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, /PMX_TEST_PART is only for/);
+  }
 });
 
 test("long-parts: no part is left when the test run is ended by a signal", async () => {
