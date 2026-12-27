@@ -228,6 +228,7 @@ export function npmFolders(target, a) {
   const isMember = (dir, top) => {
     const { workspaces } = packageOf(target, top);
     const globs = [workspaces?.packages ?? workspaces ?? []].flat().map(String);
+    if (!path.posix.matchesGlob) return globs.length > 0; // Node before 20.17: every app below a workspace counts as a member
     const isIn = (glob) => path.posix.matchesGlob(path.posix.relative(top, dir), glob.replace(/^\.\//, "").replace(/\/$/, ""));
     return globs.some((g) => !g.startsWith("!") && isIn(g)) && !globs.some((g) => g.startsWith("!") && isIn(g.slice(1)));
   };

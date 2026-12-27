@@ -32,6 +32,7 @@ Reviewers: 2 (size normal, range default, risky: scripts/lib/apps.mjs)
 | 다른 앱 옆의 독립 Android 앱을 묻지 않음 (bugs-1의 1, critical) | accepted | 재현함. Flutter, React Native, Expo, Capacitor, Cordova 앱의 `android/`만 뺌. 테스트를 더함 |
 | 답에서 정한 Spring 모듈을 계속 물음 (bugs-1의 2) | accepted | 재현함. 빌드의 맨 위가 아니라 Spring Boot를 쓰는 모듈을 물음. 테스트를 더함 |
 | 기록이 이 브랜치와 다름 (bugs-1의 4) | accepted | 옛 브랜치 이야기 두 줄을 지우고 작업 번호를 고침 |
+| 옛 Node에 `matchesGlob`이 없어 멈춤 (bugs-1, 2회차) | accepted | 재현함. 그 함수가 없으면 workspace 아래의 앱을 전처럼 모두 멤버로 봄 |
 
 ### Fresh start decision
 
