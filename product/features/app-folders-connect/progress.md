@@ -10,3 +10,9 @@
 - 2026-12-27 decision: 앱은 있는데 검사 명령이 없으면 `checks: []`를 적고, 연결할 때와 `scripts/verify`가 매번 알림. `npm init`이 적는 가짜 `test`는 명령으로 보지 않음 — 늘 실패하는 검사는 꺼지게 됨. 의견 셋 일치(Q3) (by 자율 작업)
 - 2026-12-27 decision: 앱으로 보는 기준은 `questions.md` Q4의 a. 모르는 것은 질문 하나로 묶고, 고친 답 파일로 돌려도 찾았는데 답에 없는 앱을 알림. 의견 셋 일치 (by 자율 작업)
 - 2026-12-27 decision: CODEOWNERS의 lint·구조 규칙 줄은 `apps`로 연결한 프로젝트에서 역할로 넣고, `stack`으로 연결한 옛 프로젝트는 업데이트해도 그대로 둠 — "이미 연결한 프로젝트는 그대로". 의견 셋 일치(Q5) (by 자율 작업)
+- 2026-12-27 decision: React + Vite 앱은 `index.html`이 있어야 앱으로 봄(`frontend/`는 전처럼 의존성만으로) — Vite로 만드는 라이브러리를 앱으로 짐작하지 않으려고 (by 자율 작업)
+- 2026-12-27 decision: 앱이 여러 개일 때 CI의 Java는 Spring Boot 앱 가운데 가장 높은 버전 — 작업 하나에 Java를 하나만 설치하고, 낮은 버전으로는 높은 쪽이 빌드되지 않음 (by 자율 작업)
+- 2026-12-27 iteration 1: 구현 전 app-find, app-propose, app-connected 셋 다 실패(커밋 1aeb29c), 구현 뒤 셋 다 통과. 연결 초안이 `frontend`, `backend` 대신 `apps`를 적으므로 `nextjs-adopt`, `pmx-adopt`, `skill-chain` 테스트의 기대값이나 입력을 새 목록에 맞춤. 옛 답 파일의 기대값은 그대로 둠
+- 2026-12-27 확인 못 함: 사람이 쓰는 실제 저장소를 연결해 `scripts/verify --all`까지 돌려 보기. 테스트가 만든 저장소로만 확인함
+- 2026-12-27 확인 못 함: 여러 앱을 설치하는 `pmaster.yml`을 GitHub Actions에서 실제로 돌려 보기. 적힌 줄만 확인함
+- 2026-12-27 확인 못 함: 실제 Claude Code 창에서 `/pmx-adopt`가 앱 목록을 보여 주고 승인을 묻는지. 스킬 글만 확인함

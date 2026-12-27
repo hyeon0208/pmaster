@@ -87,6 +87,7 @@ test("app-find: of a Gradle or Maven build only the modules that start on their 
   const { apps, checks } = draft(build);
   assert.deepEqual(apps, [{ path: "server/api", stack: "spring-boot", roles: SERVER }, { path: "server/batch", stack: "spring-boot", roles: SERVER }]);
   assert.deepEqual(checks.map((c) => [c.name, c.cwd, c.paths]), [["server-test", "server", ["server/"]]], "one check for the build, which tests every module");
+  assert.deepEqual(draft({ "settings.gradle.kts": "", "build.gradle.kts": 'plugins { id("org.springframework.boot") version "4.1.3" apply false }\n', ...under("server", spring) }).apps.map((a) => a.path), ["server"], "a build of its own inside another one");
   assert.deepEqual(draft(under("api", { "pom.xml": "<project><parent><artifactId>spring-boot-starter-parent</artifactId></parent></project>\n", "src/main/java/App.java": MAIN })).apps, [{ path: "api", stack: "spring-boot", roles: SERVER }]);
 });
 
@@ -182,7 +183,7 @@ test("app-propose: a project whose apps have no command can be connected, fails 
   const dir = sample({ ...under("apps/shop", next()), ...under("server", { "build.gradle.kts": BOOT, "src/main/kotlin/App.kt": MAIN }) });
   const r = connect(dir);
   assert.match(r.stdout, /To check:[\s\S]*no check or test script[^\n]*apps\/shop/);
-  assert.match(r.stdout, /server[^\n]*gradlew/);
+  assert.match(r.stdout, /no gradlew[^\n]*"server"/);
   assert.deepEqual(appRuns(dir, ["apps/shop/app/page.tsx", "server/build.gradle.kts"]), []);
   assert.match(appNotes({ root: dir, config: configOf(dir) }).join("\n"), /no check for apps\/shop, server/);
   assert.doesNotMatch(read(dir, "PLAN.md"), /default checks/, "no default check runs either");

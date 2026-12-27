@@ -268,7 +268,7 @@ const newApps = (a) => [
   ...(a.backend !== "none" ? [{ path: "backend", stack: a.backend, roles: ["server"] }] : []),
 ];
 
-// An adopted project, and one made before there was "apps", says its stacks in "stack".
+// A project made before there was "apps", or connected with answers that have none, says its stacks in "stack".
 export function workflowConfig(a, { stackOnly = Boolean(a.adopt) } = {}) {
   const c = { $schema: "./workflow.schema.json", maxIterations: 3, maxSameFailure: 3, git: gitBlock(a) };
   c.design = a.design;
@@ -277,8 +277,9 @@ export function workflowConfig(a, { stackOnly = Boolean(a.adopt) } = {}) {
   c.crossReview = { enabled: false, reviewers: [] }; // cross-review: off until a person runs scripts/pmx-config cross-review
   if (a.adopt) c.adopted = true; // pmx-init --adopt only (adopt-root-package)
   if (a.checks) c.checks = a.checks; // pmx-init --adopt only
-  if (!stackOnly) {
-    if (newApps(a).length) c.apps = newApps(a);
+  const apps = a.apps ?? (stackOnly ? undefined : newApps(a));
+  if (apps) {
+    if (apps.length) c.apps = apps;
     return json(c);
   }
   const stack = {};

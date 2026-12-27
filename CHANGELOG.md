@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Connecting an existing project (`/pmx-adopt`, `scripts/pmx-init --adopt`) finds every Next.js, React + Vite and Spring Boot app, wherever it is, and proposes each with its folder, roles and check command. You approve or correct the list before anything is written. Before, only apps in some folders were found, and with several Next.js apps you had to choose one.
+  - The settings get `apps` instead of `stack`, and CI installs each app in its folder.
+  - What the files do not settle is asked under `To check`: an app of another stack, a folder name the list cannot take, a Next.js app without visible server code, an app without a check or test command.
+  - `"./"` in the `paths` of a check means every file. It is used for an app at the top of the repository.
+  - **Projects connected before stay as they are**, and an answers file with `frontend` and `backend` still works. The two cannot stand beside `apps`.
 - A new project has folders named by what they are for: `web/` (screens), `backend/` (server) and `design/` (design pages). Before, screens were in `frontend/` and design pages in `frontend/design/`. The setup screen and `/pmx-start` show the folders of each setup before you choose, and the settings list the apps (`apps`) instead of `stack`.
   - **A project made before keeps its folders, CI and settings.** An update puts files where your project has them. Only the text of `frontend/design/AGENTS.md` changes: it says where to put skills you add yourself.
 - `workflow.config.json` can list the apps of a project: `"apps": [{ "path": "web", "stack": "react-vite", "roles": ["screen"] }]`. An app in `web/`, `apps/shop` or the project root now gets the same checks, version comparison, review and guidance as one in `frontend/` or `backend/`.
