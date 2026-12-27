@@ -11,6 +11,7 @@ import { onPrompt, statusText } from "../lib/auto/hook.mjs";
 import * as runner from "../lib/auto/main.mjs";
 import { paths, pidAlive, readJson, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { textOf } from "../lib/auto/text.mjs";
+import { watch } from "../lib/auto/watch.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const REPO = path.join(import.meta.dirname, "..", "..");
@@ -36,7 +37,9 @@ case "$*" in
   *protection*|*rulesets*|*"/rules/"*) exit 1 ;;
   *check-runs*) echo '${check("Verify")}'; echo '${check("Verify (base checks)")}' ;;
   "pr create"*) echo "$6" >> "$FAKE/prs"; echo "https://example.com/o/r/pull/$(grep -c . "$FAKE/prs")" ;;
-  "pr merge"*) git -C "$FAKE/project" push -q origin "$last:refs/heads/main" && echo "$last" > "$FAKE/merged-$3" ;;
+  "pr merge"*) # one squashed commit, as GitHub makes it
+    export GIT_DIR="$FAKE/o.git" GIT_AUTHOR_NAME=g GIT_AUTHOR_EMAIL=g@g GIT_COMMITTER_NAME=g GIT_COMMITTER_EMAIL=g@g
+    git merge-base --is-ancestor main "$last" && squashed=$(git commit-tree "$last^{tree}" -p main -m "squashed $3") && git update-ref refs/heads/main "$squashed" && echo "$squashed" > "$FAKE/merged-$3" ;;
   "pr view"*) if [ -f "$FAKE/merged-$3" ]; then echo "{\\"state\\":\\"MERGED\\",\\"mergeCommit\\":{\\"oid\\":\\"$(cat "$FAKE/merged-$3")\\"}}"; else echo '{"state":"OPEN"}'; fi ;;
 esac
 exit 0
@@ -68,6 +71,9 @@ exe(path.join(bin, "pmset"), "#!/bin/sh\necho AC Power\n");
 exe(path.join(bin, "caffeinate"), "#!/bin/sh\nexit 0\n");
 exe(path.join(bin, "osascript"), '#!/bin/sh\necho "$*" >> "$FAKE/notices"\n');
 Object.assign(process.env, { PMX_AUTO_HOME: tempDir("ahw-home-"), PMX_AUTO_WORK: tempDir("ahw-work-"), PMX_AUTO_POLL_MS: "20", PMX_AUTO_NOTIFY: "1", PATH: `${bin}${path.delimiter}${process.env.PATH}` });
+// The runner believes it is on macOS, so what it tells the person is seen on every platform (CI is Linux).
+const mac = path.join(bin, "mac.mjs");
+writeFileSync(mac, 'Object.defineProperty(process, "platform", { value: "darwin" });');
 const WINDOW = { CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ATTENDED: "1" };
 const T = textOf("ko");
 const WORDS = "나머지 작업들은 자율작업으로 진행해줘";
@@ -109,7 +115,7 @@ function project() {
     writeFileSync(path.join(dir, file), text);
   };
   cpSync(path.join(REPO, "scripts", "lib"), path.join(dir, "scripts", "lib"), { recursive: true });
-  cpSync(path.join(REPO, "scripts", "pmx-auto"), path.join(dir, "scripts", "pmx-auto"));
+  for (const f of ["pmx-auto", "check-secrets"]) cpSync(path.join(REPO, "scripts", f), path.join(dir, "scripts", f));
   // Every runner of the project says where it lies.
   const main = path.join(dir, "scripts", "lib", "auto", "main.mjs");
   writeFileSync(main, `${readFileSync(main, "utf8")}\n;(await import("node:fs")).appendFileSync(process.env.FAKE + "/ran", import.meta.url + "\\n");\n`);
@@ -126,7 +132,7 @@ function project() {
   g("fetch", "-q", "origin");
   const state = stateDir(dir);
   const p = paths(state);
-  const env = { ...process.env, FAKE: fake, STOP_FILE: p.stop };
+  const env = { ...process.env, FAKE: fake, STOP_FILE: p.stop, NODE_OPTIONS: `--import=${mac}` };
   const talk = path.join(fake, "talk.jsonl");
   const list = path.join(fake, "tasks.json");
   let said = 60; // minutes ago; every sentence has a time of its own
@@ -137,12 +143,17 @@ function project() {
     leader: (id, text) => writeFileSync(path.join(fake, `leader-${id}`), `${text}\n`),
     run: () => readJson(p.run),
     status: () => statusText(state, "ko"),
+    // Whether origin has a commit, on any branch, that has this text.
+    onOrigin: (text) => gitIn(origin)("log", "--all", "--format=%s", `-S${text}`) !== "",
     onMain: (file) => spawnSync("git", ["--git-dir", origin, "show", `main:${file}`], { encoding: "utf8" }).stdout,
     // Somebody else merges to main; this computer has not fetched it.
     mainMoves(files) {
       const other = path.join(fake, `other-${readdirSync(fake).length}`);
       const og = clone(other);
-      for (const [file, text] of Object.entries(files)) writeFileSync(path.join(other, file), text);
+      for (const [file, text] of Object.entries(files)) {
+        mkdirSync(path.dirname(path.join(other, file)), { recursive: true });
+        writeFileSync(path.join(other, file), text);
+      }
       og("add", "-A");
       og("commit", "-qm", "main moved");
       og("push", "-q", "origin", "HEAD:refs/heads/main");
@@ -242,6 +253,7 @@ test("carry-branch: a conflict with main is solved by the leader of that task", 
   t.branch("feat/login", [["change the shared file", { "shared.js": "a\nmine\nc\n", [ACCEPTANCE]: criteria("as approved") }]]);
   t.g("checkout", "-q", "main"); // git moves a branch of commits it rebases, when nobody has it checked out and this is set
   t.g("config", "rebase.updateRefs", "true");
+  const tip = t.g("rev-parse", "feat/login");
   t.mainMoves({ "shared.js": "a\ntheirs\nc\n" });
   t.leader("T-1", 'git rebase origin/main || { printf "a\\ntheirs and mine\\nc\\n" > shared.js; git add shared.js; GIT_EDITOR=true git rebase --continue; }; work');
   await t.handsOver([task(1, { from: "feat/login" })]);
@@ -249,7 +261,7 @@ test("carry-branch: a conflict with main is solved by the leader of that task", 
   t.is({ "T-1": "merged" });
   assert.match(t.read("told-T-1"), /git rebase/);
   assert.equal(t.onMain("shared.js"), "a\ntheirs and mine\nc\n");
-  assert.equal(t.g("show", "feat/login:shared.js"), "a\nmine\nc");
+  assert.equal(t.g("rev-parse", "feat/login"), tip);
 });
 
 test("carry-branch: what only a merge commit of the branch changed is not lost without a word", async () => {
@@ -293,7 +305,105 @@ test("carry-branch: a task whose branch holds the commits of another one is not 
   await t.ended();
   t.is({ "T-1": "held", "T-2": "skipped" });
   assert.equal(t.read("told-T-2"), "");
+  // The report of a public repository has this reason, and the name of a branch that nobody pushed may tell too much.
+  const { heldReason } = t.run().tasks[1];
+  assert.match(heldReason, /T-1/);
+  assert.doesNotMatch(heldReason, /feat\//);
 });
+
+test("carry-branch: a branch built on another one brings only its own commits, once that one is merged", async () => {
+  const t = project();
+  t.branch("feat/login", [["the login", { "login.js": "login\n" }], ["a better login", { "login.js": "better login\n" }]]);
+  t.branch("feat/cart", [["the cart", { "cart.js": "cart\n" }]], "feat/login");
+  t.g("checkout", "-q", "main");
+  t.g("config", "rebase.updateRefs", "true"); // git would move both branches with their commits
+  const tips = () => t.g("rev-parse", "feat/login", "feat/cart");
+  const before = tips();
+  t.mainMoves({ "news.js": "news\n" });
+  await t.handsOver([task(1, { from: "feat/login" }), task(2, { from: "feat/cart" })]);
+  await t.ended();
+  t.is({ "T-1": "merged", "T-2": "merged" });
+  assert.equal(t.read("log-T-2").trim(), "the cart");
+  assert.doesNotMatch(t.read("told-T-2"), /conflicts/);
+  assert.equal(t.onMain("login.js"), "better login\n");
+  assert.equal(t.onMain("cart.js"), "cart\n");
+  assert.equal(tips(), before);
+});
+
+test("carry-branch: a secret in the history of the branch never leaves this computer", async () => {
+  const t = project();
+  const token = `ghp_${"x7Kq9Lm2Np4Rs6Tv"}${"8Wy0Zb1Cd3Ef5Gh7Jk9M"}`;
+  t.branch("feat/login", [["the login", { "login.js": `const key = "${token}";\n` }], ["without the key", { "login.js": "login\n" }]]);
+  await t.handsOver([task(1, { from: "feat/login" }), task(2)]);
+  await t.ended();
+  t.is({ "T-1": "held", "T-2": "merged" });
+  assert.equal(t.run().tasks[0].heldReason, T.runner.secretScan);
+  assert.ok(!t.onOrigin(token));
+  assert.ok(!t.log().includes(token));
+  assert.equal(t.read("told-T-1"), "", "no leader works for nothing");
+});
+
+test("carry-branch: a branch that changes what only a person may change is left out, and so is what is built on it", async () => {
+  const t = project();
+  t.branch("feat/ci", [["a workflow", { ".github/workflows/more.yml": "on: push\n" }]]);
+  t.branch("feat/on-ci", [["more", { "more.js": "more\n" }]], "feat/ci");
+  for (const [name, file, text] of [["feat/config", "workflow.config.json", "{}"], ["feat/hooks", ".claude/settings.json", '{"hooks":{}}']]) t.branch(name, [["settings", { [file]: text }]]);
+  const none = await t.handOver([task(1, { from: "feat/config" }), task(2, { from: "feat/hooks" })]);
+  assert.notEqual(none.code, 0);
+  t.nothingStarted();
+  t.g("checkout", "-q", "main");
+  const shown = await t.handsOver([task(1, { from: "feat/ci" }), task(2, { from: "feat/on-ci" }), task(3)]);
+  assert.ok(shown.includes(T.start.leftOutWhy.personOnly()), shown);
+  const run = await t.ended();
+  t.is({ "T-3": "merged" });
+  assert.deepEqual(run.leftOut.map((x) => x.id), ["T-1", "T-2"]);
+  assert.ok(!t.onOrigin("on: push"));
+});
+
+test("carry-branch: what only a person may change is not pushed either when it changes after the handover", async () => {
+  const t = project();
+  t.branch("feat/login", [["the login", { "login.js": "login\n" }]]);
+  t.leader("T-1", "mkdir -p .github/workflows; echo 'on: push' > .github/workflows/more.yml; work");
+  await t.handsOver([task(1, { from: "feat/login" })]);
+  await t.ended();
+  t.is({ "T-1": "held" });
+  assert.match(t.run().tasks[0].heldReason, /\.github\/workflows\/more\.yml/);
+  assert.ok(!t.onOrigin("on: push"));
+});
+
+const PLAN = "product/features/login/intent.md";
+const plan = (confirmed, text = "") => `# Login${text}\n\n<!-- pmx:hard-decisions -->\n## Hard to undo\n\n- drop the table: ${confirmed ? "확인: 2026-12-27" : "확인: 아직"}\n`;
+for (const [name, onMain, onBranch, later, starts] of [
+  ["that the branch confirmed is no reason to wait", plan(false), plan(true), null, true],
+  ["that main got after the branch began still waits for a person", plan(true), plan(true, " again"), plan(false), false],
+  ["whose plan the branch deleted still waits for a person", plan(false), null, null, false],
+]) {
+  test(`carry-branch: a decision ${name}`, async () => {
+    const t = project();
+    t.g("checkout", "-q", "main");
+    t.put("TASKS.md", TASKS_MD.replaceAll("-> verify", "-> feature: login -> verify"));
+    t.put(PLAN, onMain);
+    t.g("add", "-A");
+    t.g("commit", "-qm", "the plan");
+    t.g("push", "-q", "origin", "HEAD:refs/heads/main");
+    t.g("fetch", "-q", "origin");
+    if (onBranch) t.branch("feat/login", [["the plan", { [PLAN]: onBranch, [ACCEPTANCE]: criteria("as approved") }]]);
+    else {
+      t.branch("feat/login", [["the login", { "login.js": "login\n" }]]);
+      t.g("rm", "-q", PLAN);
+      t.g("commit", "-qm", "no plan");
+    }
+    t.g("checkout", "-q", "main");
+    if (later) t.mainMoves({ [PLAN]: later });
+    // The second task has the same feature and begins at main, where the branch's word does not count.
+    const r = await t.handOver([task(1, { from: "feat/login" }), task(2)]);
+    if (!starts) return assert.notEqual(r.code, 0), t.nothingStarted();
+    assert.equal(r.code, 0, r.all);
+    const run = await t.ended();
+    t.is({ "T-1": "merged" });
+    assert.deepEqual(run.leftOut.map((x) => x.id), ["T-2"]);
+  });
+}
 
 test("carry-branch: the skill commits only its own changes, and leaves out a task it cannot bring to a clean point", () => {
   const skill = readFileSync(path.join(REPO, ".claude", "skills", "pmx-auto", "SKILL.md"), "utf8");
@@ -346,8 +456,7 @@ test("carry-clean: the check before a start names uncommitted files and has no �
 test("carry-clean: a folder cannot turn merging on when main has it off, and a main without the tools starts nothing", async () => {
   const off = project();
   const config = readFileSync(path.join(off.dir, "workflow.config.json"), "utf8");
-  off.mainMoves({ "workflow.config.json": config.replace('"autoMerge":true', '"autoMerge":false') });
-  off.g("fetch", "-q", "origin");
+  off.mainMoves({ "workflow.config.json": config.replace('"autoMerge":true', '"autoMerge":false') }); // not fetched here
   const r = await off.handOver([task(1)]);
   assert.notEqual(r.code, 0);
   assert.ok(r.all.includes(T.check.autoMerge[0]), r.all);
@@ -360,6 +469,12 @@ test("carry-clean: a folder cannot turn merging on when main has it off, and a m
   const none = await bare.handOver([task(1)]);
   assert.notEqual(none.code, 0);
   assert.match(none.all, /scripts\//);
+  assert.deepEqual(readdirSync(path.join(bare.state, "runs")), [], "nothing of it stays");
+
+  const on = project();
+  on.mainMoves({ "news.js": "news\n", "workflow.config.json": config });
+  on.g("update-ref", "refs/remotes/origin/main", on.g("commit-tree", "HEAD^{tree}", "-m", "older"));
+  assert.equal((await on.command("check")).all.split("\n").filter((l) => l.startsWith("✗") && l.includes(T.check.autoMerge[0])).length, 0);
   assert.equal(bare.read("told-T-1"), "");
 });
 
@@ -400,6 +515,32 @@ test("queue-next: a run that ends with a held task is followed by the next, with
   assert.deepEqual(run.leftOut.map((x) => x.id).sort(), ["T-2", "T-4"]);
 });
 
+test("queue-next: a held task that is handed over again comes with the task that needs it", async () => {
+  const t = project();
+  t.leader("T-1", `if [ -f "$FAKE/at-work-T-3" ]; then work; else answer='BLOCKED: x'; fi`);
+  t.leader("T-3", "hold; work");
+  await t.handsOver([task(1), task(3)]);
+  await t.atWork("T-3");
+  await t.handsOver([task(1), task(2, { depends: ["T-1"], dependsWhy: "uses the login" })]);
+  t.flag("go-T-3");
+  await t.ended();
+  t.is({ "T-1": "merged", "T-2": "merged" });
+});
+
+test("queue-next: a branch built on one that the run before merged brings only its own commits", async () => {
+  const t = project();
+  t.branch("feat/login", [["the login", { "login.js": "login\n" }], ["a better login", { "login.js": "better login\n" }]]);
+  t.branch("feat/cart", [["the cart", { "cart.js": "cart\n" }]], "feat/login");
+  t.leader("T-1", "hold; work");
+  await t.handsOver([task(1, { from: "feat/login" })]);
+  await t.atWork("T-1");
+  await t.handsOver([task(2, { from: "feat/cart" })]);
+  t.flag("go-T-1");
+  await t.ended();
+  t.is({ "T-2": "merged" });
+  assert.equal(t.read("log-T-2").trim(), "the cart");
+});
+
 for (const [name, reason] of [["a safety stop", "git config changed"], ["the usage limit", "weekly usage limit"]]) {
   test(`queue-next: after ${name} nothing that waits is started, and the person is told`, async () => {
     const t = project();
@@ -420,6 +561,8 @@ for (const [name, reason] of [["a safety stop", "git config changed"], ["the usa
 for (const [name, change, why] of [
   ["merging is turned off", (t) => t.put("workflow.config.json", readFileSync(path.join(t.dir, "workflow.config.json"), "utf8").replace('"autoMerge":true', '"autoMerge":false')), T.check.autoMerge[0]],
   ["the check before a start has a ✗", (t) => rmSync(path.join(t.dir, ".github"), { recursive: true }), T.check.ci[1]],
+  ["merging is turned off on main by somebody else", (t) => t.mainMoves({ "workflow.config.json": readFileSync(path.join(t.dir, "workflow.config.json"), "utf8").replace('"autoMerge":true', '"autoMerge":false') }), T.check.autoMerge[0]],
+  ["somebody else's change to main says that a person has to decide it", (t) => t.mainMoves({ "TASKS.md": TASKS_MD.replace("T-2 [backend]", "T-2 [decision]") }), "[decision]"],
   ["a person has to decide it", (t) => t.put("TASKS.md", TASKS_MD.replace("T-2 [backend]", "T-2 [decision]")), "[decision]"],
 ]) {
   test(`queue-next: when its turn comes and ${name}, it is not started`, async () => {
@@ -461,4 +604,29 @@ test("queue-next: work behind a run of an older version is refused, since that o
   assert.notEqual(r.code, 0);
   assert.ok(r.all.includes(T.handover.busy), r.all);
   t.nothingStarted();
+});
+
+test("queue-next: a window that follows a run sees its last lines, also when the next one has begun", async () => {
+  const dir = tempDir("ahw-watch-");
+  const p = paths(dir);
+  const run = (id, more) => ({ id, lang: "ko", startedAt: new Date().toISOString(), tasks: [{ id: "T-1", title: "Login", status: "merged" }], ...more });
+  const [first, second] = ["20261227-000000", "20261227-000001"];
+  const log = path.join(p.runDir(first), "log.jsonl");
+  const event = (reason) => `${JSON.stringify({ at: new Date().toISOString(), event: "stop", reason })}\n`;
+  mkdirSync(path.dirname(log), { recursive: true });
+  writeFileSync(log, event("early"));
+  writeJson(p.run, run(first, { status: "running", pid: process.pid }));
+  const said = [];
+  await watch(dir, {
+    follow: true, lang: "ko", write: (line) => said.push(line),
+    sleep: async () => {
+      writeFileSync(log, event("early") + event("late"));
+      writeJson(path.join(p.runDir(first), "run.json"), run(first, { status: "done", pid: null, endedAt: new Date().toISOString() }));
+      writeJson(p.run, run(second, { status: "running", pid: process.pid }));
+    },
+  });
+  const all = said.join("\n");
+  assert.equal(all.split("early").length, 2, all);
+  assert.ok(all.indexOf("late") > all.indexOf("early"), all);
+  assert.ok(all.includes(T.watch.next));
 });

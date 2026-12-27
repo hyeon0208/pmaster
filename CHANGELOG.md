@@ -15,10 +15,12 @@
   - "Started" is said only when the run has really started. Otherwise the reason is shown.
 - Autonomous work that you hand over in words goes on from the branch at hand. Its commits, approved plan and criteria are used as they are, without a merge first and without a new plan. Your branch itself is never changed. Before, every task began at `main`.
   - Only commits are handed over. The AI first commits what it changed in the conversation; a task whose changes it may not commit, or that share a file with somebody else's, is left out and named.
+  - A branch that changes `.github/`, `workflow.config.json` or `.claude/settings.json` is left out: only a person changes these. When such a change comes into work that goes on from a branch during the run, the task is held and not pushed.
+  - Every commit of the branch has to pass the secret scan before anything is pushed. Otherwise the task is held.
 - Work that you hand over in words while autonomous work is running waits, and starts by itself when that run is done. `/pmx-auto status` shows what waits, and `/pmx-auto stop` ends both. When the run before it is stopped, fails or meets the usage limit, the waiting work is not started and you are told.
 - WEAKER: `/pmx-auto` starts when your folder has uncommitted files. They stay as they are and are not part of the work. Before, it did not start.
 - `/pmx-auto` takes its runner and checking tools from `main` on GitHub. Before, it copied them from your folder, so changes that nobody had reviewed could judge the work.
-  - `git.autoMerge` has to be on in `main` too, not only in your folder.
+  - `git.autoMerge` has to be on in `main` too, not only in your folder. A start fetches `main` first, so a change you just merged counts.
   - It does not start when `main` cannot be read, has no `scripts/`, or has a pmaster from before this change. Merge the pmaster update first.
 - `/pmx-auto` and its start answer work in a background window too. A start answer that does not count now always says why.
 - `workflow.config.json` can list the apps of a project: `"apps": [{ "path": "web", "stack": "react-vite", "roles": ["screen"] }]`. An app in `web/`, `apps/shop` or the project root now gets the same checks, version comparison, review and guidance as one in `frontend/` or `backend/`.

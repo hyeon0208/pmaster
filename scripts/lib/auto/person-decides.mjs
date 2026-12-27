@@ -32,8 +32,9 @@ function linesFor(entry, lines) {
 // copies: the project's files as the folder has them, as origin/main has them, each a function that gives the text of a
 // path or null. They make one set of records: what either says counts, and depends lead from one to the other. For each
 // task of the list the reason a person decides it, or null: { kind: "decision" | "unconfirmed" | "behind", of: the task or
-// feature it is about }. A task that no copy has open is finished: nothing beyond it counts.
-export function personDecides(copies, tasks) {
+// feature it is about }. A task that no copy has open is finished: nothing beyond it counts. plansFor: the copies whose plans
+// count for the task of that number, when they are not the same for all.
+export function personDecides(copies, tasks, plansFor = () => copies) {
   const lines = copies.flatMap((read) => parseTaskLines(read("TASKS.md") ?? ""));
   const numbered = (id) => lines.filter((l) => l.id && l.id === numberOf(id));
   const isFinished = (id) => numbered(id).length > 0 && !numbered(id).some(isOpen);
@@ -42,7 +43,7 @@ export function personDecides(copies, tasks) {
     if (seen.has(line)) return null;
     seen.add(line);
     if (line.tags.includes("decision")) return { kind: "decision", of: line.id ?? line.title };
-    if (line.feature && copies.some((read) => unconfirmed(read(`product/features/${line.feature}/intent.md`)))) return { kind: "unconfirmed", of: line.feature };
+    if (line.feature && plansFor(line.id).some((read) => unconfirmed(read(`product/features/${line.feature}/intent.md`)))) return { kind: "unconfirmed", of: line.feature };
     return firstOf(line.depends, (id) => behind(id, seen));
   };
   const ofEntry = (entry, seen) => {

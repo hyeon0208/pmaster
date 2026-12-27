@@ -67,21 +67,24 @@ export async function watch(dir, { follow = false, wait = false, lang = undefine
   if (!run && !pendingStart(dir, run)) return write(textOf(lang).hook.noRun), 1;
   let seen = 0;
   let own = null; // the run's id, known once its runner has taken run.json
+  const show = () => {
+    if (wait) return;
+    const r = lines(dir, run, seen, lang);
+    seen = r.next;
+    for (const l of r.out) write(l);
+  };
   for (;;) {
     const now = readJson(paths(dir).run) ?? run;
     if (own && now.id !== own) {
       run = readJson(path.join(paths(dir).runDir(own), "run.json")) ?? run;
+      show(); // what it still wrote after the last look
       break;
     }
     run = now;
     const start = own ? null : pendingStart(dir, run);
     if (!start) own = run.id;
     if (start?.failed) return write(`— ${textOf(lang).notify.startFailed}${start.error ? `: ${start.error}` : ""}`), 1;
-    if (!start && !wait) {
-      const r = lines(dir, run, seen, lang);
-      seen = r.next;
-      for (const l of r.out) write(l);
-    }
+    if (!start) show();
     if (!(follow || wait) || !(start || runAlive(dir, run))) break;
     await sleep(3000);
   }
