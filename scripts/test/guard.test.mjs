@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { checkBash, codeownersText, decide, parse } from "../lib/guard.mjs";
+import { assertCpuUnder } from "./cpu-time.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const guard = path.join(import.meta.dirname, "..", "lib", "guard.mjs");
@@ -787,9 +788,9 @@ test("guard-grouped-commands: names of blocked tools that are only values, patte
 
 test("guard-grouped-commands: groups nested four deep are judged within a second", () => {
   const nested = (n) => (n ? `echo $(echo a${n} # x\n { ${nested(n - 1)}; } ; ${[1, 2, 3].map(() => nested(n - 1)).join("; ")})` : "git status");
-  const start = performance.now();
-  assert.equal(blocked(nested(4)), null);
-  assert.ok(performance.now() - start < 1000, `${Math.round(performance.now() - start)} ms`);
+  assertCpuUnder(1000, () => {
+    assert.equal(blocked(nested(4)), null);
+  });
 });
 
 test("guard-grouped-same-rules: the other rules hold in a group, and what passes without the group passes in it", () => {
@@ -964,18 +965,18 @@ test("guard-comment-quotes: a blocked command that is only in a comment or in qu
 });
 
 test("guard-comment-quotes: 5,000 lines with a comment are judged within two seconds", () => {
-  const start = performance.now();
-  assert.equal(blocked(`${"echo ${x} # don't\n".repeat(5000)}git status`), null);
-  assert.ok(performance.now() - start < 2000, `${Math.round(performance.now() - start)} ms`);
+  assertCpuUnder(2000, () => {
+    assert.equal(blocked(`${"echo ${x} # don't\n".repeat(5000)}git status`), null);
+  });
 });
 
 test("guard-substitution-end: nested and never closed $( … ) with comments and heredocs are judged within two seconds", () => {
   const nested = (n) => (n ? `echo "$(cat <<'E'\n(it's\nE\necho a${n} # don't\n{ ${nested(n - 1)}; }; bash -c '# say "hi\n${n}'; ${nested(n - 1)}\n)"` : "git status");
-  const start = performance.now();
-  assert.equal(blocked(nested(3)), null);
-  assert.ok(blocked(nested(3).replaceAll("git status", PUSH)));
-  for (const open of ["echo $(", 'echo "$(', "echo $(( ", "cat <( # don't\n"]) blocked(`${open.repeat(1000)}ls`);
-  assert.ok(performance.now() - start < 2000, `${Math.round(performance.now() - start)} ms`);
+  assertCpuUnder(2000, () => {
+    assert.equal(blocked(nested(3)), null);
+    assert.ok(blocked(nested(3).replaceAll("git status", PUSH)));
+    for (const open of ["echo $(", 'echo "$(', "echo $(( ", "cat <( # don't\n"]) blocked(`${open.repeat(1000)}ls`);
+  });
 });
 
 test("guard-substitution-end: a command after or in a $( … ) is judged, whatever heredoc, comment or case is in it", () => {
@@ -1086,9 +1087,9 @@ test("guard-behind-tools: ordinary commands, and blocked ones that are only text
 
 test("guard-behind-tools: more than ten tools in front of a command are blocked, and judged in time", () => {
   assert.equal(blocked(`${"nohup ".repeat(10)}git status`), null);
-  const start = performance.now();
-  for (const tool of ["nohup ", "timeout 5 ", "xargs -n 1 "]) assert.match(blocked(`${tool.repeat(50)}git status`) ?? "", /run it without them/);
-  assert.ok(performance.now() - start < 2000, `${Math.round(performance.now() - start)} ms`);
+  assertCpuUnder(2000, () => {
+    for (const tool of ["nohup ", "timeout 5 ", "xargs -n 1 "]) assert.match(blocked(`${tool.repeat(50)}git status`) ?? "", /run it without them/);
+  });
 });
 
 // T-172: the command behind a package runner is judged as if it stood alone. Strings for the guard function only; none is run.
@@ -1183,11 +1184,11 @@ test("guard-package-runners: a script or test that is only given a review file i
 });
 
 test("guard-package-runners: many options and runners in front of each other are judged in time", () => {
-  const start = performance.now();
-  assert.match(blocked(`npx ${"--a b ".repeat(200)}ls`) ?? "", /too long to check/);
-  assert.equal(blocked(`npx ${"--a b ".repeat(20)}ls`), null);
-  for (const c of [`${"npx --a ".repeat(50)}ls`, `${"npm --a b exec --c ".repeat(50)}ls`, `${"pnpm exec -c --a ".repeat(50)}ls`]) blocked(c);
-  assert.ok(performance.now() - start < 2000, `${Math.round(performance.now() - start)} ms`);
+  assertCpuUnder(2000, () => {
+    assert.match(blocked(`npx ${"--a b ".repeat(200)}ls`) ?? "", /too long to check/);
+    assert.equal(blocked(`npx ${"--a b ".repeat(20)}ls`), null);
+    for (const c of [`${"npx --a ".repeat(50)}ls`, `${"npm --a b exec --c ".repeat(50)}ls`, `${"pnpm exec -c --a ".repeat(50)}ls`]) blocked(c);
+  });
 });
 
 // Two commands on one line with the same words are two commands when the folder or the input file differs.
@@ -1284,10 +1285,10 @@ test("guard-find-exec: -exec rm is a delete like -delete, and every place find s
 
 test("guard-find-exec: many places, many commands and find in find are judged in time", () => {
   const places = Array.from({ length: 100 }, (_, i) => `d${i}`).join(" ");
-  const start = performance.now();
-  assert.equal(blocked(`find ${places} ${"-exec wc -l {} \\; ".repeat(100)}`), null);
-  assert.equal(blocked(`${"find a b c d -execdir ".repeat(8)}wc -l {} \\;`), null);
-  assert.ok(performance.now() - start < 2000, `${Math.round(performance.now() - start)} ms`);
+  assertCpuUnder(2000, () => {
+    assert.equal(blocked(`find ${places} ${"-exec wc -l {} \\; ".repeat(100)}`), null);
+    assert.equal(blocked(`${"find a b c d -execdir ".repeat(8)}wc -l {} \\;`), null);
+  });
   assert.ok(blocked(`find ${places} scripts/lib ${"-exec wc -l {} \\; ".repeat(100)} -exec tee {} \\;`), "the last place and the last command");
 });
 

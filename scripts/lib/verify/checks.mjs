@@ -4,6 +4,8 @@ import path from "node:path";
 import { hasCommand, runWithRetry } from "./run.mjs";
 
 const SCRIPTS_DIR = path.join(import.meta.dirname, "..", "..");
+// Long enough for a check that is only slow: pmaster's own suite takes 23 minutes on a laptop. A hung one is cut sooner (IDLE_SEC).
+const CHECK_LIMIT_SEC = 40 * 60;
 
 function readPackage(dir) {
   try {
@@ -131,5 +133,5 @@ export async function runCheck(check, root, logPath, env = {}) {
   if (check.nodeModules && needsInstall(path.join(root, check.nodeModules))) {
     return { ...base, status: "inconclusive", reason: `no node_modules in ${check.nodeModules}. Run npm ci there.` };
   }
-  return { ...base, ...(await runWithRetry(check.cmd, path.join(root, check.cwd), logPath, 1200, env)) };
+  return { ...base, ...(await runWithRetry(check.cmd, path.join(root, check.cwd), logPath, CHECK_LIMIT_SEC, env)) };
 }
