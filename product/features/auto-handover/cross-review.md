@@ -128,3 +128,39 @@ Reviewers: 3 (size large, range default, risky: scripts/lib/auto/hook.mjs)
 | Alternative | Choice | Reason |
 |---|---|---|
 
+## Review (code) 2026-12-27 23:38 auto-handover
+
+Reviewers: 2 (size small, range default, risky: scripts/lib/review/lineup.mjs)
+
+### Lineup
+
+| Seat | Perspectives | Persona | By | Note |
+|---|---|---|---|---|
+| bugs-1 | bugs, goal, security | senior developer (backend or frontend, by the files changed) | Claude sub-agent |  |
+| fresh-2 | fresh, structure, tests | chief architect | Codex subscription (codex) |  |
+
+### Opinions
+
+#### fresh-2: Codex subscription (codex)
+
+제공된 변경 내용에서 중요한 문제는 발견하지 못했습니다. `transcript-lines.mjs`를 위험 파일 분류와 기존 테스트 목록에 함께 추가했으며, 예문 변경도 문서 규칙에 맞습니다.
+
+검토 범위는 제공된 자료로 한정됩니다. 전체 테스트가 실제로 무엇을 검증하는지는 발췌된 내용만으로 확인할 수 없습니다.
+
+사용한 에이전트·플러그인·스킬: 없음. 참고 자료: 제공된 intent, acceptance, diff.
+
+### Leader decision
+
+<!-- The leader checks every point itself and writes accepted or rejected with the reason. No majority vote. -->
+
+| Point (seat) | Decision | Reason |
+|---|---|---|
+| `handover-steps` 테스트가 `AGENTS.md`의 한국어 예문으로 줄을 찾아 실패함 (bugs-1) | accepted | 재현함. 테스트가 영어 문장으로 줄을 찾게 고침. 확인하는 내용은 그대로임 |
+
+### Fresh start decision
+
+<!-- The fresh-start seat gives alternatives, not fixes. For each, pick one: keep (go on as planned), change now, or next task (write it in TASKS.md), and the reason. -->
+
+| Alternative | Choice | Reason |
+|---|---|---|
+

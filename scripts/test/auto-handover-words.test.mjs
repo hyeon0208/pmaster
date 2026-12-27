@@ -549,7 +549,7 @@ test("window-any: /pmx-auto and [start] work in a background window, and a start
 test("handover-steps: the AI knows what to do when a person hands work over, and the docs say what counts", () => {
   const read = (rel) => readFileSync(path.join(REPO, rel), "utf8");
   // Every session has AGENTS.md; pmx-auto itself is off, so it has to be named there.
-  const pointer = read("AGENTS.md").split("\n").find((l) => /자율작업/.test(l));
+  const pointer = read("AGENTS.md").split("\n").find((l) => /go on as autonomous work/.test(l));
   assert.ok(pointer?.includes(".claude/skills/pmx-auto/SKILL.md") && /Handing over/.test(pointer), "AGENTS.md sends the AI to the section");
   const section = read(".claude/skills/pmx-auto/SKILL.md").split(/^## /m).find((x) => x.startsWith("Handing over")) ?? "";
   for (const [what, words] of Object.entries({
