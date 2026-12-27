@@ -1,0 +1,26 @@
+{
+  "feature": "suite-time-limit",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "long-check-runs",
+      "description": "20분을 넘겨도 계속 일하는 검사는 끊기지 않고 40분에 끊긴다. 멈춘 검사는 지금처럼 먼저 끊긴다",
+      "steps": [
+        "시계를 100배 빠르게 한 채 25분 동안 일하는 검사를 돌리면 통과함",
+        "끝나지 않고 계속 일하는 검사는 2,400초에 끊기고 통과로 세어지지 않음",
+        "CPU도 쓰지 않고 출력도 없는 검사는 그 전에 멈춘 것으로 끊김"
+      ],
+      "verify": "node --test --test-name-pattern '^suite-limit:' scripts/test/suite-time-limit.test.mjs"
+    },
+    {
+      "id": "judged-by-cpu",
+      "description": "guard의 '시간 안에 판단' 테스트는 컴퓨터가 바빠도 CPU 시간 2초 기준으로 통과하고, 정말 느린 판단은 여전히 실패한다",
+      "steps": [
+        "기다리기만 한 시간은 세지 않음",
+        "CPU를 기준보다 많이 쓰면 실패하고 쓴 시간을 알림",
+        "guard 테스트 5곳이 모두 이 방법으로 2초를 잼"
+      ],
+      "verify": "node --test --test-name-pattern '^judged-by-cpu:' scripts/test/suite-time-limit.test.mjs"
+    }
+  ]
+}

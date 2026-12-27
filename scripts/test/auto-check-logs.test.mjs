@@ -12,6 +12,7 @@ import { leaderPrompt, Runner } from "../lib/auto/main.mjs";
 import { keepHolds } from "../lib/auto/record.mjs";
 import { buildReport, publish } from "../lib/auto/report.mjs";
 import { setStop } from "../lib/auto/state.mjs";
+import { assertCpuUnder } from "./cpu-time.mjs";
 import { commit, fakeBin, lastResult, tempProject, verify } from "./verify-helpers.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
@@ -225,9 +226,9 @@ test("failed-tests-named: two attempts that fail in different tests name both, a
 test("failed-tests-named: a very long line does not hold verify up", async () => {
   const { failedTests } = await import("../lib/verify/signature.mjs");
   const long = ["a > ".repeat(50_000), `FAIL a${" ".repeat(100_000)}b`];
-  const start = performance.now();
-  assert.deepEqual(failedTests([...long, "✖ inner (2.7ms)"].join("\n")), ["inner"]);
-  assert.ok(performance.now() - start < 2000, `${Math.round(performance.now() - start)} ms`);
+  assertCpuUnder(2000, () => {
+    assert.deepEqual(failedTests([...long, "✖ inner (2.7ms)"].join("\n")), ["inner"]);
+  });
 });
 
 const inCode = (text) => [...text.matchAll(/`([^`]*)`/g)].map((m) => m[1]);
