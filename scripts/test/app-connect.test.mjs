@@ -4,9 +4,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { analyze } from "../lib/install/adopt.mjs";
+import { adoptPlan, analyze } from "../lib/install/adopt.mjs";
 import { normalize } from "../lib/install/answers.mjs";
 import { appNotes, selectChecks } from "../lib/verify/checks.mjs";
 import { at, commitAll, digestOf, env, git, landAdopt, out, read, releasedThenHere, source, update, write, wtOf } from "./pmx-update-helpers.mjs";
@@ -89,6 +89,31 @@ test("app-find: of a Gradle or Maven build only the modules that start on their 
   assert.deepEqual(checks.map((c) => [c.name, c.cwd, c.paths]), [["server-test", "server", ["server/"]]], "one check for the build, which tests every module");
   assert.deepEqual(draft({ "settings.gradle.kts": "", "build.gradle.kts": 'plugins { id("org.springframework.boot") version "4.1.3" apply false }\n', ...under("server", spring) }).apps.map((a) => a.path), ["server"], "a build of its own inside another one");
   assert.deepEqual(draft(under("api", { "pom.xml": "<project><parent><artifactId>spring-boot-starter-parent</artifactId></parent></project>\n", "src/main/java/App.java": MAIN })).apps, [{ path: "api", stack: "spring-boot", roles: SERVER }]);
+});
+
+test("connect-found: a Spring Boot app is found when a version catalog or a plugin of the project's own brings Spring", () => {
+  const catalog = { "gradle/libs.versions.toml": '[plugins]\nspring-boot = { id = "org.springframework.boot", version = "4.1.3" }\n', "settings.gradle.kts": 'include("server")\n', gradlew: "#!/bin/sh\n" };
+  const byAlias = "plugins {\n    alias(libs.plugins.spring.boot)\n}\ndependencies { implementation(libs.spring.boot.starter.web) }\n";
+  const server = [{ path: "server", stack: "spring-boot", roles: SERVER }];
+  const found = draft({ ...catalog, "server/build.gradle.kts": byAlias, "server/src/main/kotlin/App.kt": MAIN });
+  assert.deepEqual(found.apps, server);
+  assert.deepEqual(found.checks.map((c) => c.name), ["gradle-test"]);
+  assert.deepEqual(draft({ ...catalog, "server/build.gradle.kts": byAlias }).apps, server, "by the plugin alone");
+  assert.deepEqual(draft({ ...catalog, "server/build.gradle.kts": 'plugins { id("my.spring") }\n', "server/src/main/kotlin/App.kt": MAIN }).apps, server, "by what starts");
+  const library = draft({ ...catalog, "server/build.gradle.kts": "dependencies { implementation(libs.spring.boot.starter.web) }\n" });
+  assert.deepEqual(library.apps, []);
+  assert.match(noteOn(library.notes, "do not say what they are"), /"path"/, "uses Spring Boot, but nothing says it is an app");
+});
+
+test("connect-asked: an app of another stack inside a found app or inside another unknown one is asked about too", () => {
+  const { apps, notes } = draft({
+    ...under("apps/shop", { ...next(), "app/api/route.ts": ROUTE }), ...under("apps/shop/mobile", { "pubspec.yaml": "name: shop\n", "android/app/build.gradle": 'plugins { id "com.android.application" }\n' }),
+    ...under("tools", { "go.mod": "module tools\n" }), ...under("tools/panel", { "package.json": pkg({ dev: "astro dev" }, { astro: "6.0.0" }) }),
+  });
+  assert.deepEqual(apps.map((a) => a.path), ["apps/shop"]);
+  const asked = noteOn(notes, "do not say what they are");
+  for (const folder of ["apps/shop/mobile", "tools", "tools/panel"]) assert.ok(asked.includes(JSON.stringify(folder)), `${folder}\n${asked}`);
+  assert.doesNotMatch(asked, /android/, "the Android part of a mobile app is not an app of its own");
 });
 
 test("app-find: an unknown stack is asked about and not listed; libraries and tools are not asked about", () => {
@@ -212,6 +237,65 @@ test("app-propose: with an edited answers file the preview still names what it l
   assert.equal(out(dir, "status", "--porcelain"), "");
 });
 
+test("connect-asked: with an edited answers file, what its list does not settle is still asked", () => {
+  const dir = sample({ ...under("apps/shop", next({ check: "x" })), ...under("apps/my site", vite()), ...under("mobile", { "pubspec.yaml": "name: shop\n" }), ...under("api", { "go.mod": "module api\n" }) });
+  const { answers } = analyze(dir);
+  const preview = (...apps) => { const r = adopt(dir, ["--answers", answersFile(dir, { ...answers, apps })]); assert.equal(r.status, 0, r.stdout + r.stderr); return r.stdout.slice(r.stdout.indexOf("To check:")); };
+  const [shop] = answers.apps;
+  const some = preview(shop, { path: "mobile", stack: "flutter", roles: SCREEN });
+  assert.match(some, /do not say what they are: "api"\./, "mobile is settled, api is not");
+  assert.match(some, /no server code found[^\n]*apps\/shop/);
+  assert.match(some, /apps\/my site[^\n]*Rename/);
+  const all = preview({ ...shop, roles: BOTH }, { path: "mobile", stack: "flutter", roles: SCREEN }, { path: "api", stack: "go", roles: SERVER });
+  assert.doesNotMatch(all, /do not say what they are|no server code found/);
+});
+
+test("connect-install: CI installs exactly the npm apps, whatever their roles, and sets up Java when something needs it", () => {
+  const nest = under("api", { "package.json": pkg({ start: "nest start", test: "x" }, { "@nestjs/core": "12.0.0" }), "package-lock.json": "{}" });
+  const listed = (files, apps, more = []) => {
+    const dir = sample(files);
+    const { answers } = analyze(dir);
+    connect(dir, "--answers", answersFile(dir, { ...answers, apps: [...apps, ...answers.apps], checks: [...(answers.checks ?? []), ...more] }));
+    return [installs(dir), /java-version/.test(read(dir, ".github/workflows/pmaster.yml"))];
+  };
+  const API = { path: "api", stack: "nestjs", roles: SERVER }, API_CHECK = { name: "api-test", cwd: "api", command: "npm test", paths: ["api/"], needs: ["npm"] };
+  assert.deepEqual(listed(nest, [API], [API_CHECK]), [["api", "api"], false], "only a server");
+  assert.deepEqual(listed({ ...nest, ...under("server", spring) }, [API], [API_CHECK]), [["api", "api"], true], "beside a Spring Boot server");
+  const flutter = { path: "mobile", stack: "flutter", roles: SCREEN };
+  assert.deepEqual(listed({ ...under("mobile", { "pubspec.yaml": "name: shop\n" }), ...under("server", spring) }, [flutter]), [[], true], "no line for a frontend/ that is not there");
+  const vue = under("frontend", { "package.json": pkg({ dev: "vite", test: "x" }, { vue: "4.0.0" }), "package-lock.json": "{}" });
+  assert.deepEqual(listed(vue, []), [["frontend", "frontend"], false], "a check of a folder that is not in the list");
+  assert.deepEqual(listed({ "settings.gradle.kts": "", "build.gradle.kts": "kotlin { jvmToolchain(21) }\n", gradlew: "#!/bin/sh\n" }, []), [[], true], "a Gradle check without an app");
+});
+
+test("app-propose: the skills and guides cover every app of the list, in whichever order they are written", () => {
+  const dir = sample(THREE);
+  const { answers } = analyze(dir);
+  const planned = (apps) => { const r = normalize({ ...answers, apps }, { adopt: true }); assert.deepEqual(r.errors, []); return [...adoptPlan(r.answers, dir).create.keys()].filter((f) => /^(\.claude\/skills|docs\/experts)\//.test(f)).sort(); };
+  const files = planned(THREE_APPS);
+  for (const f of [".claude/skills/fe-feat/SKILL.md", ".claude/skills/be-feat/SKILL.md", "docs/experts/frontend.md", "docs/experts/backend.md"]) assert.ok(files.includes(f), f);
+  assert.deepEqual(planned([...THREE_APPS].reverse()), files);
+});
+
+test("app-propose: two apps whose folders give one check name can be connected, since their own checks have two", () => {
+  const dir = sample({ ...under("apps/shop", next({ check: "x" })), ...under("apps-shop", next({ check: "x" })) });
+  connect(dir);
+  assert.deepEqual(configOf(dir).checks.map((c) => c.name).sort(), ["apps-shop-check", "apps-shop-check-2"]);
+  assert.equal(spawnSync(process.execPath, ["scripts/check-config.mjs"], { cwd: dir, env }).status, 0);
+});
+
+test("app-propose: the Node version of an app is taken only from a file of the project", () => {
+  const dir = sample({ ...under("apps/shop", next()), "apps/shop/.nvmrc": "24\n" });
+  connect(dir);
+  assert.equal(read(dir, ".nvmrc"), "24\n");
+  const linked = sample(under("apps/shop", next()));
+  writeFileSync(path.join(path.dirname(linked), "elsewhere"), "not a version\n");
+  symlinkSync("../../../elsewhere", path.join(linked, "apps/shop/.nvmrc"));
+  commitAll(linked, "link");
+  connect(linked);
+  assert.equal(read(linked, ".nvmrc"), read(repo, ".nvmrc"));
+});
+
 test("app-propose: an app of an npm workspace is installed where the workspace is, and a missing lock is pointed out", () => {
   const { "package-lock.json": _, ...noLock } = next();
   const dir = sample({ "package.json": pkg({}, {}, { workspaces: ["apps/*"] }), "package-lock.json": "{}", ...under("apps/shop", noLock) });
@@ -220,6 +304,9 @@ test("app-propose: an app of an npm workspace is installed where the workspace i
   const inner = sample({ ...under("web", { "package.json": pkg({}, {}, { workspaces: ["shop", "admin"] }), "package-lock.json": "{}" }), ...under("web/shop", noLock), ...under("web/admin", noLock) });
   connect(inner);
   assert.deepEqual(installs(inner), ["web", "web"], "once in each job");
+  const outside = sample({ "package.json": pkg({}, {}, { workspaces: { packages: ["./packages/*"] } }), "package-lock.json": "{}", ...under("apps/shop", noLock), ...under("packages/web", noLock) });
+  assert.match(connect(outside).stdout, /apps\/shop has no package-lock\.json/);
+  assert.deepEqual(installs(outside), ["apps/shop", "apps/shop"], "the workspace does not name it");
   const alone = sample(under("apps/shop", noLock));
   assert.match(connect(alone).stdout, /apps\/shop has no package-lock\.json/);
   assert.deepEqual(installs(alone), ["apps/shop", "apps/shop"]);
