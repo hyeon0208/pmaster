@@ -96,10 +96,13 @@
 - [ ] T-201 [scripts] T-119의 기획 리뷰에서 찾음(전부터 있던 동작): 보안 지적을 받은 작업이 머지되면 리더의 한 줄 요약과 정한 것이 공개 저장소의 보고서 이슈에 나옴. 치명적이지 않은 보안 지적은 고치지 않은 채 머지될 수 있어, 고친 코드가 이미 공개됐다는 이유가 늘 맞지는 않음. 고치지 않은 보안 지적이 남은 작업의 요약(두 곳)과 정한 것 목록을 가릴지, 머지 뒤에도 가리는 PR 글·테스트 이름과 기준을 맞출지 정함 -> depends: T-119 -> files: scripts/lib/auto/report.mjs, scripts/test/auto.test.mjs, docs/wiki/architecture/autonomous-merge-gate.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: an unfixed security finding is not told by a merged task's summary
 - [ ] T-202 [scripts] T-113의 기획에서 찾음(급하지 않음, 전부터 있던 동작): 고정 검사(`scripts/lib/auto/main.mjs`의 `frozenChecks`)가 검사할 폴더의 `package.json`을 쓸 때 있던 파일 위에 그대로 씀. 설정 파일처럼 있던 것을 지우고 새 파일로 쓰게 하고, 그 자리가 보통 파일이 아닌 커밋으로도 시험함 -> depends: T-113 -> files: scripts/lib/auto/main.mjs, scripts/test/auto-guard.test.mjs -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: frozen checks write package.json as a new file
 - [ ] T-204 [scripts] T-203의 1회차 검토에서 남긴 것(bugs-1-r1-7, 급하지 않음): `scripts/test/side-by-side.mjs`(한 파일의 테스트를 프로세스 여럿으로 나눠 돌림)의 이름이 `split-work-run`의 완료 기준 `side-by-side`(자율 작업이 작업을 함께 만듦)와 겹침. `test-in-parts.mjs` 같은 이름으로 바꿈. 완료 기준 `long-test-files`의 명령이 `side-by-side.test.mjs`를 적고 있어 사람이 그 명령을 바꾸는 것을 승인해야 함 -> depends: T-203 -> files: scripts/test/, product/features/long-test-files/acceptance.json -> verify: `node --test scripts/test/` -> skill: pmx-run -> commit: refactor: name the helper that runs a file's tests in parts
+- [ ] T-210 [scripts] T-209에서 찾음: 자율 작업의 세션이 띄운 것으로 보이는 프로세스가 세션이 끝난 뒤에도 남음. 2026-12-26에 시작한 `ex` 3개가 입력 없이 헛돌며 35시간 동안 코어 약 2개를 썼고(작업 폴더 `/private/tmp/gcq-review-…`, 부모가 이미 끝남), 다른 리뷰가 띄운 서버와 `ugrep`도 남아 있었음. 어느 세션이 띄웠는지는 폴더 이름으로 짐작함. 세션이 끝나거나 끊길 때 자기 묶음을 떠난 자식까지 찾아 끝내는 법을 정함(사람이 띄운 것은 건드리지 않음) -> files: scripts/lib/auto/claude.mjs, scripts/test/ -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: a session of autonomous work leaves no process behind
 
 ## In Progress
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
+
+- [ ] T-209 [scripts] (사용자 요청 2026-12-27) 자율 작업 20261226-144214의 두 번째 최종 점검에서 나온 문제: T-203 뒤에도 전체 테스트가 20분 제한에 걸려 INCONCLUSIVE가 됨. 멈춘 것이 아니라 느린 것이고(이 컴퓨터에서 22분 39초), 바쁠 때 guard의 "시간 안에 판단" 테스트도 실패함. 검사 하나의 제한을 40분으로 늘리고 그 테스트는 CPU 시간으로 잼 -> depends: T-203 -> feature: suite-time-limit -> files: scripts/lib/verify/checks.mjs, scripts/test/guard.test.mjs, scripts/test/cpu-time.mjs, scripts/test/suite-time-limit.test.mjs, CHANGELOG.md -> verify: `node --test scripts/test/suite-time-limit.test.mjs scripts/test/guard.test.mjs` -> skill: pmx-run -> commit: fix: a check that is only slow gets 40 minutes
 
 ## Completed
 
