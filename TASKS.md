@@ -100,6 +100,7 @@
 
 ## In Progress
 
+- [ ] T-215 [scripts][docs] 자율 작업 20261227-112738의 최종 점검에서 나온 문제(FINAL-FIX): T-213 뒤로 테스트 셋이 실패함. 프로젝트마다 들어가는 `AGENTS.md`의 예문을 영어로 바꾸고, 대화 기록을 읽는 `scripts/lib/transcript-lines.mjs`를 위험한 작업으로 셈 -> depends: T-213 -> feature: final-check-red-tests -> files: AGENTS.md, scripts/lib/review/lineup.mjs, scripts/test/one-reviewer-default.test.mjs, scripts/test/auto-handover-words.test.mjs, docs/wiki/architecture/autonomous-review.md, docs/wiki/policy/autonomous-merge.md -> verify: `node --test scripts/test/one-reviewer-default.test.mjs scripts/test/auto-handover-words.test.mjs scripts/test/pmx-init.test.mjs scripts/test/pmx-adopt.test.mjs` -> skill: pmx-run -> commit: fix: shipped rules are English again and the transcript reader counts as risky
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
