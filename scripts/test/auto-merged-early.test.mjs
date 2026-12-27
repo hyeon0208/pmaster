@@ -73,6 +73,7 @@ case "$*" in
     echo "$3" >> "$FAKE/own"; node "${bin}/merge-pr.mjs" "$3" squash "$last" ;;
   "pr view"*)
     [ -f "$FAKE/mute" ] && exit 1
+    [ -f "$FAKE/at-view" ] && . "$FAKE/at-view"
     if [ -f "$FAKE/pr-$3.json" ]; then cat "$FAKE/pr-$3.json"
     elif [ -f "$FAKE/pr-$3" ]; then echo "{\\"number\\":$3,\\"state\\":\\"OPEN\\",\\"baseRefName\\":\\"main\\",\\"headRefOid\\":\\"$(git --git-dir="$FAKE/o.git" rev-parse "refs/heads/$(cat "$FAKE/pr-$3")")\\"}"
     else exit 1; fi ;;
@@ -134,7 +135,7 @@ function night({ lang = "en", leader, reviews = [], verify, ready }) {
   if (ready) put(fake, "at-ready", ready);
   reviews.forEach((step, i) => step && put(fake, `review-${i + 1}`, step));
 
-  const x = { prompts: [], o: (...a) => gitIn(fake)("--git-dir=o.git", ...a) };
+  const x = { prompts: [], order: [], o: (...a) => gitIn(fake)("--git-dir=o.git", ...a) };
   x.has = (f) => existsSync(path.join(fake, f));
   x.read = (f) => (x.has(f) ? readFileSync(path.join(fake, f), "utf8").trim() : "");
   x.onMain = (f) => x.o("show", `main:${f}`);
@@ -157,6 +158,7 @@ function night({ lang = "en", leader, reviews = [], verify, ready }) {
     }
     r.leader = async (task, wt, prompt) => {
       const n = x.prompts.push(prompt);
+      x.order.push(task.id);
       Object.assign(task, { leaderBlocked: null, sessionId: "s" });
       const commit = (files) => {
         for (const [f, text] of Object.entries(files)) put(wt, f, text);
@@ -164,7 +166,7 @@ function night({ lang = "en", leader, reviews = [], verify, ready }) {
         gitIn(wt)("commit", "-qm", "work");
       };
       if (n > 9) setStop(r.dir, "end of the test"); // no test needs more; never loop
-      else leader({ n, x, task, commit, stop: () => setStop(r.dir, STOP), block: (why) => { task.leaderBlocked = why; } });
+      else leader({ n, x, task, commit, addTask: (id) => put(r.p.runDir(r.run.id), "added.jsonl", `${JSON.stringify({ id, title: id, why: "w", task: task.id })}\n`), stop: () => setStop(r.dir, STOP), block: (why) => { task.leaderBlocked = why; } });
       return { ok: true, text: "SUMMARY: the summary\nDONE" };
     };
     const late = setTimeout(() => setStop(r.dir, "end of the test"), HUNG_MS);
@@ -178,6 +180,7 @@ function night({ lang = "en", leader, reviews = [], verify, ready }) {
   };
   x.resume = () => go("resume");
   x.record = () => new Runner(dir, "resume").p.run;
+  x.add = (f, text) => put(fake, f, text);
   x.remove = (f) => rmSync(path.join(fake, f));
   return go("run");
 }
@@ -438,22 +441,36 @@ test("early-merge-report: a run that is stopped tells what is open on main and w
   assert.ok(said.includes("THE-PROBLEM") && said.includes(w.earlyOpen) && said.includes(w.onBranch(`auto/${x.run.id}/T-1`)), said);
 });
 
+test("early-merge-report: also when a resume notices the merge and is stopped before the task goes on", async () => {
+  const w = textOf("en").report;
+  const x = await night({ leader: firstThenFix, reviews: [REMEMBER + FOUND], verify: `grep -q fixed a.js && ${STOP_NOW}` });
+  assert.equal(x.run.status, "stopped");
+  x.merges(1, "squash", x.read("first"));
+  x.add("at-view", STOP_NOW);
+  await x.resume();
+  assert.equal(x.prompts.length, 2);
+  const said = problemOf(x.body, "en");
+  assert.ok(said.includes("THE-PROBLEM") && said.includes(w.earlyOpen) && said.includes(w.onBranch(`auto/${x.run.id}/T-1`)), said);
+});
+
 test("early-merge-report: main's CI that fails on the early merge gets its fix, also when the task is held", async () => {
   for (const held of [false, true]) {
     const x = await night({
-      leader: ({ n, x, task, commit, block }) => {
+      leader: ({ n, x, task, commit, block, addTask }) => {
         if (n === 1) twoCommits(commit);
         // The second pull request waits until main is fixed: a person merges it meanwhile.
         if (task.fixesMain && !held) x.merges(2, "squash", x.o("rev-parse", `refs/heads/${x.read("pr-2")}`));
         if (task.fixesMain) commit({ [CRITERIA.replace("/f/", "/g/")]: criteria("g"), "b.js": lines("b") });
-        else if (n > 1 && held) block("stuck");
+        else if (task.id === "T-2") commit({ [CRITERIA.replace("/f/", "/h/")]: criteria("h"), "c.js": lines("c") });
+        else if (n > 1 && held) block("stuck", addTask("T-2"));
         else if (n === 2) commit({ "a.js": lines("fixed") });
       },
       reviews: [mergeNow(1) + RED_MAIN + FOUND],
     });
     assert.equal(x.task.status, held ? "held" : "merged", x.task.heldReason);
     assert.equal(x.run.tasks.find((t) => t.fixesMain)?.status, "merged", `held: ${held}`);
-    assert.equal(x.prompts.length, 3, "no leader is started for what a person merged while it waited");
+    // Main is fixed before another task starts, and no leader is started for what a person merged while it waited.
+    assert.deepEqual(x.order, ["T-1", "T-1", "MAIN-FIX-1", ...(held ? ["T-2"] : [])]);
   }
 });
 

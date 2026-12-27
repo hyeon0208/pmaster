@@ -796,10 +796,12 @@ class Runner {
         }
         for (const t of run.tasks.filter((x) => x.status === "skipped")) t.status = "todo";
         await this.pass();
+        await this.askHeld();
       }
-      await this.askHeld();
-      if (!this.stopped() && run.tasks.some((t) => t.status === "merged" || t.mergedEarly?.some((e) => !e.base))) await this.finalCheck();
-      await this.askHeld(); // the final check may have taken an hour
+      if (!this.stopped() && run.tasks.some((t) => t.status === "merged" || t.mergedEarly?.some((e) => !e.base))) {
+        await this.finalCheck();
+        await this.askHeld(); // it may have taken an hour
+      }
       run.status = this.stopped() ? "stopped" : "done";
       if (this.stopped()) run.stopReason = readFileSync(this.p.stop, "utf8").trim().replace(/^\S+ /, "");
     } catch (e) {
