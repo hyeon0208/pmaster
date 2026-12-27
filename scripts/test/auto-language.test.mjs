@@ -272,6 +272,9 @@ test("no-stray-korean: person-visible words live in the table, complete in every
     assert.doesNotMatch(source(TEXT[lang]), HANGUL);
     inLang(TEXT[lang].config.intro.join("\n"), lang, "pmx-config auto");
   }
+  // The patterns that read a person's sentence stay out of what a person reads.
+  const shown = ({ said, ...rest }) => Object.values(rest).flatMap(function flat(v) { return v && typeof v === "object" ? Object.values(v).flatMap(flat) : [v]; });
+  for (const lang of LANGS) assert.deepEqual(shown(TEXT[lang]).filter((v) => typeof v === "string" && /\(\?[:!=<]|\\[sbdS]/.test(v)), [], `${lang}: a pattern in a text`);
   for (const cfg of [{}, { docsLanguage: "fr" }, { docsLanguage: "toString" }, undefined, "{ not json"]) assert.equal(configLang(repo(cfg).dir), "en", JSON.stringify(cfg));
   assert.equal(configLang(repo({ docsLanguage: "zh" }).dir), "zh");
   assert.equal(textOf(undefined), TEXT.en);

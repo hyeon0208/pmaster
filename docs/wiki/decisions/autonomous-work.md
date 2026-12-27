@@ -17,6 +17,7 @@ description: 자율 작업(/pmx-auto)에서 무엇을 왜 골랐고, 무엇을 �
 | 바뀐 git 설정은 되돌리고 계속, 표시가 바뀌면 멈춤 | 설정 하나 때문에 죄 없는 작업까지 그 밤에 끝나지 못함 | 리더마다 저장소를 따로 주기 | hyeonjun | [0032](../../adr/0032-changed-git-settings-are-put-back.md) |
 | main 보호 규칙 없이도 시작하고, 이 컴퓨터에서 검사한 변경은 CI를 기다리지 않음 | 무료 요금제의 비공개 저장소는 규칙을 걸 수 없음. 같은 검사를 두 번 기다림 | 규칙을 필수로 두기 | hyeonjun | [0033](../../adr/0033-main-rule-optional-and-ci-not-awaited.md) |
 | 자율 작업 세션의 git은 이 컴퓨터의 저장소에만 닿음 | 스크립트가 부른 push가 사람의 로그인으로 올라갈 수 있었음 | 로그인 없는 읽기는 남기기, 운영체제로 격리하기 | AI | [0041](../../adr/0041-session-git-reaches-only-this-computer.md) |
+| 사람이 친 말로도 시작하고, 누가 쳤는지는 대화 기록으로 확인함 | 자러 가는 사람이 명령어와 버튼을 기다려야 했고, 백그라운드 창에서는 시작되지 않았음 | 말한 뒤 화면을 확인하기, 창의 환경 변수로만 보기 | hyeonjun | [0050](../../adr/0050-a-persons-words-start-autonomous-work.md) |
 
 "AI"는 자율 작업이 정했고 사람이 검토하지 않은 결정이다.
 

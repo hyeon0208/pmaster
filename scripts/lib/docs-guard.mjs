@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { collectDocs, docsOn, requiredDocs, writeIndex } from "./docs-index.mjs";
 import { targets } from "./plan-gate.mjs";
 import { activeState } from "./task-state.mjs";
+import { CHUNK, linesOf } from "./transcript-lines.mjs";
 
 const EDIT_TOOLS = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
 
@@ -53,7 +54,6 @@ function transcriptOf(input) {
 // after the agent's last compact boundary (all before it is forgotten anyway), found by looking backwards. The lines
 // come in runs of whole lines; a run that holds none of the needles (doc names, compact_boundary, ids of Reads waiting
 // for their result) has no line the loop below would look at, so it is skipped without being decoded.
-export const CHUNK = 4 * 1024 * 1024;
 const BOUNDARY = Buffer.from('"compact_boundary"');
 const MAX_BOUNDARY_LINE = 1024 * 1024; // a compact boundary entry is a short line; a longer one is something else
 
@@ -85,26 +85,6 @@ function afterLastBoundary(fd, keep) {
     }
   }
   return 0;
-}
-
-function* linesOf(fd, needles, pos) {
-  const buf = Buffer.alloc(CHUNK);
-  let carry = []; // pieces of a line not finished yet
-  const lines = function* (bytes) {
-    if (bytes.length && needles().some((n) => bytes.includes(n))) yield* bytes.toString("utf8").split("\n");
-  };
-  for (let n; (n = readSync(fd, buf, 0, CHUNK, pos)) > 0; pos += n) {
-    const piece = buf.subarray(0, n);
-    const nl = piece.lastIndexOf(10);
-    if (nl === -1) {
-      carry.push(Buffer.from(piece));
-      continue;
-    }
-    const whole = Buffer.concat([...carry, piece.subarray(0, nl + 1)]);
-    carry = [Buffer.from(piece.subarray(nl + 1))];
-    yield* lines(whole);
-  }
-  yield* lines(Buffer.concat(carry));
 }
 
 const fromText = (text) => {

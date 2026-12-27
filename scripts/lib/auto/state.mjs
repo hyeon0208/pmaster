@@ -1,6 +1,7 @@
 // autonomous-work state, outside the project so it never lands in a pull request (a review record in the PR would
 // change the commit and void the review). One folder per repository, shared by its worktrees:
-//   ~/.pmaster/auto/<repo>/  pending.json (a person typed /pmx-auto), approval.json ([시작] picked), stop (flag),
+//   ~/.pmaster/auto/<repo>/  pending.json (a person typed /pmx-auto), approval.json ([시작] picked, or a person's words), stop (flag),
+//   handover/<list>.json (the hook found the words that hand work over; one per task list file, so two windows never mix), last-stop.json, used-words.json (when the words were said),
 //   start.json (the runner the hook started last), run.json (the run), runs/<id>/frozen (judging tools copied at start), runs/<id>/reviews/<sha>/<reviewer>.json,
 //   runs/<id>/sealed/<hash>.json (what a resume goes on from: record.mjs),
 //   runs/<id>/decisions.jsonl, runs/<id>/log.jsonl
@@ -62,6 +63,9 @@ export const paths = (dir) => ({
   pending: path.join(dir, "pending.json"),
   approval: path.join(dir, "approval.json"),
   stop: path.join(dir, "stop"),
+  lastStop: path.join(dir, "last-stop.json"),
+  handover: (file) => path.join(dir, "handover", `${createHash("sha256").update(file).digest("hex").slice(0, 16)}.json`),
+  usedWords: path.join(dir, "used-words.json"),
   start: path.join(dir, "start.json"),
   run: path.join(dir, "run.json"),
   runDir: (id) => path.join(dir, "runs", id),
@@ -70,7 +74,11 @@ export const paths = (dir) => ({
 export const isStopped = (dir) => existsSync(paths(dir).stop);
 export function setStop(dir, reason) {
   mkdirSync(dir, { recursive: true });
-  writeFileSync(paths(dir).stop, `${new Date().toISOString()} ${reason}\n`);
+  const at = new Date().toISOString();
+  // Stays when a start clears the flag: words from before /pmx-auto stop start nothing (words.mjs). Not when the runner stops itself.
+  // Written before the flag, so whoever clears the flag can still see it.
+  if (/pmx-auto stop$/.test(reason)) writeJson(paths(dir).lastStop, at);
+  writeFileSync(paths(dir).stop, `${at} ${reason}\n`);
 }
 export const clearStop = (dir) => rmSync(paths(dir).stop, { force: true });
 

@@ -4,6 +4,11 @@
 
 - A new project has folders named by what they are for: `web/` (screens), `backend/` (server) and `design/` (design pages). Before, screens were in `frontend/` and design pages in `frontend/design/`. The setup screen and `/pmx-start` show the folders of each setup before you choose, and the settings list the apps (`apps`) instead of `stack`.
   - **A project made before keeps its folders, CI and settings.** An update puts files where your project has them. Only the text of `frontend/design/AGENTS.md` changes: it says where to put skills you add yourself.
+- WEAKER: a person can start autonomous work by saying so in any Claude Code window, for example "나머지 작업들은 자율작업으로 진행해줘" or "finish the rest as autonomous work". There is no command and no start screen, so the person does not see the list first. It still needs `git.autoMerge`.
+  - Only a sentence the person typed counts. The hook looks it up in Claude Code's transcript; text from the AI, other sessions, schedules or a paste starts nothing. It counts once, for 12 hours, and not after `/pmx-auto stop`.
+  - It takes the tasks that came up in the conversation, or every open task of `TASKS.md` when the person says all. What only a person can decide is left out. The report says why each task was picked or left out.
+  - "Started" is said only when the run has really started. Otherwise the reason is shown.
+- `/pmx-auto` and its start answer work in a background window too. A start answer that does not count now always says why.
 - `workflow.config.json` can list the apps of a project: `"apps": [{ "path": "web", "stack": "react-vite", "roles": ["screen"] }]`. An app in `web/`, `apps/shop` or the project root now gets the same checks, version comparison, review and guidance as one in `frontend/` or `backend/`.
   - **Nothing changes for a project without the list.** An update does not add it and moves no folder. To use it, write `apps`, remove `stack` (having both fails) and see `docs/configuration.md`.
   - `scripts/verify` fails when a listed app is not where the list says, and names the apps that no check covers.

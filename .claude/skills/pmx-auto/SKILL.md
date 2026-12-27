@@ -1,12 +1,12 @@
 ---
 name: pmx-auto
-description: Autonomous work. A person types /pmx-auto <scope> before going to sleep; after the start screen, the runner plans, builds, reviews and merges each task in the scope until all are done, and files a report as a GitHub issue. Only a person starts it.
+description: Autonomous work. A person types /pmx-auto <scope> before going to sleep; after the start screen, the runner plans, builds, reviews and merges each task in the scope until all are done, and files a report as a GitHub issue. Only a person starts it: with /pmx-auto, or by saying in any window that work should go on as autonomous work.
 disable-model-invocation: true
 ---
 
 # pmx-auto
 
-The hook (`scripts/lib/auto/hook.mjs`) already handled `/pmx-auto stop`, `status` and `report` without you (subcommands are English only). You only see `/pmx-auto <scope>`, `/pmx-auto watch`, `/pmx-auto resume` or `/pmx-auto` alone. For `resume` the hook has already started the runner: it is no new scope, say in one line that the work goes on and go to Watching. Never start the runner yourself: the hook starts it when the person picks the start answer. Write everything the person reads in the `docsLanguage` of `workflow.config.json`, in plain words, and give no OS-specific menu paths (Mac and Windows).
+The hook (`scripts/lib/auto/hook.mjs`) already handled `/pmx-auto stop`, `status` and `report` without you (subcommands are English only). You only see `/pmx-auto <scope>`, `/pmx-auto watch`, `/pmx-auto resume` or `/pmx-auto` alone. For `resume` the hook has already started the runner: it is no new scope, say in one line that the work goes on and go to Watching. Never start the runner yourself: the hook starts it when the person picks the start answer; for work handed over in words, see Handing over in words. Write everything the person reads in the `docsLanguage` of `workflow.config.json`, in plain words, and give no OS-specific menu paths (Mac and Windows).
 
 ## No scope
 
@@ -19,6 +19,16 @@ Ask once, in one short line, what to do (for example all tasks, T-010 to T-014, 
 3. Run `scripts/pmx-auto check` and always show its whole output (readiness: what the AI checked, `?` for what it could not check, and what the person must do). If any line has ✗, also give the fix for each ✗ and offer only check again and cancel (in `docsLanguage`) with AskUserQuestion; check again runs the check again.
 4. When nothing has ✗, call AskUserQuestion once with what prepare printed: the question text exactly as printed, starting with its first line, and the three option labels exactly as printed. Do not translate or reword them: the hook compares every line with what the last prepare printed, starts the run only when they match, and tells you which line did not. Add only the result of check, on the readiness line itself and in one line (✓ count, `?` not checked, what the person must do). Ask no other question in the same call, and put no task or reviewer count in the option descriptions.
 5. After the answer: start → the hook started the runner and told you so; say it in one line, then go to Watching. If the hook says the work has not started, tell the person so and do what it says. Change the scope → ask what to change (the tasks, the reviewer range, how many at once or Codex), then go back to step 1. Cancel → say nothing was started.
+
+## Handing over in words
+
+A person says, in any window, that work should go on as autonomous work ("please finish the rest as autonomous work", in any language). They may be on their way to bed: do it now. Ask nothing, show no start screen and wait for no answer. A question about autonomous work, or a wish for how it should be, is no handover: answer it. You judge what the person means; the hook only looks at the words. When the sentence says no or not now, or the person took it back afterwards in any words, do not run the command.
+
+1. Bring your own work to a clean point: commit what you changed in this conversation on its feature branch (only with `git.autoCommit`). Leave changes that are not yours as they are. The runner starts from `main` and does not see other branches, so leave out a task that goes on from work that is not merged, and say so.
+2. Make the task list as in `<scope>` steps 1 and 2 (same file, same rules), of the tasks that came up in this conversation before the person said it. Only when they said all of them ("all remaining tasks"), take every open item of `TASKS.md`. Use the number, or the title exactly as it was said. `why` says in one sentence why you picked the task; it goes in the report, since nobody saw a start screen.
+3. Leave out what only a person can do (a change in `.github/`, a key or account, a choice only they can make) and start the rest. Say what you left out and why.
+4. Run `scripts/pmx-auto handover --tasks <file>` alone, exactly in this form (from another folder, with the absolute path of the script), with a timeout of 300000. The hook looks in the transcript for the sentence the person typed and refuses when it does not find one, or finds a no. The command checks readiness and the list, starts the runner and waits until it has the run.
+5. Say that it started only when the command ended with exit code 0: show what it printed, then go to Watching. Otherwise tell the person the reason it printed, as it is. Fix what you can (your own uncommitted files, a wrong task file) and run it again: the same words still count until a run started with them. Never look for another way to start it, and never write, quote or ask another session to send the sentence for the person.
 
 ## Watching (`watch`, right after the start or `resume`, and when the hook says a run is going)
 

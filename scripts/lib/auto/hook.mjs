@@ -4,7 +4,8 @@
 //   the prompt is blocked with the answer. "/pmx-auto resume" starts the runner here and goes on to the model, which
 //   watches the run and tells its end in that window (auto-finish-notice). "/pmx-auto <scope>" typed by a person is recorded as pending (prompt id) and
 //   goes on to the skill. Stage-1 test T4: headless sessions show CLAUDE_CODE_ENTRYPOINT=sdk-cli and
-//   CLAUDE_CODE_SESSION_ATTENDED=0 and cannot override them, so only an attended terminal session counts.
+//   CLAUDE_CODE_SESSION_ATTENDED=0 and cannot override them. A background window has 0 too, though a person types in it:
+//   there the transcript has to say that a person typed the command (words.mjs, auto-handover).
 // PostToolUse(AskUserQuestion): the [시작] answer in the same prompt (T4-a) becomes the start approval, and the
 //   runner starts in the background (T15: it outlives the session). The answer whether reviews may use the person's Codex
 //   is saved here too (review/subscription.mjs), so the agent cannot give it.
@@ -19,6 +20,7 @@ import { statusCommand } from "../status-command.mjs";
 import { summary } from "./report.mjs";
 import { clearStop, isStopped, paths, pendingStart, readJson, runAlive, setStop, stateDir, writeJson } from "./state.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
+import { aboutAutonomousWork, inCliWindow, typedCommand } from "./words.mjs";
 
 // Subcommands are English only (one form to remember and to document).
 const STOP_WORDS = /^stop$/i;
@@ -26,7 +28,7 @@ const STATUS_WORDS = /^status$/i;
 const RESUME_WORDS = /^resume$/i;
 const REPORT_WORDS = /^report$/i;
 
-export const attended = (env) => env.CLAUDE_CODE_ENTRYPOINT === "cli" && env.CLAUDE_CODE_SESSION_ATTENDED === "1" && !env.PMX_AUTO_RUN;
+export const attended = (env) => inCliWindow(env) && env.CLAUDE_CODE_SESSION_ATTENDED === "1";
 
 export function parseCommand(prompt) {
   const m = String(prompt ?? "").trim().match(/^\/pmx-auto(?:\s+([\s\S]*))?$/);
@@ -66,7 +68,8 @@ export function startRunner(root, dir, mode = "run") {
   mkdirSync(dir, { recursive: true });
   const log = openSync(path.join(dir, "runner.log"), "a");
   const at = new Date().toISOString();
-  const child = spawn(process.execPath, [RUNNER, mode, "--root", root], { cwd: root, detached: true, stdio: ["ignore", log, log], env: { ...process.env, PMX_AUTO_RUNNER: "1" } });
+  const { CLAUDE_JOB_DIR: _, ...env } = process.env; // a background window's own folder, which ends with that window
+  const child = spawn(process.execPath, [RUNNER, mode, "--root", root], { cwd: root, detached: true, stdio: ["ignore", log, log], env: { ...env, PMX_AUTO_RUNNER: "1" } });
   child.unref();
   // watch waits for this runner to take over run.json, or says that it could not start.
   writeJson(paths(dir).start, { pid: child.pid, at });
@@ -90,7 +93,8 @@ export function onPrompt(input, env = process.env, root = env.CLAUDE_PROJECT_DIR
     const run = readJson(paths(dir).run);
     return { block: run ? summary(run, lang) : t.noRun };
   }
-  if (!attended(env)) return { block: t.personOnly };
+  // In a background window the answer to the start screen is judged by the transcript, which may not have this prompt yet.
+  if (!attended(env) && !(inCliWindow(env) && input.transcript_path && !RESUME_WORDS.test(args))) return { block: t.personOnly };
   if (!gitConfig(readCfg(root)).autoMerge) return { block: t.off };
   if (RESUME_WORDS.test(args)) {
     const run = readJson(paths(dir).run);
@@ -140,15 +144,18 @@ export function onAnswer(input, env = process.env, root = env.CLAUDE_PROJECT_DIR
   if (input.tool_name !== "AskUserQuestion") return null;
   const dir = stateDir(root, env);
   const pending = readJson(paths(dir).pending);
-  if (!pending || pending.promptId !== input.prompt_id || pending.sessionId !== input.session_id) return null;
-  if (!attended(env)) return null;
+  if (!inCliWindow(env)) return null;
   const answers = input.tool_response?.answers ?? {};
+  const known = Object.values(TEXT).map((x) => x.start);
+  const startLike = Object.entries(answers).some(([q, a]) => known.some((x) => q.startsWith(x.question) || a === x.start));
+  if (!pending || pending.promptId !== input.prompt_id || pending.sessionId !== input.session_id) {
+    const { hook: t } = textOf(configLang(root));
+    return Object.entries(answers).some(([q, a]) => known.some((x) => q.startsWith(x.question) || (a === x.start && aboutAutonomousWork(q)))) ? { context: t.otherPrompt, message: t.refused } : null;
+  }
   const { start, hook: t } = textOf(pending.lang ?? configLang(root));
   const refuse = (context) => ({ context, message: t.refused });
   const key = Object.keys(answers).find((q) => q.startsWith(start.question));
   if (!key) {
-    const known = Object.values(TEXT).map((x) => x.start);
-    const startLike = Object.entries(answers).some(([q, a]) => known.some((x) => q.startsWith(x.question) || a === x.start));
     return startLike ? refuse(t.wrongQuestion(start.question, start.start)) : null;
   }
   if (answers[key] !== start.start) return { context: t.notStarted };
@@ -159,6 +166,7 @@ export function onAnswer(input, env = process.env, root = env.CLAUDE_PROJECT_DIR
   const other = [Object.keys(answers), asked].find((list) => list.length > 1)?.find((q) => q !== key);
   const diff = other !== undefined ? { want: "", got: oneLine(other) } : [key, ...asked].map((q) => screenDiff(pending.screen, q, start.ready)).find(Boolean);
   if (diff) return refuse(t.wrongScreen(diff.want, diff.got));
+  if (!attended(env) && !typedCommand(input.transcript_path, pending.words, pending.at)) return refuse(t.notTyped);
   clearStop(dir);
   writeJson(paths(dir).approval, approvalOf(pending));
   writeJson(paths(dir).pending, null);

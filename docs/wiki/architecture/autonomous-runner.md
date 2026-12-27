@@ -8,7 +8,7 @@ paths:
 ---
 # 자율 작업 실행기
 
-자기 전에 사람이 `/pmx-auto <범위>`를 치고 [시작]을 고르면, Claude 밖에서 도는 실행기가 작업을 기획·구현·검토하고(겹치지 않는 작업은 기본 2개까지 함께) 하나씩 머지한 뒤 아침에 GitHub 이슈로 보고서를 낸다. `git.autoMerge`(기본 false)가 켜진 저장소에서만 시작한다. 머지까지만 하고 배포는 하지 않는다.
+자기 전에 사람이 `/pmx-auto <범위>`를 치고 [시작]을 고르거나 하던 창에서 [말로 맡기면](autonomous-start.md), Claude 밖에서 도는 실행기가 작업을 기획·구현·검토하고(겹치지 않는 작업은 기본 2개까지 함께) 하나씩 머지한 뒤 아침에 GitHub 이슈로 보고서를 낸다. `git.autoMerge`(기본 false)가 켜진 저장소에서만 시작한다. 머지까지만 하고 배포는 하지 않는다.
 
 사람이 쓰는 법은 [자율 작업](../features/autonomous-work.md), 머지되는 조건은 [자율 작업의 승인과 머지 조건](../policy/autonomous-merge.md)에 있다.
 
@@ -72,7 +72,7 @@ flowchart TD
 | [머지 관문](autonomous-merge-gate.md) | `auto/gate.mjs`, `auto/ci.mjs`, `auto/criteria.mjs`, `auto/claude.mjs`(`blockedReason`) |
 | [따로 만든 저장소에서 판정하기](autonomous-judging.md) | `auto/copy.mjs`, `auto/shared-git.mjs`(`gitState`), `auto/review.mjs`(`givenOf`), `review/change.mjs` |
 | [검토자](autonomous-review.md) | `auto/review.mjs`, `auto/gate.mjs`(`openCriticals`), `auto/claude.mjs`(`handedIn`, `limitOf`), `review/`의 모든 파일, `cross-review.mjs` |
-| [시작과 알림](autonomous-start.md) | `auto/hook.mjs`, `auto/person-decides.mjs`, `auto/notify.mjs`, `auto/text.mjs`, `auto/watch.mjs`, `auto/report.mjs`, `auto/state.mjs`(`runAlive`), `auto/ci.mjs`(`branchRules`), `scripts/pmx-auto`와 스킬 |
+| [시작과 알림](autonomous-start.md) | `auto/hook.mjs`, `auto/words.mjs`, `auto/person-decides.mjs`, `auto/notify.mjs`, `auto/text.mjs`, `auto/watch.mjs`, `auto/report.mjs`, `auto/state.mjs`(`runAlive`), `auto/ci.mjs`(`branchRules`), `scripts/pmx-auto`와 스킬 |
 | [이어 가기](autonomous-resume.md) | `auto/record.mjs`, `auto/state.mjs`, `auto/criteria.mjs`(`changedCriteria`), `auto/freeze.mjs`(`hashDir`) |
 | [세션과 작업 폴더](autonomous-sessions.md) | `auto/claude.mjs`, `auto/freeze.mjs`, `auto/check-logs.mjs`, `auto/report.mjs`(실패한 검사의 이름) |
 
@@ -85,8 +85,10 @@ flowchart TD
 | 파일 | 쓰는 쪽 | 내용 |
 |---|---|---|
 | `pending.json` | hook, `prepare` | 사람이 친 범위, 작업 목록, 검토자 범위(정하지 않았으면 `default`), Codex를 쓰는지, 출력한 화면 글 |
-| `approval.json` | hook | [시작] 승인 |
-| `start.json` | hook, 실행기 | 마지막으로 띄운 실행기의 pid, 시작 못 한 이유 |
+| `handover/<목록>.json` | hook(guard) | 말로 맡긴 문장과 작업 목록. 목록 파일마다 하나라 두 창에서 맡겨도 섞이지 않음. `scripts/pmx-auto handover`가 한 번 읽고 지움 |
+| `approval.json` | hook, `handover` | [시작] 승인, 또는 말로 한 승인 |
+| `used-words.json`, `last-stop.json` | `handover`, 정지 | 이미 쓴 말의 시각, 마지막으로 멈춘 시각 |
+| `start.json` | hook, `handover`, 실행기 | 마지막으로 띄운 실행기의 pid, 시작 못 한 이유 |
 | `run.json` | 실행기 | 작업 단계, PR, 머지 기록. 화면·hook·리더가 읽고, 재개는 믿지 않음 |
 | `runs/<id>/sealed/` | 실행기 | 재개가 쓰는 상태. origin `refs/pmx-auto/<id>`의 해시와 맞는 파일만 |
 | `origin/` | 실행기 | 실행기가 fetch·push·봉인·`gh`를 하는 저장소. 실행이 끝나거나 멈추면 지움 |

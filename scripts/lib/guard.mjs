@@ -10,6 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { criteriaWrite } from "./auto/criteria.mjs";
 import { repoKey } from "./auto/state.mjs";
+import { grantHandover, handoverCommand } from "./auto/words.mjs";
 import { gitConfig } from "./git-config.mjs";
 import { askOrBlock } from "./protected-ask.mjs";
 import { PMASTER_SCRIPTS, PROTECTED_PATHS, fold, protectedRow, realish } from "./protected-paths.mjs";
@@ -971,6 +972,7 @@ function checkAuto(bin, args, ctx) {
   }
   const ops = operands(args);
   if (bin === "pmx-auto" && ["run", "resume"].includes(ops[0])) return "pmx-auto run and resume are started by the /pmx-auto hook after a person picks [시작]";
+  if (bin === "pmx-auto" && ops[0] === "handover" && !ctx.handover) return "pmx-auto handover runs alone and as it is, so the hook can check the person's words: scripts/pmx-auto handover --tasks <file>";
   if (!gitConfig(ctx.cfg).autoMerge) return null;
   const drive = "with git.autoMerge on, the AI does not open or drive a Claude window (a person starts /pmx-auto)";
   if (bin === "claude" && !args.some((a) => a === "-p" || a === "--print")) return drive;
@@ -1378,7 +1380,7 @@ function approvedCriteriaWrite(name, ti, paths, ctx) {
 export function decide(input, ctx) {
   const name = input.tool_name ?? "";
   const ti = input.tool_input ?? {};
-  if (name === "Bash") return checkBash(ti.command ?? "", ctx);
+  if (name === "Bash") return checkBash(ti.command ?? "", { ...ctx, handover: Boolean(handoverCommand(ti.command)) });
   // adopt-followup: the agent neither reads nor writes .env files (secrets would reach the transcript); examples stay open.
   const env = envToolBlock(name, ti, ctx, PATH_FIELDS);
   if (env) return `${name} on a .env file (${env}) is not allowed (secrets); a person edits it, the agent uses .env.example`;
@@ -1437,6 +1439,18 @@ if (isMain) {
   try {
     const input = JSON.parse(readFileSync(0, "utf8"));
     reason = decide(input, contextFor(input));
+    if (!reason && input.tool_name === "Bash" && handoverCommand(input.tool_input?.command)) {
+      const root = process.env.CLAUDE_PROJECT_DIR || input.cwd;
+      const no = grantHandover(input, process.env, root);
+      // Said to the model, which tells the person: the usual ending about protected paths would only confuse.
+      if (no) {
+        process.stderr.write(`${no}\n`);
+        process.exit(2);
+      }
+      // The person's own words are the permission; nobody may be there to answer a prompt.
+      process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "a person handed the work over in words" } })}\n`);
+      process.exit(0);
+    }
   } catch (e) {
     reason = `guard could not check this call (${e.message}); blocked to be safe`;
   }
