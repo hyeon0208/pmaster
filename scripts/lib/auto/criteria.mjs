@@ -49,6 +49,13 @@ export function acceptanceFacts(cwd, base, head, next) {
   return { approved, now: Object.fromEntries(touched.map((f) => [f, at(next ? NEXT : head, f)])), from };
 }
 
+// The criteria that a branch a person worked on brings (T-214): each file it changed, as it is at the commit that was handed over. The
+// person may have approved a later version than the first one.
+export function carriedCriteria(cwd, main, sha) {
+  const { now } = acceptanceFacts(cwd, git(cwd, "merge-base", main, sha).out, sha);
+  return Object.fromEntries(Object.entries(now ?? {}).filter(([, v]) => itemsOf(v).length));
+}
+
 // Items an acceptance file already had on main, as they are at ref (looked up by id). Compared at base and at head, a
 // branch cannot loosen or drop an item approved for an earlier task.
 export function mainItems(cwd, base, files, ref, next) {
@@ -115,7 +122,7 @@ export function changedCriteria(cwd, { main, branch, pushed, task }) {
   const base = pushed ? baseOf(pushed) : null;
   const sent = pushed ? Object.keys(acceptanceFacts(cwd, base, pushed).now ?? {}) : [];
   const recorded = Object.fromEntries(sent.filter((f) => kept[f]).map((f) => [f, kept[f]]));
-  const first = acceptanceFacts(cwd, baseOf(branch), branch).approved ?? {};
+  const first = { ...acceptanceFacts(cwd, baseOf(branch), branch).approved, ...(task.from ? carriedCriteria(cwd, main, task.from.sha) : {}) };
   const at = reader(cwd, main);
   const byId = (v) => v && { ...(Array.isArray(v) ? {} : v), items: [...itemsOf(v)].sort((a, b) => (String(a?.id) < String(b?.id) ? -1 : 1)) };
   const differs = (f) => !same(byId(withMain(kept[f], at(main, f))), byId(withMain(first[f] ?? null, at(main, f))));

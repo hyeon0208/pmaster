@@ -104,7 +104,7 @@ export function keepHolds(run, found) {
 // runner sets once, or something that is gone.
 export function changedSince({ run, reviews }, found, foundReviews) {
   const names = ["words", "reviewers", "startMain", "frozenHash"].filter((k) => run[k] !== undefined && !same(run[k], found[k]));
-  const text = (t) => [t.title, t.why, t.detail, t.depends, t.dependsWhy];
+  const text = (t) => [t.title, t.why, t.detail, t.depends, t.dependsWhy, t.from];
   const tasks = run.tasks.filter((t) => {
     const f = [].concat(found.tasks ?? []).find((x) => x?.id === t.id);
     return !f || !same(text(t), text(f)) || (t.shas ?? []).some((sha) => ![].concat(f.shas ?? []).includes(sha));

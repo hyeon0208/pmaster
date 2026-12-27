@@ -89,7 +89,8 @@ function project({ lang = "ko", autoMerge = true, talk = TALK } = {}) {
   };
   put("workflow.config.json", JSON.stringify({ docsLanguage: lang, git: { autoMerge }, auto: { parallel: 2 } }));
   put("package.json", "{}");
-  put(".gitignore", "scripts/\n.pmaster/\n");
+  put(".gitignore", ".pmaster/\n");
+  cpSync(path.join(REPO, "scripts"), path.join(dir, "scripts"), { recursive: true, filter: (src) => src !== path.join(REPO, "scripts", "test") });
   put(".github/workflows/ci.yml", "name: ci\n");
   put("TASKS.md", TASKS_MD);
   put("product/features/coupon/intent.md", "## Hard\n<!-- pmx:hard-decisions -->\n- a: confirmed: not yet\n");
@@ -97,7 +98,6 @@ function project({ lang = "ko", autoMerge = true, talk = TALK } = {}) {
   git(dir, "commit", "-qm", "init");
   git(dir, "push", "-q", "origin", "HEAD:refs/heads/main");
   git(dir, "fetch", "-q", "origin");
-  cpSync(path.join(REPO, "scripts"), path.join(dir, "scripts"), { recursive: true, filter: (src) => src !== path.join(REPO, "scripts", "test") });
   const transcript = path.join(tempDir("handover-talk-"), "s1.jsonl");
   const p = paths(stateDir(dir));
   const file = path.join(tempDir("handover-tasks-"), "tasks.json");
@@ -430,13 +430,13 @@ test("start-confirmed: 'started' is said only when the runner has the run, and a
   const w = textOf("ko").handover;
   t.talk(human(SAY.ko));
   // A ✗ of the readiness check: nothing starts, and the fix is told.
-  writeFileSync(path.join(t.dir, "not-committed.txt"), "x");
+  rmSync(path.join(t.dir, ".github"), { recursive: true });
   assert.ok(t.hook().ok);
-  const dirty = await t.run();
-  assert.notEqual(dirty.code, 0);
-  assert.ok(dirty.all.includes(w.notReady) && dirty.all.includes(textOf("ko").check.clean[1]), dirty.all);
+  const unready = await t.run();
+  assert.notEqual(unready.code, 0);
+  assert.ok(unready.all.includes(w.notReady) && unready.all.includes(textOf("ko").check.ci[1]), unready.all);
   assert.ok(t.untouched());
-  rmSync(path.join(t.dir, "not-committed.txt"));
+  mkdirSync(path.join(t.dir, ".github", "workflows"), { recursive: true });
   // The runner ends before it takes the run.
   assert.ok(t.hook().ok, "the same words, after the fix");
   const broken = await t.run({ FAKE_NO_REPO: "1" });

@@ -22,18 +22,19 @@ import { prTemplate, prTextFile, readBody } from "../pr-body.mjs";
 import { apartVars, exactRevertOf, ORIGIN_MAIN, PATCH } from "../verify/git.mjs";
 import { LEFTOVER_MS, runLimited } from "../verify/limited.mjs";
 import { mainCheckout } from "../mistakes.mjs";
-import { readTaskLines } from "../task-records.mjs";
+import { parseTaskLines, readTaskLines } from "../task-records.mjs";
 import { runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
 import { copyOf, copyProblem, dropFolder, folderOf, nameSuffix, personOf, publicWords, withoutLogin } from "./copy.mjs";
 import { publish, titleOf, whyEnded } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
 import { criteriaReasons, gateReasons, MAIN_OK, openCriticals, reviewersOn, safetyFiles, same } from "./gate.mjs";
-import { acceptanceFacts, approvedCriteria, changedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
+import { acceptanceFacts, approvedCriteria, carriedCriteria, changedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
 import { notice, notify } from "./notify.mjs";
 import { dropOrigin, originEnv, originRepo } from "./origin.mjs";
 import { nextTask, pairsOf, parallelOf, isOver, Turns } from "./order.mjs";
 import { personDecides } from "./person-decides.mjs";
+import { clearWaiting, droppedText, dropWaiting, namesOf, notStarted, stopAll, take, takeNext, vainOf, wait, waiting } from "./queue.mjs";
 import { beforeFile, isMark, leftChanged, MARK_FILES, ownState, publicName, SharedGit } from "./shared-git.mjs";
 import { approvalOf, oneLine, startRunner, statusText } from "./hook.mjs";
 import { disputeLine, finalPlan, findingLine, givenOf, noteCodex, openElsewhere, outsideChange, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundModels, roundPlan, unkeptReviews } from "./review.mjs";
@@ -43,7 +44,7 @@ import { savedAnswer, withCodex } from "../review/subscription.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
 import { BASE_CHECKS, branchRules, changedPaths, checksAt, ciChecksAlone, ciState, failedLogs, lightChange, notRun, readCi, watched } from "./ci.mjs";
 import { addCheck, checkNote, failedText, keepCheck } from "./check-logs.mjs";
-import { listFile, spent } from "./words.mjs";
+import { listFile, spent, stoppedSince } from "./words.mjs";
 import { appendLine, clearStop, isStopped, paths, pendingStart, readJson, readLines, repoKey, runAlive, setStop, stateDir, writeJson } from "./state.mjs";
 
 export const TASK_HOURS = 4;
@@ -53,6 +54,7 @@ const CI_ASKED = "GitHub asks for CI first"; // what Runner.merge returns then
 const PERSON_STOP = /^person typed /;
 const POLL_MS = Number(process.env.PMX_AUTO_POLL_MS || 15_000);
 const MAIN_MS = 20 * POLL_MS; // how long main is asked for: five minutes, a short break in the network does not end a night's work
+const BEGIN_MS = 4 * POLL_MS; // the same before a start, which a person or their window waits for
 // How long one question to origin may take, and one fetch of main: origin may take the connection and never answer.
 const ORIGIN_MS = Number(process.env.PMX_AUTO_ORIGIN_MS || 60_000);
 const FETCH_MS = 10 * 60_000;
@@ -111,8 +113,10 @@ export function readiness(root, { platform = process.platform } = {}) {
   const add = ([name, fix], ok, who = "ai") => items.push({ name, ok, fix, who });
   const cfg = readCfg(root);
   const w = textOf(cfg.docsLanguage).check;
-  add(w.autoMerge, gitConfig(cfg).autoMerge);
-  add(w.clean, !git(root, "status", "--porcelain").out);
+  // On main too: a folder with a change that nobody merged must not turn merging on.
+  const hasMain = git(root, "rev-parse", "-q", "--verify", ORIGIN_MAIN).ok;
+  add(w.autoMerge, gitConfig(cfg).autoMerge && (!hasMain || gitConfig(jsonAt(root, ORIGIN_MAIN, "workflow.config.json") ?? {}).autoMerge));
+  add(w.clean, !uncommitted(root) || null, "unchecked"); // told, and no reason not to start: nothing of the folder is used
   const unread = copyProblem(root);
   add(w.commits(unread), !unread);
   // New work folders are made without the GitHub login (T-106), so git-lfs cannot get files that are not here yet.
@@ -121,7 +125,7 @@ export function readiness(root, { platform = process.platform } = {}) {
   add(w.login, auth.ok);
   add(w.workflow, /workflow/.test(auth.out + auth.err));
   const info = repoOf(root);
-  const names = checksAt(git, root, git(root, "rev-parse", "-q", "--verify", ORIGIN_MAIN).ok ? ORIGIN_MAIN : "HEAD");
+  const names = checksAt(git, root, hasMain ? ORIGIN_MAIN : "HEAD");
   add(w.repo, Boolean(info));
   if (info) {
     if (info.defaultBranchRef?.name) ruleItems({ root, add, w, cfg, repo: info.nameWithOwner, names });
@@ -228,12 +232,24 @@ const finish = (ci) => (ci
   : "Finish only when scripts/verify says VERIFIED and everything is committed.");
 const SMALL = "- Size first. The change is small when it needs at most 3 files and about 150 lines besides tests and documents, and nothing that is hard to reverse or guards something: data or migrations, payments, login or permissions, an outside API contract, a new library, checks or hooks. If so, write `- <date> size: small — <why>` in progress.md, decide its questions yourself without `scripts/pmx-auto decide`, and skip the plan stage of pmx-review; the two rules below about them are for every other change. If it grows past that, do both then.";
 
+// What a rebase of this branch left out, for its leader: changes that a merge commit has and no other commit.
+const lostNote = ({ before, lost }) => (lost.length ? `Merge commits of this branch changed these files themselves, and a rebase leaves such changes out: ${lost.slice(0, 20).join(", ")}${lost.length > 20 ? ` and ${lost.length - 20} more` : ""}. Compare them with the branch as it was (\`git diff ${before} -- <file>\`) and bring back what is missing.` : "");
+
+// A task that goes on from a person's branch (T-214). carried: what Runner.carry met when it brought that branch onto main.
+const carriedRules = ({ from, carried }) => [
+  `- This work has begun: this branch has every commit of ${from.branch}. Read them (\`git log -p ${ORIGIN_MAIN}..HEAD\`) and the feature's progress.md first, and go on from there. Where progress.md has the approval line of a person, do not plan again: skip the plan and its review, keep that line and the acceptance.json as they are, and write no approval of your own. Plan only what is missing.`,
+  `- Never change the branch ${from.branch} or another folder: they are the person's.`,
+  ...(carried?.conflict ? [`- First of all: bringing the branch onto the newest main conflicts${carried.files.length ? ` in ${carried.files.join(", ")}` : ""}. Run \`git rebase ${carried.onto}\`, resolve the conflicts keeping both changes' intent, and finish the rebase before anything else.`] : []),
+  ...(carried?.lost.length ? [`- ${lostNote(carried)}`] : []),
+];
+
 export const leaderPrompt = (task, run, branch, { ci = false } = {}) => [
   "You are the leader of autonomous work (/pmx-auto) in this worktree. A person started it and is asleep: never ask the person anything and never wait for an approval.",
-  `Branch: ${branch} (from the latest origin/main). Task ${task.id}: ${task.title}${task.why ? ` (why: ${task.why})` : ""}.`,
+  `Branch: ${branch} (${task.from ? `it goes on from the person's branch ${task.from.branch}` : "from the latest origin/main"}). Task ${task.id}: ${task.title}${task.why ? ` (why: ${task.why})` : ""}.`,
   ...(task.detail ? [`Details (do not copy security details into commit messages or public text):\n${task.detail}`] : []),
   `The person's words when starting: "${run.words}".${run.saidAt ? " They come from a private conversation: never quote them in a commit, a pull request, a document or any other text of the project." : ""}`,
   "Do the task with .claude/skills/pmx-run/SKILL.md, with these autonomous rules replacing every step that asks or waits for a person:",
+  ...(task.from ? carriedRules(task) : []),
   SMALL,
   "- Decide yourself: behavior, screens, data, login policy, libraries, how to build it. Never alone: put the questions of this task in one file and run `scripts/pmx-auto decide --question <file>` (Bash timeout 600000 ms). It returns independent opinions from other reviewers (user, technical and risk views); then you decide.",
   `- Record every decision in the feature's progress.md as \`- <date> decision: <what was decided> — <why> (by ${textOf(run.lang).runner.author})\`, and its options in the plan files.`,
@@ -470,9 +486,9 @@ export function pruneRuns(runsDir, current, keep = KEEP_RUNS) {
 
 // A new run from the person's approval: the words, the reviewer range and the tasks they saw on the start screen, or for
 // work handed over in words (saidAt) what was picked and left out.
-// An approval from before parallel makes them one at a time.
+// An approval from before parallel makes them one at a time. takesWaiting: its runner starts what waits behind it (queue.mjs).
 export function runFromApproval(approval) {
-  return { id: runId(), status: "running", words: approval.words, reviewers: approval.reviewers, lang: approval.lang, codex: approval.codex ?? null, parallel: approval.parallel ?? 1, tasks: approval.tasks.map((t, i) => ({ id: t.id ?? `t${i + 1}`, title: t.title, why: t.why ?? "", beside: t.beside ?? [], depends: t.depends ?? [], dependsWhy: t.dependsWhy ?? "", status: "todo", shas: [] })), merged: [], startedAt: new Date().toISOString(), mainCi: null, ...(approval.saidAt ? { saidAt: approval.saidAt, leftOut: approval.leftOut } : {}) };
+  return { id: runId(), status: "running", words: approval.words, reviewers: approval.reviewers, lang: approval.lang, codex: approval.codex ?? null, parallel: approval.parallel ?? 1, tasks: approval.tasks.map((t, i) => ({ id: t.id ?? `t${i + 1}`, title: t.title, why: t.why ?? "", beside: t.beside ?? [], depends: t.depends ?? [], dependsWhy: t.dependsWhy ?? "", ...(t.from && { from: t.from }), status: "todo", shas: [] })), takesWaiting: true, merged: [], startedAt: new Date().toISOString(), mainCi: null, ...(approval.saidAt ? { saidAt: approval.saidAt, leftOut: approval.leftOut } : {}) };
 }
 
 // The merge gate's facts for one review round, from what the runner collected; the reviewer count is the round's plan
@@ -634,33 +650,55 @@ class Runner {
     return Boolean(this.broken) || isStopped(this.dir);
   }
 
-  // state: what resumeState told the caller already.
-  async start(state) {
+  // The approval of a person, while no other runner works.
+  allowed() {
     const approval = readJson(this.p.approval);
     if (approval?.by !== "person") throw new Error("no start approval from a person (/pmx-auto and the start answer, or their words)");
-    let run = readJson(this.p.run);
-    if (runAlive(this.dir, run) && run.pid !== process.pid) throw new Error(`a run is already going (pid ${run.pid})`);
-    if (this.mode === "run") {
-      if (approval.runId) throw new Error("this approval was already used; type /pmx-auto again");
-      run = runFromApproval(approval);
-      writeJson(this.p.approval, { ...approval, runId: run.id });
-    } else {
-      state ??= resumeState(this.root, this.dir);
-      run = state.run;
-      run.resumeUsed = approval.resumedAt;
-      run.autoMerge = run.autoMerge && gitConfig(readCfg(this.root)).autoMerge;
-      run.status = "running";
-    }
+    const { pid } = readJson(this.p.run) ?? {};
+    if (runAlive(this.dir, { pid }) && pid !== process.pid) throw new Error(`a run is already going (pid ${pid})`);
+    return approval;
+  }
+
+  adopt(run) {
     run.lang ??= configLang(this.root); // an approval or run from before the language was recorded
-    run.pid = process.pid;
     this.run = run;
     this.runDir = this.p.runDir(run.id);
     this.approval = readJson(this.p.approval);
-    if (this.mode === "run") {
-      run.frozenDir = path.join(this.runDir, "frozen");
-      run.frozenHash = freeze(this.root, run.frozenDir);
-      run.autoMerge = gitConfig(readCfg(this.root)).autoMerge;
+  }
+
+  // A new run up to where main's own runner goes on with it (main()): the approval becomes a run, and the judging tools are
+  // fixed as main has them on origin now, whatever the person's folder holds. Nothing has begun when this throws.
+  async begin() {
+    const approval = this.allowed();
+    if (approval.runId) throw new Error("this approval was already used; type /pmx-auto again");
+    const run = runFromApproval(approval);
+    for (; existsSync(this.p.runDir(run.id)); run.id = runId()) await sleep(500); // a run is named by the second
+    writeJson(this.p.approval, { ...approval, runId: run.id });
+    this.adopt(run);
+    // A stop is not looked at here: the run is recorded first, then it ends as stopped.
+    const { main, problem } = await this.fetchMain(BEGIN_MS, () => false);
+    if (problem) throw new Error(problem);
+    const folder = path.join(this.runDir, "main");
+    folderOf(folder, { copy: this.origin, sha: main });
+    if (!existsSync(path.join(folder, "scripts"))) throw new Error(textOf(run.lang).runner.noTools);
+    const frozenDir = path.join(this.runDir, "frozen");
+    const autoMerge = gitConfig(readCfg(this.root)).autoMerge && gitConfig(readCfg(folder)).autoMerge;
+    Object.assign(run, { startMain: main, frozenDir, frozenHash: freeze(folder, frozenDir), autoMerge });
+    dropFolder(folder);
+    return run;
+  }
+
+  // state: what resumeState told the caller already. begun: the run that another runner's begin() made.
+  async start(state, begun) {
+    const approval = this.allowed();
+    if (this.mode === "run") this.adopt(begun ?? (await this.begin()));
+    else {
+      state ??= resumeState(this.root, this.dir);
+      const autoMerge = state.run.autoMerge && gitConfig(readCfg(this.root)).autoMerge;
+      this.adopt(Object.assign(state.run, { resumeUsed: approval.resumedAt, autoMerge, status: "running" }));
     }
+    const { run } = this;
+    run.pid = process.pid;
     const repo = gh(this.origin, "repo", "view", "--json", "nameWithOwner");
     if (!repo.ok) throw new Error(`gh repo view failed: ${repo.err}`);
     run.repo = JSON.parse(repo.out).nameWithOwner;
@@ -716,7 +754,6 @@ class Runner {
     } finally {
       guard?.kill();
       dropFolder(path.join(this.runDir, "git"));
-      run.pid = null;
       run.endedAt = new Date().toISOString();
       this.save();
       if (!run.unread) await this.bringMain(ORIGIN_MS); // the report names what others put on main, up to the end
@@ -731,8 +768,26 @@ class Runner {
           const n = notice(run);
           notify(n.title, n.body);
         }
+        this.release();
       }
     }
+  }
+
+  // The run is over, so another may start. What waits is looked at again after the place is free: whoever hands work over
+  // meanwhile looks at the place after writing it down (handover), so nothing is left behind. next: what this process starts now.
+  release() {
+    const { run, dir, p } = this;
+    const last = { ...run, pid: null };
+    const look = () => {
+      if (run.status !== "done") return notStarted(dir, dropWaiting(dir), textOf(run.lang).runner.aheadEnded(whyEnded(run) ?? run.status));
+      this.next ??= takeNext(dir);
+      // Named as the runner that starts, so that nobody else starts one meanwhile (pendingStart).
+      if (this.next) writeJson(p.start, { pid: process.pid, at: new Date().toISOString() });
+    };
+    if (run.status === "done") writeJson(path.join(this.runDir, "run.json"), last); // for a window that watches it: the next takes run.json
+    look();
+    writeJson(p.run, last);
+    if (!this.next) look();
   }
 
   // The resumed run (this.run) is the kept one: the reviews it had come back too, and a merge that started may be done.
@@ -1024,14 +1079,13 @@ class Runner {
 
   // main as origin says it is now, never the ref for it on this computer: anyone may have moved that, and not every clone
   // updates it. problem: that did not work for MAIN_MS. A person's stop is seen meanwhile.
-  async fetchMain() {
-    const shouldStop = () => this.stopped();
-    for (const until = Date.now() + MAIN_MS; ; await sleep(POLL_MS)) {
+  async fetchMain(ms = MAIN_MS, shouldStop = () => this.stopped()) {
+    for (const until = Date.now() + ms; ; await sleep(POLL_MS)) {
       let said = await askGit(this.origin, ORIGIN_MS, ["ls-remote", "origin", "refs/heads/main"], shouldStop);
       const main = said.out.match(/^(\w+)\trefs\/heads\/main$/m)?.[1];
-      if (main && !this.stopped()) said = await this.bringMain(FETCH_MS, shouldStop);
+      if (main && !shouldStop()) said = await this.bringMain(FETCH_MS, shouldStop);
       if (main && said.ok && git(this.root, "cat-file", "-e", `${main}^{commit}`).ok) return { main };
-      if (Date.now() < until && !this.stopped()) continue;
+      if (Date.now() < until && !shouldStop()) continue;
       const why = said.err;
       this.log({ event: "main-unread", problem: withoutLogin(why) });
       return { problem: textOf(this.run.lang).runner.mainUnread(this.publicWords(why.split("\n")[0]) || "no answer") };
@@ -1311,6 +1365,43 @@ class Runner {
     this.log({ task: task.id, event: "merge-turn", waitedMs: Date.now() - at });
   }
 
+  // Brings a branch onto main. conflict: it stays as it was, files says where, why is git's word. lost: the files where the
+  // merge commits it had (before) changed something themselves, which the rebased branch does not have. onto: main for the leader.
+  rebase(task, wt, main) {
+    const names = (r) => r.out.split("\0").filter(Boolean);
+    const before = git(wt, "rev-parse", "HEAD").out;
+    const merges = git(wt, "rev-list", "--merges", `${main}..${before}`).out;
+    const rb = git(wt, "rebase", "-q", main);
+    const files = rb.ok ? [] : names(git(wt, "diff", "--name-only", "--diff-filter=U", "-z"));
+    if (!rb.ok) {
+      git(wt, "rebase", "--abort");
+      this.log({ task: task.id, event: "rebase-conflict", main, files });
+    }
+    // What a merge would have given is what the branch has to have now. Git before 2.38 cannot tell (no tree).
+    const tree = merges && rb.ok ? git(wt, "merge-tree", "--write-tree", main, before).out.split("\n")[0] : "";
+    const own = () => [...new Set(names(git(wt, "log", "--merges", "-c", "--format=", "--name-only", "-z", `${main}..${before}`)))];
+    const lost = !merges ? [] : /^[0-9a-f]{40,}$/.test(tree) ? names(git(wt, "diff", "--name-only", "-z", tree, "HEAD")) : own();
+    // The ref on this computer is not brought up to date in every clone: then only the commit itself will do.
+    const onto = git(wt, "rev-parse", ORIGIN_MAIN).out === main ? ORIGIN_MAIN : main;
+    return { conflict: !rb.ok, why: rb.err.split("\n")[0], files, before, lost, onto };
+  }
+
+  // A task that goes on from a person's branch: its folder has that branch's commits already. The approved criteria are those
+  // the branch had when it was handed over, read apart from the shared .git like everything a merge is judged by. A conflict
+  // with main is for its leader. Also done again when the runner was cut off in between. Returns why it could not be done.
+  carry(task, wt, main) {
+    const problem = this.copy(task.id, { main, head: task.from.sha });
+    if (problem) return problem;
+    task.acceptanceApproved = { ...carriedCriteria(this.copyDir(task.id), main, task.from.sha), ...task.acceptanceApproved };
+    this.dropCopy(task.id);
+    git(wt, "rebase", "--abort");
+    const onMain = git(wt, "merge-base", "--is-ancestor", main, "HEAD").ok;
+    task.carried = onMain ? { conflict: false, files: [], lost: [] } : this.rebase(task, wt, main);
+    this.log({ task: task.id, event: "carried", from: task.from, conflict: task.carried.conflict, lost: task.carried.lost });
+    this.save();
+    return null;
+  }
+
   async rounds(task) {
     const run = this.run;
     const branch = branchOf(run, task);
@@ -1323,10 +1414,14 @@ class Runner {
     if (begin.problem) return this.hold(task, begin.problem, task.pr);
     let lastMain = begin.main; // as origin last named it
     if (!existsSync(wt)) {
-      const add = git(this.root, "worktree", "add", "-b", branch, wt, lastMain);
+      const add = git(this.root, "worktree", "add", "-b", branch, wt, task.from?.sha ?? lastMain);
       if (!add.ok) return this.hold(task, `worktree: ${add.err}`);
     } else if (task.gitOwn && ownState(wt) !== task.gitOwn) {
       const problem = this.folderAgain(task, wt, branch);
+      if (problem) return this.hold(task, problem);
+    }
+    if (task.from && !task.carried) {
+      const problem = this.carry(task, wt, lastMain);
       if (problem) return this.hold(task, problem);
     }
     // Also after a resume: a stop may have cut the first one.
@@ -1403,19 +1498,19 @@ class Runner {
       if (unread) return this.unsealed(task, unread);
       lastMain = main;
       if (!git(wt, "merge-base", "--is-ancestor", main, "HEAD").ok) {
-        const rb = git(wt, "rebase", "-q", main);
-        if (!rb.ok) {
-          const files = git(wt, "diff", "--name-only", "--diff-filter=U", "-z").out.split("\0").filter(Boolean);
-          git(wt, "rebase", "--abort");
-          this.log({ task: task.id, event: "rebase-conflict", main, files });
+        const rb = this.rebase(task, wt, main);
+        if (rb.conflict) {
+          const { files } = rb;
           const sig = `rebase onto main ${main.slice(0, 12)} failed`;
           failures.set(sig, (failures.get(sig) ?? 0) + 1);
           task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
-          if (failures.get(sig) >= 3) return this.hold(task, textOf(run.lang).runner.rebaseHeld(main.slice(0, 12), files.slice(0, 10).join(", ") || this.publicWords(rb.err.split("\n")[0])), task.pr);
-          // The ref on this computer is not brought up to date in every clone: then only the commit itself will do.
-          const onto = git(wt, "rev-parse", ORIGIN_MAIN).out === main ? ORIGIN_MAIN : main;
-          prompt = `origin/main moved and rebasing this branch onto it conflicts. Run \`git rebase ${onto}\`, resolve the conflicts keeping both changes' intent, finish the rebase. ${finish(ci)} Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
+          if (failures.get(sig) >= 3) return this.hold(task, textOf(run.lang).runner.rebaseHeld(main.slice(0, 12), files.slice(0, 10).join(", ") || this.publicWords(rb.why)), task.pr);
+          prompt = `origin/main moved and rebasing this branch onto it conflicts. Run \`git rebase ${rb.onto}\`, resolve the conflicts keeping both changes' intent, finish the rebase. ${lostNote(rb)} ${finish(ci)} Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
           conflict = true;
+          continue;
+        }
+        if (rb.lost.length) {
+          prompt = `origin/main moved and this branch was rebased onto it. ${lostNote(rb)} ${finish(ci)} Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
           continue;
         }
       }
@@ -1510,7 +1605,7 @@ class Runner {
       const safety = safetyFiles(changed, (f) => isProtectedRel(f, headCfg));
       // The count inside the approved range, by the size of the whole change against main, measured as scripts/review
       // measures it (review-unify-rest); no valid range stops the run before any reviewer starts.
-      const cross = readCrossConfig(this.root);
+      const cross = readCrossConfig(run.frozenDir);
       const listed = crossEnabled(cross) ? cross.crossReview.reviewers ?? [] : [];
       const wrong = listed.filter((r) => reviewerProblems(r).length).map((r) => `${r?.name ?? r?.provider}: ${reviewerProblems(r).join("; ")}`);
       if (wrong.length) this.log({ task: task.id, event: "models-not-used", why: wrong });
@@ -1754,14 +1849,22 @@ function pairLines({ beside, apart, unknown }, parallel, s) {
 }
 
 // The list of a start in two: kept, and leftOut with why a person has to decide each. The records are those of this
-// folder and of origin/main, where the leaders begin.
+// folder, of origin/main, where the leaders begin, and of the branches that tasks go on from.
 function splitForPerson(root, tasks) {
   const here = (rel) => (existsSync(path.join(root, rel)) ? readFileSync(path.join(root, rel), "utf8") : null);
   const onMain = (rel) => {
     const r = git(root, "show", `${ORIGIN_MAIN}:${rel}`);
     return r.ok ? r.out : null;
   };
-  const why = personDecides([here, onMain], tasks);
+  // A branch that a task goes on from is newer for what it changed: the plans, and the line of that task in TASKS.md.
+  const carried = tasks.filter((t) => t.from).map((t) => {
+    const plans = git(root, "diff", "--name-only", "-z", `${ORIGIN_MAIN}...${t.from.sha}`, "--", "product/features").out.split("\0").filter((f) => f.endsWith("/intent.md"));
+    const read = (rel) => git(root, "show", `${t.from.sha}:${rel}`).out;
+    const own = parseTaskLines(read("TASKS.md")).filter((l) => t.id && l.id === t.id.toUpperCase()).map((l) => `## ${l.section}\n- [${l.checked ? "x" : " "}] ${l.line}`).join("\n");
+    return { plans, read: (rel) => (rel === "TASKS.md" ? own : plans.includes(rel) ? read(rel) : null) };
+  });
+  const older = (read) => (rel) => (carried.some((c) => c.plans.includes(rel)) ? null : read(rel));
+  const why = personDecides([older(here), older(onMain), ...carried.map((c) => c.read)], tasks);
   const leftOut = tasks.map((task, i) => ({ task, why: why[i] })).filter((x) => x.why);
   const gone = new Set(leftOut.map((x) => x.task));
   const kept = tasks.filter((t) => !gone.has(t));
@@ -1802,17 +1905,24 @@ function planOf(root, lang, data, handover = null) {
   const list = Array.isArray(data) ? data : data.tasks;
   if (!Array.isArray(list) || !list.length || list.some((t) => !oneLine(t.title))) return fail("tasks must be a non-empty list of { id, title, why }");
   // Every text is one visible line, on the screen and in what the leader gets (start-binding).
-  const listed = list.map((t) => ({ ...t, id: oneLine(t.id) || undefined, title: oneLine(t.title), why: oneLine(t.why), depends: t.depends?.map(oneLine), dependsWhy: oneLine(t.dependsWhy), after: [].concat(t.after ?? []).map(oneLine), files: [].concat(t.files ?? []).map(oneLine) }));
+  const listed = list.map((t) => ({ ...t, id: oneLine(t.id) || undefined, title: oneLine(t.title), why: oneLine(t.why), depends: t.depends?.map(oneLine), dependsWhy: oneLine(t.dependsWhy), after: [].concat(t.after ?? []).map(oneLine), files: [].concat(t.files ?? []).map(oneLine), from: t.from === undefined ? undefined : { branch: oneLine(t.from) } }));
   const notes = [].concat(data.notes ?? []).map(oneLine);
   // A task with depends is skipped when those are not merged, so the person sees why on the start screen (auto-guard).
   const noWhy = listed.filter((t) => t.depends?.length && !t.dependsWhy);
   if (noWhy.length) return fail(`${noWhy.map((t) => t.id ?? t.title).join(", ")}: depends needs dependsWhy (why it cannot work unless those are merged first). When only the order matters, use "after" instead: the task then starts when those are merged or held.`);
   const early = listed.filter((t, i) => t.after.some((id) => !listed.slice(0, i).some((x) => x.id === id)));
   if (early.length) return fail(`${early.map((t) => t.id ?? t.title).join(", ")}: "after" can only name tasks that come earlier in this list`);
+  const wrongBranch = findBranches(root, listed, handover?.pins, lang);
+  if (wrongBranch) return fail(wrongBranch);
   // Without a start screen the reasons are all a person can check later, in the report.
   const noReason = handover ? listed.filter((t) => !t.why) : [];
   if (noReason.length) return fail(`${noReason.map((t) => t.id ?? t.title).join(", ")}: "why" is missing (why this task was picked)`);
   const said = handover ? splitUnsaid(root, listed, handover) : { kept: listed, leftOut: [] };
+  const going = said.kept.filter((t) => handover?.going?.(t));
+  if (going.length) {
+    said.kept = said.kept.filter((t) => !going.includes(t)).map((t) => ({ ...t, after: t.after.filter((id) => !going.some((g) => g.id === id)) }));
+    said.leftOut.push(...going.map((task) => ({ task, why: { kind: "going" } })));
+  }
   const person = splitForPerson(root, said.kept);
   const tasks = person.kept;
   const leftOut = [...said.leftOut, ...person.leftOut];
@@ -1839,11 +1949,45 @@ function planOf(root, lang, data, handover = null) {
   return { tasks, leftOut, notes, reviewers, parallel, pairs, codex, data };
 }
 
+const isAncestor = (root, a, b) => git(root, "merge-base", "--is-ancestor", a, b).ok;
+
+// The branches that tasks go on from ("from"): each gets its commit, the one in pins (work that waited) or the one it has
+// now. A branch that holds the commits of another task's branch cannot be merged without that task, so it depends on it.
+// Returns why the list cannot be used, or null.
+function findBranches(root, listed, pins, lang) {
+  const nameOf = (t) => t.id ?? t.title;
+  const carried = listed.filter((t) => t.from);
+  for (const { from } of carried) {
+    const sha = pins?.[from.branch] ?? git(root, "show-ref", "--verify", "--hash", `refs/heads/${from.branch}`).out;
+    from.sha = sha && git(root, "cat-file", "-e", `${sha}^{commit}`).ok ? sha : null;
+  }
+  const gone = carried.find((t) => !t.from.sha);
+  if (gone) return `${nameOf(gone)}: "from" has to be the name of a branch on this computer, and there is no branch "${gone.from.branch}"`;
+  for (const [i, t] of carried.entries()) {
+    const twin = carried.slice(i + 1).find((x) => x.from.branch === t.from.branch);
+    if (twin) return `${nameOf(t)}, ${nameOf(twin)}: both have the branch "${t.from.branch}" as "from"; one branch goes on as one task`;
+  }
+  for (const [i, t] of carried.entries()) for (const [j, other] of carried.entries()) {
+    const holds = i !== j && isAncestor(root, other.from.sha, t.from.sha) && (other.from.sha !== t.from.sha || j < i);
+    if (!holds || isAncestor(root, other.from.sha, ORIGIN_MAIN) || t.depends?.includes(other.id)) continue;
+    if (j > i || !other.id) return `${nameOf(t)}: its branch "${t.from.branch}" holds the commits of "${other.from.branch}" (${nameOf(other)}), so list ${nameOf(other)} first${other.id ? "" : ", with an id"}`;
+    t.depends = [...(t.depends ?? []), other.id];
+    t.dependsWhy = [t.dependsWhy, textOf(lang).start.stacked(other.from.branch)].filter(Boolean).join("; ");
+  }
+  return null;
+}
+
 // Only what came up in the conversation before the person's words is handed over; with "all", also every open task of
-// TASKS.md. A task that needs one of those left out waits with it.
-function splitUnsaid(root, listed, { all, cameUp }) {
+// TASKS.md. A task that needs one of those left out waits with it. missing: the task that one of this list needs and that was not
+// merged before it (work that waited).
+function splitUnsaid(root, listed, { all, cameUp, missing = () => null }) {
   const open = all && existsSync(path.join(root, "TASKS.md")) ? new Set(readTaskLines(root).filter((l) => l.id && !l.checked && l.section !== "Completed").map((l) => l.id)) : new Set();
-  const why = new Map(listed.flatMap((t, i) => (cameUp[i] || open.has(t.id?.toUpperCase()) ? [] : [[t, { kind: "unsaid" }]])));
+  const first = (t, i) => {
+    if (!cameUp[i] && !open.has(t.id?.toUpperCase())) return { kind: "unsaid" };
+    const of = missing(t);
+    return of ? { kind: "needs", of } : null;
+  };
+  const why = new Map(listed.map((t, i) => [t, first(t, i)]).filter(([, x]) => x));
   const leftId = (id) => [...why.keys()].some((t) => t.id === id);
   for (let more = true; more;) {
     const next = listed.find((t) => !why.has(t) && t.depends?.some(leftId));
@@ -1873,8 +2017,13 @@ export async function runnerTook(dir, pid, wait = START_MS) {
   }
 }
 
-// scripts/pmx-auto handover (auto-handover): starts what a person handed over in words. The guard's hook found the words
-// and wrote them down with the list (words.mjs); this command has no say in either. What it prints is for the person.
+const lineOf = (lang, { task, why }) => `${namesOf([task])} (${textOf(lang).start.leftOutWhy[why.kind](why.of)})`;
+const kept = (lang, leftOut) => leftOut.map(({ task, why }) => ({ id: task.id, title: task.title, why: textOf(lang).start.leftOutWhy[why.kind](why.of) }));
+const unready = (root) => readiness(root).filter((i) => i.ok === false);
+
+// scripts/pmx-auto handover (auto-handover): starts what a person handed over in words, or lets it wait behind the run that is
+// going. The guard's hook found the words and wrote them down with the list (words.mjs); this command has no say in either.
+// What it prints is for the person.
 async function handover(dir, lang, file) {
   const p = paths(dir);
   const t = textOf(lang).handover;
@@ -1886,42 +2035,128 @@ async function handover(dir, lang, file) {
   const other = process.env.CLAUDE_CODE_SESSION_ID && process.env.CLAUDE_CODE_SESSION_ID !== grant?.sessionId;
   if (!grant || other || Date.now() - Date.parse(grant.at) > GRANT_MS) return refuse(t.noGrant);
   const { root } = grant;
-  const busy = () => runAlive(dir, readJson(p.run)) || pendingStart(dir, readJson(p.run))?.failed === false;
-  if (busy()) return refuse(t.busy, statusText(dir, lang));
-  const plan = planOf(root, lang, grant.data, grant);
-  const reason = (x) => `${x.task.id ? `${x.task.id} ` : ""}${x.task.title} (${textOf(lang).start.leftOutWhy[x.why.kind](x.why.of)})`;
-  const left = plan.leftOut?.length ? [t.leftOut, ...plan.leftOut.map((x) => `  - ${reason(x)}`)] : [];
+  // The run that is going, once a runner that starts just now has taken its place. busy: nothing can wait behind it.
+  const look = async () => {
+    const starts = () => pendingStart(dir, readJson(p.run))?.failed === false;
+    if (starts()) await runnerTook(dir, readJson(p.start).pid);
+    const run = readJson(p.run);
+    const ahead = runAlive(dir, run) ? run : null;
+    return { ahead, busy: starts() || Boolean(ahead && (!ahead.takesWaiting || isStopped(dir))) };
+  };
+  let { ahead, busy } = await look();
+  if (busy) return refuse(t.busy, statusText(dir, lang));
+  // What the run or the work behind it does already is not done twice.
+  const now = ahead ? [...ahead.tasks.filter((x) => !["held", "skipped"].includes(x.status)), ...waiting(dir).flatMap((x) => x.data.tasks)] : [];
+  const going = (task) => now.some((x) => (task.id ? x.id === task.id : x.title === task.title));
+  const plan = planOf(root, lang, grant.data, { ...grant, going });
+  const left = plan.leftOut?.length ? [t.leftOut, ...plan.leftOut.map((x) => `  - ${lineOf(lang, x)}`)] : [];
   if (plan.error) return refuse(t.notStarted, ...(plan.none ? left : [plan.error]));
-  const missing = readiness(root).filter((i) => i.ok === false);
+  const items = readiness(root);
+  const missing = items.filter((i) => i.ok === false);
   if (missing.length) return refuse(t.notReady, readinessText(missing, lang));
+  const dirty = items.find((i) => i.name === textOf(lang).check.clean[0] && i.ok === null)?.fix;
   const { tasks, notes, reviewers, parallel, codex } = plan;
-  const leftOut = plan.leftOut.map(({ task, why }) => ({ id: task.id, title: task.title, why: textOf(lang).start.leftOutWhy[why.kind](why.of) }));
-  // Looked at again: the checks took a while, and another window or a stop may have come first. The flag is cleared before
-  // the look, so a stop is either seen here or leaves a flag that the runner obeys.
-  if (busy()) return refuse(t.busy, statusText(dir, lang));
-  clearStop(dir);
-  const late = spent(p, grant.saidAt);
-  if (late) return refuse(t.no[late]);
+  const leftOut = kept(lang, plan.leftOut);
+  const shown = [...tasks.map((x, i) => `  ${i + 1}. ${namesOf([x])}: ${x.why}${x.from ? textOf(lang).start.from(x.from.branch) : ""}`), ...left];
   // Written before the start, so words can never start two runs; taken back when it is known that nothing started.
   const used = readJson(p.usedWords) ?? [];
-  writeJson(p.usedWords, [...used, grant.saidAt].slice(-100));
+  const use = () => writeJson(p.usedWords, [...used, grant.saidAt].slice(-100));
+  // Looked at again: the checks took a while, and another window or a stop may have come first.
+  ({ ahead, busy } = await look());
+  if (busy) return refuse(t.busy, statusText(dir, lang));
+  if (ahead) {
+    const late = spent(p, grant.saidAt);
+    if (late) return refuse(t.no[late]);
+    use();
+    const { sessionId, words, saidAt, data } = grant;
+    const list = tasks.map(({ from: branch, beside: _, ...x }) => ({ ...x, ...(branch && { from: branch.branch }) }));
+    const pins = Object.fromEntries(tasks.filter((x) => x.from).map((x) => [x.from.branch, x.from.sha]));
+    const entry = wait(dir, { root, sessionId, words, saidAt, lang, at: new Date().toISOString(), behind: ahead.id, data: { ...data, tasks: list }, pins, leftOut });
+    // The stop, or the end of that run, may have come before the entry was there: then nobody else will look at it.
+    if (stoppedSince(p, saidAt)) return take(entry), refuse(t.no.stopped);
+    if (runAlive(dir, readJson(p.run)) || !take(entry)) {
+      console.log([t.waiting, ...shown, dirty, t.waitStop].filter(Boolean).join("\n"));
+      return 0;
+    }
+  }
+  // The flag is cleared before the look, so a stop is either seen here or leaves a flag that the runner obeys.
+  clearStop(dir);
+  const late = ahead ? stoppedSince(p, grant.saidAt) && "stopped" : spent(p, grant.saidAt);
+  if (late) return refuse(t.no[late]);
+  use();
+  const dropped = clearWaiting(dir, lang);
   writeJson(p.pending, null);
   writeJson(p.approval, { ...approvalOf({ sessionId: grant.sessionId, words: grant.words, tasks, notes, reviewers, parallel, lang, codex }), saidAt: grant.saidAt, leftOut });
   const took = await runnerTook(dir, startRunner(root, dir, "run"));
   if (took.failed !== undefined) {
     writeJson(p.usedWords, used);
-    return refuse(t.notStarted, took.failed);
+    return refuse(t.notStarted, took.failed, dropped);
   }
   if (!took.run) return refuse(t.notKnown);
   console.log([
-    `${t.started} (${took.run.id})`, ...tasks.map((x, i) => `  ${i + 1}. ${x.id ? `${x.id} ` : ""}${x.title}: ${x.why}`), ...left,
+    `${t.started} (${took.run.id})`, ...shown, dirty, dropped,
     ...(tasks.length > 1 && parallel > 1 ? [t.together(parallel)] : []), took.run.issue ? t.report(took.run.issue) : t.noReport, t.stop,
-  ].join("\n"));
+  ].filter(Boolean).join("\n"));
   return 0;
 }
 
-// checked: this is the frozen copy's runner, and the one in the person's checkout found that copy unchanged.
-async function main(argv, { checked = false } = {}) {
+// What happened to other tasks since this entry was handed over, from the runs since, what those left out, and what was not
+// started. going: the task is merged by now. missing: the task by id that this one needs (in its depends, or its branch holds the
+// commits) and that is not merged; main has the last word on that.
+function sinceThen(root, dir, { behind }) {
+  const runsDir = path.join(dir, "runs");
+  const runs = readdirSync(runsDir).filter((id) => RUN_ID.test(id) && id >= behind).map((id) => readJson(path.join(runsDir, id, "run.json"))).filter(Boolean);
+  const all = [...runs.flatMap((r) => [...r.tasks, ...(r.leftOut ?? [])]), ...vainOf(dir).flatMap((x) => x.tasks)];
+  const lines = parseTaskLines(git(root, "show", `${ORIGIN_MAIN}:TASKS.md`).out);
+  const finished = (id) => lines.some((l) => l.id === id) && lines.every((l) => l.id !== id || l.checked || l.section === "Completed");
+  const merged = new Set(all.filter((x) => x.status === "merged").map((x) => x.id));
+  const open = all.filter((x) => x.id && !merged.has(x.id) && !finished(x.id));
+  const missing = (t) => open.find((x) => x.id !== t.id && (t.depends?.includes(x.id) || (x.from && t.from && isAncestor(root, x.from.sha, t.from.sha) && !isAncestor(root, x.from.sha, ORIGIN_MAIN))))?.id;
+  return { missing, going: (t) => merged.has(t.id) };
+}
+
+// The turn of work that waited (entry) has come: everything a start asks is asked again, and the run starts in this process.
+// Returns why it does not start, or null when it ran.
+async function startWaiting(root, dir, entry) {
+  const p = paths(dir);
+  const { lang, saidAt } = entry;
+  clearStop(dir); // before the look, as in handover
+  if (stoppedSince(p, saidAt)) return textOf(lang).runner.stoppedMeanwhile;
+  const plan = planOf(root, lang, entry.data, { all: false, cameUp: entry.data.tasks.map(() => true), pins: entry.pins, ...sinceThen(root, dir, entry) });
+  if (plan.error) return plan.none ? plan.leftOut.map((x) => lineOf(lang, x)).join("; ") : plan.error;
+  const missing = unready(root);
+  if (missing.length) return missing.map((i) => `${i.name}: ${i.fix}`).join("; ");
+  const { tasks, notes, reviewers, parallel, codex, leftOut } = plan;
+  writeJson(p.pending, null);
+  writeJson(p.approval, { ...approvalOf({ sessionId: entry.sessionId, words: entry.words, tasks, notes, reviewers, parallel, lang, codex }), saidAt, leftOut: [...entry.leftOut, ...kept(lang, leftOut)] });
+  try {
+    await main(["run", "--root", root]);
+  } catch (e) {
+    // The next ones would meet the same: origin cannot be read, main has no tools.
+    notStarted(dir, [entry, ...dropWaiting(dir)], e.message);
+    throw e;
+  }
+  return null;
+}
+
+// Goes on with what waits until one starts (its own runner goes on after that) or nothing is left.
+async function startNext(root, dir, next) {
+  for (let entry = next; entry; entry = takeNext(dir)) {
+    const why = await startWaiting(root, dir, entry);
+    if (why === null) return;
+    notStarted(dir, [entry], why);
+  }
+  // Nothing starts any more: the run before stays the last one (pendingStart).
+  writeJson(paths(dir).start, { pid: process.pid, at: readJson(paths(dir).run).endedAt });
+}
+
+// The version of a runner says whether it can go on with a run that another one began: one that lacks this would build a
+// task from the start that a person's branch has already.
+export const GOES_ON = true;
+
+// checked: this is the frozen copy's runner, and the one in the person's checkout found that copy unchanged. begun: the run
+// that one made, when it is new.
+async function main(argv, { checked = false, begun } = {}) {
   const [cmd, ...rest] = argv;
   const { values } = parseArgs({ args: rest, allowPositionals: true, options: { root: { type: "string" }, json: { type: "boolean" }, follow: { type: "boolean" }, wait: { type: "boolean" }, tasks: { type: "string" }, id: { type: "string" }, verdict: { type: "string" }, reason: { type: "string" }, title: { type: "string" }, why: { type: "string" }, question: { type: "string" } } });
   const root = path.resolve(values.root ?? process.env.CLAUDE_PROJECT_DIR ?? ".");
@@ -1937,7 +2172,7 @@ async function main(argv, { checked = false } = {}) {
   }
   if (cmd === "status") return console.log(statusText(dir, lang)), 0;
   if (cmd === "watch") return watch(dir, { follow: rest.includes("--follow"), wait: rest.includes("--wait"), lang });
-  if (cmd === "stop") return setStop(dir, "pmx-auto stop"), console.log(textOf(lang).hook.stopRecorded), 0;
+  if (cmd === "stop") return console.log([textOf(lang).hook.stopRecorded, droppedText(stopAll(dir, "pmx-auto stop"), lang)].filter(Boolean).join("\n")), 0;
   if (cmd === "prepare") {
     const pending = readJson(p.pending);
     if (!pending) return console.error("pmx-auto prepare: no /pmx-auto typed by a person is waiting"), 1;
@@ -1959,7 +2194,7 @@ async function main(argv, { checked = false } = {}) {
     const shown = [...notes, ...(codexOff ? [s.codexOff] : []), ...ruleNotes(root, s)];
     const screen = [
       s.question, "", s.tasks(tasks.length, overnightEstimate(pastTaskMinutes(dir), lang, tasks.length > 1 ? parallel : 1)),
-      ...tasks.flatMap((t, i) => [`  ${i + 1}. ${t.id ? `${t.id} ` : ""}${t.title}${t.depends?.length ? s.after(t.depends.join(", "), t.dependsWhy) : ""}`, ...(t.why ? [s.why(t.why)] : [])]),
+      ...tasks.flatMap((t, i) => [`  ${i + 1}. ${t.id ? `${t.id} ` : ""}${t.title}${t.from ? s.from(t.from.branch) : ""}${t.depends?.length ? s.after(t.depends.join(", "), t.dependsWhy) : ""}`, ...(t.why ? [s.why(t.why)] : [])]),
       ...leftOutLines(leftOut, s), s.ends(tasks.length), ...(parallel > 1 && tasks.length > 1 ? pairLines(pairs, parallel, s) : []), s.review(reviewLine), ...(codex === "yes" ? [s.codex] : []), s.report, s.ready,
       ...(shown.length ? [s.notes(shown.join(" / "))] : []),
     ].join("\n");
@@ -2006,15 +2241,18 @@ async function main(argv, { checked = false } = {}) {
     if (!process.env.PMX_AUTO_RUNNER) return console.error("pmx-auto: the runner is started by the /pmx-auto hook after the start answer, or by /pmx-auto resume"), 2;
     const runner = new Runner(root, cmd);
     let copy = null;
+    let fresh;
     try {
-      // A resumed run goes on with the runner it started with, so a merged pull request that edited the runner or the
-      // gate cannot judge the rest of it. Nothing in the copy runs before it is known to be unchanged.
+      // The rest is done by the frozen copy's runner: the one of main for a new run, and for a resumed one the runner it
+      // started with, so neither the person's folder nor a merged pull request that edited the runner or the gate can judge it.
+      // Nothing in the copy of a resumed run is loaded before it is known to be unchanged.
       const state = cmd === "resume" && !checked ? resumeState(root, dir) : undefined;
-      if (state && !state.unread) copy = path.join(state.run.frozenDir, "scripts", "lib", "auto", "main.mjs");
-      if (!copy || !existsSync(copy)) {
-        copy = null;
-        await runner.start(state);
-      }
+      if (cmd === "run" && !checked) fresh = await runner.begin();
+      const frozenDir = fresh?.frozenDir ?? (state && !state.unread ? state.run.frozenDir : null);
+      const file = frozenDir && path.join(frozenDir, "scripts", "lib", "auto", "main.mjs");
+      if (file && existsSync(file)) copy = await import(pathToFileURL(file));
+      if (fresh && !copy?.GOES_ON) throw new Error(textOf(fresh.lang).runner.oldTools);
+      if (!copy) await runner.start(state, begun);
     } catch (e) {
       // It never took over run.json, so nothing else would tell the person (watch reads start.json).
       if (!runner.registered) {
@@ -2024,7 +2262,9 @@ async function main(argv, { checked = false } = {}) {
       }
       throw e;
     }
-    return copy ? (await import(pathToFileURL(copy))).main(argv, { checked: true }) : 0;
+    if (copy) return copy.main(argv, { checked: true, begun: fresh });
+    if (runner.next) await startNext(root, dir, runner.next);
+    return 0;
   }
   console.error("usage: scripts/pmx-auto check [--json] | prepare --tasks <file> | handover --tasks <file> | status | watch [--follow | --wait] | stop | decision --id <id> --verdict reject --reason <text> | decide --question <file> | add-task --title <t> --why <w>");
   return 2;

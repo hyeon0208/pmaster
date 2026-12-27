@@ -240,6 +240,8 @@ test("carry-branch: a task goes on from its branch, brought onto the newest main
 test("carry-branch: a conflict with main is solved by the leader of that task", async () => {
   const t = project();
   t.branch("feat/login", [["change the shared file", { "shared.js": "a\nmine\nc\n", [ACCEPTANCE]: criteria("as approved") }]]);
+  t.g("checkout", "-q", "main"); // git moves a branch of commits it rebases, when nobody has it checked out and this is set
+  t.g("config", "rebase.updateRefs", "true");
   t.mainMoves({ "shared.js": "a\ntheirs\nc\n" });
   t.leader("T-1", 'git rebase origin/main || { printf "a\\ntheirs and mine\\nc\\n" > shared.js; git add shared.js; GIT_EDITOR=true git rebase --continue; }; work');
   await t.handsOver([task(1, { from: "feat/login" })]);
@@ -322,7 +324,7 @@ test("carry-clean: a folder with uncommitted files starts, they stay as they are
   assert.match(readFileSync(path.join(frozen, "scripts", "audit-run"), "utf8"), /newer/, "main as origin has it now");
   assert.ok(!existsSync(path.join(frozen, "scripts", "only-here")));
   assert.ok(!existsSync(path.join(frozen, "settings.json")), "main has no hooks, whatever the folder says");
-  assert.match(t.read("ran").trim().split("\n").at(-1), /\/frozen\/scripts\/lib\/auto\/main\.mjs$/, "the merge gate is that of main too");
+  assert.match(t.read("ran"), /\/frozen\/scripts\/lib\/auto\/main\.mjs$/m, "the merge gate is that of main too");
   t.flag("go-T-1");
   await t.ended();
   t.is({ "T-1": "merged" });

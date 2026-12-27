@@ -18,7 +18,8 @@ import { gitConfig } from "../git-config.mjs";
 import { takeAnswer } from "../review/subscription.mjs";
 import { statusCommand } from "../status-command.mjs";
 import { summary } from "./report.mjs";
-import { clearStop, isStopped, paths, pendingStart, readJson, runAlive, setStop, stateDir, writeJson } from "./state.mjs";
+import { clearWaiting, droppedText, stopAll, vainText, waitingText } from "./queue.mjs";
+import { clearStop, isStopped, paths, pendingStart, readJson, runAlive, stateDir, writeJson } from "./state.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
 import { aboutAutonomousWork, inCliWindow, typedCommand } from "./words.mjs";
 
@@ -57,6 +58,7 @@ export function statusText(dir, lang) {
     t.status(run.id, word, isStopped(dir)),
     t.progress(done, (run.tasks ?? []).length, now),
     run.issue ? t.report(run.issue) : "",
+    waitingText(dir, lang),
   ].filter(Boolean).join("\n");
 }
 
@@ -85,8 +87,8 @@ export function onPrompt(input, env = process.env, root = env.CLAUDE_PROJECT_DIR
   const lang = configLang(root);
   const t = textOf(lang).hook;
   if (STOP_WORDS.test(args)) {
-    setStop(dir, "person typed /pmx-auto stop");
-    return { block: t.stopped };
+    const dropped = stopAll(dir, "person typed /pmx-auto stop");
+    return { block: [t.stopped, droppedText(dropped, lang)].filter(Boolean).join("\n") };
   }
   if (STATUS_WORDS.test(args)) return { block: statusText(dir, lang) };
   if (REPORT_WORDS.test(args)) {
@@ -105,7 +107,8 @@ export function onPrompt(input, env = process.env, root = env.CLAUDE_PROJECT_DIR
     // A cut-off run still names its old runner, whose number another program may have now.
     writeJson(paths(dir).run, { ...run, pid: null });
     const pid = startRunner(root, dir, "resume");
-    return { context: `${t.resumed(pid)} ${t.watch}`, message: t.resumed(pid) };
+    const message = [t.resumed(pid), waitingText(dir, lang)].filter(Boolean).join("\n");
+    return { context: `${message} ${t.watch}`, message };
   }
   const run = readJson(paths(dir).run);
   if (runAlive(dir, run) || starting(dir, run)) return { block: `${t.otherRunning}\n${statusText(dir, lang)}` };
@@ -170,8 +173,9 @@ export function onAnswer(input, env = process.env, root = env.CLAUDE_PROJECT_DIR
   clearStop(dir);
   writeJson(paths(dir).approval, approvalOf(pending));
   writeJson(paths(dir).pending, null);
+  const dropped = clearWaiting(dir, pending.lang);
   const pid = startRunner(root, dir, "run");
-  return { context: `${t.started(pid)} ${t.watch}` };
+  return { context: `${[t.started(pid), dropped].filter(Boolean).join("\n")} ${t.watch}` };
 }
 
 // The person's answer whether this project's reviews may use their Codex. Other questions in the same call are fine: each
@@ -197,7 +201,7 @@ export function unseenSummary(dir, env = process.env, lang = undefined) {
   const shown = path.join(dir, "shown.json");
   if (readJson(shown)?.key === key) return null;
   writeJson(shown, { key, at: new Date().toISOString() });
-  return `${textOf(run.lang ?? lang).hook.finished}\n${summary(run, lang)}`;
+  return [textOf(run.lang ?? lang).hook.finished, summary(run, lang), vainText(dir, run.lang ?? lang)].filter(Boolean).join("\n");
 }
 
 // A window the person opens (not a compaction, which goes on in the same window): a run that is going is watched there,

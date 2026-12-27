@@ -4,6 +4,7 @@
 // at most, so it also runs `--wait` in the background: silent until the run ends, then the summary (auto-finish-notice).
 import path from "node:path";
 import { summary } from "./report.mjs";
+import { waitingText } from "./queue.mjs";
 import { paths, pendingStart, readJson, readLines, runAlive } from "./state.mjs";
 import { textOf } from "./text.mjs";
 
@@ -57,34 +58,39 @@ export function lines(dir, run, from = 0, lang = undefined) {
   return { next: all.length, out: all.slice(from).map((e) => formatEvent(e, titles, run.lang ?? lang)).filter(Boolean) };
 }
 
-const running = (dir) => {
-  const run = readJson(paths(dir).run);
-  return run && run.status === "running" && runAlive(dir, run);
-};
-
 // Prints the lines so far, then (follow) new ones every 3 s until the run ends; the last line says how it ended.
 // wait: no lines, only the summary at the end.
 // lang: the project's setting, for a run without a language of its own.
+// It stays with the run it began with: the work that waited behind it may take over run.json before this looks again.
 export async function watch(dir, { follow = false, wait = false, lang = undefined, write = (s) => console.log(s), sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   let run = readJson(paths(dir).run);
   if (!run && !pendingStart(dir, run)) return write(textOf(lang).hook.noRun), 1;
   let seen = 0;
+  let own = null; // the run's id, known once its runner has taken run.json
   for (;;) {
-    run = readJson(paths(dir).run) ?? run;
-    const start = pendingStart(dir, run);
+    const now = readJson(paths(dir).run) ?? run;
+    if (own && now.id !== own) {
+      run = readJson(path.join(paths(dir).runDir(own), "run.json")) ?? run;
+      break;
+    }
+    run = now;
+    const start = own ? null : pendingStart(dir, run);
+    if (!start) own = run.id;
     if (start?.failed) return write(`— ${textOf(lang).notify.startFailed}${start.error ? `: ${start.error}` : ""}`), 1;
     if (!start && !wait) {
       const r = lines(dir, run, seen, lang);
       seen = r.next;
       for (const l of r.out) write(l);
     }
-    if (!(follow || wait) || !(start || running(dir))) break;
+    if (!(follow || wait) || !(start || runAlive(dir, run))) break;
     await sleep(3000);
   }
-  run = readJson(paths(dir).run) ?? run;
-  if (!run || running(dir)) return 0;
+  if (!run || (run.status === "running" && runAlive(dir, run))) return 0;
   const t = textOf(run.lang ?? lang);
   if (run.status === "running") write(`— ${t.hook.status(run.id, t.hook.cutOff, false)}`);
   else write(wait ? summary(run, lang) : t.watch.end(run.status, run.issue));
+  const now = readJson(paths(dir).run);
+  const more = [now?.id !== run.id || pendingStart(dir, now)?.failed === false ? t.watch.next : "", waitingText(dir, run.lang ?? lang)].filter(Boolean);
+  if (more.length) write(more.join("\n"));
   return 0;
 }
