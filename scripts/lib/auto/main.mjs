@@ -83,6 +83,15 @@ function patchOf(repo, range, files = []) {
   return r.out;
 }
 
+// What main..head changes of the files that only a person may change (guard.mjs), also when main has moved on: a change that main
+// has too by now is none. A link in the place of a folder that holds such a file counts as that file.
+function personOnlyIn(repo, main, head) {
+  const now = changedPaths(git, repo, `${main}..${head}`);
+  if (!now) throw new Error(`git diff: no answer for ${main}..${head}`);
+  const since = new Set(changedPaths(git, repo, `${main}...${head}`) ?? now); // no common commit: all of it is new
+  return now.filter((f) => since.has(f) && (personOnly(f) || personOnly(`${f}/settings.json`)));
+}
+
 const gh = (cwd, ...args) => sh("gh", args, { cwd, env: originEnv(cwd) });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const readCfg = (root) => readJson(path.join(root, "workflow.config.json"), {});
@@ -109,7 +118,8 @@ function ruleItems({ root, add, w, cfg, repo, names }) {
   else add([w.approvals[0], why], null, "unchecked");
 }
 
-export function readiness(root, { platform = process.platform } = {}) {
+// carries: a task goes on from a person's branch, whose commits are scanned before they are pushed (Runner.notToPush).
+export function readiness(root, { platform = process.platform, carries = false } = {}) {
   const items = [];
   const add = ([name, fix], ok, who = "ai") => items.push({ name, ok, fix, who });
   const cfg = readCfg(root);
@@ -122,6 +132,7 @@ export function readiness(root, { platform = process.platform } = {}) {
   add(w.commits(unread), !unread);
   // New work folders are made without the GitHub login (T-106), so git-lfs cannot get files that are not here yet.
   if (git(root, "grep", "-qE", "filter=lfs", "--", ".gitattributes", "**/.gitattributes").ok) add(w.lfs, null, "person");
+  if (carries) add(w.gitleaks, sh("gitleaks", ["version"]).ok);
   const auth = sh("gh", ["auth", "status"]);
   add(w.login, auth.ok);
   add(w.workflow, /workflow/.test(auth.out + auth.err));
@@ -1414,7 +1425,7 @@ class Runner {
     if (!task.from) return null;
     const w = textOf(this.run.lang).runner;
     const repo = this.copyDir(task.id);
-    const files = (changedPaths(git, repo, `${main}...${head}`) ?? []).filter(personOnly);
+    const files = personOnlyIn(repo, main, head);
     if (files.length) return w.personOnly(files.slice(0, 10).join(", "));
     // The rules of main (.gitleaks.toml) with the frozen script.
     const dir = this.workDir("scan", task.id);
@@ -1424,8 +1435,8 @@ class Runner {
       symlinkSync(path.join(this.run.frozenDir, "scripts"), path.join(dir, "scripts"));
       const r = await runLimited("bash", [path.join(dir, "scripts", "check-secrets"), "range", `${main}..${head}`], { cwd: dir, env: sessionEnv(process.env, apartVars(dir)), limitSec: SCAN_MS / 1000, leftoverMs: LEFTOVER_MS, shouldStop: () => this.stopped() });
       if (r.exit === 0) return null;
-      this.log({ task: task.id, event: "secret-scan", head, exit: r.exit, cut: r.cut });
-      return w.secretScan;
+      this.log({ task: task.id, event: "secret-scan", head, exit: r.exit, cut: r.cut, output: r.output.slice(-2000) }); // without the secret itself (--redact)
+      return /^Secret found\./m.test(r.output) ? w.secretScan : w.scanFailed;
     } finally {
       dropFolder(dir);
     }
@@ -1973,7 +1984,7 @@ function planOf(root, lang, data, handover = null) {
   const noReason = handover ? listed.filter((t) => !t.why) : [];
   if (noReason.length) return fail(`${noReason.map((t) => t.id ?? t.title).join(", ")}: "why" is missing (why this task was picked)`);
   const unsaid = handover ? unsaidOf(root, listed, handover) : () => null;
-  const said = leaveOut(listed, (t, i) => unsaid(t, i) ?? (changesPersonOnly(root, t) ? { kind: "personOnly" } : null));
+  const said = leaveOut(listed, (t, i) => unsaid(t, i) ?? (t.from && personOnlyIn(root, ORIGIN_MAIN, t.from.sha).length ? { kind: "personOnly" } : null));
   const going = said.kept.filter((t) => handover?.going?.(t));
   if (going.length) {
     said.kept = said.kept.filter((t) => !going.includes(t)).map((t) => ({ ...t, after: t.after.filter((id) => !going.some((g) => g.id === id)) }));
@@ -2041,14 +2052,6 @@ function findBranches(root, listed, lang, { pins, merged = [] }) {
   return null;
 }
 
-// Whether the branch of a task changes, against main, what only a person may change (guard.mjs).
-function changesPersonOnly(root, { from }) {
-  if (!from) return false;
-  const changed = (range) => changedPaths(git, root, range) ?? [];
-  const now = new Set(changed(`${ORIGIN_MAIN}..${from.sha}`)); // main may have the same change by now
-  return changed(`${ORIGIN_MAIN}...${from.sha}`).some((f) => personOnly(f) && now.has(f));
-}
-
 // Only what came up in the conversation before the person's words is handed over; with "all", also every open task of
 // TASKS.md. missing: the task that one of this list needs and that was not merged before it (work that waited).
 function unsaidOf(root, listed, { all, cameUp, missing = () => null }) {
@@ -2094,7 +2097,8 @@ export async function runnerTook(dir, pid, wait = START_MS) {
 
 const lineOf = (lang, { task, why }) => `${namesOf([task])} (${textOf(lang).start.leftOutWhy[why.kind](why.of)})`;
 const kept = (lang, leftOut) => leftOut.map(({ task, why }) => ({ id: task.id, title: task.title, why: textOf(lang).start.leftOutWhy[why.kind](why.of) }));
-const unready = (root) => readiness(root).filter((i) => i.ok === false);
+const carries = (tasks) => tasks.some((t) => t.from);
+const unready = (root, tasks) => readiness(root, { carries: carries(tasks) }).filter((i) => i.ok === false);
 
 // scripts/pmx-auto handover (auto-handover): starts what a person handed over in words, or lets it wait behind the run that is
 // going. The guard's hook found the words and wrote them down with the list (words.mjs); this command has no say in either.
@@ -2127,7 +2131,7 @@ async function handover(dir, lang, file) {
   const plan = planOf(root, lang, grant.data, { ...grant, going });
   const left = plan.leftOut?.length ? [t.leftOut, ...plan.leftOut.map((x) => `  - ${lineOf(lang, x)}`)] : [];
   if (plan.error) return refuse(t.notStarted, ...(plan.none ? left : [plan.error]));
-  const items = readiness(root);
+  const items = readiness(root, { carries: carries(plan.tasks) });
   const missing = items.filter((i) => i.ok === false);
   if (missing.length) return refuse(t.notReady, readinessText(missing, lang));
   const dirty = items.find((i) => i.name === textOf(lang).check.clean[0] && i.ok === null)?.fix;
@@ -2205,7 +2209,7 @@ async function startWaiting(lastRoot, dir, entry) {
   if (unread) return textOf(lang).runner.mainUnread(withoutLogin(unread));
   const plan = planOf(root, lang, entry.data, { all: false, cameUp: entry.data.tasks.map(() => true), pins: entry.pins, ...sinceThen(root, dir, entry) });
   if (plan.error) return plan.none ? plan.leftOut.map((x) => lineOf(lang, x)).join("; ") : plan.error;
-  const missing = unready(root);
+  const missing = unready(root, plan.tasks);
   if (missing.length) return missing.map((i) => `${i.name}: ${i.fix}`).join("; ");
   const { tasks, notes, reviewers, parallel, codex, leftOut } = plan;
   writeJson(p.pending, null);

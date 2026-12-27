@@ -4,12 +4,13 @@
 import { test } from "./side-by-side.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { onPrompt, statusText } from "../lib/auto/hook.mjs";
 import * as runner from "../lib/auto/main.mjs";
-import { paths, pidAlive, readJson, stateDir, writeJson } from "../lib/auto/state.mjs";
+import { waiting, wait } from "../lib/auto/queue.mjs";
+import { paths, pendingStart, pidAlive, readJson, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { textOf } from "../lib/auto/text.mjs";
 import { watch } from "../lib/auto/watch.mjs";
 import { tempDir } from "./temp-dir.mjs";
@@ -69,11 +70,21 @@ echo '${says({ result: "SAYS" })}' | sed "s/SAYS/$answer/"
 `);
 exe(path.join(bin, "pmset"), "#!/bin/sh\necho AC Power\n");
 exe(path.join(bin, "caffeinate"), "#!/bin/sh\nexit 0\n");
-exe(path.join(bin, "osascript"), '#!/bin/sh\necho "$*" >> "$FAKE/notices"\n');
+// The runner tells the person after its last look at main: $FAKE/on-notice is what happens right then, once.
+exe(path.join(bin, "osascript"), `#!/bin/bash
+echo "$*" >> "$FAKE/notices"
+if [ -f "$FAKE/on-notice" ]; then mv "$FAKE/on-notice" "$FAKE/noticed"; . "$FAKE/noticed"; fi
+`);
 Object.assign(process.env, { PMX_AUTO_HOME: tempDir("ahw-home-"), PMX_AUTO_WORK: tempDir("ahw-work-"), PMX_AUTO_POLL_MS: "20", PMX_AUTO_NOTIFY: "1", PATH: `${bin}${path.delimiter}${process.env.PATH}` });
 // The runner believes it is on macOS, so what it tells the person is seen on every platform (CI is Linux).
 const mac = path.join(bin, "mac.mjs");
-writeFileSync(mac, 'Object.defineProperty(process, "platform", { value: "darwin" });');
+writeFileSync(mac, `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+Object.defineProperty(process, "platform", { value: "darwin" });
+const { existsSync } = fs;
+fs.existsSync = (file) => file === "/usr/bin/caffeinate" || existsSync(file);
+syncBuiltinESMExports();
+`);
 const WINDOW = { CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ATTENDED: "1" };
 const T = textOf("ko");
 const WORDS = "나머지 작업들은 자율작업으로 진행해줘";
@@ -137,7 +148,7 @@ function project() {
   const list = path.join(fake, "tasks.json");
   let said = 60; // minutes ago; every sentence has a time of its own
   const t = {
-    dir, fake, state, p, g, put,
+    dir, fake, state, p, g, put, env,
     read: (name) => (existsSync(path.join(fake, name)) ? readFileSync(path.join(fake, name), "utf8") : ""),
     flag: (name) => writeFileSync(path.join(fake, name), ""),
     leader: (id, text) => writeFileSync(path.join(fake, `leader-${id}`), `${text}\n`),
@@ -146,6 +157,16 @@ function project() {
     // Whether origin has a commit, on any branch, that has this text.
     onOrigin: (text) => gitIn(origin)("log", "--all", "--format=%s", `-S${text}`) !== "",
     onMain: (file) => spawnSync("git", ["--git-dir", origin, "show", `main:${file}`], { encoding: "utf8" }).stdout,
+    // Bash that runs when the first run has ended and looked at main for the last time, before the turn of what waits.
+    afterRun: (text) => writeFileSync(path.join(fake, "on-notice"), `${text}\n`),
+    mainMovesAfterRun(files) {
+      const changed = path.join(fake, "changed");
+      for (const [file, text] of Object.entries(files)) {
+        mkdirSync(path.dirname(path.join(changed, file)), { recursive: true });
+        writeFileSync(path.join(changed, file), text);
+      }
+      t.afterRun('git clone -q "$FAKE/o.git" "$FAKE/after" && cp -R "$FAKE/changed/." "$FAKE/after/" && cd "$FAKE/after" && git add -A && git -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm "main moved" && git push -q origin HEAD:refs/heads/main');
+    },
     // Somebody else merges to main; this computer has not fetched it.
     mainMoves(files) {
       const other = path.join(fake, `other-${readdirSync(fake).length}`);
@@ -343,12 +364,65 @@ test("carry-branch: a secret in the history of the branch never leaves this comp
   assert.equal(t.read("told-T-1"), "", "no leader works for nothing");
 });
 
+test("carry-branch: a secret that only a merge commit of the branch held is never pushed", async () => {
+  const t = project();
+  const token = `ghp_${"x7Kq9Lm2Np4Rs6Tv"}${"8Wy0Zb1Cd3Ef5Gh7Jk9M"}`;
+  t.branch("feat/login", [["the login", { "login.js": "login\n" }]]);
+  t.mainMoves({ "news.js": "news\n" });
+  t.g("fetch", "-q", "origin");
+  t.g("merge", "-q", "--no-commit", "--no-ff", "origin/main");
+  t.put("login.js", `const key = "${token}";\n`);
+  t.g("add", "-A");
+  t.g("commit", "-qm", "merge main");
+  t.put("login.js", "login\n");
+  t.g("commit", "-qam", "without the key");
+  await t.handsOver([task(1, { from: "feat/login" })]);
+  await t.ended();
+  t.is({ "T-1": "held" });
+  assert.equal(t.run().tasks[0].heldReason, T.runner.secretScan);
+  assert.ok(!t.onOrigin(token));
+});
+
+test("carry-branch: a scan that cannot run is not told as a secret, and without the scanner nothing starts", async () => {
+  const t = project();
+  t.branch("feat/login", [["the login", { "login.js": "login\n" }]]);
+  t.env.PATH = `${path.join(t.fake, "bin")}${path.delimiter}${t.env.PATH}`;
+  const scanner = (text) => exe(path.join(t.fake, "bin", "gitleaks"), `#!/bin/bash\n${text}\n`);
+  scanner("exit 127");
+  const r = await t.handOver([task(1, { from: "feat/login" })]);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.all.includes(T.check.gitleaks[0]), r.all);
+  t.nothingStarted();
+  scanner('[ "$1" = version ] || { echo "no such option"; exit 1; }');
+  await t.handsOver([task(1, { from: "feat/login" }), task(2)]);
+  await t.ended();
+  t.is({ "T-1": "held", "T-2": "merged" });
+  assert.equal(t.run().tasks[0].heldReason, T.runner.scanFailed);
+  assert.match(readFileSync(path.join(t.p.runDir(t.run().id), "log.jsonl"), "utf8"), /no such option/, "why, for later");
+});
+
+test("carry-branch: what only a person may change does not count when main has the same by now", async () => {
+  const t = project();
+  const workflow = { ".github/workflows/more.yml": "on: push\n" };
+  t.branch("feat/login", [["a workflow", workflow], ["the login", { "login.js": "login\n" }]]);
+  t.mainMoves(workflow);
+  await t.handsOver([task(1, { from: "feat/login" })]);
+  await t.ended();
+  t.is({ "T-1": "merged" });
+  assert.equal(t.onMain("login.js"), "login\n");
+});
+
 test("carry-branch: a branch that changes what only a person may change is left out, and so is what is built on it", async () => {
   const t = project();
   t.branch("feat/ci", [["a workflow", { ".github/workflows/more.yml": "on: push\n" }]]);
   t.branch("feat/on-ci", [["more", { "more.js": "more\n" }]], "feat/ci");
   for (const [name, file, text] of [["feat/config", "workflow.config.json", "{}"], ["feat/hooks", ".claude/settings.json", '{"hooks":{}}']]) t.branch(name, [["settings", { [file]: text }]]);
-  const none = await t.handOver([task(1, { from: "feat/config" }), task(2, { from: "feat/hooks" })]);
+  t.g("checkout", "-q", "--no-track", "-b", "feat/link", "origin/main");
+  t.put("elsewhere/settings.json", '{"hooks":{}}');
+  symlinkSync("elsewhere", path.join(t.dir, ".claude"));
+  t.g("add", "-A");
+  t.g("commit", "-qm", "settings behind a link");
+  const none = await t.handOver([task(1, { from: "feat/config" }), task(2, { from: "feat/hooks" }), task(3, { from: "feat/link" })]);
   assert.notEqual(none.code, 0);
   t.nothingStarted();
   t.g("checkout", "-q", "main");
@@ -561,8 +635,9 @@ for (const [name, reason] of [["a safety stop", "git config changed"], ["the usa
 for (const [name, change, why] of [
   ["merging is turned off", (t) => t.put("workflow.config.json", readFileSync(path.join(t.dir, "workflow.config.json"), "utf8").replace('"autoMerge":true', '"autoMerge":false')), T.check.autoMerge[0]],
   ["the check before a start has a ✗", (t) => rmSync(path.join(t.dir, ".github"), { recursive: true }), T.check.ci[1]],
-  ["merging is turned off on main by somebody else", (t) => t.mainMoves({ "workflow.config.json": readFileSync(path.join(t.dir, "workflow.config.json"), "utf8").replace('"autoMerge":true', '"autoMerge":false') }), T.check.autoMerge[0]],
-  ["somebody else's change to main says that a person has to decide it", (t) => t.mainMoves({ "TASKS.md": TASKS_MD.replace("T-2 [backend]", "T-2 [decision]") }), "[decision]"],
+  ["merging is turned off on main by somebody else", (t) => t.mainMovesAfterRun({ "workflow.config.json": readFileSync(path.join(t.dir, "workflow.config.json"), "utf8").replace('"autoMerge":true', '"autoMerge":false') }), T.check.autoMerge[0]],
+  ["somebody else's change to main says that a person has to decide it", (t) => t.mainMovesAfterRun({ "TASKS.md": TASKS_MD.replace("T-2 [backend]", "T-2 [decision]") }), "[decision]"],
+  ["main cannot be read any more", (t) => t.afterRun('mv "$FAKE/o.git" "$FAKE/gone.git"'), T.runner.mainUnread("").split(" (")[0]],
   ["a person has to decide it", (t) => t.put("TASKS.md", TASKS_MD.replace("T-2 [backend]", "T-2 [decision]")), "[decision]"],
 ]) {
   test(`queue-next: when its turn comes and ${name}, it is not started`, async () => {
@@ -604,6 +679,28 @@ test("queue-next: work behind a run of an older version is refused, since that o
   assert.notEqual(r.code, 0);
   assert.ok(r.all.includes(T.handover.busy), r.all);
   t.nothingStarted();
+});
+
+test("queue-next: work handed over between the last look at the queue and the end of the run is started too", () => {
+  const dir = tempDir("ahw-release-");
+  const p = paths(dir);
+  const id = "20261227-000000";
+  const run = { id, lang: "ko", status: "done", pid: process.pid, startedAt: new Date(Date.now() - 1000).toISOString(), endedAt: new Date().toISOString(), tasks: [] };
+  const entry = { lang: "ko", behind: id, data: { tasks: [task(1)] } };
+  writeJson(p.run, run);
+  let taken = null;
+  const ending = {
+    run, dir, p, runDir: p.runDir(id),
+    get next() { return taken; },
+    set next(x) { // the first look found nothing; the work comes right after it
+      taken = x;
+      if (!x) wait(dir, entry);
+    },
+  };
+  runner.Runner.prototype.release.call(ending);
+  assert.deepEqual(taken, entry);
+  assert.deepEqual(waiting(dir), [], "nobody else can start it");
+  assert.equal(pendingStart(dir, readJson(p.run))?.failed, false, "this process is named as the one that starts");
 });
 
 test("queue-next: a window that follows a run sees its last lines, also when the next one has begun", async () => {
