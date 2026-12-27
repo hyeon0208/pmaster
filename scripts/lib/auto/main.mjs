@@ -9,7 +9,7 @@
 // the hooks frozen at the start (--settings, stage-1 test T8) and PMX_AUTO_RUN set.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -305,7 +305,12 @@ export async function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase
       const merged = { ...(p.scripts ?? {}), ...scripts };
       if (JSON.stringify(p.scripts ?? {}) !== JSON.stringify(merged)) writeFileSync(pkg, `${JSON.stringify({ ...p, scripts: merged }, null, 2)}\n`);
     }
-    if (existsSync(path.join(frozen, "workflow.config.json"))) cpSync(path.join(frozen, "workflow.config.json"), path.join(dir, "workflow.config.json"));
+    // A new file with the frozen content: the frozen copy is read-only, and the commit may have a link here.
+    const settings = path.join(dir, "workflow.config.json");
+    if (existsSync(path.join(frozen, "workflow.config.json"))) {
+      rmSync(settings, { recursive: true, force: true });
+      writeFileSync(settings, readFileSync(path.join(frozen, "workflow.config.json")));
+    }
     if (git(dir, "status", "--porcelain").out) git(dir, "-c", "user.name=pmx-auto", "-c", "user.email=pmx-auto@localhost", "commit", "-qam", "pmx-auto: frozen check commands");
     // The checks run the branch's own code (tests the leader wrote), so they get no GitHub login, like the leader.
     const name = { PMX_NAME_SUFFIX: nameSuffix(dir) };

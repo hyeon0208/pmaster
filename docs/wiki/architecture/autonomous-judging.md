@@ -27,6 +27,7 @@ paths:
   - 만들지 못하면(이력이 잘렸거나 일부만 받은 저장소, 디스크 부족) git이 말한 까닭과 함께 보류한다. 함께 쓰는 `.git`으로 대신하지 않는다. `scripts/pmx-auto check`가 시작 전에 한 번 만들어 본다(`copyProblem`).
   - 보류 이유는 공개 이슈에 실릴 수 있으므로 git이 한 말에서 이 컴퓨터의 폴더와 주소에 든 로그인을 뺀다(`publicWords`). 원래 말은 로그의 `not-copied`·`main-unread`에 있다(로그인은 거기서도 뺌).
   - 그 폴더는 사람의 저장소를 모르므로 실행기가 알려 준다: `scripts/worktree-deps --main <체크아웃>`(복사할 `node_modules`), `PMX_AUTO_MAIN`(실행이 시작된 사람의 폴더. guard가 거기서 지킬 폴더 목록을 읽음. 읽지 못하면 그 세션의 호출을 모두 막음. 이 값을 모르는 옛 실행기의 검토자는 사람의 저장소에 붙은 worktree에서 돌므로 자기 폴더에서 목록을 읽음), `PMX_NAME_SUFFIX`(`scripts/dev-up`의 이름과 포트). 프로젝트의 git hook도 그 폴더에서 막던 것을 막는다(`copy.mjs`의 `keepHooks`): `core.hooksPath`가 있으면 그 값을, 없으면 `.git/hooks`의 파일을 둔다(둘 다 위의 `personOf`가 읽어 둔 것). 실행기 자신의 git은 거기서도 hook을 돌리지 않는다(`verify/git.mjs`의 `git`도): 브랜치가 가져온 hook이 실행기의 로그인으로 돌면 안 된다.
+  - 고정 검사의 폴더에는 고정 설정(`workflow.config.json`)을 넣는다. 있던 것을 지우고 내용만 새 파일로 쓴다(T-113). 고정 복사본의 읽기 전용 권한까지 가져오면 그 파일을 고쳐 쓰거나 복사해 고치는 테스트가 여기서만 실패하고, 지우지 않고 쓰면 커밋이 그 자리에 둔 링크를 따라가 폴더 밖에 쓴다.
   - 고정 검사에서는 audit-run을 의존성 설치와 verify보다 먼저 돌린다(`frozenChecks`). audit-run은 폴더의 파일을 읽는데, 설치와 테스트는 브랜치의 코드를 돌려 그 파일을 바꿀 수 있다.
 
 ## 진짜 커밋 읽기

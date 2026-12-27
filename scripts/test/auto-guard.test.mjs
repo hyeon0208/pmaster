@@ -4,10 +4,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseStream } from "../lib/auto/claude.mjs";
+import { freeze, hashDir } from "../lib/auto/freeze.mjs";
 import { buildReport } from "../lib/auto/report.mjs";
 import { repoKey } from "../lib/auto/state.mjs";
 import { checkBash } from "../lib/guard.mjs";
@@ -218,6 +219,55 @@ test("runner-no-login: the runner's push skips worktree hooks and frozen checks 
     for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
   assert.equal(readFileSync(out, "utf8").trim(), "GH=|", "frozen checks see no GitHub token");
+});
+
+// The commit under check has `there(file)` at workflow.config.json; the frozen settings are the ones from before it. The
+// stand-in for verify runs in the judged folder and tells what it finds and what it can do there.
+async function settingsInFrozenChecks(there) {
+  const { frozenChecks } = await import("../lib/auto/main.mjs");
+  const { dir, g } = repo();
+  const settings = path.join(dir, "workflow.config.json");
+  const seen = path.join(tmp("ag-seen-"), "seen.json");
+  mkdirSync(path.join(dir, "scripts"));
+  writeFileSync(settings, '{"from":"frozen"}\n');
+  writeFileSync(path.join(dir, "scripts", "audit-run"), "#!/bin/bash\nexit 0\n");
+  writeFileSync(path.join(dir, "scripts", "worktree-deps"), "#!/bin/bash\nexit 0\n");
+  writeFileSync(path.join(dir, "scripts", "verify"), '#!/bin/bash\nnode "$(dirname "$0")/look.mjs" && echo "verify: VERIFIED"\n');
+  writeFileSync(path.join(dir, "scripts", "look.mjs"), `import { cpSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
+const f = "workflow.config.json";
+const attempt = (file) => { try { writeFileSync(file, "changed"); return "written"; } catch (e) { return e.code; } };
+const s = lstatSync(f);
+const seen = { text: readFileSync(f, "utf8"), plain: s.isFile(), ownerWrites: (s.mode & 0o200) !== 0 };
+cpSync(f, "copy.json");
+writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ ...seen, copy: attempt("copy.json"), itself: attempt(f) }));
+`);
+  g("add", "-A");
+  g("commit", "-qm", "init");
+  const frozen = path.join(tmp("ag-frozen-"), "frozen");
+  const hash = freeze(dir, frozen);
+  g("switch", "-qc", "auto/r/T-1");
+  rmSync(settings);
+  there(settings);
+  g("add", "-A");
+  g("commit", "-qm", "other settings");
+  const c = await frozenChecks(dir, frozen, g("rev-parse", "HEAD").stdout.trim(), path.join(tmp("ag-judge-"), "judge"), "main");
+  assert.equal(c.verify, "VERIFIED", c.report);
+  assert.equal(hashDir(frozen), hash, "the frozen copy is as it was");
+  assert.equal(statSync(path.join(frozen, "workflow.config.json")).mode & 0o222, 0, "the frozen copy stays read-only");
+  return JSON.parse(readFileSync(seen, "utf8"));
+}
+const FROZEN_AND_WRITABLE = { text: '{"from":"frozen"}\n', plain: true, ownerWrites: true, copy: "written", itself: "written" };
+
+test("frozen-settings-writable: a check can change the settings file of its folder, which holds the frozen settings", async () => {
+  assert.deepEqual(await settingsInFrozenChecks((file) => writeFileSync(file, '{"from":"branch"}\n')), FROZEN_AND_WRITABLE);
+});
+
+test("frozen-settings-writable: also when the commit has a link or a folder there, and nothing outside is written", async () => {
+  const outside = path.join(tmp("ag-outside-"), "outside.json");
+  writeFileSync(outside, "outside\n");
+  assert.deepEqual(await settingsInFrozenChecks((file) => symlinkSync(outside, file)), FROZEN_AND_WRITABLE);
+  assert.equal(readFileSync(outside, "utf8"), "outside\n");
+  assert.deepEqual(await settingsInFrozenChecks((file) => { mkdirSync(file); writeFileSync(path.join(file, "x"), "x\n"); }), FROZEN_AND_WRITABLE);
 });
 
 test("report-blocks: blocked calls from the leader's stream reach the held task's report without command text", () => {

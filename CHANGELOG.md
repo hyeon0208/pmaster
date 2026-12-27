@@ -12,6 +12,7 @@
 - In `/pmx-auto`, when a final check cannot be finished because a reviewer got no folder, the report also names the critical findings of the reviewers who did answer. Before, it said 0.
 - In `/pmx-auto`, the public report no longer shows the summary of a task that was given security details until it is merged. Before, only that of a held task was left out.
 - `/pmx-auto stop` now ends the reviewers at work too, within seconds. Before, the run waited until they had answered, up to an hour. After `/pmx-auto resume` the commit is reviewed again, and a critical finding from before the stop stays open. A review by an outside model such as Codex is still waited for, up to 10 minutes. A run started before this update keeps its old behavior.
+- In `/pmx-auto`, a test that changes `workflow.config.json`, or a copy of it, no longer fails only in the checks that run on your computer. The file was read-only there. A run started before this update keeps its old behavior.
 - The guard reads the command behind `npm exec` (`npm x`, `npm exe`), `pnpm dlx`, `pnpm exec`, `pnpx`, `yarn dlx`, `yarn exec`, `bunx`, `bun x` and `bun exec`, and judges it by the rules it has when written alone. Before, `npm exec -- vercel deploy` passed while `npx vercel deploy` was blocked.
   - A version after the name changes nothing: `npx vercel@latest --prod` is blocked like `npx vercel --prod`.
   - `pnpm vercel deploy`, `yarn vercel deploy` and `bun run vercel deploy` are blocked too. The package managers' own commands (`npm install`, `pnpm add vercel`) are read as before.
