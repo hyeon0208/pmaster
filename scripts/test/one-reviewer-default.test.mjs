@@ -83,7 +83,7 @@ test("default-one: without a number one reviewer reads ordinary work of any size
 const RISKY = [
   // decides or blocks a merge
   "scripts/pmx-auto", "scripts/lib/auto/gate.mjs", "scripts/lib/auto/main.mjs", "scripts/verify", "scripts/lib/verify/red.mjs", "scripts/audit-run", "scripts/lib/audit/audit.mjs",
-  "scripts/land", "scripts/lib/land.mjs", "scripts/lib/status.mjs", "scripts/lib/guard.mjs", "scripts/lib/protected-paths.mjs", "scripts/lib/protected-ask.mjs", "scripts/lib/stop-hook.mjs", "scripts/lib/git-config.mjs",
+  "scripts/land", "scripts/lib/land.mjs", "scripts/lib/status.mjs", "scripts/lib/guard.mjs", "scripts/lib/protected-paths.mjs", "scripts/lib/protected-ask.mjs", "scripts/lib/stop-hook.mjs", "scripts/lib/git-config.mjs", "scripts/lib/transcript-lines.mjs",
   "scripts/lib/review/lineup.mjs", "scripts/lib/review/change.mjs", ".githooks/pre-push", ".claude/settings.json", ".claude/agents/judge.md",
   ".github/workflows/ci.yml", ".github/actions/setup/action.yml", ".github/CODEOWNERS", "workflow.config.json", "package.json",
   // secret values

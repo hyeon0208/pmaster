@@ -15,3 +15,5 @@
 - 2026-12-27 T-213 3회차 검토 반영: 보고서 글 되돌림, 미루거나 멈추라는 말, 막힌 까닭 → 새 테스트 15개와 언어 테스트 통과 (human interventions: 0)
 - 2026-12-27 T-213 4회차 검토 반영: 급하지 않은 낱말 → 새 테스트 15개 통과 (human interventions: 0)
 - 2026-12-27 re-review: CLEAR (content:eaeb8a92b280)
+- 2026-12-27 task: T-217
+- 2026-12-27 reviewers: default (by hyeonjun)
