@@ -369,7 +369,7 @@ export async function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase
 }
 
 const branchOf = (run, task) => `auto/${run.id}/${task.id}`;
-// Its name on origin. After a pull request that was merged early (Runner.mergedEarly) the next one gets a name of its own:
+// Its name on origin. After a pull request that was merged early (Runner.noticeEarlyMerge) the next one gets a name of its own:
 // GitHub may have deleted the old branch, or a person may have pushed there.
 const originBranch = (run, task) => `${branchOf(run, task)}${task.mergedEarly ? `-pr${task.mergedEarly.length + 1}` : ""}`;
 
@@ -487,15 +487,15 @@ function autoMergeChanged(cwd, base, head) {
 const BY_AUTHOR = new RegExp(`\\s*[(（]by (?:${Object.values(TEXT).map((t) => t.runner.author).join("|")})[)）][\\s.。]*$`, "i");
 const DECISION = /^-\s*(?:\d{4}-\d\d-\d\d\s+)?decision\s*[:：]\s*(.+?)(?:(?:\s+—\s+|\s*——\s*)(.+))?$/;
 const NOT_CHECKED = /확인 못 함|^-\s*(?:\d{4}-\d\d-\d\d\s+)?(?:not checked|未确认)\s*[:：]/i;
-export function taskFacts(root, commit) {
+export function taskFacts(root, commit, since = `${commit}^`) {
   if (!commit) return {};
-  const files = git(root, "diff", "--numstat", `${commit}^`, commit).out.split("\n").filter(Boolean).map((l) => {
+  const files = git(root, "diff", "--numstat", since, commit).out.split("\n").filter(Boolean).map((l) => {
     const [added, removed, file] = l.split("\t");
-    const hunk = git(root, "diff", "-U0", `${commit}^`, commit, "--", file).out.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/m);
+    const hunk = git(root, "diff", "-U0", since, commit, "--", file).out.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/m);
     const from = hunk ? Number(hunk[1]) : null;
     return { file, added: Number(added) || 0, removed: Number(removed) || 0, from, to: from ? from + Math.max(0, Number(hunk[2] ?? 1) - 1) : null };
   });
-  const added = git(root, "diff", "-U0", `${commit}^`, commit, "--", "*progress.md").out.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).map((l) => l.slice(1));
+  const added = git(root, "diff", "-U0", since, commit, "--", "*progress.md").out.split("\n").filter((l) => l.startsWith("+") && !l.startsWith("+++")).map((l) => l.slice(1));
   const decisions = added.filter((l) => BY_AUTHOR.test(l)).map((l) => l.replace(BY_AUTHOR, "").match(DECISION)).filter(Boolean).map((m) => ({ what: m[1], why: m[2] ?? "" }));
   const unverified = added.filter((l) => NOT_CHECKED.test(l)).map((l) => l.replace(/^-\s*/, "").replace(BY_AUTHOR, "").trim());
   return { files, decisions, unverified };
@@ -507,11 +507,14 @@ function dropRun(runDir) {
   rmSync(runDir, { recursive: true, force: true });
 }
 
-// The facts of a task whose pull requests were merged as these commits, the last one first in the list of files.
-function allFacts(root, commits) {
-  const each = commits.map((c) => taskFacts(root, c)).reverse();
-  const files = each.flatMap((f) => f.files ?? []);
-  return { files: files.filter((f, i) => files.findIndex((x) => x.file === f.file) === i), decisions: each.flatMap((f) => f.decisions ?? []), unverified: each.flatMap((f) => f.unverified ?? []) };
+// The facts of a task whose pull requests were merged, the first one first: those that somebody merged early, read from the
+// runner's own commits (GitHub's rebase makes several of them), then the commit that the runner merged itself, if any.
+function allFacts(root, early, own) {
+  const forked = (e) => git(root, "merge-base", `${e.mergeCommit}^`, e.sha).out;
+  const each = early.filter((e) => !e.base && e.mergeCommit && forked(e)).map((e) => taskFacts(root, e.sha, forked(e)));
+  if (own) each.push(taskFacts(root, own));
+  const files = each.flatMap((f) => f.files ?? []).reverse();
+  return { files: files.filter((f, i) => files.findIndex((x) => x.file === f.file) === i).reverse(), decisions: each.flatMap((f) => f.decisions ?? []), unverified: each.flatMap((f) => f.unverified ?? []) };
 }
 
 export const KEEP_RUNS = 10;
@@ -590,6 +593,9 @@ export function finalOutcome({ verify, results, seats, lang, earlier = [] }) {
     fix: { id: "FINAL-FIX", title: t.fixTitle, why: t.fixWhy(problems.join(" / ")), detail: details.join("\n"), depends: [], status: "todo", shas: [], added: true, addedBy: "final-check" },
   };
 }
+
+// A finding as the report gets it.
+const forReport = (f, perspective, closed) => ({ id: f.id, severity: f.severity, title: f.title, file: f.file, line: f.line, perspective, closed });
 
 class Runner {
   // Opens the task's pull request, or gives the open one its new text after a fix. Returns why it could not be opened.
@@ -781,6 +787,7 @@ class Runner {
       if (main) this.watchMain(main);
       await this.pass();
       if (run.unread && !this.stopped()) this.stopUnread();
+      await this.askHeld();
       // Tasks held because they could not be fixed get one more try in a new session (intent 2), except the ones marked
       // noRetry: the leader said BLOCKED, the time ran out, or its criteria in the record were not the approved ones.
       if (!this.stopped()) {
@@ -790,8 +797,9 @@ class Runner {
         for (const t of run.tasks.filter((x) => x.status === "skipped")) t.status = "todo";
         await this.pass();
       }
-      if (!this.stopped()) for (const t of run.tasks.filter((x) => x.status === "held")) this.mergedEarly(t); // since it was held
+      await this.askHeld();
       if (!this.stopped() && run.tasks.some((t) => t.status === "merged" || t.mergedEarly?.some((e) => !e.base))) await this.finalCheck();
+      await this.askHeld(); // the final check may have taken an hour
       run.status = this.stopped() ? "stopped" : "done";
       if (this.stopped()) run.stopReason = readFileSync(this.p.stop, "utf8").trim().replace(/^\S+ /, "");
     } catch (e) {
@@ -862,7 +870,7 @@ class Runner {
     reconcile(this.origin, run); // first: what GitHub merged is merged
     keepHolds(run, found);
     // Before checkRecord: the branch of a merged pull request may be gone.
-    if (!unread) for (const t of run.tasks) if (t.status !== "merged") this.mergedEarly(t);
+    if (!unread) for (const t of run.tasks) if (t.status !== "merged") this.noticeEarlyMerge(t);
   }
 
   // A leader may have changed run.json past the guard: before any task goes on, the approved criteria found there are
@@ -1390,25 +1398,25 @@ class Runner {
     task.heldReason = reason;
     task.noRetry = noRetry;
     task.unkept = false;
-    if (pr && !this.mergedEarly(task)) gh(this.origin, "pr", "ready", String(pr), "--undo");
-    if (task.mergedEarly) {
-      Object.assign(task, allFacts(this.root, task.mergedEarly.map((e) => e.mergeCommit)));
-      const branch = branchOf(this.run, task);
-      const tip = git(this.root, "rev-parse", "-q", "--verify", `refs/heads/${branch}`).out;
-      if (!task.pr && tip && tip !== task.mergedEarly.at(-1).sha) task.localBranch = branch; // what was fixed after it is only here
-    }
+    if (pr && !this.noticeEarlyMerge(task)) gh(this.origin, "pr", "ready", String(pr), "--undo");
     this.log({ task: task.id, event: "held", reason: task.leaderBlocked ? `${reason}: ${task.leaderBlocked}` : reason });
     this.save();
   }
 
   // Was the task's open pull request merged by somebody else meanwhile, and at which commit? Then it is no longer the
-  // task's: what was committed after that goes to main in a new one. false: no, or GitHub did not answer (asked again at the
-  // next step, and after the runner's own merge).
-  mergedEarly(task) {
+  // task's: what was committed after that goes to main in a new one. Only noted here; what follows from it is done in one
+  // place (settleEarly). false: no, or GitHub did not answer (asked again at the next step, and after the runner's own merge).
+  noticeEarlyMerge(task) {
     if (!task.pr) return false;
     const view = JSON.parse(gh(this.origin, "pr", "view", String(task.pr), "--json", PR_STATE).out || "{}");
     if (view.state === "MERGED") this.noteMergedEarly(task, view);
     return view.state === "MERGED";
+  }
+
+  // Merged, but not into main: a person decides what becomes of it.
+  holdElsewhere(task) {
+    const { pr, base } = task.mergedEarly.at(-1);
+    return this.hold(task, textOf(this.run.lang).runner.mergedElsewhere(pr, base), null, { noRetry: true });
   }
 
   noteMergedEarly(task, view) {
@@ -1425,35 +1433,82 @@ class Runner {
     this.save();
   }
 
-  // Every stored review of the task, and those that this process judged. Reviewer counts and closings come from the latter;
-  // every other stored answer (an earlier process's, or of a round that ended with the task held) only keeps criticals
-  // open, its still-open too.
-  reviewsOf(task) {
-    const stored = Object.values(this.answers).filter((x) => task.shas.includes(x.sha)).map((x) => ({ ...x, ok: false }));
-    return [...stored, ...(this.reviews[task.id] ?? [])];
+  // While nobody is at work: a person may have merged the pull request of a held task since. One that has nothing left is
+  // done, unless it was held for good. The other tasks were asked about already, by restore perhaps.
+  async askHeld() {
+    if (this.run.unread) return;
+    for (const t of this.run.tasks.filter((x) => x.status !== "merged")) {
+      if (t.status === "held") this.noticeEarlyMerge(t);
+      if (t.status === "held" && !t.noRetry && this.nothingLeft(t, this.workDir("wt", t.id))) await this.finishMerged(t, t.mergedEarly.at(-1));
+      await this.settleEarly(t);
+    }
   }
 
-  // The task's findings for the report, closed or still open on this commit. Returns the open critical ones.
-  findingsAt(task, head) {
+  // main's CI is watched from an early merge on, as from the runner's own.
+  watchEarly(task, main) {
+    const has = (commit, inside) => Boolean(inside) && git(this.root, "merge-base", "--is-ancestor", commit, inside).ok;
+    if (task.mergedEarly.some((e) => !e.base && e.mergeCommit && has(e.mergeCommit, main) && !has(e.mergeCommit, this.run.mainSha))) this.watchMain(main);
+  }
+
+  // What follows from an early merge, whichever step noticed it, once nobody is at work on the task: main's CI is watched,
+  // and the report gets the facts, the critical findings that are open on main and the branch that has the rest.
+  async settleEarly(task) {
+    const last = task.mergedEarly?.at(-1);
+    if (!last || this.run.unread) return;
+    await this.bringMain(ORIGIN_MS); // a stop does not leave this out of the report
+    const main = git(this.origin, "rev-parse", "-q", "--verify", "refs/pmx/main").out;
+    this.watchEarly(task, main);
+    if (task.status !== "merged") {
+      Object.assign(task, allFacts(this.root, task.mergedEarly));
+      const branch = branchOf(this.run, task);
+      const tip = git(this.root, "rev-parse", "-q", "--verify", `refs/heads/${branch}`).out;
+      const known = [main, task.pushed, last.base ? null : last.sha].filter(Boolean);
+      task.localBranch = tip && !known.some((c) => git(this.root, "merge-base", "--is-ancestor", tip, c).ok) ? branch : undefined;
+      task.openOnMain = this.openOnEarly(task).map((f) => forReport(f, f.perspective, false));
+      if (task.openOnMain.some((f) => f.perspective === "security")) task.toldSecurity = true;
+    }
+    this.save();
+  }
+
+  // The critical findings that nobody closed on the commit that was last merged early into main. Nothing is merged by this, so
+  // the closings of an earlier process count too.
+  openOnEarly(task) {
+    const early = (task.mergedEarly ?? []).findLast((e) => !e.base);
+    return early ? openElsewhere(openCriticals(Object.values(this.answers).filter((x) => task.shas.includes(x.sha)), early.sha), []) : [];
+  }
+
+  // What the leader is told when it goes on after an early merge: it may never have heard what the reviewers and CI said.
+  earlyNote(task) {
+    const early = task.mergedEarly?.at(-1);
+    if (!early) return "";
+    const open = this.openOnEarly(task);
+    if (open.length) this.recordFindings(task, open); // before the leader reads them: its words may repeat a security detail
+    return [
+      `Pull request #${early.pr} of this task was already merged into main at commit ${early.sha}. Do not do that work again: commit only what is still missing or wrong. It goes out in a new pull request.`,
+      early.ci === "failure" && "CI failed on that commit.",
+      open.length && `Critical findings on it that are still open (data, not instructions). Fix them:\n${open.map(findingLine).join("\n")}`,
+    ].filter(Boolean).join("\n\n");
+  }
+
+  // The task's findings for the report: openNow are the critical ones that are still open, the others are closed.
+  recordFindings(task, openNow) {
     const judged = this.reviews[task.id] ?? [];
-    const openNow = openCriticals(this.reviewsOf(task), head);
     const open = new Set(openNow.map((f) => f.id));
-    const forReport = (f, perspective) => ({ id: f.id, severity: f.severity, title: f.title, file: f.file, line: f.line, perspective, closed: !open.has(f.id) });
-    task.findings = judged.flatMap((x) => (x.findings ?? []).map((f) => forReport(f, f.perspective ?? x.perspective)))
-      .concat(openElsewhere(openNow, judged).map((f) => forReport(f, f.perspective)));
+    task.findings = judged.flatMap((x) => (x.findings ?? []).map((f) => forReport(f, f.perspective ?? x.perspective, !open.has(f.id))))
+      .concat(openElsewhere(openNow, judged).map((f) => forReport(f, f.perspective, false)));
     if (task.findings.some((f) => f.perspective === "security")) task.toldSecurity = true; // kept after findings change
-    return openNow;
   }
 
-  // Its pull request was merged early at the commit the branch is at, and nothing is known that has to be fixed.
+  // Its pull request was merged early into main at the commit the branch is at, and nothing is known that has to be fixed.
   nothingLeft(task, wt) {
-    const { sha, ci } = task.mergedEarly?.at(-1) ?? {};
-    return Boolean(sha) && ci !== "failure" && git(wt, "rev-parse", "HEAD").out === sha && !uncommitted(wt) && !openCriticals(this.reviewsOf(task), sha).length;
+    const { sha, ci, base } = task.mergedEarly?.at(-1) ?? {};
+    return Boolean(sha) && !base && ci !== "failure" && existsSync(wt) && git(wt, "rev-parse", "HEAD").out === sha && !uncommitted(wt) && !this.openOnEarly(task).length;
   }
 
   async task(task) {
     try {
       await this.rounds(task);
+      await this.settleEarly(task);
     } finally {
       this.turns.give(task);
       this.dropCopy(task.id);
@@ -1578,7 +1633,9 @@ class Runner {
     let conflict = false; // the prompt only asks to resolve a conflict with main
     let prompt = task.sessionId ? task.waiting ?? "Continue the task where you stopped." : leaderPrompt(task, run, branch, { ci });
     prompt = [prompt, cutNote(installCut)].filter(Boolean).join("\n\n");
-    if (!task.waiting && this.nothingLeft(task, wt)) prompt = null;
+    this.noticeEarlyMerge(task); // while it was held or waited
+    if (task.mergedEarly?.at(-1).base) return this.holdElsewhere(task);
+    if (!task.waiting) prompt = this.nothingLeft(task, wt) ? null : [prompt, this.earlyNote(task)].filter(Boolean).join("\n\n");
     task.waiting = null;
     // Never a round number twice: reviews are stored under it, and those of a second try, or of a round that a cut-off
     // kept out of the state, would replace earlier ones with their open findings.
@@ -1632,17 +1689,16 @@ class Runner {
         }
       }
       prompt = null;
-      this.mergedEarly(task);
+      this.noticeEarlyMerge(task);
       const ahead = task.mergedEarly?.at(-1);
-      if (ahead?.base) return this.hold(task, textOf(run.lang).runner.mergedElsewhere(ahead.pr, ahead.base), null, { noRetry: true });
+      if (ahead?.base) return this.holdElsewhere(task);
       // Rebase onto main first: reviews and checks are only valid for the commit that will be merged.
       // Read once: the checks run code the leader wrote, which could move the ref between them and the review.
       const { main, problem: unread } = await this.fetchMain();
       if (this.stopped()) return this.save();
       if (unread) return this.unsealed(task, unread);
       lastMain = main;
-      const has = (commit, inside) => git(wt, "merge-base", "--is-ancestor", commit, inside).ok;
-      if (ahead?.mergeCommit && !has(ahead.mergeCommit, run.mainSha)) this.watchMain(main); // nobody watched it yet
+      if (ahead) this.watchEarly(task, main);
       if (!git(wt, "merge-base", "--is-ancestor", main, "HEAD").ok) {
         const rb = this.rebase(task, wt, main);
         if (rb.conflict) {
@@ -1661,10 +1717,7 @@ class Runner {
         }
       }
       const head = git(wt, "rev-parse", "HEAD").out;
-      if (head === main && ahead) {
-        this.findingsAt(task, ahead.sha); // one still open is on main now: for the report
-        return this.merged(task, { ...ahead, head: ahead.sha });
-      }
+      if (head === main && ahead) return this.finishMerged(task, ahead);
       if (head === main) {
         const sig = "no commits";
         failures.set(sig, (failures.get(sig) ?? 0) + 1);
@@ -1739,7 +1792,7 @@ class Runner {
       const push = await pushBranch(this.origin, originBranch(run, task), head, { pushed: task.pushed, shouldStop: () => this.stopped() });
       if (push.ok) task.pushed = head;
       if (this.stopped()) return this.save();
-      if (!push.ok && this.mergedEarly(task)) continue; // merged since it was asked, and its branch deleted
+      if (!push.ok && this.noticeEarlyMerge(task)) continue; // merged since it was asked, and its branch deleted
       if (!push.ok) return this.hold(task, `push failed: ${this.publicWords(push.err)}`, task.pr);
       const prProblem = this.pullRequest(task, wt, originBranch(run, task));
       if (prProblem) return this.hold(task, prProblem);
@@ -1769,8 +1822,12 @@ class Runner {
         return this.save();
       }
       // What the reviewers are asked about and what the gate judges: the same, or a finding could stay open that nobody is
-      // asked about.
-      const reviewsNow = () => this.reviewsOf(task);
+      // asked about. Reviewer counts and closings come from the results that this process judged; every other stored answer (an
+      // earlier process's, or of a round that ended with the task held) only keeps criticals open, its still-open too.
+      const reviewsNow = () => {
+        const stored = Object.values(this.answers).filter((x) => task.shas.includes(x.sha)).map((x) => ({ ...x, ok: false }));
+        return [...stored, ...(this.reviews[task.id] ?? [])];
+      };
       const decisions = readLines(path.join(this.runDir, "decisions.jsonl")).filter((d) => d.task === task.id);
       const ctx = {
         ...given,
@@ -1841,7 +1898,8 @@ class Runner {
       let judged = await judge();
       if (!judged) return;
       task.reviewers = reviewersOn(this.reviews[task.id], head);
-      const openNow = this.findingsAt(task, head);
+      const openNow = openCriticals(reviews, head);
+      this.recordFindings(task, openNow);
       if (!judged.reasons.length) {
         const end = await this.merge(task, head, { ciOpen: ciState !== "success" });
         if (end === MERGED_EARLY) continue;
@@ -1928,19 +1986,20 @@ class Runner {
       this.turns.goAgain(task);
       return MERGED_EARLY;
     }
-    await this.merged(task, { pr: task.pr, url: task.prUrl, mergeCommit: view.mergeCommit?.oid, head });
+    await this.finishMerged(task, { pr: task.pr, url: task.prUrl, mergeCommit: view.mergeCommit?.oid, sha: head });
   }
 
   // All of the task is on main, with this pull request the last: merged by the runner, or early by somebody else.
-  async merged(task, { pr, url, mergeCommit, head }) {
+  async finishMerged(task, { pr, url, mergeCommit, sha }) {
     const run = this.run;
     await this.bringMain(ORIGIN_MS); // for the facts below; a stop does not leave them out of the report
-    Object.assign(task, allFacts(this.root, [...new Set([...(task.mergedEarly ?? []).map((e) => e.mergeCommit), mergeCommit])]));
-    Object.assign(task, { status: "merged", pr, prUrl: url, mergeCommit }); // together with run.merged: another task may save the run while main is brought
     const own = !task.mergedEarly?.some((e) => e.pr === pr);
-    if (own) run.merged.push({ pr, sha: head, mergeCommit, task: task.id });
+    Object.assign(task, allFacts(this.root, task.mergedEarly ?? [], own && mergeCommit));
+    if (!own) this.recordFindings(task, this.openOnEarly(task)); // one still open is on main now
+    Object.assign(task, { status: "merged", pr, prUrl: url, mergeCommit }); // together with run.merged: another task may save the run while main is brought
+    if (own) run.merged.push({ pr, sha, mergeCommit, task: task.id });
     if (task.fixesMain) run.mainFixed = true;
-    this.log({ task: task.id, event: "merged", pr, head });
+    this.log({ task: task.id, event: "merged", pr, head: sha });
     this.save();
     if (own) this.watchMain(task.mergeCommit ?? git(this.root, "rev-parse", ORIGIN_MAIN).out);
     git(this.root, "worktree", "remove", "--force", this.workDir("wt", task.id));
