@@ -96,7 +96,7 @@
   - **Do you use an outside model or your Codex as a reviewer?** It still gets a seat in every review with two or more reviewers. In a code review of risky work with exactly two, Claude looks at security together with bugs, as before, while the outside model has the other seat. A model that cannot be called (no API key, a wrong entry, or you left it out) does not count, and in risky work one that can be called gets the seat before it. In `/pmx-auto` your Codex reads only a task's first review, so from the next commit on security leads the second seat.
   - The `Reviewers:` line of the review record says why the work is risky also when you set the number, and the record says why an outside model was not used.
 - The Stop hook no longer lets the AI stop unchecked when `scripts/verify` takes longer than the 20 minutes Claude Code gives the hook. It ends verify after 19 minutes, blocks the stop and tells the AI to run verify itself to the end. This concerns projects where CI does not judge the pull requests.
-  - Content that verify already found VERIFIED is not verified again at the stop, so stopping right after a good `scripts/verify` is quick. A changed file, another base branch or files that changed while verify ran still mean a new run.
+- WEAKER: the Stop hook does not run `scripts/verify` again for content that it already found VERIFIED, so stopping right after a good verify is quick. A changed file, another base, or files that changed while verify ran still mean a new run. A change only in ignored files (`node_modules`, `.env`) or in installed tools is not noticed at the stop; the judge and `scripts/land` run verify again as before.
 
 ## v2.1.0
 

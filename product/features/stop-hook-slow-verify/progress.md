@@ -11,3 +11,5 @@
 - 2026-12-28 approved: acceptance (bug, 2 items) by 자율 작업
 - 2026-12-28 hook이 19분에 verify를 끊고 막으며 같은 내용의 VERIFIED를 인정 → 두 기준 실패 → 두 기준과 관련 테스트 통과 (human interventions: 0, none)
 - 2026-12-28 확인 못 함: 실제로 19분을 넘기는 프로젝트에서 에이전트가 안내대로 배경에서 기다리는지. 테스트는 제한을 몇 초로 줄여 hook만 봄
+- 2026-12-28 decision: 같은 내용을 다시 검증하지 않는 것을 CHANGELOG에 WEAKER로 적음 — 무시 파일이나 도구만 바뀐 경우를 멈출 때는 못 보게 됨 (by 자율 작업)
+- 2026-12-28 self-correct: nothing due

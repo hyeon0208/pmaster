@@ -15,10 +15,11 @@ const BY = import.meta.dirname;
 export const contentNow = (root) => contentKey(root, null, { every: true });
 
 // contentBefore: contentNow when verify started. Files that changed while it ran were not all checked, so no content
-// is recorded then.
+// is recorded then. Returns whether it was.
 export function recordVerified(root, { commit, at, relRoot, mergeBase, contentBefore }) {
   const same = contentBefore !== null && contentNow(root) === contentBefore;
   writeAtomic(fileOf(root), `${JSON.stringify({ commit, at, root: relRoot, mergeBase, by: BY, content: same ? contentBefore : null })}\n`);
+  return same;
 }
 
 // Whether this copy's verify found exactly what is there now VERIFIED, against the base it would compare with now.

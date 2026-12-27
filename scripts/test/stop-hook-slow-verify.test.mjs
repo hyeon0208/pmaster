@@ -44,8 +44,8 @@ const runs = (dir) => {
 };
 
 test("slow-verify-blocks: a verify that outlasts the hook is ended and the stop is blocked with what to do", () => {
-  const dir = project(slow(25000), { maxIterations: 1 });
-  const env = { PMX_STOP_HOOK_LIMIT_SEC: "6" };
+  const dir = project(slow(45000), { maxIterations: 1 });
+  const env = { PMX_STOP_HOOK_LIMIT_SEC: "15" }; // enough for a busy computer to get to the check
   const reason = hook(dir, { env });
   assert.match(reason ?? "", /did not finish/);
   assert.match(reason, /stop blocked 1\/1/);
@@ -109,7 +109,9 @@ test("verified-content-allows: a result for other content, another base or anoth
     assert.equal(runs(dir), before + 1, why);
   };
   const changing = project(`node -e "require('fs').appendFileSync('made.txt','x')"`);
-  assert.equal(verify(changing).status, 0);
+  const said = verify(changing);
+  assert.equal(said.status, 0);
+  assert.match(said.stdout, /note: files changed while verify ran/);
   rerun(changing, "a file changed while verify ran");
 
   const dir = project(pass);
