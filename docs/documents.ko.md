@@ -72,7 +72,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 실수 기록 | `.pmaster/mistakes.jsonl` | `scripts/verify`, `scripts/mistakes` | `pmx-correct`(`scripts/mistakes due`) | 아니오 | 해결됨·이미 막힘 줄은 해결한 지 90일 뒤, 나머지는 남김 |
 | 바로잡기 패치 | `.pmaster/corrections/<id>/` | `pmx-correct` | 패치를 적용하는 사람 | 아니오 | 손으로 |
 | red 기록 | `.pmaster/state/red.json` | `scripts/verify`(잠금 안에서 합침) | verify의 red 검사, `/pmx-status`와 hook의 테스트 먼저 단계 | 아니오 | 지우지 않음(작음) |
-| 마지막 VERIFIED 커밋과 내용 | `.pmaster/state/last-verified.json` | `scripts/verify` | Stop hook(같은 내용은 다시 검증하지 않음) | 아니오 | 덮어씀 |
+| 마지막 VERIFIED 커밋과 내용 | `.pmaster/state/last-verified.json` | `scripts/verify` | Stop hook(같은 내용은 다시 검증하지 않음) | 아니오 | 덮어씀. 뒤의 verify가 VERIFIED가 아니면 지움 |
 | Stop hook 횟수 | `.pmaster/state/stop-hook.json`, `.pmaster/state/stop-hook.log` | Stop hook | Stop hook | 아니오 | 덮어씀, 기능 없는 작업에서 멈춤을 허용할 때만 로그가 늘어남 |
 | 기능 없는 같은 실패 기록 | `.pmaster/state/same-failure.log` | `scripts/verify` | 사람 | 아니오 | 손으로 |
 | 쓰기 잠금 | `.pmaster/state/red.json`, `.pmaster/mistakes.jsonl` 옆의 `<file>.lock/` | `scripts/lib/state-file.mjs` | 그 파일을 다음에 쓰는 쪽 | 아니오 | 쓰기가 끝나면 바로(10초 지난 잠금은 지움) |
