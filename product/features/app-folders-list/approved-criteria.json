@@ -1,0 +1,53 @@
+{
+  "feature": "app-folders-list",
+  "items": [
+    {
+      "id": "app-config",
+      "description": "앱 목록을 설정에 적을 수 있고, 잘못 적으면 고칠 것을 말하며 설정 검사가 실패한다",
+      "steps": [
+        "path, stack, roles를 적은 목록이 check:config를 통과함. path가 \".\"인 것도 통과함",
+        "빈 목록, 같은 path 두 번, 검사 이름이 같아지는 두 앱, 밖을 가리키는 path(.. 이나 /로 시작), -로 시작하거나 공백, ;, $( ), 줄바꿈이 든 path, 모르는 역할, 빈 roles가 실패함",
+        "apps와 stack이 함께 있으면 실패하고 stack을 지우라고 말함",
+        "docs/configuration.md가 apps를 설명함"
+      ],
+      "verify": "node --test --test-name-pattern '^app-config' scripts/test/app-list.test.mjs"
+    },
+    {
+      "id": "app-checks",
+      "description": "verify가 목록의 앱마다 기본 검사를 돌린다",
+      "steps": [
+        "web(react-vite)과 backend(spring-boot)에서 바뀐 앱의 검사만 돌고 이름이 web-check, backend-test임",
+        "backend만 바뀌면 check:api가 있는 화면 앱마다 그것이 돌고, 화면 앱이 없으면 돌지 않음",
+        "apps/shop과 \".\"이 함께 있을 때 apps/shop의 파일은 그 앱의 검사만 부르고, apps/shop2의 파일은 부르지 않음",
+        "apps에 적은 앱의 폴더나 빌드 파일이 없거나 저장소 밖으로 가는 링크이면 그 앱의 이름을 말하며 실패함",
+        "checks가 있으면 기본 검사를 대신하고, checks가 보지 않는 앱과 등록되지 않은 스택의 앱을 검사 없는 앱으로 알림",
+        "폴더가 남은 앱을 목록에서 빼면 알림이 나옴",
+        "apps가 없고 frontend/와 backend/가 있으면 지금과 같은 이름과 명령의 검사가 나옴"
+      ],
+      "verify": "node --test --test-name-pattern '^app-checks' scripts/test/app-list.test.mjs"
+    },
+    {
+      "id": "app-readers",
+      "description": "검사 삭제 감시, 버전 비교, 도구 점검, 의존성 설치, 로컬 실행, 검토, 디자인 승인, 세션 안내가 앱이 있는 곳을 본다",
+      "steps": [
+        "web/과 apps/shop의 .test와 .spec 파일에서 확인문을 지우면 audit-run이 실패함. 같은 변경에서 그 앱을 목록에서 빼도 실패함",
+        "web/package.json의 버전이 기준과 다르면 버전 비교가 실패함",
+        "scripts/doctor와 scripts/worktree-deps가 web/에서 Playwright를 찾고 의존성을 설치하며, scripts/dev-up이 web 서비스의 포트를 점검함",
+        "web/src/api/client.ts만 바뀌어도 검토에 화면 관점이 들어가고, 서버 앱의 파일이면 서버로 봄",
+        "design/<기능>/이 있고 승인 줄이 없으면 디자인 승인 대기로 나오고, 위키 목차가 design/을 가리킴. frontend/design/이 있는 프로젝트에서는 그 폴더로 같은 결과가 나옴",
+        "다른 세션에 넘기는 안내가 앱의 위치와 참고 문서를 말함"
+      ],
+      "verify": "node --test --test-name-pattern '^app-readers' scripts/test/app-list.test.mjs"
+    },
+    {
+      "id": "app-skills",
+      "description": "스킬이 앱의 자리를 짐작하지 않고 목록에서 찾는다",
+      "steps": [
+        "node scripts/lib/apps.mjs가 앱마다 위치, 스택, 역할, 참고 문서를, 그리고 프로젝트의 디자인 폴더 하나를 보여 줌",
+        "apps가 없는 프로젝트에서도 frontend/, backend/, frontend/design/을 같은 모양으로 보여 줌",
+        "fe-feat, be-feat, design-sync, verify와 AGENTS.md가 이 목록을 보라고 하고 앱의 자리로 frontend/나 backend/를 못박지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^app-skills' scripts/test/app-list.test.mjs"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "feature": "app-folders-new",
+  "items": [
+    {
+      "id": "app-new",
+      "description": "새 프로젝트가 web/, backend/, design/으로 만들어진다",
+      "steps": [
+        "react-vite와 nextjs 모두 화면이 web/에, 디자인 규칙이 design/에 만들어지고 frontend/와 web/design/이 없음. 서버만 만들면 design/이 없음",
+        "설정에 apps가 있고 stack이 없음. 화면만, 서버만 만들 때는 그 앱 하나만 있음",
+        "compose.yaml, CI, .gitignore, CODEOWNERS, package.json, PLAN.md, README.md가 web/을 가리키고, web/.env.local이 git에서 무시됨",
+        "만든 프로젝트의 글에 앱의 자리로 frontend/를 말하는 곳이 없음(참고 문서와 전문가 지침의 이름은 뺌)"
+      ],
+      "verify": "node --test --test-name-pattern '^app-new' scripts/test/app-new-project.test.mjs"
+    },
+    {
+      "id": "app-screen",
+      "description": "설정 화면과 /pmx-start가 만들어질 폴더를 묻지 않고 보여 준다",
+      "steps": [
+        "화면과 서버 따로, 화면만, 서버만에서 만들어질 폴더가 한국어, 영어, 중국어로 보임",
+        "보이는 폴더가 그 답으로 만든 프로젝트에 실제로 있음",
+        "80x24 창에서 세 언어 모두 잘리지 않음",
+        "폴더를 묻는 질문이 없음"
+      ],
+      "verify": "node --test --test-name-pattern '^app-screen' scripts/test/app-new-project.test.mjs"
+    },
+    {
+      "id": "app-update",
+      "description": "옛 구조로 만든 프로젝트가 업데이트를 받아도 폴더와 검사가 그대로다",
+      "steps": [
+        "v2.1.0으로 만든 React + Vite와 Next.js 프로젝트의 업데이트 계획에 web/의 파일이 없고, frontend/design/의 규칙 파일을 지우지 않음",
+        "CI가 계속 (cd frontend && npm ci)를 돌리고 설정에 apps가 생기지 않음",
+        "업데이트한 뒤 node scripts/lib/apps.mjs가 frontend/와 backend/를 보여 줌"
+      ],
+      "verify": "node --test --test-name-pattern '^app-update' scripts/test/app-new-project.test.mjs"
+    }
+  ]
+}
