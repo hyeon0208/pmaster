@@ -1,0 +1,34 @@
+{
+  "feature": "long-test-files",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "together",
+      "description": "오래 걸리는 두 테스트 파일(auto-resume-record, split-work-run)의 테스트가 하나씩 차례로가 아니라 몇 개씩 함께 돈다",
+      "steps": [
+        "서로를 기다리는 테스트 네 개를 한 파일에 두고 돌림(차례로 돌면 첫 테스트가 끝나지 않음)",
+        "네 개가 모두 통과함",
+        "두 테스트 파일이 같은 방법으로 돎"
+      ],
+      "verify": "node --test --test-name-pattern '^long-together:' scripts/test/side-by-side.test.mjs"
+    },
+    {
+      "id": "failure-told",
+      "description": "함께 돌려도 실패한 테스트, 결과 없이 끝난 테스트, 건너뛴 테스트가 통과로 세어지지 않고 까닭이 보인다",
+      "steps": [
+        "실패하는 테스트, 프로세스를 끝내는 테스트, 건너뛴 테스트를 통과하는 테스트와 함께 돌림",
+        "저마다 자기 이름으로 실패, 실패, 건너뜀이 되고 실패한 까닭이 출력에 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^long-failure-told:' scripts/test/side-by-side.test.mjs"
+    },
+    {
+      "id": "names-kept",
+      "description": "이름으로 고른 테스트만 돌고, 전체 테스트의 결과 목록에 전과 같은 파일과 이름으로 남는다",
+      "steps": [
+        "--test-name-pattern으로 하나를 골라 돌리면 다른 테스트는 돌지 않음",
+        "전체 테스트의 보고(suite-report)에 파일과 테스트 이름이 그대로 적힘"
+      ],
+      "verify": "node --test --test-name-pattern '^long-names-kept:' scripts/test/side-by-side.test.mjs"
+    }
+  ]
+}
