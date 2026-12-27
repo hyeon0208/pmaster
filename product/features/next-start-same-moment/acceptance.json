@@ -1,0 +1,15 @@
+{
+  "feature": "next-start-same-moment",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "same-moment",
+      "description": "앞의 자율 작업이 끝난 바로 그 순간에 다음 것을 이어서 시작해도, 시작하는 실행기가 있다고 보인다",
+      "steps": [
+        "앞의 실행이 끝난 시각과 다음 것을 시작한다고 적는 시각이 같은 밀리초여도 시작하는 실행기로 보임",
+        "그사이 컴퓨터의 시계가 뒤로 맞춰져 끝난 시각이 지금보다 뒤여도 같음"
+      ],
+      "verify": "node --test --test-name-pattern '^same-moment' scripts/test/auto-handover-work.test.mjs"
+    }
+  ]
+}
