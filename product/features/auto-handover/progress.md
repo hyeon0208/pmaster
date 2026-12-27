@@ -6,3 +6,4 @@
 - 2026-12-27 approved: intent and acceptance (6 items) by hyeonjun
 - 2026-12-27 approval: 사람의 말을 승인으로 봄, Claude Code의 대화 기록으로 출처를 확인함, PR 2개로 나눔 (hyeonjun)
 - 2026-12-27 reviewers: default (by hyeonjun)
+- 2026-12-27 T-210 구현: 말 찾기(words.mjs), 맡기기 명령, 시작 확인, 백그라운드 창, 문서 → NOT VERIFIED (새 테스트 9개 실패) → 새 테스트 10개와 닿는 기존 테스트 통과 (human interventions: 0)

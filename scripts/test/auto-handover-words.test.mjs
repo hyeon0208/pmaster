@@ -8,6 +8,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFi
 import os from "node:os";
 import path from "node:path";
 import { onAnswer, onPrompt } from "../lib/auto/hook.mjs";
+import * as runner from "../lib/auto/main.mjs";
 import { buildReport } from "../lib/auto/report.mjs";
 import { paths, readJson, setStop, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { TEXT, textOf } from "../lib/auto/text.mjs";
@@ -200,11 +201,12 @@ test("words-only-person: words that no person typed, old words, used words and o
   await no("over 12 hours old", [human(S, { timestamp: ago(12 * 60 + 1) })]);
   await no("nothing about autonomous work", [human("나머지 진행해줘")]);
   await no("a question", [human("자율 작업이 뭐야?")]);
+  await no("two sentences about other things", [human("내 할 일을 네가 처리해줘. main의 커밋은 다른 자율작업이 한 거야")]);
   await no("taken back", [human(S), human("아니다, 자율 작업은 하지 마")]);
   for (const c of ["stop", "status", "report"]) await no(`/pmx-auto ${c}`, [command("pmx-auto", `${c} 자율 작업 진행`)]);
   // The transcript.
-  const way = await no("a shape nobody knows", [{ kind: "prompt", who: "person", text: S }].map((x) => x));
-  assert.match(way, /\/pmx-auto/);
+  writeFileSync(t.transcript, `${JSON.stringify({ kind: "prompt", who: "person", text: S })}\nnot json\n`);
+  assert.match(await no("a shape nobody knows"), /\/pmx-auto/);
   rmSync(t.transcript);
   assert.match(await no("no transcript"), /\/pmx-auto/);
   assert.match(await no("no transcript path", null, { input: { transcript_path: undefined } }), /\/pmx-auto/);
@@ -342,6 +344,21 @@ test("start-confirmed: 'started' is said only when the runner has the run, and a
   }
 });
 
+test("start-confirmed: an earlier run is never taken for the new one, and only a person's stop voids the words", async () => {
+  const dir = stateDir(project().dir);
+  const p = paths(dir);
+  // The runner lives but does not take the run over: the record is still that of the run before.
+  for (const status of ["done", "stopped", "failed"]) {
+    writeJson(p.run, { id: "old", status, pid: 1, startedAt: ago(90), endedAt: ago(60), issue: "https://example.com/old", tasks: [] });
+    writeJson(p.start, { pid: process.pid, at: new Date().toISOString() });
+    assert.deepEqual(await runner.runnerTook(dir, process.pid, 200), {}, status);
+  }
+  setStop(dir, "origin/main cannot be read");
+  assert.equal(readJson(p.lastStop), null, "the runner stopped by itself");
+  setStop(dir, "pmx-auto stop");
+  assert.ok(Date.parse(readJson(p.lastStop)));
+});
+
 test("window-any: /pmx-auto and [start] work in a background window, and a start that does not count says why", () => {
   const asked = (t, env, { args = "T-1", prompt = "p1" } = {}) => {
     const cwd = t.dir;
@@ -399,7 +416,7 @@ test("handover-steps: the AI knows what to do when a person hands work over, and
   assert.ok(pointer?.includes(".claude/skills/pmx-auto/SKILL.md") && /Handing over/.test(pointer), "AGENTS.md sends the AI to the section");
   const section = read(".claude/skills/pmx-auto/SKILL.md").split(/^## /m).find((x) => x.startsWith("Handing over")) ?? "";
   for (const [what, words] of Object.entries({
-    "the command": /scripts\/pmx-auto handover --tasks/, "the tasks of this conversation": /this conversation/, "all of them": /전부[^\n]*TASKS\.md/,
+    "the command": /scripts\/pmx-auto handover --tasks/, "the tasks of this conversation": /this conversation/, "all of them": /said all of them[^\n]*TASKS\.md/,
     "leave out what only a person can do": /only a person can do[^\n]*leave|[Ll]eave out[^\n]*only a person can do/, "do not ask": /[Aa]sk nothing/, "say it only when it started": /only when[^\n]*(started|exit)/,
   })) assert.match(section, words, what);
   const policy = read("docs/wiki/policy/autonomous-merge.md");

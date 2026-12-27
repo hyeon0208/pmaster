@@ -2,6 +2,7 @@
 // scripts/pmx-auto: autonomous work (docs: intent autonomous-work).
 //   check [--json]                 readiness before the start screen (what the AI checked, what a person must do)
 //   prepare --tasks <file>         the skill hands over the task list for the start screen (needs a typed /pmx-auto)
+//   handover --tasks <file>        starts what a person handed over in words (the guard's hook checks who said it: words.mjs)
 //   status | stop                  same as /pmx-auto status | stop
 //   decision --id <id> --verdict reject --reason <text>   the leader disputes a finding (reviewers decide in the next round)
 //   run | resume                   the runner (started by the hook after [시작]; refuses without a person's approval)
@@ -21,9 +22,10 @@ import { prTemplate, prTextFile, readBody } from "../pr-body.mjs";
 import { apartVars, exactRevertOf, ORIGIN_MAIN, PATCH } from "../verify/git.mjs";
 import { LEFTOVER_MS, runLimited } from "../verify/limited.mjs";
 import { mainCheckout } from "../mistakes.mjs";
+import { readTaskLines } from "../task-records.mjs";
 import { runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
 import { copyOf, copyProblem, dropFolder, folderOf, nameSuffix, personOf, publicWords, withoutLogin } from "./copy.mjs";
-import { publish, titleOf } from "./report.mjs";
+import { publish, titleOf, whyEnded } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
 import { criteriaReasons, gateReasons, MAIN_OK, openCriticals, reviewersOn, safetyFiles, same } from "./gate.mjs";
@@ -33,7 +35,7 @@ import { dropOrigin, originEnv, originRepo } from "./origin.mjs";
 import { nextTask, pairsOf, parallelOf, isOver, Turns } from "./order.mjs";
 import { personDecides } from "./person-decides.mjs";
 import { beforeFile, isMark, leftChanged, MARK_FILES, ownState, publicName, SharedGit } from "./shared-git.mjs";
-import { oneLine, statusText } from "./hook.mjs";
+import { approvalOf, oneLine, startRunner, statusText } from "./hook.mjs";
 import { disputeLine, finalPlan, findingLine, givenOf, noteCodex, openElsewhere, outsideChange, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundModels, roundPlan, unkeptReviews } from "./review.mjs";
 import { changedSince, dropEarlier, dropRecord, ends, keepHolds, keepState, keptState, lasting, recordRef, RUN_ID, sealedDir } from "./record.mjs";
 import { configRange, DEFAULT, parseRange, rangeText } from "../review/lineup.mjs";
@@ -41,7 +43,7 @@ import { savedAnswer, withCodex } from "../review/subscription.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
 import { BASE_CHECKS, branchRules, changedPaths, checksAt, ciChecksAlone, ciState, failedLogs, lightChange, notRun, readCi, watched } from "./ci.mjs";
 import { addCheck, checkNote, failedText, keepCheck } from "./check-logs.mjs";
-import { appendLine, isStopped, paths, readJson, readLines, repoKey, runAlive, setStop, stateDir, writeJson } from "./state.mjs";
+import { appendLine, clearStop, isStopped, paths, pendingStart, readJson, readLines, repoKey, runAlive, setStop, stateDir, writeJson } from "./state.mjs";
 
 export const TASK_HOURS = 4;
 const MERGED_INTO = "main"; // whatever the default branch of the repository is
@@ -465,10 +467,11 @@ export function pruneRuns(runsDir, current, keep = KEEP_RUNS) {
   return gone;
 }
 
-// A new run from the person's [시작] approval: the words, the reviewer range and the tasks they saw on the start screen.
+// A new run from the person's approval: the words, the reviewer range and the tasks they saw on the start screen, or for
+// work handed over in words (saidAt) what was picked and left out.
 // An approval from before parallel makes them one at a time.
 export function runFromApproval(approval) {
-  return { id: runId(), status: "running", words: approval.words, reviewers: approval.reviewers, lang: approval.lang, codex: approval.codex ?? null, parallel: approval.parallel ?? 1, tasks: approval.tasks.map((t, i) => ({ id: t.id ?? `t${i + 1}`, title: t.title, why: t.why ?? "", beside: t.beside ?? [], depends: t.depends ?? [], dependsWhy: t.dependsWhy ?? "", status: "todo", shas: [] })), merged: [], startedAt: new Date().toISOString(), mainCi: null };
+  return { id: runId(), status: "running", words: approval.words, reviewers: approval.reviewers, lang: approval.lang, codex: approval.codex ?? null, parallel: approval.parallel ?? 1, tasks: approval.tasks.map((t, i) => ({ id: t.id ?? `t${i + 1}`, title: t.title, why: t.why ?? "", beside: t.beside ?? [], depends: t.depends ?? [], dependsWhy: t.dependsWhy ?? "", status: "todo", shas: [] })), merged: [], startedAt: new Date().toISOString(), mainCi: null, ...(approval.saidAt ? { saidAt: approval.saidAt, leftOut: approval.leftOut } : {}) };
 }
 
 // The merge gate's facts for one review round, from what the runner collected; the reviewer count is the round's plan
@@ -633,7 +636,7 @@ class Runner {
   // state: what resumeState told the caller already.
   async start(state) {
     const approval = readJson(this.p.approval);
-    if (approval?.by !== "person") throw new Error("no start approval from a person (/pmx-auto, then the start answer)");
+    if (approval?.by !== "person") throw new Error("no start approval from a person (/pmx-auto and the start answer, or their words)");
     let run = readJson(this.p.run);
     if (runAlive(this.dir, run) && run.pid !== process.pid) throw new Error(`a run is already going (pid ${run.pid})`);
     if (this.mode === "run") {
@@ -1791,6 +1794,122 @@ function takeId(dir, used) {
 }
 const NOT_HERE = "pmx-auto: several tasks are at work, and this folder is none of theirs. Run it in the task's own work folder.";
 
+// The checked task list of a file the model wrote: { tasks, leftOut, notes, reviewers, parallel, pairs, codex, data }, or
+// { error } (none: every task was left out). handover: what the hook found when a person handed the work over in words.
+function planOf(root, lang, data, handover = null) {
+  const fail = (error) => ({ error });
+  const list = Array.isArray(data) ? data : data.tasks;
+  if (!Array.isArray(list) || !list.length || list.some((t) => !oneLine(t.title))) return fail("tasks must be a non-empty list of { id, title, why }");
+  // Every text is one visible line, on the screen and in what the leader gets (start-binding).
+  const listed = list.map((t) => ({ ...t, id: oneLine(t.id) || undefined, title: oneLine(t.title), why: oneLine(t.why), depends: t.depends?.map(oneLine), dependsWhy: oneLine(t.dependsWhy), after: [].concat(t.after ?? []).map(oneLine), files: [].concat(t.files ?? []).map(oneLine) }));
+  const notes = [].concat(data.notes ?? []).map(oneLine);
+  // A task with depends is skipped when those are not merged, so the person sees why on the start screen (auto-guard).
+  const noWhy = listed.filter((t) => t.depends?.length && !t.dependsWhy);
+  if (noWhy.length) return fail(`${noWhy.map((t) => t.id ?? t.title).join(", ")}: depends needs dependsWhy (why it cannot work unless those are merged first). When only the order matters, use "after" instead: the task then starts when those are merged or held.`);
+  const early = listed.filter((t, i) => t.after.some((id) => !listed.slice(0, i).some((x) => x.id === id)));
+  if (early.length) return fail(`${early.map((t) => t.id ?? t.title).join(", ")}: "after" can only name tasks that come earlier in this list`);
+  // Without a start screen the reasons are all a person can check later, in the report.
+  const noReason = handover ? listed.filter((t) => !t.why) : [];
+  if (noReason.length) return fail(`${noReason.map((t) => t.id ?? t.title).join(", ")}: "why" is missing (why this task was picked)`);
+  const said = handover ? splitUnsaid(root, listed, handover) : { kept: listed, leftOut: [] };
+  const person = splitForPerson(root, said.kept);
+  const tasks = person.kept;
+  const leftOut = [...said.leftOut, ...person.leftOut];
+  if (!tasks.length) return { leftOut, none: true, ...fail(`a person has to decide every task of this list, so nothing can start. Tell the person this as it is, and do not change these records yourself:\n${leftOutLines(leftOut, textOf(lang).start).join("\n")}`) };
+  // How many at once (split-work-run): the person's words for this run, else auto.parallel; and which of them do not overlap.
+  let parallel;
+  try {
+    parallel = parallelOf(data.parallel ?? readCfg(root).auto?.parallel);
+  } catch (e) {
+    return fail(e.message);
+  }
+  const pairs = pairsOf(root, tasks.map((t, i) => ({ ...t, id: t.id ?? `t${i + 1}` })));
+  tasks.forEach((t, i) => (t.beside = pairs.beside[t.id ?? `t${i + 1}`]));
+  // The reviewer range (review-unify): the person's words as the skill read them, else review.reviewers, else the default.
+  let reviewers;
+  try {
+    reviewers = rangeText(data.reviewers !== undefined ? parseRange(data.reviewers) : configRange(readCrossConfig(root)));
+  } catch (e) {
+    return fail(e.message);
+  }
+  // The person's Codex: their saved answer, or left out of this run. The task file, which the model writes, cannot turn it on.
+  const codex = data.subscription === false ? "no" : savedAnswer(root)?.codex ?? null;
+  if (![undefined, false].includes(data.subscription) && (data.subscription !== true || codex !== "yes")) return fail('"subscription" can only be false (leave the subscribed Codex out of this run); a person turns it on by answering scripts/review subscription');
+  return { tasks, leftOut, notes, reviewers, parallel, pairs, codex, data };
+}
+
+// Only what came up in the conversation before the person's words is handed over; with "all", also every open task of
+// TASKS.md. A task that needs one of those left out waits with it.
+function splitUnsaid(root, listed, { all, cameUp }) {
+  const open = all && existsSync(path.join(root, "TASKS.md")) ? new Set(readTaskLines(root).filter((l) => l.id && !l.checked && l.section !== "Completed").map((l) => l.id)) : new Set();
+  const why = new Map(listed.flatMap((t, i) => (cameUp[i] || open.has(t.id?.toUpperCase()) ? [] : [[t, { kind: "unsaid" }]])));
+  const leftId = (id) => [...why.keys()].some((t) => t.id === id);
+  for (let more = true; more;) {
+    const next = listed.find((t) => !why.has(t) && t.depends?.some(leftId));
+    if (next) why.set(next, { kind: "needs", of: next.depends.find(leftId) });
+    more = Boolean(next);
+  }
+  return { kept: listed.filter((t) => !why.has(t)).map((t) => ({ ...t, after: t.after.filter((id) => !leftId(id)) })), leftOut: listed.filter((t) => why.has(t)).map((task) => ({ task, why: why.get(task) })) };
+}
+
+const GRANT_MS = 5 * 60_000;
+const START_MS = 2 * 60_000;
+// Whether the started runner took the run over: { run }, { failed: why } or {} when that is not known in time.
+export async function runnerTook(dir, pid, wait = START_MS) {
+  const p = paths(dir);
+  const sleep = () => new Promise((r) => setTimeout(r, 300));
+  for (const end = Date.now() + wait; readJson(p.run)?.pid !== pid; await sleep()) {
+    // Read again: it may have written why, and ended, between the reading of the record and the look at its process.
+    if (pendingStart(dir, readJson(p.run))?.failed) return { failed: pendingStart(dir, readJson(p.run))?.error ?? "" };
+    if (Date.now() > end) return {}; // run.json is still that of the run before
+  }
+  // It makes the report right after that. A run that ended by then (main cannot be read, say) has not started for the person.
+  for (const end = Date.now() + wait / 4; ; await sleep()) {
+    const run = readJson(p.run);
+    if (["failed", "stopped"].includes(run.status)) return { failed: whyEnded(run) ?? run.status };
+    if (run.issue || Date.now() > end) return { run };
+  }
+}
+
+// scripts/pmx-auto handover (auto-handover): starts what a person handed over in words. The guard's hook found the words
+// and wrote them down with the list (words.mjs); this command has no say in either. What it prints is for the person.
+async function handover(dir, lang) {
+  const p = paths(dir);
+  const t = textOf(lang).handover;
+  const refuse = (...lines) => (console.error(lines.filter(Boolean).join("\n")), 1);
+  const grant = readJson(p.handover);
+  rmSync(p.handover, { force: true });
+  if (!grant || Date.now() - Date.parse(grant.at) > GRANT_MS) return refuse(t.noGrant);
+  const { root } = grant;
+  const run = readJson(p.run);
+  if (runAlive(dir, run) || pendingStart(dir, run)?.failed === false) return refuse(t.busy, statusText(dir, lang));
+  const plan = planOf(root, lang, grant.data, grant);
+  const reason = (x) => `${x.task.id ? `${x.task.id} ` : ""}${x.task.title} (${textOf(lang).start.leftOutWhy[x.why.kind](x.why.of)})`;
+  const left = plan.leftOut?.length ? [t.leftOut, ...plan.leftOut.map((x) => `  - ${reason(x)}`)] : [];
+  if (plan.error) return refuse(t.notStarted, ...(plan.none ? left : [plan.error]));
+  const missing = readiness(root).filter((i) => i.ok === false);
+  if (missing.length) return refuse(t.notReady, readinessText(missing, lang));
+  const { tasks, notes, reviewers, parallel, codex } = plan;
+  const leftOut = plan.leftOut.map(({ task, why }) => ({ id: task.id, title: task.title, why: textOf(lang).start.leftOutWhy[why.kind](why.of) }));
+  // Written before the start, so words can never start two runs; taken back when it is known that nothing started.
+  const used = readJson(p.usedWords) ?? [];
+  writeJson(p.usedWords, [...used, grant.saidAt].slice(-100));
+  clearStop(dir);
+  writeJson(p.pending, null);
+  writeJson(p.approval, { ...approvalOf({ sessionId: grant.sessionId, words: grant.words, tasks, notes, reviewers, parallel, lang, codex }), saidAt: grant.saidAt, leftOut });
+  const took = await runnerTook(dir, startRunner(root, dir, "run"));
+  if (took.failed !== undefined) {
+    writeJson(p.usedWords, used);
+    return refuse(t.notStarted, took.failed);
+  }
+  if (!took.run) return refuse(t.notKnown);
+  console.log([
+    `${t.started} (${took.run.id})`, ...tasks.map((x, i) => `  ${i + 1}. ${x.id ? `${x.id} ` : ""}${x.title}: ${x.why}`), ...left,
+    ...(tasks.length > 1 && parallel > 1 ? [t.together(parallel)] : []), took.run.issue ? t.report(took.run.issue) : t.noReport, t.stop,
+  ].join("\n"));
+  return 0;
+}
+
 // checked: this is the frozen copy's runner, and the one in the person's checkout found that copy unchanged.
 async function main(argv, { checked = false } = {}) {
   const [cmd, ...rest] = argv;
@@ -1812,43 +1931,14 @@ async function main(argv, { checked = false } = {}) {
   if (cmd === "prepare") {
     const pending = readJson(p.pending);
     if (!pending) return console.error("pmx-auto prepare: no /pmx-auto typed by a person is waiting"), 1;
-    const data = JSON.parse(readFileSync(values.tasks, "utf8"));
-    const list = Array.isArray(data) ? data : data.tasks;
-    if (!Array.isArray(list) || !list.length || list.some((t) => !oneLine(t.title))) return console.error("pmx-auto prepare: tasks must be a non-empty list of { id, title, why }"), 2;
-    // Every text is one visible line, on the screen and in what the leader gets (start-binding).
-    const listed = list.map((t) => ({ ...t, id: oneLine(t.id) || undefined, title: oneLine(t.title), why: oneLine(t.why), depends: t.depends?.map(oneLine), dependsWhy: oneLine(t.dependsWhy), after: [].concat(t.after ?? []).map(oneLine), files: [].concat(t.files ?? []).map(oneLine) }));
-    const notes = [].concat(data.notes ?? []).map(oneLine);
-    // A task with depends is skipped when those are not merged, so the person sees why on the start screen (auto-guard).
-    const noWhy = listed.filter((t) => t.depends?.length && !t.dependsWhy);
-    if (noWhy.length) return console.error(`pmx-auto prepare: ${noWhy.map((t) => t.id ?? t.title).join(", ")}: depends needs dependsWhy (why it cannot work unless those are merged first). When only the order matters, use "after" instead: the task then starts when those are merged or held.`), 2;
-    const early = listed.filter((t, i) => t.after.some((id) => !listed.slice(0, i).some((x) => x.id === id)));
-    if (early.length) return console.error(`pmx-auto prepare: ${early.map((t) => t.id ?? t.title).join(", ")}: "after" can only name tasks that come earlier in this list`), 2;
-    const s = textOf(lang).start;
-    const { kept: tasks, leftOut } = splitForPerson(root, listed);
-    if (!tasks.length) {
+    const plan = planOf(root, lang, JSON.parse(readFileSync(values.tasks, "utf8")));
+    if (plan.none) {
       const { promptId, sessionId, words, at } = pending;
       writeJson(p.pending, { promptId, sessionId, words, at }); // an earlier screen must not start either
-      return console.error(`pmx-auto prepare: a person has to decide every task of this list, so nothing can start. Tell the person this as it is, and do not change these records yourself:\n${leftOutLines(leftOut, s).join("\n")}`), 2;
     }
-    // How many at once (split-work-run): the person's words for this run, else auto.parallel; and which of them do not overlap.
-    let parallel;
-    try {
-      parallel = parallelOf(data.parallel ?? readCfg(root).auto?.parallel);
-    } catch (e) {
-      return console.error(`pmx-auto prepare: ${e.message}`), 2;
-    }
-    const pairs = pairsOf(root, tasks.map((t, i) => ({ ...t, id: t.id ?? `t${i + 1}` })));
-    tasks.forEach((t, i) => (t.beside = pairs.beside[t.id ?? `t${i + 1}`]));
-    // The reviewer range (review-unify): the person's words as the skill read them, else review.reviewers, else the default.
-    let reviewers;
-    try {
-      reviewers = rangeText(data.reviewers !== undefined ? parseRange(data.reviewers) : configRange(readCrossConfig(root)));
-    } catch (e) {
-      return console.error(`pmx-auto prepare: ${e.message}`), 2;
-    }
-    // The person's Codex: their saved answer, or left out of this run. The task file, which the model writes, cannot turn it on.
-    const codex = data.subscription === false ? "no" : savedAnswer(root)?.codex ?? null;
-    if (![undefined, false].includes(data.subscription) && (data.subscription !== true || codex !== "yes")) return console.error('pmx-auto prepare: "subscription" can only be false (leave the subscribed Codex out of this run); a person turns it on by answering scripts/review subscription'), 2;
+    if (plan.error) return console.error(`pmx-auto prepare: ${plan.error}`), 2;
+    const { tasks, leftOut, notes, reviewers, parallel, pairs, codex, data } = plan;
+    const s = textOf(lang).start;
     // The whole start screen, kept with the tasks and the range it shows: the hook starts only for this text and [start]
     // label, so the model copies it as it is.
     const range = parseRange(reviewers);
@@ -1867,6 +1957,7 @@ async function main(argv, { checked = false } = {}) {
     console.log(`AskUserQuestion options, exactly: ${[s.start, s.change, s.cancel].map((x) => `"${x}"`).join(", ")}. The question text, as it is (put the result of check after "${s.ready.trim()}", on that line; every other line must stay the same or nothing starts):\n\n${screen}`);
     return 0;
   }
+  if (cmd === "handover") return handover(dir, lang);
   if (cmd === "decision") {
     const run = readJson(p.run);
     if (!run || !values.id || values.verdict !== "reject" || !values.reason) return console.error("usage: scripts/pmx-auto decision --id <finding id> --verdict reject --reason <evidence>"), 2;
@@ -1925,7 +2016,7 @@ async function main(argv, { checked = false } = {}) {
     }
     return copy ? (await import(pathToFileURL(copy))).main(argv, { checked: true }) : 0;
   }
-  console.error("usage: scripts/pmx-auto check [--json] | prepare --tasks <file> | status | watch [--follow | --wait] | stop | decision --id <id> --verdict reject --reason <text> | decide --question <file> | add-task --title <t> --why <w>");
+  console.error("usage: scripts/pmx-auto check [--json] | prepare --tasks <file> | handover --tasks <file> | status | watch [--follow | --wait] | stop | decision --id <id> --verdict reject --reason <text> | decide --question <file> | add-task --title <t> --why <w>");
   return 2;
 }
 

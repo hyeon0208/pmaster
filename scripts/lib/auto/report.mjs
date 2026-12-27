@@ -74,6 +74,12 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     const what = t.status === "merged" ? t.summary ?? t.title : t.status === "held" ? w.held : t.status === "skipped" ? w.skipped : w.notYet;
     L.push(`| ${STATUS[t.status] ?? t.status} | ${cell(`${t.id} ${t.title}`)} | ${cell(what)} | ${pr} | ${code} |`);
   }
+  // Work handed over in words had no start screen: what was picked and left out, with the reasons, is checked here.
+  if (run.saidAt) {
+    L.push("", w.handed, "", ...(publicRepo ? [] : [`> ${cell(run.words)}`, ""]));
+    for (const t of tasks.filter((x) => !x.added)) L.push(`- ${cell(`${t.id} ${t.title}`)}: ${cell(t.why)}`);
+    for (const t of run.leftOut ?? []) L.push(`- ${w.leftOut} ${cell(`${t.id ?? ""} ${t.title}`.trim())}: ${cell(t.why)}`);
+  }
   L.push("", w.problems, "");
   const problems = [];
   if (final?.failed) problems.push([w.finalFailed, [`${w.happened}${final.failed}`, ...(final.failedCheck ? [`${w.failedChecks}${checkLine(final.failedCheck, names(final.failedCheck))}`] : []), `${w.effect}${w.finalEffect}`, `${w.next}${w.finalNext}`]]);

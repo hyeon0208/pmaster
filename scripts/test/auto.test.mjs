@@ -12,6 +12,7 @@ import { lineup } from "../lib/auto/review.mjs";
 import { ciState } from "../lib/auto/main.mjs";
 import { paths, readJson, stateDir } from "../lib/auto/state.mjs";
 import { exactRevertOf, revertExceptionAllowed } from "../lib/verify/git.mjs";
+import { TEXT } from "../lib/auto/text.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const HEAD = "b".repeat(40);
@@ -213,8 +214,8 @@ test("hook: only a person's /pmx-auto in an attended session counts, and only [�
   // Subcommands are English only: a Korean word is a scope, not a stop.
   assert.doesNotMatch(onPrompt({ prompt: "/pmx-auto 멈춰" }, env, dir).block, /정지/);
   const answer = (promptId, label) => ({ tool_name: "AskUserQuestion", prompt_id: promptId, session_id: "s1", tool_response: { answers: { "자율 작업을 시작할까요?\n\n할 작업 1개": label } } });
-  // Another prompt's answer, or 취소, starts nothing.
-  assert.equal(onAnswer(answer("p2", "시작"), { ...env, ...ATTENDED }, dir), null);
+  // Another prompt's answer, or 취소, starts nothing; the first says so in the window (auto-handover).
+  assert.equal(onAnswer(answer("p2", "시작"), { ...env, ...ATTENDED }, dir).message, TEXT.ko.hook.refused);
   assert.match(onAnswer(answer("p1", "취소"), { ...env, ...ATTENDED }, dir).context, /시작하지 않았습니다/);
   // [시작] without a prepared task list does not start either.
   assert.match(onAnswer(answer("p1", "시작"), { ...env, ...ATTENDED }, dir).context, /작업 목록/);
