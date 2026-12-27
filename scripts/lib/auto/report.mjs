@@ -33,7 +33,7 @@ const asCode = (s) => `\`${cell(String(s ?? "").replaceAll("`", "'").slice(0, 12
 // A finding's title and place. Nobody can tell who wrote one that a resume found beside the kept reviews (review.mjs
 // unkeptReviews).
 const textFor = (f) => (f.id?.startsWith("unkept-") ? asCode : cell);
-const titleOf = (f) => textFor(f)(f.title);
+export const titleOf = (f) => textFor(f)(f.title);
 const placeOf = (f) => (f.file ? ` (${textFor(f)(`${f.file}${f.line ? `:${f.line}` : ""}`)})` : "");
 
 // task fields used: id, title, why, status, pr, prUrl, mergeCommit, heldReason, files[{file, note, from, to}],

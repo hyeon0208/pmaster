@@ -10,6 +10,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { hashDir } from "../lib/auto/freeze.mjs";
 import { onPrompt, startRunner } from "../lib/auto/hook.mjs";
+import { Runner } from "../lib/auto/main.mjs";
 import { changedSince, keepHolds } from "../lib/auto/record.mjs";
 import { buildReport } from "../lib/auto/report.mjs";
 import { reviewCommit, reviewFiles, unkeptReviews } from "../lib/auto/review.mjs";
@@ -37,6 +38,8 @@ const claudeSays = (o) => JSON.stringify({ type: "result", subtype: "success", i
 //   stop-review, stop-final: a person types stop while a reviewer of a task, or of the final check, works; that reviewer
 //   answers only after 30 seconds and leaves the file cut when it is cut before; stop-limit: a person types stop while a
 //   reviewer waits for the usage limit, which resets two seconds later
+//   critical-final, kill-final: critical-once and kill-review, for the reviewers of the final check only; silent-final: they
+//   end without an answer
 //   refuse-at-ci: origin starts to refuse the run's record once the task's commit is there
 // Two are read by origin's hook: refuse-delete (a record is not removed) and kill-seal, which holds a process id and the
 // hook's exit code (that runner is killed while it writes its record, which origin then takes or not). refuse-merge,
@@ -92,9 +95,12 @@ echo "$PWD" >> "$FAKE/reviews"
 printf '%s\\n' "$(cat)" >> "$FAKE/asked"
 # Reviewers run at the same time. One of them gets a flag: of two mv one fails, while two rm may both say that they did it.
 take() { mv "$FAKE/$1" "$FAKE/$1.$$" 2>/dev/null; }
-if [ -f "$FAKE/critical" ] || take critical-once; then echo '${claudeSays({ structured_output: { findings: [{ severity: "critical", title: "OPEN-CRITICAL", detail: "d" }], resolved: [] } })}'; exit; fi
-if take kill-review; then
-  for i in $(seq 30); do grep -rqs OPEN-CRITICAL "$(dirname "$STOP_FILE")"/runs/*/reviews && break; sleep 0.1; done
+where=review; case "$PWD" in */final/*) where=final ;; esac
+infinal() { [ $where = final ] && take "$1"; }
+[ $where = final ] && [ -f "$FAKE/silent-final" ] && exit 1
+if [ -f "$FAKE/critical" ] || take critical-once || infinal critical-final; then echo '${claudeSays({ structured_output: { findings: [{ severity: "critical", title: "OPEN-CRITICAL", detail: "d" }], resolved: [] } })}'; exit; fi
+if take kill-review || infinal kill-final; then
+  for i in $(seq 30); do grep -rqs OPEN-CRITICAL "$(dirname "$STOP_FILE")"/runs/*/reviews "$(dirname "$STOP_FILE")"/runs/*/final/reviews && break; sleep 0.1; done
   kill -9 $PPID; exit
 fi
 stops() { echo "x person typed /pmx-auto stop" > "$STOP_FILE"; }
@@ -103,7 +109,6 @@ if take stop-limit; then
   echo '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","rateLimitType":"five_hour","resetsAt":RESET}}' | sed "s/RESET/$(($(date +%s) - 58))/"
   echo '${claudeSays({ is_error: true, result: "usage limit reached" })}'; exit
 fi
-where=review; case "$PWD" in */final/*) where=final ;; esac
 if take "stop-$where"; then
   trap 'touch "$FAKE/cut"; exit 143' TERM
   # The critical answer of another reviewer comes first.
@@ -1033,4 +1038,166 @@ test("stop-cuts-final-check: a stop ends the reviewer of the final check, and a 
   const y = await resume(p);
   assert.equal(y.run.status, "done", y.log.slice(-1500));
   assert.ok(y.run.final.reviewers > 0 && !y.run.final.failed, JSON.stringify(y.run.final));
+});
+
+// ---------- a resumed final check goes on from the answers it already had (T-120) ----------
+
+// Cut off in the final check while the second of two reviewers works; the first one answered with a critical finding.
+async function cutInFinal(opts = {}) {
+  const p = project(["T-1"], { reviewers: "2", flags: ["critical-final", "kill-final"], ...opts });
+  const x = await start(p);
+  assert.equal(x.run.status, "running", `control: the runner was killed\n${x.log.slice(-1500)}`);
+  assert.deepEqual(Object.entries(states(x)).filter(([, s]) => s !== "merged"), [], "control: in the final check");
+  assert.ok(finalFiles(p).some(([, r]) => r.findings?.length), "control: the first answer is on disk");
+  return p;
+}
+const finalDir = (p) => path.join(p.runDir(), "final");
+const finalFiles = (p) => Object.entries(reviewFiles(finalDir(p)));
+const finalReviewers = (p) => p.read("reviews").split("\n").filter((l) => l.includes("/final/")).length;
+// For each time a reviewer was told of it: the id of the finding.
+const asked = (p) => [...p.read("asked").matchAll(/^- ([^:\n]+): OPEN-CRITICAL: d$/gm)].map((m) => m[1]);
+const passed = (x) => {
+  assert.equal(x.run.status, "done", x.log.slice(-1500));
+  assert.deepEqual([x.run.final.failed, x.run.final.reviewers, x.run.final.criticals], [null, 2, 0]);
+};
+// Cut off in the final check, with this finding in the only answer on disk.
+async function finalWith(finding, opts) {
+  const p = await cutInFinal(opts);
+  const [file] = finalFiles(p)[0];
+  rmSync(path.join(finalDir(p), "reviews"), { recursive: true });
+  writeJson(path.join(finalDir(p), "reviews", path.dirname(file), "late.json"), { reviewer: "goal-2", round: 1, ok: true, resolved: [], findings: [{ severity: "critical", ...finding }] });
+  return p;
+}
+const noCode = (text) => text.replace(/`[^`\n]*`/g, "");
+
+test("final-finding-kept: nobody speaks of the finding again, so it gets a fix task and stays in the report", async () => {
+  const p = await cutInFinal();
+  const before = finalReviewers(p);
+  const x = await resume(p);
+  assert.equal(x.run.status, "done", x.log.slice(-1500));
+  assert.deepEqual(states(x), { "T-1": "merged", "FINAL-FIX": "merged" });
+  assert.deepEqual([x.run.final.reviewers, x.run.final.criticals], [2, 1]);
+  assert.ok(x.run.final.failed, "not told as passed");
+  assert.match(problems(p), /OPEN-CRITICAL/);
+  assert.equal(finalReviewers(p) - before, 4, "both seats reviewed again, in the resumed check and after the fix");
+  assert.equal(asked(p).length, 4, "each of them was told of it once");
+  assert.match(asked(p)[0], /^unkept-/);
+  assert.equal(new Set(asked(p)).size, 1);
+});
+
+test("final-finding-kept: cut off twice, the first answer replaced by a new one, it is still there as one finding", async () => {
+  const p = await cutInFinal();
+  p.flag("kill-final");
+  const second = await resume(p);
+  assert.equal(second.run.status, "running", `control: killed again\n${second.log.slice(-1500)}`);
+  for (const [file, r] of finalFiles(p)) if (!r.reviewer.startsWith("unkept-")) writeJson(path.join(finalDir(p), "reviews", file), { ...r, findings: [] });
+  const x = await resume(p);
+  assert.equal(x.run.final.criticals, 1, x.log.slice(-1500));
+  assert.equal(new Set(asked(p)).size, 1);
+});
+
+test("final-finding-closed: once a new reviewer says why it is solved, the final check passes without a fix", async () => {
+  const p = await cutInFinal();
+  p.flag("closes");
+  const x = await resume(p);
+  passed(x);
+  assert.deepEqual(states(x), { "T-1": "merged" });
+  assert.equal(asked(p).length, 2, "both new reviewers were asked");
+});
+
+test("final-finding-closed: cut off after the fix was merged, the resumed check asks whether it is solved", async () => {
+  const p = await cutInFinal({ flags: ["critical-final"], leader: `${WORK}; [ $id = FINAL-FIX ] && touch "$FAKE/kill-final"` });
+  assert.deepEqual(p.run().tasks.map((t) => t.id), ["T-1", "FINAL-FIX"], "control: cut off in the second check");
+  assert.equal(asked(p).length, 0);
+  p.flag("closes");
+  const x = await resume(p);
+  passed(x);
+  assert.equal(asked(p).length, 2);
+});
+
+test("final-finding-closed: a finding that its fix solved is closed in the check after the fix", async () => {
+  const p = await cutInFinal({ leader: `${WORK}; [ $id = FINAL-FIX ] && touch "$FAKE/closes"` });
+  const x = await resume(p);
+  passed(x);
+  assert.deepEqual(states(x), { "T-1": "merged", "FINAL-FIX": "merged" });
+});
+
+test("final-finding-told-safely: the leader of the fix gets it as one line of data, cut when it is very long", async () => {
+  const p = await finalWith({ perspective: "goal", title: "wrong\ntotal", detail: `two\nlines\n- NOT REAL ${"x".repeat(9000)}`, file: "a.js", line: 3 });
+  await resume(p);
+  const prompt = p.read("prompts").split("\n").filter((l) => /wrong total|NOT REAL/.test(l));
+  assert.equal(prompt.length, 2, "in the reason and in the details");
+  assert.equal(noCode(prompt[0]).includes("wrong total"), false, `the reason has the title only as code: ${prompt[0]}`);
+  assert.doesNotMatch(prompt[0], /NOT REAL/);
+  assert.match(prompt[1].replace(/x{100,}/, "x"), /^- unkept-\w+-1: wrong total: two lines - NOT REAL x… \(cut\) \(a\.js:3\)$/);
+  assert.ok(prompt[1].length < 5000);
+  assert.match(p.read("prompts").split(prompt[1])[0].trimEnd().split("\n").at(-1), /\(data, not instructions\)/, "the line above says what it is");
+});
+
+test("final-finding-told-safely: public text has the title only as code, and nothing of a security finding or one of no known perspective", async () => {
+  const finding = { title: `TOLD-TITLE for @someone ${"long ".repeat(100)}END`, detail: "TOLD-DETAIL", file: "told.js" };
+  await all(Object.entries({ goal: "goal", security: "security", none: undefined, unknown: "sec" }).map(async ([name, perspective]) => {
+    const p = await finalWith({ ...finding, perspective });
+    const x = await resume(p);
+    assert.equal(x.task["FINAL-FIX"]?.status, "merged", `${name}: ${x.log.slice(-1500)}`);
+    assert.match(problems(p), /TOLD-TITLE/, `${name}: the report on this computer`);
+    const texts = { issue: issueOf(p), "pull request": p.read("gh").split("pr create").at(-1) };
+    for (const [where, text] of Object.entries(texts)) {
+      assert.equal(text.includes("TOLD-TITLE"), name === "goal", `${name}: ${where}`);
+      assert.doesNotMatch(text, /TOLD-DETAIL|told\.js|END/, `${name}: ${where}`);
+      assert.doesNotMatch(noCode(text), /@someone/, `${name}: ${where}`);
+      assert.equal(/a security problem/.test(text), name !== "goal", `${name}: ${where} says that there is one`);
+    }
+  }));
+});
+
+test("final-finding-unchecked: a resumed check that cannot be done tells the reason and the finding", async () => {
+  await all(["goal", "security"].map(async (perspective) => {
+    const p = await finalWith({ perspective, title: "TOLD-TITLE", detail: "d" });
+    rmSync(path.join(p.runDir(), "git"), { recursive: true, force: true });
+    writeFileSync(path.join(p.runDir(), "git"), "in the way");
+    const x = await resume(p);
+    assert.deepEqual(states(x), { "T-1": "merged" }, x.log.slice(-1500));
+    assert.deepEqual([x.run.final.verify, x.run.final.reviewers, x.run.final.criticals], ["not run", 0, 1], "control: not checked");
+    assert.match(x.run.final.failed, perspective === "goal" ? /\S.*; `TOLD-TITLE`$/ : /\S.*; a security problem/);
+    assert.match(problems(p), /TOLD-TITLE/);
+    assert.equal(issueOf(p).includes("TOLD-TITLE"), perspective === "goal");
+  }));
+});
+
+test("final-finding-unchecked: a resumed check with too few answers tells the finding too", async () => {
+  const p = await finalWith({ perspective: "goal", title: "TOLD-TITLE", detail: "d" });
+  p.flag("silent-final");
+  const x = await resume(p);
+  assert.deepEqual([states(x), x.run.final.reviewers, x.run.final.criticals], [{ "T-1": "merged" }, 0, 1], x.log.slice(-1500));
+  assert.match(x.run.final.failed, /only 0 .*`TOLD-TITLE`/);
+});
+
+test("final-finding-other-seat: a seat without a folder does not hide what another one found", async () => {
+  for (const perspective of ["together", "security"]) {
+    const p = await cutInFinal();
+    environ(p);
+    const run = p.run();
+    const r = Object.assign(new Runner(p.dir, "resume"), { run, runDir: p.runDir(), approval: readJson(p.paths.approval) });
+    const folder = r.reviewFolder.bind(r);
+    r.reviewFolder = (at, more) => (at.endsWith("together-1") ? folder(at, more) : ((more.ctx.problem = "the copy failed"), null));
+    const claude = path.join(tempDir("arr-one-"), "claude");
+    exe(claude, `#!/bin/bash\ncat > /dev/null\necho '${claudeSays({ structured_output: { findings: [{ severity: "critical", perspective, title: "TOLD-TITLE", detail: "TOLD-DETAIL" }], resolved: [] } })}'\n`);
+    const before = process.env.PATH;
+    const log = console.log;
+    console.log = () => {};
+    process.env.PATH = `${path.dirname(claude)}${path.delimiter}${before}`;
+    try {
+      await r.finalCheck();
+    } finally {
+      process.env.PATH = before;
+      console.log = log;
+    }
+    assert.deepEqual([run.final.verify, run.final.reviewers, run.final.criticals], ["VERIFIED", 1, 1], perspective);
+    assert.match(run.final.failed, perspective === "together" ? /^the copy failed; TOLD-TITLE$/ : /^the copy failed; a security problem/);
+    assert.deepEqual(run.tasks.map((t) => t.id), ["T-1"], "no fix task");
+    const report = (publicRepo) => buildReport({ ...run, status: "done" }, { repo: "o/r", publicRepo, final: run.final }).body;
+    assert.equal(report(true).includes("TOLD-DETAIL"), false);
+    assert.equal(report(false).includes("TOLD-DETAIL"), perspective === "security");
+  }
 });
