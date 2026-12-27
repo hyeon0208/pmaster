@@ -8,6 +8,7 @@
   - `scripts/audit-run` now sees assertions removed from `.test` and `.spec` files (JavaScript and TypeScript) and from Kotlin tests in every folder. Before, it saw screen tests only in `frontend/`.
   - Design pages of a project with the list are in `design/`, or stay in `frontend/design/` when that folder is there.
   - `node scripts/lib/apps.mjs` shows the apps and the design folder. The skills read it instead of guessing.
+  - `scripts/doctor` and `scripts/dev-up` read the list too, so they count as check files now: the permission prompt shows ⚠, and `/pmx-update` needs `--accept-weaker` to replace your own change to one of them.
 - WEAKER: `/pmx-auto` starts when `main` has no protection rule or no required CI, or when GitHub does not let it read them. The start screen or `scripts/pmx-auto check` says so. Before, it did not start.
 - WEAKER: `/pmx-auto` merges a pull request without waiting for its CI when the same checks passed on this computer. A CI failure seen by then still stops the merge, and where CI is the judge or GitHub requires its checks, it waits as before.
 - WEAKER: `/pmx-auto` goes on when no CI ran on `main` after a merge, and says so in the report. Before, the run stopped.
