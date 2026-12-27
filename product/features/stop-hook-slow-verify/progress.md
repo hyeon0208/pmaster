@@ -1,0 +1,11 @@
+# stop-hook-slow-verify 진행 기록
+
+- 2026-12-28 task: T-211
+- 2026-12-28 reviewers: default (by 자율 작업, 말로 승인)
+- 2026-12-28 risky: 멈추기 전 검사(Stop hook)와 verify의 기록을 바꿈
+- 2026-12-28 확인 못 함: 실제 Claude Code가 제한 시간을 넘긴 Stop hook을 끊은 뒤 멈춤을 허락하는지. 자율 작업에서는 Claude 창을 띄울 수 없어 공식 문서만 읽음
+- 2026-12-28 review: plan 2 reviewers, 10 findings (9 fixed)
+- 2026-12-28 decision: verify가 hook의 제한 안에 끝나지 않으면 hook이 19분에 끊고 막은 뒤 직접 돌리게 함 — 제한을 늘리는 것만으로는 더 느린 프로젝트에 같은 문제가 남음. 의견은 두 번 물어 하나만 답했고(나머지는 시간 초과) 추천과 같음 (by 자율 작업)
+- 2026-12-28 decision: 같은 내용의 VERIFIED는 언제나 인정 — 먼저 verify를 돌린 경우에 19분을 더 버리지 않음 (by 자율 작업)
+- 2026-12-28 decision: 시간 때문에 막은 것도 maxIterations에 셈 — 끝나지 않는 verify에서 영원히 막히지 않음 (by 자율 작업)
+- 2026-12-28 approved: acceptance (bug, 2 items) by 자율 작업
