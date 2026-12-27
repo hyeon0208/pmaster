@@ -460,6 +460,7 @@ test("start-confirmed: 'started' is said only when the runner has the run, and a
   assert.notEqual(alone.code, 0, "the hook's yes counts once");
   try {
     assert.ok(t.hook().ok, "nothing has started yet, so the words still count");
+    await new Promise((r) => setTimeout(r, 1000)); // a run is named by the second, and the failed start above took one
     const r = await t.run();
     assert.equal(r.code, 0, r.all);
     const run = readJson(t.p.run);
