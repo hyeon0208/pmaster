@@ -29,6 +29,12 @@ const gitIn = (dir) => (...a) => {
   return r.stdout.trim();
 };
 
+const commitIn = (dir) => (files) => {
+  for (const [f, text] of Object.entries(files)) put(dir, f, text);
+  gitIn(dir)("add", "-A");
+  gitIn(dir)("commit", "-qm", "work");
+};
+
 // ---------- a fake GitHub: pull requests on the bare origin $FAKE/o.git ----------
 // pr-<n> names the branch of a pull request, pr-<n>.json is what GitHub says of one that was merged.
 const bin = tmp("ame-bin-");
@@ -113,8 +119,8 @@ const STOP = "person typed /pmx-auto stop";
 const HUNG_MS = 5 * 60_000;
 
 // A run of one task. leader({ n, commit, stop, block }) is its n-th leader session; reviews: the shell steps of its reviews;
-// verify, ready: those of the frozen checks and of `gh pr ready` ($4 is --undo when the task is held).
-function night({ lang = "en", leader, reviews = [], verify, ready }) {
+// carries(commit): what a person's branch has that the task goes on from, with a main that moved on since. verify, ready: those of the frozen checks and of `gh pr ready` ($4 is --undo when the task is held).
+function night({ lang = "en", leader, reviews = [], verify, ready, carries }) {
   const fake = tmp("ame-");
   gitIn(fake)("init", "-q", "--bare", "-b", "main", "o.git");
   const dir = path.join(fake, "project");
@@ -127,10 +133,20 @@ function night({ lang = "en", leader, reviews = [], verify, ready }) {
   put(dir, ".github/workflows/ci.yml", "jobs:\n  a:\n    name: Verify (scripts/verify)\n  b:\n    name: Scan secrets\n");
   put(dir, "scripts/verify", '#!/bin/bash\n[ -f "$FAKE/at-verify" ] && . "$FAKE/at-verify" >&2\necho "verify: VERIFIED"\n', 0o755);
   for (const f of ["audit-run", "worktree-deps"]) put(dir, `scripts/${f}`, "#!/bin/bash\necho\n", 0o755);
+  put(dir, "scripts/check-secrets", '#!/bin/bash\necho "$2" >> "$FAKE/scans"\n', 0o755);
   g("add", "-A");
   g("commit", "-qm", "init");
   g("push", "-q", "origin", "HEAD:refs/heads/main");
   g("fetch", "-q", "origin");
+  let from;
+  if (carries) {
+    g("checkout", "-q", "-b", "feat/person");
+    carries(commitIn(dir));
+    from = { branch: "feat/person", sha: g("rev-parse", "HEAD") };
+    g("checkout", "-q", "main");
+    commitIn(dir)({ "other.js": "moved on\n" });
+    g("push", "-q", "origin", "main");
+  }
   if (verify) put(fake, "at-verify", verify);
   if (ready) put(fake, "at-ready", ready);
   reviews.forEach((step, i) => step && put(fake, `review-${i + 1}`, step));
@@ -151,7 +167,7 @@ function night({ lang = "en", leader, reviews = [], verify, ready }) {
   const go = async (mode) => {
     const r = new Runner(dir, mode);
     Object.assign(process.env, { FAKE: fake, STOP_FILE: r.p.stop });
-    if (mode === "run") writeJson(r.p.approval, { by: "person", words: "w", reviewers: "1", lang, tasks: [{ id: "T-1", title: "the title", why: "w" }] });
+    if (mode === "run") writeJson(r.p.approval, { by: "person", words: "w", reviewers: "1", lang, tasks: [{ id: "T-1", title: "the title", why: "w", ...(from && { from }) }] });
     else {
       clearStop(r.dir);
       writeJson(r.p.approval, { ...readJson(r.p.approval), resumedBy: "person", resumedAt: new Date(Date.now() + 1000).toISOString() });
@@ -160,11 +176,7 @@ function night({ lang = "en", leader, reviews = [], verify, ready }) {
       const n = x.prompts.push(prompt);
       x.order.push(task.id);
       Object.assign(task, { leaderBlocked: null, sessionId: "s" });
-      const commit = (files) => {
-        for (const [f, text] of Object.entries(files)) put(wt, f, text);
-        gitIn(wt)("add", "-A");
-        gitIn(wt)("commit", "-qm", "work");
-      };
+      const commit = commitIn(wt);
       if (n > 9) setStop(r.dir, "end of the test"); // no test needs more; never loop
       else leader({ n, x, task, commit, addTask: (id) => put(r.p.runDir(r.run.id), "added.jsonl", `${JSON.stringify({ id, title: id, why: "w", task: task.id })}\n`), stop: () => setStop(r.dir, STOP), block: (why) => { task.leaderBlocked = why; } });
       return { ok: true, text: "SUMMARY: the summary\nDONE" };
@@ -213,6 +225,20 @@ for (const how of ["squash", "merge", "rebase"]) test(`early-merge-keeps-fixes: 
   assert.match(x.read("body-2"), /#1\b/, "its text says what was merged first");
   assert.equal(x.prompts.length, 2);
   assert.equal(x.read("reviews").split("\n").length, 2, "the fix was reviewed");
+});
+
+test("early-merge-keeps-fixes: also for a task that goes on from a person's branch", async () => {
+  const x = await night({
+    carries: twoCommits, reviews: [mergeNow(1) + FOUND],
+    leader: ({ n, commit }) => commit(n === 1 ? { "b.js": lines("new") } : { "a.js": lines("fixed") }),
+  });
+  assert.equal(x.task.status, "merged", x.task.heldReason);
+  assert.equal(x.prompts.length, 2, "nothing conflicts");
+  assert.equal(x.onMain("a.js"), lines("fixed").trim());
+  assert.equal(x.onMain("b.js"), lines("new").trim());
+  assert.deepEqual(x.changed(2), ["a.js"], "only the fix");
+  const { mergeCommit } = x.task.mergedEarly[0];
+  assert.equal(x.read("scans").split("\n").at(-1), `${mergeCommit}..${x.task.shas.at(-1)}`, "the fix was scanned before it was pushed");
 });
 
 test("early-merge-keeps-fixes: the first commit was merged after the runner pushed the fix", async () => {
