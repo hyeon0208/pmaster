@@ -77,7 +77,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   // Work handed over in words had no start screen: what was picked and left out, with the reasons, is checked here.
   if (run.saidAt) {
     L.push("", w.handed, "", ...(publicRepo ? [] : [`> ${cell(run.words)}`, ""]));
-    for (const t of tasks.filter((x) => !x.added)) L.push(`- ${cell(`${t.id} ${t.title}`)}: ${cell(t.why)}`);
+    for (const t of tasks.filter((x) => !x.added)) L.push(`- ${cell(`${t.id} ${t.title}`)}: ${cell(t.why)}${t.from && !publicRepo ? cell(textOf(run.lang).start.from(t.from.branch)) : ""}`);
     for (const t of run.leftOut ?? []) L.push(`- ${w.leftOut} ${cell(`${t.id ?? ""} ${t.title}`.trim())}: ${cell(t.why)}`);
   }
   L.push("", w.problems, "");

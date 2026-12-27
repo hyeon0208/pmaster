@@ -72,12 +72,14 @@ const underUserConfig = (given) => {
 // blocked even then: the config (git.autoMerge), the session's own hook settings, git internals and verify state.
 // CI workflows too: CI runs the pushed branch's workflow with the repository's token, before any review.
 const AUTO_KEEP = [/(^|\/)workflow\.config\.json$/, /(^|\/)\.claude\/settings(\.local)?\.json$/, /^\.git(\/|$)/, /^\.github(\/|$)/, /(^|\/)\.pmaster\/state(\/|$)/, EVIDENCE_RUN];
+// Also for what comes in another way than by an edit: the branch that a task goes on from (auto/main.mjs).
+export const personOnly = (rel) => AUTO_KEEP.some((re) => re.test(fold(rel)));
 const inside = (base, abs) => abs === base || abs.startsWith(`${base}/`);
 const relIn = (base, abs) => {
   const rel = path.relative(base, abs);
   return rel === ".." || rel.startsWith("../") || path.isAbsolute(rel) ? null : rel;
 };
-const autoAllowed = (rel, ctx) => Boolean(ctx.grant?.()) && !AUTO_KEEP.some((re) => re.test(fold(rel)));
+const autoAllowed = (rel, ctx) => Boolean(ctx.grant?.()) && !personOnly(rel);
 
 // The runner (`node …/auto/main.mjs run|resume`) must be an ancestor of this hook process: the runner starts the leader's
 // claude, and claude starts its hooks. A session that only copies the environment (`PMX_AUTO_RUN=… claude -p`) or

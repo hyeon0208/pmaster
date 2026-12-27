@@ -41,6 +41,35 @@ test("a commit made with --no-verify is caught by the range scan CI runs", { ski
   assert.equal(r.status, 1);
 });
 
+// git shows no patch of a merge commit unless it is asked to.
+for (const [what, solve] of [
+  ["in a file that git merged on its own", { "news.txt": (key) => `${key}\n` }],
+  ["while solving a conflict", { "shared.txt": (key) => `a\n${key}\nc\n` }],
+  ["in a file that one side had deleted", { "gone.txt": (key) => `${key}\n` }],
+  ["in a new file", { "added.txt": (key) => `${key}\n` }],
+]) {
+  test(`merge-commit: the range scan finds a secret that only a merge commit brought in, ${what}`, { skip }, () => {
+    const dir = tempRepo();
+    const git = (cmd) => assert.equal(sh(dir, cmd).status, 0, cmd);
+    const put = (files) => Object.entries(files).forEach(([f, text]) => writeFileSync(path.join(dir, f), text));
+    const commit = (files, message) => (put(files), git(`git add -A && git commit -qm ${message} --no-verify`));
+    commit({ "shared.txt": "a\nb\nc\n", "gone.txt": "one\n" }, "base");
+    git("git branch -M main && git checkout -qb work");
+    commit({ "shared.txt": "a\nmine\nc\n" }, "mine");
+    git("git rm -q gone.txt && git commit -qm gone --no-verify && git checkout -q main");
+    commit({ "shared.txt": "a\ntheirs\nc\n", "gone.txt": "two\n", "news.txt": "news\n" }, "theirs");
+    git("git checkout -q work");
+    sh(dir, "git merge -q --no-commit main");
+    const clean = { "shared.txt": "a\nboth\nc\n", "gone.txt": "two\n" };
+    commit({ ...clean, ...Object.fromEntries(Object.entries(solve).map(([f, text]) => [f, text(`GITHUB_TOKEN=${fakeKey()}`)])) }, "merge");
+    commit({ ...clean, "news.txt": "news\n", "added.txt": "\n" }, "clean");
+    const r = sh(dir, "scripts/check-secrets range main..work");
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /Secret found/);
+    assert.equal(sh(dir, "scripts/check-secrets range work~1..work").status, 0, "control: the commit after it is clean");
+  });
+}
+
 test("a clean commit passes the hook", { skip }, () => {
   const dir = tempRepo();
   writeFileSync(path.join(dir, "ok.txt"), "hello\n");

@@ -9,12 +9,14 @@ description: 자율 작업(/pmx-auto)을 켜고, 시작하고, 지켜보고, 멈
 
 | 하고 싶은 일 | 방법 |
 |---|---|
-| 켜기 | `scripts/pmx-config auto`로 `git.autoMerge`를 켠다. 기본은 꺼져 있고, 꺼져 있으면 시작하지 않는다 |
+| 켜기 | `scripts/pmx-config auto`로 `git.autoMerge`를 켜고 그 변경을 main에 머지한다. 기본은 꺼져 있고, 꺼져 있으면 시작하지 않는다 |
 | 말로 맡기기 | "나머지 작업들은 자율작업으로 진행해줘". 버튼 없이 이 대화에서 다루던 작업을 시작하고, 정말 시작된 뒤에 알려 준다. "남은 작업 전부"라고 하면 `TASKS.md`의 남은 작업을 한다. 백그라운드 창에서도 된다 |
+| 하던 일 넘기기 | 위와 같이 말한다. 하던 브랜치의 커밋과 승인한 기획에서 이어서 하고, 그 브랜치는 바꾸지 않는다. 먼저 머지할 필요가 없다 |
+| 도는 중에 더 맡기기 | 위와 같이 말한다. 도는 자율 작업이 끝나면 이어서 시작한다. `/pmx-auto status`에 기다리는 작업이 나온다 |
 | 화면을 보고 시작 | `/pmx-auto T-010 진행해` → 화면에서 작업 목록과 검토자 수를 보고 [시작] |
 | 지켜보기 | 시작한 창에 진행이 한 줄씩 나온다. 창을 닫아도 작업은 계속되고 `/pmx-auto watch`로 다시 본다 |
 | 상태, 보고서 | `/pmx-auto status`, `/pmx-auto report` |
-| 멈추기 | `/pmx-auto stop`. 일하던 AI와 검토자를 바로 끊는다. Codex 같은 바깥 모델이 검토 중이면 최대 10분 기다린다 |
+| 멈추기 | `/pmx-auto stop`. 일하던 AI와 검토자를 바로 끊고, 기다리던 작업도 시작하지 않는다. Codex 같은 바깥 모델이 검토 중이면 최대 10분 기다린다 |
 | 이어 가기 | `/pmx-auto resume` |
 
 - **함께 만드는 수:** 기본 2개, 최대 4개(`auto.parallel`). 고치는 파일이 겹치지 않는 작업만 함께 만들고, 머지는 하나씩 한다.
@@ -31,7 +33,11 @@ description: 자율 작업(/pmx-auto)을 켜고, 시작하고, 지켜보고, 멈
 ## 쓸 수 없거나 조심할 때
 
 - 말로 맡기면 작업 목록을 미리 보지 못한다. 고른 까닭과 뺀 작업은 시작 안내와 보고서에 나온다.
-- 말로 맡길 때 아직 머지하지 않은 브랜치의 일, 커밋하지 않은 파일, 이미 도는 자율 작업이 있으면 그 까닭을 말하고 빼거나 시작하지 않는다.
+- 커밋하지 않은 파일은 맡겨지지 않고 그대로 남는다. 말로 맡기면 AI가 이 대화에서 바꾼 것만 커밋해서 넘긴다. `git.autoCommit`이 꺼져 있거나 한 파일에 다른 사람의 변경이 섞여 있으면 그 작업은 빼고 알린다.
+- 이어받을 브랜치의 커밋 기록에 비밀 값이 있거나 `.github/`, `workflow.config.json`, `.claude/settings*.json`을 바꿨으면 GitHub에 올리지 않고 빼거나 보류한다. 나중 커밋에서 비밀 값을 지웠어도 같다.
+- 앞의 자율 작업이 멈추거나 사용 한도에 걸리거나 오류로 끝나면 기다리던 작업은 시작하지 않고 알린다. 다시 맡겨야 한다.
+- main에 있는 pmaster가 이 폴더의 것보다 옛 버전이면 시작하지 않을 수 있다. pmaster를 올린 변경을 먼저 머지한다.
+- `git.autoMerge`를 켠 변경이 main에 머지되어 있어야 한다.
 - 이력을 일부만 받은 저장소(shallow, partial clone)에서는 쓸 수 없다.
 - main에 사람의 PR 승인이 필수이면 시작할 수 없다.
 - main에 보호 규칙이 없어도 시작할 수 있지만, 그러면 GitHub는 main을 지켜 주지 않는다. 시작 화면이 알려 준다.
@@ -43,10 +49,9 @@ description: 자율 작업(/pmx-auto)을 켜고, 시작하고, 지켜보고, 멈
 
 ## 예정
 
-- 말로 맡길 때 하던 브랜치를 그대로 넘기고, 도는 자율 작업이 있으면 그 뒤에 이어서 하기 (T-214)
 - 정지했을 때 바깥 모델의 검토도 바로 끊기 (T-198)
 - CI에서 실패한 테스트 이름을 보고서에 싣기 (T-080)
 
 구조와 규칙은 [자율 작업 실행기](../architecture/autonomous-runner.md), 왜 이렇게 했는지는 [결정](../decisions/autonomous-work.md)과 [배운 점](../lessons/autonomous-work.md)에 있다.
 
-원본: `docs/topics/autonomous-work.md`, `docs/configuration.md`
+원본: `docs/topics/autonomous-work.md`, `docs/configuration.md`, `product/features/auto-handover/intent.md`

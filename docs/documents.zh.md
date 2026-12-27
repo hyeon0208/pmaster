@@ -90,6 +90,8 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 内容 | 位置 | 谁写 | 何时读 | Git | 何时删除 |
 |---|---|---|---|---|---|
 | 运行状态与批准 | `~/.pmaster/auto/<repo>/` | `scripts/pmx-auto` 及其 hook | 运行器 | 否 | 由运行器 |
+| 用话交办的原句和任务列表 | `~/.pmaster/auto/<repo>/handover/<list>.json`；已用过的话的时间和上次停止的时间：`used-words.json`、`last-stop.json` | guard 的 hook、`scripts/pmx-auto handover`、停止 | `scripts/pmx-auto handover` | 否 | `handover/<list>.json` 在读取时；另外两个保留 |
+| 在运行之后等待的任务，以及最终没有开始的任务和原因 | `~/.pmaster/auto/<repo>/queue/`、`~/.pmaster/auto/<repo>/not-started.json` | `scripts/pmx-auto handover`、运行器 | 结束上一次运行的运行器和 `/pmx-auto status` | 否 | 等待的条目在取出或停止时；原因在下次开始时 |
 | 停止的运行继续时使用的状态 | `~/.pmaster/auto/<repo>/runs/<run>/sealed/`，其哈希值在 origin 的 `refs/pmx-auto/<run>` | 运行器（每次保存时） | `/pmx-auto resume` 时由运行器 | 否（ref 中只有哈希值） | 运行完成时；停止的运行的 ref 在本机开始新运行时删除 |
 | 未通过的固定检查的日志 | `~/.pmaster/auto/<repo>/runs/<run>/checks/` | 运行器 | 负责修复的负责人和人（报告中写明文件夹） | 否 | 随运行记录删除（保留最近 10 次），每个任务保留最后 6 次 |
 | 运行器执行 fetch、push 和 `gh` 的仓库（含开始时的 git 设置） | `~/.pmaster/auto/<repo>/origin/` | 运行器，运行开始时 | 运行器；设置只有本人可读 | 否 | 运行结束或停止时 |

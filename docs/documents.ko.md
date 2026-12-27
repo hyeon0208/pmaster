@@ -90,6 +90,8 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 무엇 | 어디 | 누가 쓰나 | 언제 읽나 | Git | 언제 지워지나 |
 |---|---|---|---|---|---|
 | 실행 상태와 승인 | `~/.pmaster/auto/<repo>/` | `scripts/pmx-auto`와 그 hook | 실행기 | 아니오 | 실행기가 |
+| 말로 맡긴 문장과 작업 목록 | `~/.pmaster/auto/<repo>/handover/<list>.json`. 이미 쓴 말의 시각과 마지막으로 멈춘 시각은 `used-words.json`, `last-stop.json` | guard의 hook, `scripts/pmx-auto handover`, 정지 | `scripts/pmx-auto handover` | 아니오 | `handover/<list>.json`은 읽을 때. 나머지 둘은 남음 |
+| 도는 실행 뒤에 기다리는 작업, 기다렸지만 시작하지 않은 작업과 까닭 | `~/.pmaster/auto/<repo>/queue/`, `~/.pmaster/auto/<repo>/not-started.json` | `scripts/pmx-auto handover`, 실행기 | 앞의 실행을 끝낸 실행기와 `/pmx-auto status` | 아니오 | 기다리는 것은 꺼내거나 멈출 때, 까닭은 다음에 시작할 때 |
 | 멈춘 실행이 이어 갈 상태 | `~/.pmaster/auto/<repo>/runs/<run>/sealed/`, 그 해시는 origin의 `refs/pmx-auto/<run>` | 실행기(저장할 때마다) | `/pmx-auto resume` 때 실행기 | 아니오 (ref에는 해시만) | 실행이 완료될 때. 멈춘 실행의 ref는 이 컴퓨터에서 새 실행을 시작할 때 |
 | 통과하지 못한 고정 검사의 로그 | `~/.pmaster/auto/<repo>/runs/<run>/checks/` | 실행기 | 고치는 리더와 사람(보고서에 폴더가 적힘) | 아니오 | 실행 기록과 함께(최근 10번만 남음), 작업마다 마지막 6번 |
 | 실행기가 fetch·push·`gh`를 하는 저장소(시작할 때의 git 설정을 담음) | `~/.pmaster/auto/<repo>/origin/` | 실행기, 실행을 시작할 때 | 실행기. 설정은 본인만 읽을 수 있음 | 아니오 | 실행이 끝나거나 멈출 때 |

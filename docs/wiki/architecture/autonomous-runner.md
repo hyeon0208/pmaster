@@ -72,13 +72,14 @@ flowchart TD
 | [머지 관문](autonomous-merge-gate.md) | `auto/gate.mjs`, `auto/ci.mjs`, `auto/criteria.mjs`, `auto/claude.mjs`(`blockedReason`) |
 | [따로 만든 저장소에서 판정하기](autonomous-judging.md) | `auto/copy.mjs`, `auto/shared-git.mjs`(`gitState`), `auto/review.mjs`(`givenOf`), `review/change.mjs` |
 | [검토자](autonomous-review.md) | `auto/review.mjs`, `auto/gate.mjs`(`openCriticals`), `auto/claude.mjs`(`handedIn`, `limitOf`), `review/`의 모든 파일, `cross-review.mjs` |
+| [이어받기와 줄 서기](autonomous-handover.md) | `auto/queue.mjs`, `auto/criteria.mjs`(`carriedCriteria`), `auto/watch.mjs`(다음 실행으로 넘어갈 때) |
 | [시작과 알림](autonomous-start.md) | `auto/hook.mjs`, `auto/words.mjs`, `auto/person-decides.mjs`, `auto/notify.mjs`, `auto/text.mjs`, `auto/watch.mjs`, `auto/report.mjs`, `auto/state.mjs`(`runAlive`), `auto/ci.mjs`(`branchRules`), `scripts/pmx-auto`와 스킬 |
 | [이어 가기](autonomous-resume.md) | `auto/record.mjs`, `auto/state.mjs`, `auto/criteria.mjs`(`changedCriteria`), `auto/freeze.mjs`(`hashDir`) |
 | [세션과 작업 폴더](autonomous-sessions.md) | `auto/claude.mjs`, `auto/leftovers.mjs`, `auto/freeze.mjs`, `auto/check-logs.mjs`, `auto/report.mjs`(실패한 검사의 이름) |
 
 ## 판정 장치 고정
 
-시작할 때 `scripts/`, hook(명령 경로를 복사본으로 바꿈), `package.json`의 scripts, `workflow.config.json`을 `~/.pmaster/auto/<저장소>/runs/<id>/frozen`에 읽기 전용으로 복사하고 해시를 남긴다. 링크는 가리키는 내용으로 복사하므로 복사본에는 링크가 없고, 뒤에 생긴 링크는 내용이 같아도 바뀐 것으로 본다(node는 링크된 파일이 부르는 파일을 링크가 가리키는 폴더에서 읽음). 리더 세션은 프로젝트 hook과 고정 hook이 함께 도는데, 막는 쪽은 고정 hook이 이긴다. Stop hook은 `PMX_AUTO_RUN`이 있으면 고정 복사본만 판정하고, 리더의 마지막 답(`last_assistant_message`)이 막힘이거나 CI가 판정하면(`PMX_AUTO_CI`) 검사를 돌리지 않고 멈춤을 허락한다. `resume`은 고정 복사본의 실행기로 돌되, 그 복사본이 그대로인지 먼저 확인한다([이어 가기](autonomous-resume.md)).
+시작할 때 origin이 답한 main의 커밋에서 `scripts/`, hook(명령 경로를 복사본으로 바꿈), `package.json`의 scripts, `workflow.config.json`을 `~/.pmaster/auto/<저장소>/runs/<id>/frozen`에 읽기 전용으로 복사하고 해시를 남긴다. 사람의 폴더에서 가져오지 않으므로 거기서 고치던 것은 판정에 들지 않고, 새 실행도 이 복사본의 실행기로 돈다([이어받기와 줄 서기](autonomous-handover.md)). 링크는 가리키는 내용으로 복사하므로 복사본에는 링크가 없고, 뒤에 생긴 링크는 내용이 같아도 바뀐 것으로 본다(node는 링크된 파일이 부르는 파일을 링크가 가리키는 폴더에서 읽음). 리더 세션은 프로젝트 hook과 고정 hook이 함께 도는데, 막는 쪽은 고정 hook이 이긴다. Stop hook은 `PMX_AUTO_RUN`이 있으면 고정 복사본만 판정하고, 리더의 마지막 답(`last_assistant_message`)이 막힘이거나 CI가 판정하면(`PMX_AUTO_CI`) 검사를 돌리지 않고 멈춤을 허락한다. `resume`은 고정 복사본의 실행기로 돌되, 그 복사본이 그대로인지 먼저 확인한다([이어 가기](autonomous-resume.md)).
 
 ## 상태 파일 (`~/.pmaster/auto/<저장소>/`)
 
@@ -86,10 +87,13 @@ flowchart TD
 |---|---|---|
 | `pending.json` | hook, `prepare` | 사람이 친 범위, 작업 목록, 검토자 범위(정하지 않았으면 `default`), Codex를 쓰는지, 출력한 화면 글 |
 | `handover/<목록>.json` | hook(guard) | 말로 맡긴 문장과 작업 목록. 목록 파일마다 하나라 두 창에서 맡겨도 섞이지 않음. `scripts/pmx-auto handover`가 한 번 읽고 지움 |
-| `approval.json` | hook, `handover` | [시작] 승인, 또는 말로 한 승인 |
+| `queue/<시각>.json` | `handover`, 실행기 | 도는 실행 뒤에 줄 선 작업 목록과 맡긴 말, 브랜치의 커밋. 지운 쪽이 맡음 |
+| `not-started.json` | 실행기 | 기다렸지만 시작하지 않은 작업과 까닭. 새로 시작하면 지움 |
+| `approval.json` | hook, `handover`, 실행기(줄 선 것의 차례가 왔을 때) | [시작] 승인, 또는 말로 한 승인 |
 | `used-words.json`, `last-stop.json` | `handover`, 정지 | 이미 쓴 말의 시각, 마지막으로 멈춘 시각 |
 | `start.json` | hook, `handover`, 실행기 | 마지막으로 띄운 실행기의 pid, 시작 못 한 이유 |
 | `run.json` | 실행기 | 작업 단계, PR, 머지 기록. 화면·hook·리더가 읽고, 재개는 믿지 않음 |
+| `runs/<id>/run.json` | 실행기 | 끝까지 간 실행의 마지막 상태. 다음 실행이 `run.json`을 가져간 뒤에도 지켜보던 창이 읽음 |
 | `runs/<id>/sealed/` | 실행기 | 재개가 쓰는 상태. origin `refs/pmx-auto/<id>`의 해시와 맞는 파일만 |
 | `origin/` | 실행기 | 실행기가 fetch·push·봉인·`gh`를 하는 저장소. 실행이 끝나거나 멈추면 지움 |
 | `stop` | hook(`stop`) | 있으면 새 머지를 막고 5초 안에 알아채 `claude` 세션(리더, 검토자)을 묶음째 끊음(SIGKILL까지 10초 더). 바깥 모델의 검토는 끊지 않음([검토자](autonomous-review.md)의 한계) |

@@ -2,7 +2,7 @@
 // change the commit and void the review). One folder per repository, shared by its worktrees:
 //   ~/.pmaster/auto/<repo>/  pending.json (a person typed /pmx-auto), approval.json ([시작] picked, or a person's words), stop (flag),
 //   handover/<list>.json (the hook found the words that hand work over; one per task list file, so two windows never mix), last-stop.json, used-words.json (when the words were said),
-//   start.json (the runner the hook started last), run.json (the run), runs/<id>/frozen (judging tools copied at start), runs/<id>/reviews/<sha>/<reviewer>.json,
+//   start.json (the runner the hook started last), queue/ and not-started.json (work that waits behind a run: queue.mjs), run.json (the run; a finished one also in runs/<id>/run.json, since the next takes its place), runs/<id>/frozen (judging tools copied at start), runs/<id>/reviews/<sha>/<reviewer>.json,
 //   runs/<id>/sealed/<hash>.json (what a resume goes on from: record.mjs),
 //   runs/<id>/decisions.jsonl, runs/<id>/log.jsonl
 // The guard blocks the agent from writing here (PMX_AUTO_HOME overrides the location for tests).
@@ -67,6 +67,8 @@ export const paths = (dir) => ({
   handover: (file) => path.join(dir, "handover", `${createHash("sha256").update(file).digest("hex").slice(0, 16)}.json`),
   usedWords: path.join(dir, "used-words.json"),
   start: path.join(dir, "start.json"),
+  queue: path.join(dir, "queue"),
+  notStarted: path.join(dir, "not-started.json"),
   run: path.join(dir, "run.json"),
   runDir: (id) => path.join(dir, "runs", id),
 });

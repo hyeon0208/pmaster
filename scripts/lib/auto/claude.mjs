@@ -131,7 +131,9 @@ function withoutGitLogin(env) {
   const n = Number(env.GIT_CONFIG_COUNT) || 0;
   return {
     ...env, GIT_ALLOW_PROTOCOL: "file", GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "false",
-    GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: "credential.helper", [`GIT_CONFIG_VALUE_${n}`]: "",
+    GIT_CONFIG_COUNT: String(n + 2), [`GIT_CONFIG_KEY_${n}`]: "credential.helper", [`GIT_CONFIG_VALUE_${n}`]: "",
+    // A rebase moves only its own branch, whatever the person has set: the commits may also be those of a branch of theirs.
+    [`GIT_CONFIG_KEY_${n + 1}`]: "rebase.updateRefs", [`GIT_CONFIG_VALUE_${n + 1}`]: "false",
   };
 }
 

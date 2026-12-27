@@ -104,9 +104,10 @@ function handedOver(said, { now = Date.now() } = {}) {
 }
 
 // Why words said at this time start nothing any more, by the reason's name in the texts; null while they still count.
+export const stoppedSince = (p, at) => Date.parse(at) <= Date.parse(readJson(p.lastStop));
 export function spent(p, saidAt) {
   if (readJson(p.usedWords)?.includes(saidAt)) return "used";
-  return Date.parse(saidAt) <= Date.parse(readJson(p.lastStop)) ? "stopped" : null;
+  return stoppedSince(p, saidAt) ? "stopped" : null;
 }
 
 // The task list file as the hook and the command both name it, whatever folder each was called from.
