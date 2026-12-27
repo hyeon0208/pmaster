@@ -97,6 +97,8 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-203 [scripts] 자율 작업 20261226-144214의 최종 점검에서 나온 문제(FINAL-FIX): 전체 테스트가 바쁜 컴퓨터에서 20분 제한에 걸려 판정이 INCONCLUSIVE가 됨. 가장 긴 두 테스트 파일이 테스트를 하나씩 돌리므로 몇 개씩 함께 돌림 -> feature: long-test-files -> files: scripts/test/ -> verify: `node --test scripts/test/side-by-side.test.mjs scripts/test/auto-resume-record.test.mjs scripts/test/split-work-run.test.mjs` -> skill: pmx-run -> commit: test: the longest test files run a few tests at a time
+
 ## Completed
 
 - [x] T-113 [scripts] T-112에서 남긴 것(급하지 않음): 자율 작업의 고정 검사(`scripts/lib/auto/main.mjs`의 `frozenChecks`)는 읽기 전용인 고정 `workflow.config.json`을 `cpSync`로 덮어써 검사할 폴더의 설정도 읽기 전용이 됨. 그 파일을 고쳐 쓰거나 복사해 고치는 프로젝트의 테스트는 CI에서 통과하고 고정 검사에서만 실패함. 권한 말고 내용만 쓰게 하고, 고정 검사 폴더의 설정을 쓸 수 있는지 보는 테스트를 둠 -> files: scripts/lib/auto/main.mjs, scripts/test/auto-guard.test.mjs, docs/wiki/architecture/autonomous-judging.md, CHANGELOG.md -> feature: frozen-settings-writable -> verify: `scripts/verify` -> skill: pmx-run -> commit: fix: frozen checks leave the judged settings file writable
