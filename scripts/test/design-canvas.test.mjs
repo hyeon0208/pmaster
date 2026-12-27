@@ -12,7 +12,7 @@ import { adoptPlan, analyze } from "../lib/install/adopt.mjs";
 import { normalize } from "../lib/install/answers.mjs";
 import { planFiles } from "../lib/install/install.mjs";
 import { statusText, taskStage } from "../lib/status.mjs";
-import { featureState } from "../lib/task-state.mjs";
+import { activeState, featureState } from "../lib/task-state.mjs";
 import { canvasFiles, CSP, FRAME, indexPage, jsonText, projectFiles, screenPage, shop, shopFolder, TASKS } from "./design-canvas-shop.mjs";
 import { tempDir } from "./temp-dir.mjs";
 import { sh, tempProject, write } from "./verify-helpers.mjs";
@@ -30,6 +30,7 @@ function browser() {
   return { JSDOM, VirtualConsole };
 }
 
+const LABEL = 64;
 // jsdom has no dialog, no full screen and no ResizeObserver, and names no sender of a message: `from` is the page that
 // speaks next. As in a browser, a dialog tells later that it closed, and cannot fill the screen itself.
 async function openPage(dir, { at = "design", hash = "" } = {}) {
@@ -45,6 +46,8 @@ async function openPage(dir, { at = "design", hash = "" } = {}) {
     url: pathToFileURL(file).href + hash, runScripts: "dangerously", resources: "usable", pretendToBeVisual: true, virtualConsole,
     beforeParse(window) {
       window.ResizeObserver = class { observe() {} };
+      // jsdom lays nothing out: a label is as high as two lines of text for each way it names.
+      Object.defineProperty(window.HTMLElement.prototype, "offsetHeight", { get() { return this.matches(".dids") ? LABEL * this.children.length : 0; } });
       window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
       window.HTMLDialogElement.prototype.close = function () { if (this.open) { this.removeAttribute("open"); setTimeout(() => this.dispatchEvent(new window.Event("close"))); } };
       window.Element.prototype.requestFullscreen = async function () { if (this.localName === "dialog") throw new TypeError("Fullscreen request denied"); page.full++; };
@@ -118,7 +121,43 @@ test("dc-board: a line says what the user did, a way back is written under the s
     assert.equal(label("fail", "pay"), undefined, "no line goes back");
     assert.match(page.card("fail").textContent, /다시 시도 누름 → 결제/);
     assert.match(page.card("cancel").textContent, /아니요 누름 → 주문 목록/);
-    assert.ok(page.all("#world svg path").length > 0);
+  });
+});
+
+test("dc-board: each way to the next column has a line from the one screen to the other, a way back has none", async () => {
+  await withPage(shopFolder(), {}, (page) => {
+    const lines = page.all('#world .line[data-app="web"]');
+    assert.deepEqual(lines.map((l) => `${l.dataset.from} ${l.dataset.to}`).sort(), ["cancel gone", "cart coupon", "cart pay", "home cart", "orders cancel", "pay done", "pay fail"]);
+    for (const line of lines) {
+      const [x1, y1, , , , , x2, y2] = line.getAttribute("d").match(/-?[\d.]+/g).map(Number);
+      const boxes = (id) => [false, true].map((isDraft) => page.card(id, isDraft)).filter(Boolean).map(boxOf);
+      const isBeside = (x, y, box) => (x === null || Math.abs(x) <= 20) && y > box.y + 88 && y < box.y + box.h;
+      assert.ok(boxes(line.dataset.from).some((b) => isBeside(x1 - (b.x + b.w), y1, b)), `${line.dataset.from}: its line starts there`);
+      assert.ok(boxes(line.dataset.to).some((b) => isBeside(b.x - x2, y2, b)), `${line.dataset.to}: the line ends there`);
+    }
+    assert.equal(page.all("#world .arrow").length, page.all("#world .line").length);
+  });
+});
+
+test("dc-board: no label lies on another, on a screen or on a screen's name, also with several ways between two screens and lines that cross", async () => {
+  const design = shop();
+  const plain = (name) => ({ name, applied: { date: "2026-12-01", task: "T-010" } });
+  for (const id of ["a", "b", "c", "d", "x", "y", "z"]) design.screens[id] = plain(id);
+  const steps = (...pairs) => pairs.map(([from, to], i) => ({ from, to, did: `${from} ${to} ${i}` }));
+  design.flows[0].steps.splice(0, 1, { from: "home", to: "cart:filled", did: "빵을 담고 누름" }, { from: "home", to: "cart:empty", did: "담지 않고 누름" });
+  design.flows.push({ id: "cross", name: "엇갈림", steps: steps(["a", "b"], ["a", "c"], ["a", "d"], ...["b", "c", "d"].flatMap((from) => ["x", "y", "z", "z"].map((to) => [from, to]))) });
+  design.flows.push({ id: "after", name: "다음", steps: steps(...Array.from({ length: 9 }, () => ["a", "b"])) }, { id: "last", name: "끝", steps: steps(["a", "b"]) });
+  await withPage(shopFolder(canvasFiles(design)), {}, (page) => {
+    assert.deepEqual(page.all('.dids[data-app="web"]')[0].querySelectorAll(".did").length, 2, "both ways stand in one label");
+    for (const did of ["빵을 담고 누름", "담지 않고 누름"]) assert.equal(page.texts(".did").filter((t) => t === did).length, 2, did);
+    const crossed = page.all('.dids[data-app="web"]').filter((e) => e.querySelector(".between"));
+    assert.ok(crossed.some((e) => e.querySelector(".between").textContent === "c → x"), "beside lines that cross a label says between which screens it stands");
+    assert.ok(!crossed.some((e) => e.querySelector('[data-from="a"], [data-from="home"], [data-from="pay"]')));
+    const labels = page.all(".dids").map((e) => ({ x: number(e.style.left) - 110, y: number(e.style.top), w: 220, h: LABEL * e.children.length, text: e.textContent }));
+    const named = page.all(".card").map((c) => ({ ...boxOf(c), text: c.dataset.screen })).flatMap((b) => [b, { ...b, w: b.w + 216, h: 88 }]);
+    const titles = page.all(".lane").map((e) => ({ x: 0, y: number(e.style.top), w: 400, h: 90, text: e.textContent }));
+    assert.ok(labels.length > 20, String(labels.length));
+    for (const [i, a] of labels.entries()) for (const b of [...labels.slice(i + 1), ...named, ...titles]) assert.equal(overlap(a, b), false, `${JSON.stringify(a)} ${JSON.stringify(b)}`);
   });
 });
 
@@ -236,6 +275,44 @@ test("dc-draft: a new screen and a new line are marked, and one press hides and 
     page.one("#drafts").click();
     assert.equal(drafts(), before);
   });
+});
+
+test("dc-draft: a new way back is marked under a current screen, and its other ways are not", async () => {
+  const design = shop();
+  design.flows[0].steps.push({ from: "done", to: "home", did: "빵 더 보기 누름", draft: "T-031" }, { from: "done", to: "cart", did: "다시 담기 누름" });
+  await withPage(shopFolder(canvasFiles(design)), {}, (page) => {
+    const ways = () => [...page.card("done").querySelectorAll(".way")].map((e) => [e.textContent, e.classList.contains("new")]);
+    assert.deepEqual(ways(), [["새 시안빵 더 보기 누름 → 첫 화면", true], ["다시 담기 누름 → 장바구니", false]]);
+    page.one("#drafts").click();
+    assert.deepEqual(ways(), [["다시 담기 누름 → 장바구니", false]]);
+  });
+});
+
+test("dc-draft: a draft for other apps leaves the current screen where it is and shows where it will be", async () => {
+  const shown = (page, id) => page.all(`.card[data-screen="${id}"]`).map((c) => `${c.dataset.app}${c.dataset.draft === "true" ? " draft" : ""}`).sort();
+  const fewer = shop(); // the current screen is in every app, its draft only in the mobile one
+  fewer.screens.cart.draft.apps = ["mobile"];
+  await withPage(shopFolder(canvasFiles(fewer)), {}, (page) => {
+    assert.deepEqual(shown(page, "cart"), ["mobile", "mobile draft", "web"]);
+    assert.ok(page.card("home"));
+    page.card("cart").click();
+    assert.ok(page.one("#versions").hidden, "the web has one version");
+    page.press("#close");
+    page.one("#drafts").click();
+    assert.deepEqual(shown(page, "cart"), ["mobile", "web"]);
+  });
+  const more = shop(); // the draft adds the mobile app
+  Object.assign(more.screens.pay, { apps: ["web"], draft: { task: "T-031", apps: ["web", "mobile"] } });
+  await withPage(shopFolder(canvasFiles(more)), {}, async (page) => {
+    assert.deepEqual(shown(page, "pay"), ["mobile draft", "web", "web draft"]);
+    page.card("cart", true, "mobile").click();
+    page.press(".next button", "결제하기 누름결제, 새 시안");
+    assert.equal(page.title(), "결제새 시안");
+    page.press("#close");
+    page.one("#drafts").click();
+    assert.deepEqual(shown(page, "pay"), ["web"]);
+  });
+  await withPage(shopFolder(canvasFiles(more)), { hash: "#pay/draft" }, (page) => assert.equal(page.title(), "결제새 시안"));
 });
 
 test("dc-draft: with nothing but new drafts, hiding them says so on the board and there is nothing to walk through", async () => {
@@ -413,6 +490,59 @@ test("dc-view: the walk starts in the app that has screens", async () => {
   });
 });
 
+test("dc-view: a new way from a screen without a draft is offered, marked as new, and leads to the draft", async () => {
+  const design = shop();
+  design.screens.timeout = { draft: { task: "T-031", name: "응답 없음" } };
+  design.flows[0].steps.push({ from: "pay", to: "timeout", did: "카드사 응답 없음", draft: "T-031" }, { from: "done", to: "cart:used", did: "쿠폰으로 다시", draft: "T-031" });
+  await withPage(shopFolder(canvasFiles(design)), {}, (page) => {
+    page.card("pay").click();
+    assert.deepEqual(page.texts(".next strong"), ["카드 승인", "카드 거절", "새 시안카드사 응답 없음"]);
+    page.press("#hops button", "새 시안카드사 응답 없음");
+    assert.equal(page.title(), "응답 없음새 시안");
+    page.press("#close");
+    page.card("done").click();
+    page.key("ArrowRight");
+    assert.equal(page.title(), "장바구니새 시안");
+    assert.match(page.address()[0], /state=used/);
+    page.press("#close");
+    page.one("#drafts").click();
+    page.card("pay").click();
+    assert.deepEqual(page.texts(".next strong"), ["카드 승인", "카드 거절"], "drafts are hidden");
+  });
+});
+
+test("dc-view: the focus goes to the name of the screen that is shown, and stays on a choice that was pressed", async () => {
+  await withPage(shopFolder(), {}, async (page) => {
+    const focused = () => page.document.activeElement;
+    const name = page.one("#screen-name");
+    page.card("home").click();
+    assert.equal(focused(), name);
+    page.press(".next button");
+    assert.equal(focused(), name);
+    page.press("#states button", "비어 있음");
+    assert.equal(focused().textContent, "비어 있음");
+    page.press("#versions button", "새 시안");
+    assert.equal(focused().textContent, "새 시안");
+    page.press("#back");
+    assert.equal(focused(), name, "the back button is off now");
+    (await page.inside("[data-go]")).click();
+    assert.equal(focused(), name);
+  });
+});
+
+test("dc-view: links and forms in a screen do not leave it", async () => {
+  const more = '<a id="link" href="https://example.com/">x</a><form id="form" action="#"><button>x</button></form>';
+  await withPage(shopFolder(withScreen("home", more)), {}, async (page) => {
+    page.card("home").click();
+    for (const [selector, type] of [["#link", "click"], ["#form", "submit"]]) {
+      const target = await page.inside(selector);
+      const event = new target.ownerDocument.defaultView.Event(type, { bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      assert.ok(event.defaultPrevented, type);
+    }
+  });
+});
+
 test("dc-view: the address of a draft opens it at once", async () => {
   await withPage(shopFolder(), { hash: "#cart/draft" }, (page) => {
     assert.ok(page.isLarge());
@@ -474,6 +604,17 @@ test("dc-apply: the drafts of the task become the current screens, with their te
     assert.equal(screen.applied.task, "T-031");
     assert.match(screen.applied.date, /^\d{4}-\d{2}-\d{2}$/);
   }
+});
+
+test("dc-apply: texts with a closing script tag stay whole, and the approval date goes with the draft", async () => {
+  const odd = '쿠폰 </script><b>"하나"</b>';
+  const dir = repoOf(changed((d) => { Object.assign(d.screens.cart.draft, { about: odd, approved: "2026-12-21" }); d.flows[0].steps[0].did = odd; }));
+  assert.equal(canvas(dir, "apply", "T-031").status, 0);
+  const { screens, flows } = designOf(dir);
+  assert.equal(screens.cart.about, odd);
+  assert.equal(flows[0].steps[0].did, odd);
+  assert.equal(screens.cart.approved, undefined);
+  await withPage(dir, {}, (page) => assert.ok(page.card("cart")));
 });
 
 test("dc-apply: new lines lose their mark, and the drafts and lines of others stay as they were", () => {
@@ -612,6 +753,32 @@ test("dc-check: a step from a state, and a way between screens that no app has t
   failsWith(changed((d) => { d.screens.pay.apps = []; }), "pay");
 });
 
+test("dc-check: a draft that no app shows on the board is named, one that only changes its apps passes", () => {
+  failsWith(changed((d) => { d.screens.pay.draft = { task: "T-031", apps: ["mobile"] }; for (const id of ["cart", "done", "fail"]) { d.screens[id].apps = ["web"]; } }), "design/index.html", "draft", "pay");
+  passes(shopFolder(changed((d) => { d.screens.cart.draft.apps = ["mobile"]; })));
+  passes(shopFolder(changed((d) => { Object.assign(d.screens.pay, { apps: ["web"], draft: { task: "T-031", apps: ["web", "mobile"] } }); })));
+});
+
+test("dc-check: a page inside a screen, and a page beside the screens that the list does not name, fail", () => {
+  for (const [tag, more] of [["iframe", '<iframe src="parts/x.html"></iframe>'], ["object", '<object data="x.html"></object>'], ["embed", '<embed src="x.html">']]) failsWith(withScreen("home", more), "screens/home.html", tag);
+  for (const name of ["parts/x.html", "x.htm", "X.HTML"]) failsWith({ ...canvasFiles(), [`design/screens/${name}`]: "<p>x</p>" }, `screens/${name}`);
+});
+
+test("dc-check: only elements count, not what a script or a text says", () => {
+  passes(shopFolder(withScreen("home", `<script>const q = ' data-go="zzz" data-state="zzz"';</script><p>url(https://example.com/a.png) &lt;img src="https://example.com"&gt;</p>`)));
+  failsWith(withScreen("home", '<img alt="a > b" src="https://example.com/a.png">'), "example.com");
+  failsWith(withScreen("home", '<img/src="https://example.com/a.png">'), "example.com");
+  failsWith(withScreen("home", '<template><img src="https://example.com/a.png"></template>'), "example.com");
+  failsWith(withScreen("home", '<p onclick="location.href=\'https://example.com\'">x</p>'), "example.com");
+});
+
+test("dc-check: a page with a long script is checked quickly", () => {
+  const dir = shopFolder(withScreen("home", `<script>${"if (a<b && c<d) e = 'x';\n".repeat(40000)}</script>`));
+  const start = performance.now();
+  passes(dir);
+  assert.ok(performance.now() - start < 10000, `${performance.now() - start} ms`);
+});
+
 test("dc-check: a part for a state or an app that is not there is named", () => {
   failsWith(withScreen("cart", '<p data-state="filled emty">x</p>'), "screens/cart.html", "emty");
   failsWith(withScreen("cart", '<p data-state="used">x</p>'), "screens/cart.html", "used");
@@ -726,6 +893,15 @@ test("dc-start: a page that is already there is not overwritten, and a project w
   assert.deepEqual(readdirSync(none).filter((f) => /design|frontend/.test(f)), []);
 });
 
+test("dc-start: the page is in the project's language, and a project that was there before is told what is missing", () => {
+  const started = (files) => { const dir = shopFolder({ "design/AGENTS.md": "# rules\n", ...files }); assert.equal(canvas(dir, "start").status, 0); return { lang: /<html lang="(\w+)"/.exec(read(dir, "design/index.html"))[1], note: designOf(dir).note }; };
+  const config = (more) => ({ "workflow.config.json": JSON.stringify({ design: "ai", ...more }) });
+  assert.deepEqual(started(config({ docsLanguage: "en" })), { lang: "en", note: undefined });
+  assert.equal(started(config({ docsLanguage: "zh" })).lang, "zh");
+  assert.match(started(config({ docsLanguage: "en", adopted: true })).note, /not every screen/);
+  assert.match(started({ ...config({ docsLanguage: "ko" }), "design/coupon/index.html": "x" }).note, /전체가 아닙니다/);
+});
+
 test("dc-start: a project with AI design gets the frame with the design skill, one without gets neither", () => {
   const raw = JSON.parse(read(repo, "scripts/test/fixtures/pmx-init/default.answers.json"));
   const answersOf = (answers, o) => { const r = normalize(answers, o); assert.deepEqual(r.errors, []); return r.answers; };
@@ -771,12 +947,24 @@ test("dc-records: a draft on the canvas waits for its approval like a design pag
   assert.equal(featureState(dir, "coupon").waiting, true, "the approval of an earlier task of the same feature");
 });
 
-test("dc-records: the design approval of another task, or of no task, does not end the wait", () => {
+test("dc-records: the design approval of another task, of no task, or a note that skips the design does not end the wait, for the stage too", () => {
   const plan = PLAN["product/features/coupon/progress.md"], approval = "- 2026-12-21 approval: design coupon\n";
-  for (const progress of [`${plan}- 2026-12-21 task: T-040\n${approval}`, `- 2026-12-20 approved: intent and acceptance (3 items) by me\n${approval}`]) {
+  for (const progress of [`${plan}- 2026-12-21 task: T-040\n${approval}`, `- 2026-12-20 approved: intent and acceptance (3 items) by me\n${approval}`, `${plan}- 2026-12-21 design: 작은 기능이라 생략\n`]) {
     const dir = tempProject({ ...projectFiles, ...canvasFiles(), ...PLAN, "product/features/coupon/progress.md": progress });
     assert.equal(featureState(dir, "coupon").waiting, true, progress);
+    assert.equal(taskStage(dir, TASK).key, "design", progress);
   }
+});
+
+test("dc-records: another task's draft in the same feature does not make the task in progress wait", () => {
+  const both = TASKS.replace("feature: reasons", "feature: coupon");
+  const files = { ...projectFiles, ...canvasFiles(), ...PLAN, "TASKS.md": both, "product/features/coupon/progress.md": `${PLAN["product/features/coupon/progress.md"]}- 2026-12-21 approval: design coupon\n` };
+  const dir = tempProject(files);
+  assert.equal(activeState(dir).feature.waiting, false);
+  assert.notEqual(taskStage(dir, TASK).key, "design");
+  assert.equal(taskStage(dir, { ...TASK, id: "T-040" }).key, "design", "the other one waits");
+  const undrawn = tempProject({ ...files, ...changed((d) => { delete d.screens.cart.draft; delete d.screens.coupon; d.flows[0].steps = d.flows[0].steps.filter((s) => !s.draft); }), "product/features/coupon/progress.md": PLAN["product/features/coupon/progress.md"] });
+  assert.notEqual(taskStage(undrawn, TASK).key, "design", "a task without a screen");
 });
 
 test("dc-records: another feature's draft is not this feature's design", () => {

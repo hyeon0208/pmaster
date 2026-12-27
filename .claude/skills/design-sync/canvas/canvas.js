@@ -50,24 +50,27 @@
   const idOf = (target) => target.split(":")[0]; // "cart:empty" is the screen cart in its state empty
   const stateIn = (target) => target.split(":")[1];
   const has = (id) => Object.hasOwn(screens, id);
-  const hasDraft = (id) => Boolean(screens[id].draft);
-  const hasCurrent = (id) => Boolean(screens[id].name); // a screen that is new has only its draft
-  const screenOf = (id, isDraft) => (isDraft ? { ...screens[id], ...screens[id].draft } : screens[id]);
+  let screenVersions = {}; // each screen as it is now, and its draft: the same with what changes. null: there is none
+  const versionsOf = ({ draft, ...current }) => ({ current: current.name ? current : null, draft: draft ? { ...current, ...draft } : null });
+  const screenOf = (id, isDraft) => screenVersions[id][isDraft ? "draft" : "current"];
   const statesOf = (screen) => Object.entries(screen.states ?? {});
-  const inApp = (id, app) => (screens[id].apps ?? screens[id].draft?.apps ?? [app.id]).includes(app.id);
-  const isNew = (step) => Boolean(step.draft) || !hasCurrent(step.from) || !hasCurrent(idOf(step.to));
+  const isIn = (id, isDraft, app) => { const screen = screenOf(id, isDraft); return Boolean(screen) && (screen.apps ?? [app.id]).includes(app.id); };
+  const inApp = (id, app) => isIn(id, false, app) || isIn(id, true, app);
+  const isNew = (step, app) => Boolean(step.draft) || !isIn(step.from, false, app) || !isIn(idOf(step.to), false, app);
   const stepsOf = (flow) => (flow.steps ?? []).filter((step) => has(step.from) && has(idOf(step.to)));
   // The steps of a flow that the board shows now, in one app.
-  const stepsShown = (flow, app) => stepsOf(flow).filter((step) => (withDrafts || !isNew(step)) && inApp(step.from, app) && inApp(idOf(step.to), app));
+  const stepsShown = (flow, app) => stepsOf(flow).filter((step) => (withDrafts || !isNew(step, app)) && inApp(step.from, app) && inApp(idOf(step.to), app));
   // The version a way on leads to: whoever looks at drafts stays with drafts where there is one.
-  const versionAfter = (id, isDraft) => (isDraft && hasDraft(id)) || !hasCurrent(id);
+  const versionAfter = (id, isDraft, app) => (isDraft && isIn(id, true, app)) || !isIn(id, false, app);
 
-  // Every way on from a screen, in all flows. The current screen has no way that only a draft adds.
+  // Every way on from a screen, in all flows. A new way belongs to the draft of the screen it leaves, or to the current
+  // screen when that has no draft.
   function waysFrom(id, isDraft, app) {
     const seen = new Set();
+    const hasNew = isDraft || (withDrafts && !isIn(id, true, app));
     return flows.flatMap(stepsOf).filter((step) => {
       const key = `${step.to} ${step.did}`;
-      if (step.from !== id || (!isDraft && isNew(step)) || !inApp(idOf(step.to), app) || seen.has(key)) return false;
+      if (step.from !== id || (!hasNew && isNew(step, app)) || !inApp(idOf(step.to), app) || seen.has(key)) return false;
       return seen.add(key);
     });
   }
@@ -76,8 +79,8 @@
 
   // The column of each screen: one after the last screen that leads to it. A step back to a screen on the way here moves
   // nothing. New screens come after and move no current screen.
-  function columnsOf(steps) {
-    const fixed = steps.filter((step) => !isNew(step));
+  function columnsOf(steps, app) {
+    const fixed = steps.filter((step) => !isNew(step, app));
     const visited = new Map(), order = [], back = new Set(), column = new Map();
     const visit = (id) => {
       visited.set(id, "open");
@@ -109,8 +112,8 @@
   }
 
   // The places of a flow's cards: [{ id, isDraft, column, row }]. A draft stands under its current screen.
-  function placesOf(steps) {
-    const column = columnsOf(steps);
+  function placesOf(steps, app) {
+    const column = columnsOf(steps, app);
     const places = [];
     const placeOf = (id, isDraft) => places.find((p) => p.id === id && p.isDraft === isDraft);
     const isPlaced = (id) => Boolean(placeOf(id, false) ?? placeOf(id, true));
@@ -120,11 +123,11 @@
       places.push({ id, isDraft, column: column.get(id), row });
     };
     const place = (id, row) => {
-      if (hasCurrent(id)) put(id, false, row);
-      if (withDrafts && hasDraft(id)) put(id, true, row);
+      if (isIn(id, false, app)) put(id, false, row);
+      if (withDrafts && isIn(id, true, app)) put(id, true, row);
       const ways = steps.filter((step) => step.from === id);
-      for (const step of [...ways.filter((s) => !isNew(s)), ...ways.filter(isNew)]) {
-        const to = idOf(step.to), from = [placeOf(id, isNew(step)), placeOf(id, !isNew(step))].find(Boolean);
+      for (const step of [...ways.filter((s) => !isNew(s, app)), ...ways.filter((s) => isNew(s, app))]) {
+        const to = idOf(step.to), from = [placeOf(id, isNew(step, app)), placeOf(id, !isNew(step, app))].find(Boolean);
         if (column.get(to) === from.column + 1 && !isPlaced(to)) place(to, from.row);
       }
     };
@@ -142,7 +145,7 @@
   let lanes = []; // [{ flow, x, y, w, h }]
   let view = { x: 0, y: 0, k: 0.5 };
 
-  const button = (label, press, attributes = {}) => el("button", { type: "button", class: "button", click: press, ...attributes }, label);
+  const button = (label, press, attributes = {}) => el("button", { type: "button", class: "button", click: press, ...attributes }, ...[label].flat());
   const world = el("div", { id: "world" });
   const flowButtons = el("nav", { id: "flows", "aria-label": T.flows });
   const nothing = el("p", { id: "nothing", class: "notice", role: "status", hidden: true }, T.nothing);
@@ -155,38 +158,54 @@
   const page = (id, isDraft, app, state, { k = 1, isLive = false } = {}) =>
     el("div", { class: "frame", style: { width: px(app.width * k), height: px(app.height * k) }, inert: !isLive },
       el("iframe", { src: addressOf(id, isDraft, app, state, isLive), title: screenOf(id, isDraft).name, width: app.width, height: app.height, loading: isLive ? undefined : "lazy", "data-draft": String(isDraft), style: { transform: `scale(${k})` } }));
-  const nameWithTag = (id, isDraft) => [screenOf(id, isDraft).name, ...(isDraft ? [el("em", { class: "tag" }, T.draft)] : [])];
+  const tag = () => el("em", { class: "tag" }, T.draft);
+  const nameWithTag = (id, isDraft) => [screenOf(id, isDraft).name, ...(isDraft ? [tag()] : [])];
+  // What the user does on a way on. Among the ways of a current screen a new one has the tag.
+  const wayName = (step, isDraft, app) => [...(!isDraft && isNew(step, app) ? [tag()] : []), step.did];
+  // Where a way leads: a new way to the draft, like its line on the board.
+  const after = (step, isDraft, app) => { const id = idOf(step.to), isNextDraft = versionAfter(id, isDraft || isNew(step, app), app); return { isNextDraft, name: screenOf(id, isNextDraft).name }; };
 
   function card({ id, isDraft }, app, { x, y, w }, waysBack) {
     const screen = screenOf(id, isDraft);
-    const nameAfter = (step) => screenOf(idOf(step.to), versionAfter(idOf(step.to), isDraft)).name;
-    const under = waysBack.map((step) => `${step.did} → ${nameAfter(step)}`).join(", ") || screen.about || "";
+    const wayBack = (step) => el("span", { class: `way${!isDraft && isNew(step, app) ? " new" : ""}` }, ...wayName(step, isDraft, app), ` → ${after(step, isDraft, app).name}`);
+    const under = waysBack.length ? waysBack.flatMap((step, i) => [i ? ", " : "", wayBack(step)]) : [screen.about ?? ""];
     const label = `${screen.name}${isDraft ? `, ${T.draft}` : ""}, ${app.name}. ${T.open}`;
     return el("div", { class: `card${isDraft ? " new" : ""}`, role: "button", tabindex: "0", "aria-label": label, "data-screen": id, "data-draft": String(isDraft), "data-app": app.id, style: { left: px(x), top: px(y - CAPTION), width: px(w) } },
-      el("div", { class: "caption", style: { width: px(w + GAP - 24) } }, el("strong", {}, ...nameWithTag(id, isDraft)), el("span", {}, under)),
+      el("div", { class: "caption", style: { width: px(w + GAP - 24) } }, el("strong", {}, ...nameWithTag(id, isDraft)), el("span", {}, ...under)),
       page(id, isDraft, app, statesOf(screen)[0]?.[0], { k: cardScale(app) }));
   }
 
   // One flow in one app: its cards in columns and rows, and a line with what the user did to each screen of the next
-  // column. A way that goes elsewhere is written under the name of the screen it leaves.
+  // column (one line for all ways between the same two cards). A way that goes elsewhere is written under the name of the
+  // screen it leaves.
   function drawLane(flow, app, top) {
     const steps = stepsShown(flow, app);
     if (!steps.length) return null;
     const w = app.width * cardScale(app), h = app.height * cardScale(app);
-    const places = placesOf(steps);
+    const places = placesOf(steps, app);
     const spot = (p) => ({ x: p.column * (w + GAP), y: top + LANE_TITLE + p.row * (h + CAPTION + ROW_GAP) + CAPTION, w });
-    const placeFor = (id, step) => [isNew(step), !isNew(step)].map((isDraft) => places.find((p) => p.id === id && p.isDraft === isDraft)).find(Boolean);
-    const lines = [], labels = [], elsewhere = new Map(places.map((p) => [p, []]));
+    const placeFor = (id, step) => [isNew(step, app), !isNew(step, app)].map((isDraft) => places.find((p) => p.id === id && p.isDraft === isDraft)).find(Boolean);
+    const lines = [], labels = [], joined = new Map(), elsewhere = new Map(places.map((p) => [p, []]));
     for (const step of steps) {
       const from = placeFor(step.from, step), to = placeFor(idOf(step.to), step);
       if (to.column !== from.column + 1) { elsewhere.get(from).push(step); continue; }
-      const a = spot(from), b = spot(to), color = isNew(step) ? "var(--new)" : "var(--ink)";
-      const x1 = a.x + w + 10, y1 = a.y + h / 2, x2 = b.x - 16, y2 = b.y + h / 2, middle = (x1 + x2) / 2;
-      lines.push(path({ d: `M${x1} ${y1}C${middle} ${y1} ${middle} ${y2} ${x2} ${y2}`, fill: "none", stroke: color, "stroke-width": 4 }),
-        path({ d: `M${x2 - 16} ${y2 - 12}L${x2 + 4} ${y2}L${x2 - 16} ${y2 + 12}z`, fill: color }));
-      labels.push(el("div", { class: `did${isNew(step) ? " new" : ""}`, "data-from": step.from, "data-to": step.to, style: { left: px(middle), top: px(y1 === y2 ? y1 - 36 : (y1 + y2) / 2) } }, step.did));
+      const key = `${places.indexOf(from)} ${places.indexOf(to)}`;
+      joined.set(key, { from, to, ways: [...(joined.get(key)?.ways ?? []), step] });
     }
-    for (const draft of places.filter((p) => p.isDraft && hasCurrent(p.id))) {
+    const isCrossed = ({ from, to }) => [...joined.values()].some((other) => other.from.column === from.column && (other.from.row - from.row) * (other.to.row - to.row) < 0);
+    for (const way of joined.values()) {
+      const { from, to, ways } = way;
+      const a = spot(from), b = spot(to), color = ways.every((step) => isNew(step, app)) ? "var(--new)" : "var(--ink)";
+      const x1 = a.x + w + 10, y1 = a.y + h / 2, x2 = b.x - 16, y2 = b.y + h / 2, middle = (x1 + x2) / 2;
+      lines.push(path({ class: "line", "data-from": from.id, "data-to": to.id, "data-app": app.id, d: `M${x1} ${y1}C${middle} ${y1} ${middle} ${y2} ${x2} ${y2}`, fill: "none", stroke: color, "stroke-width": 4 }),
+        path({ class: "arrow", d: `M${x2 - 16} ${y2 - 12}L${x2 + 4} ${y2}L${x2 - 16} ${y2 + 12}z`, fill: color }));
+      const node = el("div", { class: "dids", "data-app": app.id, style: { left: px(middle) } },
+        ...ways.map((step) => el("div", { class: `did${isNew(step, app) ? " new" : ""}`, "data-from": step.from, "data-to": step.to }, step.did)),
+        // Beside lines that cross, the place alone does not say which one a label is for.
+        ...(isCrossed(way) ? [el("div", { class: "between" }, `${screenOf(from.id, from.isDraft).name} → ${screenOf(to.id, to.isDraft).name}`)] : []));
+      labels.push({ node, column: from.column, straightAt: y1 === y2 ? y1 : null, topFor: (height) => (y1 === y2 ? y1 - 20 - height : y1 + (y2 - y1) * 0.4 - height / 2) });
+    }
+    for (const draft of places.filter((p) => p.isDraft && places.some((q) => q.id === p.id && !q.isDraft))) {
       const a = spot(places.find((p) => p.id === draft.id && !p.isDraft)), b = spot(draft);
       lines.push(path({ d: `M${a.x + w / 2} ${a.y + h + 10}V${b.y - CAPTION - 12}`, stroke: "var(--new)", "stroke-width": 4, "stroke-dasharray": "4 11", "stroke-linecap": "round" }));
     }
@@ -194,13 +213,33 @@
     const cards = [...places].sort((a, b) => a.column - b.column || a.row - b.row).map((p) => card(p, app, spot(p), elsewhere.get(p)));
     const most = (key) => Math.max(...places.map((p) => p[key])) + 1;
     const lane = { flow, x: 0, y: top, w: most("column") * (w + GAP) - GAP, h: LANE_TITLE + most("row") * (h + CAPTION + ROW_GAP) - ROW_GAP };
-    return { lane, lines, nodes: [title, ...cards, ...labels] };
+    const names = places.map((p) => ({ column: p.column, top: spot(p).y - CAPTION, bottom: spot(p).y }));
+    return { lane, lines, labels, names, nodes: [title, ...cards, ...labels.map((label) => label.node)] };
+  }
+
+  // Puts each label as near to its line as it can stand without lying on another one, on a straight line or on a screen's
+  // name, which may reach into the space between two columns. Their heights are known only on the page. A lane grows when they need more room.
+  function placeLabels({ lane, labels, names }) {
+    const SPACE = 6;
+    const top = Math.min(...names.map((name) => name.top));
+    const straight = labels.filter((label) => label.straightAt !== null);
+    const takenIn = (column) => [{ top: -Infinity, bottom: top }, ...names.filter((name) => name.column === column), ...straight.filter((label) => label.column === column).map(({ straightAt }) => ({ top: straightAt - 14, bottom: straightAt + 14 }))];
+    const columns = new Map(labels.map(({ column }) => [column, takenIn(column)]));
+    for (const { node, column, topFor } of [...straight, ...labels.filter((label) => label.straightAt === null)]) {
+      const height = node.offsetHeight, wanted = topFor(height), taken = columns.get(column);
+      const isFree = (y) => taken.every((other) => y + height + SPACE <= other.top || y >= other.bottom + SPACE);
+      const y = [wanted, ...taken.flatMap((other) => [other.top - height - SPACE, other.bottom + SPACE])].filter((x) => x > -Infinity && isFree(x)).sort((a, b) => Math.abs(a - wanted) - Math.abs(b - wanted))[0];
+      node.style.top = px(y);
+      taken.push({ top: y, bottom: y + height });
+      lane.h = Math.max(lane.h, y + height - lane.y);
+    }
   }
 
   function draw() {
     lanes = [];
-    const drawing = document.createElementNS(SVG, "svg"), nodes = [];
+    const drawing = document.createElementNS(SVG, "svg");
     drawing.setAttribute("aria-hidden", "true");
+    world.replaceChildren(drawing);
     for (const flow of flows) {
       for (const app of apps.filter((a) => shownApp === null || a === shownApp)) {
         const last = lanes.at(-1);
@@ -208,10 +247,10 @@
         if (!drawn) continue;
         lanes.push(drawn.lane);
         drawing.append(...drawn.lines);
-        nodes.push(...drawn.nodes);
+        world.append(...drawn.nodes);
+        placeLabels(drawn);
       }
     }
-    world.replaceChildren(drawing, ...nodes);
     nothing.hidden = lanes.length > 0;
     walkButton.disabled = !lanes.length;
     const laneOf = (flow) => lanes.find((lane) => lane.flow === flow);
@@ -279,7 +318,7 @@
 
   let now = null; // { id, isDraft, app, state, isPair }
   let trail = [];
-  const title = el("h2", { id: "screen-name" });
+  const title = el("h2", { id: "screen-name", tabindex: "-1" });
   const hops = el("div", { id: "hops" });
   const versions = el("div", { class: "choice", id: "versions", role: "group", "aria-label": T.versions });
   const states = el("div", { class: "choice", id: "states", role: "group", "aria-label": T.states });
@@ -297,7 +336,7 @@
   };
 
   function open({ id, isDraft, app, state }) {
-    const isShownDraft = versionAfter(id, isDraft);
+    const isShownDraft = versionAfter(id, isDraft, app);
     const names = statesOf(screenOf(id, isShownDraft)).map(([name]) => name);
     trail = large.open ? [...trail, now] : [];
     now = { id, isDraft: isShownDraft, app, state: names.includes(state) ? state : names[0], isPair: false };
@@ -305,27 +344,31 @@
     paint();
   }
   const go = (target, isDraft) => { if (has(idOf(target)) && inApp(idOf(target), now.app)) open({ id: idOf(target), state: stateIn(target), isDraft, app: now.app }); };
+  const goAlong = (step) => go(step.to, now.isDraft || isNew(step, now.app));
   const goBack = () => { if (trail.length) { now = trail.pop(); paint(); } };
 
-  function paint() {
+  // focused: what has the focus afterwards. The page and most buttons are made anew, so without it the focus is lost, and
+  // nobody who listens to the page hears that the screen changed.
+  function paint(focused = () => title) {
     const { id, isDraft, app, state, isPair } = now;
     const screen = screenOf(id, isDraft), ways = waysFrom(id, isDraft, app);
-    const turn = (change) => () => { now = { ...now, ...change }; paint(); };
+    const turn = (group, change) => () => { now = { ...now, ...change }; paint(() => group.querySelector("[aria-pressed=true]")); };
     const firstState = (draft) => statesOf(screenOf(id, draft))[0]?.[0];
     title.replaceChildren(...nameWithTag(id, isDraft));
     show.replaceChildren(...(isPair ? [false, true] : [isDraft]).map((draft) => el("figure", { class: draft ? "new" : "" },
       isPair ? el("figcaption", {}, draft ? T.draft : T.current) : null,
       el("div", { class: "fit" }, page(id, draft, app, isPair ? firstState(draft) : state, { isLive: true })))));
-    choose(versions, hasDraft(id) && hasCurrent(id) ? [
-      { label: T.current, isOn: !isPair && !isDraft, pick: turn({ isDraft: false, isPair: false, state: firstState(false) }) },
-      { label: T.draft, isOn: !isPair && isDraft, pick: turn({ isDraft: true, isPair: false, state: firstState(true) }) },
-      { label: T.pair, isOn: isPair, pick: turn({ isDraft: true, isPair: true }) }] : []);
-    choose(states, isPair ? [] : statesOf(screen).map(([name, label]) => ({ label, isOn: name === state, pick: turn({ state: name }) })));
-    hops.replaceChildren(...(ways.length > 1 ? ways.map((step) => button(step.did, () => go(step.to, isDraft))) : []));
+    choose(versions, isIn(id, false, app) && isIn(id, true, app) ? [
+      { label: T.current, isOn: !isPair && !isDraft, pick: turn(versions, { isDraft: false, isPair: false, state: firstState(false) }) },
+      { label: T.draft, isOn: !isPair && isDraft, pick: turn(versions, { isDraft: true, isPair: false, state: firstState(true) }) },
+      { label: T.pair, isOn: isPair, pick: turn(versions, { isDraft: true, isPair: true }) }] : []);
+    choose(states, isPair ? [] : statesOf(screen).map(([name, label]) => ({ label, isOn: name === state, pick: turn(states, { state: name }) })));
+    hops.replaceChildren(...(ways.length > 1 ? ways.map((step) => button(wayName(step, isDraft, app), () => goAlong(step))) : []));
     notes.replaceChildren(...notesOf(screen, ways));
     notes.scrollTop = 0;
     back.disabled = !trail.length;
     fitPages();
+    focused().focus({ preventScroll: true });
   }
 
   function notesOf(screen, ways) {
@@ -333,16 +376,13 @@
     const facts = isDraft
       ? [[T.now, screen.approved ? `${T.approved}, ${screen.approved}` : T.waiting], [T.task, screen.task], [T.becomes, T.becomesHow]]
       : [[T.now, screen.applied?.withoutApproval ? T.unapproved : T.applied], [T.date, screen.applied?.date], [T.task, screen.applied?.task]];
-    const nextName = (step) => {
-      const id = idOf(step.to), isNextDraft = versionAfter(id, isDraft);
-      return `${screenOf(id, isNextDraft).name}${isNextDraft ? `, ${T.draft}` : ""}`;
-    };
+    const nextName = (step) => { const { name, isNextDraft } = after(step, isDraft, app); return `${name}${isNextDraft ? `, ${T.draft}` : ""}`; };
     return [
       ...(screen.does ? [el("h3", {}, T.does), el("p", {}, screen.does)] : []),
       ...(screen.rules?.length ? [el("h3", {}, T.rules), el("ul", {}, ...screen.rules.map((rule) => el("li", {}, rule)))] : []),
       el("h3", {}, T.status), el("dl", {}, ...[...facts, [T.app, app.name]].filter(([, value]) => value).flatMap(([name, value]) => [el("dt", {}, name), el("dd", {}, value)])),
       el("h3", {}, T.next), ways.length
-        ? el("div", { class: "next" }, ...ways.map((step) => el("button", { type: "button", click: () => go(step.to, isDraft) }, el("strong", {}, step.did), el("span", {}, nextName(step)))))
+        ? el("div", { class: "next" }, ...ways.map((step) => el("button", { type: "button", click: () => goAlong(step) }, el("strong", {}, ...wayName(step, isDraft, app)), el("span", {}, nextName(step)))))
         : el("p", {}, T.end),
     ];
   }
@@ -368,7 +408,7 @@
 
   function onKey(key) {
     const [way] = waysFrom(now.id, now.isDraft, now.app);
-    if (key === "ArrowRight" && way) go(way.to, now.isDraft);
+    if (key === "ArrowRight" && way) goAlong(way);
     if (key === "ArrowLeft") goBack();
     if (key !== "Escape") return;
     if (large.classList.contains("full")) fill(false);
@@ -399,7 +439,8 @@
   function openFromAddress() {
     const [id, version] = location.hash.slice(1).split("/");
     if (!has(id)) return;
-    open({ id, isDraft: version === "draft", app: apps.find((app) => inApp(id, app)) });
+    const isDraft = version === "draft", app = apps.find((a) => isIn(id, isDraft, a)) ?? apps.find((a) => inApp(id, a));
+    if (app) open({ id, isDraft, app });
   }
 
   function walk() {
@@ -417,11 +458,12 @@
 
   function start() {
     if (!design) return say(T.broken);
+    screenVersions = Object.fromEntries(Object.entries(screens).map(([id, screen]) => [id, versionsOf(screen)]));
     if (!apps.length || !flows.some((flow) => stepsOf(flow).length)) return say(T.empty);
     const appChoice = el("div", { class: "choice", id: "apps", role: "group", "aria-label": T.appChoice });
     const pickApp = (app) => { shownApp = app; choose(appChoice, optionsOfApps()); draw(); showArea(lanes[0], READABLE); };
     const optionsOfApps = () => (apps.length < 2 ? [] : [null, ...apps].map((app) => ({ label: app?.name ?? T.all, isOn: app === shownApp, pick: () => pickApp(app) })));
-    const isAnyNew = Object.keys(screens).some(hasDraft) || flows.flatMap(stepsOf).some(isNew);
+    const isAnyNew = Object.values(screenVersions).some((version) => version.draft) || flows.flatMap(stepsOf).some((step) => step.draft);
     const drafts = el("input", { type: "checkbox", id: "drafts", checked: true, change: () => { withDrafts = drafts.checked; draw(); } });
     document.body.append(
       el("header", {}, heading, appChoice, el("label", { class: "check", hidden: !isAnyNew }, drafts, T.drafts), walkButton),

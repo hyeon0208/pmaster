@@ -6,7 +6,7 @@
 // Usage, from the project root: node scripts/lib/design-canvas.mjs start          makes an empty canvas
 //                               node scripts/lib/design-canvas.mjs apply <task>   the task's drafts become the current screens
 // npm run check:docs checks the canvas (canvasProblems).
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { designFolder, readConfig } from "./apps.mjs";
@@ -71,35 +71,34 @@ function shapeProblems(design) {
 
 const pagesOf = (root, at) => {
   const dir = path.join(root, at, "screens");
-  const names = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".html")) : [];
+  const files = existsSync(dir) ? readdirSync(dir, { recursive: true }) : [];
+  const names = files.map((f) => f.split(path.sep).join("/")).filter((f) => /\.html?$/i.test(f) && statSync(path.join(dir, f)).isFile());
   return new Map(names.map((f) => [f, readFileSync(path.join(dir, f), "utf8")]));
 };
 
 // ---------- checking ----------
 
-// A page as a browser reads it: { tags: [{ name, of: { <attribute>: value } }], text: the page without its comments }. What
-// stands in a script, a style, a title or a template is no tag of the page.
+// The elements of a page as a browser reads them: [{ name, of: { <attribute>: value }, inside }]. inside: the text of an element
+// that holds no other elements. What stands in a template is there too, but not in use (isIdle).
 const PART = /<!--(?:-?>|[\s\S]*?(?:--!?>|$))|<([a-z][^\s\/>]*)((?:"[^"]*"|'[^']*'|[^"'>])*)>/gi;
 const HOLDS_TEXT = /^(?:script|style|title|textarea|template|noscript)$/;
+const IS_IDLE = /^(?:template|noscript)$/;
 const ATTRIBUTE = /([^\s"'<>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
-function partsOf(html) {
-  const tags = [], text = [];
-  let at = 0;
-  for (;;) {
-    PART.lastIndex = at;
-    const found = PART.exec(html);
-    text.push(html.slice(at, found?.index));
-    if (!found) return { tags, text: text.join("") };
-    at = PART.lastIndex;
+function tagsOf(html, isIdle = false) {
+  const tags = [], part = new RegExp(PART);
+  for (let found = part.exec(html); found; found = part.exec(html)) {
     const name = found[1]?.toLowerCase();
-    if (!name) continue;
+    if (!name) continue; // a comment
+    const start = part.lastIndex;
     if (HOLDS_TEXT.test(name)) {
-      const end = html.slice(at).search(new RegExp(`</${name}`, "i"));
-      at = end < 0 ? html.length : at + end;
+      const end = html.slice(start).search(new RegExp(`</${name}`, "i"));
+      part.lastIndex = end < 0 ? html.length : start + end;
     }
-    text.push(html.slice(found.index, at));
-    tags.push({ name, of: Object.fromEntries([...found[2].matchAll(ATTRIBUTE)].reverse().map(([, key, a, b, c]) => [key.toLowerCase(), a ?? b ?? c ?? ""])) });
+    const inside = html.slice(start, part.lastIndex);
+    const of = Object.fromEntries([...found[2].matchAll(ATTRIBUTE)].reverse().map(([, key, a, b, c]) => [key.toLowerCase(), a ?? b ?? c ?? ""]));
+    tags.push({ name, of, inside, isIdle }, ...(IS_IDLE.test(name) ? tagsOf(inside, true) : []));
   }
+  return tags;
 }
 
 // What may stand before the CSP line: nothing that loads, and no text, which would end the head.
@@ -107,34 +106,41 @@ const PLAIN_TAG = String.raw`<(?:html|head|meta)(?:\s+[a-z:-]+(?:=(?:"[^"]*"|'[^
 const BEFORE_CSP = new RegExp(String.raw`^(?:\s|<!doctype[^>]*>|<!--(?!-?>)(?:(?!--!?>)[\s\S])*-->|<title>[^<]*<\/title>|(?!${CSP.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})${PLAIN_TAG})*`, "i");
 const hasCsp = (html) => html.startsWith(CSP, BEFORE_CSP.exec(html)[0].length);
 
-const loads = ({ name, of }, file) =>
-  file.endsWith(".js") ? name === "script" && of.src === file && /^(?:text\/javascript)?$/i.test(of.type ?? "") : name === "link" && of.href === file && /^stylesheet$/i.test(of.rel ?? "");
+const loads = ({ name, of, isIdle }, file) => !isIdle &&
+  (file.endsWith(".js") ? name === "script" && of.src === file && /^(?:text\/javascript)?$/i.test(of.type ?? "") : name === "link" && of.href === file && /^stylesheet$/i.test(of.rel ?? ""));
 const elementFor = (file) => (file.endsWith(".js") ? `<script src="${file}"></script>` : `<link rel="stylesheet" href="${file}">`);
 
 // A page may name an address in its text and its links, but fetches nothing from one and does not go to one by itself.
-const OUTSIDE = [
-  /<(?!a\b|area\b)[a-z][^>]*?\s(?:src|href|xlink:href|data|poster)\s*=\s*["']?\s*((?:https?:)?\/\/[^\s"'>]+)/i,
-  /<[a-z][^>]*?\ssrcset\s*=\s*["']?(?:[^"'>]*,)?\s*((?:https?:)?\/\/[^\s"'>]+)/i,
-  /\burl\(\s*["']?\s*((?:https?:)?\/\/[^\s"')]+)/i,
-  /@import\s+["']\s*((?:https?:)?\/\/[^\s"']+)/i,
-  /<[a-z][^>]*?\s(?:form)?action\s*=\s*["']?\s*((?:https?:)?\/\/[^\s"'>]+)/i,
-  /\b(?:location(?:\.href)?\s*=|location\.(?:assign|replace)\(|open\()\s*["'`]\s*((?:https?:)?\/\/[^\s"'`]+)/i,
-];
+const ADDRESS = /^\s*((?:https?:)?\/\/\S+)/i;
+const FETCHES = /^(?:src|xlink:href|data|poster|action|formaction)$/;
+const IN_STYLE = [/\burl\(\s*["']?\s*((?:https?:)?\/\/[^\s"')]+)/i, /@import\s+["']\s*((?:https?:)?\/\/[^\s"']+)/i];
+const IN_SCRIPT = /\b(?:location(?:\.href)?\s*=|location\.(?:assign|replace)\(|open\(|fetch\(|import\b\s*\(?|from\b)\s*["'`]\s*((?:https?:)?\/\/[^\s"'`]+)/i;
+function addressesOf({ name, of, inside }) {
+  const values = Object.entries(of), isLink = name === "a" || name === "area";
+  const fetched = [...values.filter(([key]) => FETCHES.test(key) || (key === "href" && !isLink)).map(([, value]) => value), ...(of.srcset ?? "").split(",")];
+  const scripts = [name === "script" ? inside : "", ...values.filter(([key]) => key.startsWith("on")).map(([, value]) => value)];
+  return [
+    ...fetched.map((value) => ADDRESS.exec(value)),
+    ...IN_STYLE.map((re) => re.exec(name === "style" ? inside : of.style ?? "")),
+    ...scripts.map((script) => IN_SCRIPT.exec(script)),
+  ].filter(Boolean).map(([, address]) => address);
+}
+const HOLDS_PAGE = /^(?:iframe|frame|object|embed)$/;
+
 function pageProblems(html, files) {
-  const { tags, text } = partsOf(html);
+  const tags = tagsOf(html);
   const problems = files.filter((file) => !tags.some((tag) => loads(tag, file))).map((file) => `it does not load the canvas's own file. Write it exactly so: ${elementFor(file)}`);
   if (!hasCsp(html)) problems.push(`the line that stops requests to the internet is not where it works. Write ${CSP} in <head>, with nothing but other <meta> and the <title> before it (Content-Security-Policy)`);
   if (tags.some(({ name, of }) => name === "meta" && /^\s*refresh\s*$/i.test(of["http-equiv"] ?? ""))) problems.push('it goes to another page by itself (<meta http-equiv="refresh">). Remove that line');
-  for (const re of OUTSIDE) {
-    const address = re.exec(text)?.[1];
-    if (address) problems.push(`it loads ${address} from the internet or goes there. Put what it needs in the page or in a file beside it`);
-  }
+  for (const name of new Set(tags.map((tag) => tag.name).filter((name) => HOLDS_PAGE.test(name)))) problems.push(`it holds another page (<${name}>), which is not checked. Put what it shows in the page itself`);
+  for (const address of new Set(tags.flatMap(addressesOf))) problems.push(`it loads ${address} from the internet or goes there. Put what it needs in the page or in a file beside it`);
   return problems;
 }
 
 // What is wrong with where a press leads, or null. As in canvas.js: the draft for who looks at drafts, if there is one, else
 // the current screen.
-const seenAs = (screen, isDraft) => (screen.draft && (isDraft || !hasCurrent(screen)) ? { ...screen, ...screen.draft } : screen);
+const asDraft = (screen) => ({ ...screen, ...screen.draft });
+const seenAs = (screen, isDraft) => (screen.draft && (isDraft || !hasCurrent(screen)) ? asDraft(screen) : screen);
 function targetProblem(screens, target, isDraft) {
   const id = idOf(target), state = stateIn(target);
   if (!Object.hasOwn(screens, id)) return `the screen "${id}", which is not in "screens"`;
@@ -142,30 +148,39 @@ function targetProblem(screens, target, isDraft) {
   return state === undefined || Object.hasOwn(seen.states ?? {}, state) ? null : `the state "${state}" of the screen "${id}", which has no such state`;
 }
 
-// Two screens that no app has together: a way between them is in no app. As in canvas.js.
-const appsOf = (screen) => screen?.apps ?? screen?.draft?.apps;
-function isApart(screens, id, target) {
-  const [from, to] = [id, idOf(target)].map((name) => (Object.hasOwn(screens, name) ? appsOf(screens[name]) : undefined));
-  return Boolean(from && to) && !from.some((app) => to.includes(app));
-}
+// A screen's versions: what each is called, and its apps. A draft may be for other apps than the current screen. As in canvas.js.
+const versionsOf = (design, id) => {
+  const screen = design.screens[id], every = design.apps.map((app) => app.id);
+  return [
+    ...(hasCurrent(screen) ? [{ what: `the screen "${id}"`, apps: screen.apps ?? every }] : []),
+    ...(screen.draft ? [{ what: `the draft of the screen "${id}"`, apps: asDraft(screen).apps ?? every }] : []),
+  ];
+};
+const appsWith = (design, id) => (Object.hasOwn(design.screens, id) ? versionsOf(design, id).flatMap((version) => version.apps) : []);
+const isApart = (design, apps, target) => Object.hasOwn(design.screens, idOf(target)) && !appsWith(design, idOf(target)).some((app) => apps.includes(app));
 
-function flowProblems({ screens, flows }) {
-  const problems = [], used = new Set();
+function flowProblems(design) {
+  const { screens, flows } = design;
+  const problems = [], partners = new Map(Object.keys(screens).map((id) => [id, []])); // the screens it has a step with
   for (const flow of flows) for (const step of flow.steps) {
     if (step.from.includes(":")) problems.push(`the flow "${flow.name}" has a step from "${step.from}". A step starts at a screen, without a state: "${idOf(step.from)}"`);
-    if (isApart(screens, idOf(step.from), step.to)) problems.push(`the flow "${flow.name}" goes from "${idOf(step.from)}" to "${idOf(step.to)}", and no app has both`);
-    for (const target of [idOf(step.from), step.to]) {
+    const [from, to] = [idOf(step.from), idOf(step.to)];
+    partners.get(from)?.push(to);
+    partners.get(to)?.push(from);
+    if (Object.hasOwn(screens, from) && isApart(design, appsWith(design, from), to)) problems.push(`the flow "${flow.name}" goes from "${from}" to "${to}", and no app has both`);
+    for (const target of [from, step.to]) {
       const problem = targetProblem(screens, target, step.draft !== undefined);
       if (problem) problems.push(`the flow "${flow.name}" goes to or from ${problem}`);
-      used.add(idOf(target));
     }
   }
-  const alone = Object.keys(screens).filter((id) => !used.has(id));
-  return [...problems, ...alone.map((id) => `the screen "${id}" is in no flow, so nobody sees it. Add the step that leads to it, or remove the screen and its page`)];
+  const alone = [...partners].filter(([, others]) => !others.length).map(([id]) => `the screen "${id}" is in no flow, so nobody sees it. Add the step that leads to it, or remove the screen and its page`);
+  const hidden = [...partners].filter(([, others]) => others.length).flatMap(([id, others]) => versionsOf(design, id).filter(({ apps }) => others.every((other) => isApart(design, apps, other))));
+  return [...problems, ...alone, ...hidden.map(({ what }) => `${what} is on the board in none of its apps, because no screen beside it is in them. Add the step that leads to it there, or change its "apps"`)];
 }
 
 // Each problem of the pages in screens/: [name, what].
-function screenProblems({ at, design: { apps, screens }, pages }) {
+function screenProblems({ at, design, pages }) {
+  const { apps, screens } = design;
   const problems = [];
   const wanted = new Map(); // the page of each version: { id, isDraft }
   for (const [id, screen] of Object.entries(screens)) {
@@ -176,13 +191,13 @@ function screenProblems({ at, design: { apps, screens }, pages }) {
   for (const [name, { id, isDraft }] of wanted) {
     const page = pages.get(name);
     if (page === undefined) { problems.push([name, `there is no such file, but ${at}/index.html lists this screen${isDraft ? "'s draft" : ""}`]); continue; }
-    const { text } = partsOf(page);
-    const valuesOf = (attribute) => [...text.matchAll(new RegExp(`\\s${attribute}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "g"))].map(([, a, b, c]) => a ?? b ?? c);
+    const tags = tagsOf(page), seen = seenAs(screens[id], isDraft);
+    const valuesOf = (attribute) => tags.map(({ of }) => of[attribute]).filter((value) => value !== undefined);
     const missing = (attribute, isThere) => [...new Set(valuesOf(attribute).flatMap((value) => value.trim().split(/\s+/)))].filter((word) => !isThere(word));
     const messages = [
       ...pageProblems(page, [script]),
-      ...valuesOf("data-go").map((target) => targetProblem(screens, target, isDraft) ?? (isApart(screens, id, target) ? `the screen "${idOf(target)}", and no app has both screens` : null)).filter(Boolean).map((problem) => `a button goes to ${problem}`),
-      ...missing("data-state", (state) => Object.hasOwn(seenAs(screens[id], isDraft).states ?? {}, state)).map((state) => `a part is for the state "${state}", which the "states" of this screen do not have`),
+      ...valuesOf("data-go").map((target) => targetProblem(screens, target, isDraft) ?? (isApart(design, seen.apps ?? apps.map((app) => app.id), target) ? `the screen "${idOf(target)}", and no app has both screens` : null)).filter(Boolean).map((problem) => `a button goes to ${problem}`),
+      ...missing("data-state", (state) => Object.hasOwn(seen.states ?? {}, state)).map((state) => `a part is for the state "${state}", which the "states" of this screen do not have`),
       ...missing("data-app", (name) => apps.some((app) => app.id === name)).map((name) => `a part is for the app "${name}", which "apps" does not have`),
     ];
     for (const message of messages) problems.push([name, message]);
@@ -239,10 +254,13 @@ function draftTasks(root, slug) {
 }
 
 // A feature has a design when it has a page of its own (<design folder>/<slug>/, as before the canvas) or a draft on the canvas.
-export const hasDesign = (root, slug) => hasOwnPage(root, slug) || draftTasks(root, slug).length > 0;
+// task: count only the drafts of this one. Another task of the feature may have drafts that wait for their own approval.
+const draftsFor = (root, slug, task) => draftTasks(root, slug).filter((id) => task === undefined || id === task);
+export const hasDesign = (root, slug, task) => hasOwnPage(root, slug) || draftsFor(root, slug, task).length > 0;
 const isApproved = (progress, task) => DESIGN_APPROVED.test(ownRecords(progress, task));
-// It is shown and no person has approved it. A draft needs the approval of its own task, not one of the feature's earlier tasks.
-export const isDesignWaiting = (root, slug, progress) => (hasOwnPage(root, slug) && !DESIGN_APPROVED.test(progress)) || draftTasks(root, slug).some((id) => !isApproved(progress, id));
+// A draft that no person has approved. It needs the approval of its own task, not one of the feature's other tasks.
+export const isDraftWaiting = (root, slug, progress, task) => draftsFor(root, slug, task).some((id) => !isApproved(progress, id));
+export const isDesignWaiting = (root, slug, progress, task) => (hasOwnPage(root, slug) && !DESIGN_APPROVED.test(progress)) || isDraftWaiting(root, slug, progress, task);
 
 // ---------- the commands ----------
 

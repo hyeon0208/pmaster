@@ -50,7 +50,7 @@ The list has one screen and one step per line, and `<` in it is written `\u003c`
 - `about` is one short line under the name; `does` what the user does there; `rules` what was decided. The first of the `states` is shown first; `"to": "cart:empty"` leads to one state (`from` is a screen without a state). All texts in `docsLanguage`, for a person who does not know the code.
 - A draft of a screen that exists writes only what changes in its `draft`. A new screen has nothing but its `draft`. A step that is new has `"draft": "<task>"`.
 - `did` says what the user did ("Pressed pay") or what happened ("Card refused"). Where a screen stands is worked out from the steps; a way back is written under its name.
-- Add the app `{"id":"mobile","name":"Mobile","width":390,"height":844}` when a mobile app is made too or the screens are used on phones. A screen that only some apps have names them: `"apps":["mobile"]`.
+- Add the app `{"id":"mobile","name":"Mobile","width":390,"height":844}` when a mobile app is made too or the screens are used on phones. A screen that only some apps have names them: `"apps":["mobile"]`. In a `draft` it says where the draft will be; the current screen stays where it is until then.
 
 A screen's page is plain HTML with its style inside, at its real size, for example `screens/cart.draft.html`:
 
@@ -76,7 +76,7 @@ A screen's page is plain HTML with its style inside, at its real size, for examp
 - The Content-Security-Policy line stands in `<head>` with nothing but other `<meta>` and the `<title>` before it.
 - `data-state="empty error"` shows a part only in these `states` of the screen, `data-app="mobile"` only in this app of `apps`; a part with both needs both. `data-go="<id>"` or `"<id>:<state>"` on the button that leads on, for every step of the list that starts here.
 - The page has only what the user sees. What to know about it goes in `does` and `rules`.
-- Nothing from the internet: put styles and pictures in the page (`data:`) or beside it. Sample data only, never a real person's: the pages are in git.
+- Nothing from the internet, and no other page inside (`<iframe>`, `<object>`, `<embed>`): put styles and pictures in the page (`data:`) or beside it. Sample data only, never a real person's: the pages are in git.
 
 `npm run check:docs` says what is wrong: a step or button to a screen that is not there or that no app has together with this one, a part for an unknown state or app, a missing page, something loaded from outside or a page that goes there by itself.
 

@@ -33,22 +33,26 @@ h1 small { display: block; color: var(--mute); font-size: 13px; font-weight: 400
 .caption { height: 88px; line-height: 1.25; white-space: nowrap }
 .caption > * { overflow: hidden; text-overflow: ellipsis }
 .caption strong { display: block; font-size: 31px }
-.caption span { display: block; font-size: 23px; color: var(--mute) }
+.caption > span { display: block; font-size: 23px; color: var(--mute) }
+.way.new { color: var(--new) }
 .tag { font-style: normal; font-weight: 600; font-size: .68em; background: var(--new); color: var(--on-new); border-radius: 7px; padding: .18em .5em; margin-left: .4em; vertical-align: .12em }
+.tag:first-child { margin: 0 .4em 0 0 }
 .frame { overflow: hidden; border-radius: 12px; background: #fff; box-shadow: 0 0 0 2px var(--line), 0 8px 22px #0002 }
 .card .frame { pointer-events: none }
 .card:hover .frame { box-shadow: 0 0 0 5px var(--ink) }
 .card.new .frame { box-shadow: 0 0 0 5px var(--new) }
 .card:focus-visible { outline-width: 8px; outline-offset: 8px; border-radius: 12px }
-.did { position: absolute; transform: translate(-50%, -50%); width: max-content; max-width: 220px; text-align: center; line-height: 1.2; font-size: 25px; font-weight: 600; background: var(--bg); padding: 2px 10px; border-radius: 8px; pointer-events: none }
+.dids { position: absolute; transform: translateX(-50%); width: max-content; max-width: 220px; text-align: center; line-height: 1.2; font-size: 25px; font-weight: 600; background: var(--bg); padding: 2px 10px; border-radius: 8px; pointer-events: none; overflow-wrap: anywhere }
+.did + .did { margin-top: 5px; padding-top: 5px; border-top: 2px solid var(--line) }
 .did.new { color: var(--new) }
+.between { font-size: 19px; font-weight: 400; color: var(--mute) }
 #zoom { position: absolute; right: 16px; bottom: 16px; display: flex; gap: 6px }
 #flows { position: absolute; left: 16px; bottom: 16px; display: flex; gap: 6px; flex-wrap: wrap; max-width: calc(100% - 250px); max-height: 40%; overflow: auto }
 
 dialog { border: 0; padding: 0; margin: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; color: var(--ink) }
 #sheet { height: 100%; background: var(--bg); display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 340px }
 #bar { grid-column: 1 / -1; background: var(--panel); border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 16px }
-#bar h2 { font-size: 18px; margin: 0 auto 0 0 }
+#bar h2 { font-size: 18px; margin: 0 auto 0 0; outline: none }
 #hops { display: none; gap: 6px; flex-wrap: wrap }
 #show { display: flex; gap: 20px; padding: 20px; overflow: hidden }
 #show figure { margin: 0; flex: 1; display: flex; flex-direction: column; gap: 8px; align-items: center }
