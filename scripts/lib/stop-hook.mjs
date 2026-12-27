@@ -1,7 +1,9 @@
 // Claude Code Stop hook. Judging lives in scripts/verify; this only calls it and decides whether to block the stop.
 // - No In Progress task in TASKS.md: allow (planning and question sessions are never blocked).
 // - The feature's plan is not approved yet: allow (the agent is asking the person).
+// - verify already found this very content VERIFIED: allow without running it again.
 // - verify not VERIFIED: block with the failures, up to maxIterations (workflow.config.json) blocks in a row.
+// - verify does not end within LIMIT_SEC: end it and block too, before Claude Code cuts this hook (a cut hook blocks nothing).
 // - After that: allow, and record the stop and its cause in the feature's progress.md (escape hatch).
 // - CI judges the project's pull requests (ciJudges): allow without verify (CI runs the whole of it before the merge).
 // - The leader of autonomous work ends with BLOCKED: allow without verify (the runner holds the task and never merges it).
@@ -14,7 +16,14 @@ import os from "node:os";
 import path from "node:path";
 import { ciJudges } from "./git-config.mjs";
 import { featureState } from "./task-state.mjs";
+import { alreadyVerified } from "./verify/last-verified.mjs";
+import { killNow, runLimited } from "./verify/limited.mjs";
 import { inProgress, readTasks } from "./verify/tasks.mjs";
+
+// Shorter than this hook's timeout in .claude/settings.json (20 minutes), counted from the hook's start.
+// PMX_STOP_HOOK_LIMIT_SEC (tests) can only lower it.
+const LIMIT_SEC = 19 * 60;
+const limitSec = Math.min(LIMIT_SEC, Number(process.env.PMX_STOP_HOOK_LIMIT_SEC) || LIMIT_SEC);
 
 const root = process.env.CLAUDE_PROJECT_DIR ?? path.join(import.meta.dirname, "..", "..");
 // autonomous-work: a leader session runs both the project's hooks and the copy frozen at the start (stage-1 test T8).
@@ -74,15 +83,29 @@ const session = input.session_id ?? null;
 
 // --root is relative to root (the cwd below): a frozen copy's verify would otherwise judge its own folder.
 const args = [path.join(import.meta.dirname, "..", "verify"), "--root", sub || ".", ...(feature ? ["--feature", feature] : [])];
-const r = spawnSync("bash", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-const report = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
-const verdict = report.match(/^verify: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)/m)?.[1] ?? `exit ${r.status}`;
 const reset = () => updateJson(stateFile, () => ({ session, blocks: 0 }));
-
-if (r.status === 0) {
+if (alreadyVerified(path.join(root, sub))) {
   reset();
   process.exit(0);
 }
+
+// verify runs in its own process group, so a signal to this hook has to be passed on.
+let pid;
+for (const [signal, n] of [["SIGHUP", 1], ["SIGINT", 2], ["SIGTERM", 15]]) {
+  process.once(signal, () => {
+    killNow(pid);
+    process.exit(128 + n);
+  });
+}
+const left = Math.max(1, limitSec - performance.now() / 1000);
+const r = await runLimited("bash", args, { cwd: root, limitSec: left, onStart: (p) => (pid = p) });
+const report = r.output.trim();
+// A verify the agent started itself may have finished meanwhile.
+if (r.cut ? alreadyVerified(path.join(root, sub)) : r.exit === 0) {
+  reset();
+  process.exit(0);
+}
+const verdict = r.cut ? "NOT FINISHED" : report.match(/^verify: (VERIFIED|NOT VERIFIED|INCONCLUSIVE)/m)?.[1] ?? `exit ${r.exit}`;
 
 // verify reached the same-failure limit: blocking again would only repeat the failure. Let the agent stop and report.
 if (/^\s+STOP same-failure limit/m.test(report)) {
@@ -99,13 +122,17 @@ updateJson(stateFile, (cur) => {
   return { session, blocks: blocks ?? 0 };
 });
 if (blocks !== null) {
-  const reason = `scripts/verify: ${verdict} (stop blocked ${blocks}/${max}). Fix the failures below, then finish.\n${report.slice(-3000)}`;
+  const todo = r.cut
+    ? `It did not finish in the ${Math.round(limitSec / 60)} minutes this hook has, so nothing was verified. Run it yourself to the end, from the project folder:\n  ${[frozen ? `"${args[0]}"` : "scripts/verify", ...args.slice(1)].join(" ")}\nRun it in the background with a long timeout (2 hours: a background command is cut after 10 minutes by default). Do not end your turn while it runs, or this hook starts another one: wait for it with calls of a few minutes each. Fix what it reports. When it says VERIFIED and nothing changes after that, the stop is allowed at once.`
+    : "Fix the failures below, then finish.";
+  const reason = `scripts/verify: ${verdict} (stop blocked ${blocks}/${max}). ${todo}\n${report.slice(-3000)}`;
   process.stdout.write(JSON.stringify({ decision: "block", reason }));
   process.exit(0);
 }
 
 // Escape hatch: allow the stop and leave a record for the human (the count was set back to 0 above).
-const causes = [...report.matchAll(/^\s+(?:fail|inconclusive|flaky)\s+(\S+ \S+?):?\s/gm)].map((m) => m[1]).join(", ") || verdict;
+const running = /^verify: stopped by \S+ (while running .*?)\. Nothing was verified/m.exec(report)?.[1];
+const causes = r.cut ? `scripts/verify did not finish in time${running ? `, cut ${running}` : ""}` : [...report.matchAll(/^\s+(?:fail|inconclusive|flaky)\s+(\S+ \S+?):?\s/gm)].map((m) => m[1]).join(", ") || verdict;
 const line = `- ${new Date().toISOString().slice(0, 16).replace("T", " ")} stop-hook: allowed stop after ${max} blocks, verdict ${verdict}, cause: ${causes} (human intervention needed)\n`;
 const progress = feature ? path.join(root, sub, "product", "features", feature, "progress.md") : null;
 if (progress && existsSync(path.dirname(progress))) appendFileSync(progress, line);

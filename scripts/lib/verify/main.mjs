@@ -16,6 +16,7 @@ import { compareTestCounts } from "./test-count.mjs";
 import { checkVerifyFields, inProgress, numbersUsedTwice, readTasks, twiceText } from "./tasks.mjs";
 import { passedInSuite, readSuite, saysItself, SUITE } from "./reuse.mjs";
 import { runWithRetry, stopRunning, tail } from "./run.mjs";
+import { contentNow, recordVerified } from "./last-verified.mjs";
 
 let args;
 try {
@@ -61,6 +62,7 @@ try {
   configBefore = JSON.parse(showAt(top, mergeBase, `${prefix}workflow.config.json`) ?? "{}");
 } catch {}
 
+const contentBefore = contentNow(root);
 const tasks = readTasks(root);
 const feature = args.feature ?? inProgress(tasks).find((t) => t.feature)?.feature ?? "_run";
 const evidence = newRunDir(root, feature);
@@ -181,7 +183,7 @@ const strip = (o) => JSON.parse(JSON.stringify(o, (k, v) => (k === "output" ? un
 result.streak = streakOf(priorRuns(root, feature, evidence), strip(result));
 writeAtomic(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
 if (result.verdict === "VERIFIED") {
-  writeAtomic(path.join(root, ".pmaster", "state", "last-verified.json"), `${JSON.stringify({ commit: head, at: result.startedAt, root: result.root })}\n`);
+  recordVerified(root, { commit: head, at: result.startedAt, relRoot: result.root, mergeBase, contentBefore });
 }
 
 // Report

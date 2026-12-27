@@ -1,5 +1,5 @@
 # 동작 방식
-<!-- updated: 2026-12-27 -->
+<!-- updated: 2026-12-28 -->
 
 언어: [English](how-it-works.md) | 한국어 | [中文](how-it-works.zh.md)
 
@@ -73,7 +73,7 @@ acceptance 항목은 하나씩 차례로 돈다. `workflow.config.json`의 `veri
 
 결과와 로그는 `.pmaster/evidence/<feature>/<run>/`에 남는다. 기능마다 최근 실행(5개, `maxSameFailure`가 더 크면 그만큼)과 마지막 통과만 남고, 30일 지난 실행은 지워진다. `scripts/audit-run`은 따로 테스트에서 지워지거나 글이나 주석 안에 들어간 단언, `expect(1).toBe(1)` 같은 빈 검사, 바뀐 보호 경로를 찾는다. CI는 pull request마다 둘을 다시 돌린다.
 
-Stop hook은 verify가 실패하는 동안 agent가 멈추지 못하게 `maxIterations`번까지 막는다(`BLOCKED`로 끝낸 자율 작업 리더는 막지 않는다. 그 작업은 보류되고 머지되지 않는다). CI가 pull request를 판정하는 곳에서는 Stop hook이 verify를 돌리지 않는다. 머지 전에 CI가 전부 돌린다. 같은 실패가 `maxSameFailure`번 연달아 나오면(앞선 실행의 결과로 셈) agent는 멈추고 시도한 것을 `progress.md`에 적는다. 원인을 알 출력이 없는 실패(예: `grep -q`로 출력을 삼킨 명령)는 `<이름>: no output`으로 세고, 그 두 배에서 멈추며, 실수 기록에 줄을 만들지 않는다.
+Stop hook은 verify가 실패하는 동안 agent가 멈추지 못하게 `maxIterations`번까지 막는다(`BLOCKED`로 끝낸 자율 작업 리더는 막지 않는다. 그 작업은 보류되고 머지되지 않는다). CI가 pull request를 판정하는 곳에서는 Stop hook이 verify를 돌리지 않는다. 머지 전에 CI가 전부 돌린다. verify가 같은 기준과 견주어 바로 이 내용을 이미 VERIFIED로 판정했으면 hook은 다시 돌리지 않고 멈춤을 허락한다. Claude Code가 hook을 20분만 기다리므로, 19분 안에 끝나지 않는 verify는 끝내고 멈춤을 막는다. 그러면 agent가 verify를 배경에서 직접 끝까지 돌리고, 그 VERIFIED가 다음 멈춤에서 인정된다. 같은 실패가 `maxSameFailure`번 연달아 나오면(앞선 실행의 결과로 셈) agent는 멈추고 시도한 것을 `progress.md`에 적는다. 원인을 알 출력이 없는 실패(예: `grep -q`로 출력을 삼킨 명령)는 `<이름>: no output`으로 세고, 그 두 배에서 멈추며, 실수 기록에 줄을 만들지 않는다.
 
 ## 반영과 Git 모드
 

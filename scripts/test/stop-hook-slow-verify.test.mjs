@@ -1,7 +1,7 @@
 // The Stop hook and a scripts/verify that takes longer than Claude Code waits for the hook (T-211).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { tempDir } from "./temp-dir.mjs";
@@ -15,6 +15,9 @@ const APPROVED = "- 2026-12-10 approved: acceptance (bug, 1 items) by owner\n";
 const pkg = (docs) => JSON.stringify({ private: true, scripts: { "check:docs": docs } });
 const pass = "node -e 0";
 const CRITERIA = JSON.stringify({ feature: "demo", kind: "bug", items: [item("works", pass)] });
+// Ignores SIGTERM. It ends by itself, so a hook that waits for it fails the test instead of hanging it.
+const slow = (ms) => `node -e "process.on('SIGTERM',()=>{});require('fs').writeFileSync('.pmaster/check.pid',String(process.pid));setTimeout(()=>{},${ms})"`;
+const checkPid = (dir) => Number(readFileSync(path.join(dir, ".pmaster/check.pid"), "utf8"));
 const stateFile = ".pmaster/state/last-verified.json";
 
 function hook(dir, { active = false, env = {}, from = dir } = {}) {
@@ -41,8 +44,7 @@ const runs = (dir) => {
 };
 
 test("slow-verify-blocks: a verify that outlasts the hook is ended and the stop is blocked with what to do", () => {
-  // The check ignores SIGTERM. It ends by itself, so a hook that waits for it fails this test instead of hanging it.
-  const dir = project(`node -e "process.on('SIGTERM',()=>{});require('fs').writeFileSync('.pmaster/check.pid',String(process.pid));setTimeout(()=>{},25000)"`, { maxIterations: 1 });
+  const dir = project(slow(25000), { maxIterations: 1 });
   const env = { PMX_STOP_HOOK_LIMIT_SEC: "6" };
   const reason = hook(dir, { env });
   assert.match(reason ?? "", /did not finish/);
@@ -51,11 +53,21 @@ test("slow-verify-blocks: a verify that outlasts the hook is ended and the stop 
   assert.match(reason, /scripts\/verify --root \. --feature demo/);
   assert.match(reason, /background[\s\S]*timeout/);
   assert.match(reason, /Do not end your turn/);
-  const pid = Number(readFileSync(path.join(dir, ".pmaster/check.pid"), "utf8"));
-  assert.throws(() => process.kill(pid, 0), { code: "ESRCH" }, "the check is gone");
+  assert.throws(() => process.kill(checkPid(dir), 0), { code: "ESRCH" }, "the check is gone");
 
   assert.equal(hook(dir, { env, active: true }), null, "maxIterations still ends the blocking");
   assert.match(readFileSync(path.join(dir, "product/features/demo/progress.md"), "utf8"), /allowed stop after 1 blocks, verdict NOT FINISHED, cause: .*root-check-docs/);
+});
+
+test("a hook that is ended takes its verify and the check along", async () => {
+  const dir = project(slow(25000));
+  const child = spawn("node", [path.join(dir, "scripts/lib/stop-hook.mjs")], { stdio: ["pipe", "ignore", "ignore"], env: { ...process.env, CLAUDE_PROJECT_DIR: dir, PATH: fakeBin(), CI: "", GITHUB_BASE_REF: "" } });
+  child.stdin.end("{}");
+  const ended = new Promise((resolve) => child.on("exit", resolve));
+  while (!existsSync(path.join(dir, ".pmaster/check.pid")) && child.exitCode === null) await new Promise((r) => setTimeout(r, 100));
+  child.kill("SIGTERM");
+  assert.equal(await ended, 143);
+  assert.throws(() => process.kill(checkPid(dir), 0), { code: "ESRCH" }, "the check is gone");
 });
 
 test("slow-verify-blocks: the hook's own limit is shorter than the one Claude Code gives it", () => {
@@ -120,4 +132,7 @@ test("verified-content-allows: a result for other content, another base or anoth
   const after = runs(dir);
   hook(dir, auto);
   assert.equal(runs(dir), after, "the frozen verify's own result counts");
+  write(dir, "package.json", pkg(slow(15000)));
+  const reason = hook(dir, { ...auto, env: { ...auto.env, PMX_STOP_HOOK_LIMIT_SEC: "4" } });
+  assert.ok(reason?.includes(`${path.join("frozen", "scripts", "verify")}" --root .`), `names the verify that counts: ${reason}`);
 });
