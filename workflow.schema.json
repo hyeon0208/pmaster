@@ -207,7 +207,7 @@
       }
     },
     "checks": {
-      "description": "Project checks that replace the default checks of the apps (backend-test, frontend-check, frontend-check-api). Each runs command in cwd when a changed path matches paths (a path ending in / matches that folder; otherwise the exact path), and always with --all. needs: commands that must exist; npm also needs node_modules in cwd. Written by pmx-init --adopt. Owner: pmx-adopt.",
+      "description": "Project checks that replace the default checks of the apps (for example web-check, backend-test). Each runs command in cwd when a changed path matches paths (a path ending in / matches that folder; otherwise the exact path), and always with --all. needs: commands that must exist; npm also needs node_modules in cwd. Written by pmx-init --adopt. Owner: pmx-adopt.",
       "type": "array",
       "items": {
         "type": "object",

@@ -35,7 +35,7 @@
 
 ## 技能
 
-模型可调用的只有 `pmx-run`。阶段技能设置了 `disable-model-invocation: true`，其描述不占用上下文；步骤需要时由 `pmx-run` 读取 `.claude/skills/<name>/SKILL.md`，人可以用 `/<name>` 运行。自己添加的技能放在对应领域目录（例如 `frontend/design/.claude/skills/`），在从该目录启动的会话中加载。`npm run check:skills` 报告做同样事情的技能，并推荐保留一个。
+模型可调用的只有 `pmx-run`。阶段技能设置了 `disable-model-invocation: true`，其描述不占用上下文；步骤需要时由 `pmx-run` 读取 `.claude/skills/<name>/SKILL.md`，人可以用 `/<name>` 运行。自己添加的技能放在对应领域目录（例如设计目录的 `.claude/skills/`），在从该目录启动的会话中加载。`npm run check:skills` 报告做同样事情的技能，并推荐保留一个。
 
 ## 文档
 

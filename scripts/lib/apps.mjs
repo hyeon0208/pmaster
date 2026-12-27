@@ -120,10 +120,10 @@ const depth = (a) => (a.path === "." ? 0 : a.path.split("/").length);
 
 // The project's one folder of design pages. files: the project's files when they are known (the wiki index goes by what git
 // has); root is null while a project is being made. Neither folder is there: the old place, unless the project has the list.
-export function designFolder(root, files) {
+export function designFolder(root, files, listed = root !== null && isListed(readConfig(root))) {
   const has = (dir) => (files ? files.some((f) => f.startsWith(`${dir}/`)) : existsSync(path.join(root, dir)));
   if (has("frontend/design")) return "frontend/design";
-  return has("design") || (root !== null && isListed(readConfig(root))) ? "design" : "frontend/design";
+  return has("design") || listed ? "design" : "frontend/design";
 }
 
 const real = (p) => { try { return realpathSync.native(p); } catch { return null; } }; // native: the spelling on the disk

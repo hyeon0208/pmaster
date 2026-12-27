@@ -20,23 +20,23 @@ const text = (files, f) => files.get(f)?.data.toString("utf8");
 
 test("criterion 1: a project with a backend gets compose files for its stack", () => {
   const vite = planFiles(answers({}));
-  for (const f of ["compose.yaml", "compose.override.yaml", "backend/Dockerfile", "frontend/Dockerfile", "frontend/nginx.conf"]) {
+  for (const f of ["compose.yaml", "compose.override.yaml", "backend/Dockerfile", "web/Dockerfile", "web/nginx.conf"]) {
     assert.ok(vite.has(f), `${f} is copied`);
   }
   const base = text(vite, "compose.yaml");
-  assert.match(base, /^ {2}frontend:$/m, "the frontend service stays, without its marker");
+  assert.match(base, /^ {2}web:$/m, "the frontend service stays, without its marker");
   assert.doesNotMatch(base, /pmx-init:/);
   assert.match(base, /POSTGRES_DB: shop\b/, "the database is named after the project");
   assert.match(base, /jdbc:postgresql:\/\/db:5432\/shop\b/);
 
   const next = planFiles(answers({ frontend: "nextjs" }));
-  assert.ok(next.has("frontend/Dockerfile"));
-  assert.match(text(next, "frontend/Dockerfile"), /next build/);
+  assert.ok(next.has("web/Dockerfile"));
+  assert.match(text(next, "web/Dockerfile"), /next build/);
 
   const apiOnly = planFiles(answers({ frontend: "none" }));
   for (const f of ["compose.yaml", "compose.override.yaml"]) {
     assert.ok(apiOnly.has(f));
-    assert.doesNotMatch(text(apiOnly, f), /frontend/, `${f} has no frontend service without a frontend`);
+    assert.doesNotMatch(text(apiOnly, f), /frontend|^ {2}web:|\.\/web/m, `${f} has no frontend service without a frontend`);
     assert.match(text(apiOnly, f), /[^\n]\n$/, `${f} ends with one newline`);
   }
 

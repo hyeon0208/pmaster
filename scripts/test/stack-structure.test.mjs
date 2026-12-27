@@ -75,7 +75,7 @@ test("sst-server-only: the build stops browser code that imports a service, and 
 test("sst-project: a new Next.js project has the folders of its structure and none of the old ones", () => {
   for (const backend of ["spring-boot", "none"]) {
     const files = planned({ frontend: "nextjs", backend, ...(backend === "none" ? {} : { kotlinPackage: "com.example.shop" }) });
-    const src = [...files.keys()].filter((f) => f.startsWith("frontend/src/")).map((f) => f.slice("frontend/src/".length));
+    const src = [...files.keys()].filter((f) => f.startsWith("web/src/")).map((f) => f.slice("web/src/".length));
     const folders = new Set(src.map((f) => f.split("/")[0]));
     for (const f of ["app", "components", "server", "schemas"]) assert.ok(folders.has(f), f);
     for (const f of ["features", "platform", "shared"]) assert.ok(!folders.has(f), f);
@@ -83,12 +83,12 @@ test("sst-project: a new Next.js project has the folders of its structure and no
     for (const f of src.filter((x) => /^(components|server|schemas)\//.test(x))) assert.match(f, /^[a-z0-9-]+(\/[a-z0-9.-]+)+$/);
     const features = (area) => new Set(src.filter((f) => f.startsWith(`${area}/`)).map((f) => f.split("/")[1]));
     assert.ok(features("components").has("health") && features("server").has("health"));
-    for (const f of src.filter((x) => x.startsWith("server/") && !x.includes(".test."))) assert.match(text(files, `frontend/src/${f}`), /^import 'server-only'$/m, f);
-    const { scripts } = JSON.parse(text(files, "frontend/package.json"));
+    for (const f of src.filter((x) => x.startsWith("server/") && !x.includes(".test."))) assert.match(text(files, `web/src/${f}`), /^import 'server-only'$/m, f);
+    const { scripts } = JSON.parse(text(files, "web/package.json"));
     if (backend === "none") assert.ok(!("api:types" in scripts) && !("check:api" in scripts));
     else for (const k of ["api:types", "check:api"]) assert.match(scripts[k], /-o src\/schemas\/api-schema\.d\.ts/, k);
     assert.ok(src.includes("schemas/api-schema.d.ts"));
-    const rules = text(files, "frontend/AGENTS.md");
+    const rules = text(files, "web/AGENTS.md");
     for (const f of ["src/app", "src/components", "src/server", "src/schemas", "src/lib"]) assert.ok(rules.includes(f), f);
     for (const said of [/`components`[^\n]*-actions\.ts/, /repositor[^\n]*service/i, /`app`[^\n]*(repository|server\/db)/]) assert.match(rules, said);
     assert.doesNotMatch(rules, /src\/shared|src\/features|platform ->|-> platform/);

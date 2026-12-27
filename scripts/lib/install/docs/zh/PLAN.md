@@ -11,7 +11,7 @@
 | 后端 | Kotlin + Spring Boot (`backend/`, `{{kotlinPackage}}`) | — | — | <!-- if:backend -->
 | 数据库 | PostgreSQL (`{{db}}`) | — | — | <!-- if:backend -->
 | 后端 | 无 | — | — | <!-- if:!backend -->
-| 前端 | {{frontendLabel}} (`frontend/`) | — | — | <!-- if:frontend -->
+| 前端 | {{frontendLabel}} (`web/`) | — | — | <!-- if:frontend -->
 | 前端 | 无 | — | — | <!-- if:!frontend -->
 | 设计 | {{designLabel}} | — | — |
 | 基础设施 | Terraform(`infra/`)。先在此确定提供商、运行时和 state backend,再编写资源 | — | — | <!-- if:infra -->

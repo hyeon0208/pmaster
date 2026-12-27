@@ -11,7 +11,7 @@ They are checked and read as before. Front matter, in this form only:
 description: Read when changing how orders are reserved or paid.
 paths:
   - backend/src/main/kotlin/**/order/**
-  - frontend/src/features/order/**
+  - web/src/features/order/**
 ---
 # Order concurrency
 ```

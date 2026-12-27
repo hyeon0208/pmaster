@@ -107,4 +107,4 @@ if (!args.answers && process.stdin.isTTY) {
   else console.log(`\n${says.cross.title} (${says.crossLater}): cd ${out} && scripts/pmx-config cross-review`);
 }
 console.log(`\n${says ? says.git : "Commits and pushes: change git.autoCommit / git.autoPush in workflow.config.json at any time (git.mode then reads custom)."}`);
-console.log(`\n${says ? says.next : "Next"}: cd ${out} && npm ci${answers.frontend !== "none" ? " && (cd frontend && npm ci)" : ""} && scripts/verify --all`);
+console.log(`\n${says ? says.next : "Next"}: cd ${out} && npm ci${answers.frontend !== "none" ? " && (cd web && npm ci)" : ""} && scripts/verify --all`);

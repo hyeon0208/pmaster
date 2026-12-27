@@ -34,7 +34,7 @@ scripts/pmx-init
 1. `git config` 这一行由你自己运行：guard 会阻止代理修改 hook 设置。`scripts/doctor` 列出缺少的工具；缺少必需工具时以 1 退出。只有 Java 失败时（它会指出所需版本），仍可创建没有后端的项目。
 2. `scripts/pmx-init` 每个画面只显示一个问题，同时显示进度、已选答案和每个选项的说明。它询问文档语言、服务名、规模、组成（页面与服务器分开、只要服务器、只要页面）、技术栈、目录结构、Git 模式和目录；选择页面技术栈时会显示将创建的目录，并可在最后一个画面逐项修改。然后创建只包含所选内容的新项目，并完成首次提交和 git hooks。在 Claude Code 中，`/pmx-start` 以对话方式问同样的问题。
    已有项目先运行 `scripts/pmx-init --adopt <repo>`（预览），再加 `--yes` 在 `chore/pmx-adopt` 分支写入 pmaster 的检查、hook 和技能（也可用 `/pmx-adopt`）。项目代码不会改动；只在 `AGENTS.md`、`CLAUDE.md` 和 `.gitignore` 末尾追加行，项目的测试命令写入 `workflow.config.json` 的 `checks`。没有 GitHub `origin` 的仓库需要含 `githubOwner`（CODEOWNERS 所有者）的答案文件：用 `--print-answers` 输出草稿，加上该键，再用 `--answers <file>` 传入。根目录已有自己 `package.json` 的项目（例如位于顶层的 Next.js 应用）会保留该文件和 lock 不变；把应用的测试命令写入 `checks`。Next.js 应用无论在根目录、`src/` 还是 monorepo 的文件夹中都能找到，有服务器代码时还会加入后端技能；无法判断的内容列在 `To check` 下。已连接的项目只保护 pmaster 自己的脚本和 `scripts/lib/`，应用在 `scripts/` 下的其他文件仍可修改。`--yes` 只暂存文件，不提交。之后由人审查并提交，用 `git config core.hooksPath .githooks` 开启 hook，运行 `npm ci && scripts/verify --all`，再把 `chore/pmx-adopt` 合并到 `main`。
-3. 在项目中运行 `npm ci`（有前端时还要 `(cd frontend && npm ci)`），然后 `scripts/verify --all`。单独的 `scripts/verify` 只检查自基准分支以来的变化，所以在新项目上不运行任何检查。
+3. 在项目中运行 `npm ci`（有前端时还要 `(cd web && npm ci)`），然后 `scripts/verify --all`。单独的 `scripts/verify` 只检查自基准分支以来的变化，所以在新项目上不运行任何检查。
 4. 开始第一个功能：在项目目录打开 `claude`，用自己的话提出需求，例如“给购物车加上优惠券”。`pmx-run` 技能会接手并从规划开始：分轮提问并附推荐答案，复述计划，展示带验收项的一页摘要请你批准。之后才开始写代码。
 
 ![scripts/pmx-init 向导](docs/assets/pmx-init.gif)
@@ -87,7 +87,7 @@ flowchart LR
 模型始终看到的内容保持精简，每样只放一处：
 
 - **只开启一个入口技能。** 项目中模型可调用的只有 `pmx-run`（pmaster 仓库中还有 `pmx-start` 和 `pmx-adopt`）。阶段技能（规划、TDD、评审、后端、前端、基础设施、verify）设置了 `disable-model-invocation: true`；步骤需要时由 `pmx-run` 按路径读取。人仍可用 `/<name>` 运行。原因：[ADR 0004](docs/project/adr/0004-built-in-skills-off-and-read-by-path.md)。
-- **自己添加的技能放在使用的地方。** 为界面添加的技能放在 `frontend/design/.claude/skills/`，只在从该目录启动的会话中加载；这样的会话不运行 hook（见限制）。
+- **自己添加的技能放在使用的地方。** 为界面添加的技能放在 `web/.claude/skills/`（设计页面用的放在 `design/.claude/skills/`），只在从该目录启动的会话中加载；这样的会话不运行 hook（见限制）。
 - **重复会被报告。** `npm run check:skills` 比较项目、用户技能和插件的描述，推荐保留其中一个（不做合并）。技能集合变化时，SessionStart hook 会运行它。
 - **文档只列出，不加载。** 没有任何 `CLAUDE.md` 引入文档正文。会话以每个文档一行的列表开始；docs guard hook 要求代理先读完变更所需的文档（功能的 intent、覆盖该代码的主题文档）才能编辑。`/pmx-ask <问题>` 从文档中查找答案，并给出所依据的文档和行。用 `/pmx-wiki` 交来文档，批准计划后会整理进 Wiki。
 - **技术栈知识集中在一处**，即 `docs/reference-code/`，只读取项目所用技术栈的目录。
@@ -139,11 +139,11 @@ Next.js 在真实项目中使用过后才会转为支持。会话和交叉评审
 | `product/` | `PRODUCT.md`（政策）、`GLOSSARY.md`（服务词语及其代码名称）和每个功能一个目录：intent、验收项、progress、实现计划、交叉评审 | 空 |
 | `PLAN.md`、`TASKS.md` | 所选技术栈和托管、任务列表 | 有 |
 | `docs/wiki/`、`docs/adr/` | 服务 Wiki 及自动生成的目录（现在如何工作）、为何这样选 | 有 |
-| `backend/`、`frontend/`、`infra/`、`frontend/design/` | 技术栈起点 | 所选的 |
+| `backend/`、`frontend/`、`infra/`、`frontend/design/` | 技术栈起点 | 所选的；`frontend/` 变为 `web/`，`frontend/design/` 变为 `design/` |
 | `compose.yaml`、`compose.override.yaml` | 应用、数据库和前端（可安全部署）、仅开发用的补充 | 有后端时 |
 | `scripts/`、`.githooks/`、`.github/` | verify、audit-run、land、doctor 和 hook 代码；git hooks；CI | 有 |
 | `docs/` | 工作原理、配置、参考代码 | 有 |
-| `templates/` | 其他技术栈（Next.js） | 选中时作为 `frontend/` |
+| `templates/` | 其他技术栈（Next.js） | 选中时作为 `web/` |
 | `examples/` | 含一个功能的演示项目（[examples/README.md](examples/README.md)） | 无 |
 | `docs/project/` | pmaster 自身的早期决定 | 无 |
 | `THIRD_PARTY_NOTICES.md` | 从其他项目引入的技能的许可证 | 有 |

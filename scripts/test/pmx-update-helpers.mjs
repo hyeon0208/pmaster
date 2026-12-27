@@ -32,12 +32,8 @@ export function commitTag(dir, tag) {
   git(dir, "tag", tag);
 }
 
-// A pmaster source with v1.1.0 (this working tree, stub verify) and v1.2.0 (doctor changed, new-tool added,
-// .editorconfig removed, a line in AGENTS.md and CLAUDE.md, a CHANGELOG section).
-let SOURCE;
-export function source() {
-  if (SOURCE) return SOURCE;
-  const dir = path.join(tmp(), "pmaster");
+// This working tree's files, new ones too, in another folder.
+function copyHere(dir) {
   const files = spawnSync("git", ["ls-files", "-co", "--exclude-standard", "-z"], { cwd: repo, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout.split("\0").filter(Boolean);
   for (const f of files) {
     const from = path.join(repo, f);
@@ -48,6 +44,15 @@ export function source() {
     copyFileSync(from, path.join(dir, f));
     chmodSync(path.join(dir, f), st.mode & 0o777);
   }
+}
+
+// A pmaster source with v1.1.0 (this working tree, stub verify) and v1.2.0 (doctor changed, new-tool added,
+// .editorconfig removed, a line in AGENTS.md and CLAUDE.md, a CHANGELOG section).
+let SOURCE;
+export function source() {
+  if (SOURCE) return SOURCE;
+  const dir = path.join(tmp(), "pmaster");
+  copyHere(dir);
   write(dir, "scripts/verify", STUB_OK, 0o755);
   // Not pmaster's own changelog: a WEAKER line there would show in every preview (T-159).
   write(dir, "CHANGELOG.md", "# Changelog\n\n## Unreleased\n\n## v1.0.0\n\nFirst public release.\n");
@@ -74,6 +79,22 @@ export function sourceWith(tag, change) {
   change(dir);
   commitTag(dir, tag);
   return dir;
+}
+
+// pmaster with the real release `last` and, on top of it, this working tree as release `next` (stub verify, no signing key).
+export function releasedThenHere(last, next) {
+  assert.equal(git(repo, "rev-parse", "-q", "--verify", `${last}^{commit}`).status, 0, `the tag ${last} is here (git fetch --tags)`);
+  const src = path.join(tmp(), "pmaster");
+  git(path.dirname(src), "clone", "-q", "--no-checkout", repo, src);
+  const older = out(repo, "tag", "--merged", last).split("\n");
+  git(src, "tag", "-d", ...out(src, "tag").split("\n").filter((t) => !older.includes(t))); // later real releases come with the clone
+  git(src, "checkout", "-q", "-b", "next", last);
+  git(src, "rm", "-rq", ".");
+  copyHere(src);
+  write(src, "scripts/verify", STUB_OK, 0o755);
+  write(src, "scripts/lib/update/allowed_signers", "# no keys in the fixtures\n");
+  commitTag(src, next);
+  return src;
 }
 
 // A checkout of the source at a tag, to run its pmx-init from.

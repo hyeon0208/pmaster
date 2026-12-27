@@ -5,6 +5,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { appsOf, designFolder, isListed, readConfig } from "../apps.mjs";
 import { prTemplate } from "../pr-body.mjs";
 import { INDEX, indexText } from "../docs-index.mjs";
 import { codeownersText } from "../guard.mjs";
@@ -25,7 +26,7 @@ export const PMASTER_ONLY = [/^docs\/adr\/\d{4}-/, /^scripts\/test\//, /^scripts
 // project's .env rule) and .nvmrc.
 export const OWNED = [/^scripts\//, /^\.githooks\//, /^\.claude\/(skills|agents)\//, /^\.claude\/settings\.json$/, /^workflow\.schema\.json$/, /^SKILLS\.md$/,
   /^\.github\/workflows\/(ci|pmaster)\.yml$/, /^\.github\/CODEOWNERS$/, /^docs\/(configuration|how-it-works(\.[a-z]+)?|documents(\.[a-z]+)?)\.md$/,
-  /^docs\/(wiki|topics|adr)\/README\.md$/, /^docs\/experts\//, /^product\/(README|AGENTS|CLAUDE)\.md$/, /^frontend\/design\/(AGENTS|CLAUDE)\.md$/, /^\.editorconfig$/,
+  /^docs\/(wiki|topics|adr)\/README\.md$/, /^docs\/experts\//, /^product\/(README|AGENTS|CLAUDE)\.md$/, /^(frontend\/)?design\/(AGENTS|CLAUDE)\.md$/, /^\.editorconfig$/,
   /^THIRD_PARTY_NOTICES\.md$/, /^\.github\/(pull_request_template|release_template|ISSUE_TEMPLATE\/(bug|feature))\.md$/, /^package(-lock)?\.json$/, /^(AGENTS|CLAUDE)\.md$/];
 export const owned = (rel) => OWNED.some((re) => re.test(rel));
 export const sha256 = (data) => createHash("sha256").update(data).digest("hex");
@@ -144,24 +145,48 @@ export function trackedFiles(src) {
 
 export const under = (f, dir) => f === dir || f.startsWith(`${dir}/`);
 
+// Where a project has its screens and its design pages (docs/adr/0045, 0049); design is null without screens.
+// pmaster's own sources lie in the old places.
+const NEW_FOLDERS = { web: "web", design: "design" };
+const OLD_FOLDERS = { web: "frontend", design: "frontend/design" };
+const newFolders = (a) => ({ ...NEW_FOLDERS, design: a.frontend === "none" ? null : NEW_FOLDERS.design });
+
+// The same for a project that is there: an update plans its files for the places it has. The screens are those of the app
+// the project was made with: other apps in its list may have any name, so the folder its CI installs says where that app is.
+export function foldersOf(a, project, record) {
+  const has = (f) => existsSync(path.join(project, f));
+  const isOld = !isListed(readConfig(project)) && (has("frontend") || !has("web"));
+  const placed = [OLD_FOLDERS.design, NEW_FOLDERS.design].find((f) => record?.files?.[`${f}/AGENTS.md`]);
+  const madeWith = placed === OLD_FOLDERS.design || (!placed && isOld) ? OLD_FOLDERS : NEW_FOLDERS;
+  const ci = path.join(project, ".github/workflows/ci.yml");
+  const installed = has(".github/workflows/ci.yml") ? [...readFileSync(ci, "utf8").matchAll(/\(cd ([\w@.\/-]+) && npm ci\)/g)].map((m) => m[1]) : [];
+  const listed = appsOf(project).filter((app) => app.path && app.roles.includes("screen")).map((app) => app.path);
+  const from = installed.length ? installed : listed;
+  const web = from.includes(madeWith.web) ? madeWith.web : from[0] ?? madeWith.web;
+  if (has(OLD_FOLDERS.design)) return { web, design: OLD_FOLDERS.design };
+  return { web, design: placed ?? (a.frontend === "none" ? null : madeWith.design) };
+}
+
 // Source path -> project path, or null when the file is not copied.
-function mapPath(f, a) {
+function mapPath(f, a, folders) {
   if (PMASTER_ONLY.some((re) => re.test(f))) return null;
   const skills = skillsFor(a);
   const fixed = [".claude/agents/judge.md", ".claude/agents/pmx-ask.md", ".claude/settings.json", ".editorconfig", ".env.example", ".gitignore", ".nvmrc",
     "AGENTS.md", "CLAUDE.md", "SKILLS.md", "THIRD_PARTY_NOTICES.md", "package.json", "package-lock.json", "workflow.schema.json", "docs/configuration.md",
     "docs/how-it-works.md", "docs/documents.md", "docs/wiki/README.md", "product/README.md", "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep"];
   if (fixed.includes(f) || expertsFor(a).includes(f)) return f;
-  // Design pages and their rules live in frontend/design/, copied only with design ai, whatever the frontend is.
-  if (under(f, "frontend/design")) return a.design === "ai" && (f === "frontend/design/AGENTS.md" || f === "frontend/design/CLAUDE.md") ? f : null;
+  if (under(f, "frontend/design")) return a.design === "ai" && folders.design && /\/(AGENTS|CLAUDE)\.md$/.test(f) ? `${folders.design}${f.slice("frontend/design".length)}` : null;
   if (a.docsLanguage !== "en" && (f === `docs/how-it-works.${a.docsLanguage}.md` || f === `docs/documents.${a.docsLanguage}.md`)) return f;
   if (skills.some((s) => under(f, `.claude/skills/${s}`))) return f;
   // Of docs/wiki/ only the rules (fixed): the pages are about pmaster itself.
   if (under(f, ".githooks") || under(f, "scripts") || under(f, "docs/adr") || under(f, "docs/topics")) return f;
   if (a.backend === "spring-boot" && (under(f, "backend") || under(f, "docs/reference-code/backend/spring-boot"))) return f;
-  if (a.frontend === "react-vite" && (under(f, "frontend") || under(f, "docs/reference-code/frontend/react-vite"))) return f;
+  if (a.frontend === "react-vite") {
+    if (under(f, "frontend")) return `${folders.web}${f.slice("frontend".length)}`;
+    if (under(f, "docs/reference-code/frontend/react-vite")) return f;
+  }
   if (a.frontend === "nextjs") {
-    if (under(f, "templates/frontend/nextjs")) return `frontend${f.slice("templates/frontend/nextjs".length)}`;
+    if (under(f, "templates/frontend/nextjs")) return `${folders.web}${f.slice("templates/frontend/nextjs".length)}`;
     if (under(f, "docs/reference-code/frontend/nextjs")) return f;
   }
   if (a.backend !== "none" && (f === "compose.yaml" || f === "compose.override.yaml")) return f;
@@ -237,7 +262,14 @@ export function gitModeText(a) {
   return `${g.mode} (mergeInto ${g.mergeInto}, needPR ${g.needPR}, autoCommit ${g.autoCommit}, autoPush ${g.autoPush})`;
 }
 
-export function workflowConfig(a) {
+// The apps of a new project (docs/adr/0048).
+const newApps = (a) => [
+  ...(a.frontend !== "none" ? [{ path: NEW_FOLDERS.web, stack: a.frontend, roles: ["screen"] }] : []),
+  ...(a.backend !== "none" ? [{ path: "backend", stack: a.backend, roles: ["server"] }] : []),
+];
+
+// An adopted project, and one made before there was "apps", says its stacks in "stack".
+export function workflowConfig(a, { stackOnly = Boolean(a.adopt) } = {}) {
   const c = { $schema: "./workflow.schema.json", maxIterations: 3, maxSameFailure: 3, git: gitBlock(a) };
   c.design = a.design;
   c.docsLanguage = a.docsLanguage;
@@ -245,6 +277,10 @@ export function workflowConfig(a) {
   c.crossReview = { enabled: false, reviewers: [] }; // cross-review: off until a person runs scripts/pmx-config cross-review
   if (a.adopt) c.adopted = true; // pmx-init --adopt only (adopt-root-package)
   if (a.checks) c.checks = a.checks; // pmx-init --adopt only
+  if (!stackOnly) {
+    if (newApps(a).length) c.apps = newApps(a);
+    return json(c);
+  }
   const stack = {};
   if (a.backend !== "none") stack.backend = a.backend;
   if (a.frontend !== "none") stack.frontend = a.frontend;
@@ -267,15 +303,27 @@ export function rootPackage(text) {
   return json(p);
 }
 
-function rename(text, a) {
-  let t = text.replaceAll("app-backend", `${a.name}-backend`).replaceAll("app-frontend", `${a.name}-frontend`);
+function rename(text, a, folders) {
+  let t = text.replaceAll("app-backend", `${a.name}-backend`).replaceAll("app-frontend", `${a.name}-${path.posix.basename(folders.web)}`);
   // Without a backend, docs still show package examples: use the default package for the name.
   t = t.replaceAll("com.example.app", a.kotlinPackage ?? defaultPackage(a.name));
   const db = dbName(a.name);
   return t.replaceAll("localhost:5432/app", `localhost:5432/${db}`).replaceAll("db:5432/app", `db:5432/${db}`).replace(/^(\s*POSTGRES_DB: )app$/m, `$1${db}`).replaceAll("jdbc:h2:mem:app;", `jdbc:h2:mem:${db};`);
 }
 
-function transform(to, text, a, skills) {
+// pmaster's own files name the old places of the screens and the design pages. Only the files that mean this project's
+// folders are changed: "frontend" is also the name of an area (docs/reference-code/frontend/, docs/experts/frontend.md).
+function inFolders(to, text, { web, design }) {
+  if (to === "compose.yaml" || to === "compose.override.yaml") return text.replace(/^( {2})frontend:/m, `$1${web}:`).replaceAll("./frontend", `./${web}`);
+  if (to === ".gitignore") return text.replace(/^frontend\//gm, `${web}/`);
+  if (/^docs\/reference-code\/frontend\//.test(to)) return text.replaceAll("`frontend/", `\`${web}/`).replaceAll("`cd frontend ", `\`cd ${web} `);
+  if (to === `${web}/AGENTS.md`) return text.replaceAll("`./design/", `\`${path.posix.relative(web, design)}/`);
+  if (to === `${design}/AGENTS.md`) return text.replaceAll("`frontend/design/", `\`${design}/`).replaceAll("`frontend/.claude/", `\`${web}/.claude/`).replaceAll("`../../product/", `\`${path.posix.relative(design, "product")}/`);
+  if (to.endsWith("/OpenApiContractTest.kt")) return text.replace("in frontend and", `in ${web} and`);
+  return text;
+}
+
+function transform(to, text, a, skills, folders) {
   if (to === "AGENTS.md") {
     const drop = ["Project Initialization"];
     if (a.design === "none") drop.push("Design Synchronization");
@@ -292,7 +340,7 @@ function transform(to, text, a, skills) {
   if (/^docs\/reference-code\/frontend\/nextjs\/\[CONTEXT\]_guidelines\.md$/.test(to)) text = text.replaceAll("`templates/frontend/nextjs/`", "`frontend/`");
   if (to === "compose.yaml" || to === "compose.override.yaml") text = stripComposeMarkers(text, a);
   if (to === "package.json") text = rootPackage(text);
-  if (to === "frontend/package.json") {
+  if (to === `${folders.web}/package.json`) {
     const p = JSON.parse(text);
     if (a.backend === "none") {
       delete p.scripts["check:api"];
@@ -303,32 +351,32 @@ function transform(to, text, a, skills) {
     }
     text = json(p);
   }
-  return rename(text, a);
+  return rename(inFolders(to, text, folders), a, folders);
 }
 
 const labels = {
   frontend: { "react-vite": "React + Vite", nextjs: "Next.js (experimental)" },
-  design: { ai: "AI design page (`frontend/design/<feature>/`, `design-sync`)", none: "none" },
+  design: { ai: "AI design page (`design/<feature>/`, `design-sync`)", none: "none" },
 };
 
 // answers (normalized) -> Map(project path -> { data: Buffer, mode }), sorted by path.
-export function planFiles(a, src = PMASTER) {
+export function planFiles(a, src = PMASTER, folders = newFolders(a)) {
   const skills = skillsFor(a);
   const files = new Map();
   for (const [f, mode] of trackedFiles(src)) {
-    let to = mapPath(f, a);
+    let to = mapPath(f, a, folders);
     if (!to) continue;
     if (a.kotlinPackage) to = to.replace(/^backend\/src\/(main|test)\/kotlin\/com\/example\/app\//, `backend/src/$1/kotlin/${a.kotlinPackage.replaceAll(".", "/")}/`);
     let data = readFileSync(path.join(src, f));
-    if (!data.includes(0)) data = Buffer.from(transform(to, data.toString("utf8"), a, skills));
+    if (!data.includes(0)) data = Buffer.from(transform(to, data.toString("utf8"), a, skills, folders));
     files.set(to, { data, mode });
   }
   const text = (s) => ({ data: Buffer.from(s), mode: 0o644 });
   const ci = readFileSync(path.join(src, ".github/workflows/ci.yml"), "utf8");
-  files.set(".github/workflows/ci.yml", text(stripCiMarkers(ci, a)));
+  files.set(".github/workflows/ci.yml", text(stripCiMarkers(ci, a).replaceAll("(cd frontend && npm ci)", `(cd ${folders.web} && npm ci)`)));
   for (const [rel, f] of templateFiles(a, src)) files.set(rel, f);
   const has = (dir) => [...files.keys()].some((p) => under(p, dir));
-  files.set(".github/CODEOWNERS", text(codeownersText(a.githubOwner, has)));
+  files.set(".github/CODEOWNERS", text(codeownersText(a.githubOwner, (area) => has(area === "frontend" ? folders.web : area))));
   files.set("workflow.config.json", text(workflowConfig(a)));
   files.set("pmx-init.answers.json", text(json(a)));
   const vars = {
@@ -340,7 +388,8 @@ export function planFiles(a, src = PMASTER) {
   for (const [doc, to] of [["README.md", "README.md"], ["PLAN.md", "PLAN.md"], ["TASKS.md", "TASKS.md"], ["PRODUCT.md", "product/PRODUCT.md"], ["GLOSSARY.md", "product/GLOSSARY.md"]]) {
     files.set(to, text(fill(readFileSync(path.join(DOCS, a.docsLanguage, doc), "utf8"), vars, conds)));
   }
-  files.set(INDEX, text(indexText(null, a.docsLanguage, [], [...files.keys()]))); // docs-guard: no pages or decisions yet
+  const paths = [...files.keys()];
+  files.set(INDEX, text(indexText(null, a.docsLanguage, [], paths, designFolder(null, paths, newApps(a).length > 0)))); // docs-guard: no pages or decisions yet
   return new Map([...files].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
 }
 

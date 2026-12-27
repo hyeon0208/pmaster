@@ -54,7 +54,7 @@ test("index-all-kinds: every kind has a place in the index, and one more plan or
   // The first plan and the first screen change the index: the hook writes it again.
   const project = initProject({ answers: { frontend: "react-vite", design: "ai" } });
   passes(project);
-  for (const [file, place] of [["product/features/cart/intent.md", "product/features/"], ["frontend/design/cart/index.html", "frontend/design/"]]) {
+  for (const [file, place] of [["product/features/cart/intent.md", "product/features/"], ["design/cart/index.html", "design/"]]) {
     assert.ok(!links(read(project, INDEX), place), `${place} before`);
     write(project, file, "# Cart\n");
     const r = hook(project, { hook_event_name: "PostToolUse", tool_name: "Write", tool_input: { file_path: path.join(project, file) }, tool_response: {} });
