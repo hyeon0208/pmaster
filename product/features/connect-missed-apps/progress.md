@@ -9,3 +9,6 @@ T-208: 연결할 때 빠지는 앱 고치기. 1회차 검토의 지적.
 - 2026-12-27 decision: 기준과 실패하는 테스트가 고친 커밋보다 앞에 오도록 올리지 않은 커밋 둘을 다시 만듦. 고친 내용은 같음 (by 자율 작업)
 - 2026-12-27 approved: intent and acceptance (3 items) by 자율 작업
 - 2026-12-27 approved: acceptance (bug, 3 items) by 자율 작업
+- 2026-12-27 red: 기준과 테스트만 있는 커밋에서 완료 기준의 명령 3개가 모두 실패함
+- 2026-12-27 fix: `adoptFiles`가 설치 줄과 Java를 목록과 검사에서 정함. `springApps`가 글자를 먼저 보지 않고 시작하는 모듈과 플러그인을 봄. `unknownFolders`가 다른 앱 안도 보고, `editedNotes`가 목록이 정하지 않은 질문을 보여 줌
+- 2026-12-27 확인 못 함: 여러 앱을 설치하는 `pmaster.yml`을 GitHub Actions에서 실제로 돌려 보기. 적힌 줄만 확인함

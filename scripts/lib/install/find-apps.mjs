@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { checkName, isAppPath } from "../apps.mjs";
+import { matches } from "../docs-index.mjs";
 
 const inside = (f, dir) => dir === "." || f.startsWith(`${dir}/`);
 const has = (target, ...rel) => existsSync(path.join(target, ...rel));
@@ -59,9 +60,9 @@ function hasServerCode(target, app) {
 // ---------- Spring Boot ----------
 
 const JVM_BUILDS = ["build.gradle.kts", "build.gradle", "pom.xml"];
-const NAMES_BOOT = /org\.springframework\.boot|spring-boot/;
+const NAMES_BOOT = /org\.springframework\.boot|spring[-.]?boot/i; // also as a version catalog names it: libs.spring.boot
 const APPLIES_BOOT = /\bid\s*\(?\s*["']org\.springframework\.boot["']|\bplugin\s*[:=]\s*["']org\.springframework\.boot["']|\balias\s*\(?\s*libs\.plugins\.[\w.]*spring[\w.]*boot|spring-boot-maven-plugin/i;
-const STARTS = /^\s*@SpringBootApplication\b/m;
+const STARTS = /^\s*@(?:[\w.]+\.)?SpringBootApplication\b/m;
 const jvmFolders = (tree) => foldersWith(tree, /^(build\.gradle(\.kts)?|pom\.xml)$/);
 const buildText = (target, dir) => JVM_BUILDS.map((f) => read(target, path.posix.join(dir, f))).join("\n");
 // Without the plugins a build file only names for its modules (`apply false`).
@@ -84,13 +85,13 @@ function springApps(target, tree) {
   const apps = [], unclear = [], folders = jvmFolders(tree);
   const moduleOf = (f) => upwards(path.posix.dirname(f)).find((d) => folders.includes(d));
   for (const [top, modules] of jvmBuilds(target, tree)) {
-    if (!modules.some((dir) => NAMES_BOOT.test(buildText(target, dir)))) continue;
     const isStart = (f) => inside(f, top) && /(^|\/)src\/main\/.+\.(kt|java|groovy)$/.test(f) && STARTS.test(read(target, f));
     const starting = sorted(tree.filter(isStart).map(moduleOf).filter((d) => modules.includes(d)));
     const applying = modules.filter((dir) => APPLIES_BOOT.test(appliedText(target, dir)));
-    const found = [starting, applying, modules.filter((dir) => dir === "backend")].find((xs) => xs.length);
+    const isNamed = modules.some((dir) => NAMES_BOOT.test(buildText(target, dir)));
+    const found = [starting, applying, isNamed ? modules.filter((dir) => dir === "backend") : []].find((xs) => xs.length);
     if (found) apps.push(...found);
-    else unclear.push(top);
+    else if (isNamed) unclear.push(top);
   }
   return { apps, unclear };
 }
@@ -101,7 +102,8 @@ const OTHER_BUILD = /^(pubspec\.yaml|go\.mod|Cargo\.toml|pyproject\.toml|require
 const OTHER_JVM_APP = /["'](application|io\.ktor\.plugin|io\.quarkus|io\.micronaut\.application|com\.android\.application)["']|^\s*application\s*$|(quarkus|micronaut)-maven-plugin/m;
 
 // Folders that look like an app of a stack pmaster cannot tell: a package that is started, another language's build file,
-// or a frontend/ or backend/ with neither. Not the top of a workspace, whose commands only start its members.
+// or a frontend/ or backend/ with neither. Also inside another app: only the person can tell an app there from a library.
+// Not the top of a workspace, whose commands only start its members, and not the Android part of a mobile app.
 function unknownFolders(target, tree, taken) {
   const isStarted = (dir) => {
     const { scripts, deps, workspaces } = packageOf(target, dir);
@@ -109,21 +111,19 @@ function unknownFolders(target, tree, taken) {
     if (workspaces || has(target, dir, "pnpm-workspace.yaml")) return false;
     return dir === "frontend" || Boolean(scripts.start || scripts.dev || (deps.react && deps.vite));
   };
-  const looks = [
-    ...foldersWith(tree, /^package\.json$/).filter(isStarted),
-    ...foldersWith(tree, OTHER_BUILD),
-    ...jvmFolders(tree).filter((dir) => OTHER_JVM_APP.test(appliedText(target, dir))),
-  ];
+  const looks = [...foldersWith(tree, /^package\.json$/).filter(isStarted), ...foldersWith(tree, OTHER_BUILD)];
+  const isAndroidPart = (dir) => upwards(dir).some((d) => path.posix.basename(d) === "android" && [...taken, ...looks].includes(path.posix.dirname(d)));
+  looks.push(...jvmFolders(tree).filter((dir) => OTHER_JVM_APP.test(appliedText(target, dir)) && !isAndroidPart(dir)));
   const inBackend = (dir) => inside(`${dir}/`, "backend");
   if (tree.some(inBackend) && ![...taken, ...looks].some(inBackend)) looks.push("backend");
-  const isWithin = (dir, others) => others.some((o) => o !== "." && o !== dir && inside(dir, o));
-  return looks.filter((dir) => !taken.includes(dir) && !isWithin(dir, [...taken, ...looks]));
+  return looks.filter((dir) => !taken.includes(dir));
 }
 
 const ENTRY = '{ "path": "<folder>", "stack": "<name>", "roles": ["screen"] } (roles: "screen", "server" or both)';
 
-// -> { apps, notes }: the list for the answers, sorted by path, and what only the person can say.
-export function findApps(target, tree) {
+// -> { apps, notes }: the list for the answers, sorted by path, and what only the person can say. listed: the apps of
+// answers a person edited; what that list settles is not asked again.
+export function findApps(target, tree, listed) {
   const next = nextApps(target, tree);
   const pages = next.filter((x) => x.routes.length);
   const serving = pages.filter((x) => hasServerCode(target, x)).map((x) => x.dir);
@@ -139,13 +139,15 @@ export function findApps(target, tree) {
   const apps = paths.filter(isAppPath).map((p) => found.find((a) => a.path === p));
 
   const notes = [];
+  const isSettled = (dir) => Boolean(listed?.some((a) => a.path === dir));
+  const isScreenOnly = (dir) => !listed || listed.some((a) => a.path === dir && !a.roles.includes("server"));
   const ask = (dirs, text) => { if (dirs.length) notes.push(text(names(dirs))); };
   ask(paths.filter((p) => found.filter((a) => a.path === p).length > 1), (d) => `two apps are in the same folder, ${d}, and the list takes one per folder: the answers have the one with screens. Its roles and checks should cover both; ask which stack the skills should go by.`);
   ask(paths.filter((p) => !isAppPath(p)), (d) => `${d}: an app, but the list takes only folders of letters, digits, . _ @ - and /. Rename the folder and add the app, or leave it out: then no check, review or skill knows it.`);
-  ask(apps.filter((a) => a.stack === "nextjs" && !serving.includes(a.path)).map((a) => a.path), (d) => `no server code found in the Next.js app in ${d}. Does a page read a database or a secret directly? If so, add "server" to its roles in apps of the answers.`);
-  ask(next.filter((x) => !x.routes.length && !paths.includes(x.dir)).map((x) => x.dir), (d) => `next is a dependency in ${d}, but there is no app/, pages/, src/app/ or src/pages/ folder there, so it was not taken for a Next.js app. If it is one, add it to apps of the answers with the stack "nextjs": ${ENTRY}.`);
+  ask(apps.filter((a) => a.stack === "nextjs" && !serving.includes(a.path) && isScreenOnly(a.path)).map((a) => a.path), (d) => `no server code found in the Next.js app in ${d}. Does a page read a database or a secret directly? If so, add "server" to its roles in apps of the answers.`);
+  ask(next.filter((x) => !x.routes.length && !paths.includes(x.dir) && !isSettled(x.dir)).map((x) => x.dir), (d) => `next is a dependency in ${d}, but there is no app/, pages/, src/app/ or src/pages/ folder there, so it was not taken for a Next.js app. If it is one, add it to apps of the answers with the stack "nextjs": ${ENTRY}.`);
   for (const x of pages.filter((p) => p.ignored.length)) notes.push(`${x.routes.join(", ")} and ${x.ignored.join(", ")} are both there: Next.js ignores the routes in src/, so only the first was taken for the app's.`);
-  ask(sorted([...unknownFolders(target, tree, paths), ...spring.unclear]), (d) => `not in the list, because the files do not say what they are: ${d}. Which of them are apps, deployed on their own? Add each to apps of the answers: ${ENTRY}. Libraries and tools stay out.`);
+  ask(sorted([...unknownFolders(target, tree, paths), ...spring.unclear]).filter((dir) => !isSettled(dir)), (d) => `not in the list, because the files do not say what they are: ${d}. Which of them are apps, deployed on their own? Add each to apps of the answers: ${ENTRY}. Libraries and tools stay out.`);
   return { apps, notes };
 }
 
@@ -215,10 +217,15 @@ export function proposeChecks(target, tree, apps) {
 // ---------- installing ----------
 
 // The folders CI runs npm ci in besides the project root: each app with a package.json, and each folder an npm check runs
-// in. One without a lock of its own below an npm workspace is installed where the workspace is.
+// in. A member of an npm workspace without a lock of its own is installed where the workspace is.
 export function npmFolders(target, a) {
   const checked = (a.checks ?? []).filter((c) => c.needs?.includes("npm")).map((c) => path.posix.join(c.cwd, "."));
-  const installedIn = (dir) => (has(target, dir, "package-lock.json") ? dir : upwards(dir).slice(1).find((d) => packageOf(target, d).workspaces) ?? dir);
+  const isMember = (dir, top) => {
+    const { workspaces } = packageOf(target, top);
+    const globs = [workspaces?.packages ?? workspaces ?? []].flat().map((g) => String(g).replace(/^\.\//, "").replace(/\/$/, ""));
+    return globs.some((g) => matches(path.posix.relative(top, dir), g));
+  };
+  const installedIn = (dir) => (has(target, dir, "package-lock.json") ? dir : upwards(dir).slice(1).find((d) => isMember(dir, d)) ?? dir);
   const packages = [...a.apps.map((x) => x.path), ...checked].filter((dir) => has(target, dir, "package.json"));
   return sorted(packages.map(installedIn)).filter((dir) => dir !== ".");
 }

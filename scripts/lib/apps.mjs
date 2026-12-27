@@ -63,7 +63,7 @@ export function appProblems(config) {
     if (paths.has(app.path)) return say(`apps/${i}`, `has the path "${app.path}" twice in the list. Keep one app per folder.`);
     paths.add(app.path);
     const check = STACKS[app.stack]?.check;
-    if (!check) return;
+    if (!check || Array.isArray(config.checks)) return; // the project's own checks have names of their own
     // Lower case: the logs of the checks are files with these names.
     const name = checkName(app, check.suffix);
     const other = checks.get(name.toLowerCase());

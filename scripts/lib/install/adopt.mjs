@@ -223,28 +223,31 @@ export function adoptFiles(a, target, src = PMASTER, { appPackage, ownDocs, docs
   files.set("product/README.md", text(read(src, "product/README.md").split("\n").filter((l) => !l.includes("examples/")).join("\n")));
   files.set("workflow.config.json", text(workflowConfig(a)));
   files.set("pmx-init.answers.json", text(json(savedAnswers(a))));
-  const nvmrc = (a.apps?.map((x) => x.path) ?? ["frontend"]).map((d) => path.posix.join(d, ".nvmrc")).find((f) => has(target, f));
+  const isOwnFile = (f) => has(target, f) && realpathSync(path.join(target, f)) === path.join(realpathSync(target), f); // not a link
+  const nvmrc = (a.apps?.map((x) => x.path) ?? ["frontend"]).map((d) => path.posix.join(d, ".nvmrc")).find(isOwnFile);
   files.set(".nvmrc", { data: readFileSync(nvmrc ? path.join(target, nvmrc) : path.join(src, ".nvmrc")), mode: 0o644 });
   // The lines of the lint rules and the architecture tests: with the list also by role, wherever the app is.
   const listed = a.apps ? { frontend: a.frontend !== "none", backend: hasBackendPackage(a) } : {};
   files.set(".github/CODEOWNERS", text(codeownersText(a.githubOwner, (area) => has(target, area) || listed[area] === true, { adopted: true })));
 
+  // With the list, Java is for its Spring Boot apps and for the checks that need it, and npm ci for its npm apps.
+  const javaFolders = a.apps ? [...a.apps.filter((x) => x.stack === "spring-boot").map((x) => x.path), ...(a.checks ?? []).filter((c) => c.needs?.includes("java")).map((c) => c.cwd)]
+    : hasBackendPackage(a) ? ["backend"] : [];
+  const folders = installFolders(target, a, appPackage);
   let java = "25";
-  if (hasBackendPackage(a)) {
-    const servers = a.apps?.filter((x) => x.stack === "spring-boot").map((x) => x.path) ?? ["backend"];
-    const versions = servers.map((d) => backendGradleVersions(target, d).values.Java).filter(Boolean);
+  if (javaFolders.length) {
+    const versions = javaFolders.map((d) => backendGradleVersions(target, d).values.Java).filter(Boolean);
     if (versions.length) java = String(Math.max(...versions));
     else notes.push("Java version not found in the Gradle build files: .github/workflows/pmaster.yml uses 25. Check it.");
   }
-  let ci = stripCiMarkers(read(src, ".github/workflows/ci.yml"), a);
+  let ci = stripCiMarkers(read(src, ".github/workflows/ci.yml"), a.apps ? { backend: javaFolders.length ? "spring-boot" : "none", frontend: folders.length ? "npm" : "none" } : a);
   for (const [from, to] of [[/^name: Verify Project$/m, "name: pmaster"], [/java-version: "25"/g, `java-version: "${java}"`]]) {
-    if (from.source.startsWith("java") && !hasBackendPackage(a)) continue;
+    if (from.source.startsWith("java") && !javaFolders.length) continue;
     if (ci.search(from) < 0) throw new Error(`pmaster ci.yml no longer matches ${from}; update adopt.mjs`);
     ci = ci.replace(from, to);
   }
   // The frontend/ line becomes one line per folder to install: none for an app at the top, which the root npm ci
-  // installs. A frontend that is in no folder known here keeps the line, and differences() says to adjust it.
-  const folders = installFolders(target, a, appPackage);
+  // installs. Without the list, a frontend that is in no folder known here keeps the line, and differences() says to adjust it.
   if (appPackage || folders.length) {
     ci = ci.split("\n").flatMap((l) => {
       const indent = /^(\s*)\(cd frontend && npm ci\)\s*$/.exec(l)?.[1];
@@ -407,12 +410,14 @@ export function nextText(target, a, branch) {
   ].join("\n");
 }
 
-// To check in answers a person edited: the apps they leave out and those nothing checks. Older answers have no list.
-function editedNotes(target, a, found) {
+// To check in answers a person edited: the apps they leave out, what their list does not settle and the apps nothing
+// checks. Older answers have no list.
+function editedNotes(target, a) {
   if (!a.apps) return [];
+  const { apps: found, notes: open } = findApps(target, tracked(target), a.apps);
   const left = found.filter((x) => !a.apps.some((y) => y.path === x.path)).map((x) => JSON.stringify(x.path));
   const notes = left.length ? [`${left.join(", ")}: found, but not in apps of the answers. No check, review or skill will know it; add it unless that is what you want.`] : [];
-  return [...notes, ...appNotes({ root: target, config: JSON.parse(workflowConfig(a)) })];
+  return [...notes, ...open, ...appNotes({ root: target, config: JSON.parse(workflowConfig(a)) })];
 }
 
 // The --adopt command. Returns the exit code.
@@ -434,7 +439,7 @@ export function adoptMain({ adopt, answers: answersFile, yes, printAnswers }, lo
   if (errors.length) { err(`pmx-init --adopt: answers are not valid:\n  ${errors.join("\n  ")}\n(see the draft with --print-answers)`); return 2; }
   const plan = adoptPlan(answers, target);
   const warn = branchWarning(target);
-  log(previewText(answers, plan, [...(answersFile ? editedNotes(target, answers, draft.answers.apps) : draft.notes), ...(warn ? [warn] : [])]));
+  log(previewText(answers, plan, [...(answersFile ? editedNotes(target, answers) : draft.notes), ...(warn ? [warn] : [])]));
   if (plan.refuse.length) return 2;
   if (!yes) { log("Nothing written. Check the lists above, then run again with --yes to write."); return 0; }
   const branch = git(target, ["branch", "--show-current"]).stdout.trim();
