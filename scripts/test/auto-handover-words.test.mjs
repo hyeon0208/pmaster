@@ -1,0 +1,410 @@
+// auto-handover (T-210): a person hands work to autonomous work by saying so, with no command and no button. The guard
+// hook finds the sentence in Claude Code's transcript, so only words a person typed start a run. These tests call the real
+// hook and the real scripts/pmx-auto in temporary projects, with a fake gh and claude.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { onAnswer, onPrompt } from "../lib/auto/hook.mjs";
+import { buildReport } from "../lib/auto/report.mjs";
+import { paths, readJson, setStop, stateDir, writeJson } from "../lib/auto/state.mjs";
+import { TEXT, textOf } from "../lib/auto/text.mjs";
+import { tempDir } from "./temp-dir.mjs";
+
+const REPO = path.join(import.meta.dirname, "..", "..");
+const LANGS = ["ko", "en", "zh"];
+
+// Never the real run's state, login or window.
+for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_") || k.startsWith("CLAUDE")) delete process.env[k];
+process.env.PMX_AUTO_HOME = tempDir("handover-home-");
+process.env.PMX_AUTO_WORK = tempDir("handover-work-");
+process.env.PMX_AUTO_POLL_MS = "50";
+const bin = tempDir("handover-bin-");
+const exe = (name, body) => {
+  writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`);
+  chmodSync(path.join(bin, name), 0o755);
+};
+exe("gh", `case "$*" in
+  "auth status") echo "scopes: workflow" ;;
+  "repo view --json nameWithOwner") [ -e "$PWD/no-github" ] || [ -n "$FAKE_NO_REPO" ] && { echo "no such repo" >&2; exit 1; }; echo '{"nameWithOwner":"o/r"}' ;;
+  "repo view"*) echo '{"nameWithOwner":"o/r","defaultBranchRef":{"name":"main"}}' ;;
+  "issue create"*) echo https://example.com/o/r/issues/9 ;;
+  *deployments*) echo 0 ;;
+  *environments*) echo 0 ;;
+  *) exit 1 ;;
+esac`);
+exe("claude", "exec sleep 60"); // a leader at work until the test stops the run
+exe("pmset", "echo AC Power");
+exe("osascript", "exit 0");
+process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+
+const WINDOW = { CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ATTENDED: "1" };
+const BACKGROUND = { ...WINDOW, CLAUDE_CODE_SESSION_ATTENDED: "0" };
+const SAY = {
+  ko: "나머지 작업들은 자율작업으로 진행해줘",
+  en: "Please finish the rest as autonomous work",
+  zh: "剩下的任务请用自主工作继续",
+};
+const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+// Lines in the shape Claude Code 2.1.358 writes them (taken from real transcripts, the words replaced).
+let n = 0;
+const base = () => ({ parentUuid: null, isSidechain: false, uuid: `u-${++n}`, timestamp: ago(1), userType: "external", entrypoint: "cli", sessionId: "s1", version: "2.1.358" });
+const human = (text, more = {}) => ({ ...base(), type: "user", message: { role: "user", content: text }, origin: { kind: "human" }, promptSource: "typed", ...more });
+const queued = (text, more = {}) => ({ ...base(), type: "attachment", attachment: { type: "queued_command", prompt: text, source_uuid: `q-${n}`, commandMode: "prompt", origin: { kind: "human" }, humanTurn: true, ...more } });
+const command = (name, args, more = {}) => human(`<command-message>${name}</command-message>\n<command-name>/${name}</command-name>\n<command-args>${args}</command-args>`, { promptSource: undefined, ...more });
+const says = (text) => ({ ...base(), type: "assistant", message: { role: "assistant", content: [{ type: "text", text }] } });
+const TALK = [human("로그인을 만들고 있었지?"), says("네. 남은 것은 T-1 Login, T-2 Cart 입니다.")];
+
+const TASKS_MD = [
+  "## Planned",
+  "- [ ] T-1 [backend] Login -> files: src/login.ts -> verify: x",
+  "- [ ] T-2 [backend] Cart -> files: src/cart.ts -> verify: x",
+  "- [ ] T-3 [backend] Order -> files: src/order.ts -> verify: x",
+  "- [ ] T-4 [decision] Which database -> verify: x",
+  "- [ ] T-5 [backend] Coupon -> feature: coupon -> files: src/coupon.ts -> verify: x",
+  "## Completed",
+  "",
+].join("\n");
+const task = (id, title, more = {}) => ({ id, title, why: `why ${id}`, ...more });
+const TWO = [task("T-1", "Login"), task("T-2", "Cart")];
+
+function project({ lang = "ko", autoMerge = true, talk = TALK } = {}) {
+  const git = (cwd, ...a) => {
+    const r = spawnSync("git", a, { cwd, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
+  };
+  const origin = path.join(tempDir("handover-origin-"), "o.git");
+  git(os.tmpdir(), "init", "-q", "--bare", "-b", "main", origin);
+  const dir = path.join(tempDir("handover-"), "project");
+  git(os.tmpdir(), "clone", "-q", origin, dir);
+  for (const [k, v] of [["user.email", "t@example.com"], ["user.name", "t"], ["commit.gpgsign", "false"], ["maintenance.auto", "false"]]) git(dir, "config", k, v);
+  git(dir, "checkout", "-q", "-B", "main");
+  const put = (rel, text) => {
+    mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    writeFileSync(path.join(dir, rel), text);
+  };
+  put("workflow.config.json", JSON.stringify({ docsLanguage: lang, git: { autoMerge }, auto: { parallel: 2 } }));
+  put("package.json", "{}");
+  put(".gitignore", "scripts/\n.pmaster/\n");
+  put(".github/workflows/ci.yml", "name: ci\n");
+  put("TASKS.md", TASKS_MD);
+  put("product/features/coupon/intent.md", "## Hard\n<!-- pmx:hard-decisions -->\n- a: confirmed: not yet\n");
+  git(dir, "add", "-A");
+  git(dir, "commit", "-qm", "init");
+  git(dir, "push", "-q", "origin", "HEAD:refs/heads/main");
+  git(dir, "fetch", "-q", "origin");
+  cpSync(path.join(REPO, "scripts"), path.join(dir, "scripts"), { recursive: true, filter: (src) => src !== path.join(REPO, "scripts", "test") });
+  const transcript = path.join(tempDir("handover-talk-"), "s1.jsonl");
+  const p = paths(stateDir(dir));
+  const file = path.join(tempDir("handover-tasks-"), "tasks.json");
+  const t = {
+    dir, p, lang, file, transcript,
+    talk: (...lines) => writeFileSync(transcript, [...talk, ...lines].map((l) => `${JSON.stringify(l)}\n`).join("")),
+    list: (data) => writeFileSync(file, JSON.stringify(Array.isArray(data) ? { tasks: data } : data)),
+    // What the PreToolUse hook answers to the command: { ok, why }.
+    hook({ cmd = `scripts/pmx-auto handover --tasks ${file}`, env = WINDOW, input = {} } = {}) {
+      const r = spawnSync(process.execPath, [path.join(REPO, "scripts", "lib", "guard.mjs")], {
+        cwd: dir, encoding: "utf8", env: { ...process.env, ...env, CLAUDE_PROJECT_DIR: dir },
+        input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: cmd }, session_id: "s1", transcript_path: transcript, cwd: dir, permission_mode: "default", ...input }),
+      });
+      return { ok: r.status === 0, why: r.stderr, out: r.stdout };
+    },
+    // The command itself, as Claude Code runs it after the hook let it through.
+    run: (env = {}) => new Promise((resolve) => {
+      const child = spawn(path.join(dir, "scripts", "pmx-auto"), ["handover", "--tasks", file], { cwd: dir, env: { ...process.env, ...env } });
+      let [out, err] = ["", ""];
+      child.stdout.on("data", (d) => (out += d));
+      child.stderr.on("data", (d) => (err += d));
+      child.on("close", (code) => resolve({ code, out, err, all: out + err }));
+    }),
+    untouched: () => readJson(p.approval) === null && !existsSync(p.start),
+    // Ends a started run, so that nothing outlives the test.
+    async end() {
+      const pid = readJson(p.start)?.pid;
+      if (!pid) return;
+      setStop(stateDir(dir), "person typed /pmx-auto stop");
+      for (let i = 0; i < 300; i++) {
+        try {
+          process.kill(pid, 0);
+        } catch {
+          return;
+        }
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      process.kill(pid, "SIGKILL");
+    },
+  };
+  t.list(TWO);
+  return t;
+}
+
+const HAND = [
+  ["ko", "typed in a window", (s) => human(s), WINDOW],
+  ["en", "sent while the AI was at work", (s) => queued(s), WINDOW],
+  ["zh", "typed in a background window", (s) => human(s, { sessionKind: "bg" }), BACKGROUND],
+];
+for (const [lang, how, say, env] of HAND) {
+  test(`words-start: ${how} (${lang}) starts the run with no button, for the list the hook saw`, async () => {
+    const t = project({ lang });
+    try {
+      t.talk(say(SAY[lang]), says("ok"));
+      const hook = t.hook({ env });
+      assert.ok(hook.ok, hook.why);
+      assert.equal(JSON.parse(hook.out).hookSpecificOutput.permissionDecision, "allow", "nobody is there to answer a permission prompt");
+      t.list([task("T-3", "Order")]); // changed after the hook read it
+      const r = await t.run();
+      assert.equal(r.code, 0, r.all);
+      const approval = readJson(t.p.approval);
+      assert.equal(approval.by, "person");
+      assert.equal(approval.words, SAY[lang]);
+      assert.ok(Date.parse(approval.saidAt), "when it was said");
+      assert.deepEqual(approval.tasks.map((x) => x.id), ["T-1", "T-2"]);
+      assert.deepEqual(readJson(t.p.run).tasks.map((x) => x.id), ["T-1", "T-2"]);
+      assert.equal(readJson(t.p.run).id, approval.runId);
+    } finally {
+      await t.end();
+    }
+  });
+}
+
+test("words-only-person: words that no person typed, old words, used words and other sentences start nothing", async () => {
+  const t = project();
+  const no = async (name, lines, opts) => {
+    if (lines) t.talk(...lines);
+    const hook = t.hook(opts);
+    assert.equal(hook.ok, false, `${name}: the hook let it through`);
+    assert.ok(hook.why.trim(), name);
+    const r = await t.run();
+    assert.notEqual(r.code, 0, `${name}: ${r.all}`);
+    assert.ok(t.untouched(), `${name}: an approval or a runner`);
+    return hook.why;
+  };
+  const S = SAY.ko;
+  // Only origin human counts: what is not there or not known is refused.
+  await no("a headless prompt", [human(S, { origin: undefined, promptSource: "sdk" })]);
+  await no("an unknown origin", [human(S, { origin: { kind: "something-new" } })]);
+  for (const kind of ["task-notification", "channel", "peer", "teammate", "cron"]) await no(kind, [human(S, { origin: { kind } })]);
+  await no("a queued notification", [queued(S, { origin: { kind: "task-notification" }, commandMode: "task-notification" })]);
+  await no("a subagent's line", [human(S, { isSidechain: true })]);
+  await no("the AI's own words", [says(S)]);
+  await no("only in pasted text", [human(`이게 무슨 뜻이야?\n<pasted_content id="ab12">\n${S}\n</pasted_content id="ab12">`)]);
+  await no("in pasted text that does not end", [human(`봐줘\n<pasted_content id="ab12">\n${S}`)]);
+  // Who calls.
+  await no("called by a subagent", [human(S)], { input: { agent_id: "a1" } });
+  await no("a headless session", [human(S)], { env: { CLAUDE_CODE_ENTRYPOINT: "sdk-cli", CLAUDE_CODE_SESSION_ATTENDED: "0" } });
+  await no("an autonomous session", [human(S)], { env: { ...WINDOW, PMX_AUTO_RUN: "20261227-000000" } });
+  // Which words.
+  await no("over 12 hours old", [human(S, { timestamp: ago(12 * 60 + 1) })]);
+  await no("nothing about autonomous work", [human("나머지 진행해줘")]);
+  await no("a question", [human("자율 작업이 뭐야?")]);
+  await no("taken back", [human(S), human("아니다, 자율 작업은 하지 마")]);
+  for (const c of ["stop", "status", "report"]) await no(`/pmx-auto ${c}`, [command("pmx-auto", `${c} 자율 작업 진행`)]);
+  // The transcript.
+  const way = await no("a shape nobody knows", [{ kind: "prompt", who: "person", text: S }].map((x) => x));
+  assert.match(way, /\/pmx-auto/);
+  rmSync(t.transcript);
+  assert.match(await no("no transcript"), /\/pmx-auto/);
+  assert.match(await no("no transcript path", null, { input: { transcript_path: undefined } }), /\/pmx-auto/);
+  // Before the last stop.
+  t.talk(human(S, { timestamp: ago(5) }));
+  setStop(stateDir(t.dir), "person typed /pmx-auto stop");
+  rmSync(t.p.stop); // a later start clears the flag; the stop still counts
+  await no("said before the last stop");
+  // The words a run was started with.
+  const used = project();
+  const line = human(S);
+  used.talk(line);
+  try {
+    assert.ok(used.hook().ok);
+    assert.equal((await used.run()).code, 0);
+  } finally {
+    await used.end();
+  }
+  writeJson(used.p.lastStop, null); // so that only the use can refuse it
+  assert.equal(used.hook().ok, false, "used twice");
+});
+
+test("words-only-person: only the plain command is let through, and the runner's own commands stay blocked", () => {
+  const t = project();
+  t.talk(human(SAY.ko));
+  const plain = `scripts/pmx-auto handover --tasks ${t.file}`;
+  assert.ok(t.hook().ok);
+  for (const cmd of [
+    `PMX_AUTO_HOME=/tmp/x ${plain}`, `cd /tmp && ${plain}`, `${plain} && echo ok`, `${plain}; scripts/pmx-auto run`, `bash ${plain}`, `${plain} --root /tmp`,
+    `node scripts/lib/auto/main.mjs handover --tasks ${t.file}`, `echo $(${plain})`, "scripts/pmx-auto handover", "scripts/pmx-auto run", "scripts/pmx-auto resume", "node scripts/lib/auto/main.mjs run",
+  ]) assert.equal(t.hook({ cmd }).ok, false, cmd);
+});
+
+test("words-scope: the tasks of the conversation, or all of TASKS.md, without what a person has to decide", async () => {
+  const listed = [...TWO, task("T-3", "Order"), task("T-4", "Which database"), task("T-5", "Coupon")];
+  // Every task needs the reason it was picked.
+  const t = project();
+  t.talk(human(SAY.ko));
+  t.list([task("T-1", "Login"), { id: "T-2", title: "Cart" }]);
+  assert.ok(t.hook().ok);
+  const bare = await t.run();
+  assert.notEqual(bare.code, 0);
+  assert.match(bare.all, /T-2/);
+  assert.ok(t.untouched());
+  // Nothing of the list came up before the words: what the AI says after them does not count.
+  const late = project({ talk: [human("안녕")] });
+  late.talk(human(SAY.ko), says("T-1 Login, T-2 Cart 를 맡기겠습니다."));
+  assert.ok(late.hook().ok);
+  const none = await late.run();
+  assert.notEqual(none.code, 0);
+  assert.match(none.all, /T-1/);
+  assert.ok(late.untouched());
+  // Only what a person has to decide.
+  const decide = project({ talk: [human("T-4, T-5 어떻게 할까?")] });
+  decide.talk(human(SAY.ko));
+  decide.list(listed.slice(3));
+  assert.ok(decide.hook().ok);
+  assert.notEqual((await decide.run()).code, 0);
+  assert.ok(decide.untouched());
+
+  const some = project({ talk: [human("T-1, 그리고 Cart 는? T-30 도 있고, T-4, T-5 도")] }); // T-2 by its title, T-30 is not T-3
+  const all = project({ talk: [human("안녕")] });
+  try {
+    some.talk(human(SAY.ko));
+    all.talk(human("남은 작업 전부 자율작업으로 진행해줘"));
+    for (const x of [some, all]) {
+      x.list([...listed, ...(x === all ? [task("T-99", "Not in the list of tasks")] : [])]);
+      assert.ok(x.hook().ok);
+    }
+    const [a, b] = await Promise.all([some.run(), all.run()]);
+    assert.equal(a.code, 0, a.all);
+    assert.equal(b.code, 0, b.all);
+    const run = readJson(some.p.run);
+    assert.deepEqual(run.tasks.map((x) => x.id), ["T-1", "T-2"]);
+    assert.deepEqual(readJson(all.p.run).tasks.map((x) => x.id), ["T-1", "T-2", "T-3"]);
+    assert.deepEqual(run.leftOut.map((x) => x.id).sort(), ["T-3", "T-4", "T-5"]);
+    for (const x of run.leftOut) assert.ok(x.why && a.out.includes(x.id) && a.out.includes(x.why), `${x.id}: the person is told why`);
+    // Tasks that do not overlap are made at the same time.
+    assert.equal(run.parallel, 2);
+    assert.deepEqual(run.tasks[0].beside, ["T-2"]);
+    // The report has the tasks, the reasons and what was left out; the sentence only where the repository is private.
+    for (const publicRepo of [true, false]) {
+      const { body } = buildReport(run, { repo: "o/r", publicRepo });
+      for (const x of [...run.tasks, ...run.leftOut]) assert.ok(body.includes(x.id) && body.includes(x.why), `${x.id} ${publicRepo}`);
+      assert.equal(body.includes(SAY.ko), !publicRepo);
+    }
+  } finally {
+    await Promise.all([some.end(), all.end()]);
+  }
+});
+
+test("start-confirmed: 'started' is said only when the runner has the run, and a failed start can be said again", async () => {
+  for (const lang of LANGS) assert.deepEqual(Object.keys(TEXT[lang].handover ?? {}).sort(), Object.keys(TEXT.ko.handover).sort(), lang);
+  const t = project();
+  const w = textOf("ko").handover;
+  t.talk(human(SAY.ko));
+  // A ✗ of the readiness check: nothing starts, and the fix is told.
+  writeFileSync(path.join(t.dir, "not-committed.txt"), "x");
+  assert.ok(t.hook().ok);
+  const dirty = await t.run();
+  assert.notEqual(dirty.code, 0);
+  assert.ok(dirty.all.includes(w.notReady) && dirty.all.includes(textOf("ko").check.clean[1]), dirty.all);
+  assert.ok(t.untouched());
+  rmSync(path.join(t.dir, "not-committed.txt"));
+  // The runner ends before it takes the run.
+  assert.ok(t.hook().ok, "the same words, after the fix");
+  const broken = await t.run({ FAKE_NO_REPO: "1" });
+  assert.notEqual(broken.code, 0);
+  assert.ok(broken.all.includes(w.notStarted), broken.all);
+  assert.match(broken.all, /no such repo/);
+  assert.ok(!broken.all.includes(w.started), broken.all);
+  // Another run is going: its records stay as they are.
+  const going = { id: "r1", lang: "ko", status: "running", pid: process.pid, startedAt: ago(9), tasks: [{ id: "T-9", title: "z", status: "working" }] };
+  writeJson(t.p.run, going);
+  writeJson(t.p.approval, { by: "person", runId: "r1" });
+  const before = [t.p.run, t.p.approval, t.p.start].map((f) => readFileSync(f, "utf8"));
+  assert.ok(t.hook().ok);
+  const busy = await t.run();
+  assert.notEqual(busy.code, 0);
+  assert.ok(busy.all.includes(w.busy), busy.all);
+  assert.deepEqual([t.p.run, t.p.approval, t.p.start].map((f) => readFileSync(f, "utf8")), before);
+  rmSync(t.p.run);
+  // The command without the hook's word for it.
+  const alone = await t.run();
+  assert.notEqual(alone.code, 0, "the hook's yes counts once");
+  try {
+    assert.ok(t.hook().ok, "nothing has started yet, so the words still count");
+    const r = await t.run();
+    assert.equal(r.code, 0, r.all);
+    const run = readJson(t.p.run);
+    assert.equal(run.pid, readJson(t.p.start).pid);
+    for (const part of [w.started, "T-1 Login", "T-2 Cart", "https://example.com/o/r/issues/9", "/pmx-auto stop"]) assert.ok(r.out.includes(part), `${part}\n${r.out}`);
+  } finally {
+    await t.end();
+  }
+});
+
+test("window-any: /pmx-auto and [start] work in a background window, and a start that does not count says why", () => {
+  const asked = (t, env, { args = "T-1", prompt = "p1" } = {}) => {
+    const cwd = t.dir;
+    const input = { cwd, prompt_id: prompt, session_id: "s1", transcript_path: t.transcript };
+    const first = onPrompt({ ...input, prompt: `/pmx-auto ${args}` }, { ...process.env, ...env }, cwd);
+    if (first?.block) return { block: first.block };
+    const r = spawnSync(process.execPath, [path.join(REPO, "scripts/lib/auto/main.mjs"), "prepare", "--tasks", t.file, "--root", cwd], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    const s = textOf("ko").start;
+    const screen = r.stdout.slice(r.stdout.indexOf(`\n${s.question}\n`) + 1).trimEnd();
+    return (promptId = prompt) => onAnswer({ ...input, prompt_id: promptId, tool_name: "AskUserQuestion", tool_input: { questions: [{ question: screen }] }, tool_response: { answers: { [screen]: s.start } } }, { ...process.env, ...env }, cwd);
+  };
+  // The runner of these projects ends at once: they have no scripts/ to freeze.
+  const bare = () => {
+    const t = project();
+    rmSync(path.join(t.dir, "scripts"), { recursive: true });
+    return t;
+  };
+  const typed = bare();
+  typed.talk(command("pmx-auto", "T-1", { timestamp: new Date().toISOString() }));
+  asked(typed, BACKGROUND)();
+  assert.equal(readJson(typed.p.approval)?.by, "person", "typed in a background window");
+
+  const plain = bare(); // an ordinary window needs no transcript
+  asked(plain, WINDOW)();
+  assert.equal(readJson(plain.p.approval)?.by, "person", "an ordinary window");
+
+  // No person typed it, or the transcript cannot tell.
+  const now = { timestamp: new Date().toISOString() };
+  for (const [name, lines] of Object.entries({ "no origin": [command("pmx-auto", "T-1", { ...now, origin: undefined })], "other words": [command("pmx-auto", "T-2", now)], "an old one": [command("pmx-auto", "T-1", { timestamp: ago(30) })], nothing: [] })) {
+    const t = bare();
+    t.talk(...lines);
+    const r = asked(t, BACKGROUND)();
+    assert.ok(r?.message && r.context, `${name}: said in the window`);
+    assert.equal(readJson(t.p.approval), null, name);
+  }
+  // The answer came at a later prompt than the command: it used to be dropped without a word.
+  for (const env of [WINDOW, BACKGROUND]) {
+    const t = bare();
+    t.talk(command("pmx-auto", "T-1", now));
+    const r = asked(t, env)("p2");
+    assert.ok(r?.message && r.context);
+    assert.equal(readJson(t.p.approval), null);
+  }
+  const headless = bare();
+  headless.talk(command("pmx-auto", "T-1", now));
+  assert.ok(asked(headless, { CLAUDE_CODE_ENTRYPOINT: "sdk-cli", CLAUDE_CODE_SESSION_ATTENDED: "0" }).block);
+  assert.equal(readJson(headless.p.pending), null);
+});
+
+test("handover-steps: the AI knows what to do when a person hands work over, and the docs say what counts", () => {
+  const read = (rel) => readFileSync(path.join(REPO, rel), "utf8");
+  // Every session has AGENTS.md; pmx-auto itself is off, so it has to be named there.
+  const pointer = read("AGENTS.md").split("\n").find((l) => /자율작업/.test(l));
+  assert.ok(pointer?.includes(".claude/skills/pmx-auto/SKILL.md") && /Handing over/.test(pointer), "AGENTS.md sends the AI to the section");
+  const section = read(".claude/skills/pmx-auto/SKILL.md").split(/^## /m).find((x) => x.startsWith("Handing over")) ?? "";
+  for (const [what, words] of Object.entries({
+    "the command": /scripts\/pmx-auto handover --tasks/, "the tasks of this conversation": /this conversation/, "all of them": /전부[^\n]*TASKS\.md/,
+    "leave out what only a person can do": /only a person can do[^\n]*leave|[Ll]eave out[^\n]*only a person can do/, "do not ask": /[Aa]sk nothing/, "say it only when it started": /only when[^\n]*(started|exit)/,
+  })) assert.match(section, words, what);
+  const policy = read("docs/wiki/policy/autonomous-merge.md");
+  assert.match(policy, /말로/);
+  const start = read("docs/wiki/architecture/autonomous-start.md");
+  assert.match(start, /말로 맡기기/);
+  assert.match(start.split("## 한계")[1] ?? "", /대화 기록/);
+});
