@@ -107,7 +107,7 @@ const STOP = "person typed /pmx-auto stop";
 const HUNG_MS = 5 * 60_000;
 
 // A run of one task. leader({ n, commit, stop, block }) is its n-th leader session; reviews: the shell steps of its reviews.
-function night({ lang = "en", leader, reviews = [] }) {
+function night({ lang = "en", leader, reviews = [], verify }) {
   const fake = tmp("ame-");
   gitIn(fake)("init", "-q", "--bare", "-b", "main", "o.git");
   const dir = path.join(fake, "project");
@@ -118,11 +118,13 @@ function night({ lang = "en", leader, reviews = [] }) {
   put(dir, "workflow.config.json", JSON.stringify({ docsLanguage: lang, git: { mode: "fast", mergeInto: "main", needPR: false, autoCommit: false, autoPush: false, autoMerge: true } }));
   put(dir, ".gitignore", ".pmaster/\n");
   put(dir, ".github/workflows/ci.yml", "jobs:\n  a:\n    name: Verify (scripts/verify)\n  b:\n    name: Scan secrets\n");
-  for (const [f, says] of [["verify", "verify: VERIFIED"], ["audit-run", ""], ["worktree-deps", ""]]) put(dir, `scripts/${f}`, `#!/bin/bash\necho "${says}"\n`, 0o755);
+  put(dir, "scripts/verify", '#!/bin/bash\n[ -f "$FAKE/at-verify" ] && . "$FAKE/at-verify" >&2\necho "verify: VERIFIED"\n', 0o755);
+  for (const f of ["audit-run", "worktree-deps"]) put(dir, `scripts/${f}`, "#!/bin/bash\necho\n", 0o755);
   g("add", "-A");
   g("commit", "-qm", "init");
   g("push", "-q", "origin", "HEAD:refs/heads/main");
   g("fetch", "-q", "origin");
+  if (verify) put(fake, "at-verify", verify);
   reviews.forEach((step, i) => step && put(fake, `review-${i + 1}`, step));
 
   const x = { prompts: [], o: (...a) => gitIn(fake)("--git-dir=o.git", ...a) };
@@ -231,6 +233,18 @@ test("early-merge-keeps-fixes: merged and its branch deleted while the run was s
   assert.equal(x.task.status, "merged", x.task.heldReason);
   assert.equal(x.onMain("a.js"), lines("fixed").trim());
   assert.deepEqual(x.own(), [2]);
+  assert.ok(problemOf(x.body, "en").includes(textOf("en").report.earlyChecks("success", 1)), "the review before the stop is told");
+});
+
+test("early-merge-keeps-fixes: merged and its branch deleted while the fix is checked", async () => {
+  const x = await night({
+    leader: firstThenFix, reviews: [REMEMBER + FOUND],
+    verify: `[ -f "$FAKE/first" ] && [ ! -f "$FAKE/pr-1.json" ] && node "${bin}/merge-pr.mjs" 1 squash "$(cat "$FAKE/first")" main delete\n`,
+  });
+  assert.equal(x.task.status, "merged", x.task.heldReason);
+  assert.equal(x.onMain("a.js"), lines("fixed").trim());
+  assert.deepEqual(x.own(), [2]);
+  assert.equal(x.prompts.length, 2, "the leader is not asked again");
 });
 
 test("early-merge-keeps-fixes: the approved criteria hold for the second pull request too", async () => {
@@ -252,6 +266,7 @@ test("early-merge-keeps-fixes: merged into another branch than main is not done"
   assert.equal(x.task.status, "held");
   assert.match(x.task.heldReason, /\bdev\b/);
   assert.equal(x.o("ls-tree", "--name-only", "main", "a.js"), "");
+  assert.equal(x.run.final, undefined, "nothing came to main");
 });
 
 test("early-merge-nothing-left: the task ends as done, and its leader is not asked again", async () => {

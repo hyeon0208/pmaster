@@ -791,7 +791,7 @@ class Runner {
         await this.pass();
       }
       if (!this.stopped()) for (const t of run.tasks.filter((x) => x.status === "held")) this.mergedEarly(t); // since it was held
-      if (!this.stopped() && run.tasks.some((t) => t.status === "merged" || t.mergedEarly)) await this.finalCheck();
+      if (!this.stopped() && run.tasks.some((t) => t.status === "merged" || t.mergedEarly?.some((e) => !e.base))) await this.finalCheck();
       run.status = this.stopped() ? "stopped" : "done";
       if (this.stopped()) run.stopReason = readFileSync(this.p.stop, "utf8").trim().replace(/^\S+ /, "");
     } catch (e) {
@@ -1417,7 +1417,7 @@ class Runner {
     const sha = task.shas.includes(at) ? at : task.pushed;
     const early = {
       pr: task.pr, url: task.prUrl, sha, mergeCommit: view.mergeCommit?.oid, ...(elsewhere(view) && { base: view.baseRefName }),
-      ci: task.ci?.sha === sha ? task.ci.state : null, reviewers: reviewersOn(this.reviews[task.id] ?? [], sha),
+      ci: task.ci?.sha === sha ? task.ci.state : null, reviewers: reviewersOn(Object.values(this.answers), sha), // for the report only: those of an earlier process too
     };
     task.mergedEarly = [...(task.mergedEarly ?? []), early];
     Object.assign(task, { pr: null, prUrl: null, prText: null, pushed: undefined, mergeStarted: null });
@@ -1739,6 +1739,7 @@ class Runner {
       const push = await pushBranch(this.origin, originBranch(run, task), head, { pushed: task.pushed, shouldStop: () => this.stopped() });
       if (push.ok) task.pushed = head;
       if (this.stopped()) return this.save();
+      if (!push.ok && this.mergedEarly(task)) continue; // merged since it was asked, and its branch deleted
       if (!push.ok) return this.hold(task, `push failed: ${this.publicWords(push.err)}`, task.pr);
       const prProblem = this.pullRequest(task, wt, originBranch(run, task));
       if (prProblem) return this.hold(task, prProblem);
