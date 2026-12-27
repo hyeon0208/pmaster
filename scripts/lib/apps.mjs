@@ -73,7 +73,8 @@ export function appProblems(config) {
 }
 
 const refOf = (stack, roles) => `docs/reference-code/${STACKS[stack]?.area ?? (roles.includes("screen") ? "frontend" : "backend")}/${stack}/`;
-const app = ({ path: at, stack, roles, check }) => ({ path: at, stack, roles, reference: refOf(stack, roles), check });
+// old: made from the old settings, not from the list.
+const app = ({ path: at, stack, roles, check, old = false }) => ({ path: at, stack, roles, reference: refOf(stack, roles), check, old });
 
 function usesNext(file) {
   try {
@@ -95,9 +96,9 @@ function oldApps(root, stack = {}) {
   const oneApp = back !== undefined && back === front && STACKS[back]?.canServe === true;
   const apps = [];
   if (back !== undefined && !oneApp) {
-    apps.push(app({ path: gradle || (!STACKS[back]?.canServe && has("backend")) ? "backend" : null, stack: back, roles: ["server"], check: has("backend/gradlew") ? GRADLE_TEST : undefined }));
+    apps.push(app({ path: gradle || (!STACKS[back]?.canServe && has("backend")) ? "backend" : null, stack: back, roles: ["server"], check: has("backend/gradlew") ? GRADLE_TEST : undefined, old: true }));
   }
-  if (front !== undefined) apps.push(app({ path: pkg ? "frontend" : null, stack: front, roles: oneApp ? ["screen", "server"] : ["screen"], check: pkg ? NPM_CHECK : undefined }));
+  if (front !== undefined) apps.push(app({ path: pkg ? "frontend" : null, stack: front, roles: oneApp ? ["screen", "server"] : ["screen"], check: pkg ? NPM_CHECK : undefined, old: true }));
   return apps;
 }
 
@@ -106,11 +107,13 @@ export const isListed = (config) => config?.apps !== undefined;
 export const listedApps = (config) => (Array.isArray(config?.apps) ? config.apps : []).filter(usable).map((a) => app({ ...a, check: STACKS[a.stack]?.check }));
 export const appsOf = (root, config = readConfig(root)) => (isListed(config) ? listedApps(config) : oldApps(root, config?.stack));
 
-// The app a file is in: the deepest folder. Design pages are not code of the app they may lie in.
+// The app a file is in: the deepest folder. Design pages are not code of the app they may lie in, but code beside them is;
+// a project without the list leaves the whole of frontend/design/ out, as it always did.
+const DESIGN_PAGE = /^(frontend\/)?design\/.+\.(html|pen|md)$/;
 export function ownerOf(apps, file) {
   const inside = apps.filter((a) => a.path === "." || (a.path !== null && file.startsWith(`${a.path}/`)));
   const owner = inside.sort((a, b) => depth(b) - depth(a))[0];
-  if (owner && [".", "frontend"].includes(owner.path) && /^(frontend\/)?design\//.test(file)) return undefined;
+  if (owner && [".", "frontend"].includes(owner.path) && (owner.old ? /^frontend\/design\// : DESIGN_PAGE).test(file)) return undefined;
   return owner;
 }
 const depth = (a) => (a.path === "." ? 0 : a.path.split("/").length);
@@ -123,18 +126,20 @@ export function designFolder(root, files) {
   return has("design") || (root !== null && isListed(readConfig(root))) ? "design" : "frontend/design";
 }
 
-const real = (p) => { try { return realpathSync(p); } catch { return null; } };
+const real = (p) => { try { return realpathSync.native(p); } catch { return null; } }; // native: the spelling on the disk
 function isInside(root, file) {
   const rel = path.relative(real(root) ?? root, real(file) ?? file);
   return rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
 
-// Why the folder of an app cannot be used, or null.
+// Why the folder of an app cannot be used, or null. Changed files come from git under the folder's own name, so a link inside
+// the project or another spelling (Web for web, where the disk takes both) would find the folder but none of its changes.
 function folderProblem(root, { path: at }) {
   const dir = path.join(root, at);
   if (!existsSync(dir) || !statSync(dir).isDirectory()) return `there is no folder ${at}/`;
   if (!isInside(root, dir)) return `${at}/ is a link to a place outside the project`;
-  return null;
+  const own = path.relative(real(root) ?? root, real(dir) ?? dir).split(path.sep).join("/") || ".";
+  return own === at ? null : `the folder's own name is ${own}/, so write "path": "${own}"`;
 }
 
 // Why an app of the list cannot be checked, or null: a slip in the list must fail, not take the check away.

@@ -16,10 +16,21 @@ function readPackage(dir) {
 const rootScripts = (root) => readPackage(root).scripts ?? {};
 
 // A package with dependencies but no node_modules cannot run its scripts yet.
-function needsInstall(dir) {
-  const pkg = readPackage(dir);
+function needsInstall(root, dir) {
+  const pkg = readPackage(path.join(root, dir));
   const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).length;
-  return deps > 0 && !existsSync(path.join(dir, "node_modules"));
+  return deps > 0 && !existsSync(path.join(root, installFolder(root, dir), "node_modules"));
+}
+
+// Where the packages of a folder are installed: in it, or for a package of an npm workspace in the folder above it that
+// has the workspace.
+function installFolder(root, dir) {
+  const own = ["node_modules", "package-lock.json"].some((f) => existsSync(path.join(root, dir, f)));
+  for (let at = dir; !own && at !== "."; ) {
+    at = path.posix.dirname(at);
+    if (readPackage(path.join(root, at)).workspaces) return at;
+  }
+  return dir;
 }
 
 function tfDirs(root) {
@@ -47,18 +58,22 @@ function templateDirs(root) {
 // A configured check runs when a changed path is under one of its folders ("dir/") or equals one of its paths.
 const matches = (c, changed) => changed.some((f) => c.paths.some((p) => (p.endsWith("/") ? f.startsWith(p) : f === p)));
 
+const RUNS_API = /\bnpm run check:api(?![\w:-])/;
+
 // The default check of each app that has a changed file. A server change can make the API types a screen app generated from
-// it stale, so every screen app that is not checked itself runs its check:api.
+// it stale, so every screen app runs its check:api then, unless its own check runs and has it.
 function appChecks({ root, apps, listed, changed, all }) {
   const touched = (app) => all || changed.some((f) => ownerOf(apps, f) === app);
   const inServer = (f) => ownerOf(apps, f)?.roles.includes("server") ?? (!listed && f.startsWith("backend/"));
   const serverChanged = all || changed.some(inServer);
   const row = (app, name, cmd) => ({ name, cwd: app.path, cmd, needs: app.check.needs, nodeModules: app.check.npm ? app.path : undefined });
   return apps.filter((app) => app.check).flatMap((app) => {
-    if (touched(app)) return [row(app, checkName(app), app.check.cmd)];
-    // A project without the list always ran it, script or not.
-    const hasApi = app.check.npm && app.roles.includes("screen") && (!listed || readPackage(path.join(root, app.path)).scripts?.["check:api"]);
-    return serverChanged && hasApi ? [row(app, checkName(app, "check-api"), "npm run check:api")] : [];
+    const own = touched(app) ? [row(app, checkName(app), app.check.cmd)] : [];
+    if (!serverChanged || !app.check.npm || !app.roles.includes("screen")) return own;
+    const scripts = readPackage(path.join(root, app.path)).scripts ?? {};
+    // A project without the list: as it always was, script or not, and never beside the app's own check.
+    const wanted = listed ? scripts["check:api"] && !(own.length && RUNS_API.test(scripts.check)) : !own.length;
+    return wanted ? [...own, row(app, checkName(app, "check-api"), "npm run check:api")] : own;
   });
 }
 
@@ -82,7 +97,8 @@ export function selectChecks({ root, changed, all, mergeBase, head, config = {} 
   const has = (dir) => existsSync(path.join(root, dir));
   const listed = isListed(config);
   const apps = appsOf(root, config);
-  const inApp = (f) => (listed ? ![undefined, "."].includes(ownerOf(apps, f)?.path) : /^(backend|frontend)\//.test(f));
+  // The root checks read the project's own docs, scripts and plans, also when an app lies there.
+  const inApp = (f) => (/^(docs|scripts|product)\//.test(f) ? false : listed ? ![undefined, "."].includes(ownerOf(apps, f)?.path) : /^(backend|frontend)\//.test(f));
   const otherChanged = all || changed.some((f) => !inApp(f));
   const tfChanged = all || changed.some((f) => f.endsWith(".tf"));
   const checks = [];
@@ -161,8 +177,8 @@ export async function runCheck(check, root, logPath, env = {}) {
   if (missing.length) {
     return { ...base, status: "inconclusive", reason: `missing ${missing.join(", ")}. Run scripts/doctor for install steps.` };
   }
-  if (check.nodeModules && needsInstall(path.join(root, check.nodeModules))) {
-    return { ...base, status: "inconclusive", reason: `no node_modules in ${check.nodeModules}. Run npm ci there.` };
+  if (check.nodeModules && needsInstall(root, check.nodeModules)) {
+    return { ...base, status: "inconclusive", reason: `no node_modules in ${installFolder(root, check.nodeModules)}. Run npm ci there.` };
   }
   return { ...base, ...(await runWithRetry(check.cmd, path.join(root, check.cwd), logPath, 1200, env)) };
 }

@@ -9,9 +9,10 @@ import path from "node:path";
 import { INDEX_MARK, indexText, writeIndex } from "../lib/docs-index.mjs";
 import { postToolUse } from "../lib/docs-guard.mjs";
 import { mergeConfig } from "../lib/install/update.mjs";
+import { touchesScreen } from "../lib/review/lineup.mjs";
 import { taskStage } from "../lib/status.mjs";
 import { featureState } from "../lib/task-state.mjs";
-import { selectChecks } from "../lib/verify/checks.mjs";
+import { runCheck, selectChecks } from "../lib/verify/checks.mjs";
 import { tempDir } from "./temp-dir.mjs";
 import { commit, fakeBin, lastResult, sh, tempProject, verify, write } from "./verify-helpers.mjs";
 
@@ -105,10 +106,70 @@ test("app-checks: a server change runs check:api of every screen app that has it
   const dir = project({ "web/package.json": pkg(api), "admin/package.json": pkg(api), "shop/package.json": pkg(), ...GRADLE });
   const admin = { ...WEB, path: "admin" }, shop = { ...WEB, path: "shop" };
   assert.deepEqual(names(dir, { apps: [WEB, admin, shop, SERVER] }, ["backend/A.kt"]).sort(), ["admin-check-api", "backend-test", "web-check-api"]);
-  assert.deepEqual(names(dir, { apps: [WEB, admin, SERVER] }, ["backend/A.kt", "web/a.ts"]).sort(), ["admin-check-api", "backend-test", "web-check"], "web's own check has it");
+  assert.deepEqual(names(dir, { apps: [WEB, admin, SERVER] }, ["backend/A.kt", "web/a.ts"]).sort(), ["admin-check-api", "backend-test", "web-check", "web-check-api"], "web's own check does not say it runs it");
+  const both = project({ "web/package.json": pkg({ check: "npm run check:api && npm run lint", "check:api": "y" }), ...GRADLE });
+  assert.deepEqual(names(both, { apps: [WEB, SERVER] }, ["backend/A.kt", "web/a.ts"]).sort(), ["backend-test", "web-check"], "web's own check runs it");
+  assert.deepEqual(names(both, { apps: [WEB, SERVER] }, ["backend/A.kt"]).sort(), ["backend-test", "web-check-api"]);
   assert.deepEqual(names(dir, { apps: [SERVER] }, ["backend/A.kt"]), ["backend-test"]);
   const run = picked(dir, { apps: [WEB, SERVER] }, ["backend/A.kt"]).find((c) => c.name === "web-check-api");
   assert.deepEqual([run.cwd, run.cmd], ["web", "npm run check:api"]);
+});
+
+test("app-checks: stale API types fail when the server and the screen app change together, though the app's own check passes", () => {
+  const fail = 'node -e "process.exit(1)"';
+  const dir = tempProject({ "web/package.json": pkg({ check: 'node -e "process.exit(0)"', "check:api": fail }), ...GRADLE, "workflow.config.json": config([WEB, SERVER]) });
+  commit(dir, { "web/a.ts": "export const a = 1;\n", "backend/A.kt": "class A\n" });
+  const r = verify(dir);
+  assert.equal(r.status, 1, r.stdout);
+  const status = Object.fromEntries(lastResult(dir).checks.map((c) => [c.name, c.status]));
+  assert.equal(status["web-check"], "pass");
+  assert.equal(status["web-check-api"], "fail");
+});
+
+test("app-checks: an app of an npm workspace is checked with the packages installed at the top", async () => {
+  const shop = { "apps/shop/package.json": pkg({ check: 'node -e "process.exit(0)"' }, { dependencies: { x: "1.0.0" } }) };
+  const run = async (dir) => {
+    const check = picked(dir, { apps: [{ ...WEB, path: "apps/shop" }] }, ["apps/shop/a.ts"])[0];
+    return runCheck(check, dir, path.join(dir, "check.log"));
+  };
+  const top = JSON.stringify({ private: true, workspaces: ["apps/*"] });
+  assert.equal((await run(project({ ...shop, "package.json": top, "node_modules/x/index.js": "" }))).status, "pass");
+  const bare = await run(project({ ...shop, "package.json": top }));
+  assert.equal(bare.status, "inconclusive");
+  assert.match(bare.reason, /no node_modules in \.\. /, "where to install");
+  const own = await run(project({ ...shop, "package.json": pkg(), "node_modules/x/index.js": "" }));
+  assert.match(own.reason, /no node_modules in apps\/shop/, "not a workspace: the app installs its own");
+});
+
+test("app-checks: the root checks still run for the project's docs and scripts when an app lies there", () => {
+  const dir = project({ "package.json": pkg({ "check:docs": "x" }), "docs/package.json": pkg(), "scripts/package.json": pkg(), "web/package.json": pkg() });
+  const all = (at, file) => selectChecks({ root: dir, changed: [file], all: false, mergeBase: "x", head: "x", config: { apps: [{ ...WEB, path: at }] } }).map((c) => c.name);
+  assert.deepEqual(all("docs", "docs/wiki/index.md"), ["docs-check", "root-check-docs"]);
+  assert.deepEqual(all("scripts", "scripts/a.mjs"), ["scripts-check", "root-check-docs"]);
+  assert.deepEqual(all("web", "web/a.ts"), ["web-check"]);
+});
+
+test("app-checks: only the pages of the design folder are left out of an app at the root, not code beside them", () => {
+  const dir = project({ "package.json": pkg() });
+  const root = { apps: [{ path: ".", stack: "nextjs", roles: ["screen"] }] };
+  for (const f of ["design/tokens.ts", "design/ui/Button.tsx"]) assert.deepEqual(names(dir, root, [f]), ["app-check"], f);
+  for (const f of ["design/cart/index.html", "frontend/design/cart/index.html", "design/AGENTS.md"]) assert.deepEqual(names(dir, root, [f]), [], f);
+});
+
+test("app-checks: a path that is not the folder's own name fails, since no changed file would be in it", () => {
+  const files = { "apps/web/package.json": pkg({ check: 'node -e "process.exit(1)"' }) };
+  const linked = tempProject({ ...files, "workflow.config.json": config([WEB]) });
+  symlinkSync("apps/web", path.join(linked, "web"));
+  commit(linked, { "apps/web/a.ts": "" });
+  const r = verify(linked);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /apps "web".*apps\/web/);
+  // Where the disk does not tell upper from lower case, Web/ is found too; elsewhere there is no such folder.
+  const spelled = tempProject({ "web/package.json": pkg({ check: 'node -e "process.exit(1)"' }), "workflow.config.json": config([{ ...WEB, path: "Web" }]) });
+  commit(spelled, { "web/a.ts": "" });
+  const s = verify(spelled);
+  assert.equal(s.status, 1, s.stdout);
+  assert.match(s.stdout, /apps "Web"/);
 });
 
 test("app-checks: a file belongs to the deepest app folder that holds it", () => {
@@ -272,6 +333,9 @@ test("app-readers: the review sees a screen or a server by the app a file is in"
   const server = { "api/src/main/App.kt": "class App\n" };
   assert.doesNotMatch(lineup(review(server)), /screen/);
   assert.match(review({ ...client, ...server }), /^Reviewers: \d \(size large/m, "a screen app and a server app together");
+  const apps = [{ path: ".", stack: "nextjs", roles: ["screen"] }, { ...SERVER, path: "api" }];
+  for (const f of ["compose.yaml", "workflow.config.json", "infra/main.tf", "scripts/verify", ".github/workflows/ci.yml", "docs/a.png", "README.md"]) assert.equal(touchesScreen([f], apps), false, `${f} is not the root app's code`);
+  for (const f of ["src/client.ts", "middleware.ts", "next.config.mjs", "public/logo.png"]) assert.equal(touchesScreen([f], apps), true, f);
 });
 
 test("app-readers: a design page waits for its approval in the project's one design folder, which the wiki index names", () => {
