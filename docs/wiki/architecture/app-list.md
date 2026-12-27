@@ -48,7 +48,7 @@ flowchart LR
 
 ## 새 프로젝트
 
-`pmx-init`은 화면을 `web/`, 서버를 `backend/`, 디자인 규칙을 `design/`에 만들고 `apps`에 화면부터 적는다. pmaster 저장소의 원본은 `frontend/`와 `templates/frontend/nextjs/`에 그대로 있고, 만들 때 `install.mjs`의 `mapPath`(자리)와 `inFolders`(글 속의 이름)가 바꾼다. 원본에 폴더 이름을 새로 적으면 `inFolders`도 고친다. 빠뜨리면 `scripts/test/app-new-project.test.mjs`의 `app-new`가 실패한다. 답 파일이 `design: none`이면 `design/`을 만들지 않는다.
+`pmx-init`은 화면을 `web/`, 서버를 `backend/`, 디자인 규칙을 `design/`에 만들고 `apps`에 화면부터 적는다. pmaster 저장소의 원본은 `frontend/`와 `templates/frontend/nextjs/`에 그대로 있고, 만들 때 `install.mjs`의 `mapPath`(자리)와 `inFolders`(글 속의 이름)가 바꾼다. 원본에 폴더 이름을 새로 적으면 `inFolders`도 고친다. 빠뜨리면 `scripts/test/app-new-project.test.mjs`의 `app-new`가 실패한다. 화면이 없거나 답이 `design: none`이면 `design/`을 만들지 않는다.
 
 ## 디자인 폴더
 
@@ -56,6 +56,7 @@ flowchart LR
 
 ## 한계
 
+- 연결한(`--adopt`) 프로젝트의 CODEOWNERS는 lint·구조 규칙 줄을 아직 `frontend/`, `backend/` 폴더가 있는지로 넣는다(T-208). `pmx-init`으로 만든 프로젝트는 화면이 어느 폴더에 있든 넣는다.
 - `scripts/dev-up`은 화면 앱의 compose 서비스 이름이 폴더 이름과 같다고 본다. 서버 앱이 여럿이면 `gradlew`가 있는 첫 앱을 띄운다.
 
 왜: `docs/adr/0045`(역할 이름의 폴더와 목록), `0048`(`stack`과 함께 쓰지 않음), `0049`(디자인 폴더).

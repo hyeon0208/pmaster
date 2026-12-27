@@ -34,8 +34,11 @@ test("app-new: screens go in web/ and design rules in design/, for both screen s
     assert.deepEqual([...files.keys()].filter((f) => /^(frontend|web\/design)\//.test(f)), [], raw.frontend);
     assert.equal(files.has("design/app.pen"), false);
   }
-  const server = topFolders(planFiles(answersOf(SERVER)));
-  assert.deepEqual(["web", "backend", "design", "frontend"].filter((d) => server.has(d)), ["backend"]);
+  // An answers file may ask for the design step without screens, or leave "design" out (it means ai).
+  for (const design of [SERVER.design, "ai", undefined]) {
+    const server = topFolders(planFiles(answersOf({ ...SERVER, design })));
+    assert.deepEqual(["web", "backend", "design", "frontend"].filter((d) => server.has(d)), ["backend"], `server only, design ${design}`);
+  }
   const screens = topFolders(planFiles(answersOf(SCREENS)));
   assert.deepEqual(["web", "backend", "design", "frontend"].filter((d) => screens.has(d)), ["web", "design"]);
 });
@@ -258,6 +261,33 @@ test("app-update: a project made with web/ gets later updates in web/ and design
     commitAll(proj);
     assert.deepEqual(preview(), [], JSON.stringify(next.apps));
   }
+});
+
+test("app-update: one more screen app in the list does not take the place of the app the project was made with", () => {
+  for (const design of ["ai", "none"]) {
+    const proj = initProject({ answers: { ...SPLIT, design } });
+    const preview = () => { commitAll(proj); const r = update(proj, ["--source", source(), "--to", "v1.2.0"]); assert.equal(r.status, 0, r.stdout + r.stderr); return inFolders(planned(r.stdout)); };
+    const { apps, ...rest } = JSON.parse(read(proj, "workflow.config.json"));
+    const list = (...screens) => write(proj, "workflow.config.json", JSON.stringify({ ...rest, apps: [...screens.map((p) => ({ path: p, stack: "react-vite", roles: ["screen"] })), ...apps.filter((app) => app.path === "backend")] }));
+    list("frontend", "web");
+    assert.deepEqual(preview(), [], `design ${design}: a second app in frontend/`);
+    git(proj, "mv", "web", "apps-shop");
+    write(proj, ".github/workflows/ci.yml", read(proj, ".github/workflows/ci.yml").replaceAll("cd web", "cd apps-shop"));
+    list("admin", "web", "apps-shop");
+    assert.deepEqual(preview().filter(({ file }) => file !== "design/AGENTS.md"), [], `design ${design}: moved, and CI installs it there`);
+  }
+});
+
+test("app-update: a server-only project gets no design folder, and an older one keeps its rules", () => {
+  const proj = initProject({ answers: { ...SERVER, design: "ai" } });
+  const later = update(proj, ["--source", source(), "--to", "v1.2.0"]);
+  assert.equal(later.status, 0, later.stdout + later.stderr);
+  assert.deepEqual(inFolders(planned(later.stdout)), []);
+  const src = v210();
+  const older = madeAt(src, "v2.1.0", { ...SERVER, design: "ai" });
+  const r = update(older, ["--project", older, "--source", src, "--to", "v2.2.0"], { script: path.join(src, "scripts/pmx-update") });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(inFolders(planned(r.stdout)), [{ kind: "replace", file: "frontend/design/AGENTS.md" }]);
 });
 
 test("app-update: the settings of a project without the list do not get one", () => {

@@ -145,18 +145,26 @@ export function trackedFiles(src) {
 
 export const under = (f, dir) => f === dir || f.startsWith(`${dir}/`);
 
-// Where a project has its screens and its design pages (docs/adr/0045, 0049). A project made before keeps its folders: an
-// update plans its files for the places it has. pmaster's own sources lie in the old places.
+// Where a project has its screens and its design pages (docs/adr/0045, 0049); design is null without screens.
+// pmaster's own sources lie in the old places.
 const NEW_FOLDERS = { web: "web", design: "design" };
 const OLD_FOLDERS = { web: "frontend", design: "frontend/design" };
-export function foldersOf(project, record) {
+const newFolders = (a) => ({ ...NEW_FOLDERS, design: a.frontend === "none" ? null : NEW_FOLDERS.design });
+
+// The same for a project that is there: an update plans its files for the places it has. The screens are those of the app
+// the project was made with: other apps in its list may have any name, so the folder its CI installs says where that app is.
+export function foldersOf(a, project, record) {
   const has = (f) => existsSync(path.join(project, f));
   const isOld = !isListed(readConfig(project)) && (has("frontend") || !has("web"));
-  const screens = appsOf(project).filter((app) => app.roles.includes("screen")).map((app) => app.path);
-  const web = isOld ? OLD_FOLDERS.web : ["frontend", "web"].find((f) => screens.includes(f)) ?? screens[0] ?? NEW_FOLDERS.web;
   const placed = [OLD_FOLDERS.design, NEW_FOLDERS.design].find((f) => record?.files?.[`${f}/AGENTS.md`]);
+  const madeWith = placed === OLD_FOLDERS.design || (!placed && isOld) ? OLD_FOLDERS : NEW_FOLDERS;
+  const ci = path.join(project, ".github/workflows/ci.yml");
+  const installed = has(".github/workflows/ci.yml") ? [...readFileSync(ci, "utf8").matchAll(/\(cd ([\w@.\/-]+) && npm ci\)/g)].map((m) => m[1]) : [];
+  const listed = appsOf(project).filter((app) => app.path && app.roles.includes("screen")).map((app) => app.path);
+  const from = installed.length ? installed : listed;
+  const web = from.includes(madeWith.web) ? madeWith.web : from[0] ?? madeWith.web;
   if (has(OLD_FOLDERS.design)) return { web, design: OLD_FOLDERS.design };
-  return { web, design: placed ?? (isOld ? OLD_FOLDERS : NEW_FOLDERS).design };
+  return { web, design: placed ?? (a.frontend === "none" ? null : madeWith.design) };
 }
 
 // Source path -> project path, or null when the file is not copied.
@@ -167,8 +175,7 @@ function mapPath(f, a, folders) {
     "AGENTS.md", "CLAUDE.md", "SKILLS.md", "THIRD_PARTY_NOTICES.md", "package.json", "package-lock.json", "workflow.schema.json", "docs/configuration.md",
     "docs/how-it-works.md", "docs/documents.md", "docs/wiki/README.md", "product/README.md", "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep"];
   if (fixed.includes(f) || expertsFor(a).includes(f)) return f;
-  // The rules of the design folder come only with design ai, whatever the frontend is.
-  if (under(f, "frontend/design")) return a.design === "ai" && /\/(AGENTS|CLAUDE)\.md$/.test(f) ? `${folders.design}${f.slice("frontend/design".length)}` : null;
+  if (under(f, "frontend/design")) return a.design === "ai" && folders.design && /\/(AGENTS|CLAUDE)\.md$/.test(f) ? `${folders.design}${f.slice("frontend/design".length)}` : null;
   if (a.docsLanguage !== "en" && (f === `docs/how-it-works.${a.docsLanguage}.md` || f === `docs/documents.${a.docsLanguage}.md`)) return f;
   if (skills.some((s) => under(f, `.claude/skills/${s}`))) return f;
   // Of docs/wiki/ only the rules (fixed): the pages are about pmaster itself.
@@ -353,7 +360,7 @@ const labels = {
 };
 
 // answers (normalized) -> Map(project path -> { data: Buffer, mode }), sorted by path.
-export function planFiles(a, src = PMASTER, folders = NEW_FOLDERS) {
+export function planFiles(a, src = PMASTER, folders = newFolders(a)) {
   const skills = skillsFor(a);
   const files = new Map();
   for (const [f, mode] of trackedFiles(src)) {
