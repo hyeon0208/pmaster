@@ -412,9 +412,9 @@ export async function reviewCommit(ctx, seats) {
       resumeNote: TIME_LIMIT,
     }, { shouldStop });
     const { answer, problem, blocks } = judgeAnswer(r.structured, r);
-    if (problem) return refused({ noAnswer: r.ok ? "empty" : ["timeout", "stopped"].includes(r.cut) ? r.cut : "failed", error: problem, session: sessionEnd(r) }, blocks);
+    if (problem) return refused({ noAnswer: r.ok ? "empty" : ["timeout", "stopped"].includes(r.cut) ? r.cut : "failed", error: problem, session: sessionEnd(r), ...(r.leftovers && { leftovers: r.leftovers }) }, blocks);
     const counted = withIds(answer, seat, ctx.round);
-    return { ...base, ok: true, ...counted, ...withOutsideBlocks(counted), cost: r.cost, ...(!r.ok && { session: sessionEnd(r) }) };
+    return { ...base, ok: true, ...counted, ...withOutsideBlocks(counted), cost: r.cost, ...(r.leftovers && { leftovers: r.leftovers }), ...(!r.ok && { session: sessionEnd(r) }) };
   };
   // Kept at once and down to the disk, not when all have answered (up to an hour later): when the computer goes off in
   // between, a resume finds a critical finding only in this file (unkeptReviews). Written in place, not renamed from a

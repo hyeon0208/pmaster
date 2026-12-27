@@ -74,7 +74,7 @@ flowchart TD
 | [검토자](autonomous-review.md) | `auto/review.mjs`, `auto/gate.mjs`(`openCriticals`), `auto/claude.mjs`(`handedIn`, `limitOf`), `review/`의 모든 파일, `cross-review.mjs` |
 | [시작과 알림](autonomous-start.md) | `auto/hook.mjs`, `auto/words.mjs`, `auto/person-decides.mjs`, `auto/notify.mjs`, `auto/text.mjs`, `auto/watch.mjs`, `auto/report.mjs`, `auto/state.mjs`(`runAlive`), `auto/ci.mjs`(`branchRules`), `scripts/pmx-auto`와 스킬 |
 | [이어 가기](autonomous-resume.md) | `auto/record.mjs`, `auto/state.mjs`, `auto/criteria.mjs`(`changedCriteria`), `auto/freeze.mjs`(`hashDir`) |
-| [세션과 작업 폴더](autonomous-sessions.md) | `auto/claude.mjs`, `auto/freeze.mjs`, `auto/check-logs.mjs`, `auto/report.mjs`(실패한 검사의 이름) |
+| [세션과 작업 폴더](autonomous-sessions.md) | `auto/claude.mjs`, `auto/leftovers.mjs`, `auto/freeze.mjs`, `auto/check-logs.mjs`, `auto/report.mjs`(실패한 검사의 이름) |
 
 ## 판정 장치 고정
 

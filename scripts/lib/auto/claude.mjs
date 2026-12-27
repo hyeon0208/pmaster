@@ -7,6 +7,7 @@ import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { anyRunning, groupOf, signalAll } from "../verify/run.mjs";
+import { watchCommands } from "./leftovers.mjs";
 
 export function limitOf(lastRate, result) {
   const info = lastRate?.rate_limit_info;
@@ -142,7 +143,8 @@ const LEFTOVER_MS = 5000; // after claude ended, how long a process it left may 
 // The prompt goes in on standard input: the operating system limits how long arguments may be (T-127).
 // claude runs in its own process group. At the time limit or a person's stop the group and every descendant are cut
 // (SIGTERM, SIGKILL after graceMs) and the result is not ok (cut: "timeout" | "stopped"). When claude ended but a
-// process it left still holds the output, that group is cut too and the result stands (cut: "leftover").
+// process it left still holds the output, that group is cut too and the result stands (cut: "leftover"). However it
+// ended, what the AI's commands left running is ended before the result is given (leftovers.mjs).
 export function runClaude(opts) {
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", opts.permissionMode ?? "auto"];
   if (opts.settings) args.push("--settings", opts.settings);
@@ -159,22 +161,24 @@ export function runClaude(opts) {
     let exitCode = null;
     let done = false;
     let leftover = null;
+    const commands = child.pid > 0 ? watchCommands(child.pid) : null;
     const stopTimers = () => {
       clearTimeout(timer);
       clearTimeout(leftover);
       clearInterval(poll);
     };
-    const end = () => {
+    const end = async () => {
       if (done) return;
       done = true;
       stopTimers();
       if (cut) signalAll(child.pid, procs, "SIGKILL"); // what left the group and ignored SIGTERM
       child.stdout.destroy();
       child.stderr.destroy();
+      const leftovers = (await commands?.end()) ?? null;
       const p = parseStream(out, { cwd: opts.cwd });
       const ok = p.ok && cut !== "timeout" && cut !== "stopped";
       const why = cut === "timeout" ? `timed out after ${Math.round(opts.timeoutMs / 1000)}s` : cut === "stopped" ? "stopped" : null;
-      resolve({ ...p, ok, cut, exitCode, error: ok ? null : (why ?? (err.trim().split("\n").pop() || p.text.slice(0, 300) || `exit ${exitCode}`)) });
+      resolve({ ...p, ok, cut, leftovers, exitCode, error: ok ? null : (why ?? (err.trim().split("\n").pop() || p.text.slice(0, 300) || `exit ${exitCode}`)) });
     };
     // A pid only after a successful spawn: process.kill(-0) would signal the runner's own group.
     const kill = (why) => {
@@ -201,6 +205,7 @@ export function runClaude(opts) {
       if (done) return;
       done = true;
       stopTimers();
+      commands?.end();
       resolve({ ...parseStream(""), ok: false, error: e.code === "ENOENT" ? "claude CLI not found" : e.message });
     });
     child.stdin.on("error", () => {}); // claude ended before it read all of it: how it ended says why
@@ -223,7 +228,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // waiting is returned so the per-task time limit can leave it out (intent 5). shouldStop() ends the wait early.
 export async function runWithLimits(opts, { now = () => Date.now(), wait = sleep, shouldStop = () => false, log = () => {} } = {}) {
   let waited = 0;
-  let r = await runClaude(opts);
+  const run = async (o) => {
+    const res = await runClaude(o);
+    if (res.leftovers) log({ event: "leftovers", ...res.leftovers });
+    return res;
+  };
+  let r = await run(opts);
   while (r.limit?.type === "five_hour" && !shouldStop()) {
     const until = r.limit.resetsAt ? r.limit.resetsAt * 1000 + 60_000 : now() + 30 * 60_000;
     log({ event: "limit-wait", until: new Date(until).toISOString() });
@@ -233,7 +243,7 @@ export async function runWithLimits(opts, { now = () => Date.now(), wait = sleep
       waited += step;
     }
     if (shouldStop()) break;
-    r = await runClaude({ ...opts, resume: r.sessionId ?? opts.resume, prompt: `Continue where you stopped (the usage limit has reset).${opts.resumeNote ? ` ${opts.resumeNote}` : ""}` });
+    r = await run({ ...opts, resume: r.sessionId ?? opts.resume, prompt: `Continue where you stopped (the usage limit has reset).${opts.resumeNote ? ` ${opts.resumeNote}` : ""}` });
   }
   return { ...r, waitedMs: waited };
 }
