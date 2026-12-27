@@ -16,3 +16,7 @@ T-120: 재개한 최종 점검이 먼저 온 답을 이어 쓰기.
 - 2026-12-27 approved: intent and acceptance (5 items) by 자율 작업
 - 2026-12-27 approved: acceptance (bug, 5 items) by 자율 작업
 - 2026-12-27 red: 새 테스트 10개가 고치기 전 코드에서 모두 실패함. 재개한 최종 점검이 앞의 지적을 묻지 않고 치명적 0건으로 끝남
+- 2026-12-27 fix: `main.mjs`의 `restore`가 `final/reviews/`의 치명적 지적을 `finalBefore`로 이어받고, `finalCheck`가 새 검토자에게 물은 뒤 닫히지 않은 것을 이번 점검의 지적으로 셈. 점검을 하지 못한 길(`failed`)도 이어받은 지적과 이미 온 답의 지적을 적음
+- 2026-12-27 확인 못 함: 실제 밤샘 실행의 최종 점검을 끊고 재개해 지적이 이어지는 것 (가짜 `gh`·`claude`로만 확인)
+- 2026-12-27 self-correct: nothing due
+- 2026-12-27 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함

@@ -1174,7 +1174,7 @@ test("final-finding-unchecked: a resumed check with too few answers tells the fi
 });
 
 test("final-finding-other-seat: a seat without a folder does not hide what another one found", async () => {
-  for (const perspective of ["goal", "security"]) {
+  for (const perspective of ["together", "security"]) {
     const p = await cutInFinal();
     environ(p);
     const run = p.run();
@@ -1194,7 +1194,7 @@ test("final-finding-other-seat: a seat without a folder does not hide what anoth
       console.log = log;
     }
     assert.deepEqual([run.final.verify, run.final.reviewers, run.final.criticals], ["VERIFIED", 1, 1], perspective);
-    assert.match(run.final.failed, perspective === "goal" ? /^the copy failed; TOLD-TITLE$/ : /^the copy failed; a security problem/);
+    assert.match(run.final.failed, perspective === "together" ? /^the copy failed; TOLD-TITLE$/ : /^the copy failed; a security problem/);
     assert.deepEqual(run.tasks.map((t) => t.id), ["T-1"], "no fix task");
     const report = (publicRepo) => buildReport({ ...run, status: "done" }, { repo: "o/r", publicRepo, final: run.final }).body;
     assert.equal(report(true).includes("TOLD-DETAIL"), false);
