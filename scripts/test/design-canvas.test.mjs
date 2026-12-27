@@ -1,0 +1,653 @@
+// The design canvas (T-205, product/features/design-canvas): one page with every screen of the service in the order a user
+// presses through them. The page and its screens are opened with jsdom as files, the way a person opens them; size,
+// overlap on a real screen and full screen are looked at in a browser (progress.md).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { adoptPlan, analyze } from "../lib/install/adopt.mjs";
+import { normalize } from "../lib/install/answers.mjs";
+import { planFiles } from "../lib/install/install.mjs";
+import { statusText, taskStage } from "../lib/status.mjs";
+import { featureState } from "../lib/task-state.mjs";
+import { canvasFiles, CSP, FRAME, indexPage, jsonText, projectFiles, screenPage, shop, shopFolder, TASKS } from "./design-canvas-shop.mjs";
+import { tempDir } from "./temp-dir.mjs";
+import { sh, tempProject, write } from "./verify-helpers.mjs";
+
+const repo = path.join(import.meta.dirname, "..", "..");
+const read = (dir, file) => readFileSync(path.join(dir, file), "utf8");
+const canvas = (dir, ...args) => spawnSync(process.execPath, [path.join(repo, "scripts/lib/design-canvas.mjs"), ...args], { cwd: dir, encoding: "utf8" });
+const checkDocs = (dir) => { const r = spawnSync(process.execPath, [path.join(repo, "scripts/check-docs.mjs"), dir], { encoding: "utf8" }); return { status: r.status, out: r.stdout + r.stderr }; };
+const passes = (dir, why) => { const r = checkDocs(dir); assert.equal(r.status, 0, `${why ?? ""} ${r.out}`); };
+
+// ---------- the page in jsdom ----------
+
+function browser() {
+  const { JSDOM, VirtualConsole } = createRequire(path.join(repo, "frontend", "package.json"))("jsdom");
+  return { JSDOM, VirtualConsole };
+}
+
+// jsdom has no dialog, no full screen and no ResizeObserver, and names no sender of a message: `from` is the page that
+// speaks next.
+async function openPage(dir, { at = "design", hash = "" } = {}) {
+  assert.ok(existsSync(path.join(repo, FRAME, "canvas.js")), `${FRAME}/canvas.js: the canvas is not there yet`);
+  const { JSDOM, VirtualConsole } = browser();
+  const file = path.join(dir, at, "index.html");
+  const page = { from: null, errors: [], full: 0 };
+  const virtualConsole = new VirtualConsole();
+  // A screen's script that loads after its frame was replaced finds no document: jsdom only, a browser drops the script.
+  const isGone = (e) => e.message.includes("reading 'createElement'");
+  virtualConsole.on("jsdomError", (e) => { if (e.type === "unhandled-exception" && !isGone(e)) page.errors.push(e.message); });
+  const dom = await JSDOM.fromFile(file, {
+    url: pathToFileURL(file).href + hash, runScripts: "dangerously", resources: "usable", pretendToBeVisual: true, virtualConsole,
+    beforeParse(window) {
+      window.ResizeObserver = class { observe() {} };
+      window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+      window.HTMLDialogElement.prototype.close = function () { if (this.open) { this.removeAttribute("open"); this.dispatchEvent(new window.Event("close")); } };
+      window.Element.prototype.requestFullscreen = async () => { page.full++; };
+      window.postMessage = (data) => window.dispatchEvent(new window.MessageEvent("message", { data, source: page.from }));
+    },
+  });
+  const { window } = dom;
+  const { document } = window;
+  if (document.readyState !== "complete") await new Promise((done) => window.addEventListener("load", done, { once: true }));
+  const all = (selector) => [...document.querySelectorAll(selector)];
+  const one = (selector) => document.querySelector(selector);
+  const texts = (selector) => all(selector).map((e) => e.textContent);
+  const press = (selector, label) => {
+    const found = all(selector).find((e) => label === undefined || e.textContent === label || e.getAttribute("aria-label") === label);
+    assert.ok(found, `nothing to press: ${selector} ${label ?? ""}`);
+    found.click();
+  };
+  const loaded = (frame) => new Promise((done) => (frame.contentDocument?.readyState === "complete" && frame.contentWindow.location.href !== "about:blank" ? done() : frame.addEventListener("load", done, { once: true })));
+  // The pages shown large, once they are loaded.
+  const shown = async () => {
+    const frames = all("#show iframe");
+    await Promise.all(frames.map(loaded));
+    return frames;
+  };
+  const key = (name, target = one("#large")) => target.dispatchEvent(new target.ownerDocument.defaultView.KeyboardEvent("keydown", { key: name, bubbles: true }));
+  return Object.assign(page, {
+    window, document, all, one, texts, press, shown, key,
+    card: (id, isDraft = false, app = "web") => one(`.card[data-screen="${id}"][data-draft="${isDraft}"][data-app="${app}"]`),
+    inside: async (selector) => { const [frame] = await shown(); page.from = frame.contentWindow; return frame.contentDocument.querySelector(selector); },
+    title: () => one("#screen-name").textContent,
+    address: () => all("#show iframe").map((f) => f.getAttribute("src")),
+    isLarge: () => one("#large").hasAttribute("open"),
+  });
+}
+async function withPage(dir, options, use) {
+  const page = await openPage(dir, options);
+  try {
+    await use(page);
+    assert.deepEqual(page.errors, []);
+  } finally {
+    page.window.close();
+  }
+}
+const number = (value) => Number.parseFloat(value);
+const boxOf = (card) => {
+  const frame = card.querySelector(".frame");
+  return { id: card.dataset.screen, x: number(card.style.left), y: number(card.style.top), w: number(card.style.width), h: 88 + number(frame.style.height) };
+};
+const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+// ---------- dc-board ----------
+
+test("dc-board: each flow has its name, and its screens stand from left to right in the order a user presses", async () => {
+  await withPage(shopFolder(), {}, (page) => {
+    assert.deepEqual(page.texts(".lane"), ["빵 사기웹", "빵 사기모바일", "주문 취소하기웹", "주문 취소하기모바일"]);
+    const x = (id, app) => boxOf(page.card(id, false, app)).x;
+    for (const app of ["web", "mobile"]) {
+      const order = ["home", "cart", "pay", "done"].map((id) => x(id, app));
+      assert.deepEqual(order, [...order].sort((a, b) => a - b), app);
+      assert.equal(new Set(order).size, 4, app);
+      assert.equal(x("done", app), x("fail", app), "both follow the payment");
+    }
+  });
+});
+
+test("dc-board: a line says what the user did, a way back is written under the screen's name", async () => {
+  await withPage(shopFolder(), {}, (page) => {
+    const label = (from, to) => page.one(`.did[data-from="${from}"][data-to="${to}"]`)?.textContent;
+    assert.equal(label("home", "cart"), "장바구니 누름");
+    assert.equal(label("pay", "fail"), "카드 거절");
+    assert.equal(label("fail", "pay"), undefined, "no line goes back");
+    assert.match(page.card("fail").textContent, /다시 시도 누름 → 결제/);
+    assert.match(page.card("cancel").textContent, /아니요 누름 → 주문 목록/);
+    assert.ok(page.all("#world svg path").length > 0);
+  });
+});
+
+test("dc-board: no two screens lie on each other, also in flows that branch, join, loop and start twice", async () => {
+  const design = shop();
+  const plain = (name) => ({ name, applied: { date: "2026-12-01", task: "T-010" } });
+  for (const id of ["a", "b", "c", "d", "e", "f"]) design.screens[id] = plain(id);
+  design.screens.n1 = { draft: { task: "T-031", name: "n1" } };
+  design.screens.n2 = { draft: { task: "T-031", name: "n2" } };
+  const steps = (...pairs) => pairs.map(([from, to]) => ({ from, to, did: `${from}${to}` }));
+  design.flows.push({ id: "many", name: "여러 갈래", steps: steps(["a", "b"], ["a", "c"], ["a", "d"], ["b", "e"], ["c", "e"], ["d", "e"], ["e", "a"], ["f", "e"], ["a", "e"], ["n1", "n2"], ["n2", "b"], ["c", "n2"], ["e", "e"]) });
+  await withPage(shopFolder(canvasFiles(design)), {}, (page) => {
+    const boxes = page.all(".card").map(boxOf);
+    assert.ok(boxes.length > 30, String(boxes.length));
+    for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) assert.equal(overlap(a, b), false, `${JSON.stringify(a)} ${JSON.stringify(b)}`);
+    assert.ok(boxOf(page.card("e")).x > boxOf(page.card("d")).x, "a screen where ways join comes after all of them");
+  });
+});
+
+test("dc-board: web and mobile are both shown, one can be chosen, and one app alone has nothing to choose", async () => {
+  await withPage(shopFolder(), {}, (page) => {
+    const shownApps = () => [...new Set(page.all(".card").map((c) => c.dataset.app))];
+    assert.deepEqual(shownApps(), ["web", "mobile"]);
+    page.press("#apps button", "모바일");
+    assert.deepEqual(shownApps(), ["mobile"]);
+    page.press("#apps button", "모두");
+    assert.deepEqual(shownApps(), ["web", "mobile"]);
+  });
+  const design = shop();
+  design.apps = design.apps.slice(0, 1);
+  await withPage(shopFolder(canvasFiles(design)), {}, (page) => {
+    assert.ok(page.one("#apps").hidden);
+    assert.ok(page.all(".card").length > 0);
+  });
+});
+
+test("dc-board: dragging, the zoom buttons and a flow's name move the board", async () => {
+  await withPage(shopFolder(), {}, (page) => {
+    const place = () => page.one("#world").style.transform;
+    const moves = (act, why) => { const before = place(); act(); assert.notEqual(place(), before, why); };
+    const pointer = (type, target, x, y) => target.dispatchEvent(new page.window.PointerEvent(type, { bubbles: true, pointerId: 1, clientX: x, clientY: y }));
+    moves(() => { pointer("pointerdown", page.one("#board"), 100, 100); pointer("pointermove", page.window, 160, 130); pointer("pointerup", page.window, 160, 130); }, "drag");
+    page.card("home").click();
+    assert.equal(page.isLarge(), false, "the end of a drag is not a press");
+    moves(() => page.press("#zoom button", "크게"), "larger");
+    moves(() => page.press("#zoom button", "작게"), "smaller");
+    page.press("#flows button", "빵 사기");
+    moves(() => page.press("#flows button", "주문 취소하기"), "to a flow");
+    moves(() => page.press("#zoom button", "전체 보기"), "show all");
+  });
+});
+
+test("dc-board: angle brackets, a closing script tag and quotes in the texts are shown as they are", async () => {
+  const design = shop();
+  const odd = `<b>굵게</b> </script><img src=x onerror="window.hit = 1"> "따옴표" '작은'`;
+  Object.assign(design.screens.home, { name: odd, about: odd, does: odd, rules: [odd] });
+  design.flows[0].steps[0].did = odd;
+  design.flows[0].name = odd;
+  await withPage(shopFolder(canvasFiles(design)), {}, (page) => {
+    assert.equal(page.card("home").querySelector("strong").textContent, odd);
+    assert.equal(page.one('.did[data-from="home"]').textContent, odd);
+    page.card("home").click();
+    assert.ok(page.one("#notes").textContent.includes(odd));
+    assert.equal(page.all("b, img").length, 0);
+    assert.equal(page.window.hit, undefined);
+  });
+});
+
+test("dc-board: with no screen yet, or with a list that cannot be read, the page says so", async () => {
+  const none = { ...shop(), screens: {}, flows: [] };
+  await withPage(shopFolder(canvasFiles(none)), {}, (page) => assert.match(page.one(".notice").textContent, /아직 화면이 없습니다/));
+  for (const json of ["{ not json", "null", '{"apps":1}']) {
+    await withPage(shopFolder({ "design/index.html": indexPage(shop(), { json }) }), {}, (page) => assert.match(page.one(".notice").textContent, /읽지 못했습니다.*check:docs/, json));
+  }
+});
+
+test("dc-board: the buttons and headings are in the page's language", async () => {
+  for (const [lang, walk, does] of [["ko", "처음부터 따라가 보기", "사용자가 하는 일"], ["en", "Walk through from the start", "What the user does"], ["zh", "从头走一遍", "用户做什么"]]) {
+    await withPage(shopFolder(canvasFiles(shop(), { lang })), {}, (page) => {
+      assert.equal(page.one("#walk").textContent, walk);
+      page.card("home").click();
+      assert.equal(page.one("#notes h3").textContent, does);
+    });
+  }
+});
+
+// ---------- dc-draft ----------
+
+test("dc-draft: the current screen stays and its new draft stands under it with a tag", async () => {
+  await withPage(shopFolder(), {}, (page) => {
+    const [current, draft] = [boxOf(page.card("cart")), boxOf(page.card("cart", true))];
+    assert.equal(current.x, draft.x);
+    assert.ok(draft.y > current.y);
+    assert.equal(page.card("cart", true).querySelector(".tag").textContent, "새 시안");
+    assert.equal(page.card("cart").querySelector(".tag"), null);
+    assert.match(page.card("cart").textContent, /담은 빵을 확인함/);
+    assert.match(page.card("cart", true).textContent, /쿠폰을 넣을 수 있음/);
+  });
+});
+
+test("dc-draft: a new screen and a new line are marked, and one press hides and shows them all", async () => {
+  await withPage(shopFolder(), {}, (page) => {
+    const drafts = () => page.all('.card[data-draft="true"]').length;
+    const newLines = () => page.all(".did.new").map((e) => e.textContent);
+    assert.equal(page.card("coupon"), null, "it has no current screen");
+    assert.equal(page.card("coupon", true).querySelector(".tag").textContent, "새 시안");
+    assert.ok(newLines().includes("쿠폰 넣기 누름"));
+    assert.ok(!newLines().includes("결제하기 누름"));
+    const [before, places] = [drafts(), page.all('.card[data-draft="false"]').map((c) => boxOf(c).x)];
+    assert.equal(before, 6, "cart, coupon and cancel in two apps");
+    page.one("#drafts").click();
+    assert.equal(drafts(), 0);
+    assert.deepEqual(newLines(), []);
+    assert.deepEqual(page.all('.card[data-draft="false"]').map((c) => boxOf(c).x), places, "a draft moves no current screen");
+    page.one("#drafts").click();
+    assert.equal(drafts(), before);
+  });
+});
+
+test("dc-draft: the notes of a draft name its task and say whether it is approved", async () => {
+  await withPage(shopFolder(), {}, (page) => {
+    page.card("cart", true).click();
+    assert.match(page.one("#notes").textContent, /승인 기다리는 중/);
+    assert.match(page.one("#notes").textContent, /T-031/);
+  });
+  const design = shop();
+  design.screens.cart.draft.approved = "2026-12-21";
+  await withPage(shopFolder(canvasFiles(design)), {}, (page) => {
+    page.card("cart", true).click();
+    assert.match(page.one("#notes").textContent, /승인함, 2026-12-21/);
+    assert.doesNotMatch(page.one("#notes").textContent, /기다리는/);
+  });
+});
+
+// ---------- dc-view ----------
+
+test("dc-view: a press or Enter shows a screen large with its notes", async () => {
+  await withPage(shopFolder(), {}, (page) => {
+    page.card("cart").click();
+    assert.ok(page.isLarge());
+    assert.equal(page.title(), "장바구니");
+    assert.deepEqual(page.texts("#notes h3"), ["사용자가 하는 일", "정한 것", "상태", "다음 화면"]);
+    const notes = page.one("#notes").textContent;
+    for (const text of ["수량을 확인하고 결제로 갑니다.", "비어 있으면 결제할 수 없습니다.", "적용됨", "T-010", "결제하기 누름"]) assert.ok(notes.includes(text), text);
+    assert.ok(!notes.includes("쿠폰 넣기 누름"), "a way only the draft has");
+    page.press("#close");
+    assert.equal(page.isLarge(), false);
+    page.key("Enter", page.card("pay"));
+    assert.equal(page.title(), "결제");
+  });
+  const design = shop();
+  design.screens.home.applied.withoutApproval = true;
+  await withPage(shopFolder(canvasFiles(design)), {}, (page) => {
+    page.card("home").click();
+    assert.match(page.one("#notes").textContent, /디자인 승인 없이 고침/);
+  });
+});
+
+test("dc-view: a state is chosen, and the screen's page shows only that state's parts", async () => {
+  await withPage(shopFolder(), {}, async (page) => {
+    const visible = async () => { const [frame] = await page.shown(); return [...frame.contentDocument.querySelectorAll("[data-state]")].filter((e) => !e.hasAttribute("data-off")).map((e) => e.textContent); };
+    page.card("cart").click();
+    assert.deepEqual(page.texts("#states button"), ["담은 빵 있음", "비어 있음"]);
+    assert.deepEqual(await visible(), ["소금빵 2개, 7,000원"]);
+    page.press("#states button", "비어 있음");
+    assert.deepEqual(await visible(), ["담은 빵이 없습니다."]);
+    const phone = async () => (await page.inside('[data-app="mobile"]')).hasAttribute("data-off");
+    assert.equal(await phone(), true, "a part for phones on the web");
+    page.press("#close");
+    page.card("cart", false, "mobile").click();
+    assert.equal(await phone(), false);
+  });
+});
+
+test("dc-view: a screen with a draft is seen as current, as draft or side by side, first the one that was pressed", async () => {
+  await withPage(shopFolder(), {}, (page) => {
+    const chosen = () => page.all("#versions button").find((b) => b.getAttribute("aria-pressed") === "true").textContent;
+    page.card("cart", true).click();
+    assert.equal(chosen(), "새 시안");
+    assert.match(page.address()[0], /^screens\/cart\.draft\.html#/);
+    page.press("#versions button", "나란히");
+    assert.deepEqual(page.address().map((a) => a.split("#")[0]), ["screens/cart.html", "screens/cart.draft.html"]);
+    page.press("#versions button", "지금 화면");
+    assert.deepEqual(page.address().map((a) => a.split("#")[0]), ["screens/cart.html"]);
+    page.press("#close");
+    page.card("cart").click();
+    assert.equal(chosen(), "지금 화면");
+    page.press("#close");
+    page.card("home").click();
+    assert.ok(page.one("#versions").hidden, "nothing to choose");
+  });
+});
+
+test("dc-view: the walk starts at the first screen, full screen, and the buttons in the screens lead on", async () => {
+  await withPage(shopFolder(), {}, async (page) => {
+    page.press("#walk");
+    assert.equal(page.title(), "첫 화면");
+    assert.ok(page.one("#large").classList.contains("full"));
+    assert.equal(page.full, 1);
+    (await page.inside("[data-go]")).click();
+    assert.equal(page.title(), "장바구니", "from a current screen to a current screen");
+    page.press("#versions button", "새 시안");
+    (await page.inside('[data-go="coupon"]')).click();
+    assert.equal(page.title(), "쿠폰 고르기새 시안");
+    (await page.inside("[data-go]")).click();
+    assert.equal(page.title(), "장바구니새 시안", "a draft leads to a draft");
+    assert.match(page.address()[0], /state=used/);
+    (await page.inside('[data-go="pay"]')).click();
+    assert.equal(page.title(), "결제", "and to the current screen where there is none");
+  });
+});
+
+test("dc-view: the back button and the arrow keys move along the flow, also from inside a screen", async () => {
+  await withPage(shopFolder(), {}, async (page) => {
+    page.card("home").click();
+    assert.ok(page.one("#back").disabled);
+    for (let i = 0; i < 3; i++) page.key("ArrowRight");
+    assert.equal(page.title(), "주문 완료", "the way written first");
+    page.press("#back");
+    assert.equal(page.title(), "결제");
+    page.key("ArrowLeft");
+    assert.equal(page.title(), "장바구니");
+    page.key("ArrowRight", await page.inside("button"));
+    assert.equal(page.title(), "결제", "a key pressed inside the screen");
+    page.key("ArrowLeft", await page.inside("input"));
+    assert.equal(page.title(), "결제", "a key that moves in a text field");
+    page.key("Escape", await page.inside("button"));
+    assert.equal(page.isLarge(), false);
+  });
+});
+
+test("dc-view: the address of a draft opens it at once", async () => {
+  await withPage(shopFolder(), { hash: "#cart/draft" }, (page) => {
+    assert.ok(page.isLarge());
+    assert.equal(page.title(), "장바구니새 시안");
+  });
+  await withPage(shopFolder(), { hash: "#cart" }, (page) => assert.equal(page.title(), "장바구니"));
+  for (const hash of ["#nothing/draft", "#constructor", "#"]) await withPage(shopFolder(), { hash }, (page) => assert.equal(page.isLarge(), false, hash));
+});
+
+test("dc-view: a message from anywhere but the screen shown large, or to an unknown screen, does nothing", async () => {
+  await withPage(shopFolder(), {}, async (page) => {
+    page.card("cart").click();
+    const [frame] = await page.shown();
+    const say = (source, data) => { page.from = source; page.window.postMessage(data); };
+    say(page.card("home").querySelector("iframe").contentWindow, { canvas: { go: "pay" } });
+    say(page.window, { canvas: { go: "pay" } });
+    say(null, { canvas: { go: "pay" } });
+    for (const data of [{ canvas: { go: "nothing" } }, { canvas: { go: "__proto__" } }, { canvas: { go: 1 } }, { canvas: null }, null, "pay"]) say(frame.contentWindow, data);
+    assert.equal(page.title(), "장바구니");
+    say(frame.contentWindow, { canvas: { go: "pay" } });
+    assert.equal(page.title(), "결제");
+  });
+});
+
+// ---------- dc-apply ----------
+
+const git = (dir) => sh(dir, "git init -q -b main && git config user.email t@t && git config user.name t && git add -A && git commit -qm init");
+const repoOf = (files, more = {}) => { const dir = shopFolder({ ...files, ...more }); git(dir); return dir; };
+const designOf = (dir, at = "design") => JSON.parse(/<script type="application\/json" id="design-canvas">([\s\S]*?)<\/script>/.exec(read(dir, `${at}/index.html`))[1]);
+const refuses = (dir, why, task = "T-031") => {
+  const r = canvas(dir, "apply", task);
+  assert.notEqual(r.status, 0, "it must refuse");
+  assert.match(r.stdout + r.stderr, why);
+  return r;
+};
+const nothingChanged = (dir) => assert.equal(sh(dir, "git status --porcelain").stdout, "");
+
+test("dc-apply: the drafts of the task become the current screens, with their texts, the date and the task", () => {
+  const dir = repoOf(canvasFiles());
+  const drafts = ["cart", "coupon"].map((id) => [id, read(dir, `design/screens/${id}.draft.html`)]);
+  const r = canvas(dir, "apply", "T-031");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  for (const [id, text] of drafts) {
+    assert.equal(read(dir, `design/screens/${id}.html`), text, id);
+    assert.equal(existsSync(path.join(dir, `design/screens/${id}.draft.html`)), false, id);
+  }
+  const { cart, coupon } = designOf(dir).screens;
+  assert.deepEqual([cart.name, cart.about, cart.states], ["장바구니", "쿠폰을 넣을 수 있음", { filled: "담은 빵 있음", used: "쿠폰 넣음" }]);
+  assert.equal(coupon.name, "쿠폰 고르기");
+  for (const screen of [cart, coupon]) {
+    assert.equal(screen.draft, undefined);
+    assert.equal(screen.applied.task, "T-031");
+    assert.match(screen.applied.date, /^\d{4}-\d{2}-\d{2}$/);
+  }
+});
+
+test("dc-apply: new lines lose their mark, and the drafts and lines of others stay as they were", () => {
+  const dir = repoOf(canvasFiles());
+  const before = read(dir, "design/index.html").split("\n");
+  assert.equal(canvas(dir, "apply", "T-031").status, 0);
+  const after = read(dir, "design/index.html").split("\n");
+  assert.ok(designOf(dir).flows.flatMap((f) => f.steps).every((s) => s.draft === undefined));
+  assert.equal(designOf(dir).screens.cancel.draft.task, "T-040");
+  assert.ok(existsSync(path.join(dir, "design/screens/cancel.draft.html")));
+  assert.equal(after.length, before.length);
+  const changed = before.filter((line, i) => line !== after[i]);
+  assert.equal(changed.length, 4, "two screens and two lines");
+  assert.ok(changed.every((line) => line.includes("T-031")));
+});
+
+test("dc-apply: a missing draft file, uncommitted changes in the current screen or a broken canvas stop it before it changes anything", () => {
+  const missing = repoOf({ ...canvasFiles(), "design/screens/coupon.draft.html": null });
+  refuses(missing, /coupon\.draft\.html/);
+  nothingChanged(missing);
+
+  const dirty = repoOf(canvasFiles());
+  write(dirty, "design/screens/cart.html", `${read(dirty, "design/screens/cart.html")}<!-- mine -->`);
+  const before = sh(dirty, "git diff").stdout;
+  refuses(dirty, /cart\.html.*commit/i);
+  assert.equal(sh(dirty, "git diff").stdout, before);
+
+  const design = shop();
+  design.flows[1].steps.push({ from: "gone", to: "nowhere", did: "x" });
+  const broken = repoOf(canvasFiles(design));
+  refuses(broken, /nowhere/);
+  nothingChanged(broken);
+});
+
+test("dc-apply: without this task's design approval nothing changes, and an earlier task's approval does not count", () => {
+  const plan = "- 2026-12-20 approved: intent and acceptance (3 items) by me\n";
+  const earlier = `- 2026-12-01 task: T-010\n${plan}- 2026-12-02 approval: design coupon\n- 2026-12-20 task: T-031\n`;
+  for (const progress of [`- 2026-12-20 task: T-031\n${plan}`, earlier, `${earlier}- 2026-12-21 decision: the line "approval: design coupon" comes later\n`]) {
+    const dir = repoOf(canvasFiles(), { "product/features/coupon/progress.md": progress });
+    refuses(dir, /approval: design/);
+    nothingChanged(dir);
+  }
+  const dir = repoOf(canvasFiles(), { "product/features/coupon/progress.md": `${earlier}- 2026-12-21 approval: design coupon\n` });
+  assert.equal(canvas(dir, "apply", "T-031").status, 0);
+});
+
+test("dc-apply: a task with no draft, and a project with no canvas, change nothing and succeed", () => {
+  for (const [dir, task] of [[repoOf(canvasFiles()), "T-010"], [repoOf({}), "T-031"]]) {
+    const r = canvas(dir, "apply", task);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /T-0\d\d/);
+    nothingChanged(dir);
+  }
+  assert.notEqual(canvas(repoOf(canvasFiles()), "apply").status, 0, "it needs a task");
+});
+
+test("dc-apply: check:docs fails while a completed task's draft is left and names the command that ends it", () => {
+  const moved = TASKS.replace(/- \[ \] (T-031 .*)\n/, "").replace(/(## Completed\n\n)/, "$1- [x] T-031 [frontend] 쿠폰 -> verify: x -> feature: coupon\n");
+  const dir = repoOf(canvasFiles(), { "TASKS.md": moved });
+  const r = checkDocs(dir);
+  assert.equal(r.status, 1);
+  assert.match(r.out, /node scripts\/lib\/design-canvas\.mjs apply T-031/);
+  assert.equal(canvas(dir, "apply", "T-031").status, 0);
+  passes(dir);
+});
+
+// ---------- dc-check ----------
+
+const changed = (change) => { const design = shop(); change(design); return canvasFiles(design); };
+const failsWith = (files, ...words) => {
+  const r = checkDocs(shopFolder(files));
+  assert.equal(r.status, 1, `should fail: ${words}`);
+  for (const word of words) assert.ok(r.out.includes(word), `${word} is not in:\n${r.out}`);
+};
+const withScreen = (name, more) => ({ ...canvasFiles(), [`design/screens/${name}.html`]: screenPage(name, "x", { more }) });
+
+test("dc-check: a whole canvas passes in both design folders", () => {
+  passes(shopFolder());
+  passes(shopFolder({ ...canvasFiles(shop(), { at: "frontend/design" }) }));
+});
+
+test("dc-check: broken lines, buttons and files are named with their screen", () => {
+  failsWith(changed((d) => { d.flows[0].steps[0].to = "basket"; }), "basket");
+  failsWith(changed((d) => { d.flows[0].steps[0].from = "house"; }), "house");
+  failsWith(changed((d) => { d.flows[0].steps[0].to = "cart:lost"; }), "cart", "lost");
+  failsWith(withScreen("home", '<button data-go="basket">x</button>'), "screens/home.html", "basket");
+  failsWith(withScreen("home", '<button data-go="cart:lost">x</button>'), "screens/home.html", "lost");
+  failsWith({ ...canvasFiles(), "design/screens/pay.html": null }, "screens/pay.html");
+  failsWith({ ...canvasFiles(), "design/screens/cart.draft.html": null }, "screens/cart.draft.html");
+  failsWith({ ...canvasFiles(), "design/screens/old.html": screenPage("old", "x") }, "screens/old.html");
+  failsWith({ ...canvasFiles(), "design/screens/home.draft.html": screenPage("home", "x") }, "screens/home.draft.html");
+  failsWith({ ...changed((d) => { d.screens.alone = { name: "혼자" }; }) }, "alone");
+});
+
+test("dc-check: anything fetched from outside, or no line that stops it, fails; a link in the text is fine", () => {
+  for (const more of [
+    '<script src="https://cdn.example.com/a.js"></script>', "<img src=//cdn.example.com/a.png>", '<link rel="stylesheet" href="https://fonts.example.com/css">',
+    "<style>@import 'https://fonts.example.com/css';</style>", "<style>@font-face { src: url(https://fonts.example.com/a.woff2) }</style>", '<div style="background: url(\'http://example.com/a.png\')"></div>', '<img srcset="https://example.com/a.png 2x">',
+  ]) failsWith(withScreen("home", more), "screens/home.html", "example.com");
+  failsWith({ ...canvasFiles(), "design/screens/home.html": screenPage("home", "x").replace(CSP, "") }, "screens/home.html", "Content-Security-Policy");
+  failsWith({ ...canvasFiles(), "design/index.html": canvasFiles()["design/index.html"].replace(CSP, "") }, "design/index.html", "Content-Security-Policy");
+  passes(shopFolder(withScreen("home", '<a href="https://example.com/help">https://example.com/help</a>')));
+});
+
+test("dc-check: a list that cannot be read and a wrong path to the frame fail", () => {
+  for (const json of ["{ not json", "null", "[]", '{"apps":[],"screens":[],"flows":{}}']) failsWith({ "design/index.html": indexPage(shop(), { json }) }, "design/index.html");
+  failsWith({ ...canvasFiles(), "design/index.html": indexPage(shop(), { up: "../.." }) }, "design/index.html", `../${FRAME}/canvas.js`);
+  failsWith({ ...canvasFiles(), "design/screens/home.html": screenPage("home", "x", { up: ".." }) }, "screens/home.html", `../../${FRAME}/screen.js`);
+});
+
+test("dc-check: a screen's id is lower-case letters, digits and - only", () => {
+  for (const id of ["../secret", "Cart", "장바구니", "a b", "a.b", ""]) {
+    failsWith({ ...canvasFiles(), "design/index.html": indexPage(changedDesign((d) => { d.screens[id] = { name: "x" }; d.flows[0].steps.push({ from: "home", to: id, did: "x" }); })) }, "design/index.html", `"${id}"`);
+  }
+});
+function changedDesign(change) { const design = shop(); change(design); return design; }
+
+test("dc-check: a draft of a task that TASKS.md does not have fails", () => {
+  failsWith(changed((d) => { d.screens.cart.draft.task = "T-999"; }), "T-999");
+  failsWith(changed((d) => { d.flows[0].steps[1].draft = "T-998"; }), "T-998");
+  failsWith(changed((d) => { delete d.screens.cart.draft.task; }), "cart");
+});
+
+test("dc-check: a project without a canvas passes as before", () => {
+  passes(shopFolder({}), "no design folder");
+  passes(shopFolder({ "design/coupon/index.html": "<p>x</p>" }), "one page per feature");
+  passes(shopFolder({ "design/index.html": '<script src="https://cdn.example.com/a.js"></script>', "design/screens/a.html": "x" }), "a page of its own");
+  passes(shopFolder({ "workflow.config.json": JSON.stringify({ design: "none" }) }), "no design");
+});
+
+// ---------- dc-start ----------
+
+test("dc-start: start makes a canvas in either design folder that opens and passes the check", async () => {
+  for (const at of ["design", "frontend/design"]) {
+    const dir = shopFolder({ [`${at}/AGENTS.md`]: "# rules\n" });
+    const r = canvas(dir, "start");
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes(`${at}/index.html`), r.stdout);
+    passes(dir, at);
+    await withPage(dir, { at }, (page) => {
+      assert.equal(page.document.documentElement.lang, "ko");
+      assert.match(page.one(".notice").textContent, /아직 화면이 없습니다/);
+    });
+    const made = read(dir, `${at}/index.html`);
+    write(dir, `${at}/index.html`, made.replace(/(id="design-canvas">)[\s\S]*?(<\/script>)/, (_, a, b) => `${a}\n${jsonText(shop())}\n${b}`));
+    for (const [file, text] of Object.entries(canvasFiles(shop(), { at }))) if (!file.endsWith("/index.html")) write(dir, file, text);
+    passes(dir, at);
+    await withPage(dir, { at }, (page) => assert.ok(page.card("home"), at));
+  }
+});
+
+test("dc-start: a page that is already there is not overwritten, and a project without design gets none", () => {
+  for (const own of ["<p>mine</p>", canvasFiles()["design/index.html"]]) {
+    const dir = shopFolder({ "design/index.html": own });
+    const r = canvas(dir, "start");
+    assert.match(r.stdout + r.stderr, /design\/index\.html/);
+    assert.equal(read(dir, "design/index.html"), own);
+  }
+  const none = shopFolder({ "workflow.config.json": JSON.stringify({ design: "none" }) });
+  const r = canvas(none, "start");
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /none/);
+  assert.deepEqual(readdirSync(none).filter((f) => /design|frontend/.test(f)), []);
+});
+
+test("dc-start: a project with AI design gets the frame with the design skill, one without gets neither", () => {
+  const raw = JSON.parse(read(repo, "scripts/test/fixtures/pmx-init/default.answers.json"));
+  const answersOf = (more, o) => { const r = normalize({ ...raw, ...more }, o); assert.deepEqual(r.errors, []); return r.answers; };
+  const frame = (files) => [...files.keys()].filter((f) => f.startsWith(`${FRAME}/`)).map((f) => path.basename(f)).sort();
+  const whole = ["canvas.css", "canvas.js", "screen.js"];
+  assert.deepEqual(frame(planFiles(answersOf({ design: "ai" }))), whole);
+  assert.deepEqual(frame(planFiles(answersOf({ design: "none" }))), []);
+  const dir = tempDir("canvas-adopt-");
+  write(dir, "README.md", "# shop\n");
+  git(dir);
+  const adopted = (design) => adoptPlan(answersOf({ ...analyze(dir).answers, apps: undefined, githubOwner: "me", backend: "spring-boot", frontend: "react-vite", infra: "none", design }, { adopt: true }), dir).create;
+  assert.deepEqual(frame(adopted("ai")), whole);
+  assert.deepEqual(frame(adopted("none")), []);
+  assert.ok(adopted("ai").has("scripts/lib/design-canvas.mjs"));
+});
+
+test("dc-start: the design skill draws on the canvas only, and finishing a task applies its drafts", () => {
+  const skill = read(repo, ".claude/skills/design-sync/SKILL.md");
+  assert.match(skill, /node scripts\/lib\/design-canvas\.mjs start/);
+  assert.match(skill, /only on the canvas/i);
+  assert.doesNotMatch(skill, /Write `<design folder>\/<feature>\/index\.html`/);
+  const finish = /## 4\. Finish the change\n([\s\S]*?)\n## /.exec(read(repo, ".claude/skills/pmx-run/SKILL.md"))[1];
+  assert.match(finish, /node scripts\/lib\/design-canvas\.mjs apply/);
+});
+
+// ---------- dc-records ----------
+
+const PLAN = {
+  "product/features/coupon/acceptance.json": '{"items":[]}', "product/features/coupon/intent.md": "<!-- pmx:ai-assumptions -->\n<!-- pmx:hard-decisions -->\n",
+  "product/features/coupon/progress.md": "- 2026-12-20 task: T-031\n- 2026-12-20 approved: intent and acceptance (3 items) by me\n",
+};
+const TASK = { id: "T-031", feature: "coupon", tags: [], areas: [] };
+const others = () => canvasFiles(changedDesign((d) => { delete d.screens.cart.draft; delete d.screens.coupon; d.flows[0].steps = d.flows[0].steps.filter((s) => !s.draft); }));
+
+test("dc-records: a draft on the canvas waits for its approval like a design page does", () => {
+  const dir = tempProject({ ...projectFiles, ...canvasFiles(), ...PLAN });
+  assert.equal(featureState(dir, "coupon").waiting, true);
+  assert.equal(taskStage(dir, TASK).key, "design");
+  write(dir, "product/features/coupon/progress.md", `${PLAN["product/features/coupon/progress.md"]}- 2026-12-21 approval: design coupon\n`);
+  assert.equal(featureState(dir, "coupon").waiting, false);
+  assert.notEqual(taskStage(dir, TASK).key, "design");
+  write(dir, "product/features/coupon/progress.md", `- 2026-12-01 task: T-010\n- 2026-12-02 approval: design coupon\n${PLAN["product/features/coupon/progress.md"]}`);
+  assert.equal(featureState(dir, "coupon").waiting, true, "the approval of an earlier task of the same feature");
+});
+
+test("dc-records: another feature's draft is not this feature's design", () => {
+  const dir = tempProject({ ...projectFiles, ...others(), ...PLAN });
+  assert.equal(featureState(dir, "coupon").waiting, false);
+  assert.notEqual(taskStage(dir, TASK).key, "design");
+  const screens = tempProject({ ...projectFiles, ...others(), ...PLAN, "product/features/screens/progress.md": "" });
+  assert.notEqual(taskStage(screens, { ...TASK, feature: "screens" }).key, "design", "a feature with the name of the canvas's folder");
+  assert.equal(featureState(tempProject({ ...projectFiles, ...others(), "product/features/screens/intent.md": PLAN["product/features/coupon/intent.md"], "product/features/screens/progress.md": PLAN["product/features/coupon/progress.md"] }), "screens").waiting, false);
+});
+
+test("dc-records: the plan review sees a feature with a draft on the canvas as one with a screen", () => {
+  const lineup = (files) => {
+    const dir = tempProject({ ...projectFiles, ...PLAN, ...files });
+    const env = Object.fromEntries(Object.keys(process.env).filter((k) => k.startsWith("PMX_AUTO_")).map((k) => [k, ""]));
+    const r = sh(dir, "scripts/review plan coupon --size large", { ...env, XDG_CONFIG_HOME: tempDir("no-answer-") });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.split("\n").filter((l) => /^\| \w+-\d+ \|/.test(l)).join("\n");
+  };
+  assert.match(lineup(canvasFiles()), /screen/);
+  assert.doesNotMatch(lineup(others()), /screen/);
+});
+
+test("dc-records: a canvas that cannot be read stops neither the status nor the hooks", () => {
+  for (const json of ["{ not json", "null", '{"screens":{"cart":null},"flows":[null],"apps":[]}', '{"screens":[1],"flows":3}']) {
+    const dir = tempProject({ ...projectFiles, ...PLAN, "design/index.html": indexPage(shop(), { json }) });
+    assert.equal(featureState(dir, "coupon").waiting, false, json);
+    assert.ok(taskStage(dir, TASK).key, json);
+    assert.match(statusText(dir), /T-031/, json);
+  }
+});
+
+test("dc-records: a feature with a design page of its own is as before", () => {
+  const dir = tempProject({ ...projectFiles, ...PLAN, "design/coupon/index.html": "<p>x</p>" });
+  assert.equal(featureState(dir, "coupon").waiting, true);
+  assert.equal(taskStage(dir, TASK).key, "design");
+  write(dir, "product/features/coupon/progress.md", `${PLAN["product/features/coupon/progress.md"]}- 2026-12-21 approval: design coupon\n`);
+  assert.equal(featureState(dir, "coupon").waiting, false);
+});
