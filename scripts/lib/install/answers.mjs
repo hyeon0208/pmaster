@@ -97,15 +97,16 @@ export function gitBlock(a) {
 }
 
 // The apps of a project that is being connected, as workflow.config.json takes them; [] when it has none.
-function checkApps(v) {
+function checkApps(v, checks) {
   if (!Array.isArray(v)) return ["apps: must be a list"];
-  const errors = v.length ? appProblems({ apps: v }).map((p) => `${p.path} ${p.message}`) : [];
+  const errors = v.length ? appProblems({ apps: v, checks }).map((p) => `${p.path} ${p.message}`) : [];
   v.forEach((app, i) => { for (const k of Object.keys(app ?? {})) if (!["path", "stack", "roles"].includes(k)) errors.push(`apps/${i}/${k}: unknown key`); });
   return errors;
 }
 
-// The one stack per area that picks the skills, the guides and Java in CI, from the list. A server of its own comes before
-// a Next.js app that is also a server, which needs no Java; Spring Boot comes first of all.
+// One stack per area, from the list, for what asks only whether there is a screen or a server at all: the skills and the
+// guides are the same for every stack (skillsFor, expertsFor), so the other apps lose nothing. A server of its own comes
+// before a Next.js app that is also a server (hasBackendPackage); Spring Boot comes first of all.
 function areaStacks(apps) {
   const stacks = (role) => apps.filter((a) => a.roles.includes(role)).map((a) => a.stack);
   const servers = stacks("server");
@@ -154,7 +155,7 @@ export function normalize(raw, { adopt = false } = {}) {
   for (const k of Object.keys(raw)) if (!known.has(k)) errors.push(`${k}: unknown key`);
   if (adopt && raw.adopt !== undefined && raw.adopt !== true) errors.push("adopt: must be true");
   if (listed) {
-    errors.push(...checkApps(raw.apps));
+    errors.push(...checkApps(raw.apps, raw.checks));
     for (const q of questions) if (isInList(q) && q.key in raw) errors.push(`${q.key}: "apps" says this now, and the two could differ. Remove "${q.key}" and keep "apps"`);
     if (errors.length) return { answers: null, errors };
     Object.assign(a, areaStacks(raw.apps));

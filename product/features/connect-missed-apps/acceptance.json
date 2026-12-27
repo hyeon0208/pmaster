@@ -1,0 +1,36 @@
+{
+  "feature": "connect-missed-apps",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "connect-install",
+      "description": "CI는 목록에 있는 npm 앱을 역할과 상관없이 모두 설치하고, 없는 폴더는 설치하지 않는다 (고치기 전: 서버 역할만 있는 npm 앱의 설치가 빠지고, npm이 아닌 화면 앱만 있으면 없는 frontend/를 설치하려 함)",
+      "steps": [
+        "server 역할의 NestJS 앱(api)만 목록에 있을 때, 그리고 Spring Boot 앱과 함께 있을 때 pmaster.yml의 두 작업에 api의 npm ci가 있음",
+        "화면 앱이 Flutter뿐이면 pmaster.yml에 frontend의 npm ci가 없음",
+        "Java는 Spring Boot 앱이나 Java가 필요한 검사가 있을 때만 설치함"
+      ],
+      "verify": "node --test --test-name-pattern '^connect-install' scripts/test/app-connect.test.mjs"
+    },
+    {
+      "id": "connect-found",
+      "description": "Gradle의 version catalog나 프로젝트의 자체 플러그인으로 Spring Boot를 쓰는 앱도 찾는다 (고치기 전: 목록에도 To check에도 나오지 않음)",
+      "steps": [
+        "빌드 파일에 alias(libs.plugins.spring.boot)만 있는 server가 spring-boot, server 역할로 제안됨",
+        "자체 플러그인만 적고 @SpringBootApplication이 있는 server도 제안됨",
+        "Spring Boot 라이브러리만 쓰는 모듈은 목록에 넣지 않고 To check에서 물음"
+      ],
+      "verify": "node --test --test-name-pattern '^connect-found' scripts/test/app-connect.test.mjs"
+    },
+    {
+      "id": "connect-asked",
+      "description": "파일만으로 알 수 없는 앱은 어디에 있든, 답을 고친 뒤에도 To check에서 묻는다 (고치기 전: 다른 앱 안의 앱은 말없이 빠지고, 고친 답 파일로 돌리면 질문이 사라짐)",
+      "steps": [
+        "Next.js 앱 apps/shop 안의 Flutter 앱 apps/shop/mobile을 물음. 그 안의 android/는 묻지 않음",
+        "모르는 폴더 안에 있는 다른 모르는 앱도 물음",
+        "고친 답 파일로 미리 볼 때 그 목록이 정하지 않은 것은 다시 묻고, 정한 것은 묻지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^connect-asked' scripts/test/app-connect.test.mjs"
+    }
+  ]
+}

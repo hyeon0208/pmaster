@@ -28,7 +28,7 @@ flowchart LR
 - 파일의 앱은 폴더 단위로 가장 깊은 `path`로 정한다(`ownerOf`). `"."`인 앱은 나머지를 모두 갖지만 디자인 페이지(디자인 폴더의 `.html`, `.pen`, `.md`)는 뺀다. 그 옆의 코드(`design/tokens.ts`)는 앱의 것이다. 검토는 `"."`인 앱에서 프로젝트 전체의 파일(문서, `scripts/`, `infra/`, 맨 위의 설정 파일)을 화면이나 서버로 보지 않는다.
 - `docs/`, `scripts/`, `product/`의 파일은 앱이 거기 있어도 맨 위의 문서·설정·스크립트 검사도 부른다.
 - 스택은 `STACKS` 표 하나에 등록한다: 참고 문서의 자리, 빌드 파일, 비교할 버전, 기본 검사, 서버까지 맡을 수 있는지. 표에 없는 스택도 적을 수 있지만 기본 검사가 없다.
-- 기본 검사의 이름은 폴더에서 나온다: `web-check`, `backend-test`, `apps/shop`은 `apps-shop-check`, `"."`은 `app-check`. 실수 기록과 로그가 이 이름을 쓰므로 바꾸면 이어지지 않는다.
+- 기본 검사의 이름은 폴더에서 나온다: `web-check`, `backend-test`, `apps/shop`은 `apps-shop-check`, `"."`은 `app-check`. 실수 기록과 로그가 이 이름을 쓰므로 바꾸면 이어지지 않는다. 두 앱의 이름이 같아지면(`apps/shop`과 `apps-shop`) 실패하지만, `checks`가 있는 프로젝트는 자기 이름을 쓰므로 괜찮다.
 - 서버 앱이 바뀌면 `check:api` 명령이 있는 화면 앱마다 그것을 돌린다. 그 앱의 `check`가 함께 돌고 그 안에 `npm run check:api`가 적혀 있을 때만 따로 돌리지 않는다.
 - npm workspace의 앱은 패키지가 위 폴더에 설치되므로, `node_modules`를 `workspaces`가 적힌 위 폴더에서 찾는다(앱에 자기 `package-lock.json`이 없을 때).
 
@@ -59,12 +59,12 @@ flowchart LR
 |---|---|
 | Next.js | `next` 의존성과 `app/`이나 `pages/`(`src/` 안도). 서버 코드가 있으면 `server` 역할도. 없으면 물음 |
 | React + Vite | `react`, `vite` 의존성과 `index.html`. `frontend/`는 의존성만으로 |
-| Spring Boot | `src/main`에 `@SpringBootApplication`이 있는 모듈마다 하나. 없으면 플러그인을 켠 모듈, 그것도 없으면 `backend/` |
+| Spring Boot | `src/main`에 `@SpringBootApplication`이 있는 모듈마다 하나. 없으면 플러그인을 켠 모듈, 그것도 없고 맨 위에 플러그인이 적혀 있으면 `backend/`. 라이브러리만 쓰는 모듈은 묻는다 |
 
-- 짐작하지 않고 `To check`에서 묻는 것: `start`나 `dev` 명령이 있는 다른 패키지, 다른 언어의 빌드 파일, 정체를 모르는 `frontend/`와 `backend/`, 목록에 쓸 수 없는 글자가 든 폴더의 앱.
+- 짐작하지 않고 `To check`에서 묻는 것: `start`나 `dev` 명령이 있는 다른 패키지, 다른 언어의 빌드 파일, 정체를 모르는 `frontend/`와 `backend/`, 목록에 쓸 수 없는 글자가 든 폴더의 앱. 찾은 앱이나 다른 모르는 폴더의 안에 있어도 묻는다(Flutter, React Native 같은 모바일 앱의 `android/`는 뺌). 사람이 고친 답 파일로 돌려도, 그 목록이 정하지 않은 것은 다시 묻는다.
 - 검사는 앱의 npm `check`, 없으면 `test`, Gradle 빌드마다 `./gradlew test` 하나다. 맨 위의 앱은 `paths`가 `"./"`(모든 파일)라 나중에 생긴 폴더도 본다. 이것은 다른 앱을 본 것으로 세지 않는다. 어느 앱에도 명령이 없으면 `checks: []`를 적어 기본 검사가 늘 실패하지 않게 하고, `scripts/verify`가 "검사 없는 앱"으로 매번 알린다.
-- 답 파일은 `apps`와 `frontend`, `backend`를 함께 받지 않는다. 스킬, 전문가 지침, CI의 Java는 `apps`에서 계산한 두 값으로 고른다(`answers.mjs`의 `areaStacks`). `apps`가 없는 옛 답 파일은 전처럼 `stack`을 적는다.
-- `pmaster.yml`은 앱마다 `npm ci`를 한다. 자기 lock이 없는 npm workspace의 앱은 workspace가 있는 폴더에서 한다. CODEOWNERS의 lint·구조 규칙 줄은 앱의 역할로 넣는다. `stack`으로 연결한 옛 프로젝트는 둘 다 전과 같다(`frontend/`, `backend/` 폴더로 정함).
+- 답 파일은 `apps`와 `frontend`, `backend`를 함께 받지 않는다. 스킬과 전문가 지침은 `apps`에서 계산한 두 값으로 고른다(`answers.mjs`의 `areaStacks`). 스택마다 다르지 않고 화면이나 서버가 하나라도 있는지만 보므로, 스택이 여럿이어도 빠지는 것이 없다. `apps`가 없는 옛 답 파일은 전처럼 `stack`을 적는다.
+- `pmaster.yml`은 역할과 상관없이 `package.json`이 있는 앱과 npm 검사가 도는 폴더마다 `npm ci`를 한다. 위 폴더의 `workspaces`에 들고 자기 lock이 없는 앱은 그 위 폴더에서 한다. Java는 Spring Boot 앱이나 Java가 필요한 검사가 있을 때만 설치한다. CODEOWNERS의 lint·구조 규칙 줄은 앱의 역할로 넣는다. `stack`으로 연결한 옛 프로젝트는 둘 다 전과 같다(`frontend/`, `backend/` 폴더로 정함).
 - 업데이트는 설치 줄과 CODEOWNERS를 답 파일의 `apps`로 다시 계획한다. 연결한 뒤 설정에 앱을 더하면 `pmaster.yml`의 설치 줄은 사람이 더한다.
 
 ## 디자인 폴더
@@ -78,4 +78,4 @@ flowchart LR
 
 왜: `docs/adr/0045`(역할 이름의 폴더와 목록), `0048`(`stack`과 함께 쓰지 않음), `0049`(디자인 폴더).
 
-원본: `product/features/app-folders/intent.md`, `product/features/app-folders-list/`, `product/features/app-folders-connect/`
+원본: `product/features/app-folders/intent.md`, `product/features/app-folders-list/`, `product/features/app-folders-connect/`, `product/features/connect-missed-apps/`
