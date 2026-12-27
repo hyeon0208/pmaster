@@ -107,6 +107,12 @@ Reviewers: 3 (size large, range default, risky: scripts/lib/auto/hook.mjs)
 | 자연스러운 말을 거절함: "해놔", "처리해", "leave … to" (bugs-1) | accepted | 낱말을 더함 |
 | 다른 폴더에서 부르면 까닭만 말하고 고칠 법이 없음 (bugs-1) | accepted | 절대 경로 명령을 알려 줌 |
 | 실행기가 맡자마자 끝나도 시작했다고 함 (bugs-1) | accepted | 살아 있는지 확인한 뒤에만 시작했다고 함 |
+| 2회차: 거절과 취소의 다른 표현을 놓침 (fresh-3 자리, bugs-1, security-2) | accepted | 부정하는 말이 있으면 거절하고 "묻지 말고" 같은 것만 예외로 함. 거절이면 AI가 명령을 부르지 않게 스킬에 적음 |
+| 2회차: 상관없는 "취소 버튼"을 취소로 읽음 (bugs-1) | accepted | 기능 이름의 취소는 세지 않음 |
+| 2회차: "위 작업 전부"도 모든 작업으로 봄 (fresh-3 자리) | accepted | 가리키는 말이 있으면 대화의 작업만 |
+| 2회차: 같은 파일 이름을 쓰는 두 창 (fresh-3 자리) | accepted | 다른 창의 기록이면 시작하지 않음 |
+| 2회차: 질문 글이 바뀌면 까닭이 안 나옴 (security-2) | accepted | 자율 작업을 묻는 질문이면 알림 |
+| 2회차: 보안 지적 1건 (security-2) | accepted | 수정하고 테스트를 더함 |
 
 ### Fresh start decision
 

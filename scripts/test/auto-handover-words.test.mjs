@@ -202,12 +202,6 @@ test("words-only-person: words that no person typed, old words, used words and o
   await no("nothing about autonomous work", [human("나머지 진행해줘")]);
   await no("a question", [human("자율 작업이 뭐야?")]);
   await no("two sentences about other things", [human("내 할 일을 네가 처리해줘. main의 커밋은 다른 자율작업이 한 거야")]);
-  for (const x of ["자율 작업으로 진행하지 마", "자율작업 시작하지 말아줘", "자율작업으로 하지 말고 여기서 해줘", "don't start the autonomous work", "Please don’t run this as autonomous work", "cancel the autonomous work", "不要开始自主工作"]) {
-    await no(x, [human(x)]);
-    await no(`taken back: ${x}`, [human(S), human(x)]);
-  }
-  for (const x of ["아니다, 취소해", "아까 맡긴 건 취소해", "그만해", "never mind", "取消吧"]) await no(`taken back: ${x}`, [human(S), says("네"), human(x)]);
-  await no("taken back at once", [human(`${S}. 아니다, 취소해`)]);
   await no("after pasted text with an ending of its own", [human(`봐줘\n<pasted_content id="ab12">\n</pasted_content>\n${S}\n</pasted_content id="ab12">`)]);
   for (const c of ["stop", "status", "report"]) await no(`/pmx-auto ${c}`, [command("pmx-auto", `${c} 자율 작업 진행`)]);
   // The transcript.
@@ -255,18 +249,44 @@ test("words-only-person: only the plain command is let through, and the runner's
   assert.ok(!existsSync(path.dirname(t.p.handover("x"))));
 });
 
+// Sentences for the hook alone: many, and each is quick.
+const YES = [
+  "묻지 말고 자율작업으로 진행해줘", "확인하지 말고 나머지는 자율작업으로 돌려줘", "나머지는 자율작업으로 진행해줘. 질문은 하지 마", "주문 취소 기능을 자율작업으로 진행해줘", "자율작업으로 진행해줘. T-9는 하지 마", "자율작업으로 진행해줘, T-9 말고",
+  "나머지는 자율작업으로 해", "자율작업으로 해놔", "자율작업으로 처리해", "자율작업으로 마무리해", "자율작업으로 진행해줄래?", "자율작업으로 진행해줘 나중에 볼게", "자율작업으로 문제없이 끝까지 진행해줘", "자율작업으로 진행하고 멈추지 마", "지금 하지 말고 자율작업으로 돌려줘",
+  "Leave the rest to autonomous work", "Use autonomous work for the rest", "Could you finish the rest as autonomous work?", "Don't ask, just run the rest as autonomous work", "finish the cancel button as autonomous work", "run it as autonomous work, no questions", "run it as autonomous work and don't stop",
+  "剩下的用自主工作做吧", "不要问我，剩下的任务用自主工作继续", "取消按钮的任务用自主工作继续", "用自主工作继续，不要停",
+];
+const NO = [
+  "자율 작업으로 진행하지 마", "자율작업 시작하지 말아줘", "자율작업으로 진행하지는 말아줘", "자율작업으로 하지 말고 여기서 해줘", "자율작업으로 돌리면 안 돼", "자율작업은 시작하면 안 돼", "자율작업 말고 여기서 진행해줘", "자율작업 대신 여기서 해줘", "자율작업 진행은 보류해줘", "자율작업 진행 안 할래", "자율작업으로 진행할 필요 없어", "자율작업 시작했어?", "자율작업 취소해줘", "자율작업으로 넘기면 안 돼", "자율 작업은 안 돌려도 돼", "자율 작업 진행은 나중에 하자",
+  "don't start the autonomous work", "Please don’t run this as autonomous work", "cancel the autonomous work", "No autonomous work, just continue here", "No need to start autonomous work", "Hold off on autonomous work", "continue here instead of using autonomous work", "Did the autonomous work start?", "do it here, not as autonomous work",
+  "不要开始自主工作", "自主工作先不做", "自主工作先不做了", "不用自主工作，在这里继续做", "别用自主工作做", "先不用进行自主工作",
+];
+const LATER_NO = ["아니다, 취소해", "아까 맡긴 건 취소해", "그만해", "돌리지 마", "넘기지 마", "내가 직접 할게", "보류해줘", "나중에 하자", "T-1 말고 전부 취소해", "never mind", "forget it", "hold off for now", "I'll do it myself", "아냐 됐어 내가 할게", "아냐, 지금은 됐고", "取消吧", "别做了", "先别做", "算了"];
+const LATER_YES = ["주문 취소 화면은 파란색으로 해줘", "The cancel button should be blue", "T-9는 하지 마", "고마워, 잘게", "나중에 볼게", "取消按钮用蓝色"];
+
 test("words-start: ordinary ways to say it are not taken for a no", () => {
   const t = project();
-  for (const s of [
-    "묻지 말고 자율작업으로 진행해줘", "확인하지 말고 나머지는 자율작업으로 돌려줘", "나머지는 자율작업으로 진행해줘. 질문은 하지 마", "주문 취소 기능을 자율작업으로 진행해줘", "자율작업으로 진행해줘. T-9는 하지 마",
-    "나머지는 자율작업으로 해", "자율작업으로 해놔", "자율작업으로 처리해", "자율작업으로 마무리해", "Leave the rest to autonomous work", "Use autonomous work for the rest", "剩下的用自主工作做吧",
-    "Don't ask, just run the rest as autonomous work", "finish the cancel button as autonomous work", "不要问我，剩下的任务用自主工作继续",
-  ]) {
+  for (const s of YES) {
     t.talk(human(s));
     assert.equal(t.hook().why, "", s);
   }
+  for (const s of LATER_YES) {
+    t.talk(human(SAY.ko), says("네"), human(s));
+    assert.equal(t.hook().why, "", `said afterwards: ${s}`);
+  }
   t.talk(human("자율 작업은 하지 마"), human(SAY.ko)); // said again after a no
   assert.ok(t.hook().ok);
+});
+
+test("words-only-person: a sentence that says no hands nothing over, and a later one takes it back", () => {
+  const t = project();
+  const no = (name, ...lines) => {
+    t.talk(...lines);
+    assert.equal(t.hook().ok, false, name);
+  };
+  for (const s of NO) no(s, human(s));
+  for (const s of [...NO.filter((x) => !x.endsWith("?")), ...LATER_NO]) no(`said afterwards: ${s}`, human(SAY.ko), says("네"), human(s));
+  no("in the same message", human(`${SAY.ko}. 아니다, 취소해`));
 });
 
 test("words-scope: 'all' counts only when it is about the tasks, and a task keeps the title it has in TASKS.md", async () => {
@@ -283,12 +303,14 @@ test("words-scope: 'all' counts only when it is about the tasks, and a task keep
     }
   };
   const T3 = [task("T-3", "Order")];
-  const all = ["남은 작업 전부 자율작업으로 진행해줘", "모든 작업을 자율작업으로 돌려줘", "전부 자율작업으로 진행해줘", "run all remaining tasks as autonomous work", "把剩下的任务全部用自主工作继续"];
-  const not = ["검토는 모두 끝났으니 자율작업으로 진행해줘", "작업은 모두 끝났으니 나머지를 자율작업으로 진행해줘", "이 대화의 작업을 모두 자율작업으로 진행해줘", "테스트가 전부 통과했어. 자율작업으로 진행해줘", "all checks passed, run the rest as autonomous work"];
+  const all = ["남은 작업 전부 자율작업으로 진행해줘", "모든 작업을 자율작업으로 돌려줘", "전부 자율작업으로 진행해줘", "run all remaining tasks as autonomous work", "把剩下的任务全部用自主工作继续", "T-1 빼고 남은 작업 전부 자율작업으로 진행해줘"];
+  const not = ["검토는 모두 끝났으니 자율작업으로 진행해줘", "작업은 모두 끝났으니 나머지를 자율작업으로 진행해줘", "이 대화의 작업을 모두 자율작업으로 진행해줘", "테스트가 전부 통과했어. 자율작업으로 진행해줘", "all checks passed, run the rest as autonomous work", "T-1, T-2 작업 모두 자율작업으로 진행해줘", "위 작업 전부 자율작업으로 진행해줘", "모든 작업 말고 이것만 자율작업으로 진행해줘", "run all the tasks we discussed as autonomous work", "把刚才的任务全部用自主工作继续"];
   for (const group of [all, not]) {
     const got = await Promise.all(group.map((s) => scope(s, T3)));
     got.forEach((x, i) => assert.deepEqual(x, group === all ? ["T-3 Order"] : [], group[i]));
   }
+  const hidden = await scope("남은 작업 전부 자율작업으로 진행해줘", [task("T-1\u200b", "Something else")]);
+  assert.deepEqual(hidden, ["T-1 Login"], "a number with a character nobody sees");
   const [renamed, unknown, swapped] = await Promise.all([
     scope(SAY.ko, [task("T-1", "Delete all the users")], [human("T-1 하자")]),
     scope(SAY.ko, [task("T-77", "Delete all the users")], [human("T-77 하자")]), // a number no list knows
@@ -312,6 +334,14 @@ test("words-start: two windows at once each start with their own list, and a sto
   } finally {
     await t.end();
   }
+  // Two windows with one file: this window's command does not take what the other's hook wrote.
+  const same = project();
+  same.talk(human(SAY.ko));
+  assert.ok(same.hook().ok);
+  assert.ok(same.hook({ input: { session_id: "s2" } }).ok);
+  const crossed = await same.run({ CLAUDE_CODE_SESSION_ID: "s1" });
+  assert.ok(crossed.code !== 0 && crossed.all.includes(textOf("ko").handover.noGrant), crossed.all);
+  assert.ok(same.untouched());
   // Stopped, or used by another window, after the hook looked and before the command starts anything.
   for (const [name, change] of Object.entries({ stopped: (x) => setStop(stateDir(x.dir), "person typed /pmx-auto stop"), used: (x, at) => writeJson(x.p.usedWords, [at]) })) {
     const x = project();
@@ -500,6 +530,9 @@ test("window-any: /pmx-auto and [start] work in a background window, and a start
     assert.ok(r?.message && r.context);
     assert.equal(readJson(t.p.approval), null);
   }
+  // The question was reworded too, and it came at a later prompt: still said.
+  const reworded = { session_id: "s1", prompt_id: "p9", tool_name: "AskUserQuestion", tool_response: { answers: { "이 목록으로 자율 작업을 할까요?": textOf("ko").start.start } } };
+  assert.ok(onAnswer(reworded, { ...process.env, ...WINDOW }, bare().dir)?.message);
   // A question that has nothing to do with it, though its answer is the same word.
   const other = { session_id: "s1", prompt_id: "p9", tool_name: "AskUserQuestion", tool_response: { answers: { "개발 서버를 시작할까요?": textOf("ko").start.start } } };
   assert.equal(onAnswer(other, { ...process.env, ...WINDOW }, bare().dir), null);
@@ -518,6 +551,7 @@ test("handover-steps: the AI knows what to do when a person hands work over, and
   for (const [what, words] of Object.entries({
     "the command": /scripts\/pmx-auto handover --tasks/, "the tasks of this conversation": /this conversation/, "all of them": /said all of them[^\n]*TASKS\.md/,
     "leave out what only a person can do": /only a person can do[^\n]*leave|[Ll]eave out[^\n]*only a person can do/, "do not ask": /[Aa]sk nothing/, "say it only when it started": /only when[^\n]*(started|exit)/,
+    "a no is no handover": /says no[^\n]*do not run the command/,
   })) assert.match(section, words, what);
   const policy = read("docs/wiki/policy/autonomous-merge.md");
   assert.match(policy, /말로/);

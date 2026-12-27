@@ -15,13 +15,14 @@ import { configLang, TEXT, textOf } from "./text.mjs";
 export const inCliWindow = (env) => env.CLAUDE_CODE_ENTRYPOINT === "cli" && !env.PMX_AUTO_RUN;
 
 // The words of every language count in every project: a person may not write in the project's docsLanguage.
-const any = (key) => new RegExp(Object.values(TEXT).map((x) => x.said[key]).join("|"), "i");
-const [ABOUT, HANDS_OVER, REFUSES, TAKES_BACK, ALL] = ["about", "handsOver", "refuses", "takesBack", "all"].map(any);
-const TASK_ID = /\bT-\d/i;
-// One sentence has to hold it all: "do my part. That commit came from autonomous work" hands nothing over.
-const handsOver = (s) => ABOUT.test(s) && HANDS_OVER.test(s) && !REFUSES.test(s);
-// "leave out T-3" said afterwards is about that task, not about the whole.
-const takesBack = (s) => REFUSES.test(s) || (TAKES_BACK.test(s) && !TASK_ID.test(s));
+const any = (key, flags = "i") => new RegExp(Object.values(TEXT).map((x) => x.said[key]).join("|"), flags);
+const [ABOUT, HANDS_OVER, REFUSES, TAKES_BACK, ASKS, ALL] = ["about", "handsOver", "refuses", "takesBack", "asks", "all"].map((x) => any(x));
+export const aboutAutonomousWork = (text) => ABOUT.test(text);
+const HARMLESS = any("harmless", "gi");
+// One sentence has to hold it all: "do my part. That commit came from autonomous work" hands nothing over. Any no in it
+// counts, but for those about something else ("without asking"): work that was not wanted costs more than saying it again.
+const handsOver = (s) => ABOUT.test(s) && HANDS_OVER.test(s) && !REFUSES.test(s) && (!/[?？]$/.test(s) || ASKS.test(s));
+const takesBack = (s) => REFUSES.test(s) || TAKES_BACK.test(s);
 const VALID_MS = 12 * 60 * 60_000;
 const COMMAND = /<command-name>\/?([^<]*)<\/command-name>/;
 const ARGS = /<command-args>([\s\S]*?)<\/command-args>/;
@@ -37,7 +38,7 @@ export function handoverCommand(command) {
 const textIn = (content) => (typeof content === "string" ? content : Array.isArray(content) ? content.filter((c) => c?.type === "text").map((c) => c.text).join("\n") : "");
 // Text a person pasted is not their words, whether or not the paste ends. It ends where the tag has the id it began with.
 const withoutPasted = (text) => text.replace(/<pasted_content\b([^>]*)>[\s\S]*?(?:<\/pasted_content\1>|$)/g, "\n");
-const sentencesOf = (text) => withoutPasted(text).replace(/’/g, "'").split(/[.!?。！？\n]+/);
+const sentencesOf = (text) => (withoutPasted(text).replace(/’/g, "'").match(/[^.!?。！？\n]+[.!?。！？]?/g) ?? []).map((whole) => ({ whole, s: whole.replace(HARMLESS, " ").trim() }));
 
 // What a transcript line says to or by the person: { by: "person", text, command, at } or { by: "ai", text }; else null.
 // Only the origin "human" is a person: one that is missing or not known is not.
@@ -93,13 +94,13 @@ function cameUp({ id, title }, listed, said) {
 // { no: the reason's name in the texts }.
 function handedOver(said, { now = Date.now() } = {}) {
   if (!said.some((x) => x.by === "person")) return { no: "noTranscript" };
-  const sentences = said.flatMap((x, i) => (x.by === "person" && x.command !== "pmx-auto" ? sentencesOf(x.text).map((s) => ({ s, i })) : []));
+  const sentences = said.flatMap((x, i) => (x.by === "person" && x.command !== "pmx-auto" ? sentencesOf(x.text).map((y) => ({ ...y, i })) : []));
   const last = sentences.findLastIndex((x) => handsOver(x.s));
   if (last < 0) return { no: "noWords" };
   if (sentences.slice(last + 1).some((x) => takesBack(x.s))) return { no: "takenBack" };
-  const { s, i } = sentences[last];
+  const { whole, i } = sentences[last];
   if (now - Date.parse(said[i].at) > VALID_MS) return { no: "old" };
-  return { words: withoutPasted(said[i].text).trim(), at: said[i].at, all: ALL.test(s), before: said.slice(0, i + 1) };
+  return { words: withoutPasted(said[i].text).trim(), at: said[i].at, all: ALL.test(whole), before: said.slice(0, i + 1) };
 }
 
 // Why words said at this time start nothing any more, by the reason's name in the texts; null while they still count.
@@ -122,8 +123,9 @@ export function listFile(cwd, file) {
 function named(root, list) {
   const lines = existsSync(path.join(root, "TASKS.md")) ? readTaskLines(root) : [];
   return list.map((task) => {
-    const line = lines.find((l) => l.id && l.id === String(task?.id).trim().toUpperCase());
-    return { task: line ? { ...task, title: line.title } : task, listed: Boolean(line) };
+    const id = String(task?.id).replace(/[^\w-]/g, "").toUpperCase(); // also without characters nobody sees
+    const line = lines.find((l) => l.id === id);
+    return { task: line ? { ...task, id, title: line.title } : task, listed: Boolean(line) };
   });
 }
 

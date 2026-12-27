@@ -1882,7 +1882,9 @@ async function handover(dir, lang, file) {
   const from = p.handover(listFile(process.cwd(), file ?? ""));
   const grant = readJson(from);
   rmSync(from, { force: true });
-  if (!grant || Date.now() - Date.parse(grant.at) > GRANT_MS) return refuse(t.noGrant);
+  // Another window may have used the same file name since: its list is not this one's.
+  const other = process.env.CLAUDE_CODE_SESSION_ID && process.env.CLAUDE_CODE_SESSION_ID !== grant?.sessionId;
+  if (!grant || other || Date.now() - Date.parse(grant.at) > GRANT_MS) return refuse(t.noGrant);
   const { root } = grant;
   const busy = () => runAlive(dir, readJson(p.run)) || pendingStart(dir, readJson(p.run))?.failed === false;
   if (busy()) return refuse(t.busy, statusText(dir, lang));

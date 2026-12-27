@@ -46,9 +46,11 @@ export const TEXT = {
     said: {
       about: "자율\\s*작업",
       handsOver: "진행|맡|돌려|돌리|시작|해\\s?[줘주]|하자|해라|이어|넘[겨길기]|부탁|처리|마무리|완료|해\\s*(?:놔|둬|$)",
-      refuses: "자율\\s*작업(?:(?!묻|물어).)*(?:(?:(?<!(?:확인|질문|걱정|말)[은는을를도]?\\s?)하|돌리|맡기|넘기|시키)지\\s*(?:마|말)|취소(?:해|하자|할게|\\s*$)|그만\\s*(?:해|하|둬|두|\\s*$)|멈[춰추](?!지)|중단해)", // that sentence itself says no
-      takesBack: "(?<!(?:확인|질문|걱정|말)[은는을를도]?\\s?)하지\\s*[마말]|맡기지\\s*[마말]|말아\\s*줘|취소|그만|멈[춰추](?!지)|중단", // said after it
-      all: "^(?!.*(?:이|지금)\\s*대화)(?:.*(?:작업|할\\s*일)(?:들)?(?:을|를|은|는)?\\s*(?:전부|모두)(?!\\s*(?:끝|완료|마[쳤치무]|했|됐))|.*(?:모든|전체)\\s*(?:남은\\s*)?(?:작업|할\\s*일)|.*(?:전부|모두)\\s*(?:다\\s*)?자율)", // of the tasks, not "all checks passed"
+      harmless: "T-\\d+(?:번)?(?:은|는|을|를|도)?\\s*(?:하지\\s*[마말]\\S*|말고|빼고|제외하고)|(?:확인|질문|걱정)(?:은|는|을|를|도)?\\s*(?:하지\\s*[마말]\\S*|없이)|(?:묻|물어보|멈추|쉬|기다리)지\\s*[마말]\\S*|나중에\\s*(?:볼|봐|확인)|(?:주문|결제|예약|구독)?\\s*취소\\s*(?=기능|버튼|화면|페이지|처리|주문|api)|(?:문제|빠짐)\\s*없이", // a no about something else (questions, one task), taken out first
+      refuses: "자율\\s*작업.*(?:지(?:는|도)?\\s*[마말않]|말고|말아|대신|안\\s*(?:돼|되|해|할|하|돌)|보류|취소|그만|멈[춰추]|중단|없|아니|아냐|나중|직접|못)", // that sentence itself says no
+      takesBack: "지(?:는|도)?\\s*[마말]|말아|안\\s*(?:돼|되|할래|해도)|취소|그만|멈[춰추]|중단|보류|됐어|직접\\s*할|내가\\s*할|나중에|아니(?:야|다)|아냐|필요\\s*없", // said after it
+      asks: "줄래|줄\\s*수|주(?:시)?겠|될까|할래|줘", // a question that asks for it
+      all: "^(?!.*(?:(?:이|지금)\\s*대화|위(?:의|에)?\\s|방금|아까|이것|이거|말고|T-\\d(?!.*(?:빼|제외|외에))))(?:.*(?:작업|할\\s*일)(?:들)?(?:을|를|은|는)?\\s*(?:전부|모두)(?!\\s*(?:끝|완료|마[쳤치무]|했|됐))|.*(?:모든|전체)\\s*(?:남은\\s*)?(?:작업|할\\s*일)|.*(?:전부|모두)\\s*(?:다\\s*)?자율)", // of the tasks, not "all checks passed"
     },
     // auto-handover (T-213): a person hands work over in words. no: why the hook did not let it start.
     handover: {
@@ -263,7 +265,7 @@ export const TEXT = {
       filesTable: "  | 파일 | 바뀐 줄 | 링크 |",
       see: "보기",
       moreFiles: (n) => `외 ${n}개`,
-      all: "전체",
+      all: "^(?!.*(?:(?:이|지금)\\s*대화|위(?:의|에)?\\s|방금|아까|이것|이거|말고|T-\\d(?!.*(?:빼|제외|외에))))(?:.*(?:작업|할\\s*일)(?:들)?(?:을|를|은|는)?\\s*(?:전부|모두)(?!\\s*(?:끝|완료|마[쳤치무]|했|됐))|.*(?:모든|전체)\\s*(?:남은\\s*)?(?:작업|할\\s*일)|.*(?:전부|모두)\\s*(?:다\\s*)?자율)", // of the tasks, not "all checks passed"
       decided: "- **AI가 정한 것:** ",
       fixed: "- **검토에서 고침:** ",
       critical: "[치명적]",
@@ -374,9 +376,11 @@ export const TEXT = {
     said: {
       about: "autonomous\\s+work",
       handsOver: "\\b(?:go on|continue|start|run|hand|do|take|finish|proceed|carry on|let|leave|use|put|move)\\b",
-      refuses: "\\b(?:don't|do not|never|not)\\b[^,;]*\\bautonomous|\\b(?:cancel|stop)\\s+(?:(?:the|this|that|all|my)\\s+)*autonomous|autonomous\\s+work\\b[^,;]*\\b(?:don't|do not|not)\\s+(?:start|run|do|use|go)\\b", // that sentence itself says no
-      takesBack: "\\b(?:don't|do not|stop|cancel|never mind)\\b", // said after it
-      all: "^(?!.*\\b(?:this|our) conversation\\b)(?:.*\\b(?:all|every)\\s+(?:(?:of|the|my|our|remaining|open|other|left)\\s+)*(?:tasks?|work|items?)\\b(?!\\s+(?:is|are|was|were|has|have)\\b)|.*\\beverything\\s+(?:left|remaining|else|that's left|that is left)\\b)", // of the tasks, not "all checks passed"
+      harmless: "\\b(?:don't|do not|no need to|without)\\s+(?:ask|stop|wait|worry|bother|paus)\\w*|\\b(?:no|without)\\s+(?:more\\s+|any\\s+)?questions?\\b|\\b(?:not|n't)\\s+(?:yet\\s+)?(?:done|finished|started|merged)\\b|\\bcancel(?=\\s+(?:button|page|screen|feature|flow|link|order))|\\bdo\\s+not\\s+do\\s+T-\\d+|\\b(?:except|but not|not)\\s+T-\\d+", // a no about something else (questions, one task), taken out first
+      refuses: "\\b(?:no|not|don't|never|without|instead|rather|hold off|later)\\b[^,;]*\\bautonomous|\\b(?:cancel|stop|pause)\\s+(?:(?:the|this|that|all|my|any)\\s+)*autonomous|autonomous\\s+work.*\\b(?:no|not|don't|never|cancel|stop|instead|hold off|wait|later)\\b", // that sentence itself says no
+      takesBack: "\\b(?:don't|do not|stop|cancel|never ?mind|forget (?:it|that)|hold off|hold on|wait|not now|no longer|myself|pause)\\b", // said after it
+      asks: "\\b(?:can|could|will|would)\\s+you\\b|\\bplease\\b", // a question that asks for it
+      all: "^(?!.*(?:\\b(?:this|our) conversation\\b|\\bdiscussed\\b|\\babove\\b|\\bthese\\b|\\bthose\\b|\\bT-\\d(?!.*\\bleft out)))(?:.*\\b(?:all|every)\\s+(?:(?:of|the|my|our|remaining|open|other|left)\\s+)*(?:tasks?|work|items?)\\b(?!\\s+(?:is|are|was|were|has|have)\\b)|.*\\beverything\\s+(?:left|remaining|else|that's left|that is left)\\b)", // of the tasks, not "all checks passed"
     },
     // auto-handover (T-213): a person hands work over in words. no: why the hook did not let it start.
     handover: {
@@ -591,7 +595,7 @@ export const TEXT = {
       filesTable: "  | File | Lines | Link |",
       see: "view",
       moreFiles: (n) => `${n} more`,
-      all: "all",
+      all: "^(?!.*(?:\\b(?:this|our) conversation\\b|\\bdiscussed\\b|\\babove\\b|\\bthese\\b|\\bthose\\b|\\bT-\\d(?!.*\\bleft out)))(?:.*\\b(?:all|every)\\s+(?:(?:of|the|my|our|remaining|open|other|left)\\s+)*(?:tasks?|work|items?)\\b(?!\\s+(?:is|are|was|were|has|have)\\b)|.*\\beverything\\s+(?:left|remaining|else|that's left|that is left)\\b)", // of the tasks, not "all checks passed"
       decided: "- **Decided by the AI:** ",
       fixed: "- **Fixed in review:** ",
       critical: "[critical]",
@@ -702,9 +706,11 @@ export const TEXT = {
     said: {
       about: "自主工作",
       handsOver: "进行|继续|开始|交给|处理|完成|执行|做",
-      refuses: "(?:不要|别)[^，、；,]*自主工作|(?:取消|停止)\\s*(?:这个|刚才的)?\\s*自主工作|自主工作[^，、；,]*(?:不要(?!停|问)|取消)", // that sentence itself says no
-      takesBack: "不要(?!问|停)|取消|停止|停下", // said after it
-      all: "^(?!.*(?:这次|本次|这个)对话)(?:.*(?:任务|工作)(?:全部|都)(?!完|已|结束|做完)|.*(?:全部|所有)(?:的)?(?:剩下的?|剩余的?|其余的?)?(?:任务|工作))", // of the tasks, not "all checks passed"
+      harmless: "(?:不要|别|不用)(?:再)?(?:问|停|等|担心)[^，、；,]{0,2}|取消(?=按钮|功能|页面|订单)|不错", // a no about something else (questions, one task), taken out first
+      refuses: "(?:不|别|取消|停止)[^，、；,]*自主工作|自主工作.*(?:不|别|取消|停|算了|以后)", // that sentence itself says no
+      takesBack: "不要|别|取消|停|算了|先不|不做|不用|我自己", // said after it
+      asks: "能|可以|请|吧", // a question that asks for it
+      all: "^(?!.*(?:(?:这次|本次|这个)对话|刚才|上面|这些|T-\\d))(?:.*(?:任务|工作)(?:全部|都)(?!完|已|结束|做完)|.*(?:全部|所有)(?:的)?(?:剩下的?|剩余的?|其余的?)?(?:任务|工作))", // of the tasks, not "all checks passed"
     },
     // auto-handover (T-213): a person hands work over in words. no: why the hook did not let it start.
     handover: {
@@ -919,7 +925,7 @@ export const TEXT = {
       filesTable: "  | 文件 | 行数 | 链接 |",
       see: "查看",
       moreFiles: (n) => `另有 ${n} 个`,
-      all: "全部",
+      all: "^(?!.*(?:(?:这次|本次|这个)对话|刚才|上面|这些|T-\\d))(?:.*(?:任务|工作)(?:全部|都)(?!完|已|结束|做完)|.*(?:全部|所有)(?:的)?(?:剩下的?|剩余的?|其余的?)?(?:任务|工作))", // of the tasks, not "all checks passed"
       decided: "- **AI 决定的事项：** ",
       fixed: "- **评审中修复：** ",
       critical: "[严重]",
