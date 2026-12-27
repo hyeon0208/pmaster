@@ -5,7 +5,7 @@ description: Read when you wonder why a sentence a person types starts autonomou
 
 - 날짜: 2026-12-27
 - Status: accepted by hyeonjun
-- 기능: `product/features/auto-handover/` (TASKS.md T-210)
+- 기능: `product/features/auto-handover/` (TASKS.md T-213)
 
 ## 맥락
 

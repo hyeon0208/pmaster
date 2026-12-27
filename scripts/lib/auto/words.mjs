@@ -1,4 +1,4 @@
-// auto-handover (T-210): "나머지 작업들은 자율작업으로 진행해줘" typed by a person starts autonomous work, with no command
+// auto-handover (T-213): "나머지 작업들은 자율작업으로 진행해줘" typed by a person starts autonomous work, with no command
 // and no button. Whether a person typed it is read from Claude Code's own transcript of the session: every message there
 // says where it came from (origin), also one sent while the AI was at work, and also in a background window, whose
 // environment says nobody is there. The hook input says which file that is, so only the hook (guard.mjs) can judge it; the

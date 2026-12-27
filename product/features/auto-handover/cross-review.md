@@ -39,10 +39,10 @@ Reviewers: 2 (size normal, range default, risky: 사람의 승인 없이 main에
 
 | Point (seat) | Decision | Reason |
 |---|---|---|
-| 기준을 두 폴더로 나누기 (security-2) | accepted | T-211의 기준은 auto-handover-work에 |
+| 기준을 두 폴더로 나누기 (security-2) | accepted | T-214의 기준은 auto-handover-work에 |
 | 멈춘 뒤 다시 시작, 하위 명령이 맡긴 말이 됨 (security-2) | accepted | 마지막 stop보다 앞선 말과 하위 명령을 거절 |
-| 절차와 정책이 T-211에 있음 (security-2) | accepted | handover-steps를 T-210으로 |
-| 이미 도는 때 (security-2, bugs-1) | accepted | T-210은 거절, T-211은 기다리는 중이라고 알림 |
+| 절차와 정책이 T-214에 있음 (security-2) | accepted | handover-steps를 T-213으로 |
+| 이미 도는 때 (security-2, bugs-1) | accepted | T-213은 거절, T-214은 기다리는 중이라고 알림 |
 | 출처의 허용 목록과 실제 견본 (security-2) | accepted | human만 받음 |
 | 대화 기록 위조 (security-2) | accepted | ⚠ 결정의 비용과 위키의 한계에 적음 |
 | 목록 바꿔치기 (security-2) | accepted | hook이 읽은 내용을 승인에 저장 |

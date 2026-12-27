@@ -1,4 +1,4 @@
-// auto-handover (T-210): a person hands work to autonomous work by saying so, with no command and no button. The guard
+// auto-handover (T-213): a person hands work to autonomous work by saying so, with no command and no button. The guard
 // hook finds the sentence in Claude Code's transcript, so only words a person typed start a run. These tests call the real
 // hook and the real scripts/pmx-auto in temporary projects, with a fake gh and claude.
 import { test } from "node:test";

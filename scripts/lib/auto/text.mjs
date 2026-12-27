@@ -50,7 +50,7 @@ export const TEXT = {
       takesBack: "(?<!(?:확인|질문|걱정|말)[은는을를도]?\\s?)하지\\s*[마말]|맡기지\\s*[마말]|말아\\s*줘|취소|그만|멈[춰추](?!지)|중단", // said after it
       all: "^(?!.*(?:이|지금)\\s*대화)(?:.*(?:작업|할\\s*일)(?:들)?(?:을|를|은|는)?\\s*(?:전부|모두)(?!\\s*(?:끝|완료|마[쳤치무]|했|됐))|.*(?:모든|전체)\\s*(?:남은\\s*)?(?:작업|할\\s*일)|.*(?:전부|모두)\\s*(?:다\\s*)?자율)", // of the tasks, not "all checks passed"
     },
-    // auto-handover (T-210): a person hands work over in words. no: why the hook did not let it start.
+    // auto-handover (T-213): a person hands work over in words. no: why the hook did not let it start.
     handover: {
       started: "자율 작업을 시작했습니다",
       notStarted: "자율 작업을 시작하지 못했습니다. 까닭:",
@@ -378,7 +378,7 @@ export const TEXT = {
       takesBack: "\\b(?:don't|do not|stop|cancel|never mind)\\b", // said after it
       all: "^(?!.*\\b(?:this|our) conversation\\b)(?:.*\\b(?:all|every)\\s+(?:(?:of|the|my|our|remaining|open|other|left)\\s+)*(?:tasks?|work|items?)\\b(?!\\s+(?:is|are|was|were|has|have)\\b)|.*\\beverything\\s+(?:left|remaining|else|that's left|that is left)\\b)", // of the tasks, not "all checks passed"
     },
-    // auto-handover (T-210): a person hands work over in words. no: why the hook did not let it start.
+    // auto-handover (T-213): a person hands work over in words. no: why the hook did not let it start.
     handover: {
       started: "Autonomous work has started",
       notStarted: "Autonomous work could not start. Why:",
@@ -706,7 +706,7 @@ export const TEXT = {
       takesBack: "不要(?!问|停)|取消|停止|停下", // said after it
       all: "^(?!.*(?:这次|本次|这个)对话)(?:.*(?:任务|工作)(?:全部|都)(?!完|已|结束|做完)|.*(?:全部|所有)(?:的)?(?:剩下的?|剩余的?|其余的?)?(?:任务|工作))", // of the tasks, not "all checks passed"
     },
-    // auto-handover (T-210): a person hands work over in words. no: why the hook did not let it start.
+    // auto-handover (T-213): a person hands work over in words. no: why the hook did not let it start.
     handover: {
       started: "自主工作已开始",
       notStarted: "自主工作未能开始。原因：",
