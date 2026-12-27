@@ -1,5 +1,5 @@
 // long-test-files (T-203): side-by-side.mjs runs the tests of a long file a few at a time. Without it two files took so
-// long one test after another that the whole suite did not end within the 20 minutes scripts/verify gives it.
+// long one test after another that the whole suite did not end within the 20 minutes scripts/verify gave it then.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
