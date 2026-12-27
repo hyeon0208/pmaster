@@ -1,0 +1,303 @@
+#!/usr/bin/env node
+// The design canvas (docs/wiki/architecture/design-canvas.md): <design folder>/index.html, one page with every screen of the
+// service in the order a user presses through them. The project writes the screens and flows (JSON in that page) and one
+// page per screen in screens/; how it looks and moves is .claude/skills/design-sync/canvas/, the same in every project.
+// A change to a screen is a draft (screens/<id>.draft.html) until its task is done.
+// Usage, from the project root: node scripts/lib/design-canvas.mjs start          makes an empty canvas
+//                               node scripts/lib/design-canvas.mjs apply <task>   the task's drafts become the current screens
+// npm run check:docs checks the canvas (canvasProblems).
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { designFolder, readConfig } from "./apps.mjs";
+import { DESIGN_APPROVED, region } from "./task-records.mjs";
+import { git } from "./verify/git.mjs";
+import { readTasks } from "./verify/tasks.mjs";
+
+const FRAME = ".claude/skills/design-sync/canvas";
+const CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: 'unsafe-inline'">`;
+const LIST = /(<script type="application\/json" id="design-canvas">)([\s\S]*?)(<\/script>)/;
+const IS_CANVAS = /\bid=["']?design-canvas\b/; // an index.html without it is the project's own page
+const ID = /^[a-z0-9-]+$/;
+const TASK = /^T-\d+$/;
+
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const isText = (v) => typeof v === "string" && v.trim() !== "";
+const read = (file) => (existsSync(file) ? readFileSync(file, "utf8") : null);
+const idOf = (target) => target.split(":")[0]; // "cart:empty" is the screen cart in its state empty
+const stateIn = (target) => target.split(":")[1];
+const hasCurrent = (screen) => isText(screen.name); // a new screen has only its draft
+const taskOf = (tasks, id) => tasks.find((t) => t.id === id);
+
+// ---------- reading ----------
+
+// { at, html, design } with design null when the list cannot be read; null when the project has no canvas.
+function readCanvas(root) {
+  if (readConfig(root).design === "none") return null;
+  const at = designFolder(root);
+  const html = read(path.join(root, at, "index.html"));
+  if (html === null || !IS_CANVAS.test(html)) return null;
+  try {
+    return { at, html, design: JSON.parse(LIST.exec(html)[2]) };
+  } catch {
+    return { at, html, design: null };
+  }
+}
+
+// What stops the rest from being read, in words. Empty: apps, screens and flows are there and have the right shape.
+function shapeProblems(design) {
+  if (!isObject(design) || !Array.isArray(design.apps) || !isObject(design.screens) || !Array.isArray(design.flows))
+    return [`the JSON in <script type="application/json" id="design-canvas"> cannot be read. It needs "apps" (a list), "screens" (an object) and "flows" (a list), and "<" written as \\u003c`];
+  const problems = design.apps.length ? [] : ['"apps" is empty. Say at least one app the screens are for'];
+  for (const [i, app] of design.apps.entries())
+    if (!isObject(app) || !ID.test(app.id) || !isText(app.name) || !(app.width > 0) || !(app.height > 0)) problems.push(`apps[${i}] needs "id" (a-z, 0-9, -), "name", "width" and "height"`);
+  for (const [id, screen] of Object.entries(design.screens)) {
+    if (!ID.test(id)) problems.push(`the screen id "${id}" is also a file name: use only a-z, 0-9 and -`);
+    if (!isObject(screen) || (screen.draft !== undefined && !isObject(screen.draft))) { problems.push(`the screen "${id}" is not an object, or its "draft" is not`); continue; }
+    if (!isText(screen.name) && !isText(screen.draft?.name)) problems.push(`the screen "${id}" has no "name" (a new screen has it in its "draft")`);
+    for (const { states, rules, apps } of [screen, screen.draft ?? {}]) {
+      if (states !== undefined && (!isObject(states) || Object.entries(states).some(([name, label]) => !ID.test(name) || !isText(label)))) problems.push(`the states of "${id}" are { "<a-z, 0-9, ->": "<name a person reads>" }`);
+      if (rules !== undefined && (!Array.isArray(rules) || !rules.every(isText))) problems.push(`the rules of "${id}" are a list of sentences`);
+      if (apps !== undefined && (!Array.isArray(apps) || apps.some((name) => !design.apps.some((app) => app?.id === name)))) problems.push(`the screen "${id}" names an app that "apps" does not have`);
+    }
+  }
+  for (const [i, flow] of design.flows.entries()) {
+    if (!isObject(flow) || !isText(flow.name) || !Array.isArray(flow.steps)) { problems.push(`flows[${i}] needs "name" and "steps" (a list)`); continue; }
+    if (flow.steps.some((step) => !isObject(step) || ![step.from, step.to, step.did].every(isText))) problems.push(`every step of the flow "${flow.name}" needs "from", "to" and "did" (what the user did)`);
+  }
+  return problems;
+}
+
+const pagesOf = (root, at) => {
+  const dir = path.join(root, at, "screens");
+  const names = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".html")) : [];
+  return new Map(names.map((f) => [f, readFileSync(path.join(dir, f), "utf8")]));
+};
+
+// ---------- checking ----------
+
+// A page may name an address in its text and its links, but fetches nothing from one.
+const OUTSIDE = [
+  /<(?!a\b|area\b)[a-z][^>]*?\s(?:src|href|xlink:href|data|poster)\s*=\s*["']?\s*((?:https?:)?\/\/[^\s"'>]+)/i,
+  /<[a-z][^>]*?\ssrcset\s*=\s*["']?(?:[^"'>]*,)?\s*((?:https?:)?\/\/[^\s"'>]+)/i,
+  /\burl\(\s*["']?\s*((?:https?:)?\/\/[^\s"')]+)/i,
+  /@import\s+["']\s*((?:https?:)?\/\/[^\s"']+)/i,
+];
+function pageProblems(html, scripts) {
+  const problems = scripts.filter((src) => !html.includes(`"${src}"`)).map((src) => `it does not load "${src}". Write the path exactly so`);
+  if (!html.includes(CSP)) problems.push(`it has no line that stops requests to the internet. Add ${CSP} in <head>, before anything else that loads (Content-Security-Policy)`);
+  for (const re of OUTSIDE) {
+    const address = re.exec(html)?.[1];
+    if (address) problems.push(`it loads ${address} from the internet. Put it in the page or in a file beside it`);
+  }
+  return problems;
+}
+
+// What is wrong with where a press leads, or null. As in canvas.js: the draft for who looks at drafts, if there is one, else
+// the current screen.
+function targetProblem(screens, target, isDraft) {
+  const id = idOf(target), state = stateIn(target);
+  if (!Object.hasOwn(screens, id)) return `the screen "${id}", which is not in "screens"`;
+  const screen = screens[id];
+  const seen = screen.draft && (isDraft || !hasCurrent(screen)) ? { ...screen, ...screen.draft } : screen;
+  return state === undefined || Object.hasOwn(seen.states ?? {}, state) ? null : `the state "${state}" of the screen "${id}", which has no such state`;
+}
+
+function flowProblems({ screens, flows }) {
+  const problems = [], used = new Set();
+  for (const flow of flows) for (const step of flow.steps) {
+    for (const target of [idOf(step.from), step.to]) {
+      const problem = targetProblem(screens, target, step.draft !== undefined);
+      if (problem) problems.push(`the flow "${flow.name}" goes to or from ${problem}`);
+      used.add(idOf(target));
+    }
+  }
+  const alone = Object.keys(screens).filter((id) => !used.has(id));
+  return [...problems, ...alone.map((id) => `the screen "${id}" is in no flow, so nobody sees it. Add the step that leads to it, or remove the screen and its page`)];
+}
+
+// Each problem of the pages in screens/: [name, what].
+function screenProblems({ at, design: { screens }, pages }) {
+  const problems = [];
+  const wanted = new Map(); // the page of each version: is it a draft
+  for (const [id, screen] of Object.entries(screens)) {
+    if (hasCurrent(screen)) wanted.set(`${id}.html`, false);
+    if (screen.draft) wanted.set(`${id}.draft.html`, true);
+  }
+  const script = `${path.posix.relative(`${at}/screens`, FRAME)}/screen.js`;
+  for (const [name, isDraft] of wanted) {
+    const page = pages.get(name)?.replace(/<!--[\s\S]*?-->/g, "");
+    if (page === undefined) { problems.push([name, `there is no such file, but ${at}/index.html lists this screen${isDraft ? "'s draft" : ""}`]); continue; }
+    const targets = [...page.matchAll(/\sdata-go\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)].map(([, a, b, c]) => targetProblem(screens, a ?? b ?? c, isDraft));
+    for (const message of [...pageProblems(page, [script]), ...targets.filter(Boolean).map((problem) => `a button goes to ${problem}`)]) problems.push([name, message]);
+  }
+  const extra = [...pages.keys()].filter((name) => !wanted.has(name));
+  return [...problems, ...extra.map((name) => [name, `${at}/index.html does not list it. Add the screen (or its "draft") there, or delete the file`])];
+}
+
+// Everything wrong with a canvas whose list has the right shape: [ "<file>: <what>" ].
+function problemsOf({ at, html, design, pages, tasks }) {
+  const up = path.posix.relative(at, FRAME);
+  const unknown = draftsIn(design).filter(({ task }) => !taskOf(tasks, task));
+  const ofIndex = [
+    ...pageProblems(html.replace(LIST, ""), [`${up}/canvas.css`, `${up}/canvas.js`]),
+    ...flowProblems(design),
+    ...unknown.map(({ task, where }) => `${where} is a draft of ${task ?? "no task"}, which TASKS.md does not have. Write the task that makes it`),
+  ];
+  return [...ofIndex.map((message) => `${at}/index.html: ${message}.`), ...screenProblems({ at, design, pages }).map(([name, message]) => `${at}/screens/${name}: ${message}.`)];
+}
+
+// What is still a draft: [{ task, where }], screens first.
+const draftsIn = ({ screens, flows }) => [
+  ...Object.entries(screens).filter(([, screen]) => screen.draft).map(([id, screen]) => ({ task: screen.draft.task, where: `the screen "${id}"` })),
+  ...flows.flatMap((flow) => flow.steps.filter((step) => step.draft !== undefined).map((step) => ({ task: step.draft, where: `the step "${step.did}"` }))),
+];
+
+function problemsIn(root, canvas, tasks) {
+  const shape = shapeProblems(canvas.design);
+  if (shape.length) return shape.map((message) => `${canvas.at}/index.html: ${message}.`);
+  return problemsOf({ ...canvas, pages: pagesOf(root, canvas.at), tasks });
+}
+
+// For npm run check:docs. A project without a canvas has none.
+export function canvasProblems(root) {
+  const canvas = readCanvas(root);
+  if (!canvas) return [];
+  const tasks = readTasks(root) ?? [];
+  const problems = problemsIn(root, canvas, tasks);
+  if (shapeProblems(canvas.design).length) return problems; // the drafts cannot be read either
+  const left = [...new Set(draftsIn(canvas.design).map((d) => d.task))].filter((id) => taskOf(tasks, id)?.section === "Completed");
+  return [...problems, ...left.map((id) => `${canvas.at}/index.html: ${id} is completed, but its drafts are not the current screens yet. Run node scripts/lib/design-canvas.mjs apply ${id}.`)];
+}
+
+// ---------- which features have a design ----------
+
+const hasOwnPage = (root, slug) => existsSync(path.join(root, designFolder(root), slug)) && !(slug === "screens" && readCanvas(root));
+
+// The tasks of this feature that have a draft on the canvas. Read by hooks: a canvas that cannot be read has none.
+function draftTasks(root, slug) {
+  const canvas = readCanvas(root);
+  if (!canvas || shapeProblems(canvas.design).length) return [];
+  const mine = new Set((readTasks(root) ?? []).filter((t) => t.feature === slug).map((t) => t.id));
+  return [...new Set(draftsIn(canvas.design).map((d) => d.task))].filter((id) => mine.has(id));
+}
+
+// A feature has a design when it has a page of its own (<design folder>/<slug>/, as before the canvas) or a draft on the canvas.
+export const hasDesign = (root, slug) => hasOwnPage(root, slug) || draftTasks(root, slug).length > 0;
+const isApproved = (progress, task) => DESIGN_APPROVED.test(region(progress, task).text);
+// It is shown and no person has approved it. A draft needs the approval of its own task, not one of the feature's earlier tasks.
+export const isDesignWaiting = (root, slug, progress) => (hasOwnPage(root, slug) && !DESIGN_APPROVED.test(progress)) || draftTasks(root, slug).some((id) => !isApproved(progress, id));
+
+// ---------- the commands ----------
+
+// One screen and one step per line, so two tasks that change different screens do not touch the same line. A "<" could end
+// the script element, so it is written as \u003c.
+function listText({ apps, screens, flows, ...rest }) {
+  const text = (value) => JSON.stringify(value);
+  const rows = (list, pad) => list.map((row) => `\n${pad}${row}`).join(",");
+  const parts = [
+    ...Object.entries(rest).map(([key, value]) => `${text(key)}: ${text(value)}`),
+    `"apps": [${rows(apps.map(text), "    ")}\n  ]`,
+    `"screens": {${rows(Object.entries(screens).map(([id, screen]) => `${text(id)}: ${text(screen)}`), "    ")}\n  }`,
+    `"flows": [${rows(flows.map(({ steps, ...flow }) => `${text(flow).slice(0, -1)},"steps":[${rows(steps.map(text), "      ")}\n    ]}`), "    ")}\n  ]`,
+  ];
+  return `{\n  ${parts.join(",\n  ")}\n}`.replaceAll("<", "\\u003c");
+}
+
+const TEXT = {
+  ko: { title: "디자인 캔버스", web: "웹", note: "캔버스를 시작한 뒤 디자인한 화면만 있습니다. 서비스의 화면 전체가 아닙니다." },
+  en: { title: "Design canvas", web: "Web", note: "Only the screens designed since this canvas was started, not every screen of the service." },
+  zh: { title: "设计画布", web: "网页", note: "这里只有画布开始使用之后设计的界面，不是服务的全部界面。" },
+};
+
+const done = (message) => ({ code: 0, message });
+const refused = (message) => ({ code: 1, message });
+
+function start(root) {
+  const config = readConfig(root);
+  if (config.design === "none") return refused('design is "none" in workflow.config.json: this project has no design pages, so no canvas was made.');
+  const at = designFolder(root), file = path.join(root, at, "index.html");
+  if (readCanvas(root)) return done(`${at}/index.html is already the design canvas. Nothing was changed.`);
+  if (existsSync(file)) return refused(`${at}/index.html is a page of the project's own and was not overwritten. Ask the person whether it may move, then run this again.`);
+  const lang = config.docsLanguage in TEXT ? config.docsLanguage : "en";
+  const T = TEXT[lang], up = path.posix.relative(at, FRAME);
+  const hasOldPages = existsSync(path.join(root, at)) && readdirSync(path.join(root, at), { withFileTypes: true }).some((e) => e.isDirectory() && existsSync(path.join(root, at, e.name, "index.html")));
+  const design = { name: T.title, ...(config.adopted === true || hasOldPages ? { note: T.note } : {}), apps: [{ id: "web", name: T.web, width: 1280, height: 800 }], screens: {}, flows: [] };
+  mkdirSync(path.join(root, at, "screens"), { recursive: true });
+  writeFileSync(file, `<!doctype html>
+<html lang="${lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+${CSP}
+<title>${T.title}</title>
+<link rel="stylesheet" href="${up}/canvas.css">
+</head>
+<body>
+<!-- Only the screens and flows are written here (.claude/skills/design-sync/SKILL.md). One screen and one step per line. -->
+<script type="application/json" id="design-canvas">
+${listText(design)}
+</script>
+<script src="${up}/canvas.js"></script>
+</body>
+</html>
+`);
+  return done(`Made ${at}/index.html. Write the screens and flows in it and one page per screen in ${at}/screens/.`);
+}
+
+// The design with the task's drafts as its current screens and steps, and the screens that changed.
+function withApplied(design, task, date) {
+  const ids = Object.keys(design.screens).filter((id) => design.screens[id].draft?.task === task);
+  const screens = Object.fromEntries(Object.entries(design.screens).map(([id, screen]) => {
+    if (!ids.includes(id)) return [id, screen];
+    const { draft, applied, ...current } = screen;
+    const { task: _, approved, ...changes } = draft;
+    return [id, { ...current, ...changes, applied: { date, task } }];
+  }));
+  const flows = design.flows.map((flow) => ({ ...flow, steps: flow.steps.map(({ draft, ...step }) => (draft === undefined || draft === task ? step : { ...step, draft })) }));
+  return { ids, design: { ...design, screens, flows } };
+}
+
+function apply(root, task, date = new Date().toLocaleDateString("sv")) {
+  if (!TASK.test(task ?? "")) return refused("say which task: node scripts/lib/design-canvas.mjs apply T-001");
+  const canvas = readCanvas(root);
+  if (!canvas) return done(`${task}: this project has no design canvas, so there is nothing to apply.`);
+  const tasks = readTasks(root) ?? [];
+  const stop = (why) => refused(`${task}: nothing was changed.\n${why}`);
+  const shape = shapeProblems(canvas.design);
+  if (!shape.length && !draftsIn(canvas.design).some((d) => d.task === task)) return done(`${task}: it has no draft on the design canvas, so there is nothing to apply.`);
+  const problems = problemsIn(root, canvas, tasks);
+  if (problems.length) return stop(problems.join("\n"));
+
+  const feature = taskOf(tasks, task).feature;
+  const progress = feature ? read(path.join(root, "product", "features", feature, "progress.md")) ?? "" : "";
+  if (!isApproved(progress, task))
+    return stop(feature ? `No person has approved the design of this task: product/features/${feature}/progress.md has no line "- <date> approval: design ${feature}" after "- <date> task: ${task}".` : `The line of ${task} in TASKS.md names no feature ("-> feature: <slug>"), so its line "- <date> approval: design <slug>" cannot be found.`);
+
+  const { ids, design } = withApplied(canvas.design, task, date);
+  const pages = pagesOf(root, canvas.at);
+  const fileOf = (id, kind = "") => `${canvas.at}/screens/${id}${kind}.html`;
+  for (const id of ids.filter((x) => pages.has(`${x}.html`))) {
+    const r = git(root, ["status", "--porcelain", "--", fileOf(id)]);
+    if (!r.ok || r.out) return stop(`${fileOf(id)} would be overwritten and has changes that are not committed. Commit them or take them back first.`);
+  }
+  for (const id of ids) {
+    pages.set(`${id}.html`, pages.get(`${id}.draft.html`));
+    pages.delete(`${id}.draft.html`);
+  }
+  const after = problemsOf({ ...canvas, design, pages, tasks });
+  if (after.length) return stop(`With these drafts as the current screens:\n${after.join("\n")}`);
+
+  for (const id of ids) renameSync(path.join(root, fileOf(id, ".draft")), path.join(root, fileOf(id)));
+  writeFileSync(path.join(root, canvas.at, "index.html"), canvas.html.replace(LIST, (_, open, __, close) => `${open}\n${listText(design)}\n${close}`));
+  return done(`${task}: its drafts are now the current design (${ids.join(", ") || "only steps"}). Commit ${canvas.at}/ together with the code.`);
+}
+
+const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
+if (isMain) {
+  const [command, task] = process.argv.slice(2);
+  const commands = { start: () => start(process.cwd()), apply: () => apply(process.cwd(), task) };
+  const { code, message } = Object.hasOwn(commands, command ?? "") ? commands[command]() : refused("Usage: node scripts/lib/design-canvas.mjs start | apply <task>");
+  (code ? console.error : console.log)(message);
+  process.exitCode = code;
+}

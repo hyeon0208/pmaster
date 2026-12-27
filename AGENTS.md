@@ -30,7 +30,7 @@ Connect an existing project with `/pmx-adopt` (conversation) or `scripts/pmx-ini
 
 ## Design Synchronization
 
-Before screen work, check the design page of the feature (`design-sync`) in the design folder that `node scripts/lib/apps.mjs` names. When screen policy or a user flow changes, check the effect on both the design page and `product/PRODUCT.md`. Internal changes that do not affect screens leave the design alone.
+Before screen work, check the screens of the task on the design canvas (`design-sync`): `index.html` in the design folder that `node scripts/lib/apps.mjs` names, one for the whole service. When screen policy or a user flow changes, check the effect on both the canvas and `product/PRODUCT.md`. Internal changes that do not affect screens leave the design alone.
 
 ## Reference Code
 
@@ -64,6 +64,7 @@ When a person asks about this service (what it does, how it works, why it is so,
 | `docs/wiki/index.md` matches the wiki pages, topics and decision records and says whether there is a policy, glossary, screen design and feature plan, and no index of an earlier release is left at the old place; a wiki page is in the folder of its kind and has a one-line `description` in `docsLanguage`; topics and records have `description` ("Read when …"); `paths` match files, and topics always have them; no `CLAUDE.md` imports a doc body; a topic doc that was moved left all its `paths` on a page (compared with the merge-base) | `npm run check:docs` | `scripts/lib/docs-index.mjs` |
 | Every skill in the `SKILLS.md` table has `.claude/skills/<name>/SKILL.md` | `npm run check:docs` | `scripts/check-docs.mjs` |
 | `docs/documents.md` lists every `.pmaster/` path the scripts name | `npm run check:docs` | `scripts/check-docs.mjs` |
+| On the design canvas (`index.html` with `id="design-canvas"` in the design folder) every step and button leads to a screen and state that exist, every screen has its page and is in a flow, no page loads anything from outside, and no draft of a completed task is left (`node scripts/lib/design-canvas.mjs apply <task>`) | `npm run check:docs` | `scripts/lib/design-canvas.mjs` |
 | CODEOWNERS matches the guard's protected list (one table, `scripts/lib/protected-paths.mjs`), and every file the hooks and checks load or run (imports, `.mjs` paths, scripts run by name, their wrappers, gitleaks config) gets ⚠ in the permission prompt | `npm run test:scripts` (pmaster) | `scripts/lib/protected-paths.mjs`, `scripts/lib/guard.mjs`, `scripts/test/codeowners.test.mjs`, `scripts/test/protected-table.test.mjs` |
 | Git hooks are on | `scripts/doctor` checks `core.hooksPath` | `scripts/doctor` |
 | A translated document matches the English one in heading structure, updated date, and the number of code blocks, links and tables in each section | `npm run check:docs` | `scripts/check-docs.mjs` |

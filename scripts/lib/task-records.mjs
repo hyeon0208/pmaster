@@ -120,3 +120,15 @@ export const APPROVED_PLAN = rec(String.raw`approved: implementation plan\b`);
 export const DESIGN_APPROVED = rec(String.raw`approv(?:al|ed): design\b`);
 // Approved, or skipped with a reason ("design: <why>").
 export const DESIGN_DONE = rec(String.raw`(?:approv(?:al|ed): design\b|design: )`);
+
+// The lines of this task. pmx-run 1 writes "- <date> task: <id>" when the task starts; its lines run from the last one.
+// Older records have no such line: then the stage rules read from the last approval line, and the approvals given to the
+// model come only from a progress.md with a single approval (else from that cut, which may drop a reviewers line, so
+// the model asks again rather than skips a question).
+export function region(progress, id) {
+  const marks = id ? [...progress.matchAll(rec(`task: ${id}\\b`, "gm"))] : [];
+  if (marks.length) return { text: progress.slice(marks.at(-1).index), marked: true, single: false };
+  const approvals = allOf(APPROVED, progress);
+  const cut = approvals.at(-1);
+  return { text: cut ? progress.slice(cut.index) : progress, marked: false, single: approvals.length <= 1 };
+}

@@ -69,7 +69,7 @@ flowchart LR
 
 ## 디자인 폴더
 
-프로젝트마다 하나다. `frontend/design/`이 있으면 그것, 없으면 `design/`이다. 둘 다 없으면 `apps`가 있는 프로젝트만 `design/`으로 본다. 위키 목차는 git이 아는 파일로 정한다(clone마다 같아야 하므로).
+프로젝트마다 하나다. `frontend/design/`이 있으면 그것, 없으면 `design/`이다. 둘 다 없으면 `apps`가 있는 프로젝트만 `design/`으로 본다. 위키 목차는 git이 아는 파일로 정한다(clone마다 같아야 하므로). 이 폴더에 서비스 전체의 [디자인 캔버스](design-canvas.md)가 있다.
 
 ## 한계
 

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- New screens are designed on one design canvas for the whole service, not on a page per feature. Open `index.html` in the design folder: every screen stands in the order a user presses through them, joined by lines that say what the user did.
+  - Press a screen to see it large with its notes, choose its states, or walk through the flow in full screen by pressing the buttons in the screens. Web and mobile are shown together when you make both.
+  - A change you have not approved yet stands under the current screen as a new draft. It becomes the current screen in the same pull request as its code. One press hides the drafts.
+  - `npm run check:docs` fails when a line leads nowhere, a page loads something from the internet, or a finished task left its draft behind.
+  - **Design pages you already have stay as they are and are not moved**, so the canvas of an existing project starts with the screens you design from now on. Projects with `design: none` and projects without a canvas see no change.
 - Connecting an existing project (`/pmx-adopt`, `scripts/pmx-init --adopt`) finds every Next.js, React + Vite and Spring Boot app, wherever it is, and proposes each with its folder, roles and check command. You approve or correct the list before anything is written. Before, only apps in some folders were found, and with several Next.js apps you had to choose one.
   - The settings get `apps` instead of `stack`, and CI installs each app in its folder.
   - What the files do not settle is asked under `To check`: an app of another stack, a folder name the list cannot take, a Next.js app without visible server code, an app without a check or test command.

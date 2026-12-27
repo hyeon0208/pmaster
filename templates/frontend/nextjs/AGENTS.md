@@ -8,7 +8,7 @@ This package is a Next.js (App Router) and TypeScript frontend. It is an **exper
 
 ## Required Reading
 
-Before a UI change, read `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`, the design page in `./design/<feature>/` and `docs/reference-code/frontend/nextjs/**/[CONTEXT]_guidelines.md` at the repository root. For Next.js APIs, first check the docs of the installed version as the block below says.
+Before a UI change, read `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`, the screens of the task on the design canvas (`./design/index.html`; designed before it: `./design/<feature>/`) and `docs/reference-code/frontend/nextjs/**/[CONTEXT]_guidelines.md` at the repository root. For Next.js APIs, first check the docs of the installed version as the block below says.
 
 ## Architecture
 

@@ -1,0 +1,82 @@
+/* The look of the design canvas. pmaster's file: a project writes only its screens and its flows. */
+:root { color-scheme: light dark; --bg: light-dark(#e6e6e6, #191919); --ink: light-dark(#151515, #f2f2f2); --mute: light-dark(#565656, #b0b0b0); --panel: light-dark(#fff, #262626); --line: light-dark(#c4c4c4, #484848); --new: light-dark(#b80f63, #ff84bd); --on-new: light-dark(#fff, #2a0817) }
+* { box-sizing: border-box; min-width: 0 }
+[hidden] { display: none !important }
+html, body { height: 100% }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "PingFang SC", "Microsoft YaHei", sans-serif; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden }
+button { font: inherit; color: inherit; cursor: pointer }
+:focus-visible { outline: 3px solid var(--new); outline-offset: 2px }
+iframe { border: 0; display: block; background: #fff; transform-origin: 0 0 }
+
+header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 8px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px }
+h1 { font-size: 19px; line-height: 1.2; margin: 0 }
+h1 small { display: block; color: var(--mute); font-size: 13px; font-weight: 400 }
+.choice { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden }
+.choice button { border: 0; background: none; min-height: 44px; padding: 0 14px; font-size: 15px; white-space: nowrap }
+.choice button + button { border-left: 1px solid var(--line) }
+.choice button[aria-pressed=true] { background: var(--ink); color: var(--panel); font-weight: 600 }
+.check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; cursor: pointer }
+.check input { width: 20px; height: 20px; accent-color: var(--new) }
+.button { border: 1px solid var(--line); background: var(--panel); border-radius: 10px; min-height: 44px; min-width: 44px; padding: 0 14px; font-size: 15px; white-space: nowrap }
+.button.main { background: var(--ink); color: var(--panel); border-color: var(--ink); font-weight: 600 }
+.button:disabled { opacity: .45; cursor: default }
+#walk { margin-left: auto }
+.notice { margin: auto; padding: 24px; max-width: 40em; text-align: center; overflow-wrap: anywhere }
+
+#board { position: relative; overflow: hidden; touch-action: none; cursor: grab; background-image: radial-gradient(var(--line) 1.2px, transparent 1.3px); background-size: 26px 26px }
+#board.moving { cursor: grabbing }
+#world { position: absolute; left: 0; top: 0; transform-origin: 0 0 }
+#world svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none }
+.lane { position: absolute; margin: 0; white-space: nowrap; font-size: 46px; line-height: 1.1 }
+.lane span { display: block; font-size: 28px; font-weight: 400; color: var(--mute) }
+.card { position: absolute; cursor: pointer }
+.caption { height: 88px; line-height: 1.25; white-space: nowrap }
+.caption > * { overflow: hidden; text-overflow: ellipsis }
+.caption strong { display: block; font-size: 31px }
+.caption span { display: block; font-size: 23px; color: var(--mute) }
+.tag { font-style: normal; font-weight: 600; font-size: .68em; background: var(--new); color: var(--on-new); border-radius: 7px; padding: .18em .5em; margin-left: .4em; vertical-align: .12em }
+.frame { overflow: hidden; border-radius: 12px; background: #fff; box-shadow: 0 0 0 2px var(--line), 0 8px 22px #0002 }
+.card .frame { pointer-events: none }
+.card:hover .frame { box-shadow: 0 0 0 5px var(--ink) }
+.card.new .frame { box-shadow: 0 0 0 5px var(--new) }
+.card:focus-visible { outline-width: 8px; outline-offset: 8px; border-radius: 12px }
+.did { position: absolute; transform: translate(-50%, -50%); width: max-content; max-width: 220px; text-align: center; line-height: 1.2; font-size: 25px; font-weight: 600; background: var(--bg); padding: 2px 10px; border-radius: 8px; pointer-events: none }
+.did.new { color: var(--new) }
+#zoom { position: absolute; right: 16px; bottom: 16px; display: flex; gap: 6px }
+#flows { position: absolute; left: 16px; bottom: 16px; display: flex; gap: 6px; flex-wrap: wrap; max-width: calc(100% - 250px); max-height: 40%; overflow: auto }
+
+dialog { border: 0; padding: 0; margin: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; color: var(--ink) }
+#sheet { height: 100%; background: var(--bg); display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 340px }
+#bar { grid-column: 1 / -1; background: var(--panel); border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 16px }
+#bar h2 { font-size: 18px; margin: 0 auto 0 0 }
+#hops { display: none; gap: 6px; flex-wrap: wrap }
+#show { display: flex; gap: 20px; padding: 20px; overflow: hidden }
+#show figure { margin: 0; flex: 1; display: flex; flex-direction: column; gap: 8px; align-items: center }
+#show figcaption { font-size: 14px; font-weight: 600 }
+#show figure.new figcaption { color: var(--new) }
+.fit { flex: 1; width: 100%; min-height: 0; display: grid; place-items: center }
+#notes { background: var(--panel); border-left: 1px solid var(--line); overflow: auto; padding: 18px 20px 28px; overflow-wrap: anywhere }
+#notes h3 { font-size: 15px; margin: 20px 0 4px }
+#notes h3:first-child { margin-top: 0 }
+#notes p, #notes ul { margin: 0 }
+#notes ul { padding-left: 1.15em }
+#notes li + li { margin-top: 4px }
+#notes dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 15px }
+#notes dt { color: var(--mute) }
+#notes dd { margin: 0 }
+.next { display: grid; gap: 8px; margin-top: 6px }
+.next button { border: 1px solid var(--line); background: none; border-radius: 10px; min-height: 48px; padding: 6px 12px; text-align: left; font-size: 15px }
+.next strong { display: block }
+.next span { color: var(--mute); font-size: 14px }
+.full #sheet { grid-template-columns: minmax(0, 1fr) }
+.full #notes { display: none }
+.full #hops { display: flex }
+@media (max-width: 820px) {
+  #walk { margin-left: 0 }
+  #flows { bottom: 70px; max-width: calc(100% - 32px); flex-wrap: nowrap; overflow-x: auto }
+  #flows .button { flex: none }
+  #sheet { grid-template: auto minmax(0, 1fr) minmax(0, 38dvh) / minmax(0, 1fr) }
+  .full #sheet { grid-template-rows: auto minmax(0, 1fr) }
+  #notes { border-left: 0; border-top: 1px solid var(--line) }
+  #show { padding: 12px; gap: 10px }
+}

@@ -23,7 +23,7 @@ import { clip } from "../task-records.mjs";
 import { featureState } from "../task-state.mjs";
 import { REAL_COMMITS, resolveBase } from "../verify/git.mjs";
 import { inProgress, readTasks } from "../verify/tasks.mjs";
-import { designFolder } from "../apps.mjs";
+import { hasDesign } from "../design-canvas.mjs";
 import { changeOf } from "./change.mjs";
 import { configRange, decidesMerge, DEFAULT, parseRange, perspectiveText, rangeText, RELATED_TESTS, reviewerCount, riskyPath, seats, sizeOf, touchesScreen, withheldText } from "./lineup.mjs";
 import { autoRun, codexAnswer, loginProblem, markCodexFailed, questionOf, savedAnswer, shortReason } from "./subscription.mjs";
@@ -235,7 +235,7 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
     screen = touchesScreen(change.changed, change.apps);
     size ??= sizeOf(change);
   } else {
-    screen = Boolean(slug) && existsSync(path.join(root, designFolder(root), slug));
+    screen = Boolean(slug) && hasDesign(root, slug);
     size ??= "normal";
   }
   let count;

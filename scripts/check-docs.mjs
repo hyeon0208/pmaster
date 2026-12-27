@@ -11,9 +11,11 @@
 // docs/documents.md (pmaster's guide, marked <!-- pmaster:documents -->) names every file under .pmaster/ that the
 // scripts name literally (records-cleanup). A project's own docs/documents.md without the mark is not checked.
 // product/experts/*.md (fitted-guides): a known expert, short, in docsLanguage, sentences only.
+// The design canvas, when the project has one (scripts/lib/design-canvas.mjs).
 // Usage: node scripts/check-docs.mjs [root]
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { canvasProblems } from "./lib/design-canvas.mjs";
 import * as docsIndex from "./lib/docs-index.mjs";
 import { gitConfig } from "./lib/git-config.mjs";
 import { git, resolveBase } from "./lib/verify/git.mjs";
@@ -185,6 +187,7 @@ if (existsSync(skillsPath)) {
 }
 
 errors.push(...docErrors(root), ...(docsIndex.lostPaths?.(root, topicsBefore()) ?? [])); // a project may keep an older docs-index.mjs, which has no lostPaths
+errors.push(...canvasProblems(root));
 
 // product/experts/ (pmx-fit): one or two sentences per expert in docsLanguage, so a person can judge them and the model
 // is not told how to work. README.md there records that there are none and why.

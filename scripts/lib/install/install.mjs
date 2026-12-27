@@ -357,7 +357,7 @@ function transform(to, text, a, skills, folders) {
 
 const labels = {
   frontend: { "react-vite": "React + Vite", nextjs: "Next.js (experimental)" },
-  design: { ai: "AI design page (`design/<feature>/`, `design-sync`)", none: "none" },
+  design: { ai: "AI design canvas (`design/index.html`, `design-sync`)", none: "none" },
 };
 
 // answers (normalized) -> Map(project path -> { data: Buffer, mode }), sorted by path.

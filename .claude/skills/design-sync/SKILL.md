@@ -1,6 +1,6 @@
 ---
 name: design-sync
-description: Design step for screen features, in the project's one design folder. Use before building or changing a screen (from pmx-run, or when asked for a screen design). With design "ai" (default) it writes one HTML design page per feature and shows it in the browser; after implementation it leaves design and implementation screenshots side by side in the evidence.
+description: Design step for screen features, in the project's one design folder. Use before building or changing a screen (from pmx-run, or when asked for a screen design). With design "ai" (default) it draws the screens as new drafts on the design canvas, one page with every screen of the service in the order a user presses through them, and shows it in the browser; after implementation it leaves design and implementation screenshots side by side in the evidence.
 disable-model-invocation: true
 ---
 
@@ -16,17 +16,85 @@ Owns the design folder, one for the whole project whatever number of apps it has
 | `none` | no design step: build from the reference code; note "design: none" in progress.md |
 | anything else | `pen` is not supported yet. Tell the person and stop |
 
+## The canvas
+
+`<design folder>/index.html` is the design canvas: one for the whole service, opened from the disk. It holds only a list (the JSON in it): the screens with what to say about them, and the flows with every step from screen to screen. Each screen is a page of its own in `<design folder>/screens/`. `canvas.js`, `canvas.css` and `screen.js` in `.claude/skills/design-sync/canvas/` do the rest; do not copy or change them for a project.
+
+- No `<design folder>/index.html` yet: `node scripts/lib/design-canvas.mjs start`.
+- Draw new and changed screens only on the canvas. Make no new `<design folder>/<feature>/` page. The pages that are already there stay as they are and are not moved.
+- `<id>` is a file name: a-z, 0-9 and `-`. `screens/<id>.html` is the current screen: approved and merged with its code. `screens/<id>.draft.html` is the new draft of a task. One screen has one draft at a time.
+
+The list has one screen and one step per line, and `<` in it is written `\u003c`:
+
+```json
+{
+  "name": "Corner bakery",
+  "apps": [
+    {"id":"web","name":"Web","width":1280,"height":800}
+  ],
+  "screens": {
+    "home": {"name":"Home","about":"Today's bread","does":"Picks a bread and puts it in the cart.","rules":["Sold-out bread is shown too."],"applied":{"date":"2026-12-01","task":"T-010"}},
+    "cart": {"name":"Cart","about":"What is in the cart","does":"Checks it and goes to pay.","states":{"filled":"With bread","empty":"Empty"},"applied":{"date":"2026-12-01","task":"T-010"},"draft":{"task":"T-031","does":"Uses a coupon and goes to pay.","rules":["One coupon per order."]}},
+    "coupon": {"draft":{"task":"T-031","name":"Choose a coupon","about":"The coupons at hand","does":"Picks one."}}
+  },
+  "flows": [
+    {"id":"buy","name":"Buy bread","steps":[
+      {"from":"home","to":"cart","did":"Pressed the cart"},
+      {"from":"cart","to":"coupon","did":"Pressed add a coupon","draft":"T-031"},
+      {"from":"coupon","to":"cart:filled","did":"Picked a coupon","draft":"T-031"}
+    ]}
+  ]
+}
+```
+
+- `about` is one short line under the name; `does` what the user does there; `rules` what was decided. The first of the `states` is shown first; `"to": "cart:empty"` leads to one state. All texts in `docsLanguage`, for a person who does not know the code.
+- A draft of a screen that exists writes only what changes in its `draft`. A new screen has nothing but its `draft`. A step that is new has `"draft": "<task>"`.
+- `did` says what the user did ("Pressed pay") or what happened ("Card refused"). Where a screen stands is worked out from the steps; a way back is written under its name.
+- Add the app `{"id":"mobile","name":"Mobile","width":390,"height":844}` when a mobile app is made too or the screens are used on phones. A screen that only some apps have names them: `"apps":["mobile"]`.
+
+A screen's page is plain HTML with its style inside, at its real size, for example `screens/cart.draft.html`:
+
+```html
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: 'unsafe-inline'">
+<title>Cart</title>
+<style>/* the look of this screen */</style>
+<script src="../../.claude/skills/design-sync/canvas/screen.js"></script>
+</head>
+<body>
+  <p data-state="filled">2 salt breads <button data-go="pay">Pay</button></p>
+  <p data-state="empty">Nothing in the cart.</p>
+  <nav data-app="mobile">only in the mobile app</nav>
+</body>
+</html>
+```
+
+- The path of `screen.js` goes up to the project root: one more `../` when the design folder lies inside another folder.
+- `data-state` and `data-app` show a part only in these states or apps (several names with spaces between). `data-go="<id>"` or `"<id>:<state>"` on the button that leads on, for every step of the list that starts here.
+- The page has only what the user sees. What to know about it goes in `does` and `rules`.
+- Nothing from the internet: put styles and pictures in the page (`data:`) or beside it. Sample data only, never a real person's: the pages are in git.
+
+`npm run check:docs` says what is wrong: a step or button to a screen that is not there, a missing page, something loaded from outside.
+
 ## Before implementation (design: ai)
 
-A small feature (pmx-run 0) that adds to a screen already there, with no new screen: skip these steps and note `design: 작은 기능이라 생략` in progress.md (never as an `approval:` line, which the Stop hook would read as an approved design). A new screen still gets them.
+A small feature (pmx-run 0) that adds to a screen already there, with no new screen, and a bug: skip these steps and note `design: 작은 기능이라 생략` in progress.md (never as an `approval:` line, which the Stop hook would read as an approved design). If that screen is on the canvas, change its current page and its texts to match the code in the same change, write `"applied":{"date":"<date>","task":"<task>","withoutApproval":true}`, and say so in the pull request; if it is not, leave the canvas alone. A new screen always gets the steps below.
 
 1. Read `product/features/<feature>/` (intent, acceptance) and `product/PRODUCT.md` for the screen's purpose and rules.
-2. Write `<design folder>/<feature>/index.html`: one self-contained file (inline CSS, no external requests), one section per screen state the acceptance items mention (empty, filled, error, loading). Follow the look the project already has: its design system, else its built screens, else the latest approved design page; with none yet, use your own style and keep it on later pages. Real labels and sample data, no lorem ipsum.
-3. Show it: `open <design folder>/<feature>/index.html` (macOS) or give the absolute path. With Claude you may also publish it as a claude.ai artifact if the person wants a link.
-4. Ask what to change. Edit and show again until the person approves. Record `- <date> approval: design <feature>` in progress.md.
+2. Draw the screens on the canvas as drafts of the task in progress: a new screen, or a copy of the current page as `<id>.draft.html` with the change, with one state for each one the acceptance items mention (empty, filled, error, loading). Add the steps that lead there and on. A screen the flow passes that is not on the canvas yet is added too: as it is in the app now, as a current screen, when it is built. Follow the look the project already has: its design system, else its built screens, else the latest approved design; with none yet, use your own style and keep it on later screens. Real labels and sample data, no lorem ipsum. Run `npm run check:docs`.
+3. Show it: `open <design folder>/index.html` (macOS) and give the link of each draft, `file://<absolute path>/<design folder>/index.html#<id>/draft`. When the canvas does not have every screen of the service yet, say so.
+4. Ask what to change. Edit and show again until the person approves. Record `- <date> approval: design <feature>` in progress.md, after this task's `task:` line, and write `"approved":"<date>"` in each of its `draft`s.
 
 ## After implementation
 
 1. Start the app (see the `verify` skill, Launch: `PLAN.md` `## Local run` if it exists, else `scripts/dev-up`, `npm run dev`).
-2. With Playwright, take a screenshot of each design section (`file://…/<design folder>/<feature>/index.html`) and of the same state in the running app, at the same viewport (1280×800, and 390×844 if the screen is meant for phones). Save as `.pmaster/evidence/<feature>/<time>-drive/screenshots/design-<state>.png` and `impl-<state>.png`.
+2. With Playwright, take a screenshot of each state of the design (`file://…/<design folder>/screens/<id>.draft.html#app=<app>&state=<state>`, without `.draft` once it is applied; for a feature designed before the canvas, the sections of `<design folder>/<feature>/index.html`) and of the same state in the running app, at the size of that app in `apps` (1280×800, and 390×844 if the screen is meant for phones). Save as `.pmaster/evidence/<feature>/<time>-drive/screenshots/design-<state>.png` and `impl-<state>.png`.
 3. Look at each pair. If layout, content or a state differs clearly (missing element, different order, wrong state), say so in one line per difference in the report and progress.md. There is no pixel comparison; this is your judgment, so be specific.
+
+## When the task is done
+
+When pmx-run moves the task to Completed (section 4), `node scripts/lib/design-canvas.mjs apply <task>` makes its drafts the current screens, in the same commit as the code. It stops without the approval line of this task. If the task takes a screen or a step away, remove it from the list, with its page, in the same change. If the design changed while it was built, change the draft first and show it to the person again.

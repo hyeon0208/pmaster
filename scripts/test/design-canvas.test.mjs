@@ -31,7 +31,7 @@ function browser() {
 }
 
 // jsdom has no dialog, no full screen and no ResizeObserver, and names no sender of a message: `from` is the page that
-// speaks next.
+// speaks next. As in a browser, a dialog tells later that it closed, and cannot fill the screen itself.
 async function openPage(dir, { at = "design", hash = "" } = {}) {
   assert.ok(existsSync(path.join(repo, FRAME, "canvas.js")), `${FRAME}/canvas.js: the canvas is not there yet`);
   const { JSDOM, VirtualConsole } = browser();
@@ -46,8 +46,8 @@ async function openPage(dir, { at = "design", hash = "" } = {}) {
     beforeParse(window) {
       window.ResizeObserver = class { observe() {} };
       window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
-      window.HTMLDialogElement.prototype.close = function () { if (this.open) { this.removeAttribute("open"); this.dispatchEvent(new window.Event("close")); } };
-      window.Element.prototype.requestFullscreen = async () => { page.full++; };
+      window.HTMLDialogElement.prototype.close = function () { if (this.open) { this.removeAttribute("open"); setTimeout(() => this.dispatchEvent(new window.Event("close"))); } };
+      window.Element.prototype.requestFullscreen = async function () { if (this.localName === "dialog") throw new TypeError("Fullscreen request denied"); page.full++; };
       window.postMessage = (data) => window.dispatchEvent(new window.MessageEvent("message", { data, source: page.from }));
     },
   });
@@ -190,7 +190,7 @@ test("dc-board: angle brackets, a closing script tag and quotes in the texts are
 test("dc-board: with no screen yet, or with a list that cannot be read, the page says so", async () => {
   const none = { ...shop(), screens: {}, flows: [] };
   await withPage(shopFolder(canvasFiles(none)), {}, (page) => assert.match(page.one(".notice").textContent, /아직 화면이 없습니다/));
-  for (const json of ["{ not json", "null", '{"apps":1}']) {
+  for (const json of ["{ not json", "null", '{"apps":1}', jsonText({ ...shop(), screens: { ...shop().screens, cart: null } })]) {
     await withPage(shopFolder({ "design/index.html": indexPage(shop(), { json }) }), {}, (page) => assert.match(page.one(".notice").textContent, /읽지 못했습니다.*check:docs/, json));
   }
 });
@@ -355,7 +355,14 @@ test("dc-view: the address of a draft opens it at once", async () => {
     assert.ok(page.isLarge());
     assert.equal(page.title(), "장바구니새 시안");
   });
-  await withPage(shopFolder(), { hash: "#cart" }, (page) => assert.equal(page.title(), "장바구니"));
+  await withPage(shopFolder(), { hash: "#cart" }, async (page) => {
+    assert.equal(page.title(), "장바구니");
+    const moved = new Promise((done) => page.window.addEventListener("hashchange", () => setTimeout(done, 10), { once: true }));
+    page.window.location.hash = "#cancel/draft";
+    await moved;
+    assert.equal(page.title(), "주문 취소새 시안", "another address while one is open");
+    assert.equal(page.address().length, 1);
+  });
   for (const hash of ["#nothing/draft", "#constructor", "#"]) await withPage(shopFolder(), { hash }, (page) => assert.equal(page.isLarge(), false, hash));
 });
 
@@ -436,6 +443,12 @@ test("dc-apply: a missing draft file, uncommitted changes in the current screen 
   const broken = repoOf(canvasFiles(design));
   refuses(broken, /nowhere/);
   nothingChanged(broken);
+
+  const lost = shop(); // the draft has no state "empty" any more, but a step still leads to it
+  lost.flows[0].steps.push({ from: "fail", to: "cart:empty", did: "x" });
+  const later = repoOf(canvasFiles(lost));
+  refuses(later, /empty/);
+  nothingChanged(later);
 });
 
 test("dc-apply: without this task's design approval nothing changes, and an earlier task's approval does not count", () => {
@@ -571,11 +584,11 @@ test("dc-start: a page that is already there is not overwritten, and a project w
 
 test("dc-start: a project with AI design gets the frame with the design skill, one without gets neither", () => {
   const raw = JSON.parse(read(repo, "scripts/test/fixtures/pmx-init/default.answers.json"));
-  const answersOf = (more, o) => { const r = normalize({ ...raw, ...more }, o); assert.deepEqual(r.errors, []); return r.answers; };
+  const answersOf = (answers, o) => { const r = normalize(answers, o); assert.deepEqual(r.errors, []); return r.answers; };
   const frame = (files) => [...files.keys()].filter((f) => f.startsWith(`${FRAME}/`)).map((f) => path.basename(f)).sort();
   const whole = ["canvas.css", "canvas.js", "screen.js"];
-  assert.deepEqual(frame(planFiles(answersOf({ design: "ai" }))), whole);
-  assert.deepEqual(frame(planFiles(answersOf({ design: "none" }))), []);
+  assert.deepEqual(frame(planFiles(answersOf({ ...raw, design: "ai" }))), whole);
+  assert.deepEqual(frame(planFiles(answersOf({ ...raw, design: "none" }))), []);
   const dir = tempDir("canvas-adopt-");
   write(dir, "README.md", "# shop\n");
   git(dir);
