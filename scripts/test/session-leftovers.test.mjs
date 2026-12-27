@@ -120,7 +120,7 @@ const pids = (procs) => procs.map((p) => p.pid);
 
 test("shared-server-kept: an MCP server, a hook and a build daemon with its workers are not noted", () => {
   const note = commandNotes(10);
-  const all = look(CLAUDE, SHELL, [11, 10, 10, "node mcp.mjs"], [30, 10, 30, "/bin/sh -c hook"], [31, 30, 30, "server"], [22, 21, 22, "java org.gradle.launcher.daemon.bootstrap.GradleDaemon 8"], [23, 22, 20, "java worker"], [21, 20, 20, "java gradlew test"]);
+  const all = look(CLAUDE, SHELL, [11, 10, 10, "node mcp.mjs"], [30, 10, 30, "/bin/sh -c hook"], [31, 30, 30, "server"], [22, 21, 22, "java org.gradle.launcher.daemon.bootstrap.GradleDaemon 8"], [23, 22, 20, "java worker"], [24, 21, 24, "/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/java -cp x org.jetbrains.kotlin.daemon.KotlinCompileDaemon"], [21, 20, 20, "java gradlew test"]);
   assert.deepEqual(pids(note(all)), [20, 21]);
 });
 

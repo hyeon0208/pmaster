@@ -28,6 +28,8 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | ps 해석이 `groupOf`와 겹침 (fresh-2-6) | rejected | 읽는 칸과 실패할 때의 답이 다르고, verify의 코드를 함께 바꾸게 됨 |
 | 다시 보기: 데몬의 이름만 적힌 명령(`pkill -f GradleDaemon` 등)도 데몬으로 봄 (bugs-1, fresh-2) | accepted | `java`로 도는 것만 데몬으로 보고 테스트를 더함 |
 | 다시 보기: 거절된 검토의 기록에 `leftovers`가 없음 (bugs-1, fresh-2) | accepted | 거절된 기록에도 남김 |
+| 다시 보기: `java`의 경로에 공백이 있으면 데몬을 알아보지 못함 (bugs-1, fresh-2) | accepted | 데몬의 클래스 이름으로 알아보고, AI의 명령을 돌리는 셸은 뺌. 테스트에 그 경로를 더함 |
+| 다시 보기: 끊을 때 `gradlew`가 돌고 있으면 데몬도 끝남 (fresh-2) | accepted, 문서만 | 전부터 있던 동작이라 위키에 적음 |
 
 ### Fresh start decision
 
