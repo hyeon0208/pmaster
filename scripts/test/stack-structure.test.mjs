@@ -227,6 +227,8 @@ test("sst-integrations: React + Vite calls the layer integrations, with the othe
 function releases() {
   const src = path.join(tempDir("pmx-sst-"), "pmaster");
   git(path.dirname(src), "clone", "-q", "--no-checkout", repo, src);
+  // The real releases after v2.0.0 come with the clone; v2.1.0 here is this working tree.
+  git(src, "tag", "-d", ...out(src, "tag").split("\n").filter((t) => !["v1.0.0", "v2.0.0"].includes(t)));
   git(src, "checkout", "-q", "-b", "next", "v2.0.0");
   git(src, "rm", "-rq", ".");
   for (const f of out(repo, "ls-files", "-co", "--exclude-standard").split("\n").filter(Boolean)) {

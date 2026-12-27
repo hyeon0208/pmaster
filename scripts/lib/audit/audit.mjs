@@ -11,8 +11,8 @@ import { countInCode, readSource } from "../verify/source-text.mjs";
 import { isProtectedRel } from "../guard.mjs";
 
 // Test files, relative to the audited root, at any depth so sub-projects (examples/<name>/) are included.
-// Kotlin: backend/src/test and src/test/kotlin of any Gradle module (pmx-adopt: payment-mock/ and the like).
-const TEST_PATTERNS = [/(^|\/)backend\/src\/test\/.*\.kt$/, /(^|\/)src\/test\/kotlin\/.*\.kt$/, /(^|\/)frontend\/.*\.(test|spec)\.(ts|tsx)$/, /^templates\/.*\.test\.(ts|tsx)$/, /(^|\/)scripts\/test\/.*\.test\.mjs$/];
+// In any folder, whatever the list of apps says: taking an app off the list must not hide its tests.
+const TEST_PATTERNS = [/(^|\/)src\/test\/.*\.kt$/, /\.(test|spec)\.[cm]?[jt]sx?$/];
 const TEST_FILE = { test: (p) => !/(^|\/)node_modules\//.test(p) && TEST_PATTERNS.some((re) => re.test(p)) };
 
 // Replaces each string literal with S<n> (same text, same n) and drops // comments, so assertions inside strings

@@ -29,9 +29,11 @@ Connect an existing project with `/pmx-adopt` (conversation) or `scripts/pmx-ini
 
 ## Design Synchronization
 
-Before screen work, check the design page in `frontend/design/<feature>/` (`design-sync`). When screen policy or a user flow changes, check the effect on both the design page and `product/PRODUCT.md`. Internal changes that do not affect screens leave the design alone.
+Before screen work, check the design page of the feature (`design-sync`) in the design folder that `node scripts/lib/apps.mjs` names. When screen policy or a user flow changes, check the effect on both the design page and `product/PRODUCT.md`. Internal changes that do not affect screens leave the design alone.
 
 ## Reference Code
+
+Where this project's apps are, their stacks and roles: `node scripts/lib/apps.mjs`. Do not guess a folder from the name of an area.
 
 Before implementing, read `docs/reference-code/<area>/<stack>/**/[CONTEXT]_guidelines.md` for this project's stack (for example `backend/spring-boot`, `frontend/react-vite`) and use the same patterns. Do not read other stack folders. Do not use code from `[IGNORE]_deprecated.md` in new code. The reference is the source of conventions and code style. When you change a convention or style, always change the reference with it. When a project finds a better pattern, leave a proposal for pmaster; the change is made in the pmaster source. Existing projects' references are never overwritten automatically.
 
@@ -70,6 +72,7 @@ When a person asks about this service (what it does, how it works, why it is so,
 | A new acceptance item gets a criteria-and-failing-test commit before the implementation commit | `scripts/verify` red check | `scripts/lib/verify/red.mjs` |
 | Do not reduce or skip tests compared with the default branch merge-base | `scripts/verify` test count comparison | `scripts/lib/verify/test-count.mjs` |
 | Framework versions in build files match the reference baseline (major.minor) | `scripts/verify` check `reference-versions` | `scripts/check-versions.mjs` |
+| The `apps` of `workflow.config.json` are written right, not beside `stack`, and each has its folder and build file inside the project. An app that no check covers, or one taken off the list while its folder stays, is only named | `npm run check:config`, `scripts/verify` | `scripts/lib/apps.mjs`, `scripts/lib/verify/checks.mjs` |
 | Every `TASKS.md` item has a verify field | `scripts/verify` | `scripts/lib/verify/tasks.mjs` |
 | A task number names one task: a number this change puts on a second task line fails; one already so on the base is only a note. Where CI judges, `scripts/land --ci` also looks at `TASKS.md` merged with the latest base | `scripts/verify`, `scripts/land --ci` | `scripts/lib/verify/tasks.mjs`, `scripts/lib/land.mjs` |
 | Do not stop before VERIFIED while a task is In Progress | Claude Code Stop hook (allows the stop where CI judges the pull request, since CI runs the whole verify before the merge, while the plan waits for approval, after blocking `maxIterations` times and records it in progress.md, and when the leader of autonomous work ends with BLOCKED: the runner holds that task and never merges it) | `.claude/settings.json`, `scripts/lib/stop-hook.mjs` |

@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { appProblems } from "./lib/apps.mjs";
 import { configNotes, migrationHelp } from "./lib/git-config.mjs";
 import { validate } from "./lib/json-schema.mjs";
 import { parseRange } from "./lib/review/lineup.mjs";
@@ -21,7 +22,9 @@ try {
 
 const migration = migrationHelp(config);
 for (const line of migration) console.error(`${configPath}: ${line}`);
-const errors = validate(schema, config);
+// The list of apps: what the schema cannot say, and in plainer words what it can.
+const apps = appProblems(config);
+const errors = [...apps, ...validate(schema, config).filter((e) => !apps.some((a) => e.path === a.path || e.path.startsWith(`${a.path}/`)))];
 // JSON Schema cannot compare min with max; the code that reads the range can.
 if (config.review?.reviewers !== undefined && !errors.length) {
   try {

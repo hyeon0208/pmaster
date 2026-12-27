@@ -23,6 +23,7 @@
 
 ## 구조 (architecture/)
 
+- [앱 목록](architecture/app-list.md): 앱이 어디에 있는지 아는 법: 설정의 앱 목록, 목록이 없는 프로젝트, 기본 검사, 디자인 폴더, 목록을 읽는 곳
 - [자율 작업: 따로 만든 저장소에서 판정하기](architecture/autonomous-judging.md): 자율 작업이 커밋을 따로 만든 저장소에서 판정하는 법: 저장소 만들기, 거기서 git이 보여 주는 것, 진짜 커밋 읽기
 - [자율 작업: 머지 관문 (`scripts/lib/auto/gate.mjs`)](architecture/autonomous-merge-gate.md): 자율 작업이 머지해도 되는지 판정하는 법: 조건, CI를 보는 법, main 읽기, 완료 기준, 막힘으로 끝난 작업, 되돌리기
 - [자율 작업: 함께 만들기와 함께 쓰는 .git](architecture/autonomous-parallel.md): 자율 작업이 겹치지 않는 작업을 함께 만드는 법: 겹침, 머지 차례, 바뀐 git 설정 되돌리기, 실행기가 origin에 닿는 길
@@ -93,6 +94,8 @@
 | [0045 따로 배포하는 앱마다 역할 이름의 폴더 하나를 두고, 설정에 앱 목록으로 적는다](../adr/0045-one-folder-per-deployed-app.md) | Read when you wonder why a new project's folders are named after their role (web/, mobile/, backend/), why a web-only project keeps its server inside web/, or why apps are a list in workflow.config.json, or want to add a stack or platform. |
 | [0046 패키지 관리자는 실행하는 하위 명령일 때만 앞에 붙는 도구로 읽는다](../adr/0046-package-runners-read-by-their-subcommand.md) | Read when you wonder how the guard reads the command behind npm exec, pnpm dlx, yarn or bunx, why a version after a name is dropped, which deploys still pass, or want to add a package manager. |
 | [0047 위험한 작업은 둘째 자리가 보안부터 보고, 그 자리는 Claude가 맡는다](../adr/0047-security-leads-the-second-seat.md) | Read when you wonder why security leads the second review seat for risky work, why an outside model never holds that seat, why two-seat code reviews keep Codex's seat, or want to change who looks at what. |
+| [0048 앱 목록 `apps`는 `stack`을 대신하고, 옛 프로젝트의 설정은 바꾸지 않는다](../adr/0048-apps-takes-the-place-of-stack.md) | Read when you wonder why workflow.config.json may not have both apps and stack, why an update does not write apps into an older project, or want to add a tool that moves projects to the list. |
+| [0049 디자인 페이지는 맨 위 `design/` 한 곳에 둔다](../adr/0049-one-design-folder-at-the-top.md) | Read when you wonder why design pages are in design/ at the top and not inside a screen app, or why an older project keeps frontend/design/. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

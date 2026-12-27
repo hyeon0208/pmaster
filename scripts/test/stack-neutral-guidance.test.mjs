@@ -92,11 +92,11 @@ test("sng-commands: each stack's first guide names commands that exist, with the
 const TOOL_WORDS = /gradlew?|Kotest|BehaviorSpec|Kotlin|Spring|JUnit|Maven|pytest|vitest|jest|playwright|\b(npm|npx|pnpm|yarn|bun)\b|eslint|api:types|OpenAPI contract test|updateOpenApi/i;
 
 test("sng-skills: be-feat and fe-feat keep only the order and find commands in the config, the stack's guide, then ask", () => {
-  for (const [name, area] of [["be-feat", "backend"], ["fe-feat", "frontend"]]) {
+  for (const name of ["be-feat", "fe-feat"]) {
     const text = skill(name);
     assert.doesNotMatch(text.replace(/\(default `[a-z-]+`\)/g, ""), TOOL_WORDS, name);
     assert.match(text, /Test tools,?( naming)? and commands come from there, not from this file/, name);
-    const order = [/`checks`/, /`Commands` section/, new RegExp("`" + area + "/AGENTS\\.md` names"), /ask the person/];
+    const order = [/`checks`/, /`Commands` section/, /the app's `AGENTS\.md` names/, /ask the person/];
     const step = text.split("\n").find((l) => /\*\*Check:\*\*/.test(l)) ?? "";
     const at = order.map((re) => step.search(re));
     assert.ok(at.every((i, k) => i >= 0 && (k === 0 || i > at[k - 1])), `${name}: ${at}`);
