@@ -86,7 +86,8 @@ export function criteriaFacts(cwd, base, head, task, next) {
     const main = at(base, f);
     const want = withMain(kept[f] ?? fresh[f] ?? null, main);
     const cur = at(tip, f);
-    if (main && same(want, main) && same(cur, main)) continue; // as on main: not this task's criteria
+    // As on main: not this task's criteria, unless they came there with its own pull request, merged early (main.mjs).
+    if (main && same(want, main) && same(cur, main) && !(task.mergedEarly && kept[f])) continue;
     approved[f] = want;
     now[f] = cur;
   }

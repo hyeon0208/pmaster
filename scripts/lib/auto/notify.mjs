@@ -2,7 +2,7 @@
 // also when the Claude window is closed. Nothing to install: osascript on macOS, PowerShell on Windows; other systems
 // get none. It never changes the run: a notifier that is missing, fails or hangs is ignored.
 import { spawnSync } from "node:child_process";
-import { summary, whyEnded } from "./report.mjs";
+import { openOnMain, summary, whyEnded } from "./report.mjs";
 import { textOf } from "./text.mjs";
 
 const MAC = ["-e", "on run a", "-e", 'display notification (item 2 of a) with title (item 1 of a) sound name "Glass"', "-e", "end run"];
@@ -30,7 +30,7 @@ export function notify(title, body, { spawn = spawnSync, platform = process.plat
 // What the notification says about an ended run.
 export function notice(run) {
   const w = textOf(run.lang).notify;
-  const left = (run.tasks ?? []).some((t) => t.status !== "merged") || run.final?.failed;
+  const left = (run.tasks ?? []).some((t) => t.status !== "merged" || openOnMain(t)) || run.final?.failed;
   const title = run.status === "stopped" ? w.stopped : run.status === "failed" ? w.failed : left ? w.unfinished : w.done;
   return { title, body: [summary(run).split("\n")[1], whyEnded(run)].filter(Boolean).join("\n") };
 }
