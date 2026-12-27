@@ -43,7 +43,13 @@ export const TEXT = {
       reviewers: (range, asked, fixed, few) => `검토자 ${range}명 (${asked ? "요청한 범위" : "설정 review.reviewers"}, ${fixed ? "고정" : "작업 크기로 그 안에서 고름"}. 테스트와 문서를 뺀 변경이 10줄 이하면 검토 없이 검사만${few ? ". 안전장치 파일을 바꾸는 작업도 이 인원이 봅니다" : ""})`,
     },
     // What a person's sentence has to hold to hand work over (patterns, words.mjs): wide, since the model judges the meaning.
-    said: { about: "자율\\s*작업", handsOver: "진행|맡|돌려|돌리|시작|해\\s?[줘주]|하자|해라|이어|넘[겨길기]|부탁", takesBack: "하지\\s*[마말]|말아|취소|그만|멈[춰추]", all: "전부|모두|모든|전체" },
+    said: {
+      about: "자율\\s*작업",
+      handsOver: "진행|맡|돌려|돌리|시작|해\\s?[줘주]|하자|해라|이어|넘[겨길기]|부탁|처리|마무리|완료|해\\s*(?:놔|둬|$)",
+      refuses: "자율\\s*작업(?:(?!묻|물어).)*(?:(?:(?<!(?:확인|질문|걱정|말)[은는을를도]?\\s?)하|돌리|맡기|넘기|시키)지\\s*(?:마|말)|취소(?:해|하자|할게|\\s*$)|그만\\s*(?:해|하|둬|두|\\s*$)|멈[춰추](?!지)|중단해)", // that sentence itself says no
+      takesBack: "(?<!(?:확인|질문|걱정|말)[은는을를도]?\\s?)하지\\s*[마말]|맡기지\\s*[마말]|말아\\s*줘|취소|그만|멈[춰추](?!지)|중단", // said after it
+      all: "^(?!.*(?:이|지금)\\s*대화)(?:.*(?:작업|할\\s*일)(?:들)?(?:을|를|은|는)?\\s*(?:전부|모두)(?!\\s*(?:끝|완료|마[쳤치무]|했|됐))|.*(?:모든|전체)\\s*(?:남은\\s*)?(?:작업|할\\s*일)|.*(?:전부|모두)\\s*(?:다\\s*)?자율)", // of the tasks, not "all checks passed"
+    },
     // auto-handover (T-210): a person hands work over in words. no: why the hook did not let it start.
     handover: {
       started: "자율 작업을 시작했습니다",
@@ -58,7 +64,7 @@ export const TEXT = {
       together: (n) => `겹치지 않는 작업은 ${n}개까지 함께 만들고 하나씩 머지합니다.`,
       report: (url) => `보고서: ${url}`,
       no: {
-        otherScript: "자율 작업을 시작하지 않았습니다. 사람에게 까닭을 그대로 알리세요: 이 프로젝트의 scripts/pmx-auto가 아닙니다.",
+        otherScript: (script) => `아직 시작하지 않았습니다. 지금 폴더에서는 그 경로가 이 프로젝트의 scripts/pmx-auto가 아닙니다. 절대 경로로 다시 실행하세요: ${script} handover --tasks <파일>`,
         session: "자율 작업을 시작하지 않았습니다. 사람에게 까닭을 그대로 알리세요: 사람의 대화 창에서 부른 것이 아닙니다(하위 에이전트, 화면 없는 세션, 자율 작업 세션에서는 시작할 수 없음).",
         noTranscript: "자율 작업을 시작하지 않았습니다. 사람에게 까닭을 그대로 알리세요: 대화 기록에서 사람이 친 말을 찾지 못했습니다. 보통 창에서 /pmx-auto <범위>를 쳐 주세요.",
         noWords: "자율 작업을 시작하지 않았습니다. 사람에게 까닭을 그대로 알리세요: 사람이 직접 친 말 가운데 자율 작업에 맡긴다는 말이 없습니다. 예: \"나머지 작업들은 자율작업으로 진행해줘\". 이미 그렇게 말했다면 보통 창에서 /pmx-auto <범위>를 쳐 주세요.",
@@ -134,6 +140,7 @@ export const TEXT = {
       author: "자율 작업",
       notChecked: "확인 못 함:",
       startScreen: "시작 화면에서 승인",
+      saidIt: "말로 승인",
       dependsHeld: (ids, why) => `먼저 끝나야 하는 작업이 머지되지 않음: ${ids}${why ? ` (이유: ${why})` : ""}`,
       notCopied: (why) => `커밋을 함께 쓰는 .git과 따로 복사하지 못해 검사하지 않음 (${why}). 이력이 잘린(shallow) 저장소면 \`git fetch --unshallow\`를 실행하고, 일부만 받은(partial) 저장소면 새로 clone해 주세요`,
       notShown: (why) => `검토할 변경 내용을 git이 보여 주지 못해 검토하지도 올리지도 않음 (${why})`,
@@ -364,7 +371,13 @@ export const TEXT = {
       reviewers: (range, asked, fixed, few) => `${range} reviewer(s) (${asked ? "the range you asked for" : "from the setting review.reviewers"}, ${fixed ? "fixed" : "picked inside it by the size of each task"}. A change of 10 lines or fewer outside tests and documents gets the checks only${few ? ". Tasks that change safety files get this many too" : ""})`,
     },
     // What a person's sentence has to hold to hand work over (patterns, words.mjs): wide, since the model judges the meaning.
-    said: { about: "autonomous\\s+work", handsOver: "\\b(?:go on|continue|start|run|hand|do|take|finish|proceed|carry on|let)\\b", takesBack: "\\b(?:don't|do not|stop|cancel|never mind)\\b", all: "\\b(?:all|every|everything)\\b" },
+    said: {
+      about: "autonomous\\s+work",
+      handsOver: "\\b(?:go on|continue|start|run|hand|do|take|finish|proceed|carry on|let|leave|use|put|move)\\b",
+      refuses: "\\b(?:don't|do not|never|not)\\b[^,;]*\\bautonomous|\\b(?:cancel|stop)\\s+(?:(?:the|this|that|all|my)\\s+)*autonomous|autonomous\\s+work\\b[^,;]*\\b(?:don't|do not|not)\\s+(?:start|run|do|use|go)\\b", // that sentence itself says no
+      takesBack: "\\b(?:don't|do not|stop|cancel|never mind)\\b", // said after it
+      all: "^(?!.*\\b(?:this|our) conversation\\b)(?:.*\\b(?:all|every)\\s+(?:(?:of|the|my|our|remaining|open|other|left)\\s+)*(?:tasks?|work|items?)\\b(?!\\s+(?:is|are|was|were|has|have)\\b)|.*\\beverything\\s+(?:left|remaining|else|that's left|that is left)\\b)", // of the tasks, not "all checks passed"
+    },
     // auto-handover (T-210): a person hands work over in words. no: why the hook did not let it start.
     handover: {
       started: "Autonomous work has started",
@@ -379,7 +392,7 @@ export const TEXT = {
       together: (n) => `Tasks that do not overlap are made up to ${n} at a time and merged one by one.`,
       report: (url) => `Report: ${url}`,
       no: {
-        otherScript: "Autonomous work was not started. Tell the person why, as it is: This is not the scripts/pmx-auto of this project.",
+        otherScript: (script) => `Not started yet: from this folder that path is not this project's scripts/pmx-auto. Run it again with the absolute path: ${script} handover --tasks <file>`,
         session: "Autonomous work was not started. Tell the person why, as it is: It was not called in a person's window (a subagent, a session without a screen and an autonomous session cannot start it).",
         noTranscript: "Autonomous work was not started. Tell the person why, as it is: No words typed by a person were found in the transcript. Please type /pmx-auto <scope> in an ordinary window.",
         noWords: "Autonomous work was not started. Tell the person why, as it is: Nothing a person typed hands work over to autonomous work. For example: \"Please finish the rest as autonomous work\". If they already said so, they can type /pmx-auto <scope> in an ordinary window.",
@@ -455,6 +468,7 @@ export const TEXT = {
       author: "autonomous work",
       notChecked: "not checked:",
       startScreen: "approved on the start screen",
+      saidIt: "approved in words",
       dependsHeld: (ids, why) => `a task that has to come first was not merged: ${ids}${why ? ` (why: ${why})` : ""}`,
       notCopied: (why) => `the commits could not be copied out of the shared .git, so they were not checked (${why}). If its history is cut (shallow), run \`git fetch --unshallow\`; if it holds only part of the files (partial), clone it again`,
       notShown: (why) => `git could not show the change, so it was neither reviewed nor pushed (${why})`,
@@ -685,7 +699,13 @@ export const TEXT = {
       reviewers: (range, asked, fixed, few) => `评审者 ${range} 名（${asked ? "你指定的范围" : "来自设置 review.reviewers"}，${fixed ? "固定" : "在范围内按任务大小选择"}。除测试和文档外改动不超过 10 行时只跑检查、不评审${few ? "。修改安全装置文件的任务也由这些人数评审" : ""}）`,
     },
     // What a person's sentence has to hold to hand work over (patterns, words.mjs): wide, since the model judges the meaning.
-    said: { about: "自主工作", handsOver: "进行|继续|开始|交给|处理|完成|执行", takesBack: "不要|取消|停", all: "全部|所有" },
+    said: {
+      about: "自主工作",
+      handsOver: "进行|继续|开始|交给|处理|完成|执行|做",
+      refuses: "(?:不要|别)[^，、；,]*自主工作|(?:取消|停止)\\s*(?:这个|刚才的)?\\s*自主工作|自主工作[^，、；,]*(?:不要(?!停|问)|取消)", // that sentence itself says no
+      takesBack: "不要(?!问|停)|取消|停止|停下", // said after it
+      all: "^(?!.*(?:这次|本次|这个)对话)(?:.*(?:任务|工作)(?:全部|都)(?!完|已|结束|做完)|.*(?:全部|所有)(?:的)?(?:剩下的?|剩余的?|其余的?)?(?:任务|工作))", // of the tasks, not "all checks passed"
+    },
     // auto-handover (T-210): a person hands work over in words. no: why the hook did not let it start.
     handover: {
       started: "自主工作已开始",
@@ -700,7 +720,7 @@ export const TEXT = {
       together: (n) => `互不重叠的任务最多同时进行 ${n} 个，逐个合并。`,
       report: (url) => `报告：${url}`,
       no: {
-        otherScript: "自主工作没有开始。请把原因如实告知用户： 这不是本项目的 scripts/pmx-auto。",
+        otherScript: (script) => `尚未开始：在当前文件夹中，该路径不是本项目的 scripts/pmx-auto。请用绝对路径重新运行：${script} handover --tasks <文件>`,
         session: "自主工作没有开始。请把原因如实告知用户： 不是在用户的对话窗口中调用的（子代理、无界面会话和自主工作会话不能开始）。",
         noTranscript: "自主工作没有开始。请把原因如实告知用户： 在对话记录中没有找到由人输入的内容。请在普通窗口中输入 /pmx-auto <范围>。",
         noWords: "自主工作没有开始。请把原因如实告知用户： 用户亲自输入的内容中，没有把工作交给自主工作的话。例如：“剩下的任务请用自主工作继续”。如果已经说过，请在普通窗口中输入 /pmx-auto <范围>。",
@@ -776,6 +796,7 @@ export const TEXT = {
       author: "自主工作",
       notChecked: "未确认：",
       startScreen: "在开始画面批准",
+      saidIt: "口头批准",
       dependsHeld: (ids, why) => `必须先完成的任务没有合并：${ids}${why ? `（原因：${why}）` : ""}`,
       notCopied: (why) => `无法把提交从共用的 .git 中单独复制出来，因此没有检查（${why}）。如果历史被截断（shallow），请运行 \`git fetch --unshallow\`；如果只下载了部分文件（partial），请重新 clone`,
       notShown: (why) => `git 无法显示要评审的改动，因此既没有评审也没有推送（${why}）`,

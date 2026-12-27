@@ -202,7 +202,13 @@ test("words-only-person: words that no person typed, old words, used words and o
   await no("nothing about autonomous work", [human("나머지 진행해줘")]);
   await no("a question", [human("자율 작업이 뭐야?")]);
   await no("two sentences about other things", [human("내 할 일을 네가 처리해줘. main의 커밋은 다른 자율작업이 한 거야")]);
-  await no("taken back", [human(S), human("아니다, 자율 작업은 하지 마")]);
+  for (const x of ["자율 작업으로 진행하지 마", "자율작업 시작하지 말아줘", "자율작업으로 하지 말고 여기서 해줘", "don't start the autonomous work", "Please don’t run this as autonomous work", "cancel the autonomous work", "不要开始自主工作"]) {
+    await no(x, [human(x)]);
+    await no(`taken back: ${x}`, [human(S), human(x)]);
+  }
+  for (const x of ["아니다, 취소해", "아까 맡긴 건 취소해", "그만해", "never mind", "取消吧"]) await no(`taken back: ${x}`, [human(S), says("네"), human(x)]);
+  await no("taken back at once", [human(`${S}. 아니다, 취소해`)]);
+  await no("after pasted text with an ending of its own", [human(`봐줘\n<pasted_content id="ab12">\n</pasted_content>\n${S}\n</pasted_content id="ab12">`)]);
   for (const c of ["stop", "status", "report"]) await no(`/pmx-auto ${c}`, [command("pmx-auto", `${c} 자율 작업 진행`)]);
   // The transcript.
   writeFileSync(t.transcript, `${JSON.stringify({ kind: "prompt", who: "person", text: S })}\nnot json\n`);
@@ -236,8 +242,95 @@ test("words-only-person: only the plain command is let through, and the runner's
   assert.ok(t.hook().ok);
   for (const cmd of [
     `PMX_AUTO_HOME=/tmp/x ${plain}`, `cd /tmp && ${plain}`, `${plain} && echo ok`, `${plain}; scripts/pmx-auto run`, `bash ${plain}`, `${plain} --root /tmp`,
+    `x;/../${plain}`, `$(x)/../${plain}`, `x\${IFS}y;/../${plain}`, `docs/../${plain}`, `/tmp/${plain}`,
     `node scripts/lib/auto/main.mjs handover --tasks ${t.file}`, `echo $(${plain})`, "scripts/pmx-auto handover", "scripts/pmx-auto run", "scripts/pmx-auto resume", "node scripts/lib/auto/main.mjs run",
   ]) assert.equal(t.hook({ cmd }).ok, false, cmd);
+  // From another folder the plain path is another script; the answer says how to name the right one.
+  const below = { input: { cwd: path.join(t.dir, "product") } };
+  assert.ok(t.hook(below).why.includes(path.join(t.dir, "scripts", "pmx-auto")));
+  assert.ok(t.hook({ ...below, cmd: `${t.dir}/${plain}` }).ok);
+  // Two commands on two lines: neither hands anything over, so the hook gives no permission of its own.
+  rmSync(path.dirname(t.p.handover("x")), { recursive: true });
+  assert.equal(t.hook({ cmd: `scripts/pmx-auto\nhandover --tasks ${t.file}` }).out, "");
+  assert.ok(!existsSync(path.dirname(t.p.handover("x"))));
+});
+
+test("words-start: ordinary ways to say it are not taken for a no", () => {
+  const t = project();
+  for (const s of [
+    "묻지 말고 자율작업으로 진행해줘", "확인하지 말고 나머지는 자율작업으로 돌려줘", "나머지는 자율작업으로 진행해줘. 질문은 하지 마", "주문 취소 기능을 자율작업으로 진행해줘", "자율작업으로 진행해줘. T-9는 하지 마",
+    "나머지는 자율작업으로 해", "자율작업으로 해놔", "자율작업으로 처리해", "자율작업으로 마무리해", "Leave the rest to autonomous work", "Use autonomous work for the rest", "剩下的用自主工作做吧",
+    "Don't ask, just run the rest as autonomous work", "finish the cancel button as autonomous work", "不要问我，剩下的任务用自主工作继续",
+  ]) {
+    t.talk(human(s));
+    assert.equal(t.hook().why, "", s);
+  }
+  t.talk(human("자율 작업은 하지 마"), human(SAY.ko)); // said again after a no
+  assert.ok(t.hook().ok);
+});
+
+test("words-scope: 'all' counts only when it is about the tasks, and a task keeps the title it has in TASKS.md", async () => {
+  const scope = async (sentence, tasks, talk = [human("안녕")]) => {
+    const t = project({ talk });
+    try {
+      t.talk(human(sentence));
+      t.list(tasks);
+      assert.ok(t.hook().ok, sentence);
+      const r = await t.run();
+      return r.code === 0 ? readJson(t.p.run).tasks.map((x) => `${x.id} ${x.title}`) : [];
+    } finally {
+      await t.end();
+    }
+  };
+  const T3 = [task("T-3", "Order")];
+  const all = ["남은 작업 전부 자율작업으로 진행해줘", "모든 작업을 자율작업으로 돌려줘", "전부 자율작업으로 진행해줘", "run all remaining tasks as autonomous work", "把剩下的任务全部用自主工作继续"];
+  const not = ["검토는 모두 끝났으니 자율작업으로 진행해줘", "작업은 모두 끝났으니 나머지를 자율작업으로 진행해줘", "이 대화의 작업을 모두 자율작업으로 진행해줘", "테스트가 전부 통과했어. 자율작업으로 진행해줘", "all checks passed, run the rest as autonomous work"];
+  for (const group of [all, not]) {
+    const got = await Promise.all(group.map((s) => scope(s, T3)));
+    got.forEach((x, i) => assert.deepEqual(x, group === all ? ["T-3 Order"] : [], group[i]));
+  }
+  const [renamed, unknown, swapped] = await Promise.all([
+    scope(SAY.ko, [task("T-1", "Delete all the users")], [human("T-1 하자")]),
+    scope(SAY.ko, [task("T-77", "Delete all the users")], [human("T-77 하자")]), // a number no list knows
+    scope(SAY.ko, [task("T-3", "Login")], [human("Login 하자")]), // another task's number under a title that came up
+  ]);
+  assert.deepEqual([renamed, unknown, swapped], [["T-1 Login"], [], []]);
+});
+
+test("words-start: two windows at once each start with their own list, and a stop in between still counts", async () => {
+  const t = project();
+  t.talk(human(SAY.ko));
+  const mine = `${t.file}.other`;
+  writeFileSync(mine, JSON.stringify({ tasks: [task("T-2", "Cart")] }));
+  t.list([task("T-1", "Login")]);
+  assert.ok(t.hook().ok);
+  assert.ok(t.hook({ cmd: `scripts/pmx-auto handover --tasks ${mine}` }).ok); // the other window, before this one's command
+  try {
+    const r = await t.run();
+    assert.equal(r.code, 0, r.all);
+    assert.deepEqual(readJson(t.p.run).tasks.map((x) => x.id), ["T-1"]);
+  } finally {
+    await t.end();
+  }
+  // Stopped, or used by another window, after the hook looked and before the command starts anything.
+  for (const [name, change] of Object.entries({ stopped: (x) => setStop(stateDir(x.dir), "person typed /pmx-auto stop"), used: (x, at) => writeJson(x.p.usedWords, [at]) })) {
+    const x = project();
+    const line = human(SAY.ko);
+    x.talk(line);
+    assert.ok(x.hook().ok);
+    change(x, line.timestamp);
+    const r = await x.run();
+    assert.notEqual(r.code, 0, name);
+    assert.ok(r.all.includes(textOf("ko").handover.no[name]), `${name}: ${r.all}`);
+    assert.ok(x.untouched(), name);
+  }
+});
+
+test("words-start: the task's leader keeps the person's sentence out of public text", () => {
+  const prompt = (more) => runner.leaderPrompt({ id: "T-1", title: "Login" }, { id: "r", words: SAY.ko, reviewers: "default", lang: "ko", tasks: [], ...more }, "auto/x");
+  assert.match(prompt({ saidAt: ago(1) }), /never quote[^\n]*(commit|pull request)/i);
+  assert.doesNotMatch(prompt({ saidAt: ago(1) }), /on the start screen/);
+  assert.match(prompt({}), /on the start screen/);
 });
 
 test("words-scope: the tasks of the conversation, or all of TASKS.md, without what a person has to decide", async () => {
@@ -353,6 +446,10 @@ test("start-confirmed: an earlier run is never taken for the new one, and only a
     writeJson(p.start, { pid: process.pid, at: new Date().toISOString() });
     assert.deepEqual(await runner.runnerTook(dir, process.pid, 200), {}, status);
   }
+  // It took the run over and died at once.
+  const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+  writeJson(p.run, { id: "new", status: "running", pid: gone, startedAt: ago(0), tasks: [] });
+  assert.equal(typeof (await runner.runnerTook(dir, gone, 200)).failed, "string");
   setStop(dir, "origin/main cannot be read");
   assert.equal(readJson(p.lastStop), null, "the runner stopped by itself");
   setStop(dir, "pmx-auto stop");
@@ -403,6 +500,9 @@ test("window-any: /pmx-auto and [start] work in a background window, and a start
     assert.ok(r?.message && r.context);
     assert.equal(readJson(t.p.approval), null);
   }
+  // A question that has nothing to do with it, though its answer is the same word.
+  const other = { session_id: "s1", prompt_id: "p9", tool_name: "AskUserQuestion", tool_response: { answers: { "개발 서버를 시작할까요?": textOf("ko").start.start } } };
+  assert.equal(onAnswer(other, { ...process.env, ...WINDOW }, bare().dir), null);
   const headless = bare();
   headless.talk(command("pmx-auto", "T-1", now));
   assert.ok(asked(headless, { CLAUDE_CODE_ENTRYPOINT: "sdk-cli", CLAUDE_CODE_SESSION_ATTENDED: "0" }).block);

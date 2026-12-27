@@ -43,6 +43,7 @@ import { savedAnswer, withCodex } from "../review/subscription.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
 import { BASE_CHECKS, branchRules, changedPaths, checksAt, ciChecksAlone, ciState, failedLogs, lightChange, notRun, readCi, watched } from "./ci.mjs";
 import { addCheck, checkNote, failedText, keepCheck } from "./check-logs.mjs";
+import { listFile, spent } from "./words.mjs";
 import { appendLine, clearStop, isStopped, paths, pendingStart, readJson, readLines, repoKey, runAlive, setStop, stateDir, writeJson } from "./state.mjs";
 
 export const TASK_HOURS = 4;
@@ -231,7 +232,7 @@ export const leaderPrompt = (task, run, branch, { ci = false } = {}) => [
   "You are the leader of autonomous work (/pmx-auto) in this worktree. A person started it and is asleep: never ask the person anything and never wait for an approval.",
   `Branch: ${branch} (from the latest origin/main). Task ${task.id}: ${task.title}${task.why ? ` (why: ${task.why})` : ""}.`,
   ...(task.detail ? [`Details (do not copy security details into commit messages or public text):\n${task.detail}`] : []),
-  `The person's words when starting: "${run.words}".`,
+  `The person's words when starting: "${run.words}".${run.saidAt ? " They come from a private conversation: never quote them in a commit, a pull request, a document or any other text of the project." : ""}`,
   "Do the task with .claude/skills/pmx-run/SKILL.md, with these autonomous rules replacing every step that asks or waits for a person:",
   SMALL,
   "- Decide yourself: behavior, screens, data, login policy, libraries, how to build it. Never alone: put the questions of this task in one file and run `scripts/pmx-auto decide --question <file>` (Bash timeout 600000 ms). It returns independent opinions from other reviewers (user, technical and risk views); then you decide.",
@@ -244,7 +245,7 @@ export const leaderPrompt = (task, run, branch, { ci = false } = {}) => [
   `- Write the text of the pull request the runner opens: read .github/pull_request_template.md (or the project's own) and fill it in ${prTextFile(task.id)}. Leave out the sections that do not apply, leave no guidance comment, say what was not checked, and put no security details in it. Bring it up to date when a later fix changes what it says.`,
   "- Do not run pmx-fit and do not create or change files in product/experts/, and do not change product/GLOSSARY.md: only a person approves those sentences and words. When a new term clashes with the glossary, keep the glossary's code name; write new terms in the feature's progress.md for the person.",
   `- ${KEEP_CRITERIA}`,
-  `- Reviewers: the person approved ${run.reviewers === DEFAULT ? "the default (1 reviewer, 2 or 3 for risky work)" : `the range ${run.reviewers}`} on the start screen. Write it in the feature's progress.md as \`- <date> reviewers: ${run.reviewers} (by ${textOf(run.lang).runner.author}, ${textOf(run.lang).runner.startScreen})\`; during this run scripts/review uses this range whatever --reviewers or progress.md say.`,
+  `- Reviewers: the person approved ${run.reviewers === DEFAULT ? "the default (1 reviewer, 2 or 3 for risky work)" : `the range ${run.reviewers}`} ${run.saidAt ? "by handing the work over in words" : "on the start screen"}. Write it in the feature's progress.md as \`- <date> reviewers: ${run.reviewers} (by ${textOf(run.lang).runner.author}, ${run.saidAt ? textOf(run.lang).runner.saidIt : textOf(run.lang).runner.startScreen})\`; during this run scripts/review uses this range whatever --reviewers or progress.md say.`,
   ...(run.reviewers === DEFAULT ? ["- Risky work is seen from the paths of the changed files: code that decides a merge, login, permissions, payment, secret values, the database. When the change is risky and no path says so (a permission check inside UserService.kt, a query that deletes), also write `- <date> risky: <why>` in that progress.md, with no security details: it only adds reviewers."] : []),
   "- Run the plan stage of pmx-review (pmx-plan step 2a) with that range; its questions for the person go to `scripts/pmx-auto decide`. Skip the code stage of pmx-review, the judge agent and scripts/land: the runner's reviewers and merge gate replace them.",
   "- In this worktree you may change protected paths (scripts/, .claude/, .github/) while this run is live, except workflow.config.json and .claude/settings*.json. If the guard still blocks something the task needs, stop with BLOCKED: <the path and why>; never copy the work to another folder to get around it.",
@@ -1867,22 +1868,24 @@ export async function runnerTook(dir, pid, wait = START_MS) {
   for (const end = Date.now() + wait / 4; ; await sleep()) {
     const run = readJson(p.run);
     if (["failed", "stopped"].includes(run.status)) return { failed: whyEnded(run) ?? run.status };
+    if (run.status === "running" && !runAlive(dir, run)) return { failed: `the runner ended at once (${path.join(dir, "runner.log")})` };
     if (run.issue || Date.now() > end) return { run };
   }
 }
 
 // scripts/pmx-auto handover (auto-handover): starts what a person handed over in words. The guard's hook found the words
 // and wrote them down with the list (words.mjs); this command has no say in either. What it prints is for the person.
-async function handover(dir, lang) {
+async function handover(dir, lang, file) {
   const p = paths(dir);
   const t = textOf(lang).handover;
   const refuse = (...lines) => (console.error(lines.filter(Boolean).join("\n")), 1);
-  const grant = readJson(p.handover);
-  rmSync(p.handover, { force: true });
+  const from = p.handover(listFile(process.cwd(), file ?? ""));
+  const grant = readJson(from);
+  rmSync(from, { force: true });
   if (!grant || Date.now() - Date.parse(grant.at) > GRANT_MS) return refuse(t.noGrant);
   const { root } = grant;
-  const run = readJson(p.run);
-  if (runAlive(dir, run) || pendingStart(dir, run)?.failed === false) return refuse(t.busy, statusText(dir, lang));
+  const busy = () => runAlive(dir, readJson(p.run)) || pendingStart(dir, readJson(p.run))?.failed === false;
+  if (busy()) return refuse(t.busy, statusText(dir, lang));
   const plan = planOf(root, lang, grant.data, grant);
   const reason = (x) => `${x.task.id ? `${x.task.id} ` : ""}${x.task.title} (${textOf(lang).start.leftOutWhy[x.why.kind](x.why.of)})`;
   const left = plan.leftOut?.length ? [t.leftOut, ...plan.leftOut.map((x) => `  - ${reason(x)}`)] : [];
@@ -1891,10 +1894,15 @@ async function handover(dir, lang) {
   if (missing.length) return refuse(t.notReady, readinessText(missing, lang));
   const { tasks, notes, reviewers, parallel, codex } = plan;
   const leftOut = plan.leftOut.map(({ task, why }) => ({ id: task.id, title: task.title, why: textOf(lang).start.leftOutWhy[why.kind](why.of) }));
+  // Looked at again: the checks took a while, and another window or a stop may have come first. The flag is cleared before
+  // the look, so a stop is either seen here or leaves a flag that the runner obeys.
+  if (busy()) return refuse(t.busy, statusText(dir, lang));
+  clearStop(dir);
+  const late = spent(p, grant.saidAt);
+  if (late) return refuse(t.no[late]);
   // Written before the start, so words can never start two runs; taken back when it is known that nothing started.
   const used = readJson(p.usedWords) ?? [];
   writeJson(p.usedWords, [...used, grant.saidAt].slice(-100));
-  clearStop(dir);
   writeJson(p.pending, null);
   writeJson(p.approval, { ...approvalOf({ sessionId: grant.sessionId, words: grant.words, tasks, notes, reviewers, parallel, lang, codex }), saidAt: grant.saidAt, leftOut });
   const took = await runnerTook(dir, startRunner(root, dir, "run"));
@@ -1957,7 +1965,7 @@ async function main(argv, { checked = false } = {}) {
     console.log(`AskUserQuestion options, exactly: ${[s.start, s.change, s.cancel].map((x) => `"${x}"`).join(", ")}. The question text, as it is (put the result of check after "${s.ready.trim()}", on that line; every other line must stay the same or nothing starts):\n\n${screen}`);
     return 0;
   }
-  if (cmd === "handover") return handover(dir, lang);
+  if (cmd === "handover") return handover(dir, lang, values.tasks);
   if (cmd === "decision") {
     const run = readJson(p.run);
     if (!run || !values.id || values.verdict !== "reject" || !values.reason) return console.error("usage: scripts/pmx-auto decision --id <finding id> --verdict reject --reason <evidence>"), 2;

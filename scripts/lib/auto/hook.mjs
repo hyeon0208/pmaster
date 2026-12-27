@@ -150,7 +150,7 @@ export function onAnswer(input, env = process.env, root = env.CLAUDE_PROJECT_DIR
   const startLike = Object.entries(answers).some(([q, a]) => known.some((x) => q.startsWith(x.question) || a === x.start));
   if (!pending || pending.promptId !== input.prompt_id || pending.sessionId !== input.session_id) {
     const { hook: t } = textOf(configLang(root));
-    return startLike ? { context: t.otherPrompt, message: t.refused } : null;
+    return Object.keys(answers).some((q) => known.some((x) => q.startsWith(x.question))) ? { context: t.otherPrompt, message: t.refused } : null;
   }
   const { start, hook: t } = textOf(pending.lang ?? configLang(root));
   const refuse = (context) => ({ context, message: t.refused });

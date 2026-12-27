@@ -64,3 +64,54 @@ Reviewers: 2 (size normal, range default, risky: 사람의 승인 없이 main에
 |---|---|---|
 | /pmx-auto에 범위 자동 작성과 백그라운드 시작만 더함 (bugs-1) | keep | 사용자가 명령어와 버튼 없이 말 한마디를 원함. 백그라운드 시작은 window-any로 함께 함 |
 
+## Review (code) 2026-12-27 22:12 auto-handover
+
+Reviewers: 3 (size large, range default, risky: scripts/lib/auto/hook.mjs)
+
+### Lineup
+
+| Seat | Perspectives | Persona | By | Note |
+|---|---|---|---|---|
+| bugs-1 | bugs, goal | senior developer (backend or frontend, by the files changed) | Claude sub-agent |  |
+| security-2 | security, structure | security engineer (thinks like an attacker and tries the attack) | Claude sub-agent |  |
+| fresh-3 | fresh, tests | chief architect | Codex subscription (codex) |  |
+
+### Opinions
+
+#### fresh-3: Codex subscription (codex)
+
+중요한 문제를 발견했습니다.
+
+- **[높음] 승인 문장이 다른 세션의 작업 목록에 쓰일 수 있습니다.** `scripts/lib/auto/words.mjs:118`, `scripts/lib/auto/main.mjs:1878` — 저장소별 단일 `handover.json`을 hook이 쓰고 명령이 읽지만, 읽는 쪽은 호출 세션이나 요청과 대조하지 않습니다. 두 세션이 겹치면 한쪽 명령이 다른 쪽의 승인과 목록을 소비할 수 있습니다. 공유 파일 대신 요청별 일회용 승인과 명령을 원자적으로 연결하는 구조가 적합합니다.
+
+- **[높음] “전부”가 작업 범위 밖의 단어에도 반응합니다.** `scripts/lib/auto/words.mjs:97` — 문장 전체에서 `all` 등을 찾으므로 “검토는 모두 끝났으니 이 대화의 작업을 자율작업으로 진행해줘”도 `TASKS.md` 전체를 허용합니다. 모델이 목록에 추가한 미논의 작업이 머지될 수 있습니다. 범위 표현을 별도로 해석하고, 전체 작업 위임이 명확하지 않으면 대화 범위로 제한하는 방식이 필요합니다.
+
+- **[높음] 철회나 부정이 이전 승인으로 대체될 수 있습니다.** `scripts/lib/auto/words.mjs:92` — 취소 확인은 `자율 작업`을 포함한 후속 메시지만 검사합니다. “아까 맡긴 건 취소해”는 놓칩니다. 또한 “자율 작업을 시작하지 마” 자체도 시작 동사에 걸려 새 승인으로 선택될 수 있습니다. 승인과 철회를 별도 상태로 기록하고, 모호한 경우 시작하지 않는 구조가 필요합니다.
+
+- **[테스트] 위 경계 조건이 검증되지 않습니다.** `scripts/test/auto-handover-words.test.mjs` — 테스트는 동일 문장에 자율 작업과 취소가 함께 있는 경우만 다루며, 동시 세션의 승인 교차와 범위와 무관한 “모두”도 검사하지 않습니다. 각각 실제 hook과 명령을 거치는 재현 테스트가 필요합니다.
+
+사용: 에이전트·플러그인·스킬 없음. 참고: 제공된 diff, intent, acceptance만 검토했습니다.
+
+### Leader decision
+
+<!-- The leader checks every point itself and writes accepted or rejected with the reason. No majority vote. -->
+
+| Point (seat) | Decision | Reason |
+|---|---|---|
+| 두 창에서 맡기면 작업 목록이 섞일 수 있음 (fresh-3) | accepted | 목록 파일마다 기록을 따로 두고, 시작 바로 앞에서 다시 확인 |
+| "전부"를 작업과 상관없는 말에서도 읽음 (fresh-3, bugs-1) | accepted | 맡기는 문장에서 작업을 가리킬 때만 셈 |
+| 하지 말라는 말, 취소하는 말을 놓침 (fresh-3, bugs-1, security-2) | accepted | 그 문장과 뒤의 말에서 함께 봄. 평소 말투는 막지 않는지도 시험 |
+| 위 경우의 테스트가 없음 (fresh-3) | accepted | 실제 hook과 명령을 거치는 테스트를 더함 |
+| 보안 지적 5건 (security-2, 그중 1건은 bugs-1도) | accepted | 모두 수정하고 테스트를 더함 |
+| 상관없는 질문의 "시작"에도 안내가 뜸 (bugs-1) | accepted | 질문이 시작 화면일 때만 알림 |
+| 자연스러운 말을 거절함: "해놔", "처리해", "leave … to" (bugs-1) | accepted | 낱말을 더함 |
+| 다른 폴더에서 부르면 까닭만 말하고 고칠 법이 없음 (bugs-1) | accepted | 절대 경로 명령을 알려 줌 |
+| 실행기가 맡자마자 끝나도 시작했다고 함 (bugs-1) | accepted | 살아 있는지 확인한 뒤에만 시작했다고 함 |
+
+### Fresh start decision
+
+<!-- The fresh-start seat gives alternatives, not fixes. For each, pick one: keep (go on as planned), change now, or next task (write it in TASKS.md), and the reason. -->
+
+| Alternative | Choice | Reason |
+|---|---|---|
+
