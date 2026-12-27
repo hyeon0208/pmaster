@@ -11,3 +11,4 @@
 - 2026-12-28 approval: 다시 보기에서 나온 두 가지를 고친 세 번째 패치(leftovers.mjs, review.mjs)를 hyeonjun이 직접 적용
 - 2026-12-28 self-correct: nothing due
 - 2026-12-28 approval: 공백이 있는 `java` 경로의 데몬도 알아보는 네 번째 패치(leftovers.mjs)를 hyeonjun이 직접 적용
+- 2026-12-28 re-review: CLEAR (content:756f07f50b03)
