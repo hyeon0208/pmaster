@@ -1447,9 +1447,7 @@ class Runner {
     task.mergedEarly = [...(task.mergedEarly ?? []), early];
     // localBranch: not known until settleEarly.
     Object.assign(task, { pr: null, prUrl: null, prText: null, pushed: undefined, mergeStarted: null, localBranch: undefined });
-    // At once: a report may be written before the task is settled, and what a later commit fixes stays open on main.
-    task.openOnMain = this.openOnEarly(task).map((f) => forReport(f, f.perspective, false));
-    if (task.openOnMain.some((f) => f.perspective === "security")) task.toldSecurity = true;
+    this.tellOpenOnMain(task); // at once: a report may be written before the task is settled
     this.log({ task: task.id, event: "merged-early", pr: early.pr, head: sha });
     this.save();
   }
@@ -1505,9 +1503,15 @@ class Runner {
       const branch = branchOf(this.run, task);
       const tip = git(this.root, "rev-parse", "-q", "--verify", `refs/heads/${branch}`).out;
       const known = [main, task.pr && task.pushed, last.base ? null : last.sha].filter(Boolean);
+      this.tellOpenOnMain(task); // a reviewer of a later commit may have said that one is still there
       task.localBranch = tip && !known.some((c) => git(this.root, "merge-base", "--is-ancestor", tip, c).ok) ? branch : null;
     }
     this.save();
+  }
+
+  tellOpenOnMain(task) {
+    task.openOnMain = this.openOnEarly(task).map((f) => forReport(f, f.perspective, false));
+    if (task.openOnMain.some((f) => f.perspective === "security")) task.toldSecurity = true;
   }
 
   // The critical findings that nobody closed on the commit that was last merged early into main. Nothing is merged by this, so
