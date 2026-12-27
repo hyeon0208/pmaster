@@ -8,7 +8,7 @@ This package owns the user interface of the approved frontend profile. The defau
 
 ## Required Reading
 
-Before a UI change, read `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`, the design page in `./design/<feature>/` and the matching `../docs/reference-code/frontend/react-vite/**/[CONTEXT]_guidelines.md`.
+Before a UI change, read `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`, the screens of the task on the design canvas (`./design/index.html`; designed before it: `./design/<feature>/`) and the matching `../docs/reference-code/frontend/react-vite/**/[CONTEXT]_guidelines.md`.
 
 ## Architecture
 
@@ -26,7 +26,7 @@ Manage server state with the chosen server state tool and selection state inside
 
 ## Design and Accessibility
 
-Use the layout, states, spacing and component structure of the design page as the implementation baseline. Do not add product UI, tokens or animations of your own. Touch targets are at least 44x44px, and a selected state is never shown by color alone. Spell out loading, error, disabled and empty states.
+Use the layout, states, spacing and component structure of the approved design as the implementation baseline. Do not add product UI, tokens or animations of your own. Touch targets are at least 44x44px, and a selected state is never shown by color alone. Spell out loading, error, disabled and empty states.
 
 ## Service-specific Extensions
 

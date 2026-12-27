@@ -7,10 +7,10 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { activeRecords } from "./active-record.mjs";
-import { designFolder } from "./apps.mjs";
+import { hasDesign, isDraftWaiting } from "./design-canvas.mjs";
 import { paths, pidAlive, readJson, stateDir } from "./auto/state.mjs";
 import { ciJudges } from "./git-config.mjs";
-import { allOf, APPROVED, clip, DESIGN_DONE, dependsOrder, parseTaskLines, rec } from "./task-records.mjs";
+import { allOf, APPROVED, clip, DESIGN_DONE, dependsOrder, parseTaskLines, rec, region } from "./task-records.mjs";
 import { featureState } from "./task-state.mjs";
 import { priorRuns } from "./verify/evidence.mjs";
 import { resolveBase } from "./verify/git.mjs";
@@ -210,7 +210,7 @@ const words = (root) => {
 // Where pmx-run picks the work up again, for the model.
 const STEP = {
   plan: "pmx-run section 2 Feature step 1 (pmx-plan): finish what the plan lacks, then the one-page approval",
-  design: "pmx-run section 2 Feature step 2 (design-sync): show the design page and get it approved",
+  design: "pmx-run section 2 Feature step 2 (design-sync): show the drafts on the design canvas and get them approved. The line \"- <date> approval: design <feature>\" counts only after this task's own \"- <date> task: <id>\" line in progress.md and before another task's: when the person did approve and it stands elsewhere, put it there",
   red: "pmx-run section 2 Feature step 3 (pmx-tdd): write the failing tests for the approved criteria and commit them first",
   build: "pmx-run section 2 Feature step 4 and section 3 (pmx-tdd red-green steps): implement until scripts/verify says VERIFIED",
   stopped: "pmx-run section 3: the same-failure limit was hit; write premises and attempts in progress.md and ask a person, do not retry",
@@ -238,17 +238,6 @@ const STEP_CI = {
 const REVIEWED = rec(String.raw`review: code\b`);
 const STOP_LINE = rec(String.raw`stop-hook: allowed stop\b`, "gm");
 
-// The lines of this task. pmx-run 1 writes "- <date> task: <id>" when the task starts; its lines run from the last one.
-// Older records have no such line: then the stage rules read from the last approval line, and the approvals given to the
-// model come only from a progress.md with a single approval (else from that cut, which may drop a reviewers line, so
-// the model asks again rather than skips a question).
-function region(progress, id) {
-  const marks = id ? [...progress.matchAll(rec(`task: ${id}\\b`, "gm"))] : [];
-  if (marks.length) return { text: progress.slice(marks.at(-1).index), marked: true, single: false };
-  const approvals = allOf(APPROVED, progress);
-  const cut = approvals.at(-1);
-  return { text: cut ? progress.slice(cut.index) : progress, marked: false, single: approvals.length <= 1 };
-}
 const lines = (text, re) => [...text.matchAll(re)].map((m) => {
   const end = text.indexOf("\n", m.index);
   return clip(text.slice(m.index, end < 0 ? undefined : end).replace(/^\s*-\s*/, ""));
@@ -372,11 +361,12 @@ export function taskStage(root, task, { completed = false, head = null } = {}) {
   }
   let kind = "feature";
   if (slug) {
-    const fs = featureState(root, slug);
+    const fs = featureState(root, slug, task.id);
     kind = fs.kind;
     if (fs.missing.length || !existsSync(path.join(root, "product", "features", slug, "acceptance.json")))
       return done("plan", "", W.planNext);
-    const screen = existsSync(path.join(root, designFolder(root), slug)) || task.tags.some((t) => t === "frontend" || t === "design");
+    if (isDraftWaiting(root, slug, progress, task.id)) return done("design", "", W.designNext);
+    const screen = hasDesign(root, slug, task.id) || task.tags.some((t) => t === "frontend" || t === "design");
     const designDone = DESIGN_DONE.test(mine);
     if (kind !== "bug" && config(root).design !== "none" && screen && !designDone) return done("design", "", W.designNext);
     if (!hasRed(root, slug)) return done("red", "", W.redNext);

@@ -68,9 +68,9 @@ test("app-new: compose, CI, .gitignore, CODEOWNERS, package.json, PLAN.md and RE
     assert.equal(JSON.parse(text(files, "web/package.json")).name, "my-shop-web");
     assert.equal(JSON.parse(text(files, "web/package-lock.json")).name, "my-shop-web");
     has("PLAN.md", /\(`web\/`\)/);
-    has("PLAN.md", /`design\/<feature>\/`/);
+    has("PLAN.md", /`design\/index\.html`/);
     has("README.md", /^\(cd web && npm ci\)$/m);
-    has("web/AGENTS.md", /`\.\.\/design\/<feature>\/`/);
+    has("web/AGENTS.md", /`\.\.\/design\/index\.html`.*`\.\.\/design\/<feature>\/`/);
     has("design/AGENTS.md", /`\.\.\/product\/PRODUCT\.md`/);
     for (const place of [/`design\/\.claude\/skills\/`/, /`web\/\.claude\/skills\/`/, /top `\.claude\/skills\/`/]) has("design/AGENTS.md", place);
   }

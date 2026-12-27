@@ -8,7 +8,7 @@ This package is a Next.js (App Router) and TypeScript frontend. It is an **exper
 
 ## Required Reading
 
-Before a UI change, read `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`, the design page in `./design/<feature>/` and `docs/reference-code/frontend/nextjs/**/[CONTEXT]_guidelines.md` at the repository root. For Next.js APIs, first check the docs of the installed version as the block below says.
+Before a UI change, read `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`, the screens of the task on the design canvas (`./design/index.html`; designed before it: `./design/<feature>/`) and `docs/reference-code/frontend/nextjs/**/[CONTEXT]_guidelines.md` at the repository root. For Next.js APIs, first check the docs of the installed version as the block below says.
 
 ## Architecture
 
@@ -40,7 +40,7 @@ A page reads data through a service and passes it to components. A feature has t
 
 ## Design and Accessibility
 
-Use the layout, states, spacing and component structure of the design page as the implementation baseline. Do not add product UI, tokens or animations of your own. Touch targets are at least 44x44px, and a selected state is never shown by color alone. Spell out loading, error, disabled and empty states.
+Use the layout, states, spacing and component structure of the approved design as the implementation baseline. Do not add product UI, tokens or animations of your own. Touch targets are at least 44x44px, and a selected state is never shown by color alone. Spell out loading, error, disabled and empty states.
 
 ## Verification
 

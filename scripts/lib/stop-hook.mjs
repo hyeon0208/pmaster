@@ -78,10 +78,11 @@ const max = config.maxIterations ?? 3;
 // follows what its runner decided (PMX_AUTO_CI above). A sub-project is checked here: ciJudges only knows the root's CI.
 if (!process.env.PMX_AUTO_RUN && !sub && ciJudges(root, config)) process.exit(0);
 
-const feature = active.find((t) => t.feature)?.feature;
+const task = active.find((t) => t.feature);
+const feature = task?.feature;
 
 // Waiting for the person's answer or approval: the plan gate already blocks code, and land and the judge still verify.
-if (feature && featureState(path.join(root, sub), feature).waiting) process.exit(0);
+if (feature && featureState(path.join(root, sub), feature, task.id ?? null).waiting) process.exit(0);
 
 const stateDir = path.join(root, ".pmaster", "state");
 const stateFile = path.join(stateDir, "stop-hook.json");

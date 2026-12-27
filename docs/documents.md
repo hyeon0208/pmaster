@@ -39,7 +39,7 @@ Every document and file pmaster makes and uses: where it lives, who writes it, w
 | Progress record | `product/features/<feature>/progress.md` | AI, verify and the Stop hook (append only); pmx-run adds a `task: <id>` line when a task starts and a `judge: <verdict> (<judge key>)` line after the judge, or `re-review: <CLEAR\|OPEN> (<key>)` where CI judges | when continuing the feature, and by `/pmx-status` and resume for the stage (dated record lines only) | yes | never |
 | Review record | `product/features/<feature>/cross-review.md` | `scripts/review` and reviewers | when fixing review findings | yes | never |
 | Decision questions (autonomous work) | `product/features/<feature>/questions.md` | the autonomous leader | by the reviewers of `scripts/pmx-auto decide` | yes | never |
-| Design page | `<feature>/` in the design folder (`node scripts/lib/apps.mjs` names it) | AI, a person approves | before screen work | yes | never |
+| Design canvas | `index.html` and `screens/` in the design folder (`node scripts/lib/apps.mjs` names it): every screen of the service in the order a user presses through them. Designs from before the canvas: `<feature>/` there | AI, a person approves | before screen work | yes | never (a draft becomes the current screen when its task is done) |
 
 ## Project docs
 

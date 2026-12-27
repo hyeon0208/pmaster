@@ -2,15 +2,16 @@
 // Read by plan-gate.mjs (blocks code before approval) and stage-line.mjs (one line per prompt).
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { designFolder } from "./apps.mjs";
-import { allOf, APPROVED, APPROVED_BUG, APPROVED_FEATURE, APPROVED_PLAN, DESIGN_APPROVED } from "./task-records.mjs";
+import { isDesignWaiting } from "./design-canvas.mjs";
+import { allOf, APPROVED, APPROVED_BUG, APPROVED_FEATURE, APPROVED_PLAN } from "./task-records.mjs";
 import { inProgress, readTasks } from "./verify/tasks.mjs";
 
 const read = (f) => (existsSync(f) ? readFileSync(f, "utf8") : null);
 export const MARKERS = ["<!-- pmx:ai-assumptions -->", "<!-- pmx:hard-decisions -->"];
 
-// What the feature's plan lacks before code may change, as short reasons. Empty = approved.
-export function featureState(root, slug) {
+// What the feature's plan lacks before code may change, as short reasons. Empty = approved. task: the id of the task this is
+// asked for, whose drafts on the design canvas count (null: it has no number, so no drafts). Without it, every task's.
+export function featureState(root, slug, task) {
   const dir = path.join(root, "product", "features", slug);
   const progress = read(path.join(dir, "progress.md")) ?? "";
   let kind = "feature";
@@ -30,9 +31,9 @@ export function featureState(root, slug) {
   if (existsSync(path.join(dir, "implementation.md")) && !APPROVED_PLAN.test(progress))
     missing.push(`the approval line for implementation.md ("- <date> approved: implementation plan by <person>")`);
   // waiting: a person has not approved yet (not only a section missing from a plan approved in an older format), or
-  // a design page is shown with no "approval: design" line (design-sync). Not in missing: the plan gate must let the
+  // a design is shown with no "approval: design" line (design-sync). Not in missing: the plan gate must let the
   // agent keep editing the design page.
-  const designWaiting = existsSync(path.join(root, designFolder(root), slug)) && !DESIGN_APPROVED.test(progress);
+  const designWaiting = isDesignWaiting(root, slug, progress, task);
   return { slug, kind: bug ? "bug" : kind, missing, waiting: designWaiting || missing.some((m) => m.startsWith("the approval line")) };
 }
 
@@ -40,5 +41,5 @@ export function featureState(root, slug) {
 export function activeState(root) {
   const task = inProgress(readTasks(root))[0];
   if (!task) return null;
-  return { task, feature: task.feature ? featureState(root, task.feature) : null };
+  return { task, feature: task.feature ? featureState(root, task.feature, task.id ?? null) : null };
 }

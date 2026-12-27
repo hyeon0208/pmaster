@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { canvasFiles, TASKS as SHOP_TASKS } from "./design-canvas-shop.mjs";
 import { commit, fakeBin, tempProject, write } from "./verify-helpers.mjs";
 
 // Run as in CI even inside an autonomous session: the hook exits early when it inherits PMX_AUTO_RUN.
@@ -154,6 +155,19 @@ test("a design page waiting for approval: allows the stop until the design is ap
   // Review: the "approved:" spelling of the other approval lines counts too, or the hook would stay off for good.
   write(dir, "product/features/demo/progress.md", `${APPROVED}- 2026-12-10 approved: design demo by owner\n`);
   assert.equal(hook(dir, { stop_hook_active: false }).json.decision, "block", "approved: design counts");
+});
+
+// The canvas (T-205) holds the drafts of every task: only the one of the task in progress may let the stop through.
+test("a draft on the design canvas: the task in progress waits for its own, not for another task's of the same feature", () => {
+  const dir = failingProject("- [ ] T-031 쿠폰 -> verify: scripts/verify -> feature: coupon");
+  for (const [file, text] of Object.entries(canvasFiles())) write(dir, file, text);
+  write(dir, "TASKS.md", SHOP_TASKS.replace("feature: reasons", "feature: coupon"));
+  write(dir, "product/features/coupon/intent.md", "<!-- pmx:ai-assumptions -->\n<!-- pmx:hard-decisions -->\n");
+  const plan = `- 2026-12-20 task: T-031\n${APPROVED}`;
+  write(dir, "product/features/coupon/progress.md", plan);
+  assert.equal(hook(dir, { stop_hook_active: false }).stdout, "", "its own draft waits");
+  write(dir, "product/features/coupon/progress.md", `${plan}- 2026-12-21 approval: design coupon\n`);
+  assert.equal(hook(dir, { stop_hook_active: false }).json?.decision, "block", "only the draft of T-040 waits");
 });
 
 test("a feature approved before the plan sections existed is still checked", () => {
