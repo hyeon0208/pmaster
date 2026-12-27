@@ -17,3 +17,6 @@
 - 2026-12-27 re-review: CLEAR (content:eaeb8a92b280)
 - 2026-12-27 task: T-217
 - 2026-12-27 reviewers: default (by hyeonjun)
+- 2026-12-27 T-217: main에서 실패한 테스트 3개와 검토 지적 1건을 고침 → 관련 테스트 통과 (human interventions: 0)
+- 2026-12-27 self-correct: nothing due
+- 2026-12-27 re-review: CLEAR (content:38c26a326451)
