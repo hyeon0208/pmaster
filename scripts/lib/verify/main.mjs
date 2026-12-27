@@ -16,6 +16,7 @@ import { compareTestCounts } from "./test-count.mjs";
 import { checkVerifyFields, inProgress, numbersUsedTwice, readTasks, twiceText } from "./tasks.mjs";
 import { passedInSuite, readSuite, saysItself, SUITE } from "./reuse.mjs";
 import { runWithRetry, stopRunning, tail } from "./run.mjs";
+import { contentNow, forgetVerifiedContent, saveVerifiedContent } from "./last-verified.mjs";
 
 let args;
 try {
@@ -61,6 +62,7 @@ try {
   configBefore = JSON.parse(showAt(top, mergeBase, `${prefix}workflow.config.json`) ?? "{}");
 } catch {}
 
+const contentBefore = contentNow(root);
 const tasks = readTasks(root);
 const feature = args.feature ?? inProgress(tasks).find((t) => t.feature)?.feature ?? "_run";
 const evidence = newRunDir(root, feature);
@@ -180,9 +182,9 @@ const strip = (o) => JSON.parse(JSON.stringify(o, (k, v) => (k === "output" ? un
 // The same-failure streak goes into this run's result.json, so the next run carries it on (evidence.mjs streakOf).
 result.streak = streakOf(priorRuns(root, feature, evidence), strip(result));
 writeAtomic(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
-if (result.verdict === "VERIFIED") {
-  writeAtomic(path.join(root, ".pmaster", "state", "last-verified.json"), `${JSON.stringify({ commit: head, at: result.startedAt, root: result.root })}\n`);
-}
+let notKept = null;
+if (result.verdict === "VERIFIED") notKept = saveVerifiedContent(root, { commit: head, at: result.startedAt, relRoot: result.root, mergeBase, contentBefore });
+else forgetVerifiedContent(root);
 
 // Report
 const rel = (p) => path.relative(process.cwd(), p) || ".";
@@ -253,6 +255,7 @@ if (twiceBefore.length) lines.push(`  note: already so on the base, not counted 
 const taken = result.acceptance.filter((a) => a.from === SUITE).length;
 if (taken) lines.push(`  ${taken} of the acceptance items name tests that ${SUITE} had just passed: its result was used, they were not run again.`);
 for (const x of unknownAlone(workflowConfig, sets)) lines.push(`  note: verify.alone names "${x}" (workflow.config.json), but no acceptance item matches it.`);
+if (notKept) lines.push(`  note: ${notKept}, so the Stop hook will verify again.`);
 if (ran === 0) lines.push("  note: nothing changed since the merge-base and no acceptance items, so nothing ran.");
 for (const r of [...bad, ...unsure]) {
   lines.push(`  ${r.status.padEnd(12)} ${r.kind} ${r.name}${r.reason ? `: ${r.reason}` : ""}${r.log ? ` (log ${rel(r.log)})` : ""}`);

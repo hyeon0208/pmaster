@@ -1,5 +1,5 @@
 # Documents and files
-<!-- updated: 2026-12-25 -->
+<!-- updated: 2026-12-28 -->
 <!-- pmaster:documents -->
 
 Languages: English | [한국어](documents.ko.md) | [中文](documents.zh.md)
@@ -72,7 +72,7 @@ Everything under `.pmaster/` is made by the scripts and hooks, is not in Git (gi
 | Mistake log | `.pmaster/mistakes.jsonl` | `scripts/verify`, `scripts/mistakes` | by `pmx-correct` (`scripts/mistakes due`) | no | resolved or already-enforced lines 90 days after they were resolved; the rest stays |
 | Correction patches | `.pmaster/corrections/<id>/` | `pmx-correct` | by a person applying the patch | no | by hand |
 | Red record | `.pmaster/state/red.json` | `scripts/verify` (merged under a lock) | by verify's red check, and by `/pmx-status` and the hooks for the 테스트 먼저 stage | no | never (small) |
-| Last VERIFIED commit | `.pmaster/state/last-verified.json` | `scripts/verify` | by `scripts/land` | no | overwritten |
+| Last VERIFIED commit and content | `.pmaster/state/last-verified.json` | `scripts/verify` | by the Stop hook, which does not verify the same content again | no | overwritten; removed when a later verify is not VERIFIED |
 | Stop hook count | `.pmaster/state/stop-hook.json`, `.pmaster/state/stop-hook.log` | the Stop hook | by the Stop hook | no | overwritten; the log only grows when a stop is allowed with no feature |
 | Same-failure note without a feature | `.pmaster/state/same-failure.log` | `scripts/verify` | by people | no | by hand |
 | Write locks | `<file>.lock/` beside `.pmaster/state/red.json` and `.pmaster/mistakes.jsonl` | `scripts/lib/state-file.mjs` | by the next writer of that file | no | right after each write (a lock older than 10 seconds is removed) |

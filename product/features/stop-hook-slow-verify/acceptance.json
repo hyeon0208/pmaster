@@ -1,0 +1,27 @@
+{
+  "feature": "stop-hook-slow-verify",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "slow-verify-blocks",
+      "description": "scripts/verify가 Stop hook이 기다리는 시간보다 오래 걸리면, Claude Code가 hook을 끊기 전에 hook이 스스로 멈춤을 막고 할 일을 알린다",
+      "steps": [
+        "오래 걸리는 검사가 있는 프로젝트에서 멈추면 멈춤이 막히고, 돌릴 명령과 배경 실행의 제한 시간을 늘리고 턴 안에서 기다리라는 것을 알림",
+        "끊긴 verify와 그것이 띄운 프로세스는 SIGTERM을 무시하는 것까지 남지 않음",
+        "계속 끊기면 maxIterations번 막은 뒤 허락하고, 시간 안에 끝나지 않았다는 것과 돌던 검사를 기록함",
+        "hook이 기다리는 시간은 .claude/settings.json의 Stop hook 제한보다 짧음"
+      ],
+      "verify": "node --test --test-name-pattern '^slow-verify-blocks:' scripts/test/stop-hook-slow-verify.test.mjs"
+    },
+    {
+      "id": "verified-content-allows",
+      "description": "지금 내용이 이미 VERIFIED를 받은 내용이면 Stop hook은 verify를 다시 돌리지 않고 멈춤을 허락하고, 내용이 달라졌으면 다시 돌린다",
+      "steps": [
+        "커밋하지 않은 변경이 있는 채로 verify가 VERIFIED를 낸 뒤 멈추면 verify가 다시 돌지 않고 허락됨. 하위 프로젝트도 같음",
+        "그 뒤 파일을 하나 바꾸고 멈추면 verify가 다시 돔",
+        "verify가 도는 동안 파일이 바뀌었거나, 비교 기준이 다르거나, 다른 자리의 verify가 냈거나, 기록이 옛 형식이거나 깨졌으면 인정하지 않고 다시 돎"
+      ],
+      "verify": "node --test --test-name-pattern '^verified-content-allows:' scripts/test/stop-hook-slow-verify.test.mjs"
+    }
+  ]
+}
