@@ -1,0 +1,462 @@
+// auto-handover-work (T-214): work handed over in words goes on from the branch at hand, starts also when the person's
+// folder has uncommitted files, and waits behind autonomous work that is already going. Real runs from the hook to the
+// merge, started by the project's own scripts/pmx-auto in temp repositories, with a fake gh and claude.
+import { test } from "./side-by-side.mjs";
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { onPrompt, statusText } from "../lib/auto/hook.mjs";
+import * as runner from "../lib/auto/main.mjs";
+import { paths, pidAlive, readJson, stateDir, writeJson } from "../lib/auto/state.mjs";
+import { textOf } from "../lib/auto/text.mjs";
+import { tempDir } from "./temp-dir.mjs";
+
+const REPO = path.join(import.meta.dirname, "..", "..");
+for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_") || k.startsWith("CLAUDE")) delete process.env[k];
+
+const bin = tempDir("ahw-bin-");
+const exe = (file, text) => {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, text);
+  chmodSync(file, 0o755);
+};
+const check = (name) => JSON.stringify({ name, status: "completed", conclusion: "success", details_url: "https://github.com/o/r/actions/runs/1/job/55" });
+// $FAKE is the project's own folder of what the fakes read and write.
+exe(path.join(bin, "gh"), `#!/bin/bash
+for last; do :; done
+case "$*" in
+  "auth status") echo "scopes: workflow" ;;
+  "repo view --json nameWithOwner") echo '{"nameWithOwner":"o/r"}' ;;
+  "repo view --json visibility"*) echo PRIVATE ;;
+  "repo view"*) echo '{"nameWithOwner":"o/r","defaultBranchRef":{"name":"main"}}' ;;
+  "issue create"*) echo https://example.com/o/r/issues/9 ;;
+  *deployments*|*environments*) echo 0 ;;
+  *protection*|*rulesets*|*"/rules/"*) exit 1 ;;
+  *check-runs*) echo '${check("Verify")}'; echo '${check("Verify (base checks)")}' ;;
+  "pr create"*) echo "$6" >> "$FAKE/prs"; echo "https://example.com/o/r/pull/$(grep -c . "$FAKE/prs")" ;;
+  "pr merge"*) git -C "$FAKE/project" push -q origin "$last:refs/heads/main" && echo "$last" > "$FAKE/merged-$3" ;;
+  "pr view"*) if [ -f "$FAKE/merged-$3" ]; then echo "{\\"state\\":\\"MERGED\\",\\"mergeCommit\\":{\\"oid\\":\\"$(cat "$FAKE/merged-$3")\\"}}"; else echo '{"state":"OPEN"}'; fi ;;
+esac
+exit 0
+`);
+const says = (o) => JSON.stringify({ type: "result", subtype: "success", is_error: false, session_id: "s", result: "", ...o });
+// A leader keeps what it was told and how its branch was, then runs $FAKE/leader-<task>, or else does some work.
+exe(path.join(bin, "claude"), `#!/bin/bash
+if [ "$PMX_AUTO_ROLE" != leader ]; then
+  cat > /dev/null
+  echo '${says({ structured_output: { findings: [], resolved: [] } })}'
+  exit
+fi
+id=$(basename "$PWD")
+cat >> "$FAKE/told-$id"
+[ -f "$FAKE/log-$id" ] || git log --format=%s origin/main..HEAD > "$FAKE/log-$id"
+git merge-base --is-ancestor origin/main HEAD && echo yes >> "$FAKE/on-main-$id"
+hold() { touch "$FAKE/at-work-$id"; while [ -d "$FAKE" ] && [ ! -f "$FAKE/go-$id" ]; do sleep 0.05; done; }
+work() {
+  mkdir -p "product/features/$id"
+  [ -n "$(git diff --name-only origin/main HEAD -- product/features)" ] || echo '{"feature":"f","items":[{"id":"a","description":"d","verify":"true"}]}' > "product/features/$id/acceptance.json"
+  for i in 1 2 3 4 5 6 7 8 9 10 11; do echo "$id $i"; done >> "$id.js"
+  git add -A; git commit -qm "leader works on $id"
+}
+answer=DONE
+if [ -f "$FAKE/leader-$id" ]; then . "$FAKE/leader-$id" >&2; else work; fi
+echo '${says({ result: "SAYS" })}' | sed "s/SAYS/$answer/"
+`);
+exe(path.join(bin, "pmset"), "#!/bin/sh\necho AC Power\n");
+exe(path.join(bin, "caffeinate"), "#!/bin/sh\nexit 0\n");
+exe(path.join(bin, "osascript"), '#!/bin/sh\necho "$*" >> "$FAKE/notices"\n');
+Object.assign(process.env, { PMX_AUTO_HOME: tempDir("ahw-home-"), PMX_AUTO_WORK: tempDir("ahw-work-"), PMX_AUTO_POLL_MS: "20", PMX_AUTO_NOTIFY: "1", PATH: `${bin}${path.delimiter}${process.env.PATH}` });
+const WINDOW = { CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ATTENDED: "1" };
+const T = textOf("ko");
+const WORDS = "나머지 작업들은 자율작업으로 진행해줘";
+
+const gitIn = (dir) => (...a) => {
+  const r = spawnSync("git", a, { cwd: dir, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
+  return r.stdout.trimEnd();
+};
+const TITLES = ["Login", "Cart", "Order", "Coupon"];
+const TASKS_MD = ["## Planned", ...TITLES.map((title, i) => `- [ ] T-${i + 1} [backend] ${title} -> files: T-${i + 1}.js -> verify: x`), "## Completed", ""].join("\n");
+const task = (n, more = {}) => ({ id: `T-${n}`, title: TITLES[n - 1], why: `why T-${n}`, ...more });
+const ACCEPTANCE = "product/features/login/acceptance.json";
+const PROGRESS = "product/features/login/progress.md";
+const APPROVED = "- 2026-12-27 approved: intent and acceptance (1 items) by a person\n";
+const criteria = (description) => `${JSON.stringify({ feature: "login", items: [{ id: "a", description, verify: "true" }] }, null, 2)}\n`;
+
+// The runners outlive the test that started them: one that failed leaves none behind.
+const started = new Set();
+process.on("exit", () => {
+  for (const pid of started) if (pidAlive(pid)) process.kill(pid, "SIGKILL");
+});
+
+function project() {
+  const fake = tempDir("ahw-");
+  const origin = path.join(fake, "o.git");
+  const dir = path.join(fake, "project");
+  gitIn(fake)("init", "-q", "--bare", "-b", "main", origin);
+  const clone = (to) => {
+    gitIn(fake)("clone", "-q", origin, to);
+    const g = gitIn(to);
+    for (const [k, v] of [["user.email", "t@t"], ["user.name", "t"], ["commit.gpgsign", "false"], ["maintenance.auto", "false"]]) g("config", k, v);
+    return g;
+  };
+  const g = clone(dir);
+  g("checkout", "-q", "-B", "main");
+  const put = (file, text) => {
+    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    writeFileSync(path.join(dir, file), text);
+  };
+  cpSync(path.join(REPO, "scripts", "lib"), path.join(dir, "scripts", "lib"), { recursive: true });
+  cpSync(path.join(REPO, "scripts", "pmx-auto"), path.join(dir, "scripts", "pmx-auto"));
+  // Every runner of the project says where it lies.
+  const main = path.join(dir, "scripts", "lib", "auto", "main.mjs");
+  writeFileSync(main, `${readFileSync(main, "utf8")}\n;(await import("node:fs")).appendFileSync(process.env.FAKE + "/ran", import.meta.url + "\\n");\n`);
+  exe(path.join(dir, "scripts", "verify"), '#!/bin/bash\necho "verify: VERIFIED"\n');
+  for (const f of ["audit-run", "worktree-deps"]) exe(path.join(dir, "scripts", f), "#!/bin/bash\nexit 0\n");
+  put("workflow.config.json", JSON.stringify({ docsLanguage: "ko", git: { mode: "custom", mergeInto: "main", needPR: true, autoCommit: true, autoPush: true, autoMerge: true } }));
+  put(".gitignore", ".pmaster/\n");
+  put(".github/workflows/ci.yml", "jobs:\n  a:\n    name: Verify (base checks)\n");
+  put("TASKS.md", TASKS_MD);
+  put("shared.js", "a\nb\nc\n");
+  g("add", "-A");
+  g("commit", "-qm", "init");
+  g("push", "-q", "origin", "HEAD:refs/heads/main");
+  g("fetch", "-q", "origin");
+  const state = stateDir(dir);
+  const p = paths(state);
+  const env = { ...process.env, FAKE: fake, STOP_FILE: p.stop };
+  const talk = path.join(fake, "talk.jsonl");
+  const list = path.join(fake, "tasks.json");
+  let said = 60; // minutes ago; every sentence has a time of its own
+  const t = {
+    dir, fake, state, p, g, put,
+    read: (name) => (existsSync(path.join(fake, name)) ? readFileSync(path.join(fake, name), "utf8") : ""),
+    flag: (name) => writeFileSync(path.join(fake, name), ""),
+    leader: (id, text) => writeFileSync(path.join(fake, `leader-${id}`), `${text}\n`),
+    run: () => readJson(p.run),
+    status: () => statusText(state, "ko"),
+    onMain: (file) => spawnSync("git", ["--git-dir", origin, "show", `main:${file}`], { encoding: "utf8" }).stdout,
+    // Somebody else merges to main; this computer has not fetched it.
+    mainMoves(files) {
+      const other = path.join(fake, `other-${readdirSync(fake).length}`);
+      const og = clone(other);
+      for (const [file, text] of Object.entries(files)) writeFileSync(path.join(other, file), text);
+      og("add", "-A");
+      og("commit", "-qm", "main moved");
+      og("push", "-q", "origin", "HEAD:refs/heads/main");
+    },
+    // The person's folder goes to a new branch with these commits.
+    branch(name, commits, from = "origin/main") {
+      g("checkout", "-q", "--no-track", "-b", name, from);
+      for (const [message, files] of commits) {
+        for (const [file, text] of Object.entries(files)) put(file, text);
+        g("add", "-A");
+        g("commit", "-qm", message);
+      }
+    },
+    // A person says it in the window, the AI writes the list and calls the command, as the hook and the command see it.
+    async handOver(tasks) {
+      const line = (text) => JSON.stringify({ parentUuid: null, isSidechain: false, uuid: `u${said}`, timestamp: new Date(Date.now() - said-- * 60_000).toISOString(), entrypoint: "cli", sessionId: "s1", type: "user", message: { role: "user", content: text }, origin: { kind: "human" }, promptSource: "typed" });
+      writeFileSync(talk, `${line("T-1, T-2, T-3, T-4 를 하자")}\n${line(WORDS)}\n`);
+      writeFileSync(list, JSON.stringify({ tasks, parallel: 1 }));
+      const hook = spawnSync(process.execPath, [path.join(REPO, "scripts", "lib", "guard.mjs")], {
+        cwd: dir, encoding: "utf8", env: { ...env, ...WINDOW, CLAUDE_PROJECT_DIR: dir },
+        input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: `scripts/pmx-auto handover --tasks ${list}` }, session_id: "s1", transcript_path: talk, cwd: dir, permission_mode: "default" }),
+      });
+      assert.equal(hook.status, 0, hook.stderr);
+      const r = await t.command("handover", "--tasks", list);
+      if (existsSync(p.start)) started.add(readJson(p.start).pid);
+      return r;
+    },
+    async handsOver(tasks) {
+      const r = await t.handOver(tasks);
+      assert.equal(r.code, 0, r.all);
+      return r.all;
+    },
+    command: (...args) => new Promise((resolve) => {
+      const child = spawn(path.join(dir, "scripts", "pmx-auto"), args, { cwd: dir, env });
+      let all = "";
+      for (const s of [child.stdout, child.stderr]) s.on("data", (d) => (all += d));
+      child.on("close", (code) => resolve({ code, all }));
+    }),
+    log: () => (existsSync(path.join(state, "runner.log")) ? readFileSync(path.join(state, "runner.log"), "utf8") : ""),
+    async until(what, is) {
+      for (const end = Date.now() + 240_000; !is(); await sleep(30)) assert.ok(Date.now() < end, `never: ${what}\n${t.log().slice(-3000)}`);
+    },
+    atWork: (id) => t.until(`${id} at work`, () => existsSync(path.join(fake, `at-work-${id}`))),
+    // The runner's process also does what waits behind the run, so its end is the end of all.
+    async ended() {
+      await t.until("the runner ends", () => !pidAlive(readJson(p.start)?.pid));
+      return t.run();
+    },
+    runs: () => t.log().split("\n").filter((l) => l.includes('"event":"start"')).length,
+    is(want) {
+      assert.deepEqual(Object.fromEntries((t.run()?.tasks ?? []).map((x) => [x.id, x.status])), want, t.log().slice(-3000));
+    },
+    nothingStarted() {
+      assert.equal(readJson(p.approval), null, "an approval");
+      assert.ok(!existsSync(p.start), "a runner");
+    },
+  };
+  return t;
+}
+
+test("carry-branch: a task goes on from its branch, brought onto the newest main, with the approved plan and criteria as they are", async () => {
+  const t = project();
+  // A person approved a better version of the criteria than the one that was committed first.
+  t.branch("feat/login", [
+    ["plan the login", { [ACCEPTANCE]: criteria("first idea"), "login.test.js": "red\n" }],
+    ["approve the login", { [ACCEPTANCE]: criteria("as approved"), [PROGRESS]: `# login progress\n\n- 2026-12-27 task: T-1\n${APPROVED}` }],
+    ["half of the login", { "login.js": "half\n" }],
+  ]);
+  const tip = t.g("rev-parse", "feat/login");
+  t.put("login.js", "not committed\n");
+  t.mainMoves({ "news.js": "news\n" });
+  t.leader("T-1", `git show HEAD:${PROGRESS} > "$FAKE/progress"; work`);
+
+  const shown = await t.handsOver([task(1, { from: "feat/login" })]);
+  assert.match(shown, /feat\/login/, "the person sees which branch goes on");
+  const run = await t.ended();
+
+  t.is({ "T-1": "merged" });
+  assert.deepEqual(t.read("log-T-1").trim().split("\n"), ["half of the login", "approve the login", "plan the login"], "every commit, on the newest main");
+  assert.match(t.read("on-main-T-1"), /^yes/);
+  assert.equal(t.onMain("login.js"), "half\n");
+  assert.equal(t.onMain("news.js"), "news\n");
+  assert.equal(t.onMain(ACCEPTANCE), criteria("as approved"));
+  assert.equal(run.tasks[0].acceptanceApproved[ACCEPTANCE].items[0].description, "as approved", "the merge gate goes by them too");
+  assert.ok(t.read("progress").includes(APPROVED), "the person's approval line");
+  assert.match(t.read("told-T-1"), /feat\/login/);
+  assert.match(t.read("told-T-1"), /do not plan again/i);
+  // The person's branch and folder are as they were.
+  assert.equal(t.g("rev-parse", "feat/login"), tip);
+  assert.equal(t.g("rev-parse", "--abbrev-ref", "HEAD"), "feat/login");
+  assert.equal(t.g("status", "--porcelain"), " M login.js");
+  assert.equal(readFileSync(path.join(t.dir, "login.js"), "utf8"), "not committed\n");
+});
+
+test("carry-branch: a conflict with main is solved by the leader of that task", async () => {
+  const t = project();
+  t.branch("feat/login", [["change the shared file", { "shared.js": "a\nmine\nc\n", [ACCEPTANCE]: criteria("as approved") }]]);
+  t.mainMoves({ "shared.js": "a\ntheirs\nc\n" });
+  t.leader("T-1", 'git rebase origin/main || { printf "a\\ntheirs and mine\\nc\\n" > shared.js; git add shared.js; GIT_EDITOR=true git rebase --continue; }; work');
+  await t.handsOver([task(1, { from: "feat/login" })]);
+  await t.ended();
+  t.is({ "T-1": "merged" });
+  assert.match(t.read("told-T-1"), /git rebase/);
+  assert.equal(t.onMain("shared.js"), "a\ntheirs and mine\nc\n");
+  assert.equal(t.g("show", "feat/login:shared.js"), "a\nmine\nc");
+});
+
+test("carry-branch: what only a merge commit of the branch changed is not lost without a word", async () => {
+  const t = project();
+  t.branch("feat/login", [["the login", { "login.js": "login\n", [ACCEPTANCE]: criteria("as approved") }]]);
+  t.mainMoves({ "news.js": "news\n" });
+  t.g("fetch", "-q", "origin");
+  t.g("merge", "-q", "--no-commit", "--no-ff", "origin/main");
+  t.put("login.js", "login that works with the news\n");
+  t.g("add", "-A");
+  t.g("commit", "-qm", "merge main");
+  t.mainMoves({ "more.js": "more\n" });
+  t.leader("T-1", `git show ${t.g("rev-parse", "HEAD")}:login.js > login.js; work`);
+  await t.handsOver([task(1, { from: "feat/login" })]);
+  await t.ended();
+  t.is({ "T-1": "merged" });
+  assert.match(t.read("told-T-1"), /merge commit[^\n]*login\.js/i);
+});
+
+test("carry-branch: a branch that is not there, or that two tasks name, is refused before anything starts", async () => {
+  const t = project();
+  t.branch("feat/login", [["one", { "login.js": "login\n" }], ["two", { "login.js": "more\n" }]]);
+  for (const [name, tasks, why] of [
+    ["not there", [task(1, { from: "feat/nothing" })], /T-1.*feat\/nothing/],
+    ["a commit and no branch", [task(1, { from: "feat/login~1" })], /T-1.*feat\/login~1/],
+    ["two tasks", [task(1, { from: "feat/login" }), task(2, { from: "feat/login" })], /T-1.*T-2.*feat\/login/],
+  ]) {
+    const r = await t.handOver(tasks);
+    assert.notEqual(r.code, 0, name);
+    assert.match(r.all, why, name);
+    t.nothingStarted();
+  }
+});
+
+test("carry-branch: a task whose branch holds the commits of another one is not merged without that one", async () => {
+  const t = project();
+  t.branch("feat/login", [["the login", { "login.js": "login\n" }]]);
+  t.branch("feat/cart", [["the cart", { "cart.js": "cart\n" }]], "feat/login");
+  t.leader("T-1", "answer='BLOCKED: x'");
+  await t.handsOver([task(1, { from: "feat/login" }), task(2, { from: "feat/cart" })]);
+  await t.ended();
+  t.is({ "T-1": "held", "T-2": "skipped" });
+  assert.equal(t.read("told-T-2"), "");
+});
+
+test("carry-branch: the skill commits only its own changes, and leaves out a task it cannot bring to a clean point", () => {
+  const skill = readFileSync(path.join(REPO, ".claude", "skills", "pmx-auto", "SKILL.md"), "utf8");
+  const section = skill.split("## Handing over in words")[1].split("\n## ")[0];
+  assert.match(section, /commit only what you changed/i);
+  assert.match(section, /"from"/);
+  assert.match(section, /git\.autoCommit[^\n]*false[^\n]*leave[^\n]*out/i);
+  assert.match(section, /same file[^\n]*(someone|somebody) else[^\n]*leave[^\n]*out/i);
+});
+
+test("carry-clean: a folder with uncommitted files starts, they stay as they are, and main's own tools judge", async () => {
+  const t = project();
+  // The branch at hand loosens the checks, and more of that is not committed.
+  t.branch("feat/tools", [["loosen the checks", { "scripts/verify": "#!/bin/bash\necho loosened\n", "scripts/only-here": "x\n", ".claude/settings.json": '{"hooks":{}}\n' }]]);
+  const gate = "scripts/lib/auto/gate.mjs";
+  t.put(gate, `${readFileSync(path.join(t.dir, gate), "utf8")}\n// loosened\n`);
+  t.put("mine.txt", "mine\n");
+  const status = t.g("status", "--porcelain");
+  t.mainMoves({ "scripts/audit-run": "#!/bin/bash\n# newer\nexit 0\n" });
+  t.leader("T-1", "hold; work");
+
+  const shown = await t.handsOver([task(1)]);
+  assert.match(shown, /커밋하지 않은/);
+  assert.match(shown, /맡겨지지 않/);
+  await t.atWork("T-1");
+  const frozen = t.run().frozenDir;
+  for (const f of t.g("ls-tree", "-r", "--name-only", "origin/main", "--", "scripts").split("\n")) assert.equal(readFileSync(path.join(frozen, f), "utf8").trimEnd(), t.g("show", `origin/main:${f}`), f);
+  assert.match(readFileSync(path.join(frozen, "scripts", "audit-run"), "utf8"), /newer/, "main as origin has it now");
+  assert.ok(!existsSync(path.join(frozen, "scripts", "only-here")));
+  assert.ok(!existsSync(path.join(frozen, "settings.json")), "main has no hooks, whatever the folder says");
+  assert.match(t.read("ran").trim().split("\n").at(-1), /\/frozen\/scripts\/lib\/auto\/main\.mjs$/, "the merge gate is that of main too");
+  t.flag("go-T-1");
+  await t.ended();
+  t.is({ "T-1": "merged" });
+  assert.equal(t.g("status", "--porcelain"), status);
+  assert.equal(readFileSync(path.join(t.dir, "mine.txt"), "utf8"), "mine\n");
+});
+
+test("carry-clean: the check before a start names uncommitted files and has no ✗ for them", () => {
+  const t = project();
+  for (const lang of ["ko", "en", "zh"]) {
+    t.put("workflow.config.json", JSON.stringify({ docsLanguage: lang, git: { autoMerge: true } })); // itself not committed
+    const [name] = textOf(lang).check.clean;
+    const item = runner.readiness(t.dir).find((i) => i.name === name);
+    assert.equal(item.ok, null, lang);
+    assert.ok(runner.readinessText([item], lang).startsWith(`? ${name} → `), lang);
+  }
+});
+
+test("carry-clean: a folder cannot turn merging on when main has it off, and a main without the tools starts nothing", async () => {
+  const off = project();
+  const config = readFileSync(path.join(off.dir, "workflow.config.json"), "utf8");
+  off.mainMoves({ "workflow.config.json": config.replace('"autoMerge":true', '"autoMerge":false') });
+  off.g("fetch", "-q", "origin");
+  const r = await off.handOver([task(1)]);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.all.includes(T.check.autoMerge[0]), r.all);
+  off.nothingStarted();
+
+  const bare = project();
+  bare.g("rm", "-rq", "--cached", "scripts");
+  bare.g("commit", "-qm", "no tools on main");
+  bare.g("push", "-q", "origin", "HEAD:refs/heads/main");
+  const none = await bare.handOver([task(1)]);
+  assert.notEqual(none.code, 0);
+  assert.match(none.all, /scripts\//);
+  assert.equal(bare.read("told-T-1"), "");
+});
+
+test("queue-next: work handed over during a run waits, is shown, and starts when that run has ended", async () => {
+  const t = project();
+  t.leader("T-1", "hold; work");
+  await t.handsOver([task(1)]);
+  await t.atWork("T-1");
+  const first = t.run().id;
+  const second = await t.handsOver([task(1), task(2)]); // the first one is at work already
+  assert.match(second, /기다리는 중/);
+  assert.match(second, /T-2 Cart/);
+  await t.handsOver([task(3)]);
+  assert.equal(t.run().id, first, "nothing else has started");
+  assert.match(t.status(), /기다리는[\s\S]*T-2 Cart[\s\S]*T-3 Order/);
+  const watched = t.command("watch", "--wait");
+  t.flag("go-T-1");
+  const end = await watched;
+  assert.equal(end.code, 0, end.all);
+  assert.ok(end.all.includes("https://example.com/o/r/issues/9"), `the end of the run that was watched: ${end.all}`);
+  const run = await t.ended();
+  assert.equal(t.runs(), 3, "one run after the other");
+  t.is({ "T-3": "merged" });
+  for (const id of ["T-1", "T-2", "T-3"]) assert.ok(t.onMain(`${id}.js`).includes(id), id);
+  assert.equal(run.words, WORDS);
+  assert.doesNotMatch(t.status(), /기다리는/);
+});
+
+test("queue-next: a run that ends with a held task is followed by the next, without what needed that task", async () => {
+  const t = project();
+  t.leader("T-1", "hold; answer='BLOCKED: x'");
+  await t.handsOver([task(1)]);
+  await t.atWork("T-1");
+  await t.handsOver([task(2, { depends: ["T-1"], dependsWhy: "uses the login" }), task(3), task(4, { depends: ["T-2"], dependsWhy: "uses the cart" })]);
+  t.flag("go-T-1");
+  const run = await t.ended();
+  t.is({ "T-3": "merged" });
+  assert.deepEqual(run.leftOut.map((x) => x.id).sort(), ["T-2", "T-4"]);
+});
+
+for (const [name, reason] of [["a safety stop", "git config changed"], ["the usage limit", "weekly usage limit"]]) {
+  test(`queue-next: after ${name} nothing that waits is started, and the person is told`, async () => {
+    const t = project();
+    t.leader("T-1", `hold; echo "x ${reason}" > "$STOP_FILE"`);
+    await t.handsOver([task(1)]);
+    await t.atWork("T-1");
+    await t.handsOver([task(2)]);
+    t.flag("go-T-1");
+    const run = await t.ended();
+    assert.equal(run.status, "stopped");
+    assert.equal(t.runs(), 1);
+    assert.equal(t.read("told-T-2"), "");
+    for (const [where, text] of [["status", t.status()], ["notification", t.read("notices")]]) assert.ok(text.includes("T-2 Cart"), `${where}: ${text}`);
+    assert.doesNotMatch(t.status(), /기다리는 작업/);
+  });
+}
+
+for (const [name, change, why] of [
+  ["merging is turned off", (t) => t.put("workflow.config.json", readFileSync(path.join(t.dir, "workflow.config.json"), "utf8").replace('"autoMerge":true', '"autoMerge":false')), T.check.autoMerge[0]],
+  ["the check before a start has a ✗", (t) => rmSync(path.join(t.dir, ".github"), { recursive: true }), T.check.ci[1]],
+  ["a person has to decide it", (t) => t.put("TASKS.md", TASKS_MD.replace("T-2 [backend]", "T-2 [decision]")), "[decision]"],
+]) {
+  test(`queue-next: when its turn comes and ${name}, it is not started`, async () => {
+    const t = project();
+    t.leader("T-1", "hold; work");
+    await t.handsOver([task(1)]);
+    await t.atWork("T-1");
+    await t.handsOver([task(2)]);
+    change(t);
+    t.flag("go-T-1");
+    await t.ended();
+    t.is({ "T-1": "merged" });
+    assert.equal(t.read("told-T-2"), "");
+    assert.ok(t.status().includes("T-2 Cart") && t.status().includes(why), t.status());
+    assert.ok(t.read("notices").includes("T-2 Cart"));
+  });
+}
+
+test("queue-next: /pmx-auto stop ends the run and what waits behind it", async () => {
+  const t = project();
+  t.leader("T-1", "hold; work");
+  await t.handsOver([task(1)]);
+  await t.atWork("T-1");
+  await t.handsOver([task(2)]);
+  const { block } = onPrompt({ prompt: "/pmx-auto stop", cwd: t.dir }, { ...process.env, ...WINDOW }, t.dir);
+  assert.ok(block.includes("T-2 Cart"), block);
+  t.flag("go-T-1");
+  const run = await t.ended();
+  assert.equal(run.status, "stopped");
+  assert.equal(t.runs(), 1);
+  assert.equal(t.read("told-T-2"), "");
+  assert.doesNotMatch(t.status(), /기다리는/);
+});
+
+test("queue-next: work behind a run of an older version is refused, since that one would never start it", async () => {
+  const t = project();
+  writeJson(t.p.run, { id: "20261227-000000", lang: "ko", status: "running", pid: process.pid, startedAt: new Date().toISOString(), tasks: [{ id: "T-9", title: "z", status: "working" }] });
+  const r = await t.handOver([task(1)]);
+  assert.notEqual(r.code, 0);
+  assert.ok(r.all.includes(T.handover.busy), r.all);
+  t.nothingStarted();
+});
