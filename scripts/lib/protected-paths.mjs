@@ -43,7 +43,7 @@ export const SCRIPTS_TOP = /^scripts\/[^/]+$/;
 //   follows the source, protected-table.test.mjs runs them and records what they load).
 // - top: true — a top-level scripts/ file: in an adopted project the row applies only to PMASTER_SCRIPTS.
 // - owners: the row's CODEOWNERS globs, on every row but ask: false (not in git). A glob may be on several rows; the line
-//   is written once, where it first comes. needs: a folder (frontend, backend) a project must have to get the line.
+//   is written once, where it first comes. needs: the part (frontend, backend) a project must have to get the line; the installer knows its folder.
 // - guard: false — acceptance.json only: a person reviews it, but the guard does not block it.
 // Ask protectedRow or the guard's isProtectedRel whether a path is protected, never `re`: they know top, adopted and guard.
 // Rows may overlap: asked when no matching row says ask: false, ⚠ when any matching row says core: true.

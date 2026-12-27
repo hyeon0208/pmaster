@@ -13,9 +13,9 @@ Ask in the person's language, a few questions at a time, each with its default a
 
 | Key | Default | Notes |
 |---|---|---|
-| `name` | — | lowercase letters, digits, `-`; becomes `<name>-backend`, `<name>-frontend`, DB `<name with _>` |
+| `name` | — | lowercase letters, digits, `-`; becomes `<name>-backend`, `<name>-web`, DB `<name with _>` |
 | `docsLanguage` | `en` | `en`, `ko`, `zh`: language of PRODUCT.md, intent, progress, TASKS, PLAN |
-| setup | screens and server apart | asked before the stacks and not written in the answers (`SHAPES`): apart (ask both stacks), server only (`frontend` is `none`), screens only (`backend` is `none`); full stack in one project is not available yet (say so, do not offer it). Ask the size first (small, medium, large) and say which setup fits it |
+| setup | screens and server apart | asked before the stacks and not written in the answers (`SHAPES`): apart (ask both stacks), server only (`frontend` is `none`), screens only (`backend` is `none`); full stack in one project is not available yet (say so, do not offer it). Ask the size first (small, medium, large) and say which setup fits it. With each setup show the folders it makes, and do not ask about them: `web/` (screens), `backend/` (server), `design/` (design pages); server only makes `backend/`, screens only makes `web/` and `design/` |
 | `backend` | `spring-boot` | `none`; NestJS is not available yet (say so, do not offer it) |
 | `frontend` | `react-vite` | `nextjs` (experimental, outside the v1 scope: say this; it calls the Spring API), `none`; Next.js full stack is not available yet. Show the folder tree of each stack from `scripts/lib/install/screen/text.mjs`. Each has one structure, so do not ask about it |
 | folder structure | by feature, then by role | only with a backend, not written in the answers (`STRUCTURES`): show the folder tree with its good and bad points from `scripts/lib/install/screen/text.mjs`; the other two are shown as not available yet |
@@ -40,4 +40,4 @@ In the new project, interview the person for `product/PRODUCT.md` (problem and u
 
 ## 4. Hand over
 
-Tell the person to open a new session in the new folder (skills and hooks load from there) and run `npm ci`, `(cd frontend && npm ci)` if there is a frontend, then `scripts/verify --all` (plain `scripts/verify` runs no checks on a fresh project). Print the GitHub commands `scripts/pmx-init` gave if it did not push. Cross review (other models also review plans and code, off by default) is set up by the person in a terminal with `scripts/pmx-config cross-review`; never ask for API keys in the conversation.
+Tell the person to open a new session in the new folder (skills and hooks load from there) and run `npm ci`, `(cd web && npm ci)` if there is a `web/`, then `scripts/verify --all` (plain `scripts/verify` runs no checks on a fresh project). Print the GitHub commands `scripts/pmx-init` gave if it did not push. Cross review (other models also review plans and code, off by default) is set up by the person in a terminal with `scripts/pmx-config cross-review`; never ask for API keys in the conversation.

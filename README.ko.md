@@ -34,7 +34,7 @@ scripts/pmx-init
 1. `git config` 줄은 사람이 직접 실행한다. agent가 hook 설정을 바꾸는 것은 guard가 막는다. `scripts/doctor`는 없는 도구를 보여 주고, 필수 도구가 없으면 1로 끝난다. Java만 실패하면(필요한 버전을 알려 준다) 백엔드 없는 프로젝트는 만들 수 있다.
 2. `scripts/pmx-init`는 질문을 한 화면에 하나씩 보여 주고, 진행 정도와 앞에서 고른 답, 선택지마다 무엇이 달라지는지를 함께 보여 준다. 문서 언어, 서비스 이름, 규모, 구성(화면과 서버 분리, 서버만, 화면만), 스택, 폴더 구조, Git 모드, 폴더를 묻는다. 화면 스택을 고를 때는 만들어질 폴더를 보여 주고, 마지막 화면에서 답을 하나씩 고칠 수 있다. 그런 다음 고른 것만 담은 새 프로젝트를 첫 커밋과 git hooks까지 만들어 준다. Claude Code에서는 `/pmx-start`가 같은 질문을 대화로 묻는다.
    이미 있는 프로젝트는 `scripts/pmx-init --adopt <repo>`로 미리 본 뒤 `--yes`를 붙이면 `chore/pmx-adopt` 브랜치에 pmaster의 검사·hook·스킬을 쓴다(`/pmx-adopt`도 된다). 프로젝트 코드는 바꾸지 않는다. `AGENTS.md`, `CLAUDE.md`, `.gitignore`에 줄만 덧붙고, 프로젝트의 테스트 명령은 `workflow.config.json`의 `checks`에 들어간다. GitHub `origin`이 없는 저장소는 `githubOwner`(CODEOWNERS 소유자)를 넣은 답 파일이 필요하다: `--print-answers`로 초안을 출력해 키를 더하고 `--answers <file>`로 넘긴다. 루트에 자체 `package.json`이 있는 프로젝트(맨 위 폴더의 Next.js 앱 등)는 그 파일과 lock을 그대로 둔다. 앱 테스트 명령은 `checks`에 적는다. Next.js 앱은 루트, `src/`, 모노레포 폴더 어디에 있어도 찾고, 서버 코드가 있으면 백엔드 스킬도 넣는다. 정하지 못한 것은 `To check`에 보여 준다. 연결한 프로젝트는 pmaster 스크립트와 `scripts/lib/`만 보호하므로 앱의 다른 `scripts/` 파일은 고칠 수 있다. `--yes`는 파일을 stage만 하고 커밋하지 않는다. 그다음 사람이 검토해 커밋하고, `git config core.hooksPath .githooks`로 hook을 켜고, `npm ci && scripts/verify --all`을 돌린 뒤 `chore/pmx-adopt`를 `main`에 합친다.
-3. 프로젝트에서 `npm ci`(프론트엔드가 있으면 `(cd frontend && npm ci)`도), 그다음 `scripts/verify --all`. 그냥 `scripts/verify`는 기준 브랜치 이후 바뀐 것만 검사하므로 갓 만든 프로젝트에서는 아무 검사도 돌리지 않는다.
+3. 프로젝트에서 `npm ci`(프론트엔드가 있으면 `(cd web && npm ci)`도), 그다음 `scripts/verify --all`. 그냥 `scripts/verify`는 기준 브랜치 이후 바뀐 것만 검사하므로 갓 만든 프로젝트에서는 아무 검사도 돌리지 않는다.
 4. 첫 기능 시작: 프로젝트 폴더에서 `claude`를 열고 평소 말로 요청한다. 예: "장바구니에 쿠폰 적용 기능 만들어 줘". `pmx-run` 스킬이 받아 기획부터 시작한다. 추천 답과 함께 질문을 라운드로 묻고, 계획을 다시 설명한 뒤, acceptance 항목이 담긴 한 장 요약을 보여 주며 승인을 받는다. 코드는 그 뒤에 시작한다.
 
 ![scripts/pmx-init 마법사](docs/assets/pmx-init.gif)
@@ -87,7 +87,7 @@ flowchart LR
 모델이 늘 보는 것을 작게 유지하고, 각각을 한곳에 둔다.
 
 - **진입 스킬 하나만 켠다.** 프로젝트에서 모델이 부를 수 있는 것은 `pmx-run`뿐이다(pmaster 저장소에서는 `pmx-start`, `pmx-adopt`도). 단계 스킬(기획, TDD, 리뷰, 백엔드, 프론트엔드, 인프라, verify)은 `disable-model-invocation: true`이고, 단계가 필요할 때 `pmx-run`이 경로로 읽는다. 사람은 여전히 `/<name>`으로 부를 수 있다. 이유: [ADR 0004](docs/project/adr/0004-built-in-skills-off-and-read-by-path.md).
-- **직접 넣는 스킬은 쓰는 곳에.** 화면용으로 넣은 스킬은 `frontend/design/.claude/skills/`에 두고, 그 폴더에서 시작한 세션에서만 읽힌다. 그런 세션에서는 hook이 돌지 않는다(한계 참고).
+- **직접 넣는 스킬은 쓰는 곳에.** 화면용으로 넣은 스킬은 `web/.claude/skills/`에(디자인 페이지용이면 `design/.claude/skills/`에) 두고, 그 폴더에서 시작한 세션에서만 읽힌다. 그런 세션에서는 hook이 돌지 않는다(한계 참고).
 - **중복은 알려 준다.** `npm run check:skills`가 프로젝트, 사용자 스킬, 플러그인의 설명을 비교해 남길 스킬 하나를 추천한다(합치지 않는다). 스킬 구성이 바뀌면 SessionStart hook이 이를 돌린다.
 - **문서는 넣지 않고 목록만.** 어떤 `CLAUDE.md`도 문서 본문을 끌어오지 않는다. 세션은 문서마다 한 줄인 목록으로 시작하고, docs guard hook이 변경에 필요한 문서(기능의 intent, 그 코드를 다루는 주제 문서)를 먼저 읽어야 고칠 수 있게 한다. `/pmx-ask <질문>`은 문서에서 찾아 근거 문서와 줄을 대며 답한다. `/pmx-wiki`로 문서를 주면 정리 계획을 승인한 뒤 위키로 옮긴다.
 - **스택 지식은 한곳에**, `docs/reference-code/`. 그 프로젝트 스택의 폴더만 읽는다.
@@ -139,11 +139,11 @@ Java는 Spring Boot 백엔드에만 필요하다. doctor가 없다거나 오래�
 | `product/` | `PRODUCT.md`(정책), `GLOSSARY.md`(서비스에서 쓰는 말과 코드 이름)와 기능마다 폴더 하나: intent, acceptance 항목, progress, 구현 계획, 교차 검토 | 비어 있음 |
 | `PLAN.md`, `TASKS.md` | 고른 스택과 호스팅, 작업 목록 | 있음 |
 | `docs/wiki/`, `docs/adr/` | 서비스 위키와 자동으로 만드는 목차(지금 어떻게 동작하나), 왜 그렇게 골랐나 | 있음 |
-| `backend/`, `frontend/`, `infra/`, `frontend/design/` | 스택 출발점 | 고른 것 |
+| `backend/`, `frontend/`, `infra/`, `frontend/design/` | 스택 출발점 | 고른 것. `frontend/`는 `web/`으로, `frontend/design/`은 `design/`으로 |
 | `compose.yaml`, `compose.override.yaml` | 앱·DB·프론트엔드(배포해도 안전), 개발 전용 추가분 | 백엔드가 있을 때 |
 | `scripts/`, `.githooks/`, `.github/` | verify, audit-run, land, doctor와 hook 코드, git hooks, CI | 있음 |
 | `docs/` | 동작 방식, 설정, 레퍼런스 코드 | 있음 |
-| `templates/` | 다른 스택(Next.js) | 고르면 `frontend/`로 |
+| `templates/` | 다른 스택(Next.js) | 고르면 `web/`으로 |
 | `examples/` | 기능 하나가 든 데모 프로젝트([examples/README.md](examples/README.md)) | 없음 |
 | `docs/project/` | pmaster 자체의 초기 결정 | 없음 |
 | `THIRD_PARTY_NOTICES.md` | 다른 프로젝트에서 가져온 스킬의 라이선스 | 있음 |

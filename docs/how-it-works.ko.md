@@ -35,7 +35,7 @@
 
 ## 스킬
 
-모델이 부를 수 있는 것은 `pmx-run`뿐이다. 단계 스킬은 `disable-model-invocation: true`라 설명이 컨텍스트를 채우지 않는다. 단계가 필요할 때 `pmx-run`이 `.claude/skills/<name>/SKILL.md`를 읽고, 사람은 `/<name>`으로 부를 수 있다. 직접 넣는 스킬은 그 분야 폴더(예: `frontend/design/.claude/skills/`)에 두며, 그 폴더에서 시작한 세션에서 읽힌다. `npm run check:skills`는 같은 일을 하는 스킬을 알리고 남길 하나를 추천한다.
+모델이 부를 수 있는 것은 `pmx-run`뿐이다. 단계 스킬은 `disable-model-invocation: true`라 설명이 컨텍스트를 채우지 않는다. 단계가 필요할 때 `pmx-run`이 `.claude/skills/<name>/SKILL.md`를 읽고, 사람은 `/<name>`으로 부를 수 있다. 직접 넣는 스킬은 그 분야 폴더(예: 디자인 폴더의 `.claude/skills/`)에 두며, 그 폴더에서 시작한 세션에서 읽힌다. `npm run check:skills`는 같은 일을 하는 스킬을 알리고 남길 하나를 추천한다.
 
 ## 문서
 

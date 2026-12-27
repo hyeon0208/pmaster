@@ -121,7 +121,7 @@ test("guides-installed: a project gets the guides of the areas it has", () => {
   assert.deepEqual(has(none), ALWAYS);
   namedAreThere(none);
   const next = initProject({ answers: { ...ALL, frontend: "nextjs" } });
-  assert.deepEqual(guidesIn(read(next, "frontend/AGENTS.md")), ["frontend"]);
+  assert.deepEqual(guidesIn(read(next, "web/AGENTS.md")), ["frontend"]);
   namedAreThere(next);
 
   // Connected, with a stack pmaster does not know: its name is written in the answers.

@@ -86,7 +86,7 @@ test("sng-commands: each stack's first guide names commands that exist, with the
   }
   assert.match(read("backend/build.gradle.kts"), /hasProperty\("updateOpenApi"\)/);
   const next = planFiles(normalize({ name: "shop", githubOwner: "me", frontend: "nextjs" }).answers).get(`${FRONT}nextjs/${G}`).data.toString();
-  assert.match(next, /Run them in `frontend\/`/, "a new project has the app in frontend/");
+  assert.match(next, /Run them in `web\/`/, "a new project has the app in web/");
 });
 
 const TOOL_WORDS = /gradlew?|Kotest|BehaviorSpec|Kotlin|Spring|JUnit|Maven|pytest|vitest|jest|playwright|\b(npm|npx|pnpm|yarn|bun)\b|eslint|api:types|OpenAPI contract test|updateOpenApi/i;

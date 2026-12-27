@@ -35,7 +35,7 @@ Registered in `.claude/settings.json`; the code is in `scripts/lib/`.
 
 ## Skills
 
-Only `pmx-run` is model-invocable. The stage skills have `disable-model-invocation: true`, so their descriptions do not fill the context; `pmx-run` reads `.claude/skills/<name>/SKILL.md` when a step needs it, and a person can run one with `/<name>`. Skills you add go in the folder they are for (for example `frontend/design/.claude/skills/`) and load in a session started there. `npm run check:skills` reports skills that do the same job and recommends one to keep.
+Only `pmx-run` is model-invocable. The stage skills have `disable-model-invocation: true`, so their descriptions do not fill the context; `pmx-run` reads `.claude/skills/<name>/SKILL.md` when a step needs it, and a person can run one with `/<name>`. Skills you add go in the folder they are for (for example the design folder's `.claude/skills/`) and load in a session started there. `npm run check:skills` reports skills that do the same job and recommends one to keep.
 
 ## Documents
 

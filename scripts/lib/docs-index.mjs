@@ -144,9 +144,9 @@ export function docsLanguage(root) {
 const cell = (s) => String(s).replaceAll("|", "\\|");
 
 // files: what the places are told from; an installer passes the files it is about to write.
-export function indexText(root, lang = docsLanguage(root), docs = collectDocs(root), files = placeFiles(root)) {
+export function indexText(root, lang = docsLanguage(root), docs = collectDocs(root), files = placeFiles(root), design = designFolder(root, files)) {
   const L = LABELS[lang] ?? LABELS.en;
-  const placeRows = places(designFolder(root, files)).map((p) => `| ${L[p.key]} | ${files.some((f) => p.file.test(f)) ? `[${p.rel}](../../${p.rel})` : `${p.rel}: ${L.none}`} |`);
+  const placeRows = places(design).map((p) => `| ${L[p.key]} | ${files.some((f) => p.file.test(f)) ? `[${p.rel}](../../${p.rel})` : `${p.rel}: ${L.none}`} |`);
   const table = (kind) => {
     const rows = docs.filter((d) => d.kind === kind);
     if (!rows.length) return [L.none];

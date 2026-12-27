@@ -46,13 +46,16 @@ flowchart LR
 
 `frontend/package.json`과 `backend/`의 Gradle 파일, 옛 `stack`을 같은 모양으로 바꾼다. 기본 검사는 스택 이름이 아니라 있는 파일로 정하고, `check:api`는 명령이 있는지 보지 않고 돌린다. 앱의 검사가 함께 돌면 `check:api`는 돌리지 않는다. 모두 전과 같게 두려는 것이다. 자리를 모르는 앱(`path`가 `null`)은 "place unknown"으로 보이고 실패하지 않는다.
 
+## 새 프로젝트
+
+`pmx-init`은 화면을 `web/`, 서버를 `backend/`, 디자인 규칙을 `design/`에 만들고 `apps`에 화면부터 적는다. pmaster 저장소의 원본은 `frontend/`와 `templates/frontend/nextjs/`에 그대로 있고, 만들 때 `install.mjs`의 `mapPath`(자리)와 `inFolders`(글 속의 이름)가 바꾼다. 원본에 폴더 이름을 새로 적으면 `inFolders`도 고친다. 빠뜨리면 `scripts/test/app-new-project.test.mjs`의 `app-new`가 실패한다. 답 파일이 `design: none`이면 `design/`을 만들지 않는다.
+
 ## 디자인 폴더
 
 프로젝트마다 하나다. `frontend/design/`이 있으면 그것, 없으면 `design/`이다. 둘 다 없으면 `apps`가 있는 프로젝트만 `design/`으로 본다. 위키 목차는 git이 아는 파일로 정한다(clone마다 같아야 하므로).
 
 ## 한계
 
-- CODEOWNERS의 lint·구조 규칙 줄은 아직 `frontend/`, `backend/` 폴더가 있는지로 넣는다(T-207).
 - `scripts/dev-up`은 화면 앱의 compose 서비스 이름이 폴더 이름과 같다고 본다. 서버 앱이 여럿이면 `gradlew`가 있는 첫 앱을 띄운다.
 
 왜: `docs/adr/0045`(역할 이름의 폴더와 목록), `0048`(`stack`과 함께 쓰지 않음), `0049`(디자인 폴더).

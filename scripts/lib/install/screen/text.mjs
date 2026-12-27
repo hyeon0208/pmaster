@@ -7,13 +7,16 @@ const TREES = {
   "react-vite": (t) => ["app/              " + t.start, "pages/            " + t.pages, "features/order/   " + t.order, "integrations/     " + t.outside, "shared/           " + t.common],
   nextjs: (t) => ["app/                " + t.waysIn, "components/orders/  " + t.screens, "server/orders/      " + t.server, "  actions, service, repository", "schemas/            " + t.input, "lib/                " + t.tools],
 };
+// The top folders each setup makes. No question asks for them (docs/adr/0045).
+const FOLDERS = { split: ["web", "backend", "design"], backend: ["backend"], frontend: ["web", "design"] };
+const folders = (setup, words) => ({ tree: FOLDERS[setup].map((f) => `${f}/`.padEnd(10) + words[f]) });
 const tree = (name, words, good, bad) => ({ tree: TREES[name](words), good, bad });
 
-const KO = { order: "주문", payment: "결제", request: "요청 받기", handle: "처리", rules: "규칙", store: "저장", jobs: "할 일과 연결 약속", outside: "바깥 연결",
+const KO = { web: "화면", backend: "서버", design: "디자인 페이지", order: "주문", payment: "결제", request: "요청 받기", handle: "처리", rules: "규칙", store: "저장", jobs: "할 일과 연결 약속", outside: "바깥 연결",
   start: "시작, 주소 연결", pages: "주소마다 화면 하나", common: "함께 쓰는 것", waysIn: "들어오는 곳 (주소)", screens: "화면", server: "서버 코드", input: "입력 규칙과 타입", tools: "작은 도구" };
-const EN = { order: "orders", payment: "payments", request: "takes requests", handle: "does the work", rules: "rules", store: "saves", jobs: "jobs and ports", outside: "outside links",
+const EN = { web: "screens", backend: "server", design: "design pages", order: "orders", payment: "payments", request: "takes requests", handle: "does the work", rules: "rules", store: "saves", jobs: "jobs and ports", outside: "outside links",
   start: "startup, routing", pages: "one per address", common: "used everywhere", waysIn: "ways in (addresses)", screens: "screens", server: "server code", input: "input rules, types", tools: "small tools" };
-const ZH = { order: "订单", payment: "支付", request: "接收请求", handle: "处理", rules: "规则", store: "保存", jobs: "任务与接口", outside: "外部连接",
+const ZH = { web: "页面", backend: "服务器", design: "设计页面", order: "订单", payment: "支付", request: "接收请求", handle: "处理", rules: "规则", store: "保存", jobs: "任务与接口", outside: "外部连接",
   start: "启动与路由", pages: "每个地址一个页面", common: "公用部分", waysIn: "入口（地址）", screens: "页面", server: "服务器代码", input: "输入规则和类型", tools: "小工具" };
 
 export const TEXT = {
@@ -40,9 +43,9 @@ export const TEXT = {
         large: { label: "큼", lines: ["여러 팀이 나눠 맡고 규칙이 복잡함", "", "예: 주문, 결제, 배송 팀이 따로 있음"] } } },
       shape: { title: "구성", ask: "화면과 서버를 어떻게 구성할까요?", options: {
         fullstack: { label: "풀스택 (하나로)", lines: ["화면과 서버를 한 프로젝트에 둡니다."], good: "만들고 배포하기 간단합니다", bad: "커지면 따로 키우기 어렵습니다" },
-        split: { label: "화면과 서버 분리", lines: ["화면과 서버를 따로 둡니다.", "다음에 스택을 하나씩 고릅니다."], good: "따로 배포하고 앱도 같은 서버를 씁니다", bad: "관리할 것이 두 배입니다" },
-        backend: { label: "서버만", lines: ["화면 없이 서버만 만듭니다."] },
-        frontend: { label: "화면만", lines: ["서버 없이 화면만 만듭니다."] } } },
+        split: { label: "화면과 서버 분리", ...folders("split", KO), lines: ["화면과 서버를 따로 둡니다.", "다음에 스택을 하나씩 고릅니다."], good: "따로 배포하고 앱도 같은 서버를 씁니다", bad: "관리할 것이 두 배입니다" },
+        backend: { label: "서버만", ...folders("backend", KO), lines: ["화면 없이 서버만 만듭니다."] },
+        frontend: { label: "화면만", ...folders("frontend", KO), lines: ["서버 없이 화면만 만듭니다."] } } },
       backend: { title: "서버", ask: "서버는 무엇으로 만들까요?", options: {
         "spring-boot": { label: "Kotlin + Spring Boot", lines: ["데이터베이스는 PostgreSQL을 씁니다."] },
         nestjs: { label: "NestJS", lines: ["TypeScript로 만드는 서버입니다."] } } },
@@ -96,9 +99,9 @@ export const TEXT = {
         large: { label: "Large", lines: ["Several teams and complex rules", "", "Example: separate order, payment and delivery teams"] } } },
       shape: { title: "Setup", ask: "How should the screens and the server be set up?", options: {
         fullstack: { label: "Full stack (one)", lines: ["Screens and server in one project."], good: "simple to build and deploy", bad: "hard to grow each part on its own" },
-        split: { label: "Separate parts", lines: ["Screens and server are kept apart.", "You pick each stack next."], good: "deploy apart; an app can share the server", bad: "twice as much to look after" },
-        backend: { label: "Server only", lines: ["Only a server, no screens."] },
-        frontend: { label: "Screens only", lines: ["Only screens, no server."] } } },
+        split: { label: "Separate parts", ...folders("split", EN), lines: ["Screens and server are kept apart.", "You pick each stack next."], good: "deploy apart; an app can share the server", bad: "twice as much to look after" },
+        backend: { label: "Server only", ...folders("backend", EN), lines: ["Only a server, no screens."] },
+        frontend: { label: "Screens only", ...folders("frontend", EN), lines: ["Only screens, no server."] } } },
       backend: { title: "Server", ask: "What should the server be built with?", options: {
         "spring-boot": { label: "Kotlin + Spring Boot", lines: ["The database is PostgreSQL."] },
         nestjs: { label: "NestJS", lines: ["A server written in TypeScript."] } } },
@@ -152,9 +155,9 @@ export const TEXT = {
         large: { label: "大", lines: ["多个团队分工，规则复杂", "", "例：订单、支付、配送各有团队"] } } },
       shape: { title: "组成", ask: "页面和服务器如何组成？", options: {
         fullstack: { label: "全栈（一体）", lines: ["页面和服务器放在一个项目里。"], good: "开发和部署简单", bad: "变大后难以分开扩展" },
-        split: { label: "页面与服务器分开", lines: ["页面和服务器分别存放。", "接下来逐个选择技术栈。"], good: "分开部署，App 也能共用服务器", bad: "要维护的东西加倍" },
-        backend: { label: "只要服务器", lines: ["只创建服务器，没有页面。"] },
-        frontend: { label: "只要页面", lines: ["只创建页面，没有服务器。"] } } },
+        split: { label: "页面与服务器分开", ...folders("split", ZH), lines: ["页面和服务器分别存放。", "接下来逐个选择技术栈。"], good: "分开部署，App 也能共用服务器", bad: "要维护的东西加倍" },
+        backend: { label: "只要服务器", ...folders("backend", ZH), lines: ["只创建服务器，没有页面。"] },
+        frontend: { label: "只要页面", ...folders("frontend", ZH), lines: ["只创建页面，没有服务器。"] } } },
       backend: { title: "服务器", ask: "服务器用什么开发？", options: {
         "spring-boot": { label: "Kotlin + Spring Boot", lines: ["数据库使用 PostgreSQL。"] },
         nestjs: { label: "NestJS", lines: ["用 TypeScript 编写的服务器。"] } } },

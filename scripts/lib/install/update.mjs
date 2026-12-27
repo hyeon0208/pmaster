@@ -16,7 +16,7 @@ import { OFFICIAL_SOURCE, RECORD, compareVersions, recordedSource, newer, parseV
 import { BLOCK_MARKS, adoptBlocks, adoptFiles } from "./adopt.mjs";
 import { normalize } from "./answers.mjs";
 import { ciChanges } from "./ci-changes.mjs";
-import { PMASTER, between, initIgnoreBlock, json, owned, OWN_RAW_NOTE, ownRaw, ownTemplates, planFiles, recordText, sha256, skillsFor, trackedFiles, withIgnoreBlock, workflowConfig } from "./install.mjs";
+import { PMASTER, between, foldersOf, initIgnoreBlock, json, owned, OWN_RAW_NOTE, ownRaw, ownTemplates, planFiles, recordText, sha256, skillsFor, trackedFiles, withIgnoreBlock, workflowConfig } from "./install.mjs";
 import { dumpText, ownPlan } from "./old-plan.mjs";
 
 const CHOICES = ["keep", "new", "merge"];
@@ -32,7 +32,7 @@ const refuse = (msg, written = false) => { throw Object.assign(new Refusal(msg),
 // and the block of .gitignore.
 export function managed(a, project, src, record) {
   const own = ownTemplates(project, record?.files); // the project's own pull request, issue and release templates stay
-  if (!a.adopt) return { files: new Map([...planFiles(a, src)].filter(([rel]) => owned(rel) && !own.includes(rel))), blocks: { ".gitignore": initIgnoreBlock(skillsFor(a), { raw: !ownRaw(project) }) } };
+  if (!a.adopt) return { files: new Map([...planFiles(a, src, foldersOf(project, record))].filter(([rel]) => owned(rel) && !own.includes(rel))), blocks: { ".gitignore": initIgnoreBlock(skillsFor(a), { raw: !ownRaw(project) }) } };
   const rec = record?.files;
   const has = (rel) => existsSync(path.join(project, rel));
   let pkgName;
@@ -133,6 +133,7 @@ export function mergeConfig(curText, fresh) {
   out = { ...out };
   const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
   for (const [k, v] of Object.entries(fresh)) {
+    if (k === "apps") continue; // the project's own: an older one stays without the list
     if (k === "stack" && "apps" in out) continue; // "apps" says it, and check:config refuses both
     if (!(k in out)) { out[k] = v; notes.push(`+ ${k}`); continue; }
     if (isObj(v) && isObj(out[k])) {
@@ -435,7 +436,7 @@ export function plan(o) {
   const cfgText = readOr(path.join(project, "workflow.config.json"))?.toString("utf8");
   if (cfgText) {
     try { cfg = JSON.parse(cfgText); } catch { refuse("workflow.config.json is not valid JSON"); }
-    config = mergeConfig(cfgText, JSON.parse(workflowConfig(a)));
+    config = mergeConfig(cfgText, JSON.parse(workflowConfig(a, { stackOnly: true })));
   }
   const { weaker, checkers, moved, notes } = safety(actions, cfg);
   if (ownRaw(project) && !next.install?.ownDocs) notes.push(OWN_RAW_NOTE);

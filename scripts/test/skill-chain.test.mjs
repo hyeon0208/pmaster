@@ -60,15 +60,15 @@ test("no built-in skill tells the model to run another skill through the Skill t
   assert.deepEqual(hits, []);
 });
 
-// skill-chain: the design pages live in frontend/design/ (readme intent, folders). A user may add design skills in
-// frontend/design/.claude/skills/; they load when a session starts there.
-test("design folder: frontend/design/ with design ai, for every frontend choice; nothing with design none", () => {
+// skill-chain: the design pages of a new project live in design/ (docs/adr/0049). A user may add design skills in
+// design/.claude/skills/; they load when a session starts there.
+test("design folder: design/ with design ai, for every frontend choice; nothing with design none", () => {
   const designFiles = (raw) => [...planFiles(answersOf(raw)).keys()].filter((p) => p.startsWith("frontend/design/") || p.startsWith("design/")).sort();
   for (const raw of [VARIANTS.default, VARIANTS.nextjs, VARIANTS["frontend none"]]) {
-    assert.deepEqual(designFiles(raw), ["frontend/design/AGENTS.md", "frontend/design/CLAUDE.md"], raw.frontend);
+    assert.deepEqual(designFiles(raw), ["design/AGENTS.md", "design/CLAUDE.md"], raw.frontend);
   }
   assert.deepEqual(designFiles(VARIANTS["design none"]), []);
-  assert.match(planFiles(answersOf(fixture)).get("frontend/design/AGENTS.md").data.toString("utf8"), /\.\.\/\.\.\/product\/PRODUCT\.md/);
+  assert.match(planFiles(answersOf(fixture)).get("design/AGENTS.md").data.toString("utf8"), /`\.\.\/product\/PRODUCT\.md/);
 });
 
 test("design folder: adopt finds design pages in frontend/design/", () => {

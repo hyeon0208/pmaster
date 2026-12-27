@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A new project has folders named by what they are for: `web/` (screens), `backend/` (server) and `design/` (design pages). Before, screens were in `frontend/` and design pages in `frontend/design/`. The setup screen and `/pmx-start` show the folders of each setup before you choose, and the settings list the apps (`apps`) instead of `stack`.
+  - **A project made before keeps its folders, CI and settings.** An update puts files where your project has them. Only the text of `frontend/design/AGENTS.md` changes: it says where to put skills you add yourself.
 - `workflow.config.json` can list the apps of a project: `"apps": [{ "path": "web", "stack": "react-vite", "roles": ["screen"] }]`. An app in `web/`, `apps/shop` or the project root now gets the same checks, version comparison, review and guidance as one in `frontend/` or `backend/`.
   - **Nothing changes for a project without the list.** An update does not add it and moves no folder. To use it, write `apps`, remove `stack` (having both fails) and see `docs/configuration.md`.
   - `scripts/verify` fails when a listed app is not where the list says, and names the apps that no check covers.

@@ -11,7 +11,7 @@
 | 백엔드 | Kotlin + Spring Boot (`backend/`, `{{kotlinPackage}}`) | — | — | <!-- if:backend -->
 | DB | PostgreSQL (`{{db}}`) | — | — | <!-- if:backend -->
 | 백엔드 | 없음 | — | — | <!-- if:!backend -->
-| 프론트엔드 | {{frontendLabel}} (`frontend/`) | — | — | <!-- if:frontend -->
+| 프론트엔드 | {{frontendLabel}} (`web/`) | — | — | <!-- if:frontend -->
 | 프론트엔드 | 없음 | — | — | <!-- if:!frontend -->
 | 디자인 | {{designLabel}} | — | — |
 | 인프라 | Terraform(`infra/`). 공급자·runtime·state backend를 여기서 정한 뒤 리소스를 만든다 | — | — | <!-- if:infra -->

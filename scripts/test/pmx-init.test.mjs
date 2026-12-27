@@ -119,7 +119,7 @@ test("criterion 3: only the chosen stack, nothing pmaster-only, no template name
   assert.ok(![...d.keys()].some((p) => /^docs\/reference-code\/.*\.[a-z]{2}\.md$/.test(p)), "the reference is English only");
   assert.match(text(d, "backend/settings.gradle.kts"), /my-shop-backend/);
   assert.match(text(d, ".env.example"), /localhost:5432\/my_shop/);
-  assert.deepEqual(JSON.parse(text(d, "workflow.config.json")).stack, { backend: "spring-boot", frontend: "react-vite" });
+  assert.deepEqual(JSON.parse(text(d, "workflow.config.json")).apps.map((x) => [x.path, x.stack]), [["web", "react-vite"], ["backend", "spring-boot"]]);
   for (const s of ["pmx-run", "verify", "pmx-correct", "design-sync", "be-feat", "fe-feat", "infra-check"]) assert.ok(d.has(`.claude/skills/${s}/SKILL.md`), s);
   assert.ok(d.has(".github/workflows/backend-terraform-deploy.yml.template"));
 
@@ -127,29 +127,29 @@ test("criterion 3: only the chosen stack, nothing pmaster-only, no template name
   const vp = [...v.keys()];
   assert.ok(!vp.some((p) => p.startsWith("backend/") || p.startsWith("infra/") || p.startsWith("design/") || p.startsWith("frontend/design/")));
   assert.ok(!vp.some((p) => /\.claude\/skills\/(be-feat|design-sync|infra-check)\//.test(p)));
-  assert.ok(v.has("frontend/next.config.ts") && v.has("docs/how-it-works.ko.md") && !v.has("docs/how-it-works.zh.md"));
-  const vpkg = JSON.parse(text(v, "frontend/package.json"));
-  assert.equal(vpkg.name, "my-board-frontend");
+  assert.ok(v.has("web/next.config.ts") && v.has("docs/how-it-works.ko.md") && !v.has("docs/how-it-works.zh.md"));
+  const vpkg = JSON.parse(text(v, "web/package.json"));
+  assert.equal(vpkg.name, "my-board-web");
   assert.ok(!vpkg.scripts["check:api"] && !vpkg.scripts["api:types"] && !vpkg.scripts.check.includes("check:api"));
-  assert.deepEqual(JSON.parse(text(v, "workflow.config.json")).stack, { frontend: "nextjs" });
+  assert.deepEqual(JSON.parse(text(v, "workflow.config.json")).apps.map((x) => [x.path, x.stack]), [["web", "nextjs"]]);
   assert.deepEqual(JSON.parse(text(v, "workflow.config.json")).git, { mode: "team", mergeInto: "dev", needPR: true, autoCommit: false, autoPush: false });
   assert.doesNotMatch(text(v, "AGENTS.md"), /## Design Synchronization|## Project Initialization/);
   // oss-docs: rule files ship in English whatever docsLanguage is (configuration.md), and the pmaster-only row is gone.
-  for (const f of ["AGENTS.md", "backend/AGENTS.md", "frontend/AGENTS.md"]) assert.doesNotMatch(text(d, f), /[\uac00-\ud7a3]/, f);
-  assert.doesNotMatch(text(v, "frontend/AGENTS.md"), /[\uac00-\ud7a3]/);
+  for (const f of ["AGENTS.md", "backend/AGENTS.md", "web/AGENTS.md"]) assert.doesNotMatch(text(d, f), /[\uac00-\ud7a3]/, f);
+  assert.doesNotMatch(text(v, "web/AGENTS.md"), /[\uac00-\ud7a3]/);
   assert.doesNotMatch(text(d, "AGENTS.md"), /CODEOWNERS matches the guard/);
   assert.doesNotMatch(text(v, "SKILLS.md"), /be-feat|design-sync|infra-check/);
   assert.doesNotMatch(text(v, ".gitignore"), /examples\/|skills\/be-feat/);
   assert.doesNotMatch(text(v, ".github/CODEOWNERS"), /architecture/);
   assert.match(text(v, ".github/CODEOWNERS"), /^\/scripts\/ @octo-owner$/m);
-  assert.match(text(planFiles(NEXT_WITH_BACKEND), "frontend/package.json"), /openapi-typescript \.\.\/backend\/openapi\.json/);
+  assert.match(text(planFiles(NEXT_WITH_BACKEND), "web/package.json"), /openapi-typescript \.\.\/backend\/openapi\.json/);
   assert.ok(!JSON.parse(text(d, "package.json")).scripts["test:scripts"]);
 });
 
 test("binary files are copied byte for byte and executables stay executable", () => {
   const d = planFiles(DEFAULT), n = planFiles(VARIANT);
   assert.ok(d.get("backend/gradle/wrapper/gradle-wrapper.jar").data.equals(readFileSync(path.join(repo, "backend/gradle/wrapper/gradle-wrapper.jar"))));
-  assert.ok(n.get("frontend/src/app/favicon.ico").data.equals(readFileSync(path.join(repo, "templates/frontend/nextjs/src/app/favicon.ico"))));
+  assert.ok(n.get("web/src/app/favicon.ico").data.equals(readFileSync(path.join(repo, "templates/frontend/nextjs/src/app/favicon.ico"))));
   for (const p of ["backend/gradlew", "scripts/verify", "scripts/land", ".githooks/pre-push"]) assert.equal(d.get(p).mode, 0o755, p);
 });
 

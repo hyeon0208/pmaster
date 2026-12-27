@@ -34,7 +34,7 @@ scripts/pmx-init
 1. Run the `git config` line yourself: the guard blocks an agent from changing hook settings. `scripts/doctor` lists missing tools and exits 1 if one is required. If only Java fails (it names the version it needs), you can still make a project without a backend.
 2. `scripts/pmx-init` shows one question per screen with your progress, the answers so far and what each choice means. It asks the document language, service name, size, setup (screens and server apart, server only or screens only), stacks, folder structure, Git mode and folder; for a screen stack it shows the folders you get, and on the last screen you can change any answer. Then it makes a new project with only what you chose, a first commit and git hooks. In Claude Code, `/pmx-start` asks the same questions in conversation.
    For an existing project, run `scripts/pmx-init --adopt <repo>` (a preview), then add `--yes` to write pmaster's checks, hooks and skills on branch `chore/pmx-adopt` (or use `/pmx-adopt`). The project's code is not changed; only `AGENTS.md`, `CLAUDE.md` and `.gitignore` get lines appended, and its test commands go to `checks` in `workflow.config.json`. A repository without a GitHub `origin` needs an answers file with `githubOwner` (the CODEOWNERS owner): print the draft with `--print-answers`, add the key, and pass it with `--answers <file>`. A project with its own root `package.json` (a Next.js app at the top, for example) keeps it and its lock unchanged; write the app's test commands in `checks`. A Next.js app is found at the root, in `src/` or in a monorepo folder, and its server code brings the backend skill; what adopt cannot decide is listed under `To check`. In a connected project only pmaster's own scripts and `scripts/lib/` are protected, so the app's other `scripts/` files stay editable. `--yes` stages the files without committing. Then a person reviews and commits them, turns on the hooks with `git config core.hooksPath .githooks`, runs `npm ci && scripts/verify --all`, and merges `chore/pmx-adopt` into `main`.
-3. In the project: `npm ci` (with a frontend also `(cd frontend && npm ci)`), then `scripts/verify --all`. Plain `scripts/verify` checks only what changed since the base branch, so on a fresh project it runs no checks.
+3. In the project: `npm ci` (with a frontend also `(cd web && npm ci)`), then `scripts/verify --all`. Plain `scripts/verify` checks only what changed since the base branch, so on a fresh project it runs no checks.
 4. Start your first feature: open `claude` in the project folder and ask in your own words, for example "add a coupon to the cart". The `pmx-run` skill picks it up and starts planning: it asks questions in rounds with recommended answers, restates the plan, and shows a one-page summary with acceptance items for you to approve. Code starts after that.
 
 ![The scripts/pmx-init wizard](docs/assets/pmx-init.gif)
@@ -87,7 +87,7 @@ Rules that matter are checks or hooks, not sentences in `AGENTS.md`; the text ke
 What the model always sees is kept small, in one place each:
 
 - **One entry skill on.** In a project only `pmx-run` is model-invocable (in pmaster also `pmx-start` and `pmx-adopt`). The stage skills (planning, TDD, review, backend, frontend, infra, verify) have `disable-model-invocation: true`; `pmx-run` reads them by path when a step needs one. A person can still run one with `/<name>`. Why: [ADR 0004](docs/project/adr/0004-built-in-skills-off-and-read-by-path.md).
-- **Your own skills go where they are used.** A skill you add for screens goes in `frontend/design/.claude/skills/` and loads only in a session started in that folder; such a session runs no hooks (see Limits).
+- **Your own skills go where they are used.** A skill you add for screens goes in `web/.claude/skills/` (for design pages, `design/.claude/skills/`) and loads only in a session started in that folder; such a session runs no hooks (see Limits).
 - **Duplicates are reported.** `npm run check:skills` compares descriptions across the project, your user skills and your plugins, and recommends one skill to keep (nothing is merged). A SessionStart hook runs it when the set of skills changes.
 - **Docs are listed, not loaded.** No `CLAUDE.md` imports a doc body. A session starts with one line per doc; the docs guard hook makes the agent read the docs a change needs (the feature's intent, the topics that cover the code) before it may edit. `/pmx-ask <question>` answers from the docs and names the doc and line. Give a document with `/pmx-wiki` and it is filed into the wiki after you approve the plan.
 - **Stack knowledge lives in one place**, `docs/reference-code/`, and only the folder for the project's stack is read.
@@ -139,11 +139,11 @@ Java is needed only for a Spring Boot backend: if doctor reports it missing or t
 | `product/` | `PRODUCT.md` (policy), `GLOSSARY.md` (the words of the service and their code names) and one folder per feature: intent, acceptance items, progress, implementation plan, cross review | empty |
 | `PLAN.md`, `TASKS.md` | Chosen stack and hosting, task list | yes |
 | `docs/wiki/`, `docs/adr/` | The service wiki with its generated index (how things work now), and why they were chosen | yes |
-| `backend/`, `frontend/`, `infra/`, `frontend/design/` | Stack starting points | chosen ones |
+| `backend/`, `frontend/`, `infra/`, `frontend/design/` | Stack starting points | chosen ones, with `frontend/` as `web/` and `frontend/design/` as `design/` |
 | `compose.yaml`, `compose.override.yaml` | App, database and frontend (deploy-safe), dev-only additions | with a backend |
 | `scripts/`, `.githooks/`, `.github/` | verify, audit-run, land, doctor and the hooks' code; git hooks; CI | yes |
 | `docs/` | How it works, configuration, reference code | yes |
-| `templates/` | Other stacks (Next.js) | as `frontend/` when chosen |
+| `templates/` | Other stacks (Next.js) | as `web/` when chosen |
 | `examples/` | A demo project with one feature ([examples/README.md](examples/README.md)) | no |
 | `docs/project/` | Early decisions of pmaster itself | no |
 | `THIRD_PARTY_NOTICES.md` | Licenses of the skills taken from other projects | yes |

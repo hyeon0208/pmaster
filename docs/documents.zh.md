@@ -39,7 +39,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 进度记录 | `product/features/<feature>/progress.md` | AI、verify 和 Stop hook（只追加）；pmx-run 在任务开始时写 `task: <id>` 行，在判定后写 `judge: <verdict> (<判定键>)` 行，由 CI 判定时写 `re-review: <CLEAR\|OPEN> (<键>)` 行 | 继续该功能时，以及 `/pmx-status` 和继续功能计算阶段时（只读以日期开头的记录行） | 是 | 不删除 |
 | 评审记录 | `product/features/<feature>/cross-review.md` | `scripts/review` 和评审者 | 修复评审意见时 | 是 | 不删除 |
 | 决策问题（自主工作） | `product/features/<feature>/questions.md` | 自主工作的负责人 | `scripts/pmx-auto decide` 的意见者 | 是 | 不删除 |
-| 设计页面 | `design/<feature>/`（已有 `frontend/design/` 时为 `frontend/design/<feature>/`） | AI 编写，人批准 | 界面工作之前 | 是 | 不删除 |
+| 设计页面 | 设计目录的 `<feature>/`（目录由 `node scripts/lib/apps.mjs` 给出） | AI 编写，人批准 | 界面工作之前 | 是 | 不删除 |
 
 ## 项目文档
 

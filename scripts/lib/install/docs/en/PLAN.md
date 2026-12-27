@@ -11,7 +11,7 @@ One row per choice; link the decision record (`docs/adr/NNNN-….md`) that says 
 | Backend | Kotlin + Spring Boot (`backend/`, `{{kotlinPackage}}`) | — | — | <!-- if:backend -->
 | Database | PostgreSQL (`{{db}}`) | — | — | <!-- if:backend -->
 | Backend | none | — | — | <!-- if:!backend -->
-| Frontend | {{frontendLabel}} (`frontend/`) | — | — | <!-- if:frontend -->
+| Frontend | {{frontendLabel}} (`web/`) | — | — | <!-- if:frontend -->
 | Frontend | none | — | — | <!-- if:!frontend -->
 | Design | {{designLabel}} | — | — |
 | Infrastructure | Terraform (`infra/`); provider, runtime and state backend decided here before any resource | — | — | <!-- if:infra -->
