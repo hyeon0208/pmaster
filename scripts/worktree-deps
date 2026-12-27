@@ -70,7 +70,12 @@ copy() {
   rm -rf "$dir/node_modules"
   return $code
 }
-for lock in "$WT"/package-lock.json "$WT"/frontend/package-lock.json "$WT"/templates/*/*/package-lock.json "$WT"/examples/*/frontend/package-lock.json; do
+locks=("$WT"/package-lock.json "$WT"/frontend/package-lock.json)
+while IFS= read -r app; do # the apps of the project's list, only folders that are inside it
+  case "$app" in "" | . | frontend) ;; *) locks+=("$WT/$app/package-lock.json") ;; esac
+done < <(node "${LIMITED%/verify/*}/apps.mjs" "$WT" --paths 2> /dev/null)
+locks+=("$WT"/templates/*/*/package-lock.json "$WT"/examples/*/frontend/package-lock.json)
+for lock in "${locks[@]}"; do
   [ -f "$lock" ] || continue
   dir="$(dirname "$lock")"
   rel="${dir#"$WT"}"; rel="${rel#/}"; rel="${rel:-.}"

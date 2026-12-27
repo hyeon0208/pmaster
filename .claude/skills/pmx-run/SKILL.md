@@ -11,7 +11,7 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 
 ## 0. Read the setup
 
-- `workflow.config.json`: `git` (`mode` fast | team | custom, `mergeInto` main | dev, `needPR`, `autoCommit`, `autoPush`; no block = fast), `stack`, `design`, `maxIterations`, `maxSameFailure`, `selfCorrect`. Meanings: `docs/configuration.md`.
+- `workflow.config.json`: `git` (`mode` fast | team | custom, `mergeInto` main | dev, `needPR`, `autoCommit`, `autoPush`; no block = fast), `apps` (an older project has `stack`; `node scripts/lib/apps.mjs` shows where each app is in both), `design`, `maxIterations`, `maxSameFailure`, `selfCorrect`. Meanings: `docs/configuration.md`.
 - `git.autoCommit` false (the default): you never commit; you show the commit messages and commands and a person runs them. `git.autoPush` false: you never push or open a pull request. The guard blocks both. Nobody but a person merges into `main` or `dev`.
 - Who judges: **CI judges** when `git.needPR`, `git.autoCommit` and `git.autoPush` are all true and a workflow in `.github/workflows/` has the job `Verify (base checks)` (it runs the base branch's own `scripts/verify` and `scripts/audit-run` on the pull request). Then there is no local full verify and no judge agent; the reviewers read the fixes again instead (section 5). In every other project the `judge` agent stays. The steps below say "CI judges" where they differ.
 - Task type: feature, bug or refactor. Take it from the request; if it is not clear, ask once.

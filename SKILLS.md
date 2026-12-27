@@ -24,9 +24,9 @@ Only the entry skills are on (the model sees their descriptions). The others are
 | all | Review a plan before approval and a change before the judge or CI: 1 to 5 reviewers with expert personas, Claude fills any seat an outside model cannot, one fresh-start view | off | `pmx-review` |
 | all | Prove a feature works and collect evidence before saying done | off | `verify` |
 | all | A mistake repeats, or a person states a rule to keep | off | `pmx-correct` |
-| `frontend/design/` | Create or change a screen design, compare it with the built screen | off | `design-sync` |
-| `backend/`, or the server code of a Next.js app | Change the API, domain or persistence | off | `be-feat` |
-| `frontend/` | Change screens or frontend code | off | `fe-feat` |
+| the design folder | Create or change a screen design, compare it with the built screen | off | `design-sync` |
+| the server app, or the server code of a Next.js app | Change the API, domain or persistence | off | `be-feat` |
+| the apps with screens | Change screens or frontend code | off | `fe-feat` |
 | `infra/` | Change Terraform | off | `infra-check` |
 
 ## Sources

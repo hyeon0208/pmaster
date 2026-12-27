@@ -44,7 +44,7 @@ flowchart TD
 | 단계 | 근거 |
 |---|---|
 | 기획 | 승인 줄·intent 절이 없거나 acceptance.json이 없음 |
-| 디자인 | 화면 작업(디자인 폴더, `[frontend]`·`[design]` 태그)이고 디자인 승인 줄도 생략 메모(`design:`)도 없음, design이 none이면 건너뜀 |
+| 디자인 | 화면 작업([프로젝트의 디자인 폴더](app-list.md)에 그 기능의 폴더가 있거나 `[frontend]`·`[design]` 태그)이고 디자인 승인 줄도 생략 메모(`design:`)도 없음, design이 none이면 건너뜀 |
 | 테스트 먼저 | base에 없는 새 기준이 있는데 red 기록에 그 항목이 없고 이 브랜치의 커밋이 acceptance.json을 바꾸지 않음(새 기준이 없으면 건너뜀) |
 | 멈춤 | 마지막 verify의 같은 실패 한도, 또는 그 뒤 Stop hook의 `allowed stop` 줄 → 사람에게 물을 것 |
 | 구현 | 마지막 verify가 VERIFIED 전(통과한 기준 수) |

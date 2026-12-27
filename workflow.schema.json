@@ -207,7 +207,7 @@
       }
     },
     "checks": {
-      "description": "Project checks that replace the default backend-test, frontend-check and frontend-check-api. Each runs command in cwd when a changed path matches paths (a path ending in / matches that folder; otherwise the exact path), and always with --all. needs: commands that must exist; npm also needs node_modules in cwd. Written by pmx-init --adopt. Owner: pmx-adopt.",
+      "description": "Project checks that replace the default checks of the apps (backend-test, frontend-check, frontend-check-api). Each runs command in cwd when a changed path matches paths (a path ending in / matches that folder; otherwise the exact path), and always with --all. needs: commands that must exist; npm also needs node_modules in cwd. Written by pmx-init --adopt. Owner: pmx-adopt.",
       "type": "array",
       "items": {
         "type": "object",
@@ -222,8 +222,23 @@
         }
       }
     },
+    "apps": {
+      "description": "The apps of this project, one per thing that is deployed on its own. path: its folder from the project root (letters, digits, . _ @ - and /), or . for the root. stack: picks the reference folder and the default check. roles: screen, server or both. scripts/lib/apps.mjs reads it for the checks, the review and the skills. Takes the place of stack: having both fails. Owner: app-folders.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "stack", "roles"],
+        "properties": {
+          "path": { "type": "string", "pattern": "^(\\.|(?!-)(?!(.*/)?\\.{1,2}(/|$))[A-Za-z0-9._@\\-]+(/[A-Za-z0-9._@\\-]+)*)$" },
+          "stack": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "roles": { "type": "array", "minItems": 1, "items": { "enum": ["screen", "server"] } }
+        }
+      }
+    },
     "stack": {
-      "description": "Stack names used to pick the reference folder (docs/reference-code/<area>/<stack>). Must match the build files. Owner: agent-flow.",
+      "description": "Only for a project without apps. Stack names used to pick the reference folder (docs/reference-code/<area>/<stack>). Must match the build files. Owner: agent-flow.",
       "type": "object",
       "additionalProperties": false,
       "properties": {

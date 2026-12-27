@@ -133,6 +133,7 @@ export function mergeConfig(curText, fresh) {
   out = { ...out };
   const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
   for (const [k, v] of Object.entries(fresh)) {
+    if (k === "stack" && "apps" in out) continue; // "apps" says it, and check:config refuses both
     if (!(k in out)) { out[k] = v; notes.push(`+ ${k}`); continue; }
     if (isObj(v) && isObj(out[k])) {
       for (const [sk, sv] of Object.entries(v)) if (!(sk in out[k])) { out[k] = { ...out[k], [sk]: sv }; notes.push(`+ ${k}.${sk}`); }

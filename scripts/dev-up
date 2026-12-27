@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Starts the app for manual and skill-driven checks. With <root>/compose.yaml: `docker compose up` (compose.yaml plus the
-# dev-only compose.override.yaml: database, backend and frontend). Without it: Postgres in Docker and the backend (local
-# profile) through Gradle.
+# dev-only compose.override.yaml: database, server and screen app). Without it: Postgres in Docker and the server app
+# (local profile) through Gradle. Where the apps are: scripts/lib/apps.mjs.
 # Usage: scripts/dev-up [--root <path>] [--down] [--db-name]
 # Database name: the last path part of DATABASE_URL in <root>/.env.example (default app).
 # Ports: PGPORT (default 5432), APP_PORT (default 8080), with compose also WEB_PORT (3000), DEBUG_PORT (5005); a linked git worktree picks free ports from its path hash.
 # Logs, pid and chosen ports: <root>/.pmaster/state/dev-up/.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+APPS="$ROOT/scripts/lib/apps.mjs"
 DOWN=0
 PRINT_DB=0
 while [ $# -gt 0 ]; do
@@ -85,7 +86,12 @@ if ! docker info > /dev/null 2>&1; then
 fi
 if [ "$COMPOSE" -eq 1 ]; then
   ports="$PGPORT $APP_PORT $DEBUG_PORT"
-  grep -q '^  frontend:' "$ROOT/compose.yaml" && ports="$ports $WEB_PORT"
+  # The service of a screen app has the name of its folder.
+  SCREEN=frontend
+  while IFS= read -r app; do
+    if grep -q "^  $(basename "$app"):" "$ROOT/compose.yaml"; then SCREEN="$(basename "$app")"; break; fi
+  done < <(node "$APPS" "$ROOT" --paths screen 2> /dev/null)
+  grep -q "^  $SCREEN:" "$ROOT/compose.yaml" && ports="$ports $WEB_PORT"
   for p in $ports; do
     if port_busy "$p" && ! compose ps -q 2> /dev/null | grep -q .; then
       echo "dev-up: port $p is in use. Stop that service, run scripts/dev-up --down, or set PGPORT, APP_PORT, WEB_PORT, DEBUG_PORT." >&2
@@ -95,7 +101,7 @@ if [ "$COMPOSE" -eq 1 ]; then
   mkdir -p "$STATE"
   printf 'SAVED_PGPORT=%s\nSAVED_APP_PORT=%s\nSAVED_WEB_PORT=%s\nSAVED_DEBUG_PORT=%s\n' "$PGPORT" "$APP_PORT" "$WEB_PORT" "$DEBUG_PORT" > "$STATE/ports"
   if compose up -d --build --wait > "$STATE/app.log" 2>&1; then
-    echo "dev-up: compose project $PROJECT: backend http://localhost:$APP_PORT, frontend http://localhost:$WEB_PORT (if any), Postgres on $PGPORT, debug $DEBUG_PORT (log $STATE/app.log)"
+    echo "dev-up: compose project $PROJECT: backend http://localhost:$APP_PORT, $SCREEN http://localhost:$WEB_PORT (if any), Postgres on $PGPORT, debug $DEBUG_PORT (log $STATE/app.log)"
     exit 0
   fi
   echo "dev-up: docker compose up failed. Last log lines:" >&2
@@ -124,7 +130,11 @@ for _ in $(seq 1 60); do
 done
 docker exec "$NAME" pg_isready -U postgres -d "$DB" > /dev/null 2>&1 || { echo "dev-up: Postgres did not become ready." >&2; exit 1; }
 
-(cd "$ROOT/backend" && DATABASE_URL="jdbc:postgresql://localhost:$PGPORT/$DB" \
+SERVER=backend
+while IFS= read -r app; do
+  if [ -f "$ROOT/$app/gradlew" ]; then SERVER="$app"; break; fi
+done < <(node "$APPS" "$ROOT" --paths server 2> /dev/null)
+(cd "$ROOT/$SERVER" && DATABASE_URL="jdbc:postgresql://localhost:$PGPORT/$DB" \
   nohup ./gradlew bootRun --no-daemon --args="--server.port=$APP_PORT" > "$STATE/app.log" 2>&1 & echo $! > "$STATE/app.pid")
 for _ in $(seq 1 180); do
   if curl -fsS "http://localhost:$APP_PORT/api/v1/health" > /dev/null 2>&1; then

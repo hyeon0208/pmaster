@@ -4,17 +4,14 @@
 // Usage: node scripts/check-versions.mjs [root]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { appsOf, isListed, STACKS } from "./lib/apps.mjs";
 import { backendGradleVersions, gradleVersions } from "./lib/gradle-versions.mjs";
 
 const root = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, ".."));
 const REF = "docs/reference-code";
 if (!existsSync(path.join(root, REF))) process.exit(0);
 
-const ITEMS = {
-  "backend/spring-boot": ["Spring Boot", "Kotlin", "Java"],
-  "frontend/react-vite": ["React", "Vite"],
-  "frontend/nextjs": ["Next.js", "React"],
-};
+const ITEMS = Object.fromEntries(Object.entries(STACKS).map(([name, s]) => [`${s.area}/${name}`, s.versions]));
 const NPM_NAME = { React: "react", Vite: "vite", "Next.js": "next" };
 // The Korean form is what references written before v1.1 use; both are read.
 const LINE = /^- (?:Baseline|기준 버전): (.+) \((?:checked|확인) \d{4}-\d{2}-\d{2}, (?:source|출처) https?:\/\/\S.*\)$/m;
@@ -34,9 +31,24 @@ function npmStack(pkgRel) {
   }
 }
 
+let config = {};
+try {
+  config = has("workflow.config.json") ? JSON.parse(read("workflow.config.json")) : {};
+} catch (e) {
+  errors.push(`workflow.config.json is not valid JSON (${e.message}), so its stack cannot be compared.`);
+}
+
 const pairs = [];
-if (has("backend/build.gradle.kts")) pairs.push({ file: "backend/build.gradle.kts", stack: "backend/spring-boot", project: true });
-if (has("frontend/package.json")) pairs.push({ file: "frontend/package.json", project: true });
+if (isListed(config)) {
+  // A stack that is not registered has no versions to compare; an app whose build file is missing fails in scripts/verify.
+  for (const app of appsOf(root, config).filter((a) => STACKS[a.stack])) {
+    const file = ["build.gradle.kts", "package.json"].filter((f) => STACKS[app.stack].build.includes(f)).map((f) => path.posix.join(app.path, f)).find(has);
+    if (file) pairs.push({ file, app, dir: app.path, stack: file.endsWith(".kts") ? "backend/spring-boot" : undefined });
+  }
+} else {
+  if (has("backend/build.gradle.kts")) pairs.push({ file: "backend/build.gradle.kts", dir: "backend", stack: "backend/spring-boot", project: true });
+  if (has("frontend/package.json")) pairs.push({ file: "frontend/package.json", project: true });
+}
 if (has("templates")) {
   for (const area of readdirSync(path.join(root, "templates"), { withFileTypes: true })) {
     if (!area.isDirectory()) continue;
@@ -49,18 +61,11 @@ if (has("templates")) {
   }
 }
 
-let config = {};
-try {
-  config = has("workflow.config.json") ? JSON.parse(read("workflow.config.json")) : {};
-} catch (e) {
-  errors.push(`workflow.config.json is not valid JSON (${e.message}), so its stack cannot be compared.`);
-}
-
 for (const pair of pairs) {
   let declared;
   let source = {}, lookedIn = pair.file;
-  if (pair.file === "backend/build.gradle.kts") {
-    const g = backendGradleVersions(root);
+  if (pair.dir && pair.file.endsWith(".kts")) {
+    const g = backendGradleVersions(root, pair.dir);
     for (const c of g.conflicts) errors.push(`${c.file} declares Spring Boot ${c.plugin} in plugins and ${c.bom} in the BOM. Make them the same.`);
     ({ values: declared, source } = g);
     lookedIn = g.files.join(" or ");
@@ -76,6 +81,10 @@ for (const pair of pairs) {
     declared = Object.fromEntries(Object.entries(NPM_NAME).map(([name, pkg]) => [name, r.deps[pkg]]));
   }
   const [area, stackName] = pair.stack.split("/");
+  if (pair.app && pair.app.stack !== stackName) {
+    errors.push(`workflow.config.json says apps "${pair.app.path}" is "${pair.app.stack}" but ${pair.file} is ${pair.stack}. Make them match.`);
+    continue;
+  }
   // The configured stack describes the project itself; templates/<area>/<stack> are other stacks on purpose.
   const configured = pair.project ? config.stack?.[area] : undefined;
   if (configured && configured !== stackName) {

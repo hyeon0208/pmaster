@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `workflow.config.json` can list the apps of a project: `"apps": [{ "path": "web", "stack": "react-vite", "roles": ["screen"] }]`. An app in `web/`, `apps/shop` or the project root now gets the same checks, version comparison, review and guidance as one in `frontend/` or `backend/`.
+  - **Nothing changes for a project without the list.** An update does not add it and moves no folder. To use it, write `apps`, remove `stack` (having both fails) and see `docs/configuration.md`.
+  - `scripts/verify` fails when a listed app is not where the list says, and names the apps that no check covers.
+  - `scripts/audit-run` now sees assertions removed from `.test` and `.spec` files (JavaScript and TypeScript) and from Kotlin tests in every folder. Before, it saw screen tests only in `frontend/`.
+  - Design pages of a project with the list are in `design/`, or stay in `frontend/design/` when that folder is there.
+  - `node scripts/lib/apps.mjs` shows the apps and the design folder. The skills read it instead of guessing.
+  - `scripts/doctor` and `scripts/dev-up` read the list too, so they count as check files now: the permission prompt shows ⚠, and `/pmx-update` needs `--accept-weaker` to replace your own change to one of them.
 - WEAKER: `/pmx-auto` starts when `main` has no protection rule or no required CI, or when GitHub does not let it read them. The start screen or `scripts/pmx-auto check` says so. Before, it did not start.
 - WEAKER: `/pmx-auto` merges a pull request without waiting for its CI when the same checks passed on this computer. A CI failure seen by then still stops the merge, and where CI is the judge or GitHub requires its checks, it waits as before.
 - WEAKER: `/pmx-auto` goes on when no CI ran on `main` after a merge, and says so in the report. Before, the run stopped.

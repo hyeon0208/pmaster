@@ -217,7 +217,7 @@ test("nxa-skills: in a Next.js app both stage skills read the server, security a
   }
   const be = nextParagraph("be-feat", "stack.backend");
   assert.match(be, /server code of the Next\.js app/);
-  assert.match(be, /not `backend\/`|no `backend\/`|instead of `backend\/`/);
+  assert.match(be, /not a server folder of its own/);
   assert.ok(be.includes(`\`${NEXT_REFERENCE}`), "the reference");
   assert.match(be, /`Commands` section/, "and its check commands");
 

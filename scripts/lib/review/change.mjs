@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { listedApps, readConfig } from "../apps.mjs";
 import { neverSent } from "../cross-review.mjs";
 import { clip, rec } from "../task-records.mjs";
 import { gitEnv, PATCH, WHOLE } from "../verify/git.mjs";
@@ -22,6 +23,16 @@ export const RECORD = /^(product\/features\/|TASKS\.md$|CHANGELOG\.md$)/;
 const PROGRESS = "product/features/*/progress.md";
 const MARK = rec(String.raw`risky:[ \t]+(\S.*)$`);
 const markIn = (text) => text.match(MARK)?.[1];
+
+// The project's list of apps, in the same tree as the change. Empty without one.
+function appsAt(root, head) {
+  if (!head) return listedApps(readConfig(root));
+  try {
+    return listedApps(JSON.parse(git(root, "show", `${head}:workflow.config.json`) ?? "{}"));
+  } catch {
+    return [];
+  }
+}
 
 const textAt = (file) => {
   try {
@@ -50,10 +61,11 @@ function linesUnseen(root, range, files) {
 // the working tree (tracked diff plus new files). Renames count as their old and new paths (--no-renames), never
 // git's "dir/{a => b}" text; lines use rename detection, so a moved file counts only its edits. -z: git quotes names
 // outside ASCII otherwise. risky: why the change is risky work (the first such path, or the mark), or null. What git could
-// not say counts as risky, never as nothing.
+// not say counts as risky, never as nothing. apps: the project's list, which says what is a screen and what a server.
 export function changeOf(root, base, head) {
   const range = head ? [`${base}...${head}`] : ["--merge-base", base];
   const changed = [];
+  const apps = appsAt(root, head);
   let lines = 0;
   const names = git(root, "diff", WHOLE, ...range, "--name-only", "--no-renames", "-z");
   for (const f of (names ?? "").split("\0").filter(Boolean)) {
@@ -66,7 +78,7 @@ export function changeOf(root, base, head) {
   let mark = markIn(added.join("\n"));
   const result = () => {
     const why = [names, records, rows].includes(null) ? "git could not list the changed files" : changed.find(riskyPath) ?? mark;
-    return { changed, lines, risky: why ? clip(why) : null };
+    return { changed, lines, apps, risky: why ? clip(why) : null };
   };
   const fields = (rows ?? "").split("\0");
   const unseen = [];

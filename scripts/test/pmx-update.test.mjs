@@ -122,7 +122,10 @@ test("modified-kept: a pmaster file the project changed is kept by default; --ch
   write(fresh, "scripts/doctor", `${read(fresh, "scripts/doctor")}# project line\n`);
   commitAll(fresh);
   const pn = update(fresh, ["--source", source(), "--to", "v1.2.0", "--choose", "scripts/doctor=new"]);
-  const rn = update(fresh, ["--source", source(), "--to", "v1.2.0", "--choose", "scripts/doctor=new", "--yes", digestOf(pn)]);
+  // scripts/doctor runs a check module (⚠), so dropping the project's own change to it needs a word more.
+  const apply = ["--source", source(), "--to", "v1.2.0", "--choose", "scripts/doctor=new", "--yes", digestOf(pn)];
+  assert.match(update(fresh, apply).stderr, /refused, nothing written:.*--accept-weaker/);
+  const rn = update(fresh, [...apply, "--accept-weaker"]);
   assert.equal(rn.status, 0, rn.stdout + rn.stderr);
   assert.equal(read(wtOf(fresh), "scripts/doctor"), read(source(), "scripts/doctor"));
 });
