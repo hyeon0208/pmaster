@@ -75,7 +75,7 @@ flowchart LR
 
 | 理念 | 含义 | 由谁保障 |
 |---|---|---|
-| 意图优先 | AI 的理解经人确认后才动手 | `pmx-plan` 链（目标不清时访谈、grilling、复述、意图检查、一页批准）；plan gate hook 在批准记录之前阻止 `product/` 以外的代码修改 |
+| 意图优先 | AI 的理解经人确认后才动手 | `pmx-plan` 链（目标不清时访谈、grilling、复述、意图检查、一页批准）；plan gate hook 在批准记录之前阻止 `product/` 以外的代码修改，之后在设计获批之前阻止有界面的应用的代码修改；已批准的设计有改动时再次阻止 |
 | 以证据判定完成 | 测试先行；没有判定和证据就不算“完成” | `scripts/verify`（red 检查、已批准标准、测试数量）、`scripts/audit-run`、CI 作业 `Verify (base checks)` 或 `judge` 代理、Stop hook |
 | 结构胜于文字 | 规则用 lint、类型和脚本实现 | guard hook（受保护路径、绕过流程）、git hooks、CI、`npm run check:*` |
 | 少量技能 | 上下文里只有当前步骤需要的 | 见下一节 |
@@ -87,7 +87,7 @@ flowchart LR
 模型始终看到的内容保持精简，每样只放一处：
 
 - **只开启一个入口技能。** 项目中模型可调用的只有 `pmx-run`（pmaster 仓库中还有 `pmx-start` 和 `pmx-adopt`）。阶段技能（规划、TDD、评审、后端、前端、基础设施、verify）设置了 `disable-model-invocation: true`；步骤需要时由 `pmx-run` 按路径读取。人仍可用 `/<name>` 运行。原因：[ADR 0004](docs/project/adr/0004-built-in-skills-off-and-read-by-path.md)。
-- **自己添加的技能放在使用的地方。** 为界面添加的技能放在 `web/.claude/skills/`（设计页面用的放在 `design/.claude/skills/`），只在从该目录启动的会话中加载；这样的会话不运行 hook（见限制）。
+- **自己添加的技能放在使用的地方。** 为界面添加的技能放在 `web/.claude/skills/`（设计页面用的放在 `design/.claude/skills/`），只在从该目录启动的会话中加载；这样的会话不运行 hook（见限制）。从根目录启动的会话在设计步骤中也会读取设计页面用的技能。
 - **重复会被报告。** `npm run check:skills` 比较项目、用户技能和插件的描述，推荐保留其中一个（不做合并）。技能集合变化时，SessionStart hook 会运行它。
 - **文档只列出，不加载。** 没有任何 `CLAUDE.md` 引入文档正文。会话以每个文档一行的列表开始；docs guard hook 要求代理先读完变更所需的文档（功能的 intent、覆盖该代码的主题文档）才能编辑。`/pmx-ask <问题>` 从文档中查找答案，并给出所依据的文档和行。用 `/pmx-wiki` 交来文档，批准计划后会整理进 Wiki。
 - **技术栈知识集中在一处**，即 `docs/reference-code/`，只读取项目所用技术栈的目录。
@@ -178,7 +178,7 @@ hook、规划步骤、技能、文档、Git 模式和 verify 的细节：[docs/h
 
 - 代理侧 hook（guard、plan gate、docs guard）把工具调用和命令当作文本读取。guard 也能看到针对受保护路径的 shell 文件命令（`sed -i`、`cp`、`mv`、`rm`）和 MCP 工具路径，但看不到由代码执行的写入，例如 `node -e`、`python -c` 或脚本文件。plan gate 和 docs guard 只看文件工具（Edit、Write）、shell 重定向（`>`）和 `tee`：通过 `sed -i`、`cp`、`mv`、`rm`、代码或 MCP 工具的修改可以绕过它们。真正强制的是 git hooks、CODEOWNERS、分支保护和 CI。没有 GitHub 的仓库（无远程、无分支保护）只有 hook、git hooks 和本地 `scripts/verify` 生效。
 - 用 Edit、Write 修改受保护的源文件时不会被拦截，而是交给 Claude Code 的许可窗口：人阅读 diff 后回答；在没有窗口的模式下仍会拦截，由人运行 `! git apply`。不保存批准记录，因此 AI 无法伪造批准。
-- plan gate 只在 `TASKS.md` 中有功能任务处于 In Progress 时生效（pmx-run 会先这样做）。它检查是否记录了批准行；该行由代理在人批准后写入，因此它记录批准，但不能证明批准。
+- plan gate 只在 `TASKS.md` 中有功能任务处于 In Progress 时生效（pmx-run 会先这样做）。它检查是否记录了批准行；该行由代理在人批准后写入，因此它记录批准，但不能证明批准。设计也一样：批准行带有草稿的指纹，之后的改动会被发现，但草稿加载的设计文件夹以外的文件有改动时发现不了。不在 `apps` 中的文件夹里的界面代码不会被阻止。
 - `.pmaster/state/`（重复计数、red 运行、已读文档）不在 git 中，只有 guard 保护它。
 - 没有 hook 检查把任务移到 `TASKS.md` 的 Completed。pmx-run 只在 VERIFIED 后移动，CI 会再跑一次 verify。`git.autoCommit: false`（默认）时，没有任何东西检查人是否按顺序运行输出的提交；到达 pull request 或 main 的提交由 CI 重跑 red 检查。
 - 设计与实现截图由代理比较，不是逐像素比较。

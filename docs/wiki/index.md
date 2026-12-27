@@ -34,7 +34,7 @@
 - [자율 작업: 세션과 작업 폴더](architecture/autonomous-sessions.md): 자율 작업의 리더와 검토자 세션: 어디에 쓸 수 있나, 언제 끊기나, 의존성 설치, 통과하지 못한 고정 검사의 로그
 - [자율 작업: 시작과 알림](architecture/autonomous-start.md): 자율 작업의 시작과 끝: 시작 승인, 말로 맡기기, main 보호 규칙 확인, 끝을 알리기, 사람에게 보이는 글의 언어와 PR 본문
 - [Claude Code의 동작을 시험한 기록](architecture/claude-code-behavior.md): pmaster가 기대는 Claude Code의 hook·스킬 동작을 시험한 결과. 2026-12-01에 2.1.333에서 확인했고, 그 뒤로는 일부만 다시 시험했다
-- [디자인 캔버스](architecture/design-canvas.md): 디자인 캔버스가 화면을 흐름대로 보여 주는 법, 새 시안이 지금 화면이 되는 때, 검사하는 것, 옛 기능별 디자인 페이지와의 관계
+- [디자인 캔버스](architecture/design-canvas.md): 디자인 캔버스가 화면을 흐름대로 보여 주는 법, 디자인 승인과 화면 코드를 막는 때, 새 시안이 지금 화면이 되는 때, 검사하는 것
 - [새 버전 가져오기의 안전장치](architecture/pmx-update-safety.md): pmaster 새 버전을 가져올 때의 안전장치: 태그 서명 확인, 약해지는 변경, 누가 반영하나, 준비 worktree의 보호, 원본의 자리
 - [pmaster 새 버전 가져오기(pmx-update)](architecture/pmx-update.md): 연결한 프로젝트가 pmaster 새 버전을 가져오는 법(/pmx-update): 흐름, 파일 종류마다 하는 일, 설치 기록, 기준 내용, 새 버전 알림
 - [보호 파일 변경 허락 창](architecture/protected-approval.md): AI가 보호 파일을 고칠 때 Claude Code 허락 창으로 묻는 법, 늘 막는 것, 보호 경로의 표와 ⚠ 목록
@@ -101,6 +101,7 @@
 | [0050 사람이 친 말을 자율 작업의 승인으로 보고, 누가 쳤는지는 대화 기록으로 확인한다](../adr/0050-a-persons-words-start-autonomous-work.md) | Read when you wonder why a sentence a person types starts autonomous work without a button, why Claude Code's transcript is trusted for who typed it, or want to change either. |
 | [0051 디자인은 서비스 전체의 캔버스 하나에 그리고, 화면마다 파일을 둔다](../adr/0051-one-design-canvas-with-a-file-per-screen.md) | Read when you wonder why the design canvas is one page with a file per screen in iframes, why its frame lives in the design-sync skill, or why older design pages were not moved. |
 | [0052 새 시안은 작업을 끝낼 때 명령으로 지금 화면이 되고, 코드와 같은 PR로 머지된다](../adr/0052-drafts-become-current-with-the-code.md) | Read when you wonder why a design draft becomes the current screen through a command on the task's branch, why it needs that task's approval line, or why small features may change a current screen without one. |
+| [0053 디자인을 승인하기 전에는 화면 코드를 막고, 승인 줄에 시안의 지문을 적는다](../adr/0053-design-approval-carries-a-key-of-the-drafts.md) | Read when you wonder why screen code is blocked until the design is approved, why the approval line has a key of the drafts, or why autonomous work approves its own design. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

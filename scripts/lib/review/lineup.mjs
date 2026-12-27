@@ -3,7 +3,7 @@
 // which perspectives each takes (every perspective is always covered: fewer reviewers take more each), the expert
 // persona of each, and which seats outside models take.
 
-import { ownerOf } from "../apps.mjs";
+import { rolesOf } from "../apps.mjs";
 
 export const MIN = 1;
 export const MAX = 5;
@@ -55,21 +55,15 @@ export const SIZES = { tiny: 1, small: 2, normal: 3, large: 4 };
 
 const SCREEN_FILE = /\.(tsx|jsx|css|scss|html|vue|svelte)$/;
 const DATA = /(^|\/)(migrations?|migrate|alembic|liquibase|flyway)\/|\.sql$|(^|\/)schema\.prisma$/;
-// What a file is part of: the roles of its app in the project's list (change.mjs), or without one the folder names of the
-// projects that have no list. An app at the project root also holds what belongs to the whole project
-// (documents, scripts, settings): that says nothing.
-const WHOLE_PROJECT = /^(docs|scripts|product|infra|\.[^/]+)\/|^\.?[^/]+\.(json|ya?ml|toml)$|\.md$/;
-function rolesOf(f, apps) {
-  const owner = ownerOf(apps, f);
-  if (owner) return owner.path === "." && WHOLE_PROJECT.test(f) ? [] : owner.roles;
-  return [/(^|\/)frontend\//.test(f) && "screen", /(^|\/)backend\//.test(f) && "server"].filter(Boolean);
-}
-const inScreen = (f, apps) => SCREEN_FILE.test(f) || rolesOf(f, apps).includes("screen");
+// The roles of a file's app in the project's list (change.mjs), or without one the folder names of the projects that have
+// no list.
+const rolesIn = (f, apps) => rolesOf(apps, f) ?? [/(^|\/)frontend\//.test(f) && "screen", /(^|\/)backend\//.test(f) && "server"].filter(Boolean);
+const inScreen = (f, apps) => SCREEN_FILE.test(f) || rolesIn(f, apps).includes("screen");
 export const touchesScreen = (changed = [], apps = []) => changed.some((f) => inScreen(f, apps));
 
 // The size of a code change from its whole diff against the base (never one commit: a split change stays large).
 export function sizeOf({ changed = [], lines = 0, apps = [] }) {
-  const inServer = (f) => rolesOf(f, apps).includes("server") && !rolesOf(f, apps).includes("screen");
+  const inServer = (f) => rolesIn(f, apps).includes("server") && !rolesIn(f, apps).includes("screen");
   const both = touchesScreen(changed, apps) && changed.some(inServer);
   if (both || changed.some((f) => DATA.test(f)) || lines > 800) return "large";
   if (changed.length <= 1 && lines <= 10) return "tiny";

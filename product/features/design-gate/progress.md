@@ -12,3 +12,13 @@
 - 2026-12-28 review: plan 2 reviewers, 15 findings (14 fixed)
 - 2026-12-28 decision: 시안을 보여 줄 때 지문을 계산하고 승인받은 뒤 그 줄을 적음 — 승인한 뒤에 계산하면 사람이 본 것과 다를 수 있다는 지적 (by 자율 작업)
 - 2026-12-28 approved: intent and acceptance (7 items) by 자율 작업
+- 2026-12-28 iteration 1: 완료 기준 7개의 시험이 모두 통과함(`scripts/test/design-gate.test.mjs` 28개). 관련 시험 파일 44개, `check:docs`, `check:config`도 통과함
+- 2026-12-28 decision: T-205의 시험이 쓰던 승인 줄에 지문을 넣음 — 지문 없는 줄은 새 시안을 승인하지 않는 새 규칙 때문. 확인하는 내용은 줄이지 않음 (by 자율 작업)
+- 2026-12-28 decision: 문서는 위키의 디자인 캔버스, 앱 목록, 상태와 이어하기 페이지와 `docs/adr/0053`에 씀 (by 자율 작업)
+- 2026-12-28 잰 것: 시안 42개와 그림 40MB가 있는 캔버스에서 hook 한 번이 약 91ms
+- 2026-12-28 새 용어(사람이 확인하면 `product/GLOSSARY.md`로): 디자인 지문 `design key`
+- 2026-12-28 확인 못 함: 실제 Claude Code 세션에서 AI가 시안을 그려 승인받고 화면 코드까지 가는 것은 해 보지 않음
+- 2026-12-28 확인 못 함: AI가 디자인 폴더의 스킬을 실제로 읽는지는 보지 않음. `design-sync`에 그 지시가 있는지만 시험함
+- 2026-12-28 확인 못 함: `check:skills`는 이 컴퓨터에 설치된 플러그인 스킬 4개가 기본 스킬과 겹쳐 실패함. 프로젝트의 스킬끼리 겹치는 것은 없음
+- 2026-12-28 확인 못 함: `scripts/verify`와 전체 시험은 실행기가 돌리므로 여기서 돌리지 않음
+- 2026-12-28 self-correct: nothing due

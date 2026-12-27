@@ -119,12 +119,27 @@ export function ownerOf(apps, file) {
 }
 const depth = (a) => (a.path === "." ? 0 : a.path.split("/").length);
 
+// What a file is part of: the roles of its app, or null outside every app. An app at the project root also holds what belongs
+// to the whole project (documents, scripts, settings): that says nothing.
+const WHOLE_PROJECT = /^(docs|scripts|product|infra|\.[^/]+)\/|^\.?[^/]+\.(json|ya?ml|toml)$|\.md$/;
+export function rolesOf(apps, file) {
+  const owner = ownerOf(apps, file);
+  if (!owner) return null;
+  return owner.path === "." && WHOLE_PROJECT.test(file) ? [] : owner.roles;
+}
+
 // The project's one folder of design pages. files: the project's files when they are known (the wiki index goes by what git
 // has); root is null while a project is being made. Neither folder is there: the old place, unless the project has the list.
 export function designFolder(root, files, listed = root !== null && isListed(readConfig(root))) {
   const has = (dir) => (files ? files.some((f) => f.startsWith(`${dir}/`)) : existsSync(path.join(root, dir)));
   if (has("frontend/design")) return "frontend/design";
   return has("design") || listed ? "design" : "frontend/design";
+}
+
+// Whether a file belongs to an app with screens. The design folder does not, wherever it lies and whatever is in it.
+export function isScreenCode(root, file) {
+  if (file.startsWith(`${designFolder(root)}/`)) return false;
+  return rolesOf(appsOf(root), file)?.includes("screen") ?? false;
 }
 
 const real = (p) => { try { return realpathSync.native(p); } catch { return null; } }; // native: the spelling on the disk

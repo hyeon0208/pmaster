@@ -104,13 +104,14 @@ test("dg-skip: a small feature with its note, a bug, a project without a design 
   const files = canvasFiles(undrawn());
   opens(project({ files, progress: START + SKIP }), undefined, "small feature");
   opens(project({ files, progress: "- 2026-12-20 task: T-031\n- 2026-12-20 approved: acceptance (bug, 1 item) by me\n" }), undefined, "bug");
+  opens(project({ files, progress: `${START}${SKIP}- 2026-12-22 task: T-031\n` }), undefined, "taken up again");
   opens(project({ more: { design: "none" } }), undefined, "design none");
   opens(project({ tasks: TASKS.replace(" -> feature: coupon", "") }), undefined, "no feature");
 });
 
 test("dg-skip: a note without a reason, in a comment or a code block, or of an earlier task does not count", () => {
   const files = canvasFiles(undrawn());
-  for (const progress of [`${START}- 2026-12-21 design:\n`, `${START}- 2026-12-21 design: \n`, `${START}<!--\n${SKIP}-->\n`, `${START}\`\`\`\n${SKIP}\`\`\`\n`, `- 2026-12-01 task: T-010\n${SKIP}${START}`]) blocks(project({ files, progress }));
+  for (const progress of [`${START}- 2026-12-21 design:\n`, `${START}- 2026-12-21 design: \n`, `${START}<!--\n${SKIP}-->\n`, `${START}\`\`\`\n${SKIP}\`\`\`\n`, `- 2026-12-01 task: T-010\n${SKIP}${START}`, `${START}- 2026-12-21 task: T-040\n${SKIP}`]) blocks(project({ files, progress }));
 });
 
 test("dg-skip: drafts that wait for their approval hold a bug and a task with a note too", () => {
@@ -283,7 +284,7 @@ test("dg-key: a design page from before the canvas is approved by a line without
 const stageOf = (dir) => taskStage(dir, activeState(dir).task);
 
 test("dg-stage: a design that changed after its approval is the design stage again, in the words of docsLanguage", () => {
-  for (const [docsLanguage, words] of [["ko", /승인.*바뀌/], ["en", /changed/], ["zh", /批准/]]) {
+  for (const [docsLanguage, words] of [["ko", /승인.*바뀜/], ["en", /changed/], ["zh", /批准/]]) {
     const dir = approved({ more: { docsLanguage } });
     assert.notEqual(stageOf(dir).key, "design");
     write(dir, "design/screens/cart.draft.html", `${read(dir, "design/screens/cart.draft.html")}<!-- x -->`);

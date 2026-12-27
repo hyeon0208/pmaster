@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The AI cannot write screen code before you approve the design. The plan gate blocks the files of every app with screens, tests too, and leaves the design folder open. When the approved drafts change, it blocks them again until you approve the new ones.
+  - The approval line now has a key of the drafts: `- <date> approval: design <feature> (design:<key>)`. `node scripts/lib/design-canvas.mjs key <task>` prints it, and `apply` refuses drafts whose key does not match.
+  - Not held: a bug, a small feature without a new screen (it writes `- <date> design: <why>` in progress.md), a task without a feature, and projects with `design: none`.
+  - `design-sync` also reads the skills you put in the design folder's `.claude/skills/`, from a session started at the root too.
+  - In autonomous work the AI approves the design itself and the pull request says that no person has seen it.
+  - **A screen feature in progress when you update is blocked once**: look at its drafts again and write the approval line with the key. Design pages from before the canvas need no key.
 - New screens are designed on one design canvas for the whole service, not on a page per feature. Open `index.html` in the design folder: every screen stands in the order a user presses through them, joined by lines that say what the user did.
   - Press a screen to see it large with its notes, choose its states, or walk through the flow in full screen by pressing the buttons in the screens. Web and mobile are shown together when you make both.
   - A change you have not approved yet stands under the current screen as a new draft. It becomes the current screen in the same pull request as its code. One press hides the drafts.

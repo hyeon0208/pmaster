@@ -7,10 +7,11 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { activeRecords } from "./active-record.mjs";
-import { hasDesign, isDraftWaiting } from "./design-canvas.mjs";
+import { isScreenCode } from "./apps.mjs";
+import { hasDesign } from "./design-canvas.mjs";
 import { paths, pidAlive, readJson, stateDir } from "./auto/state.mjs";
 import { ciJudges } from "./git-config.mjs";
-import { allOf, APPROVED, clip, DESIGN_DONE, dependsOrder, parseTaskLines, rec, region } from "./task-records.mjs";
+import { allOf, APPROVED, clip, dependsOrder, parseTaskLines, rec, region } from "./task-records.mjs";
 import { featureState } from "./task-state.mjs";
 import { priorRuns } from "./verify/evidence.mjs";
 import { resolveBase } from "./verify/git.mjs";
@@ -75,6 +76,7 @@ const TEXT = {
     judgeNext: "판정 (judge 에이전트) → 반영",
     planNext: "기획 마치고 승인 받기 (pmx-plan)",
     designNext: "디자인 보여 주고 승인 받기 (design-sync)",
+    designGap: { changed: "승인 뒤 디자인이 바뀜", unkeyed: "승인 줄에 디자인 지문이 없음", gone: "승인한 시안이 캔버스에 없음", unreadable: "디자인 캔버스를 읽지 못함" },
     redNext: "실패하는 테스트 먼저 쓰고 커밋 (pmx-tdd)",
     sameFailure: (sig) => `같은 실패: ${sig}`,
     stopAllowed: "Stop hook이 멈춤을 허락함",
@@ -122,6 +124,7 @@ const TEXT = {
     judgeNext: "Judge (judge agent) → land",
     planNext: "Finish the plan and get it approved (pmx-plan)",
     designNext: "Show the design and get it approved (design-sync)",
+    designGap: { changed: "the design changed after its approval", unkeyed: "the approval line has no design key", gone: "the approved drafts are not on the canvas", unreadable: "the design canvas cannot be read" },
     redNext: "Write the failing tests first and commit them (pmx-tdd)",
     sameFailure: (sig) => `same failure: ${sig}`,
     stopAllowed: "the Stop hook allowed a stop",
@@ -169,6 +172,7 @@ const TEXT = {
     judgeNext: "判定（judge 代理）→ 合入",
     planNext: "完成计划并获得批准（pmx-plan）",
     designNext: "展示设计并获得批准（design-sync）",
+    designGap: { changed: "批准后设计有改动", unkeyed: "批准行没有设计指纹", gone: "批准的草稿不在画布上", unreadable: "无法读取设计画布" },
     redNext: "先写会失败的测试并提交（pmx-tdd）",
     sameFailure: (sig) => `相同的失败：${sig}`,
     stopAllowed: "Stop hook 允许了停止",
@@ -210,7 +214,7 @@ const words = (root) => {
 // Where pmx-run picks the work up again, for the model.
 const STEP = {
   plan: "pmx-run section 2 Feature step 1 (pmx-plan): finish what the plan lacks, then the one-page approval",
-  design: "pmx-run section 2 Feature step 2 (design-sync): show the drafts on the design canvas and get them approved. The line \"- <date> approval: design <feature>\" counts only after this task's own \"- <date> task: <id>\" line in progress.md and before another task's: when the person did approve and it stands elsewhere, put it there",
+  design: "pmx-run section 2 Feature step 2 (design-sync): show the drafts on the design canvas and get them approved; until then the plan gate keeps the code of the screen apps closed. The approval line is the one that `node scripts/lib/design-canvas.mjs key <task>` prints for these drafts, and counts only after this task's own \"- <date> task: <id>\" line in progress.md and before another task's: when the person did approve and it stands elsewhere, put it there",
   red: "pmx-run section 2 Feature step 3 (pmx-tdd): write the failing tests for the approved criteria and commit them first",
   build: "pmx-run section 2 Feature step 4 and section 3 (pmx-tdd red-green steps): implement until scripts/verify says VERIFIED",
   stopped: "pmx-run section 3: the same-failure limit was hit; write premises and attempts in progress.md and ask a person, do not retry",
@@ -342,6 +346,11 @@ function hasRed(root, slug) {
   return !!gitOut(root, ["log", "--format=%H", ref ? `${mergeBase}..HEAD` : "HEAD", "--", rel]);
 }
 
+// A task with nothing drawn yet: its tags or files say that it changes screens. The plan gate goes by the file that is written.
+const isScreenTask = (root, task) =>
+  hasDesign(root, task.feature, task.id) || task.tags.some((t) => t === "frontend" || t === "design") ||
+  (task.files ?? []).some((f) => isScreenCode(root, /[^/]\.[^/]+$/.test(f) ? f : `${f}/x`));
+
 // The stage of one task: { key, label, detail, next (in docsLanguage, for the person), step (for the model), approvals }.
 export function taskStage(root, task, { completed = false, head = null } = {}) {
   const slug = task.feature;
@@ -359,16 +368,11 @@ export function taskStage(root, task, { completed = false, head = null } = {}) {
       ? done("land", "", N.landNext)
       : done("judge", "", N.judgeNext);
   }
-  let kind = "feature";
   if (slug) {
     const fs = featureState(root, slug, task.id);
-    kind = fs.kind;
     if (fs.missing.length || !existsSync(path.join(root, "product", "features", slug, "acceptance.json")))
       return done("plan", "", W.planNext);
-    if (isDraftWaiting(root, slug, progress, task.id)) return done("design", "", W.designNext);
-    const screen = hasDesign(root, slug, task.id) || task.tags.some((t) => t === "frontend" || t === "design");
-    const designDone = DESIGN_DONE.test(mine);
-    if (kind !== "bug" && config(root).design !== "none" && screen && !designDone) return done("design", "", W.designNext);
+    if (fs.design && (fs.design !== "missing" || isScreenTask(root, task))) return done("design", W.designGap[fs.design] ?? "", W.designNext);
     if (!hasRed(root, slug)) return done("red", "", W.redNext);
   }
   // Runs of this branch only: the feature's evidence may still hold a finished task's VERIFIED run.
