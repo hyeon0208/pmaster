@@ -3,6 +3,8 @@
 // which perspectives each takes (every perspective is always covered: fewer reviewers take more each), the expert
 // persona of each, and which seats outside models take.
 
+import { ownerOf } from "../apps.mjs";
+
 export const MIN = 1;
 export const MAX = 5;
 
@@ -51,14 +53,22 @@ const RISKY_ORDER = ["bugs", "security", ...ORDER.filter((p) => !["bugs", "secur
 // Reviewers by size (intent 3): tiny 1, small 2, normal 3, large 4, large with a screen 5.
 export const SIZES = { tiny: 1, small: 2, normal: 3, large: 4 };
 
-const SCREEN = /(^|\/)frontend\/|\.(tsx|jsx|css|scss|html|vue|svelte)$/;
-const SERVER = /(^|\/)backend\//;
+const SCREEN_FILE = /\.(tsx|jsx|css|scss|html|vue|svelte)$/;
 const DATA = /(^|\/)(migrations?|migrate|alembic|liquibase|flyway)\/|\.sql$|(^|\/)schema\.prisma$/;
-export const touchesScreen = (changed = []) => changed.some((f) => SCREEN.test(f));
+// What a file is part of: the roles of its app in the project's list (change.mjs), or without one the folder names of the
+// projects that have no list. An app at the project root also holds the project's documents: those say nothing.
+function rolesOf(f, apps) {
+  const owner = ownerOf(apps, f);
+  if (owner) return owner.path === "." && f.endsWith(".md") ? [] : owner.roles;
+  return [/(^|\/)frontend\//.test(f) && "screen", /(^|\/)backend\//.test(f) && "server"].filter(Boolean);
+}
+const inScreen = (f, apps) => SCREEN_FILE.test(f) || rolesOf(f, apps).includes("screen");
+export const touchesScreen = (changed = [], apps = []) => changed.some((f) => inScreen(f, apps));
 
 // The size of a code change from its whole diff against the base (never one commit: a split change stays large).
-export function sizeOf({ changed = [], lines = 0 }) {
-  const both = touchesScreen(changed) && changed.some((f) => SERVER.test(f));
+export function sizeOf({ changed = [], lines = 0, apps = [] }) {
+  const inServer = (f) => rolesOf(f, apps).includes("server") && !rolesOf(f, apps).includes("screen");
+  const both = touchesScreen(changed, apps) && changed.some(inServer);
   if (both || changed.some((f) => DATA.test(f)) || lines > 800) return "large";
   if (changed.length <= 1 && lines <= 10) return "tiny";
   if (changed.length <= 3 && lines <= 150) return "small";
@@ -69,10 +79,10 @@ export function sizeOf({ changed = [], lines = 0 }) {
 // (the autonomous runner, the guard, verify, land, the reviewer count, what CI runs, the secret scan), the database, and
 // app code whose path has a word for login, permissions, payment or secret values. Not the whole protected-path list:
 // nearly every change of pmaster is on it. What a path does not say, a "risky:" line in progress.md does (change.mjs).
-const DECIDES = /^(scripts\/(pmx-auto|verify|audit-run|land|check-secrets)$|scripts\/lib\/(auto|verify|audit)\/|scripts\/lib\/(guard|protected-paths|protected-ask|stop-hook|git-config|land|status|env-files|cross-review)\.mjs$|scripts\/lib\/review\/(lineup|change)\.mjs$|\.githooks\/|\.claude\/settings[^/]*\.json$|\.claude\/agents\/judge\.md$|\.github\/(workflows|actions)\/|\.github\/CODEOWNERS$|\.gitleaks(\.toml|ignore)$|workflow\.config\.json$|package\.json$)/;
+const DECIDES = /^(scripts\/(pmx-auto|verify|audit-run|land|check-secrets)$|scripts\/lib\/(auto|verify|audit)\/|scripts\/lib\/(guard|protected-paths|protected-ask|stop-hook|git-config|land|status|apps|env-files|cross-review)\.mjs$|scripts\/lib\/review\/(lineup|change)\.mjs$|\.githooks\/|\.claude\/settings[^/]*\.json$|\.claude\/agents\/judge\.md$|\.github\/(workflows|actions)\/|\.github\/CODEOWNERS$|\.gitleaks(\.toml|ignore)$|workflow\.config\.json$|package\.json$)/;
 const WORDS = /(^|[^a-z])(auth(n|z|entic[a-z]*|ori[sz][a-z]*|orit[a-z]*)?|log-?(in|out)|sign-?(in|up|out)|sessions?|jwt|security|permissions?|roles?|passwords?|credentials?|secrets?|tokens?|[a-z]*crypt(o|or|er|ed|ion)?|pay|payments?|billing|refunds?)(?=[^a-z]|$)/;
 // Where a word says nothing: tests, documents, styles, design pages, and pmaster's own scripts (the first rule has them).
-const NO_WORDS = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[^/]+$|\.(md|css|scss)$|^frontend\/design\/|^scripts\/(lib\/|pmx-)/;
+const NO_WORDS = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[^/]+$|\.(md|css|scss)$|^frontend\/design\/|^design\/.*\.(html|pen)$|^scripts\/(lib\/|pmx-)/;
 // UserLoginService.kt -> user-login-service.kt
 const spaced = (f) => f.replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2").replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
 export const decidesMerge = (f) => DECIDES.test(f);

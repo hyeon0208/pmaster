@@ -1,0 +1,58 @@
+---
+description: 앱이 어디에 있는지 아는 법: 설정의 앱 목록, 목록이 없는 프로젝트, 기본 검사, 디자인 폴더, 목록을 읽는 곳
+paths:
+  - scripts/lib/apps.mjs
+  - scripts/lib/verify/checks.mjs
+---
+# 앱 목록
+
+앱은 따로 배포하는 것 하나다. `workflow.config.json`의 `apps`에 앱마다 위치(`path`), 스택(`stack`), 역할(`roles`: 화면 `screen`, 서버 `server`)을 적는다. 적는 법은 [설정 문서](../../configuration.md)의 `apps`에 있다.
+
+목록을 읽는 코드는 `scripts/lib/apps.mjs` 하나다. 다른 코드와 스킬은 폴더 이름을 짐작하지 않고 여기에 묻는다. 사람과 스킬은 `node scripts/lib/apps.mjs`로 본다.
+
+## 흐름
+
+```mermaid
+flowchart LR
+  C["설정의 apps"] --> A["apps.mjs"]
+  O["목록이 없으면: stack, frontend/, backend/"] --> A
+  A --> V["verify: 앱마다 기본 검사"]
+  A --> R["검토: 화면인지 서버인지"]
+  A --> S["스킬, 세션 안내, doctor, worktree-deps, dev-up"]
+  A --> D["디자인 폴더: 승인 대기, 위키 목차"]
+```
+
+## 규칙
+
+- 파일의 앱은 폴더 단위로 가장 깊은 `path`로 정한다(`ownerOf`). `"."`인 앱은 나머지를 모두 갖지만 디자인 폴더는 빼고, 문서(`.md`)는 화면이나 서버로 보지 않는다.
+- 스택은 `STACKS` 표 하나에 등록한다: 참고 문서의 자리, 빌드 파일, 비교할 버전, 기본 검사, 서버까지 맡을 수 있는지. 표에 없는 스택도 적을 수 있지만 기본 검사가 없다.
+- 기본 검사의 이름은 폴더에서 나온다: `web-check`, `backend-test`, `apps/shop`은 `apps-shop-check`, `"."`은 `app-check`. 실수 기록과 로그가 이 이름을 쓰므로 바꾸면 이어지지 않는다.
+- 서버 앱이 바뀌면 `check:api` 명령이 있는 화면 앱마다 그것을 돌린다. 그 앱의 검사가 함께 돌면 따로 돌리지 않는다.
+
+## 목록이 틀렸을 때
+
+| 경우 | `scripts/verify` |
+|---|---|
+| 목록의 모양이 틀림, `stack`과 함께 있음 | 실패 |
+| 적은 앱의 폴더나 빌드 파일이 없음, 저장소 밖으로 가는 링크 | 바뀐 파일과 상관없이 늘 실패 (`<폴더>-place`) |
+| 기본 검사가 없는 스택, `checks`가 보지 않는 앱 | 통과. "검사 없는 앱"으로 매번 알림 |
+| 폴더가 남은 앱을 목록에서 뺌 | 통과. 그 변경에서 알림(설정은 사람의 승인으로만 바뀜) |
+
+확인문을 지웠는지 보는 `scripts/audit-run`은 목록을 보지 않고 모든 폴더를 본다. 목록에서 앱을 빼는 것으로 피할 수 없게 한 것이다.
+
+## 목록이 없는 프로젝트
+
+`frontend/package.json`과 `backend/`의 Gradle 파일, 옛 `stack`을 같은 모양으로 바꾼다. 기본 검사는 스택 이름이 아니라 있는 파일로 정하고, `check:api`는 명령이 있는지 보지 않고 돌린다. 모두 전과 같게 두려는 것이다. 자리를 모르는 앱(`path`가 `null`)은 "place unknown"으로 보이고 실패하지 않는다.
+
+## 디자인 폴더
+
+프로젝트마다 하나다. `frontend/design/`이 있으면 그것, 없으면 `design/`이다. 둘 다 없으면 `apps`가 있는 프로젝트만 `design/`으로 본다. 위키 목차는 git이 아는 파일로 정한다(clone마다 같아야 하므로).
+
+## 한계
+
+- CODEOWNERS의 lint·구조 규칙 줄은 아직 `frontend/`, `backend/` 폴더가 있는지로 넣는다(T-207).
+- `scripts/dev-up`은 화면 앱의 compose 서비스 이름이 폴더 이름과 같다고 본다. 서버 앱이 여럿이면 `gradlew`가 있는 첫 앱을 띄운다.
+
+왜: `docs/adr/0045`(역할 이름의 폴더와 목록), `0048`(`stack`과 함께 쓰지 않음), `0049`(디자인 폴더).
+
+원본: `product/features/app-folders/intent.md`, `product/features/app-folders-list/`

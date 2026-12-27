@@ -2,6 +2,7 @@
 // Read by plan-gate.mjs (blocks code before approval) and stage-line.mjs (one line per prompt).
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { designFolder } from "./apps.mjs";
 import { allOf, APPROVED, APPROVED_BUG, APPROVED_FEATURE, APPROVED_PLAN, DESIGN_APPROVED } from "./task-records.mjs";
 import { inProgress, readTasks } from "./verify/tasks.mjs";
 
@@ -31,7 +32,7 @@ export function featureState(root, slug) {
   // waiting: a person has not approved yet (not only a section missing from a plan approved in an older format), or
   // a design page is shown with no "approval: design" line (design-sync). Not in missing: the plan gate must let the
   // agent keep editing the design page.
-  const designWaiting = existsSync(path.join(root, "frontend", "design", slug)) && !DESIGN_APPROVED.test(progress);
+  const designWaiting = existsSync(path.join(root, designFolder(root), slug)) && !DESIGN_APPROVED.test(progress);
   return { slug, kind: bug ? "bug" : kind, missing, waiting: designWaiting || missing.some((m) => m.startsWith("the approval line")) };
 }
 

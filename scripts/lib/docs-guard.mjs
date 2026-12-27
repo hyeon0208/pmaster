@@ -233,7 +233,7 @@ export function postToolUse(input, root) {
   const file = ti.file_path ?? ti.notebook_path;
   if (typeof file !== "string") return;
   const r = rel(path.resolve(input.cwd ?? root, file), root);
-  if (r !== null && /^(docs\/((topics|adr)\/[^/]+|wiki\/.+)\.md|product\/.+|frontend\/design\/.+)$/.test(r) && docsOn(root)) writeIndex(root);
+  if (r !== null && /^(docs\/((topics|adr)\/[^/]+|wiki\/.+)\.md|product\/.+|(frontend\/)?design\/.+)$/.test(r) && docsOn(root)) writeIndex(root);
 }
 
 export function preToolUse(input, root, warn = (m) => process.stderr.write(`${m}\n`)) {

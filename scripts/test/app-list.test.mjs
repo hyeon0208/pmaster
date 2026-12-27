@@ -299,12 +299,13 @@ test("app-readers: a design page waits for its approval in the project's one des
 });
 
 test("app-readers: the handoff to another session says where the app is and which reference it has", () => {
-  const TASKS = "# Tasks\n\n## Planned\n\n- [ ] T-010 [frontend] Cart -> files: web/src/ -> verify: x\n";
+  const TASKS = "# Tasks\n\n## Planned\n\n- [ ] T-010 [frontend] Cart -> files: web/src/ -> verify: x\n- [ ] T-011 [scripts] Tidy -> files: web/ -> verify: x\n";
   const reference = "docs/reference-code/frontend/react-vite/";
   const dir = tempProject({
     "TASKS.md": TASKS, "AGENTS.md": "# rules\n", "web/package.json": pkg(), "web/AGENTS.md": "# web\n", "backend/build.gradle.kts": "", "backend/AGENTS.md": "# server\n",
     [`${reference}guide.md`]: "# guide\n", "docs/reference-code/backend/spring-boot/guide.md": "# guide\n", "workflow.config.json": config([WEB, SERVER], { sessions: { newTerminal: false } }),
   });
+  sh(dir, "git checkout -q main && git branch -qD feat"); // the new branch is feat/T-010
   const r = script(dir, "pmx-session", "open T-010");
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const handoff = readFileSync(path.join(`${dir}-T-010`, ".pmaster/handoff.md"), "utf8");
@@ -312,6 +313,8 @@ test("app-readers: the handoff to another session says where the app is and whic
   const first = /^- Read first: (.*)$/m.exec(handoff)[1].split(", ");
   for (const f of ["web/AGENTS.md", reference]) assert.ok(first.includes(f), `${f}: ${first}`);
   assert.ok(!first.some((f) => f.includes("backend")), "not the app this task leaves alone");
+  assert.equal(script(dir, "pmx-session", "open T-011").status, 0);
+  assert.match(readFileSync(path.join(`${dir}-T-011`, ".pmaster/handoff.md"), "utf8"), /^- Apps: web\/ /m, "told by the files alone");
 });
 
 // ---------- app-skills ----------

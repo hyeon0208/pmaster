@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { activeRecords } from "./active-record.mjs";
+import { designFolder } from "./apps.mjs";
 import { paths, pidAlive, readJson, stateDir } from "./auto/state.mjs";
 import { ciJudges } from "./git-config.mjs";
 import { allOf, APPROVED, clip, DESIGN_DONE, dependsOrder, parseTaskLines, rec } from "./task-records.mjs";
@@ -375,7 +376,7 @@ export function taskStage(root, task, { completed = false, head = null } = {}) {
     kind = fs.kind;
     if (fs.missing.length || !existsSync(path.join(root, "product", "features", slug, "acceptance.json")))
       return done("plan", "", W.planNext);
-    const screen = existsSync(path.join(root, "frontend", "design", slug)) || task.tags.some((t) => t === "frontend" || t === "design");
+    const screen = existsSync(path.join(root, designFolder(root), slug)) || task.tags.some((t) => t === "frontend" || t === "design");
     const designDone = DESIGN_DONE.test(mine);
     if (kind !== "bug" && config(root).design !== "none" && screen && !designDone) return done("design", "", W.designNext);
     if (!hasRed(root, slug)) return done("red", "", W.redNext);

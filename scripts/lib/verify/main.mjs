@@ -7,7 +7,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { changedFiles, git, namedBase, resolveBase, showAt } from "./git.mjs";
 import { gitConfig } from "../git-config.mjs";
-import { runCheck, selectChecks } from "./checks.mjs";
+import { appNotes, runCheck, selectChecks } from "./checks.mjs";
 import { loadAll, runAcceptance, unknownAlone } from "./acceptance.mjs";
 import { checkRed, newItems, weakenedCriteria } from "./red.mjs";
 import { failureOf } from "./signature.mjs";
@@ -55,6 +55,11 @@ const prefix = rootRel ? `${rootRel}/` : "";
 const changed = changedFiles(top, mergeBase)
   .filter((f) => f.startsWith(prefix))
   .map((f) => f.slice(prefix.length));
+
+let configBefore = {};
+try {
+  configBefore = JSON.parse(showAt(top, mergeBase, `${prefix}workflow.config.json`) ?? "{}");
+} catch {}
 
 const tasks = readTasks(root);
 const feature = args.feature ?? inProgress(tasks).find((t) => t.feature)?.feature ?? "_run";
@@ -243,6 +248,7 @@ if (mergeBase === head) lines.push("  note: merge-base is HEAD: only uncommitted
 const ran = result.checks.length + result.acceptance.length + result.red.length;
 if (result.testCount.revertOf) lines.push(`  exact revert of ${result.testCount.revertOf.slice(0, 12)}: fewer tests are allowed (a person merges reverts). CI does not allow it.`);
 lines.push(`  ran ${result.checks.length} checks, ${result.acceptance.length} acceptance items, ${result.red.length} red checks; tests ${result.testCount.base} -> ${result.testCount.current}`);
+for (const note of appNotes({ root, config: workflowConfig, before: configBefore })) lines.push(`  note: ${note}`);
 if (twiceBefore.length) lines.push(`  note: already so on the base, not counted against this change: ${twiceText(twiceBefore)}`);
 const taken = result.acceptance.filter((a) => a.from === SUITE).length;
 if (taken) lines.push(`  ${taken} of the acceptance items name tests that ${SUITE} had just passed: its result was used, they were not run again.`);

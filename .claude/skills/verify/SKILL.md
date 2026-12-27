@@ -15,8 +15,9 @@ Before you start, read `docs/experts/qa.md` and, if it is there, `product/expert
 - Criteria: `product/features/<feature>/acceptance.json` (3 to 10 items for a feature, 1 to 10 for a bug with the reproduction first: `id`, `description`, `steps`, `verify`).
 - Iteration log: `product/features/<feature>/progress.md`.
 - Active task: the `In Progress` item in `TASKS.md`; its `-> feature: <slug>` names the feature.
-- API: `backend/src/main/kotlin/**/<domain>/api/*Controller.kt`, contract `backend/openapi.json`.
-- Screens: `frontend/src/pages/<page>/`; browser checks: `frontend/e2e/<feature>.spec.ts`.
+- Apps: `node scripts/lib/apps.mjs` shows the folder of each app and its roles. `<server app>` and `<screen app>` below are the folders of the apps with the roles `server` and `screen`. Where a file is inside an app depends on its stack; the paths below are the ones of pmaster's own stacks.
+- API: `<server app>/src/main/kotlin/**/<domain>/api/*Controller.kt`, contract `<server app>/openapi.json`.
+- Screens: `<screen app>/src/pages/<page>/`; browser checks: `<screen app>/e2e/<feature>.spec.ts`.
 - Another project in this repo (for example `examples/example-domain`): add `--root <path>` to every script below and use paths inside it.
 
 ## Order of commits (red before green)
@@ -31,8 +32,8 @@ Before you start, read `docs/experts/qa.md` and, if it is there, `product/expert
 If `PLAN.md` has a `## Local run` section (a project connected with `pmx-init --adopt`), use its commands instead of the ones below; `scripts/dev-up` does not know that project's database.
 
 ```bash
-scripts/dev-up            # with compose.yaml: docker compose up (db, backend :8080, frontend :3000); else Postgres (Docker) + backend on :8080
-(cd frontend && npm run dev)   # only without compose.yaml, if a screen is involved and you drive it by hand
+scripts/dev-up            # with compose.yaml: docker compose up (db, server :8080, screen app :3000); else Postgres (Docker) + server on :8080
+(cd <screen app> && npm run dev)   # only without compose.yaml, if a screen is involved and you drive it by hand
 ```
 
 Playwright starts this worktree's own dev server and never reuses one already on its port (it may belong to another worktree). To test a server you started, pass its address: `APP_URL=http://localhost:5173` (by hand) or `http://localhost:3000` (compose). If the port is taken, verify reports INCONCLUSIVE: stop the other server or set `APP_URL`.
@@ -45,17 +46,17 @@ Without Docker the app cannot start (`scripts/verify` still decides without it).
 
 ## Drive
 
-Make a folder for this run and keep everything there:
+Make a folder for this run (from the project root) and keep everything there:
 
 ```bash
-EV=".pmaster/evidence/<feature>/$(date +%Y%m%d-%H%M%S)-drive"; mkdir -p "$EV/api" "$EV/screenshots"
+EV="$PWD/.pmaster/evidence/<feature>/$(date +%Y%m%d-%H%M%S)-drive"; mkdir -p "$EV/api" "$EV/screenshots"
 ```
 
 - API: call each endpoint from the acceptance steps and save the response with status:
   `curl -s -w '\n%{http_code}\n' -X POST localhost:8080/api/v1/... -H 'content-type: application/json' -d '{...}' > "$EV/api/<step>.json"`
-- Screen: write `frontend/e2e/<feature>.spec.ts` that follows the steps and calls
+- Screen: write `<screen app>/e2e/<feature>.spec.ts` that follows the steps and calls
   `page.screenshot({ path: \`${process.env.PMX_EVIDENCE}/screenshots/<step>.png\`, fullPage: true })`, then
-  `(cd frontend && PMX_EVIDENCE="$PWD/../$EV" npx --no-install playwright test e2e/<feature>.spec.ts)`.
+  `(cd <screen app> && PMX_EVIDENCE="$EV" npx --no-install playwright test e2e/<feature>.spec.ts)`.
 
 ## Evidence
 

@@ -4,9 +4,23 @@
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
+# The folder of the project's app with this role ($1), or the old name ($2) when there is none. Of several screen apps the
+# one that has Playwright.
+app_of() {
+  local first="" folder
+  while IFS= read -r folder; do
+    [ -n "$folder" ] && [ -d "$ROOT/$folder" ] || continue
+    first="${first:-$folder}"
+    if [ -d "$ROOT/$folder/node_modules/@playwright/test" ]; then echo "$folder"; return; fi
+  done < <(node "$ROOT/scripts/lib/apps.mjs" "$ROOT" --paths "$1" 2>/dev/null)
+  echo "${first:-$2}"
+}
+SCREEN="$(app_of screen frontend)"
+SERVER="$(app_of server backend)"
+
 # Minimum major versions come from the project files so they never drift.
-NODE_MIN="$(tr -dc '0-9' < "$ROOT/frontend/.nvmrc" 2>/dev/null)"
-JAVA_MIN="$(sed -n 's/^val jvmVersion = \([0-9][0-9]*\).*/\1/p' "$ROOT/backend/build.gradle.kts" 2>/dev/null)"
+NODE_MIN="$(tr -dc '0-9' < "$ROOT/$SCREEN/.nvmrc" 2>/dev/null)"
+JAVA_MIN="$(sed -n 's/^val jvmVersion = \([0-9][0-9]*\).*/\1/p' "$ROOT/$SERVER/build.gradle.kts" 2>/dev/null)"
 
 # name | version command | minimum major (empty = any) | install hint | required/optional
 TOOLS=(
@@ -17,14 +31,14 @@ TOOLS=(
   "docker|docker --version||https://docs.docker.com/get-docker/|required"
   "gh|gh --version||https://cli.github.com (macOS: brew install gh)|required"
   "gitleaks|gitleaks version||https://github.com/gitleaks/gitleaks#installing (macOS: brew install gitleaks)|required"
-  "playwright|npx --no-install playwright --version||cd frontend && npm i -D @playwright/test && npx playwright install|optional"
+  "playwright|npx --no-install playwright --version||cd $SCREEN && npm i -D @playwright/test && npx playwright install|optional"
 )
 
 failed=0
 for row in "${TOOLS[@]}"; do
   IFS='|' read -r name cmd min hint level <<< "$row"
   bin="${cmd%% *}"
-  if ! command -v "$bin" > /dev/null 2>&1; then out=""; else out="$(cd "$ROOT/frontend" 2>/dev/null; $cmd 2>&1 | head -1)" || out=""; fi
+  if ! command -v "$bin" > /dev/null 2>&1; then out=""; else out="$(cd "$ROOT/$SCREEN" 2>/dev/null; $cmd 2>&1 | head -1)" || out=""; fi
   version="$(printf '%s' "$out" | grep -Eo '[0-9]+(\.[0-9]+)+' | head -1)"
   if [ -z "$version" ]; then
     echo "missing $name ($level): $hint"
@@ -37,11 +51,11 @@ for row in "${TOOLS[@]}"; do
   fi
 done
 # The verify skill takes screenshots with Playwright, which needs its browser downloaded separately.
-pw_exe="$(cd "$ROOT/frontend" 2>/dev/null && node -e "process.stdout.write(require('@playwright/test').chromium.executablePath())" 2>/dev/null)"
+pw_exe="$(cd "$ROOT/$SCREEN" 2>/dev/null && node -e "process.stdout.write(require('@playwright/test').chromium.executablePath())" 2>/dev/null)"
 if [ -n "$pw_exe" ] && [ -x "$pw_exe" ]; then
   echo "ok playwright chromium"
 else
-  echo "missing playwright chromium (optional): cd frontend && npx playwright install chromium"
+  echo "missing playwright chromium (optional): cd $SCREEN && npx playwright install chromium"
 fi
 # Secret scanning runs from git hooks in .githooks/, which git only uses when core.hooksPath points there.
 if [ "$(git -C "$ROOT" config core.hooksPath 2>/dev/null)" = ".githooks" ]; then

@@ -12,6 +12,7 @@ import { spawnSync } from "node:child_process";
 import { accessSync, constants, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { appsOf, designFolder, isListed, ownerOf, place } from "./apps.mjs";
 import { gitConfig } from "./git-config.mjs";
 import { clip, conflicts, dependsOrder, needed, readTasks } from "./task-records.mjs";
 import { resolveBase } from "./verify/git.mjs";
@@ -104,18 +105,26 @@ function movePlan(root, wt, slug) {
   return `moved ${rel} (not committed) to the worktree`;
 }
 
-function handoff(wt, task, branch, base, stack, installed) {
-  const docs = ["AGENTS.md", ...task.areas.map((a) => `${a}/AGENTS.md`)];
+// The apps a task is about: the ones its files are in, and for an area no such app stands for, every app with its role.
+const ROLE_OF = { frontend: "screen", backend: "server" };
+function appsFor(task, apps) {
+  const inFiles = new Set(task.files.map((f) => ownerOf(apps, `${f}/x`)).filter((a) => a && a.path !== "."));
+  const open = task.areas.map((area) => ROLE_OF[area]).filter((role) => role && ![...inFiles].some((a) => a.roles.includes(role)));
+  return apps.filter((a) => inFiles.has(a) || a.roles.some((role) => open.includes(role)));
+}
+
+function handoff(wt, task, branch, base, config, installed) {
+  const apps = appsFor(task, appsOf(wt, config));
+  const areas = task.areas.filter((a) => !isListed(config) || !ROLE_OF[a]).map((a) => (a === "design" ? designFolder(wt) : a));
+  const docs = ["AGENTS.md", ...[...areas, ...apps.map((a) => a.path ?? ".")].map((dir) => path.posix.join(dir, "AGENTS.md"))];
   if (task.feature) for (const f of ["intent.md", "acceptance.json", "implementation.md", "progress.md"]) docs.push(`product/features/${task.feature}/${f}`);
-  // The reference guides of this project's stack (AGENTS.md "Reference Code"). Next.js has one folder, server side included.
-  const guides = ["backend", "frontend"].filter((area) => task.areas.includes(area) && stack?.[area])
-    .map((area) => `docs/reference-code/${stack[area] === "nextjs" ? "frontend" : area}/${stack[area]}/`);
-  docs.push(...new Set(guides));
+  docs.push(...apps.map((a) => a.reference)); // the guides of the app's stack (AGENTS.md "Reference Code")
+  const where = apps.map((a) => `${place(a)} (${a.stack}; ${a.roles.join(", ")}; reference ${a.reference})`);
   return `# Handoff: ${task.id}
 
 - Task (TASKS.md line): ${task.line}
 - Folder: ${wt} (branch ${branch}, from ${base}). Work only here.
-- Read first: ${docs.filter((d) => existsSync(path.join(wt, d))).join(", ")}
+${where.length ? `- Apps: ${where.join(", ")}\n` : ""}- Read first: ${[...new Set(docs)].filter((d) => existsSync(path.join(wt, d))).join(", ")}
 ${installed ? "" : "- The dependency install failed here. Run `scripts/worktree-deps .` (Bash timeout 600000) before any check.\n"}
 Do the task with pmx-run. Put the task line above under "## In Progress" in TASKS.md (add it if it is missing).
 When it is done, save your final report, with the commit commands scripts/land printed, to ${RESULT}: the session that
@@ -155,7 +164,7 @@ async function open(root, id, env, model = null) {
   const moved = movePlan(root, wt, task.feature);
   if (moved) console.log(moved);
   mkdirSync(path.join(wt, ".pmaster"), { recursive: true });
-  writeFileSync(path.join(wt, HANDOFF), handoff(wt, task, branch, base, cfg.stack, installed));
+  writeFileSync(path.join(wt, HANDOFF), handoff(wt, task, branch, base, cfg, installed));
 
   // --model: the model the opening session uses, so the new one does not fall back to the default (real-use F14).
   const flags = model ? ["--model", model] : [];

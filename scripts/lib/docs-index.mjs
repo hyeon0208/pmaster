@@ -14,6 +14,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { designFolder } from "./apps.mjs";
 import { activeState } from "./task-state.mjs";
 
 const KINDS = [
@@ -111,13 +112,13 @@ export function collectDocs(root) {
 
 // The other places to look things up. The index names each one once, with a link when something is there, and never the
 // single plans or screens: a line per feature would make every two feature branches conflict in the index.
-const PLACES = [
+const places = (design) => [
   { key: "policy", rel: "product/PRODUCT.md", file: /^product\/PRODUCT\.md$/ },
   { key: "terms", rel: "product/GLOSSARY.md", file: /^product\/GLOSSARY\.md$/ },
-  { key: "screens", rel: "frontend/design/", file: /^frontend\/design\/.+\.(html|pen)$/ },
+  { key: "screens", rel: `${design}/`, file: new RegExp(`^${design}/.+\\.(html|pen)$`) },
   { key: "plans", rel: "product/features/", file: /^product\/features\/[^/]+\/intent\.md$/ },
 ];
-const PLACE_DIRS = ["product", "frontend/design"];
+const PLACE_DIRS = ["product", "frontend/design", "design"];
 // The files the places are told from. Files git ignores do not count: a clone (CI) would not have them and find the index
 // out of date. New files not added yet count, like a new topic. Outside a git repository: every file.
 export function placeFiles(root) {
@@ -145,7 +146,7 @@ const cell = (s) => String(s).replaceAll("|", "\\|");
 // files: what the places are told from; an installer passes the files it is about to write.
 export function indexText(root, lang = docsLanguage(root), docs = collectDocs(root), files = placeFiles(root)) {
   const L = LABELS[lang] ?? LABELS.en;
-  const places = PLACES.map((p) => `| ${L[p.key]} | ${files.some((f) => p.file.test(f)) ? `[${p.rel}](../../${p.rel})` : `${p.rel}: ${L.none}`} |`);
+  const placeRows = places(designFolder(root, files)).map((p) => `| ${L[p.key]} | ${files.some((f) => p.file.test(f)) ? `[${p.rel}](../../${p.rel})` : `${p.rel}: ${L.none}`} |`);
   const table = (kind) => {
     const rows = docs.filter((d) => d.kind === kind);
     if (!rows.length) return [L.none];
@@ -157,7 +158,7 @@ export function indexText(root, lang = docsLanguage(root), docs = collectDocs(ro
     return [`## ${L.wiki[s]} (${s === "overview" ? "overview.md" : `${s}/`})`, "", ...(pages.length ? pages.map((d) => `- [${d.title}](${d.name}): ${d.description}`) : [L.none]), ""];
   });
   const topics = docs.some((d) => d.kind === "topic") ? [`## ${L.topics}`, "", ...table("topic"), ""] : [];
-  return [`# ${L.title}`, "", INDEX_MARK, "", L.intro, "", ...wiki, ...topics, `## ${L.adr}`, "", ...table("adr"), "", `## ${L.places}`, "", `| ${L.doc} | ${L.where} |`, "|---|---|", ...places, ""].join("\n");
+  return [`# ${L.title}`, "", INDEX_MARK, "", L.intro, "", ...wiki, ...topics, `## ${L.adr}`, "", ...table("adr"), "", `## ${L.places}`, "", `| ${L.doc} | ${L.where} |`, "|---|---|", ...placeRows, ""].join("\n");
 }
 
 // Marks for the files pmaster writes. The guard and the check are on only when one of them is in a file with exactly

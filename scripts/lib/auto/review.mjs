@@ -32,16 +32,16 @@ const CRITICAL = "goal not met; something that worked is broken; data loss; secr
 
 // The reviewers of one commit (review-unify intent 3): the count the runner picked, every perspective split over them,
 // outside models in the seats after the first, Claude always on bugs (it can run the code; only Claude closes criticals).
-export function lineup({ count, changed = [], external = [], risky, kept }) {
-  return seats({ stage: "code", count, screen: touchesScreen(changed), external, risky: Boolean(risky), kept }).map((s) => ({ ...s, perspective: s.lead }));
+export function lineup({ count, changed = [], apps, external = [], risky, kept }) {
+  return seats({ stage: "code", count, screen: touchesScreen(changed, apps), external, risky: Boolean(risky), kept }).map((s) => ({ ...s, perspective: s.lead }));
 }
 
 // How many reviewers a commit needs: the size of the whole change against main inside the approved range (or, when the
 // person approved the default, whether it is risky), never fewer than an earlier round of the same task (fixing cannot
 // shrink the review). undefined when the range is missing or invalid, which the gate refuses.
-export function reviewNeed({ range, changed = [], lines = 0, risky, prev }) {
+export function reviewNeed({ range, changed = [], lines = 0, apps, risky, prev }) {
   try {
-    const n = reviewerCount({ size: sizeOf({ changed, lines }), screen: touchesScreen(changed), range: parseRange(range), risky: Boolean(risky) });
+    const n = reviewerCount({ size: sizeOf({ changed, lines, apps }), screen: touchesScreen(changed, apps), range: parseRange(range), risky: Boolean(risky) });
     return Math.max(prev ?? 0, n);
   } catch {
     return undefined;
@@ -72,7 +72,7 @@ export function roundPlan({ wt, head, base = ORIGIN_MAIN, run, task, external = 
   if (light && !change.risky && !task.need) return { need: 0, light: true, change, seats: [] };
   task.need = need;
   const seatsAt = (task.seatsAt ??= {});
-  const list = lineup({ count: need, changed: change.changed, external, risky: change.risky, kept: seatsAt[head] });
+  const list = lineup({ count: need, changed: change.changed, apps: change.apps, external, risky: change.risky, kept: seatsAt[head] });
   seatsAt[head] = list.map((s) => s.perspectives);
   return { need, change, seats: list };
 }
