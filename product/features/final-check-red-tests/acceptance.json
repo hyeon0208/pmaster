@@ -1,0 +1,34 @@
+{
+  "feature": "final-check-red-tests",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "shipped-rules-english",
+      "description": "새로 만든 프로젝트의 AGENTS.md와 연결한 프로젝트에 더하는 pmaster 규칙에 한국어가 없다",
+      "steps": [
+        "pmx-init으로 만든 프로젝트의 AGENTS.md에 한글이 없음",
+        "pmx-init --adopt로 연결한 프로젝트의 pmaster 규칙에 한글이 없음",
+        "두 테스트의 검사는 그대로임(예외를 두지 않음)"
+      ],
+      "verify": "node --test --test-name-pattern '^criterion 3: only the chosen|^--yes: only AGENTS' scripts/test/pmx-init.test.mjs scripts/test/pmx-adopt.test.mjs"
+    },
+    {
+      "id": "handover-pointer-english",
+      "description": "AGENTS.md의 영어 안내가, 사람이 어떤 언어로 자율 작업을 맡겨도 pmx-auto 스킬의 맡기기 절로 보낸다",
+      "steps": [
+        "AGENTS.md에 pmx-auto 스킬의 맡기기 절을 가리키는 줄이 있음",
+        "그 줄에 한글이 없고, 어느 언어로 말해도 된다고 적혀 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^handover-steps' scripts/test/auto-handover-words.test.mjs"
+    },
+    {
+      "id": "transcript-reader-risky",
+      "description": "대화 기록을 읽는 파일(scripts/lib/transcript-lines.mjs)을 바꾸는 작업은 위험한 작업으로 센다",
+      "steps": [
+        "riskyPath가 scripts/lib/transcript-lines.mjs를 위험하다고 함",
+        "검사 파일은 모두 위험하거나 보통 목록에 적혀 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^risky-paths: code' scripts/test/one-reviewer-default.test.mjs"
+    }
+  ]
+}

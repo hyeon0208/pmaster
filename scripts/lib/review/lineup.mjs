@@ -78,10 +78,11 @@ export function sizeOf({ changed = [], lines = 0, apps = [] }) {
 }
 
 // Risky work, by the path of a changed file (one-reviewer-default, docs/adr/0022): code that decides or blocks a merge
-// (the autonomous runner, the guard, verify, land, the reviewer count, what CI runs, the secret scan), the database, and
-// app code whose path has a word for login, permissions, payment or secret values. Not the whole protected-path list:
-// nearly every change of pmaster is on it. What a path does not say, a "risky:" line in progress.md does (change.mjs).
-const DECIDES = /^(scripts\/(pmx-auto|verify|audit-run|land|check-secrets)$|scripts\/lib\/(auto|verify|audit)\/|scripts\/lib\/(guard|protected-paths|protected-ask|stop-hook|git-config|land|status|apps|env-files|cross-review)\.mjs$|scripts\/lib\/review\/(lineup|change)\.mjs$|\.githooks\/|\.claude\/settings[^/]*\.json$|\.claude\/agents\/judge\.md$|\.github\/(workflows|actions)\/|\.github\/CODEOWNERS$|\.gitleaks(\.toml|ignore)$|workflow\.config\.json$|package\.json$)/;
+// (the autonomous runner, the guard, verify, land, the reviewer count, what CI runs, the secret scan) or judges whether
+// a person handed work over (also transcript-lines.mjs, which auto/words.mjs reads with), the database, and app code
+// whose path has a word for login, permissions, payment or secret values. Not the whole protected-path list: nearly
+// every change of pmaster is on it. What a path does not say, a "risky:" line in progress.md does (change.mjs).
+const DECIDES = /^(scripts\/(pmx-auto|verify|audit-run|land|check-secrets)$|scripts\/lib\/(auto|verify|audit)\/|scripts\/lib\/(guard|protected-paths|protected-ask|stop-hook|git-config|land|status|apps|env-files|cross-review|transcript-lines)\.mjs$|scripts\/lib\/review\/(lineup|change)\.mjs$|\.githooks\/|\.claude\/settings[^/]*\.json$|\.claude\/agents\/judge\.md$|\.github\/(workflows|actions)\/|\.github\/CODEOWNERS$|\.gitleaks(\.toml|ignore)$|workflow\.config\.json$|package\.json$)/;
 const WORDS = /(^|[^a-z])(auth(n|z|entic[a-z]*|ori[sz][a-z]*|orit[a-z]*)?|log-?(in|out)|sign-?(in|up|out)|sessions?|jwt|security|permissions?|roles?|passwords?|credentials?|secrets?|tokens?|[a-z]*crypt(o|or|er|ed|ion)?|pay|payments?|billing|refunds?)(?=[^a-z]|$)/;
 // Where a word says nothing: tests, documents, styles, design pages, and pmaster's own scripts (the first rule has them).
 const NO_WORDS = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[^/]+$|\.(md|css|scss)$|^frontend\/design\/|^design\/.*\.(html|pen)$|^scripts\/(lib\/|pmx-)/;
