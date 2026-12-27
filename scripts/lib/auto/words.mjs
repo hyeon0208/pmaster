@@ -96,7 +96,7 @@ function handedOver(said, { now = Date.now() } = {}) {
   if (!said.some((x) => x.by === "person")) return { no: "noTranscript" };
   const sentences = said.flatMap((x, i) => (x.by === "person" && x.command !== "pmx-auto" ? sentencesOf(x.text).map((y) => ({ ...y, i })) : []));
   const last = sentences.findLastIndex((x) => handsOver(x.s));
-  if (last < 0) return { no: "noWords" };
+  if (last < 0) return { no: sentences.some((x) => ABOUT.test(x.s) && REFUSES.test(x.s)) ? "saidNo" : "noWords" };
   if (sentences.slice(last + 1).some((x) => takesBack(x.s))) return { no: "takenBack" };
   const { whole, i } = sentences[last];
   if (now - Date.parse(said[i].at) > VALID_MS) return { no: "old" };

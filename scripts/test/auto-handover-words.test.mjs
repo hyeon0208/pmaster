@@ -252,17 +252,18 @@ test("words-only-person: only the plain command is let through, and the runner's
 // Sentences for the hook alone: many, and each is quick.
 const YES = [
   "묻지 말고 자율작업으로 진행해줘", "확인하지 말고 나머지는 자율작업으로 돌려줘", "나머지는 자율작업으로 진행해줘. 질문은 하지 마", "주문 취소 기능을 자율작업으로 진행해줘", "자율작업으로 진행해줘. T-9는 하지 마", "자율작업으로 진행해줘, T-9 말고",
-  "나머지는 자율작업으로 해", "자율작업으로 해놔", "자율작업으로 처리해", "자율작업으로 마무리해", "자율작업으로 진행해줄래?", "자율작업으로 진행해줘 나중에 볼게", "자율작업으로 문제없이 끝까지 진행해줘", "자율작업으로 진행하고 멈추지 마", "지금 하지 말고 자율작업으로 돌려줘",
+  "나머지는 자율작업으로 해", "자율작업으로 끝내줘", "주문 취소 처리 기능을 자율작업으로 진행해줘", "자율작업으로 해놔", "자율작업으로 처리해", "자율작업으로 마무리해", "자율작업으로 진행해줄래?", "자율작업으로 진행해줘 나중에 볼게", "자율작업으로 문제없이 끝까지 진행해줘", "자율작업으로 진행하고 멈추지 마", "지금 하지 말고 자율작업으로 돌려줘",
+  "자율작업으로 진행해줘, 문제 있으면 멈추고 알려줘", "자율작업으로 진행해줘, 배포는 하지 말고", "자율작업으로 나머지 다 끝내줘", "run it as autonomous work while I'm not here", "run it as autonomous work, I'll check later", "run it as autonomous work and don't deploy",
   "Leave the rest to autonomous work", "Use autonomous work for the rest", "Could you finish the rest as autonomous work?", "Don't ask, just run the rest as autonomous work", "finish the cancel button as autonomous work", "run it as autonomous work, no questions", "run it as autonomous work and don't stop",
   "剩下的用自主工作做吧", "不要问我，剩下的任务用自主工作继续", "取消按钮的任务用自主工作继续", "用自主工作继续，不要停",
 ];
 const NO = [
-  "자율 작업으로 진행하지 마", "자율작업 시작하지 말아줘", "자율작업으로 진행하지는 말아줘", "자율작업으로 하지 말고 여기서 해줘", "자율작업으로 돌리면 안 돼", "자율작업은 시작하면 안 돼", "자율작업 말고 여기서 진행해줘", "자율작업 대신 여기서 해줘", "자율작업 진행은 보류해줘", "자율작업 진행 안 할래", "자율작업으로 진행할 필요 없어", "자율작업 시작했어?", "자율작업 취소해줘", "자율작업으로 넘기면 안 돼", "자율 작업은 안 돌려도 돼", "자율 작업 진행은 나중에 하자",
-  "don't start the autonomous work", "Please don’t run this as autonomous work", "cancel the autonomous work", "No autonomous work, just continue here", "No need to start autonomous work", "Hold off on autonomous work", "continue here instead of using autonomous work", "Did the autonomous work start?", "do it here, not as autonomous work",
+  "자율 작업으로 진행하지 마", "자율작업 시작하지 말아줘", "자율작업으로 진행하지는 말아줘", "자율작업으로 하지 말고 여기서 해줘", "자율작업으로 돌리면 안 돼", "자율작업은 시작하면 안 돼", "자율작업 말고 여기서 진행해줘", "자율작업 대신 여기서 해줘", "자율작업 진행은 보류해줘", "자율작업 진행 안 할래", "자율작업으로 진행할 필요 없어", "자율작업 시작했어?", "자율작업 취소해줘", "자율작업으로 넘기면 안 돼", "자율 작업은 안 돌려도 돼", "자율 작업 진행은 나중에 하자", "자율작업은 다음에 하자", "자율작업 진행은 내일 하자", "자율작업으로 돌리기 싫어", "자율작업은 내일 시작하자", "자율작업 시작하기 전에 목록부터 보여줘", "자율작업 취소 처리해줘", "자율작업 시작은 나중에 볼게", "자율작업에 대해 묻지 말고 여기서 진행해줘", "자율작업으로 진행해줘, 머지는 하지 말고",
+  "don't start the autonomous work", "Please don’t run this as autonomous work", "cancel the autonomous work", "No autonomous work, just continue here", "No need to start autonomous work", "No need to bother with autonomous work, just continue here", "Skip autonomous work and continue here", "before you start autonomous work, show me the list", "Hold off on autonomous work", "continue here instead of using autonomous work", "Did the autonomous work start?", "do it here, not as autonomous work",
   "不要开始自主工作", "自主工作先不做", "自主工作先不做了", "不用自主工作，在这里继续做", "别用自主工作做", "先不用进行自主工作",
 ];
-const LATER_NO = ["아니다, 취소해", "아까 맡긴 건 취소해", "그만해", "돌리지 마", "넘기지 마", "내가 직접 할게", "보류해줘", "나중에 하자", "T-1 말고 전부 취소해", "never mind", "forget it", "hold off for now", "I'll do it myself", "아냐 됐어 내가 할게", "아냐, 지금은 됐고", "取消吧", "别做了", "先别做", "算了"];
-const LATER_YES = ["주문 취소 화면은 파란색으로 해줘", "The cancel button should be blue", "T-9는 하지 마", "고마워, 잘게", "나중에 볼게", "取消按钮用蓝色"];
+const LATER_NO = ["아니다, 취소해", "아까 맡긴 건 취소해", "그만해", "돌리지 마", "넘기지 마", "내가 직접 할게", "보류해줘", "나중에 하자", "T-1 말고 전부 취소해", "never mind", "forget it", "hold off for now", "I'll do it myself", "아냐 됐어 내가 할게", "아냐, 지금은 됐고", "다음에 하자", "내일 하자", "잠깐만 기다려", "스톱", "아까 맡긴 건 잊어줘", "그냥 여기서 하자", "취소 처리해줘", "아까 맡긴 거 취소 처리해줘", "don't bother", "hang on", "等一下", "取消吧", "别做了", "先别做", "算了"];
+const LATER_YES = ["주문 취소 화면은 파란색으로 해줘", "The cancel button should be blue", "T-9는 하지 마", "고마워, 잘게", "나중에 볼게", "문제가 있으면 나중에 알려줘", "로그인 기능은 필요 없어", "테스트 잊지 마", "내일 아침에 볼게", "Don't forget the tests", "取消按钮用蓝色"];
 
 test("words-start: ordinary ways to say it are not taken for a no", () => {
   const t = project();
@@ -286,6 +287,8 @@ test("words-only-person: a sentence that says no hands nothing over, and a later
   };
   for (const s of NO) no(s, human(s));
   for (const s of [...NO.filter((x) => !x.endsWith("?")), ...LATER_NO]) no(`said afterwards: ${s}`, human(SAY.ko), says("네"), human(s));
+  t.talk(human("자율작업 말고 여기서 진행해줘"));
+  assert.ok(t.hook().why.includes(textOf("ko").handover.no.saidNo), "told that the sentence itself has a no");
   no("in the same message", human(`${SAY.ko}. 아니다, 취소해`));
 });
 
@@ -304,7 +307,7 @@ test("words-scope: 'all' counts only when it is about the tasks, and a task keep
   };
   const T3 = [task("T-3", "Order")];
   const all = ["남은 작업 전부 자율작업으로 진행해줘", "모든 작업을 자율작업으로 돌려줘", "전부 자율작업으로 진행해줘", "run all remaining tasks as autonomous work", "把剩下的任务全部用自主工作继续", "T-1 빼고 남은 작업 전부 자율작업으로 진행해줘"];
-  const not = ["검토는 모두 끝났으니 자율작업으로 진행해줘", "작업은 모두 끝났으니 나머지를 자율작업으로 진행해줘", "이 대화의 작업을 모두 자율작업으로 진행해줘", "테스트가 전부 통과했어. 자율작업으로 진행해줘", "all checks passed, run the rest as autonomous work", "T-1, T-2 작업 모두 자율작업으로 진행해줘", "위 작업 전부 자율작업으로 진행해줘", "모든 작업 말고 이것만 자율작업으로 진행해줘", "run all the tasks we discussed as autonomous work", "把刚才的任务全部用自主工作继续"];
+  const not = ["검토는 모두 끝났으니 자율작업으로 진행해줘", "작업은 모두 끝났으니 나머지를 자율작업으로 진행해줘", "이 대화의 작업을 모두 자율작업으로 진행해줘", "테스트가 전부 통과했어. 자율작업으로 진행해줘", "all checks passed, run the rest as autonomous work", "T-1, T-2 작업 모두 자율작업으로 진행해줘", "위 작업 전부 자율작업으로 진행해줘", "로그인 작업 전부 자율작업으로 진행해줘", "네가 말한 작업 전부 자율작업으로 진행해줘", "남은 두 작업 모두 자율작업으로 진행해줘", "모든 작업 말고 이것만 자율작업으로 진행해줘", "run all the tasks we discussed as autonomous work", "把刚才的任务全部用自主工作继续"];
   for (const group of [all, not]) {
     const got = await Promise.all(group.map((s) => scope(s, T3)));
     got.forEach((x, i) => assert.deepEqual(x, group === all ? ["T-3 Order"] : [], group[i]));

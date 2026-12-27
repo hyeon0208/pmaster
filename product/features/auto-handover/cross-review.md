@@ -113,6 +113,11 @@ Reviewers: 3 (size large, range default, risky: scripts/lib/auto/hook.mjs)
 | 2회차: 같은 파일 이름을 쓰는 두 창 (fresh-3 자리) | accepted | 다른 창의 기록이면 시작하지 않음 |
 | 2회차: 질문 글이 바뀌면 까닭이 안 나옴 (security-2) | accepted | 자율 작업을 묻는 질문이면 알림 |
 | 2회차: 보안 지적 1건 (security-2) | accepted | 수정하고 테스트를 더함 |
+| 3회차: 보고서의 "전체" 글이 문장 규칙으로 덮어써짐 (세 자리 모두) | accepted | 되돌리고, 규칙이 사람에게 보이는 글에 섞이면 실패하는 테스트를 더함 |
+| 3회차: 미루거나 멈추라는 말("내일 시작하자", "잠깐만 기다려")을 놓침 (fresh-3 자리, security-2) | accepted | 낱말을 더하고 예외를 좁힘 |
+| 3회차: 평범하게 맡기는 말이 막힘, 막힌 까닭이 틀림 (bugs-1) | accepted | 예외를 더하고, 부정하는 말 때문이면 그렇게 알림 |
+| 3회차: "로그인 작업 전부"도 모든 작업으로 봄 (fresh-3 자리) | accepted | "남은", "나머지" 같은 말이 붙을 때만 |
+| 3회차: 사람의 마지막 말 뒤에 AI의 줄이 없으면 거절하기 (fresh-3 자리) | rejected | 기록이 언제 적히는지 문서에 없어 맡기는 말까지 막을 수 있음. AI는 다음 도구를 쓰기 전에 그 말을 받고, 급하면 /pmx-auto stop이 이김 |
 
 ### Fresh start decision
 
