@@ -7,6 +7,7 @@ import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { anyRunning, groupOf, signalAll } from "../verify/run.mjs";
+import { watchCommands } from "./leftovers.mjs";
 
 export function limitOf(lastRate, result) {
   const info = lastRate?.rate_limit_info;
@@ -142,7 +143,8 @@ const LEFTOVER_MS = 5000; // after claude ended, how long a process it left may 
 // The prompt goes in on standard input: the operating system limits how long arguments may be (T-127).
 // claude runs in its own process group. At the time limit or a person's stop the group and every descendant are cut
 // (SIGTERM, SIGKILL after graceMs) and the result is not ok (cut: "timeout" | "stopped"). When claude ended but a
-// process it left still holds the output, that group is cut too and the result stands (cut: "leftover").
+// process it left still holds the output, that group is cut too and the result stands (cut: "leftover"). However it
+// ended, what the AI's commands left running is ended before the result is given (leftovers.mjs).
 export function runClaude(opts) {
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", opts.permissionMode ?? "auto"];
   if (opts.settings) args.push("--settings", opts.settings);
@@ -159,18 +161,20 @@ export function runClaude(opts) {
     let exitCode = null;
     let done = false;
     let leftover = null;
+    const commands = child.pid > 0 ? watchCommands(child.pid) : null;
     const stopTimers = () => {
       clearTimeout(timer);
       clearTimeout(leftover);
       clearInterval(poll);
     };
-    const end = () => {
+    const end = async () => {
       if (done) return;
       done = true;
       stopTimers();
       if (cut) signalAll(child.pid, procs, "SIGKILL"); // what left the group and ignored SIGTERM
       child.stdout.destroy();
       child.stderr.destroy();
+      await commands?.end();
       const p = parseStream(out, { cwd: opts.cwd });
       const ok = p.ok && cut !== "timeout" && cut !== "stopped";
       const why = cut === "timeout" ? `timed out after ${Math.round(opts.timeoutMs / 1000)}s` : cut === "stopped" ? "stopped" : null;
@@ -201,6 +205,7 @@ export function runClaude(opts) {
       if (done) return;
       done = true;
       stopTimers();
+      commands?.end();
       resolve({ ...parseStream(""), ok: false, error: e.code === "ENOENT" ? "claude CLI not found" : e.message });
     });
     child.stdin.on("error", () => {}); // claude ended before it read all of it: how it ended says why
