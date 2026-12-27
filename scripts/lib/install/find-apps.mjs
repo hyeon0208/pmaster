@@ -3,7 +3,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { checkName, isAppPath } from "../apps.mjs";
-import { matches } from "../docs-index.mjs";
 
 const inside = (f, dir) => dir === "." || f.startsWith(`${dir}/`);
 const has = (target, ...rel) => existsSync(path.join(target, ...rel));
@@ -88,10 +87,12 @@ function springApps(target, tree) {
     const isStart = (f) => inside(f, top) && /(^|\/)src\/main\/.+\.(kt|java|groovy)$/.test(f) && STARTS.test(read(target, f));
     const starting = sorted(tree.filter(isStart).map(moduleOf).filter((d) => modules.includes(d)));
     const applying = modules.filter((dir) => APPLIES_BOOT.test(appliedText(target, dir)));
+    const using = modules.filter((dir) => NAMES_BOOT.test(appliedText(target, dir)));
     const isNamed = modules.some((dir) => NAMES_BOOT.test(buildText(target, dir)));
-    const found = [starting, applying, isNamed ? modules.filter((dir) => dir === "backend") : []].find((xs) => xs.length);
+    const isPlugged = modules.some((dir) => APPLIES_BOOT.test(buildText(target, dir))); // also "apply false" for the modules
+    const found = [starting, applying, isPlugged ? modules.filter((dir) => dir === "backend") : []].find((xs) => xs.length);
     if (found) apps.push(...found);
-    else if (isNamed) unclear.push(top);
+    else if (isNamed) unclear.push(...(using.length ? using : [top]));
   }
   return { apps, unclear };
 }
@@ -100,6 +101,9 @@ function springApps(target, tree) {
 
 const OTHER_BUILD = /^(pubspec\.yaml|go\.mod|Cargo\.toml|pyproject\.toml|requirements\.txt|manage\.py|Gemfile|composer\.json|mix\.exs|.+\.csproj)$/;
 const OTHER_JVM_APP = /["'](application|io\.ktor\.plugin|io\.quarkus|io\.micronaut\.application|com\.android\.application)["']|^\s*application\s*$|(quarkus|micronaut)-maven-plugin/m;
+
+// Mobile tools that keep the Android part of their app in its android/ folder.
+const MOBILE = /^(react-native|expo|@capacitor\/(core|android)|cordova-android)$/;
 
 // Folders that look like an app of a stack pmaster cannot tell: a package that is started, another language's build file,
 // or a frontend/ or backend/ with neither. Also inside another app: only the person can tell an app there from a library.
@@ -112,7 +116,8 @@ function unknownFolders(target, tree, taken) {
     return dir === "frontend" || Boolean(scripts.start || scripts.dev || (deps.react && deps.vite));
   };
   const looks = [...foldersWith(tree, /^package\.json$/).filter(isStarted), ...foldersWith(tree, OTHER_BUILD)];
-  const isAndroidPart = (dir) => upwards(dir).some((d) => path.posix.basename(d) === "android" && [...taken, ...looks].includes(path.posix.dirname(d)));
+  const isMobile = (dir) => has(target, dir, "pubspec.yaml") || Object.keys(packageOf(target, dir).deps).some((d) => MOBILE.test(d));
+  const isAndroidPart = (dir) => upwards(dir).some((d) => path.posix.basename(d) === "android" && isMobile(path.posix.dirname(d)));
   looks.push(...jvmFolders(tree).filter((dir) => OTHER_JVM_APP.test(appliedText(target, dir)) && !isAndroidPart(dir)));
   const inBackend = (dir) => inside(`${dir}/`, "backend");
   if (tree.some(inBackend) && ![...taken, ...looks].some(inBackend)) looks.push("backend");
@@ -222,8 +227,9 @@ export function npmFolders(target, a) {
   const checked = (a.checks ?? []).filter((c) => c.needs?.includes("npm")).map((c) => path.posix.join(c.cwd, "."));
   const isMember = (dir, top) => {
     const { workspaces } = packageOf(target, top);
-    const globs = [workspaces?.packages ?? workspaces ?? []].flat().map((g) => String(g).replace(/^\.\//, "").replace(/\/$/, ""));
-    return globs.some((g) => matches(path.posix.relative(top, dir), g));
+    const globs = [workspaces?.packages ?? workspaces ?? []].flat().map(String);
+    const isIn = (glob) => path.posix.matchesGlob(path.posix.relative(top, dir), glob.replace(/^\.\//, "").replace(/\/$/, ""));
+    return globs.some((g) => !g.startsWith("!") && isIn(g)) && !globs.some((g) => g.startsWith("!") && isIn(g.slice(1)));
   };
   const installedIn = (dir) => (has(target, dir, "package-lock.json") ? dir : upwards(dir).slice(1).find((d) => isMember(dir, d)) ?? dir);
   const packages = [...a.apps.map((x) => x.path), ...checked].filter((dir) => has(target, dir, "package.json"));

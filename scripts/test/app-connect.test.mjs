@@ -102,7 +102,18 @@ test("connect-found: a Spring Boot app is found when a version catalog or a plug
   assert.deepEqual(draft({ ...catalog, "server/build.gradle.kts": 'plugins { id("my.spring") }\n', "server/src/main/kotlin/App.kt": MAIN }).apps, server, "by what starts");
   const library = draft({ ...catalog, "server/build.gradle.kts": "dependencies { implementation(libs.spring.boot.starter.web) }\n" });
   assert.deepEqual(library.apps, []);
-  assert.match(noteOn(library.notes, "do not say what they are"), /"path"/, "uses Spring Boot, but nothing says it is an app");
+  assert.match(noteOn(library.notes, "do not say what they are"), /: "server"\..*"path"/, "uses Spring Boot, but nothing says it is an app");
+  const inBackend = draft({ "settings.gradle.kts": 'include("backend")\n', "backend/build.gradle.kts": 'dependencies { implementation("org.springframework.boot:spring-boot-starter-web") }\n' });
+  assert.deepEqual(inBackend.apps, [], "the name of the folder does not make a library an app");
+  assert.match(noteOn(inBackend.notes, "do not say what they are"), /: "backend"\./);
+});
+
+test("connect-asked: an Android app of its own is asked about, also right inside another app", () => {
+  const android = { "android/app/build.gradle.kts": 'plugins { id("com.android.application") }\n' };
+  for (const [what, files] of [["a Spring Boot server", { ...spring, "settings.gradle.kts": "" }], ["a Next.js app", next()]])
+    assert.match(noteOn(draft({ ...files, ...android }).notes, "do not say what they are"), /"android\/app"/, `beside ${what}`);
+  const native = draft({ "package.json": pkg({ start: "expo start" }, { ...REACT, "react-native": "0.90.0" }), ...android });
+  assert.doesNotMatch(noteOn(native.notes, "do not say what they are"), /android/, "a part of the React Native app");
 });
 
 test("connect-asked: an app of another stack inside a found app or inside another unknown one is asked about too", () => {
@@ -248,6 +259,21 @@ test("connect-asked: with an edited answers file, what its list does not settle 
   assert.match(some, /apps\/my site[^\n]*Rename/);
   const all = preview({ ...shop, roles: BOTH }, { path: "mobile", stack: "flutter", roles: SCREEN }, { path: "api", stack: "go", roles: SERVER });
   assert.doesNotMatch(all, /do not say what they are|no server code found/);
+
+  const boot = sample({ "settings.gradle.kts": 'include("server")\n', gradlew: "#!/bin/sh\n", "server/build.gradle.kts": 'dependencies { implementation("org.springframework.boot:spring-boot-starter-web") }\n' });
+  const settled = adopt(boot, ["--answers", answersFile(boot, { ...analyze(boot).answers, apps: [{ path: "server", stack: "spring-boot", roles: SERVER }] })]);
+  assert.equal(settled.status, 0, settled.stdout + settled.stderr);
+  assert.doesNotMatch(settled.stdout, /do not say what they are/, "the module is in the list now");
+});
+
+test("connect-install: a member of an npm workspace is told as npm tells it", () => {
+  const folders = (workspaces) => {
+    const dir = sample({ "package.json": pkg({}, {}, { workspaces }), "package-lock.json": "{}", "apps/shop/package.json": pkg({ check: "x" }, { next: "16.4.5" }), "apps/shop/app/page.tsx": PAGE });
+    connect(dir);
+    return installs(dir);
+  };
+  for (const globs of [["apps/{shop,admin}"], ["./apps/*/"], { packages: ["apps/**"] }]) assert.deepEqual(folders(globs), [], JSON.stringify(globs));
+  for (const globs of [["packages/*"], ["apps/*", "!apps/shop"]]) assert.deepEqual(folders(globs), ["apps/shop", "apps/shop"], JSON.stringify(globs));
 });
 
 test("connect-install: CI installs exactly the npm apps, whatever their roles, and sets up Java when something needs it", () => {
