@@ -45,10 +45,10 @@ export const TEXT = {
     // What a person's sentence has to hold to hand work over (patterns, words.mjs): wide, since the model judges the meaning.
     said: {
       about: "자율\\s*작업",
-      handsOver: "진행|맡|돌려|돌리|시작|해\\s?[줘주]|하자|해라|이어|넘[겨길기]|부탁|처리|마무리|끝내|완료|해\\s*(?:놔|둬|$)",
-      harmless: "T-\\d+(?:번)?(?:은|는|을|를|도)?\\s*(?:하지\\s*[마말]\\S*|말고|빼고|제외하고)|(?:확인|질문|걱정)(?:은|는|을|를|도)?\\s*(?:하지\\s*[마말]\\S*|없이)|(?:묻|물어보|멈추|쉬|기다리)지\\s*[마말]\\S*|(?:^|(?<=[줘해놔요면][,\\s]+))나중에\\s*(?:볼|봐|확인|알려)|잊지\\s*[마말]\\S*|(?:문제|오류|에러)\\S*\\s*(?:있|생기|나)으?면\\s*(?:멈[춰추]\\S*|중단\\S*)|배포(?:는|도)?\\s*하지\\s*[마말]\\S*|기능(?:은|는)?\\s*필요\\s*없\\S*|(?:주문|결제|예약|구독)\\s*취소\\s*(?=기능|버튼|화면|페이지|처리|api)|취소\\s*(?=기능|버튼|화면|페이지|api)|(?:문제|빠짐)\\s*없이", // a no about something else (questions, one task), taken out first
-      refuses: "자율\\s*작업.*(?:지(?:는|도)?\\s*[마말않]|말고|말아|대신|안\\s*(?:돼|되|해|할|하|돌)|보류|취소|그만|멈[춰추]|중단|없|싫|(?:다음에|내일)\\s*(?:부터\\s*)?(?:하|시작|진행)|잠깐|기다려|기\\s*전에|스[톱탑]|잊어|여기서\\s*(?:그냥\\s*)?(?:하|해|진행|계속)|아니|아냐|나중|직접|못)", // that sentence itself says no
-      takesBack: "지(?:는|도)?\\s*[마말]|말아|안\\s*(?:돼|되|할래|해도)|취소|그만|멈[춰추]|중단|보류|됐어|직접\\s*할|내가\\s*할|나중에|(?:다음에|내일)\\s*(?:부터\\s*)?(?:하|시작|진행)|잠깐|기다려|기\\s*전에|스[톱탑]|잊어|여기서\\s*(?:그냥\\s*)?(?:하|해|진행|계속)|싫|아니(?:야|다)|아냐|필요\\s*없", // said after it
+      handsOver: "진행|맡|돌려|돌리|시작|해\\s?[줘주]|하자|해라|이어|넘[겨길기]|부탁|처리|마무리|작업으로.*끝내|완료|해\\s*(?:놔|둬|$)",
+      harmless: "T-\\d+(?:번)?(?:은|는|을|를|도)?\\s*(?:하지\\s*[마말]\\S*|말고|빼고|제외하고)|(?:확인|질문|걱정)(?:은|는|을|를|도)?\\s*(?:하지\\s*[마말]\\S*|없이)|(?:묻|물어보|멈추|쉬|기다리)지\\s*[마말]\\S*|잠깐\\s*(?:자|쉬|나갔|다녀)\\S*|(?:^|(?<=[줘해놔요면][,\\s]+))나중에\\s*(?:볼|봐|확인|알려)|잊지\\s*[마말]\\S*|(?:문제|오류|에러)\\S*\\s*(?:있|생기|나)으?면\\s*(?:멈[춰추]\\S*|중단\\S*)|배포(?:는|도)?\\s*하지\\s*[마말]\\S*|기능(?:은|는)?\\s*필요\\s*없\\S*|(?:주문|결제|예약|구독)\\s*취소\\s*(?=기능|버튼|화면|페이지|처리|api)|취소\\s*(?=기능|버튼|화면|페이지|api)|(?:문제|빠짐)\\s*없이", // a no about something else (questions, one task), taken out first
+      refuses: "자율\\s*작업(?:을|은|는)?\\s*(?:이제\\s*)?(?:끝내|빼고)|자율\\s*작업.*(?:중지|지(?:는|도)?\\s*[마말않]|말고|말아|대신|안\\s*(?:돼|되|해|할|하|돌)|보류|취소|그만|멈[춰추]|중단|없|싫|(?:다음에|내일)\\s*(?:부터\\s*)?(?:하|시작|진행)|잠깐|기다려|기\\s*전에|스[톱탑]|잊어|여기서\\s*(?:그냥\\s*)?(?:하|해|진행|계속)|아니|아냐|나중|직접|못)", // that sentence itself says no
+      takesBack: "^아니(?=$|[\\s,.!])|중지|잠시만|관두|철회|마음\\s*(?:이\\s*)?바뀌|지(?:는|도)?\\s*[마말]|말아|안\\s*(?:돼|되|할래|해도)|취소|그만|멈[춰추]|중단|보류|됐어|직접\\s*할|내가\\s*할|나중에|(?:다음에|내일)\\s*(?:부터\\s*)?(?:하|시작|진행)|잠깐|기다려|기\\s*전에|스[톱탑]|잊어|여기서\\s*(?:그냥\\s*)?(?:하|해|진행|계속)|싫|아니(?:야|다)|아냐|필요\\s*없", // said after it
       asks: "줄래|줄\\s*수|주(?:시)?겠|될까|할래|줘", // a question that asks for it
       all: "^(?!.*(?:(?:이|지금)\\s*대화|위(?:의|에)?\\s|방금|아까|이것|이거|말고|T-\\d(?!.*(?:빼|제외|외에))))(?:(?:.*(?:남은|나머지|다른)\\s*)?(?:작업|할\\s*일)(?:들)?(?:을|를|은|는)?\\s*(?:전부|모두)(?!\\s*(?:끝|완료|마[쳤치무]|했|됐))|.*(?:모든|전체)\\s*(?:남은\\s*)?(?:작업|할\\s*일)|(?:이제\\s*)?(?:나머지\\s*)?(?:전부|모두)\\s*(?:다\\s*)?자율)", // of the tasks, not "all checks passed"
     },
@@ -377,11 +377,11 @@ export const TEXT = {
     said: {
       about: "autonomous\\s+work",
       handsOver: "\\b(?:go on|continue|start|run|hand|do|take|finish|proceed|carry on|let|leave|use|put|move)\\b",
-      harmless: "\\b(?:don't|do not|no need to|without)\\s+(?:ask|stop|wait|paus|deploy|forget)\\w*|\\bwhile\\s+I'm\\s+(?:not\\s+here|away|asleep)\\b|\\bI'll\\s+(?:\\w+\\s+){1,3}later\\b|\\b(?:stop|wait)\\s+if\\b|\\b(?:no|without)\\s+(?:more\\s+|any\\s+)?questions?\\b|\\b(?:not|n't)\\s+(?:yet\\s+)?(?:done|finished|started|merged)\\b|\\bcancel(?=\\s+(?:button|page|screen|feature|flow|link|order))|\\bdo\\s+not\\s+do\\s+T-\\d+|\\b(?:except|but not|not)\\s+T-\\d+", // a no about something else (questions, one task), taken out first
+      harmless: "\\b(?:don't|do not|no need to|without)\\s+(?:ask|stop|wait|paus|deploy|forget)\\w*|\\bwhile\\s+I'm\\s+(?:not\\s+here|away|asleep)\\b|\\bI'll\\s+(?:check|look|review|read)\\s+(?:\\w+\\s+){0,3}later\\b|\\bstop\\s+if\\s+(?:something|anything|there|it\\s+fails|tests?)\\b|\\b(?:no|without)\\s+(?:more\\s+|any\\s+)?questions?\\b|\\b(?:not|n't)\\s+(?:yet\\s+)?(?:done|finished|started|merged)\\b|\\bcancel(?=\\s+(?:button|page|screen|feature|flow|link|order))|\\bdo\\s+not\\s+do\\s+T-\\d+|\\b(?:except|but not|not)\\s+T-\\d+", // a no about something else (questions, one task), taken out first
       refuses: "\\b(?:no|not|don't|never|without|instead|rather|hold off|later|before)\\b[^,;]*\\bautonomous|\\b(?:cancel|stop|pause|skip)\\s+(?:(?:the|this|that|all|my|any)\\s+)*autonomous|autonomous\\s+work.*\\b(?:no|not|don't|never|cancel|stop|instead|hold off|wait|later)\\b", // that sentence itself says no
-      takesBack: "\\b(?:don't|do not|stop|cancel|never ?mind|forget (?:it|that)|hold off|hold on|hang on|skip (?:it|that)|wait|not now|no longer|myself|pause)\\b", // said after it
+      takesBack: "^no(?=$|[,.!])|\\bignore (?:it|that)\\b|\\bchanged my mind\\b|\\b(?:don't|do not|stop|cancel|never ?mind|forget (?:it|that)|hold off|hold on|hang on|skip (?:it|that)|wait|later|not now|no longer|myself|pause)\\b", // said after it
       asks: "\\b(?:can|could|will|would)\\s+you\\b|\\bplease\\b", // a question that asks for it
-      all: "^(?!.*(?:\\b(?:this|our) conversation\\b|\\b(?:discussed|mentioned|listed)\\b|\\babove\\b|\\bthese\\b|\\bthose\\b|\\bT-\\d(?!.*\\bleft out)))(?:.*\\b(?:all|every)\\s+(?:(?:of|the|my|our|remaining|open|other|left)\\s+)*(?:tasks?|work|items?)\\b(?!\\s+(?:is|are|was|were|has|have)\\b)|.*\\beverything\\s+(?:left|remaining|else|that's left|that is left)\\b)", // of the tasks, not "all checks passed"
+      all: "^(?!.*(?:\\b(?:this|our) conversation\\b|\\b(?:discussed|mentioned|listed)\\b|\\babove\\b|\\bthese\\b|\\bthose\\b|\\bT-\\d(?!.*\\bleft out)))(?:.*\\b(?:all|every)\\s+(?:(?:of|the|my|our|remaining|open|other|left)\\s+)*(?:tasks?|work|items?)\\b(?!\\s+(?:is|are|was|were|has|have|on|for)\\b)|.*\\beverything\\s+(?:left|remaining|else|that's left|that is left)\\b)", // of the tasks, not "all checks passed"
     },
     // auto-handover (T-213): a person hands work over in words. no: why the hook did not let it start.
     handover: {
@@ -710,9 +710,9 @@ export const TEXT = {
       handsOver: "进行|继续|开始|交给|处理|完成|执行|做",
       harmless: "(?:不要|别|不用)(?:再)?(?:问|停|等|担心)[^，、；,]{0,2}|取消(?=按钮|功能|页面|订单)|不错", // a no about something else (questions, one task), taken out first
       refuses: "(?:不|别|取消|停止)[^，、；,]*自主工作|自主工作.*(?:不|别|取消|停|算了|以后|明天)", // that sentence itself says no
-      takesBack: "不要|别|取消|停|算了|等等|等一下|明天再|先不|不做|不用|我自己", // said after it
+      takesBack: "不要|别|取消|停|算了|等等|等一下|明天再|以后再|先不|不做|不用|我自己", // said after it
       asks: "能|可以|请|吧", // a question that asks for it
-      all: "^(?!.*(?:(?:这次|本次|这个)对话|刚才|上面|这些|T-\\d))(?:.*(?:任务|工作)(?:全部|都)(?!完|已|结束|做完)|.*(?:全部|所有)(?:的)?(?:剩下的?|剩余的?|其余的?)?(?:任务|工作))", // of the tasks, not "all checks passed"
+      all: "^(?!.*(?:(?:这次|本次|这个)对话|刚才|上面|这[些两三几]|T-\\d))(?:.*(?:任务|工作)(?:全部|都)(?!完|已|结束|做完)|.*(?:全部|所有)(?:的)?(?:剩下的?|剩余的?|其余的?)?(?:任务|工作))", // of the tasks, not "all checks passed"
     },
     // auto-handover (T-213): a person hands work over in words. no: why the hook did not let it start.
     handover: {

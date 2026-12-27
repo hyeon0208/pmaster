@@ -118,6 +118,8 @@ Reviewers: 3 (size large, range default, risky: scripts/lib/auto/hook.mjs)
 | 3회차: 평범하게 맡기는 말이 막힘, 막힌 까닭이 틀림 (bugs-1) | accepted | 예외를 더하고, 부정하는 말 때문이면 그렇게 알림 |
 | 3회차: "로그인 작업 전부"도 모든 작업으로 봄 (fresh-3 자리) | accepted | "남은", "나머지" 같은 말이 붙을 때만 |
 | 3회차: 사람의 마지막 말 뒤에 AI의 줄이 없으면 거절하기 (fresh-3 자리) | rejected | 기록이 언제 적히는지 문서에 없어 맡기는 말까지 막을 수 있음. AI는 다음 도구를 쓰기 전에 그 말을 받고, 급하면 /pmx-auto stop이 이김 |
+| 4회차: "자율작업 끝내줘", "중지해줘", "아니", "I'll do it later"를 놓침 (세 자리, 모두 급하지 않음) | accepted | 낱말을 더하고 예외를 더 좁힘 |
+| 4회차: 명령이 도는 사이의 취소는 AI가 읽지 못함 (fresh-3 자리) | accepted | 위키의 한계에 적음. 급하면 /pmx-auto stop |
 
 ### Fresh start decision
 
