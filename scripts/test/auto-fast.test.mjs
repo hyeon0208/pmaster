@@ -477,7 +477,7 @@ test("open-ci-not-counted: the same finding three times holds the task, whatever
     const [task] = x.run.tasks;
     assert.equal(task.status, "held");
     assert.equal(x.sessions.length, 3);
-    assert.match(task.heldReason, /the same problem 3 times: open critical finding \S+-r1-1$/);
+    assert.match(task.heldReason, /the same problem 3 times: 1 open critical finding\(s\): \S+-r1-1$/);
     assert.doesNotMatch(JSON.stringify([task.heldReason, task.attempts]), /lost order/, "these go into a public report");
   }
 });

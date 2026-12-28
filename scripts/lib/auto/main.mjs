@@ -2058,7 +2058,7 @@ class Runner {
       // What is counted, with the reason to hold for. Where CI judges, each open finding is a problem of its own: sig has no
       // numbers, so another finding of the same reviewer looks the same in it. Its title stays out of the reason, which a
       // public report shows.
-      const problems = new Map((checks.ciAlone ? openNow : []).map((f) => [`finding: ${f.title} (${f.file ?? ""})`, `the same problem 3 times: open critical finding ${f.id}`]));
+      const problems = new Map((checks.ciAlone ? openNow : []).map((f) => [`finding: ${f.title} (${f.file ?? ""})`, `the same problem 3 times: 1 open critical finding(s): ${f.id}`]));
       if (ciBad()) problems.set(sig, `CI ${ciState} on ${head.slice(0, 12)}`);
       if (!problems.size) problems.set(sig, `the same problem 3 times: ${reasons[0]}`);
       for (const p of problems.keys()) failures.set(p, (failures.get(p) ?? 0) + 1);
