@@ -49,7 +49,11 @@ export function passedInSuite(command, root, suite) {
   }
   return m[3].trim().split(" ").every((f) => {
     if (!existsSync(path.join(root, f))) return false; // the tests can write to the list too
-    const tests = (suite.get(real(path.join(root, f))) ?? []).filter(named);
+    // The second file of a long one may have run half of its tests (testInTwo in scripts/test/side-by-side.mjs).
+    const second = f.replace(/(\.test\.[cm]?js)$/, "-2$1");
+    const ran = [f, ...(existsSync(path.join(root, second)) ? [second] : [])].map((one) => suite.get(real(path.join(root, one))));
+    if (ran.includes(undefined)) return false;
+    const tests = ran.flat().filter(named);
     return tests.length > 0 && tests.every((t) => t.pass === true);
   });
 }

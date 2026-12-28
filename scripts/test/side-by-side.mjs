@@ -4,11 +4,14 @@
 // --test-name-pattern work as with node's own test(); how long a test itself took is told below it.
 import { test as nodeTest } from "node:test";
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 const PARTS = 4;
 const part = process.env.PMX_TEST_PART;
 delete process.env.PMX_TEST_PART; // not for the processes that a test starts
+const inTwo = process.env.PMX_TEST_IN_TWO === "1";
+delete process.env.PMX_TEST_IN_TWO;
 const REPORTER = `--test-reporter=${new URL("side-by-side-reporter.mjs", import.meta.url).href}`;
 const parts = [];
 const names = new Set();
@@ -29,7 +32,7 @@ const naming = process.execArgv.flatMap((a, i, all) => {
 // Starts one part. What it returns gives the result of a test by its name.
 function start(n) {
   const { NODE_TEST_CONTEXT, ...env } = process.env;
-  const child = spawn(process.execPath, [...naming, REPORTER, process.argv[1]], { env: { ...env, PMX_TEST_PART: String(n) }, stdio: ["ignore", "inherit", "inherit", "pipe", "ipc"] });
+  const child = spawn(process.execPath, [...naming, REPORTER, process.argv[1]], { env: { ...env, PMX_TEST_PART: String(n), ...(inTwo && { PMX_TEST_IN_TWO: "1" }) }, stdio: ["ignore", "inherit", "inherit", "pipe", "ipc"] });
   const results = new Map();
   const waiting = new Map();
   let ended;
@@ -62,7 +65,7 @@ export function test(name, ...rest) {
     if (n === Number(part)) nodeTest(name, ...rest);
     return;
   }
-  const where = new Error().stack.split("\n")[2].trim(); // node names this file as the place of every test
+  const where = new Error().stack.split("\n").slice(1).find((line) => !line.includes(import.meta.url)).trim(); // node names this file as the place of every test
   nodeTest(name, async (t) => {
     // The first test that node picks starts them all.
     if (!parts.length) for (let i = 0; i < PARTS; i++) parts.push(start(i));
@@ -72,4 +75,27 @@ export function test(name, ...rest) {
     if (r.todo !== undefined) t.todo(r.todo);
     if (r.error) throw new Error(`${r.error}\nthe test is ${where}`);
   });
+}
+
+// test() for a file that is too long even so. CI shares the suite by files (scripts/lib/verify/suite-part.mjs), so there two
+// files run the tests of <name>.test.mjs, half each: that one and <name>-2.test.mjs, which only imports it. Anywhere else
+// the first runs them all and the second none.
+const [, own, second] = /([^/\\]+?)(-2)?\.test\.mjs$/.exec(process.argv[1] ?? "") ?? [];
+let given = 0;
+
+export function testInTwo(name, ...rest) {
+  if (!given) checkSecond();
+  const half = given++ % 2;
+  if (inTwo ? half === (second ? 1 : 0) : !second) test(name, ...rest);
+}
+
+// Without it half of the tests would not run in CI, and nothing would say so.
+function checkSecond() {
+  const file = `${own}-2.test.mjs`;
+  let text = "";
+  try {
+    text = readFileSync(process.argv[1].replace(/(-2)?\.test\.mjs$/, "-2.test.mjs"), "utf8");
+  } catch {}
+  if (!text.split("\n").includes(`import "./${own}.test.mjs";`)) throw new Error(`side-by-side: ${file} has to import ./${own}.test.mjs, to run half of its tests in CI`);
+  if (second && !inTwo && part === undefined) console.log(`${file}: ${own}.test.mjs runs them all, and only CI shares them between the two`);
 }
