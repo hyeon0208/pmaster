@@ -97,7 +97,8 @@ export function onPrompt(input, env = process.env, root = env.CLAUDE_PROJECT_DIR
   }
   // In a background window the answer to the start screen is judged by the transcript, which may not have this prompt yet.
   if (!attended(env) && !(inCliWindow(env) && input.transcript_path && !RESUME_WORDS.test(args))) return { block: t.personOnly };
-  if (!gitConfig(readCfg(root)).autoMerge) return { block: t.off };
+  const git = gitConfig(readCfg(root));
+  if (!git.autoMerge) return { block: git.mergeInto === "dev" ? t.offDev : t.off };
   if (RESUME_WORDS.test(args)) {
     const run = readJson(paths(dir).run);
     if (!run || run.status === "done") return { block: t.nothingToResume };

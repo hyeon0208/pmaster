@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-26 -->
+<!-- updated: 2026-12-28 -->
 
 AI 코딩 agent(Claude Code 우선)가 만들기 전에 내 뜻을 제대로 이해했는지 먼저 확인하고, "다 했다"는 AI의 말 대신 증거로 완료를 판정하며, agent의 컨텍스트에는 스킬을 적게 두는 작업 방식이다.
 
@@ -64,7 +64,7 @@ flowchart LR
 |---|---|
 | 기능의 intent와 acceptance 항목 | 항상 승인 |
 | 디자인, 큰 변경의 계획, 되돌리기 어려운 결정 | 승인 |
-| 커밋과 push | `scripts/land`가 출력한 명령을 실행(기본). `git.autoCommit` / `git.autoPush`면 AI가 한다 |
+| 커밋과 push | `scripts/land`가 출력한 명령을 실행(기본). `scripts/pmx-config ai`가 AI가 어디까지 할지 묻는다: 명령만 보여 주기, 커밋, PR까지, 밤샘 자동 병합까지 |
 | `main`이나 `dev`에 합치기 | 항상: 출력된 합치기 명령을 실행하거나 pull request를 merge |
 | 테스트 삭제, 승인된 acceptance 항목 변경 | 검토. 그때까지 verify가 계속 실패 |
 | 배포, 데이터 삭제, 외부 메시지 | 항상. guard가 배포 명령을 막는다 |
@@ -103,7 +103,7 @@ flowchart LR
 | 디자인 단계 | AI가 쓰는 HTML 페이지, 없음 | — | Pen |
 | 프로젝트 설정 | `pmx-init`(새 프로젝트), `pmx-adopt`(기존 프로젝트) | `pmx-update`(pmaster 새 릴리스 가져오기) | — |
 | 문서 | 영어, 한국어, 중국어 | — | — |
-| 커밋과 push | `scripts/land`가 출력한 명령을 사람이 실행(기본). `git.autoCommit`, `git.autoPush`면 AI | — | — |
+| 커밋과 push | `scripts/land`가 출력한 명령을 사람이 실행(기본). `scripts/pmx-config ai`에서 고른 단계까지는 AI | — | — |
 | 병렬 세션(`scripts/pmx-session`) | — | tmux, Herdr, cmux | 그 밖의 터미널: 실행할 명령을 출력 |
 | `pmx-review`에서 다른 모델의 검토(`scripts/review`, 한꺼번에 보내기는 `scripts/cross-review`, 기본 꺼짐, 모델이 못 맡는 자리는 Claude가 대신) | — | Gemini, OpenRouter, Groq, Codex CLI(ChatGPT 구독으로도 됨, 프로젝트마다 한 번 물음), OpenAI 호환 | — |
 

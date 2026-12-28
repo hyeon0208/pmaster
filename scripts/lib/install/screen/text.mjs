@@ -1,5 +1,7 @@
 // Every text of the pmx-init wizard, in the three document languages. Questions and options are keyed as in
 // ../answers.mjs; the wizard's own questions (size, shape, structure, projectsDir, out) are here only.
+import { TEXT as LEVEL_TEXT } from "../../auto/text.mjs";
+
 const TREES = {
   "feature-layered": (t) => ["order/            " + t.order, "  api/              " + t.request, "  application/      " + t.handle, "  domain/           " + t.rules, "  infrastructure/   " + t.store, "payment/          " + t.payment, "  ..."],
   hexagonal: (t) => ["order/            " + t.order, "  domain/           " + t.rules, "  application/      " + t.jobs, "    PlaceOrder", "    port/OrderStore", "  adapter/          " + t.outside, "    in/web/  out/db/"],
@@ -31,7 +33,7 @@ export const TEXT = {
     after: {
       made: (n, out) => "만들었습니다: " + out + " (파일 " + n + "개, 첫 커밋 포함)",
       github: (out) => "GitHub에 올리려면 빈 저장소를 먼저 만들고, 터미널에서 직접 실행하세요 (" + out + "):",
-      crossLater: "나중에 켜기", next: "다음에 할 일", git: "AI의 커밋과 push는 workflow.config.json의 git.autoCommit, git.autoPush에서 언제든 바꿀 수 있습니다.",
+      crossLater: "나중에 켜기", next: "다음에 할 일", git: "AI가 어디까지 할지는 터미널에서 scripts/pmx-config ai 로 언제든 바꿀 수 있습니다.",
       cross: { title: "다른 AI 검토", ask: "기획과 코드를 다른 AI에게도 검토받을까요?", options: { false: { label: "나중에", lines: ["지금은 켜지 않습니다."] }, true: { label: "지금 설정하기", lines: ["검토할 AI를 고릅니다.", "켜면 기획과 코드 변경이 그 AI 회사로 전송됩니다."] } } },
     },
     q: {
@@ -61,6 +63,7 @@ export const TEXT = {
       infra: { title: "서버 환경", ask: "서버 환경을 코드로 관리할까요?", options: {
         terraform: { label: "Terraform 사용", lines: ["서버와 데이터베이스 설정을 파일로 남깁니다."] },
         none: { label: "쓰지 않음", lines: ["서버 환경 파일을 만들지 않습니다."] } } },
+      aiLevel: { title: "AI가 할 일", ask: "AI가 어디까지 해도 될까요?", options: { ...LEVEL_TEXT.ko.config.levels, own: { label: "직접 정하기", lines: ["합치는 방식, PR, 커밋, push를 하나씩 고릅니다."] } } },
       gitMode: { title: "작업 방식", ask: "끝난 작업을 어떻게 합칠까요?", options: {
         fast: { label: "빠르게 (혼자)", lines: ["작업 브랜치에서 main으로 바로 합칩니다.", "PR은 없고, 커밋은 AI가 명령만 보여 줍니다."] },
         team: { label: "팀으로 (여럿)", lines: ["PR로 확인한 뒤 dev에 합칩니다.", "커밋과 push는 AI가 명령만 보여 줍니다."] },
@@ -87,7 +90,7 @@ export const TEXT = {
     after: {
       made: (n, out) => "Created: " + out + " (" + n + " files, with the first commit)",
       github: (out) => "To put it on GitHub, create an empty repository, then run these yourself in a terminal (" + out + "):",
-      crossLater: "Turn it on later", next: "Next", git: "Change what the AI may commit and push at any time: git.autoCommit and git.autoPush in workflow.config.json.",
+      crossLater: "Turn it on later", next: "Next", git: "Change how far the AI may go at any time, in a terminal: scripts/pmx-config ai",
       cross: { title: "Cross review", ask: "Should other AI models review plans and code too?", options: { false: { label: "Later", lines: ["It stays off for now."] }, true: { label: "Set it up now", lines: ["You pick the AI models.", "Plans and code changes are then sent to those companies."] } } },
     },
     q: {
@@ -117,6 +120,7 @@ export const TEXT = {
       infra: { title: "Infrastructure", ask: "Keep the server environment as code?", options: {
         terraform: { label: "Use Terraform", lines: ["Server and database settings are kept in files."] },
         none: { label: "No", lines: ["No environment files are made."] } } },
+      aiLevel: { title: "The AI may", ask: "How far may the AI go?", options: { ...LEVEL_TEXT.en.config.levels, own: { label: "Choose myself", lines: ["Pick the way of merging, pull requests, commits and pushes one by one."] } } },
       gitMode: { title: "Way of working", ask: "How should finished work be merged?", options: {
         fast: { label: "Fast (solo)", lines: ["From the work branch straight into main.", "No pull request; the AI only shows the commit commands."] },
         team: { label: "Team", lines: ["Into dev, after a check in a pull request.", "The AI only shows the commit and push commands."] },
@@ -143,7 +147,7 @@ export const TEXT = {
     after: {
       made: (n, out) => "已创建：" + out + "（" + n + " 个文件，含首次提交）",
       github: (out) => "要放到 GitHub，请先创建空仓库，再在终端里亲自运行（" + out + "）：",
-      crossLater: "以后开启", next: "下一步", git: "AI 能否提交和 push，可随时在 workflow.config.json 的 git.autoCommit、git.autoPush 中修改。",
+      crossLater: "以后开启", next: "下一步", git: "AI 能做到哪一步，可随时在终端运行 scripts/pmx-config ai 修改。",
       cross: { title: "其他 AI 评审", ask: "也让其他 AI 评审计划和代码吗？", options: { false: { label: "以后再说", lines: ["现在不开启。"] }, true: { label: "现在设置", lines: ["选择负责评审的 AI。", "开启后，计划和代码改动会发送给这些公司。"] } } },
     },
     q: {
@@ -173,6 +177,7 @@ export const TEXT = {
       infra: { title: "服务器环境", ask: "用代码管理服务器环境吗？", options: {
         terraform: { label: "使用 Terraform", lines: ["把服务器和数据库设置保存为文件。"] },
         none: { label: "不使用", lines: ["不创建服务器环境文件。"] } } },
+      aiLevel: { title: "AI 权限", ask: "允许 AI 做到哪一步？", options: { ...LEVEL_TEXT.zh.config.levels, own: { label: "自己决定", lines: ["逐个选择合并方式、PR、提交和 push。"] } } },
       gitMode: { title: "工作方式", ask: "完成的工作如何合并？", options: {
         fast: { label: "快速（一个人）", lines: ["从工作分支直接合并到 main。", "没有 PR，AI 只显示提交命令。"] },
         team: { label: "团队", lines: ["通过 PR 检查后合并到 dev。", "AI 只显示提交和 push 命令。"] },

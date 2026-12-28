@@ -8,6 +8,20 @@ When a feature adds a key, it updates the schema and this table in the same chan
 
 Old keys `branchStrategy`, `mainAutoCommit`, `mainLanding` and `autoPush` (before git-modes) fail `check:config`, which prints the `git` block that behaves the same and the `scripts/pmx-init --mode` command to switch.
 
+**How far the AI may go.** `scripts/pmx-config ai`, run by a person in a terminal outside Claude Code, asks one question and sets the `git` values below. It shows what changed and offers to commit it.
+
+| Step | `aiLevel` | `needPR` | `autoCommit` | `autoPush` | `autoMerge` |
+|---|---|---|---|---|---|
+| Show commands only | `show` | as it was | `false` | `false` | `false` |
+| Commit | `commit` | as it was | `true` | `false` | `false` |
+| Up to a pull request | `pr` | `true` | `true` | `true` | `false` |
+| Up to overnight merging | — | `true` | `true` | `true` | `true` |
+
+- Values that match no step are shown as your own settings. `mergeInto` never changes, and with `dev` the last step cannot be picked: autonomous work always merges into `main`.
+- The commit holds only `workflow.config.json`. Where `mergeInto` takes only pull requests it goes on a new branch, `chore/ai-level-<step>`. Changing your mind there commits again on that branch, until its pull request is merged. A step you picked but did not commit leaves nothing behind when you pick another. On the branch of other work, or when the file has other uncommitted changes, nothing is committed and the commands are shown.
+- `scripts/pmx-config auto` is the same question with the last step picked. `scripts/pmx-config auto on` and `auto off` change `git.autoMerge` alone.
+- A new project asks it in the wizard. In an answers file (`scripts/pmx-init --answers`, also with `--adopt`) write `aiLevel`, alone or with `mergeInto`. It is not kept in the project, which has the `git` block. `auto` is refused there: only a person turns merging on.
+
 | Key | Type | Default | Owner feature | Meaning |
 |---|---|---|---|---|
 | `maxIterations` | integer ≥ 1 | 3 | verify-loop | Times in a row the Stop hook may block a stop on a failed `scripts/verify`, or on one that does not end a minute before the hook's `timeout` in `.claude/settings.json`; then it allows the stop and records the cause in `progress.md`. Not used where CI judges the pull requests: the Stop hook runs no verify there |
@@ -17,7 +31,7 @@ Old keys `branchStrategy`, `mainAutoCommit`, `mainLanding` and `autoPush` (befor
 | `git.needPR` | boolean | `false` | git-modes | `true`: work reaches `mergeInto` only through a pull request a person merges (`pmx-init --github` makes GitHub require it), and in a project with a pull request template `scripts/land` needs the text written from it (`--body .pmaster/pr/<task>.md`). `false`: a person runs `git merge --ff-only` and pushes; pre-push allows that fast-forward push of `mergeInto` (never a force push, never the other of `main`/`dev`) |
 | `git.autoCommit` | boolean | `false` | git-modes | `false`: the AI never commits (the guard blocks `git commit`, `cherry-pick`, `revert`, `am`). `scripts/land` verifies the working tree and prints the commits for a person: criteria and tests first (`test: <feature> acceptance criteria`), then the change. verify checks red from its own recorded failing run (`.pmaster/state/red.json`, with test file hashes; changed tests are rerun without the implementation and must fail there). `true`: the AI commits on the feature branch |
 | `git.autoPush` | boolean | `false` | git-modes | `true`: the AI pushes the feature branch and, with `needPR`, opens the pull request. `false`: it prints the command (the guard blocks `git push` and `gh pr create`). Never `main` or `dev`. No effect while `autoCommit` is false |
-| `git.autoMerge` | boolean | `false` | autonomous-work | `true`: autonomous work (`/pmx-auto`, started by a person) may merge into `main` after its merge gate passes (`docs/wiki/policy/autonomous-merge.md`). It has to be on in your folder and in `main` on GitHub. `false`: `/pmx-auto` does not start. Outside autonomous work the AI never merges. The AI cannot change it: a pull request that changes it is refused by the merge gate. Change it with `scripts/pmx-config auto` |
+| `git.autoMerge` | boolean | `false` | autonomous-work | `true`: autonomous work (`/pmx-auto`, started by a person) may merge into `main` after its merge gate passes (`docs/wiki/policy/autonomous-merge.md`). It has to be on in your folder and in `main` on GitHub. `false`: `/pmx-auto` does not start. Outside autonomous work the AI never merges. The AI cannot change it: a pull request that changes it is refused by the merge gate. Change it with `scripts/pmx-config ai` or `auto` |
 | `auto.parallel` | integer 1–4 | 2 | split-work-run | How many tasks autonomous work (`/pmx-auto`) makes at the same time when they do not overlap (`files`, `feature` and `depends` in `TASKS.md`; a task without files is made alone). They are merged one by one either way. 1: one task after another. The start screen shows the number and the pairs, and a person can name another number for one run. Leave it at 1 when tasks share something their folders do not keep apart, such as a fixed port or a database, or when the project's install scripts write git settings: the folders share them, so the other task sees a change until the step ends and it is put back |
 | `sessions.newTerminal` | boolean | `true` | parallel-sessions | `true`: `scripts/pmx-session open <task>` starts `claude` in a new terminal session (tmux, Herdr, cmux) in the task's worktree. `false`, or a terminal it does not know: it prints the command to run instead |
 | `sessions.closeWhenDone` | boolean | `false` | parallel-sessions | `false`: the session's window stays when `claude` ends, since it may hold something important. `true`: it closes |

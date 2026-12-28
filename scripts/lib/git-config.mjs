@@ -16,6 +16,14 @@ export const MODE_HELP = {
   team: "team (gitflow): feature branch -> dev through a pull request; main moves when a person releases. The AI does not commit or push.",
   custom: "custom: choose mergeInto, needPR, autoCommit and autoPush yourself.",
 };
+// How far the AI may go (ai-level): one answer sets these; the other values stay. A step below pull requests leaves
+// needPR alone: whether work goes through one is the project's rule, not what the AI may do.
+export const LEVELS = {
+  show: { autoCommit: false, autoPush: false, autoMerge: false },
+  commit: { autoCommit: true, autoPush: false, autoMerge: false },
+  pr: { needPR: true, autoCommit: true, autoPush: true, autoMerge: false },
+  auto: { needPR: true, autoCommit: true, autoPush: true, autoMerge: true },
+};
 export const OLD_KEYS = ["branchStrategy", "mainAutoCommit", "mainLanding", "autoPush"];
 const VALUES = ["mergeInto", "needPR", "autoCommit", "autoPush"];
 
@@ -68,6 +76,25 @@ export const needsPullRequest = (g, branch) => !(branch === g.mergeInto && !g.ne
 // The mode the values amount to: a preset name when they equal it, otherwise custom.
 export function modeOf(g) {
   return Object.keys(PRESETS).find((m) => VALUES.every((k) => PRESETS[m][k] === g[k])) ?? "custom";
+}
+
+// How far the AI may go is a person's answer: whatever turns merging on calls requirePerson first.
+export const isAgentSession = (env = process.env) => Boolean(env.CLAUDECODE);
+export function requirePerson(env = process.env) {
+  if (isAgentSession(env)) throw new Error("only a person sets how far the AI may go (git.autoMerge)");
+}
+
+// The config with a whole git block: the old keys, or nothing at all, written as the block that behaves the same.
+export function withGitBlock(cfg) {
+  if (cfg.git) return cfg;
+  const next = withMode(cfg, "custom");
+  return { ...next, git: { ...next.git, mode: modeOf(next.git) } };
+}
+
+// The step these settings amount to, or null when a person set them another way.
+export function levelOf(cfg) {
+  const g = gitConfig(withGitBlock(cfg));
+  return Object.keys(LEVELS).find((l) => Object.entries(LEVELS[l]).every(([k, v]) => g[k] === v)) ?? null;
 }
 
 export const oldKeysIn = (cfg) => OLD_KEYS.filter((k) => cfg && Object.hasOwn(cfg, k));
@@ -125,6 +152,14 @@ export function withMode(cfg, mode) {
   }
   place();
   return out;
+}
+
+// New config object with the git values of a step (LEVELS).
+export function withLevel(cfg, level) {
+  const next = withMode(cfg, "custom");
+  const { autoMerge, ...values } = { ...next.git, ...LEVELS[level] };
+  const isWritten = autoMerge || Object.hasOwn(cfg.git ?? {}, "autoMerge");
+  return { ...next, git: { ...values, mode: modeOf(values), ...(isWritten ? { autoMerge } : {}) } };
 }
 
 export function setModeMain(argv) {

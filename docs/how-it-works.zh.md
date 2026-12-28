@@ -77,7 +77,7 @@ verify 失败期间，Stop hook 阻止代理停止，最多 `maxIterations` 次�
 
 ## 落地与 Git 模式
 
-每个任务从 `git.mergeInto` 创建功能分支。`fast`：分支不经 pull request 进入 `main`。`team`：通过 pull request 进入 `dev`，`main` 在人发布时移动。`custom`：自己的取值。默认情况下 AI 既不提交也不推送：`scripts/land` 验证工作区，并输出供人运行的提交（先标准和测试，后变更）以及合并或 pull request 命令。用 `scripts/pmx-init --mode <mode>` 切换。
+每个任务从 `git.mergeInto` 创建功能分支。`fast`：分支不经 pull request 进入 `main`。`team`：通过 pull request 进入 `dev`，`main` 在人发布时移动。`custom`：自己的取值。默认情况下 AI 既不提交也不推送：`scripts/land` 验证工作区，并输出供人运行的提交（先标准和测试，后变更）以及合并或 pull request 命令。AI 能做到哪一步（只显示命令、提交、到 PR 为止、到夜间自动合并为止）由人用 `scripts/pmx-config ai` 回答一个问题来决定；模式用 `scripts/pmx-init --mode <mode>` 切换。
 
 ## 代理与评审
 

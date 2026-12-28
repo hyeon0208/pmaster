@@ -77,7 +77,7 @@ The Stop hook blocks the agent from stopping while verify fails, up to `maxItera
 
 ## Landing and git modes
 
-Every task gets a feature branch from `git.mergeInto`. `fast`: the branch goes to `main` without a pull request. `team`: it goes to `dev` by pull request, and `main` moves when a person releases. `custom`: your own values. By default the AI neither commits nor pushes: `scripts/land` verifies the working tree and prints the commits (criteria and tests first, then the change) and the merge or pull request command for a person to run. Switch with `scripts/pmx-init --mode <mode>`.
+Every task gets a feature branch from `git.mergeInto`. `fast`: the branch goes to `main` without a pull request. `team`: it goes to `dev` by pull request, and `main` moves when a person releases. `custom`: your own values. By default the AI neither commits nor pushes: `scripts/land` verifies the working tree and prints the commits (criteria and tests first, then the change) and the merge or pull request command for a person to run. How far the AI may go (show commands, commit, up to a pull request, up to overnight merging) is one question a person answers with `scripts/pmx-config ai`; the mode is switched with `scripts/pmx-init --mode <mode>`.
 
 ## Agents and judges
 

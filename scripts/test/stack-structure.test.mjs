@@ -194,7 +194,7 @@ test("sst-screen: the structure is asked only for a server that has several, and
   for (const [keys, asked] of [[["down", "down"], false], [[], true]]) {
     const t = await wizard("en", { columns: 100, rows: 50 });
     const seen = [];
-    for (let k; (k = questionIn(t, q)) && k !== "gitMode";) {
+    for (let k; (k = questionIn(t, q)) && k !== "aiLevel";) {
       seen.push(k);
       await t.press(...(k === "name" ? ["shop"] : k === "shape" ? keys : []), "enter");
     }

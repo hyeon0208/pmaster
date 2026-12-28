@@ -1,0 +1,86 @@
+{
+  "feature": "ai-level",
+  "items": [
+    {
+      "id": "one-answer-sets-the-rest",
+      "description": "네 단계 가운데 하나를 고르면 커밋, push, PR, 자동 병합 값이 한 번에 맞춰지고 다른 설정은 그대로다",
+      "steps": [
+        "scripts/pmx-config ai의 질문에서 단계를 하나씩 고른다",
+        "autoCommit, autoPush, autoMerge가 그 단계의 값이 되고, PR까지와 밤샘 자동 병합까지는 needPR이 켜진다",
+        "앞의 두 단계는 needPR을, 모든 단계는 mergeInto와 git 밖의 설정을 바꾸지 않는다",
+        "바뀐 설정이 workflow.schema.json에 맞는다",
+        "dev에 합치는 프로젝트에서는 밤샘 자동 병합까지를 고를 수 없고 까닭이 보인다"
+      ],
+      "verify": "node --test --test-name-pattern '^one-answer-sets-the-rest:' scripts/test/ai-level.test.mjs"
+    },
+    {
+      "id": "shows-where-you-are",
+      "description": "질문은 지금 단계를 보이고, Enter만 치면 아무것도 바뀌지 않는다. 어느 단계에도 맞지 않는 설정은 직접 맞춘 설정이라고 보인다",
+      "steps": [
+        "네 단계를 하나씩 고른 뒤 다시 열면 그 단계로 보이고, 직접 맞춘 프로젝트는 직접 맞춘 설정으로 보인다",
+        "네 단계의 설명과 바뀐 값의 전후가 프로젝트의 문서 언어로 보인다",
+        "ai에서 Enter만 치면 파일이 그대로다",
+        "ai와 auto에서 입력이 끊기면 파일이 그대로다"
+      ],
+      "verify": "node --test --test-name-pattern '^shows-where-you-are:' scripts/test/ai-level.test.mjs"
+    },
+    {
+      "id": "commit-on-the-spot",
+      "description": "바꾼 자리에서 커밋할지 묻고, 예라고 하면 설정 파일만 커밋한다. 바로 올릴 수 없는 브랜치에서는 새 브랜치에 커밋한다",
+      "steps": [
+        "다른 파일을 스테이지해 둔 채 단계를 바꾸고 예라고 답한다",
+        "커밋에는 workflow.config.json만 있고 다른 파일은 그대로 스테이지되어 있다",
+        "PR이 필요한 프로젝트의 합치는 브랜치(main, dev)에서는 새 브랜치에 커밋되고 원래 브랜치는 그대로이며, 올리고 PR을 여는 명령이 보인다",
+        "아니라고 하면 커밋하지 않고 직접 칠 명령을 보인다",
+        "먼저 고쳐 둔 다른 변경이 섞인 설정 파일은 커밋하지 않고 알린다",
+        "다른 작업의 브랜치에서는 커밋을 묻지 않고, 합치는 브랜치로 가서 같은 단계를 고르면 묻는다",
+        "새 브랜치 이름이 이미 있거나 커밋이 거절되면 원래 브랜치에 있고 바꾼 설정은 파일에 남으며 까닭이 보인다"
+      ],
+      "verify": "node --test --test-name-pattern '^commit-on-the-spot:' scripts/test/ai-level.test.mjs"
+    },
+    {
+      "id": "new-project-asks-once",
+      "description": "새 프로젝트의 설정 화면은 작업 방식 대신 이 질문 하나를 하고, 고른 단계대로 프로젝트를 만든다. 예전 방식은 직접 정하기 아래에 남는다",
+      "steps": [
+        "세 언어에서 설정 화면을 끝까지 가며 네 단계를 하나씩 고른다",
+        "fast, team, custom 질문은 나오지 않고 만들 프로젝트의 git 설정이 그 단계와 같다",
+        "직접 정하기를 고르면 예전 질문이 이어진다"
+      ],
+      "verify": "node --test --test-name-pattern '^new-project-asks-once:' scripts/test/ai-level.test.mjs"
+    },
+    {
+      "id": "conversation-asks-the-same",
+      "description": "대화로 만들거나 연결할 때도 같은 질문을 하고, 답 파일의 aiLevel 하나가 git 설정이 된다",
+      "steps": [
+        "새 프로젝트와 연결하는 프로젝트의 답 파일에 aiLevel을 적는다",
+        "git 설정이 그 단계와 같고, 연결하는 프로젝트의 dev는 남는다",
+        "gitMode, needPR, autoCommit, autoPush를 함께 적거나 모르는 값을 적으면 거절한다",
+        "aiLevel이 없는 예전 답 파일의 결과는 그대로다",
+        "pmx-start와 pmx-adopt 스킬이 이 질문을 하라고 한다"
+      ],
+      "verify": "node --test --test-name-pattern '^conversation-asks-the-same:' scripts/test/ai-level.test.mjs"
+    },
+    {
+      "id": "auto-off-leads-here",
+      "description": "자율 작업이 꺼져 있을 때 /pmx-auto를 치면 이 질문을 여는 명령과 고를 것, 그다음 할 일을 알려 준다. 그 명령은 밤샘 자동 병합까지를 미리 골라 둔 질문을 연다",
+      "steps": [
+        "autoMerge가 꺼진 프로젝트에서 /pmx-auto를 친다",
+        "세 언어 모두 명령, 고를 단계의 이름, main에 머지해야 한다는 것이 보인다",
+        "scripts/pmx-config auto의 질문에서 Enter를 치면 밤샘 자동 병합까지가 된다"
+      ],
+      "verify": "node --test --test-name-pattern '^auto-off-leads-here:' scripts/test/ai-level.test.mjs"
+    },
+    {
+      "id": "only-a-person-changes-it",
+      "description": "AI는 이 명령이나 답 파일로 자기 권한을 넓히지 못하고 거절된다",
+      "steps": [
+        "Claude Code 안(CLAUDECODE)에서 가짜 터미널을 붙여 ai와 auto를 실행한다",
+        "거절되고 파일이 그대로다",
+        "터미널이 아닐 때도 거절된다",
+        "답 파일의 aiLevel \"auto\"는 거절되고 사람이 칠 명령을 알려 준다",
+        "guard는 autoMerge가 꺼져 있어도 AI가 이 명령을 실행하거나 tmux 같은 도구로 치는 것을 막고, cross-review와 이 명령을 말하기만 하는 글은 막지 않는다"
+      ],
+      "verify": "node --test --test-name-pattern '^only-a-person-changes-it:' scripts/test/ai-level.test.mjs"
+    }
+  ]
+}
