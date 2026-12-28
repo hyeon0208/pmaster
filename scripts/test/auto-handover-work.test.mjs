@@ -4,10 +4,10 @@
 import { test } from "./side-by-side.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { onPrompt, statusText } from "../lib/auto/hook.mjs";
+import { approvalOf, onPrompt, statusText } from "../lib/auto/hook.mjs";
 import * as runner from "../lib/auto/main.mjs";
 import { waiting, wait } from "../lib/auto/queue.mjs";
 import { paths, pendingStart, pidAlive, readJson, stateDir, writeJson } from "../lib/auto/state.mjs";
@@ -206,6 +206,17 @@ function project() {
       const r = await t.handOver(tasks, before);
       assert.equal(r.code, 0, r.all);
       return r.all;
+    },
+    // A person types /pmx-auto and picks [start] on the screen that prepare made of this list.
+    async starts(tasks) {
+      writeFileSync(list, JSON.stringify({ tasks, parallel: 1 }));
+      writeJson(p.pending, { promptId: "p1", sessionId: "s1", words: "T-1, T-2", at: new Date().toISOString() });
+      const r = await t.command("prepare", "--tasks", list);
+      assert.equal(r.code, 0, r.all);
+      writeJson(p.approval, approvalOf(readJson(p.pending)));
+      const child = spawn(process.execPath, [path.join(dir, "scripts", "lib", "auto", "main.mjs"), "run", "--root", dir], { cwd: dir, env: { ...env, PMX_AUTO_RUNNER: "1" }, stdio: ["ignore", openSync(path.join(state, "runner.log"), "a"), "ignore"] });
+      started.add(child.pid);
+      writeJson(p.start, { pid: child.pid, at: new Date().toISOString() });
     },
     command: (...args) => new Promise((resolve) => {
       const child = spawn(path.join(dir, "scripts", "pmx-auto"), args, { cwd: dir, env });
@@ -694,6 +705,7 @@ for (const [when, waits] of [["now", false], ["behind a run", true]]) {
     t.branch("feat/order", [["the order", { "order.js": "order\n" }]], "feat/cart");
     t.g("checkout", "-q", "main");
     t.mainMoves({ "cart.js": "better cart\n", "TASKS.md": DONE_2 }); // merged as one commit
+    t.mainMoves({ "cart.js": "the best cart\n" }); // and changed by somebody since
     if (waits) {
       t.leader("T-1", "hold; work");
       await t.handsOver([task(1)]);
@@ -705,6 +717,86 @@ for (const [when, waits] of [["now", false], ["behind a run", true]]) {
     t.is({ "T-3": "merged" });
     assert.equal(t.read("log-T-3").trim(), "the order");
     assert.doesNotMatch(t.read("told-T-3"), /conflicts/);
+  });
+}
+
+// A person merged the first commit of feat/cart and T-2 is finished on main; the second commit is only on the branch.
+const CART = { "cart.js": "cart\n", "debug.js": "debug\n" };
+function mergedInPart(t, second) {
+  t.branch("feat/cart", [["the cart", CART]]);
+  second(t);
+  t.g("commit", "-qm", "a fix of the cart");
+  t.branch("feat/order", [["the order", { "order.js": "order\n" }]], "feat/cart");
+  t.g("checkout", "-q", "main");
+}
+const addsFix = (t) => (t.put("cart-fix.js", "fix\n"), t.g("add", "-A"));
+const PART = { ...CART, "TASKS.md": DONE_2 };
+
+for (const [name, second] of [["adds a file", addsFix], ["takes a file out again", (t) => t.g("rm", "-q", "debug.js")]]) {
+  test(`queue-next: a branch that a person merged only in part keeps out what is built on it (the rest ${name})`, async () => {
+    const t = project();
+    mergedInPart(t, second);
+    t.mainMoves(PART);
+    const r = await t.handOver([task(2, { from: "feat/cart" }), task(3, { from: "feat/order" })]);
+    assert.notEqual(r.code, 0, r.all);
+    for (const why of [T.start.leftOutWhy.rest("Cart"), T.start.leftOutWhy.needs("T-2")]) assert.ok(r.all.includes(why), r.all);
+    t.nothingStarted();
+  });
+}
+
+test("queue-next: a branch that a person merges in part while it waits keeps out what is built on it", async () => {
+  const t = project();
+  mergedInPart(t, addsFix);
+  t.leader("T-1", "hold; work");
+  await t.handsOver([task(1)]);
+  await t.atWork("T-1");
+  await t.handsOver([task(2, { from: "feat/cart" }), task(3, { from: "feat/order" }), task(4)]);
+  t.mainMovesAfterRun(PART);
+  t.flag("go-T-1");
+  const run = await t.ended();
+  t.is({ "T-4": "merged" });
+  assert.deepEqual(leftOut(run), { "T-2": T.start.leftOutWhy.rest("Cart"), "T-3": T.start.leftOutWhy.needs("T-2") });
+});
+
+test("queue-next: what a held task's branch has and main does not is not left behind by work that needs it", async () => {
+  const t = project();
+  mergedInPart(t, addsFix);
+  t.leader("T-2", "answer='BLOCKED: x'");
+  t.leader("T-1", "hold; work");
+  await t.handsOver([task(2, { from: "feat/cart" }), task(1)]);
+  await t.atWork("T-1");
+  // T-3 brings the commits of that branch itself; T-4 only says that it needs them.
+  await t.handsOver([task(3, { from: "feat/order" }), task(4, { depends: ["T-2"], dependsWhy: "uses the cart" })]);
+  t.mainMovesAfterRun(PART);
+  t.flag("go-T-1");
+  const run = await t.ended();
+  t.is({ "T-3": "merged" });
+  assert.equal(t.onMain("cart-fix.js"), "fix\n");
+  assert.deepEqual(leftOut(run), { "T-4": T.start.leftOutWhy.needs("T-2") });
+});
+
+const RETITLED_2 = DONE_2.replace("Cart", "Shopping cart");
+for (const [name, first] of [
+  ["held", async (t) => {
+    t.leader("T-2", "answer='BLOCKED: x'");
+    await t.handsOver([task(2), task(1)]);
+  }],
+  ["left out", (t) => t.handsOver([task(2), task(1)], "T-1 을 하자")],
+  ["held, in words of its own on the start screen", async (t) => {
+    t.leader("T-2", "answer='BLOCKED: x'");
+    await t.starts([{ ...task(2), title: "The cart of the shop" }, task(1)]);
+  }],
+]) {
+  test(`queue-next: work that needs a task of the run before starts when main finished that one under a new title (${name})`, async () => {
+    const t = project();
+    t.leader("T-1", "hold; work");
+    await first(t);
+    await t.atWork("T-1");
+    await t.handsOver([task(3, { depends: ["T-2"], dependsWhy: "uses the cart" }), task(4)]);
+    t.mainMovesAfterRun({ "TASKS.md": RETITLED_2 });
+    t.flag("go-T-1");
+    await t.ended();
+    t.is({ "T-3": "merged", "T-4": "merged" });
   });
 }
 

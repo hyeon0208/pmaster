@@ -151,8 +151,15 @@ function sameTask(title, line) {
   return titles.map((x) => nameOf(x, line.id)).includes(nameOf(title, line.id));
 }
 
+// Whether main has this very task of a list under its number: by the title in the list, or the one that the folder has for it.
+export function isOnMain(root, onMain, task) {
+  const titles = [task.title, titledByFolder(root, [task])[0].task.title];
+  return onMain.some((l) => l.id && l.id === numberOf(task.id) && titles.some((x) => sameTask(x, l)));
+}
+
 // Whether main has finished this very task: the number alone does not say so, since this folder may have it for another one.
-export const hasFinished = (onMain, { id, title }) => isFinished(onMain, id) && onMain.some((l) => l.id === numberOf(id) && sameTask(title, l));
+// sameAsMain: it was main's when it was accepted (planOf), so a new title there since then makes no other task of it.
+export const hasFinished = (onMain, { id, title, sameAsMain }) => isFinished(onMain, id) && (Boolean(sameAsMain) || onMain.some((l) => l.id === numberOf(id) && sameTask(title, l)));
 
 // Whether the talk was about another task than the one of this line: the list's title was said, or, when the AI put it in other
 // words, at least half of the words that the line does not have were said next to the number.
@@ -168,29 +175,32 @@ function otherTask({ listTitle, titleSaidAnyLength, wordsNearNumber }, line) {
 // The folder may be behind main, so this compares with main's TASKS.md (onMain: its lines): when the work is handed over, and
 // again when its turn comes after a run. task.handed: what the hook saw, { inFolder, openInFolder, listTitle, listWhy } and cameUp;
 // sameAsMain: main had this very task when it was accepted, so a new title there since then makes no other task of it.
-// What main has finished is not done again, and a number that the folder does not have is looked up there.
+// What main has finished is not done again, and a number that the folder does not have is looked up there. A task without a
+// number is only looked up among what main has finished, by its title.
 // stale: main could not be fetched now. texts: the words that say where a task was found.
 // A number alone says nothing about a task that is not written down anywhere, and a title that was said under a number that
 // main has for another task means that other task was not. A branch that the task goes on from says itself which one it is.
 export function handedOver({ all, tasks }, onMain, { stale, texts }) {
-  return tasks.map((task) => {
-    const { inFolder, openInFolder, numberSaid, titleSaid, listTitle, listWhy, sameAsMain } = task.handed;
-    const id = numberOf(task.id);
-    const own = onMain.filter((l) => l.id && l.id === id);
+  return tasks.map((handedTask) => {
+    const { inFolder, openInFolder, numberSaid, titleSaid, listTitle, listWhy, sameAsMain } = handedTask.handed;
+    const id = numberOf(handedTask.id);
+    const own = onMain.filter((l) => (id ? l.id === id : sameTask(listTitle, l)));
+    if (!id && (own.length > 1 || own.some(isOpen))) own.length = 0; // which one, or whether it is finished, is not known
     const hasTitle = (l) => nameOf(listTitle, id) === "" || sameTask(listTitle, l);
     const line = own.find(isOpen) ?? own.find(hasTitle) ?? own[0];
     const titled = !line || hasTitle(line);
     const same = titled || Boolean(sameAsMain);
     const done = Boolean(line) && !isOpen(line);
+    const found = !inFolder && Boolean(line);
+    const task = { ...handedTask, handed: { ...handedTask.handed, sameAsMain: Boolean(line) && same } };
     const out = (kind, of) => ({ task, why: { kind, of }, there: done && same });
     if (!same && !(inFolder && task.from && !done) && otherTask(task.handed, line)) return out("other", line.title);
     if (!inFolder && !line && id && (numberSaid || all) && !titleSaid) return out("noNumber", stale);
     if (!numberSaid && !titleSaid && !(all && (inFolder ? openInFolder : line))) return out("unsaid");
     if (done) return out("done", line.title);
-    const found = !inFolder && Boolean(line);
     const notes = [...(found ? [texts.foundOnMain] : []), ...(titled ? [] : [inFolder ? texts.onMainAs(line.title) : texts.listedAs(listTitle)])];
     const why = squash(listWhy) && notes.length ? `${listWhy} (${notes.join(", ")})` : listWhy; // one that is missing stays missing: the list is refused for it
-    return { task: { ...task, ...(found && { id, title: line.title }), why, handed: { ...task.handed, sameAsMain: found || (Boolean(line) && same) } }, why: null, there: false };
+    return { task: { ...task, ...(found && { id, title: line.title }), why, handed: { ...task.handed, sameAsMain: found || task.handed.sameAsMain } }, why: null, there: false };
   });
 }
 

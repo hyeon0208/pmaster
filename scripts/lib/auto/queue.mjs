@@ -57,7 +57,7 @@ const tasksOf = (entries) => entries.flatMap((e) => e.data.tasks);
 export function notStarted(dir, entries, why) {
   const file = paths(dir).notStarted;
   for (const { lang, data } of entries) {
-    writeJson(file, [...(readJson(file) ?? []), { tasks: data.tasks.map(({ id, title }) => ({ id, title })), why }]);
+    writeJson(file, [...(readJson(file) ?? []), { tasks: data.tasks.map(({ id, title, sameAsMain }) => ({ id, title, sameAsMain })), why }]);
     notify(textOf(lang).notify.nextNotStarted, `${namesOf(data.tasks)}: ${why}`);
   }
 }

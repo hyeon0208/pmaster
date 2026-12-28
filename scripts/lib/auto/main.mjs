@@ -44,7 +44,7 @@ import { savedAnswer, withCodex } from "../review/subscription.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
 import { BASE_CHECKS, branchRules, changedPaths, checksAt, ciChecksAlone, ciState, failedLogs, lightChange, notRun, readCi, watched } from "./ci.mjs";
 import { addCheck, checkNote, failedText, keepCheck } from "./check-logs.mjs";
-import { handedOver, hasFinished, listFile, spent, stoppedSince } from "./words.mjs";
+import { handedOver, hasFinished, isOnMain, listFile, spent, stoppedSince } from "./words.mjs";
 import { appendLine, clearStop, isStopped, paths, pendingStart, readJson, readLines, repoKey, runAlive, setStop, stateDir, writeJson } from "./state.mjs";
 
 export const TASK_HOURS = 4;
@@ -533,7 +533,7 @@ export function pruneRuns(runsDir, current, keep = KEEP_RUNS) {
 // work handed over in words (saidAt) what was picked and left out.
 // An approval from before parallel makes them one at a time. takesWaiting: its runner starts what waits behind it (queue.mjs).
 export function runFromApproval(approval) {
-  return { id: runId(), status: "running", words: approval.words, reviewers: approval.reviewers, lang: approval.lang, codex: approval.codex ?? null, parallel: approval.parallel ?? 1, tasks: approval.tasks.map((t, i) => ({ id: t.id ?? `t${i + 1}`, title: t.title, why: t.why ?? "", beside: t.beside ?? [], depends: t.depends ?? [], dependsWhy: t.dependsWhy ?? "", ...(t.from && { from: t.from }), status: "todo", shas: [] })), takesWaiting: true, merged: [], startedAt: new Date().toISOString(), mainCi: null, ...(approval.saidAt ? { saidAt: approval.saidAt, leftOut: approval.leftOut } : {}) };
+  return { id: runId(), status: "running", words: approval.words, reviewers: approval.reviewers, lang: approval.lang, codex: approval.codex ?? null, parallel: approval.parallel ?? 1, tasks: approval.tasks.map((t, i) => ({ id: t.id ?? `t${i + 1}`, title: t.title, why: t.why ?? "", beside: t.beside ?? [], depends: t.depends ?? [], dependsWhy: t.dependsWhy ?? "", ...(t.from && { from: t.from }), ...(t.sameAsMain && { sameAsMain: true }), status: "todo", shas: [] })), takesWaiting: true, merged: [], startedAt: new Date().toISOString(), mainCi: null, ...(approval.saidAt ? { saidAt: approval.saidAt, leftOut: approval.leftOut } : {}) };
 }
 
 // The merge gate's facts for one review round, from what the runner collected; the reviewer count is the round's plan
@@ -2247,13 +2247,15 @@ const needs = (of) => (of ? { kind: "needs", of } : null);
 // The checked task list of a file the model wrote: { tasks, leftOut, notes, reviewers, parallel, pairs, codex, data }, or
 // { error } (none: every task was left out). handover: set when a person handed the work over in words. whyNot: for each task why
 // it is not part of that, or null. there: for each task whether main has finished it. missing: the task that one needs and that
-// was not merged before it (work that waited).
+// was not merged before it (work that waited). sameAsMain of a task: main has this very one under its number now (hasFinished).
 function planOf(root, lang, data, handover = null) {
   const fail = (error) => ({ error });
   const list = Array.isArray(data) ? data : data.tasks;
   if (!Array.isArray(list) || !list.length || list.some((t) => !oneLine(t.title))) return fail("tasks must be a non-empty list of { id, title, why }");
   // Every text is one visible line, on the screen and in what the leader gets (start-binding).
   const listed = list.map((t) => ({ ...t, id: oneLine(t.id) || undefined, title: oneLine(t.title), why: oneLine(t.why), depends: t.depends?.map(oneLine), dependsWhy: oneLine(t.dependsWhy), after: [].concat(t.after ?? []).map(oneLine), files: [].concat(t.files ?? []).map(oneLine), from: t.from === undefined ? undefined : { branch: oneLine(t.from) } }));
+  const onMain = tasksOnMain(root);
+  for (const t of listed) t.sameAsMain = t.handed ? t.handed.sameAsMain : isOnMain(root, onMain, t);
   const notes = [].concat(data.notes ?? []).map(oneLine);
   // A task with depends is skipped when those are not merged, so the person sees why on the start screen (auto-guard).
   const noWhy = listed.filter((t) => t.depends?.length && !t.dependsWhy);
@@ -2265,7 +2267,10 @@ function planOf(root, lang, data, handover = null) {
   // Without a start screen the reasons are all a person can check later, in the report.
   const noReason = handover ? listed.filter((t) => !t.why) : [];
   if (noReason.length) return fail(`${noReason.map((t) => t.id ?? t.title).join(", ")}: "why" is missing (why this task was picked)`);
-  const said = leaveOut(listed, (t, i) => handover?.whyNot?.[i] ?? needs(handover?.missing?.(t)) ?? (t.from && personOnlyIn(root, ORIGIN_MAIN, t.from.sha).length ? { kind: "personOnly" } : null), handover?.there);
+  // A branch may have more than what was merged of it. Then not all of a finished task is on main.
+  const there = listed.map((t, i) => Boolean(handover?.there?.[i]) && (!t.from || cameToMain(root, t.from.sha)));
+  const rest = (i) => (handover?.there?.[i] && !there[i] ? { kind: "rest", of: listed[i].title } : null);
+  const said = leaveOut(listed, (t, i) => rest(i) ?? handover?.whyNot?.[i] ?? needs(handover?.missing?.(t)) ?? (t.from && personOnlyIn(root, ORIGIN_MAIN, t.from.sha).length ? { kind: "personOnly" } : null), there);
   const going = said.kept.filter((t) => handover?.going?.(t));
   if (going.length) {
     said.kept = said.kept.filter((t) => !going.includes(t)).map((t) => ({ ...t, after: t.after.filter((id) => !going.some((g) => g.id === id)) }));
@@ -2298,6 +2303,30 @@ function planOf(root, lang, data, handover = null) {
 }
 
 const isAncestor = (root, a, b) => git(root, "merge-base", "--is-ancestor", a, b).ok;
+
+// Whether everything of a branch came to main: its commits, or others with the same content (squashed, rebased). For those,
+// main had at some time since the branch began what merging the branch into an earlier main gives, in every file that a commit
+// of the branch changed. "Merging it now changes nothing" would not do: a commit that takes out again what an earlier one
+// added changes nothing either, and main would keep what it took out. false when git cannot tell.
+function cameToMain(root, sha) {
+  if (isAncestor(root, sha, ORIGIN_MAIN)) return true;
+  const list = (...args) => git(root, "--literal-pathspecs", ...args).out.split(/[\n\0]/).filter(Boolean);
+  const main = new Set(list("rev-list", "--first-parent", ORIGIN_MAIN));
+  const began = list("rev-list", "--first-parent", sha).find((c) => main.has(c));
+  if (!began) return false;
+  const files = [...new Set(list("log", "-z", "--first-parent", "--diff-merges=first-parent", "--no-renames", "--name-only", "--format=", `${began}..${sha}`))];
+  const contentOf = (tree) => {
+    const r = git(root, "ls-tree", "-r", "-z", "--full-tree", tree, "--", ...files);
+    return r.ok ? r.out : tree; // like no other
+  };
+  const states = [began, ...list("rev-list", "--reverse", "--first-parent", `${began}..${ORIGIN_MAIN}`, "--", ...files)].map((commit) => ({ commit, content: contentOf(commit) }));
+  return states.some(({ commit }, i) => {
+    const merged = git(root, "merge-tree", "--write-tree", commit, sha);
+    if (!merged.ok) return false;
+    const content = contentOf(merged.out);
+    return states.slice(i + 1).some((later) => later.content === content);
+  });
+}
 
 // The branches that tasks go on from ("from"): each gets its commit, the one in pins (work that waited) or the one it has
 // now. A branch that holds the commits of another task's branch cannot be merged without that task, so it depends on it.
@@ -2379,7 +2408,7 @@ export async function runnerTook(dir, pid, wait = START_MS) {
 }
 
 const lineOf = (lang, { task, why }) => `${namesOf([task])} (${textOf(lang).start.leftOutWhy[why.kind](why.of)})`;
-const kept = (lang, leftOut) => leftOut.map(({ task, why }) => ({ id: task.id, title: task.title, why: textOf(lang).start.leftOutWhy[why.kind](why.of) }));
+const kept = (lang, leftOut) => leftOut.map(({ task, why }) => ({ id: task.id, title: task.title, ...(task.sameAsMain && { sameAsMain: true }), why: textOf(lang).start.leftOutWhy[why.kind](why.of) }));
 const carries = (tasks) => tasks.some((t) => t.from);
 const unready = (root, tasks) => readiness(root, { carries: carries(tasks) }).filter((i) => i.ok === false);
 
@@ -2468,7 +2497,8 @@ async function handover(dir, lang, file) {
 
 // What happened to other tasks since this entry was handed over, from the runs since, what those left out, and what was not
 // started. going: the task is merged by now. missing: the task by id that this one needs (in its depends, or its branch holds the
-// commits) and that is not merged; main has the last word on that. One of the same entry is no such task: the run waits for it.
+// commits) and that is not merged. Main has the last word on that, but what the branch of a finished one still has is missing
+// too, unless this one brings those commits itself. One of the same entry is no such task: the run waits for it.
 // merged: the commits of the branches whose tasks were merged, also those that were merged when it was handed over.
 function sinceThen(root, dir, { behind, data, merged: before = [] }) {
   const runsDir = path.join(dir, "runs");
@@ -2476,9 +2506,15 @@ function sinceThen(root, dir, { behind, data, merged: before = [] }) {
   const all = [...runs.flatMap((r) => [...r.tasks, ...(r.leftOut ?? [])]), ...vainOf(dir).flatMap((x) => x.tasks)];
   const lines = tasksOnMain(root);
   const merged = new Set(all.filter((x) => x.status === "merged").map((x) => x.id));
-  const open = all.filter((x) => x.id && !merged.has(x.id) && !hasFinished(lines, x));
+  const others = all.filter((x) => x.id && !merged.has(x.id));
   const together = (t, id) => t.depends?.includes(id) && data.tasks.some((x) => x.id === id);
-  const missing = (t) => open.find((x) => x.id !== t.id && !together(t, x.id) && (t.depends?.includes(x.id) || (x.from && t.from && isAncestor(root, x.from.sha, t.from.sha) && !isAncestor(root, x.from.sha, ORIGIN_MAIN))))?.id;
+  const lacks = (t, x) => {
+    const needsIt = t.depends?.includes(x.id);
+    const holdsIt = x.from && t.from && isAncestor(root, x.from.sha, t.from.sha);
+    if (hasFinished(lines, x)) return needsIt && x.from && !holdsIt && !cameToMain(root, x.from.sha);
+    return needsIt || (holdsIt && !isAncestor(root, x.from.sha, ORIGIN_MAIN));
+  };
+  const missing = (t) => others.find((x) => x.id !== t.id && !together(t, x.id) && lacks(t, x))?.id;
   return { missing, going: (t) => merged.has(t.id), merged: [...before, ...all.filter((x) => x.status === "merged" && x.from).map((x) => x.from.sha)] };
 }
 

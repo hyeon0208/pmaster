@@ -224,6 +224,8 @@ test("number-not-ours: a task that the folder still has open and main has finish
     staysOut("T-9 를 하자", task("T-9", "Search"), WHY.done("Search"), { folder }),
     staysOut("안녕", task("T-9", "Search"), WHY.done("Search"), { folder, words: ALL }),
     staysOut("안녕", task("T-9", "Search"), WHY.unsaid(), { folder }),
+    staysOut("Search 를 하자", { title: "Search", why: "why" }, WHY.done("Search"), { folder }), // the AI wrote no number
+    staysOut("Search 를 하자", { title: "Search", why: "why" }, WHY.done("Search")),
   ]);
 });
 
