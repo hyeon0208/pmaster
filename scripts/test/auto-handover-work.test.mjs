@@ -189,9 +189,9 @@ function project() {
       }
     },
     // A person says it in the window, the AI writes the list and calls the command, as the hook and the command see it.
-    async handOver(tasks) {
+    async handOver(tasks, before = "T-1, T-2, T-3, T-4 를 하자") {
       const line = (text) => JSON.stringify({ parentUuid: null, isSidechain: false, uuid: `u${said}`, timestamp: new Date(Date.now() - said-- * 60_000).toISOString(), entrypoint: "cli", sessionId: "s1", type: "user", message: { role: "user", content: text }, origin: { kind: "human" }, promptSource: "typed" });
-      writeFileSync(talk, `${line("T-1, T-2, T-3, T-4 를 하자")}\n${line(WORDS)}\n`);
+      writeFileSync(talk, `${line(before)}\n${line(WORDS)}\n`);
       writeFileSync(list, JSON.stringify({ tasks, parallel: 1 }));
       const hook = spawnSync(process.execPath, [path.join(REPO, "scripts", "lib", "guard.mjs")], {
         cwd: dir, encoding: "utf8", env: { ...env, ...WINDOW, CLAUDE_PROJECT_DIR: dir },
@@ -202,8 +202,8 @@ function project() {
       if (existsSync(p.start)) started.add(readJson(p.start).pid);
       return r;
     },
-    async handsOver(tasks) {
-      const r = await t.handOver(tasks);
+    async handsOver(tasks, before) {
+      const r = await t.handOver(tasks, before);
       assert.equal(r.code, 0, r.all);
       return r.all;
     },
@@ -614,6 +614,57 @@ test("queue-next: a branch built on one that the run before merged brings only i
   t.is({ "T-2": "merged" });
   assert.equal(t.read("log-T-2").trim(), "the cart");
 });
+
+const DONE_2 = `${TASKS_MD.replace(/^- \[ \] T-2 .*\n/m, "")}- [x] T-2 [backend] Cart -> files: T-2.js -> verify: x\n`;
+const leftOut = (run) => Object.fromEntries(run.leftOut.map((x) => [x.id, x.why]));
+
+test("queue-next: a task that main has finished by its turn is not done again, and what needed it starts", async () => {
+  const t = project();
+  t.leader("T-1", "hold; work");
+  await t.handsOver([task(1)]);
+  await t.atWork("T-1");
+  await t.handsOver([task(2), task(3, { depends: ["T-2"], dependsWhy: "uses the cart" })]);
+  t.mainMovesAfterRun({ "TASKS.md": DONE_2 });
+  t.flag("go-T-1");
+  const run = await t.ended();
+  t.is({ "T-3": "merged" });
+  assert.equal(t.read("told-T-2"), "");
+  assert.deepEqual(leftOut(run), { "T-2": T.start.leftOutWhy.done("Cart") });
+});
+
+test("queue-next: a number that main gave to another task by its turn is not started", async () => {
+  const t = project();
+  t.leader("T-1", "hold; work");
+  await t.handsOver([task(1)]);
+  await t.atWork("T-1");
+  await t.handsOver([{ id: "T-5", title: "Refund rules", why: "why T-5" }], "T-5 Refund rules 를 하자");
+  t.mainMovesAfterRun({ "TASKS.md": TASKS_MD.replace("## Completed", "- [ ] T-5 [backend] Search -> files: T-5.js -> verify: x\n## Completed") });
+  t.flag("go-T-1");
+  await t.ended();
+  assert.equal(t.read("told-T-5"), "");
+  assert.ok(t.status().includes(T.start.leftOutWhy.other("Search")), t.status());
+});
+
+for (const [when, waits] of [["now", false], ["behind a run", true]]) {
+  test(`queue-next: a branch built on one that a person merged brings only its own commits (${when})`, async () => {
+    const t = project();
+    t.branch("feat/cart", [["the cart", { "cart.js": "cart\n" }], ["a better cart", { "cart.js": "better cart\n" }]]);
+    t.branch("feat/order", [["the order", { "order.js": "order\n" }]], "feat/cart");
+    t.g("checkout", "-q", "main");
+    t.mainMoves({ "cart.js": "better cart\n", "TASKS.md": DONE_2 }); // merged as one commit
+    if (waits) {
+      t.leader("T-1", "hold; work");
+      await t.handsOver([task(1)]);
+      await t.atWork("T-1");
+    }
+    await t.handsOver([task(2, { from: "feat/cart" }), task(3, { from: "feat/order" })]);
+    t.flag("go-T-1");
+    await t.ended();
+    t.is({ "T-3": "merged" });
+    assert.equal(t.read("log-T-3").trim(), "the order");
+    assert.doesNotMatch(t.read("told-T-3"), /conflicts/);
+  });
+}
 
 for (const [name, reason] of [["a safety stop", "git config changed"], ["the usage limit", "weekly usage limit"]]) {
   test(`queue-next: after ${name} nothing that waits is started, and the person is told`, async () => {

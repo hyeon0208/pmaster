@@ -19,7 +19,7 @@ export const TEXT = {
       // How a plan says that no person confirmed a decision yet ("확인: 아직", pmx-plan); read in every language.
       unconfirmed: ["확인", "아직"],
       leftOut: (n) => `뺀 작업 ${n}개: 사람이 먼저 정해야 함. 정한 뒤 TASKS.md의 [decision]을 지우거나 작업을 끝낸 것으로 옮기고, 기능의 intent.md에는 확인한 사람과 날짜를 적어 main에 올리고 이 컴퓨터에도 받은(git pull) 다음 /pmx-auto를 다시 치면 됨`,
-      leftOutWhy: { decision: () => "사람이 정할 작업, [decision]", unconfirmed: (feature) => `기능 ${feature}의 되돌리기 어려운 결정을 사람이 아직 확인하지 않음`, behind: (id) => `${id}이(가) 먼저 정해져야 함`, unsaid: () => "이 대화에서 다루지 않은 작업", noNumber: (stale) => (stale ? "이 폴더와 마지막으로 받은 main의 TASKS.md에 없는 번호. main을 새로 받지 않아 그 뒤의 것은 보지 못함" : "이 폴더에도 GitHub의 main에도 TASKS.md에 없는 번호"), other: (title) => `main의 TASKS.md에서는 이 번호가 다른 작업임: ${title}`, done: (title) => `main에서 이미 끝난 작업: ${title}`, needs: (id) => `${id}이(가) 먼저 머지되어야 하는데 이번에 빠짐`, going: () => "이미 자율 작업이 맡은 작업", personOnly: () => "사람만 바꿀 수 있는 파일(.github/, workflow.config.json, .claude/settings.json)을 바꾼 브랜치" },
+      leftOutWhy: { decision: () => "사람이 정할 작업, [decision]", unconfirmed: (feature) => `기능 ${feature}의 되돌리기 어려운 결정을 사람이 아직 확인하지 않음`, behind: (id) => `${id}이(가) 먼저 정해져야 함`, unsaid: () => "이 대화에서 다루지 않은 작업", noNumber: (stale) => (stale ? "이 폴더와 마지막으로 받은 main의 TASKS.md에 없는 번호. main을 새로 받지 않아 그 뒤의 것은 보지 못함" : "이 폴더에도 GitHub의 main에도 TASKS.md에 없는 번호"), other: (title) => `대화에서 말한 제목이 main의 TASKS.md에 있는 이 번호의 제목과 달라 다른 작업으로 봄: ${title}`, done: (title) => `main에서 이미 끝난 작업: ${title}`, needs: (id) => `${id}이(가) 먼저 머지되어야 하는데 이번에 빠짐`, going: () => "이미 자율 작업이 맡은 작업", personOnly: () => "사람만 바꿀 수 있는 파일(.github/, workflow.config.json, .claude/settings.json)을 바꾼 브랜치" },
       from: (branch) => ` (브랜치 ${branch}에서 이어서)`,
       stacked: (id) => `${id}의 커밋을 담고 있음`,
       ends: (n) => `끝나는 때   ${n}개를 모두 main에 머지했을 때`,
@@ -51,6 +51,7 @@ export const TEXT = {
       harmless: "T-\\d+(?:번)?(?:은|는|을|를|도)?\\s*(?:하지\\s*[마말]\\S*|말고|빼고|제외하고)|(?:확인|질문|걱정)(?:은|는|을|를|도)?\\s*(?:하지\\s*[마말]\\S*|없이)|(?:묻|물어보|멈추|쉬|기다리)지\\s*[마말]\\S*|잠깐\\s*(?:자|쉬|나갔|다녀)\\S*|(?:^|(?<=[줘해놔요면][,\\s]+))나중에\\s*(?:볼|봐|확인|알려)|잊지\\s*[마말]\\S*|(?:문제|오류|에러)\\S*\\s*(?:있|생기|나)으?면\\s*(?:멈[춰추]\\S*|중단\\S*)|배포(?:는|도)?\\s*하지\\s*[마말]\\S*|기능(?:은|는)?\\s*필요\\s*없\\S*|(?:주문|결제|예약|구독)\\s*취소\\s*(?=기능|버튼|화면|페이지|처리|api)|취소\\s*(?=기능|버튼|화면|페이지|api)|(?:문제|빠짐)\\s*없이", // a no about something else (questions, one task), taken out first
       refuses: "자율\\s*작업(?:을|은|는)?\\s*(?:이제\\s*)?(?:끝내|빼고)|자율\\s*작업.*(?:중지|지(?:는|도)?\\s*[마말않]|말고|말아|대신|안\\s*(?:돼|되|해|할|하|돌)|보류|취소|그만|멈[춰추]|중단|없|싫|(?:다음에|내일)\\s*(?:부터\\s*)?(?:하|시작|진행)|잠깐|기다려|기\\s*전에|스[톱탑]|잊어|여기서\\s*(?:그냥\\s*)?(?:하|해|진행|계속)|아니|아냐|나중|직접|못)", // that sentence itself says no
       takesBack: "^아니(?=$|[\\s,.!])|중지|잠시만|관두|철회|마음\\s*(?:이\\s*)?바뀌|지(?:는|도)?\\s*[마말]|말아|안\\s*(?:돼|되|할래|해도)|취소|그만|멈[춰추]|중단|보류|됐어|직접\\s*할|내가\\s*할|나중에|(?:다음에|내일)\\s*(?:부터\\s*)?(?:하|시작|진행)|잠깐|기다려|기\\s*전에|스[톱탑]|잊어|여기서\\s*(?:그냥\\s*)?(?:하|해|진행|계속)|싫|아니(?:야|다)|아냐|필요\\s*없", // said after it
+      task: "^작업$", // a title that says no more names no task
       asks: "줄래|줄\\s*수|주(?:시)?겠|될까|할래|줘", // a question that asks for it
       all: "^(?!.*(?:(?:이|지금)\\s*대화|위(?:의|에)?\\s|방금|아까|이것|이거|말고|T-\\d(?!.*(?:빼|제외|외에))))(?:(?:.*(?:남은|나머지|다른)\\s*)?(?:작업|할\\s*일)(?:들)?(?:을|를|은|는)?\\s*(?:전부|모두)(?!\\s*(?:끝|완료|마[쳤치무]|했|됐))|.*(?:모든|전체)\\s*(?:남은\\s*)?(?:작업|할\\s*일)|(?:이제\\s*)?(?:나머지\\s*)?(?:전부|모두)\\s*(?:다\\s*)?자율)", // of the tasks, not "all checks passed"
     },
@@ -67,6 +68,7 @@ export const TEXT = {
       leftOut: "뺀 작업:",
       foundOnMain: "이 폴더에 없어 main의 TASKS.md에서 찾음",
       listedAs: (title) => `목록에는 "${title}"로 적혀 있었음`,
+      onMainAs: (title) => `main의 TASKS.md에서는 이 번호의 제목이 "${title}"임`,
       noReport: "보고서 주소는 /pmx-auto status에서 볼 수 있습니다.",
       stop: "창을 닫아도 계속됩니다. 멈추려면 /pmx-auto stop",
       together: (n) => `겹치지 않는 작업은 ${n}개까지 함께 만들고 하나씩 머지합니다.`,
@@ -397,7 +399,7 @@ export const TEXT = {
       why: (why) => `     Why: ${why}`,
       unconfirmed: ["confirmed", "not yet"],
       leftOut: (n) => `Left out: ${n}, a person has to decide first. Once decided, take [decision] off the task in TASKS.md or complete it, write who confirmed it and when in the feature's intent.md, bring that to main, pull it here (git pull) and type /pmx-auto again`,
-      leftOutWhy: { decision: () => "a person decides this, [decision]", unconfirmed: (feature) => `nobody confirmed a hard-to-reverse decision of the feature ${feature} yet`, behind: (id) => `${id} has to be decided first`, unsaid: () => "it did not come up in this conversation", noNumber: (stale) => (stale ? "TASKS.md does not have this number, here or on main as last fetched; main was not fetched now, so anything newer was not seen" : "TASKS.md does not have this number, here or on main on GitHub"), other: (title) => `on main this number is another task: ${title}`, done: (title) => `finished on main already: ${title}`, needs: (id) => `${id} has to be merged first and is left out this time`, going: () => "autonomous work has it already", personOnly: () => "its branch changes files that only a person may change (.github/, workflow.config.json, .claude/settings.json)" },
+      leftOutWhy: { decision: () => "a person decides this, [decision]", unconfirmed: (feature) => `nobody confirmed a hard-to-reverse decision of the feature ${feature} yet`, behind: (id) => `${id} has to be decided first`, unsaid: () => "it did not come up in this conversation", noNumber: (stale) => (stale ? "TASKS.md does not have this number, here or on main as last fetched; main was not fetched now, so anything newer was not seen" : "TASKS.md does not have this number, here or on main on GitHub"), other: (title) => `the title that came up is not the one this number has on main, so it counts as another task: ${title}`, done: (title) => `finished on main already: ${title}`, needs: (id) => `${id} has to be merged first and is left out this time`, going: () => "autonomous work has it already", personOnly: () => "its branch changes files that only a person may change (.github/, workflow.config.json, .claude/settings.json)" },
       from: (branch) => ` (goes on from the branch ${branch})`,
       stacked: (id) => `it holds the commits of ${id}`,
       ends: (n) => `Ends when     all ${n} are merged into main`,
@@ -428,6 +430,7 @@ export const TEXT = {
       harmless: "\\b(?:don't|do not|no need to|without)\\s+(?:ask|stop|wait|paus|deploy|forget)\\w*|\\bwhile\\s+I'm\\s+(?:not\\s+here|away|asleep)\\b|\\bI'll\\s+(?:check|look|review|read)\\s+(?:\\w+\\s+){0,3}later\\b|\\bstop\\s+if\\s+(?:something|anything|there|it\\s+fails|tests?)\\b|\\b(?:no|without)\\s+(?:more\\s+|any\\s+)?questions?\\b|\\b(?:not|n't)\\s+(?:yet\\s+)?(?:done|finished|started|merged)\\b|\\bcancel(?=\\s+(?:button|page|screen|feature|flow|link|order))|\\bdo\\s+not\\s+do\\s+T-\\d+|\\b(?:except|but not|not)\\s+T-\\d+", // a no about something else (questions, one task), taken out first
       refuses: "\\b(?:no|not|don't|never|without|instead|rather|hold off|later|before)\\b[^,;]*\\bautonomous|\\b(?:cancel|stop|pause|skip)\\s+(?:(?:the|this|that|all|my|any)\\s+)*autonomous|autonomous\\s+work.*\\b(?:no|not|don't|never|cancel|stop|instead|hold off|wait|later)\\b", // that sentence itself says no
       takesBack: "^no(?=$|[,.!])|\\bignore (?:it|that)\\b|\\bchanged my mind\\b|\\b(?:don't|do not|stop|cancel|never ?mind|forget (?:it|that)|hold off|hold on|hang on|skip (?:it|that)|wait|later|not now|no longer|myself|pause)\\b", // said after it
+      task: "^tasks?$", // a title that says no more names no task
       asks: "\\b(?:can|could|will|would)\\s+you\\b|\\bplease\\b", // a question that asks for it
       all: "^(?!.*(?:\\b(?:this|our) conversation\\b|\\b(?:discussed|mentioned|listed)\\b|\\babove\\b|\\bthese\\b|\\bthose\\b|\\bT-\\d(?!.*\\bleft out)))(?:.*\\b(?:all|every)\\s+(?:(?:of|the|my|our|remaining|open|other|left)\\s+)*(?:tasks?|work|items?)\\b(?!\\s+(?:is|are|was|were|has|have|on|for)\\b)|.*\\beverything\\s+(?:left|remaining|else|that's left|that is left)\\b)", // of the tasks, not "all checks passed"
     },
@@ -444,6 +447,7 @@ export const TEXT = {
       leftOut: "Left out:",
       foundOnMain: "not in this folder, found in TASKS.md on main",
       listedAs: (title) => `the list called it "${title}"`,
+      onMainAs: (title) => `in TASKS.md on main this number is called "${title}"`,
       noReport: "The address of the report is in /pmx-auto status.",
       stop: "It goes on when this window is closed. To stop it: /pmx-auto stop",
       together: (n) => `Tasks that do not overlap are made up to ${n} at a time and merged one by one.`,
@@ -774,7 +778,7 @@ export const TEXT = {
       why: (why) => `     理由：${why}`,
       unconfirmed: ["确认", "尚未"],
       leftOut: (n) => `未列入的任务 ${n} 个：需要先由人决定。决定后，去掉 TASKS.md 中的 [decision] 或将该任务标为完成，在功能的 intent.md 中写明确认人和日期，合并到 main，在本机拉取（git pull），然后重新输入 /pmx-auto`,
-      leftOutWhy: { decision: () => "由人决定的任务，[decision]", unconfirmed: (feature) => `功能 ${feature} 中难以撤回的决定尚未经人确认`, behind: (id) => `需要先决定 ${id}`, unsaid: () => "本次对话中没有提到的任务", noNumber: (stale) => (stale ? "此文件夹和上次获取的 main 的 TASKS.md 中都没有这个编号。这次没有重新获取 main，因此没有看到之后的内容" : "此文件夹和 GitHub 的 main 的 TASKS.md 中都没有这个编号"), other: (title) => `在 main 的 TASKS.md 中，这个编号是另一个任务：${title}`, done: (title) => `main 上已完成的任务：${title}`, needs: (id) => `需要先合并 ${id}，而它这次未列入`, going: () => "已交给自主工作的任务", personOnly: () => "该分支修改了只有人才能修改的文件（.github/、workflow.config.json、.claude/settings.json）" },
+      leftOutWhy: { decision: () => "由人决定的任务，[decision]", unconfirmed: (feature) => `功能 ${feature} 中难以撤回的决定尚未经人确认`, behind: (id) => `需要先决定 ${id}`, unsaid: () => "本次对话中没有提到的任务", noNumber: (stale) => (stale ? "此文件夹和上次获取的 main 的 TASKS.md 中都没有这个编号。这次没有重新获取 main，因此没有看到之后的内容" : "此文件夹和 GitHub 的 main 的 TASKS.md 中都没有这个编号"), other: (title) => `对话中提到的标题与 main 的 TASKS.md 中这个编号的标题不同，视为另一个任务：${title}`, done: (title) => `main 上已完成的任务：${title}`, needs: (id) => `需要先合并 ${id}，而它这次未列入`, going: () => "已交给自主工作的任务", personOnly: () => "该分支修改了只有人才能修改的文件（.github/、workflow.config.json、.claude/settings.json）" },
       from: (branch) => `（从分支 ${branch} 继续）`,
       stacked: (id) => `包含 ${id} 的提交`,
       ends: (n) => `结束条件  ${n} 个任务全部合并到 main`,
@@ -805,6 +809,7 @@ export const TEXT = {
       harmless: "(?:不要|别|不用)(?:再)?(?:问|停|等|担心)[^，、；,]{0,2}|取消(?=按钮|功能|页面|订单)|不错", // a no about something else (questions, one task), taken out first
       refuses: "(?:不|别|取消|停止)[^，、；,]*自主工作|自主工作.*(?:不|别|取消|停|算了|以后|明天)", // that sentence itself says no
       takesBack: "不要|别|取消|停|算了|等等|等一下|明天再|以后再|先不|不做|不用|我自己", // said after it
+      task: "^任务$", // a title that says no more names no task
       asks: "能|可以|请|吧", // a question that asks for it
       all: "^(?!.*(?:(?:这次|本次|这个)对话|刚才|上面|这[些两三几]|T-\\d))(?:.*(?:任务|工作)(?:全部|都)(?!完|已|结束|做完)|.*(?:全部|所有)(?:的)?(?:剩下的?|剩余的?|其余的?)?(?:任务|工作))", // of the tasks, not "all checks passed"
     },
@@ -821,6 +826,7 @@ export const TEXT = {
       leftOut: "未列入的任务：",
       foundOnMain: "此文件夹中没有，在 main 的 TASKS.md 中找到",
       listedAs: (title) => `列表中写为“${title}”`,
+      onMainAs: (title) => `在 main 的 TASKS.md 中，这个编号的标题是“${title}”`,
       noReport: "报告地址可在 /pmx-auto status 中查看。",
       stop: "关闭窗口后仍会继续。停止请用 /pmx-auto stop",
       together: (n) => `互不重叠的任务最多同时进行 ${n} 个，逐个合并。`,

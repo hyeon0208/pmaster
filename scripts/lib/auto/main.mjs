@@ -22,7 +22,7 @@ import { prTemplate, prTextFile, readBody } from "../pr-body.mjs";
 import { apartVars, exactRevertOf, ORIGIN_MAIN, PATCH } from "../verify/git.mjs";
 import { LEFTOVER_MS, runLimited } from "../verify/limited.mjs";
 import { mainCheckout } from "../mistakes.mjs";
-import { parseTaskLines } from "../task-records.mjs";
+import { isFinished, parseTaskLines } from "../task-records.mjs";
 import { runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
 import { copyOf, copyProblem, dropFolder, folderOf, nameSuffix, personOf, publicWords, withoutLogin } from "./copy.mjs";
 import { publish, titleOf, whyEnded } from "./report.mjs";
@@ -2246,7 +2246,8 @@ const NOT_HERE = "pmx-auto: several tasks are at work, and this folder is none o
 const needs = (of) => (of ? { kind: "needs", of } : null);
 // The checked task list of a file the model wrote: { tasks, leftOut, notes, reviewers, parallel, pairs, codex, data }, or
 // { error } (none: every task was left out). handover: set when a person handed the work over in words. whyNot: for each task why
-// it is not part of that, or null. missing: the task that one needs and that was not merged before it (work that waited).
+// it is not part of that, or null. isDone: whether main has finished the task of that number. missing: the task that one needs
+// and that was not merged before it (work that waited).
 function planOf(root, lang, data, handover = null) {
   const fail = (error) => ({ error });
   const list = Array.isArray(data) ? data : data.tasks;
@@ -2264,7 +2265,7 @@ function planOf(root, lang, data, handover = null) {
   // Without a start screen the reasons are all a person can check later, in the report.
   const noReason = handover ? listed.filter((t) => !t.why) : [];
   if (noReason.length) return fail(`${noReason.map((t) => t.id ?? t.title).join(", ")}: "why" is missing (why this task was picked)`);
-  const said = leaveOut(listed, (t, i) => handover?.whyNot?.[i] ?? needs(handover?.missing?.(t)) ?? (t.from && personOnlyIn(root, ORIGIN_MAIN, t.from.sha).length ? { kind: "personOnly" } : null));
+  const said = leaveOut(listed, (t, i) => handover?.whyNot?.[i] ?? needs(handover?.missing?.(t)) ?? (t.from && personOnlyIn(root, ORIGIN_MAIN, t.from.sha).length ? { kind: "personOnly" } : null), handover?.isDone);
   const going = said.kept.filter((t) => handover?.going?.(t));
   if (going.length) {
     said.kept = said.kept.filter((t) => !going.includes(t)).map((t) => ({ ...t, after: t.after.filter((id) => !going.some((g) => g.id === id)) }));
@@ -2335,16 +2336,28 @@ function findBranches(root, listed, lang, { pins, merged = [] }) {
 // The lines of TASKS.md on main, as this computer fetched it last.
 const tasksOnMain = (root) => parseTaskLines(git(root, "show", `${ORIGIN_MAIN}:TASKS.md`).out);
 
-// The list in two: kept, and leftOut with why (first). A task that needs one of those left out waits with it.
-function leaveOut(listed, first) {
+// Whether main has what a task that is left out was to do: another task under its number is no such thing.
+const isThere = (isDone, { task, why }) => why.kind !== "other" && Boolean(task.id) && isDone(task.id);
+// The list in two: kept, and leftOut with why (first). A task that needs one of those left out waits with it, unless main has
+// that one finished already: then nothing is missing, and it needs it no more.
+function leaveOut(listed, first, isDone = () => false) {
   const why = new Map(listed.map((t, i) => [t, first(t, i)]).filter(([, x]) => x));
   const leftId = (id) => [...why.keys()].some((t) => t.id === id);
+  const there = (id) => [...why].some(([task, x]) => task.id === id && isThere(isDone, { task, why: x }));
+  const lacks = (id) => leftId(id) && !there(id);
   for (let more = true; more;) {
-    const next = listed.find((t) => !why.has(t) && t.depends?.some(leftId));
-    if (next) why.set(next, { kind: "needs", of: next.depends.find(leftId) });
+    const next = listed.find((t) => !why.has(t) && t.depends?.some(lacks));
+    if (next) why.set(next, { kind: "needs", of: next.depends.find(lacks) });
     more = Boolean(next);
   }
-  return { kept: listed.filter((t) => !why.has(t)).map((t) => ({ ...t, after: t.after.filter((id) => !leftId(id)) })), leftOut: listed.filter((t) => why.has(t)).map((task) => ({ task, why: why.get(task) })) };
+  return { kept: listed.filter((t) => !why.has(t)).map((t) => ({ ...t, depends: t.depends?.filter((id) => !there(id)), after: t.after.filter((id) => !leftId(id)) })), leftOut: listed.filter((t) => why.has(t)).map((task) => ({ task, why: why.get(task) })) };
+}
+
+// The list that a person handed over in words, judged by main as this computer has it now: { data, whyNot, isDone } for planOf.
+function judgedByMain(root, lang, { all, data }, stale) {
+  const lines = tasksOnMain(root);
+  const judged = handedOver({ all, tasks: data.tasks }, lines, { stale, texts: textOf(lang).handover });
+  return { data: { ...data, tasks: judged.map((x) => x.task) }, whyNot: judged.map((x) => x.why), isDone: (id) => isFinished(lines, id) };
 }
 
 const GRANT_MS = 5 * 60_000;
@@ -2397,11 +2410,11 @@ async function handover(dir, lang, file) {
   let { ahead, busy } = await look();
   if (busy) return refuse(t.busy, statusText(dir, lang));
   const stale = Boolean(ahead || await newestMain(root)); // unread: the runner asks again, longer, and says so
-  const handed = handedOver(grant, tasksOnMain(root), { stale, texts: t });
+  const { data: handed, whyNot, isDone } = judgedByMain(root, lang, grant, stale);
   // What the run or the work behind it does already is not done twice.
   const now = ahead ? [...ahead.tasks.filter((x) => !["held", "skipped"].includes(x.status)), ...waiting(dir).flatMap((x) => x.data.tasks)] : [];
   const going = (task) => now.some((x) => (task.id ? x.id === task.id : x.title === task.title));
-  const plan = planOf(root, lang, { ...grant.data, tasks: handed.map((x) => x.task) }, { whyNot: handed.map((x) => x.why), going });
+  const plan = planOf(root, lang, handed, { whyNot, isDone, going });
   const left = plan.leftOut?.length ? [t.leftOut, ...plan.leftOut.map((x) => `  - ${lineOf(lang, x)}`)] : [];
   if (plan.error) return refuse(t.notStarted, ...(plan.none ? left : [plan.error]));
   const items = readiness(root, { carries: carries(plan.tasks) });
@@ -2421,10 +2434,12 @@ async function handover(dir, lang, file) {
     const late = spent(p, grant.saidAt);
     if (late) return refuse(t.no[late]);
     use();
-    const { sessionId, words, saidAt, data } = grant;
+    const { sessionId, words, saidAt, all, data } = grant;
     const list = tasks.map(({ from: branch, beside: _, ...x }) => ({ ...x, ...(branch && { from: branch.branch }) }));
     const pins = Object.fromEntries(tasks.filter((x) => x.from).map((x) => [x.from.branch, x.from.sha]));
-    const entry = wait(dir, { root, sessionId, words, saidAt, lang, at: new Date().toISOString(), behind: ahead.id, data: { ...data, tasks: list }, pins, leftOut });
+    // The branches that main has already: a task built on one of them brings only its own commits when its turn comes.
+    const merged = plan.leftOut.filter((x) => x.task.from && isThere(isDone, x)).map((x) => x.task.from.sha);
+    const entry = wait(dir, { root, sessionId, words, saidAt, all, lang, at: new Date().toISOString(), behind: ahead.id, data: { ...data, tasks: list }, pins, merged, leftOut });
     // The stop, or the end of that run, may have come before the entry was there: then nobody else will look at it.
     if (stoppedSince(p, saidAt)) return take(entry), refuse(t.no.stopped);
     if (runAlive(dir, readJson(p.run)) || starts() || !take(entry)) {
@@ -2456,18 +2471,17 @@ async function handover(dir, lang, file) {
 // What happened to other tasks since this entry was handed over, from the runs since, what those left out, and what was not
 // started. going: the task is merged by now. missing: the task by id that this one needs (in its depends, or its branch holds the
 // commits) and that is not merged; main has the last word on that. One of the same entry is no such task: the run waits for it.
-// merged: the commits of the branches whose tasks were merged.
-function sinceThen(root, dir, { behind, data }) {
+// merged: the commits of the branches whose tasks were merged, also those that were merged when it was handed over.
+function sinceThen(root, dir, { behind, data, merged: before = [] }) {
   const runsDir = path.join(dir, "runs");
   const runs = readdirSync(runsDir).filter((id) => RUN_ID.test(id) && id >= behind).map((id) => readJson(path.join(runsDir, id, "run.json"))).filter(Boolean);
   const all = [...runs.flatMap((r) => [...r.tasks, ...(r.leftOut ?? [])]), ...vainOf(dir).flatMap((x) => x.tasks)];
   const lines = tasksOnMain(root);
-  const finished = (id) => lines.some((l) => l.id === id) && lines.every((l) => l.id !== id || l.checked || l.section === "Completed");
   const merged = new Set(all.filter((x) => x.status === "merged").map((x) => x.id));
-  const open = all.filter((x) => x.id && !merged.has(x.id) && !finished(x.id));
+  const open = all.filter((x) => x.id && !merged.has(x.id) && !isFinished(lines, x.id));
   const together = (t, id) => t.depends?.includes(id) && data.tasks.some((x) => x.id === id);
   const missing = (t) => open.find((x) => x.id !== t.id && !together(t, x.id) && (t.depends?.includes(x.id) || (x.from && t.from && isAncestor(root, x.from.sha, t.from.sha) && !isAncestor(root, x.from.sha, ORIGIN_MAIN))))?.id;
-  return { missing, going: (t) => merged.has(t.id), merged: all.filter((x) => x.status === "merged" && x.from).map((x) => x.from.sha) };
+  return { missing, going: (t) => merged.has(t.id), merged: [...before, ...all.filter((x) => x.status === "merged" && x.from).map((x) => x.from.sha)] };
 }
 
 // The turn of work that waited (entry) has come: everything a start asks is asked again, and the run starts in this process.
@@ -2480,7 +2494,10 @@ async function startWaiting(lastRoot, dir, entry) {
   if (stoppedSince(p, saidAt)) return textOf(lang).runner.stoppedMeanwhile;
   const unread = await newestMain(root, BEGIN_MS);
   if (unread) return textOf(lang).runner.mainUnread(withoutLogin(unread));
-  const plan = planOf(root, lang, entry.data, { pins: entry.pins, ...sinceThen(root, dir, entry) });
+  // An entry of an earlier version does not have what came up: it was judged then, and only what main has finished counts.
+  const waited = entry.data.tasks.map((x) => ({ handed: { listed: true, number: true, called: x.title, why: x.why }, ...x }));
+  const { data, whyNot, isDone } = judgedByMain(root, lang, { all: entry.all, data: { ...entry.data, tasks: waited } }, false);
+  const plan = planOf(root, lang, data, { pins: entry.pins, whyNot, isDone, ...sinceThen(root, dir, entry) });
   if (plan.error) return plan.none ? plan.leftOut.map((x) => lineOf(lang, x)).join("; ") : plan.error;
   const missing = unready(root, plan.tasks);
   if (missing.length) return missing.map((i) => `${i.name}: ${i.fix}`).join("; ");

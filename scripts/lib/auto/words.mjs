@@ -6,7 +6,7 @@
 // and only keep out a question or an order that is no handing over.
 import { closeSync, existsSync, openSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { readTaskLines } from "../task-records.mjs";
+import { headOf, isOpen, numberOf, readTaskLines } from "../task-records.mjs";
 import { linesOf } from "../transcript-lines.mjs";
 import { paths, readJson, stateDir, writeJson } from "./state.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
@@ -82,15 +82,25 @@ export function typedCommand(file, words, since) {
   return conversation(file).some((x) => x.by === "person" && x.command === "pmx-auto" && x.text.trim() === words && Date.parse(x.at) >= from);
 }
 
-const squash = (x) => String(x ?? "").replace(/\s+/g, " ").trim().toLowerCase();
-const nameOf = (title) => squash(title).replace(/…$/, "");
-const numberOf = (id) => String(id ?? "").replace(/[^\w-]/g, "").toUpperCase(); // also without characters nobody sees
-// Whether a task's number and its title came up in what was said.
+const squash = (x) => String(x ?? "").replace(/`/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+// A title as it is compared: without the task's own number, tags or a full stop around it. "" when nothing else is there.
+const nameOf = (title, id) => squash(title).replace(id ? new RegExp(`^${id}(?![\\w-])[:.]?\\s*`, "i") : /^$/, "").replace(/^(\[[^\]]*\]\s*)+/, "").replace(/[\s.…。!?！？]+$/, "");
+const TASK_WORD = any("task"); // says nothing about which task
+const wordsOf = (name) => name.split(/[\s,:;()"']+/).filter((w) => w.length > 1 && !TASK_WORD.test(w));
+
+const NEXT_NUMBER = /(?=(?<![\w-])T-\d)(?<=T-\d.*)/i; // where the second task number of a line begins, and each one after it
+
+// What came up of a task in what was said. number, title: the number, and the title, long enough not to be there by chance: each
+// tells that the task was talked about. named: the title, however short. near: the words of the title that were said together with
+// the number, on its line and up to the next number. The last two only tell one task from another (otherTask).
 function cameUp(task, said) {
   const id = numberOf(task.id);
   const number = new RegExp(`(?<![\\w-])${id}(?![\\w-]*\\d)`, "i");
-  const name = nameOf(task.title);
-  return { number: id !== "" && said.some((x) => number.test(x.text)), title: name.length > 2 && said.some((x) => squash(x.text).includes(name)) };
+  const withNumber = id === "" ? [] : said.filter((x) => number.test(x.text));
+  const name = nameOf(task.title, id);
+  const named = name !== "" && !TASK_WORD.test(name) && said.some((x) => squash(x.text).includes(name));
+  const around = withNumber.flatMap((x) => x.text.split("\n")).flatMap((line) => line.split(NEXT_NUMBER)).filter((part) => number.test(part)).map(squash);
+  return { number: withNumber.length > 0, title: named && name.length > 2, named, near: wordsOf(name).filter((w) => around.some((part) => part.includes(w))) };
 }
 
 // The sentence of the person that hands work over: { words, at, all, before } (before: what was said until then), or
@@ -123,8 +133,6 @@ export function listFile(cwd, file) {
   }
 }
 
-const isOpen = (line) => !line.checked && line.section !== "Completed";
-
 // A task TASKS.md has goes by its title there: the model wrote this list, and nobody sees it before the start.
 function named(root, list) {
   const lines = existsSync(path.join(root, "TASKS.md")) ? readTaskLines(root) : [];
@@ -135,35 +143,45 @@ function named(root, list) {
   });
 }
 
-// Whether the list's title is the one that a line of TASKS.md has: its title as it is shown, up to the colon or up to the
-// fields, with or without the note in brackets in front. Not a part of it: "Coupon page removal" is not "Coupon page".
+// Whether a title is the one that a line of TASKS.md has: its title as it is shown, up to the colon or up to the fields, with
+// or without the note in brackets in front. Not a part of it: "Coupon page removal" is not "Coupon page".
 function sameTask(title, line) {
-  const head = squash(line.line.split(/\s+->\s+/)[0].replace(/^T-\d+\s*/, "").replace(/^(\[[^\]]*\]\s*)+/, ""));
-  const titles = [head, head.replace(/^\([^)]*\)\s*/, "")].flatMap((x) => [x, x.split(/:\s/)[0]]);
-  return [squash(line.title), ...titles].includes(squash(title));
+  const head = headOf(line);
+  const titles = [line.title, ...[head, head.replace(/^\([^)]*\)\s*/, "")].flatMap((x) => [x, x.split(/:\s/)[0]])];
+  return titles.map((x) => nameOf(x, line.id)).includes(nameOf(title, line.id));
+}
+
+// Whether the talk was about another task than the one of this line: the list's title was said, or, when the AI put it in other
+// words, at least half of the words that the line does not have were said next to the number.
+function otherTask({ called, named, near }, line) {
+  if (named) return true;
+  const own = squash(headOf(line));
+  const others = wordsOf(nameOf(called, line.id)).filter((w) => !own.includes(w));
+  return others.length > 0 && others.filter((w) => near.includes(w)).length * 2 >= others.length;
 }
 
 // What the person handed over (handover-by-number): { task, why } for each task of the list, why as in leftOutWhy or null.
-// The folder may be behind main, so the command compares with main's TASKS.md (onMain: its lines), which it has fetched since
-// the hook looked. What main has finished is not done again, and a number that the folder does not have is looked up there.
+// The folder may be behind main, so this compares with main's TASKS.md (onMain: its lines): when the work is handed over, and
+// again when its turn comes after a run (task.handed has what the hook saw, so the answer is the same for the same main).
+// What main has finished is not done again, and a number that the folder does not have is looked up there.
 // stale: main could not be fetched now. texts: the words that say where a task was found.
 // A number alone says nothing about a task that is not written down anywhere, and a title that was said under a number that
 // main has for another task means that other task was not.
-export function handedOver({ all, data, said }, onMain, { stale, texts }) {
-  return data.tasks.map((task, i) => {
-    const { listed, open, number, title } = said[i];
-    const id = numberOf(task?.id);
+export function handedOver({ all, tasks }, onMain, { stale, texts }) {
+  return tasks.map((task) => {
+    const { listed, open, number, title, called, why: picked } = task.handed;
+    const id = numberOf(task.id);
     const own = onMain.filter((l) => l.id && l.id === id);
     const line = own.find(isOpen) ?? own[0];
+    const same = !line || nameOf(called, id) === "" || sameTask(called, line);
     const out = (kind, of) => ({ task, why: { kind, of } });
-    if (!listed && line && title && !sameTask(task.title, line)) return out("other", line.title);
-    if (!listed && !line && number && !title) return out("noNumber", stale);
+    if (!listed && !same && (number || title) && otherTask(task.handed, line)) return out("other", line.title);
+    if (!listed && !line && id && (number || all) && !title) return out("noNumber", stale);
     if (!number && !title && !(all && (listed ? open : line))) return out("unsaid");
     if (line && !isOpen(line)) return out("done", line.title);
-    if (listed || !line) return { task, why: null };
-    const found = [texts.foundOnMain, ...(sameTask(task.title, line) ? [] : [texts.listedAs(task.title)])].join(", ");
-    const reason = squash(task.why) && `${task.why} (${found})`; // one that is missing stays missing: the list is refused for it
-    return { task: { ...task, id, title: line.title, why: reason }, why: null };
+    const notes = [...(!listed && line ? [texts.foundOnMain] : []), ...(same ? [] : [listed ? texts.onMainAs(line.title) : texts.listedAs(called)])];
+    const why = squash(picked) && notes.length ? `${picked} (${notes.join(", ")})` : picked; // one that is missing stays missing: the list is refused for it
+    return { task: { ...task, ...(!listed && line && { id, title: line.title }), why }, why: null };
   });
 }
 
@@ -190,7 +208,7 @@ export function grantHandover(input, env, root) {
   const list = named(root, [].concat(Array.isArray(data) ? data : data?.tasks ?? []));
   writeJson(p.handover(from), {
     root, sessionId: input.session_id, words: found.words, saidAt: found.at, all: found.all,
-    data: { ...(Array.isArray(data) ? {} : data), tasks: list.map((x) => x.task) }, said: list.map((x) => ({ listed: x.listed, open: x.open, ...cameUp(x.task ?? {}, found.before) })), at: new Date().toISOString(),
+    data: { ...(Array.isArray(data) ? {} : data), tasks: list.map(({ task, listed, open }) => ({ ...task, handed: { listed, open, ...cameUp(task ?? {}, found.before), called: task?.title, why: task?.why } })) }, at: new Date().toISOString(),
   });
   return null;
 }
