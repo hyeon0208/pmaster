@@ -51,7 +51,10 @@ const openOnes = (t) => (t.findings ?? []).filter((f) => f.severity === "critica
 // the state on the task's newest commit, where they may be closed already.
 export const openOnMain = (t) => (t.status === "merged" ? openOnes(t) : t.openOnMain ?? []);
 // CI failed on the commit that was merged early, and nothing of the task went to main after it.
-const failedOnMain = (t) => t.status === "merged" && t.mergedEarly?.at(-1).pr === t.pr && t.mergedEarly.at(-1).ci === "failure";
+const failedOnMain = (t) => {
+  const last = t.mergedEarly?.at(-1);
+  return t.status === "merged" && last?.ci === "failure" && last.pr === t.pr;
+};
 // Everything there was to do is done, checked and settled.
 export const isComplete = (run) => (run.tasks ?? []).every((t) => t.status === "merged" && !openOnMain(t).length && !failedOnMain(t)) && !run.final?.failed && !run.mergedAfterFinal?.length;
 // A security problem may be told in public only when its fix is on main. Before that the task is not merged, whatever was closed.

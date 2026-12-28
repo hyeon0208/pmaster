@@ -2060,21 +2060,16 @@ class Runner {
     task.step = "merge";
       this.log({ task: task.id, event: "step", step: task.step });
     task.mergeStarted = head;
-    // GitHub was not asked: one that is found merged later was merged by somebody else.
-    const leave = () => {
-      task.mergeStarted = null;
-      return this.save();
-    };
     // Both are asked again after it: origin may have taken minutes to answer.
     const saved = await this.saved();
-    if (this.stopped()) return leave();
+    if (this.stopped()) return this.save();
     if (!saved) return this.unsealed(task);
     const found = this.shared.look();
     this.gitChanged(found);
-    if (found.names.length) return leave();
+    if (found.names.length) return this.save();
     if (hashDir(run.frozenDir) !== run.frozenHash) {
       setStop(this.dir, "frozen tools changed");
-      return leave();
+      return this.save();
     }
     gh(this.origin, "pr", "ready", String(task.pr)); // a held task's PR was turned into a draft; a retry undoes that
     const m = gh(this.origin, "pr", "merge", String(task.pr), "--squash", "--match-head-commit", head);

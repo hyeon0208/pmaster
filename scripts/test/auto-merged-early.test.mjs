@@ -712,10 +712,10 @@ test("early-merge-keeps-fixes: a half-made fix is still there after a stop", asy
 });
 
 // A commit on the branch of pull request n that is not the runner's.
-const theirs = (parent, { n = 1, file = "p.js", text = "theirs" } = {}) => `F="$FAKE/o.git"
+const theirs = (parent, { n = 1, file = "p.js", text = "theirs", how = "squash" } = {}) => `F="$FAKE/o.git"
 mkdir -p "$FAKE/w/${path.dirname(file)}" && git --git-dir="$F" --work-tree="$FAKE/w" read-tree ${parent} && echo '${text}' > "$FAKE/w/${file}" && git --git-dir="$F" --work-tree="$FAKE/w" add ${file}
 C=$(git --git-dir="$F" -c user.name=p -c user.email=p@p commit-tree "$(git --git-dir="$F" write-tree)" -p ${parent} -m theirs)
-git --git-dir="$F" update-ref "refs/heads/$(cat "$FAKE/pr-${n}")" "$C" && node "${bin}/merge-pr.mjs" ${n} squash "$C"
+git --git-dir="$F" update-ref "refs/heads/$(cat "$FAKE/pr-${n}")" "$C" && node "${bin}/merge-pr.mjs" ${n} ${how} "$C"
 echo "$C" > "$FAKE/theirs"
 `;
 
@@ -943,12 +943,15 @@ const toldEarly = (x, n) => {
   assert.ok(problemOf(x.body, "en")?.includes(`#${n}`), x.body);
 };
 
+// Without an answer on the resume the run cannot know that its try failed; the merge then comes while the leader works.
 for (const answers of [true, false]) test(`early-merge-keeps-fixes: a finding of the review after a cut-off merge is fixed (GitHub ${answers ? "answers" : "does not answer"} on the resume)`, async () => {
   const x = await night({
     ready: CUT_OFF, reviews: [null, `rm -f "$FAKE/mute"\n${FOUND}`],
-    leader: ({ n, commit, wt, stop }) => {
+    leader: ({ n, x, task, commit, wt, stop }) => {
       if (n === 1) twoCommits(commit);
-      if (n === 3) put(wt, "b.js", lines("half")), stop();
+      if (n === 3) put(wt, "b.js", lines("half"));
+      if (n === 3 && !answers) x.merges(1, "squash", task.shas.at(-1), "main", "delete");
+      if (n === 3) stop();
       if (n === 4) commit({ "a.js": lines("fixed") });
     },
   });
@@ -958,7 +961,7 @@ for (const answers of [true, false]) test(`early-merge-keeps-fixes: a finding of
   await x.resume();
   assert.equal(x.prompts.length, 3);
   assert.match(x.prompts[2], /THE-PROBLEM/);
-  x.merges(1, "squash", x.task.shas.at(-1), "main", "delete");
+  if (answers) x.merges(1, "squash", x.task.shas.at(-1), "main", "delete");
   await x.resume();
   assert.equal(x.task.status, "merged", x.task.heldReason);
   assert.equal(x.onMain("a.js"), lines("fixed").trim());
@@ -1054,7 +1057,7 @@ test("early-merge-nothing-left: a task whose leader gives up its commits for oth
 });
 
 test("early-merge-report: what the commits of others say and change is not the task's", async () => {
-  const said = await night({ leader: firstThenFix, reviews: [theirs("main", { file: "their/progress.md", text: "- 2026-12-28 decision: THEIR-CHOICE — why (by autonomous work)" })] });
+  const said = await night({ leader: firstThenFix, reviews: [theirs("main", { how: "merge", file: "their/progress.md", text: "- 2026-12-28 decision: THEIR-CHOICE — why (by autonomous work)" })] });
   assert.equal(said.task.status, "merged", said.task.heldReason);
   assert.match(said.onMain("their/progress.md"), /THEIR-CHOICE/);
   assert.deepEqual(said.task.decisions, []);
