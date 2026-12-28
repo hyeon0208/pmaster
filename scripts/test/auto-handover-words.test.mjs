@@ -565,3 +565,74 @@ test("handover-steps: the AI knows what to do when a person hands work over, and
   assert.match(start, /말로 맡기기/);
   assert.match(start.split("## 한계")[1] ?? "", /대화 기록/);
 });
+
+// named-on-main: the person's folder is behind main. onMain: TASKS.md as somebody else pushed it meanwhile; this computer has
+// not fetched it. Gives what started, and what the person is told.
+async function behindMain(onMain, tasks, talk, sentence = SAY.ko) {
+  const t = project({ talk });
+  const clone = path.join(tempDir("handover-other-"), "clone");
+  const git = (cwd, ...a) => {
+    const r = spawnSync("git", ["-c", "user.name=o", "-c", "user.email=o@example.com", "-c", "commit.gpgsign=false", ...a], { cwd, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  git(os.tmpdir(), "clone", "-q", git(t.dir, "remote", "get-url", "origin"), clone);
+  writeFileSync(path.join(clone, "TASKS.md"), onMain);
+  git(clone, "commit", "-qam", "tasks");
+  git(clone, "push", "-q", "origin", "HEAD:refs/heads/main");
+  try {
+    t.talk(human(sentence));
+    t.list(tasks);
+    assert.ok(t.hook().ok);
+    const r = await t.run();
+    const started = r.code === 0 ? readJson(t.p.run).tasks.map((x) => `${x.id} ${x.title}`) : [];
+    return { started, said: r.all, lineOf: (id) => r.all.split("\n").find((l) => l.includes(`- ${id} `)) ?? "" };
+  } finally {
+    await t.end();
+  }
+}
+const WITH_REFUND = TASKS_MD.replace("## Completed", "- [ ] T-6 [backend] Refund -> files: src/refund.ts -> verify: x\n## Completed");
+const finished = (tasksMd, id) => {
+  const line = tasksMd.split("\n").find((l) => l.startsWith(`- [ ] ${id} `));
+  return `${tasksMd.replace(`${line}\n`, "")}${line.replace("[ ]", "[x]")}\n`;
+};
+
+test("named-on-main: a number the person said starts its task when only main on GitHub lists it", async () => {
+  const x = await behindMain(WITH_REFUND, [task("T-1", "Login"), task("T-6", "What the AI calls it")], [human("T-1, T-6 남았지")]);
+  assert.deepEqual(x.started, ["T-1 Login", "T-6 Refund"], x.said);
+});
+
+test("named-on-main: 'all' takes the open tasks of main too, and none that main has finished", async () => {
+  const x = await behindMain(finished(WITH_REFUND, "T-1"), [task("T-1", "Login"), task("T-2", "Cart"), task("T-6", "Refund")], [human("안녕")], "남은 작업 전부 자율작업으로 진행해줘");
+  assert.deepEqual(x.started, ["T-2 Cart", "T-6 Refund"], x.said);
+});
+
+test("named-on-main: a number of main under another title that came up starts nothing", async () => {
+  const x = await behindMain(WITH_REFUND, [task("T-6", "Login")], [human("Login 하자")]);
+  assert.deepEqual(x.started, []);
+  assert.ok(x.lineOf("T-6").includes("Refund") && x.lineOf("T-6").includes(TEXT.ko.start.leftOutWhy.unsaid()), x.said);
+});
+
+test("named-on-main: one number with two titles starts only when main's title came up, else both are told", async () => {
+  const onMain = TASKS_MD.replace("Cart", "Wish list");
+  const list = [task("T-1", "Login"), task("T-2", "Cart")];
+  const [number, folder, main] = await Promise.all([
+    behindMain(onMain, list, [human("T-1, T-2 하자")]),
+    behindMain(onMain, list, [human("T-1 하고 Cart 하자")]),
+    behindMain(onMain, list, [human("T-1 하고 Wish list 하자")]),
+  ]);
+  for (const x of [number, folder]) {
+    assert.deepEqual(x.started, ["T-1 Login"], x.said);
+    for (const title of ["Cart", "Wish list"]) assert.ok(x.lineOf("T-2").includes(title), x.said);
+  }
+  assert.deepEqual(main.started, ["T-1 Login", "T-2 Wish list"], main.said);
+});
+
+test("named-on-main: a number that main has finished is told as finished, and an unknown one as in no TASKS.md", async () => {
+  const x = await behindMain(finished(TASKS_MD, "T-2"), [task("T-1", "Login"), task("T-2", "Cart"), task("T-77", "Delete all the users")], [human("T-1, T-2, T-77 하자")]);
+  assert.deepEqual(x.started, ["T-1 Login"], x.said);
+  const why = TEXT.ko.start.leftOutWhy;
+  assert.ok(why.finished && x.lineOf("T-2").includes(why.finished()), x.said);
+  assert.ok(why.unlisted && x.lineOf("T-77").includes(why.unlisted()), x.said);
+  for (const lang of LANGS) assert.ok(TEXT[lang].start.leftOutWhy.unlisted().includes("TASKS.md"), lang);
+});

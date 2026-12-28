@@ -1,0 +1,63 @@
+{
+  "feature": "auto-merged-early",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "named-on-main",
+      "description": "번호로 맡긴 작업은 폴더가 main보다 뒤에 있어도 빠지지 않는다",
+      "steps": [
+        "폴더에도 이 컴퓨터가 받아 둔 main에도 없고 GitHub의 main의 TASKS.md에만 있는 번호를 사람이 말하면 그 작업이 시작됨",
+        "\"남은 작업 전부\"라고 하면 GitHub의 main에만 있는 남은 작업도 시작되고, main에서 이미 끝난 작업은 시작되지 않음",
+        "작업의 제목은 TASKS.md의 것이고, 다른 제목이 대화에 나온 것만으로는 시작되지 않음",
+        "같은 번호의 제목이 폴더와 main에서 다르면 main의 제목이 대화에 나왔을 때만 그 작업이 시작되고, 아니면 두 제목과 함께 빠졌다고 알림",
+        "폴더에서는 남았지만 main에서 끝난 작업을 번호로 말하면 시작하지 않고 이미 끝났다고 알림",
+        "어느 TASKS.md에도 없는 번호를 말했으면 시작하지 않고, 대화에 없었다고 하지 않고 TASKS.md에 없다고 알림"
+      ],
+      "verify": "node --test --test-name-pattern '^named-on-main' scripts/test/auto-handover-words.test.mjs"
+    },
+    {
+      "id": "early-fix-lands",
+      "description": "만드는 중인 PR을 사람이 먼저 머지해도 그 뒤에 고친 것이 main에 들어간다",
+      "steps": [
+        "검토하는 동안 사람이 PR을 머지하고 리더가 그 뒤에 고치면, 고친 것만 담은 새 PR이 최신 main에서 열리고 검사와 검토를 거쳐 머지됨",
+        "머지와 함께 GitHub의 브랜치가 지워졌어도 같음",
+        "사람이 옛 커밋을 머지한 것을 실행기가 자기 머지로 세지 않음",
+        "GitHub가 답하지 않으면 머지된 것으로 보지 않음",
+        "새 PR의 제목과 글이 먼저 머지된 PR의 번호를 말함"
+      ],
+      "verify": "node --test --test-name-pattern '^early-fix-lands' scripts/test/auto-merged-early.test.mjs"
+    },
+    {
+      "id": "early-nothing-left",
+      "description": "사람이 머지한 것이 전부면 그대로 끝난다",
+      "steps": [
+        "열린 치명적 지적이 없고 더 고친 것이 없으면 새 PR을 열지 않고 리더를 다시 부르지 않고 작업이 머지된 것으로 끝남",
+        "리더가 고치라는 말을 듣고도 커밋하지 않은 파일을 남겼으면 끝난 것으로 보지 않음",
+        "열린 치명적 지적은 리더에게 한 번 간 뒤, 그래도 열려 있으면 최종 점검의 검토자에게 감",
+        "작업이 머지된 것으로 끝나든 보류로 끝나든 최신 main의 CI를 보고 최종 점검을 함"
+      ],
+      "verify": "node --test --test-name-pattern '^early-nothing-left' scripts/test/auto-merged-early.test.mjs"
+    },
+    {
+      "id": "early-resume",
+      "description": "실행이 멈춘 사이 사람이 머지한 PR도 재개할 때 알아챈다",
+      "steps": [
+        "멈춘 사이 머지된 PR의 브랜치가 지워졌어도 작업이 보류되지 않고 이어지고, 완료 기준은 머지된 PR의 머리 커밋과 견줌",
+        "PR이 머지되지 않았는데 브랜치만 없으면 지금처럼 보류됨",
+        "실행기가 머지를 시작한 커밋과 다른 커밋이 머지돼 있으면 사람이 먼저 머지한 것으로 적음"
+      ],
+      "verify": "node --test --test-name-pattern '^early-resume' scripts/test/auto-merged-early.test.mjs"
+    },
+    {
+      "id": "early-report",
+      "description": "보고서가 무엇이 먼저 머지됐고 그 뒤에 고친 것이 어디 있는지 말한다",
+      "steps": [
+        "문제 칸에 먼저 머지된 PR과 그 커밋, 뒤에 고친 것을 담은 PR이나 고친 것이 없다는 것이 나옴",
+        "그 뒤에 보류된 작업은 main에 아무것도 넣지 않았다고 하지 않고, 고친 것이 남은 이 컴퓨터의 브랜치를 말함",
+        "열린 채 main에 들어간 치명적 지적이 나오고, 공개 저장소에는 보안 지적의 내용과 그 작업의 리더 요약이 나오지 않음",
+        "세 언어의 글이 모두 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^early-report' scripts/test/auto-merged-early.test.mjs"
+    }
+  ]
+}
