@@ -118,8 +118,8 @@ export const APPROVED_FEATURE = rec(String.raw`approved: intent and acceptance\b
 export const APPROVED_BUG = rec(String.raw`approved: acceptance \(bug\b`);
 export const APPROVED_PLAN = rec(String.raw`approved: implementation plan\b`);
 export const DESIGN_APPROVED = rec(String.raw`approv(?:al|ed): design\b`);
-// Approved, or skipped with a reason ("design: <why>").
-export const DESIGN_DONE = rec(String.raw`(?:approv(?:al|ed): design\b|design: )`);
+// The task goes without a design, with the reason.
+export const DESIGN_SKIPPED = rec(String.raw`design:[ \t]+\S`);
 
 // The lines of this task. pmx-run 1 writes "- <date> task: <id>" when the task starts; its lines run from the last one.
 // Older records have no such line: then the stage rules read from the last approval line, and the approvals given to the

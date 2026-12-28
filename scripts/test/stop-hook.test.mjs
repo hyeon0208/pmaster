@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { canvasFiles, TASKS as SHOP_TASKS } from "./design-canvas-shop.mjs";
+import { canvasFiles, signed, TASKS as SHOP_TASKS } from "./design-canvas-shop.mjs";
 import { commit, fakeBin, tempProject, write } from "./verify-helpers.mjs";
 
 // Run as in CI even inside an autonomous session: the hook exits early when it inherits PMX_AUTO_RUN.
@@ -167,6 +167,7 @@ test("a draft on the design canvas: the task in progress waits for its own, not 
   write(dir, "product/features/coupon/progress.md", plan);
   assert.equal(hook(dir, { stop_hook_active: false }).stdout, "", "its own draft waits");
   write(dir, "product/features/coupon/progress.md", `${plan}- 2026-12-21 approval: design coupon\n`);
+  signed(dir);
   assert.equal(hook(dir, { stop_hook_active: false }).json?.decision, "block", "only the draft of T-040 waits");
 });
 

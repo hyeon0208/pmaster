@@ -75,7 +75,7 @@ flowchart LR
 
 | 생각 | 뜻 | 지키는 장치 |
 |---|---|---|
-| 의도 먼저 | AI가 이해한 것을 사람이 확인한 뒤에 만든다 | `pmx-plan` 체인(목표가 흐릴 때 인터뷰, grilling, 다시 설명, 의도 확인, 한 장 승인). plan gate hook이 승인이 기록될 때까지 `product/` 밖 코드 수정을 막는다 |
+| 의도 먼저 | AI가 이해한 것을 사람이 확인한 뒤에 만든다 | `pmx-plan` 체인(목표가 흐릴 때 인터뷰, grilling, 다시 설명, 의도 확인, 한 장 승인). plan gate hook이 승인이 기록될 때까지 `product/` 밖 코드 수정을, 그 뒤에는 디자인을 승인할 때까지 화면이 있는 앱의 코드 수정을 막는다. 승인한 디자인이 바뀌면 다시 막는다 |
 | 증거로 완료 | 테스트 먼저. 판정과 증거 없이는 "완료"가 아니다 | `scripts/verify`(red 검사, 승인된 기준, 테스트 수), `scripts/audit-run`, CI 작업 `Verify (base checks)`나 `judge` agent, Stop hook |
 | 글보다 구조 | 규칙은 린트, 타입, 스크립트로 | guard hook(보호 경로, 작업 흐름 우회), git hooks, CI, `npm run check:*` |
 | 적은 스킬 | 지금 단계에 필요한 것만 컨텍스트에 | 다음 절 |
@@ -87,7 +87,7 @@ flowchart LR
 모델이 늘 보는 것을 작게 유지하고, 각각을 한곳에 둔다.
 
 - **진입 스킬 하나만 켠다.** 프로젝트에서 모델이 부를 수 있는 것은 `pmx-run`뿐이다(pmaster 저장소에서는 `pmx-start`, `pmx-adopt`도). 단계 스킬(기획, TDD, 리뷰, 백엔드, 프론트엔드, 인프라, verify)은 `disable-model-invocation: true`이고, 단계가 필요할 때 `pmx-run`이 경로로 읽는다. 사람은 여전히 `/<name>`으로 부를 수 있다. 이유: [ADR 0004](docs/project/adr/0004-built-in-skills-off-and-read-by-path.md).
-- **직접 넣는 스킬은 쓰는 곳에.** 화면용으로 넣은 스킬은 `web/.claude/skills/`에(디자인 페이지용이면 `design/.claude/skills/`에) 두고, 그 폴더에서 시작한 세션에서만 읽힌다. 그런 세션에서는 hook이 돌지 않는다(한계 참고).
+- **직접 넣는 스킬은 쓰는 곳에.** 화면용으로 넣은 스킬은 `web/.claude/skills/`에(디자인 페이지용이면 `design/.claude/skills/`에) 두고, 그 폴더에서 시작한 세션에서만 읽힌다. 그런 세션에서는 hook이 돌지 않는다(한계 참고). 디자인 페이지용 스킬은 맨 위 폴더에서 시작한 세션의 디자인 단계에서도 읽는다.
 - **중복은 알려 준다.** `npm run check:skills`가 프로젝트, 사용자 스킬, 플러그인의 설명을 비교해 남길 스킬 하나를 추천한다(합치지 않는다). 스킬 구성이 바뀌면 SessionStart hook이 이를 돌린다.
 - **문서는 넣지 않고 목록만.** 어떤 `CLAUDE.md`도 문서 본문을 끌어오지 않는다. 세션은 문서마다 한 줄인 목록으로 시작하고, docs guard hook이 변경에 필요한 문서(기능의 intent, 그 코드를 다루는 주제 문서)를 먼저 읽어야 고칠 수 있게 한다. `/pmx-ask <질문>`은 문서에서 찾아 근거 문서와 줄을 대며 답한다. `/pmx-wiki`로 문서를 주면 정리 계획을 승인한 뒤 위키로 옮긴다.
 - **스택 지식은 한곳에**, `docs/reference-code/`. 그 프로젝트 스택의 폴더만 읽는다.
@@ -178,7 +178,7 @@ hook, 기획 단계, 스킬, 문서, Git 모드, verify의 자세한 내용: [do
 
 - agent 쪽 hook(guard, plan gate, docs guard)은 도구 호출과 명령을 글자로 읽는다. guard는 보호 경로에 대한 셸 파일 명령(`sed -i`, `cp`, `mv`, `rm`)과 MCP 도구 경로도 보지만, `node -e`, `python -c`, 스크립트 파일처럼 코드가 직접 쓰는 것은 못 본다. plan gate와 docs guard는 파일 도구(Edit, Write), 셸 리디렉션(`>`), `tee`만 본다. `sed -i`, `cp`, `mv`, `rm`, 코드, MCP 도구로 바꾸면 통과한다. 실제로 강제하는 것은 git hooks, CODEOWNERS, 브랜치 보호, CI다. GitHub이 없는 저장소(원격 없음, 브랜치 보호 없음)에서는 hook, git hooks, 로컬 `scripts/verify`만 적용된다.
 - 보호 소스 파일을 Edit·Write로 고치면 막지 않고 Claude Code 허락 창으로 묻는다. 사람이 diff를 읽고 답하며, 창이 없는 모드에서는 막고 사람이 `! git apply`로 적용한다. 승인 기록을 두지 않으므로 AI가 승인을 꾸밀 수 없다.
-- plan gate는 `TASKS.md`에 기능 작업이 In Progress일 때만 동작하며(pmx-run이 먼저 그렇게 둔다), 승인 줄이 기록됐는지를 본다. 그 줄은 사람이 승인한 뒤 agent가 쓰므로 승인을 기록할 뿐 증명하지는 않는다.
+- plan gate는 `TASKS.md`에 기능 작업이 In Progress일 때만 동작하며(pmx-run이 먼저 그렇게 둔다), 승인 줄이 기록됐는지를 본다. 그 줄은 사람이 승인한 뒤 agent가 쓰므로 승인을 기록할 뿐 증명하지는 않는다. 디자인도 같다. 승인 줄에 시안의 지문이 있어 나중에 바뀐 것은 알지만, 시안이 부르는 디자인 폴더 밖의 파일이 바뀐 것은 모른다. `apps`에 없는 폴더의 화면 코드는 막지 않는다.
 - `.pmaster/state/`(반복 횟수, red 실행, 읽은 문서)는 git에 없어서 guard만 보호한다.
 - `TASKS.md`에서 작업을 Completed로 옮기는 것은 hook이 확인하지 않는다. pmx-run은 VERIFIED 뒤에만 옮기고, CI가 verify를 다시 돌린다. `git.autoCommit: false`(기본)에서는 사람이 출력된 커밋을 순서대로 실행하는지 아무것도 확인하지 않는다. pull request나 main에 오는 커밋은 CI가 red 검사를 다시 돌린다.
 - 디자인과 구현 스크린샷은 agent가 비교하며, 픽셀 단위가 아니다.

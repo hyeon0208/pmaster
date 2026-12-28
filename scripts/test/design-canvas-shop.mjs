@@ -1,6 +1,7 @@
 // A small bakery's design canvas for the design-canvas tests: screens that branch, join and lead back, three screens with
 // a new draft from two tasks, two apps. The JSON is written the way .claude/skills/design-sync/SKILL.md says.
-import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tempDir } from "./temp-dir.mjs";
 
@@ -143,6 +144,16 @@ export const projectFiles = {
   "TASKS.md": TASKS,
   "product/features/coupon/progress.md": APPROVED,
 };
+
+// Gives the design approvals in the coupon feature's record the key of the drafts that are there now, as a person who approves
+// them does (design-gate). Without drafts, or with a wrong canvas, there is no key and the record stays as it is.
+export function signed(dir) {
+  const file = path.join(dir, "product/features/coupon/progress.md");
+  const { stdout } = spawnSync(process.execPath, [path.join(repo, "scripts/lib/design-canvas.mjs"), "key", "T-031"], { cwd: dir, encoding: "utf8" });
+  const key = /\(design:[0-9a-f]{12}\)/.exec(stdout)?.[0];
+  if (key) writeFileSync(file, readFileSync(file, "utf8").replace(/approval: design coupon(?![\w-])/g, `$& ${key}`));
+  return dir;
+}
 
 // A folder with the canvas frame of this repository and these files.
 export function shopFolder(files = canvasFiles()) {

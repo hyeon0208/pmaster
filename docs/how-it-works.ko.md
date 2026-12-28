@@ -18,7 +18,7 @@
 5. 의도 확인: 의사결정 목록(데이터, 플랫폼, 비용과 개인정보, 운영, 화면)에서 intent에 답이 없는 항목만 묻는다. intent에는 AI가 혼자 정한 것과, 되돌리기 어려운 결정마다 선택지·이유·바꿀 때 비용을 적는다.
 6. 한 장 승인: `intent.md` 맨 위 요약과 `acceptance.json`(3~10개 항목, 항목마다 증명하는 명령)을 함께 승인받는다.
 
-큰 변경(백엔드와 프론트엔드를 함께 바꿈, 새 테이블이나 API, 나눌 수 있는 작업)은 `implementation.md`도 승인받는다. `progress.md`에 승인 줄이 생길 때까지 plan gate가 `product/`, `TASKS.md`, `.pmaster/` 밖의 쓰기를 막는다.
+큰 변경(백엔드와 프론트엔드를 함께 바꿈, 새 테이블이나 API, 나눌 수 있는 작업)은 `implementation.md`도 승인받는다. `progress.md`에 승인 줄이 생길 때까지 plan gate가 `product/`, `TASKS.md`, `.pmaster/` 밖의 쓰기를 막는다. 그 뒤 화면이 있는 기능은 디자인을 승인받는다. 그때까지 plan gate가 화면이 있는 앱의 코드를 막고 디자인 폴더는 열어 둔다. 승인 줄에 시안의 지문이 있어, 시안이 바뀌면 새 시안을 승인할 때까지 다시 막는다. 버그, 새 화면이 없는 작은 기능, `design: none`인 프로젝트에는 디자인 단계가 없다.
 
 ## Hook
 
@@ -27,7 +27,7 @@
 | 이벤트 | 파일 | 하는 일 | 막는가 |
 |---|---|---|---|
 | PreToolUse | `guard.mjs` | 보호 경로, 작업 흐름 우회, `git.autoCommit` / `git.autoPush`가 꺼져 있을 때 커밋과 push, 배포 명령 | 예 |
-| PreToolUse | `plan-gate.mjs` | 진행 중인 기능의 승인이 기록되지 않았을 때 `product/` 밖 코드 수정 | 예 |
+| PreToolUse | `plan-gate.mjs` | 진행 중인 기능의 승인이 기록되지 않았을 때 `product/` 밖 코드 수정. 디자인이 승인되지 않았거나 승인 뒤 바뀌었을 때 화면이 있는 앱의 코드 수정 | 예 |
 | PreToolUse, PostToolUse | `docs-guard.mjs` | 필요한 문서를 이번 세션에 읽지 않았거나(또는 그 뒤 바뀌었으면) 변경을 막는다. 읽었는지는 그 세션의 대화 기록으로 판단한다. 목차의 바탕이 되는 문서를 쓰면 `docs/wiki/index.md`를 다시 만든다 | 예 |
 | UserPromptSubmit | `stage-line.mjs` | 기록으로 계산한(`status.mjs`) 진행 중인 작업의 단계 한 줄. `/pmx-status`는 직접 답하고(작업 목록, 모델 없이, `docsLanguage`의 글), "이어서 해줘"(또는 "resume", "接着做")에는 이어 갈 단계·기록된 승인·커밋 안 한 파일을 덧붙인다 | `/pmx-status`에 답할 때만 |
 | Stop | `stop-hook.mjs` | 작업이 In Progress일 때 `scripts/verify`를 돌리고, 실패하면 멈춤을 `maxIterations`번까지 막는다 | 예 |

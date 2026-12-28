@@ -4,13 +4,15 @@
 // page per screen in screens/; how it looks and moves is .claude/skills/design-sync/canvas/, the same in every project.
 // A change to a screen is a draft (screens/<id>.draft.html) until its task is done.
 // Usage, from the project root: node scripts/lib/design-canvas.mjs start          makes an empty canvas
+//                               node scripts/lib/design-canvas.mjs key <task>     the approval line for the task's drafts as they are now
 //                               node scripts/lib/design-canvas.mjs apply <task>   the task's drafts become the current screens
 // npm run check:docs checks the canvas (canvasProblems).
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { designFolder, readConfig } from "./apps.mjs";
-import { DESIGN_APPROVED, ownRecords, rec } from "./task-records.mjs";
+import { allOf, DESIGN_APPROVED, DESIGN_SKIPPED, ownRecords, rec, region } from "./task-records.mjs";
 import { git } from "./verify/git.mjs";
 import { readTasks } from "./verify/tasks.mjs";
 
@@ -120,44 +122,62 @@ const loads = ({ name, of, isIdle }, file) => !isIdle &&
   (file.endsWith(".js") ? name === "script" && of.src === file && /^(?:text\/javascript)?$/i.test(of.type ?? "") : name === "link" && of.href === file && /^stylesheet$/i.test(of.rel ?? ""));
 const elementFor = (file) => (file.endsWith(".js") ? `<script src="${file}"></script>` : `<link rel="stylesheet" href="${file}">`);
 
-// An attribute may write any character by its number, and a browser leaves out line ends in an address.
-const plain = (value) => value.replace(/&#(?:x([\da-f]+)|(\d+));?/gi, (_, hex, number) => { const code = hex ? parseInt(hex, 16) : Number(number); return code <= 0x10ffff ? String.fromCodePoint(code) : ""; }).replace(/[\t\r\n]/g, "");
+// An attribute may write any character by its number and some by a name, and a browser leaves out line ends in an address.
+const NAMED = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">" };
+const plain = (value) => value.replace(/&(?:#(?:x([\da-f]+)|(\d+));?|(amp|quot|apos|lt|gt);)/gi, (_, hex, number, name) => { if (name) return NAMED[name.toLowerCase()]; const code = hex ? parseInt(hex, 16) : Number(number); return code <= 0x10ffff ? String.fromCodePoint(code) : ""; }).replace(/[\t\r\n]/g, "");
 
 // A page may name an address in its text and its links, but fetches nothing from one and does not go to one by itself.
 const ADDRESS = /^\s*((?:https?:)?\/\/\S+)/i;
 const FETCHES = /^(?:src|xlink:href|data|poster|action|formaction)$/;
 const IN_STYLE = [/\burl\(\s*["']?\s*((?:https?:)?\/\/[^\s"')]+)/i, /@import\s+["']\s*((?:https?:)?\/\/[^\s"']+)/i, /\bimage-set\([^;}]*?["']\s*((?:https?:)?\/\/[^\s"']+)/i];
 const IN_SCRIPT = /\b(?:location(?:\.href)?\s*=|location\.(?:assign|replace)\(|open\(|fetch\(|import\b\s*\(?|from\b)\s*["'`]\s*((?:https?:)?\/\/[^\s"'`]+)/i;
+// What the attributes of an element fetch.
+function fetchedBy({ name, of }) {
+  const isLink = name === "a" || name === "area";
+  const values = Object.entries(of).filter(([key]) => FETCHES.test(key) || (key === "href" && !isLink)).map(([, value]) => plain(value));
+  return [...values, ...plain(of.srcset ?? "").split(",").map((one) => one.trim().split(/\s+/)[0])];
+}
 function addressesOf({ name, of, inside }) {
-  const values = Object.entries(of).map(([key, value]) => [key, plain(value)]), isLink = name === "a" || name === "area";
-  const fetched = [...values.filter(([key]) => FETCHES.test(key) || (key === "href" && !isLink)).map(([, value]) => value), ...plain(of.srcset ?? "").split(",")];
-  const scripts = [name === "script" ? inside : "", ...values.filter(([key]) => key.startsWith("on")).map(([, value]) => value)];
+  const handlers = Object.entries(of).filter(([key]) => key.startsWith("on")).map(([, value]) => plain(value));
+  const scripts = [name === "script" ? inside : "", ...handlers];
   return [
-    ...fetched.map((value) => ADDRESS.exec(value)),
+    ...fetchedBy({ name, of }).map((value) => ADDRESS.exec(value)),
     ...IN_STYLE.map((re) => re.exec(name === "style" ? inside : plain(of.style ?? ""))),
     ...scripts.map((script) => IN_SCRIPT.exec(script)),
   ].filter(Boolean).map(([, address]) => address);
 }
 const HOLDS_PAGE = /^(?:iframe|frame|object|embed)$/;
 
-// The styles and scripts of the project that a page loads, and the styles these import: [{ name, text }]. folder: where the page is.
-const IMPORTS = /@import\s+(?:url\(\s*)?["']?([^"')\s;]+)/gi;
+// The files of the project that a page loads (styles, scripts, pictures), and those that its styles and scripts load:
+// [{ name, content }]. folder: where the page is.
+const IN_CSS = [/@import\s+["']([^"']+)/gi, /\burl\(\s*(?:"([^"]+)"|'([^']+)'|([^"')\s]+))/gi];
+const IMAGE_SET = /\bimage-set\(((?:[^()]|\([^()]*\))*)\)/gi; // its pictures may stand there as texts, without url()
+const addressesInCss = (css) => [
+  ...IN_CSS.flatMap((re) => [...css.matchAll(re)].map((found) => found.slice(1).find(Boolean))),
+  ...[...css.matchAll(IMAGE_SET)].flatMap(([, set]) => [...set.matchAll(/"([^"]+)"|'([^']+)'/g)].map((found) => found[1] ?? found[2])),
+];
+const addressesInScript = (script) => [...script.matchAll(/\b(?:from|import)\s*\(?\s*["'`]([^"'`]+)/g)].map(([, address]) => address);
+const decoded = (address) => { try { return decodeURI(address); } catch { return address; } };
+// null: it is not there, is a folder, or cannot be read. Hooks come here, so none of these may end in an error.
+const contentOf = (file) => { try { return statSync(file).isFile() ? readFileSync(file) : null; } catch { return null; } };
 function filesOf(tags, folder) {
   const found = new Map();
   const add = (address, from) => {
     if (/^\s*(?:[a-z][\w+.-]*:|\/\/|#|$)/i.test(address)) return;
-    const file = path.resolve(from, address.trim().replace(/[?#].*$/, ""));
-    if (found.has(file) || !/\.(?:css|m?js)$/i.test(file) || !existsSync(file) || !statSync(file).isFile()) return;
-    const text = readFileSync(file, "utf8");
-    found.set(file, text);
-    if (/\.css$/i.test(file)) for (const [, next] of text.matchAll(IMPORTS)) add(next, path.dirname(file));
+    const file = path.resolve(from, decoded(address.trim().replace(/[?#].*$/, "")));
+    if (found.has(file)) return;
+    const content = contentOf(file);
+    if (!content) return;
+    found.set(file, content);
+    if (/\.css$/i.test(file)) for (const next of addressesInCss(content.toString())) add(next, path.dirname(file));
+    if (/\.m?js$/i.test(file)) for (const next of addressesInScript(content.toString())) add(next, path.dirname(file));
   };
   for (const { name, of, inside } of tags) {
-    if (name === "script") add(plain(of.src ?? ""), folder);
-    if (name === "link") add(plain(of.href ?? ""), folder);
-    if (name === "style") for (const [, next] of inside.matchAll(IMPORTS)) add(next, folder);
+    const styles = addressesInCss(`${plain(of.style ?? "")}\n${name === "style" ? inside : ""}`);
+    const scripts = name === "script" ? addressesInScript(inside) : [];
+    for (const address of [...fetchedBy({ name, of }), ...styles, ...scripts]) add(address, folder);
   }
-  return [...found].map(([file, text]) => ({ name: file, text }));
+  return [...found].map(([name, content]) => ({ name, content }));
 }
 
 function pageProblems(html, files, folder) {
@@ -167,7 +187,8 @@ function pageProblems(html, files, folder) {
   if (tags.some(({ name, of }) => name === "meta" && /^\s*refresh\s*$/i.test(of["http-equiv"] ?? ""))) problems.push('it goes to another page by itself (<meta http-equiv="refresh">). Remove that line');
   for (const name of new Set(tags.map((tag) => tag.name).filter((name) => HOLDS_PAGE.test(name)))) problems.push(`it holds another page (<${name}>), which is not checked. Put what it shows in the page itself`);
   for (const address of new Set(tags.flatMap(addressesOf))) problems.push(`it loads ${address} from the internet or goes there. Put what it needs in the page or in a file beside it`);
-  for (const { name, text } of filesOf(tags, folder)) {
+  for (const { name, content } of filesOf(tags, folder).filter((file) => /\.(?:css|m?js)$/i.test(file.name))) {
+    const text = content.toString();
     const address = (/\.css$/i.test(name) ? IN_STYLE : [IN_SCRIPT]).map((re) => re.exec(text)?.[1]).find(Boolean);
     if (address) problems.push(`it uses ${path.relative(folder, name).split(path.sep).join("/")}, which loads ${address} from the internet or goes there. Put what it needs in a file beside it`);
   }
@@ -283,23 +304,90 @@ export function canvasProblems(root) {
 const hasOwnPage = (root, slug) => existsSync(path.join(root, designFolder(root), slug)) && !(slug === "screens" && readCanvas(root));
 
 // The tasks of this feature that have a draft on the canvas. Read by hooks: a canvas that cannot be read has none.
-function draftTasks(root, slug) {
-  const canvas = readCanvas(root);
-  if (!canvas || shapeProblems(canvas.design).length) return [];
+const isReadable = (canvas) => canvas !== null && !shapeProblems(canvas.design).length;
+function draftTasks(root, slug, canvas) {
+  if (!isReadable(canvas)) return [];
   const mine = new Set((readTasks(root) ?? []).filter((t) => t.feature === slug).map((t) => t.id));
   return [...new Set(draftsIn(canvas.design).map((d) => d.task))].filter((id) => mine.has(id));
 }
 
 // A feature has a design when it has a page of its own (<design folder>/<slug>/, as before the canvas) or a draft on the canvas.
 // task: count only the drafts of this one. Another task of the feature may have drafts that wait for their own approval.
-const draftsFor = (root, slug, task) => draftTasks(root, slug).filter((id) => task === undefined || id === task);
+const draftsFor = (root, slug, task, canvas = readCanvas(root)) => draftTasks(root, slug, canvas).filter((id) => task === undefined || id === task);
 export const hasDesign = (root, slug, task) => hasOwnPage(root, slug) || draftsFor(root, slug, task).length > 0;
 // The line names the feature and is a record of its own, not an example in a comment or a code block.
 const NO_RECORD = /(?:<!--[\s\S]*?-->|^```[\s\S]*?^```|(?:<!--|^```)[\s\S]*)/gm;
-const isApproved = (progress, task, slug) => rec(`approv(?:al|ed): design ${slug}(?![\\w-])`).test(ownRecords(progress, task).replace(NO_RECORD, ""));
-// A draft that no person has approved. It needs the approval of its own task, not one of the feature's other tasks.
-export const isDraftWaiting = (root, slug, progress, task) => draftsFor(root, slug, task).some((id) => !isApproved(progress, id, slug));
-export const isDesignWaiting = (root, slug, progress, task) => (hasOwnPage(root, slug) && !DESIGN_APPROVED.test(progress)) || isDraftWaiting(root, slug, progress, task);
+const approvalsIn = (records, slug) =>
+  allOf(rec(`approv(?:al|ed): design ${slug}(?![\\w-])(?:.*?\\(design:([0-9a-f]{12})\\))?`), records.replace(NO_RECORD, "")).map((line) => ({ key: line[1] ?? null }));
+
+// The design key: 12 characters worked out from everything a person sees in a task's drafts (the texts and steps of the list,
+// the pages, and the files in the design folder that these load). A text the draft leaves out is the current screen's, as in
+// canvas.js. The approval line has the key, so it approves these drafts only.
+// Not in it: the date the canvas shows, the drafts of other tasks, and pmaster's own frame, which updates change.
+function keyOf({ root, at, design }, task) {
+  const folder = path.join(root, at), pages = path.join(folder, "screens");
+  const drafts = Object.entries(design.screens).filter(([, screen]) => screen.draft?.task === task)
+    .map(([id, screen]) => { const { draft, approved, applied, ...shown } = asDraft(screen); return [id, shown]; }).sort(([a], [b]) => (a < b ? -1 : 1));
+  const steps = design.flows.flatMap((flow) => flow.steps.filter((step) => step.draft === task).map(({ from, to, did }) => [flow.name, from, to, did]));
+  const files = new Map();
+  for (const [id] of drafts) {
+    const name = path.join(pages, `${id}.draft.html`), page = contentOf(name) ?? Buffer.alloc(0);
+    files.set(name, page);
+    for (const file of filesOf(tagsOf(page.toString()), pages)) if (file.name.startsWith(`${folder}${path.sep}`)) files.set(file.name, file.content);
+  }
+  const hash = createHash("sha256").update(JSON.stringify([drafts, steps]));
+  for (const name of [...files.keys()].sort()) hash.update(`\n${path.relative(folder, name)} ${files.get(name).length}\n`).update(files.get(name));
+  return hash.digest("hex").slice(0, 12);
+}
+
+// Why a design is not approved, for the model.
+export const GAPS = {
+  missing: "no design is approved, and no line says why it needs none",
+  unapproved: "the drafts on the design canvas are not approved",
+  unkeyed: "the approval line has no design key, so it does not say which drafts were approved",
+  changed: "the drafts changed after the approval",
+  gone: "the approved drafts are no longer on the design canvas, and nothing there is marked as applied by this task. Bring them back from git, or draw them again and get them approved",
+  unreadable: "the design canvas cannot be read, so whether the approved drafts changed is unknown (npm run check:docs says what is wrong)",
+};
+const howToApproveDrafts = (slug, task) => `Show the drafts to the person with the line that "node scripts/lib/design-canvas.mjs key ${task}" prints, "- <date> approval: design ${slug} (design:<key>)". ` +
+  `Only once they approve the drafts as they are now, write it in product/features/${slug}/progress.md, after "- <date> task: ${task}" and before the next task's line.`;
+const howToApprovePage = (root, slug) => `The page in ${designFolder(root)}/${slug}/ is from before the design canvas and is approved without a key: show it to the person, and only once they approve it write "- <date> approval: design ${slug}" in product/features/${slug}/progress.md, after this task's "- <date> task: <id>" line.`;
+export const howToApprove = (root, slug, task, gap) => (gap === "missing" && hasOwnPage(root, slug) ? howToApprovePage(root, slug) : howToApproveDrafts(slug, task));
+
+// Drafts need the approval of their own task, not one of the feature's other tasks.
+function draftGap(canvas, slug, progress, task) {
+  const approval = approvalsIn(ownRecords(progress, task), slug).at(-1);
+  if (!approval) return "unapproved";
+  if (!approval.key) return "unkeyed";
+  return approval.key === keyOf(canvas, task) ? null : "changed";
+}
+const firstDraftGap = (root, slug, progress, task, canvas) => draftsFor(root, slug, task, canvas).map((id) => draftGap(canvas, slug, progress, id)).find(Boolean) ?? null;
+export const isDesignWaiting = (root, slug, progress, task) => (hasOwnPage(root, slug) && !DESIGN_APPROVED.test(progress)) || firstDraftGap(root, slug, progress, task, readCanvas(root)) !== null;
+
+// The records of a task without a "task:" line are known only when the file is so old that it names no task at all.
+const NAMES_TASK = rec("task: T-\\d+\\b");
+const recordsOf = (progress, task) => (NAMES_TASK.test(progress) ? ownRecords(progress, task) : region(progress, task).text);
+
+// Whether apply made drafts of this task the current screens or steps.
+const hasApplied = ({ design }, task) =>
+  Object.values(design.screens).some(({ applied }) => applied?.task === task && !applied.withoutApproval) || design.flows.some((flow) => flow.steps.some((step) => step.applied === task));
+
+// What still keeps the screens of this task from being built, a key of GAPS, or null. The one rule for the plan gate and the
+// stage. A bug and a task with a "design: <why>" line go without a design, but not past drafts of their own, nor past drafts
+// that were approved and are gone.
+export function designGap(root, slug, progress, task, { isBug = false } = {}) {
+  if (readConfig(root).design === "none") return null;
+  const canvas = readCanvas(root);
+  if (draftsFor(root, slug, task, canvas).length) return firstDraftGap(root, slug, progress, task, canvas);
+  const records = recordsOf(progress, task), approvals = approvalsIn(records, slug);
+  const hasKey = approvals.some(({ key }) => key);
+  if (!hasKey && (isBug || DESIGN_SKIPPED.test(records.replace(NO_RECORD, "")))) return null;
+  if (!approvals.length) return "missing";
+  if (!hasKey && hasOwnPage(root, slug)) return null;
+  if (canvas && !isReadable(canvas)) return "unreadable";
+  if (canvas && hasApplied(canvas, task)) return null;
+  return hasKey ? "gone" : "unkeyed";
+}
 
 // ---------- the commands ----------
 
@@ -358,6 +446,21 @@ ${listText(design)}
   return done(`Made ${at}/index.html. Write the screens and flows in it and one page per screen in ${at}/screens/.`);
 }
 
+// The approval line for the task's drafts as they are now. It changes nothing: whether to write it is the person's answer.
+function key(root, task, date = new Date().toLocaleDateString("sv")) {
+  if (!TASK.test(task ?? "")) return refused("say which task: node scripts/lib/design-canvas.mjs key T-001");
+  const canvas = readCanvas(root);
+  const tasks = readTasks(root) ?? [], slug = taskOf(tasks, task)?.feature;
+  const ofPage = slug && hasOwnPage(root, slug) ? ` ${howToApprovePage(root, slug)}` : "";
+  if (!canvas) return refused(`${task}: this project has no design canvas, so there are no drafts to approve.${ofPage}`);
+  if (isReadable(canvas) && !draftsIn(canvas.design).some((d) => d.task === task)) return refused(`${task}: it has no draft on the design canvas, so there is nothing to approve.${ofPage}`);
+  const problems = problemsIn(root, canvas, tasks);
+  if (problems.length) return refused(`${task}: correct the canvas before you show it.\n${problems.join("\n")}`);
+  if (!slug) return refused(noFeature(task));
+  return done(`- ${date} approval: design ${slug} (design:${keyOf(canvas, task)})\n\nThis line is for the drafts of ${task} as they are now. ${howToApproveDrafts(slug, task)}`);
+}
+const noFeature = (task) => `The line of ${task} in TASKS.md names no feature ("-> feature: <slug>"), so its line "- <date> approval: design <slug>" has no place.`;
+
 // The design with the task's drafts as its current screens and steps, and the screens that changed.
 function withApplied(design, task, date) {
   const ids = Object.keys(design.screens).filter((id) => design.screens[id].draft?.task === task);
@@ -367,7 +470,7 @@ function withApplied(design, task, date) {
     const { task: _, approved, ...changes } = draft;
     return [id, { ...current, ...changes, applied: { date, task } }];
   }));
-  const flows = design.flows.map((flow) => ({ ...flow, steps: flow.steps.map(({ draft, ...step }) => (draft === undefined || draft === task ? step : { ...step, draft })) }));
+  const flows = design.flows.map((flow) => ({ ...flow, steps: flow.steps.map(({ draft, ...step }) => (draft === undefined ? step : draft === task ? { ...step, applied: task } : { ...step, draft })) }));
   return { ids, design: { ...design, screens, flows } };
 }
 
@@ -384,8 +487,9 @@ function apply(root, task, date = new Date().toLocaleDateString("sv")) {
 
   const feature = taskOf(tasks, task).feature;
   const progress = feature ? read(path.join(root, "product", "features", feature, "progress.md")) ?? "" : "";
-  if (!isApproved(progress, task, feature))
-    return stop(feature ? `No person has approved the design of this task: product/features/${feature}/progress.md has no line "- <date> approval: design ${feature}" after "- <date> task: ${task}" and before the next task's.` : `The line of ${task} in TASKS.md names no feature ("-> feature: <slug>"), so its line "- <date> approval: design <slug>" cannot be found.`);
+  if (!feature) return stop(noFeature(task));
+  const gap = draftGap(canvas, feature, progress, task);
+  if (gap) return stop(`The design of this task is not approved: ${GAPS[gap]}. ${howToApproveDrafts(feature, task)}`);
 
   const { ids, design } = withApplied(canvas.design, task, date);
   const pages = pagesOf(root, canvas.at);
@@ -410,9 +514,9 @@ function apply(root, task, date = new Date().toLocaleDateString("sv")) {
 const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
   const [command, task] = process.argv.slice(2);
-  const commands = { start: () => start(process.cwd()), apply: () => apply(process.cwd(), task) };
+  const commands = { start: () => start(process.cwd()), key: () => key(process.cwd(), task), apply: () => apply(process.cwd(), task) };
   const isRoot = existsSync("workflow.config.json");
-  const { code, message } = Object.hasOwn(commands, command ?? "") ? (isRoot ? commands[command]() : refused("There is no workflow.config.json here. Run this from the project root.")) : refused("Usage: node scripts/lib/design-canvas.mjs start | apply <task>");
+  const { code, message } = Object.hasOwn(commands, command ?? "") ? (isRoot ? commands[command]() : refused("There is no workflow.config.json here. Run this from the project root.")) : refused("Usage: node scripts/lib/design-canvas.mjs start | key <task> | apply <task>");
   (code ? console.error : console.log)(message);
   process.exitCode = code;
 }

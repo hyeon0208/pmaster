@@ -13,7 +13,7 @@ import { normalize } from "../lib/install/answers.mjs";
 import { planFiles } from "../lib/install/install.mjs";
 import { statusText, taskStage } from "../lib/status.mjs";
 import { activeState, featureState } from "../lib/task-state.mjs";
-import { canvasFiles, CSP, FRAME, indexPage, jsonText, projectFiles, screenPage, shop, shopFolder, TASKS } from "./design-canvas-shop.mjs";
+import { canvasFiles, CSP, FRAME, indexPage, jsonText, projectFiles, screenPage, shop, shopFolder, signed, TASKS } from "./design-canvas-shop.mjs";
 import { tempDir } from "./temp-dir.mjs";
 import { sh, tempProject, write } from "./verify-helpers.mjs";
 
@@ -645,7 +645,7 @@ test("dc-view: a message from anywhere but the screen shown large, or to an unkn
 // ---------- dc-apply ----------
 
 const git = (dir) => sh(dir, "git init -q -b main && git config user.email t@t && git config user.name t && git add -A && git commit -qm init");
-const repoOf = (files, more = {}) => { const dir = shopFolder({ ...files, ...more }); git(dir); return dir; };
+const repoOf = (files, more = {}) => { const dir = signed(shopFolder({ ...files, ...more })); git(dir); return dir; };
 const designOf = (dir, at = "design") => JSON.parse(/<script type="application\/json" id="design-canvas">([\s\S]*?)<\/script>/.exec(read(dir, `${at}/index.html`))[1]);
 const refuses = (dir, why, task = "T-031") => {
   const r = canvas(dir, "apply", task);
@@ -1040,9 +1040,11 @@ test("dc-records: a draft on the canvas waits for its approval like a design pag
   assert.equal(featureState(dir, "coupon").waiting, true);
   assert.equal(taskStage(dir, TASK).key, "design");
   write(dir, "product/features/coupon/progress.md", `${PLAN["product/features/coupon/progress.md"]}- 2026-12-21 approval: design coupon\n`);
+  signed(dir);
   assert.equal(featureState(dir, "coupon").waiting, false);
   assert.notEqual(taskStage(dir, TASK).key, "design");
   write(dir, "product/features/coupon/progress.md", `- 2026-12-01 task: T-010\n- 2026-12-02 approval: design coupon\n${PLAN["product/features/coupon/progress.md"]}`);
+  signed(dir);
   assert.equal(featureState(dir, "coupon").waiting, true, "the approval of an earlier task of the same feature");
 });
 
@@ -1050,6 +1052,7 @@ test("dc-records: the design approval of another task, of no task, or a note tha
   const plan = PLAN["product/features/coupon/progress.md"], approval = "- 2026-12-21 approval: design coupon\n";
   for (const progress of [`${plan}- 2026-12-21 task: T-040\n${approval}`, `- 2026-12-20 approved: intent and acceptance (3 items) by me\n${approval}`, `${plan}- 2026-12-21 design: 작은 기능이라 생략\n`]) {
     const dir = tempProject({ ...projectFiles, ...canvasFiles(), ...PLAN, "product/features/coupon/progress.md": progress });
+    signed(dir);
     assert.equal(featureState(dir, "coupon").waiting, true, progress);
     assert.equal(taskStage(dir, TASK).key, "design", progress);
   }
@@ -1058,7 +1061,7 @@ test("dc-records: the design approval of another task, of no task, or a note tha
 test("dc-records: another task's draft in the same feature does not make the task in progress wait", () => {
   const both = TASKS.replace("feature: reasons", "feature: coupon");
   const files = { ...projectFiles, ...canvasFiles(), ...PLAN, "TASKS.md": both, "product/features/coupon/progress.md": `${PLAN["product/features/coupon/progress.md"]}- 2026-12-21 approval: design coupon\n` };
-  const dir = tempProject(files);
+  const dir = signed(tempProject(files));
   assert.equal(activeState(dir).feature.waiting, false);
   assert.notEqual(taskStage(dir, TASK).key, "design");
   assert.equal(taskStage(dir, { ...TASK, id: "T-040" }).key, "design", "the other one waits");

@@ -18,7 +18,7 @@
 5. 意图检查：按决策清单（数据、平台、成本与隐私、运维、界面）只问 intent 尚未回答的项。intent 中列出 AI 自行决定的事项，以及每个难以撤回的决定的选项、理由和变更成本。
 6. 一页批准：`intent.md` 顶部的摘要和 `acceptance.json`（3–10 项，每项带证明它的命令）一起批准。
 
-大型变更（后端和前端同时改动、新增表或 API、可拆分的工作）还需获批的 `implementation.md`。在 `progress.md` 出现批准行之前，plan gate 阻止 `product/`、`TASKS.md` 和 `.pmaster/` 以外的写入。
+大型变更（后端和前端同时改动、新增表或 API、可拆分的工作）还需获批的 `implementation.md`。在 `progress.md` 出现批准行之前，plan gate 阻止 `product/`、`TASKS.md` 和 `.pmaster/` 以外的写入。之后，有界面的功能还要批准设计：在此之前 plan gate 阻止有界面的应用的代码，设计文件夹保持开放。批准行带有草稿的指纹，草稿有改动时再次阻止，直到新草稿获批。缺陷修复、没有新界面的小功能和 `design: none` 的项目没有设计步骤。
 
 ## Hook
 
@@ -27,7 +27,7 @@
 | 事件 | 文件 | 作用 | 是否阻止 |
 |---|---|---|---|
 | PreToolUse | `guard.mjs` | 受保护路径、绕过流程、`git.autoCommit` / `git.autoPush` 关闭时的提交和推送、部署命令 | 是 |
-| PreToolUse | `plan-gate.mjs` | 进行中的功能没有批准记录时，`product/` 以外的代码修改 | 是 |
+| PreToolUse | `plan-gate.mjs` | 进行中的功能没有批准记录时，`product/` 以外的代码修改；设计未获批或批准后有改动时，有界面的应用的代码修改 | 是 |
 | PreToolUse、PostToolUse | `docs-guard.mjs` | 所需文档未在本会话读过（或读后已变化）时阻止变更，是否读过由该会话自己的对话记录判断；写入索引所依据的文档时重建 `docs/wiki/index.md` | 是 |
 | UserPromptSubmit | `stage-line.mjs` | 根据记录（`status.mjs`）计算的进行中任务阶段，一行；直接回答 `/pmx-status`（任务列表，不经模型，用 `docsLanguage` 的文字）；遇到“接着做”（或“이어서 해줘”、“resume”）时附上继续的位置、已记录的批准和未提交的文件 | 仅在回答 `/pmx-status` 时 |
 | Stop | `stop-hook.mjs` | 任务处于 In Progress 时运行 `scripts/verify`，失败则阻止停止，最多 `maxIterations` 次 | 是 |

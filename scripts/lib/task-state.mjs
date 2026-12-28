@@ -2,7 +2,7 @@
 // Read by plan-gate.mjs (blocks code before approval) and stage-line.mjs (one line per prompt).
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { isDesignWaiting } from "./design-canvas.mjs";
+import { designGap, isDesignWaiting } from "./design-canvas.mjs";
 import { allOf, APPROVED, APPROVED_BUG, APPROVED_FEATURE, APPROVED_PLAN } from "./task-records.mjs";
 import { inProgress, readTasks } from "./verify/tasks.mjs";
 
@@ -31,10 +31,10 @@ export function featureState(root, slug, task) {
   if (existsSync(path.join(dir, "implementation.md")) && !APPROVED_PLAN.test(progress))
     missing.push(`the approval line for implementation.md ("- <date> approved: implementation plan by <person>")`);
   // waiting: a person has not approved yet (not only a section missing from a plan approved in an older format), or
-  // a design is shown with no "approval: design" line (design-sync). Not in missing: the plan gate must let the
-  // agent keep editing the design page.
+  // the drafts that are shown have no approval (design-sync). design: what still keeps the screens from being built
+  // (designGap), or null. Not in missing: the plan gate closes only the screen code for it.
   const designWaiting = isDesignWaiting(root, slug, progress, task);
-  return { slug, kind: bug ? "bug" : kind, missing, waiting: designWaiting || missing.some((m) => m.startsWith("the approval line")) };
+  return { slug, kind: bug ? "bug" : kind, missing, design: designGap(root, slug, progress, task, { isBug: bug }), waiting: designWaiting || missing.some((m) => m.startsWith("the approval line")) };
 }
 
 // The first In Progress task, with its feature state when it names a feature. null when nothing is in progress.

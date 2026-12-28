@@ -18,7 +18,7 @@ A feature is planned in `product/features/<slug>/` before any code, in a fixed o
 5. Intent check: a decision list (data, platform, cost and privacy, operations, screens); only items the intent does not answer are asked. The intent lists what the AI assumed on its own and each hard-to-reverse decision with options, reason and cost of change.
 6. One-page approval: the summary at the top of `intent.md` with `acceptance.json` (3–10 items, each with the command that proves it).
 
-A large change (backend and frontend together, a new table or API, or work that can be split) also gets an approved `implementation.md`. Until the approval line is in `progress.md`, the plan gate blocks writes outside `product/`, `TASKS.md` and `.pmaster/`.
+A large change (backend and frontend together, a new table or API, or work that can be split) also gets an approved `implementation.md`. Until the approval line is in `progress.md`, the plan gate blocks writes outside `product/`, `TASKS.md` and `.pmaster/`. After that a feature with screens gets its design approved: until then the plan gate blocks the code of the apps with screens and leaves the design folder open. The approval line has a key of the drafts, so when they change the code is blocked again until the new drafts are approved. A bug, a small feature without a new screen and a project with `design: none` have no design step.
 
 ## Hooks
 
@@ -27,7 +27,7 @@ Registered in `.claude/settings.json`; the code is in `scripts/lib/`.
 | Event | File | What it does | Blocks |
 |---|---|---|---|
 | PreToolUse | `guard.mjs` | Protected paths, workflow bypasses, commits and pushes when `git.autoCommit` / `git.autoPush` are off, deploy commands | yes |
-| PreToolUse | `plan-gate.mjs` | Code outside `product/` while the feature in progress has no recorded approval | yes |
+| PreToolUse | `plan-gate.mjs` | Code outside `product/` while the feature in progress has no recorded approval; code of the apps with screens while its design is not approved or changed after the approval | yes |
 | PreToolUse, PostToolUse | `docs-guard.mjs` | Blocks a change whose required docs were not read in this session (or changed since), judged from the session's own transcript; rebuilds `docs/wiki/index.md` when a doc it is made from is written | yes |
 | UserPromptSubmit | `stage-line.mjs` | One line with the stage of the task in progress, computed from the records (`status.mjs`); answers `/pmx-status` itself (the task list, no model); in the `docsLanguage` words; on "resume" (or "이어서 해줘", "接着做") adds where to resume, the recorded approvals and the uncommitted files | only `/pmx-status`, to answer it |
 | Stop | `stop-hook.mjs` | Runs `scripts/verify` while a task is In Progress and blocks the stop on failure, up to `maxIterations` times | yes |
