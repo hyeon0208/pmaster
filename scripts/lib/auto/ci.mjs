@@ -97,8 +97,8 @@ export function checksAt(git, wt, ref) {
   return REQUIRED_CHECKS.filter((name) => names.includes(name));
 }
 
-// What GitHub's rules ask of a branch: { pr, checks, approvals, onlyBlocks, read, why, said }. approvals: how many a person
-// has to give. onlyBlocks: the one rule blocks force pushes and deletion and asks nothing else (protectionBody(false)).
+// What GitHub's rules ask of a branch: { pr, checks, contexts, approvals, onlyBlocks, read, why, said }. contexts: the names
+// of the required checks. approvals: how many a person has to give. onlyBlocks: the one rule blocks force pushes and deletion and asks nothing else (protectionBody(false)).
 // read: both places that hold rules answered. why: how come something is not asked: "none" (no rule), "partial" (a rule
 // without it), "plan" (a private repository of this plan cannot have one) or "unread" (nobody knows; said: what GitHub said).
 export function branchRules(gh, root, repo, branch) {
@@ -122,11 +122,13 @@ export function branchRules(gh, root, repo, branch) {
   const list = parsed(rules) ?? [];
   const old = parsed(classic) ?? {};
   const pull = list.filter((x) => x.type === "pull_request");
-  const contexts = list.filter((x) => x.type === "required_status_checks").flatMap((x) => x.parameters?.required_status_checks ?? []);
+  const asked = old.required_status_checks;
+  const contexts = [...list.filter((x) => x.type === "required_status_checks").flatMap((x) => x.parameters?.required_status_checks ?? []), ...(asked?.checks ?? [])].map((x) => x.context).concat(asked?.contexts ?? []);
   const unread = answers.indexOf("unread");
   return {
     pr: Boolean(pull.length || old.required_pull_request_reviews),
-    checks: Boolean(contexts.length || old.required_status_checks?.contexts?.length || old.required_status_checks?.checks?.length),
+    checks: contexts.length > 0,
+    contexts,
     approvals: Math.max(0, old.required_pull_request_reviews?.required_approving_review_count ?? 0, ...pull.map((x) => x.parameters?.required_approving_review_count ?? 0)),
     onlyBlocks: Boolean(parsed(classic)) && !list.length && Object.entries(old).every(([key, x]) => key === "url" || x?.enabled === false),
     read: unread < 0,

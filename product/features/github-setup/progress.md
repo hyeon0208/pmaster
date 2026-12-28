@@ -20,10 +20,16 @@
 - 2026-12-29 red: github-setup.test.mjs의 8개 항목이 모두 실패함 (`githubSetup is not a function`, guard가 막지 않음, 안내에 명령이 없음)
 - 2026-12-29 decision: 명령의 설명은 새 위키 페이지 `docs/wiki/architecture/github-setup.md`에 둠 — `autonomous-start.md`는 이미 길고 다루는 것이 다름 (by 자율 작업)
 - 2026-12-29 decision: 실패하는 테스트 커밋 뒤에 guard 테스트의 예 하나(GraphQL `updateRepository`)를 `gh api`의 전체 주소와 `gh -R… repo delete`로 바꿈 — 그 요청은 공개 범위를 바꾸지 못하고 설명을 고치는 것이라 막을 까닭이 없음. 완료 기준은 그대로 (by 자율 작업)
-- 2026-12-29 decision: 남은 것은 T-232로 적음 — 이 작업의 목표에는 필요 없음 (by 자율 작업)
+- 2026-12-29 decision: 남은 것은 T-233으로 적음 — 이 작업의 목표에는 필요 없음 (by 자율 작업)
 - 2026-12-29 build: 8개 항목의 테스트 33개 통과. guard, 설정 화면, 연결, 스킬, 위키 테스트와 `npm run check:docs`, `npm run check:config` 통과
 - 2026-12-29 self-correct: nothing due
 - 2026-12-29 확인 못 함: 실제 GitHub에서 저장소 만들기, 올리기, 규칙 걸기 (가짜 `gh`와 `ssh`로만 확인함)
 - 2026-12-29 확인 못 함: https 주소로 올릴 때 `gh` 로그인이 쓰이는지
 - 2026-12-29 확인 못 함: main과 dev를 함께 올렸을 때 GitHub가 고르는 기본 브랜치
 - 2026-12-29 확인 못 함: en, zh 글을 원어민이 읽어 보지 않음
+- 2026-12-29 rebase: main에 맞춤. 결정 기록은 0056, 남은 일은 T-233으로 번호를 바꿈(0055와 T-232는 main에서 쓰임)
+- 2026-12-29 review: code round 1, 지적 13개 가운데 12개를 고침(그 가운데 하나의 포크 부분은 T-233에 적음). 하나는 근거를 적어 반박함
+- 2026-12-29 decision: 커밋에 있는 `.env` 파일은 목록에 없어도 멈추지 않고 올리기 전에 이름을 보임 — 지난 커밋을 다시 쓰라고 할 수 없고, 비공개로 올리는 사람도 있음 (by 자율 작업)
+- 2026-12-29 decision: `committedEnvFiles`에 적은 파일은 검사에서 빠지는 그대로 둠 — 사람이 일부러 커밋하기로 한 파일이고 완료 기준도 고르기 전에 보이라고 함 (by 자율 작업)
+- 2026-12-29 decision: 포크는 막지 않음 — 이 프로젝트의 코드를 올리지 않고, 완료 기준은 다른 `gh api`를 막지 말라고 함 (by 자율 작업)
+- 2026-12-29 ci: `ai-level.test.mjs`의 설정 화면 도우미를 다른 파일로 옮기며 단언이 함께 빠져 audit-run이 실패함. 단언을 그 파일에 되돌림

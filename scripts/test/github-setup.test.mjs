@@ -204,6 +204,21 @@ test("rule-for-a-project-on-github: a project that merges into dev gets the rule
   assert.equal(hub.puts().length, 1);
 });
 
+test("rule-for-a-project-on-github: the commands shown for a missing dev work as they are, with a dev here or without one", needsGitleaks, async () => {
+  for (const isHere of [true, false]) {
+    const { hub, p } = onGithub({ git: TEAM, branches: ["main"] });
+    if (!isHere) p.g("branch", "-D", "dev");
+    const { said } = await run(p);
+    const shown = said.split("dev is not on GitHub")[1].split("\n").filter((l) => l.startsWith("  ") && !l.includes("pmx-config")).join("\n");
+    const r = spawnSync("bash", ["-e", "-c", shown], { cwd: p.dir, encoding: "utf8" });
+    assert.equal(r.status, 0, `${shown}\n${r.stderr}`);
+    assert.equal(hub.head("octo/shop", "dev"), p.head("dev"));
+    const again = await run(p);
+    assert.equal(again.code, 0, again.said);
+    assert.deepEqual(ruleFor(hub, "octo/shop", "dev"), [REQUIRES(VERIFY, SECRETS)]);
+  }
+});
+
 test("rule-for-a-project-on-github: without the settings on GitHub's main it stops, since nothing says what the rule is", async () => {
   const { hub, p } = onGithub();
   p.g("rm", "-q", "workflow.config.json");
@@ -223,10 +238,15 @@ const ONLY_BLOCKS = { url: "x", enforce_admins: { url: "x", ...off }, required_l
 
 test("your-rule-stays: a rule of a person's own is not changed, and what is missing is told", async () => {
   const reviews = { required_pull_request_reviews: { required_approving_review_count: 1 } };
-  const all = { ...reviews, required_status_checks: { contexts: [VERIFY] } };
+  const withChecks = (required) => ({ rules: { main: { ...ONLY_BLOCKS, ...reviews, required_status_checks: required } } });
+  const ruleset = (...names) => [{ type: "pull_request" }, { type: "required_status_checks", parameters: { required_status_checks: names.map((context) => ({ context })) } }];
   for (const [what, more, missing] of [
     ["a pull request rule", { rules: { main: { ...ONLY_BLOCKS, ...reviews } } }, /does not ask for[^\n]*checks/],
-    ["all that is needed", { rules: { main: { ...ONLY_BLOCKS, ...all } } }, null],
+    ["all that is needed", withChecks({ contexts: [VERIFY, SECRETS] }), null],
+    ["all that is needed, in the newer form", withChecks({ checks: [{ context: VERIFY }, { context: SECRETS }] }), null],
+    ["all that is needed, in a ruleset", { rulesets: { main: ruleset(VERIFY, SECRETS) } }, null],
+    ["one of the two checks", withChecks({ contexts: [VERIFY] }), /does not ask for[^\n]*\(Scan secrets\)/],
+    ["one of the two checks, in a ruleset", { rulesets: { main: ruleset(SECRETS) } }, /does not ask for[^\n]*\(Verify \(scripts\/verify\)\)/],
     ["another demand", { rules: { main: { ...ONLY_BLOCKS, required_linear_history: { enabled: true } } } }, /does not ask for[^\n]*pull request/],
     ["allowed force pushes", { rules: { main: { ...ONLY_BLOCKS, allow_force_pushes: { enabled: true } } } }, /does not ask for[^\n]*pull request/],
     ["people who may push", { rules: { main: { ...ONLY_BLOCKS, restrictions: { users: ["octo"] } } } }, /does not ask for[^\n]*pull request/],
@@ -338,13 +358,37 @@ test("no-secret-goes-up: without the scanner, or with a git too old for a whole 
   }
 });
 
-test("no-secret-goes-up: a .env file committed on purpose and the emails that would be public are shown before the pick", needsGitleaks, async () => {
-  fakeGithub();
-  const p = project({ more: { committedEnvFiles: [".env.dev"] } });
-  p.put(".env.dev", "MODE=dev\n");
-  p.commit("settings of dev");
-  const { said } = await run(p, ["1"]);
-  for (const shown of [".env.dev", "me@example.com"]) assert.ok(said.includes(shown) && said.indexOf(shown) < said.search(PICK), `${shown}: ${said}`);
+// A listed .env file, which the scan leaves out by the project's own setting, and one that was committed by mistake and
+// taken out again, with a password that no scan knows.
+function withEnvFiles(options) {
+  const p = project({ more: { committedEnvFiles: [".env.dev", ".env.never"] }, ...options });
+  p.put(".env.dev", SECRET);
+  p.put("api/.env", "DB_PASSWORD=hunter2horse\n");
+  p.put("api/.env.example", "DB_PASSWORD=\n");
+  p.commit("settings");
+  p.g("rm", "-q", "api/.env");
+  p.g("commit", "-qm", "take it out");
+  return p;
+}
+const ON_PURPOSE = /on purpose go up too, and the secret scan does not look at them: \.env\.dev\n/;
+const BY_MISTAKE = /not listed[^\n]*: api\/\.env\n/;
+
+test("no-secret-goes-up: every .env file in the commits and the emails that would be public are shown before the pick, and nothing goes up without one", needsGitleaks, async () => {
+  const hub = fakeGithub();
+  const { said } = await run(withEnvFiles(), []);
+  for (const shown of [ON_PURPOSE, BY_MISTAKE, /me@example\.com/]) assert.ok(shown.test(said) && said.search(shown) < said.search(PICK), `${shown}: ${said}`);
+  untouched(hub);
+});
+
+test("no-secret-goes-up: an empty origin shows the same before anything goes up, and the emails only where others can read them", needsGitleaks, async () => {
+  for (const visibility of ["PUBLIC", "PRIVATE"]) {
+    const hub = fakeGithub();
+    hub.addRepo("octo/shop", { visibility });
+    const { said } = await run(withEnvFiles({ origin: SHOP }), []);
+    const next = visibility === "PUBLIC" ? "y/N" : "Uploaded main";
+    for (const shown of [ON_PURPOSE, BY_MISTAKE]) assert.ok(shown.test(said) && said.search(shown) < said.indexOf(next), `${visibility}: ${said}`);
+    assert.equal(said.includes("me@example.com"), visibility === "PUBLIC", said);
+  }
 });
 
 // ---------- goes-on-after-a-failure ----------
@@ -464,6 +508,16 @@ test("goes-on-after-a-failure: no login, no workflow permission or no main stops
   }
 });
 
+test("goes-on-after-a-failure: only the login in use counts: an expired other account is no reason to stop, and a token without scopes is tried", needsGitleaks, async () => {
+  for (const state of [{ otherAccount: true }, { scopes: null }]) {
+    const hub = fakeGithub(state);
+    const p = project();
+    const { code, said } = await run(p, ["1"]);
+    assert.equal(code, 0, said);
+    assert.equal(hub.head("octo/shop", "main"), p.head("main"));
+  }
+});
+
 test("goes-on-after-a-failure: a folder name that GitHub would change is not used; the name has to be given", needsGitleaks, async () => {
   const hub = fakeGithub();
   const p = project();
@@ -533,6 +587,15 @@ test("only-a-person-publishes: the guard refuses to make, publish or delete a re
     "gh api graphql -f query='mutation { createRepository(input: {name: \"x\", visibility: PUBLIC}) { repository { id } } }'",
     "gh api graphql -f query='mutation { cloneTemplateRepository(input: {}) { repository { id } } }'",
     "gh api https://api.github.com/user/repos -f name=shop", "gh -Rocto/shop repo delete --yes",
+    // The word graphql in a name or a description makes it no GraphQL call.
+    "gh api user/repos -f name=shop -f description='a graphql server'", "gh api user/repos -f name=graphql", "gh api orgs/acme/repos -f name=graphql-api -F private=false",
+    "gh api -X DELETE repos/octo/graphql-server", "gh api -X PATCH repos/octo/graphql-api -f visibility=public",
+    // Every way gh reads a field and a method.
+    ...["--field=visibility=public", "--raw-field=visibility=public", "--field=private=false", "-f=visibility=public", "-F=private=false", "--field visibility=public", "-fvisibility=public", "-if visibility=public", "--input=body.json"].map((f) => `gh api -X PATCH repos/octo/shop ${f}`),
+    "gh api repos/octo/shop -X=DELETE", "gh api repos/octo/shop -iXDELETE", "gh api repos/octo/shop --method delete", "gh api -H 'Accept: x' --jq .id -XDELETE repos/octo/shop", "gh api 'repos/{owner}/{repo}' -X DELETE",
+    "gh api -X DELETE repositories/12345", "gh api -X PATCH repositories/12345 -f visibility=public",
+    "V=visibility; gh api -X PATCH repos/octo/shop -f $V=public", "gh api -X $M repos/octo/shop",
+    "gh api graphql -f query='mutation { deleteRepository(input: {}) { clientMutationId } }'",
   ]) {
     const { status, why } = guard(p, "Bash", { command: c });
     assert.equal(status, 2, c);
@@ -542,6 +605,8 @@ test("only-a-person-publishes: the guard refuses to make, publish or delete a re
   for (const c of [
     "gh repo view octo/shop", "gh repo view --json visibility", "gh repo list", "gh repo clone octo/shop", "gh repo edit --description 'a shop'", "gh api user/repos", "gh api -X GET user/repos -f per_page=5",
     "gh api repos/octo/shop", "gh api -X PATCH repos/octo/shop -f description=shop", "gh api repos/octo/shop/issues -f title=x", "gh api -X DELETE repos/octo/shop/issues/comments/1",
+    "gh api -X PATCH repos/octo/shop -f description=visibility=public", "gh api repos/octo/shop --jq .visibility", "gh api -X PATCH repos/octo/shop -f description=\"$D\"", "gh api repos/octo/graphql/issues -f title=x",
+    "gh api -X POST repos/octo/shop/issues -f title=user/repos -f body=createRepository",
     "gh issue create --title 'gh repo create is refused'", "gh api graphql -f query='{ repository(owner: \"o\", name: \"r\") { visibility } }'",
   ]) assert.equal(guard(p, "Bash", { command: c }).status, 0, c);
   for (const [tool, input] of [["mcp__github__search_repositories", { query: "shop" }], ["mcp__github__create_issue", { title: "x" }]]) assert.equal(guard(p, tool, input).status, 0, tool);
@@ -568,9 +633,11 @@ test("the-command-is-told: scripts/pmx-auto check names it without a repository,
 
 test("the-command-is-told: the setup screen of a new project ends with this one command in place of a list to paste", async () => {
   const { q, ui, after } = (await import("../lib/install/screen/text.mjs")).TEXT.en;
-  const home = tempDir("github-setup-home-");
+  const home = path.join(tempDir("github-setup-home-"), "my work");
+  mkdirSync(home);
   writeFileSync(path.join(home, ".gitconfig"), "[user]\n\tname = t\n\temail = t@example.com\n");
-  const { order } = await throughWizard("en");
+  const { order, made: answers, stuck } = await throughWizard("en");
+  assert.ok(answers, stuck);
   const typed = { name: "shop", githubOwner: "octo" };
   const steps = order.flatMap((k) => (typed[k] ? [[q[k].ask, typed[k]], [typed[k], "\r"]] : [[q[k].ask, "\r"]]));
   const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), GIT_CONFIG_GLOBAL: path.join(home, ".gitconfig"), LANG: "en", LC_ALL: "en", NO_COLOR: "1" };
@@ -578,7 +645,8 @@ test("the-command-is-told: the setup screen of a new project ends with this one 
   const r = inOwnTerminal(path.join(repo, "scripts", "pmx-init"), [], [...steps, [ui.confirm.slice(0, 20), "\r"], [after.cross.ask, "\r"]], { cwd: home, env });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(existsSync(path.join(home, "shop", "workflow.config.json")));
-  assert.match(r.stdout, /cd \S*shop && scripts\/pmx-config github/);
+  const shown = /cd (.*) && scripts\/pmx-config github/.exec(r.stdout)?.[1];
+  assert.equal(spawnSync("sh", ["-c", `cd ${shown} && ls workflow.config.json`], { encoding: "utf8" }).status, 0, `it can be pasted: ${shown}`);
   assert.doesNotMatch(r.stdout, /gh api -X PUT|git push --no-verify/);
 });
 

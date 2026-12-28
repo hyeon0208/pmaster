@@ -17,7 +17,11 @@ const say = (x) => { console.log(typeof x === "string" ? x : JSON.stringify(x));
 const no = (message, status) => { if (status) console.log(JSON.stringify({ message, status: String(status) })); console.error("gh: " + message + (status ? " (HTTP " + status + ")" : "")); process.exit(1); };
 const nameOf = (text) => /([\\w.-]+\\/[\\w.-]+?)(\\.git)?$/.exec(text)[1];
 const line = args.join(" ");
-if (line === "auth status") { if (s.loggedOut) no("You are not logged into any GitHub hosts."); say("  - Token scopes: " + s.scopes); }
+if (line === "api user -i --jq .login") {
+  if (s.loggedOut) no("Requires authentication", 401);
+  say("HTTP/2.0 200 OK\\n" + (s.scopes ? "X-Oauth-Scopes: " + s.scopes.replaceAll("'", "") + "\\r\\n" : "") + "\\r\\n" + s.login);
+}
+if (line === "auth status") { if (s.otherAccount) no("The token in keyring is invalid."); if (s.loggedOut) no("You are not logged into any GitHub hosts."); say("  - Token scopes: " + s.scopes); }
 if (line === "api user --jq .login") say(s.login);
 if (args[0] === "repo" && args[1] === "view") {
   const asked = args[2].startsWith("--") ? spawnSync("git", ["remote", "get-url", "origin"], { encoding: "utf8" }).stdout.trim() : args[2];
@@ -84,8 +88,8 @@ export function fakePrograms() {
   return bin;
 }
 
-// A new, empty GitHub; the calls after this go to it. state: login, scopes, repos, and what goes wrong (loggedOut,
-// noPlan, refused, unread, cutAfterCreate).
+// A new, empty GitHub; the calls after this go to it. state: login, scopes (null: a token that has none), repos, and what
+// goes wrong (loggedOut, otherAccount: the login of an account that is not in use has expired; noPlan, refused, unread, cutAfterCreate).
 export function fakeGithub(state = {}) {
   const dir = tempDir("fake-github-");
   const file = path.join(dir, "state.json");

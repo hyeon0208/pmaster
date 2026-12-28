@@ -35,6 +35,6 @@ description: Read when you wonder why scripts/pmx-config github scans before it 
 
 - 공개로 올린 것은 되돌릴 수 없으므로 Enter는 비공개다.
 - github.com만 된다. GitHub Enterprise Server의 주소는 GitHub가 아니라고 거절한다.
-- 비밀 값 검사는 커밋 메시지와 일부러 커밋하는 `.env` 파일(`committedEnvFiles`)을 보지 않는다. 뒤의 것은 고르기 전에 이름을 보인다.
+- 비밀 값 검사는 커밋 메시지와 일부러 커밋하는 `.env` 파일(`committedEnvFiles`)을 보지 않는다. 뒤의 것과, 목록에 없는데 커밋에 있는 `.env` 파일은 올리기 전에 이름을 보인다.
 - git 2.41보다 오래되면 올리지 않는다: `.gitattributes`가 숨긴 파일을 검사가 건너뛴다.
 - guard는 명령 글을 읽는 첫 겹이라 모든 우회를 막지는 못한다.

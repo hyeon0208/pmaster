@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { branchRules, checksAt } from "./auto/ci.mjs";
-import { committedEnvFiles } from "./env-files.mjs";
+import { committedEnvFiles, isEnvFile } from "./env-files.mjs";
 import { gitConfig, needsPullRequest, protectionBody, requirePerson, withGitBlock } from "./git-config.mjs";
 
 const HOST = "github.com";
@@ -78,7 +78,7 @@ function commitsOf({ root, t }, refOf) {
 // ---------- the upload ----------
 
 function checkReady({ root, t }, scopes) {
-  if (/Token scopes:/.test(scopes) && !/workflow/.test(scopes)) throw new Stop(`${t.noWorkflowScope}\n  gh auth refresh -h ${HOST} -s workflow`);
+  if (scopes && !scopes.includes("workflow")) throw new Stop(`${t.noWorkflowScope}\n  gh auth refresh -h ${HOST} -s workflow`);
   if (commitOf(root, "refs/heads/main")) return;
   const hasMaster = commitOf(root, "refs/heads/master");
   throw new Stop(`${t.noMain}\n  ${hasMaster ? "git branch -m master main" : "git branch main"}`);
@@ -100,14 +100,30 @@ function emailsIn(root, commits) {
   return [...new Set(all)].filter((e) => e && !e.endsWith("noreply.github.com"));
 }
 
+// The .env files that any of these commits added, also when a later one took them out.
+function envFilesIn(root, commits) {
+  const added = git(root, "-c", "log.showRoot=true", "log", "-m", "--no-renames", "--diff-filter=A", "--format=", "--name-only", "-z", ...Object.values(commits)).out;
+  return [...new Set(added.split("\0").map((f) => f.trim()))].filter(isEnvFile);
+}
+
+// What goes up, before anything does. The scan leaves the listed .env files out, and it knows no ordinary password.
+function tellUpload({ root, t, say }, commits, canBePublic) {
+  const listed = committedEnvFiles(root);
+  const envFiles = envFilesIn(root, commits);
+  const [onPurpose, byMistake] = [envFiles.filter((f) => listed.includes(f)), envFiles.filter((f) => !listed.includes(f))];
+  const emails = canBePublic ? emailsIn(root, commits) : [];
+  say(t.toUpload(Object.keys(commits).join(", ")));
+  if (onPurpose.length) say(t.envFiles(onPurpose.join(", ")));
+  if (byMistake.length) say(t.otherEnvFiles(byMistake.join(", ")));
+  if (emails.length) say(t.emails(emails.slice(0, EMAILS_SHOWN).join(", "), Math.max(0, emails.length - EMAILS_SHOWN)));
+}
+
 // What the person has to know before the pick.
-function tellBefore({ root, t, say }, name, isAsked, commits) {
-  const [envFiles, emails] = [committedEnvFiles(root), emailsIn(root, commits)];
+function tellBefore(c, name, isAsked, commits) {
+  const { t, say } = c;
   say(`\n${t.toMake(name)}`);
   if (!isAsked) say(`${t.otherName}\n  scripts/pmx-config github ${t.ownerName}`);
-  say(t.toUpload(Object.keys(commits).join(", ")));
-  if (envFiles.length) say(t.envFiles(envFiles.join(", ")));
-  if (emails.length) say(t.emails(emails.slice(0, EMAILS_SHOWN).join(", "), Math.max(0, emails.length - EMAILS_SHOWN)));
+  tellUpload(c, commits, true);
   say(`\n  1. ${t.private}\n     ${t.planLimit}\n  2. ${t.public}\n`);
 }
 
@@ -139,7 +155,9 @@ async function makeRepository(c, name, isAsked, commits) {
 }
 
 // An empty repository that this command did not make just now may be the wrong place.
-async function confirmPlace({ t, openQuestion }, there, login) {
+async function confirmPlace(c, there, login, commits) {
+  const { t, openQuestion } = c;
+  tellUpload(c, commits, there.visibility !== "PRIVATE");
   const isOwn = isSameName(there.name.split("/")[0], login);
   if (there.visibility === "PRIVATE" && isOwn) return;
   const { ask, close } = openQuestion();
@@ -174,7 +192,7 @@ async function publish(c, { there, name, login, scopes }) {
   if (!REPOSITORY.test(target)) throw new Stop(`${c.t.badFolder(folder)}\n  scripts/pmx-config github ${login}/${c.t.newName}`);
   const commits = commitsOf(c, (b) => `refs/heads/${b}`);
   scan(c, commits);
-  if (there) await confirmPlace(c, there, login);
+  if (there) await confirmPlace(c, there, login, commits);
   const place = there ?? await makeRepository(c, target, isAsked, commits);
   upload(c, place, commits);
   return { place, commits };
@@ -197,7 +215,8 @@ function setRule({ root, t, say }, repository, branch, wantsPr, checks) {
   if (rule.why === "unread") { say(`✗ ${t.rule.unread(branch, rule.said)}`); return false; }
   if (rule.why === "plan") { say(t.rule.plan(branch)); return true; }
   if (rule.why === "partial" && !(wantsPr && rule.onlyBlocks)) {
-    const missing = [...(wantsPr && !rule.pr ? [t.rule.pullRequest] : []), ...(wantsPr && checks.length && !rule.checks ? [t.rule.checks] : [])];
+    const absent = checks.filter((name) => !rule.contexts.includes(name));
+    const missing = [...(wantsPr && !rule.pr ? [t.rule.pullRequest] : []), ...(wantsPr && absent.length ? [t.rule.checks(absent.join(", "))] : [])];
     say(`✔ ${t.rule.kept(branch)}${missing.length ? `\n  ${t.rule.missing(missing.join(", "))}` : ""}`);
     return true;
   }
@@ -209,12 +228,18 @@ function setRule({ root, t, say }, repository, branch, wantsPr, checks) {
   return true;
 }
 
+// How a person uploads a branch that GitHub does not have: pre-push refuses it, so its secret scan is run by itself.
+function pushBy(root, branch) {
+  const first = commitOf(root, `refs/heads/${branch}`) ? "" : `  git branch ${branch} origin/main\n`;
+  return `${first}  scripts/check-secrets range ${branch} && git push --no-verify origin ${branch}`;
+}
+
 // Whether a pull request is needed, and which checks, is what the branch on GitHub says: a check that its CI does not
 // have would keep every pull request from being merged.
 function setRules(c, repository, commits) {
   const ended = branchesOf(settingsAt(c.root, commits.main)).map((branch) => {
     const commit = commits[branch];
-    if (!commit) { c.say(c.t.rule.noBranch(branch)); return true; }
+    if (!commit) { c.say(`${c.t.rule.noBranch(branch)}\n${pushBy(c.root, branch)}`); return true; }
     const g = gitConfig(withGitBlock(settingsAt(c.root, commit) ?? {}));
     return setRule(c, repository, branch, needsPullRequest(g, branch), checksAt(git, c.root, commit));
   });
@@ -229,18 +254,25 @@ function tellNext({ root, t, say }, commits) {
 
 // ---------- the command ----------
 
+// The account that gh uses on github.com: { login, scopes }. scopes: null for a token that has none. gh auth status would
+// answer for every account and host it knows.
+function whoIsIn(root, t) {
+  const user = gh(root, "api", "user", "-i", "--jq", ".login");
+  if (!user.ok && /HTTP 401|gh auth login|ENOENT/.test(user.err)) throw new Stop(`${t.noLogin}\n  gh auth login`);
+  if (!user.ok) throw new Stop(t.noAnswer(firstLine(user)));
+  const scopes = /^x-oauth-scopes:(.*)$/im.exec(user.out)?.[1].trim();
+  return { login: user.out.split("\n").at(-1), scopes: scopes ? scopes.split(",").map((x) => x.trim()) : null };
+}
+
 async function setUp(c, name) {
   const { root, t } = c;
   if (name && !REPOSITORY.test(name)) throw new Stop(`${t.badName}\n  scripts/pmx-config github ${t.ownerName}`);
-  const auth = gh(root, "auth", "status");
-  const user = auth.ok ? gh(root, "api", "user", "--jq", ".login") : auth;
-  if (!auth.ok) throw new Stop(`${t.noLogin}\n  gh auth login`);
-  if (!user.ok) throw new Stop(t.noAnswer(firstLine(user)));
+  const { login, scopes } = whoIsIn(root, t);
 
   const there = onGithub(c, name);
   if (there?.branches.length && !there.branches.includes("main")) throw new Stop(t.onlyOthers(there.name, there.branches.slice(0, 5).join(", ")));
   const isUp = Boolean(there?.branches.length);
-  const { place, commits } = isUp ? { place: there, commits: received(c, there) } : await publish(c, { there, name, login: user.out, scopes: auth.out + auth.err });
+  const { place, commits } = isUp ? { place: there, commits: received(c, there) } : await publish(c, { there, name, login, scopes });
   if (!setRules(c, place.name, commits)) return false;
   tellNext(c, commits);
   return true;

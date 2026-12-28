@@ -3,7 +3,7 @@
 ## Unreleased
 
 - One command puts a project on GitHub and protects `main`: run `scripts/pmx-config github` in a terminal and pick private or public. It makes the repository, uploads `main` (and `dev`, where you merge there) and sets the protection rule. In a project that is on GitHub already it uploads nothing and only sets the rule.
-  - It scans the commits for secrets before it makes anything, and stops when it finds one or cannot scan. If something fails halfway, the same command goes on with what is left.
+  - It scans the commits for secrets before it makes anything, and stops when it finds one or cannot scan. It names every `.env` file in the commits before anything goes up. If something fails halfway, the same command goes on with what is left.
   - A rule you made stays as it is, and you are told what it does not ask for. Only a rule that blocks nothing but force pushes and deletion becomes stricter, once `git.needPR` is on. On the free plan a private repository cannot have a rule; you are told before you pick.
   - The setup screen, `scripts/pmx-auto check`, connecting a project, `/pmx-start` and `/pmx-adopt` name this command in place of a list to paste.
   - Only a person runs it. The guard also refuses the AI `gh repo create`, `gh repo delete` and changing who sees a repository, whatever `git.autoPush` says.

@@ -1,6 +1,6 @@
 // Goes through the setup screen of a new project (runWizard): picks holds the keys for a question before Enter.
-// Returns the questions in the order they came and what the wizard made.
-import assert from "node:assert/strict";
+// Returns the questions in the order they came and what the wizard made, or, where it shows something else than a
+// question, that screen (stuck) for the test to fail with.
 import { tempDir } from "./temp-dir.mjs";
 import { terminal } from "./terminal-screen.mjs";
 
@@ -15,7 +15,7 @@ export async function throughWizard(lang, picks = {}) {
   const order = [];
   while (!t.text().includes(ui.confirm)) {
     const key = Object.entries(q).find(([, x]) => t.text().includes(x.ask))?.[0];
-    assert.ok(key && order.length < 40, t.text());
+    if (!key || order.length >= 40) return { order, stuck: t.text() };
     order.push(key);
     await t.press(...(key === "name" ? ["shop"] : picks[key] ?? []), "enter");
   }

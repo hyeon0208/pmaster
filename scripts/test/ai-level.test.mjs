@@ -7,7 +7,7 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 import { inOwnTerminal, outsideClaude } from "./own-terminal.mjs";
 import { tempDir } from "./temp-dir.mjs";
-import { throughWizard } from "./through-wizard.mjs";
+import { throughWizard as goThroughWizard } from "./through-wizard.mjs";
 
 process.env.LC_ALL = "C"; // git gives its reasons in English
 const repo = path.join(import.meta.dirname, "..", "..");
@@ -397,6 +397,12 @@ test("commit-on-the-spot: a taken branch name or a refused commit leaves you whe
 });
 
 // ---------- a new project ----------
+
+async function throughWizard(lang, picks) {
+  const { order, made, stuck } = await goThroughWizard(lang, picks);
+  assert.ok(made && order.length < 40, stuck);
+  return { order, made };
+}
 
 test("new-project-asks-once: one question in place of the way of working, and the project gets the settings of the step", async () => {
   const { projectFiles } = await import("../lib/install/install.mjs");

@@ -939,17 +939,40 @@ const unescaped = (text) => { try { return decodeURIComponent(text); } catch { r
 // the AI would do it without the secret scan and the question of the command. Looking and editing a description stay open.
 const PERSON_REPOSITORY = "making a GitHub repository, changing who sees it and deleting it are a person's: they run scripts/pmx-config github in a terminal of their own";
 const API_PATH = /^(?:https?:\/\/[^/]+)?\/?(.*?)\/?(?:\?.*)?$/;
+const API_SHORT = { X: "method", f: "raw-field", F: "field", H: "header", q: "jq", t: "template", p: "preview" };
+const API_VALUES = new Set([...Object.values(API_SHORT), "input", "cache", "hostname"]);
+const isUnread = (word) => /[$`]/.test(word); // the shell fills it in later
+
+// A gh api call as gh reads it: { path, method, fields (their names), hasInput }. The value of a flag is the next word or
+// in the same one: -X PUT, -XPUT, -X=PUT, -iXPUT, --method=PUT.
+function apiCall(args) {
+  const call = { path: "", method: "", fields: [], hasInput: false };
+  const take = (name, value = "") => {
+    if (name === "method") call.method = value.toUpperCase();
+    if (name === "input") call.hasInput = true;
+    if (name === "field" || name === "raw-field") call.fields.push(value.split("=")[0]);
+  };
+  for (let i = 0; i < args.length; i++) {
+    const long = /^--([\w-]+)(?:=([\s\S]*))?$/.exec(args[i]);
+    const short = /^-i*([XfFHqtp])=?([\s\S]*)$/.exec(args[i]);
+    if (long && API_VALUES.has(long[1])) take(long[1], long[2] ?? args[++i]);
+    else if (short) take(API_SHORT[short[1]], short[2] || args[++i]);
+    else if (!args[i].startsWith("-") && !call.path) call.path = API_PATH.exec(unescaped(args[i]))[1];
+  }
+  call.method ||= call.fields.length || call.hasInput ? "POST" : "GET";
+  return call;
+}
+
 function changesRepository(words) {
   const [group, verb] = words.filter((w) => !w.startsWith("-"));
   if (group === "repo") return ["create", "new", "delete"].includes(verb) || (verb === "edit" && words.some((w) => /^--visibility(=|$)/.test(w)));
   if (group !== "api") return false;
-  const text = words.join(" ");
-  if (/\bgraphql\b/.test(text)) return /\b(create|cloneTemplate)Repository\b/.test(text);
-  const methods = [...text.matchAll(/(?:^|\s)(?:-i*X|--method)[\s=]*(\S+)/g)].map((m) => m[1].toUpperCase());
-  if (methods.length ? methods.every((m) => ["GET", "HEAD"].includes(m)) : !apiWrites(text, "POST")) return false;
-  const paths = words.map((w) => API_PATH.exec(unescaped(w))?.[1] ?? "");
-  if (paths.some((p) => /^(user\/repos|orgs\/[^/]+\/repos|repos\/[^/]+\/[^/]+\/generate)$/.test(p))) return true;
-  return paths.some((p) => /^repos\/[^/]+\/[^/]+$/.test(p)) && (methods.includes("DELETE") || /(^|[\s'"])(-i*[fF])?(visibility|private)=|(^|\s)--input\b/.test(text));
+  const { path: at, method, fields, hasInput } = apiCall(words.slice(words.indexOf("api") + 1));
+  if (at === "graphql") return /\b(create|cloneTemplate|delete)Repository\b/.test(words.join(" "));
+  if (["GET", "HEAD"].includes(method)) return false;
+  if (/^(user\/repos|orgs\/[^/]+\/repos|repos\/[^/]+\/[^/]+\/generate)$/i.test(at)) return true;
+  if (!/^(repos\/[^/]+|repositories)\/[^/]+$/i.test(at)) return false;
+  return method === "DELETE" || isUnread(method) || hasInput || fields.some((name) => /^(visibility|private)$/.test(name) || isUnread(name));
 }
 
 function checkGh(args, ctx) {
@@ -984,8 +1007,8 @@ const TMUX_DRIVE = new Set(["send-keys", "send", "new-session", "new", "new-wind
 const TERMINALS = new Set(["screen", "osascript", "herdr-core", "herdr-app", "herdr", "cmux", "wezterm", "kitty", "wt", "zellij"]);
 // How far the AI may go (ai-level) and what goes on GitHub (github-setup) are a person's answer: the agent neither runs
 // that command nor types it into another window, also while git.autoMerge is off, and the setup screen of pmx-init asks
-// how far the AI may go too. The commands themselves
-// refuse inside Claude Code; another window is not inside. What only names them (less, git diff, a notification) passes.
+// how far the AI may go too. The commands themselves refuse inside Claude Code; another window is not inside. What only
+// names them (less, git diff, a notification) passes.
 const OWN_TERMINAL = new Set([...TERMINALS, "tmux", "script", "expect", "unbuffer"]);
 const READERS = new Set(["cat", "less", "more", "head", "tail", "grep", "rg", "git", "diff", "vi", "vim", "nano", "code", "ls", "claude", "display"]); // display: a notification of osascript
 const PERSON_LEVEL = "how far the AI may go and what goes on GitHub are a person's answer: they run scripts/pmx-config ai (or auto, github), or the setup screen of scripts/pmx-init, in a terminal of their own";
