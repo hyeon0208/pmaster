@@ -18,13 +18,14 @@ const saysWhen = (text) => {
 };
 const saysSecurity = (text) => {
   assert.match(text, /security problem that someone can cause on purpose counts/);
-  assert.match(text, /never how to break it, in any file of the repository/);
+  assert.match(text, /say what has to be protected, never how to break it, in any file of the repository/);
 };
 
 test("review-rule: pmx-review says which leftovers become tasks and where the others stay", () => {
   const act = readFileSync(path.join(repo, ".claude/skills/pmx-review/SKILL.md"), "utf8").split("## 3. Act")[1];
   saysWhen(act);
   saysSecurity(act);
+  assert.match(act, /seen, or you can name the ordinary step where it happens/);
   assert.match(act, /[Rr]are cases, matters of taste and other designs stay in `cross-review\.md`/);
 });
 
