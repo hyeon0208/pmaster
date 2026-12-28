@@ -50,7 +50,8 @@ const SEARCH = "T-9 [backend] Search -> verify: x";
 const MOVED = tasksMd([LOGIN, COUPON, REFUND], [SEARCH]);
 
 // The person's folder has only T-1 (or these lines); main on GitHub changed since, and this computer has not fetched it.
-function project(folder = [LOGIN], onMain = MOVED) {
+// finished: what main has in TASKS-DONE.md.
+function project(folder = [LOGIN], onMain = MOVED, finished = []) {
   const git = (cwd, ...a) => {
     const r = spawnSync("git", a, { cwd, encoding: "utf8" });
     assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
@@ -75,6 +76,7 @@ function project(folder = [LOGIN], onMain = MOVED) {
   commit(dir);
   clone(other);
   writeFileSync(path.join(other, "TASKS.md"), onMain);
+  if (finished.length) writeFileSync(path.join(other, "TASKS-DONE.md"), `# Finished tasks\n\n${finished.map((l) => `- [x] ${l}\n`).join("")}`);
   commit(other);
   const p = paths(stateDir(dir));
   const queue = path.join(stateDir(dir), "queue");
@@ -229,6 +231,20 @@ test("number-not-ours: a task that the folder still has open and main has finish
     staysOut("Search 를 하자", { title: "Search", why: "why" }, WHY.done("Search"), { folder }), // the AI wrote no number
     staysOut("Search 를 하자", { title: "Search", why: "why" }, WHY.done("Search")),
   ]);
+});
+
+// tasks-done: main keeps its finished tasks in a file of their own.
+test("main-finished: a task in TASKS-DONE.md on main is not done again, and what needed it starts", async () => {
+  const needs = "T-7 [backend] Coupon page -> depends: T-9 -> files: src/coupon.ts -> verify: x";
+  for (const folder of [[LOGIN], [LOGIN, SEARCH]]) {
+    const t = project(folder, `## Planned\n- [ ] ${LOGIN}\n- [ ] ${needs}\n`, [SEARCH]);
+    t.fetch();
+    t.busy();
+    const r = await t.handOver("T-9, T-7 을 하자", [task("T-9", "Search"), { ...task("T-7", "Coupon page"), depends: ["T-9"], dependsWhy: "it lists what was found" }]);
+    assert.equal(r.code, 0, r.all);
+    assert.deepEqual(names(t.waits()), ["T-7 Coupon page"]);
+    assert.ok(r.all.includes(WHY.done("Search")), r.all);
+  }
 });
 
 test("number-on-main: a title of the list that is not the one on main is told", async () => {

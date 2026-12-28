@@ -116,6 +116,21 @@ test("decision-left-out: the mark counts when only this folder or only origin/ma
   }
 });
 
+// tasks-done: a finished decision in TASKS-DONE.md holds nothing back, but one side alone does not finish it.
+test("main-finished: a [decision] task in TASKS-DONE.md is over only when origin/main does not have it open", () => {
+  const line = "- [ ] T-2 [decision] Which database -> verify: x";
+  const needs = "- [ ] T-4 [backend] Orders -> depends: T-2 -> verify: x";
+  const t = project();
+  t.put("TASKS.md", `## Planned\n${line}\n${needs}\n`);
+  t.toMain();
+  t.put("TASKS.md", `## Planned\n${needs}\n`);
+  t.put("TASKS-DONE.md", `${line.replace("[ ]", "[x]")}\n`);
+  assert.equal(t.prepare(task("T-2"), task("T-4")).kept, undefined, "still open on main");
+  t.toMain();
+  assert.deepEqual(t.prepare(task("T-4")).kept, ["T-4"]);
+  assert.equal(t.prepare(task("T-2")).kept?.length, 1, "nothing to decide any more");
+});
+
 test("unconfirmed-left-out: a task whose feature has a hard-to-reverse decision nobody confirmed is left out", () => {
   const skill = readFileSync(path.join(REPO, ".claude/skills/pmx-plan/SKILL.md"), "utf8");
   const template = skill.slice(skill.indexOf("## ⚠ 되돌리기 어려운 결정"), skill.lastIndexOf("```"));

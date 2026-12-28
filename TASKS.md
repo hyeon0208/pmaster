@@ -72,6 +72,8 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-236 [scripts][docs] (사용자 요청 2026-12-29) 끝난 작업은 다른 파일로 옮김: `TASKS.md`에는 남은 작업과 진행 중인 작업만 두고 끝난 작업은 `TASKS-DONE.md`에 적음. 번호 중복과 앞 작업이 끝났는지의 확인은 두 파일을 함께 보고, 연결한 프로젝트의 지금 `TASKS.md`도 그대로 동작함 -> feature: tasks-done -> files: TASKS.md, TASKS-DONE.md, scripts/lib/task-records.mjs, scripts/lib/task-done.mjs, scripts/lib/status.mjs, scripts/lib/land.mjs, scripts/lib/session.mjs, scripts/lib/mistakes.mjs, scripts/lib/plan-gate.mjs, scripts/lib/docs-index.mjs, scripts/lib/verify/, scripts/lib/auto/, scripts/lib/review/change.mjs, scripts/lib/install/docs/, scripts/test/, .claude/skills/, AGENTS.md, README.md, docs/ -> verify: `node --test scripts/test/tasks-done.test.mjs` -> skill: pmx-run -> commit: feat: finished tasks move to TASKS-DONE.md
+
 ## Completed
 
 - [x] T-235 [scripts] 자율 작업 20261228-120537의 최종 점검에서 나온 문제(FINAL-FIX): T-234 뒤로 테스트 셋이 실패함. 되살린 지적의 테스트가 지금의 문장을 찾고, `leftover-tasks.test.mjs`가 임시 폴더를 `tempDir`로 만듦. 컴퓨터가 바쁠 때 실패한 `deps-update`의 시간 제한도 늘림 -> depends: T-234 -> feature: leftover-tasks-red-tests -> files: scripts/test/auto-resume-record.test.mjs, scripts/test/leftover-tasks.test.mjs, scripts/test/deps-limit-helpers.mjs -> verify: `node --test scripts/test/leftover-tasks.test.mjs scripts/test/verify-temp-cleanup.test.mjs scripts/test/auto-resume-record.test.mjs scripts/test/deps-limit-callers.test.mjs` -> skill: pmx-run -> commit: fix: the tests that T-234 left red pass again

@@ -250,6 +250,39 @@ test("twice-land-says-why: a task number that would name two tasks on the latest
   assert.match(pushed(apart), /feat\/T-001-cart/);
 });
 
+// tasks-done: the finished tasks of the latest main are in a file of their own.
+test("number-twice: land --ci refuses a number that the latest main has in TASKS-DONE.md, and lands a task that moved there", () => {
+  const moved = () => {
+    const p = project();
+    write(p.dir, "TASKS.md", "# Tasks\n\n## Planned\n\n## In Progress\n");
+    write(p.dir, "TASKS-DONE.md", `- [x] ${LINE}\n`);
+    ok(sh(p.dir, "git add -A; git commit -qm moved"));
+    record(p.dir, "CLEAR");
+    return p;
+  };
+  const fine = moved();
+  const f = land(fine, "--ci");
+  assert.equal(f.code, 0, f.out);
+  assert.match(pushed(fine), /feat\/T-001-cart/);
+  const unread = moved();
+  write(unread.dir, "later.txt", "x");
+  ok(sh(unread.dir, "git add -A; git commit -qm later"));
+  assert.match(land(unread, "--ci").out, /re-review: CLEAR.*T-001 cart/, "a task finished there needs its re-review too");
+
+  const clash = project();
+  const w = path.join(tmp("ci-judges-other-"), "w");
+  ok(sh(clash.dir, `git clone -q ${clash.remote} ${w}`));
+  write(w, "TASKS-DONE.md", "- [x] T-002 [scripts] 결제 -> verify: x\n");
+  ok(sh(w, `${ID}; git add -A; git commit -qm other; git push -q origin HEAD:main`));
+  write(clash.dir, "TASKS.md", tasks("", `- [x] ${LINE}`).replace("## Planned\n", "## Planned\n\n- [ ] T-002 [scripts] 검색 -> verify: x\n"));
+  ok(sh(clash.dir, "git add -A; git commit -qm planned"));
+  record(clash.dir, "CLEAR");
+  const r = land(clash, "--ci");
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /T-002 is on 2 task lines/);
+  assert.equal(pushed(clash) + r.gh, "");
+});
+
 test("land-ci: refuses where CI does not judge, on main and with loose files", () => {
   for (const o of [{ ci: false }, { git: { ...GIT, autoPush: false } }, { git: { ...GIT, needPR: false } }, { git: null }]) {
     const p = project(o);

@@ -1,0 +1,73 @@
+{
+  "feature": "tasks-done",
+  "items": [
+    {
+      "id": "done-counts",
+      "description": "TASKS-DONE.md의 작업은 끝난 작업으로 세고, TASKS.md의 Completed에 있는 작업도 그대로 끝난 작업이다",
+      "steps": [
+        "앞 작업 하나는 TASKS-DONE.md에, 하나는 TASKS.md의 Completed에 있을 때, 둘을 기다리던 작업이 scripts/pmx-session plan에서 바로 시작할 수 있음",
+        "scripts/pmx-status가 두 곳의 끝난 작업을 모두 완료로 보임",
+        "TASKS-DONE.md의 줄은 제목이 없거나 체크가 없어도 끝난 작업임",
+        "TASKS.md의 닫히지 않은 코드 블록이 TASKS-DONE.md의 작업을 숨기지 않음",
+        "같은 번호가 두 파일에 있으면 남은 작업으로 봄",
+        "scripts/land가 방금 TASKS-DONE.md로 옮긴 작업의 커밋 메시지를 씀"
+      ],
+      "verify": "node --test --test-name-pattern '^done-counts' scripts/test/tasks-done.test.mjs"
+    },
+    {
+      "id": "number-twice",
+      "description": "TASKS-DONE.md에 있는 번호를 새 작업에 또 쓰면 실패하고, 줄을 옮기기만 한 것은 겹친 것이 아니다",
+      "steps": [
+        "TASKS-DONE.md에 있는 번호를 TASKS.md의 새 작업에 쓰면 scripts/verify가 NOT VERIFIED이고 그 번호를 말함",
+        "기준의 TASKS.md Completed에 있던 줄을 TASKS-DONE.md로 옮긴 변경은 통과함",
+        "scripts/land --ci는 최신 기준 브랜치의 TASKS-DONE.md에 있는 번호와 겹치면 push하지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^number-twice' scripts/test/tasks-done.test.mjs scripts/test/ci-judges.test.mjs"
+    },
+    {
+      "id": "main-finished",
+      "description": "자율 작업은 main의 TASKS-DONE.md에 있는 작업을 끝난 것으로 본다",
+      "steps": [
+        "말로 맡긴 작업이 main의 TASKS-DONE.md에 있으면 이미 끝났다며 빼고, 폴더에 아직 남은 작업으로 있어도 뺌",
+        "그 작업이 필요한 다른 작업은 시작함",
+        "[decision] 작업은 폴더의 TASKS-DONE.md에 있어도 main에서 남아 있으면 계속 뺌"
+      ],
+      "verify": "node --test --test-name-pattern '^main-finished' scripts/test/handover-by-number.test.mjs scripts/test/leave-decisions.test.mjs"
+    },
+    {
+      "id": "finish-command",
+      "description": "명령 하나가 끝난 작업의 줄을 잃지 않고 옮긴다",
+      "steps": [
+        "node scripts/lib/task-done.mjs T-001이 줄을 [x]로 바꿔 TASKS-DONE.md의 끝난 작업 맨 위로 옮기고, 나머지 줄은 두 파일에서 그대로임",
+        "TASKS-DONE.md가 없으면 만듦",
+        "작업 줄 아래에 들여 쓴 설명도 함께 옮김",
+        "없는 번호이거나 TASKS.md의 두 줄에 있는 번호면 아무 파일도 바꾸지 않고 실패하며, 이미 옮긴 번호면 그렇다고 말함",
+        "옮기다 끊겨 같은 줄이 두 파일에 있으면, 다시 부를 때 TASKS.md의 것만 지움. 내용이 다르면 아무것도 바꾸지 않고 실패함",
+        "--undo가 줄을 [ ]로 바꿔 TASKS.md의 In Progress로 되돌림"
+      ],
+      "verify": "node --test --test-name-pattern '^finish-command' scripts/test/tasks-done.test.mjs"
+    },
+    {
+      "id": "record-file",
+      "description": "TASKS-DONE.md는 TASKS.md처럼 코드가 아닌 작업 기록이다",
+      "steps": [
+        "기획을 승인하기 전에도 plan gate가 TASKS-DONE.md를 막지 않음",
+        "검토자 수를 정하는 변경 크기에 들어가지 않음",
+        "두 작업의 files에 모두 있어도 겹친 것으로 보지 않음",
+        "TASKS-DONE.md를 고치는 데 먼저 읽을 문서가 없음",
+        "완료 기준과 테스트를 커밋한 뒤 TASKS-DONE.md만 바뀌었으면 아직 테스트 먼저 단계임"
+      ],
+      "verify": "node --test --test-name-pattern '^record-file' scripts/test/tasks-done.test.mjs"
+    },
+    {
+      "id": "told-where",
+      "description": "작업을 끝내는 절차와 새 프로젝트의 양식이 끝난 작업의 자리를 말하고, 이 저장소도 그렇게 되어 있다",
+      "steps": [
+        "pmx-run, pmx-wiki, 자율 작업 리더의 첫 지시가 task-done.mjs로 옮기라고 하고, pmx-run은 되돌릴 때 --undo를, pmx-ask는 두 파일에서 찾으라고 함",
+        "새 프로젝트와 연결하는 프로젝트의 TASKS.md 양식(세 언어)에 Completed 칸이 없고 TASKS-DONE.md를 말함",
+        "이 저장소의 TASKS.md에는 끝난 작업이 없고, TASKS-DONE.md에 옮기기 전의 끝난 작업 번호가 모두 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^told-where' scripts/test/tasks-done.test.mjs"
+    }
+  ]
+}
