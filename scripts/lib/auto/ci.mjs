@@ -61,18 +61,20 @@ export function failedLogs(gh, root, repo, sha, max = 6000) {
   return bad.map((c) => {
     const job = /\/job\/(\d+)/.exec(c.details_url ?? "")?.[1];
     const log = job ? jobLog(gh, root, repo, job) : "";
-    return `### ${c.name}: ${c.conclusion}\n${log.slice(-each) || "(GitHub gave no log. It may give none before the whole run has ended.)"}`;
+    return `### ${c.name}: ${c.conclusion}\n${log.slice(-each) || "(GitHub gave no log.)"}`;
   }).join("\n\n");
 }
 
-// The failed step's log. gh gives it only once the whole run has ended; the log of the whole job is there as soon as the
-// job has ended. In that one the steps that clean up come after the last error line.
+// A failed job's log up to its last error line. gh gives the failed step's only once the whole run has ended; the log of
+// the whole job is there as soon as the job has ended. That one, and gh's when it cannot tell which step failed, go on
+// with the steps that clean up.
 function jobLog(gh, root, repo, job) {
-  const step = gh(root, "run", "view", "--repo", repo, "--job", job, "--log-failed").out;
-  if (step) return step;
-  const whole = gh(root, "api", `repos/${repo}/actions/jobs/${job}/logs`);
-  if (!whole.ok) return ""; // what it printed then is GitHub's error, not a log
-  return /^[\s\S]*##\[error\].*/.exec(whole.out)?.[0] ?? whole.out;
+  let log = gh(root, "run", "view", "--repo", repo, "--job", job, "--log-failed").out;
+  if (!log) {
+    const whole = gh(root, "api", `repos/${repo}/actions/jobs/${job}/logs`);
+    log = whole.ok ? whole.out : ""; // what it printed otherwise is GitHub's error, not a log
+  }
+  return /^[\s\S]*##\[error\].*/.exec(log)?.[0] ?? log;
 }
 
 // The files a range changes, a moved file as its old and new path. -z: git quotes names outside ASCII otherwise, and no

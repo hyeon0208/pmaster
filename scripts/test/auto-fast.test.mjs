@@ -446,9 +446,12 @@ test("log-as-before: the log of the failed step is enough when GitHub gives it, 
   };
   const given = ask({ ok: true, out: "the step's own log" }, { ok: true, out: JOB_LOG });
   assert.equal(given.text, "### Verify: failure\nthe step's own log");
+  // For some jobs gh does not know which step failed and gives all of them, the clean-up at the end too.
+  const all = ask({ ok: true, out: JOB_LOG }, { ok: false, out: "" });
+  assert.match(all.text, /not ok 1 - orders are kept\n.*##\[error\]Process completed with exit code 1\.$/);
   assert.ok(!given.asked.some((a) => a.includes("actions/jobs")), "nothing more is asked");
   const none = ask({ ok: false, out: "" }, { ok: false, out: '{"message":"Not Found"}' });
-  assert.match(none.text, /^### Verify: failure\n\(GitHub gave no log\./);
+  assert.equal(none.text, "### Verify: failure\n(GitHub gave no log.)");
   assert.ok(none.asked.includes("api repos/o/r/actions/jobs/55/logs"), "both were asked before saying so");
 });
 
