@@ -46,6 +46,8 @@ Each of these is its own branch and commit, approved by the person, after the ad
 - **Differences (T-003).** Walk the person through `PLAN.md` "Differences from pmaster". Change only what they pick, one commit per item; leave the rest as it is. A better pattern than pmaster's becomes a pmaster suggestion, not a change here.
 - **Local run.** Replace the draft in `PLAN.md` `## Local run` with the project's real start and stop steps (from its README or `CLAUDE.md`).
 
+- **Protection rule.** Tell the person that `scripts/pmx-config github`, in a terminal of their own, sets the protection rule of `main` on GitHub (a rule of their own stays as it is). A project that is not on GitHub yet is put there first, after a secret scan.
+
 ## Report
 
 Branch and commit(s), what was written and appended, the verify verdict with the checks that ran, what is still waiting for the person (commit, hooks, push, PR, T-001..T-003), and the undo line.

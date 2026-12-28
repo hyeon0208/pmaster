@@ -15,6 +15,7 @@ import { ghReady, githubPlan, printable, runPlan } from "./github.mjs";
 import { checkIdentity, checkOut, dirtyWarning, enableHooks, firstCommit, projectFiles, writeFiles } from "./install.mjs";
 
 const USAGE = "usage: scripts/pmx-init [--answers <file> --out <folder>] [--github <owner/repo>] [--yes]\n       scripts/pmx-init --adopt <repo> [--answers <file>] [--print-answers] [--yes]";
+const pasted = (dir) => (/^[\w./-]+$/.test(dir) ? dir : `'${dir.replaceAll("'", "'\\''")}'`); // a folder in a command to paste
 const fail = (msg, code = 1) => { console.error(`pmx-init: ${msg}`); process.exit(code); };
 
 const args = {};
@@ -33,6 +34,8 @@ if (args.adopt) {
 }
 if (args.printAnswers) fail("--print-answers needs --adopt <repo>", 2);
 if (args.github && !/^[\w.-]+\/[\w.-]+$/.test(args.github)) fail(`--github must be <owner>/<repo>, got ${args.github}`, 2);
+// Its push has no secret scan and no question of its own.
+if (args.github && isAgentSession()) fail("putting a project on GitHub is a person's: leave --github out here, and a person runs scripts/pmx-config github in the new project, in a terminal of their own", 2);
 
 let raw, autoMerge, out = args.out;
 if (args.answers) {
@@ -93,8 +96,10 @@ if (args.github && ghReady()) {
 enableHooks(out);
 for (const w of plan.warnings) console.error(`warning: ${w}`);
 if (!pushed) {
+  const setUp = `cd ${pasted(out)} && scripts/pmx-config github`;
   // The first push skips pre-push once (--no-verify); the agent's guard blocks that, so a person runs these (real-use K2).
-  console.log(`\n${says ? says.github(out) : `To put it on GitHub (create the repository first), a person runs these in a terminal in ${out} (an AI agent is blocked from --no-verify):`}\n${printable(plan)}`);
+  const byHand = `Or create the repository first; then a person runs these in a terminal in ${out} (an AI agent is blocked from --no-verify):\n${printable(plan)}`;
+  console.log(says ? `\n${says.github}\n  ${setUp}` : `\nTo put it on GitHub, a person runs this in a terminal. It makes the repository, uploads the project and sets the protection rule:\n  ${setUp}\n${byHand}`);
 }
 // cross-review: offered only in the terminal wizard; keys are typed there, never in an answers file.
 if (!args.answers && process.stdin.isTTY) {
@@ -104,10 +109,10 @@ if (!args.answers && process.stdin.isTTY) {
     // The project starts clean: the changed setting gets its own commit (real-use F7).
     const changed = spawnSync("git", ["status", "--porcelain", "--", "workflow.config.json"], { cwd: out, encoding: "utf8" }).stdout.trim();
     const c = changed ? spawnSync("git", ["commit", "-q", "-m", "chore: cross review settings", "--", "workflow.config.json"], { cwd: out, stdio: "inherit" }) : null;
-    if (c && c.status !== 0) console.log(`workflow.config.json is not committed yet: cd ${out} && git commit -m "chore: cross review settings" -- workflow.config.json`);
-    else if (c && pushed) console.log(`The cross review commit is not pushed yet: cd ${out} && git push`);
+    if (c && c.status !== 0) console.log(`workflow.config.json is not committed yet: cd ${pasted(out)} && git commit -m "chore: cross review settings" -- workflow.config.json`);
+    else if (c && pushed) console.log(`The cross review commit is not pushed yet: cd ${pasted(out)} && git push`);
   }
-  else console.log(`\n${says.cross.title} (${says.crossLater}): cd ${out} && scripts/pmx-config cross-review`);
+  else console.log(`\n${says.cross.title} (${says.crossLater}): cd ${pasted(out)} && scripts/pmx-config cross-review`);
 }
 console.log(`\n${says ? says.git : "How far the AI may go (commit, push, pull request, merge): a person changes it at any time with scripts/pmx-config ai in a terminal."}`);
-console.log(`\n${says ? says.next : "Next"}: cd ${out} && npm ci${answers.frontend !== "none" ? " && (cd web && npm ci)" : ""} && scripts/verify --all`);
+console.log(`\n${says ? says.next : "Next"}: cd ${pasted(out)} && npm ci${answers.frontend !== "none" ? " && (cd web && npm ci)" : ""} && scripts/verify --all`);

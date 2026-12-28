@@ -79,7 +79,7 @@ GitHub의 규칙이 없어도 시작한다. `ci.mjs`의 `branchRules`가 규칙�
 |---|---|---|
 | 한쪽에라도 있음 | | ✓ |
 | 규칙은 있지만 그것이 없음 | `partial` | `?`, 무엇이 빠졌는지 |
-| 404 `Branch not protected` | `none` | `?`, 붙여 넣을 명령(`protectionBody`: `pmx-init --github`와 같은 규칙, main에 있는 검사만) |
+| 404 `Branch not protected` | `none` | `?`, [`scripts/pmx-config github`](github-setup.md)와, 붙여 넣을 명령(`protectionBody`: `pmx-init --github`와 같은 규칙, main에 있는 검사만) |
 | 403 `Upgrade to GitHub` | `plan` | `?`, 이 요금제로는 걸 수 없음 |
 | 그 밖 | `unread` | `?`, GitHub가 한 말 |
 
@@ -112,7 +112,7 @@ GitHub의 규칙이 없어도 시작한다. `ci.mjs`의 `branchRules`가 규칙�
 
 PR 본문: 리더가 프로젝트의 PR 템플릿을 채워 `.pmaster/pr/<작업>.md`에 두면 실행기(`Runner.pullRequest`, `taskPr`)가 그 글과 짧은 안내로 PR을 열고, 고친 뒤 글이 바뀌면 PR도 바꾼다. 글이 없거나 `scripts/lib/pr-body.mjs`의 검사에 걸리거나, 비공개로 확인되지 않은 저장소에서 보안 내용이 있는 작업(`detail`, `toldSecurity`)이면 짧은 안내만 쓰고 이유를 `log.jsonl`에 `pr-text`로 남긴다. 작업을 막지는 않는다.
 
-사람에게 보이는 글(시작 화면, 준비 확인, hook의 답, 진행 줄, 보류 이유, PR 본문, 보고서, `scripts/pmx-config`의 `ai`·`auto`가 묻고 답하는 글)은 `scripts/lib/auto/text.mjs`의 ko·en·zh 표에서 `docsLanguage`로 고른다. 없거나 모르는 값이면 en이다.
+사람에게 보이는 글(시작 화면, 준비 확인, hook의 답, 진행 줄, 보류 이유, PR 본문, 보고서, `scripts/pmx-config`의 `ai`·`auto`·`github`가 묻고 답하는 글)은 `scripts/lib/auto/text.mjs`의 ko·en·zh 표에서 `docsLanguage`로 고른다. 없거나 모르는 값이면 en이다.
 
 - 시작 화면은 `prepare`가 질문·칸 이름·선택지까지 모두 출력하고 그 언어를 `pending.json`에 적는다. hook은 그 언어의 질문과 시작 선택지 짝만, 화면이 준비된 글과 같을 때 승인으로 받는다(위 "시작 승인").
 - 실행의 언어는 승인에서 `run.json`의 `lang`으로 이어져 끝까지 같다. 그 실행을 말하는 글은 설정이 바뀌어도 실행의 언어다. `lang`이 없는 옛 실행은 지금 설정을 쓴다.

@@ -5,8 +5,9 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { PassThrough } from "node:stream";
+import { inOwnTerminal, outsideClaude } from "./own-terminal.mjs";
 import { tempDir } from "./temp-dir.mjs";
-import { terminal } from "./terminal-screen.mjs";
+import { throughWizard as goThroughWizard } from "./through-wizard.mjs";
 
 process.env.LC_ALL = "C"; // git gives its reasons in English
 const repo = path.join(import.meta.dirname, "..", "..");
@@ -398,22 +399,9 @@ test("commit-on-the-spot: a taken branch name or a refused commit leaves you whe
 // ---------- a new project ----------
 
 async function throughWizard(lang, picks) {
-  const { runWizard } = await import("../lib/install/wizard.mjs");
-  const { TEXT } = await import("../lib/install/screen/text.mjs");
-  const { q, ui } = TEXT[lang];
-  const t = terminal({ columns: 80, rows: 24 });
-  const done = runWizard({ input: t.input, output: t.output, githubLogin: "octo", env: { HOME: tempDir("ai-level-home-"), LANG: lang } });
-  done.catch(() => {});
-  await t.press();
-  const order = [];
-  while (!t.text().includes(ui.confirm)) {
-    const key = Object.entries(q).find(([, x]) => t.text().includes(x.ask))?.[0];
-    assert.ok(key && order.length < 40, t.text());
-    order.push(key);
-    await t.press(...(key === "name" ? ["shop"] : picks[key] ?? []), "enter");
-  }
-  await t.press("enter");
-  return { order, made: await done };
+  const { order, made, stuck } = await goThroughWizard(lang, picks);
+  assert.ok(made && order.length < 40, stuck);
+  return { order, made };
 }
 
 test("new-project-asks-once: one question in place of the way of working, and the project gets the settings of the step", async () => {
@@ -503,37 +491,8 @@ test("auto-off-leads-here: that command has overnight merging picked, so Enter t
 
 // ---------- only a person ----------
 
-// Runs a script with a terminal of its own, the same way on macOS and Linux. steps: [what the screen says, keys]. Keys
-// are typed once that is on the screen, as a person does: before the command listens, the terminal itself eats Ctrl+D.
-const PTY = `
-import fcntl, json, os, pty, signal, struct, sys, termios
-signal.alarm(60)
-steps = json.loads(sys.argv[1])
-pid, fd = pty.fork()
-if pid == 0:
-    fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 100, 0, 0))
-    os.execvp(sys.argv[2], sys.argv[2:])
-seen = b""
-while True:
-    try:
-        data = os.read(fd, 4096)
-    except OSError:
-        data = b""
-    if not data:
-        break
-    seen += data
-    sys.stdout.buffer.write(data)
-    sys.stdout.flush()
-    if steps and steps[0][0].encode() in seen:
-        seen = b""
-        os.write(fd, steps.pop(0)[1].encode())
-sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
-`;
 const command = path.join(repo, "scripts", "pmx-config");
-const outsideClaude = () => { const { CLAUDECODE: _, ...env } = process.env; return env; };
-function inTerminal(p, args, steps, { script = command, env = {} } = {}) {
-  return spawnSync("python3", ["-c", PTY, JSON.stringify(steps), script, ...args], { cwd: p.dir, encoding: "utf8", timeout: 70_000, env: { ...outsideClaude(), ...env } });
-}
+const inTerminal = (p, args, steps, { script = command, env } = {}) => inOwnTerminal(script, args, steps, { cwd: p.dir, env });
 
 test("only-a-person-changes-it: refused inside Claude Code also with a terminal, and without a terminal", () => {
   for (const args of [["ai"], ["auto"], ["auto", "on"]]) {

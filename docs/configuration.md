@@ -22,6 +22,13 @@ Old keys `branchStrategy`, `mainAutoCommit`, `mainLanding` and `autoPush` (befor
 - `scripts/pmx-config auto` is the same question with the last step picked. `scripts/pmx-config auto on` and `auto off` change `git.autoMerge` alone.
 - A new project asks it in the wizard. In an answers file (`scripts/pmx-init --answers`, also with `--adopt`) write `aiLevel`, alone or with `mergeInto`. It is not kept in the project, which has the `git` block. `auto` is refused there: only a person turns merging on.
 
+**Putting a project on GitHub.** `scripts/pmx-config github [owner/name]`, also run by a person in a terminal outside Claude Code, does what is left of making the repository, the first upload and the protection rule.
+
+- Without an `origin` it asks private or public (Enter: private) and makes `<your login>/<folder name>`, or the `owner/name` you give. It scans the commits for secrets first and makes nothing when the scan finds one or cannot run.
+- With `main` on GitHub already it uploads nothing and only sets the rule. `git.needPR` and the CI of the branch on GitHub decide whether the rule requires a pull request and which checks. With `mergeInto` `dev`, `dev` gets a rule too.
+- A rule you made stays as it is. Only the one that blocks nothing but force pushes and deletion is replaced, once `needPR` is `true`. A private repository on GitHub's free plan cannot have a rule; the command says so and ends well.
+- After a failure, run the same command again: it goes on with what is left. It works with github.com only.
+
 | Key | Type | Default | Owner feature | Meaning |
 |---|---|---|---|---|
 | `maxIterations` | integer ≥ 1 | 3 | verify-loop | Times in a row the Stop hook may block a stop on a failed `scripts/verify`, or on one that does not end a minute before the hook's `timeout` in `.claude/settings.json`; then it allows the stop and records the cause in `progress.md`. Not used where CI judges the pull requests: the Stop hook runs no verify there |

@@ -15,7 +15,6 @@ import { isTestFile } from "../verify/test-count.mjs";
 import { RECORD } from "../update/notice.mjs";
 import { normalize, savedAnswers } from "./answers.mjs";
 import { findApps, nextApps, npmFolders, packageOf, proposeChecks } from "./find-apps.mjs";
-import { githubPlan, printable } from "./github.mjs";
 import {
   DOCS, IGNORE_MARKS, OWN_RAW_NOTE, PMASTER, PMASTER_ONLY, RAW_RULE, dropSections, expertsFor, gitModeText, fill, hasBackendPackage, json, ownRaw, ownTemplates, recordText, rootPackage, skillsFor, skillsTable, sourceInfo, stripCiMarkers,
   templateFiles, trackedFiles, under, workflowConfig,
@@ -396,16 +395,13 @@ export const undoText = (branch) => `git reset --hard && git switch ${branch} &&
 
 // Call it before writing: pmaster's own root package.json would be taken for the app's.
 export function nextText(target, a, branch) {
-  const repo = /github\.com[:/]([^/]+\/[^/.]+)/.exec(git(target, ["remote", "get-url", "origin"]).stdout.trim())?.[1] ?? `${a.githubOwner ?? "<owner>"}/<repo>`;
-  const protection = githubPlan(repo, a).steps.filter((s) => s.args[0] === "gh");
   return [
     `Written on branch ${BRANCH} and staged; nothing is committed.`,
     "Next:",
     "  1. Review: git diff --cached --stat, then commit after approval: git commit -m \"chore: pmx-adopt\"",
     "  2. A person turns on the hooks (the guard blocks the agent from it): ! git config core.hooksPath .githooks",
     `  3. ${["npm ci", ...installFolders(target, a, has(target, "package.json")).map(installLine), "scripts/verify --all"].join(" && ")}`,
-    "  4. Branch protection is not changed by adopt. To turn it on, a person runs:",
-    ...printable({ steps: protection }).split("\n").map((l) => `     ${l}`),
+    "  4. Branch protection is not changed by adopt. Once this is merged into main, a person sets it in a terminal (a rule of their own stays; a project that is not on GitHub is put there first): scripts/pmx-config github",
     `Undo: ${undoText(branch)}`,
   ].join("\n");
 }
