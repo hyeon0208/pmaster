@@ -15,6 +15,7 @@ import { logFile as mistakeLog, recordable, recordVerify, redPhase, taskKey } fr
 import { compareTestCounts } from "./test-count.mjs";
 import { checkVerifyFields, inProgress, numbersUsedTwice, readTasks, twiceText } from "./tasks.mjs";
 import { passedInSuite, readSuite, saysItself, SUITE } from "./reuse.mjs";
+import { givenParts, PARTS, takeParts } from "./suite-parts.mjs";
 import { runWithRetry, stopRunning, tail } from "./run.mjs";
 import { contentNow, forgetVerifiedContent, saveVerifiedContent } from "./last-verified.mjs";
 
@@ -115,7 +116,18 @@ result.testCount = compareTestCounts({ top, rootRel, root, mergeBase });
 
 // 4. base checks; the test suite also writes down which tests passed (suite-report.mjs), for step 5
 const suiteFile = path.join(evidence, "suite.jsonl");
+const given = givenParts();
+let partsUnused = null; // why the suite ran here although CI gave the results of its parts
 for (const check of selectChecks({ root, changed, all: args.all, mergeBase, head, config: workflowConfig })) {
+  if (given && check.name === SUITE) {
+    const taken = takeParts({ given, top, rootRel, root, changed, command: check.cmd, log: logFile(SUITE), suiteFile });
+    if (taken.row) {
+      result.checks.push(taken.row);
+      continue;
+    }
+    partsUnused = taken.why;
+    rmSync(suiteFile, { force: true });
+  }
   onStart(check.name, check.cmd);
   result.checks.push(await runCheck(check, root, logFile(check.name), check.name === SUITE ? { PMX_VERIFY_SUITE_REPORT: suiteFile } : {}));
 }
@@ -183,7 +195,9 @@ const strip = (o) => JSON.parse(JSON.stringify(o, (k, v) => (k === "output" ? un
 result.streak = streakOf(priorRuns(root, feature, evidence), strip(result));
 writeAtomic(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
 let notKept = null;
-if (result.verdict === "VERIFIED") notKept = saveVerifiedContent(root, { commit: head, at: result.startedAt, relRoot: result.root, mergeBase, contentBefore });
+// Tests that ran on another machine are CI's to believe, not the Stop hook's: anyone can set the variables that say so.
+const elsewhere = result.checks.find((c) => c.from === PARTS);
+if (result.verdict === "VERIFIED" && !elsewhere) notKept = saveVerifiedContent(root, { commit: head, at: result.startedAt, relRoot: result.root, mergeBase, contentBefore });
 else forgetVerifiedContent(root);
 
 // Report
@@ -252,6 +266,8 @@ if (result.testCount.revertOf) lines.push(`  exact revert of ${result.testCount.
 lines.push(`  ran ${result.checks.length} checks, ${result.acceptance.length} acceptance items, ${result.red.length} red checks; tests ${result.testCount.base} -> ${result.testCount.current}`);
 for (const note of appNotes({ root, config: workflowConfig, before: configBefore })) lines.push(`  note: ${note}`);
 if (twiceBefore.length) lines.push(`  note: already so on the base, not counted against this change: ${twiceText(twiceBefore)}`);
+if (elsewhere) lines.push(`  ${SUITE} was not run here: its result is that of the ${elsewhere.parts ?? "failed"} parts that other machines of this CI run ran on the same files.`);
+if (partsUnused) lines.push(`  note: the results of the parts were not used (${partsUnused}), so ${SUITE} ran here.`);
 const taken = result.acceptance.filter((a) => a.from === SUITE).length;
 if (taken) lines.push(`  ${taken} of the acceptance items name tests that ${SUITE} had just passed: its result was used, they were not run again.`);
 for (const x of unknownAlone(workflowConfig, sets)) lines.push(`  note: verify.alone names "${x}" (workflow.config.json), but no acceptance item matches it.`);

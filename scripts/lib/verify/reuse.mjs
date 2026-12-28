@@ -9,7 +9,7 @@ export const SUITE = "root-test-scripts";
 // What says that a test passed: the command, npm's settings for it and the reporter. CI's "Verify (base checks)" runs the
 // base's verify over a pull request's files, so a change that touches one of these could write its own passes: then every
 // item is run.
-const SAYS = ["package.json", ".npmrc", "scripts/lib/verify/suite-report.mjs"];
+export const SAYS = ["package.json", ".npmrc", "scripts/lib/verify/suite-report.mjs"];
 export const saysItself = (changed) => changed.some((f) => SAYS.includes(f));
 
 // Exactly `node --test [--test-name-pattern '<regex>'] <file>.test.mjs ...`: no other option, variable, pipe or shell syntax.
