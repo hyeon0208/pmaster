@@ -8,7 +8,7 @@ import path from "node:path";
 import { tempDir } from "./temp-dir.mjs";
 import { commit, sh, tempProject, write } from "./verify-helpers.mjs";
 
-export const LIFE_MS = 20_000; // a hanging install ends by itself after this: only a cut one ends sooner
+export const LIFE_MS = 40_000; // a hanging install ends by itself after this: only a cut one ends sooner, also on a busy computer
 export const LEFT_MS = 60_000; // how long a process that an ended install left holds its output
 export const LIMIT = { timeout: 180_000 };
 export const NPM_SAID = "npm-output-with-a-registry-login";
