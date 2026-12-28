@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameS
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { designFolder, readConfig } from "./apps.mjs";
-import { allOf, DESIGN_APPROVED, DESIGN_SKIPPED, ownRecords, rec, region } from "./task-records.mjs";
+import { allOf, DESIGN_APPROVED, DESIGN_SKIPPED, lineOf, ownRecords, rec, region } from "./task-records.mjs";
 import { git } from "./verify/git.mjs";
 import { readTasks } from "./verify/tasks.mjs";
 
@@ -29,7 +29,6 @@ const read = (file) => (existsSync(file) ? readFileSync(file, "utf8") : null);
 const idOf = (target) => target.split(":")[0]; // "cart:empty" is the screen cart in its state empty
 const stateIn = (target) => target.split(":")[1];
 const hasCurrent = (screen) => isText(screen.name); // a new screen has only its draft
-const taskOf = (tasks, id) => tasks.find((t) => t.id === id);
 
 // ---------- reading ----------
 
@@ -267,7 +266,7 @@ function screenProblems({ root, at, design, pages }) {
 // Everything wrong with a canvas whose list has the right shape: [ "<file>: <what>" ].
 function problemsOf({ root, at, html, design, pages, tasks }) {
   const up = path.posix.relative(at, FRAME);
-  const unknown = draftsIn(design).filter(({ task }) => !taskOf(tasks, task));
+  const unknown = draftsIn(design).filter(({ task }) => !lineOf(tasks, task));
   const ofIndex = [
     ...pageProblems(html.replace(LIST, ""), [`${up}/canvas.css`, `${up}/canvas.js`], path.join(root, at)),
     ...flowProblems(design),
@@ -295,7 +294,7 @@ export function canvasProblems(root) {
   const tasks = readTasks(root) ?? [];
   const problems = problemsIn(root, canvas, tasks);
   if (shapeProblems(canvas.design).length) return problems; // the drafts cannot be read either
-  const left = [...new Set(draftsIn(canvas.design).map((d) => d.task))].filter((id) => taskOf(tasks, id)?.section === "Completed");
+  const left = [...new Set(draftsIn(canvas.design).map((d) => d.task))].filter((id) => lineOf(tasks, id)?.section === "Completed");
   return [...problems, ...left.map((id) => `${canvas.at}/index.html: ${id} is completed, but its drafts are not the current screens yet. Run node scripts/lib/design-canvas.mjs apply ${id}.`)];
 }
 
@@ -450,7 +449,7 @@ ${listText(design)}
 function key(root, task, date = new Date().toLocaleDateString("sv")) {
   if (!TASK.test(task ?? "")) return refused("say which task: node scripts/lib/design-canvas.mjs key T-001");
   const canvas = readCanvas(root);
-  const tasks = readTasks(root) ?? [], slug = taskOf(tasks, task)?.feature;
+  const tasks = readTasks(root) ?? [], slug = lineOf(tasks, task)?.feature;
   const ofPage = slug && hasOwnPage(root, slug) ? ` ${howToApprovePage(root, slug)}` : "";
   if (!canvas) return refused(`${task}: this project has no design canvas, so there are no drafts to approve.${ofPage}`);
   if (isReadable(canvas) && !draftsIn(canvas.design).some((d) => d.task === task)) return refused(`${task}: it has no draft on the design canvas, so there is nothing to approve.${ofPage}`);
@@ -485,7 +484,7 @@ function apply(root, task, date = new Date().toLocaleDateString("sv")) {
   const problems = problemsIn(root, canvas, tasks);
   if (problems.length) return stop(problems.join("\n"));
 
-  const feature = taskOf(tasks, task).feature;
+  const feature = lineOf(tasks, task).feature;
   const progress = feature ? read(path.join(root, "product", "features", feature, "progress.md")) ?? "" : "";
   if (!feature) return stop(noFeature(task));
   const gap = draftGap(canvas, feature, progress, task);

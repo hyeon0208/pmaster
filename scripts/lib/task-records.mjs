@@ -4,6 +4,9 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const LINE = /^\s*- \[([ xX])\] (?:(T-\d+)\b\s*)?(.*)$/;
+// In TASKS-DONE.md a list line that starts with a number is a task without a checkbox too ("- T-012 …"), but not an indented one:
+// a note may name another task.
+const DONE_LINE = /^(?:\s*- \[([ xX])\] |- (?=T-\d+\b))(?:(T-\d+)\b\s*)?(.*)$/;
 
 // Text from the records goes into the model's context: one line, no control characters, cut short.
 export const clip = (s, n = 120) => {
@@ -31,13 +34,13 @@ export function linesOutsideCode(text) {
 
 // Every task line, in file order, with the "## " section it is in and its place (at). id is null for a line without a task
 // number.
-export function parseTaskLines(text) {
+export function parseTaskLines(text, form = LINE) {
   const out = [];
   let section = "";
   for (const { raw, at } of linesOutsideCode(text)) {
     const h = raw.match(/^##\s+(.*)/);
     if (h) section = h[1].trim();
-    const m = raw.match(LINE);
+    const m = raw.match(form);
     if (!m) continue;
     const rest = m[3];
     out.push({
@@ -45,7 +48,7 @@ export function parseTaskLines(text) {
       at,
       section,
       checked: m[1] !== " ",
-      line: raw.replace(/^\s*- \[[ xX]\]\s*/, ""),
+      line: raw.replace(/^\s*- (\[[ xX]\])?\s*/, ""),
       title: title(rest),
       tags: [...(rest.match(/^(\[[^\]]*\]\s*)+/)?.[0] ?? "").matchAll(/\[([^\]]*)\]/g)].map((t) => t[1].toLowerCase()),
       areas: [...raw.matchAll(/\[(frontend|backend|design|infra|docs)\]/g)].map((x) => x[1]),
@@ -59,6 +62,11 @@ export function parseTaskLines(text) {
 }
 
 export const isOpen = (line) => !line.checked && line.section !== "Completed";
+// The line that says how the task of a number stands: the one still open when there is one.
+export function lineOf(lines, id) {
+  const own = lines.filter((l) => l.id && l.id === id);
+  return own.find(isOpen) ?? own[0];
+}
 // A task number as TASKS.md has it, also when it was written with characters nobody sees.
 export const numberOf = (id) => String(id ?? "").replace(/[^\w-]/g, "").toUpperCase();
 // Whether these lines have the number and none of them is open.
@@ -76,11 +84,14 @@ export const TASKS = "TASKS.md";
 export const TASKS_DONE = "TASKS-DONE.md";
 export const TASK_FILE = /^TASKS(-DONE)?\.md$/;
 
+// The task lines of one of the two files, with the section each has there.
+export const linesIn = (file, text) => parseTaskLines(text, file === TASKS_DONE ? DONE_LINE : LINE);
+
 // read: the text of a file of the project (on disk, in a commit), or null when it is not there. Each file is parsed on its own,
 // and a line of TASKS-DONE.md is finished whatever stands above it.
 export const taskLinesFrom = (read) => [
-  ...parseTaskLines(read(TASKS_DONE) ?? "").map((t) => ({ ...t, section: "Completed", file: TASKS_DONE })),
-  ...parseTaskLines(read(TASKS) ?? ""),
+  ...linesIn(TASKS_DONE, read(TASKS_DONE) ?? "").map((t) => ({ ...t, section: "Completed", file: TASKS_DONE })),
+  ...linesIn(TASKS, read(TASKS) ?? ""),
 ];
 
 // Throws without TASKS.md.

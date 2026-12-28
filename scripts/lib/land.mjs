@@ -41,7 +41,7 @@ function readConfig(root) {
 }
 
 // The commit message: --message, else the commit: field of the In Progress task,
-// else of the one task this change finishes (pmx-run moves the task to Completed before landing): done now
+// else of the one task this change finishes (pmx-run moves the task to TASKS-DONE.md before landing): done now
 // and not in the last commit. The file is read, not the index: with git.autoCommit false nothing is staged.
 function commitMessage(root, given) {
   if (given) return given;
@@ -194,7 +194,7 @@ function landCi(root, branch, g, env, text) {
   if (twice.length) return { code: 1, out: [`land: merged with the latest ${g.mergeInto}, a task number names more than one task. Nothing was pushed. ${twiceText(twice)}`] };
   const open = notReReviewed(root);
   if (open.length) {
-    return { code: 1, out: [`land: no "re-review: CLEAR (<key>)" for the content as it is now: ${open.join(", ")}. Move the task to Completed, let the same reviewers read the fixes again and record it (pmx-run section 5).`] };
+    return { code: 1, out: [`land: no "re-review: CLEAR (<key>)" for the content as it is now: ${open.join(", ")}. Move the task to TASKS-DONE.md (node scripts/lib/task-done.mjs <task>), let the same reviewers read the fixes again and record it (pmx-run section 5).`] };
   }
   const body = [
     `The checks of this pull request are CI's: "Verify (scripts/verify)" with its own scripts and "${BASE_CHECKS}" with those of ${g.mergeInto}. No full verify was run before it was opened.`,

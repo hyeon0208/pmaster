@@ -6,7 +6,7 @@
 // and only keep out a question or an order that is no handing over.
 import { closeSync, existsSync, openSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { headOf, isFinished, isOpen, numberOf, readTaskLines } from "../task-records.mjs";
+import { headOf, isFinished, isOpen, lineOf, numberOf, readTaskLines } from "../task-records.mjs";
 import { linesOf } from "../transcript-lines.mjs";
 import { paths, readJson, stateDir, writeJson } from "./state.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
@@ -139,7 +139,7 @@ function titledByFolder(root, list) {
   return list.map((task) => {
     const id = numberOf(task?.id);
     const own = lines.filter((l) => l.id && l.id === id);
-    return { task: own.length ? { ...task, id, title: own[0].title } : task, inFolder: own.length > 0, openInFolder: own.some(isOpen) };
+    return { task: own.length ? { ...task, id, title: lineOf(own, id).title } : task, inFolder: own.length > 0, openInFolder: own.some(isOpen) };
   });
 }
 

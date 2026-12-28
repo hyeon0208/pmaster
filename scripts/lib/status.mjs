@@ -116,7 +116,7 @@ const TEXT = {
       remaining: (n) => `Make the remaining ${n} criteria pass → review → read the fixes again`,
       reviewNext: "Code review (pmx-review) → read the fixes again",
       reviewed: "reviewed",
-      completeNext: "Move to Completed, read the fixes again (same reviewers) → land",
+      completeNext: "Move the task to TASKS-DONE.md, read the fixes again (same reviewers) → land",
     },
     landNext: "Land (scripts/land)",
     judgeNext: "Judge (judge agent) → land",
@@ -134,7 +134,7 @@ const TEXT = {
     verified: "verify passed",
     reviewNext: "Code review (pmx-review) → judge",
     reviewed: "verify passed, reviewed",
-    completeNext: "Move to Completed and judge (judge agent) → land",
+    completeNext: "Move the task to TASKS-DONE.md and judge (judge agent) → land",
     branch: (b) => `task branch ${b}`,
     switchNext: (b) => `Switch to the task branch (git switch ${b})`,
     auto: (merged, total, now) => `Autonomous run in progress: merged ${merged}/${total}${now ? `, now ${now}` : ""} — /pmx-auto status`,
@@ -143,7 +143,7 @@ const TEXT = {
     resume: "resume",
     resumeHint: (w) => `To resume, say "${w}"`,
     noTasks: "No TASKS.md.",
-    waiting: " (moved to Completed, not landed yet)",
+    waiting: " (finished, not landed yet)",
     uncommitted: (n, list) => `Uncommitted files (${n}): ${list}`,
     active: "In progress",
     twoActive: " (more than one task marked In Progress)",
@@ -217,7 +217,7 @@ const STEP = {
   build: "pmx-run section 2 Feature step 4 and section 3 (pmx-tdd red-green steps): implement until scripts/verify says VERIFIED",
   stopped: "pmx-run section 3: the same-failure limit was hit; write premises and attempts in progress.md and ask a person, do not retry",
   review: "pmx-run section 2 Every type (pmx-review, code stage), then verify again",
-  judge: "pmx-run sections 4 and 5: move the task to Completed, docs, then the judge agent (record the judge line)",
+  judge: "pmx-run sections 4 and 5: move the task to TASKS-DONE.md (node scripts/lib/task-done.mjs <task>), docs, then the judge agent (record the judge line)",
   land: "pmx-run sections 6 and 7: self-correct, then scripts/land",
 };
 
@@ -234,7 +234,7 @@ const APPROVAL_LINES = rec(String.raw`(?:approved|approval|reviewers):`, "gm");
 const STEP_CI = {
   build: "pmx-run section 2 Feature step 4 (pmx-tdd red-green steps): implement until this feature's acceptance commands and the tests of what changed pass, then pmx-review (code stage)",
   review: "pmx-run section 2 Every type (pmx-review, code stage), then fix",
-  judge: "pmx-run sections 4, 6 and 5: move the task to Completed, docs, self-correct, then the same reviewers read the fixes again (record the re-review line)",
+  judge: "pmx-run sections 4, 6 and 5: move the task to TASKS-DONE.md (node scripts/lib/task-done.mjs <task>), docs, self-correct, then the same reviewers read the fixes again (record the re-review line)",
   land: "pmx-run section 7: scripts/land --ci, then wait for every CI check",
 };
 const REVIEWED = rec(String.raw`review: code\b`);

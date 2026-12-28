@@ -9,7 +9,8 @@ import { leaderPrompt } from "../lib/auto/main.mjs";
 import { requiredDocs } from "../lib/docs-index.mjs";
 import { redPhase } from "../lib/mistakes.mjs";
 import { changeOf } from "../lib/review/change.mjs";
-import { parseTaskLines } from "../lib/task-records.mjs";
+import { taskStage } from "../lib/status.mjs";
+import { lineOf, parseTaskLines, readTaskLines } from "../lib/task-records.mjs";
 import { acceptance, commit, fakeBin, item, lastResult, sh, tempProject, verify, write } from "./verify-helpers.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
@@ -38,16 +39,21 @@ test("done-counts: a task that needs finished ones may start, whichever file has
 
 test("done-counts: every line of TASKS-DONE.md is finished, and nothing in TASKS.md hides it", () => {
   const needs = line("T-003", "third", { more: " -> depends: T-001 -> files: docs/a.md" });
-  const bare = `${line("T-001", "first")}\n`;
-  for (const tasks of [list({ planned: [needs] }), `${list({ planned: [needs] })}\n\`\`\`md\nnever closed\n`]) {
-    assert.match(plan(project({ "TASKS.md": tasks, "TASKS-DONE.md": bare }), "T-003"), /Round 1: T-003/);
+  const unticked = line("T-001", "first"), noBox = unticked.replace("[ ] ", "");
+  assert.equal(noBox.slice(0, 7), "- T-001");
+  for (const done of [unticked, noBox]) for (const tasks of [list({ planned: [needs] }), `${list({ planned: [needs] })}\n\`\`\`md\nnever closed\n`]) {
+    assert.match(plan(project({ "TASKS.md": tasks, "TASKS-DONE.md": `${done}\n` }), "T-003"), /Round 1: T-003/, done);
   }
+  // A note that names another task does not finish that one.
+  const note = `${line("T-009", "ninth", { done: true })}\n  - T-001 comes next\n`;
+  assert.match(plan(project({ "TASKS.md": list({ planned: [needs] }), "TASKS-DONE.md": note }), "T-003"), /Waiting: T-003/);
 });
 
 test("done-counts: a number that is open in TASKS.md too is not finished", () => {
   const needs = line("T-003", "third", { more: " -> depends: T-001 -> files: docs/a.md" });
   const dir = project({ "TASKS.md": list({ planned: [needs, line("T-001", "first")] }), "TASKS-DONE.md": doneList(line("T-001", "first", { done: true })) });
   assert.match(plan(dir, "T-003"), /Waiting: T-003/);
+  assert.equal(lineOf(readTaskLines(dir), "T-001").section, "Planned");
 });
 
 test("done-counts: scripts/land takes the commit message of the task that just moved to TASKS-DONE.md", () => {
@@ -134,6 +140,31 @@ test("finish-command: a move that was cut off is finished by the same command", 
   assert.deepEqual(both(dir), other);
 });
 
+test("finish-command: a line without a checkbox gets one, and is found where it is", () => {
+  const dir = project({ "TASKS.md": list(), "TASKS-DONE.md": doneList("- T-002 [docs] second -> verify: x") });
+  assert.match(finish(dir, "T-002").stdout, /T-002 is already in TASKS-DONE\.md/);
+  assert.equal(finish(dir, "--undo", "T-002").status, 0);
+  assert.deepEqual(both(dir), [list({ now: [line("T-002", "second")] }), doneList()]);
+});
+
+test("finish-command: what may be a part of the task is not left behind, and the line never goes where nothing reads it", () => {
+  const b = line("T-002", "second");
+  const tasks = (...now) => ({ "TASKS.md": list({ now: [b, ...now] }), "TASKS-DONE.md": doneList() });
+  const cases = [
+    [tasks(`  ${line("T-003", "third")}`, "  - a note after it"), /T-003 is indented under T-002/],
+    [tasks("goes on here"), /the line after T-002 is not indented: "goes on here"/],
+    [{ ...tasks(), "TASKS-DONE.md": "# Done\n\n## Completed\n\n```\nx\n" }, /code block .* not closed/],
+  ];
+  for (const [files, says] of cases) {
+    const dir = project(files);
+    const before = both(dir);
+    const r = finish(dir, "T-002");
+    assert.notEqual(r.status, 0, String(says));
+    assert.match(r.stderr, says);
+    assert.deepEqual(both(dir), before);
+  }
+});
+
 test("finish-command: --undo brings the task back to In Progress", () => {
   const [a, b] = [line("T-001", "first"), line("T-002", "second")];
   const done = doneList(line("T-003", "third", { done: true }));
@@ -183,6 +214,11 @@ test("told-where: whoever finishes a task is told the command, and whoever looks
   assert.match(skill("pmx-wiki"), move);
   assert.match(leaderPrompt({ id: "T-1", title: "t" }, { words: "w", reviewers: "1", lang: "en" }, "b"), /node scripts\/lib\/task-done\.mjs/);
   assert.match(skill("pmx-ask").split("\n").find((l) => l.includes("`feature: <folder name>`")), /`TASKS\.md` and `TASKS-DONE\.md`/);
+});
+
+test("told-where: a session that goes on with a task is told the command", () => {
+  const dir = project({ "TASKS.md": list() });
+  assert.match(taskStage(dir, { id: "T-001", feature: null, tags: [], files: [] }, { completed: true }).step, /node scripts\/lib\/task-done\.mjs <task>/);
 });
 
 test("told-where: the task list of a new or connected project has no place for finished tasks and says where they go", () => {
