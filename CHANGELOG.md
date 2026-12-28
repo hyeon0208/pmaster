@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- What an AI leaves unfixed after a review becomes a task in `TASKS.md` only when it really happens in normal use, and the task says when and what harm it does. Rare cases, matters of taste and other designs stay in the feature's own records, so the task list no longer grows with every review. This holds for `/pmx-review` and for autonomous work.
+  - A security problem that someone can cause on purpose is written down however rare it is, as what has to be protected and never as how to break it.
+  - What a person asked for is always a task.
 - One command puts a project on GitHub and protects `main`: run `scripts/pmx-config github` in a terminal and pick private or public. It makes the repository, uploads `main` (and `dev`, where you merge there) and sets the protection rule. In a project that is on GitHub already it uploads nothing and only sets the rule.
   - It scans the commits for secrets before it makes anything, and stops when it finds one or cannot scan. It names every `.env` file in the commits before anything goes up. If something fails halfway, the same command goes on with what is left.
   - A rule you made stays as it is, and you are told what it does not ask for. Only a rule that blocks nothing but force pushes and deletion becomes stricter, once `git.needPR` is on. On the free plan a private repository cannot have a rule; you are told before you pick.
