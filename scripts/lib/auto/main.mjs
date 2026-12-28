@@ -382,6 +382,7 @@ function takeEarly(task, view, own = null) {
   Object.assign(task, { pr: null, prUrl: null, prText: null, mergeStarted: null });
   return true;
 }
+const earlyEvent = (task) => ({ task: task.id, event: "merged-early", pr: task.mergedEarly.at(-1).pr, head: task.mergedEarly.at(-1).head });
 const earlyPrs = (task) => task.mergedEarly.map((m) => `#${m.pr}`).join(", ");
 // For the leader of such a task.
 const earlyNote = (task) => (task.mergedEarly ? `Somebody merged pull request ${earlyPrs(task)} of this task into main already, up to commit ${task.mergedEarly.at(-1).head} of this branch. What it holds is done: keep only what comes after it, and do not make it again. The runner opens a new pull request for the rest.` : "");
@@ -878,7 +879,7 @@ class Runner {
       run.restored = [...new Set([...(run.restored ?? []), ...changed])];
       this.log({ event: "record-restored", changed });
     }
-    reconcile(this.origin, run); // first: what GitHub merged is merged
+    reconcile(this.origin, run, (e) => this.log(e)); // first: what GitHub merged is merged
     keepHolds(run, found);
   }
 
@@ -1457,8 +1458,7 @@ class Runner {
 
   tookEarly(task, view, own) {
     if (!takeEarly(task, view, own)) return false;
-    const { pr, head } = task.mergedEarly.at(-1);
-    this.log({ task: task.id, event: "merged-early", pr, head });
+    this.log(earlyEvent(task));
     this.save();
     return true;
   }
@@ -1481,6 +1481,10 @@ class Runner {
 
   // Somebody merged all there is of the task: it ends as merged, by the person's pull request and not by one of the runner.
   endEarly(task, main) {
+    if (task.pr) { // a later one, of which main has everything by now
+      task.emptyPr = { pr: task.pr, closed: gh(this.origin, "pr", "close", String(task.pr)).ok };
+      this.log({ task: task.id, event: "pr-empty", ...task.emptyPr });
+    }
     const { pr, url, mergeCommit } = task.mergedEarly.at(-1);
     Object.assign(task, { status: "merged", pr, prUrl: url, mergeCommit });
     Object.assign(task, factsOf(this.root, task));
@@ -1492,15 +1496,21 @@ class Runner {
     this.save();
   }
 
+  // Whether the task's branch has commits that came after what somebody merged early. When git cannot tell, there may be some.
+  hasLater(task, main) {
+    const tip = git(this.root, "rev-parse", "-q", "--verify", `refs/heads/${branchOf(this.run, task)}`).out;
+    if (!tip) return false;
+    const merged = mergedUpTo(this.root, task, tip, main);
+    const later = git(this.root, "rev-list", "-n", "1", tip, `^${main}`, ...(merged ? [`^${merged}`] : []));
+    return !later.ok || Boolean(later.out);
+  }
+
   // A held task of which main has a part: main's CI counts, and the report says where the rest is and which findings main has.
   async heldAfterEarly(task) {
     await this.bringMain(ORIGIN_MS);
     const main = git(this.origin, "rev-parse", "-q", "--verify", "refs/pmx/main").out;
     const branch = branchOf(this.run, task);
-    const tip = git(this.root, "rev-parse", "-q", "--verify", `refs/heads/${branch}`).out;
-    const merged = tip && mergedUpTo(this.root, task, tip, main);
-    const more = tip && git(this.root, "rev-list", "-n", "1", tip, `^${main}`, ...(merged ? [`^${merged}`] : []));
-    task.localBranch = more && (!more.ok || more.out) ? branch : null; // when git cannot tell, there may be more
+    task.localBranch = this.hasLater(task, main) ? branch : null;
     const wt = this.workDir("wt", task.id);
     if (existsSync(wt)) task.uncommitted = uncommitted(wt);
     this.tellUnjudged(task);
@@ -1607,8 +1617,12 @@ class Runner {
     task.status = "working";
     task.startedAt ??= new Date().toISOString();
     this.save();
-    this.mergedMeanwhile(task);
-    task.mergeStarted = null; // of a merge that never began: this round may make newer commits, which a merge of that one lacks
+    if (task.pr && task.mergeStarted) { // the runner was cut off in its merge, and the resume got no answer or it is still open
+      const view = await this.afterMerge(task);
+      if (!view.state) return this.save();
+      if (view.state === "MERGED" && !this.tookEarly(task, view, task.mergeStarted)) return this.landed(task, task.mergeStarted, view);
+    } else this.mergedMeanwhile(task);
+    task.mergeStarted = null; // that merge never began: this round may make newer commits, which a merge of its commit lacks
     const begin = await this.mainToBeginAt();
     if (this.stopped()) return this.save();
     if (begin.problem) return this.hold(task, begin.problem, task.pr);
@@ -1638,8 +1652,11 @@ class Runner {
     // waiting: what CI and the reviewers said when the task was put back until main is fixed.
     let conflict = false; // the prompt only asks to resolve a conflict with main
     let prompt = task.sessionId ? [task.waiting ?? "Continue the task where you stopped.", earlyNote(task)].filter(Boolean).join("\n\n") : leaderPrompt(task, run, branch, { ci });
-    prompt = [prompt, task.waiting ? "" : this.openNote(task), cutNote(installCut)].filter(Boolean).join("\n\n");
-    if (putBack && task.mergedEarly && !task.waiting) prompt = null; // nobody asked it for anything
+    const openNote = task.waiting ? "" : this.openNote(task);
+    prompt = [prompt, openNote, cutNote(installCut)].filter(Boolean).join("\n\n");
+    // Somebody merged it early and nobody asks its leader for anything: it was put back, or is tried again with nothing left.
+    const nothingLeft = () => !task.sessionId && !openNote && !uncommitted(wt) && !this.hasLater(task, lastMain);
+    if (task.mergedEarly && !task.waiting && (putBack || nothingLeft())) prompt = null;
     task.waiting = null;
     // Never a round number twice: reviews are stored under it, and those of a second try, or of a round that a cut-off
     // kept out of the state, would replace earlier ones with their open findings.
@@ -1969,7 +1986,10 @@ class Runner {
     // Both are asked again after it: origin may have taken minutes to answer.
     const saved = await this.saved();
     if (this.stopped()) return notBegun();
-    if (!saved) return this.unsealed(task);
+    if (!saved) {
+      task.mergeStarted = null;
+      return this.unsealed(task);
+    }
     const found = this.shared.look();
     this.gitChanged(found);
     if (found.names.length) return notBegun();
@@ -1980,16 +2000,8 @@ class Runner {
     if (this.mergedMeanwhile(task)) return EARLY;
     gh(this.origin, "pr", "ready", String(task.pr)); // a held task's PR was turned into a draft; a retry undoes that
     const m = gh(this.origin, "pr", "merge", String(task.pr), "--squash", "--match-head-commit", head);
-    let view = {};
-    for (let i = 0; i < 5 && !view.state; i++) {
-      if (i) await sleep(POLL_MS);
-      view = prState(this.origin, task.pr);
-    }
-    if (!view.state) {
-      // Unknown: not marked held, so resume's reconcile (mergeStarted) records it if GitHub merged it.
-      setStop(this.dir, `could not read pull request #${task.pr} after merging`);
-      return this.save();
-    }
+    const view = await this.afterMerge(task);
+    if (!view.state) return this.save();
     if (view.state !== "MERGED") {
       this.log({ task: task.id, event: "merge-refused", err: m.err });
       task.mergeStarted = null; // it is known: not merged
@@ -1997,6 +2009,24 @@ class Runner {
       return this.hold(task, `merge refused: ${[m.err, view.state.startsWith("merged into") && `the pull request was ${view.state}`].filter(Boolean).join("; ")}`, task.pr);
     }
     if (this.tookEarly(task, view, head)) return EARLY;
+    return this.landed(task, head, view);
+  }
+
+  // The pull request after the runner asked for its merge. {}: GitHub does not say. The task is not marked held and keeps
+  // mergeStarted, so a resume records the merge if there was one.
+  async afterMerge(task) {
+    let view = {};
+    for (let i = 0; i < 5 && !view.state; i++) {
+      if (i) await sleep(POLL_MS);
+      view = prState(this.origin, task.pr);
+    }
+    if (!view.state) setStop(this.dir, `could not read pull request #${task.pr} after merging`);
+    return view;
+  }
+
+  // The runner's own merge of head is on main.
+  async landed(task, head, view) {
+    const run = this.run;
     await this.bringMain(ORIGIN_MS); // for the facts below; a stop does not leave them out of the report
     task.status = "merged"; // together with run.merged: another task may save the run while main is brought
     task.mergeCommit = view.mergeCommit?.oid;
@@ -2013,12 +2043,14 @@ class Runner {
 
 // On resume, a task whose merge started may already be merged: record it instead of merging twice (intent 5). Any other merge of
 // a task's pull request was somebody else's (takeEarly).
-export function reconcile(root, run) {
+export function reconcile(root, run, log = () => {}) {
   for (const t of run.tasks) {
     if (t.status === "merged" || !t.pr) continue;
     const own = t.status === "working" ? t.mergeStarted : null;
     const view = prState(root, t.pr);
-    if (takeEarly(t, view, own) || !own) continue;
+    const early = takeEarly(t, view, own);
+    if (early) log(earlyEvent(t));
+    if (early || !own) continue;
     if (view.state === "MERGED" && !run.merged.some((m) => m.pr === t.pr)) {
       t.status = "merged";
       t.mergeCommit = view.mergeCommit?.oid;
@@ -2225,16 +2257,18 @@ function findBranches(root, listed, lang, { pins, merged = [] }) {
 // The task lines of main as this computer last got it.
 const tasksOnMain = (root) => parseTaskLines(git(root, "show", `${ORIGIN_MAIN}:TASKS.md`).out);
 
-// The list in two: kept, and leftOut with why (first). A task that needs one of those left out waits with it.
+// The list in two: kept, and leftOut with why (first). A task that needs one of those left out waits with it, but not with one
+// that main has finished: what it needs is there.
 function leaveOut(listed, first) {
   const why = new Map(listed.map((t, i) => [t, first(t, i)]).filter(([, x]) => x));
-  const leftId = (id) => [...why.keys()].some((t) => t.id === id);
+  const done = (id) => [...why].some(([t, x]) => t.id === id && x.kind === "finished");
+  const leftId = (id) => [...why.keys()].some((t) => t.id === id) && !done(id);
   for (let more = true; more;) {
     const next = listed.find((t) => !why.has(t) && t.depends?.some(leftId));
     if (next) why.set(next, { kind: "needs", of: next.depends.find(leftId) });
     more = Boolean(next);
   }
-  return { kept: listed.filter((t) => !why.has(t)).map((t) => ({ ...t, after: t.after.filter((id) => !leftId(id)) })), leftOut: listed.filter((t) => why.has(t)).map((task) => ({ task, why: why.get(task) })) };
+  return { kept: listed.filter((t) => !why.has(t)).map((t) => ({ ...t, depends: t.depends?.filter((id) => !done(id)), after: t.after.filter((id) => !leftId(id) && !done(id)) })), leftOut: listed.filter((t) => why.has(t)).map((task) => ({ task, why: why.get(task) })) };
 }
 
 const GRANT_MS = 5 * 60_000;

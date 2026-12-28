@@ -46,7 +46,7 @@ const onMain = (t) => (t.mergedEarly ? (t.findings ?? []).filter((f) => f.severi
 // blocks[{tool, path, reason}] (refused tool calls), leaderBlocked (the leader's BLOCKED: reason), localBranch and
 // uncommitted (where a blocked task's work is), unkept (a resume found the hold only in run.json), detail and toldSecurity (the leader was given security details),
 // failedChecks (frozen checks that did not pass: check-logs.mjs), codexReplaced (why Claude took the subscribed Codex's seat)
-// mergedEarly[{pr, url, head, mergeCommit}] (its pull requests that somebody merged before the runner did).
+// mergedEarly[{pr, url, head, mergeCommit}] (its pull requests that somebody merged before the runner did), emptyPr{pr, closed} (a later one with nothing left).
 // Of the run: others[{sha, title}] (commits on main that it did not merge), mainNotRun{commit of main: names of checks}.
 export function buildReport(run, { repo, now = new Date().toISOString(), publicRepo = false, final = null } = {}) {
   const w = textOf(run.lang).report;
@@ -133,7 +133,8 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     const merges = t.mergedEarly.map((m) => `${prLink(m.pr)} (${String(m.mergeCommit ?? "").slice(0, 7)})`).join(", ");
     const later = laterPr(t);
     const nothingLater = t.status === "merged" || (t.status === "held" && !t.localBranch && !t.uncommitted);
-    const rest = later ? w[t.status === "merged" ? "earlyLater" : "earlyOpen"](prLink(later)) : nothingLater ? w.earlyNone : w.earlyLeft;
+    const empty = t.emptyPr && w.earlyEmpty(prLink(t.emptyPr.pr), t.emptyPr.closed);
+    const rest = empty || (later ? w[t.status === "merged" ? "earlyLater" : "earlyOpen"](prLink(later)) : nothingLater ? w.earlyNone : w.earlyLeft);
     problems.push([w.early(`${t.id} ${t.title}`), [`${w.happened}${w.earlyWhat(merges)}`, `${w.effect}${rest}`, ...onMain(t).map((f) => `${w.earlyFound}${place(f)}`), `${w.next}${w.earlyNext}`]]);
   }
   const notRun = Object.entries(run.mainNotRun ?? {});

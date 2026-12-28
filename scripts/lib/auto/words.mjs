@@ -146,8 +146,9 @@ function pick(task, { said, all, here, onMain }) {
   if (!cameUp && !all) return { task: listed, why: { kind: "unsaid" } };
   if (main && isFinished(main)) return { task: listed, why: { kind: "finished" } };
   const twoTitles = own && main && !task.from && squash(own.title) !== squash(main.title);
-  if (twoTitles && !named(main.title, own.title)) return { task: listed, why: { kind: "twoTitles", of: [own.title, main.title] } };
-  return { task: listed, why: cameUp || !(own && isFinished(own)) ? null : { kind: "unsaid" } };
+  if (twoTitles) return { task: listed, why: named(main.title, own.title) ? null : { kind: "twoTitles", of: [own.title, main.title] } };
+  // Finished in the folder but not on main: a leader that begins at main would make it again. Its branch may go on, when named.
+  return { task: listed, why: own && isFinished(own) && !(task.from && cameUp) ? { kind: "finishedHere" } : null };
 }
 
 // Called by the guard for the plain command: the reason it may not run, or null after writing what it may start with. The

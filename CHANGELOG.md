@@ -33,7 +33,7 @@
   - The new pull request and the report name the one you merged. When nothing was left to fix, the task ends without a new one.
   - A critical finding that was still open is in the report, and the final check looks at it. For a security finding in a public repository the issue says only that there is one.
 - A task that you hand over by its number starts when only `main` on GitHub lists it. Before, it was left out as "not in this conversation" when your folder was behind `main`. The same goes for "all".
-  - When `main` has the number as finished, has another title for it, or nobody lists it, the task is left out and you are told which of these it is.
+  - When `main` has the number as finished, has another title for it, or nobody lists it, the task is left out and you are told which of these it is. The same goes for a task that only your folder has as finished, unless you hand over its branch too. A task that needs one that `main` has finished starts.
 - WEAKER: `/pmx-auto` starts when your folder has uncommitted files. They stay as they are and are not part of the work. Before, it did not start.
 - `/pmx-auto` takes its runner and checking tools from `main` on GitHub. Before, it copied them from your folder, so changes that nobody had reviewed could judge the work.
   - `git.autoMerge` has to be on in `main` too, not only in your folder. A start fetches `main` first, so a change you just merged counts.

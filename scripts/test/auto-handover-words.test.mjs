@@ -12,6 +12,8 @@ import * as runner from "../lib/auto/main.mjs";
 import { buildReport } from "../lib/auto/report.mjs";
 import { paths, readJson, setStop, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { TEXT, textOf } from "../lib/auto/text.mjs";
+import { handedTasks } from "../lib/auto/words.mjs";
+import { parseTaskLines } from "../lib/task-records.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const REPO = path.join(import.meta.dirname, "..", "..");
@@ -586,8 +588,8 @@ async function behindMain(onMain, tasks, talk, { sentence = SAY.ko, here } = {})
     t.list(tasks);
     assert.ok(t.hook().ok);
     const r = await t.run();
-    const started = r.code === 0 ? readJson(t.p.run).tasks.map((x) => `${x.id} ${x.title}`) : [];
-    return { started, said: r.all, lineOf: (id) => r.all.split("\n").find((l) => l.includes(`- ${id} `)) ?? "" };
+    const list = r.code === 0 ? readJson(t.p.run).tasks : [];
+    return { tasks: list, started: list.map((x) => `${x.id} ${x.title}`), said: r.all, lineOf: (id) => r.all.split("\n").find((l) => l.includes(`- ${id} `)) ?? "" };
   } finally {
     await t.end();
   }
@@ -650,6 +652,41 @@ test("named-on-main: a task that both lists have as finished does not start, by 
     assert.deepEqual(x.started, ["T-1 Login"], x.said);
     assert.ok(x.lineOf("T-2").includes(TEXT.ko.start.leftOutWhy.finished()), x.said);
   }
+});
+
+test("named-on-main: a task that needs one that main has finished starts, and does not wait for it", async () => {
+  const needs = { depends: ["T-1"], dependsWhy: "it uses the login" };
+  const [number, all] = await Promise.all([
+    behindMain(finished(TASKS_MD, "T-1"), [task("T-1", "Login"), task("T-2", "Cart", needs)], [human("T-1, T-2 하자")]),
+    behindMain(finished(WITH_REFUND, "T-1"), [task("T-1", "Login"), task("T-6", "Refund", { ...needs, after: ["T-1"] })], [human("안녕")], { sentence: "남은 작업 전부 자율작업으로 진행해줘" }),
+  ]);
+  assert.deepEqual(number.started, ["T-2 Cart"], number.said);
+  assert.deepEqual(all.started, ["T-6 Refund"], all.said);
+  for (const x of [number, all]) assert.deepEqual(x.tasks.map((y) => [y.depends ?? [], y.after ?? []]), [[[], []]], "nothing left to wait for");
+});
+
+test("named-on-main: a task that only the person's folder has as finished does not start, says so, and holds back what needs it", async () => {
+  const why = TEXT.ko.start.leftOutWhy;
+  const list = [task("T-1", "Login"), task("T-2", "Cart")];
+  const [all, number, unknownToMain, needed] = await Promise.all([
+    behindMain(TASKS_MD, list, [human("T-2 끝났고 T-1 남았지")], { here: finished(TASKS_MD, "T-2"), sentence: "남은 작업 전부 자율작업으로 진행해줘" }),
+    behindMain(TASKS_MD, list, [human("T-1, T-2 하자")], { here: finished(TASKS_MD, "T-2") }),
+    behindMain(TASKS_MD, [list[0], task("T-6", "Refund")], [human("T-1, T-6 하자")], { here: finished(WITH_REFUND, "T-6") }),
+    behindMain(TASKS_MD, [...list, task("T-3", "Order", { depends: ["T-2"], dependsWhy: "it orders the cart" })], [human("T-1, T-2, T-3 하자")], { here: finished(TASKS_MD, "T-2") }),
+  ]);
+  for (const [x, id] of [[all, "T-2"], [number, "T-2"], [unknownToMain, "T-6"], [needed, "T-2"]]) {
+    assert.deepEqual(x.started, ["T-1 Login"], x.said);
+    assert.ok(why.finishedHere && x.lineOf(id).includes(why.finishedHere()), x.said);
+  }
+  assert.ok(needed.lineOf("T-3").includes(why.needs("T-2")), needed.said);
+});
+
+test("named-on-main: a branch that goes on as its task starts although the folder has the task as finished", () => {
+  const t = project({ talk: [] });
+  t.talk(human("T-2 하자"));
+  const grant = { data: { tasks: [task("T-2", "Cart", { from: "feat/cart" })] }, all: false, transcript: t.transcript, saidBefore: 9 };
+  const [{ why }] = handedTasks(grant, parseTaskLines(finished(TASKS_MD, "T-2")), parseTaskLines(TASKS_MD));
+  assert.equal(why, null);
 });
 
 test("named-on-main: a number in no TASKS.md starts nothing although its title came up too, and work without a number goes by its title", async () => {

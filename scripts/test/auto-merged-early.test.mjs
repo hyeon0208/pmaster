@@ -58,6 +58,7 @@ case "$*" in
     [ "$head" = "$last" ] && o merge-base --is-ancestor main "$head" && merge-pr "$3" ;;
   "pr view"*)
     [ -f "$FAKE_LOGS/silent" ] && exit 1
+    [ -f "$FAKE_LOGS/silent-once" ] && rm "$FAKE_LOGS/silent-once" && exit 1
     [ -f "$FAKE_LOGS/branch-$3" ] || exit 1
     if [ -f "$FAKE_LOGS/merged-$3" ]; then
       echo "{\\"state\\":\\"MERGED\\",\\"mergeCommit\\":{\\"oid\\":\\"$(cat "$FAKE_LOGS/merged-$3")\\"},\\"headRefOid\\":\\"$(cat "$FAKE_LOGS/head-$3")\\",\\"baseRefName\\":\\"$(cat "$FAKE_LOGS/base-$3")\\"}"
@@ -357,6 +358,49 @@ test("early-nothing-left: after a resume too the leader is told the open critica
   assert.match(x.read("asked-2"), /it breaks at night/);
 });
 
+test("early-nothing-left: a held task that a person then merged gets no new session", async () => {
+  const x = await stopped();
+  Object.assign(x.task, { status: "held", heldReason: "CI timeout" });
+  x.r.save();
+  spawnSync("merge-pr", ["1"]);
+  const run = await resumed(x, "");
+  assert.equal(run.tasks[0].status, "merged", run.tasks[0].heldReason ?? run.error);
+  assert.equal(x.read("leader-told"), null);
+  assert.equal(x.read("branch-2"), null);
+});
+
+test("early-nothing-left: a task that waited until main was fixed and was merged meanwhile gets no new session", async () => {
+  const x = await stopped();
+  x.task.status = "todo";
+  clearStop(x.r.dir);
+  spawnSync("merge-pr", ["1"]);
+  await x.go();
+  assert.equal(x.task.status, "merged", x.task.heldReason);
+  assert.equal(x.told.length, 1);
+});
+
+test("early-nothing-left: a person who merges the fix of main early has fixed main", async () => {
+  const x = runnerFor(makeThenFix, { reviews: ["merge-pr 1"], more: { fixesMain: true } });
+  await x.go();
+  assert.equal(x.task.status, "merged", x.task.heldReason);
+  assert.equal(x.run.mainFixed, true);
+});
+
+test("early-nothing-left: a second pull request that has nothing left is closed and told", async () => {
+  const x = runnerFor(({ n, commit }) => {
+    if (n < 3) commit(n === 1 ? FIRST : FIX);
+    if (n === 3) pushToMain(x, FIX); // somebody else brings the same fix
+  }, { reviews: ['finds="x"; merge-pr 1', 'closes=1; finds="y"'] });
+  await x.go();
+  assert.equal(x.task.status, "merged", x.task.heldReason);
+  assert.match(x.read("gh"), /^pr close 2$/m);
+  for (const lang of LANGS) {
+    const w = textOf(lang).report;
+    const body = problemsOf(lang, buildReport({ ...x.run, lang, startedAt: "2026-12-28T00:00:00Z" }, { repo: "o/r" }).body);
+    assert.ok(body.includes("[#2]") && !body.includes(w.earlyNone), `${lang}: ${body}`);
+  }
+});
+
 test("early-nothing-left: open findings of two tasks stay two in the final check, although both tasks count theirs from 1", () => {
   const x = runnerFor(() => {});
   const review = (sha, title) => ({ ok: true, kind: "claude", sha, round: 1, findings: [{ id: "bugs-1-r1-1", severity: "critical", title }], resolved: [] });
@@ -397,6 +441,8 @@ test("early-resume: a pull request merged while the run was stopped does not hol
   assert.equal(task.status, "merged", task.heldReason ?? run.error);
   assert.deepEqual([task.mergedEarly?.[0].pr, task.pr], [1, 2]);
   assert.match(x.on("fix.js"), /fix/);
+  const events = readFileSync(path.join(x.r.runDir, "log.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.deepEqual(events.filter((e) => e.event === "merged-early").map((e) => [e.task, e.pr]), [["T-1", 1]], "a window that watches sees why there is a second one");
 });
 
 test("early-resume: the approved criteria are compared with the merged commit when the branch is gone", async () => {
@@ -430,19 +476,44 @@ test("early-resume: a merged commit that is not the one the runner began to merg
   }
 });
 
+// The run ended in its merge step. begun: the mark of a merge that was started is still there, as after a cut-off.
+async function stoppedAtMerge({ begun }) {
+  const x = runnerFor(({ commit }) => void commit(FIRST));
+  const { log } = x.r;
+  x.r.log = function (e) {
+    if (e.step === "merge") setStop(x.r.dir, "person typed /pmx-auto stop");
+    return log.call(this, e);
+  };
+  await x.go();
+  const [first] = x.task.shas;
+  assert.deepEqual([x.task.status, x.task.pr, x.read("merged-1")], ["working", 1, null], "control: stopped right before the merge");
+  if (begun) x.task.mergeStarted = first;
+  x.r.save();
+  return { x, first };
+}
+
+test("early-resume: the runner's own merge stays its own when GitHub answers only the second time", async () => {
+  const { x } = await stoppedAtMerge({ begun: true });
+  spawnSync("merge-pr", ["1"]);
+  writeFileSync(path.join(x.logs, "silent-once"), "");
+  const run = await resumed(x, "");
+  const [task] = run.tasks;
+  assert.deepEqual([task.status, task.mergedEarly, run.merged.map((m) => m.pr)], ["merged", undefined, [1]], String(task.heldReason ?? run.error));
+  assert.equal(x.read("leader-told"), null);
+});
+
+test("early-resume: while GitHub does not say whether the runner's merge happened, the run stops and can be resumed", async () => {
+  const { x, first } = await stoppedAtMerge({ begun: true });
+  spawnSync("merge-pr", ["1"]);
+  writeFileSync(path.join(x.logs, "silent"), "");
+  const run = await resumed(x, LEADER_FIXES);
+  assert.deepEqual([run.status, run.tasks[0].status, run.tasks[0].mergeStarted], ["stopped", "working", first]);
+  assert.equal(x.read("leader-told"), null, "no later commit that the merge would lack");
+});
+
 for (const how of ["stopped", "cut off"]) {
   test(`early-resume: a merge that was ${how} before it began does not make a person's later merge the runner's`, async () => {
-    const x = runnerFor(({ commit }) => void commit(FIRST));
-    const { log } = x.r;
-    x.r.log = function (e) {
-      if (e.step === "merge") setStop(x.r.dir, "person typed /pmx-auto stop");
-      return log.call(this, e);
-    };
-    await x.go();
-    const [first] = x.task.shas;
-    assert.deepEqual([x.task.status, x.task.pr, x.read("merged-1")], ["working", 1, null], "control: stopped right before the merge");
-    if (how === "cut off") x.task.mergeStarted = first;
-    x.r.save();
+    const { x, first } = await stoppedAtMerge({ begun: how === "cut off" });
     await resumed(x, `${LEADER_FIXES}; echo "now person typed /pmx-auto stop" > "${x.r.p.stop}"`);
     assert.equal(x.o("rev-parse", BRANCH), first, "control: stopped before the fix was pushed");
     spawnSync("merge-pr", ["1"]);
