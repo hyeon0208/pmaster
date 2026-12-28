@@ -198,7 +198,7 @@ function record({ stage, slug, count, size, range, from, risky, lineup, outsideS
     lines.push(
       "### Fresh start decision",
       "",
-      "<!-- The fresh-start seat gives alternatives, not fixes. For each, pick one: keep (go on as planned), change now, or next task (in TASKS.md only when it really happens in normal use, with one sentence that says when and what harm it does), and the reason. -->",
+      "<!-- The fresh-start seat gives alternatives, not fixes. For each, pick one: keep (go on as planned), change now, or next task (in TASKS.md only when it really happens in normal use, with one sentence that says when and what harm it does), and the reason. A security problem that someone can cause on purpose counts, however rare: say what has to be protected, never how to break it, in any file of the repository. -->",
       "",
       "| Alternative | Choice | Reason |",
       "|---|---|---|",

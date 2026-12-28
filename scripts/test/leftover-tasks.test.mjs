@@ -18,7 +18,7 @@ const saysWhen = (text) => {
 };
 const saysSecurity = (text) => {
   assert.match(text, /security problem that someone can cause on purpose counts/);
-  assert.match(text, /never how to break it/);
+  assert.match(text, /never how to break it, in any file of the repository/);
 };
 
 test("review-rule: pmx-review says which leftovers become tasks and where the others stay", () => {
@@ -44,6 +44,7 @@ test("record-rule: the record scripts/review writes gives the condition for a ne
     const decision = r.stdout.split("### Fresh start decision")[1].split("| Alternative |")[0];
     for (const choice of [/keep/, /change now/, /next task/, /reason/]) assert.match(decision, choice);
     saysWhen(decision);
+    saysSecurity(decision);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -57,6 +58,7 @@ test("leader-rule: the leader's first text and the text that sends findings back
     saysWhen(text);
     saysSecurity(text);
     assert.match(text, /progress\.md/);
+    assert.match(text, /what a person asked for is always a task/i);
     assert.match(text, /[Rr]are cases, matters of taste and other designs/);
     assert.doesNotMatch(text, /write (it|them) in TASKS\.md( only)?\./);
   }

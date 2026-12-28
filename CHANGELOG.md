@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- What an AI leaves unfixed after a review becomes a task in `TASKS.md` only when it really happens in normal use, and the task says when and what harm it does. Rare cases, matters of taste and other designs stay in the feature's own records, so the task list no longer grows with every review. This holds for `/pmx-review` and for autonomous work.
+  - A security problem that someone can cause on purpose is written down however rare it is, as what has to be protected and never as how to break it.
+  - What a person asked for is always a task.
 - In `/pmx-auto` where CI judges the pull requests, the AI fixes a critical review finding at once and no longer waits for CI to end first. A check that has already failed is told together with the finding, with the end of its log. **What it takes to merge stays the same**: the commit that is merged needs its own CI passed and no critical finding open.
   - The AI now gets what made a CI check fail. Until now the log it got often ended in GitHub's clean-up messages, and the cause was cut off.
   - Where CI judges, three different critical findings of the same reviewer no longer count as "the same problem 3 times", which put the task on hold. The same finding open three times still does.
