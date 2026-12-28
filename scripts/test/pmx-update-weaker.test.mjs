@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { stripCiMarkers } from "../lib/install/install.mjs";
 import { adoptProject, commitTag, digestOf, initProject, landAdopt, out, read, repo, source, sourceWith, state, update, weakerLines, write, wtOf } from "./pmx-update-helpers.mjs";
 
 // pmx-update-followups (T-035): what the preview counts as weakening a safety check, beyond deleted files.
@@ -38,7 +39,8 @@ test("weaker-declared: WEAKER lines of every release after the base (and Unrelea
 
 test("weaker-ci: a header, job or step of the CI workflow that is not kept as it was is weaker; names, action versions and new steps are not", async () => {
   const { ciChanges } = await import("../lib/install/ci-changes.mjs");
-  const cur = readFileSync(path.join(repo, ".github/workflows/ci.yml"), "utf8");
+  // As a connected project gets it: that is what an update compares.
+  const cur = stripCiMarkers(readFileSync(path.join(repo, ".github/workflows/ci.yml"), "utf8"), { backend: "spring-boot", frontend: "react-vite" });
   const change = (from, to) => { const next = cur.replace(from, to); assert.notEqual(next, cur, `the fixture changes the workflow: ${from}`); return ciChanges(cur, next); };
   const step = (name) => new RegExp(`      - name: ${name}[^\\n]*\\n(?:(?!      - |  \\w)[^\\n]*\\n|\\n)*`);
   const cases = [
