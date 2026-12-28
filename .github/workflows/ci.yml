@@ -273,14 +273,12 @@ jobs:
           failed=0
           "$tools/scripts/audit-run" "$PWD" --base "$base" || failed=1
           "$tools/scripts/verify" --all --base "$base" --root "$PWD" || failed=1
-          # A folder with its own TASKS.md, here or in the base, is a project of its own; verify at the top does not look
-          # inside it. Dropping only its TASKS.md does not take it out of the checks.
-          while IFS= read -r t; do
-            sub=$(dirname "$t")
+          # A folder with its own TASKS.md or its own criteria (product/features/), here or in the base, is a project of its
+          # own; verify at the top does not look inside it. Dropping those files does not take it out of the checks.
+          while IFS= read -r sub; do
             if [ ! -d "$sub" ] || git diff --quiet "$base" HEAD -- "$sub"; then continue; fi
-            if [ ! -f "$t" ]; then echo "::error::$t is gone but $sub is still there"; failed=1; continue; fi
             "$tools/scripts/verify" --all --base "$base" --root "$PWD/$sub" || failed=1
-          done < <({ git ls-files '*/TASKS.md'; git ls-tree -r --name-only "$base" | grep '/TASKS\.md$'; } | sort -u)
+          done < <({ git ls-files; git ls-tree -r --name-only "$base"; } | sed -nE -e 's#^(.+)/TASKS\.md$#\1#p' -e 's#^(.+)/product/features/[^/]+/acceptance\.json$#\1#p' | sort -u)
           exit "$failed"
 
       - name: Upload evidence
