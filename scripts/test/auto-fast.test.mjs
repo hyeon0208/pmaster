@@ -346,9 +346,12 @@ const pastReview = (r, then) => {
   const log = r.log.bind(r);
   r.log = (e) => { log(e); if (e.event === "reviews") then(e); };
 };
-// The task, stopped after a minute: a runner that waits for a CI that never ends would hang, and a hang is no failed test.
+// The task, stopped when nothing happens for 30 seconds: a runner that waits for a CI that never ends would hang, and a hang
+// is no failed test.
 const inTime = async (x) => {
-  const limit = setTimeout(() => end(x.r), 60_000);
+  const limit = setTimeout(() => end(x.r), 30_000);
+  const log = x.r.log.bind(x.r);
+  x.r.log = (e) => { log(e); limit.refresh(); };
   try {
     await quiet(() => x.r.task(x.run.tasks[0]));
   } finally {
@@ -413,6 +416,19 @@ test("known-failure-told: a check that failed already is told with the finding, 
   }
 });
 
+test("known-failure-told: a CI that failed during the review is told, also when GitHub does not answer after it", async () => {
+  const x = runnerFor([newTask("T-1")], ({ n, work, r }) => {
+    if (n > 1) return end(r);
+    const head = work({ "a.js": big() });
+    x.ci(head, FAIL);
+    critical("lost order");
+    pastReview(r, () => x.ci(head, "DOWN"));
+  });
+  await inTime(x);
+  assert.match(x.sessions[1].prompt, /^CI is failure on/);
+  assert.match(x.sessions[1].prompt, /lost order/);
+});
+
 test("merge-still-needs-ci: what went back without CI is merged only after the CI of its own commit has passed", async () => {
   // How the finding is closed (a new commit, or the leader's reason on the same one) and how that commit's CI ends.
   for (const [again, ends] of [[true, PASS], [true, FAIL], [false, PASS]]) {
@@ -449,17 +465,19 @@ test("open-ci-not-counted: another finding in each round does not hold the task,
   assert.notEqual(x.run.tasks[0].status, "held");
 });
 
-test("open-ci-not-counted: the same finding three times holds the task, whatever the open CI said in between", async () => {
-  const x = runnerFor([newTask("T-1")], ({ n, work, r }) => {
-    if (n > 3) return end(r);
-    process.env.FAKE_FINDING = "";
-    if (n === 1) critical("lost order");
-    x.ci(work({ "a.js": big(`x${n}`) }), [GOING, "", NO_BASE][n - 1]);
-  });
-  await inTime(x);
-  const [task] = x.run.tasks;
-  assert.equal(task.status, "held");
-  assert.equal(x.sessions.length, 3);
-  assert.match(task.heldReason, /the same problem 3 times: 1 open critical/);
-  assert.doesNotMatch(JSON.stringify([task.heldReason, task.attempts]), /lost order/, "these go into a public report");
+test("open-ci-not-counted: the same finding three times holds the task, whatever CI said in between", async () => {
+  for (const states of [[GOING, "", NO_BASE], [GOING, FAIL, GOING]]) {
+    const x = runnerFor([newTask("T-1")], ({ n, work, r }) => {
+      if (n > 3) return end(r);
+      process.env.FAKE_FINDING = "";
+      if (n === 1) critical("lost order");
+      x.ci(work({ "a.js": big(`x${n}`) }), states[n - 1]);
+    });
+    await inTime(x);
+    const [task] = x.run.tasks;
+    assert.equal(task.status, "held");
+    assert.equal(x.sessions.length, 3);
+    assert.match(task.heldReason, /the same problem 3 times: open critical finding \S+-r1-1$/);
+    assert.doesNotMatch(JSON.stringify([task.heldReason, task.attempts]), /lost order/, "these go into a public report");
+  }
 });

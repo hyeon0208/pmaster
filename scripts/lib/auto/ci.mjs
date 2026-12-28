@@ -61,7 +61,7 @@ export function failedLogs(gh, root, repo, sha, max = 6000) {
   return bad.map((c) => {
     const job = /\/job\/(\d+)/.exec(c.details_url ?? "")?.[1];
     const log = job ? gh(root, "run", "view", "--repo", repo, "--job", job, "--log-failed").out : "";
-    return `### ${c.name}: ${c.conclusion}\n${log.slice(-each)}`;
+    return `### ${c.name}: ${c.conclusion}\n${log.slice(-each) || "(GitHub gave no log. It may give none before the whole run has ended.)"}`;
   }).join("\n\n");
 }
 
