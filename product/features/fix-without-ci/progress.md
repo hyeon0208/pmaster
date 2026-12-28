@@ -10,3 +10,4 @@
 - 2026-12-28 review: code 2 reviewers, 6 findings (5 fixed)
 - 2026-12-28 self-correct: nothing due
 - 2026-12-28 re-review: CLEAR (content:dede4f34bde4)
+- 2026-12-28 re-review: CLEAR (content:e05f75c275e9)
