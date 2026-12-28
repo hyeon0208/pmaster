@@ -1,0 +1,44 @@
+{
+  "feature": "fix-without-ci",
+  "items": [
+    {
+      "id": "critical-goes-now",
+      "description": "검토에서 치명적 지적이 나오면 CI가 아직 돌아도 바로 리더가 고친다",
+      "steps": [
+        "검토가 치명적 지적을 냈고 실패한 검사 없이 CI가 끝나지 않았는데 리더가 다시 불림",
+        "검토자가 둘이면 한 명만 답했을 때는 불리지 않고, 둘 다 답한 뒤에 불림",
+        "리더의 글에 지적이 있고, CI가 실패했다거나 그 원인을 찾으라는 말이 없으며 CI가 아직 끝나지 않았다고 함",
+        "리더가 새 커밋을 만들면 앞 커밋의 CI를 더 묻지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^critical-goes-now' scripts/test/auto-fast.test.mjs"
+    },
+    {
+      "id": "known-failure-told",
+      "description": "그때 이미 실패한 CI 검사가 있으면 지적과 함께 알린다",
+      "steps": [
+        "검사 하나가 실패했고 다른 하나는 아직 도는 중에 치명적 지적이 나오면, 리더의 글에 실패한 검사의 이름과 지적이 함께 있음",
+        "GitHub가 로그를 아직 주지 않으면 그렇다고 하고, 주면 로그도 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^known-failure-told' scripts/test/auto-fast.test.mjs"
+    },
+    {
+      "id": "merge-still-needs-ci",
+      "description": "머지에는 지금처럼 그 커밋의 CI 통과가 필요하다",
+      "steps": [
+        "첫 커밋은 CI가 끝나지 않은 채 치명적 지적으로 되돌아가고, 고친 커밋은 지적이 닫힌 뒤에도 CI가 끝날 때까지 머지되지 않음",
+        "고친 커밋의 CI가 통과하면 머지되고, 실패하면 머지되지 않고 리더에게 돌아감",
+        "리더가 새 커밋 없이 반박해 지적이 닫힌 같은 커밋도 그 CI가 통과한 뒤에만 머지됨"
+      ],
+      "verify": "node --test --test-name-pattern '^merge-still-needs-ci' scripts/test/auto-fast.test.mjs"
+    },
+    {
+      "id": "open-ci-not-counted",
+      "description": "끝나지 않은 CI는 보류의 까닭이 되지 않고, 같은 지적을 세는 데도 영향을 주지 않는다",
+      "steps": [
+        "회차마다 다른 치명적 지적이 나오고 CI가 매번 끝나지 않은 채여도, 세 번째 회차에서 보류되지 않음",
+        "같은 지적이 세 번 되풀이되면 그사이 끝나지 않은 CI의 상태가 달라져도 보류됨"
+      ],
+      "verify": "node --test --test-name-pattern '^open-ci-not-counted' scripts/test/auto-fast.test.mjs"
+    }
+  ]
+}
