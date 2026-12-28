@@ -103,6 +103,7 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-226 [scripts][docs] 번호로 맡긴 작업을 빠뜨리는 문제: 말로 맡기기가 번호를 이 폴더의 `TASKS.md`에서만 찾아, 폴더가 GitHub의 main보다 뒤에 있으면 main에만 있는 작업이 "대화에서 다루지 않은 작업"으로 빠짐(T-216이 그랬음). main을 새로 받은 뒤 거기서도 찾고, 어디에도 없는 번호는 그렇다고 말함 -> depends: T-213, T-214 -> feature: handover-by-number -> files: scripts/lib/auto/words.mjs, scripts/lib/auto/main.mjs, scripts/lib/auto/text.mjs, scripts/test/handover-by-number.test.mjs, .claude/skills/pmx-auto/SKILL.md, docs/wiki/architecture/autonomous-start.md, docs/wiki/policy/autonomous-merge.md, CHANGELOG.md -> verify: `node --test scripts/test/handover-by-number.test.mjs scripts/test/auto-handover-words.test.mjs` -> skill: pmx-run -> commit: fix: a task handed over by its number is not left out when the folder is behind main
 
 
 ## Completed

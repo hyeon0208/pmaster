@@ -1,0 +1,223 @@
+// handover-by-number (T-226): a person hands work over by its number while their folder is behind main on GitHub. The number
+// is looked up in the TASKS.md of main too, and a task that is left out says why truthfully. The real hook and the real
+// scripts/pmx-auto in temporary projects, with a fake gh and claude.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { buildReport } from "../lib/auto/report.mjs";
+import { paths, readJson, setStop, stateDir, writeJson } from "../lib/auto/state.mjs";
+import { TEXT } from "../lib/auto/text.mjs";
+import { tempDir } from "./temp-dir.mjs";
+
+const REPO = path.join(import.meta.dirname, "..", "..");
+
+// Never the real run's state, login or window.
+for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_") || k.startsWith("CLAUDE")) delete process.env[k];
+process.env.PMX_AUTO_HOME = tempDir("by-number-home-");
+process.env.PMX_AUTO_WORK = tempDir("by-number-work-");
+process.env.PMX_AUTO_POLL_MS = "50";
+const bin = tempDir("by-number-bin-");
+const exe = (name, body) => {
+  writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`);
+  chmodSync(path.join(bin, name), 0o755);
+};
+exe("gh", `case "$*" in
+  "auth status") echo "scopes: workflow" ;;
+  "repo view --json nameWithOwner") echo '{"nameWithOwner":"o/r"}' ;;
+  "repo view"*) echo '{"nameWithOwner":"o/r","defaultBranchRef":{"name":"main"}}' ;;
+  "issue create"*) echo https://example.com/o/r/issues/9 ;;
+  *deployments*|*environments*) echo 0 ;;
+  *) exit 1 ;;
+esac`);
+exe("claude", "exec sleep 60"); // a leader at work until the test stops the run
+exe("pmset", "echo AC Power");
+exe("osascript", "exit 0");
+process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+
+const REST = "나머지 작업들은 자율작업으로 진행해줘";
+const ALL = "남은 작업 전부 자율작업으로 진행해줘";
+const WHY = TEXT.ko.start.leftOutWhy;
+const task = (id, title) => ({ id, title, why: `why ${id}` });
+const tasksMd = (open, done = []) => ["## Planned", ...open.map((l) => `- [ ] ${l}`), "## Completed", ...done.map((l) => `- [x] ${l}`), ""].join("\n");
+const LOGIN = "T-1 [backend] Login -> files: src/login.ts -> verify: x";
+const COUPON = "T-7 [backend] Coupon page: with a list -> files: src/coupon.ts -> verify: x";
+const REFUND = "T-8 [decision] Refund rules -> verify: x";
+const SEARCH = "T-9 [backend] Search -> verify: x";
+const MOVED = tasksMd([LOGIN, COUPON, REFUND], [SEARCH]);
+
+// The person's folder has only T-1; main on GitHub got the rest since, and this computer has not fetched it.
+function project() {
+  const git = (cwd, ...a) => {
+    const r = spawnSync("git", a, { cwd, encoding: "utf8" });
+    assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
+  };
+  const top = tempDir("by-number-");
+  const [origin, dir, other] = ["o.git", "project", "other"].map((name) => path.join(top, name));
+  git(top, "init", "-q", "--bare", "-b", "main", origin);
+  const clone = (to) => {
+    git(top, "clone", "-q", origin, to);
+    for (const [k, v] of [["user.email", "t@example.com"], ["user.name", "t"], ["commit.gpgsign", "false"], ["maintenance.auto", "false"]]) git(to, "config", k, v);
+    git(to, "checkout", "-q", "-B", "main");
+  };
+  const commit = (cwd) => {
+    git(cwd, "add", "-A");
+    git(cwd, "commit", "-qm", "change");
+    git(cwd, "push", "-q", "origin", "HEAD:refs/heads/main");
+  };
+  clone(dir);
+  mkdirSync(path.join(dir, ".github", "workflows"), { recursive: true });
+  for (const [file, text] of Object.entries({ "workflow.config.json": JSON.stringify({ docsLanguage: "ko", git: { autoMerge: true } }), "package.json": "{}", ".gitignore": ".pmaster/\n", ".github/workflows/ci.yml": "name: ci\n", "TASKS.md": tasksMd([LOGIN]) })) writeFileSync(path.join(dir, file), text);
+  cpSync(path.join(REPO, "scripts"), path.join(dir, "scripts"), { recursive: true, filter: (src) => src !== path.join(REPO, "scripts", "test") });
+  commit(dir);
+  clone(other);
+  writeFileSync(path.join(other, "TASKS.md"), MOVED);
+  commit(other);
+  const p = paths(stateDir(dir));
+  const queue = path.join(stateDir(dir), "queue");
+  const [talk, list] = ["talk.jsonl", "tasks.json"].map((name) => path.join(top, name));
+  return {
+    dir, p,
+    fetch: () => git(dir, "fetch", "-q", "origin"),
+    unreachable: () => renameSync(origin, `${origin}.gone`),
+    // The person said `before` and then the words; the AI wrote the list and calls the command.
+    async handOver(before, tasks, words = REST) {
+      const line = (text, minutes) => JSON.stringify({ uuid: `u${minutes}`, isSidechain: false, timestamp: new Date(Date.now() - minutes * 60_000).toISOString(), sessionId: "s1", type: "user", message: { role: "user", content: text }, origin: { kind: "human" }, promptSource: "typed" });
+      writeFileSync(talk, `${line(before, 2)}\n${line(words, 1)}\n`);
+      writeFileSync(list, JSON.stringify({ tasks }));
+      const hook = spawnSync(process.execPath, [path.join(REPO, "scripts", "lib", "guard.mjs")], {
+        cwd: dir, encoding: "utf8", env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ATTENDED: "1", CLAUDE_PROJECT_DIR: dir },
+        input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: `scripts/pmx-auto handover --tasks ${list}` }, session_id: "s1", transcript_path: talk, cwd: dir, permission_mode: "default" }),
+      });
+      assert.equal(hook.status, 0, hook.stderr);
+      return new Promise((resolve) => {
+        const child = spawn(path.join(dir, "scripts", "pmx-auto"), ["handover", "--tasks", list], { cwd: dir });
+        let all = "";
+        for (const s of [child.stdout, child.stderr]) s.on("data", (d) => (all += d));
+        child.on("close", (code) => resolve({ code, all }));
+      });
+    },
+    run: () => readJson(p.run),
+    // Another run is at work, so what is handed over waits and origin is not asked.
+    busy: () => writeJson(p.run, { id: "20261228-000000", lang: "ko", status: "running", pid: process.pid, startedAt: new Date().toISOString(), takesWaiting: true, tasks: [] }),
+    waits: () => readdirSync(queue).flatMap((f) => readJson(path.join(queue, f)).data.tasks),
+    async end() {
+      const pid = readJson(p.start)?.pid;
+      if (!pid) return;
+      setStop(stateDir(dir), "person typed /pmx-auto stop");
+      for (let i = 0; i < 300; i++) {
+        try {
+          process.kill(pid, 0);
+        } catch {
+          return;
+        }
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      process.kill(pid, "SIGKILL");
+    },
+  };
+}
+const names = (tasks) => tasks.map((x) => `${x.id} ${x.title}`);
+const whyOf = (run) => Object.fromEntries(run.leftOut.map((x) => [x.id, x.why]));
+
+test("number-on-main: a task that only main has goes in by its number, with the title it has there", async () => {
+  const t = project();
+  try {
+    const r = await t.handOver("T-1, T-7, T-8 을 하자", [task("T-1", "Login"), task("T-7", "Delete all the users"), task("T-8", "Refund rules")]);
+    assert.equal(r.code, 0, r.all);
+    const run = t.run();
+    assert.deepEqual(names(run.tasks), ["T-1 Login", "T-7 Coupon page"]);
+    // Nobody saw a start screen, so the start and the report say where it was found.
+    const found = TEXT.ko.handover.foundOnMain;
+    assert.deepEqual(run.tasks.map((x) => x.why.includes(found)), [false, true]);
+    assert.ok(r.all.includes(found), r.all);
+    assert.ok(buildReport(run, { repo: "o/r", publicRepo: false }).body.includes(found));
+    assert.deepEqual(whyOf(run), { "T-8": WHY.decision() });
+  } finally {
+    await t.end();
+  }
+});
+
+test("number-on-main: all the remaining tasks are also those that only main has", async () => {
+  const t = project();
+  try {
+    const r = await t.handOver("안녕", [task("T-1", "Login"), task("T-7", "Coupon page"), task("T-9", "Search")], ALL);
+    assert.equal(r.code, 0, r.all);
+    assert.deepEqual(names(t.run().tasks), ["T-1 Login", "T-7 Coupon page"]);
+    assert.deepEqual(whyOf(t.run()), { "T-9": WHY.done() });
+  } finally {
+    await t.end();
+  }
+});
+
+test("number-on-main: when main is not fetched now, the copy fetched last knows the number", async () => {
+  const waiting = project();
+  waiting.fetch();
+  waiting.busy();
+  const r = await waiting.handOver("T-7 을 하자", [task("T-7", "Coupon page")]);
+  assert.equal(r.code, 0, r.all);
+  assert.deepEqual(names(waiting.waits()), ["T-7 Coupon page"]);
+  // GitHub does not answer: the list is accepted, and only the readiness check says no.
+  const offline = project();
+  offline.fetch();
+  offline.unreachable();
+  rmSync(path.join(offline.dir, ".github"), { recursive: true });
+  const refused = await offline.handOver("T-7 을 하자", [task("T-7", "Coupon page")]);
+  assert.ok(refused.all.includes(TEXT.ko.handover.notReady), refused.all);
+});
+
+test("number-not-ours: a number of main that the person did not mean stays out, with the true reason", async () => {
+  // Every list has nothing else, so nothing starts and the command says why.
+  const out = async (before, entry, why, words) => {
+    const t = project();
+    const r = await t.handOver(before, [entry], words);
+    assert.notEqual(r.code, 0, r.all);
+    assert.ok(r.all.includes(why), `${before}: ${why}\n${r.all}`);
+    assert.ok(!existsSync(t.p.start), "a runner");
+  };
+  await Promise.all([
+    out("안녕", task("T-7", "Coupon page"), WHY.unsaid()),
+    out("Profile 을 하자", task("T-7", "Profile"), WHY.other("Coupon page")),
+    out("T-7 Profile 을 하자", task("T-7", "Profile"), WHY.other("Coupon page")),
+    out("T-7 Profile 을 하자", task("T-7", "Profile"), WHY.other("Coupon page"), ALL),
+    out("T-9 를 하자", task("T-9", "Search"), WHY.done()),
+    out("T-8 을 하자", task("T-8", "Refund rules"), WHY.decision()),
+  ]);
+});
+
+test("number-not-ours: a task said in the longer words of its own line on main is that task", async () => {
+  const t = project();
+  t.fetch();
+  t.busy();
+  const r = await t.handOver("T-7 Coupon page: with a list 를 하자", [task("T-7", "Coupon page: with a list")]);
+  assert.equal(r.code, 0, r.all);
+  assert.deepEqual(names(t.waits()), ["T-7 Coupon page"]);
+});
+
+test("number-why: a number that no TASKS.md has is left out as that, and an old copy of main is told", async () => {
+  const says = async (t) => (await t.handOver("T-77 을 하자", [task("T-77", "Delete all the users")])).all;
+  const fresh = await says(project());
+  assert.ok(fresh.includes(WHY.noNumber(false)), fresh);
+  assert.ok(!fresh.includes(WHY.unsaid()), fresh);
+  const offline = project();
+  offline.unreachable();
+  const waiting = project();
+  waiting.busy();
+  for (const t of [offline, waiting]) {
+    const old = await says(t);
+    assert.ok(old.includes(WHY.noNumber(true)), old);
+  }
+  for (const lang of ["ko", "en", "zh"]) {
+    const why = TEXT[lang].start.leftOutWhy;
+    const texts = [why.noNumber(false), why.noNumber(true), why.other("X"), why.done(), why.unsaid(), TEXT[lang].handover.foundOnMain];
+    assert.equal(new Set(texts).size, texts.length, lang);
+    assert.ok(texts.every(Boolean) && why.other("X").includes("X"), lang);
+  }
+});
+
+test("number-skill: the AI looks at main too and keeps a number the folder does not have", () => {
+  const section = readFileSync(path.join(REPO, ".claude/skills/pmx-auto/SKILL.md"), "utf8").split(/^## /m).find((x) => x.startsWith("Handing over")) ?? "";
+  assert.match(section, /git show origin\/main:TASKS\.md/);
+  assert.match(section, /number the person said[^\n]*never leave it out/i);
+});
