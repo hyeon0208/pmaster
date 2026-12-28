@@ -1,0 +1,24 @@
+{
+  "feature": "running-ci-logs",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "running-log",
+      "description": "CI가 도는 중이어도 이미 실패한 검사의 로그를 리더에게 준다",
+      "steps": [
+        "검사 하나가 실패했고 CI 전체는 아직 도는 중에 치명적 지적이 나오면, 리더의 글에 그 작업의 로그가 있음",
+        "로그는 마지막 오류 줄까지의 끝부분이고, 그 뒤의 뒷정리 글은 없음"
+      ],
+      "verify": "node --test --test-name-pattern '^running-log' scripts/test/auto-fast.test.mjs"
+    },
+    {
+      "id": "log-as-before",
+      "description": "지금 쓰는 명령이 로그를 주면 전과 똑같고, 둘 다 없으면 로그가 없다고 적는다",
+      "steps": [
+        "실패한 단계의 로그를 GitHub가 주면 그것을 쓰고 작업 전체의 로그는 묻지 않음",
+        "둘 다 주지 않으면 로그가 없다고 적고, GitHub의 오류 글을 로그로 보지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^log-as-before' scripts/test/auto-fast.test.mjs"
+    }
+  ]
+}

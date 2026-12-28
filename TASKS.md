@@ -105,6 +105,8 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-232 [scripts] (사용자 승인 2026-12-28) T-229의 나머지: CI가 도는 중에 이미 실패한 검사의 로그도 지적과 함께 리더에게 줌. `failedLogs`가 쓰는 `gh run view --log-failed`는 실행 전체가 끝나기 전에는 로그를 주지 않지만, 끝난 작업의 로그는 `gh api repos/<저장소>/actions/jobs/<번호>/logs`로 받을 수 있음(2026-12-28 PR #218의 CI에서 통과한 작업으로 확인. 실패한 작업의 로그에서 실패한 단계의 끝부분을 고르는 법은 정해야 함) -> depends: T-229 -> feature: running-ci-logs -> files: scripts/lib/auto/ci.mjs, scripts/test/auto-fast.test.mjs, docs/wiki/architecture/autonomous-merge-gate.md, CHANGELOG.md -> verify: `node --test scripts/test/auto-fast.test.mjs` -> skill: pmx-run -> commit: fix: the leader gets the log of a failed check while CI still runs
+
 
 
 ## Completed
