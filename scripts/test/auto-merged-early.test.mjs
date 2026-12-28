@@ -325,8 +325,9 @@ test("early-merge-keeps-fixes: merged into another branch than main is not done"
 
 test("early-merge-nothing-left: the task ends as done, and its leader is not asked again", async () => {
   const one = ({ commit }) => commit({ [CRITERIA]: criteria("d"), "a.js": lines("first") });
-  for (const [name, leader] of Object.entries({ "one commit": one, "two commits": ({ commit }) => twoCommits(commit) })) {
-    const x = await night({ leader, reviews: [mergeNow(1, name === "two commits" ? "squash" : "ff")] });
+  const two = ({ commit }) => twoCommits(commit);
+  for (const [name, leader, how] of [["one commit", one, "squash"], ["two commits", two, "squash"], ["pushed to main", one, "ff"]]) {
+    const x = await night({ leader, reviews: [mergeNow(1, how)] });
     assert.equal(x.task.status, "merged", `${name}: ${x.task.heldReason}`);
     assert.equal(x.prompts.length, 1, name);
     assert.equal(x.has("pr-2"), false, name);
@@ -1054,6 +1055,8 @@ test("early-merge-nothing-left: a task whose leader gives up its commits for oth
   assert.equal(x.task.status, "held", "nothing of the task is on main");
   assert.equal(x.run.tasks[1].status, "skipped");
   assert.ok(x.prompts.at(-1).includes("other commits than this branch"), "it hears why its work is not on main");
+  const said = problemOf(x.body, "en");
+  assert.ok(said.includes(EN.earlyForeign) && said.includes(EN.earlyIsItThere) && !said.includes(EN.earlyNext), said);
 });
 
 test("early-merge-report: what the commits of others say and change is not the task's", async () => {

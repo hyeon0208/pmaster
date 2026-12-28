@@ -118,7 +118,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     const rows = t.mergedEarly.map((e) => `${w.happened}${w.earlyWhat(prLink(e.pr), String(e.sha ?? "?").slice(0, 7), e.base)}${e.foreign ? w.earlyForeign : w.earlyChecks(e.byThen?.ci ?? w.earlyUnknown, e.byThen?.reviewers ?? 0)}${e.at ? w.earlySame(e.at.slice(0, 7)) : ""}`);
     const afterFinal = t.mergedEarly.some((e) => run.mergedAfterFinal?.includes(e.pr));
     if (afterFinal) rows.push(`${w.effect}${w.earlyAfterFinal}`);
-    const todo = open.length ? w.earlyOpen : failedOnMain(t) ? w.earlyCiFailed : afterFinal ? w.earlyCheck : t.mergedEarly.at(-1).base ? w.earlyElsewhere : nothingAfter(t) ? w.earlyNext : w.earlyRest;
+    const todo = open.length ? w.earlyOpen : failedOnMain(t) ? w.earlyCiFailed : afterFinal ? w.earlyCheck : t.mergedEarly.at(-1).base ? w.earlyElsewhere : !nothingAfter(t) ? w.earlyRest : t.status !== "merged" && t.mergedEarly.at(-1).foreign ? w.earlyIsItThere : w.earlyNext;
     rows.push(...openLines(open), `${w.effect}${fixedLater(t)}`);
     if (t.leftPr) rows.push(`${w.work}${w.earlyLeft(prLink(t.leftPr))}`);
     if (t.status === "merged" && t.uncommitted) rows.push(`${w.work}${w.uncommitted(t.uncommitted)}`);
