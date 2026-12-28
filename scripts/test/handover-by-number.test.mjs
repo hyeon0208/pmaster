@@ -80,6 +80,7 @@ function project(folder = [LOGIN], onMain = MOVED) {
   return {
     dir, p,
     fetch: () => git(dir, "fetch", "-q", "origin"),
+    branch: (name) => git(dir, "branch", name),
     unreachable: () => renameSync(origin, `${origin}.gone`),
     // The person said `before` and then the words; the AI wrote the list and calls the command.
     async handOver(before, tasks, words = REST) {
@@ -168,8 +169,9 @@ test("number-on-main: when main is not fetched now, the copy fetched last knows 
 });
 
 // The work waits behind another run, so nothing starts and the queue shows what was accepted: { all, tasks }.
-async function goesIn(before, tasks, { words, folder, onMain } = {}) {
+async function goesIn(before, tasks, { words, folder, onMain, branch } = {}) {
   const t = project(folder, onMain);
+  if (branch) t.branch(branch);
   t.fetch();
   t.busy();
   const r = await t.handOver(before, tasks, words);
@@ -177,10 +179,10 @@ async function goesIn(before, tasks, { words, folder, onMain } = {}) {
   return { all: r.all, tasks: t.waits() };
 }
 
-// A list of this one task: nothing starts and the command says why.
+// A list of this one task (or these): nothing starts and the command says why.
 async function staysOut(before, entry, why, { words, folder, onMain } = {}) {
   const t = project(folder, onMain);
-  const r = await t.handOver(before, [entry], words);
+  const r = await t.handOver(before, [].concat(entry), words);
   assert.notEqual(r.code, 0, r.all);
   assert.ok(r.all.includes(why), `${before}: ${why}\n${r.all}`);
   assert.ok(!existsSync(t.p.start), "a runner");
@@ -242,7 +244,36 @@ test("number-not-ours: a title in other words than the person said next to the n
 });
 
 test("number-not-ours: a title of two letters is compared as well", async () => {
-  await staysOut("T-7 검색 을 하자", task("T-7", "검색"), WHY.other("Coupon page"));
+  const other = WHY.other("Coupon page");
+  await Promise.all([
+    staysOut("T-7 검색 을 하자", task("T-7", "검색"), other),
+    staysOut("검색 을 하자", task("T-7", "검색"), other, { words: ALL }),
+    staysOut("T-7 검색 을 하자", task("T-7", "검색"), other, { words: ALL }),
+  ]);
+});
+
+const PROFILE = "T-7 [backend] Profile -> verify: x";
+test("number-not-ours: a number that this folder has for another task than main stays out when its title was said", async () => {
+  const folder = [LOGIN, PROFILE];
+  await Promise.all([
+    staysOut("T-7 Profile 을 하자", task("T-7", "Profile"), WHY.other("Coupon page"), { folder }),
+    staysOut("Profile 을 하자", task("T-7", "Profile"), WHY.other("Coupon page"), { folder, words: ALL }),
+  ]);
+  // A branch that the task goes on from has its own line of TASKS.md, so its leader knows which task it is.
+  const { all, tasks } = await goesIn("T-7 Profile 을 하자", [{ ...task("T-7", "Profile"), from: "feat/profile" }], { folder, branch: "feat/profile" });
+  assert.deepEqual(names(tasks), ["T-7 Profile"]);
+  assert.ok(all.includes(TEXT.ko.handover.onMainAs("Coupon page")), all);
+});
+
+test("number-not-ours: what needs a task of this folder waits with it when main has finished another one under its number", async () => {
+  const folder = [LOGIN, "T-9 [backend] Profile -> verify: x"];
+  const list = [task("T-9", "Profile"), { ...task("T-1", "Login"), depends: ["T-9"], dependsWhy: "uses the profile" }];
+  await Promise.all(["T-1, T-9 Profile 을 하자", "T-1, T-9 를 하자", "T-1 을 하자"].map((before) => staysOut(before, list, WHY.needs("T-9"), { folder })));
+});
+
+test("number-on-main: all the remaining tasks are also those that only this folder has", async () => {
+  const { tasks } = await goesIn("안녕", [task("T-5", "Notes")], { words: ALL, folder: [LOGIN, "T-5 [backend] Notes -> verify: x"] });
+  assert.deepEqual(names(tasks), ["T-5 Notes"]);
 });
 
 test("number-on-main: a list that has only the number as the title names no other task", async () => {
@@ -286,7 +317,7 @@ test("number-on-main: a number that main has as finished and as open is the open
 });
 
 test("number-on-main: a number that this folder and main have with two titles says so", async () => {
-  const { all, tasks } = await goesIn("T-7 을 하자", [task("T-7", "Profile")], { folder: [LOGIN, "T-7 [backend] Profile -> verify: x"] });
+  const { all, tasks } = await goesIn("T-7 을 하자", [task("T-7", "Profile")], { folder: [LOGIN, PROFILE] });
   assert.deepEqual(names(tasks), ["T-7 Profile"]);
   assert.ok(all.includes(TEXT.ko.handover.onMainAs("Coupon page")), all);
 });

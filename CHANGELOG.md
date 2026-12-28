@@ -3,7 +3,7 @@
 ## Unreleased
 
 - When you hand work over by saying so, a task you name by its number is no longer left out because your folder is behind `main` on GitHub. A number your folder does not have is looked up in `TASKS.md` on `main`, and the start and the report say so.
-  - A number that is another task on `main` than the one you talked about is left out with that reason. So is a task that `main` has finished, also when your folder still lists it as open or it was finished while the work waited behind a run. A task that needed the finished one still starts. A number that is nowhere is now called that, not "it did not come up in this conversation".
+  - A number that is another task on `main` than the one you talked about is left out with that reason. So is a task that `main` has finished, also when your folder still lists it as open or it was finished while the work waited behind a run. A task that needed the finished one still starts, unless `main` finished another task under that number. A number that is nowhere is now called that, not "it did not come up in this conversation".
   - "All remaining tasks" also covers the open tasks that only `main` has.
 - The AI cannot write screen code before you approve the design. The plan gate blocks the files of every app with screens, tests too, and leaves the design folder open. When the approved drafts change, it blocks them again until you approve the new ones.
   - The approval line now has a key of the drafts: `- <date> approval: design <feature> (design:<key>)`. `node scripts/lib/design-canvas.mjs key <task>` prints it, and `apply` refuses drafts whose key does not match.

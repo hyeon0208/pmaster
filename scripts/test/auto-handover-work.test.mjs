@@ -645,6 +645,48 @@ test("queue-next: a number that main gave to another task by its turn is not sta
   assert.ok(t.status().includes(T.start.leftOutWhy.other("Search")), t.status());
 });
 
+test("queue-next: a task whose title main changes while it waits is still that task", async () => {
+  const t = project();
+  const withRefund = (title) => TASKS_MD.replace("## Completed", `- [ ] T-5 [backend] ${title} -> files: T-5.js -> verify: x\n## Completed`);
+  t.mainMoves({ "TASKS.md": withRefund("Refund") });
+  t.leader("T-1", "hold; work");
+  await t.handsOver([task(1)]);
+  await t.atWork("T-1");
+  await t.handsOver([task(2), { id: "T-5", title: "Refund", why: "why T-5" }], "T-2 Cart, T-5 Refund 를 하자"); // the folder has only the first
+  t.mainMovesAfterRun({ "TASKS.md": withRefund("Refund rules").replace("Cart", "Shopping cart") });
+  t.flag("go-T-1");
+  await t.ended();
+  t.is({ "T-2": "merged", "T-5": "merged" });
+});
+
+// Main has finished another task under the number that this folder has for the cart.
+const SEARCH_2 = DONE_2.replace("Cart", "Search page");
+
+test("queue-next: a branch built on work that is not on main is not merged without it, whatever main has under its number", async () => {
+  const t = project();
+  t.branch("feat/cart", [["the cart", { "cart.js": "cart\n" }]]);
+  t.branch("feat/order", [["the order", { "order.js": "order\n" }]], "feat/cart");
+  t.g("checkout", "-q", "main");
+  t.mainMoves({ "TASKS.md": SEARCH_2 });
+  const r = await t.handOver([task(2, { from: "feat/cart" }), task(3, { from: "feat/order" })], "T-2 Cart, T-3 을 하자");
+  assert.notEqual(r.code, 0, r.all);
+  assert.ok(r.all.includes(T.start.leftOutWhy.needs("T-2")), r.all);
+  t.nothingStarted();
+});
+
+test("queue-next: work that needs a task the run before left out waits for it, whatever main has under its number", async () => {
+  const t = project();
+  t.mainMoves({ "TASKS.md": SEARCH_2 });
+  t.leader("T-1", "hold; work");
+  await t.handsOver([task(1), task(2)]);
+  await t.atWork("T-1");
+  await t.handsOver([task(3, { depends: ["T-2"], dependsWhy: "uses the cart" }), task(4)]);
+  t.flag("go-T-1");
+  const run = await t.ended();
+  t.is({ "T-4": "merged" });
+  assert.equal(leftOut(run)["T-3"], T.start.leftOutWhy.needs("T-2"));
+});
+
 for (const [when, waits] of [["now", false], ["behind a run", true]]) {
   test(`queue-next: a branch built on one that a person merged brings only its own commits (${when})`, async () => {
     const t = project();
