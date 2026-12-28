@@ -2,12 +2,12 @@
 // condition, and the three texts that tell an AI to write it there say the same condition.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as runner from "../lib/auto/main.mjs";
+import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -30,25 +30,21 @@ test("review-rule: pmx-review says which leftovers become tasks and where the ot
 });
 
 test("record-rule: the record scripts/review writes gives the condition for a next task", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "leftover-tasks-"));
-  try {
-    cpSync(path.join(repo, "scripts"), path.join(dir, "scripts"), { recursive: true, filter: (f) => !f.includes(`${path.sep}test`) });
-    cpSync(path.join(repo, "docs/experts"), path.join(dir, "docs/experts"), { recursive: true });
-    const feature = path.join(dir, "product/features/demo");
-    mkdirSync(feature, { recursive: true });
-    writeFileSync(path.join(feature, "intent.md"), "# demo\n");
-    writeFileSync(path.join(feature, "acceptance.json"), '{"feature":"demo","items":[]}\n');
-    writeFileSync(path.join(dir, "workflow.config.json"), "{}\n");
-    spawnSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
-    const r = spawnSync(process.execPath, ["scripts/lib/review/main.mjs", "plan", "demo", "--size", "small", "--reviewers", "2"], { cwd: dir, encoding: "utf8" });
-    assert.equal(r.status, 0, r.stderr);
-    const decision = r.stdout.split("### Fresh start decision")[1].split("| Alternative |")[0];
-    for (const choice of [/keep/, /change now/, /next task/, /reason/]) assert.match(decision, choice);
-    saysWhen(decision);
-    saysSecurity(decision);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const dir = tempDir("leftover-tasks-");
+  cpSync(path.join(repo, "scripts"), path.join(dir, "scripts"), { recursive: true, filter: (f) => !f.includes(`${path.sep}test`) });
+  cpSync(path.join(repo, "docs/experts"), path.join(dir, "docs/experts"), { recursive: true });
+  const feature = path.join(dir, "product/features/demo");
+  mkdirSync(feature, { recursive: true });
+  writeFileSync(path.join(feature, "intent.md"), "# demo\n");
+  writeFileSync(path.join(feature, "acceptance.json"), '{"feature":"demo","items":[]}\n');
+  writeFileSync(path.join(dir, "workflow.config.json"), "{}\n");
+  spawnSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
+  const r = spawnSync(process.execPath, ["scripts/lib/review/main.mjs", "plan", "demo", "--size", "small", "--reviewers", "2"], { cwd: dir, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const decision = r.stdout.split("### Fresh start decision")[1].split("| Alternative |")[0];
+  for (const choice of [/keep/, /change now/, /next task/, /reason/]) assert.match(decision, choice);
+  saysWhen(decision);
+  saysSecurity(decision);
 });
 
 test("leader-rule: the leader's first text and the text that sends findings back give the same condition", () => {
