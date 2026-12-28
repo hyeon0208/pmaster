@@ -43,3 +43,24 @@ No outside model answered here; the Claude sub-agents report to the leader.
 |---|---|---|
 | PR을 초안으로 열어 이른 머지를 막음 | keep | 사람이 머지하는 것은 잘못이 아님. 초안이 없는 요금제와 초안에서 CI가 돌지 않는 프로젝트가 있음 |
 
+## Review (code) 2026-12-28 16:30 auto-merged-early, 남은 수정
+
+자율 작업 20261228-042649이 #212가 먼저 머지된 뒤 남긴 커밋(61eaeca)을 보통의 PR로 내기 전의 검토. 자율 작업의 코드 검토 기록은 그 실행의 폴더에 있음.
+
+Reviewers: 2 (range default, risky: scripts/lib/auto/main.mjs)
+
+### Lineup
+
+| Seat | Perspectives | By |
+|---|---|---|
+| bugs-1 | bugs, goal, security | Claude sub-agent |
+| fresh-2 | fresh, structure, tests | Claude sub-agent |
+
+### Leader decision
+
+| Point (seat) | Decision | Reason |
+|---|---|---|
+| 자율 작업 검토 1회차의 치명적 1건, 중요 3건 (bugs-1, fresh-2) | 고쳐짐 | 두 검토자가 코드로 확인함 |
+| CI 실패를 MAIN-FIX가 이미 고쳤어도 "고친 것이 없음"으로 적음 (bugs-1, fresh-2) | 다음 작업(T-225 ⑤) | 보고서의 말만 틀리고, 잃는 것이 없으며, 완성이 아니라고 적는 안전한 쪽임 |
+| 실행기의 머지 직후 꺼지고 GitHub의 답이 늦으면 사람의 머지로 보고됨 (bugs-1) | 다음 작업(T-225 ⑥) | 드물고 잃는 것이 없음 |
+| 커밋 여럿을 fast-forward로 올리면 첫 커밋의 결정이 보고서에서 빠짐 (bugs-1, fresh-2) | 다음 작업(T-225 ④) | 이미 적혀 있음 |
