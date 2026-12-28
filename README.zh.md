@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-26 -->
+<!-- updated: 2026-12-28 -->
 
 一种 AI 编码代理（优先 Claude Code）的工作方式：动手之前先确认 AI 理解了你的意图，用证据而不是 AI 的一句话来判定“完成”，并让代理的上下文里只留少量技能。
 
@@ -64,7 +64,7 @@ flowchart LR
 |---|---|
 | 功能的 intent 和验收项 | 始终批准 |
 | 设计、大型变更的计划、难以撤回的决定 | 批准 |
-| 提交和推送 | 运行 `scripts/land` 输出的命令（默认）；开启 `git.autoCommit` / `git.autoPush` 时由 AI 执行 |
+| 提交和推送 | 运行 `scripts/land` 输出的命令（默认）。`scripts/pmx-config ai` 会询问允许 AI 做到哪一步：只显示命令、提交、到 PR 为止、到夜间自动合并为止 |
 | 合并到 `main` 或 `dev` | 始终：运行输出的合并命令，或合并 pull request |
 | 删除测试、修改已批准的验收项 | 审查；在此之前 verify 一直失败 |
 | 部署、删除数据、对外消息 | 始终；guard 会阻止部署命令 |
@@ -103,7 +103,7 @@ flowchart LR
 | 设计步骤 | AI 编写的 HTML 页面、无 | — | Pen |
 | 项目设置 | `pmx-init`（新项目）、`pmx-adopt`（已有项目） | `pmx-update`（获取 pmaster 新版本） | — |
 | 文档 | 英文、韩文、中文 | — | — |
-| 提交和推送 | 人运行 `scripts/land` 输出的命令（默认）；开启 `git.autoCommit`、`git.autoPush` 时由 AI | — | — |
+| 提交和推送 | 人运行 `scripts/land` 输出的命令（默认）；在 `scripts/pmx-config ai` 所选的范围内由 AI | — | — |
 | 并行会话（`scripts/pmx-session`） | — | tmux、Herdr、cmux | 其他终端：输出要运行的命令 |
 | `pmx-review` 中其他模型的评审（`scripts/review`，一次发给全部用 `scripts/cross-review`，默认关闭，模型无法承担的席位由 Claude 代替） | — | Gemini、OpenRouter、Groq、Codex CLI（也可用 ChatGPT 订阅，每个项目询问一次）、OpenAI 兼容 | — |
 

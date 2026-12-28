@@ -1,7 +1,7 @@
 // pmx-init answers: the questions (shared by the terminal wizard and /pmx-start), defaults and validation.
 // An answers file is the whole input of an install: the same file always gives the same project.
 import { appProblems, STACKS } from "../apps.mjs";
-import { MODE_HELP, MODES, PRESETS } from "../git-config.mjs";
+import { LEVELS, MODE_HELP, MODES, modeOf, PRESETS } from "../git-config.mjs";
 
 const NAME = /^[a-z][a-z0-9-]{0,39}$/;
 const PACKAGE = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/;
@@ -96,6 +96,21 @@ export function gitBlock(a) {
   return { mode: "custom", mergeInto: a.mergeInto, needPR: a.needPR, autoCommit: a.autoCommit, autoPush: a.autoPush };
 }
 
+// aiLevel (ai-level): how far the AI may go, in place of the git questions it answers. mergeInto may stand beside it.
+const LEVEL_SETS = ["gitMode", "needPR", "autoCommit", "autoPush"];
+const FILE_LEVELS = Object.keys(LEVELS).filter((l) => !LEVELS[l].autoMerge); // the AI may write an answers file, so it never turns merging on
+export function levelAnswers(level, mergeInto = "main") {
+  const { autoMerge, ...sets } = LEVELS[level];
+  const values = { ...PRESETS[mergeInto === "dev" ? "team" : "fast"], mergeInto, ...sets };
+  const gitMode = modeOf(values);
+  return gitMode === "custom" ? { gitMode, ...values } : { gitMode };
+}
+function levelProblems(raw) {
+  if (raw.aiLevel === "auto") return ['aiLevel: "auto" lets the AI merge, and only a person turns that on. Write "pr"; once the project is there the person runs scripts/pmx-config auto in a terminal'];
+  if (!FILE_LEVELS.includes(raw.aiLevel)) return [`aiLevel: must be one of ${FILE_LEVELS.join(", ")}`];
+  return LEVEL_SETS.filter((k) => k in raw).map((k) => `${k}: "aiLevel" says this now, and the two could differ. Keep one of them`);
+}
+
 // The apps of a project that is being connected, as workflow.config.json takes them; [] when it has none.
 function checkApps(v, checks) {
   if (!Array.isArray(v)) return ["apps: must be a list"];
@@ -148,6 +163,12 @@ export function normalize(raw, { adopt = false } = {}) {
   const errors = [];
   const a = {};
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { answers: null, errors: ["answers must be a JSON object"] };
+  if ("aiLevel" in raw) {
+    const problems = levelProblems(raw);
+    if (problems.length) return { answers: null, errors: problems };
+    const { aiLevel, mergeInto, ...rest } = raw;
+    raw = { ...rest, ...levelAnswers(aiLevel, mergeInto) };
+  }
   const questions = adopt ? ADOPT_QUESTIONS : QUESTIONS;
   const listed = adopt && raw.apps !== undefined;
   const isInList = (q) => listed && ["backend", "frontend"].includes(q.key);

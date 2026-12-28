@@ -102,6 +102,7 @@
 | [0051 디자인은 서비스 전체의 캔버스 하나에 그리고, 화면마다 파일을 둔다](../adr/0051-one-design-canvas-with-a-file-per-screen.md) | Read when you wonder why the design canvas is one page with a file per screen in iframes, why its frame lives in the design-sync skill, or why older design pages were not moved. |
 | [0052 새 시안은 작업을 끝낼 때 명령으로 지금 화면이 되고, 코드와 같은 PR로 머지된다](../adr/0052-drafts-become-current-with-the-code.md) | Read when you wonder why a design draft becomes the current screen through a command on the task's branch, why it needs that task's approval line, or why small features may change a current screen without one. |
 | [0053 디자인을 승인하기 전에는 화면 코드를 막고, 승인 줄에 시안의 지문을 적는다](../adr/0053-design-approval-carries-a-key-of-the-drafts.md) | Read when you wonder why screen code is blocked until the design is approved, why the approval line has a key of the drafts, or why autonomous work approves its own design. |
+| [0054 AI가 어디까지 해도 되는지 질문 하나로 정한다](../adr/0054-one-question-for-how-far-the-ai-may-go.md) | Read when you wonder why one question sets the commit, push and merge settings, why the setting names stayed, or why the AI cannot answer it or open it for the person. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// scripts/pmx-config ai: one question, how far the AI may go, sets the git values (docs/adr/0054) and offers to commit
+// them. auto is the same question with overnight merging picked; auto on|off changes git.autoMerge alone.
 // scripts/pmx-config cross-review: turn cross review on or off. On sets the default reviewers (unless some are set)
 // and says which lines to fill in the project's .env (gitignored); keys never go to workflow.config.json, a command
 // argument or the conversation. Reviewers and models are changed in workflow.config.json. Without a terminal it changes
@@ -8,8 +10,10 @@ import { chmodSync, existsSync, readFileSync, realpathSync, writeFileSync } from
 import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { configLang, textOf } from "./auto/text.mjs";
 import { envFiles, keyEnvOf, parseEnv, reviewerProblems } from "./cross-review.mjs";
+import { gitConfig, LEVELS, levelOf, needsPullRequest, withLevel } from "./git-config.mjs";
 
 // Checked 2026-12-10 on the official pages; limits and models change, so none are fixed in code.
 export const NOTES = {
@@ -47,24 +51,25 @@ function envWithKey(text, name, value) {
   return `${text}${text && !text.endsWith("\n") ? "\n" : ""}${line}\n`;
 }
 
-// workflow.config.json text with a new crossReview block. A one-line block is replaced in place and a missing one is
+// workflow.config.json text with a new block (crossReview, git). A one-line block is replaced in place and a missing one is
 // added at the end, keeping the rest as written; anything else (the multi-line block pmx-init writes) is rewritten
 // with two-space JSON, same keys in the same order. Throws when the file is not JSON.
-export function configWithCrossReview(text, block) {
+function configWithBlock(text, key, block) {
   const config = JSON.parse(text);
   const want = JSON.stringify(block);
-  const lineText = `"crossReview": ${want}`;
+  const lineText = `"${key}": ${want}`;
   const candidates = [];
-  if ("crossReview" in config) candidates.push(text.replace(/^(\s*)"crossReview":.*?(,?)$/m, (_, sp, comma) => `${sp}${lineText}${comma}`));
+  if (key in config) candidates.push(text.replace(new RegExp(`^(\\s*)"${key}":.*?(,?)$`, "m"), (_, sp, comma) => `${sp}${lineText}${comma}`));
   else candidates.push(text.replace(/\s*\}\s*$/, (end) => `,\n  ${lineText}${end.startsWith("\n") ? end : `\n${end.trimStart()}`}`));
   for (const next of candidates) {
     try {
       const parsed = JSON.parse(next);
-      if (JSON.stringify(parsed.crossReview) === want && JSON.stringify({ ...parsed, crossReview: null }) === JSON.stringify({ ...config, crossReview: null })) return next;
+      if (JSON.stringify(parsed[key]) === want && JSON.stringify({ ...parsed, [key]: null }) === JSON.stringify({ ...config, [key]: null })) return next;
     } catch {}
   }
-  return `${JSON.stringify({ ...config, crossReview: block }, null, 2)}\n`;
+  return `${JSON.stringify({ ...config, [key]: block }, null, 2)}\n`;
 }
+export const configWithCrossReview = (text, block) => configWithBlock(text, "crossReview", block);
 
 export function setCrossReview(file, block) {
   writeFileSync(file, configWithCrossReview(readFileSync(file, "utf8"), block));
@@ -128,27 +133,172 @@ export async function crossReviewSetup(root, { input = process.stdin, output = p
   }
 }
 
-const USAGE = "usage: scripts/pmx-config cross-review | auto [on|off]   (in a terminal)";
+const USAGE = "usage: scripts/pmx-config ai | auto [on|off] | cross-review   (in a terminal)";
 
-// autonomous-work: git.autoMerge on or off. A person runs it; the AI cannot (the guard protects workflow.config.json).
-export function setAutoMerge(root, on) {
-  const file = path.join(root, "workflow.config.json");
-  const cfg = JSON.parse(readFileSync(file, "utf8"));
-  cfg.git = { ...(cfg.git ?? {}), autoMerge: on };
-  writeFileSync(file, `${JSON.stringify(cfg, null, 2)}\n`);
+const CONFIG = "workflow.config.json";
+const withAutoMerge = (cfg, on) => ({ ...cfg, git: { ...(cfg.git ?? {}), autoMerge: on } });
+
+function readConfig(root) {
+  const file = path.join(root, CONFIG);
+  if (!existsSync(file)) throw new Error(`no ${CONFIG} in ${root}`);
+  return JSON.parse(readFileSync(file, "utf8"));
+}
+
+// Writes the new git block; a config that still had the old keys changes in more places and is written whole.
+function saveGit(root, next) {
+  const file = path.join(root, CONFIG);
+  const text = readFileSync(file, "utf8");
+  const isOnlyGit = isDeepStrictEqual({ ...JSON.parse(text), git: null }, { ...next, git: null });
+  writeFileSync(file, isOnlyGit ? configWithBlock(text, "git", next.git) : `${JSON.stringify(next, null, 2)}\n`);
+}
+
+// Asks one line at a time. Answers null once the input has ended (Ctrl+C, Ctrl+D), which never counts as an answer.
+function asker(input, output) {
+  const rl = readline.createInterface({ input, output });
+  const lines = rl[Symbol.asyncIterator]();
+  let isOpen = true;
+  rl.once("close", () => { isOpen = false; });
+  const ask = async (question) => {
+    rl.setPrompt(question);
+    if (isOpen) rl.prompt(); // lines typed before the end are still read below
+    const { value, done } = await lines.next();
+    return done ? null : value.trim();
+  };
+  return { ask, close: () => rl.close() };
+}
+
+// Autonomous work always merges into main, so in a project that collects work in dev it would skip that branch.
+const cannotPick = (cfg, level) => level === "auto" && gitConfig(cfg).mergeInto === "dev" && levelOf(cfg) !== "auto";
+
+function levelList(cfg, t) {
+  const now = levelOf(cfg);
+  const lines = Object.keys(LEVELS).flatMap((level, i) => [
+    `${level === now ? "●" : " "} ${i + 1}. ${t.levels[level].label}`,
+    ...t.levels[level].lines.map((l) => `     ${l}`),
+    ...(cannotPick(cfg, level) ? [`     ${t.ai.notWithDev}`] : []),
+  ]);
+  return [t.ai.ask, "", ...lines, "", ...(now ? [] : [t.ai.own, ""])].join("\n");
+}
+
+// The picked step; null when the person keeps what is there.
+async function askLevel(cfg, t, start, ask, say) {
+  const names = Object.keys(LEVELS);
+  const byEnter = start && !cannotPick(cfg, start) ? start : levelOf(cfg);
+  for (;;) {
+    const answer = await ask(t.ai.pick(byEnter && t.levels[byEnter].label));
+    if (answer === null) return null;
+    const level = answer === "" ? byEnter : names[["1", "2", "3", "4"].indexOf(answer)];
+    if (answer === "" || (level && !cannotPick(cfg, level))) return level;
+    say(level ? t.ai.notWithDev : t.ai.again);
+  }
+}
+
+// scripts/pmx-config ai. start: the step that Enter picks (scripts/pmx-config auto).
+export async function aiSetup(root, { input = process.stdin, output = process.stdout, start } = {}) {
+  const t = textOf(configLang(root)).config;
+  const say = (line) => output.write(`${line}\n`);
+  const cfg = readConfig(root);
+  const { ask, close } = asker(input, output);
+  try {
+    say(levelList(cfg, t));
+    const level = await askLevel(cfg, t, start, ask, say);
+    if (!level) return say(`\n${t.ai.kept}`);
+    const next = level === levelOf(cfg) ? cfg : withLevel(cfg, level);
+    if (next !== cfg) saveGit(root, next);
+    tellChange(cfg, next, t, say);
+    const change = { next, apply: (from) => withLevel(from, level), branch: `chore/ai-level-${level}`, message: `chore: ai level ${level}`, command: "scripts/pmx-config ai" };
+    await offerCommit(root, change, { t: t.commit, ask, close, say });
+    if (level === "auto") say(`\n${t.ai.overnight}`);
+  } finally {
+    close();
+  }
+}
+
+// scripts/pmx-config auto on|off: that one value, whatever the others are.
+async function autoMergeSetup(root, on, { input = process.stdin, output = process.stdout } = {}) {
+  const t = textOf(configLang(root)).config;
+  const say = (line) => output.write(`${line}\n`);
+  const next = withAutoMerge(readConfig(root), on);
+  if (on) t.intro.forEach(say);
+  saveGit(root, next);
+  say(`\n${t.saved(on)}`);
+  const name = on ? "on" : "off";
+  const { ask, close } = asker(input, output);
+  try {
+    const change = { next, apply: (from) => withAutoMerge(from, on), branch: `chore/auto-merge-${name}`, message: `chore: auto merge ${name}`, command: `scripts/pmx-config auto ${name}` };
+    await offerCommit(root, change, { t: t.commit, ask, close, say });
+  } finally {
+    close();
+  }
+}
+
+function tellChange(before, after, t, say) {
+  const [was, is] = [gitConfig(before), gitConfig(after)];
+  const changed = ["needPR", "autoCommit", "autoPush", "autoMerge"].filter((k) => was[k] !== is[k]);
+  say("");
+  if (!changed.length) return say(t.ai.same);
+  for (const k of changed) say(`  git.${k}: ${was[k]} → ${is[k]}`);
+  say(t.ai.saved);
+  if (is.needPR && !is.autoPush) say(t.ai.stillPr);
+}
+
+// Offers to commit the setting where it was changed: only this file, and only when nothing else in it is uncommitted.
+// change: next (the config now), apply (makes this change to another config), branch (a new one, for when the branch
+// takes only pull requests), message, command (what a person types to come back here).
+async function offerCommit(root, change, { t, ask, close, say }) {
+  const git = (...args) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  const read = (ref) => { try { return JSON.parse(git("show", `${ref}:./${CONFIG}`).stdout); } catch { return null; } };
+  const same = (a, b) => isDeepStrictEqual({ ...a, git: gitConfig(a) }, { ...b, git: gitConfig(b) });
+  const [committed, staged] = [read("HEAD"), read("")];
+  if (!committed || !staged || (same(committed, change.next) && same(staged, change.next))) return;
+
+  const g = gitConfig(change.next);
+  const base = g.mergeInto;
+  const at = git("branch", "--show-current").stdout.trim();
+  if (at !== base) return say(`\n${t.elsewhere(at, base)}\n  git switch ${base}\n  ${change.command}`);
+  const branch = needsPullRequest(g, base) ? change.branch : null;
+  const upload = branch ? [`git push -u origin ${branch}`, `gh pr create --base ${base} --head ${branch} --fill`] : ["git push"];
+  const commands = [...(branch ? [`git switch -c ${branch}`] : []), `git commit -m "${change.message}" -- ${CONFIG}`, ...upload].map((c) => `  ${c}`).join("\n");
+  const isOnlyThis = same(change.apply(committed), change.next) && (same(staged, committed) || same(staged, change.next));
+  if (!isOnlyThis) return say(`\n${t.mixed}\n  git diff HEAD -- ${CONFIG}\n${t.yourself}\n${commands}`);
+
+  const answer = await ask(`\n${t.ask(branch)} (Y/n) `);
+  close(); // git may ask something of its own in this terminal (a signing key)
+  if (answer === null || !/^(y.*)?$/i.test(answer)) return say(`\n${t.yourself}\n${commands}`);
+  const failed = commitSetting(git, change.message, at, branch);
+  if (failed) return say(`\n${t.failed(at)}\n${failed}\n\n${t.yourself}\n${commands}`);
+  say(`\n${t.done}\n${upload.map((c) => `  ${c}`).join("\n")}`);
+  if (branch) say(t.onBranch(branch, base));
+}
+
+// Returns why it did not work, back on the branch it started from; the setting stays in the file.
+function commitSetting(git, message, at, branch) {
+  const why = (r) => (r.stderr + r.stdout).trim();
+  const made = branch ? git("switch", "-q", "-c", branch) : null;
+  if (made && made.status !== 0) return why(made);
+  const done = git("commit", "-q", "-m", message, "--", CONFIG);
+  if (done.status === 0) return null;
+  if (branch) {
+    git("switch", "-q", at);
+    git("branch", "-q", "-d", branch);
+  }
+  return why(done);
 }
 
 async function main(argv) {
-  if (argv[0] === "auto" && argv.length <= 2 && [undefined, "on", "off"].includes(argv[1])) {
+  const isAi = argv[0] === "ai" && argv.length === 1;
+  if (isAi || (argv[0] === "auto" && argv.length <= 2 && [undefined, "on", "off"].includes(argv[1]))) {
+    if (process.env.CLAUDECODE) { console.error("pmx-config: only a person sets how far the AI may go. Run it in a terminal outside Claude Code. Nothing was changed."); return 2; }
     if (!process.stdin.isTTY || !process.stdout.isTTY) { console.error("pmx-config: run it yourself in a terminal. Nothing was changed."); return 2; }
     const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
     const root = top.status === 0 ? top.stdout.trim() : process.cwd();
-    const on = argv[1] !== "off";
-    const t = textOf(configLang(root)).config;
-    if (on) for (const l of t.intro) console.log(l);
-    setAutoMerge(root, on);
-    console.log(`\n${t.saved(on)}`);
-    return 0;
+    try {
+      await (argv[1] ? autoMergeSetup(root, argv[1] === "on") : aiSetup(root, { start: isAi ? undefined : "auto" }));
+      return 0;
+    } catch (e) {
+      console.error(`pmx-config: ${e.message}`);
+      return 1;
+    }
   }
   if (argv[0] !== "cross-review" || argv.length > 1) { console.error(USAGE); return 2; }
   if (!process.stdin.isTTY || !process.stdout.isTTY) {

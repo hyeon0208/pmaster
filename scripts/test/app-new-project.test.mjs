@@ -168,7 +168,7 @@ test("app-screen: the project made from the answers of the screen has the folder
 
 test("app-screen: neither the setup screen nor /pmx-start asks where the apps go", async () => {
   const t = await open("en", { columns: 100, rows: 50 });
-  assert.deepEqual(await t.goTo("confirm"), ["docsLanguage", "name", "size", "shape", "backend", "frontend", "structure", "kotlinPackage", "infra", "gitMode", "autoApply", "githubOwner", "projectsDir", "out"]);
+  assert.deepEqual(await t.goTo("confirm"), ["docsLanguage", "name", "size", "shape", "backend", "frontend", "structure", "kotlinPackage", "infra", "aiLevel", "autoApply", "githubOwner", "projectsDir", "out"]);
   await t.press("esc");
   assert.deepEqual(QUESTIONS.map((q) => q.key).filter((k) => /folder|path|apps/i.test(k)), []);
   const skill = readFileSync(path.join(repo, ".claude/skills/pmx-start/SKILL.md"), "utf8");

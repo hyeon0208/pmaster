@@ -8,6 +8,7 @@ import path from "node:path";
 import { appsOf, designFolder, isListed, readConfig } from "../apps.mjs";
 import { prTemplate } from "../pr-body.mjs";
 import { INDEX, indexText } from "../docs-index.mjs";
+import { withLevel } from "../git-config.mjs";
 import { codeownersText } from "../guard.mjs";
 import { HASH_PREFIX, OFFICIAL_SOURCE, RECORD, recordedSource, releases } from "../update/notice.mjs";
 import { dbName, defaultPackage, gitBlock } from "./answers.mjs";
@@ -399,6 +400,16 @@ export const withRecord = (files, src = PMASTER) => {
   const blocks = { ".gitignore": between(files.get(".gitignore").data.toString("utf8"), IGNORE_MARKS) };
   return new Map([...files, [RECORD, { data: Buffer.from(recordText(sourceInfo(src), files, blocks)), mode: 0o644 }]]);
 };
+
+// What pmx-init writes for a new project. autoMerge: the person picked overnight merging in the wizard (ai-level).
+export function projectFiles(answers, { autoMerge = false } = {}) {
+  const files = planFiles(answers);
+  if (autoMerge) {
+    const config = files.get("workflow.config.json");
+    config.data = Buffer.from(json(withLevel(JSON.parse(config.data), "auto")));
+  }
+  return withRecord(files);
+}
 
 // Refuses an output that is not empty or that sits inside the pmaster clone. Returns an error message or null.
 export function checkOut(out, src = PMASTER) {

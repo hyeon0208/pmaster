@@ -22,8 +22,8 @@
       "default": 3
     },
     "git": {
-      "description": "How work reaches git: where it merges, whether a pull request is needed, and whether the AI may commit or push. A missing block behaves like fast. Change it with scripts/pmx-init --mode <fast|team|custom>. Owner: git-modes.",
-      "markdownDescription": "How work reaches git. Every task gets its own feature branch.\n\n- `fast` (default): feature branch → `main`, no pull request, the AI does not commit or push.\n- `team`: feature branch → `dev` through a pull request; `main` moves when a person releases.\n- `custom`: your own values.\n\nChange it with `scripts/pmx-init --mode <fast|team|custom>`. A missing block behaves like `fast`.",
+      "description": "How work reaches git: where it merges, whether a pull request is needed, and whether the AI may commit or push. A missing block behaves like fast. A person changes how far the AI may go with scripts/pmx-config ai, and the mode with scripts/pmx-init --mode <fast|team|custom>. Owner: git-modes.",
+      "markdownDescription": "How work reaches git. Every task gets its own feature branch.\n\n- `fast` (default): feature branch → `main`, no pull request, the AI does not commit or push.\n- `team`: feature branch → `dev` through a pull request; `main` moves when a person releases.\n- `custom`: your own values.\n\nChange how far the AI may go with `scripts/pmx-config ai`, and the mode with `scripts/pmx-init --mode <fast|team|custom>`. A missing block behaves like `fast`.",
       "type": "object",
       "additionalProperties": false,
       "required": [

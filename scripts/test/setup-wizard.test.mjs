@@ -160,7 +160,7 @@ test("three-languages: the picked language is used on every screen and no text i
     const t = await start({ lang: "en", size: { columns: 100, rows: 50 } });
     await t.press(...moves);
     assert.equal(await asked(t, lang), "docsLanguage", "the first question follows the cursor");
-    await goTo(t, "confirm", { docsLanguage: [], gitMode: ["down", "down"] }, lang);
+    await goTo(t, "confirm", { docsLanguage: [], aiLevel: ["up"], gitMode: ["down", "down"] }, lang);
     const seen = t.text();
     if (lang === "ko") assert.doesNotMatch(seen, /Create|创建/);
     if (lang === "en") assert.doesNotMatch(seen, /[가-힣\u4e00-\u9fff]/);
@@ -192,6 +192,7 @@ test("fits-80x24: no screen is cut in a small window, and the longest last scree
         fits("name error");
         await t.press("backspace", "shop");
       }
+      if (key === "aiLevel") await t.press("up"); // choose yourself, so the git questions are looked at too
       if (key === "gitMode") await t.press("down", "down");
       await t.press("enter");
       fits("after " + key);
@@ -206,7 +207,7 @@ test("fits-80x24: no screen is cut in a small window, and the longest last scree
 
 test("nothing-lost: everything the wizard asked before is still asked, and the project is the one of the same answers file", async () => {
   const t = await start({ githubLogin: null });
-  const order = await goTo(t, "confirm", { gitMode: ["down", "down"], mergeInto: ["down"], needPR: ["up"], autoCommit: ["up"], githubOwner: ["octo"], infra: ["down"], frontend: ["down"], autoApply: ["down"] });
+  const order = await goTo(t, "confirm", { aiLevel: ["up"], gitMode: ["down", "down"], mergeInto: ["down"], needPR: ["up"], autoCommit: ["up"], githubOwner: ["octo"], infra: ["down"], frontend: ["down"], autoApply: ["down"] });
   for (const { key } of QUESTIONS) if (key !== "design") assert.ok(order.includes(key), key);
   assert.ok(order.includes("projectsDir") && order.includes("out"));
   await t.press("enter");

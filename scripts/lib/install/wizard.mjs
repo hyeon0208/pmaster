@@ -4,7 +4,8 @@
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { defaultPackage, QUESTIONS, SHAPES, STRUCTURES, visible } from "./answers.mjs";
+import { LEVELS } from "../git-config.mjs";
+import { defaultPackage, levelAnswers, QUESTIONS, SHAPES, STRUCTURES, visible } from "./answers.mjs";
 import { checkOut } from "./install.mjs";
 import { frame } from "./screen/frame.mjs";
 import { LANGUAGES, TEXT } from "./screen/text.mjs";
@@ -62,6 +63,8 @@ function canHold(dir) {
 const canMakeIn = (dir) => canHold(dir) && !checkOut(dir); // checkOut reads the folder, so it must be one
 
 const Q = Object.fromEntries(QUESTIONS.map((q) => [q.key, q]));
+// How far the AI may go (ai-level) stands in for the git questions; "own" goes on to them.
+const AI_LEVELS = [...Object.keys(LEVELS), "own"].map((value) => ({ value }));
 const SIZES = [{ value: "small" }, { value: "medium" }, { value: "large" }];
 const BEST_SHAPE = { small: "fullstack", medium: "split", large: "split" };
 const BEST_STRUCTURE = { small: "layered", medium: "feature-layered", large: "hexagonal" };
@@ -76,7 +79,7 @@ const fromQuestion = (key, extra = {}) => ({
 // The language of the first screen: the terminal's, when it is one of ours.
 export const startLanguage = (env = process.env) => { const l = (env.LC_ALL || env.LANG || "").slice(0, 2); return l in TEXT ? l : "en"; };
 
-// The questions in the order they are shown. size, shape, structure, projectsDir and out are the wizard's own.
+// The questions in the order they are shown. size, shape, structure, aiLevel, projectsDir and out are the wizard's own.
 function stepsFor({ env, githubLogin }) {
   const folder = (v) => path.resolve(v.replace(/^~(?=\/|$)/, homeOf(env)));
   const stack = (key) => fromQuestion(key, { options: Q[key].options.filter((o) => o.value !== "none" && o.value !== "nextjs-fullstack"), when: (a) => asks(a, key) });
@@ -89,7 +92,10 @@ function stepsFor({ env, githubLogin }) {
     stack("frontend"),
     { key: "structure", options: STRUCTURES, when: (a) => asks(a, "backend"), best: (a) => firstOpen(STRUCTURES, BEST_STRUCTURE[a.size]), start: (a) => firstOpen(STRUCTURES, BEST_STRUCTURE[a.size]) },
     fromQuestion("kotlinPackage"),
-    ...["infra", "gitMode", "mergeInto", "needPR", "autoCommit", "autoPush", "autoApply"].map((k) => fromQuestion(k)),
+    fromQuestion("infra"),
+    { key: "aiLevel", options: AI_LEVELS, start: () => "show" },
+    fromQuestion("gitMode", { when: (a) => a.aiLevel === "own" }),
+    ...["mergeInto", "needPR", "autoCommit", "autoPush", "autoApply"].map((k) => fromQuestion(k)),
     fromQuestion("githubOwner", { start: () => githubLogin }),
     { key: "projectsDir", start: () => homeOf(env), check: (v) => Boolean(v) && canHold(folder(v)), clean: folder, when: () => !projectsDir(env) },
     { key: "out", start: (a) => path.join(a.projectsDir ?? projectsDir(env) ?? homeOf(env), a.name), check: (v) => Boolean(v) && canMakeIn(folder(v)), clean: folder },
@@ -202,7 +208,8 @@ async function review(io, steps, a) {
 const stacksOf = (a) => ({ backend: asks(a, "backend") ? a.backend : "none", frontend: asks(a, "frontend") ? a.frontend : "none" });
 const designOf = (a) => Q.design.unasked(stacksOf(a));
 
-// Returns { answers (raw, checked again by normalize), out }. Nothing is written before the person picks "create".
+// Returns { answers (raw, checked again by normalize), out, autoMerge }. autoMerge is beside the answers: an answers file
+// never turns it on, only a person at this screen or scripts/pmx-config. Nothing is written before the person picks "create".
 export async function runWizard({ input = process.stdin, output = process.stdout, githubLogin, env = process.env } = {}) {
   const io = { input, output, env };
   const all = stepsFor({ env, githubLogin });
@@ -243,8 +250,8 @@ export async function runWizard({ input = process.stdin, output = process.stdout
     }
   }).catch((e) => { e.lang = a.docsLanguage ?? startLanguage(env); throw e; });
   if (a.projectsDir) saveProjectsDir(a.projectsDir, env);
-  const picked = { ...a, ...stacksOf(a), design: designOf(a) };
-  return { answers: Object.fromEntries(QUESTIONS.filter((q) => picked[q.key] !== undefined).map((q) => [q.key, picked[q.key]])), out: a.out };
+  const picked = { ...a, ...stacksOf(a), ...(a.aiLevel === "own" ? {} : levelAnswers(a.aiLevel)), design: designOf(a) };
+  return { autoMerge: a.aiLevel === "auto", answers: Object.fromEntries(QUESTIONS.filter((q) => picked[q.key] !== undefined).map((q) => [q.key, picked[q.key]])), out: a.out };
 }
 
 // Asked after the project is made: whether to set up cross review now. Stopping means no.

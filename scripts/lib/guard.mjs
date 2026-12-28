@@ -963,6 +963,12 @@ function checkGh(args, ctx) {
 // autonomous-work. The runner alone starts runs and merges; with git.autoMerge on, the AI may not open or drive a
 // Claude window, since a window it drives looks like a person to the /pmx-auto hook (stage-1 test T4).
 const TMUX_DRIVE = new Set(["send-keys", "send", "new-session", "new", "new-window", "neww", "split-window", "splitw", "respawn-pane", "respawnp", "respawn-window", "respawnw", "paste-buffer", "pasteb", "run-shell", "run"]);
+const TERMINALS = new Set(["screen", "osascript", "herdr-core", "herdr-app", "herdr", "cmux", "wezterm", "kitty", "wt"]);
+// How far the AI may go is a person's answer (ai-level): the agent neither runs that command nor types it into another
+// window, also while git.autoMerge is off. The command itself refuses inside Claude Code; another window is not inside.
+const OWN_TERMINAL = new Set([...TERMINALS, "tmux", "script", "expect", "unbuffer"]);
+const TYPES_LEVEL = /pmx-config(\.mjs)?(?!\S*[\s'"]+(Space\s+)?cross-review)/;
+const PERSON_LEVEL = "how far the AI may go is a person's answer: they run scripts/pmx-config ai (or auto) in a terminal of their own";
 function checkAuto(bin, args, ctx) {
   // `bash scripts/pmx-auto run` and `node scripts/lib/auto/main.mjs run` are the same as `scripts/pmx-auto run`.
   // Any folder or form (cd scripts/lib/auto && node main.mjs resume): the script is judged by its resolved path, and
@@ -970,16 +976,19 @@ function checkAuto(bin, args, ctx) {
   if (/^(bash|sh|zsh|dash|ksh|node)$/.test(bin) && operands(args).length) {
     const i = args.indexOf(operands(args)[0]);
     const abs = absPath(args[i], ctx).split(path.sep).join("/");
+    if (path.basename(abs) === "pmx-config" || /\/lib\/pmx-config\.mjs$/.test(abs)) return checkAuto("pmx-config", args.slice(i + 1), ctx);
     if (path.basename(abs) === "pmx-auto" || /\/auto\/main\.mjs$/.test(abs)) return checkAuto("pmx-auto", args.slice(i + 1), ctx);
   }
   const ops = operands(args);
   if (bin === "pmx-auto" && ["run", "resume"].includes(ops[0])) return "pmx-auto run and resume are started by the /pmx-auto hook after a person picks [시작]";
   if (bin === "pmx-auto" && ops[0] === "handover" && !ctx.handover) return "pmx-auto handover runs alone and as it is, so the hook can check the person's words: scripts/pmx-auto handover --tasks <file>";
+  if (bin === "pmx-config" && ["ai", "auto"].includes(ops[0])) return PERSON_LEVEL;
+  if (OWN_TERMINAL.has(bin) && TYPES_LEVEL.test(args.join(" "))) return PERSON_LEVEL;
   if (!gitConfig(ctx.cfg).autoMerge) return null;
   const drive = "with git.autoMerge on, the AI does not open or drive a Claude window (a person starts /pmx-auto)";
   if (bin === "claude" && !args.some((a) => a === "-p" || a === "--print")) return drive;
   if (bin === "tmux" && args.some((a) => TMUX_DRIVE.has(a))) return drive;
-  if (["screen", "osascript", "herdr-core", "herdr-app", "herdr", "cmux", "wezterm", "kitty", "wt"].includes(bin)) return drive;
+  if (TERMINALS.has(bin)) return drive;
   if (bin === "open" && args.some((a) => a === "-a" || /\.app\/?$/.test(a))) return drive;
   if (bin === "pmx-session" && ops[0] === "open") return drive;
   return null;

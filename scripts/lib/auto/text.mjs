@@ -5,6 +5,28 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+// How far the AI may go (ai-level): the steps, as scripts/pmx-config ai and the pmx-init wizard show them.
+const LEVELS = {
+  ko: {
+    show: { label: "명령만 보여 주기", lines: ["AI는 커밋하지 않고 명령만 보여 줍니다.", "커밋, push, 머지는 사람이 합니다."] },
+    commit: { label: "커밋", lines: ["검사를 통과하면 AI가 커밋합니다.", "push와 머지는 사람이 합니다."] },
+    pr: { label: "PR까지", lines: ["AI가 커밋하고 올려서 PR을 엽니다.", "머지는 사람이 합니다."] },
+    auto: { label: "밤샘 자동 병합까지", lines: ["PR까지에 더해, 사람이 /pmx-auto로 시작한 작업은 AI가 main에 머지합니다.", "배포는 하지 않습니다."] },
+  },
+  en: {
+    show: { label: "Show commands only", lines: ["The AI does not commit; it shows the commands.", "A person commits, pushes and merges."] },
+    commit: { label: "Commit", lines: ["The AI commits once the checks pass.", "A person pushes and merges."] },
+    pr: { label: "Up to a pull request", lines: ["The AI commits, pushes and opens the pull request.", "A person merges it."] },
+    auto: { label: "Up to overnight merging", lines: ["Also merges into main the work a person starts with /pmx-auto.", "It never deploys."] },
+  },
+  zh: {
+    show: { label: "只显示命令", lines: ["AI 不提交，只显示命令。", "提交、push 和合并由人来做。"] },
+    commit: { label: "提交", lines: ["检查通过后由 AI 提交。", "push 和合并由人来做。"] },
+    pr: { label: "到 PR 为止", lines: ["AI 提交、推送并创建 PR。", "合并由人来做。"] },
+    auto: { label: "到夜间自动合并为止", lines: ["除 PR 外，由人用 /pmx-auto 启动的任务，AI 会合并到 main。", "不会部署。"] },
+  },
+};
+
 export const TEXT = {
   ko: {
     start: {
@@ -99,7 +121,7 @@ export const TEXT = {
       waitDropped: (names) => `기다리던 작업도 시작하지 않습니다: ${names}`,
       waitedInVain: (names, why) => `시작하지 않은 작업: ${names} (${why})`,
       personOnly: "/pmx-auto는 사람이 Claude Code 창에서 직접 쳐야 합니다 (화면 없는 세션·자율 작업 세션에서는 시작할 수 없음).",
-      off: "자율 작업이 꺼져 있습니다. 터미널에서 scripts/pmx-config auto 로 먼저 켜 주세요.",
+      off: `자율 작업이 꺼져 있습니다. 터미널에서 scripts/pmx-config auto 를 실행해 "${LEVELS.ko.auto.label}"를 고르고, 그 설정을 main에 머지한 뒤 /pmx-auto 를 다시 쳐 주세요.`,
       nothingToResume: "이어 갈 자율 작업이 없습니다.",
       alreadyRunning: "이미 도는 중입니다.",
       resumed: (pid) => `자율 작업을 이어 갑니다 (pid ${pid}).`,
@@ -387,6 +409,28 @@ export const TEXT = {
         "자율 작업의 Claude 세션은 자동 모드(--permission-mode auto)로 돌아 밤에 묻지 않습니다. main은 guard와 git hook이 지키고, GitHub에 PR 필수 규칙이 있으면 GitHub도 막습니다.",
       ],
       saved: (on) => `git.autoMerge ${on ? "켜짐" : "꺼짐"}. workflow.config.json에 저장했습니다 (커밋해서 main에 머지해 주세요).${on ? " 준비 확인: scripts/pmx-auto check" : ""}`,
+      levels: LEVELS.ko,
+      ai: {
+        ask: "AI가 어디까지 해도 될까요?",
+        own: "지금은 직접 맞춘 설정입니다. 위의 단계 가운데 맞는 것이 없습니다.",
+        pick: (label) => `번호를 고르세요 (1-4, Enter: ${label ?? "지금 그대로"}): `,
+        again: "1, 2, 3, 4 가운데 하나를 적어 주세요.",
+        notWithDev: "고를 수 없음: 자율 작업은 늘 main에 머지하는데, 이 프로젝트는 dev에 합칩니다.",
+        kept: "바꾸지 않았습니다.",
+        same: "이미 이 단계입니다.",
+        saved: "workflow.config.json에 저장했습니다.",
+        stillPr: "이 프로젝트는 여전히 PR을 거쳐 합칩니다 (git.needPR).",
+        overnight: "자율 작업은 이 설정이 GitHub의 main에 머지된 뒤부터 됩니다. 준비 확인: scripts/pmx-auto check",
+      },
+      commit: {
+        ask: (branch) => (branch ? `지금 커밋할까요? 이 프로젝트는 PR로 합치므로 새 브랜치 ${branch}에 커밋합니다.` : "지금 커밋할까요?"),
+        done: "커밋했습니다. 올리는 것은 직접 실행하세요:",
+        onBranch: (branch, base) => `지금 ${branch} 브랜치에 있습니다. ${base} 브랜치로 돌아가면 이 PR이 머지될 때까지 전 설정이 보입니다.`,
+        yourself: "커밋하려면 직접 실행하세요:",
+        failed: (at) => `커밋하지 못했습니다. ${at} 브랜치에 그대로 있고, 바꾼 설정은 파일에 남아 있습니다. 까닭:`,
+        mixed: "workflow.config.json에 커밋하지 않은 다른 변경이 있어 커밋하지 않았습니다. 먼저 살펴보세요:",
+        elsewhere: (at, base) => `지금 ${at || "브랜치가 아닌 곳"}에 있어 커밋하지 않았습니다. 이 설정이 다른 작업에 섞이지 않게, ${base}에서 같은 것을 다시 고르면 커밋할 수 있습니다:`,
+      },
     },
   },
   en: {
@@ -479,7 +523,7 @@ export const TEXT = {
       waitDropped: (names) => `What was waiting is not started either: ${names}`,
       waitedInVain: (names, why) => `Not started: ${names} (${why})`,
       personOnly: "A person has to type /pmx-auto in a Claude Code window (it cannot start from a session without a screen or from an autonomous session).",
-      off: "Autonomous work is off. Turn it on first in a terminal: scripts/pmx-config auto",
+      off: `Autonomous work is off. In a terminal run scripts/pmx-config auto and pick "${LEVELS.en.auto.label}"; once that setting is merged into main, type /pmx-auto again.`,
       nothingToResume: "There is no autonomous work to resume.",
       alreadyRunning: "It is already running.",
       resumed: (pid) => `Autonomous work goes on (pid ${pid}).`,
@@ -767,6 +811,28 @@ export const TEXT = {
         "Its Claude sessions run in auto mode (--permission-mode auto) and do not ask you anything at night. The guard and the git hook protect main, and so does GitHub when a rule there requires pull requests.",
       ],
       saved: (on) => `git.autoMerge is ${on ? "on" : "off"}. Saved in workflow.config.json (please commit it and merge it to main).${on ? " Check readiness: scripts/pmx-auto check" : ""}`,
+      levels: LEVELS.en,
+      ai: {
+        ask: "How far may the AI go?",
+        own: "Now: your own settings. None of the steps above matches them.",
+        pick: (label) => `Pick a number (1-4, Enter: ${label ?? "keep it as it is"}): `,
+        again: "Type 1, 2, 3 or 4.",
+        notWithDev: "Cannot be picked: autonomous work always merges into main, and this project merges into dev.",
+        kept: "Nothing was changed.",
+        same: "It is at this step already.",
+        saved: "Saved in workflow.config.json.",
+        stillPr: "A pull request is still required to merge in this project (git.needPR).",
+        overnight: "Autonomous work runs once this setting is merged into main on GitHub. Check readiness: scripts/pmx-auto check",
+      },
+      commit: {
+        ask: (branch) => (branch ? `Commit it now? This project merges through pull requests, so it goes on a new branch, ${branch}.` : "Commit it now?"),
+        done: "Committed. Push it yourself:",
+        onBranch: (branch, base) => `You are on ${branch} now. Back on ${base} you see the old setting until this pull request is merged.`,
+        yourself: "To commit it, run these yourself:",
+        failed: (at) => `It could not be committed. You are still on ${at}, and the new setting is in the file. Why:`,
+        mixed: "Not committed: workflow.config.json has other changes that are not committed. Look at them first:",
+        elsewhere: (at, base) => `Not committed: you are on ${at || "no branch"}. To keep this setting out of other work, pick the same again on ${base} and commit it there:`,
+      },
     },
   },
   zh: {
@@ -859,7 +925,7 @@ export const TEXT = {
       waitDropped: (names) => `原本等待的任务也不会开始：${names}`,
       waitedInVain: (names, why) => `没有开始的任务：${names}（${why}）`,
       personOnly: "/pmx-auto 必须由人在 Claude Code 窗口中亲自输入（无界面会话和自主工作会话不能启动）。",
-      off: "自主工作未开启。请先在终端运行 scripts/pmx-config auto 开启。",
+      off: `自主工作未开启。请在终端运行 scripts/pmx-config auto，选择“${LEVELS.zh.auto.label}”，将该设置合并到 main 后重新输入 /pmx-auto。`,
       nothingToResume: "没有可以继续的自主工作。",
       alreadyRunning: "已经在运行。",
       resumed: (pid) => `自主工作继续进行（pid ${pid}）。`,
@@ -1147,6 +1213,28 @@ export const TEXT = {
         "自主工作的 Claude 会话以自动模式（--permission-mode auto）运行，夜间不会询问。main 由 guard 和 git hook 保护；如果 GitHub 上有“必须使用 PR”的规则，GitHub 也会阻止。",
       ],
       saved: (on) => `git.autoMerge 已${on ? "开启" : "关闭"}。已保存到 workflow.config.json（请提交并合并到 main）。${on ? "检查准备情况：scripts/pmx-auto check" : ""}`,
+      levels: LEVELS.zh,
+      ai: {
+        ask: "允许 AI 做到哪一步？",
+        own: "当前是自行调整的设置，与上面的任何一步都不一致。",
+        pick: (label) => `请选择编号（1-4，Enter：${label ?? "保持不变"}）：`,
+        again: "请输入 1、2、3 或 4。",
+        notWithDev: "不能选择：自主工作总是合并到 main，而这个项目合并到 dev。",
+        kept: "没有更改。",
+        same: "已经是这一步。",
+        saved: "已保存到 workflow.config.json。",
+        stillPr: "这个项目仍然必须通过 PR 合并（git.needPR）。",
+        overnight: "这项设置合并到 GitHub 的 main 之后，才能进行自主工作。检查准备情况：scripts/pmx-auto check",
+      },
+      commit: {
+        ask: (branch) => (branch ? `现在提交吗？这个项目通过 PR 合并，因此会提交到新分支 ${branch}。` : "现在提交吗？"),
+        done: "已提交。请自行推送：",
+        onBranch: (branch, base) => `现在位于分支 ${branch}。回到 ${base} 后，在这个 PR 合并之前看到的仍是原来的设置。`,
+        yourself: "如需提交，请自行运行：",
+        failed: (at) => `未能提交。仍在分支 ${at}，新的设置保留在文件中。原因：`,
+        mixed: "没有提交：workflow.config.json 中还有其他未提交的更改。请先查看：",
+        elsewhere: (at, base) => `没有提交：当前位于 ${at || "非分支状态"}。为避免这项设置混入其他任务，请在 ${base} 上再次选择相同的一步并提交：`,
+      },
     },
   },
 };

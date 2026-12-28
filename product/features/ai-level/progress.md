@@ -15,3 +15,9 @@
 - 2026-12-28 decision: `git.autoMerge`는 그대로 둠 — 이름을 그대로 두기로 했고, 창을 조종하지 못하게 하는 규칙과 실행기가 모두 이것을 봄 (by 자율 작업)
 - 2026-12-28 approved: intent and acceptance (7 items) by 자율 작업
 - 2026-12-28 red: scripts/test/ai-level.test.mjs의 테스트 22개(완료 기준 7개)가 구현 전에 모두 실패
+- 2026-12-28 build: 완료 기준 테스트 23개 통과(구현하다 찾은 것 1개를 더함: 커밋을 물을 때 입력이 끊기면 오류로 끝났음). 닿는 기존 테스트 606개 가운데 2개가 다른 검사가 함께 도는 동안 실패했고(하나는 `app-update`, 하나는 이름을 남기지 못함), 그 뒤 실패할 수 있던 파일을 따로 돌리니 모두 통과
+- 2026-12-28 self-correct: nothing due
+- 2026-12-28 note: 새 용어 `aiLevel`(AI가 할 수 있는 단계)을 `product/GLOSSARY.md`에 넣을지는 사람이 정함
+- 2026-12-28 확인 못 함: 실제 GitHub에서 안내한 명령으로 push하고 PR을 여는 것
+- 2026-12-28 확인 못 함: 영어와 중국어 글을 원어민이 읽는 것
+- 2026-12-28 확인 못 함: 실제 Claude Code 창에서 /pmx-start와 /pmx-adopt가 이 질문을 하는 것

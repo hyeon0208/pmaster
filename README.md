@@ -1,5 +1,5 @@
 # pmaster
-<!-- updated: 2026-12-26 -->
+<!-- updated: 2026-12-28 -->
 
 A way of working for AI coding agents (Claude Code first) that checks the AI understood what you meant before it builds, decides "done" from evidence instead of the AI's word, and keeps few skills in the agent's context.
 
@@ -64,7 +64,7 @@ Where a person is asked (the full table is in the `pmx-run` skill):
 |---|---|
 | Intent and acceptance items of a feature | always approves |
 | Design, plan of a large change, hard-to-reverse decision | approves |
-| Commits and pushes | runs the commands `scripts/land` prints (default); with `git.autoCommit` / `git.autoPush` the AI does them |
+| Commits and pushes | runs the commands `scripts/land` prints (default). `scripts/pmx-config ai` asks how far the AI may go: show commands, commit, up to a pull request, or up to overnight merging |
 | Merging into `main` or `dev` | always: runs the printed merge command, or merges the pull request |
 | Removing tests, changing an approved acceptance item | reviews; verify keeps failing until then |
 | Deploy, data deletion, outside messages | always; the guard blocks deploy commands |
@@ -103,7 +103,7 @@ What the model always sees is kept small, in one place each:
 | Design step | AI-written HTML page, none | — | Pen |
 | Project setup | `pmx-init` (new), `pmx-adopt` (existing) | `pmx-update` (a newer pmaster release) | — |
 | Documents | English, Korean, Chinese | — | — |
-| Commits and pushes | a person runs the commands `scripts/land` prints (default); the AI with `git.autoCommit`, `git.autoPush` | — | — |
+| Commits and pushes | a person runs the commands `scripts/land` prints (default); the AI, as far as `scripts/pmx-config ai` lets it | — | — |
 | Parallel sessions (`scripts/pmx-session`) | — | tmux, Herdr, cmux | other terminals: the command to run is printed |
 | Reviews by other models in `pmx-review` (`scripts/review`; `scripts/cross-review` sends to all at once; off by default, Claude fills any seat a model cannot) | — | Gemini, OpenRouter, Groq, Codex CLI (also with your ChatGPT subscription, asked once per project), OpenAI-compatible | — |
 

@@ -8,6 +8,7 @@ import { PassThrough } from "node:stream";
 import { tempDir } from "./temp-dir.mjs";
 import { terminal } from "./terminal-screen.mjs";
 
+process.env.LC_ALL = "C"; // git gives its reasons in English
 const repo = path.join(import.meta.dirname, "..", "..");
 const CONFIG = "workflow.config.json";
 const LANGS = ["ko", "en", "zh"];
@@ -186,6 +187,16 @@ test("commit-on-the-spot: no commits nothing and shows the commands", async () =
   assert.match(said, /git commit [^\n]*-- workflow\.config\.json/);
 });
 
+test("commit-on-the-spot: the end of the input is no yes: the setting is saved, nothing is committed", async () => {
+  const p = project(FAST);
+  const at = p.head();
+  const ended = inTerminal(p, ["ai"], "3\n\x04"); // Ctrl+D at the second question
+  assert.equal(ended.status, 0, ended.stdout + ended.stderr);
+  assert.deepEqual([p.now(), p.head()], ["main", at]);
+  assert.deepEqual(gitOf(p.config().git), SETS.pr);
+  assert.match(ended.stdout, /git commit/);
+});
+
 test("commit-on-the-spot: another change in the settings file is not committed", async () => {
   for (const staged of [false, true]) {
     const p = project(FAST);
@@ -256,7 +267,7 @@ async function throughWizard(lang, picks) {
 test("new-project-asks-once: one question in place of the way of working, and the project gets the settings of the step", async () => {
   const { projectFiles } = await import("../lib/install/install.mjs");
   const { normalize } = await import("../lib/install/answers.mjs");
-  await Promise.all(LANGS.flatMap((lang) => LEVELS.map(async (level, i) => {
+  for (const lang of LANGS) await Promise.all(LEVELS.map(async (level, i) => {
     const { order, made } = await throughWizard(lang, { aiLevel: Array(i).fill("down") });
     assert.equal(order.filter((k) => k === "aiLevel").length, 1, order.join());
     for (const k of ["gitMode", "mergeInto", "needPR", "autoCommit", "autoPush"]) assert.ok(!order.includes(k), k);
@@ -265,7 +276,7 @@ test("new-project-asks-once: one question in place of the way of working, and th
     const files = projectFiles(answers, made);
     assert.deepEqual(gitOf(JSON.parse(files.get(CONFIG).data).git), SETS[level], `${lang} ${level}`);
     assert.doesNotMatch(files.get("pmx-init.answers.json").data.toString(), /autoMerge/, "the answers file never turns merging on");
-  })));
+  }));
 });
 
 test("new-project-asks-once: choosing yourself leads to the earlier questions", async () => {
@@ -296,7 +307,7 @@ test("conversation-asks-the-same: aiLevel in an answers file becomes the git set
     for (const more of [{ gitMode: "fast" }, { needPR: true }, { autoCommit: false }, { autoPush: false }]) {
       assert.match(errorsOf({ aiLevel: "pr", ...more }), /aiLevel/, JSON.stringify(more));
     }
-    for (const bad of ["push", "toString", true, null]) assert.match(errorsOf({ aiLevel: bad }), /aiLevel must be one of show, commit, pr/, String(bad));
+    for (const bad of ["push", "toString", true, null]) assert.match(errorsOf({ aiLevel: bad }), /aiLevel: must be one of show, commit, pr/, String(bad));
   }
 });
 

@@ -11,7 +11,7 @@ import readline from "node:readline";
 import { normalize } from "./answers.mjs";
 import { TEXT } from "./screen/text.mjs";
 import { ghReady, githubPlan, printable, runPlan } from "./github.mjs";
-import { checkIdentity, checkOut, dirtyWarning, enableHooks, firstCommit, planFiles, withRecord, writeFiles } from "./install.mjs";
+import { checkIdentity, checkOut, dirtyWarning, enableHooks, firstCommit, projectFiles, writeFiles } from "./install.mjs";
 
 const USAGE = "usage: scripts/pmx-init [--answers <file> --out <folder>] [--github <owner/repo>] [--yes]\n       scripts/pmx-init --adopt <repo> [--answers <file>] [--print-answers] [--yes]";
 const fail = (msg, code = 1) => { console.error(`pmx-init: ${msg}`); process.exit(code); };
@@ -33,7 +33,7 @@ if (args.adopt) {
 if (args.printAnswers) fail("--print-answers needs --adopt <repo>", 2);
 if (args.github && !/^[\w.-]+\/[\w.-]+$/.test(args.github)) fail(`--github must be <owner>/<repo>, got ${args.github}`, 2);
 
-let raw, out = args.out;
+let raw, autoMerge, out = args.out;
 if (args.answers) {
   if (!out) fail("--answers needs --out <folder>", 2);
   try { raw = JSON.parse(readFileSync(args.answers, "utf8")); } catch (e) { fail(`${args.answers}: ${e.message}`, 2); }
@@ -44,6 +44,7 @@ if (args.answers) {
   try {
     const w = await runWizard({ githubLogin: login.status === 0 ? login.stdout.trim() : undefined });
     raw = w.answers;
+    autoMerge = w.autoMerge;
     out ??= w.out;
   } catch (e) {
     if (e.message !== "cancelled") throw e;
@@ -62,7 +63,7 @@ if (idErr) fail(idErr, 2);
 const dirty = dirtyWarning();
 if (dirty) console.error(dirty);
 
-const files = withRecord(planFiles(answers));
+const files = projectFiles(answers, { autoMerge });
 writeFiles(out, files);
 firstCommit(out, answers);
 // After the wizard the messages are in the person's language; with an answers file (scripts, agents) in English.
@@ -106,5 +107,5 @@ if (!args.answers && process.stdin.isTTY) {
   }
   else console.log(`\n${says.cross.title} (${says.crossLater}): cd ${out} && scripts/pmx-config cross-review`);
 }
-console.log(`\n${says ? says.git : "Commits and pushes: change git.autoCommit / git.autoPush in workflow.config.json at any time (git.mode then reads custom)."}`);
+console.log(`\n${says ? says.git : "How far the AI may go (commit, push, pull request, merge): a person changes it at any time with scripts/pmx-config ai in a terminal."}`);
 console.log(`\n${says ? says.next : "Next"}: cd ${out} && npm ci${answers.frontend !== "none" ? " && (cd web && npm ci)" : ""} && scripts/verify --all`);
