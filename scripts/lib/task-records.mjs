@@ -51,6 +51,17 @@ export function parseTaskLines(text) {
   return out;
 }
 
+export const isOpen = (line) => !line.checked && line.section !== "Completed";
+// A task number as TASKS.md has it, also when it was written with characters nobody sees.
+export const numberOf = (id) => String(id ?? "").replace(/[^\w-]/g, "").toUpperCase();
+// Whether these lines have the number and none of them is open.
+export function isFinished(lines, id) {
+  const own = lines.filter((l) => l.id && l.id === numberOf(id));
+  return own.length > 0 && !own.some(isOpen);
+}
+// What a task line says in full before its fields, without the number and the tags.
+export const headOf = (line) => line.line.split(/\s+->\s+/)[0].replace(/^T-\d+\s*/, "").replace(/^(\[[^\]]*\]\s*)+/, "").trim();
+
 export const readTaskLines = (root) => parseTaskLines(readFileSync(path.join(root, "TASKS.md"), "utf8"));
 
 // Tasks in depends order: repeatedly the first one (given order) whose open depends are already listed.

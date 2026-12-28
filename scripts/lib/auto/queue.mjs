@@ -12,8 +12,10 @@ const filesIn = (dir) => {
   return existsSync(queue) ? readdirSync(queue).filter((f) => f.endsWith(".json")).sort().map((f) => path.join(queue, f)) : [];
 };
 
-// An entry holds what a start needs: { root, sessionId, words, saidAt, lang, at, behind, data, pins, leftOut }.
-// behind: the run it waits for. pins: the commit of each branch in data at the moment it was handed over.
+// An entry holds what a start needs: { root, sessionId, words, saidAt, all, lang, at, behind, data, pins, leftOut }.
+// all: the words were about all the work. behind: the run it waits for. pins: the commit of each branch in data at the moment
+// it was handed over. Each task in data has what the list is judged by again at its turn: handed (words.mjs handedOver) and
+// sameAsMain, and already (planOf). leftOut: { id, title, why, sameAsMain } of each task that was left out when it was handed over.
 export const waiting = (dir) => filesIn(dir).map((f) => readJson(f)).filter(Boolean);
 
 // The names sort by time: the first one handed over is the first to start.
@@ -57,7 +59,7 @@ const tasksOf = (entries) => entries.flatMap((e) => e.data.tasks);
 export function notStarted(dir, entries, why) {
   const file = paths(dir).notStarted;
   for (const { lang, data } of entries) {
-    writeJson(file, [...(readJson(file) ?? []), { tasks: data.tasks.map(({ id, title }) => ({ id, title })), why }]);
+    writeJson(file, [...(readJson(file) ?? []), { tasks: data.tasks.map(({ id, title, sameAsMain }) => ({ id, title, sameAsMain })), why }]);
     notify(textOf(lang).notify.nextNotStarted, `${namesOf(data.tasks)}: ${why}`);
   }
 }

@@ -1,0 +1,45 @@
+{
+  "feature": "handover-by-number",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "number-on-main",
+      "description": "폴더가 GitHub의 main보다 뒤에 있어도, 사람이 번호로 맡긴 작업이 빠지지 않는다",
+      "steps": [
+        "main에만 있고 이 컴퓨터가 아직 받지 않은 작업을 번호로 말하고 맡기면 그 작업이 실행에 들어감. 제목은 목록 파일이 아니라 main의 TASKS.md 것이고, 시작 안내와 고른 까닭에 main에서 찾았다고 나옴",
+        "남은 작업을 전부 맡기면 목록에 적힌, main에만 있는 남은 작업도 들어감",
+        "main을 새로 받지 못하면 이 컴퓨터가 마지막으로 받은 main에서 번호를 찾음"
+      ],
+      "verify": "node --test --test-name-pattern '^number-on-main' scripts/test/handover-by-number.test.mjs"
+    },
+    {
+      "id": "number-not-ours",
+      "description": "main에 있는 번호라도 사람이 맡긴 작업이 아니면 맡지 않는다",
+      "steps": [
+        "번호도 제목도 대화에 나오지 않은 작업은 빠지고, 대화에서 다루지 않았다는 까닭이 나옴",
+        "대화에 나온 제목과 main의 그 번호의 작업이 다르면, 번호도 함께 나왔거나 전부라고 했어도 빠지고 다른 작업의 번호라는 까닭이 나옴",
+        "main에서 이미 끝난 작업은 빠지고 끝났다는 까닭이 나옴",
+        "main에만 있는 [decision] 작업은 번호로 말해도 빠지고, 사람이 정할 작업이라는 까닭이 나옴"
+      ],
+      "verify": "node --test --test-name-pattern '^number-not-ours' scripts/test/handover-by-number.test.mjs"
+    },
+    {
+      "id": "number-why",
+      "description": "어디에도 없는 번호가 빠질 때 까닭이 사실과 맞는다",
+      "steps": [
+        "폴더와 main의 TASKS.md에 모두 없는 번호는 대화에 나왔으면 TASKS.md에 없는 번호라고 나오고, 대화에서 다루지 않았다고 나오지 않음",
+        "main을 새로 받지 못했으면 새것은 보지 못했다는 말이 함께 나옴",
+        "세 언어에 그 글이 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^number-why' scripts/test/handover-by-number.test.mjs"
+    },
+    {
+      "id": "number-skill",
+      "description": "AI가 폴더에 없는 번호를 목록에서 스스로 빼지 않는다",
+      "steps": [
+        "pmx-auto 스킬의 말로 맡기기 절이 main의 TASKS.md도 읽고, 사람이 말한 번호는 폴더의 TASKS.md에 없어도 목록에 넣으라고 함"
+      ],
+      "verify": "node --test --test-name-pattern '^number-skill' scripts/test/handover-by-number.test.mjs"
+    }
+  ]
+}

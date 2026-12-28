@@ -1,7 +1,7 @@
 // Which tasks of a start a person has to decide, so autonomous work leaves them out (T-110): an open [decision] task of
 // TASKS.md, a task whose feature has a hard-to-reverse decision nobody confirmed yet, and a task that needs one of those.
 // The records say so, never the task file, which the model writes.
-import { clip, parseTaskLines } from "../task-records.mjs";
+import { clip, headOf, isFinished as finishedIn, isOpen, numberOf, parseTaskLines } from "../task-records.mjs";
 import { MARKERS } from "../task-state.mjs";
 import { TEXT } from "./text.mjs";
 
@@ -15,10 +15,6 @@ function unconfirmed(intent) {
   const section = (intent ?? "").split(SECTION)[1]?.split(/^#{1,2} /m)[0] ?? "";
   return UNCONFIRMED.test(section.replace(/`[^`\n]*`/g, "").replace(/[*_<>]/g, ""));
 }
-
-const isOpen = (line) => !line.checked && line.section !== "Completed";
-const headOf = (line) => line.line.split(/\s+->\s+/)[0].replace(/^T-\d+\s*/, "").replace(/^(\[[^\]]*\]\s*)+/, "").trim();
-const numberOf = (id) => String(id ?? "").toUpperCase();
 
 // The open lines that an entry of the list is about. One whose number TASKS.md does not know is looked up by the numbers
 // and the title it has, so leaving the number out does not hide it.
@@ -37,7 +33,7 @@ function linesFor(entry, lines) {
 export function personDecides(copies, tasks, plansFor = () => copies) {
   const lines = copies.flatMap((read) => parseTaskLines(read("TASKS.md") ?? ""));
   const numbered = (id) => lines.filter((l) => l.id && l.id === numberOf(id));
-  const isFinished = (id) => numbered(id).length > 0 && !numbered(id).some(isOpen);
+  const isFinished = (id) => finishedIn(lines, id);
   const firstOf = (list, find) => list.reduce((found, x) => found ?? find(x), null);
   const ofLine = (line, seen) => {
     if (seen.has(line)) return null;
