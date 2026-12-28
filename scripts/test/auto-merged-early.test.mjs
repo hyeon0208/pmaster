@@ -73,6 +73,7 @@ case "$*" in
     echo "$6" > "$FAKE/pr-$n"; echo "\${10}" > "$FAKE/body-$n"
     echo "https://example.com/o/r/pull/$n" ;;
   *check-runs*)
+    [ -f "$FAKE/no-ci" ] && exit 1
     if [ -f "$FAKE/red" ] && grep -qF -f "$FAKE/red" <<< "$*"; then echo '${ci.replace("success", "failure")}'; elif [ -f "$FAKE/slow-ci" ]; then echo '${ci.replaceAll("2020-", "2999-")}'; else echo '${ci}'; fi ;;
   "pr ready"*) echo "$3 $4" >> "$FAKE/readies"; [ -f "$FAKE/at-ready" ] && . "$FAKE/at-ready" "$@" ;;
   "pr merge"*)
@@ -920,8 +921,8 @@ test("early-merge-report: a pull request that is merged during the final check w
   });
   assert.equal(x.task.status, "merged", x.task.heldReason);
   assert.ok(x.run.final && x.run.final.head !== x.o("rev-parse", "main"));
-  assert.ok(x.body.includes(EN.state(EN.unfinishedUnseen)), x.body);
-  assert.ok(problemOf(x.body, "en").includes(EN.earlyUnseen), x.body);
+  assert.ok(x.body.includes(EN.state(EN.unfinishedAfterFinal)), x.body);
+  assert.ok(problemOf(x.body, "en").includes(EN.earlyAfterFinal), x.body);
   assert.ok(!summary(x.run).split("\n")[0].endsWith(`: ${EN.complete}`), summary(x.run));
   assert.equal(notice(x.run).title, textOf("en").notify.unfinished);
 });
@@ -1017,6 +1018,10 @@ const redThenMerged = {
   },
   "CI failed after the last time the runner read it": (leader) => night({
     leader, reviews: [`${REMEMBER}touch "$FAKE/refuse"\n`], ready: `[ "$4" = --undo ] && [ ! -f "$FAKE/pr-1.json" ] && rm "$FAKE/refuse" && ${RED_FIRST.trim()} && ${MERGE_FIRST}`,
+  }),
+  "GitHub does not say so any more, but the runner had read it": (leader) => night({
+    leader: (s) => (s.x.has("no-ci") && s.x.remove("no-ci"), leader(s)), reviews: [REMEMBER + RED_HERE],
+    ready: `[ "$4" = --undo ] && [ ! -f "$FAKE/pr-1.json" ] && touch "$FAKE/no-ci" && ${MERGE_FIRST}`,
   }),
 };
 for (const [when, merged] of Object.entries(redThenMerged)) test(`early-merge-keeps-fixes: the leader fixes a failed CI also when ${when}`, async () => {

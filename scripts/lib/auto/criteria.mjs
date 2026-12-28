@@ -115,12 +115,13 @@ function withMain(v, main) {
 // refs/remotes; pushed: the task's branch there, null when nothing was pushed. Returns the files that differ:
 // - pushed: from the last pushed commit. The runner pushes only a commit that passed criteriaFacts with the copy it held
 //   in memory, so the record has to pass the same question on that commit; a file the record lost differs too.
+//   since: where that commit's branch begins, when main has the commit already (merged early).
 // - local: files that commit does not have (nothing pushed yet, or criteria added since), from the branch's own criteria
 //   commit. A rebase may order the items differently, so only their content counts here.
-export function changedCriteria(cwd, { main, branch, pushed, task }) {
+export function changedCriteria(cwd, { main, branch, pushed, since, task }) {
   const baseOf = (ref) => git(cwd, "merge-base", main, ref).out;
   const kept = task.acceptanceApproved ?? {};
-  const base = pushed ? baseOf(pushed) : null;
+  const base = pushed ? since || baseOf(pushed) : null;
   const sent = pushed ? Object.keys(acceptanceFacts(cwd, base, pushed).now ?? {}) : [];
   const recorded = Object.fromEntries(sent.filter((f) => kept[f]).map((f) => [f, kept[f]]));
   const first = { ...acceptanceFacts(cwd, baseOf(branch), branch).approved, ...(task.from ? carriedCriteria(cwd, main, task.from.sha) : {}) };
