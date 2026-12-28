@@ -93,6 +93,7 @@ Reviewers: 3 (size normal, range 2-3 from --reviewers, risky: scripts/lib/auto/m
 | T-111이 바뀐 까닭과 빠진 확인 (bugs-1) | 받음 | 스킬 목록 확인을 되살리고 까닭을 intent에 적음 |
 | CHANGELOG에 줄이 없음 (bugs-1) | 받음 | 더함 |
 | 저장소의 어느 파일에도 적지 않는다는 범위 (fresh-3) | 받음 | 세 글과 테스트에 넣음 |
+| T-196이 합친 T-191의 일부가 빠짐 (security-2, 다시 보기) | 받음 | 빠진 것과 T-194의 워크스페이스 폴더를 T-196에 넣음 |
 | T-132에 `[decision]` 표시가 없음 (fresh-3) | 받지 않음 | 합치기 전 T-130에도 없었음. "사람이 먼저 정함"은 그대로 있고, 승인된 기준은 실행기가 지킴 |
 
 ### Fresh start decision
