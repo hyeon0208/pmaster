@@ -7,7 +7,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import os from "node:os";
 import path from "node:path";
 import "./fast-poll.mjs";
-import { ciState, readCi, settled, watched } from "../lib/auto/ci.mjs";
+import { ciState, failedLogs, readCi, settled, watched } from "../lib/auto/ci.mjs";
 import { hashDir } from "../lib/auto/freeze.mjs";
 import { gateReasons } from "../lib/auto/gate.mjs";
 import { leaderPrompt, reconcile, Runner } from "../lib/auto/main.mjs";
@@ -35,6 +35,7 @@ case "$*" in
   "pr create"*) echo x >> "$FAKE_LOGS/prs"; echo "https://example.com/o/r/pull/$(grep -c x "$FAKE_LOGS/prs")" ;;
   "run view"*) if [ -f "$FAKE_LOGS/no-log" ]; then echo "run 1 is still in progress; logs will be available when it is complete" >&2; exit 1; fi
     echo "log of job 55: boom" ;;
+  *actions/jobs/55/logs) cat "$FAKE_LOGS/job-log" 2>/dev/null ;;
   *check-runs*)
     sha=$(sed -E 's#.*commits/([0-9a-f]+)/.*#\\1#' <<< "$*")
     echo "ci $sha" >> "$FAKE_LOGS/order"
@@ -414,6 +415,44 @@ test("known-failure-told: a check that failed already is told with the finding, 
     assert.equal(/log of job 55: boom/.test(prompt), log);
     assert.equal(/GitHub gave no log/.test(prompt), !log);
   }
+});
+
+// As GitHub gives the log of a whole job: the steps that clean up come after the one that failed.
+const JOB_LOG = "2026-12-28T13:29:28Z ##[group]Run scripts/verify --all\n2026-12-28T13:29:29Z not ok 1 - orders are kept\n2026-12-28T13:29:29Z ##[error]Process completed with exit code 1.\n2026-12-28T13:29:33Z Cleaning up orphan processes\n";
+
+test("running-log: while CI still runs, the leader gets the log of the check that failed, up to its error", async () => {
+  const x = runnerFor([newTask("T-1")], ({ n, work, r, logs }) => {
+    if (n > 1) return end(r);
+    x.ci(work({ "a.js": big() }), `${run1("Verify (scripts/verify)", "failure")}\n${run1("Verify (base checks)", null)}\n`);
+    writeFileSync(path.join(logs, "no-log"), "");
+    writeFileSync(path.join(logs, "job-log"), JOB_LOG);
+    critical("lost order");
+  });
+  await inTime(x);
+  const { prompt } = x.sessions[1];
+  assert.match(prompt, /not ok 1 - orders are kept\n.*##\[error\]Process completed with exit code 1\./);
+  assert.doesNotMatch(prompt, /Cleaning up orphan processes|GitHub gave no log/);
+});
+
+test("log-as-before: the log of the failed step is enough when GitHub gives it, and an error is no log", () => {
+  const ask = (step, job) => {
+    const asked = [];
+    const gh = (_root, ...args) => {
+      asked.push(args.join(" "));
+      if (args[0] === "run") return step;
+      return /check-runs/.test(args.join(" ")) ? { ok: true, out: run1("Verify", "failure") } : job;
+    };
+    return { text: failedLogs(gh, "/", "o/r", "abc"), asked };
+  };
+  const given = ask({ ok: true, out: "the step's own log" }, { ok: true, out: JOB_LOG });
+  assert.equal(given.text, "### Verify: failure\nthe step's own log");
+  // For some jobs gh does not know which step failed and gives all of them, the clean-up at the end too.
+  const all = ask({ ok: true, out: JOB_LOG }, { ok: false, out: "" });
+  assert.match(all.text, /not ok 1 - orders are kept\n.*##\[error\]Process completed with exit code 1\.$/);
+  assert.ok(!given.asked.some((a) => a.includes("actions/jobs")), "nothing more is asked");
+  const none = ask({ ok: false, out: "" }, { ok: false, out: '{"message":"Not Found"}' });
+  assert.equal(none.text, "### Verify: failure\n(GitHub gave no log.)");
+  assert.ok(none.asked.includes("api repos/o/r/actions/jobs/55/logs"), "both were asked before saying so");
 });
 
 test("known-failure-told: a CI that failed during the review is told, also when GitHub does not answer after it", async () => {
