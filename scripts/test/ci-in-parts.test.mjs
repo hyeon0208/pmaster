@@ -6,9 +6,9 @@ import path from "node:path";
 import { test } from "node:test";
 import { adoptFiles, analyze } from "../lib/install/adopt.mjs";
 import { normalize } from "../lib/install/answers.mjs";
-import { planFiles } from "../lib/install/install.mjs";
+import { planFiles, stripCiMarkers } from "../lib/install/install.mjs";
 import { tempDir } from "./temp-dir.mjs";
-import { acceptance, commit, item, lastResult, sh, tempProject, verify, write } from "./verify-helpers.mjs";
+import { acceptance, commit, fakeBin, item, lastResult, sh, tempProject, verify, write } from "./verify-helpers.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const read = (f) => readFileSync(path.join(repo, f), "utf8");
@@ -44,7 +44,7 @@ const record = (dir, part) => path.join(dir, PARTS, `part-${part}.json`);
 // What verify does with the parts: whether it ran the suite here, and what it said.
 function judge(dir, env = {}) {
   write(dir, ".pmaster/ran.txt", "");
-  const r = verify(dir, "--all --base main", { ...CLEAN, GITHUB_ACTIONS: "true", PMX_VERIFY_SUITE_PARTS: path.join(dir, PARTS), ...env });
+  const r = verify(dir, "--all --base main", { ...CLEAN, GITHUB_ACTIONS: "true", PMX_VERIFY_SUITE_PARTS: path.join(dir, PARTS), PMX_VERIFY_SUITE_ENDED: "success", ...env });
   const result = lastResult(dir);
   return { out: r.stdout + r.stderr, code: r.status, ran: ran(dir), suite: result.checks.find((c) => c.name === "root-test-scripts"), of: (id) => result.acceptance.find((a) => a.id === id) };
 }
@@ -94,6 +94,7 @@ test("parts-only-sure: what is not plainly complete is run here, and the report 
   const cases = {
     "a part is missing": () => rmSync(record(dir, 2)),
     "a part twice, another not at all": () => writeFileSync(record(dir, 2), readFileSync(record(dir, 1))),
+    "a number there is no part of": () => writeFileSync(record(dir, 2), JSON.stringify({ ...JSON.parse(readFileSync(record(dir, 2), "utf8")), part: 9 })),
     "not run to the end": () => writeFileSync(record(dir, 2), JSON.stringify({ ...JSON.parse(readFileSync(record(dir, 2), "utf8")), exit: null })),
     "of another commit": () => writeFileSync(record(dir, 2), JSON.stringify({ ...JSON.parse(readFileSync(record(dir, 2), "utf8")), tree: "0".repeat(40) })),
     "not readable": () => writeFileSync(record(dir, 2), "{"),
@@ -108,6 +109,10 @@ test("parts-only-sure: what is not plainly complete is run here, and the report 
     assert.match(v.out, /the results of the parts were not used \(.+\), so root-test-scripts ran here/, name);
     rmSync(path.join(dir, PARTS), { recursive: true, force: true });
     sh(dir, `cp -R ${keep} ${PARTS}`);
+  }
+  for (const ended of ["failure", "", undefined]) {
+    const v = judge(dir, { PMX_VERIFY_SUITE_ENDED: ended });
+    assert.deepEqual([v.ran, v.suite.from], [NAMES, undefined], `GitHub says ${ended}: ${v.out}`);
   }
   const outside = judge(dir, { GITHUB_ACTIONS: "" });
   assert.deepEqual(outside.ran, NAMES, "outside GitHub Actions");
@@ -131,6 +136,34 @@ test("parts-only-sure: a change to a file that makes the results is judged by a 
   }
 });
 
+test("parts-only-sure: a failure that a test rewrote as a pass is found, by what GitHub says of the jobs", () => {
+  const dir = project({ b: BROKEN });
+  runParts(dir);
+  for (const n of [1, 2, 3, 4]) {
+    writeFileSync(record(dir, n), readFileSync(record(dir, n), "utf8").replace('"exit":1', '"exit":0'));
+    const lines = path.join(dir, PARTS, `part-${n}.jsonl`);
+    writeFileSync(lines, readFileSync(lines, "utf8").replace('"pass":false', '"pass":true'));
+  }
+  const v = judge(dir, { PMX_VERIFY_SUITE_ENDED: "failure" });
+  assert.deepEqual([v.code, v.suite.status, v.suite.from], [1, "fail", undefined], v.out);
+});
+
+test("parts-only-sure: land takes no result from elsewhere, whatever the variables say", () => {
+  const dir = project({ b: BROKEN });
+  write(dir, "TASKS.md", "");
+  runParts(dir);
+  for (const n of [1, 2, 3, 4]) {
+    writeFileSync(record(dir, n), readFileSync(record(dir, n), "utf8").replace('"exit":1', '"exit":0'));
+    const lines = path.join(dir, PARTS, `part-${n}.jsonl`);
+    writeFileSync(lines, readFileSync(lines, "utf8").replace('"pass":false', '"pass":true'));
+  }
+  const forged = { GITHUB_ACTIONS: "true", PMX_VERIFY_SUITE_PARTS: path.join(dir, PARTS), PMX_VERIFY_SUITE_ENDED: "success" };
+  assert.equal(judge(dir).code, 0, "else this shows nothing");
+  const r = sh(dir, "scripts/land", { PATH: fakeBin(), CI: "", GITHUB_BASE_REF: "", ...CLEAN, ...forged });
+  assert.match(r.stdout + r.stderr, /verify is not VERIFIED/);
+  assert.notEqual(r.status, 0);
+});
+
 test("parts-only-sure: a part that failed is NOT VERIFIED with the test's name, without another run", () => {
   const dir = project({ b: BROKEN });
   runParts(dir);
@@ -139,9 +172,9 @@ test("parts-only-sure: a part that failed is NOT VERIFIED with the test's name, 
     assert.deepEqual([v.code, v.suite.status, v.suite.from, v.ran.includes("f")], [1, "fail", "parts", false], `${name}: ${v.out}`);
     assert.match(v.out, /NOT VERIFIED[\s\S]*failed tests: b: works/, name);
   };
-  check(judge(dir), "all parts there");
+  check(judge(dir, { PMX_VERIFY_SUITE_ENDED: "failure" }), "all parts there");
   rmSync(record(dir, (bad % 4) + 1));
-  check(judge(dir), "another part missing");
+  check(judge(dir, { PMX_VERIFY_SUITE_ENDED: "failure" }), "another part missing");
 });
 
 const jobsOf = (text) => new Map(text.slice(text.indexOf("\njobs:")).split(/^(?= {2}[\w-]+:)/m).slice(1).map((j) => [/^ {2}([\w-]+):/.exec(j)[1], j]));
@@ -151,6 +184,7 @@ test("ci-in-four: four jobs share the tests, and both judging jobs take the resu
   const tests = jobs.get("tests") ?? assert.fail("no job runs the parts");
   assert.match(tests, /fail-fast: false/);
   assert.match(tests, /part: \[1, 2, 3, 4\]/);
+  assert.match(tests, /timeout-minutes: \d+\n\s+run: node [^\n]*suite-part/, "a test that hangs does not hold the pull request for hours");
   assert.match(tests, /suite-part\.mjs "\$\{\{ matrix\.part \}\}\/4"/);
   assert.match(tests, /if: \$\{\{ !cancelled\(\) \}\}\n\s+uses: actions\/upload-artifact@[\s\S]*overwrite: true/, "a part that failed or ran again uploads too");
   for (const [id, name, when] of [["verify", "Verify (scripts/verify)", "!cancelled()"], ["base-checks", "Verify (base checks)", "!cancelled() && github.event_name == 'pull_request'"]]) {
@@ -159,6 +193,7 @@ test("ci-in-four: four jobs share the tests, and both judging jobs take the resu
     assert.match(job, /^ {4}needs: tests\b/m, name);
     assert.ok(job.includes(`    if: \${{ ${when} }}`), `${name}: a job skipped for a failed part would count as passed`);
     assert.match(job, /continue-on-error: true\n\s+uses: actions\/download-artifact@[\s\S]*merge-multiple: true/, name);
+    assert.match(job, /PMX_VERIFY_SUITE_ENDED: \$\{\{ needs\.tests\.result \}\}/, name);
     assert.match(job, /PMX_VERIFY_SUITE_PARTS: \$\{\{ runner\.temp \}\}\/suite-parts/, name);
   }
 });
@@ -169,7 +204,7 @@ test("ci-in-four: the CI file of another project has none of it", () => {
   const target = tempDir("ci-in-parts-");
   write(target, "package.json", JSON.stringify({ name: "shop", dependencies: { next: "16.0.0" } }));
   sh(target, "git init -q -b main && git config user.email t@t && git config user.name t && git add -A && git commit -qm init");
-  made.push(said(adoptFiles(analyze(target), target, undefined, { appPackage: true }).files, ".github/workflows/pmaster.yml"));
+  made.push(said(adoptFiles({ ...analyze(target), docsLanguage: "ko" }, target, undefined, { appPackage: true }).files, ".github/workflows/pmaster.yml"));
   for (const ci of made) {
     assert.doesNotMatch(ci, /suite-part|SUITE_PARTS|download-artifact|matrix|needs:|concurrency|pmx-init:/);
     assert.deepEqual([...jobsOf(ci).keys()], ["verify", "base-checks", "secrets"]);
@@ -178,10 +213,42 @@ test("ci-in-four: the CI file of another project has none of it", () => {
   }
 });
 
+test("ci-in-four: a marker takes out just its job, block or line, and gives a key the value it has elsewhere", () => {
+  const marked = `concurrency: # pmx-init: pmaster-only
+  # why
+  group: a
+
+jobs:
+  tests: # pmx-init: pmaster-only
+    steps:
+      - name: One
+        run: one
+
+  verify:
+    needs: tests # pmx-init: pmaster-only
+    if: \${{ a && b }} # pmx-init: elsewhere \${{ b }}
+    steps:
+      - name: Two # pmx-init: pmaster-only
+        run: two
+
+      - name: Three
+        env: # pmx-init: pmaster-only
+          X: 1
+        run: three
+`;
+  assert.equal(stripCiMarkers(marked, { backend: "none", frontend: "none" }), `jobs:
+  verify:
+    if: \${{ b }}
+    steps:
+      - name: Three
+        run: three
+`);
+});
+
 test("old-ci-stops: a new commit stops the CI of the one before it, never that of main, another pull request or the other workflow", () => {
   const groups = ["ci.yml", "projects.yml"].map((f) => {
     const text = read(`.github/workflows/${f}`);
-    const m = /^concurrency:.*\n {2}group: (.+)\n {2}cancel-in-progress: true\n/m.exec(text) ?? assert.fail(`${f} stops nothing`);
+    const m = /^concurrency:.*\n(?: {2}#.*\n)* {2}group: (.+)\n {2}cancel-in-progress: true\n/m.exec(text) ?? assert.fail(`${f} stops nothing`);
     return { name: /^name: (.+)$/m.exec(text)[1], group: m[1] };
   });
   for (const g of groups) assert.equal(g.group, "${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}");

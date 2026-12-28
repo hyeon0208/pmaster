@@ -329,7 +329,8 @@ function prTitle(root, base) {
 
 // verify must be VERIFIED and audit-run must pass, in that order.
 function gates(root, env, say) {
-  const verify = run(path.join(SCRIPTS, "verify"), ["--root", root], root, env);
+  // Tests that ran on another machine are for CI's own jobs only (verify/suite-parts.mjs).
+  const verify = run(path.join(SCRIPTS, "verify"), ["--root", root], root, { ...env, PMX_VERIFY_SUITE_PARTS: undefined });
   const evidence = verify.out.match(/^Evidence: (.+)$/m)?.[1];
   say(verify.out.split("\n")[0] ?? "verify: no output");
   if (verify.code !== 0) {

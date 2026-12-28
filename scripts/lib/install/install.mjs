@@ -207,25 +207,28 @@ export function dropSections(text, headings) {
   return out.join("\n");
 }
 
-// ci.yml markers (`# pmx-init: pmaster-only|backend|frontend`): on a "- name:" line the whole step, else that line.
+// ci.yml markers (`# pmx-init: pmaster-only|backend|frontend`): on a "- name:" line the whole step, on a key with nothing
+// after it (a job, env:) all that is under it, else that line. `# pmx-init: elsewhere <value>`: the key's value in a project.
 export function stripCiMarkers(text, a) {
   const keep = (tag) => tag === "backend" ? hasBackendPackage(a) : tag === "frontend" ? a.frontend !== "none" : false;
   const lines = text.split("\n");
   const out = [];
   for (let i = 0; i < lines.length; i++) {
+    const elsewhere = /^(\s*[\w-]+:) .*# pmx-init: elsewhere (.*)$/.exec(lines[i]);
+    if (elsewhere) { out.push(`${elsewhere[1]} ${elsewhere[2]}`); continue; }
     const m = /^(.*?)\s*# pmx-init: (pmaster-only|backend|frontend)\s*$/.exec(lines[i]);
     if (!m) { out.push(lines[i]); continue; }
-    const step = /^(\s*)- name:/.exec(lines[i]);
+    const block = /^(\s*)(- name:|[\w-]+:$)/.exec(m[1]);
     if (keep(m[2])) { out.push(m[1]); continue; }
-    if (!step) continue;
-    const indent = step[1].length;
+    if (!block) continue;
+    const indent = block[1].length;
     while (i + 1 < lines.length) {
       const next = lines[i + 1];
       const ind = next.length - next.trimStart().length;
-      if (next.trim() && (ind < indent || (ind === indent && next.trimStart().startsWith("- ")))) break;
+      if (next.trim() && (ind < indent || (ind === indent && (block[2] !== "- name:" || next.trimStart().startsWith("- "))))) break;
       i++;
     }
-    // Keep the blank line that separated this step from the next one only once.
+    // Keep the blank line that separated this block from the next one only once.
     while (out.length && out.at(-1).trim() === "" && i + 1 < lines.length && lines[i + 1].trim() === "") out.pop();
   }
   return out.join("\n");

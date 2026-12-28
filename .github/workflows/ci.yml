@@ -9,9 +9,87 @@ on:
 permissions:
   contents: read
 
+concurrency: # pmx-init: pmaster-only
+  # A new commit of a pull request stops the CI of the one before it. A run on main has a group of its own.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
+  tests: # pmx-init: pmaster-only
+    # The script tests, shared by four machines. The two judging jobs below take the results (docs/adr/0055). The machines
+    # are set up as those are, so a test sees the same tools.
+    name: Script tests (${{ matrix.part }}/4)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch the default branch
+        run: git fetch --no-tags origin "+refs/heads/${{ github.event.repository.default_branch }}:refs/heads/${{ github.event.repository.default_branch }}" || true
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: "**/package-lock.json"
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      - name: Install gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          curl -sSfLO "$base/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt" | grep linux_x64.tar.gz | sha256sum -c -
+          tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+          sudo mv gitleaks /usr/local/bin/
+
+      - name: Set up Terraform
+        if: ${{ hashFiles('**/*.tf') != '' }}
+        uses: hashicorp/setup-terraform@v4
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          (cd frontend && npm ci)
+          (cd templates/frontend/nextjs && npm ci)
+
+      - name: Install left the checks unchanged
+        run: git diff --exit-code -- scripts .githooks .github .claude workflow.config.json workflow.schema.json
+
+      # A test that hangs is cut here. The part then has no result, so verify runs the tests itself and names what hangs.
+      - name: Run this part of the tests
+        timeout-minutes: 20
+        run: node scripts/lib/verify/suite-part.mjs "${{ matrix.part }}/4" "$RUNNER_TEMP/suite-parts"
+
+      # overwrite: a part that is run again replaces its old result.
+      - name: Upload the result
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: suite-part-${{ matrix.part }}
+          path: ${{ runner.temp }}/suite-parts
+          overwrite: true
+          if-no-files-found: ignore
+
   verify:
     name: Verify (scripts/verify)
+    needs: tests # pmx-init: pmaster-only
+    if: ${{ !cancelled() }} # pmx-init: pmaster-only
     runs-on: ubuntu-latest
 
     steps:
@@ -65,7 +143,19 @@ jobs:
       - name: Check private paths # pmx-init: pmaster-only
         run: node scripts/check-private.mjs
 
+      - name: Get the results of the script tests # pmx-init: pmaster-only
+        # Without them verify runs the tests itself.
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: suite-part-*
+          path: ${{ runner.temp }}/suite-parts
+          merge-multiple: true
+
       - name: Verify project
+        env: # pmx-init: pmaster-only
+          PMX_VERIFY_SUITE_PARTS: ${{ runner.temp }}/suite-parts
+          PMX_VERIFY_SUITE_ENDED: ${{ needs.tests.result }}
         run: scripts/verify --all
 
       - name: Audit run (removed assertions, empty checks)
@@ -106,7 +196,8 @@ jobs:
   # required check: a pull request that rightly changes the checks can fail the old ones, and a person may still merge it.
   base-checks:
     name: Verify (base checks)
-    if: ${{ github.event_name == 'pull_request' }}
+    needs: tests # pmx-init: pmaster-only
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }} # pmx-init: elsewhere ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
 
     steps:
@@ -154,9 +245,20 @@ jobs:
           (cd examples/example-domain/frontend && npm ci) # pmx-init: pmaster-only
           (cd templates/frontend/nextjs && npm ci) # pmx-init: pmaster-only
 
+      - name: Get the results of the script tests # pmx-init: pmaster-only
+        # Without them verify runs the tests itself.
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: suite-part-*
+          path: ${{ runner.temp }}/suite-parts
+          merge-multiple: true
+
       - name: Judge with the base's scripts
         env:
           BASE_REF: ${{ github.base_ref }}
+          PMX_VERIFY_SUITE_PARTS: ${{ runner.temp }}/suite-parts # pmx-init: pmaster-only
+          PMX_VERIFY_SUITE_ENDED: ${{ needs.tests.result }} # pmx-init: pmaster-only
         run: |
           case "$BASE_REF" in main|dev) ;; *) echo "::error::this pull request goes to $BASE_REF; its own checks are not the ones main or dev trusts"; exit 1 ;; esac
           # HEAD is the merge commit; its first parent is the base it was merged with. Taken out after npm ci, and the
