@@ -532,7 +532,7 @@ test("only-a-person-publishes: the guard refuses to make, publish or delete a re
     "gh api -X DELETE repos/octo/shop", "gh api -X PATCH repos/octo/shop -f visibility=public", "gh api -X PATCH repos/octo/shop -F private=false", "gh api --method=PATCH /repos/octo/shop --input body.json",
     "gh api graphql -f query='mutation { createRepository(input: {name: \"x\", visibility: PUBLIC}) { repository { id } } }'",
     "gh api graphql -f query='mutation { cloneTemplateRepository(input: {}) { repository { id } } }'",
-    "gh api graphql -f query='mutation { updateRepository(input: {}) { repository { id } } }'",
+    "gh api https://api.github.com/user/repos -f name=shop", "gh -Rocto/shop repo delete --yes",
   ]) {
     const { status, why } = guard(p, "Bash", { command: c });
     assert.equal(status, 2, c);

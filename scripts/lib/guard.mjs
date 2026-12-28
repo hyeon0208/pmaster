@@ -935,6 +935,23 @@ const apiWrites = (text, methods) => new RegExp(`(^|\\s)(-i*X|--method)[\\s=]*($
 
 const unescaped = (text) => { try { return decodeURIComponent(text); } catch { return text; } };
 
+// Making a repository, showing it to everyone and deleting it are a person's (github-setup), whatever git.autoPush says:
+// the AI would do it without the secret scan and the question of the command. Looking and editing a description stay open.
+const PERSON_REPOSITORY = "making a GitHub repository, changing who sees it and deleting it are a person's: they run scripts/pmx-config github in a terminal of their own";
+const API_PATH = /^(?:https?:\/\/[^/]+)?\/?(.*?)\/?(?:\?.*)?$/;
+function changesRepository(words) {
+  const [group, verb] = words.filter((w) => !w.startsWith("-"));
+  if (group === "repo") return ["create", "new", "delete"].includes(verb) || (verb === "edit" && words.some((w) => /^--visibility(=|$)/.test(w)));
+  if (group !== "api") return false;
+  const text = words.join(" ");
+  if (/\bgraphql\b/.test(text)) return /\b(create|cloneTemplate)Repository\b/.test(text);
+  const methods = [...text.matchAll(/(?:^|\s)(?:-i*X|--method)[\s=]*(\S+)/g)].map((m) => m[1].toUpperCase());
+  if (methods.length ? methods.every((m) => ["GET", "HEAD"].includes(m)) : !apiWrites(text, "POST")) return false;
+  const paths = words.map((w) => API_PATH.exec(unescaped(w))?.[1] ?? "");
+  if (paths.some((p) => /^(user\/repos|orgs\/[^/]+\/repos|repos\/[^/]+\/[^/]+\/generate)$/.test(p))) return true;
+  return paths.some((p) => /^repos\/[^/]+\/[^/]+$/.test(p)) && (methods.includes("DELETE") || /(^|[\s'"])(-i*[fF])?(visibility|private)=|(^|\s)--input\b/.test(text));
+}
+
 function checkGh(args, ctx) {
   let i = 0;
   const words = [];
@@ -943,6 +960,7 @@ function checkGh(args, ctx) {
     else if (args[i].startsWith("--repo=")) i++;
     else words.push(args[i++]);
   }
+  if (changesRepository(words)) return PERSON_REPOSITORY;
   if (words[0] === "pr" && words[1] === "merge") return "gh pr merge is not allowed (the user merges)";
   if (words[0] === "pr" && words[1] === "create" && !gitConfig(ctx.cfg).autoPush) return NO_PUSH;
   // Opening a pull request or writing refs through the API is a push too.
@@ -964,12 +982,13 @@ function checkGh(args, ctx) {
 // Claude window, since a window it drives looks like a person to the /pmx-auto hook (stage-1 test T4).
 const TMUX_DRIVE = new Set(["send-keys", "send", "new-session", "new", "new-window", "neww", "split-window", "splitw", "respawn-pane", "respawnp", "respawn-window", "respawnw", "paste-buffer", "pasteb", "run-shell", "run"]);
 const TERMINALS = new Set(["screen", "osascript", "herdr-core", "herdr-app", "herdr", "cmux", "wezterm", "kitty", "wt", "zellij"]);
-// How far the AI may go is a person's answer (ai-level): the agent neither runs that command nor types it into another
-// window, also while git.autoMerge is off, and the setup screen of pmx-init asks the same. The commands themselves
+// How far the AI may go (ai-level) and what goes on GitHub (github-setup) are a person's answer: the agent neither runs
+// that command nor types it into another window, also while git.autoMerge is off, and the setup screen of pmx-init asks
+// how far the AI may go too. The commands themselves
 // refuse inside Claude Code; another window is not inside. What only names them (less, git diff, a notification) passes.
 const OWN_TERMINAL = new Set([...TERMINALS, "tmux", "script", "expect", "unbuffer"]);
 const READERS = new Set(["cat", "less", "more", "head", "tail", "grep", "rg", "git", "diff", "vi", "vim", "nano", "code", "ls", "claude", "display"]); // display: a notification of osascript
-const PERSON_LEVEL = "how far the AI may go is a person's answer: they run scripts/pmx-config ai (or auto), or the setup screen of scripts/pmx-init, in a terminal of their own";
+const PERSON_LEVEL = "how far the AI may go and what goes on GitHub are a person's answer: they run scripts/pmx-config ai (or auto, github), or the setup screen of scripts/pmx-init, in a terminal of their own";
 const COMMAND_END = /[;&|!\n`]|\$\(/;
 const wordsIn = (text) => text.split(/[\s'",()[\]{}\\]+/).filter(Boolean);
 
@@ -983,7 +1002,7 @@ function runsReader(bin, args) {
 }
 function opensLevel(command, text) {
   const words = wordsIn(command).filter((w) => w !== "Space");
-  if (words.some((w, i) => /(^|\/)pmx-config(\.mjs)?$/.test(w) && /^(ai$|auto$|\$)/.test(words[i + 1] ?? ""))) return true;
+  if (words.some((w, i) => /(^|\/)pmx-config(\.mjs)?$/.test(w) && /^(ai$|auto$|github$|\$)/.test(words[i + 1] ?? ""))) return true;
   const setup = words.findIndex((w) => /(^|\/)pmx-init$/.test(w) || (/(^|\/)cli\.mjs$/.test(w) && /\blib\/install\b|\binstall\/cli\.mjs/.test(text)));
   if (setup < 0) return false;
   const options = words.slice(setup + 1);
@@ -1013,7 +1032,7 @@ function checkAuto(bin, args, ctx) {
   const ops = operands(args);
   if (bin === "pmx-auto" && ["run", "resume"].includes(ops[0])) return "pmx-auto run and resume are started by the /pmx-auto hook after a person picks [시작]";
   if (bin === "pmx-auto" && ops[0] === "handover" && !ctx.handover) return "pmx-auto handover runs alone and as it is, so the hook can check the person's words: scripts/pmx-auto handover --tasks <file>";
-  if (bin === "pmx-config" && /^(ai$|auto$|\$)/.test(ops[0] ?? "")) return PERSON_LEVEL; // $: a name the guard cannot read
+  if (bin === "pmx-config" && /^(ai$|auto$|github$|\$)/.test(ops[0] ?? "")) return PERSON_LEVEL; // $: a name the guard cannot read
   if (OWN_TERMINAL.has(bin) && typesLevel(bin, args)) return PERSON_LEVEL;
   if (bin === "open" && args.some((a) => /\.(command|tool|terminal)\/?$/.test(a))) return "opening a .command file starts a terminal outside Claude Code; a person does that";
   if (!gitConfig(ctx.cfg).autoMerge) return null;
@@ -1424,6 +1443,7 @@ export function decide(input, ctx) {
   const name = input.tool_name ?? "";
   const ti = input.tool_input ?? {};
   if (name === "Bash") return checkBash(ti.command ?? "", { ...ctx, handover: Boolean(handoverCommand(ti.command)) });
+  if (/^mcp__.+__create_repository$/.test(name)) return PERSON_REPOSITORY;
   // adopt-followup: the agent neither reads nor writes .env files (secrets would reach the transcript); examples stay open.
   const env = envToolBlock(name, ti, ctx, PATH_FIELDS);
   if (env) return `${name} on a .env file (${env}) is not allowed (secrets); a person edits it, the agent uses .env.example`;

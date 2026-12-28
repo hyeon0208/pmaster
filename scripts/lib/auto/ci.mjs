@@ -97,7 +97,8 @@ export function checksAt(git, wt, ref) {
   return REQUIRED_CHECKS.filter((name) => names.includes(name));
 }
 
-// What GitHub's rules ask of a branch: { pr, checks, approvals, read, why, said }. approvals: how many a person has to give.
+// What GitHub's rules ask of a branch: { pr, checks, approvals, onlyBlocks, read, why, said }. approvals: how many a person
+// has to give. onlyBlocks: the one rule blocks force pushes and deletion and asks nothing else (protectionBody(false)).
 // read: both places that hold rules answered. why: how come something is not asked: "none" (no rule), "partial" (a rule
 // without it), "plan" (a private repository of this plan cannot have one) or "unread" (nobody knows; said: what GitHub said).
 export function branchRules(gh, root, repo, branch) {
@@ -127,6 +128,7 @@ export function branchRules(gh, root, repo, branch) {
     pr: Boolean(pull.length || old.required_pull_request_reviews),
     checks: Boolean(contexts.length || old.required_status_checks?.contexts?.length || old.required_status_checks?.checks?.length),
     approvals: Math.max(0, old.required_pull_request_reviews?.required_approving_review_count ?? 0, ...pull.map((x) => x.parameters?.required_approving_review_count ?? 0)),
+    onlyBlocks: Boolean(parsed(classic)) && !list.length && Object.entries(old).every(([key, x]) => key === "url" || x?.enabled === false),
     read: unread < 0,
     why: unread >= 0 ? "unread" : answers.includes("plan") ? "plan" : parsed(classic) || list.length ? "partial" : "none",
     said: unread < 0 ? "" : ([rules, classic][unread].err || [rules, classic][unread].out).split("\n")[0].replace(/^gh: /, "").slice(0, 200) || "no answer",

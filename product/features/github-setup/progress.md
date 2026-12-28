@@ -18,3 +18,12 @@
 - 2026-12-29 decision: 우리 것과 똑같은 규칙은 누가 걸었는지 모르더라도 PR이 필수인 프로젝트면 더 엄격하게 바꿈 — 막던 것은 그대로 막고, 먼저 올리고 나중에 자율 작업을 켜는 순서에서 규칙이 약한 채로 남지 않음 (by 자율 작업)
 - 2026-12-29 approved: intent and acceptance (8 items) by 자율 작업
 - 2026-12-29 red: github-setup.test.mjs의 8개 항목이 모두 실패함 (`githubSetup is not a function`, guard가 막지 않음, 안내에 명령이 없음)
+- 2026-12-29 decision: 명령의 설명은 새 위키 페이지 `docs/wiki/architecture/github-setup.md`에 둠 — `autonomous-start.md`는 이미 길고 다루는 것이 다름 (by 자율 작업)
+- 2026-12-29 decision: 실패하는 테스트 커밋 뒤에 guard 테스트의 예 하나(GraphQL `updateRepository`)를 `gh api`의 전체 주소와 `gh -R… repo delete`로 바꿈 — 그 요청은 공개 범위를 바꾸지 못하고 설명을 고치는 것이라 막을 까닭이 없음. 완료 기준은 그대로 (by 자율 작업)
+- 2026-12-29 decision: 남은 것은 T-232로 적음 — 이 작업의 목표에는 필요 없음 (by 자율 작업)
+- 2026-12-29 build: 8개 항목의 테스트 33개 통과. guard, 설정 화면, 연결, 스킬, 위키 테스트와 `npm run check:docs`, `npm run check:config` 통과
+- 2026-12-29 self-correct: nothing due
+- 2026-12-29 확인 못 함: 실제 GitHub에서 저장소 만들기, 올리기, 규칙 걸기 (가짜 `gh`와 `ssh`로만 확인함)
+- 2026-12-29 확인 못 함: https 주소로 올릴 때 `gh` 로그인이 쓰이는지
+- 2026-12-29 확인 못 함: main과 dev를 함께 올렸을 때 GitHub가 고르는 기본 브랜치
+- 2026-12-29 확인 못 함: en, zh 글을 원어민이 읽어 보지 않음

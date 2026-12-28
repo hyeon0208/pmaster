@@ -26,12 +26,12 @@ Ask in the person's language, a few questions at a time, each with its default a
 | `autoApply` | `true` | apply unprotected self-corrections directly |
 | `githubOwner` | `gh api user --jq .login` | for CODEOWNERS |
 
-Database is PostgreSQL; mention it, do not ask. `design` is `ai` (the AI design page, the only tool for now): mention it, do not ask; write `none` when the person says they want no design step. When `frontend` is `none`, write `"design": "none"` in the answers file (left out, it means `ai`) and say so. Also ask for the folder (empty or new, outside this clone; default `../<name>`) and whether to put it on GitHub now (`<owner>/<repo>` of an existing empty repository).
+Database is PostgreSQL; mention it, do not ask. `design` is `ai` (the AI design page, the only tool for now): mention it, do not ask; write `none` when the person says they want no design step. When `frontend` is `none`, write `"design": "none"` in the answers file (left out, it means `ai`) and say so. Also ask for the folder (empty or new, outside this clone; default `../<name>`) and whether they have an empty GitHub repository for it already (`<owner>/<repo>`). Without one, do not make it (the guard refuses it): after the install the person runs one command (section 4).
 
 ## 2. Install
 
 1. Show the answers as JSON and get a yes.
-2. Write them to a file in your scratch directory (not in this repository) and run `scripts/pmx-init --answers <file> --out <folder>` (if the person asked for GitHub, show the push and protection commands first, and after their yes add `--github <owner>/<repo> --yes`: your shell has no terminal, so without `--yes` it only prints them).
+2. Write them to a file in your scratch directory (not in this repository) and run `scripts/pmx-init --answers <file> --out <folder>` (if the person named such a repository, show the push and protection commands first, and after their yes add `--github <owner>/<repo> --yes`: your shell has no terminal, so without `--yes` it only prints them).
 3. If it exits non-zero, show the message and fix the answers; never edit files in the new project by hand to get past an error.
 
 ## 3. Product draft
@@ -40,4 +40,4 @@ In the new project, interview the person for `product/PRODUCT.md` (problem and u
 
 ## 4. Hand over
 
-Tell the person to open a new session in the new folder (skills and hooks load from there) and run `npm ci`, `(cd web && npm ci)` if there is a `web/`, then `scripts/verify --all` (plain `scripts/verify` runs no checks on a fresh project). Print the GitHub commands `scripts/pmx-init` gave if it did not push. Cross review (other models also review plans and code, off by default) is set up by the person in a terminal with `scripts/pmx-config cross-review`; never ask for API keys in the conversation.
+Tell the person to open a new session in the new folder (skills and hooks load from there) and run `npm ci`, `(cd web && npm ci)` if there is a `web/`, then `scripts/verify --all` (plain `scripts/verify` runs no checks on a fresh project). If it is not on GitHub yet, tell them to run `scripts/pmx-config github` in the new folder, in a terminal of their own: it asks private or public, makes the repository, uploads the project after a secret scan and sets the protection rule of `main`. If it stops halfway, the same command goes on. Cross review (other models also review plans and code, off by default) is set up by the person in a terminal with `scripts/pmx-config cross-review`; never ask for API keys in the conversation.

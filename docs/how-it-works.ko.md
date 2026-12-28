@@ -1,5 +1,5 @@
 # 동작 방식
-<!-- updated: 2026-12-28 -->
+<!-- updated: 2026-12-29 -->
 
 언어: [English](how-it-works.md) | 한국어 | [中文](how-it-works.zh.md)
 
@@ -77,7 +77,7 @@ Stop hook은 verify가 실패하는 동안 agent가 멈추지 못하게 `maxIter
 
 ## 반영과 Git 모드
 
-작업마다 `git.mergeInto`에서 작업 브랜치를 만든다. `fast`: 브랜치는 pull request 없이 `main`으로 간다. `team`: pull request로 `dev`에 가고, `main`은 사람이 배포할 때 옮긴다. `custom`: 직접 정한 값. 기본에서 AI는 커밋도 push도 하지 않는다. `scripts/land`가 작업 트리를 검증하고, 사람이 실행할 커밋(기준과 테스트 먼저, 그다음 변경)과 합치기 또는 pull request 명령을 출력한다. AI가 어디까지 하는지(명령만 보여 주기, 커밋, PR까지, 밤샘 자동 병합까지)는 사람이 `scripts/pmx-config ai`의 질문 하나로 정한다. 모드는 `scripts/pmx-init --mode <mode>`로 바꾼다.
+작업마다 `git.mergeInto`에서 작업 브랜치를 만든다. `fast`: 브랜치는 pull request 없이 `main`으로 간다. `team`: pull request로 `dev`에 가고, `main`은 사람이 배포할 때 옮긴다. `custom`: 직접 정한 값. 기본에서 AI는 커밋도 push도 하지 않는다. `scripts/land`가 작업 트리를 검증하고, 사람이 실행할 커밋(기준과 테스트 먼저, 그다음 변경)과 합치기 또는 pull request 명령을 출력한다. AI가 어디까지 하는지(명령만 보여 주기, 커밋, PR까지, 밤샘 자동 병합까지)는 사람이 `scripts/pmx-config ai`의 질문 하나로 정한다. 모드는 `scripts/pmx-init --mode <mode>`로 바꾼다. GitHub에 올리고 `main`의 보호 규칙을 거는 것은 사람이 `scripts/pmx-config github`로 한다.
 
 ## Agent와 판정자
 

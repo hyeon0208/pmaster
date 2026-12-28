@@ -93,8 +93,10 @@ if (args.github && ghReady()) {
 enableHooks(out);
 for (const w of plan.warnings) console.error(`warning: ${w}`);
 if (!pushed) {
+  const setUp = `cd ${out} && scripts/pmx-config github`;
   // The first push skips pre-push once (--no-verify); the agent's guard blocks that, so a person runs these (real-use K2).
-  console.log(`\n${says ? says.github(out) : `To put it on GitHub (create the repository first), a person runs these in a terminal in ${out} (an AI agent is blocked from --no-verify):`}\n${printable(plan)}`);
+  const byHand = `Or create the repository first; then a person runs these in a terminal in ${out} (an AI agent is blocked from --no-verify):\n${printable(plan)}`;
+  console.log(says ? `\n${says.github}\n  ${setUp}` : `\nTo put it on GitHub, a person runs this in a terminal. It makes the repository, uploads the project and sets the protection rule:\n  ${setUp}\n${byHand}`);
 }
 // cross-review: offered only in the terminal wizard; keys are typed there, never in an answers file.
 if (!args.answers && process.stdin.isTTY) {

@@ -78,10 +78,11 @@ export function modeOf(g) {
   return Object.keys(PRESETS).find((m) => VALUES.every((k) => PRESETS[m][k] === g[k])) ?? "custom";
 }
 
-// How far the AI may go is a person's answer: whatever turns merging on calls requirePerson first.
+// How far the AI may go is a person's answer, and so is what goes on GitHub: whatever turns merging on or uploads a
+// project calls requirePerson first.
 export const isAgentSession = (env = process.env) => Boolean(env.CLAUDECODE);
-export function requirePerson(env = process.env) {
-  if (isAgentSession(env)) throw new Error("only a person sets how far the AI may go (git.autoMerge)");
+export function requirePerson(env = process.env, what = "sets how far the AI may go (git.autoMerge)") {
+  if (isAgentSession(env)) throw new Error(`only a person ${what}`);
 }
 
 // The config with a whole git block: the old keys, or nothing at all, written as the block that behaves the same.

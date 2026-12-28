@@ -32,7 +32,7 @@ export const TEXT = {
     },
     after: {
       made: (n, out) => "만들었습니다: " + out + " (파일 " + n + "개, 첫 커밋 포함)",
-      github: (out) => "GitHub에 올리려면 빈 저장소를 먼저 만들고, 터미널에서 직접 실행하세요 (" + out + "):",
+      github: "GitHub에 올리려면 터미널에서 직접 실행하세요. 저장소 만들기, 첫 push, 보호 규칙까지 합니다:",
       crossLater: "나중에 켜기", next: "다음에 할 일", git: "AI가 어디까지 할지는 터미널에서 scripts/pmx-config ai 로 언제든 바꿀 수 있습니다.",
       cross: { title: "다른 AI 검토", ask: "기획과 코드를 다른 AI에게도 검토받을까요?", options: { false: { label: "나중에", lines: ["지금은 켜지 않습니다."] }, true: { label: "지금 설정하기", lines: ["검토할 AI를 고릅니다.", "켜면 기획과 코드 변경이 그 AI 회사로 전송됩니다."] } } },
     },
@@ -89,7 +89,7 @@ export const TEXT = {
     },
     after: {
       made: (n, out) => "Created: " + out + " (" + n + " files, with the first commit)",
-      github: (out) => "To put it on GitHub, create an empty repository, then run these yourself in a terminal (" + out + "):",
+      github: "To put it on GitHub, run this yourself in a terminal. It makes the repository, uploads the project and sets the protection rule:",
       crossLater: "Turn it on later", next: "Next", git: "Change how far the AI may go at any time, in a terminal: scripts/pmx-config ai",
       cross: { title: "Cross review", ask: "Should other AI models review plans and code too?", options: { false: { label: "Later", lines: ["It stays off for now."] }, true: { label: "Set it up now", lines: ["You pick the AI models.", "Plans and code changes are then sent to those companies."] } } },
     },
@@ -146,7 +146,7 @@ export const TEXT = {
     },
     after: {
       made: (n, out) => "已创建：" + out + "（" + n + " 个文件，含首次提交）",
-      github: (out) => "要放到 GitHub，请先创建空仓库，再在终端里亲自运行（" + out + "）：",
+      github: "要放到 GitHub，请在终端里亲自运行。它会创建仓库、首次推送并设置保护规则：",
       crossLater: "以后开启", next: "下一步", git: "AI 能做到哪一步，可随时在终端运行 scripts/pmx-config ai 修改。",
       cross: { title: "其他 AI 评审", ask: "也让其他 AI 评审计划和代码吗？", options: { false: { label: "以后再说", lines: ["现在不开启。"] }, true: { label: "现在设置", lines: ["选择负责评审的 AI。", "开启后，计划和代码改动会发送给这些公司。"] } } },
     },
