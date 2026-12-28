@@ -1,0 +1,35 @@
+{
+  "feature": "leftover-tasks",
+  "items": [
+    {
+      "id": "review-rule",
+      "description": "검토 절차가 남은 것을 작업으로 적는 조건과 적지 않는 것을 둘 곳을 말한다",
+      "steps": [
+        "pmx-review의 3절이, 고치지 않고 남기는 지적은 평소 쓰다가 실제로 생기고 피해를 말할 수 있을 때만 TASKS.md에 적으라고 함",
+        "드문 경우, 취향, 다른 설계는 검토 기록에만 두라고 함",
+        "보안은 공격자가 일부러 만들 수 있으면 실제로 생기는 것으로 보고, 뚫는 방법은 저장소의 파일에 적지 말라고 함"
+      ],
+      "verify": "node --test --test-name-pattern '^review-rule' scripts/test/leftover-tasks.test.mjs"
+    },
+    {
+      "id": "record-rule",
+      "description": "scripts/review가 만드는 검토 기록의 양식이 같은 조건을 말한다",
+      "steps": [
+        "검토자가 2명 이상인 기록의 'Fresh start decision' 안내가 다음 작업으로 남기는 조건을 말함",
+        "지금처럼 셋(그대로 둠, 지금 바꿈, 다음 작업) 중 하나를 까닭과 함께 고르게 함"
+      ],
+      "verify": "node --test --test-name-pattern '^record-rule' scripts/test/leftover-tasks.test.mjs"
+    },
+    {
+      "id": "leader-rule",
+      "description": "자율 작업 리더의 첫 지시와 고치라는 글이 같은 조건을 말한다",
+      "steps": [
+        "leaderPrompt와 fixPrompt가 만든 글이 모두, 평소 쓰다가 실제로 생기고 피해를 말할 수 있을 때만 TASKS.md에 적고 나머지는 progress.md에 두라고 함",
+        "두 글이 모두 보안 예외와 뚫는 방법을 적지 말라는 것을 말함",
+        "조건 없이 TASKS.md에 적으라는 옛 말은 없음",
+        "목표에 꼭 필요한 것을 add-task로 더하는 안내는 그대로 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^leader-rule' scripts/test/leftover-tasks.test.mjs"
+    }
+  ]
+}
