@@ -3,8 +3,8 @@
 // its result from there. A process each, since such tests change process.env. test(name[, options][, fn]) and
 // --test-name-pattern work as with node's own test(); how long a test itself took is told below it.
 import { test as nodeTest } from "node:test";
-import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 
 const PARTS = 4;
@@ -12,6 +12,8 @@ const part = process.env.PMX_TEST_PART;
 delete process.env.PMX_TEST_PART; // not for the processes that a test starts
 const inTwo = process.env.PMX_TEST_IN_TWO === "1";
 delete process.env.PMX_TEST_IN_TWO;
+const asked = process.env.PMX_TEST_WHOSE_HALF;
+delete process.env.PMX_TEST_WHOSE_HALF;
 const REPORTER = `--test-reporter=${new URL("side-by-side-reporter.mjs", import.meta.url).href}`;
 const parts = [];
 const names = new Set();
@@ -56,6 +58,9 @@ function start(n) {
   });
 }
 
+// The line of the test file that called this one.
+const caller = () => new Error().stack.split("\n").slice(1).find((line) => !line.includes(import.meta.url)).trim();
+
 export function test(name, ...rest) {
   // The results go by name, so a second test of that name could take the result of the first.
   if (typeof name !== "string" || names.has(name)) throw new Error(`side-by-side: every test needs a name of its own: ${name}`);
@@ -65,7 +70,7 @@ export function test(name, ...rest) {
     if (n === Number(part)) nodeTest(name, ...rest);
     return;
   }
-  const where = new Error().stack.split("\n").slice(1).find((line) => !line.includes(import.meta.url)).trim(); // node names this file as the place of every test
+  const where = caller(); // node names this file as the place of every test
   nodeTest(name, async (t) => {
     // The first test that node picks starts them all.
     if (!parts.length) for (let i = 0; i < PARTS; i++) parts.push(start(i));
@@ -79,23 +84,33 @@ export function test(name, ...rest) {
 
 // test() for a file that is too long even so. CI shares the suite by files (scripts/lib/verify/suite-part.mjs), so there two
 // files run the tests of <name>.test.mjs, half each: that one and <name>-2.test.mjs, which only imports it. Anywhere else
-// the first runs them all and the second none.
-const [, own, second] = /([^/\\]+?)(-2)?\.test\.mjs$/.exec(process.argv[1] ?? "") ?? [];
+// the first runs them all, and the second has one test that says so.
+const entry = process.argv[1] ?? "";
+const isSecond = entry.endsWith("-2.test.mjs");
 let given = 0;
 
 export function testInTwo(name, ...rest) {
-  if (!given) checkSecond();
+  if (!given) agree();
   const half = given++ % 2;
-  if (inTwo ? half === (second ? 1 : 0) : !second) test(name, ...rest);
+  if (inTwo ? half === (isSecond ? 1 : 0) : !isSecond) test(name, ...rest);
 }
 
-// Without it half of the tests would not run in CI, and nothing would say so.
-function checkSecond() {
-  const file = `${own}-2.test.mjs`;
-  let text = "";
-  try {
-    text = readFileSync(process.argv[1].replace(/(-2)?\.test\.mjs$/, "-2.test.mjs"), "utf8");
-  } catch {}
-  if (!text.split("\n").includes(`import "./${own}.test.mjs";`)) throw new Error(`side-by-side: ${file} has to import ./${own}.test.mjs, to run half of its tests in CI`);
-  if (second && !inTwo && part === undefined) console.log(`${file}: ${own}.test.mjs runs them all, and only CI shares them between the two`);
+// The first file starts the second one and asks whose tests it runs. If they were not these, half of them would not run in
+// CI, and nothing would say so.
+function agree() {
+  const [file] = /file:.*\.test\.mjs/.exec(caller()) ?? [];
+  if (asked) {
+    console.log(`${asked} ${file}`);
+    process.exit(0);
+  }
+  if (part !== undefined) return;
+  if (isSecond) {
+    if (!inTwo) nodeTest(`none here: ${file.split("/").pop()} runs them all, and only CI shares them between the two`, () => {});
+    return;
+  }
+  const second = entry.replace(/\.test\.mjs$/, "-2.test.mjs");
+  const { NODE_TEST_CONTEXT, ...env } = process.env;
+  const token = randomUUID();
+  const r = spawnSync(process.execPath, [second], { encoding: "utf8", timeout: 60_000, env: { ...env, PMX_TEST_WHOSE_HALF: token } });
+  if (!r.stdout?.includes(`${token} ${file}\n`)) throw new Error(`side-by-side: ${second} has to import ${entry}, to run half of its tests in CI\n${r.stderr ?? ""}`);
 }

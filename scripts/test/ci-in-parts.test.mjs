@@ -110,7 +110,9 @@ test("shared-by-time: with the repository's own files and times no machine has m
   await ranByPart(dir);
   const parts = [1, 2, 3, 4].map((n) => readFileSync(path.join(dir, PARTS, `part-${n}.jsonl`), "utf8").trim().split("\n").map((l) => path.basename(JSON.parse(l).file)));
   assert.deepEqual(parts.flat().sort(), files.sort());
-  const loads = parts.map((p) => p.reduce((sum, f) => sum + (table[f] ?? 0), 0));
+  const seconds = Object.values(table);
+  const average = seconds.reduce((a, b) => a + b) / seconds.length; // what a file that is not in the table counts as
+  const loads = parts.map((p) => p.reduce((sum, f) => sum + (table[f] ?? average), 0));
   assert.ok(Math.max(...loads) <= (1.3 * loads.reduce((a, b) => a + b)) / 4, loads.join());
   const partOf = (f) => parts.findIndex((p) => p.includes(f));
   assert.notEqual(partOf("auto-handover-work.test.mjs"), partOf("auto-handover-work-2.test.mjs"));

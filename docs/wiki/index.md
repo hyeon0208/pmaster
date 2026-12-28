@@ -106,7 +106,7 @@
 | [0054 AI가 어디까지 해도 되는지 질문 하나로 정한다](../adr/0054-one-question-for-how-far-the-ai-may-go.md) | Read when you wonder why one question sets the commit, push and merge settings, why the setting names stayed, or why the AI cannot answer it or open it for the person. |
 | [0055 CI는 전체 스크립트 테스트를 4대로 나눠 한 번만 돌린다](../adr/0055-ci-shares-the-script-tests-over-four-machines.md) | Read when you wonder why pmaster's CI runs the script tests in four jobs, why verify says it did not run the suite or that it did not use the parts, or why a new commit stops the CI of the one before it. |
 | [0056 GitHub에 올리고 보호하는 것은 사람이 치는 명령 하나로 한다](../adr/0056-one-command-puts-a-project-on-github.md) | Read when you wonder why scripts/pmx-config github scans before it makes a repository, why it leaves most rules alone, or why the guard refuses gh repo create whatever git.autoPush says. |
-| [0057 CI는 테스트 파일을 걸린 시간으로 나누고, 가장 긴 파일은 둘이 나눠 돌린다](../adr/0057-ci-shares-test-files-by-how-long-they-take.md) | Read when you wonder how pmaster's CI decides which machine runs which test file, how to bring scripts/test/file-times.json up to date, or why auto-handover-work-2.test.mjs only imports another test file. |
+| [0057 CI는 테스트 파일을 걸린 시간으로 나누고, 긴 파일 하나는 둘이 나눠 돌린다](../adr/0057-ci-shares-test-files-by-how-long-they-take.md) | Read when you wonder how pmaster's CI decides which machine runs which test file, how to bring scripts/test/file-times.json up to date, or why auto-handover-work-2.test.mjs only imports another test file. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

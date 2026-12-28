@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { git } from "./git.mjs";
-import { readSuite, SAYS, SUITE } from "./reuse.mjs";
+import { readSuite, SAYS, SUITE, testsOf } from "./reuse.mjs";
 import { failedTests } from "./signature.mjs";
 
 // What makes the results: a pull request that changes one of these could write its own passes, so its tests run here.
@@ -68,8 +68,7 @@ export function takeParts({ given: { folder, ended }, top, rootRel, root, change
   writeFileSync(suiteFile, textOf(parts, "jsonl"));
   const suite = readSuite(suiteFile);
   const files = testFiles(root);
-  // node tells of a file without a test as if the file were a test that passed.
-  const without = files?.filter((f) => !suite?.get(f)?.some((t) => t.pass === true && path.basename(t.name) !== path.basename(f)));
+  const without = files?.filter((f) => !testsOf(suite, f).some((t) => t.pass === true));
   if (!files?.length) return { why: "the command does not say which test files there are" };
   if (without.length) return { why: `no test passed in ${without.slice(0, 3).map((f) => path.basename(f)).join(", ")}${without.length > 3 ? ` and ${without.length - 3} more` : ""}` };
   writeFileSync(log, textOf(parts, "log"));

@@ -198,13 +198,37 @@ test("long-file-in-two: anywhere else the first file runs every test, also by na
 });
 
 test("long-file-in-two: without a second file that takes its half, the first one fails", () => {
-  for (const second of [null, "// nothing\n"]) {
+  const other = 'import { test } from "node:test";\ntest("its own", () => {});\n';
+  for (const second of [null, "// nothing\n", `/*\nimport "./a.test.mjs";\n*/\n${other}`, `import { testInTwo } from ${JSON.stringify(HELPER)};\ntestInTwo("another file's", () => {});\n`]) {
     for (const env of [SHARED, {}]) {
       const r = inTwo("", second).run(["a.test.mjs"], env);
       assert.notEqual(r.status, 0, r.out);
       assert.match(r.out, /a-2\.test\.mjs/);
     }
   }
+});
+
+test("long-file-in-two: the second file may import the first in any way that works", () => {
+  for (const second of ["import './a.test.mjs' // its half\n", 'await import("./a.test.mjs");\n']) {
+    const r = inTwo("", second).run(BOTH, SHARED);
+    assert.deepEqual([r.status, r.ran], [0, ["a", "b", "c", "d", "e", "f"]], r.out);
+  }
+});
+
+test("long-file-in-two: a record that only says that a file ended is no test that passed", () => {
+  const t = inTwo();
+  t.run(["a.test.mjs"], SHARED);
+  const half = readFileSync(t.suite, "utf8");
+  const second = path.join(t.dir, "a-2.test.mjs");
+  const takes = (records, criterion = "node --test --test-name-pattern '^[a-f]$' a.test.mjs") => {
+    writeFileSync(t.suite, half + records.map((r) => `${JSON.stringify({ file: second, ...r })}\n`).join(""));
+    return passedInSuite(criterion, t.dir, readSuite(t.suite));
+  };
+  assert.equal(takes([{ name: "b", pass: true }]), true, "else this shows nothing");
+  assert.equal(takes([{ name: second, pass: true }]), false, "the second file ran no test");
+  assert.equal(takes([{ name: second, pass: true }, { name: "b", pass: true }], "node --test --test-name-pattern 'a-2' a.test.mjs"), false, "its name is not that of a test");
+  t.run(BOTH);
+  assert.equal(passedInSuite("node --test --test-name-pattern 'a-2' a.test.mjs", t.dir, readSuite(t.suite)), false);
 });
 
 test("long-file-in-two: a criterion that names the first file takes the suite's result only when both halves passed", () => {
@@ -221,7 +245,7 @@ test("long-file-in-two: a criterion that names the first file takes the suite's 
   assert.equal(takes("", BOTH, {}), true, "the first file ran them all");
 });
 
-test("long-file-in-two: the longest test file is run this way, and suite-part.mjs asks for it", () => {
+test("long-file-in-two: auto-handover-work.test.mjs is run this way, and suite-part.mjs asks for it", () => {
   const text = (f) => readFileSync(path.join(import.meta.dirname, f), "utf8");
   assert.match(text("auto-handover-work.test.mjs"), /^import \{ testInTwo as test \} from "\.\/side-by-side\.mjs";$/m);
   assert.match(text("auto-handover-work-2.test.mjs"), /^import "\.\/auto-handover-work\.test\.mjs";$/m);
