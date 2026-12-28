@@ -39,6 +39,7 @@ export function formatEvent(e, titles = {}, lang = undefined) {
     }
     case "gate": return line(`${t}: ${e.reasons.length ? w.gateMissed(e.reasons.slice(0, 2).join("; ")) : w.gatePassed}`);
     case "merged": return line(`${t}: ${w.merged(e.pr, short(e.head))}`);
+    case "merged-early": return line(`${t}: ${w.mergedEarly(e.pr, short(e.head))}`);
     case "merge-refused": return line(`${t}: ${w.mergeRefused(e.err)}`);
     case "main-ci": return line(w.mainCi(e.state));
     case "held": return line(`${t}: ${w.held(e.reason)}`);
