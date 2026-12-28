@@ -938,10 +938,35 @@ const unescaped = (text) => { try { return decodeURIComponent(text); } catch { r
 // Making a repository, showing it to everyone and deleting it are a person's (github-setup), whatever git.autoPush says:
 // the AI would do it without the secret scan and the question of the command. Looking and editing a description stay open.
 const PERSON_REPOSITORY = "making a GitHub repository, changing who sees it and deleting it are a person's: they run scripts/pmx-config github in a terminal of their own";
-const API_PATH = /^(?:https?:\/\/[^/]+)?\/?(.*?)\/?(?:\?.*)?$/;
 const API_SHORT = { X: "method", f: "raw-field", F: "field", H: "header", q: "jq", t: "template", p: "preview" };
 const API_VALUES = new Set([...Object.values(API_SHORT), "input", "cache", "hostname"]);
 const isUnread = (word) => /[$`]/.test(word); // the shell fills it in later
+
+// The address of a gh api call without its host, query and extra slashes. A part that the shell or xargs fills in later is
+// a *: $NAME, ${…}, $(…), `…`, {}.
+function apiAddress(word) {
+  let known = "";
+  for (let i = 0; i < word.length; i++) {
+    const end = word.startsWith("$(", i) ? closingParen(word, i + 1) : -1;
+    if (end > 0) { known += "*"; i = end; } else known += word[i];
+  }
+  return unescaped(known.replace(/\$\{[^}]*\}|`[^`]*`|\$\w+|\{\}/g, "*")).replace(/^https?:\/\/[^/]+/i, "").replace(/[?#].*$/, "").replace(/\/+/g, "/").replace(/^\/|\/$/g, "").toLowerCase();
+}
+
+// Can this address become that one? In address * stands for any text; in wanted + is one part of a path.
+function couldBe(address, wanted) {
+  let ends = new Set([0]); // where in wanted the text read so far may end
+  for (const c of address) {
+    const next = new Set();
+    for (const k of ends) {
+      if (c === "*") for (let to = k; to <= wanted.length; to++) next.add(to);
+      if (wanted[k] === "+" && c !== "/") next.add(k).add(k + 1);
+      if (wanted[k] === c) next.add(k + 1);
+    }
+    ends = next;
+  }
+  return ends.has(wanted.length);
+}
 
 // A gh api call as gh reads it: { path, method, fields (their names), hasInput }. The value of a flag is the next word or
 // in the same one: -X PUT, -XPUT, -X=PUT, -iXPUT, --method=PUT.
@@ -957,22 +982,31 @@ function apiCall(args) {
     const short = /^-i*([XfFHqtp])=?([\s\S]*)$/.exec(args[i]);
     if (long && API_VALUES.has(long[1])) take(long[1], long[2] ?? args[++i]);
     else if (short) take(API_SHORT[short[1]], short[2] || args[++i]);
-    else if (!args[i].startsWith("-") && !call.path) call.path = API_PATH.exec(unescaped(args[i]))[1];
+    else if (!args[i].startsWith("-") && !call.path) call.path = apiAddress(args[i]);
   }
   call.method ||= call.fields.length || call.hasInput ? "POST" : "GET";
   return call;
 }
 
-function changesRepository(words) {
-  const [group, verb] = words.filter((w) => !w.startsWith("-"));
-  if (group === "repo") return ["create", "new", "delete"].includes(verb) || (verb === "edit" && words.some((w) => /^--visibility(=|$)/.test(w)));
+// command: the whole text the AI runs, where a GraphQL query that is in a variable here may be written out.
+function changesRepository(words, command = "") {
+  const [group, verb = ""] = words.filter((w) => !w.startsWith("-"));
+  if (group === "repo") return ["create", "new", "delete"].includes(verb) || isUnread(verb) || (verb === "edit" && words.some((w) => /^--visibility(=|$)/.test(w)));
   if (group !== "api") return false;
   const { path: at, method, fields, hasInput } = apiCall(words.slice(words.indexOf("api") + 1));
-  if (at === "graphql") return /\b(create|cloneTemplate|delete)Repository\b/.test(words.join(" "));
+  if (at === "graphql") return /\b(create|cloneTemplate|delete)Repository\b/.test(words.some(isUnread) ? command + words.join(" ") : words.join(" "));
   if (["GET", "HEAD"].includes(method)) return false;
-  if (/^(user\/repos|orgs\/[^/]+\/repos|repos\/[^/]+\/[^/]+\/generate)$/i.test(at)) return true;
-  if (!/^(repos\/[^/]+|repositories)\/[^/]+$/i.test(at)) return false;
-  return method === "DELETE" || isUnread(method) || hasInput || fields.some((name) => /^(visibility|private)$/.test(name) || isUnread(name));
+  const has = (names) => fields.some((name) => names.includes(name));
+  const mayHaveAny = hasInput || fields.some(isUnread);
+  // Making one. An address that only may be such a place counts when a new repository's name may be in the call.
+  if (/^(user\/repos|orgs\/[^/]+\/repos|(repos\/[^/]+|repositories)\/[^/]+\/generate)$/.test(at)) return true;
+  const mayMake = ["user/repos", "orgs/+/repos"].some((x) => couldBe(at, x)) || (at.endsWith("/generate") && ["repos/+/+/generate", "repositories/+/generate"].some((x) => couldBe(at, x)));
+  if (mayMake && (method === "POST" || isUnread(method)) && (has(["name"]) || mayHaveAny)) return true;
+  // Changing or deleting one.
+  if (!["repos/+/+", "repositories/+"].some((x) => couldBe(at, x))) return false;
+  if (method === "DELETE" || isUnread(method) || has(["visibility", "private"])) return true;
+  const isBelow = ["POST", "PUT"].includes(method) && /^(repos\/)?\*\/[^*/]+$/.test(at); // repos/$REPO/issues, with owner and name in one
+  return mayHaveAny && !isBelow;
 }
 
 function checkGh(args, ctx) {
@@ -983,7 +1017,7 @@ function checkGh(args, ctx) {
     else if (args[i].startsWith("--repo=")) i++;
     else words.push(args[i++]);
   }
-  if (changesRepository(words)) return PERSON_REPOSITORY;
+  if (changesRepository(words, ctx.command)) return PERSON_REPOSITORY;
   if (words[0] === "pr" && words[1] === "merge") return "gh pr merge is not allowed (the user merges)";
   if (words[0] === "pr" && words[1] === "create" && !gitConfig(ctx.cfg).autoPush) return NO_PUSH;
   // Opening a pull request or writing refs through the API is a push too.
@@ -1373,7 +1407,7 @@ export function checkBash(command, ctx, depth = 0) {
 // The readings meet the same commands: each is judged once, or every level of nesting would double the time. A block
 // ends the whole call, so what comes up again has passed. All of ctx that a command can change (folder, input, tools before
 // it) is part of what was judged; left out are what stays the same for the whole call, and which reading it is.
-function once({ passed, root, cfg, transcript, others, run, grant, opened, ...state }, what, judge) {
+function once({ passed, root, cfg, transcript, others, run, grant, opened, command, ...state }, what, judge) {
   const key = JSON.stringify([what, state]);
   if (passed.has(key)) return null;
   passed.add(key);
@@ -1465,7 +1499,7 @@ function approvedCriteriaWrite(name, ti, paths, ctx) {
 export function decide(input, ctx) {
   const name = input.tool_name ?? "";
   const ti = input.tool_input ?? {};
-  if (name === "Bash") return checkBash(ti.command ?? "", { ...ctx, handover: Boolean(handoverCommand(ti.command)) });
+  if (name === "Bash") return checkBash(ti.command ?? "", { ...ctx, command: ti.command, handover: Boolean(handoverCommand(ti.command)) });
   if (/^mcp__.+__create_repository$/.test(name)) return PERSON_REPOSITORY;
   // adopt-followup: the agent neither reads nor writes .env files (secrets would reach the transcript); examples stay open.
   const env = envToolBlock(name, ti, ctx, PATH_FIELDS);

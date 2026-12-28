@@ -391,7 +391,66 @@ test("no-secret-goes-up: an empty origin shows the same before anything goes up,
   }
 });
 
+test("no-secret-goes-up: a .env file that only a merge commit added is named too", needsGitleaks, async () => {
+  fakeGithub();
+  const p = project();
+  p.g("switch", "-qc", "side");
+  p.put("side.txt", "side\n");
+  p.commit("side");
+  p.g("switch", "-q", "main");
+  p.put("main.txt", "main\n");
+  p.commit("main");
+  p.g("merge", "-q", "--no-commit", "side");
+  p.put("api/.env", "DB_PASSWORD=hunter2horse\n");
+  p.commit("merge");
+  p.g("rm", "-q", "api/.env");
+  p.g("commit", "-qm", "take it out");
+  assert.match((await run(p, [])).said, BY_MISTAKE);
+});
+
+test("no-secret-goes-up: what is committed while the question is open stays here, since nothing scanned it", needsGitleaks, async () => {
+  const { setUpGithub } = await import("../lib/github-setup.mjs");
+  const { TEXT } = await import("../lib/auto/text.mjs");
+  const hub = fakeGithub();
+  const p = project();
+  const scanned = p.head("main");
+  const ask = async () => { p.put("settings.txt", SECRET); p.commit("meanwhile"); return "1"; };
+  assert.equal(await setUpGithub(p.dir, { t: TEXT.en.config.github, env: {}, say: () => {}, openQuestion: () => ({ ask, close: () => {} }) }), 0);
+  assert.notEqual(p.head("main"), scanned);
+  assert.equal(hub.head("octo/shop", "main"), scanned);
+});
+
 // ---------- goes-on-after-a-failure ----------
+
+test("goes-on-after-a-failure: a repository that was made is told, also when git cannot reach it, and never that nothing was changed", needsGitleaks, async () => {
+  const hub = fakeGithub();
+  const p = project();
+  writeFileSync(hub.noKey, "");
+  const first = await run(p, ["1"]);
+  assert.equal(first.code, 1, first.said);
+  assert.match(first.said, /✔ Repository made: octo\/shop \(private\) https:\/\/github\.com\/octo\/shop/);
+  assert.match(first.said, /Permission denied/);
+  assert.doesNotMatch(first.said, /Nothing was/);
+  const nothingYet = await run(p);
+  assert.match(nothingYet.said, /Permission denied[^\n]*Nothing was changed/);
+  rmSync(hub.noKey);
+  assert.equal((await run(p)).code, 0);
+  assert.equal(made(hub).length, 1);
+});
+
+test("goes-on-after-a-failure: when GitHub refuses dev, main does not go up alone, and the same command uploads both later", needsGitleaks, async () => {
+  const hub = fakeGithub();
+  hub.addRepo("octo/shop");
+  hub.refuseBranch("octo/shop", "dev");
+  const p = project({ git: TEAM, origin: SHOP });
+  const { code, said } = await run(p);
+  assert.equal(code, 1, said);
+  assert.ok(said.indexOf("Uploading") >= 0 && said.indexOf("Uploading") < said.indexOf("Could not upload"), said);
+  for (const b of ["main", "dev"]) assert.equal(hub.head("octo/shop", b), "", b);
+  hub.refuseBranch("octo/shop", "nothing");
+  assert.equal((await run(p)).code, 0);
+  for (const b of ["main", "dev"]) assert.equal(hub.head("octo/shop", b), p.head(b), b);
+});
 
 test("goes-on-after-a-failure: after a failed upload the same command does not make a repository again, and finishes", needsGitleaks, async () => {
   const hub = fakeGithub();
@@ -547,6 +606,18 @@ test("only-a-person-publishes: refused inside Claude Code also with a terminal, 
   assert.deepEqual(hub.calls(), []);
 });
 
+test("only-a-person-publishes: the older first push of pmx-init is refused inside Claude Code before it makes anything", () => {
+  const hub = fakeGithub();
+  const dir = tempDir("github-setup-older-");
+  const answers = path.join(dir, "answers.json");
+  cpSync(path.join(repo, "scripts", "test", "fixtures", "pmx-init", "default.answers.json"), answers);
+  const r = spawnSync(path.join(repo, "scripts", "pmx-init"), ["--answers", answers, "--out", path.join(dir, "shop"), "--github", "octo/shop", "--yes"], { encoding: "utf8", env: { ...process.env, CLAUDECODE: "1" } });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /a person[^\n]*scripts\/pmx-config github/);
+  assert.equal(existsSync(path.join(dir, "shop")), false);
+  assert.deepEqual(hub.calls(), []);
+});
+
 test("only-a-person-publishes: the function behind the command is refused too", async () => {
   const hub = fakeGithub();
   await assert.rejects(run(project(), ["1"], { env: { CLAUDECODE: "1" } }), /only a person/);
@@ -594,6 +665,13 @@ test("only-a-person-publishes: the guard refuses to make, publish or delete a re
     ...["--field=visibility=public", "--raw-field=visibility=public", "--field=private=false", "-f=visibility=public", "-F=private=false", "--field visibility=public", "-fvisibility=public", "-if visibility=public", "--input=body.json"].map((f) => `gh api -X PATCH repos/octo/shop ${f}`),
     "gh api repos/octo/shop -X=DELETE", "gh api repos/octo/shop -iXDELETE", "gh api repos/octo/shop --method delete", "gh api -H 'Accept: x' --jq .id -XDELETE repos/octo/shop", "gh api 'repos/{owner}/{repo}' -X DELETE",
     "gh api -X DELETE repositories/12345", "gh api -X PATCH repositories/12345 -f visibility=public",
+    // An address that the shell fills in later and that may be a repository's own.
+    ...['"repos/$REPO"', '"repos/${REPO}"', '"repos/$(gh repo view --json nameWithOwner -q .nameWithOwner)"', "repos/`cat name`", '"repos/$O/$N"', '"repos/$O/shop"', '"$URL"', '"$API/repos/$REPO"', '"$(cat url)"', '"repositories/$ID"', '"https://api.github.com/repos/$REPO"']
+      .flatMap((at) => [`gh api -X DELETE ${at}`, `gh api -X PATCH ${at} -f visibility=public`, `gh api ${at} -X PATCH -F private=false`, `gh api -X PATCH ${at} --input body.json`]),
+    "REPO=octo/shop; gh api -X DELETE \"repos/$REPO\"", "for r in octo/a octo/b; do gh api -X DELETE repos/$r; done", "xargs -I{} gh api -X DELETE repos/{} < list", "xargs gh api -X DELETE < list",
+    "P=user/repos; gh api \"$P\" -f name=shop", "gh api \"$P\" -f name=shop -F private=false", "gh api \"orgs/$ORG/repos\" -f name=shop", "gh api \"$OWNER/repos\" -f name=shop", "gh api \"repos/$BASE/generate\" -f name=shop",
+    "gh api 'user/repos#x' -f name=shop", "gh api //user//repos -f name=shop", "gh api -X POST repositories/1/generate -f name=shop", "gh repo $VERB octo/shop",
+    "Q='mutation { createRepository(input: {}) { clientMutationId } }'; gh api graphql -f query=\"$Q\"", "gh api graphql -f query=\"$(cat <<'E'\nmutation { createRepository(input: {}) { clientMutationId } }\nE\n)\"",
     "V=visibility; gh api -X PATCH repos/octo/shop -f $V=public", "gh api -X $M repos/octo/shop",
     "gh api graphql -f query='mutation { deleteRepository(input: {}) { clientMutationId } }'",
   ]) {
@@ -607,6 +685,9 @@ test("only-a-person-publishes: the guard refuses to make, publish or delete a re
     "gh api repos/octo/shop", "gh api -X PATCH repos/octo/shop -f description=shop", "gh api repos/octo/shop/issues -f title=x", "gh api -X DELETE repos/octo/shop/issues/comments/1",
     "gh api -X PATCH repos/octo/shop -f description=visibility=public", "gh api repos/octo/shop --jq .visibility", "gh api -X PATCH repos/octo/shop -f description=\"$D\"", "gh api repos/octo/graphql/issues -f title=x",
     "gh api -X POST repos/octo/shop/issues -f title=user/repos -f body=createRepository",
+    "gh api \"repos/$REPO/issues\" -f title=x", "gh api \"repos/$REPO/issues\" --input body.json", "gh api \"$BASE/issues\" --input body.json", "gh api \"repos/$REPO/labels\" -f name=bug", "gh api \"repos/$REPO\" -X PATCH -f description=shop",
+    "gh api -X PATCH \"repos/$REPO/pulls/$N\" --input body.json", "gh api -X DELETE \"repos/$REPO/issues/comments/$ID\"", "gh api -X DELETE \"repos/$(gh repo view --json nameWithOwner -q .nameWithOwner)/issues/1/labels/bug\"", "gh api -X PUT \"repos/$REPO/topics\" --input body.json",
+    "gh api \"repos/$REPO\"", "gh api \"$URL\"", "gh api \"$URL\" -f body=thanks", "gh api graphql -f query=\"$Q\" -f id=1", "gh repo view $REPO", "gh repo edit $REPO --description shop",
     "gh issue create --title 'gh repo create is refused'", "gh api graphql -f query='{ repository(owner: \"o\", name: \"r\") { visibility } }'",
   ]) assert.equal(guard(p, "Bash", { command: c }).status, 0, c);
   for (const [tool, input] of [["mcp__github__search_repositories", { query: "shop" }], ["mcp__github__create_issue", { title: "x" }]]) assert.equal(guard(p, tool, input).status, 0, tool);
@@ -655,5 +736,9 @@ test("the-command-is-told: the texts after connecting a project, and pmx-start a
   const next = nextText(project().dir, { frontend: "none", backend: "none", gitMode: "fast" }, "main");
   assert.ok(next.includes(COMMAND), next);
   assert.doesNotMatch(next, /gh api -X PUT/);
-  for (const name of ["pmx-start", "pmx-adopt"]) assert.ok(readFileSync(path.join(repo, ".claude", "skills", name, "SKILL.md"), "utf8").includes(COMMAND), name);
+  for (const name of ["pmx-start", "pmx-adopt"]) {
+    const skill = readFileSync(path.join(repo, ".claude", "skills", name, "SKILL.md"), "utf8");
+    assert.ok(skill.includes(COMMAND), name);
+    assert.doesNotMatch(skill, /--github/, `${name}: the AI does not upload a project`);
+  }
 });

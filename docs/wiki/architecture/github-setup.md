@@ -27,6 +27,9 @@ flowchart TD
 - 로그인과 권한은 `gh api user`의 답으로 본다. `gh auth status`는 쓰지 않는 계정이나 다른 서버의 로그인이 만료되어도 실패한다.
 - github.com만 된다. ssh 설정에서 github.com에 붙인 다른 이름은 `ssh -G`로 알아본다.
 - `ai`, `auto`처럼 사람만 친다. guard는 AI가 이 명령을 치는 것과, `git.autoPush`와 상관없이 저장소 만들기·공개 범위 바꾸기·지우기(`gh repo`, `gh api`, GitHub MCP의 `create_repository`)를 막는다(`guard.mjs`의 `changesRepository`). `gh api`는 글에서 낱말을 찾지 않고 `gh`처럼 인자를 읽어(`apiCall`) 주소, 방법, 필드 이름으로 판단한다: 이름이나 설명에 든 낱말로 판단이 바뀌지 않게 한다.
+  - 주소에 셸이나 xargs가 나중에 채우는 부분(`$REPO`, `$(…)`, `{}`)이 있으면 그 자리에 무엇이든 올 수 있다고 보고(`apiAddress`, `couldBe`), 저장소 자신의 주소가 될 수 있으면 같은 규칙을 쓴다. `repos/$REPO/issues`처럼 그 아래 것을 다루는 호출은 막지 않는다.
+- `scripts/pmx-init --github`는 비밀 값 검사도 질문도 없이 올리는 옛 길이다. Claude Code 안에서는 아무것도 만들기 전에 거절하고, `/pmx-start`도 쓰지 않는다.
+- 저장소를 만든 뒤에 멈추면 "바꾼 것은 없습니다"를 붙이지 않는다(`stopped`).
 
 왜 이렇게 했는지는 `docs/adr/0056-one-command-puts-a-project-on-github.md`.
 

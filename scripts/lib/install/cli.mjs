@@ -34,6 +34,8 @@ if (args.adopt) {
 }
 if (args.printAnswers) fail("--print-answers needs --adopt <repo>", 2);
 if (args.github && !/^[\w.-]+\/[\w.-]+$/.test(args.github)) fail(`--github must be <owner>/<repo>, got ${args.github}`, 2);
+// Its push has no secret scan and no question of its own.
+if (args.github && isAgentSession()) fail("putting a project on GitHub is a person's: leave --github out here, and a person runs scripts/pmx-config github in the new project, in a terminal of their own", 2);
 
 let raw, autoMerge, out = args.out;
 if (args.answers) {

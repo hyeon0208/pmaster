@@ -33,6 +33,7 @@ description: Read when you wonder why scripts/pmx-config github scans before it 
 
 ## 결과
 
+- `scripts/pmx-init --github`는 사람에게만 남긴다. Claude Code 안에서는 거절한다: AI가 검사와 질문 없이 올리는 두 번째 길이 되기 때문이다. 이 길을 없애고 하나로 합칠지는 T-233에서 정한다.
 - 공개로 올린 것은 되돌릴 수 없으므로 Enter는 비공개다.
 - github.com만 된다. GitHub Enterprise Server의 주소는 GitHub가 아니라고 거절한다.
 - 비밀 값 검사는 커밋 메시지와 일부러 커밋하는 `.env` 파일(`committedEnvFiles`)을 보지 않는다. 뒤의 것과, 목록에 없는데 커밋에 있는 `.env` 파일은 올리기 전에 이름을 보인다.

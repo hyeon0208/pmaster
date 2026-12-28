@@ -70,7 +70,7 @@ guard는 AI가 이 명령을 실행하거나 다른 창에 치는 것을 `ai`, `
 ## 범위 밖
 
 - 자동 병합 켜기: `scripts/pmx-config auto`가 묻는다. 다음 할 일로 알려 주기만 한다
-- `scripts/pmx-init --github`와 답 파일로 만들 때 나오는 명령: 그대로
+- `scripts/pmx-init --github`와 답 파일로 만들 때 나오는 명령: 사람이 쓰는 것은 그대로. Claude Code 안에서만 `--github`를 거절함(코드 검토에서 더함)
 - 이미 있는 저장소의 공개·비공개를 바꾸기, 이 컴퓨터의 새 커밋을 올리기, rulesets 만들기
 - 사람이 건 규칙을 고치거나 푸는 것
 - GitHub MCP로 파일을 올리거나 PR을 머지하는 것을 guard가 볼지: `TASKS.md`에 적음

@@ -6,7 +6,7 @@
   - It scans the commits for secrets before it makes anything, and stops when it finds one or cannot scan. It names every `.env` file in the commits before anything goes up. If something fails halfway, the same command goes on with what is left.
   - A rule you made stays as it is, and you are told what it does not ask for. Only a rule that blocks nothing but force pushes and deletion becomes stricter, once `git.needPR` is on. On the free plan a private repository cannot have a rule; you are told before you pick.
   - The setup screen, `scripts/pmx-auto check`, connecting a project, `/pmx-start` and `/pmx-adopt` name this command in place of a list to paste.
-  - Only a person runs it. The guard also refuses the AI `gh repo create`, `gh repo delete` and changing who sees a repository, whatever `git.autoPush` says.
+  - Only a person runs it. The guard also refuses the AI `gh repo create`, `gh repo delete` and changing who sees a repository, whatever `git.autoPush` says. `scripts/pmx-init --github` still works for a person and now refuses inside Claude Code.
 - In `/pmx-auto` where CI judges the pull requests, the AI fixes a critical review finding at once and no longer waits for CI to end first. A check that has already failed is told together with the finding, with the end of its log. **What it takes to merge stays the same**: the commit that is merged needs its own CI passed and no critical finding open.
   - The AI now gets what made a CI check fail. Until now the log it got often ended in GitHub's clean-up messages, and the cause was cut off.
   - Where CI judges, three different critical findings of the same reviewer no longer count as "the same problem 3 times", which put the task on hold. The same finding open three times still does.

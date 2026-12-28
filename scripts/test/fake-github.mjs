@@ -74,6 +74,7 @@ if [ "$1" = "-G" ]; then
   exit 0
 fi
 command="\${@: -1}"
+if [ -f "$FAKE/no-key" ]; then echo "git@github.com: Permission denied (publickey)." >&2; exit 255; fi
 if [ -f "$FAKE/push-fails" ] && [[ "$command" == git-receive-pack* ]]; then echo "ERROR: the connection was cut" >&2; exit 1; fi
 cd "$FAKE/repos" && eval "\${command/git-/git }"
 `;
@@ -105,6 +106,13 @@ export function fakeGithub(state = {}) {
     calls: () => (existsSync(path.join(dir, "calls.jsonl")) ? readFileSync(path.join(dir, "calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []),
     puts: () => read().puts ?? [],
     pushFails: path.join(dir, "push-fails"),
+    noKey: path.join(dir, "no-key"),
+    // GitHub refuses this branch in a push.
+    refuseBranch(name, branch) {
+      const hook = path.join(bare(name), "hooks", "update");
+      writeFileSync(hook, `#!/bin/sh\n[ "$1" != refs/heads/${branch} ]\n`);
+      chmodSync(hook, 0o755);
+    },
     addRepo(name, more = {}) {
       mkdirSync(path.dirname(bare(name)), { recursive: true });
       spawnSync("git", ["init", "-q", "--bare", "-b", "main", bare(name)]);

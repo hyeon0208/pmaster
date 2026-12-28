@@ -28,6 +28,9 @@ const indented = (text) => text.split("\n").map((l) => `  ${l}`).join("\n");
 const firstLine = ({ out, err }) => (err || out).split("\n")[0].replace(/^gh: /, "") || "no answer";
 const isSameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 
+// What stopped the command, with "nothing was changed" only while that is so.
+const stopped = ({ t, hasDone }, why) => new Stop(hasDone ? why : `${why} ${t.nothingChanged}`);
+
 // ---------- where origin is ----------
 
 // An address without the login that may be in it.
@@ -45,17 +48,18 @@ function repositoryAt(url) {
 }
 
 // { name, visibility, url, branches } of origin, or null while there is none.
-function onGithub({ root, t }, asked) {
+function onGithub(c, asked) {
+  const { root, t } = c;
   const url = git(root, "remote", "get-url", "origin");
   if (!url.ok) return null;
   const at = repositoryAt(url.out);
-  if (!at) throw new Stop(t.notGithub(withoutLogin(url.out)));
+  if (!at) throw stopped(c, t.notGithub(withoutLogin(url.out)));
   const view = gh(root, "repo", "view", at, "--json", "nameWithOwner,visibility,url");
-  if (!view.ok) throw new Stop(t.unread(at, firstLine(view)));
+  if (!view.ok) throw stopped(c, t.unread(at, firstLine(view)));
   const { nameWithOwner: name, visibility, url: page } = JSON.parse(view.out);
   if (asked && !isSameName(asked, name)) throw new Stop(t.otherRepository(name, asked));
   const refs = gitThere(root, "ls-remote", "--heads", "origin");
-  if (!refs.ok) throw new Stop(t.unread(name, firstLine(refs)));
+  if (!refs.ok) throw stopped(c, t.unread(name, firstLine(refs)));
   return { name, visibility, url: page, branches: refs.out.split("\n").filter(Boolean).map((l) => l.split("\trefs/heads/")[1]) };
 }
 
@@ -149,9 +153,8 @@ async function makeRepository(c, name, isAsked, commits) {
   const r = gh(root, "repo", "create", name, `--${visibility}`, "--source", ".", "--remote", "origin");
   if (!r.ok) throw new Stop(`${t.notMade(name)}\n${indented(r.err || r.out)}\n${t.makeOther}\n  scripts/pmx-config github ${t.ownerName}\n${t.useThat}\n  git remote add origin https://${HOST}/${name}.git`);
   c.hasDone = true;
-  const there = onGithub(c);
-  say(`✔ ${t.made(there.name, there.visibility.toLowerCase(), there.url)}`);
-  return there;
+  say(`✔ ${t.made(name, visibility, `https://${HOST}/${name}`)}`);
+  return onGithub(c);
 }
 
 // An empty repository that this command did not make just now may be the wrong place.
@@ -174,6 +177,7 @@ function upload(c, there, commits) {
   const targets = git(root, "remote", "get-url", "--push", "--all", "origin").out.split("\n");
   const wrong = targets.find((url) => !isSameName(repositoryAt(url) ?? "", there.name));
   if (wrong !== undefined) throw new Stop(t.pushesElsewhere(withoutLogin(wrong), there.name));
+  say(t.uploading);
   // --no-verify: pre-push refuses main, and its secret scan has been done above for exactly these commits.
   const refs = Object.entries(commits).map(([branch, commit]) => `${commit}:refs/heads/${branch}`);
   const r = gitThere(root, "push", "--no-verify", "--atomic", "--no-follow-tags", "--no-recurse-submodules", "origin", ...refs);
@@ -202,7 +206,7 @@ async function publish(c, { there, name, login, scopes }) {
 function received(c, there) {
   const branches = ["main", "dev"].filter((b) => there.branches.includes(b));
   const r = gitThere(c.root, "fetch", "-q", "--no-tags", "origin", ...branches.map((b) => `+refs/heads/${b}:refs/remotes/origin/${b}`));
-  if (!r.ok) throw new Stop(c.t.unread(there.name, firstLine(r)));
+  if (!r.ok) throw stopped(c, c.t.unread(there.name, firstLine(r)));
   return commitsOf(c, (b) => `refs/remotes/origin/${b}`);
 }
 
