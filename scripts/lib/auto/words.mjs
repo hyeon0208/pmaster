@@ -117,6 +117,12 @@ const isFinished = (line) => line.checked || line.section === "Completed";
 // The line of a number in one TASKS.md: the open one, if it is there twice.
 const lineIn = (lines, id) => lines.find((l) => l.id === id && !isFinished(l)) ?? lines.find((l) => l.id === id);
 
+// Whether one TASKS.md has the number, and only as finished.
+export const finishedIn = (lines, id) => {
+  const line = lineIn(lines, id);
+  return Boolean(line) && isFinished(line);
+};
+
 // What the person handed over, for each task of the list that the hook kept (grant): { task, why }, why: null, or why it does
 // not start. Only what came up in the conversation before their words does; with "all", also every task that is still open.
 // here, onMain: the task lines of TASKS.md in their folder and on main as GitHub has it now, since the folder may be behind
@@ -136,15 +142,16 @@ function pick(task, { said, all, here, onMain }) {
   };
   const own = lineIn(here, id);
   const main = lineIn(onMain, id);
-  // A number that nobody wrote down does not start, whatever title the list gives it. Work without one goes by its title.
-  if (!own && !main && number) return { task, why: { kind: "unlisted" } };
+  // A number that nobody wrote down does not start, whatever title the list gives it. Work without one goes by its title, also when
+  // the list gives it an id of its own.
+  if (!own && !main && number && /^T-\d+$/.test(id)) return { task, why: { kind: "unlisted" } };
   if (!own && !main) return { task, why: named(task?.title) ? null : { kind: "unsaid" } };
   // A leader begins at main, or at the person's branch (from).
   const line = task.from ? own ?? main : main ?? own;
   const listed = { ...task, id, title: line.title };
   const cameUp = number || [own, main].some((l) => l && named(l.title));
   // Before unsaid: what needs this task does not wait for it, whether anybody named it or not.
-  if (main && isFinished(main)) return { task: listed, why: { kind: "finished" } };
+  if (finishedIn(onMain, id)) return { task: listed, why: { kind: "finished" } };
   if (!cameUp && !all) return { task: listed, why: { kind: "unsaid" } };
   const twoTitles = own && main && !task.from && squash(own.title) !== squash(main.title);
   if (twoTitles) return { task: listed, why: named(main.title, own.title) ? null : { kind: "twoTitles", of: [own.title, main.title] } };

@@ -44,7 +44,7 @@ import { savedAnswer, withCodex } from "../review/subscription.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
 import { BASE_CHECKS, branchRules, changedPaths, checksAt, ciChecksAlone, ciState, failedLogs, lightChange, notRun, readCi, watched } from "./ci.mjs";
 import { addCheck, checkNote, failedText, keepCheck } from "./check-logs.mjs";
-import { handedTasks, listFile, spent, stoppedSince } from "./words.mjs";
+import { finishedIn, handedTasks, listFile, spent, stoppedSince } from "./words.mjs";
 import { appendLine, clearStop, isStopped, paths, pendingStart, readJson, readLines, repoKey, runAlive, setStop, stateDir, writeJson } from "./state.mjs";
 
 export const TASK_HOURS = 4;
@@ -1562,7 +1562,9 @@ class Runner {
     const since = squashed.find((sha) => isIn(sha, before) && !isIn(sha, main)) ?? null;
     const own = `${since ?? main}..${before}`;
     const merges = git(wt, "rev-list", "--merges", own).out;
-    const rb = git(wt, "rebase", "-q", ...(since ? ["--onto", main, since] : [main]));
+    // Git leaves out a commit that main once had as it is, also when main took it back since. Of handed-over work that would be a loss.
+    const all = task.from ? ["--reapply-cherry-picks"] : [];
+    const rb = git(wt, "rebase", "-q", ...all, ...(since ? ["--onto", main, since] : [main]));
     const files = rb.ok ? [] : names(git(wt, "diff", "--name-only", "--diff-filter=U", "-z"));
     if (!rb.ok) {
       git(wt, "rebase", "--abort");
@@ -1574,7 +1576,7 @@ class Runner {
     const lost = !merges ? [] : /^[0-9a-f]{40,}$/.test(tree) ? names(git(wt, "diff", "--name-only", "-z", tree, "HEAD")) : inMerges();
     // The ref on this computer is not brought up to date in every clone: then only the commit itself will do.
     const onto = git(wt, "rev-parse", ORIGIN_MAIN).out === main ? ORIGIN_MAIN : main;
-    return { conflict: !rb.ok, why: rb.err.split("\n")[0], files, before, lost, command: since ? `git rebase --onto ${onto} ${since}` : `git rebase ${onto}` };
+    return { conflict: !rb.ok, why: rb.err.split("\n")[0], files, before, lost, command: ["git rebase", ...all, ...(since ? ["--onto", onto, since] : [onto])].join(" ") };
   }
 
   // Why the commits main..head of a task that goes on from a person's branch may not leave this computer, or null. A leader's own
@@ -2195,7 +2197,7 @@ function planOf(root, lang, data, handover = null) {
   const noReason = handover ? listed.filter((t) => !t.why) : [];
   if (noReason.length) return fail(`${noReason.map((t) => t.id ?? t.title).join(", ")}: "why" is missing (why this task was picked)`);
   const { missing = () => null } = handover ?? {};
-  // Of a task that main has finished: whether its branch has commits that main does not.
+  // Of a task that main has finished: whether its branch may have commits that main does not.
   const more = (t) => Boolean(t.from) && !isAncestor(root, t.from.sha, ORIGIN_MAIN) && newestOnMain(root, t.from.sha) !== t.from.sha;
   const left = (handover?.left ?? []).map((why, i) => (why?.kind === "finished" ? { ...why, of: more(listed[i]) } : why));
   const needs = (of) => (of ? { kind: "needs", of } : null);
@@ -2269,22 +2271,16 @@ function findBranches(root, listed, lang, { pins, merged = [], left = [] }) {
   return null;
 }
 
-// The newest commit of a branch whose content is on main: a squash has other commits, so what counts is that merging it changes
-// nothing. When it conflicts, main may have changed the same lines since, and what main was then counts. What main took back is
-// not on main. null: none, or git before 2.38, which cannot tell.
+// The newest commit of a branch whose content main has now: a squash has other commits, so what counts is that merging it changes
+// nothing. One that conflicts does not count: main may have taken the work back, and only its leader can tell. null: none, or git
+// before 2.38, which cannot tell.
 function newestOnMain(root, tip) {
-  const lines = (...args) => git(root, ...args).out.split("\n").filter(Boolean);
-  const since = git(root, "merge-base", ORIGIN_MAIN, tip).out;
-  if (!since || since === tip) return null;
-  const files = git(root, "diff", "--name-only", "-z", since, tip).out.split("\0").filter(Boolean);
-  const merged = (into, commit) => git(root, "merge-tree", "--write-tree", into, commit);
   const now = git(root, "rev-parse", `${ORIGIN_MAIN}^{tree}`).out;
-  const states = files.length ? lines("log", "--first-parent", "--format=%H %T", `${since}..${ORIGIN_MAIN}`, "--", ...files).map((l) => l.split(" ")) : [];
   const isIn = (commit) => {
-    const { ok, out } = merged(ORIGIN_MAIN, commit);
-    return ok ? out === now : states.some(([sha, tree]) => merged(sha, commit).out === tree);
+    const merged = git(root, "merge-tree", "--write-tree", ORIGIN_MAIN, commit);
+    return merged.ok && merged.out === now;
   };
-  return lines("rev-list", "--topo-order", `${ORIGIN_MAIN}..${tip}`).find(isIn) ?? null;
+  return git(root, "rev-list", "--topo-order", `${ORIGIN_MAIN}..${tip}`).out.split("\n").filter(Boolean).find(isIn) ?? null;
 }
 
 // The task lines of the folder, and of main as this computer last got it.
@@ -2420,9 +2416,8 @@ function sinceThen(root, dir, { behind, data }) {
   const runs = readdirSync(runsDir).filter((id) => RUN_ID.test(id) && id >= behind).map((id) => readJson(path.join(runsDir, id, "run.json"))).filter(Boolean);
   const all = [...runs.flatMap((r) => [...r.tasks, ...(r.leftOut ?? [])]), ...vainOf(dir).flatMap((x) => x.tasks)];
   const lines = tasksOnMain(root);
-  const finished = (id) => lines.some((l) => l.id === id) && lines.every((l) => l.id !== id || l.checked || l.section === "Completed");
   const merged = new Set(all.filter((x) => x.status === "merged").map((x) => x.id));
-  const open = all.filter((x) => x.id && !merged.has(x.id) && !finished(x.id));
+  const open = all.filter((x) => x.id && !merged.has(x.id) && !finishedIn(lines, x.id));
   const together = (t, id) => t.depends?.includes(id) && data.tasks.some((x) => x.id === id);
   const missing = (t) => open.find((x) => x.id !== t.id && !together(t, x.id) && (t.depends?.includes(x.id) || (x.from && t.from && isAncestor(root, x.from.sha, t.from.sha) && !isAncestor(root, x.from.sha, ORIGIN_MAIN))))?.id;
   return { missing, going: (t) => merged.has(t.id), merged: all.filter((x) => x.status === "merged" && x.from).map((x) => x.from.sha) };
@@ -2439,7 +2434,11 @@ async function startWaiting(lastRoot, dir, entry) {
   const unread = await newestMain(root, BEGIN_MS);
   if (unread) return textOf(lang).runner.mainUnread(withoutLogin(unread));
   // Main is newer now than when it was handed over: it may have finished a task by itself, or name another one by that number.
-  const handed = existsSync(entry.transcript ?? "") ? handedTasks(entry, tasksHere(root), tasksOnMain(root)) : entry.data.tasks.map((task) => ({ task, why: null }));
+  // Without the conversation only the first can be told.
+  const onMain = tasksOnMain(root);
+  const handed = existsSync(entry.transcript ?? "")
+    ? handedTasks(entry, tasksHere(root), onMain)
+    : entry.data.tasks.map((task) => ({ task, why: finishedIn(onMain, task.id) ? { kind: "finished" } : null }));
   const plan = planOf(root, lang, { ...entry.data, tasks: handed.map((x) => x.task) }, { left: handed.map((x) => x.why), pins: entry.pins, ...sinceThen(root, dir, entry) });
   if (plan.error) return plan.none ? plan.leftOut.map((x) => lineOf(lang, x)).join("; ") : plan.error;
   const missing = unready(root, plan.tasks);

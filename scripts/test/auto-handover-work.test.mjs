@@ -360,21 +360,20 @@ const onFinishedLogin = (...later) => {
   t.branch("feat/cart", [["the cart", { "cart.js": "cart\n" }]], "feat/login");
   t.g("checkout", "-q", "main");
   t.mainMoves({ "login.js": "login\n", "TASKS.md": FINISHED(1) });
-  t.mainMoves({ "login.js": "login, changed on main since\n" });
   return t;
 };
 
-test("named-on-main: commits that a finished task's branch got after its merge come with the task built on them", async () => {
+test("carry-branch: commits that a finished task's branch got after its merge come with the task built on them", async () => {
   const t = onFinishedLogin(["later login", { "session.js": "session\n" }]);
   const said = await t.handsOver([task(1, { from: "feat/login" }), task(2, { from: "feat/cart" })]);
   assert.ok(said.includes(T.start.leftOutWhy.finished(true)), said);
   await t.ended();
   t.is({ "T-2": "merged" });
   assert.deepEqual(t.read("log-T-2").trim().split("\n"), ["the cart", "later login"]);
-  assert.deepEqual(["session.js", "cart.js", "login.js"].map(t.onMain), ["session\n", "cart\n", "login, changed on main since\n"]);
+  assert.deepEqual(["session.js", "cart.js"].map(t.onMain), ["session\n", "cart\n"]);
 });
 
-test("named-on-main: a branch built on a finished one that main has wholly brings only its own commits", async () => {
+test("carry-branch: a branch built on a finished one that main has wholly brings only its own commits", async () => {
   const t = onFinishedLogin();
   const said = await t.handsOver([task(1, { from: "feat/login" }), task(2, { from: "feat/cart" })]);
   assert.ok(said.includes(T.start.leftOutWhy.finished(false)) && !said.includes(T.start.leftOutWhy.finished(true)), said);
@@ -382,20 +381,42 @@ test("named-on-main: a branch built on a finished one that main has wholly bring
   t.is({ "T-2": "merged" });
   assert.equal(t.read("log-T-2").trim(), "the cart");
   assert.doesNotMatch(t.read("told-T-2"), /conflicts/);
-  assert.equal(t.onMain("login.js"), "login, changed on main since\n");
 });
 
-test("carry-branch: work that main took back again still comes with its branch", async () => {
+// main merges the login as one commit, takes it back, and has another line for the task in TASKS.md since when conflict is set.
+const takenBack = ({ conflict, commits }) => {
   const t = project();
-  t.branch("feat/login", [["the login", { "login.js": "login\n" }], ["a better login", { "login.js": "better login\n" }]]);
+  t.branch("feat/login", commits);
+  t.branch("feat/cart", [["the cart", { "cart.js": "cart\n" }]], "feat/login");
   t.g("checkout", "-q", "main");
-  t.mainMoves({ "login.js": "better login\n" }); // both in one commit
-  t.mainMoves({ "login.js": null });
-  await t.handsOver([task(1, { from: "feat/login" })]);
-  await t.ended();
-  t.is({ "T-1": "merged" });
-  assert.equal(t.onMain("login.js"), "better login\n");
-});
+  t.mainMoves(Object.assign({}, ...commits.map(([, files]) => files)));
+  t.mainMoves({ "login.js": null, "TASKS.md": conflict ? TASKS_MD.replace("Login ->", "Login: it broke the night ->") : TASKS_MD });
+  return t;
+};
+const ONE = [["the login", { "login.js": "login\n", "TASKS.md": FINISHED(1) }]];
+const TWO = [["the login", { "login.js": "login\n" }], ["a better login", { "login.js": "better login\n", "TASKS.md": FINISHED(1) }]];
+for (const [what, commits] of [["one commit", ONE], ["two commits", TWO]]) {
+  test(`carry-branch: work of ${what} that main took back again still comes with its branch`, async () => {
+    const t = takenBack({ conflict: false, commits });
+    await t.handsOver([task(1, { from: "feat/login" })]);
+    await t.ended();
+    t.is({ "T-1": "merged" });
+    assert.equal(t.onMain("login.js"), commits.at(-1)[1]["login.js"]);
+  });
+  for (const [n, branch] of [[1, "feat/login"], [2, "feat/cart"]]) {
+    test(`carry-branch: work of ${what} that main took back is not dropped from ${branch} when main also changed the same line`, async () => {
+      const t = takenBack({ conflict: true, commits });
+      // The leader keeps main's TASKS.md.
+      t.leader(`T-${n}`, `$(grep -om1 'git rebase [^\`]*' "$FAKE/told-T-${n}") || for i in 1 2 3; do git checkout --ours TASKS.md; git add TASKS.md; GIT_EDITOR=true git rebase --continue && break; done; work`);
+      await t.handsOver([task(n, { from: branch })]);
+      await t.ended();
+      t.is({ [`T-${n}`]: "merged" });
+      assert.match(t.read(`told-T-${n}`), /TASKS\.md/, "the leader hears of the conflict");
+      assert.equal(t.onMain("login.js"), commits.at(-1)[1]["login.js"]);
+      if (n === 2) assert.equal(t.onMain("cart.js"), "cart\n");
+    });
+  }
+}
 
 test("carry-branch: a secret in the history of the branch never leaves this computer", async () => {
   const t = project();
@@ -702,8 +723,8 @@ for (const [name, change, why] of [
   });
 }
 
-for (const [when, before] of [["before the handover", true], ["while it waits", false]]) {
-  test(`named-on-main: a task that somebody finishes on main ${when} is not started again at its turn`, async () => {
+for (const [when, before, gone] of [["before the handover", true], ["while it waits", false], ["while it waits and the conversation is gone", false, true]]) {
+  test(`queue-next: a task that somebody finishes on main ${when} is not started again at its turn`, async () => {
     const t = project();
     t.leader("T-1", "hold; work");
     await t.handsOver([task(1)]);
@@ -711,6 +732,7 @@ for (const [when, before] of [["before the handover", true], ["while it waits", 
     if (before) t.mainMoves({ "TASKS.md": FINISHED(2) });
     await t.handsOver([task(2), task(3)]);
     if (!before) t.mainMoves({ "TASKS.md": FINISHED(2) });
+    if (gone) rmSync(path.join(t.fake, "talk.jsonl"));
     t.flag("go-T-1");
     const run = await t.ended();
     t.is({ "T-3": "merged" });

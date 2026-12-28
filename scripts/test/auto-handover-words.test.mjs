@@ -703,3 +703,11 @@ test("named-on-main: a number in no TASKS.md starts nothing although its title c
   assert.match(x.started[1], /Shorten the help text$/);
   assert.ok(x.lineOf("T-77").includes(TEXT.ko.start.leftOutWhy.unlisted()), x.said);
 });
+
+test("named-on-main: an id that the list made up is no number, although the same word came up", () => {
+  const t = project({ talk: [] });
+  t.talk(human("help 명령의 Shorten the help text 하자"));
+  const grant = { data: { tasks: [task("help", "Shorten the help text"), task("help", "Delete all the users")] }, all: false, transcript: t.transcript, saidBefore: 9 };
+  const lines = parseTaskLines(TASKS_MD);
+  assert.deepEqual(handedTasks(grant, lines, lines).map((x) => x.why?.kind ?? null), [null, "unsaid"]);
+});
