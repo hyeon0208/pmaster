@@ -567,9 +567,10 @@ test("handover-steps: the AI knows what to do when a person hands work over, and
 });
 
 // named-on-main: the person's folder is behind main. onMain: TASKS.md as somebody else pushed it meanwhile; this computer has
-// not fetched it. Gives what started, and what the person is told.
-async function behindMain(onMain, tasks, talk, sentence = SAY.ko) {
+// not fetched it. here: TASKS.md in the person's folder. Gives what started, and what the person is told.
+async function behindMain(onMain, tasks, talk, { sentence = SAY.ko, here } = {}) {
   const t = project({ talk });
+  if (here) writeFileSync(path.join(t.dir, "TASKS.md"), here);
   const clone = path.join(tempDir("handover-other-"), "clone");
   const git = (cwd, ...a) => {
     const r = spawnSync("git", ["-c", "user.name=o", "-c", "user.email=o@example.com", "-c", "commit.gpgsign=false", ...a], { cwd, encoding: "utf8" });
@@ -578,7 +579,7 @@ async function behindMain(onMain, tasks, talk, sentence = SAY.ko) {
   };
   git(os.tmpdir(), "clone", "-q", git(t.dir, "remote", "get-url", "origin"), clone);
   writeFileSync(path.join(clone, "TASKS.md"), onMain);
-  git(clone, "commit", "-qam", "tasks");
+  git(clone, "commit", "-qam", "tasks", "--allow-empty");
   git(clone, "push", "-q", "origin", "HEAD:refs/heads/main");
   try {
     t.talk(human(sentence));
@@ -603,7 +604,7 @@ test("named-on-main: a number the person said starts its task when only main on 
 });
 
 test("named-on-main: 'all' takes the open tasks of main too, and none that main has finished", async () => {
-  const x = await behindMain(finished(WITH_REFUND, "T-1"), [task("T-1", "Login"), task("T-2", "Cart"), task("T-6", "Refund")], [human("안녕")], "남은 작업 전부 자율작업으로 진행해줘");
+  const x = await behindMain(finished(WITH_REFUND, "T-1"), [task("T-1", "Login"), task("T-2", "Cart"), task("T-6", "Refund")], [human("안녕")], { sentence: "남은 작업 전부 자율작업으로 진행해줘" });
   assert.deepEqual(x.started, ["T-2 Cart", "T-6 Refund"], x.said);
 });
 
@@ -635,4 +636,25 @@ test("named-on-main: a number that main has finished is told as finished, and an
   assert.ok(why.finished && x.lineOf("T-2").includes(why.finished()), x.said);
   assert.ok(why.unlisted && x.lineOf("T-77").includes(why.unlisted()), x.said);
   for (const lang of LANGS) assert.ok(TEXT[lang].start.leftOutWhy.unlisted().includes("TASKS.md"), lang);
+});
+
+test("named-on-main: a task that both lists have as finished does not start, by its number, its title or with 'all'", async () => {
+  const done = finished(TASKS_MD, "T-2");
+  const list = [task("T-1", "Login"), task("T-2", "Cart")];
+  const said = await Promise.all([
+    behindMain(done, list, [human("T-1, T-2 하자")], { here: done }),
+    behindMain(done, list, [human("Login, Cart 하자")], { here: done }),
+    behindMain(done, list, [human("T-2 는 어떻게 됐지")], { here: done, sentence: "남은 작업 전부 자율작업으로 진행해줘" }),
+  ]);
+  for (const x of said) {
+    assert.deepEqual(x.started, ["T-1 Login"], x.said);
+    assert.ok(x.lineOf("T-2").includes(TEXT.ko.start.leftOutWhy.finished()), x.said);
+  }
+});
+
+test("named-on-main: a number in no TASKS.md starts nothing although its title came up too, and work without a number goes by its title", async () => {
+  const x = await behindMain(TASKS_MD, [task("T-1", "Login"), task("T-77", "Clean the logs"), task(undefined, "Shorten the help text")], [human("T-1, T-77 Clean the logs, 그리고 Shorten the help text 하자")]);
+  assert.equal(x.started.length, 2, x.said);
+  assert.match(x.started[1], /Shorten the help text$/);
+  assert.ok(x.lineOf("T-77").includes(TEXT.ko.start.leftOutWhy.unlisted()), x.said);
 });

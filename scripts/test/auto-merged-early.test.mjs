@@ -167,6 +167,16 @@ async function quiet(step) {
     console.log = log;
   }
 }
+// Somebody else's change gets to main.
+function pushToMain(x, files) {
+  const g = gitIn(x.dir);
+  g("fetch", "-q", "origin");
+  g("reset", "-q", "--hard", "origin/main");
+  for (const [file, text] of Object.entries(files)) put(x.dir, file, text);
+  g("add", "-A");
+  g("commit", "-qm", "another change");
+  g("push", "-q", "origin", "HEAD:refs/heads/main");
+}
 const FIRST = { [CRITERIA]: criteria(), "order.js": big("order") };
 const FIX = { "fix.js": big("fix") };
 // Session 1 makes the task, session 2 fixes what the review found.
@@ -223,14 +233,7 @@ for (const [how, person] of [["", "merge-pr 1"], [" and GitHub deletes the branc
 
 test("early-fix-lands: main got another change in between, and only the later fix is moved onto it", async () => {
   const x = runnerFor(({ n, commit }) => {
-    if (n === 2) {
-      const g = gitIn(x.dir);
-      g("fetch", "-q", "origin");
-      g("reset", "-q", "--hard", "origin/main");
-      put(x.dir, "order.js", `${big("order")}changed on main\n`);
-      g("commit", "-qam", "another change of the same file");
-      g("push", "-q", "origin", "HEAD:refs/heads/main");
-    }
+    if (n === 2) pushToMain(x, { "order.js": `${big("order")}changed on main\n` });
     commit(n === 1 ? FIRST : FIX);
   }, { reviews: ['finds="x"; merge-pr 1', "closes=1"] });
   await x.go();
@@ -246,6 +249,28 @@ test("early-fix-lands: a person merges the old commit while the fix is being che
   landed(x);
   assert.deepEqual(x.run.merged.map((m) => m.pr), [2]);
   assert.equal(x.o("diff", "--name-only", x.read("merged-1"), x.read("merged-2")), "fix.js");
+});
+
+// main moved, so the runner put the branch on it before a person merged the commit that GitHub still had.
+const mergedAfterRebase = (second, checks = "") => {
+  const x = runnerFor(({ n, commit }) => {
+    if (n === 1) {
+      commit(FIRST);
+      commit({ "order.js": `${big("order")}and more\n` });
+    }
+    if (n === 2) pushToMain(x, { "other.js": "other\n" });
+    second({ n, x, commit });
+  }, { judged: false, reviews: ['finds="x"', "closes=1"], inChecks: `[ -f "$FAKE_LOGS/branch-1" ] && { merge-pr 1${checks}; }` });
+  return x;
+};
+
+test("early-fix-lands: a person merges the old commit after the runner has put the branch onto a newer main", async () => {
+  const x = mergedAfterRebase(({ n, commit }) => void (n === 2 && commit(FIX)));
+  await x.go();
+  assert.equal(x.task.status, "merged", x.task.heldReason);
+  assert.equal(x.told.length, 2, "no conflict for the leader");
+  assert.equal(x.o("diff", "--name-only", x.read("merged-1"), x.read("merged-2")), "fix.js");
+  assert.match(x.on("order.js"), /and more$/);
 });
 
 test("early-fix-lands: a person merges the old commit in the moment the fix is pushed", async () => {
@@ -323,6 +348,15 @@ test("early-nothing-left: an open critical finding goes to the leader once, then
   assert.equal(x.run.final.failed, null);
 });
 
+test("early-nothing-left: after a resume too the leader is told the open critical finding first, then the final check", async () => {
+  const x = await stopped('finds="it breaks at night"');
+  spawnSync("merge-pr", ["1"]);
+  const run = await resumed(x, '[ -f "$FAKE_LOGS/first" ] || echo "$told" > "$FAKE_LOGS/first"');
+  assert.equal(run.tasks[0].status, "merged", run.tasks[0].heldReason ?? run.error);
+  assert.match(x.read("first"), /it breaks at night/);
+  assert.match(x.read("asked-2"), /it breaks at night/);
+});
+
 test("early-nothing-left: open findings of two tasks stay two in the final check, although both tasks count theirs from 1", () => {
   const x = runnerFor(() => {});
   const review = (sha, title) => ({ ok: true, kind: "claude", sha, round: 1, findings: [{ id: "bugs-1-r1-1", severity: "critical", title }], resolved: [] });
@@ -396,6 +430,43 @@ test("early-resume: a merged commit that is not the one the runner began to merg
   }
 });
 
+for (const how of ["stopped", "cut off"]) {
+  test(`early-resume: a merge that was ${how} before it began does not make a person's later merge the runner's`, async () => {
+    const x = runnerFor(({ commit }) => void commit(FIRST));
+    const { log } = x.r;
+    x.r.log = function (e) {
+      if (e.step === "merge") setStop(x.r.dir, "person typed /pmx-auto stop");
+      return log.call(this, e);
+    };
+    await x.go();
+    const [first] = x.task.shas;
+    assert.deepEqual([x.task.status, x.task.pr, x.read("merged-1")], ["working", 1, null], "control: stopped right before the merge");
+    if (how === "cut off") x.task.mergeStarted = first;
+    x.r.save();
+    await resumed(x, `${LEADER_FIXES}; echo "now person typed /pmx-auto stop" > "${x.r.p.stop}"`);
+    assert.equal(x.o("rev-parse", BRANCH), first, "control: stopped before the fix was pushed");
+    spawnSync("merge-pr", ["1"]);
+    const run = await resumed(x, "");
+    const [task] = run.tasks;
+    assert.equal(task.status, "merged", task.heldReason ?? run.error);
+    assert.match(x.on("fix.js"), /fix/);
+    assert.deepEqual([task.mergedEarly?.[0].pr, run.merged.map((m) => m.pr)], [1, [2]]);
+  });
+}
+
+test("early-resume: a task that was on hold already gets the branch with its later fix named", async () => {
+  const x = await stopped();
+  const wt = x.r.workDir("wt", "T-1");
+  put(wt, "fix.js", FIX["fix.js"]);
+  gitIn(wt)("add", "-A");
+  gitIn(wt)("commit", "-qm", "fix");
+  Object.assign(x.task, { status: "held", heldReason: "over 4 hours of work", noRetry: true });
+  x.r.save();
+  spawnSync("merge-pr", ["1"]);
+  const [task] = (await resumed(x, "")).tasks;
+  assert.deepEqual([task.status, task.mergedEarly?.[0].pr, task.localBranch], ["held", 1, `auto/${RUN}/T-1`]);
+});
+
 // ---------- early-report ----------
 
 const early = [{ pr: 7, url: "u", head: "a".repeat(40), mergeCommit: "b".repeat(40) }];
@@ -423,6 +494,45 @@ test("early-report: a task held afterwards does not say that nothing is on main,
     assert.ok(body.includes(w.onBranch("auto/x/T-1")), lang);
     assert.ok(body.includes("#7"), lang);
   }
+});
+
+test("early-report: a held task with nothing fixed later says so, and tells only what was open in the merged commit", async () => {
+  const x = runnerFor(({ n, commit }) => {
+    if (n < 3) commit(n === 1 ? FIRST : FIX);
+    if (n === 3) x.task.leaderBlocked = "no key";
+  }, { reviews: ['finds="fixed before the merge"', 'closes=1; finds="open at the merge"; merge-pr 1'] });
+  await x.go();
+  assert.equal(x.task.status, "held");
+  for (const lang of LANGS) {
+    const w = textOf(lang).report;
+    const body = problemsOf(lang, buildReport({ ...x.run, lang, startedAt: "2026-12-28T00:00:00Z" }, { repo: "o/r" }).body);
+    assert.ok(body.includes(w.earlyNone) && !body.includes(w.earlyLeft), `${lang}: ${body}`);
+    assert.ok(body.includes(`${w.earlyFound}open at the merge`), `${lang}: ${body}`);
+    assert.ok(!body.includes("fixed before the merge"), lang);
+  }
+  assert.deepEqual(x.r.openBefore().flatMap((r) => r.findings).map((f) => f.title), ["open at the merge"]);
+});
+
+test("early-report: of a held task a finding stays told when its fix came after the merge, and one about that fix is not on main", async () => {
+  const x = runnerFor(({ n, commit }) => {
+    if (n < 3) commit(n === 1 ? FIRST : FIX);
+    if (n === 3) x.task.leaderBlocked = "no key";
+  }, { reviews: ['finds="open at the merge"; merge-pr 1', 'closes=1; finds="wrong in the fix"'] });
+  await x.go();
+  assert.deepEqual([x.task.status, x.task.localBranch], ["held", `auto/${RUN}/T-1`]);
+  const w = textOf("en").report;
+  const { body } = buildReport({ ...x.run, startedAt: "2026-12-28T00:00:00Z" }, { repo: "o/r" });
+  assert.ok(body.includes(`${w.earlyFound}open at the merge`), body);
+  assert.ok(!body.includes(`${w.earlyFound}wrong in the fix`), body);
+  assert.deepEqual(x.r.openBefore().flatMap((r) => r.findings).map((f) => f.title), ["open at the merge"]);
+});
+
+test("early-report: commits that the runner only put onto a newer main are no later fix", async () => {
+  const x = mergedAfterRebase(({ n, x: { task } }) => {
+    if (n === 3) task.leaderBlocked = "no key";
+  }, '; echo "verify: NOT VERIFIED"; exit 1');
+  await x.go();
+  assert.deepEqual([x.task.status, x.task.mergedEarly?.length, x.task.localBranch], ["held", 1, null]);
 });
 
 test("early-report: a critical finding that got into main open is told, a security one without its text in public", () => {

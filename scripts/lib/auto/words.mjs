@@ -136,18 +136,18 @@ function pick(task, { said, all, here, onMain }) {
   };
   const own = lineIn(here, id);
   const main = lineIn(onMain, id);
-  // A number alone says nothing about a task that is not written down there.
-  if (!own && !main) return { task, why: named(task?.title) ? null : { kind: number ? "unlisted" : "unsaid" } };
+  // A number that nobody wrote down does not start, whatever title the list gives it. Work without one goes by its title.
+  if (!own && !main && number) return { task, why: { kind: "unlisted" } };
+  if (!own && !main) return { task, why: named(task?.title) ? null : { kind: "unsaid" } };
   // A leader begins at main, or at the person's branch (from).
   const line = task.from ? own ?? main : main ?? own;
   const listed = { ...task, id, title: line.title };
   const cameUp = number || [own, main].some((l) => l && named(l.title));
   if (!cameUp && !all) return { task: listed, why: { kind: "unsaid" } };
-  if (main && isFinished(main) && !(own && isFinished(own))) return { task: listed, why: { kind: "finished" } };
+  if (main && isFinished(main)) return { task: listed, why: { kind: "finished" } };
   const twoTitles = own && main && !task.from && squash(own.title) !== squash(main.title);
   if (twoTitles && !named(main.title, own.title)) return { task: listed, why: { kind: "twoTitles", of: [own.title, main.title] } };
-  const open = [own, main].every((l) => !l || !isFinished(l));
-  return { task: listed, why: cameUp || open ? null : { kind: "unsaid" } };
+  return { task: listed, why: cameUp || !(own && isFinished(own)) ? null : { kind: "unsaid" } };
 }
 
 // Called by the guard for the plain command: the reason it may not run, or null after writing what it may start with. The

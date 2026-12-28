@@ -38,8 +38,8 @@ const placeOf = (f) => (f.file ? ` (${textFor(f)(`${f.file}${f.line ? `:${f.line
 
 const isSecurity = (f) => f.perspective === "security";
 // The critical findings that a pull request merged early (T-216) may have brought to main. Closed ones too while the task is not
-// merged: their fix is not on main.
-const onMain = (t) => (t.mergedEarly ? (t.findings ?? []).filter((f) => f.severity === "critical" && (!f.closed || t.status !== "merged")) : []);
+// merged: their fix may not be on main. onMain: false says that it is, or that the finding is about a later commit (heldAfterEarly).
+const onMain = (t) => (t.mergedEarly ? (t.findings ?? []).filter((f) => f.severity === "critical" && (t.status === "merged" ? !f.closed : f.onMain !== false)) : []);
 
 // task fields used: id, title, why, status, pr, prUrl, mergeCommit, heldReason, files[{file, note, from, to}],
 // decisions[{what, why}], findings[{severity, title, fixedIn?, kept?}], unverified[string], checks, attempts[string],
@@ -132,7 +132,8 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   for (const t of tasks.filter((x) => x.mergedEarly)) {
     const merges = t.mergedEarly.map((m) => `${prLink(m.pr)} (${String(m.mergeCommit ?? "").slice(0, 7)})`).join(", ");
     const later = laterPr(t);
-    const rest = t.status === "merged" ? (later ? w.earlyLater(prLink(later)) : w.earlyNone) : later ? w.earlyOpen(prLink(later)) : w.earlyLeft;
+    const nothingLater = t.status === "merged" || (t.status === "held" && !t.localBranch && !t.uncommitted);
+    const rest = later ? w[t.status === "merged" ? "earlyLater" : "earlyOpen"](prLink(later)) : nothingLater ? w.earlyNone : w.earlyLeft;
     problems.push([w.early(`${t.id} ${t.title}`), [`${w.happened}${w.earlyWhat(merges)}`, `${w.effect}${rest}`, ...onMain(t).map((f) => `${w.earlyFound}${place(f)}`), `${w.next}${w.earlyNext}`]]);
   }
   const notRun = Object.entries(run.mainNotRun ?? {});
