@@ -4,9 +4,8 @@
 // environment says nobody is there. The hook input says which file that is, so only the hook (guard.mjs) can judge it; the
 // guard keeps the agent from writing transcripts. What the sentence means is the model's to judge: the words here are wide
 // and only keep out a question or an order that is no handing over.
-import { closeSync, existsSync, openSync, readFileSync, realpathSync } from "node:fs";
+import { closeSync, openSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { readTaskLines } from "../task-records.mjs";
 import { linesOf } from "../transcript-lines.mjs";
 import { paths, readJson, stateDir, writeJson } from "./state.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
@@ -82,15 +81,9 @@ export function typedCommand(file, words, since) {
   return conversation(file).some((x) => x.by === "person" && x.command === "pmx-auto" && x.text.trim() === words && Date.parse(x.at) >= from);
 }
 
+// For comparing: one line, without a difference in spaces or capitals.
 const squash = (x) => String(x ?? "").replace(/\s+/g, " ").trim().toLowerCase();
-// listed: whether TASKS.md has the task's number. A number alone says nothing about a task that is not written down there.
-function cameUp({ id, title }, listed, said) {
-  const number = new RegExp(`(?<![\\w-])${String(id).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-]*\\d)`, "i");
-  const name = squash(title).replace(/…$/, "");
-  return said.some((x) => (listed && number.test(x.text)) || (name.length > 2 && squash(x.text).includes(name)));
-}
-
-// The sentence of the person that hands work over: { words, at, all, before } (before: what was said until then), or
+// The sentence of the person that hands work over: { words, at, all, before } (before: how much of said there is until then), or
 // { no: the reason's name in the texts }.
 function handedOver(said, { now = Date.now() } = {}) {
   if (!said.some((x) => x.by === "person")) return { no: "noTranscript" };
@@ -100,7 +93,7 @@ function handedOver(said, { now = Date.now() } = {}) {
   if (sentences.slice(last + 1).some((x) => takesBack(x.s))) return { no: "takenBack" };
   const { whole, i } = sentences[last];
   if (now - Date.parse(said[i].at) > VALID_MS) return { no: "old" };
-  return { words: withoutPasted(said[i].text).trim(), at: said[i].at, all: ALL.test(whole), before: said.slice(0, i + 1) };
+  return { words: withoutPasted(said[i].text).trim(), at: said[i].at, all: ALL.test(whole), before: i + 1 };
 }
 
 // Why words said at this time start nothing any more, by the reason's name in the texts; null while they still count.
@@ -120,14 +113,41 @@ export function listFile(cwd, file) {
   }
 }
 
-// A task TASKS.md has goes by its title there: the model wrote this list, and nobody sees it before the start.
-function named(root, list) {
-  const lines = existsSync(path.join(root, "TASKS.md")) ? readTaskLines(root) : [];
-  return list.map((task) => {
-    const id = String(task?.id).replace(/[^\w-]/g, "").toUpperCase(); // also without characters nobody sees
-    const line = lines.find((l) => l.id === id);
-    return { task: line ? { ...task, id, title: line.title } : task, listed: Boolean(line) };
-  });
+const isFinished = (line) => line.checked || line.section === "Completed";
+// The line of a number in one TASKS.md: the open one, if it is there twice.
+const lineIn = (lines, id) => lines.find((l) => l.id === id && !isFinished(l)) ?? lines.find((l) => l.id === id);
+
+// What the person handed over, for each task of the list that the hook kept (grant): { task, why }, why: null, or why it does
+// not start. Only what came up in the conversation before their words does; with "all", also every task that is still open.
+// here, onMain: the task lines of TASKS.md in their folder and on main as GitHub has it now, since the folder may be behind
+// (T-216). A listed task goes by its title there: the model wrote the list, and nobody sees it before the start.
+export function handedTasks({ data, all, transcript, saidBefore }, here, onMain) {
+  const said = conversation(transcript).slice(0, saidBefore).map((x) => squash(x.text));
+  return data.tasks.map((task) => pick(task, { said, all, here, onMain }));
+}
+
+function pick(task, { said, all, here, onMain }) {
+  const id = String(task?.id ?? "").replace(/[^\w-]/g, "").toUpperCase(); // also without characters nobody sees
+  const number = Boolean(id) && said.some((text) => new RegExp(`(?<![\\w-])${id}(?![\\w-]*\\d)`, "i").test(text));
+  // longer: a title that this one may only be a part of.
+  const named = (title, longer = "") => {
+    const [name, other] = [title, longer].map((x) => squash(x).replace(/…$/, ""));
+    return name.length > 2 && said.some((text) => (other.includes(name) ? text.replaceAll(other, " ") : text).includes(name));
+  };
+  const own = lineIn(here, id);
+  const main = lineIn(onMain, id);
+  // A number alone says nothing about a task that is not written down there.
+  if (!own && !main) return { task, why: named(task?.title) ? null : { kind: number ? "unlisted" : "unsaid" } };
+  // A leader begins at main, or at the person's branch (from).
+  const line = task.from ? own ?? main : main ?? own;
+  const listed = { ...task, id, title: line.title };
+  const cameUp = number || [own, main].some((l) => l && named(l.title));
+  if (!cameUp && !all) return { task: listed, why: { kind: "unsaid" } };
+  if (main && isFinished(main) && !(own && isFinished(own))) return { task: listed, why: { kind: "finished" } };
+  const twoTitles = own && main && !task.from && squash(own.title) !== squash(main.title);
+  if (twoTitles && !named(main.title, own.title)) return { task: listed, why: { kind: "twoTitles", of: [own.title, main.title] } };
+  const open = [own, main].every((l) => !l || !isFinished(l));
+  return { task: listed, why: cameUp || open ? null : { kind: "unsaid" } };
 }
 
 // Called by the guard for the plain command: the reason it may not run, or null after writing what it may start with. The
@@ -150,10 +170,10 @@ export function grantHandover(input, env, root) {
   } catch (e) {
     return t.no.list(e.message);
   }
-  const list = named(root, [].concat(Array.isArray(data) ? data : data?.tasks ?? []));
+  // Which tasks came up is worked out by the command (handedTasks): main's newest TASKS.md is not here yet.
   writeJson(p.handover(from), {
-    root, sessionId: input.session_id, words: found.words, saidAt: found.at, all: found.all,
-    data: { ...(Array.isArray(data) ? {} : data), tasks: list.map((x) => x.task) }, cameUp: list.map((x) => cameUp(x.task ?? {}, x.listed, found.before)), at: new Date().toISOString(),
+    root, sessionId: input.session_id, words: found.words, saidAt: found.at, all: found.all, transcript: input.transcript_path, saidBefore: found.before,
+    data: { ...(Array.isArray(data) ? {} : data), tasks: [].concat(Array.isArray(data) ? data : data?.tasks ?? []) }, at: new Date().toISOString(),
   });
   return null;
 }

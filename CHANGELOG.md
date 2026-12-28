@@ -29,6 +29,11 @@
   - A branch that changes `.github/`, `workflow.config.json` or `.claude/settings.json` is left out: only a person changes these. When such a change comes into work that goes on from a branch during the run, the task is held and not pushed.
   - Every commit of the branch has to pass the secret scan before anything is pushed. Otherwise the task is held. Such work does not start on a computer without `gitleaks`.
 - Work that you hand over in words while autonomous work is running waits, and starts by itself when that run is done. `/pmx-auto status` shows what waits, and `/pmx-auto stop` ends both. When the run before it is stopped, fails or meets the usage limit, the waiting work is not started and you are told.
+- When you merge a pull request that `/pmx-auto` is still working on, what it fixes afterwards is no longer lost. It opens a new pull request from the newest `main` with only the later fixes, checks and reviews it as usual, and merges it. Before, the fixes stayed on a branch of your computer, or the report called the task merged without them.
+  - The new pull request and the report name the one you merged. When nothing was left to fix, the task ends without a new one.
+  - A critical finding that was still open is in the report, and the final check looks at it. For a security finding in a public repository the issue says only that there is one.
+- A task that you hand over by its number starts when only `main` on GitHub lists it. Before, it was left out as "not in this conversation" when your folder was behind `main`. The same goes for "all".
+  - When `main` has the number as finished, has another title for it, or nobody lists it, the task is left out and you are told which of these it is.
 - WEAKER: `/pmx-auto` starts when your folder has uncommitted files. They stay as they are and are not part of the work. Before, it did not start.
 - `/pmx-auto` takes its runner and checking tools from `main` on GitHub. Before, it copied them from your folder, so changes that nobody had reviewed could judge the work.
   - `git.autoMerge` has to be on in `main` too, not only in your folder. A start fetches `main` first, so a change you just merged counts.

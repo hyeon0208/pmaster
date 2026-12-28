@@ -36,11 +36,17 @@ const textFor = (f) => (f.id?.startsWith("unkept-") ? asCode : cell);
 export const titleOf = (f) => textFor(f)(f.title);
 const placeOf = (f) => (f.file ? ` (${textFor(f)(`${f.file}${f.line ? `:${f.line}` : ""}`)})` : "");
 
+const isSecurity = (f) => f.perspective === "security";
+// The critical findings that a pull request merged early (T-216) may have brought to main. Closed ones too while the task is not
+// merged: their fix is not on main.
+const onMain = (t) => (t.mergedEarly ? (t.findings ?? []).filter((f) => f.severity === "critical" && (!f.closed || t.status !== "merged")) : []);
+
 // task fields used: id, title, why, status, pr, prUrl, mergeCommit, heldReason, files[{file, note, from, to}],
 // decisions[{what, why}], findings[{severity, title, fixedIn?, kept?}], unverified[string], checks, attempts[string],
 // blocks[{tool, path, reason}] (refused tool calls), leaderBlocked (the leader's BLOCKED: reason), localBranch and
 // uncommitted (where a blocked task's work is), unkept (a resume found the hold only in run.json), detail and toldSecurity (the leader was given security details),
 // failedChecks (frozen checks that did not pass: check-logs.mjs), codexReplaced (why Claude took the subscribed Codex's seat)
+// mergedEarly[{pr, url, head, mergeCommit}] (its pull requests that somebody merged before the runner did).
 // Of the run: others[{sha, title}] (commits on main that it did not merge), mainNotRun{commit of main: names of checks}.
 export function buildReport(run, { repo, now = new Date().toISOString(), publicRepo = false, final = null } = {}) {
   const w = textOf(run.lang).report;
@@ -54,7 +60,10 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   const failCount = held.length + skipped.length + (final?.failed ? 1 : 0);
   const title = w.title(dateOf(run.startedAt), merged.length, failCount, !finished);
   // The leader of a task that is not merged may repeat the security details it was given: its words stay in the local copy.
-  const localOnly = (t) => publicRepo && t.status !== "merged" && Boolean(t.detail || t.toldSecurity);
+  // One of which somebody merged a part early counts as open too while a security finding of it is on main.
+  const localOnly = (t) => publicRepo && Boolean((t.status !== "merged" && (t.detail || t.toldSecurity)) || onMain(t).some(isSecurity));
+  const prLink = (pr) => `[#${pr}](${url(`pull/${pr}`)})`;
+  const place = (f) => (publicRepo && isSecurity(f) ? w.securityLocal : `${titleOf(f)}${placeOf(f)}`);
   // Test names a leader wrote may tell a security problem it was given.
   const told = publicRepo && [...tasks, { detail: final?.secret?.length }].some((t) => t.detail || t.toldSecurity);
   const names = (c) => (told ? w.securityLocal : failedText(c, { limit: NAMES_SHOWN, words: w.more }));
@@ -71,7 +80,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   for (const t of order) {
     const pr = t.pr ? `[#${t.pr}](${url(`pull/${t.pr}`)})` : "";
     const code = t.pr ? `[${w.filesChanged(t.files?.length ?? "?")}](${url(`pull/${t.pr}/files`)})` : "";
-    const what = t.status === "merged" ? t.summary ?? t.title : t.status === "held" ? w.held : t.status === "skipped" ? w.skipped : w.notYet;
+    const what = t.status === "merged" ? (localOnly(t) ? t.title : t.summary ?? t.title) : t.status === "held" ? w.held : t.status === "skipped" ? w.skipped : w.notYet;
     L.push(`| ${STATUS[t.status] ?? t.status} | ${cell(`${t.id} ${t.title}`)} | ${cell(what)} | ${pr} | ${code} |`);
   }
   // Work handed over in words had no start screen: what was picked and left out, with the reasons, is checked here.
@@ -82,9 +91,11 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   }
   L.push("", w.problems, "");
   const problems = [];
+  // The pull request that is not one of those merged early.
+  const laterPr = (t) => (t.mergedEarly?.some((m) => m.pr === t.pr) ? null : t.pr);
   if (final?.failed) problems.push([w.finalFailed, [`${w.happened}${final.failed}`, ...(final.failedCheck ? [`${w.failedChecks}${checkLine(final.failedCheck, names(final.failedCheck))}`] : []), `${w.effect}${w.finalEffect}`, `${w.next}${w.finalNext}`]]);
   for (const t of held) {
-    const rows = [`${w.happened}${t.heldReason}`, `${w.effect}${w.heldEffect(t.pr && `[#${t.pr}](${url(`pull/${t.pr}`)})`)}`];
+    const rows = [`${w.happened}${t.heldReason}`, `${w.effect}${w[t.mergedEarly ? "heldPart" : "heldEffect"](laterPr(t) && prLink(t.pr))}`];
     if (t.blocks?.length) rows.push(`${w.blocked}${t.blocks.map((b) => cell(`${b.tool}${b.path ? ` ${b.path}` : ""}: ${b.reason}`)).join(" / ")}`);
     if (t.leaderBlocked) rows.push(`${w.leader}${localOnly(t) ? w.securityLocal : cell(t.leaderBlocked)}`);
     if (t.localBranch) rows.push(`${w.work}${w.onBranch(t.localBranch)}`);
@@ -92,7 +103,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     if (t.attempts?.length) rows.push(`${w.tried}${t.attempts.map((a, i) => `${"①②③④⑤⑥⑦⑧⑨"[i] ?? i + 1} ${a}`).join(" ")}`);
     rows.push(...checkLines(t).map((l) => `${w.failedChecks}${l}`));
     const open = (t.findings ?? []).filter((f) => f.severity === "critical" && !f.closed);
-    for (const f of open) rows.push(`${w.code}${publicRepo && f.perspective === "security" ? w.securityLocal : `${titleOf(f)}${placeOf(f)}`}`);
+    for (const f of open) rows.push(`${w.code}${place(f)}`);
     if (t.unkept) rows.push(`${w.unkept}${w.unkeptWhat}`);
     rows.push(`${w.next}${w.again(t.id)}`);
     problems.push([w.notMerged(`${t.id} ${t.title}`), rows]);
@@ -117,6 +128,12 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     // A merge whose answer never came may be among them.
     const unknown = tasks.filter((t) => t.status === "working" && t.mergeStarted && t.pr).map((t) => `#${t.pr}`);
     problems.push([w.others, [`${w.happened}${w.othersWhat(named.join(", "), run.others.length - named.length)}`, ...(unknown.length ? [w.othersUnknown(unknown.join(", "))] : []), `${w.effect}${w.othersEffect}`, `${w.next}${w.othersNext}`]]);
+  }
+  for (const t of tasks.filter((x) => x.mergedEarly)) {
+    const merges = t.mergedEarly.map((m) => `${prLink(m.pr)} (${String(m.mergeCommit ?? "").slice(0, 7)})`).join(", ");
+    const later = laterPr(t);
+    const rest = t.status === "merged" ? (later ? w.earlyLater(prLink(later)) : w.earlyNone) : later ? w.earlyOpen(prLink(later)) : w.earlyLeft;
+    problems.push([w.early(`${t.id} ${t.title}`), [`${w.happened}${w.earlyWhat(merges)}`, `${w.effect}${rest}`, ...onMain(t).map((f) => `${w.earlyFound}${place(f)}`), `${w.next}${w.earlyNext}`]]);
   }
   const notRun = Object.entries(run.mainNotRun ?? {});
   if (notRun.length) {
@@ -154,7 +171,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     }
     if (t.decisions?.length) L.push(`${w.decided}${t.decisions.map((d) => `${cell(d.what)}${d.why ? w.because(cell(d.why)) : ""}`).join("; ")}`);
     const crit = (t.findings ?? []).filter((f) => f.severity === "critical");
-    if (crit.length) L.push(`${w.fixed}${crit.map((f) => `${w.critical} ${publicRepo && f.perspective === "security" && !f.closed ? w.securityFinding : `${titleOf(f)}${placeOf(f)}`}${f.fixedIn ? ` → [${w.fixCommit}](${url(`commit/${f.fixedIn}`)})` : f.closed ? w.closed : w.open}`).join("; ")}`);
+    if (crit.length) L.push(`${w.fixed}${crit.map((f) => `${w.critical} ${publicRepo && isSecurity(f) && (!f.closed || onMain(t).includes(f)) ? w.securityFinding : `${titleOf(f)}${placeOf(f)}`}${f.fixedIn ? ` → [${w.fixCommit}](${url(`commit/${f.fixedIn}`)})` : f.closed ? w.closed : w.open}`).join("; ")}`);
     L.push(w.checks(t.checks?.verify ?? "?", t.checks?.audit ?? "?", t.ci?.state ?? "?", t.round ?? 0, t.reviewers));
     if (t.codexReplaced) L.push(w.codexReplaced(cell(t.codexReplaced)));
     if (t.status === "merged") L.push(...checkLines(t).map((l) => `${w.failedBefore}${l}`));

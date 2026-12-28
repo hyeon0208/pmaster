@@ -26,7 +26,7 @@
 - [앱 목록](architecture/app-list.md): 앱이 어디에 있는지 아는 법: 설정의 앱 목록, 목록이 없는 프로젝트, 기본 검사, 연결할 때 앱을 찾는 법, 디자인 폴더
 - [자율 작업: 이어받기와 줄 서기](architecture/autonomous-handover.md): 자율 작업이 어디서 무엇으로 언제 시작하나: 하던 브랜치 이어받기, main의 검사 도구로 시작하기, 도는 실행 뒤에 줄 서기
 - [자율 작업: 따로 만든 저장소에서 판정하기](architecture/autonomous-judging.md): 자율 작업이 커밋을 따로 만든 저장소에서 판정하는 법: 저장소 만들기, 거기서 git이 보여 주는 것, 진짜 커밋 읽기
-- [자율 작업: 머지 관문 (`scripts/lib/auto/gate.mjs`)](architecture/autonomous-merge-gate.md): 자율 작업이 머지해도 되는지 판정하는 법: 조건, CI를 보는 법, main 읽기, 완료 기준, 막힘으로 끝난 작업, 되돌리기
+- [자율 작업: 머지 관문 (`scripts/lib/auto/gate.mjs`)](architecture/autonomous-merge-gate.md): 자율 작업이 머지해도 되는지 판정하는 법: 조건, CI를 보는 법, main 읽기, 완료 기준, 사람이 먼저 머지한 PR, 막힘으로 끝난 작업, 되돌리기
 - [자율 작업: 함께 만들기와 함께 쓰는 .git](architecture/autonomous-parallel.md): 자율 작업이 겹치지 않는 작업을 함께 만드는 법: 겹침, 머지 차례, 바뀐 git 설정 되돌리기, 실행기가 origin에 닿는 길
 - [자율 작업: 이어 가기 (`/pmx-auto resume`)](architecture/autonomous-resume.md): 멈춘 자율 작업을 이어 가는 법: 봉인한 상태, 되살리는 지적과 보류, 재개 때 확인하는 완료 기준, 재개하지 않는 때
 - [자율 작업: 검토자](architecture/autonomous-review.md): 자율 작업의 검토자: 몇 명이 무엇을 보나, 위험한 작업, 구독 중인 Codex, 답을 세는 조건, 지적을 닫는 법, 최종 점검

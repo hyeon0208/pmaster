@@ -94,7 +94,7 @@ n=$(grep -c x "$FAKE_LOGS/reviews")
 echo "$told" > "$FAKE_LOGS/asked-$n"
 finds= closes= resolved=
 [ -f "$FAKE_LOGS/review-$n" ] && . "$FAKE_LOGS/review-$n" >&2
-[ -n "$closes" ] && resolved=$(grep -oE '[a-z]+-[0-9]+-r[0-9]+-[0-9]+' <<< "$told" | sort -u | sed 's/.*/{"id":"&","verdict":"fixed","reason":"seen"}/' | paste -sd, -)
+[ -n "$closes" ] && resolved=$(grep -oE '[A-Za-z0-9-]*[a-z]+-[0-9]+-r[0-9]+-[0-9]+' <<< "$told" | sort -u | sed 's/.*/{"id":"&","verdict":"fixed","reason":"seen"}/' | paste -sd, -)
 [ -n "$finds" ] && finds="{\\"severity\\":\\"critical\\",\\"title\\":\\"$finds\\",\\"detail\\":\\"it breaks\\",\\"perspective\\":\\"bugs\\"}"
 echo '{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":{"findings":['"$finds"'],"resolved":['"$resolved"']}}'
 `);
@@ -321,6 +321,27 @@ test("early-nothing-left: an open critical finding goes to the leader once, then
   assert.match(x.read("asked-2"), /it breaks at night/);
   assert.equal(x.run.final.criticals, 0, "closed there");
   assert.equal(x.run.final.failed, null);
+});
+
+test("early-nothing-left: open findings of two tasks stay two in the final check, although both tasks count theirs from 1", () => {
+  const x = runnerFor(() => {});
+  const review = (sha, title) => ({ ok: true, kind: "claude", sha, round: 1, findings: [{ id: "bugs-1-r1-1", severity: "critical", title }], resolved: [] });
+  const task = (id, sha) => ({ id, shas: [sha], status: "merged", pr: 1, mergedEarly: [{ pr: 1, head: sha }], findings: [{ id: "bugs-1-r1-1", severity: "critical", closed: false }] });
+  x.run.tasks = [task("T-1", "a"), task("T-2", "b"), { ...task("T-3", "c"), pr: 3, findings: [{ id: "bugs-1-r1-1", severity: "critical", closed: true }] }];
+  x.r.reviews = { "T-1": [review("a", "one")], "T-2": [review("b", "two")], "T-3": [review("c", "fixed later")] };
+  const open = x.r.openBefore().flatMap((y) => y.findings);
+  assert.deepEqual(open.map((f) => f.title), ["one", "two"], "not the one that a later pull request fixed");
+  assert.equal(new Set([...open.map((f) => f.id), "bugs-1-r1-1"]).size, 3, "nor is one taken for a finding of the final check itself");
+});
+
+test("early-nothing-left: a critical finding from right before a cut-off is told, and a security one keeps its words local", () => {
+  const x = runnerFor(() => {}, { more: { status: "working", shas: ["a"], pr: 1, prUrl: "u", summary: "the leader's words", mergedEarly: [{ pr: 1, url: "u", head: "a", mergeCommit: undefined }] } });
+  x.r.answers = { "a/x.json": { sha: "a", round: 1, ok: true, findings: [{ id: "security-1-r1-1", severity: "critical", title: "Anyone can cancel", perspective: "security" }], resolved: [] } };
+  quiet(() => x.r.endEarly(x.task, x.run.startMain));
+  const { body } = buildReport({ ...x.run, startedAt: "2026-12-28T00:00:00Z" }, { repo: "o/r", publicRepo: true });
+  assert.equal(x.task.status, "merged");
+  for (const secret of ["Anyone can cancel", "the leader's words"]) assert.ok(!body.includes(secret), secret);
+  assert.ok(body.includes(textOf("en").report.securityLocal));
 });
 
 test("early-nothing-left: a task that is held afterwards still has main's newest CI watched and the final check", async () => {

@@ -65,7 +65,7 @@ case "$*" in
     echo '${checks("success")}' ;;
   "pr merge"*) git -C "$FAKE/project" push -q origin "$last:refs/heads/main" && echo "$last" > "$FAKE/merged-$3" ;;
   "pr view"*)
-    flag kill-merged && kill -9 $PPID
+    [ -f "$FAKE/merged-$3" ] && flag kill-merged && kill -9 $PPID
     n=$(grep -nxF -- "$3" "$FAKE/prs" | cut -d: -f1)
     [ -n "$n" ] && echo "{\\"number\\":$n,\\"url\\":\\"https://example.com/o/r/pull/$n\\",\\"state\\":\\"OPEN\\"}"
     [ -f "$FAKE/merged-$3" ] && echo "{\\"state\\":\\"MERGED\\",\\"mergeCommit\\":{\\"oid\\":\\"$(cat "$FAKE/merged-$3")\\"}}" ;;
