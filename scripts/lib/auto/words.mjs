@@ -83,16 +83,17 @@ export function typedCommand(file, words, since) {
 }
 
 const squash = (x) => String(x ?? "").replace(/\s+/g, " ").trim().toLowerCase();
-// listed: whether TASKS.md has the task's number. A number alone says nothing about a task that is not written down there.
-function cameUp({ id, title }, listed, said) {
+const nameOf = (title) => squash(title).replace(/…$/, "");
+// Whether a task's number and its title came up in what was said.
+function cameUp({ id, title }, said) {
   const number = new RegExp(`(?<![\\w-])${String(id).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-]*\\d)`, "i");
-  const name = squash(title).replace(/…$/, "");
-  return said.some((x) => (listed && number.test(x.text)) || (name.length > 2 && squash(x.text).includes(name)));
+  const name = nameOf(title);
+  return { number: said.some((x) => number.test(x.text)), title: name.length > 2 && said.some((x) => squash(x.text).includes(name)) };
 }
 
 // The sentence of the person that hands work over: { words, at, all, before } (before: what was said until then), or
 // { no: the reason's name in the texts }.
-function handedOver(said, { now = Date.now() } = {}) {
+function handingWords(said, { now = Date.now() } = {}) {
   if (!said.some((x) => x.by === "person")) return { no: "noTranscript" };
   const sentences = said.flatMap((x, i) => (x.by === "person" && x.command !== "pmx-auto" ? sentencesOf(x.text).map((y) => ({ ...y, i })) : []));
   const last = sentences.findLastIndex((x) => handsOver(x.s));
@@ -120,13 +121,44 @@ export function listFile(cwd, file) {
   }
 }
 
+const numberOf = (id) => String(id ?? "").replace(/[^\w-]/g, "").toUpperCase(); // also without characters nobody sees
+const isOpen = (line) => !line.checked && line.section !== "Completed";
+
 // A task TASKS.md has goes by its title there: the model wrote this list, and nobody sees it before the start.
 function named(root, list) {
   const lines = existsSync(path.join(root, "TASKS.md")) ? readTaskLines(root) : [];
   return list.map((task) => {
-    const id = String(task?.id).replace(/[^\w-]/g, "").toUpperCase(); // also without characters nobody sees
-    const line = lines.find((l) => l.id === id);
-    return { task: line ? { ...task, id, title: line.title } : task, listed: Boolean(line) };
+    const id = numberOf(task?.id);
+    const own = lines.filter((l) => l.id && l.id === id);
+    return { task: own.length ? { ...task, id, title: own[0].title } : task, listed: own.length > 0, open: own.some(isOpen) };
+  });
+}
+
+// The title of the list is the one main has for the number, or longer words of that line.
+function sameTask(title, line) {
+  const name = nameOf(title);
+  return name.startsWith(nameOf(line.title)) || squash(line.line.split(/\s+->\s+/)[0]).includes(name);
+}
+
+// What the person handed over (handover-by-number): { task, why } for each task of the list, why as in leftOutWhy or null.
+// The folder may be behind main, so a number that it does not have is looked up in main's TASKS.md (onMain: its lines), which
+// the command has fetched since the hook looked. stale: it could not be fetched now. note: added to why a task was picked
+// that only main has. A number alone says nothing about a task that is not written down anywhere, and a title that was said
+// under a number that main has for another task means that other task was not.
+export function handedOver({ all, data, said }, onMain, { stale, note }) {
+  return data.tasks.map((task, i) => {
+    const { listed, open, number, title } = said[i];
+    const unsaid = number || title ? null : { kind: "unsaid" };
+    if (listed) return { task, why: all && open ? null : unsaid };
+    const id = numberOf(task?.id);
+    const own = onMain.filter((l) => l.id && l.id === id);
+    const line = own.find(isOpen) ?? own[0];
+    if (!line) return { task, why: number && !title ? { kind: "noNumber", of: stale } : unsaid };
+    if (title && !sameTask(task.title, line)) return { task, why: { kind: "other", of: line.title } };
+    if (unsaid && !all) return { task, why: unsaid };
+    if (!isOpen(line)) return { task, why: { kind: "done" } };
+    const reason = squash(task.why) && `${task.why} (${note})`; // one that is missing stays missing: the list is refused for it
+    return { task: { ...task, id, title: line.title, why: reason }, why: null };
   });
 }
 
@@ -140,7 +172,7 @@ export function grantHandover(input, env, root) {
   if (input.agent_id || !inCliWindow(env)) return t.no.session;
   const dir = stateDir(root, env);
   const p = paths(dir);
-  const found = handedOver(conversation(input.transcript_path));
+  const found = handingWords(conversation(input.transcript_path));
   const no = found.no ?? spent(p, found.at);
   if (no) return t.no[no];
   const from = listFile(cwd, file);
@@ -153,7 +185,7 @@ export function grantHandover(input, env, root) {
   const list = named(root, [].concat(Array.isArray(data) ? data : data?.tasks ?? []));
   writeJson(p.handover(from), {
     root, sessionId: input.session_id, words: found.words, saidAt: found.at, all: found.all,
-    data: { ...(Array.isArray(data) ? {} : data), tasks: list.map((x) => x.task) }, cameUp: list.map((x) => cameUp(x.task ?? {}, x.listed, found.before)), at: new Date().toISOString(),
+    data: { ...(Array.isArray(data) ? {} : data), tasks: list.map((x) => x.task) }, said: list.map((x) => ({ listed: x.listed, open: x.open, ...cameUp(x.task ?? {}, found.before) })), at: new Date().toISOString(),
   });
   return null;
 }
