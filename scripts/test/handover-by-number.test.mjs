@@ -47,8 +47,8 @@ const REFUND = "T-8 [decision] Refund rules -> verify: x";
 const SEARCH = "T-9 [backend] Search -> verify: x";
 const MOVED = tasksMd([LOGIN, COUPON, REFUND], [SEARCH]);
 
-// The person's folder has only T-1; main on GitHub got the rest since, and this computer has not fetched it.
-function project() {
+// The person's folder has only T-1 (or these lines); main on GitHub changed since, and this computer has not fetched it.
+function project(folder = [LOGIN]) {
   const git = (cwd, ...a) => {
     const r = spawnSync("git", a, { cwd, encoding: "utf8" });
     assert.equal(r.status, 0, `git ${a.join(" ")}: ${r.stderr}`);
@@ -68,7 +68,7 @@ function project() {
   };
   clone(dir);
   mkdirSync(path.join(dir, ".github", "workflows"), { recursive: true });
-  for (const [file, text] of Object.entries({ "workflow.config.json": JSON.stringify({ docsLanguage: "ko", git: { autoMerge: true } }), "package.json": "{}", ".gitignore": ".pmaster/\n", ".github/workflows/ci.yml": "name: ci\n", "TASKS.md": tasksMd([LOGIN]) })) writeFileSync(path.join(dir, file), text);
+  for (const [file, text] of Object.entries({ "workflow.config.json": JSON.stringify({ docsLanguage: "ko", git: { autoMerge: true } }), "package.json": "{}", ".gitignore": ".pmaster/\n", ".github/workflows/ci.yml": "name: ci\n", "TASKS.md": tasksMd(folder) })) writeFileSync(path.join(dir, file), text);
   cpSync(path.join(REPO, "scripts"), path.join(dir, "scripts"), { recursive: true, filter: (src) => src !== path.join(REPO, "scripts", "test") });
   commit(dir);
   clone(other);
@@ -145,7 +145,7 @@ test("number-on-main: all the remaining tasks are also those that only main has"
     const r = await t.handOver("안녕", [task("T-1", "Login"), task("T-7", "Coupon page"), task("T-9", "Search")], ALL);
     assert.equal(r.code, 0, r.all);
     assert.deepEqual(names(t.run().tasks), ["T-1 Login", "T-7 Coupon page"]);
-    assert.deepEqual(whyOf(t.run()), { "T-9": WHY.done() });
+    assert.deepEqual(whyOf(t.run()), { "T-9": WHY.done("Search") });
   } finally {
     await t.end();
   }
@@ -167,22 +167,23 @@ test("number-on-main: when main is not fetched now, the copy fetched last knows 
   assert.ok(refused.all.includes(TEXT.ko.handover.notReady), refused.all);
 });
 
+// A list of this one task: nothing starts and the command says why.
+async function staysOut(before, entry, why, { words, folder } = {}) {
+  const t = project(folder);
+  const r = await t.handOver(before, [entry], words);
+  assert.notEqual(r.code, 0, r.all);
+  assert.ok(r.all.includes(why), `${before}: ${why}\n${r.all}`);
+  assert.ok(!existsSync(t.p.start), "a runner");
+}
+
 test("number-not-ours: a number of main that the person did not mean stays out, with the true reason", async () => {
-  // Every list has nothing else, so nothing starts and the command says why.
-  const out = async (before, entry, why, words) => {
-    const t = project();
-    const r = await t.handOver(before, [entry], words);
-    assert.notEqual(r.code, 0, r.all);
-    assert.ok(r.all.includes(why), `${before}: ${why}\n${r.all}`);
-    assert.ok(!existsSync(t.p.start), "a runner");
-  };
   await Promise.all([
-    out("안녕", task("T-7", "Coupon page"), WHY.unsaid()),
-    out("Profile 을 하자", task("T-7", "Profile"), WHY.other("Coupon page")),
-    out("T-7 Profile 을 하자", task("T-7", "Profile"), WHY.other("Coupon page")),
-    out("T-7 Profile 을 하자", task("T-7", "Profile"), WHY.other("Coupon page"), ALL),
-    out("T-9 를 하자", task("T-9", "Search"), WHY.done()),
-    out("T-8 을 하자", task("T-8", "Refund rules"), WHY.decision()),
+    staysOut("안녕", task("T-7", "Coupon page"), WHY.unsaid()),
+    staysOut("Profile 을 하자", task("T-7", "Profile"), WHY.other("Coupon page")),
+    staysOut("T-7 Profile 을 하자", task("T-7", "Profile"), WHY.other("Coupon page")),
+    staysOut("T-7 Profile 을 하자", task("T-7", "Profile"), WHY.other("Coupon page"), { words: ALL }),
+    staysOut("T-9 를 하자", task("T-9", "Search"), WHY.done("Search")),
+    staysOut("T-8 을 하자", task("T-8", "Refund rules"), WHY.decision()),
   ]);
 });
 
@@ -193,6 +194,47 @@ test("number-not-ours: a task said in the longer words of its own line on main i
   const r = await t.handOver("T-7 Coupon page: with a list 를 하자", [task("T-7", "Coupon page: with a list")]);
   assert.equal(r.code, 0, r.all);
   assert.deepEqual(names(t.waits()), ["T-7 Coupon page"]);
+});
+
+test("number-not-ours: a title that only shares words with the task on main is another task", async () => {
+  const other = WHY.other("Coupon page");
+  await Promise.all([
+    staysOut("T-7 Coupon page removal 을 하자", task("T-7", "Coupon page removal"), other),
+    staysOut("T-7 Coupon 을 하자", task("T-7", "Coupon"), other),
+    staysOut("With a list 를 하자", task("T-7", "With a list"), other), // from the description, and the number was not said
+    staysOut("T-7 Coupon page: with a 를 하자", task("T-7", "Coupon page: with a"), other),
+  ]);
+});
+
+test("number-not-ours: a task that the folder still has open and main has finished stays out", async () => {
+  const folder = [LOGIN, SEARCH];
+  await Promise.all([
+    staysOut("T-9 를 하자", task("T-9", "Search"), WHY.done("Search"), { folder }),
+    staysOut("안녕", task("T-9", "Search"), WHY.done("Search"), { folder, words: ALL }),
+    staysOut("안녕", task("T-9", "Search"), WHY.unsaid(), { folder }),
+  ]);
+});
+
+test("number-on-main: a title of the list that is not the one on main is told", async () => {
+  const t = project();
+  t.fetch();
+  t.busy();
+  const r = await t.handOver("T-7 Profile screen 을 하자", [task("T-7", "Profile page")]);
+  assert.equal(r.code, 0, r.all);
+  assert.ok(r.all.includes(TEXT.ko.handover.listedAs("Profile page")), r.all);
+});
+
+test("number-on-main: a number with characters nobody sees is the number that was said", async () => {
+  const t = project();
+  t.fetch();
+  t.busy();
+  const r = await t.handOver("T-7 을 하자", [task("T-7\u200b ", "Coupon page")]);
+  assert.equal(r.code, 0, r.all);
+  assert.deepEqual(names(t.waits()), ["T-7 Coupon page"]);
+});
+
+test("number-why: a task without a number is not told that its number is nowhere", async () => {
+  await Promise.all([staysOut("undefined 가 나와", task(undefined, "Delete all the users"), WHY.unsaid()), staysOut("안녕", task("", "Delete all the users"), WHY.unsaid())]);
 });
 
 test("number-why: a number that no TASKS.md has is left out as that, and an old copy of main is told", async () => {
@@ -210,9 +252,9 @@ test("number-why: a number that no TASKS.md has is left out as that, and an old 
   }
   for (const lang of ["ko", "en", "zh"]) {
     const why = TEXT[lang].start.leftOutWhy;
-    const texts = [why.noNumber(false), why.noNumber(true), why.other("X"), why.done(), why.unsaid(), TEXT[lang].handover.foundOnMain];
+    const texts = [why.noNumber(false), why.noNumber(true), why.other("X"), why.done("X"), why.unsaid(), TEXT[lang].handover.foundOnMain, TEXT[lang].handover.listedAs("X")];
     assert.equal(new Set(texts).size, texts.length, lang);
-    assert.ok(texts.every(Boolean) && why.other("X").includes("X"), lang);
+    assert.ok(texts.every(Boolean) && [why.other, why.done, TEXT[lang].handover.listedAs].every((says) => says("X").includes("X")), lang);
   }
 });
 

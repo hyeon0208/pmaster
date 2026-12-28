@@ -2397,7 +2397,7 @@ async function handover(dir, lang, file) {
   let { ahead, busy } = await look();
   if (busy) return refuse(t.busy, statusText(dir, lang));
   const stale = Boolean(ahead || await newestMain(root)); // unread: the runner asks again, longer, and says so
-  const handed = handedOver(grant, tasksOnMain(root), { stale, note: t.foundOnMain });
+  const handed = handedOver(grant, tasksOnMain(root), { stale, texts: t });
   // What the run or the work behind it does already is not done twice.
   const now = ahead ? [...ahead.tasks.filter((x) => !["held", "skipped"].includes(x.status)), ...waiting(dir).flatMap((x) => x.data.tasks)] : [];
   const going = (task) => now.some((x) => (task.id ? x.id === task.id : x.title === task.title));

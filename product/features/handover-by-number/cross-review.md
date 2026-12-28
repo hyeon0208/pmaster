@@ -40,7 +40,7 @@ Reviewers: 2 (size small, range default from the autonomous run's start screen, 
 | main을 받지 못했을 때와 줄을 설 때의 까닭 (bugs-1, security-2 4) | accepted | 마지막으로 받은 main에서 찾고, 새것은 보지 못했다고 말함 |
 | hook에서 명령으로 넘기는 형식의 호환 (bugs-1) | rejected | 맡기는 명령이 한 번 읽고 지우는 5분짜리 파일이고 둘 다 같은 폴더의 코드임. 줄 선 작업의 파일 형식은 바뀌지 않음 |
 | "전부"가 실제로는 고쳐지지 않음 (security-2 2) | accepted | 명령이 스스로 더하지는 않음(고른 까닭이 없음). 스킬이 main의 TASKS.md도 읽게 함 |
-| main에서 끝난 작업을 다시 맡음 (security-2 3) | accepted | main에만 있는 것은 뺌. 폴더에 남아 있는 것은 전부터 있던 것이라 T-227로 적음 |
+| main에서 끝난 작업을 다시 맡음 (security-2 3) | accepted | main에서 끝났으면 뺌. 처음에는 폴더에 남아 있는 것을 다음 작업으로 미뤘다가 1회차 코드 검토 뒤 함께 고침 |
 | 스킬을 확인하는 단계 (security-2 5) | accepted | number-skill 항목을 더함 |
 | 고치기 전에도 통과하는 단계 (security-2 6) | accepted | 항목마다 고치기 전에 실패하는 단계가 있게 묶음 |
 | "전부"에 main에만 있는 작업을 넣을지 (security-2, 사람의 결정) | accepted | decide에서 세 의견이 모두 넣자고 함. main에서 찾았다고 표시함 |

@@ -84,11 +84,13 @@ export function typedCommand(file, words, since) {
 
 const squash = (x) => String(x ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 const nameOf = (title) => squash(title).replace(/…$/, "");
+const numberOf = (id) => String(id ?? "").replace(/[^\w-]/g, "").toUpperCase(); // also without characters nobody sees
 // Whether a task's number and its title came up in what was said.
-function cameUp({ id, title }, said) {
-  const number = new RegExp(`(?<![\\w-])${String(id).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-]*\\d)`, "i");
-  const name = nameOf(title);
-  return { number: said.some((x) => number.test(x.text)), title: name.length > 2 && said.some((x) => squash(x.text).includes(name)) };
+function cameUp(task, said) {
+  const id = numberOf(task.id);
+  const number = new RegExp(`(?<![\\w-])${id}(?![\\w-]*\\d)`, "i");
+  const name = nameOf(task.title);
+  return { number: id !== "" && said.some((x) => number.test(x.text)), title: name.length > 2 && said.some((x) => squash(x.text).includes(name)) };
 }
 
 // The sentence of the person that hands work over: { words, at, all, before } (before: what was said until then), or
@@ -121,7 +123,6 @@ export function listFile(cwd, file) {
   }
 }
 
-const numberOf = (id) => String(id ?? "").replace(/[^\w-]/g, "").toUpperCase(); // also without characters nobody sees
 const isOpen = (line) => !line.checked && line.section !== "Completed";
 
 // A task TASKS.md has goes by its title there: the model wrote this list, and nobody sees it before the start.
@@ -134,30 +135,34 @@ function named(root, list) {
   });
 }
 
-// The title of the list is the one main has for the number, or longer words of that line.
+// Whether the list's title is the one that a line of TASKS.md has: its title as it is shown, up to the colon or up to the
+// fields, with or without the note in brackets in front. Not a part of it: "Coupon page removal" is not "Coupon page".
 function sameTask(title, line) {
-  const name = nameOf(title);
-  return name.startsWith(nameOf(line.title)) || squash(line.line.split(/\s+->\s+/)[0]).includes(name);
+  const head = squash(line.line.split(/\s+->\s+/)[0].replace(/^T-\d+\s*/, "").replace(/^(\[[^\]]*\]\s*)+/, ""));
+  const titles = [head, head.replace(/^\([^)]*\)\s*/, "")].flatMap((x) => [x, x.split(/:\s/)[0]]);
+  return [squash(line.title), ...titles].includes(squash(title));
 }
 
 // What the person handed over (handover-by-number): { task, why } for each task of the list, why as in leftOutWhy or null.
-// The folder may be behind main, so a number that it does not have is looked up in main's TASKS.md (onMain: its lines), which
-// the command has fetched since the hook looked. stale: it could not be fetched now. note: added to why a task was picked
-// that only main has. A number alone says nothing about a task that is not written down anywhere, and a title that was said
-// under a number that main has for another task means that other task was not.
-export function handedOver({ all, data, said }, onMain, { stale, note }) {
+// The folder may be behind main, so the command compares with main's TASKS.md (onMain: its lines), which it has fetched since
+// the hook looked. What main has finished is not done again, and a number that the folder does not have is looked up there.
+// stale: main could not be fetched now. texts: the words that say where a task was found.
+// A number alone says nothing about a task that is not written down anywhere, and a title that was said under a number that
+// main has for another task means that other task was not.
+export function handedOver({ all, data, said }, onMain, { stale, texts }) {
   return data.tasks.map((task, i) => {
     const { listed, open, number, title } = said[i];
-    const unsaid = number || title ? null : { kind: "unsaid" };
-    if (listed) return { task, why: all && open ? null : unsaid };
     const id = numberOf(task?.id);
     const own = onMain.filter((l) => l.id && l.id === id);
     const line = own.find(isOpen) ?? own[0];
-    if (!line) return { task, why: number && !title ? { kind: "noNumber", of: stale } : unsaid };
-    if (title && !sameTask(task.title, line)) return { task, why: { kind: "other", of: line.title } };
-    if (unsaid && !all) return { task, why: unsaid };
-    if (!isOpen(line)) return { task, why: { kind: "done" } };
-    const reason = squash(task.why) && `${task.why} (${note})`; // one that is missing stays missing: the list is refused for it
+    const out = (kind, of) => ({ task, why: { kind, of } });
+    if (!listed && line && title && !sameTask(task.title, line)) return out("other", line.title);
+    if (!listed && !line && number && !title) return out("noNumber", stale);
+    if (!number && !title && !(all && (listed ? open : line))) return out("unsaid");
+    if (line && !isOpen(line)) return out("done", line.title);
+    if (listed || !line) return { task, why: null };
+    const found = [texts.foundOnMain, ...(sameTask(task.title, line) ? [] : [texts.listedAs(task.title)])].join(", ");
+    const reason = squash(task.why) && `${task.why} (${found})`; // one that is missing stays missing: the list is refused for it
     return { task: { ...task, id, title: line.title, why: reason }, why: null };
   });
 }
