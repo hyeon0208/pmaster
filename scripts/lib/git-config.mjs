@@ -78,10 +78,20 @@ export function modeOf(g) {
   return Object.keys(PRESETS).find((m) => VALUES.every((k) => PRESETS[m][k] === g[k])) ?? "custom";
 }
 
+// How far the AI may go is a person's answer: whatever turns merging on asks this first.
+export const isAgentSession = (env = process.env) => Boolean(env.CLAUDECODE);
+
+// The config with a whole git block: the old keys, or nothing at all, written as the block that behaves the same.
+export function withGitBlock(cfg) {
+  if (cfg.git) return cfg;
+  const next = withMode(cfg, "custom");
+  return { ...next, git: { ...next.git, mode: modeOf(next.git) } };
+}
+
 // The step these settings amount to, or null when a person set them another way.
 export function levelOf(cfg) {
-  const g = oldKeysIn(cfg).length && !cfg.git ? fromOldKeys(cfg) : gitConfig(cfg);
-  return Object.keys(LEVELS).find((l) => Object.entries(LEVELS[l]).every(([k, v]) => (g[k] ?? false) === v)) ?? null;
+  const g = gitConfig(withGitBlock(cfg));
+  return Object.keys(LEVELS).find((l) => Object.entries(LEVELS[l]).every(([k, v]) => g[k] === v)) ?? null;
 }
 
 export const oldKeysIn = (cfg) => OLD_KEYS.filter((k) => cfg && Object.hasOwn(cfg, k));

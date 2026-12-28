@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { configLang, textOf } from "./auto/text.mjs";
 import { envFiles, keyEnvOf, parseEnv, reviewerProblems } from "./cross-review.mjs";
-import { gitConfig, LEVELS, levelOf, needsPullRequest, withLevel } from "./git-config.mjs";
+import { gitConfig, isAgentSession, LEVELS, levelOf, needsPullRequest, oldKeysIn, withGitBlock, withLevel } from "./git-config.mjs";
 
 // Checked 2026-12-10 on the official pages; limits and models change, so none are fixed in code.
 export const NOTES = {
@@ -136,7 +136,7 @@ export async function crossReviewSetup(root, { input = process.stdin, output = p
 const USAGE = "usage: scripts/pmx-config ai | auto [on|off] | cross-review   (in a terminal)";
 
 const CONFIG = "workflow.config.json";
-const withAutoMerge = (cfg, on) => ({ ...cfg, git: { ...(cfg.git ?? {}), autoMerge: on } });
+const withAutoMerge = (cfg, on) => { const whole = withGitBlock(cfg); return { ...whole, git: { ...whole.git, autoMerge: on } }; };
 
 function readConfig(root) {
   const file = path.join(root, CONFIG);
@@ -197,14 +197,16 @@ async function askLevel(cfg, t, start, ask, say) {
 export async function aiSetup(root, { input = process.stdin, output = process.stdout, start } = {}) {
   const t = textOf(configLang(root)).config;
   const say = (line) => output.write(`${line}\n`);
-  const cfg = readConfig(root);
+  const saved = readConfig(root);
+  const cfg = withGitBlock(saved);
   const { ask, close } = asker(input, output);
   try {
     say(levelList(cfg, t));
     const level = await askLevel(cfg, t, start, ask, say);
     if (!level) return say(`\n${t.ai.kept}`);
-    const next = level === levelOf(cfg) ? cfg : withLevel(cfg, level);
-    if (next !== cfg) saveGit(root, next);
+    const isThere = level === levelOf(cfg) && !oldKeysIn(saved).length;
+    const next = isThere ? saved : withLevel(saved, level);
+    if (!isThere) saveGit(root, next);
     tellChange(cfg, next, t, say);
     const change = { next, apply: (from) => withLevel(from, level), branch: `chore/ai-level-${level}`, message: `chore: ai level ${level}`, command: "scripts/pmx-config ai" };
     await offerCommit(root, change, { t: t.commit, ask, close, say });
@@ -242,38 +244,77 @@ function tellChange(before, after, t, say) {
   if (is.needPR && !is.autoPush) say(t.ai.stillPr);
 }
 
+// The settings that differ, as a person knows them (git.needPR, maxIterations).
+function differing(a, b) {
+  const flat = ({ git, ...rest }) => ({ ...rest, ...Object.fromEntries(Object.entries(gitConfig({ git })).filter(([k]) => k !== "mode").map(([k, v]) => [`git.${k}`, v])) });
+  const [x, y] = [flat(a), flat(b)];
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].filter((k) => !isDeepStrictEqual(x[k], y[k]));
+}
+const isSame = (a, b) => differing(a, b).length === 0;
+
+// A branch this command made: named so, and with nothing on it but the settings file.
+function isSettingBranch(git, name, base) {
+  return /^chore\/(ai-level|auto-merge)-/.test(name) && git("diff", "--name-only", `${base}...HEAD`).stdout.trim() === CONFIG;
+}
+
+const asCommands = (lines) => lines.map((l) => `  ${l}`).join("\n");
+const uploadOf = (branch, base) => [`git push -u origin ${branch}`, `gh pr create --base ${base} --head ${branch} --fill`];
+
+// What a person types to commit it alone. A new branch gets a name that is still free.
+function commitCommands(git, { branch, base, own, message }) {
+  const commit = `git commit -m "${message}" -- ${CONFIG}`;
+  if (own) return asCommands([commit, ...uploadOf(own, base)]);
+  if (!branch) return asCommands([commit, "git push"]);
+  const isTaken = (name) => git("rev-parse", "-q", "--verify", `refs/heads/${name}`).status === 0;
+  let free = branch;
+  for (let n = 2; isTaken(free); n++) free = `${branch}-${n}`;
+  return asCommands([`git switch -c ${free}`, commit, ...uploadOf(free, base)]);
+}
+
+// The way back to the branch where it can be committed. Git does not carry the file along when that branch has other
+// settings; the person picks the same there again, so what is only this change may go first.
+function wayBack(git, base, command, isOnlyThis) {
+  const textOn = (ref) => { const r = git("show", `${ref}:./${CONFIG}`); return r.status === 0 ? r.stdout : null; };
+  const there = textOn(base) ?? textOn(`origin/${base}`);
+  const isCarried = there === null || there === textOn("HEAD");
+  return asCommands([...(isCarried || !isOnlyThis ? [] : [`git restore -SW ${CONFIG}`]), `git switch ${base}`, command]);
+}
+
 // Offers to commit the setting where it was changed: only this file, and only when nothing else in it is uncommitted.
 // change: next (the config now), apply (makes this change to another config), branch (a new one, for when the branch
 // takes only pull requests), message, command (what a person types to come back here).
 async function offerCommit(root, change, { t, ask, close, say }) {
   const git = (...args) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
   const read = (ref) => { try { return JSON.parse(git("show", `${ref}:./${CONFIG}`).stdout); } catch { return null; } };
-  const same = (a, b) => isDeepStrictEqual({ ...a, git: gitConfig(a) }, { ...b, git: gitConfig(b) });
   const [committed, staged] = [read("HEAD"), read("")];
-  if (!committed || !staged || (same(committed, change.next) && same(staged, change.next))) return;
+  if (!committed || !staged) return say(`\n${t.notInGit}`);
+  if (isSame(committed, change.next) && isSame(staged, change.next)) return;
 
   const g = gitConfig(change.next);
   const base = g.mergeInto;
   const at = git("branch", "--show-current").stdout.trim();
-  if (at !== base) return say(`\n${t.elsewhere(at, base)}\n  git switch ${base}\n  ${change.command}`);
-  const branch = needsPullRequest(g, base) ? change.branch : null;
-  const upload = branch ? [`git push -u origin ${branch}`, `gh pr create --base ${base} --head ${branch} --fill`] : ["git push"];
-  const commands = [...(branch ? [`git switch -c ${branch}`] : []), `git commit -m "${change.message}" -- ${CONFIG}`, ...upload].map((c) => `  ${c}`).join("\n");
-  const isOnlyThis = same(change.apply(committed), change.next) && (same(staged, committed) || same(staged, change.next));
-  if (!isOnlyThis) return say(`\n${t.mixed}\n  git diff HEAD -- ${CONFIG}\n${t.yourself}\n${commands}`);
+  const own = isSettingBranch(git, at, base) ? at : null;
+  const branch = !own && needsPullRequest(g, base) ? change.branch : null;
+  const others = differing(change.apply(committed), change.next);
+  const isOnlyThis = !others.length && (isSame(staged, committed) || isSame(staged, change.next));
+  const commands = () => `${t.yourself}\n${commitCommands(git, { branch, base, own, message: change.message })}`;
+  if (!isOnlyThis) say(`\n${t.mixed(others.join(", "))}\n  git diff HEAD -- ${CONFIG}`);
+  if (at !== base && !own) return say(`\n${t.elsewhere(at, base)}\n${wayBack(git, base, change.command, isOnlyThis)}`);
+  if (!isOnlyThis) return say(commands());
 
   const answer = await ask(`\n${t.ask(branch)} (Y/n) `);
   close(); // git may ask something of its own in this terminal (a signing key)
-  if (answer === null || !/^(y.*)?$/i.test(answer)) return say(`\n${t.yourself}\n${commands}`);
+  if (answer === null || !/^(y.*)?$/i.test(answer)) return say(`\n${commands()}`);
   const failed = commitSetting(git, change.message, at, branch);
-  if (failed) return say(`\n${t.failed(at)}\n${failed}\n\n${t.yourself}\n${commands}`);
-  say(`\n${t.done}\n${upload.map((c) => `  ${c}`).join("\n")}`);
-  if (branch) say(t.onBranch(branch, base));
+  if (failed) return say(`\n${t.failed(at)}\n${failed}\n\n${commands()}`);
+  const now = own ?? branch;
+  say(`\n${t.done}\n${asCommands(now ? uploadOf(now, base) : ["git push"])}`);
+  if (now) say(t.onBranch(now, base));
 }
 
 // Returns why it did not work, back on the branch it started from; the setting stays in the file.
 function commitSetting(git, message, at, branch) {
-  const why = (r) => (r.stderr + r.stdout).trim();
+  const why = (r) => (r.stderr + r.stdout).trim() || `git exited with ${r.status ?? r.signal}`; // a hook may refuse without a word
   const made = branch ? git("switch", "-q", "-c", branch) : null;
   if (made && made.status !== 0) return why(made);
   const done = git("commit", "-q", "-m", message, "--", CONFIG);
@@ -288,7 +329,7 @@ function commitSetting(git, message, at, branch) {
 async function main(argv) {
   const isAi = argv[0] === "ai" && argv.length === 1;
   if (isAi || (argv[0] === "auto" && argv.length <= 2 && [undefined, "on", "off"].includes(argv[1]))) {
-    if (process.env.CLAUDECODE) { console.error("pmx-config: only a person sets how far the AI may go. Run it in a terminal outside Claude Code. Nothing was changed."); return 2; }
+    if (isAgentSession()) { console.error("pmx-config: only a person sets how far the AI may go. Run it in a terminal outside Claude Code. Nothing was changed."); return 2; }
     if (!process.stdin.isTTY || !process.stdout.isTTY) { console.error("pmx-config: run it yourself in a terminal. Nothing was changed."); return 2; }
     const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
     const root = top.status === 0 ? top.stdout.trim() : process.cwd();

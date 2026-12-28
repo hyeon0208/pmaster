@@ -963,27 +963,39 @@ function checkGh(args, ctx) {
 // autonomous-work. The runner alone starts runs and merges; with git.autoMerge on, the AI may not open or drive a
 // Claude window, since a window it drives looks like a person to the /pmx-auto hook (stage-1 test T4).
 const TMUX_DRIVE = new Set(["send-keys", "send", "new-session", "new", "new-window", "neww", "split-window", "splitw", "respawn-pane", "respawnp", "respawn-window", "respawnw", "paste-buffer", "pasteb", "run-shell", "run"]);
-const TERMINALS = new Set(["screen", "osascript", "herdr-core", "herdr-app", "herdr", "cmux", "wezterm", "kitty", "wt"]);
+const TERMINALS = new Set(["screen", "osascript", "herdr-core", "herdr-app", "herdr", "cmux", "wezterm", "kitty", "wt", "zellij"]);
 // How far the AI may go is a person's answer (ai-level): the agent neither runs that command nor types it into another
-// window, also while git.autoMerge is off. The command itself refuses inside Claude Code; another window is not inside.
+// window, also while git.autoMerge is off, and the setup screen of pmx-init asks the same. The commands themselves
+// refuse inside Claude Code; another window is not inside. What only names them (less, git diff, a notification) passes.
 const OWN_TERMINAL = new Set([...TERMINALS, "tmux", "script", "expect", "unbuffer"]);
-const TYPES_LEVEL = /pmx-config(\.mjs)?(?!\S*[\s'"]+(Space\s+)?cross-review)/;
-const PERSON_LEVEL = "how far the AI may go is a person's answer: they run scripts/pmx-config ai (or auto) in a terminal of their own";
+const LEVEL_COMMAND = /pmx-config(?:\.mjs)?['"]?[\s'",]+(?:Space[\s'"]+)?(?:ai|auto)\b|pmx-init(?![\w.-])(?!.*--(?:answers|adopt|mode)\b)/;
+const ONLY_NAMES = /(?:^|[\s'"])(?:cat|less|more|head|tail|grep|rg|git|diff|vi|vim|nano|code|ls|display (?:notification|dialog|alert))\s/;
+const PERSON_LEVEL = "how far the AI may go is a person's answer: they run scripts/pmx-config ai (or auto), or the setup screen of scripts/pmx-init, in a terminal of their own";
+function typesLevel(args) {
+  return args.join(" ").split(/[;&|\n]|\b(?:Enter|KPEnter|C-m)\b/).some((typed) => {
+    const at = typed.search(LEVEL_COMMAND);
+    return at >= 0 && !ONLY_NAMES.test(typed.slice(0, at));
+  });
+}
 function checkAuto(bin, args, ctx) {
   // `bash scripts/pmx-auto run` and `node scripts/lib/auto/main.mjs run` are the same as `scripts/pmx-auto run`.
   // Any folder or form (cd scripts/lib/auto && node main.mjs resume): the script is judged by its resolved path, and
   // the runner itself refuses a resume no person asked for (main.mjs resumeAllowed).
+  if (/^(bash|sh|zsh|dash|ksh|node|bun|source|\.)$/.test(bin)) { // also behind options that take a value (bash -o pipefail)
+    const at = args.findIndex((a) => /(^|\/)pmx-config(\.mjs)?$/.test(a));
+    if (at >= 0) return checkAuto("pmx-config", args.slice(at + 1), ctx);
+  }
   if (/^(bash|sh|zsh|dash|ksh|node)$/.test(bin) && operands(args).length) {
     const i = args.indexOf(operands(args)[0]);
     const abs = absPath(args[i], ctx).split(path.sep).join("/");
-    if (path.basename(abs) === "pmx-config" || /\/lib\/pmx-config\.mjs$/.test(abs)) return checkAuto("pmx-config", args.slice(i + 1), ctx);
     if (path.basename(abs) === "pmx-auto" || /\/auto\/main\.mjs$/.test(abs)) return checkAuto("pmx-auto", args.slice(i + 1), ctx);
   }
   const ops = operands(args);
   if (bin === "pmx-auto" && ["run", "resume"].includes(ops[0])) return "pmx-auto run and resume are started by the /pmx-auto hook after a person picks [시작]";
   if (bin === "pmx-auto" && ops[0] === "handover" && !ctx.handover) return "pmx-auto handover runs alone and as it is, so the hook can check the person's words: scripts/pmx-auto handover --tasks <file>";
-  if (bin === "pmx-config" && ["ai", "auto"].includes(ops[0])) return PERSON_LEVEL;
-  if (OWN_TERMINAL.has(bin) && TYPES_LEVEL.test(args.join(" "))) return PERSON_LEVEL;
+  if (bin === "pmx-config" && /^(ai$|auto$|\$)/.test(ops[0] ?? "")) return PERSON_LEVEL; // $: a name the guard cannot read
+  if (OWN_TERMINAL.has(bin) && typesLevel(args)) return PERSON_LEVEL;
+  if (bin === "open" && args.some((a) => /\.(command|tool|terminal)\/?$/.test(a))) return "opening a .command file starts a terminal outside Claude Code; a person does that";
   if (!gitConfig(ctx.cfg).autoMerge) return null;
   const drive = "with git.autoMerge on, the AI does not open or drive a Claude window (a person starts /pmx-auto)";
   if (bin === "claude" && !args.some((a) => a === "-p" || a === "--print")) return drive;

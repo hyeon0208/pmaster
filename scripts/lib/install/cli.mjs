@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
+import { isAgentSession } from "../git-config.mjs";
 import { normalize } from "./answers.mjs";
 import { TEXT } from "./screen/text.mjs";
 import { ghReady, githubPlan, printable, runPlan } from "./github.mjs";
@@ -39,6 +40,7 @@ if (args.answers) {
   try { raw = JSON.parse(readFileSync(args.answers, "utf8")); } catch (e) { fail(`${args.answers}: ${e.message}`, 2); }
 } else {
   if (!process.stdin.isTTY) fail("run it in a terminal for the wizard, or pass --answers <file> --out <folder>", 2);
+  if (isAgentSession()) fail("the setup screen is a person's, since it asks how far the AI may go: run it in a terminal outside Claude Code, or pass --answers <file> --out <folder>", 2);
   const login = spawnSync("gh", ["api", "user", "--jq", ".login"], { encoding: "utf8" });
   const { runWizard, stoppedText } = await import("./wizard.mjs");
   try {

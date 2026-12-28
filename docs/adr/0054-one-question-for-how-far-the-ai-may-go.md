@@ -27,7 +27,7 @@ description: Read when you wonder why one question sets the commit, push and mer
 
 - 단계는 `scripts/lib/git-config.mjs`의 `LEVELS` 표 하나에 있고, 명령·마법사·답 파일이 모두 이것을 쓴다. 글은 `scripts/lib/auto/text.mjs`의 `levels`에 있다.
 - `git.autoMerge`는 남긴다. 실행기와, AI가 창을 조종하지 못하게 하는 guard 규칙이 이것을 본다.
-- 켜는 것은 사람만 한다. 명령은 Claude Code 안과 터미널이 아닌 곳에서 거절하고, guard는 AI가 이 명령을 실행하거나 다른 창에 치는 것을 막는다. 답 파일은 AI가 쓰므로 `aiLevel: "auto"`를 받지 않는다.
+- 켜는 것은 사람만 한다. 명령과 새 프로젝트의 설정 화면은 Claude Code 안과 터미널이 아닌 곳에서 거절하고, guard는 AI가 이것을 실행하거나 다른 창에 치는 것을 막는다. 자동 병합이 켜진 프로젝트를 만드는 함수(`projectFiles`)도 Claude Code 안에서는 거절한다. 답 파일은 AI가 쓰므로 `aiLevel: "auto"`를 받지 않는다.
 
 ## 결과
 
