@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # A new commit of a pull request stops the run of the one before it. A run on main has a group of its own.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   example-domain:
     name: Verify example-domain

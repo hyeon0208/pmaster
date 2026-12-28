@@ -1,0 +1,55 @@
+{
+  "feature": "ci-in-parts",
+  "kind": "feature",
+  "items": [
+    {
+      "id": "parts-run-everything",
+      "description": "나눈 몫을 모두 합치면 테스트 파일이 하나도 빠지거나 겹치지 않고, 몫마다 무엇을 어느 내용으로 돌았는지 적힌다",
+      "steps": [
+        "테스트 파일이 여러 개인 프로젝트에서 1/4부터 4/4까지 차례로 돌림",
+        "모든 테스트 파일이 정확히 한 번 돌고, 실패한 몫은 실패로 끝나며 그렇게 적힘"
+      ],
+      "verify": "node --test --test-name-pattern '^parts-run-everything' scripts/test/ci-in-parts.test.mjs"
+    },
+    {
+      "id": "parts-taken",
+      "description": "네 몫이 모두 통과했으면 verify는 전체 테스트를 다시 돌리지 않고 그 결과를 쓰며, 그렇다고 말한다",
+      "steps": [
+        "네 몫의 결과를 알려 주고 GitHub Actions로 표시된 환경에서 scripts/verify --all 실행",
+        "테스트가 다시 돌지 않고 VERIFIED이며, 보고와 result.json에 결과가 어디서 왔는지 나옴",
+        "Stop hook이 믿는 기록에는 이 통과가 남지 않음",
+        "나머지 검사와 새 완료 기준은 전처럼 직접 돎"
+      ],
+      "verify": "node --test --test-name-pattern '^parts-taken' scripts/test/ci-in-parts.test.mjs"
+    },
+    {
+      "id": "parts-only-sure",
+      "description": "결과가 확실하지 않으면 지금처럼 직접 모두 돌리고, 실패한 몫이 있으면 실패한 테스트 이름과 함께 NOT VERIFIED다",
+      "steps": [
+        "몫이 없거나 겹침, 끝까지 돌지 않음, 다른 커밋의 결과, 빠진 테스트 파일, 읽을 수 없는 결과, GitHub Actions 밖: 모두 직접 돌리고 까닭이 보고에 나옴",
+        "결과를 만드는 파일(package.json, .npmrc, ci.yml, 결과를 적는 두 스크립트)을 바꾼 변경: 파일마다 직접 돌림. 두 스크립트는 Node에 들어 있는 모듈만 불러 씀",
+        "한 몫이 실패함(다른 몫이 없어도): 다시 돌리지 않고 NOT VERIFIED이며 테스트 이름이 나옴"
+      ],
+      "verify": "node --test --test-name-pattern '^parts-only-sure' scripts/test/ci-in-parts.test.mjs"
+    },
+    {
+      "id": "ci-in-four",
+      "description": "CI가 테스트를 네 작업으로 나눠 돌리고 두 판정 작업이 결과를 받는다. 몫이 실패해도 판정 작업은 건너뛰지 않으며, 연결한 프로젝트의 CI 파일에는 이것이 없다",
+      "steps": [
+        "ci.yml과, pmx-init과 --adopt가 만드는 CI 파일을 확인",
+        "판정 작업은 몫이 실패해도 돌고 CI가 멈춰졌을 때는 돌지 않으며, 다시 돌린 몫의 결과가 옛 결과를 덮어씀",
+        "판정 작업의 이름은 그대로이고, 만든 파일에는 나눠 돌리는 작업, 그것을 기다리는 줄, 결과를 받는 단계가 없음"
+      ],
+      "verify": "node --test --test-name-pattern '^ci-in-four' scripts/test/ci-in-parts.test.mjs"
+    },
+    {
+      "id": "old-ci-stops",
+      "description": "같은 PR에 새 커밋이 오면 앞 커밋의 CI가 멈춘다. main의 CI와 다른 PR의 CI는 멈추지 않는다",
+      "steps": [
+        "ci.yml과 projects.yml의 설정을 확인",
+        "묶는 이름에 워크플로와 PR 번호가 있어 두 파일이 서로를 멈추지 않고, PR이 아니면 실행마다 다름"
+      ],
+      "verify": "node --test --test-name-pattern '^old-ci-stops' scripts/test/ci-in-parts.test.mjs"
+    }
+  ]
+}

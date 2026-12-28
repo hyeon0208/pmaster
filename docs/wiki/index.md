@@ -103,6 +103,7 @@
 | [0052 새 시안은 작업을 끝낼 때 명령으로 지금 화면이 되고, 코드와 같은 PR로 머지된다](../adr/0052-drafts-become-current-with-the-code.md) | Read when you wonder why a design draft becomes the current screen through a command on the task's branch, why it needs that task's approval line, or why small features may change a current screen without one. |
 | [0053 디자인을 승인하기 전에는 화면 코드를 막고, 승인 줄에 시안의 지문을 적는다](../adr/0053-design-approval-carries-a-key-of-the-drafts.md) | Read when you wonder why screen code is blocked until the design is approved, why the approval line has a key of the drafts, or why autonomous work approves its own design. |
 | [0054 AI가 어디까지 해도 되는지 질문 하나로 정한다](../adr/0054-one-question-for-how-far-the-ai-may-go.md) | Read when you wonder why one question sets the commit, push and merge settings, why the setting names stayed, or why the AI cannot answer it or open it for the person. |
+| [0055 CI는 전체 스크립트 테스트를 4대로 나눠 한 번만 돌린다](../adr/0055-ci-shares-the-script-tests-over-four-machines.md) | Read when you wonder why pmaster's CI runs the script tests in four jobs, why verify says it did not run the suite or that it did not use the parts, or why a new commit stops the CI of the one before it. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

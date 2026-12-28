@@ -28,7 +28,7 @@ function runOf(job, step) {
 test("base-checks: a job of its own, on pull requests only; not a required check, so a real change of the checks can still be merged", () => {
   for (const yml of [CI, stripCiMarkers(CI, { backend: "none", frontend: "none" })]) {
     const job = jobOf(yml, JOB);
-    assert.match(job, /^ {4}if: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
+    assert.match(job, /^ {4}if: \$\{\{ (?:!cancelled\(\) && )?github\.event_name == 'pull_request' \}\}(?: # pmx-init: elsewhere .*)?$/m);
     assert.match(job, /npm ci/);
     assert.ok(runOf(job, "Judge with the base's scripts").includes("audit-run"));
     assert.ok(jobOf(yml, "Verify (scripts/verify)").includes("run: scripts/verify --all\n"), "the job there was stays");
