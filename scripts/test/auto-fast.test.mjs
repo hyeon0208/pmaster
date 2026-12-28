@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import "./fast-poll.mjs";
 import { ciState, readCi, settled, watched } from "../lib/auto/ci.mjs";
 import { hashDir } from "../lib/auto/freeze.mjs";
 import { gateReasons } from "../lib/auto/gate.mjs";
@@ -32,10 +33,12 @@ echo "$*" >> "$FAKE_LOGS/gh"
 for last; do :; done
 case "$*" in
   "pr create"*) echo x >> "$FAKE_LOGS/prs"; echo "https://example.com/o/r/pull/$(grep -c x "$FAKE_LOGS/prs")" ;;
-  "run view"*) echo "log of job 55: boom" ;;
+  "run view"*) if [ -f "$FAKE_LOGS/no-log" ]; then echo "run 1 is still in progress; logs will be available when it is complete" >&2; exit 1; fi
+    echo "log of job 55: boom" ;;
   *check-runs*)
     sha=$(sed -E 's#.*commits/([0-9a-f]+)/.*#\\1#' <<< "$*")
     echo "ci $sha" >> "$FAKE_LOGS/order"
+    grep -qs DOWN "$FAKE_LOGS/ci-$sha" && exit 1
     if [ -f "$FAKE_LOGS/ci-$sha" ]; then cat "$FAKE_LOGS/ci-$sha"; elif [ -f "$FAKE_LOGS/ci" ]; then cat "$FAKE_LOGS/ci"; fi ;;
   "pr merge"*) echo "merge $last" >> "$FAKE_LOGS/order"; git -C "$FAKE_REPO" push -q origin "$last:refs/heads/main" && echo "$last" > "$FAKE_LOGS/merged-$3"
     [ -f "$FAKE_LOGS/main-ci" ] && mv "$FAKE_LOGS/main-ci" "$FAKE_LOGS/ci-$last" ;;
@@ -43,11 +46,12 @@ case "$*" in
 esac
 exit 0
 `);
-// A reviewer: waits for FAKE_LOGS/ci-asked when a test wants CI and review side by side, then finds nothing.
+// A reviewer: says FAKE_FINDING and FAKE_RESOLVED. With FAKE_SECOND_LATE only the first one does, and the other answers later.
 exe(path.join(bin, "claude"), `#!/bin/bash
+if [ -n "$FAKE_SECOND_LATE" ] && ! mkdir "$FAKE_LOGS/first" 2>/dev/null; then sleep 1; FAKE_FINDING=""; fi
 echo review >> "$FAKE_LOGS/order"
 echo review >> "$FAKE_LOGS/reviews"
-echo '{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":{"findings":['"$FAKE_FINDING"'],"resolved":[]}}'
+echo '{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":{"findings":['"$FAKE_FINDING"'],"resolved":['"$FAKE_RESOLVED"']}}'
 `);
 process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
 
@@ -83,7 +87,7 @@ function runnerFor(tasks, play, { judged = true, verify = "VERIFIED" } = {}) {
   g("push", "-q", "origin", "HEAD:refs/heads/main");
   g("fetch", "-q", "origin");
   const logs = tmp("af-logs-");
-  Object.assign(process.env, { FAKE_LOGS: logs, FAKE_REPO: dir, FAKE_FINDING: "" });
+  Object.assign(process.env, { FAKE_LOGS: logs, FAKE_REPO: dir, FAKE_FINDING: "", FAKE_RESOLVED: "", FAKE_SECOND_LATE: "" });
   writeFileSync(path.join(logs, "ci"), PASS);
   const frozen = path.join(tmp("af-frozen-"), "frozen");
   exe(path.join(frozen, "scripts", "verify"), `#!/bin/bash\necho ran >> "${logs}/verify"\necho "verify: ${verify}"\n`);
@@ -327,4 +331,135 @@ test("light-no-review: a task that had a reviewer keeps one", async () => {
   await quiet(() => x.r.task(x.run.tasks[0]));
   assert.equal(x.run.tasks[0].status, "merged");
   assert.equal(x.read("reviews").trim().split("\n").length, 2);
+});
+
+// fix-without-ci (T-229): a critical finding goes to the leader without waiting for CI.
+const GOING = `${run1("Verify (scripts/verify)", null)}\n${run1("Verify (base checks)", null)}\n`;
+const NO_BASE = `${run1("Verify (scripts/verify)", "success")}\n`; // the check that judges has not shown up
+const critical = (title) => { process.env.FAKE_FINDING = JSON.stringify({ severity: "critical", title, detail: "d" }); };
+// The next reviewers find nothing new and close every finding that this text of the leader names.
+const closeAll = (prompt, verdict = "fixed") => {
+  process.env.FAKE_FINDING = "";
+  process.env.FAKE_RESOLVED = [...new Set(prompt.match(/\S+-r\d+-\d+/g))].map((id) => JSON.stringify({ id, verdict, reason: "seen in the code" })).join(",");
+};
+const pastReview = (r, then) => {
+  const log = r.log.bind(r);
+  r.log = (e) => { log(e); if (e.event === "reviews") then(e); };
+};
+// The task, stopped after a minute: a runner that waits for a CI that never ends would hang, and a hang is no failed test.
+const inTime = async (x) => {
+  const limit = setTimeout(() => end(x.r), 60_000);
+  try {
+    await quiet(() => x.r.task(x.run.tasks[0]));
+  } finally {
+    clearTimeout(limit);
+  }
+};
+
+test("critical-goes-now: a critical finding goes to the leader while CI has not ended, whatever CI says of itself", async () => {
+  for (const [name, state] of Object.entries({ GOING, none: "", NO_BASE, DOWN: "DOWN" })) {
+    let first;
+    const x = runnerFor([newTask("T-1")], ({ n, work, r, logs }) => {
+      writeFileSync(path.join(logs, "order"), `${x.read("order")}leader ${n}\n`);
+      if (n > 2) return end(r);
+      const head = work({ "a.js": big(`x${n}`) });
+      first ??= head;
+      x.ci(head, state);
+      critical(`lost order ${n}`);
+    });
+    await inTime(x);
+    assert.equal(x.sessions.length, 3, name);
+    const { prompt } = x.sessions[1];
+    assert.match(prompt, /lost order 1/, name);
+    assert.match(prompt, /CI has not ended/, name);
+    assert.doesNotMatch(prompt, /CI is |Find the cause|CI on the head commit/, name);
+    const after = x.read("order").split("leader 2")[1];
+    assert.match(after, /^ci /m, `${name}: control, the new commit is asked about`);
+    assert.doesNotMatch(after, new RegExp(`ci ${first}`), `${name}: nobody waits for the old commit`);
+  }
+});
+
+test("critical-goes-now: with two reviewers the leader hears of it after both have answered", async () => {
+  const x = runnerFor([newTask("T-1")], ({ n, work, r, logs }) => {
+    writeFileSync(path.join(logs, "order"), `${x.read("order")}leader ${n}\n`);
+    if (n > 1) return end(r);
+    x.ci(work({ "a.js": big() }), GOING);
+    critical("lost order");
+    process.env.FAKE_SECOND_LATE = "1";
+  });
+  x.run.reviewers = "2";
+  await inTime(x);
+  assert.equal(x.sessions.length, 2);
+  assert.match(x.sessions[1].prompt, /lost order/);
+  assert.deepEqual(x.read("order").split("\n").filter((l) => /^(leader|review)/.test(l)), ["leader 1", "review", "review", "leader 2"]);
+});
+
+test("known-failure-told: a check that failed already is told with the finding, with its log when GitHub gives one", async () => {
+  for (const log of [false, true]) {
+    const x = runnerFor([newTask("T-1")], ({ n, work, r, logs }) => {
+      if (n > 1) return end(r);
+      x.ci(work({ "a.js": big() }), `${run1("Verify (scripts/verify)", "failure")}\n${run1("Verify (base checks)", null)}\n`);
+      if (!log) writeFileSync(path.join(logs, "no-log"), "");
+      critical("lost order");
+    });
+    await inTime(x);
+    assert.equal(x.sessions.length, 2);
+    const { prompt } = x.sessions[1];
+    assert.match(prompt, /^CI is failure on/);
+    assert.match(prompt, /Verify \(scripts\/verify\): failure/);
+    assert.match(prompt, /lost order/);
+    assert.equal(/log of job 55: boom/.test(prompt), log);
+    assert.equal(/GitHub gave no log/.test(prompt), !log);
+  }
+});
+
+test("merge-still-needs-ci: what went back without CI is merged only after the CI of its own commit has passed", async () => {
+  // How the finding is closed (a new commit, or the leader's reason on the same one) and how that commit's CI ends.
+  for (const [again, ends] of [[true, PASS], [true, FAIL], [false, PASS]]) {
+    let head;
+    let before;
+    const x = runnerFor([newTask("T-1")], ({ n, work, r }) => {
+      if (n > 2) return end(r);
+      if (n === 1 || again) head = work({ "a.js": big(`x${n}`) });
+      x.ci(head, GOING);
+      if (n === 1) return critical("lost order");
+      closeAll(x.sessions[1].prompt, again ? "fixed" : "not-a-problem");
+      pastReview(r, () => setTimeout(() => { // time enough to merge for a runner that does not wait
+        before = x.read("order").includes("merge");
+        x.ci(head, ends);
+      }, 500));
+    });
+    await inTime(x);
+    assert.equal(before, false, "not merged while its CI goes on");
+    assert.deepEqual(x.run.merged.map((m) => m.sha), ends === PASS ? [head] : []);
+    assert.equal(x.sessions.length, ends === PASS ? 2 : 3);
+    if (ends === FAIL) assert.match(x.sessions[2].prompt, /^CI is failure on/);
+  }
+});
+
+test("open-ci-not-counted: another finding in each round does not hold the task, however often CI has not ended", async () => {
+  const x = runnerFor([newTask("T-1")], ({ n, work, r }) => {
+    if (n > 3) return end(r);
+    if (n > 1) closeAll(x.sessions.map((s) => s.prompt).join("\n"));
+    x.ci(work({ "a.js": big(`x${n}`) }), GOING);
+    critical(["lost order", "open door", "wrong sum"][n - 1]);
+  });
+  await inTime(x);
+  assert.equal(x.sessions.length, 4, `held: ${x.run.tasks[0].heldReason}`);
+  assert.notEqual(x.run.tasks[0].status, "held");
+});
+
+test("open-ci-not-counted: the same finding three times holds the task, whatever the open CI said in between", async () => {
+  const x = runnerFor([newTask("T-1")], ({ n, work, r }) => {
+    if (n > 3) return end(r);
+    process.env.FAKE_FINDING = "";
+    if (n === 1) critical("lost order");
+    x.ci(work({ "a.js": big(`x${n}`) }), [GOING, "", NO_BASE][n - 1]);
+  });
+  await inTime(x);
+  const [task] = x.run.tasks;
+  assert.equal(task.status, "held");
+  assert.equal(x.sessions.length, 3);
+  assert.match(task.heldReason, /the same problem 3 times: 1 open critical/);
+  assert.doesNotMatch(JSON.stringify([task.heldReason, task.attempts]), /lost order/, "these go into a public report");
 });
