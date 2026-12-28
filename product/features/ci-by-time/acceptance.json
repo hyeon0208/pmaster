@@ -1,0 +1,39 @@
+{
+  "feature": "ci-by-time",
+  "items": [
+    {
+      "id": "shared-by-time",
+      "description": "네 대가 테스트 파일을 걸린 시간대로 나눠, 긴 파일들이 한 대에 몰리지 않고 모든 파일이 한 번씩 돈다",
+      "steps": [
+        "이름이 나란한 긴 파일 둘은 서로 다른 대가 맡고, 짧은 파일들은 나머지 대가 고르게 맡음",
+        "표에 없는 새 파일은 평균만큼 걸리는 것으로 보고 한 번 돎",
+        "표가 없거나 읽을 수 없거나 값이 이상해도 모든 파일이 한 번씩 돎",
+        "파일보다 대가 많으면 맡을 것이 없는 대는 아무 테스트도 돌리지 않고 통과로 끝남",
+        "저장소의 표와 테스트 파일로 나누면 가장 큰 몫이 평균의 1.3배를 넘지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^shared-by-time' scripts/test/ci-in-parts.test.mjs"
+    },
+    {
+      "id": "times-kept",
+      "description": "각 대가 파일마다 걸린 시간을 결과와 함께 남겨, 합치면 그대로 새 표가 된다",
+      "steps": [
+        "네 대가 남긴 시간을 합치면 모든 테스트 파일의 이름과 초가 있음",
+        "오래 걸린 파일의 초가 짧은 파일보다 큼"
+      ],
+      "verify": "node --test --test-name-pattern '^times-kept' scripts/test/ci-in-parts.test.mjs"
+    },
+    {
+      "id": "long-file-in-two",
+      "description": "가장 긴 테스트 파일의 테스트를 파일 둘이 나눠 돌리고, 빠지거나 두 번 도는 테스트가 없다",
+      "steps": [
+        "CI의 나눠 돌리기로 두 파일을 돌리면 모든 테스트가 한 번씩 돎",
+        "그 밖에서는 첫 파일이 모든 테스트를 돌리고 둘째 파일은 아무것도 돌리지 않음",
+        "나머지를 맡은 파일이 없거나 첫 파일을 부르지 않으면 실패함",
+        "두 파일의 테스트가 모두 통과한 기록이 있을 때만 완료 기준이 전체 테스트의 결과를 다시 씀: 둘째 파일에서 통과하지 않았거나 그 기록이 없으면 쓰지 않음",
+        "테스트가 하나도 돌지 않은 파일은 통과한 것으로 치지 않고, side-by-side.mjs를 바꾼 PR은 판정 작업이 직접 돌림",
+        "auto-handover-work.test.mjs가 이렇게 돎"
+      ],
+      "verify": "node --test --test-name-pattern '^long-file-in-two' scripts/test/side-by-side.test.mjs scripts/test/ci-in-parts.test.mjs"
+    }
+  ]
+}
