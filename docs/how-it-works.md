@@ -49,7 +49,7 @@ Only `pmx-run` is model-invocable. The stage skills have `disable-model-invocati
 | `docs/adr/NNNN-<title>.md` | why something was chosen; not edited, replaced by a new record |
 | `docs/wiki/index.md` | generated list of every page and decision, and where policy, glossary, screens and plans are (`npm run docs:index`); `/pmx-ask <question>` answers from it |
 | `docs/raw/` | originals of documents a person gave to file in the wiki; not in git. `/pmx-wiki <file or text>` (or "file this in the wiki") shows new pages, changed pages and conflicts, and writes after the approval |
-| `TASKS.md` | what to do next |
+| `TASKS.md` | what to do next (what is finished is in `TASKS-DONE.md`) |
 | `product/features/<slug>/progress.md` | the record of one feature: attempts, approvals, stops |
 
 Every document and file pmaster makes and uses, with who writes it, when it is read, whether it is in Git and when it is deleted: [documents.md](documents.md).
@@ -64,7 +64,7 @@ Every document and file pmaster makes and uses, with who writes it, when it is r
 | Acceptance items of the task in progress (`product/features/<feature>/acceptance.json`) | an item's `verify` command fails |
 | Red check | a new item already passed at the commit that added it; uncommitted (`git.autoCommit` false): it passed without an earlier verify run that saw it fail with the same tests (criteria and tests come before the code) |
 | Approved criteria | an item on the base was changed or removed |
-| Task numbers in `TASKS.md` | the change puts a number on a second task line; one already so on the base is only a note |
+| Task numbers in `TASKS.md` and `TASKS-DONE.md` | the change puts a number on a second task line; one already so on the base is only a note |
 | Test count | a test file has fewer tests or more skips than at the base; a test inside a string or a comment does not count |
 
 A command that hangs is cut with every process it started: after its limit (40 minutes for a check, 10 for an acceptance item), or after 5 minutes in which none of its processes used any CPU or printed. It is not run again, and the report, `result.json` and the log name the processes that were still running. While verify runs, `running.json` in the run folder says which command is running and since when (the one that started first, with the names of the rest in `others`).

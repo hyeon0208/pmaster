@@ -20,7 +20,7 @@ import { BASE_CHECKS, ciJudges, gitConfig } from "./git-config.mjs";
 import { prTemplate, prTextFile, readBody, withDetails } from "./pr-body.mjs";
 import { notReReviewed } from "./status.mjs";
 import { isCriteria, isTestSide } from "./verify/red.mjs";
-import { field, parseTaskLines, readTaskLines } from "./task-records.mjs";
+import { field, readTaskLines, taskLinesFrom } from "./task-records.mjs";
 import { inProgress, numbersUsedTwice, readTasks, twiceText } from "./verify/tasks.mjs";
 
 const SCRIPTS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -41,7 +41,7 @@ function readConfig(root) {
 }
 
 // The commit message: --message, else the commit: field of the In Progress task,
-// else of the one task this change finishes (pmx-run moves the task to Completed before landing): done in TASKS.md now
+// else of the one task this change finishes (pmx-run moves the task to Completed before landing): done now
 // and not in the last commit. The file is read, not the index: with git.autoCommit false nothing is staged.
 function commitMessage(root, given) {
   if (given) return given;
@@ -50,7 +50,7 @@ function commitMessage(root, given) {
   if (task) return field(task.line, "commit") || null;
   const done = (tasks) => tasks.filter((t) => t.checked || t.section === "Completed");
   const name = (t) => `${t.id} ${t.title}`; // not the whole line: rewording an old one does not finish it again
-  const before = new Set(done(parseTaskLines(git(root, "show", "HEAD:./TASKS.md").out)).map(name));
+  const before = new Set(done(taskLinesFrom((file) => git(root, "show", `HEAD:./${file}`).out)).map(name));
   const finished = done(readTaskLines(root)).filter((t) => !before.has(name(t)));
   return finished.length === 1 ? field(finished[0].line, "commit") || null : null;
 }
@@ -191,7 +191,7 @@ function landCi(root, branch, g, env, text) {
     return { code: 1, out: [`land: this branch conflicts with the latest ${g.mergeInto}, so CI would not even start. Nothing was pushed. In conflict:`, ...clash.map((f) => `  ${f}`),
       `Make a new branch from origin/${g.mergeInto}, move the commits there (git cherry-pick), solve the conflict, run the related tests again and land that branch.`] };
   }
-  if (twice.length) return { code: 1, out: [`land: merged with the latest ${g.mergeInto}, a task number in TASKS.md names more than one task. Nothing was pushed. ${twiceText(twice)}`] };
+  if (twice.length) return { code: 1, out: [`land: merged with the latest ${g.mergeInto}, a task number names more than one task. Nothing was pushed. ${twiceText(twice)}`] };
   const open = notReReviewed(root);
   if (open.length) {
     return { code: 1, out: [`land: no "re-review: CLEAR (<key>)" for the content as it is now: ${open.join(", ")}. Move the task to Completed, let the same reviewers read the fixes again and record it (pmx-run section 5).`] };
@@ -215,8 +215,8 @@ function mergedWith(root, base) {
   const r = git(root, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "HEAD", "FETCH_HEAD");
   const [tree, ...files] = r.out.split("\0");
   if (r.code !== 0) return { clash: r.code === 1 ? files.filter(Boolean) : [], twice: [] };
-  const tasksAt = (at) => git(root, "show", `${at}:./TASKS.md`).out;
-  return { clash: [], twice: numbersUsedTwice(parseTaskLines(tasksAt(tree)), tasksAt("FETCH_HEAD")).filter((t) => t.added || t.completes) };
+  const tasksAt = (at) => taskLinesFrom((file) => git(root, "show", `${at}:./${file}`).out);
+  return { clash: [], twice: numbersUsedTwice(tasksAt(tree), tasksAt("FETCH_HEAD")).filter((t) => t.added || t.completes) };
 }
 
 const q = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : shq(s));
@@ -264,7 +264,7 @@ function suggest(root, branch, g, given, env, say, text) {
   if (red.length) add(red, `test: ${features.join(", ")} acceptance criteria`);
   if (rest.length) add(rest, message);
   if (red.length && rest.length) say("  (keep these two commits apart and in this order: CI checks that the tests failed at the first one.)");
-  if (message === "<commit message>") say("  (no commit message found: add `-> commit: <message>` to the task in TASKS.md, or pass --message.)");
+  if (message === "<commit message>") say("  (no commit message found: add `-> commit: <message>` to the task's line, or pass --message.)");
   const untracked = untrackedPaths(root);
   if (untracked.length) {
     say("  Untracked files are in the commands above. If any is local-only, leave it out and hide it instead:");

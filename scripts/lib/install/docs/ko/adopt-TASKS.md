@@ -2,6 +2,8 @@
 
 승인된 `product/PRODUCT.md`와 `PLAN.md`를 작업으로 나눈다. 스킬은 `SKILLS.md`에서 고른다. 절 제목과 `-> verify:` 같은 필드 이름은 `scripts/verify`가 읽으므로 영어로 둔다. In Progress에는 한 번에 하나만 두고, 있으면 Stop hook이 세션 종료 전에 `scripts/verify`를 돌린다.
 
+`TASKS.md`에는 남은 작업과 진행 중인 작업만 둔다. 끝난 작업은 `node scripts/lib/task-done.mjs <작업 번호>`가 `TASKS-DONE.md`로 옮긴다. 새 작업에는 두 파일에 없는 번호를 쓴다.
+
 ## Planned
 
 - [ ] T-001 [docs] 제품 정책 확정(기존 README·기획 문서에서 만든 초안) -> verify: 사람이 `product/PRODUCT.md` 승인, 이어서 `pmx-fit`으로 전문가 가이드를 서비스에 맞춤 -> commit: feat: 제품 정책
@@ -9,5 +11,3 @@
 - [ ] T-003 [docs] `PLAN.md` "Differences from pmaster"에서 고칠 항목 고르기 -> verify: 사람이 고른 항목을 `PLAN.md`에 표시 -> commit: 고른 항목마다 별도 커밋
 
 ## In Progress
-
-## Completed

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `TASKS.md` now has only the tasks that are left and in progress. A finished task moves to `TASKS-DONE.md`, and nothing is deleted. You see what there is to do at once, and the AI no longer reads every finished task for each new one.
+  - `node scripts/lib/task-done.mjs <task>` moves the line, with the notes under it. `--undo` brings it back to In Progress. The AI runs it when it finishes a task, in ordinary work and in autonomous work.
+  - The check for a task number used twice, the check whether earlier tasks are finished, `/pmx-status`, `scripts/land`, `scripts/pmx-session` and `/pmx-auto` read both files.
+  - **Nothing to do in a project you already have**: tasks under `## Completed` in its `TASKS.md` still count as finished. Tasks that finish after the update go to `TASKS-DONE.md`. To move an old one too, run the command with its number.
+  - An autonomous run that was going when you got this version knows only `TASKS.md`. Work waiting behind it that needs a task the run just finished may be left out; hand it over again.
 - What an AI leaves unfixed after a review becomes a task in `TASKS.md` only when it really happens in normal use, and the task says when and what harm it does. Rare cases, matters of taste and other designs stay in the feature's own records, so the task list no longer grows with every review. This holds for `/pmx-review` and for autonomous work.
   - A security problem that someone can cause on purpose is written down however rare it is, as what has to be protected and never as how to break it.
   - What a person asked for is always a task.

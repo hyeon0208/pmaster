@@ -1,5 +1,5 @@
 # 文档与文件
-<!-- updated: 2026-12-28 -->
+<!-- updated: 2026-12-29 -->
 <!-- pmaster:documents -->
 
 语言：[English](documents.md) | [한국어](documents.ko.md) | 中文
@@ -13,7 +13,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 产品政策 | `product/PRODUCT.md` | AI 起草，人批准 | 规划功能时 | 是 | 不删除 |
 | 术语表（术语、代码名称、通俗说明） | `product/GLOSSARY.md` | AI 编写，只写经人确认的词语，在计划批准之后 | 规划、命名和评审代码时 | 是 | 不删除 |
 | 技术与平台选择 | `PLAN.md` | AI 起草，人批准 | 选择技术或修改 `infra/`、compose、依赖文件时 | 是 | 不删除 |
-| 任务列表 | `TASKS.md` | AI，在任务开始和结束时 | 每个任务开始时，以及 `/pmx-status`、提示 hook 和会话开始 hook（为了在 main 上找到任务，也读本地任务分支的 TASKS.md） | 是 | 不删除（行移到 Completed） |
+| 任务列表 | `TASKS.md`；已完成的任务在 `TASKS-DONE.md` | AI，在任务开始和结束时 | 每个任务开始时，以及 `/pmx-status`、提示 hook 和会话开始 hook（为了在 main 上找到任务，也读本地任务分支的 TASKS.md） | 是 | 不删除（`node scripts/lib/task-done.mjs <任务>` 把完成的行移到 `TASKS-DONE.md`） |
 | 项目介绍 | `README.md`、`README.ko.md`、`README.zh.md` | AI，随变更一起 | 人 | 是 | 不删除 |
 | issue、PR 和发布模板 | `.github/ISSUE_TEMPLATE/`、`.github/pull_request_template.md`、`.github/release_template.md` | pmaster（项目已有自己的则保留） | 编写 issue、PR 或发布说明时 | 是 | 不删除 |
 

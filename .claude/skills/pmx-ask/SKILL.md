@@ -25,7 +25,7 @@ Change no file. `/pmx-ask` runs in an agent that has only Read, Grep and Glob. W
 - How it works now: wiki pages, then topic docs (`docs/topics/`, not moved to the wiki yet), then `product/PRODUCT.md`, then the code.
 - Policy: when a wiki page and the approved policy differ, `product/PRODUCT.md` is right.
 - Why: decision records, then the feature's `intent.md`.
-- A plan says what was decided then, not what is there now. Before you use one, find the tasks of its feature in `TASKS.md` (`feature: <folder name>`) and say whether the task that makes it is planned, being built or done; when no task names it, say its state is not recorded.
+- A plan says what was decided then, not what is there now. Before you use one, find the tasks of its feature in `TASKS.md` and `TASKS-DONE.md` (`feature: <folder name>`) and say whether the task that makes it is planned, being built or done; when no task names it, say its state is not recorded.
 - A decision record marked `Superseded by NNNN` no longer holds: follow it to the new one.
 - When two docs, or a doc and the code, disagree, say so and show both.
 

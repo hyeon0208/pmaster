@@ -1,7 +1,7 @@
 // Which tasks of a start a person has to decide, so autonomous work leaves them out (T-110): an open [decision] task of
 // TASKS.md, a task whose feature has a hard-to-reverse decision nobody confirmed yet, and a task that needs one of those.
 // The records say so, never the task file, which the model writes.
-import { clip, headOf, isFinished as finishedIn, isOpen, numberOf, parseTaskLines } from "../task-records.mjs";
+import { clip, headOf, isFinished as finishedIn, isOpen, numberOf, taskLinesFrom } from "../task-records.mjs";
 import { MARKERS } from "../task-state.mjs";
 import { TEXT } from "./text.mjs";
 
@@ -31,7 +31,7 @@ function linesFor(entry, lines) {
 // feature it is about }. A task that no copy has open is finished: nothing beyond it counts. plansFor: the copies whose plans
 // count for the task of that number, when they are not the same for all.
 export function personDecides(copies, tasks, plansFor = () => copies) {
-  const lines = copies.flatMap((read) => parseTaskLines(read("TASKS.md") ?? ""));
+  const lines = copies.flatMap(taskLinesFrom);
   const numbered = (id) => lines.filter((l) => l.id && l.id === numberOf(id));
   const isFinished = (id) => finishedIn(lines, id);
   const firstOf = (list, find) => list.reduce((found, x) => found ?? find(x), null);

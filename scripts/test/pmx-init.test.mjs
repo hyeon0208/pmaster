@@ -157,7 +157,7 @@ test("start TASKS: In Progress empty, English headings, every task has verify", 
   for (const a of [DEFAULT, VARIANT]) {
     const t = text(planFiles(a), "TASKS.md");
     assert.match(t, /^## Planned$/m);
-    assert.match(t, /## In Progress\n\n## Completed/);
+    assert.match(t, /`TASKS-DONE\.md`[^]*## In Progress\n$/);
     const tasks = t.split("```")[2].split("\n").filter((l) => /^- \[ \] T-/.test(l));
     assert.ok(tasks.length >= 2);
     for (const l of tasks) assert.match(l, /-> verify: \S/);

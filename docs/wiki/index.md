@@ -106,6 +106,7 @@
 | [0054 AI가 어디까지 해도 되는지 질문 하나로 정한다](../adr/0054-one-question-for-how-far-the-ai-may-go.md) | Read when you wonder why one question sets the commit, push and merge settings, why the setting names stayed, or why the AI cannot answer it or open it for the person. |
 | [0055 CI는 전체 스크립트 테스트를 4대로 나눠 한 번만 돌린다](../adr/0055-ci-shares-the-script-tests-over-four-machines.md) | Read when you wonder why pmaster's CI runs the script tests in four jobs, why verify says it did not run the suite or that it did not use the parts, or why a new commit stops the CI of the one before it. |
 | [0056 GitHub에 올리고 보호하는 것은 사람이 치는 명령 하나로 한다](../adr/0056-one-command-puts-a-project-on-github.md) | Read when you wonder why scripts/pmx-config github scans before it makes a repository, why it leaves most rules alone, or why the guard refuses gh repo create whatever git.autoPush says. |
+| [0057 끝난 작업은 TASKS-DONE.md에 두고, 두 파일을 하나로 읽는다](../adr/0057-finished-tasks-in-their-own-file.md) | Read when you wonder why finished tasks are in TASKS-DONE.md, why a command moves the line, why a number in both files counts as open, or want to read only one of the two files. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 
@@ -114,4 +115,4 @@
 | 제품 정책 | [product/PRODUCT.md](../../product/PRODUCT.md) |
 | 용어집 (용어와 코드 이름) | product/GLOSSARY.md: 아직 없음. |
 | 화면 디자인 (캔버스 index.html 하나. 그 전의 디자인은 기능마다 폴더 하나) | [frontend/design/](../../frontend/design/) |
-| 기능별 기획 (기능마다 폴더 하나. 무엇을 왜 만들기로 했나. 끝났는지는 TASKS.md에 있다) | [product/features/](../../product/features/) |
+| 기능별 기획 (기능마다 폴더 하나. 무엇을 왜 만들기로 했나. 끝났는지는 TASKS.md와 TASKS-DONE.md에 있다) | [product/features/](../../product/features/) |

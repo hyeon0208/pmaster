@@ -1,6 +1,6 @@
-// TASKS.md and progress.md records, read in one place: verify (tasks.mjs), /pmx-status (status.mjs), pmx-session
+// TASKS.md, TASKS-DONE.md and progress.md records, read in one place: verify (tasks.mjs), /pmx-status (status.mjs), pmx-session
 // (session.mjs) and the plan gate (task-state.mjs) all parse the same task lines and record lines with this module.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const LINE = /^\s*- \[([ xX])\] (?:(T-\d+)\b\s*)?(.*)$/;
@@ -20,15 +20,21 @@ function title(rest) {
   return clip(head.split(/:\s/)[0], 40);
 }
 
-// Every task line outside code blocks (the format example lives in one), in file order, with the "## " section it is in.
-// id is null for a line without a task number.
+// The lines outside code blocks (the format example lives in one), each with its place among all lines of the text.
+export function linesOutsideCode(text) {
+  let fence = false;
+  return text.split("\n").map((raw, at) => ({ raw, at })).filter(({ raw }) => {
+    if (raw.startsWith("```")) fence = !fence;
+    return !fence;
+  });
+}
+
+// Every task line, in file order, with the "## " section it is in and its place (at). id is null for a line without a task
+// number.
 export function parseTaskLines(text) {
   const out = [];
   let section = "";
-  let fence = false;
-  for (const raw of text.split("\n")) {
-    if (raw.startsWith("```")) fence = !fence;
-    if (fence) continue;
+  for (const { raw, at } of linesOutsideCode(text)) {
     const h = raw.match(/^##\s+(.*)/);
     if (h) section = h[1].trim();
     const m = raw.match(LINE);
@@ -36,6 +42,7 @@ export function parseTaskLines(text) {
     const rest = m[3];
     out.push({
       id: m[2] ?? null,
+      at,
       section,
       checked: m[1] !== " ",
       line: raw.replace(/^\s*- \[[ xX]\]\s*/, ""),
@@ -62,7 +69,23 @@ export function isFinished(lines, id) {
 // What a task line says in full before its fields, without the number and the tags.
 export const headOf = (line) => line.line.split(/\s+->\s+/)[0].replace(/^T-\d+\s*/, "").replace(/^(\[[^\]]*\]\s*)+/, "").trim();
 
-export const readTaskLines = (root) => parseTaskLines(readFileSync(path.join(root, "TASKS.md"), "utf8"));
+// The tasks of a project: TASKS.md has what is left and in progress, TASKS-DONE.md what is finished. A project from before that
+// has its finished tasks under Completed in TASKS.md, which counts too. The finished ones come first, so that of a number that
+// both files have, a map by number keeps the line of TASKS.md: a task still open there is not finished.
+export const TASKS = "TASKS.md";
+export const TASKS_DONE = "TASKS-DONE.md";
+export const TASK_FILE = /^TASKS(-DONE)?\.md$/;
+
+// read: the text of a file of the project (on disk, in a commit), or null when it is not there. Each file is parsed on its own,
+// and a line of TASKS-DONE.md is finished whatever stands above it.
+export const taskLinesFrom = (read) => [
+  ...parseTaskLines(read(TASKS_DONE) ?? "").map((t) => ({ ...t, section: "Completed", file: TASKS_DONE })),
+  ...parseTaskLines(read(TASKS) ?? ""),
+];
+
+// Throws without TASKS.md.
+export const readTaskLines = (root) => taskLinesFrom((file) =>
+  file === TASKS || existsSync(path.join(root, file)) ? readFileSync(path.join(root, file), "utf8") : null);
 
 // Tasks in depends order: repeatedly the first one (given order) whose open depends are already listed.
 export function dependsOrder(tasks, open) {
@@ -79,7 +102,7 @@ export function dependsOrder(tasks, open) {
 // ---------- which tasks may be made at the same time (scripts/pmx-session plan, autonomous work) ----------
 
 // Bookkeeping every task touches; land stages only its own TASKS.md line. Not counted as overlap.
-const SHARED = new Set(["TASKS.md", "CHANGELOG.md"]);
+const SHARED = new Set([TASKS, TASKS_DONE, "CHANGELOG.md"]);
 
 // A plain relative folder or file. Anything else (a glob, a space-separated list, ".", an absolute path) is
 // treated as overlapping every task, so a bad files field never lets work run in parallel.

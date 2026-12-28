@@ -253,8 +253,8 @@ function mergeOrder(root, base, done) {
     if (moved || !ok("merge-base", "--is-ancestor", base, e.branch)) {
       out.push(`   ${base} has moved: put the branch on top of it in its folder and verify again.`);
       cmd(`git -C ${wt} rebase ${base}`);
-      out.push("   If the rebase stops on TASKS.md (both tasks added a line), keep both sides' lines, then:");
-      out.push(`      git -C ${wt} add TASKS.md && git -C ${wt} -c core.editor=true rebase --continue`);
+      out.push("   If the rebase stops on TASKS.md or TASKS-DONE.md (both tasks added a line), keep both sides' lines, then:");
+      out.push(`      git -C ${wt} add 'TASKS*.md' && git -C ${wt} -c core.editor=true rebase --continue`);
       cmd(`(cd ${wt} && scripts/verify)`);
     }
     cmd(`git merge --ff-only ${shq(e.branch)}${push}`);
@@ -309,7 +309,7 @@ function prs(root, tasks, asked) {
   const now = new Map([...tasks].map(([id, t]) => [id, { ...t, done: !of(id).length && (t.done || merged.has(id)) }]));
   const ids = asked.length ? asked.filter((id) => !now.get(id).done) : [...now.keys()].filter((id) => of(id).length);
   const landed = asked.filter((id) => !ids.includes(id));
-  if (landed.length) console.log(`Merged, or Completed in TASKS.md with no open pull request: ${landed.join(", ")}`);
+  if (landed.length) console.log(`Merged, or finished in the task list with no open pull request: ${landed.join(", ")}`);
   console.log(ids.length ? `Pull requests to ${mergeInto}, in the order to merge them:` : `No open pull request to ${mergeInto} is for ${asked.length ? "these tasks" : "a task in TASKS.md (a branch names its task, such as feat/T-010-orders)"}.`);
   plan(now, ids).order.forEach(({ id, why }, i) => {
     console.log(`${i + 1}. ${id} ${now.get(id).title}${of(id).length ? "" : ": no open pull request yet"}`);

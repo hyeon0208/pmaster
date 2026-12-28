@@ -1,11 +1,11 @@
-// TASKS.md: every task line needs a verify field, and a number names one task; the In Progress section names the active
-// task and its feature.
+// TASKS.md and TASKS-DONE.md: every task line needs a verify field, and a number names one task; the In Progress section names
+// the active task and its feature.
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { parseTaskLines, readTaskLines } from "../task-records.mjs";
+import { readTaskLines, TASKS } from "../task-records.mjs";
 
 export function readTasks(root) {
-  if (!existsSync(path.join(root, "TASKS.md"))) return null;
+  if (!existsSync(path.join(root, TASKS))) return null;
   return readTaskLines(root).filter((t) => t.id).map((t) => ({ ...t, open: !t.checked }));
 }
 
@@ -16,24 +16,24 @@ export function inProgress(tasks) {
 
 export function checkVerifyFields(tasks) {
   if (tasks === null) return { status: "not-present", missingVerify: [] };
-  const missing = tasks.filter((t) => !t.verify).map((t) => t.id);
+  const missing = tasks.filter((t) => !t.verify);
   return {
     status: missing.length ? "fail" : "pass",
-    missingVerify: missing,
-    reason: missing.length ? `${missing.join(", ")} in TASKS.md has no verify field. Add "-> verify: <command or check>".` : undefined,
+    missingVerify: missing.map((t) => t.id),
+    reason: missing.length ? `${missing.map((t) => `${t.id} in ${t.file ?? TASKS}`).join(", ")} has no verify field. Add "-> verify: <command or check>".` : undefined,
   };
 }
 
-// The numbers that more than one task line has, each with its lines. added: this change made it so (more lines than in the
-// base's TASKS.md, counted per number). Two branches cannot see each other's numbers, so the later one finds out here.
-// Everything that looks a task up by its number takes one of the lines and loses the other.
-export function numbersUsedTwice(tasks, baseText) {
+// The numbers that more than one task line has, each with its lines. added: this change made it so (more lines than
+// baseTasks, the task lines of the base, counted per number). Two branches cannot see each other's numbers, so the later one
+// finds out here. Everything that looks a task up by its number takes one of the lines and loses the other.
+export function numbersUsedTwice(tasks, baseTasks) {
   const byId = (list) => {
     const map = new Map();
     for (const t of list) if (t.id) map.set(t.id, [...(map.get(t.id) ?? []), t]);
     return map;
   };
-  const before = byId(parseTaskLines(baseText ?? ""));
+  const before = byId(baseTasks);
   return [...byId(tasks ?? [])].filter(([, lines]) => lines.length > 1).map(([id, lines]) => {
     const old = before.get(id) ?? [];
     const completed = (list) => list.filter((t) => t.section === "Completed").length;
@@ -41,4 +41,4 @@ export function numbersUsedTwice(tasks, baseText) {
   });
 }
 
-export const twiceText = (list) => `${list.map((t) => `${t.id} is on ${t.lines.length} task lines (${t.lines.map((l) => `${l.section} "${l.title}"`).join(", ")})`).join("; ")}. Different tasks: give the one that is not merged yet a new number, also where its feature's files name it. The same task: delete the line that is left over.`;
+export const twiceText = (list) => `${list.map((t) => `${t.id} is on ${t.lines.length} task lines (${t.lines.map((l) => `${l.section} "${l.title}"`).join(", ")})`).join("; ")}. Different tasks: give the one that is not merged yet a new number, also where its feature's files name it. The same task: delete the line that is left over; when it is finished and its line did not leave TASKS.md yet, run \`node scripts/lib/task-done.mjs <task>\` again.`;

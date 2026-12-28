@@ -1,5 +1,5 @@
 // /pmx-status and resume (resume-and-list): the task list and the stage of the active task, computed from the records
-// (TASKS.md, the feature's progress.md, the red record, verify's evidence, git), never guessed by a model. Read only:
+// (TASKS.md and TASKS-DONE.md, the feature's progress.md, the red record, verify's evidence, git), never guessed by a model. Read only:
 // nothing here writes a file (git runs with --no-optional-locks so it does not even refresh the index).
 // Used by scripts/pmx-status, stage-line.mjs (every prompt, /pmx-status, "이어서 해줘") and skills-hook.mjs (session start).
 import { spawnSync } from "node:child_process";
@@ -11,7 +11,7 @@ import { isScreenCode } from "./apps.mjs";
 import { hasDesign } from "./design-canvas.mjs";
 import { paths, pidAlive, readJson, stateDir } from "./auto/state.mjs";
 import { ciJudges } from "./git-config.mjs";
-import { allOf, APPROVED, clip, dependsOrder, parseTaskLines, rec, region } from "./task-records.mjs";
+import { allOf, APPROVED, clip, dependsOrder, isFinished, parseTaskLines, readTaskLines, rec, region, TASKS, taskLinesFrom } from "./task-records.mjs";
 import { featureState } from "./task-state.mjs";
 import { priorRuns } from "./verify/evidence.mjs";
 import { resolveBase } from "./verify/git.mjs";
@@ -26,16 +26,14 @@ const read = (f) => {
 };
 export { clip };
 
-// The task lines of TASKS.md by section, with title, tags, depends and feature. null without TASKS.md.
-export function parseTasks(root) {
-  const text = read(path.join(root, "TASKS.md"));
-  return text === null ? null : parseTasksText(text);
-}
+// The task lines by section, with title, tags, depends and feature. null without TASKS.md.
+export const parseTasks = (root) => (read(path.join(root, TASKS)) === null ? null : bySection(readTaskLines(root)));
 
-export function parseTasksText(text) {
+// A number that is still open somewhere is not completed.
+function bySection(lines) {
   const out = { planned: [], inProgress: [], completed: [] };
   const key = { Planned: "planned", "In Progress": "inProgress", Completed: "completed" };
-  for (const t of parseTaskLines(text)) if (key[t.section]) out[key[t.section]].push({ ...t, done: t.checked });
+  for (const t of lines) if (key[t.section] && (t.section !== "Completed" || !t.id || isFinished(lines, t.id))) out[key[t.section]].push({ ...t, done: t.checked });
   return out;
 }
 
@@ -321,7 +319,7 @@ function landedRefs(root) {
   return diverged ? [ref, remote] : [ref];
 }
 const completedOn = (root, refs) =>
-  new Set(refs.flatMap((r) => parseTasksText(gitOut(root, ["show", `${r}:./TASKS.md`]) ?? "").completed).map((t) => t.id).filter(Boolean));
+  new Set(refs.flatMap((r) => bySection(taskLinesFrom((file) => gitOut(root, ["show", `${r}:./${file}`]))).completed).map((t) => t.id).filter(Boolean));
 const ids = (text) => {
   try {
     return (JSON.parse(text ?? "null")?.items ?? []).map((i) => i.id);
@@ -412,7 +410,7 @@ export function activeTask(root, { light = false, tasks = parseTasks(root) } = {
   const id = branch?.match(/\bT-\d+\b/)?.[0];
   const task = id && tasks.completed.find((t) => t.id === id);
   if (!task) return id ? null : elsewhere(root, tasks);
-  // Pull requests are squash-merged, so the branch stays ahead of the base after landing; the base's own TASKS.md
+  // Pull requests are squash-merged, so the branch stays ahead of the base after landing; the base's own task files
   // listing the task as completed means it landed.
   const refs = landedRefs(root);
   if (!refs.length || completedOn(root, refs).has(id)) return null;
@@ -426,7 +424,7 @@ export function activeTask(root, { light = false, tasks = parseTasks(root) } = {
 // Its stage is computed only after switching to it. No branch names are guessed. A branch checked out in a worktree is
 // read from that worktree's TASKS.md on disk (a task in planning has its In Progress line uncommitted, and its branch
 // may still be where the base is); any other branch from its committed TASKS.md, and only when it is not contained in
-// the base (a leftover of landed or abandoned work). Left out: a task the current or the base's TASKS.md lists as
+// the base (a leftover of landed or abandoned work). Left out: a task the current or the base's task files list as
 // completed, a branch that is gone, and a branch whose TASKS.md no longer has the task In Progress.
 function elsewhere(root, tasks) {
   const records = activeRecords(root);
@@ -444,7 +442,7 @@ function elsewhere(root, tasks) {
       if (refs.some((r) => gitOut(root, ["merge-base", "--is-ancestor", `refs/heads/${b}`, r]) !== null)) continue;
       text = gitOut(root, ["show", `refs/heads/${b}:./TASKS.md`]);
     }
-    const task = text !== null && parseTasksText(text).inProgress.find((t) => t.id === id);
+    const task = text !== null && parseTaskLines(text).find((t) => t.section === "In Progress" && t.id === id);
     if (task) return { task, completed: false, branch: b };
   }
   return null;

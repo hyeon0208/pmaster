@@ -16,7 +16,7 @@ const gitWith = (input, root, ...args) => {
 const git = (root, ...args) => gitWith("", root, ...args);
 
 // Task records (plans, progress, the task list) are not code: they do not make a change bigger.
-export const RECORD = /^(product\/features\/|TASKS\.md$|CHANGELOG\.md$)/;
+export const RECORD = /^(product\/features\/|TASKS(-DONE)?\.md$|CHANGELOG\.md$)/;
 
 // "- <date> risky: <why>" in a feature's progress.md: what no path shows, such as a permission check inside
 // UserService.kt. Only a line this change adds counts, and it can only add reviewers.

@@ -49,7 +49,7 @@
 | `docs/adr/NNNN-<title>.md` | 为何这样选；不修改，由新记录取代 |
 | `docs/wiki/index.md` | 所有页面和决定记录的自动列表，以及政策、术语表、界面和规划的位置（`npm run docs:index`）；`/pmx-ask <问题>` 据此回答 |
 | `docs/raw/` | 人交来整理进 Wiki 的文档原件；不进 git。`/pmx-wiki <文件或文本>`（或直接说“整理进 Wiki”）先展示新页面、要改的页面和相互矛盾之处，批准后才写入 |
-| `TASKS.md` | 接下来要做的事 |
+| `TASKS.md` | 接下来要做的事（已完成的在 `TASKS-DONE.md`） |
 | `product/features/<slug>/progress.md` | 一个功能的记录：尝试、批准、停止 |
 
 pmaster 创建和使用的所有文档与文件（谁写、何时读、是否进入 Git、何时删除）：[documents.zh.md](documents.zh.md)。
@@ -64,7 +64,7 @@ pmaster 创建和使用的所有文档与文件（谁写、何时读、是否进
 | 进行中任务的验收项（`product/features/<feature>/acceptance.json`） | 某项的 `verify` 命令失败 |
 | red 检查 | 新项在添加它的提交中已经通过；未提交时（`git.autoCommit` 为 false）：没有一次先前的 verify 运行以相同测试看到它失败就通过了（标准和测试先于代码） |
 | 已批准的标准 | 基准上的某项被修改或删除 |
-| `TASKS.md` 的任务编号 | 本次修改把一个编号用在第二条任务上；基准上已经重复的编号只作提示 |
+| `TASKS.md` 和 `TASKS-DONE.md` 的任务编号 | 本次修改把一个编号用在第二条任务上；基准上已经重复的编号只作提示 |
 | 测试数量 | 某测试文件的测试比基准少或跳过更多；字符串或注释中的测试不计入 |
 
 卡住的命令会连同它启动的所有进程一起被终止：超过时限（检查 40 分钟，验收项 10 分钟），或者 5 分钟内没有任何进程使用 CPU 也没有输出。它不会重跑，报告、`result.json` 和日志会写出当时仍在运行的进程。verify 运行期间，运行文件夹中的 `running.json` 写着正在运行的命令和开始时间（同时运行多个时写最先开始的那个，其余的名字在 `others` 中）。

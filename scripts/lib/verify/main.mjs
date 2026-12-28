@@ -14,6 +14,7 @@ import { failureOf } from "./signature.mjs";
 import { logFile as mistakeLog, recordable, recordVerify, redPhase, taskKey } from "../mistakes.mjs";
 import { compareTestCounts } from "./test-count.mjs";
 import { checkVerifyFields, inProgress, numbersUsedTwice, readTasks, twiceText } from "./tasks.mjs";
+import { taskLinesFrom } from "../task-records.mjs";
 import { passedInSuite, readSuite, saysItself, SUITE } from "./reuse.mjs";
 import { givenParts, PARTS, takeParts } from "./suite-parts.mjs";
 import { runWithRetry, stopRunning, tail } from "./run.mjs";
@@ -101,8 +102,8 @@ const result = { verdict: null, root: rootRel || ".", commit: head, base, mergeB
 const sets = loadAll(root);
 for (const s of sets) result.schema.push({ feature: s.feature, file: s.rel, status: s.errors.length ? "fail" : "pass", errors: s.errors });
 
-// 2. TASKS.md verify fields and numbers; an In Progress feature task needs criteria to check against
-result.tasks = { ...checkVerifyFields(tasks), twice: numbersUsedTwice(tasks, showAt(top, mergeBase, `${prefix}TASKS.md`)) };
+// 2. verify fields and numbers of the task lines; an In Progress feature task needs criteria to check against
+result.tasks = { ...checkVerifyFields(tasks), twice: numbersUsedTwice(tasks, taskLinesFrom((file) => showAt(top, mergeBase, `${prefix}${file}`))) };
 const twiceNow = result.tasks.twice.filter((t) => t.added), twiceBefore = result.tasks.twice.filter((t) => !t.added);
 for (const t of inProgress(tasks)) {
   if (t.feature && !sets.some((s) => s.feature === t.feature)) {

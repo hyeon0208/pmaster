@@ -22,7 +22,7 @@ import { prTemplate, prTextFile, readBody } from "../pr-body.mjs";
 import { apartVars, exactRevertOf, ORIGIN_MAIN, PATCH } from "../verify/git.mjs";
 import { LEFTOVER_MS, runLimited } from "../verify/limited.mjs";
 import { mainCheckout } from "../mistakes.mjs";
-import { isFinished, numberOf, parseTaskLines } from "../task-records.mjs";
+import { isFinished, numberOf, taskLinesFrom } from "../task-records.mjs";
 import { runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
 import { copyOf, copyProblem, dropFolder, folderOf, nameSuffix, personOf, publicWords, withoutLogin } from "./copy.mjs";
 import { publish, titleOf, whyEnded } from "./report.mjs";
@@ -274,7 +274,7 @@ export const leaderPrompt = (task, run, branch, { ci = false } = {}) => [
   "- Decide yourself: behavior, screens, data, login policy, libraries, how to build it. Never alone: put the questions of this task in one file and run `scripts/pmx-auto decide --question <file>` (Bash timeout 600000 ms). It returns independent opinions from other reviewers (user, technical and risk views); then you decide.",
   `- Record every decision in the feature's progress.md as \`- <date> decision: <what was decided> — <why> (by ${textOf(run.lang).runner.author})\`, and its options in the plan files.`,
   `- Every approval line names autonomous work, never a person: \`- <date> approved: intent and acceptance (<n> items) by ${textOf(run.lang).runner.author}\`. A decision record (docs/adr) says \`Status: accepted by ${textOf(run.lang).runner.author} (not reviewed by a person)\`.`,
-  "- If TASKS.md already has a line for this task (same id or title), move that line to In Progress and keep its id. Do not add a second line for it.",
+  "- If TASKS.md already has a line for this task (same id or title), move that line to In Progress and keep its id. Do not add a second line for it. When the task is finished, move its line to TASKS-DONE.md with `node scripts/lib/task-done.mjs <task>`; finished tasks do not stay in TASKS.md.",
   "- Order of reasons: the person's words, then product/PRODUCT.md and earlier decisions, then how the code already works, then the smaller and easier-to-undo choice.",
   "- Commit on this branch (the criteria-and-failing-test commit first, then the implementation). Do not push, open pull requests or merge: the runner does that.",
   "- Git reaches only repositories on this computer here and has no login; origin/main is brought by the runner. When the task cannot be done without more (a new dependency that is a git repository, for example), do not look for another way: stop with BLOCKED: <what has to be fetched, for the person to do>.",
@@ -2215,11 +2215,11 @@ function splitForPerson(root, tasks) {
     return r.ok ? r.out : null;
   };
   const blobs = new Map([[here, (rel) => git(root, "hash-object", "--", rel).out], [onMain, (rel) => git(root, "rev-parse", `${ORIGIN_MAIN}:${rel}`).out]]);
-  // What the branch of a task says of it counts too: the plans it changed, and the line of that task in TASKS.md.
+  // What the branch of a task says of it counts too: the plans it changed, and the lines of that task, given as its TASKS.md.
   const carried = tasks.filter((t) => t.from).map((t) => {
     const plans = git(root, "diff", "--name-only", "--diff-filter=d", "-z", `${ORIGIN_MAIN}...${t.from.sha}`, "--", "product/features").out.split("\0").filter((f) => f.endsWith("/intent.md"));
     const read = (rel) => git(root, "show", `${t.from.sha}:${rel}`).out;
-    const own = parseTaskLines(read("TASKS.md")).filter((l) => t.id && l.id === t.id.toUpperCase()).map((l) => `## ${l.section}\n- [${l.checked ? "x" : " "}] ${l.line}`).join("\n");
+    const own = taskLinesFrom(read).filter((l) => t.id && l.id === t.id.toUpperCase()).map((l) => `## ${l.section}\n- [${l.checked ? "x" : " "}] ${l.line}`).join("\n");
     // A copy that the branch had and changed since says nothing about this task any more. One it never had is newer.
     const had = (rel, blob) => git(root, "log", "--full-history", "-m", "--raw", "--no-abbrev", "--no-renames", "--format=", t.from.sha, "--", rel).out.split(/\s+/).includes(blob);
     const newer = (copy) => (rel) => (plans.includes(rel) && had(rel, blobs.get(copy)(rel)) ? null : copy(rel));
@@ -2365,8 +2365,8 @@ function findBranches(root, listed, lang, { pins, merged = [], finished }) {
   return null;
 }
 
-// The lines of TASKS.md on main, as this computer fetched it last, or at an earlier commit of it.
-const tasksOnMain = (root, at = ORIGIN_MAIN) => parseTaskLines(git(root, "show", `${at}:TASKS.md`).out);
+// The task lines on main, as this computer fetched it last, or at an earlier commit of it.
+const tasksOnMain = (root, at = ORIGIN_MAIN) => taskLinesFrom((file) => git(root, "show", `${at}:${file}`).out);
 
 // Why a task was picked, and which tasks it needs that main has finished (already): it is made on what main has of those, and a
 // person sees that nobody looked for more.

@@ -137,7 +137,7 @@ Java는 Spring Boot 백엔드에만 필요하다. doctor가 없다거나 오래�
 | `.claude/agents/judge.md`, `.claude/settings.json` | judge agent, hook | 있음 |
 | `workflow.config.json` | Git 모드, 세션, 교차 검토, 한도([docs/configuration.md](docs/configuration.md)) | 있음 |
 | `product/` | `PRODUCT.md`(정책), `GLOSSARY.md`(서비스에서 쓰는 말과 코드 이름)와 기능마다 폴더 하나: intent, acceptance 항목, progress, 구현 계획, 교차 검토 | 비어 있음 |
-| `PLAN.md`, `TASKS.md` | 고른 스택과 호스팅, 작업 목록 | 있음 |
+| `PLAN.md`, `TASKS.md`, `TASKS-DONE.md` | 고른 스택과 호스팅, 작업 목록, 끝난 작업 | 있음 |
 | `docs/wiki/`, `docs/adr/` | 서비스 위키와 자동으로 만드는 목차(지금 어떻게 동작하나), 왜 그렇게 골랐나 | 있음 |
 | `backend/`, `frontend/`, `infra/`, `frontend/design/` | 스택 출발점 | 고른 것. `frontend/`는 `web/`으로, `frontend/design/`은 `design/`으로 |
 | `compose.yaml`, `compose.override.yaml` | 앱·DB·프론트엔드(배포해도 안전), 개발 전용 추가분 | 백엔드가 있을 때 |
@@ -180,7 +180,7 @@ hook, 기획 단계, 스킬, 문서, Git 모드, verify의 자세한 내용: [do
 - 보호 소스 파일을 Edit·Write로 고치면 막지 않고 Claude Code 허락 창으로 묻는다. 사람이 diff를 읽고 답하며, 창이 없는 모드에서는 막고 사람이 `! git apply`로 적용한다. 승인 기록을 두지 않으므로 AI가 승인을 꾸밀 수 없다.
 - plan gate는 `TASKS.md`에 기능 작업이 In Progress일 때만 동작하며(pmx-run이 먼저 그렇게 둔다), 승인 줄이 기록됐는지를 본다. 그 줄은 사람이 승인한 뒤 agent가 쓰므로 승인을 기록할 뿐 증명하지는 않는다. 디자인도 같다. 승인 줄에 시안의 지문이 있어 나중에 바뀐 것은 알지만, 시안이 부르는 디자인 폴더 밖의 파일이 바뀐 것은 모른다. `apps`에 없는 폴더의 화면 코드는 막지 않는다.
 - `.pmaster/state/`(반복 횟수, red 실행, 읽은 문서)는 git에 없어서 guard만 보호한다.
-- `TASKS.md`에서 작업을 Completed로 옮기는 것은 hook이 확인하지 않는다. pmx-run은 VERIFIED 뒤에만 옮기고, CI가 verify를 다시 돌린다. `git.autoCommit: false`(기본)에서는 사람이 출력된 커밋을 순서대로 실행하는지 아무것도 확인하지 않는다. pull request나 main에 오는 커밋은 CI가 red 검사를 다시 돌린다.
+- 끝난 작업을 `TASKS.md`에서 `TASKS-DONE.md`로 옮기는 것은 hook이 확인하지 않는다. pmx-run은 VERIFIED 뒤에만 옮기고, CI가 verify를 다시 돌린다. `git.autoCommit: false`(기본)에서는 사람이 출력된 커밋을 순서대로 실행하는지 아무것도 확인하지 않는다. pull request나 main에 오는 커밋은 CI가 red 검사를 다시 돌린다.
 - 디자인과 구현 스크린샷은 agent가 비교하며, 픽셀 단위가 아니다.
 - 테스트를 지우거나 승인된 acceptance 항목을 바꾸면 사람이 동의한 뒤에도 verify가 계속 실패한다. 사람이 그 검사가 실패한 채로 merge한다. 아직 예외 처리는 없다.
 - `pmx-init --adopt`는 루트 `package.json`과 lock을 그대로 둔다. npm의 `check`, `test` 명령과 `./gradlew test`만 읽으므로, 다른 명령(pnpm, yarn, Maven, 다른 언어)은 답 파일의 `checks`에 직접 적는다. 미리 보기가 거부한 파일을 모두 보여 준다.

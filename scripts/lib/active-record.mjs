@@ -8,7 +8,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { readTaskLines } from "./task-records.mjs";
+import { isFinished, readTaskLines } from "./task-records.mjs";
 
 const ID = /^T-\d+$/;
 
@@ -43,7 +43,7 @@ export function recordActive(root, { task = null, completed = [], base = "main",
   renameSync(tmp, file);
 }
 
-// recordActive from the project's TASKS.md (the first In Progress line with a task id, the Completed ids) and the base
+// recordActive from the project's task lines (the first In Progress one with a task id, the Completed ids) and the base
 // of workflow.config.json. Never throws: a hook must not fail because of the record.
 export function recordFromTasks(root, env = process.env) {
   try {
@@ -52,7 +52,7 @@ export function recordFromTasks(root, env = process.env) {
     try { base = JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8")).git?.mergeInto ?? "main"; } catch {}
     recordActive(root, {
       task: lines.find((t) => t.section === "In Progress" && t.id),
-      completed: lines.filter((t) => t.section === "Completed" && t.id).map((t) => t.id),
+      completed: lines.filter((t) => t.section === "Completed" && t.id && isFinished(lines, t.id)).map((t) => t.id),
       base,
       env,
     });

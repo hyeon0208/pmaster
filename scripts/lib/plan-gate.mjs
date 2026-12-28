@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // PreToolUse plan gate (skill-chain): while a feature task is In Progress and its plan is not approved, writes outside
-// product/, TASKS.md and .pmaster/ are blocked with the reason. After that the code of the apps with screens stays closed until
+// product/, the task files and .pmaster/ are blocked with the reason. After that the code of the apps with screens stays closed until
 // the design is approved, and closes again when the approved drafts change (design-gate, docs/adr/0053); the design folder is
 // open. A task without a feature (a refactor) is not gated.
 // First layer only, like guard.mjs: file tools and shell redirects are checked; a script that writes files itself
@@ -13,10 +13,11 @@ import { fileURLToPath } from "node:url";
 import { designFolder, isScreenCode } from "./apps.mjs";
 import { GAPS, howToApprove } from "./design-canvas.mjs";
 import { parse } from "./guard.mjs";
+import { TASK_FILE } from "./task-records.mjs";
 import { activeState } from "./task-state.mjs";
 
 const FILE_TOOLS = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
-const PLANNING = [/^product(\/|$)/, /^TASKS\.md$/, /^\.pmaster(\/|$)/];
+const PLANNING = [/^product(\/|$)/, TASK_FILE, /^\.pmaster(\/|$)/];
 
 // The real path of p, resolving symlinks in the part that exists (/tmp -> /private/tmp, a linked checkout), spelled as on the
 // disk (native): Web/ is web/ where the disk takes both.

@@ -107,7 +107,7 @@ const ORDINARY_CHECKS = [
   "scripts/check-config.mjs", "scripts/check-docs.mjs", "scripts/check-private.mjs", "scripts/check-skills.mjs", "scripts/check-versions.mjs", "scripts/cross-review", "scripts/dev-up", "scripts/doctor", "scripts/mistakes", "scripts/pmx-init", "scripts/pmx-update",
   "scripts/prove-check", "scripts/worktree-deps", "scripts/lib/active-record.mjs", "scripts/lib/design-canvas.mjs", "scripts/lib/docs-guard.mjs", "scripts/lib/docs-index.mjs", "scripts/lib/gradle-versions.mjs", "scripts/lib/json-schema.mjs", "scripts/lib/mistakes.mjs",
   "scripts/lib/plan-gate.mjs", "scripts/lib/pr-body.mjs", "scripts/lib/prove-check.mjs", "scripts/lib/review/subscription.mjs", "scripts/lib/skills-hook.mjs", "scripts/lib/stage-line.mjs", "scripts/lib/state-file.mjs",
-  "scripts/lib/status-command.mjs", "scripts/lib/task-records.mjs", "scripts/lib/task-state.mjs",
+  "scripts/lib/status-command.mjs", "scripts/lib/task-records.mjs", "scripts/lib/task-done.mjs", "scripts/lib/task-state.mjs",
 ];
 
 test("risky-paths: code that decides a merge, login, permissions, payment, secrets and the database get two, a large change three", () => {

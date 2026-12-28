@@ -4,6 +4,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { withLock, writeAtomic } from "./state-file.mjs";
 import path from "node:path";
+import { TASK_FILE } from "./task-records.mjs";
 import { git, showAt, toTop } from "./verify/git.mjs";
 import { parse } from "./verify/acceptance.mjs";
 import { sameTime } from "./verify/signature.mjs";
@@ -88,7 +89,7 @@ const ids = (text) => {
 
 // Red phase (SC5): criteria and failing tests are still being written, so their failures are expected.
 // Uncommitted new item (git-modes): until its red run is recorded, and in the run that records it (redRows from checkRed).
-// Committed: HEAD is the commit that added it and nothing outside product/ and TASKS.md changed.
+// Committed: HEAD is the commit that added it and nothing outside product/ and the task files changed.
 export function redPhase({ top, rootRel, root, items, redRows = [] }) {
   if (!items.length) return false;
   const prefix = rootRel ? `${rootRel}/` : "";
@@ -103,7 +104,7 @@ export function redPhase({ top, rootRel, root, items, redRows = [] }) {
   const dirty = git(top, ["status", "--porcelain", "--untracked-files=all", "--", rootRel || "."]).out
     .split("\n").filter(Boolean).map((l) => l.slice(3).replace(/^"|"$/g, ""))
     .filter((f) => f.startsWith(prefix)).map((f) => f.slice(prefix.length));
-  return dirty.every((f) => f.startsWith("product/") || f === "TASKS.md");
+  return dirty.every((f) => f.startsWith("product/") || TASK_FILE.test(f));
 }
 
 // Lines recorded before durations were evened out end in "(N.Nms)", newer ones in "(Nms)", cut at 160 characters: the

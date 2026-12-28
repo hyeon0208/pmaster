@@ -104,4 +104,4 @@ In autonomous work nobody is there to approve: open the drafts yourself (a scree
 
 ## When the task is done
 
-When pmx-run moves the task to Completed (section 4), `node scripts/lib/design-canvas.mjs apply <task>` makes its drafts the current screens, in the same commit as the code. It stops without the approval line for these drafts. If the task takes a screen or a step away, remove it from the list, with its page, in the same change. If the design changed while it was built, change the draft first and get it approved again (step 5).
+When pmx-run moves the task to `TASKS-DONE.md` (section 4), `node scripts/lib/design-canvas.mjs apply <task>` makes its drafts the current screens, in the same commit as the code. It stops without the approval line for these drafts. If the task takes a screen or a step away, remove it from the list, with its page, in the same change. If the design changed while it was built, change the draft first and get it approved again (step 5).
