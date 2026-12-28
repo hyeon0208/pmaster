@@ -14,3 +14,4 @@
 - 2026-12-29 note: 코드 검토 뒤 `TASKS.md`를 origin/main과 다시 견줌. 열린 작업은 75개에서 43개. 사람이 요청한 12개, `[decision]` 7개, T-117, 되살린 T-202·T-186·T-082, 끝난 작업의 줄이 모두 같음
 - 2026-12-29 iteration: 완료 기준 3개와 관련 테스트 파일 10개(80개 테스트), `check:docs` 통과
 - 2026-12-29 self-correct: nothing due
+- 2026-12-29 re-review: CLEAR (content:87537c0aa962)
