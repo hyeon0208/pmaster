@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { configLang, textOf } from "./auto/text.mjs";
 import { envFiles, keyEnvOf, parseEnv, reviewerProblems } from "./cross-review.mjs";
-import { gitConfig, isAgentSession, LEVELS, levelOf, needsPullRequest, oldKeysIn, withGitBlock, withLevel } from "./git-config.mjs";
+import { gitConfig, isAgentSession, LEVELS, levelOf, needsPullRequest, oldKeysIn, requirePerson, withGitBlock, withLevel } from "./git-config.mjs";
 
 // Checked 2026-12-10 on the official pages; limits and models change, so none are fixed in code.
 export const NOTES = {
@@ -144,8 +144,14 @@ function readConfig(root) {
   return JSON.parse(readFileSync(file, "utf8"));
 }
 
+// The settings as git has them: at a commit, or staged (""). null when they are not there.
+function configAt(root, ref) {
+  try { return JSON.parse(spawnSync("git", ["show", `${ref}:./${CONFIG}`], { cwd: root, encoding: "utf8" }).stdout); } catch { return null; }
+}
+
 // Writes the new git block; a config that still had the old keys changes in more places and is written whole.
-function saveGit(root, next) {
+function saveGit(root, next, env) {
+  requirePerson(env);
   const file = path.join(root, CONFIG);
   const text = readFileSync(file, "utf8");
   const isOnlyGit = isDeepStrictEqual({ ...JSON.parse(text), git: null }, { ...next, git: null });
@@ -193,8 +199,15 @@ async function askLevel(cfg, t, start, ask, say) {
   }
 }
 
+// What a new pick starts from. A step picked before and never committed is no setting of the project yet, so it leaves
+// nothing behind (needPR): the committed settings are the start then.
+function pickedFrom(root, cfg) {
+  const committed = configAt(root, "HEAD");
+  return committed && Object.keys(LEVELS).some((l) => isSame(withLevel(committed, l), cfg)) ? committed : cfg;
+}
+
 // scripts/pmx-config ai. start: the step that Enter picks (scripts/pmx-config auto).
-export async function aiSetup(root, { input = process.stdin, output = process.stdout, start } = {}) {
+export async function aiSetup(root, { input = process.stdin, output = process.stdout, env = process.env, start } = {}) {
   const t = textOf(configLang(root)).config;
   const say = (line) => output.write(`${line}\n`);
   const saved = readConfig(root);
@@ -205,8 +218,8 @@ export async function aiSetup(root, { input = process.stdin, output = process.st
     const level = await askLevel(cfg, t, start, ask, say);
     if (!level) return say(`\n${t.ai.kept}`);
     const isThere = level === levelOf(cfg) && !oldKeysIn(saved).length;
-    const next = isThere ? saved : withLevel(saved, level);
-    if (!isThere) saveGit(root, next);
+    const next = isThere ? saved : withLevel(pickedFrom(root, saved), level);
+    if (!isThere) saveGit(root, next, env);
     tellChange(cfg, next, t, say);
     const change = { next, apply: (from) => withLevel(from, level), branch: `chore/ai-level-${level}`, message: `chore: ai level ${level}`, command: "scripts/pmx-config ai" };
     await offerCommit(root, change, { t: t.commit, ask, close, say });
@@ -217,12 +230,12 @@ export async function aiSetup(root, { input = process.stdin, output = process.st
 }
 
 // scripts/pmx-config auto on|off: that one value, whatever the others are.
-async function autoMergeSetup(root, on, { input = process.stdin, output = process.stdout } = {}) {
+async function autoMergeSetup(root, on, { input = process.stdin, output = process.stdout, env = process.env } = {}) {
   const t = textOf(configLang(root)).config;
   const say = (line) => output.write(`${line}\n`);
   const next = withAutoMerge(readConfig(root), on);
   if (on) t.intro.forEach(say);
-  saveGit(root, next);
+  saveGit(root, next, env);
   say(`\n${t.saved(on)}`);
   const name = on ? "on" : "off";
   const { ask, close } = asker(input, output);
@@ -252,9 +265,12 @@ function differing(a, b) {
 }
 const isSame = (a, b) => differing(a, b).length === 0;
 
-// A branch this command made: named so, and with nothing on it but the settings file.
-function isSettingBranch(git, name, base) {
-  return /^chore\/(ai-level|auto-merge)-/.test(name) && git("diff", "--name-only", `${base}...HEAD`).stdout.trim() === CONFIG;
+// A branch this command made and that is still open: named so, with nothing on it but the settings file, and with
+// settings that base does not have yet (a squashed pull request leaves the branch behind).
+function isSettingBranch(root, git, name, base) {
+  if (!/^chore\/(ai-level|auto-merge)-/.test(name) || git("diff", "--name-only", `${base}...HEAD`).stdout.trim() !== CONFIG) return false;
+  const here = configAt(root, "HEAD");
+  return ![base, `origin/${base}`].some((ref) => { const there = configAt(root, ref); return there && isSame(there, here); });
 }
 
 const asCommands = (lines) => lines.map((l) => `  ${l}`).join("\n");
@@ -272,12 +288,15 @@ function commitCommands(git, { branch, base, own, message }) {
 }
 
 // The way back to the branch where it can be committed. Git does not carry the file along when that branch has other
-// settings; the person picks the same there again, so what is only this change may go first.
+// settings; the person picks the same there again, so what is only this change may go first. A base behind the one on
+// origin is brought up to date first.
 function wayBack(git, base, command, isOnlyThis) {
   const textOn = (ref) => { const r = git("show", `${ref}:./${CONFIG}`); return r.status === 0 ? r.stdout : null; };
-  const there = textOn(base) ?? textOn(`origin/${base}`);
-  const isCarried = there === null || there === textOn("HEAD");
-  return asCommands([...(isCarried || !isOnlyThis ? [] : [`git restore -SW ${CONFIG}`]), `git switch ${base}`, command]);
+  const [local, remote] = [textOn(base), textOn(`origin/${base}`)];
+  const isBehind = local !== null && remote !== null && local !== remote;
+  const there = local ?? remote;
+  const isCarried = !isBehind && (there === null || there === textOn("HEAD"));
+  return asCommands([...(isCarried || !isOnlyThis ? [] : [`git restore -SW ${CONFIG}`]), `git switch ${base}`, ...(isBehind ? ["git pull --ff-only"] : []), command]);
 }
 
 // Offers to commit the setting where it was changed: only this file, and only when nothing else in it is uncommitted.
@@ -285,15 +304,14 @@ function wayBack(git, base, command, isOnlyThis) {
 // takes only pull requests), message, command (what a person types to come back here).
 async function offerCommit(root, change, { t, ask, close, say }) {
   const git = (...args) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
-  const read = (ref) => { try { return JSON.parse(git("show", `${ref}:./${CONFIG}`).stdout); } catch { return null; } };
-  const [committed, staged] = [read("HEAD"), read("")];
+  const [committed, staged] = [configAt(root, "HEAD"), configAt(root, "")];
   if (!committed || !staged) return say(`\n${t.notInGit}`);
   if (isSame(committed, change.next) && isSame(staged, change.next)) return;
 
   const g = gitConfig(change.next);
   const base = g.mergeInto;
   const at = git("branch", "--show-current").stdout.trim();
-  const own = isSettingBranch(git, at, base) ? at : null;
+  const own = isSettingBranch(root, git, at, base) ? at : null;
   const branch = !own && needsPullRequest(g, base) ? change.branch : null;
   const others = differing(change.apply(committed), change.next);
   const isOnlyThis = !others.length && (isSame(staged, committed) || isSame(staged, change.next));

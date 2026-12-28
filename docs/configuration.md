@@ -18,7 +18,7 @@ Old keys `branchStrategy`, `mainAutoCommit`, `mainLanding` and `autoPush` (befor
 | Up to overnight merging | — | `true` | `true` | `true` | `true` |
 
 - Values that match no step are shown as your own settings. `mergeInto` never changes, and with `dev` the last step cannot be picked: autonomous work always merges into `main`.
-- The commit holds only `workflow.config.json`. Where `mergeInto` takes only pull requests it goes on a new branch, `chore/ai-level-<step>`. Changing your mind there commits again on that branch. On the branch of other work, or when the file has other uncommitted changes, nothing is committed and the commands are shown.
+- The commit holds only `workflow.config.json`. Where `mergeInto` takes only pull requests it goes on a new branch, `chore/ai-level-<step>`. Changing your mind there commits again on that branch, until its pull request is merged. A step you picked but did not commit leaves nothing behind when you pick another. On the branch of other work, or when the file has other uncommitted changes, nothing is committed and the commands are shown.
 - `scripts/pmx-config auto` is the same question with the last step picked. `scripts/pmx-config auto on` and `auto off` change `git.autoMerge` alone.
 - A new project asks it in the wizard. In an answers file (`scripts/pmx-init --answers`, also with `--adopt`) write `aiLevel`, alone or with `mergeInto`. It is not kept in the project, which has the `git` block. `auto` is refused there: only a person turns merging on.
 

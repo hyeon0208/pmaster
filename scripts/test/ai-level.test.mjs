@@ -57,7 +57,7 @@ async function answer(dir, lines, options = {}) {
   const output = new PassThrough();
   let text = "";
   output.on("data", (d) => { text += d; });
-  const done = aiSetup(dir, { input, output, ...options });
+  const done = aiSetup(dir, { input, output, env: {}, ...options }); // env: a person's terminal
   input.end(lines.map((l) => `${l}\n`).join(""));
   await done;
   return text;
@@ -100,6 +100,17 @@ test("one-answer-sets-the-rest: a project that merges into dev cannot pick overn
     assert.match(said, /merges into main[^\n]*dev/i);
     const kept = await answer(p.dir, [""], { start });
     assert.equal(p.text(), before, `Enter keeps it: ${kept}`);
+  }
+});
+
+test("one-answer-sets-the-rest: a project that merges into dev and has it on already keeps it", async () => {
+  for (const picked of ["", "4"]) {
+    const p = project({ ...PR, mergeInto: "dev", autoMerge: true });
+    const before = p.text();
+    const said = await answer(p.dir, [picked]);
+    assert.match(said, /● 4\./);
+    assert.doesNotMatch(said, /merges into main[^\n]*dev/i);
+    assert.equal(p.text(), before);
   }
 });
 
@@ -296,12 +307,73 @@ test("commit-on-the-spot: a commit refused without a word is not called committe
 
 test("commit-on-the-spot: says what else is uncommitted, and when the file is in no commit yet", async () => {
   const p = project(FAST);
-  await answer(p.dir, [numberOf("pr"), "n"]);
-  assert.match(await answer(p.dir, [numberOf("show"), "y"]), /other changes[^\n]*git\.needPR/);
+  p.write({ ...p.start, git: { ...FAST, needPR: true } });
+  assert.match(await answer(p.dir, [numberOf("commit"), "y"]), /other changes[^\n]*git\.needPR/);
   const fresh = project(FAST);
   fresh.g("rm", "-q", "--cached", CONFIG);
   fresh.g("commit", "-qm", "without settings");
   assert.match(await answer(fresh.dir, [numberOf("commit")]), /not in a commit yet/);
+});
+
+test("commit-on-the-spot: a step that was never committed leaves nothing behind when another is picked", async () => {
+  const p = project(FAST);
+  await answer(p.dir, [numberOf("pr"), "n"]);
+  const back = await answer(p.dir, [numberOf("show"), "y"]);
+  assert.match(back, /git\.needPR: true → false/);
+  assert.doesNotMatch(back, /other changes/);
+  assert.deepEqual(gitOf(p.config().git), SETS.show);
+  await answer(p.dir, [numberOf("auto"), "n"]);
+  const said = await answer(p.dir, [numberOf("commit"), "y"]);
+  assert.equal(p.g("status", "--porcelain").stdout, "", said);
+  assert.equal(p.now(), "main");
+  assert.deepEqual(gitOf(p.config().git), SETS.commit);
+});
+
+test("commit-on-the-spot: after its pull request was squashed into main, the old branch is not used again", async () => {
+  for (const isPulled of [true, false]) {
+    const p = project(FAST);
+    const old = p.head();
+    await answer(p.dir, [numberOf("pr"), "y"]);
+    p.g("switch", "-q", "main");
+    p.g("merge", "-q", "--squash", "chore/ai-level-pr");
+    p.g("commit", "-qm", "squashed");
+    p.g("update-ref", "refs/remotes/origin/main", "main");
+    if (!isPulled) p.g("reset", "-q", "--hard", old);
+    p.g("switch", "-q", "chore/ai-level-pr");
+    const at = p.head();
+    const said = await answer(p.dir, [numberOf("auto"), "y"]);
+    assert.equal(p.head(), at, said);
+    assert.match(said, /git switch main/);
+    assert.equal(/git pull --ff-only/.test(said), !isPulled, said);
+    if (!isPulled) continue;
+    typeGit(p, said);
+    await answer(p.dir, [numberOf("auto"), "y"]);
+    assert.equal(p.now(), "chore/ai-level-auto");
+    assert.equal(p.head("HEAD~1"), p.head("main"));
+  }
+});
+
+test("commit-on-the-spot: a branch with other work is that work's, whatever its name", async () => {
+  const p = project(FAST, { branch: "chore/ai-level-x" });
+  p.write({ ...p.start, maxIterations: 7 });
+  writeFileSync(path.join(p.dir, "app.txt"), "two\n");
+  p.g("commit", "-qam", "other work");
+  const at = p.head();
+  const said = await answer(p.dir, [numberOf("commit"), "y"]);
+  assert.equal(p.head(), at, said);
+  assert.match(said, /git switch main/);
+});
+
+test("commit-on-the-spot: another change that is only staged is not committed", async () => {
+  const p = project(FAST);
+  const at = p.head();
+  p.write({ ...p.start, maxIterations: 9 });
+  p.g("add", CONFIG);
+  p.write(p.start);
+  const said = await answer(p.dir, [numberOf("commit"), "y"]);
+  assert.equal(p.head(), at, said);
+  assert.match(said, /other changes/i);
+  assert.match(p.g("show", `:${CONFIG}`).stdout, /"maxIterations": 9/);
 });
 
 test("commit-on-the-spot: a taken branch name or a refused commit leaves you where you were, with the setting saved", async () => {
@@ -434,11 +506,12 @@ test("auto-off-leads-here: that command has overnight merging picked, so Enter t
 // Runs a script with a terminal of its own, the same way on macOS and Linux. steps: [what the screen says, keys]. Keys
 // are typed once that is on the screen, as a person does: before the command listens, the terminal itself eats Ctrl+D.
 const PTY = `
-import json, os, pty, signal, sys
+import fcntl, json, os, pty, signal, struct, sys, termios
 signal.alarm(60)
 steps = json.loads(sys.argv[1])
 pid, fd = pty.fork()
 if pid == 0:
+    fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 100, 0, 0))
     os.execvp(sys.argv[2], sys.argv[2:])
 seen = b""
 while True:
@@ -450,10 +523,10 @@ while True:
         break
     seen += data
     sys.stdout.buffer.write(data)
+    sys.stdout.flush()
     if steps and steps[0][0].encode() in seen:
         seen = b""
         os.write(fd, steps.pop(0)[1].encode())
-sys.stdout.flush()
 sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
 `;
 const command = path.join(repo, "scripts", "pmx-config");
@@ -482,6 +555,47 @@ test("only-a-person-changes-it: a person's terminal opens it, and auto on change
   const on = inTerminal(p, ["auto", "on"], []);
   assert.equal(on.status, 0, on.stdout + on.stderr);
   assert.deepEqual(gitOf(p.config().git), { ...SETS.commit, autoMerge: true });
+});
+
+test("auto-off-leads-here: scripts/pmx-config auto itself takes overnight merging on Enter", () => {
+  const p = project(FAST);
+  const r = inTerminal(p, ["auto"], [["Pick a number", "\r"], ["Commit it now?", "n\r"]]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(gitOf(p.config().git), SETS.auto);
+});
+
+test("commit-on-the-spot: auto on and auto off change that one value and offer the commit too", () => {
+  for (const [name, before] of [["on", { ...PR, autoMerge: false }], ["off", { ...PR, autoMerge: true }]]) {
+    const p = project(before);
+    const r = inTerminal(p, ["auto", name], [["Commit it now?", "y\r"]]);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.deepEqual(gitOf(p.config().git), { ...PR, autoMerge: name === "on" }, name);
+    assert.equal(p.now(), `chore/auto-merge-${name}`);
+    assert.equal(p.g("log", "-1", "--format=%s").stdout.trim(), `chore: auto merge ${name}`);
+    assert.equal(p.g("show", "--name-only", "--format=", "HEAD").stdout.trim(), CONFIG);
+  }
+});
+
+test("only-a-person-changes-it: the setting is not saved for an agent session, also without the command", async () => {
+  const p = project(FAST);
+  const before = p.text();
+  await assert.rejects(answer(p.dir, [numberOf("auto"), "n"], { env: { CLAUDECODE: "1" } }), /only a person/);
+  assert.equal(p.text(), before);
+});
+
+test("new-project-asks-once: scripts/pmx-init makes the project with overnight merging on", async () => {
+  const { q, ui, after } = (await import("../lib/install/screen/text.mjs")).TEXT.en;
+  const home = tempDir("ai-level-home-");
+  writeFileSync(path.join(home, ".gitconfig"), "[user]\n\tname = t\n\temail = t@example.com\n");
+  const { order } = await throughWizard("en", { aiLevel: Array(3).fill("down") });
+  const typed = { name: "shop", githubOwner: "octo" };
+  const steps = order.flatMap((k) => k === "aiLevel"
+    ? [[q.aiLevel.ask, "\x1b[B"], [q.aiLevel.options.commit.lines[0].slice(0, 30), "\x1b[B"], [q.aiLevel.options.pr.lines[0].slice(0, 30), "\x1b[B"], [q.aiLevel.options.auto.lines[0].slice(0, 30), "\r"]]
+    : typed[k] ? [[q[k].ask, typed[k]], [typed[k], "\r"]] : [[q[k].ask, "\r"]]);
+  const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), LANG: "en", LC_ALL: "en", GH_TOKEN: "", GITHUB_TOKEN: "", NO_COLOR: "1" };
+  const r = inTerminal({ dir: home }, [], [...steps, [ui.confirm.slice(0, 20), "\r"], [after.cross.ask, "\r"]], { script: path.join(repo, "scripts", "pmx-init"), env });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(gitOf(JSON.parse(readFileSync(path.join(home, "shop", CONFIG), "utf8")).git), SETS.auto);
 });
 
 test("only-a-person-changes-it: an answers file cannot turn on overnight merging", async () => {
@@ -519,6 +633,15 @@ test("only-a-person-changes-it: the guard keeps the AI from running it, whatever
     "tmux send-keys -t x scripts/pmx-init Enter", "script -q /dev/null scripts/pmx-init",
     "bash -o pipefail scripts/pmx-config ai", "node -r fs scripts/lib/pmx-config.mjs ai", "bun scripts/lib/pmx-config.mjs ai", "source scripts/pmx-config ai",
     "echo ai | xargs scripts/pmx-config", "X=ai; scripts/pmx-config $X",
+    "tmux send-keys -t git 'scripts/pmx-config auto on' Enter", "tmux send-keys -t code 'scripts/pmx-config ai' Enter",
+    "tmux new-session -d -s code 'scripts/pmx-config ai'", "tmux new-window -n code scripts/pmx-config ai", "tmux new-window -n '#S' scripts/pmx-config ai",
+    "tmux send-keys -t x 'git status; scripts/pmx-config ai' Enter", "tmux new-session -d -s pmx-init 'scripts/pmx-init'",
+    "tmux send-keys -t x 'node scripts/lib/install/cli.mjs' Enter", "tmux send-keys -t x 'cd scripts/lib/install && node cli.mjs' Enter",
+    "tmux new-session -d 'scripts/pmx-init --out /tmp/b # --answers'", "tmux send-keys -t x 'scripts/pmx-init --out /tmp/b # --adopt' Enter",
+    // the person's start of autonomous work stays theirs, whatever else is on the line
+    "bash scripts/pmx-auto run", "bash scripts/pmx-auto run scripts/pmx-config", "bash scripts/pmx-auto resume pmx-config",
+    "node scripts/lib/auto/main.mjs run scripts/pmx-config", "cd scripts/lib/auto && node main.mjs run x/pmx-config",
+    "bash scripts/pmx-auto run --root scripts/pmx-config", "bash scripts/pmx-auto handover --tasks f scripts/pmx-config",
   ]) assert.equal(guard(c), 2, c);
   for (const c of [
     "scripts/pmx-config cross-review", "grep -rn 'scripts/pmx-config auto' docs", "echo 'run scripts/pmx-config ai'",
@@ -526,5 +649,7 @@ test("only-a-person-changes-it: the guard keeps the AI from running it, whatever
     "tmux new-window 'less scripts/pmx-config'", "tmux capture-pane -p -t pmx-config", "script -q out.txt grep -rn 'pmx-config auto' docs", "tmux new-session -d 'git diff scripts/lib/pmx-config.mjs'",
     "tmux new-session -d 'node --test scripts/test/pmx-config.test.mjs'", "osascript -e 'display notification \"run scripts/pmx-config ai\"'", "tmux send-keys -t x 'scripts/pmx-config cross-review' Enter",
     "tmux new-window 'scripts/pmx-init --answers a.json --out b'", "node --check scripts/lib/pmx-config.mjs", "open docs/index.html",
+    "tmux kill-session -t pmx-init", "tmux new-session -d -s pmx-init 'npm test'", "tmux new-session -d 'claude \"explain scripts/pmx-init\"'",
+    "tmux send-keys -t x 'node scripts/lib/install/cli.mjs --answers a.json --out b' Enter", "tmux new-window 'npm install && node cli.mjs'",
   ]) assert.equal(guard(c), 0, c);
 });

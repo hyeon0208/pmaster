@@ -968,14 +968,33 @@ const TERMINALS = new Set(["screen", "osascript", "herdr-core", "herdr-app", "he
 // window, also while git.autoMerge is off, and the setup screen of pmx-init asks the same. The commands themselves
 // refuse inside Claude Code; another window is not inside. What only names them (less, git diff, a notification) passes.
 const OWN_TERMINAL = new Set([...TERMINALS, "tmux", "script", "expect", "unbuffer"]);
-const LEVEL_COMMAND = /pmx-config(?:\.mjs)?['"]?[\s'",]+(?:Space[\s'"]+)?(?:ai|auto)\b|pmx-init(?![\w.-])(?!.*--(?:answers|adopt|mode)\b)/;
-const ONLY_NAMES = /(?:^|[\s'"])(?:cat|less|more|head|tail|grep|rg|git|diff|vi|vim|nano|code|ls|display (?:notification|dialog|alert))\s/;
+const READERS = new Set(["cat", "less", "more", "head", "tail", "grep", "rg", "git", "diff", "vi", "vim", "nano", "code", "ls", "claude", "display"]); // display: a notification of osascript
 const PERSON_LEVEL = "how far the AI may go is a person's answer: they run scripts/pmx-config ai (or auto), or the setup screen of scripts/pmx-init, in a terminal of their own";
-function typesLevel(args) {
-  return args.join(" ").split(/[;&|\n]|\b(?:Enter|KPEnter|C-m)\b/).some((typed) => {
-    const at = typed.search(LEVEL_COMMAND);
-    return at >= 0 && !ONLY_NAMES.test(typed.slice(0, at));
-  });
+const COMMAND_END = /[;&|!\n`]|\$\(/;
+const wordsIn = (text) => text.split(/[\s'",()[\]{}\\]+/).filter(Boolean);
+
+// A quoted argument without the commands in it that only read: the first word of a command is what runs.
+const typedPart = (arg) => (/\s/.test(arg.trim()) ? arg.split(COMMAND_END).filter((c) => !READERS.has(wordsIn(c)[0])).join(";") : arg);
+// script <file> <command ...> and unbuffer <command ...>, with flags that take no value.
+function runsReader(bin, args) {
+  if (bin !== "script" && bin !== "unbuffer") return false;
+  const first = args.findIndex((a) => !/^-[adefkpqrF]+$/.test(a));
+  return first >= 0 && READERS.has(args[first + (bin === "script" ? 1 : 0)]);
+}
+function opensLevel(command, text) {
+  const words = wordsIn(command).filter((w) => w !== "Space");
+  if (words.some((w, i) => /(^|\/)pmx-config(\.mjs)?$/.test(w) && /^(ai$|auto$|\$)/.test(words[i + 1] ?? ""))) return true;
+  const setup = words.findIndex((w) => /(^|\/)pmx-init$/.test(w) || (/(^|\/)cli\.mjs$/.test(w) && /\blib\/install\b|\binstall\/cli\.mjs/.test(text)));
+  if (setup < 0) return false;
+  const options = words.slice(setup + 1);
+  const comment = options.findIndex((w) => w.startsWith("#"));
+  return !options.slice(0, comment < 0 ? undefined : comment).some((w) => ["--answers", "--adopt", "--mode"].includes(w));
+}
+function typesLevel(bin, args) {
+  if (runsReader(bin, args)) return false;
+  const isName = (a, i) => bin === "tmux" && /^-[tsn]$/.test(args[i - 1] ?? "") && /^pmx-(init|config)$/.test(a); // a window of that name
+  const text = args.filter((a, i) => !isName(a, i)).map((a) => (/^(Enter|KPEnter|C-m)$/.test(a) ? ";" : typedPart(a))).join(" ");
+  return text.split(COMMAND_END).some((command) => opensLevel(command, text));
 }
 function checkAuto(bin, args, ctx) {
   // `bash scripts/pmx-auto run` and `node scripts/lib/auto/main.mjs run` are the same as `scripts/pmx-auto run`.
@@ -983,7 +1002,8 @@ function checkAuto(bin, args, ctx) {
   // the runner itself refuses a resume no person asked for (main.mjs resumeAllowed).
   if (/^(bash|sh|zsh|dash|ksh|node|bun|source|\.)$/.test(bin)) { // also behind options that take a value (bash -o pipefail)
     const at = args.findIndex((a) => /(^|\/)pmx-config(\.mjs)?$/.test(a));
-    if (at >= 0) return checkAuto("pmx-config", args.slice(at + 1), ctx);
+    const why = at >= 0 && checkAuto("pmx-config", args.slice(at + 1), ctx);
+    if (why) return why; // otherwise it may be only an argument of another script, judged below
   }
   if (/^(bash|sh|zsh|dash|ksh|node)$/.test(bin) && operands(args).length) {
     const i = args.indexOf(operands(args)[0]);
@@ -994,7 +1014,7 @@ function checkAuto(bin, args, ctx) {
   if (bin === "pmx-auto" && ["run", "resume"].includes(ops[0])) return "pmx-auto run and resume are started by the /pmx-auto hook after a person picks [시작]";
   if (bin === "pmx-auto" && ops[0] === "handover" && !ctx.handover) return "pmx-auto handover runs alone and as it is, so the hook can check the person's words: scripts/pmx-auto handover --tasks <file>";
   if (bin === "pmx-config" && /^(ai$|auto$|\$)/.test(ops[0] ?? "")) return PERSON_LEVEL; // $: a name the guard cannot read
-  if (OWN_TERMINAL.has(bin) && typesLevel(args)) return PERSON_LEVEL;
+  if (OWN_TERMINAL.has(bin) && typesLevel(bin, args)) return PERSON_LEVEL;
   if (bin === "open" && args.some((a) => /\.(command|tool|terminal)\/?$/.test(a))) return "opening a .command file starts a terminal outside Claude Code; a person does that";
   if (!gitConfig(ctx.cfg).autoMerge) return null;
   const drive = "with git.autoMerge on, the AI does not open or drive a Claude window (a person starts /pmx-auto)";

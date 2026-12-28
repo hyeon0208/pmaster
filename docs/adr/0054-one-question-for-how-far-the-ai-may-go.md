@@ -27,10 +27,11 @@ description: Read when you wonder why one question sets the commit, push and mer
 
 - 단계는 `scripts/lib/git-config.mjs`의 `LEVELS` 표 하나에 있고, 명령·마법사·답 파일이 모두 이것을 쓴다. 글은 `scripts/lib/auto/text.mjs`의 `levels`에 있다.
 - `git.autoMerge`는 남긴다. 실행기와, AI가 창을 조종하지 못하게 하는 guard 규칙이 이것을 본다.
-- 켜는 것은 사람만 한다. 명령과 새 프로젝트의 설정 화면은 Claude Code 안과 터미널이 아닌 곳에서 거절하고, guard는 AI가 이것을 실행하거나 다른 창에 치는 것을 막는다. 자동 병합이 켜진 프로젝트를 만드는 함수(`projectFiles`)도 Claude Code 안에서는 거절한다. 답 파일은 AI가 쓰므로 `aiLevel: "auto"`를 받지 않는다.
+- 켜는 것은 사람만 한다. 명령과 새 프로젝트의 설정 화면은 Claude Code 안과 터미널이 아닌 곳에서 거절하고, guard는 AI가 이것을 실행하거나 다른 창에 치는 것을 막는다. 명령 뒤에서 설정을 저장하는 곳과, 자동 병합이 켜진 프로젝트를 만드는 함수(`projectFiles`)도 Claude Code 안에서는 거절한다(`git-config.mjs`의 `requirePerson`). 답 파일은 AI가 쓰므로 `aiLevel: "auto"`를 받지 않는다.
 
 ## 결과
 
 - 단계에 맞지 않게 직접 맞춘 설정은 그대로 두고 "직접 맞춘 설정"이라고 보인다.
-- PR까지에서 낮추면 `needPR`은 켜진 채 남는다. 그것까지 끄려면 `scripts/pmx-init --mode fast`를 쓴다.
+- PR까지에서 낮추면 `needPR`은 켜진 채 남는다. 그것까지 끄려면 `scripts/pmx-init --mode fast`를 쓴다. 아직 커밋하지 않은 선택은 프로젝트의 규칙이 아니므로, 다른 단계를 고르면 커밋된 설정에서 다시 시작해 `needPR`도 되돌아간다.
+- 이 명령이 만든 브랜치는 그 설정이 합치는 브랜치에 아직 없을 때만 이어서 쓴다. 스쿼시로 머지된 뒤에 남은 브랜치에 더 커밋하면 PR이 충돌한다.
 - guard는 명령 글을 읽는 첫 겹이라 모든 우회를 막지는 못한다. 자동 병합은 GitHub의 main에도 켜져 있어야 하고, 이 설정을 바꾸는 PR은 자율 작업이 머지하지 않는다.
