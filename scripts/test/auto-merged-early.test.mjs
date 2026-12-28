@@ -79,8 +79,8 @@ echo "$head" > "$FAKE_LOGS/head-$1"; echo "$base" > "$FAKE_LOGS/base-$1"; echo "
 [ "$3" = delete ] && o update-ref -d "$ref"
 exit 0
 `);
-// Review number n runs $FAKE_LOGS/review-<n>, which may set `finds` (one critical finding) or `closes` (every one it was
-// asked about is fixed). A leader (only after a resume; before it, play below) runs $FAKE_LEADER, which may set `says`.
+// Review number n runs $FAKE_LOGS/review-<n>, which may set `finds` (one critical finding, of the perspective `about`)
+// or `closes` (every one it was asked about is fixed). A leader (only after a resume; before it, play below) runs $FAKE_LEADER, which may set `says`.
 exe(path.join(bin, "claude"), `#!/bin/bash
 told=$(cat)
 if [ "$PMX_AUTO_ROLE" = leader ]; then
@@ -93,10 +93,10 @@ fi
 echo x >> "$FAKE_LOGS/reviews"
 n=$(grep -c x "$FAKE_LOGS/reviews")
 echo "$told" > "$FAKE_LOGS/asked-$n"
-finds= closes= resolved=
+finds= about=bugs closes= resolved=
 [ -f "$FAKE_LOGS/review-$n" ] && . "$FAKE_LOGS/review-$n" >&2
 [ -n "$closes" ] && resolved=$(grep -oE '[A-Za-z0-9-]*[a-z]+-[0-9]+-r[0-9]+-[0-9]+' <<< "$told" | sort -u | sed 's/.*/{"id":"&","verdict":"fixed","reason":"seen"}/' | paste -sd, -)
-[ -n "$finds" ] && finds="{\\"severity\\":\\"critical\\",\\"title\\":\\"$finds\\",\\"detail\\":\\"it breaks\\",\\"perspective\\":\\"bugs\\"}"
+[ -n "$finds" ] && finds="{\\"severity\\":\\"critical\\",\\"title\\":\\"$finds\\",\\"detail\\":\\"it breaks\\",\\"perspective\\":\\"$about\\"}"
 echo '{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":{"findings":['"$finds"'],"resolved":['"$resolved"']}}'
 `);
 exe(path.join(bin, "caffeinate"), "#!/bin/sh\nexit 0\n");
@@ -358,6 +358,31 @@ test("early-nothing-left: after a resume too the leader is told the open critica
   assert.match(x.read("asked-2"), /it breaks at night/);
 });
 
+test("early-nothing-left: after a resume the leader is not called when the reviews found nothing critical", async () => {
+  const x = await stopped();
+  spawnSync("merge-pr", ["1"]);
+  const run = await resumed(x, LEADER_FIXES);
+  assert.equal(run.tasks[0].status, "merged", run.tasks[0].heldReason ?? run.error);
+  assert.deepEqual([x.read("leader-told"), x.read("branch-2")], [null, null]);
+});
+
+test("early-nothing-left: a finding whose fix the leader drops again is open on main, for the report and the final check", async () => {
+  const x = runnerFor(({ n, wt, commit }) => {
+    if (n < 3) commit(n === 1 ? FIRST : FIX);
+    if (n === 3) gitIn(wt)("reset", "-q", "--hard", x.read("merged-1"));
+  }, { reviews: ['finds="Anyone can cancel"; about=security; merge-pr 1', 'closes=1; finds="the fix is wrong"'] });
+  await x.go();
+  assert.deepEqual([x.task.status, x.on("fix.js")], ["merged", ""], "control: the fix is not on main");
+  assert.deepEqual(x.r.openBefore().flatMap((r) => r.findings).map((f) => f.title), ["Anyone can cancel", "the fix is wrong"]);
+  for (const lang of LANGS) {
+    const w = textOf(lang).report;
+    const { body } = buildReport({ ...x.run, lang, startedAt: "2026-12-28T00:00:00Z" }, { repo: "o/r", publicRepo: true });
+    assert.ok(!body.includes("Anyone can cancel"), `${lang}: ${body}`);
+    assert.ok(problemsOf(lang, body).includes(`${w.earlyFound}${w.securityLocal}`), `${lang}: ${body}`);
+    assert.ok(problemsOf(lang, body).includes(`${w.earlyMaybe}the fix is wrong`), `${lang}: ${body}`);
+  }
+});
+
 test("early-nothing-left: a held task that a person then merged gets no new session", async () => {
   const x = await stopped();
   Object.assign(x.task, { status: "held", heldReason: "CI timeout" });
@@ -433,7 +458,8 @@ test("early-nothing-left: a task that is held afterwards still has main's newest
 // ---------- early-resume ----------
 
 test("early-resume: a pull request merged while the run was stopped does not hold the task, also when its branch is gone", async () => {
-  const x = await stopped();
+  const x = await stopped('finds="x"');
+  writeFileSync(path.join(x.logs, "review-2"), "closes=1");
   spawnSync("merge-pr", ["1", "main", "delete"]);
   assert.equal(x.o("rev-parse", "-q", "--verify", BRANCH), "", "control: the branch is gone");
   const run = await resumed(x, LEADER_FIXES);
@@ -443,6 +469,18 @@ test("early-resume: a pull request merged while the run was stopped does not hol
   assert.match(x.on("fix.js"), /fix/);
   const events = readFileSync(path.join(x.r.runDir, "log.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
   assert.deepEqual(events.filter((e) => e.event === "merged-early").map((e) => [e.task, e.pr]), [["T-1", 1]], "a window that watches sees why there is a second one");
+});
+
+test("early-resume: a finding from before the stop that was fixed in the merged commit is not told as on main", async () => {
+  const x = await stopped('finds="it breaks at night"');
+  writeFileSync(path.join(x.logs, "review-2"), "closes=1; merge-pr 1");
+  const run = await resumed(x, LEADER_FIXES);
+  const [task, ...more] = run.tasks;
+  assert.deepEqual([task.status, task.mergedEarly?.[0].pr, more], ["merged", 1, []], task.heldReason ?? run.error);
+  assert.match(x.on("fix.js"), /fix/, "control: the merged commit has the fix");
+  const { body } = buildReport(run, { repo: "o/r" });
+  assert.ok(!problemsOf("en", body).includes("it breaks at night"), body);
+  assert.doesNotMatch(x.read("asked-3"), /it breaks at night/, "nor does the final check look for it");
 });
 
 test("early-resume: the approved criteria are compared with the merged commit when the branch is gone", async () => {
@@ -509,6 +547,14 @@ test("early-resume: while GitHub does not say whether the runner's merge happene
   const run = await resumed(x, LEADER_FIXES);
   assert.deepEqual([run.status, run.tasks[0].status, run.tasks[0].mergeStarted], ["stopped", "working", first]);
   assert.equal(x.read("leader-told"), null, "no later commit that the merge would lack");
+});
+
+test("early-resume: a person who merges the very commit whose merge the runner had not begun made that merge", async () => {
+  const { x } = await stoppedAtMerge({ begun: false });
+  spawnSync("merge-pr", ["1"]);
+  const run = await resumed(x, "");
+  const [task] = run.tasks;
+  assert.deepEqual([task.status, task.mergedEarly?.map((m) => m.pr), run.merged], ["merged", [1], []], String(task.heldReason ?? run.error));
 });
 
 for (const how of ["stopped", "cut off"]) {
@@ -584,7 +630,7 @@ test("early-report: a held task with nothing fixed later says so, and tells only
   assert.deepEqual(x.r.openBefore().flatMap((r) => r.findings).map((f) => f.title), ["open at the merge"]);
 });
 
-test("early-report: of a held task a finding stays told when its fix came after the merge, and one about that fix is not on main", async () => {
+test("early-report: of a held task a finding stays told when its fix came after the merge, and one found later only as one that main may have", async () => {
   const x = runnerFor(({ n, commit }) => {
     if (n < 3) commit(n === 1 ? FIRST : FIX);
     if (n === 3) x.task.leaderBlocked = "no key";
@@ -595,7 +641,25 @@ test("early-report: of a held task a finding stays told when its fix came after 
   const { body } = buildReport({ ...x.run, startedAt: "2026-12-28T00:00:00Z" }, { repo: "o/r" });
   assert.ok(body.includes(`${w.earlyFound}open at the merge`), body);
   assert.ok(!body.includes(`${w.earlyFound}wrong in the fix`), body);
-  assert.deepEqual(x.r.openBefore().flatMap((r) => r.findings).map((f) => f.title), ["open at the merge"]);
+  assert.ok(body.includes(`${w.earlyMaybe}wrong in the fix`), body);
+  assert.deepEqual(x.r.openBefore().flatMap((r) => r.findings).map((f) => f.title), ["open at the merge", "wrong in the fix"], "only the final check can tell where it is");
+});
+
+test("early-report: of a held task a security finding that a later review raised and closed keeps its words local", async () => {
+  const x = runnerFor(({ n, commit }) => {
+    if (n < 4) commit(n === 1 ? FIRST : { "order.js": `${big("order")}${n}\n` });
+    if (n === 4) x.task.leaderBlocked = "no key";
+  }, { reviews: ['finds="x"; merge-pr 1', 'closes=1; finds="Anyone can cancel"; about=security', 'closes=1; finds="z"'] });
+  await x.go();
+  assert.equal(x.task.status, "held");
+  assert.equal(x.task.findings.find((f) => f.title === "Anyone can cancel").closed, true, "control: closed on the branch");
+  assert.ok(x.r.openBefore().flatMap((r) => r.findings).some((f) => f.title === "Anyone can cancel"), "the final check looks for it on main");
+  for (const lang of LANGS) {
+    const w = textOf(lang).report;
+    const { body } = buildReport({ ...x.run, lang, startedAt: "2026-12-28T00:00:00Z" }, { repo: "o/r", publicRepo: true });
+    assert.ok(!body.includes("Anyone can cancel"), `${lang}: ${body}`);
+    assert.ok(body.includes(`${w.earlyMaybe}${w.securityLocal}`), `${lang}: ${body}`);
+  }
 });
 
 test("early-report: commits that the runner only put onto a newer main are no later fix", async () => {

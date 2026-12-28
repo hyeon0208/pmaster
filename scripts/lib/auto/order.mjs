@@ -15,13 +15,15 @@ export function parallelOf(value = 2) {
 
 // tasks: the list of a start, each with its id. beside: for each id the ones it may be made beside. apart: the pairs that
 // may not, with the first reason. unknown: the ids whose files nobody named. What TASKS.md says of a task goes before what
-// the list says; depends there and after in the list only set the order.
-export function pairsOf(root, tasks) {
+// the list says; depends there and after in the list only set the order. onMain: the task lines of main, which go before those of
+// the folder, since the folder may be behind.
+export function pairsOf(root, tasks, onMain = []) {
   const known = existsSync(path.join(root, "TASKS.md")) ? readTasks(root) : new Map();
-  const all = new Map(known);
+  const main = new Map(onMain.filter((l) => l.id).map((l) => [l.id, l]));
+  const all = new Map([...known, ...main]);
   for (const t of tasks) {
-    const own = known.get(t.id);
-    all.set(t.id, { id: t.id, feature: own?.feature, files: own?.files.length ? own.files : t.files ?? [], depends: [...(own?.depends ?? []), ...(t.depends ?? []), ...(t.after ?? [])] });
+    const lines = [main.get(t.id), known.get(t.id)].filter(Boolean);
+    all.set(t.id, { id: t.id, feature: lines.find((l) => l.feature)?.feature, files: lines.find((l) => l.files.length)?.files ?? t.files ?? [], depends: [...lines.flatMap((l) => l.depends), ...(t.depends ?? []), ...(t.after ?? [])] });
   }
   const ids = tasks.map((t) => t.id);
   const ancestors = new Map(ids.map((id) => [id, needed(all, id)]));

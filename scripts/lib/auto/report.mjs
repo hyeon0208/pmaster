@@ -38,8 +38,9 @@ const placeOf = (f) => (f.file ? ` (${textFor(f)(`${f.file}${f.line ? `:${f.line
 
 const isSecurity = (f) => f.perspective === "security";
 // The critical findings that a pull request merged early (T-216) may have brought to main. Closed ones too while the task is not
-// merged: their fix may not be on main. onMain: false says that it is, or that the finding is about a later commit (heldAfterEarly).
-const onMain = (t) => (t.mergedEarly ? (t.findings ?? []).filter((f) => f.severity === "critical" && (t.status === "merged" ? !f.closed : f.onMain !== false)) : []);
+// merged: their fix may not be on main. Of a finding, onMain: true, "later" (found only after that merge, so main may have it too)
+// or false (Runner.tellOnMain); one without it counts.
+export const toldOnMain = (t) => (t.mergedEarly ? (t.findings ?? []).filter((f) => f.severity === "critical" && (t.status === "merged" ? !f.closed : f.onMain !== false)) : []);
 
 // task fields used: id, title, why, status, pr, prUrl, mergeCommit, heldReason, files[{file, note, from, to}],
 // decisions[{what, why}], findings[{severity, title, fixedIn?, kept?}], unverified[string], checks, attempts[string],
@@ -61,7 +62,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   const title = w.title(dateOf(run.startedAt), merged.length, failCount, !finished);
   // The leader of a task that is not merged may repeat the security details it was given: its words stay in the local copy.
   // One of which somebody merged a part early counts as open too while a security finding of it is on main.
-  const localOnly = (t) => publicRepo && Boolean((t.status !== "merged" && (t.detail || t.toldSecurity)) || onMain(t).some(isSecurity));
+  const localOnly = (t) => publicRepo && Boolean((t.status !== "merged" && (t.detail || t.toldSecurity)) || toldOnMain(t).some(isSecurity));
   const prLink = (pr) => `[#${pr}](${url(`pull/${pr}`)})`;
   const place = (f) => (publicRepo && isSecurity(f) ? w.securityLocal : `${titleOf(f)}${placeOf(f)}`);
   // Test names a leader wrote may tell a security problem it was given.
@@ -135,7 +136,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     const nothingLater = t.status === "merged" || (t.status === "held" && !t.localBranch && !t.uncommitted);
     const empty = t.emptyPr && w.earlyEmpty(prLink(t.emptyPr.pr), t.emptyPr.closed);
     const rest = empty || (later ? w[t.status === "merged" ? "earlyLater" : "earlyOpen"](prLink(later)) : nothingLater ? w.earlyNone : w.earlyLeft);
-    problems.push([w.early(`${t.id} ${t.title}`), [`${w.happened}${w.earlyWhat(merges)}`, `${w.effect}${rest}`, ...onMain(t).map((f) => `${w.earlyFound}${place(f)}`), `${w.next}${w.earlyNext}`]]);
+    problems.push([w.early(`${t.id} ${t.title}`), [`${w.happened}${w.earlyWhat(merges)}`, `${w.effect}${rest}`, ...toldOnMain(t).map((f) => `${f.onMain === "later" ? w.earlyMaybe : w.earlyFound}${place(f)}`), `${w.next}${w.earlyNext}`]]);
   }
   const notRun = Object.entries(run.mainNotRun ?? {});
   if (notRun.length) {
@@ -173,7 +174,8 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     }
     if (t.decisions?.length) L.push(`${w.decided}${t.decisions.map((d) => `${cell(d.what)}${d.why ? w.because(cell(d.why)) : ""}`).join("; ")}`);
     const crit = (t.findings ?? []).filter((f) => f.severity === "critical");
-    if (crit.length) L.push(`${w.fixed}${crit.map((f) => `${w.critical} ${publicRepo && isSecurity(f) && (!f.closed || onMain(t).includes(f)) ? w.securityFinding : `${titleOf(f)}${placeOf(f)}`}${f.fixedIn ? ` → [${w.fixCommit}](${url(`commit/${f.fixedIn}`)})` : f.closed ? w.closed : w.open}`).join("; ")}`);
+    const partOnMain = t.mergedEarly && t.status !== "merged"; // a fix on its branch is not on main
+    if (crit.length) L.push(`${w.fixed}${crit.map((f) => `${w.critical} ${publicRepo && isSecurity(f) && (!f.closed || partOnMain) ? w.securityFinding : `${titleOf(f)}${placeOf(f)}`}${f.fixedIn ? ` → [${w.fixCommit}](${url(`commit/${f.fixedIn}`)})` : f.closed ? w.closed : w.open}`).join("; ")}`);
     L.push(w.checks(t.checks?.verify ?? "?", t.checks?.audit ?? "?", t.ci?.state ?? "?", t.round ?? 0, t.reviewers));
     if (t.codexReplaced) L.push(w.codexReplaced(cell(t.codexReplaced)));
     if (t.status === "merged") L.push(...checkLines(t).map((l) => `${w.failedBefore}${l}`));

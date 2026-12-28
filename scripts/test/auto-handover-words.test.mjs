@@ -656,13 +656,21 @@ test("named-on-main: a task that both lists have as finished does not start, by 
 
 test("named-on-main: a task that needs one that main has finished starts, and does not wait for it", async () => {
   const needs = { depends: ["T-1"], dependsWhy: "it uses the login" };
-  const [number, all] = await Promise.all([
+  const [number, unnamed, all] = await Promise.all([
     behindMain(finished(TASKS_MD, "T-1"), [task("T-1", "Login"), task("T-2", "Cart", needs)], [human("T-1, T-2 하자")]),
+    behindMain(finished(TASKS_MD, "T-1"), [task("T-1", "Login"), task("T-2", "Cart", needs)], [human("T-2 하자")]),
     behindMain(finished(WITH_REFUND, "T-1"), [task("T-1", "Login"), task("T-6", "Refund", { ...needs, after: ["T-1"] })], [human("안녕")], { sentence: "남은 작업 전부 자율작업으로 진행해줘" }),
   ]);
-  assert.deepEqual(number.started, ["T-2 Cart"], number.said);
+  for (const x of [number, unnamed]) assert.deepEqual(x.started, ["T-2 Cart"], x.said);
   assert.deepEqual(all.started, ["T-6 Refund"], all.said);
-  for (const x of [number, all]) assert.deepEqual(x.tasks.map((y) => [y.depends ?? [], y.after ?? []]), [[[], []]], "nothing left to wait for");
+  for (const x of [number, unnamed, all]) assert.deepEqual(x.tasks.map((y) => [y.depends ?? [], y.after ?? []]), [[[], []]], "nothing left to wait for");
+});
+
+test("named-on-main: two tasks that only main lists are kept apart by what main says of them, not by what the list says", async () => {
+  const onMain = WITH_REFUND.replace("## Completed", "- [ ] T-7 [backend] Receipt -> files: src/refund.ts -> verify: x\n## Completed");
+  const list = [task("T-6", "Refund", { files: ["src/a.ts"] }), task("T-7", "Receipt", { files: ["src/b.ts"] })];
+  const x = await behindMain(onMain, list, [human("T-6, T-7 하자")]);
+  assert.deepEqual(x.tasks.map((t) => [t.id, t.beside]), [["T-6", []], ["T-7", []]], x.said);
 });
 
 test("named-on-main: a task that only the person's folder has as finished does not start, says so, and holds back what needs it", async () => {

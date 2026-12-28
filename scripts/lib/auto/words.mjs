@@ -143,8 +143,9 @@ function pick(task, { said, all, here, onMain }) {
   const line = task.from ? own ?? main : main ?? own;
   const listed = { ...task, id, title: line.title };
   const cameUp = number || [own, main].some((l) => l && named(l.title));
-  if (!cameUp && !all) return { task: listed, why: { kind: "unsaid" } };
+  // Before unsaid: what needs this task does not wait for it, whether anybody named it or not.
   if (main && isFinished(main)) return { task: listed, why: { kind: "finished" } };
+  if (!cameUp && !all) return { task: listed, why: { kind: "unsaid" } };
   const twoTitles = own && main && !task.from && squash(own.title) !== squash(main.title);
   if (twoTitles) return { task: listed, why: named(main.title, own.title) ? null : { kind: "twoTitles", of: [own.title, main.title] } };
   // Finished in the folder but not on main: a leader that begins at main would make it again. Its branch may go on, when named.

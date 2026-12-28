@@ -25,7 +25,7 @@ import { mainCheckout } from "../mistakes.mjs";
 import { parseTaskLines, readTaskLines } from "../task-records.mjs";
 import { runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
 import { copyOf, copyProblem, dropFolder, folderOf, nameSuffix, personOf, publicWords, withoutLogin } from "./copy.mjs";
-import { publish, titleOf, whyEnded } from "./report.mjs";
+import { publish, titleOf, toldOnMain, whyEnded } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
 import { criteriaReasons, gateReasons, MAIN_OK, openCriticals, reviewersOn, safetyFiles, same } from "./gate.mjs";
@@ -1202,21 +1202,24 @@ class Runner {
     return [...stored, ...(this.reviews[task.id] ?? [])];
   }
 
-  // The critical findings that were open in the commit that somebody merged early: what was fixed or found later is not in it.
-  // When the runner does not know that commit, every one there was.
-  openAtMerge(task) {
+  // The critical findings that main may have from an early merged task, by id: true when they were open in the merged commit, "later"
+  // when only a review of a later commit raised them (it may have found what was there before). A fix counts only in the merged
+  // commit itself: a later one may never have got to main. When the runner does not know that commit, all are true.
+  mayBeOnMain(task) {
     const { head } = task.mergedEarly.at(-1);
+    const reviews = this.reviewsOf(task);
     const until = task.shas.slice(0, task.shas.indexOf(head) + 1);
-    return openCriticals(this.reviewsOf(task).filter((x) => !until.length || until.includes(x.sha)), head);
+    const before = new Set(reviews.filter((x) => !until.length || until.includes(x.sha)).flatMap((x) => (x.findings ?? []).map((f) => f.id)));
+    return new Map(openCriticals(reviews, head).map((f) => [f.id, before.has(f.id) || "later"]));
   }
 
   // What the reviewers of the final check are asked about first, as reviews: those from before a resume, and critical findings
   // that somebody's early merge brought to main. Findings go by their id, and every task and the final check count theirs from 1,
   // so the task's goes in front.
   openBefore() {
-    const onMain = (t) => (t.status === "merged" ? openCriticals(this.reviewsOf(t), null).filter((f) => t.findings.some((x) => x.id === f.id && !x.closed)) : this.openAtMerge(t));
+    const told = (t) => new Set(toldOnMain(t).map((f) => f.id));
     const early = this.run.tasks.filter((t) => t.mergedEarly)
-      .flatMap((t) => onMain(t).map((f) => ({ ...f, id: f.id.startsWith("unkept-") ? f.id : `${t.id}-${f.id}` })));
+      .flatMap((t) => openCriticals(this.reviewsOf(t), null).filter((f) => told(t).has(f.id)).map((f) => ({ ...f, id: f.id.startsWith("unkept-") ? f.id : `${t.id}-${f.id}` })));
     return [...this.finalBefore, { ok: false, round: 0, findings: early }];
   }
 
@@ -1459,16 +1462,21 @@ class Runner {
   tookEarly(task, view, own) {
     if (!takeEarly(task, view, own)) return false;
     this.log(earlyEvent(task));
+    this.tellOnMain(task);
     this.save();
     return true;
   }
 
-  // For the report: critical findings of an early merged task that no gate judged, since the run was cut off after the review.
-  tellUnjudged(task) {
+  // For the report and the final check: which critical findings of an early merged task main may have (onMain), also those that no
+  // gate judged, since the run was cut off after the review. closed stays what it is on the task's branch.
+  tellOnMain(task) {
+    const main = this.mayBeOnMain(task);
+    const here = new Set(openCriticals(this.reviewsOf(task), task.shas.at(-1)).map((f) => f.id));
     const known = new Set((task.findings ?? []).map((f) => f.id));
-    const open = openElsewhere(openCriticals(this.reviewsOf(task), null), []).filter((f) => !known.has(f.id));
-    task.findings = [...(task.findings ?? []), ...open.map(({ id, severity, title, file, line, perspective }) => ({ id, severity, title, file, line, perspective, closed: false }))];
-    if (open.some((f) => f.perspective === "security")) task.toldSecurity = true;
+    const missing = openElsewhere(openCriticals(this.reviewsOf(task), null), []).filter((f) => !known.has(f.id) && (main.has(f.id) || here.has(f.id)));
+    task.findings = [...(task.findings ?? []), ...missing.map(({ id, severity, title, file, line, perspective }) => ({ id, severity, title, file, line, perspective, closed: !here.has(id) }))]
+      .map((f) => (f.severity === "critical" ? { ...f, onMain: main.get(f.id) ?? false } : f));
+    if (missing.some((f) => f.perspective === "security")) task.toldSecurity = true;
   }
 
   // For the first prompt of a session: no reviewer will ask again about what somebody merged early, so a resume or a second try
@@ -1488,7 +1496,9 @@ class Runner {
     const { pr, url, mergeCommit } = task.mergedEarly.at(-1);
     Object.assign(task, { status: "merged", pr, prUrl: url, mergeCommit });
     Object.assign(task, factsOf(this.root, task));
-    this.tellUnjudged(task);
+    // Its branch is what main is now: a fix that only an earlier commit of the branch had is gone.
+    this.tellOnMain(task);
+    for (const f of task.findings.filter((x) => x.severity === "critical")) f.closed = !f.onMain;
     if (task.fixesMain) this.run.mainFixed = true;
     this.log({ task: task.id, event: "merged", pr, head: task.mergedEarly.at(-1).head });
     this.watchMain(main);
@@ -1513,9 +1523,7 @@ class Runner {
     task.localBranch = this.hasLater(task, main) ? branch : null;
     const wt = this.workDir("wt", task.id);
     if (existsSync(wt)) task.uncommitted = uncommitted(wt);
-    this.tellUnjudged(task);
-    const open = new Set(this.openAtMerge(task).map((f) => f.id));
-    for (const f of task.findings) f.onMain = open.has(f.id);
+    this.tellOnMain(task);
     if (main) this.watchMain(main);
   }
 
@@ -1654,8 +1662,9 @@ class Runner {
     let prompt = task.sessionId ? [task.waiting ?? "Continue the task where you stopped.", earlyNote(task)].filter(Boolean).join("\n\n") : leaderPrompt(task, run, branch, { ci });
     const openNote = task.waiting ? "" : this.openNote(task);
     prompt = [prompt, openNote, cutNote(installCut)].filter(Boolean).join("\n\n");
-    // Somebody merged it early and nobody asks its leader for anything: it was put back, or is tried again with nothing left.
-    const nothingLeft = () => !task.sessionId && !openNote && !uncommitted(wt) && !this.hasLater(task, lastMain);
+    // Somebody merged it early and nobody asks its leader for anything: it was put back, or it has nothing left (a leader that was cut
+    // off at its work left commits or files).
+    const nothingLeft = () => !openNote && !uncommitted(wt) && !this.hasLater(task, lastMain);
     if (task.mergedEarly && !task.waiting && (putBack || nothingLeft())) prompt = null;
     task.waiting = null;
     // Never a round number twice: reviews are stored under it, and those of a second try, or of a round that a cut-off
@@ -1922,6 +1931,7 @@ class Runner {
       task.findings = this.reviews[task.id].flatMap((x) => (x.findings ?? []).map((f) => forReport(f, f.perspective ?? x.perspective)))
         .concat(openElsewhere(openNow, this.reviews[task.id]).map((f) => forReport(f, f.perspective)));
       if (task.findings.some((f) => f.perspective === "security")) task.toldSecurity = true; // kept after findings change
+      if (task.mergedEarly) this.tellOnMain(task);
       if (!judged.reasons.length) {
         let ended = await this.merge(task, head, { ciOpen: ciState !== "success" });
         if (ended === EARLY) {
@@ -2184,7 +2194,10 @@ function planOf(root, lang, data, handover = null) {
   // Without a start screen the reasons are all a person can check later, in the report.
   const noReason = handover ? listed.filter((t) => !t.why) : [];
   if (noReason.length) return fail(`${noReason.map((t) => t.id ?? t.title).join(", ")}: "why" is missing (why this task was picked)`);
-  const { left = [], missing = () => null } = handover ?? {};
+  const { missing = () => null } = handover ?? {};
+  // Of a task that main has finished: whether its branch has commits that main does not.
+  const more = (t) => Boolean(t.from) && !isAncestor(root, t.from.sha, ORIGIN_MAIN) && newestOnMain(root, t.from.sha) !== t.from.sha;
+  const left = (handover?.left ?? []).map((why, i) => (why?.kind === "finished" ? { ...why, of: more(listed[i]) } : why));
   const needs = (of) => (of ? { kind: "needs", of } : null);
   const said = leaveOut(listed, (t, i) => left[i] ?? needs(missing(t)) ?? (t.from && personOnlyIn(root, ORIGIN_MAIN, t.from.sha).length ? { kind: "personOnly" } : null));
   const going = said.kept.filter((t) => handover?.going?.(t));
@@ -2203,7 +2216,7 @@ function planOf(root, lang, data, handover = null) {
   } catch (e) {
     return fail(e.message);
   }
-  const pairs = pairsOf(root, tasks.map((t, i) => ({ ...t, id: t.id ?? `t${i + 1}` })));
+  const pairs = pairsOf(root, tasks.map((t, i) => ({ ...t, id: t.id ?? `t${i + 1}` })), tasksOnMain(root));
   tasks.forEach((t, i) => (t.beside = pairs.beside[t.id ?? `t${i + 1}`]));
   // The reviewer range (review-unify): the person's words as the skill read them, else review.reviewers, else the default.
   let reviewers;
@@ -2222,9 +2235,10 @@ const isAncestor = (root, a, b) => git(root, "merge-base", "--is-ancestor", a, b
 
 // The branches that tasks go on from ("from"): each gets its commit, the one in pins (work that waited) or the one it has
 // now. A branch that holds the commits of another task's branch cannot be merged without that task, so it depends on it.
-// on: the newest commit of such a task, also of one that a run before merged (merged: their commits): the task's own begin there.
+// on: the newest commit of such a task, also of one that a run before merged (merged: their commits), or the newest one that main
+// has already: the task's own begin there. A task that main has finished (left) counts only by what main has of its branch.
 // Returns why the list cannot be used, or null.
-function findBranches(root, listed, lang, { pins, merged = [] }) {
+function findBranches(root, listed, lang, { pins, merged = [], left = [] }) {
   const nameOf = (t) => t.id ?? t.title;
   const carried = listed.filter((t) => t.from);
   for (const { from } of carried) {
@@ -2237,11 +2251,12 @@ function findBranches(root, listed, lang, { pins, merged = [] }) {
     const twin = carried.slice(i + 1).find((x) => x.from.branch === t.from.branch);
     if (twin) return `${nameOf(t)}, ${nameOf(twin)}: both have the branch "${t.from.branch}" as "from"; one branch goes on as one task`;
   }
-  const builtOn = new Map(carried.map((t) => [t, [...merged]]));
+  const finished = (t) => left[listed.indexOf(t)]?.kind === "finished";
+  const builtOn = new Map(carried.map((t) => [t, [...merged, newestOnMain(root, t.from.sha)].filter(Boolean)]));
   for (const [i, t] of carried.entries()) for (const [j, other] of carried.entries()) {
     const holds = i !== j && isAncestor(root, other.from.sha, t.from.sha) && (other.from.sha !== t.from.sha || j < i);
     if (!holds || isAncestor(root, other.from.sha, ORIGIN_MAIN)) continue;
-    builtOn.get(t).push(other.from.sha);
+    if (!finished(other)) builtOn.get(t).push(other.from.sha);
     if (t.depends?.includes(other.id)) continue;
     if (j > i || !other.id) return `${nameOf(t)}: its branch "${t.from.branch}" holds the commits of "${other.from.branch}" (${nameOf(other)}), so list ${nameOf(other)} first${other.id ? "" : ", with an id"}`;
     t.depends = [...(t.depends ?? []), other.id];
@@ -2254,7 +2269,26 @@ function findBranches(root, listed, lang, { pins, merged = [] }) {
   return null;
 }
 
-// The task lines of main as this computer last got it.
+// The newest commit of a branch whose content is on main: a squash has other commits, so what counts is that merging it changes
+// nothing. When it conflicts, main may have changed the same lines since, and what main was then counts. What main took back is
+// not on main. null: none, or git before 2.38, which cannot tell.
+function newestOnMain(root, tip) {
+  const lines = (...args) => git(root, ...args).out.split("\n").filter(Boolean);
+  const since = git(root, "merge-base", ORIGIN_MAIN, tip).out;
+  if (!since || since === tip) return null;
+  const files = git(root, "diff", "--name-only", "-z", since, tip).out.split("\0").filter(Boolean);
+  const merged = (into, commit) => git(root, "merge-tree", "--write-tree", into, commit);
+  const now = git(root, "rev-parse", `${ORIGIN_MAIN}^{tree}`).out;
+  const states = files.length ? lines("log", "--first-parent", "--format=%H %T", `${since}..${ORIGIN_MAIN}`, "--", ...files).map((l) => l.split(" ")) : [];
+  const isIn = (commit) => {
+    const { ok, out } = merged(ORIGIN_MAIN, commit);
+    return ok ? out === now : states.some(([sha, tree]) => merged(sha, commit).out === tree);
+  };
+  return lines("rev-list", "--topo-order", `${ORIGIN_MAIN}..${tip}`).find(isIn) ?? null;
+}
+
+// The task lines of the folder, and of main as this computer last got it.
+const tasksHere = (root) => (existsSync(path.join(root, "TASKS.md")) ? readTaskLines(root) : []);
 const tasksOnMain = (root) => parseTaskLines(git(root, "show", `${ORIGIN_MAIN}:TASKS.md`).out);
 
 // The list in two: kept, and leftOut with why (first). A task that needs one of those left out waits with it, but not with one
@@ -2324,8 +2358,7 @@ async function handover(dir, lang, file) {
   // What the run or the work behind it does already is not done twice.
   const now = ahead ? [...ahead.tasks.filter((x) => !["held", "skipped"].includes(x.status)), ...waiting(dir).flatMap((x) => x.data.tasks)] : [];
   const going = (task) => now.some((x) => (task.id ? x.id === task.id : x.title === task.title));
-  const here = existsSync(path.join(root, "TASKS.md")) ? readTaskLines(root) : [];
-  const handed = handedTasks(grant, here, tasksOnMain(root));
+  const handed = handedTasks(grant, tasksHere(root), tasksOnMain(root));
   const plan = planOf(root, lang, { ...grant.data, tasks: handed.map((x) => x.task) }, { left: handed.map((x) => x.why), going });
   const left = plan.leftOut?.length ? [t.leftOut, ...plan.leftOut.map((x) => `  - ${lineOf(lang, x)}`)] : [];
   if (plan.error) return refuse(t.notStarted, ...(plan.none ? left : [plan.error]));
@@ -2346,10 +2379,10 @@ async function handover(dir, lang, file) {
     const late = spent(p, grant.saidAt);
     if (late) return refuse(t.no[late]);
     use();
-    const { sessionId, words, saidAt, data } = grant;
+    const { sessionId, words, saidAt, data, all, transcript, saidBefore } = grant;
     const list = tasks.map(({ from: branch, beside: _, ...x }) => ({ ...x, ...(branch && { from: branch.branch }) }));
     const pins = Object.fromEntries(tasks.filter((x) => x.from).map((x) => [x.from.branch, x.from.sha]));
-    const entry = wait(dir, { root, sessionId, words, saidAt, lang, at: new Date().toISOString(), behind: ahead.id, data: { ...data, tasks: list }, pins, leftOut });
+    const entry = wait(dir, { root, sessionId, words, saidAt, all, transcript, saidBefore, lang, at: new Date().toISOString(), behind: ahead.id, data: { ...data, tasks: list }, pins, leftOut });
     // The stop, or the end of that run, may have come before the entry was there: then nobody else will look at it.
     if (stoppedSince(p, saidAt)) return take(entry), refuse(t.no.stopped);
     if (runAlive(dir, readJson(p.run)) || starts() || !take(entry)) {
@@ -2405,7 +2438,9 @@ async function startWaiting(lastRoot, dir, entry) {
   if (stoppedSince(p, saidAt)) return textOf(lang).runner.stoppedMeanwhile;
   const unread = await newestMain(root, BEGIN_MS);
   if (unread) return textOf(lang).runner.mainUnread(withoutLogin(unread));
-  const plan = planOf(root, lang, entry.data, { pins: entry.pins, ...sinceThen(root, dir, entry) });
+  // Main is newer now than when it was handed over: it may have finished a task by itself, or name another one by that number.
+  const handed = existsSync(entry.transcript ?? "") ? handedTasks(entry, tasksHere(root), tasksOnMain(root)) : entry.data.tasks.map((task) => ({ task, why: null }));
+  const plan = planOf(root, lang, { ...entry.data, tasks: handed.map((x) => x.task) }, { left: handed.map((x) => x.why), pins: entry.pins, ...sinceThen(root, dir, entry) });
   if (plan.error) return plan.none ? plan.leftOut.map((x) => lineOf(lang, x)).join("; ") : plan.error;
   const missing = unready(root, plan.tasks);
   if (missing.length) return missing.map((i) => `${i.name}: ${i.fix}`).join("; ");

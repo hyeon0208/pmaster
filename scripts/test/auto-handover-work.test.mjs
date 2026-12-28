@@ -96,6 +96,7 @@ const gitIn = (dir) => (...a) => {
 };
 const TITLES = ["Login", "Cart", "Order", "Coupon"];
 const TASKS_MD = ["## Planned", ...TITLES.map((title, i) => `- [ ] T-${i + 1} [backend] ${title} -> files: T-${i + 1}.js -> verify: x`), "## Completed", ""].join("\n");
+const FINISHED = (n) => TASKS_MD.replace(`- [ ] T-${n} `, `- [x] T-${n} `);
 const task = (n, more = {}) => ({ id: `T-${n}`, title: TITLES[n - 1], why: `why T-${n}`, ...more });
 const ACCEPTANCE = "product/features/login/acceptance.json";
 const PROGRESS = "product/features/login/progress.md";
@@ -173,7 +174,8 @@ function project() {
       const og = clone(other);
       for (const [file, text] of Object.entries(files)) {
         mkdirSync(path.dirname(path.join(other, file)), { recursive: true });
-        writeFileSync(path.join(other, file), text);
+        if (text === null) rmSync(path.join(other, file));
+        else writeFileSync(path.join(other, file), text);
       }
       og("add", "-A");
       og("commit", "-qm", "main moved");
@@ -349,6 +351,50 @@ test("carry-branch: a branch built on another one brings only its own commits, o
   assert.equal(t.onMain("login.js"), "better login\n");
   assert.equal(t.onMain("cart.js"), "cart\n");
   assert.equal(tips(), before);
+});
+
+// feat/cart is built on feat/login, whose first commit main has as one of its own, with the task finished.
+const onFinishedLogin = (...later) => {
+  const t = project();
+  t.branch("feat/login", [["the login", { "login.js": "login\n" }], ...later]);
+  t.branch("feat/cart", [["the cart", { "cart.js": "cart\n" }]], "feat/login");
+  t.g("checkout", "-q", "main");
+  t.mainMoves({ "login.js": "login\n", "TASKS.md": FINISHED(1) });
+  t.mainMoves({ "login.js": "login, changed on main since\n" });
+  return t;
+};
+
+test("named-on-main: commits that a finished task's branch got after its merge come with the task built on them", async () => {
+  const t = onFinishedLogin(["later login", { "session.js": "session\n" }]);
+  const said = await t.handsOver([task(1, { from: "feat/login" }), task(2, { from: "feat/cart" })]);
+  assert.ok(said.includes(T.start.leftOutWhy.finished(true)), said);
+  await t.ended();
+  t.is({ "T-2": "merged" });
+  assert.deepEqual(t.read("log-T-2").trim().split("\n"), ["the cart", "later login"]);
+  assert.deepEqual(["session.js", "cart.js", "login.js"].map(t.onMain), ["session\n", "cart\n", "login, changed on main since\n"]);
+});
+
+test("named-on-main: a branch built on a finished one that main has wholly brings only its own commits", async () => {
+  const t = onFinishedLogin();
+  const said = await t.handsOver([task(1, { from: "feat/login" }), task(2, { from: "feat/cart" })]);
+  assert.ok(said.includes(T.start.leftOutWhy.finished(false)) && !said.includes(T.start.leftOutWhy.finished(true)), said);
+  await t.ended();
+  t.is({ "T-2": "merged" });
+  assert.equal(t.read("log-T-2").trim(), "the cart");
+  assert.doesNotMatch(t.read("told-T-2"), /conflicts/);
+  assert.equal(t.onMain("login.js"), "login, changed on main since\n");
+});
+
+test("carry-branch: work that main took back again still comes with its branch", async () => {
+  const t = project();
+  t.branch("feat/login", [["the login", { "login.js": "login\n" }], ["a better login", { "login.js": "better login\n" }]]);
+  t.g("checkout", "-q", "main");
+  t.mainMoves({ "login.js": "better login\n" }); // both in one commit
+  t.mainMoves({ "login.js": null });
+  await t.handsOver([task(1, { from: "feat/login" })]);
+  await t.ended();
+  t.is({ "T-1": "merged" });
+  assert.equal(t.onMain("login.js"), "better login\n");
 });
 
 test("carry-branch: a secret in the history of the branch never leaves this computer", async () => {
@@ -653,6 +699,23 @@ for (const [name, change, why] of [
     assert.equal(t.read("told-T-2"), "");
     assert.ok(t.status().includes("T-2 Cart") && t.status().includes(why), t.status());
     assert.ok(t.read("notices").includes("T-2 Cart"));
+  });
+}
+
+for (const [when, before] of [["before the handover", true], ["while it waits", false]]) {
+  test(`named-on-main: a task that somebody finishes on main ${when} is not started again at its turn`, async () => {
+    const t = project();
+    t.leader("T-1", "hold; work");
+    await t.handsOver([task(1)]);
+    await t.atWork("T-1");
+    if (before) t.mainMoves({ "TASKS.md": FINISHED(2) });
+    await t.handsOver([task(2), task(3)]);
+    if (!before) t.mainMoves({ "TASKS.md": FINISHED(2) });
+    t.flag("go-T-1");
+    const run = await t.ended();
+    t.is({ "T-3": "merged" });
+    assert.equal(t.read("told-T-2"), "");
+    assert.deepEqual(run.leftOut.map((x) => [x.id, x.why]), [["T-2", T.start.leftOutWhy.finished()]]);
   });
 }
 

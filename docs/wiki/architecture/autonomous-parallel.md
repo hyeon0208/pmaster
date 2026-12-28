@@ -13,7 +13,7 @@ paths:
 ## 함께 만들기
 
 - 수: 설정 `auto.parallel`(1~4, 기본 2), 이번만 다르게는 작업 파일의 `parallel`. 승인되면 `run.parallel`로 끝까지 같고, 없으면(옛 승인·실행) 1이다. 1이면 목록 순서대로 하나씩 돈다.
-- 겹침: `prepare`가 `pairsOf`로 짝을 정해 작업마다 `beside`(함께 돌아도 되는 작업 번호)를 적는다. 규칙은 `scripts/pmx-session plan`과 같은 함수(`task-records.mjs`의 `conflicts`)다. `TASKS.md`의 `files`가 작업 파일의 것보다 먼저다. `beside`가 없는 작업(파일을 모름, `add-task`로 더해짐)은 혼자 돈다.
+- 겹침: `prepare`가 `pairsOf`로 짝을 정해 작업마다 `beside`(함께 돌아도 되는 작업 번호)를 적는다. 규칙은 `scripts/pmx-session plan`과 같은 함수(`task-records.mjs`의 `conflicts`)다. `TASKS.md`의 `files`가 작업 파일의 것보다 먼저이고, main의 `TASKS.md`가 폴더의 것보다 먼저다(폴더가 뒤에 있을 수 있음). `depends`는 셋을 합친다. `beside`가 없는 작업(파일을 모름, `add-task`로 더해짐)은 혼자 돈다.
 - 시작(`Runner.pass`, `startable`, `nextTask`): 빈자리가 있고, 앞에 있는 끝나지 않은 작업과 도는 작업 모두와 겹치지 않을 때. `depends`의 작업이 도는 중이면 기다리고 보류되면 건너뛴다. `after`와 `TASKS.md`의 `depends`는 순서만 정한다: 앞 작업이 보류돼도 시작한다.
 - 머지 차례(`Turns`): 관문에서 main을 읽기 전에 차례를 기다리고, 머지가 확인되거나 고칠 것이 있어 리더에게 돌아갈 때 내준다. 고칠 것이 이미 있는 작업(`toFix`: CI 실패, 열린 치명적 지적)은 줄을 서지 않고, main이 바뀌었어도 다시 맞추기 전에 바로 리더에게 간다. main이 바뀌어 다시 도는 작업은 차례를 그대로 가진다: 먼저 머지된 것과 겹쳐 리더가 충돌을 푸는 동안에도 30분(`TURN_MS`)까지 가진다. 함께 도는 작업은 모두 `TASKS.md`를 고치므로 흔한 일이다. main을 고치는 작업이 생기면 다시 도는 작업은 차례를 내준다(`giveWay`): 그 작업은 어차피 그 뒤에만 머지된다. 기다리는 작업의 단계는 `merge turn`이고 진행 줄과 상태에 나온다. 기다린 시간은 `waitedMs`에 들어가 작업의 4시간에서 빠진다. 로그는 `merge-turn`(기다린 시간), `main-moved`(다시 맞춤), `rebase-conflict`(겹친 파일).
 - main CI 실패: `MAIN-FIX-<n>`은 빈자리에서 바로 시작한다. 그것이 끝날 때까지(`openFix`) 다른 작업은 시작하지도 머지하지도 않는다. 그사이 main CI를 무엇이라고 읽든 같다. 빈자리가 있고 main CI가 도는 중이면 `POLL_MS`마다 본다. 이때는 실패만 뜻이 있다: 검사가 아직 없거나 늦는 것은 다음 머지 판정에서, 또는 도는 작업이 없을 때 정한다(`readMain`의 `beside`).

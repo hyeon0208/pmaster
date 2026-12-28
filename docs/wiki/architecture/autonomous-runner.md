@@ -87,7 +87,7 @@ flowchart TD
 |---|---|---|
 | `pending.json` | hook, `prepare` | 사람이 친 범위, 작업 목록, 검토자 범위(정하지 않았으면 `default`), Codex를 쓰는지, 출력한 화면 글 |
 | `handover/<목록>.json` | hook(guard) | 말로 맡긴 문장, 작업 목록, 대화 기록의 자리. 목록 파일마다 하나라 두 창에서 맡겨도 섞이지 않음. `scripts/pmx-auto handover`가 한 번 읽고 지움 |
-| `queue/<시각>.json` | `handover`, 실행기 | 도는 실행 뒤에 줄 선 작업 목록과 맡긴 말, 브랜치의 커밋. 지운 쪽이 맡음 |
+| `queue/<시각>.json` | `handover`, 실행기 | 도는 실행 뒤에 줄 선 작업 목록과 맡긴 말, 대화 기록의 자리, 브랜치의 커밋. 지운 쪽이 맡음 |
 | `not-started.json` | 실행기 | 기다렸지만 시작하지 않은 작업과 까닭. 새로 시작하면 지움 |
 | `approval.json` | hook, `handover`, 실행기(줄 선 것의 차례가 왔을 때) | [시작] 승인, 또는 말로 한 승인 |
 | `used-words.json`, `last-stop.json` | `handover`, 정지 | 이미 쓴 말의 시각, 마지막으로 멈춘 시각 |
