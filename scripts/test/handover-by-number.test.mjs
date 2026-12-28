@@ -9,6 +9,8 @@ import path from "node:path";
 import { buildReport } from "../lib/auto/report.mjs";
 import { paths, readJson, setStop, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { TEXT } from "../lib/auto/text.mjs";
+import { handedOver } from "../lib/auto/words.mjs";
+import { parseTaskLines } from "../lib/task-records.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const REPO = path.join(import.meta.dirname, "..", "..");
@@ -363,4 +365,28 @@ test("number-skill: the AI looks at main too and keeps a number the folder does 
   const section = readFileSync(path.join(REPO, ".claude/skills/pmx-auto/SKILL.md"), "utf8").split(/^## /m).find((x) => x.startsWith("Handing over")) ?? "";
   assert.match(section, /git show origin\/main:TASKS\.md/);
   assert.match(section, /number the person said[^\n]*never leave it out/i);
+});
+
+test("number-not-ours: which task of main an entry of the list is, case by case", () => {
+  const seen = { inFolder: false, openInFolder: false, numberSaid: false, titleSaid: false, titleSaidAnyLength: false, wordsNearNumber: [], listWhy: "why" };
+  const said = { titleSaid: true, titleSaidAnyLength: true };
+  const onMain = parseTaskLines(tasksMd([LOGIN, COUPON, "T-5 Export -> verify: x"], [SEARCH, "T-3 Import -> verify: x", "T-4 Import -> verify: x", "T-6 Export -> verify: x"]));
+  const kindOf = ({ id, title, from, all = false, ...handed }) => {
+    const [{ why }] = handedOver({ all, tasks: [{ id, title, from, why: "why", handed: { ...seen, listTitle: title, ...handed } }] }, onMain, { stale: false, texts: TEXT.ko.handover });
+    return why?.kind ?? "goes in";
+  };
+  for (const [name, entry, want] of [
+    ["no number, finished on main", { title: "Search", ...said }, "done"],
+    ["no number, two finished tasks have the title", { title: "Import", ...said }, "goes in"],
+    ["no number, open on main", { title: "Coupon page", ...said }, "goes in"],
+    ["no number, one open and one finished task have the title", { title: "Export", ...said }, "goes in"],
+    ["another title was said, with a branch, and the folder does not have the number", { id: "T-7", title: "Profile", from: "feat/profile", numberSaid: true, ...said }, "other"],
+    ["the same, and the folder has it", { id: "T-7", title: "Profile", from: "feat/profile", numberSaid: true, inFolder: true, openInFolder: true, ...said }, "goes in"],
+    ["the same without a branch", { id: "T-7", title: "Profile", numberSaid: true, inFolder: true, openInFolder: true, ...said }, "other"],
+    ["the same with a branch, and main has finished its own", { id: "T-9", title: "Profile", from: "feat/profile", numberSaid: true, inFolder: true, openInFolder: true, ...said }, "other"],
+    ["it was main's task when it was accepted", { id: "T-7", title: "Profile", numberSaid: true, sameAsMain: true, ...said }, "goes in"],
+    ["all the work, open on main", { id: "T-7", title: "Coupon page", all: true }, "goes in"],
+    ["nothing of it was said", { id: "T-7", title: "Coupon page" }, "unsaid"],
+    ["a number that is nowhere", { id: "T-99", title: "Something", numberSaid: true }, "noNumber"],
+  ]) assert.equal(kindOf(entry), want, name);
 });

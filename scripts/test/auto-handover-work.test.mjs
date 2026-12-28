@@ -189,9 +189,9 @@ function project() {
       }
     },
     // A person says it in the window, the AI writes the list and calls the command, as the hook and the command see it.
-    async handOver(tasks, before = "T-1, T-2, T-3, T-4 를 하자") {
+    async handOver(tasks, before = "T-1, T-2, T-3, T-4 를 하자", words = WORDS) {
       const line = (text) => JSON.stringify({ parentUuid: null, isSidechain: false, uuid: `u${said}`, timestamp: new Date(Date.now() - said-- * 60_000).toISOString(), entrypoint: "cli", sessionId: "s1", type: "user", message: { role: "user", content: text }, origin: { kind: "human" }, promptSource: "typed" });
-      writeFileSync(talk, `${line(before)}\n${line(WORDS)}\n`);
+      writeFileSync(talk, `${line(before)}\n${line(words)}\n`);
       writeFileSync(list, JSON.stringify({ tasks, parallel: 1 }));
       const hook = spawnSync(process.execPath, [path.join(REPO, "scripts", "lib", "guard.mjs")], {
         cwd: dir, encoding: "utf8", env: { ...env, ...WINDOW, CLAUDE_PROJECT_DIR: dir },
@@ -202,8 +202,8 @@ function project() {
       if (existsSync(p.start)) started.add(readJson(p.start).pid);
       return r;
     },
-    async handsOver(tasks, before) {
-      const r = await t.handOver(tasks, before);
+    async handsOver(tasks, before, words) {
+      const r = await t.handOver(tasks, before, words);
       assert.equal(r.code, 0, r.all);
       return r.all;
     },
@@ -732,30 +732,41 @@ function mergedInPart(t, second) {
 const addsFix = (t) => (t.put("cart-fix.js", "fix\n"), t.g("add", "-A"));
 const PART = { ...CART, "TASKS.md": DONE_2 };
 
-for (const [name, second] of [["adds a file", addsFix], ["takes a file out again", (t) => t.g("rm", "-q", "debug.js")]]) {
-  test(`queue-next: a branch that a person merged only in part keeps out what is built on it (the rest ${name})`, async () => {
+const CART_THEN_ORDER = [task(2, { from: "feat/cart" }), task(3, { from: "feat/order" })];
+const NEEDS_CART = { depends: ["T-2"], dependsWhy: "uses the cart" };
+
+for (const [name, second, there] of [
+  ["adds a file", addsFix, (t) => assert.equal(t.onMain("cart-fix.js"), "fix\n")],
+  ["takes a file out again", (t) => t.g("rm", "-q", "debug.js"), (t) => assert.equal(t.onMain("debug.js"), "")],
+]) {
+  test(`queue-next: work built on a branch that a person merged only in part brings the rest along (it ${name})`, async () => {
     const t = project();
     mergedInPart(t, second);
     t.mainMoves(PART);
-    const r = await t.handOver([task(2, { from: "feat/cart" }), task(3, { from: "feat/order" })]);
-    assert.notEqual(r.code, 0, r.all);
-    for (const why of [T.start.leftOutWhy.rest("Cart"), T.start.leftOutWhy.needs("T-2")]) assert.ok(r.all.includes(why), r.all);
-    t.nothingStarted();
+    const shown = await t.handsOver([...CART_THEN_ORDER, task(4, NEEDS_CART)]);
+    const run = await t.ended();
+    t.is({ "T-3": "merged" });
+    there(t);
+    assert.equal(t.onMain("order.js"), "order\n");
+    // T-4 has no commits of that branch, so it would be merged without them.
+    assert.deepEqual(leftOut(run), { "T-2": T.start.leftOutWhy.rest("Cart"), "T-4": T.start.leftOutWhy.unsure("T-2") });
+    assert.ok(shown.includes(T.start.leftOutWhy.unsure("T-2")), shown);
   });
 }
 
-test("queue-next: a branch that a person merges in part while it waits keeps out what is built on it", async () => {
+test("queue-next: work built on a branch that a person merges in part while it waits brings the rest along", async () => {
   const t = project();
   mergedInPart(t, addsFix);
   t.leader("T-1", "hold; work");
   await t.handsOver([task(1)]);
   await t.atWork("T-1");
-  await t.handsOver([task(2, { from: "feat/cart" }), task(3, { from: "feat/order" }), task(4)]);
+  await t.handsOver([...CART_THEN_ORDER, task(4, NEEDS_CART)]);
   t.mainMovesAfterRun(PART);
   t.flag("go-T-1");
   const run = await t.ended();
-  t.is({ "T-4": "merged" });
-  assert.deepEqual(leftOut(run), { "T-2": T.start.leftOutWhy.rest("Cart"), "T-3": T.start.leftOutWhy.needs("T-2") });
+  t.is({ "T-3": "merged" });
+  assert.equal(t.onMain("cart-fix.js"), "fix\n");
+  assert.deepEqual(leftOut(run), { "T-2": T.start.leftOutWhy.rest("Cart"), "T-4": T.start.leftOutWhy.unsure("T-2") });
 });
 
 test("queue-next: what a held task's branch has and main does not is not left behind by work that needs it", async () => {
@@ -765,14 +776,138 @@ test("queue-next: what a held task's branch has and main does not is not left be
   t.leader("T-1", "hold; work");
   await t.handsOver([task(2, { from: "feat/cart" }), task(1)]);
   await t.atWork("T-1");
-  // T-3 brings the commits of that branch itself; T-4 only says that it needs them.
-  await t.handsOver([task(3, { from: "feat/order" }), task(4, { depends: ["T-2"], dependsWhy: "uses the cart" })]);
+  await t.handsOver([task(3, { from: "feat/order" }), task(4, NEEDS_CART)]);
   t.mainMovesAfterRun(PART);
   t.flag("go-T-1");
   const run = await t.ended();
   t.is({ "T-3": "merged" });
   assert.equal(t.onMain("cart-fix.js"), "fix\n");
-  assert.deepEqual(leftOut(run), { "T-4": T.start.leftOutWhy.needs("T-2") });
+  assert.deepEqual(leftOut(run), { "T-4": T.start.leftOutWhy.unsure("T-2") });
+});
+
+for (const [name, waits] of [["when it was handed over", false], ["at its turn", true]]) {
+  test(`queue-next: the rest of a branch is not forgotten by later work when its task was left out ${name}`, async () => {
+    const t = project();
+    mergedInPart(t, addsFix);
+    if (!waits) t.mainMoves(PART);
+    t.leader("T-1", "hold; work");
+    await t.handsOver(waits ? [task(1)] : [task(2, { from: "feat/cart" }), task(1)]);
+    await t.atWork("T-1");
+    if (waits) {
+      await t.handsOver([task(2, { from: "feat/cart" })]);
+      t.mainMovesAfterRun(PART);
+    }
+    await t.handsOver([task(3), task(4, NEEDS_CART)]);
+    t.flag("go-T-1");
+    const run = await t.ended();
+    t.is({ "T-3": "merged" });
+    assert.deepEqual(leftOut(run), { "T-4": T.start.leftOutWhy.unsure("T-2") });
+  });
+}
+
+// The leader of T-2 fixes a file of the branch, so main never has what the branch alone gives.
+const FIXES_CART = 'echo fixed >> cart.js; git add -A; git commit -qm "fix from the review"';
+const cartAndOrder = (t) => {
+  t.branch("feat/cart", [["the cart", { "cart.js": "cart\n" }]]);
+  t.branch("feat/order", [["the order", { "order.js": "order\n" }]], "feat/cart");
+  t.g("checkout", "-q", "main");
+};
+
+for (const [name, ended] of [["is still going", false], ["has ended", true]]) {
+  test(`queue-next: work built on a branch that autonomous work merged with a fix of its own brings only its own commits (that run ${name})`, async () => {
+    const t = project();
+    cartAndOrder(t);
+    writeFileSync(path.join(t.fake, "done-2.md"), DONE_2);
+    t.leader("T-2", `cp "$FAKE/done-2.md" TASKS.md; ${FIXES_CART}; work`);
+    t.leader("T-1", "hold; work");
+    await t.handsOver([task(2, { from: "feat/cart" }), task(1)]);
+    await t.atWork("T-1");
+    if (ended) {
+      t.flag("go-T-1");
+      await t.ended();
+    }
+    await t.handsOver(CART_THEN_ORDER);
+    t.flag("go-T-1");
+    await t.ended();
+    t.is({ "T-3": "merged" });
+    assert.equal(t.read("log-T-3").trim(), "the order");
+    assert.equal(t.onMain("cart.js"), "cart\nfixed\n");
+    assert.equal(t.onMain("order.js"), "order\n");
+  });
+}
+
+test("queue-next: work that needs a held task starts when a person merged what its leader made of the branch", async () => {
+  const t = project();
+  cartAndOrder(t);
+  t.leader("T-2", `${FIXES_CART}; answer='BLOCKED: x'`);
+  t.leader("T-1", "hold; work");
+  await t.handsOver([task(2, { from: "feat/cart" }), task(1)]);
+  await t.atWork("T-1");
+  await t.handsOver([task(3, { from: "feat/order" }), task(4, NEEDS_CART)]);
+  t.mainMovesAfterRun({ "cart.js": "cart\nfixed\n", "TASKS.md": DONE_2 });
+  t.flag("go-T-1");
+  await t.ended();
+  t.is({ "T-3": "merged", "T-4": "merged" });
+  assert.equal(t.read("log-T-3").trim(), "the order");
+});
+
+test("queue-next: work built on a branch that a person merged with a change of their own is not left out", async () => {
+  const t = project();
+  cartAndOrder(t);
+  t.mainMoves({ "cart.js": "cart\nchanged in the merge\n", "TASKS.md": DONE_2 });
+  t.leader("T-3", "git rebase origin/main || { git checkout -q --ours cart.js; git add cart.js; GIT_EDITOR=true git rebase --continue || git rebase --skip; }; work");
+  await t.handsOver(CART_THEN_ORDER);
+  await t.ended();
+  t.is({ "T-3": "merged" });
+  assert.match(t.read("told-T-3"), /git rebase/, "its leader solves what main has already");
+  assert.equal(t.onMain("cart.js"), "cart\nchanged in the merge\n");
+  assert.equal(t.onMain("order.js"), "order\n");
+});
+
+test("queue-next: all the remaining work, with no task named, still starts at its turn", async () => {
+  const t = project();
+  t.leader("T-1", "hold; work");
+  await t.handsOver([task(1)]);
+  await t.atWork("T-1");
+  await t.handsOver([task(4)], "안녕", "남은 작업 전부 자율작업으로 진행해줘");
+  t.flag("go-T-1");
+  await t.ended();
+  t.is({ "T-4": "merged" });
+});
+
+test("queue-next: whether all of a branch came to main is told for every way to merge it", () => {
+  // on: commits on the branch or main (null: the file goes); squash: the branch comes to main as one commit.
+  const cases = [
+    ["squashed", true, (x) => (x.on("feat", { a: "1\n" }), x.on("feat", { a: "2\n", "두 번째": "b\n" }), x.squash())],
+    ["squashed onto a newer main, which changed it since", true, (x) => (x.on("feat", { a: "1\n" }), x.on("main", { z: "z\n" }), x.squash(), x.on("main", { a: "9\n" }))],
+    ["squashed in two parts", true, (x) => (x.on("feat", { a: "1\n" }), x.squash(), x.on("main", { z: "z\n" }), x.on("feat", { b: "2\n" }), x.squash())],
+    ["rebased", true, (x) => (x.on("feat", { a: "1\n" }), x.on("feat", { a: "2\n" }), x.on("main", { z: "z\n" }), x.g("cherry-pick", "feat~2..feat"))],
+    ["a merge commit", true, (x) => (x.on("feat", { a: "1\n" }), x.on("main", { z: "z\n" }), x.g("merge", "-q", "--no-ff", "-m", "m", "feat"))],
+    ["squashed, then main merged into the branch", true, (x) => (x.on("feat", { a: "1\n" }), x.squash(), x.g("checkout", "-q", "feat"), x.g("merge", "-q", "-m", "m", "main"), x.on("main", { z: "z\n" }))],
+    ["only a file taken out", true, (x) => (x.on("feat", { base: null }), x.squash())],
+    ["not merged", false, (x) => (x.on("feat", { a: "1\n" }), x.on("main", { z: "z\n" }))],
+    ["merged in part", false, (x) => (x.on("feat", { a: "1\n" }), x.squash(), x.on("feat", { b: "2\n" }))],
+    ["merged in part, and the rest takes out", false, (x) => (x.on("feat", { a: "1\n" }), x.squash(), x.on("feat", { a: null }))],
+    ["the same, and main went back to an earlier content", false, (x) => (x.on("feat", { a: "1\n", d: "d\n" }), x.squash(), x.on("feat", { d: null }), x.on("main", { a: "5\n" }), x.on("main", { a: "1\n" }))],
+    ["changed in the merge", false, (x) => (x.on("feat", { a: "1\n" }), x.on("main", { a: "1\nmore\n" }))],
+  ];
+  for (const [name, want, make] of cases) {
+    const dir = tempDir("ahw-came-");
+    const run = gitIn(dir);
+    const g = (...a) => run("-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...a);
+    const on = (branch, files) => {
+      if (branch) g("checkout", "-q", branch);
+      for (const [file, text] of Object.entries(files)) text === null ? rmSync(path.join(dir, file)) : writeFileSync(path.join(dir, file), text);
+      g("add", "-A");
+      g("commit", "-qm", "change");
+    };
+    g("init", "-q", "-b", "main");
+    on(null, { base: "base\n" });
+    g("branch", "feat");
+    make({ g, on, squash: () => (g("checkout", "-q", "main"), g("merge", "-q", "--squash", "feat"), g("commit", "-qm", "squashed")) });
+    g("update-ref", "refs/remotes/origin/main", "main");
+    assert.equal(runner.cameToMain(dir, g("rev-parse", "feat")), want, name);
+  }
 });
 
 const RETITLED_2 = DONE_2.replace("Cart", "Shopping cart");
