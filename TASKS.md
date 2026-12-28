@@ -102,10 +102,9 @@
 
 ## In Progress
 
-
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
-
+- [ ] T-230 [scripts][infra] (사용자 요청 2026-12-28) CI의 전체 스크립트 테스트(19분 가운데 16분 36초)를 컴퓨터 4대로 나눠 돌리고, 같은 PR에 새 커밋이 오면 앞 커밋의 CI를 멈춤. 검사하는 내용은 줄이지 않음. 연결한 프로젝트로 복사되는 `ci.yml`에 pmaster만의 것이 섞이지 않게 함. `.github/`는 사람이 승인함 -> feature: ci-in-parts -> files: .github/workflows/ci.yml, .github/workflows/projects.yml, scripts/lib/verify/, scripts/lib/install/install.mjs, scripts/test/ci-in-parts.test.mjs, docs/ -> verify: `node --test scripts/test/ci-in-parts.test.mjs`, 머지 뒤 main의 CI 시간과 돈 테스트 수를 전과 견줌 -> skill: pmx-run -> commit: feat: the script tests run on several CI machines
 
 ## Completed
 
