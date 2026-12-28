@@ -72,6 +72,8 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-235 [scripts] 자율 작업 20261228-120537의 최종 점검에서 나온 문제(FINAL-FIX): T-234 뒤로 테스트 셋이 실패함. 되살린 지적의 테스트가 지금의 문장을 찾고, `leftover-tasks.test.mjs`가 임시 폴더를 `tempDir`로 만듦. 컴퓨터가 바쁠 때 실패한 `deps-update`의 시간 제한도 늘림 -> depends: T-234 -> feature: leftover-tasks-red-tests -> files: scripts/test/auto-resume-record.test.mjs, scripts/test/leftover-tasks.test.mjs, scripts/test/deps-limit-helpers.mjs -> verify: `node --test scripts/test/leftover-tasks.test.mjs scripts/test/verify-temp-cleanup.test.mjs scripts/test/auto-resume-record.test.mjs scripts/test/deps-limit-callers.test.mjs` -> skill: pmx-run -> commit: fix: the tests that T-234 left red pass again
+
 ## Completed
 
 - [x] T-234 [docs][scripts] (사용자 요청 2026-12-29) 남은 작업 정리와 다시 쌓이지 않게 하는 규칙: 검토에서 남은 것은 평소 쓰다가 실제로 생기고 피해를 말할 수 있을 때만 `TASKS.md`에 적고, 드문 경우와 취향, 다른 설계는 그 작업의 검토 기록에만 둠 -> feature: leftover-tasks -> files: TASKS.md, .claude/skills/pmx-review/SKILL.md, scripts/lib/review/main.mjs, scripts/lib/auto/main.mjs, scripts/test/leftover-tasks.test.mjs, docs/wiki/ -> verify: `node --test scripts/test/leftover-tasks.test.mjs` -> skill: pmx-run -> commit: feat: only leftovers that really happen become tasks
