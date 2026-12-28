@@ -79,9 +79,10 @@ export function decide(input, ctx) {
 function screenReason({ task, feature: { slug, design } }, paths, ctx) {
   const file = paths.find((p) => isScreenCode(ctx.root, p));
   if (!file) return null;
+  const how = design === "gone" ? "" : ` ${howToApprove(ctx.root, slug, task.id, design)}`;
+  const orSkip = design === "missing" || design === "unkeyed" ? ` Only when the task has no drafts and design-sync says it needs no design (a small feature without a new screen, or nothing a user sees changes), write "- <date> design: <why>" there instead.` : "";
   return `the design of feature "${slug}" (${task.id}) is not approved, so ${file}, code of an app with screens, cannot change yet: ${GAPS[design]}. ` +
-    `Follow .claude/skills/design-sync/SKILL.md; ${designFolder(ctx.root)}/ is open. ${howToApprove(slug, task.id)} ` +
-    `Only when the task has no drafts and design-sync says it needs no design (a small feature without a new screen, or nothing a user sees changes), write "- <date> design: <why>" there instead.`;
+    `Follow .claude/skills/design-sync/SKILL.md; ${designFolder(ctx.root)}/ is open.${how}${orSkip}`;
 }
 
 const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();

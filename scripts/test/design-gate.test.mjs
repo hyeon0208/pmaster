@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { taskStage } from "../lib/status.mjs";
 import { activeState } from "../lib/task-state.mjs";
@@ -98,6 +98,12 @@ test("dg-block: the approval of an earlier task does not open a new task that ha
   blocks(project({ files: canvasFiles(undrawn()), progress: `- 2026-12-01 task: T-010\n- 2026-12-02 approval: design coupon\n${START}` }));
 });
 
+test("dg-block: without a line of its own the task gets nothing from the records of a task that is named", () => {
+  const PLANNED = "- 2026-12-01 task: T-010\n- 2026-12-01 approved: intent and acceptance (3 items) by me\n";
+  for (const line of [SKIP, "- 2026-12-02 approval: design coupon\n"]) blocks(project({ files: canvasFiles(undrawn()), progress: PLANNED + line }));
+  opens(project({ files: canvasFiles(undrawn()), progress: `- 2026-12-01 approved: intent and acceptance (3 items) by me\n${SKIP}` }), undefined, "an older record, which names no task at all");
+});
+
 // ---------- dg-skip ----------
 
 test("dg-skip: a small feature with its note, a bug, a project without a design step and a task without a feature are not held", () => {
@@ -154,6 +160,12 @@ test("dg-place: an app at the top of the repository does not hold what belongs t
   for (const file of ["docs/a.md", "scripts/a.mjs", ".github/workflows/ci.yml", "compose.yaml", "package.json", "README.md", "design/screens/a.css"]) opens(dir, file);
 });
 
+test("dg-place: the dotfiles and build files at the top are settings too, not those of a folder inside", () => {
+  const dir = project({ files: canvasFiles(undrawn()), apps: [{ path: ".", stack: "nextjs", roles: ["screen"] }] });
+  for (const file of [".gitignore", ".env.example", ".nvmrc", "Dockerfile", "Dockerfile.dev"]) opens(dir, file);
+  for (const file of ["next.config.ts", "src/Dockerfile.tsx", "src/.hidden.ts"]) blocks(dir, /design/, file);
+});
+
 test("dg-place: a project without screens is as before", () => {
   const dir = project({ files: {}, apps: [BACKEND] });
   for (const file of ["backend/src/main/Coupon.kt", "web/src/Cart.tsx"]) opens(dir, file);
@@ -178,6 +190,38 @@ test("dg-change: any change of the approved drafts closes the code again and say
   for (const [what, change] of Object.entries(changes)) {
     const dir = approved({ files: styled() });
     change(dir);
+    assert.match(edit(dir, "web/src/Cart.tsx").stderr, CHANGED, what);
+  }
+});
+
+test("dg-change: a text that the draft takes from the current screen is part of what was approved", () => {
+  const cart = (change) => (d) => { delete d.screens.cart.draft.rules; delete d.screens.cart.draft.does; change(d.screens.cart); };
+  const dir = project();
+  redraw(dir, cart(() => {}));
+  approve(dir);
+  opens(dir);
+  for (const change of [(screen) => { screen.rules = ["다른 규칙"]; }, (screen) => { screen.does = "다른 말"; }]) {
+    redraw(dir, cart(change));
+    blocks(dir, CHANGED);
+  }
+  redraw(dir, cart((screen) => { screen.applied = { date: "2026-12-22", task: "T-050" }; }));
+  opens(dir, undefined, "when the current screen was applied is not shown in the draft");
+});
+
+test("dg-change: every way a page loads a file of the design folder counts", () => {
+  const ways = {
+    "an svg image": '<svg><image href="pic.png"/></svg>',
+    "an svg use": '<svg><use href="pic.png#a"/></svg>',
+    "image-set": "<style>p { background: image-set(\"other.png\" 1x, 'pic.png' 2x) }</style>",
+    "image-set with url": '<style>p { background: -webkit-image-set(url("other.png") 1x, "pic.png" 2x) }</style>',
+    "a name with an entity": '<img src="a&amp;b.png">',
+    "a script's import": '<script type="module" src="a.js"></script>',
+    "an import in the page": '<script type="module">import "./b.js";</script>',
+  };
+  for (const [what, more] of Object.entries(ways)) {
+    const files = { "design/screens/pic.png": "one", "design/screens/a&b.png": "one", "design/screens/a.js": 'import { b } from "./b.js";\n', "design/screens/b.js": "export const b = 1;\n" };
+    const dir = approved({ files: { ...canvasFiles(), ...files, "design/screens/cart.draft.html": screenPage("cart.draft", "장바구니", { more }) } });
+    for (const file of ["pic.png", "a&b.png", "b.js"]) write(dir, `design/screens/${file}`, "two");
     assert.match(edit(dir, "web/src/Cart.tsx").stderr, CHANGED, what);
   }
 });
@@ -230,6 +274,18 @@ test("dg-change: approved drafts that are gone without apply, and a canvas that 
   opens(unreadable, "design/index.html");
 });
 
+test("dg-change: neither a skip note nor a line without a key opens it when approved drafts are gone", () => {
+  for (const line of [SKIP, "- 2026-12-22 approval: design coupon\n", `- 2026-12-22 approval: design coupon\n${SKIP}`]) {
+    const dir = approved();
+    write(dir, "design/index.html", indexPage(undrawn()));
+    for (const id of ["cart", "coupon"]) rmSync(path.join(dir, `design/screens/${id}.draft.html`));
+    record(dir, line);
+    const reason = blocks(dir, /drafts.*(gone|no longer)/);
+    assert.doesNotMatch(reason, /design: <why>/, "a note is not a way out here");
+    assert.equal(stageOf(dir).key, "design");
+  }
+});
+
 // ---------- dg-key ----------
 
 const snapshot = (dir) => Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => [path.join(e.parentPath, e.name), readFileSync(path.join(e.parentPath, e.name), "utf8")]));
@@ -279,6 +335,30 @@ test("dg-key: a design page from before the canvas is approved by a line without
   opens(dir);
 });
 
+test("dg-key: only a design page from before the canvas, or screens applied before, make a line without a key enough", () => {
+  const LINE = "- 2026-12-21 approval: design coupon\n";
+  blocks(project({ files: canvasFiles(undrawn()), progress: START + LINE }), /no design key/);
+  blocks(project({ files: {}, progress: START + LINE }), /no design key/);
+  const removed = project({ progress: START + LINE });
+  blocks(removed, /no design key/);
+  write(removed, "design/index.html", indexPage(undrawn()));
+  for (const id of ["cart", "coupon"]) rmSync(path.join(removed, `design/screens/${id}.draft.html`));
+  blocks(removed, /no design key/);
+  const applied = undrawn();
+  applied.screens.cart.applied = { date: "2026-12-21", task: "T-031" };
+  opens(project({ files: canvasFiles(applied), progress: START + LINE }), undefined, "applied before the update");
+  opens(project({ files: { ...canvasFiles(undrawn()), "design/coupon/index.html": "<p>x</p>" }, progress: START + LINE }), undefined, "an old page beside a canvas");
+});
+
+test("dg-key: for a design page from before the canvas the reason and the command name the line without a key", () => {
+  const dir = project({ files: { "design/coupon/index.html": "<p>x</p>" } });
+  const reason = blocks(dir, /"- <date> approval: design coupon"/);
+  assert.match(reason, /design\/coupon\//);
+  assert.doesNotMatch(reason, /design-canvas\.mjs key/);
+  assert.match(canvas(dir, "key", "T-031").stderr, /"- <date> approval: design coupon"/);
+  assert.doesNotMatch(canvas(project({ files: {} }), "key", "T-031").stderr, /approval: design coupon/);
+});
+
 // ---------- dg-stage ----------
 
 const stageOf = (dir) => taskStage(dir, activeState(dir).task);
@@ -317,6 +397,34 @@ test("dg-stage: after apply the task can be built on, also when it comes back to
   redraw(dir, () => {});
   for (const id of ["cart", "coupon"]) write(dir, `design/screens/${id}.draft.html`, screenPage(`${id}.draft`, "다시 그림"));
   blocks(dir, CHANGED);
+});
+
+test("dg-stage: a task that only added steps can be built on after apply too", () => {
+  const design = undrawn();
+  design.flows[0].steps.push({ from: "done", to: "home", did: "처음으로 누름", draft: "T-031" });
+  const dir = approved({ files: canvasFiles(design) });
+  commit(dir);
+  const r = canvas(dir, "apply", "T-031");
+  assert.equal(r.status, 0, r.stderr);
+  opens(dir);
+  assert.notEqual(stageOf(dir).key, "design");
+});
+
+test("dg-stage: a page or picture that cannot be read counts as changed, and ends nothing with an error", (t) => {
+  for (const file of ["cart.draft.html", "bread.png"]) {
+    const dir = approved({ files: styled() });
+    rmSync(path.join(dir, "design/screens", file));
+    write(dir, `design/screens/${file}/x`, "");
+    blocks(dir, CHANGED);
+    assert.equal(stageOf(dir).key, "design");
+  }
+  if (process.getuid?.() === 0) return t.skip("root reads every file");
+  for (const file of ["cart.draft.html", "bread.png"]) {
+    const dir = approved({ files: styled() });
+    chmodSync(path.join(dir, "design/screens", file), 0);
+    blocks(dir, CHANGED);
+    assert.equal(stageOf(dir).key, "design");
+  }
 });
 
 test("dg-stage: a broken canvas ends neither the hook nor the status with an error", () => {

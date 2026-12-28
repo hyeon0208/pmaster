@@ -120,8 +120,8 @@ export function ownerOf(apps, file) {
 const depth = (a) => (a.path === "." ? 0 : a.path.split("/").length);
 
 // What a file is part of: the roles of its app, or null outside every app. An app at the project root also holds what belongs
-// to the whole project (documents, scripts, settings): that says nothing.
-const WHOLE_PROJECT = /^(docs|scripts|product|infra|\.[^/]+)\/|^\.?[^/]+\.(json|ya?ml|toml)$|\.md$/;
+// to the whole project (documents, scripts, settings, the dotfiles and build files at the top): that says nothing.
+const WHOLE_PROJECT = /^(docs|scripts|product|infra|\.[^/]+)\/|^\.[^/]+$|^(Dockerfile|Makefile)(\.[^/]+)?$|^[^/]+\.(json|ya?ml|toml)$|\.md$/;
 export function rolesOf(apps, file) {
   const owner = ownerOf(apps, file);
   if (!owner) return null;

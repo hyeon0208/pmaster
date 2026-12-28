@@ -24,6 +24,7 @@ description: Read when you wonder why screen code is blocked until the design is
 
 - 화면 역할이 있는 앱의 폴더 전체를 막고 디자인 폴더는 연다. 보이는 것이 바뀌지 않는 작업은 `- <date> design: <까닭>` 한 줄로 연다.
 - `node scripts/lib/design-canvas.mjs key <작업>`이 지금 시안의 승인 줄을 보여 준다. 사람에게 보여 줄 때 만들고, 승인받은 뒤에 적는다.
+- 지문이 있는 승인을 받은 시안이 `apply` 없이 없어지면 생략 줄이나 지문 없는 승인 줄로 열리지 않는다. 지우는 것으로 다시 승인받기를 피하지 못하게 한다. 그래서 `apply`는 새 길에도 작업 번호를 남긴다.
 - hook과 상태의 단계가 함수 하나(`designGap`)로 판단한다.
 
 ## 결과

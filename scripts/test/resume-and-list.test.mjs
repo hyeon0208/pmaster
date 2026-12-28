@@ -127,7 +127,10 @@ test("status-list: in progress, next in depends order, the 5 latest completed, a
 test("stage-from-records: plan, design, tests first, build with the pass count, review and judge", () => {
   assert.match(status(cart({})), /단계: 기획/);
   assert.match(status(cart({ progress: APPROVED }, "frontend")), /단계: 디자인/);
-  assert.match(status(cart({ progress: `${APPROVED}- 2026-12-10 approval: design cart\n` }, "frontend")), /단계: 테스트 먼저/);
+  const drawn = cart({ progress: `${APPROVED}- 2026-12-10 approval: design cart\n` }, "frontend");
+  mkdirSync(path.join(drawn, "design", "cart"), { recursive: true }); // the page that was approved
+  writeFileSync(path.join(drawn, "design", "cart", "index.html"), "<p>x</p>");
+  assert.match(status(drawn), /단계: 테스트 먼저/);
   assert.match(status(cart({ progress: `${APPROVED}- 2026-12-10 design: 작은 기능이라 생략\n` }, "frontend")), /단계: 테스트 먼저/);
   assert.match(status(cart({ progress: APPROVED })), /단계: 테스트 먼저/);
   const build = status(cart({ progress: APPROVED, red: true, runs: [{ verdict: "NOT VERIFIED", acceptance: acceptanceRun(1) }, { verdict: "NOT VERIFIED", acceptance: acceptanceRun(3) }] }));

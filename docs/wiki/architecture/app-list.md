@@ -26,7 +26,7 @@ flowchart LR
 
 ## 규칙
 
-- 파일의 앱은 폴더 단위로 가장 깊은 `path`로 정한다(`ownerOf`). `"."`인 앱은 나머지를 모두 갖지만 디자인 페이지(디자인 폴더의 `.html`, `.pen`, `.md`)는 뺀다. 그 옆의 코드(`design/tokens.ts`)는 앱의 것이다. 검토와 화면 코드를 막는 hook은 `"."`인 앱에서 프로젝트 전체의 파일(문서, `scripts/`, `infra/`, 맨 위의 json·yaml·toml)을 화면이나 서버로 보지 않는다(`rolesOf`). 그 hook에는 디자인 폴더 전체가 화면 코드가 아니다(`isScreenCode`).
+- 파일의 앱은 폴더 단위로 가장 깊은 `path`로 정한다(`ownerOf`). `"."`인 앱은 나머지를 모두 갖지만 디자인 페이지(디자인 폴더의 `.html`, `.pen`, `.md`)는 뺀다. 그 옆의 코드(`design/tokens.ts`)는 앱의 것이다. 검토와 화면 코드를 막는 hook은 `"."`인 앱에서 프로젝트 전체의 파일(문서, `scripts/`, `infra/`, 맨 위의 json·yaml·toml과 `.`으로 시작하는 파일, `Dockerfile`, `Makefile`)을 화면이나 서버로 보지 않는다(`rolesOf`). 그 hook에는 디자인 폴더 전체가 화면 코드가 아니다(`isScreenCode`).
 - `docs/`, `scripts/`, `product/`의 파일은 앱이 거기 있어도 맨 위의 문서·설정·스크립트 검사도 부른다.
 - 스택은 `STACKS` 표 하나에 등록한다: 참고 문서의 자리, 빌드 파일, 비교할 버전, 기본 검사, 서버까지 맡을 수 있는지. 표에 없는 스택도 적을 수 있지만 기본 검사가 없다.
 - 기본 검사의 이름은 폴더에서 나온다: `web-check`, `backend-test`, `apps/shop`은 `apps-shop-check`, `"."`은 `app-check`. 실수 기록과 로그가 이 이름을 쓰므로 바꾸면 이어지지 않는다. 두 앱의 이름이 같아지면(`apps/shop`과 `apps-shop`) 실패하지만, `checks`가 있는 프로젝트는 자기 이름을 쓰므로 괜찮다.
