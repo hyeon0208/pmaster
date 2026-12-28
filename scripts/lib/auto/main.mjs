@@ -97,7 +97,7 @@ const gh = (cwd, ...args) => sh("gh", args, { cwd, env: originEnv(cwd) });
 // What GitHub is asked about a pull request that may be merged: was it merged into main at the commit the runner means?
 const PR_STATE = "state,mergeCommit,mergedAt,headRefOid,baseRefName";
 const elsewhere = (view) => Boolean(view.baseRefName) && view.baseRefName !== MERGED_INTO;
-const mergedAt = (view, head) => (view.headRefOid ?? head) === head && !elsewhere(view);
+const isMergedAt = (view, head) => (view.headRefOid ?? head) === head && !elsewhere(view);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const readCfg = (root) => readJson(path.join(root, "workflow.config.json"), {});
 
@@ -812,6 +812,7 @@ class Runner {
       // However the run ends: a person may have merged something since anybody asked.
       try {
         await this.askMerged();
+        if (run.status === "done") run.unseen = this.unseenByFinal();
       } catch (e) {
         this.log({ event: "error", message: e.message });
       }
@@ -875,7 +876,7 @@ class Runner {
       run.restored = [...new Set([...(run.restored ?? []), ...changed])];
       this.log({ event: "record-restored", changed });
     }
-    reconcile(this.origin, run); // first: what GitHub merged is merged
+    reconcile(this.origin, run, (t) => this.tip(t)); // first: what GitHub merged is merged
     keepHolds(run, found);
     // Before checkRecord: the branch of a merged pull request may be gone.
     if (!unread) for (const t of run.tasks) if (t.status !== "merged") this.noticeEarlyMerge(t);
@@ -1430,10 +1431,13 @@ class Runner {
 
   noteMergedEarly(task, view) {
     const at = view.headRefOid ?? task.pushed;
-    // sha: the runner's own commit that is on main now. A person may have added some to the branch: then its last one there.
+    // sha: the runner's own commit that is on main now. A person may have added some to the branch, or made its commits again:
+    // then the one of this pull request with the same change.
     // foreign: somebody put other commits in the place of the branch, or nobody can tell. Then none of the task counts as merged.
-    const foreign = !task.shas.includes(at) && !this.holds(at, task.pushed);
-    const sha = task.shas.includes(at) || foreign ? at : task.pushed;
+    const mine = task.shas.slice(task.mergedEarly?.at(-1).seen ?? 0).reverse();
+    const own = task.shas.includes(at) ? at : this.contains(at, task.pushed) ? task.pushed : [task.pushed, ...mine].find((c) => this.sameChange(at, c, view.mergeCommit?.oid));
+    const foreign = !own;
+    const sha = own ?? at;
     // For the report, what was over when it was merged; the answers of an earlier process count too.
     const later = (when) => Date.parse(when) > Date.parse(view.mergedAt);
     const byThen = {
@@ -1441,8 +1445,8 @@ class Runner {
       reviewers: reviewersOn(Object.values(this.answers).filter((x) => !later(x.answeredAt)), sha),
     };
     const early = {
-      pr: task.pr, url: task.prUrl, sha, mergeCommit: view.mergeCommit?.oid, ...(elsewhere(view) && { base: view.baseRefName }), ...(foreign && { foreign }),
-      ci: task.ci?.sha === sha ? task.ci.state : null, byThen,
+      pr: task.pr, url: task.prUrl, sha, mergeCommit: view.mergeCommit?.oid, ...(elsewhere(view) && { base: view.baseRefName }), ...(foreign && { foreign }), ...(sha !== at && { at }),
+      seen: task.shas.length, ci: task.ci?.sha === sha ? task.ci.state : null, byThen,
     };
     task.mergedEarly = [...(task.mergedEarly ?? []), early];
     // localBranch: not known until settleEarly.
@@ -1453,9 +1457,37 @@ class Runner {
   }
 
   // Does this commit of origin have that one in it? false also when it cannot be read.
-  holds(commit, own) {
+  contains(commit, own) {
     if (!git(this.origin, "cat-file", "-e", `${commit}^{commit}`).ok) withOrigin(this.origin)("fetch", "-q", "--no-tags", "--no-write-fetch-head", "origin", commit);
     return Boolean(own) && git(this.origin, "merge-base", "--is-ancestor", own, commit).ok;
+  }
+
+  // Do two commits change main in the same way, whatever they begin at? What one of them changed, brought onto the newer
+  // beginning, has to give the files of the other. Compared before the merge (mergeCommit), or main would have both. false
+  // also when they conflict or git cannot tell (before 2.38).
+  sameChange(a, b, mergeCommit) {
+    if (!a || !b || !mergeCommit || ![mergeCommit, a].every((c) => this.contains(c, c))) return false;
+    const read = (...args) => git(this.origin, ...args);
+    const from = (c) => read("merge-base", `${mergeCommit}^`, c).out;
+    const [older, newer] = this.contains(from(a), from(b)) ? [b, a] : [a, b];
+    if (!from(older) || !this.contains(from(newer), from(older))) return false;
+    const moved = read("merge-tree", "--write-tree", from(newer), older);
+    return moved.ok && moved.out === read("rev-parse", `${newer}^{tree}`).out;
+  }
+
+  // The newest commit of the branch at tip that the last early merge brought to main: the merged one, or the one it became
+  // when the branch was rebased before the merge was noticed. null: none is known.
+  brought(task, tip) {
+    const { sha, mergeCommit, base, foreign } = task.mergedEarly?.at(-1) ?? {};
+    if (!sha || !tip || base || foreign) return null;
+    if (this.contains(tip, sha)) return sha;
+    if (!mergeCommit || !this.contains(mergeCommit, mergeCommit)) return null;
+    return git(this.origin, "rev-list", tip, `^${mergeCommit}`).out.split("\n").find((c) => this.sameChange(sha, c, mergeCommit)) ?? null;
+  }
+
+  // The commit that the task's branch on this computer is at; "" when there is none.
+  tip(task) {
+    return git(this.root, "rev-parse", "-q", "--verify", `refs/heads/${branchOf(this.run, task)}`).out;
   }
 
   // While nobody is at work, whatever each task was doing when the run got here: a person may have merged its pull request
@@ -1463,7 +1495,7 @@ class Runner {
   async askMerged() {
     const { run } = this;
     if (run.unread) return false;
-    reconcile(this.origin, run); // first: the runner's own merge whose answer never came is no early one
+    reconcile(this.origin, run, (t) => this.tip(t)); // first: the runner's own merge whose answer never came is no early one
     let done = false;
     for (const t of run.tasks.filter((x) => x.status !== "merged")) {
       this.noticeEarlyMerge(t);
@@ -1474,6 +1506,12 @@ class Runner {
       await this.settleEarly(t);
     }
     return done;
+  }
+
+  // The pull requests that somebody merged into main after the final check had read it, or without one.
+  unseenByFinal() {
+    const seen = (e) => Boolean(e.mergeCommit && this.run.final?.head) && git(this.root, "merge-base", "--is-ancestor", e.mergeCommit, this.run.final.head).ok;
+    return this.run.tasks.flatMap((t) => t.mergedEarly ?? []).filter((e) => !e.base && !seen(e)).map((e) => e.pr);
   }
 
   // The tasks that were skipped go on once what they need was merged by a person.
@@ -1500,11 +1538,10 @@ class Runner {
     this.watchEarly(task, main);
     if (task.status !== "merged") {
       Object.assign(task, allFacts(this.root, task.mergedEarly));
-      const branch = branchOf(this.run, task);
-      const tip = git(this.root, "rev-parse", "-q", "--verify", `refs/heads/${branch}`).out;
-      const known = [main, task.pr && task.pushed, last.base ? null : last.sha].filter(Boolean);
+      const tip = this.tip(task);
+      const known = [main, task.pr && task.pushed, this.brought(task, tip)].filter(Boolean);
       this.tellOpenOnMain(task); // a reviewer of a later commit may have said that one is still there
-      task.localBranch = tip && !known.some((c) => git(this.root, "merge-base", "--is-ancestor", tip, c).ok) ? branch : null;
+      task.localBranch = tip && !known.some((c) => git(this.root, "merge-base", "--is-ancestor", tip, c).ok) ? branchOf(this.run, task) : null;
     }
     this.save();
   }
@@ -1514,14 +1551,15 @@ class Runner {
     if (task.openOnMain.some((f) => f.perspective === "security")) task.toldSecurity = true;
   }
 
-  // The critical findings that nobody closed on the commit that was last merged early into main. Nothing is merged by this, so
-  // the closings of an earlier process count too. What was found on a later commit is not on main; that one was "still open"
-  // there counts.
-  openOnEarly(task) {
+  // The critical findings that may be open on main: those that no reviewer closed on the commit that was last merged early into
+  // it. A foreign one has no review, so nothing is closed there. Nothing is merged by this, so the closings of an earlier
+  // process count too. until: findings first raised on a later commit of the task do not count. What was reviewed before the
+  // merge was noticed does, whatever commit it was: the branch may have been rebased since, with the same code.
+  openOnEarly(task, until) {
     const early = (task.mergedEarly ?? []).findLast((e) => !e.base);
     if (!early) return [];
-    const merged = task.shas.slice(0, task.shas.indexOf(early.sha) + 1);
-    const answers = Object.values(this.answers).filter((x) => task.shas.includes(x.sha)).map((x) => (merged.includes(x.sha) ? x : { ...x, findings: [] }));
+    const before = task.shas.slice(0, until ?? early.seen);
+    const answers = Object.values(this.answers).filter((x) => task.shas.includes(x.sha)).map((x) => (before.includes(x.sha) ? x : { ...x, findings: [] }));
     return openElsewhere(openCriticals(answers, early.sha), []);
   }
 
@@ -1551,8 +1589,10 @@ class Runner {
 
   // Its pull request was merged early into main at the commit the branch is at, and nothing is known that has to be fixed.
   nothingLeft(task, wt) {
-    const { sha, ci, base } = task.mergedEarly?.at(-1) ?? {};
-    return Boolean(sha) && !base && ci !== "failure" && existsSync(wt) && git(wt, "rev-parse", "HEAD").out === sha && !uncommitted(wt) && !this.openOnEarly(task).length;
+    const early = task.mergedEarly?.at(-1);
+    if (!early || early.ci === "failure" || !existsSync(wt)) return false;
+    const head = git(wt, "rev-parse", "HEAD").out;
+    return this.brought(task, head) === head && !uncommitted(wt) && !this.openOnEarly(task).length;
   }
 
   async task(task) {
@@ -1587,8 +1627,8 @@ class Runner {
     const { on } = task.from ?? {};
     const isIn = (sha, ref) => git(wt, "merge-base", "--is-ancestor", sha, ref).ok;
     const early = task.mergedEarly?.at(-1);
-    const afterEarly = early?.mergeCommit && isIn(early.sha, before) && !isIn(early.mergeCommit, before);
-    const since = afterEarly ? early.sha : on && isIn(on, before) && !isIn(on, main) ? on : null;
+    const merged = early?.mergeCommit && !isIn(early.mergeCommit, before) && this.brought(task, before);
+    const since = merged ? merged : on && isIn(on, before) && !isIn(on, main) ? on : null;
     const own = `${since ?? main}..${before}`;
     const merges = git(wt, "rev-list", "--merges", own).out;
     const rb = git(wt, "rebase", "-q", ...(since ? ["--onto", main, since] : [main]));
@@ -1757,7 +1797,7 @@ class Runner {
           failures.set(sig, (failures.get(sig) ?? 0) + 1);
           task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
           if (failures.get(sig) >= 3) return this.hold(task, textOf(run.lang).runner.rebaseHeld(main.slice(0, 12), files.slice(0, 10).join(", ") || this.publicWords(rb.why)), task.pr);
-          prompt = `origin/main moved and rebasing this branch onto it conflicts. Run \`${rb.command}\`, resolve the conflicts keeping both changes' intent, finish the rebase. ${lostNote(rb)} ${finish(ci)} Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
+          prompt = `origin/main moved and rebasing this branch onto it conflicts. Run \`${rb.command}\`, resolve the conflicts keeping both changes' intent, finish the rebase. ${lostNote(rb)} ${finish(ci)} Last line: DONE or BLOCKED: <reason>.\n\n${[KEEP_CRITERIA, this.earlyNote(task)].filter(Boolean).join("\n\n")}`;
           conflict = true;
           continue;
         }
@@ -2037,7 +2077,7 @@ class Runner {
       return this.hold(task, `merge refused: ${m.err}`, task.pr);
     }
     // Not this commit: without the look the fixes after it would stay on the branch, reported as merged.
-    if (!mergedAt(view, head)) {
+    if (!isMergedAt(view, head)) {
       this.noteMergedEarly(task, view);
       this.turns.goAgain(task);
       return MERGED_EARLY;
@@ -2051,7 +2091,8 @@ class Runner {
     await this.bringMain(ORIGIN_MS); // for the facts below; a stop does not leave them out of the report
     const own = !task.mergedEarly?.some((e) => e.pr === pr);
     Object.assign(task, allFacts(this.root, task.mergedEarly ?? [], own && mergeCommit));
-    if (!own) this.recordFindings(task, this.openOnEarly(task)); // one still open is on main now
+    // Its last pull request was the early one. What a later one was told and nobody closed there may be about main too.
+    if (!own) this.recordFindings(task, this.openOnEarly(task, task.shas.length));
     if (!own && task.pr) { // its fix was taken back: nobody should merge it by mistake
       gh(this.origin, "pr", "ready", String(task.pr), "--undo");
       task.leftPr = task.pr;
@@ -2068,11 +2109,14 @@ class Runner {
 }
 
 // On resume, a task whose merge started may already be merged: record it instead of merging twice (intent 5).
-export function reconcile(root, run) {
+// tip(task): the commit its branch is at. With newer ones on it, a merge at the old commit is not all of the task: it is an early
+// one (noticeEarlyMerge), and those go out in a new pull request.
+export function reconcile(root, run, tip = () => null) {
   for (const t of run.tasks) {
     if (t.status !== "working" || !t.pr || !t.mergeStarted) continue;
+    if ((tip(t) || t.mergeStarted) !== t.mergeStarted) continue;
     const view = JSON.parse(gh(root, "pr", "view", String(t.pr), "--json", PR_STATE).out || "{}");
-    if (view.state === "MERGED" && mergedAt(view, t.mergeStarted) && !run.merged.some((m) => m.pr === t.pr)) {
+    if (view.state === "MERGED" && isMergedAt(view, t.mergeStarted) && !run.merged.some((m) => m.pr === t.pr)) {
       t.status = "merged";
       t.mergeCommit = view.mergeCommit?.oid;
       if (t.fixesMain) run.mainFixed = true; // as merge() does: a main that still fails now stops the run

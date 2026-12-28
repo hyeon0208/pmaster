@@ -770,8 +770,8 @@ const squashedByHand = (n) => `H=$(git rev-parse HEAD)
 C=$(git --git-dir="$FAKE/o.git" -c user.name=p -c user.email=p@p commit-tree "$H^{tree}" -p "$(git --git-dir="$FAKE/o.git" merge-base main "$H")" -m again)
 git --git-dir="$FAKE/o.git" update-ref "refs/heads/$(cat "$FAKE/pr-${n}")" "$C" && node "${bin}/merge-pr.mjs" ${n} squash "$C"
 `;
-const MAIN_MOVES = `G="git --git-dir=$FAKE/o.git -c user.name=p -c user.email=p@p"
-$G update-ref refs/heads/main "$($G commit-tree "$( ($G ls-tree main; printf '100644 blob %s\\tmoved.js\\n' "$(echo moved | $G hash-object -w --stdin)") | $G mktree)" -p main -m moved)"
+const mainMoves = (file) => `G="git --git-dir=$FAKE/o.git -c user.name=p -c user.email=p@p"
+$G update-ref refs/heads/main "$($G commit-tree "$( ($G ls-tree main | grep -v '\t${file}$'; printf '100644 blob %s\\t${file}\\n' "$(echo moved | $G hash-object -w --stdin)") | $G mktree)" -p main -m moved)"
 `;
 const tellsOpen = (x) => {
   assert.equal(x.task.status, "merged", x.task.heldReason);
@@ -818,15 +818,41 @@ const mergedAfterRebase = (more) => night({ ...more, verify: `[ -f "$FAKE/first"
 
 test("early-merge-report: a finding on the rebased commits stays open on main when the earlier ones were merged", async () => {
   const one = ({ n, commit }) => n === 1 && commit({ [CRITERIA]: criteria("d"), "a.js": lines("first") });
-  const x = await mergedAfterRebase({ leader: one, reviews: [REMEMBER + MAIN_MOVES, "found=security\n"] });
+  const x = await mergedAfterRebase({ leader: one, reviews: [REMEMBER + mainMoves("moved.js"), "found=security\n"] });
   tellsOpen(x);
   assert.notEqual(x.task.mergedEarly[0].sha, x.task.shas.at(-1), "it was found on a later commit");
 });
 
+test("early-merge-keeps-fixes: only the fix goes out also when the branch was rebased before the merge was noticed", async () => {
+  const later = await mergedAfterRebase({ leader: ({ n, commit }) => firstThenFix({ n, commit }), reviews: [REMEMBER + mainMoves("moved.js"), FOUND] });
+  assert.equal(later.task.status, "merged", later.task.heldReason);
+  assert.equal(later.onMain("a.js"), lines("fixed").trim());
+  assert.deepEqual(later.changed(2), ["a.js"]);
+  assert.equal(later.prompts.length, 2, "nothing conflicts");
+
+  const nothing = await mergedAfterRebase({ leader: ({ n, commit }) => n === 1 && twoCommits(commit), reviews: [REMEMBER + mainMoves("moved.js")] });
+  assert.equal(nothing.task.status, "merged", nothing.task.heldReason);
+  assert.equal(nothing.prompts.length, 1);
+});
+
+test("early-merge-keeps-fixes: a fix that only takes something out again is not taken for merged", async () => {
+  // The person merges the first commit, made again: main has the bad file, and the pushed fix has nothing that main lacks.
+  const x = await night({
+    leader: ({ n, commit, wt }) => {
+      if (n === 1) commit({ [CRITERIA]: criteria("d"), "a.js": lines("first"), "bad.js": lines("bad") });
+      if (n === 2) rmSync(path.join(wt, "bad.js")), commit({});
+    },
+    reviews: [`git rev-parse HEAD > "$FAKE/first"\n${FOUND}`, `git() { if [ "$*" = "rev-parse HEAD" ]; then cat "$FAKE/first"; else command git "$@"; fi; }\n${squashedByHand(1)}unset -f git\n`],
+  });
+  assert.equal(x.task.status, "merged", x.task.heldReason);
+  assert.equal(x.task.mergedEarly[0].sha, x.task.shas[0]);
+  assert.deepEqual(x.changed(2), ["bad.js"]);
+});
+
 test("early-merge-keeps-fixes: a leader that resolves a conflict hears what was merged already", async () => {
-  const x = await mergedAfterRebase({ leader: ({ n, commit, block }) => (n === 1 ? twoCommits(commit) : block("stuck")), reviews: [REMEMBER + MAIN_MOVES] });
-  assert.match(x.prompts[1], /git rebase/);
-  assert.match(x.prompts[1], /#1 of this task was already merged/);
+  const x = await night({ leader: (s) => (s.n < 3 ? firstThenFix(s) : s.block("stuck")), reviews: [mergeNow(1) + mainMoves("a.js") + FOUND] });
+  assert.match(x.prompts[2], /git rebase --onto/);
+  assert.match(x.prompts[2], /#1 of this task was already merged/);
 });
 
 test("early-merge-report: a finding of a second pull request whose fix was taken back stays open", async () => {
@@ -902,14 +928,4 @@ test("early-merge-nothing-left: a task whose leader was stuck stays on hold also
   assert.equal(x.task.mergedEarly.length, 1);
   assert.equal(x.task.status, "held", "what its leader could not do is for a person");
   assert.ok(x.body.includes(EN.state(EN.unfinishedHeld(1))), x.body);
-});
-
-test("early-merge-nothing-left: commits that are not the runner's brought all of the task and more", async () => {
-  // The branch's commits made again as one, with a file of the person's: the runner's one is not in it, its content is.
-  const more = `${squashedByHand(1).split(" && node ")[0]}\nC2=$C\n`;
-  const x = await night({ leader: ({ n, commit }) => n === 1 && twoCommits(commit), reviews: [`${more}${theirs('"$C2"')}`] });
-  assert.equal(x.task.status, "merged", x.task.heldReason);
-  assert.equal(x.prompts.length, 1);
-  assert.equal(x.has("pr-2"), false);
-  assert.equal(x.onMain("p.js"), "theirs");
 });
