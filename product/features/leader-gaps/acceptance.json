@@ -1,0 +1,52 @@
+{
+  "feature": "leader-gaps",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "added-task-judged",
+      "description": "도는 중에 scripts/pmx-auto add-task로 더하려는 작업이 사람이 정할 작업이면 더하지 않고 이유를 알린다 (고치기 전: 보지 않고 더함)",
+      "steps": [
+        "제목이 끝나지 않은 [decision] 작업의 제목과 같거나 그 번호를 말하면 종료 코드 1이고 더한 작업이 없음. 앞의 꼬리표, 대소문자, 끝의 마침표, 줄바꿈, 보이지 않는 문자가 달라도 같음",
+        "제목 앞에 [decision]을 붙인 새 작업도 더하지 않음",
+        "확인이 남은 결정이 있는 기능의 작업, 그런 작업에 depends로 걸린 작업도 같음",
+        "표시가 리더의 폴더나 origin/main 가운데 한쪽에만 있어도 같음. origin/main이 이 컴퓨터에 없으면 알 수 없으므로 더하지 않음",
+        "이유와 함께, 다른 제목으로 다시 더하지 말 것, 빼고 가면 progress.md의 '확인 못 함:' 줄에 적을 것, 목표에 꼭 필요하면 BLOCKED로 끝낼 것을 알림",
+        "거절한 제목과 이유가 실행의 log.jsonl에 남음",
+        "거절한 것은 한 실행에 3개까지인 수에 들지 않고, 보통 작업과 끝난 결정을 말하는 작업은 전처럼 더해짐"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^added-task-judged:\" scripts/test/leave-decisions.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - added-task-judged:[^#]*$\")\" -ge 3'"
+    },
+    {
+      "id": "crlf-records-read",
+      "description": "줄바꿈이 CRLF인 기록에서도 사람이 정할 작업을 알아본다 (고치기 전: 작업 줄도 확인이 남은 표시도 읽지 못함)",
+      "steps": [
+        "intent.md만 CRLF, TASKS.md만 CRLF, 둘 다 CRLF, 한 파일에 섞인 것 모두에서 prepare가 [decision] 작업과 확인이 남은 기능의 작업을 뺌",
+        "사람이 확인한 결정이 있는 기능의 작업은 CRLF여도 남음",
+        "scripts/verify의 TASKS.md 확인도 CRLF 파일의 작업을 읽어 verify가 없는 줄을 실패로 알림"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^crlf-records-read:\" scripts/test/leave-decisions.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - crlf-records-read:[^#]*$\")\" -ge 2'"
+    },
+    {
+      "id": "depends-with-words",
+      "description": "작업 파일의 depends에 번호와 다른 글이 함께 있어도 그 번호의 작업에 기대는 것으로 본다 (고치기 전: 무시함)",
+      "steps": [
+        "T-2 (database)처럼 적어도 T-2가 사람이 정할 작업이면 뺌. 한 칸에 번호가 여럿이어도 모두 봄",
+        "보통 작업의 번호이면 목록에 있는 그 작업의 번호로 남아, 그 작업이 먼저 머지되어야 시작함(소문자로 적어도 같음)",
+        "자기 번호가 글에 있어도 자기를 기다리지 않음",
+        "번호가 없는 글과, 글 전체가 목록에 있는 번호인 것은 적은 그대로 둠"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^depends-with-words:\" scripts/test/leave-decisions.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - depends-with-words:[^#]*$\")\" -ge 2'"
+    },
+    {
+      "id": "risky-line-always",
+      "description": "사람이 검토자 수를 정한 실행의 리더도 첫 지시에서 risky 줄을 안내받는다 (고치기 전: 수를 정하지 않은 실행에서만)",
+      "steps": [
+        "범위가 1, 2-4, default인 실행의 첫 지시에 모두 risky 줄이 있음",
+        "검토자를 줄이지 않고, 수를 정하지 않았으면 늘 수 있고, 보안을 앞자리에 둘 수 있다고 말함",
+        "검토자만 늘린다는 말은 없음",
+        "보안 세부를 적지 말라는 말이 모두 있음"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^risky-line-always:\" scripts/test/one-reviewer-default.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - risky-line-always:[^#]*$\")\" -ge 1'"
+    }
+  ]
+}

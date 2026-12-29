@@ -6,8 +6,10 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { onAnswer, onPrompt } from "../lib/auto/hook.mjs";
-import { paths, readJson, stateDir } from "../lib/auto/state.mjs";
+import { nextTask } from "../lib/auto/order.mjs";
+import { paths, readJson, readLines, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { textOf } from "../lib/auto/text.mjs";
+import { checkVerifyFields, readTasks } from "../lib/verify/tasks.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const REPO = path.join(import.meta.dirname, "..", "..");
@@ -60,6 +62,7 @@ function project({ lang = "en", hard = HARD("- 없음") } = {}) {
   const s = textOf(lang).start;
   assert.equal(onPrompt({ prompt: "/pmx-auto all", prompt_id: "p1", session_id: "s1" }, ATTENDED, dir), null);
   return {
+    dir,
     s,
     put,
     // What origin/main has: the folder as it is now.
@@ -77,7 +80,19 @@ function project({ lang = "en", hard = HARD("- 없음") } = {}) {
     },
     start: (shown) => onAnswer({ hook_event_name: "PostToolUse", tool_name: "AskUserQuestion", prompt_id: "p1", session_id: "s1", cwd: dir, tool_input: { questions: [{ question: shown }] }, tool_response: { answers: { [shown]: s.start } } }, ATTENDED, dir),
     approval: () => readJson(p.approval),
+    // What a leader of a run in this project does with scripts/pmx-auto add-task.
+    running: () => writeJson(p.run, { id: "r1", lang, status: "running", tasks: [{ id: "T-1", title: "Login", status: "working" }] }),
+    add: (title) => spawnSync(process.execPath, [MAIN, "add-task", "--title", title, "--why", "w", "--root", dir], { cwd: dir, encoding: "utf8", env: process.env }),
+    added: () => readLines(path.join(p.runDir("r1"), "added.jsonl")).map((a) => a.title),
+    log: () => readLines(path.join(p.runDir("r1"), "log.jsonl")),
   };
+}
+// A project with a run at work, whose folder and origin/main say the same.
+function atWork(options) {
+  const t = project(options);
+  t.toMain();
+  t.running();
+  return t;
 }
 // A project whose origin/main and folder say different things. Each: the lines of TASKS.md, and what cart's plan says.
 function apart(main, folder) {
@@ -199,4 +214,95 @@ test("no-way-around: a number left out or written otherwise, or a line taken off
   assert.notEqual(shown, screen);
   t.start(shown);
   assert.equal(t.approval(), null);
+});
+
+test("added-task-judged: a leader cannot add a task that a person has to decide, however its title is written, and hears why", () => {
+  const t = atWork({ hard: HARD("- Library: pg, 확인: 아직") });
+  const decided = ["T-2 pick the database", "Which host", "[backend] which host.", "Which\nhost", "Wh\u200bich host", "T\u200b-2 pick", "[decision] Choose a cache", "T-6 the cart", "T-4 the orders"];
+  for (const title of decided) {
+    const r = t.add(title);
+    assert.equal(r.status, 1, JSON.stringify(title));
+    assert.match(r.stderr, /not added/, title);
+  }
+  assert.deepEqual(t.added(), []);
+  const { stderr } = t.add("Which host");
+  assert.match(stderr, /\[decision\]/);
+  assert.match(stderr, /another title/);
+  assert.match(stderr, /확인 못 함:/);
+  assert.match(stderr, /BLOCKED/);
+  assert.match(t.add("T-4 the orders").stderr, /T-2 has to be decided first/);
+  assert.match(t.add("T-6 the cart").stderr, /cart/);
+  const [first] = t.log();
+  assert.deepEqual([first.event, first.task, first.title], ["task-not-added", "T-1", decided[0]]);
+  assert.ok(first.why);
+});
+
+test("added-task-judged: the mark counts when only the leader's folder or only origin/main has it, and without origin/main nothing is added", () => {
+  const without = LINES.replace("[decision] Which database", "Which database");
+  for (const [main, folder] of [[LINES, without], [without, LINES]]) {
+    const t = project();
+    t.put("TASKS.md", main);
+    t.toMain();
+    t.put("TASKS.md", folder);
+    t.running();
+    assert.equal(t.add("T-2 pick the database").status, 1);
+  }
+  const alone = project();
+  alone.running();
+  const r = alone.add("Tidy the logs");
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /origin\/main/);
+  assert.deepEqual(alone.added(), []);
+});
+
+test("added-task-judged: ordinary work is added as before, and a refusal takes none of the 3 places", () => {
+  const t = atWork();
+  for (const title of ["T-2 pick the database", "Which host", "[decision] Choose a cache"]) assert.equal(t.add(title).status, 1);
+  const ordinary = ["Tidy the logs", "Paint the page in the colors of T-12", "Left over from T-1: a longer session"];
+  for (const title of ordinary) assert.equal(t.add(title).status, 0, title);
+  assert.deepEqual(t.added(), ordinary);
+  assert.equal(t.add("One more").status, 1);
+});
+
+const crlf = (text) => text.replace(/\n/g, "\r\n");
+test("crlf-records-read: prepare leaves out the same tasks when TASKS.md, the plan or both have CRLF line ends", () => {
+  const plain = (text) => text;
+  const mixed = (text) => text.split("\n").map((l, i) => (i % 2 ? `${l}\r` : l)).join("\n");
+  for (const [tasksAs, planAs] of [[plain, crlf], [crlf, plain], [crlf, crlf], [mixed, mixed]]) {
+    const kept = (hard) => {
+      const t = project();
+      t.put("TASKS.md", tasksAs(LINES));
+      t.put("product/features/cart/intent.md", planAs(intentOf(HARD(hard))));
+      return t.prepare(task("T-1"), task("T-2"), task("T-4"), task("T-6"), task("T-12")).kept;
+    };
+    assert.deepEqual(kept("- Library: pg, 확인: 아직"), ["T-1", "T-12"]);
+    assert.deepEqual(kept("- Library: pg, 확인: hyeonjun, 2026-12-23"), ["T-1", "T-6", "T-12"]);
+  }
+});
+
+test("crlf-records-read: verify reads the tasks of a TASKS.md with CRLF line ends", () => {
+  const t = project();
+  t.put("TASKS.md", crlf("## Planned\n- [ ] T-1 Login -> verify: x\n- [ ] T-2 Orders\n"));
+  const tasks = readTasks(t.dir);
+  assert.deepEqual(tasks.map((x) => [x.id, x.verify]), [["T-1", "x"], ["T-2", ""]]);
+  assert.deepEqual(checkVerifyFields(tasks).missingVerify, ["T-2"]);
+});
+
+test("depends-with-words: a number in depends counts with other words around it", () => {
+  for (const depends of [["T-2 (database)"], ["needs t-2 first"], ["T-1, T-2"], ["T-1 (login)", "T-3: the host"]]) {
+    const r = project().prepare(task("T-1"), task("T-20", { depends, dependsWhy: "w" }));
+    assert.deepEqual(r.kept, ["T-1"], JSON.stringify(depends));
+    assert.match(lineOf(r.screen, "T-20 title"), /T-[23]\b.*first/);
+  }
+});
+
+test("depends-with-words: a task waits for the ordinary task it names so, and not for itself", () => {
+  const dependsOf = (depends, ...others) => project().prepare(...others, task("T-20", { depends, dependsWhy: "w" })).tasks.at(-1).depends;
+  assert.deepEqual(dependsOf(["T-1 (login)"], task("T-1")), ["T-1"]);
+  assert.deepEqual(dependsOf(["T-1 (login)"], task("t-1")), ["t-1"], "the number as the list has it: the order compares the letters");
+  assert.deepEqual(dependsOf(["T-1 (before T-20)", "T-1"], task("T-1")), ["T-1"]);
+  assert.deepEqual(dependsOf(["the login page", "T-1-b"], task("T-1"), task("T-1-b")), ["the login page", "T-1-b"]);
+  const { tasks } = project().prepare(task("T-1"), task("T-20", { depends: ["T-1 (login)"], dependsWhy: "w", files: ["b"] }));
+  const run = { tasks: tasks.map((t) => ({ ...t, beside: tasks.map((x) => x.id), status: "todo" })) };
+  assert.equal(nextTask(run, new Map([[run.tasks[0], null]])), null, "T-20 does not start while T-1 is at work");
 });
