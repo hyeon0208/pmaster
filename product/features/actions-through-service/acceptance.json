@@ -1,0 +1,38 @@
+{
+  "feature": "actions-through-service",
+  "items": [
+    {
+      "id": "ats-database",
+      "description": "Next.js의 server/db는 레포지토리와 server/auth만 가져올 수 있다 (고치기 전: server 안의 모든 파일이 가져와도 통과함)",
+      "steps": [
+        "액션, 서비스, 이름에 역할이 없는 파일(order-query.ts), server/integrations의 파일이 server/db를 가져오면 실패함. import type, 다시 내보내기, import()로 가져와도 같음",
+        "server/auth 안에 있어도 액션과 서비스는 실패함",
+        "실패 글이 액션에는 서비스를 부르라고, 나머지에는 질의를 레포지토리에 두고 그 기능의 서비스로 부르라고 말함",
+        "레포지토리, server/auth의 다른 파일, server/db 안의 파일, 시험 파일이 가져오는 것은 통과함"
+      ],
+      "verify": "cd templates/frontend/nextjs && npx --no-install vitest run eslint-rules.test.ts -t ats-database"
+    },
+    {
+      "id": "ats-actions",
+      "description": "액션은 route.ts처럼 server에서 서비스, 다른 액션, server/auth만 가져올 수 있다 (고치기 전: server/integrations와 이름에 역할이 없는 파일도 통과함)",
+      "steps": [
+        "액션이 server/integrations/api-client.ts나 order-query.ts를 가져오면 실패함. import type, 다시 내보내기, import()로 가져와도 같음",
+        "액션이 레포지토리(server/auth의 것도)나 server 안의 자료 파일(prices.json)을 가져오면 route.ts에서처럼 실패함",
+        "실패 글이 서비스를 부르라고 말함",
+        "서비스, 다른 액션, server/auth, schemas, lib를 가져오는 것은 통과하고, 서비스가 server/integrations를 가져오는 것도 통과함"
+      ],
+      "verify": "cd templates/frontend/nextjs && npx --no-install vitest run eslint-rules.test.ts -t ats-actions"
+    },
+    {
+      "id": "ats-guide",
+      "description": "새 프로젝트의 규칙 표와 Next.js 참고 문서가 이 두 규칙과, 검사가 보지 못하는 것을 말한다",
+      "steps": [
+        "틀의 AGENTS.md 규칙 표에 액션이 가져올 수 있는 것과 server/db를 가져올 수 있는 것이 있음",
+        "첫 참고 문서의 검사 목록에 같은 두 규칙이 있음",
+        "첫 참고 문서가 검사는 가져오기만 보고 서비스가 권한을 확인하는지는 보지 않는다고 말함",
+        "첫 참고 문서가 server/auth에는 로그인과 세션 코드만 두고, server/auth와 레포지토리와 서비스는 데이터베이스 연결이나 레포지토리 함수를 그대로 다시 내보내지 않는다고 말함"
+      ],
+      "verify": "node --test --test-name-pattern '^ats-guide' scripts/test/stack-structure.test.mjs"
+    }
+  ]
+}
