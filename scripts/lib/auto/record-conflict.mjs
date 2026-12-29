@@ -69,7 +69,9 @@ function addedTo(base, text) {
   while (at < from.length && from[at] === to[at]) at++;
   return n > 0 && from.slice(at).join("\n") === to.slice(at + n).join("\n") ? { at, lines: to.slice(at, at + n) } : null;
 }
-const isEntries = (lines) => lines[0].startsWith("- ") && !lines.some((line) => line.startsWith("#"));
+// Only entries and what is indented under them, and no heading in any of the ways Markdown has: with #, underlined, as HTML.
+const isHeading = (line) => /^[\s>*+-]*(#{1,6}(\s|$)|<h\d|(=+|-+)\s*$)/i.test(line);
+const isEntries = (lines) => lines[0].startsWith("- ") && lines.every((line) => isBlank(line) || (/^(- |\s)/.test(line) && !isHeading(line)));
 
 // Entries that both sides added at one place of CHANGELOG.md: the branch's go above main's, each side's in one piece.
 export function mergeEntries(base, ours, theirs) {
@@ -158,21 +160,26 @@ function resolveStop(git, wt, solved) {
   return null;
 }
 
+// For the rebase and for going on with it. Going on cleans the message as if a person had edited it, and then a line that begins
+// with the comment character goes: a character that no message has.
+export const KEEP_MESSAGE = ["-c", "core.commentChar=\u0001"];
+
 // Goes on with a rebase that stands at a conflict in wt, to its end. base: where the branch's own commits begin. git: the
 // runner's, which gives the untrimmed output too (raw). files, ids: what was resolved, and the tasks whose lines the branch
-// changed. problem: why it is for the leader; the rebase may be over by then, so the caller puts the branch back.
+// changed. problem: why it is for the leader. over: the rebase was done by then, so there is nothing to abort and the caller
+// puts the branch back.
 export function resolveRecords(git, wt, { base, main, branch }) {
   const solved = new Set();
   do {
     const problem = resolveStop(git, wt, solved);
     if (problem) return { problem };
-  } while (!git(wt, "rebase", "--continue").ok);
+  } while (!git(wt, ...KEEP_MESSAGE, "rebase", "--continue").ok);
   let ids = [];
   for (const file of solved) {
     const texts = Object.entries({ base, main, branch, result: "HEAD" }).map(([side, at]) => [side, git(wt, "show", `${at}:${file}`)]);
-    if (!texts.every(([, t]) => t.ok)) return { problem: `${file} cannot be read to check it` };
+    if (!texts.every(([, t]) => t.ok)) return { over: true, problem: `${file} cannot be read to check it` };
     const checked = RECORDS[file].check(Object.fromEntries(texts.map(([side, t]) => [side, t.raw])));
-    if (checked.problem) return { problem: `${file}, checked afterwards: ${checked.problem}` };
+    if (checked.problem) return { over: true, problem: `${file}, checked afterwards: ${checked.problem}` };
     ids = checked.ids ?? ids;
   }
   return { files: [...solved].sort(), ids };

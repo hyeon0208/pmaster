@@ -38,7 +38,7 @@ import { clearWaiting, droppedText, dropWaiting, namesOf, notStarted, stopAll, t
 import { beforeFile, hooksBeforeFile, isHookFile, isMark, leftChanged, MARK_FILES, ownState, publicName, quoted, SharedGit } from "./shared-git.mjs";
 import { approvalOf, oneLine, startRunner, statusText } from "./hook.mjs";
 import { blockLine, disputeLine, finalPlan, findingLine, givenOf, noteCodex, openElsewhere, outsideChange, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundModels, roundPlan, unkeptReviews } from "./review.mjs";
-import { resolveRecords } from "./record-conflict.mjs";
+import { KEEP_MESSAGE, resolveRecords } from "./record-conflict.mjs";
 import { changedSince, dropEarlier, dropRecord, ends, keepHolds, keepState, keptState, lasting, recordRef, RUN_ID, sealedDir } from "./record.mjs";
 import { configRange, DEFAULT, parseRange, rangeText } from "../review/lineup.mjs";
 import { savedAnswer, withCodex } from "../review/subscription.mjs";
@@ -1766,10 +1766,13 @@ class Runner {
     const own = `${since ?? main}..${before}`;
     const merges = git(wt, "rev-list", "--merges", own).out;
     const notCommitted = git(wt, "status", "--porcelain", "-uno").out;
-    const rb = git(wt, "rebase", "-q", ...(since ? ["--onto", main, since] : [main]));
+    // One that the leader left standing: HEAD is a commit on the way then, not the branch, and git begins no other.
+    const isStanding = ["rebase-merge", "rebase-apply"].some((dir) => existsSync(path.resolve(wt, git(wt, "rev-parse", "--git-path", dir).out)));
+    const rb = git(wt, ...KEEP_MESSAGE, "rebase", "-q", ...(since ? ["--onto", main, since] : [main]));
     const inConflict = () => names(git(wt, "diff", "--name-only", "--diff-filter=U", "-z"));
     let files = rb.ok ? [] : inConflict();
     const resolve = () => {
+      if (isStanding) return { problem: "an earlier rebase was not finished" };
       if (notCommitted) return { problem: "files are not committed" }; // putting the branch back would lose them
       if (merges) return { problem: "the branch has a merge commit" };
       return resolveRecords(git, wt, { base: since ?? git(wt, "merge-base", main, before).out, main, branch: before });
@@ -1778,8 +1781,9 @@ class Runner {
     const conflict = Boolean(records?.problem);
     if (conflict) {
       files = [...new Set([...files, ...inConflict()])].sort();
-      git(wt, "rebase", "--abort");
-      if (git(wt, "rev-parse", "HEAD").out !== before) git(wt, "reset", "-q", "--hard", before); // the rebase was over
+      // Only the runner's own rebase that came to its end is taken back by hand: abort knows better where the branch was.
+      if (records.over) git(wt, "reset", "-q", "--hard", before);
+      if (!records.over) git(wt, "rebase", "--abort");
       this.log({ task: task.id, event: "rebase-conflict", main, files, why: records.problem });
     }
     if (records && !conflict) {

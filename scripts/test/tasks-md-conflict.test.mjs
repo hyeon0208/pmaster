@@ -12,7 +12,7 @@ for (const k of Object.keys(process.env)) if (/^(PMX_AUTO_|GIT_)/.test(k)) delet
 Object.assign(process.env, { PMX_AUTO_HOME: tempDir("tmc-home-"), PMX_AUTO_WORK: tempDir("tmc-work-") });
 const { Runner } = await import("../lib/auto/main.mjs");
 const { readLines } = await import("../lib/auto/state.mjs");
-const { addedProblem, taskProblem } = await import("../lib/auto/record-conflict.mjs");
+const { addedProblem, mergeEntries, taskProblem } = await import("../lib/auto/record-conflict.mjs");
 
 const TASKS = `# Tasks
 
@@ -196,6 +196,16 @@ test("changelog-lines: it is left to the leader when main made a release, so tha
     forLeader(rebased({ main: { "CHANGELOG.md": noted(LOG, release) }, branch: { "CHANGELOG.md": noted(LOG, "- Mine.\n") } }), /more than new entries/, ["CHANGELOG.md"]);
 });
 
+test("changelog-lines: a heading is one however it is written, and an entry may speak of a number with #", () => {
+  const onMain = noted(LOG, "- Main's entry.\n");
+  for (const heading of ["  ## 2.0.0", "   # 2.0.0", "\t## 2.0.0", "- ## 2.0.0", "2.0.0\n-----", "  2.0.0\n  =====", "<h2>2.0.0</h2>", "2.0.0"]) {
+    const released = noted(LOG, `- An entry.\n\n${heading}\n\n`);
+    assert.match(mergeEntries(LOG, onMain, released).problem ?? "", /more than new entries/, `the branch: ${heading}`);
+    assert.match(mergeEntries(LOG, released, onMain).problem ?? "", /more than new entries/, `main: ${heading}`);
+  }
+  assert.equal(mergeEntries(LOG, onMain, noted(LOG, "- #246 is fixed.\n  #247 too.\n")).problem, undefined);
+});
+
 // ---------- the check ----------
 
 test("checked-apart: a TASKS.md that is not both changes together is refused, whatever made it", () => {
@@ -301,6 +311,44 @@ test("else-leader: files that are not committed stay, and get into no commit", (
   const resolved = settled(rebased({ main, branch, prepare: leave({ "new.txt": "new\n" }) }));
   assert.equal(resolved.g("diff", "--name-only", resolved.onMain, "HEAD"), "TASKS.md");
   for (const x of [refused, resolved]) assert.equal(x.read("new.txt"), "new\n");
+});
+
+test("else-leader: a rebase that the leader left standing is undone, and none of the task's commits is lost", () => {
+  for (const [name, leave] of Object.entries({
+    "at the conflict": () => {},
+    "with the conflict committed": (p) => p.put({ "code.txt": "both\n" }, "resolved"),
+  })) {
+    const p = repository();
+    const first = p.put({ "code.txt": "main's\n" }, "main");
+    p.g("switch", "-q", "task");
+    p.put({ "one.txt": "1\n" });
+    p.put({ "code.txt": "mine\n" });
+    const tip = p.put({ "three.txt": "3\n" });
+    assert.notEqual(spawnSync("git", ["rebase", "-q", first], { cwd: p.dir }).status, 0, "control: it stands at a conflict");
+    leave(p);
+    // main moves on, in a folder of its own.
+    const other = path.join(tempDir("tmc-main-"), "wt");
+    p.g("worktree", "add", "-q", other, "main");
+    writeFileSync(path.join(other, "other.txt"), "other\n");
+    p.g("-C", other, "add", "-A");
+    p.g("-C", other, "commit", "-qm", "other");
+    const x = bring(p, p.g("rev-parse", "main"));
+    assert.notEqual(x.before, tip, `control: ${name}`);
+    assert.equal(x.rb.conflict, true, name);
+    assert.deepEqual([x.g("rev-parse", "HEAD"), x.g("rev-parse", "--abbrev-ref", "HEAD")], [tip, "task"], `${name}: all commits are there`);
+    assert.equal(x.g("status", "--porcelain", "-uno"), "");
+    assert.match(x.events("rebase-conflict").at(-1).why, /earlier rebase was not finished/);
+  }
+});
+
+test("else-leader: the message of a commit that was resolved stays as it was, also lines that begin with #", () => {
+  for (const message of ["feat: x\n\n#246 follows\n# heading\nbody", "#246 subject"]) {
+    const p = repository();
+    const main = p.put({ "TASKS.md": done(TASKS, "T-2") }, "main");
+    p.g("switch", "-q", "task");
+    p.put({ "TASKS.md": done(TASKS, "T-1") }, message);
+    assert.equal(settled(bring(p, main)).g("log", "-1", "--format=%B"), message);
+  }
 });
 
 test("else-leader: no editor is started, whoever set one", (t) => {
