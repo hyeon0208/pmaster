@@ -14,7 +14,7 @@
   - The AI is told how to mark risky work also when you set the number of reviewers. The mark never changes the number you set.
 - The guard stops more commands that deploy or publish, and reads patches the way the tools do.
   - `publish` of `pnpm`, `yarn` and `bun` is stopped like `npm publish`, and so are `wrangler` and `netlify` deploys, previews too. Other `wrangler` commands that change the live service, `vercel <folder>` and `docker image push` are stopped as well. An option before the subcommand no longer hides it. `pnpm run publish-docs`, `wrangler dev` and `wrangler deploy --dry-run` pass.
-  - A patch given from outside the project is read too, and stopped when it writes a protected file of the project. A patch that cannot be read, such as one from a pipe, is stopped in the project and in a folder that holds it. In another repository it passes.
+  - A patch given from outside the project is read too, and stopped when it writes a protected file of the project. A patch that cannot be read, such as one from a pipe, is stopped in the project and in a folder that holds it, also when you name the file to patch. In another repository it passes.
   - Commands behind `arch`, `doas`, `watch`, `flock`, `script` and `corepack` are judged like the command alone. A workspace option of `npm` and `pnpm` that names a folder is followed.
 - How to use pmaster now has a folder of its own, `docs/pmaster/`, apart from the docs of your service. It starts with a new page that says what to say or type for what you want.
   - A project gets it in its docs language only. The settings page is now in Korean and Chinese too. Connected projects, which had only the settings page, get all four. Connecting refuses when `docs/pmaster/` already has files of yours.

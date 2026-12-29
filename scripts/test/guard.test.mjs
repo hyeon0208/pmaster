@@ -1587,3 +1587,33 @@ test("guard-rare-runners: the log files of script, and where the command behind 
   ]) assert.ok(blocked(c), c);
   for (const c of ["script -O out.txt -c ls", "script --log-out=out.txt -c ls", "script -B out.txt", "script -- npm test", "script -t 0 out.txt npm test", "flock a=b.lock npm test"]) assert.equal(blocked(c), null, c);
 });
+test("guard-patch-folder: a strip count with more text after it, and what is glued to -b", () => {
+  const { project, plain, at } = projectInFolder();
+  const [one, none, docs] = [plain("one.patch", "a/scripts/verify"), plain("none.patch", "scripts/verify"), plain("docs.patch", "a/docs/a.md")];
+  for (const p of ["-p1N", "-p1s", "-p1b", "-p1,2", "-p 1x", "--strip=1x", "-p4294967297"]) for (const c of [`patch ${p} < ${one}`, `patch ${p} -i ${one}`, `git apply ${p.replace("--strip=", "-p")} ${one}`]) {
+    assert.match(at(c, project) ?? "", /protected path/, c);
+  }
+  for (const c of [`patch -p0x1 -i ${none}`, `git apply -p0x1 ${none}`, `patch -p1 -bp0 -i ${one}`, `patch -bp0 -i ${none}`]) assert.match(at(c, project) ?? "", /protected path/, c);
+  for (const c of [`patch -p1N < ${docs}`, `patch -Np1 -b < ${docs}`, `git apply -p1x ${docs}`, `patch -p1 -b.bak < ${docs}`]) assert.equal(at(c, project), null, c);
+});
+test("guard-patch-outside: a patch from a pipe is not read, also when the file to patch is named", () => {
+  const { project, other, at } = projectInFolder();
+  for (const c of ["cat x.patch | patch docs/a.md", "cat x.patch | patch -p0 docs/a.md"]) {
+    assert.match(at(c, project) ?? "", /cannot be checked/, c);
+    assert.equal(at(c, other), null, c);
+  }
+  const pipe = path.join(other, "pipe");
+  assert.equal(spawnSync("mkfifo", [pipe]).status, 0);
+  const judged = (cwd) => spawnSync(process.execPath, ["--input-type=module", "-e", `const { checkBash } = await import(${JSON.stringify(guard)}); console.log(checkBash(${JSON.stringify(`git apply ${pipe}`)}, ${JSON.stringify({ root: project, cwd, cfg: AGENT_GIT })}));`], { encoding: "utf8", timeout: 10000 });
+  assert.match(judged(project).stdout, /cannot read the patch/, "a named pipe is not waited for");
+  assert.match(judged(other).stdout, /^null/);
+});
+test("guard-rare-runners: watch -x runs the words as they are", () => {
+  for (const c of ["watch -x bash -c 'npm publish'", "watch -n 5 -x sh -c 'git push origin main'", "watch -tx bash -c 'tee workflow.config.json'", "watch --exec sh -c 'vercel deploy'", "watch -xn 5 bash -c 'vercel deploy'", "watch -x vercel deploy"]) assert.ok(blocked(c), c);
+  for (const c of ["watch -x bash -c 'npm test'", "watch --exec git status", "watch 'cat docs/vercel'"]) assert.equal(blocked(c), null, c);
+});
+test("guard-workspace-folder: a workspace option after the text of the command", () => {
+  mkdirSync(path.join(root, "scripts/lib"), { recursive: true });
+  for (const c of ["npm exec -c 'tee guard.mjs' -w scripts/lib", "npm exec -c 'tee guard.mjs' --workspace=scripts/lib", "npm -c 'tee guard.mjs' exec -w scripts/lib"]) assert.ok(blocked(c), c);
+  assert.equal(blocked("npm exec -c 'tee a.md' -w web"), null);
+});

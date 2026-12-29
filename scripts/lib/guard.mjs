@@ -41,8 +41,11 @@ export const isProtectedRel = (rel, cfg) => protectedRow(rel, cfg) !== null;
 let known = null;
 function realish(p) {
   if (!known) return realPath(p);
-  if (!known.has(p)) known.set(p, realPath(p));
-  return known.get(p);
+  if (known.has(p)) return known.get(p);
+  const folder = path.dirname(p);
+  const real = existsSync(folder) ? realPath(p) : path.join(realish(folder), path.basename(p)); // a missing folder is looked up once; p has no ..
+  known.set(p, real);
+  return real;
 }
 function remembering(judge) {
   known = new Map();
@@ -595,7 +598,8 @@ export function parse(cmd, { comments = false, groups = false, start = 0, closes
 // The tools that run the command written after them, all in this one table. valued: their options that take the next word as
 // a value. skip: the words of their own before the command. dir and text: the option that names the folder the command
 // runs in, and the one that holds the command as text; name: the option that says which text in the command stands for a name
-// the tool reads. What is glued to the option is the first group. joined: the words of the command are text for a shell;
+// the tool reads. What is glued to the option is the first group. joined: the words of the command are text for a shell, and
+// exec: the option after which they are not;
 // file: the options that name a file it writes, as the first of its own words does.
 const TIMEOUT = { valued: /^(-[fpv]*[ks]|--(kill-after|signal))$/, skip: 1 };
 const RUNNERS = {
@@ -617,7 +621,7 @@ const RUNNERS = {
   repeat: { skip: 1 }, // zsh
   arch: { valued: /^-(arch|[de])$/ },
   doas: { valued: /^-[Lns]*[aCu]$/ },
-  watch: { valued: /^(-[bcdefgprtwxC]*[nqs]|--(interval|equexit|shotsdir))$/, joined: true },
+  watch: { valued: /^(-[bcdefgprtwxC]*[nqs]|--(interval|equexit|shotsdir))$/, joined: true, exec: /^(-[bcdefgprtwC]*x|--ex)/ },
   flock: { valued: /^(-[enosuxFv]*[wE]|--(timeout|wait|conflict-exit-code))$/, skip: 1, text: /^(?:-[enosuxFv]*c|--command(?:=|$))([\s\S]*)$/ },
   script: {
     valued: /^(-[adeFfkpqr]*[tEIOBTmo]|--(echo|log-[a-z]+|logging-format|output-limit))$/, skip: 1,
@@ -902,6 +906,9 @@ function stripped(name, strip) {
   });
 }
 
+// The count of -p, or null for any: of -p1N the tools read the 1, and not every version reads such a value alike.
+const stripCount = (value) => (/^\d{1,3}$/.test(value) ? Number(value) : null);
+
 const isStdin = (file) => /^(-|\/dev\/(stdin|fd\/0)|\/proc\/self\/fd\/0)$/.test(file);
 const patchFile = (word, ctx) => (isStdin(word) ? word : absPath(word, ctx));
 
@@ -919,6 +926,7 @@ function patchWrites(files, { folders, strip, named = false }, ctx, what) {
     let text = "";
     let why = isStdin(f) ? piped : null;
     try {
+      if (!why && !statSync(f).isFile()) throw new Error("not a file"); // reading a named pipe would wait for its writer
       if (!why) text = readFileSync(f, "utf8");
     } catch {
       why = `${what}: cannot read the patch ${f} to check the files it writes`;
@@ -965,8 +973,8 @@ function checkGitPatch(sub, rest, ctx) {
       files.push(...rest.slice(i + 1).map((file) => patchFile(file, ctx)));
       break;
     }
-    const glued = /^-[^-=pC]*p(\d*)$/.exec(a); // -p1, -p 1, -vp1
-    if (glued) strip = Number(glued[1] || rest[++i]);
+    const glued = /^-[^-=pC]*p(.*)$/.exec(a); // -p1, -p 1, -vp1
+    if (glued) strip = stripCount(glued[1] || rest[++i]);
     else if (/^--d/.test(a) && "--directory".startsWith(a.split("=")[0])) below = a.includes("=") ? a.slice(a.indexOf("=") + 1) : rest[++i] ?? "";
     else if (/^-[^-=pC]*C$/.test(a) || (/^--[a-z]/.test(a) && GIT_PATCH_VALUES.some((name) => name.startsWith(a.slice(2))))) i++;
     else if (!a.startsWith("-") || a === "-") files.push(patchFile(a, ctx));
@@ -979,14 +987,14 @@ function checkGitPatch(sub, rest, ctx) {
   // git am works at the top; git apply puts a patch without `diff --git` lines in the folder it is called from.
   const starts = sub === "am" ? [gitTop(ctx)] : [gitTop(ctx), ctx.cwd, ctx.workTree].filter(Boolean);
   const folders = [...new Set(starts.flatMap((dir) => [path.join(dir, below), path.resolve(dir, below)]))];
-  return remembering(() => patchWrites([...files, ...(ctx.inputs ?? [])], { folders, strip: Number(strip) || 0 }, ctx, `git ${sub}`));
+  return remembering(() => patchWrites([...files, ...(ctx.inputs ?? [])], { folders, strip }, ctx, `git ${sub}`));
 }
 
 // The options of patch(1) that take a value, of its GNU and BSD versions. A value may be glued to the letter, letters may stand
-// together (-Nd docs), and a long name may be cut short (--dir docs).
+// together (-Nd docs), and a long name may be cut short (--dir docs). suffixed: what is glued to -b is its value, as in BSD.
 const PATCH_VALUES = { B: "prefix", D: "ifdef", d: "directory", F: "fuzz", g: "get", i: "input", o: "output", p: "strip", r: "reject-file", V: "version-control", x: "debug", Y: "basename-prefix", z: "suffix" };
 const PATCH_NAMES = [...Object.values(PATCH_VALUES), "quoting-style"];
-function patchOptions(args) {
+function patchOptions(args, suffixed) {
   const words = [];
   const values = {}; // by long name, in the order given
   let checks = false; // it only says what it would do
@@ -999,6 +1007,7 @@ function patchOptions(args) {
     const long = /^--([\w-]+)(?:=([\s\S]*))?$/.exec(args[i]);
     const name = long && PATCH_NAMES.find((n) => n.startsWith(long[1]));
     const short = /^-([A-Za-z]*?)([BDdFgioprVxYz])([\s\S]*)$/.exec(args[i]);
+    if (suffixed && short?.[1].includes("b")) continue;
     if (name) add(name, long[2] ?? args[++i]);
     else if (!long && short) add(PATCH_VALUES[short[2]], short[3] || args[++i]);
     else if (/^(--dry-run|-C|--check)$/.test(args[i])) checks = true;
@@ -1009,15 +1018,17 @@ function patchOptions(args) {
 
 // patch(1): it goes into each -d first, and looks there for the patch file and the files to write. Without -p any strip level counts.
 function checkPatchCmd(args, ctx) {
-  const { words: [target, file], values, checks } = patchOptions(args);
+  const judge = (suffixed) => judgePatch(patchOptions(args, suffixed), ctx);
+  return judge(false) ?? (args.some((a) => /^-[A-Za-z]*b./.test(a)) ? judge(true) : null);
+}
+function judgePatch({ words: [target, file], values, checks }, ctx) {
   if (checks) return null;
   const dir = (values.directory ?? []).reduce((cwd, folder) => enter(folder, { ...ctx, cwd }), ctx.cwd);
   const there = { ...ctx, cwd: dir };
   const hit = [target, ...(values.output ?? []), ...(values["reject-file"] ?? [])].find((f) => isProtected(f, there));
   if (hit) return `patch writes a protected path (${hit})`;
   const files = [...(ctx.inputs ?? []), ...[file, ...(values.input ?? [])].filter(Boolean).map((f) => patchFile(f, there))];
-  if (target && !files.length) return null;
-  const strip = values.strip ? Number(values.strip.at(-1)) || 0 : null;
+  const strip = values.strip ? stripCount(values.strip.at(-1)) : null;
   return remembering(() => patchWrites(files, { folders: [dir], strip, named: Boolean(target) }, ctx, "patch"));
 }
 
@@ -1320,9 +1331,10 @@ function checkWrapped([wrapper, ...rest], ctx, depth) {
   if (tool === "command" && /^-p?[vV]/.test(rest[0] ?? "")) return null; // only says where the command is
   if (ctx.behind >= 10) return TOO_DEEP;
   ctx = { ...ctx, behind: (ctx.behind ?? 0) + 1, fed: ctx.fed || tool === "xargs" };
-  const { valued, skip = 0, dir, text, name, joined, file } = RUNNERS[tool];
+  const { valued, skip = 0, dir, text, name, joined, exec, file } = RUNNERS[tool];
   let w = rest;
   let read = null; // the text that stands for a name
+  let asWords = !joined;
   let left = skip; // the tool's own words before the command, which may have options after them (flock <file> -c '…')
   while (w.length && (w[0].startsWith("-") || ASSIGNMENT.test(w[0]) || left-- > 0)) {
     const written = file && (w[0].startsWith("-") ? file.exec(w[0]) : [w[0], w[0]]);
@@ -1340,6 +1352,7 @@ function checkWrapped([wrapper, ...rest], ctx, depth) {
     if (no) return no;
     const folder = dir?.exec(w[0]);
     if (folder) ctx = { ...ctx, cwd: enter(folder[1] || w[1] || ".", ctx) };
+    if (exec?.test(w[0])) asWords = true;
     const stands = name?.exec(w[0]);
     if (stands) read = stands[1] || own[1] || "{}";
     if ((tool === "env" || tool === "arch") && own.some(envMovesAnswer)) ctx = { ...ctx, answerMoved: true };
@@ -1347,7 +1360,8 @@ function checkWrapped([wrapper, ...rest], ctx, depth) {
   }
   if (tool === "repeat") while (LEADING.has(w[0])) w = w.slice(1); // repeat 3 do …; done
   if (read) w = w.map((a) => a.replaceAll(read, UNKNOWN));
-  if (joined) return checkBash(w.join(" "), ctx, depth + 1);
+  const no = joined ? checkBash(w.join(" "), ctx, depth + 1) : null;
+  if (no || !asWords) return no;
   return envBashBlock(w.join(" ")) ?? checkSegment(w, ctx, depth);
 }
 
@@ -1375,6 +1389,10 @@ function checkPackageRunner(tool, w, ctx, depth, how = { runs: !PACKAGE_RUNNERS[
     const command = [word.replace(VERSION, ""), ...words.slice(1)];
     return envBashBlock(command.join(" ")) ?? checkSegment(command, behind, depth);
   };
+  const withPlaces = (words) => {
+    const named = words.flatMap((word, i) => (place?.test(word) ? workspaceFolders(place.exec(word)[1] || words[i + 1] || "", ctx) : []));
+    return { ...how, places: [...new Set([...how.places, ...named])] };
+  };
   // Judged where it is written and in each workspace folder an option names.
   const inEach = (check) => [ctx.cwd, ...how.places].reduce((no, cwd) => no ?? check({ ...ctx, cwd }), null);
   const judge = (words) => inEach((there) => once(there, [tool, words, how, depth], () => commandAt(words, there)));
@@ -1382,12 +1400,12 @@ function checkPackageRunner(tool, w, ctx, depth, how = { runs: !PACKAGE_RUNNERS[
     const [option, next] = w;
     const line = text?.exec(option);
     if (line) {
+      how = withPlaces(w.slice(1)); // npm takes its options in any order
       const r = inEach((there) => checkBash(line[1] ? [line[1], ...quote(w.slice(1))].join(" ") : [next ?? "", ...quote(w.slice(2))].join(" "), { ...there, behind: (ctx.behind ?? 0) + 1 }, depth + 1));
       if (r) return r;
     }
     if (shell?.test(option)) how = { ...how, asText: true };
-    const workspace = place?.exec(option);
-    if (workspace) how = { ...how, places: [...new Set([...how.places, ...workspaceFolders(workspace[1] || next || "", ctx)])] };
+    if (place?.test(option)) how = withPlaces([option, next]);
     const folder = dir?.exec(option);
     const value = next !== undefined && !next.startsWith("-") && !ASSIGNMENT.test(option) && (!SWITCHES.test(option) || /^(true|false)$/.test(next)); // --yes false
     if (value && !folder) {
