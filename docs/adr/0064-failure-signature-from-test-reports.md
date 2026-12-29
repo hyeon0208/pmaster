@@ -25,6 +25,7 @@ description: Read when you wonder why a failure signature holds a test's file an
 
 - 명령을 한 번 돌릴 때마다 빈 폴더를 만들어 `PMX_TEST_REPORTS`로 알려 주고, 거기 쓰인 JUnit XML을 읽는다. 이 약속은 문서에 있고, node용 JSON 줄은 내부 형식이다.
 - 서명은 이름순 첫 실패 테스트의 파일과 이름이다. 실패가 여럿이면 나머지는 `failed.tests`에 있다.
+- 보고서가 없어 출력에서 고른 이름도 같은 꼴로 서명에 쓴다. 이름을 하나도 고르지 못했을 때만 전처럼 첫 오류 줄을 쓰고 숫자를 지운다.
 - 이름의 숫자는 남기고 UUID, 긴 16진수, 날짜와 시각, 임시 폴더 경로만 지운다.
 - 보고서는 테스트 코드가 쓰는 글이므로 이름에만 쓴다. 판정은 종료 코드로만 한다. 읽은 뒤 지운다.
 

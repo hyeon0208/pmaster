@@ -4,11 +4,11 @@ import { readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import path from "node:path";
 import { git } from "./git.mjs";
 import { readSuite, SAYS, SUITE, testsOf } from "./reuse.mjs";
-import { failedTests } from "./signature.mjs";
+import { failuresShown } from "./signature.mjs";
 import { failuresOf, removeReports } from "./test-reports.mjs";
 
 // What makes the results: a pull request that changes one of these could write its own passes, so its tests run here.
-const MAKES = [...SAYS, ".github/workflows/ci.yml", "scripts/lib/verify/suite-part.mjs", "scripts/test/side-by-side.mjs"];
+const MAKES = [...SAYS, ".github/workflows/ci.yml", "scripts/lib/verify/suite-part.mjs", "scripts/lib/verify/failures-report.mjs", "scripts/test/side-by-side.mjs"];
 export const PARTS = "parts";
 
 // What CI gives: the folder with the results, and how GitHub says the jobs ended. Taken out of the environment, so no
@@ -60,9 +60,10 @@ export function takeParts({ given: { folder, ended }, top, rootRel, root, change
     const output = textOf(failed, "log");
     writeFileSync(log, output);
     const reports = failed.map((p) => `${p.base}.reports`);
-    const failures = failuresOf(reports);
+    const reported = failuresOf(reports);
     reports.forEach(removeReports); // read, so not kept
-    const tests = failures.length ? failures.map((f) => f.name) : failedTests(output);
+    const failures = reported.length ? reported : failuresShown(output, root);
+    const tests = failures.map((f) => f.name);
     return { row: { ...row, status: "fail", exitCode: failed[0].exit, output, reason: `part ${failed.map((p) => `${p.part}/${p.of}`).join(", ")} failed`, tests, failures } };
   }
   // A test knows the folder its part writes to, so it could turn a failure there into a pass. What GitHub says it cannot.

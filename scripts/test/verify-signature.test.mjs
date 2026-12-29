@@ -139,7 +139,7 @@ test("node-stop-by-test: three different failing tests do not stop, the same one
     };
     for (const name of ["first", "second", "third"]) assert.doesNotMatch(run(name), /STOP same-failure/, name);
     assert.doesNotMatch(run("third"), /STOP same-failure/);
-    assert.match(run("third"), /STOP same-failure limit: "check root-test-scripts: ✖ third \(/);
+    assert.match(run("third"), /STOP same-failure limit: "check root-test-scripts: third" failed 3 times/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

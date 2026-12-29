@@ -1,7 +1,7 @@
 // Which tests failed, read from what the test tools write for machines (exact-test-names): the file and name of a test are
 // told, not guessed from the output (signature.mjs does that when there is no report). Every run of a command gets an empty
 // folder of its own, named by PMX_TEST_REPORTS. Read in it: JUnit XML (*.xml), which any tool may write there, and the
-// lines of suite-report.mjs (*.jsonl). Gradle writes its JUnit XML to a place of its own: only what this run wrote is read.
+// lines of failures-report.mjs (*.jsonl). Gradle writes its JUnit XML to a place of its own: only what this run wrote is read.
 // The code under test writes the reports, so nothing is decided by them: they name a failure that the exit code told.
 import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, globSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
@@ -15,17 +15,42 @@ const MAX_TEXT = 300;
 
 // node --test with options and files only: words and quoted text, nothing that the shell would read in another way.
 const PLAIN_NODE = /^node --test(?: (?:[\w./@:=+-]+(?:'[^'\n]*'|"[^"$`\\\n]*")?|'[^'\n]*'|"[^"$`\\\n]*"))+$/;
-const REPORTER = pathToFileURL(path.join(import.meta.dirname, "suite-report.mjs")).href.replaceAll("'", "%27");
+const REPORTER = pathToFileURL(path.join(import.meta.dirname, "failures-report.mjs")).href.replaceAll("'", "%27");
 
-// The command with the reporter of this verify beside node's own, when it is a plain one that names no reporter.
-export function withReporter(command) {
-  if (!PLAIN_NODE.test(command) || command.includes("--test-reporter")) return command;
-  const reporters = `--test-reporter=spec --test-reporter-destination=stdout --test-reporter='${REPORTER}' --test-reporter-destination=stderr`;
-  return command.replace("node --test", () => `node --test ${reporters}`);
+const SPEC = "--test-reporter=spec --test-reporter-destination=stdout";
+const reporter = (url) => `--test-reporter=${url} --test-reporter-destination=stderr`;
+
+// The script behind an "npm run <name>" when it is a plain node --test: { own: whether it names reporters }. A reporter
+// without a destination of its own cannot have another beside it.
+function nodeScript(command, cwd) {
+  const [, name] = /^npm run ([\w:.-]+)$/.exec(command) ?? [];
+  if (!name || !process.allowedNodeEnvironmentFlags.has("--test-reporter")) return null;
+  let script;
+  try {
+    script = JSON.parse(readFileSync(path.join(cwd, "package.json"), "utf8")).scripts[name];
+  } catch {
+    return null;
+  }
+  const count = (option) => script.split(option).length - 1;
+  if (typeof script !== "string" || !PLAIN_NODE.test(script) || count("--test-reporter=") !== count("--test-reporter-destination=")) return null;
+  return { own: script.includes("--test-reporter") };
 }
 
-// Without colors and links, in one pass over the text (docs/wiki/architecture/test-reports.md): use this one here.
-export const withoutColors = (text) => text.replace(/\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\))/g, "");
+// The command, and what to add to its environment, with the reporter of this verify beside node's own or those it names: for
+// a plain node --test without a reporter, and for an npm script that is a plain node --test. Any other is left as it is.
+export function withReporter(command, cwd) {
+  if (PLAIN_NODE.test(command) && !command.includes("--test-reporter")) {
+    return { command: command.replace("node --test", () => `node --test ${SPEC} ${reporter(`'${REPORTER}'`)}`), env: {} };
+  }
+  const script = nodeScript(command, cwd);
+  if (!script) return { command, env: {} };
+  const before = process.env.NODE_OPTIONS ?? "";
+  const options = [before, script.own ? "" : SPEC, reporter(REPORTER)].filter(Boolean).join(" ");
+  return { command, env: { NODE_OPTIONS: options, PMX_TEST_NODE_OPTIONS: before } };
+}
+
+// Without colors, links and other control sequences, in one pass over the text (docs/wiki/architecture/test-reports.md): use this one here.
+export const withoutColors = (text) => text.replace(/(?:\u001b\[|\u009b)[0-?]*[ -/]*[@-~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b[ -/]+[0-~]|\u001b[0-Z\\^-~]|[\u001b\u009b]/g, "");
 
 // One line, so a name cannot put lines of its own into progress.md or a report. A long one ends in a hash of all of it.
 const oneLine = (text) => withoutColors(text).replace(/[\p{Cc}\p{Cf}\p{Z}\s]+/gu, " ").trim();

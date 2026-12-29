@@ -2,7 +2,7 @@
 //   node scripts/lib/verify/suite-part.mjs <part>/<of> <folder>
 // The files are shared by how long each took the last time (scripts/test/file-times.json, docs/adr/0057).
 // Writes to the folder part-<n>.jsonl (which tests passed, by suite-report.mjs), part-<n>.log (the output),
-// part-<n>.reports/ (which tests failed), part-<n>.times.json (how many seconds each file took: the four put together are a
+// part-<n>.reports/ (which tests failed, by failures-report.mjs), part-<n>.times.json (how many seconds each file took: the four put together are a
 // new table) and, only once the tests have ended, part-<n>.json (what ran, on which files, how it ended). scripts/verify
 // reads them (suite-parts.mjs).
 // Imports only what Node has built in: a pull request that changes this file is not judged by what it wrote (reuse.mjs).
@@ -49,7 +49,9 @@ function filesOfPart() {
 const files = filesOfPart();
 const env = { ...process.env, PMX_VERIFY_SUITE_REPORT: own("jsonl"), PMX_VERIFY_SUITE_TIMES: own("times.json"), PMX_TEST_REPORTS: own("reports"), PMX_TEST_IN_TWO: "1" }; // the last: scripts/test/side-by-side.mjs
 // Without a file node --test would look for tests by itself.
-const child = spawn("sh", ["-c", files.length ? `${command}"$@"` : "true", "sh", ...files], { stdio: ["ignore", "pipe", "pipe"], env });
+// Beside the reporters that the script names.
+const run = !command.includes("--test-reporter") ? command : command.replace("node --test ", () => `node --test --test-reporter=./scripts/lib/verify/failures-report.mjs --test-reporter-destination=stderr `);
+const child = spawn("sh", ["-c", files.length ? `${run}"$@"` : "true", "sh", ...files], { stdio: ["ignore", "pipe", "pipe"], env });
 const log = createWriteStream(own("log"));
 for (const [from, to] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) {
   from.on("data", (d) => {

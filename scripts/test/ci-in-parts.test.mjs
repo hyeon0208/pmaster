@@ -183,7 +183,7 @@ test("parts-only-sure: what is not plainly complete is run here, and the report 
 
 test("parts-only-sure: a change to a file that makes the results is judged by a run of its own", () => {
   const text = (f) => (f.startsWith("scripts/") ? read(f) : { "package.json": JSON.stringify({ private: true, type: "module", scripts: { "test:scripts": SUITE } }), ".npmrc": "fund=false\n", ".github/workflows/ci.yml": "name: ci\n" }[f]);
-  for (const f of ["package.json", ".npmrc", ".github/workflows/ci.yml", "scripts/lib/verify/suite-report.mjs", "scripts/lib/verify/suite-part.mjs"]) {
+  for (const f of ["package.json", ".npmrc", ".github/workflows/ci.yml", "scripts/lib/verify/suite-report.mjs", "scripts/lib/verify/failures-report.mjs", "scripts/lib/verify/suite-part.mjs"]) {
     const dir = project({}, { [f]: `${text(f)}${f.endsWith(".mjs") ? "// changed" : f === "package.json" ? " " : "# changed"}\n` });
     runParts(dir);
     const v = judge(dir);
@@ -191,7 +191,7 @@ test("parts-only-sure: a change to a file that makes the results is judged by a 
     assert.ok(v.out.includes(f), `the report names ${f}: ${v.out}`);
   }
   // Another file they import could be changed to write a pass, and the list above would not see it.
-  for (const f of ["suite-report", "suite-part"]) {
+  for (const f of ["suite-report", "failures-report", "suite-part"]) {
     const from = [...read(`scripts/lib/verify/${f}.mjs`).matchAll(/\bfrom\s+"([^"]+)"|\bimport\s*\(?\s*"([^"]+)"/g)].map((m) => m[1] ?? m[2]);
     assert.ok(from.length && from.every((m) => m.startsWith("node:")), `${f}: ${from}`);
   }

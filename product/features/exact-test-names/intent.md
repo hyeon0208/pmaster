@@ -13,7 +13,7 @@
 | 항목 | 결정 | 근거 |
 |---|---|---|
 | 보고서를 받는 곳 | verify가 명령을 한 번 돌릴 때마다 증거 폴더 안에 빈 폴더를 만들고 환경 변수 `PMX_TEST_REPORTS`로 알려 준다. 그 안의 JUnit XML(`*.xml`)을 읽는다. 이것만 문서에 약속하고, node용 `*.jsonl`은 내부 형식이다 | 폴더가 그 실행만의 것이라 옛 결과나 옆 명령의 결과가 섞이지 않는다. 다른 도구도 JUnit XML을 거기 쓰면 된다 |
-| node | `suite-report.mjs`가 실패도 적는다. 리포터를 적지 않은 단순한 `node --test …` 완료 기준에는 verify가 `spec`(stdout)과 이 리포터를 함께 붙인다. 정해 둔 꼴과 전체가 맞는 명령에만 붙이고, 리포터는 돌고 있는 verify의 것을 쓰며, 로그에는 실제로 돌린 명령을 적는다 | 완료 기준 640여 개 가운데 570여 개가 이 꼴이다. 종료 코드와 화면 출력은 그대로다 |
+| node | 실패를 적는 리포터(`failures-report.mjs`)를 둔다. 리포터를 적지 않은 단순한 `node --test …` 완료 기준에는 verify가 `spec`(stdout)과 이 리포터를 함께 붙인다. 정해 둔 꼴과 전체가 맞는 명령에만 붙이고, 리포터는 돌고 있는 verify의 것을 쓰며, 로그에는 실제로 돌린 명령을 적는다 | 완료 기준 640여 개 가운데 570여 개가 이 꼴이다. 종료 코드와 화면 출력은 그대로다 |
 | vitest, Playwright | 템플릿의 설정이 `PMX_TEST_REPORTS`가 있을 때만 JUnit 보고서를 더한다 | `npm run check` 안에서 도는 도구에는 밖에서 옵션을 줄 수 없다 |
 | Gradle | 늘 쓰는 `build/test-results/*/TEST-*.xml` 가운데 이 명령이 도는 동안 쓰인 것만 읽는다. verify가 Gradle 명령을 동시에 돌렸으면 읽지 않는다 | 이미 연결한 프로젝트도 바꿀 것이 없다. 섞였을 수 있으면 짐작하지 않는다 |
 | 실패가 여럿일 때 서명 | 이름순으로 첫 테스트 하나. 실패한 테스트 전부는 `failed.tests`에 남는다 | 지금도 하나다. 이름순이면 도는 차례가 달라져도 같은 서명이다. 전체를 넣으면 하나만 달라져도 STOP이 처음부터 다시 센다 |
@@ -28,9 +28,9 @@
 ## 무엇
 
 1. `scripts/lib/verify/test-reports.mjs`(새 파일): 보고서 폴더를 읽어 실패를 `{ name, error, outside }`로 돌려준다. `outside`는 테스트 밖에서 난 실패다. Gradle 결과를 고르는 일과 node 명령에 리포터를 붙이는 일도 여기 있다.
-2. `scripts/lib/verify/suite-report.mjs`: `PMX_TEST_REPORTS`가 있으면 실패한 테스트를 묶음 이름까지 이어 적는다. 하위 테스트 때문에 실패한 묶음과 `todo`는 적지 않는다. 파일이 테스트 밖에서 실패하면 그 파일의 진단 글(`Error: …`)이나 stderr의 오류 줄을 원인으로 적는다. 테스트가 띄운 프로세스가 같은 폴더에 쓰지 못하게 변수를 읽은 뒤 지운다. 쓰지 못해도 테스트의 결과와 종료 코드는 그대로다.
+2. `scripts/lib/verify/failures-report.mjs`(새 파일. 처음에는 `suite-report.mjs`에 넣었다가 나눔): `PMX_TEST_REPORTS`가 있으면 실패한 테스트를 묶음 이름까지 이어 적는다. 하위 테스트 때문에 실패한 묶음과 `todo`는 적지 않는다. 파일이 테스트 밖에서 실패하면 그 파일의 진단 글(`Error: …`)이나 stderr의 오류 줄을 원인으로 적는다. 테스트가 띄운 프로세스가 같은 폴더에 쓰지 못하게 변수를 읽은 뒤 지운다. 쓰지 못해도 테스트의 결과와 종료 코드는 그대로다.
 3. `scripts/lib/verify/run.mjs`의 `runWithRetry`: 시도마다 폴더를 주고, 읽은 뒤 지운다. 결과에 `failures`(판정을 낸 시도의 것, flaky면 실패한 첫 시도의 것)를 더하고 `tests`는 모든 시도에서 모은다.
-4. `scripts/lib/verify/signature.mjs`: `failureOf`가 `failures`를 먼저 쓴다. 글에서 고르는 규칙에는 TAP 줄만 더한다.
+4. `scripts/lib/verify/signature.mjs`: `failureOf`가 `failures`를 먼저 쓴다. 보고서가 없으면 출력에서 고른 이름으로 같은 목록을 만든다. 글에서 고르는 규칙에는 TAP만 더한다(`tap.mjs`).
 5. `scripts/lib/mistakes.mjs`: 검사 줄과 완료 기준 줄이 같은 테스트의 실패면 한 번만 적는다(파일을 포함한 이름으로 견줌).
 6. `scripts/lib/verify/suite-part.mjs`, `suite-parts.mjs`: CI의 네 부분도 보고서를 남기고, 실패하면 거기서 이름을 읽는다.
 7. `frontend/`, `examples/example-domain/frontend/`, `templates/frontend/nextjs/`의 vitest와 Playwright 설정.

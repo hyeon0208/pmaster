@@ -1,8 +1,10 @@
 // exact-test-names (T-044): scripts/verify reads which tests failed from the report of the test tool, not from its output.
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { tempDir } from "./temp-dir.mjs";
 import { commit, item, lastResult, sh, tempProject, verify, write } from "./verify-helpers.mjs";
 
@@ -106,12 +108,12 @@ test("node-outside: a file that fails outside its tests is named with the reason
 test("reporter-harmless: verify adds its reporter only to a plain command, and the log shows what ran", async () => {
   const { withReporter } = await import("../lib/verify/test-reports.mjs");
   const plain = ["node --test a.test.mjs", "node --test --test-name-pattern '^a|b$' x/a.test.mjs b.test.js", 'node --test --test-name-pattern="a (b)" a.test.mjs'];
-  for (const command of plain) assert.match(withReporter(command), /^node --test --test-reporter=spec .*suite-report\.mjs/);
+  for (const command of plain) assert.match(withReporter(command).command, /^node --test --test-reporter=spec .*failures-report\.mjs/);
   const others = [
     "node --test --test-reporter=tap a.test.mjs", "node --test a.test.mjs | cat", "node --test a.test.mjs && true", 'node --test "$X"',
     "node --test a.test.mjs\nfalse", "cd x && node --test a.test.mjs", "npm test", "sh -c 'node --test a.test.mjs'",
   ];
-  for (const command of others) assert.equal(withReporter(command), command);
+  for (const command of others) assert.deepEqual(withReporter(command, tempDir("etn-")), { command, env: {} });
   const r = judged({ one: "node --test a.test.mjs" }, { "a.test.mjs": failing("works") });
   const log = evidenceFiles(r.dir).find((f) => f.endsWith("acceptance-f-one.log"));
   assert.match(readFileSync(path.join(r.dir, ".pmaster/evidence", log), "utf8"), /^\$ node --test --test-reporter=spec /m);
@@ -131,7 +133,7 @@ test("reporter-harmless: a report that cannot be written changes no exit code an
     const command = `node --test ${file}.test.mjs`;
     const plain = run(command);
     assert.equal(plain.status, status);
-    for (const reports of [path.join(dir, "not", "there"), path.join(dir, "good.test.mjs"), tempDir("etn-r-")]) assert.deepEqual(run(withReporter(command), reports), plain);
+    for (const reports of [path.join(dir, "not", "there"), path.join(dir, "good.test.mjs"), tempDir("etn-r-")]) assert.deepEqual(run(withReporter(command).command, reports), plain);
   }
 });
 
@@ -149,6 +151,31 @@ test("its child sees " + said, () => { throw new Error("x"); });
   const files = Object.fromEntries(["a", "b", "c", "d"].map((f) => [`${f}.test.mjs`, sees]));
   const names = Object.keys(files);
   assert.deepEqual(judged({ one: `node --test ${names.join(" ")}` }, files).tests.one, names.map((f) => `${f} > its child sees undefined`));
+});
+
+test("reporter-harmless: an npm script that is a plain node --test keeps its reporters and the tests their NODE_OPTIONS", async () => {
+  const { withReporter } = await import("../lib/verify/test-reports.mjs");
+  const dir = tempDir("etn-");
+  const named = "--test-reporter=tap --test-reporter-destination=stdout";
+  write(dir, "package.json", JSON.stringify({ scripts: { named: `node --test ${named} a.test.mjs`, plain: "node --test a.test.mjs", alone: "node --test --test-reporter=tap a.test.mjs", other: "true && node --test a.test.mjs" } }));
+  write(dir, "a.test.mjs", 'import { test } from "node:test";\ntest("sees " + process.env.NODE_OPTIONS + process.env.PMX_TEST_NODE_OPTIONS + process.env.PMX_TEST_REPORTS, () => { throw new Error("x"); });\n');
+  for (const name of ["alone", "other", "none"]) assert.deepEqual(withReporter(`npm run ${name}`, dir).env, {}, name);
+  for (const [name, own, out] of [["named", undefined, /^not ok 1 - sees/m], ["plain", "--no-warnings", /^✖ sees/m]]) {
+    const before = process.env.NODE_OPTIONS;
+    if (own) process.env.NODE_OPTIONS = own;
+    else delete process.env.NODE_OPTIONS;
+    try {
+      const { command, env } = withReporter(`npm run ${name}`, dir);
+      const reports = tempDir("etn-r-");
+      const r = sh(dir, command, { ...CLEAN, ...env, PMX_TEST_REPORTS: reports });
+      assert.equal(r.status, 1);
+      assert.match(r.stdout, out);
+      assert.deepEqual(JSON.parse(readFileSync(path.join(reports, "node.jsonl"), "utf8")).names, [`sees ${own}undefinedundefined`]);
+    } finally {
+      if (before === undefined) delete process.env.NODE_OPTIONS;
+      else process.env.NODE_OPTIONS = before;
+    }
+  }
 });
 
 // What vitest 4, Playwright and Gradle 9 write, cut short.
@@ -210,7 +237,7 @@ test("junit-exact: without a report that can be read and names a failed test, th
   });
   for (const id of ["broken", "link", "fifo", "doctype", "passed", "none"]) {
     assert.deepEqual(r.tests[id], ["from the output"], id);
-    assert.equal(r.signature[id], `acceptance f/${id}: ✖ from the output (Nms)`);
+    assert.equal(r.signature[id], `acceptance f/${id}: from the output`);
   }
 });
 
@@ -242,6 +269,24 @@ test("junit-exact: an unknown entity stays as written, and reports past the limi
   assert.deepEqual((await read({ "a.xml": GRADLE("&constructor; &lt;b&gt;") }, t)).names, ["com.example.ItemTest > Then: &constructor; <b>"]);
   const many = Object.fromEntries(Array.from({ length: 5001 }, (_, i) => [`${i}.xml`, "<a/>"]));
   assert.match((await read(many, t)).said, /read only 5000 of 5001 test reports/);
+});
+
+test("junit-exact: a report that is too large is passed over and told", async (t) => {
+  const r = await read({ "a.xml": GRADLE("x").replace("E at x", " ".repeat(16 * 1024 * 1024)) }, t);
+  assert.deepEqual(r.names, []);
+  assert.match(r.said, /a\.xml: it is too large/);
+});
+
+test("junit-exact: a verify that is stopped leaves no report behind", async () => {
+  const dir = tempProject({ "product/features/f/acceptance.json": criteria({ one: `sh -c 'cp a.xml "$PMX_TEST_REPORTS/"; touch .pmaster/at-work; sleep 60'` }), "a.xml": GRADLE("x") });
+  commit(dir, { "changed.txt": "1\n" });
+  const child = spawn("scripts/verify", [], { cwd: dir, env: { ...process.env, ...CLEAN }, stdio: "ignore" });
+  const ended = new Promise((resolve) => child.on("close", resolve));
+  for (const end = Date.now() + 60_000; !existsSync(path.join(dir, ".pmaster/at-work")); await sleep(50)) assert.ok(Date.now() < end, "never at work");
+  assert.equal(evidenceFiles(dir).filter((f) => f.endsWith("a.xml")).length, 1);
+  child.kill("SIGTERM");
+  await ended;
+  assert.deepEqual(evidenceFiles(dir).filter((f) => f.includes(".reports-")), []);
 });
 
 test("junit-exact: only what this run wrote into its own folder is read", async () => {
@@ -302,21 +347,34 @@ test("tap-named: a failed test in TAP output is named, its group and a todo are 
     "a.test.mjs": failing("works", { group: "orders" }) + todo,
     "b.test.mjs": failing("is paid") + todo,
   });
-  assert.deepEqual(r.tests, { one: ["works"], two: ["is paid"] }, r.out);
-  assert.equal(r.signature.one, "acceptance f/one: works");
-  assert.equal(r.signature.two, "acceptance f/two: is paid");
+  assert.deepEqual(r.tests, { one: ["a.test.mjs > orders > works"], two: ["b.test.mjs > is paid"] }, r.out);
+  assert.equal(r.signature.one, "acceptance f/one: a.test.mjs > orders > works");
+  assert.equal(r.signature.two, "acceptance f/two: b.test.mjs > is paid");
 });
 
-test("tap-named: names that differ only in their number, and files that do not load, have signatures of their own", () => {
+test("tap-named: names that differ only in their number or file, and files that do not load, have signatures of their own", () => {
   const dir = tempProject({ "product/features/f/acceptance.json": criteria({ one: tap("a.test.mjs b.test.mjs") }) });
   const fine = 'import { test } from "node:test";\ntest("passes", () => { console.log("Error: only said"); });\n';
   const broken = 'import { nope } from "node:fs";\n';
-  const signatures = [{ "a.test.mjs": failing("rule 1") }, { "a.test.mjs": failing("rule 2") }, { "a.test.mjs": broken }, { "b.test.mjs": broken }].map((files) => {
+  const signatures = [{ "a.test.mjs": failing("rule 1") }, { "a.test.mjs": failing("rule 2") }, { "b.test.mjs": failing("rule 2") }, { "a.test.mjs": broken }, { "b.test.mjs": broken }].map((files) => {
     commit(dir, { "a.test.mjs": fine, "b.test.mjs": fine, ...files });
     return judge(dir).signature.one.replace("acceptance f/one: ", "");
   });
   const why = "SyntaxError: The requested module 'node:fs' does not provide an export named 'nope'";
-  assert.deepEqual(signatures, ["rule 1", "rule 2", `a.test.mjs: ${why}`, `b.test.mjs: ${why}`]);
+  assert.deepEqual(signatures, ["a.test.mjs > rule 1", "a.test.mjs > rule 2", "b.test.mjs > rule 2", `a.test.mjs: ${why}`, `b.test.mjs: ${why}`]);
+});
+
+test("tap-named: what a todo test says is no failed test", () => {
+  const body = `import { test } from "node:test";\ntest("later", { todo: true }, () => { throw new Error(${TRICK}); });\n${failing("real 1").split("\n").slice(1).join("\n")}`;
+  const r = judged({ one: tap("a.test.mjs") }, { "a.test.mjs": body });
+  assert.deepEqual(r.tests.one, ["a.test.mjs > real 1"], r.out);
+  assert.equal(r.signature.one, "acceptance f/one: a.test.mjs > real 1");
+});
+
+test("tap-named: control characters in an output are not in the names", async () => {
+  const { failedTests, signature } = await import("../lib/verify/signature.mjs");
+  assert.deepEqual(failedTests("\u001b[31m✖ works (1ms)\u001b(B\u001b[m"), ["works"]);
+  assert.equal(signature("x", "\u009b31mError: boom\u009b0m \u001b]8;;http://a\u0007link\u001b]8;;\u0007\u001b"), "x: Error: boom link");
 });
 
 test("flaky-named: a check that fails and then passes has the failed test in its signature", () => {
@@ -325,10 +383,11 @@ import { test } from "node:test";
 test("a denied call is an error", () => {});
 test("race", () => { if (!existsSync(".pmaster/seen")) { writeFileSync(".pmaster/seen", ""); throw new Error("lost"); } });
 `;
-  const r = judged({ one: "node --test a.test.mjs" }, { "a.test.mjs": once });
+  const files = Object.fromEntries(["a", "b", "c"].map((f) => [`${f}.test.mjs`, once.replaceAll("seen", `seen-${f}`)]));
+  const r = judged({ one: "node --test a.test.mjs", tap: tap("b.test.mjs"), spec: "env X=1 node --test b.test.mjs c.test.mjs" }, files);
   assert.equal(r.result.verdict, "INCONCLUSIVE", r.out);
-  assert.deepEqual(r.tests, { one: ["a.test.mjs > race"] });
-  assert.equal(r.signature.one, "acceptance f/one: a.test.mjs > race");
+  assert.deepEqual(r.tests, { one: ["a.test.mjs > race"], tap: ["b.test.mjs > race"], spec: ["race"] });
+  assert.deepEqual(r.signature, { one: "acceptance f/one: a.test.mjs > race", tap: "acceptance f/tap: b.test.mjs > race", spec: "acceptance f/spec: race" });
 });
 
 const SUITE = JSON.parse(readFileSync(path.join(import.meta.dirname, "..", "..", "package.json"), "utf8")).scripts["test:scripts"];
@@ -353,8 +412,9 @@ test("parts-named: a part of the suite that failed in CI names its tests from it
   assert.ok(result.signatures.includes(`check root-test-scripts: ${names[0]}`), result.signatures.join("\n"));
 });
 
+const suite = "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/lib/verify/suite-report.mjs --test-reporter-destination=stderr a.test.mjs";
+
 test("one-mistake: a test that fails in the suite and in a criterion is one mistake, the same name in another file is not", () => {
-  const suite = "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/lib/verify/suite-report.mjs --test-reporter-destination=stderr a.test.mjs";
   const dir = tempProject({
     "TASKS.md": TASKS, "package.json": scripts({ "test:scripts": suite }), "a.test.mjs": failing("works"), "b.test.mjs": failing("works"),
     "product/features/f/acceptance.json": criteria({ same: "node --test a.test.mjs", other: "node --test b.test.mjs" }),
@@ -367,7 +427,6 @@ test("one-mistake: a test that fails in the suite and in a criterion is one mist
 });
 
 test("one-mistake: also when the criterion left no report and its test is read from the output", () => {
-  const suite = "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/lib/verify/suite-report.mjs --test-reporter-destination=stderr a.test.mjs";
   const mistakesOf = (body) => {
     const dir = tempProject({
       "TASKS.md": TASKS, "package.json": scripts({ "test:scripts": suite }), "a.test.mjs": body, "b.test.mjs": failing("is paid"),
@@ -379,4 +438,17 @@ test("one-mistake: also when the criterion left no report and its test is read f
   };
   assert.deepEqual(mistakesOf(failing("works", { group: "orders" })), ["check root-test-scripts", "acceptance f/other"]);
   assert.deepEqual(mistakesOf('import { nope } from "node:fs";\n'), ["check root-test-scripts", "acceptance f/other"]);
+});
+
+test("one-mistake: also when the criterion's test is not the first one that failed in the suite", () => {
+  const body = 'import { test } from "node:test";\nfor (const n of ["a", "b"]) test(n, () => { throw new Error(n); });\n';
+  const only = "node --test --test-name-pattern b a.test.mjs";
+  const dir = tempProject({
+    "TASKS.md": TASKS, "package.json": scripts({ "test:scripts": suite }), "a.test.mjs": body, "b.test.mjs": failing("b"),
+    "product/features/f/acceptance.json": criteria({ same: only, more: `${only} b.test.mjs` }),
+  });
+  commit(dir, { "changed.txt": "1\n" });
+  const r = judge(dir);
+  const mistakes = readFileSync(path.join(dir, ".pmaster/mistakes.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).class);
+  assert.deepEqual(mistakes, ["check root-test-scripts: a.test.mjs > a", "acceptance f/more: a.test.mjs > b"], r.out);
 });
