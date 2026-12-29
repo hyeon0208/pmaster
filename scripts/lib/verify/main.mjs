@@ -5,7 +5,7 @@ import { newRunDir, priorRuns, prune, removeOldState, streakOf } from "./evidenc
 import { writeAtomic } from "../state-file.mjs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { changedFiles, git, namedBase, resolveBase, showAt } from "./git.mjs";
+import { changedFiles, git, namedBase, resolveBase, showAt, whyNoBase } from "./git.mjs";
 import { gitConfig } from "../git-config.mjs";
 import { appNotes, runCheck, selectChecks } from "./checks.mjs";
 import { loadAll, runAcceptance, unknownAlone } from "./acceptance.mjs";
@@ -165,7 +165,9 @@ for (const r of result.red) {
 rmSync(runningFile, { force: true });
 
 // Verdict
+const noBase = base ? null : whyNoBase(top); // the checks ran all the same: what fails is told too
 const rows = [
+  ...(noBase ? [{ kind: "base", name: "branch", status: "inconclusive", reason: noBase }] : []),
   ...result.schema.flatMap((s) => (s.status === "fail" ? s.errors.map((e) => ({ kind: "schema", name: s.file, status: "fail", reason: e })) : [])),
   ...(result.tasks.status === "fail" ? [{ kind: "tasks", name: "TASKS.md", status: "fail", reason: result.tasks.reason }] : []),
   ...(twiceNow.length ? [{ kind: "tasks", name: "TASKS.md", status: "fail", reason: twiceText(twiceNow) }] : []),
@@ -285,7 +287,7 @@ for (const r of [...bad, ...unsure]) {
 }
 if (unsure.some((r) => r.status === "flaky")) lines.push("  flaky = failed, then passed on rerun. It does not count as a pass; find the cause of the flakiness.");
 if (unsure.some((r) => r.timedOut)) lines.push("  timed out = verify cut a command that did not end. The code or the environment may hang: look at the process named above. It is neither a pass nor a failure.");
-if (unsure.some((r) => r.status === "inconclusive" && !r.timedOut)) lines.push("  inconclusive = could not decide because of the environment. Run scripts/doctor; verify does not change the environment.");
+if (unsure.some((r) => r.status === "inconclusive" && !r.timedOut && r.kind !== "base")) lines.push("  inconclusive = could not decide because of the environment. Run scripts/doctor; verify does not change the environment.");
 for (const f of result.sameFailure) lines.push(`  STOP same-failure limit: "${f.signature}" failed ${f.count} times in a row (maxSameFailure ${maxSame}${silentSigs.has(f.signature) ? ", twice that for a failure with no output" : ""}). Stop, write your premises and attempts in progress.md, and ask a person. Do not loosen the check.`);
 lines.push(...mistakeLines);
 lines.push(`Evidence: ${rel(evidence)}`);

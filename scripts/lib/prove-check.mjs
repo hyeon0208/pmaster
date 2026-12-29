@@ -140,7 +140,9 @@ export async function proveCheck(argv, cwd = process.cwd()) {
   if (!top) return { code: 2, out: `prove-check: ${root} is not inside a git repository.` };
   const rootRel = path.relative(realpathSync(top), realpathSync(root));
   const patchFiles = { check: path.resolve(cwd, v.check), repro: path.resolve(cwd, v.repro) };
-  const baseRef = v.base ?? resolveBase(top, mergeInto(root, top)).mergeBase;
+  const found = v.base ? null : resolveBase(top, mergeInto(root, top));
+  if (found && !found.base) return { code: 2, out: "prove-check: no base branch has a commit in common with HEAD, so nothing was proven. Give --base the branch or commit this work began from (in a clone with a cut history, git fetch --unshallow first)." };
+  const baseRef = v.base ?? found.mergeBase;
   const base = git(top, ["rev-parse", "--verify", `${baseRef}^{commit}`]).out;
   if (!base) return { code: 2, out: `prove-check: base ${baseRef} is not a commit.` };
 
