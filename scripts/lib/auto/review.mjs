@@ -64,8 +64,8 @@ export function rangeProblem(run) {
 // task.need), and that many seats. No valid range: no seats, and the reason to stop the run.
 // task.seatsAt: for each reviewed commit, the perspectives of its seats. The gate counts the seats that answered on a commit
 // by name, so in its later rounds they stay the same and a higher count only adds to them.
-export function roundPlan({ wt, head, base = ORIGIN_MAIN, run, task, external = [], light = false }) {
-  const change = changeOf(wt, base, head);
+export function roundPlan({ wt, head, base = ORIGIN_MAIN, run, task, said, external = [], light = false }) {
+  const change = changeOf(wt, base, head, said);
   const need = reviewNeed({ range: run.reviewers, ...change, prev: task.need });
   if (need === undefined) return { need, change, seats: [], stop: rangeProblem(run) };
   // Too small for a reviewer (auto-fast), unless it is risky or an earlier round of the task already had one.
@@ -145,7 +145,7 @@ export function finalSeats(range, risky) {
   return split(["together", "goal", "security"], n).map((ps, i) => ({ id: `${ps[0]}-${i + 1}`, lead: ps[0], perspective: ps[0], perspectives: ps, persona: PERSPECTIVES[ps[0]].persona, kind: "claude" }));
 }
 
-export const finalPlan = ({ root, head, run }) => finalSeats(run.reviewers, changeOf(root, run.startMain, head).risky);
+export const finalPlan = ({ root, head, run, said }) => finalSeats(run.reviewers, changeOf(root, run.startMain, head, said).risky);
 
 // Which perspective a finding belongs to: what the reviewer said, or, unsaid, security when the seat covered it (so a
 // public report never shows an unlabeled security finding), else the seat's lead.

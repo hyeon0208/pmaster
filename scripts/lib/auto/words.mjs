@@ -4,8 +4,9 @@
 // environment says nobody is there. The hook input says which file that is, so only the hook (guard.mjs) can judge it; the
 // guard keeps the agent from writing transcripts. What the sentence means is the model's to judge: the words here are wide
 // and only keep out a question or an order that is no handing over.
-import { closeSync, existsSync, openSync, readFileSync, realpathSync } from "node:fs";
+import { closeSync, openSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
+import { listText } from "../records.mjs";
 import { headOf, isFinished, isOpen, numberOf, readTaskLines } from "../task-records.mjs";
 import { linesOf } from "../transcript-lines.mjs";
 import { paths, readJson, stateDir, writeJson } from "./state.mjs";
@@ -135,7 +136,7 @@ export function listFile(cwd, file) {
 
 // A task TASKS.md has goes by its title there: the model wrote this list, and nobody sees it before the start.
 function titledByFolder(root, list) {
-  const lines = existsSync(path.join(root, "TASKS.md")) ? readTaskLines(root) : [];
+  const lines = listText(root) !== null ? readTaskLines(root) : [];
   return list.map((task) => {
     const id = numberOf(task?.id);
     const own = lines.filter((l) => l.id && l.id === id);

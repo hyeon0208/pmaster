@@ -1,8 +1,11 @@
 // Which tasks of a run may be made at the same time, which one starts next, and whose turn it is to be merged (T-106).
 // Two tasks overlap by the rules of scripts/pmx-session plan (task-records.mjs); one that does not say what it changes is made
 // alone.
-import { existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { isLocal, listText } from "../records.mjs";
+import { ORIGIN_MAIN } from "../verify/git.mjs";
 import { conflicts, needed, readTasks } from "../task-records.mjs";
 
 const MOST = 4; // how many at once; two can already reach the usage limit
@@ -13,11 +16,23 @@ export function parallelOf(value = 2) {
   return value;
 }
 
+// Where personDecides reads: this folder and origin/main. The task list in the records folder is one for both.
+export function recordCopies(root) {
+  const local = isLocal(root);
+  const here = (rel) => (local && rel === "TASKS.md" ? listText(root) : existsSync(path.join(root, rel)) ? readFileSync(path.join(root, rel), "utf8") : null);
+  const onMain = (rel) => {
+    if (local && rel === "TASKS.md") return null;
+    const r = spawnSync("git", ["show", `${ORIGIN_MAIN}:${rel}`], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    return r.status === 0 ? r.stdout : null;
+  };
+  return [here, onMain];
+}
+
 // tasks: the list of a start, each with its id. beside: for each id the ones it may be made beside. apart: the pairs that
 // may not, with the first reason. unknown: the ids whose files nobody named. What TASKS.md says of a task goes before what
 // the list says; depends there and after in the list only set the order.
 export function pairsOf(root, tasks) {
-  const known = existsSync(path.join(root, "TASKS.md")) ? readTasks(root) : new Map();
+  const known = listText(root) !== null ? readTasks(root) : new Map();
   const all = new Map(known);
   for (const t of tasks) {
     const own = known.get(t.id);
