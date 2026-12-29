@@ -661,6 +661,11 @@ test("blocked-not-counted: what shows nothing of the commit does not count as a 
     date: bash("date", "Tue", false),
     "date with a format": bash("date '+%H:%M:%S'", "10:00:00", false),
     "pwd, echo and date": bash("pwd; echo start && date", "/x", false),
+    ...Object.fromEntries([
+      "date 2>&1", "date 2>/dev/null", "date &>/dev/null", "date || true", "date > /tmp/start", "TZ=Asia/Seoul date", "env TZ='Asia/Seoul' date +%s", "/bin/date",
+      "cd /w", "cd /w && date", "cd \"/w x\"; pwd", "echo 'a; b'", "echo \"a && b\"", "START=$(date)", "START=`date +%s`; echo \"start $START ${HOME}\"", "echo \"now: $(date)\"",
+      "(date)", "{ date; }", "# the time\ndate", "date\n",
+    ].map((command) => [command, bash(command, "Tue", false)])),
   })) {
     const { res } = await review(after([...looks, ...REFUSED_CALLS]));
     assert.deepEqual([res.ok, res.noAnswer], [false, "blocked"], name);
@@ -674,7 +679,10 @@ test("blocked-not-counted: one look at the commit, or none tried, counts as befo
     "a file was read": [...REFUSED_CALLS, ...read([{ type: "text", text: "1 x" }], false)],
     "a test command failed": [...REFUSED_CALLS, ...bash("npm test", "Exit code 1\n1 failing")],
     "date together with a look": [...bash("date; git show --stat", "Tue", false), ...REFUSED_CALLS],
-    "echo of what a command says": [...bash("echo $(git log -1)", "abc", false), ...REFUSED_CALLS],
+    ...Object.fromEntries([
+      "echo $(git log -1)", "echo \"$(git show \"HEAD\")\"", "echo `git log -1`", "X=$(git diff); echo \"$X\"", "cd /w && git diff", "cd /w; ls", "TZ=UTC git log -1", "date | cat - a.js", "echo $(<a.js)",
+      "echo \"${X:-$(git log -1)}\"", "date & git show", "git show 2>/dev/null", "echo a > /tmp/x; cat a.js", "dates", "(cd /w && npm test)",
+    ].map((command) => [command, [...bash(command, "abc", false), ...REFUSED_CALLS]])),
     "no tool was called": [],
     "only another tool failed": call("ToolSearch", { query: "x" }, "nope"),
     "the answer was refused once": call("StructuredOutput", {}, "Output does not match required schema"),
@@ -738,6 +746,33 @@ test("blocked-told: the seat is reviewed again, and the leader hears who was ref
   assert.match(told[1], /Do not loosen a guard, a hook or a setting/);
   assert.match(told[1], /BLOCKED/);
   for (const all of [told.join(""), text, JSON.stringify([task, r.answers])]) assert.doesNotMatch(all, new RegExp(SECRET));
+});
+
+test("blocked-told: a refusal in a form that is known keeps no word of the refused call either", LIMIT, async () => {
+  const by = (words, tool = "Bash") => `PreToolUse:${tool} hook error: [my-hook]: ${words}`;
+  const auto = (label) => `Permission for this action was denied by the Claude Code auto mode classifier. Reason: [${label}].`;
+  const command = `vercel --token hunter --cwd /x/${SECRET} deploy ${SECRET}`;
+  const quoting = {
+    "another hook": [by(`refused command: ${command}`), "refused by a hook that is not pmaster's"],
+    "another hook with a name like ours": [by(`my guard blocked: ${command}`), "refused by a hook that is not pmaster's"],
+    "the auto mode": [auto(`Ran ${command}`), "auto mode classifier"],
+    "the auto mode, in small letters": [auto("vercel with hunter"), "auto mode classifier"],
+    "the auto mode's own label": [auto("Destructive or Unwanted Actions"), "auto mode classifier: Destructive or Unwanted Actions"],
+    "pmaster's guard": [by("agent-flow guard blocked: vercel hunter is a deploy or publish command (needs a person). Protected paths, merges and deploys are changed by a person through review."), "guard: … is a deploy or publish command (needs a person)"],
+    "pmaster's guard with a path": [by(`agent-flow guard blocked: redirect writes a protected path (/x/${SECRET}). Protected paths, merges and deploys are changed by a person through review.`), "guard: redirect writes a protected path (…)"],
+  };
+  for (const [name, [words, reason]] of Object.entries(quoting)) {
+    const { res } = await review(after(bash(command, words)));
+    assert.deepEqual(res.toolBlocks, [{ tool: "Bash", path: null, reason }], name);
+  }
+  const grep = await review(after(call("Grep", { pattern: "hunter", glob: `*.${SECRET}` }, by(`agent-flow guard blocked: Grep on a .env file (*.${SECRET} hunter) is not allowed (secrets).`, "Grep"))));
+  assert.deepEqual(grep.res.toolBlocks, [{ tool: "Grep", path: null, reason: "guard: Grep on a .env file (…) is not allowed (secrets)." }]);
+  const looks = Object.values(quoting).flatMap(([words]) => bash(command, words));
+  const { r, task, text, told } = await runTaskWith({ rounds: 4 }, ...[1, 2, 3, 4, 5, 6].map(() => after(looks, NOTHING)));
+  assert.equal(task.status, "held", task.heldReason);
+  const { body } = buildReport({ ...r.run, status: "done", startedAt: "2026-12-29T00:00:00Z", endedAt: "2026-12-29T01:00:00Z" }, { repo: "o/r", publicRepo: true });
+  assert.match(told[1], /a hook that is not pmaster's/);
+  for (const all of [told.join(""), text, body, JSON.stringify([task, r.answers])]) assert.doesNotMatch(all, new RegExp(`${SECRET}|hunter`));
 });
 
 test("blocked-told: the third round in a row holds the task, whatever the findings are called, and the report names the calls", LIMIT, async () => {
