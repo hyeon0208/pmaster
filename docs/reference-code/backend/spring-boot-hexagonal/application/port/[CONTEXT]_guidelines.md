@@ -11,6 +11,7 @@ interface ProfileStore {
 }
 ```
 
+- Keep every port in a folder named `port`: `application/port`, or `application/refund/port` when a feature groups its use cases. The check knows a port by that folder.
 - Only the outgoing side has ports. A controller calls the service class itself.
 - A port takes and returns domain objects or plain values, never an entity, `Page`, `ResponseEntity` or a type of a vendor's SDK. For a page of results, take the size and the last id and return a list.
 - A port hides an outside call from whoever reads the service. Do not call a payment or another outside service through one while a transaction is open.

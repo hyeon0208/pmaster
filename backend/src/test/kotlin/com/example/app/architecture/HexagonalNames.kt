@@ -1,0 +1,143 @@
+package com.example.app.architecture
+
+import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
+import java.io.File
+import java.util.jar.JarFile
+
+/** The names a file uses with their package: those it imports, and those it writes in full. */
+class HexagonalNames(
+    private val file: KoFileDeclaration,
+    private val rootPackage: String,
+) {
+    /** The code without comments, text and backticks, with each name on one line. */
+    val code: String = KotlinCode(file.text).read().replace("..", " ").replace(Regex("""\s*\.\s*"""), ".")
+
+    fun all(): List<String> =
+        file.imports.map { it.name.replace("`", "").removeSuffix(".*") } +
+            dottedName.findAll(code.replaceFirst(Regex("""\bpackage\s[^\n;]*"""), "")).mapNotNull { withPackage(it.value) }
+
+    /** The part of a dotted name up to its class or function, or null for a value such as order.item.name. */
+    private fun withPackage(dotted: String): String? {
+        if (dotted.startsWith("$rootPackage.")) return upToClass(dotted, from = rootPackage.count { it == '.' } + 1)
+        val parts = dotted.split(".")
+        val classAt = parts.indexOfFirst { it.first().isUpperCase() }
+        if (classAt == 0 || parts.first() in listOf("this", "super")) return null
+        // Only a package can stand before a class. A name in capitals may be a constant of a value: order.limits.MAX.
+        if (classAt > 0 && parts[classAt].any { it.isLowerCase() }) return upToClass(dotted, classAt)
+        val packageSize = (parts.size - 1 downTo 1).find { parts.take(it).joinToString(".") in packages } ?: return null
+        return parts.take(packageSize + 1).joinToString(".")
+    }
+
+    private fun upToClass(
+        dotted: String,
+        from: Int,
+    ): String {
+        val parts = dotted.split(".")
+        val classAt = (from until parts.size).find { parts[it].first().isUpperCase() } ?: parts.lastIndex
+        return parts.take(classAt + 1).joinToString(".")
+    }
+
+    private companion object {
+        val dottedName = Regex("""(?<![\p{L}\p{N}_.])[\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{N}_]*)+""")
+
+        /** Every package of the JDK and of the libraries this service is tested with. */
+        val packages: Set<String> by lazy {
+            val jars = System.getProperty("java.class.path").split(File.pathSeparator).map(::File).filter { it.isFile && it.extension == "jar" }
+            jars.flatMap(::packagesIn).toSet() + ModuleLayer.boot().modules().flatMap { it.packages }
+        }
+
+        fun packagesIn(jar: File): Set<String> =
+            JarFile(jar).use { opened ->
+                opened.entries().asSequence().map { it.name }.filter { it.endsWith(".class") }
+                    .map { it.substringBeforeLast("/", "").replace("/", ".") }.toSet()
+            }
+    }
+}
+
+/** Reads Kotlin text and leaves out what is not code: comments, and text except the code in its templates. */
+private class KotlinCode(
+    private val text: String,
+) {
+    private val code = StringBuilder()
+    private var at = 0
+
+    fun read(): String {
+        while (at < text.length) readCode()
+        return code.toString()
+    }
+
+    /** Reads to the end, or past the brace that closes the template this code is in. */
+    private fun readCode() {
+        var openBraces = 0
+        while (at < text.length) {
+            val next = text[at]
+            when {
+                isNext("//") -> skipTo(text.indexOf('\n', at))
+                isNext("/*") -> skipComment()
+                next == '"' -> readText()
+                next == '\'' -> skipTo(at + (character.matchAt(text, at)?.value?.length ?: 1))
+                next == '`' -> readQuotedName()
+                next == '}' && openBraces == 0 -> return skipTo(at + 1)
+                else -> {
+                    if (next == '{') openBraces++
+                    if (next == '}') openBraces--
+                    code.append(next)
+                    at++
+                }
+            }
+        }
+    }
+
+    private fun readText() {
+        val templateStart = "$".repeat(code.takeLastWhile { it == '$' }.length.coerceAtLeast(1)) + "{"
+        val end = if (isNext(LONG_QUOTE)) LONG_QUOTE else "\""
+        at += end.length
+        while (at < text.length && !isNext(end)) {
+            when {
+                isNext(templateStart) -> {
+                    at += templateStart.length
+                    code.append(' ')
+                    readCode()
+                    code.append(' ')
+                }
+                end != LONG_QUOTE && isNext("\\") -> at += 2
+                else -> at++
+            }
+        }
+        at += end.length
+        // Long text may end with quotes of its own.
+        while (end == LONG_QUOTE && isNext("\"")) at++
+        code.append(' ')
+    }
+
+    /** Comments lie in each other in Kotlin. */
+    private fun skipComment() {
+        var open = 0
+        do {
+            when {
+                isNext("/*") -> open++.also { at += 2 }
+                isNext("*/") -> open--.also { at += 2 }
+                else -> at++
+            }
+        } while (open > 0 && at < text.length)
+        code.append(' ')
+    }
+
+    private fun readQuotedName() {
+        val end = text.indexOf('`', at + 1)
+        code.append(text, at + 1, if (end < 0) text.length else end)
+        skipTo(if (end < 0) end else end + 1)
+    }
+
+    private fun isNext(expected: String) = text.startsWith(expected, at)
+
+    /** A negative place is the end: what was looked for is not there. */
+    private fun skipTo(place: Int) {
+        at = if (place < 0) text.length else place
+    }
+
+    private companion object {
+        const val LONG_QUOTE = "\"\"\""
+        val character = Regex("""'(?:\\.[^']*|[^'\\])'""")
+    }
+}

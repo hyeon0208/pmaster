@@ -2,6 +2,7 @@ package com.example.app.architecture
 
 import com.lemonappdev.konsist.api.container.KoScope
 import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
+import com.lemonappdev.konsist.api.provider.KoNameProvider
 
 /**
  * The core of a feature (order/{domain, application}) apart from its links to the outside (order/adapter/{in, out}).
@@ -21,14 +22,18 @@ object Hexagonal : FolderRules(
 
     /** Database code a controller could reach past the core with. */
     private val webMayNotUse =
-        listOf("jakarta.persistence.", "java.sql.", "javax.sql.", "org.hibernate.", "org.springframework.jdbc.", "org.springframework.orm.", "org.springframework.data.jpa.", "org.springframework.data.repository.")
+        listOf(
+            "jakarta.persistence.", "java.sql.", "javax.sql.", "com.querydsl.", "com.zaxxer.hikari.", "org.hibernate.", "org.jooq.",
+            "org.springframework.data.jdbc.", "org.springframework.data.jpa.", "org.springframework.data.repository.", "org.springframework.jdbc.", "org.springframework.orm.",
+        )
 
     /** The only classes of support the core may use. They keep to the rules of the domain themselves. */
     private val sharedWithCore = listOf("support/error/BusinessException", "support/error/ErrorCode")
 
     private const val TO_PORT =
         "Put it behind an interface in <feature>/application/port/ and implement that in <feature>/adapter/out/. " +
-            "A library that only calculates may be added to the list in Hexagonal.kt when a person approves it."
+            "A library that only calculates or formats may be added to the list in Hexagonal.kt when a person approves it."
+    private const val TO_SHARED = "The core may use only BusinessException and ErrorCode of support, each imported by name. $TO_PORT"
     private const val TO_APPLICATION = "Move this class to <feature>/application/, or what it needs to <feature>/domain/."
     private const val TO_SERVICE = "Call a service in <feature>/application/ of the feature that owns it instead: it holds the rules and the transaction."
     private const val TO_DOMAIN = "Pass domain objects: a link to the outside does not know the one on the other side."
@@ -36,11 +41,42 @@ object Hexagonal : FolderRules(
 
     fun forbiddenUses(scope: KoScope): List<String> {
         val start = startOf(scope) ?: return listOf(NO_START)
-        return scope.files.mapNotNull { file ->
-            val path = file.path.removePrefix("${start.root}/").removeSuffix(".kt")
-            namesIn(file, start.rootPackage).firstNotNullOfOrNull { name ->
-                fixFor(path, name, start.rootPackage)?.let { "${file.path}: ${layerOf(path)} code uses `$name`. $it" }
+        val files = scope.files.map { SourceFile(it, start) }
+        val databaseInSupport = files.filter { it.usesDatabaseInSupport() }.flatMap { it.declared() }
+        return files.mapNotNull { file ->
+            (file.names + file.namesBesideIt(files)).firstNotNullOfOrNull { name ->
+                fixFor(file.path, name, start.rootPackage, databaseInSupport)
+                    ?.let { "${file.fullPath}: ${layerOf(file.path)} code uses `$name`. $it" }
             }
+        }
+    }
+
+    private class SourceFile(
+        private val file: KoFileDeclaration,
+        start: Start,
+    ) {
+        val fullPath = file.path
+        val path = fullPath.removePrefix("${start.root}/").removeSuffix(".kt")
+        private val folder = path.substringBeforeLast("/", "")
+        private val packageName = "${start.rootPackage}.${folder.replace("/", ".")}"
+        private val read = HexagonalNames(file, start.rootPackage)
+        val names = read.all()
+
+        fun usesDatabaseInSupport() = path.startsWith("support/") && names.any { isListed(webMayNotUse, it) }
+
+        /** The full names of what this file declares at its top level. */
+        fun declared(): List<String> =
+            (file.classesAndInterfacesAndObjects(includeNested = false) + file.functions(includeNested = false) + file.properties(includeNested = false) + file.typeAliases)
+                .map { "$packageName.${(it as KoNameProvider).name}" }
+
+        /**
+         * A file uses what lies in its own folder without an import. Only in support/error does that matter: the folder has
+         * what the core may use beside what it may not. In every other folder all files are of one layer.
+         */
+        fun namesBesideIt(files: List<SourceFile>): List<String> {
+            if (path !in sharedWithCore) return emptyList()
+            return files.filter { it.folder == folder && it.path !in sharedWithCore }.flatMap { it.declared() }
+                .filter { Regex("""\b${Regex.escape(it.substringAfterLast("."))}\b""").containsMatchIn(read.code) }
         }
     }
 
@@ -56,18 +92,22 @@ object Hexagonal : FolderRules(
         path: String,
         name: String,
         rootPackage: String,
+        databaseInSupport: List<String>,
     ): String? {
         if (!name.startsWith("$rootPackage.")) return fixForLibrary(layerOf(path), name)
         val usedPath = name.removePrefix("$rootPackage.").replace(".", "/")
         val used = layerOf(usedPath)
+        // Not in a folder and in lower case, it is a value: the root package may have a short name such as shop.
+        if (used == null && name.substringAfterLast(".").first().isLowerCase()) return null
         val isCore = used == "domain" || used == "application"
-        val isPort = usedPath.split("/").drop(1).take(2) == listOf("application", "port")
+        val isPort = used == "application" && "port" in usedPath.split("/").drop(2)
         val isOtherFeature = usedPath.substringBefore("/") != path.substringBefore("/")
+        val toCore = if (used == "support") TO_SHARED else TO_PORT.takeUnless { isCore }
         return when (layerOf(path)) {
-            "domain" -> if (used == "application") TO_APPLICATION else TO_PORT.takeUnless { isCore }
-            "application" -> if (isPort && isOtherFeature) TO_SERVICE else TO_PORT.takeUnless { isCore }
-            "adapter/in" -> TO_SERVICE.takeIf { isPort || used == "adapter/out" }
-            "adapter/out" -> if (used == "adapter/in") TO_DOMAIN else TO_SERVICE.takeIf { isPort && isOtherFeature }
+            "domain" -> if (used == "application") TO_APPLICATION else toCore
+            "application" -> if (isPort && isOtherFeature) TO_SERVICE else toCore
+            "adapter/in" -> TO_SERVICE.takeIf { isPort || used == "adapter/out" || databaseInSupport.any { "$it.".startsWith("$name.") } }
+            "adapter/out" -> if (used == "adapter/in") TO_DOMAIN else TO_SERVICE.takeIf { isOtherFeature && (isPort || used == "adapter/out") }
             "support" -> TO_FEATURE.takeUnless { usedPath.startsWith("support/") }
             else -> null
         }
@@ -78,8 +118,8 @@ object Hexagonal : FolderRules(
         name: String,
     ): String? =
         when (layer) {
-            "domain" -> TO_PORT.takeUnless { isListed(domainMayUse, name) }
-            "application" -> TO_PORT.takeUnless { isListed(applicationMayUse, name) }
+            "domain" -> TO_PORT.takeUnless { isListed(domainMayUse, name) || needsNoImport(name) }
+            "application" -> TO_PORT.takeUnless { isListed(applicationMayUse, name) || needsNoImport(name) }
             "adapter/in" -> TO_SERVICE.takeIf { isListed(webMayNotUse, name) }
             else -> null
         }
@@ -90,18 +130,6 @@ object Hexagonal : FolderRules(
         name: String,
     ) = list.any { if (it.endsWith(".")) "$name.".startsWith(it) else name == it }
 
-    private val notCode = Regex("\"\"\"[\\s\\S]*?\"\"\"|\"(?:\\\\.|[^\"\\\\\\n])*\"|/\\*[\\s\\S]*?\\*/|//.*")
-
-    /** What a file imports, and the classes it names in full without an import. */
-    private fun namesIn(
-        file: KoFileDeclaration,
-        rootPackage: String,
-    ): List<String> {
-        val inFull = Regex("""(?<![\w.])(?:${Regex.escape(rootPackage)}|java|javax|jakarta|org|com|io|net|kotlinx)(?:\.[a-z]\w*)+\.[A-Z]\w*""")
-        val code =
-            notCode.replace(file.text, " ").replace("`", "").lines()
-                .filterNot { it.startsWith("import ") || it.startsWith("package ") }
-                .joinToString("\n")
-        return file.imports.map { it.name.replace("`", "").removeSuffix(".*") } + inFull.findAll(code).map { it.value }
-    }
+    /** Every Kotlin file sees the classes of java.lang itself. */
+    private fun needsNoImport(name: String) = name.substringBeforeLast(".") == "java.lang"
 }

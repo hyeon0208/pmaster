@@ -61,7 +61,7 @@ Spring Boot 서버는 폴더 구조를 고른다. 고른 것이 서버 앱의 `s
 | `hexagonal` | `order/{domain,application/port,adapter/in,adapter/out}` | 같은 방법. 따로 쓴 지침은 `spring-boot-hexagonal/`에 있고, `ErrorCode`와 `GlobalExceptionHandler`의 몇 줄도 표로 바꿈 |
 
 - 원본 지침에서 폴더를 말하는 문장을 고치면 그 표도 고친다. 표의 문장이 원본에 정확히 한 번 없으면 만들기가 실패한다.
-- 폴더 검사는 서버 테스트의 `StructureTest`다(`FolderRules.kt`). 컨트롤러, 서비스, 엔티티, 저장소를 애너테이션과 부모로 알아보고, 옮길 폴더를 말한다. `hexagonal`에서는 핵심(`domain`, `application`)이 허용 목록에 없는 것을 가져다 쓰는지와 연결끼리의 방향도 본다(`Hexagonal.kt`). Kotlin 파일만 본다.
+- 폴더 검사는 서버 테스트의 `StructureTest`다(`FolderRules.kt`). 컨트롤러, 서비스, 엔티티, 저장소를 애너테이션과 부모로 알아보고, 옮길 폴더를 말한다. `hexagonal`에서는 핵심(`domain`, `application`)이 허용 목록에 없는 것을 가져다 쓰는지와 연결끼리의 방향도 본다(`Hexagonal.kt`, 이름을 찾는 것은 `HexagonalNames.kt`). Kotlin 파일만 본다.
 - 만들 때 쓰는 파일은 git이 아는 것뿐이다. 지침이나 검사 파일을 새로 만들면 `git add`를 해야 테스트가 만드는 프로젝트에 들어간다.
 - 값은 만들 때의 기록이다. 바꿔도 코드와 검사는 그대로다. 업데이트는 값을 더하지 않고, 연결한 프로젝트에는 묻지 않는다.
 

@@ -25,13 +25,17 @@ description: Read when you wonder what the core of a hexagonal project may impor
 ## 결정
 
 - 목록은 `Hexagonal.kt`에 있다. `domain`은 Kotlin 표준, `java.time`, `java.util`, `java.math`, 다른 도메인. `application`은 거기에 `application`, `@Service`, 트랜잭션, 로그. 둘 다 `support`에서는 `BusinessException`과 `ErrorCode`만 쓰고, 그 두 파일도 도메인의 규칙으로 본다. 계산만 하는 라이브러리는 사람이 승인하면 넣는다.
-- `adapter/in`은 포트, `adapter/out`, JPA, JDBC를 쓰지 못한다. `adapter/out`은 `adapter/in`을 쓰지 못한다. 다른 기능의 도메인과 서비스는 쓸 수 있지만 포트는 쓸 수 없다. `support`는 기능의 코드를 쓰지 못한다.
+- `adapter/in`은 포트, `adapter/out`, JPA, JDBC를 쓰지 못한다. `adapter/out`은 `adapter/in`을 쓰지 못한다. 다른 기능의 도메인과 서비스는 쓸 수 있지만 포트와 `adapter/out`(저장소, 엔티티)은 쓸 수 없다. 포트만 막으면 그 뒤의 저장소를 바로 쓰는 길이 남는다. 다른 기능의 행은 엔티티가 아니라 id로 가리킨다. `support`는 기능의 코드를 쓰지 못하고, 컨트롤러는 DB 코드를 쓰는 `support`의 클래스를 쓰지 못한다.
+- 포트는 `application` 아래 어디든 `port` 폴더에 있는 것이다.
+- import 없이 쓴 이름은 `HexagonalNames.kt`가 찾는다. 주석과 글을 빼고 글 속의 `${}` 코드는 남긴 뒤, 클래스 앞의 소문자 이름은 모두 package로 본다. 소문자로 끝나는 이름(함수)은 테스트가 쓰는 라이브러리에 실제로 있는 package일 때만 센다. 맨 앞 이름의 목록(`org`, `com`)으로 찾으면 목록에 없는 라이브러리를 놓친다. Kotlin 컴파일러로 읽는 방법은 새 의존성이라 고르지 않았다.
+- 같은 폴더의 것은 import 없이 쓸 수 있다. 핵심에 열어 둔 두 예외 파일만 옆 파일이 다른 층이므로, 옆 파일에서 선언한 이름을 쓰는지도 본다.
 - `adapter/in`과 `adapter/out` 아래의 폴더 이름은 자유다. 연결하는 것마다 이름이 다르다.
 - 만드는 법은 0058의 표를 그대로 쓴다. 도메인, DB 연결, 포트, 예시 폴더의 지침만 `docs/reference-code/backend/spring-boot-hexagonal/`에 따로 쓴다. 0058은 이 구조를 따로 판단하라고 했고, 공통 규칙(트랜잭션, 비밀값, 테스트)이 같은 글로 남는 쪽이 나았다.
 
 ## 결과
 
 - 저장할 때 있던 엔티티를 읽어 값을 옮기는 코드를 기능마다 쓴다. 엔티티를 새로 만들어 저장하면 만든 시각이 사라진다.
-- 검사는 Kotlin 파일의 import와 전체 이름만 본다. 같은 프로젝트의 Java 파일과 리플렉션은 보지 않는다.
+- 검사는 Kotlin 파일에 적힌 이름만 본다. 같은 프로젝트의 Java 파일, 리플렉션, 부른 함수가 돌려준 값의 타입은 보지 않는다. `java.lang`의 클래스는 어디서나 import 없이 쓸 수 있으므로 막지 않는다.
+- 컨트롤러가 쓰지 못하는 DB 라이브러리는 목록이다(`webMayNotUse`). 새 DB 라이브러리를 더하면 이 목록에도 넣는다. `port` 폴더 밖에 둔 인터페이스는 포트로 보지 않는다.
 - 서비스를 거치게 할 뿐, 서비스가 권한을 확인하는지는 모른다.
 - 있던 프로젝트와 다른 두 구조의 프로젝트는 그대로다. 요청·응답 지침의 예시에서 틀린 이름 하나(`ProfileSaveResponse`)만 새 프로젝트에서 고쳐진다.

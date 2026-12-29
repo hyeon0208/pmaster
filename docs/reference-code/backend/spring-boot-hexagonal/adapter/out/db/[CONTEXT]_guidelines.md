@@ -40,4 +40,6 @@ class DbProfileStore(
 
 To change what is stored, read its entity and copy the values that may change. A new entity with the same id would lose `createdAt` and every column the domain does not know. When the row is gone, fail instead of making it again.
 
+Point to a row of another feature by its id (`val memberId: Long`), not by its entity, and get its data from that feature's service: its entities and repositories are closed to other features.
+
 Complex queries use the JPA approach currently chosen, behind the same port.

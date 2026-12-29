@@ -9,9 +9,9 @@ const GUIDES = "docs/reference-code/backend/spring-boot/";
 const ownGuidesOf = (structure) => `docs/reference-code/backend/spring-boot-${structure}/`;
 const CONTEXT = "[CONTEXT]_guidelines.md", IGNORE = "[IGNORE]_deprecated.md";
 
-// The check of each structure: its class in the architecture tests; the folder of its fixtures has the structure's name.
+// The check of each structure: the name its files in the architecture tests begin with; the folder of its fixtures has the structure's name.
 const CHECKS = { "feature-layered": "FeatureLayered", hexagonal: "Hexagonal", layered: "Layered" };
-const isCheckOf = (structure, f) => new RegExp(`^backend/src/test/.*/architecture/(${CHECKS[structure]}(FixtureTest)?\\.kt$|${structure}/)`).test(f);
+const isCheckOf = (structure, f) => new RegExp(`^backend/src/test/.*/architecture/(${CHECKS[structure]}\\w*\\.kt$|${structure}/)`).test(f);
 
 const LAYERED = {
   code: [["health/api/", "controller/"], ["health/application/dto/", "dto/"]],
@@ -47,7 +47,7 @@ const HEXAGONAL = {
         "Under each domain's top-level package, keep the core, `domain` and `application` (with `application.port`), apart from its links to the outside, `adapter.in` and `adapter.out`. The core knows neither the database nor the web, so either can change without it. Each link has a folder named after what it connects to (`web`, `db`, `payment`). `in` is a Kotlin keyword, so `package` and `import` lines have it in backticks: ``adapter.`in`.web``."],
       [FOLDER_CHECK, FOLDER_CHECK
         + "| The core uses only itself, `BusinessException`, `ErrorCode` and the libraries listed in `Hexagonal.kt`; anything else goes behind a port. A person approves a new entry of the list | Konsist test | `StructureTest.kt`, `Hexagonal.kt` in the same folder |\n"
-        + "| `adapter.in` calls a service: no port, `adapter.out`, JPA or JDBC. `adapter.out` does not use `adapter.in`. The port of another feature is closed, and `support` uses no feature | Konsist test | same files |\n"],
+        + "| `adapter.in` calls a service: no port, `adapter.out`, JPA or JDBC. `adapter.out` does not use `adapter.in`. The ports and `adapter.out` of another feature are closed, and `support` uses no feature | Konsist test | same files |\n"],
     ],
     [`adapter/in/web/${CONTEXT}`]: [
       ["# API Context", "# Web Adapter Context"],

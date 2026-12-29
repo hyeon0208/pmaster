@@ -45,6 +45,7 @@ class HexagonalFixtureTest : BehaviorSpec() {
             "alias/domain/Renamed.kt" to ("jakarta.persistence.Column" to port),
             "links/application/OrderSaver.kt" to ("com.acme.domain.links.adapter.out.db.DbOrderStore" to port),
             "links/domain/OrderAnswer.kt" to ("com.acme.domain.links.adapter.in.web.dto.OrderResponse" to port),
+            "links/domain/OrderStart.kt" to ("com.acme.domain.ShopApplication" to port),
             "upward/domain/OrderRules.kt" to ("com.acme.domain.upward.application.OrderWriteService" to "Move this class to <feature>/application/"),
             "service/domain/OrderSteps.kt" to ("org.springframework.stereotype.Component" to port),
             "shared/application/Audited.kt" to ("com.acme.domain.support.domain.BaseEntity" to port),
@@ -54,11 +55,28 @@ class HexagonalFixtureTest : BehaviorSpec() {
             "named/application/WebByFullName.kt" to ("org.springframework.web.client.RestClient" to port),
             "named/domain/LinkByFullName.kt" to ("com.acme.domain.named.adapter.out.db.DbOrderStore" to port),
             "named/adapter/in/web/PortByFullName.kt" to ("com.acme.domain.named.application.port.OrderStore" to service),
+            "named/application/HttpByFullName.kt" to ("okhttp3.OkHttpClient" to port),
+            "named/application/PaymentByFullName.kt" to ("kr.toss.sdk.TossClient" to port),
+            "named/domain/FilesByFullName.kt" to ("software.amazon.awssdk.services.s3.S3Client" to port),
+            "named/domain/AddressByFullName.kt" to ("java.net.URI" to port),
+            "named/application/FunctionOfAdapter.kt" to ("com.acme.domain.named.adapter.out.db.saveNow" to port),
+            "named/application/FunctionOfLibrary.kt" to ("org.springframework.boot.runApplication" to port),
+            "named/application/InText.kt" to ("org.springframework.web.client.RestClient" to port),
+            "named/application/InLongText.kt" to ("org.springframework.web.client.RestClient" to port),
+            "named/application/OverLines.kt" to ("org.springframework.web.client.RestClient" to port),
+            "named/application/AfterQuote.kt" to ("java.sql.Connection" to port),
+            "shared/domain/AllOfErrors.kt" to ("com.acme.domain.support.error" to "each imported by name"),
             "sideways/adapter/in/web/ShortcutToDb.kt" to ("com.acme.domain.sideways.adapter.out.db.DbOrderStore" to service),
             "sideways/adapter/in/web/ShortcutToPort.kt" to ("com.acme.domain.sideways.application.port.OrderStore" to service),
             "sideways/adapter/out/db/OrderFromWeb.kt" to ("com.acme.domain.sideways.adapter.in.web.dto.OrderResponse" to "Pass domain objects"),
             "direct/adapter/in/web/OrdersFromJpa.kt" to ("jakarta.persistence.EntityManager" to service),
             "direct/adapter/in/web/OrdersFromJdbc.kt" to ("org.springframework.jdbc.core.simple.JdbcClient" to service),
+            "direct/adapter/in/web/OrdersFromQuerydsl.kt" to ("com.querydsl.jpa.impl.JPAQueryFactory" to service),
+            "direct/adapter/in/web/OrdersFromDataJdbc.kt" to ("org.springframework.data.jdbc.core.JdbcAggregateTemplate" to service),
+            "direct/adapter/in/web/OrdersThroughSupport.kt" to ("com.acme.domain.support.db.Sql" to service),
+            "foreign/adapter/in/web/Refunds.kt" to ("com.acme.domain.payment.application.refund.port.RefundStore" to service),
+            "foreign/adapter/out/db/PaymentRows.kt" to ("com.acme.domain.payment.adapter.out.db.JpaPaymentRepository" to service),
+            "support/order/OrderPlacer.kt" to ("com.acme.domain.order.application.placeOrder" to "Move this class to the feature that needs it"),
             "foreign/application/PaymentSaver.kt" to ("com.acme.domain.payment.application.port.PaymentStore" to service),
             "foreign/adapter/out/db/PaymentCopy.kt" to ("com.acme.domain.payment.application.port" to service),
             "support/order/OrderFinder.kt" to ("com.acme.domain.order.adapter.out.db.DbOrderStore" to "Move this class to the feature that needs it"),
@@ -86,6 +104,14 @@ class HexagonalFixtureTest : BehaviorSpec() {
                         message shouldContain fix
                     }
                 }
+            }
+            then("핵심에 열어 둔 예외 파일이 옆의 웹 코드를 import 없이 써도 잡는다") {
+                val found = Hexagonal.forbiddenUses(fixture("same-package"))
+                found.map { it.substringAfter("/support/").substringBefore(". ") } shouldContainExactlyInAnyOrder
+                    listOf(
+                        "error/BusinessException.kt: domain code uses `com.acme.domain.support.error.GlobalExceptionHandler`",
+                        "error/ErrorCode.kt: domain code uses `com.acme.domain.support.error.statusOf`",
+                    )
             }
             then("바르게 만든 기능은 잡지 않는다") {
                 Hexagonal.misplacedFiles(fixture("good")).shouldBeEmpty()
