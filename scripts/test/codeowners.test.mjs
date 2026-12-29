@@ -58,7 +58,7 @@ test("adopted-codeowners: per-file lines for pmaster's scripts when adopted, the
 });
 
 // T-024: the ⚠ line in the permission prompt says "this change can turn a check off". Every file a check runs must
-// carry it: the hooks in .claude/settings.json, the git hooks, scripts/verify, audit-run, land and scripts/check-*, and
+// carry it: the hooks in .claude/settings.json and .codex/hooks.json, the git hooks, scripts/verify, audit-run, land and scripts/check-*, and
 // every file they load (static and dynamic imports, and .mjs paths they run). A new check file without ⚠ fails here.
 const git = (args) => spawnSync("git", args, { cwd: repo, encoding: "utf8" }).stdout.trim().split("\n").filter(Boolean);
 const tracked = new Set(git(["ls-files"]));
@@ -70,7 +70,7 @@ function checkFiles(root) {
   const read = (rel) => readFileSync(path.join(root, rel), "utf8");
   const top = (dir) => { try { return readdirSync(path.join(root, dir)).map((n) => `${dir}/${n}`).filter(isFile); } catch { return []; } };
   const entries = new Set(["scripts/verify", "scripts/audit-run", "scripts/land", ...top("scripts").filter((f) => /^scripts\/check-[^/]+$/.test(f))].filter(isFile));
-  for (const f of [".claude/settings.json", ...top(".githooks")].filter(isFile)) {
+  for (const f of [".claude/settings.json", ".codex/hooks.json", ...top(".githooks")].filter(isFile)) {
     for (const [m] of read(f).matchAll(/scripts\/[\w./-]*\w/g)) if (isFile(m)) entries.add(m);
   }
   const seen = new Set();

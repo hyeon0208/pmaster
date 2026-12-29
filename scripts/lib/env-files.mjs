@@ -193,10 +193,43 @@ export function envToolBlock(name, ti, ctx, pathFields) {
   return null;
 }
 
-// A Bash command that would let the agent pass for a person (pre-commit reads CLAUDECODE) or link to a .env file.
+// Whether a shell command reads or writes a .env file, by the names in it (codex-basic-flow: Codex has no file tools, so its
+// shell is judged as those are). Commands that only say or list names pass, and so does handing the file to a program
+// (--env-file). A slip guard: a name made up while it runs is not seen.
+const NAMES_ONLY = new Set(["echo", "printf", "ls", "test", "[", "[[", "find", "basename", "dirname"]);
+const GIT_SHOWS = new Set(["diff", "show", "log", "blame", "grep", "cat-file"]);
+const DOT_GLOB = /(^|\/)[.{][^/]*$/; // a shell's * does not match a leading dot
+export function envShellBlock(bin, args, cwd) {
+  if (NAMES_ONLY.has(bin) || (bin === "git" && !args.some((a) => GIT_SHOWS.has(a)))) return null;
+  const search = /^(e|f|r|z)?grep$|^rg$/.test(bin);
+  const pattern = search && !args.some((a) => /^(-[a-zA-Z]*e|--regexp|-[a-zA-Z]*f|--file)/.test(a)) ? args.findIndex((a) => !a.startsWith("-")) : -1;
+  const reaches = (w) => isEnvFile(w) || (isGlob(w) && DOT_GLOB.test(w) && globReachesEnv(w)) || isEnvFile(realOf(path.resolve(cwd, w)));
+  const hit = args.find((a, i) => i !== pattern && !/^--(env-file|exclude)/.test(a) && args[i - 1] !== "--env-file" && [a, a.replace(/^[\w-]+=/, "")].some((w) => w && reaches(w.replace(/^@/, ""))));
+  return hit ?? (search ? envSearched(bin, args, args.filter((a, i) => i !== pattern && !a.startsWith("-")), cwd) : null);
+}
+// A search of whole folders that opens the .env files in them; rg leaves out hidden files unless told not to.
+function envSearched(bin, args, operands, cwd) {
+  const letters = args.filter((a) => /^-[a-zA-Z.]+$/.test(a)).join("");
+  const whole = bin === "rg" ? /[.]|u.*u/.test(letters) || args.some((a) => /^--(hidden|unrestricted)$/.test(a)) : bin === "rgrep" || /[rR]/.test(letters) || args.some((a) => /^--(dereference-)?recursive$/.test(a));
+  const narrowed = args.some((a) => (/^--include=/.test(a) && !globReachesEnv(a.slice(10))) || (/^--exclude=/.test(a) && globReachesEnv(a.slice(10))));
+  if (!whole || narrowed) return null;
+  for (const o of operands.length ? operands : ["."]) {
+    try {
+      const [found] = statSync(path.resolve(cwd, o)).isDirectory() ? envFilesUnder(path.resolve(cwd, o)).all : [];
+      if (found) return path.join(o, found);
+    } catch {} // no such folder: nothing to read
+  }
+  return null;
+}
+
+// A Bash command that would let the agent pass for a person (pre-commit reads CLAUDECODE, and in Codex CODEX_THREAD_ID) or link to a .env file.
 // Quotes and backslashes are dropped first so CLAUDE""CODE and CLAUDE\CODE read as CLAUDECODE. A slip guard: a script
 // file or another language that edits its own environment is not seen.
-const SAY = "the pre-commit hook tells the agent's commits apart by CLAUDECODE";
+const MARK = "(?:CLAUDECODE|CODEX_THREAD_ID)";
+const IS_MARK = new RegExp(MARK);
+const SETS_MARK = new RegExp(`^${MARK}=`);
+const MARKS = "CLAUDECODE or CODEX_THREAD_ID";
+const SAY = "the pre-commit hook and the commands only a person runs tell the agent apart by them";
 // env's own options and assignments, up to the command it runs (`env A=1 sort -u "$f"`: -u there is sort's).
 function envOwn(args) {
   const own = [];
@@ -206,30 +239,30 @@ function envOwn(args) {
   }
   return own;
 }
-// A name the shell makes up (a variable, a substitution) may be CLAUDECODE.
+// A name the shell makes up (a variable, a substitution) may be one of them.
 const unsetsMadeUp = (own) => own.some((w, i) => /[$`]/.test(w) && (/^(-[a-zA-Z]*u|--unset)$/.test(own[i - 1] ?? "") || /^(--unset=|-[a-zA-Z]*u)/.test(w)));
-// Inline code (node -e, python -c, perl -e, ruby -e) that removes CLAUDECODE or gives it a value; reading it is fine.
+// Inline code (node -e, python -c, perl -e, ruby -e) that removes one of them or gives it a value; reading it is fine.
 // T-035: only code that names it. A joined string, a script file or a spawn with an empty environment is not seen.
-const REMOVES = [/\b(delete|del)\b[^;\n]*CLAUDECODE/, /\b(pop|unsetenv|delenv|delete|putenv)\s*\(\s*["']CLAUDECODE/, /CLAUDECODE["']?\s*[\]}]?\s*=(?![=~>])/, /CLAUDECODE["']?\s*:\s*(''|""|undefined|null)/];
+const REMOVES = [`\\b(delete|del)\\b[^;\\n]*${MARK}`, `\\b(pop|unsetenv|delenv|delete|putenv)\\s*\\(\\s*["']${MARK}`, `${MARK}["']?\\s*[\\]}]?\\s*=(?![=~>])`, `${MARK}["']?\\s*:\\s*(''|""|undefined|null)`].map((re) => new RegExp(re));
 export function envCodeBlock(bin, args) {
   if (!/^(node|nodejs|bun|deno|python[\d.]*|perl|ruby)$/.test(bin)) return null;
   const code = args.flatMap((a, i) => (/^(-[a-zA-Z]*[ecpE]|--eval|--print)$/.test(a) ? [args[i + 1] ?? ""] : /^(--eval=|-[ceE]\S)/.test(a) ? [a] : []));
-  return code.some((c) => REMOVES.some((re) => re.test(c))) ? `${bin} code that removes CLAUDECODE is not allowed (${SAY})` : null;
+  return code.some((c) => REMOVES.some((re) => re.test(c))) ? `${bin} code that removes ${MARKS} is not allowed (${SAY})` : null;
 }
 export function envBashBlock(command) {
   const flat = command.replace(/["'\\]/g, "");
   for (const seg of flat.split(/[;&|\n()]+/)) {
     const words = seg.trim().split(/\s+/).filter(Boolean);
-    if (words.some((w) => w.startsWith("CLAUDECODE=")) && !/^(grep|rg|ag|git)$/.test(path.basename(words[0] ?? ""))) return `setting CLAUDECODE is not allowed (${SAY})`;
+    if (words.some((w) => SETS_MARK.test(w)) && !/^(grep|rg|ag|git)$/.test(path.basename(words[0] ?? ""))) return `setting ${MARKS} is not allowed (${SAY})`;
     while (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0] ?? "")) words.shift();
     while (["sudo", "command", "builtin", "nohup", "time", "eval"].includes(words[0])) words.shift();
     const cmd = path.basename(words[0] ?? "");
     const args = words.slice(1);
-    const names = args.some((w) => /CLAUDECODE/.test(w));
-    if (cmd === "unset" && (names || args.some((w) => w.includes("$")))) return `unsetting CLAUDECODE is not allowed (${SAY})`;
-    if (cmd === "env" && (names || unsetsMadeUp(envOwn(args)) || args.some((w) => w === "-" || /^-[a-zA-Z]*i[a-zA-Z]*$/.test(w) || w === "--ignore-environment"))) return `env that removes CLAUDECODE is not allowed (${SAY})`;
-    if (["export", "declare", "typeset", "local", "readonly"].includes(cmd) && (names || args.some((w) => /[$`]/.test(w) && !w.includes("="))) && (cmd === "local" && names || args.some((w) => /^(-[a-zA-Z]*n|\+[a-zA-Z]*x)/.test(w)))) return `removing CLAUDECODE from the environment is not allowed (${SAY})`;
-    if (cmd === "exec" && args.some((w) => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(w))) return `exec -c clears CLAUDECODE (${SAY})`;
+    const names = args.some((w) => IS_MARK.test(w));
+    if (cmd === "unset" && (names || args.some((w) => w.includes("$")))) return `unsetting ${MARKS} is not allowed (${SAY})`;
+    if (cmd === "env" && (names || unsetsMadeUp(envOwn(args)) || args.some((w) => w === "-" || /^-[a-zA-Z]*i[a-zA-Z]*$/.test(w) || w === "--ignore-environment"))) return `env that removes ${MARKS} is not allowed (${SAY})`;
+    if (["export", "declare", "typeset", "local", "readonly"].includes(cmd) && (names || args.some((w) => /[$`]/.test(w) && !w.includes("="))) && (cmd === "local" && names || args.some((w) => /^(-[a-zA-Z]*n|\+[a-zA-Z]*x)/.test(w)))) return `removing ${MARKS} from the environment is not allowed (${SAY})`;
+    if (cmd === "exec" && args.some((w) => /^-[a-zA-Z]*c[a-zA-Z]*$/.test(w))) return `exec -c clears ${MARKS} (${SAY})`;
     if ((cmd === "ln" || cmd === "link") && args.some((w) => !w.startsWith("-") && (isEnvFile(w) || (isGlob(w) && globReachesEnv(w))))) return "linking to a .env file is not allowed (secrets)";
   }
   return null;

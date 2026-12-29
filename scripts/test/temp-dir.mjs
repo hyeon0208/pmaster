@@ -8,6 +8,8 @@ import path from "node:path";
 
 const own = realpathSync(mkdtempSync(path.join(tmpdir(), "pmt-")));
 process.env.TMPDIR = own;
+// The tests run the same in a session of Codex as anywhere else (codex-basic-flow).
+for (const name of ["CODEX_THREAD_ID", "CODEX_SESSION_ID"]) delete process.env[name];
 process.on("exit", () => {
   try {
     rmSync(own, { recursive: true, force: true, maxRetries: 3 });

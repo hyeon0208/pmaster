@@ -133,6 +133,17 @@ const ENTRIES = {
   },
   "scripts/lib/auto/hook.mjs UserPromptSubmit": { loads: ["scripts/lib/auto/state.mjs"], input: () => ({ prompt: "/pmx-auto status" }), did: /run-cut/ },
   "scripts/lib/auto/hook.mjs SessionStart": { loads: ["scripts/lib/auto/state.mjs"], did: /run-cut/ },
+  // Codex's hooks: an edit of a protected file, a patch to a wiki page, a session's start.
+  "scripts/lib/codex/hook.mjs PreToolUse": {
+    loads: ["scripts/lib/codex/record.mjs", "scripts/lib/guard.mjs", "scripts/lib/plan-gate.mjs", "scripts/lib/docs-guard.mjs"], status: 2, did: /git apply/,
+    input: () => ({ tool_name: "apply_patch", tool_input: { command: "*** Begin Patch\n*** Update File: scripts/lib/guard.mjs\n@@\n-a\n+b\n*** End Patch" } }),
+  },
+  "scripts/lib/codex/hook.mjs PostToolUse": {
+    loads: ["scripts/lib/docs-index.mjs"], spoil: { "docs/wiki/index.md": "<!-- pmaster:docs-index -->\n" },
+    input: () => ({ tool_name: "apply_patch", tool_input: { command: "*** Begin Patch\n*** Update File: docs/wiki/architecture/pmx-update.md\n@@\n-a\n+b\n*** End Patch" } }),
+    did: (dir) => readFileSync(path.join(dir, "docs/wiki/index.md"), "utf8").includes("pmx-update.md"),
+  },
+  "scripts/lib/codex/hook.mjs SessionStart": { loads: ["scripts/lib/codex/trace.mjs"], did: /docs\/wiki\/architecture\/pmx-update\.md/ },
   ".githooks/pre-commit": { loads: ["scripts/check-private.mjs", "scripts/check-secrets", "scripts/lib/env-files.mjs"], did: /no personal paths[\s\S]*gitleaks stub/ },
   ".githooks/pre-push": { loads: ["scripts/lib/guard.mjs", "scripts/check-secrets"], did: /gitleaks stub/ },
   "scripts/verify": { loads: ["scripts/lib/verify/main.mjs", "scripts/lib/verify/checks.mjs"], did: /VERIFIED[\s\S]*ran [1-9]\d* checks, 1 acceptance items/ },
@@ -201,10 +212,12 @@ writeJson(p.pending, { promptId: "p1", sessionId: "s1", lang: "ko", at: new Date
 
   const runs = []; // [key in ENTRIES, entry, command, input]
   const edit = { tool_name: "Edit", tool_input: { file_path: path.join(dir, "scripts/lib/guard.mjs"), old_string: "a", new_string: "b" } };
-  for (const [event, groups] of Object.entries(JSON.parse(readFileSync(path.join(repo, ".claude/settings.json"), "utf8")).hooks)) {
+  const hooks = [".claude/settings.json", ".codex/hooks.json"].flatMap((f) => Object.entries(JSON.parse(readFileSync(path.join(repo, f), "utf8")).hooks));
+  for (const [event, groups] of hooks) {
     for (const { command } of groups.flatMap((g) => g.hooks)) {
       const entry = /scripts\/[\w./-]*\w/.exec(command)?.[0];
       const key = ENTRIES[entry] ? entry : `${entry} ${event}`;
+      if (runs.some(([done]) => done === key)) continue; // Codex runs it too
       const input = { ...HOOK, cwd: dir, permission_mode: "default", hook_event_name: event, prompt: "/pmx-status", source: "startup", ...edit, ...ENTRIES[key]?.input?.(dir) };
       // auto/hook.mjs answers only a person's own window.
       const window = entry === "scripts/lib/auto/hook.mjs" ? "CLAUDE_CODE_ENTRYPOINT=cli CLAUDE_CODE_SESSION_ATTENDED=1 " : "";

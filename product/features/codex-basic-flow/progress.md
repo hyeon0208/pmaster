@@ -14,3 +14,12 @@ Codex CLI로 열어도 pmaster의 기획, 구현, 검증, 리뷰가 같은 검�
 - 2026-12-30 review: plan 2 reviewers, 21 findings (19 fixed)
 - 2026-12-30 approved: intent and acceptance (8 items) by 자율 작업
 - 2026-12-30 red: scripts/test/codex-flow.test.mjs의 테스트 30개(항목 8개)가 모두 실패함. .codex/hooks.json, scripts/lib/codex/, pmx-config reviewer가 아직 없음
+- 2026-12-30 decision: 자리의 이름은 Codex에서만 "Codex sub-agent"로 바꾸고 코드 안의 종류(`claude`)는 그대로 둠 — 자율 작업과 배정 규칙이 같은 값을 씀 (by 자율 작업)
+- 2026-12-30 decision: .codex/hooks.json은 자율 작업의 리더도 바꿀 수 없게 함(.claude/settings.json과 같음) — 자기 검사를 끌 수 있는 파일임. 이 작업의 파일을 다 쓴 뒤에 넣음 (by 자율 작업)
+- 2026-12-30 decision: 진짜 Codex를 부르는 시험은 테스트 묶음에 넣지 않고 손으로 돌려 기록함 — CI에 codex가 없고 버전마다 달라짐 (by 자율 작업)
+- 2026-12-30 build: 완료 기준 8개의 테스트 30개 통과. 진짜 codex-cli 0.163.0(macOS, 가짜 모델 서버, 이 저장소의 복사본)에서 보호 파일과 읽지 않은 문서로 막힘, 문서를 읽은 뒤 수정됨, 흔적이 남음, 신뢰하지 않은 hook이면 verify가 거절하는 까닭이 나옴을 봄
+- 2026-12-30 확인 못 함: 실제 모델을 쓰는 Codex 세션과 /hooks 화면에서 hook을 신뢰하는 것
+- 2026-12-30 확인 못 함: 로그인된 진짜 Claude를 부르는 리뷰. claude의 옵션과 `claude auth status`의 출력은 공식 문서로만 봄
+- 2026-12-30 확인 못 함: Console(API 요금)로 로그인한 Claude가 `authMethod`를 무엇으로 적는지. `claude.ai`로 적으면 API 요금으로 불릴 수 있음
+- 2026-12-30 확인 못 함: Linux와 Windows의 Codex, 데스크톱 앱과 IDE 확장, 0.163.0이 아닌 버전
+- 2026-12-30 wiki: docs/wiki/architecture/codex-sessions.md, docs/wiki/architecture/guard-commands.md, docs/wiki/architecture/protected-approval.md, docs/wiki/architecture/status-and-resume.md, docs/wiki/architecture/pmx-update.md, docs/wiki/architecture/pmx-update-safety.md, docs/wiki/architecture/autonomous-review.md, docs/wiki/policy/autonomous-merge.md, docs/wiki/decisions/guard.md, docs/adr/0067-codex-runs-the-same-checks.md

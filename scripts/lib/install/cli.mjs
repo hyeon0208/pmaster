@@ -43,7 +43,7 @@ if (args.answers) {
   try { raw = JSON.parse(readFileSync(args.answers, "utf8")); } catch (e) { fail(`${args.answers}: ${e.message}`, 2); }
 } else {
   if (!process.stdin.isTTY) fail("run it in a terminal for the wizard, or pass --answers <file> --out <folder>", 2);
-  if (isAgentSession()) fail("the setup screen is a person's, since it asks how far the AI may go: run it in a terminal outside Claude Code, or pass --answers <file> --out <folder>", 2);
+  if (isAgentSession()) fail("the setup screen is a person's, since it asks how far the AI may go: run it in a terminal outside Claude Code and Codex, or pass --answers <file> --out <folder>", 2);
   const login = spawnSync("gh", ["api", "user", "--jq", ".login"], { encoding: "utf8" });
   const { runWizard, stoppedText } = await import("./wizard.mjs");
   try {

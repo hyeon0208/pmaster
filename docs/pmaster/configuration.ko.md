@@ -11,7 +11,7 @@
 
 예전 키 `branchStrategy`, `mainAutoCommit`, `mainLanding`, `autoPush`(git 모드가 생기기 전)는 `check:config`에서 실패한다. 그때 똑같이 동작하는 `git` 블록과, 바꾸는 명령 `scripts/pmx-init --mode`를 보여 준다.
 
-**AI가 어디까지 해도 되나.** 사람이 Claude Code 밖의 터미널에서 `scripts/pmx-config ai`를 치면 질문 하나를 하고 아래 `git` 값을 정한다. 바뀐 것을 보여 주고 커밋할지 묻는다.
+**AI가 어디까지 해도 되나.** 사람이 Claude Code와 Codex 밖의 터미널에서 `scripts/pmx-config ai`를 치면 질문 하나를 하고 아래 `git` 값을 정한다. 바뀐 것을 보여 주고 커밋할지 묻는다.
 
 | 단계 | `aiLevel` | `needPR` | `autoCommit` | `autoPush` | `autoMerge` |
 |---|---|---|---|---|---|
@@ -25,7 +25,7 @@
 - `scripts/pmx-config auto`는 마지막 단계를 미리 골라 둔 같은 질문이다. `scripts/pmx-config auto on`과 `auto off`는 `git.autoMerge`만 바꾼다.
 - 새 프로젝트는 설치 화면에서 묻는다. 답변 파일(`scripts/pmx-init --answers`, `--adopt`와 함께 쓸 때도)에는 `aiLevel`을 혼자 또는 `mergeInto`와 함께 적는다. 이 값은 프로젝트에 남지 않고 `git` 블록이 남는다. 답변 파일의 `auto`는 거절한다. 머지는 사람만 켠다.
 
-**프로젝트를 GitHub에 올리기.** `scripts/pmx-config github [owner/name]`도 사람이 Claude Code 밖의 터미널에서 친다. 저장소 만들기, 첫 업로드, 보호 규칙 가운데 남은 것을 한다.
+**프로젝트를 GitHub에 올리기.** `scripts/pmx-config github [owner/name]`도 사람이 Claude Code와 Codex 밖의 터미널에서 친다. 저장소 만들기, 첫 업로드, 보호 규칙 가운데 남은 것을 한다.
 
 - `origin`이 없으면 비공개와 공개 중에 묻고(Enter는 비공개) `<내 로그인>/<폴더 이름>`이나 적어 준 `owner/name`을 만든다. 그 전에 커밋에 비밀 값이 있는지 보고, 있거나 볼 수 없으면 아무것도 만들지 않는다.
 - `main`이 이미 GitHub에 있으면 아무것도 올리지 않고 규칙만 건다. 규칙이 PR을 요구할지, 어떤 검사를 요구할지는 `git.needPR`과 GitHub에 있는 브랜치의 CI가 정한다. `mergeInto`가 `dev`이면 `dev`에도 규칙을 건다.
@@ -56,7 +56,7 @@
 | `verify.parallel` | 1~16의 정수나 `"auto"` | 1 | verify-parallel | `scripts/verify`가 완료 기준을 한꺼번에 몇 개 돌리나. `"auto"`: CPU 코어마다 하나, 많아야 6개. 기준들이 포트, DB, 빌드 폴더 같은 것을 함께 쓰면 1로 둔다 |
 | `verify.alone` | `feature/id`나 `feature/*`의 배열 | `[]` | verify-parallel | `verify.parallel`이 1보다 클 때도 옆에 다른 기준 없이 혼자 도는 기준(예: 시간을 재는 것) |
 | `adopted` | `true` | — | adopt-root-package | `scripts/pmx-init --adopt`가 적는다. 이런 프로젝트에서는 pmaster의 맨 위 스크립트와 `scripts/lib/`만 보호한다(앱의 다른 `scripts/` 파일은 고칠 수 있고, CODEOWNERS는 pmaster의 스크립트를 하나씩 적음). `scripts/verify`는 설정 검사와 문서 검사를 앱의 것인 루트 `package.json`을 거치지 않고 바로 돌린다 |
-| `committedEnvFiles` | `[".env.prod"]` | — | adopt-followup | 프로젝트가 일부러 커밋하는 `.env` 파일. 루트에서의 경로로 적는다. 사람이 커밋하면 `.githooks/pre-commit`과 `scripts/check-secrets`를 통과한다(프로젝트의 `.gitleaks.toml`은 그대로 적용됨). Claude Code에서 한 커밋(`CLAUDECODE`가 있음)은 거절하고, guard는 `CLAUDECODE`를 지우는 명령을 거절한다. guard는 agent의 Read, Grep, Edit, Write 도구를 모든 `.env` 파일에서 막고 이름을 댄 `git add`를 거절한다. 그것을 읽거나 쓰는 Bash 명령(`cat`, `echo >>`, `cp`)과 `git add -A`는 막지 못한다. 다른 `.env` 파일은 계속 거절한다 |
+| `committedEnvFiles` | `[".env.prod"]` | — | adopt-followup | 프로젝트가 일부러 커밋하는 `.env` 파일. 루트에서의 경로로 적는다. 사람이 커밋하면 `.githooks/pre-commit`과 `scripts/check-secrets`를 통과한다(프로젝트의 `.gitleaks.toml`은 그대로 적용됨). Claude Code(`CLAUDECODE`가 있음)나 Codex(`CODEX_THREAD_ID`가 있음)에서 한 커밋은 거절하고, guard는 이 표시를 지우는 명령을 거절한다. guard는 agent의 Read, Grep, Edit, Write 도구를 모든 `.env` 파일에서 막고 이름을 댄 `git add`를 거절한다. 그것을 읽거나 쓰는 Bash 명령(`cat`, `echo >>`, `cp`)과 `git add -A`는 막지 못한다. 다른 `.env` 파일은 계속 거절한다 |
 | `checks` | `{name, cwd, command, paths, needs?}`의 배열 | — | pmx-adopt | 이미 있던 프로젝트의 테스트와 검사 명령(`scripts/pmx-init --adopt`가 초안을 씀). 적으면 `scripts/verify`가 앱의 기본 검사(예: `web-check`, `backend-test`) 대신 이것을 돌린다: 바뀐 경로가 `paths`와 맞으면(`dir/`은 그 폴더, `./`는 모든 파일로 루트에 있는 앱에 씀. 나머지는 똑같은 경로) `cwd`에서 `command`를 돌리고, `--all`이면 언제나 돌린다. `[]`이면 어느 앱의 검사도 돌리지 않는다: 명령이 있는 앱이 없을 때 adopt가 이렇게 적고, `scripts/verify`가 매번 그 앱들의 이름을 알린다. `needs`는 있어야 하는 명령이다. `npm`은 `cwd`의 `node_modules`도 있어야 한다. 루트 검사, `reference-versions`, Terraform, 비밀 값 검사는 그대로다 |
 | `apps` | `{path, stack, roles, structure?}`의 배열 | 새 프로젝트는 고른 앱, 연결한 프로젝트는 찾아서 승인받은 앱 | app-folders | 프로젝트의 앱. 따로 배포하는 것마다 하나씩이다. 예: `[{ "path": "web", "stack": "react-vite", "roles": ["screen"] }, { "path": "backend", "stack": "spring-boot", "roles": ["server"] }]`. `path`: 프로젝트 루트에서의 폴더(글자, 숫자, `.` `_` `@` `-` `/`)이고, 앱이 루트에 있으면 `"."`. `stack`: 레퍼런스 폴더와 기본 검사를 고른다. `react-vite`와 `nextjs`는 `<폴더>-check`(`npm run check`), `spring-boot`는 `<폴더>-test`(`./gradlew test`). `/`는 `-`가 되고 루트의 앱은 `app`이다. `roles`: `screen`, `server` 또는 둘 다. `structure`: `spring-boot` 앱에만 있고 `feature-layered`, `hexagonal`, `layered` 가운데 하나로, 새 프로젝트를 만들 때 고른 폴더 구조다. `scripts/pmx-init`이 적고 업데이트와 `--adopt`는 더하지 않는다. 기록일 뿐이라 바꿔도 코드가 옮겨지거나 지침과 검사가 바뀌지 않는다. 파일은 그것을 담은 가장 깊은 폴더의 앱에 속한다. 서버 앱이 바뀌면 npm 스크립트 `check:api`가 있는 화면 앱마다 그것도 돌린다. 다만 그 앱의 `check`가 같은 verify에서 돌면서 `npm run check:api`를 부르면 뺀다. npm workspace의 앱은 맨 위의 `node_modules`를 쓴다. 검사, 리뷰, 스킬은 `node scripts/lib/apps.mjs`로 이 목록을 읽는다. 적힌 앱에 폴더나 빌드 파일이 없거나, 프로젝트 밖으로 나가는 링크이거나, `path`가 폴더의 진짜 이름이 아니면(링크, 또는 `web`을 `Web`으로) `scripts/verify`가 실패한다. 어느 검사도 보지 않는 앱은 매번, 목록에서 뺐는데 폴더가 남은 앱은 뺀 그 변경에서 알린다. `stack` 대신 쓰는 것이라 이것을 적으면 `stack`을 지운다. 둘 다 있으면 실패한다. `apps`가 없는 프로젝트는 `stack`과 만들 때의 폴더로 전처럼 동작한다 |
 | `stack.backend`, `stack.frontend` | 문자열 | — | agent-flow | `apps`가 없는 프로젝트에만 쓴다. 레퍼런스 폴더를 고르는 스택 이름이다. 빌드 파일과 맞아야 하고, 다르면 `scripts/verify`가 실패한다. `scripts/pmx-init --adopt`는 `apps`를 적고, 답변 파일에 `frontend`와 `backend`가 있고 `apps`가 없을 때만 `stack`을 적는다. `backend: "nextjs"`(연결한 프로젝트만)는 서버 코드가 Next.js 앱 안에 있다는 뜻이다: `be-feat`가 그곳에서 일하고, 두 단계 모두 `docs/reference-code/frontend/nextjs/`와 백엔드, 보안, 프론트엔드 가이드를 읽는다. 전에 연결한 프로젝트는 `pmx-init.answers.json`의 `frontend`와 `backend`를 `"nextjs"`로 고치고 커밋한다. 다음에 `/pmx-update`로 가져오는 릴리스가 스킬, 가이드, 이 설정을 더한다. 이미 가진 릴리스로 업데이트하면 아무 일도 하지 않는다 |
@@ -69,6 +69,7 @@
 |---|---|---|
 | `projectsDir` | `scripts/pmx-init` | 새 프로젝트를 만드는 기본 폴더 |
 | `subscriptionReviewers` | Claude Code에서 고른 답 | 프로젝트마다: 리뷰가 내 Codex(ChatGPT 구독)를 써도 되나. AI는 적을 수 없다 |
+| `subscriptionReviewers`의 `claude` 칸 | 사람이 돌리는 `scripts/pmx-config reviewer` | 프로젝트마다: Codex에서 여는 리뷰가 내 Claude(Claude 구독)를 써도 되나. AI는 적을 수 없다 |
 
 Codex가 API 키가 아니라 ChatGPT로 로그인돼 있으면(`codex login status`), 작업을 시작할 때 프로젝트마다 한 번 Codex를 쓸지 묻는다. 질문에는 무엇이 OpenAI로 가는지, 개인 계정의 데이터는 학습에 쓰일 수 있다는 것과 끄는 곳, 무엇을 쓰는지가 있다. 쓴다고 답하기 전에는 아무것도 보내지 않는다. 답은 그 프로젝트의 모든 worktree에서 쓰인다. `/pmx-auto`만 쓰면 아무도 묻지 않으므로, AI에게 `scripts/review subscription`을 돌리라고 한다.
 
@@ -76,3 +77,9 @@ Codex가 API 키가 아니라 ChatGPT로 로그인돼 있으면(`codex login sta
 - Codex 쓰지 않기: 프로젝트의 `crossReview.reviewers`에 있는 Codex도 나에게는 부르지 않는다. 이 파일을 읽을 수 없으면 Codex를 부르지 않는다.
 - 바꾸려면 AI에게 `scripts/review subscription --again`을 돌리라고 한다. Codex가 로그아웃돼 있어도 된다. 자율 작업 한 번만 빼려면 시작할 때 "Codex 없이"라고 말한다.
 - 리뷰하는 동안 Codex는 받은 폴더와 시스템 파일만 읽을 수 있다. 내 `config.toml`을 쓰지 않으므로 거기에 정한 모델도 쓰지 않는다. Codex는 전역 `~/.codex/AGENTS.md`와 스킬의 이름, 설명, 파일 경로를 스스로 덧붙여 보낸다. 앞의 것을 막는 설정은 찾지 못했다. 스킬 목록을 막는 설정(`skills.include_instructions`)은 Codex 소스에 있지만, 0.163.0에서 확인하지 않아 pmaster는 쓰지 않는다.
+
+**Codex에서 여는 리뷰의 Claude.** 거기서 검토자는 Codex 하위 에이전트다. Claude 구독이 로그인돼 있으면 `scripts/review`가 켤 수 있다고 프로젝트마다 한 번 알린다. Claude Code와 Codex 밖의 터미널에서 `scripts/pmx-config reviewer`를 돌린다. 무엇이 Anthropic으로 가는지, 개인 계정의 데이터는 학습에 쓰일 수 있다는 것, 무엇을 쓰는지를 먼저 보여 준다. `y`만 켜는 답이고, 바꾸려면 다시 돌린다. 그 전에는 Claude로 아무것도 가지 않는다.
+
+- Claude는 검토자가 2명 이상인 리뷰에서 한 자리를 맡는다. 코드에서 문제를 찾는 자리는 맡지 않는다. 빈 폴더에서 도구 없이 돌고 API 키를 받지 않는다.
+- 설치되지 않았거나, 로그아웃됐거나, API 요금으로 로그인됐거나, 한도를 넘었거나, 느리면 Codex가 대신하고 이유가 기록에 남는다.
+- 변경에 비밀 값이 있거나 그것을 찾을 `gitleaks`가 없으면 아무것도 보내지 않는다.

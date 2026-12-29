@@ -63,7 +63,7 @@ function project(files = {}) {
 }
 const withFeature = (progress = APPROVED, verify = "true", more = {}) => project({
   "TASKS.md": TASKS(ONE_TASK),
-  "product/features/orders/intent.md": "# orders\n",
+  "product/features/orders/intent.md": "# orders\n\n## AI가 혼자 정한 것\n<!-- pmx:ai-assumptions -->\n없음\n\n## 되돌리기 어려운 결정\n<!-- pmx:hard-decisions -->\n없음\n",
   "product/features/orders/acceptance.json": criteria(verify),
   "product/features/orders/progress.md": `# orders\n\n${progress}`,
   ...more,

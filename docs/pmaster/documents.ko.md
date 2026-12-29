@@ -25,6 +25,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | Claude Code 진입점 | `CLAUDE.md` | 사람 | 세션마다(`AGENTS.md`를 불러옴) | 예 | 지우지 않음 |
 | 스킬 표 | `SKILLS.md` | 사람 | 스킬을 고를 때 | 예 | 지우지 않음 |
 | 스킬과 판정자 | `.claude/skills/<name>/SKILL.md`, `.claude/agents/<name>.md` | 사람(보호 경로) | 그 단계를 돌릴 때 | 예 | 지우지 않음 |
+| Codex용 같은 것 | `.agents/skills/pmx-run/SKILL.md`, `.codex/agents/judge.toml`, `.claude/skills/pmx-run/codex.md` | 사람(보호 경로) | Codex. 앞의 둘은 위 파일을 가리키기만 함 | 예 | 지우지 않음 |
 | 전문가 가이드 | `docs/experts/<expert>.md` | pmaster | 단계를 시작할 때(그 스킬이 가이드를 가리킴) | 예 | 지우지 않음 |
 | 서비스에 맞춘 전문가 문장 | `product/experts/<expert>.md` | AI가 제안하고 사람이 승인(`pmx-fit`) | 전문가 가이드와 함께 | 예 | 지우지 않음 |
 | 레퍼런스 코드 | `docs/reference-code/<area>/<stack>/` | 사람 | 구현하기 전 | 예 | 지우지 않음 |
@@ -59,6 +60,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 |---|---|---|---|---|---|
 | 작업 방식 설정 | `workflow.config.json`(형식 `workflow.schema.json`) | 사람(보호 경로) | 모든 스크립트와 hook | 예 | 지우지 않음 |
 | Hook과 권한 | `.claude/settings.json` | 사람(보호 경로) | Claude Code | 예 | 지우지 않음 |
+| Codex용 hook | `.codex/hooks.json` | 사람(보호 경로) | Codex, 사람이 `/hooks`에서 신뢰한 뒤 | 예 | 지우지 않음 |
 | 보호 경로의 코드 소유자 | `.github/CODEOWNERS` | `scripts/lib/guard.mjs`에서 생성 | GitHub | 예 | 지우지 않음 |
 
 ## 기록과 상태
@@ -71,12 +73,15 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 화면 사진과 API 호출 | `.pmaster/evidence/<feature>/<time>-drive/` | AI(`verify`, `design-sync` 스킬) | 사람 | 아니오 | 위 실행과 같이 정리 |
 | 실수 기록 | `.pmaster/mistakes.jsonl` | `scripts/verify`, `scripts/mistakes` | `pmx-correct`(`scripts/mistakes due`) | 아니오 | 해결됨·이미 막힘 줄은 해결한 지 90일 뒤, 나머지는 남김 |
 | 바로잡기 패치 | `.pmaster/corrections/<id>/` | `pmx-correct` | 패치를 적용하는 사람 | 아니오 | 손으로 |
+| Codex에서 만든 보호 파일 변경 | `.pmaster/patches/<name>.patch` | AI, Codex에서 | 패치를 적용하는 사람 | 아니오 | 손으로 |
 | red 기록 | `.pmaster/state/red.json` | `scripts/verify`(잠금 안에서 합침) | verify의 red 검사, `/pmx-status`와 hook의 테스트 먼저 단계 | 아니오 | 지우지 않음(작음) |
 | 마지막 VERIFIED 커밋과 내용 | `.pmaster/state/last-verified.json` | `scripts/verify` | Stop hook(같은 내용은 다시 검증하지 않음) | 아니오 | 덮어씀. 뒤의 verify가 VERIFIED가 아니면 지움 |
 | Stop hook 횟수 | `.pmaster/state/stop-hook.json`, `.pmaster/state/stop-hook.log` | Stop hook | Stop hook | 아니오 | 덮어씀, 기능 없는 작업에서 멈춤을 허용할 때만 로그가 늘어남 |
 | 기능 없는 같은 실패 기록 | `.pmaster/state/same-failure.log` | `scripts/verify` | 사람 | 아니오 | 손으로 |
 | 쓰기 잠금 | `.pmaster/state/red.json`, `.pmaster/mistakes.jsonl` 옆의 `<file>.lock/` | `scripts/lib/state-file.mjs` | 그 파일을 다음에 쓰는 쪽 | 아니오 | 쓰기가 끝나면 바로(10초 지난 잠금은 지움) |
 | 스킬 지문 | `.pmaster/state/skills-hash` | SessionStart hook | SessionStart hook | 아니오 | 덮어씀 |
+| Codex의 검토자로 Claude를 켤 수 있다고 알린 것 | `.pmaster/state/claude-reviewer-told` | Codex에서 돌린 `scripts/review` | 다음 `scripts/review` | 아니오 | 지우지 않음(빈 파일) |
+| Codex 세션에서 hook이 돈 흔적 | 모든 worktree가 함께 쓰는 git 폴더의 `pmaster/codex/<session>` | Codex의 hook | 그 세션의 `scripts/verify`와 `scripts/land` | 아니오 | 손으로(한 줄씩) |
 | pmaster 버전 기록(버전·커밋·원본·pmaster 파일과 블록마다 지문) | `.pmaster/installed.json` | `scripts/pmx-init`, `scripts/pmx-init --adopt`, `scripts/pmx-update` | `scripts/pmx-update`, SessionStart hook | 예(`git add -f`로 넣음) | 지우지 않음, 업데이트마다 다시 씀 |
 | 새 릴리스 확인 | `.pmaster/state/update-check.json` | SessionStart hook(하루 한 번까지) | SessionStart hook | 아니오 | 덮어씀 |
 | 로컬 앱 상태 | `.pmaster/state/dev-up/` | `scripts/dev-up` | `scripts/dev-up --down` | 아니오 | 멈출 때 |

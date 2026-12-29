@@ -11,6 +11,7 @@ import { appendFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, realp
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { callClaude, claudeLoginProblem } from "./review/claude-reviewer.mjs";
 import { givenOf, gitWith, inSnapshot, missingText, newFile, notShown, patchOf, topOf, toScan } from "./review/patch.mjs";
 import { codexAnswer, loginProblem, runCodex, withCodex } from "./review/subscription.mjs";
 import { resolveBase, WHOLE } from "./verify/git.mjs";
@@ -298,6 +299,11 @@ async function callCodex(r, prompt, timeoutMs, form) {
 // before each call.
 // form: see callCodex; another model is not given it.
 export async function callReviewer(r, prompt, keys, timeoutMs, form) {
+  if (r?.provider === "claude" && r.subscription) {
+    const login = await claudeLoginProblem();
+    if (login) throw new Error(login);
+    return callClaude(prompt, timeoutMs);
+  }
   const problems = reviewerProblems(r);
   if (problems.length) throw new Error(`bad config: ${problems.join("; ")}`);
   if (r.refused) throw new Error(r.refused);

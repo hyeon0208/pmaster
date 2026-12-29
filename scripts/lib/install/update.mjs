@@ -10,13 +10,13 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import os from "node:os";
 import path from "node:path";
 import { collectDocs, docsOn, hasOldIndex, INDEX, indexBlocker, indexText, OLD_INDEX, ownWiki } from "../docs-index.mjs";
-import { fromOldKeys, gitConfig, oldKeysIn, withMode } from "../git-config.mjs";
+import { fromOldKeys, gitConfig, isAgentSession, oldKeysIn, withMode } from "../git-config.mjs";
 import { protectedRow } from "../protected-paths.mjs";
 import { OFFICIAL_SOURCE, RECORD, compareVersions, recordedSource, newer, parseVersion, readRecord, releases } from "../update/notice.mjs";
 import { BLOCK_MARKS, adoptBlocks, adoptFiles, fileOnPath, linkOnPath, usageFolderFiles } from "./adopt.mjs";
 import { normalize } from "./answers.mjs";
 import { ciChanges } from "./ci-changes.mjs";
-import { PMASTER, between, foldersOf, initIgnoreBlock, json, OLD_USAGE, owned, OWN_RAW_NOTE, ownRaw, ownTemplates, planFiles, recordText, sha256, skillsFor, trackedFiles, under, USAGE_DIR, withIgnoreBlock, workflowConfig } from "./install.mjs";
+import { CODEX_HOOKS, PMASTER, between, foldersOf, initIgnoreBlock, json, OLD_USAGE, owned, OWN_RAW_NOTE, ownRaw, ownTemplates, planFiles, recordText, sha256, skillsFor, trackedFiles, under, USAGE_DIR, withIgnoreBlock, workflowConfig } from "./install.mjs";
 import { dumpText, ownPlan } from "./old-plan.mjs";
 
 const CHOICES = ["keep", "new", "merge"];
@@ -448,6 +448,7 @@ export function plan(o) {
   }
   const { weaker, checkers, moved, notes } = safety(actions, cfg);
   if (ownRaw(project) && !next.install?.ownDocs) notes.push(OWN_RAW_NOTE);
+  if (choosing.has(CODEX_HOOKS)) notes.push(`${CODEX_HOOKS} is this project's own or was changed here: while you keep it, pmaster's checks do not run in Codex and scripts/verify refuses there. Add the hooks of the new file to it (--diff ${CODEX_HOOKS})`);
   // A kept docs-index.mjs of an earlier release keeps its index at the old place (see apply). README.md and PLAN.md are the
   // project's own files, but pmx-init wrote the link in them.
   const moves = hasOldIndex(project) && actions.some((x) => x.rel === INDEX) && choosing.get("scripts/lib/docs-index.mjs")?.choice !== "keep";
@@ -521,7 +522,7 @@ export function previewText(p, o) {
   const common = [...again, "--to", p.to, ...(p.record ? [] : ["--base", p.base])];
   const args = [...common, ...Object.entries(o.choose).flatMap(([r, c]) => ["--choose", `${r}=${c}`]), "--yes", p.digest, ...(p.weaker.length ? ["--accept-weaker"] : [])];
   if (p.actions.some((x) => x.kind === "choose") && !o.diff) out.push("", `To see a file's two sides: ${sh(common)} --diff <path>`);
-  out.push("", `Apply (a person runs it in their own terminal, outside Claude Code): ${sh(args)}`, `Writes on a new branch ${branchFor(p.to)}, then runs scripts/verify. Nothing is written by this preview.`);
+  out.push("", `Apply (a person runs it in their own terminal, outside Claude Code and Codex): ${sh(args)}`, `Writes on a new branch ${branchFor(p.to)}, then runs scripts/verify. Nothing is written by this preview.`);
   return out.join("\n");
 }
 
@@ -652,8 +653,8 @@ function dumpPlan(o) {
 export function main(argv = process.argv.slice(2)) {
   try {
     const o = parse(argv);
-    // T-018: the release's engine run directly refuses --yes inside Claude Code the same way (scripts/lib/update/run.mjs).
-    if (o.yes && process.env.CLAUDECODE) refuse("applying (--yes) is refused inside Claude Code (CLAUDECODE is set): a person runs this command in their own terminal, outside Claude Code");
+    // T-018: the release's engine run directly refuses --yes inside Claude Code and Codex the same way (scripts/lib/update/run.mjs).
+    if (o.yes && isAgentSession()) refuse("applying (--yes) is refused inside Claude Code and Codex (CLAUDECODE or CODEX_THREAD_ID is set): a person runs this command in their own terminal, outside of them");
     if (o["dump-plan"]) return dumpPlan(o);
     if (!o.project || !o.to) refuse("run it through scripts/pmx-update (it passes --project, --src and --to)");
     if (process.env.PMX_AUTO_RUN) refuse("refused in an autonomous session: a person runs pmx-update");

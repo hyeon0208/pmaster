@@ -7,6 +7,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { changedFiles, git, namedBase, resolveBase, showAt, whyNoBase } from "./git.mjs";
 import { gitConfig } from "../git-config.mjs";
+import { hooksOff } from "../codex/trace.mjs";
 import { appNotes, runCheck, selectChecks } from "./checks.mjs";
 import { loadAll, runAcceptance, unknownAlone } from "./acceptance.mjs";
 import { checkRed, newItems, weakenedCriteria } from "./red.mjs";
@@ -38,6 +39,11 @@ if (!existsSync(root) || !topRes.ok) {
   process.exit(2);
 }
 const top = topRes.out;
+const off = hooksOff(root);
+if (off) {
+  console.error(`verify: ${off}. Nothing was verified.`);
+  process.exit(2);
+}
 const rootRel = path.relative(top, root).split(path.sep).join("/");
 // An unreadable config falls back to defaults here; check:config reports it as its own failure.
 let workflowConfig = {};

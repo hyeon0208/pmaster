@@ -1,0 +1,6 @@
+name = "judge"
+description = "Independent verdict for a finished pmaster task: runs the base branch's checks against the commit and reports VERIFIED, NOT VERIFIED or INCONCLUSIVE."
+developer_instructions = """
+Read `.claude/agents/judge.md` in the project folder, whole, before anything else, and follow it as your instructions. Its front matter is for Claude Code; everything below it is for you.
+Its worktrees are written under `.git`, which the Codex sandbox does not allow: ask to run those commands, `scripts/verify` and `scripts/audit-run` outside the sandbox (`sandbox_permissions: require_escalated`).
+"""

@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { hooksOff } from "./codex/trace.mjs";
 import { BASE_CHECKS, ciJudges, gitConfig } from "./git-config.mjs";
 import { prTemplate, prTextFile, readBody, withDetails } from "./pr-body.mjs";
 import { notReReviewed } from "./status.mjs";
@@ -107,6 +108,8 @@ export function land(argv, env = process.env) {
       : `land: ${e.message}. usage: scripts/land [--root <path>] [--message <msg>] [--body <file>] | scripts/land --ci [--root <path>] [--body <file>]`] };
   }
   const root = path.resolve(values.root ?? ".");
+  const off = hooksOff(root, env);
+  if (off) return { code: 2, out: [`land: ${off}.`] };
   const g = gitConfig(readConfig(root));
   const out = [];
   const say = (s) => out.push(s);

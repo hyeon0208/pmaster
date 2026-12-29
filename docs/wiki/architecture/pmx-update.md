@@ -17,7 +17,7 @@ pmx-init이나 pmx-init --adopt로 연결한 프로젝트가 pmaster 새 릴리�
 
 ```mermaid
 flowchart TD
-  P["/pmx-update 또는 scripts/pmx-update"] --> R{"자율 작업(PMX_AUTO_RUN·살아 있는 실행 기록)? --yes인데 Claude Code 안(CLAUDECODE)?"}
+  P["/pmx-update 또는 scripts/pmx-update"] --> R{"자율 작업(PMX_AUTO_RUN·살아 있는 실행 기록)? --yes인데 Claude Code나 Codex 안?"}
   R -->|예| X[거절, 아무것도 안 바꿈]
   R -->|아니오| C["원본을 임시 폴더에 clone (--source, 아니면 공식 저장소. 기록의 원본이 공식이 아니면 --source로 직접 적어야 함), 태그 고름"]
   C --> SG{"프로젝트의 allowed_signers에 열쇠가 있는데 태그가 그 열쇠의 서명이 아님?"}
@@ -40,7 +40,7 @@ flowchart TD
 
 | 종류 | 무엇 | 업데이트 |
 |---|---|---|
-| pmaster 파일 | `install.mjs`의 `OWNED`: scripts/, .githooks/, 프로젝트의 pmaster 스킬, judge, settings.json, workflow.schema.json, SKILLS.md, CI 파일, CODEOWNERS, docs/pmaster/(예전 자리의 docs/configuration·how-it-works·documents도), docs/wiki·topics·adr의 README, docs/experts, `.github/`의 PR·이슈·릴리즈 템플릿(프로젝트가 고른 언어. 프로젝트에 자기 것이 있으면 그 종류는 넣지 않음, `ownTemplates`), product/README·AGENTS·CLAUDE, 디자인 폴더(`design/` 또는 `frontend/design/`)의 규칙, .editorconfig, THIRD_PARTY_NOTICES, init 프로젝트의 루트 package.json·lock·AGENTS.md·CLAUDE.md | 지금 파일의 지문이 기록과 같으면 바꿈·지움, 없으면 추가, 다르면 고를 것(기본 keep) |
+| pmaster 파일 | `install.mjs`의 `OWNED`: scripts/, .githooks/, 프로젝트의 pmaster 스킬, judge, settings.json, Codex가 읽는 파일(`CODEX_FILES`: `.codex/hooks.json`, `.codex/agents/judge.toml`, `.agents/skills/pmx-run/`), workflow.schema.json, SKILLS.md, CI 파일, CODEOWNERS, docs/pmaster/(예전 자리의 docs/configuration·how-it-works·documents도), docs/wiki·topics·adr의 README, docs/experts, `.github/`의 PR·이슈·릴리즈 템플릿(프로젝트가 고른 언어. 프로젝트에 자기 것이 있으면 그 종류는 넣지 않음, `ownTemplates`), product/README·AGENTS·CLAUDE, 디자인 폴더(`design/` 또는 `frontend/design/`)의 규칙, .editorconfig, THIRD_PARTY_NOTICES, init 프로젝트의 루트 package.json·lock·AGENTS.md·CLAUDE.md | 지금 파일의 지문이 기록과 같으면 바꿈·지움, 없으면 추가, 다르면 고를 것(기본 keep) |
 | 블록 | adopt 프로젝트의 AGENTS.md·CLAUDE.md·.gitignore·THIRD_PARTY_NOTICES, init 프로젝트의 .gitignore(스킬 줄, settings.local.json, `/docs/raw/`)의 `pmaster:begin~end` | 블록 지문이 기록과 같으면 블록 안만 바꿈, 다르면 고를 것 |
 | 설정 | `workflow.config.json` | 값은 그대로, 없는 항목은 새 버전 기본값, 예전 git 키(`branchStrategy` 등)는 같은 동작의 `git` 블록 |
 | 프로젝트 것 | product/, PLAN.md, TASKS.md, README, docs/wiki/index.md(pmaster 표시가 있으면 다시 만듦), 프로젝트의 위키 페이지·topics·adr, docs/reference-code, 앱 코드, init 프로젝트의 .gitignore에서 블록 밖, .nvmrc, 답변 파일 | 손대지 않음 |
@@ -65,6 +65,7 @@ init 프로젝트의 .gitignore(`docs/adr/0013-gitignore-block-in-init-projects.
   - `README.md`나 `PLAN.md`가 지운 자리를 적고 있으면 `Notes`가 말한다.
   - `docs/pmaster`나 그 안의 사용법 파일이 링크이거나 폴더가 아닌 파일이면 미리보기에서 거절한다. 링크를 따라 업데이트 브랜치 밖에 쓰게 되기 때문이다.
   - 그 폴더에 이름이 다른 프로젝트의 파일이 있으면 그대로 두고 `Notes`가 말한다. 새로 연결할 때는 어떤 파일이든 있으면 거절한다.
+- `.codex/hooks.json`이 고를 것이면(프로젝트가 자기 것을 쓰거나 고침) `Notes`가 keep하는 동안 Codex에서 pmaster의 검사가 돌지 않는다고 말한다. 새로 연결할 때는 그 파일이 있으면 거절한다([Codex로 연 세션](codex-sessions.md)).
 - 서비스 위키에 페이지가 하나도 없으면 `Notes`가 `/pmx-wiki start`를 알려 준다(`TASKS.md`는 프로젝트 것이라 작업을 더하지 않음). `ownDocs`에는 알리지 않는다.
 - 문서 검사를 켠 프로젝트에 pmaster 표시가 없는 `docs/wiki/`(대소문자 무관)가 있으면(폴더와 숨은 파일만 든 진짜 폴더는 빼고. 파일, 링크, 서브모듈은 프로젝트 것으로 봄) 미리보기에서 거절한다(`ownWiki`). 그대로 두면 프로젝트의 문서가 위키 페이지로 검사되어 CI가 실패한다. 폴더 이름을 바꾸고 커밋한 뒤 다시 한다. 문서 검사를 끈 프로젝트(`ownDocs`)는 그대로 업데이트한다.
 - 반영 위치: 미리보기·반영은 `git.mergeInto` 브랜치에서만 한다(다른 브랜치면 거절 — 그 브랜치의 합치지 않은 일이 업데이트 브랜치에 섞이지 않게). 반영은 프로젝트 옆 worktree(`<프로젝트>-pmx-update-<버전>`)의 새 브랜치에 쓰고 그곳에서 verify를 돌린다. 사람의 checkout과 그 안에서 도는 Claude Code 세션의 hook·guard는 사람이 합칠 때까지 옛 버전 그대로다. 되돌리기는 `git worktree remove --force <worktree> && git branch -D <브랜치>`.

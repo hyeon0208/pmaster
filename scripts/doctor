@@ -64,4 +64,7 @@ else
   echo "missing git hooks (required): run git config core.hooksPath .githooks"
   failed=1
 fi
+if command -v codex > /dev/null 2>&1 && [ -f "$ROOT/.codex/hooks.json" ]; then
+  echo "note codex: it runs pmaster's checks only after you trust the hooks of .codex/hooks.json in /hooks (again after each change of that file)"
+fi
 exit "$failed"

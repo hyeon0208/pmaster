@@ -135,11 +135,11 @@ const patchId = (cwd, diff) => {
 // committed and with a clean working tree. Returns that commit's sha, else null. Test count and removed assertions
 // let such a revert through so a person can undo a bad merge; the autonomous merge itself never merges a revert.
 // --verbatim: whitespace counts (an indentation change in Python or YAML is not part of an exact revert).
-// Only a person's own run: inside a Claude Code session (CLAUDECODE=1, also the autonomous runner started from its hook)
+// Only a person's own run: inside a Codex session (CODEX_THREAD_ID) or a Claude Code session (CLAUDECODE=1, also the autonomous runner started from its hook)
 // and in CI, which cannot tell who opened the pull request (T-074), a revert that removes tests fails like any change.
 // GITHUB_ACTIONS too: a workflow step can overwrite CI, but not GITHUB_*.
 const ciVariable = (env) => ["GITHUB_ACTIONS", "CI"].find((name) => env[name]);
-export const revertExceptionAllowed = (env = process.env) => env.CLAUDECODE !== "1" && !ciVariable(env);
+export const revertExceptionAllowed = (env = process.env) => env.CLAUDECODE !== "1" && !env.CODEX_THREAD_ID && !ciVariable(env);
 
 // In CI: why an exact revert fails there, for the person who opened it; null for any other change. It lets nothing
 // through, so files the workflow left in the checkout (audit-run.txt) do not matter.

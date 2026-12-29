@@ -61,13 +61,13 @@ export const PROTECTED_PATHS = [
   { re: /^scripts\/(prove-check|mistakes|pmx-auto|cross-review|pmx-init|worktree-deps|pmx-update|doctor|dev-up)$/, top: true, core: true, owners: ["/scripts/"] },
   { re: /^scripts\/check-[^/]+$/, top: true, core: true, owners: ["/scripts/"] },
   { re: /^scripts\/lib(\/|$)/, owners: ["/scripts/"] },
-  { re: /^scripts\/lib\/(verify|audit|auto)(\/|$)/, core: true, owners: ["/scripts/"] },
+  { re: /^scripts\/lib\/(verify|audit|auto|codex)(\/|$)/, core: true, owners: ["/scripts/"] },
   // pmx-update: notice.mjs is loaded by the session-start hook; run.mjs fetches and runs install/update.mjs, which rewrites the checks
   { re: /^scripts\/lib\/(update|install)(\/|$)/, core: true, owners: ["/scripts/"] },
   { re: /^scripts\/lib\/(guard|protected-paths|protected-ask|env-files|land|pr-body|stop-hook|git-config|docs-guard|plan-gate|prove-check|mistakes)\.mjs$/, core: true, owners: ["/scripts/"] },
   // loaded by the hooks and checks above (the session-start, prompt and status line hooks, verify, review lineup)
   { re: /^scripts\/lib\/(apps|design-canvas|active-record|skills-hook|stage-line|status|status-command|task-records|task-state|state-file|docs-index|transcript-lines|cross-review|gradle-versions|json-schema)\.mjs$/, core: true, owners: ["/scripts/"] },
-  { re: /^scripts\/lib\/review\/(lineup|change|patch|subscription)\.mjs$/, core: true, owners: ["/scripts/"] },
+  { re: /^scripts\/lib\/review\/(lineup|change|patch|subscription|claude-reviewer)\.mjs$/, core: true, owners: ["/scripts/"] },
   { re: /(^|\/)workflow\.(config|schema)\.json$/, core: true, owners: ["workflow.config.json", "workflow.schema.json"] },
   { re: /^\.gitleaks(\.toml|ignore)$/, core: true, owners: ["/.gitleaks.toml", "/.gitleaksignore"] }, // gitleaks rules and ignored findings: widening them turns the secret scan off
   // Not blocked (AF15): the agent writes new criteria; verify fails on changed or removed approved items, a person reviews the rest.

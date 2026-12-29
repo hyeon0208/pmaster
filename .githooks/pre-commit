@@ -4,8 +4,8 @@ root="$(git rev-parse --show-toplevel)"
 # agent-flow: .env files never go into a commit (".env.example" files are fine).
 envs="$(git diff --cached --name-only --diff-filter=ACMR | grep -E '(^|/)\.env(\.[^/]*)?$' | grep -vE '\.example$')"
 # adopt-followup: files listed in committedEnvFiles (workflow.config.json) are committed on purpose, by a person only.
-# Claude Code sets CLAUDECODE for its commands, so the agent's commit is still refused (a slip guard, not a boundary).
-if [ -n "$envs" ] && [ -z "${CLAUDECODE:-}" ]; then
+# Claude Code sets CLAUDECODE for its commands and Codex CODEX_THREAD_ID, so the agent's commit is still refused (a slip guard, not a boundary).
+if [ -n "$envs" ] && [ -z "${CLAUDECODE:-}${CODEX_THREAD_ID:-}" ]; then
   allowed="$(node "$root/scripts/lib/env-files.mjs" committed "$root")"
   [ -n "$allowed" ] && envs="$(printf '%s\n' "$envs" | grep -vxF -f <(printf '%s\n' "$allowed"))"
 fi

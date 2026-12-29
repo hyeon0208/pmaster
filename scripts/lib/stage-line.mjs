@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // UserPromptSubmit hook (skill-chain): prints one line with the stage of the task in progress, which Claude Code adds
 // to the model's context on every prompt. Two prompts get more (resume-and-list):
-// - exactly "/pmx-status" or "/pmx-status all" (status-command.mjs): the prompt is blocked and the task list
+// - exactly "/pmx-status" or "/pmx-status all" (in Codex "$pmx-status") (status-command.mjs): the prompt is blocked and the task list
 //   (status.mjs) is the answer the person sees, without the model (as /pmx-auto status).
 // - a request to resume ("이어서 해줘", status.mjs isResume): the stage line plus what the model needs to resume.
 // It also keeps the record of the task in progress and its branch (active-record.mjs), which /pmx-status and resume
