@@ -123,6 +123,26 @@ describe('ats-database: only repositories and server/auth reach the database', (
     for (const code of waysToImport(DB)) expect(await imports(file, code), code).toContain(said)
   })
 
+  // A file in server/db is the database whatever its name says: the rules by file name must not open it again.
+  describe.each(['client', 'query-service', 'query-actions', 'query-repository'])('server/db/%s', (name) => {
+    it.each([
+      ['src/server/orders/order-actions.ts', 'Call a service'],
+      ['src/server/auth/login-actions.ts', 'Call a service'],
+      ['src/server/db/other-actions.ts', 'Call a service'],
+      ['src/server/orders/order-service.ts', '-repository.ts'],
+      ['src/server/auth/auth-service.ts', '-repository.ts'],
+      ['src/server/db/other-service.ts', '-repository.ts'],
+      ['src/server/orders/order-query.ts', '-repository.ts'],
+      ['src/server/integrations/api-client.ts', '-repository.ts'],
+      ['src/app/api/orders/route.ts', 'Call a service'],
+      ['src/app/(app)/orders/page.tsx', 'Call a service'],
+      ['src/proxy.ts', 'Call a service'],
+      ['src/components/orders/order-list.tsx', 'src/server/db'],
+    ])('fails in %s', async (file, said) => {
+      for (const code of waysToImport(`@/server/db/${name}`)) expect(await imports(file, code), code).toContain(said)
+    })
+  })
+
   it('tells a file that is not an action to go through the service as well, or it breaks the repository rule next', async () => {
     expect(await imports('src/server/orders/order-query.ts', `import { x } from '${DB}'`)).toContain('*-service.ts')
   })

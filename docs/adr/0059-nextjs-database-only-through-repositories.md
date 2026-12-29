@@ -21,7 +21,7 @@ description: Read when you wonder why in a new Next.js project only repositories
 
 ## 결정
 
-- `server/db`는 레포지토리와 `server/auth`, `server/db` 자신만 가져온다. 타입만 가져오는 것도 같다. 액션과 서비스는 `server/auth`나 `server/db` 안에 있어도 가져오지 못한다.
+- `server/db`는 레포지토리와 `server/auth`, `server/db` 자신만 가져온다. 타입만 가져오는 것도 같다. 액션과 서비스는 `server/auth`나 `server/db` 안에 있어도 가져오지 못한다. `server/db` 안의 파일은 이름이 `-service`나 `-actions`로 끝나도 데이터베이스로 본다.
 - `server/auth`를 폴더째 두는 까닭은 인증 라이브러리가 설정 파일에서 데이터베이스 연결을 받기 때문이다. 어느 파일인지는 라이브러리를 정해야 안다.
 - 액션은 `server`에서 서비스, 다른 액션, `server/auth`(레포지토리는 빼고)만 가져온다. 결제사 같은 외부 서버를 부르는 일도 서비스를 거친다.
 
