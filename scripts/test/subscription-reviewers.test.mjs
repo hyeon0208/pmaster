@@ -458,7 +458,11 @@ test("claude-instead: whenever Codex cannot answer, Claude takes the seat, the r
   assert.equal(fake.execs(), 0);
 });
 
-test("claude-instead: past the time limit codex is cut with every process it started", () => {
+const until = async (done) => { for (let i = 0; i < 200 && !done(); i += 1) await new Promise((ok) => setTimeout(ok, 50)); };
+// A killed process still answers until its parent collects it, a moment later on a busy machine: wait with until().
+const gone = (pid) => { try { process.kill(pid, 0); return false; } catch (e) { return e.code === "ESRCH"; } };
+
+test("claude-instead: past the time limit codex is cut with every process it started", async () => {
   const dir = project();
   saveAnswer(dir, "yes");
   const pid = path.join(tempDir("sub-pid-"), "pid");
@@ -469,7 +473,8 @@ test("claude-instead: past the time limit codex is cut with every process it sta
   assert.match(r.stdout, /timed out after 8000 ms/);
   const child = Number(readFileSync(pid, "utf8"));
   assert.ok(child > 1);
-  assert.throws(() => process.kill(child, 0), /ESRCH/, "the child ended too");
+  await until(() => gone(child));
+  assert.ok(gone(child), "the child ended too");
 });
 
 test("claude-instead: a review that is stopped takes codex and what it started with it", async () => {
@@ -479,16 +484,14 @@ test("claude-instead: a review that is stopped takes codex and what it started w
   const fake = tools({ exec: `sh -c 'trap "" TERM INT HUP; echo $$ > "${pid}"; while :; do sleep 1; done' &\nwait` });
   const r = spawn(script, ["code", "demo", "--reviewers", "3"], { cwd: dir, stdio: "ignore", env: { ...process.env, ...ATTENDED, PATH: fake.path } });
   const ended = new Promise((resolve) => r.on("exit", (code, signal) => resolve(signal)));
-  const until = async (done) => { for (let i = 0; i < 200 && !done(); i += 1) await new Promise((ok) => setTimeout(ok, 50)); };
   await until(() => existsSync(pid) && readFileSync(pid, "utf8").trim());
   const child = Number(readFileSync(pid, "utf8"));
   assert.ok(child > 1);
-  const gone = () => { try { process.kill(child, 0); return false; } catch { return true; } };
-  assert.ok(!gone(), "control: it runs");
+  assert.ok(!gone(child), "control: it runs");
   r.kill("SIGTERM");
   assert.equal(await ended, "SIGTERM");
-  await until(gone);
-  assert.ok(gone());
+  await until(() => gone(child));
+  assert.ok(gone(child));
 });
 
 test("claude-instead: every reviewer is told which changed files Codex did not get, and Claude reads them", () => {
