@@ -170,13 +170,28 @@ const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const LOGIN = /(\w:\/\/)[^\s/']+@/g;
 export const withoutLogin = (text) => text.replace(LOGIN, "$1");
 
+// Known folders by each of their names, the longest first. The root of the disk is in every path, so it is not one of them.
+const namesOf = (folders) => [...new Set(folders.flatMap((f) => [f, real(f)]))].filter((f) => path.dirname(f) !== f).sort((a, b) => b.length - a.length);
+
 // Git's words for a hold reason or the report, which may become a public issue: without the folders of this computer
 // (`folders` are known ones, whose names may hold spaces) and without the login in an address.
 export function publicWords(text, folders = []) {
-  const known = folders.flatMap((f) => [f, real(f)]).sort((a, b) => b.length - a.length);
-  return known.reduce((t, f) => t.replace(new RegExp(`${literal(f)}[^\\s'":]*`, "g"), "…"), text)
+  return namesOf(folders).reduce((t, f) => t.replace(new RegExp(`${literal(f)}[^\\s'":]*`, "g"), "…"), text)
     .replace(/'(?:file:\/\/|[A-Za-z]:[\\/]|\/)[^']*'/g, "'…'")
     .replace(/file:\/\/\S+/g, "…")
     .replace(LOGIN, "$1")
     .replace(/(?<![\w.:/])(?:[A-Za-z]:[\\/]|\/)[^\s'":]+/g, "…");
+}
+
+// A whole public report without the known folders of this computer and what lies in them, also as "~/…" and as Claude Code
+// names its folder of a project (-Users-me-work). Links, commands and file names of the project stay, which publicWords
+// would take too, and so do the tools' own folders in the home (~/.pmaster): the report says where the logs are.
+export function withoutFolders(text, folders) {
+  const known = namesOf(folders);
+  const slugs = known.filter((f) => f.split(path.sep).filter(Boolean).length > 1).map((f) => f.replace(/[^A-Za-z0-9]/g, "-"));
+  const starts = [...known.map(literal), ...slugs.map(literal), "~/(?!\\.)"];
+  // In quotes up to the closing one: a name may hold spaces.
+  const quoted = starts.map((s) => `(?<=(['"\`]))${s}(?:(?!\\1)[^\\n|<])*(?=\\1)`);
+  const bare = starts.map((s) => `(?<![\\w.])${s}[^\\s'"\`:|)\\]<,;]*`);
+  return [...quoted, ...bare].reduce((t, p) => t.replace(new RegExp(p, "g"), "…"), text);
 }

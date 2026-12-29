@@ -92,10 +92,11 @@ GitHub의 규칙이 없어도 시작한다. `ci.mjs`의 `branchRules`가 규칙�
 
 ## 끝을 알리기 (2026-12-21 사용자 결정)
 
-실행이 끝나거나 멈추면 두 곳에서 알린다.
+실행이 끝나거나 멈추면 두 곳에서 알리고, 보고서는 GitHub 이슈에 있다.
 
 - 컴퓨터 알림: 실행기가 끝에서 한 번 띄운다(`scripts/lib/auto/notify.mjs`, macOS `osascript`, Windows PowerShell, 다른 곳은 없음). 완료·보류·정지·오류·시작 못 함 모두이고, 사람이 `/pmx-auto stop`으로 멈춘 것만 뺀다(`scripts/pmx-auto stop`은 에이전트도 부를 수 있어 알린다). 글은 인자나 환경 변수로 넘긴다. 20초 안에 끝나지 않거나 실패해도 실행 결과는 그대로다.
 - 그 창: 모델이 `scripts/pmx-auto watch --wait`를 백그라운드로 함께 돌린다. 끝날 때까지 아무것도 내지 않고, 끝나면 요약을 내어 모델을 깨운다(진행을 보이는 Monitor는 30분마다 끊기므로 끝을 맡기지 않는다).
+- 보고서 이슈: 실행마다 하나이고 작업이 끝날 때마다 고친다(`report.mjs`의 `publish`). 글 끝에 실행 번호의 표시(`<!-- pmx-auto <실행> -->`)가 있다. 이슈를 만들던 `gh`가 답 없이 끊기면(`run.issueAsked`) 다음 보고 때 이 로그인이 만든 최근 이슈 30개에서 그 표시를 찾아 쓰고, 없을 때만 새로 만든다. 찾는 물음에도 답이 없으면 만들지 않고 다음에 다시 한다(T-123).
 - 창을 새로 열 때(SessionStart, 압축 뒤 제외): 도는 실행은 지켜보라고 모델에게, 끊긴 실행과 못 본 요약은 사람에게도 바로 보인다.
 - 끊김: `run.json`이 running인데 실행기가 없으면(컴퓨터 꺼짐) status·watch·창 열기가 끊겼다는 말과 `/pmx-auto resume`을 보인다. 부팅 전에 마지막으로 저장된 실행은 같은 pid가 있어도 없는 것으로 본다(`runAlive`).
 - hook은 띄운 실행기의 pid를 `start.json`에 적는다. 그 실행기가 `run.json`을 맡기 전이면 watch는 옛 실행의 끝을 보이지 않고 기다리고, 맡지 못하고 죽으면 시작하지 못했다는 말과 이유를 낸다. 맡기 전에 다시 친 `resume`은 실행기를 더 띄우지 않는다(status는 "시작하는 중").
@@ -116,7 +117,7 @@ PR 본문: 리더가 프로젝트의 PR 템플릿을 채워 `.pmaster/pr/<작업
 
 - 시작 화면은 `prepare`가 질문·칸 이름·선택지까지 모두 출력하고 그 언어를 `pending.json`에 적는다. hook은 그 언어의 질문과 시작 선택지 짝만, 화면이 준비된 글과 같을 때 승인으로 받는다(위 "시작 승인").
 - 실행의 언어는 승인에서 `run.json`의 `lang`으로 이어져 끝까지 같다. 그 실행을 말하는 글은 설정이 바뀌어도 실행의 언어다. `lang`이 없는 옛 실행은 지금 설정을 쓴다.
-- 번역하지 않는 것: 머지 관문의 이유와 `over N hours of work`, git이나 `gh`가 실패한 까닭(`push failed: …`, `worktree: …`, `merge refused: …`, `git could not list the changed files`), 리더 모델만 읽는 글(영어).
+- 번역하지 않는 것: 머지 관문의 이유와 `over N hours of work`, git이나 `gh`가 실패한 까닭(`push failed: …`, `worktree: …`, `merge refused: …`, `merge not confirmed: …`, `git could not list the changed files`), 리더 모델만 읽는 글(영어).
 - 기록 표시: 리더는 progress.md와 결정 기록에 정한 쪽을 실행의 언어로 적는다. ko `자율 작업`, en `autonomous work`, zh `自主工作`(글 표의 `runner.author`)이고 `(by …)`, `approved: … by …`, `Status: accepted by … (not reviewed by a person)`의 꼴은 세 언어가 같다(`scripts/review`와 상태 계산이 읽음). 실행기는 언어와 상관없이 세 이름을 모두 읽는다: `- <날짜> decision:`으로 시작하고 표시로 끝나는 줄만 보고서의 "AI가 정한 것"에 넣고(전각 괄호·쌍점, `——`도 받음), 확인 못 한 줄에서는 표시를 뗀다. 이미 적힌 기록이 있으므로 이름을 바꿔도 옛 이름은 계속 읽어야 한다.
 - 검증하지 못한 것의 표시: 리더는 progress.md에 ko `확인 못 함:`, en `not checked:`, zh `未确认：`로 적고 실행기는 셋을 모두 읽는다. 뒤의 둘은 `- <날짜> not checked: …`처럼 줄머리에서만 읽는다(`NOT VERIFIED` 판정 줄과 섞이지 않게).
 
@@ -134,6 +135,7 @@ PR 본문: 리더가 프로젝트의 PR 템플릿을 채워 `.pmaster/pr/<작업
 ## 확인하지 않은 것
 
 - 휴대폰이나 웹에서 보낸 말이 기록에 어떤 출처로 남는지는 보지 못했다. `human`이 아니면 거절한다.
+- 끊긴 뒤에 만들어진 이슈를 다시 찾는 것은 가짜 `gh`로만 확인했다. 실제 GitHub의 목록에 얼마나 빨리 나오는지는 보지 않았다.
 - en·zh 글은 원어민이 확인하지 않았고, 실제 Claude Code 창에서 모델이 시작 화면을 그대로 옮기는지도 아직 보지 않았다.
 
 보호 규칙 없이 시작하는 것에서 확인하지 않은 것은 [머지 관문](autonomous-merge-gate.md)에 있다.

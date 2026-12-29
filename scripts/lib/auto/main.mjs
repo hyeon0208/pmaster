@@ -31,7 +31,7 @@ import { freeze, hashDir } from "./freeze.mjs";
 import { criteriaReasons, gateReasons, MAIN_OK, openCriticals, reviewersOn, safetyFiles, same } from "./gate.mjs";
 import { acceptanceFacts, approvedCriteria, carriedCriteria, changedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
 import { notice, notify } from "./notify.mjs";
-import { dropOrigin, originEnv, originRepo } from "./origin.mjs";
+import { dropOrigin, gh, ORIGIN_MS, originEnv, originRepo } from "./origin.mjs";
 import { nextTask, pairsOf, parallelOf, isOver, Turns } from "./order.mjs";
 import { personDecides } from "./person-decides.mjs";
 import { clearWaiting, droppedText, dropWaiting, namesOf, notStarted, stopAll, take, takeNext, vainOf, wait, waiting } from "./queue.mjs";
@@ -56,9 +56,7 @@ const PERSON_STOP = /^person typed /;
 const POLL_MS = Number(process.env.PMX_AUTO_POLL_MS || 15_000);
 const MAIN_MS = 20 * POLL_MS; // how long main is asked for: five minutes, a short break in the network does not end a night's work
 const BEGIN_MS = 4 * POLL_MS; // the same before a start, which a person or their window waits for
-// How long one question to origin may take, and one fetch of main: origin may take the connection and never answer.
-const ORIGIN_MS = Number(process.env.PMX_AUTO_ORIGIN_MS || 60_000);
-const FETCH_MS = 10 * 60_000;
+const FETCH_MS = 10 * 60_000; // one fetch of main
 const SCAN_MS = 10 * 60_000; // the secret scan of a branch
 const TURN_MS = 30 * 60_000; // how long a leader that resolves a conflict with main keeps its turn to be merged
 
@@ -93,7 +91,6 @@ function personOnlyIn(repo, main, head) {
   return now.filter((f) => since.has(f) && (personOnly(f) || personOnly(`${f}/settings.json`)));
 }
 
-const gh = (cwd, ...args) => sh("gh", args, { cwd, env: originEnv(cwd) });
 // What GitHub is asked about a pull request that may be merged: was it merged into main at the commit the runner means?
 const PR_STATE = "state,mergeCommit,mergedAt,headRefOid,baseRefName";
 const elsewhere = (view) => Boolean(view.baseRefName) && view.baseRefName !== MERGED_INTO;
@@ -138,7 +135,7 @@ export function readiness(root, { platform = process.platform, carries = false }
   // New work folders are made without the GitHub login (T-106), so git-lfs cannot get files that are not here yet.
   if (git(root, "grep", "-qE", "filter=lfs", "--", ".gitattributes", "**/.gitattributes").ok) add(w.lfs, null, "person");
   if (carries) add(w.gitleaks, sh("gitleaks", ["version"]).ok);
-  const auth = sh("gh", ["auth", "status"]);
+  const auth = gh(root, "auth", "status");
   add(w.login, auth.ok);
   add(w.workflow, /workflow/.test(auth.out + auth.err));
   const info = repoOf(root);
@@ -654,7 +651,7 @@ class Runner {
     const pr = gh(this.origin, "pr", "create", "--base", MERGED_INTO, "--head", branch, "--title", task.title, "--body", text.body);
     // Open already when the runner was cut off right after it opened it: the kept state has no number yet.
     const open = pr.ok ? null : JSON.parse(gh(this.origin, "pr", "view", branch, "--json", "number,url,state").out || "{}");
-    if (open && open.state !== "OPEN") return `gh pr create failed: ${pr.err}`;
+    if (open && open.state !== "OPEN") return `gh pr create failed: ${this.told(task, pr.err)}`;
     task.pr = open?.number ?? Number(pr.out.match(/\/pull\/(\d+)/)?.[1]);
     task.prUrl = open?.url ?? pr.out.trim();
     task.prText = open ? null : hash;
@@ -704,8 +701,9 @@ class Runner {
     const state = { run: this.run, reviews: this.answers };
     const now = lasting(state);
     if (now === this.sealed) return true;
-    const problem = keepState(withOrigin(this.origin), this.runDir, this.run.id, state);
-    if (problem && problem !== this.sealProblem) this.log({ event: "record-problem", problem });
+    const raw = keepState(withOrigin(this.origin), this.runDir, this.run.id, state);
+    const problem = raw && this.publicWords(raw);
+    if (problem && problem !== this.sealProblem) this.log({ event: "record-problem", problem: withoutLogin(raw) });
     this.sealProblem = problem;
     if (!problem) this.sealed = now;
     return !problem;
@@ -847,8 +845,8 @@ class Runner {
       if (this.stopped()) run.stopReason = readFileSync(this.p.stop, "utf8").trim().replace(/^\S+ /, "");
     } catch (e) {
       run.status = "failed";
-      run.error = e.message;
-      this.log({ event: "error", message: e.message });
+      run.error = this.publicWords(e.message);
+      this.log({ event: "error", message: withoutLogin(e.message) });
     } finally {
       // However the run ends: a person may have merged something since anybody asked.
       try {
@@ -1120,8 +1118,8 @@ class Runner {
     try {
       this.run.others = this.othersOnMain();
       const vis = gh(this.origin, "repo", "view", "--json", "visibility", "--jq", ".visibility");
-      const r = publish(this.root, this.run, { origin: this.origin, repo: this.run.repo, publicRepo: vis.out !== "PRIVATE", final: this.run.final ?? null });
-      if (r.problem) this.log({ event: "report-problem", problem: r.problem });
+      const r = publish(this.root, this.run, { origin: this.origin, repo: this.run.repo, publicRepo: vis.out !== "PRIVATE", folders: this.folders, final: this.run.final ?? null });
+      if (r.problem) this.log({ event: "report-problem", problem: withoutLogin(r.problem) });
       this.save();
     } catch (e) {
       this.log({ event: "report-problem", problem: e.message });
@@ -1184,8 +1182,20 @@ class Runner {
     return textOf(this.run.lang).runner.notShown(this.publicWords(problem));
   }
 
+  // The folders of this computer that a public report does not name.
+  get folders() {
+    return [this.root, this.dir, this.workDir(), os.homedir()];
+  }
+
   publicWords(text) {
-    return publicWords(text, [this.root, this.dir, this.workDir(), os.homedir()]);
+    return publicWords(text, this.folders);
+  }
+
+  // What git, gh or a session said, for a reason that a public report may show. The log on this computer keeps the words
+  // as they are, but for a login.
+  told(task, words) {
+    this.log({ task: task.id, event: "said", words: withoutLogin(words) });
+    return this.publicWords(words);
   }
 
   // main as origin says it is now, never the ref for it on this computer: anyone may have moved that, and not every clone
@@ -1441,7 +1451,7 @@ class Runner {
     git(this.root, "worktree", "prune");
     const add = git(this.root, "worktree", "add", "-B", branch, wt, head);
     task.gitOwn = null;
-    return add.ok ? null : `worktree: ${add.err}`;
+    return add.ok ? null : `worktree: ${this.told(task, add.err)}`;
   }
 
   // Another value that a hold sets belongs in HOLD (record.mjs) too, with its shape, or a resume may lose it.
@@ -1749,7 +1759,7 @@ class Runner {
     let lastMain = begin.main; // as origin last named it
     if (!existsSync(wt)) {
       const add = git(this.root, "worktree", "add", "-b", branch, wt, task.from?.sha ?? lastMain);
-      if (!add.ok) return this.hold(task, `worktree: ${add.err}`);
+      if (!add.ok) return this.hold(task, `worktree: ${this.told(task, add.err)}`);
     } else if (task.gitOwn && ownState(wt) !== task.gitOwn) {
       const problem = this.folderAgain(task, wt, branch);
       if (problem) return this.hold(task, problem);
@@ -1823,7 +1833,7 @@ class Runner {
           if (this.stopped()) return this.save();
         }
         if (!r.ok) {
-          const sig = `leader: ${r.error}`;
+          const sig = `leader: ${this.told(task, String(r.error))}`;
           failures.set(sig, (failures.get(sig) ?? 0) + 1);
         task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
           if (failures.get(sig) >= 3) return this.hold(task, sig, task.pr);
@@ -2126,11 +2136,16 @@ class Runner {
       return this.save();
     }
     gh(this.origin, "pr", "ready", String(task.pr)); // a held task's PR was turned into a draft; a retry undoes that
+    if (this.stopped()) { // that took a while, and nothing was merged yet
+      task.mergeStarted = null;
+      return this.save();
+    }
     const m = gh(this.origin, "pr", "merge", String(task.pr), "--squash", "--match-head-commit", head);
     let view = {};
-    // m.ok and still open: an answer from before the merge.
-    for (let i = 0; i < 5 && (!view.state || (m.ok && view.state === "OPEN")); i++) {
+    // Still open after a merge that GitHub took, or did not answer to: that may be from before the merge.
+    for (let i = 0; i < 5 && (!view.state || ((m.ok || m.cut) && view.state === "OPEN")); i++) {
       if (i) await sleep(POLL_MS);
+      if (i && this.stopped()) return this.save(); // it may be merged yet: mergeStarted stays, so a resume looks (reconcile)
       view = JSON.parse(gh(this.origin, "pr", "view", String(task.pr), "--json", PR_STATE).out || "{}");
     }
     if (!view.state) {
@@ -2139,10 +2154,10 @@ class Runner {
       return this.save();
     }
     if (view.state !== "MERGED") {
-      this.log({ task: task.id, event: "merge-refused", err: m.err });
+      this.log({ task: task.id, event: m.cut ? "merge-unanswered" : "merge-refused", err: withoutLogin(m.err) });
       task.mergeStarted = null; // it is known: not merged
       if (ciOpen) return CI_ASKED;
-      return this.hold(task, `merge refused: ${m.err}`, task.pr);
+      return this.hold(task, `${m.cut ? "merge not confirmed" : "merge refused"}: ${this.publicWords(m.err)}`, task.pr);
     }
     // Not this commit: without the look the fixes after it would stay on the branch, reported as merged.
     if (!isMergedAt(view, head)) {

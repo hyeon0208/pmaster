@@ -52,12 +52,12 @@ flowchart TD
 
 ## 어느 파일을 고칠 때든 지킬 것
 
-- origin이나 `gh`를 쓰는 새 코드는 `this.origin`에서 부른다([왜](autonomous-parallel.md)).
+- origin이나 `gh`를 쓰는 새 코드는 `this.origin`에서 부르고, `gh`는 `origin.mjs`의 `gh`로 부른다: 제한 시간이 거기 있다([왜](autonomous-parallel.md)).
 - 새 코드가 커밋의 내용을 판정에 쓰면 `this.copyDir(…)`에서 읽는다. 작업 폴더(`wt`)는 리더, 리베이스, push에만 쓴다.
 - 새 코드도 `origin/main`이라는 짧은 이름을 git에 넘기지 않는다. `verify/git.mjs`의 `ORIGIN_MAIN`을 쓴다([왜](autonomous-merge-gate.md)).
 - 받은 폴더에서 git을 띄우는 함수를 새로 만들면 `gitEnv(폴더)`를 환경으로 준다(빠뜨리면 사람의 설정으로 읽음). 폴더는 실제 위치로 알아보므로 경로를 다르게 적거나 그 안의 폴더를 주어도 같다([왜](autonomous-judging.md)).
 - 새 코드가 사람의 저장소에서 더 받을 것이 있으면 `personOf`에 더한다([왜](autonomous-judging.md)).
-- 새 코드가 git의 말을 보류 이유에 넣을 때도 `publicWords`를 거친다. 이유는 공개 이슈에 실릴 수 있다([왜](autonomous-judging.md)).
+- 새 코드가 git, `gh`, 세션의 말을 보류 이유에 넣을 때도 `publicWords`를 거친다(`Runner.told`는 원래 말을 로그에도 남김). 이유는 공개 이슈에 실릴 수 있다([왜](autonomous-judging.md)).
 - 여러 작업이 함께 도는 코드에서는 기다리는 곳(`await`)마다 다른 작업이 `run`을 저장할 수 있다: 함께 바뀌어야 하는 값은 `await` 없이 한 번에 바꾼다.
 - 사람에게 보이는 새 글은 `scripts/lib/auto/text.mjs` 표의 세 언어에 함께 넣는다(표 밖의 한국어와 빠진 칸은 `auto-language.test.mjs`가 잡음).
 

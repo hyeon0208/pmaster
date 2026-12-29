@@ -15,3 +15,9 @@ T-123: 자율 작업의 공개 보고서와 정지.
 - 2026-12-29 approved: intent and acceptance (3 items) by 자율 작업
 - 2026-12-29 approved: acceptance (bug, 3 items) by 자율 작업
 - 2026-12-29 red: 세 항목 모두 고치기 전 코드에서 단언으로 실패함 (`node --test scripts/test/public-report-words.test.mjs`: 15개 가운데 13개 실패). 통과한 둘은 고친 뒤에도 그대로여야 하는 동작(보안 지적이 모두 닫힌 작업의 글, 늦게라도 된 머지)
+- 2026-12-29 fix: `gh`를 부르는 함수를 `origin.mjs` 하나로 모아 제한 시간을 둠. 이유의 글은 `Runner.told`, 공개 이슈 전체는 `withoutFolders`, 가리는 조건은 `mayBeOpen`
+- 2026-12-29 review: 코드 단계는 실행기의 검토자가 함 (by 자율 작업)
+- 2026-12-29 self-correct: nothing due
+- 2026-12-29 확인 못 함: 실제 GitHub가 답하지 않을 때와 실제 밤샘 실행 (멈춰 있는 가짜 `gh`로만 확인)
+- 2026-12-29 확인 못 함: 답 없이 만들어진 이슈가 실제 GitHub의 목록에 얼마나 빨리 나오는지
+- 2026-12-29 verify: 바뀐 파일을 쓰는 테스트 파일 49개에서 1012개 통과, 2개 실패(`pre-push.test.mjs`: 이 세션의 `PMX_AUTO_RUN` 때문. 그 변수를 빼면 8개 모두 통과). `npm run check:docs`·`check:config` 통과. `check:skills`는 이 컴퓨터에 깔린 플러그인의 스킬이 겹친다고 실패함(이 변경과 상관없음). `scripts/verify`는 돌리지 않음(실행기와 CI가 함)

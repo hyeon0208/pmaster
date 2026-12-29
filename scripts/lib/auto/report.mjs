@@ -1,22 +1,18 @@
 // The morning report (intent 6): one GitHub issue made at the start and edited after every task, a copy in
 // <project>/.pmaster/auto/<date>/report.md, and a short summary for the Claude window. Plain words, problems first:
 // failed -> not verified -> passed. Unfixed security details of a public repository stay in the local copy only.
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { secretProblem } from "../cross-review.mjs";
 import { failedText, logFolder } from "./check-logs.mjs";
-import { originEnv } from "./origin.mjs";
+import { withoutFolders } from "./copy.mjs";
+import { gh } from "./origin.mjs";
 import { PUT_BACK } from "./shared-git.mjs";
 import { textOf } from "./text.mjs";
 
 const ISSUE_LIMIT = 60_000;
 const OTHERS_SHOWN = 20;
 const NAMES_SHOWN = 600; // characters, of one task's failed checks
-const gh = (cwd, args, input) => {
-  const r = spawnSync("gh", args, { cwd, env: originEnv(cwd), input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
-};
 
 const pad = (n) => String(n).padStart(2, "0");
 const hm = (iso) => (iso ? `${pad(new Date(iso).getHours())}:${pad(new Date(iso).getMinutes())}` : "?");
@@ -60,6 +56,10 @@ export const isComplete = (run) => (run.tasks ?? []).every((t) => t.status === "
 // A security problem may be told in public only when its fix is on main. Before that the task is not merged, whatever was closed.
 const secret = (t, f) => f.perspective === "security" && (t.status !== "merged" || !f.closed);
 
+// The task was merged and a security finding may still be open on main. Nobody records whether one that is not critical was
+// fixed, and it does not stop a merge.
+const mayBeOpen = (t) => (t.findings ?? []).some((f) => f.perspective === "security" && (f.severity === "critical" ? !f.closed : !f.fixedIn));
+
 export function buildReport(run, { repo, now = new Date().toISOString(), publicRepo = false, final = null } = {}) {
   const w = textOf(run.lang).report;
   const url = (p) => `https://github.com/${repo}/${p}`;
@@ -72,8 +72,8 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   const failCount = held.length + skipped.length + (final?.failed ? 1 : 0);
   const title = w.title(dateOf(run.startedAt), merged.length, failCount, !finished);
   // The leader of a task that is not merged may repeat the security details it was given: its words stay in the local copy.
-  // So may one whose security finding is still open on main.
-  const localOnly = (t) => publicRepo && (t.status !== "merged" || openOnes(t).some((f) => f.perspective === "security")) && Boolean(t.detail || t.toldSecurity);
+  // So may one whose security finding may still be open on main.
+  const localOnly = (t) => publicRepo && (t.status !== "merged" || mayBeOpen(t)) && Boolean(t.detail || t.toldSecurity);
   // Test names a leader wrote may tell a security problem it was given.
   const told = publicRepo && [...tasks, { detail: final?.secret?.length }].some((t) => t.detail || t.toldSecurity);
   const names = (c) => (told ? w.securityLocal : failedText(c, { limit: NAMES_SHOWN, words: w.more }));
@@ -179,9 +179,11 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     L.push("");
   }
   const decisions = tasks.filter((t) => !localOnly(t)).flatMap((t) => (t.decisions ?? []).map((d) => ({ t, d })));
-  if (decisions.length) {
+  const elsewhere = tasks.filter((t) => t.decisions?.length && localOnly(t));
+  if (decisions.length || elsewhere.length) {
     L.push(w.decisions, "", w.decisionsNote, "");
     for (const { t, d } of decisions) L.push(`- ${t.id}: ${cell(d.what)}${d.why ? w.because(cell(d.why)) : ""}`);
+    for (const t of elsewhere) L.push(`- ${t.id}: ${w.decisionsLocal(t.decisions.length)}`);
     L.push("");
   }
   L.push(w.details, "");
@@ -214,7 +216,15 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   return { title, body: L.join("\n") };
 }
 
+// The run's issue, when GitHub made it without answering: the one of this login with the run's mark. problem: GitHub did
+// not say, so no other one may be made.
+function madeAlready(cwd, mark) {
+  const r = gh(cwd, "issue", "list", "--author", "@me", "--state", "all", "--limit", "30", "--json", "number,url,body");
+  return r.ok ? { made: JSON.parse(r.out || "[]").find((i) => i.body.includes(mark)) } : { problem: r.err };
+}
+
 // Writes the local copy and creates or edits the issue. Returns the issue URL (or null) and any problem.
+// folders: those of this computer, which a public issue does not name.
 export function publish(root, run, opts) {
   const w = textOf(run.lang).report;
   const local = buildReport(run, { ...opts, publicRepo: false });
@@ -225,19 +235,30 @@ export function publish(root, run, opts) {
   writeFileSync(path.join(dir, name), `${local.body}\n\n<!-- run ${run.id} -->\n`);
   if (run.unread) return { url: run.issue }; // which issue is the run's comes from a run.json nobody could check
   const shared = buildReport(run, opts);
-  let body = shared.body.length > ISSUE_LIMIT ? `${shared.body.slice(0, ISSUE_LIMIT)}\n\n${w.cut}` : shared.body;
+  const clean = (text) => (opts.publicRepo ? withoutFolders(text, opts.folders ?? []) : text);
+  const [title, whole] = [clean(shared.title), clean(shared.body)];
+  let body = whole.length > ISSUE_LIMIT ? `${whole.slice(0, ISSUE_LIMIT)}\n\n${w.cut}` : whole;
   const secret = secretProblem(body, {});
-  if (secret) body = `# ${shared.title}\n\n${w.secret(secret)}`;
+  if (secret) body = `# ${title}\n\n${w.secret(secret)}`;
+  const mark = `<!-- pmx-auto ${run.id} -->`;
+  body = `${body}\n\n${mark}`;
   const file = path.join(dir, `issue-${run.id}.md`);
   writeFileSync(file, body);
+  const at = opts.origin ?? root;
+  if (!run.issueNumber && run.issueAsked) {
+    const { made, problem } = madeAlready(at, mark);
+    if (problem) return { url: null, problem };
+    if (made) Object.assign(run, { issue: made.url, issueNumber: made.number });
+  }
   if (!run.issueNumber) {
-    const r = gh(opts.origin ?? root, ["issue", "create", "--title", shared.title, "--body-file", file]);
+    const r = gh(at, "issue", "create", "--title", title, "--body-file", file);
+    if (r.cut) run.issueAsked = true;
     if (!r.ok) return { url: null, problem: r.err };
     run.issue = r.out.split("\n").pop();
     run.issueNumber = Number(run.issue.match(/\/issues\/(\d+)/)?.[1]);
     return { url: run.issue };
   }
-  const r = gh(opts.origin ?? root, ["issue", "edit", String(run.issueNumber), "--title", shared.title, "--body-file", file]);
+  const r = gh(at, "issue", "edit", String(run.issueNumber), "--title", title, "--body-file", file);
   return { url: run.issue, problem: r.ok ? null : r.err };
 }
 
