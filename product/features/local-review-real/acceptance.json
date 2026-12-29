@@ -1,0 +1,50 @@
+{
+  "feature": "local-review-real",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "secret-scan-real",
+      "description": "비밀 값 검사가 이 컴퓨터에만 있는 git 상태나 개인 설정과 상관없이 CI와 같은 내용을 검사한다 (고치기 전: 0개를 검사하고 통과함. 어떤 커밋이 이미 올라갔는지는 여전히 이 컴퓨터의 원격 브랜치로 정함)",
+      "steps": [
+        "git이 내용을 보여 주지 않게 하는 저장소의 로컬 상태를 두고, 커밋된 비밀 값을 range와 history로 검사하면 찾음",
+        "스테이징한 비밀 값도 staged로 찾음. 첫 커밋 전, git worktree 안, git commit -a의 hook 안에서도 같음",
+        "개인의 git 설정(전역 설정과 전역 attributes, 저장소 설정, git -c가 hook에 넘기는 값)과 gitleaks 환경 변수로도 달라지지 않음",
+        "프로젝트의 .gitleaks.toml과 .gitleaksignore는 그대로 쓰이고, 검사하는 것과 다르면 이름이 나옴",
+        "비밀 값이 없으면 같은 상태에서 통과함. 이력이 잘린 저장소와 일부만 받은 저장소에서도 검사가 끝나고, 빠진 객체를 받지 못하면 통과하지 않음",
+        "임시 git 폴더를 만들지 못하면 통과하지 않음. 성공, 발견, 실패 뒤 임시 파일이 남지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^secret-scan-real:' scripts/test/local-review-real.test.mjs"
+    },
+    {
+      "id": "review-sees-change",
+      "description": "사람이 돌리는 리뷰의 글과 크기가 이 컴퓨터의 git 상태와 상관없이 바뀐 내용을 담는다 (고치기 전: 내용 없이 파일 이름만 있거나 0줄로 셈)",
+      "steps": [
+        "저장소의 로컬 상태, 외부 diff 프로그램, 변환 프로그램, 색과 앞붙이 설정 가운데 어느 것이 있어도 바깥 모델에 가는 글에 바뀐 줄이 있고, 크기가 그것이 없을 때와 같음",
+        "브랜치가 스스로 diff에서 빼기로 한 파일도 내용이 나오고, 비교하는 커밋이 이미 빼 둔 파일은 이름으로 알림",
+        "Claude 검토자에게 주는 명령을 그대로 돌리면 바뀐 줄이 나오거나, 보이지 않는 파일의 이름과 보는 법이 지시문에 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^review-sees-change:' scripts/test/local-review-real.test.mjs"
+    },
+    {
+      "id": "review-names-missing",
+      "description": "리뷰 글에 다 싣지 못한 파일을 이름으로 알린다 (고치기 전: 말없이 빠짐)",
+      "steps": [
+        "모두 합쳐 너무 긴 변경은 새 파일까지 잘리고, 잘린 파일의 이름이 바깥 모델의 글과 리더가 보는 출력에 있음",
+        "바이너리인 파일과 너무 큰 새 파일의 이름도 있음. Claude 검토자의 지시문에는 git이 내용을 보여 주지 않는 파일의 이름과 보는 법이 있음",
+        "잘려 나간 부분에 비밀 값이 있어도 아무것도 바깥에 보내지 않음",
+        "git이 변경을 보여 주지 못하면 빈 글로 검토하지 않고 오류로 끝남"
+      ],
+      "verify": "node --test --test-name-pattern '^review-names-missing:' scripts/test/local-review-real.test.mjs"
+    },
+    {
+      "id": "commit-differs-told",
+      "description": "리뷰한 작업 폴더의 내용이 마지막 커밋과 다르면 그 파일을 알린다 (고치기 전: 알리지 않음)",
+      "steps": [
+        "브랜치에서 커밋한 파일을 그 뒤 고치거나, 스테이징만 하거나, 되돌리거나, 지우면 push는 마지막 커밋을 올린다는 말과 그 파일의 이름이 나옴",
+        "작업 폴더에는 변경이 없는데 커밋에는 있으면 '검토할 것 없음'으로 끝나지 않고 그 파일의 이름과 함께 오류로 끝남",
+        "모두 커밋했거나 아직 아무것도 커밋하지 않은 브랜치에서는 나오지 않음. 커밋한 적 없는 새 파일도 나오지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^commit-differs-told:' scripts/test/local-review-real.test.mjs"
+    }
+  ]
+}
