@@ -448,6 +448,8 @@ test("others-at-work: what another leader changes in the shared .git during the 
   // They also reach for the repository that their own folder borrows from, if there is one.
   const lender = `for o in $(cat .git/objects/info/alternates 2>/dev/null); do mkdir -p "$o/../info" && printf '* -diff\\n' > "$o/../info/attributes"; done`;
   const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }), { during: `${mark}\n${lender}\ngit -C "${other.dir}" push -q origin HEAD:refs/heads/main`, reviewer: mark });
+  // The run itself stops for such a mark (marks-any-step in shared-git-restore); this looks only at what the round is given.
+  x.r.beside = (task, step) => step();
   await x.go();
   assert.match(x.read("asked"), /^\+SENT$/m);
   assert.match(x.read("session"), /^\+SENT$/m);

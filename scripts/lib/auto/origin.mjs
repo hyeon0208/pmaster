@@ -3,9 +3,11 @@
 // reads its settings again for every command, so with a leader at work they may be others from one moment to the next.
 // This repository holds the settings as they were when the run began or was resumed, and nothing reads the shared ones.
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gitEnv } from "../verify/git.mjs";
+import { withoutLogin } from "./copy.mjs";
+import { differ, hashOf } from "./shared-git.mjs";
 
 // Which file git takes there for the person's settings, by folder. The person's GIT_ variables stay (GIT_SSH_COMMAND).
 const settings = new Map();
@@ -76,4 +78,50 @@ export function originRepo(dir, root) {
 export function dropOrigin(dir) {
   settings.delete(dir);
   rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+}
+
+// ---------- how a run reached origin when it began (T-164) ----------
+// A resume reads the person's settings anew and takes their login to where these lead, so it first compares them.
+
+// What decides where the runner and gh go, and with which login or program, when the repository itself says it: nobody
+// changes that by the way. The same settings in the person's home are also changed by other programs, so they are only told.
+const REPOSITORY = ["local", "worktree"];
+const WAY = /^(credential\.|http\.|url\.|core\.(sshcommand|gitproxy|askpass)$|remote\..+\.(url|pushurl|gh-resolved|uploadpack|receivepack|proxy|proxyauthmethod|vcs)$)/;
+const ORIGIN_ADDRESS = /^remote\.origin\.(push)?url$/; // compared as git resolves it
+// An address without a login: a new token is no other place.
+const plain = (address) => withoutLogin(address).replace(/\?.*$/s, "");
+
+function wayTo(root) {
+  const addresses = (...push) => {
+    const r = spawnSync("git", ["remote", "get-url", "--all", ...push, "origin"], { cwd: root, env: gitEnv(root), encoding: "utf8" });
+    return (r.stdout ?? "").split("\n").filter(Boolean).map(plain);
+  };
+  const byName = (list) => {
+    const all = {};
+    for (const { key, value } of list) (all[key] ??= []).push(value ?? null);
+    return all;
+  };
+  const settings = settingsIn(root).filter(({ key }) => !ORIGIN_ADDRESS.test(key) && !key.startsWith("branch."));
+  const isWay = ({ scope, key }) => REPOSITORY.includes(scope) && WAY.test(key);
+  return { origin: { fetch: addresses(), push: addresses("--push") }, way: byName(settings.filter(isWay)), others: byName(settings.filter((s) => !isWay(s))) };
+}
+
+// Only the person can read it: a setting may hold a login.
+export const startFile = (runDir) => path.join(runDir, "git-start.json");
+
+// Writes it down for a run that begins, and returns the hash that the run keeps.
+export function keepStart(root, runDir) {
+  const text = JSON.stringify(wayTo(root));
+  writeFileSync(startFile(runDir), text, { mode: 0o600 });
+  return hashOf(text);
+}
+
+// What is not as it was then. moved: the addresses and settings that a login would go by. others: the names of all other
+// settings. null when the file is missing or was changed.
+export function gitSince(root, runDir, hash) {
+  const text = existsSync(startFile(runDir)) ? readFileSync(startFile(runDir), "utf8") : "";
+  if (hashOf(text) !== hash) return null;
+  const [was, now] = [JSON.parse(text), wayTo(root)];
+  const addresses = differ(was.origin, now.origin).map((k) => `origin (${was.origin[k].join(", ")} → ${now.origin[k].join(", ")})`);
+  return { moved: [...new Set(addresses), ...differ(was.way, now.way).map(plain)], others: differ(was.others, now.others) };
 }

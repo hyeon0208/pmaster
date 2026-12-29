@@ -112,6 +112,7 @@
 | [0060 핵심과 연결 분리 구조에서 핵심은 허용한 것만 가져다 쓴다](../adr/0060-core-apart-from-its-links.md) | Read when you wonder what the core of a hexagonal project may import and why, why ErrorCode has no HTTP status there, or why it has a JPA entity apart from the domain class. |
 | [0061 pmaster 사용법은 서비스 위키와 따로 docs/pmaster/에, 프로젝트의 언어 하나로 둔다](../adr/0061-usage-docs-apart-from-the-service-wiki.md) | Read when you wonder why how to use pmaster is in docs/pmaster/ and not in the service wiki, why a project gets it in one language and as a copy, or want to move it. |
 | [0062 배포와 패치는 그 도구가 읽는 대로 읽고, 애매하면 두 가지로 읽는다](../adr/0062-patches-and-deploys-read-as-the-tool-reads-them.md) | Read when you wonder which deploy and publish commands the guard stops, how it reads a patch given from another folder or from a pipe, why an option before a subcommand is read two ways, or want to add a deploy tool. |
+| [0063 자율 작업은 모든 단계의 앞뒤를 견주고, 재개할 때 origin이 그대로인지 먼저 본다](../adr/0063-every-step-is-compared-and-a-resume-checks-origin.md) | Read when you wonder why autonomous work compares the shared git settings and .git/hooks around every step and not only around a leader, why an install that turns on git hooks is no problem, why a resume is refused when origin or the login settings of the repository differ, or want to change any of these. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

@@ -15,3 +15,11 @@ T-164: 자율 작업이 쓰는 git 설정이 바뀐 것을 빠짐없이 알아�
 - 2026-12-29 review: plan 2 reviewers, 12 findings (11 fixed)
 - 2026-12-29 approved: intent and acceptance (7 items) by 자율 작업
 - 2026-12-29 red: `test: git-change-noticed acceptance criteria` — 일곱 항목의 새 테스트가 고치기 전 코드에서 모두 실패(리더 없이 바뀐 설정과 hook 파일이 남음, 표시가 바뀌어도 이어 감, 재개가 바뀐 주소에 물음, 처음 값의 파일이 없음)
+- 2026-12-29 decision: 처음 값의 파일은 설정·표시와 hook을 둘로 나눔 — 사람의 폴더에 있는 옛 실행기가 새 실행을 재개할 때 잘못 거절하지 않게 함 (by 자율 작업)
+- 2026-12-29 decision: `shared-git-state.test.mjs`의 "others-at-work: what another leader changes…"는 이 테스트에서만 단계의 견주기를 끔 — 작업이 하나일 때도 표시가 바뀌면 이제 실행이 멈추므로(marks-any-step), 회차가 받는 내용만 보는 이 테스트가 검토까지 가지 못함. 확인(assert)은 하나도 바꾸지 않음 (by 자율 작업)
+- 2026-12-29 확인: 완료 기준 7개 통과. `shared-git-state` 69개 통과. 이 변경의 코드를 불러오는 테스트 파일 47개 통과(`PMX_AUTO_*` 변수는 빼고 돌림). `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음
+- 2026-12-29 확인 못 함: Linux에서 새 테스트(macOS에서만 돌림, CI가 Linux에서 돌림)
+- 2026-12-29 확인 못 함: 실제 GitHub 주소와 키체인 로그인으로 재개하는 것(이 컴퓨터의 bare 저장소와 가짜 `gh`로만 확인)
+- 2026-12-29 확인 못 함: 실제 husky, lefthook, git-lfs의 설치와 실제 밤샘 실행(가짜 설치 스크립트와 가짜 `claude`로만 확인)
+- 2026-12-29 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-29 self-correct: nothing due

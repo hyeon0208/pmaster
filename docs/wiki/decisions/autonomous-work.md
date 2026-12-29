@@ -18,6 +18,7 @@ description: 자율 작업(/pmx-auto)에서 무엇을 왜 골랐고, 무엇을 �
 | main 보호 규칙 없이도 시작하고, 이 컴퓨터에서 검사한 변경은 CI를 기다리지 않음 | 무료 요금제의 비공개 저장소는 규칙을 걸 수 없음. 같은 검사를 두 번 기다림 | 규칙을 필수로 두기 | hyeonjun | [0033](../../adr/0033-main-rule-optional-and-ci-not-awaited.md) |
 | 자율 작업 세션의 git은 이 컴퓨터의 저장소에만 닿음 | 스크립트가 부른 push가 사람의 로그인으로 올라갈 수 있었음 | 로그인 없는 읽기는 남기기, 운영체제로 격리하기 | AI | [0041](../../adr/0041-session-git-reaches-only-this-computer.md) |
 | 사람이 친 말로도 시작하고, 누가 쳤는지는 대화 기록으로 확인함 | 자러 가는 사람이 명령어와 버튼을 기다려야 했고, 백그라운드 창에서는 시작되지 않았음 | 말한 뒤 화면을 확인하기, 창의 환경 변수로만 보기 | hyeonjun | [0050](../../adr/0050-a-persons-words-start-autonomous-work.md) |
+| 리더가 없는 단계에서도 견주고, `.git/hooks`도 되돌리고, 재개할 때 origin이 다르면 거절함 | 설치나 검사가 바꾼 것은 아무도 듣지 못했고, 재개는 바뀐 주소에도 로그인을 들고 물었음 | 실행 내내 견주기, hook이 바뀌면 멈추기, 홈의 설정이 달라도 거절하기 | AI | [0063](../../adr/0063-every-step-is-compared-and-a-resume-checks-origin.md) |
 
 "AI"는 자율 작업이 정했고 사람이 검토하지 않은 결정이다.
 
@@ -32,5 +33,6 @@ description: 자율 작업(/pmx-auto)에서 무엇을 왜 골랐고, 무엇을 �
 - [0002](../../adr/0002-autonomous-review-count-from-range.md)(검토자 수를 범위로 정함) → 0022
 - 0018의 "머지 전에 CI를 기다림" 가운데 CI가 판정하지 않는 변경 → 0033
 - 0027의 "함께 쓰는 `.git`이 바뀌면 멈춤" 가운데 설정 → 0032
+- 0032의 "리더가 일하지 않는 동안 바뀐 것은 사람이 한 것으로 봄" → 0063
 
 원본: 표의 결정 기록, `docs/topics/autonomous-work.md`
