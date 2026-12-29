@@ -1,32 +1,40 @@
 package com.example.app.architecture
 
 import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
-import com.lemonappdev.konsist.api.declaration.KoImportDeclaration
 import java.io.File
 import java.util.jar.JarFile
 
 /** The names a file uses with their package: those it imports, and those it writes in full. */
 class HexagonalNames(
-    private val file: KoFileDeclaration,
+    file: KoFileDeclaration,
     private val rootPackage: String,
 ) {
     /** The code without comments, text and backticks, with each name on one line. */
     private val code: String =
         KotlinCode(file.text).read().replace("..", " ").replace(Regex("""\s*\.\s*"""), ".").replaceFirst(Regex("""\bpackage\s[^\n;]*"""), "")
 
-    private val imports = file.imports.map { nameOf(it) }
+    private val importLines = importLine.findAll(code).toList()
 
-    val starImports: List<String> = file.imports.filter { it.isWildcard }.map { nameOf(it) }
+    val imports: List<String> = importLines.map { it.groupValues[1] }
+
+    val starImports: List<String> = importLines.filter { it.groupValues[2].isNotEmpty() }.map { it.groupValues[1] }
 
     val words: Set<String> = word.findAll(code).map { it.value }.toSet()
 
     /** Words that stand on their own somewhere, as the name of a value does where it is declared: cart in "cart: Cart". */
-    private val values: Set<String> = setOf("this", "super", "it") + wordAlone.findAll(code).map { it.value }
+    val values: Set<String> = wordAlone.findAll(code).map { it.value }.toSet() + setOf("this", "super", "it")
 
-    fun all(): List<String> = imports + dottedName.findAll(code).mapNotNull { withPackage(it.value) }
+    /** The names written in full. [values]: names that are values, not packages. */
+    fun inCode(values: Set<String>): List<String> = dottedName.findAll(code).mapNotNull { withPackage(it.value, values) }.toList()
+
+    /** Whether a function is called or passed on. A parameter of the same name is neither. */
+    fun calls(function: String): Boolean = Regex("""(?<![\p{L}\p{N}_])$function[ \t]*[({<\p{L}_]|::\s*$function(?![\p{L}\p{N}_])""").containsMatchIn(code)
 
     /** The part of a dotted name up to its class or function, or null for a value such as order.item.name. */
-    private fun withPackage(dotted: String): String? {
+    private fun withPackage(
+        dotted: String,
+        values: Set<String>,
+    ): String? {
         val parts = dotted.split(".")
         if (dotted.startsWith("$rootPackage.")) return upToClass(parts, rootPackage.split(".").size)
         val knownPackage = (parts.size - 1 downTo 1).find { parts.take(it).joinToString(".") in packages }
@@ -36,8 +44,6 @@ class HexagonalNames(
         val isPackage = classIn(parts) > 0 && parts[classIn(parts)].any { it.isLowerCase() } && parts.first() !in values
         return if (isPackage) upToClass(parts, 0) else null
     }
-
-    private fun nameOf(imported: KoImportDeclaration) = imported.name.replace("`", "").removeSuffix(".*")
 
     private fun classIn(parts: List<String>) = parts.indexOfFirst { it.first().isUpperCase() }
 
@@ -53,6 +59,7 @@ class HexagonalNames(
         const val WORD = """[\p{L}_][\p{L}\p{N}_]*"""
         val word = Regex(WORD)
         val wordAlone = Regex("""(?<![\p{L}\p{N}_.])$WORD(?![\p{L}\p{N}_.])""")
+        val importLine = Regex("""(?:^|[\n;])[ \t]*import\s+($WORD(?:\.$WORD)*)(\.\*)?""")
         val dottedName = Regex("""(?<![\p{L}\p{N}_.])$WORD(?:\.$WORD)+""")
 
         /** Every package of the JDK and of the libraries this service is tested with. */
@@ -116,12 +123,24 @@ private class KotlinCode(
                     code.append(' ')
                 }
                 end != LONG_QUOTE && isNext("\\") -> at += 2
+                isNext(templateStart.dropLast(1)) -> readShortTemplate(templateStart.length - 1)
                 else -> at++
             }
         }
         at += end.length
         // Long text may end with quotes of its own.
         while (end == LONG_QUOTE && isNext("\"")) at++
+        code.append(' ')
+    }
+
+    /** A name after a dollar sign is code: "$name". What follows it is text again. */
+    private fun readShortTemplate(dollars: Int) {
+        at += dollars
+        code.append(' ')
+        when {
+            isNext("`") -> readQuotedName()
+            at < text.length && (text[at].isLetter() || text[at] == '_') -> while (at < text.length && (text[at].isLetterOrDigit() || text[at] == '_')) code.append(text[at++])
+        }
         code.append(' ')
     }
 

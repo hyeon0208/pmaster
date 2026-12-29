@@ -20,12 +20,14 @@ object Hexagonal : FolderRules(
     private val applicationMayUse =
         domainMayUse + listOf("org.slf4j.", "org.springframework.stereotype.Service", "org.springframework.transaction.annotation.")
 
-    /** Database code a controller could reach past the core with. */
-    private val webMayNotUse =
-        listOf(
-            "jakarta.persistence.", "java.sql.", "javax.sql.", "com.querydsl.", "com.zaxxer.hikari.", "org.hibernate.", "org.jooq.",
-            "org.springframework.data.jdbc.", "org.springframework.data.jpa.", "org.springframework.data.repository.", "org.springframework.jdbc.", "org.springframework.orm.",
-        )
+    /** Database code: a controller could reach past the core with it. */
+    private val databasePackages = listOf("com.querydsl.", "com.zaxxer.hikari.", "org.hibernate.", "org.jooq.", "org.postgresql.", "org.springframework.data.repository.")
+
+    /** A library with one of these words in its package is database code too, whoever makes it: org.springframework.boot.jdbc. */
+    private val databaseWords = setOf("jdbc", "jpa", "orm", "persistence", "r2dbc", "sql")
+
+    /** Checks what a request has in it, without a database. */
+    private const val VALIDATION = "org.hibernate.validator."
 
     /** The only classes of support the core may use. They keep to the rules of the domain themselves. */
     private val sharedWithCore = listOf("support/error/BusinessException", "support/error/ErrorCode")
@@ -41,19 +43,22 @@ object Hexagonal : FolderRules(
 
     fun forbiddenUses(scope: KoScope): List<String> {
         val start = startOf(scope) ?: return listOf(NO_START)
-        val files = scope.files.map { SourceFile(it, start) }
-        val project = Project(start.rootPackage, files.flatMap { it.declared }, databaseOutsideFeatures(files))
+        val read = scope.files.associateWith { HexagonalNames(it, start.rootPackage) }
+        val values = read.values.flatMap { it.values }.toSet()
+        val files = read.map { (file, names) -> SourceFile(file, start, names, values) }
+        val declared = files.flatMap { it.declared }
+        val database = databaseOutsideFeatures(files).map { it.name }.toSet()
         return files.mapNotNull { file ->
-            (file.names + project.declared.filter(file::uses)).firstNotNullOfOrNull { name ->
-                fixFor(file.path, name, project)?.let { "${file.fullPath}: ${layerOf(file.path)} code uses `$name`. $it" }
+            (file.names + declared.filter(file::uses).map { it.name }).firstNotNullOfOrNull { name ->
+                fixFor(file.path, name, start.rootPackage, database)?.let { "${file.fullPath}: ${layerOf(file.path)} code uses `$name`. $it" }
             }
         }
     }
 
     /** What support and the file of the start class declare in files that use database code, themselves or through each other. */
-    private fun databaseOutsideFeatures(files: List<SourceFile>): List<String> {
+    private fun databaseOutsideFeatures(files: List<SourceFile>): List<Declaration> {
         val shared = files.filter { "/" !in it.path || it.path.startsWith("support/") }
-        val found = shared.filter { file -> file.names.any { isListed(webMayNotUse, it) } }.toMutableList()
+        val found = shared.filter { it.usesDatabase }.toMutableList()
         do {
             val more = shared.filter { file -> file !in found && found.any { it.declared.any(file::uses) } }
             found += more
@@ -61,33 +66,59 @@ object Hexagonal : FolderRules(
         return found.flatMap { it.declared }
     }
 
-    /** [declared]: the full name of all that lies at the top level of a file. */
-    private class Project(
-        val rootPackage: String,
-        val declared: List<String>,
-        val databaseOutsideFeatures: List<String>,
-    )
+    /** What lies at the top level of a file. [name]: with its package. */
+    private class Declaration(
+        val name: String,
+        val isFunction: Boolean,
+    ) {
+        val packageName = name.substringBeforeLast(".")
+        val shortName = name.substringAfterLast(".")
+    }
 
+    /** [values]: the names of values anywhere in the project, which may stand before a dot as a package does. */
     private class SourceFile(
         file: KoFileDeclaration,
         start: Start,
+        private val read: HexagonalNames,
+        values: Set<String>,
     ) {
         val fullPath = file.path
         val path = fullPath.removePrefix("${start.root}/").removeSuffix(".kt")
-        private val read = HexagonalNames(file, start.rootPackage)
-        val names = read.all()
         private val packageName = (listOf(start.rootPackage) + path.split("/").dropLast(1)).joinToString(".")
         private val openPackages = read.starImports + packageName
+        private val inCode = read.inCode(values)
 
-        val declared: List<String> =
-            (file.classesAndInterfacesAndObjects(includeNested = false) + file.functions(includeNested = false) + file.properties(includeNested = false) + file.typeAliases)
-                .map { "$packageName.${(it as KoNameProvider).name}" }
+        /** The root package may have a short name: with shop, shop.name can be a value. An import never is one. */
+        val names =
+            read.imports +
+                inCode.filterNot {
+                    it.startsWith("${start.rootPackage}.") && it.substringAfterLast(".").first().isLowerCase() && layerOf(pathOf(it, start.rootPackage)) == null
+                }
+
+        val usesDatabase = names.any { !it.startsWith("${start.rootPackage}.") && isDatabaseCode(it) }
+
+        val declared: List<Declaration> =
+            (file.classesAndInterfacesAndObjects(includeNested = false) + file.properties(includeNested = false) + file.typeAliases).map { declaration(it, isFunction = false) } +
+                file.functions(includeNested = false).map { declaration(it, isFunction = true) }
+
+        private fun declaration(
+            found: KoNameProvider,
+            isFunction: Boolean,
+        ) = Declaration("$packageName.${found.name.replace("`", "")}", isFunction)
 
         /** Also what it names without its package: a file sees its own folder and what it imports with a star. */
-        fun uses(declaration: String): Boolean =
-            declaration !in declared &&
-                (declaration in names || (declaration.substringBeforeLast(".") in openPackages && declaration.substringAfterLast(".") in read.words))
+        fun uses(declaration: Declaration): Boolean {
+            if (declared.any { it.name == declaration.name }) return false
+            if ((read.imports + inCode).any { "$it.".startsWith("${declaration.name}.") }) return true
+            if (declaration.packageName !in openPackages) return false
+            return if (declaration.isFunction) read.calls(declaration.shortName) else declaration.shortName in read.words
+        }
     }
+
+    private fun pathOf(
+        name: String,
+        rootPackage: String,
+    ) = name.removePrefix("$rootPackage.").replace(".", "/")
 
     /** The layer of a file or class, from its path under the start class; null outside every folder of the structure. */
     private fun layerOf(path: String): String? =
@@ -100,13 +131,14 @@ object Hexagonal : FolderRules(
     private fun fixFor(
         path: String,
         name: String,
-        project: Project,
+        rootPackage: String,
+        databaseOutsideFeatures: Set<String>,
     ): String? {
-        if (!name.startsWith("${project.rootPackage}.")) return fixForLibrary(layerOf(path), name)
-        val usedPath = name.removePrefix("${project.rootPackage}.").replace(".", "/")
+        if (!name.startsWith("$rootPackage.")) return fixForLibrary(layerOf(path), name)
+        val usedPath = pathOf(name, rootPackage)
+        // Before the layers: the two files the core shares are support too.
+        if (path.startsWith("support/") && !"$usedPath/".startsWith("support/")) return TO_FEATURE
         val used = layerOf(usedPath)
-        // The root package may have a short name: with shop, shop.name can be a value.
-        if (used == null && name.substringAfterLast(".").first().isLowerCase() && name !in project.declared) return null
         val isCore = used == "domain" || used == "application"
         val isPort = used == "application" && "port" in usedPath.split("/").drop(2)
         val isOtherFeature = usedPath.substringBefore("/") != path.substringBefore("/")
@@ -114,9 +146,8 @@ object Hexagonal : FolderRules(
         return when (layerOf(path)) {
             "domain" -> if (used == "application") TO_APPLICATION else toCore
             "application" -> if (isPort && isOtherFeature) TO_SERVICE else toCore
-            "adapter/in" -> TO_SERVICE.takeIf { isPort || used == "adapter/out" || name in project.databaseOutsideFeatures }
+            "adapter/in" -> TO_SERVICE.takeIf { isPort || used == "adapter/out" || name in databaseOutsideFeatures }
             "adapter/out" -> if (used == "adapter/in") TO_DOMAIN else TO_SERVICE.takeIf { isOtherFeature && (isPort || used == "adapter/out") }
-            "support" -> TO_FEATURE.takeUnless { "$usedPath/".startsWith("support/") }
             else -> null
         }
     }
@@ -128,9 +159,12 @@ object Hexagonal : FolderRules(
         when (layer) {
             "domain" -> TO_PORT.takeUnless { isListed(domainMayUse, name) || needsNoImport(name) }
             "application" -> TO_PORT.takeUnless { isListed(applicationMayUse, name) || needsNoImport(name) }
-            "adapter/in" -> TO_SERVICE.takeIf { isListed(webMayNotUse, name) }
+            "adapter/in" -> TO_SERVICE.takeIf { isDatabaseCode(name) }
             else -> null
         }
+
+    private fun isDatabaseCode(library: String) =
+        !"$library.".startsWith(VALIDATION) && (isListed(databasePackages, library) || library.split(".").any { it in databaseWords })
 
     /** An entry that ends with a dot is a package with all in it, any other one class. */
     private fun isListed(

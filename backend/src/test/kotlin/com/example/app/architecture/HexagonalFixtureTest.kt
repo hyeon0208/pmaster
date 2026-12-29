@@ -94,7 +94,18 @@ class HexagonalFixtureTest : BehaviorSpec() {
             "library/adapter/in/web/WithHikari.kt" to ("com.zaxxer.hikari.HikariDataSource" to service),
             "library/adapter/in/web/WithHibernate.kt" to ("org.hibernate.Session" to service),
             "library/adapter/in/web/WithJooq.kt" to ("org.jooq.DSLContext" to service),
-            "library/adapter/in/web/WithOrm.kt" to ("org.springframework.orm.jpa.JpaTransactionManager" to service),
+            "library/adapter/in/web/WithOrm.kt" to ("org.springframework.orm.ObjectRetrievalFailureException" to service),
+            "star/adapter/in/web/CountInText.kt" to ("com.acme.domain.support.rowCount" to service),
+            "star/adapter/in/web/WithComment.kt" to ("com.acme.domain.support.SharedSql" to service),
+            "star/adapter/in/web/WithSemicolon.kt" to ("com.acme.domain.support.SharedSql" to service),
+            "star/application/AllOfSdk.kt" to ("com.acme.domain.sdk" to port),
+            "links/application/OrderPay.kt" to ("com.acme.domain.sdk.pay" to port),
+            "links/application/MemberOfStart.kt" to ("com.acme.domain.orders" to port),
+            "direct/adapter/in/web/OrdersFromStart.kt" to ("com.acme.domain.orders" to service),
+            "direct/adapter/in/web/OrdersInFull.kt" to ("com.acme.domain.support.rowCount" to service),
+            "library/adapter/in/web/WithBootJdbc.kt" to ("org.springframework.boot.jdbc.DataSourceBuilder" to service),
+            "library/adapter/in/web/WithPostgres.kt" to ("org.postgresql.PGConnection" to service),
+            "library/adapter/in/web/WithR2dbc.kt" to ("io.r2dbc.spi.ConnectionFactory" to service),
             // These are misplaced too.
             "order/domain/OrderEntity.kt" to ("jakarta.persistence.Entity" to port),
             "order/application/OrderController.kt" to ("org.springframework.web.bind.annotation.RestController" to port),
@@ -127,6 +138,18 @@ class HexagonalFixtureTest : BehaviorSpec() {
                         "error/BusinessException.kt: domain code uses `com.acme.domain.support.error.GlobalExceptionHandler`",
                         "error/ErrorCode.kt: domain code uses `com.acme.domain.support.error.statusOf`",
                     )
+            }
+            then("핵심에 열어 둔 예외 파일이 기능의 코드를 써도 잡는다") {
+                val found = Hexagonal.forbiddenUses(fixture("feature-in-support"))
+                found.map { it.substringAfterLast("/support/").substringBefore(":") } shouldContainExactlyInAnyOrder listOf("error/BusinessException.kt", "error/ErrorCode.kt")
+                found.forEach {
+                    it shouldContain "`com.acme.domain.order.domain.OrderStatus`"
+                    it shouldContain "Move this class to the feature that needs it"
+                }
+            }
+            then("예외 파일이 옆의 웹 코드를 글 속의 짧은 이름으로 써도 잡는다") {
+                Hexagonal.forbiddenUses(fixture("short-template")).single() shouldContain
+                    "error/BusinessException.kt: domain code uses `com.acme.domain.support.error.defaultStatus`"
             }
             then("바르게 만든 기능은 잡지 않는다") {
                 Hexagonal.misplacedFiles(fixture("good")).shouldBeEmpty()
