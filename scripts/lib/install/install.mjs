@@ -390,13 +390,16 @@ export function planFiles(a, src = PMASTER, folders = newFolders(a)) {
   };
   const conds = { backend: a.backend !== "none", frontend: a.frontend !== "none", infra: a.infra !== "none",
     "frontend-only": a.frontend !== "none" && a.backend === "none" };
-  for (const [doc, to] of [["README.md", "README.md"], ["PLAN.md", "PLAN.md"], ["TASKS.md", "TASKS.md"], ["PRODUCT.md", "product/PRODUCT.md"], ["GLOSSARY.md", "product/GLOSSARY.md"]]) {
+  for (const [doc, to] of [["README.md", "README.md"], ["PLAN.md", "PLAN.md"], ["PRODUCT.md", "product/PRODUCT.md"], ["GLOSSARY.md", "product/GLOSSARY.md"]]) {
     files.set(to, text(fill(readFileSync(path.join(DOCS, a.docsLanguage, doc), "utf8"), vars, conds)));
   }
   const paths = [...files.keys()];
   files.set(INDEX, text(indexText(null, a.docsLanguage, [], paths, designFolder(null, paths, newApps(a).length > 0)))); // docs-guard: no pages or decisions yet
   return new Map([...files].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
 }
+
+// The task list a new project starts with. It goes into the records folder on this computer, not into the project (records.mjs).
+export const startList = (a) => fill(readFileSync(path.join(DOCS, a.docsLanguage, a.adopt ? "adopt-TASKS.md" : "TASKS.md"), "utf8"), { name: a.name }, { infra: a.infra !== "none", backend: a.backend !== "none", frontend: a.frontend !== "none" });
 
 // The planned files plus pmx-update's record of them (.pmaster/installed.json), as pmx-init writes them.
 export const withRecord = (files, src = PMASTER) => {

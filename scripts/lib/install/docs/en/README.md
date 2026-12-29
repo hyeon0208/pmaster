@@ -12,5 +12,5 @@ scripts/dev-up          # docker compose up: database, backend and frontend (dev
 scripts/verify          # VERIFIED means done
 ```
 
-Planning, design and tasks: `product/PRODUCT.md`, `PLAN.md`, `TASKS.md`.
+Planning, design and tasks: `product/PRODUCT.md`, `PLAN.md`. The task list is on this computer, not in the repository: `/pmx-status` shows it.
 Service wiki (how it works now; also where policy, glossary, screens, plans and decisions are): [docs/wiki/index.md](docs/wiki/index.md). In Claude Code, `/pmx-ask <question>` answers from these docs.

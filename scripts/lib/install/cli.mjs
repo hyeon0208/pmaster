@@ -12,7 +12,8 @@ import { isAgentSession } from "../git-config.mjs";
 import { normalize } from "./answers.mjs";
 import { TEXT } from "./screen/text.mjs";
 import { ghReady, githubPlan, printable, runPlan } from "./github.mjs";
-import { checkIdentity, checkOut, dirtyWarning, enableHooks, firstCommit, projectFiles, writeFiles } from "./install.mjs";
+import { checkIdentity, checkOut, dirtyWarning, enableHooks, firstCommit, projectFiles, startList, writeFiles } from "./install.mjs";
+import { makeRecords, tildePath } from "../records.mjs";
 
 const USAGE = "usage: scripts/pmx-init [--answers <file> --out <folder>] [--github <owner/repo>] [--yes]\n       scripts/pmx-init --adopt <repo> [--answers <file>] [--print-answers] [--yes]";
 const pasted = (dir) => (/^[\w./-]+$/.test(dir) ? dir : `'${dir.replaceAll("'", "'\\''")}'`); // a folder in a command to paste
@@ -71,9 +72,16 @@ if (dirty) console.error(dirty);
 const files = projectFiles(answers, { autoMerge });
 writeFiles(out, files);
 firstCommit(out, answers);
+let list;
+try {
+  list = tildePath(makeRecords(out, { "TASKS.md": startList(answers) }).dir);
+} catch (e) {
+  console.error(`pmx-init: the task list was not made: ${e.message}. In a terminal: scripts/pmx-task connect --new`);
+}
 // After the wizard the messages are in the person's language; with an answers file (scripts, agents) in English.
 const says = args.answers ? null : TEXT[answers.docsLanguage].after;
 console.log(says ? `✔ ${says.made(files.size, out)}` : `pmx-init: ${files.size} files in ${out}, first commit "chore: pmx-init"`);
+if (list) console.log(`Task list (on this computer, not in the repository): ${list}`);
 
 let plan = args.github ? githubPlan(args.github, answers) : githubPlan("<owner>/<repo>", answers);
 let pushed = false;

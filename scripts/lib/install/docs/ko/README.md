@@ -12,5 +12,5 @@ scripts/dev-up          # docker compose up: DB·백엔드·프론트 실행(개
 scripts/verify          # VERIFIED여야 완료
 ```
 
-기획·계획·작업: `product/PRODUCT.md`, `PLAN.md`, `TASKS.md`.
+기획·계획: `product/PRODUCT.md`, `PLAN.md`. 작업 목록은 저장소가 아니라 이 컴퓨터에 있다: `/pmx-status`로 본다.
 서비스 위키(지금 어떻게 동작하나. 정책·용어집·화면·기획·결정 기록이 있는 곳도): [docs/wiki/index.md](docs/wiki/index.md). Claude Code에서 `/pmx-ask <질문>`을 치면 이 문서들에서 찾아 답한다.

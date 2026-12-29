@@ -8,6 +8,7 @@ import path from "node:path";
 import { brokenApp, designFolder, listedApps } from "../apps.mjs";
 import { INDEX, indexBlocker, indexText, ownWiki, placeFiles } from "../docs-index.mjs";
 import { codeownersText, isProtectedRel } from "../guard.mjs";
+import { makeRecords, tildePath } from "../records.mjs";
 import { excludeHint, untrackedPaths } from "../land.mjs";
 import { backendGradleVersions } from "../gradle-versions.mjs";
 import { appNotes } from "../verify/checks.mjs";
@@ -17,7 +18,7 @@ import { normalize, savedAnswers } from "./answers.mjs";
 import { findApps, nextApps, npmFolders, packageOf, proposeChecks } from "./find-apps.mjs";
 import {
   DOCS, IGNORE_MARKS, OWN_RAW_NOTE, PMASTER, PMASTER_ONLY, RAW_RULE, dropSections, expertsFor, gitModeText, fill, hasBackendPackage, json, ownRaw, ownTemplates, recordText, rootPackage, skillsFor, skillsTable, sourceInfo, stripCiMarkers,
-  templateFiles, trackedFiles, under, workflowConfig,
+  templateFiles, trackedFiles, under, workflowConfig, startList,
 } from "./install.mjs";
 
 export const BRANCH = "chore/pmx-adopt";
@@ -273,7 +274,6 @@ export function adoptFiles(a, target, src = PMASTER, { appPackage, ownDocs, docs
       differences: differences(target, a, src).map((d) => `- ${d}`).join("\n"),
     };
     files.set("PLAN.md", text(fill(read(DOCS, path.join(a.docsLanguage, "adopt-PLAN.md")), vars, {})));
-    files.set("TASKS.md", text(fill(read(DOCS, path.join(a.docsLanguage, "adopt-TASKS.md")), vars, {})));
     files.set("product/PRODUCT.md", text(fill(read(DOCS, path.join(a.docsLanguage, "PRODUCT.md")), vars, {})));
     files.set("product/GLOSSARY.md", text(fill(read(DOCS, path.join(a.docsLanguage, "GLOSSARY.md")), vars, {})));
     files.differences = vars.differences;
@@ -445,6 +445,11 @@ export function adoptMain({ adopt, answers: answersFile, yes, printAnswers }, lo
   } catch (e) {
     err(`pmx-init --adopt: failed after starting to write: ${e.message.split("\n")[0]}\nUndo: ${undoText(branch)}`);
     return 1;
+  }
+  try {
+    log(`The task list is on this computer, not in the project: ${tildePath(makeRecords(target, { "TASKS.md": startList(answers) }).dir)}${has(target, "TASKS.md") ? ". The project's own TASKS.md stays as it is and is not read" : ""}`);
+  } catch (e) {
+    err(`pmx-init --adopt: the task list was not made: ${e.message}. In a terminal: scripts/pmx-task connect --new`);
   }
   log(next);
   return 0;

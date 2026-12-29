@@ -1,6 +1,6 @@
 # Tasks
 
-승인된 `product/PRODUCT.md`와 `PLAN.md`를 작업으로 나눈다. 스킬은 `SKILLS.md`에서 고른다. 절 제목과 `-> verify:` 같은 필드 이름은 `scripts/verify`가 읽으므로 영어로 둔다. In Progress에는 한 번에 하나만 두고, 있으면 Stop hook이 세션 종료 전에 `scripts/verify`를 돌린다.
+승인된 `product/PRODUCT.md`와 `PLAN.md`를 작업으로 나눈다. 스킬은 `SKILLS.md`에서 고른다. 절 제목과 `-> verify:` 같은 필드 이름은 `scripts/verify`가 읽으므로 영어로 둔다. In Progress에는 한 번에 하나만 두고, 있으면 Stop hook이 세션 종료 전에 `scripts/verify`를 돌린다. 이 목록은 이 컴퓨터에만 있고 모든 worktree가 함께 쓴다. `scripts/pmx-task`로만 고친다(인자 없이 치면 명령을 보여 준다).
 
 ## Planned
 
@@ -9,5 +9,7 @@
 - [ ] T-003 [docs] `PLAN.md` "Differences from pmaster"에서 고칠 항목 고르기 -> verify: 사람이 고른 항목을 `PLAN.md`에 표시 -> commit: 고른 항목마다 별도 커밋
 
 ## In Progress
+
+## Waiting for Merge
 
 ## Completed
