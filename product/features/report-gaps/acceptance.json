@@ -1,0 +1,89 @@
+{
+  "feature": "report-gaps",
+  "items": [
+    {
+      "id": "ci-names",
+      "description": "CI가 판정하는 저장소에서 작업의 CI가 실패하면 보고서에 실패한 검사와 테스트 이름, 그 CI 실행의 링크가 있다 (고치기 전: CI failure만 있음)",
+      "steps": [
+        "가짜 gh·claude로 실행기를 돌려 작업의 CI를 실패하게 하고, 두 증거(verify-evidence, verify-evidence-base)에 실패한 검사와 테스트 이름을 넣음",
+        "같은 문제로 보류된 작업, 고치는 중에 멈춘 작업, 고쳐서 머지한 작업의 자리에 각각 검사와 테스트 이름, https://github.com/<저장소>/actions/runs/<실행 번호> 링크가 있음",
+        "두 증거에 같은 검사가 있거나 한 증거에 result.json이 여럿이면 검사마다 한 번만 나오고 테스트 이름은 합쳐짐",
+        "증거는 실패한 그 커밋의 검사가 가리키는 CI 실행에서만 받음"
+      ],
+      "verify": "node --test --test-name-pattern '^ci-names:' scripts/test/report-gaps.test.mjs"
+    },
+    {
+      "id": "ci-names-missing",
+      "description": "증거를 받지 못하면 보고서에 실패한 GitHub 검사의 이름과 CI 링크가 있고, 테스트 이름을 가져오지 못했다고 적힌다. 작업의 진행은 달라지지 않는다 (고치기 전: 아무것도 없음)",
+      "steps": [
+        "증거가 없음, 받기가 실패함, 너무 큼, result.json이 깨짐의 네 경우로 실행기를 돌림",
+        "보고서에 실패한 GitHub 검사의 이름, 결과, CI 링크가 있고 테스트 이름을 가져오지 못했다는 말이 있음",
+        "실패한 두 검사 가운데 하나의 증거만 있으면 그 이름은 싣고, 다른 하나는 검사 이름과 가져오지 못했다는 말이 있음",
+        "증거는 있지만 실패한 검사가 적혀 있지 않으면(audit이나 비밀 값 검사의 실패) 실패한 GitHub 검사의 이름과 링크가 있음. CI 실행 번호를 알 수 없으면 그 커밋의 검사 화면을 가리킴",
+        "GitHub가 답하지 않으면 더 묻지 않음",
+        "리더가 받는 글과 작업의 상태는 증거를 받은 때와 같음",
+        "받는 데 쓴 임시 폴더는 성공해도 실패해도 남지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^ci-names-missing:' scripts/test/report-gaps.test.mjs"
+    },
+    {
+      "id": "ci-names-public",
+      "description": "CI에서 온 이름은 고정 검사의 이름과 같은 공개 규칙을 따른다",
+      "steps": [
+        "이름은 코드 표시 안에 있고, 줄바꿈이 없고, 160자를 넘지 않음",
+        "보안 내용을 받은 작업이 있는 실행이면 공개 이슈에는 이름이 없고 이 컴퓨터의 보고서에는 있음",
+        "이름 때문에 이슈에서 비밀 값으로 보이는 것이 나오면 이슈 전체가 아니라 실패한 검사의 이름만 빼고 올림",
+        "증거 안의 링크(symlink)는 따라가지 않음",
+        "여러 번 실패했으면 마지막 실패만 이름을 싣고 앞선 실패는 커밋과 링크만 있음. 기록은 6개까지"
+      ],
+      "verify": "node --test --test-name-pattern '^ci-names-public:' scripts/test/report-gaps.test.mjs"
+    },
+    {
+      "id": "ci-names-kept",
+      "description": "CI 실패의 기록은 실행을 이어 가도 남고, 뒤의 커밋이 CI를 통과하면 뒤에 통과했다고 적힌다",
+      "steps": [
+        "CI가 실패한 뒤 고친 커밋이 통과해 머지한 작업의 줄에 뒤에 통과했다는 말이 있음",
+        "재개 때 실행 기록에서 옮긴 보류에 CI 실패의 검사, 테스트 이름, 링크가 남음",
+        "옮긴 값에 정해진 꼴이 아닌 것은 남지 않음. 링크는 저장소와 실행 번호로만 만듦"
+      ],
+      "verify": "node --test --test-name-pattern '^ci-names-kept:' scripts/test/report-gaps.test.mjs"
+    },
+    {
+      "id": "final-audit",
+      "description": "최종 점검의 audit-run이 실패하면 보고서가 미완성이라고 하고, audit이 찾은 것과 확인하는 명령을 적는다 (고치기 전: 완성으로 적힘)",
+      "steps": [
+        "verify는 통과하고 audit-run만 실패하는 최종 점검을 돌림: 고치는 작업(FINAL-FIX)은 생기지 않고, 상태는 미완성이고, 최종 점검 줄에 audit의 실패가 있음",
+        "문제 칸에 audit이 찾은 파일과 이유, scripts/audit-run을 시작할 때의 main과 견주어 돌리는 명령이 있음",
+        "audit이 돌지 못하고 끝났으면 그때 한 말이 있음",
+        "audit이 찾은 것은 실패한 검사의 이름과 같은 공개 규칙을 따름: 코드 표시, 160자, 10개, 보안 내용을 받은 실행이면 공개 이슈에 없음",
+        "다른 문제로 만든 고치는 작업이 머지된 뒤에도 audit이 실패하면 미완성임. 그 작업의 리더는 audit 때문에 확인을 되살리지 말라는 말을 받음",
+        "검토자가 모자란 최종 점검에서도 audit의 실패가 적힘",
+        "진행을 보여 주는 줄(watch)에도 audit의 실패가 나옴",
+        "audit이 통과하면 전처럼 완성임"
+      ],
+      "verify": "node --test --test-name-pattern '^final-audit:' scripts/test/report-gaps.test.mjs"
+    },
+    {
+      "id": "unfinished-told",
+      "description": "실행이 멈추면 끝나지 않은 작업이 모두 문제 칸에 있다 (고치기 전: 실패한 검사가 있는 작업만 있음)",
+      "steps": [
+        "멈추거나 실패한 실행의 보고서에서, 시작한 작업은 하나씩 제목, PR(있으면), 이어서 하는 방법과 함께 있음",
+        "시작하지 않은 작업은 한 항목에 번호와 제목이 모여 있음",
+        "제목과 요약의 실패 개수는 그대로이고, 도는 중이거나 끝까지 간 실행에는 이 항목이 없음",
+        "머지했는지 알 수 없는 작업과 PR이 먼저 머지된 작업에는 main에 넣지 않았다고 하지 않고 PR을 확인하라고 함"
+      ],
+      "verify": "node --test --test-name-pattern '^unfinished-told:' scripts/test/report-gaps.test.mjs"
+    },
+    {
+      "id": "undo-once",
+      "description": "되돌리기 안내는 보고서 맨 끝에 한 번만 있다 (고치기 전: 머지한 작업마다 되풀이됨)",
+      "steps": [
+        "작업 셋을 머지한 보고서에 Revert 버튼 안내가 한 번, 최종 점검 뒤에 있음",
+        "PR 여러 개로 들어간 작업에만 어느 PR부터 되돌리는지 한 줄이 있음",
+        "main에 들어간 PR이 없으면 안내도 없음. 먼저 머지된 PR이 있으면 작업이 보류됐어도 있음",
+        "이슈가 60,000자를 넘어 잘려도 안내가 접힌 칸 밖에 남음"
+      ],
+      "verify": "node --test --test-name-pattern '^undo-once:' scripts/test/report-gaps.test.mjs"
+    }
+  ]
+}
