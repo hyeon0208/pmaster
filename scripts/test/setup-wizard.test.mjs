@@ -79,6 +79,7 @@ test("shape-before-stack: only the stacks of the picked setup are asked, and ful
   await t.press("up", "enter");
   assert.equal(await asked(t), "shape", "Enter does not leave the question");
   assert.match(t.text(), /● 풀스택/);
+  assert.match(t.text(), /아직 준비 중이라 고를 수 없습니다/);
 });
 
 test("structure-preview: moving over the folder structures shows their folders, good and bad", async () => {
@@ -91,11 +92,11 @@ test("structure-preview: moving over the folder structures shows their folders, 
     assert.ok(seen[key].includes("● " + q[key].label), seen[key]);
     for (const line of q[key].tree) assert.ok(seen[key].includes(line.trimEnd()), key + ": " + line);
     assert.ok(seen[key].includes("장점 " + q[key].good) && seen[key].includes("단점 " + q[key].bad), seen[key]);
-    if (key === "hexagonal") {
-      await t.press("enter");
-      assert.equal(await asked(t), "structure", key + " cannot be picked yet");
-      assert.match(t.text(), /아직 준비 중이라 고를 수 없습니다/);
-    }
+    const picked = await start();
+    await goTo(picked, "structure");
+    await picked.press(...Object.keys(seen).slice(1).map(() => "down"), "enter");
+    assert.notEqual(await asked(picked), "structure", key + " can be picked");
+    assert.doesNotMatch(picked.text(), /아직 준비 중이라 고를 수 없습니다/);
     if (key !== "layered") await t.press("down");
   }
   assert.equal(new Set(Object.values(seen)).size, 3);

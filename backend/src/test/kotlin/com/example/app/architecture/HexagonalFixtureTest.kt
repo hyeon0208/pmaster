@@ -1,0 +1,96 @@
+package com.example.app.architecture
+
+import io.kotest.assertions.withClue
+import io.kotest.core.spec.style.BehaviorSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.string.shouldContain
+
+class HexagonalFixtureTest : BehaviorSpec() {
+    private fun fixture(kind: String) = ArchitectureRules.scope("src/test/fixtures/architecture/hexagonal/$kind")
+
+    private fun fileOf(violation: String) = violation.substringBefore(": ").substringAfter("/bad/")
+
+    private val anyFolder = "Move it to <feature>/{domain, application, adapter/in, adapter/out}/"
+
+    /** Each misplaced file of the bad fixture and what its message tells to do. */
+    private val places =
+        mapOf(
+            "Discount.kt" to anyFolder,
+            "order/OrderPrices.kt" to anyFolder,
+            "order/adapter/OrderLinks.kt" to anyFolder,
+            "order/helper/OrderNumbers.kt" to anyFolder,
+            "order/api/OrderPage.kt" to anyFolder,
+            "order/application/OrderController.kt" to "Move it to <feature>/adapter/in/",
+            "support/order/CartController.kt" to "Move it to <feature>/adapter/in/",
+            "order/adapter/in/web/OrderWriteService.kt" to "Move it to <feature>/application/",
+            "order/domain/OrderEntity.kt" to "Move it to <feature>/adapter/out/",
+            "order/application/port/JpaOrderRepository.kt" to "Move it to <feature>/adapter/out/",
+            "order/adapter/in/web/OrderName.kt" to "Write `package com.acme.domain.order.adapter.`in`.web`",
+        )
+
+    private val port = "Put it behind an interface in <feature>/application/port/ and implement that in <feature>/adapter/out/"
+    private val service = "Call a service in <feature>/application/"
+
+    /** Each file of the bad fixture that uses what it must not: the name in its message and what the message tells to do. */
+    private val uses =
+        mapOf(
+            "jdbc/domain/Jdbc.kt" to ("java.sql.Connection" to port),
+            "jdbc/application/JdbcOrders.kt" to ("org.springframework.jdbc.core.JdbcTemplate" to port),
+            "paging/application/port/OrderPages.kt" to ("org.springframework.data.domain.Page" to port),
+            "http/application/PaymentCalls.kt" to ("java.net.http.HttpClient" to port),
+            "http/domain/Status.kt" to ("org.springframework.http.HttpStatus" to port),
+            "sdk/application/PaymentSdk.kt" to ("com.payments.sdk.PaymentClient" to port),
+            "star/application/AllOfWeb.kt" to ("org.springframework.web.client" to port),
+            "alias/domain/Renamed.kt" to ("jakarta.persistence.Column" to port),
+            "links/application/OrderSaver.kt" to ("com.acme.domain.links.adapter.out.db.DbOrderStore" to port),
+            "links/domain/OrderAnswer.kt" to ("com.acme.domain.links.adapter.in.web.dto.OrderResponse" to port),
+            "upward/domain/OrderRules.kt" to ("com.acme.domain.upward.application.OrderWriteService" to "Move this class to <feature>/application/"),
+            "service/domain/OrderSteps.kt" to ("org.springframework.stereotype.Component" to port),
+            "shared/application/Audited.kt" to ("com.acme.domain.support.domain.BaseEntity" to port),
+            "shared/domain/Handler.kt" to ("com.acme.domain.support.error.GlobalExceptionHandler" to port),
+            "support/error/ErrorCode.kt" to ("org.springframework.http.HttpStatus" to port),
+            "support/error/BusinessException.kt" to ("org.springframework.http.HttpStatus" to port),
+            "named/application/WebByFullName.kt" to ("org.springframework.web.client.RestClient" to port),
+            "named/domain/LinkByFullName.kt" to ("com.acme.domain.named.adapter.out.db.DbOrderStore" to port),
+            "named/adapter/in/web/PortByFullName.kt" to ("com.acme.domain.named.application.port.OrderStore" to service),
+            "sideways/adapter/in/web/ShortcutToDb.kt" to ("com.acme.domain.sideways.adapter.out.db.DbOrderStore" to service),
+            "sideways/adapter/in/web/ShortcutToPort.kt" to ("com.acme.domain.sideways.application.port.OrderStore" to service),
+            "sideways/adapter/out/db/OrderFromWeb.kt" to ("com.acme.domain.sideways.adapter.in.web.dto.OrderResponse" to "Pass domain objects"),
+            "direct/adapter/in/web/OrdersFromJpa.kt" to ("jakarta.persistence.EntityManager" to service),
+            "direct/adapter/in/web/OrdersFromJdbc.kt" to ("org.springframework.jdbc.core.simple.JdbcClient" to service),
+            "foreign/application/PaymentSaver.kt" to ("com.acme.domain.payment.application.port.PaymentStore" to service),
+            "foreign/adapter/out/db/PaymentCopy.kt" to ("com.acme.domain.payment.application.port" to service),
+            "support/order/OrderFinder.kt" to ("com.acme.domain.order.adapter.out.db.DbOrderStore" to "Move this class to the feature that needs it"),
+            // These are misplaced too.
+            "order/domain/OrderEntity.kt" to ("jakarta.persistence.Entity" to port),
+            "order/application/OrderController.kt" to ("org.springframework.web.bind.annotation.RestController" to port),
+            "order/application/port/JpaOrderRepository.kt" to ("org.springframework.data.jpa.repository.JpaRepository" to port),
+        )
+
+    init {
+        given("핵심과 연결 분리 구조") {
+            then("자리가 틀린 파일을 모두 잡고 고칠 방법을 말한다") {
+                val found = Hexagonal.misplacedFiles(fixture("bad"))
+                found.map(::fileOf) shouldContainExactlyInAnyOrder places.keys
+                places.forEach { (file, fix) -> found.single { fileOf(it) == file } shouldContain fix }
+            }
+            then("핵심이 DB나 웹 코드를, 연결이 반대쪽을 가져다 쓰면 모두 잡고 이름과 고칠 방법을 말한다") {
+                val found = Hexagonal.forbiddenUses(fixture("bad"))
+                found.map(::fileOf) shouldContainExactlyInAnyOrder uses.keys
+                uses.forEach { (file, expected) ->
+                    val (name, fix) = expected
+                    val message = found.single { fileOf(it) == file }
+                    withClue(file) {
+                        message shouldContain "`$name`"
+                        message shouldContain fix
+                    }
+                }
+            }
+            then("바르게 만든 기능은 잡지 않는다") {
+                Hexagonal.misplacedFiles(fixture("good")).shouldBeEmpty()
+                Hexagonal.forbiddenUses(fixture("good")).shouldBeEmpty()
+            }
+        }
+    }
+}

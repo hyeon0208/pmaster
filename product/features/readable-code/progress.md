@@ -1,6 +1,6 @@
 # readable-code 진행 기록
 
-T-102: 이름 규칙과 용어집. T-103: 폴더 구조 설정과 역할별 구조.
+T-102: 이름 규칙과 용어집. T-103: 폴더 구조 설정과 역할별 구조. T-104: 핵심과 연결 분리 구조.
 
 - 2026-12-24 task: T-102
 - 2026-12-23 approval: 기획서(세 구조, 용어집, 이름 규칙)와 ⚠ 결정 by hyeonjun, "승인 추천데로"
@@ -31,3 +31,15 @@ T-102: 이름 규칙과 용어집. T-103: 폴더 구조 설정과 역할별 구�
 - 2026-12-29 구현하며 고친 것: Konsist의 부모 이름은 `JpaRepository<OrderEntity, Long>`처럼 타입까지 나와 `<` 앞만 봄. `support/` 문장은 `stack-neutral-guidance`의 rule-map이 글자까지 보므로 그대로 두고 새 문장을 뒤에 붙임
 - 2026-12-29 self-correct: nothing due
 - 2026-12-29 확인 못 함: `scripts/verify`와 테스트 전체는 돌리지 않음(CI가 돌림). 코드 검토와 판정도 이 세션에서 하지 않음
+- 2026-12-29 task: T-104
+- 2026-12-29 reviewers: default (by 자율 작업, 말로 승인)
+- 2026-12-29 size: normal — 보호되는 폴더 검사와 설치 코드를 바꾸고, 고른 구조는 만든 프로젝트에 오래 남음
+- 2026-12-29 decision: 핵심이 가져다 쓸 수 있는 것은 허용 목록으로 정함 — 금지 목록은 처음 보는 SDK를 놓침 (by 자율 작업)
+- 2026-12-29 decision: 이 구조에서만 `ErrorCode`가 `HttpStatus` 대신 웹과 상관없는 종류를 가짐 — 핵심이 거쳐서도 웹을 모르게 하고, 값이 빈 지금이 가장 쌈. 의견 셋 모두 같음 (by 자율 작업)
+- 2026-12-29 decision: 요청과 응답은 `adapter/in/web/dto`, 도메인 객체와 JPA 엔티티는 나눔 — 화면이나 DB가 바뀌어도 핵심은 그대로 (by 자율 작업)
+- 2026-12-29 decision: 포트는 나가는 쪽에만 둠 — 서비스 인터페이스를 만들지 않는 공통 규칙과 같고 파일이 적음 (by 자율 작업)
+- 2026-12-29 decision: 연결끼리의 방향도 검사함(들어오는 쪽이 나가는 쪽이나 포트를 바로 쓰지 못함) — 핵심을 건너뛰면 구조가 무너짐 (by 자율 작업)
+- 2026-12-29 decision: 다른 기능의 도메인과 서비스는 쓸 수 있고 포트는 핵심도 `adapter/out`도 쓸 수 없음 — 그 기능의 규칙과 권한 확인을 건너뛰지 않게. 의견 셋 모두 같음 (by 자율 작업)
+- 2026-12-29 review: plan 2 reviewers, 14 findings (9 fixed)
+- 2026-12-29 approved: intent and acceptance (10 items) by 자율 작업
+- 2026-12-29 red: 새 기준 2개 모두 실패 확인 — `hexagonal-core-checked`는 `Hexagonal` 검사가 없어 컴파일 실패, `hexagonal-project`는 이 구조를 고를 수 없음
