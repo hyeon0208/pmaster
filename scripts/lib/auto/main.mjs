@@ -2363,7 +2363,7 @@ const NOT_HERE = "pmx-auto: several tasks are at work, and this folder is none o
 function neededBy(task, list) {
   const ids = list.map((t) => oneLine(t.id)).filter(Boolean);
   const listed = (number) => ids.find((id) => numberOf(id) === numberOf(number)) ?? number;
-  const found = task.depends.map(oneLine).flatMap((text) => (ids.includes(text) ? [text] : (text.match(/\bT-\d+\b/gi) ?? [text]).map(listed)));
+  const found = [].concat(task.depends).map(oneLine).flatMap((text) => (ids.includes(text) ? [text] : (text.match(/\bT-\d+\b/gi) ?? [text]).map(listed)));
   return [...new Set(found)].filter((id) => id !== oneLine(task.id));
 }
 
@@ -2743,7 +2743,6 @@ async function main(argv, { checked = false, begun } = {}) {
     const file = path.join(p.runDir(run.id), "added.jsonl");
     const added = readLines(file);
     const ids = new Set([...added.map((a) => a.id), ...run.tasks.filter((t) => t.added && !["final-check", "main-ci"].includes(t.addedBy)).map((t) => t.id)]);
-    if (ids.size >= 3) return console.error(FULL), 1;
     const { task, unknown } = calledFor(run, root);
     if (unknown) return console.error(NOT_HERE), 1;
     const why = notForLeader(root, run, values.title);
@@ -2751,6 +2750,7 @@ async function main(argv, { checked = false, begun } = {}) {
       appendLine(path.join(p.runDir(run.id), "log.jsonl"), { at: new Date().toISOString(), task: task?.id, event: "task-not-added", title: values.title, why });
       return console.error(refusedText(why, run)), 1;
     }
+    if (ids.size >= 3) return console.error(FULL), 1;
     const id = takeId(path.join(p.runDir(run.id), "added"), ids);
     if (!id) return console.error(FULL), 1;
     appendLine(file, { id, title: values.title, why: values.why ?? "", task: task?.id, at: new Date().toISOString() });

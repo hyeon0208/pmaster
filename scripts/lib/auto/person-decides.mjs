@@ -26,8 +26,8 @@ function linesFor(entry, lines) {
   return lines.filter(isOpen).filter((l) => named.includes(l.id) || sameTask(entry.title, l) || entry.title === clip(headOf(l)));
 }
 
-// A new task whose own title says that a person decides it.
-const saysDecision = (entry) => !entry.id && /^(\[[^\]]*\]\s*)*\[decision\]/i.test(entry.title);
+// A new task whose own title says that a person decides it, written as a line of TASKS.md is.
+const saysDecision = (entry) => !entry.id && /^(T-\d+\b[:.]?\s*)?(\[[^\]]*\]\s*)*\[decision\]/i.test(entry.title);
 
 // copies: the project's files as the folder has them, as origin/main has them, each a function that gives the text of a
 // path or null. They make one set of records: what either says counts, and depends lead from one to the other. For each

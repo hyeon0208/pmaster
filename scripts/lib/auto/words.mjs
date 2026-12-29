@@ -144,11 +144,13 @@ function titledByFolder(root, list) {
 }
 
 // Whether a title is the one that a line of TASKS.md has: its title as it is shown, up to the colon or up to the fields, with
-// or without the note in brackets in front. Not a part of it: "Coupon page removal" is not "Coupon page".
+// or without the note in brackets in front. Not a part of it: "Coupon page removal" is not "Coupon page". Spaces and characters
+// that nobody sees do not count: a list has a space where TASKS.md may have such a character (oneLine).
 export function sameTask(title, line) {
   const head = headOf(line);
   const titles = [line.title, ...[head, head.replace(/^\([^)]*\)\s*/, "")].flatMap((x) => [x, x.split(/:\s/)[0]])];
-  return titles.map((x) => nameOf(x, line.id)).includes(nameOf(title, line.id));
+  const seen = (x) => nameOf(x, line.id).replace(/[\s\p{Cf}]+/gu, "");
+  return titles.map(seen).includes(seen(title));
 }
 
 // Whether main has this very task of a list under its number: by the title in the list, or the one that the folder has for it.

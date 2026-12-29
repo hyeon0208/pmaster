@@ -261,7 +261,20 @@ test("added-task-judged: ordinary work is added as before, and a refusal takes n
   const ordinary = ["Tidy the logs", "Paint the page in the colors of T-12", "Left over from T-1: a longer session"];
   for (const title of ordinary) assert.equal(t.add(title).status, 0, title);
   assert.deepEqual(t.added(), ordinary);
-  assert.equal(t.add("One more").status, 1);
+  assert.match(t.add("One more").stderr, /at most 3/);
+  // With no place left a decision is still named as one, and kept in the log.
+  assert.match(t.add("Which host").stderr, /not added: a person decides this/);
+  assert.deepEqual([t.log().length, t.log().at(-1).title], [4, "Which host"]);
+});
+
+test("added-task-judged: hidden characters in the title of TASKS.md do not hide a decision, nor does a number before the tag", () => {
+  const t = project();
+  t.put("TASKS.md", "## Planned\n- [ ] T-2 [decision] Pick \u{1F468}\u200d\u{1F469} icon -> verify: x\n- [ ] T-3 [decision] Which\u200b host -> verify: x\n");
+  t.toMain();
+  t.running();
+  for (const title of ["Pick \u{1F468}\u200d\u{1F469} icon", "Which\u200b host", "Which host", "T-99 [decision] pick", "T-99: [backend][decision] pick"]) assert.equal(t.add(title).status, 1, JSON.stringify(title));
+  assert.equal(t.add("Show the tag [decision] in color").status, 0);
+  assert.deepEqual(t.prepare(task("T-1"), { title: "Which\u200b host", why: "w" }).kept, ["T-1"], "the same at the start");
 });
 
 const crlf = (text) => text.replace(/\n/g, "\r\n");
@@ -299,6 +312,7 @@ test("depends-with-words: a number in depends counts with other words around it"
 test("depends-with-words: a task waits for the ordinary task it names so, and not for itself", () => {
   const dependsOf = (depends, ...others) => project().prepare(...others, task("T-20", { depends, dependsWhy: "w" })).tasks.at(-1).depends;
   assert.deepEqual(dependsOf(["T-1 (login)"], task("T-1")), ["T-1"]);
+  assert.deepEqual(dependsOf("T-1 (login)", task("T-1")), ["T-1"], "one text without a list around it");
   assert.deepEqual(dependsOf(["T-1 (login)"], task("t-1")), ["t-1"], "the number as the list has it: the order compares the letters");
   assert.deepEqual(dependsOf(["T-1 (before T-20)", "T-1"], task("T-1")), ["T-1"]);
   assert.deepEqual(dependsOf(["the login page", "T-1-b"], task("T-1"), task("T-1-b")), ["the login page", "T-1-b"]);
