@@ -119,7 +119,7 @@ function handoff(wt, task, branch, base, config, installed) {
   const docs = ["AGENTS.md", ...[...areas, ...apps.map((a) => a.path ?? ".")].map((dir) => path.posix.join(dir, "AGENTS.md"))];
   if (task.feature) for (const f of ["intent.md", "acceptance.json", "implementation.md", "progress.md"]) docs.push(`product/features/${task.feature}/${f}`);
   docs.push(...apps.map((a) => a.reference)); // the guides of the app's stack (AGENTS.md "Reference Code")
-  const where = apps.map((a) => `${place(a)} (${a.stack}; ${a.roles.join(", ")}; reference ${a.reference})`);
+  const where = apps.map((a) => `${place(a)} (${a.stack}; ${a.roles.join(", ")}; reference ${a.reference}${a.structure ? `; structure ${a.structure}` : ""})`);
   return `# Handoff: ${task.id}
 
 - Task (TASKS.md line): ${task.line}

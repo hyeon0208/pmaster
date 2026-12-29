@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A new project can now have its server code split by role (`layered`: `controller/`, `service/`, `repository/`, `domain/`, `dto/`), not only by feature and then role. The setup screen suggests it for a small service, and `/pmx-start` and an answers file (`"structure": "layered"`) can pick it too. The project gets the code, the guides and the check of the picked structure only, so the AI does not mix them.
+  - The server tests of a new project fail when a file is in a wrong folder or a controller, service, entity or repository is in the folder of another role, and say where to move it.
+  - `workflow.config.json` keeps the choice as `structure` of the server app. It is a record: changing it later moves no code.
+  - **Projects you already have stay as they are.** An update adds neither the setting nor the check, and connecting a project does not ask about it.
 - What an AI leaves unfixed after a review becomes a task in `TASKS.md` only when it really happens in normal use, and the task says when and what harm it does. Rare cases, matters of taste and other designs stay in the feature's own records, so the task list no longer grows with every review. This holds for `/pmx-review` and for autonomous work.
   - A security problem that someone can cause on purpose is written down however rare it is, as what has to be protected and never as how to break it.
   - What a person asked for is always a task.

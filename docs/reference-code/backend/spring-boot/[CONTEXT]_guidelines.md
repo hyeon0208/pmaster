@@ -1,5 +1,5 @@
 # Spring Boot Stack Context
-<!-- updated: 2026-12-23 -->
+<!-- updated: 2026-12-29 -->
 
 - Baseline: Spring Boot 4.1, Kotlin 2.3, Java 25 (checked 2026-12-01, source https://docs.spring.io/spring-boot/system-requirements.html, https://docs.spring.io/spring-boot/reference/features/kotlin.html)
 
@@ -13,7 +13,7 @@ Comments say only why (an outside constraint, the reason for a bug workaround). 
 
 ## Packages
 
-Under each domain's top-level package, keep `api`, `application`, `domain` and `infrastructure`. `support` holds only technical shared code that other services could use as is.
+Under each domain's top-level package, keep `api`, `application`, `domain` and `infrastructure`. `support` holds only technical shared code that other services could use as is. No controller, service, entity or repository goes there.
 
 ## Commands
 
@@ -33,6 +33,7 @@ Run them in `backend/`. An acceptance `verify` command starts in the project roo
 | One public top-level type per file (sealed subtypes in the same file are the exception) | Konsist test | same file |
 | Controllers do not depend on repositories | Konsist test | same file |
 | No TODO or FIXME comments in `src/main` | Konsist test | same file |
+| Every file is in a folder of the structure in Packages, with a `package` that matches; controllers, services, entities and repositories are in the folder of their role | Konsist test | `StructureTest.kt`, `FolderRules.kt` in the same folder |
 | When the API changes, update `openapi.json` with it | `OpenApiContractTest`, `./gradlew test` | `src/test/kotlin/.../support/openapi/` |
 
 These tests are protected: fix the code, do not edit them to pass. Each rule has a test that fails on a violation fixture (`src/test/fixtures/architecture/`). Add new rules the same way, and move the sentence of an enforced rule into this table.

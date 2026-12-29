@@ -1,5 +1,6 @@
 // readable-code (T-102): the glossary every project gets, the naming rules in the AI's instructions, and the reviewer who
 // looks at names. What the planning skill and AGENTS.md say is checked as text: whether an AI follows it is not.
+// T-103: the folder structure picked for the server code, and a project that has none.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -7,8 +8,10 @@ import path from "node:path";
 import { test } from "node:test";
 import { reviewPrompt, lineup } from "../lib/auto/review.mjs";
 import { normalize } from "../lib/install/answers.mjs";
-import { planFiles } from "../lib/install/install.mjs";
+import { planFiles, writeFiles } from "../lib/install/install.mjs";
+import { runWizard } from "../lib/install/wizard.mjs";
 import { adoptProject, commitAll, digestOf, env, git, initProject, out, read, repo, source, tmp, update, write, wtOf } from "./pmx-update-helpers.mjs";
+import { terminal } from "./terminal-screen.mjs";
 
 const GLOSSARY = "product/GLOSSARY.md";
 const HEAD = { en: ["Term", "Code name", "Plain meaning"], ko: ["용어", "코드 이름", "쉬운 설명"], zh: ["术语", "代码名称", "通俗说明"] };
@@ -185,4 +188,199 @@ test("review-checks-names: a code reviewer who opens the repository looks at the
       NAMES.test(reviewPrompt({ seat, words: "", acceptance: null, diff: "", open: [], decisions: "", canRun: seat.kind === "claude" })));
     assert.deepEqual(asked.map((s) => s.kind), ["claude"], `${count} reviewers`);
   }
+});
+
+// ---------- T-103: the folder structure ----------
+
+const SERVER = { backend: "spring-boot", kotlinPackage: "com.acme.shop" };
+const PICKED = { layered: { ...SERVER, structure: "layered" }, "feature-layered": { ...SERVER, structure: "feature-layered" } };
+const REFERENCE = "docs/reference-code/backend/spring-boot/";
+const textOf = (files, f) => files.get(f)?.data.toString("utf8");
+const configOf = (files) => JSON.parse(textOf(files, "workflow.config.json"));
+const serverOf = (config) => config.apps?.find((a) => a.stack === "spring-boot");
+const node = (script, ...args) => spawnSync(process.execPath, [path.join(repo, script), ...args], { encoding: "utf8", env });
+// The server code and its guides: what another structure's folders must not be in.
+const serverFiles = (files) => [...files].filter(([f, { data }]) => (f.startsWith("backend/") || f.startsWith(REFERENCE)) && !data.includes(0));
+
+// The wizard's answers when the keys are pressed at the question about the folders; the default everywhere else.
+async function wizardAnswers(size, structure = []) {
+  const t = terminal();
+  const done = runWizard({ input: t.input, output: t.output, githubLogin: "octo", env: { HOME: tmp(), LANG: "en" } });
+  done.catch(() => {});
+  await t.press();
+  const keys = [["What is the service called?", ["shop"]], ["How big is the service?", size], ["How should the server code be split", structure]];
+  for (let i = 0; i < 30 && !t.text().includes("Create it"); i++) {
+    const seen = t.text();
+    await t.press(...(keys.find(([ask]) => seen.includes(ask))?.[1] ?? []), "enter");
+  }
+  await t.press("enter");
+  return (await done).answers;
+}
+
+test("structure-chosen: the wizard, an answers file and the conversation can pick layered, and others are refused with what can be picked", async () => {
+  assert.equal((await wizardAnswers([])).structure, "feature-layered", "the default of a medium service");
+  assert.equal((await wizardAnswers(["up"])).structure, "layered", "suggested for a small one");
+  assert.equal((await wizardAnswers([], ["down", "down"])).structure, "layered", "picked by hand");
+
+  assert.equal(answers(PICKED.layered).structure, "layered");
+  assert.equal(answers(SERVER).structure, "feature-layered", "an answers file without it");
+  for (const structure of ["hexagonal", "modules"]) {
+    const { errors } = normalize({ ...base, ...SERVER, structure });
+    assert.equal(errors.length, 1, structure);
+    assert.match(errors[0], /^structure: .*feature-layered, layered/, structure);
+  }
+  assert.match(normalize({ ...base, structure: "layered" }).errors.join(), /structure: does not apply/, "no server, no structure");
+
+  const row = read(repo, ".claude/skills/pmx-start/SKILL.md").split("\n").find((l) => l.startsWith("| `structure` |")) ?? "";
+  for (const value of ["feature-layered", "layered", "hexagonal"]) assert.ok(row.includes(`\`${value}\``), `pmx-start: ${value}`);
+  assert.match(row, /only with a backend/);
+  assert.doesNotMatch(row, /not written in the answers/);
+});
+
+test("structure-chosen: the config, the list of apps and a new session's handoff say it, and a wrong value is refused", () => {
+  for (const [structure, more] of Object.entries(PICKED)) {
+    const files = planFiles(answers({ ...more, frontend: "react-vite" }));
+    const config = configOf(files);
+    assert.equal(serverOf(config).structure, structure);
+    assert.deepEqual(config.apps.filter((a) => "structure" in a).length, 1, "only on the server");
+    assert.equal(JSON.parse(textOf(files, "pmx-init.answers.json")).structure, structure);
+
+    const dir = path.join(tmp(), "shop");
+    writeFiles(dir, files);
+    git(dir, "init", "-q", "-b", "main");
+    const checked = node("scripts/check-config.mjs", path.join(dir, "workflow.config.json"));
+    assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+    const list = node("scripts/lib/apps.mjs", dir).stdout.split("\n");
+    assert.match(list.find((l) => l.includes("spring-boot")), new RegExp(` \\| structure: ${structure}$`));
+    assert.doesNotMatch(list.find((l) => l.includes("react-vite")), /structure/);
+
+    write(dir, "TASKS.md", "# Tasks\n\n## Planned\n\n- [ ] T-010 [backend] Cart -> files: backend/src/ -> verify: x\n");
+    write(dir, "workflow.config.json", JSON.stringify({ ...config, sessions: { newTerminal: false } }));
+    commitAll(dir);
+    write(dir, "scripts/worktree-deps", "#!/bin/sh\nexit 0\n", 0o755); // installs nothing here
+    commitAll(dir);
+    const opened = spawnSync(path.join(dir, "scripts/pmx-session"), ["open", "T-010"], { cwd: dir, encoding: "utf8", env });
+    assert.equal(opened.status, 0, opened.stdout + opened.stderr);
+    assert.match(read(`${dir}-T-010`, ".pmaster/handoff.md"), new RegExp(`^- Apps: .*backend/ \\(spring-boot; .*structure ${structure}`, "m"));
+  }
+  assert.ok(!textOf(planFiles(answers({ frontend: "react-vite" })), "workflow.config.json").includes("structure"), "a project without a server");
+
+  const problemsOf = (app) => {
+    const file = path.join(tmp(), "workflow.config.json");
+    writeFileSync(file, JSON.stringify({ apps: [app] }));
+    const r = node("scripts/check-config.mjs", file);
+    return [r.status, r.stdout + r.stderr];
+  };
+  const spring = { path: "backend", stack: "spring-boot", roles: ["server"] };
+  for (const value of ["modules", "hexagonal", 3, null]) {
+    const [status, said] = problemsOf({ ...spring, structure: value });
+    assert.notEqual(status, 0, String(value));
+    assert.match(said, /structure.*feature-layered.*layered/s, String(value));
+  }
+  const [status, said] = problemsOf({ path: "web", stack: "react-vite", roles: ["screen"], structure: "layered" });
+  assert.notEqual(status, 0);
+  assert.match(said, /structure.*spring-boot/s);
+});
+
+test("structure-chosen: a project has the code, the guides and the check of its own structure only", () => {
+  const layered = planFiles(answers(PICKED.layered));
+  const byFeature = planFiles(answers(PICKED["feature-layered"]));
+  const code = "backend/src/main/kotlin/com/acme/shop/";
+  for (const f of ["controller/HealthApi.kt", "controller/HealthController.kt", "dto/HealthResponse.kt"]) {
+    const text = textOf(layered, code + f);
+    assert.ok(text, f);
+    assert.match(text, new RegExp(`^package com\\.acme\\.shop\\.${path.dirname(f)}$`, "m"));
+  }
+  assert.ok(layered.has("backend/src/test/kotlin/com/acme/shop/controller/HealthControllerTest.kt"));
+  for (const guide of ["controller", "service", "repository", "domain", "dto", "support", "testing", "example-domain"]) assert.ok(layered.has(`${REFERENCE}${guide}/[CONTEXT]_guidelines.md`), guide);
+  assert.ok(byFeature.has(`${code}health/api/HealthController.kt`));
+
+  // The other structure's folders are nowhere: not as a folder, a package, a folder name in a guide, or its check.
+  for (const [f, { data }] of serverFiles(layered)) {
+    const text = data.toString("utf8");
+    assert.doesNotMatch(f, /\/(health|api|application|infrastructure)\/|FeatureLayered|feature-layered/, f);
+    assert.doesNotMatch(text, /`(api|application|infrastructure)`|application\.dto|^ *(api|application|infrastructure)\/$|com\.acme\.shop\.(health|profile)\b|(Api|Application|Infrastructure) (Context|Ignore)|FeatureLayered|feature-layered/m, f);
+  }
+  for (const [f, { data }] of serverFiles(byFeature)) {
+    assert.doesNotMatch(f, /spring-boot-layered|\/(Layered|layered)/, f);
+    if (!f.includes("/fixtures/")) assert.doesNotMatch(f, /\/(controller|repository|service)\//, f); // its fixtures have misplaced files
+    assert.doesNotMatch(data.toString("utf8"), /(?<!Feature)Layered\b|"src\/test\/fixtures\/architecture\/layered/, f);
+  }
+  const shape = textOf(layered, `${REFERENCE}example-domain/[CONTEXT]_guidelines.md`);
+  for (const folder of ["controller", "service", "repository", "domain", "dto"]) assert.match(shape, new RegExp(`^${folder}/$`, "m"));
+  assert.match(textOf(layered, `${REFERENCE}[CONTEXT]_guidelines.md`), /`controller`, `service`, `repository`, `domain` and `dto`/);
+  // The rules both structures share are the same text: only where things go differs.
+  const shared = (files, f) => textOf(files, `${REFERENCE}${f}/[CONTEXT]_guidelines.md`).split("\n").filter((l) => /Transactional/.test(l));
+  assert.deepEqual(shared(layered, "service"), shared(byFeature, "application"));
+});
+
+test("structure-chosen: the server tests of a layered project pass, and a controller in a feature's folder fails them", () => {
+  const dir = path.join(tmp(), "shop");
+  writeFiles(dir, planFiles(answers(PICKED.layered)));
+  const gradle = (...args) => {
+    const r = spawnSync("./gradlew", ["test", "--no-daemon", ...args], { cwd: path.join(dir, "backend"), encoding: "utf8", env, maxBuffer: 64 * 1024 * 1024 });
+    return [r.status, r.stdout + r.stderr];
+  };
+  const [status, said] = gradle();
+  assert.equal(status, 0, said);
+  write(dir, "backend/src/main/kotlin/com/acme/shop/order/controller/OrderController.kt",
+    "package com.acme.shop.order.controller\n\nimport org.springframework.web.bind.annotation.RestController\n\n@RestController\nclass OrderController\n");
+  const [failed, why] = gradle("--tests", "com.acme.shop.architecture.StructureTest");
+  assert.notEqual(failed, 0);
+  assert.match(why, /order\/controller\/OrderController\.kt: .*Move it to controller\//);
+});
+
+test("structure-absent-unchanged: an update adds no structure, keeps a chosen one, and leaves the server code and guides", () => {
+  // Shape of a project from before the structure could be picked.
+  const older = initProject({ answers: SERVER });
+  for (const f of ["workflow.config.json", "pmx-init.answers.json"]) {
+    const value = JSON.parse(read(older, f));
+    delete value.structure;
+    for (const app of value.apps ?? []) delete app.structure;
+    write(older, f, `${JSON.stringify(value, null, 2)}\n`);
+  }
+  commitAll(older, "before the structure");
+  const layered = initProject({ answers: PICKED.layered });
+  for (const dir of [older, layered]) {
+    const p = update(dir, ["--source", source(), "--to", "v1.2.0"]);
+    assert.equal(p.status, 0, p.stdout + p.stderr);
+    const r = update(dir, ["--source", source(), "--to", "v1.2.0", "--yes", digestOf(p)]);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const wt = wtOf(dir);
+    assert.ok(existsSync(path.join(wt, "scripts/new-tool")), "the update was applied");
+    assert.equal(out(wt, "status", "--porcelain", "--", "backend", "docs/reference-code", "pmx-init.answers.json"), "", "nothing of the project's own changed");
+    assert.equal(serverOf(JSON.parse(read(wt, "workflow.config.json"))).structure, dir === layered ? "layered" : undefined);
+  }
+});
+
+test("structure-absent-unchanged: connecting a project neither asks nor writes it, and an answers file with it is refused", () => {
+  const spring = { "backend/build.gradle.kts": 'plugins { id("org.springframework.boot") version "4.1.0" }\n', "backend/gradlew": "#!/bin/sh\nexit 0\n",
+    "backend/src/main/kotlin/shop/App.kt": "package shop\n\n@org.springframework.boot.autoconfigure.SpringBootApplication\nclass App\n" };
+  const dir = existing(spring);
+  const cli = path.join(repo, "scripts", "pmx-init");
+  const draft = JSON.parse(spawnSync(cli, ["--adopt", dir, "--print-answers"], { encoding: "utf8", env }).stdout);
+  assert.ok(draft.apps.some((a) => a.stack === "spring-boot"));
+  assert.ok(!JSON.stringify(draft).includes("structure"));
+  adopt(dir, "en", "--yes");
+  for (const f of ["workflow.config.json", "pmx-init.answers.json"]) assert.ok(!read(dir, f).includes("structure"), f);
+  for (const more of [{ structure: "layered" }, { apps: draft.apps.map((a) => ({ ...a, structure: "layered" })) }]) {
+    const { errors } = normalize({ ...draft, ...more }, { adopt: true });
+    assert.match(errors.join(), /structure: unknown key/);
+  }
+});
+
+test("structure-absent-unchanged: the list of apps and the handoff read as before without a value", () => {
+  const dir = path.join(tmp(), "shop");
+  write(dir, "workflow.config.json", JSON.stringify({ apps: [{ path: "backend", stack: "spring-boot", roles: ["server"] }, { path: "api", stack: "spring-boot", roles: ["server"], structure: "layered" }], sessions: { newTerminal: false } }));
+  for (const at of ["backend", "api"]) write(dir, `${at}/build.gradle.kts`, "");
+  assert.deepEqual(node("scripts/lib/apps.mjs", dir).stdout.split("\n").slice(0, 2), [
+    `app: backend/ | stack: spring-boot | roles: server | reference: ${REFERENCE}`,
+    `app: api/ | stack: spring-boot | roles: server | reference: ${REFERENCE} | structure: layered`,
+  ]);
+  write(dir, "TASKS.md", "# Tasks\n\n## Planned\n\n- [ ] T-010 [backend] Cart -> files: backend/src/, api/src/ -> verify: x\n");
+  git(dir, "init", "-q", "-b", "main");
+  commitAll(dir);
+  const opened = spawnSync(process.execPath, [path.join(repo, "scripts/lib/session.mjs"), "open", "T-010"], { cwd: dir, encoding: "utf8", env });
+  assert.equal(opened.status, 0, opened.stdout + opened.stderr);
+  assert.match(read(`${dir}-T-010`, ".pmaster/handoff.md"), new RegExp(`^- Apps: backend/ \\(spring-boot; server; reference ${REFERENCE}\\), api/ \\(spring-boot; server; reference ${REFERENCE}; structure layered\\)$`, "m"));
 });
