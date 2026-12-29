@@ -1,5 +1,5 @@
 # How it works
-<!-- updated: 2026-12-29 -->
+<!-- updated: 2026-12-30 -->
 
 Languages: English | [한국어](how-it-works.ko.md) | [中文](how-it-works.zh.md)
 
@@ -73,6 +73,16 @@ When no base branch has a commit in common with the work (a clone with a cut his
 A command that hangs is cut with every process it started: after its limit (40 minutes for a check, 10 for an acceptance item), or after 5 minutes in which none of its processes used any CPU or printed. It is not run again, and the report, `result.json` and the log name the processes that were still running. While verify runs, `running.json` in the run folder says which command is running and since when (the one that started first, with the names of the rest in `others`).
 
 Acceptance items run one after another unless `verify.parallel` in `workflow.config.json` says how many may run at once; the items in `verify.alone` still run with nothing beside them. Each is judged the same way, and the results keep the order of the files. In pmaster itself, an item that only names tests the script test suite has just passed takes that result instead of running them again; a new item, a skipped or missing test, any other command, and a change to `package.json`, `.npmrc` or the suite's reporter are always run.
+
+Failed tests are named by their file (or class) and name, in the report and in the failure signature, from what the test tool wrote for machines: node's test runner, vitest, Playwright and Gradle. Every command gets an empty folder in the variable `PMX_TEST_REPORTS`, and verify reads the JUnit XML (`*.xml`) that a tool writes right in it, then removes it. Gradle needs nothing: its own results are read when this command wrote them. An acceptance item that is a plain `node --test …` gets a second reporter from verify; its exit code and output stay the same. Without a report the names are picked from the output, as a guess. The settings of a new project's vitest and Playwright have this; in a connected project add it to yours:
+
+```ts
+const reports = process.env.PMX_TEST_REPORTS
+// vitest, in "test"
+...(reports && { reporters: ['default', ...(process.env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : []), 'junit'], outputFile: { junit: `${reports}/vitest-${Date.now()}.xml` } }),
+// Playwright
+reporter: [['list'], ...(reports ? [['junit', { outputFile: `${reports}/playwright-${process.pid}.xml` }] as const] : [])],
+```
 
 Results and logs go to `.pmaster/evidence/<feature>/<run>/`; each feature keeps its newest runs (5, or `maxSameFailure` if larger) and its last pass, and runs older than 30 days are deleted. `scripts/audit-run` separately looks for assertions removed from tests or put inside a string or a comment there, empty checks such as `expect(1).toBe(1)`, and changed protected paths. CI runs both again on every pull request.
 

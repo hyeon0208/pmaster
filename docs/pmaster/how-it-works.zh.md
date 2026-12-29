@@ -1,5 +1,5 @@
 # 工作原理
-<!-- updated: 2026-12-29 -->
+<!-- updated: 2026-12-30 -->
 
 语言: [English](how-it-works.md) | [한국어](how-it-works.ko.md) | 中文
 
@@ -73,6 +73,16 @@ pmaster 创建和使用的所有文档与文件（谁写、何时读、是否进
 卡住的命令会连同它启动的所有进程一起被终止：超过时限（检查 40 分钟，验收项 10 分钟），或者 5 分钟内没有任何进程使用 CPU 也没有输出。它不会重跑，报告、`result.json` 和日志会写出当时仍在运行的进程。verify 运行期间，运行文件夹中的 `running.json` 写着正在运行的命令和开始时间（同时运行多个时写最先开始的那个，其余的名字在 `others` 中）。
 
 验收项默认逐个运行。在 `workflow.config.json` 的 `verify.parallel` 中写明可同时运行的数量后，多个项会一起运行；`verify.alone` 中列出的项仍然单独运行。判定方法不变，结果按文件中的顺序记录。在 pmaster 仓库中，只指向刚刚在全部脚本测试里通过的测试的项不再重跑，直接使用该结果；新的项、被跳过或不存在的测试、其他形式的命令，以及修改了 `package.json`、`.npmrc` 或结果记录器的变更，始终实际运行。
+
+失败的测试按文件（或类）和名称写入报告与失败特征，名称取自测试工具写给机器读的结果：node 测试运行器、vitest、Playwright 和 Gradle。每个命令都会得到一个空文件夹，由变量 `PMX_TEST_REPORTS` 指明；verify 读取工具直接写在其中的 JUnit XML（`*.xml`），读完即删除。Gradle 无需改动：只读取本次命令写出的 Gradle 结果。对于简单的 `node --test …` 验收项，verify 会再加一个 reporter，退出码和输出不变。没有报告时，从输出中猜测名称。新项目的 vitest 和 Playwright 配置已包含此设置；已连接的项目请自行添加：
+
+```ts
+const reports = process.env.PMX_TEST_REPORTS
+// vitest, in "test"
+...(reports && { reporters: ['default', ...(process.env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : []), 'junit'], outputFile: { junit: `${reports}/vitest-${Date.now()}.xml` } }),
+// Playwright
+reporter: [['list'], ...(reports ? [['junit', { outputFile: `${reports}/playwright-${process.pid}.xml` }] as const] : [])],
+```
 
 结果和日志保存在 `.pmaster/evidence/<feature>/<run>/`；每个功能保留最近的运行（5 次，`maxSameFailure` 更大时取它）和最后一次通过，超过 30 天的运行会被删除。`scripts/audit-run` 另外查找从测试中删除或放进字符串、注释的断言、`expect(1).toBe(1)` 这类空检查，以及改动的受保护路径。CI 在每个 pull request 上再次运行两者。
 

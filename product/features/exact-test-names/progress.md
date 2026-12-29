@@ -1,0 +1,33 @@
+# exact-test-names 진행 기록
+
+- 2026-12-30 task: T-044
+- 2026-12-30 reviewers: default (by 자율 작업, 말로 승인)
+- 2026-12-30 review: plan 2 reviewers, 16 findings (15 fixed)
+- 2026-12-30 decision: node, vitest, Playwright, Gradle을 한 번에 함 — JUnit XML 읽기 하나로 셋이 해결됨. 의견 셋 일치 (by 자율 작업)
+- 2026-12-30 decision: 서명은 이름순 첫 테스트의 파일과 이름이고 오류 글은 증상 칸에만 둠 — 전체나 오류 글을 넣으면 STOP이 쉽게 다시 셈. 의견 셋 일치 (by 자율 작업)
+- 2026-12-30 decision: 숫자는 남기고 UUID·긴 16진수·시각·임시 경로만 지움(ADR 0064) — 숫자만 다른 이름은 다른 테스트임. 검토자의 권고 (by 자율 작업)
+- 2026-12-30 decision: `PMX_TEST_REPORTS`의 JUnit XML만 문서에 약속함 — 연결한 프로젝트는 스스로 더해야 함. 의견 셋 일치 (by 자율 작업)
+- 2026-12-30 decision: 정해 둔 꼴의 `node --test` 명령에만 리포터를 붙이고 로그에 실제 명령을 적음 — 의견 셋 일치 (by 자율 작업)
+- 2026-12-30 decision: 보고서 원본은 실패했을 때도 지움 — CI가 증거 폴더를 올림 (by 자율 작업)
+- 2026-12-30 approved: intent and acceptance (10 items) by 자율 작업
+- 2026-12-30 red: 새 테스트 17개 가운데 16개 실패(통과한 하나는 보고서가 없을 때 지금처럼 글에서 고르는 것), vitest-reports도 실패
+- 2026-12-30 design: 화면이 바뀌지 않음. 화면 앱에서는 테스트 도구의 설정만 고침
+- 2026-12-30 iteration 1: 새 테스트 17개, verify·CI 부분·실수 기록·설치·문서 관련 테스트 통과. 설치 테스트 하나는 새 파일이 git에 없어 실패했고(설치는 git이 아는 파일만 옮김), 더한 뒤 통과
+- 2026-12-30 iteration 2: 진짜 도구로 한 번씩 확인함: Playwright의 실패하는 시험(`t044-tmp.spec.ts > cart › pays`), Gradle·Kotest의 실패(`com.example.zz.ZzTest > Then: name "x"`), 예제 앱의 vitest. 임시 파일은 지움
+- 2026-12-30 self-correct: nothing due
+- 2026-12-30 확인 못 함: CI의 네 부분이 GitHub에서 `part-<n>.reports/`를 올리고 받는 것(같은 폴더 구조로 내 컴퓨터에서만 확인함)
+- 2026-12-30 확인 못 함: 전체 테스트와 scripts/verify(실행기와 CI가 함)
+- 2026-12-30 iteration 3: CI와 검토 1회차. CI의 원인: `scripts/test/leftover-tasks.test.mjs`가 이름이 `test`로 시작하는 파일을 모두 빼고 복사해 `test-reports.mjs`가 빠짐. 테스트 폴더만 빼게 고침
+- 2026-12-30 review: code round 1, 10 findings (9 fixed, fresh-3-r1-1은 테스트로 확인한 근거를 적어 반대함). security-2-r1-3은 정한 대로 두고 CHANGELOG와 설정 문서에 적음
+- 2026-12-30 decision: TAP 출력의 실패도 보고서처럼 이름의 숫자를 남기고, 읽지 못한 파일은 파일과 원인을 넣음 — 완료 기준 tap-named의 "서명이 서로 다르며"에 맞춤 (by 자율 작업)
+- 2026-12-30 decision: 실수 기록에서 한쪽에만 보고서가 있으면 테스트 이름만 견줌 — 출력에는 파일과 묶음이 없음. 이름이 같은 다른 파일의 실패가 한 줄이 될 수 있지만 전과 같음 (by 자율 작업)
+- 2026-12-30 남긴 것: CI의 부분이 올리는 묶음에는 보고서가 남음. 판정하는 컴퓨터로 옮기는 길이고, 함께 올리는 로그에 없는 글은 없음(테스트로 확인)
+- 2026-12-30 iteration 4: CI와 검토 2회차. CI의 원인: 이 브랜치가 통과를 적는 `suite-report.mjs`를 바꿔 CI가 완료 기준 656개를 하나씩 돌렸고, 그 가운데 `auto-handover-work/queue-next`(테스트 43개, 이 컴퓨터에서 173초, 테스트 하나에 코어 1.2개)가 600초를 넘음. 실패를 적는 일은 통과와 상관없으므로 `failures-report.mjs`로 나누고 `suite-report.mjs`는 main 그대로 둠. 기준이 느린 것은 T-242
+- 2026-12-30 decision: 리포터를 `package.json`이 아니라 verify가 붙임(`npm run …`에는 `NODE_OPTIONS`로, 테스트에는 원래 값을 돌려줌) — `package.json`을 바꿔도 같은 일이 생김. 통과를 적는 파일을 지키는 규칙은 그대로이고, CI의 부분을 만드는 파일 목록에는 새 리포터를 더함 (by 자율 작업)
+- 2026-12-30 decision: 실패한 테스트는 시도마다 한 번 목록으로 정하고 서명, 이름, 실수 기록이 그 목록만 씀 — 검토자의 다른 설계(fresh-3-r2-2)를 받아들임. 보고서 없는 출력의 이름도 숫자가 남고, `node-stop-by-test`의 기대값은 글자 모양만 바뀜 (by 자율 작업)
+- 2026-12-30 review: code round 2, 8 findings (8 fixed)
+- 2026-12-30 rebase: b1669c3c 위로 옮김. `TASKS.md`와 `CHANGELOG.md`는 양쪽 줄을 모두 둠
+- 2026-12-30 남긴 것: 출력에서 고른 이름은 테스트가 남긴 글과 헷갈릴 수 있어, 실수 기록에서는 하나라도 검사와 같으면 같은 실패로 봄
+- 2026-12-30 iteration 5: 검토 3회차. vitest 설정이 원래의 리포터를 빼서 로그에 오류가 없던 것을 고침(`configDefaults.reporters`는 빈 목록이고, 목록을 적으면 기본 리포터가 빠진다고 vitest 4.1.12 문서에 있음). 세 앱의 vitest와 두 앱의 Playwright 설정을 진짜 도구로 돌리는 테스트를 더함. 옛 설정으로는 그 테스트가 실패하고, 없는 패키지는 다시 INCONCLUSIVE임
+- 2026-12-30 review: code round 3, 9 findings (7 fixed, 2 left)
+- 2026-12-30 남긴 것: fresh-3-r3-4(출력에서 고른 이름이 여럿일 때 실수 기록에서 함께 빠짐)는 정한 대로 두고 테스트로 적어 둠. fresh-3-r3-2(명령을 읽는 모듈 하나와 보고서 형식 하나로 줄이는 다른 설계)는 하지 않음: 통과를 다시 쓰는 `reuse.mjs`까지 바뀌고, Node의 JUnit 리포터는 읽지 못한 파일의 원인을 주지 않음

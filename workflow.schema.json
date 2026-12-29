@@ -16,7 +16,7 @@
       "default": 3
     },
     "maxSameFailure": {
-      "description": "How many times the same failure signature (check or acceptance id plus first error line, numbers removed) may repeat before the agent stops and records the attempts. Owner: agent-flow.",
+      "description": "How many times the same failure signature (check or acceptance id plus the first failed test by name; without a test report, the first error line without its numbers) may repeat before the agent stops and records the attempts. Owner: agent-flow.",
       "type": "integer",
       "minimum": 1,
       "default": 3

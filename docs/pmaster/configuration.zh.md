@@ -1,5 +1,5 @@
 # 设置（`workflow.config.json`）
-<!-- updated: 2026-12-29 -->
+<!-- updated: 2026-12-30 -->
 
 语言：[English](configuration.md) | [한국어](configuration.ko.md) | 中文
 
@@ -35,7 +35,7 @@
 | 键 | 类型 | 默认值 | 所属功能 | 含义 |
 |---|---|---|---|---|
 | `maxIterations` | ≥ 1 的整数 | 3 | verify-loop | 当 `scripts/verify` 失败，或在 `.claude/settings.json` 中该 hook 的 `timeout` 前一分钟仍未结束时，Stop hook 最多连续阻止停止的次数；之后允许停止，并把原因写入 `progress.md`。在由 CI 判定 pull request 的地方不使用：那里 Stop hook 不运行 verify |
-| `maxSameFailure` | ≥ 1 的整数 | 3 | agent-flow | 同一失败特征（检查或验收项的 id 加第一行错误，去掉数字）重复多少次后，agent 停下并把尝试写入 `progress.md`。通过的验收项增加时重新计数。没有可读输出的失败（特征为 `<name>: no output`）在此数的两倍时停止 |
+| `maxSameFailure` | ≥ 1 的整数 | 3 | agent-flow | 同一失败特征（检查或验收项的 id 加按名称排序的第一个失败测试；没有测试报告时，为去掉数字的第一行错误；名称中含有每次运行都会变化的数字（如端口）的测试，每次都算新的失败）重复多少次后，agent 停下并把尝试写入 `progress.md`。通过的验收项增加时重新计数。没有可读输出的失败（特征为 `<name>: no output`）在此数的两倍时停止 |
 | `git.mode` | `fast`、`team` 或 `custom` | `fast` | git-modes | 预设名称。`fast`：功能分支 → `main`，没有 pull request。`team`（gitflow）：功能分支通过 pull request → `dev`；`main` 在人发布时移动。两者中 AI 都不提交也不推送。`custom`：下面四个值由你决定。实际行为由值决定；与预设不同时，`check:config` 会提示这是 custom（只是提示，不算失败）。没有 `git` 块时与 `fast` 相同。用 `scripts/pmx-init --mode <mode>` 切换（在项目中也可以；`custom` 保留当前值） |
 | `git.mergeInto` | `main` 或 `dev` | `main` | git-modes | 完成的工作合并到的分支；功能分支从它开始，verify 与它比较。每个任务有自己的功能分支。合并始终由人完成：`scripts/land` 显示的命令，或 pull request |
 | `git.needPR` | boolean | `false` | git-modes | `true`：工作只能通过由人合并的 pull request 进入 `mergeInto`（`pmx-init --github` 让 GitHub 也这样要求）；在有 pull request 模板的项目中，`scripts/land` 需要按模板写好的文本（`--body .pmaster/pr/<task>.md`）。`false`：由人运行 `git merge --ff-only` 并推送；pre-push 允许这种对 `mergeInto` 的 fast-forward 推送（从不允许强制推送，也不允许 `main`/`dev` 中的另一个） |

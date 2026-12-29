@@ -1,5 +1,5 @@
 # 동작 방식
-<!-- updated: 2026-12-29 -->
+<!-- updated: 2026-12-30 -->
 
 언어: [English](how-it-works.md) | 한국어 | [中文](how-it-works.zh.md)
 
@@ -73,6 +73,16 @@ pmaster가 만들고 쓰는 모든 문서와 파일(누가 쓰나, 언제 읽나
 멈춘 명령은 그것이 띄운 프로세스까지 모두 끊는다. 제한 시간(검사 40분, acceptance 항목 10분)이 지났거나, 5분 동안 어느 프로세스도 CPU를 쓰지 않고 출력도 없을 때다. 다시 돌리지 않으며, 보고와 `result.json`과 로그에 그때 남아 있던 프로세스를 적는다. verify가 도는 동안 실행 폴더의 `running.json`에 지금 도는 명령과 시작 시각이 있다(여럿이면 가장 먼저 시작한 것, 나머지 이름은 `others`).
 
 acceptance 항목은 하나씩 차례로 돈다. `workflow.config.json`의 `verify.parallel`에 동시에 돌릴 수를 적으면 여러 개가 함께 돌고, `verify.alone`에 적은 항목은 그때도 혼자 돈다. 판정 방법은 같고, 결과는 파일에 적힌 순서대로 남는다. pmaster 저장소에서는 전체 스크립트 테스트가 방금 통과시킨 테스트만 가리키는 항목은 다시 돌리지 않고 그 결과를 쓴다. 새 항목, 건너뛰거나 없는 테스트, 다른 모양의 명령, `package.json`·`.npmrc`·결과 기록기를 바꾼 변경은 언제나 직접 돌린다.
+
+실패한 테스트의 이름은 테스트 도구가 기계가 읽게 쓴 결과에서 읽어, 보고서와 실패 서명에 파일(또는 클래스)과 이름으로 적는다: node 테스트 실행기, vitest, Playwright, Gradle. 명령마다 빈 폴더 하나를 변수 `PMX_TEST_REPORTS`로 알려 주고, 도구가 바로 그 안에 쓴 JUnit XML(`*.xml`)을 읽은 뒤 지운다. Gradle은 할 일이 없다: 이 명령이 쓴 Gradle의 결과를 그대로 읽는다. 단순한 `node --test …` 완료 기준에는 verify가 리포터를 하나 더 붙인다. 종료 코드와 출력은 그대로다. 보고서가 없으면 출력에서 짐작해 고른다. 새 프로젝트의 vitest와 Playwright 설정에는 이미 있고, 연결한 프로젝트에서는 직접 더한다:
+
+```ts
+const reports = process.env.PMX_TEST_REPORTS
+// vitest, in "test"
+...(reports && { reporters: ['default', ...(process.env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : []), 'junit'], outputFile: { junit: `${reports}/vitest-${Date.now()}.xml` } }),
+// Playwright
+reporter: [['list'], ...(reports ? [['junit', { outputFile: `${reports}/playwright-${process.pid}.xml` }] as const] : [])],
+```
 
 결과와 로그는 `.pmaster/evidence/<feature>/<run>/`에 남는다. 기능마다 최근 실행(5개, `maxSameFailure`가 더 크면 그만큼)과 마지막 통과만 남고, 30일 지난 실행은 지워진다. `scripts/audit-run`은 따로 테스트에서 지워지거나 글이나 주석 안에 들어간 단언, `expect(1).toBe(1)` 같은 빈 검사, 바뀐 보호 경로를 찾는다. CI는 pull request마다 둘을 다시 돌린다.
 

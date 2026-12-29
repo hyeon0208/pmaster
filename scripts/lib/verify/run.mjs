@@ -4,7 +4,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { failedTests } from "./signature.mjs";
+import { failuresShown } from "./signature.mjs";
+import { openReports, removeOpenReports, withReporter } from "./test-reports.mjs";
 
 // Output that means the environment is missing something, not that the code is wrong.
 // verify reports these as INCONCLUSIVE and points to scripts/doctor; it never fixes the environment.
@@ -109,6 +110,7 @@ export function stopRunning() {
     return procs.map((p) => describe({ ...p, command: shortCommand(p.args) }));
   });
   for (const temp of current.values()) removeTemp(temp);
+  removeOpenReports();
   return left;
 }
 
@@ -226,32 +228,39 @@ export function timeoutReason({ afterSec, idle, processes }) {
 
 // One attempt, plus one retry after a failure. Pass after a failure is "flaky" (INCONCLUSIVE, not a pass).
 // A timeout is not run again (a pass then would not count either) and is never a pass, whatever the exit code.
-// tests: the failed tests any attempt named (a flaky command's output is that of the rerun that passed).
+// Which tests failed is worked out here, once for each attempt: what the test tool reported (test-reports.mjs), or else what
+// the output shows (signature.mjs). failures and output are of the attempt that failed, tests has the names of all attempts.
 export async function runWithRetry(cmd, cwd, logPath, timeoutSec, env = {}) {
   const attempts = [];
+  const { command, env: extra } = withReporter(cmd, cwd);
   for (let i = 0; i < 2; i++) {
-    const r = await sh(cmd, cwd, timeoutSec, env);
-    attempts.push(r);
+    const folder = `${logPath.replace(/\.log$/, "")}.reports-${i + 1}`;
+    const reports = openReports(folder, cmd, cwd);
+    const r = await sh(command, cwd, timeoutSec, { ...env, ...extra, PMX_TEST_REPORTS: folder });
+    const failed = r.status !== 0 || r.timedOut;
+    const reported = reports.end(failed);
+    attempts.push({ ...r, failures: reported.length || !failed ? reported : failuresShown(r.output, cwd) });
     if (r.status === 0 || r.timedOut) break;
     if (isToolError(r.status, r.output)) break;
   }
-  const log = attempts.map((a, i) => `### attempt ${i + 1}: ${a.timedOut ? "timed out" : `exit ${a.status}`}\n$ ${cmd}\n${a.output}`).join("\n");
+  const log = attempts.map((a, i) => `### attempt ${i + 1}: ${a.timedOut ? "timed out" : `exit ${a.status}`}\n$ ${command}\n${a.output}`).join("\n");
   writeFileSync(logPath, log);
   const last = attempts.at(-1);
-  const named = new Set(attempts.filter((a) => a.status !== 0).flatMap((a) => failedTests(a.output)));
+  const named = new Set(attempts.filter((a) => a.status !== 0).flatMap((a) => a.failures.map((f) => f.name)));
   const tests = named.size ? [...named] : undefined;
   if (last.timedOut) {
     const reason = timeoutReason(last.timedOut);
     // The first run did fail: that stays the result.
-    if (attempts.length > 1) return { status: "fail", exitCode: attempts[0].status, attempts: 2, output: attempts[0].output, reason: `failed, and the rerun ${reason}`, tests };
+    if (attempts.length > 1) return { status: "fail", exitCode: attempts[0].status, attempts: 2, output: attempts[0].output, reason: `failed, and the rerun ${reason}`, tests, failures: attempts[0].failures };
     return { status: "inconclusive", exitCode: last.status, attempts: 1, output: last.output, timedOut: last.timedOut, reason, tests };
   }
+  const { failures, output } = attempts.findLast((a) => a.status !== 0) ?? last;
   let status;
   if (last.status === 0) status = attempts.length === 1 ? "pass" : "flaky";
   else if (isToolError(last.status, last.output)) status = "inconclusive";
   else status = "fail";
   const reason = status === "inconclusive" ? "a tool is missing or the wrong version. Run scripts/doctor." : undefined;
-  return { status, exitCode: last.status, attempts: attempts.length, output: last.output, reason, tests };
+  return { status, exitCode: last.status, attempts: attempts.length, output, reason, tests, failures };
 }
 
 export function tail(text, lines = 15) {

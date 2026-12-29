@@ -126,12 +126,25 @@ export function upsert(rows, entry) {
   return { id: row.id, created: true };
 }
 
+// Whether two failed tests are the same one (they ran separately). An output does not always show the file and the groups
+// that a report tells: then the test's own name decides.
+const lastName = ({ name }) => name.split(" > ").at(-1);
+const isSame = (a, b) => a.name === b.name || (Boolean(a.shown) !== Boolean(b.shown) && lastName(a) === lastName(b));
+
 // verify's hook: failures of this run as agent mistakes. Returns [{ id, created }].
-// One failing test shows up as a check row and as the acceptance row that runs it: keep the check row only.
-// The two ran separately, so a duration at the end of the line does not count.
+// A failing test shows up as a check row and as the acceptance row that runs it: keep the check row only. An acceptance row
+// that has another failed test too stays, but not for a name that only an output shows: what a test said can look like one.
+// Without a failed test the line of the output decides.
 export function dropEchoes(failures) {
-  const checks = new Set(failures.filter((f) => f.signature.startsWith("check ")).map((f) => sameTime(f.symptom ?? "")));
-  return failures.filter((f) => !(f.signature.startsWith("acceptance ") && f.symptom && checks.has(sameTime(f.symptom))));
+  const checks = failures.filter((f) => f.signature.startsWith("check "));
+  const tests = checks.flatMap((c) => c.failures ?? []);
+  const lines = new Set(checks.filter((c) => !c.failures?.length).map((c) => sameTime(c.symptom ?? "")));
+  const isChecked = (one) => tests.some((t) => isSame(t, one));
+  const isEcho = ({ failures: own = [], symptom }) => {
+    if (own.length) return own.some(isChecked) && own.every((one) => one.shown || isChecked(one));
+    return Boolean(symptom) && lines.has(sameTime(symptom));
+  };
+  return failures.filter((f) => !(f.signature.startsWith("acceptance ") && isEcho(f)));
 }
 
 export function recordVerify({ file, task, root, commit, failures, stopSigs, files, at }) {
