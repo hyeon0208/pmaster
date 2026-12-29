@@ -14,3 +14,9 @@ T-135: 작업을 끝낼 때 고친 위키 페이지나 이유를 남기고 검�
 - 2026-12-30 review: plan 2 reviewers, 14 findings (11 fixed)
 - 2026-12-30 decision: 문서 검사를 켰는지는 기준 커밋과 지금을 함께 보고, 종류는 그 작업의 모든 `task:` 줄에서 찾음 — 같은 변경에서 표시를 지우거나 줄을 더해 검사를 끄지 못하게 함 (by 자율 작업)
 - 2026-12-30 approved: intent and acceptance (5 items) by 자율 작업
+- 2026-12-30 기준과 실패하는 테스트 23개 → 다섯 항목 모두 실패 → 검사(`wiki-record.mjs`), verify 연결, 지침, 문서 뒤 다섯 항목 모두 통과 (human interventions: 0, none)
+- 2026-12-30 self-correct: nothing due
+- 2026-12-30 wiki: docs/wiki/architecture/task-end-record.md, docs/wiki/architecture/status-and-resume.md, docs/wiki/features/built-features.md, docs/adr/0065-finished-tasks-record-their-wiki-pages.md
+- 2026-12-30 확인 못 함: 실제 밤샘 자율 작업의 리더와 실제 Claude Code 창에서 AI가 종류와 `wiki:` 줄을 스스로 쓰는지
+- 2026-12-30 확인 못 함: `docs/pmaster/`의 영어와 중국어 문장을 원어민이 읽어 보는 것
+- 2026-12-30 확인 못 함: 이미 연결한 실제 프로젝트가 업데이트한 뒤의 동작(임시 저장소로만 봄)
