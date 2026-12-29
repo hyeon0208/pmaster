@@ -95,10 +95,16 @@ function putHookFiles(common, was, names) {
   const folders = Object.keys(was).filter((name) => was[name][0] === "folder").sort();
   // What is in something that was no folder goes with it. Taken away by its own name, after a link is there again, it would
   // be the file of that name where the link leads.
-  const own = names.filter((name) => name === HOOK_FILES || was[path.posix.dirname(name)]?.[0] === "folder");
-  for (const name of [...new Set([...folders, ...own])].sort()) { // a folder comes before what is in it
+  const own = names.filter((name) => name === HOOK_FILES || was[path.posix.dirname(name)]?.[0] === "folder").sort();
+  // What was not there goes first: on a disk that takes two cases for one name it may be the same file as one that was.
+  for (const name of own.filter((n) => !was[n])) {
+    const folder = path.dirname(placeOf(common, name));
+    if (name !== HOOK_FILES && lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) chmodSync(folder, 0o700);
+    takeAway(placeOf(common, name));
+  }
+  for (const name of [...new Set([...folders, ...own.filter((n) => was[n])])].sort()) { // a folder comes before what is in it
     const file = placeOf(common, name);
-    const [kind, value, form] = was[name] ?? [];
+    const [kind, value, form] = was[name];
     const kept = kind === "folder" && lstatSync(file, { throwIfNoEntry: false })?.isDirectory();
     if (!kept) takeAway(file);
     if (kind === "folder") {
@@ -150,6 +156,10 @@ const GIT_HOOKS = new Set(`applypatch-msg pre-applypatch post-applypatch pre-com
   p4-prepare-changelist p4-post-changelist p4-pre-submit post-index-change`.split(/\s+/));
 const publicHook = (name) => (name === HOOK_FILES || GIT_HOOKS.has(name.slice(HOOK_FILES.length + 1).replace(/\.sample$/, "")) ? name : `${HOOK_FILES}/…`);
 export const publicName = (name) => (isMark(name) ? name : isHookFile(name) ? publicHook(name) : name.replace(/^([^.]+)\..+\.([^.]+)$/s, "$1.….$2"));
+
+// A name or an address for the person's own screen: in quotes, with what a terminal would act on written out, when it is
+// more than plain characters. A task's code may have chosen it.
+export const quoted = (text) => (/^[\w.\/:@…?=&%+~#-]*$/.test(text) ? text : JSON.stringify(text).replace(/\p{C}/gu, (c) => `\\u{${c.codePointAt(0).toString(16)}}`));
 
 // Where is written down what the steps at work began with: the settings and marks, and apart from them the git hooks, which
 // a runner from before T-164 does not know. Only the person can read them: a setting may hold a login.

@@ -35,7 +35,7 @@ import { dropOrigin, gh, gitSince, keepStart, ORIGIN_MS, originEnv, originRepo, 
 import { nextTask, pairsOf, parallelOf, isOver, Turns } from "./order.mjs";
 import { personDecides } from "./person-decides.mjs";
 import { clearWaiting, droppedText, dropWaiting, namesOf, notStarted, stopAll, take, takeNext, vainOf, wait, waiting } from "./queue.mjs";
-import { beforeFile, hooksBeforeFile, isHookFile, isMark, leftChanged, MARK_FILES, ownState, publicName, SharedGit } from "./shared-git.mjs";
+import { beforeFile, hooksBeforeFile, isHookFile, isMark, leftChanged, MARK_FILES, ownState, publicName, quoted, SharedGit } from "./shared-git.mjs";
 import { approvalOf, oneLine, startRunner, statusText } from "./hook.mjs";
 import { blockLine, disputeLine, finalPlan, findingLine, givenOf, noteCodex, openElsewhere, outsideChange, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundModels, roundPlan, unkeptReviews } from "./review.mjs";
 import { changedSince, dropEarlier, dropRecord, ends, keepHolds, keepState, keptState, lasting, recordRef, RUN_ID, sealedDir } from "./record.mjs";
@@ -496,7 +496,7 @@ function resumeState(root, dir) {
   const asItWas = (run) => {
     const names = leftChanged(root, runDir, run);
     const files = [names.some((n) => !isHookFile(n)) && beforeFile(runDir), names.some(isHookFile) && hooksBeforeFile(runDir)].filter(Boolean);
-    if (names.length) throw new Error(w.gitLeft(withoutLogin(names.join(", ")), files.join(", ")));
+    if (names.length) throw new Error(w.gitLeft(names.map((n) => quoted(withoutLogin(n))).join(", "), files.join(", ")));
     // Once a task has begun there is nothing to go on from without a state, whatever origin says.
     if (!sealedStates(runDir).length && (run.tasks.some(ends) || openTasks(root, run).length)) refuse(w.recordFile);
     const hashes = startHashes(runDir, run);

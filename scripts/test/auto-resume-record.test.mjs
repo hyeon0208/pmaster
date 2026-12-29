@@ -1219,8 +1219,12 @@ test("cut-off-step: what a reviewer changed when the runner was killed keeps the
   assert.equal(cut.run.status, "running", `control: killed\n${cut.log.slice(-1500)}`);
   const g = gitIn(p.dir);
   assert.equal(g("config", "pmx.test"), "x", "control");
+  const odd = path.join(p.dir, ".git", "hooks", "all is well\n\u001b[2J");
+  writeFileSync(odd, "");
   const x = await resume(p);
+  rmSync(odd);
   refused(p, x, cut.run, /pmx\.test/);
+  assert.ok(x.error.includes('".git/hooks/all is well\\n\\u001b[2J"'), x.error);
   assert.match(x.error, /\.git\/hooks\/pre-commit/);
   const files = x.error.match(/\/[^\s,'"()]+\.jsonl/g) ?? [];
   assert.equal(files.length, 2, x.error);
@@ -1349,7 +1353,9 @@ test("origin-moved: a new token in another remote's address or in the repository
 test("origin-moved: an address that only looks like the first one is another place", () => {
   for (const [was, ...now] of [
     ["https://x.invalid/o/r.git", "https://other.invalid?@x.invalid/o/r.git", "https://other.invalid#@x.invalid/o/r.git", "https://other.invalid\\@x.invalid/o/r.git", "https://a@other.invalid@x.invalid/o/r.git"],
-    ["ssh://git@x.invalid/o/r.git", "ssh://[other.invalid]@x.invalid/o/r.git", "ssh://git@x.invalid/o/r.git?x"],
+    ["ssh://git@x.invalid/o/r.git", "ssh://[other.invalid]@x.invalid/o/r.git", "ssh://git@x.invalid/o/r.git?x", "ssh://other.invalid?@x.invalid/o/r.git", "ssh://other.invalid%2F@x.invalid/o/r.git", "ssh://git%40other.invalid%2F@x.invalid/o/r.git", "ssh://git:%2f@x.invalid/o/r.git"],
+    ["git://x.invalid/o/r.git", "git://other.invalid%2F@x.invalid/o/r.git", "git://git%40other.invalid%2F@x.invalid/o/r.git"],
+    ["file:///srv/o/r.git", "file://srv%2Fother@/srv/o/r.git", "file://a@/srv/o/r.git"],
     ["/srv/o/r.git", "/srv/o/r.git?x"],
   ]) {
     const { dir, g } = repoWith(was);
@@ -1365,11 +1371,47 @@ test("origin-moved: an address that only looks like the first one is another pla
   }
 });
 
-test("origin-moved: the runner's own repository does not run a program for borrowed objects", () => {
+test("origin-moved: another user of the same ssh address is no other place", () => {
+  const { dir, g } = repoWith("ssh://git@x.invalid/o/r.git");
+  const hash = keepStart(dir, dir);
+  g("config", "remote.origin.url", "ssh://other@x.invalid/o/r.git");
+  assert.deepEqual(gitSince(dir, dir, hash), { moved: [], others: [] });
+});
+
+test("origin-moved: every setting of the repository that a login or a program goes by refuses, the same one in the home is told", (t) => {
+  const keys = ["credential.helper", "credential.https://x.invalid.username", "http.proxy", "http.https://x.invalid/.extraheader", "url.https://y.invalid/.insteadof", "url.https://y.invalid/.pushinsteadof", "gpg.program", "gpg.ssh.program", "push.gpgsign", "hook.x.command", "hook.x.event", "core.sshcommand", "core.gitproxy", "core.askpass", "core.alternaterefscommand", ...["url", "pushurl", "gh-resolved", "uploadpack", "receivepack", "proxy", "proxyauthmethod", "vcs"].map((k) => `remote.up.${k}`)];
   const { dir, g } = repoWith("https://x.invalid/o/r.git");
-  g("config", "core.alternateRefsCommand", "false");
+  const home = path.join(dir, "home.gitconfig");
+  writeFileSync(home, "");
+  const before = process.env.GIT_CONFIG_GLOBAL;
+  t.after(() => (before === undefined ? delete process.env.GIT_CONFIG_GLOBAL : (process.env.GIT_CONFIG_GLOBAL = before)));
+  process.env.GIT_CONFIG_GLOBAL = home;
+  const hash = keepStart(dir, dir);
+  for (const key of keys) for (const [where, found] of [["--local", { moved: [key], others: [] }], ["--global", { moved: [], others: [key] }]]) {
+    g("config", where, key, "false");
+    assert.deepEqual(gitSince(dir, dir, hash), found, `${key} ${where}`);
+    g("config", where, "--unset", key);
+  }
+  assert.deepEqual(gitSince(dir, dir, hash), { moved: [], others: [] }, "control");
+});
+
+test("origin-moved: the runner's own repository runs no hook and no program for borrowed objects", () => {
+  const { dir, g } = repoWith("https://x.invalid/o/r.git");
+  for (const key of ["core.alternateRefsCommand", "hook.x.command"]) g("config", key, "false");
   const own = originRepo(path.join(tempDir("arr-own-"), "origin"), dir);
-  assert.doesNotMatch(readFileSync(path.join(own, ".git", "person.gitconfig"), "utf8"), /alternaterefscommand/i);
+  const kept = readFileSync(path.join(own, ".git", "person.gitconfig"), "utf8");
+  assert.match(kept, /x\.invalid/, "control");
+  assert.doesNotMatch(kept, /alternaterefscommand|\[hook/i);
+});
+
+test("origin-moved: an address and a name are shown without what a terminal would act on", () => {
+  const { dir, g } = repoWith("https://x.invalid/o/r.git");
+  const hash = keepStart(dir, dir);
+  g("config", "remote.origin.url", "https://x.invalid/\u001b[2Jr\u202e.git");
+  g("config", "http.\u001b[2J.proxy", "x");
+  const { moved } = gitSince(dir, dir, hash);
+  assert.equal(moved.length, 2);
+  assert.doesNotMatch(moved.join(), /[\u001b\u202e]/);
 });
 
 test("home-told: with other settings in the home or the repository the run goes on, and the names are told", async () => {

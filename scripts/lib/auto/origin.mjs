@@ -8,17 +8,17 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import path from "node:path";
 import { gitEnv } from "../verify/git.mjs";
 import { withoutLogin } from "./copy.mjs";
-import { differ, hashOf, hooksIn } from "./shared-git.mjs";
+import { differ, hashOf, hooksIn, quoted } from "./shared-git.mjs";
 
 // Which file git takes there for the person's settings, by folder. The person's GIT_ variables stay (GIT_SSH_COMMAND).
 const settings = new Map();
 export const originEnv = (dir) => (settings.has(dir) ? { ...process.env, GIT_CONFIG_GLOBAL: settings.get(dir), GIT_CONFIG_NOSYSTEM: "1" } : gitEnv(dir));
 
 // Not taken over: what says how the person's repository lies on the disk, what the runner turns off in every git of its
-// own (OWN in main.mjs), a program that git would run there for the objects it borrows, and the lines that only name other
-// files, whose settings are in the list themselves.
+// own (OWN in main.mjs), git hooks that a setting holds, a program that git would run there for the objects it borrows, and
+// the lines that only name other files, whose settings are in the list themselves.
 const FILES_NAMED = /^include(if)?\./;
-const NOT_KEPT = /^(include(if)?\.|extensions\.|core\.(bare|worktree|repositoryformatversion|hookspath|fsmonitor|alternaterefscommand)$)/;
+const NOT_KEPT = /^(include(if)?\.|extensions\.|hook\.|core\.(bare|worktree|repositoryformatversion|hookspath|fsmonitor|alternaterefscommand)$)/;
 const REPOSITORY = ["local", "worktree"]; // the scopes of a repository's own config
 // Git does not go by these when a repository's own config has them, and here every setting comes from the home file.
 const NOT_FROM_REPOSITORY = /^(safe\.|uploadpack\.packobjectshook$)/;
@@ -91,20 +91,23 @@ export function dropOrigin(dir) {
 
 // What decides where the runner and gh go, and with which login or program, when the repository itself says it: nobody
 // changes that by the way. The same settings in the person's home are also changed by other programs, so they are only told.
-const WAY = /^(credential\.|http\.|url\.|gpg\.|push\.gpgsign$|core\.(sshcommand|gitproxy|askpass|alternaterefscommand)$|remote\..+\.(url|pushurl|gh-resolved|uploadpack|receivepack|proxy|proxyauthmethod|vcs)$)/;
+const WAY = /^(credential\.|http\.|url\.|gpg\.|push\.gpgsign$|hook\.|core\.(sshcommand|gitproxy|askpass|alternaterefscommand)$|remote\..+\.(url|pushurl|gh-resolved|uploadpack|receivepack|proxy|proxyauthmethod|vcs)$)/;
 const ORIGIN_ADDRESS = /^remote\.origin\.(push)?url$/; // compared as git resolves it
 const ADDRESS = /^remote\..+\.(push)?url$/;
 const INSTEAD = /^url\.(.*)\.(push)?insteadof$/s; // its name holds the address
-// An address without its login: a new token is no other place. Only what is a login for every program is left out, and a
-// host ends where it does for them. Anything else that may hold one is there as a hash, so it is neither the same nor shown.
-const LOGIN = /^([\w.~!$&'()*+,;=:%-]*@)?$/;
+// An address without its login: a new token is no other place. Only what is a login for every program is left out: for http
+// what the standard allows in one, for ssh a plain name and password (git decodes such an address before it looks for the host), for any
+// other nothing. All else before the host is there as a hash, so it is neither the same nor shown.
+const LOGINS = [[/^https?:/, /^[\w.~!$&'()*+,;=:%-]*@$/], [/^(ssh|git\+ssh|ssh\+git):/, /^\w[\w.-]*(:[\w.-]*)?@$/]];
+const isLogin = (scheme, text) => LOGINS.some(([of, login]) => of.test(scheme) && login.test(text));
 const hidden = (text) => `…${hashOf(text).slice(0, 12)}`;
 function plain(address) {
   const [, scheme, authority, place, query] = /^([a-z][a-z0-9+.-]*:\/\/)([^/?#]*)([^?]*)(.*)$/is.exec(address) ?? [];
   if (!scheme) return withoutLogin(address) === address ? address : `${withoutLogin(address)} ${hidden(address)}`;
   const at = authority.lastIndexOf("@") + 1;
-  const login = LOGIN.test(authority.slice(0, at)) ? "" : `${hidden(authority.slice(0, at))}@`;
-  const more = !query || /^https?:/i.test(scheme) ? "" : `?${hidden(query)}`; // for http it is no part of the place
+  const before = authority.slice(0, at);
+  const login = !before || isLogin(scheme, before) ? "" : `${hidden(before)}@`;
+  const more = !query || /^https?:/.test(scheme) ? "" : `?${hidden(query)}`; // for http it is no part of the place
   return `${scheme}${login}${authority.slice(at)}${place}${more}`;
 }
 const plainName = (key) => key.replace(INSTEAD, (all, address) => all.replace(address, () => plain(address)));
@@ -148,6 +151,7 @@ export function gitSince(root, runDir, hash) {
   if (hashOf(text) !== hash) return null;
   const was = JSON.parse(text);
   const now = wayTo(root, was.salt);
-  const addresses = differ(was.origin, now.origin).map((k) => `origin (${was.origin[k].join(", ")} → ${now.origin[k].join(", ")})`);
-  return { moved: [...new Set(addresses), ...differ(was.way, now.way).map(withoutLogin)], others: differ(was.others, now.others) };
+  const shown = (list) => list.map(quoted).join(", ");
+  const addresses = differ(was.origin, now.origin).map((k) => `origin (${shown(was.origin[k])} → ${shown(now.origin[k])})`);
+  return { moved: [...new Set(addresses), ...differ(was.way, now.way).map((name) => quoted(withoutLogin(name)))], others: differ(was.others, now.others) };
 }

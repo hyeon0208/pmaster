@@ -550,6 +550,7 @@ function withHooks(p) {
   exe(path.join(p.common, "hooks", "pre-push"), "#!/bin/sh\nexit 0\n");
   writeFileSync(path.join(p.common, "hooks", "commit-msg"), Buffer.from([0xff, 0xfe, 0, 10, 0x80]));
   put(p.common, "hooks/lib/more", "more\n");
+  put(p.common, "hooks/README", "read me\n");
   return p;
 }
 
@@ -588,11 +589,27 @@ test("install-hooks: a step of another task that ends while the install runs fin
   wentOn(x, "T-1", "T-2");
 });
 
+test("install-hooks: a hook that a leader changed before an install began is put back while that install still runs", async () => {
+  const p = withHooks(project());
+  const before = hooksOf(p);
+  const shared = new SharedGit(p.dir, tmp("sgr-run-"));
+  shared.begin("T-1");
+  writeFileSync(path.join(p.common, "hooks", "pre-commit"), "x\n");
+  shared.enter("T-2");
+  await shared.installing(async () => {
+    assert.deepEqual(shared.end("T-1"), { names: [], putBack: [".git/hooks/pre-commit"], who: ["T-1", "T-2"] });
+    assert.deepEqual(hooksOf(p), before);
+  }, () => assert.fail("the install changed nothing"));
+  assert.deepEqual(shared.end("T-2").names, []);
+  assert.deepEqual(hooksOf(p), before);
+});
+
 const ELSE = 'mkdir -p "$FAKE_LOGS/else"; echo else > "$FAKE_LOGS/else/pre-commit";';
 const HOOKS = {
   "added, changed, removed, with another mode and a file for a folder": 'echo x > "$common/hooks/post-merge"; echo x >> "$common/hooks/pre-commit"; rm "$common/hooks/pre-push"; chmod 755 "$common/hooks/commit-msg"; echo x >> "$common/hooks/commit-msg"; rm -r "$common/hooks/lib"; echo x > "$common/hooks/lib"',
   "a file that became a link": 'ln -sf "$FAKE_LOGS/else/pre-commit" "$common/hooks/pre-commit"',
   "a folder that became a link": 'rm -r "$common/hooks"; ln -s "$FAKE_LOGS/else" "$common/hooks"',
+  "names in another case, which some disks take for the same file": 'mv "$common/hooks/README" "$common/hooks/readme"; mv "$common/hooks/lib" "$common/hooks/LIB"',
   "no folder any more": 'rm -r "$common/hooks"',
 };
 
