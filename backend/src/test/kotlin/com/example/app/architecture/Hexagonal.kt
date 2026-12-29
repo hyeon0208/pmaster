@@ -3,6 +3,7 @@ package com.example.app.architecture
 import com.lemonappdev.konsist.api.container.KoScope
 import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
 import com.lemonappdev.konsist.api.provider.KoNameProvider
+import com.lemonappdev.konsist.api.provider.modifier.KoVisibilityModifierProvider
 
 /**
  * The core of a feature (order/{domain, application}) apart from its links to the outside (order/adapter/{in, out}).
@@ -66,10 +67,14 @@ object Hexagonal : FolderRules(
         return found.flatMap { it.declared }
     }
 
-    /** What lies at the top level of a file. [name]: with its package. */
+    /**
+     * What a file shows the others at its top level. [name]: with its package. [needsCall]: it is a function that is used with
+     * brackets after it. [isExtension]: it may stand after the dot of a value.
+     */
     private class Declaration(
         val name: String,
-        val isFunction: Boolean,
+        val needsCall: Boolean = false,
+        val isExtension: Boolean = false,
     ) {
         val packageName = name.substringBeforeLast(".")
         val shortName = name.substringAfterLast(".")
@@ -98,20 +103,25 @@ object Hexagonal : FolderRules(
         val usesDatabase = names.any { !it.startsWith("${start.rootPackage}.") && isDatabaseCode(it) }
 
         val declared: List<Declaration> =
-            (file.classesAndInterfacesAndObjects(includeNested = false) + file.properties(includeNested = false) + file.typeAliases).map { declaration(it, isFunction = false) } +
-                file.functions(includeNested = false).map { declaration(it, isFunction = true) }
+            (file.classesAndInterfacesAndObjects(includeNested = false) + file.typeAliases).filterNot(::isPrivate).map { Declaration(fullName(it as KoNameProvider)) } +
+                file.properties(includeNested = false).filterNot(::isPrivate).map { Declaration(fullName(it), isExtension = it.receiverType != null) } +
+                file.functions(includeNested = false).filterNot(::isPrivate)
+                    .map { Declaration(fullName(it), needsCall = !it.hasInfixModifier, isExtension = it.receiverType != null) }
 
-        private fun declaration(
-            found: KoNameProvider,
-            isFunction: Boolean,
-        ) = Declaration("$packageName.${found.name.replace("`", "")}", isFunction)
+        private fun isPrivate(found: Any) = (found as KoVisibilityModifierProvider).hasPrivateModifier
+
+        private fun fullName(found: KoNameProvider) = "$packageName.${found.name.replace("`", "")}"
+
+        /** The names written with their package, and each part of them up to a dot. */
+        private val written: Set<String> =
+            (read.imports + inCode).flatMap { name -> name.indices.filter { name[it] == '.' }.map { name.take(it) } + name }.toSet()
 
         /** Also what it names without its package: a file sees its own folder and what it imports with a star. */
         fun uses(declaration: Declaration): Boolean {
             if (declared.any { it.name == declaration.name }) return false
-            if ((read.imports + inCode).any { "$it.".startsWith("${declaration.name}.") }) return true
+            if (declaration.name in written) return true
             if (declaration.packageName !in openPackages) return false
-            return if (declaration.isFunction) read.calls(declaration.shortName) else declaration.shortName in read.words
+            return read.uses(declaration.shortName, declaration.needsCall, declaration.isExtension)
         }
     }
 
@@ -136,8 +146,8 @@ object Hexagonal : FolderRules(
     ): String? {
         if (!name.startsWith("$rootPackage.")) return fixForLibrary(layerOf(path), name)
         val usedPath = pathOf(name, rootPackage)
-        // Before the layers: the two files the core shares are support too.
-        if (path.startsWith("support/") && !"$usedPath/".startsWith("support/")) return TO_FEATURE
+        // Before the layers: the two files the core shares are support too. A name without a folder is of the start class.
+        if (path.startsWith("support/") && "/" in usedPath && !usedPath.startsWith("support/")) return TO_FEATURE
         val used = layerOf(usedPath)
         val isCore = used == "domain" || used == "application"
         val isPort = used == "application" && "port" in usedPath.split("/").drop(2)

@@ -11,7 +11,7 @@ class HexagonalNames(
 ) {
     /** The code without comments, text and backticks, with each name on one line. */
     private val code: String =
-        KotlinCode(file.text).read().replace("..", " ").replace(Regex("""\s*\.\s*"""), ".").replaceFirst(Regex("""\bpackage\s[^\n;]*"""), "")
+        KotlinCode(file.text).read().replace("..", " ").replace(Regex("""\s*\.\s*"""), ".").replaceFirst(packageName, " ")
 
     private val importLines = importLine.findAll(code).toList()
 
@@ -19,7 +19,7 @@ class HexagonalNames(
 
     val starImports: List<String> = importLines.filter { it.groupValues[2].isNotEmpty() }.map { it.groupValues[1] }
 
-    val words: Set<String> = word.findAll(code).map { it.value }.toSet()
+    private val words: Set<String> = word.findAll(code).map { it.value }.toSet()
 
     /** Words that stand on their own somewhere, as the name of a value does where it is declared: cart in "cart: Cart". */
     val values: Set<String> = wordAlone.findAll(code).map { it.value }.toSet() + setOf("this", "super", "it")
@@ -27,8 +27,21 @@ class HexagonalNames(
     /** The names written in full. [values]: names that are values, not packages. */
     fun inCode(values: Set<String>): List<String> = dottedName.findAll(code).mapNotNull { withPackage(it.value, values) }.toList()
 
-    /** Whether a function is called or passed on. A parameter of the same name is neither. */
-    fun calls(function: String): Boolean = Regex("""(?<![\p{L}\p{N}_])$function[ \t]*[({<\p{L}_]|::\s*$function(?![\p{L}\p{N}_])""").containsMatchIn(code)
+    /**
+     * Whether the code has a short name. [asCall]: only as a call, since a parameter may have the same name as a function.
+     * [afterDot]: also after the dot of a value; without it order.save() is a member of order.
+     */
+    fun uses(
+        name: String,
+        asCall: Boolean,
+        afterDot: Boolean,
+    ): Boolean {
+        if (name !in words) return false
+        val start = if (afterDot) """(?<![\p{L}\p{N}_])(?<!\bfun )""" else """(?<![\p{L}\p{N}_.])(?<!\bfun )"""
+        val end = """(?![\p{L}\p{N}_])"""
+        val use = if (asCall) """$start$name[ \t]*[({<]|::\s*$name$end""" else "$start$name$end"
+        return Regex(use).containsMatchIn(code)
+    }
 
     /** The part of a dotted name up to its class or function, or null for a value such as order.item.name. */
     private fun withPackage(
@@ -59,7 +72,8 @@ class HexagonalNames(
         const val WORD = """[\p{L}_][\p{L}\p{N}_]*"""
         val word = Regex(WORD)
         val wordAlone = Regex("""(?<![\p{L}\p{N}_.])$WORD(?![\p{L}\p{N}_.])""")
-        val importLine = Regex("""(?:^|[\n;])[ \t]*import\s+($WORD(?:\.$WORD)*)(\.\*)?""")
+        val packageName = Regex("""\bpackage\s+$WORD(?:\.$WORD)*""")
+        val importLine = Regex("""(?<![\p{L}\p{N}_.])import\s+($WORD(?:\.$WORD)*)(\.\*)?""")
         val dottedName = Regex("""(?<![\p{L}\p{N}_.])$WORD(?:\.$WORD)+""")
 
         /** Every package of the JDK and of the libraries this service is tested with. */
@@ -111,19 +125,13 @@ private class KotlinCode(
     }
 
     private fun readText() {
-        val templateStart = "$".repeat(code.takeLastWhile { it == '$' }.length.coerceAtLeast(1)) + "{"
+        val dollars = code.takeLastWhile { it == '$' }.length.coerceAtLeast(1)
         val end = if (isNext(LONG_QUOTE)) LONG_QUOTE else "\""
         at += end.length
         while (at < text.length && !isNext(end)) {
             when {
-                isNext(templateStart) -> {
-                    at += templateStart.length
-                    code.append(' ')
-                    readCode()
-                    code.append(' ')
-                }
+                isNext("$") -> readTemplate(dollars)
                 end != LONG_QUOTE && isNext("\\") -> at += 2
-                isNext(templateStart.dropLast(1)) -> readShortTemplate(templateStart.length - 1)
                 else -> at++
             }
         }
@@ -133,13 +141,20 @@ private class KotlinCode(
         code.append(' ')
     }
 
-    /** A name after a dollar sign is code: "$name". What follows it is text again. */
-    private fun readShortTemplate(dollars: Int) {
-        at += dollars
+    /** Code after the dollar signs: "$name" or "${...}". Text that begins with $$ needs two of them; one more is text. */
+    private fun readTemplate(dollars: Int) {
+        val found = text.substring(at).takeWhile { it == '$' }.length
+        at += found
+        if (found < dollars) return
         code.append(' ')
         when {
+            isNext("{") -> {
+                at++
+                readCode()
+            }
             isNext("`") -> readQuotedName()
-            at < text.length && (text[at].isLetter() || text[at] == '_') -> while (at < text.length && (text[at].isLetterOrDigit() || text[at] == '_')) code.append(text[at++])
+            at < text.length && (text[at].isLetter() || text[at] == '_') ->
+                while (at < text.length && (text[at].isLetterOrDigit() || text[at] == '_')) code.append(text[at++])
         }
         code.append(' ')
     }

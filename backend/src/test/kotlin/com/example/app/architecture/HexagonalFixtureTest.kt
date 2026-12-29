@@ -106,6 +106,9 @@ class HexagonalFixtureTest : BehaviorSpec() {
             "library/adapter/in/web/WithBootJdbc.kt" to ("org.springframework.boot.jdbc.DataSourceBuilder" to service),
             "library/adapter/in/web/WithPostgres.kt" to ("org.postgresql.PGConnection" to service),
             "library/adapter/in/web/WithR2dbc.kt" to ("io.r2dbc.spi.ConnectionFactory" to service),
+            "star/adapter/in/web/InfixCall.kt" to ("com.acme.domain.support.countedFrom" to service),
+            "named/application/AfterDollar.kt" to ("java.net.URI" to port),
+            "named/application/AfterPackage.kt" to ("java.net.URI" to port),
             // These are misplaced too.
             "order/domain/OrderEntity.kt" to ("jakarta.persistence.Entity" to port),
             "order/application/OrderController.kt" to ("org.springframework.web.bind.annotation.RestController" to port),
@@ -150,6 +153,10 @@ class HexagonalFixtureTest : BehaviorSpec() {
             then("예외 파일이 옆의 웹 코드를 글 속의 짧은 이름으로 써도 잡는다") {
                 Hexagonal.forbiddenUses(fixture("short-template")).single() shouldContain
                     "error/BusinessException.kt: domain code uses `com.acme.domain.support.error.defaultStatus`"
+            }
+            then("예외 파일이 옆의 웹 코드를 두 값 사이에 써도 잡는다") {
+                Hexagonal.forbiddenUses(fixture("infix-call")).single() shouldContain
+                    "error/BusinessException.kt: domain code uses `com.acme.domain.support.error.answeredWith`"
             }
             then("바르게 만든 기능은 잡지 않는다") {
                 Hexagonal.misplacedFiles(fixture("good")).shouldBeEmpty()

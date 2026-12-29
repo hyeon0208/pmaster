@@ -16,7 +16,7 @@ Before you start, read `docs/experts/qa.md` and, if it is there, `product/expert
 - Iteration log: `product/features/<feature>/progress.md`.
 - Active task: the `In Progress` item in `TASKS.md`; its `-> feature: <slug>` names the feature.
 - Apps: `node scripts/lib/apps.mjs` shows the folder of each app and its roles. `<server app>` and `<screen app>` below are the folders of the apps with the roles `server` and `screen`. Where a file is inside an app depends on its stack; the paths below are the ones of pmaster's own stacks.
-- API: `<server app>/src/main/kotlin/**/<domain>/api/*Controller.kt`, contract `<server app>/openapi.json`.
+- API: `<server app>/src/main/kotlin/**/*Controller.kt`, contract `<server app>/openapi.json`.
 - Screens: `<screen app>/src/pages/<page>/`; browser checks: `<screen app>/e2e/<feature>.spec.ts`.
 - Another project in this repo (for example `examples/example-domain`): add `--root <path>` to every script below and use paths inside it.
 
