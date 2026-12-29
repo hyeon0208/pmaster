@@ -272,6 +272,8 @@ const taken = result.acceptance.filter((a) => a.from === SUITE).length;
 if (taken) lines.push(`  ${taken} of the acceptance items name tests that ${SUITE} had just passed: its result was used, they were not run again.`);
 for (const x of unknownAlone(workflowConfig, sets)) lines.push(`  note: verify.alone names "${x}" (workflow.config.json), but no acceptance item matches it.`);
 if (notKept) lines.push(`  note: ${notKept}, so the Stop hook will verify again.`);
+const mayNeed = result.red.filter((r) => r.kept);
+if (mayNeed.length) lines.push(`  note: red ${mayNeed.map((r) => `${r.feature}/${r.id}`).join(", ")}: files that git does not have stayed out of the checkout (settings, keys, databases, files that verify may not read) in ${[...new Set(mayNeed.flatMap((r) => r.kept))].join(", ")}. A criterion that needs one of them fails there without being red.`);
 if (ran === 0) lines.push("  note: nothing changed since the merge-base and no acceptance items, so nothing ran.");
 for (const r of [...bad, ...unsure]) {
   lines.push(`  ${r.status.padEnd(12)} ${r.kind} ${r.name}${r.reason ? `: ${r.reason}` : ""}${r.log ? ` (log ${rel(r.log)})` : ""}`);

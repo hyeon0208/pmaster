@@ -9,7 +9,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { updateJson } from "../state-file.mjs";
-import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { filesAt, git, showAt, toTop } from "./git.mjs";
@@ -100,63 +100,103 @@ function linksOut({ project, root, wtRoot }, folders, rel) {
   });
 }
 
-// These stay where they are. No package needs the first ones. It may need the others: secrets, and build output with the
-// name of a test report.
+// These stay where they are. No package needs the first ones. It may need the others: secrets, databases of this computer,
+// and build output with the name of a test report.
 const UNNEEDED = /^(node_modules|\.git|\.pmaster|\.next|\.turbo|\.cache|\.DS_Store|.*\.(log|tsbuildinfo))$/;
-const HELD_BACK = /^(coverage|\.env.*|.*\.(pem|key))$/;
+const HELD_BACK = new RegExp(`^(${[
+  "coverage", "\\.env.*", "\\.(npmrc|yarnrc\\.yml|netrc|pgpass|pypirc|git-credentials|htpasswd|ssh|aws|azure|docker|kube|gnupg|vercel|firebase)", "id_(rsa|dsa|ecdsa|ed25519)",
+  ".*\\.(pem|key|p12|pfx|p8|ppk|jks|keystore|kdbx|tfvars|tfstate(\\.backup)?)", ".*\\.(db|db3|sqlite|sqlite3)(-\\w+)?",
+].join("|")})$`, "i");
+// So does what has such a name or lies in a folder with one, unless it is code: dist/credentials/index.js is build output, and
+// so is its package.json. The folders of a package that a bundler put there (node_modules/@acme/credentials) do not count.
+const SECRET = /secret|credential|service[-_]?account|adminsdk|^(certs?|certificates?)$/i;
+const CODE = /(^package\.json|\.([cm]?[jt]sx?|map|css))$/i;
+function isHeldBack(parts) {
+  if (parts.some((name) => HELD_BACK.test(name))) return true;
+  const file = parts.at(-1);
+  const bundled = parts.indexOf("node_modules");
+  const folders = parts.slice(0, bundled < 0 ? -1 : bundled);
+  return !CODE.test(file) && [...folders, file].some((name) => SECRET.test(name));
+}
+
+// Build output lies in a folder where git has no file but one that keeps the folder, or beside the source of the same name.
+// Any other file of a package that git does not have was put there by hand or by a program: settings, keys, a database.
+const PLACEHOLDER = /^\.(gitkeep|keep|gitignore)$/;
+const COMPILED = /(\.d\.[cm]?ts|\.[cm]?jsx?)(\.map)?$/;
+const withoutEnding = (file) => file.replace(/(\.d)?\.[cm]?[jt]sx?(\.map)?$/, "");
+function outputOf(tracked) {
+  const folders = new Set(); // with a file of git in them or below
+  for (const f of tracked) {
+    if (PLACEHOLDER.test(path.basename(f))) continue;
+    for (let dir = path.dirname(f); !folders.has(dir); dir = path.dirname(dir)) folders.add(dir);
+  }
+  const sources = new Set(tracked.filter((f) => /\.([cm]?ts|[jt]sx)$/.test(f)).map(withoutEnding));
+  return (f) => !folders.has(path.dirname(f)) || (COMPILED.test(f) && sources.has(withoutEnding(f)));
+}
 
 // The packages of the project that the copies lead to are there as the commit has them, without the build output that git
 // does not have. It is brought for those that did not change since the commit, nor anything they lead to: any other may
 // already hold the code that the criterion waits for. So may what is brought, when it is made from files elsewhere
 // (runInWorktree looks again). Returns { whole: no file that a package may need is missing, brought: some output was,
-// behind: some output of a package was not }.
-function bringBuildOutput({ top, project, wt, commit }, links) {
+// behind: some output of a package was not, kept: the packages with files that stayed because of what they are or because
+// verify may not read them }, or { failed } as bringNodeModules does.
+async function bringBuildOutput({ top, project, wt, commit, onStart }, links) {
   const list = (args, to) => { // null: git cannot tell
-    const r = git(top, ["--literal-pathspecs", "ls-files", "-z", "--others", ...args, "--", path.relative(project, to) || "."]);
+    const r = git(top, ["--literal-pathspecs", "ls-files", "-z", ...args, "--", path.relative(project, to) || "."]);
     return r.ok ? r.out.split("\0").filter(Boolean) : null;
   };
   const own = [...new Set(links.filter((l) => l.own && existsSync(l.to)).map((l) => l.to))];
   const same = (paths) => git(top, ["diff", "--quiet", commit, "--", ...paths]).ok;
   const config = same([":(top,glob)tsconfig*.json"]); // of the whole project: another one builds something else
-  const changed = new Set(own.filter((to) => !config || !same([`:(top,literal)${path.relative(project, to)}`]) || list(["--exclude-standard"], to)?.length !== 0));
+  const changed = new Set(own.filter((to) => !config || !same([`:(top,literal)${path.relative(project, to)}`]) || list(["--others", "--exclude-standard"], to)?.length !== 0));
   for (let size = -1; size !== changed.size; ) {
     size = changed.size;
     for (const l of links) if (changed.has(l.to)) changed.add(l.from);
   }
   // The packages can read any other file of the project, too: .env, a client that a tool wrote.
-  const others = own.length ? list(["--directory", "--no-empty-directory"], project)?.filter((f) => !UNNEEDED.test(path.basename(f)) && !own.some((to) => isIn(to, path.join(project, f)))) : [];
+  const others = own.length ? list(["--others", "--directory", "--no-empty-directory"], project)?.filter((f) => !UNNEEDED.test(path.basename(f)) && !own.some((to) => isIn(to, path.join(project, f)))) : [];
   let whole = true;
-  let brought = false;
+  const kept = [];
+  const copies = [];
   for (const to of own) {
     const rel = path.relative(project, to);
     const parts = (f) => path.relative(rel, f).split(path.sep);
     // A bundler can write packages into the build output. A node_modules of a folder with a package.json has its copy.
     const inOutput = (name, i, all) => name === "node_modules" && i > 0 && !existsSync(path.join(wt, rel, ...all.slice(0, i + 1)));
-    const needed = list([], to)?.filter((f) => !parts(f).some((name, i, all) => UNNEEDED.test(name) && !inOutput(name, i, all)));
-    const files = needed?.filter((f) => !parts(f).some((name) => HELD_BACK.test(name)));
+    const needed = list(["--others"], to)?.filter((f) => !parts(f).some((name, i, all) => UNNEEDED.test(name) && !inOutput(name, i, all)));
+    const tracked = list([], to);
+    const isOutput = tracked && outputOf(tracked);
+    const files = isOutput && needed?.filter((f) => isOutput(f) && !isHeldBack(parts(f)));
     const submodule = /^160000 /m.test(git(top, ["--literal-pathspecs", "ls-files", "-s", "--", rel || "."]).out); // empty in a new checkout
     const noPackages = existsSync(path.join(to, "node_modules")) && !existsSync(path.join(wt, rel, "node_modules"));
+    if (needed && files && needed.length !== files.length) kept.push(rel || ".");
     if (needed?.length !== files?.length || submodule || noPackages) whole = false;
     // Not brought either: a repository in it ("name/"), and a package that holds the folder that links to it (the project).
     const stays = !files || changed.has(to) || files.some((f) => f.endsWith("/")) || links.some((l) => l.to === to && isIn(to, l.from));
     if (stays) whole &&= files?.length === 0;
-    else for (const f of files) bringFile(path.join(top, f), path.join(wt, f)) ? (brought = true) : (whole = false);
+    else if (files.length) copies.push({ rel, files });
   }
-  return { whole: whole && others?.length === 0, brought, behind: !whole };
+  const copied = await copyOutput({ top, wt, onStart }, copies);
+  if (copied.failed) return copied;
+  if (copied.unread.length) whole = false;
+  return { whole: whole && others?.length === 0, brought: copies.length > 0, behind: !whole, kept: [...new Set([...kept, ...copied.unread])] };
 }
 
-// Returns false for a file that verify may not read.
-function bringFile(src, dst) {
-  if (lstatSync(dst, { throwIfNoEntry: false })) return true;
-  mkdirSync(path.dirname(dst), { recursive: true });
-  try {
-    if (lstatSync(src).isSymbolicLink()) symlinkSync(readlinkSync(src), dst);
-    else copyFileSync(src, dst, constants.COPYFILE_FICLONE);
-    return true;
-  } catch (e) {
-    if (e.code === "EACCES" || e.code === "EPERM") return false;
-    throw e;
-  }
+const COPY_FILES = path.join(import.meta.dirname, "copy-files.mjs");
+
+// Copies the files of all packages in one go, with the limit of a node_modules. unread: the packages with a
+// file that verify may not read.
+async function copyOutput({ top, wt, onStart }, copies) {
+  if (!copies.length) return { unread: [] };
+  const names = copies.toSorted((a, b) => b.files.length - a.files.length).map((c) => c.rel);
+  const what = `the build output of ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""}`;
+  onStart?.("red-copy-build-output", `copy ${what}`);
+  const LIST = path.join(path.dirname(wt), "build-output"); // beside the checkout
+  writeFileSync(LIST, [...new Set(copies.flatMap((c) => c.files))].join("\0")); // a package inside another one: git lists its files for both
+  const r = await sh('exec "$NODE" "$COPY_FILES"', wt, 600, { NODE: process.execPath, COPY_FILES, LIST, FROM: top, TO: wt });
+  if (r.timedOut || (r.status !== 0 && r.status !== 20)) return { failed: { what, check: "Check the free disk space.", r } };
+  const left = new Set(r.status === 20 ? readFileSync(LIST, "utf8").split("\0") : []);
+  return { unread: copies.filter((c) => c.files.some((f) => left.has(f))).map((c) => c.rel) };
 }
 
 // node_modules folders are not in git, so the old commit gets the current ones, and its tests can run.
@@ -165,7 +205,8 @@ function bringFile(src, dst) {
 //   criterion writes stays in the checkout, and it does not see code that is newer than the commit.
 // - Otherwise the project and the folders right under it get a link, and deeper ones nothing.
 // Returns { whole: nothing the project has is missing, brought: build output came along, behind: some stayed behind,
-// folders: those with a node_modules }, or { failed: { folder, r } } when a copy did not work. With output false no build output comes along.
+// folders: those with a node_modules, kept: see bringBuildOutput }, or { failed: { what, check, r } } when a copy did not
+// work. With output false no build output comes along.
 async function bringNodeModules({ top, rootRel, root, wt, wtRoot, commit, copy, output = true, onStart }) {
   const folders = packageFolders(root, wtRoot);
   const near = folders.filter((rel) => !rel.includes(path.sep));
@@ -176,22 +217,23 @@ async function bringNodeModules({ top, rootRel, root, wt, wtRoot, commit, copy, 
   for (const rel of folders) {
     onStart?.("red-copy-node_modules", `copy ${path.join(rel, "node_modules")}`);
     const r = await sh(COPY, wtRoot, 600, { SRC: path.join(root, rel, "node_modules"), DST: path.join(wtRoot, rel, "node_modules") });
-    if (r.status !== 0 || r.timedOut) return { failed: { folder: rel, r } };
+    if (r.status !== 0 || r.timedOut) return { failed: { what: `node_modules of ${rel}`, check: "Check the free disk space and that npm ci works there.", r } };
   }
   const project = realpathSync(top);
   const links = folders.flatMap((rel) => linksOut({ project, root, wtRoot }, folders, rel));
   if (!output) return { whole: false };
   let built;
   try {
-    built = bringBuildOutput({ top, project, wt, commit }, links);
+    built = await bringBuildOutput({ top, project, wt, commit, onStart }, links);
   } catch (e) {
-    return { failed: { folder: "a package of the project", r: { output: e.message } } };
+    return { failed: { what: "the build output of the project's packages", check: "Check the free disk space.", r: { output: e.message } } };
   }
+  if (built.failed) return built;
   // One install for several folders, through a node_modules that is a link itself, is not one any more in the copies.
   const apart = new Set(folders.map((rel) => realpathSync(path.join(root, rel, "node_modules")))).size === folders.length;
   // npm puts packages of a workspace above the project when that is a folder of the repository.
   const above = rootRel.split("/").some((_, i, parts) => rootRel && existsSync(path.join(top, ...parts.slice(0, i), "node_modules")));
-  return { whole: built.whole && apart && !above && links.every((l) => l.own), brought: built.brought, behind: built.behind, folders };
+  return { whole: built.whole && apart && !above && links.every((l) => l.own), brought: built.brought, behind: built.behind, folders, kept: built.kept };
 }
 
 // Vite, about a package without its build output. Where none stayed behind, its code is not written yet: red.
@@ -224,7 +266,7 @@ const NO_PACKAGE = /(?:Failed to resolve import|Could not resolve|Can't resolve)
 //   When Next.js refuses the links, the copies alone decide in the same way, but not when a file is missing there: that
 //   may be the build output itself.
 async function runInWorktree(run, results) {
-  const { whole, brought, folders = [], rows } = await runOnce({ ...run, copy: true });
+  const { whole, brought, folders = [], kept = [], rows } = await runOnce({ ...run, copy: true });
   const installed = (name) => folders.some((rel) => existsSync(path.join(run.root, rel, "node_modules", name)));
   const lacks = (r) => [...r.output.matchAll(NO_PACKAGE)].some(([, name]) => installed(name));
   const find = (list, n) => list.find((r) => r.feature === n.feature && r.id === (n.item?.id ?? n.id));
@@ -232,6 +274,7 @@ async function runInWorktree(run, results) {
   const failed = whole ? [] : rows.filter((r) => r.exitCode !== 0 && !r.timedOut);
   const alone = await again(brought ? rows.filter((r) => r.exitCode === 0) : [], { copy: true, output: false });
   const linked = await again([...failed, ...alone.filter((r) => r.exitCode !== 0 && !r.timedOut)], { copy: false });
+  const deep = folders.some((rel) => rel.includes(path.sep));
   for (const first of rows) {
     const bare = find(alone, first);
     const second = find(linked, first);
@@ -249,7 +292,9 @@ async function runInWorktree(run, results) {
       if (last.status === "pass" && !lacks(last) && !noFile) verdict = last;
     }
     const part = (r, what) => (r ? `== ${what}${r === verdict ? " (the verdict)" : ""}\n${r.output ?? r.reason}\n` : "");
-    results.push({ ...verdict, output: part(first, "with a copy of node_modules") + part(bare, "with a copy of node_modules, without build output") + part(second, "with node_modules linked") });
+    // Red, but nothing tells whether that is for a file that stayed: links give a deep folder no packages, and Next.js refuses them.
+    const unsure = verdict.status === "pass" && kept.length && (deep || refused) ? { kept } : {};
+    results.push({ ...verdict, ...unsure, output: part(first, "with a copy of node_modules") + part(bare, "with a copy of node_modules, without build output") + part(second, "with node_modules linked") });
   }
 }
 
@@ -273,11 +318,11 @@ async function runOnce({ top, rootRel, root, commit, group, where, prepare, onSt
   try {
     const wtRoot = path.join(wt, rootRel);
     prepare?.(wtRoot);
-    const { whole, brought, behind, folders, failed } = await bringNodeModules({ top, rootRel, root, wt, wtRoot, commit, copy, output, onStart });
+    const { whole, brought, behind, folders, kept, failed } = await bringNodeModules({ top, rootRel, root, wt, wtRoot, commit, copy, output, onStart });
     if (failed) {
-      const { folder, r } = failed;
-      const why = r.timedOut ? timeoutReason(r.timedOut) : `${tail(r.output, 3).replaceAll("\n", " | ")}. Check the free disk space and that npm ci works there.`;
-      return undecided({ timedOut: r.timedOut, reason: `could not copy node_modules of ${folder} for the red check: ${why}`, output: r.output });
+      const { what, check, r } = failed;
+      const why = r.timedOut ? timeoutReason(r.timedOut) : `${tail(r.output, 3).replaceAll("\n", " | ")}. ${check}`;
+      return undecided({ timedOut: r.timedOut, reason: `could not copy ${what} for the red check: ${why}`, output: r.output });
     }
     const rows = [];
     for (const n of group) {
@@ -286,7 +331,7 @@ async function runOnce({ top, rootRel, root, commit, group, where, prepare, onSt
       const r = await sh(n.item.verify, wtRoot, 600);
       rows.push({ feature: n.feature, id: n.item.id, commit, ...judgeRun(r, where, behind), exitCode: r.status, output: r.output });
     }
-    return { whole, brought, folders, rows };
+    return { whole, brought, folders, kept, rows };
   } finally {
     process.off("exit", remove);
     remove();
@@ -367,7 +412,7 @@ async function checkRecorded({ top, rootRel, root, items, runs, changed, onStart
     if (r.status === "pass") {
       records[key] = { verify: n.item.verify, exitCode: r.exitCode, at: new Date().toISOString(), tests: testHashes(root, changed) };
       wrote.add(key);
-      results.push({ ...base, status: "pass", reason: `${why}; they fail without the implementation` });
+      results.push({ ...base, status: "pass", reason: `${why}; they fail without the implementation`, kept: r.kept });
     } else results.push({ ...base, status: r.status, timedOut: r.timedOut, reason: `${why}; rerun without the implementation: ${r.reason}`, output: r.output });
   }
   if (wrote.size) {
