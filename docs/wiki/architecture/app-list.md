@@ -58,9 +58,11 @@ Spring Boot 서버는 폴더 구조를 고른다. 고른 것이 서버 앱의 `s
 |---|---|---|
 | `feature-layered` | `order/{api,application,domain,infrastructure}` | pmaster의 원본 그대로 |
 | `layered` | `controller/`, `service/`, `repository/`, `domain/`, `dto/` | `install/structure.mjs`가 원본의 자리, package, 지침의 문장을 표로 바꾸고, 구조를 설명하는 지침은 `docs/reference-code/backend/spring-boot-layered/`의 것을 넣음 |
+| `hexagonal` | `order/{domain,application/port,adapter/in,adapter/out}` | 같은 방법. 따로 쓴 지침은 `spring-boot-hexagonal/`에 있고, `ErrorCode`와 `GlobalExceptionHandler`의 몇 줄도 표로 바꿈 |
 
 - 원본 지침에서 폴더를 말하는 문장을 고치면 그 표도 고친다. 표의 문장이 원본에 정확히 한 번 없으면 만들기가 실패한다.
-- 폴더 검사는 서버 테스트의 `StructureTest`다(`FolderRules.kt`). 컨트롤러, 서비스, 엔티티, 저장소를 애너테이션과 부모로 알아보고, 옮길 폴더를 말한다.
+- 폴더 검사는 서버 테스트의 `StructureTest`다(`FolderRules.kt`). 컨트롤러, 서비스, 엔티티, 저장소를 애너테이션과 부모로 알아보고, 옮길 폴더를 말한다. `hexagonal`에서는 핵심(`domain`, `application`)이 허용 목록에 없는 것을 가져다 쓰는지와 연결끼리의 방향도 본다(`Hexagonal.kt`, 이름을 찾는 것은 `HexagonalNames.kt`). Kotlin 파일만 본다.
+- 만들 때 쓰는 파일은 git이 아는 것뿐이다. 지침이나 검사 파일을 새로 만들면 `git add`를 해야 테스트가 만드는 프로젝트에 들어간다.
 - 값은 만들 때의 기록이다. 바꿔도 코드와 검사는 그대로다. 업데이트는 값을 더하지 않고, 연결한 프로젝트에는 묻지 않는다.
 
 ## 기존 프로젝트를 연결할 때
@@ -88,6 +90,6 @@ Spring Boot 서버는 폴더 구조를 고른다. 고른 것이 서버 앱의 `s
 - 연결할 때 pnpm, yarn, Maven의 검사 명령은 만들지 않는다. `pmaster.yml`의 설치도 `npm ci`뿐이라 `package-lock.json`이 없는 앱은 `To check`에서 알린다.
 - `scripts/dev-up`은 화면 앱의 compose 서비스 이름이 폴더 이름과 같다고 본다. 서버 앱이 여럿이면 `gradlew`가 있는 첫 앱을 띄운다.
 
-왜: `docs/adr/0045`(역할 이름의 폴더와 목록), `0048`(`stack`과 함께 쓰지 않음), `0049`(디자인 폴더), `0058`(폴더 구조).
+왜: `docs/adr/0045`(역할 이름의 폴더와 목록), `0048`(`stack`과 함께 쓰지 않음), `0049`(디자인 폴더), `0058`(폴더 구조), `0060`(핵심과 연결 분리).
 
 원본: `product/features/app-folders/intent.md`, `product/features/app-folders-list/`, `product/features/app-folders-connect/`, `product/features/connect-missed-apps/`, `product/features/readable-code/`

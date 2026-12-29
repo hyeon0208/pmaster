@@ -90,6 +90,32 @@
         "값이 없는 앱의 목록과 안내의 글은 전과 같고, 있는 앱에만 구조가 보인다"
       ],
       "verify": "node --test --test-name-pattern '^structure-absent-unchanged:' scripts/test/readable-code.test.mjs"
+    },
+    {
+      "id": "hexagonal-core-checked",
+      "description": "핵심과 연결 분리 구조에서 핵심 코드가 DB나 웹 코드를 가져다 쓰거나 파일이 틀린 폴더에 있으면 서버 테스트가 실패하고 고칠 방법을 말한다",
+      "steps": [
+        "domain과 application(포트 포함)이 JPA, JDBC, Spring Data, Spring Web, HTTP 클라이언트, 허용 목록에 없는 라이브러리, adapter의 코드, support의 웹·DB 코드를 가져다 쓰면 모두 잡는다. import 없이 전체 이름으로 쓴 것, 별칭과 별표로 가져온 것도 잡는다",
+        "domain이 application을 가져다 쓰면 잡는다. adapter/in이 adapter/out이나 포트, JPA와 JDBC를 바로 쓰는 것, adapter/out이 adapter/in을 쓰는 것, 핵심과 adapter/out이 다른 기능의 포트를 쓰는 것, support가 기능의 코드를 쓰는 것도 잡는다",
+        "핵심에 열어 둔 support의 예외 파일이 웹이나 DB 코드를 가져다 써도 잡는다",
+        "맨 위나 기능 바로 아래, adapter 바로 아래에 둔 파일, 정해지지 않은 폴더(adapter/in과 adapter/out 아래의 이름은 자유), 다른 역할의 폴더에 둔 컨트롤러·서비스·엔티티·저장소, package가 폴더와 다른 파일을 잡는다",
+        "실패 글에 파일과 가져다 쓴 이름이 있고, 어디로 옮기거나 무엇을 거칠지 말한다. in이 든 package는 그대로 붙여 넣을 수 있게 보여 준다",
+        "바르게 만든 기능은 잡지 않는다: Kotlin 표준, java.time·java.util·java.math, @Service, @Transactional, 로그, 다른 기능의 도메인과 서비스, 업무 예외, 주석과 문자열 속의 이름"
+      ],
+      "verify": "cd backend && ./gradlew test --no-daemon --tests 'com.example.app.architecture.HexagonalFixtureTest'"
+    },
+    {
+      "id": "hexagonal-project",
+      "description": "설정 화면에서 핵심과 연결 분리를 골라 만든 프로젝트가 scripts/verify --all을 통과하고, 그 구조의 지침과 예시가 들어 있다",
+      "steps": [
+        "설치 화면이 큰 서비스에 이 구조를 추천하고 고를 수 있다. 답 파일과 대화로 만드는 지침(pmx-start)에서도 고를 수 있고, 고른 값이 설정과 답 파일에 남으며 앱 목록에 보인다",
+        "설정 화면의 답으로 만든 프로젝트에서 scripts/verify --all이 VERIFIED로 끝난다",
+        "지침과 코드에 다른 구조의 폴더 이름과 package가 없고, 다른 두 구조의 프로젝트에는 이 구조의 지침과 검사가 없다. 엔티티가 곧 도메인이라거나 서비스가 응답 DTO를 돌려준다는, 이 구조와 반대되는 공통 문장도 없다. 트랜잭션 규칙은 세 구조가 같은 글이다",
+        "지침에 적힌 예시 코드로 기능 하나를 만들면 컴파일되고, 폴더와 핵심 검사를 통과하며, 저장·조회·수정이 되고, 수정해도 만든 시각이 그대로다. 없는 것을 수정하면 새로 만들지 않고 실패한다",
+        "핵심이 던진 업무 예외가 다른 구조와 같은 모양의 오류 응답과 알맞은 상태 코드가 된다",
+        "그 프로젝트의 서비스가 JPA 저장소를 바로 가져다 쓰면 서버 테스트가 그 파일과 이름을 말하며 실패한다"
+      ],
+      "verify": "node --test --test-name-pattern '^hexagonal-project:' scripts/test/readable-code.test.mjs"
     }
   ]
 }

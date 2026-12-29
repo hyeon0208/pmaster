@@ -12,7 +12,7 @@ import { requirePerson, withLevel } from "../git-config.mjs";
 import { codeownersText } from "../guard.mjs";
 import { HASH_PREFIX, OFFICIAL_SOURCE, RECORD, recordedSource, releases } from "../update/notice.mjs";
 import { dbName, defaultPackage, gitBlock } from "./answers.mjs";
-import { GUIDES, LAYERED_GUIDES, placeIn, wordedFor } from "./structure.mjs";
+import { placeIn, SERVER_SOURCES, wordedFor } from "./structure.mjs";
 
 export const PMASTER = path.resolve(import.meta.dirname, "..", "..", "..");
 export const DOCS = path.join(import.meta.dirname, "docs");
@@ -182,7 +182,7 @@ function mapPath(f, a, folders) {
   if (skills.some((s) => under(f, `.claude/skills/${s}`))) return f;
   // Of docs/wiki/ only the rules (fixed): the pages are about pmaster itself.
   if (under(f, ".githooks") || under(f, "scripts") || under(f, "docs/adr") || under(f, "docs/topics")) return f;
-  if (a.backend === "spring-boot" && ["backend/", GUIDES, LAYERED_GUIDES].some((dir) => f.startsWith(dir))) return placeIn(a.structure, f);
+  if (a.backend === "spring-boot" && SERVER_SOURCES.some((dir) => f.startsWith(dir))) return placeIn(a.structure, f);
   if (a.frontend === "react-vite") {
     if (under(f, "frontend")) return `${folders.web}${f.slice("frontend".length)}`;
     if (under(f, "docs/reference-code/frontend/react-vite")) return f;

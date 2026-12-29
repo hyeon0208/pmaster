@@ -1,6 +1,6 @@
 # readable-code 진행 기록
 
-T-102: 이름 규칙과 용어집. T-103: 폴더 구조 설정과 역할별 구조.
+T-102: 이름 규칙과 용어집. T-103: 폴더 구조 설정과 역할별 구조. T-104: 핵심과 연결 분리 구조.
 
 - 2026-12-24 task: T-102
 - 2026-12-23 approval: 기획서(세 구조, 용어집, 이름 규칙)와 ⚠ 결정 by hyeonjun, "승인 추천데로"
@@ -31,3 +31,38 @@ T-102: 이름 규칙과 용어집. T-103: 폴더 구조 설정과 역할별 구�
 - 2026-12-29 구현하며 고친 것: Konsist의 부모 이름은 `JpaRepository<OrderEntity, Long>`처럼 타입까지 나와 `<` 앞만 봄. `support/` 문장은 `stack-neutral-guidance`의 rule-map이 글자까지 보므로 그대로 두고 새 문장을 뒤에 붙임
 - 2026-12-29 self-correct: nothing due
 - 2026-12-29 확인 못 함: `scripts/verify`와 테스트 전체는 돌리지 않음(CI가 돌림). 코드 검토와 판정도 이 세션에서 하지 않음
+- 2026-12-29 task: T-104
+- 2026-12-29 reviewers: default (by 자율 작업, 말로 승인)
+- 2026-12-29 size: normal — 보호되는 폴더 검사와 설치 코드를 바꾸고, 고른 구조는 만든 프로젝트에 오래 남음
+- 2026-12-29 decision: 핵심이 가져다 쓸 수 있는 것은 허용 목록으로 정함 — 금지 목록은 처음 보는 SDK를 놓침 (by 자율 작업)
+- 2026-12-29 decision: 이 구조에서만 `ErrorCode`가 `HttpStatus` 대신 웹과 상관없는 종류를 가짐 — 핵심이 거쳐서도 웹을 모르게 하고, 값이 빈 지금이 가장 쌈. 의견 셋 모두 같음 (by 자율 작업)
+- 2026-12-29 decision: 요청과 응답은 `adapter/in/web/dto`, 도메인 객체와 JPA 엔티티는 나눔 — 화면이나 DB가 바뀌어도 핵심은 그대로 (by 자율 작업)
+- 2026-12-29 decision: 포트는 나가는 쪽에만 둠 — 서비스 인터페이스를 만들지 않는 공통 규칙과 같고 파일이 적음 (by 자율 작업)
+- 2026-12-29 decision: 연결끼리의 방향도 검사함(들어오는 쪽이 나가는 쪽이나 포트를 바로 쓰지 못함) — 핵심을 건너뛰면 구조가 무너짐 (by 자율 작업)
+- 2026-12-29 decision: 다른 기능의 도메인과 서비스는 쓸 수 있고 포트는 핵심도 `adapter/out`도 쓸 수 없음 — 그 기능의 규칙과 권한 확인을 건너뛰지 않게. 의견 셋 모두 같음 (by 자율 작업)
+- 2026-12-29 review: plan 2 reviewers, 14 findings (9 fixed)
+- 2026-12-29 approved: intent and acceptance (10 items) by 자율 작업
+- 2026-12-29 red: 새 기준 2개 모두 실패 확인 — `hexagonal-core-checked`는 `Hexagonal` 검사가 없어 컴파일 실패, `hexagonal-project`는 이 구조를 고를 수 없음
+- 2026-12-29 핵심과 연결 분리 구조의 지침, 예시, 검사, 만들기 구현 → 새 기준 2개와 전에 있던 8개의 명령 통과. 지침의 예시로 만든 기능을 DB에 실제로 저장·수정하고, 설치 화면의 답으로 만든 프로젝트에서 `scripts/verify --all`이 VERIFIED (human interventions: 0)
+- 2026-12-29 decision: 만들어진 프로젝트의 `backend-test`가 돌았는지는 verify의 출력이 아니라 그 증거 로그로 확인 — 통과한 검사의 이름은 출력에 나오지 않음 (by 자율 작업)
+- 2026-12-29 decision: 요청·응답 지침의 예시 이름 `ProfileSaveResponse`를 `ProfileResponse`로 고침 — 다른 지침이 부르는 이름과 달라 예시가 컴파일되지 않았음 (by 자율 작업)
+- 2026-12-29 self-correct: nothing due
+- 2026-12-29 확인 못 함: pmaster의 `scripts/verify`와 테스트 전체는 돌리지 않음(CI가 돌림). 코드 검토와 판정도 이 세션에서 하지 않음
+- 2026-12-29 review: code round 1, 11 findings (10 fixed, 1 rejected)
+- 2026-12-29 decision: 전체 이름은 맨 앞 이름의 목록이 아니라 모양과 실제로 있는 package로 찾음 — 목록에 없는 라이브러리도 잡고, 새 의존성이 필요 없음 (by 자율 작업)
+- 2026-12-29 decision: 다른 기능의 `adapter/out`(저장소, 엔티티)도 닫고 id로 가리키게 함 — 포트만 닫으면 뜻이 없음 (by 자율 작업)
+- 2026-12-29 decision: `java.lang`의 클래스를 전체 이름으로 쓰는 것은 잡지 않음 — import 없이도 쓸 수 있는 것이라 막아도 얻는 것이 없음 (by 자율 작업)
+- 2026-12-29 decision: `file-times.json`의 값은 그대로 둠 — 다른 테스트와 함께 돌려 95초, 123초였고 큰 쪽을 적음. CI의 시간은 T-239에서 (by 자율 작업)
+- 2026-12-29 남긴 것(작업으로 만들지 않음): `port` 폴더 밖의 인터페이스는 포트로 보지 않음. 컨트롤러가 쓰지 못하는 DB 라이브러리는 목록이라 새 라이브러리를 더할 때 함께 넣어야 함. 둘 다 `docs/adr/0060`에 한계로 적음
+- 2026-12-29 review: code round 2, 9 findings (8 fixed, 1 rejected)
+- 2026-12-29 decision: 가져온 것, 별표, 같은 폴더를 "이 파일이 그 선언을 쓰나" 하나로 봄 — 경우마다 따로 보면 빠지는 자리가 생김 (by 자율 작업)
+- 2026-12-29 decision: 컴파일된 클래스를 읽는 방법으로 바꾸지 않음 — 틀린 예시를 컴파일하려면 새 라이브러리가 필요하고 글을 보는 검사도 남음(`docs/adr/0060`) (by 자율 작업)
+- 2026-12-29 review: code round 3, 12 findings (12 fixed)
+- 2026-12-29 decision: 핵심에 열어 둔 두 예외 파일도 기능의 코드를 쓰지 못하게 함 — `support`의 규칙이 먼저이고, 아니면 모든 기능이 한 기능에 기댐 (by 자율 작업)
+- 2026-12-29 decision: 컨트롤러의 DB 라이브러리는 이름과 함께 package의 말(`jdbc`, `jpa`, `sql`)로 막음 — 허용 목록은 들어오는 연결마다 라이브러리가 달라 고칠 때마다 사람의 승인이 필요함 (by 자율 작업)
+- 2026-12-29 decision: Kotlin의 글 읽는 부분을 직접 쓴 것은 그대로 둠 — 컴파일러의 것을 쓰려면 의존성 한 줄을 사람이 승인해야 함. ADR 0060의 이유를 바로잡고 PR에 적음 (by 자율 작업)
+- 2026-12-29 CI 실패의 원인: 이 작업으로 `backend`에서 `./gradlew test`를 부르는 완료 기준이 둘이 되었고, `scripts/verify`가 둘을 함께 돌려 같은 `build/`의 결과 파일을 서로 덮어씀. 같은 폴더에서 둘을 함께 돌려 세 번 모두 다시 봄
+- 2026-12-29 decision: 서버의 빌드가 테스트 실행을 하나씩 하게 함(뒤의 것이 기다림) — `verify.alone`은 바꿀 수 없는 `workflow.config.json`에 있고, 만든 프로젝트에서도 같은 일이 생길 수 있음. 서버 실행(`bootRun`)은 기다리지 않음 (by 자율 작업)
+- 2026-12-29 review: code round 4, 8 findings (7 fixed, 1 rejected)
+- 2026-12-29 decision: 기호로 부르는 함수는 이름이 글에 없어 보지 않고 한계로 적음 (by 자율 작업)
+- 2026-12-29 decision: 핵심만 따로 컴파일하는 방법은 나중에 정할 수 있게 `docs/adr/0060`과 PR에 적음 — 이 검사를 대신하지 못하고 빌드가 달라짐 (by 자율 작업)

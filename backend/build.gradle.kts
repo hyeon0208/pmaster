@@ -1,3 +1,5 @@
+import java.io.RandomAccessFile
+
 plugins {
     kotlin("jvm") version "2.3.21"
     kotlin("plugin.spring") version "2.3.21"
@@ -58,4 +60,41 @@ tasks.withType<Test> {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         events("failed")
     }
+}
+
+/** Two test runs at once in this folder would write over each other's classes and results, so the second one waits. */
+abstract class OneTestRun : BuildService<OneTestRun.Params>, AutoCloseable {
+    interface Params : BuildServiceParameters {
+        val lockFile: RegularFileProperty
+    }
+
+    private val file = RandomAccessFile(parameters.lockFile.get().asFile.apply { parentFile.mkdirs() }, "rw")
+
+    fun waitForTurn() {
+        if (file.channel.tryLock() != null) return
+        println("Another test run is going on in this folder. Waiting for it to end.")
+        file.channel.lock()
+    }
+
+    /** Gradle calls this after the last test task, also when one failed. Closing the file gives the turn to the next run. */
+    override fun close() = file.close()
+}
+
+val oneTestRun =
+    gradle.sharedServices.registerIfAbsent("oneTestRun", OneTestRun::class) {
+        parameters.lockFile.set(layout.projectDirectory.file(".gradle/test-run.lock"))
+    }
+val waitForOtherTestRun =
+    tasks.register("waitForOtherTestRun") {
+        val turn = oneTestRun
+        usesService(turn)
+        doLast { turn.get().waitForTurn() }
+    }
+tasks.withType<Test>().configureEach {
+    usesService(oneTestRun)
+    dependsOn(waitForOtherTestRun)
+}
+// Compiling comes after the wait too. A build without tests, such as bootRun, does not wait.
+tasks.configureEach {
+    if (name != "waitForOtherTestRun") mustRunAfter(waitForOtherTestRun)
 }

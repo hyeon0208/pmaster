@@ -1,8 +1,8 @@
 // readable-code (T-102): the glossary every project gets, the naming rules in the AI's instructions, and the reviewer who
 // looks at names. What the planning skill and AGENTS.md say is checked as text: whether an AI follows it is not.
-// T-103: the folder structure picked for the server code, and a project that has none.
+// T-103: the folder structure picked for the server code, and a project that has none. T-104: core and links apart.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
@@ -193,7 +193,7 @@ test("review-checks-names: a code reviewer who opens the repository looks at the
 // ---------- T-103: the folder structure ----------
 
 const SERVER = { backend: "spring-boot", kotlinPackage: "com.acme.shop" };
-const PICKED = { layered: { ...SERVER, structure: "layered" }, "feature-layered": { ...SERVER, structure: "feature-layered" } };
+const PICKED = Object.fromEntries(["feature-layered", "hexagonal", "layered"].map((structure) => [structure, { ...SERVER, structure }]));
 const REFERENCE = "docs/reference-code/backend/spring-boot/";
 const textOf = (files, f) => files.get(f)?.data.toString("utf8");
 const configOf = (files) => JSON.parse(textOf(files, "workflow.config.json"));
@@ -202,13 +202,13 @@ const node = (script, ...args) => spawnSync(process.execPath, [path.join(repo, s
 // The server code and its guides: what another structure's folders must not be in.
 const serverFiles = (files) => [...files].filter(([f, { data }]) => (f.startsWith("backend/") || f.startsWith(REFERENCE)) && !data.includes(0));
 
-// The wizard's answers when the keys are pressed at the question about the folders; the default everywhere else.
-async function wizardAnswers(size, structure = []) {
+// The wizard's answers when the keys are pressed at the question about the folders (more: at others); the default everywhere else.
+async function wizardAnswers(size, structure = [], more = []) {
   const t = terminal();
   const done = runWizard({ input: t.input, output: t.output, githubLogin: "octo", env: { HOME: tmp(), LANG: "en" } });
   done.catch(() => {});
   await t.press();
-  const keys = [["What is the service called?", ["shop"]], ["How big is the service?", size], ["How should the server code be split", structure]];
+  const keys = [["What is the service called?", ["shop"]], ["How big is the service?", size], ["How should the server code be split", structure], ...more];
   for (let i = 0; i < 30 && !t.text().includes("Create it"); i++) {
     const seen = t.text();
     await t.press(...(keys.find(([ask]) => seen.includes(ask))?.[1] ?? []), "enter");
@@ -224,10 +224,10 @@ test("structure-chosen: the wizard, an answers file and the conversation can pic
 
   assert.equal(answers(PICKED.layered).structure, "layered");
   assert.equal(answers(SERVER).structure, "feature-layered", "an answers file without it");
-  for (const structure of ["hexagonal", "modules"]) {
+  for (const structure of ["modules", "onion"]) {
     const { errors } = normalize({ ...base, ...SERVER, structure });
     assert.equal(errors.length, 1, structure);
-    assert.match(errors[0], /^structure: .*feature-layered, layered/, structure);
+    assert.match(errors[0], /^structure: .*feature-layered, hexagonal, layered/, structure);
   }
   assert.match(normalize({ ...base, structure: "layered" }).errors.join(), /structure: does not apply/, "no server, no structure");
 
@@ -272,10 +272,10 @@ test("structure-chosen: the config, the list of apps and a new session's handoff
     return [r.status, r.stdout + r.stderr];
   };
   const spring = { path: "backend", stack: "spring-boot", roles: ["server"] };
-  for (const value of ["modules", "hexagonal", 3, null]) {
+  for (const value of ["modules", "onion", 3, null]) {
     const [status, said] = problemsOf({ ...spring, structure: value });
     assert.notEqual(status, 0, String(value));
-    assert.match(said, /structure.*feature-layered.*layered/s, String(value));
+    assert.match(said, /structure.*feature-layered.*hexagonal.*layered/s, String(value));
   }
   const [status, said] = problemsOf({ path: "web", stack: "react-vite", roles: ["screen"], structure: "layered" });
   assert.notEqual(status, 0);
@@ -298,13 +298,13 @@ test("structure-chosen: a project has the code, the guides and the check of its 
   // The other structure's folders are nowhere: not as a folder, a package, a folder name in a guide, or its check.
   for (const [f, { data }] of serverFiles(layered)) {
     const text = data.toString("utf8");
-    assert.doesNotMatch(f, /\/(health|api|application|infrastructure)\/|FeatureLayered|feature-layered/, f);
-    assert.doesNotMatch(text, /`(api|application|infrastructure)`|application\.dto|^ *(api|application|infrastructure)\/$|com\.acme\.shop\.(health|profile)\b|(Api|Application|Infrastructure) (Context|Ignore)|FeatureLayered|feature-layered/m, f);
+    assert.doesNotMatch(f, /\/(health|api|application|infrastructure)\/|FeatureLayered|feature-layered|[Hh]exagonal/, f);
+    assert.doesNotMatch(text, /`(api|application|infrastructure)`|application\.dto|^ *(api|application|infrastructure)\/$|com\.acme\.shop\.(health|profile)\b|(Api|Application|Infrastructure) (Context|Ignore)|FeatureLayered|feature-layered|[Hh]exagonal/m, f);
   }
   for (const [f, { data }] of serverFiles(byFeature)) {
-    assert.doesNotMatch(f, /spring-boot-layered|\/(Layered|layered)/, f);
+    assert.doesNotMatch(f, /spring-boot-layered|\/(Layered|layered)|[Hh]exagonal/, f);
     if (!f.includes("/fixtures/")) assert.doesNotMatch(f, /\/(controller|repository|service)\//, f); // its fixtures have misplaced files
-    assert.doesNotMatch(data.toString("utf8"), /(?<!Feature)Layered\b|"src\/test\/fixtures\/architecture\/layered/, f);
+    assert.doesNotMatch(data.toString("utf8"), /(?<!Feature)Layered\b|"src\/test\/fixtures\/architecture\/layered|[Hh]exagonal|adapter\.(in|out|`in`)\b/, f);
   }
   const shape = textOf(layered, `${REFERENCE}example-domain/[CONTEXT]_guidelines.md`);
   for (const folder of ["controller", "service", "repository", "domain", "dto"]) assert.match(shape, new RegExp(`^${folder}/$`, "m"));
@@ -328,6 +328,179 @@ test("structure-chosen: the server tests of a layered project pass, and a contro
   const [failed, why] = gradle("--tests", "com.acme.shop.architecture.StructureTest");
   assert.notEqual(failed, 0);
   assert.match(why, /order\/controller\/OrderController\.kt: .*Move it to controller\//);
+});
+
+// A command that runs beside another one: its exit code and what it said.
+const run = (cwd, command, ...args) => new Promise((resolve) => {
+  const own = Object.fromEntries(Object.entries(env).filter(([k]) => !["CI", "GITHUB_BASE_REF", "GITHUB_STEP_SUMMARY"].includes(k)));
+  const child = spawn(command, args, { cwd, env: own, stdio: ["ignore", "pipe", "pipe"] });
+  let said = "";
+  for (const s of [child.stdout, child.stderr]) s.setEncoding("utf8").on("data", (d) => { said += d; });
+  child.on("close", (code) => resolve([code, said]));
+});
+const oneTest = (dir, ...names) => run(path.join(dir, "backend"), "./gradlew", "test", "--no-daemon", ...names.flatMap((n) => ["--tests", n]));
+
+test("hexagonal-project: the wizard suggests it for a large service, and an answers file and the conversation can pick it", async () => {
+  assert.equal((await wizardAnswers(["down"])).structure, "hexagonal", "suggested for a large one");
+  assert.equal((await wizardAnswers([], ["down"])).structure, "hexagonal", "picked by hand");
+  const files = planFiles(answers(PICKED.hexagonal));
+  assert.equal(serverOf(configOf(files)).structure, "hexagonal");
+  assert.equal(JSON.parse(textOf(files, "pmx-init.answers.json")).structure, "hexagonal");
+  const dir = path.join(tmp(), "shop");
+  writeFiles(dir, files);
+  assert.match(node("scripts/lib/apps.mjs", dir).stdout, / \| structure: hexagonal$/m);
+  const row = read(repo, ".claude/skills/pmx-start/SKILL.md").split("\n").find((l) => l.startsWith("| `structure` |")) ?? "";
+  assert.match(row, /`hexagonal` \([^)]+\) a large one/);
+  assert.doesNotMatch(row, /not available/);
+});
+
+test("hexagonal-project: it has the code, the guides and the check of its own structure only", () => {
+  const files = planFiles(answers(PICKED.hexagonal));
+  const code = "backend/src/main/kotlin/com/acme/shop/health/adapter/in/web/";
+  assert.match(textOf(files, `${code}HealthController.kt`), /^package com\.acme\.shop\.health\.adapter\.`in`\.web$/m);
+  assert.match(textOf(files, `${code}dto/HealthResponse.kt`), /^package com\.acme\.shop\.health\.adapter\.`in`\.web\.dto$/m);
+  for (const guide of ["domain", "application", "application/port", "adapter/in/web", "adapter/in/web/dto", "adapter/out/db", "support", "testing", "example-domain"]) assert.ok(files.has(`${REFERENCE}${guide}/[CONTEXT]_guidelines.md`), guide);
+  for (const [f, { data }] of serverFiles(files)) {
+    if (f.includes("/fixtures/")) continue; // they have misplaced files
+    const text = data.toString("utf8");
+    assert.doesNotMatch(f, /\/(api|infrastructure|controller|service|repository)\/|application\/dto|Layered|layered/, f);
+    assert.doesNotMatch(text, /`(api|infrastructure|application\.dto)`|^ *(api|infrastructure)\/$|(Api|API|Infrastructure) (Context|Ignore)|Layered|layered/m, f);
+    // What the shared guides say of the other structures would be wrong here.
+    if (f.startsWith(REFERENCE)) assert.doesNotMatch(text, /entity is also the domain class|service returns the response DTO|Do not split entity and domain|with no wrapper or adapter|passes the request DTO/, f);
+  }
+  assert.ok(![...files.keys()].some((f) => /architecture\/(layered|feature-layered)\//.test(f)));
+  assert.doesNotMatch(textOf(files, ".claude/skills/verify/SKILL.md"), /<domain>\/api/);
+  assert.match(textOf(files, `${REFERENCE}domain/[IGNORE]_deprecated.md`), /Do not return a domain object as an API response/);
+  const shared = (structure, folder) => textOf(planFiles(answers(PICKED[structure])), `${REFERENCE}${folder}/[CONTEXT]_guidelines.md`).split("\n").filter((l) => /Transactional/.test(l));
+  assert.ok(shared("hexagonal", "application").length > 3);
+  assert.deepEqual(shared("hexagonal", "application"), shared("feature-layered", "application"));
+});
+
+test("hexagonal-project: scripts/verify --all passes in a project made from the wizard's answers, and a service that uses JPA fails it", async () => {
+  const picked = await wizardAnswers(["down"], [], [["How should the screens and the server be set up", ["down"]], ["Keep the server environment as code", ["down"]]]);
+  assert.deepEqual([picked.structure, picked.frontend, picked.infra], ["hexagonal", "none", "none"]);
+  const dir = path.join(tmp(), "shop");
+  writeFiles(dir, planFiles(answers(picked)));
+  git(dir, "init", "-q", "-b", "main");
+  commitAll(dir, "first");
+  const [status, said] = await run(dir, "scripts/verify", "--all");
+  assert.equal(status, 0, said);
+  assert.match(said, /^verify: VERIFIED/);
+  const evidence = /^Evidence: (\S+)$/m.exec(said)[1];
+  assert.match(read(dir, `${evidence}/logs/backend-test.log`), /BUILD SUCCESSFUL/);
+
+  const root = "backend/src/main/kotlin/com/example/shop/order/";
+  write(dir, `${root}adapter/out/db/OrderEntity.kt`, "package com.example.shop.order.adapter.out.db\n\nimport jakarta.persistence.Entity\nimport jakarta.persistence.Id\n\n@Entity\nclass OrderEntity(\n    @Id val id: Long,\n)\n");
+  write(dir, `${root}adapter/out/db/JpaOrderRepository.kt`, "package com.example.shop.order.adapter.out.db\n\nimport org.springframework.data.jpa.repository.JpaRepository\n\ninterface JpaOrderRepository : JpaRepository<OrderEntity, Long>\n");
+  write(dir, `${root}application/OrderReadService.kt`, "package com.example.shop.order.application\n\nimport com.example.shop.order.adapter.out.db.JpaOrderRepository\nimport org.springframework.stereotype.Service\n\n@Service\nclass OrderReadService(\n    private val orderRepository: JpaOrderRepository,\n)\n");
+  const [failed, why] = await oneTest(dir, "com.example.shop.architecture.StructureTest");
+  assert.notEqual(failed, 0);
+  assert.match(why, /order\/application\/OrderReadService\.kt: application code uses `com\.example\.shop\.order\.adapter\.out\.db\.JpaOrderRepository`\. Put it behind an interface/);
+});
+
+// Where the names in the guides' examples come from.
+const IMPORTS = {
+  Tag: "io.swagger.v3.oas.annotations.tags.Tag", Operation: "io.swagger.v3.oas.annotations.Operation", ApiResponse: "io.swagger.v3.oas.annotations.responses.ApiResponse",
+  ...Object.fromEntries(["RestController", "RequestMapping", "GetMapping", "PathVariable"].map((n) => [n, `org.springframework.web.bind.annotation.${n}`])),
+  Service: "org.springframework.stereotype.Service", Component: "org.springframework.stereotype.Component", Transactional: "org.springframework.transaction.annotation.Transactional",
+  ...Object.fromEntries(["Entity", "Column", "Id", "GeneratedValue", "GenerationType"].map((n) => [n, `jakarta.persistence.${n}`])),
+  JpaRepository: "org.springframework.data.jpa.repository.JpaRepository", findByIdOrNull: "org.springframework.data.repository.findByIdOrNull", BaseEntity: "com.acme.shop.support.domain.BaseEntity",
+};
+// The examples of the guides as the files of a feature: each type in the folder its guide is about.
+function exampleFiles(dir) {
+  const folders = ["domain", "application", "application/port", "adapter/in/web", "adapter/in/web/dto", "adapter/out/db"];
+  const types = folders.flatMap((folder) => [...read(dir, `${REFERENCE}${folder}/[CONTEXT]_guidelines.md`).matchAll(/```kotlin\n([\s\S]*?)```/g)]
+    .flatMap(([, block]) => block.trim().split(/\n\n(?=\S)/))
+    .map((text) => ({ folder, text, name: /^(?:data )?(?:class|interface) (\w+)/m.exec(text)[1], package: ["com.acme.shop.profile", ...folder.split("/").map((p) => (p === "in" ? "`in`" : p))].join(".") })));
+  const known = { ...IMPORTS, ...Object.fromEntries(types.map((t) => [t.name, `${t.package}.${t.name}`])) };
+  return types.map((t) => {
+    const imports = Object.entries(known).filter(([name, full]) => full !== `${t.package}.${name}` && new RegExp(`\\b${name}\\b`).test(t.text)).map(([, full]) => `import ${full}\n`).sort();
+    return [`${t.folder}/${t.name}.kt`, `package ${t.package}\n\n${imports.join("")}\n${t.text}\n`];
+  });
+}
+const KINDS = { INVALID: 400, UNAUTHENTICATED: 401, FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409 };
+const EXAMPLE_TEST = `package com.acme.shop.profile
+
+import com.acme.shop.profile.adapter.\`in\`.web.ProfileController
+import com.acme.shop.profile.application.ProfileReadService
+import com.acme.shop.profile.application.ProfileWriteService
+import com.acme.shop.profile.application.port.ProfileStore
+import com.acme.shop.profile.domain.Profile
+import com.acme.shop.support.error.BusinessException
+import com.acme.shop.support.error.ErrorCode
+import com.acme.shop.support.error.ErrorResponse
+import com.acme.shop.support.error.GlobalExceptionHandler
+import com.acme.shop.support.test.BaseServiceTest
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.shouldBe
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.jdbc.core.JdbcTemplate
+
+class ProfileExampleTest : BaseServiceTest() {
+    @Autowired
+    private lateinit var profileReadService: ProfileReadService
+
+    @Autowired
+    private lateinit var profileWriteService: ProfileWriteService
+
+    @Autowired
+    private lateinit var profileStore: ProfileStore
+
+    @Autowired
+    private lateinit var profileController: ProfileController
+
+    @Autowired
+    private lateinit var jdbcTemplate: JdbcTemplate
+
+    init {
+        given("지침의 예시로 만든 기능") {
+            then("저장, 조회, 수정이 되고 만든 시각이 그대로다") {
+                val id = profileWriteService.createProfile("Kim").id
+                jdbcTemplate.update("update profile_entity set created_at = '2020-01-01 00:00:00'")
+                profileWriteService.renameProfile(id, "Lee")
+                profileReadService.findProfile(id)?.name shouldBe "Lee"
+                profileController.getProfile(id).name shouldBe "Lee"
+                jdbcTemplate.queryForObject("select count(*) from profile_entity where created_at = '2020-01-01 00:00:00'", Int::class.java) shouldBe 1
+                jdbcTemplate.queryForObject("select count(*) from profile_entity", Int::class.java) shouldBe 1
+            }
+            then("없는 것을 수정하면 새로 만들지 않고 실패한다") {
+                shouldThrow<IllegalStateException> { profileStore.save(Profile(id = 999, name = "Kim")) }
+                jdbcTemplate.queryForObject("select count(*) from profile_entity where name = 'Kim' and id = 999", Int::class.java) shouldBe 0
+                profileReadService.findProfile(999) shouldBe null
+            }
+        }
+        given("핵심이 던진 업무 예외") {
+            then("종류마다 알맞은 상태 코드와 같은 모양의 응답이 된다") {
+                val answers = ErrorCode.entries.map { GlobalExceptionHandler().handleBusiness(BusinessException(it)) }
+                answers.map { it.statusCode.value() } shouldBe listOf(${Object.values(KINDS).join(", ")})
+                answers.first().body shouldBe ErrorResponse(code = "ORDER_INVALID", message = "INVALID", traceId = "")
+            }
+        }
+    }
+}
+`;
+test("hexagonal-project: a feature made of the guides' examples compiles, passes the checks and works, and errors keep their shape", async () => {
+  const dir = path.join(tmp(), "shop");
+  writeFiles(dir, planFiles(answers(PICKED.hexagonal)));
+  const made = exampleFiles(dir);
+  assert.deepEqual(made.map(([f]) => f).sort(), ["adapter/in/web/ProfileApi.kt", "adapter/in/web/ProfileController.kt", "adapter/in/web/dto/ProfileResponse.kt", "adapter/out/db/DbProfileStore.kt", "adapter/out/db/JpaProfileRepository.kt",
+    "adapter/out/db/ProfileEntity.kt", "application/ProfileReadService.kt", "application/ProfileWriteService.kt", "application/port/ProfileStore.kt", "domain/Profile.kt"]);
+  for (const [f, text] of made) write(dir, `backend/src/main/kotlin/com/acme/shop/profile/${f}`, text);
+  const codes = "backend/src/main/kotlin/com/acme/shop/support/error/ErrorCode.kt";
+  const entries = Object.keys(KINDS).map((kind) => `    ORDER_${kind}(Kind.${kind}, "${kind}"),\n`).join("");
+  const before = read(dir, codes);
+  assert.equal(before.split("    ;\n").length, 2);
+  write(dir, codes, before.replace("    ;\n", `${entries}    ;\n`));
+  write(dir, "backend/src/test/kotlin/com/acme/shop/profile/ProfileExampleTest.kt", EXAMPLE_TEST);
+  const [status, said] = await oneTest(dir, "com.acme.shop.profile.ProfileExampleTest", "com.acme.shop.architecture.StructureTest", "com.acme.shop.architecture.ArchitectureTest");
+  assert.equal(status, 0, said);
+});
+
+test("tests-at-once: two test runs at once in one server folder wait for each other and both pass", async () => {
+  const dir = path.join(tmp(), "shop");
+  writeFiles(dir, planFiles(answers(PICKED.hexagonal)));
+  const both = await Promise.all(["HexagonalFixtureTest", "StructureTest"].map((name) => oneTest(dir, `com.acme.shop.architecture.${name}`)));
+  for (const [status, said] of both) assert.equal(status, 0, said);
 });
 
 test("structure-absent-unchanged: an update adds no structure, keeps a chosen one, and leaves the server code and guides", () => {

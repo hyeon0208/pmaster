@@ -10,12 +10,12 @@ const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 export const defaultPackage = (name) => `com.example.${String(name ?? "").replaceAll("-", "")}`;
 export const dbName = (name) => name.replaceAll("-", "_");
 
-// Folder structures of the server code: those apps.mjs knows can be picked, the others are shown.
+// Folder structures of the server code, the same ones as in apps.mjs.
 export const STRUCTURES = [
   { value: "feature-layered", label: "By feature, then by role" },
   { value: "hexagonal", label: "Core and links apart" },
   { value: "layered", label: "By role (layered)" },
-].map((s) => (STACKS["spring-boot"].structures.includes(s.value) ? s : { ...s, disabled: "not available yet" }));
+];
 
 // Each question: key, label, kind (text | choice | bool), options (choice), fallback (default), when (shown only if).
 // disabled options are shown but cannot be picked; warn is printed when the option is picked.

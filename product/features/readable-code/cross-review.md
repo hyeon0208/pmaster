@@ -83,3 +83,64 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | 연결용 답 파일의 구조 거절, 서버 없는 경우 (bugs-1) | fixed | 두 단계를 넣음 |
 | `apps` 형식 변경의 기록과 예제 (bugs-1) | fixed | ADR을 쓰고, 예제의 검사 사본은 그대로 두는 이유를 progress.md에 적음 |
 | "세 벌"의 해석 (bugs-1) | fixed | 의견 셋을 다시 받음(`questions-review.md`). 구조를 설명하는 지침만 통째로 따로 쓰고 공통 규칙은 한 벌 |
+## Review (plan) 2026-12-29 12:20 readable-code
+
+Reviewers: 2 (size normal, range default from the autonomous run's start screen, risky: scripts/lib/apps.mjs)
+
+### Lineup
+
+| Seat | Perspectives | Persona | By | Note |
+|---|---|---|---|---|
+| bugs-1 | bugs, fresh, structure | senior developer (backend or frontend, by the files changed) | Codex subscription (codex) |  |
+| security-2 | security, goal, tests | security engineer (thinks like an attacker and tries the attack) | Claude sub-agent |  |
+
+### Opinions
+
+#### bugs-1: Codex subscription (codex)
+
+### 버그 관점
+
+- **계획에서 수정:** `hexagonal-core-checked`는 올바른 코드에 “Java 표준” 전체를 허용하지만 intent는 `java.time`, `java.util`, `java.math`만 허용한다. 허용 범위를 일치시키고 허용·거부 예를 각각 적어야 한다.
+- **계획에서 수정:** `structure-chosen`은 아직 없는 `hexagonal` 값을 거절하지만, `hexagonal-project`는 그 값을 선택해야 한다. 기준을 T-103과 T-104로 명시적으로 분리하고, T-104에서 기존 거절 기준을 갱신한다고 적어야 한다.
+- **계획에서 수정:** 용어 충돌을 승인 전에 묻도록 했지만, 기존 용어를 유지하거나 변경하기로 결정한 뒤 용어집을 어떻게 갱신할지 불명확하다. 중복 행 방지와 선택별 결과를 명시해야 한다.
+- **사람의 결정 필요:** 연결 프로젝트의 다른 위치에 용어집이 있으면 새 파일을 만드는 방식은 두 기준이 충돌할 수 있다. 선택지는 ① 기존 파일을 기준으로 사용 ② 내용을 확인해 새 파일로 이전 ③ 빈 파일을 만들고 충돌을 알림이다. **②를 추천**한다. 현재 계획대로라면 적어도 새 파일이 실제로 생성되는지도 검증해야 한다.
+
+### 새 출발 관점
+
+- **사람의 결정 필요:** 세 구조와 각각의 생성·검사 체계가 처음부터 필요한지 재검토할 만하다. 대안은 ① 현재 구조와 이름·용어집만 제공 ② 역할별까지 제공하고 핵심·연결 분리는 수요 확인 후 추가 ③ 세 구조 모두 제공이다. **②를 추천**한다. 유지할 생성물과 검사 조합을 줄이면서 작은 프로젝트의 선택지는 확보한다.
+
+### 구조·운영 관점
+
+- **계획에서 수정:** 여러 Spring 서버에 서로 다른 구조를 지원하지 않으면서 설정은 앱별이다. 서로 다른 값이 들어온 경우 생성·설정 검사에서 거절한다는 기준을 추가해야 한다.
+- **계획에서 수정:** 정확한 원문 치환 실패는 생성 중단을 뜻한다. 어느 파일의 어떤 치환이 실패했는지와 복구 방법을 출력하고, 생성 결과가 일부만 남을 때의 처리도 정해야 한다.
+
+사용한 에이전트·플러그인·스킬: 없음. 참고 자료: 제공된 intent와 acceptance.json만 검토했다.
+
+### Leader decision
+
+<!-- The leader checks every point itself (no majority vote). Fix in the plan what the plan can answer; put what needs the person's decision, with a recommended answer, into the grilling questions (pmx-grill). -->
+
+| Point (seat) | Decision | Reason |
+|---|---|---|
+| "Java 표준" 전체와 허용 목록이 다름 (bugs-1) | fixed | 기준에 허용하는 package를 적음 |
+| 기존 기준이 `hexagonal`을 거절함 (bugs-1, security-2) | fixed | 기준의 글은 "아직 없는 구조"라 그대로 맞음. 테스트는 `modules`의 거절로 바꾸고 결정 절에 적음 |
+| 용어집 갱신 순서, 다른 자리의 용어집 (bugs-1) | rejected | T-102에서 승인되고 main에 있음 |
+| 서버 여럿의 서로 다른 구조 (bugs-1) | rejected | 지원하지 않는다고 T-103에서 정함. 새 프로젝트는 서버가 하나 |
+| 치환 실패의 글과 남는 파일 (bugs-1) | 이미 됨 | 파일을 쓰기 전에 계획을 모두 만들고, 실패하면 파일과 문장, 고칠 곳을 말함 |
+| `adapter/in`의 JPA·JDBC, `support`를 거치는 길 (security-2) | fixed | 둘 다 잡음 |
+| 낡은 객체로 덮어쓰기, 없는 것의 수정 (security-2) | fixed | 지침에 적고, 없는 것의 수정은 실패하는지 시험 |
+| 도메인 객체가 그대로 응답이 됨 (security-2) | fixed | 지침에 적음 |
+| Java 파일은 검사 밖 (security-2) | rejected | 틀과 지침이 Kotlin만 씀. 모든 구조의 검사가 같고 한계로 적음 |
+| 토큰은 포트 뒤에서 (security-2) | fixed | 지침에 적음 |
+| 반대되는 공통 문장 (security-2) | fixed | 기준에 넣음 |
+| adapter 아래의 폴더 이름 (security-2) | fixed | 자유라고 적음 |
+| 다른 기능의 포트 (security-2) | fixed, ⓐ | 의견 셋이 모두 ⓐ(`questions-hexagonal-review.md`). `adapter/out`이 쓰는 것도 막음 |
+
+### Fresh start decision
+
+<!-- The fresh-start seat gives alternatives, not fixes. For each, pick one: keep (go on as planned), change now, or next task (in TASKS.md only when it really happens in normal use, with one sentence that says when and what harm it does), and the reason. A security problem that someone can cause on purpose counts, however rare: say what has to be protected, never how to break it, in any file of the repository. -->
+
+| Alternative | Choice | Reason |
+|---|---|---|
+| 핵심과 연결 분리는 수요를 본 뒤에 (bugs-1) | keep | 세 구조는 사용자 결정(2026-12-23) |
+
