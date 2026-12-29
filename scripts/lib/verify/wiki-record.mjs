@@ -140,7 +140,7 @@ function main() {
   for (const { id, reason } of found.problems) console.log(`fail: ${id}: ${reason}`);
   for (const { id, reason } of found.notes) console.log(`note: ${id}: ${reason}`);
   if (!found.looked.length) console.log("wiki-record: this change finishes no task that is looked at.");
-  else if (!found.problems.length) console.log(`wiki-record: nothing to fix (looked at ${found.looked.join(", ")}).`);
+  else if (!found.problems.length) console.log(`wiki-record: ${found.notes.length ? "no failure" : "nothing to fix"} (looked at ${found.looked.join(", ")}).`);
   if (found.inProgress.length) console.log(`${found.inProgress.join(", ")} still In Progress and not looked at: run this again after moving it to Completed in TASKS.md.`);
   return found.problems.length ? 1 : 0;
 }
