@@ -1,0 +1,103 @@
+{
+  "feature": "exact-test-names",
+  "items": [
+    {
+      "id": "node-exact",
+      "description": "완료 기준의 `node --test` 명령에서 실패한 테스트는 파일, 묶음, 이름으로 나오고, 한 테스트만 실패했을 때 다른 테스트의 실패는 다른 서명이 된다",
+      "steps": [
+        "단언 메시지에 ✖와 FAIL 줄이 있는 테스트를 묶음 안에서 실패하게 한다",
+        "두 파일의 같은 이름, 숫자만 다른 이름을 차례로 실패하게 한다",
+        "result.json의 failed.tests에 `파일 > 묶음 > 이름`만 있고 서명이 서로 다르다",
+        "여럿이 실패하면 이름순 첫 테스트가 서명이고 이름은 모두 나온다",
+        "이름 속 줄바꿈과 제어 문자는 빈칸이 되고, UUID·시각·임시 경로만 다른 이름은 같은 서명이다"
+      ],
+      "verify": "node --test --test-name-pattern '^node-exact:' scripts/test/exact-test-names.test.mjs"
+    },
+    {
+      "id": "node-outside",
+      "description": "테스트 밖에서 실패한 파일은 파일 이름과 원인이 서명과 이름에 나온다",
+      "steps": [
+        "읽지 못하는 파일, 테스트가 끝난 뒤 오류를 내는 파일, 종료 코드만 바꾸는 파일을 돌린다",
+        "앞의 둘은 파일과 오류 글이, 셋째는 파일이 나온다"
+      ],
+      "verify": "node --test --test-name-pattern '^node-outside:' scripts/test/exact-test-names.test.mjs"
+    },
+    {
+      "id": "reporter-harmless",
+      "description": "verify가 붙인 리포터는 종료 코드를 바꾸지 않고, 보고서 폴더는 테스트가 띄운 프로세스에 알려지지 않는다",
+      "steps": [
+        "정해 둔 꼴의 명령에만 리포터가 붙고 로그에 실제로 돌린 명령이 있다",
+        "보고서 폴더에 쓸 수 없어도 통과한 명령은 0, 실패한 명령은 1로 끝난다",
+        "테스트 안에서는 PMX_TEST_REPORTS가 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^reporter-harmless:' scripts/test/exact-test-names.test.mjs"
+    },
+    {
+      "id": "junit-exact",
+      "description": "`PMX_TEST_REPORTS` 폴더의 JUnit XML에서 실패한 테스트의 이름을 읽는다",
+      "steps": [
+        "vitest, Playwright, Gradle이 쓴 꼴의 XML을 쓰고 실패하는 검사를 돌린다",
+        "실패한 것만 `파일(클래스) > 이름`으로 나오고, 통과·건너뜀과 CDATA 속 글은 나오지 않는다",
+        "깨진 XML, 심볼릭 링크, FIFO, DOCTYPE이 있는 파일이거나 실패한 테스트가 없으면 출력에서 고른다",
+        "이름의 `&#10;`은 빈칸이 되고, 읽은 뒤 증거 폴더에 원본이 남지 않는다"
+      ],
+      "verify": "node --test --test-name-pattern '^junit-exact:' scripts/test/exact-test-names.test.mjs"
+    },
+    {
+      "id": "gradle-own-run",
+      "description": "Gradle 결과는 그 명령이 도는 동안 쓰인 것만 읽는다",
+      "steps": [
+        "옛 실패 XML이 있는 채로 컴파일에서 실패하면 옛 이름이 나오지 않는다",
+        "이번에 쓰인 XML의 이름은 나온다",
+        "Gradle 명령 둘을 동시에 돌리면 XML을 읽지 않는다"
+      ],
+      "verify": "node --test --test-name-pattern '^gradle-own-run:' scripts/test/exact-test-names.test.mjs"
+    },
+    {
+      "id": "tap-named",
+      "description": "TAP 출력에서 실패한 테스트의 이름을 읽는다",
+      "steps": [
+        "`sh -c 'out=$(node --test --test-reporter=tap …)'` 꼴의 기준이 서로 다른 테스트에서 실패하게 한다",
+        "이름이 나오고 서명이 서로 다르며, 묶음과 todo는 이름이 아니다"
+      ],
+      "verify": "node --test --test-name-pattern '^tap-named:' scripts/test/exact-test-names.test.mjs"
+    },
+    {
+      "id": "flaky-named",
+      "description": "한 번 실패한 뒤 통과한 검사의 서명은 실패한 시도의 테스트로 만든다",
+      "steps": [
+        "첫 시도에만 실패하는 테스트를 돌린다",
+        "서명에 그 테스트가 있고, 통과한 시도의 글은 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^flaky-named:' scripts/test/exact-test-names.test.mjs"
+    },
+    {
+      "id": "parts-named",
+      "description": "CI가 나눠 돌린 부분이 실패하면 그 부분의 보고서에서 이름을 읽는다",
+      "steps": [
+        "단언 메시지에 ✖ 줄이 있는 테스트가 실패하는 부분을 만든다",
+        "verify의 줄에 `파일 > 이름`만 나온다"
+      ],
+      "verify": "node --test --test-name-pattern '^parts-named:' scripts/test/exact-test-names.test.mjs"
+    },
+    {
+      "id": "vitest-reports",
+      "description": "화면 앱의 vitest는 `PMX_TEST_REPORTS`가 있으면 그 폴더에 실패한 테스트의 이름이 든 JUnit 보고서를 쓴다",
+      "steps": [
+        "frontend와 Next.js 템플릿에서 변수를 주고, 시간 제한 1ms로 실패하게 한 테스트를 vitest로 돌린다",
+        "XML에 그 파일의 실패한 테스트가 있다"
+      ],
+      "verify": "sh -c 'for a in frontend templates/frontend/nextjs; do r=$(mktemp -d) && (cd \"$a\" && PMX_TEST_REPORTS=\"$r\" npx --no-install vitest run eslint-rules.test.ts --testTimeout 1); cat \"$r\"/*.xml | tr \"\\n\" \" \" | grep -qE \"<testcase classname=\\\"eslint-rules.test.ts\\\" name=\\\"[^\\\"]+\\\"[^>]*> *<failure\" || { echo \"no failed test in the report of $a\"; exit 1; }; done'"
+    },
+    {
+      "id": "one-mistake",
+      "description": "같은 테스트의 실패가 검사 줄과 완료 기준 줄에 함께 나오면 실수 기록은 한 줄이다",
+      "steps": [
+        "전체 테스트와 완료 기준이 같은 테스트에서 실패하게 한다",
+        "실수 기록에 검사 줄 하나만 생긴다",
+        "다른 파일의 같은 이름이면 두 줄이다"
+      ],
+      "verify": "node --test --test-name-pattern '^one-mistake:' scripts/test/exact-test-names.test.mjs"
+    }
+  ]
+}
