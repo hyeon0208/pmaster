@@ -1,0 +1,15 @@
+{
+  "feature": "cut-off-wait",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "cut-off-wait",
+      "description": "시간제한에 걸린 Codex를 끊는지 보는 테스트는 끊긴 프로세스가 사라지는 데 1초쯤 걸려도 통과하고, 프로세스가 계속 남아 있으면 여전히 실패한다",
+      "steps": [
+        "끊긴 프로세스가 1초 동안 더 보이게 하고 그 테스트만 실행하면 통과",
+        "끊긴 프로세스가 계속 보이게 하고 그 테스트만 실행하면 'the child ended too'로 실패"
+      ],
+      "verify": "node --test --test-name-pattern '^cut-off-wait' scripts/test/cut-off-wait.test.mjs"
+    }
+  ]
+}
