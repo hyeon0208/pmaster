@@ -44,10 +44,11 @@ Each of these is its own branch and commit, approved by the person, after the ad
   - A Next.js app has one reference for screens and server code, `docs/reference-code/frontend/nextjs/[CONTEXT]_guidelines.md`; its `Commands` section names the folder the app is in.
   - When the app has server code, add a `Server` section there. Copy the rules and their source URLs from pmaster's `docs/reference-code/frontend/nextjs/server/[CONTEXT]_guidelines.md` (the project does not get that file), and next to each rule point at an existing file that shows it. Code that checks no input or no permission is not an example: leave that rule without one and tell the person which files they are.
 - **Differences (T-003).** Walk the person through `PLAN.md` "Differences from pmaster". Change only what they pick, one commit per item; leave the rest as it is. A better pattern than pmaster's becomes a pmaster suggestion, not a change here.
+- **Wiki (T-004).** The project gets an empty service wiki (`docs/wiki/`). In a session opened in the project, `/pmx-wiki start` reads the code and docs, lists the pages the service would need and writes the ones the person picks; its docs stay as they are. A project with its own docs has no wiki and no T-004: questions about the service are answered from those. How to use pmaster is in `docs/pmaster/README.md` in every connected project.
 - **Local run.** Replace the draft in `PLAN.md` `## Local run` with the project's real start and stop steps (from its README or `CLAUDE.md`).
 
 - **Protection rule.** Tell the person that `scripts/pmx-config github`, in a terminal of their own, sets the protection rule of `main` on GitHub (a rule of their own stays as it is). A project that is not on GitHub yet is put there first, after a secret scan.
 
 ## Report
 
-Branch and commit(s), what was written and appended, the verify verdict with the checks that ran, what is still waiting for the person (commit, hooks, push, PR, T-001..T-003), and the undo line.
+Branch and commit(s), what was written and appended, the verify verdict with the checks that ran, what is still waiting for the person (commit, hooks, push, PR, T-001..T-004), and the undo line.

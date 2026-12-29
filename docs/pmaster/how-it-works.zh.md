@@ -48,7 +48,8 @@
 | `docs/topics/<name>.md` | 尚未移入 Wiki 的部分现在如何工作 |
 | `docs/adr/NNNN-<title>.md` | 为何这样选；不修改，由新记录取代 |
 | `docs/wiki/index.md` | 所有页面和决定记录的自动列表，以及政策、术语表、界面和规划的位置（`npm run docs:index`）；`/pmx-ask <问题>` 据此回答 |
-| `docs/raw/` | 人交来整理进 Wiki 的文档原件；不进 git。`/pmx-wiki <文件或文本>`（或直接说“整理进 Wiki”）先展示新页面、要改的页面和相互矛盾之处，批准后才写入 |
+| `docs/raw/` | 人交来整理进 Wiki 的文档原件；不进 git。`/pmx-wiki <文件或文本>`（或直接说“整理进 Wiki”）先展示新页面、要改的页面和相互矛盾之处，批准后才写入。`/pmx-wiki start` 根据代码和文档为已有的服务创建最初的页面：先列出，由人选择 |
+| `docs/pmaster/` | 如何使用 pmaster，与服务的文档分开；更新 pmaster 时随之更新 |
 | `TASKS.md` | 接下来要做的事 |
 | `product/features/<slug>/progress.md` | 一个功能的记录：尝试、批准、停止 |
 
@@ -89,4 +90,4 @@ Self-correct：`scripts/verify` 把每次失败记录到主检出的 `.pmaster/m
 
 ## 配置
 
-见 [configuration.md](configuration.md)。
+见 [configuration.zh.md](configuration.zh.md)。

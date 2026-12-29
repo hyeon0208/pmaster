@@ -1,5 +1,5 @@
 # Documents and files
-<!-- updated: 2026-12-28 -->
+<!-- updated: 2026-12-29 -->
 <!-- pmaster:documents -->
 
 Languages: English | [한국어](documents.ko.md) | [中文](documents.zh.md)
@@ -51,7 +51,7 @@ Every document and file pmaster makes and uses: where it lives, who writes it, w
 | Topic doc (how a part works now, not moved to the wiki yet) | `docs/topics/<name>.md` | AI, kept up to date | before changing the code under its `paths` (the docs guard blocks until it is read) | yes | never (edited as it changes) |
 | Decision record (why) | `docs/adr/NNNN-<title>.md` | AI, a person approves | when you need the why or change a decision | yes | never (superseded by a new record) |
 | Wiki index | `docs/wiki/index.md` | `npm run docs:index` and the docs guard | first, when a question is asked or a change is planned | yes | rebuilt |
-| How it works, settings, this guide | `docs/how-it-works.md`, `docs/configuration.md`, `docs/documents.md` (and translations) | a person or AI with the change | by people | yes | never |
+| How to use pmaster (what to say or type, how it works, settings, this guide) | `docs/pmaster/` | pmaster | when asking how to use pmaster | yes | never; an update of pmaster replaces them |
 
 ## Settings
 
@@ -99,4 +99,3 @@ Everything under `.pmaster/` is made by the scripts and hooks, is not in Git (gi
 | Repositories that commits are judged in | `~/.pmaster/auto/<repo>/runs/<run>/git/<task>-…/` | the runner, again each round | by the runner; the checks and reviewers borrow its objects | no | when the task ends |
 | Run worktrees and frozen tools | `~/.pmaster/auto-work/<repo>/<run>/` | the runner | by the leader and reviewers | no | after the run |
 | Morning report | `.pmaster/auto/<date>/report.md` | the runner | by a person after the run | no | by hand |
-| Wiki pages on autonomous work (pmaster only) | `docs/wiki/architecture/autonomous-*.md`, `docs/wiki/policy/autonomous-merge.md` | AI, kept up to date | before changing autonomous work | yes | never |

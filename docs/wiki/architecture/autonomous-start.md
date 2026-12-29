@@ -103,7 +103,7 @@ GitHub의 규칙이 없어도 시작한다. `ci.mjs`의 `branchRules`가 규칙�
 
 ## 켜는 질문 (T-145, `docs/adr/0054`)
 
-`git.autoMerge`가 꺼져 있으면 `/pmx-auto`는 시작하지 않고 `scripts/pmx-config auto`를 치라고 알린다. 그 명령은 "AI가 어디까지 해도 될까요?" 질문에 마지막 단계를 미리 골라 둔 것이고, 단계와 값의 표는 `docs/configuration.md`에 있다.
+`git.autoMerge`가 꺼져 있으면 `/pmx-auto`는 시작하지 않고 `scripts/pmx-config auto`를 치라고 알린다. 그 명령은 "AI가 어디까지 해도 될까요?" 질문에 마지막 단계를 미리 골라 둔 것이고, 단계와 값의 표는 `docs/pmaster/configuration.ko.md`에 있다.
 
 - 창에서 바로 켜지 않는다. 꺼져 있을 때는 AI가 조종하는 창을 사람의 창과 가를 수 없고, 켜도 main에 머지되기 전에는 시작하지 못한다.
 - 사람만 바꾼다: 명령과 새 프로젝트의 설정 화면(`scripts/pmx-init`)은 `CLAUDECODE`가 있거나(`git-config.mjs`의 `isAgentSession`) 터미널이 아니면 거절하고, guard는 AI가 그것을 실행하거나 tmux 같은 도구로 다른 창에 치는 것을 `git.autoMerge`와 상관없이 막는다(`guard.mjs` checkAuto). 답 파일의 `aiLevel`은 `auto`를 받지 않는다.

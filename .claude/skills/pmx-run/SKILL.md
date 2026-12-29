@@ -11,7 +11,7 @@ Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-ru
 
 ## 0. Read the setup
 
-- `workflow.config.json`: `git` (`mode` fast | team | custom, `mergeInto` main | dev, `needPR`, `autoCommit`, `autoPush`; no block = fast), `apps` (an older project has `stack`; `node scripts/lib/apps.mjs` shows where each app is in both), `design`, `maxIterations`, `maxSameFailure`, `selfCorrect`. Meanings: `docs/configuration.md`.
+- `workflow.config.json`: `git` (`mode` fast | team | custom, `mergeInto` main | dev, `needPR`, `autoCommit`, `autoPush`; no block = fast), `apps` (an older project has `stack`; `node scripts/lib/apps.mjs` shows where each app is in both), `design`, `maxIterations`, `maxSameFailure`, `selfCorrect`. Meanings: `docs/pmaster/configuration.md`.
 - `git.autoCommit` false (the default): you never commit; you show the commit messages and commands and a person runs them. `git.autoPush` false: you never push or open a pull request. The guard blocks both. Nobody but a person merges into `main` or `dev`.
 - Who judges: **CI judges** when `git.needPR`, `git.autoCommit` and `git.autoPush` are all true and a workflow in `.github/workflows/` has the job `Verify (base checks)` (it runs the base branch's own `scripts/verify` and `scripts/audit-run` on the pull request). Then there is no local full verify and no judge agent; the reviewers read the fixes again instead (section 5). In every other project the `judge` agent stays. The steps below say "CI judges" where they differ.
 - Task type: feature, bug or refactor. Take it from the request; if it is not clear, ask once.
@@ -66,7 +66,9 @@ When the person says "이어서 해줘" (or the like), the prompt hook adds a `p
 `<skill>` below means: Read `.claude/skills/<skill>/SKILL.md` and follow it.
 
 **Planning only** (the person wants a plan, spec or acceptance criteria and no code)
-1. `pmx-plan`, then stop and report the files. No branch work beyond the plan files, no tests, no code.
+1. `pmx-plan`.
+2. Once it is approved, write what was approved on the page of its subject in the service wiki, `docs/wiki/`, under a heading "planned", or make that page: short, with a link to the feature's `intent.md`, and without `paths`, since there is no code yet. Not in a project without `docs/wiki/README.md`.
+3. Stop and report the files. No branch work beyond the plan files and that page, no tests, no code.
 
 **Feature**
 1. If `product/features/<slug>/acceptance.json` is not there or not approved, run `pmx-plan` (interview, intent and acceptance draft, plan review, grilling, restating — interview, grilling and restating skipped for a small feature —, intent check, one-page approval, and `implementation.md` for a large change). Code outside `product/` is blocked until the approval is recorded.
@@ -98,8 +100,8 @@ When the person says "이어서 해줘" (or the like), the prompt hook adds a `p
 ## 4. Finish the change
 
 1. With VERIFIED (CI judges: with those tests passing and the review's findings fixed): move the task to `## Completed` in `TASKS.md`. If the project has a design canvas (`index.html` in the design folder), run `node scripts/lib/design-canvas.mjs apply <task>` right after: the task's new drafts become the current screens and land with the code (`check:docs` fails while they are left). It does nothing for a task without drafts.
-2. Docs: if behavior a user or contributor sees changed, update `README.md`, `README.ko.md`, `README.zh.md` (and `docs/how-it-works*.md` when it describes the change) together. `npm run check:docs` checks they stay in step.
-   - Project docs, before landing: if policy, data or a flow changed, update its page in the service wiki, `docs/wiki/`, or write one when there is none (rules: `docs/wiki/README.md`; keep its mermaid diagram current). A topic doc that covers it and was not moved to the wiki yet (`docs/topics/`) is updated where it is. A project without `docs/wiki/README.md` keeps docs its own way: update them there. Move the intent's decisions section and its ⚠ hard-to-reverse decisions into new records in `docs/adr/` (one per decision, never edit an accepted one: write a new record and mark the old `Superseded by NNNN`). If a technology choice changed, change its row in `PLAN.md` and link the record. `docs/wiki/index.md` is rebuilt by the hook (or `npm run docs:index`); `npm run check:docs` fails when it is stale.
+2. Docs: if behavior a user or contributor sees changed, update `README.md`, `README.ko.md`, `README.zh.md` (and in pmaster itself the docs in `docs/pmaster/` that describe the change, in all three languages; in every other project that folder is pmaster's: do not edit it) together. `npm run check:docs` checks they stay in step.
+   - Project docs, before landing: if policy, data or a flow changed, update its page in the service wiki, `docs/wiki/`, or write one when there is none (rules: `docs/wiki/README.md`; keep its mermaid diagram current; what stood there as planned and is built now moves to how things are). A topic doc that covers it and was not moved to the wiki yet (`docs/topics/`) is updated where it is. A project without `docs/wiki/README.md` keeps docs its own way: update them there. Move the intent's decisions section and its ⚠ hard-to-reverse decisions into new records in `docs/adr/` (one per decision, never edit an accepted one: write a new record and mark the old `Superseded by NNNN`). If a technology choice changed, change its row in `PLAN.md` and link the record. `docs/wiki/index.md` is rebuilt by the hook (or `npm run docs:index`); `npm run check:docs` fails when it is stale.
 3. `git.autoCommit` true: stage exactly the files of this change (`git add <files>`) and commit with the task's commit message (`git commit`, not `scripts/land`: land pushes or opens the pull request before the judge or the re-review). A correction a person already applied (section "When a person corrects you") is not part of this commit. `git.autoCommit` false: commit nothing; the judge looks at the working tree.
 
 ## 5. Independent verdict

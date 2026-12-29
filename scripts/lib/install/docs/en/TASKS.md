@@ -8,8 +8,8 @@ Tasks from the approved `product/PRODUCT.md` and `PLAN.md`. Pick the skill from 
 
 ## Planned
 
-- [ ] T-001 [docs] Settle product policy and user flows -> verify: a person approves `product/PRODUCT.md`, then the expert guides are fitted to the service with `pmx-fit` -> commit: feat: product policy
-- [ ] T-002 [docs] Plan the first feature with `pmx-plan` -> depends: T-001 -> verify: a person approves its `acceptance.json` -> skill: pmx-plan -> commit: test: first feature acceptance criteria
+- [ ] T-001 [docs] Settle product policy and user flows -> verify: a person approves `product/PRODUCT.md`, then the expert guides are fitted to the service with `pmx-fit` and the service at a glance goes on the wiki, `docs/wiki/overview.md` (short, with a link to the policy) -> commit: feat: product policy
+- [ ] T-002 [docs] Plan the first feature with `pmx-plan` -> depends: T-001 -> verify: a person approves its `acceptance.json`, then its wiki page says what is planned -> skill: pmx-plan -> commit: test: first feature acceptance criteria
 - [ ] T-003 [infra] Choose the provider and deploy method -> depends: T-001 -> verify: a person approves `PLAN.md` -> commit: feat: infrastructure plan <!-- if:infra -->
 
 ## In Progress

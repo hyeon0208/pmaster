@@ -21,13 +21,16 @@ const REQUIRED_SKILLS = ["pmx-run", "verify", "pmx-correct", "pmx-plan", "pmx-in
 // pmaster-only parts: they need the whole pmaster clone (templates/, every stack), so a new project never gets them.
 export const PMASTER_ONLY = [/^docs\/adr\/\d{4}-/, /^scripts\/test\//, /^scripts\/lib\/install\//, /^scripts\/check-private\.mjs$/, /^scripts\/eval-skills$/];
 
+// Where the usage docs were until they got a folder of their own (docs/adr/0061): an update takes them away there.
+export const OLD_USAGE = /^docs\/(configuration|how-it-works|documents)(\.[a-z]+)?\.md$/;
+
 // pmx-update (T-018): the files pmaster owns in a project, recorded with their hash and replaced on update when the
 // project has not changed them. The rest is the project's: product/, PLAN.md, TASKS.md, README, docs/wiki/index.md, its
 // own wiki pages, topics and decisions, reference code (never overwritten in an existing project), app code, the answers,
 // workflow.config.json (merged, not replaced), .gitignore outside its pmaster block (a whole-file swap could drop a
 // project's .env rule) and .nvmrc.
 export const OWNED = [/^scripts\//, /^\.githooks\//, /^\.claude\/(skills|agents)\//, /^\.claude\/settings\.json$/, /^workflow\.schema\.json$/, /^SKILLS\.md$/,
-  /^\.github\/workflows\/(ci|pmaster)\.yml$/, /^\.github\/CODEOWNERS$/, /^docs\/(configuration|how-it-works(\.[a-z]+)?|documents(\.[a-z]+)?)\.md$/,
+  /^\.github\/workflows\/(ci|pmaster)\.yml$/, /^\.github\/CODEOWNERS$/, /^docs\/pmaster\/[^/]+\.md$/, OLD_USAGE,
   /^docs\/(wiki|topics|adr)\/README\.md$/, /^docs\/experts\//, /^product\/(README|AGENTS|CLAUDE)\.md$/, /^(frontend\/)?design\/(AGENTS|CLAUDE)\.md$/, /^\.editorconfig$/,
   /^THIRD_PARTY_NOTICES\.md$/, /^\.github\/(pull_request_template|release_template|ISSUE_TEMPLATE\/(bug|feature))\.md$/, /^package(-lock)?\.json$/, /^(AGENTS|CLAUDE)\.md$/];
 export const owned = (rel) => OWNED.some((re) => re.test(rel));
@@ -169,15 +172,27 @@ export function foldersOf(a, project, record) {
   return { web, design: placed ?? (a.frontend === "none" ? null : madeWith.design) };
 }
 
+// pmaster's usage docs (docs/adr/0061): a project gets them in its docsLanguage only, under names without a language, so
+// scripts and skills name one path everywhere. The project path of a source file, or null when it is not for this project.
+export const USAGE_DIR = "docs/pmaster";
+export function usageDoc(f, lang) {
+  const [, name, of = "en"] = /^docs\/pmaster\/([\w-]+)(?:\.([a-z]{2}))?\.md$/.exec(f) ?? [];
+  return name && of === lang ? `${USAGE_DIR}/${name}.md` : null;
+}
+// Its text there: no line that leads to the other languages, and links to the names without a language.
+export const usageText = (text) => text.replace(/^(Languages|언어|语言)[:：].*\n\n/m, "")
+  .replace(/\[([^\]]*)\]\(([\w-]+)\.[a-z]{2}\.md\)/g, (_, label, name) => `[${label.replace(/\.[a-z]{2}\.md$/, ".md")}](${name}.md)`);
+
 // Source path -> project path, or null when the file is not copied.
 function mapPath(f, a, folders) {
   if (PMASTER_ONLY.some((re) => re.test(f))) return null;
   const skills = skillsFor(a);
   const fixed = [".claude/agents/judge.md", ".claude/agents/pmx-ask.md", ".claude/settings.json", ".editorconfig", ".env.example", ".gitignore", ".nvmrc",
-    "AGENTS.md", "CLAUDE.md", "SKILLS.md", "THIRD_PARTY_NOTICES.md", "package.json", "package-lock.json", "workflow.schema.json", "docs/configuration.md",
-    "docs/how-it-works.md", "docs/documents.md", "docs/wiki/README.md", "product/README.md", "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep"];
+    "AGENTS.md", "CLAUDE.md", "SKILLS.md", "THIRD_PARTY_NOTICES.md", "package.json", "package-lock.json", "workflow.schema.json",
+    "docs/configuration.md", "docs/how-it-works.md", "docs/documents.md", /* a release before docs/pmaster/ */ "docs/wiki/README.md", "product/README.md", "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep"];
   if (fixed.includes(f) || expertsFor(a).includes(f)) return f;
   if (under(f, "frontend/design")) return a.design === "ai" && folders.design && /\/(AGENTS|CLAUDE)\.md$/.test(f) ? `${folders.design}${f.slice("frontend/design".length)}` : null;
+  if (under(f, USAGE_DIR)) return usageDoc(f, a.docsLanguage);
   if (a.docsLanguage !== "en" && (f === `docs/how-it-works.${a.docsLanguage}.md` || f === `docs/documents.${a.docsLanguage}.md`)) return f;
   if (skills.some((s) => under(f, `.claude/skills/${s}`))) return f;
   // Of docs/wiki/ only the rules (fixed): the pages are about pmaster itself.
@@ -342,6 +357,7 @@ function transform(to, text, a, skills, folders) {
     text = withIgnoreBlock(lines.join("\n"), initIgnoreBlock(skills), listed);
     if (text === null) throw new Error(`pmaster's .gitignore has no ${SKILLS_RULE} line; update install.mjs`);
   }
+  if (under(to, USAGE_DIR)) text = usageText(text);
   if (to === "product/README.md") text = text.split("\n").filter((l) => !l.includes("examples/")).join("\n");
   if (/^docs\/reference-code\/frontend\/nextjs\/\[CONTEXT\]_guidelines\.md$/.test(to)) text = text.replaceAll("`templates/frontend/nextjs/`", "`frontend/`");
   if (to === "compose.yaml" || to === "compose.override.yaml") text = stripComposeMarkers(text, a);

@@ -135,14 +135,15 @@ Java is needed only for a Spring Boot backend: if doctor reports it missing or t
 | `AGENTS.md`, `CLAUDE.md` | Rules for the agent (`CLAUDE.md` is one line, `@AGENTS.md`); each area folder has its own | yes |
 | `SKILLS.md`, `.claude/skills/` | Which skill to use for which work, and the skills | chosen skills |
 | `.claude/agents/judge.md`, `.claude/settings.json` | Judge agent; hooks | yes |
-| `workflow.config.json` | Git mode, sessions, cross review, limits ([docs/configuration.md](docs/configuration.md)) | yes |
+| `workflow.config.json` | Git mode, sessions, cross review, limits ([docs/pmaster/configuration.md](docs/pmaster/configuration.md)) | yes |
 | `product/` | `PRODUCT.md` (policy), `GLOSSARY.md` (the words of the service and their code names) and one folder per feature: intent, acceptance items, progress, implementation plan, cross review | empty |
 | `PLAN.md`, `TASKS.md` | Chosen stack and hosting, task list | yes |
 | `docs/wiki/`, `docs/adr/` | The service wiki with its generated index (how things work now), and why they were chosen | yes |
 | `backend/`, `frontend/`, `infra/`, `frontend/design/` | Stack starting points | chosen ones, with `frontend/` as `web/` and `frontend/design/` as `design/` |
 | `compose.yaml`, `compose.override.yaml` | App, database and frontend (deploy-safe), dev-only additions | with a backend |
 | `scripts/`, `.githooks/`, `.github/` | verify, audit-run, land, doctor and the hooks' code; git hooks; CI | yes |
-| `docs/` | How it works, configuration, reference code | yes |
+| `docs/pmaster/` | How to use pmaster: what to say or type, how it works, settings, the files it makes | yes, in the project's language |
+| `docs/reference-code/`, `docs/experts/` | Conventions of each stack, viewpoints for the stages | chosen ones |
 | `templates/` | Other stacks (Next.js) | as `web/` when chosen |
 | `examples/` | A demo project with one feature ([examples/README.md](examples/README.md)) | no |
 | `docs/project/` | Early decisions of pmaster itself | no |
@@ -150,7 +151,7 @@ Java is needed only for a Spring Boot backend: if doctor reports it missing or t
 
 ## How it works
 
-The hooks, planning steps, skills, documents, git modes and verify in detail: [docs/how-it-works.md](docs/how-it-works.md).
+The hooks, planning steps, skills, documents, git modes and verify in detail: [docs/pmaster/how-it-works.md](docs/pmaster/how-it-works.md). What to say or type for what you want: [docs/pmaster/README.md](docs/pmaster/README.md).
 
 ## For contributors: where to change what
 
@@ -159,14 +160,14 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) (setup, the checks a pull request 
 | To change | Look at |
 |---|---|
 | Support a new terminal for parallel sessions | one file `scripts/lib/terminals/<name>.mjs` exporting `name`, `order`, `detect(env)` and `open(ctx)`, tests in `scripts/test/parallel-sessions.test.mjs` |
-| Add a setting | `workflow.schema.json` and the table in `docs/configuration.md` in the same change; `npm run check:config` |
+| Add a setting | `workflow.schema.json` and the table in `docs/pmaster/configuration.md` in the same change; `npm run check:config` |
 | A hook (what is blocked, when) | `.claude/settings.json` and its file in `scripts/lib/` (`guard.mjs`, `plan-gate.mjs`, `docs-guard.mjs`, `stage-line.mjs`, `skills-hook.mjs`, `stop-hook.mjs`) |
 | What verify checks | `scripts/lib/verify/` |
 | A built-in skill | `.claude/skills/<name>/SKILL.md`, its row in `SKILLS.md`, and `BUILTIN` in `scripts/check-skills.mjs` |
 | The judge | `.claude/agents/judge.md` |
 | A stack's conventions | `docs/reference-code/<area>/<stack>/` (English only) |
 | What a new project gets | `scripts/lib/install/` |
-| README or how-it-works | the English file first, then `.ko.md` and `.zh.md`; `npm run check:docs` |
+| README or `docs/pmaster/` | the English file first, then `.ko.md` and `.zh.md`; `npm run check:docs` |
 
 `.claude/`, `.github/`, `.githooks/`, `scripts/`, `workflow.*.json`, `.gitleaks.toml` and `.gitleaksignore` are protected: Claude Code shows the agent's edit and asks you, and where it cannot ask, the agent prepares a patch and you apply it. The agent's file tools (Read, Grep, Edit, Write) do not open `.env` files (`.env.example` stays open; Bash commands are not stopped); a `.env` file the project commits on purpose goes in `committedEnvFiles` and only a person commits it.
 

@@ -135,14 +135,15 @@ Next.js 在真实项目中使用过后才会转为支持。会话和交叉评审
 | `AGENTS.md`、`CLAUDE.md` | 代理规则（`CLAUDE.md` 只有一行 `@AGENTS.md`）；每个领域目录各有一份 | 有 |
 | `SKILLS.md`、`.claude/skills/` | 什么工作用哪个技能，以及技能本身 | 所选技能 |
 | `.claude/agents/judge.md`、`.claude/settings.json` | judge 代理；hook | 有 |
-| `workflow.config.json` | Git 模式、会话、交叉评审、上限（[docs/configuration.md](docs/configuration.md)） | 有 |
+| `workflow.config.json` | Git 模式、会话、交叉评审、上限（[docs/pmaster/configuration.zh.md](docs/pmaster/configuration.zh.md)） | 有 |
 | `product/` | `PRODUCT.md`（政策）、`GLOSSARY.md`（服务词语及其代码名称）和每个功能一个目录：intent、验收项、progress、实现计划、交叉评审 | 空 |
 | `PLAN.md`、`TASKS.md` | 所选技术栈和托管、任务列表 | 有 |
 | `docs/wiki/`、`docs/adr/` | 服务 Wiki 及自动生成的目录（现在如何工作）、为何这样选 | 有 |
 | `backend/`、`frontend/`、`infra/`、`frontend/design/` | 技术栈起点 | 所选的；`frontend/` 变为 `web/`，`frontend/design/` 变为 `design/` |
 | `compose.yaml`、`compose.override.yaml` | 应用、数据库和前端（可安全部署）、仅开发用的补充 | 有后端时 |
 | `scripts/`、`.githooks/`、`.github/` | verify、audit-run、land、doctor 和 hook 代码；git hooks；CI | 有 |
-| `docs/` | 工作原理、配置、参考代码 | 有 |
+| `docs/pmaster/` | pmaster 使用方法：说什么或输入什么、工作方式、设置、它创建的文件 | 有，使用项目的文档语言 |
+| `docs/reference-code/`、`docs/experts/` | 各技术栈的约定、各阶段的视角 | 所选的部分 |
 | `templates/` | 其他技术栈（Next.js） | 选中时作为 `web/` |
 | `examples/` | 含一个功能的演示项目（[examples/README.md](examples/README.md)） | 无 |
 | `docs/project/` | pmaster 自身的早期决定 | 无 |
@@ -150,7 +151,7 @@ Next.js 在真实项目中使用过后才会转为支持。会话和交叉评审
 
 ## 工作原理
 
-hook、规划步骤、技能、文档、Git 模式和 verify 的细节：[docs/how-it-works.zh.md](docs/how-it-works.zh.md)。
+hook、规划步骤、技能、文档、Git 模式和 verify 的细节：[docs/pmaster/how-it-works.zh.md](docs/pmaster/how-it-works.zh.md)。想做什么时该说什么或输入什么：[docs/pmaster/README.zh.md](docs/pmaster/README.zh.md)。
 
 ## 贡献者：改哪里
 
@@ -159,14 +160,14 @@ hook、规划步骤、技能、文档、Git 模式和 verify 的细节：[docs/h
 | 想改的 | 看哪里 |
 |---|---|
 | 并行会话支持新终端 | 一个文件 `scripts/lib/terminals/<name>.mjs`（导出 `name`、`order`、`detect(env)` 和 `open(ctx)`），测试在 `scripts/test/parallel-sessions.test.mjs` |
-| 新增设置 | 在同一变更中改 `workflow.schema.json` 和 `docs/configuration.md` 的表格；`npm run check:config` |
+| 新增设置 | 在同一变更中改 `workflow.schema.json` 和 `docs/pmaster/configuration.md` 的表格；`npm run check:config` |
 | hook（阻止什么、何时） | `.claude/settings.json` 及 `scripts/lib/` 中对应文件（`guard.mjs`、`plan-gate.mjs`、`docs-guard.mjs`、`stage-line.mjs`、`skills-hook.mjs`、`stop-hook.mjs`） |
 | verify 检查的内容 | `scripts/lib/verify/` |
 | 内置技能 | `.claude/skills/<name>/SKILL.md`、`SKILLS.md` 中的那一行、`scripts/check-skills.mjs` 的 `BUILTIN` |
 | 评审代理 | `.claude/agents/judge.md` |
 | 技术栈约定 | `docs/reference-code/<area>/<stack>/`（仅英文） |
 | 新项目包含的内容 | `scripts/lib/install/` |
-| README 或 how-it-works | 先改英文文件，再改 `.ko.md` 和 `.zh.md`；`npm run check:docs` |
+| README 或 `docs/pmaster/` | 先改英文文件，再改 `.ko.md` 和 `.zh.md`；`npm run check:docs` |
 
 `.claude/`、`.github/`、`.githooks/`、`scripts/`、`workflow.*.json`、`.gitleaks.toml` 和 `.gitleaksignore` 是受保护路径：代理要修改时，Claude Code 会显示改动并询问你；无法询问时，代理准备补丁，由人应用。代理的文件工具（Read、Grep、Edit、Write）不打开 `.env` 文件（`.env.example` 可以；不拦截 Bash 命令）；项目有意提交的 `.env` 文件写入 `committedEnvFiles`，只由人提交。
 

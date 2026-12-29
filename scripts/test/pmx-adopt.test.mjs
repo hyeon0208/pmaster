@@ -506,7 +506,7 @@ test("adopt-agents-paths: the AGENTS.md block and notes name pmaster.yml, and no
   }
 });
 
-test("adopt-agents-own-docs: with the project's own docs the block drops the docs guard and docs/wiki/index.md rows; docs/documents.md never shows", () => {
+test("adopt-agents-own-docs: with the project's own docs the block drops the docs guard and docs/wiki/index.md rows", () => {
   const dir = rootApp();
   try {
     mkdirSync(path.join(dir, "docs/adr"), { recursive: true });
@@ -520,7 +520,7 @@ test("adopt-agents-own-docs: with the project's own docs the block drops the doc
     const agents = readFileSync(path.join(dir, "AGENTS.md"), "utf8");
     assert.doesNotMatch(agents, /Read a doc's whole file/);
     assert.doesNotMatch(agents, /`docs\/wiki\/index\.md` matches/);
-    assert.doesNotMatch(agents, /`docs\/documents\.md` lists/);
+    assert.match(agents, /`docs\/pmaster\/documents\.md` lists/, "adopt writes the guide here too");
   } finally {
     clean(dir);
   }
@@ -530,7 +530,7 @@ test("adopt-agents-own-docs: with the project's own docs the block drops the doc
     const agents = readFileSync(path.join(shop, "AGENTS.md"), "utf8");
     assert.match(agents, /Read a doc's whole file/);
     assert.match(agents, /`docs\/wiki\/index\.md` matches/);
-    assert.doesNotMatch(agents, /`docs\/documents\.md` lists/, "adopt does not write docs/documents.md");
+    assert.match(agents, /`docs\/pmaster\/documents\.md` lists/);
   } finally {
     clean(shop);
   }

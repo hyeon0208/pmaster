@@ -1,6 +1,6 @@
 // records-cleanup criteria: evidence keeps a bounded number of runs, the same-failure count comes from the evidence
 // (no attempts.json), docs reads come from the session transcript (no docs-read folder), state writes survive
-// parallel runs, old resolved mistakes are pruned, and docs/documents.md lists pmaster's files in three languages.
+// parallel runs, old resolved mistakes are pruned, and docs/pmaster/documents.md lists pmaster's files in three languages.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -408,36 +408,36 @@ test("evidence-guarded: a symlink does not open a protected place (through a dri
   assert.equal(checkBash(`cp shot.png ${drive}/screenshots.png`, ctx), null, "the drive folder itself stays writable");
 });
 
-test("documents-guide: docs/documents.md in three languages lists pmaster's files and check-docs keeps it complete", () => {
+test("documents-guide: docs/pmaster/documents.md in three languages lists pmaster's files and check-docs keeps it complete", () => {
   const checkDocs = (root) => spawnSync(process.execPath, [path.join(scripts, "check-docs.mjs"), root], { encoding: "utf8" });
   const own = checkDocs(repo);
   assert.equal(own.status, 0, own.stderr);
   for (const f of ["documents.md", "documents.ko.md", "documents.zh.md"]) {
-    const text = readFileSync(path.join(repo, "docs", f), "utf8");
+    const text = readFileSync(path.join(repo, "docs/pmaster", f), "utf8");
     for (const name of ["mistakes.jsonl", "red.json", "stop-hook.json", "evidence", "intent.md", "acceptance.json", "progress.md", "AGENTS.md", "workflow.config.json"]) assert.match(text, new RegExp(name.replace(".", "\\.")), `${f}: ${name}`);
   }
   for (const [f, link] of [["how-it-works.md", "documents.md"], ["how-it-works.ko.md", "documents.ko.md"], ["how-it-works.zh.md", "documents.zh.md"]]) {
-    assert.match(readFileSync(path.join(repo, "docs", f), "utf8"), new RegExp(`\\]\\(${link.replace(/\./g, "\\.")}\\)`), f);
+    assert.match(readFileSync(path.join(repo, "docs/pmaster", f), "utf8"), new RegExp(`\\]\\(${link.replace(/\./g, "\\.")}\\)`), f);
   }
   // A state file named in scripts but missing from the guide fails check-docs.
   const root = docsProject();
   write(root, "scripts/lib/a.mjs", 'const f = path.join(root, ".pmaster", "state", "red.json");\nconst g = ".pmaster/mistakes.jsonl";\n');
-  write(root, "docs/documents.md", "# Documents\n<!-- pmaster:documents -->\n\n| What | Where |\n|---|---|\n| red record | `.pmaster/state/red.json` |\n| mistakes | `.pmaster/mistakes.jsonl` |\n");
+  write(root, "docs/pmaster/documents.md", "# Documents\n<!-- pmaster:documents -->\n\n| What | Where |\n|---|---|\n| red record | `.pmaster/state/red.json` |\n| mistakes | `.pmaster/mistakes.jsonl` |\n");
   const ok = checkDocs(root);
   assert.equal(ok.status, 0, ok.stderr);
-  write(root, "docs/documents.md", "# Documents\n<!-- pmaster:documents -->\n\n| What | Where |\n|---|---|\n| mistakes | `.pmaster/mistakes.jsonl` |\n");
+  write(root, "docs/pmaster/documents.md", "# Documents\n<!-- pmaster:documents -->\n\n| What | Where |\n|---|---|\n| mistakes | `.pmaster/mistakes.jsonl` |\n");
   const r = checkDocs(root);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /red\.json/);
-  write(root, "docs/documents.md", "# Documents\n<!-- pmaster:documents -->\n\nThe red.json file is described elsewhere.\n\n| What | Where |\n|---|---|\n| mistakes | `.pmaster/mistakes.jsonl` |\n");
+  write(root, "docs/pmaster/documents.md", "# Documents\n<!-- pmaster:documents -->\n\nThe red.json file is described elsewhere.\n\n| What | Where |\n|---|---|\n| mistakes | `.pmaster/mistakes.jsonl` |\n");
   assert.equal(checkDocs(root).status, 1, "a bare name elsewhere in the guide is not a row for .pmaster/state/red.json");
-  // A project's own docs/documents.md (no pmaster mark) is not checked.
-  write(root, "docs/documents.md", "# Our documents\n");
+  // A project's own docs/pmaster/documents.md (no pmaster mark) is not checked.
+  write(root, "docs/pmaster/documents.md", "# Our documents\n");
   const theirs = checkDocs(root);
   assert.equal(theirs.status, 0, theirs.stderr);
-  // New projects get the guide in English and in their docs language.
+  // New projects get the guide in their docs language.
   const fixture = JSON.parse(readFileSync(path.join(scripts, "test", "fixtures", "pmx-init", "default.answers.json"), "utf8"));
   const ko = planFiles(normalize({ ...fixture, docsLanguage: "ko" }).answers);
-  assert.ok(ko.has("docs/documents.md") && ko.has("docs/documents.ko.md"));
-  assert.ok(!ko.has("docs/documents.zh.md"));
+  assert.match(ko.get("docs/pmaster/documents.md").data.toString("utf8"), /^# 문서와 파일$/m);
+  assert.ok(!ko.has("docs/pmaster/documents.ko.md") && !ko.has("docs/pmaster/documents.zh.md"));
 });

@@ -34,7 +34,7 @@ scripts/doctor
 
 ## Documents
 
-- `README.md` and `docs/how-it-works.md` are the English originals; `*.ko.md` and `*.zh.md` are translations.
+- `README.md` and the docs in `docs/pmaster/` are the English originals; `*.ko.md` and `*.zh.md` are translations.
 - Change the English file first, then the translations, and update the `<!-- updated: YYYY-MM-DD -->` line in each. `npm run check:docs` fails when a translation's headings, date, or the number of code blocks, links and tables in a section differ from the English file.
 - Do not put personal paths or names in tracked files; `scripts/check-private.mjs` fails on them.
 

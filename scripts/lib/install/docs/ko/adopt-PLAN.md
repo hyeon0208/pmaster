@@ -13,7 +13,7 @@
 | 디자인 | {{design}} | — | — |
 | 인프라 | {{infra}} | — | — |
 | 호스팅 | 정할 것 | — | — |
-| Git 모드 | `{{gitMode}}` (`docs/configuration.md` 참고) | — | — |
+| Git 모드 | `{{gitMode}}` (`docs/pmaster/configuration.md` 참고) | — | — |
 | 문서 언어 | `{{docsLanguage}}` | — | — |
 
 ## Checks

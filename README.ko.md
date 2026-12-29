@@ -135,14 +135,15 @@ Java는 Spring Boot 백엔드에만 필요하다. doctor가 없다거나 오래�
 | `AGENTS.md`, `CLAUDE.md` | agent 규칙(`CLAUDE.md`는 `@AGENTS.md` 한 줄). 분야 폴더마다 따로 있다 | 있음 |
 | `SKILLS.md`, `.claude/skills/` | 어떤 일에 어떤 스킬을 쓰는지, 그리고 스킬 | 고른 스킬 |
 | `.claude/agents/judge.md`, `.claude/settings.json` | judge agent, hook | 있음 |
-| `workflow.config.json` | Git 모드, 세션, 교차 검토, 한도([docs/configuration.md](docs/configuration.md)) | 있음 |
+| `workflow.config.json` | Git 모드, 세션, 교차 검토, 한도([docs/pmaster/configuration.ko.md](docs/pmaster/configuration.ko.md)) | 있음 |
 | `product/` | `PRODUCT.md`(정책), `GLOSSARY.md`(서비스에서 쓰는 말과 코드 이름)와 기능마다 폴더 하나: intent, acceptance 항목, progress, 구현 계획, 교차 검토 | 비어 있음 |
 | `PLAN.md`, `TASKS.md` | 고른 스택과 호스팅, 작업 목록 | 있음 |
 | `docs/wiki/`, `docs/adr/` | 서비스 위키와 자동으로 만드는 목차(지금 어떻게 동작하나), 왜 그렇게 골랐나 | 있음 |
 | `backend/`, `frontend/`, `infra/`, `frontend/design/` | 스택 출발점 | 고른 것. `frontend/`는 `web/`으로, `frontend/design/`은 `design/`으로 |
 | `compose.yaml`, `compose.override.yaml` | 앱·DB·프론트엔드(배포해도 안전), 개발 전용 추가분 | 백엔드가 있을 때 |
 | `scripts/`, `.githooks/`, `.github/` | verify, audit-run, land, doctor와 hook 코드, git hooks, CI | 있음 |
-| `docs/` | 동작 방식, 설정, 레퍼런스 코드 | 있음 |
+| `docs/pmaster/` | pmaster 사용법: 뭐라고 말하거나 치나, 동작 방식, 설정, 만드는 파일 | 프로젝트의 문서 언어로 있음 |
+| `docs/reference-code/`, `docs/experts/` | 스택마다의 관례, 단계마다의 관점 | 고른 것 |
 | `templates/` | 다른 스택(Next.js) | 고르면 `web/`으로 |
 | `examples/` | 기능 하나가 든 데모 프로젝트([examples/README.md](examples/README.md)) | 없음 |
 | `docs/project/` | pmaster 자체의 초기 결정 | 없음 |
@@ -150,7 +151,7 @@ Java는 Spring Boot 백엔드에만 필요하다. doctor가 없다거나 오래�
 
 ## 동작 방식
 
-hook, 기획 단계, 스킬, 문서, Git 모드, verify의 자세한 내용: [docs/how-it-works.ko.md](docs/how-it-works.ko.md).
+hook, 기획 단계, 스킬, 문서, Git 모드, verify의 자세한 내용: [docs/pmaster/how-it-works.ko.md](docs/pmaster/how-it-works.ko.md). 하고 싶은 일마다 뭐라고 말하거나 치면 되는지: [docs/pmaster/README.ko.md](docs/pmaster/README.ko.md).
 
 ## 기여자: 어디를 고치나
 
@@ -159,14 +160,14 @@ hook, 기획 단계, 스킬, 문서, Git 모드, verify의 자세한 내용: [do
 | 바꾸려는 것 | 볼 곳 |
 |---|---|
 | 병렬 세션에 새 터미널 지원 | 파일 하나 `scripts/lib/terminals/<name>.mjs`(`name`, `order`, `detect(env)`, `open(ctx)`를 내보냄), 테스트는 `scripts/test/parallel-sessions.test.mjs` |
-| 설정 추가 | `workflow.schema.json`과 `docs/configuration.md`의 표를 같은 변경에서. `npm run check:config` |
+| 설정 추가 | `workflow.schema.json`과 `docs/pmaster/configuration.md`의 표를 같은 변경에서. `npm run check:config` |
 | hook(무엇을 언제 막나) | `.claude/settings.json`과 `scripts/lib/`의 그 파일(`guard.mjs`, `plan-gate.mjs`, `docs-guard.mjs`, `stage-line.mjs`, `skills-hook.mjs`, `stop-hook.mjs`) |
 | verify가 검사하는 것 | `scripts/lib/verify/` |
 | 기본 스킬 | `.claude/skills/<name>/SKILL.md`, `SKILLS.md`의 그 줄, `scripts/check-skills.mjs`의 `BUILTIN` |
 | 판정자 | `.claude/agents/judge.md` |
 | 스택의 관례 | `docs/reference-code/<area>/<stack>/`(영어판만 둠) |
 | 새 프로젝트에 들어가는 것 | `scripts/lib/install/` |
-| README나 how-it-works | 영어 파일 먼저, 그다음 `.ko.md`와 `.zh.md`. `npm run check:docs` |
+| README나 `docs/pmaster/` | 영어 파일 먼저, 그다음 `.ko.md`와 `.zh.md`. `npm run check:docs` |
 
 `.claude/`, `.github/`, `.githooks/`, `scripts/`, `workflow.*.json`, `.gitleaks.toml`, `.gitleaksignore`는 보호 경로다. agent가 고치려 하면 Claude Code가 바뀌는 내용을 보여 주고 묻는다. 물을 수 없는 곳에서는 agent가 패치를 만들고 사람이 적용한다. agent의 파일 도구(Read, Grep, Edit, Write)는 `.env` 파일을 열지 않는다(`.env.example`은 된다. Bash 명령은 막지 않는다). 저장소에 일부러 올리는 `.env` 파일은 `committedEnvFiles`에 적고, 사람만 커밋한다.
 

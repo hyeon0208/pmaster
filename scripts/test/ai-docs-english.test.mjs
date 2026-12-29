@@ -34,7 +34,7 @@ test("aden-gone: the reference is English only, in pmaster and in a new project"
     assert.ok(got.length > 0);
     assert.deepEqual(got.filter((f) => TRANSLATION.test(f)), []);
   }
-  for (const f of ["README", "docs/how-it-works", "docs/documents"]) for (const lang of ["ko", "zh"]) assert.ok(existsSync(path.join(repo, `${f}.${lang}.md`)), `${f}.${lang}.md`);
+  for (const f of ["README", "docs/pmaster/how-it-works", "docs/pmaster/documents"]) for (const lang of ["ko", "zh"]) assert.ok(existsSync(path.join(repo, `${f}.${lang}.md`)), `${f}.${lang}.md`);
 });
 
 test("aden-blocked: check-docs refuses a reference translation in pmaster, also one in step or without its English file", () => {

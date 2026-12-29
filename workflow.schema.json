@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "workflow.schema.json",
   "title": "pmaster workflow.config.json",
-  "description": "Add a key here and in docs/configuration.md together.",
+  "description": "Add a key here and in docs/pmaster/configuration.md together.",
   "type": "object",
   "additionalProperties": false,
   "properties": {

@@ -1,5 +1,5 @@
 # 文档与文件
-<!-- updated: 2026-12-28 -->
+<!-- updated: 2026-12-29 -->
 <!-- pmaster:documents -->
 
 语言：[English](documents.md) | [한국어](documents.ko.md) | 中文
@@ -51,7 +51,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 主题文档（现在如何工作，尚未移入 Wiki） | `docs/topics/<name>.md` | AI，随变化更新 | 修改其 `paths` 下的代码之前（读之前文档 guard 会阻止） | 是 | 不删除（随变化修改） |
 | 决策记录（为什么） | `docs/adr/NNNN-<title>.md` | AI 编写，人批准 | 需要理由或修改决策时 | 是 | 不删除（由新记录取代） |
 | Wiki 目录 | `docs/wiki/index.md` | `npm run docs:index` 和文档 guard | 被提问或规划变更时最先读 | 是 | 重新生成 |
-| 工作方式、设置、本指南 | `docs/how-it-works.md`、`docs/configuration.md`、`docs/documents.md`（含译文） | 人或 AI，随变更一起 | 人 | 是 | 不删除 |
+| pmaster 使用方法（说什么或输入什么、工作方式、设置、本指南） | `docs/pmaster/` | pmaster | 询问如何使用 pmaster 时 | 是 | 不删除；更新 pmaster 时会被替换 |
 
 ## 设置
 
@@ -99,4 +99,3 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 用来判定提交的仓库 | `~/.pmaster/auto/<repo>/runs/<run>/git/<task>-…/` | 运行器，每轮重新创建 | 运行器（固定检查和审查者从中借用对象） | 否 | 任务结束时 |
 | 运行工作树与冻结的工具 | `~/.pmaster/auto-work/<repo>/<run>/` | 运行器 | 负责人和评审者 | 否 | 运行结束后 |
 | 早晨报告 | `.pmaster/auto/<date>/report.md` | 运行器 | 运行后的人 | 否 | 手动 |
-| 自主工作的 Wiki 页面（仅 pmaster 仓库） | `docs/wiki/architecture/autonomous-*.md`、`docs/wiki/policy/autonomous-merge.md` | AI，随变化更新 | 修改自主工作之前 | 是 | 不删除 |

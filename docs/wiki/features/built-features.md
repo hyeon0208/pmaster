@@ -32,5 +32,6 @@ pmaster의 기능마다 무엇을, 왜 더했고, 무엇이 나왔나. 만든 �
 | service-wiki의 묻기 (T-134) | `/pmx-ask`, `.claude/agents/pmx-ask.md`, `AGENTS.md`의 질문 규칙, `docs/INDEX.md`의 자리 안내 | 정책, 기획, 결정, 동작이 적혀 있어도 어느 파일에 있는지는 사람이 알아야 했다 | 문서의 줄을 대며 답하고, 적힌 것이 없으면 없다고 말한다. 설치할 검색 도구가 없다. 뒤에 바뀜: 목차는 `docs/wiki/index.md` |
 | wiki-frame (T-139) | 종류마다 폴더가 있는 `docs/wiki/`, 규칙 `docs/wiki/README.md`, 하나뿐인 목차 `docs/wiki/index.md`(`docs/INDEX.md`에서 옮김), 위키 페이지의 문서 검사와 guard, `docs/adr/0030` | 뒤의 작업이 pmaster의 문서와 끝난 기획서를 위키로 옮기려면 자리, 규칙, 먼저 읽게 하는 guard가 있어야 한다 | 자리가 틀리거나 목차에 없는 페이지는 문서 검사가 실패하고, 페이지의 `paths` 아래 코드는 읽을 때까지 기다린다. 이때는 쓴 페이지가 없었다. 뒤에 바뀜: T-137부터 페이지를 옮김 |
 | wiki-ingest (T-140) | `/pmx-wiki`, `AGENTS.md`와 `pmx-run`의 줄, `.gitignore`의 pmaster 블록에 `/docs/raw/`, `docs/adr/0031` | 사람이 가진 기획안이나 정책은 AI가 보는 곳에 없었고, 읽지 않고 베껴 넣으면 옛 규칙과 비밀이 딸려 온다 | 새 페이지, 바뀔 페이지, 서로 다른 내용을 먼저 보여 주고, 승인 전에는 아무것도 쓰지 않으며, 새 검토자가 페이지를 원본과 견준다 |
+| wiki-in-services (T-141) | pmaster 사용법을 `docs/pmaster/`로 옮김(뭐라고 말하거나 치나를 적은 `README.md`와 설정 문서의 번역을 더함), `/pmx-wiki start`, 업데이트의 옮기기와 알림, `docs/adr/0061` | 서비스의 `docs/`에 pmaster 설명이 섞여 있었고, 연결한 프로젝트에는 사용법이 거의 없었으며, 이미 있는 서비스의 위키는 비어 있었다 | 모든 프로젝트가 사용법을 자기 언어 하나로 받고, 질문은 두 곳을 나눠 찾는다. 첫 페이지는 사람이 목록에서 고른 것만 쓴다 |
 
 원본: `docs/project/features.md`(영어. 2026-12-26에 한국어로 옮김)

@@ -8,8 +8,9 @@
 // <name>.<lang>.md there fails. A connected project may still have those of an older release: there they are compared.
 // docs-guard: docs/wiki, docs/topics and docs/adr front matter, docs/wiki/index.md up to date, and no CLAUDE.md importing doc bodies
 // (scripts/lib/docs-index.mjs). A topic doc that is gone since the merge-base left its paths on a wiki page.
-// docs/documents.md (pmaster's guide, marked <!-- pmaster:documents -->) names every file under .pmaster/ that the
-// scripts name literally (records-cleanup). A project's own docs/documents.md without the mark is not checked.
+// docs/pmaster/documents.md (pmaster's guide, marked <!-- pmaster:documents -->) names every file under .pmaster/ that the
+// scripts name literally (records-cleanup), in a connected project ("adopted") only pmaster's own scripts. A project's own
+// file there without the mark is not checked.
 // product/experts/*.md (fitted-guides): a known expert, short, in docsLanguage, sentences only.
 // The design canvas, when the project has one (scripts/lib/design-canvas.mjs).
 // Usage: node scripts/check-docs.mjs [root]
@@ -18,12 +19,13 @@ import path from "node:path";
 import { canvasProblems } from "./lib/design-canvas.mjs";
 import * as docsIndex from "./lib/docs-index.mjs";
 import { gitConfig } from "./lib/git-config.mjs";
+import { PMASTER_SCRIPTS } from "./lib/protected-paths.mjs";
 import { git, resolveBase } from "./lib/verify/git.mjs";
 
 const { docErrors, docsLanguage } = docsIndex;
 
 const root = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, ".."));
-const BASES = ["README.md", "docs/how-it-works.md", "docs/documents.md"];
+const BASES = ["README.md", ...["README", "how-it-works", "documents", "configuration"].map((f) => `docs/pmaster/${f}.md`)];
 const LANG = /^[a-z]{2}(-[A-Z]{2})?$/;
 
 function headings(text) {
@@ -224,7 +226,7 @@ else if (existsSync(fitDir)) {
 
 // The documents guide follows the scripts: a file under .pmaster/ that a script names as a literal path, or as
 // path.join(…) parts, must appear in it by its whole path. Names built at run time are not seen.
-const guide = path.join(root, "docs", "documents.md");
+const guide = path.join(root, "docs", "pmaster", "documents.md");
 const scriptsDir = path.join(root, "scripts");
 const guideText = existsSync(guide) ? readFileSync(guide, "utf8") : "";
 if (guideText.includes("<!-- pmaster:documents -->") && existsSync(scriptsDir)) {
@@ -234,8 +236,12 @@ if (guideText.includes("<!-- pmaster:documents -->") && existsSync(scriptsDir)) 
     if (e.isDirectory()) return e.name === "test" || e.name === "node_modules" ? [] : files(p);
     return /\.(mjs|js|sh)$/.test(e.name) || !e.name.includes(".") ? [p] : [];
   });
+  // A connected project's own scripts are not pmaster's, and neither are the files they keep.
+  let adopted = false;
+  try { adopted = JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8")).adopted === true; } catch {}
+  const ours = (f) => !adopted || f.startsWith(path.join(scriptsDir, "lib") + path.sep) || PMASTER_SCRIPTS.includes(path.relative(scriptsDir, f));
   const missing = new Map();
-  for (const f of files(scriptsDir)) {
+  for (const f of files(scriptsDir).filter(ours)) {
     const src = readFileSync(f, "utf8");
     // Whole paths (".pmaster/state/red.json"), so a short name that appears elsewhere in the guide does not count.
     const names = [
@@ -244,7 +250,7 @@ if (guideText.includes("<!-- pmaster:documents -->") && existsSync(scriptsDir)) 
     ];
     for (const n of names) if (!text.includes(n) && !missing.has(n)) missing.set(n, path.relative(root, f));
   }
-  for (const [n, f] of missing) errors.push(`docs/documents.md: ${f} names ${n}, but the guide does not list it. Add a row for it.`);
+  for (const [n, f] of missing) errors.push(`docs/pmaster/documents.md: ${f} names ${n}, but the guide does not list it. Add a row for it.`);
 }
 
 for (const e of errors) console.error(e);

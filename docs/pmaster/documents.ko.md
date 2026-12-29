@@ -1,5 +1,5 @@
 # 문서와 파일
-<!-- updated: 2026-12-28 -->
+<!-- updated: 2026-12-29 -->
 <!-- pmaster:documents -->
 
 언어: [English](documents.md) | 한국어 | [中文](documents.zh.md)
@@ -51,7 +51,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 주제 문서(지금 어떻게 동작하나, 아직 위키로 옮기지 않은 것) | `docs/topics/<name>.md` | AI, 바뀔 때마다 고침 | 그 `paths` 아래 코드를 바꾸기 전(읽기 전까지 문서 guard가 막음) | 예 | 지우지 않음(고쳐 가며 씀) |
 | 결정 기록(왜) | `docs/adr/NNNN-<title>.md` | AI가 쓰고 사람이 승인 | 이유가 필요하거나 결정을 바꿀 때 | 예 | 지우지 않음(새 기록으로 대체) |
 | 위키 목차 | `docs/wiki/index.md` | `npm run docs:index`와 문서 guard | 질문을 받거나 변경을 기획할 때 가장 먼저 | 예 | 다시 만들어짐 |
-| 동작 방식, 설정, 이 가이드 | `docs/how-it-works.md`, `docs/configuration.md`, `docs/documents.md`(번역본 포함) | 사람이나 AI, 변경과 함께 | 사람 | 예 | 지우지 않음 |
+| pmaster 사용법(뭐라고 말하거나 치나, 동작 방식, 설정, 이 가이드) | `docs/pmaster/` | pmaster | pmaster 쓰는 법을 물을 때 | 예 | 지우지 않음. pmaster를 업데이트하면 새것으로 바뀜 |
 
 ## 설정
 
@@ -99,4 +99,3 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 커밋을 판정하는 저장소 | `~/.pmaster/auto/<repo>/runs/<run>/git/<task>-…/` | 실행기, 회차마다 새로 | 실행기(고정 검사와 검토자는 객체를 빌려 읽음) | 아니오 | 작업이 끝나면 |
 | 실행 작업 폴더와 고정 도구 | `~/.pmaster/auto-work/<repo>/<run>/` | 실행기 | 리더와 검토자 | 아니오 | 실행이 끝난 뒤 |
 | 아침 보고서 | `.pmaster/auto/<date>/report.md` | 실행기 | 실행 뒤 사람 | 아니오 | 손으로 |
-| 자율 작업 위키 페이지(pmaster 저장소만) | `docs/wiki/architecture/autonomous-*.md`, `docs/wiki/policy/autonomous-merge.md` | AI, 바뀔 때마다 고침 | 자율 작업을 바꾸기 전 | 예 | 지우지 않음 |
