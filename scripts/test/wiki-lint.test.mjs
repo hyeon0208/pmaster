@@ -2,7 +2,7 @@
 // a command can count (pages that may be stale, finished features no page names); the rest is the skill's, checked as text.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, symlinkSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { adoptProject, commitAll, env, git, initProject, out, read, repo, tmp, write } from "./pmx-update-helpers.mjs";
@@ -47,6 +47,12 @@ test("broken-links: a link to a file that a clone does not have fails, and names
     ["code as its words", "[`a`](gone.md)", "gone.md"],
     ["after a code block", "```js\nx\n```\n\n[a](gone.md)", "gone.md"],
     ["encoded", "[a](%EC%97%86%EC%9D%8C.md)", "%EC%97%86%EC%9D%8C.md"],
+    ["an unclosed code sign", "a ` sign\n\n[a](gone.md) `", "gone.md"],
+    ["below a file", "[a](../../../src/orders.js/missing)", "../../../src/orders.js/missing"],
+    ["a reference with a title", '[a][1]\n\n[1]: gone.md "the title"', "gone.md"],
+    ["a picture in a link", "[![a](gone.png)](shipping.md)", "gone.png"],
+    ["further down a list", "- one\n\n    [a](gone.md)", "gone.md"],
+    ["a line that goes on", "one\n    [a](gone.md)", "gone.md"],
   ]) {
     const root = project({ [ORDERS]: page(link), "docs/wiki/architecture/shipping.md": page(), "docs/raw/2026-12-25-plan.md": "# plan\n" });
     const run = checkDocs(root);
@@ -66,10 +72,28 @@ test("broken-links: right links, web addresses, places outside the project and c
     "- list\n\n  ~~~\n  [block](gone.md)\n  ~~~",
     "````markdown\n```\n[block](gone.md)\n```\n[block](gone.md)\n````",
     "[^1]: a note, not a link",
+    "[주의]: 이 값은 바뀐다.",
+    "\\[a](gone.md) [escaped](../features/a\\(1\\).png) [entity](../features/b&amp;c.png)",
+    "code by its indentation:\n\n    [block](gone.md)\n\n    [block](gone.md)",
+    "\t[tab](gone.md)",
+    "- list\n\n      [block in a list](gone.md)",
+    "<pre>\n[block](gone.md)\n\n[block](gone.md)\n</pre>",
   ].join("\n\n");
-  const png = Object.fromEntries(["my page", "주문", "a(1)"].map((n) => [`docs/wiki/features/${n}.png`, "png"]));
+  const png = Object.fromEntries(["my page", "주문", "a(1)", "b&c"].map((n) => [`docs/wiki/features/${n}.png`, "png"]));
   const root = project({ [ORDERS]: page(body), "docs/wiki/architecture/shipping.md": page(), "docs/adr/0001-why.md": "---\ndescription: Read when you wonder why.\n---\n# 0001 Why\n", ...png });
   write(root, "docs/wiki/architecture/new.md", page());
+  ok(checkDocs(root));
+});
+
+test("broken-links: the list of paths at the top of a page is no list that its text goes on with", () => {
+  ok(checkDocs(project({ [ORDERS]: page("    [block](gone.md)", ON_ORDERS) })));
+});
+
+test("broken-links: a link into a linked folder or a submodule passes, since git names nothing below it", () => {
+  const root = project({ [ORDERS]: page("[linked](../../../shared/orders.js) [module](../../../module/readme.md)") });
+  symlinkSync("src", path.join(root, "shared"));
+  const module = project();
+  assert.equal(git(root, "-c", "protocol.file.allow=always", "submodule", "add", "-q", module, "module").status, 0);
   ok(checkDocs(root));
 });
 
@@ -143,6 +167,39 @@ test("may-be-stale: work merged with a merge commit counts as one change with it
   silent(wikiCheck(root), ORDERS);
 });
 
+test("may-be-stale: a merge does not bring back what the branch itself had before the page", () => {
+  const root = project({ [ORDERS]: page("", ON_ORDERS) });
+  git(root, "switch", "-q", "-c", "side");
+  change(root, { "src/pay.js": "2;\n" });
+  git(root, "switch", "-q", "main");
+  change(root, { "src/orders.js": "2;\n" });
+  change(root, { [ORDERS]: page("둘이다.", ON_ORDERS) });
+  assert.equal(git(root, "merge", "-q", "--no-ff", "-m", "merge", "side").status, 0);
+  silent(wikiCheck(root), ORDERS);
+});
+
+test("may-be-stale: code that a merge brought is shown whatever git shows this person for merges", () => {
+  for (const format of ["combined", "off", "separate"]) {
+    const root = project({ [ORDERS]: page("", ON_ORDERS) });
+    git(root, "config", "log.diffMerges", format);
+    git(root, "switch", "-q", "-c", "side");
+    change(root, { "src/orders.js": "2;\n" });
+    git(root, "switch", "-q", "main");
+    change(root, { "src/pay.js": "2;\n" });
+    assert.equal(git(root, "merge", "-q", "--no-ff", "-m", "merge", "side").status, 0);
+    assert.match(lineOf(ok(wikiCheck(root)), ORDERS), /\b1 commit\b.*src\/orders\.js/, format);
+  }
+});
+
+test("may-be-stale: a file whose name git would quote is seen, and the commit to compare from is told", () => {
+  const root = project({ [ORDERS]: page("", { paths: ["src/**"] }) });
+  const from = out(root, "rev-parse", "HEAD");
+  change(root, { 'src/a"b 주문.js': "1;\n" });
+  const line = lineOf(ok(wikiCheck(root)), ORDERS);
+  assert.ok(line.includes('src/a"b 주문.js'), line);
+  assert.ok(from.startsWith(/since ([0-9a-f]{7,40})\b/.exec(line)?.[1] ?? "none"), line);
+});
+
 test("may-be-stale: a project in a folder of a larger repository is looked at by its own files", () => {
   const outer = project();
   const app = path.join(outer, "app");
@@ -196,6 +253,30 @@ test("compared-mark: on a task's branch the line names the commit it left the ba
   git(root, "merge", "-q", "--squash", "docs/check");
   commitAll(root);
   silent(wikiCheck(root), ORDERS, commit);
+});
+
+test("compared-mark: code changed in the commit that brings the line does not count, code of a later one does", () => {
+  const root = project({ [ORDERS]: page("", ON_ORDERS) });
+  change(root, { "src/orders.js": "2;\n" });
+  const { line } = markOf(wikiCheck(root));
+  change(root, { "src/orders.js": "3;\n", ...marked(root, `셋이다.\n\n${line}`) });
+  silent(wikiCheck(root), ORDERS);
+  change(root, { "src/orders.js": "4;\n" });
+  assert.match(lineOf(ok(wikiCheck(root)), ORDERS), /\b1 commit\b/);
+});
+
+test("compared-mark: a branch that merged its base can take a page off the list", () => {
+  const root = project({ [ORDERS]: page("", ON_ORDERS) });
+  git(root, "switch", "-q", "-c", "docs/check");
+  change(root, { "TASKS.md": tasks("", task("T-1", "check", " ")) });
+  git(root, "switch", "-q", "main");
+  change(root, { "src/orders.js": "2;\n" });
+  git(root, "switch", "-q", "docs/check");
+  assert.equal(git(root, "merge", "-q", "--no-edit", "main").status, 0);
+  const before = ok(wikiCheck(root));
+  says(before, ORDERS);
+  change(root, marked(root, markOf(before).line));
+  silent(wikiCheck(root), ORDERS);
 });
 
 test("compared-mark: a commit that is no ancestor counts from the page's last commit, and that is said", () => {

@@ -11,7 +11,7 @@
 // This module builds docs/wiki/index.md from titles and descriptions, finds the docs a file change needs, and lists
 // what is wrong with the docs. Usage: node scripts/lib/docs-index.mjs [root]  (writes docs/wiki/index.md)
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { designFolder } from "./apps.mjs";
@@ -269,41 +269,74 @@ function recordErrors(d) {
   return errors;
 }
 
-// What the links and pictures of a page point to, as written: [..](x) and "[name]: x", not those in code or comments.
-export function linksOf(text) {
+// The lines of a page without its code blocks, fenced or by indentation. Four more spaces than the text around them make a
+// code block only after a blank line, a heading or another block; in a list the text begins behind the item's sign.
+function withoutBlocks(text) {
   const prose = [];
-  let fence = null;
-  for (const line of text.split(/\r?\n/)) {
+  const items = []; // where the text of each list item around this line begins
+  let fence = null, fresh = true, code = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/^[ \t]+/, (space) => space.replace(/\t/g, "    "));
     const mark = /^[\s>]*(?:(?:[-*+]|\d+[.)])\s+)*(`{3,}(?=[^`]*$)|~{3,})\s*(.*)$/.exec(line);
-    if (fence) { if (mark?.[1].startsWith(fence) && !mark[2]) fence = null; } else if (mark) fence = mark[1];
-    else prose.push(line);
+    if (fence) {
+      if (mark?.[1].startsWith(fence) && !mark[2]) { fence = null; fresh = true; }
+      continue;
+    }
+    if (!line.trim()) { prose.push(""); fresh = true; continue; }
+    const indent = line.search(/\S/);
+    const item = /^ *(?:[-*+]|\d+[.)]) +(?=\S)/.exec(line);
+    const heading = /^ {0,3}#{1,6}\s/.test(line);
+    if (fresh || item || heading) while (items.length && items.at(-1) > indent) items.pop();
+    code = (fresh || code) && indent >= (items.at(-1) ?? 0) + 4;
+    if (code) { fresh = false; continue; }
+    if (mark) { fence = mark[1]; continue; }
+    if (item) items.push(item[0].length);
+    prose.push(line);
+    fresh = heading;
   }
-  const bare = prose.join("\n").replace(/(?<![\\`])(`+)(?!`)(?:(?!\n\s*\n)[\s\S])*?(?<!`)\1(?!`)/g, "").replace(/<!--[\s\S]*?-->/g, "");
-  const inline = /(?<!\\)\]\(\s*(?:<([^<>\n]*)>|((?:[^\s()<>]|\([^\s()]*\))+))(?=\s*\)|\s+["'(])/g;
-  const reference = /^ {0,3}\[(?!\^)[^\]\n]+\]:\s*(?:<([^<>\n]*)>|(\S+))/gm;
-  return [inline, reference].flatMap((re) => [...bare.matchAll(re)].map((m) => m[1] ?? m[2]));
+  return prose.join("\n");
+}
+
+// What the links and pictures of a page point to, as written: [..](x) and "[name]: x", not those in code or comments, and
+// not where a \ takes a bracket its meaning. HTML tags are not read.
+export function linksOf(text) {
+  const bare = withoutBlocks(text)
+    .replace(/(?<![\\`])(`+)(?!`)(?:(?!\n\s*\n)[\s\S])*?(?<!`)\1(?!`)/g, "").replace(/<!--[\s\S]*?-->|<pre\b[\s\S]*?<\/pre>/gi, "");
+  const links = [];
+  const token = /\\[\s\S]|\n\s*\n|\[|\](?:\(\s*(?:<([^<>\n]*)>|((?:\\.|[^\s()<>\\]|\((?:\\.|[^\s()\\])*\))+))(?=\s*\)|\s+["'(]))?/g;
+  let open = 0; // brackets that wait for their other half: a link's words may hold a picture
+  for (const m of bare.matchAll(token)) {
+    if (m[0] === "[") open++;
+    else if (m[0].startsWith("\n")) open = 0;
+    else if (m[0].startsWith("]") && open > 0) {
+      open--;
+      links.push(m[1] ?? m[2]);
+    }
+  }
+  const reference = /^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*(?:<([^<>\n]*)>|(\S+))[ \t]*(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\))?[ \t]*$/gm;
+  return [...links, ...[...bare.matchAll(reference)].map((m) => m[1] ?? m[2])].filter(Boolean);
 }
 
 // The file or folder of the project that a link on a page points to, or null: a web address, a heading of the page itself,
 // a path from the top of the site, a place outside the project.
 export function linkTarget(page, link) {
   if (/^([a-z][a-z0-9+.-]*:|[#?/]|$)/i.test(link)) return null;
-  let file = link.replace(/[?#].*$/, "");
+  let file = link.replace(/\\([!-/:-@[-`{-~])/g, "$1").replaceAll("&amp;", "&").replace(/[?#].*$/, "");
   try { file = decodeURIComponent(file); } catch {} // a % that is no code stands for itself
   const rel = path.posix.join(path.posix.dirname(page), file).replace(/\/$/, "");
   return rel === "." || rel === ".." || rel.startsWith("../") ? null : rel;
 }
 
 // The links of wiki pages to files that a clone would not have: { page, link }. Told by the names git has and does not
-// ignore, not by the disk: a link to docs/raw/ or with another case works on one computer and not on the next. Below a
-// submodule or a linked folder git names nothing, so any link into it is right.
+// ignore, not by the disk: a link to docs/raw/ or with another case works on one computer and not on the next. A submodule
+// or a linked folder is one name for git, which says nothing of what is below it, so any link into it is right.
 export function brokenLinks(root) {
   const links = collectDocs(root).filter((d) => d.kind === "wiki").flatMap((d) =>
     linksOf(readFileSync(path.join(root, d.rel), "utf8")).map((link) => ({ page: d.rel, link, target: linkTarget(d.rel, link) })).filter((l) => l.target));
   if (!links.length) return [];
   const names = notIgnored(root)?.map((f) => f.replace(/\/$/, "").normalize());
   const files = new Set(names), folders = new Set(names?.flatMap(parents));
-  const there = names ? (rel) => files.has(rel) || folders.has(rel) || parents(rel).some((dir) => files.has(dir)) : (rel) => exactExists(root, rel);
+  const there = names ? (rel) => files.has(rel) || folders.has(rel) || parents(rel).some((dir) => files.has(dir) && statSync(path.join(root, dir), { throwIfNoEntry: false })?.isDirectory()) : (rel) => exactExists(root, rel);
   return links.filter((l) => !there(l.target.normalize())).map(({ page, link }) => ({ page, link }));
 }
 const parents = (rel) => rel.split("/").slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join("/"));

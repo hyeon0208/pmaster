@@ -30,15 +30,29 @@ function compared(root, pages) {
   try { return stalePages(root, pages); } catch (e) { return { why: e.message }; }
 }
 
-// The files of each commit after `from`, in the order the branch got them: a merged branch is one commit. Read once per
-// commit and compared here, so nothing that a page says is ever given to git.
+const SHORT_COMMIT = 12;
+const paths = (out) => out.split("\0").filter(Boolean);
+function read(root, args) {
+  const run = git(root, args);
+  if (!run.ok) throw new Error(`git ${args[0]} failed: ${clip(run.err)}`);
+  return run.out;
+}
+
+// The commits after `from` as { id, files }, in the order the branch got them: a merged branch is one commit, compared with
+// the branch it came to, whatever the person's settings show for merges. Read once per commit and compared here, so nothing
+// that a page says is ever given to git.
 function historyOf(root) {
   const known = new Map();
   return (from) => {
     if (!known.has(from)) {
-      const log = git(root, ["-c", "core.quotePath=false", "log", "--first-parent", "-m", "--no-renames", "--name-only", "--relative", "--format=%x00", `${from}..HEAD`]);
-      if (!log.ok) throw new Error(`git log failed: ${clip(log.err)}`);
-      known.set(from, log.out.split("\0").slice(1).map((names) => names.split("\n").filter(Boolean)));
+      const commits = [];
+      const log = read(root, ["log", "--first-parent", "--diff-merges=first-parent", "--no-renames", "--name-only", "--relative", "-z", "--format=commit:%H", `${from}..HEAD`]);
+      for (const part of paths(log).map((text) => text.replace(/^\n/, ""))) {
+        const id = /^commit:([0-9a-f]{40,64})$/.exec(part)?.[1];
+        if (id) commits.push({ id, files: [] });
+        else if (part) commits.at(-1).files.push(part);
+      }
+      known.set(from, commits);
     }
     return known.get(from);
   };
@@ -54,34 +68,44 @@ function codeOf(page, text) {
   return { byPaths, about: (file) => byPaths(file) || named.has(file) };
 }
 
-// The commit a page's code is compared from: its last one. When that one brought the "compared" line, the commit named
-// there, so code that was merged in between is not missed.
+// The commit a page's code is compared from: its last one. When that one brought the "compared" line (own), the commit
+// named there, so code that was merged in between is not missed.
 function comparedFrom(root, page, text) {
-  const last = git(root, ["--literal-pathspecs", "log", "--first-parent", "-1", "--format=%H", "--", page.rel]).out;
+  const last = read(root, ["--literal-pathspecs", "log", "--first-parent", "-1", "--format=%H", "--", page.rel]);
   const named = comparedWith(text);
   if (!named) return { from: last };
   if (!git(root, ["merge-base", "--is-ancestor", named, "HEAD"]).ok) return { from: last, unknown: named };
   const before = git(root, ["show", `${last}^:./${page.rel}`]);
-  return { from: before.ok && comparedWith(before.out) === named ? last : named };
+  return before.ok && comparedWith(before.out) === named ? { from: last } : { from: named, own: last };
 }
 
-// { stale: [{ page, commits, files, byPaths }], unknown: [{ page, commit }] }, pages that code needs read first at the top.
+// The commits after that which changed the page's code, each as the files. After a "compared" line two things are no change:
+// code that is now as it was at that commit (a branch that merged its base has it in the merge commit), and what the page's
+// own commit changed, since the page was written with it.
+function changesOf(root, history, { from, own }, about) {
+  const commits = history(from).filter((c) => c.id !== own).map((c) => c.files.filter(about)).filter((files) => files.length);
+  if (!own || !commits.length) return commits;
+  const differ = new Set(paths(read(root, ["diff", "--name-only", "--no-renames", "--relative", "-z", from, "HEAD"])));
+  return commits.map((files) => files.filter((file) => differ.has(file))).filter((files) => files.length);
+}
+
+// { stale: [{ page, commits, from, files, byPaths }], unknown: [{ page, commit }] }, pages that code needs read first at the top.
 function stalePages(root, pages) {
   const edited = new Set([["diff", "--name-only", "--relative", "-z", "HEAD"], ["ls-files", "--others", "-z"]]
-    .flatMap((args) => git(root, [...args, "--", "docs/wiki"]).out.split("\0")));
-  const after = historyOf(root);
+    .flatMap((args) => paths(read(root, [...args, "--", "docs/wiki"]))));
+  const history = historyOf(root);
   const stale = [], unknown = [];
   for (const page of pages.filter((p) => !edited.has(p.rel))) {
     const text = readFileSync(path.join(root, page.rel), "utf8");
-    const { from, unknown: commit } = comparedFrom(root, page, text);
-    if (commit) unknown.push({ page: page.rel, commit });
+    const start = comparedFrom(root, page, text);
+    if (start.unknown) unknown.push({ page: page.rel, commit: start.unknown });
     const { byPaths, about } = codeOf(page, text);
-    const commits = after(from).map((files) => files.filter(about)).filter((files) => files.length);
+    const commits = changesOf(root, history, start, about);
     if (!commits.length) continue;
     const times = new Map();
     for (const file of commits.flat()) times.set(file, (times.get(file) ?? 0) + 1);
     const files = [...times.keys()].sort((a, b) => times.get(b) - times.get(a));
-    stale.push({ page: page.rel, commits: commits.length, files, byPaths: files.some(byPaths) });
+    stale.push({ page: page.rel, commits: commits.length, from: start.from, files, byPaths: files.some(byPaths) });
   }
   return { stale: stale.sort((a, b) => b.byPaths - a.byPaths || b.commits - a.commits), unknown };
 }
@@ -121,14 +145,14 @@ function main() {
   if (why) say(`Pages that may be stale: not compared, ${why}`);
   else {
     say(`Pages that may be stale (their code changed after them): ${stale.length || "none"}`, stale.map((s) =>
-      `${s.page}: ${count(s.commits, "commit")} (${s.byPaths ? "code under its paths" : "code it names"}): ${clip(some(s.files, args.all ? Infinity : SOME_FILES), args.all ? Infinity : 300)}`));
+      `${s.page}: ${count(s.commits, "commit")} since ${s.from.slice(0, SHORT_COMMIT)} (${s.byPaths ? "code under its paths" : "code it names"}): ${clip(some(s.files, args.all ? Infinity : SOME_FILES), args.all ? Infinity : 300)}`));
     if (unknown.length) say("Compared with a commit that is not in this history, so counted from the page's last commit:", unknown.map((u) => `${u.page}: ${u.commit}`));
     if (stale.length) {
       let config = {};
       try { config = JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8")); } catch {} // check:config reports it
       const { mergeBase } = resolveBase(root, gitConfig(config).mergeInto);
       const day = new Date().toLocaleDateString("sv"); // YYYY-MM-DD here
-      say(`The last line for a page whose code was read and that is still right:\n${LABELS[docsLanguage(root)] ?? LABELS.en}: ${day} (${mergeBase.slice(0, 12)})`);
+      say(`The last line for a page whose code was read and that is still right:\n${LABELS[docsLanguage(root)] ?? LABELS.en}: ${day} (${mergeBase.slice(0, SHORT_COMMIT)})`);
     }
   }
 
