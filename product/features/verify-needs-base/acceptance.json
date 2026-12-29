@@ -1,0 +1,48 @@
+{
+  "feature": "verify-needs-base",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "no-base-inconclusive",
+      "description": "견줄 기준을 찾지 못한 scripts/verify는 통과로 끝나지 않는다 (고치기 전: 커밋한 변경을 보지 않고 VERIFIED)",
+      "steps": [
+        "이력이 잘려 기준 브랜치와 이어지지 않는 저장소에서 --base 없이 돌리면 INCONCLUSIVE와 종료 코드 2가 나오고, 이력을 받는 명령이 보임",
+        "커밋은 있는데 기준 브랜치가 없는 저장소에서도 INCONCLUSIVE이고, 기준 브랜치를 받거나 --base로 작업이 갈라져 나온 곳을 정하라는 말이 보임. 그렇게 --base를 주면 판정됨",
+        "실패한 검사가 있으면 NOT VERIFIED(종료 코드 1)이고 그 검사와 기준이 없다는 말이 함께 보임",
+        "Stop hook도 기준을 찾지 못한 동안에는 끝내지 못하게 막음",
+        "저장소에 커밋이 하나도 없는 새 프로젝트는 전처럼 VERIFIED가 나올 수 있고, 스테이징한 파일도 바뀐 파일로 셈. 다른 브랜치에 커밋이 있으면 새 프로젝트로 보지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^no-base-inconclusive:' scripts/test/verify-needs-base.test.mjs"
+    },
+    {
+      "id": "no-base-not-proven",
+      "description": "견줄 기준을 찾지 못한 scripts/prove-check는 증명됐다고 하지 않는다 (고치기 전: HEAD를 기준으로 삼음)",
+      "steps": [
+        "기준을 찾지 못하는 저장소에서 --base 없이 돌리면 종료 코드 2와 --base를 주라는 말이 나오고, 증명 파일을 남기지 않음",
+        "같은 저장소에서 --base로 커밋을 주면 전처럼 증명함"
+      ],
+      "verify": "node --test --test-name-pattern '^no-base-not-proven:' scripts/test/verify-needs-base.test.mjs"
+    },
+    {
+      "id": "push-real-history",
+      "description": "pre-push hook은 강제 push인지를 실제로 올라갈 커밋으로 판정한다 (고치기 전: 이 컴퓨터에서만 다르게 보이는 이력을 읽음)",
+      "steps": [
+        "main에 바로 push할 수 있는 프로젝트에서, 이 컴퓨터에만 있는 두 가지 표시(git replace, .git/info/grafts) 가운데 어느 것으로 이력이 이어져 보이게 해도 강제 push는 거절됨",
+        "실제로 이어지는 push는 그 표시가 있어도 통과함"
+      ],
+      "verify": "env -u PMX_AUTO_RUN node --test --test-name-pattern '^push-real-history:' scripts/test/pre-push.test.mjs"
+    },
+    {
+      "id": "leader-commits-scanned",
+      "description": "자율 작업의 실행기는 리더가 만든 커밋도 GitHub에 올리기 전에 비밀 값을 검사한다 (고치기 전: 이어받은 브랜치만 검사함)",
+      "steps": [
+        "main에서 시작한 작업의 커밋 하나에만 비밀 값이 있고 뒤에서 지웠어도, 아무것도 올리지 않고 까닭과 함께 보류됨. commit hook이 꺼져 있어도 같음",
+        "main의 규칙으로 검사함: 작업이 스스로 .gitleaksignore나 .gitleaks.toml을 고쳐도 올라가지 않음",
+        "검사를 끝내지 못하면 비밀 값이 나온 것과 다른 까닭으로 보류됨",
+        "비밀 값이 없으면 전처럼 머지됨",
+        "검사 도구(gitleaks)가 없으면 어떤 자율 작업도 시작하지 않고 그 까닭을 알림"
+      ],
+      "verify": "node --test --test-name-pattern '^leader-commits-scanned:' scripts/test/auto-handover-work.test.mjs"
+    }
+  ]
+}

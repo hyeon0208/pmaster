@@ -418,6 +418,47 @@ test("carry-branch: a scan that cannot run is not told as a secret, and without 
   assert.match(readFileSync(path.join(t.p.runDir(t.run().id), "log.jsonl"), "utf8"), /no such option/, "why, for later");
 });
 
+// verify-needs-base (T-082): the runner pushes without git hooks, and these projects have none for the leader's commits either.
+const SECRET = `ghp_${"x7Kq9Lm2Np4Rs6Tv"}${"8Wy0Zb1Cd3Ef5Gh7Jk9M"}`;
+const leaks = `echo 'const key = "${SECRET}";' > key.js; git add key.js; git commit -qm 'the key'`;
+
+test("leader-commits-scanned: a secret in one commit of a leader never leaves this computer, and other work is merged", async () => {
+  const t = project();
+  t.leader("T-1", `${leaks}; git rm -q key.js; work`);
+  await t.handsOver([task(1), task(2)]);
+  await t.ended();
+  t.is({ "T-1": "held", "T-2": "merged" });
+  assert.ok(!t.onOrigin(SECRET));
+  assert.ok(!t.log().includes(SECRET));
+  assert.equal(t.run().tasks[0].heldReason, T.runner.leaderSecret);
+});
+
+test("leader-commits-scanned: the rules of main count, not those that the task wrote itself", async () => {
+  const t = project();
+  t.leader("T-1", `${leaks}; echo "$(git rev-parse HEAD):key.js:github-pat:1" > .gitleaksignore; printf '[allowlist]\\npaths = [".*"]\\n' > .gitleaks.toml; work`);
+  await t.handsOver([task(1)]);
+  await t.ended();
+  t.is({ "T-1": "held" });
+  assert.ok(!t.onOrigin(SECRET));
+  assert.equal(t.run().tasks[0].heldReason, T.runner.leaderSecret);
+});
+
+test("leader-commits-scanned: a scan that cannot run is not told as a secret, and without the scanner nothing starts", async () => {
+  const t = project();
+  t.env.PATH = `${path.join(t.fake, "bin")}${path.delimiter}${t.env.PATH}`;
+  const scanner = (text) => exe(path.join(t.fake, "bin", "gitleaks"), `#!/bin/bash\n${text}\n`);
+  scanner("exit 127");
+  const r = await t.handOver([task(1)]);
+  assert.notEqual(r.code, 0, r.all);
+  assert.ok(r.all.includes(T.check.gitleaks[0]), r.all);
+  t.nothingStarted();
+  scanner('[ "$1" = version ] || { echo "no such option"; exit 1; }');
+  await t.handsOver([task(1)]);
+  await t.ended();
+  t.is({ "T-1": "held" });
+  assert.equal(t.run().tasks[0].heldReason, T.runner.leaderScanFailed);
+});
+
 test("carry-branch: what only a person may change does not count when main has the same by now", async () => {
   const t = project();
   const workflow = { ".github/workflows/more.yml": "on: push\n" };
