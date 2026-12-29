@@ -27,7 +27,7 @@ flowchart TD
 - 올리기 전에는 어느 길이든 `tellUpload`가 올라갈 브랜치, 커밋에 있는 모든 `.env` 파일(뒤에 지운 것도), 남이 볼 수 있는 곳이면 이메일을 보인다. 검사는 보통의 비밀번호를 알아보지 못한다.
 - 로그인과 권한은 `gh api user`의 답으로 본다(`auto/ci.mjs`의 `accountOf`, `scripts/pmx-auto check`도 씀). `gh auth status`는 쓰지 않는 계정이나 다른 서버의 로그인이 만료되어도 실패한다.
 - github.com만 된다. ssh 설정에서 github.com에 붙인 다른 이름은 `ssh -G`로 알아본다.
-- `ai`, `auto`처럼 사람만 친다. guard는 AI가 이 명령을 치는 것과, `git.autoPush`와 상관없이 저장소 만들기·공개 범위 바꾸기·다른 주인에게 넘기기·지우기(`gh repo`, `gh api`, GitHub MCP의 `create_repository`)를 막는다(`guard.mjs`의 `changesRepository`). `gh api`는 글에서 낱말을 찾지 않고 `gh`처럼 인자를 읽어(`apiCall`) 주소, 방법, 필드 이름으로 판단한다: 이름이나 설명에 든 낱말로 판단이 바뀌지 않게 한다.
+- `ai`, `auto`처럼 사람만 친다. guard는 AI가 이 명령을 치는 것과, `git.autoPush`와 상관없이 저장소 만들기·공개 범위 바꾸기·다른 주인에게 넘기기·지우기(`gh repo`, `gh api`, GitHub MCP의 `create_repository`)를 막는다(`guard.mjs`의 `GH_WRITES`, `GRAPHQL_WRITES`, `gh api`의 주소는 `changesRepository`). `gh api`는 글에서 낱말을 찾지 않고 `gh`처럼 인자를 읽어(`apiCall`) 주소, 방법, 필드 이름으로 판단한다: 이름이나 설명에 든 낱말로 판단이 바뀌지 않게 한다.
   - 주소에 셸이나 xargs가 나중에 채우는 부분(`$REPO`, `$(…)`, `{}`)이 있으면 그 자리에 무엇이든 올 수 있다고 보고(`apiAddress`, `couldBe`), 저장소 자신의 주소가 될 수 있으면 같은 규칙을 쓴다. `repos/$REPO/issues`처럼 그 아래 것을 다루는 호출은 막지 않는다.
 - GitHub에 올리는 길은 이 명령 하나다. `scripts/pmx-init --github`는 없앴고, 치면 아무것도 만들지 않고 이 명령을 알린다.
 - 저장소를 만든 뒤에 멈추면 "바꾼 것은 없습니다"를 붙이지 않는다(`stopped`).
@@ -44,13 +44,16 @@ flowchart TD
 | 파일이나 커밋을 GitHub에 바로 쓰기 | 늘 막음. pre-push의 비밀 값 검사를 지나지 않으므로 `git push`를 쓰게 함 |
 | gist 만들기와 고치기, `gh` 별칭 만들기, 저장소 넘기기 | 늘 막음. 사람이 함 |
 | 어느 브랜치에 쓰는지 호출에 없는 것(PR 브랜치 맞추기, 다른 저장소와 맞추기) | 늘 막음. `dev`일 수 있음. 로컬에서 합친 뒤 `git push` |
-| 브랜치 만들기, 옮기기, 지우기 | `git.autoPush`를 따름. 켜져 있어도 `main`, `dev`, 강제로 옮기기, 읽을 수 없는 이름은 막음 |
+| 브랜치 만들기(이슈에서 만들기 포함), 옮기기, 지우기 | `git.autoPush`를 따름. 켜져 있어도 `main`, `dev`, 강제로 옮기기, 읽을 수 없는 이름은 막음 |
 | PR 열기, GitHub의 AI에게 PR 맡기기 | `git.autoPush`를 따름 |
 | 읽기, 이슈, 댓글(PR 줄 댓글 포함), 포크 | 통과 |
 
 - 새 도구나 주소는 맞는 표에 한 줄을 더한다. 글에서 낱말을 찾는 규칙을 따로 만들지 않는다: 댓글은 막고 쓰기는 지나가게 된다.
 - MCP 도구는 서버 이름에 github가 있거나 `owner`와 `repo`를 함께 받을 때만 본다. 파일 도구에도 `delete_file`이 있다.
 - 셸이 나중에 채우는 주소는 남은 글에 그 일의 이름(`name`)이 있거나, 그 일에만 쓰는 필드(`tell`)가 있을 때 막는다. 그래서 주소를 통째로 변수에 담은 댓글은 통과한다. 뒤에 다른 이름이 적힌 POST는 필드로 보지 않는다: 반응(`reactions`)도 `content`를 쓴다.
+- `gh api` 호출은 한 번만 읽고(`apiCall`), 그 결과를 표와 저장소 규칙이 함께 쓴다. 셸이나 xargs가 채우는 낱말이 옵션일 수 있으면(`isOpenEnded`) 읽기라도 막고, 주소와 옵션을 적으라고 알린다. `gh`의 다른 명령은 묶음과 동사를 읽을 수 있는 대로 모두 본다(`ghReadings`).
+- 주소의 서버 이름과 `?` 뒤는 적힌 글에서 먼저 자르고 그다음에 `%` 글자를 푼다. 순서를 바꾸면 이름의 일부를 버린다.
+- 이슈에서 만드는 브랜치는 이름을 적었을 때만 이름을 본다. 적지 않으면 GitHub가 이슈 제목으로 짓는다.
 - 방법을 읽는 법은 한쪽으로만 틀린다: 헤더는 읽기를 쓰기로 보게 할 수 있어도 쓰기를 읽기로 보게 하지 못한다. GitHub Enterprise의 주소(`/api/v3`)도 같은 표로 본다.
 - 자율 작업의 리더 세션은 `git.autoPush`가 false로 읽힌다(`contextFor`).
 
