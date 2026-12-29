@@ -304,14 +304,27 @@ const PLAIN = /^[\w \t\n./:,@%+=|&;>-]*$/;
 const LEADING = new Set(["if", "then", "elif", "else", "while", "until", "do", "!", "coproc", "nocorrect"]);
 const DATA = new Set(["array", "test", "pattern"]);
 const ARITHMETIC = /^\(\((?:[^()\n]|\([^()\n]*\))*\)\)/; // (( … )) on one line, where # and << are no comment and no heredoc
-const LIST_IN_QUOTES = /\$(@|=\w|\w+\[@|\{([@(=^]|!?\w+\[@|!\w+@))/y; // "$@", "${ARGS[@]}", in zsh also "$ARGS[@]", "${(f)A}" and "$=A"
-// Does this unquoted text have a list that the shell writes out, {a,b} or {1..3}? One pass, however long it is.
+// The only expansions that stay one word between double quotes, by what stands after the $. Any other form may become several
+// words ("$@", "${ARGS[@]}", "${!NAME}", in zsh "$ARGS[@]" and "${(f)A}"), so a form that is not known here counts as a list.
+const ONE_WORD = [
+  String.raw`\(|[?#$!*-](?!\[)|\w+(?![\w[])`, // $(…), $?, $*, $NAME, $1
+  String.raw`\{#\w+(\[[@*]\])?\}|\{\w+[,^]{1,2}\}`, // ${#NAME}, ${NAME,,}
+  String.raw`\{\w+(\[(\$?\w+|-\d+|\*)\])?(\}|[#%/]|:?[-+=?]|:[\s\d$])`, // ${NAME}, ${NAME[1]}, ${NAME:-text}, ${NAME%text}
+  String.raw`[\s.,;:/|)\]}%&<>\\'"${"`"}]|$`, // a $ that is only text
+].join("|");
+const LIST_IN_QUOTES = new RegExp(`\\$(?!${ONE_WORD})`, "y");
+// Does this unquoted text have a list that the shell writes out, {a,b} or {1..3}? The shells pair the braces in different ways,
+// so one { with a , or .. and a } anywhere after it is enough; only a ${ ends at its }. One pass, however long it is.
 function hasBraceList(text) {
   let isOpen = false;
+  let isExpansion = false;
+  let isDivided = false;
   for (let i = 0; i < text.length; i++) {
-    if (text[i] === "{") isOpen = true;
-    else if (text[i] === "}") isOpen = false;
-    else if (isOpen && (text[i] === "," || (text[i] === "." && text[i + 1] === "."))) return true;
+    if (text[i] === "{" && text[i - 1] === "$") isExpansion = true;
+    else if (text[i] === "{") isOpen = true;
+    else if (text[i] === "}" && isDivided) return true;
+    else if (text[i] === "}") isExpansion = false;
+    else if ((isOpen || isExpansion) && (text[i] === "," || (text[i] === "." && text[i + 1] === "."))) isDivided = true;
   }
   return false;
 }
@@ -1095,7 +1108,8 @@ const LONGEST_ADDRESS = 2000; // a longer word is no address GitHub has; reading
 const isAllUnread = (word) => (word.length > LONGEST_ADDRESS ? isUnread(word) : /^\*+$/.test(apiAddress(word))); // nothing of it is written here
 // Can the shell make several words of this one, an option among them? ctx.whole has the words of the command that stay one,
 // as quotes tell; any other word is judged by its text (one from another place, or changed on the way).
-const isList = (word) => /\$([@*]|=\w|\w+\[[@*]|\{([@*(=^]|!?\w+\[[@*]|!\w+[@*]))/.test(word);
+const LIST = new RegExp(String.raw`${LIST_IN_QUOTES.source}|\$(\*|\{\w+\[\*)`); // $* and ${A[*]} stay one word only in quotes
+const isList = (word) => LIST.test(word);
 const maySplit = (word, ctx) => !ctx.whole?.includes(word) && (/[$`]|^(-.*)?[*?[]/.test(word) || hasBraceList(word));
 const mayBeOptions = (word, ctx) => maySplit(word, ctx) && (isList(word) || isAllUnread(word) || hasBraceList(word) || /^[*?[]/.test(word));
 const withoutParents = (address) => {
@@ -1167,7 +1181,7 @@ function graphqlText(args, { fields, hasInput }, command = "") {
   const isWhole = (query) => !query.startsWith("@") && (!isUnread(query) || (!/`|\$[^\w]/.test(query) && command.includes(`${query}'`) && [...query.matchAll(/\$(\w+)/g)].every(([, name]) => new RegExp(`\\$${name}\\s*:`).test(query))));
   const canBeRead = queries.length > 0 && !hasInput && !fields.some(({ name }) => isUnread(name)) && queries.every(isWhole);
   const all = (canBeRead ? "" : command) + args.join(" ");
-  return { query: canBeRead ? queries.join("\n") : all, all };
+  return { query: canBeRead ? queries.join("\n") : all, all, fields };
 }
 
 function changesRepository({ path: at, method, fields, hasInput }) {
@@ -1266,19 +1280,22 @@ const GRAPHQL_WRITES = [
   ["issueBranch", /\bcreateLinkedBranch\b/],
   ["pull", /\b(createPullRequest|revertPullRequest)\b/],
 ];
-// What a GraphQL text gives as name: "…"; a name or an input that is not written out is a *.
-function graphqlNames(text) {
-  const names = [...text.matchAll(/\bname[\s,]*:[\s,]*\\?"((?:[^"\\]|\\[^"])*)/g)].map((m) => m[1] || "*");
+// What a GraphQL text gives as name: "…", or as name: $variable with the value of that field; a name or an input that is not
+// written out is a *.
+function graphqlNames(text, fields) {
+  const valueOf = (variable) => fields.find(({ name }) => name === variable)?.value;
+  const names = [...text.matchAll(/\bname[\s,]*:[\s,]*(?:\\?"((?:[^"\\]|\\[^"])*)|\$(\w+))/g)].map(([, written, variable]) => (variable ? valueOf(variable) : written) || "*");
   const isHidden = names.length < (text.match(/\bname(?=[\s,]*[:#])/g) ?? []).length || /\binput\b(?![\s,]*:[\s,]*\{)/.test(text);
   return isHidden ? [...names, "*"] : names;
 }
-function checkGraphql({ query, all }, ctx) {
+// The name of a mutation, before its (input: …), that the shell fills in.
+const FILLED_IN_MUTATION = /(?<![\w${}])[\w{}]*\$[\w${}]*\s*\(\s*input\s*:|[)`]\w*\s*\(\s*input\s*:/;
+function checkGraphql({ query, all, fields }, ctx) {
   if (/refs\S*pmx-auto/i.test(unescaped(all))) return OWN_RECORD;
-  // createRef takes a full name, refs/heads/…, in the query or in a variable of it. One that is not there is one we cannot read.
-  const refs = [...all.matchAll(/(?:\bname\s*:\s*\\?"|=)(refs\/[^\s'"]+)/g)].map((m) => m[1].replace(/\\$/, ""));
-  if (refs.length < (query.match(/\bcreateRef\b/g) ?? []).length) refs.push("*");
+  if (FILLED_IN_MUTATION.test(query)) return "the shell fills in the name of this GraphQL mutation, so what it does cannot be read; write the name out";
+  const names = graphqlNames(query, fields);
   for (const [kind, mutation] of GRAPHQL_WRITES) {
-    const why = mutation.test(query) && GITHUB_WRITES[kind](ctx, { refs, names: graphqlNames(query) });
+    const why = mutation.test(query) && GITHUB_WRITES[kind](ctx, { refs: names, names });
     if (why) return why;
   }
   return null;
@@ -1371,17 +1388,27 @@ function ghReadings(args) {
 // Where the word api may be the command: up to the first word that is neither an option nor its value.
 function apiPlaces(args) {
   const first = args.findIndex((w, i) => isWord(w) && !mayBeValue(args, i) && !beginsUnread(w));
-  return [...(first < 0 ? args : args.slice(0, first + 1)).keys()].filter((i) => args[i] === "api").slice(-20);
+  const mayBeApi = (w) => isWord(w) && w.length <= LONGEST_ADDRESS && couldBe(apiAddress(w), "api");
+  return [...(first < 0 ? args : args.slice(0, first + 1)).keys()].filter((i) => mayBeApi(args[i])).slice(-20);
 }
+// A gh command whose first word is not written out is a gh api call when the rest looks like one.
+function checkMaybeApi(args, ctx) {
+  const { paths, ...call } = apiCall(args, ctx);
+  const looksLikeOne = (path) => /^(repos|repositories)\/|^graphql$/.test(path) || (!["GET", "HEAD"].includes(call.method) && /\/.*[a-z]/.test(path));
+  return paths.filter(looksLikeOne).map((path) => checkApiCall({ ...call, path }, args, ctx)).find(Boolean) ?? null;
+}
+const LISTED_COMMAND = "the shell writes this gh command out of a list in braces, so what it does cannot be read; write the command out";
 function checkGh(written, ctx) {
   const args = ctx.found ? written.map((a) => a.replaceAll(ctx.found, "{}")) : written; // what find puts there is one name
   // The options of gh api may stand before its name, and the value of one may be called api too.
   for (const i of apiPlaces(args)) {
-    const why = checkGhApi(args.toSpliced(i, 1), ctx);
+    const check = args[i] === "api" ? checkGhApi : checkMaybeApi;
+    const why = check(args.toSpliced(i, 1), ctx);
     if (why) return why;
   }
   const namesRepository = args.some((a) => /^(-R|--repo(=|$))/.test(a));
   for (const reading of ghReadings(args)) {
+    if (reading.slice(0, 2).some((w) => hasBraceList(w) && maySplit(w, ctx))) return LISTED_COMMAND;
     const why = checkGhCommand(reading, args, namesRepository, ctx);
     if (why) return why;
   }
