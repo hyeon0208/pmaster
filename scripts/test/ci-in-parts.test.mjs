@@ -250,7 +250,7 @@ test("parts-only-sure: a part that failed is NOT VERIFIED with the test's name, 
   const bad = [1, 2, 3, 4].find((n) => JSON.parse(readFileSync(record(dir, n), "utf8")).exit !== 0);
   const check = (v, name) => {
     assert.deepEqual([v.code, v.suite.status, v.suite.from, v.ran.includes("f")], [1, "fail", "parts", false], `${name}: ${v.out}`);
-    assert.match(v.out, /NOT VERIFIED[\s\S]*failed tests: b: works/, name);
+    assert.match(v.out, /NOT VERIFIED[\s\S]*failed tests: scripts\/test\/b\.test\.mjs > b: works$/m, name);
   };
   check(judge(dir, { PMX_VERIFY_SUITE_ENDED: "failure" }), "all parts there");
   rmSync(record(dir, (bad % 4) + 1));

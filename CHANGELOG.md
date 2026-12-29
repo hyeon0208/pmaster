@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `scripts/verify` names failed tests exactly, by file and name, from what the test tool wrote for machines: node's test runner, vitest, Playwright and Gradle. Until now it picked the names from the output, so text in an assertion message could pass for a test, and two different failures could count as the same one.
+  - Failure signatures hold these names, numbers included. The count of same failures in a row starts again once, and open lines in `.pmaster/mistakes.jsonl` with an old signature are not joined to new ones.
+  - Gradle needs nothing. A new project's vitest and Playwright settings write a report when `PMX_TEST_REPORTS` is set; **in a connected project add these lines to your own settings** (`docs/pmaster/how-it-works.md`). Any other tool can write JUnit XML to that folder. Without a report verify reads the output as before.
+  - An error after a test has ended, or in a file that does not load, is told with the file and the cause.
 - When `/pmx-auto` makes two tasks at the same time, the second one no longer needs another AI session only because both changed `TASKS.md` and `CHANGELOG.md`. The runner merges those lines by a fixed rule, and checks that the changes of both sides are there.
   - Anything else goes to the AI as before: another file conflicts, both changed the same task, or a heading or other text changed.
   - The merged result still gets its CI and review again. The morning report says it in the details of the task.

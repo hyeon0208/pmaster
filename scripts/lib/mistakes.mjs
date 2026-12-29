@@ -126,12 +126,15 @@ export function upsert(rows, entry) {
   return { id: row.id, created: true };
 }
 
+// What says that two failures are the same: the test that the test tool reported, or the line of the output without the
+// duration at its end (the two ran separately).
+const testOf = (f) => f.test ?? sameTime(f.symptom ?? "");
+
 // verify's hook: failures of this run as agent mistakes. Returns [{ id, created }].
 // One failing test shows up as a check row and as the acceptance row that runs it: keep the check row only.
-// The two ran separately, so a duration at the end of the line does not count.
 export function dropEchoes(failures) {
-  const checks = new Set(failures.filter((f) => f.signature.startsWith("check ")).map((f) => sameTime(f.symptom ?? "")));
-  return failures.filter((f) => !(f.signature.startsWith("acceptance ") && f.symptom && checks.has(sameTime(f.symptom))));
+  const checks = new Set(failures.filter((f) => f.signature.startsWith("check ")).map(testOf));
+  return failures.filter((f) => !(f.signature.startsWith("acceptance ") && f.symptom && checks.has(testOf(f))));
 }
 
 export function recordVerify({ file, task, root, commit, failures, stopSigs, files, at }) {

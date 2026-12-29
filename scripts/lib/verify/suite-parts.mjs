@@ -5,6 +5,7 @@ import path from "node:path";
 import { git } from "./git.mjs";
 import { readSuite, SAYS, SUITE, testsOf } from "./reuse.mjs";
 import { failedTests } from "./signature.mjs";
+import { failuresOf } from "./test-reports.mjs";
 
 // What makes the results: a pull request that changes one of these could write its own passes, so its tests run here.
 const MAKES = [...SAYS, ".github/workflows/ci.yml", "scripts/lib/verify/suite-part.mjs", "scripts/test/side-by-side.mjs"];
@@ -58,7 +59,9 @@ export function takeParts({ given: { folder, ended }, top, rootRel, root, change
   if (failed.length) {
     const output = textOf(failed, "log");
     writeFileSync(log, output);
-    return { row: { ...row, status: "fail", exitCode: failed[0].exit, output, reason: `part ${failed.map((p) => `${p.part}/${p.of}`).join(", ")} failed`, tests: failedTests(output) } };
+    const failures = failuresOf(failed.map((p) => `${p.base}.reports`));
+    const tests = failures.length ? failures.map((f) => f.name) : failedTests(output);
+    return { row: { ...row, status: "fail", exitCode: failed[0].exit, output, reason: `part ${failed.map((p) => `${p.part}/${p.of}`).join(", ")} failed`, tests, failures } };
   }
   // A test knows the folder its part writes to, so it could turn a failure there into a pass. What GitHub says it cannot.
   if (ended !== "success") return { why: `GitHub says the jobs that ran them ended as ${ended || "unknown"}, and no part says what failed` };

@@ -40,6 +40,7 @@
 - [pmaster 새 버전 가져오기(pmx-update)](architecture/pmx-update.md): 연결한 프로젝트가 pmaster 새 버전을 가져오는 법(/pmx-update): 흐름, 파일 종류마다 하는 일, 설치 기록, 기준 내용, 새 버전 알림
 - [보호 파일 변경 허락 창](architecture/protected-approval.md): AI가 보호 파일을 고칠 때 Claude Code 허락 창으로 묻는 법, 늘 막는 것, 보호 경로의 표와 ⚠ 목록
 - [작업 목록과 이어 하기 (/pmx-status)](architecture/status-and-resume.md): 작업 목록과 단계를 기록에서 계산하는 법(/pmx-status), 세션 시작 요약, "이어서 해줘"로 잇는 법
+- [실패한 테스트의 이름](architecture/test-reports.md): verify가 실패한 테스트의 이름을 테스트 도구의 보고서에서 읽는 법: 도구마다 받는 곳, 실패 서명, 믿지 않는 입력으로 다루는 규칙
 
 ## 운영 (operations/)
 
@@ -113,6 +114,7 @@
 | [0061 pmaster 사용법은 서비스 위키와 따로 docs/pmaster/에, 프로젝트의 언어 하나로 둔다](../adr/0061-usage-docs-apart-from-the-service-wiki.md) | Read when you wonder why how to use pmaster is in docs/pmaster/ and not in the service wiki, why a project gets it in one language and as a copy, or want to move it. |
 | [0062 배포와 패치는 그 도구가 읽는 대로 읽고, 애매하면 두 가지로 읽는다](../adr/0062-patches-and-deploys-read-as-the-tool-reads-them.md) | Read when you wonder which deploy and publish commands the guard stops, how it reads a patch given from another folder or from a pipe, why an option before a subcommand is read two ways, or want to add a deploy tool. |
 | [0063 자율 작업은 모든 단계의 앞뒤를 견주고, 재개할 때 origin이 그대로인지 먼저 본다](../adr/0063-every-step-is-compared-and-a-resume-checks-origin.md) | Read when you wonder why autonomous work compares the shared git settings and .git/hooks around every step and not only around a leader, why an install that turns on git hooks is no problem, why a resume is refused when origin or the login settings of the repository differ, or want to change any of these. |
+| [0064 실패 서명의 테스트 이름은 테스트 도구의 보고서에서 읽는다](../adr/0064-failure-signature-from-test-reports.md) | Read when you wonder why a failure signature holds a test's file and name with its numbers, why verify passes PMX_TEST_REPORTS to every command, or want to change how failed tests are named. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

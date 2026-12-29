@@ -1,5 +1,8 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
+
+// scripts/verify names a folder here to read which tests failed.
+const reports = process.env.PMX_TEST_REPORTS
 
 export default defineConfig({
   plugins: [react()],
@@ -14,5 +17,9 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
+    ...(reports && {
+      reporters: [...configDefaults.reporters, 'junit'],
+      outputFile: { junit: `${reports}/vitest-${Date.now()}.xml` },
+    }),
   },
 })

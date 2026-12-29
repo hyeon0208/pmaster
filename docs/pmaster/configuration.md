@@ -1,5 +1,5 @@
 # Configuration (`workflow.config.json`)
-<!-- updated: 2026-12-29 -->
+<!-- updated: 2026-12-30 -->
 
 Languages: English | [한국어](configuration.ko.md) | [中文](configuration.zh.md)
 
@@ -35,7 +35,7 @@ Old keys `branchStrategy`, `mainAutoCommit`, `mainLanding` and `autoPush` (befor
 | Key | Type | Default | Owner feature | Meaning |
 |---|---|---|---|---|
 | `maxIterations` | integer ≥ 1 | 3 | verify-loop | Times in a row the Stop hook may block a stop on a failed `scripts/verify`, or on one that does not end a minute before the hook's `timeout` in `.claude/settings.json`; then it allows the stop and records the cause in `progress.md`. Not used where CI judges the pull requests: the Stop hook runs no verify there |
-| `maxSameFailure` | integer ≥ 1 | 3 | agent-flow | Times the same failure signature (check or acceptance id plus first error line, numbers removed) may repeat before the agent stops and records the attempts in `progress.md`. The count starts again when more acceptance items pass. A failure with no output to read (signature `<name>: no output`) stops at twice this number |
+| `maxSameFailure` | integer ≥ 1 | 3 | agent-flow | Times the same failure signature (check or acceptance id plus the first failed test by name; without a test report, the first error line without its numbers) may repeat before the agent stops and records the attempts in `progress.md`. The count starts again when more acceptance items pass. A failure with no output to read (signature `<name>: no output`) stops at twice this number |
 | `git.mode` | `fast`, `team` or `custom` | `fast` | git-modes | Preset name. `fast`: feature branch → `main`, no pull request. `team` (gitflow): feature branch → `dev` by pull request; `main` moves when a person releases. In both the AI does not commit or push. `custom`: the four values below are yours. The values decide what happens; when they differ from the preset, `check:config` says it is custom (a note, not a failure). No `git` block behaves like `fast`. Switch with `scripts/pmx-init --mode <mode>` (in a project too; `custom` keeps the current values) |
 | `git.mergeInto` | `main` or `dev` | `main` | git-modes | The branch finished work is merged into; feature branches start from it and verify compares with it. Every task gets its own feature branch. Merging is always a person: the command `scripts/land` prints, or a pull request |
 | `git.needPR` | boolean | `false` | git-modes | `true`: work reaches `mergeInto` only through a pull request a person merges (`pmx-init --github` makes GitHub require it), and in a project with a pull request template `scripts/land` needs the text written from it (`--body .pmaster/pr/<task>.md`). `false`: a person runs `git merge --ff-only` and pushes; pre-push allows that fast-forward push of `mergeInto` (never a force push, never the other of `main`/`dev`) |

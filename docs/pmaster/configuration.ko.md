@@ -1,5 +1,5 @@
 # 설정 (`workflow.config.json`)
-<!-- updated: 2026-12-29 -->
+<!-- updated: 2026-12-30 -->
 
 언어: [English](configuration.md) | 한국어 | [中文](configuration.zh.md)
 
@@ -35,7 +35,7 @@
 | 키 | 형식 | 기본값 | 만든 기능 | 뜻 |
 |---|---|---|---|---|
 | `maxIterations` | 1 이상의 정수 | 3 | verify-loop | `scripts/verify`가 실패했거나 `.claude/settings.json`에 적힌 hook의 `timeout` 1분 전까지 끝나지 않았을 때 Stop hook이 멈춤을 연달아 막는 횟수. 그 뒤에는 멈춤을 허락하고 원인을 `progress.md`에 적는다. CI가 PR을 판정하는 곳에서는 Stop hook이 verify를 돌리지 않아 쓰이지 않는다 |
-| `maxSameFailure` | 1 이상의 정수 | 3 | agent-flow | 같은 실패(검사나 완료 기준의 id와 첫 오류 줄, 숫자는 뺌)가 몇 번 되풀이되면 agent가 멈추고 시도한 것을 `progress.md`에 적나. 통과한 완료 기준이 늘면 다시 센다. 읽을 출력이 없는 실패(`<이름>: no output`)는 이 수의 두 배에서 멈춘다 |
+| `maxSameFailure` | 1 이상의 정수 | 3 | agent-flow | 같은 실패(검사나 완료 기준의 id와 이름순 첫 실패 테스트. 테스트 보고서가 없으면 숫자를 뺀 첫 오류 줄)가 몇 번 되풀이되면 agent가 멈추고 시도한 것을 `progress.md`에 적나. 통과한 완료 기준이 늘면 다시 센다. 읽을 출력이 없는 실패(`<이름>: no output`)는 이 수의 두 배에서 멈춘다 |
 | `git.mode` | `fast`, `team`, `custom` | `fast` | git-modes | 미리 정한 값의 이름. `fast`: 작업 브랜치에서 `main`으로, PR 없음. `team`(gitflow): 작업 브랜치에서 PR로 `dev`에, `main`은 사람이 배포할 때 옮김. 둘 다 AI는 커밋도 push도 하지 않는다. `custom`: 아래 네 값을 직접 정한다. 실제 동작은 값이 정하며, 값이 미리 정한 것과 다르면 `check:config`가 custom이라고 알려 준다(실패는 아님). `git` 블록이 없으면 `fast`처럼 동작한다. `scripts/pmx-init --mode <mode>`로 바꾼다(프로젝트 안에서도 됨. `custom`은 지금 값을 그대로 둠) |
 | `git.mergeInto` | `main`이나 `dev` | `main` | git-modes | 끝난 작업을 합치는 브랜치. 작업 브랜치가 여기서 시작하고 verify가 이것과 견준다. 작업마다 자기 브랜치를 갖는다. 합치는 것은 언제나 사람이다: `scripts/land`가 보여 주는 명령이나 PR |
 | `git.needPR` | boolean | `false` | git-modes | `true`: 사람이 머지하는 PR로만 `mergeInto`에 들어간다(`pmx-init --github`가 GitHub도 요구하게 함). PR 템플릿이 있는 프로젝트에서는 `scripts/land`에 그 템플릿으로 쓴 글이 필요하다(`--body .pmaster/pr/<task>.md`). `false`: 사람이 `git merge --ff-only`를 하고 push한다. pre-push는 `mergeInto`로 가는 그 fast-forward push를 허락한다(강제 push와 `main`·`dev` 가운데 다른 쪽은 안 됨) |

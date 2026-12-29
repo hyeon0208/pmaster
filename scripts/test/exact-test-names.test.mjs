@@ -215,9 +215,9 @@ exit 1
 const GRADLE_FILES = { "backend/gradlew": GRADLEW, "backend/New.xml": GRADLE("new"), "backend/Other.xml": GRADLE("other") };
 
 test("gradle-own-run: only the results that this command wrote are read", () => {
-  const dir = tempProject({ ...GRADLE_FILES, "product/features/f/acceptance.json": criteria({ compile: "cd backend && sh ./gradlew compile", test: "cd backend && sh ./gradlew New" }) });
-  write(dir, `${RESULTS}/TEST-Old.xml`, GRADLE("old"));
-  sh(dir, `touch -t 202601010000 ${RESULTS}/TEST-Old.xml && git add -A && git commit -qm old`);
+  const dir = tempProject({ ...GRADLE_FILES, [`${RESULTS}/TEST-Old.xml`]: GRADLE("old"), "product/features/f/acceptance.json": criteria({ compile: "cd backend && sh ./gradlew compile", test: "cd backend && sh ./gradlew New" }) });
+  sh(dir, `touch -t 202601010000 ${RESULTS}/TEST-Old.xml`);
+  commit(dir, { "changed.txt": "1\n" });
   const r = judge(dir);
   assert.deepEqual(r.tests, { compile: [], test: ["com.example.ItemTest > Then: new"] }, r.out);
   assert.match(r.signature.compile, /Unresolved reference: compile/);
