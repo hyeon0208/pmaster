@@ -3,8 +3,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { spawn } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 import { checkRed, checkRedFromTests } from "../lib/verify/red.mjs";
-import { acceptance, commit, item, sh, tempProject, write } from "./verify-helpers.mjs";
+import { acceptance, commit, fakeBin, item, sh, tempProject, verify, write } from "./verify-helpers.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const DEEP = "templates/frontend/app";
@@ -590,4 +593,128 @@ test("missing-package-unsure: Vite that does not find a package's entry is undec
   assert.equal(notWritten.of.vite.status, "pass", notWritten.of.vite.reason);
   const behind = await red({ ...layout, prepare, code: (dir) => (commit(dir, { "packages/ui/src.js": "\n" }), write(dir, "packages/ui/dist/index.js", "\n")) });
   assert.equal(behind.of.vite.status, "inconclusive");
+});
+
+// npm links every folder of a workspace into the project's node_modules, so another app is a package too (T-186).
+const SHOP = {
+  tracked: ["package.json", "src/a.ts", "prisma/schema.prisma", "config/.env.example", "generated/.gitignore", "lib/.gitkeep"],
+  output: ["dist/index.js", "dist/data.json", "dist/user.db.js", "dist/credentials/index.js", "dist/credentials/index.d.ts", "generated/client.js", "lib/index.js", "src/a.js", "src/a.js.map", "src/a.d.ts"],
+  own: [
+    ".npmrc", "service-account.json", "local.txt", "dev.db", "prisma/dev.db", "src/other.js", "config/prod.json", "secrets/prod.json", // beside files of git, or in a folder with such a name
+    "dist/.npmrc", "dist/server.P12", "dist/app.sqlite", "dist/app.sqlite-wal", "dist/id_rsa", "dist/google-credentials.json", "dist/serviceAccountKey.json", "dist/secrets/prod.json",
+    ...[".yarnrc.yml", ".netrc", ".pgpass", ".pypirc", ".git-credentials", ".htpasswd", ".ssh/config", ".aws/config", "id_dsa", "id_ecdsa", "id_ed25519", "a.pfx", "a.p8", "a.ppk", "a.jks", "a.keystore", "a.kdbx", "a.tfvars", "a.tfstate", "a.tfstate.backup", "a.db", "a.db-shm", "a.db3", "a.sqlite3", "a.sqlite3-journal", "certs/a.txt", "x-adminsdk-1.json"].map((f) => `dist/${f}`),
+  ],
+};
+
+test("secrets-stay: of what git does not have only the build output of a package comes into the checkout", async () => {
+  const seen = path.join(tempDir("pmx-red-seen-"), "seen");
+  const outside = path.join(tempDir("pmx-red-outside-"), "key.txt");
+  writeFileSync(outside, "KEY\n");
+  await red({
+    installed: { ...WEB, "apps/web/node_modules/.vite/x": "\n", ...Object.fromEntries(Object.values(SHOP).flat().map((f) => [`apps/shop/${f}`, "{}\n"])) },
+    prepare: (dir) => {
+      write(dir, ".git/info/exclude", [...SHOP.output, ...SHOP.own, "dist/link.js"].map((f) => `/apps/shop/${f}\n`).join(""));
+      symlinkSync(outside, path.join(dir, "apps/shop/dist/link.js"));
+      linkTo(dir, ".", "shop", "apps/shop");
+    },
+    commands: { one: `cd apps/shop && { find . -type f; find . -type l | sed 's/^/link /'; echo end; } >> "${seen}"; exit 1` },
+  });
+  const [first] = readFileSync(seen, "utf8").split("end\n"); // the run with the copies; one with links comes after it
+  assert.deepEqual(first.trim().split("\n").sort(), [...SHOP.tracked, ...SHOP.output].map((f) => `./${f}`).concat("link ./dist/link.js").sort());
+});
+
+test("secrets-stay: a criterion that passes is not red because it needs a file that stayed behind", async () => {
+  const { of } = await red({
+    installed: { "packages/db/dev.db": "\n", ...dbReads("dev.db") },
+    prepare: (dir) => (write(dir, ".git/info/exclude", "*.db\n"), linkTo(dir, ".", "db", "packages/db")),
+    commands: { passes: `cd apps/web && node -e "require('db')" 2> /dev/null || { echo no; exit 1; }`, red: "echo not yet; exit 1" },
+  });
+  assert.match(of.passes.reason ?? "", /already passed/, of.passes.output);
+  assert.match(of.passes.output, /with node_modules linked \(the verdict\)/);
+  assert.equal(of.red.status, "pass", of.red.reason);
+});
+
+// For every node that starts with it: copying stuck.js takes 15 s, and who copies it writes down its process.
+const STUCK_MS = 15_000;
+const stuckCopy = () => {
+  const dir = tempDir("pmx-red-stuck-");
+  const pid = path.join(dir, "pid");
+  writeFileSync(path.join(dir, "stuck.mjs"), `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const { copyFileSync, promises } = fs;
+const { copyFile } = promises;
+const isStuck = (file) => String(file).endsWith("stuck.js") && (fs.writeFileSync(${JSON.stringify(pid)}, String(process.pid)), true);
+fs.copyFileSync = (from, ...rest) => (isStuck(from) ? Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${STUCK_MS}) : copyFileSync(from, ...rest));
+promises.copyFile = (from, ...rest) => (isStuck(from) ? new Promise((done) => setTimeout(done, ${STUCK_MS})) : copyFile(from, ...rest));
+syncBuiltinESMExports();
+`);
+  return { pid, env: { NODE_OPTIONS: `--import=${pathToFileURL(path.join(dir, "stuck.mjs"))}` } };
+};
+const STUCK = {
+  installed: { ...WEB, "apps/web/node_modules/.vite/x": "\n", ...pkg("ui", "dist/index.js"), "packages/ui/dist/index.js": "\n", "packages/ui/dist/stuck.js": "\n" },
+  prepare: (dir) => (ignoreOutput(dir), linkTo(dir, "apps/web", "ui", "packages/ui")),
+};
+const worktrees = (dir) => sh(dir, "git worktree list").stdout.trim().split("\n").length;
+
+test("copy-cut: copying build output is cut at its limit, and the criterion is undecided", async () => {
+  const mark = path.join(tempDir("pmx-red-ran-"), "ran");
+  const { env } = stuckCopy();
+  const { dir, of } = await redWith({ ...STUCK, env: { ...env, PMX_VERIFY_LIMIT_SEC: "2" }, commands: { build: `touch "${mark}"; exit 1` } });
+  assert.equal(of.build.status, "inconclusive", of.build.output);
+  assert.match(of.build.reason, /build output of packages\/ui .*timed out after 2s/);
+  assert.equal(of.build.timedOut?.afterSec, 2);
+  assert.ok(!existsSync(mark), "the criterion ran without the build output");
+  assert.equal(worktrees(dir), 1, "the worktree is left");
+});
+
+test("copy-cut: build output that cannot be copied leaves the criterion undecided and says why", async () => {
+  const shim = path.join(tempDir("pmx-red-broken-"), "broken.mjs");
+  writeFileSync(shim, `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+fs.promises.copyFile = async () => { throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); };
+syncBuiltinESMExports();
+`);
+  const { of } = await redWith({ ...STUCK, env: { NODE_OPTIONS: `--import=${pathToFileURL(shim)}` }, commands: { build: "echo not yet; exit 1" } });
+  assert.equal(of.build.status, "inconclusive", of.build.output);
+  assert.match(of.build.reason, /build output of packages\/ui .*no space left/);
+});
+
+test("copy-stopped: SIGTERM while build output is copied stops verify at once and leaves nothing", async () => {
+  const dir = tempProject();
+  for (const [f, text] of Object.entries(STUCK.installed)) write(dir, f, text);
+  STUCK.prepare(dir);
+  commit(dir, { [FILE]: acceptance("demo", ["one", "two", "three"].map((id) => item(id, "true"))) });
+  const { pid, env } = stuckCopy();
+  const TMPDIR = tempDir("pmx-red-stopped-");
+  const child = spawn("scripts/verify", [], { cwd: dir, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env, TMPDIR, PATH: fakeBin(), CI: "", GITHUB_ACTIONS: "", GITHUB_BASE_REF: "", GITHUB_STEP_SUMMARY: "" } });
+  let out = "";
+  for (const stream of [child.stdout, child.stderr]) stream.on("data", (d) => (out += d));
+  const closed = new Promise((done) => child.on("close", done));
+  for (const end = Date.now() + 30_000; !existsSync(pid) && Date.now() < end; ) await sleep(50);
+  assert.ok(existsSync(pid), `never got to the copy: ${out}`);
+  const start = Date.now();
+  child.kill("SIGTERM");
+  const code = await closed;
+  assert.ok(Date.now() - start < 7000, `took ${Date.now() - start} ms`);
+  assert.equal(code, 143, out);
+  assert.match(out, /stopped by SIGTERM while running red-copy-build-output/);
+  assert.equal(sh(dir, `ps -o stat= -p ${readFileSync(pid, "utf8")} | grep -v Z`).stdout, "", "the copy is still running");
+  assert.equal(worktrees(dir), 1, "the worktree is left");
+  assert.deepEqual(readdirSync(TMPDIR), []);
+});
+
+test("kept-told: verify says that a red result may come from a file of a package that stayed behind", () => {
+  const dir = tempProject({ ...WEB, ...pkg("db", "index.js"), "packages/db/index.js": "\n", ...pkg("ui", "index.js"), "packages/ui/index.js": "\n" });
+  write(dir, "apps/web/node_modules/.vite/x", "\n");
+  write(dir, ".git/info/exclude", "*.db\n");
+  for (const name of ["db", "ui"]) linkTo(dir, "apps/web", name, `packages/${name}`);
+  commit(dir, { [FILE]: acceptance("demo", ["one", "two", "three"].map((id) => item(id, `test -f done-${id} || { echo not yet; exit 1; }`))) });
+  commit(dir, { "done-one": "\n", "done-two": "\n", "done-three": "\n" });
+  const notes = () => verify(dir).stdout.split("\n").filter((line) => line.includes("stayed out"));
+  assert.deepEqual(notes(), []);
+  write(dir, "packages/db/customers.db", "\n");
+  const told = notes();
+  assert.equal(told.length, 1, told.join("\n"));
+  assert.match(told[0], /note: .*demo\/one, demo\/two, demo\/three.*packages\/db/);
+  assert.doesNotMatch(told[0], /customers|packages\/ui/);
 });
