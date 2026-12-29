@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Prove a feature works and leave evidence. Use when finishing a task, before saying "done", when TASKS.md has an In Progress item, or when asked to verify, check, or collect evidence for a feature. Runs scripts/verify, drives the running app (API calls, Playwright screenshots) and records progress.
+description: Prove a feature works and leave evidence. Use when finishing a task, before saying "done", when a task is In Progress, or when asked to verify, check, or collect evidence for a feature. Runs scripts/verify, drives the running app (API calls, Playwright screenshots) and records progress.
 disable-model-invocation: true
 ---
 
@@ -13,8 +13,8 @@ Before you start, read `docs/experts/qa.md` and, if it is there, `product/expert
 ## Feature map
 
 - Criteria: `product/features/<feature>/acceptance.json` (3 to 10 items for a feature, 1 to 10 for a bug with the reproduction first: `id`, `description`, `steps`, `verify`).
-- Iteration log: `product/features/<feature>/progress.md`.
-- Active task: the `In Progress` item in `TASKS.md`; its `-> feature: <slug>` names the feature.
+- Iteration log: the feature's progress record (`scripts/pmx-task show <task>`).
+- Active task: this branch's `In Progress` item (`scripts/pmx-status`); its `-> feature: <slug>` names the feature.
 - Apps: `node scripts/lib/apps.mjs` shows the folder of each app and its roles. `<server app>` and `<screen app>` below are the folders of the apps with the roles `server` and `screen`. Where a file is inside an app depends on its stack; the paths below are the ones of pmaster's own stacks.
 - API: `<server app>/src/main/kotlin/**/<domain>/api/*Controller.kt`, contract `<server app>/openapi.json`.
 - Screens: `<screen app>/src/pages/<page>/`; browser checks: `<screen app>/e2e/<feature>.spec.ts`.
@@ -38,7 +38,7 @@ scripts/dev-up            # with compose.yaml: docker compose up (db, server :80
 
 Playwright starts this worktree's own dev server and never reuses one already on its port (it may belong to another worktree). To test a server you started, pass its address: `APP_URL=http://localhost:5173` (by hand) or `http://localhost:3000` (compose). If the port is taken, verify reports INCONCLUSIVE: stop the other server or set `APP_URL`.
 
-Without Docker the app cannot start (`scripts/verify` still decides without it). Skip the launch and drive steps and write `app launch not checked: Docker not available` in the report and progress.md.
+Without Docker the app cannot start (`scripts/verify` still decides without it). Skip the launch and drive steps and write `app launch not checked: Docker not available` in the report and with `scripts/pmx-task note`.
 
 ## Doctor
 
@@ -66,12 +66,12 @@ Run `scripts/verify` (it writes `result.json` and logs to its own run folder). I
 
 `scripts/dev-up --down` (or the stop step in `PLAN.md` `## Local run`), stop any `npm run dev` you started. Keep `.pmaster/evidence/` (gitignored).
 
-## progress.md
+## Iteration log
 
-After each iteration add one line, newest last:
+After each iteration run `scripts/pmx-task note` with one line (it adds the date):
 
 ```
-- 2026-12-01 <what changed> → <verdict before> → <verdict after> (human interventions: <n>, <cause or "none">)
+<what changed> → <verdict before> → <verdict after> (human interventions: <n>, <cause or "none">)
 ```
 
 Count a human intervention whenever a person had to answer, approve, fix the environment, or correct you. The Stop hook adds its own line when it gives up after repeated blocks.

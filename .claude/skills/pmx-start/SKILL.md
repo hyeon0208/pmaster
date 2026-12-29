@@ -36,7 +36,7 @@ Database is PostgreSQL; mention it, do not ask. `design` is `ai` (the AI design 
 
 ## 3. Product draft
 
-In the new project, interview the person for `product/PRODUCT.md` (problem and users, core flows, policies, out of scope), in `docsLanguage`. Leave it as a draft: approval is task T-001 in its `TASKS.md`, which then fits the expert guides to the service with `pmx-fit`. Do not commit for them.
+In the new project, interview the person for `product/PRODUCT.md` (problem and users, core flows, policies, out of scope), in `docsLanguage`. Leave it as a draft: approval is task T-001 of its task list (`scripts/pmx-task show` there), which then fits the expert guides to the service with `pmx-fit`. Do not commit for them.
 
 ## 4. Hand over
 
