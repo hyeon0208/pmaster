@@ -19,3 +19,4 @@ T-143: pmaster 위키 ③ 끝난 기능의 기획서. 주제 11개로 나누고 
 - 2026-12-30 확인: 완료 기준 4개, 위키·문서·작업 목록·CODEOWNERS·docs guard 시험, guard와 entry-points 시험, `npm run check:docs`와 `check:config`, 페이지에 적은 명령의 예 45개쯤을 판정 함수에 글로 넣어 봄
 - 2026-12-30 확인 못 함: 전체 테스트와 scripts/verify(실행기와 CI가 함)
 - 2026-12-30 확인 못 함: 페이지에 적은 배포 도구와 패키지 관리자의 명령을 실제로 실행한 결과
+- 2026-12-30 iteration 1: CI 실패. 원인: 새 시험 파일이 `temp-dir.mjs`를 불러오지 않아 모든 시험 파일을 보는 `every-test-loads-temp-dir`가 실패함. 불러오게 고침. `auto-handover-work/queue-next`의 시간 초과는 그 결과임: 시험 전체가 실패하면 그 결과를 다시 쓰지 않고(`main.mjs`의 `suite`) 완료 기준을 하나씩 돌리는데, 이 기준은 혼자 돌면 600초를 넘음(T-242에 이미 있음). 확인: `verify-temp-cleanup` 10개, `exact-test-names` 36개, `ci-in-parts` 20개, 완료 기준 4개 통과

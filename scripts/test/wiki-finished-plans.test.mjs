@@ -6,6 +6,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { collectDocs, INDEX, requiredDocs } from "../lib/docs-index.mjs";
+import "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const read = (rel) => readFileSync(path.join(repo, rel), "utf8");
