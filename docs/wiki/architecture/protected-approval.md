@@ -6,7 +6,7 @@ paths:
 ---
 # 보호 파일 변경 허락 창
 
-AI가 보호 소스 파일(`scripts/`, `.claude/`, `.github/`, `.githooks/`, `workflow.*.json`, lint·아키텍처 규칙)을 Edit·Write·MultiEdit로 고치면, guard는 막는 대신 Claude Code 허락 창을 띄우게 한다(PreToolUse `ask`). 창에는 Claude Code가 그 호출의 실제 diff를 보이고, guard는 경로·새 파일 여부·⚠(검사 장치 자체를 바꿀 때)를 `docsLanguage`로 붙인다. 승인 기록은 없다. 왜 이렇게 했는지는 `docs/adr/0007-protected-edits-asked-in-claude-code-prompt.md`.
+AI가 보호 소스 파일(`scripts/`, `.claude/`, `.github/`, `.githooks/`, `workflow.*.json`, lint·아키텍처 규칙)을 Edit·Write·MultiEdit로 고치면, guard는 막는 대신 Claude Code 허락 창을 띄우게 한다(PreToolUse `ask`). 창에는 Claude Code가 그 호출의 실제 diff를 보이고, guard는 경로·새 파일 여부·⚠(검사 장치 자체를 바꿀 때)를 `docsLanguage`로 붙인다. 승인 기록은 없다. 파일이 여러 개면 파일마다 창이 뜨고, AI가 쓴 글은 창에 넣지 않는다. 왜 이렇게 했는지와 버린 방법은 [guard에 관한 결정](../decisions/guard.md), `docs/adr/0007-protected-edits-asked-in-claude-code-prompt.md`.
 
 ## 흐름
 
@@ -47,6 +47,7 @@ flowchart TD
 ## 한계
 
 - guard를 거치지 않는 보호 파일 변경은 막지 못한다(기존 구멍). CODEOWNERS·CI가 잡는다.
+- 하위 폴더의 `.claude/`·`.githooks/`는 guard가 막지만 CODEOWNERS는 맨 위의 것만 덮는다(이 저장소에는 그런 파일이 없음).
 - 사람이 설치한 PermissionRequest hook·mod는 창에 대신 답할 수 있다. 그런 hook이 생기는 것은 guard가 지키는 범위 밖이다.
 - 창에는 `permissionDecisionReason`이 보이지 않았다(2026-12-16 실제 세션). 그래서 같은 글을 `systemMessage`로도 낸다.
 - `core-closure`는 소스 글에서 경로를 찾아 계산한 경로를 놓치고, `closure-by-running`은 입구를 한 번 돌려 그때 가지 않은 갈래와 `sh`나 셸의 절대 경로로 실행한 스크립트를 놓친다. 계산한 경로가 가지 않은 갈래에 있으면 둘 다 놓친다.
@@ -59,4 +60,4 @@ flowchart TD
 - "다시 묻지 않기"·허용 규칙이 hook의 `ask`를 건너뛰는지는 머지 전 사람 시험으로 본다.
 - auto 모드의 묻기에 분류기가 답하지 않는지, mod가 창을 건너뛰지 않는지는 코드로 확인할 수 없어 머지 전 사람 확인(T-023)에서 본다.
 
-원본: `docs/topics/protected-approval.md`(2026-12-26에 옮김)
+원본: `docs/topics/protected-approval.md`(2026-12-26에 옮김), `product/features/protected-approve/`, `product/features/protected-table/`의 기획서와 검토 기록(커밋 976190bd, 2026-12-30에 옮김)
