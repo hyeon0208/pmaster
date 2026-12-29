@@ -8,6 +8,7 @@ import path from "node:path";
 
 const own = realpathSync(mkdtempSync(path.join(tmpdir(), "pmt-")));
 process.env.TMPDIR = own;
+process.env.PMX_RECORDS_HOME = path.join(own, "records"); // the task lists of test projects never go to the person's own folder
 process.on("exit", () => {
   try {
     rmSync(own, { recursive: true, force: true, maxRetries: 3 });

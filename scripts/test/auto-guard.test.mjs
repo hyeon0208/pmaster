@@ -309,6 +309,7 @@ test("depends-why: prepare refuses depends without a reason and shows the reason
   const { dir, g } = repo();
   g("commit", "-q", "--allow-empty", "-m", "init");
   writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify({ docsLanguage: "ko" }));
+  writeFileSync(path.join(dir, "TASKS.md"), "# Tasks\n\n## Planned\n\n## In Progress\n\n## Completed\n");
   const home = tmp("ag-home-");
   const state = path.join(home, repoKey(dir));
   mkdirSync(state, { recursive: true });

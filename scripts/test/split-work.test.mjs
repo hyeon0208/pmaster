@@ -152,7 +152,7 @@ test("pr-order: asked for some tasks, only those are listed, also one without a 
   assert.match(entry(text, "T-011"), /no open pull request/);
   const unknown = run(["prs", "T-099"]);
   assert.equal(unknown.status, 1);
-  assert.match(unknown.stderr, /not in TASKS\.md: T-099/);
+  assert.match(unknown.stderr, /not in the task list: T-099/);
   assert.match(ok(project()(["prs"])), /No open pull request/);
   const landed = ok(project({ prs: [pr("feat/T-010-orders-api", { state: "MERGED" }), pr("feat/T-011-orders-ui")] })(["prs", "T-010", "T-011"]));
   assert.deepEqual(order(landed), ["T-011"]);

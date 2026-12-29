@@ -107,7 +107,7 @@ const ORDINARY_CHECKS = [
   "scripts/check-config.mjs", "scripts/check-docs.mjs", "scripts/check-private.mjs", "scripts/check-skills.mjs", "scripts/check-versions.mjs", "scripts/cross-review", "scripts/dev-up", "scripts/doctor", "scripts/mistakes", "scripts/pmx-init", "scripts/pmx-update",
   "scripts/prove-check", "scripts/worktree-deps", "scripts/lib/active-record.mjs", "scripts/lib/design-canvas.mjs", "scripts/lib/docs-guard.mjs", "scripts/lib/docs-index.mjs", "scripts/lib/gradle-versions.mjs", "scripts/lib/json-schema.mjs", "scripts/lib/mistakes.mjs",
   "scripts/lib/plan-gate.mjs", "scripts/lib/pr-body.mjs", "scripts/lib/prove-check.mjs", "scripts/lib/review/subscription.mjs", "scripts/lib/skills-hook.mjs", "scripts/lib/stage-line.mjs", "scripts/lib/state-file.mjs",
-  "scripts/lib/status-command.mjs", "scripts/lib/task-records.mjs", "scripts/lib/task-state.mjs",
+  "scripts/lib/status-command.mjs", "scripts/lib/task-records.mjs", "scripts/lib/task-state.mjs", "scripts/lib/task-lines.mjs", "scripts/lib/task-command.mjs", "scripts/lib/records-move.mjs", "scripts/pmx-task",
 ];
 
 test("risky-paths: code that decides a merge, login, permissions, payment, secrets and the database get two, a large change three", () => {
@@ -207,7 +207,7 @@ test("auto-default: autonomous work without a number uses the same default from 
   for (const reviewers of [undefined, null, "", "Default", "auto"]) assert.ok(rangeProblem({ reviewers }), `no number is not ${JSON.stringify(reviewers)}`);
   const text = leaderPrompt({ id: "T-1", title: "x" }, { ...run, lang: "ko" }, "auto/x");
   assert.match(text, /reviewers: default \(by 자율 작업/);
-  assert.match(text, /- <date> risky: <why>/);
+  assert.match(text, /pmx-task note ['"]risky: <why>['"]|note `risky: <why>`/);
 
   // The same count as scripts/review, never fewer than an earlier round, and the gate asks for it.
   const p = project();
@@ -282,7 +282,7 @@ test("default-texts: the settings, skills and documents tell the new default and
   assert.deepEqual(files.filter((f) => OLD.test(read(f))), [], "the old default");
   assert.deepEqual(files.filter((f) => !/risky work|위험한 작업|高风险/.test(read(f))), [], "the new one");
   const run = read(".claude/skills/pmx-run/SKILL.md");
-  assert.match(run, /- <date> risky: <why>/);
+  assert.match(run, /pmx-task note ['"]risky: <why>['"]|note `risky: <why>`/);
   assert.match(run, /reviewers: default/);
   const next = read("docs/adr/0002-autonomous-review-count-from-range.md").match(/^- Status: Superseded by (\d{4})\b/m)?.[1];
   assert.ok(next && readdirSync(path.join(repo, "docs/adr")).some((f) => f.startsWith(`${next}-`)), "docs/adr/0002 names the record that replaced it");

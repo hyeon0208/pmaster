@@ -59,7 +59,7 @@ const PMASTER = [
   "audit-run", "check-config.mjs", "check-docs.mjs", "check-private.mjs", "check-secrets", "check-skills.mjs",
   "check-versions.mjs", "compose-deploy", "cross-review", "dev-up", "doctor", "eval-skills",
   "land", "mistakes", "pmx-auto", "pmx-config", "pmx-init", "pmx-session",
-  "pmx-status", "pmx-update", "prove-check", "review", "verify", "worktree-deps",
+  "pmx-status", "pmx-task", "pmx-update", "prove-check", "review", "verify", "worktree-deps",
 ];
 
 test("owners-in-table: the CODEOWNERS lines and their order are what they were, in pmaster, without a backend or frontend, and adopted", () => {

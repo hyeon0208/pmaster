@@ -570,6 +570,7 @@ function startScreen(answers, lang) {
   const { dir } = project({ lang });
   const s = textOf(lang).start;
   assert.equal(onPrompt({ prompt: "/pmx-auto all", prompt_id: "p1", session_id: "s1" }, ATTENDED, dir), null);
+  writeFileSync(path.join(dir, "TASKS.md"), "# Tasks\n\n## Planned\n\n## In Progress\n\n## Completed\n");
   const file = path.join(tmp("awp-tasks-"), "tasks.json");
   writeFileSync(file, JSON.stringify({ tasks: [{ id: "T-1", title: "Login", why: "w" }], reviewers: "1" }));
   const r = spawnSync(process.execPath, [path.join(repoRoot, "scripts", "lib", "auto", "main.mjs"), "prepare", "--tasks", file, "--root", dir], { encoding: "utf8", env: process.env });

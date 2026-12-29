@@ -2,7 +2,7 @@
 // worktrees of a repository. Every test works in temp repositories with PMX_RECORDS_HOME in a temp folder.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { tempDir } from "./temp-dir.mjs";
@@ -370,6 +370,11 @@ test("merge-states 8: a task taken up again on its branch still has the commits 
   x.goes();
 });
 
+test("write-together 5: tests keep the records of their projects in their own temp folder", async () => {
+  const { recordsHome } = await import("../lib/records.mjs");
+  assert.ok(realpathSync(path.dirname(recordsHome())).startsWith(realpathSync(process.env.TMPDIR)), recordsHome());
+});
+
 test("own-task-only 5: a task whose branch was deleted can be given back when its folder is on another branch", () => {
   const x = project();
   const id = x.add("left");
@@ -397,6 +402,7 @@ test("approvals-in-pr 5: two tasks of one feature write in turns, and each keeps
   ok(x.task(["note", "approved: intent and acceptance (3 items) by kim"]));
   ok(x.task(["start", b], dir));
   ok(x.task(["note", "approval: design f"]));
+  ok(x.task(["note", "design: nothing to see"]));
   ok(x.task(["note", "decision: of b"], dir));
   ok(x.task(["note", "decision: of a"]));
   const { ownRecords } = await import("../lib/task-records.mjs");
@@ -407,7 +413,7 @@ test("approvals-in-pr 5: two tasks of one feature write in turns, and each keeps
   ok(x.task(["set", a, "feature", "g"]));
   const moved = ownRecords(read(x.folder(), "features/g/progress.md"), a);
   assert.match(moved, /of a/);
-  assert.doesNotMatch(moved, /approv/, "what was approved for f does not approve g");
+  assert.doesNotMatch(moved, /approv|design/, "what was approved or left out for f does not hold for g");
   // given back and started again after the other task wrote: its approvals are still its own
   ok(x.task(["note", "approved: acceptance (bug, 1 items) by kim"], dir));
   ok(x.task(["back", b, "--why", "later"], dir));

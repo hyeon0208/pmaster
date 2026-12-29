@@ -12,6 +12,7 @@ test("gl-reason: a gitleaks that ends without reading its input is named with th
   const log = path.join(tempDir("pmx-gl-"), "calls");
   const dir = tempProject({
     "workflow.config.json": JSON.stringify({ docsLanguage: "en", git: { mode: "custom", mergeInto: "main", needPR: true, autoCommit: true, autoPush: true } }),
+    "TASKS.md": "# Tasks\n\n## Planned\n\n## In Progress\n\n## Completed\n",
     ".github/pull_request_template.md": "## What\n",
   });
   write(dir, ".pmaster/pr/T-1.md", "x ".repeat(200_000)); // more than a pipe holds, so the write always fails

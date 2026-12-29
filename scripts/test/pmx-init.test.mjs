@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { QUESTIONS, normalize, visible } from "../lib/install/answers.mjs";
-import { planFiles, stripCiMarkers } from "../lib/install/install.mjs";
+import { planFiles, startList, stripCiMarkers } from "../lib/install/install.mjs";
 import { REQUIRED_CHECKS, githubPlan, printable, runPlan } from "../lib/install/github.mjs";
 import { choicesOf, defaultFolder, defaultIndex, projectsDir, saveProjectsDir, userConfigFile } from "../lib/install/wizard.mjs";
 import { tempDir } from "./temp-dir.mjs";
@@ -155,9 +155,10 @@ test("binary files are copied byte for byte and executables stay executable", ()
 
 test("start TASKS: In Progress empty, English headings, every task has verify", () => {
   for (const a of [DEFAULT, VARIANT]) {
-    const t = text(planFiles(a), "TASKS.md");
+    assert.equal(planFiles(a).has("TASKS.md"), false, "the list is in the records folder, not in the project");
+    const t = startList(a);
     assert.match(t, /^## Planned$/m);
-    assert.match(t, /## In Progress\n\n## Completed/);
+    assert.match(t, /## In Progress\n\n## Waiting for Merge\n\n## Completed/);
     const tasks = t.split("```")[2].split("\n").filter((l) => /^- \[ \] T-/.test(l));
     assert.ok(tasks.length >= 2);
     for (const l of tasks) assert.match(l, /-> verify: \S/);

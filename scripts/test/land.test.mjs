@@ -10,7 +10,7 @@ const ghLog = () => path.join(tempDir("pmx-gh-"), "calls");
 const ghStub = (log) => `echo "$@" >> ${log}\ncase "$1 $2" in "pr view") exit 1;; "pr create") echo https://github.com/o/r/pull/7;; esac`;
 
 function project(cfg) {
-  const dir = tempProject({ "workflow.config.json": JSON.stringify(cfg) });
+  const dir = tempProject({ "workflow.config.json": JSON.stringify(cfg), "TASKS.md": "# Tasks\n\n## Planned\n\n## In Progress\n\n## Completed\n" });
   const remote = tempDir("pmx-remote-");
   sh(remote, "git init -q --bare");
   sh(dir, `git remote add origin ${remote} && git push -q origin main 2>/dev/null; git update-ref refs/heads/main HEAD~0 2>/dev/null; true`);

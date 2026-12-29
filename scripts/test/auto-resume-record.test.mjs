@@ -960,7 +960,7 @@ test("restored-security-stays-local: a security finding, or one of no known pers
     const { p, x, id } = await resumedWith({ ...finding, perspective }, name);
     const open = name.startsWith("control");
     assert.ok(earlierTold(p).flat().includes(`- ${id}: TOLD-TITLE: TOLD-DETAIL (told.js)`), `${name}: the leader is told`);
-    assert.match(p.read("prompts"), /Write no security details in commit messages, TASKS\.md, progress\.md, the pull request text or SUMMARY/, name);
+    assert.match(p.read("prompts"), /Write no security details in commit messages, the task list, the progress record, the pull request text or SUMMARY/, name);
     assert.match(problems(p), /TOLD-TITLE/, `${name}: the report on this computer`);
     assert.equal(/TOLD-|told\.js/.test(issueOf(p)), open, `${name}: the issue`);
     assert.equal(/a security problem/.test(issueOf(p)), !open, `${name}: the issue says that there is one`);

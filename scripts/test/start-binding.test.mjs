@@ -29,6 +29,7 @@ function session(lang = "ko") {
   const dir = tmp("start-bind-");
   for (const a of [["init", "-q", "-b", "main"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "init", "--allow-empty"]]) assert.equal(spawnSync("git", a, { cwd: dir }).status, 0);
   writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify({ docsLanguage: lang, git: { autoMerge: true } }));
+  writeFileSync(path.join(dir, "TASKS.md"), "# Tasks\n\n## Planned\n\n## In Progress\n\n## Completed\n");
   const p = paths(stateDir(dir));
   const s = textOf(lang).start;
   assert.equal(onPrompt({ prompt: "/pmx-auto all", prompt_id: "p1", session_id: "s1" }, ATTENDED, dir), null);

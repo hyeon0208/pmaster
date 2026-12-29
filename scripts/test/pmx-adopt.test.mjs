@@ -156,7 +156,7 @@ test("--yes: only AGENTS.md, CLAUDE.md and .gitignore change, by added lines; th
     assert.match(plan, /## Local run\n[\s\S]*docker compose up -d --build/);
     assert.doesNotMatch(plan, /`scripts\/check-compose\.sh`/, "an app script in scripts/ does not become protected (adopt-root-package)");
     assert.match(plan, /`frontend\/e2e\/buy\.spec\.ts`/);
-    assert.match(readFileSync(path.join(dir, "TASKS.md"), "utf8"), /## In Progress\n\n## Completed/);
+    assert.ok(!existsSync(path.join(dir, "TASKS.md")), "the task list is in the records folder on this computer (local-tasks)");
     const agents = readFileSync(path.join(dir, "AGENTS.md"), "utf8");
     assert.match(agents, /the existing code is right; fix the reference/);
     assert.match(agents, /^## pmaster rules$/m);

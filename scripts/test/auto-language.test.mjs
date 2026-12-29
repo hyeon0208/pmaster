@@ -66,6 +66,7 @@ const answer = (dir, question, label) => onAnswer({ tool_name: "AskUserQuestion"
 function prepared(lang) {
   const r = repo(on(lang));
   assert.equal(ask(r.dir, "/pmx-auto all"), null);
+  writeFileSync(path.join(r.dir, "TASKS.md"), "# Tasks\n\n## Planned\n\n## In Progress\n\n## Completed\n");
   const file = path.join(tmp("auto-lang-tasks-"), "tasks.json");
   writeFileSync(file, JSON.stringify({ tasks: [{ id: "T-1", title: "Login", why: "w" }, { id: "T-2", title: "Cart", why: "w", depends: ["T-1"], dependsWhy: "needs login" }], notes: ["a note"], reviewers: "1-2" }));
   const out = spawnSync(process.execPath, [path.join(scripts, "lib", "auto", "main.mjs"), "prepare", "--tasks", file, "--root", r.dir], { encoding: "utf8", env: process.env });

@@ -46,15 +46,15 @@ test("prompt-author: the leader signs its records in the run's language, and eve
   const prompt = (lang) => leaderPrompt({ id: "T-1", title: "x", why: "y" }, { lang, words: "w", reviewers: "2-3" }, "b");
   for (const [lang, name] of [...Object.entries(NAMES), [undefined, NAMES.en], ["fr", NAMES.en]]) {
     const text = prompt(lang);
-    assert.ok(text.includes(`— <why> (by ${name})\``), `${lang} decision`);
-    assert.ok(text.includes(`approved: intent and acceptance (<n> items) by ${name}\``), `${lang} approval`);
+    assert.ok(text.includes(`— <why> (by ${name})"`), `${lang} decision`);
+    assert.ok(text.includes(`approved: intent and acceptance (<n> items) by ${name}"`), `${lang} approval`);
     assert.ok(text.includes(`\`Status: accepted by ${name} (not reviewed by a person)\``), `${lang} decision record`);
     assert.ok(text.includes(`reviewers: 2-3 (by ${name}, `), `${lang} reviewers`);
     for (const other of Object.values(NAMES).filter((n) => n !== name)) assert.ok(!text.includes(`by ${other}`), `${lang} has ${other}`);
     if (lang !== "ko") assert.doesNotMatch(text, HANGUL, `${lang}`);
 
-    const lines = [...text.matchAll(/`(- <date> (?:decision|approved|reviewers): [^`]*)`/g)]
-      .map((m) => m[1].replace("<date>", "2026-12-22").replace("<what was decided>", "keep it").replace("<why>", "small").replace("<n>", "3"));
+    const lines = [...text.matchAll(/`scripts\/pmx-task note "((?:decision|approved|reviewers): [^`]*)"`/g)]
+      .map((m) => `- 2026-12-22 ${m[1]}`.replace("<what was decided>", "keep it").replace("<why>", "small").replace("<n>", "3"));
     assert.equal(lines.length, 3, lines.join("\n"));
     const { dir, facts } = committed(lines);
     assert.deepEqual(facts.decisions, [{ what: "keep it", why: "small" }], `${lang}`);

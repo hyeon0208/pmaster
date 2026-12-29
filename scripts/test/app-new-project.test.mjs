@@ -193,6 +193,8 @@ function madeAt(src, tag, raw) {
 // The files a preview says it writes, deletes or asks about.
 const planned = (stdout) => stdout.split("\n").map((l) => /^ {2}(replace|add|delete|choose) (\S+)/.exec(l)).filter(Boolean).map(([, kind, file]) => ({ kind, file }));
 const inFolders = (files) => files.filter(({ file }) => /^(web|frontend|design|\.github\/workflows)\//.test(file) || file === ".github/CODEOWNERS");
+// The release after v2.1.0 also changed how CI finds the projects inside a project.
+const NEW_CI = { kind: "replace", file: ".github/workflows/ci.yml" };
 const INSTALL = /^ *\(cd (\S+) && npm ci\)$/gm;
 let released;
 const v210 = () => (released ??= releasedThenHere("v2.1.0", "v2.2.0"));
@@ -207,7 +209,7 @@ test("app-update: a React + Vite and a Next.js project of v2.1.0 keep their fold
     assert.equal(preview.status, 0, preview.stdout + preview.stderr);
     const files = planned(preview.stdout);
     assert.ok(files.length, preview.stdout);
-    assert.deepEqual(inFolders(files), [{ kind: "replace", file: "frontend/design/AGENTS.md" }], "only the design rules get their new wording, where they are");
+    assert.deepEqual(inFolders(files), [NEW_CI, { kind: "replace", file: "frontend/design/AGENTS.md" }], "only the design rules get their new wording, where they are");
 
     const done = update(proj, [...args, "--yes", digestOf(preview), "--accept-weaker"], { script });
     assert.equal(done.status, 0, done.stdout + done.stderr);
@@ -242,13 +244,13 @@ test("app-update: an older project keeps its places when a person lists its apps
   };
   const rules = { kind: "replace", file: "frontend/design/AGENTS.md" };
   write(proj, "workflow.config.json", list("frontend"));
-  assert.deepEqual(preview(), [rules], "listed where they are");
+  assert.deepEqual(preview(), [NEW_CI, rules], "listed where they are");
   git(proj, "rm", "-q", "frontend/design/AGENTS.md", "frontend/design/CLAUDE.md");
-  assert.deepEqual(preview().filter(({ kind, file }) => kind !== "choose" || !file.startsWith("frontend/design/")), [], "deleted rules do not come back in design/");
+  assert.deepEqual(preview().filter(({ kind, file }) => kind !== "choose" || !file.startsWith("frontend/design/")), [NEW_CI], "deleted rules do not come back in design/");
   git(proj, "mv", "frontend", "apps-shop");
   write(proj, "workflow.config.json", list("apps-shop"));
   write(proj, ".github/workflows/ci.yml", read(proj, ".github/workflows/ci.yml").replaceAll("cd frontend", "cd apps-shop"));
-  assert.deepEqual(preview().filter(({ file }) => !file.startsWith("frontend/design/")), [], "CI keeps installing the app where it is");
+  assert.deepEqual(preview().filter(({ file }) => !file.startsWith("frontend/design/")), [{ ...NEW_CI, kind: "choose" }], "the project's own CI, which installs the app where it is, is not replaced without asking");
 });
 
 test("app-update: a project made with web/ gets later updates in web/ and design/, also with one more app or without its list", () => {
@@ -287,7 +289,7 @@ test("app-update: a server-only project gets no design folder, and an older one 
   const older = madeAt(src, "v2.1.0", { ...SERVER, design: "ai" });
   const r = update(older, ["--project", older, "--source", src, "--to", "v2.2.0"], { script: path.join(src, "scripts/pmx-update") });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.deepEqual(inFolders(planned(r.stdout)), [{ kind: "replace", file: "frontend/design/AGENTS.md" }]);
+  assert.deepEqual(inFolders(planned(r.stdout)), [NEW_CI, { kind: "replace", file: "frontend/design/AGENTS.md" }]);
 });
 
 test("app-update: the settings of a project without the list do not get one", () => {

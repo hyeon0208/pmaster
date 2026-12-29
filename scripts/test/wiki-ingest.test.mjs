@@ -121,13 +121,13 @@ test("checked-and-landed: a fresh reviewer compares, and the records fit the gat
   assert.match(write_, /sub-agent.*fresh context.*missing.*added.*changed meaning/);
   assert.match(write_, /not.*`scripts\/review`.*another company/);
   assert.match(write_, /new branch/);
-  assert.match(write_, /Change only.*`docs\/wiki\/`.*`product\/PRODUCT\.md`.*`TASKS\.md`/);
+  assert.match(write_, /Change only.*`docs\/wiki\/`.*`product\/PRODUCT\.md`/);
   assert.match(write_, /`\.claude\/skills\/pmx-run\/SKILL\.md`.*section 4/);
 
   // The task line and the records as the skill gives them, in a project CI judges.
-  const lines = [...text().matchAll(/^ *```markdown\n([\s\S]*?)^ *```$/gm)].flatMap((m) => m[1].split("\n").map((l) => l.trim()));
-  const taskLine = lines.find((l) => l.startsWith("- [ ] "));
-  const records = lines.filter((l) => l.startsWith("- <date> "));
+  const said = (verb) => [...text().matchAll(new RegExp(`^ *scripts/pmx-task ${verb} "(.*)"$`, "gm"))].map((m) => m[1].replaceAll("\\`", "`"));
+  const taskLine = said("add").map((l) => `- [ ] <task id> ${l}`)[0];
+  const records = ["- <date> task: <task id>", ...said("note").map((l) => `- <date> ${l}`)];
   assert.ok(taskLine && records.length >= 2, "the skill shows the task line and the records");
   const fill = (l) => Object.entries({ date: "2026-12-25", "task id": "T-900", topic: "refund", n: "1", person: "kim", pages: PAGE }).reduce((s, [k, v]) => s.replaceAll(`<${k}>`, v), l);
   const root = tmp();
@@ -144,7 +144,7 @@ test("checked-and-landed: a fresh reviewer compares, and the records fit the gat
   assert.equal(decide({ tool_name: "Write", tool_input: { file_path: path.join(root, PAGE) } }, { root, cwd: root }), null, "the plan gate lets the pages be written");
 
   write(root, PAGE, "---\ndescription: 환불 기한\n---\n# 환불\n");
-  assert.match(write_, /`-> feature: wiki-<topic>`/);
+  assert.match(write_, /`scripts\/pmx-task set <task> feature wiki-<topic>`/);
   write(root, "TASKS.md", tasks("", `${line.replace("- [ ] ", "- [x] ")} -> feature: wiki-refund`));
   const progress = "product/features/wiki-refund/progress.md";
   write(root, progress, `# wiki-refund\n\n${records.map(fill).join("\n")}\n`);

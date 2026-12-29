@@ -114,7 +114,7 @@ test("tpl-keep: a project's own template stays, and pmaster's stay managed over 
 const FILLED = "> **Summary:** parents can move a lesson\n\n## Look here\n\nUse `<!-- x -->` in a page.\n\n```html\n<!-- kept -->\n```\n";
 const TEXT = ".pmaster/pr/T-1.md";
 function landProject(gitCfg, files = { [PR]: from("en", PR) }) {
-  const dir = tempProject({ "workflow.config.json": JSON.stringify({ docsLanguage: "en", git: { mode: "custom", mergeInto: "main", needPR: true, autoCommit: true, autoPush: true, ...gitCfg } }), ...files });
+  const dir = tempProject({ "workflow.config.json": JSON.stringify({ docsLanguage: "en", git: { mode: "custom", mergeInto: "main", needPR: true, autoCommit: true, autoPush: true, ...gitCfg } }), "TASKS.md": "# Tasks\n\n## Planned\n\n## In Progress\n\n## Completed\n", ...files });
   const remote = tmp();
   sh(remote, "git init -q --bare -b main");
   sh(dir, "git remote add origin " + remote + " && git push -q origin main");
@@ -125,7 +125,7 @@ function landProject(gitCfg, files = { [PR]: from("en", PR) }) {
 // gh stand-in: keeps the text it was given; open: a pull request is already there. leak: gitleaks finds a secret.
 function land({ dir, remote }, args, { open = false, leak = false } = {}) {
   const log = tmp();
-  const gh = 'for a in "$@"; do [ "$prev" = --body ] && printf "%s" "$a" > ' + log + '/body; prev=$a; done\necho "$1 $2" >> ' + log + '/calls\ncase "$1 $2" in "pr view") ' + (open ? "echo https://example.com/pull/7" : "exit 1") + ';; "pr create"|"pr edit") echo https://example.com/pull/7;; esac';
+  const gh = 'for a in "$@"; do [ "$prev" = --body ] && printf "%s" "$a" > ' + log + '/body; prev=$a; done\necho "$1 $2" >> ' + log + '/calls\ncase "$1 $2" in "pr view") ' + (open ? `echo '{"url":"https://example.com/pull/7","state":"OPEN","body":""}'` : "exit 1") + ';; "pr create"|"pr edit") echo https://example.com/pull/7;; esac';
   const stubs = { gh, ...(leak ? { gitleaks: 'case "$1" in stdin) cat > /dev/null; exit 3;; esac; exit 0' } : {}) };
   const r = sh(dir, "scripts/land --message 'feat: x' " + args, { PATH: fakeBin(stubs), CI: "", GITHUB_BASE_REF: "", GITHUB_STEP_SUMMARY: "" });
   const get = (f) => (existsSync(path.join(log, f)) ? readFileSync(path.join(log, f), "utf8") : "");
