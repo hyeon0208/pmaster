@@ -1,0 +1,73 @@
+{
+  "feature": "guard-missed-commands",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "guard-publish",
+      "description": "재현: pnpm, yarn, bun의 publish와, 옵션이 앞에 온 npm publish를 막는다 (고치기 전: 통과)",
+      "steps": [
+        "guard의 판정 함수에 글자만 넣는다. 명령은 실행하지 않는다",
+        "pnpm publish, pnpm -r publish, pnpm --filter web publish, yarn publish, bun publish, npm --prefix x publish, npm -w web publish, yarn workspace web npm publish, yarn workspaces foreach -A npm publish, corepack pnpm@9 publish를 막는다",
+        "pnpm run publish-docs, pnpm run publish, pnpm -r run publish, npm run publish, npm --if-present run publish, yarn workspace web build, bun test는 통과한다"
+      ],
+      "verify": "node --test --test-name-pattern '^guard-publish' scripts/test/guard.test.mjs"
+    },
+    {
+      "id": "guard-deploy-tools",
+      "description": "wrangler와 netlify의 배포를 미리보기까지 막고, 배포 도구의 하위 명령 앞에 값이 있는 옵션이 와도 막는다 (고치기 전: 통과)",
+      "steps": [
+        "wrangler deploy, publish, pages deploy, versions upload, versions deploy, triggers deploy, rollback, delete, preview, secret put, secret delete, secret bulk를 막는다. npx wrangler@4 deploy와 옵션이 앞에 온 꼴도 막는다",
+        "netlify deploy, netlify deploy --prod, npx netlify-cli deploy, ntl deploy를 막는다",
+        "wrangler deploy --dry-run은 통과하고 --dry-run=false, --dry-run false, --dry-run --dry-run=false, --dry-run --no-dry-run, -- --dry-run, rollback --dry-run은 막는다",
+        "kubectl -n prod apply, helm -n prod upgrade, vercel --cwd web deploy, vercel --cwd web, vercel ./web, vercel --target production, docker --context x push, docker image push를 막는다",
+        "wrangler dev, wrangler tail, wrangler secret list, wrangler versions list, netlify dev, netlify status, kubectl -n prod get pods, vercel --debug ls, docker --context x build는 통과한다"
+      ],
+      "verify": "node --test --test-name-pattern '^guard-deploy-tools' scripts/test/guard.test.mjs"
+    },
+    {
+      "id": "guard-patch-outside",
+      "description": "프로젝트 밖의 폴더에서 준 패치도 읽어, 프로젝트의 보호 파일에 쓰면 막는다 (고치기 전: 통과)",
+      "steps": [
+        "프로젝트를 담은 폴더에서 patch와 git apply로 프로젝트의 보호 파일을 고치는 패치를 주면 막고, 보통 파일이면 통과한다",
+        "다른 폴더에서 준 패치의 대상이 ..나 절대 경로로 프로젝트의 보호 파일을 가리키면 막는다",
+        "프로젝트를 담은 폴더에서 파이프로 받았거나 읽을 수 없는 패치, 읽어도 쓰는 파일을 찾을 수 없는 패치는 막는다. Index: 줄만 있는 패치도 그 이름으로 판정한다",
+        "다른 저장소나 임시 폴더에 주는 패치는 파이프, 없는 파일, 그쪽의 scripts/verify까지 모두 통과한다",
+        "파일이 3,000개인 패치와 옵션이 많은 명령도 정한 CPU 시간 안에 판정한다"
+      ],
+      "verify": "node --test --test-name-pattern '^guard-patch-outside' scripts/test/guard.test.mjs"
+    },
+    {
+      "id": "guard-patch-folder",
+      "description": "패치를 줄 폴더를 어떤 꼴로 적어도 도구가 읽는 대로 읽는다 (고치기 전: 통과)",
+      "steps": [
+        "patch의 -d <폴더>, -d<폴더>, --directory=<폴더>, --dir <폴더>, -Nd <폴더>, 여러 번 쓴 -d가 보호 폴더를 가리키면 막고 다른 폴더면 통과한다",
+        "-i로 준 패치 파일은 -d의 폴더에서 찾는다",
+        "링크 뒤에 ..를 쓴 폴더는 patch -d, git -C, cd -P에서 링크가 가리키는 곳의 부모로 읽는다",
+        "git apply --directory를 줄여 쓰거나 여러 번 써도 바르게 읽고, diff --git 줄이 없는 패치는 지금 폴더로도 본다. patch에 -p가 없으면 가능한 깊이를 모두 본다",
+        "patch의 -o나 -r이 보호 파일을 가리키면 막는다"
+      ],
+      "verify": "node --test --test-name-pattern '^guard-patch-folder' scripts/test/guard.test.mjs"
+    },
+    {
+      "id": "guard-rare-runners",
+      "description": "arch, doas, watch, flock, script, corepack 뒤의 명령을 그냥 쓴 것과 같은 규칙으로 막는다 (고치기 전: 통과)",
+      "steps": [
+        "도구마다 옵션 없이, 값이 있는 옵션을 넣어 쓰고 그 뒤에 배포, main push, --no-verify 커밋, 보호 파일 쓰기, 임시 폴더 밖의 rm -rf를 넣으면 막는다",
+        "명령을 글로 준 watch '…', flock <파일> -c '…', script -qc '…' <파일>도 막는다",
+        "script가 덮어쓰는 파일이 보호 파일이면 막는다. arch -d CLAUDECODE와 arch -c 뒤의 커밋도 env처럼 막는다",
+        "이 도구 뒤의 평소 명령과, 명령 없이 쓴 arch, script out.txt, flock -n 9, corepack enable은 통과한다"
+      ],
+      "verify": "node --test --test-name-pattern '^guard-rare-runners' scripts/test/guard.test.mjs"
+    },
+    {
+      "id": "guard-workspace-folder",
+      "description": "npm과 pnpm의 워크스페이스 옵션이 가리킨 폴더에서도 뒤의 명령을 판정한다 (고치기 전: 통과)",
+      "steps": [
+        "npm exec -w <폴더>, npm --workspace=<폴더> exec, pnpm --filter ./<폴더> exec, pnpm -F '{<폴더>}' exec 뒤에서(옵션을 여러 번 써도) 그 폴더 기준으로 보호 파일에 쓰면 막는다",
+        "원래 폴더 기준으로 보호 파일에 쓰는 것도 계속 막는다",
+        "그 폴더의 보통 파일에 쓰는 명령은 통과한다"
+      ],
+      "verify": "node --test --test-name-pattern '^guard-workspace-folder' scripts/test/guard.test.mjs"
+    }
+  ]
+}

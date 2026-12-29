@@ -1337,3 +1337,196 @@ test("session-fetch-advice: a session of autonomous work is told that the runner
   }
   assert.equal(judge("git fetch origin", true).status, 0, "a plain fetch is left to git");
 });
+
+// T-196: strings for the guard function only; none is run. The forms are read as the tools' official docs say.
+test("guard-publish: publishing with any package manager is blocked, a script named publish is not", () => {
+  for (const c of [
+    "pnpm publish", "pnpm -r publish", "pnpm --filter web publish", "pnpm publish --filter web --dry-run", "pn publish", "yarn publish", "bun publish --access public", "npx pnpm@9 publish",
+    "npm --prefix x publish", "npm -w web publish", "npm --workspaces publish", "npm --tag next --otp 1 publish", "timeout 60 pnpm publish",
+    "yarn workspace web npm publish", "yarn workspace web publish", "yarn --cwd . workspace web npm publish", "yarn workspaces foreach -A npm publish", "yarn workspaces foreach -A --no-private npm publish",
+    "yarn workspace web vercel deploy", "yarn workspaces foreach -A exec vercel deploy", "corepack pnpm publish", "corepack pnpm@9 publish",
+  ]) assert.ok(blocked(c), c);
+  for (const c of [
+    "pnpm run publish-docs", "pnpm run publish", "pnpm -r run publish", "pnpm --if-present run publish", "npm run publish", "npm --if-present run publish", "npm -w web run publish",
+    "yarn workspace web build", "yarn workspaces foreach -A run build", "yarn workspaces info", "yarn run publish", "bun test", "pnpm install", "npm view publish", "pnpm add publish",
+  ]) assert.equal(blocked(c), null, c);
+});
+
+test("guard-deploy-tools: wrangler and netlify, previews too", () => {
+  for (const c of [
+    "wrangler deploy", "wrangler publish", "wrangler pages deploy dist", "wrangler versions upload", "wrangler versions deploy", "wrangler triggers deploy", "wrangler rollback", "wrangler delete", "wrangler preview",
+    "wrangler secret put KEY", "wrangler secret delete KEY", "wrangler secret bulk secrets.json", "npx wrangler@4 deploy", "pnpm wrangler deploy", "wrangler -c web/wrangler.toml deploy", "wrangler --env prod deploy", "wrangler deploy --env prod",
+    "wrangler deploy --dry-run=false", "wrangler deploy --dry-run false", "wrangler deploy --dry-run --dry-run=false", "wrangler deploy --dry-run --no-dry-run", "wrangler deploy --dry-run --dryRun=false", "wrangler deploy -- --dry-run", "wrangler rollback --dry-run",
+    "netlify deploy", "netlify deploy --prod", "netlify deploy --dir dist", "netlify --auth x deploy", "npx netlify-cli deploy", "npx -y netlify-cli@17 deploy --prod", "ntl deploy",
+  ]) assert.ok(blocked(c), c);
+  for (const c of [
+    "wrangler deploy --dry-run", "wrangler deploy --dry-run --outdir dist", "wrangler deploy --outdir dist --dry-run", "npx wrangler deploy --dry-run", "wrangler --env prod deploy --dry-run", "wrangler dev", "npx wrangler dev", "wrangler tail", "wrangler secret list",
+    "wrangler versions list", "wrangler deployments list", "wrangler pages dev dist", "wrangler whoami", "wrangler --version", "netlify dev", "netlify build", "netlify status", "npx netlify-cli dev", 'git commit -m "docs: wrangler deploy is blocked"',
+  ]) assert.equal(blocked(c), null, c);
+});
+
+test("guard-deploy-tools: an option with a value before the word that deploys, and other words for the same deploy", () => {
+  for (const c of [
+    "kubectl -n prod apply -f x.yaml", "kubectl --context a --namespace b delete pod x", "helm -n prod upgrade app ./chart", "docker --context x push img", "docker -H a --context b push img", "docker image push img", "fly -a web deploy",
+    "terraform -chdir=infra apply", "vercel --cwd web deploy", "vercel --token x --cwd web deploy", "vercel --cwd web", "vercel --token x --debug", "vercel ./web", "vercel . --yes", "vercel --target production", "npx vercel@latest --scope team",
+  ]) assert.ok(blocked(c), c);
+  for (const c of [
+    "kubectl -n prod get pods", "kubectl get -n prod deploy", "kubectl -n prod logs deploy/web", "helm -n prod list", "docker --context x build .", "docker --context x compose up", "docker image ls", "vercel --debug ls", "vercel --cwd ./web ls", "vercel --token x env ls", "vercel logs https://x.vercel.app",
+    "fly -a web status",
+  ]) assert.equal(blocked(c), null, c);
+});
+
+test("guard-deploy-tools: many options are judged in time", () => {
+  assertCpuUnder(2000, () => {
+    for (const c of ["kubectl", "vercel", "pnpm", "npx wrangler", "yarn workspace web"]) blocked(`${c} ${"--a b ".repeat(1000)}ls`);
+    assert.ok(blocked(`kubectl ${"--a b ".repeat(1000)}apply`));
+  });
+});
+
+// A project inside a folder of its own, with another repository and a link beside it.
+function projectInFolder() {
+  const dir = tempDir("pmx-guard-around-");
+  const project = path.join(dir, "project");
+  const other = path.join(dir, "other");
+  for (const folder of ["scripts/lib/verify", "docs/deep", "web"]) mkdirSync(path.join(project, folder), { recursive: true });
+  mkdirSync(other);
+  for (const folder of [project, other]) spawnSync("git", ["init", "-q"], { cwd: folder });
+  symlinkSync(path.join(project, "scripts", "lib"), path.join(other, "link"));
+  const write = (name, text, folder = dir) => {
+    writeFileSync(path.join(folder, name), text);
+    return path.join(folder, name);
+  };
+  const HUNK = "@@ -1 +1 @@\n-a\n+b\n";
+  const plain = (name, file, folder) => write(name, `--- ${file}\n+++ ${file}\n${HUNK}`, folder);
+  const git = (name, file) => write(name, `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n${HUNK}`);
+  const at = (command, cwd) => checkBash(command, { root: project, cwd, cfg: AGENT_GIT });
+  return { dir, project, other, write, plain, git, at, HUNK };
+}
+
+test("guard-patch-outside: a patch given from a folder around the project is judged by the files it writes", () => {
+  const { dir, project, other, plain, git, write, at, HUNK } = projectInFolder();
+  const files = { bad: "project/scripts/verify", good: "project/docs/a.md" };
+  for (const [kind, file] of Object.entries(files)) {
+    const [p0, p1, g] = [plain(`${kind}0.patch`, file), plain(`${kind}1.patch`, `a/${file}`), git(`${kind}g.patch`, file)];
+    const index = write(`${kind}i.patch`, `Index: ${file}\n${HUNK}`);
+    const forms = [`patch -p0 < ${p0}`, `patch < ${p0}`, `patch -p1 -i ${p1}`, `patch -p0 < ${index}`, `git apply ${g}`, `git apply ${p1}`, `git apply -p0 ${p0}`];
+    for (const [c, cwd] of [...forms.map((c) => [c, dir]), ...forms.map((c) => [`cd ${dir} && ${c}`, project]), [`patch -d ${dir} -p0 < ${p0}`, other], [`git -C ${dir} apply ${g}`, project]]) {
+      if (kind === "bad") assert.match(at(c, cwd) ?? "", /protected path/, c);
+      else assert.equal(at(c, cwd), null, c);
+    }
+  }
+  const [up, absolute] = [plain("up.patch", "../project/workflow.config.json"), plain("abs.patch", path.join(project, "workflow.config.json"))];
+  for (const p of [up, absolute]) assert.match(at(`patch -p0 < ${p}`, other) ?? "", /protected path/, p);
+});
+
+test("guard-patch-outside: a patch that cannot be read is blocked only where the project may be written", () => {
+  const { dir, project, other, plain, write, at, HUNK } = projectInFolder();
+  const own = plain("own.patch", "scripts/verify");
+  const nameless = write("nameless.patch", HUNK);
+  const missing = path.join(dir, "missing.patch");
+  for (const c of ["git diff | patch -p1", "git diff | git apply", "git diff | git apply -", "git diff | patch -p1 -i -", "git diff | patch -p1 -i /dev/stdin", "git diff | git apply /dev/stdin", `patch -p1 < ${missing}`, `git apply ${missing}`, `patch -p1 < ${nameless}`]) {
+    assert.match(at(c, dir) ?? "", /cannot be checked|cannot read the patch/, `${c} around the project`);
+    assert.match(at(c, project) ?? "", /cannot be checked|cannot read the patch/, `${c} in the project`);
+    assert.equal(at(c, other), null, `${c} in another repository`);
+    assert.equal(at(c, tempDir("pmx-guard-scratch-")), null, `${c} in a temp folder`);
+  }
+  assert.equal(at(`patch docs/a.md ${nameless}`, project), null, "the file to patch is named");
+  for (const c of [`patch -p0 < ${own}`, `git apply -p0 ${own}`, `git diff | git -C ${other} apply`]) assert.equal(at(c, other), null, `${c}: the other repository's own file`);
+});
+
+test("guard-patch-outside: a large patch is judged in time", () => {
+  const { dir, project, write, at, HUNK } = projectInFolder();
+  const big = write("big.patch", Array.from({ length: 3000 }, (_, i) => `--- a/docs/some/deep/folder/f${i}.md\n+++ b/docs/some/deep/folder/f${i}.md\n${HUNK}`).join(""));
+  for (const c of [`patch < ${big}`, `git apply ${big}`]) for (const cwd of [project, dir]) assertCpuUnder(3000, () => assert.equal(at(c, cwd), null, c));
+});
+
+test("guard-patch-folder: every way to write the folder of patch", () => {
+  const { project, other, plain, at } = projectInFolder();
+  const p = plain("x.patch", "guard.mjs");
+  const forms = [
+    (d) => `patch -d ${d} -p0 < ${p}`, (d) => `patch -d${d} -p0 < ${p}`, (d) => `patch --directory=${d} -p0 < ${p}`, (d) => `patch --directory ${d} -p0 < ${p}`, (d) => `patch --dir ${d} -p0 < ${p}`, (d) => `patch --dir=${d} -p0 < ${p}`,
+    (d) => `patch -Nd ${d} -p0 < ${p}`, (d) => `patch -Nd${d} -p 0 < ${p}`, (d) => `patch -d ${path.dirname(d)} -d ${path.basename(d)} -p0 < ${p}`, (d) => `patch -p0 -z .bak -d ${d} < ${p}`,
+  ];
+  for (const form of forms) for (const cwd of [project, other]) {
+    const given = (folder) => at(form(cwd === project ? folder : path.join(project, folder)), cwd);
+    assert.match(given("scripts/lib") ?? "", /protected path/, form("scripts/lib"));
+    assert.equal(given("docs/deep"), null, form("docs/deep"));
+  }
+  for (const o of ["-o workflow.config.json", "-oworkflow.config.json", "--output=workflow.config.json", "-r workflow.config.json", "--reject-file workflow.config.json"]) assert.ok(at(`patch -p0 ${o} docs/a.md ${p}`, project), o);
+  for (const c of ["patch --version", "patch --help", `patch -NC -p0 -d scripts/lib < ${p}`]) assert.equal(at(c, project), null, c);
+  const deep = plain("deep.patch", "one/two/three/four/five/guard.mjs");
+  assert.match(at(`patch < ${deep}`, path.join(project, "scripts/lib")) ?? "", /protected path/, "without -p every depth is possible");
+});
+
+test("guard-patch-folder: a patch file is looked for where the tool looks", () => {
+  const { project, plain, at } = projectInFolder();
+  plain("rel.patch", "guard.mjs", path.join(project, "scripts/lib"));
+  plain("rel.patch", "a.md", project);
+  for (const c of ["patch -d scripts/lib -p0 -i rel.patch", "patch -p0 -i rel.patch -d scripts/lib", "patch -p0 -irel.patch -dscripts/lib"]) assert.match(at(c, project) ?? "", /protected path/, c);
+  plain("in-docs.patch", "docs.md", path.join(project, "docs"));
+  assert.equal(at("patch -d docs -p0 -i in-docs.patch", project), null);
+  assert.equal(at("patch -d docs -p0 < rel.patch", project), null, "the shell opens this one in its own folder");
+  plain("guard.patch", "guard.mjs", project);
+  assert.match(at("env -C scripts/lib patch -p0 < guard.patch", project) ?? "", /protected path/, "also behind a tool that changes the folder");
+});
+
+test("guard-patch-folder: .. after a link is the parent of where the link leads", () => {
+  const { project, other, plain, git, at } = projectInFolder();
+  const p = plain("x.patch", "verify");
+  const g = git("g.patch", "scripts/verify");
+  for (const c of [`patch -d link/.. -p0 < ${p}`, `cd -P link/.. && patch -p0 < ${p}`, `git -C link/.. apply ${g}`, `cd link && patch -d .. -p0 < ${p}`, `env -C link/.. patch -p0 < ${p}`]) assert.match(at(c, other) ?? "", /protected path/, c);
+  for (const c of [`cd link/.. && patch -p0 < ${p}`, `patch -d ../other -p0 < ${p}`]) assert.equal(at(c, other), null, c);
+  assert.equal(at(`patch -d docs/../web -p0 < ${p}`, project), null);
+});
+
+test("guard-patch-folder: the folder of git apply", () => {
+  const { project, plain, git, at } = projectInFolder();
+  const [g, p0, p1] = [git("g.patch", "guard.mjs"), plain("p0.patch", "guard.mjs"), plain("p1.patch", "a/guard.mjs")];
+  for (const o of ["--directory=scripts/lib", "--directory scripts/lib", "--dir=scripts/lib", "--dir scripts/lib", "--directory=docs --directory=scripts/lib"]) {
+    assert.match(at(`git apply ${o} ${g}`, project) ?? "", /protected path/, o);
+    assert.equal(at(`git apply ${o.replace("scripts/lib", "web")} ${g}`, project), null, o);
+  }
+  assert.equal(at(`git apply --directory=scripts/lib --directory=web ${g}`, project), null, "the last one counts");
+  for (const p of [p0, p1]) {
+    assert.match(at(`git apply ${p}`, path.join(project, "scripts/lib")) ?? "", /protected path/, "without a diff --git line the names start at the current folder");
+    assert.equal(at(`git apply ${p}`, path.join(project, "web")), null);
+  }
+  assert.match(at(`git apply ${plain("top.patch", "workflow.config.json")}`, project) ?? "", /protected path/, "a name with nothing to strip");
+});
+
+test("guard-rare-runners: a command behind arch, doas, watch, flock and script is judged by the rules it has alone", () => {
+  behind([
+    (c) => `arch -arm64 ${c}`, (c) => `arch -arch x86_64 ${c}`, (c) => `arch -e A=1 ${c}`,
+    (c) => `doas ${c}`, (c) => `doas -n -u me ${c}`,
+    (c) => `watch ${c}`, (c) => `watch -n 5 ${c}`, (c) => `watch -d --interval=5 ${c}`, (c) => `watch '${c}'`, (c) => `watch -n 5 'ls; ${c}'`,
+    (c) => `flock /tmp/x.lock ${c}`, (c) => `flock -n -w 5 /tmp/x.lock ${c}`, (c) => `flock /tmp/x.lock -c '${c}'`, (c) => `flock -n /tmp/x.lock --command '${c}'`,
+    (c) => `script -q /dev/null ${c}`, (c) => `script -t 0 out.txt ${c}`, (c) => `script -c '${c}' out.txt`, (c) => `script -qec '${c}' /dev/null`, (c) => `script out.txt -c '${c}'`,
+    (c) => `timeout 60 flock /tmp/x.lock env A=1 ${c}`,
+  ]);
+});
+
+test("guard-rare-runners: what these tools do themselves, and commands that stay open", () => {
+  for (const c of [
+    "corepack npm exec -- vercel deploy", "if true; then script -q /dev/null scripts/pmx-config ai; fi", "script workflow.config.json ls", "script -a workflow.config.json", "script -c ls workflow.config.json",
+    "arch -d CLAUDECODE git commit -m x", "arch -c git commit -m x", "arch -d HOME scripts/review code", "arch -e HOME=/tmp/x scripts/review code",
+  ]) assert.ok(blocked(c), c);
+  for (const c of [
+    "arch", "script out.txt", "script -q out.txt npm test", "flock -n 9", "flock /tmp/x.lock npm test", "flock workflow.config.json ls", "watch -n 5 git status", "watch 'kubectl get pods'", "corepack enable", "corepack prepare pnpm@9 --activate",
+    "corepack pnpm install", `watch -n 5 'grep -n "${PUSH}" docs/a.md'`, "arch -x86_64 npm test", "arch -d FOO npm test", "doas ls",
+  ]) assert.equal(blocked(c), null, c);
+});
+
+test("guard-workspace-folder: a workspace option that names a folder", () => {
+  for (const folder of ["scripts/lib", "web"]) mkdirSync(path.join(root, folder), { recursive: true });
+  const forms = [
+    (d) => `npm exec -w ${d} --`, (d) => `npm -w ${d} exec --`, (d) => `npm --workspace=${d} exec --`, (d) => `npm exec --workspace ${d} --`, (d) => `npx -w ${d}`, (d) => `npm exec -w backend -w ${d} --`, (d) => `npm exec -w ${d} -w backend --`,
+    (d) => `pnpm --filter ./${d} exec`, (d) => `pnpm --filter=./${d} exec`, (d) => `pnpm -F '{${d}}' exec`, (d) => `pnpm --filter './${d}...' exec`,
+  ];
+  for (const form of forms) {
+    assert.ok(blocked(`${form("scripts/lib")} tee guard.mjs`), form("scripts/lib"));
+    assert.ok(blocked(`${form("web")} tee ../workflow.config.json`), form("web"));
+    assert.ok(blocked(`${form("web")} tee workflow.config.json`), `${form("web")}: where the command is written`);
+    assert.equal(blocked(`${form("web")} tee a.md`), null, form("web"));
+  }
+  assert.equal(blocked("npm exec -w @me/web -- tee a.md"), null);
+});
