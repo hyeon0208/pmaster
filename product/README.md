@@ -7,7 +7,7 @@ Product documents for the service built from this template.
 - `features/<feature>/`: one folder per feature.
   - `intent.md`: what and why, success criteria
   - `acceptance.json`: 3 to 10 core behaviors that must pass before the feature counts as done (format below). A bug fix that is not part of an existing feature may use `"kind": "bug"` with 1 to 10 items, the reproduction first
-  - `progress.md`: one line per iteration: `- <date> <what changed> → <verdict before> → <verdict after> (human interventions: <n>, <cause>)`
+  - `progress.md`: one line per iteration: `- <date> <what changed> → <verdict before> → <verdict after> (human interventions: <n>, <cause>)`. A task starts with `- <date> task: <task id> (feature|bug|refactor|other)`; a finished feature or bug has `- <date> wiki: <page>, <page>` or `- <date> wiki: none, <why>` under it
 
 ### `acceptance.json`
 

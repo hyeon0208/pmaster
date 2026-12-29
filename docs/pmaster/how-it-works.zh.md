@@ -66,6 +66,7 @@ pmaster 创建和使用的所有文档与文件（谁写、何时读、是否进
 | red 检查 | 新项在添加它的提交中已经通过；未提交时（`git.autoCommit` 为 false）：没有一次先前的 verify 运行以相同测试看到它失败就通过了（标准和测试先于代码） |
 | 已批准的标准 | 基准上的某项被修改或删除 |
 | `TASKS.md` 的任务编号 | 本次修改把一个编号用在第二条任务上；基准上已经重复的编号只作提示 |
+| 本次变更完成的任务的 Wiki 记录 | 功能或缺陷任务没有在 `progress.md` 中写明改了哪些 Wiki 页面（`wiki: <页面>, <页面>`，页面须存在且在本次变更中有改动），或为什么不用改（`wiki: none, <原因>`）。`task:` 行没有写类型时只作提示；没有开启 pmaster 文档检查的项目不检查。只运行这一项：`node scripts/lib/verify/wiki-record.mjs` |
 | 测试数量 | 某测试文件的测试比基准少或跳过更多；字符串或注释中的测试不计入 |
 
 如果没有任何基准分支与当前工作有共同的提交（历史被截断的克隆、本地没有 `main` 或 `dev`），就无法比较已提交的变更。检查照常运行，有失败时仍为 NOT VERIFIED；没有失败时判定为 INCONCLUSIVE，报告会说明如何取得基准：`git fetch --unshallow`、获取或创建该分支，或仅对这一次运行使用 `--base <分支或提交>`。Stop hook 和 `scripts/land` 需要该分支本身：如果它在 origin 上用的是别的名称，`git remote set-head origin -a` 会告诉 git 是哪个分支。只有还没有任何提交的仓库才会在没有基准的情况下判定。此时 `scripts/prove-check` 也不证明任何内容。

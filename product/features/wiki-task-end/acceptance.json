@@ -1,0 +1,59 @@
+{
+  "feature": "wiki-task-end",
+  "items": [
+    {
+      "id": "record-needed",
+      "description": "이 변경에서 끝낸 기능이나 버그 작업에 위키 기록이 없으면 검사가 실패하고, 적을 줄을 알려 준다",
+      "steps": [
+        "종류가 feature나 bug인 작업을 끝냈는데 그 작업의 wiki 줄이 없으면 scripts/verify가 NOT VERIFIED이고 작업 번호, 고칠 파일, 두 가지 모양을 알려 준다",
+        "커밋하지 않은 변경에서도, 저장소 안의 하위 프로젝트에서도 같다",
+        "같은 기능의 다른 작업이 적은 wiki 줄은 세지 않는다",
+        "기준 브랜치의 TASKS.md에 없던 번호가 바로 끝난 것으로 적혀도 같다",
+        "종류는 그 작업의 모든 task 줄에서 찾는다: 사이에 다른 작업이 있거나, 뒤에 종류 없는 줄이나 (other)를 더해도 검사한다"
+      ],
+      "verify": "node --test --test-name-pattern '^record-needed:' scripts/test/wiki-task-end.test.mjs"
+    },
+    {
+      "id": "record-true",
+      "description": "적은 페이지는 정해진 자리에 있고 이 변경에서 바뀐 것이어야 하며, 고칠 것이 없으면 이유가 있어야 한다",
+      "steps": [
+        "바뀐 위키 페이지, 결정 기록, 용어집, PRODUCT.md, 주제 문서를 적으면 통과한다",
+        "없는 파일, 바뀌지 않은 페이지, 다른 자리의 파일, 자동 목차, README, 프로젝트 밖의 경로가 하나라도 있으면 실패하고 그 경로를 알려 준다",
+        "none과 이유는 통과하고, 이유가 비었거나 보이지 않는 문자뿐이거나 틀의 글 그대로면 실패한다"
+      ],
+      "verify": "node --test --test-name-pattern '^record-true:' scripts/test/wiki-task-end.test.mjs"
+    },
+    {
+      "id": "not-blocked",
+      "description": "먼저 시작한 작업, 구조 정리, 도중인 작업, 이미 끝나 있던 작업은 막지 않는다",
+      "steps": [
+        "task 줄에 종류가 없거나 (이어서, 사람 세션) 같은 글이면 VERIFIED이고, 이 변경이 더한 줄이면 알림에 쓸 수 있는 낱말이 나온다",
+        "이 변경이 더한 줄에 모르는 낱말 하나를 종류로 적으면 실패한다",
+        "refactor와 other는 아무 말 없이 지나간다",
+        "In Progress인 작업, 기준 브랜치에서 이미 끝난 작업, main의 push에서는 보지 않는다",
+        "기능 폴더, progress.md, task 줄이 없는 작업은 알림만 낸다"
+      ],
+      "verify": "node --test --test-name-pattern '^not-blocked:' scripts/test/wiki-task-end.test.mjs"
+    },
+    {
+      "id": "own-docs",
+      "description": "자기 문서 체계를 쓰는 프로젝트는 보지 않는다",
+      "steps": [
+        "기록이 없을 때 pmaster의 문서 검사를 켠 프로젝트는 실패하고, 켜지 않은 같은 프로젝트는 실패도 알림도 없다",
+        "검사를 켜는 표시를 같은 변경에서 지워도 실패한다"
+      ],
+      "verify": "node --test --test-name-pattern '^own-docs:' scripts/test/wiki-task-end.test.mjs"
+    },
+    {
+      "id": "before-the-pr",
+      "description": "PR을 열기 전에 같은 검사만 돌리는 명령이 있고, 작업 지침과 자율 작업 리더의 지시에 있다",
+      "steps": [
+        "node scripts/lib/verify/wiki-record.mjs가 verify와 같은 문제를 알려 주며 1로 끝나고, 문제가 없으면 본 작업의 번호를 말하며 0으로 끝난다",
+        "볼 작업이 없으면 그렇게 말하고, In Progress인 작업은 이름을 대며 Completed로 옮긴 뒤 다시 돌리라고 한다. 기준 브랜치를 찾지 못하면 2로 끝난다",
+        "이 명령은 다른 검사와 테스트를 돌리지 않는다",
+        "새 프로젝트가 받는 pmx-run에 종류를 적는 법, wiki 줄을 적는 법, 옮긴 뒤 이 명령을 돌리라는 말이 있고, 자율 작업 리더의 지시에도 이 명령이 있다"
+      ],
+      "verify": "node --test --test-name-pattern '^before-the-pr:' scripts/test/wiki-task-end.test.mjs"
+    }
+  ]
+}

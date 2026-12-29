@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `scripts/verify` now asks every finished feature and bug task which wiki pages it changed. The AI writes one line in the feature's `progress.md`: `wiki: <page>, <page>`, or `wiki: none, <why>`. Until now nothing noticed when a change left the wiki behind.
+  - The named pages must exist and must have changed in the same work. Decision records, `product/PRODUCT.md`, `product/GLOSSARY.md` and topic docs count too.
+  - The kind of a task stands on its `task:` line: `(feature)`, `(bug)`, `(refactor)` or `(other)`. Only the first two are asked. A task you began before this update has no kind, so it is not stopped; verify only notes it.
+  - `node scripts/lib/verify/wiki-record.mjs` checks this alone, before the pull request.
+  - A connected project that keeps docs its own way, without pmaster's docs check, is not asked.
 - `scripts/verify` names failed tests exactly, by file and name, from what the test tool wrote for machines: node's test runner, vitest, Playwright and Gradle. Until now it picked the names from the output, so text in an assertion message could pass for a test, and two different failures could count as the same one.
   - Failure signatures hold these names, numbers included. The count of same failures in a row starts again once, and open lines in `.pmaster/mistakes.jsonl` with an old signature are not joined to new ones. A test whose name holds a number that changes on every run, such as a port, never reaches `maxSameFailure`: leave it out of the name.
   - Gradle needs nothing. A new project's vitest and Playwright settings write a report when `PMX_TEST_REPORTS` is set; **in a connected project add these lines to your own settings** (`docs/pmaster/how-it-works.md`). Any other tool can write JUnit XML to that folder. Without a report verify reads the output as before.
