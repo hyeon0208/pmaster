@@ -1,0 +1,37 @@
+---
+description: Read when you wonder what the core of a hexagonal project may import and why, why ErrorCode has no HTTP status there, or why it has a JPA entity apart from the domain class.
+---
+# 0060 핵심과 연결 분리 구조에서 핵심은 허용한 것만 가져다 쓴다
+
+- 날짜: 2026-12-29
+- Status: 구조와 이름은 사용자 결정(2026-12-23). 아래의 방법은 accepted by 자율 작업 (not reviewed by a person)
+- 기능: `product/features/readable-code/` (TASKS.md T-104)
+
+## 맥락
+
+새 프로젝트의 세 번째 폴더 구조 `hexagonal`은 핵심(`domain`, `application`)이 DB와 웹을 몰라야 뜻이 있다. 폴더만 나누면 AI가 서비스에서 JPA 저장소를 바로 부르기 쉽다. 폴더 구조를 고르고 만드는 방법은 0058에서 정했다.
+
+## 선택지
+
+| 무엇 | 고른 것 | 고르지 않은 것 |
+|---|---|---|
+| 핵심이 쓸 수 있는 것 | 허용 목록 | 금지 목록: 처음 보는 결제사 SDK나 HTTP 클라이언트를 놓침 |
+| 업무 예외 | 이 구조에서만 `ErrorCode`가 웹과 상관없는 종류(`Kind`)를 갖고 `GlobalExceptionHandler`가 상태 코드로 바꿈 | `HttpStatus`를 그대로 둠: 핵심이 거쳐서 웹을 알게 됨. 세 구조 모두 바꿈: 다른 구조에는 이유가 없음 |
+| 도메인과 엔티티 | 나눔. 엔티티는 `adapter/out/db`에 | 한 클래스: 핵심에 JPA가 들어옴 |
+| 요청과 응답 | `adapter/in/web/dto`. 컨트롤러가 도메인 객체로 응답을 만듦 | `application/dto`: 화면이 바뀌면 핵심이 바뀜 |
+| 포트 | 나가는 쪽에만 | 들어오는 쪽에도: 구현이 하나뿐인 서비스 인터페이스가 늘어남 |
+| 연결끼리의 방향 | 검사함 | 핵심만 검사: 컨트롤러가 저장소를 바로 불러 서비스의 규칙과 권한 확인을 건너뜀 |
+
+## 결정
+
+- 목록은 `Hexagonal.kt`에 있다. `domain`은 Kotlin 표준, `java.time`, `java.util`, `java.math`, 다른 도메인. `application`은 거기에 `application`, `@Service`, 트랜잭션, 로그. 둘 다 `support`에서는 `BusinessException`과 `ErrorCode`만 쓰고, 그 두 파일도 도메인의 규칙으로 본다. 계산만 하는 라이브러리는 사람이 승인하면 넣는다.
+- `adapter/in`은 포트, `adapter/out`, JPA, JDBC를 쓰지 못한다. `adapter/out`은 `adapter/in`을 쓰지 못한다. 다른 기능의 도메인과 서비스는 쓸 수 있지만 포트는 쓸 수 없다. `support`는 기능의 코드를 쓰지 못한다.
+- `adapter/in`과 `adapter/out` 아래의 폴더 이름은 자유다. 연결하는 것마다 이름이 다르다.
+- 만드는 법은 0058의 표를 그대로 쓴다. 도메인, DB 연결, 포트, 예시 폴더의 지침만 `docs/reference-code/backend/spring-boot-hexagonal/`에 따로 쓴다. 0058은 이 구조를 따로 판단하라고 했고, 공통 규칙(트랜잭션, 비밀값, 테스트)이 같은 글로 남는 쪽이 나았다.
+
+## 결과
+
+- 저장할 때 있던 엔티티를 읽어 값을 옮기는 코드를 기능마다 쓴다. 엔티티를 새로 만들어 저장하면 만든 시각이 사라진다.
+- 검사는 Kotlin 파일의 import와 전체 이름만 본다. 같은 프로젝트의 Java 파일과 리플렉션은 보지 않는다.
+- 서비스를 거치게 할 뿐, 서비스가 권한을 확인하는지는 모른다.
+- 있던 프로젝트와 다른 두 구조의 프로젝트는 그대로다. 요청·응답 지침의 예시에서 틀린 이름 하나(`ProfileSaveResponse`)만 새 프로젝트에서 고쳐진다.

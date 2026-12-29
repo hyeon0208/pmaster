@@ -4,7 +4,7 @@ import { TEXT as LEVEL_TEXT } from "../../auto/text.mjs";
 
 const TREES = {
   "feature-layered": (t) => ["order/            " + t.order, "  api/              " + t.request, "  application/      " + t.handle, "  domain/           " + t.rules, "  infrastructure/   " + t.store, "payment/          " + t.payment, "  ..."],
-  hexagonal: (t) => ["order/            " + t.order, "  domain/           " + t.rules, "  application/      " + t.jobs, "    PlaceOrder", "    port/OrderStore", "  adapter/          " + t.outside, "    in/web/  out/db/"],
+  hexagonal: (t) => ["order/            " + t.order, "  domain/           " + t.rules, "  application/      " + t.jobs, "    OrderWriteService", "    port/OrderStore", "  adapter/          " + t.outside, "    in/web/  out/db/"],
   layered: (t) => ["controller/       " + t.request, "  OrderController", "  PaymentController", "service/          " + t.handle, "repository/       " + t.store, "domain/           " + t.rules, "dto/              " + t.dto],
   "react-vite": (t) => ["app/              " + t.start, "pages/            " + t.pages, "features/order/   " + t.order, "integrations/     " + t.outside, "shared/           " + t.common],
   nextjs: (t) => ["app/                " + t.waysIn, "components/orders/  " + t.screens, "server/orders/      " + t.server, "  actions, service, repository", "schemas/            " + t.input, "lib/                " + t.tools],

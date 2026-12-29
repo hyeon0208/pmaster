@@ -384,8 +384,9 @@ test("hexagonal-project: scripts/verify --all passes in a project made from the 
   commitAll(dir, "first");
   const [status, said] = await run(dir, "scripts/verify", "--all");
   assert.equal(status, 0, said);
-  assert.match(said, /VERIFIED/);
-  assert.match(said, /backend-test/);
+  assert.match(said, /^verify: VERIFIED/);
+  const evidence = /^Evidence: (\S+)$/m.exec(said)[1];
+  assert.match(read(dir, `${evidence}/logs/backend-test.log`), /BUILD SUCCESSFUL/);
 
   const root = "backend/src/main/kotlin/com/example/shop/order/";
   write(dir, `${root}adapter/out/db/OrderEntity.kt`, "package com.example.shop.order.adapter.out.db\n\nimport jakarta.persistence.Entity\nimport jakarta.persistence.Id\n\n@Entity\nclass OrderEntity(\n    @Id val id: Long,\n)\n");

@@ -43,3 +43,8 @@ T-102: 이름 규칙과 용어집. T-103: 폴더 구조 설정과 역할별 구�
 - 2026-12-29 review: plan 2 reviewers, 14 findings (9 fixed)
 - 2026-12-29 approved: intent and acceptance (10 items) by 자율 작업
 - 2026-12-29 red: 새 기준 2개 모두 실패 확인 — `hexagonal-core-checked`는 `Hexagonal` 검사가 없어 컴파일 실패, `hexagonal-project`는 이 구조를 고를 수 없음
+- 2026-12-29 핵심과 연결 분리 구조의 지침, 예시, 검사, 만들기 구현 → 새 기준 2개와 전에 있던 8개의 명령 통과. 지침의 예시로 만든 기능을 DB에 실제로 저장·수정하고, 설치 화면의 답으로 만든 프로젝트에서 `scripts/verify --all`이 VERIFIED (human interventions: 0)
+- 2026-12-29 decision: 만들어진 프로젝트의 `backend-test`가 돌았는지는 verify의 출력이 아니라 그 증거 로그로 확인 — 통과한 검사의 이름은 출력에 나오지 않음 (by 자율 작업)
+- 2026-12-29 decision: 요청·응답 지침의 예시 이름 `ProfileSaveResponse`를 `ProfileResponse`로 고침 — 다른 지침이 부르는 이름과 달라 예시가 컴파일되지 않았음 (by 자율 작업)
+- 2026-12-29 self-correct: nothing due
+- 2026-12-29 확인 못 함: pmaster의 `scripts/verify`와 테스트 전체는 돌리지 않음(CI가 돌림). 코드 검토와 판정도 이 세션에서 하지 않음

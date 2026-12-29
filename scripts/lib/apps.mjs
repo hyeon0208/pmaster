@@ -19,7 +19,7 @@ const GRADLE_TEST = { suffix: "test", cmd: "./gradlew test --no-daemon", needs: 
 export const STACKS = {
   "react-vite": { area: "frontend", build: ["package.json"], versions: ["React", "Vite"], check: NPM_CHECK },
   nextjs: { area: "frontend", build: ["package.json"], versions: ["Next.js", "React"], check: NPM_CHECK, canServe: true },
-  "spring-boot": { area: "backend", build: ["build.gradle.kts", "build.gradle", "pom.xml"], versions: ["Spring Boot", "Kotlin", "Java"], check: GRADLE_TEST, structures: ["feature-layered", "layered"] },
+  "spring-boot": { area: "backend", build: ["build.gradle.kts", "build.gradle", "pom.xml"], versions: ["Spring Boot", "Kotlin", "Java"], check: GRADLE_TEST, structures: ["feature-layered", "hexagonal", "layered"] },
 };
 
 const ROLES = ["screen", "server"];
