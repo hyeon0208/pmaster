@@ -16,7 +16,7 @@ import { readJson } from "./state.mjs";
 import { textOf } from "./text.mjs";
 import { validate } from "../json-schema.mjs";
 import { changeOf } from "../review/change.mjs";
-import { givenOf, missingText } from "../review/patch.mjs";
+import { givenOf, missingText, toScan } from "../review/patch.mjs";
 import { apartVars, ORIGIN_MAIN } from "../verify/git.mjs";
 import { DEFAULT, PERSPECTIVES as SHARED, parseRange, perspectiveText, RELATED_TESTS, reviewerCount, seats, sizeOf, split, touchesScreen, withheldText } from "../review/lineup.mjs";
 import { codexFailed, markCodexFailed, shortReason } from "../review/subscription.mjs";
@@ -87,11 +87,12 @@ export function roundModels(run, task, listed, runDir, keys) {
 }
 
 // What an outside model gets of the change: the diff without secret files and earlier review records, as scripts/review
-// leaves them out. withheld: the secret files, by name, so no reviewer takes them for reviewed. patchOf(files): the patch
-// of these files.
+// leaves them out, and for the secret scan the same before it was cut (whole). withheld: the secret files, by name, so no
+// reviewer takes them for reviewed. patchOf(files): the patch of these files.
 export function outsideChange({ patchOf, changed }) {
   const files = changed.filter((f) => !neverSent(f));
-  return { outside: files.length ? givenOf(patchOf(files.map((f) => `:(literal)${f}`))) : { diff: "", missing: [] }, withheld: changed.filter(isSecretFile) };
+  const patch = files.length ? patchOf(files.map((f) => `:(literal)${f}`)) : "";
+  return { outside: { ...givenOf(patch), whole: toScan(patch) }, withheld: changed.filter(isSecretFile) };
 }
 
 // After a task's first review: Codex had its turn, and why Claude took its seat is kept for the report. A secret in the
@@ -351,7 +352,7 @@ export async function reviewCommit(ctx, seats) {
     if (seat.kind === "external") {
       const isCodex = seat.reviewer.provider === "codex";
       const prompt = `${reviewPrompt({ ...ctx, ...ctx.outside, seat, canRun: false })}\n\n${isCodex ? CODEX_FORM : OUTSIDE_FORM} ${JSON.stringify(isCodex ? CODEX_SCHEMA : REVIEW_SCHEMA)}`;
-      const secret = secretProblem(prompt, keys);
+      const secret = secretProblem(`${prompt}\n${ctx.outside.whole ?? ""}`, keys);
       let why = `not sent: ${secret}`;
       if (!secret) {
         try {

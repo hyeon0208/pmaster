@@ -1,18 +1,44 @@
 // How a change becomes the text that reviewers get, and what they are told is not in it: shared by scripts/review,
 // scripts/cross-review and the autonomous runner (local-review-real, shared-git-state).
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { gitEnv, PATCH, REAL_COMMITS } from "../verify/git.mjs";
 
-// What git answers, null when it fails. No fsmonitor: its answer decides which files git looks at.
+// What git answers, null when it fails. No fsmonitor: its answer decides which files git looks at. Names always from the top.
 export const gitWith = (input, root, ...args) => {
-  const r = spawnSync("git", ["-c", "core.fsmonitor=false", "-c", "core.quotePath=false", ...args], { cwd: root, env: gitEnv(root), input, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const r = spawnSync("git", ["-c", "core.fsmonitor=false", "-c", "core.quotePath=false", "-c", "diff.relative=false", ...args], { cwd: root, env: gitEnv(root), input, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   return r.status === 0 ? r.stdout : null;
 };
 const git = (root, ...args) => gitWith("", root, ...args);
 export const pathspec = (files) => files.map((f) => `:(top,literal)${f}`); // git lists changed files from the top
+
+// What work(marked) returns, when the git it runs in a person's folder looks at every file there. A repository can have marks
+// that keep git from looking at a file (marked: those files), and they are in its index: so git gets an index of the same
+// files without them. Only a file that a sparse checkout left out keeps its mark. null when no such index can be made.
+export function inOwnIndex(root, work) {
+  const top = git(root, "rev-parse", "--show-toplevel")?.replace(/\n$/, "");
+  const listed = top && git(top, "ls-files", "-s", "-v", "-z");
+  if (typeof listed !== "string") return null;
+  const files = listed.split("\0").filter(Boolean).map((l) => ({ mark: l[0], entry: l.slice(2), name: l.slice(l.indexOf("\t") + 1) }));
+  const sparse = git(top, "config", "--type=bool", "core.sparseCheckout")?.trim() === "true";
+  const left = new Set(files.filter(({ mark, name }) => sparse && /s/i.test(mark) && !existsSync(path.join(top, name))).map((f) => f.name));
+  const marked = files.filter((f) => /[a-zS]/.test(f.mark) && !left.has(f.name)).map((f) => f.name);
+  const before = process.env.GIT_INDEX_FILE;
+  const dir = mkdtempSync(path.join(os.tmpdir(), "pmx-index-"));
+  process.env.GIT_INDEX_FILE = path.join(dir, "index");
+  try {
+    if (gitWith(files.map((f) => `${f.entry}\0`).join(""), top, "update-index", "-z", "--index-info") === null) return null;
+    if (left.size && gitWith([...left].map((f) => `${f}\0`).join(""), top, "update-index", "--skip-worktree", "-z", "--stdin") === null) return null;
+    git(top, "update-index", "-q", "--refresh"); // only so that git reads each file once
+    return work(marked);
+  } finally {
+    if (before === undefined) delete process.env.GIT_INDEX_FILE;
+    else process.env.GIT_INDEX_FILE = before;
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 // Git shows every file as text, also one that holds bytes git takes for a binary file's, but for these kinds, where it looks
 // for itself.
@@ -58,6 +84,13 @@ export function patchOfFolder(root, base, files) {
 
 // A file that git does not know yet, as a part of a patch.
 export const newFile = (f, text) => `diff --git a/${f} b/${f}\n--- new file ${f}\n${text.replace(/\n$/, "").split("\n").map((l) => `+${l}\n`).join("")}`;
+
+// A patch for the secret scan: as it is, and the text after and before the change without the marks of a patch, which can
+// keep a secret from being seen.
+export function toScan(patch) {
+  const side = (other) => patch.split("\n").filter((l) => !l.startsWith(other)).map((l) => l.replace(/^[-+ ]/, "")).join("\n");
+  return [patch, side("-"), side("+")].join("\n").replaceAll("\0", "");
+}
 
 // A patch as the reviewers are given it. diff: every file's part, the longest ones cut to one length when all of it is too
 // long for a prompt. missing: the changed files that are cut, or that git shows as binary ones. Without NUL bytes, which say

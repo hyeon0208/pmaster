@@ -5,7 +5,7 @@
 //   env-files.mjs committed <root>         prints the listed files, one per line
 //   env-files.mjs gitleaks-config <root>   prints a gitleaks config, or nothing when no file is listed
 //   env-files.mjs uncommitted-rules <root> [<commit>]   prints the scan's rules that differ from the commit (or the index)
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -65,17 +65,28 @@ export function gitleaksExtends(root) {
 // What decides the scan here and is not the same in the commit ("": in the index), one text each. The contents are compared,
 // not git status, which leaves out ignored files. A file that is on neither side is no difference.
 export function uncommittedRules(root, commit = "") {
-  const git = (...args) => {
-    const r = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  const run = (input, ...args) => {
+    const r = spawnSync("git", args, { cwd: root, input, encoding: "utf8" });
     return r.status === 0 ? r.stdout.trim() : "";
   };
-  const here = (f) => (existsSync(path.resolve(root, f)) ? git("hash-object", "--", f) || "unreadable" : "");
+  const git = (...args) => run("", ...args);
+  // A link is in a commit as the path it holds; what it leads to is a file of its own.
+  const linkOf = (f) => {
+    const file = path.resolve(root, f);
+    return existsSync(file) && lstatSync(file).isSymbolicLink() ? readlinkSync(file) : null;
+  };
+  const withTargets = (f) => (linkOf(f) === null ? [f] : [f, ...withTargets(path.relative(root, path.resolve(root, path.dirname(f), linkOf(f))))]);
+  const here = (f) => {
+    if (!existsSync(path.resolve(root, f))) return "";
+    const link = linkOf(f);
+    return (link === null ? git("hash-object", "--", f) : run(link, "hash-object", "--stdin")) || "unreadable";
+  };
   const there = (f) => (path.isAbsolute(f) ? "" : git("rev-parse", "-q", "--verify", `${commit}:./${f}`));
   const listed = (text) => { try { return JSON.stringify(JSON.parse(text).committedEnvFiles ?? []); } catch { return "[]"; } };
   const config = path.join(root, "workflow.config.json");
   const sameList = listed(existsSync(config) ? readFileSync(config, "utf8") : "") === listed(git("show", `${commit}:./workflow.config.json`));
   return [
-    ...[".gitleaks.toml", ".gitleaksignore", ...gitleaksExtends(root)].filter((f) => here(f) !== there(f)),
+    ...[".gitleaks.toml", ".gitleaksignore", ...gitleaksExtends(root)].flatMap(withTargets).filter((f) => here(f) !== there(f)),
     ...(sameList ? [] : ["committedEnvFiles in workflow.config.json"]),
   ];
 }

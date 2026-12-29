@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { tempDir as tmp } from "./temp-dir.mjs";
@@ -14,7 +14,8 @@ for (const k of Object.keys(process.env)) if (/^(PMX_AUTO_|GIT_|GITHUB_BASE_REF$
 const plain = { ...process.env, XDG_CONFIG_HOME: tmp("lrr-no-config-"), GEMINI_API_KEY: "", OPENROUTER_API_KEY: "", GROQ_API_KEY: "" };
 
 const repo = path.join(import.meta.dirname, "..", "..");
-const { buildMaterial } = await import("../lib/cross-review.mjs");
+const { buildMaterial, secretProblem } = await import("../lib/cross-review.mjs");
+const { outsideChange } = await import("../lib/auto/review.mjs");
 const { changeOf } = await import("../lib/review/change.mjs");
 
 const hasGitleaks = spawnSync("sh", ["-c", "command -v gitleaks"]).status === 0;
@@ -79,6 +80,7 @@ const STATES = {
   "attributes named in the settings": (p) => { put(p.dir, { ".git/mine": HIDE }); p.g("config", "core.attributesFile", path.join(p.dir, ".git", "mine")); return plain; },
   "a diff program of their own": (p) => { p.g("config", "diff.external", "true"); return plain; },
   "colors and prefixes": (p) => { p.g("config", "color.ui", "always"); p.g("config", "diff.noprefix", "true"); return plain; },
+  "names relative to the folder": (p) => { p.g("config", "diff.relative", "true"); return plain; },
   "settings from the environment": (p) => { put(p.dir, { ".git/mine": HIDE }); return { ...plain, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.attributesFile", GIT_CONFIG_VALUE_0: path.join(p.dir, ".git", "mine") }; },
 };
 
@@ -243,14 +245,70 @@ test("secret-scan-real: it does not pass without its own git folder, and leaves 
   assert.match(r.stderr, /nothing was scanned/);
 });
 
+test("secret-scan-real: a copy of the scripts outside the project scans the project it is given, by its rules", { skip }, () => {
+  const p = withScan(project({ ".gitleaks.toml": "[extend]\nuseDefault = true\n\n[[rules]]\nid = \"house-token\"\nregex = '''HOUSE-[0-9]{8}'''\n" }));
+  const start = p.commit({});
+  p.commit({ "ok.txt": "fine\n" });
+  const copy = tmp("lrr-copy-"); // as autonomous work freezes them: in no repository
+  for (const f of SCAN) cpSync(path.join(repo, f), path.join(copy, f));
+  const scan = (...args) => spawnSync(path.join(copy, "scripts", "check-secrets"), ["--root", ".", ...args], { cwd: p.dir, encoding: "utf8", env: plain });
+  clean(scan("range", `${start}..HEAD`), "clean");
+  p.commit({ "config.txt": SECRET });
+  found(scan("range", `${start}..HEAD`), "a secret");
+  p.commit({ "config.txt": "gone\n" });
+  const own = p.g("rev-parse", "HEAD");
+  p.commit({ "house.txt": `HOUSE-${"40961234"}\n` });
+  found(scan("range", `${own}..HEAD`), "a rule of the project");
+  refused(scanIn(copy)("range", "HEAD"), "without a project");
+
+  // The scripts of the base branch, in a worktree of their own: HEAD is that of the project, and so is an ignored finding.
+  const base = path.join(tmp("lrr-base-"), "base");
+  p.g("worktree", "add", "-q", "--detach", base, start);
+  const judged = () => spawnSync(path.join(base, "scripts", "check-secrets"), ["--root", ".", "range", `${own}..HEAD`], { cwd: p.dir, encoding: "utf8", env: plain });
+  found(judged(), "the head of the project");
+  p.commit({ ".gitleaksignore": `${p.g("rev-parse", "HEAD")}:house.txt:house-token:1\n` });
+  clean(judged(), "a false positive that the branch names");
+});
+
+test("secret-scan-real: every way to name a commit works, and the commits of other worktrees count", { skip }, () => {
+  const far = withScan(project());
+  far.commit({});
+  const p = handle(path.join(tmp("lrr-names-"), "c"));
+  far.g("clone", "-q", far.dir, p.dir);
+  p.person();
+  p.g("fetch", "-q", "origin", "main");
+  p.commit({ "ok.txt": "fine\n" });
+  const ranges = ["@{u}..HEAD", "HEAD@{1}..HEAD", "FETCH_HEAD..HEAD", "HEAD --not @{u}", "-n 1 HEAD", "origin/main...HEAD", "HEAD -- ok.txt config.txt", " @{u}..HEAD   --no-merges "];
+  for (const range of ranges) clean(scanIn(p.dir)("range", range), range);
+  p.commit({ "config.txt": SECRET });
+  for (const range of ranges) found(scanIn(p.dir)("range", range), range);
+
+  const q = withScan(project());
+  q.commit({});
+  clean(scanIn(q.dir)("history"), "history");
+  const wt = path.join(tmp("lrr-other-"), "wt");
+  q.g("worktree", "add", "-q", "--detach", wt);
+  handle(wt).commit({ "config.txt": SECRET });
+  found(scanIn(q.dir)("history"), "a commit that only another worktree has");
+});
+
+test("secret-scan-real: a rule file that is a link differs only when the link or what it leads to does", { skip }, () => {
+  const p = withScan(project({ "rules/real.toml": "[extend]\nuseDefault = true\n" }));
+  symlinkSync("rules/real.toml", path.join(p.dir, ".gitleaks.toml"));
+  p.commit({});
+  assert.doesNotMatch(scanIn(p.dir)("range", "HEAD~1..HEAD").stderr, /differ/);
+  appendFileSync(path.join(p.dir, "rules/real.toml"), "# more\n");
+  assert.match(scanIn(p.dir)("range", "HEAD~1..HEAD").stderr, /rules\/real\.toml[^\n]*differ/);
+});
+
 // ---------- the reviews ----------
 
 const CONFIG = { git: { mergeInto: "main" } };
 // The code under test as its own process, so that the environment is that of a person's shell.
-function reviewed(p, env = plain) {
+function reviewed(p, env = plain, root = p.dir) {
   const code = `const { buildMaterial } = await import(${JSON.stringify(path.join(repo, "scripts/lib/cross-review.mjs"))});
 const { changeOf } = await import(${JSON.stringify(path.join(repo, "scripts/lib/review/change.mjs"))});
-console.log(JSON.stringify({ m: buildMaterial(${JSON.stringify(p.dir)}, "code", undefined, ${JSON.stringify(CONFIG)}), lines: changeOf(${JSON.stringify(p.dir)}, ${JSON.stringify(p.main)}).lines }));`;
+console.log(JSON.stringify({ m: buildMaterial(${JSON.stringify(root)}, "code", undefined, ${JSON.stringify(CONFIG)}), lines: changeOf(${JSON.stringify(root)}, ${JSON.stringify(p.main)}).lines }));`;
   const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", env });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout);
@@ -268,6 +326,51 @@ test("review-sees-change: the changed lines are in the text and in the size, wha
     assert.match(m.material, /^\+not committed$/m, how);
     assert.equal(lines, 33, how);
   }
+});
+
+test("review-sees-change: also for a project in a folder of its repository", () => {
+  for (const [how, set] of Object.entries({ "nothing set": () => plain, ...STATES })) {
+    const p = feature({ "src/a.mjs": "old();\n" });
+    p.commit({ "src/a.mjs": CHANGED });
+    const { m, lines } = reviewed(p, set(p), path.join(p.dir, "src"));
+    assert.match(m.material ?? m.error, /^\+CHANGED LINE$/m, how);
+    assert.deepEqual([m.missing, lines], [[], 31], how);
+  }
+});
+
+// Marks in the index: git does not look at such a file in the working folder.
+const MARKS = ["--assume-unchanged", "--skip-worktree"];
+test("review-sees-change: what is edited in a file that git was told not to look at is in the text, and Claude and the leader hear of it", () => {
+  for (const mark of MARKS) {
+    const p = feature({ "src/a.mjs": "old();\n", "b.txt": "b\n", "gone.txt": "gone\n" });
+    p.commit({ "b.txt": "committed\n" });
+    p.g("update-index", mark, "src/a.mjs", "b.txt", "gone.txt");
+    put(p.dir, { "src/a.mjs": CHANGED, "b.txt": "edited later\n" });
+    rmSync(path.join(p.dir, "gone.txt"));
+    const before = p.g("ls-files", "-v");
+    const { m, lines } = reviewed(p);
+    for (const line of [/^\+CHANGED LINE$/m, /^\+edited later$/m, /^-gone$/m]) assert.match(m.material ?? m.error, line, mark);
+    assert.deepEqual([m.ahead, lines], [["b.txt"], 34], mark);
+    const r = reviewRun(p);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /a push sends the last commit.*b\.txt/, mark);
+    const said = r.stdout.match(/^.*told not to look.*$/m)?.[0] ?? "";
+    for (const f of ["src/a.mjs", "b.txt", "gone.txt"]) assert.ok(said.includes(`"${f}"`), `${mark}, ${f}: ${said}`);
+    const see = said.match(/`(git [^`]+)`/)[1].replaceAll("<file>", "src/a.mjs");
+    assert.match(spawnSync("bash", ["-c", see], { cwd: p.dir, encoding: "utf8", env: plain }).stdout, /^\+CHANGED LINE$/m, `${mark}: the way to see it works`);
+    assert.equal(p.g("ls-files", "-v"), before, `${mark}: the person's own marks stay`);
+  }
+});
+
+test("review-sees-change: files that a sparse checkout leaves out are not taken for deleted", () => {
+  const p = feature({ "in/a.txt": "a\n", "out/b.txt": "b\n" });
+  p.commit({ "out/b.txt": "committed\n" });
+  p.g("sparse-checkout", "set", "in");
+  put(p.dir, { "in/a.txt": "changed\n" });
+  const { m, lines } = reviewed(p);
+  assert.match(m.material, /^\+changed$/m);
+  assert.match(m.material, /^\+committed$/m);
+  assert.deepEqual([m.ahead, lines], [[], 4]);
 });
 
 test("review-sees-change: the base says which files stay out of a review, never the branch", () => {
@@ -361,6 +464,40 @@ test("review-names-missing: a secret in the part that is cut sends nothing", { s
   } finally {
     far.close();
   }
+});
+
+// Secrets that a scan finds only in the text of the file itself, not behind the + of a patch.
+const SPLIT = `api_key =\n  "${"q8Zr5Tn1Vw" + "7Yx3Kd9Lp2Mb6Hs"}"\n`;
+const CODED = `${Buffer.from(SECRET.trim()).toString("base64")}\n`;
+test("review-names-missing: a secret in a new or a changed file sends nothing, however it is written", { skip }, async () => {
+  const far = await model();
+  try {
+    for (const [how, text] of Object.entries({ plain: SECRET, "over two lines": SPLIT, "in base64": CODED })) {
+      const added = feature({ "workflow.config.json": far.config });
+      put(added.dir, { "settings.txt": text });
+      const changed = feature({ "workflow.config.json": far.config, "settings.txt": "none\n" });
+      changed.commit({ "settings.txt": text });
+      const replaced = feature({ "workflow.config.json": far.config, "settings.txt": text.replace(/\S+\n$/, "\"none\"\n") });
+      replaced.commit({ "settings.txt": text });
+      for (const p of [added, changed, replaced]) {
+        for (const [script, args] of WAYS(p)) {
+          const r = await started(script, args);
+          assert.match(r.out + r.err, /gitleaks found a secret/, `${script}, ${how}, ${p === added ? "new" : "changed"}`);
+        }
+      }
+    }
+    assert.equal(far.asked.length, 0);
+  } finally {
+    far.close();
+  }
+});
+
+test("review-names-missing: the text of autonomous work for an outside model is scanned the same way", { skip }, () => {
+  const p = feature({ "a.txt": "a\n" });
+  const patchOf = (text) => () => { p.commit({ "long.txt": text }); return p.g("diff", "HEAD~1", "HEAD"); };
+  const of = (text) => outsideChange({ patchOf: patchOf(text), changed: ["long.txt"] }).outside.whole;
+  assert.equal(secretProblem(of("nothing\n"), {}), null);
+  for (const text of [SPLIT, CODED, `${"LONG LINE\n".repeat(50_000)}${SECRET}`]) assert.match(secretProblem(of(text), {}) ?? "", /found a secret/);
 });
 
 test("review-names-missing: when git cannot show the change, the review ends with an error and not with an empty text", () => {

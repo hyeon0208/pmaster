@@ -137,16 +137,17 @@ function outsidePrompt(seat, stage, { material, held, missing }, config) {
 const SETUP = `export ${Object.entries(REAL_COMMITS).map(([k, v]) => `${k}=${v}`).join(" ")}`;
 
 // The brief names files and commands, never the material itself (the record is committed; see progress.md).
-// held: the changed files an outside reviewer of this review did not get. hidden, ahead: see buildMaterial.
-function claudeBrief(seat, stage, slug, { base, mergeBase }, config, { held, hidden, ahead }) {
-  const diff = `git diff --merge-base ${mergeBase} ${PATCH.join(" ")}`;
+// held: the changed files an outside reviewer of this review did not get. hidden, unseen, ahead: see buildMaterial.
+function claudeBrief(seat, stage, slug, { base, mergeBase }, config, { held, hidden, unseen, ahead }) {
+  const diff = `git diff --merge-base ${mergeBase} --no-relative ${PATCH.join(" ")}`;
   const spec = slug ? `product/features/${slug}/intent.md and acceptance.json (and implementation.md if there is one)` : "(no feature: review the change on its own)";
   const material = stage === "plan"
     ? [`Read ${spec}, and product/PRODUCT.md for policy. Do not read product/features/${slug}/cross-review.md (other opinions).`]
     : [
       `Run \`${SETUP}\` first in every shell command that uses git: a repository can make git show other content for a commit than what is pushed.`,
       `The change against ${base}: \`${diff} -- . ':(exclude)product/features/*/cross-review.md'\` and new files \`git ls-files --others --exclude-standard\`; commits \`git log ${mergeBase}..HEAD --oneline\`. Do not read any product/features/*/cross-review.md (other opinions).`,
-      ...(hidden?.length ? [`That command does not show the content of these changed files here. Look at each, but for pictures and the like, with \`${diff} --text -- <file>\`: ${JSON.stringify(hidden)}`] : []),
+      ...(hidden?.length ? [`That command does not show the content of these changed files here. Look at each, but for pictures and the like, with \`${diff} --text -- ':(top)<file>'\`: ${JSON.stringify(hidden)}`] : []),
+      ...(unseen?.length ? [`Git was told not to look at these changed files here, so that command does not show what was edited in them. Look at each with \`git show ${mergeBase}:<file> | diff -u - "$(git rev-parse --show-toplevel)/<file>"\`: ${JSON.stringify(unseen)}`] : []),
       ...(ahead?.length ? [`Look at what is committed too (\`git show HEAD:<file>\`): ${aheadText(ahead)}`] : []),
       `The spec: ${spec}. Rules: AGENTS.md files and docs/reference-code for this stack.`,
       "You may read files and run tests or commands to confirm a problem. Do not edit files, commit or push.",

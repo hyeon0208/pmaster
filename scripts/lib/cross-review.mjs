@@ -11,7 +11,7 @@ import { appendFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, realp
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { givenOf, gitWith, missingText, newFile, patchOfFolder } from "./review/patch.mjs";
+import { givenOf, gitWith, inOwnIndex, missingText, newFile, patchOfFolder, toScan } from "./review/patch.mjs";
 import { codexAnswer, loginProblem, runCodex, withCodex } from "./review/subscription.mjs";
 import { resolveBase, WHOLE } from "./verify/git.mjs";
 
@@ -159,9 +159,9 @@ function changedSince(root, mergeBase) {
 }
 export const aheadText = (files) => `a push sends the last commit, which has other content than the working folder in: ${files.join(", ")}`;
 
-// { error }, or material: the text for an outside model. whole: the same before it was cut, for the secret scan. held: the
+// { error }, or material: the text for an outside model. whole: for the secret scan, the same before it was cut. held: the
 // secret files, missing: the others that are not in the text or only in part. hidden: the changed files whose content a plain
-// git diff does not show here. ahead: see changedSince.
+// git diff does not show here, unseen: those it does not look at (see inOwnIndex). ahead: see changedSince.
 export function buildMaterial(root, mode, slug, config) {
   if (slug !== undefined && !/^[a-z0-9-]+$/.test(slug)) return { error: `bad slug "${slug}"` };
   if (mode === "plan") {
@@ -173,6 +173,10 @@ export function buildMaterial(root, mode, slug, config) {
   // The base verify compares with (exact-base-ref): base is its name to show, mergeBase the commit to give to git.
   const { base, mergeBase } = resolveBase(root, config.git?.mergeInto);
   if (!base) return { error: `no base branch found (${config.git?.mergeInto ?? "main"}, here or on origin)` };
+  return inOwnIndex(root, (marked) => codeMaterial(root, slug, { base, mergeBase }, marked)) ?? { error: `git could not show the change against ${base}` };
+}
+
+function codeMaterial(root, slug, { base, mergeBase }, marked) {
   const changed = names(root, "diff", WHOLE, "--merge-base", mergeBase, "--name-only", "--no-renames");
   const allUntracked = names(root, "ls-files", "--others", "--exclude-standard");
   const ahead = changedSince(root, mergeBase);
@@ -187,7 +191,8 @@ export function buildMaterial(root, mode, slug, config) {
   const patch = shown.patch + untracked.filter(({ text }) => text !== null).map(({ f, text }) => newFile(f, text)).join("");
   const given = givenOf(patch);
   const material = (diff) => [...(slug ? [featureText(root, slug)] : []), `--- diff against ${base}\n${diff}`].join("\n");
-  return { material: material(given.diff), whole: material(patch.replaceAll("\0", "")), held, missing: [...given.missing, ...shown.kept, ...unread], hidden: shown.hidden, ahead };
+  const unseen = marked.filter((f) => changed.includes(f) || ahead.includes(f));
+  return { material: material(given.diff), whole: material(toScan(patch)), held, missing: [...given.missing, ...shown.kept, ...unread], hidden: shown.hidden, unseen, ahead };
 }
 
 // null when clean, otherwise why nothing may be sent. Fails closed when gitleaks cannot run.

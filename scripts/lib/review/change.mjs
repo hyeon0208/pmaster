@@ -7,7 +7,7 @@ import { neverSent } from "../cross-review.mjs";
 import { clip, rec } from "../task-records.mjs";
 import { PATCH, WHOLE } from "../verify/git.mjs";
 import { riskyPath } from "./lineup.mjs";
-import { gitWith, keptOut, pathspec } from "./patch.mjs";
+import { gitWith, inOwnIndex, keptOut, pathspec } from "./patch.mjs";
 
 const git = (root, ...args) => gitWith("", root, ...args);
 
@@ -59,6 +59,12 @@ function linesUnseen(root, range, files, head) {
 // outside ASCII otherwise. risky: why the change is risky work (the first such path, or the mark), or null. What git could
 // not say counts as risky, never as nothing. apps: the project's list, which says what is a screen and what a server.
 export function changeOf(root, base, head) {
+  if (head) return measured(root, base, head);
+  return inOwnIndex(root, () => measured(root, base)) ?? { changed: [], lines: Infinity, apps: appsAt(root), risky: UNLISTED };
+}
+
+const UNLISTED = "git could not list the changed files";
+function measured(root, base, head) {
   const range = head ? [`${base}...${head}`] : ["--merge-base", base];
   const changed = [];
   const apps = appsAt(root, head);
@@ -73,7 +79,7 @@ export function changeOf(root, base, head) {
   const added = (records ?? "").split("\n").filter((l) => /^\+(?!\+\+ )/.test(l)).map((l) => l.slice(1));
   let mark = markIn(added.join("\n"));
   const result = () => {
-    const why = [names, records, rows].includes(null) ? "git could not list the changed files" : changed.find(riskyPath) ?? mark;
+    const why = [names, records, rows].includes(null) ? UNLISTED : changed.find(riskyPath) ?? mark;
     return { changed, lines, apps, risky: why ? clip(why) : null };
   };
   const fields = (rows ?? "").split("\0");
