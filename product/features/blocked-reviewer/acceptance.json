@@ -1,0 +1,50 @@
+{
+  "feature": "blocked-reviewer",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "blocked-not-counted",
+      "description": "커밋을 보려고 부른 도구가 모두 막힌 Claude 검토자의 답은 형식이 맞아도 검토자 한 명으로 세지 않고, 앞 회차의 치명적 지적을 닫지 못한다 (고치기 전: 온전한 검토로 세어 머지가 열림)",
+      "steps": [
+        "가짜 claude가 Bash와 Read를 부르고 모두 거절당한 뒤 형식에 맞는 답을 내고 정상으로 끝난다. 오류로 표시된 세션도 같음",
+        "거절의 꼴: hook이 막음, 자동 모드가 막음, 처음 보는 오류 글, 결과가 오지 않음",
+        "커밋을 보지 않는 것만 통과했으면 본 것으로 치지 않음: ToolSearch, 그리고 date·pwd·echo뿐인 Bash 명령(지시문이 모든 검토자에게 date를 돌리라고 함)",
+        "검토 기록이 ok false이고, 머지 관문이 \"0 reviewer(s) on the head commit, 1 needed\"로 막고, 앞 회차의 치명적 지적이 열려 있음",
+        "대조: 커밋을 보는 호출이 하나라도 실행됐거나(실패로 끝난 테스트 명령 포함), 커밋을 보는 도구를 부르지 않은 검토자(답의 형식이 한 번 거절된 경우 포함)의 답은 전처럼 셈"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^blocked-not-counted:\" scripts/test/review-answer-kept.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - blocked-not-counted:[^#]*$\")\" -ge 3'"
+    },
+    {
+      "id": "blocked-over-limit",
+      "description": "사용 한도를 기다렸다 이어 간 검토자는 앞 부분까지 합쳐서 판단한다",
+      "steps": [
+        "한도에 걸리기 전에 부른 도구가 모두 막혔고 이어 간 뒤에는 도구 없이 답하면 세지 않음",
+        "한도 전에 커밋을 보았으면 이어 간 뒤의 호출이 막혔어도 셈",
+        "그 자리를 다시 검토하는 새 세션은 따로 판단함"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^blocked-over-limit:\" scripts/test/review-answer-kept.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - blocked-over-limit:[^#]*$\")\" -ge 2'"
+    },
+    {
+      "id": "blocked-holds-back",
+      "description": "세지 않은 답도 머지를 막는 것은 남긴다",
+      "steps": [
+        "세지 않은 답(ok false)의 치명적 지적은 열린 지적으로 남아 머지를 막음. 오류로 표시된 세션도 같음",
+        "앞 회차의 지적을 \"아직 열림\"이라고 한 것도 남음",
+        "\"고침\"과 \"문제 아님\"은 버림"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^blocked-holds-back:\" scripts/test/review-answer-kept.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - blocked-holds-back:[^#]*$\")\" -ge 1'"
+    },
+    {
+      "id": "blocked-told",
+      "description": "검토자의 도구가 모두 막혔다는 것을 사람과 리더가 안다",
+      "steps": [
+        "그 자리를 Claude 검토자로 한 번 다시 검토하고, 진행 줄이 ko, en, zh로 그 까닭을 보임",
+        "다시 해도 막히면 리더에게 주는 글에 어느 검토자의 어떤 도구가 왜 막혔는지 있고, 검토를 받으려고 guard·hook·설정을 느슨하게 하지 말고 이 변경이 원인이 아니면 BLOCKED로 끝내라고 함",
+        "지적의 제목이 회차마다 달라도 같은 문제로 세어 3회차에 보류하고, 막힌 호출이 보고서의 문제 칸에 있음",
+        "최종 점검에서 막힌 검토자 때문에 답이 모자라면 보고서가 그 까닭을 말함",
+        "막힌 Bash 명령의 글과 처음 보는 오류의 원문은 기록, 로그, 리더의 글, 보고서에 남지 않음"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^blocked-told:\" scripts/test/review-answer-kept.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - blocked-told:[^#]*$\")\" -ge 4'"
+    }
+  ]
+}

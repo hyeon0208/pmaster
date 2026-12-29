@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `/pmx-auto` no longer counts a reviewer that could not look at the change. When every tool call that looks at the commit was refused, for example by a hook, the answer does not count and cannot close an earlier finding.
+  - The seat is reviewed once more. When that one is refused too, the AI that made the change hears which calls were refused and why. If this happens in three rounds, the task is held.
+  - A critical finding in such an answer still blocks the merge.
+  - The progress line and the morning report say that the tools were refused.
+  - The reason of a refused call, also of the AI that makes the change, no longer repeats words of the command. The text of a hook that is not pmaster's is not shown.
 - `/pmx-auto` leaves decisions to you in more cases.
   - A task that the AI wants to add during a run is refused when you have to decide it, by the same rule as at the start: an open `[decision]` task, a feature with a decision nobody confirmed, or work that needs one of those. The AI hears why, and what it left out is in the morning report.
   - Records with Windows line ends (CRLF) are read. Until now no task of such a `TASKS.md` was seen. **`scripts/verify` may now fail in a project with such a file**: a task line without `-> verify:` is named as in every other project.

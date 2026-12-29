@@ -23,15 +23,41 @@ export function limitOf(lastRate, result) {
   return { type: weekly ? "seven_day" : "five_hour", resetsAt };
 }
 
-// Why a tool call was refused, in one line: a hook's block message (guard, docs guard, plan gate) or the auto mode
-// classifier's reason. Ordinary tool errors (a failing command) are not blocks.
-function blockReason(content) {
-  const t = Array.isArray(content) ? content.map((c) => c?.text ?? "").join("\n") : String(content ?? "");
+// Why a tool call was refused, in one line: the block message of one of pmaster's hooks (guard, docs guard, plan gate) or
+// the auto mode classifier's label. Another hook's message, or a label that is not a few title words, may quote the call:
+// fixed words stand for it. Ordinary tool errors (a failing command) are not blocks.
+const OWN_HOOK = /^(?:agent-flow |pmaster )(guard|docs guard|plan gate) blocked: (.*)$/;
+const LABEL = /^[A-Z][a-z]+(?: (?:[A-Z][a-z]+|and|by|for|in|of|or|the|to|with))*$/;
+const fileOf = (input) => [input?.file_path, input?.notebook_path, input?.relative_path].find((p) => typeof p === "string") ?? null;
+const saidIn = (content) => (Array.isArray(content) ? content.map((c) => c?.text ?? "").join("\n") : String(content ?? ""));
+function blockReason(content, input) {
+  const t = saidIn(content);
   const hook = t.match(/hook error: \[[^\]]*\]: ([^\n]+)/);
-  if (hook) return hook[1].replace(/^(?:agent-flow |pmaster )?(.*?) blocked: /, "$1: ").replace(/\. Protected paths, merges and deploys.*$/, "");
-  const cls = t.match(/denied by the Claude Code auto mode classifier\. Reason: \[([^\]]+)\]/);
-  if (cls) return `auto mode classifier: ${cls[1]}`;
+  if (hook) {
+    const own = hook[1].match(OWN_HOOK);
+    if (!own) return "refused by a hook that is not pmaster's";
+    const said = own[2].replace(/\. Protected paths, merges and deploys.*$/, "");
+    return `${own[1]}: ${fileOf(input) === null ? withoutCall(said, input) : said}`;
+  }
+  const cls = t.match(/denied by the Claude Code auto mode classifier\.(?: Reason: \[([^\]]+)\])?/);
+  if (cls) return LABEL.test(cls[1] ?? "") ? `auto mode classifier: ${cls[1]}` : "auto mode classifier";
   return /permission .*denied|denied permission/i.test(t) ? "permission denied" : null;
+}
+
+// pmaster's own messages name parts of the call (a program, a path, a setting). Of a call without a file path, such as a
+// command, only words stay that are plain and not in the call, or are in this list, where they tell nothing of it.
+const TELLS_NOTHING = new Set(`a agent agent's an and any apply are as at be before bash blocked branch by call can cannot change changed changes check checked
+  clean command commit commits config could cp delete deletes deploy directory discard docs does each fetch file files first folder for force from gate gh
+  git glob grep guard has hook hooks in into is it its large link ln match merge mv needs no not of on one open or outside patch path paths person plan pre-commit
+  progress protected publish pull push read reads redirect removes reset restore rm run runner runs secrets sed session setting skips tee temp that the them these
+  they this to tool touch unpacks update user verify which with worktree write writes -D -f -i -rf --force --hard --no-verify .env AI CLAUDECODE core.hooksPath`.split(/\s+/));
+const PLAIN = /^-{0,2}\p{L}[\p{Ll}\p{Lo}]*(?:['-][\p{Ll}\p{Lo}]+)*$/u;
+function withoutCall(reason, input) {
+  const given = new Set(JSON.stringify(input ?? {}).replace(/\\[nrt]/g, " ").split(/[^\p{L}\p{N}'-]+|(?<![\p{L}\p{N}])'|'(?![\p{L}\p{N}])/u));
+  const kept = (word) => !word || TELLS_NOTHING.has(word) || (PLAIN.test(word) && !given.has(word));
+  return reason
+    .replace(/[^\s()[\]{}"`,;]+/g, (w) => (kept(w.replace(/^'+|[.:!?']+$/g, "")) ? w : "…"))
+    .replace(/…(?:[\s,]*…)+/g, "…");
 }
 
 // Paths only, relative to the worktree, without the home folder: the report may be a public issue. Bash command text
@@ -39,14 +65,46 @@ function blockReason(content) {
 function blockEntry(tool, input, reason, cwd) {
   const home = os.homedir();
   const tidy = (s) => (cwd ? s.split(`${cwd}/`).join("") : s).split(home).join("~");
-  const p = input?.file_path ?? input?.notebook_path ?? input?.relative_path ?? null;
+  const p = fileOf(input);
   let where = null;
-  if (typeof p === "string") {
+  if (p !== null) {
     const abs = path.resolve(cwd ?? "/", p);
     const rel = cwd ? path.relative(cwd, abs) : abs;
     where = rel.startsWith("..") || path.isAbsolute(rel) ? tidy(abs) : rel;
   }
   return { tool, path: where, reason: tidy(reason).slice(0, 200) };
+}
+
+// Each refused call once, the last eight: what the records and the report keep.
+export function distinctBlocks(blocks) {
+  const key = (b) => `${b.tool} ${b.path} ${b.reason}`;
+  return blocks.filter((b, i) => blocks.findIndex((x) => key(x) === key(b)) === i).slice(-8);
+}
+
+// The calls that could show the session the commit it works on: how many ran, and those that did not (T-124). A command that
+// ended with an error did run. Everything else without a good result counts as refused, in whatever words: those are not
+// kept, they may hold the command. A command that only tells the time or place, or prints its own words, shows nothing, and
+// every reviewer is told to run date.
+const LOOKS = ["Bash", "Read", "Grep", "Glob"];
+const SHOWS_NOTHING = /^\s*(?:#.*|\$|(?:(?:env|export)\s+)?(?:\w+=\S*(?:\s+|$))*(?:(?:\/\S*\/)?(?:date|pwd|echo|printf|cd|true)(?:\s.*)?)?)$/;
+function showsNothing(command) {
+  const bare = String(command ?? "")
+    .replace(/'[^']*'/g, "")
+    .replace(/"([^"]*)"/g, (_, text) => (/`|\$\(/.test(text.replace(/\$\{[^}`(]*\}/g, "")) ? text : ""))
+    .replace(/\$\{[^}`(]*\}/g, "")
+    .replace(/(?:\d*|&)>+&?\s*[^\s;&|()<>`]*/g, " ");
+  return bare.split(/[;&|(){}`\n]/).every((part) => SHOWS_NOTHING.test(part));
+}
+function looksOf(uses, results, cwd) {
+  const looks = { ran: 0, refused: [] };
+  for (const { id, name, input } of uses.values()) {
+    if (!LOOKS.includes(name)) continue;
+    const res = results.get(id);
+    const ran = res && (!res.is_error || (name === "Bash" && /^\s*Exit code \d/.test(saidIn(res.content))));
+    if (!ran) looks.refused.push(blockEntry(name, input, (res && blockReason(res.content, input)) ?? (res ? "refused or failed, for a reason not known here" : "no result came"), cwd));
+    else if (name !== "Bash" || !showsNothing(input?.command)) looks.ran += 1;
+  }
+  return looks;
 }
 
 // How a leader's last answer ends: the reason when it says BLOCKED ("" without one), else null. The later of a BLOCKED
@@ -69,6 +127,7 @@ export function parseStream(text, { cwd = null } = {}) {
   const out = { sessionId: null, result: null, lastRate: null, denials: [], cost: 0, blocks: [], leaderBlocked: null, handedIn: null };
   let lastSaid = null;
   const uses = new Map();
+  const results = new Map();
   const seen = new Set();
   for (const line of text.split("\n")) {
     if (!line.trim()) continue;
@@ -87,10 +146,11 @@ export function parseStream(text, { cwd = null } = {}) {
       }
       if (c.type === "tool_result" && !c.is_error && lastSaid?.name === "StructuredOutput" && c.tool_use_id === lastSaid.id) out.handedIn = lastSaid.input;
       if (c.type === "tool_use") uses.set(c.id, c);
+      if (c.type === "tool_result") results.set(c.tool_use_id, c);
       if (c.type !== "tool_result" || !c.is_error) continue;
-      const reason = blockReason(c.content);
-      if (!reason) continue;
       const use = uses.get(c.tool_use_id);
+      const reason = blockReason(c.content, use?.input);
+      if (!reason) continue;
       seen.add(c.tool_use_id);
       out.blocks.push(blockEntry(use?.name ?? "?", use?.input, reason, cwd));
     }
@@ -102,6 +162,7 @@ export function parseStream(text, { cwd = null } = {}) {
       out.leaderBlocked = blockedReason(l.result);
     }
   }
+  out.looks = looksOf(uses, results, cwd);
   out.limit = limitOf(out.lastRate, out.result);
   out.ok = Boolean(out.result) && out.result.subtype === "success" && !out.result.is_error;
   out.text = out.result?.result ?? "";
@@ -227,11 +288,15 @@ export function runClaude(opts) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Runs, and on a five-hour limit waits until it resets (plus a minute) and resumes the same session. The time spent
-// waiting is returned so the per-task time limit can leave it out (intent 5). shouldStop() ends the wait early.
+// waiting is returned so the per-task time limit can leave it out (intent 5). shouldStop() ends the wait early. looks are
+// those of the whole session: what it saw or was refused before the wait counts too.
 export async function runWithLimits(opts, { now = () => Date.now(), wait = sleep, shouldStop = () => false, log = () => {} } = {}) {
   let waited = 0;
+  const looks = { ran: 0, refused: [] };
   const run = async (o) => {
     const res = await runClaude(o);
+    looks.ran += res.looks.ran;
+    looks.refused.push(...res.looks.refused);
     if (res.leftovers) log({ event: "leftovers", ...res.leftovers });
     return res;
   };
@@ -247,5 +312,5 @@ export async function runWithLimits(opts, { now = () => Date.now(), wait = sleep
     if (shouldStop()) break;
     r = await run({ ...opts, resume: r.sessionId ?? opts.resume, prompt: `Continue where you stopped (the usage limit has reset).${opts.resumeNote ? ` ${opts.resumeNote}` : ""}` });
   }
-  return { ...r, waitedMs: waited };
+  return { ...r, looks, waitedMs: waited };
 }
