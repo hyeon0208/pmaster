@@ -12,3 +12,9 @@ T-202: 고정 검사가 `package.json`을 새 파일로 쓰게 하기.
 - 2026-12-29 approved: intent and acceptance (2 items) by 자율 작업
 - 2026-12-29 approved: acceptance (bug, 2 items) by 자율 작업
 - 2026-12-29 red: 새 테스트 2개가 고치기 전 코드에서 실패함. 링크가 가리키는 파일에 씀, 폴더는 EISDIR 오류로 끝남
+- 2026-12-29 fix: `main.mjs`의 `putCommands`가 고정한 명령을 합친 `package.json`을 새 파일로 쓰고, 넣을 수 없으면 `frozenChecks`가 검사를 돌리지 않고 까닭을 돌려줌
+- 2026-12-29 verify: 완료 기준의 명령 2개 통과. `auto-guard.test.mjs` 12개와 실행기를 쓰는 테스트 파일 36개(테스트 879개) 모두 통과. `check:docs`·`check:config` 통과. `check:skills`는 이 컴퓨터에 깔린 플러그인 스킬이 겹친다고 실패하며 이 변경과 상관없음. `scripts/verify`와 전체 테스트는 돌리지 않음, PR의 CI가 돌림 (human interventions: 0, none)
+- 2026-12-29 확인 못 함: 실제 밤샘 실행의 고정 검사 (임시 저장소와 가짜 검사 스크립트로만 확인)
+- 2026-12-29 확인 못 함: Windows에서의 링크 동작 (macOS에서만 돌림)
+- 2026-12-29 self-correct: nothing due
+- 2026-12-29 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
