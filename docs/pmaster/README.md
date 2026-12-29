@@ -1,5 +1,5 @@
 # How to use pmaster
-<!-- updated: 2026-12-29 -->
+<!-- updated: 2026-12-30 -->
 
 Languages: English | [한국어](README.ko.md) | [中文](README.zh.md)
 
@@ -26,8 +26,9 @@ There are two kinds of docs. What your service does is in its own docs: the serv
 | Ask about the service or about pmaster | Just ask, or `/pmx-ask <question>`. The answer names the doc and line, and which of the two it comes from |
 | Put a document (a plan, a policy, notes) in the service wiki | "File this in the wiki" with the document, or `/pmx-wiki <file or text>`. You see the plan first |
 | Make the first wiki pages of a service that is already there | `/pmx-wiki start`. You see the list of pages and pick the ones to write |
+| Check the service wiki: what contradicts, what is older than the code, what has no page | "Check the wiki", or `/pmx-wiki check`. You see what it found and pick what to fix |
 
-The last two need the service wiki. A project that keeps its docs its own way has none.
+The last three need the service wiki. A project that keeps its docs its own way has none.
 
 ## Set up and update
 

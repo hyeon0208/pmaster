@@ -42,6 +42,7 @@
 - [작업 목록과 이어 하기 (/pmx-status)](architecture/status-and-resume.md): 작업 목록과 단계를 기록에서 계산하는 법(/pmx-status), 세션 시작 요약, "이어서 해줘"로 잇는 법
 - [작업 끝의 위키 기록](architecture/task-end-record.md): 기능·버그 작업을 끝낼 때 고친 위키 페이지나 이유를 남기게 하는 검사: 무엇을 언제 보나, 실패와 알림, 종류를 찾는 법, 따로 돌리는 명령
 - [실패한 테스트의 이름](architecture/test-reports.md): verify가 실패한 테스트의 이름을 테스트 도구의 보고서에서 읽는 법: 도구마다 받는 곳, 실패 서명, 믿지 않는 입력으로 다루는 규칙
+- [위키 점검](architecture/wiki-check.md): 서비스 위키를 점검하는 법: 명령이 세는 것과 AI가 견주는 것, 끊어진 링크를 막는 규칙, 낡았을 수 있는 페이지를 세는 법, "코드와 견줌" 줄
 
 ## 운영 (operations/)
 
@@ -117,6 +118,7 @@
 | [0063 자율 작업은 모든 단계의 앞뒤를 견주고, 재개할 때 origin이 그대로인지 먼저 본다](../adr/0063-every-step-is-compared-and-a-resume-checks-origin.md) | Read when you wonder why autonomous work compares the shared git settings and .git/hooks around every step and not only around a leader, why an install that turns on git hooks is no problem, why a resume is refused when origin or the login settings of the repository differ, or want to change any of these. |
 | [0064 실패 서명의 테스트 이름은 테스트 도구의 보고서에서 읽는다](../adr/0064-failure-signature-from-test-reports.md) | Read when you wonder why a failure signature holds a test's file and name with its numbers, why verify passes PMX_TEST_REPORTS to every command, or want to change how failed tests are named. |
 | [0065 끝난 기능·버그 작업은 고친 위키 페이지나 이유를 기록하고, scripts/verify가 검사한다](../adr/0065-finished-tasks-record-their-wiki-pages.md) | Read when you wonder why scripts/verify, not check:docs, asks a finished feature or bug for its wiki line, why a task line without a kind is only a note, or want to accept other places or judge the reason. |
+| [0066 위키 점검은 명령이 세고 AI가 견주며, 끊어진 링크만 막는다](../adr/0066-wiki-check-counts-and-ai-compares.md) | Read when you wonder why a broken wiki link fails check:docs while a stale page is only listed, why a page carries a "compared with the code" line with a commit of the base branch, or want to run the wiki check by itself. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

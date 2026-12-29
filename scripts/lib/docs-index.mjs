@@ -11,10 +11,11 @@
 // This module builds docs/wiki/index.md from titles and descriptions, finds the docs a file change needs, and lists
 // what is wrong with the docs. Usage: node scripts/lib/docs-index.mjs [root]  (writes docs/wiki/index.md)
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { designFolder } from "./apps.mjs";
+import { clip } from "./task-records.mjs";
 import { activeState } from "./task-state.mjs";
 
 const KINDS = [
@@ -23,7 +24,7 @@ const KINDS = [
 ];
 // The kinds of wiki page, one folder each. overview.md, the service at a glance, is in none of them.
 const WIKI = "docs/wiki";
-const WIKI_KINDS = ["policy", "features", "screens", "architecture", "operations", "decisions", "lessons"];
+export const WIKI_KINDS = ["policy", "features", "screens", "architecture", "operations", "decisions", "lessons"];
 const WIKI_PLACE = new RegExp(`^(overview|(${WIKI_KINDS.join("|")})/[^/]+)\\.md$`);
 const WIKI_RULE = `${WIKI}/overview.md or ${WIKI}/<kind>/<english-name>.md, with <kind> one of ${WIKI_KINDS.join(", ")}`;
 const MAX_LINE = 150; // a wiki page's description: the ones with paths are in every session
@@ -122,10 +123,12 @@ const PLACE_DIRS = ["product", "frontend/design", "design"];
 // The files the places are told from. Files git ignores do not count: a clone (CI) would not have them and find the index
 // out of date. New files not added yet count, like a new topic. Outside a git repository: every file.
 export function placeFiles(root) {
+  return notIgnored(root, PLACE_DIRS) ?? PLACE_DIRS.flatMap((dir) => projectFiles(root, dir));
+}
+function notIgnored(root, dirs = []) {
   const { GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, ...env } = process.env; // set inside git hooks
-  const r = spawnSync("git", ["ls-files", "-z", "-co", "--exclude-standard", "--", ...PLACE_DIRS], { cwd: root, encoding: "utf8", env, maxBuffer: 64 * 1024 * 1024 });
-  if (r.status !== 0) return PLACE_DIRS.flatMap((dir) => projectFiles(root, dir));
-  return r.stdout.split("\0").filter((f) => f && existsSync(path.join(root, f)));
+  const r = spawnSync("git", ["ls-files", "-z", "-co", "--exclude-standard", "--", ...dirs], { cwd: root, encoding: "utf8", env, maxBuffer: 64 * 1024 * 1024 });
+  return r.status === 0 ? r.stdout.split("\0").filter((f) => f && existsSync(path.join(root, f))) : null;
 }
 
 const LABELS = {
@@ -266,6 +269,78 @@ function recordErrors(d) {
   return errors;
 }
 
+// The lines of a page without its code blocks, fenced or by indentation. Four more spaces than the text around them make a
+// code block only after a blank line, a heading or another block; in a list the text begins behind the item's sign.
+function withoutBlocks(text) {
+  const prose = [];
+  const items = []; // where the text of each list item around this line begins
+  let fence = null, fresh = true, code = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/^[ \t]+/, (space) => space.replace(/\t/g, "    "));
+    const mark = /^[\s>]*(?:(?:[-*+]|\d+[.)])\s+)*(`{3,}(?=[^`]*$)|~{3,})\s*(.*)$/.exec(line);
+    if (fence) {
+      if (mark?.[1].startsWith(fence) && !mark[2]) { fence = null; fresh = true; }
+      continue;
+    }
+    if (!line.trim()) { prose.push(""); fresh = true; continue; }
+    const indent = line.search(/\S/);
+    const item = /^ *(?:[-*+]|\d+[.)]) +(?=\S)/.exec(line);
+    const heading = /^ {0,3}#{1,6}\s/.test(line);
+    if (fresh || item || heading) while (items.length && items.at(-1) > indent) items.pop();
+    code = (fresh || code) && indent >= (items.at(-1) ?? 0) + 4;
+    if (code) { fresh = false; continue; }
+    if (mark) { fence = mark[1]; continue; }
+    if (item) items.push(item[0].length);
+    prose.push(line);
+    fresh = heading;
+  }
+  return prose.join("\n");
+}
+
+// What the links and pictures of a page point to, as written: [..](x) and "[name]: x", not those in code or comments, and
+// not where a \ takes a bracket its meaning. HTML tags are not read.
+export function linksOf(text) {
+  const bare = withoutBlocks(text)
+    .replace(/(?<![\\`])(`+)(?!`)(?:(?!\n\s*\n)[\s\S])*?(?<!`)\1(?!`)/g, "").replace(/<!--[\s\S]*?-->|<pre\b[\s\S]*?<\/pre>/gi, "");
+  const links = [];
+  const token = /\\[\s\S]|\n\s*\n|\[|\](?:\(\s*(?:<([^<>\n]*)>|((?:\\.|[^\s()<>\\]|\((?:\\.|[^\s()\\])*\))+))(?=\s*\)|\s+["'(]))?/g;
+  let open = 0; // brackets that wait for their other half: a link's words may hold a picture
+  for (const m of bare.matchAll(token)) {
+    if (m[0] === "[") open++;
+    else if (m[0].startsWith("\n")) open = 0;
+    else if (m[0].startsWith("]") && open > 0) {
+      open--;
+      links.push(m[1] ?? m[2]);
+    }
+  }
+  const reference = /^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*(?:<([^<>\n]*)>|(\S+))[ \t]*(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\))?[ \t]*$/gm;
+  return [...links, ...[...bare.matchAll(reference)].map((m) => m[1] ?? m[2])].filter(Boolean);
+}
+
+// The file or folder of the project that a link on a page points to, or null: a web address, a heading of the page itself,
+// a path from the top of the site, a place outside the project.
+export function linkTarget(page, link) {
+  if (/^([a-z][a-z0-9+.-]*:|[#?/]|$)/i.test(link)) return null;
+  let file = link.replace(/\\([!-/:-@[-`{-~])/g, "$1").replaceAll("&amp;", "&").replace(/[?#].*$/, "");
+  try { file = decodeURIComponent(file); } catch {} // a % that is no code stands for itself
+  const rel = path.posix.join(path.posix.dirname(page), file).replace(/\/$/, "");
+  return rel === "." || rel === ".." || rel.startsWith("../") ? null : rel;
+}
+
+// The links of wiki pages to files that a clone would not have: { page, link }. Told by the names git has and does not
+// ignore, not by the disk: a link to docs/raw/ or with another case works on one computer and not on the next. A submodule
+// or a linked folder is one name for git, which says nothing of what is below it, so any link into it is right.
+export function brokenLinks(root) {
+  const links = collectDocs(root).filter((d) => d.kind === "wiki").flatMap((d) =>
+    linksOf(readFileSync(path.join(root, d.rel), "utf8")).map((link) => ({ page: d.rel, link, target: linkTarget(d.rel, link) })).filter((l) => l.target));
+  if (!links.length) return [];
+  const names = notIgnored(root)?.map((f) => f.replace(/\/$/, "").normalize());
+  const files = new Set(names), folders = new Set(names?.flatMap(parents));
+  const there = names ? (rel) => files.has(rel) || folders.has(rel) || parents(rel).some((dir) => files.has(dir) && statSync(path.join(root, dir), { throwIfNoEntry: false })?.isDirectory()) : (rel) => exactExists(root, rel);
+  return links.filter((l) => !there(l.target.normalize())).map(({ page, link }) => ({ page, link }));
+}
+const parents = (rel) => rel.split("/").slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join("/"));
+
 // Topics that are gone since `before` ([{ rel, text }], the topics at the commit to compare with) without all their paths:
 // each file an entry named must be named by a wiki page, or by a path that a topic got since. A path a topic had all along
 // does not count: that code asked for one doc more. Told by files, not by the words of the entry, so a topic can be split
@@ -298,6 +373,7 @@ export function docErrors(root) {
         if (!files.some((f) => matches(f, p))) errors.push(`${d.rel}: paths entry ${p} matches no file. Fix it to point at the current code.`);
       }
     }
+    for (const { page, link } of brokenLinks(root)) errors.push(`${page}: link ${clip(link)} leads to no file that is in git, or to one with other upper and lower case. Point it at the file as it is named now, or take the link out.`);
     const want = indexText(root);
     const blocked = indexBlocker(root);
     const have = !blocked && exactExists(root, INDEX) ? readFileSync(path.join(root, INDEX), "utf8") : null;
