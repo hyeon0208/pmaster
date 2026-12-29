@@ -1530,3 +1530,60 @@ test("guard-workspace-folder: a workspace option that names a folder", () => {
   }
   assert.equal(blocked("npm exec -w @me/web -- tee a.md"), null);
 });
+
+// Found by the review of T-196.
+test("guard-patch-folder: slashes, options and folders count as the tool counts them", () => {
+  const { dir, project, other, plain, git, at } = projectInFolder();
+  const doubled = plain("doubled.patch", "a//scripts/verify");
+  const deeper = plain("deeper.patch", "x/a//scripts///verify");
+  const own = plain("own.patch", "docs/a.md");
+  const lib = plain("lib.patch", "a/guard.mjs");
+  const verify = plain("verify.patch", "scripts/verify");
+  for (const c of [
+    `patch -p1 < ${doubled}`, `patch -p1 -i ${doubled}`, `patch < ${doubled}`, `patch -p2 < ${deeper}`, `git apply -p2 ${doubled}`,
+    `patch -o workflow.config.json -- --dry-run ${own}`, `patch -o workflow.config.json -- -C ${own}`, `patch -o workflow.config.json -- --check ${own}`, `patch -z --dry-run -p0 -i ${verify}`, `patch -- scripts/verify ${own}`,
+    `git apply -vp0 ${verify}`, `git apply -p0 ${verify} -- --check`, `git apply -p0 --exclude --check ${verify}`, `git apply -p0 --check --no-check ${verify}`, `git apply -p0 --stat --apply ${verify}`,
+  ]) assert.match(at(c, project) ?? "", /protected path/, c);
+  for (const cwd of [project, other, dir]) assert.match(at(`git apply --unsafe-paths --directory=${project}/scripts/lib ${lib}`, cwd) ?? "", /protected path/, cwd);
+  for (const c of [
+    `patch -p1 --dry-run < ${doubled}`, `patch -p0 -C -i ${verify}`, `git apply --check -p0 ${verify}`, `git apply --stat ${git("g.patch", "scripts/verify")}`, `patch -p0 < ${plain("docs.patch", "docs//a.md")}`,
+    `patch -p0 -o docs/out.md docs/a.md ${own}`, `git apply --unsafe-paths --directory=${project}/docs ${lib}`,
+  ]) assert.equal(at(c, project), null, c);
+});
+test("guard-patch-outside: a file name is read in every form the tools read", () => {
+  const { project, write, at, HUNK } = projectInFolder();
+  const headers = (name, before = "") => `${before}--- ${name}\n${before}+++ ${name}\n${before}@@ -1 +1 @@\n${before}-a\n${before}+b\n`;
+  const both = {
+    "a date after a blank": headers("scripts/verify 2020-01-01 00:00:00"), "a tab in front": headers("\tscripts/verify"), "a quoted name": headers('"scripts/v\\145rify"'),
+    "a renamed file": "diff --git docs/a.md docs/b.md\nsimilarity index 100%\nrename from scripts/verify\nrename to docs/b.md\n", "a quoted rename": 'diff --git docs/a.md docs/b.md\nrename from docs/a.md\nrename to "scripts/v\\145rify"\n',
+  };
+  for (const [form, text] of Object.entries(both)) for (const tool of ["patch", "git apply"]) assert.match(at(`${tool} -p0 ${tool === "patch" ? "<" : ""} ${write("x.patch", text)}`, project) ?? "", /protected path/, `${tool}: ${form}`);
+  assert.match(at(`git apply ${write("p1.patch", "diff --git a/docs/a.md b/docs/b.md\nrename from scripts/verify\nrename to docs/b.md\n")}`, project) ?? "", /protected path/, "a rename has no a/ in front");
+  for (const text of [headers("docs/a.md") + headers("scripts/verify", "  "), headers("scripts/verify", "X"), `Index:scripts/verify\n${HUNK}`]) assert.match(at(`patch -p0 < ${write("y.patch", text)}`, project) ?? "", /protected path/, text);
+  for (const text of [headers("docs/my file.md"), headers('"docs/caf\\303\\251.md"'), headers("docs/a.md", "  ")]) assert.equal(at(`patch -p0 < ${write("z.patch", text)}`, project), null, text);
+});
+test("guard-deploy-tools: an option between the words of a deploy, and a switch before a command that deploys nothing", () => {
+  for (const c of [
+    "wrangler versions --env prod deploy", "wrangler secret --env prod put KEY", "wrangler triggers --env prod deploy", "wrangler pages --config x deploy dist", "wrangler --cwd web versions --env prod upload", "wrangler pages --cwd web project --cwd web delete x",
+    "docker image --context x push img", "helm --debug upgrade app ./chart", "docker --debug push img", "npm --silent publish", "npm --debug x publish",
+  ]) assert.ok(blocked(c), c);
+  for (const c of [
+    "wrangler versions --env prod list", "wrangler secret --env prod list", "wrangler pages --config x dev dist", "helm --debug show delete", "helm --debug template upgrade", "docker --debug build push", "npm --silent test publish",
+  ]) assert.equal(blocked(c), null, c);
+  assertCpuUnder(2000, () => {
+    for (const c of ["wrangler versions", "wrangler pages project", "docker image"]) blocked(`${c} ${"--a versions ".repeat(1000)}ls`);
+  });
+});
+test("guard-publish: yarn workspaces run calls a script", () => {
+  assert.equal(blocked("yarn workspaces run publish"), null);
+  assert.equal(blocked("yarn workspaces run build"), null);
+  assert.ok(blocked("yarn workspaces run vercel deploy"));
+});
+test("guard-rare-runners: the log files of script, and where the command behind script and flock begins", () => {
+  for (const c of [
+    "script -O workflow.config.json -c ls", "script -Oworkflow.config.json -c ls", "script --log-out=workflow.config.json -c ls", "script --log-out workflow.config.json -c ls", "script -B workflow.config.json", "script -qI workflow.config.json out.txt",
+    "script --log-timing=workflow.config.json out.txt", "script -T workflow.config.json out.txt", "script --timing=workflow.config.json out.txt", "script -t workflow.config.json",
+    "script -- vercel deploy", "script -q -- vercel deploy", "script -q out.txt -- vercel deploy", "script -- out.txt vercel deploy", "flock a=b.lock vercel deploy", "watch -fn 5 vercel deploy",
+  ]) assert.ok(blocked(c), c);
+  for (const c of ["script -O out.txt -c ls", "script --log-out=out.txt -c ls", "script -B out.txt", "script -- npm test", "script -t 0 out.txt npm test", "flock a=b.lock npm test"]) assert.equal(blocked(c), null, c);
+});
