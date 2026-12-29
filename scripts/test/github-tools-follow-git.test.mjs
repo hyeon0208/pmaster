@@ -3,9 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { checkBash, decide } from "../lib/guard.mjs";
+import { checkBash, decide, isPlainText, parse } from "../lib/guard.mjs";
 import { fakeGithub, fakePrograms } from "./fake-github.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
@@ -141,6 +141,9 @@ test("gh-follows-git-settings: what moves a branch without saying which, and a g
   assertBlocked(moves, USE_PUSH, ON);
   assertBlocked(moves, PUSH_OFF, OFF);
   for (const git of [OFF, ON]) assertBlocked(["gh gist create a.md --public", "gh gist new a.md", "gh gist edit 1 -a a.md", "gh api gists --input body.json", "gh api -X PATCH gists/1 --input body.json"], GIST, git);
+  // Closing a pull request passes, unless its branch goes with it: that may be dev.
+  assertBlocked(["gh pr close 3 --delete-branch", "gh pr close 3 -d", "gh pr close -d 3 -c done", "gh pr close 3 $OPTS"], USE_PUSH, ON);
+  assertPasses(["gh pr close 3", "gh pr close $N", 'gh pr close "$N" --comment "$TEXT"', "gh pr close 3 -c 'see --delete-branch'"], OFF);
   assertPasses(["gh repo sync", "gh repo sync -b feat/x", "gh issue develop 3 --list", "gh gist list", "gh gist view 1", "gh api gists"], ON);
 });
 
@@ -260,6 +263,96 @@ test("gh-follows-git-settings: a write to an address in a variable is refused wh
   assertPasses(['U=repos/octo/shop/pulls/3/merge; gh api "$U"', 'U=repos/octo/shop/issues/3/comments; gh api "$U" -f body="see /pulls/3/merge there"', 'gh api repos/octo/shop/rulesets; gh api "$U" -f body=x', "gh api -X POST repos/octo/shop/releases -f tag_name=v1"], OFF);
 });
 
+// ---------- what the guard relies on: it reads plain shell syntax as the shells do ----------
+
+// Pieces of shell syntax, plain and not. Each value a shell fills in is the text that asks for it, so the words can be compared.
+const PIECES = [
+  "gh", "a", "-X", "PUT", "=", "%", "@", "}", "{", "{a}", "a}", "{b", "}c{", "'q r'", "'{'", "'}'", '"}"', '"$A"', "$A", "${B}", '"${B}"', "$1", "a\\|b", "\\;", "$'\\x61'", "$$", "!", "*", "#", '"$"', '"a $ b"', '"$A[1]"',
+  '"a\\|b"', '"a\\;b"', '"a\\"b"', '"a\\$b"', '"a\\\nb"', '"it\'s"', '"$(gh s; echo x)"', "$(gh s; echo x)", "`gh t`", '"`gh \\"t\\"`"', "\\\n",
+  "<&-", "0<&-", "3<&0", "</dev/null", "0</dev/null", "2>&1", "2>/dev/null", ">>| o", "> o", "<<'E'\nit's } (\nE\n",
+  ";", "&&", "||", "|", "\n", "; gh", "| gh", "\ngh", "# c\n", "# it's\n", "if true; then gh", "; fi", "for i in 1; do gh", "; done", "{ gh", "; }", "( gh", ")", "f() { gh", "; }; f",
+];
+function randomCommands(count, seed) {
+  const next = (n) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor((seed / 2 ** 32) * n); };
+  return Array.from({ length: count }, () => ["gh ", ...Array.from({ length: 1 + next(6) }, () => PIECES[next(PIECES.length)] + (next(5) ? " " : ""))].join(""));
+}
+// What gh is called with in each command, by a shell where gh only notes its words.
+function calledIn([shell, ...options], commands) {
+  const dir = tempDir("github-tools-shell-");
+  const quoted = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+  const start = `exec 9> calls\ngh() { local call=gh word; for word in "$@"; do call="$call"$'\\036'"$word"; done; printf '%s\\035' "$call" >&9; }\nA='$A'; B='\${B}'; set -- '$1'\n`;
+  writeFileSync(path.join(dir, "script"), start + commands.map((command) => `eval ${quoted(command)}\nwait; printf '\\034' >&9\n`).join(""));
+  const { error } = spawnSync(shell, [...options, "script"], { cwd: dir, stdio: "ignore", timeout: 60_000 });
+  if (error) return null; // this computer does not have it
+  return readFileSync(path.join(dir, "calls"), "utf8").split("\x1c").map((calls) => calls.split("\x1d").filter(Boolean).map((call) => call.split("\x1e")));
+}
+function callsRead(command) {
+  const segs = parse(command, { comments: "shell", groups: true });
+  return [...segs.filter(({ words }) => words[0] === "gh").map(({ words }) => words.map((word) => word.replaceAll("$(gh s; echo x)", "x"))), ...segs.subs.flatMap(callsRead)];
+}
+
+test("gh-follows-git-settings: whatever counts as plain shell syntax is read as bash and zsh read it", () => {
+  const plain = [...new Set(randomCommands(6000, 7))].filter((command) => isPlainText(command) && !/\$[A1]\w/.test(command)); // $Aa is another name
+  assert.ok(plain.length > 500, `${plain.length} plain commands`);
+  const shells = [["bash"], ["zsh", "-f"]].map((shell) => [shell[0], calledIn(shell, plain)]).filter(([, calls]) => calls);
+  assert.ok(shells.length > 0);
+  for (const [shell, calls] of shells) {
+    assert.equal(calls.length, plain.length + 1, `${shell} ended early`);
+    plain.forEach((command, i) => {
+      const read = callsRead(command).map((words) => JSON.stringify(words));
+      for (const call of calls[i]) assert.ok(read.includes(JSON.stringify(call)), `${shell} runs ${JSON.stringify(call)}, read as ${read}: ${JSON.stringify(command)}`);
+    });
+  }
+});
+
+test("gh-follows-git-settings: a command that is not in plain shell syntax is judged by the words in its text too", () => {
+  const read = "gh api repos/octo/shop/pulls/3/merge";
+  const plain = [read, `${read} -q '.[] | {a, b}' > out 2>&1 # a note`, `for n in 1 2; do ${read} -q "$Q"; done`, `x="$(${read})" && echo "$x" | sort`, `{ ${read}; }`, "gh api graphql -F query=@- <<'EOF'\n{ it's (\nEOF", "set -euo pipefail; gh pr list", "find . -exec gh pr view {} \\;"];
+  const other = ["<&-", "0<&3", ">>| out", ">| out", "`x`", '"`x`"', "$'x'", '"${!n}"', '"$^A"', "$A[1]", "$$", "a}", "{a", "}{", "{a} > out", "=ls", "'{'}", "*", "a(b)", "<(x)", '".a\\|b"', "a\\|b", "[a]", "~", "<<E\nx\nE", ">&out"].map((what) => `${read} ${what}`);
+  for (const command of plain) assert.ok(isPlainText(command), command);
+  for (const command of [...other, `alias gh=x; ${read}`, `setopt rcquotes; ${read}`, `set -o shwordsplit; ${read}`, `a=(1 2); ${read}`, `(${read})`, `if [ -n "$x" ]; then ${read}; fi`, `${read} "open`]) assert.ok(!isPlainText(command), command);
+  // This comment passes as it is; where the check cannot be certain, its words count.
+  const comment = "gh api repos/octo/shop/issues/3/comments -f body='see /merge'";
+  assertPasses([comment], ALL_ON);
+  assertBlocked([`${comment} <&-`, `alias x=y; ${comment}`, `a=(1); ${comment}`], /shell syntax that the check does not read for certain/, ALL_ON);
+  for (const [text, why] of [["-X PUT repos/octo/shop/rulesets", PROTECTION], ["-X PUT repos/octo/shop/contents/a.md", PUSH_OFF]]) assertBlocked([`gh api repos/octo/shop/issues/3/comments -f body='${text}' <&-`], why, OFF);
+});
+
+test("gh-follows-git-settings: a sign that the shell takes as text cuts no command short", () => {
+  const read = "gh api repos/octo/shop/pulls/3/merge";
+  assertBlocked([
+    ...["\\|", "\\;", "\\&"].flatMap((sign) => [`bash -c "${read} -q .a${sign}b -X PUT"`, `eval "${read} --jq .a${sign}b --method PUT"`, `bash -c "gh api repos/octo/shop/merges -q .a${sign}b -f base=main -f head=x"`]),
+    ...["-q .a}", "-q }", "-q {", `-q '{n: "'"$N"'"'}`].flatMap((value) => [`if true; then ${read} ${value} -X PUT; fi`, `timeout 60 ${read} ${value} -X PUT`, `echo 3 | xargs -I% ${read} ${value} -X PUT`, `{ ${read} ${value} -X PUT; }`]),
+    `alias gh='gh -X PUT'; eval '${read}'`,
+  ], PERSON_MERGES, ALL_ON);
+  assertBlocked(['bash -c "gh api repos/octo/shop/branches/main/protection -q .a\\|b -X PUT"', "timeout 60 gh api repos/octo/shop/branches/main/protection -q .a} -X PUT"], PROTECTION, ALL_ON);
+});
+
+test("gh-follows-git-settings: a redirect before or in a command hides nothing, whatever the rule", () => {
+  for (const redirect of ["0<&-", "3<&-", "3<&3", "<&-", "0</dev/null", "3</dev/null", "0<<<x", "</dev/null"]) {
+    const at = (...words) => [`${redirect} ${words.join(" ")}`, `${words[0]} ${redirect} ${words.slice(1).join(" ")}`, `if ${redirect} ${words.join(" ")}; then ls; fi`];
+    assertBlocked([...at("gh", "pr", "merge", "3"), `gh pr ${redirect} merge 3`], PERSON_MERGES, ALL_ON);
+    assertBlocked(at("git", "push", "origin", "main"), /push to main/, ALL_ON);
+    assertBlocked(at("gh", "repo", "delete", "octo/shop"), /a person/, ALL_ON);
+    assertBlocked(at("tee", "scripts/lib/guard.mjs"), /protected/, ALL_ON);
+  }
+});
+
+test("gh-follows-git-settings: many calls are judged in time", () => {
+  const times = (n, line) => Array.from({ length: n }, (_, i) => line(i)).join("\n");
+  const words = `echo ${"a/b ".repeat(3000)}`;
+  const long = {
+    "writes to a variable": times(500, (i) => `gh api -XPATCH "$U" -fa=${i}`), "writes to many variables": times(500, (i) => `gh api "$u${i}" -fa=b`), queries: times(400, (i) => `gh api graphql -f query="$Q${i}"`), "queries written out": times(250, (i) => `gh api graphql -f query='{ a${i} }' -f n="$N"`),
+    comments: times(250, (i) => `gh api repos/octo/shop/issues/${i}/comments -f body="$B"`), "calls in other syntax": times(300, (i) => `gh api "$U${i}" -fa=b <&-`), "gh commands": times(700, (i) => `gh pr view ${i} -R "$R"`), "calls in calls": times(250, (i) => `echo "$(gh api "$U" -fa=${i})"`),
+  };
+  for (const [what, calls] of Object.entries(long)) {
+    const start = process.cpuUsage();
+    assertBlocked([`${calls}\n${words}\ngh pr merge 3`], PERSON_MERGES, ON);
+    const ms = process.cpuUsage(start).user / 1000;
+    assert.ok(ms < 3000, `${what}: ${ms} ms`);
+  }
+});
+
 test("gh-follows-git-settings: a long word is judged in time, whatever it is made of", () => {
   const long = ["{a.", "{", "{a,", "${", "$(", "`", "$X", "*/", "a/../", "%41/", "/", "[", "$A[", "refs", "name:", "${a}", "{x},", "$a{", "$^", "a$b (", "$$(", "\\`", "#", "<&", "<<'A'\n", "'"].map((piece) => piece.repeat(Math.ceil(6000 / piece.length)));
   for (const word of long) {
@@ -288,6 +381,10 @@ test("gh-follows-git-settings: a query that is not in its field is looked for in
   assertBlocked(["gh api graphql -f query='mutation($n: String!) { a: createRef(input: {name: \"refs/heads/feat/x\"}) { clientMutationId } b: createRef(input: {name: $n}) { clientMutationId } }' -f n=\"$N\""], /push/, ON);
   // The same characters between single quotes in another field say nothing about a query the shell fills in.
   assertBlocked(["$Q: x", "$Q"].map((text) => `Q='mutation{createRepository(input:{}){x}} #'; gh api graphql -f query="${text}" -f o='${text}'`), /a person/, ON);
+  // A text in a query names no mutation, and neither does a comment; what is hidden between two of them does.
+  const comment = (text) => `gh api graphql -f query='mutation { addComment(input: {subjectId: "x", body: ${text}}) { clientMutationId } }'`;
+  assertPasses([comment('"createPullRequest is great"'), comment('"say \\"updateRef\\" and createRef"'), comment('"""createPullRequest "or" updateRef"""')], OFF);
+  assertBlocked(['# "\n mergePullRequest(input: {}) { x } # "\n', '# """\n mergePullRequest(input: {}) { x } # """\n', 'a(b: "\\\\") mergePullRequest(input: {c: "x"}) { x }'].map((text) => `gh api graphql -f query='mutation { ${text} }'`), PERSON_MERGES, ALL_ON);
   // The name a variable gives counts, not one in another field.
   const named = (value, more = "") => `gh api graphql -f query='mutation($n: String!) { createRef(input: {repositoryId: "x", name: $n, oid: "y"}) { clientMutationId } }' -f n=${value} ${more}`;
   assertPasses([named("refs/heads/feat/x")], ON);
@@ -301,6 +398,7 @@ test("gh-follows-git-settings: a query that is not in its field is looked for in
 test("gh-follows-git-settings: an address with .. is the place it leads to, and removing a gist or closing a review request passes", () => {
   assertBlocked([`gh api repos/octo/shop/issues/${"a/".repeat(1500)}`], /cannot be read/, ON); // longer than any address
   assertBlocked(["gh api -X PUT repos/octo/shop/issues/../contents/a.md -f content=x", "gh api repos/octo/shop/issues/../git/commits --input body.json", "gh api -X DELETE repos/octo/shop/issues/../git/refs/heads/main"], /push/, ON);
+  assertPasses(["gh api repos/octo/shop/issues/3/comments --input <(jq -n '{body:\"x\"}')", 'gh api repos/octo/shop/issues/3/comments --input <(jq -n --arg b "$B" \'{body:$b}\')', "gh api repos/octo/shop/issues/3/comments -F body=@<(git log -3)", "gh api graphql --input <(jq -n '{query:\"{ viewer { login } }\"}')"], OFF);
   assertPasses(["gh api -X DELETE gists/1", "gh api -X DELETE repos/octo/shop/pulls/3"], OFF);
   assertBlocked(["gh api -X POST organizations/123/repos", "gh api -X POST orgs/octo/repos"], /a person/, ON);
   assertBlocked(["gh api -X POST repos/octo/shop/code-scanning/alerts/1/autofix/commits -f target_ref=refs/heads/feat/x -f message=m"], USE_PUSH, ON);
@@ -326,6 +424,8 @@ test("gh-follows-git-settings: the verb of a gh command is found behind options 
   assertPasses(['gh pr -R "$REPO" view 3', 'gh pr --repo "$REPO" list', 'gh issue -R "$REPO" list', 'gh -R "$REPO" pr checks 3'], OFF);
   assertBlocked(['gh pr -R "$REPO" merge 3', "gh pr -R $REPO merge 3", 'gh pr "$T" -R merge 3', "gh pr --title --repo merge 3"], PERSON_MERGES, ALL_ON);
   assertBlocked(["gh repo edit octo/shop --add-topic {a,b}", "gh repo edit --description $D"], /double quotes around each variable/, ON);
+  // The answer says what to change when it is only the name of the command that cannot be read.
+  assertBlocked(["gh pr -R $REPO view 3", "gh pr $X", "gh $COMMAND", 'gh "${ARGS[@]}"', "gh $(echo pr merge 3)", "echo pr merge 3 | xargs gh"], /write its name out right after gh/, ALL_ON);
   assertBlocked(["gh issue develop 3 --list=false", "gh issue develop 3 -l=false"], PUSH_OFF, OFF);
   assertPasses(['gh "$GROUP" view 3',"gh $GROUP comment 3 --body fix/merge", "gh $A repos/octo/shop/pulls", "gh pr comment 3 --body '{a,b}'", "gh pr edit 3 --add-label {a,b}"], OFF);
   assertPasses(["gh pr list --search merge", "gh pr view $N", 'gh pr comment 3 --body "$TEXT"', "gh $GROUP list", "xargs gh pr view < list", "gh pr checks 3 --watch", "gh pr -R octo/shop view 3", "gh issue list --label create", "gh repo edit octo/shop --description 'a {b,c} shop'", 'gh repo edit "$REPO" --description "$D"', "gh repo edit $REPO --add-topic shop"], OFF);

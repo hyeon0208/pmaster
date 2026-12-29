@@ -35,6 +35,7 @@ description: Read when you wonder why the guard refuses a GitHub MCP tool or a g
 
 ## 결과
 
+- `gh pr close --delete-branch`도 같은 까닭으로 막는다. PR만 닫는 것은 통과한다.
 - `gh pr update-branch`를 쓰던 AI는 `git merge`와 `git push`로 같은 일을 한다.
 - 이전 세션의 `gh` 명령 1,054개를 두 설정으로 견주었을 때 풀린 것은 0개, 새로 막힌 것은 21개이고 모두 PR 브랜치 맞추기였다.
 - guard는 명령 글을 읽는 첫 겹이다. 파일로 넘긴 GraphQL과 AI가 만든 프로그램은 보지 못하므로 GitHub의 보호 규칙이 함께 있어야 한다.
