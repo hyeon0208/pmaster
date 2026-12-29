@@ -14,3 +14,8 @@ T-143: pmaster 위키 ③ 끝난 기능의 기획서. 주제 11개로 나누고 
 - 2026-12-30 approved: intent and acceptance (4 items) by 자율 작업
 - 2026-12-30 decision: `moved.md`의 줄 범위는 그대로 두고 내용 칸을 중립으로 적음 — 줄마다 옮긴 곳을 대는 것이 완료 기준이고, 원본과 결정 기록은 git에 이미 있음 (by 자율 작업)
 - 2026-12-30 compare: 976190bd 의 원본 27개를 만들지 않은 검토자 2명이 나눠 줄마다 새 페이지, 코드, 결정 기록과 대조함. 첫 대조에서 찾은 것: 빠짐 17, 틀림 17, 고치지 않은 빈틈을 가리키는 말 4(두 검토자가 겹쳐 찾은 것 포함). 고친 뒤 다시 대조해 새로 틀린 것 1을 고침. 마지막 대조: missing 0, wrong 0, open gaps shown 0
+- 2026-12-30 wiki: docs/wiki/architecture/guard-commands.md, docs/wiki/architecture/guard-deploys-and-patches.md, docs/wiki/architecture/script-entry-points.md, docs/wiki/architecture/protected-approval.md, docs/wiki/decisions/guard.md, docs/wiki/lessons/guard.md, docs/adr/0062-patches-and-deploys-read-as-the-tool-reads-them.md
+- 2026-12-30 self-correct: nothing due
+- 2026-12-30 확인: 완료 기준 4개, 위키·문서·작업 목록·CODEOWNERS·docs guard 시험, guard와 entry-points 시험, `npm run check:docs`와 `check:config`, 페이지에 적은 명령의 예 45개쯤을 판정 함수에 글로 넣어 봄
+- 2026-12-30 확인 못 함: 전체 테스트와 scripts/verify(실행기와 CI가 함)
+- 2026-12-30 확인 못 함: 페이지에 적은 배포 도구와 패키지 관리자의 명령을 실제로 실행한 결과
