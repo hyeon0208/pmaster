@@ -26,7 +26,7 @@ export function parseTaskLines(text) {
   const out = [];
   let section = "";
   let fence = false;
-  for (const raw of text.split("\n")) {
+  for (const raw of text.split(/\r\n?|\n/)) {
     if (raw.startsWith("```")) fence = !fence;
     if (fence) continue;
     const h = raw.match(/^##\s+(.*)/);

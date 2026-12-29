@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `/pmx-auto` leaves decisions to you in more cases.
+  - A task that the AI wants to add during a run is refused when you have to decide it, by the same rule as at the start: an open `[decision]` task, a feature with a decision nobody confirmed, or work that needs one of those. The AI hears why, and what it left out is in the morning report.
+  - Records with Windows line ends (CRLF) are read. Until now no task of such a `TASKS.md` was seen. **`scripts/verify` may now fail in a project with such a file**: a task line without `-> verify:` is named as in every other project.
+  - A task whose `depends` says more than the number, such as `T-2 (database)`, now waits for T-2.
+  - The AI is told how to mark risky work also when you set the number of reviewers. The mark never changes the number you set.
 - How to use pmaster now has a folder of its own, `docs/pmaster/`, apart from the docs of your service. It starts with a new page that says what to say or type for what you want.
   - A project gets it in its docs language only. The settings page is now in Korean and Chinese too. Connected projects, which had only the settings page, get all four. Connecting refuses when `docs/pmaster/` already has files of yours.
   - `/pmx-update` takes the old files (`docs/how-it-works.md`, `docs/configuration.md`, `docs/documents.md`) away. One you changed stays until you choose, and the preview says where the new one is. It also says when your `README.md` or `PLAN.md` still names an old place. It refuses when `docs/pmaster` is a link.

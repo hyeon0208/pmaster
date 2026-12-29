@@ -217,7 +217,7 @@ test("no-way-around: a number left out or written otherwise, or a line taken off
 });
 
 test("added-task-judged: a leader cannot add a task that a person has to decide, however its title is written, and hears why", () => {
-  const t = atWork({ hard: HARD("- Library: pg, 확인: 아직") });
+  const t = atWork({ lang: "ko", hard: HARD("- Library: pg, 확인: 아직") });
   const decided = ["T-2 pick the database", "Which host", "[backend] which host.", "Which\nhost", "Wh\u200bich host", "T\u200b-2 pick", "[decision] Choose a cache", "T-6 the cart", "T-4 the orders"];
   for (const title of decided) {
     const r = t.add(title);

@@ -345,6 +345,7 @@ test("add-task allows exactly 3 added tasks per run, counted once", () => {
   writeFileSync(path.join(dir, "a.txt"), "a");
   g("add", "-A");
   g("commit", "-qm", "init");
+  g("update-ref", "refs/remotes/origin/main", "HEAD");
   const home = tempDir("auto-home-");
   const env = { ...process.env, PMX_AUTO_HOME: home, CLAUDE_PROJECT_DIR: dir };
   const sdir = stateDir(dir, env);

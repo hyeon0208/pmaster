@@ -145,7 +145,7 @@ function titledByFolder(root, list) {
 
 // Whether a title is the one that a line of TASKS.md has: its title as it is shown, up to the colon or up to the fields, with
 // or without the note in brackets in front. Not a part of it: "Coupon page removal" is not "Coupon page".
-function sameTask(title, line) {
+export function sameTask(title, line) {
   const head = headOf(line);
   const titles = [line.title, ...[head, head.replace(/^\([^)]*\)\s*/, "")].flatMap((x) => [x, x.split(/:\s/)[0]])];
   return titles.map((x) => nameOf(x, line.id)).includes(nameOf(title, line.id));

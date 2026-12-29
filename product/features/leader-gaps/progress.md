@@ -15,3 +15,10 @@ T-192: 도는 중에 더한 작업에서도 사람이 정할 일을 가려내고
 - 2026-12-29 decision: 거절한 제목과 이유를 실행의 log.jsonl에 남김 — 리더가 적지 않아도 흔적이 남음 (by 자율 작업)
 - 2026-12-29 review: plan 2 reviewers, 13 findings (11 fixed)
 - 2026-12-29 approved: acceptance (bug, 4 items) by 자율 작업
+- 2026-12-29 red: `test: leader-gaps acceptance criteria` — 테스트 8개가 고치기 전 코드에서 모두 실패
+- 2026-12-29 fix: `add-task`가 더하기 전에 `splitForPerson`으로 보고, `planOf`가 `depends`의 번호를 골라내고, 작업 줄과 기획의 CRLF를 읽고, `risky:` 안내를 언제나 함. 제목은 `words.mjs`의 `sameTask`로 견줌
+- 2026-12-29 note: `auto.test.mjs`의 add-task 테스트 저장소에 origin/main을 만들어 줌(없으면 더하지 않게 되어서). 확인은 그대로임
+- 2026-12-29 verify: 완료 기준 4개와 leave-decisions의 5개 통과. 바뀐 함수를 쓰는 테스트 파일 39개(테스트 701개) 통과. `npm run check:docs`, `npm run check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음 (human interventions: 0, none)
+- 2026-12-29 확인 못 함: 실제 자율 작업에서 리더가 add-task 거절을 받은 뒤 안내대로 하는지
+- 2026-12-29 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-29 self-correct: nothing due
