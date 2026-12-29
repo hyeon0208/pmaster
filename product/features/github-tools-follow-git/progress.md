@@ -1,0 +1,21 @@
+# github-tools-follow-git 진행 기록
+
+GitHub 도구(MCP, `gh`, `gh api`)도 push와 PR 설정을 따르게 한다.
+
+- 2026-12-29 task: T-233
+- 2026-12-29 reviewers: default (by 자율 작업, 말로 승인)
+- 2026-12-29 risky: AI가 올리고 머지하는 것을 막는 guard를 고침
+- 2026-12-29 size: 작지 않음 — 막는 장치(guard)를 고침
+- 2026-12-29 확인: 이 컴퓨터에 남은 이전 세션에서 GitHub MCP 도구를 부른 것은 0번, `gh`가 든 서로 다른 명령은 1,054개. MCP 도구의 이름과 인자는 공식 서버의 문서(Context7 `/github/github-mcp-server`)에서 확인함
+- 2026-12-29 decision: 파일을 바로 올리거나 지우는 도구는 설정과 상관없이 막음 — 비밀 값 검사를 지나지 않고, autoPush가 true면 `git push`가 열려 있음. 독립 의견 셋이 같음 (by 자율 작업)
+- 2026-12-29 decision: 브랜치 만들기와 PR 열기는 `git.autoPush`를 따르고 머지는 늘 막음 — 독립 의견 셋이 같음 (by 자율 작업)
+- 2026-12-29 decision: PR 브랜치 맞추기처럼 어느 브랜치에 쓰는지 모르는 것은 늘 막고 `git push`를 알림 — 독립 의견은 둘이 `git.autoPush`를 따르자고 했으나 기획 검토자 둘이 `dev`에 쓸 수 있다고 짚음. AGENTS.md의 규칙이 먼저임 (by 자율 작업)
+- 2026-12-29 decision: 넘기기와 `gh` 별칭 만들기만 더 막고 포크, 이름 바꾸기, 보관은 통과 — 독립 의견 셋이 같음 (by 자율 작업)
+- 2026-12-29 decision: `scripts/pmx-auto check`는 지금 쓰는 계정만 봄 — 독립 의견 셋이 같음 (by 자율 작업)
+- 2026-12-29 decision: `scripts/pmx-init --github`를 없앰 — 비밀 값 검사도 질문도 없이 올리는 길. 독립 의견 셋이 같음 (by 자율 작업)
+- 2026-12-29 decision: guard의 `gh api` 규칙을 주소, 방법, 필드의 표로 옮김 — 독립 의견 셋이 같음. 조건은 막던 쓰기가 풀리지 않는 것 (by 자율 작업)
+- 2026-12-29 decision: 파일로 넘긴 GraphQL은 막지 않고 한계로 둠 — 읽는 질문도 파일로 넘김. 의견 하나는 막자고 함 (by 자율 작업)
+- 2026-12-29 decision: gist는 늘 막고 릴리즈 파일은 범위 밖 — gist는 비밀 값 검사 없이 파일을 올리는 일이 전부임. 기획 검토자의 권함 가운데 gist만 받음 (by 자율 작업)
+- 2026-12-29 decision: PR 승인을 막는 규칙은 넣지 않음 — push와 PR 설정의 일이 아니고 새 정책이라 사람이 정할 것 (by 자율 작업)
+- 2026-12-29 review: plan 2 reviewers, 14 findings (12 fixed)
+- 2026-12-29 approved: intent and acceptance (7 items) by 자율 작업

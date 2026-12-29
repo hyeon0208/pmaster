@@ -1,0 +1,241 @@
+// github-tools-follow-git (T-233): what the guard lets the AI do on GitHub follows the git settings, whichever tool it uses
+// (the GitHub MCP tools, gh, gh api); scripts/pmx-auto check reads the account in use; pmx-init uploads nothing.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cpSync, existsSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { checkBash, decide } from "../lib/guard.mjs";
+import { fakeGithub, fakePrograms } from "./fake-github.mjs";
+import { tempDir } from "./temp-dir.mjs";
+
+for (const k of Object.keys(process.env)) if (/^(PMX_AUTO_|GIT_|GH_|GITHUB_|CLAUDECODE$|CLAUDE_PROJECT_DIR$)/.test(k)) delete process.env[k];
+Object.assign(process.env, { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", PMX_AUTO_HOME: tempDir("github-tools-home-"), PATH: `${fakePrograms()}${path.delimiter}${process.env.PATH}` });
+
+const repo = path.join(import.meta.dirname, "..", "..");
+const LANGS = ["ko", "en", "zh"];
+const OFF = { mode: "custom", mergeInto: "main", needPR: true, autoCommit: true, autoPush: false };
+const ON = { ...OFF, autoPush: true };
+const ALL_ON = { ...ON, needPR: false, autoMerge: true };
+const root = tempDir("github-tools-");
+spawnSync("git", ["init", "-q", "-b", "feat/x"], { cwd: root });
+
+const WHERE = { owner: "octo", repo: "shop" };
+const tool = (name, input = WHERE, git = OFF, server = "github") => decide({ tool_name: `mcp__${server}__${name}`, tool_input: input }, { root, cwd: root, cfg: { git } });
+const bash = (command, git) => checkBash(command, { root, cwd: root, cfg: { git }, command });
+
+const PUSH_OFF = /autoPush is false/;
+const USE_PUSH = /git push/;
+const PERSON_MERGES = /user merges/;
+const PROTECTION = /branch protection/;
+const GIST = /secret scan[^\n]*the user/;
+const FILES = [
+  ["push_files", { ...WHERE, branch: "feat/x", message: "m", files: [{ path: "a.md", content: "a" }] }],
+  ["create_or_update_file", { ...WHERE, branch: "feat/x", message: "m", path: "a.md", content: "a" }],
+  ["delete_file", { ...WHERE, branch: "feat/x", message: "m", path: "a.md" }],
+];
+const BRANCH = ["create_branch", { ...WHERE, branch: "feat/x" }];
+const PULLS = [
+  ["create_pull_request", { ...WHERE, title: "t", head: "feat/x", base: "main" }],
+  ["create_pull_request_with_copilot", { ...WHERE, title: "t", problem_statement: "p" }],
+  ["assign_copilot_to_issue", { ...WHERE, issue_number: 1 }],
+];
+const UPDATE = ["update_pull_request_branch", { ...WHERE, pullNumber: 1 }];
+const MERGES = [["merge_pull_request", { ...WHERE, pullNumber: 1 }], ["enable_pull_request_auto_merge", { ...WHERE, pull_number: 1 }]];
+
+const assertBlocked = (commands, why, git) => { for (const c of commands) assert.match(bash(c, git) ?? "passed", why, c); };
+const assertPasses = (commands, git) => { for (const c of commands) assert.equal(bash(c, git), null, c); };
+
+// ---------- the GitHub MCP tools ----------
+
+test("mcp-follows-git-settings: with git.autoPush off no tool makes a branch, a pull request or a file on GitHub", () => {
+  for (const [name, input] of [...FILES, BRANCH, ...PULLS, UPDATE]) assert.match(tool(name, input) ?? "passed", PUSH_OFF, name);
+  assert.match(decide({ tool_name: "mcp__claude_ai_GitHub__create_branch", tool_input: { branch: "x" } }, { root, cwd: root, cfg: {} }) ?? "passed", PUSH_OFF, "the default settings, and a server of another name");
+});
+
+test("mcp-follows-git-settings: with git.autoPush on a branch and a pull request pass, main and dev do not", () => {
+  for (const [name, input] of [BRANCH, ...PULLS]) assert.equal(tool(name, input, ON), null, name);
+  for (const branch of ["main", "dev", "refs/heads/main", "heads/dev"]) assert.match(tool("create_branch", { ...WHERE, branch }, ON) ?? "passed", /direct push to (main|dev)/, branch);
+});
+
+test("mcp-follows-git-settings: a file goes up, and a branch the call does not name moves, only with git push", () => {
+  for (const [name, input] of [...FILES, UPDATE]) assert.match(tool(name, input, ON) ?? "passed", USE_PUSH, name);
+  for (const name of ["create_gist", "update_gist"]) for (const git of [OFF, ON]) assert.match(tool(name, { filename: "a.md", content: "a" }, git) ?? "passed", GIST, name);
+});
+
+test("mcp-follows-git-settings: merging stays with a person whatever the settings say", () => {
+  for (const git of [OFF, ON, ALL_ON]) for (const [name, input] of MERGES) assert.match(tool(name, input, git) ?? "passed", PERSON_MERGES, name);
+});
+
+test("mcp-follows-git-settings: the hook refuses them all in a session of autonomous work", () => {
+  const dir = tempDir("github-tools-run-");
+  writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify({ git: { ...ALL_ON, needPR: true } }));
+  for (const [tool_name, tool_input] of [...FILES, BRANCH, ...PULLS, UPDATE, ...MERGES]) {
+    const r = spawnSync("node", [path.join(repo, "scripts", "lib", "guard.mjs")], {
+      input: JSON.stringify({ tool_name: `mcp__github__${tool_name}`, tool_input, cwd: dir }), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: dir, PMX_AUTO_RUN: "20261229-000000" },
+    });
+    assert.equal(r.status, 2, `${tool_name}: ${r.stderr}`);
+    assert.match(r.stderr, /autoPush is false|user merges/, tool_name);
+  }
+});
+
+test("other-tools-pass: reading, issues and a fork pass, and so does a tool of another server with the same name", () => {
+  for (const name of ["get_file_contents", "list_commits", "create_issue", "add_issue_comment", "fork_repository"]) assert.equal(tool(name), null, name);
+  for (const [name, input] of [["delete_file", { path: "docs/a.md" }], ["create_branch", { branch: "x" }]]) {
+    assert.equal(tool(name, input, OFF, "files"), null, name);
+    assert.match(tool(name, { ...input, ...WHERE }, OFF, "hub") ?? "passed", PUSH_OFF, `${name} with an owner and a repository`);
+  }
+});
+
+// ---------- gh and gh api ----------
+
+// Every way to write the address of something in a repository.
+const PLACES = ["repos/octo/shop", "/repos/octo/shop", "repositories/123", "https://api.github.com/repos/octo/shop", "'repos/{owner}/{repo}'", '"repos/$REPO"', '"$BASE"'].map((repository) => (place) => repository.replace(/(["']?)$/, `/${place}$1`));
+const WAYS = ["-X PUT", "-XPUT", "-X=PUT", "-iXPUT", "--method PUT", "--method=put", "-X $M"];
+const graphql = (mutation, input = "") => `gh api graphql -f query='mutation { ${mutation}(input: {${input}}) { clientMutationId } }'`;
+
+test("gh-follows-git-settings: no file or commit goes up around git push, also with git.autoPush on", () => {
+  const writes = PLACES.flatMap((at) => [
+    `gh api -X PUT ${at("contents/a.md")} -f message=m -f content=YQ== -f branch=feat/x`, `gh api ${at("contents/a.md")} --method=PUT --input body.json`, `gh api -XDELETE ${at("contents/a.md")} -f sha=1`,
+    ...["blobs", "trees", "commits", "tags"].map((kind) => `gh api ${at(`git/${kind}`)} --input body.json`),
+  ]).concat(graphql("createCommitOnBranch"));
+  assertBlocked(writes, USE_PUSH, ON);
+  assertBlocked(writes, PUSH_OFF, OFF);
+});
+
+test("gh-follows-git-settings: with git.autoPush on the API moves a feature branch, never main, dev or one it cannot read", () => {
+  const refs = "repos/octo/shop/git/refs";
+  const open = [
+    `gh api ${refs} -f ref=refs/heads/feat/x -f sha=1`, `gh api -X DELETE ${refs}/heads/feat/x`, graphql("createRef", 'name: "refs/heads/feat/x"'),
+    "gh pr create --fill", "gh pr new --fill", "gh agent-task create 'fix it'", "gh api repos/octo/shop/pulls -f head=feat/x -f base=main", graphql("createPullRequest"),
+  ];
+  assertPasses(open, ON);
+  assertBlocked([...open, "gh pr revert 3", "gh pr -R octo/shop create --fill", "gh agent create x", graphql("revertPullRequest")], PUSH_OFF, OFF);
+  assertBlocked([
+    `gh api ${refs} -f ref=refs/heads/main -f sha=1`, `gh api ${refs} -fref=refs/heads/dev -fsha=1`, `gh api -X DELETE ${refs}/heads/main`, `gh api -X PATCH ${refs}/heads/dev -f sha=1`, `gh api -X DELETE ${refs}/heads%2Fmain`,
+    `gh api -X PATCH ${refs}/heads/feat/x -f sha=1 -F force=true`, `gh api ${refs} --input body.json`, `gh api ${refs} -f ref=$REF -f sha=1`, `gh api -X DELETE "${refs}/heads/$B"`,
+    graphql("createRef", 'name: "refs/heads/main"'), graphql("updateRef"), graphql("updateRefs"), graphql("deleteRef"),
+  ], /push/, ON);
+});
+
+test("gh-follows-git-settings: what moves a branch without saying which, and a gist, is refused also with git.autoPush on", () => {
+  const moves = [
+    "gh pr update-branch 3", "gh repo sync octo/shop", "gh repo sync octo/shop -b main --force", "gh repo sync --branch main octo/shop", graphql("updatePullRequestBranch"),
+    ...PLACES.flatMap((at) => [`gh api -X PUT ${at("pulls/3/update-branch")}`, `gh api ${at("merge-upstream")} -f branch=main`, `gh api ${at("branches/main/rename")} -f new_name=old`]),
+  ];
+  assertBlocked(moves, USE_PUSH, ON);
+  assertBlocked(moves, PUSH_OFF, OFF);
+  for (const git of [OFF, ON]) assertBlocked(["gh gist create a.md --public", "gh gist new a.md", "gh gist edit 1 -a a.md", "gh api gists --input body.json", "gh api -X PATCH gists/1 --input body.json"], GIST, git);
+  assertPasses(["gh repo sync", "gh gist list", "gh gist view 1", "gh api gists"], ON);
+});
+
+test("gh-follows-git-settings: every gh api write that was refused before the rules moved to one table still is", () => {
+  const written = (places, methods) => places.flatMap((place) => methods.flatMap((method) => [`gh api -X ${method} repos/octo/shop/${place}`, `gh api repos/octo/shop/${place} --method=${method} --input body.json`, `gh api -X${method} "repos/$REPO/${place}" -f a=b`]));
+  assertBlocked(written(["pulls", "pulls/3", "pulls/3/reviews", "pulls/3/requested_reviewers", "git/refs", "git/refs/heads/feat/x", "git/commits", "contents/a.md"], ["POST", "PUT", "PATCH"]), PUSH_OFF, OFF);
+  for (const git of [OFF, ALL_ON]) {
+    assertBlocked(written(["pulls/3/merge", "merges"], ["POST", "PUT", "PATCH"]), /user merges|autoPush is false/, git);
+    assertBlocked(written(["branches/main/protection", "branches/main/protection/enforce_admins", "rulesets", "rulesets/1"], ["POST", "PUT", "PATCH", "DELETE"]), /branch protection|a person's/, git); // repos/$REPO may be the owner alone: then this deletes a repository
+    assertBlocked(written(["git/refs/pmx-auto/main"], ["POST", "PATCH", "DELETE"]), /pmx-auto|autoPush is false/, git);
+  }
+});
+
+test("gh-follows-git-settings: merging and changing a protection rule are refused in every form", () => {
+  assertBlocked([
+    ...PLACES.flatMap((at) => [`gh api -X PUT ${at("pulls/3/merge")}`, `gh api ${at("merges")} -f base=main -f head=x`]), ...WAYS.map((way) => `gh api repos/octo/shop/pulls/3/merge ${way}`),
+    ...["mergePullRequest", "enablePullRequestAutoMerge", "enqueuePullRequest", "mergeBranch"].map((mutation) => graphql(mutation)), "gh pr merge 3", "gh pr --repo octo/shop merge 3", "gh pr -Rocto/shop merge 3",
+  ], PERSON_MERGES, ALL_ON);
+  assertBlocked([
+    ...PLACES.flatMap((at) => [`gh api -X PUT ${at("branches/main/protection")} --input body.json`, `gh api -X DELETE ${at("rulesets/1")}`]), ...WAYS.map((way) => `gh api repos/octo/shop/branches/main/protection ${way}`),
+    "gh api -X DELETE repos/octo/shop/branches/main/protection/required_status_checks", "gh api orgs/octo/rulesets --input body.json",
+    ...["createBranchProtectionRule", "updateBranchProtectionRule", "deleteBranchProtectionRule", "createRepositoryRuleset", "updateRepositoryRuleset", "deleteRepositoryRuleset"].map((mutation) => graphql(mutation)),
+  ], PROTECTION, ALL_ON);
+});
+
+test("gh-follows-git-settings: a write to an address that is wholly in a variable is known by its fields", () => {
+  assertBlocked(['gh api -X PUT "$URL" -f message=m -f content=YQ==', 'gh api -X PATCH "$URL" -f sha=1', 'gh api "$URL" -f title=t -f head=x -f base=main', 'gh api -X PUT "$URL" -f merge_method=squash'], /push|merges/, ALL_ON);
+  assertBlocked([`Q='mutation { mergePullRequest(input: {}) { clientMutationId } }'; gh api graphql -f query="$Q"`], PERSON_MERGES, ALL_ON);
+  assertPasses(['gh api "$URL"', 'gh api "$URL" -f body=thanks', 'gh api -X PATCH "$URL" -f body=thanks', 'gh api "repos/$REPO/issues" --input body.json'], OFF);
+});
+
+test("words-do-not-decide: a comment on a line of a pull request passes, a review of it does not", () => {
+  assertPasses([
+    "gh api repos/octo/shop/pulls/3/comments -f body=thanks -f commit_id=1 -f path=a.md -F line=1", "gh api repos/octo/shop/pulls/3/comments/9/replies -f body=done", "gh api -X PATCH repos/octo/shop/pulls/comments/9 -f body=done",
+    'gh api "repos/$REPO/pulls/$N/comments/$ID/replies" -f body=done',
+  ], OFF);
+  assertBlocked(["gh api repos/octo/shop/pulls/3/reviews -f event=APPROVE", "gh api -X PATCH repos/octo/shop/pulls/3 -f state=closed"], PUSH_OFF, OFF);
+});
+
+test("words-do-not-decide: a word in a text or a field changes nothing, and reading with fields is reading", () => {
+  assertPasses([
+    ...["see /merge now", "in /contents or git/refs", "the /rulesets page", "mergePullRequest", "see refs/pmx-auto/x in git/refs", "a graphql refs/pmx-auto note", "createCommitOnBranch"].map((text) => `gh api repos/octo/shop/issues/3/comments -f body='${text}'`),
+    "gh api -X GET repos/octo/shop/pulls -f state=open", "gh api --method GET repos/octo/shop/contents/a.md -f ref=main", "gh api repos/octo/shop/pulls/3/merge", "gh api repos/octo/shop/rulesets --jq '.[] -field'",
+  ], OFF);
+});
+
+test("person-only-repository: giving a repository away and making a gh alias stay with a person", () => {
+  assertBlocked([...PLACES.map((at) => `gh api ${at("transfer")} -f new_owner=acme`), "gh api -X POST repos/octo/shop/transfer --input body.json"], /a person/, ON);
+  assertBlocked(["gh alias set mk 'repo create'", "gh alias set --shell x 'gh pr merge 1'", "gh alias import aliases.yml"], /alias/, ON);
+  assertPasses(["gh alias list", "gh repo fork octo/shop", "gh repo rename store", "gh repo archive octo/shop --yes", "gh issue create --title 'gh alias set'"], ON);
+});
+
+// ---------- scripts/pmx-auto check ----------
+
+async function checked(state, lang = "en") {
+  const { readiness, readinessText } = await import("../lib/auto/main.mjs");
+  const { TEXT } = await import("../lib/auto/text.mjs");
+  const dir = tempDir("github-tools-check-");
+  spawnSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
+  writeFileSync(path.join(dir, "workflow.config.json"), JSON.stringify({ docsLanguage: lang }));
+  fakeGithub(state);
+  const items = readiness(dir, { platform: "linux" });
+  const of = (key) => items.find((i) => i.name === TEXT[lang].check[key][0]);
+  return { login: of("login"), workflow: of("workflow"), text: readinessText(items, lang) };
+}
+
+test("check-reads-the-account-in-use: an expired login that is not in use does not stop autonomous work", async () => {
+  const { login, workflow } = await checked({ otherAccount: true });
+  assert.deepEqual([login.ok, workflow.ok], [true, true]);
+});
+
+test("check-reads-the-account-in-use: no login names the command, and no answer shows what GitHub said", async () => {
+  const out = await checked({ loggedOut: true });
+  assert.equal(out.login.ok, false);
+  assert.match(out.login.fix, /gh auth login/);
+  for (const lang of LANGS) {
+    const { login } = await checked({ silent: "Bad gateway" }, lang);
+    assert.equal(login.ok, false, lang);
+    assert.match(login.fix, /Bad gateway/, lang);
+    assert.doesNotMatch(login.fix, /gh auth login/, lang);
+  }
+});
+
+test("check-reads-the-account-in-use: a missing permission is ✗, one the token does not tell is ? with why", async () => {
+  assert.equal((await checked({ scopes: "'gist', 'repo'" })).workflow.ok, false);
+  const said = new Set();
+  for (const lang of LANGS) {
+    const { login, workflow, text } = await checked({ scopes: null }, lang);
+    assert.equal(login.ok, true, lang);
+    assert.deepEqual([workflow.ok, workflow.who], [null, "unchecked"], lang);
+    assert.ok(text.includes(`? ${workflow.name} → ${workflow.fix}`), text);
+    said.add(workflow.fix);
+  }
+  assert.equal(said.size, LANGS.length, "in each language");
+});
+
+// ---------- scripts/pmx-init ----------
+
+test("one-way-to-github: --github makes nothing, for a person too, and names the command that does it", () => {
+  const hub = fakeGithub();
+  const dir = tempDir("github-tools-init-");
+  const answers = path.join(dir, "answers.json");
+  cpSync(path.join(repo, "scripts", "test", "fixtures", "pmx-init", "default.answers.json"), answers);
+  const init = (...args) => spawnSync(path.join(repo, "scripts", "pmx-init"), args, { encoding: "utf8" });
+  const r = init("--answers", answers, "--out", path.join(dir, "shop"), "--github", "octo/shop", "--yes");
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /scripts\/pmx-config github/);
+  assert.equal(existsSync(path.join(dir, "shop")), false);
+  assert.deepEqual(hub.calls(), []);
+  const usage = init("--no-such-option");
+  assert.match(usage.stderr, /usage:/);
+  assert.doesNotMatch(usage.stderr, /--github/);
+});

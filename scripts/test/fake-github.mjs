@@ -19,6 +19,7 @@ const nameOf = (text) => /([\\w.-]+\\/[\\w.-]+?)(\\.git)?$/.exec(text)[1];
 const line = args.join(" ");
 if (line === "api user -i --jq .login") {
   if (s.loggedOut) no("Requires authentication", 401);
+  if (s.silent) no(s.silent, 502);
   say("HTTP/2.0 200 OK\\n" + (s.scopes ? "X-Oauth-Scopes: " + s.scopes.replaceAll("'", "") + "\\r\\n" : "") + "\\r\\n" + s.login);
 }
 if (line === "auth status") { if (s.otherAccount) no("The token in keyring is invalid."); if (s.loggedOut) no("You are not logged into any GitHub hosts."); say("  - Token scopes: " + s.scopes); }
@@ -90,7 +91,7 @@ export function fakePrograms() {
 }
 
 // A new, empty GitHub; the calls after this go to it. state: login, scopes (null: a token that has none), repos, and what
-// goes wrong (loggedOut, otherAccount: the login of an account that is not in use has expired; noPlan, refused, unread, cutAfterCreate).
+// goes wrong (loggedOut, otherAccount: the login of an account that is not in use has expired; silent: what GitHub says in place of the account; noPlan, refused, unread, cutAfterCreate).
 export function fakeGithub(state = {}) {
   const dir = tempDir("fake-github-");
   const file = path.join(dir, "state.json");
