@@ -53,6 +53,43 @@
         "기획 검토의 지시에는 들어가지 않는다"
       ],
       "verify": "node --test --test-name-pattern '^review-checks-names:' scripts/test/readable-code.test.mjs"
+    },
+    {
+      "id": "structure-folders-checked",
+      "description": "두 구조 모두 폴더 배치를 어긴 파일이 있으면 서버 테스트가 실패하고 어디로 옮길지 말한다",
+      "steps": [
+        "기능별 + 역할별: 기능 바로 아래나 맨 위에 둔 파일, 역할 이름이 아닌 폴더, 기능 없이 역할 폴더만 있는 파일, 다른 역할의 폴더에 둔 컨트롤러·서비스·엔티티·저장소를 모두 잡는다",
+        "역할별: 맨 위에 둔 파일, 정해진 역할이 아닌 폴더(기능 이름이나 util), 다른 역할의 폴더에 둔 컨트롤러·서비스·엔티티·저장소를 모두 잡는다",
+        "support 폴더에 둔 컨트롤러·서비스·엔티티·저장소와, package가 폴더와 다른 파일도 잡는다",
+        "실패 글에 파일과 옮길 폴더가 있다. 네 역할이 아니어서 한 곳으로 정할 수 없으면 둘 수 있는 폴더를 모두 보여 주고, package가 다르면 맞는 package를 보여 준다",
+        "바르게 둔 파일, 역할 폴더 아래의 하위 폴더, support의 공통 코드, 시작 클래스는 잡지 않고, 기본 패키지에 역할 이름이 들어 있어도(com.acme.service) 잘못 잡지 않는다",
+        "지금 서버 틀은 검사를 통과한다"
+      ],
+      "verify": "cd backend && ./gradlew test --no-daemon --tests 'com.example.app.architecture.FeatureLayeredFixtureTest' --tests 'com.example.app.architecture.LayeredFixtureTest' --tests 'com.example.app.architecture.StructureTest'"
+    },
+    {
+      "id": "structure-chosen",
+      "description": "새 프로젝트를 만들 때 고른 구조가 설정에 남고, 그 구조의 코드, 지침, 검사만 들어 있다",
+      "steps": [
+        "설치 화면과 답 파일에서 역할별을 고를 수 있고, 아직 없는 구조와 틀린 값은 고를 수 있는 값을 알려 주며 거절한다. 대화로 만드는 지침(pmx-start)도 구조를 묻고 답 파일에 적게 한다",
+        "workflow.config.json의 서버 앱에 고른 구조가 적히고, 설정 검사를 통과하며, 앱 목록과 새 세션 안내에 보인다. 서버가 없는 프로젝트에는 적히지 않는다",
+        "설정 검사는 모르는 구조 값과, Spring Boot가 아닌 앱에 적은 구조를 거절한다",
+        "역할별 프로젝트의 지침과 코드에 다른 구조의 폴더 이름과 패키지가 없고, 폴더 모양과 예시가 역할별이다",
+        "기능별 + 역할별 프로젝트에는 역할별의 지침과 검사가 없다",
+        "역할별로 만든 프로젝트의 서버 테스트가 모두 통과하고, 기능 폴더를 만들어 컨트롤러를 넣으면 폴더 검사가 그 파일과 옮길 폴더를 말하며 실패한다"
+      ],
+      "verify": "node --test --test-name-pattern '^structure-chosen:' scripts/test/readable-code.test.mjs"
+    },
+    {
+      "id": "structure-absent-unchanged",
+      "description": "구조 값이 없는 프로젝트와 연결한 프로젝트는 지금과 똑같이 동작한다",
+      "steps": [
+        "값이 없는 프로젝트에 업데이트를 돌려도 설정과 답 파일에 구조가 생기지 않고 서버 코드와 참고 문서가 바뀌지 않는다",
+        "역할별 프로젝트에 업데이트를 돌려도 고른 값이 그대로다",
+        "연결할 때 구조를 묻지 않고 답 파일과 설정에 적지 않으며, 연결용 답 파일에 구조를 적으면 거절한다",
+        "값이 없는 앱의 목록과 안내의 글은 전과 같고, 있는 앱에만 구조가 보인다"
+      ],
+      "verify": "node --test --test-name-pattern '^structure-absent-unchanged:' scripts/test/readable-code.test.mjs"
     }
   ]
 }
