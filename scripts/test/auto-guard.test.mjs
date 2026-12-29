@@ -270,6 +270,100 @@ test("frozen-settings-writable: also when the commit has a link or a folder ther
   assert.deepEqual(await settingsInFrozenChecks((file) => { mkdirSync(file); writeFileSync(path.join(file, "x"), "x\n"); }), FROZEN_AND_WRITABLE);
 });
 
+// The commit under check has what `there(dir)` makes of package.json; the frozen commands are the ones from before it.
+// The stand-ins for audit-run and verify note that they ran, and verify tells what package.json is in the judged folder.
+const FROZEN_COMMANDS = { check: "frozen" };
+async function packageInFrozenChecks(there, { before = JSON.stringify({ name: "app", scripts: FROZEN_COMMANDS }) } = {}) {
+  const { frozenChecks } = await import("../lib/auto/main.mjs");
+  const { dir, g } = repo();
+  const notes = tmp("ag-notes-");
+  const ran = path.join(notes, "ran");
+  const seen = path.join(notes, "seen.json");
+  mkdirSync(path.join(dir, "scripts"));
+  if (before) writeFileSync(path.join(dir, "package.json"), before);
+  writeFileSync(path.join(dir, "scripts", "audit-run"), `#!/bin/bash\necho audit >> "${ran}"\n`);
+  writeFileSync(path.join(dir, "scripts", "worktree-deps"), "#!/bin/bash\nexit 0\n");
+  writeFileSync(path.join(dir, "scripts", "verify"), `#!/bin/bash\necho verify >> "${ran}"\nnode "$(dirname "$0")/look.mjs" && echo "verify: VERIFIED"\n`);
+  writeFileSync(path.join(dir, "scripts", "look.mjs"), `import { existsSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
+const text = (f) => (existsSync(f) ? readFileSync(f, "utf8") : null);
+const pkg = text("package.json");
+writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ plain: pkg !== null && lstatSync("package.json").isFile(), pkg: JSON.parse(pkg), target: text("app.json") }));
+`);
+  g("add", "-A");
+  g("commit", "-qm", "init");
+  const frozen = path.join(tmp("ag-frozen-"), "frozen");
+  freeze(dir, frozen);
+  g("switch", "-qc", "auto/r/T-1");
+  rmSync(path.join(dir, "package.json"), { force: true });
+  there(dir);
+  g("add", "-A");
+  g("commit", "-q", "--allow-empty", "-m", "another package.json");
+  const judge = path.join(tmp("ag-judge-"), "judge");
+  const checks = await frozenChecks(dir, frozen, g("rev-parse", "HEAD").stdout.trim(), judge, "main", { keepIn: path.join(notes, "checks") });
+  const read = (f) => (existsSync(f) ? readFileSync(f, "utf8") : null);
+  return { checks, ran: read(ran), seen: JSON.parse(read(seen)), left: existsSync(judge) };
+}
+
+test("frozen-package-json-new-file: the frozen commands go into a new file, never through a link of the commit", async () => {
+  const text = JSON.stringify({ name: "app", scripts: { check: "loosened", added: "new" } });
+  const merged = { name: "app", scripts: { check: "frozen", added: "new" } };
+  const asFile = await packageInFrozenChecks((dir) => writeFileSync(path.join(dir, "package.json"), text));
+  assert.equal(asFile.checks.verify, "VERIFIED", asFile.checks.report);
+  assert.deepEqual(asFile.seen, { plain: true, pkg: merged, target: null });
+  // Also when the commit has the frozen commands already, so that there is nothing to merge.
+  for (const [target, pkg] of [[text, merged], [JSON.stringify(merged), merged]]) {
+    const asLink = await packageInFrozenChecks((dir) => {
+      writeFileSync(path.join(dir, "app.json"), target);
+      symlinkSync("app.json", path.join(dir, "package.json"));
+    });
+    assert.equal(asLink.checks.verify, "VERIFIED", asLink.checks.report);
+    assert.deepEqual(asLink.seen, { plain: true, pkg, target });
+  }
+});
+
+test("frozen-package-json-unreadable: a package.json that cannot take the frozen commands fails the checks with the reason", async () => {
+  const outside = [];
+  const write = (text) => {
+    const file = path.join(tmp("ag-outside-"), "outside.json");
+    writeFileSync(file, text);
+    outside.push({ file, text });
+    return file;
+  };
+  const at = (dir) => path.join(dir, "package.json");
+  const other = JSON.stringify({ name: "SECRET", scripts: { check: "other" } });
+  const same = JSON.stringify({ name: "SECRET", scripts: FROZEN_COMMANDS });
+  const cases = {
+    "a link out of the folder": (dir) => symlinkSync(write(other), at(dir)),
+    "a link out of the folder, with the frozen commands": (dir) => symlinkSync(write(same), at(dir)),
+    // The judged folder and the file outside are both two levels below the same temporary folder.
+    "a relative link out of the folder": (dir) => symlinkSync(path.join("..", "..", path.basename(path.dirname(write(other))), "outside.json"), at(dir)),
+    "a link to a link": (dir) => { writeFileSync(path.join(dir, "app.json"), other); symlinkSync("app.json", path.join(dir, "next.json")); symlinkSync("next.json", at(dir)); },
+    "a link to nothing": (dir) => symlinkSync("nothing.json", at(dir)),
+    "a folder": (dir) => { mkdirSync(at(dir)); writeFileSync(path.join(at(dir), "x"), "x\n"); },
+    "no JSON": (dir) => writeFileSync(at(dir), "SECRET=1"),
+    "a list": (dir) => writeFileSync(at(dir), '["SECRET"]'),
+    "null": (dir) => writeFileSync(at(dir), "null"),
+    "no file": () => {},
+  };
+  await Promise.all(Object.entries(cases).map(async ([name, there]) => {
+    const { checks, ran, left } = await packageInFrozenChecks(there);
+    assert.equal(checks.verify, "NOT VERIFIED", name);
+    assert.equal(checks.problem, undefined, `${name}: the leader gets to fix it`);
+    assert.equal(ran, null, `${name}: no check runs`);
+    assert.equal(left, false, `${name}: the judged folder is gone`);
+    const log = readFileSync(path.join(checks.kept.dir, "audit.txt"), "utf8");
+    assert.match(checks.report, /BLOCKED/, `${name}: a leader that removes it on purpose is told to stop`);
+    for (const said of [checks.report, checks.audit, checks.kept.audit, log]) {
+      assert.match(said, /package\.json/, name);
+      assert.doesNotMatch(said, /SECRET/, name);
+    }
+  }));
+  assert.equal(outside.length, 3);
+  for (const { file, text } of outside) assert.equal(readFileSync(file, "utf8"), text, "nothing outside is written");
+  const none = await packageInFrozenChecks(() => {}, { before: null });
+  assert.equal(none.checks.verify, "VERIFIED", "a project without npm is checked as before");
+});
+
 test("report-blocks: blocked calls from the leader's stream reach the held task's report without command text", () => {
   const wt = path.join(os.homedir(), ".pmaster", "auto-work", "k", "r", "wt", "T-006");
   const lines = [

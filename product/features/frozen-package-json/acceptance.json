@@ -1,0 +1,27 @@
+{
+  "feature": "frozen-package-json",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "frozen-package-json-new-file",
+      "description": "커밋의 package.json이 폴더 안의 파일을 가리키는 링크여도 고정 검사는 고정한 명령이 든 새 파일을 그 자리에 두고, 링크가 가리키는 파일은 바꾸지 않는다 (고치기 전: 링크를 따라가 그 파일에 씀)",
+      "steps": [
+        "실행을 시작할 때처럼 명령을 고정하고, 명령을 바꾼 커밋에 고정 검사를 돌린다. 커밋의 package.json은 보통 파일일 때와 저장소 안의 다른 파일을 가리키는 링크일 때를 모두 본다",
+        "검사가 도는 동안 그 폴더의 package.json은 보통 파일이고, 명령은 고정한 것이 이기며, 커밋이 더한 명령과 다른 내용은 그대로 있다",
+        "링크가 가리키던 파일은 커밋의 내용 그대로다"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^frozen-package-json-new-file:\" scripts/test/auto-guard.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - frozen-package-json-new-file:[^#]*$\")\" -ge 1'"
+    },
+    {
+      "id": "frozen-package-json-unreadable",
+      "description": "커밋의 package.json에 고정한 명령을 넣을 수 없으면(폴더 밖을 가리키거나 가리키는 것이 없는 링크, 폴더, JSON 객체가 아닌 글, 파일을 지움) 고정 검사는 오류로 끝나지 않고, 아무 검사도 돌리지 않은 채 NOT VERIFIED와 까닭을 돌려준다",
+      "steps": [
+        "package.json을 폴더 밖의 파일을 가리키는 링크(상대 경로와 절대 경로, 명령이 고정한 것과 같을 때와 다를 때), 다른 링크를 거치는 링크, 가리키는 것이 없는 링크, 폴더, JSON이 아닌 글, 배열, null로 바꾸거나 지운 커밋마다 고정 검사를 돌린다",
+        "결과는 NOT VERIFIED이고, 리더가 받는 글, 보류 이유에 드는 audit 칸, 남긴 로그에 package.json이 나오며 파일의 내용은 나오지 않는다. 고정한 audit-run과 verify는 불리지 않는다",
+        "폴더 밖의 파일은 바뀌지 않고, 검사에 쓴 폴더는 남지 않는다",
+        "고정한 명령도 package.json도 없는 프로젝트의 커밋은 지금처럼 검사된다"
+      ],
+      "verify": "sh -c 'out=$(node --test --test-reporter=tap --test-name-pattern \"^frozen-package-json-unreadable:\" scripts/test/auto-guard.test.mjs); s=$?; printf \"%s\\n\" \"$out\"; test $s -eq 0 && test \"$(printf \"%s\\n\" \"$out\" | grep -cE \"^ok [0-9]+ - frozen-package-json-unreadable:[^#]*$\")\" -ge 1'"
+    }
+  ]
+}
