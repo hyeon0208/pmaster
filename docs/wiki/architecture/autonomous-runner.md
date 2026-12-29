@@ -67,7 +67,7 @@ flowchart TD
 
 | 페이지 | 파일 (`scripts/lib/`) |
 |---|---|
-| [함께 만들기와 함께 쓰는 .git](autonomous-parallel.md) | `auto/order.mjs`, `auto/shared-git.mjs`, `auto/origin.mjs` |
+| [함께 만들기와 함께 쓰는 .git](autonomous-parallel.md) | `auto/order.mjs`, `auto/record-conflict.mjs`, `auto/shared-git.mjs`, `auto/origin.mjs` |
 | [승인과 머지 조건](../policy/autonomous-merge.md) (정책) | `auto/gate.mjs`(`gateReasons`), `review/lineup.mjs`(인원) |
 | [머지 관문](autonomous-merge-gate.md) | `auto/gate.mjs`, `auto/ci.mjs`, `auto/criteria.mjs`, `auto/claude.mjs`(`blockedReason`) |
 | [따로 만든 저장소에서 판정하기](autonomous-judging.md) | `auto/copy.mjs`, `auto/shared-git.mjs`(`gitState`), `review/patch.mjs`(`givenOf`), `review/change.mjs`, `scripts/check-secrets` |

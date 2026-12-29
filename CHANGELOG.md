@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- When `/pmx-auto` makes two tasks at the same time, the second one no longer needs another AI session only because both changed `TASKS.md` and `CHANGELOG.md`. The runner merges those lines by a fixed rule, and checks that the changes of both sides are there.
+  - Anything else goes to the AI as before: another file conflicts, both changed the same task, or a heading or other text changed.
+  - The merged result still gets its CI and review again. The morning report says it in the details of the task.
 - `scripts/verify` no longer says VERIFIED when it found no base branch to compare the work with, as in a clone with a cut history. **It may now say INCONCLUSIVE (exit 2) where it passed**: it had looked at none of the committed changes there.
   - The checks still run, and a failure is still told as one. The report says how to get the base: `git fetch --unshallow`, fetching or creating the branch, or `--base <branch or commit>` for one run.
   - A new project without any commit is judged as before, and its staged files now count as changed.

@@ -45,6 +45,8 @@ const started = (text, id) => without(text, id).replace("when it starts.\n", `wh
 const done = (text, id) => under(without(text, id).replace("starts.\n\n\n", "starts.\n\n"), "Completed", row(text, id).replace("[ ]", "[x]"));
 const noted = (text, entry) => text.replace("## Unreleased\n\n", `## Unreleased\n\n${entry}`);
 
+const oneBlank = (text) => text.replace(/\n{3,}/g, "\n\n"); // where the last task of a section went away
+
 // A repository where main has the first files, with a branch task on it. put changes files (null: gone) and commits them.
 function repository(files = { "TASKS.md": TASKS, "CHANGELOG.md": LOG, "code.txt": "code\n" }) {
   const dir = tempDir("tmc-repo-");
@@ -138,7 +140,7 @@ test("task-lines: a commit that starts the task and one that finishes it are bot
   const x = settled(rebased({ main: { "TASKS.md": main }, branch: [{ "TASKS.md": begun }, { "code.txt": "new\n" }, { "TASKS.md": done(begun, "T-1") }] }));
   assert.equal(x.g("rev-list", "--count", `${x.onMain}..HEAD`), "3");
   assert.match(x.g("show", "HEAD~2:TASKS.md"), /when it starts\.\n\n- \[ \] T-1 .*\n- \[ \] T-3 .*\n\n## Completed\n/, "the section had no task on the branch");
-  assert.equal(x.read("TASKS.md"), done(main, "T-1"));
+  assert.equal(x.read("TASKS.md"), oneBlank(done(main, "T-1")));
 });
 
 test("task-lines: a new task and a changed open one come along, beside what main added and changed", () => {
@@ -225,6 +227,10 @@ test("checked-apart: a new line between a task and its details is refused", () =
   const check = (result) => taskProblem({ base, main, branch, result }).problem;
   assert.equal(check(main.replace("  detail of T-2\n", `  detail of T-2\n${T8}\n`)), undefined);
   assert.match(check(main.replace("  detail of T-2\n", `${T8}\n  detail of T-2\n`)), /other lines/);
+  const changed = (text) => text.replace("T-2 second", "T-2 second, with more");
+  const own = (result) => taskProblem({ base, main, branch: changed(base), result }).problem;
+  assert.equal(own(changed(main)), undefined, "its own details may stay under a line that changed");
+  assert.match(own(changed(main).replace(/(- \[ \] T-2 .*\n)( {2}detail of T-2\n)/, "$2$1")), /other lines/);
 });
 
 test("checked-apart: a CHANGELOG.md that lacks a line, has one too many or mixes entries is refused", () => {
@@ -248,7 +254,7 @@ test("checked-apart: a branch on top of another task's commits is compared from 
   const main = p.put({ "TASKS.md": done(other, "T-3") });
   p.g("switch", "-q", "task");
   const x = settled(bring(p, main, { from: { on } }));
-  assert.equal(x.read("TASKS.md"), done(done(other, "T-3"), "T-1"));
+  assert.equal(x.read("TASKS.md"), oneBlank(done(done(other, "T-3"), "T-1")));
 });
 
 // ---------- else ----------
@@ -304,6 +310,7 @@ test("else-leader: no editor is started, whoever set one", (t) => {
   chmodSync(editor, 0o755);
   process.env.GIT_EDITOR = editor;
   t.after(() => delete process.env.GIT_EDITOR);
-  settled(rebased({ main: { "TASKS.md": done(TASKS, "T-2") }, branch: { "TASKS.md": done(TASKS, "T-1") }, prepare: (p) => p.g("config", "core.editor", editor) }));
+  const x = settled(rebased({ main: { "TASKS.md": done(TASKS, "T-2") }, branch: { "TASKS.md": done(TASKS, "T-1") }, prepare: (p) => p.g("config", "core.editor", editor) }));
+  assert.equal(x.g("log", "-1", "--format=%B"), "work", "the message is the commit's own");
   assert.equal(existsSync(mark), false);
 });

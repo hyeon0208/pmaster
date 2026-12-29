@@ -38,6 +38,7 @@ import { clearWaiting, droppedText, dropWaiting, namesOf, notStarted, stopAll, t
 import { beforeFile, hooksBeforeFile, isHookFile, isMark, leftChanged, MARK_FILES, ownState, publicName, quoted, SharedGit } from "./shared-git.mjs";
 import { approvalOf, oneLine, startRunner, statusText } from "./hook.mjs";
 import { blockLine, disputeLine, finalPlan, findingLine, givenOf, noteCodex, openElsewhere, outsideChange, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundModels, roundPlan, unkeptReviews } from "./review.mjs";
+import { resolveRecords } from "./record-conflict.mjs";
 import { changedSince, dropEarlier, dropRecord, ends, keepHolds, keepState, keptState, lasting, recordRef, RUN_ID, sealedDir } from "./record.mjs";
 import { configRange, DEFAULT, parseRange, rangeText } from "../review/lineup.mjs";
 import { savedAnswer, withCodex } from "../review/subscription.mjs";
@@ -63,15 +64,15 @@ const TURN_MS = 30 * 60_000; // how long a leader that resolves a conflict with 
 
 const sh = (cmd, args, opts = {}) => {
   const r = spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, ...opts });
-  return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim(), code: r.status };
+  return { ok: r.status === 0, out: (r.stdout ?? "").trim(), raw: r.stdout ?? "", err: (r.stderr ?? "").trim(), code: r.status };
 };
 // No git hooks in the runner's own git commands: with a relative core.hooksPath they come from the branch, which the
 // leader may change (auto-guard), and the runner holds the GitHub login. The frozen checks and CI cover what hooks check.
 // core.fsmonitor runs a program on status and diff, so it is off too; a changed git config is put back (shared-git.mjs).
 const OWN = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
 // Without the runner's GitHub login: the person's folders and the leaders' share one .git. What needs the login goes
-// through the runner's own repository (origin.mjs).
-const git = (cwd, ...args) => sh("git", [...OWN, ...args], { cwd, env: sessionEnv(process.env, apartVars(cwd)) });
+// through the runner's own repository (origin.mjs). Nobody is there to close an editor, whichever the person has set.
+const git = (cwd, ...args) => sh("git", [...OWN, ...args], { cwd, env: sessionEnv(process.env, { ...apartVars(cwd), GIT_EDITOR: "true" }) });
 
 // How many files of a work folder are not committed.
 const uncommitted = (wt) => git(wt, "status", "--porcelain", "-uall").out.split("\n").filter(Boolean).length;
@@ -1752,7 +1753,8 @@ class Runner {
   // Brings a branch onto main. conflict: it stays as it was, files says where, why is git's word. lost: the files where the
   // merge commits it had (before) changed something themselves, which the rebased branch does not have. command: the same rebase
   // for the leader. What main has already, squashed perhaps, stays out: the commits up to the one that was merged early
-  // (noticeEarlyMerge), or those of a task that this one was built on (from.on).
+  // (noticeEarlyMerge), or those of a task that this one was built on (from.on). What conflicts only in the records of the work
+  // is resolved by a rule (record-conflict.mjs) and is no conflict then.
   rebase(task, wt, main) {
     const names = (r) => r.out.split("\0").filter(Boolean);
     const before = git(wt, "rev-parse", "HEAD").out;
@@ -1763,11 +1765,29 @@ class Runner {
     const since = merged ? merged : on && isIn(on, before) && !isIn(on, main) ? on : null;
     const own = `${since ?? main}..${before}`;
     const merges = git(wt, "rev-list", "--merges", own).out;
+    const notCommitted = git(wt, "status", "--porcelain", "-uno").out;
     const rb = git(wt, "rebase", "-q", ...(since ? ["--onto", main, since] : [main]));
-    const files = rb.ok ? [] : names(git(wt, "diff", "--name-only", "--diff-filter=U", "-z"));
-    if (!rb.ok) {
+    const inConflict = () => names(git(wt, "diff", "--name-only", "--diff-filter=U", "-z"));
+    let files = rb.ok ? [] : inConflict();
+    const resolve = () => {
+      if (notCommitted) return { problem: "files are not committed" }; // putting the branch back would lose them
+      if (merges) return { problem: "the branch has a merge commit" };
+      return resolveRecords(git, wt, { base: since ?? git(wt, "merge-base", main, before).out, main, branch: before });
+    };
+    const records = rb.ok ? null : resolve();
+    const conflict = Boolean(records?.problem);
+    if (conflict) {
+      files = [...new Set([...files, ...inConflict()])].sort();
       git(wt, "rebase", "--abort");
-      this.log({ task: task.id, event: "rebase-conflict", main, files });
+      if (git(wt, "rev-parse", "HEAD").out !== before) git(wt, "reset", "-q", "--hard", before); // the rebase was over
+      this.log({ task: task.id, event: "rebase-conflict", main, files, why: records.problem });
+    }
+    if (records && !conflict) {
+      const { files: done, ids } = records;
+      this.log({ task: task.id, event: "records-resolved", main, before, head: git(wt, "rev-parse", "HEAD").out, files: done, tasks: ids });
+      const had = task.recordsResolved ?? { files: [], tasks: [] };
+      task.recordsResolved = { files: [...new Set([...had.files, ...done])].sort(), tasks: [...new Set([...had.tasks, ...ids])] };
+      files = [];
     }
     // What a merge would have given is what the branch has to have now. Git before 2.38 cannot tell (no tree).
     const tree = merges && rb.ok ? git(wt, "merge-tree", "--write-tree", ...(since ? [`--merge-base=${since}`] : []), main, before).out.split("\n")[0] : "";
@@ -1775,7 +1795,7 @@ class Runner {
     const lost = !merges ? [] : /^[0-9a-f]{40,}$/.test(tree) ? names(git(wt, "diff", "--name-only", "-z", tree, "HEAD")) : inMerges();
     // The ref on this computer is not brought up to date in every clone: then only the commit itself will do.
     const onto = git(wt, "rev-parse", ORIGIN_MAIN).out === main ? ORIGIN_MAIN : main;
-    return { conflict: !rb.ok, why: rb.err.split("\n")[0], files, before, lost, command: since ? `git rebase --onto ${onto} ${since}` : `git rebase ${onto}` };
+    return { conflict, why: rb.err.split("\n")[0], files, before, lost, command: since ? `git rebase --onto ${onto} ${since}` : `git rebase ${onto}` };
   }
 
   // Why the commits main..head of a task may not leave this computer, or null. Once pushed they cannot be taken back: everybody who

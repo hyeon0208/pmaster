@@ -16,3 +16,10 @@
 - 2026-12-30 확인: 이 저장소의 최근 커밋으로 초안 규칙을 돌려 봄. `TASKS.md`는 79번 가운데 68번 풀리고 확인에 걸린 것은 없음. `CHANGELOG.md`는 실제로 겹치는 25번 가운데 23번 풀림. main의 실제 결과와 다른 것은 두 작업의 위아래 순서와 빈 줄뿐임
 - 2026-12-30 approved: intent and acceptance (5 items) by 자율 작업
 - 2026-12-30 red: 새 테스트가 실패함을 봄. `no-second-session`은 겹침을 리더에게 세 번 물은 뒤 보류됨, 나머지 넷은 `record-conflict.mjs`가 없음
+- 2026-12-30 decision: 커밋하지 않은 파일이 있으면 규칙으로 풀지 않음 — 확인에 걸려 브랜치를 되돌릴 때 그 파일이 사라질 수 있음 (by 자율 작업)
+- 2026-12-30 확인: 테스트가 초안의 잘못 둘을 찾아 고침. 들여 쓴 줄 뒤에 새 작업을 놓을 때 빈 줄이 끼었고, 새 작업이 다른 작업과 그 들여 쓴 줄 사이에 끼어도 확인이 거절하지 않았음
+- 2026-12-30 확인: 고친 규칙으로 다시 돌려 봄. `TASKS.md` 79번 가운데 68번, `CHANGELOG.md` 실제로 겹치는 24번 가운데 23번 풀리고 확인에 걸린 것은 없음
+- 2026-12-30 docs: autonomous-parallel, autonomous-merge-gate, autonomous-runner, CHANGELOG
+- 2026-12-30 확인 못 함: 실제 GitHub와 실제 밤샘 실행에서 겹침을 규칙으로 푸는 것 (가짜 gh·claude로만 확인함)
+- 2026-12-30 self-correct: nothing due
+- 2026-12-30 verify: 완료 기준 5개의 테스트, `check:docs`, `check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음(CI가 함)
