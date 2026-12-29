@@ -4,10 +4,9 @@
 // lines of suite-report.mjs (*.jsonl). Gradle writes its JUnit XML to a place of its own: only what this run wrote is read.
 // The code under test writes the reports, so nothing is decided by them: they name a failure that the exit code told.
 import { createHash } from "node:crypto";
-import { closeSync, constants, fstatSync, globSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { closeSync, constants, fstatSync, globSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { stripVTControlCharacters } from "node:util";
 
 const MAX_FILE = 16 * 1024 * 1024;
 const MAX_ALL = 64 * 1024 * 1024;
@@ -25,8 +24,11 @@ export function withReporter(command) {
   return command.replace("node --test", () => `node --test ${reporters}`);
 }
 
+// Without colors and links, in one pass over the text (docs/wiki/architecture/test-reports.md): use this one here.
+export const withoutColors = (text) => text.replace(/\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\))/g, "");
+
 // One line, so a name cannot put lines of its own into progress.md or a report. A long one ends in a hash of all of it.
-const oneLine = (text) => stripVTControlCharacters(text).replace(/[\p{Cc}\p{Cf}\p{Z}\s]+/gu, " ").trim();
+const oneLine = (text) => withoutColors(text).replace(/[\p{Cc}\p{Cf}\p{Z}\s]+/gu, " ").trim();
 const cut = (text) => (text.length <= MAX_TEXT ? text : `${text.slice(0, MAX_TEXT).toWellFormed()}… ${createHash("sha256").update(text).digest("hex").slice(0, 8)}`);
 
 // Without what differs on every run. Other numbers stay: "rule 1" and "rule 2" are two tests.
@@ -37,14 +39,14 @@ const sameEachRun = (name) => name
   .replace(/\b(?=[a-f]*\d)[0-9a-f]{12,}\b/gi, "#");
 
 // { name, key: the name for a signature, error, outside: the file failed outside its tests }
-function failure(where, names, error) {
+export function failure(where, names, error) {
   const name = oneLine([where, ...names].filter(Boolean).join(" > "));
   return { name: cut(name), key: cut(sameEachRun(name)), error: cut(oneLine(error)), outside: names.length === 0 };
 }
 
-const ENTITIES = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
+const ENTITIES = new Map([["lt", "<"], ["gt", ">"], ["amp", "&"], ["quot", '"'], ["apos", "'"]]);
 const decoded = (text) => text.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(\w+));/gi, (all, hex, number, name) => {
-  if (name) return ENTITIES[name] ?? all;
+  if (name) return ENTITIES.get(name) ?? all;
   const code = hex ? parseInt(hex, 16) : Number(number);
   return code <= 0x10ffff ? String.fromCodePoint(code) : "";
 });
@@ -61,7 +63,8 @@ function attributesOf(text) {
 const PASSED_OVER = [["<!--", "-->"], ["<![CDATA[", "]]>"], ["<?", "?>"]];
 function* tagsOf(xml) {
   const open = [];
-  const tag = /<(\/?)([\w:.-]+)((?:[^<>"']|"[^"]*"|'[^']*')*)>/y;
+  // The lookahead ends the name in one place only: keep it.
+  const tag = /<(\/?)([\w:.-]+)(?=[\s/>])((?:[^<>"']|"[^"]*"|'[^']*')*)>/y;
   for (let at = xml.indexOf("<"); at >= 0; at = xml.indexOf("<", at)) {
     const [start, end] = PASSED_OVER.find(([s]) => xml.startsWith(s, at)) ?? [];
     if (start) {
@@ -117,10 +120,15 @@ function readPlain(file) {
   }
 }
 
+const byKey = (a, b) => (a.key < b.key ? -1 : Number(a.key > b.key));
+// The failed test that stands for all of them in a signature: the first by name.
+export const firstOf = (failures) => failures.toSorted(byKey)[0];
+
 // Each failed test once, in the order of the names. A report that cannot be read is told and left out.
 function failuresIn(files) {
   const found = new Map();
   let size = 0;
+  if (files.length > MAX_FILES) console.error(`[verify] read only ${MAX_FILES} of ${files.length} test reports`);
   for (const file of files.slice(0, MAX_FILES)) {
     try {
       const text = readPlain(file);
@@ -131,11 +139,13 @@ function failuresIn(files) {
       console.error(`[verify] could not read the test report ${path.basename(file)}: ${e.code ?? e.message}`);
     }
   }
-  return [...found.values()].sort((a, b) => (a.key < b.key ? -1 : Number(a.key > b.key)));
+  return [...found.values()].sort(byKey);
 }
 
+// Not through a link: the command could have put one in the folder's place.
 const reportsIn = (dir) => {
   try {
+    if (!lstatSync(dir).isDirectory()) return [];
     return readdirSync(dir).filter((f) => /\.(xml|jsonl)$/.test(f)).sort().map((f) => path.join(dir, f));
   } catch {
     return [];
@@ -161,7 +171,7 @@ const IS_GRADLE = /(?:^|[\s;&|('"/])gradlew?(?=\s|$)/;
 const gradleRuns = new Set(); // the Gradle commands running now
 const folders = new Set(); // the report folders in use
 
-function removeReports(dir) {
+export function removeReports(dir) {
   folders.delete(dir);
   try {
     rmSync(dir, { recursive: true, force: true });
@@ -185,13 +195,17 @@ export function openReports(dir, command, cwd) {
     gradleRuns.add(run);
   }
   folders.add(dir);
+  let isOwn = false; // made here, so empty at the start; else there is no report and the output is read
   try {
-    mkdirSync(dir, { recursive: true });
-  } catch {} // no report then: the output is read
+    mkdirSync(path.dirname(dir), { recursive: true });
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir);
+    isOwn = true;
+  } catch {}
   return {
     end(failed) {
       gradleRuns.delete(run);
-      const files = failed ? [...reportsIn(dir), ...(isGradle && !run.shared ? gradleResults(cwd, since) : [])] : [];
+      const files = failed ? [...(isOwn ? reportsIn(dir) : []), ...(isGradle && !run.shared ? gradleResults(cwd, since) : [])] : [];
       const failures = failuresIn(files);
       removeReports(dir);
       return failures;

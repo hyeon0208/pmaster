@@ -253,6 +253,7 @@ test("parts-only-sure: a part that failed is NOT VERIFIED with the test's name, 
     assert.match(v.out, /NOT VERIFIED[\s\S]*failed tests: scripts\/test\/b\.test\.mjs > b: works$/m, name);
   };
   check(judge(dir, { PMX_VERIFY_SUITE_ENDED: "failure" }), "all parts there");
+  runParts(dir); // verify took the reports of the parts away
   rmSync(record(dir, (bad % 4) + 1));
   check(judge(dir, { PMX_VERIFY_SUITE_ENDED: "failure" }), "another part missing");
 });

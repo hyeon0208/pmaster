@@ -5,7 +5,7 @@ import path from "node:path";
 import { git } from "./git.mjs";
 import { readSuite, SAYS, SUITE, testsOf } from "./reuse.mjs";
 import { failedTests } from "./signature.mjs";
-import { failuresOf } from "./test-reports.mjs";
+import { failuresOf, removeReports } from "./test-reports.mjs";
 
 // What makes the results: a pull request that changes one of these could write its own passes, so its tests run here.
 const MAKES = [...SAYS, ".github/workflows/ci.yml", "scripts/lib/verify/suite-part.mjs", "scripts/test/side-by-side.mjs"];
@@ -59,7 +59,9 @@ export function takeParts({ given: { folder, ended }, top, rootRel, root, change
   if (failed.length) {
     const output = textOf(failed, "log");
     writeFileSync(log, output);
-    const failures = failuresOf(failed.map((p) => `${p.base}.reports`));
+    const reports = failed.map((p) => `${p.base}.reports`);
+    const failures = failuresOf(reports);
+    reports.forEach(removeReports); // read, so not kept
     const tests = failures.length ? failures.map((f) => f.name) : failedTests(output);
     return { row: { ...row, status: "fail", exitCode: failed[0].exit, output, reason: `part ${failed.map((p) => `${p.part}/${p.of}`).join(", ")} failed`, tests, failures } };
   }

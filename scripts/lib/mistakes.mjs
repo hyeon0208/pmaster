@@ -6,7 +6,7 @@ import { withLock, writeAtomic } from "./state-file.mjs";
 import path from "node:path";
 import { git, showAt, toTop } from "./verify/git.mjs";
 import { parse } from "./verify/acceptance.mjs";
-import { sameTime } from "./verify/signature.mjs";
+import { failedTests, sameTime } from "./verify/signature.mjs";
 import { inProgress, readTasks } from "./verify/tasks.mjs";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -126,15 +126,24 @@ export function upsert(rows, entry) {
   return { id: row.id, created: true };
 }
 
-// What says that two failures are the same: the test that the test tool reported, or the line of the output without the
-// duration at its end (the two ran separately).
-const testOf = (f) => f.test ?? sameTime(f.symptom ?? "");
+// The test (or else the line) that the output of a failure without a report shows, without the duration at its end.
+const readFrom = ({ symptom = "" }) => failedTests(symptom)[0] ?? sameTime(symptom);
+const lastName = (test) => test.split(" > ").at(-1);
+
+// Whether two failures are of the same test (the two ran separately). An output does not always tell the file and the
+// groups that a report tells: then the test's own name decides, or the error of a file that failed outside its tests.
+function isSame(a, b) {
+  if (a.test && b.test) return a.test === b.test;
+  if (!a.test && !b.test) return readFrom(a) === readFrom(b);
+  const [told, read] = a.test ? [a, b] : [b, a];
+  return lastName(told.test) === lastName(readFrom(read)) || told.symptom === `${told.test}: ${read.symptom}`;
+}
 
 // verify's hook: failures of this run as agent mistakes. Returns [{ id, created }].
 // One failing test shows up as a check row and as the acceptance row that runs it: keep the check row only.
 export function dropEchoes(failures) {
-  const checks = new Set(failures.filter((f) => f.signature.startsWith("check ")).map(testOf));
-  return failures.filter((f) => !(f.signature.startsWith("acceptance ") && f.symptom && checks.has(testOf(f))));
+  const checks = failures.filter((f) => f.signature.startsWith("check "));
+  return failures.filter((f) => !(f.signature.startsWith("acceptance ") && f.symptom && checks.some((c) => isSame(c, f))));
 }
 
 export function recordVerify({ file, task, root, commit, failures, stopSigs, files, at }) {

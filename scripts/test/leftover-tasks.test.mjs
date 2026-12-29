@@ -31,7 +31,7 @@ test("review-rule: pmx-review says which leftovers become tasks and where the ot
 
 test("record-rule: the record scripts/review writes gives the condition for a next task", () => {
   const dir = tempDir("leftover-tasks-");
-  cpSync(path.join(repo, "scripts"), path.join(dir, "scripts"), { recursive: true, filter: (f) => !f.includes(`${path.sep}test`) });
+  cpSync(path.join(repo, "scripts"), path.join(dir, "scripts"), { recursive: true, filter: (f) => !f.includes(`${path.sep}test${path.sep}`) });
   cpSync(path.join(repo, "docs/experts"), path.join(dir, "docs/experts"), { recursive: true });
   const feature = path.join(dir, "product/features/demo");
   mkdirSync(feature, { recursive: true });
