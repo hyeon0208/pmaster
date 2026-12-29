@@ -349,8 +349,9 @@ function putCommands(dir, commands) {
   if (!pkg) return !Object.keys(commands).length;
   // Frozen commands win; scripts the PR adds stay, so its new checks still run.
   const merged = { ...(pkg.scripts ?? {}), ...commands };
-  if (JSON.stringify(pkg.scripts ?? {}) === JSON.stringify(merged)) return true;
   const file = path.join(dir, "package.json");
+  // A link never stays, also with nothing to merge: a check that writes the file would write where it leads.
+  if (lstatSync(file).isFile() && JSON.stringify(pkg.scripts ?? {}) === JSON.stringify(merged)) return true;
   rmSync(file);
   writeFileSync(file, `${JSON.stringify({ ...pkg, scripts: merged }, null, 2)}\n`);
   return true;
@@ -375,7 +376,7 @@ export async function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase
     const revertOf = exactRevertOf(dir, base);
     if (!putCommands(dir, readJson(path.join(frozen, "package-scripts.json"), {}))) {
       const refused = { verify: "NOT VERIFIED", audit: NO_COMMANDS };
-      const report = "No check ran: the root package.json of this commit cannot take the check commands fixed at the start of the run. It has to be there, as a plain file (or a relative link straight to one in the repository) that holds a JSON object.";
+      const report = "No check ran: the root package.json of this commit cannot take the check commands fixed at the start of the run. It has to be there, as a plain file (or a relative link straight to one in the repository) that holds a JSON object. If the task removes it on purpose, do not put one back: stop with BLOCKED: and say so, a person merges that.";
       const kept = keepIn ? keepCheck({ dir, to: keepIn, head: sha, ...refused, out: { verify: report, audit: NO_COMMANDS } }) : null;
       return { ...refused, report, kept, revertOf };
     }

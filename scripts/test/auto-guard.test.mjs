@@ -310,12 +310,15 @@ test("frozen-package-json-new-file: the frozen commands go into a new file, neve
   const asFile = await packageInFrozenChecks((dir) => writeFileSync(path.join(dir, "package.json"), text));
   assert.equal(asFile.checks.verify, "VERIFIED", asFile.checks.report);
   assert.deepEqual(asFile.seen, { plain: true, pkg: merged, target: null });
-  const asLink = await packageInFrozenChecks((dir) => {
-    writeFileSync(path.join(dir, "app.json"), text);
-    symlinkSync("app.json", path.join(dir, "package.json"));
-  });
-  assert.equal(asLink.checks.verify, "VERIFIED", asLink.checks.report);
-  assert.deepEqual(asLink.seen, { plain: true, pkg: merged, target: text });
+  // Also when the commit has the frozen commands already, so that there is nothing to merge.
+  for (const [target, pkg] of [[text, merged], [JSON.stringify(merged), merged]]) {
+    const asLink = await packageInFrozenChecks((dir) => {
+      writeFileSync(path.join(dir, "app.json"), target);
+      symlinkSync("app.json", path.join(dir, "package.json"));
+    });
+    assert.equal(asLink.checks.verify, "VERIFIED", asLink.checks.report);
+    assert.deepEqual(asLink.seen, { plain: true, pkg, target });
+  }
 });
 
 test("frozen-package-json-unreadable: a package.json that cannot take the frozen commands fails the checks with the reason", async () => {
@@ -349,6 +352,7 @@ test("frozen-package-json-unreadable: a package.json that cannot take the frozen
     assert.equal(ran, null, `${name}: no check runs`);
     assert.equal(left, false, `${name}: the judged folder is gone`);
     const log = readFileSync(path.join(checks.kept.dir, "audit.txt"), "utf8");
+    assert.match(checks.report, /BLOCKED/, `${name}: a leader that removes it on purpose is told to stop`);
     for (const said of [checks.report, checks.audit, checks.kept.audit, log]) {
       assert.match(said, /package\.json/, name);
       assert.doesNotMatch(said, /SECRET/, name);

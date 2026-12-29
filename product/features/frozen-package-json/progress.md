@@ -18,3 +18,6 @@ T-202: 고정 검사가 `package.json`을 새 파일로 쓰게 하기.
 - 2026-12-29 확인 못 함: Windows에서의 링크 동작 (macOS에서만 돌림)
 - 2026-12-29 self-correct: nothing due
 - 2026-12-29 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-29 fix: 1회차 검토의 지적. 고정한 명령과 이미 같아도 링크는 새 파일로 바꿈(테스트를 먼저 더해 실패를 봄). npm을 일부러 걷어내는 작업의 리더에게는 파일을 되살리지 말고 막힘으로 끝내라고 알림
+- 2026-12-29 note: 고치지 않고 남김: 사람이 npm을 걷어낸 PR을 실행이 끝나기 전에 머지하면 최종 점검이 `NOT VERIFIED`가 되고 고치는 작업이 생김. 드문 경우이고, 그 리더도 로그에서 같은 안내를 읽음. PR 글에 적음
+- 2026-12-29 verify: 완료 기준의 명령 2개, `auto-guard.test.mjs` 12개, `auto-check-logs`·`deps-limit-callers` 32개, `check:docs`·`check:config` 통과. 앞서 돌린 실행기 테스트 파일 가운데 나머지는 이 고침 뒤에 다시 돌리지 않음, PR의 CI가 돌림
