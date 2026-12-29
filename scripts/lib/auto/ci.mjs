@@ -23,9 +23,10 @@ const askCheckRuns = (gh, root, repo, sha) => gh(root, "api", "--paginate", `rep
 // later(time): the check ended too late to count; it was still going then.
 export function readCi(gh, root, repo, sha, needed = [], later = () => false) {
   const runs = askCheckRuns(gh, root, repo, sha);
+  if (!runs.ok) return "unknown"; // the second question may take as long as the first
   const statuses = gh(root, "api", "--paginate", `repos/${repo}/commits/${sha}/status?per_page=100`, "--jq", ".statuses[] | tojson");
   const then = (list, ended, going) => rows(list).map((c) => (later(c[ended]) ? { ...c, ...going } : c));
-  return runs.ok && statuses.ok ? ciState(then(runs, "completed_at", { status: "in_progress", conclusion: null }), then(statuses, "updated_at", { state: "pending" }), needed) : "unknown";
+  return statuses.ok ? ciState(then(runs, "completed_at", { status: "in_progress", conclusion: null }), then(statuses, "updated_at", { state: "pending" }), needed) : "unknown";
 }
 
 // Which of these checks did not run and pass on that commit.

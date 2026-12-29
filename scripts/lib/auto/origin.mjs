@@ -17,6 +17,18 @@ const NOT_KEPT = /^(include(if)?\.|extensions\.|core\.(bare|worktree|repositoryf
 // Git does not go by these when a repository's own config has them, and here every setting comes from the home file.
 const NOT_FROM_REPOSITORY = /^(safe\.|uploadpack\.packobjectshook$)/;
 
+// How long one question to origin or to GitHub may take: they may take the connection and never answer, and the runner sees
+// no stop of a person while it waits.
+export const ORIGIN_MS = Number(process.env.PMX_AUTO_ORIGIN_MS || 60_000);
+
+// gh with the runner's login. cut: no answer in time. What it printed until then is dropped, since half an answer is none,
+// and it is killed the hard way: a gh that hangs may not listen to anything else.
+export function gh(cwd, ...args) {
+  const r = spawnSync("gh", args, { cwd, env: originEnv(cwd), encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: ORIGIN_MS, killSignal: "SIGKILL" });
+  if (r.error?.code === "ETIMEDOUT") return { ok: false, cut: true, out: "", err: `gh ${args.slice(0, 2).join(" ")}: no answer after ${ORIGIN_MS / 1000}s`, code: null };
+  return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim(), code: r.status };
+}
+
 const escaped = (text) => text.replace(/[\\"]/g, "\\$&");
 // One setting as git config writes it. value: undefined for a key without "=", which means true.
 function line(key, value) {

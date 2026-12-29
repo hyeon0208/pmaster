@@ -7,6 +7,13 @@
   - An action may import from `server` what a `route.ts` may: services, other actions and `server/auth`. Calling another server goes through a service too. The error says what to call instead.
   - Lint sees only imports. It does not know whether the service checks permission.
   - **Projects you already have stay as they are**: an update does not change their lint rules or guides.
+- The public report of `/pmx-auto` says less about your computer and about problems that may still be open.
+  - It no longer names folders of this computer: not in why a task was put on hold or a run failed, nor in what the AI wrote itself. The report and the log on your computer still have them. A path in a public issue may take the words right after it along when nobody can tell where its name ends. A login inside an address is left out of the issue and the log.
+  - When reviewers found a security problem that is not critical, the task may be merged with it. What the AI wrote about such a task (summary, decisions, what it could not check) is now only in the report on your computer, and the issue says how many decisions are there.
+- `/pmx-auto stop` works when GitHub does not answer. Each question to GitHub ends after one minute, so the run sees your stop.
+  - A merge that GitHub did not answer to is asked about again before the task is put on hold, and the reason then says that there was no answer, not that GitHub refused.
+  - A report issue that GitHub made without answering is found again, so a run does not leave two. When it does not show up, the run makes another one after ten minutes. A run that ends before that has its report on your computer only.
+  - A pull request that GitHub opened without answering is found again too.
 - A new project can now have its server code split by role (`layered`: `controller/`, `service/`, `repository/`, `domain/`, `dto/`), not only by feature and then role. The setup screen suggests it for a small service, and `/pmx-start` and an answers file (`"structure": "layered"`) can pick it too. The project gets the code, the guides and the check of the picked structure only, so the AI does not mix them.
   - The server tests of a new project fail when a file is in a wrong folder or a controller, service, entity or repository is in the folder of another role, and say where to move it.
   - `workflow.config.json` keeps the choice as `structure` of the server app. It is a record: changing it later moves no code.

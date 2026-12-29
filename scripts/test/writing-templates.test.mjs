@@ -296,7 +296,7 @@ test("tpl-auto: autonomous work uses the leader's text and falls back to the sho
     for (const [vis, shown] of [["PUBLIC", false], ["FAIL", false], ["PRIVATE", true]]) {
       process.env.VIS = vis;
       const t = { ...task, detail: "hole" };
-      assert.equal(runner.pullRequest(t, wt, "b"), null);
+      assert.equal(await runner.pullRequest(t, wt, "b"), null);
       assert.equal(body().startsWith(FILLED.trim()), shown, vis);
       assert.equal(t.pr, 7);
       assert.equal(events.some((e) => e.event === "pr-text" && e.short), !shown, "why the short one was used is logged");
@@ -304,12 +304,12 @@ test("tpl-auto: autonomous work uses the leader's text and falls back to the sho
     }
     // After a fix the open pull request gets the new text, and only a new one.
     const t = { ...task };
-    runner.pullRequest(t, wt, "b");
+    await runner.pullRequest(t, wt, "b");
     writeFileSync(path.join(log, "calls"), "");
-    runner.pullRequest(t, wt, "b");
+    await runner.pullRequest(t, wt, "b");
     assert.equal(readFileSync(path.join(log, "calls"), "utf8"), "");
     write(wt, TEXT, FILLED + "\nmore\n");
-    runner.pullRequest(t, wt, "b");
+    await runner.pullRequest(t, wt, "b");
     assert.equal(readFileSync(path.join(log, "calls"), "utf8"), "pr edit\n");
     assert.match(body(), /\nmore\n/);
   } finally {
