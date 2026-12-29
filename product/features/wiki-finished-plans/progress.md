@@ -12,3 +12,4 @@ T-143: pmaster 위키 ③ 끝난 기능의 기획서. 주제 11개로 나누고 
 - 2026-12-30 decision: `readable-code`는 `fullstack`처럼 T-108 뒤로 미룸 — 승인된 기획이 그때까지 남긴다고 함 (by 자율 작업)
 - 2026-12-30 review: plan 2 reviewers, 14 findings (13 fixed). 하나는 받지 않음: 원본을 지우지 않는 방법(사람이 승인한 기획과 다름)
 - 2026-12-30 approved: intent and acceptance (4 items) by 자율 작업
+- 2026-12-30 decision: `moved.md`의 줄 범위는 그대로 두고 내용 칸을 중립으로 적음 — 줄마다 옮긴 곳을 대는 것이 완료 기준이고, 원본과 결정 기록은 git에 이미 있음 (by 자율 작업)

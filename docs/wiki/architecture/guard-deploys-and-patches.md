@@ -5,14 +5,14 @@ paths:
 ---
 # guard가 배포와 패치를 읽는 법
 
-같은 일을 하는 명령이면 어떻게 적어도 같게 판정한다. 도구가 읽는 대로 읽고, 한 가지로 정할 수 없으면 가능한 것을 모두 본다. 배포는 `pre-push`와 CI가 잡지 못하고, 바뀐 보호 파일은 CODEOWNERS와 CI가 다시 본다. 명령을 나누고 앞에 붙는 도구를 벗기는 법은 [guard가 명령을 읽는 법](guard-commands.md)에 있다.
+목표는 같은 일을 하는 명령을 어떻게 적어도 같게 판정하는 것이다. 그래서 도구가 읽는 대로 읽고, 한 가지로 정할 수 없으면 가능한 것을 모두 본다. 배포는 `pre-push`와 CI가 잡지 못하고, 바뀐 보호 파일은 CODEOWNERS와 CI가 다시 본다. 명령을 나누고 앞에 붙는 도구를 벗기는 법은 [guard가 명령을 읽는 법](guard-commands.md)에 있다.
 
 ## 배포와 게시 (`DEPLOY`)
 
 | 도구 | 막는 것 | 통과 |
 |---|---|---|
-| `terraform`, `kubectl`, `helm` | 바꾸는 하위 명령. `kubectl rollout`은 읽기만 하는 것도 막음 | `kubectl get` 등 |
-| `vercel` | `deploy`, `promote`, `rollback`, `redeploy`, `alias`, `--prod`, 하위 명령이 없는 것, `vercel <폴더>` | `vercel ls` |
+| `terraform`, `kubectl`, `helm` | 표에 적힌 바꾸는 하위 명령(`apply`, `delete`, `upgrade` 등). `kubectl rollout`은 읽기만 하는 것도 막음 | `kubectl get` 등 |
+| `vercel` | `deploy`, `promote`, `rollback`, `redeploy`, `alias`, `--prod`, 하위 명령이 없는 것, 경로 꼴로 적은 폴더(`vercel ./web`) | `vercel ls` |
 | `netlify`, `netlify-cli`, `ntl` | `deploy` | `netlify dev` |
 | `wrangler` | `deploy`, `publish`, `preview`, `rollback`, `delete`, `versions`·`triggers`·`pages`의 배포와 올리기, `pages`의 프로젝트와 배포 지우기, `secret`의 `put`·`delete`·`bulk` | `wrangler dev`, `deploy --dry-run` |
 | `fly`, `gcloud`, `aws`, `az` | `deploy` | |
@@ -48,7 +48,7 @@ flowchart TD
 ```
 
 - **폴더**: `patch`와 `git apply`의 폴더 옵션을 도구가 받는 꼴(붙여 쓴 값, 줄인 긴 이름, 묶은 짧은 옵션, 여러 번 쓴 것)로 읽는다. `git apply`는 저장소의 맨 위와 지금 폴더를 모두 본다.
-- **안과 밖**: 적힌 경로와 링크를 따라간 실제 경로가 **모두** 프로젝트 밖일 때만 밖이다. 풀 수 없는 경로는 적힌 그대로도 견주므로 막던 것이 풀리지 않는다. 프로젝트 안의 링크가 밖을 가리킬 때는 조금 더 막는다. `gitTop`이 표기를 맞추는 코드는 겹쳐 보여도 빼지 않는다. 빼면 지금 막는 것이 풀린다.
+- **안과 밖**: 적힌 경로와 링크를 따라간 실제 경로가 **모두** 프로젝트 밖일 때만 밖이다. 풀 수 없는 경로는 적힌 그대로도 견주므로 막던 것이 풀리지 않는다. 프로젝트 안의 링크가 밖을 가리킬 때, 적힌 경로가 안이면 실제로 쓰는 곳이 밖이어도 막는다. `gitTop`이 표기를 맞추는 코드는 겹쳐 보여도 빼지 않는다. 빼면 지금 막는 것이 풀린다.
 - **이름**: `diff --git`, `---`, `+++`, `***`, `Index:`, 이름 바꾸기 줄을 읽는다. 따옴표, 겹친 빗금, 뒤에 붙은 날짜, 들여 쓴 패치도 읽는다. 깊이(`-p`)를 모르면 가능한 깊이를 모두 본다.
 - **읽을 수 없는 패치**: 파이프, 없는 파일, 보통 파일이 아닌 것, 쓰는 파일을 찾지 못한 것. 임시 폴더라도 프로젝트를 담고 있으면 막는다. 고칠 파일을 이름으로 적어도 같다: 패치가 다른 파일도 고칠 수 있다. 프로젝트를 담지 않은 다른 저장소와 임시 폴더에서는 통과한다. 거기에 `git diff`를 넘기는 평소 명령과 구별할 수 없다.
 - `patch`의 결과 파일과 거절 파일 옵션(`-o`, `-r`)이 쓰는 파일도 본다. 확인만 하는 옵션(`git apply --check` 등)은 통과한다.
@@ -60,7 +60,7 @@ flowchart TD
 
 ## 읽지 못하는 것
 
-- `DEPLOY`에 없는 도구: 여러 패키지를 한꺼번에 게시하는 도구, 다른 언어의 게시 도구, `wrangler`의 데이터 명령(D1, R2, KV)
+- `DEPLOY`에 적히지 않은 하위 명령과 도구: 다른 게시 도구, 배포 도구의 데이터 명령
 - 모르는 하위 명령과 구별되지 않게 적은 배포
 - 프로젝트를 담지 않은 폴더에서 받은, 읽을 수 없는 패치
 

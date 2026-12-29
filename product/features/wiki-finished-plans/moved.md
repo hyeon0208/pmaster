@@ -16,13 +16,13 @@
 | `guard-behind-tools/intent.md` | 42-44 | 첫째 읽기가 벗기는 이름 | `docs/wiki/architecture/guard-commands.md`의 "세 번 읽기" |
 | `guard-behind-tools/intent.md` | 45-53 | 버린 방법 | `docs/wiki/decisions/guard.md` |
 | `guard-behind-tools/intent.md` | 54-61 | 잘못 막을 위험, 잰 수 | `docs/wiki/lessons/guard.md`, `docs/adr/0043` |
-| `guard-behind-tools/intent.md` | 62-70 | 범위 밖 | `docs/wiki/architecture/guard-commands.md`의 "읽지 못하는 것". 뒤에 읽게 된 도구는 옮기지 않음: 이미 고침(`docs/adr/0046`, `docs/adr/0062`) |
+| `guard-behind-tools/intent.md` | 62-70 | 그때의 범위 | `docs/wiki/architecture/guard-commands.md`의 "읽지 못하는 것". 뒤에 읽게 된 도구는 옮기지 않음: 이미 고침(`docs/adr/0046`, `docs/adr/0062`) |
 | `guard-behind-tools/intent.md` | 71-74 | ADR을 새로 쓰기로 함 | 옮기지 않음: 했음(`docs/adr/0043`) |
 | `guard-behind-tools/intent.md` | 75-80 | AI가 혼자 정한 것 | `docs/wiki/decisions/guard.md` |
 | `guard-behind-tools/intent.md` | 81-83 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이라고만 적힌 절 |
 | `guard-behind-tools/questions.md` | 1-4 | 배경 | `docs/wiki/architecture/guard-commands.md`의 첫 문단 |
 | `guard-behind-tools/questions.md` | 5-8 | Q1 모르는 이름 | `docs/wiki/architecture/guard-commands.md`의 "다른 명령을 실행하는 도구", `docs/wiki/decisions/guard.md` |
-| `guard-behind-tools/questions.md` | 9-12 | Q2 도구의 범위 | `docs/wiki/decisions/guard.md`. 고르지 않은 도구는 뒤에 읽게 됨(`docs/adr/0046`, `docs/adr/0062`) |
+| `guard-behind-tools/questions.md` | 9-12 | Q2 도구의 범위 | `docs/wiki/decisions/guard.md`, 남는 `product/features/guard-behind-tools/progress.md`. 고르지 않은 도구는 뒤에 읽게 됨(`docs/adr/0046`, `docs/adr/0062`) |
 | `guard-behind-tools/questions.md` | 13-17 | Q3 깊거나 많은 명령 | `docs/wiki/architecture/guard-commands.md`의 "시간". 시작 폴더와 명령의 수를 곱한 한도는 옮기지 않음: 쓰지 않음(엄한 폴더 하나로 판정) |
 | `guard-behind-tools/cross-review.md` | 1-20 | 자리와 안내 글 | 옮기지 않음: 그 검토의 자리와 인원. 검토 방식은 지금 다름(`docs/adr/0022`, `docs/adr/0047`) |
 | `guard-behind-tools/cross-review.md` | 21-25 | `repeat … do`, `find`의 시작 폴더, `sh -c` | `docs/wiki/architecture/guard-commands.md`의 "다른 명령을 실행하는 도구"와 "읽지 못하는 것" |
@@ -39,7 +39,7 @@
 | `guard-comment-quotes/intent.md` | 37-45 | 고침 | `docs/wiki/architecture/guard-commands.md`의 "세 번 읽기"와 "묶음과 주석" |
 | `guard-comment-quotes/intent.md` | 46-54 | 버린 방법 | `docs/wiki/decisions/guard.md` |
 | `guard-comment-quotes/intent.md` | 55-63 | 잘못 막을 위험, 잰 수 | `docs/wiki/lessons/guard.md`, `docs/adr/0042` |
-| `guard-comment-quotes/intent.md` | 64-71 | 범위 밖 | `docs/wiki/architecture/guard-commands.md`의 "읽지 못하는 것". 도구(T-118)는 옮기지 않음: 이미 고침 |
+| `guard-comment-quotes/intent.md` | 64-71 | 그때의 범위 | `docs/wiki/architecture/guard-commands.md`의 "읽지 못하는 것". 도구(T-118)는 옮기지 않음: 이미 고침 |
 | `guard-comment-quotes/intent.md` | 72-77 | ADR에 적을 것 | `docs/wiki/decisions/guard.md`(둘째 읽기를 없앨 조건), `docs/adr/0042` |
 | `guard-comment-quotes/intent.md` | 78-82 | AI가 혼자 정한 것 | `docs/wiki/decisions/guard.md` |
 | `guard-comment-quotes/intent.md` | 83-85 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이라고만 적힌 절 |
@@ -61,13 +61,13 @@
 | `guard-grouped-commands/intent.md` | 52-61 | 버린 방법 | `docs/wiki/decisions/guard.md` |
 | `guard-grouped-commands/intent.md` | 62-69 | 실제 명령으로 잰 것 | `docs/wiki/lessons/guard.md` |
 | `guard-grouped-commands/intent.md` | 70-73 | 달라지는 것, 그대로인 것, 남는 위험 | `docs/wiki/architecture/guard-commands.md`의 "막히는 평소 명령" |
-| `guard-grouped-commands/intent.md` | 74-79 | 막지 못하고 남는 것 | `docs/wiki/architecture/guard-commands.md`의 "읽지 못하는 것". 도구와 `case` 무늬는 옮기지 않음: 이미 고침(`docs/adr/0042`, `docs/adr/0043`) |
-| `guard-grouped-commands/intent.md` | 80-85 | 범위 밖 | `docs/wiki/decisions/guard.md`의 "아직 정하지 않은 것"(두 번째 막, T-121) |
+| `guard-grouped-commands/intent.md` | 74-79 | 그때의 한계 | `docs/wiki/architecture/guard-commands.md`의 "읽지 못하는 것". 도구와 `case` 무늬는 옮기지 않음: 이미 고침(`docs/adr/0042`, `docs/adr/0043`) |
+| `guard-grouped-commands/intent.md` | 80-85 | 그때의 범위 | `docs/wiki/decisions/guard.md`의 "아직 정하지 않은 것"(두 번째 막, T-121) |
 | `guard-grouped-commands/intent.md` | 86-90 | ADR과 고칠 파일 | 옮기지 않음: 그때의 파일 목록. ADR은 썼음(`docs/adr/0025`) |
 | `guard-grouped-commands/intent.md` | 91-97 | 구현에서 달라진 점 | `docs/wiki/architecture/guard-commands.md`의 "묶음과 주석"과 "막히는 평소 명령" |
 | `guard-grouped-commands/intent.md` | 98-104 | 사람이 정한 것 | `docs/wiki/decisions/guard.md` |
 | `guard-grouped-commands/intent.md` | 105-110 | 겹치는 작업과 순서 | 옮기지 않음: 끝난 작업들의 순서 |
-| `guard-grouped-commands/intent.md` | 111-117 | AI가 혼자 정한 것 | `docs/wiki/decisions/guard.md` |
+| `guard-grouped-commands/intent.md` | 111-117 | AI가 혼자 정한 것 | `docs/wiki/decisions/guard.md`, `docs/wiki/architecture/guard-commands.md`의 "묶음과 주석" |
 | `guard-grouped-commands/intent.md` | 118-120 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이라고만 적힌 절 |
 | `guard-grouped-commands/cross-review.md` | 1-21 | 기획 검토의 자리와 안내 글 | 옮기지 않음: 그 검토의 자리와 인원. 검토 방식은 지금 다름(`docs/adr/0022`, `docs/adr/0047`) |
 | `guard-grouped-commands/cross-review.md` | 22-33 | 기획의 지적 | `docs/wiki/architecture/guard-commands.md`의 "묶음과 주석", "다른 명령을 실행하는 도구", "시간" |
@@ -75,7 +75,7 @@
 | `guard-grouped-commands/cross-review.md` | 37-45 | 다른 방법 | `docs/wiki/decisions/guard.md`의 "아직 정하지 않은 것" |
 | `guard-grouped-commands/cross-review.md` | 46-67 | 코드 검토의 자리와 안내 글 | 옮기지 않음: 그 검토의 자리와 인원. 검토 방식은 지금 다름(`docs/adr/0022`, `docs/adr/0047`) |
 | `guard-grouped-commands/cross-review.md` | 68-76 | 코드의 지적: 묶음, 값, 도구의 옵션, 두 배로 느려짐 | `docs/wiki/architecture/guard-commands.md`의 "묶음과 주석", "다른 명령을 실행하는 도구", "시간" |
-| `guard-grouped-commands/cross-review.md` | 77-79 | 지워도 통과하는 코드 | `docs/wiki/lessons/guard.md` |
+| `guard-grouped-commands/cross-review.md` | 77-79 | 지워도 통과하는 코드 | `docs/wiki/lessons/guard.md`, `docs/wiki/architecture/guard-commands.md`의 "묶음과 주석"(남긴 코드) |
 | `guard-grouped-commands/cross-review.md` | 80-81 | `unset $k` | `docs/wiki/architecture/guard-commands.md`의 "막히는 평소 명령" |
 | `guard-grouped-commands/cross-review.md` | 82-91 | 다른 방법 | `docs/wiki/decisions/guard.md`(해석기로 바꾸기, 첫째 읽기를 없앨 조건) |
 | `guard-grouped-commands/cross-review.md` | 92-105 | 고친 것의 둘째 검토 | `docs/wiki/architecture/guard-commands.md`의 "묶음과 주석". 낱낱의 꼴은 옮기지 않음: 모두 고쳤고 시험이 있음 |
@@ -92,7 +92,7 @@
 | `guard-missed-commands/intent.md` | 42-49 | 버린 방법 | `docs/wiki/decisions/guard.md` |
 | `guard-missed-commands/intent.md` | 50-52 | 완료 조건 | `docs/wiki/lessons/guard.md` |
 | `guard-missed-commands/intent.md` | 53-54 | 잘못 막힐 수 있는 것 | `docs/wiki/architecture/guard-deploys-and-patches.md`의 "막히는 평소 명령" |
-| `guard-missed-commands/intent.md` | 55-63 | 범위 밖 | `docs/wiki/architecture/guard-deploys-and-patches.md`의 "읽지 못하는 것", `docs/wiki/architecture/guard-commands.md`의 "읽지 못하는 것", `docs/wiki/decisions/guard.md`(T-121) |
+| `guard-missed-commands/intent.md` | 55-63 | 그때의 범위 | `docs/wiki/architecture/guard-deploys-and-patches.md`의 "읽지 못하는 것", `docs/wiki/architecture/guard-commands.md`의 "읽지 못하는 것", `docs/wiki/decisions/guard.md`(T-121) |
 | `guard-missed-commands/intent.md` | 64-67 | ADR을 새로 쓰기로 함 | 옮기지 않음: 했음(`docs/adr/0062`) |
 | `guard-missed-commands/intent.md` | 68-72 | AI가 혼자 정한 것 | `docs/wiki/architecture/guard-deploys-and-patches.md`(`ntl`은 확인하지 않은 것에), `docs/wiki/decisions/guard.md` |
 | `guard-missed-commands/intent.md` | 73-75 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이라고만 적힌 절 |
@@ -124,20 +124,20 @@
 | `guard-package-runners/intent.md` | 38-45 | 버린 방법 | `docs/wiki/decisions/guard.md` |
 | `guard-package-runners/intent.md` | 46-48 | 완료 조건 | `docs/wiki/lessons/guard.md` |
 | `guard-package-runners/intent.md` | 49-51 | 잘못 막힐 수 있는 것 | `docs/wiki/architecture/guard-commands.md`의 "막히는 평소 명령" |
-| `guard-package-runners/intent.md` | 52-61 | 범위 밖 | `docs/wiki/architecture/guard-commands.md`의 "읽지 못하는 것". 게시와 배포 도구, `yarn workspace`, `corepack`, 드문 도구, 워크스페이스 폴더는 옮기지 않음: 뒤에 고침(`docs/adr/0062`) |
+| `guard-package-runners/intent.md` | 52-61 | 그때의 범위 | `docs/wiki/architecture/guard-commands.md`의 "읽지 못하는 것". 게시와 배포 도구, `yarn workspace`, `corepack`, 드문 도구의 대부분, 워크스페이스 폴더는 옮기지 않음: 뒤에 고침(`docs/adr/0062`) |
 | `guard-package-runners/intent.md` | 62-65 | ADR을 새로 쓰기로 함 | 옮기지 않음: 했음(`docs/adr/0046`) |
 | `guard-package-runners/intent.md` | 66-70 | AI가 혼자 정한 것 | `docs/wiki/decisions/guard.md`, `docs/wiki/architecture/guard-commands.md`의 "확인하지 않은 것" |
 | `guard-package-runners/intent.md` | 71-73 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이라고만 적힌 절 |
 | `guard-package-runners/questions.md` | 1-4 | 배경 | `docs/wiki/architecture/guard-commands.md`의 첫 문단 |
-| `guard-package-runners/questions.md` | 5-6 | 그때 쓴 명령의 수 | `docs/wiki/lessons/guard.md` |
+| `guard-package-runners/questions.md` | 5-6 | 그때 쓴 명령의 수 | 옮기지 않음: 남는 `product/features/guard-package-runners/progress.md`에 있음 |
 | `guard-package-runners/questions.md` | 7-14 | Q1~Q2 버전, 도구의 범위 | `docs/wiki/architecture/guard-commands.md`의 "패키지 관리자", `docs/wiki/decisions/guard.md` |
 | `guard-package-runners/questions.md` | 15-18 | Q3 실행 낱말 없는 꼴 | `docs/wiki/architecture/guard-commands.md`의 "패키지 관리자", `docs/wiki/decisions/guard.md` |
-| `guard-package-runners/questions.md` | 19-23 | Q4 드문 도구 | `docs/wiki/decisions/guard.md`. 뒤에 넣음(`docs/adr/0062`) |
+| `guard-package-runners/questions.md` | 19-23 | Q4 드문 도구 | `docs/wiki/decisions/guard.md`. 대부분 뒤에 넣음(`docs/adr/0062`) |
 | `guard-package-runners/questions-review.md` | 1-9 | 배포 규칙에 없는 도구 | `docs/wiki/architecture/guard-deploys-and-patches.md`의 "배포와 게시", `docs/wiki/decisions/guard.md`. 새 작업으로 남겼고 뒤에 고침(`docs/adr/0062`) |
 | `guard-package-runners/cross-review.md` | 1-22 | 자리와 안내 글 | 옮기지 않음: 그 검토의 자리와 인원. 검토 방식은 지금 다름(`docs/adr/0022`, `docs/adr/0047`) |
 | `guard-package-runners/cross-review.md` | 23-23 | 실행 낱말 없는 다른 명령 | `docs/wiki/architecture/guard-commands.md`의 "읽지 못하는 것" |
 | `guard-package-runners/cross-review.md` | 24-27 | `bun --cwd`, 옵션의 경계, `run` 뒤의 옵션, 버전의 따옴표 | `docs/wiki/architecture/guard-commands.md`의 "패키지 관리자" |
-| `guard-package-runners/cross-review.md` | 28-28 | 버전 정규식 | `docs/wiki/decisions/guard.md` |
+| `guard-package-runners/cross-review.md` | 28-28 | 버전 정규식 | `docs/wiki/architecture/guard-commands.md`의 "패키지 관리자", `docs/wiki/decisions/guard.md` |
 | `guard-package-runners/cross-review.md` | 29-30 | 섞은 시험, 수를 남길 곳 | 옮기지 않음: 시험과 `docs/adr/0046`에 있음 |
 | `guard-package-runners/cross-review.md` | 31-31 | `yarn npm publish` | `docs/wiki/architecture/guard-deploys-and-patches.md`의 "배포와 게시" |
 | `guard-package-runners/cross-review.md` | 32-34 | 규칙에 없는 도구, 범위 | `docs/wiki/decisions/guard.md` |
@@ -147,7 +147,7 @@
 | `entry-through-link/intent.md` | 22-25 | 무엇 1~2: 판정과 테스트 | `docs/wiki/architecture/script-entry-points.md` |
 | `entry-through-link/intent.md` | 26-28 | 무엇 3~4: 다른 시험과 CHANGELOG | 옮기지 않음: 했음. 그때 고칠 파일의 목록 |
 | `entry-through-link/intent.md` | 29-32 | 왜 | `docs/wiki/architecture/script-entry-points.md`, `docs/wiki/lessons/guard.md` |
-| `entry-through-link/intent.md` | 33-38 | 범위 밖 | `docs/wiki/architecture/script-entry-points.md`의 "다루지 않는 것" |
+| `entry-through-link/intent.md` | 33-38 | 그때의 범위 | `docs/wiki/architecture/script-entry-points.md`의 "다루지 않는 것" |
 | `entry-through-link/intent.md` | 39-42 | 용어: 진입점 | `docs/wiki/architecture/script-entry-points.md` |
 | `entry-through-link/intent.md` | 43-47 | 결정: 얇은 파일로 나누지 않음 | `docs/wiki/decisions/guard.md` |
 | `entry-through-link/intent.md` | 48-51 | AI가 혼자 정한 것: 없는 패치 | 옮기지 않음: 그때 없던 파일을 보지 못했다는 말. 지금 쓸 데가 없음 |
@@ -168,8 +168,8 @@
 | `patch-through-link/intent.md` | 32-37 | 고침 | `docs/wiki/architecture/guard-deploys-and-patches.md`의 "패치" |
 | `patch-through-link/intent.md` | 38-39 | 지금 막는 꼴을 지키는 시험 | `docs/wiki/lessons/guard.md` |
 | `patch-through-link/intent.md` | 40-47 | 버린 방법 | `docs/wiki/decisions/guard.md` |
-| `patch-through-link/intent.md` | 48-51 | 범위 밖: 바깥 폴더, 폴더 옵션의 꼴 | 옮기지 않음: 뒤에 고침(`docs/adr/0062`) |
-| `patch-through-link/intent.md` | 52-53 | 범위 밖: 밖을 가리키는 링크 | `docs/wiki/architecture/guard-deploys-and-patches.md`의 "패치" |
+| `patch-through-link/intent.md` | 48-51 | 그때의 범위: 바깥 폴더, 폴더 옵션의 꼴 | 옮기지 않음: 뒤에 고침(`docs/adr/0062`) |
+| `patch-through-link/intent.md` | 52-53 | 그때의 범위: 밖을 가리키는 링크 | `docs/wiki/architecture/guard-deploys-and-patches.md`의 "패치" |
 | `patch-through-link/intent.md` | 54-58 | 용어 | 옮기지 않음: 빈 표 |
 | `patch-through-link/intent.md` | 59-62 | 결정은 progress.md에 | 옮기지 않음: 남는 `progress.md`에 있음 |
 | `patch-through-link/intent.md` | 63-66 | ADR을 만들지 않음 | `docs/wiki/decisions/guard.md` |
@@ -191,7 +191,7 @@
 | `protected-approve/intent.md` | 25-43 | 확인 창 | `docs/wiki/architecture/protected-approval.md`의 첫 문단과 "규칙" |
 | `protected-approve/intent.md` | 44-54 | 허락 방식 | `docs/wiki/architecture/protected-approval.md`의 "흐름"과 "규칙" |
 | `protected-approve/intent.md` | 55-59 | 왜 | `docs/wiki/decisions/guard.md`, `docs/adr/0007` |
-| `protected-approve/intent.md` | 60-67 | 범위 밖 | `docs/wiki/architecture/protected-approval.md`의 "한계" |
+| `protected-approve/intent.md` | 60-67 | 그때의 범위 | `docs/wiki/architecture/protected-approval.md`의 "한계" |
 | `protected-approve/intent.md` | 68-72 | 용어 | `docs/wiki/architecture/protected-approval.md`의 첫 문단 |
 | `protected-approve/intent.md` | 73-85 | 결정 | `docs/wiki/decisions/guard.md`, `docs/wiki/architecture/protected-approval.md` |
 | `protected-approve/intent.md` | 86-93 | 성공 기준 | `docs/wiki/architecture/protected-approval.md`의 "규칙" |
@@ -214,7 +214,7 @@
 | `protected-table/intent.md` | 19-21 | 가리키는 말 | 옮기지 않음: 아래 절을 가리키는 말과 "없음" |
 | `protected-table/intent.md` | 22-28 | 무엇 | `docs/wiki/architecture/protected-approval.md`의 보호 경로 표와 ⚠ 목록 |
 | `protected-table/intent.md` | 29-33 | 왜 | `docs/wiki/decisions/guard.md` |
-| `protected-table/intent.md` | 34-40 | 범위 밖 | `docs/wiki/architecture/protected-approval.md`의 "한계", `docs/wiki/decisions/guard.md`의 "아직 정하지 않은 것"(T-058, T-052) |
+| `protected-table/intent.md` | 34-40 | 그때의 범위 | `docs/wiki/architecture/protected-approval.md`의 "한계", `docs/wiki/decisions/guard.md`의 "아직 정하지 않은 것"(T-058, T-052) |
 | `protected-table/intent.md` | 41-48 | 용어, 가리키는 말 | 옮기지 않음: "없음"과 다른 파일을 가리키는 말 |
 | `protected-table/intent.md` | 49-53 | AI가 혼자 정한 것 | `docs/wiki/architecture/protected-approval.md`의 ⚠ 목록(입구마다 한 번, 흔적) |
 | `protected-table/intent.md` | 54-56 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이라고만 적힌 절 |
