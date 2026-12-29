@@ -1,18 +1,14 @@
 // The size of a change and whether it is risky, for the reviewer count: shared by scripts/review and the autonomous
 // runner so the same change gets the same count in both (review-unify-rest, one-reviewer-default).
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { listedApps, readConfig } from "../apps.mjs";
 import { neverSent } from "../cross-review.mjs";
 import { clip, rec } from "../task-records.mjs";
-import { gitEnv, PATCH, WHOLE } from "../verify/git.mjs";
+import { PATCH, WHOLE } from "../verify/git.mjs";
 import { riskyPath } from "./lineup.mjs";
+import { gitWith, inSnapshot, pathspec } from "./patch.mjs";
 
-const gitWith = (input, root, ...args) => {
-  const r = spawnSync("git", args, { cwd: root, env: gitEnv(root), input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  return r.status === 0 ? r.stdout : null;
-};
 const git = (root, ...args) => gitWith("", root, ...args);
 
 // Task records (plans, progress, the task list) are not code: they do not make a change bigger.
@@ -42,16 +38,16 @@ const textAt = (file) => {
   }
 };
 
-// The changed lines of files that git counts none of, since it takes them for binary ones: read as text. But for those that
-// the attributes keep out of diffs. null when git cannot say.
-function linesUnseen(root, range, files) {
+// The changed lines of files that git counts none of, since it takes them for binary ones: read as text, but for those that
+// the attributes there keep out of diffs. null when git cannot say.
+function linesUnseen(repo, range, files) {
   if (!files.length) return 0;
-  const said = gitWith(files.join("\0"), root, "check-attr", "-z", "--stdin", "diff");
+  const said = gitWith(files.join("\0"), repo, "check-attr", "-z", "--stdin", "diff");
   if (said === null) return null;
   const kept = new Set([...said.matchAll(/([^\0]*)\0diff\0unset\0/g)].map(([, f]) => f));
   const seen = files.filter((f) => !kept.has(f));
   if (!seen.length) return 0;
-  const patch = git(root, "diff", ...PATCH, "--text", "-U0", ...range, "--", ...seen.map((f) => `:(literal)${f}`));
+  const patch = git(repo, "diff", ...PATCH, "--text", "-U0", ...range, "--", ...pathspec(seen));
   if (patch === null) return null;
   const hunks = [...patch.matchAll(/(?<=\n)@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/g)];
   return hunks.reduce((n, [, removed = 1, added = 1]) => n + Number(removed) + Number(added), 0);
@@ -63,23 +59,23 @@ function linesUnseen(root, range, files) {
 // outside ASCII otherwise. risky: why the change is risky work (the first such path, or the mark), or null. What git could
 // not say counts as risky, never as nothing. apps: the project's list, which says what is a screen and what a server.
 export function changeOf(root, base, head) {
-  const range = head ? [`${base}...${head}`] : ["--merge-base", base];
-  const changed = [];
   const apps = appsAt(root, head);
-  let lines = 0;
-  const names = git(root, "diff", WHOLE, ...range, "--name-only", "--no-renames", "-z");
-  for (const f of (names ?? "").split("\0").filter(Boolean)) {
-    if (!RECORD.test(f)) changed.push(f);
-  }
-  const records = git(root, "diff", ...PATCH, ...range, "-U0", "--", PROGRESS);
-  const rows = git(root, "diff", WHOLE, ...range, "--numstat", "-M", "-z");
-  if (names !== null && rows === null) lines = Infinity; // files of unknown size: a large change
+  const measured = head
+    ? measure(root, [`${base}...${head}`])
+    : inSnapshot(root, base, (s) => withNewFiles(root, s.fresh, measure(s.repo, [s.base, s.tree], s.prefix)));
+  const { changed, lines, mark, listed } = measured ?? { changed: [], lines: Infinity, listed: false };
+  const why = listed ? changed.find(riskyPath) ?? mark : "git could not list the changed files";
+  return { changed, lines, apps, risky: why ? clip(why) : null };
+}
+
+// listed: git answered everything. prefix: the project's folder in the repository.
+function measure(repo, range, prefix = "") {
+  const names = git(repo, "diff", WHOLE, ...range, "--name-only", "--no-renames", "-z");
+  const records = git(repo, "diff", ...PATCH, ...range, "-U0", "--", path.posix.join(prefix, PROGRESS));
+  const rows = git(repo, "diff", ...PATCH, ...range, "--numstat", "-M", "-z");
+  const changed = (names ?? "").split("\0").filter((f) => f && !RECORD.test(f));
+  let lines = names !== null && rows === null ? Infinity : 0; // files of unknown size: a large change
   const added = (records ?? "").split("\n").filter((l) => /^\+(?!\+\+ )/.test(l)).map((l) => l.slice(1));
-  let mark = markIn(added.join("\n"));
-  const result = () => {
-    const why = [names, records, rows].includes(null) ? "git could not list the changed files" : changed.find(riskyPath) ?? mark;
-    return { changed, lines, apps, risky: why ? clip(why) : null };
-  };
   const fields = (rows ?? "").split("\0");
   const unseen = [];
   while (fields.length > 1) {
@@ -90,14 +86,17 @@ export function changeOf(root, base, head) {
     if (a === "-") unseen.push(...paths);
     else lines += Number(a) + Number(d);
   }
-  lines += linesUnseen(root, range, unseen) ?? Infinity;
-  if (head) return result();
-  for (const f of (git(root, "ls-files", "--others", "--exclude-standard", "-z") ?? "").split("\0").filter(Boolean)) {
+  lines += linesUnseen(repo, range, unseen) ?? Infinity;
+  return { changed, lines, mark: markIn(added.join("\n")), listed: ![names, records, rows].includes(null) };
+}
+
+function withNewFiles(root, files, { changed, lines, mark, listed }) {
+  for (const f of files) {
     if (/^product\/features\/[^/]+\/progress\.md$/.test(f)) mark ??= markIn(textAt(path.join(root, f)));
     if (RECORD.test(f)) continue;
     changed.push(f);
     const text = neverSent(f) ? "" : textAt(path.join(root, f));
     if (text) lines += text.split("\n").length;
   }
-  return result();
+  return { changed, lines, mark, listed };
 }

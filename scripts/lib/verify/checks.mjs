@@ -166,7 +166,7 @@ export function selectChecks({ root, changed, all, mergeBase, head, config = {} 
     checks.push({
       name: "secrets",
       cwd: ".",
-      cmd: `"${path.join(SCRIPTS_DIR, "check-secrets")}" range ${mergeBase}..HEAD`,
+      cmd: `"${path.join(SCRIPTS_DIR, "check-secrets")}" --root . range ${mergeBase}..HEAD`,
       needs: ["gitleaks"],
     });
   }

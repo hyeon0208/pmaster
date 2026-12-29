@@ -16,9 +16,12 @@ import { readJson } from "./state.mjs";
 import { textOf } from "./text.mjs";
 import { validate } from "../json-schema.mjs";
 import { changeOf } from "../review/change.mjs";
+import { givenOf, missingText, toScan } from "../review/patch.mjs";
 import { apartVars, ORIGIN_MAIN } from "../verify/git.mjs";
 import { DEFAULT, PERSPECTIVES as SHARED, parseRange, perspectiveText, RELATED_TESTS, reviewerCount, seats, sizeOf, split, touchesScreen, withheldText } from "../review/lineup.mjs";
 import { codexFailed, markCodexFailed, shortReason } from "../review/subscription.mjs";
+
+export { givenOf };
 
 // The perspectives and personas are shared with scripts/review (review-unify); the final check adds "together".
 export const PERSPECTIVES = {
@@ -83,39 +86,13 @@ export function roundModels(run, task, listed, runDir, keys) {
   return outsideModels(listed, run.codex === "yes" && (task.codexAsked || codexFailed(runDir)) ? null : run.codex, keys);
 }
 
-// A patch as the reviewers are given it. diff: every file's part, the longest ones cut to one length when all of it is too
-// long for a prompt. missing: the changed files that are cut, or that git shows as binary ones. Without NUL bytes, which say
-// nothing to a reader.
-const CHARS = 400_000;
-export function givenOf(patch) {
-  const parts = patch.replaceAll("\0", "").split(/(?<=\n)(?=diff --git )/);
-  let room = Number(process.env.PMX_AUTO_DIFF_CHARS || CHARS);
-  let most = Infinity;
-  for (const [i, size] of parts.map((p) => p.length).sort((a, b) => a - b).entries()) {
-    const share = Math.floor(room / (parts.length - i));
-    if (size > share) {
-      most = share;
-      break;
-    }
-    room -= size;
-  }
-  const lines = (p) => p.split("\n");
-  const binary = (l) => l.startsWith("Binary files ") && l.endsWith(" differ");
-  const whole = (p) => p.length <= most && !lines(p).some(binary);
-  const name = (p) => lines(p)[0].replace(/^diff --git /, "").replace(/^a\/(.+) b\/\1$/, "$1");
-  return {
-    diff: parts.map((p) => (p.length <= most ? p : `${p.slice(0, most)}\n(the rest of this file is not shown)\n`)).join(""),
-    missing: parts.filter((p) => !whole(p)).map(name),
-  };
-}
-const missingText = (files, canRun) => (files.length ? [`These changed files are not in the diff below, or only in part (${canRun ? "look at them yourself, with git diff --text or by opening them" : "do not call them reviewed"}): ${JSON.stringify(files)}`] : []);
-
 // What an outside model gets of the change: the diff without secret files and earlier review records, as scripts/review
-// leaves them out. withheld: the secret files, by name, so no reviewer takes them for reviewed. patchOf(files): the patch
-// of these files.
+// leaves them out, and for the secret scan the same before it was cut (whole). withheld: the secret files, by name, so no
+// reviewer takes them for reviewed. patchOf(files): the patch of these files.
 export function outsideChange({ patchOf, changed }) {
   const files = changed.filter((f) => !neverSent(f));
-  return { outside: files.length ? givenOf(patchOf(files.map((f) => `:(literal)${f}`))) : { diff: "", missing: [] }, withheld: changed.filter(isSecretFile) };
+  const patch = files.length ? patchOf(files.map((f) => `:(literal)${f}`)) : "";
+  return { outside: { ...givenOf(patch), whole: toScan(patch) }, withheld: changed.filter(isSecretFile) };
 }
 
 // After a task's first review: Codex had its turn, and why Claude took its seat is kept for the report. A secret in the
@@ -375,7 +352,7 @@ export async function reviewCommit(ctx, seats) {
     if (seat.kind === "external") {
       const isCodex = seat.reviewer.provider === "codex";
       const prompt = `${reviewPrompt({ ...ctx, ...ctx.outside, seat, canRun: false })}\n\n${isCodex ? CODEX_FORM : OUTSIDE_FORM} ${JSON.stringify(isCodex ? CODEX_SCHEMA : REVIEW_SCHEMA)}`;
-      const secret = secretProblem(prompt, keys);
+      const secret = secretProblem(`${prompt}\n${ctx.outside.whole ?? ""}`, keys);
       let why = `not sent: ${secret}`;
       if (!secret) {
         try {

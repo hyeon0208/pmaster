@@ -70,7 +70,7 @@ flowchart TD
 | [함께 만들기와 함께 쓰는 .git](autonomous-parallel.md) | `auto/order.mjs`, `auto/shared-git.mjs`, `auto/origin.mjs` |
 | [승인과 머지 조건](../policy/autonomous-merge.md) (정책) | `auto/gate.mjs`(`gateReasons`), `review/lineup.mjs`(인원) |
 | [머지 관문](autonomous-merge-gate.md) | `auto/gate.mjs`, `auto/ci.mjs`, `auto/criteria.mjs`, `auto/claude.mjs`(`blockedReason`) |
-| [따로 만든 저장소에서 판정하기](autonomous-judging.md) | `auto/copy.mjs`, `auto/shared-git.mjs`(`gitState`), `auto/review.mjs`(`givenOf`), `review/change.mjs` |
+| [따로 만든 저장소에서 판정하기](autonomous-judging.md) | `auto/copy.mjs`, `auto/shared-git.mjs`(`gitState`), `review/patch.mjs`(`givenOf`), `review/change.mjs`, `scripts/check-secrets` |
 | [검토자](autonomous-review.md) | `auto/review.mjs`, `auto/gate.mjs`(`openCriticals`), `auto/claude.mjs`(`handedIn`, `limitOf`), `review/`의 모든 파일, `cross-review.mjs` |
 | [이어받기와 줄 서기](autonomous-handover.md) | `auto/queue.mjs`, `auto/criteria.mjs`(`carriedCriteria`), `auto/watch.mjs`(다음 실행으로 넘어갈 때) |
 | [시작과 알림](autonomous-start.md) | `auto/hook.mjs`, `auto/words.mjs`, `auto/person-decides.mjs`, `auto/notify.mjs`, `auto/text.mjs`, `auto/watch.mjs`, `auto/report.mjs`, `auto/state.mjs`(`runAlive`), `auto/ci.mjs`(`branchRules`), `scripts/pmx-auto`와 스킬 |
