@@ -3,7 +3,7 @@
 // THIRD_PARTY_NOTICES.md get lines appended. The default run only previews; --yes writes on a new branch and stages exactly the written files.
 // Same target commit + same answers -> same files and the same preview (no clock, no absolute paths).
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { brokenApp, designFolder, listedApps } from "../apps.mjs";
 import { INDEX, indexBlocker, indexText, ownWiki, placeFiles } from "../docs-index.mjs";
@@ -17,7 +17,7 @@ import { normalize, savedAnswers } from "./answers.mjs";
 import { findApps, nextApps, npmFolders, packageOf, proposeChecks } from "./find-apps.mjs";
 import {
   DOCS, IGNORE_MARKS, OWN_RAW_NOTE, PMASTER, PMASTER_ONLY, RAW_RULE, dropSections, expertsFor, gitModeText, fill, hasBackendPackage, json, ownRaw, ownTemplates, recordText, rootPackage, skillsFor, skillsTable, sourceInfo, stripCiMarkers,
-  templateFiles, trackedFiles, under, usageDoc, usageText, workflowConfig,
+  templateFiles, trackedFiles, under, USAGE_DIR, usageDoc, usageText, workflowConfig,
 } from "./install.mjs";
 
 export const BRANCH = "chore/pmx-adopt";
@@ -40,6 +40,12 @@ export function linkOnPath(root, rel) {
     try { if (lstatSync(path.join(root, sub)).isSymbolicLink()) return sub; } catch { return null; }
   }
   return null;
+}
+// A file where a folder on the way to a path would have to be: the folder cannot be made.
+export function fileOnPath(root, rel) {
+  const parts = rel.split("/");
+  const folders = parts.slice(1).map((_, i) => parts.slice(0, i + 1).join("/"));
+  return folders.find((d) => statSync(path.join(root, d), { throwIfNoEntry: false })?.isFile()) ?? null;
 }
 const tracked = (root) => git(root, ["ls-files", "-z"]).stdout.split("\0").filter(Boolean);
 
@@ -105,6 +111,23 @@ export function analyze(target) {
   return { answers: a, notes };
 }
 
+function swapped(text, swaps, file) {
+  for (const [from, to] of swaps) {
+    if (!text.includes(from)) throw new Error(`pmaster ${file} no longer has "${from}"; update adopt.mjs`);
+    text = text.replace(from, to);
+  }
+  return text;
+}
+
+// pmx-ask for a project that keeps its docs its own way (ownDocs): it looks in those and names no wiki that is not there.
+const ASK = ".claude/skills/pmx-ask/SKILL.md";
+const ASK_OWN_DOCS = [
+  ["Read `docs/wiki/index.md` for a question about the service (what it does, how, why, what is planned) and pick the pages and docs that fit it. Without that file, look for the project's own docs (`docs/`, `README.md`).",
+    "Look in the project's own docs (`docs/`, `README.md`) for a question about the service (what it does, how, why, what is planned) and pick the ones that fit it."],
+  ["wiki pages, then topic docs (`docs/topics/`, not moved to the wiki yet), then `product/PRODUCT.md`", "the project's own docs, then `product/PRODUCT.md`"],
+  ["when a wiki page and the approved policy differ", "when another doc and the approved policy differ"],
+];
+
 // pmaster AGENTS.md as a block inside the project's AGENTS.md (P7): no Project Initialization, one level down, and
 // the existing code above the reference (Q5). adopt-followup: it names what the project has (pmaster.yml; node commands
 // when the root package.json is the app's) and leaves out rows of checks that are off there.
@@ -123,11 +146,7 @@ function agentsBlock(src, a, { appPackage = false, ownDocs = false } = {}) {
       ["the service wiki, `docs/wiki/`, and what its index lists", "the project's own docs (`docs/`, `README.md`)"]] : []),
     ["The reference is the source of conventions and code style.", "This project's reference points at the existing code. When the reference and the existing code differ, the existing code is right; fix the reference."],
   ];
-  for (const [from, to] of swaps) {
-    if (!t.includes(from)) throw new Error(`pmaster AGENTS.md no longer has "${from}"; update adopt.mjs agentsBlock`);
-    t = t.replace(from, to);
-  }
-  t = t.replace(/^# .*$/m, "## pmaster rules").replace(/^## (?!pmaster rules$)/gm, "### ").trim();
+  t = swapped(t, swaps, "AGENTS.md").replace(/^# .*$/m, "## pmaster rules").replace(/^## (?!pmaster rules$)/gm, "### ").trim();
   return `${MD_BEGIN}\n${t}\n${MD_END}\n`;
 }
 
@@ -161,6 +180,13 @@ function installFolders(target, a, appPackage) {
   return a.frontend === "nextjs" && !appPackage ? nextFolders(target) : [];
 }
 const installLine = (dir) =>`(cd ${/^\w[\w./-]*$/.test(dir) ? dir : `'${dir.replaceAll("'", "'\\''")}'`} && npm ci)`;
+
+// What is in docs/pmaster/ now, hidden files (.DS_Store) aside.
+export function usageFolderFiles(root) {
+  const dir = path.join(root, USAGE_DIR);
+  if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return [];
+  return sortStr(readdirSync(dir).filter((f) => !f.startsWith("."))).map((f) => `${USAGE_DIR}/${f}`);
+}
 
 // Differences from the pmaster baseline that a script can find (P10). The skill adds reference differences later.
 export function differences(target, a, src = PMASTER) {
@@ -211,6 +237,7 @@ export function adoptFiles(a, target, src = PMASTER, { appPackage, ownDocs, docs
     if (!(fixed.includes(f) || skills.some((s) => under(f, `.claude/skills/${s}`)) || under(f, ".githooks") || under(f, "scripts"))) continue;
     if (f === NOTICES && has(target, f) && docs) continue;
     files.set(f, { data: readFileSync(path.join(src, f)), mode });
+    if (f === ASK && ownDocs) files.set(f, text(swapped(read(src, f), ASK_OWN_DOCS, f)));
   }
   for (const [rel, f] of templateFiles(a, src)) files.set(rel, f);
   files.set("package.json", text(rootPackage(read(src, "package.json"))));
@@ -320,6 +347,10 @@ export function adoptPlan(a, target, src = PMASTER) {
     else if (KEEP_EXISTING.some((re) => re.test(rel))) skip.push(rel);
     else refuse.push(`${rel} already exists; pmaster needs its own copy there. Move or rename the project's file first.`);
   }
+  const blocked = new Set([...files.keys(), RECORD].map((rel) => fileOnPath(target, rel)).filter((f) => f && !taken.includes(f)));
+  for (const f of blocked) refuse.push(`${f} is a file, not a folder, and pmaster puts files in ${f}/. Move or rename it first.`);
+  // docs/pmaster/ is pmaster's whole folder: a file of the project's own under another name would mix in too.
+  for (const rel of usageFolderFiles(target)) if (!files.has(rel)) refuse.push(`${rel} already exists; pmaster keeps its usage docs in ${USAGE_DIR}/. Move the project's file out of it first.`);
   // GitHub also reads CODEOWNERS at the root and in docs/.
   const otherOwners = ["CODEOWNERS", "docs/CODEOWNERS"].filter((f) => has(target, f));
   if (otherOwners.length && create.has(".github/CODEOWNERS")) { create.delete(".github/CODEOWNERS"); skip.push(".github/CODEOWNERS"); notes.push(`the project keeps its own ${otherOwners.join(", ")}; add the protected paths to it by hand.`); }

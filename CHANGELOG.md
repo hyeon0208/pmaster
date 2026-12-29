@@ -3,9 +3,9 @@
 ## Unreleased
 
 - How to use pmaster now has a folder of its own, `docs/pmaster/`, apart from the docs of your service. It starts with a new page that says what to say or type for what you want.
-  - A project gets it in its docs language only. The settings page is now in Korean and Chinese too. Connected projects, which had only the settings page, get all four.
+  - A project gets it in its docs language only. The settings page is now in Korean and Chinese too. Connected projects, which had only the settings page, get all four. Connecting refuses when `docs/pmaster/` already has files of yours.
   - `/pmx-update` takes the old files (`docs/how-it-works.md`, `docs/configuration.md`, `docs/documents.md`) away. One you changed stays until you choose, and the preview says where the new one is. It also says when your `README.md` or `PLAN.md` still names an old place. It refuses when `docs/pmaster` is a link.
-  - A question about the service is answered from its wiki, one about pmaster from `docs/pmaster/`, and the answer says which.
+  - A question about the service is answered from its wiki, one about pmaster from `docs/pmaster/`, and the answer says which. In a project that keeps its docs its own way, the first kind is answered from those docs.
 - `/pmx-wiki start` makes the first wiki pages of a service that is already there. It reads the code and docs in git, lists the pages the service would need and writes only the ones you pick. Reasons the code does not tell are marked as not confirmed, and your own docs stay as they are. A newly connected project has this as task T-004, and the update preview names the command while the wiki has no page.
 - The wiki of a new project fills from the first plan on: approving the product policy adds `docs/wiki/overview.md`, and work that is only planned is put on its page as planned.
 - The morning report of `/pmx-auto` says what failed, so you need not look for it on GitHub or in the logs.

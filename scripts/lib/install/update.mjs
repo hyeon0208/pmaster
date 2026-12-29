@@ -6,14 +6,14 @@
 // Files the project changed are kept unless the person chooses otherwise; nothing outside pmaster's files and blocks
 // is touched. Changes that weaken a safety check need --accept-weaker as well. Why and how: docs/wiki/architecture/pmx-update.md.
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { collectDocs, docsOn, hasOldIndex, INDEX, indexBlocker, indexText, OLD_INDEX, ownWiki } from "../docs-index.mjs";
 import { fromOldKeys, gitConfig, oldKeysIn, withMode } from "../git-config.mjs";
 import { protectedRow } from "../protected-paths.mjs";
 import { OFFICIAL_SOURCE, RECORD, compareVersions, recordedSource, newer, parseVersion, readRecord, releases } from "../update/notice.mjs";
-import { BLOCK_MARKS, adoptBlocks, adoptFiles, linkOnPath } from "./adopt.mjs";
+import { BLOCK_MARKS, adoptBlocks, adoptFiles, fileOnPath, linkOnPath, usageFolderFiles } from "./adopt.mjs";
 import { normalize } from "./answers.mjs";
 import { ciChanges } from "./ci-changes.mjs";
 import { PMASTER, between, foldersOf, initIgnoreBlock, json, OLD_USAGE, owned, OWN_RAW_NOTE, ownRaw, ownTemplates, planFiles, recordText, sha256, skillsFor, trackedFiles, under, USAGE_DIR, withIgnoreBlock, workflowConfig } from "./install.mjs";
@@ -368,8 +368,9 @@ export function plan(o) {
 
   const next = managed(a, project, src, record);
   // Writing through a link would change files outside the update's branch.
-  const usageLink = [...next.files.keys()].filter((rel) => under(rel, USAGE_DIR)).map((rel) => linkOnPath(project, rel)).find(Boolean);
-  const notFolder = lstatSync(path.join(project, USAGE_DIR), { throwIfNoEntry: false })?.isFile() ? USAGE_DIR : null;
+  const usageFiles = [...next.files.keys()].filter((rel) => under(rel, USAGE_DIR));
+  const usageLink = usageFiles.map((rel) => linkOnPath(project, rel)).find(Boolean);
+  const notFolder = usageFiles.map((rel) => fileOnPath(project, rel)).find(Boolean);
   if (usageLink || notFolder) refuse(`${usageLink ?? notFolder} is ${usageLink ? "a link" : "a file, not a folder"}, and this release puts pmaster's usage docs in ${USAGE_DIR}/. Rename it, commit, then run the update again`);
   const nextFiles = next.files;
   let base = null, baseHashes, blockBase, basePlan = null, guess = null;
@@ -456,6 +457,8 @@ export function plan(o) {
   // The usage docs moved to a folder of their own (docs/adr/0061).
   const old = actions.filter((x) => !x.block && OLD_USAGE.test(x.rel));
   for (const x of old.filter((x) => x.kind === "choose")) notes.push(`${x.rel} was changed here, and pmaster's text is now ${x.rel.replace(OLD_USAGE, `${USAGE_DIR}/$1.md`)}. keep leaves your file where it is; new deletes it, so move what you wrote to a doc of your own first`);
+  const others = usageFolderFiles(project).filter((rel) => !usageFiles.includes(rel) && !(rel in baseHashes));
+  if (others.length) notes.push(`${others.join(", ")}: not pmaster's, in the folder where pmaster keeps its usage docs. The update leaves it; move it to a doc folder of your own`);
   const gone = old.filter((x) => finalData(x) === null).map((x) => x.rel);
   for (const f of ["README.md", "PLAN.md"]) {
     const named = gone.filter((rel) => readOr(path.join(project, f))?.includes(rel));

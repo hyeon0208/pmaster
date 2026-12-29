@@ -269,7 +269,7 @@ export function sessionStart(input, root) {
     for (const d of docs) lines.push(`- ${d.rel} — ${d.description || "(no description)"}`);
   }
   if (docsOn(root) && existsSync(path.join(root, WIKI_INDEX))) lines.push(`${WIKI_INDEX} lists every page of the service wiki (policy, features, screens, architecture, operations, decisions, lessons): look there before you answer a question about this service, plan, or change how it behaves.`);
-  if (docsOn(root) && existsSync(path.join(root, ASK_SKILL))) lines.push(`When the person asks a question about this service or its code (how it works, why it is so, what is planned), read ${ASK_SKILL} and answer that way.`);
+  if (docsOn(root) && existsSync(path.join(root, ASK_SKILL))) lines.push(`When the person asks a question about this service or its code (how it works, why it is so, what is planned) or about how to use pmaster (docs/pmaster/), read ${ASK_SKILL} and answer that way.`);
   const state = activeState(root);
   if (state) lines.push(`In progress: ${state.task.id}${state.feature ? ` (feature ${state.feature.slug}: product/features/${state.feature.slug}/)` : ""}`);
   return lines.length ? lines.join("\n") : null;

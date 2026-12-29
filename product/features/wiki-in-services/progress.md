@@ -23,3 +23,7 @@ T-141: 서비스 위키와 pmaster 사용법을 새 서비스와 연결한 프�
 - 2026-12-29 확인 못 함: 설정 문서와 새 사용법 문서의 중국어, 영어 글을 그 언어를 쓰는 사람이 읽어 보지 않음
 - 2026-12-29 iteration: 사용법 옮기기, 연결과 업데이트, 묻기와 첫 페이지 지침을 만듦 → 실패 → 완료 기준 6개, 관련 테스트 파일 60개, `check:docs`, `check:config` 통과 (human interventions: 0, none)
 - 2026-12-29 self-correct: nothing due
+- 2026-12-29 decision: 자기 문서를 쓰는 프로젝트는 위키를 적지 않은 `pmx-ask`를 받음 — 없는 위키를 먼저 찾게 하지 않으려고 (by 자율 작업)
+- 2026-12-29 decision: 연결할 때 `docs/pmaster/`에 프로젝트의 파일이 하나라도 있으면(숨은 파일은 빼고) 거절함. 업데이트는 그대로 두고 미리보기에서 알림 — 이 폴더는 pmaster의 것이라 섞이면 안 됨 (by 자율 작업)
+- 2026-12-29 decision: 연결한 프로젝트에서는 pmaster의 스크립트만 `docs/pmaster/documents.md`와 견줌 — 프로젝트의 스크립트 때문에 pmaster의 문서를 고치라고 하지 않으려고 (by 자율 작업)
+- 2026-12-29 iteration: 검토 1회차의 지적 9개를 고침 → 통과 → 완료 기준 6개와 관련 테스트, `check:docs`, `check:config` (human interventions: 0, none)

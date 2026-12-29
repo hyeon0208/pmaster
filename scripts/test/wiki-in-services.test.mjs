@@ -128,16 +128,30 @@ test("connected: a project with its own docs gets the usage docs too, and its do
 });
 
 test("connected: a file of the project's own in docs/pmaster/ refuses the connection, and nothing is written", () => {
-  const dir = path.join(tmp(), "shop");
-  for (const [f, t] of Object.entries({ "README.md": "# shop\n", [`${DIR}/README.md`]: "# Our notes on pmaster\n" })) write(dir, f, t);
-  git(dir, "init", "-q", "-b", "main");
-  git(dir, "remote", "add", "origin", "https://github.com/someone/shop.git");
-  commitAll(dir, "base");
-  const before = state(dir);
-  const r = spawnSync(path.join(at(source(), "v1.1.0"), "scripts/pmx-init"), ["--adopt", dir, "--yes"], { encoding: "utf8", env });
-  assert.notEqual(r.status, 0);
-  assert.match(r.stdout + r.stderr, /docs\/pmaster\/README\.md already exists/);
-  assert.deepEqual(state(dir), before);
+  const cases = {
+    [`${DIR}/README.md`]: /docs\/pmaster\/README\.md already exists/,
+    [`${DIR}/notes.md`]: /docs\/pmaster\/notes\.md already exists/,
+    [DIR]: /docs\/pmaster is a file, not a folder/,
+  };
+  for (const [own, why] of Object.entries(cases)) {
+    const dir = path.join(tmp(), "shop");
+    for (const [f, t] of Object.entries({ "README.md": "# shop\n", [own]: "# Our notes on pmaster\n" })) write(dir, f, t);
+    git(dir, "init", "-q", "-b", "main");
+    git(dir, "remote", "add", "origin", "https://github.com/someone/shop.git");
+    commitAll(dir, "base");
+    const before = state(dir);
+    const r = spawnSync(path.join(at(source(), "v1.1.0"), "scripts/pmx-init"), ["--adopt", dir, "--yes"], { encoding: "utf8", env });
+    assert.equal(r.status, 2, `${own}: ${r.stdout}${r.stderr}`);
+    assert.match(r.stdout, why);
+    assert.deepEqual(state(dir), before, own);
+  }
+});
+
+test("connected: a script of the project's own may keep files in .pmaster/ that pmaster's guide does not list", () => {
+  const dir = adoptProject({ extra: { "scripts/our.mjs": 'export const f = ".pmaster/ours.json";\n' } });
+  passes(dir);
+  write(dir, "scripts/lib/new.mjs", 'export const f = ".pmaster/unlisted.json";\n');
+  assert.match(checkDocs(dir).text, /scripts\/lib\/new\.mjs names \.pmaster\/unlisted\.json/, "pmaster's own scripts are still checked");
 });
 
 test("update-moves-usage: an unedited project ends with the usage docs at the new place only", () => {
@@ -214,6 +228,13 @@ test("update-moves-usage: a file of the project's own or an edited usage doc in 
   assert.equal(kindOf(first.preview, `${DIR}/README.md`), "choose");
   assert.equal(read(first.wt, `${DIR}/README.md`), OURS);
 
+  const beside = oldProject();
+  write(beside, `${DIR}/notes.md`, OURS);
+  commitAll(beside, "ours");
+  const noted = updated(beside, "v2.2.0", released());
+  assert.match(notesOf(noted.preview), /docs\/pmaster\/notes\.md: not pmaster's/);
+  assert.equal(read(noted.wt, `${DIR}/notes.md`), OURS);
+
   const src = sourceWith("v1.3.0", (d) => write(d, `${DIR}/how-it-works.md`, `${read(d, `${DIR}/how-it-works.md`)}\nA line of v1.3.0.\n`));
   const edited = initProject();
   write(edited, `${DIR}/how-it-works.md`, OURS);
@@ -286,13 +307,24 @@ test("two-places: the received instructions send a question about the service to
 });
 
 test("two-places: a project with its own docs is sent to those for the service, and to no wiki", () => {
-  const dir = adoptProject({ extra: OWN_DOCS });
-  const agents = read(dir, "AGENTS.md");
-  const rule = section(agents, /^Questions About the Service/);
-  assert.match(rule, /the project's own docs/);
-  assert.match(rule, /pmaster.*`docs\/pmaster\/`/);
-  assert.doesNotMatch(agents, /docs\/wiki/);
-  assert.match(read(dir, ASK), /Without that file.*the project's own docs/);
+  const updatedOne = updated(oldConnected(OWN_DOCS), "v2.2.0", released()).wt;
+  for (const dir of [adoptProject({ extra: OWN_DOCS }), updatedOne]) {
+    const agents = read(dir, "AGENTS.md"), ask = read(dir, ASK);
+    const rule = section(agents, /^Questions About the Service/);
+    assert.match(rule, /the project's own docs/);
+    assert.match(rule, /pmaster.*`docs\/pmaster\/`/);
+    assert.doesNotMatch(agents, /docs\/wiki/);
+    const first = ask.split("\n").find((l) => l.startsWith("1. "));
+    assert.match(first, /the project's own docs \(`docs\/`, `README\.md`\) for a question about the service/);
+    assert.match(first, /`docs\/pmaster\/README\.md` for one about how to use pmaster/);
+    for (const text of [ask, read(dir, ".claude/agents/pmx-ask.md")]) assert.doesNotMatch(text, /wiki|docs\/topics/i);
+  }
+});
+
+test("two-places: the session-start hint sends both kinds of question to pmx-ask", () => {
+  const dir = initProject();
+  const r = spawnSync(process.execPath, [path.join(dir, "scripts/lib/docs-guard.mjs")], { cwd: dir, encoding: "utf8", env: { ...env, CLAUDE_PROJECT_DIR: dir }, input: JSON.stringify({ hook_event_name: "SessionStart", cwd: dir }) });
+  assert.match(r.stdout, /question about this service.*or about how to use pmaster \(docs\/pmaster\/\), read \.claude\/skills\/pmx-ask\/SKILL\.md/);
 });
 
 test("first-pages: the received skill makes the first pages from code and docs, only after a person picked them", () => {
@@ -350,4 +382,5 @@ test("new-service: planning alone puts what was approved on the wiki as planned"
 test("new-service: the start guide tells the person that the wiki is empty and when it fills", () => {
   const text = read(repo, ".claude/skills/pmx-start/SKILL.md");
   assert.match(section(text, /Hand over/), /wiki.*empty.*T-001.*`docs\/wiki\/overview\.md`/is);
+  assert.match(section(text, /Hand over/), /each feature gets its page when it is finished.*only planned.*after its plan is approved/i);
 });
