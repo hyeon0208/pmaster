@@ -1,6 +1,7 @@
 package com.example.app.architecture
 
 import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
+import com.lemonappdev.konsist.api.declaration.KoImportDeclaration
 import java.io.File
 import java.util.jar.JarFile
 
@@ -10,35 +11,49 @@ class HexagonalNames(
     private val rootPackage: String,
 ) {
     /** The code without comments, text and backticks, with each name on one line. */
-    val code: String = KotlinCode(file.text).read().replace("..", " ").replace(Regex("""\s*\.\s*"""), ".")
+    private val code: String =
+        KotlinCode(file.text).read().replace("..", " ").replace(Regex("""\s*\.\s*"""), ".").replaceFirst(Regex("""\bpackage\s[^\n;]*"""), "")
 
-    fun all(): List<String> =
-        file.imports.map { it.name.replace("`", "").removeSuffix(".*") } +
-            dottedName.findAll(code.replaceFirst(Regex("""\bpackage\s[^\n;]*"""), "")).mapNotNull { withPackage(it.value) }
+    private val imports = file.imports.map { nameOf(it) }
+
+    val starImports: List<String> = file.imports.filter { it.isWildcard }.map { nameOf(it) }
+
+    val words: Set<String> = word.findAll(code).map { it.value }.toSet()
+
+    /** Words that stand on their own somewhere, as the name of a value does where it is declared: cart in "cart: Cart". */
+    private val values: Set<String> = setOf("this", "super", "it") + wordAlone.findAll(code).map { it.value }
+
+    fun all(): List<String> = imports + dottedName.findAll(code).mapNotNull { withPackage(it.value) }
 
     /** The part of a dotted name up to its class or function, or null for a value such as order.item.name. */
     private fun withPackage(dotted: String): String? {
-        if (dotted.startsWith("$rootPackage.")) return upToClass(dotted, from = rootPackage.count { it == '.' } + 1)
         val parts = dotted.split(".")
-        val classAt = parts.indexOfFirst { it.first().isUpperCase() }
-        if (classAt == 0 || parts.first() in listOf("this", "super")) return null
-        // Only a package can stand before a class. A name in capitals may be a constant of a value: order.limits.MAX.
-        if (classAt > 0 && parts[classAt].any { it.isLowerCase() }) return upToClass(dotted, classAt)
-        val packageSize = (parts.size - 1 downTo 1).find { parts.take(it).joinToString(".") in packages } ?: return null
-        return parts.take(packageSize + 1).joinToString(".")
+        if (dotted.startsWith("$rootPackage.")) return upToClass(parts, rootPackage.split(".").size)
+        val knownPackage = (parts.size - 1 downTo 1).find { parts.take(it).joinToString(".") in packages }
+        if (knownPackage != null) return parts.take(maxOf(knownPackage, classIn(parts)) + 1).joinToString(".")
+        // A package this service is not tested with: only a package or a value can stand before a class. A name in capitals
+        // may be a constant (order.limits.MAX), and a value can make an inner class (cart.Line(1)).
+        val isPackage = classIn(parts) > 0 && parts[classIn(parts)].any { it.isLowerCase() } && parts.first() !in values
+        return if (isPackage) upToClass(parts, 0) else null
     }
 
+    private fun nameOf(imported: KoImportDeclaration) = imported.name.replace("`", "").removeSuffix(".*")
+
+    private fun classIn(parts: List<String>) = parts.indexOfFirst { it.first().isUpperCase() }
+
     private fun upToClass(
-        dotted: String,
+        parts: List<String>,
         from: Int,
     ): String {
-        val parts = dotted.split(".")
         val classAt = (from until parts.size).find { parts[it].first().isUpperCase() } ?: parts.lastIndex
         return parts.take(classAt + 1).joinToString(".")
     }
 
     private companion object {
-        val dottedName = Regex("""(?<![\p{L}\p{N}_.])[\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}_][\p{L}\p{N}_]*)+""")
+        const val WORD = """[\p{L}_][\p{L}\p{N}_]*"""
+        val word = Regex(WORD)
+        val wordAlone = Regex("""(?<![\p{L}\p{N}_.])$WORD(?![\p{L}\p{N}_.])""")
+        val dottedName = Regex("""(?<![\p{L}\p{N}_.])$WORD(?:\.$WORD)+""")
 
         /** Every package of the JDK and of the libraries this service is tested with. */
         val packages: Set<String> by lazy {
@@ -123,9 +138,10 @@ private class KotlinCode(
         code.append(' ')
     }
 
+    /** A dot in backticks is part of the name. */
     private fun readQuotedName() {
         val end = text.indexOf('`', at + 1)
-        code.append(text, at + 1, if (end < 0) text.length else end)
+        code.append(text.substring(at + 1, if (end < 0) text.length else end).replace('.', '_'))
         skipTo(if (end < 0) end else end + 1)
     }
 

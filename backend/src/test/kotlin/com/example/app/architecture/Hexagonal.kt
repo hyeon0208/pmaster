@@ -42,63 +42,71 @@ object Hexagonal : FolderRules(
     fun forbiddenUses(scope: KoScope): List<String> {
         val start = startOf(scope) ?: return listOf(NO_START)
         val files = scope.files.map { SourceFile(it, start) }
-        val databaseInSupport = files.filter { it.usesDatabaseInSupport() }.flatMap { it.declared() }
+        val project = Project(start.rootPackage, files.flatMap { it.declared }, databaseOutsideFeatures(files))
         return files.mapNotNull { file ->
-            (file.names + file.namesBesideIt(files)).firstNotNullOfOrNull { name ->
-                fixFor(file.path, name, start.rootPackage, databaseInSupport)
-                    ?.let { "${file.fullPath}: ${layerOf(file.path)} code uses `$name`. $it" }
+            (file.names + project.declared.filter(file::uses)).firstNotNullOfOrNull { name ->
+                fixFor(file.path, name, project)?.let { "${file.fullPath}: ${layerOf(file.path)} code uses `$name`. $it" }
             }
         }
     }
 
+    /** What support and the file of the start class declare in files that use database code, themselves or through each other. */
+    private fun databaseOutsideFeatures(files: List<SourceFile>): List<String> {
+        val shared = files.filter { "/" !in it.path || it.path.startsWith("support/") }
+        val found = shared.filter { file -> file.names.any { isListed(webMayNotUse, it) } }.toMutableList()
+        do {
+            val more = shared.filter { file -> file !in found && found.any { it.declared.any(file::uses) } }
+            found += more
+        } while (more.isNotEmpty())
+        return found.flatMap { it.declared }
+    }
+
+    /** [declared]: the full name of all that lies at the top level of a file. */
+    private class Project(
+        val rootPackage: String,
+        val declared: List<String>,
+        val databaseOutsideFeatures: List<String>,
+    )
+
     private class SourceFile(
-        private val file: KoFileDeclaration,
+        file: KoFileDeclaration,
         start: Start,
     ) {
         val fullPath = file.path
         val path = fullPath.removePrefix("${start.root}/").removeSuffix(".kt")
-        private val folder = path.substringBeforeLast("/", "")
-        private val packageName = "${start.rootPackage}.${folder.replace("/", ".")}"
         private val read = HexagonalNames(file, start.rootPackage)
         val names = read.all()
+        private val packageName = (listOf(start.rootPackage) + path.split("/").dropLast(1)).joinToString(".")
+        private val openPackages = read.starImports + packageName
 
-        fun usesDatabaseInSupport() = path.startsWith("support/") && names.any { isListed(webMayNotUse, it) }
-
-        /** The full names of what this file declares at its top level. */
-        fun declared(): List<String> =
+        val declared: List<String> =
             (file.classesAndInterfacesAndObjects(includeNested = false) + file.functions(includeNested = false) + file.properties(includeNested = false) + file.typeAliases)
                 .map { "$packageName.${(it as KoNameProvider).name}" }
 
-        /**
-         * A file uses what lies in its own folder without an import. Only in support/error does that matter: the folder has
-         * what the core may use beside what it may not. In every other folder all files are of one layer.
-         */
-        fun namesBesideIt(files: List<SourceFile>): List<String> {
-            if (path !in sharedWithCore) return emptyList()
-            return files.filter { it.folder == folder && it.path !in sharedWithCore }.flatMap { it.declared() }
-                .filter { Regex("""\b${Regex.escape(it.substringAfterLast("."))}\b""").containsMatchIn(read.code) }
-        }
+        /** Also what it names without its package: a file sees its own folder and what it imports with a star. */
+        fun uses(declaration: String): Boolean =
+            declaration !in declared &&
+                (declaration in names || (declaration.substringBeforeLast(".") in openPackages && declaration.substringAfterLast(".") in read.words))
     }
 
     /** The layer of a file or class, from its path under the start class; null outside every folder of the structure. */
     private fun layerOf(path: String): String? =
         when {
             sharedWithCore.any { "$path/".startsWith("$it/") } -> "domain"
-            path.startsWith("support/") -> "support"
+            "$path/".startsWith("support/") -> "support"
             else -> folderOf(path.split("/").drop(1))
         }
 
     private fun fixFor(
         path: String,
         name: String,
-        rootPackage: String,
-        databaseInSupport: List<String>,
+        project: Project,
     ): String? {
-        if (!name.startsWith("$rootPackage.")) return fixForLibrary(layerOf(path), name)
-        val usedPath = name.removePrefix("$rootPackage.").replace(".", "/")
+        if (!name.startsWith("${project.rootPackage}.")) return fixForLibrary(layerOf(path), name)
+        val usedPath = name.removePrefix("${project.rootPackage}.").replace(".", "/")
         val used = layerOf(usedPath)
-        // Not in a folder and in lower case, it is a value: the root package may have a short name such as shop.
-        if (used == null && name.substringAfterLast(".").first().isLowerCase()) return null
+        // The root package may have a short name: with shop, shop.name can be a value.
+        if (used == null && name.substringAfterLast(".").first().isLowerCase() && name !in project.declared) return null
         val isCore = used == "domain" || used == "application"
         val isPort = used == "application" && "port" in usedPath.split("/").drop(2)
         val isOtherFeature = usedPath.substringBefore("/") != path.substringBefore("/")
@@ -106,9 +114,9 @@ object Hexagonal : FolderRules(
         return when (layerOf(path)) {
             "domain" -> if (used == "application") TO_APPLICATION else toCore
             "application" -> if (isPort && isOtherFeature) TO_SERVICE else toCore
-            "adapter/in" -> TO_SERVICE.takeIf { isPort || used == "adapter/out" || databaseInSupport.any { "$it.".startsWith("$name.") } }
+            "adapter/in" -> TO_SERVICE.takeIf { isPort || used == "adapter/out" || name in project.databaseOutsideFeatures }
             "adapter/out" -> if (used == "adapter/in") TO_DOMAIN else TO_SERVICE.takeIf { isOtherFeature && (isPort || used == "adapter/out") }
-            "support" -> TO_FEATURE.takeUnless { usedPath.startsWith("support/") }
+            "support" -> TO_FEATURE.takeUnless { "$usedPath/".startsWith("support/") }
             else -> null
         }
     }

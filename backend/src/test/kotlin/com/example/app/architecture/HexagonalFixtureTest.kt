@@ -80,6 +80,21 @@ class HexagonalFixtureTest : BehaviorSpec() {
             "foreign/application/PaymentSaver.kt" to ("com.acme.domain.payment.application.port.PaymentStore" to service),
             "foreign/adapter/out/db/PaymentCopy.kt" to ("com.acme.domain.payment.application.port" to service),
             "support/order/OrderFinder.kt" to ("com.acme.domain.order.adapter.out.db.DbOrderStore" to "Move this class to the feature that needs it"),
+            "star/domain/AllOfSupport.kt" to ("com.acme.domain.support" to "each imported by name"),
+            "star/application/AllOfSupport.kt" to ("com.acme.domain.support" to "each imported by name"),
+            "star/adapter/in/web/AllOfSupport.kt" to ("com.acme.domain.support.SharedSql" to service),
+            "links/application/OrderFetch.kt" to ("com.acme.domain.fetchNow" to port),
+            "links/domain/OrderFetchInFull.kt" to ("com.acme.domain.fetchNow" to port),
+            "direct/adapter/in/web/OrdersThroughRows.kt" to ("com.acme.domain.support.db.Rows" to service),
+            "direct/adapter/in/web/OrdersThroughReports.kt" to ("com.acme.domain.support.report.Reports" to service),
+            "library/adapter/in/web/WithJpa.kt" to ("org.springframework.data.jpa.repository.JpaRepository" to service),
+            "library/adapter/in/web/WithSpringData.kt" to ("org.springframework.data.repository.CrudRepository" to service),
+            "library/adapter/in/web/WithSql.kt" to ("java.sql.Connection" to service),
+            "library/adapter/in/web/WithPool.kt" to ("javax.sql.DataSource" to service),
+            "library/adapter/in/web/WithHikari.kt" to ("com.zaxxer.hikari.HikariDataSource" to service),
+            "library/adapter/in/web/WithHibernate.kt" to ("org.hibernate.Session" to service),
+            "library/adapter/in/web/WithJooq.kt" to ("org.jooq.DSLContext" to service),
+            "library/adapter/in/web/WithOrm.kt" to ("org.springframework.orm.jpa.JpaTransactionManager" to service),
             // These are misplaced too.
             "order/domain/OrderEntity.kt" to ("jakarta.persistence.Entity" to port),
             "order/application/OrderController.kt" to ("org.springframework.web.bind.annotation.RestController" to port),
@@ -116,6 +131,10 @@ class HexagonalFixtureTest : BehaviorSpec() {
             then("바르게 만든 기능은 잡지 않는다") {
                 Hexagonal.misplacedFiles(fixture("good")).shouldBeEmpty()
                 Hexagonal.forbiddenUses(fixture("good")).shouldBeEmpty()
+            }
+            then("기본 패키지가 shop처럼 짧아도 같은 이름의 값을 잡지 않는다") {
+                Hexagonal.misplacedFiles(fixture("short-package")).shouldBeEmpty()
+                Hexagonal.forbiddenUses(fixture("short-package")).shouldBeEmpty()
             }
         }
     }
