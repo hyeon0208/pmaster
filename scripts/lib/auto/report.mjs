@@ -39,7 +39,7 @@ const placeOf = (f) => (f.file ? ` (${textFor(f)(`${f.file}${f.line ? `:${f.line
 // decisions[{what, why}], findings[{severity, title, fixedIn?, kept?}], unverified[string], checks, attempts[string],
 // blocks[{tool, path, reason}] (refused tool calls), leaderBlocked (the leader's BLOCKED: reason), localBranch and
 // uncommitted (where a blocked task's work is), unkept (a resume found the hold only in run.json), detail and toldSecurity (the leader was given security details),
-// failedChecks (frozen checks that did not pass: check-logs.mjs), codexReplaced (why Claude took the subscribed Codex's seat)
+// failedChecks (frozen checks that did not pass: check-logs.mjs), ciFailures (what failed in its CI: ci.mjs ciFailure), codexReplaced (why Claude took the subscribed Codex's seat)
 // mergedEarly[{pr, sha, byThen{ci, reviewers}}] (its pull requests that somebody merged before the runner did,
 // Runner.noteMergedEarly; ci: its state when the merge was noticed; base: the branch, when it was not main; foreign: not the runner's commits; at: the merged commit,
 // when it is another one with the change of sha), openOnMain,
@@ -63,7 +63,8 @@ const secret = (t, f) => f.perspective === "security" && (t.status !== "merged" 
 // fixed, and it does not stop a merge.
 const mayBeOpen = (t) => (t.findings ?? []).some((f) => f.perspective === "security" && (f.severity === "critical" ? !f.closed : !f.fixedIn));
 
-export function buildReport(run, { repo, now = new Date().toISOString(), publicRepo = false, final = null } = {}) {
+// noNames: without the names of failed checks and tests. undo: the end of the body, which says how to undo a merge ("": nothing was).
+export function buildReport(run, { repo, now = new Date().toISOString(), publicRepo = false, final = null, noNames = false } = {}) {
   const w = textOf(run.lang).report;
   const url = (p) => `https://github.com/${repo}/${p}`;
   const tasks = run.tasks ?? [];
@@ -79,10 +80,19 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   const localOnly = (t) => publicRepo && (t.status !== "merged" || mayBeOpen(t)) && Boolean(t.detail || t.toldSecurity);
   // Test names a leader wrote may tell a security problem it was given.
   const told = publicRepo && [...tasks, { detail: final?.secret?.length }].some((t) => t.detail || t.toldSecurity);
-  const names = (c) => (told ? w.securityLocal : failedText(c, { limit: NAMES_SHOWN, words: w.more }));
-  const checkLine = (c, said) => w.failedCheck(c.head.slice(0, 7), c.verify, c.audit, said, logFolder(c), c.passedLater);
+  const hidden = told ? w.securityLocal : noNames ? w.namesLocal : "";
+  const names = (c, limit = NAMES_SHOWN) => hidden || failedText(c, { limit, words: w.more });
+  const checkLine = (c, named) => w.failedCheck(c.head.slice(0, 7), c.verify, c.audit, named ? names(c) : "", logFolder(c), c.passedLater);
   // Names only for the newest: with those of all six, one task could push the rest of the report out of the issue.
-  const checkLines = (t) => (t.failedChecks ?? []).map((c, i, all) => checkLine(c, i === all.length - 1 ? names(c) : ""));
+  const ciLink = (c, run) => `[CI](${url(run ? `actions/runs/${run}` : c.head ? `commit/${c.head}/checks` : "actions")})`;
+  // What failed in each CI run stands before the link of that run.
+  const ciLine = (c, named) => {
+    const runs = c.runs.length ? c.runs : [{ run: 0, failed: [] }];
+    const said = runs.map((r) => [named && names(r, Math.floor(NAMES_SHOWN / runs.length)), ciLink(c, r.run)].filter(Boolean).join(" · "));
+    return w.failedCi(c.head.slice(0, 7), said.join("; "), c);
+  };
+  const newestNamed = (all, line) => (all ?? []).map((c, i) => line(c, i === all.length - 1));
+  const checkLines = (t) => [...newestNamed(t.failedChecks, checkLine), ...newestNamed(t.ciFailures, ciLine)];
   const prLink = (pr) => `[#${pr}](${url(`pull/${pr}`)})`;
   const openLines = (found) => found.map((f) => `${w.code}${publicRepo && f.perspective === "security" ? w.securityLocal : `${titleOf(f)}${placeOf(f)}`}`);
   const nothingAfter = (t) => t.status === "merged" || (t.status === "held" && t.localBranch === null && !t.pr);
@@ -115,7 +125,8 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   }
   L.push("", w.problems, "");
   const problems = [];
-  if (final?.failed) problems.push([w.finalFailed, [`${w.happened}${final.failed}`, ...(final.failedCheck ? [`${w.failedChecks}${checkLine(final.failedCheck, names(final.failedCheck))}`] : []), `${w.effect}${w.finalEffect}`, `${w.next}${w.finalNext}`]]);
+  const auditFailed = final?.audit && final.audit !== "PASS";
+  if (final?.failed) problems.push([w.finalFailed, [`${w.happened}${final.failed}`, ...(final.failedCheck ? [`${w.failedChecks}${checkLine(final.failedCheck, true)}`] : []), `${w.effect}${w.finalEffect}`, ...(final.onlyAudit ? [] : [`${w.next}${w.finalNext}`]), ...(auditFailed ? [`${w.next}${w.auditNext(run.startMain)}`] : [])]]);
   for (const t of tasks.filter((x) => x.mergedEarly)) {
     const open = openOnMain(t);
     const rows = t.mergedEarly.map((e) => `${w.happened}${w.earlyWhat(prLink(e.pr), String(e.sha ?? "?").slice(0, 7), e.base)}${e.foreign ? w.earlyForeign : w.earlyChecks(e.byThen?.ci ?? w.earlyUnknown, e.byThen?.reviewers ?? 0)}${e.at ? w.earlySame(e.at.slice(0, 7)) : ""}`);
@@ -144,9 +155,18 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     rows.push(`${w.next}${w.again(t.id)}`);
     problems.push([w.notMerged(`${t.id} ${t.title}`), rows]);
   }
-  for (const t of finished ? tasks.filter((x) => ["working", "todo"].includes(x.status) && x.failedChecks?.length && !x.failedChecks.at(-1).passedLater) : []) {
-    problems.push([w.cutOff(`${t.id} ${t.title}`), [...checkLines(t).map((l) => `${w.failedChecks}${l}`), `${w.effect}${w.cutOffEffect}`, `${w.next}${w.cutOffNext}`]]);
+  const unfinished = finished ? tasks.filter((t) => ["working", "todo"].includes(t.status)) : [];
+  const failing = (t) => [t.failedChecks, t.ciFailures].some((all) => all?.length && !all.at(-1).passedLater);
+  const begun = (t) => t.status === "working" || Boolean(t.pr || t.shas?.length) || failing(t);
+  for (const t of unfinished.filter(begun)) {
+    const maybeIn = t.mergedEarly?.findLast((e) => !e.base)?.pr ?? (t.mergeStarted && t.pr); // somebody merged it, or GitHub did not say
+    const rows = failing(t) ? checkLines(t).map((l) => `${w.failedChecks}${l}`) : [];
+    if (t.pr) rows.push(`${w.work}${prLink(t.pr)}`);
+    rows.push(`${w.effect}${maybeIn ? w.maybeIn(prLink(maybeIn)) : w.cutOffEffect}`, `${w.next}${w.cutOffNext}`);
+    problems.push([(failing(t) ? w.cutOff : w.unfinishedTask)(`${t.id} ${t.title}`), rows]);
   }
+  const notBegun = unfinished.filter((t) => !begun(t));
+  if (notBegun.length) problems.push([w.notBegun(notBegun.length), [`${w.happened}${notBegun.map((t) => cell(`${t.id} ${t.title}`)).join(", ")}`, `${w.next}${w.cutOffNext}`]]);
   for (const t of skipped) problems.push([w.skippedHead(`${t.id} ${t.title}`), [`${w.happened}${t.heldReason ?? w.dependsHeld}`]]);
   if (run.unread) problems.push([w.unread, [`${w.happened}${w.unreadWhat}`, `${w.effect}${w.unreadEffect}`, `${w.next}${w.unreadNext}`]]);
   if (run.restored?.length) problems.push([w.restored, [`${w.happened}${w.restoredWhat(run.restored.map((x) => cell(w.restoredNames[x] ?? x)).join(", "))}`, `${w.effect}${w.restoredEffect}`]]);
@@ -209,14 +229,17 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     if (t.codexReplaced) L.push(w.codexReplaced(cell(t.codexReplaced)));
     if (t.status === "merged") L.push(...checkLines(t).map((l) => `${w.failedBefore}${l}`));
     const prs = [...new Set([t.pr, ...(t.mergedEarly ?? []).filter((e) => !e.base && !e.foreign).map((e) => e.pr).reverse()])]; // each brought a part of it
-    if (t.status === "merged") L.push(w.tryIt(cell(t.title)), w.revert(prs.length > 1 ? prs.map(prLink).join(", ") : ""));
+    if (t.status === "merged") L.push(w.tryIt(cell(t.title)));
+    if (t.status === "merged" && prs.length > 1) L.push(w.revert(prs.map(prLink).join(", ")));
     L.push("", "</details>", "");
   }
   L.push(w.final, "");
   if (!final) L.push(finished ? w.noFinal : w.notYet);
-  else L.push(w.finalLine(final.verify === "VERIFIED" ? "✓" : "✗", final.verify, { success: "✓", "not run": "?" }[final.ci] ?? "✗", final.failed ? "✗" : "✓", final.reviewers, final.criticals));
+  else L.push(w.finalLine(final.verify === "VERIFIED" ? "✓" : "✗", final.verify, { success: "✓", "not run": "?" }[final.ci] ?? "✗", final.failed && !final.onlyAudit ? "✗" : "✓", final.reviewers, final.criticals) + (final.audit ? ` · ${auditFailed ? "✗" : "✓"} audit-run (${final.audit})` : ""));
   if (run.startMain) L.push("", `[${w.compare}](${url(`compare/${run.startMain}...main`)})`);
-  return { title, body: L.join("\n") };
+  const inMain = tasks.some((t) => t.status === "merged" || t.mergedEarly?.some((e) => !e.base));
+  const undo = inMain ? `\n\n${w.undo}\n\n${w.undoHow}` : "";
+  return { title, body: `${L.join("\n")}${undo}`, undo };
 }
 
 // Newest first: more than one login opens in the time a run takes.
@@ -226,6 +249,15 @@ const ISSUES_READ = 300;
 function madeAlready(cwd, mark) {
   const r = gh(cwd, "issue", "list", "--author", "@me", "--state", "all", "--limit", String(ISSUES_READ), "--json", "number,url,body");
   return r.ok ? { made: JSON.parse(r.out || "[]").find((i) => i.body.includes(mark)) } : { problem: r.err };
+}
+
+// A body that fits in an issue. The end that says how to undo a merge stays, outside a task's folded details.
+function fitted({ body, undo }, w) {
+  if (body.length <= ISSUE_LIMIT) return body;
+  const part = body.slice(0, ISSUE_LIMIT - undo.length);
+  const kept = part.slice(0, part.lastIndexOf("\n"));
+  const fold = kept.lastIndexOf("<details>") > kept.lastIndexOf("</details>") ? "\n\n</details>" : "";
+  return `${kept}${fold}\n\n${w.cut}${undo}`;
 }
 
 // Writes the local copy and creates or edits the issue. Returns the issue URL (or null) and any problem.
@@ -239,10 +271,14 @@ export function publish(root, run, opts) {
   const name = existsSync(path.join(dir, "report.md")) && !readFileSync(path.join(dir, "report.md"), "utf8").includes(run.id) ? `report-${run.id}.md` : "report.md";
   writeFileSync(path.join(dir, name), `${local.body}\n\n<!-- run ${run.id} -->\n`);
   if (run.unread) return { url: run.issue }; // which issue is the run's comes from a run.json nobody could check
-  const shared = buildReport(run, opts);
   const clean = (text) => (opts.publicRepo ? withoutFolders(withoutLogin(text), opts.folders) : text);
-  const [title, whole] = [clean(shared.title), clean(shared.body)];
-  let body = whole.length > ISSUE_LIMIT ? `${whole.slice(0, ISSUE_LIMIT)}\n\n${w.cut}` : whole;
+  const shared = (noNames) => {
+    const report = buildReport(run, { ...opts, noNames });
+    return { title: clean(report.title), body: fitted({ ...report, body: clean(report.body) }, w) };
+  };
+  let { title, body } = shared(false);
+  // The name of one test may look like a secret: better an issue without such names than none.
+  if (secretProblem(body, {})) ({ title, body } = shared(true));
   const secret = secretProblem(body, {});
   if (secret) body = `# ${title}\n\n${w.secret(secret)}`;
   const mark = `<!-- pmx-auto ${run.id} -->`;

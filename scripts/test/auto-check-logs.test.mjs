@@ -444,7 +444,9 @@ test("stopped-task-told: a task whose later checks passed is not told as failing
   await quiet(() => x.r.task(x.run.tasks[0]));
   const [task] = x.run.tasks;
   assert.deepEqual([task.status, task.failedChecks.length, x.sessions.length], ["working", 1, 2]);
-  assert.doesNotMatch(problemsOf(buildReport({ ...x.run, status: "stopped" }, { repo: "o/r" }).body), /T-1/);
+  const problem = problemsOf(buildReport({ ...x.run, status: "stopped" }, { repo: "o/r" }).body);
+  assert.doesNotMatch(problem, /Failed checks|while it was being fixed/);
+  assert.match(problem, /T-1.*the run ended before it was finished/, "only that it is not finished (report-gaps)");
 });
 
 test("passed-not-told: a new session hears of the last failure only when no later checks passed", async () => {

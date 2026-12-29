@@ -42,8 +42,8 @@ import { changedSince, dropEarlier, dropRecord, ends, keepHolds, keepState, kept
 import { configRange, DEFAULT, parseRange, rangeText } from "../review/lineup.mjs";
 import { savedAnswer, withCodex } from "../review/subscription.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
-import { BASE_CHECKS, branchRules, changedPaths, checksAt, ciChecksAlone, ciState, failedLogs, lightChange, notRun, readCi, watched } from "./ci.mjs";
-import { addCheck, checkNote, failedText, keepCheck } from "./check-logs.mjs";
+import { BASE_CHECKS, branchRules, changedPaths, checksAt, ciChecksAlone, ciFailure, ciState, failedLogs, lightChange, notRun, readCi, watched } from "./ci.mjs";
+import { addCheck, checkNote, failedText, KEEP_CHECKS, keepCheck } from "./check-logs.mjs";
 import { handedOver, hasFinished, isOnMain, listFile, spent, stoppedSince } from "./words.mjs";
 import { appendLine, clearStop, isStopped, paths, pendingStart, readJson, readLines, repoKey, runAlive, setStop, stateDir, writeJson } from "./state.mjs";
 
@@ -287,6 +287,7 @@ export const leaderPrompt = (task, run, branch, { ci = false } = {}) => [
   `- ${LEFT_OVER}`,
   ...(run.parallel > 1 && run.tasks.length > 1 ? ["- Another leader may be at work on another task of this run, in its own folder. Never use `git stash`: every folder shares it (commit instead). A number you take (T-..., docs/adr/...) may be taken by then: look again after a rebase."] : []),
   ...(task.failedChecks?.length && !task.failedChecks.at(-1).passedLater ? [`The last frozen checks (the ones fixed at the start of the run) did not pass on ${task.failedChecks.at(-1).head.slice(0, 12)}.\n${checkNote(task.failedChecks.at(-1))}`] : []),
+  ...(task.addedBy === "final-check" && auditFailed(run.final?.audit) ? ["Do not put removed test assertions back because of audit-run: a person may have removed them on purpose, and the report tells them. Fix only the other problems."] : []),
   finish(ci),
   "End your answer with two lines: `SUMMARY: <one plain sentence in the docsLanguage of workflow.config.json: what a user can do now>` and `DONE` (or `BLOCKED: <reason>`).",
 ].join("\n");
@@ -610,10 +611,13 @@ export function taskPr(run, task, wt, isPrivate) {
   return r.problem ? { body: short, why: r.problem } : { body: (task.mergedEarly ? [short, r.text] : [r.text, short]).join("\n\n---\n\n"), why: null };
 }
 
+const auditFailed = (audit) => Boolean(audit) && audit !== "PASS";
+
 // What the final check found, in the run's words. few: too few reviewers answered. problems: for public text (security
 // findings are named only in the local report and the fix session). fix: the one task that fixes them.
 // earlier: the open findings from before a resume (openElsewhere); nobody can tell who wrote them.
-export function finalOutcome({ verify, results, seats, lang, earlier = [] }) {
+// auditProblem: told, but in no fix: each task passed its own audit, so a person may have removed the assertions on purpose.
+export function finalOutcome({ verify, audit, results, seats, lang, earlier = [] }) {
   const t = textOf(lang).runner;
   const ok = results.filter((x) => x.ok);
   const found = results.flatMap((x) => (x.findings ?? []).filter((f) => f.severity === "critical").map((f) => ({ ...f, perspective: f.perspective ?? x.perspective })));
@@ -626,6 +630,7 @@ export function finalOutcome({ verify, results, seats, lang, earlier = [] }) {
   ];
   return {
     ok, criticals, problems,
+    auditProblem: auditFailed(audit) ? t.finalAudit(audit) : null,
     few: ok.length < seats.length ? t.finalFew(ok.length, seats.length) : null,
     secret: [...found.filter((f) => f.perspective === "security").map((f) => `${f.title}: ${f.detail}`), ...earlier.filter((f) => f.perspective === "security").map((f) => findingLine(f).slice(2))],
     fix: { id: "FINAL-FIX", title: t.fixTitle, why: t.fixWhy(problems.join(" / ")), detail: details.join("\n"), depends: [], status: "todo", shas: [], added: true, addedBy: "final-check" },
@@ -1263,10 +1268,10 @@ class Runner {
     // The findings from before a resume that nobody closed on this commit.
     const earlier = (results) => openElsewhere(openCriticals([...this.finalBefore, ...results], head), results);
     // Not checked is not passed: the report says why, and what was found all the same.
-    const failed = (why, { verify = "not run", results = [] } = {}) => {
-      const { ok, criticals, problems, secret } = finalOutcome({ verify: "VERIFIED", results, seats: [], lang: run.lang, earlier: earlier(results) });
-      run.final = { head: head ?? run.mainSha, verify, ci: run.mainCi, reviewers: ok.length, criticals: criticals.length, failed: [why, ...problems].join("; "), secret };
-      this.log({ event: "final-check", head, verify, reviewers: ok.length, criticals: criticals.length, problem: why });
+    const failed = (why, { verify = "not run", audit, results = [] } = {}) => {
+      const { ok, criticals, problems, auditProblem, secret } = finalOutcome({ verify: "VERIFIED", audit, results, seats: [], lang: run.lang, earlier: earlier(results) });
+      run.final = { head: head ?? run.mainSha, verify, audit, ci: run.mainCi, reviewers: ok.length, criticals: criticals.length, failed: [why, ...problems, auditProblem].filter(Boolean).join("; "), secret };
+      this.log({ event: "final-check", head, verify, audit, reviewers: ok.length, criticals: criticals.length, problem: why });
       this.save();
     };
     let problem = unread ?? copied();
@@ -1295,20 +1300,24 @@ class Runner {
     const seats = finalPlan({ root: repo, head, run });
     const results = await reviewCommit(ctx, seats);
     dropFolder(this.workDir("final"));
-    if (ctx.problem && !this.stopped()) return failed(ctx.problem, { verify: checks.verify, results });
-    const { ok, criticals, problems, few, secret, fix } = finalOutcome({ verify: checks.verify, results, seats, lang: run.lang, earlier: earlier(results) });
+    if (ctx.problem && !this.stopped()) return failed(ctx.problem, { verify: checks.verify, audit: checks.audit, results });
+    const { ok, criticals, problems, auditProblem, few, secret, fix } = finalOutcome({ verify: checks.verify, audit: checks.audit, results, seats, lang: run.lang, earlier: earlier(results) });
     if (few && this.stopped()) return this.save(); // the reviewers did not get to answer: a resume does this check again
-    run.final = { head, verify: checks.verify, ci: run.mainCi, reviewers: ok.length, criticals: criticals.length, failed: null, failedCheck: checks.kept };
-    this.log({ event: "final-check", head, verify: checks.verify, reviewers: ok.length, criticals: criticals.length, noAnswer: results.filter((x) => !x.ok).map((x) => x.noAnswer), ...this.keptLog(checks.kept) });
+    const whyFailed = (...why) => [...why, auditProblem].filter(Boolean).join("; ");
+    run.final = { head, verify: checks.verify, audit: checks.audit, ci: run.mainCi, reviewers: ok.length, criticals: criticals.length, failed: null, failedCheck: checks.kept };
+    this.log({ event: "final-check", head, verify: checks.verify, audit: checks.audit, reviewers: ok.length, criticals: criticals.length, noAnswer: results.filter((x) => !x.ok).map((x) => x.noAnswer), ...this.keptLog(checks.kept) });
     // Security findings are described only in the local report and the fix session, never in public text (PR, issue).
     run.final.secret = secret;
     if (few) {
-      run.final.failed = [few, ...(criticals.length ? problems : [])].join("; "); // a person looks: nobody fixes these now
+      run.final.failed = whyFailed(few, ...(criticals.length ? problems : [])); // a person looks: nobody fixes these now
       return this.save();
     }
-    if (!problems.length) return this.save();
+    if (!problems.length) {
+      if (auditProblem) Object.assign(run.final, { failed: auditProblem, onlyAudit: true });
+      return this.save();
+    }
     if (again || this.stopped() || run.tasks.some((t) => t.id === "FINAL-FIX")) {
-      run.final.failed = problems.join("; ");
+      run.final.failed = whyFailed(...problems);
       return this.save();
     }
     if (checks.kept) fix.failedChecks = [{ ...checks.kept }]; // for its leader, and in the report after a second final check passed
@@ -1317,7 +1326,7 @@ class Runner {
     await this.task(fix);
     this.report();
     if (fix.status !== "merged") {
-      run.final.failed = textOf(run.lang).runner.fixHeld(problems.join("; "), fix.heldReason);
+      run.final.failed = whyFailed(textOf(run.lang).runner.fixHeld(problems.join("; "), fix.heldReason));
       return this.save();
     }
     return this.finalCheck(true);
@@ -2035,6 +2044,7 @@ class Runner {
       const ciOpen = () => checks.ciAlone && critical && !["success", "failure"].includes(ciState);
       const ciBad = () => (checks.ciAlone ? ciState !== "success" && !ciOpen() : ciState === "failure");
       if (ciState !== "success") this.log({ task: task.id, event: ciBad() ? "ci" : "ci-open", head, state: ciState });
+      this.noteCi(task, head, ciState);
       // For the leader: these keep it from being merged on any main.
       const toFix = () => ciState === "failure" || critical;
       // The gate, with the frozen tools' facts. One task at a time from its turn until its merge is known. One that has to go
@@ -2048,7 +2058,10 @@ class Runner {
         if (this.stopped()) return this.save(), null;
         const unread = now.problem ?? copied(now.main);
         if (unread) return this.hold(task, unread, task.pr), null;
-        if (!checks.ciAlone) ciState = ciNow(); // it may have failed since
+        if (!checks.ciAlone) {
+          ciState = ciNow(); // it may have failed since
+          this.noteCi(task, head, ciState);
+        }
         task.ci = { sha: head, state: ciState };
         const base = git(repo, "merge-base", now.main, head).out;
         const criteria = criteriaFacts(repo, base, head, task);
@@ -2078,6 +2091,7 @@ class Runner {
         this.log({ task: task.id, event: "step", step: task.step });
         ciState = await ciEnds(run.mainChecks);
         if (ciState === "stopped") return this.save();
+        this.noteCi(task, head, ciState);
         judged = await judge();
         if (!judged) return;
         if (!judged.reasons.length) {
@@ -2121,6 +2135,23 @@ class Runner {
       if (again) return this.hold(task, problems.get(again), task.pr);
       // The leader fixes (new commit) or disputes (decision); either way the next round reviews the head again.
       prompt = say();
+    }
+  }
+
+  // Keeps what failed in the CI of this commit, for the report only: one record of a commit, made again while the one there
+  // is from before CI had ended or GitHub had not said what failed.
+  noteCi(task, head, state) {
+    const last = task.ciFailures?.at(-1);
+    if (state === "success" && last) last.passedLater = true;
+    const again = last?.head === head;
+    if (!["failure", "failing"].includes(state) || (again && last.runs.length && !last.open)) return;
+    try {
+      const { problem, ...failure } = ciFailure(gh, this.origin, this.run.repo, head);
+      this.log({ task: task.id, event: "ci-failed", head, open: failure.open, runs: failure.runs.map((r) => ({ run: r.run, failed: failedText(r) })), problem });
+      if (again && !failure.runs.length) return; // no better than the one there
+      task.ciFailures = [...(task.ciFailures ?? []).slice(0, again ? -1 : undefined), failure].slice(-KEEP_CHECKS);
+    } catch (e) {
+      this.log({ task: task.id, event: "ci-failed", head, problem: e.message }); // no reason to end the run
     }
   }
 

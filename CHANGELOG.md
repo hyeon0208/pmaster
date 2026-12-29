@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The morning report of `/pmx-auto` says what failed, so you need not look for it on GitHub or in the logs.
+  - Where CI judges the pull requests, a task whose CI failed is shown with the names of the failed checks and tests and a link to that CI run. The names come from the evidence that the `verify` jobs upload. When it cannot be fetched, you get the names of the failed GitHub checks and the link. What it takes to merge stays the same.
+  - A final check whose `audit-run` failed no longer reads as complete. The report says what the audit found and how to look at it. The AI does not repair this itself, because a person may have removed those assertions on purpose.
+  - When a run stopped, the tasks it did not finish are among the problems, also those it never started.
+  - How to undo a merge is said once, at the end, and stays there when a long report is cut.
 - In a new Next.js project, lint now stops a Server Action that skips the service, where permission is checked. Until now an `*-actions.ts` could import the database directly and pass, while the same import in a `route.ts` failed.
   - Only a `*-repository.ts` and `server/auth` may import `server/db`. A service, or a file with another name between the action and the database, may not either.
   - An action may import from `server` what a `route.ts` may: services, other actions and `server/auth`. Calling another server goes through a service too. The error says what to call instead.

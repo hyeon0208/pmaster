@@ -1,6 +1,6 @@
 // What frozen checks that did not pass leave behind. Their worktree is removed with verify's evidence in it, so the logs are
 // copied to the run's records first (runs/<id>/checks/, frozen-check-logs), and verify's result.json says which tests failed.
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { readJson } from "./state.mjs";
@@ -8,6 +8,7 @@ import { readJson } from "./state.mjs";
 export const KEEP_CHECKS = 6; // of one task
 const MAX_NAMES = 10;
 const MAX_LENGTH = 160;
+const MAX_RESULT = 1024 * 1024; // bytes of one result.json
 
 function tilde(text) {
   const home = path.resolve(os.homedir() || "/");
@@ -21,16 +22,38 @@ function plain(text, dir) {
   return tilde(short).replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim().slice(0, MAX_LENGTH);
 }
 
-// The checks verify named as failed, from the run its last line points to, and how many more there were. None when it
-// ended before it wrote one.
-function failedChecks(dir, out) {
-  const run = out.match(/^Evidence: .*?([^/\n]+\/[^/\n]+)$/m)?.[1];
-  const failed = run && readJson(path.join(dir, ".pmaster", "evidence", run, "result.json"))?.failed;
-  if (!Array.isArray(failed)) return { failed: [], more: 0 };
+// Failed checks as a record keeps them, and how many more there were.
+export function namedChecks(failed, dir) {
   const named = failed.slice(0, MAX_NAMES).map(({ name, status, tests = [] }) => ({
     name: plain(name, dir), status: plain(status, dir), tests: tests.slice(0, MAX_NAMES).map((t) => plain(t, dir)), more: Math.max(0, tests.length - MAX_NAMES),
   }));
   return { failed: named, more: failed.length - named.length };
+}
+
+// The checks verify named as failed, from the run its last line points to. None when it ended before it wrote one.
+function failedChecks(dir, out) {
+  const run = out.match(/^Evidence: .*?([^/\n]+\/[^/\n]+)$/m)?.[1];
+  const failed = run && readJson(path.join(dir, ".pmaster", "evidence", run, "result.json"))?.failed;
+  return Array.isArray(failed) ? failed : [];
+}
+
+// A failed audit-run as one more failed check: what it found, or what it said last when it could not look.
+function failedAudit(audit, out) {
+  if (!audit.startsWith("FAIL")) return [];
+  const lines = out.split("\n").filter(Boolean);
+  const found = lines.filter((l) => l.startsWith("fail  ")).map((l) => l.slice("fail  ".length));
+  return [{ name: "audit-run", status: audit, tests: found.length ? found : lines.slice(-1) }];
+}
+
+const texts = (list) => Array.isArray(list) && list.every((x) => typeof x === "string");
+const inShape = (failed) => Array.isArray(failed) && failed.every((f) => texts([f?.name, f?.status]) && texts(f.tests));
+
+// The failed checks in every result.json under a folder of evidence that CI uploaded. Code of the branch wrote them: only
+// plain files in verify's shape are read. whole: there was one, and all of them could be read.
+export function failedInEvidence(dir) {
+  const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && e.name === "result.json").map((e) => path.join(e.parentPath, e.name));
+  const lists = files.filter((f) => lstatSync(f).size <= MAX_RESULT).map((f) => readJson(f)?.failed).filter(inShape);
+  return { failed: lists.flat(), whole: files.length > 0 && lists.length === files.length };
 }
 
 // Copies the evidence in the worktree dir and what both commands printed into a new folder under `to`. Only files: a link
@@ -38,7 +61,7 @@ function failedChecks(dir, out) {
 export function keepCheck({ dir, to, head, verify, audit, out }) {
   const kept = { head, verify, audit, failed: [], more: 0, dir: null };
   try {
-    Object.assign(kept, failedChecks(dir, out.verify));
+    Object.assign(kept, namedChecks([...failedAudit(audit, out.audit), ...failedChecks(dir, out.verify)], dir));
     mkdirSync(to, { recursive: true });
     const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
     kept.dir = mkdtempSync(path.join(to, `${stamp}-${head.slice(0, 12)}-`)); // only this user can open it

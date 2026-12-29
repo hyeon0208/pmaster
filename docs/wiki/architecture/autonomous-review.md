@@ -47,6 +47,10 @@ paths:
 
 검토자 없이 머지하는 아주 작은 변경의 조건은 [정책](../policy/autonomous-merge.md)에, 재는 법은 [머지 관문](autonomous-merge-gate.md)의 "CI와 빠른 절차"에 있다.
 
+### 최종 점검의 audit (T-080)
+
+최종 점검의 `audit-run`이 통과하지 못하면 실행은 언제나 미완성이고, 보고서에 audit이 찾은 것과 확인하는 명령이 나온다. 그것만으로는 FINAL-FIX를 만들지 않고, 다른 문제로 만든 FINAL-FIX의 리더에게도 확인을 되살리지 말라고 한다(`finalOutcome`의 `auditProblem`). 작업마다의 audit은 이미 통과했으므로, 사람이 일부러 지운 확인을 AI가 되살릴 수 있기 때문이다.
+
 ### 최종 점검이 이어받은 지적 (T-120)
 
 재개한 실행의 최종 점검은 먼저 온 답의 치명적 지적을 이어받는다([이어 가기](autonomous-resume.md)). 그 답은 검토자 수로 세지 않고 모든 자리를 다시 검토한다.
