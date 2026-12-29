@@ -52,7 +52,7 @@ End with the questions, numbered, so that a short answer is enough: write it thi
    and what was approved in `product/features/wiki-<topic>/progress.md`, before the first page, so that a cut-off session can go on and step 5 has something to compare with. Quote nothing private in it. This work has no intent and no acceptance items.
 
    ```markdown
-   - <date> task: <task id>
+   - <date> task: <task id> (other)
    - <date> approved: wiki plan (<n> pages: <pages>) by <person>
    ```
 

@@ -18,6 +18,7 @@ import { passedInSuite, readSuite, saysItself, SUITE } from "./reuse.mjs";
 import { givenParts, PARTS, takeParts } from "./suite-parts.mjs";
 import { runWithRetry, stopRunning, tail } from "./run.mjs";
 import { contentNow, forgetVerifiedContent, saveVerifiedContent } from "./last-verified.mjs";
+import { wikiRecords } from "./wiki-record.mjs";
 
 let args;
 try {
@@ -111,6 +112,9 @@ for (const t of inProgress(tasks)) {
   }
 }
 
+// the wiki pages that each finished feature or bug task says it changed
+result.wiki = wikiRecords({ top, rootRel, root, mergeBase, changed });
+
 // 3. test count and skips against the merge-base
 result.testCount = compareTestCounts({ top, rootRel, root, mergeBase });
 
@@ -171,6 +175,7 @@ const rows = [
   ...result.schema.flatMap((s) => (s.status === "fail" ? s.errors.map((e) => ({ kind: "schema", name: s.file, status: "fail", reason: e })) : [])),
   ...(result.tasks.status === "fail" ? [{ kind: "tasks", name: "TASKS.md", status: "fail", reason: result.tasks.reason }] : []),
   ...(twiceNow.length ? [{ kind: "tasks", name: "TASKS.md", status: "fail", reason: twiceText(twiceNow) }] : []),
+  ...result.wiki.problems.map((p) => ({ kind: "wiki", name: p.id, status: "fail", reason: p.reason })),
   ...(result.testCount.status === "fail" ? [{ kind: "tests", name: "test count", status: "fail", reason: result.testCount.reason }] : []),
   ...result.checks.map((c) => ({ kind: "check", name: c.name, status: c.status, reason: c.reason, timedOut: c.timedOut, log: c.log, output: c.output, exitCode: c.exitCode, tests: c.tests, failures: c.failures })),
   ...result.acceptance.map((a) => ({ kind: "acceptance", name: `${a.feature}/${a.id}`, status: a.status, reason: a.reason, timedOut: a.timedOut, log: a.log, output: a.output, exitCode: a.exitCode, tests: a.tests, failures: a.failures })),
@@ -268,6 +273,7 @@ if (result.testCount.revertOf) lines.push(`  exact revert of ${result.testCount.
 lines.push(`  ran ${result.checks.length} checks, ${result.acceptance.length} acceptance items, ${result.red.length} red checks; tests ${result.testCount.base} -> ${result.testCount.current}`);
 for (const note of appNotes({ root, config: workflowConfig, before: configBefore })) lines.push(`  note: ${note}`);
 if (twiceBefore.length) lines.push(`  note: already so on the base, not counted against this change: ${twiceText(twiceBefore)}`);
+for (const n of result.wiki.notes) lines.push(`  note: ${n.id}: ${n.reason}`);
 if (elsewhere) lines.push(`  ${SUITE} was not run here: its result is that of the ${elsewhere.parts ?? "failed"} parts that other machines of this CI run ran on the same files.`);
 if (partsUnused) lines.push(`  note: the results of the parts were not used (${partsUnused}), so ${SUITE} ran here.`);
 const taken = result.acceptance.filter((a) => a.from === SUITE).length;

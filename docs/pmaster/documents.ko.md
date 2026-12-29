@@ -1,5 +1,5 @@
 # 문서와 파일
-<!-- updated: 2026-12-29 -->
+<!-- updated: 2026-12-30 -->
 <!-- pmaster:documents -->
 
 언어: [English](documents.md) | 한국어 | [中文](documents.zh.md)
@@ -36,7 +36,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 기능 기획서 | `product/features/<feature>/intent.md` | AI가 쓰고 사람이 승인 | 그 기능을 구현할 때 | 예 | 지우지 않음 |
 | 완성 기준 | `product/features/<feature>/acceptance.json` | AI가 쓰고 사람이 승인(승인된 항목을 바꾸려면 사람) | `scripts/verify`가 실행마다 | 예 | 지우지 않음 |
 | 구현 계획 | `product/features/<feature>/implementation.md`, `plan.md` | AI | 큰 변경을 구현하는 동안 | 예 | 지우지 않음 |
-| 진행 기록 | `product/features/<feature>/progress.md` | AI, verify, Stop hook(덧붙이기만). pmx-run이 작업을 시작할 때 `task: <id>` 줄, 판정 뒤 `judge: <verdict> (<판정 키>)` 줄, CI가 판정하는 곳에서는 `re-review: <CLEAR\|OPEN> (<키>)` 줄 | 그 기능을 이어서 할 때, `/pmx-status`와 이어 하기가 단계를 셀 때(날짜로 시작하는 기록 줄만) | 예 | 지우지 않음 |
+| 진행 기록 | `product/features/<feature>/progress.md` | AI, verify, Stop hook(덧붙이기만). pmx-run이 작업을 시작할 때 `task: <id> (<종류>)` 줄(`feature`, `bug`, `refactor`, `other`), 끝낸 기능이나 버그에서 고친 위키 페이지나 고칠 것이 없는 이유를 적은 `wiki:` 줄, 판정 뒤 `judge: <verdict> (<판정 키>)` 줄, CI가 판정하는 곳에서는 `re-review: <CLEAR\|OPEN> (<키>)` 줄 | 그 기능을 이어서 할 때, `/pmx-status`와 이어 하기가 단계를 셀 때(날짜로 시작하는 기록 줄만) | 예 | 지우지 않음 |
 | 검토 기록 | `product/features/<feature>/cross-review.md` | `scripts/review`와 검토자 | 검토 지적을 고칠 때 | 예 | 지우지 않음 |
 | 결정 질문(자율 작업) | `product/features/<feature>/questions.md` | 자율 작업 리더 | `scripts/pmx-auto decide`의 의견자 | 예 | 지우지 않음 |
 | 디자인 캔버스 | 디자인 폴더의 `index.html`과 `screens/` (폴더는 `node scripts/lib/apps.mjs`가 알려 줌): 서비스의 화면을 사용자가 누르는 순서대로 이은 것. 캔버스 전의 디자인은 그 폴더의 `<feature>/` | AI가 쓰고 사람이 승인 | 화면 작업 전 | 예 | 지우지 않음 (작업이 끝나면 새 시안이 지금 화면이 됨) |

@@ -53,7 +53,7 @@ flowchart TD
 
 CI가 판정하는 프로젝트(`git-config.mjs`의 `ciJudges`: needPR·autoCommit·autoPush가 모두 true이고 워크플로에 `Verify (base checks)` 작업이 있음, ADR 0015)에서는 판정 대신 '고친 코드 다시 보기'다. `review: code` 줄이 있으면 로컬 verify 기록이 없어도 이 단계이고, 마지막 `re-review: CLEAR (content:<해시>)` 줄의 해시가 지금 내용과 같으면 반영(`scripts/land --ci`)이다. `OPEN`이거나 내용이 바뀌면 다시 보기로 돌아간다. `scripts/land --ci`도 같은 판단(`notReReviewed`)으로 거절한다. 이 판단은 번호만 보고 base에서 이미 완료인 작업을 빼므로, `land --ci`는 그 앞에서 최신 base와 합친 TASKS.md에 번호가 겹치는지 먼저 본다(`verify/tasks.mjs`의 `numbersUsedTwice`, `scripts/verify`와 같은 함수).
 
-기록 줄은 날짜로 시작하는 목록 줄(`- 2026-12-16 review: code …`)만 센다. 결정 줄이 형식을 인용해도 기록이 아니다. 이 작업의 기록은 pmx-run 1절이 쓰는 마지막 `- <date> task: <id>` 줄부터다. 그 줄이 없는 옛 기록은 마지막 승인 줄부터 보고, 모델에게 넘기는 승인 목록은 승인 줄이 하나뿐인 progress.md에서만 전체를 쓴다(아니면 그 뒤만, 기획 단계면 비움: 다시 묻는 쪽으로). verify 실행은 지금 브랜치의 것만 센다.
+기록 줄은 날짜로 시작하는 목록 줄(`- 2026-12-16 review: code …`)만 센다. 결정 줄이 형식을 인용해도 기록이 아니다. 이 작업의 기록은 pmx-run 1절이 쓰는 마지막 `- <date> task: <id> (<종류>)` 줄부터다. 종류와 `wiki:` 줄은 단계 계산에 쓰지 않고 [작업 끝의 위키 기록](task-end-record.md) 검사가 읽는다. 그 줄이 없는 옛 기록은 마지막 승인 줄부터 보고, 모델에게 넘기는 승인 목록은 승인 줄이 하나뿐인 progress.md에서만 전체를 쓴다(아니면 그 뒤만, 기획 단계면 비움: 다시 묻는 쪽으로). verify 실행은 지금 브랜치의 것만 센다.
 
 매 입력의 한 줄도 테스트 먼저 판단에 base를 고르고 견주는 git 호출 7~8개(합쳐 약 0.1초, 2026-12-19 잼)를 쓴다. 판정·반영 대기 작업, 다른 브랜치 찾기(기록마다 git 호출 3번까지), 커밋 안 한 파일, 브랜치 안내는 세션 시작·`/pmx-status`·이어 하기에서만 한다. 진행 중 작업 기록을 쓰는 데는 매 입력 git 호출 1번이 더 든다. hook은 status.mjs를 try 안에서 불러와, 거기서 오류가 나도 예전 한 줄과 중복 스킬 안내는 그대로 나온다.
 
