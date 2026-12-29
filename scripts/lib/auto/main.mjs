@@ -637,7 +637,7 @@ const forReport = (f, perspective, closed) => ({ id: f.id, severity: f.severity,
 
 class Runner {
   // Opens the task's pull request, or gives the open one its new text after a fix. Returns why it could not be opened.
-  pullRequest(task, wt, branch) {
+  async pullRequest(task, wt, branch) {
     const text = taskPr(this.run, task, wt, () => gh(this.origin, "repo", "view", "--json", "visibility", "--jq", ".visibility").out === "PRIVATE");
     const hash = createHash("sha256").update(text.body).digest("hex");
     if (task.pr && task.prText === hash) return null;
@@ -650,8 +650,14 @@ class Runner {
     }
     const pr = gh(this.origin, "pr", "create", "--base", MERGED_INTO, "--head", branch, "--title", task.title, "--body", text.body);
     // Open already when the runner was cut off right after it opened it: the kept state has no number yet.
-    const open = pr.ok ? null : JSON.parse(gh(this.origin, "pr", "view", branch, "--json", "number,url,state").out || "{}");
-    if (open && open.state !== "OPEN") return `gh pr create failed: ${this.told(task, pr.err)}`;
+    // After a call without an answer GitHub may open it a moment later, so it is asked about a few times.
+    let open = null;
+    for (let i = 0; !pr.ok && open?.state !== "OPEN" && i < (pr.cut ? 5 : 1); i++) {
+      if (i) await sleep(POLL_MS);
+      if (i && this.stopped()) break;
+      open = JSON.parse(gh(this.origin, "pr", "view", branch, "--json", "number,url,state").out || "{}");
+    }
+    if (open && open.state !== "OPEN") return `${pr.cut ? "pull request not confirmed" : "gh pr create failed"}: ${this.told(task, pr.err)}`;
     task.pr = open?.number ?? Number(pr.out.match(/\/pull\/(\d+)/)?.[1]);
     task.prUrl = open?.url ?? pr.out.trim();
     task.prText = open ? null : hash;
@@ -1953,7 +1959,8 @@ class Runner {
       if (this.stopped()) return this.save();
       if (!push.ok && this.noticeEarlyMerge(task)) continue; // merged since it was asked, and its branch deleted
       if (!push.ok) return this.hold(task, `push failed: ${this.publicWords(push.err)}`, task.pr);
-      const prProblem = this.pullRequest(task, wt, originBranch(run, task));
+      const prProblem = await this.pullRequest(task, wt, originBranch(run, task));
+      if (prProblem && this.stopped()) return this.save(); // a resume finds it, if it was opened
       if (prProblem) return this.hold(task, prProblem);
       this.save();
       // Review exactly this commit, while its CI runs. CI is waited for only where it is the judge: what the frozen tools

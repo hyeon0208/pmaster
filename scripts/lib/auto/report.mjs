@@ -5,13 +5,16 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { secretProblem } from "../cross-review.mjs";
 import { failedText, logFolder } from "./check-logs.mjs";
-import { withoutFolders } from "./copy.mjs";
+import { withoutFolders, withoutLogin } from "./copy.mjs";
 import { gh } from "./origin.mjs";
 import { PUT_BACK } from "./shared-git.mjs";
 import { textOf } from "./text.mjs";
 
 const ISSUE_LIMIT = 60_000;
 const OTHERS_SHOWN = 20;
+// How long an issue that GitHub did not answer about may still come. GitHub ends a request after 10 seconds itself (its REST
+// docs, "Timeouts"), and what is left is the way there and the list, so this is far more than it takes.
+const ISSUE_MS = 10 * 60_000;
 const NAMES_SHOWN = 600; // characters, of one task's failed checks
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -216,10 +219,12 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   return { title, body: L.join("\n") };
 }
 
+// Newest first: more than one login opens in the time a run takes.
+const ISSUES_READ = 300;
 // The run's issue, when GitHub made it without answering: the one of this login with the run's mark. problem: GitHub did
 // not say, so no other one may be made.
 function madeAlready(cwd, mark) {
-  const r = gh(cwd, "issue", "list", "--author", "@me", "--state", "all", "--limit", "30", "--json", "number,url,body");
+  const r = gh(cwd, "issue", "list", "--author", "@me", "--state", "all", "--limit", String(ISSUES_READ), "--json", "number,url,body");
   return r.ok ? { made: JSON.parse(r.out || "[]").find((i) => i.body.includes(mark)) } : { problem: r.err };
 }
 
@@ -235,7 +240,7 @@ export function publish(root, run, opts) {
   writeFileSync(path.join(dir, name), `${local.body}\n\n<!-- run ${run.id} -->\n`);
   if (run.unread) return { url: run.issue }; // which issue is the run's comes from a run.json nobody could check
   const shared = buildReport(run, opts);
-  const clean = (text) => (opts.publicRepo ? withoutFolders(text, opts.folders ?? []) : text);
+  const clean = (text) => (opts.publicRepo ? withoutFolders(withoutLogin(text), opts.folders) : text);
   const [title, whole] = [clean(shared.title), clean(shared.body)];
   let body = whole.length > ISSUE_LIMIT ? `${whole.slice(0, ISSUE_LIMIT)}\n\n${w.cut}` : whole;
   const secret = secretProblem(body, {});
@@ -247,12 +252,13 @@ export function publish(root, run, opts) {
   const at = opts.origin ?? root;
   if (!run.issueNumber && run.issueAsked) {
     const { made, problem } = madeAlready(at, mark);
-    if (problem) return { url: null, problem };
     if (made) Object.assign(run, { issue: made.url, issueNumber: made.number });
+    // Not there yet is not never: another one now could be the second. The next report looks again.
+    else if (problem || Date.now() - run.issueAsked < ISSUE_MS) return { url: null, problem: problem ?? "gh issue create had no answer, and the issue is not there yet" };
   }
   if (!run.issueNumber) {
     const r = gh(at, "issue", "create", "--title", title, "--body-file", file);
-    if (r.cut) run.issueAsked = true;
+    if (r.cut) run.issueAsked = Date.now();
     if (!r.ok) return { url: null, problem: r.err };
     run.issue = r.out.split("\n").pop();
     run.issueNumber = Number(run.issue.match(/\/issues\/(\d+)/)?.[1]);

@@ -176,22 +176,49 @@ const namesOf = (folders) => [...new Set(folders.flatMap((f) => [f, real(f)]))].
 // Git's words for a hold reason or the report, which may become a public issue: without the folders of this computer
 // (`folders` are known ones, whose names may hold spaces) and without the login in an address.
 export function publicWords(text, folders = []) {
-  return namesOf(folders).reduce((t, f) => t.replace(new RegExp(`${literal(f)}[^\\s'":]*`, "g"), "…"), text)
+  return withoutFolders(text, folders)
     .replace(/'(?:file:\/\/|[A-Za-z]:[\\/]|\/)[^']*'/g, "'…'")
     .replace(/file:\/\/\S+/g, "…")
     .replace(LOGIN, "$1")
     .replace(/(?<![\w.:/])(?:[A-Za-z]:[\\/]|\/)[^\s'":]+/g, "…");
 }
 
-// A whole public report without the known folders of this computer and what lies in them, also as "~/…" and as Claude Code
-// names its folder of a project (-Users-me-work). Links, commands and file names of the project stay, which publicWords
-// would take too, and so do the tools' own folders in the home (~/.pmaster): the report says where the logs are.
-export function withoutFolders(text, folders) {
-  const known = namesOf(folders);
-  const slugs = known.filter((f) => f.split(path.sep).filter(Boolean).length > 1).map((f) => f.replace(/[^A-Za-z0-9]/g, "-"));
-  const starts = [...known.map(literal), ...slugs.map(literal), "~/(?!\\.)"];
-  // In quotes up to the closing one: a name may hold spaces.
-  const quoted = starts.map((s) => `(?<=(['"\`]))${s}(?:(?!\\1)[^\\n|<])*(?=\\1)`);
-  const bare = starts.map((s) => `(?<![\\w.])${s}[^\\s'"\`:|)\\]<,;]*`);
-  return [...quoted, ...bare].reduce((t, p) => t.replace(new RegExp(p, "g"), "…"), text);
+// Where a path that is on this computer may end in a text, and how far one goes that is not there (any more): names hold
+// spaces, so up to a quote, a bracket, the end of the clause, a link, a command or the " / " between two parts of a report.
+// Rather a word too many than half a name.
+const ENDS = /^(?:[.!?]?(?:\s|$)|['"`:|)\]<,;*])/;
+const GONE = /^(?:(?!\s+(?:https?:\/\/|\/[a-z]|\/\s))(?![,;)\]]+(?:[\s.:'"`|<]|$))[^\n'"`:|<])*/i;
+const LONGEST_PATH = 1024;
+// How much of rest belongs to the path that starts there. file: the path on this computer for a part of rest.
+function pathLength(rest, file) {
+  for (let n = Math.min(rest.length, LONGEST_PATH); n > 0; n--) if (ENDS.test(rest.slice(n, n + 2)) && existsSync(file(rest.slice(0, n)))) return n;
+  return GONE.exec(rest)[0].length;
+}
+
+// A text for a public issue without the known folders of this computer and what lies in them, also as "~/…" and "$HOME/…"
+// and as Claude Code names its folder of a project (-Users-me-work). Links and commands stay, which publicWords would take
+// too, and so do the folders of pmaster and Claude Code in the home, since the report says where the logs are, but not the
+// name of the person's folder in them (repoKey).
+export function withoutFolders(text, folders = []) {
+  const home = os.homedir();
+  const known = namesOf([...folders, home]);
+  const parts = (f) => f.split(path.sep).filter(Boolean).length;
+  // A folder right below the root has a name that also ends other paths (/root).
+  const starts = known.map((f) => (parts(f) > 1 ? literal(f) : `(?<![\\w.])${literal(f)}`)).join("|");
+  const slugs = known.filter((f) => parts(f) > 1).map((f) => literal(f.replace(/[^A-Za-z0-9]/g, "-"))).join("|");
+  const found = new RegExp(`(?<link>https://github\\.com/[^\\s'"\`|)\\]<,;]*)|(?<folder>${starts})|(?<tilde>(?:(?<!\\w)~|\\$HOME|\\$\\{HOME\\})/(?!\\.(?:pmaster|claude)/))`, "gi");
+  let [out, done] = ["", 0];
+  for (let m = found.exec(text); m; m = found.exec(text)) {
+    if (m.groups.link) continue;
+    const after = found.lastIndex;
+    const line = text.slice(after).split("\n", 1)[0];
+    const quote = /['"`]/.exec(text[m.index - 1] ?? "")?.[0];
+    const start = m.groups.tilde ? `${home}/` : m[0];
+    const length = quote && line.includes(quote) ? line.indexOf(quote) : !line || ENDS.test(line) ? 0 : pathLength(line, (part) => start + part);
+    out += `${text.slice(done, m.index)}…`;
+    done = found.lastIndex = after + length;
+  }
+  return (out + text.slice(done))
+    .replace(new RegExp(`(?:${slugs || "(?!)"})[^\\s'"\`:|)\\]<,;]*`, "g"), "…")
+    .replace(/(\.pmaster\/auto(?:-work)?\/)[\w.-]+-[0-9a-f]{10}(?!\w)/g, "$1…");
 }

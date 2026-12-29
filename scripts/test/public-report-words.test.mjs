@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { tempDir as tmp } from "./temp-dir.mjs";
@@ -37,7 +37,7 @@ const gitIn = (dir) => (...a) => {
 // $FAKE/<command>.err: it fails with these words. $FAKE/<command>.hangs: it prints the text of that file and does not end,
 // also not when asked to (SIGTERM),
 // after running $FAKE/<command>.first. The body of the issue is kept in $FAKE/issue. A merged pull request is told as open
-// for as many looks as $FAKE/late has lines.
+// for as many looks as $FAKE/late has lines, and a new one is not there yet for as many as $FAKE/unopened has.
 const bin = tmp("prw-bin-");
 put(bin, "gh", `#!/bin/bash
 for last; do :; done
@@ -55,10 +55,11 @@ case "$*" in
   "pr create"*) echo https://example.com/o/r/pull/7 ;;
   "pr merge"*) merged ;;
   "pr view"*)
-    if [ -s "$FAKE/late" ]; then sed -i.old 1d "$FAKE/late"; echo '{"state":"OPEN"}'
+    if [ -s "$FAKE/unopened" ]; then sed -i.old 1d "$FAKE/unopened"; exit 1
+    elif [ -s "$FAKE/late" ]; then sed -i.old 1d "$FAKE/late"; echo '{"state":"OPEN"}'
     elif [ -f "$FAKE/merged" ]; then echo "{\\"state\\":\\"MERGED\\",\\"mergeCommit\\":{\\"oid\\":\\"$(cat "$FAKE/merged")\\"}}"
     elif [ -f "$FAKE/no-pr" ]; then exit 1
-    else echo '{"state":"OPEN"}'; fi ;;
+    else echo '{"state":"OPEN","number":7,"url":"https://example.com/o/r/pull/7"}'; fi ;;
   *check-runs*) cat "$FAKE/ci" ;;
   */rules/branches/*) echo '[]' ;;
 esac
@@ -191,6 +192,56 @@ test("no-local-folder: why a run failed and what a leader wrote name no folder i
   assert.ok(local.includes(`${x.dir}/client-notes.md`) && local.includes(other) && local.includes(slug) && local.includes("~/client-c/x.md"), "the report on this computer has them");
 });
 
+// A public issue of a held task whose tool calls were refused with these words.
+async function issueOf(x, words, more = {}) {
+  Object.assign(x.task, { status: "held", heldReason: "the leader stopped", blocks: words.map((reason, i) => ({ tool: `W${i}`, reason })), ...more });
+  await x.go(async () => x.r.report());
+  return readFileSync(path.join(x.fake, "issue"), "utf8");
+}
+
+test("no-local-folder: the folder of the logs is told without the name of the person's folder", async () => {
+  const x = going();
+  const at = path.join(os.homedir(), ".pmaster");
+  const kept = { head: "a".repeat(40), verify: "NOT VERIFIED", audit: "PASS", failed: [], dir: path.join(at, "auto", "client-project-5658913ba0", "runs", "1", "checks", "a") };
+  const issue = await issueOf(x, ["see ~/.pmaster/auto-work/client-project-5658913ba0/1/wt/T-1"], { failedChecks: [kept] });
+  assert.doesNotMatch(issue, LOCAL);
+  assert.match(issue, /~\/\.pmaster\/auto\/…\/runs\/1\/checks\/a/);
+  assert.match(issue, /~\/\.pmaster\/auto-work\/…\/1\/wt\/T-1/);
+});
+
+test("no-local-folder: a login in an address that a leader wrote is not in the public issue", async () => {
+  const issue = await issueOf(going(), [`npm ci cannot read ${LOGIN}`], { leaderBlocked: `no answer from ${LOGIN}, try again` });
+  assert.doesNotMatch(issue, /SECRET|user:/);
+  assert.match(issue, /npm ci cannot read https:\/\/example\.com\/o\/r/);
+  assert.match(issue, /no answer from https:\/\/example\.com\/o\/r, try again/);
+});
+
+test("no-local-folder: a path goes with all of its name, however it is written, and what is around it stays", async () => {
+  const x = going();
+  const home = os.homedir();
+  put(x.dir, "client-my notes, old/client-a b.md", "x");
+  const cases = [
+    [`no ${home}/client-My Project/private-note`, "no …"], // not on this computer: names hold spaces
+    [`no ~/client-My Project/private-note, so it stops`, "no …, so it stops"],
+    [`no (${home}/client-My Project (old)/private-note)`, "no (…)"],
+    [`no ${home}/client-My Project see https://github.com/o/r/pull/3`, "no … https://github.com/o/r/pull/3"],
+    [`no ${home}/client-My Project /pmx-auto T-1`, "no … /pmx-auto T-1"],
+    [`no ${x.dir}/client-my notes, old/client-a b.md is there`, "no … is there"], // on this computer: it is known where it ends
+    [`no ${x.dir} is there`, "no … is there"],
+    [`cc -I${home}/client-a/x`, "cc -I…"],
+    [`vscode://file${home}/client-a/x`, "vscode://file…"],
+    [`...${home}/client-a/x`, "...…"],
+    ["no $HOME/client-a/x", "no …"],
+    ["no ${HOME}/client-a/x", "no …"],
+    [`no ${home.toUpperCase()}/client-a/x`, "no …"],
+    [`https://github.com/o/r/blob/main/a.md and docs/a b.md`, "https://github.com/o/r/blob/main/a.md and docs/a b.md"],
+  ];
+  const issue = await issueOf(x, cases.map(([said]) => said));
+  const blocked = issue.split("\n").find((l) => l.includes("W0"));
+  cases.forEach(([said, shown], i) => assert.ok(blocked.includes(`W${i}: ${shown}${i + 1 < cases.length ? ` / W${i + 1}:` : ""}`), `${said}\n${blocked}`));
+  assert.doesNotMatch(issue, /client-|private|Project/);
+});
+
 // ---------- the leader's words while a security finding may be open ----------
 
 const LEADER_WORDS = ["LEADER-SUMMARY", "LEADER-DECISION", "LEADER-UNVERIFIED"];
@@ -248,6 +299,29 @@ test("gh-ends: an issue that GitHub made without answering is found again, and n
   await x.go(async () => x.r.report());
   assert.deepEqual([x.run.issueNumber, x.run.issue], [4, "https://example.com/o/r/issues/4"]);
   assert.deepEqual([x.calls("issue-create"), x.calls("issue-edit")], [1, 1]);
+});
+
+test("gh-ends: an issue that is not there yet is waited for, and only one that never came is made again", async () => {
+  const x = going({ github: { "issue-create.hangs": "" } });
+  await x.go(async () => x.r.report());
+  await x.go(async () => x.r.report());
+  assert.deepEqual([x.calls("issue-create"), x.calls("issue-list")], [1, 1], "GitHub may still make it");
+  assert.match(x.log(), /report-problem.*not there yet/);
+  rmSync(path.join(x.fake, "issue-create.hangs"));
+  x.run.issueAsked -= 60 * 60_000;
+  await x.go(async () => x.r.report());
+  assert.equal(x.calls("issue-create"), 2);
+  assert.equal(x.run.issueNumber, 1);
+});
+
+test("gh-ends: a pull request that GitHub opens after the time is up is taken, and one that never comes is not called failed", async () => {
+  const late = going({ github: { "pr-create.hangs": "", unopened: "x\nx\n" } });
+  await late.go();
+  assert.equal(late.task.status, "merged", late.task.heldReason ?? late.log().slice(-1500));
+  const never = going({ github: { "pr-create.hangs": "", "no-pr": "" } });
+  await never.go();
+  assert.equal(never.task.status, "held");
+  assert.match(never.task.heldReason, /^pull request not confirmed: .*no answer after 3s/);
 });
 
 test("gh-ends: a merge that GitHub did without answering in time is a merge", async () => {
