@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { leaderPrompt } from "../lib/auto/main.mjs";
+import { docsOn, GUIDE_MARK, INDEX, INDEX_MARK, OLD_INDEX } from "../lib/docs-index.mjs";
 import { planFiles } from "../lib/install/install.mjs";
 import { ANSWERS } from "./pmx-update-helpers.mjs";
 import { commit, sh, tempProject, verify, write } from "./verify-helpers.mjs";
@@ -82,6 +83,21 @@ test("record-needed: the kind is taken from every task line of the task", () => 
   passes(checkOf(["task: T-1 (feature)", "task: T-2 (other)", "task: T-1", "wiki: none, only a label changed"]));
 });
 
+test("record-needed: a kind that the base has stays, whatever the change does to the line", () => {
+  const base = { [PROGRESS]: progress("task: T-1 (feature)", "decision: x") };
+  const noFeature = tasks({ done: [taskLine("T-1", { done: true, feature: null })] });
+  const moved = tasks({ done: [taskLine("T-1", { done: true, feature: "other-shop" })] });
+  fails(checkOf(["task: T-1 (refactor)"], { base }), "T-1", PROGRESS, "feature");
+  fails(checkOf(["decision: x"], { base }), "T-1", "task: T-1");
+  fails(checkOf(["task: T-1"], { base }), "T-1");
+  fails(checkOf(null, { base, tasksAfter: noFeature }), "T-1", PROGRESS);
+  fails(checkOf(null, { base, tasksAfter: moved, files: { "product/features/other-shop/progress.md": progress("task: T-1 (other)") } }), "T-1", "product/features/other-shop/progress.md");
+  const gone = finished(null, { base });
+  sh(gone, `git rm -q ${PROGRESS} && git commit -qm gone`);
+  fails(alone(gone), "T-1", PROGRESS);
+  passes(checkOf(["task: T-1 (refactor)", "wiki: none, it turned out to change no behavior"], { base }));
+});
+
 // ---------- record-true ----------
 
 test("record-true: a changed page of the wiki, decision record, glossary, PRODUCT.md or topic passes", () => {
@@ -146,7 +162,7 @@ test("not-blocked: a task line without a kind is VERIFIED, with the words to use
 });
 
 test("not-blocked: one unknown word as the kind fails when this change wrote the line", () => {
-  for (const word of ["featrue", "docs"]) fails(checkOf([`task: T-1 (${word})`]), "T-1", word, "feature, bug, refactor or other");
+  for (const word of ["featrue", "docs", "기능", "机能", "función"]) fails(checkOf([`task: T-1 (${word})`]), "T-1", word, "feature, bug, refactor or other");
   passes(checkOf(["task: T-1 (featrue)", "decision: later"], { base: { [PROGRESS]: progress("task: T-1 (featrue)") } }));
 });
 
@@ -166,6 +182,28 @@ test("not-blocked: tasks in progress, tasks finished on the base and a push on m
   fails(alone(dir), "T-1");
   sh(dir, "git switch -q main && git merge -q --ff-only feat");
   passes(alone(dir));
+});
+
+// Given a project that gathers its changes on dev, where T-1 changed a page that T-2 then moved, when dev goes to main.
+test("not-blocked: a release from dev to main does not look again at tasks that dev had already finished", () => {
+  const config = { "workflow.config.json": JSON.stringify({ git: { mergeInto: "dev" } }) };
+  const dir = tempProject({ ...DOCS_ON, ...config, "TASKS.md": OPEN, [PAGE]: page("before") });
+  sh(dir, "git update-ref refs/remotes/origin/main main && git switch -qc dev");
+  commit(dir, { "TASKS.md": DONE, [PROGRESS]: progress("task: T-1 (feature)", `wiki: ${PAGE}`), [PAGE]: page("after") });
+  sh(dir, `git mv ${PAGE} docs/wiki/architecture/moved.md && git commit -qm moved && git update-ref refs/remotes/origin/dev dev`);
+  const release = () => sh(dir, COMMAND, { GITHUB_BASE_REF: "main" });
+  passes(release());
+  const whole = verify(dir, "", { GITHUB_BASE_REF: "main" });
+  assert.equal(whole.status, 0, whole.stdout + whole.stderr);
+
+  const both = tasks({ done: [taskLine("T-1", { done: true }), taskLine("T-2", { done: true })] });
+  commit(dir, { "TASKS.md": both, [PROGRESS]: progress("task: T-1 (feature)", `wiki: ${PAGE}`, "task: T-2 (bug)") });
+  const later = release();
+  fails(later, "T-2");
+  assert.doesNotMatch(later.stdout, /T-1\b/, "only what dev has not finished");
+
+  write(dir, "workflow.config.json", "{}");
+  fails(release(), "T-1", "T-2");
 });
 
 test("not-blocked: a task without a feature, a progress.md or a task line only gets a notice", () => {
@@ -193,6 +231,30 @@ test("own-docs: taking the mark away in the same change does not turn the check 
   const index = "# Index\n\n<!-- pmaster:docs-index -->\n";
   for (const place of ["docs/wiki/index.md", "docs/INDEX.md"]) {
     fails(checkOf(["task: T-1 (feature)"], { base: { "docs/wiki/README.md": "# Ours\n", [place]: index }, files: { [place]: "# Index\n" } }), "T-1");
+  }
+});
+
+test("own-docs: a project that keeps an older docs-index.mjs of its own is checked too", () => {
+  // What every release since 2.0.0 exported, and nothing newer; it knows only docs/INDEX.md and no wiki pages.
+  const older = `export const docsLanguage = () => "en";
+export const docErrors = () => [];
+export const collectDocs = () => [];
+export const docsOn = () => true;
+export const requiredDocs = () => [];
+export const writeIndex = () => null;
+`;
+  const base = { "docs/wiki/README.md": "# Ours\n", "docs/INDEX.md": `# Index\n\n${INDEX_MARK}\n`, "scripts/lib/docs-index.mjs": older };
+  const missing = verify(finished(["task: T-1 (feature)"], { base }));
+  fails(missing, "NOT VERIFIED", "T-1", PROGRESS);
+  const good = verify(finished(["task: T-1 (feature)", `wiki: ${PAGE}`], { base, files: { [PAGE]: page("after") } }));
+  assert.equal(good.status, 0, good.stdout + good.stderr);
+});
+
+test("own-docs: each mark that turns pmaster's docs check on turns this one on", () => {
+  for (const [place, mark] of [[INDEX, INDEX_MARK], [OLD_INDEX, INDEX_MARK], ["docs/wiki/README.md", GUIDE_MARK], ["docs/topics/README.md", GUIDE_MARK]]) {
+    const dir = finished(["task: T-1 (feature)"], { base: { "docs/wiki/README.md": "# Ours\n", [place]: `# Docs\n\n${mark}\n` } });
+    assert.ok(docsOn(dir), place);
+    fails(alone(dir), "T-1");
   }
 });
 

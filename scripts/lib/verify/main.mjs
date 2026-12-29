@@ -113,7 +113,7 @@ for (const t of inProgress(tasks)) {
 }
 
 // the wiki pages that each finished feature or bug task says it changed
-result.wiki = wikiRecords({ top, rootRel, root, mergeBase, changed });
+result.wiki = wikiRecords({ top, rootRel, root, mergeBase, changed, mergeInto: gitConfig(workflowConfig).mergeInto });
 
 // 3. test count and skips against the merge-base
 result.testCount = compareTestCounts({ top, rootRel, root, mergeBase });

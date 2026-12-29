@@ -17,6 +17,11 @@ T-135: 작업을 끝낼 때 고친 위키 페이지나 이유를 남기고 검�
 - 2026-12-30 기준과 실패하는 테스트 23개 → 다섯 항목 모두 실패 → 검사(`wiki-record.mjs`), verify 연결, 지침, 문서 뒤 다섯 항목 모두 통과 (human interventions: 0, none)
 - 2026-12-30 self-correct: nothing due
 - 2026-12-30 wiki: docs/wiki/architecture/task-end-record.md, docs/wiki/architecture/status-and-resume.md, docs/wiki/features/built-features.md, docs/adr/0065-finished-tasks-record-their-wiki-pages.md
+- 2026-12-30 검토 1차의 지적 5개를 모두 고침: 옛 `docs-index.mjs`를 두는 프로젝트, dev에서 main으로 가는 릴리즈, pmx-run의 끊긴 문장, 같은 변경에서 바꾼 종류, 다른 언어의 낱말 하나. 새 테스트 4개가 고치기 전에는 실패하고 뒤에는 통과
+- 2026-12-30 decision: 검사는 `docs-index.mjs`에서 아무것도 가져오지 않음 — 옛 파일을 그대로 두는 프로젝트에서 verify 전체가 시작하지 못함. 표시가 같은지는 테스트가 봄 (by 자율 작업)
+- 2026-12-30 decision: `git.mergeInto`가 `dev`면 `origin/dev`에서 이미 끝난 작업은 보지 않음 — dev에 들어올 때 보았고, 그 뒤 페이지를 옮기면 릴리즈가 막힘 (by 자율 작업)
+- 2026-12-30 decision: 기준 커밋의 종류와 `feature:`도 세고, 새 줄의 모르는 낱말 하나는 영어가 아니어도 실패 — 같은 변경에서 검사를 끄거나 자기 언어로 적어 지나가지 않게 함 (by 자율 작업)
+- 2026-12-30 남긴 것: `TASKS.md`의 작업 줄을 통째로 지우면 보지 않음. 드물고 검토에서 보임
 - 2026-12-30 확인 못 함: 실제 밤샘 자율 작업의 리더와 실제 Claude Code 창에서 AI가 종류와 `wiki:` 줄을 스스로 쓰는지
 - 2026-12-30 확인 못 함: `docs/pmaster/`의 영어와 중국어 문장을 원어민이 읽어 보는 것
 - 2026-12-30 확인 못 함: 이미 연결한 실제 프로젝트가 업데이트한 뒤의 동작(임시 저장소로만 봄)
