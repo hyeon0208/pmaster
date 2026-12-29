@@ -145,7 +145,7 @@ const failedCheck = (name, ...tests) => ({ name, status: "fail", tests });
 
 const between = (body, from, to) => body.split(`\n${from}\n`)[1].split(`\n${to}\n`)[0];
 const problemsOf = (body) => between(body, "## Problems", "## Task details");
-const detailsOf = (body, id) => body.split("<details>").find((d) => d.includes(` ${id} `)) ?? "";
+const detailsOf = (body, id) => body.split("<details>").slice(1).find((d) => d.includes(` ${id} `)) ?? "";
 const inCode = (text) => [...text.matchAll(/`([^`]*)`/g)].map((m) => m[1]);
 const reportOf = (run, status, opts = {}) => buildReport({ ...run, status, endedAt: "2026-12-29T05:00:00Z" }, { repo: "o/r", publicRepo: true, final: run.final ?? null, ...opts });
 const textOfFile = (dir, name) => readFileSync(readdirSync(dir, { recursive: true }).map((f) => path.join(dir, f)).find((f) => name.test(f)), "utf8");

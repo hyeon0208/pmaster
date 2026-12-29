@@ -1,9 +1,13 @@
 // What the runner asks GitHub's checks, and when it lets CI judge a pull request instead of running the frozen checks
 // itself (auto-fast). gh(cwd, ...args) and git(cwd, ...args) are the runner's own.
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { BASE_CHECKS, judgedByCi, REQUIRED_CHECKS } from "../git-config.mjs";
 import { RECORD } from "../review/change.mjs";
 import { WHOLE } from "../verify/git.mjs";
 import { isTestFile } from "../verify/test-count.mjs";
+import { failedInEvidence, namedChecks } from "./check-logs.mjs";
 
 // CI state from GitHub's check runs and statuses. needed: check names that must have run and passed; "missing" when all
 // others passed without one of them. "failing": one failed and others still go on.
@@ -55,9 +59,63 @@ export function watched(watch, state, now = Date.now()) {
   return now - watch.unknownAt > CI_TIMEOUT_MS ? "timeout" : "pending";
 }
 
+const failedRuns = (gh, root, repo, sha) => rows(askCheckRuns(gh, root, repo, sha)).filter((c) => c.status === "completed" && !["success", "skipped", "neutral"].includes(c.conclusion));
+
+// What the jobs that run scripts/verify upload (.github/workflows/ci.yml).
+const EVIDENCE = { [REQUIRED_CHECKS[0]]: "verify-evidence", [BASE_CHECKS]: "verify-evidence-base" };
+const MAX_EVIDENCE = 50 * 1024 * 1024; // bytes, as uploaded
+
+// The failed checks in one artifact of a CI run, or why they could not be read. cut: GitHub did not answer.
+function readEvidence(gh, root, repo, run, name, dir) {
+  if (!run) return { problem: `no CI run to take ${name} from` };
+  const asked = gh(root, "api", `repos/${repo}/actions/runs/${run}/artifacts?name=${name}`, "--jq", ".artifacts[] | tojson");
+  const artifact = rows(asked).find((a) => a.name === name && !a.expired);
+  if (!artifact) return { problem: asked.err || `CI run ${run} has no ${name}`, cut: asked.cut };
+  if (!(artifact.size_in_bytes <= MAX_EVIDENCE)) return { problem: `${name} is too large (${artifact.size_in_bytes} bytes)` };
+  const to = path.join(dir, `${run}-${name}`);
+  mkdirSync(to, { recursive: true });
+  const got = gh(root, "run", "download", String(run), "--repo", repo, "-n", name, "-D", to);
+  if (!got.ok) return { problem: got.err, cut: got.cut };
+  const failed = failedInEvidence(to);
+  return failed ? { failed } : { problem: `${name} has no result.json that can be read` };
+}
+
+// One entry for each check, with the tests of all.
+function mergedChecks(failed) {
+  const byName = new Map();
+  for (const f of failed) byName.set(f.name, { ...f, tests: [...new Set([...(byName.get(f.name)?.tests ?? []), ...f.tests])] });
+  return [...byName.values()];
+}
+
+// What failed in the CI of a commit: { head, run, failed, more, unread, problem }. For the report only, never for a verdict:
+// code of the branch wrote the evidence. A GitHub check whose evidence names nothing is told by its own name. run: the CI
+// run to link to (0: none of this repository). unread: the test names of one could not be fetched, and problem says why.
+export function ciFailure(gh, root, repo, sha) {
+  const at = `https://github.com/${repo}/actions/runs/`;
+  const runOf = (c) => (c.details_url?.startsWith(at) ? Number.parseInt(c.details_url.slice(at.length), 10) || 0 : 0);
+  const bad = failedRuns(gh, root, repo, sha);
+  const dir = mkdtempSync(path.join(os.tmpdir(), "pmx-ci-"));
+  try {
+    const found = [];
+    const others = [];
+    let problem = null;
+    let silent = false; // a GitHub that does not answer is not asked again: each time takes a minute
+    for (const c of bad) {
+      const read = EVIDENCE[c.name] && !silent ? readEvidence(gh, root, repo, runOf(c), EVIDENCE[c.name], dir) : {};
+      problem ??= read.problem ?? null;
+      silent ||= Boolean(read.cut);
+      if (read.failed?.length) found.push(...read.failed);
+      else others.push({ name: c.name, status: c.conclusion });
+    }
+    return { head: sha, run: bad.map(runOf).find(Boolean) ?? 0, ...namedChecks([...mergedChecks(found), ...others], dir), unread: Boolean(problem), problem };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // The end of the failing jobs' logs: a leader has no GitHub login to read them with.
 export function failedLogs(gh, root, repo, sha, max = 6000) {
-  const bad = rows(askCheckRuns(gh, root, repo, sha)).filter((c) => c.status === "completed" && !["success", "skipped", "neutral"].includes(c.conclusion));
+  const bad = failedRuns(gh, root, repo, sha);
   const each = Math.floor(max / Math.max(1, bad.length));
   return bad.map((c) => {
     const job = /\/job\/(\d+)/.exec(c.details_url ?? "")?.[1];
