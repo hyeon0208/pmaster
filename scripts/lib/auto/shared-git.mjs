@@ -88,24 +88,43 @@ function takeAway(file) {
   rmSync(file, { recursive: true, force: true });
 }
 export const hooksIn = (cwd) => hookFiles(commonDir(cwd));
+const foldersOf = (was) => Object.keys(was).filter((name) => was[name][0] === "folder").sort(); // a folder comes before what is in it
+const isFolder = (file) => lstatSync(file, { throwIfNoEntry: false })?.isDirectory() === true;
+// Whether all that leads to it is a folder now. Through a link it would be a file somewhere else.
+const isInside = (common, name) => {
+  const folder = path.posix.dirname(name);
+  return name === HOOK_FILES || (isInside(common, folder) && isFolder(placeOf(common, folder)));
+};
+// Opens the folders that have another mode than at the start, so that what is in them is seen. Returns their names.
+function openFolders(common, was) {
+  return foldersOf(was).filter((name) => {
+    const file = placeOf(common, name);
+    if (!isInside(common, name) || !isFolder(file)) return false;
+    const mode = lstatSync(file).mode & 0o7777;
+    if (mode === was[name][1]) return false;
+    chmodSync(file, mode | 0o700);
+    return true;
+  });
+}
 // Makes these names of the folder as they were. Throws, before anything is changed, when one was not kept.
 function putHookFiles(common, was, names) {
   const lost = names.find((name) => was[name] && typeof was[name][0] !== "number" && !["folder", "link"].includes(was[name][0]));
   if (lost) throw new Error(`${publicName(lost)} was not kept: no plain file, over 10 MB or not readable`);
-  const folders = Object.keys(was).filter((name) => was[name][0] === "folder").sort();
+  const folders = foldersOf(was);
   // What is in something that was no folder goes with it. Taken away by its own name, after a link is there again, it would
   // be the file of that name where the link leads.
   const own = names.filter((name) => name === HOOK_FILES || was[path.posix.dirname(name)]?.[0] === "folder").sort();
   // What was not there goes first: on a disk that takes two cases for one name it may be the same file as one that was.
-  for (const name of own.filter((n) => !was[n])) {
-    const folder = path.dirname(placeOf(common, name));
-    if (name !== HOOK_FILES && lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) chmodSync(folder, 0o700);
+  // The names may be older than what is there (#now while an install runs): what a link leads to now stays, and the link
+  // itself goes below.
+  for (const name of own.filter((n) => !was[n] && isInside(common, n))) {
+    if (name !== HOOK_FILES) chmodSync(path.dirname(placeOf(common, name)), 0o700);
     takeAway(placeOf(common, name));
   }
-  for (const name of [...new Set([...folders, ...own.filter((n) => was[n])])].sort()) { // a folder comes before what is in it
+  for (const name of [...new Set([...folders, ...own.filter((n) => was[n])])].sort()) {
     const file = placeOf(common, name);
     const [kind, value, form] = was[name];
-    const kept = kind === "folder" && lstatSync(file, { throwIfNoEntry: false })?.isDirectory();
+    const kept = kind === "folder" && isFolder(file);
     if (!kept) takeAway(file);
     if (kind === "folder") {
       if (!kept) mkdirSync(file);
@@ -235,27 +254,32 @@ export class SharedGit {
   look() {
     if (!this.#before) return NOTHING;
     const who = [...this.#since];
-    const changed = differ(this.#before, this.#now());
-    const names = this.#putBack(changed, who);
-    if (!names.length) this.#since = new Set(this.#busy);
-    return { names, putBack: changed.filter((name) => !names.includes(name)), who, ...(this.#why && { why: this.#why }) };
+    const { names, found } = this.#putBack(differ(this.#before, this.#now()), who);
+    if (!names.length) {
+      this.#since = new Set(this.#busy);
+      this.#why = undefined;
+    }
+    return { names, putBack: found.filter((name) => !names.includes(name)), who, ...(this.#why && { why: this.#why }) };
   }
 
-  // Returns what is still changed. Nothing is put back when a mark changed too (the run stops, and a person looks at all
-  // of it) or when git cannot read the settings of this repository.
+  // Returns what is still changed (names) and all that was (found). Nothing is put back when a mark changed too (the run
+  // stops, and a person looks at all of it) or when git cannot read the settings of this repository.
   // The settings file is replaced as git itself does it: with config.lock held and by a rename. So nobody sets anything between what
   // is written down and what is replaced, and the order of the settings stays (an include counts for what comes after it).
   #putBack(changed, who) {
-    if (!changed.length || changed.some(isMark) || this.#stuck) return changed;
+    if (!changed.length || changed.some(isMark) || this.#stuck) return { names: changed, found: changed };
     const { common, file, mode, config } = this.#start;
-    if (commonDir(this.root) !== common) return changed; // also when a damaged .git makes git answer with a repository above it
+    if (commonDir(this.root) !== common) return { names: changed, found: changed }; // also when a damaged .git makes git answer with a repository above it
     const lock = `${file}.lock`;
     this.#stuck = true; // until it worked
     const held = locked(lock, config);
     if (held) return this.#failed(changed, `config.lock: ${held}`);
+    let found;
     try {
+      const opened = changed.some(isHookFile) ? openFolders(common, this.#before) : [];
       const now = this.#now();
       const names = differ(this.#before, now);
+      found = [...new Set([...changed.filter(notHookFile), ...opened, ...names])].sort(); // in a closed folder every hook seemed gone
       this.#note(who, Object.fromEntries(names.map((name) => [name, now[name] ?? []])));
       const files = names.filter(isHookFile);
       if (files.length) {
@@ -274,12 +298,12 @@ export class SharedGit {
     }
     const left = differ(this.#before, this.#now());
     this.#stuck = left.length > 0;
-    return left;
+    return { names: left, found };
   }
 
   #failed(changed, why) {
     this.#why = why;
-    return changed;
+    return { names: changed, found: changed };
   }
 
   // Keeps what is there before it is put back.
@@ -364,21 +388,28 @@ export class SharedGit {
     }
   }
 
+  // What of the git hooks is not as the first of the installs found it.
+  #hooksMoved() {
+    const [set, files] = [hooksOf(this.root), hookFiles(this.#common)];
+    return { set, files, names: differ(this.#files, files), moved: JSON.stringify(set) !== JSON.stringify(this.#hooks) };
+  }
+
   // Returns whether there was something to put back and it worked. What stays is found when the step ends.
   #undoHooks() {
     if (commonDir(this.root) !== this.#common) return false;
     if (this.#before && differ(this.#before, this.#now()).some(isMark)) return false;
-    const [set, files] = [hooksOf(this.root), hookFiles(this.#common)];
-    const names = differ(this.#files, files);
-    const moved = JSON.stringify(set) !== JSON.stringify(this.#hooks);
-    if (!moved && !names.length) return false;
     try {
+      openFolders(this.#common, this.#files);
+      const { set, files, names, moved } = this.#hooksMoved();
+      if (!moved && !names.length) return false;
       const values = set.map((entry) => entry.split("\n").slice(1).join("\n"));
       this.#note([...this.#busy], { ...(moved && { [HOOKS]: values }), ...Object.fromEntries(names.map((name) => [name, files[name] ?? []])) });
       if (moved) setEntries(this.root, ["--local"], HOOKS, this.#hooks);
       if (names.length) putHookFiles(this.#common, this.#files, names);
-      return true;
-    } catch {
+      const left = this.#hooksMoved();
+      return !left.moved && !left.names.length;
+    } catch (e) {
+      this.#failed([], e.code ? `${e.syscall}: ${e.code}` : e.message);
       return false;
     }
   }

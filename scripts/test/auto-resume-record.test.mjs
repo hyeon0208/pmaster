@@ -1354,6 +1354,8 @@ test("origin-moved: an address that only looks like the first one is another pla
   for (const [was, ...now] of [
     ["https://x.invalid/o/r.git", "https://other.invalid?@x.invalid/o/r.git", "https://other.invalid#@x.invalid/o/r.git", "https://other.invalid\\@x.invalid/o/r.git", "https://a@other.invalid@x.invalid/o/r.git"],
     ["ssh://git@x.invalid/o/r.git", "ssh://[other.invalid]@x.invalid/o/r.git", "ssh://git@x.invalid/o/r.git?x", "ssh://other.invalid?@x.invalid/o/r.git", "ssh://other.invalid%2F@x.invalid/o/r.git", "ssh://git%40other.invalid%2F@x.invalid/o/r.git", "ssh://git:%2f@x.invalid/o/r.git"],
+    ["ssh://git@x.invalid/~/r.git", "ssh://other@x.invalid/~/r.git"], // a folder of that user
+    ["ssh://git@x.invalid/%7e/r.git", "ssh://other@x.invalid/%7e/r.git"],
     ["git://x.invalid/o/r.git", "git://other.invalid%2F@x.invalid/o/r.git", "git://git%40other.invalid%2F@x.invalid/o/r.git"],
     ["file:///srv/o/r.git", "file://srv%2Fother@/srv/o/r.git", "file://a@/srv/o/r.git"],
     ["/srv/o/r.git", "/srv/o/r.git?x"],
@@ -1379,7 +1381,7 @@ test("origin-moved: another user of the same ssh address is no other place", () 
 });
 
 test("origin-moved: every setting of the repository that a login or a program goes by refuses, the same one in the home is told", (t) => {
-  const keys = ["credential.helper", "credential.https://x.invalid.username", "http.proxy", "http.https://x.invalid/.extraheader", "url.https://y.invalid/.insteadof", "url.https://y.invalid/.pushinsteadof", "gpg.program", "gpg.ssh.program", "push.gpgsign", "hook.x.command", "hook.x.event", "core.sshcommand", "core.gitproxy", "core.askpass", "core.alternaterefscommand", ...["url", "pushurl", "gh-resolved", "uploadpack", "receivepack", "proxy", "proxyauthmethod", "vcs"].map((k) => `remote.up.${k}`)];
+  const keys = ["credential.helper", "credential.https://x.invalid.username", "http.proxy", "http.https://x.invalid/.extraheader", "url.https://y.invalid/.insteadof", "url.https://y.invalid/.pushinsteadof", "gpg.program", "gpg.ssh.program", "push.gpgsign", "hook.x.command", "hook.x.event", "core.sshcommand", "core.gitproxy", "core.askpass", "core.alternaterefscommand", "fetch.bundleuri", ...["url", "pushurl", "gh-resolved", "uploadpack", "receivepack", "proxy", "proxyauthmethod", "vcs"].map((k) => `remote.up.${k}`)];
   const { dir, g } = repoWith("https://x.invalid/o/r.git");
   const home = path.join(dir, "home.gitconfig");
   writeFileSync(home, "");
@@ -1444,6 +1446,14 @@ test("home-told: nothing is said when nothing changed, or only what an editor wr
   assert.ok(textOf("en").report.gitOutside, "control");
   assert.equal(reportOf(p).includes(textOf("en").report.gitOutside), false);
   assert.equal(readFileSync(path.join(p.runDir(), "log.jsonl"), "utf8").includes("git-outside"), false);
+});
+
+test("home-told: a line that names another settings file is told, also when it does not count yet", () => {
+  const { dir, g } = repoWith("https://x.invalid/o/r.git");
+  writeFileSync(path.join(dir, "more"), "[core]\n\thooksPath = x\n");
+  const hash = keepStart(dir, dir);
+  g("config", "includeIf.onbranch:other.path", path.join(dir, "more"));
+  assert.deepEqual(gitSince(dir, dir, hash), { moved: [], others: ["includeif.onbranch:other.path"] });
 });
 
 test("home-told: of settings that are only told, no value is written down", async () => {

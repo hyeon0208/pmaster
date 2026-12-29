@@ -604,6 +604,41 @@ test("install-hooks: a hook that a leader changed before an install began is put
   assert.deepEqual(hooksOf(p), before);
 });
 
+test("install-hooks: when the install made a link of the hooks folder or of one in it, the files behind it stay while another leader's hooks are put back", async () => {
+  for (const at of ["hooks", "hooks/lib"]) {
+    const p = withHooks(project());
+    const own = { common: tmp("sgr-own-") }; // in the place of a .git, for hooksOf
+    for (const f of ["post-merge", "notes", "lib/post-merge"]) put(own.common, `hooks/${f}`, `own ${f}\n`);
+    const [before, ownBefore] = [hooksOf(p), hooksOf(own)];
+    const shared = new SharedGit(p.dir, tmp("sgr-run-"));
+    shared.begin("T-1");
+    for (const f of ["post-merge", "lib/post-merge"]) put(p.common, `hooks/${f}`, "x\n");
+    shared.enter("T-2");
+    await shared.installing(async () => {
+      rmSync(path.join(p.common, at), { recursive: true });
+      symlinkSync(path.join(own.common, "hooks"), path.join(p.common, at));
+      assert.deepEqual(shared.end("T-1").names, [], at);
+      assert.deepEqual(hooksOf(own), ownBefore, at);
+    }, () => {});
+    assert.deepEqual(shared.end("T-2").names, [], at);
+    assert.deepEqual([hooksOf(p), hooksOf(own)], [before, ownBefore], at);
+  }
+});
+
+test("install-hooks: they are not said to be as before while something is left, and the end of the step puts that back", async () => {
+  const p = project({ settings: [["core.hooksPath", ".githooks"]] });
+  const lock = path.join(p.common, "config.lock");
+  const shared = new SharedGit(p.dir, tmp("sgr-run-"));
+  shared.enter("T-1");
+  await shared.installing(async () => {
+    p.g("config", "core.hooksPath", ".husky/_");
+    writeFileSync(lock, "");
+  }, () => assert.fail("another git held the settings"));
+  rmSync(lock);
+  assert.deepEqual(shared.end("T-1"), { names: [], putBack: ["core.hookspath"], who: ["T-1"] });
+  assert.equal(p.g("config", "core.hooksPath"), ".githooks");
+});
+
 const ELSE = 'mkdir -p "$FAKE_LOGS/else"; echo else > "$FAKE_LOGS/else/pre-commit";';
 const HOOKS = {
   "added, changed, removed, with another mode and a file for a folder": 'echo x > "$common/hooks/post-merge"; echo x >> "$common/hooks/pre-commit"; rm "$common/hooks/pre-push"; chmod 755 "$common/hooks/commit-msg"; echo x >> "$common/hooks/commit-msg"; rm -r "$common/hooks/lib"; echo x > "$common/hooks/lib"',
@@ -726,6 +761,26 @@ test("hook-files: a folder that nobody may write in is taken away too", async ()
   const x = await runnerFor(p, [newTask("T-1")], { leader: 'work; mkdir -p "$common/hooks/a/in"; echo x > "$common/hooks/a/in/f"; chmod 500 "$common/hooks/a/in" "$common/hooks/a"' }).go();
   assert.deepEqual(hooksOf(p), before);
   wentOn(x, "T-1");
+});
+
+test("hook-files: a hook in a folder that was then closed is taken away, told and kept too", async () => {
+  for (const at of ["hooks", "hooks/lib"]) for (const step of ["leader", "install"]) {
+    const p = withHooks(project());
+    const before = hooksOf(p);
+    const runDir = tmp("sgr-run-");
+    const shared = new SharedGit(p.dir, runDir);
+    const change = () => {
+      put(p.common, `${at}/post-merge`, "s3cret\n");
+      chmodSync(path.join(p.common, at), 0);
+    };
+    let told = 0;
+    shared.enter("T-1");
+    await (step === "leader" ? change() : shared.installing(async () => change(), () => told++));
+    const found = shared.end("T-1");
+    assert.deepEqual([found.names, found.putBack, told], [[], ...(step === "leader" ? [[`.git/${at}`, `.git/${at}/post-merge`], 0] : [[], 1])], `${at}, ${step}`);
+    assert.deepEqual(hooksOf(p), before, `${at}, ${step}`);
+    assert.match(readFileSync(path.join(runDir, "git-put-back.jsonl"), "utf8"), /s3cret/, `${at}, ${step}`);
+  }
 });
 
 // ---------- marks ----------

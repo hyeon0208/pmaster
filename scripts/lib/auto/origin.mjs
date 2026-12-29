@@ -17,7 +17,6 @@ export const originEnv = (dir) => (settings.has(dir) ? { ...process.env, GIT_CON
 // Not taken over: what says how the person's repository lies on the disk, what the runner turns off in every git of its
 // own (OWN in main.mjs), git hooks that a setting holds, a program that git would run there for the objects it borrows, and
 // the lines that only name other files, whose settings are in the list themselves.
-const FILES_NAMED = /^include(if)?\./;
 const NOT_KEPT = /^(include(if)?\.|extensions\.|hook\.|core\.(bare|worktree|repositoryformatversion|hookspath|fsmonitor|alternaterefscommand)$)/;
 const REPOSITORY = ["local", "worktree"]; // the scopes of a repository's own config
 // Git does not go by these when a repository's own config has them, and here every setting comes from the home file.
@@ -91,22 +90,23 @@ export function dropOrigin(dir) {
 
 // What decides where the runner and gh go, and with which login or program, when the repository itself says it: nobody
 // changes that by the way. The same settings in the person's home are also changed by other programs, so they are only told.
-const WAY = /^(credential\.|http\.|url\.|gpg\.|push\.gpgsign$|hook\.|core\.(sshcommand|gitproxy|askpass|alternaterefscommand)$|remote\..+\.(url|pushurl|gh-resolved|uploadpack|receivepack|proxy|proxyauthmethod|vcs)$)/;
+const WAY = /^(credential\.|http\.|url\.|gpg\.|push\.gpgsign$|hook\.|core\.(sshcommand|gitproxy|askpass|alternaterefscommand)$|fetch\.bundleuri$|remote\..+\.(url|pushurl|gh-resolved|uploadpack|receivepack|proxy|proxyauthmethod|vcs)$)/;
 const ORIGIN_ADDRESS = /^remote\.origin\.(push)?url$/; // compared as git resolves it
 const ADDRESS = /^remote\..+\.(push)?url$/;
 const INSTEAD = /^url\.(.*)\.(push)?insteadof$/s; // its name holds the address
 // An address without its login: a new token is no other place. Only what is a login for every program is left out: for http
-// what the standard allows in one, for ssh a plain name and password (git decodes such an address before it looks for the host), for any
-// other nothing. All else before the host is there as a hash, so it is neither the same nor shown.
-const LOGINS = [[/^https?:/, /^[\w.~!$&'()*+,;=:%-]*@$/], [/^(ssh|git\+ssh|ssh\+git):/, /^\w[\w.-]*(:[\w.-]*)?@$/]];
-const isLogin = (scheme, text) => LOGINS.some(([of, login]) => of.test(scheme) && login.test(text));
+// what the standard allows in one, for ssh a plain name and password (git decodes such an address before it looks for the
+// host), unless a ~ may make the place a folder of that user, for any other nothing. All else before the host is there as a
+// hash, so it is neither the same nor shown.
+const LOGINS = [[/^https?:/, /^[\w.~!$&'()*+,;=:%-]*@$/, /^/], [/^(ssh|git\+ssh|ssh\+git):/, /^\w[\w.-]*(:[\w.-]*)?@$/, /^[^~%]*$/]];
+const isLogin = (scheme, text, rest) => LOGINS.some(([of, login, place]) => of.test(scheme) && login.test(text) && place.test(rest));
 const hidden = (text) => `…${hashOf(text).slice(0, 12)}`;
 function plain(address) {
   const [, scheme, authority, place, query] = /^([a-z][a-z0-9+.-]*:\/\/)([^/?#]*)([^?]*)(.*)$/is.exec(address) ?? [];
   if (!scheme) return withoutLogin(address) === address ? address : `${withoutLogin(address)} ${hidden(address)}`;
   const at = authority.lastIndexOf("@") + 1;
   const before = authority.slice(0, at);
-  const login = !before || isLogin(scheme, before) ? "" : `${hidden(before)}@`;
+  const login = !before || isLogin(scheme, before, authority.slice(at) + place) ? "" : `${hidden(before)}@`;
   const more = !query || /^https?:/.test(scheme) ? "" : `?${hidden(query)}`; // for http it is no part of the place
   return `${scheme}${login}${authority.slice(at)}${place}${more}`;
 }
@@ -123,7 +123,7 @@ function wayTo(root, salt) {
     for (const { key, value } of list) (all[plainName(key)] ??= []).push(value !== undefined && ADDRESS.test(key) ? plain(value) : value ?? null);
     return all;
   };
-  const settings = everySetting(root).filter(({ key }) => !ORIGIN_ADDRESS.test(key) && !FILES_NAMED.test(key) && !key.startsWith("branch."));
+  const settings = everySetting(root).filter(({ key }) => !ORIGIN_ADDRESS.test(key) && !key.startsWith("branch."));
   const isWay = ({ scope, key }) => REPOSITORY.includes(scope) && WAY.test(key);
   const others = { ...byName(settings.filter((s) => !isWay(s))), ...hooksIn(root) };
   return {
