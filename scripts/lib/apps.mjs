@@ -15,10 +15,11 @@ const GRADLE_TEST = { suffix: "test", cmd: "./gradlew test --no-daemon", needs: 
 // The stacks pmaster knows; a new one is added here only. area: its folder under docs/reference-code/. build: the build
 // files, one of which its app has. versions: what check-versions compares. check: what scripts/verify runs when the
 // project has no "checks"; file: what that command needs in the app's folder. canServe: one app can be screen and server.
+// structures: the folder structures a new project can pick for it ("structure" of the app says which one it was made with).
 export const STACKS = {
   "react-vite": { area: "frontend", build: ["package.json"], versions: ["React", "Vite"], check: NPM_CHECK },
   nextjs: { area: "frontend", build: ["package.json"], versions: ["Next.js", "React"], check: NPM_CHECK, canServe: true },
-  "spring-boot": { area: "backend", build: ["build.gradle.kts", "build.gradle", "pom.xml"], versions: ["Spring Boot", "Kotlin", "Java"], check: GRADLE_TEST },
+  "spring-boot": { area: "backend", build: ["build.gradle.kts", "build.gradle", "pom.xml"], versions: ["Spring Boot", "Kotlin", "Java"], check: GRADLE_TEST, structures: ["feature-layered", "layered"] },
 };
 
 const ROLES = ["screen", "server"];
@@ -28,6 +29,8 @@ export const isAppPath = (p) => APP_PATH.test(p);
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const usable = (a) => isObject(a) && typeof a.path === "string" && APP_PATH.test(a.path) && typeof a.stack === "string" && Array.isArray(a.roles);
+// The folder structure the app was made with, or undefined: not said, or not one its stack has.
+const structureOf = (a) => STACKS[a.stack]?.structures?.find((s) => s === a.structure);
 const folderName = (app) => (app.path === "." ? "app" : app.path.replaceAll("/", "-"));
 export const checkName = (app, suffix = app.check?.suffix) => `${folderName(app)}-${suffix}`;
 
@@ -59,6 +62,8 @@ export function appProblems(config) {
       say(`apps/${i}/roles`, 'must have "screen", "server" or both, and nothing else.');
     if (typeof app.stack !== "string" || !/^[a-z0-9-]+$/.test(app.stack))
       say(`apps/${i}/stack`, `must be the stack's name in lower case, such as "${Object.keys(STACKS).join('", "')}".`);
+    if (app.structure !== undefined && !structureOf(app))
+      say(`apps/${i}/structure`, STACKS[app.stack]?.structures ? `is ${JSON.stringify(app.structure)}. Write ${STACKS[app.stack].structures.map((s) => `"${s}"`).join(" or ")}, or leave it out.` : 'is only for a "spring-boot" app. Remove it.');
     if (!usable(app)) return;
     if (paths.has(app.path)) return say(`apps/${i}`, `has the path "${app.path}" twice in the list. Keep one app per folder.`);
     paths.add(app.path);
@@ -75,7 +80,7 @@ export function appProblems(config) {
 
 const refOf = (stack, roles) => `docs/reference-code/${STACKS[stack]?.area ?? (roles.includes("screen") ? "frontend" : "backend")}/${stack}/`;
 // old: made from the old settings, not from the list.
-const app = ({ path: at, stack, roles, check, old = false }) => ({ path: at, stack, roles, reference: refOf(stack, roles), check, old });
+const app = ({ path: at, stack, roles, structure, check, old = false }) => ({ path: at, stack, roles, ...(structure ? { structure } : {}), reference: refOf(stack, roles), check, old });
 
 function usesNext(file) {
   try {
@@ -105,7 +110,7 @@ function oldApps(root, stack = {}) {
 
 export const isListed = (config) => config?.apps !== undefined;
 // The apps of the list that can be used; appProblems says what is wrong with the others.
-export const listedApps = (config) => (Array.isArray(config?.apps) ? config.apps : []).filter(usable).map((a) => app({ ...a, check: STACKS[a.stack]?.check }));
+export const listedApps = (config) => (Array.isArray(config?.apps) ? config.apps : []).filter(usable).map((a) => app({ ...a, structure: structureOf(a), check: STACKS[a.stack]?.check }));
 export const appsOf = (root, config = readConfig(root)) => (isListed(config) ? listedApps(config) : oldApps(root, config?.stack));
 
 // The app a file is in: the deepest folder. Design pages are not code of the app they may lie in, but code beside them is;
@@ -183,7 +188,7 @@ if (isMain) {
   if (option === "--paths") {
     for (const a of apps) if (a.path !== null && (!role || a.roles.includes(role)) && !folderProblem(root, a)) console.log(a.path);
   } else {
-    for (const a of apps) console.log(`app: ${place(a)} | stack: ${a.stack} | roles: ${a.roles.join(", ")} | reference: ${a.reference}`);
+    for (const a of apps) console.log(`app: ${place(a)} | stack: ${a.stack} | roles: ${a.roles.join(", ")} | reference: ${a.reference}${a.structure ? ` | structure: ${a.structure}` : ""}`);
     console.log(`design: ${designFolder(root)}/`);
     const problems = appProblems(config);
     for (const p of problems) console.error(`workflow.config.json: ${p.path} ${p.message}`);

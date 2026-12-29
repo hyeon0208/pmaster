@@ -27,3 +27,7 @@ T-102: 이름 규칙과 용어집. T-103: 폴더 구조 설정과 역할별 구�
 - 2026-12-29 review: plan 1 reviewers, 11 findings (11 fixed)
 - 2026-12-29 approved: intent and acceptance (8 items) by 자율 작업
 - 2026-12-29 red: 새 기준 3개 모두 실패 확인 — `structure-folders-checked`는 `FeatureLayered`, `Layered` 검사가 없어 컴파일 실패, `structure-chosen`은 답 파일과 설정에 `structure`가 없음, `structure-absent-unchanged`는 역할별 프로젝트를 만들 수 없고 앱 목록에 구조가 안 보임. 연결한 프로젝트를 보는 단계는 지금도 통과함(회귀 확인용)
+- 2026-12-29 폴더 구조 설정, 역할별 구조, 폴더 검사 구현 → 새 기준 3개와 전에 있던 5개의 명령 통과. 역할별로 만든 프로젝트에서 서버 테스트를 실제로 돌림 (human interventions: 0)
+- 2026-12-29 구현하며 고친 것: Konsist의 부모 이름은 `JpaRepository<OrderEntity, Long>`처럼 타입까지 나와 `<` 앞만 봄. `support/` 문장은 `stack-neutral-guidance`의 rule-map이 글자까지 보므로 그대로 두고 새 문장을 뒤에 붙임
+- 2026-12-29 self-correct: nothing due
+- 2026-12-29 확인 못 함: `scripts/verify`와 테스트 전체는 돌리지 않음(CI가 돌림). 코드 검토와 판정도 이 세션에서 하지 않음

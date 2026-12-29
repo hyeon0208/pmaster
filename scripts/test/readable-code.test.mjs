@@ -302,7 +302,8 @@ test("structure-chosen: a project has the code, the guides and the check of its 
     assert.doesNotMatch(text, /`(api|application|infrastructure)`|application\.dto|^ *(api|application|infrastructure)\/$|com\.acme\.shop\.(health|profile)\b|(Api|Application|Infrastructure) (Context|Ignore)|FeatureLayered|feature-layered/m, f);
   }
   for (const [f, { data }] of serverFiles(byFeature)) {
-    assert.doesNotMatch(f, /spring-boot-layered|\/(Layered|layered)|\/(controller|repository|service)\//, f);
+    assert.doesNotMatch(f, /spring-boot-layered|\/(Layered|layered)/, f);
+    if (!f.includes("/fixtures/")) assert.doesNotMatch(f, /\/(controller|repository|service)\//, f); // its fixtures have misplaced files
     assert.doesNotMatch(data.toString("utf8"), /(?<!Feature)Layered\b|"src\/test\/fixtures\/architecture\/layered/, f);
   }
   const shape = textOf(layered, `${REFERENCE}example-domain/[CONTEXT]_guidelines.md`);

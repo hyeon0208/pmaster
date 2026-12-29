@@ -33,7 +33,7 @@ const text = (files, p) => files.get(p)?.data.toString("utf8");
 test("answers: defaults are the bold values of the intent table", () => {
   const a = answersOf({ name: "shop", githubOwner: "me" });
   assert.deepEqual(a, { name: "shop", docsLanguage: "en", gitMode: "fast",
-    backend: "spring-boot", kotlinPackage: "com.example.shop", frontend: "react-vite", design: "ai", infra: "terraform", autoApply: true, githubOwner: "me" });
+    backend: "spring-boot", kotlinPackage: "com.example.shop", structure: "feature-layered", frontend: "react-vite", design: "ai", infra: "terraform", autoApply: true, githubOwner: "me" });
   assert.equal(answersOf({ name: "my-shop", githubOwner: "me" }).kotlinPackage, "com.example.myshop");
 });
 

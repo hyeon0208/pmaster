@@ -9,7 +9,7 @@ paths:
 
 앱은 따로 배포하는 것 하나다. `workflow.config.json`의 `apps`에 앱마다 위치(`path`), 스택(`stack`), 역할(`roles`: 화면 `screen`, 서버 `server`)을 적는다. 적는 법은 [설정 문서](../../configuration.md)의 `apps`에 있다.
 
-목록을 읽는 코드는 `scripts/lib/apps.mjs` 하나다. 다른 코드와 스킬은 폴더 이름을 짐작하지 않고 여기에 묻는다. 사람과 스킬은 `node scripts/lib/apps.mjs`로 본다.
+목록을 읽는 코드는 `scripts/lib/apps.mjs` 하나다. 다른 코드와 스킬은 폴더 이름을 짐작하지 않고 여기에 묻는다. 사람과 스킬은 `node scripts/lib/apps.mjs`로 본다. 새 프로젝트의 Spring Boot 앱에는 고른 폴더 구조(`structure`)도 있고, 그때만 목록과 새 세션 안내에 보인다.
 
 ## 흐름
 
@@ -28,7 +28,7 @@ flowchart LR
 
 - 파일의 앱은 폴더 단위로 가장 깊은 `path`로 정한다(`ownerOf`). `"."`인 앱은 나머지를 모두 갖지만 디자인 페이지(디자인 폴더의 `.html`, `.pen`, `.md`)는 뺀다. 그 옆의 코드(`design/tokens.ts`)는 앱의 것이다. 검토와 화면 코드를 막는 hook은 `"."`인 앱에서 프로젝트 전체의 파일(문서, `scripts/`, `infra/`, 맨 위의 json·yaml·toml과 `.`으로 시작하는 파일, `Dockerfile`, `Makefile`)을 화면이나 서버로 보지 않는다(`rolesOf`). 그 hook에는 디자인 폴더 전체가 화면 코드가 아니다(`isScreenCode`).
 - `docs/`, `scripts/`, `product/`의 파일은 앱이 거기 있어도 맨 위의 문서·설정·스크립트 검사도 부른다.
-- 스택은 `STACKS` 표 하나에 등록한다: 참고 문서의 자리, 빌드 파일, 비교할 버전, 기본 검사, 서버까지 맡을 수 있는지. 표에 없는 스택도 적을 수 있지만 기본 검사가 없다.
+- 스택은 `STACKS` 표 하나에 등록한다: 참고 문서의 자리, 빌드 파일, 비교할 버전, 기본 검사, 서버까지 맡을 수 있는지, 고를 수 있는 폴더 구조. 표에 없는 스택도 적을 수 있지만 기본 검사가 없다.
 - 기본 검사의 이름은 폴더에서 나온다: `web-check`, `backend-test`, `apps/shop`은 `apps-shop-check`, `"."`은 `app-check`. 실수 기록과 로그가 이 이름을 쓰므로 바꾸면 이어지지 않는다. 두 앱의 이름이 같아지면(`apps/shop`과 `apps-shop`) 실패하지만, `checks`가 있는 프로젝트는 자기 이름을 쓰므로 괜찮다.
 - 서버 앱이 바뀌면 `check:api` 명령이 있는 화면 앱마다 그것을 돌린다. 그 앱의 `check`가 함께 돌고 그 안에 `npm run check:api`가 적혀 있을 때만 따로 돌리지 않는다.
 - npm workspace의 앱은 패키지가 위 폴더에 설치되므로, `node_modules`를 `workspaces`가 적힌 위 폴더에서 찾는다(앱에 자기 `package-lock.json`이 없을 때).
@@ -51,6 +51,17 @@ flowchart LR
 ## 새 프로젝트
 
 `pmx-init`은 화면을 `web/`, 서버를 `backend/`, 디자인 규칙을 `design/`에 만들고 `apps`에 화면부터 적는다. pmaster 저장소의 원본은 `frontend/`와 `templates/frontend/nextjs/`에 그대로 있고, 만들 때 `install.mjs`의 `mapPath`(자리)와 `inFolders`(글 속의 이름)가 바꾼다. 원본에 폴더 이름을 새로 적으면 `inFolders`도 고친다. 빠뜨리면 `scripts/test/app-new-project.test.mjs`의 `app-new`가 실패한다. 화면이 없거나 답이 `design: none`이면 `design/`을 만들지 않는다.
+
+Spring Boot 서버는 폴더 구조를 고른다. 고른 것이 서버 앱의 `structure`에 남고, 그 구조의 코드, 지침, 폴더 검사만 들어간다.
+
+| 값 | 모양 | 만드는 법 |
+|---|---|---|
+| `feature-layered` | `order/{api,application,domain,infrastructure}` | pmaster의 원본 그대로 |
+| `layered` | `controller/`, `service/`, `repository/`, `domain/`, `dto/` | `install/structure.mjs`가 원본의 자리, package, 지침의 문장을 표로 바꾸고, 구조를 설명하는 지침은 `docs/reference-code/backend/spring-boot-layered/`의 것을 넣음 |
+
+- 원본 지침에서 폴더를 말하는 문장을 고치면 그 표도 고친다. 표의 문장이 원본에 정확히 한 번 없으면 만들기가 실패한다.
+- 폴더 검사는 서버 테스트의 `StructureTest`다(`FolderRules.kt`). 컨트롤러, 서비스, 엔티티, 저장소를 애너테이션과 부모로 알아보고, 옮길 폴더를 말한다.
+- 값은 만들 때의 기록이다. 바꿔도 코드와 검사는 그대로다. 업데이트는 값을 더하지 않고, 연결한 프로젝트에는 묻지 않는다.
 
 ## 기존 프로젝트를 연결할 때
 
@@ -77,6 +88,6 @@ flowchart LR
 - 연결할 때 pnpm, yarn, Maven의 검사 명령은 만들지 않는다. `pmaster.yml`의 설치도 `npm ci`뿐이라 `package-lock.json`이 없는 앱은 `To check`에서 알린다.
 - `scripts/dev-up`은 화면 앱의 compose 서비스 이름이 폴더 이름과 같다고 본다. 서버 앱이 여럿이면 `gradlew`가 있는 첫 앱을 띄운다.
 
-왜: `docs/adr/0045`(역할 이름의 폴더와 목록), `0048`(`stack`과 함께 쓰지 않음), `0049`(디자인 폴더).
+왜: `docs/adr/0045`(역할 이름의 폴더와 목록), `0048`(`stack`과 함께 쓰지 않음), `0049`(디자인 폴더), `0058`(폴더 구조).
 
-원본: `product/features/app-folders/intent.md`, `product/features/app-folders-list/`, `product/features/app-folders-connect/`, `product/features/connect-missed-apps/`
+원본: `product/features/app-folders/intent.md`, `product/features/app-folders-list/`, `product/features/app-folders-connect/`, `product/features/connect-missed-apps/`, `product/features/readable-code/`

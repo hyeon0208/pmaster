@@ -10,6 +10,13 @@ const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 export const defaultPackage = (name) => `com.example.${String(name ?? "").replaceAll("-", "")}`;
 export const dbName = (name) => name.replaceAll("-", "_");
 
+// Folder structures of the server code: those apps.mjs knows can be picked, the others are shown.
+export const STRUCTURES = [
+  { value: "feature-layered", label: "By feature, then by role" },
+  { value: "hexagonal", label: "Core and links apart" },
+  { value: "layered", label: "By role (layered)" },
+].map((s) => (STACKS["spring-boot"].structures.includes(s.value) ? s : { ...s, disabled: "not available yet" }));
+
 // Each question: key, label, kind (text | choice | bool), options (choice), fallback (default), when (shown only if).
 // disabled options are shown but cannot be picked; warn is printed when the option is picked.
 // asked: false is not asked by the wizard or /pmx-start: they take unasked(answers) and the wizard
@@ -40,6 +47,7 @@ export const QUESTIONS = [
     key: "kotlinPackage", label: "Kotlin package", kind: "text", check: (v) => PACKAGE.test(v),
     fallback: (a) => defaultPackage(a.name), when: (a) => a.backend === "spring-boot",
   },
+  { key: "structure", label: "Folder structure of the server code", kind: "choice", fallback: () => "feature-layered", when: (a) => a.backend === "spring-boot", options: STRUCTURES },
   {
     key: "frontend", label: "Frontend", kind: "choice", fallback: () => "react-vite",
     options: [
@@ -74,20 +82,13 @@ export const SHAPES = [
   { value: "frontend", asks: ["frontend"] },
 ];
 
-// Folder structures of the server code. Only the one the reference code has can be picked; the others are shown.
-export const STRUCTURES = [
-  { value: "feature-layered" },
-  { value: "hexagonal", disabled: "not available yet" },
-  { value: "layered", disabled: "not available yet" },
-];
-
 export const visible = (q, a) => !q.when || q.when(a);
 
-// pmx-init --adopt (P3): the project already exists, so nothing is renamed (no kotlinPackage) and the stack names are
+// pmx-init --adopt (P3): the project already exists, so nothing is renamed or moved (no kotlinPackage, no structure) and the stack names are
 // whatever its build files say (free names, Q9). checks are the project's own commands (workflow.config.json "checks").
 const STACK = /^[a-z0-9-]+$/;
 const REL = (v) => typeof v === "string" && v !== "" && !v.startsWith("/") && !/(^|\/)\.\.(\/|$)/.test(v);
-const ADOPT_QUESTIONS = QUESTIONS.filter((q) => q.key !== "kotlinPackage").map((q) =>
+const ADOPT_QUESTIONS = QUESTIONS.filter((q) => !["kotlinPackage", "structure"].includes(q.key)).map((q) =>
   q.key === "backend" || q.key === "frontend" ? { key: q.key, label: `${q.label} (name from the build files, or none)`, kind: "text", check: (v) => STACK.test(v) } : q);
 
 // The "git" block of workflow.config.json for these answers (git-modes).
@@ -197,8 +198,9 @@ export function normalize(raw, { adopt = false } = {}) {
     if (q.kind === "text" && (typeof v !== "string" || !q.check(v))) errors.push(`${q.key}: "${v}" is not valid (${q.label})`);
     if (q.kind === "choice") {
       const opt = q.options.find((o) => o.value === v);
-      if (!opt) errors.push(`${q.key}: must be one of ${q.options.filter((o) => !o.disabled).map((o) => o.value).join(", ")}`);
-      else if (opt.disabled) errors.push(`${q.key}: ${v} is ${opt.disabled}`);
+      const open = q.options.filter((o) => !o.disabled).map((o) => o.value).join(", ");
+      if (!opt) errors.push(`${q.key}: must be one of ${open}`);
+      else if (opt.disabled) errors.push(`${q.key}: ${v} is ${opt.disabled}. Pick one of ${open}`);
     }
     a[q.key] = v;
   }

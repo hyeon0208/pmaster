@@ -12,6 +12,7 @@ import { requirePerson, withLevel } from "../git-config.mjs";
 import { codeownersText } from "../guard.mjs";
 import { HASH_PREFIX, OFFICIAL_SOURCE, RECORD, recordedSource, releases } from "../update/notice.mjs";
 import { dbName, defaultPackage, gitBlock } from "./answers.mjs";
+import { GUIDES, LAYERED_GUIDES, placeIn, wordedFor } from "./structure.mjs";
 
 export const PMASTER = path.resolve(import.meta.dirname, "..", "..", "..");
 export const DOCS = path.join(import.meta.dirname, "docs");
@@ -181,7 +182,7 @@ function mapPath(f, a, folders) {
   if (skills.some((s) => under(f, `.claude/skills/${s}`))) return f;
   // Of docs/wiki/ only the rules (fixed): the pages are about pmaster itself.
   if (under(f, ".githooks") || under(f, "scripts") || under(f, "docs/adr") || under(f, "docs/topics")) return f;
-  if (a.backend === "spring-boot" && (under(f, "backend") || under(f, "docs/reference-code/backend/spring-boot"))) return f;
+  if (a.backend === "spring-boot" && ["backend/", GUIDES, LAYERED_GUIDES].some((dir) => f.startsWith(dir))) return placeIn(a.structure, f);
   if (a.frontend === "react-vite") {
     if (under(f, "frontend")) return `${folders.web}${f.slice("frontend".length)}`;
     if (under(f, "docs/reference-code/frontend/react-vite")) return f;
@@ -269,7 +270,7 @@ export function gitModeText(a) {
 // The apps of a new project (docs/adr/0048).
 const newApps = (a) => [
   ...(a.frontend !== "none" ? [{ path: NEW_FOLDERS.web, stack: a.frontend, roles: ["screen"] }] : []),
-  ...(a.backend !== "none" ? [{ path: "backend", stack: a.backend, roles: ["server"] }] : []),
+  ...(a.backend !== "none" ? [{ path: "backend", stack: a.backend, roles: ["server"], ...(a.structure ? { structure: a.structure } : {}) }] : []),
 ];
 
 // A project made before there was "apps", or connected with answers that have none, says its stacks in "stack".
@@ -369,11 +370,13 @@ export function planFiles(a, src = PMASTER, folders = newFolders(a)) {
   const skills = skillsFor(a);
   const files = new Map();
   for (const [f, mode] of trackedFiles(src)) {
-    let to = mapPath(f, a, folders);
-    if (!to) continue;
+    const place = mapPath(f, a, folders);
+    if (!place) continue;
+    let to = place;
     if (a.kotlinPackage) to = to.replace(/^backend\/src\/(main|test)\/kotlin\/com\/example\/app\//, `backend/src/$1/kotlin/${a.kotlinPackage.replaceAll(".", "/")}/`);
     let data = readFileSync(path.join(src, f));
-    if (!data.includes(0)) data = Buffer.from(transform(to, data.toString("utf8"), a, skills, folders));
+    if (!data.includes(0)) data = Buffer.from(transform(to, wordedFor(a.structure, place, data.toString("utf8")), a, skills, folders));
+    if (files.has(to)) throw new Error(`two files of pmaster would become ${to}`);
     files.set(to, { data, mode });
   }
   const text = (s) => ({ data: Buffer.from(s), mode: 0o644 });

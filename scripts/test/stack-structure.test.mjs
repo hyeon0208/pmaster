@@ -205,7 +205,7 @@ test("sst-screen: the structure is asked only for a server that has several, and
   const row = (key) => skill.split("\n").find((l) => l.startsWith(`| ${key} |`));
   assert.match(row("`frontend`"), /folder (tree|picture)[^|]*text\.mjs/);
   assert.match(row("`frontend`"), /do not ask/);
-  assert.match(row("folder structure"), /only with a backend/);
+  assert.match(row("`structure`"), /only with a backend/);
 });
 
 test("sst-integrations: React + Vite calls the layer integrations, with the other layers as they were", () => {

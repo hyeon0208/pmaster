@@ -91,16 +91,16 @@ test("structure-preview: moving over the folder structures shows their folders, 
     assert.ok(seen[key].includes("● " + q[key].label), seen[key]);
     for (const line of q[key].tree) assert.ok(seen[key].includes(line.trimEnd()), key + ": " + line);
     assert.ok(seen[key].includes("장점 " + q[key].good) && seen[key].includes("단점 " + q[key].bad), seen[key]);
-    if (key !== "feature-layered") {
+    if (key === "hexagonal") {
       await t.press("enter");
       assert.equal(await asked(t), "structure", key + " cannot be picked yet");
       assert.match(t.text(), /아직 준비 중이라 고를 수 없습니다/);
     }
-    await t.press("down");
+    if (key !== "layered") await t.press("down");
   }
   assert.equal(new Set(Object.values(seen)).size, 3);
   await t.press("enter");
-  assert.notEqual(await asked(t), "structure", "the one that works can be picked");
+  assert.notEqual(await asked(t), "structure", "one that is there can be picked");
 });
 
 test("fix-one-answer: a line of the last screen can be changed, and only open questions are asked again", async () => {
@@ -212,7 +212,7 @@ test("nothing-lost: everything the wizard asked before is still asked, and the p
   assert.ok(order.includes("projectsDir") && order.includes("out"));
   await t.press("enter");
   const { answers, out } = await t.done;
-  const file = { name: "shop", docsLanguage: "ko", gitMode: "custom", mergeInto: "dev", needPR: true, autoCommit: true, autoPush: false, backend: "spring-boot", kotlinPackage: "com.example.shop", frontend: "nextjs", design: "ai", infra: "none", autoApply: false, githubOwner: "octo" };
+  const file = { name: "shop", docsLanguage: "ko", gitMode: "custom", mergeInto: "dev", needPR: true, autoCommit: true, autoPush: false, backend: "spring-boot", kotlinPackage: "com.example.shop", structure: "feature-layered", frontend: "nextjs", design: "ai", infra: "none", autoApply: false, githubOwner: "octo" };
   assert.deepEqual(answers, file);
   assert.equal(out, path.join(t.home, "shop"));
   const a = planFiles(normalize(answers).answers), b = planFiles(normalize(file).answers);

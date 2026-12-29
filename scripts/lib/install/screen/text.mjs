@@ -1,11 +1,11 @@
 // Every text of the pmx-init wizard, in the three document languages. Questions and options are keyed as in
-// ../answers.mjs; the wizard's own questions (size, shape, structure, projectsDir, out) are here only.
+// ../answers.mjs; the wizard's own questions (size, shape, projectsDir, out) are here only.
 import { TEXT as LEVEL_TEXT } from "../../auto/text.mjs";
 
 const TREES = {
   "feature-layered": (t) => ["order/            " + t.order, "  api/              " + t.request, "  application/      " + t.handle, "  domain/           " + t.rules, "  infrastructure/   " + t.store, "payment/          " + t.payment, "  ..."],
   hexagonal: (t) => ["order/            " + t.order, "  domain/           " + t.rules, "  application/      " + t.jobs, "    PlaceOrder", "    port/OrderStore", "  adapter/          " + t.outside, "    in/web/  out/db/"],
-  layered: (t) => ["controller/       " + t.request, "  OrderController", "  PaymentController", "service/          " + t.handle, "  OrderService", "repository/       " + t.store, "  OrderRepository"],
+  layered: (t) => ["controller/       " + t.request, "  OrderController", "  PaymentController", "service/          " + t.handle, "repository/       " + t.store, "domain/           " + t.rules, "dto/              " + t.dto],
   "react-vite": (t) => ["app/              " + t.start, "pages/            " + t.pages, "features/order/   " + t.order, "integrations/     " + t.outside, "shared/           " + t.common],
   nextjs: (t) => ["app/                " + t.waysIn, "components/orders/  " + t.screens, "server/orders/      " + t.server, "  actions, service, repository", "schemas/            " + t.input, "lib/                " + t.tools],
 };
@@ -14,11 +14,11 @@ const FOLDERS = { split: ["web", "backend", "design"], backend: ["backend"], fro
 const folders = (setup, words) => ({ tree: FOLDERS[setup].map((f) => `${f}/`.padEnd(10) + words[f]) });
 const tree = (name, words, good, bad) => ({ tree: TREES[name](words), good, bad });
 
-const KO = { web: "화면", backend: "서버", design: "디자인 페이지", order: "주문", payment: "결제", request: "요청 받기", handle: "처리", rules: "규칙", store: "저장", jobs: "할 일과 연결 약속", outside: "바깥 연결",
+const KO = { web: "화면", backend: "서버", design: "디자인 페이지", order: "주문", payment: "결제", request: "요청 받기", handle: "처리", rules: "규칙", store: "저장", dto: "주고받는 값", jobs: "할 일과 연결 약속", outside: "바깥 연결",
   start: "시작, 주소 연결", pages: "주소마다 화면 하나", common: "함께 쓰는 것", waysIn: "들어오는 곳 (주소)", screens: "화면", server: "서버 코드", input: "입력 규칙과 타입", tools: "작은 도구" };
-const EN = { web: "screens", backend: "server", design: "design pages", order: "orders", payment: "payments", request: "takes requests", handle: "does the work", rules: "rules", store: "saves", jobs: "jobs and ports", outside: "outside links",
+const EN = { web: "screens", backend: "server", design: "design pages", order: "orders", payment: "payments", request: "takes requests", handle: "does the work", rules: "rules", store: "saves", dto: "data in and out", jobs: "jobs and ports", outside: "outside links",
   start: "startup, routing", pages: "one per address", common: "used everywhere", waysIn: "ways in (addresses)", screens: "screens", server: "server code", input: "input rules, types", tools: "small tools" };
-const ZH = { web: "页面", backend: "服务器", design: "设计页面", order: "订单", payment: "支付", request: "接收请求", handle: "处理", rules: "规则", store: "保存", jobs: "任务与接口", outside: "外部连接",
+const ZH = { web: "页面", backend: "服务器", design: "设计页面", order: "订单", payment: "支付", request: "接收请求", handle: "处理", rules: "规则", store: "保存", dto: "收发的数据", jobs: "任务与接口", outside: "外部连接",
   start: "启动与路由", pages: "每个地址一个页面", common: "公用部分", waysIn: "入口（地址）", screens: "页面", server: "服务器代码", input: "输入规则和类型", tools: "小工具" };
 
 export const TEXT = {

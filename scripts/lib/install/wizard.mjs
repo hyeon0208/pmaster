@@ -79,7 +79,7 @@ const fromQuestion = (key, extra = {}) => ({
 // The language of the first screen: the terminal's, when it is one of ours.
 export const startLanguage = (env = process.env) => { const l = (env.LC_ALL || env.LANG || "").slice(0, 2); return l in TEXT ? l : "en"; };
 
-// The questions in the order they are shown. size, shape, structure, aiLevel, projectsDir and out are the wizard's own.
+// The questions in the order they are shown. size, shape, aiLevel, projectsDir and out are the wizard's own.
 function stepsFor({ env, githubLogin }) {
   const folder = (v) => path.resolve(v.replace(/^~(?=\/|$)/, homeOf(env)));
   const stack = (key) => fromQuestion(key, { options: Q[key].options.filter((o) => o.value !== "none" && o.value !== "nextjs-fullstack"), when: (a) => asks(a, key) });
@@ -90,7 +90,7 @@ function stepsFor({ env, githubLogin }) {
     { key: "shape", options: SHAPES, best: (a) => firstOpen(SHAPES, BEST_SHAPE[a.size]), start: (a) => firstOpen(SHAPES, BEST_SHAPE[a.size]) },
     stack("backend"),
     stack("frontend"),
-    { key: "structure", options: STRUCTURES, when: (a) => asks(a, "backend"), best: (a) => firstOpen(STRUCTURES, BEST_STRUCTURE[a.size]), start: (a) => firstOpen(STRUCTURES, BEST_STRUCTURE[a.size]) },
+    fromQuestion("structure", { best: (a) => firstOpen(STRUCTURES, BEST_STRUCTURE[a.size]), start: (a) => firstOpen(STRUCTURES, BEST_STRUCTURE[a.size]) }),
     fromQuestion("kotlinPackage"),
     fromQuestion("infra"),
     { key: "aiLevel", options: AI_LEVELS, start: () => "show" },

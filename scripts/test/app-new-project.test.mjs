@@ -45,7 +45,7 @@ test("app-new: screens go in web/ and design rules in design/, for both screen s
 
 test("app-new: the settings list the apps the project has, and no stack", () => {
   const web = (stack) => ({ path: "web", stack, roles: ["screen"] });
-  const server = { path: "backend", stack: "spring-boot", roles: ["server"] };
+  const server = { path: "backend", stack: "spring-boot", roles: ["server"], structure: "feature-layered" };
   for (const [raw, apps] of [[SPLIT, [web("react-vite"), server]], [NEXT, [web("nextjs"), server]], [SCREENS, [web("react-vite")]], [SERVER, [server]]]) {
     const config = JSON.parse(text(planFiles(answersOf(raw)), "workflow.config.json"));
     assert.deepEqual(config.apps, apps);
