@@ -598,11 +598,11 @@ test("missing-package-unsure: Vite that does not find a package's entry is undec
 // npm links every folder of a workspace into the project's node_modules, so another app is a package too (T-186).
 const SHOP = {
   tracked: ["package.json", "src/a.ts", "prisma/schema.prisma", "config/.env.example", "generated/.gitignore", "lib/.gitkeep"],
-  output: ["dist/index.js", "dist/data.json", "dist/user.db.js", "dist/credentials/index.js", "dist/credentials/index.d.ts", "generated/client.js", "lib/index.js", "src/a.js", "src/a.js.map", "src/a.d.ts"],
+  output: ["dist/index.js", "dist/data.json", "dist/user.db.js", "dist/credentials/index.js", "dist/credentials/index.d.ts", "dist/credentials/package.json", "dist/node_modules/@acme/credential-provider/package.json", "dist/node_modules/@acme/credential-provider/data/regions.json", "generated/client.js", "lib/index.js", "src/a.js", "src/a.js.map", "src/a.d.ts"],
   own: [
     ".npmrc", "service-account.json", "local.txt", "dev.db", "prisma/dev.db", "src/other.js", "config/prod.json", "secrets/prod.json", // beside files of git, or in a folder with such a name
     "dist/.npmrc", "dist/server.P12", "dist/app.sqlite", "dist/app.sqlite-wal", "dist/id_rsa", "dist/google-credentials.json", "dist/serviceAccountKey.json", "dist/secrets/prod.json",
-    ...[".yarnrc.yml", ".netrc", ".pgpass", ".pypirc", ".git-credentials", ".htpasswd", ".ssh/config", ".aws/config", "id_dsa", "id_ecdsa", "id_ed25519", "a.pfx", "a.p8", "a.ppk", "a.jks", "a.keystore", "a.kdbx", "a.tfvars", "a.tfstate", "a.tfstate.backup", "a.db", "a.db-shm", "a.db3", "a.sqlite3", "a.sqlite3-journal", "certs/a.txt", "x-adminsdk-1.json"].map((f) => `dist/${f}`),
+    ...[".yarnrc.yml", ".netrc", ".pgpass", ".pypirc", ".git-credentials", ".htpasswd", ".ssh/config", ".aws/config", "id_dsa", "id_ecdsa", "id_ed25519", "a.pfx", "a.p8", "a.ppk", "a.jks", "a.keystore", "a.kdbx", "a.tfvars", "a.tfstate", "a.tfstate.backup", "a.db", "a.db-shm", "a.db3", "a.sqlite3", "a.sqlite3-journal", "certs/a.txt", ".docker/config.json", ".kube/config", ".gnupg/a.txt", ".vercel/auth.json", ".firebase/token.json", ".azure/a.json", "node_modules/@acme/shop/credentials.json", "x-adminsdk-1.json"].map((f) => `dist/${f}`),
   ],
 };
 
@@ -633,6 +633,38 @@ test("secrets-stay: a criterion that passes is not red because it needs a file t
   assert.match(of.passes.output, /with node_modules linked \(the verdict\)/);
   assert.equal(of.red.status, "pass", of.red.reason);
   assert.deepEqual([of.passes.kept, of.red.kept], [undefined, ["packages/db"]]);
+});
+
+for (const [what, folder, name] of [
+  ["packages that a bundler put into the build output", "node_modules/@acme/credential-provider", "@acme/credential-provider"],
+  ["a folder of the build output", "credentials", "./credentials"],
+]) {
+  test(`secrets-stay: a name like credentials does not take the package.json from ${what}`, async () => {
+    const { of } = await red({
+      installed: { ...WEB, ...pkg("api", "dist/index.js"), "packages/api/dist/index.js": `require("${name}");\n`, [`packages/api/dist/${folder}/package.json`]: '{"main":"main.js"}\n', [`packages/api/dist/${folder}/main.js`]: "\n" },
+      prepare: (dir) => (ignoreOutput(dir), linkTo(dir, "apps/web", "api", "packages/api")),
+      commands: { passes: `cd apps/web && node -e "require('api')"`, red: `cd apps/web && node -e "require('api'); console.log('not yet'); process.exit(1)"` },
+    });
+    assert.match(of.passes.reason ?? "", /already passed/, of.passes.output);
+    assert.equal(of.red.status, "pass", of.red.reason);
+    assert.match(of.red.output, /^not yet$/m);
+  });
+}
+
+test("copy-cut: a package inside another one is copied once, with the links in its build output", async () => {
+  const links = Array.from({ length: 2 }, (_, i) => `packages/ui/icons/dist/link-${i}`);
+  const { of } = await red({
+    installed: { ...WEB, ...pkg("ui", "index.js"), "packages/ui/index.js": "\n", ...pkg("ui/icons", "dist/index.js"), "packages/ui/icons/dist/index.js": "\n" },
+    prepare: (dir) => {
+      write(dir, ".git/info/exclude", "dist/\n");
+      for (const link of links) symlinkSync("index.js", path.join(dir, link));
+      linkTo(dir, "apps/web", "ui", "packages/ui");
+      linkTo(dir, "apps/web", "icons", "packages/ui/icons");
+    },
+    commands: { red: `test -L ${links.at(-1)} && echo not yet; exit 1` },
+  });
+  assert.equal(of.red.status, "pass", of.red.reason);
+  assert.match(of.red.output, /not yet/);
 });
 
 // For every node that starts with it: copying stuck.js takes 15 s, and who copies it writes down its process.
@@ -729,4 +761,18 @@ test("kept-told: nothing is said where the run with links had the packages and t
   assert.equal(of.red.status, "pass", of.red.reason);
   assert.match(of.red.output, /with node_modules linked/);
   assert.equal(of.red.kept, undefined);
+});
+
+test("kept-told: a file that verify may not read is named with its package", async () => {
+  const { of } = await red({
+    installed: { ...WEB, ...pkg("shop", "dist/index.js"), "packages/shop/dist/index.js": "\n", "packages/shop/dist/a.txt": "\n", ...pkg("ui", "dist/index.js"), "packages/ui/dist/index.js": "\n" },
+    prepare: (dir) => {
+      ignoreOutput(dir);
+      for (const name of ["shop", "ui"]) linkTo(dir, "apps/web", name, `packages/${name}`);
+      chmodSync(path.join(dir, "packages/shop/dist/a.txt"), 0);
+    },
+    commands: { red: "echo not yet; exit 1" },
+  });
+  assert.equal(of.red.status, "pass", of.red.reason);
+  assert.deepEqual(of.red.kept, ["packages/shop"]);
 });

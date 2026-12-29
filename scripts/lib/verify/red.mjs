@@ -104,13 +104,20 @@ function linksOut({ project, root, wtRoot }, folders, rel) {
 // and build output with the name of a test report.
 const UNNEEDED = /^(node_modules|\.git|\.pmaster|\.next|\.turbo|\.cache|\.DS_Store|.*\.(log|tsbuildinfo))$/;
 const HELD_BACK = new RegExp(`^(${[
-  "coverage", "\\.env.*", "\\.(npmrc|yarnrc\\.yml|netrc|pgpass|pypirc|git-credentials|htpasswd|ssh|aws)", "id_(rsa|dsa|ecdsa|ed25519)",
+  "coverage", "\\.env.*", "\\.(npmrc|yarnrc\\.yml|netrc|pgpass|pypirc|git-credentials|htpasswd|ssh|aws|azure|docker|kube|gnupg|vercel|firebase)", "id_(rsa|dsa|ecdsa|ed25519)",
   ".*\\.(pem|key|p12|pfx|p8|ppk|jks|keystore|kdbx|tfvars|tfstate(\\.backup)?)", ".*\\.(db|db3|sqlite|sqlite3)(-\\w+)?",
 ].join("|")})$`, "i");
-// So does what lies under such a name, unless it is code: dist/credentials/index.js is build output.
+// So does what has such a name or lies in a folder with one, unless it is code: dist/credentials/index.js is build output, and
+// so is its package.json. The folders of a package that a bundler put there (node_modules/@acme/credentials) do not count.
 const SECRET = /secret|credential|service[-_]?account|adminsdk|^(certs?|certificates?)$/i;
-const CODE = /\.([cm]?[jt]sx?|map|css)$/i;
-const isHeldBack = (parts) => parts.some((name) => HELD_BACK.test(name)) || (!CODE.test(parts.at(-1)) && parts.some((name) => SECRET.test(name)));
+const CODE = /(^package\.json|\.([cm]?[jt]sx?|map|css))$/i;
+function isHeldBack(parts) {
+  if (parts.some((name) => HELD_BACK.test(name))) return true;
+  const file = parts.at(-1);
+  const bundled = parts.indexOf("node_modules");
+  const folders = parts.slice(0, bundled < 0 ? -1 : bundled);
+  return !CODE.test(file) && [...folders, file].some((name) => SECRET.test(name));
+}
 
 // Build output lies in a folder where git has no file but one that keeps the folder, or beside the source of the same name.
 // Any other file of a package that git does not have was put there by hand or by a program: settings, keys, a database.
@@ -131,8 +138,8 @@ function outputOf(tracked) {
 // does not have. It is brought for those that did not change since the commit, nor anything they lead to: any other may
 // already hold the code that the criterion waits for. So may what is brought, when it is made from files elsewhere
 // (runInWorktree looks again). Returns { whole: no file that a package may need is missing, brought: some output was,
-// behind: some output of a package was not, kept: the packages with files that stayed because of what they are }, or
-// { failed } as bringNodeModules does.
+// behind: some output of a package was not, kept: the packages with files that stayed because of what they are or because
+// verify may not read them }, or { failed } as bringNodeModules does.
 async function bringBuildOutput({ top, project, wt, commit, onStart }, links) {
   const list = (args, to) => { // null: git cannot tell
     const r = git(top, ["--literal-pathspecs", "ls-files", "-z", ...args, "--", path.relative(project, to) || "."]);
@@ -171,23 +178,25 @@ async function bringBuildOutput({ top, project, wt, commit, onStart }, links) {
   }
   const copied = await copyOutput({ top, wt, onStart }, copies);
   if (copied.failed) return copied;
-  whole &&= copied.all;
-  return { whole: whole && others?.length === 0, brought: copies.length > 0, behind: !whole, kept };
+  if (copied.unread.length) whole = false;
+  return { whole: whole && others?.length === 0, brought: copies.length > 0, behind: !whole, kept: [...new Set([...kept, ...copied.unread])] };
 }
 
 const COPY_FILES = path.join(import.meta.dirname, "copy-files.mjs");
 
-// Copies the files of all packages in one go, with the limit of a node_modules. all: none was left that verify may not read.
+// Copies the files of all packages in one go, with the limit of a node_modules. unread: the packages with a
+// file that verify may not read.
 async function copyOutput({ top, wt, onStart }, copies) {
-  if (!copies.length) return { all: true };
+  if (!copies.length) return { unread: [] };
   const names = copies.toSorted((a, b) => b.files.length - a.files.length).map((c) => c.rel);
   const what = `the build output of ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""}`;
   onStart?.("red-copy-build-output", `copy ${what}`);
   const LIST = path.join(path.dirname(wt), "build-output"); // beside the checkout
-  writeFileSync(LIST, copies.flatMap((c) => c.files).join("\0"));
+  writeFileSync(LIST, [...new Set(copies.flatMap((c) => c.files))].join("\0")); // a package inside another one: git lists its files for both
   const r = await sh('exec "$NODE" "$COPY_FILES"', wt, 600, { NODE: process.execPath, COPY_FILES, LIST, FROM: top, TO: wt });
   if (r.timedOut || (r.status !== 0 && r.status !== 20)) return { failed: { what, check: "Check the free disk space.", r } };
-  return { all: r.status === 0 };
+  const left = new Set(r.status === 20 ? readFileSync(LIST, "utf8").split("\0") : []);
+  return { unread: copies.filter((c) => c.files.some((f) => left.has(f))).map((c) => c.rel) };
 }
 
 // node_modules folders are not in git, so the old commit gets the current ones, and its tests can run.
