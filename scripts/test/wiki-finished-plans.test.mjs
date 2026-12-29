@@ -1,0 +1,107 @@
+// wiki-finished-plans (T-143) and the tasks after it: the plans of finished features are in the service wiki and their
+// originals are gone, with nothing left out and nothing that still points at them. Runs on this repository's own documents.
+// Each task adds its features to PIECES; the split and the steps are in product/features/wiki-finished-plans/intent.md.
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { collectDocs, INDEX, requiredDocs } from "../lib/docs-index.mjs";
+
+const repo = path.join(import.meta.dirname, "..", "..");
+const read = (rel) => readFileSync(path.join(repo, rel), "utf8");
+const isThere = (rel) => existsSync(path.join(repo, rel));
+const filesIn = (dir) => readdirSync(path.join(repo, dir), { withFileTypes: true, recursive: true })
+  .filter((e) => e.isFile()).map((e) => path.relative(repo, path.join(e.parentPath, e.name)));
+const PLAN = /^(intent|questions.*|cross-review|plan|options)\.md$/;
+
+// feature: the task's own folder, with its moved.md. from: the commit the originals are read at. plans: how many lines each
+// original had there. empty: features whose plan held nothing to move. asks: code, and what the page it asks for must explain.
+const PIECES = [
+  {
+    feature: "wiki-finished-plans",
+    from: "976190bd",
+    plans: {
+      "guard-behind-tools": { "intent.md": 83, "questions.md": 17, "cross-review.md": 32 },
+      "guard-comment-quotes": { "intent.md": 85, "questions.md": 17, "cross-review.md": 31 },
+      "guard-grouped-commands": { "intent.md": 120, "cross-review.md": 120 },
+      "guard-missed-commands": { "intent.md": 75, "questions.md": 39, "cross-review.md": 68 },
+      "guard-package-runners": { "intent.md": 73, "questions.md": 23, "questions-review.md": 9, "cross-review.md": 34 },
+      "entry-through-link": { "intent.md": 54, "questions.md": 13, "cross-review.md": 29 },
+      "patch-through-link": { "intent.md": 69, "questions.md": 12, "cross-review.md": 58 },
+      "protected-approve": { "intent.md": 113, "cross-review.md": 95 },
+      "protected-table": { "intent.md": 56, "questions.md": 8, "cross-review.md": 65 },
+      "three-security-findings": { "intent.md": 7 },
+    },
+    empty: ["three-security-findings"],
+    asks: [
+      { code: "scripts/lib/guard.mjs", source: "guard-comment-quotes", says: ["`RUNNERS`", "`PACKAGE_RUNNERS`"] },
+      { code: "scripts/lib/guard.mjs", source: "guard-missed-commands", says: ["`DEPLOY`"] },
+    ],
+  },
+];
+
+const folder = (name) => `product/features/${name}`;
+const originals = (plans) => Object.entries(plans).flatMap(([name, files]) => Object.entries(files).map(([file, lines]) => ({ old: `${name}/${file}`, lines })));
+// A page says at its end where it came from (원본:).
+const cameFrom = (rel, name) => read(rel).split("\n").some((l) => l.startsWith("원본:") && l.includes(`\`${folder(name)}/`));
+
+test("wiki-finished-plans: plans-in-wiki: every finished plan has a page in the index, and the originals are gone", () => {
+  const index = read(INDEX);
+  const pages = collectDocs(repo).filter((d) => d.kind === "wiki");
+  for (const { plans, empty } of PIECES) for (const name of Object.keys(plans)) {
+    assert.deepEqual(readdirSync(path.join(repo, folder(name))).filter((f) => PLAN.test(f)), [], `${name}: plans are still there`);
+    for (const kept of ["acceptance.json", "progress.md"]) assert.ok(isThere(`${folder(name)}/${kept}`), `${name}/${kept} is gone`);
+    if (empty.includes(name)) continue;
+    const from = pages.filter((d) => cameFrom(d.rel, name));
+    assert.ok(from.length, `no page says it came from ${name}`);
+    for (const d of from) assert.ok(index.includes(`](${d.name})`), `${d.rel} is not in the index`);
+  }
+});
+
+// The files of the repository that a row names: a decision record by its number, the others by their path.
+function assertNamedFiles(row, where) {
+  const records = readdirSync(path.join(repo, "docs/adr"));
+  for (const [, named] of where.matchAll(/`((?:docs|scripts|product)\/[^`\s]+)`/g)) {
+    const [, number] = /^docs\/adr\/(\d{4})$/.exec(named) ?? [];
+    assert.ok(number ? records.some((f) => f.startsWith(`${number}-`)) : isThere(named), `${named} is not there: ${row}`);
+  }
+}
+
+test("wiki-finished-plans: every-line-placed: every line of the originals has a place or a reason, and another reviewer compared them", () => {
+  for (const { feature, from, plans } of PIECES) {
+    const placed = new Map(originals(plans).map(({ old }) => [old, new Set()]));
+    for (const [row, old, first, last, where] of read(`${folder(feature)}/moved.md`).matchAll(/^\| `([^`]+)` \| (\d+)(?:-(\d+))? \|[^|]*\| ([^|]+) \|$/gm)) {
+      assert.ok(placed.has(old), `not an original: ${row}`);
+      assert.match(where, /`docs\/(wiki|adr)\/|옮기지 않음: \S/, row);
+      assert.doesNotMatch(where, /옮기지 않음: 낡음\.?$/, `"old" alone is no reason: ${row}`);
+      assertNamedFiles(row, where);
+      for (let n = Number(first); n <= Number(last ?? first); n++) placed.get(old).add(n);
+    }
+    for (const { old, lines } of originals(plans))
+      assert.deepEqual(Array.from({ length: lines }, (_, i) => i + 1).filter((n) => !placed.get(old).has(n)), [], `${old}: lines with no place`);
+    assert.match(read(`${folder(feature)}/progress.md`), new RegExp(`^- \\d{4}-\\d{2}-\\d{2} compare: ${from} .*\\bmissing 0\\b.*\\bopen gaps shown 0\\b`, "m"), `${feature}: no record of the comparison`);
+  }
+});
+
+test("wiki-finished-plans: read-before-change: the code asks for the page that explains it", () => {
+  for (const { asks } of PIECES) for (const { code, source, says } of asks) {
+    const pages = requiredDocs(repo, code).map((d) => d.doc).filter((d) => d.startsWith("docs/wiki/") && cameFrom(d, source));
+    assert.ok(pages.length, `${code}: no page to read first that came from ${source}`);
+    for (const word of says) assert.ok(pages.some((p) => read(p).includes(word)), `${code}: no page explains ${word}`);
+  }
+});
+
+test("wiki-finished-plans: links-follow: what is read now does not point at the removed plans", () => {
+  const gone = PIECES.flatMap(({ plans }) => originals(plans).map(({ old }) => old));
+  const root = readdirSync(repo).filter((f) => /^(README.*|CONTRIBUTING|AGENTS|SKILLS|PLAN)\.md$/.test(f));
+  const code = filesIn("scripts").filter((f) => !f.startsWith("scripts/test/"));
+  const isSource = (f, line) => f.startsWith("docs/wiki/") && line.startsWith("원본:");
+  const names = (f) => read(f).split("\n").some((l) => gone.some((old) => l.includes(old)) && !isSource(f, l));
+  const live = [...filesIn("docs"), ...filesIn(".claude/skills"), ...root].filter((f) => f.endsWith(".md"));
+  assert.deepEqual([...live, ...code].filter(names), [], "these still name a removed plan");
+  assert.deepEqual(read("TASKS.md").split("\n").filter((l) => l.startsWith("- [ ]") && gone.some((old) => l.includes(old))), [], "these tasks still name a removed plan");
+  const record = read("docs/adr/0062-patches-and-deploys-read-as-the-tool-reads-them.md");
+  assert.doesNotMatch(record, /기능의 `intent\.md`/);
+  const [page] = /docs\/wiki\/architecture\/[a-z-]+\.md/.exec(record) ?? [];
+  assert.ok(page && isThere(page) && cameFrom(page, "guard-missed-commands"), "0062 does not name the page on deploys and patches");
+});
