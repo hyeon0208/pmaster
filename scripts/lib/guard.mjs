@@ -12,6 +12,7 @@ import { criteriaWrite } from "./auto/criteria.mjs";
 import { repoKey } from "./auto/state.mjs";
 import { grantHandover, handoverCommand } from "./auto/words.mjs";
 import { gitConfig } from "./git-config.mjs";
+import { recordsHome } from "./records.mjs";
 import { askOrBlock } from "./protected-ask.mjs";
 import { PMASTER_SCRIPTS, PROTECTED_PATHS, fold, protectedRow, realish } from "./protected-paths.mjs";
 import { userConfigFile } from "./review/subscription.mjs";
@@ -54,11 +55,15 @@ function absPath(word, ctx) {
 
 // autonomous-work keeps its approval, review records and frozen tools here (scripts/lib/auto/state.mjs).
 export const autoHome = () => process.env.PMX_AUTO_HOME || path.join(os.homedir(), ".pmaster", "auto");
-const underAutoHome = (given) => {
-  const home = realish(autoHome());
+const under = (dir, given) => {
+  const home = realish(dir);
   const abs = realish(given);
   return abs === home || abs.startsWith(`${home}/`) || home.startsWith(`${abs}/`);
 };
+// The task lists and progress records (records.mjs) change only through scripts/pmx-task.
+const underRecords = (given) => under(recordsHome(), given);
+const inRecords = (given) => inside(realish(recordsHome()), realish(given)); // not a folder above them
+const underAutoHome = (given) => under(autoHome(), given) || underRecords(given);
 
 // subscription-reviewers (T-067): whether reviews send code to the person's Codex is their answer in this file, saved
 // only by the AskUserQuestion hook. The agent does not write, replace or remove it, nor a folder that holds it.
@@ -214,7 +219,7 @@ export function holdsProtected(word, ctx) {
   if (rel.startsWith("..") || path.isAbsolute(rel)) {
     if ([...(ctx.others ?? []), ctx.run].some((o) => o && (inside(o, realish(abs)) || inside(realish(abs), o)))) return true;
     // A transcript, or a folder holding the projects folder (a hard link to a transcript is the transcript).
-    if (underUserConfig(abs) || inTranscripts(abs, ctx) || claudeProjects(ctx).some((p) => inside(realish(abs), p) || inside(path.resolve(abs), p))) return true;
+    if (underRecords(abs) || underUserConfig(abs) || inTranscripts(abs, ctx) || claudeProjects(ctx).some((p) => inside(realish(abs), p) || inside(path.resolve(abs), p))) return true;
     return inside(realish(abs), realish(ctx.root));
   }
   if (isProtected(word, ctx)) return true;
@@ -693,7 +698,7 @@ function checkGit(args, ctx, depth) {
     if (a === "-c" || a === "-C" || a === "--git-dir" || a === "--work-tree" || a === "--namespace") {
       const v = args[i + 1] ?? "";
       if (a === "-c" && GIT_RISKY.test(v)) return riskyMsg(v);
-      if (a === "-C" || (/^--(git-dir|work-tree)$/.test(a) && otherSession(ctx, realish(absPath(v, ctx))))) ctx = { ...ctx, cwd: absPath(v, ctx) };
+      if (a === "-C" || (/^--(git-dir|work-tree)$/.test(a) && (inRecords(absPath(v, ctx)) || otherSession(ctx, realish(absPath(v, ctx)))))) ctx = { ...ctx, cwd: absPath(v, ctx) };
       i += 2;
     } else {
       if (/^-c./.test(a) && GIT_RISKY.test(a.slice(2))) return riskyMsg(a.slice(2));
@@ -710,6 +715,12 @@ function checkGit(args, ctx, depth) {
     const alias = gitAlias(sub, ctx);
     if (alias) return alias.startsWith("!") ? checkBash(`${alias.slice(1)} ${rest.join(" ")}`, ctx, depth + 1) : checkGit([...parse(alias)[0]?.words ?? [], ...rest], ctx, depth + 1);
   }
+
+  // The git of the records is their undo history: git there only reads.
+  const only = ["log", "show", "status", "diff", "ls-files", "ls-tree", "rev-parse", "rev-list", "cat-file", "blame", "grep"].includes(sub);
+  const intoFile = rest.some((a) => /^(--out|-o|-O|--open)/.test(a) && !/^(--oneline|-o|-O)$/.test(a)) || (sub !== "grep" && rest.includes("-o"));
+  const names = rest.some((a) => inRecords(absPath(a.replace(/^--?[\w-]+=/, ""), ctx)));
+  if ((inRecords(ctx.cwd) || names) && (!only || intoFile)) return `git ${sub} may change the task list and the progress records, which change only through scripts/pmx-task`;
 
   // Another session's folder of the same run is only read, also when git works elsewhere and is given its path.
   const reads = stagingOpen(sub, rest) && !["add", "commit", "push", "fetch"].includes(sub);
@@ -1105,7 +1116,7 @@ function checkAuto(bin, args, ctx) {
 // subscription-reviewers: the agent cannot give the person's answer about Codex by running the hook itself, or by
 // pointing a review (or the start screen) at another answer: a config or state folder it filled in, another run, or
 // another repository.
-const ANSWER_VARS = /^(XDG_CONFIG_HOME|HOME|PMX_AUTO_HOME|PMX_AUTO_RUN|GIT_DIR|GIT_COMMON_DIR|GIT_WORK_TREE)$/;
+const ANSWER_VARS = /^(XDG_CONFIG_HOME|HOME|PMX_AUTO_HOME|PMX_AUTO_RUN|PMX_AUTO_MAIN|PMX_AUTO_ROLE|PMX_RECORDS_HOME|GIT_DIR|GIT_COMMON_DIR|GIT_WORK_TREE)$/;
 const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/;
 const RUNTIMES = new Set(["node", "bun", "deno", "tsx", "ts-node"]);
 const LAUNCHERS = new Set([...Object.keys(RUNNERS), "npx", ...RUNTIMES, "bash", "sh", "zsh", "dash", "ksh", "source", "."]);
@@ -1143,7 +1154,17 @@ function checkAnswer(words, ctx) {
   };
   const hook = isRun(/\/auto\/hook\.mjs$/);
   if (hook >= 0 && startsFile(words, first, hook)) return "Claude Code runs scripts/lib/auto/hook.mjs, not the agent: it records what a person answered";
-  let at = isRun(/\/scripts\/(review|cross-review)$|\/review\/main\.mjs$|\/cross-review\.mjs$/);
+  const task = isRun(/\/scripts\/pmx-task$|\/task-command\.mjs$/);
+  if (task >= 0) {
+    const given = words.slice(task + 1);
+    const root = given.indexOf("--root");
+    if (root >= 0) given.splice(root, 2);
+    if (["decided", "done"].includes(given[0])) return `only a person says what was decided or that a task is done. They type in the chat: ! scripts/pmx-task ${given[0]} <task> "<text>"`;
+    // A word that only the shell or xargs would fill in may be one of those two.
+    const open = given.length ? /^(show|add|start|ready|back|set|note|move|connect|-h|--help)$/.test(given[0]) : !words.slice(0, task).some((w) => /^(xargs|parallel)$/.test(path.basename(w)));
+    if (!open) return "write the pmx-task command out (show, add, start, ready, back, set, note, move): no variable, expansion or xargs";
+  }
+  let at = task >= 0 ? task : isRun(/\/scripts\/(land|verify|pmx-status)$|\/(land|status-cli|verify\/main)\.mjs$|\/scripts\/(review|cross-review)$|\/review\/main\.mjs$|\/cross-review\.mjs$/);
   if (at < 0) {
     at = isRun(/\/scripts\/pmx-auto$|\/auto\/main\.mjs$/);
     if (at < 0 || !words.slice(at + 1).includes("prepare")) return null;
@@ -1151,7 +1172,7 @@ function checkAnswer(words, ctx) {
   const before = words.slice(0, at);
   const env = before.some((w) => path.basename(w) === "env");
   const moved = ctx.answerMoved || before.some((w) => setsAnswerVar(w) || (env && envMovesAnswer(w)));
-  return moved ? `${path.basename(words[at])} goes by the person's answer about Codex for this project and run; the agent does not run it with XDG_CONFIG_HOME, HOME, PMX_AUTO_HOME, PMX_AUTO_RUN, GIT_DIR, GIT_COMMON_DIR or GIT_WORK_TREE changed` : null;
+  return moved ? `${path.basename(words[at])} goes by the person's answer about Codex and the task records of this project and run; the agent does not run it with XDG_CONFIG_HOME, HOME, PMX_RECORDS_HOME, PMX_AUTO_HOME, PMX_AUTO_RUN, PMX_AUTO_MAIN, GIT_DIR, GIT_COMMON_DIR or GIT_WORK_TREE changed` : null;
 }
 
 const DEPLOY = [
@@ -1515,7 +1536,7 @@ export function decide(input, ctx) {
   }
   const hit = paths.find((p) => isProtected(p, base));
   if (!hit) return null;
-  const blocked = `${name} writes a protected path (${hit})`;
+  const blocked = `${name} writes a protected path (${hit})${underRecords(absPath(hit, base)) ? "; the task list and the progress records change only through scripts/pmx-task" : ""}`;
   // protected-approve: a single protected source file edited with Edit/Write/MultiEdit goes to Claude Code's prompt.
   if (paths.length !== 1) return blocked;
   return askOrBlock({

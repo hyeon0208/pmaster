@@ -4,7 +4,8 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { designGap, isDesignWaiting } from "./design-canvas.mjs";
 import { allOf, APPROVED, APPROVED_BUG, APPROVED_FEATURE, APPROVED_PLAN } from "./task-records.mjs";
-import { inProgress, readTasks } from "./verify/tasks.mjs";
+import { progressText } from "./records.mjs";
+import { tasksHere } from "./tasks-here.mjs";
 
 const read = (f) => (existsSync(f) ? readFileSync(f, "utf8") : null);
 export const MARKERS = ["<!-- pmx:ai-assumptions -->", "<!-- pmx:hard-decisions -->"];
@@ -13,7 +14,7 @@ export const MARKERS = ["<!-- pmx:ai-assumptions -->", "<!-- pmx:hard-decisions 
 // asked for, whose drafts on the design canvas count (null: it has no number, so no drafts). Without it, every task's.
 export function featureState(root, slug, task) {
   const dir = path.join(root, "product", "features", slug);
-  const progress = read(path.join(dir, "progress.md")) ?? "";
+  const progress = progressText(root, slug) ?? "";
   let kind = "feature";
   try { kind = JSON.parse(read(path.join(dir, "acceptance.json")) ?? "{}").kind ?? "feature"; } catch {}
   // The last approval line decides: a bug fix on a feature planned earlier adds "approved: acceptance (bug, …)"
@@ -37,9 +38,9 @@ export function featureState(root, slug, task) {
   return { slug, kind: bug ? "bug" : kind, missing, design: designGap(root, slug, progress, task, { isBug: bug }), waiting: designWaiting || missing.some((m) => m.startsWith("the approval line")) };
 }
 
-// The first In Progress task, with its feature state when it names a feature. null when nothing is in progress.
+// The first In Progress task of this branch, with its feature state when it names a feature. null when nothing is in progress.
 export function activeState(root) {
-  const task = inProgress(readTasks(root))[0];
+  const task = tasksHere(root).tasks[0];
   if (!task) return null;
   return { task, feature: task.feature ? featureState(root, task.feature, task.id ?? null) : null };
 }

@@ -1,7 +1,6 @@
 // TASKS.md and progress.md records, read in one place: verify (tasks.mjs), /pmx-status (status.mjs), pmx-session
 // (session.mjs) and the plan gate (task-state.mjs) all parse the same task lines and record lines with this module.
-import { readFileSync } from "node:fs";
-import path from "node:path";
+import { listText, placeOf } from "./records.mjs";
 
 const LINE = /^\s*- \[([ xX])\] (?:(T-\d+)\b\s*)?(.*)$/;
 
@@ -62,7 +61,12 @@ export function isFinished(lines, id) {
 // What a task line says in full before its fields, without the number and the tags.
 export const headOf = (line) => line.line.split(/\s+->\s+/)[0].replace(/^T-\d+\s*/, "").replace(/^(\[[^\]]*\]\s*)+/, "").trim();
 
-export const readTaskLines = (root) => parseTaskLines(readFileSync(path.join(root, "TASKS.md"), "utf8"));
+// Throws when there is no list, saying why.
+export function readTaskLines(root) {
+  const text = listText(root);
+  if (text === null) throw new Error(placeOf(root).why ?? "the task list cannot be read");
+  return parseTaskLines(text);
+}
 
 // Tasks in depends order: repeatedly the first one (given order) whose open depends are already listed.
 export function dependsOrder(tasks, open) {
@@ -136,9 +140,10 @@ export const DESIGN_SKIPPED = rec(String.raw`design:[ \t]+\S`);
 // Older records have no such line: then the stage rules read from the last approval line, and the approvals given to the
 // model come only from a progress.md with a single approval (else from that cut, which may drop a reviewers line, so
 // the model asks again rather than skips a question).
+const MORE = String.raw`[ \t]+\(continued\)`;
 export function region(progress, id) {
-  const marks = id ? [...progress.matchAll(rec(`task: ${id}\\b`, "gm"))] : [];
-  if (marks.length) return { text: progress.slice(marks.at(-1).index), marked: true, single: false };
+  const marks = id ? [...progress.matchAll(rec(`task: ${id}\\b(?<more>${MORE})?`, "gm"))] : [];
+  if (marks.length) return { text: progress.slice((marks.findLast((m) => !m.groups.more) ?? marks[0]).index), marked: true, single: false };
   const approvals = allOf(APPROVED, progress);
   const cut = approvals.at(-1);
   return { text: cut ? progress.slice(cut.index) : progress, marked: false, single: approvals.length <= 1 };
@@ -146,11 +151,15 @@ export function region(progress, id) {
 
 // Only the lines that are surely this task's: from its "task:" line to the next one of another task. Work that was taken up
 // again has a second line of its own: the last run of them counts as one. "" when it has no such line. For an approval that
-// may not come from another task.
+// may not come from another task. "(continued)" after the number: tasks of one feature write in turns (scripts/pmx-task), so
+// this run goes on with the one before it.
 export function ownRecords(progress, id) {
-  const marks = [...progress.matchAll(rec("task: (T-\\d+)\\b", "gm"))];
-  const last = marks.findLastIndex((mark) => mark[1] === id);
-  if (last < 0) return "";
-  const other = marks.slice(0, last).findLastIndex((mark) => mark[1] !== id);
-  return progress.slice(marks[other + 1].index, marks[last + 1]?.index);
+  const marks = [...progress.matchAll(rec(`task: (T-\\d+)\\b(${MORE})?`, "gm"))];
+  const parts = [];
+  for (let last = marks.findLastIndex((mark) => mark[1] === id); last >= 0;) {
+    const first = marks.slice(0, last).findLastIndex((mark) => mark[1] !== id) + 1;
+    parts.unshift(progress.slice(marks[first].index, marks[last + 1]?.index));
+    last = marks[first][2] ? marks.slice(0, first).findLastIndex((mark) => mark[1] === id) : -1;
+  }
+  return parts.join("");
 }

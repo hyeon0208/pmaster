@@ -8,7 +8,9 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { isLocal } from "./records.mjs";
 import { readTaskLines } from "./task-records.mjs";
+import { followRename } from "./tasks-here.mjs";
 
 const ID = /^T-\d+$/;
 
@@ -47,6 +49,7 @@ export function recordActive(root, { task = null, completed = [], base = "main",
 // of workflow.config.json. Never throws: a hook must not fail because of the record.
 export function recordFromTasks(root, env = process.env) {
   try {
+    if (isLocal(root, env)) return void followRename(root, env); // the shared list says the branches itself
     const lines = readTaskLines(root);
     let base = "main";
     try { base = JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8")).git?.mergeInto ?? "main"; } catch {}

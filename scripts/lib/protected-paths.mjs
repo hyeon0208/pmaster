@@ -27,6 +27,7 @@ export const PMASTER_SCRIPTS = [
   "pmx-init",
   "pmx-session",
   "pmx-status",
+  "pmx-task",
   "pmx-update",
   "prove-check",
   "review",
@@ -58,7 +59,7 @@ export const PROTECTED_PATHS = [
   { re: SCRIPTS_TOP, top: true, owners: ["/scripts/"] }, // every top-level script; in an adopted project only PMASTER_SCRIPTS
   { re: /^scripts\/(verify|audit-run|land)$/, top: true, core: true, owners: ["/scripts/"] },
   // run a ⚠ module (pmx-init --mode runs git-config.mjs, doctor and dev-up run apps.mjs), or run before verify in the same worktree (worktree-deps)
-  { re: /^scripts\/(prove-check|mistakes|pmx-auto|cross-review|pmx-init|worktree-deps|pmx-update|doctor|dev-up)$/, top: true, core: true, owners: ["/scripts/"] },
+  { re: /^scripts\/(prove-check|mistakes|pmx-auto|pmx-task|cross-review|pmx-init|worktree-deps|pmx-update|doctor|dev-up)$/, top: true, core: true, owners: ["/scripts/"] },
   { re: /^scripts\/check-[^/]+$/, top: true, core: true, owners: ["/scripts/"] },
   { re: /^scripts\/lib(\/|$)/, owners: ["/scripts/"] },
   { re: /^scripts\/lib\/(verify|audit|auto)(\/|$)/, core: true, owners: ["/scripts/"] },
@@ -66,7 +67,7 @@ export const PROTECTED_PATHS = [
   { re: /^scripts\/lib\/(update|install)(\/|$)/, core: true, owners: ["/scripts/"] },
   { re: /^scripts\/lib\/(guard|protected-paths|protected-ask|env-files|land|pr-body|stop-hook|git-config|docs-guard|plan-gate|prove-check|mistakes)\.mjs$/, core: true, owners: ["/scripts/"] },
   // loaded by the hooks and checks above (the session-start, prompt and status line hooks, verify, review lineup)
-  { re: /^scripts\/lib\/(apps|design-canvas|active-record|skills-hook|stage-line|status|status-command|task-records|task-state|state-file|docs-index|transcript-lines|cross-review|gradle-versions|json-schema)\.mjs$/, core: true, owners: ["/scripts/"] },
+  { re: /^scripts\/lib\/(apps|design-canvas|active-record|skills-hook|stage-line|status|status-command|task-records|task-state|task-lines|task-flow|task-command|tasks-here|records|records-move|merged|state-file|docs-index|transcript-lines|cross-review|gradle-versions|json-schema)\.mjs$/, core: true, owners: ["/scripts/"] },
   { re: /^scripts\/lib\/review\/(lineup|change|subscription)\.mjs$/, core: true, owners: ["/scripts/"] },
   { re: /(^|\/)workflow\.(config|schema)\.json$/, core: true, owners: ["workflow.config.json", "workflow.schema.json"] },
   { re: /^\.gitleaks(\.toml|ignore)$/, core: true, owners: ["/.gitleaks.toml", "/.gitleaksignore"] }, // gitleaks rules and ignored findings: widening them turns the secret scan off
