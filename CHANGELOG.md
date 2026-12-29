@@ -6,7 +6,8 @@
   - The checks that `/pmx-auto` keeps from the start of a run scan the commits of the task for secrets too. Until now that scan looked at no commit there, and only CI did.
   - The scan reads what CI reads. It fails, and says why, when it could not read everything: until now it could pass without having looked. A clone made without all files fetches the missing ones first, so such a scan may need the network.
   - The scan names `.gitleaks.toml`, `.gitleaksignore` or `committedEnvFiles` when yours differ from the committed ones, which are the ones CI uses.
-  - A review names the changed files it could not show whole: too long, binary, or kept out of diffs by the base branch. What goes to an outside model is cut at 400,000 characters, after the scan for secrets. That scan, also in `/pmx-auto`, reads the text of the files and not only the patch.
+  - The scan looks at everything that is staged, also when the project is in a folder of a larger repository, and `scripts/check-secrets history` now sees what a merge commit changed itself.
+  - A review names the changed files it could not show whole: too long, binary, or kept out of diffs by the base branch. A file with bytes that are no text is not sent to an outside model, whatever its name is. What goes to an outside model is cut at 400,000 characters, after the scan for secrets. That scan, also in `/pmx-auto`, reads the text of the files and not only the patch.
   - A review names the files whose last commit has other content than your working folder, because a push sends the commit.
   - Files that git takes for binary, also text saved as UTF-16, are still not scanned for secrets, here and in CI.
 - `pmx-init` and `/pmx-start` now call the design step the design canvas, in all three languages, like the docs do. They still said "design page". The `design` setting and the project you get stay the same.

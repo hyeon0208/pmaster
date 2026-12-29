@@ -21,12 +21,12 @@ import { paths, stateDir } from "../auto/state.mjs";
 import { configLang } from "../auto/text.mjs";
 import { clip } from "../task-records.mjs";
 import { featureState } from "../task-state.mjs";
-import { PATCH, REAL_COMMITS, resolveBase } from "../verify/git.mjs";
+import { REAL_COMMITS, resolveBase } from "../verify/git.mjs";
 import { inProgress, readTasks } from "../verify/tasks.mjs";
 import { hasDesign } from "../design-canvas.mjs";
 import { changeOf } from "./change.mjs";
 import { configRange, decidesMerge, DEFAULT, parseRange, perspectiveText, rangeText, RELATED_TESTS, reviewerCount, riskyPath, seats, sizeOf, touchesScreen, withheldText } from "./lineup.mjs";
-import { missingText } from "./patch.mjs";
+import { missingText, plainDiff, topOf } from "./patch.mjs";
 import { autoRun, codexAnswer, loginProblem, markCodexFailed, questionOf, savedAnswer, shortReason } from "./subscription.mjs";
 
 const TIMEOUT_MS = 120_000;
@@ -137,17 +137,16 @@ function outsidePrompt(seat, stage, { material, held, missing }, config) {
 const SETUP = `export ${Object.entries(REAL_COMMITS).map(([k, v]) => `${k}=${v}`).join(" ")}`;
 
 // The brief names files and commands, never the material itself (the record is committed; see progress.md).
-// held: the changed files an outside reviewer of this review did not get. hidden, unseen, ahead: see buildMaterial.
-function claudeBrief(seat, stage, slug, { base, mergeBase }, config, { held, hidden, unseen, ahead }) {
-  const diff = `git diff --merge-base ${mergeBase} --no-relative ${PATCH.join(" ")}`;
+// held: the changed files an outside reviewer of this review did not get. hidden, ahead: see buildMaterial.
+function claudeBrief(seat, stage, slug, { base, mergeBase, top }, config, { held, hidden, ahead }) {
+  const diff = `git ${plainDiff(mergeBase).join(" ")}`;
   const spec = slug ? `product/features/${slug}/intent.md and acceptance.json (and implementation.md if there is one)` : "(no feature: review the change on its own)";
   const material = stage === "plan"
     ? [`Read ${spec}, and product/PRODUCT.md for policy. Do not read product/features/${slug}/cross-review.md (other opinions).`]
     : [
       `Run \`${SETUP}\` first in every shell command that uses git: a repository can make git show other content for a commit than what is pushed.`,
       `The change against ${base}: \`${diff} -- . ':(exclude)product/features/*/cross-review.md'\` and new files \`git ls-files --others --exclude-standard\`; commits \`git log ${mergeBase}..HEAD --oneline\`. Do not read any product/features/*/cross-review.md (other opinions).`,
-      ...(hidden?.length ? [`That command does not show the content of these changed files here. Look at each, but for pictures and the like, with \`${diff} --text -- ':(top)<file>'\`: ${JSON.stringify(hidden)}`] : []),
-      ...(unseen?.length ? [`Git was told not to look at these changed files here, so that command does not show what was edited in them. Look at each with \`git show ${mergeBase}:<file> | diff -u - "$(git rev-parse --show-toplevel)/<file>"\`: ${JSON.stringify(unseen)}`] : []),
+      ...(hidden?.length ? [`That command does not show here what is changed in these files, or not all of it: git takes them for binary ones, was told not to look at them, or is set up in another way. Look at each, but for pictures and the like, with \`git show ${mergeBase}:<file> | diff -u - "${top}/<file>"\`: ${JSON.stringify(hidden)}`] : []),
       ...(ahead?.length ? [`Look at what is committed too (\`git show HEAD:<file>\`): ${aheadText(ahead)}`] : []),
       `The spec: ${spec}. Rules: AGENTS.md files and docs/reference-code for this stack.`,
       "You may read files and run tests or commands to confirm a problem. Do not edit files, commit or push.",
@@ -294,7 +293,7 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
   }
   const text = record({ stage, slug, count, size, range, from, risky, lineup, outsideSeats: used, unused, broken, opinions });
   const claude = lineup.filter((s) => s.kind === "claude");
-  const briefs = claude.length ? ["### Claude sub-agent briefs", "", `Start each as its own sub-agent (Agent tool) at the same time, with a fresh context:`, "", ...claude.map((s) => claudeBrief(s, stage, slug, base, config, { ...m, held: used ? m.held : [] }))].join("\n") : "";
+  const briefs = claude.length ? ["### Claude sub-agent briefs", "", `Start each as its own sub-agent (Agent tool) at the same time, with a fresh context:`, "", ...claude.map((s) => claudeBrief(s, stage, slug, { ...base, top: topOf(root) }, config, { ...m, held: used ? m.held : [] }))].join("\n") : "";
   let saved = "";
   if (slug && existsSync(featureDir(root, slug))) {
     appendFileSync(path.join(featureDir(root, slug), "cross-review.md"), `${text}\n`);
@@ -318,7 +317,7 @@ async function main(argv) {
   const [stage, slug, extra] = positionals;
   const asking = stage === "subscription" && slug === undefined;
   if ((stage !== undefined && !asking && !["plan", "code"].includes(stage)) || extra !== undefined || (values.again && !asking)) return console.error(USAGE), 2;
-  const root = values.root ? path.resolve(values.root) : (git(process.cwd(), "rev-parse", "--show-toplevel") ?? process.cwd()).trim();
+  const root = values.root ? path.resolve(values.root) : topOf(process.cwd()) ?? process.cwd();
   if (asking) return console.log(await subscription(root, values.again)), 0;
   const r = await run({ root, stage, slug, reviewers: values.reviewers, size: values.size });
   if (r.out) console.log(r.out);

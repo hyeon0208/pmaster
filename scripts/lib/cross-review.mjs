@@ -11,7 +11,7 @@ import { appendFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, realp
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { givenOf, gitWith, inOwnIndex, missingText, newFile, patchOfFolder, toScan } from "./review/patch.mjs";
+import { givenOf, gitWith, inSnapshot, missingText, newFile, notShown, patchOf, topOf, toScan } from "./review/patch.mjs";
 import { codexAnswer, loginProblem, runCodex, withCodex } from "./review/subscription.mjs";
 import { resolveBase, WHOLE } from "./verify/git.mjs";
 
@@ -151,17 +151,17 @@ function featureText(root, slug) {
 }
 
 const RECORDS = /(^|\/)product\/features\/[^/]+\/(progress|cross-review)\.md$/; // written while the work is reviewed
-const names = (root, ...args) => gitWith("", root, ...args, "-z")?.split("\0").filter(Boolean);
+// The changed files between two commits or trees.
+const names = (repo, from, to) => gitWith("", repo, "diff", WHOLE, "--name-only", "--no-renames", "-z", from, to)?.split("\0").filter(Boolean);
 // The files that the branch changed in its commits and whose content in the working folder is another one.
-function changedSince(root, mergeBase) {
-  const dirty = names(root, "diff", "HEAD", "--name-only", "--no-renames");
-  return dirty && names(root, "diff", mergeBase, "HEAD", "--name-only", "--no-renames")?.filter((f) => dirty.includes(f) && !RECORDS.test(f));
+function changedSince({ repo, base, head, tree }) {
+  const dirty = names(repo, head, tree);
+  return dirty && names(repo, base, head)?.filter((f) => dirty.includes(f) && !RECORDS.test(f));
 }
 export const aheadText = (files) => `a push sends the last commit, which has other content than the working folder in: ${files.join(", ")}`;
 
 // { error }, or material: the text for an outside model. whole: for the secret scan, the same before it was cut. held: the
-// secret files, missing: the others that are not in the text or only in part. hidden: the changed files whose content a plain
-// git diff does not show here, unseen: those it does not look at (see inOwnIndex). ahead: see changedSince.
+// secret files, missing: the others that are not in the text or only in part. hidden: see notShown. ahead: see changedSince.
 export function buildMaterial(root, mode, slug, config) {
   if (slug !== undefined && !/^[a-z0-9-]+$/.test(slug)) return { error: `bad slug "${slug}"` };
   if (mode === "plan") {
@@ -173,26 +173,25 @@ export function buildMaterial(root, mode, slug, config) {
   // The base verify compares with (exact-base-ref): base is its name to show, mergeBase the commit to give to git.
   const { base, mergeBase } = resolveBase(root, config.git?.mergeInto);
   if (!base) return { error: `no base branch found (${config.git?.mergeInto ?? "main"}, here or on origin)` };
-  return inOwnIndex(root, (marked) => codeMaterial(root, slug, { base, mergeBase }, marked)) ?? { error: `git could not show the change against ${base}` };
+  return inSnapshot(root, mergeBase, (snapshot) => codeMaterial(root, slug, base, snapshot)) ?? { error: `git could not show the change against ${base}` };
 }
 
-function codeMaterial(root, slug, { base, mergeBase }, marked) {
-  const changed = names(root, "diff", WHOLE, "--merge-base", mergeBase, "--name-only", "--no-renames");
-  const allUntracked = names(root, "ls-files", "--others", "--exclude-standard");
-  const ahead = changedSince(root, mergeBase);
-  const shown = changed && patchOfFolder(root, mergeBase, changed.filter((f) => !neverSent(f)));
-  if (!shown || !allUntracked || !ahead) return { error: `git could not show the change against ${base}` };
-  const held = [...changed, ...allUntracked].filter((f) => SECRET_FILE.test(f));
-  const untracked = allUntracked.filter((f) => !neverSent(f)).map((f) => ({ f, text: readText(path.join(root, f)) }));
-  if (!shown.patch.trim() && !shown.kept.length && !untracked.length) {
+function codeMaterial(root, slug, base, snapshot) {
+  const changed = names(snapshot.repo, snapshot.base, snapshot.tree);
+  const ahead = changedSince(snapshot);
+  const shown = changed ? patchOf(snapshot, changed.filter((f) => !neverSent(f))) : null;
+  if (shown === null || !ahead) return { error: `git could not show the change against ${base}` };
+  const held = [...changed, ...snapshot.fresh].filter((f) => SECRET_FILE.test(f));
+  const untracked = snapshot.fresh.filter((f) => !neverSent(f)).map((f) => ({ f, text: readText(path.join(root, f)) }));
+  if (!shown.trim() && !untracked.length) {
     return { error: ahead.length ? `the working folder has no change against ${base}, but ${aheadText(ahead)}` : `nothing to review: no change against ${base}` };
   }
   const unread = untracked.filter(({ text }) => text === null).map(({ f }) => f);
-  const patch = shown.patch + untracked.filter(({ text }) => text !== null).map(({ f, text }) => newFile(f, text)).join("");
+  const patch = shown + untracked.filter(({ text }) => text !== null).map(({ f, text }) => newFile(f, text)).join("");
   const given = givenOf(patch);
   const material = (diff) => [...(slug ? [featureText(root, slug)] : []), `--- diff against ${base}\n${diff}`].join("\n");
-  const unseen = marked.filter((f) => changed.includes(f) || ahead.includes(f));
-  return { material: material(given.diff), whole: material(toScan(patch)), held, missing: [...given.missing, ...shown.kept, ...unread], hidden: shown.hidden, unseen, ahead };
+  const hidden = notShown(root, snapshot).filter((f) => !OPINIONS.test(f));
+  return { material: material(given.diff), whole: material(toScan(patch)), held, missing: [...given.missing, ...unread], hidden, ahead };
 }
 
 // null when clean, otherwise why nothing may be sent. Fails closed when gitleaks cannot run.
@@ -375,7 +374,7 @@ async function main(argv) {
   if (i >= 0) { root = path.resolve(args[i + 1] ?? ""); args.splice(i, 2); }
   const [mode, slug, extra] = args;
   if (!["plan", "code"].includes(mode) || extra !== undefined) { console.error(USAGE); return 2; }
-  root ??= (git(process.cwd(), "rev-parse", "--show-toplevel") ?? process.cwd()).trim();
+  root ??= topOf(process.cwd()) ?? process.cwd();
   const r = await run({ root, mode, slug });
   if (r.out) console.log(r.out);
   if (r.err) console.error(r.err);

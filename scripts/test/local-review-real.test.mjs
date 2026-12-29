@@ -58,6 +58,12 @@ function project(files = {}) {
   p.main = p.commit({ "a.txt": "a\n", ...files });
   return p;
 }
+// The same project again, for a test that needs it many times.
+function again(p) {
+  const dir = path.join(tmp("lrr-again-"), "p");
+  cpSync(p.dir, dir, { recursive: true });
+  return { ...handle(dir), main: p.main };
+}
 // A feature branch off that main.
 function feature(files) {
   const p = project(files);
@@ -82,6 +88,14 @@ const STATES = {
   "colors and prefixes": (p) => { p.g("config", "color.ui", "always"); p.g("config", "diff.noprefix", "true"); return plain; },
   "names relative to the folder": (p) => { p.g("config", "diff.relative", "true"); return plain; },
   "settings from the environment": (p) => { put(p.dir, { ".git/mine": HIDE }); return { ...plain, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.attributesFile", GIT_CONFIG_VALUE_0: path.join(p.dir, ".git", "mine") }; },
+  "files that git takes for unchanged": (p) => { p.g("config", "core.ignoreStat", "true"); return plain; },
+  "another form of a diff": (p) => { for (const [k, v] of [["context", "0"], ["renames", "copies"], ["algorithm", "histogram"], ["ignoreSubmodules", "all"]]) p.g("config", `diff.${k}`, v); return plain; },
+};
+// With these a person's own git cannot commit or finds no file, so a project gets them last.
+const SETTINGS = {
+  ...STATES,
+  "an order of files that is not there": (p) => { p.g("config", "diff.orderFile", path.join(p.dir, "no-such-file")); return plain; },
+  "a working folder that the settings name": (p) => { p.g("config", "core.worktree", path.dirname(p.dir)); return plain; },
 };
 
 // ---------- the secret scan ----------
@@ -104,9 +118,10 @@ const refused = (r, how) => {
 };
 
 test("secret-scan-real: a secret is found in commits and in what is staged, and clean work passes, whatever this computer keeps", { skip }, () => {
+  const made = withScan(project());
+  const start = made.commit({});
   for (const [how, set] of Object.entries(STATES)) {
-    const p = withScan(project());
-    const start = p.commit({});
+    const p = again(made);
     const env = set(p);
     const scan = scanIn(p.dir, env);
     const next = p.commit({ "ok.txt": "nothing here\n" });
@@ -119,6 +134,38 @@ test("secret-scan-real: a secret is found in commits and in what is staged, and 
     found(scan("range", "HEAD --not --remotes"), `${how}, a new branch`);
     found(scan("history"), `${how}, history`);
   }
+});
+
+test("secret-scan-real: all that is staged is scanned, wherever the project is in its repository", { skip }, () => {
+  const moved = withScan(project());
+  moved.commit({});
+  put(moved.dir, { "config.txt": SECRET });
+  moved.g("add", "config.txt");
+  moved.g("config", "core.worktree", path.dirname(moved.dir));
+  found(scanIn(moved.dir)("staged"), "a working folder that the settings name");
+
+  const whole = project();
+  const inside = path.join(whole.dir, "app");
+  withScan({ dir: inside });
+  whole.commit({});
+  clean(scanIn(inside)("staged"), "nothing staged");
+  put(whole.dir, { "config.txt": SECRET });
+  whole.g("add", "config.txt");
+  found(scanIn(inside)("staged"), "beside the folder of the project");
+});
+
+test("secret-scan-real: what only a merge commit has is found in the history too", { skip }, () => {
+  const p = withScan(project());
+  p.commit({});
+  p.g("switch", "-qc", "side");
+  p.commit({ "side.txt": "side\n" });
+  p.g("switch", "-q", "main");
+  p.commit({ "b.txt": "b\n" });
+  p.g("merge", "-q", "--no-ff", "--no-commit", "side");
+  clean(scanIn(p.dir)("history"), "before the merge");
+  p.commit({ "config.txt": SECRET });
+  assert.equal(p.g("rev-list", "--parents", "-n", "1", "HEAD").split(" ").length, 3, "a merge commit");
+  found(scanIn(p.dir)("history"), "the merge commit");
 });
 
 test("secret-scan-real: also before the first commit, in a worktree and in the hook of git commit -a", { skip }, () => {
@@ -305,19 +352,31 @@ test("secret-scan-real: a rule file that is a link differs only when the link or
 
 const CONFIG = { git: { mergeInto: "main" } };
 // The code under test as its own process, so that the environment is that of a person's shell.
-function reviewed(p, env = plain, root = p.dir) {
-  const code = `const { buildMaterial } = await import(${JSON.stringify(path.join(repo, "scripts/lib/cross-review.mjs"))});
+const reviewCode = (p, root) => `const { buildMaterial } = await import(${JSON.stringify(path.join(repo, "scripts/lib/cross-review.mjs"))});
 const { changeOf } = await import(${JSON.stringify(path.join(repo, "scripts/lib/review/change.mjs"))});
-console.log(JSON.stringify({ m: buildMaterial(${JSON.stringify(root)}, "code", undefined, ${JSON.stringify(CONFIG)}), lines: changeOf(${JSON.stringify(root)}, ${JSON.stringify(p.main)}).lines }));`;
-  const r = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8", env });
+console.log(JSON.stringify({ m: buildMaterial(${JSON.stringify(root)}, "code", undefined, ${JSON.stringify(CONFIG)}), ...(({ lines, risky }) => ({ lines, risky }))(changeOf(${JSON.stringify(root)}, ${JSON.stringify(p.main)})) }));`;
+function reviewed(p, env = plain, root = p.dir) {
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", reviewCode(p, root)], { encoding: "utf8", env });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout);
 }
+// The same without waiting, for reviews side by side.
+async function reviewing(p, env) {
+  const r = await ended(spawn(process.execPath, ["--input-type=module", "-e", reviewCode(p, p.dir)], { env }));
+  assert.equal(r.code, 0, r.err);
+  return JSON.parse(r.out);
+}
+const ended = (child) => new Promise((resolve) => {
+  let [out, err] = ["", ""];
+  child.stdout.on("data", (d) => { out += d; });
+  child.stderr.on("data", (d) => { err += d; });
+  child.on("close", (code) => resolve({ code, out, err }));
+});
 const reviewRun = (p, env = plain) => spawnSync(path.join(repo, "scripts", "review"), ["code", "--root", p.dir], { encoding: "utf8", env });
 const CHANGED = "CHANGED LINE\n".repeat(30);
 
 test("review-sees-change: the changed lines are in the text and in the size, whatever this computer keeps", () => {
-  for (const [how, set] of Object.entries(STATES)) {
+  for (const [how, set] of Object.entries(SETTINGS)) {
     const p = feature({ "src/a.mjs": "old();\n" });
     p.commit({ "src/a.mjs": CHANGED });
     put(p.dir, { "a.txt": "not committed\n" });
@@ -328,8 +387,74 @@ test("review-sees-change: the changed lines are in the text and in the size, wha
   }
 });
 
+test("review-sees-change: what is not committed gives the same text, size, risk and names, whatever this computer keeps", async () => {
+  const LOGIN = "src/auth/login.mjs";
+  // Edited and committed files, a moved one and a repository inside this one, each with other content than the last commit.
+  const made = feature({ [LOGIN]: "login();\n", "b.txt": "1\n2\n3\n4\n5\n", "old.txt": CHANGED });
+  const inner = handle(path.join(made.dir, "inner"));
+  mkdirSync(inner.dir);
+  inner.g("init", "-q", "-b", "main");
+  inner.person();
+  inner.commit({ "x.txt": "1\n" });
+  made.g("mv", "old.txt", "new.txt");
+  made.commit({ "b.txt": "1\n2\n3 committed\n4\n5\n" });
+  inner.commit({ "x.txt": "2\n" });
+  const edit = (p) => put(p.dir, { [LOGIN]: "login(anyone);\n", "b.txt": "1\n2\n3 edited\n4\n5\n" });
+  const p = again(made);
+  edit(p);
+  const expected = reviewed(p);
+  assert.match(expected.m.material, /^\+login\(anyone\);$/m);
+  assert.match(expected.m.material, /^\+Subproject commit /m);
+  assert.deepEqual([expected.m.ahead, expected.risky], [["b.txt", "inner"], LOGIN]);
+  for (const [how, set] of Object.entries(SETTINGS)) {
+    await Promise.all([false, true].map(async (marked) => {
+      const q = again(made);
+      if (marked) q.g("update-index", "--assume-unchanged", LOGIN, "b.txt");
+      const env = set(q);
+      edit(q);
+      const { m, lines, risky } = await reviewing(q, env);
+      const name = `${how}${marked ? ", marked" : ""}`;
+      assert.equal(m.material ?? m.error, expected.m.material, name);
+      assert.deepEqual([m.ahead, m.missing, lines, risky], [expected.m.ahead, expected.m.missing, expected.lines, expected.risky], name);
+    }));
+  }
+});
+
+test("review-sees-change: started in a project whose settings name another working folder, it reviews that project", () => {
+  const p = feature({ "src/a.mjs": "old();\n" });
+  put(p.dir, { "src/a.mjs": CHANGED });
+  p.g("config", "core.worktree", path.dirname(p.dir));
+  const r = spawnSync(path.join(repo, "scripts", "review"), ["code"], { cwd: p.dir, encoding: "utf8", env: plain });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /size normal|size small/);
+  assert.match(r.stdout, /does not show.*"src\/a\.mjs"/);
+});
+
+test("review-sees-change: in a clone made without all files, the missing ones are fetched", () => {
+  const far = feature({ "src/a.mjs": "old();\n", "b.txt": "b\n" });
+  far.g("config", "uploadpack.allowFilter", "true");
+  far.commit({ "src/a.mjs": CHANGED });
+  far.g("switch", "-q", "main");
+  const c = handle(path.join(tmp("lrr-partial-"), "c"));
+  far.g("clone", "-q", "--filter=blob:none", "-b", "feat/x", `file://${far.dir}`, c.dir);
+  c.main = far.main;
+  put(c.dir, { "b.txt": "edited\n" });
+  const { m, lines } = reviewed(c);
+  for (const line of [/^-old\(\);$/m, /^\+CHANGED LINE$/m, /^\+edited$/m]) assert.match(m.material ?? m.error, line);
+  assert.equal(lines, 33);
+});
+
+test("review-sees-change: a file that the base keeps out of diffs counts when the branch moves it to a name that is not", () => {
+  const p = feature({ ".gitattributes": "lock.txt -diff\n", "lock.txt": "LOCKED\n".repeat(50) });
+  p.g("mv", "lock.txt", "src.mjs");
+  p.commit({ "src.mjs": `${"LOCKED\n".repeat(49)}CHANGED LINE\n` });
+  const { m, lines } = reviewed(p);
+  assert.match(m.material, /^\+CHANGED LINE$/m);
+  assert.ok(lines >= 50, `${lines}`);
+});
+
 test("review-sees-change: also for a project in a folder of its repository", () => {
-  for (const [how, set] of Object.entries({ "nothing set": () => plain, ...STATES })) {
+  for (const [how, set] of Object.entries({ "nothing set": () => plain, ...SETTINGS })) {
     const p = feature({ "src/a.mjs": "old();\n" });
     p.commit({ "src/a.mjs": CHANGED });
     const { m, lines } = reviewed(p, set(p), path.join(p.dir, "src"));
@@ -362,6 +487,19 @@ test("review-sees-change: what is edited in a file that git was told not to look
   }
 });
 
+test("review-sees-change: a file that git was told not to look at and that is as in the base again is named", () => {
+  for (const mark of MARKS) {
+    const p = feature({ "b.txt": "b\n", "src/a.mjs": "old();\n" });
+    p.commit({ "b.txt": "committed\n", "src/a.mjs": CHANGED });
+    p.g("update-index", mark, "b.txt");
+    put(p.dir, { "b.txt": "b\n" });
+    const { m } = reviewed(p);
+    assert.doesNotMatch(m.material, /b\.txt/, mark);
+    assert.deepEqual(m.ahead, ["b.txt"], mark);
+    assert.match(reviewRun(p).stdout, /told not to look.*"b\.txt"/, mark);
+  }
+});
+
 test("review-sees-change: files that a sparse checkout leaves out are not taken for deleted", () => {
   const p = feature({ "in/a.txt": "a\n", "out/b.txt": "b\n" });
   p.commit({ "out/b.txt": "committed\n" });
@@ -384,7 +522,7 @@ test("review-sees-change: the base says which files stay out of a review, never 
 });
 
 test("review-sees-change: a Claude reviewer who does what the brief says sees the change", () => {
-  for (const [how, set] of Object.entries(STATES)) {
+  for (const [how, set] of Object.entries(SETTINGS)) {
     const p = feature({ "src/a.mjs": "old();\n" });
     p.commit({ "src/a.mjs": CHANGED });
     const env = set(p);
@@ -395,7 +533,7 @@ test("review-sees-change: a Claude reviewer who does what the brief says sees th
     if (/^\+CHANGED LINE$/m.test(run(r.stdout.match(/`(git [^`]*diff --merge-base [^`]+)`/)[1]))) continue;
     const said = r.stdout.match(/^.*does not show.*$/m)?.[0] ?? "";
     assert.ok(said.includes('"src/a.mjs"'), `${how}: the file is named`);
-    assert.match(run(said.match(/`(git [^`]+)`/)[1].replace("<file>", "src/a.mjs")), /^\+CHANGED LINE$/m, `${how}: the way to see it works`);
+    assert.match(run(said.match(/`(git [^`]+)`/)[1].replaceAll("<file>", "src/a.mjs")), /^\+CHANGED LINE$/m, `${how}: the way to see it works`);
   }
 });
 
@@ -415,20 +553,14 @@ async function model() {
   const reviewer = { name: "far", provider: "openai-compatible", model: "m", baseUrl: `http://127.0.0.1:${s.address().port}`, keyEnv: "LOCAL_API_KEY" };
   return { asked, config: JSON.stringify({ crossReview: { enabled: true, reviewers: [reviewer] } }), close: () => { s.closeAllConnections(); s.close(); } };
 }
-const started = (script, args) => new Promise((resolve) => {
-  const child = spawn(path.join(repo, "scripts", script), args, { env: { ...plain, LOCAL_API_KEY: "sk-local-0", PMX_AUTO_DIFF_CHARS: "20000" } });
-  let [out, err] = ["", ""];
-  child.stdout.on("data", (d) => { out += d; });
-  child.stderr.on("data", (d) => { err += d; });
-  child.on("close", (code) => resolve({ code, out, err }));
-});
+const started = (script, args) => ended(spawn(path.join(repo, "scripts", script), args, { env: { ...plain, LOCAL_API_KEY: "sk-local-0", PMX_AUTO_DIFF_CHARS: "20000" } }));
 const WAYS = (p) => [["review", ["code", "--reviewers", "2", "--root", p.dir]], ["cross-review", ["code", "--root", p.dir]]];
 
 test("review-names-missing: files that are cut, binary or too large are named to the outside model, to Claude and to the leader", { skip }, async () => {
   const far = await model();
   try {
-    const p = feature({ "workflow.config.json": far.config, "logo.png": "\0old", "long.txt": "old\n" });
-    p.commit({ "logo.png": "\0\x01new", "long.txt": "LONG LINE\n".repeat(4000), "short.mjs": "short();\n" });
+    const p = feature({ "workflow.config.json": far.config, "logo.png": "\0old", "long.txt": "old\n", "store.keys": "\0BYTES old", "late.keys": "old\n" });
+    p.commit({ "logo.png": "\0\x01new", "store.keys": "\0BYTES new", "late.keys": `${"x\n".repeat(5000)}\0BYTES late\n`, "long.txt": "LONG LINE\n".repeat(4000), "short.mjs": "short();\n" });
     put(p.dir, { "new-long.txt": "NEW LINE\n".repeat(4000), "huge.txt": "HUGE\n".repeat(50_000), "new.png": "\0\x01", "brief.mjs": "fresh();\n" });
     for (const [script, args] of WAYS(p)) {
       far.asked.length = 0;
@@ -437,9 +569,10 @@ test("review-names-missing: files that are cut, binary or too large are named to
       const [asked] = far.asked;
       for (const line of [/^\+short\(\);$/m, /fresh\(\);$/m, /LONG LINE$/m, /NEW LINE$/m]) assert.match(asked, line, script);
       assert.ok(asked.length < 30_000, `${script}: ${asked.length}`);
+      assert.doesNotMatch(asked, /BYTES/, `${script}: a file with bytes that are no text is not sent, as a new one is not`);
       const told = asked.match(/^These changed files are not in the diff below.*$/m)?.[0] ?? "";
       const leader = r.out.match(/^.*not shown whole.*$/m)?.[0] ?? "";
-      for (const f of ["logo.png", "long.txt", "new-long.txt", "huge.txt", "new.png"]) {
+      for (const f of ["logo.png", "long.txt", "new-long.txt", "huge.txt", "new.png", "store.keys", "late.keys"]) {
         assert.ok(told.includes(`"${f}"`), `${script}, the model, ${f}: ${told}`);
         assert.ok(leader.includes(f), `${script}, the leader, ${f}: ${leader}`);
       }
@@ -472,19 +605,20 @@ const CODED = `${Buffer.from(SECRET.trim()).toString("base64")}\n`;
 test("review-names-missing: a secret in a new or a changed file sends nothing, however it is written", { skip }, async () => {
   const far = await model();
   try {
-    for (const [how, text] of Object.entries({ plain: SECRET, "over two lines": SPLIT, "in base64": CODED })) {
+    for (const [how, text] of Object.entries({ plain: SECRET, "over two lines": SPLIT, "over two lines, the last without an end": SPLIT.trimEnd(), "in base64": CODED })) {
       const added = feature({ "workflow.config.json": far.config });
       put(added.dir, { "settings.txt": text });
       const changed = feature({ "workflow.config.json": far.config, "settings.txt": "none\n" });
       changed.commit({ "settings.txt": text });
-      const replaced = feature({ "workflow.config.json": far.config, "settings.txt": text.replace(/\S+\n$/, "\"none\"\n") });
+      const replaced = feature({ "workflow.config.json": far.config, "settings.txt": text.replace(/\S+(\n?)$/, "\"none\"$1") });
       replaced.commit({ "settings.txt": text });
-      for (const p of [added, changed, replaced]) {
-        for (const [script, args] of WAYS(p)) {
-          const r = await started(script, args);
-          assert.match(r.out + r.err, /gitleaks found a secret/, `${script}, ${how}, ${p === added ? "new" : "changed"}`);
-        }
-      }
+      const removed = feature({ "workflow.config.json": far.config, "settings.txt": text });
+      removed.commit({ "settings.txt": text.replace(/\S+(\n?)$/, "\"none\"$1") });
+      const runs = Object.entries({ added, changed, replaced, removed }).flatMap(([kind, p]) => WAYS(p).map((way) => [kind, ...way]));
+      await Promise.all(runs.map(async ([kind, script, args]) => {
+        const r = await started(script, args);
+        assert.match(r.out + r.err, /gitleaks found a secret/, `${script}, ${how}, ${kind}`);
+      }));
     }
     assert.equal(far.asked.length, 0);
   } finally {
