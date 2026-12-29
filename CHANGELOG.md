@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `/pmx-auto` now notices every change of the git settings it relies on, not only those made while an AI works on a task.
+  - Settings that a dependency install, a check or a reviewer changes are put back too, and the morning report names them. Until now such a change stayed and nobody was told.
+  - The files in `.git/hooks` are compared and put back as well. If you change a hook yourself while a step is going, it goes back too: the report says so, and what was there is kept in the run's record on your computer.
+  - Git hooks that an install turns on, such as those of husky or lefthook, are put back without counting as a problem. The report says it in the details of the task.
+  - What changes while no code of a task runs is kept, and the report names it.
+- `/pmx-auto resume` first checks that origin is where it was when the run began. When the address, the git login settings of the repository or another remote changed, it does not go on and says what changed. When only other git settings changed, such as those in your home folder, it goes on and the report names them.
 - The secret scan before a commit or push (`scripts/check-secrets`) and the reviews you run yourself (`scripts/review`, `scripts/cross-review`) now look at the real content of the change, whatever the git settings of your computer are.
   - The checks that `/pmx-auto` keeps from the start of a run scan the commits of the task for secrets too. Until now that scan looked at no commit there, and only CI did.
   - The scan reads what CI reads. It fails, and says why, when it could not read everything: until now it could pass without having looked. A clone made without all files fetches the missing ones first, so such a scan may need the network.

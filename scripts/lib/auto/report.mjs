@@ -32,6 +32,7 @@ const asCode = (s) => `\`${cell(String(s ?? "").replaceAll("`", "'").slice(0, 12
 // A finding's title and place. Nobody can tell who wrote one that a resume found beside the kept reviews (review.mjs
 // unkeptReviews).
 const textFor = (f) => (f.id?.startsWith("unkept-") ? asCode : cell);
+export const finalName = (w) => w.final.replace(/^#+ /, "");
 export const titleOf = (f) => textFor(f)(f.title);
 const placeOf = (f) => (f.file ? ` (${textFor(f)(`${f.file}${f.line ? `:${f.line}` : ""}`)})` : "");
 
@@ -173,12 +174,13 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   // Keyed by task id; the final check's own key is empty.
   for (const [id, folders] of Object.entries(run.installCuts ?? {})) {
     const t = tasks.find((x) => x.id === id);
-    problems.push([w.installCut(t ? `${t.id} ${t.title}` : w.final.replace(/^#+ /, "")), [`${w.happened}${w.installCutWhat(cell(folders.join(", ")))}`, `${w.effect}${w.installCutEffect}`, `${w.next}${w.installCutNext}`]]);
+    problems.push([w.installCut(t ? `${t.id} ${t.title}` : finalName(w)), [`${w.happened}${w.installCutWhat(cell(folders.join(", ")))}`, `${w.effect}${w.installCutEffect}`, `${w.next}${w.installCutNext}`]]);
   }
   if (run.gitPutBack) {
-    const changed = Object.entries(run.gitPutBack).map(([name, { times, tasks: at }]) => `${cell(name)} (${w.times(times)}: ${at.join(", ")})`);
+    const changed = Object.entries(run.gitPutBack).map(([name, { times, tasks: at }]) => `${cell(name)} (${w.times(times)}: ${at.map((id) => (id === "final" ? finalName(w) : id)).join(", ")})`);
     problems.push([w.putBack, [`${w.happened}${w.putBackWhat(changed.join("; "))}`, `${w.effect}${w.putBackEffect}`, `${w.next}${w.putBackNext(`runs/${run.id}/${PUT_BACK}`)}`]]);
   }
+  if (run.gitOutside?.length) problems.push([w.gitOutside, [`${w.happened}${w.gitOutsideWhat(run.gitOutside.map(cell).join(", "))}`, `${w.effect}${w.gitOutsideEffect}`, `${w.next}${w.gitOutsideNext}`]]);
   if (run.others?.length) {
     const named = run.others.slice(0, OTHERS_SHOWN).map((c) => `${c.sha.slice(0, 7)} ${asCode(c.title)}`);
     // A merge whose answer never came may be among them.
@@ -227,6 +229,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     if (crit.length) L.push(`${w.fixed}${crit.map((f) => `${w.critical} ${publicRepo && secret(t, f) ? w.securityFinding : `${titleOf(f)}${placeOf(f)}`}${f.fixedIn ? ` → [${w.fixCommit}](${url(`commit/${f.fixedIn}`)})` : f.closed ? w.closed : w.open}`).join("; ")}`);
     L.push(w.checks(t.checks?.verify ?? "?", t.checks?.audit ?? "?", t.ci?.state ?? "?", t.round ?? 0, t.reviewers));
     if (t.codexReplaced) L.push(w.codexReplaced(cell(t.codexReplaced)));
+    if (t.hooksPutBack) L.push(w.hooksPutBack);
     if (t.status === "merged") L.push(...checkLines(t).map((l) => `${w.failedBefore}${l}`));
     const prs = [...new Set([t.pr, ...(t.mergedEarly ?? []).filter((e) => !e.base && !e.foreign).map((e) => e.pr).reverse()])]; // each brought a part of it
     if (t.status === "merged") L.push(w.tryIt(cell(t.title)));

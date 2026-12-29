@@ -25,17 +25,17 @@ import { mainCheckout } from "../mistakes.mjs";
 import { isFinished, numberOf, parseTaskLines } from "../task-records.mjs";
 import { distinctBlocks, runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
 import { copyOf, copyProblem, dropFolder, folderOf, nameSuffix, personOf, publicWords, withoutLogin } from "./copy.mjs";
-import { publish, titleOf, whyEnded } from "./report.mjs";
+import { finalName, publish, titleOf, whyEnded } from "./report.mjs";
 import { watch } from "./watch.mjs";
 import { freeze, hashDir } from "./freeze.mjs";
 import { criteriaReasons, gateReasons, MAIN_OK, openCriticals, reviewersOn, safetyFiles, same } from "./gate.mjs";
 import { acceptanceFacts, approvedCriteria, carriedCriteria, changedCriteria, criteriaFacts, mainItems } from "./criteria.mjs";
 import { notice, notify } from "./notify.mjs";
-import { dropOrigin, gh, ORIGIN_MS, originEnv, originRepo } from "./origin.mjs";
+import { dropOrigin, gh, gitSince, keepStart, ORIGIN_MS, originEnv, originRepo, startFile } from "./origin.mjs";
 import { nextTask, pairsOf, parallelOf, isOver, Turns } from "./order.mjs";
 import { personDecides } from "./person-decides.mjs";
 import { clearWaiting, droppedText, dropWaiting, namesOf, notStarted, stopAll, take, takeNext, vainOf, wait, waiting } from "./queue.mjs";
-import { beforeFile, isMark, leftChanged, MARK_FILES, ownState, publicName, SharedGit } from "./shared-git.mjs";
+import { beforeFile, hooksBeforeFile, isHookFile, isMark, leftChanged, MARK_FILES, ownState, publicName, quoted, SharedGit } from "./shared-git.mjs";
 import { approvalOf, oneLine, startRunner, statusText } from "./hook.mjs";
 import { blockLine, disputeLine, finalPlan, findingLine, givenOf, noteCodex, openElsewhere, outsideChange, rangeProblem, reviewCommit, reviewFile, reviewFiles, roundModels, roundPlan, unkeptReviews } from "./review.mjs";
 import { changedSince, dropEarlier, dropRecord, ends, keepHolds, keepState, keptState, lasting, recordRef, RUN_ID, sealedDir } from "./record.mjs";
@@ -53,6 +53,7 @@ const CI_ASKED = "GitHub asks for CI first"; // what Runner.merge returns then
 const MERGED_EARLY = "merged at another commit"; // and when somebody merged the pull request before the runner did
 // The hook's stop reason. scripts/pmx-auto stop has another one: an agent can run it, so the person is told.
 const PERSON_STOP = /^person typed /;
+const FINAL = "final"; // the final check among the tasks at work
 const POLL_MS = Number(process.env.PMX_AUTO_POLL_MS || 15_000);
 const MAIN_MS = 20 * POLL_MS; // how long main is asked for: five minutes, a short break in the network does not end a night's work
 const BEGIN_MS = 4 * POLL_MS; // the same before a start, which a person or their window waits for
@@ -488,11 +489,22 @@ function resumeState(root, dir) {
   const refuse = (why) => { throw new Error(w.resumeRefused(why)); };
   if (!RUN_ID.test(found.id)) refuse(w.recordMissing);
   const runDir = p.runDir(found.id);
-  // Cut off while leaders were at work, or stopped because the shared .git changed: as long as that is there it would be
-  // what the run goes on with. Asked first of run.json, before git reads those settings, then of the kept state.
+  // Cut off while a task's code was running, or stopped because the shared .git changed: as long as that is there it would
+  // be what the run goes on with. And origin has to be where it was when the run began, or the person's login would go
+  // elsewhere. Asked first of run.json, before git reads those settings, then of the kept state. Returns the names of the
+  // other settings that differ from the start.
   const asItWas = (run) => {
-    const names = leftChanged(root, runDir, run.gitState);
-    if (names.length) throw new Error(w.gitLeft(withoutLogin(names.join(", ")), beforeFile(runDir)));
+    const names = leftChanged(root, runDir, run);
+    const files = [names.some((n) => !isHookFile(n)) && beforeFile(runDir), names.some(isHookFile) && hooksBeforeFile(runDir)].filter(Boolean);
+    if (names.length) throw new Error(w.gitLeft(names.map((n) => quoted(withoutLogin(n))).join(", "), files.join(", ")));
+    // Once a task has begun there is nothing to go on from without a state, whatever origin says.
+    if (!sealedStates(runDir).length && (run.tasks.some(ends) || openTasks(root, run).length)) refuse(w.recordFile);
+    const hashes = startHashes(runDir, run);
+    if (!hashes.length && !existsSync(startFile(runDir))) return []; // it began before this was written down
+    const since = hashes.length === 1 ? gitSince(root, runDir, hashes[0]) : null;
+    if (!since) refuse(w.startUnknown);
+    if (since.moved.length) throw new Error(w.originMoved(since.moved.join(", "), startFile(runDir)));
+    return since.others;
   };
   asItWas(found);
   const origin = askOrigin(root, found);
@@ -500,11 +512,19 @@ function resumeState(root, dir) {
   const kept = origin ? keptState(withOrigin(root), runDir, origin.record) : { run: found, reviews: {} };
   if (!kept) refuse(w.recordFile);
   const run = allow(kept.run);
-  asItWas(run);
-  run.gitState = null;
+  const outside = asItWas(run);
+  Object.assign(run, { gitState: null, gitHooks: null });
   run.frozenDir = path.join(runDir, "frozen");
   if (!existsSync(run.frozenDir) || hashDir(run.frozenDir) !== run.frozenHash) refuse(w.frozenChanged);
-  return { run, reviews: kept.reviews, found, origin, unread: !origin };
+  return { run, reviews: kept.reviews, found, origin, outside, unread: !origin };
+}
+
+// Every hash of the values at the start (keepStart) that this computer has for a run: in run.json, which may have been
+// changed, and in the states it kept. They are all the same one.
+const sealedStates = (runDir) => (existsSync(sealedDir(runDir)) ? readdirSync(sealedDir(runDir)).map((f) => path.join(sealedDir(runDir), f)) : []);
+function startHashes(runDir, run) {
+  const kept = sealedStates(runDir).map((f) => readJson(f)?.run?.gitStart);
+  return [...new Set([run.gitStart, ...kept].filter(Boolean))];
 }
 
 const jsonAt = (cwd, ref, f) => { try { return JSON.parse(git(cwd, "show", `${ref}:${f}`).out); } catch { return null; } };
@@ -681,6 +701,7 @@ class Runner {
     this.answers = {}; // every review of this run by file (reviewFile), also those of an earlier runner process
     this.finalBefore = []; // what the reviewers of the final check had found before a resume (restore)
     this.copies = new Map(); // where the copy of each task (and "final") is now (copy)
+    this.aside = new Set(); // the tasks (and "final") in a step without a leader (beside)
     this.turns = new Turns(); // whose turn it is to be merged
     this.turnMs = TURN_MS;
     this.root = root;
@@ -697,7 +718,7 @@ class Runner {
   }
 
   get shared() {
-    return (this.sharedGit ??= new SharedGit(this.root, this.runDir));
+    return (this.sharedGit ??= new SharedGit(this.root, this.runDir, (names) => this.gitOutside(names)));
   }
 
   log(event) {
@@ -811,10 +832,14 @@ class Runner {
     if (!repo.ok) throw new Error(`gh repo view failed: ${repo.err}`);
     run.repo = JSON.parse(repo.out).nameWithOwner;
     if (this.mode === "run") {
+      run.gitStart = keepStart(this.root, this.runDir);
       if (!this.seal()) throw new Error(textOf(run.lang).runner.startRefused(this.sealProblem));
       const problem = dropEarlier(withOrigin(this.origin), path.dirname(this.runDir), run.id);
       if (problem) this.log({ event: "record-problem", problem });
-    } else this.restore(state);
+    } else {
+      this.restore(state);
+      this.gitOutside(state.outside ?? []);
+    }
     this.save();
     this.registered = true;
     this.log({ event: this.mode === "run" ? "start" : "resume", tasks: run.tasks.length });
@@ -1285,7 +1310,7 @@ class Runner {
     // verify against main itself: every check and acceptance item runs, but not the red check, which each pull request
     // already passed on its branch (a squash merge puts the criteria and the implementation in one commit, so red
     // cannot be judged across merges; live test 2026-12-14). audit-run still compares with the start of the run.
-    const checks = await frozenChecks(this.copyDir("final"), run.frozenDir, head, this.workDir("judge", "final"), run.startMain, { verifyBase: head, keepIn: this.checksDir(), checkout: this.root, person: this.person, shouldStop: () => this.stopped() });
+    const checks = await this.beside({ id: FINAL }, () => frozenChecks(this.copyDir("final"), run.frozenDir, head, this.workDir("judge", "final"), run.startMain, { verifyBase: head, keepIn: this.checksDir(), checkout: this.root, person: this.person, shouldStop: () => this.stopped() }));
     if (this.stopped()) return this.save(); // a resume does this check again
     this.installCut(checks.installCut ?? []);
     problem = checks.problem ? this.notCopied("final", checks.problem) : copied(); // again: the checks ran the branches' code
@@ -1304,8 +1329,9 @@ class Runner {
       shouldStop: () => this.stopped(),
     };
     const seats = finalPlan({ root: repo, head, run });
-    const results = await reviewCommit(ctx, seats);
+    const results = await this.beside({ id: FINAL }, () => reviewCommit(ctx, seats));
     dropFolder(this.workDir("final"));
+    if (this.gitStop) return this.save(); // a resume does this check again
     if (ctx.problem && !this.stopped()) return failed(ctx.problem, { verify: checks.verify, audit: checks.audit, results });
     const { ok, criticals, problems, auditProblem, few, secret, fix } = finalOutcome({ verify: checks.verify, audit: checks.audit, results, seats, lang: run.lang, earlier: earlier(results) });
     if (few && this.stopped()) return this.save(); // the reviewers did not get to answer: a resume does this check again
@@ -1343,7 +1369,7 @@ class Runner {
   cleanup() {
     const step = (fn) => { try { fn(); } catch (e) { this.log({ event: "cleanup-problem", problem: e.message }); } };
     step(() => { const problem = dropRecord(withOrigin(this.origin), this.run.id); if (problem) throw new Error(problem); });
-    for (const dir of [this.workDir(), this.run.frozenDir, sealedDir(this.runDir), beforeFile(this.runDir)]) {
+    for (const dir of [this.workDir(), this.run.frozenDir, sealedDir(this.runDir), beforeFile(this.runDir), hooksBeforeFile(this.runDir), startFile(this.runDir)]) {
       step(() => {
         if (!dir || !existsSync(dir)) return;
         sh("chmod", ["-R", "u+w", dir]);
@@ -1387,9 +1413,8 @@ class Runner {
         }
       }
     };
-    const { run } = this;
     const early = this.shared.begin(task.id);
-    run.gitState = this.shared.hash; // kept before the leader works, so also a resume after a cut-off knows it
+    this.noteGit(); // kept before the leader works, so also a resume after a cut-off knows it
     task.gitOwn ??= ownState(cwd);
     this.gitChanged(early);
     this.save();
@@ -1400,11 +1425,11 @@ class Runner {
     const r = await runWithLimits({ cwd, prompt, onData, settings: path.join(this.run.frozenDir, "settings.json"), resume: task.sessionId, timeoutMs: 3 * 3600_000, shouldStop: () => this.stopped(), env: { PMX_AUTO_RUN: this.run.id, PMX_AUTO_ROLE: "leader", PMX_AUTO_CI: ci ? "1" : "" } }, { shouldStop: () => this.stopped(), log: (e) => this.log({ task: task.id, ...e }) });
     // A session cut with its processes (time limit, a person's stop, or a process left holding its output).
     if (r.cut) this.log({ task: task.id, event: "leader-cut", cut: r.cut });
-    // The guard keeps the leader from changing the .git that all folders share. If it changed anyway, settings are put back;
+    // The guard keeps the leader from changing the .git that all folders share. If it changed anyway, that is put back;
     // when that is not possible the run stops, and the task is held (rounds) when only its leader can have done it. Else
     // nobody is: the person's night is not lost for a task that did nothing.
     const found = this.shared.end(task.id);
-    run.gitState = this.shared.hash;
+    this.noteGit();
     const alone = found.who.length === 1;
     r.configChanged = alone && found.names.some((n) => !isMark(n));
     r.marksChanged = alone && found.names.some(isMark);
@@ -1427,34 +1452,62 @@ class Runner {
     return r;
   }
 
-  // What SharedGit found. Settings that were put back go to the log and the report, by name only: a value may be a login.
+  // For a resume: what the steps at work now began with.
+  noteGit() {
+    Object.assign(this.run, { gitState: this.shared.hash, gitHooks: this.shared.hooksHash });
+  }
+
+  // What changed while no step of a task was at work, or while the run was stopped. It stays: by all that anybody can tell
+  // it is the person's.
+  gitOutside(names) {
+    if (!names.length) return;
+    const shown = [...new Set(names.map(publicName))].sort();
+    this.log({ event: "git-outside", names: shown });
+    this.run.gitOutside = [...new Set([...(this.run.gitOutside ?? []), ...shown])].sort();
+  }
+
+  // What SharedGit found. Settings and hooks that were put back go to the log and the report, by name only: a value may be a login.
   // What is still changed stops the run.
-  gitChanged({ names, putBack, who }) {
+  gitChanged({ names, putBack, who, why }) {
     if (putBack.length) {
       const shown = putBack.map(publicName);
       this.log({ event: "git-put-back", tasks: who, names: shown });
       const told = (this.run.gitPutBack ??= {});
       for (const name of new Set(shown)) told[name] = { times: (told[name]?.times ?? 0) + 1, tasks: [...new Set([...(told[name]?.tasks ?? []), ...who])] };
     }
-    if (names.length) this.stopForGit({ who, names });
+    if (names.length) this.stopForGit({ who, names, why });
   }
 
   // Which .git changed, and by whom when only one task was at work (SharedGit). The first reason stays: a leader that is
   // cut by this stop finds the same change.
-  stopForGit({ who, names }) {
-    const what = [names.some((n) => !isMark(n)) && "git config", names.some(isMark) && `what git shows for commits (git replace, .git/${MARK_FILES.join(", .git/")})`].filter(Boolean);
-    const reason = who.length === 1 ? `${what.join(" and ")} changed during the leader session: ${names.map(publicName).join(", ")}` : textOf(this.run.lang).runner.gitSharedChanged(who.join(", "), names.map(publicName).join(", "));
-    this.log({ ...(who.length === 1 && { task: who[0] }), event: "stop", reason });
-    if (!this.gitStop) setStop(this.dir, who.length === 1 ? `${who[0]}: ${reason}` : reason);
+  stopForGit({ who, names, why }) {
+    const { runner: w, report } = textOf(this.run.lang);
+    const what = [names.some((n) => !isMark(n) && !isHookFile(n)) && "git config", names.some(isHookFile) && "the git hooks (.git/hooks)", names.some(isMark) && `what git shows for commits (git replace, .git/${MARK_FILES.join(", .git/")})`].filter(Boolean);
+    const shown = names.map(publicName).join(", ");
+    const leader = who.length === 1 && !this.aside.has(who[0]);
+    const others = who.length === 1 ? w.gitStepChanged(who[0] === FINAL ? finalName(report) : who[0], shown) : w.gitSharedChanged(who.join(", "), shown);
+    const reason = leader ? `${what.join(" and ")} changed during the leader session: ${shown}` : others;
+    this.log({ ...(who.length === 1 && { task: who[0] }), event: "stop", reason, ...(why && { why }) });
+    if (!this.gitStop) setStop(this.dir, leader ? `${who[0]}: ${reason}` : reason);
     this.gitStop = true;
   }
 
-  // A step that runs the code of a task's branch while leaders of other tasks may be at work, and what changed in the shared
-  // .git meanwhile.
+  // A step without a leader that runs the code of a task's branch (an install, the frozen checks, the reviewers; also those
+  // of the final check), and what changed in the shared .git meanwhile. A resume after a cut-off knows it like a leader.
   async beside(task, step) {
-    const { value, found } = await this.shared.during(task.id, step);
-    this.gitChanged(found);
-    return value;
+    this.aside.add(task.id);
+    this.shared.enter(task.id);
+    this.noteGit();
+    this.save();
+    try {
+      return await step();
+    } finally {
+      const found = this.shared.end(task.id);
+      this.noteGit();
+      this.gitChanged(found);
+      this.save();
+      this.aside.delete(task.id);
+    }
   }
 
   // A new work folder for a task whose session changed the git settings of its own folder: a new one has none. The commits
@@ -1789,7 +1842,10 @@ class Runner {
       if (problem) return this.hold(task, problem);
     }
     // Also after a resume: a stop may have cut the first one.
-    const install = () => this.shared.installing(() => this.installDeps(wt, task), () => this.log({ task: task.id, event: "hooks-put-back" }));
+    const install = () => this.shared.installing(() => this.installDeps(wt, task), () => {
+      task.hooksPutBack = true;
+      this.log({ task: task.id, event: "hooks-put-back" });
+    });
     const installCut = await this.beside(task, install);
     const failures = new Map();
     // Does CI alone check this change? Read again each round from what the branch changes; the leader is told the same.
