@@ -230,6 +230,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     L.push(w.checks(t.checks?.verify ?? "?", t.checks?.audit ?? "?", t.ci?.state ?? "?", t.round ?? 0, t.reviewers));
     if (t.codexReplaced) L.push(w.codexReplaced(cell(t.codexReplaced)));
     if (t.hooksPutBack) L.push(w.hooksPutBack);
+    if (t.recordsResolved) L.push(w.recordsResolved(t.recordsResolved.files, t.recordsResolved.tasks));
     if (t.status === "merged") L.push(...checkLines(t).map((l) => `${w.failedBefore}${l}`));
     const prs = [...new Set([t.pr, ...(t.mergedEarly ?? []).filter((e) => !e.base && !e.foreign).map((e) => e.pr).reverse()])]; // each brought a part of it
     if (t.status === "merged") L.push(w.tryIt(cell(t.title)));

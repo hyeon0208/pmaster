@@ -19,6 +19,7 @@ const { onAnswer, onPrompt, statusText } = await import("../lib/auto/hook.mjs");
 const { clearStop, isStopped, paths, readJson, readLines, setStop, stateDir, writeJson } = await import("../lib/auto/state.mjs");
 const { textOf } = await import("../lib/auto/text.mjs");
 const { formatEvent } = await import("../lib/auto/watch.mjs");
+const { buildReport } = await import("../lib/auto/report.mjs");
 const { autoLine } = await import("../lib/status.mjs");
 
 const LANGS = ["ko", "en", "zh"];
@@ -414,6 +415,43 @@ test("one-merge: a task with something to fix does not wait for a turn, its lead
   await x.go();
   assert.deepEqual(states(x), { "T-1": "merged", "T-2": "merged" });
   assert.equal(x.count("T-2"), 2);
+});
+
+// ---------- a conflict only in the records of the work (T-132) ----------
+
+test("no-second-session: a task that conflicts with the one merged before it only in TASKS.md and CHANGELOG.md is merged without its leader", async () => {
+  const line = (id, mark = " ") => `- [${mark}] ${id} title of ${id} -> verify: x\n`;
+  const files = { "TASKS.md": `# Tasks\n\n## Planned\n\n${line("T-1")}${line("T-2")}\n## In Progress\n\n## Completed\n\n${line("T-0", "x")}`, "CHANGELOG.md": "# Changelog\n\n## Unreleased\n\n- Old.\n" };
+  const x = runnerFor(apart("T-1", "T-2"), async ({ task: { id }, wt, work }) => {
+    const planned = files["TASKS.md"].replace(line(id), "");
+    put(wt, "TASKS.md", planned.replace("## In Progress\n\n", `## In Progress\n\n${line(id)}\n`));
+    work();
+    put(wt, "TASKS.md", planned.replace("## Completed\n\n", `## Completed\n\n${line(id, "x")}`));
+    put(wt, "CHANGELOG.md", files["CHANGELOG.md"].replace("- Old.", `- Entry of ${id}.\n- Old.`));
+    gitIn(wt)("commit", "-qam", "done");
+  }, { p: project({ files }) });
+  const merge = x.r.merge.bind(x.r);
+  x.r.merge = async (task, head) => {
+    if (!x.run.merged.length) await until("both are reviewed", () => ["T-1", "T-2"].every((id) => x.events("reviews", id).length));
+    return merge(task, head);
+  };
+  await x.go();
+  assert.deepEqual(states(x), { "T-1": "merged", "T-2": "merged" }, x.run.tasks.map((t) => t.heldReason).join());
+  const [first, second] = x.run.merged;
+  assert.deepEqual([x.count("T-1"), x.count("T-2")], [1, 1], "no leader was asked again");
+  const onMain = (f) => spawnSync("git", ["--git-dir", x.p.origin, "show", `refs/heads/main:${f}`], { encoding: "utf8", env: plain }).stdout;
+  assert.equal(onMain("TASKS.md").replace(/\n+/g, "\n"), `# Tasks\n## Planned\n## In Progress\n## Completed\n${line(second.task, "x")}${line(first.task, "x")}${line("T-0", "x")}`);
+  assert.equal(onMain("CHANGELOG.md"), `# Changelog\n\n## Unreleased\n\n- Entry of ${second.task}.\n- Entry of ${first.task}.\n- Old.\n`);
+  assert.ok(x.events("reviews", second.task).some((e) => e.head === second.sha), "the merged commit itself was reviewed");
+  const order = x.read("order").trim().split("\n");
+  assert.ok(order.includes(`ci ${second.sha}`) && order.indexOf(`ci ${second.sha}`) < order.indexOf(`merge ${second.sha}`), "and its CI was read");
+  assert.deepEqual(x.events("records-resolved").map((e) => [e.task, e.head, e.files, e.tasks]), [[second.task, second.sha, ["CHANGELOG.md", "TASKS.md"], [second.task]]]);
+  for (const lang of LANGS) {
+    const { body } = buildReport({ ...x.run, lang }, {});
+    const said = textOf(lang).report.recordsResolved(["CHANGELOG.md", "TASKS.md"], [second.task]);
+    assert.equal(body.split(said).length, 2, `${lang}: once, for the second task only`);
+    assert.ok(said.includes("TASKS.md") && said.includes(second.task));
+  }
 });
 
 // ---------- when one fails ----------
