@@ -369,6 +369,7 @@ test("hexagonal-project: it has the code, the guides and the check of its own st
     if (f.startsWith(REFERENCE)) assert.doesNotMatch(text, /entity is also the domain class|service returns the response DTO|Do not split entity and domain|with no wrapper or adapter|passes the request DTO/, f);
   }
   assert.ok(![...files.keys()].some((f) => /architecture\/(layered|feature-layered)\//.test(f)));
+  assert.doesNotMatch(textOf(files, ".claude/skills/verify/SKILL.md"), /<domain>\/api/);
   assert.match(textOf(files, `${REFERENCE}domain/[IGNORE]_deprecated.md`), /Do not return a domain object as an API response/);
   const shared = (structure, folder) => textOf(planFiles(answers(PICKED[structure])), `${REFERENCE}${folder}/[CONTEXT]_guidelines.md`).split("\n").filter((l) => /Transactional/.test(l));
   assert.ok(shared("hexagonal", "application").length > 3);
@@ -493,6 +494,13 @@ test("hexagonal-project: a feature made of the guides' examples compiles, passes
   write(dir, "backend/src/test/kotlin/com/acme/shop/profile/ProfileExampleTest.kt", EXAMPLE_TEST);
   const [status, said] = await oneTest(dir, "com.acme.shop.profile.ProfileExampleTest", "com.acme.shop.architecture.StructureTest", "com.acme.shop.architecture.ArchitectureTest");
   assert.equal(status, 0, said);
+});
+
+test("tests-at-once: two test runs at once in one server folder wait for each other and both pass", async () => {
+  const dir = path.join(tmp(), "shop");
+  writeFiles(dir, planFiles(answers(PICKED.hexagonal)));
+  const both = await Promise.all(["HexagonalFixtureTest", "StructureTest"].map((name) => oneTest(dir, `com.acme.shop.architecture.${name}`)));
+  for (const [status, said] of both) assert.equal(status, 0, said);
 });
 
 test("structure-absent-unchanged: an update adds no structure, keeps a chosen one, and leaves the server code and guides", () => {

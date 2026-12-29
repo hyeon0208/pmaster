@@ -79,7 +79,7 @@
   "protected-table.test.mjs": 26,
   "prove-check-flaky.test.mjs": 4,
   "prove-check.test.mjs": 19,
-  "readable-code.test.mjs": 123,
+  "readable-code.test.mjs": 142,
   "record-secret-scan.test.mjs": 31,
   "records-cleanup-fixes.test.mjs": 16,
   "records-cleanup.test.mjs": 34,
