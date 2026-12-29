@@ -15,6 +15,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSy
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { designFolder } from "./apps.mjs";
+import { clip } from "./task-records.mjs";
 import { activeState } from "./task-state.mjs";
 
 const KINDS = [
@@ -23,7 +24,7 @@ const KINDS = [
 ];
 // The kinds of wiki page, one folder each. overview.md, the service at a glance, is in none of them.
 const WIKI = "docs/wiki";
-const WIKI_KINDS = ["policy", "features", "screens", "architecture", "operations", "decisions", "lessons"];
+export const WIKI_KINDS = ["policy", "features", "screens", "architecture", "operations", "decisions", "lessons"];
 const WIKI_PLACE = new RegExp(`^(overview|(${WIKI_KINDS.join("|")})/[^/]+)\\.md$`);
 const WIKI_RULE = `${WIKI}/overview.md or ${WIKI}/<kind>/<english-name>.md, with <kind> one of ${WIKI_KINDS.join(", ")}`;
 const MAX_LINE = 150; // a wiki page's description: the ones with paths are in every session
@@ -122,10 +123,12 @@ const PLACE_DIRS = ["product", "frontend/design", "design"];
 // The files the places are told from. Files git ignores do not count: a clone (CI) would not have them and find the index
 // out of date. New files not added yet count, like a new topic. Outside a git repository: every file.
 export function placeFiles(root) {
+  return notIgnored(root, PLACE_DIRS) ?? PLACE_DIRS.flatMap((dir) => projectFiles(root, dir));
+}
+function notIgnored(root, dirs = []) {
   const { GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, ...env } = process.env; // set inside git hooks
-  const r = spawnSync("git", ["ls-files", "-z", "-co", "--exclude-standard", "--", ...PLACE_DIRS], { cwd: root, encoding: "utf8", env, maxBuffer: 64 * 1024 * 1024 });
-  if (r.status !== 0) return PLACE_DIRS.flatMap((dir) => projectFiles(root, dir));
-  return r.stdout.split("\0").filter((f) => f && existsSync(path.join(root, f)));
+  const r = spawnSync("git", ["ls-files", "-z", "-co", "--exclude-standard", "--", ...dirs], { cwd: root, encoding: "utf8", env, maxBuffer: 64 * 1024 * 1024 });
+  return r.status === 0 ? r.stdout.split("\0").filter((f) => f && existsSync(path.join(root, f))) : null;
 }
 
 const LABELS = {
@@ -266,6 +269,45 @@ function recordErrors(d) {
   return errors;
 }
 
+// What the links and pictures of a page point to, as written: [..](x) and "[name]: x", not those in code or comments.
+export function linksOf(text) {
+  const prose = [];
+  let fence = null;
+  for (const line of text.split(/\r?\n/)) {
+    const mark = /^[\s>]*(?:(?:[-*+]|\d+[.)])\s+)*(`{3,}(?=[^`]*$)|~{3,})\s*(.*)$/.exec(line);
+    if (fence) { if (mark?.[1].startsWith(fence) && !mark[2]) fence = null; } else if (mark) fence = mark[1];
+    else prose.push(line);
+  }
+  const bare = prose.join("\n").replace(/(?<![\\`])(`+)(?!`)(?:(?!\n\s*\n)[\s\S])*?(?<!`)\1(?!`)/g, "").replace(/<!--[\s\S]*?-->/g, "");
+  const inline = /(?<!\\)\]\(\s*(?:<([^<>\n]*)>|((?:[^\s()<>]|\([^\s()]*\))+))(?=\s*\)|\s+["'(])/g;
+  const reference = /^ {0,3}\[(?!\^)[^\]\n]+\]:\s*(?:<([^<>\n]*)>|(\S+))/gm;
+  return [inline, reference].flatMap((re) => [...bare.matchAll(re)].map((m) => m[1] ?? m[2]));
+}
+
+// The file or folder of the project that a link on a page points to, or null: a web address, a heading of the page itself,
+// a path from the top of the site, a place outside the project.
+export function linkTarget(page, link) {
+  if (/^([a-z][a-z0-9+.-]*:|[#?/]|$)/i.test(link)) return null;
+  let file = link.replace(/[?#].*$/, "");
+  try { file = decodeURIComponent(file); } catch {} // a % that is no code stands for itself
+  const rel = path.posix.join(path.posix.dirname(page), file).replace(/\/$/, "");
+  return rel === "." || rel === ".." || rel.startsWith("../") ? null : rel;
+}
+
+// The links of wiki pages to files that a clone would not have: { page, link }. Told by the names git has and does not
+// ignore, not by the disk: a link to docs/raw/ or with another case works on one computer and not on the next. Below a
+// submodule or a linked folder git names nothing, so any link into it is right.
+export function brokenLinks(root) {
+  const links = collectDocs(root).filter((d) => d.kind === "wiki").flatMap((d) =>
+    linksOf(readFileSync(path.join(root, d.rel), "utf8")).map((link) => ({ page: d.rel, link, target: linkTarget(d.rel, link) })).filter((l) => l.target));
+  if (!links.length) return [];
+  const names = notIgnored(root)?.map((f) => f.replace(/\/$/, "").normalize());
+  const files = new Set(names), folders = new Set(names?.flatMap(parents));
+  const there = names ? (rel) => files.has(rel) || folders.has(rel) || parents(rel).some((dir) => files.has(dir)) : (rel) => exactExists(root, rel);
+  return links.filter((l) => !there(l.target.normalize())).map(({ page, link }) => ({ page, link }));
+}
+const parents = (rel) => rel.split("/").slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join("/"));
+
 // Topics that are gone since `before` ([{ rel, text }], the topics at the commit to compare with) without all their paths:
 // each file an entry named must be named by a wiki page, or by a path that a topic got since. A path a topic had all along
 // does not count: that code asked for one doc more. Told by files, not by the words of the entry, so a topic can be split
@@ -298,6 +340,7 @@ export function docErrors(root) {
         if (!files.some((f) => matches(f, p))) errors.push(`${d.rel}: paths entry ${p} matches no file. Fix it to point at the current code.`);
       }
     }
+    for (const { page, link } of brokenLinks(root)) errors.push(`${page}: link ${clip(link)} leads to no file that is in git, or to one with other upper and lower case. Point it at the file as it is named now, or take the link out.`);
     const want = indexText(root);
     const blocked = indexBlocker(root);
     const have = !blocked && exactExists(root, INDEX) ? readFileSync(path.join(root, INDEX), "utf8") : null;

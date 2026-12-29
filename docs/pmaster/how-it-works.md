@@ -48,7 +48,7 @@ Only `pmx-run` is model-invocable. The stage skills have `disable-model-invocati
 | `docs/topics/<name>.md` | how a part works now, for what was not moved to the wiki yet |
 | `docs/adr/NNNN-<title>.md` | why something was chosen; not edited, replaced by a new record |
 | `docs/wiki/index.md` | generated list of every page and decision, and where policy, glossary, screens and plans are (`npm run docs:index`); `/pmx-ask <question>` answers from it |
-| `docs/raw/` | originals of documents a person gave to file in the wiki; not in git. `/pmx-wiki <file or text>` (or "file this in the wiki") shows new pages, changed pages and conflicts, and writes after the approval. `/pmx-wiki start` makes the first pages of a service that is already there from its code and docs: it lists them, a person picks |
+| `docs/raw/` | originals of documents a person gave to file in the wiki; not in git. `/pmx-wiki <file or text>` (or "file this in the wiki") shows new pages, changed pages and conflicts, and writes after the approval. `/pmx-wiki start` makes the first pages of a service that is already there from its code and docs: it lists them, a person picks. `/pmx-wiki check` shows what contradicts, what may be older than its code (`node scripts/lib/wiki-check.mjs`), broken links and subjects without a page; a broken link also fails `npm run check:docs` |
 | `docs/pmaster/` | how to use pmaster, apart from the docs of the service; an update of pmaster brings it up to date |
 | `TASKS.md` | what to do next |
 | `product/features/<slug>/progress.md` | the record of one feature: attempts, approvals, stops |

@@ -45,5 +45,6 @@ paths:
 - Draw a flow with mermaid.
 - End with where it came from: the paths of the plans, records or documents it was made from. For a document a person gave, its name and the date it was received: the original is in `docs/raw/`, which git ignores (`.claude/skills/pmx-wiki/SKILL.md`).
 - No secrets, no personal data, and no details of a security problem that is not fixed.
+- A last line such as `Compared with the code: 2026-12-30 (546e4e4046d6)` says that someone read the page against its code at that commit and it was still right. `node scripts/lib/wiki-check.mjs` prints the line and lists the pages whose code changed after them. Write it only after reading that code; `/pmx-wiki check` does the whole check.
 
-`npm run check:docs` fails on a page in the wrong place, broken front matter, a path that matches nothing, a moved topic doc whose `paths` were left out, and an index that is out of date. The rest is up to whoever writes and reviews the page.
+`npm run check:docs` fails on a page in the wrong place, a link to a file that is not there, broken front matter, a path that matches nothing, a moved topic doc whose `paths` were left out, and an index that is out of date. The rest is up to whoever writes and reviews the page.

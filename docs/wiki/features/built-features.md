@@ -34,5 +34,6 @@ pmaster의 기능마다 무엇을, 왜 더했고, 무엇이 나왔나. 만든 �
 | wiki-ingest (T-140) | `/pmx-wiki`, `AGENTS.md`와 `pmx-run`의 줄, `.gitignore`의 pmaster 블록에 `/docs/raw/`, `docs/adr/0031` | 사람이 가진 기획안이나 정책은 AI가 보는 곳에 없었고, 읽지 않고 베껴 넣으면 옛 규칙과 비밀이 딸려 온다 | 새 페이지, 바뀔 페이지, 서로 다른 내용을 먼저 보여 주고, 승인 전에는 아무것도 쓰지 않으며, 새 검토자가 페이지를 원본과 견준다 |
 | wiki-in-services (T-141) | pmaster 사용법을 `docs/pmaster/`로 옮김(뭐라고 말하거나 치나를 적은 `README.md`와 설정 문서의 번역을 더함), `/pmx-wiki start`, 업데이트의 옮기기와 알림, `docs/adr/0061` | 서비스의 `docs/`에 pmaster 설명이 섞여 있었고, 연결한 프로젝트에는 사용법이 거의 없었으며, 이미 있는 서비스의 위키는 비어 있었다 | 모든 프로젝트가 사용법을 자기 언어 하나로 받고, 질문은 두 곳을 나눠 찾는다. 첫 페이지는 사람이 목록에서 고른 것만 쓴다 |
 | wiki-task-end (T-135) | `scripts/lib/verify/wiki-record.mjs`, `task:` 줄의 작업 종류, `progress.md`의 `wiki:` 줄, `docs/adr/0065` | 문서를 고치라는 지침은 있었지만 빠뜨려도 아무도 몰랐고, 위키가 낡으면 질문에 틀린 답을 한다 | 끝난 기능·버그 작업에 고친 페이지나 이유가 없으면 verify가 실패한다. 종류를 적지 않은 작업은 알리기만 한다 |
+| wiki-lint (T-136) | `scripts/lib/wiki-check.mjs`, `/pmx-wiki check`, `check:docs`의 위키 링크 검사, 페이지 끝의 "코드와 견줌" 줄, `docs/adr/0066` | 작업을 끝낼 때만 보면 이미 어긋난 페이지와 아무도 쓰지 않은 주제를 찾지 못한다 | 사람이 부르면 서로 다른 내용, 낡았을 수 있는 페이지, 끊어진 링크, 없는 주제를 보여 주고 고른 것만 고친다. 끊어진 링크는 PR에서 막힌다 |
 
 원본: `docs/project/features.md`(영어. 2026-12-26에 한국어로 옮김)

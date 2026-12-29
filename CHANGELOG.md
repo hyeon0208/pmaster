@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `/pmx-wiki check` (or "check the wiki") looks over the service wiki. It shows pages that contradict each other, the policy or the code, pages that may be older than their code, broken links, and subjects without a page. It changes nothing before you pick what to fix.
+  - `node scripts/lib/wiki-check.mjs` lists alone, in a moment, what a command can count: pages whose code changed after them, broken links, and finished features that no page names. It never fails a build.
+  - A page that is still right gets one last line with the day and the commit it was compared with. It leaves the list until its code changes again.
+  - **`npm run check:docs` now fails on a wiki page with a link to a file that is not there.** Fix such links once after the update. A link into a folder that git ignores (`docs/raw/`), or with other upper and lower case, counts as broken too: it works on one computer only. Headings in a link (`page.md#heading`) and web addresses are not checked.
 - `scripts/verify` now asks every finished feature and bug task which wiki pages it changed. The AI writes one line in the feature's `progress.md`: `wiki: <page>, <page>`, or `wiki: none, <why>`. Until now nothing noticed when a change left the wiki behind.
   - The named pages must exist and must have changed in the same work. Decision records, `product/PRODUCT.md`, `product/GLOSSARY.md` and topic docs count too.
   - The kind of a task stands on its `task:` line: `(feature)`, `(bug)`, `(refactor)` or `(other)`. Only the first two are asked. A task you began before this update has no kind, so it is not stopped; verify only notes it.
