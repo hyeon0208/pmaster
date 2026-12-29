@@ -7,6 +7,9 @@ const COMPONENTS = 'src/components may import only *-actions.ts from src/server.
 const REPOSITORY = 'A *-repository.ts is called only by a service of its own feature (*-service.ts). Call that service instead.'
 const APP = 'From src/server, src/app may import only *-service.ts, *-actions.ts and src/server/auth (not its repository). Call a service.'
 
+const ACTION = 'From src/server, an *-actions.ts may import only *-service.ts, other *-actions.ts and src/server/auth (not its repository). Call a service: it checks permission.'
+const DATABASE = 'Only a *-repository.ts and src/server/auth may import src/server/db. Put the query in a *-repository.ts and call it through the *-service.ts of its feature.'
+
 const el = (type, captured) => ({ element: { type, ...(captured && { captured }) } })
 const file = (categories) => ({ file: { categories } })
 const EXT = '{js,jsx,mjs,cjs,ts,tsx,mts,cts}'
@@ -60,8 +63,14 @@ export const boundariesConfig = {
           { from: [el('app'), file('entry')], disallow: { to: el('server') }, message: APP },
           { from: [el('app'), file('entry')], allow: { to: [file('service'), file('actions'), el('server', { feature: 'auth' })] } },
           { from: [el('app'), file('entry')], disallow: { to: file('repository') }, message: APP },
+          { from: el('server'), disallow: { to: el('server', { feature: 'db' }) }, message: DATABASE },
+          { from: [file('repository'), el('server', { feature: 'auth' }), el('server', { feature: 'db' })], allow: { to: el('server', { feature: 'db' }) } },
+          { from: file('service'), disallow: { to: el('server', { feature: 'db' }) }, message: DATABASE },
           { from: el('server'), disallow: { to: file('repository') }, message: REPOSITORY },
           { from: file('service'), allow: { to: { ...el('server', { feature: '{{from.element.captured.feature}}' }), ...file('repository') } } },
+          { from: file('actions'), disallow: { to: el('server') }, message: ACTION },
+          { from: file('actions'), allow: { to: [file('service'), file('actions'), el('server', { feature: 'auth' })] } },
+          { from: file('actions'), disallow: { to: file('repository') }, message: ACTION },
           { disallow: { to: file('test') }, message: 'Do not import a test file: these rules do not check what it imports.' },
         ],
       },

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- In a new Next.js project, lint now stops a Server Action that skips the service, where permission is checked. Until now an `*-actions.ts` could import the database directly and pass, while the same import in a `route.ts` failed.
+  - Only a `*-repository.ts` and `server/auth` may import `server/db`. A service, or a file with another name between the action and the database, may not either.
+  - An action may import from `server` what a `route.ts` may: services, other actions and `server/auth`. Calling another server goes through a service too. The error says what to call instead.
+  - Lint sees only imports. It does not know whether the service checks permission.
+  - **Projects you already have stay as they are**: an update does not change their lint rules or guides.
 - A new project can now have its server code split by role (`layered`: `controller/`, `service/`, `repository/`, `domain/`, `dto/`), not only by feature and then role. The setup screen suggests it for a small service, and `/pmx-start` and an answers file (`"structure": "layered"`) can pick it too. The project gets the code, the guides and the check of the picked structure only, so the AI does not mix them.
   - The server tests of a new project fail when a file is in a wrong folder or a controller, service, entity or repository is in the folder of another role, and say where to move it.
   - `workflow.config.json` keeps the choice as `structure` of the server app. It is a record: changing it later moves no code.

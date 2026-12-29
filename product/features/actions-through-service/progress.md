@@ -13,3 +13,8 @@ T-152: Next.js의 액션이 서비스와 권한 확인을 건너뛰고 데이터
 - 2026-12-29 review: plan 2 reviewers, 10 findings (9 fixed)
 - 2026-12-29 approved: intent and acceptance (3 items) by 자율 작업
 - 2026-12-29 red: 기준 3개가 모두 뜻한 까닭으로 실패함(규칙이 없어 통과하거나 다른 글이 나옴, 문서에 규칙이 없음)
+- 2026-12-29 구현 → 기준 3개 통과 (human interventions: 0, none)
+- 2026-12-29 verify: Next.js 틀의 lint와 테스트 49개, `stack-structure`(새 틀의 `next build` 포함), `nextjs-adopt`, `stack-neutral-guidance`, `app-new-project`, `check:docs`, `check:config` 통과. 실제 틀의 설정으로 액션이 `server/integrations`를 가져오면 실패하는 것도 봄 (human interventions: 0, none)
+- 2026-12-29 self-correct: nothing due
+- 2026-12-29 확인 못 함: 실제 데이터베이스와 인증 라이브러리를 넣은 앱으로는 돌리지 않음(틀에 아직 없음). 테스트는 같은 자리의 빈 파일로 봄
+- 2026-12-29 확인 못 함: 전체 테스트는 PR의 CI가 돌림
