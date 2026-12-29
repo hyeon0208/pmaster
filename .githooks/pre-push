@@ -4,6 +4,9 @@
 # (PMX_AUTO_RUN) never pushes them: only its runner merges, and its git runs no hooks. An allowed push must be a
 # fast-forward: a force push to main or dev is always refused. Also blocks pushes whose new commits contain secrets.
 # CI runs the secret scan again for pushes made with --no-verify, and branch protection refuses force pushes on GitHub.
+# The commits themselves, as the push sends them, not what git replace or .git/info/grafts show for them here (the same as
+# REAL_COMMITS in scripts/lib/verify/git.mjs).
+export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none
 root="$(git rev-parse --show-toplevel)"
 zero=0000000000000000000000000000000000000000
 while read -r _ local_sha remote_ref remote_sha; do
