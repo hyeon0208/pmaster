@@ -59,7 +59,7 @@ export function ciJudges(root, cfg) {
 
 // The checks of pmaster's own CI, by the names of their jobs.
 export const REQUIRED_CHECKS = ["Verify (scripts/verify)", "Scan secrets"];
-// The protection rule that pmx-init --github sets, as GitHub's API takes it. checks: the ones a pull request has to pass.
+// The protection rule that scripts/pmx-config github sets, as GitHub's API takes it. checks: the ones a pull request has to pass.
 export function protectionBody(withPullRequest, checks = REQUIRED_CHECKS) {
   return {
     required_status_checks: withPullRequest && checks.length ? { strict: false, contexts: checks } : null,

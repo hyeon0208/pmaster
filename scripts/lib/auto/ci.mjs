@@ -169,13 +169,27 @@ export function checksAt(git, wt, ref) {
   return REQUIRED_CHECKS.filter((name) => names.includes(name));
 }
 
+// What gh or git said, in one line.
+export const firstLine = ({ out, err }) => (err || out).split("\n")[0].replace(/^gh: /, "") || "no answer";
+
+// The account that gh uses: { login, scopes }, or { isLoggedOut } or { said } (what GitHub answered) when it is not known.
+// scopes: null for a token that does not tell them. gh auth status would answer for every account and host it knows.
+// ask: the gh of the caller, (folder, ...args) => { ok, out, err }. A gh that is not installed says nothing at all.
+export function accountOf(ask, root) {
+  const user = ask(root, "api", "user", "-i", "--jq", ".login");
+  if (!user.ok && (/HTTP 401|gh auth login|ENOENT/.test(user.err) || !(user.err || user.out))) return { isLoggedOut: true };
+  if (!user.ok) return { said: firstLine(user) };
+  const scopes = /^x-oauth-scopes:(.*)$/im.exec(user.out)?.[1].trim();
+  return { login: user.out.split("\n").at(-1), scopes: scopes ? scopes.split(",").map((x) => x.trim()) : null };
+}
+
 // What GitHub's rules ask of a branch: { pr, checks, contexts, approvals, onlyBlocks, read, why, said }. contexts: the names
 // of the required checks. approvals: how many a person has to give. onlyBlocks: the one rule blocks force pushes and deletion and asks nothing else (protectionBody(false)).
 // read: both places that hold rules answered. why: how come something is not asked: "none" (no rule), "partial" (a rule
 // without it), "plan" (a private repository of this plan cannot have one) or "unread" (nobody knows; said: what GitHub said).
 export function branchRules(gh, root, repo, branch) {
   const rules = gh(root, "api", `repos/${repo}/rules/branches/${branch}`);
-  // Classic branch protection (what pmx-init --github sets) is not in the rules API.
+  // Classic branch protection (what scripts/pmx-config github sets) is not in the rules API.
   const classic = gh(root, "api", `repos/${repo}/branches/${branch}/protection`);
   const parsed = (r) => {
     try {

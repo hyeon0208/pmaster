@@ -82,10 +82,11 @@ GitHub의 규칙이 없어도 시작한다. `ci.mjs`의 `branchRules`가 규칙�
 |---|---|---|
 | 한쪽에라도 있음 | | ✓ |
 | 규칙은 있지만 그것이 없음 | `partial` | `?`, 무엇이 빠졌는지 |
-| 404 `Branch not protected` | `none` | `?`, [`scripts/pmx-config github`](github-setup.md)와, 붙여 넣을 명령(`protectionBody`: `pmx-init --github`와 같은 규칙, main에 있는 검사만) |
+| 404 `Branch not protected` | `none` | `?`, [`scripts/pmx-config github`](github-setup.md)와, 붙여 넣을 명령(`protectionBody`: 그 명령이 거는 것과 같은 규칙, main에 있는 검사만) |
 | 403 `Upgrade to GitHub` | `plan` | `?`, 이 요금제로는 걸 수 없음 |
 | 그 밖 | `unread` | `?`, GitHub가 한 말 |
 
+- 로그인과 `workflow` 권한은 `gh`가 지금 쓰는 계정만 본다(`ci.mjs`의 `accountOf`). 로그인이 없으면 `gh auth login`, GitHub가 답하지 않으면 그 답과 함께 ✗다. 권한을 알려 주지 않는 토큰(fine-grained)이면 `workflow` 권한은 `?`이고 시작은 된다.
 - 사람의 PR 승인이 필수이면 ✗다. 한쪽이라도 읽지 못했으면 필수가 아니라고 하지 않고 `?`다.
 - 규칙은 저장소의 기본 브랜치가 아니라 실행기가 머지하는 `main`(`MERGED_INTO`)의 것을 묻는다.
 - 기본 브랜치 이름이 비어 있으면 아직 push하지 않은 저장소다: ✗ 한 줄만 내고 규칙은 묻지 않는다.

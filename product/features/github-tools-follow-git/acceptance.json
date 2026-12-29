@@ -1,0 +1,79 @@
+{
+  "feature": "github-tools-follow-git",
+  "items": [
+    {
+      "id": "mcp-follows-git-settings",
+      "description": "GitHub MCP 도구는 git push, gh pr create, gh pr merge와 같은 설정을 따른다",
+      "steps": [
+        "git.autoPush가 false면 create_branch, create_pull_request, create_pull_request_with_copilot, assign_copilot_to_issue, update_pull_request_branch, push_files, create_or_update_file, delete_file을 막는다",
+        "git.autoPush가 true면 작업 브랜치의 create_branch와 main으로 가는 create_pull_request는 통과하고, main이나 dev라는 이름의 create_branch는 막는다",
+        "파일을 올리거나 지우는 셋과 update_pull_request_branch는 git.autoPush가 true여도 막고 git push를 쓰라고 알린다. create_gist도 막는다",
+        "merge_pull_request와 enable_pull_request_auto_merge는 needPR, autoPush, autoMerge가 무엇이든 막는다",
+        "자율 작업의 리더 세션에서는 모두 막는다"
+      ],
+      "verify": "node --test --test-name-pattern '^mcp-follows-git-settings:' scripts/test/github-tools-follow-git.test.mjs"
+    },
+    {
+      "id": "other-tools-pass",
+      "description": "GitHub 도구라도 읽기와 이슈는 막지 않고, 이름만 같은 다른 서버의 도구도 막지 않는다",
+      "steps": [
+        "git.autoPush가 false일 때 GitHub MCP의 get_file_contents, list_commits, create_issue, add_issue_comment, fork_repository가 통과한다",
+        "owner와 repo를 받지 않는 다른 서버의 delete_file과 create_branch가 통과하고, 같은 이름을 owner와 repo로 부르면 막는다"
+      ],
+      "verify": "node --test --test-name-pattern '^other-tools-pass:' scripts/test/github-tools-follow-git.test.mjs"
+    },
+    {
+      "id": "gh-follows-git-settings",
+      "description": "gh와 gh api로 올리고, PR을 열고, 머지하고, 보호 규칙을 바꾸는 것은 어떻게 적든 MCP와 같은 규칙을 따른다",
+      "steps": [
+        "git.autoPush가 true여도 contents, git/blobs, git/trees, git/commits, git/tags에 쓰는 것과 GraphQL createCommitOnBranch를 막는다",
+        "git.autoPush가 true면 작업 브랜치의 git/refs 만들기와 지우기는 통과하고, main과 dev, 강제로 옮기기, 읽을 수 없는 브랜치는 막는다",
+        "git.autoPush가 false면 git/refs를 지우는 것, gh pr new, gh pr revert, gh agent-task create, GraphQL로 브랜치를 만들거나 PR을 여는 것도 막는다",
+        "gh pr update-branch, 대상 저장소를 적은 gh repo sync, gh api의 merge-upstream과 브랜치 이름 바꾸기, gh gist create는 git.autoPush가 true여도 막는다",
+        "머지와 보호 규칙은 -X의 모든 꼴, 저장소 번호 주소, 셸이 채우는 주소, GraphQL에서도 막는다",
+        "주소를 통째로 변수에 담고 content, sha, head, merge_method를 적은 쓰기를 막는다",
+        "고치기 전에 막던 gh api 쓰기(주소, 방법, git.autoPush의 표)를 그대로 막는다"
+      ],
+      "verify": "node --test --test-name-pattern '^gh-follows-git-settings:' scripts/test/github-tools-follow-git.test.mjs"
+    },
+    {
+      "id": "words-do-not-decide",
+      "description": "PR 줄 댓글을 다는 것과, 글이나 필드에 낱말만 든 호출은 막지 않는다",
+      "steps": [
+        "git.autoPush가 false일 때 gh api로 pulls/3/comments에 댓글을 달고 답하는 것이 통과한다",
+        "본문에 /merge, /contents, /rulesets, mergePullRequest, refs/pmx-auto가 든 이슈 댓글이 통과한다",
+        "-X GET과 함께 필드를 준 읽기가 통과한다",
+        "pulls/3/reviews에 쓰는 것은 git.autoPush가 false면 계속 막는다"
+      ],
+      "verify": "node --test --test-name-pattern '^words-do-not-decide:' scripts/test/github-tools-follow-git.test.mjs"
+    },
+    {
+      "id": "person-only-repository",
+      "description": "저장소를 다른 주인에게 넘기는 것과 gh의 별칭을 만드는 것은 AI가 하지 못한다",
+      "steps": [
+        "git.autoPush가 true여도 gh api로 transfer에 쓰는 것, gh alias set, gh alias import를 막는다",
+        "gh alias list, gh repo fork, gh repo rename, gh repo archive는 통과한다"
+      ],
+      "verify": "node --test --test-name-pattern '^person-only-repository:' scripts/test/github-tools-follow-git.test.mjs"
+    },
+    {
+      "id": "check-reads-the-account-in-use",
+      "description": "scripts/pmx-auto check는 지금 쓰는 GitHub 계정만 보고 로그인과 권한을 판단한다",
+      "steps": [
+        "쓰지 않는 다른 계정의 로그인이 만료되어도 로그인과 workflow 권한이 ✓다",
+        "로그인되어 있지 않으면 ✗와 gh auth login이 보인다. GitHub가 답하지 않으면 ✗와 GitHub가 한 말이 보인다",
+        "workflow 권한이 없으면 ✗, 권한을 알려 주지 않는 토큰이면 ?이고 세 언어 모두 까닭이 보인다. ?는 시작을 막는 항목에 들지 않는다"
+      ],
+      "verify": "node --test --test-name-pattern '^check-reads-the-account-in-use:' scripts/test/github-tools-follow-git.test.mjs"
+    },
+    {
+      "id": "one-way-to-github",
+      "description": "scripts/pmx-init --github는 사람이 쳐도 아무것도 만들지 않고 scripts/pmx-config github를 알려 준다",
+      "steps": [
+        "답 파일과 --github octo/shop --yes로 치면 2로 끝나고 폴더도 저장소도 생기지 않는다",
+        "나온 글에 scripts/pmx-config github가 있고, 사용법에는 --github가 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^one-way-to-github:' scripts/test/github-tools-follow-git.test.mjs"
+    }
+  ]
+}

@@ -63,7 +63,7 @@
           ]
         },
         "needPR": {
-          "description": "true: work reaches mergeInto only through a pull request a person merges (pmx-init --github also makes GitHub require one). false: a person merges the feature branch locally (git merge --ff-only) and pushes.",
+          "description": "true: work reaches mergeInto only through a pull request a person merges (scripts/pmx-config github also makes GitHub require one). false: a person merges the feature branch locally (git merge --ff-only) and pushes.",
           "type": "boolean",
           "default": false
         },
