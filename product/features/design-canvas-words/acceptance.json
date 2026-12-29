@@ -1,0 +1,25 @@
+{
+  "feature": "design-canvas-words",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "dcw-screen",
+      "description": "새 프로젝트를 만드는 화면은 세 언어 모두 디자인 단계를 디자인 캔버스라고 말한다 (고치기 전: 기능마다 따로 있던 디자인 페이지라고 말함)",
+      "steps": [
+        "한국어, 영어, 중국어로 마법사를 처음부터 마지막 확인까지 진행함",
+        "폴더를 보여 주는 화면의 design/ 줄, 함께 켜진다는 안내, 마지막 확인의 디자인 줄이 각각 디자인 캔버스라고 말함",
+        "지나온 모든 화면과 디자인 답의 이름에 디자인 페이지라는 말이 없음"
+      ],
+      "verify": "node --test --test-name-pattern '^dcw-screen' scripts/test/no-design-question.test.mjs"
+    },
+    {
+      "id": "dcw-start",
+      "description": "/pmx-start 대화도 디자인 단계를 디자인 캔버스라고 말한다",
+      "steps": [
+        "스킬이 design/ 폴더와 design의 값 ai를 디자인 캔버스로 설명함",
+        "스킬에 디자인 페이지라는 말이 없음"
+      ],
+      "verify": "node --test --test-name-pattern '^dcw-start' scripts/test/no-design-question.test.mjs"
+    }
+  ]
+}

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `pmx-init` and `/pmx-start` now call the design step the design canvas, in all three languages, like the docs do. They still said "design page". The `design` setting and the project you get stay the same.
 - `/pmx-auto` no longer counts a reviewer that could not look at the change. When every tool call that looks at the commit was refused, for example by a hook, the answer does not count and cannot close an earlier finding.
   - The seat is reviewed once more. When that one is refused too, the AI that made the change hears which calls were refused and why. If this happens in three rounds, the task is held.
   - A critical finding in such an answer still blocks the merge.
