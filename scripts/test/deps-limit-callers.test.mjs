@@ -99,6 +99,7 @@ test("deps-runner: the frozen checks go on after a cut install, and the leader i
   const p = project();
   exe(path.join(p.frozen, "scripts", "verify"), "#!/bin/bash\nfor i in $(seq 100); do echo \"a line of a check that says a lot, so that its output is far over 4000 characters: $i\"; done\necho 'verify: INCONCLUSIVE'\nexit 2\n");
   exe(path.join(p.frozen, "scripts", "audit-run"), "#!/bin/bash\nexit 0\n");
+  exe(path.join(p.frozen, "scripts", "check-secrets"), "#!/bin/bash\nexit 0\n");
   const npm = fakeTool("npm", "hang");
   const start = Date.now();
   const checks = await withEnv({ PATH: npm.path, PMX_DEPS_LIMIT_SEC: "2" }, () => frozenChecks(p.dir, p.frozen, p.head, path.join(tempDir("dl-judge-"), "wt"), p.head, { keepIn: tempDir("dl-checks-") }));

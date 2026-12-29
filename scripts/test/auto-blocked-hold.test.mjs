@@ -81,7 +81,7 @@ function runnerFor(tasks, play, prompts = []) {
   process.env.FAKE_LOGS = logs;
   const frozen = path.join(paths(stateDir(repo.dir)).runDir(RUN), "frozen");
   exe(path.join(frozen, "scripts", "verify"), `#!/bin/bash\necho ran >> "${logs}/verify"\n[ -e "${logs}/fail" ] && echo "verify: NOT VERIFIED" || echo "verify: VERIFIED"\n`);
-  for (const f of ["audit-run", "worktree-deps"]) exe(path.join(frozen, "scripts", f), "#!/bin/bash\nexit 0\n");
+  for (const f of ["audit-run", "worktree-deps", "check-secrets"]) exe(path.join(frozen, "scripts", f), "#!/bin/bash\nexit 0\n");
   // autoMerge off: the merge gate sends back whatever the leader did, so no test depends on a merge.
   const run = { id: RUN, status: "running", words: "w", reviewers: "1", lang: "en", tasks, merged: [], autoMerge: false, mainCi: "success", repo: "o/r", frozenDir: frozen, frozenHash: hashDir(frozen) };
   const r = new Runner(repo.dir, "resume");

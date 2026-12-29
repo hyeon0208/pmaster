@@ -17,3 +17,8 @@ T-082: 견줄 기준을 찾지 못한 검사가 통과로 나오지 않게 함.
 - 2026-12-29 approved: acceptance (bug, 4 items) by 자율 작업
 - 2026-12-29 approved: intent and acceptance (4 items) by 자율 작업
 - 2026-12-29 red: 테스트 12개(항목 4개) 모두 실패 확인. verify는 VERIFIED, prove-check는 PROVEN이라 하고, 강제 push가 지나가고, 리더가 커밋한 비밀 값이 머지됨
+- 2026-12-29 fix: `whyNoBase`(verify, prove-check), pre-push의 두 변수, 실행기의 `notToPush`를 모든 작업으로 넓힘. 가짜 프로젝트의 테스트 18개 파일에 빈 `check-secrets`를 더함(실행기가 이제 언제나 부름)
+- 2026-12-29 decision: 검사 도구가 고장 났을 때 이어받지 않은 작업도 보류함. 있던 테스트의 기대값(T-2 머지)을 바꿈 — 검사하지 못한 커밋은 올리지 않는다는 결정에서 나옴 (by 자율 작업)
+- 2026-12-29 self-correct: nothing due
+- 2026-12-29 확인 못 함: 실제 GitHub와 실제 밤샘 실행. 가짜 `gh`·`claude`와 이 컴퓨터의 저장소로만 확인함
+- 2026-12-29 checked: 완료 기준 4개, verify·Stop hook·기준 찾기 테스트 225개, 실행기 테스트 약 700개, check:docs, check:config 통과. `scripts/verify`는 자율 작업 규칙대로 돌리지 않음(CI가 돌림)

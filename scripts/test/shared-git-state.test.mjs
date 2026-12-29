@@ -106,6 +106,7 @@ function runnerFor(p, play, { lang = "en", reviewers = "1", during = "", reviewe
   const enough = `[ "$(wc -l < "${logs}/checked")" -lt 4 ] || echo "x end of the test" > "${paths(stateDir(p.dir)).stop}"`;
   exe(path.join(frozen, "scripts", "verify"), `#!/bin/bash\ngit rev-parse HEAD >> "${logs}/checked"\n${enough}\necho "$PMX_NAME_SUFFIX" >> "${logs}/checks"\n${during}\necho "verify: VERIFIED"\n`);
   exe(path.join(frozen, "scripts", "audit-run"), "#!/bin/bash\n");
+  exe(path.join(frozen, "scripts", "check-secrets"), "#!/bin/bash\nexit 0\n");
   exe(path.join(frozen, "scripts", "worktree-deps"), `#!/bin/bash\necho "$*" >> "${logs}/deps"\n`);
   const task = { id: "T-1", title: "T-1", why: "", depends: [], status: "todo", shas: [] };
   // autoMerge off: the merge gate sends every change back, so no test depends on a merge.
@@ -1098,6 +1099,7 @@ test("audit-sees-tests: the frozen audit reads the commit before the branch's ow
   const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, [file]: "assert.equal(one, 1);\n" }), { during: back });
   const { frozenDir } = x.run;
   exe(path.join(frozenDir, "scripts", "audit-run"), `#!/bin/bash\nexec "${repo}/scripts/audit-run" "$@"\n`);
+  exe(path.join(frozenDir, "scripts", "check-secrets"), "#!/bin/bash\nexit 0\n");
   exe(path.join(frozenDir, "scripts", "worktree-deps"), `#!/bin/bash\ncd "\${@: -1}" && [ -f ${file} ] && ${back}\ntrue\n`);
   x.run.frozenHash = hashDir(frozenDir);
   await x.go();

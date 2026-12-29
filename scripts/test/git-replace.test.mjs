@@ -100,6 +100,7 @@ function runnerFor(p, ids, play, lang = "en") {
   const frozen = path.join(tmp("gr-frozen-"), "frozen");
   exe(path.join(frozen, "scripts", "verify"), `#!/bin/bash\nls >> "${logs}/checkout"\necho "verify: VERIFIED"\n`);
   exe(path.join(frozen, "scripts", "audit-run"), "#!/bin/bash\n");
+  exe(path.join(frozen, "scripts", "check-secrets"), "#!/bin/bash\nexit 0\n");
   exe(path.join(frozen, "scripts", "worktree-deps"), "#!/bin/bash\n");
   const tasks = ids.map((id) => ({ id, title: id, why: "", depends: [], status: "todo", shas: [] }));
   // autoMerge off: the merge gate sends every change back, so no test depends on a merge.

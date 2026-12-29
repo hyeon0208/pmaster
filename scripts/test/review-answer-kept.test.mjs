@@ -449,7 +449,7 @@ async function runTaskWith({ reviewers = "1", rounds = 1, resumed = 0, held = 0,
   g("fetch", "-q", "origin");
   Object.assign(process.env, { FAKE_DIR: played(...plays), FAKE_REPO: dir });
   const frozenDir = path.join(tempDir("rak-frozen-"), "frozen");
-  for (const f of ["verify", "audit-run", "worktree-deps"]) exe(path.join(frozenDir, "scripts", f), "#!/bin/bash\nexit 0\n");
+  for (const f of ["verify", "audit-run", "worktree-deps", "check-secrets"]) exe(path.join(frozenDir, "scripts", f), "#!/bin/bash\nexit 0\n");
   writeFileSync(path.join(frozenDir, "workflow.config.json"), CONFIG);
   const task = { id: "T-1", title: "t", why: "", depends: [], status: "todo", shas: [] };
   const run = { id: "20261225-000000", status: "running", words: "w", reviewers, lang: "ko", tasks: [task], merged: [], autoMerge: true, mainCi: "success", mainSha: g("rev-parse", "HEAD"), startMain: g("rev-parse", "HEAD"), mainAt: Date.now(), repo: "o/r", frozenDir, frozenHash: hashDir(frozenDir) };

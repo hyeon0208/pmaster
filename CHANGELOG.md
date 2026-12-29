@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `scripts/verify` no longer says VERIFIED when it found no base branch to compare the work with, as in a clone with a cut history. **It may now say INCONCLUSIVE (exit 2) where it passed**: it had looked at none of the committed changes there.
+  - The checks still run, and a failure is still told as one. The report says how to get the base: `git fetch --unshallow`, fetching or creating the branch, or `--base <branch or commit>` for one run.
+  - A new project without any commit is judged as before, and its staged files now count as changed.
+  - `scripts/prove-check` proves nothing without a base either, and asks for `--base`.
+- `/pmx-auto` scans every commit for secrets before it is pushed, also those that the AI made. Until now only the commits of a branch you handed over were scanned first, and the others in CI, after the push.
+  - A task with such a commit is held and nothing of it is pushed. The rules are those of `.gitleaks.toml` on main: when something is no secret, put the exception there first.
+  - **It no longer starts without `gitleaks`** on your computer. `scripts/doctor` says how to install it.
+- The pre-push hook judges a force push to `main` or `dev` by the real commits, whatever `git replace` or `.git/info/grafts` shows on your computer.
 - `/pmx-auto` now notices every change of the git settings it relies on, not only those made while an AI works on a task.
   - Settings that a dependency install, a check or a reviewer changes are put back too, and the morning report names them. Until now such a change stayed and nobody was told.
   - The files in `.git/hooks` are compared and put back as well. If you change a hook yourself while a step is going, it goes back too: the report says so, and what was there is kept in the run's record on your computer.

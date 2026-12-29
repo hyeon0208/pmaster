@@ -103,7 +103,7 @@ function going({ github = {}, ciJudges = false, leader = { ok: true, text: "DONE
   const runDir = r.p.runDir(id);
   const frozen = path.join(runDir, "frozen");
   put(frozen, "scripts/verify", '#!/bin/bash\necho "verify: VERIFIED"\n', 0o755);
-  for (const f of ["audit-run", "worktree-deps"]) put(frozen, `scripts/${f}`, "#!/bin/bash\n", 0o755);
+  for (const f of ["audit-run", "worktree-deps", "check-secrets"]) put(frozen, `scripts/${f}`, "#!/bin/bash\n", 0o755);
   put(frozen, "workflow.config.json", config);
   const main = g("rev-parse", "HEAD");
   const task = { id: "T-1", title: "title of T-1", why: "", depends: [], status: "todo", shas: [] };

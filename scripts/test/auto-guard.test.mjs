@@ -206,6 +206,7 @@ test("runner-no-login: the runner's push skips worktree hooks and frozen checks 
   mkdirSync(path.join(frozen, "scripts"), { recursive: true });
   writeFileSync(path.join(frozen, "scripts", "verify"), `#!/bin/bash\necho "GH=\${GH_TOKEN:-}|\${GITHUB_TOKEN:-}" > "${out}"\necho "verify: VERIFIED"\n`);
   writeFileSync(path.join(frozen, "scripts", "audit-run"), "#!/bin/bash\nexit 0\n");
+  writeFileSync(path.join(frozen, "scripts", "check-secrets"), "#!/bin/bash\nexit 0\n");
   writeFileSync(path.join(frozen, "scripts", "worktree-deps"), "#!/bin/bash\nexit 0\n");
   const saved = { GH_TOKEN: process.env.GH_TOKEN, GITHUB_TOKEN: process.env.GITHUB_TOKEN };
   process.env.GH_TOKEN = "ghp_runner_login";
@@ -231,6 +232,7 @@ async function settingsInFrozenChecks(there) {
   mkdirSync(path.join(dir, "scripts"));
   writeFileSync(settings, '{"from":"frozen"}\n');
   writeFileSync(path.join(dir, "scripts", "audit-run"), "#!/bin/bash\nexit 0\n");
+  writeFileSync(path.join(dir, "scripts", "check-secrets"), "#!/bin/bash\nexit 0\n");
   writeFileSync(path.join(dir, "scripts", "worktree-deps"), "#!/bin/bash\nexit 0\n");
   writeFileSync(path.join(dir, "scripts", "verify"), '#!/bin/bash\nnode "$(dirname "$0")/look.mjs" && echo "verify: VERIFIED"\n');
   writeFileSync(path.join(dir, "scripts", "look.mjs"), `import { cpSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
@@ -282,6 +284,7 @@ async function packageInFrozenChecks(there, { before = JSON.stringify({ name: "a
   mkdirSync(path.join(dir, "scripts"));
   if (before) writeFileSync(path.join(dir, "package.json"), before);
   writeFileSync(path.join(dir, "scripts", "audit-run"), `#!/bin/bash\necho audit >> "${ran}"\n`);
+  writeFileSync(path.join(dir, "scripts", "check-secrets"), "#!/bin/bash\nexit 0\n");
   writeFileSync(path.join(dir, "scripts", "worktree-deps"), "#!/bin/bash\nexit 0\n");
   writeFileSync(path.join(dir, "scripts", "verify"), `#!/bin/bash\necho verify >> "${ran}"\nnode "$(dirname "$0")/look.mjs" && echo "verify: VERIFIED"\n`);
   writeFileSync(path.join(dir, "scripts", "look.mjs"), `import { existsSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
@@ -487,7 +490,7 @@ test("runner-no-login: the runner's git ignores core.fsmonitor and notices git c
   rmSync(mark);
   const frozen = tmp("ag-frozen-");
   mkdirSync(path.join(frozen, "scripts"), { recursive: true });
-  for (const f of ["verify", "audit-run", "worktree-deps"]) writeFileSync(path.join(frozen, "scripts", f), `#!/bin/bash\n${f === "verify" ? 'echo "verify: VERIFIED"' : "exit 0"}\n`);
+  for (const f of ["verify", "audit-run", "worktree-deps", "check-secrets"]) writeFileSync(path.join(frozen, "scripts", f), `#!/bin/bash\n${f === "verify" ? 'echo "verify: VERIFIED"' : "exit 0"}\n`);
   writeFileSync(path.join(frozen, "workflow.config.json"), "{}\n");
   await frozenChecks(dir, frozen, g("rev-parse", "HEAD").stdout.trim(), path.join(tmp("ag-judge-"), "judge"), "main");
   assert.equal(existsSync(mark), false, "the runner's git must not run core.fsmonitor");

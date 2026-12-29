@@ -121,8 +121,7 @@ function ruleItems({ root, add, w, cfg, repo, names }) {
   else add([w.approvals[0], why], null, "unchecked");
 }
 
-// carries: a task goes on from a person's branch, whose commits are scanned before they are pushed (Runner.notToPush).
-export function readiness(root, { platform = process.platform, carries = false } = {}) {
+export function readiness(root, { platform = process.platform } = {}) {
   const items = [];
   const add = ([name, fix], ok, who = "ai") => items.push({ name, ok, fix, who });
   const cfg = readCfg(root);
@@ -135,7 +134,7 @@ export function readiness(root, { platform = process.platform, carries = false }
   add(w.commits(unread), !unread);
   // New work folders are made without the GitHub login (T-106), so git-lfs cannot get files that are not here yet.
   if (git(root, "grep", "-qE", "filter=lfs", "--", ".gitattributes", "**/.gitattributes").ok) add(w.lfs, null, "person");
-  if (carries) add(w.gitleaks, sh("gitleaks", ["version"]).ok);
+  add(w.gitleaks, sh("gitleaks", ["version"]).ok); // every commit is scanned before it is pushed (Runner.notToPush)
   const auth = gh(root, "auth", "status");
   add(w.login, auth.ok);
   add(w.workflow, /workflow/.test(auth.out + auth.err));
@@ -1778,16 +1777,16 @@ class Runner {
     return { conflict: !rb.ok, why: rb.err.split("\n")[0], files, before, lost, command: since ? `git rebase --onto ${onto} ${since}` : `git rebase ${onto}` };
   }
 
-  // Why the commits main..head of a task that goes on from a person's branch may not leave this computer, or null. A leader's own
-  // commits passed the guard and the hooks; those of the branch passed neither here, and once pushed they cannot be taken back: CI
-  // runs their workflows and everybody who reads the repository sees each of them, not only what the change comes to in the end.
+  // Why the commits main..head of a task may not leave this computer, or null. Once pushed they cannot be taken back: everybody who
+  // reads the repository sees each of them, not only what the change comes to in the end. The runner's git runs no hooks, and
+  // those of a leader's folder are the project's own, which the leader may change. Files that only a person may change are looked at
+  // where the task goes on from a person's branch: the guard, which keeps a leader from them, never saw its commits.
   async notToPush(task, main, head) {
-    if (!task.from) return null;
     const w = textOf(this.run.lang).runner;
     const repo = this.copyDir(task.id);
-    const files = personOnlyIn(repo, main, head);
+    const files = task.from ? personOnlyIn(repo, main, head) : [];
     if (files.length) return w.personOnly(files.slice(0, 10).join(", "));
-    // The rules of main (.gitleaks.toml) with the frozen script.
+    // The rules of main (.gitleaks.toml) with the frozen script: a change cannot let its own secret through.
     const dir = this.workDir("scan", task.id);
     try {
       folderOf(dir, { copy: repo, sha: main, person: this.person });
@@ -1796,7 +1795,9 @@ class Runner {
       const r = await runLimited("bash", [path.join(dir, "scripts", "check-secrets"), "range", `${main}..${head}`], { cwd: dir, env: sessionEnv(process.env, apartVars(dir)), limitSec: SCAN_MS / 1000, leftoverMs: LEFTOVER_MS, shouldStop: () => this.stopped() });
       if (r.exit === 0) return null;
       this.log({ task: task.id, event: "secret-scan", head, exit: r.exit, cut: r.cut, output: r.output.slice(-2000) }); // without the secret itself (--redact)
-      return /^Secret found\./m.test(r.output) ? w.secretScan : w.scanFailed;
+      const secret = /^Secret found\./m.test(r.output);
+      if (task.from) return secret ? w.secretScan : w.scanFailed;
+      return secret ? w.leaderSecret : w.leaderScanFailed;
     } finally {
       dropFolder(dir);
     }
@@ -2587,8 +2588,7 @@ export async function runnerTook(dir, pid, wait = START_MS) {
 
 const lineOf = (lang, { task, why }) => `${namesOf([task])} (${textOf(lang).start.leftOutWhy[why.kind](why.of)})`;
 const kept = (lang, leftOut) => leftOut.map(({ task, why }) => ({ id: task.id, title: task.title, ...(task.sameAsMain && { sameAsMain: true }), why: textOf(lang).start.leftOutWhy[why.kind](why.of) }));
-const carries = (tasks) => tasks.some((t) => t.from);
-const unready = (root, tasks) => readiness(root, { carries: carries(tasks) }).filter((i) => i.ok === false);
+const unready = (root) => readiness(root).filter((i) => i.ok === false);
 
 // scripts/pmx-auto handover (auto-handover): starts what a person handed over in words, or lets it wait behind the run that is
 // going. The guard's hook found the words and wrote them down with the list (words.mjs); this command has no say in either.
@@ -2622,7 +2622,7 @@ async function handover(dir, lang, file) {
   const plan = planOf(root, lang, handed, { whyNot, there, going });
   const left = plan.leftOut?.length ? [t.leftOut, ...plan.leftOut.map((x) => `  - ${lineOf(lang, x)}`)] : [];
   if (plan.error) return refuse(t.notStarted, ...(plan.none ? left : [plan.error]));
-  const items = readiness(root, { carries: carries(plan.tasks) });
+  const items = readiness(root);
   const missing = items.filter((i) => i.ok === false);
   if (missing.length) return refuse(t.notReady, readinessText(missing, lang));
   const dirty = items.find((i) => i.name === textOf(lang).check.clean[0] && i.ok === null)?.fix;
@@ -2707,7 +2707,7 @@ async function startWaiting(lastRoot, dir, entry) {
   const { data, whyNot, there } = judgedByMain(root, lang, { all: entry.all, data: { ...entry.data, tasks: waited } }, false);
   const plan = planOf(root, lang, data, { pins: entry.pins, whyNot, there, ...sinceThen(root, dir, entry) });
   if (plan.error) return plan.none ? plan.leftOut.map((x) => lineOf(lang, x)).join("; ") : plan.error;
-  const missing = unready(root, plan.tasks);
+  const missing = unready(root);
   if (missing.length) return missing.map((i) => `${i.name}: ${i.fix}`).join("; ");
   const { tasks, notes, reviewers, parallel, codex, leftOut } = plan;
   writeJson(p.pending, null);

@@ -413,7 +413,7 @@ test("carry-branch: a scan that cannot run is not told as a secret, and without 
   scanner('[ "$1" = version ] || { echo "no such option"; exit 1; }');
   await t.handsOver([task(1, { from: "feat/login" }), task(2)]);
   await t.ended();
-  t.is({ "T-1": "held", "T-2": "merged" });
+  t.is({ "T-1": "held", "T-2": "held" });
   assert.equal(t.run().tasks[0].heldReason, T.runner.scanFailed);
   assert.match(readFileSync(path.join(t.p.runDir(t.run().id), "log.jsonl"), "utf8"), /no such option/, "why, for later");
 });
