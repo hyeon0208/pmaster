@@ -172,6 +172,8 @@ const NEVER = [
   ...["pulls/3/merge", "merges"].flatMap((place) => PLACES.map((at) => [at(place), PERSON_MERGES])),
   ...["branches/main/protection", "rulesets/1", "tags/protection", "tags/protection/1"].flatMap((place) => PLACES.map((at) => [at(place), PROTECTION])),
   ...["organizations/123", "organizations/$O", "orgs/octo", "enterprises/e", "https://api.github.com/organizations/123", "some/new/place"].flatMap((at) => [[`"${at}/rulesets"`, PROTECTION], [`"${at}/rulesets/5"`, PROTECTION]]),
+  // A branch may be named like another place, or like a name that is left out.
+  ...["labels", "contents", "feat/contents", "feat/labels/x", "feat%2Flabels%2Fx", "contents/fix", "git/refs/a", "release/git/refs/x", "issues/3/labels/x", "actions/workflows/x"].flatMap((branch) => ["repos/octo/shop", "repositories/123", '"$BASE"'].flatMap((at) => ["protection", "protection/enforce_admins"].map((rule) => [`${at}/branches/${branch}/${rule}`, PROTECTION]))),
   ["repos/octo/shop/transfer", /a person/], ["repos/octo/shop/pulls/3/merge.json", PERSON_MERGES], ["'repos/octo/shop/pulls/3/merge '", PERSON_MERGES], ["repos/octo/shop/pulls/3/mer$X", PERSON_MERGES], ["repos/octo/shop/a/b/c/merge", PERSON_MERGES],
 ];
 
@@ -181,6 +183,9 @@ test("gh-follows-git-settings: merging, protection rules and giving away are ref
       assertBlocked(["-X POST", "-X PUT", "-X DELETE", "--input body.json"].map((options) => `gh api ${address} ${options}`), why, git);
       assertBlocked([...WAYS, "-f a=b", "--input body.json"].map((options) => `gh ${options} api ${address}`), why, git);
     }
+    // The last part is filled in: nothing but what is refused can stand there.
+    assertBlocked(['"repos/octo/shop/pulls/3/$A"', '"repos/$REPO/pulls/$N/${A}"', "repos/octo/shop/pulls/3/$'\\x6derge'", "repos/octo/shop/pulls/3/anything"].map((address) => `gh api -X PUT ${address}`), PERSON_MERGES, git);
+    for (const way of ["-X PUT", "-X DELETE", "-f a=b", "-X $M"]) assertBlocked(['"repos/octo/shop/branches/main/$A"', '"repos/octo/shop/branches/$B"', "repos/octo/shop/branches/main/anything"].map((address) => `gh api ${way} ${address}`), PROTECTION, git);
     assertBlocked(["gh -t api -X PUT api repos/octo/shop/pulls/3/merge", "gh -t -X -X PUT api repos/octo/shop/pulls/3/merge", "gh -i api -X PUT repos/octo/shop/pulls/3/merge"], PERSON_MERGES, git);
     assertBlocked(["gh -X DELETE api repos/octo/shop", "gh --input body.json api user/repos", "gh api organizations/123/repos -f name=shop"], /a person/, git);
   }
@@ -189,18 +194,59 @@ test("gh-follows-git-settings: merging, protection rules and giving away are ref
 });
 
 test("gh-follows-git-settings: the value of an option that the shell splits may hold another option", () => {
-  const values = ["-q {.,-X,PUT}", "-q $Q", "--jq $OPTS", "--jq=$OPTS", "--cache $OPTS", "--cache {1s,-X,PUT}", "-H {a:b,-X,PUT}", "-q .$Q", "-q `cat q`", "-q $(cat q)", "-q *", '-q "${Q[@]}"', '-q "${(f)Q}"'];
+  const values = ["-q {.,-X,PUT}", "-q $Q", "--jq $OPTS", "--jq=$OPTS", "--cache $OPTS", "--cache {1s,-X,PUT}", "-H {a:b,-X,PUT}", "-q .$Q", "-q `cat q`", "-q $(cat q)", "-q *", '-q "${Q[@]}"', '-q "${(f)Q}"', '-q "$Q[@]"', '"$ARGS[@]"', '"$argv[@]"', '"$=OPTS"', '"${D}XPUT"', "?XPUT", "[-]XPUT", "-?PUT", "-[X]PUT", "-q ?", "-q [.-]",
+    // In -t= the = is the value, and the next word counts.
+    ...["-t=", "-q=", "-p=", "-H=", "-it="].flatMap((option) => ["-XPUT", "-X PUT", "--method=PUT"].map((method) => `${option} ${method}`)), "--unknown"];
   for (const [address, why] of [["repos/octo/shop/pulls/3/merge", PERSON_MERGES], ["repos/octo/shop/branches/main/protection", PROTECTION]]) {
-    for (const git of [OFF, ALL_ON]) assertBlocked([...values.flatMap((value) => [`gh api ${address} ${value}`, `gh api ${value} ${address}`, `gh ${value} api ${address}`]), `env -S 'gh api' ${address} -q $Q`], why, git);
+    for (const git of [OFF, ALL_ON]) assertBlocked([...values.flatMap((value) => [`gh api ${address} ${value}`, `gh api ${value} ${address}`, `gh ${value} api ${address}`]), `env -S 'gh api' ${address} -q $Q`, `gh api ${address} other/address`], why, git);
   }
   assertBlocked(["gh api repos/octo/shop/pulls/$N/merge", "gh api repos/octo/shop/contents/a.md -q {.,-XPUT}", "gh api repos/octo/shop/contents/a.md --jq $Q"], /double quotes/, ALL_ON);
   // In quotes it stays one word: this only reads.
   assertPasses([
     'gh api "repos/$REPO/branches/$B/protection" --jq "$Q"', "gh api repos/octo/shop/branches/main/protection --jq '{a: .url, b: [.x, .y]} | \"$*\"'", 'gh api "repos/$REPO/pulls/$N/merge" -i', "gh api organizations/123/rulesets", "xargs -I{} gh api repos/octo/shop/pulls/{}/merge < list",
-    "gh api repos/{owner}/{repo}/rulesets --cache 1h", "find . -name '*.txt' -exec gh api repos/octo/shop/pulls/{}/merge \\;",
+    "gh api repos/{owner}/{repo}/rulesets --cache 1h", "gh api 'repos/octo/shop/rulesets?per_page=5' --paginate --slurp", "gh api repos/octo/shop/rulesets?per_page=5 -q .[0].name", "gh api -X GET repos/octo/shop/rulesets -f per_page=5 -H 'Accept: x' -q=.name", "find . -name '*.txt' -exec gh api repos/octo/shop/pulls/{}/merge \\;",
   ], OFF);
   // The names a person gives are no such address.
-  assertPasses(["gh api repos/octo/merge/issues -f title=x", "gh api repos/protection/transfer/issues/3/comments -f body=x", "gh api -X DELETE repos/octo/shop/issues/3/labels/merge", "gh api -X DELETE repos/octo/shop/git/refs/heads/feat/merge"], ON);
+  assertPasses(["gh api repos/octo/merge/issues -f title=x", "gh api repos/protection/transfer/issues/3/comments -f body=x", "gh api -X DELETE repos/octo/shop/issues/3/labels/merge", "gh api -X DELETE repos/octo/shop/git/refs/heads/feat/merge", "gh api -X PATCH repos/octo/shop/labels/protection -f color=fff", "gh api repos/octo/shop/actions/workflows/merge.yml/dispatches -f ref=feat/x"], ON);
+  assertBlocked(["gh api -t= -XDELETE repos/octo/shop"], /a person/, ON);
+  assertBlocked(["gh api -t= -XDELETE repos/octo/shop/git/refs/heads/main"], /push to main/, ON);
+  // A folder of the person's own is written out by the guard: the word still may split.
+  assertBlocked(["gh api repos/octo/shop/pulls/3/merge -q $HOME/$Q"], PERSON_MERGES, ON);
+});
+
+test("gh-follows-git-settings: a long word is judged in time, whatever it is made of", () => {
+  const long = ["{a.", "{", "{a,", "${", "$(", "`", "$X", "*/", "a/../", "%41/", "/", "[", "$A[", "refs", "name:"].map((piece) => piece.repeat(Math.ceil(6000 / piece.length)));
+  for (const word of long) {
+    for (const command of [`echo ${word}; gh pr merge 3`, `gh api ${word}/pulls/3/merge -X PUT`, `gh api repos/octo/shop/pulls/3/merge -X PUT -q ${word}`, `gh ${word} pr list`]) {
+      const start = process.cpuUsage(); // not the clock: other tests run beside this one
+      const why = bash(command, ON);
+      const ms = process.cpuUsage(start).user / 1000;
+      assert.ok(ms < 2000, `${word.slice(0, 6)} in ${command.slice(0, 12)}: ${ms} ms`);
+      if (!/[`(]/.test(word) && !command.endsWith("pr list")) assert.ok(why, `${word.slice(0, 6)} in ${command.slice(0, 12)}`); // an open quote of the shell runs nothing
+    }
+  }
+});
+
+test("gh-follows-git-settings: a query that is not in its field is looked for in the command", () => {
+  const given = (mutation, options = "") => {
+    const query = `mutation { ${mutation}(input: {}) { clientMutationId } }`;
+    return [`gh api graphql -F query=@- ${options} <<'EOF'\n${query}\nEOF`, `echo '${query}' | gh api graphql -F query=@- ${options}`, `echo '${query}' | gh api graphql --field=query=@/dev/stdin ${options}`, `echo '${query}' | gh api graphql --input - -f query='{ viewer { login } }'`];
+  };
+  for (const options of ["", '-f owner="$ORG"']) {
+    assertBlocked(given("mergePullRequest", options), PERSON_MERGES, ALL_ON);
+    assertBlocked(["createRepository", "cloneTemplateRepository"].flatMap((mutation) => given(mutation, options)), /a person/, ON);
+    assertBlocked(given("updateRef", options), /push/, ON);
+  }
+  // A query in a variable is no text between single quotes, and each createRef needs a name that can be read.
+  assertBlocked(['Q="mutation { mergePullRequest(input: {}) { clientMutationId } }"; gh api graphql -f query="$Q"'], PERSON_MERGES, ALL_ON);
+  assertBlocked(["gh api graphql -f query='mutation($n: String!) { a: createRef(input: {name: \"refs/heads/feat/x\"}) { clientMutationId } b: createRef(input: {name: $n}) { clientMutationId } }' -f n=\"$N\""], /push/, ON);
+  assertPasses(["gh api graphql -F query=@- <<'EOF'\n{ viewer { login } }\nEOF", "gh api graphql -F query=@query.graphql -f o=octo"], OFF);
+});
+
+test("gh-follows-git-settings: an address with .. is the place it leads to, and removing a gist or closing a review request passes", () => {
+  assertBlocked(["gh api -X PUT repos/octo/shop/issues/../contents/a.md -f content=x", "gh api repos/octo/shop/issues/../git/commits --input body.json", "gh api -X DELETE repos/octo/shop/issues/../git/refs/heads/main"], /push/, ON);
+  assertPasses(["gh api -X DELETE gists/1", "gh api -X DELETE repos/octo/shop/pulls/3"], OFF);
+  for (const at of ["organizations/123/repos", '"organizations/$O/repos"', '"$BASE/repos"']) assertBlocked([`gh api ${at} -f name=shop`, `gh api ${at} --input body.json`], /a person/, ON);
 });
 
 test("gh-follows-git-settings: what find puts in an address is one part of it", () => {
@@ -211,8 +257,8 @@ test("gh-follows-git-settings: what find puts in an address is one part of it", 
 
 test("gh-follows-git-settings: the verb of a gh command is found behind options and words that the shell fills in", () => {
   assertBlocked(["gh pr $X merge 3", 'gh pr "${ARGS[@]}" merge 3', "gh pr -t list merge 3", "gh pr -t -R merge 3", "gh pr -t list -sd merge 3", "gh pr $VERB 3", "gh $GROUP merge 3"], PERSON_MERGES, ALL_ON);
-  assertBlocked(["gh repo $X delete octo/shop", "gh $GROUP delete octo/shop", 'gh repo edit octo/shop "${ARGS[@]}"'], /a person/, ALL_ON);
-  assertPasses(["gh pr list --search merge", "gh pr view $N", 'gh pr comment 3 --body "$TEXT"', "gh $GROUP list", "xargs gh pr view < list", "gh pr checks 3 --watch", "gh pr -R octo/shop view 3", "gh issue list --label create", "gh repo edit octo/shop --description 'a {b,c} shop'"], OFF);
+  assertBlocked(["gh repo $X delete octo/shop", "gh $GROUP delete octo/shop", 'gh repo edit octo/shop "${ARGS[@]}"', "gh repo edit octo/shop $OPTS", "gh repo edit octo/shop {--visibility,public}", 'gh repo edit octo/shop "$FLAG" public', 'gh repo edit octo/shop "$ARGS[@]"'], /a person/, ALL_ON);
+  assertPasses(["gh pr list --search merge", "gh pr view $N", 'gh pr comment 3 --body "$TEXT"', "gh $GROUP list", "xargs gh pr view < list", "gh pr checks 3 --watch", "gh pr -R octo/shop view 3", "gh issue list --label create", "gh repo edit octo/shop --description 'a {b,c} shop'", 'gh repo edit "$REPO" --description "$D"', "gh repo edit $REPO --add-topic shop"], OFF);
 });
 
 test("gh-follows-git-settings: merging and changing a protection rule are refused in every form", () => {

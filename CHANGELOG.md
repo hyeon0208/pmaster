@@ -14,7 +14,7 @@
 - `git.autoPush` now means the same whichever tool the AI uses. While it is off, the guard refuses the GitHub MCP tools and the `gh` and `gh api` calls that make a branch, open a pull request or upload a file, as it does `git push`.
   - Merging and changing a protection rule are refused in every form, whatever the settings say. So are writing a file or a commit on GitHub itself and making a gist, which go around the secret scan, giving a repository to another owner, and making a `gh` alias.
   - Bringing a pull request's branch up to date on GitHub (`gh pr update-branch`) is refused too, because the call does not say which branch it writes to. The AI merges here and uses `git push`.
-  - A comment on a line of a pull request passes now, and a word in a comment no longer stops it. Reading was never meant to be stopped and passes in every form.
+  - A comment on a line of a pull request passes now, and a word in a comment no longer stops it. Reading passes too. Only when the shell fills in part of a `gh api` call without quotes, and that part may be an option or the address is one the AI never writes to (a merge, a protection rule), the guard asks for double quotes first.
   - `scripts/pmx-auto check` looks only at the GitHub account in use. An expired login of another account no longer keeps `/pmx-auto` from starting. A token that does not tell its permissions is shown with `?`.
   - **`scripts/pmx-init --github` is gone.** It makes nothing and names `scripts/pmx-config github`, which scans for secrets and asks first.
 - `/pmx-auto` no longer counts a reviewer that could not look at the change. When every tool call that looks at the commit was refused, for example by a hook, the answer does not count and cannot close an earlier finding.
@@ -76,7 +76,7 @@
   - It scans the commits for secrets before it makes anything, and stops when it finds one or cannot scan. It names every `.env` file in the commits before anything goes up. If something fails halfway, the same command goes on with what is left.
   - A rule you made stays as it is, and you are told what it does not ask for. Only a rule that blocks nothing but force pushes and deletion becomes stricter, once `git.needPR` is on. On the free plan a private repository cannot have a rule; you are told before you pick.
   - The setup screen, `scripts/pmx-auto check`, connecting a project, `/pmx-start` and `/pmx-adopt` name this command in place of a list to paste.
-  - Only a person runs it. The guard also refuses the AI `gh repo create`, `gh repo delete` and changing who sees a repository, whatever `git.autoPush` says. `scripts/pmx-init --github` still works for a person and now refuses inside Claude Code.
+  - Only a person runs it. The guard also refuses the AI `gh repo create`, `gh repo delete` and changing who sees a repository, whatever `git.autoPush` says.
 - In `/pmx-auto` where CI judges the pull requests, the AI fixes a critical review finding at once and no longer waits for CI to end first. A check that has already failed is told together with the finding, with the end of its log. **What it takes to merge stays the same**: the commit that is merged needs its own CI passed and no critical finding open.
   - The AI now gets what made a CI check fail. Until now the log it got often ended in GitHub's clean-up messages, and the cause was cut off.
   - Where CI judges, three different critical findings of the same reviewer no longer count as "the same problem 3 times", which put the task on hold. The same finding open three times still does.

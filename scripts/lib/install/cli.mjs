@@ -12,7 +12,7 @@ import { TEXT } from "./screen/text.mjs";
 import { githubPlan, printable } from "./github.mjs";
 import { checkIdentity, checkOut, dirtyWarning, enableHooks, firstCommit, projectFiles, writeFiles } from "./install.mjs";
 
-const USAGE = "usage: scripts/pmx-init [--answers <file> --out <folder>] [--yes]\n       scripts/pmx-init --adopt <repo> [--answers <file>] [--print-answers] [--yes]";
+const USAGE = "usage: scripts/pmx-init [--answers <file> --out <folder>]\n       scripts/pmx-init --adopt <repo> [--answers <file>] [--print-answers] [--yes]";
 const pasted = (dir) => (/^[\w./-]+$/.test(dir) ? dir : `'${dir.replaceAll("'", "'\\''")}'`); // a folder in a command to paste
 const fail = (msg, code = 1) => { console.error(`pmx-init: ${msg}`); process.exit(code); };
 

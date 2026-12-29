@@ -304,7 +304,17 @@ const PLAIN = /^[\w \t\n./:,@%+=|&;>-]*$/;
 const LEADING = new Set(["if", "then", "elif", "else", "while", "until", "do", "!", "coproc", "nocorrect"]);
 const DATA = new Set(["array", "test", "pattern"]);
 const ARITHMETIC = /^\(\((?:[^()\n]|\([^()\n]*\))*\)\)/; // (( … )) on one line, where # and << are no comment and no heredoc
-const LIST_IN_QUOTES = /\$(@|\{([@(=^]|!?\w+\[@\]|!\w+@))/y; // "$@", "${ARGS[@]}", and what zsh splits with ${(f)…} and ${=…}
+const LIST_IN_QUOTES = /\$(@|=\w|\w+\[@|\{([@(=^]|!?\w+\[@|!\w+@))/y; // "$@", "${ARGS[@]}", in zsh also "$ARGS[@]", "${(f)A}" and "$=A"
+// Does this unquoted text have a list that the shell writes out, {a,b} or {1..3}? One pass, however long it is.
+function hasBraceList(text) {
+  let isOpen = false;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "{") isOpen = true;
+    else if (text[i] === "}") isOpen = false;
+    else if (isOpen && (text[i] === "," || (text[i] === "." && text[i + 1] === "."))) return true;
+  }
+  return false;
+}
 const EXPANSION = /^\$\{[^\s|]/; // ${ … }; with a blank or | after the { it runs a command
 // Where the ( at `at` closes, leaving out the ones in quotes; -1 when it does not.
 function closingParen(cmd, at) {
@@ -380,14 +390,17 @@ export function parse(cmd, { comments = false, groups = false, start = 0, closes
   const isSub = (at) => cmd[at] === "`" || (cmd[at] === "$" && cmd[at + 1] === "(");
   let bare = null; // of the current word, for groups: whether its first and last character are unquoted, and its open {
   let mayBecomeMany = false; // of the current word: the shell may make several of it
-  let unquotedSoFar = ""; // of the current word, for its {a,b}
+  let unquoted = ""; // of the current word, the text outside quotes
   let splits = []; // the words of the segment that may become many
-  const add = (text, unquoted = false) => {
-    if (cur === null) [bare, mayBecomeMany, unquotedSoFar] = [{ first: unquoted, braces: 0 }, false, ""];
-    if (unquoted) unquotedSoFar += text;
-    if (unquoted && (/[$`*]/.test(text) || (/[,.}]/.test(text) && /\{[^}]*(,|\.\.)/.test(unquotedSoFar)))) mayBecomeMany = true;
-    bare.last = unquoted;
-    if (unquoted && /[{}]/.test(text)) bare.braces += text === "{" ? 1 : -1;
+  const add = (text, isBare = false) => {
+    if (cur === null) [bare, mayBecomeMany, unquoted] = [{ first: isBare, braces: 0 }, false, ""];
+    if (isBare) {
+      unquoted += text;
+      // A pattern becomes names of files, which begin like the word does: only then can one be an option.
+      if (/[$`]/.test(text) || (/[*?[]/.test(text) && /^(-|$)/.test(cur ?? ""))) mayBecomeMany = true;
+    }
+    bare.last = isBare;
+    if (isBare && /[{}]/.test(text)) bare.braces += text === "{" ? 1 : -1;
     cur = (cur ?? "") + text;
   };
   // For groups: reads the words that belong to the shell and not to a command. True when nothing is left of the word.
@@ -444,7 +457,7 @@ export function parse(cmd, { comments = false, groups = false, start = 0, closes
     else if (mode === "input") inputs.push(cur);
     else {
       words.push(cur);
-      if (mayBecomeMany) splits.push(cur);
+      if (mayBecomeMany || hasBraceList(unquoted)) splits.push(cur);
     }
     mode = null;
     cur = null;
@@ -1078,12 +1091,13 @@ function apiAddress(word) {
   const address = unescaped(written).replace(/\/+/g, "/").replace(/(^|\/)(\.\/)+/g, "$1").replace(/\/\.$/, "");
   return withoutParents(address).replace(/^\/|\/$/g, "").toLowerCase().replace(/^(\*\/)?api\/(v3\/|(?=graphql$))/, "");
 }
-const isAllUnread = (word) => /^\*+$/.test(apiAddress(word)); // nothing of it is written here
+const LONGEST_ADDRESS = 2000; // a longer word is no address GitHub has; reading it as one would only take time
+const isAllUnread = (word) => (word.length > LONGEST_ADDRESS ? isUnread(word) : /^\*+$/.test(apiAddress(word))); // nothing of it is written here
 // Can the shell make several words of this one, an option among them? ctx.whole has the words of the command that stay one,
 // as quotes tell; any other word is judged by its text (one from another place, or changed on the way).
-const isList = (word) => /\$[@*]|\$\{([@*]|\w+\[[@*]\])/.test(word);
-const isBraceList = (word) => /\{[^{}]*(,|\.\.)[^{}]*\}/.test(word);
-const maySplit = (word, ctx) => !ctx.whole?.includes(word) && (/[$`*]/.test(word) || isBraceList(word));
+const isList = (word) => /\$([@*]|=\w|\w+\[[@*]|\{([@*(=^]|!?\w+\[[@*]|!\w+[@*]))/.test(word);
+const maySplit = (word, ctx) => !ctx.whole?.includes(word) && (/[$`]|^(-.*)?[*?[]/.test(word) || hasBraceList(word));
+const mayBeOptions = (word, ctx) => maySplit(word, ctx) && (isList(word) || isAllUnread(word) || hasBraceList(word) || /^[*?[]/.test(word));
 const withoutParents = (address) => {
   const shorter = address.replace(/\*\/\.\.(?=\/|$)/, "*").replace(/(^|\/)(?!\.\.\/)[^/*]+\/\.\.(?:\/|$)/, "$1");
   return shorter === address ? address : withoutParents(shorter);
@@ -1107,46 +1121,51 @@ function couldBe(address, wanted) {
 }
 
 // A gh api call as gh reads it: { paths, method, fields: [{ name, value }], hasInput, isOpenEnded, isPlainRead }. The value of a
-// flag is the next word or in the same one: -X PUT, -XPUT, -X=PUT, -iXPUT, --method=PUT. gh takes one address; every word that
-// may be it is in paths. isOpenEnded: a word the shell fills in may be an option, so the call may do more than what is read
-// here. isPlainRead: it reads, and no word of it can become anything else.
+// flag is the next word or in the same one: -X PUT, -XPUT, -X=PUT, -iXPUT, --method=PUT; in -t= it is the = itself. paths: the
+// words that may be the address. isOpenEnded: the call may do more than what is read here, since a word may be an option the
+// shell fills in, or since gh takes one address and there are more. isPlainRead: it only reads, and that is certain: every word
+// is one this knows, in its ordinary form.
+const API_SWITCHES = new Set(["-i", "--include", "--paginate", "--slurp", "--silent", "--verbose"]);
 function apiCall(args, ctx) {
-  const splits = (word) => maySplit(word, ctx);
-  const call = { paths: [], method: "", fields: [], hasInput: false, isOpenEnded: args.some((a) => isList(a) && splits(a)) };
+  const call = { paths: [], method: "", fields: [], hasInput: false, isOpenEnded: args.some((a) => isList(a) && maySplit(a, ctx)) };
   const words = [];
   let mayWrite = false; // a header may make a write of a call, never a read of a write
+  let isOrdinary = !args.some((a) => maySplit(a, ctx));
   const take = (name, value = "", word = value) => {
     if (name === "header") mayWrite ||= /^x-(http-)?method-override\s*:(?!\s*(GET|HEAD)\s*$)/i.test(value);
     if (name === "header") call.isOpenEnded ||= isUnread(value.split(":")[0]);
     if (name === "method") call.method = value.toUpperCase();
     if (name === "input") call.hasInput = true;
     if (name === "field" || name === "raw-field") call.fields.push({ name: value.split("=")[0], value: value.slice(value.indexOf("=") + 1) });
-    call.isOpenEnded ||= splits(word) && (isAllUnread(value) || isBraceList(value));
+    call.isOpenEnded ||= maySplit(word, ctx) && mayBeOptions(value, { whole: [] });
+    isOrdinary &&= !/^(-|=|$)/.test(value);
   };
   for (let i = 0; i < args.length; i++) {
     const long = /^--([\w-]+)(?:=([\s\S]*))?$/.exec(args[i]);
-    const short = /^-i*([XfFHqtp])=?([\s\S]*)$/.exec(args[i]);
+    const [, letter, glued] = /^-i*([XfFHqtp])([\s\S]*)$/.exec(args[i]) ?? [];
     if (long && API_VALUES.has(long[1])) take(long[1], ...(long[2] === undefined ? [args[++i]] : [long[2], args[i]]));
-    else if (short) take(API_SHORT[short[1]], ...(short[2] ? [short[2], args[i]] : [args[++i]]));
-    else if (args[i].startsWith("-")) call.isOpenEnded ||= isUnread(args[i]) || splits(args[i]);
-    else words.push(args[i]);
+    else if (letter) take(API_SHORT[letter], ...(glued ? [glued.replace(/^=(?=[\s\S])/, ""), args[i]] : [args[++i]]));
+    else if (args[i].startsWith("-")) {
+      call.isOpenEnded ||= isUnread(args[i]) || maySplit(args[i], ctx);
+      isOrdinary &&= API_SWITCHES.has(args[i]);
+    } else words.push(args[i]);
   }
-  const written = words.filter((word) => !isAllUnread(word));
-  call.isOpenEnded ||= words.some((word) => splits(word) && (isAllUnread(word) || isBraceList(word))) || (words.length > 1 && written.length < words.length);
+  call.isOpenEnded ||= words.length > 1 || words.some((word) => mayBeOptions(word, ctx) || word.length > LONGEST_ADDRESS);
+  const written = words.slice(0, 5).filter((word) => word.length <= LONGEST_ADDRESS && !isAllUnread(word)); // of more than one, enough to say what it would do
   call.paths = written.length ? written.map(apiAddress) : ["*"];
   call.method ||= call.fields.length || call.hasInput ? "POST" : "GET";
   if (mayWrite || !/^[A-Z]+$/.test(call.method)) call.method = "$METHOD"; // any of them
-  call.isPlainRead = ["GET", "HEAD"].includes(call.method) && !call.isOpenEnded && !args.some(splits);
+  call.isPlainRead = ["GET", "HEAD"].includes(call.method) && !call.isOpenEnded && isOrdinary;
   return call;
 }
 
 // The text of a GraphQL call: { query, all }. all: with the values of its variables. command: the whole text the AI runs, which
 // is both when the query cannot be read here, since a query in a variable may be written out there. A query between single
-// quotes that declares its own $names is all there is.
-function graphqlText(args, fields, command = "") {
+// quotes that declares its own $names is all there is; @file, @- and --input take it from elsewhere, which may be this command.
+function graphqlText(args, { fields, hasInput }, command = "") {
   const queries = fields.filter(({ name }) => name === "query").map(({ value }) => value);
-  const isWhole = (query) => !isUnread(query) || (!/`|\$[^\w]/.test(query) && command.includes(`${query}'`) && [...query.matchAll(/\$(\w+)/g)].every(([, name]) => new RegExp(`\\$${name}\\s*:`).test(query)));
-  const canBeRead = queries.length > 0 && !fields.some(({ name }) => isUnread(name)) && queries.every(isWhole);
+  const isWhole = (query) => !query.startsWith("@") && (!isUnread(query) || (!/`|\$[^\w]/.test(query) && command.includes(`${query}'`) && [...query.matchAll(/\$(\w+)/g)].every(([, name]) => new RegExp(`\\$${name}\\s*:`).test(query))));
+  const canBeRead = queries.length > 0 && !hasInput && !fields.some(({ name }) => isUnread(name)) && queries.every(isWhole);
   const all = (canBeRead ? "" : command) + args.join(" ");
   return { query: canBeRead ? queries.join("\n") : all, all };
 }
@@ -1211,7 +1230,10 @@ const GH_WRITES = {
 const entryOf = (table, key) => (Object.hasOwn(table, key) ? table[key] : undefined);
 // The commands of the table that write only with some options. rest: the words after the verb.
 const GH_ONLY_WRITES = {
-  edit: (rest, _, ctx) => rest.some((w) => /^--visibility(=|$)/.test(w) || (isList(w) && maySplit(w, ctx))),
+  edit(rest, _, ctx) {
+    const operands = rest.filter((w, i) => !w.startsWith("-") && !/^-/.test(rest[i - 1] ?? "")); // it takes one, the repository
+    return rest.some((w, i) => /^--visibility(=|$)/.test(w) || (i > 0 && mayBeOptions(w, ctx))) || rest.some((w) => isList(w) && maySplit(w, ctx)) || operands.slice(1).some(isUnread);
+  },
   // Without a repository it only brings the local one up to date.
   sync: (rest, namesRepository) => namesRepository || rest.some((w, i) => !w.startsWith("-") && !/^(-[bs]|--(branch|source))$/.test(rest[i - 1])),
   develop: (rest, _, ctx) => issueBranchNames(rest, ctx).length > 0 || !rest.some((w) => ["--list", "-l"].includes(w)) || rest.some((w) => /^(-l|--list)=/.test(w)),
@@ -1265,10 +1287,14 @@ function checkGraphql({ query, all }, ctx) {
 // What the AI never does, known by a part of the address alone: wherever the part stands, whatever comes before it and however
 // the call is written, only a plain read passes. So an address or an option this file does not know is refused, not let through.
 const NEVER_WRITTEN = { merge: "merge", merges: "merge", protection: "protection", rulesets: "protection", transfer: "person" };
-// The parts where a person gives the name: owner and repository, a label, a branch, a file. The rules below judge the last two.
-const GIVEN_NAMES = [/^(repos\/[^/]+\/[^/]+|(repositories|orgs|organizations|enterprises|users)\/[^/]+)(?=\/|$)/, /\/(labels|git\/refs|contents)\/.*$/];
+// Names that a person gives may be the same words. They are left out only where they stand in an address that is all written
+// out: the owner and the repository, a workflow file, a label; git/refs and contents are judged by the table below.
+const OWNER_PART = /^(repos\/[^/]+\/[^/]+|(repositories|orgs|organizations|enterprises|users)\/[^/]+)(\/|$)(actions\/workflows\/[^/]+)?/;
+const GIVEN_NAME_BELOW = /^((issues\/[^/]+\/)?labels|git\/refs|contents)(\/|$)/;
 function neverWritten(address) {
-  const parts = (address.includes("*") ? address : GIVEN_NAMES.reduce((left, given) => left.replace(given, ""), address)).split("/");
+  const rest = address.includes("*") ? address : address.replace(OWNER_PART, "");
+  if (rest !== address && GIVEN_NAME_BELOW.test(rest)) return undefined;
+  const parts = rest.split("/");
   const isNamed = (part, name) => new RegExp(`^${name}(?![\\w-])`).test(part) || (/[^*]/.test(part) && part.includes("*") && couldBe(part, name));
   return Object.entries(NEVER_WRITTEN).find(([name]) => parts.some((part) => isNamed(part, name)))?.[1];
 }
@@ -1276,7 +1302,7 @@ function neverWritten(address) {
 // Addresses of gh api that write, the first that fits counts. at: below a repository, or from the start with a /; isDeep:
 // all that is below it too; name: the part that must be written out for an address the shell fills in to count, unless a
 // field only this write has (tell) is there (not in a POST whose address names something after the unread part, such as
-// /reactions, whose field is content too); open: these calls pass.
+// /reactions, whose field is content too); method: only with this one; open: these calls pass.
 const API_WRITES = [
   { kind: "merge", at: "pulls/+/merge", name: "merge", tell: "merge_method" },
   { kind: "merge", at: "merges", name: "merges", tell: "head" },
@@ -1286,13 +1312,18 @@ const API_WRITES = [
   { kind: "unnamedBranch", at: "pulls/+/update-branch", name: "update-branch" },
   { kind: "unnamedBranch", at: "merge-upstream", name: "merge-upstream" },
   { kind: "unnamedBranch", at: "branches/#/rename", name: "rename" },
+  // Nothing else is written there, so a part that cannot be read is a merge or a protection rule.
+  { kind: "merge", at: "pulls/+/+", name: /\/pulls\/[^/]*\/(?!(reviews|requested_reviewers|comments|commits|files)\/)./, method: "PUT" },
+  { kind: "protection", at: "branches/#", name: "branches" },
   ...["pulls/+/comments", "pulls/comments"].map((at) => ({ kind: "open", at, name: "comments", isDeep: true })),
   { kind: "pull", at: "pulls", name: "pulls", isDeep: true, isDeleteOpen: true },
   ...["/gists", "/gists/+"].map((at) => ({ kind: "gist", at, name: "gists", isDeleteOpen: true })),
 ];
-function fitsAddress({ at, name, tell, isDeep, isDeleteOpen }, { path: address, method, fields, hasInput }) {
+function fitsAddress({ at, name, tell, isDeep, isDeleteOpen, method: only }, { path: address, method, fields, hasInput }) {
+  if (only && ![only, "$METHOD"].includes(method)) return false;
   if (isDeleteOpen && method === "DELETE" && !fields.length && !hasInput) return false;
-  const isNamed = `/${address.replaceAll("*", "/")}/`.includes(`/${name}/`) || (fields.some((field) => field.name === tell) && (method === "POST" ? /^[^*]*\*[*/]*$/ : /\*/).test(address));
+  const known = `/${address.replaceAll("*", "/")}/`;
+  const isNamed = (name instanceof RegExp ? name.test(known) : known.includes(`/${name}/`)) || (fields.some((field) => field.name === tell) && (method === "POST" ? /^[^*]*\*[*/]*$/ : /\*/).test(address));
   if (!isNamed) return false;
   const wanted = at.startsWith("/") ? [at.slice(1)] : [`repos/+/+/${at}`, `repositories/+/${at}`];
   const parts = address.split("/");
@@ -1312,9 +1343,9 @@ function checkGhApi(args, ctx) {
 function checkApiCall(call, args, ctx) {
   const { path: address, method, fields, hasInput, isPlainRead } = call;
   const never = !isPlainRead && neverWritten(address);
-  if (never) return `${GITHUB_WRITES[never](ctx)}${["GET", "HEAD"].includes(method) ? ". To only read it, put double quotes around each variable" : ""}`;
+  if (never) return `${GITHUB_WRITES[never](ctx)}${["GET", "HEAD"].includes(method) ? ". To only read it, write one address and its options out, with double quotes around each variable" : ""}`;
   if (address === "graphql" || (couldBe(address, "graphql") && fields.some(({ name }) => name === "query" || isUnread(name)))) {
-    const why = checkGraphql(graphqlText(args, fields, ctx.command), ctx);
+    const why = checkGraphql(graphqlText(args, call, ctx.command), ctx);
     if (why || address === "graphql") return why;
   }
   if (["GET", "HEAD"].includes(method)) return null;
@@ -1330,23 +1361,27 @@ function checkApiCall(call, args, ctx) {
 
 // The group and the verb of a gh command, read in every way: gh takes the word after a long or a one-letter option before them
 // as its value, unless it knows the option has none, and a word the shell fills in may be an option or nothing.
+const isWord = (w) => !w.startsWith("-");
+const beginsUnread = (w) => /^[$`*?[{]/.test(w);
+const mayBeValue = (args, i) => /^(--[^=]*|-[^=])$/.test(args[i - 1] ?? "");
 function ghReadings(args) {
-  const isWord = (w) => !w.startsWith("-");
-  const either = [args.filter(isWord), args.filter((w, i) => isWord(w) && !/^(--[^=]*|-[^=])$/.test(args[i - 1] ?? ""))];
-  return either.flatMap((read) => [read, read.filter((w) => !isAllUnread(w))]);
+  const either = [args.filter(isWord), args.filter((w, i) => isWord(w) && !mayBeValue(args, i))];
+  return either.flatMap((read) => [read, read.filter((w) => !beginsUnread(w))]);
+}
+// Where the word api may be the command: up to the first word that is neither an option nor its value.
+function apiPlaces(args) {
+  const first = args.findIndex((w, i) => isWord(w) && !mayBeValue(args, i) && !beginsUnread(w));
+  return [...(first < 0 ? args : args.slice(0, first + 1)).keys()].filter((i) => args[i] === "api").slice(-20);
 }
 function checkGh(written, ctx) {
   const args = ctx.found ? written.map((a) => a.replaceAll(ctx.found, "{}")) : written; // what find puts there is one name
-  const readings = ghReadings(args);
-  if (readings.some(([group]) => group === "api")) {
-    // The options of gh api may stand before its name; a value may be called api too.
-    for (const i of args.keys()) {
-      const why = args[i] === "api" && checkGhApi(args.toSpliced(i, 1), ctx);
-      if (why) return why;
-    }
+  // The options of gh api may stand before its name, and the value of one may be called api too.
+  for (const i of apiPlaces(args)) {
+    const why = checkGhApi(args.toSpliced(i, 1), ctx);
+    if (why) return why;
   }
   const namesRepository = args.some((a) => /^(-R|--repo(=|$))/.test(a));
-  for (const reading of readings) {
+  for (const reading of ghReadings(args)) {
     const why = checkGhCommand(reading, args, namesRepository, ctx);
     if (why) return why;
   }
