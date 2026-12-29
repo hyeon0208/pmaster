@@ -80,7 +80,7 @@ const REPORTED = {
   pr: int,
   findings: list(shaped({ id: str, severity: str, title: str, file: str, line: int, perspective: str, closed: flag })),
   failedChecks: list(shaped({ head: str, verify: str, audit: str, dir: str, more: int, passedLater: flag, failed: checks })),
-  ciFailures: list(shaped({ head: sha, run: int, more: int, unread: flag, passedLater: flag, failed: checks })),
+  ciFailures: list(shaped({ head: sha, open: flag, unread: flag, passedLater: flag, runs: list(shaped({ run: int, more: int, failed: checks })) })),
 };
 const TASK = { title: str, why: str, detail: str, toldSecurity: flag, added: flag, fixesMain: flag };
 const pick = (t, shape) => Object.fromEntries(Object.entries(shape).map(([k, of]) => [k, t[k] == null ? t[k] : of(t[k])]));

@@ -45,12 +45,15 @@ function failedAudit(audit, out) {
   return [{ name: "audit-run", status: audit, tests: found.length ? found : lines.slice(-1) }];
 }
 
-// The failed checks in every result.json under a folder of evidence that CI uploaded, or null when none can be read. Code
-// of the branch wrote them: only plain files, and only entries in verify's shape.
+const texts = (list) => Array.isArray(list) && list.every((x) => typeof x === "string");
+const inShape = (failed) => Array.isArray(failed) && failed.every((f) => texts([f?.name, f?.status]) && texts(f.tests));
+
+// The failed checks in every result.json under a folder of evidence that CI uploaded. Code of the branch wrote them: only
+// plain files in verify's shape are read. whole: there was one, and all of them could be read.
 export function failedInEvidence(dir) {
   const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && e.name === "result.json").map((e) => path.join(e.parentPath, e.name));
-  const lists = files.filter((f) => lstatSync(f).size <= MAX_RESULT).map((f) => readJson(f)?.failed).filter(Array.isArray);
-  return lists.length ? lists.flat().filter((f) => typeof f?.name === "string").map((f) => ({ name: f.name, status: String(f.status ?? "fail"), tests: Array.isArray(f.tests) ? f.tests : [] })) : null;
+  const lists = files.filter((f) => lstatSync(f).size <= MAX_RESULT).map((f) => readJson(f)?.failed).filter(inShape);
+  return { failed: lists.flat(), whole: files.length > 0 && lists.length === files.length };
 }
 
 // Copies the evidence in the worktree dir and what both commands printed into a new folder under `to`. Only files: a link

@@ -2058,7 +2058,10 @@ class Runner {
         if (this.stopped()) return this.save(), null;
         const unread = now.problem ?? copied(now.main);
         if (unread) return this.hold(task, unread, task.pr), null;
-        if (!checks.ciAlone) ciState = ciNow(); // it may have failed since
+        if (!checks.ciAlone) {
+          ciState = ciNow(); // it may have failed since
+          this.noteCi(task, head, ciState);
+        }
         task.ci = { sha: head, state: ciState };
         const base = git(repo, "merge-base", now.main, head).out;
         const criteria = criteriaFacts(repo, base, head, task);
@@ -2088,6 +2091,7 @@ class Runner {
         this.log({ task: task.id, event: "step", step: task.step });
         ciState = await ciEnds(run.mainChecks);
         if (ciState === "stopped") return this.save();
+        this.noteCi(task, head, ciState);
         judged = await judge();
         if (!judged) return;
         if (!judged.reasons.length) {
@@ -2096,7 +2100,6 @@ class Runner {
         }
       }
       const { now, facts } = judged;
-      this.noteCi(task, head, ciState); // it may have failed since
       // What to fix: a CI that has not ended is nothing to fix, and no part of the same problem coming back.
       const reasons = ciOpen() ? gateReasons({ ...facts, ci: { sha: head, state: "success" } }) : judged.reasons;
       if (!facts.headContainsMain) this.log({ task: task.id, event: "main-moved", head, main: now.main });
@@ -2135,15 +2138,18 @@ class Runner {
     }
   }
 
-  // Keeps what failed in the CI of this commit, for the report only.
+  // Keeps what failed in the CI of this commit, for the report only: one record of a commit, made again while the one there
+  // is from before CI had ended or GitHub had not said what failed.
   noteCi(task, head, state) {
     const last = task.ciFailures?.at(-1);
     if (state === "success" && last) last.passedLater = true;
-    if (!["failure", "failing"].includes(state) || last?.head === head) return;
+    const again = last?.head === head;
+    if (!["failure", "failing"].includes(state) || (again && last.runs.length && !last.open)) return;
     try {
       const { problem, ...failure } = ciFailure(gh, this.origin, this.run.repo, head);
-      task.ciFailures = [...(task.ciFailures ?? []), failure].slice(-KEEP_CHECKS);
-      this.log({ task: task.id, event: "ci-failed", head, run: failure.run, failed: failedText(failure), problem });
+      this.log({ task: task.id, event: "ci-failed", head, open: failure.open, runs: failure.runs.map((r) => ({ run: r.run, failed: failedText(r) })), problem });
+      if (again && !failure.runs.length) return; // no better than the one there
+      task.ciFailures = [...(task.ciFailures ?? []).slice(0, again ? -1 : undefined), failure].slice(-KEEP_CHECKS);
     } catch (e) {
       this.log({ task: task.id, event: "ci-failed", head, problem: e.message }); // no reason to end the run
     }

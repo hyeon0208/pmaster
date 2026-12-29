@@ -89,8 +89,8 @@ const FAILS = (run) => `${check(VERIFY, "failure", run)}\n${check(BASE, "failure
 const PASS = `${check(VERIFY, "success", 1)}\n${check(BASE, "success", 1)}\n`;
 
 // play(ctx) is one leader session: ctx.work(text) commits a change with the task's criteria and returns the commit. main has
-// the job that runs the base branch's scripts, so CI alone judges the tasks; the frozen tools run only in the final check.
-function runnerFor(tasks, play) {
+// the job that runs the base branch's scripts, so CI alone judges the tasks; the frozen tools run only in the final check. job: another name for that job, and they judge.
+function runnerFor(tasks, play, { job = BASE } = {}) {
   const origin = path.join(tempDir("rg-origin-"), "o.git");
   gitIn(os.tmpdir())("init", "-q", "--bare", "-b", "main", origin);
   const dir = path.join(tempDir("rg-repo-"), "project");
@@ -100,7 +100,7 @@ function runnerFor(tasks, play) {
   g("checkout", "-q", "-B", "main");
   put(dir, "workflow.config.json", CONFIG);
   put(dir, ".gitignore", ".pmaster/\n");
-  put(dir, ".github/workflows/ci.yml", `jobs:\n  base:\n    name: ${BASE}\n`);
+  put(dir, ".github/workflows/ci.yml", `jobs:\n  base:\n    name: ${job}\n`);
   g("add", "-A");
   g("commit", "-qm", "init");
   g("push", "-q", "origin", "HEAD:refs/heads/main");
@@ -209,6 +209,8 @@ const NOT_FETCHED = {
     writeFileSync(path.join(logs, "evidence", "71", "verify-evidence.size"), String(1024 ** 3));
   },
   "a broken result": (logs) => put(path.join(logs, "evidence", "71", "verify-evidence"), "_run/x/result.json", "{ half"),
+  "a result with a test that is no text": (logs) => upload(logs, 71, "verify-evidence", [{ name: "root-test", status: "fail", tests: [{ toString: null, valueOf: null }] }]),
+  "a result with tests that are no list": (logs) => upload(logs, 71, "verify-evidence", [{ name: "root-test", status: "fail", tests: "never read" }]),
 };
 const sameText = (text) => text.replace(/[0-9a-f]{7,40}/g, "#");
 
@@ -246,22 +248,106 @@ test("ci-names-missing: evidence that names no failed check, and a failure witho
   const [app, status] = ["1", "2"].map((c) => c.repeat(40));
   x.ci(app, `${JSON.stringify({ name: "another app", status: "completed", conclusion: "failure", details_url: "https://ci.example/actions/runs/99/job/1" })}\n`);
   x.ci(status, "");
-  writeFileSync(path.join(x.logs, `status-${status}`), JSON.stringify({ context: "old way", state: "failure" }));
+  writeFileSync(path.join(x.logs, `status-${status}`), ["failure", "error", "success"].map((state) => JSON.stringify({ context: `old way ${state}`, state })).join("\n"));
   for (const sha of [app, status]) x.r.noteCi(x.run.tasks[0], sha, "failure");
   const { body } = reportOf(x.run, "done");
   assert.doesNotMatch(body, /ci\.example|runs\/99/);
   assert.ok([app, status].every((sha) => body.includes(`https://github.com/o/r/commit/${sha}/checks`)), body);
+  assert.deepEqual(inCode(lineWith(body, status)), ["old way failure", "failure", "old way error", "error"], "a commit status is told by its name and result");
 });
 
 test("ci-names-missing: a GitHub that does not answer is not asked again", () => {
   const asked = [];
   const gh = (cwd, ...args) => {
     asked.push(args.join(" "));
-    return args.join(" ").includes("check-runs") ? { ok: true, out: FAILS(71), err: "" } : { ok: false, out: "", err: "no answer after 60s", cut: true };
+    if (args.join(" ").includes("check-runs")) return { ok: true, out: FAILS(71), err: "" };
+    return args.join(" ").includes("/status") ? { ok: true, out: "", err: "" } : CUT;
   };
   const told = ci.ciFailure(gh, os.tmpdir(), "o/r", "a".repeat(40));
-  assert.equal(asked.length, 2, asked.join("\n"));
-  assert.deepEqual([told.unread, told.failed.map((f) => f.name)], [true, [VERIFY, BASE]]);
+  assert.equal(asked.length, 3, asked.join("\n"));
+  assert.deepEqual([told.unread, told.runs.map((r) => [r.run, r.failed.map((f) => f.name)])], [true, [[71, [VERIFY, BASE]]]]);
+});
+
+const CUT = { ok: false, out: "", err: "no answer after 60s", cut: true };
+test("ci-names-missing: when GitHub does not say which checks failed, the report says so, and the next look at that commit asks again", () => {
+  const x = runnerFor([newTask("T-1", { status: "held", heldReason: "CI failure" })], () => {});
+  const [task] = x.run.tasks;
+  const sha = "a".repeat(40);
+  const asked = [];
+  const told = ci.ciFailure((cwd, ...args) => (asked.push(args), CUT), os.tmpdir(), "o/r", sha);
+  assert.equal(asked.length, 1, "no second question");
+  assert.deepEqual([told.unread, told.problem], [true, CUT.err]);
+
+  const { problem, ...kept } = told;
+  task.ciFailures = [kept];
+  const line = lineWith(reportOf(x.run, "done").body, `commit/${sha}/checks`);
+  assert.match(line, /could not be fetched/);
+  x.ci(sha, FAILS(71));
+  upload(x.logs, 71, "verify-evidence", [failedCheck("root-test", "adds two")]);
+  x.r.noteCi(task, sha, "failure");
+  assert.equal(task.ciFailures.length, 1);
+  assert.ok(inCode(lineWith(reportOf(x.run, "done").body, link(71))).includes("adds two"));
+});
+
+test("ci-names: a failure seen while CI still ran says so, and gets the test names once CI has ended", () => {
+  const x = runnerFor([newTask("T-1", { status: "held", heldReason: "CI failure" })], () => {});
+  const [task] = x.run.tasks;
+  const sha = "a".repeat(40);
+  const going = (name) => JSON.stringify({ name, status: "in_progress", conclusion: null, details_url: `${link(71)}/job/56` });
+  const part = check("Script tests (1/4)", "failure", 71);
+  x.ci(sha, [part, going(VERIFY), going(BASE)].join("\n"));
+  x.r.noteCi(task, sha, "failing");
+  const early = lineWith(reportOf(x.run, "done").body, link(71));
+  assert.deepEqual(inCode(early), ["Script tests (1/4)", "failure"]);
+  assert.match(early, /before CI had ended/);
+
+  x.ci(sha, `${part}\n${FAILS(71)}`);
+  for (const name of ["verify-evidence", "verify-evidence-base"]) upload(x.logs, 71, name, [failedCheck("root-test", "adds two")]);
+  x.r.noteCi(task, sha, "failure");
+  assert.equal(task.ciFailures.length, 1, "one record of a commit");
+  const line = lineWith(reportOf(x.run, "done").body, link(71));
+  assert.deepEqual(inCode(line), ["root-test", "fail", "adds two", "Script tests (1/4)", "failure"]);
+  assert.doesNotMatch(line, /before CI had ended/);
+
+  const asked = x.read("gh");
+  x.r.noteCi(task, sha, "failure");
+  assert.equal(x.read("gh"), asked, "one that is complete is not asked for again");
+});
+
+test("ci-names: checks that failed in different CI runs each stand with the link of their own run", () => {
+  const x = runnerFor([newTask("T-1", { status: "held", heldReason: "CI failure" })], () => {});
+  const sha = "a".repeat(40);
+  x.ci(sha, [check(VERIFY, "failure", 71), check(BASE, "failure", 72), check("deploy preview", "failure", 73)].join("\n"));
+  upload(x.logs, 71, "verify-evidence", [failedCheck("root-test", "of 71")]);
+  upload(x.logs, 72, "verify-evidence-base", [failedCheck("root-test", "of 72")]);
+  x.r.noteCi(x.run.tasks[0], sha, "failure");
+  const parts = lineWith(reportOf(x.run, "done").body, link(71)).split(/(?<=\/actions\/runs\/\d+\))/);
+  assert.deepEqual(parts.filter((t) => t.includes("/runs/")).map((t) => [t.match(/runs\/(\d+)/)[1], inCode(t)]), [
+    ["71", ["root-test", "fail", "of 71"]], ["72", ["root-test", "fail", "of 72"]], ["73", ["deploy preview", "failure"]],
+  ]);
+});
+
+test("ci-names-missing: what can be read beside a broken result is kept, with the GitHub check and the note", async () => {
+  const x = await ciFailed(({ r }) => stopNow(r), (logs) => {
+    upload(logs, 71, "verify-evidence", [failedCheck("root-test", "adds two")]);
+    put(path.join(logs, "evidence", "71", "verify-evidence"), "sub/x/result.json", "{ half");
+    upload(logs, 71, "verify-evidence-base", []);
+  });
+  const line = lineWith(problemsOf(reportOf(x.run, "stopped").body), link(71));
+  assert.deepEqual(inCode(line), ["root-test", "fail", "adds two", VERIFY, "failure", BASE, "failure"]);
+  assert.match(line, /could not be fetched/);
+});
+
+test("ci-names-missing: evidence with very many entries is read in a moment", () => {
+  const x = runnerFor([newTask("T-1", { status: "held", heldReason: "CI failure" })], () => {});
+  const sha = "a".repeat(40);
+  x.ci(sha, FAILS(71));
+  const many = Array.from({ length: 20_000 }, (_, i) => failedCheck("n", `${i}`));
+  for (let i = 0; i < 8; i++) upload(x.logs, 71, "verify-evidence", many, `_run/${i}`);
+  const from = Date.now();
+  x.r.noteCi(x.run.tasks[0], sha, "failure");
+  assert.ok(Date.now() - from < 5000, `${Date.now() - from} ms`);
+  assert.ok(inCode(lineWith(reportOf(x.run, "done").body, link(71))).includes("n"));
 });
 
 test("ci-names-public: names from CI are one short line of code, and stay out of a public issue when the run was given security details", async () => {
@@ -322,11 +408,33 @@ test("ci-names-kept: a failure that a later commit fixed is told as passed later
   assert.doesNotMatch(lineWith(problemsOf(reportOf(still.run, "stopped").body), link(71)), /passed later/);
 });
 
+test("ci-names-kept: it is told as passed later too when only the last look before the merge saw CI pass", async () => {
+  let second = null;
+  const x = runnerFor([newTask("T-1")], ({ n, work }) => {
+    const sha = work(`try ${n}`);
+    if (n > 1) second = sha;
+    x.ci(sha, n > 1 ? `${JSON.stringify({ name: VERIFY, status: "in_progress", conclusion: null })}\n` : FAILS(71));
+  }, { job: "another job" }); // the frozen tools judge, and CI is read once more right before the merge
+  const seen = [];
+  const { ciOn } = x.r;
+  x.r.ciOn = function (sha, ...needed) {
+    const state = ciOn.call(this, sha, ...needed);
+    if (sha !== second) return state;
+    seen.push(state);
+    x.ci(sha, PASS); // it ends after the first look
+    return state;
+  };
+  await quiet(() => x.r.task(x.run.tasks[0]));
+  assert.equal(x.run.tasks[0].status, "merged", x.run.tasks[0].heldReason);
+  assert.deepEqual(seen.slice(0, 2), ["pending", "success"], "control");
+  assert.match(lineWith(detailsOf(reportOf(x.run, "done").body, "T-1"), link(71)), /passed later/);
+});
+
 test("ci-names-kept: a resume takes the CI failures of a hold over, in the shape the runner writes", async () => {
   const { run: { tasks: [task] } } = await FETCHED();
   const run = { id: "r1", lang: "en", startedAt: "2026-12-29T00:00:00Z", tasks: [] };
   const hold = { ...task, status: "held", heldReason: "CI failure" };
-  keepHolds(run, { tasks: [hold, { ...hold, id: "T-2", ciFailures: [{ head: 5, run: "javascript:alert(1)", failed: [{ name: {}, tests: "x" }], more: "y", extra: "EXTRA" }] }] });
+  keepHolds(run, { tasks: [hold, { ...hold, id: "T-2", ciFailures: [null, { head: 5, runs: "x" }, { head: 5, runs: [null, { run: "javascript:alert(1)", failed: [{ name: {}, tests: "x" }], more: "y", extra: "EXTRA" }], extra: "EXTRA" }] }] });
   const { body } = reportOf(run, "stopped");
   const line = lineWith(body, link(71));
   assert.ok(["root-test", "adds two"].every((name) => inCode(line).includes(name)), line);
@@ -443,6 +551,8 @@ test("unfinished-told: a task that may be in main already is not told as missing
   const early = { id: "T-2", title: "t", status: "working", pr: null, shas: ["a"], mergedEarly: [{ pr: 7, sha: "a" }] };
   const entry = (t) => entriesOf(reportOf(ranFor([t]), "stopped").body).find((e) => e.includes("the run ended before")) ?? "";
   assert.match(entry({ ...maybe, mergeStarted: null }), /not in main yet/, "control");
+  assert.match(entry({ ...early, mergedEarly: [{ pr: 7, sha: "a", base: "dev" }] }), /not in main yet/, "it was merged into another branch");
+  assert.match(entry({ ...early, mergedEarly: [{ pr: 6, sha: "a" }, { pr: 7, sha: "b", base: "dev" }] }), /check .*pull\/6\b/);
   for (const [t, pr] of [[maybe, 2], [early, 7]]) {
     assert.doesNotMatch(entry(t), /not in main yet/);
     assert.match(entry(t), new RegExp(`check .*pull/${pr}\\b`));

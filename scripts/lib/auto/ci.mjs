@@ -21,6 +21,7 @@ export function ciState(checkRuns, statuses = [], needed = []) {
 
 const rows = (r) => r.out.split("\n").filter(Boolean).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
 const askCheckRuns = (gh, root, repo, sha) => gh(root, "api", "--paginate", `repos/${repo}/commits/${sha}/check-runs?per_page=100`, "--jq", ".check_runs[] | tojson");
+const askStatuses = (gh, root, repo, sha) => gh(root, "api", "--paginate", `repos/${repo}/commits/${sha}/status?per_page=100`, "--jq", ".statuses[] | tojson");
 
 // The state right now, without waiting. A question GitHub did not answer is no answer ("unknown", asked again), never
 // "no checks" or a pass.
@@ -28,7 +29,7 @@ const askCheckRuns = (gh, root, repo, sha) => gh(root, "api", "--paginate", `rep
 export function readCi(gh, root, repo, sha, needed = [], later = () => false) {
   const runs = askCheckRuns(gh, root, repo, sha);
   if (!runs.ok) return "unknown"; // the second question may take as long as the first
-  const statuses = gh(root, "api", "--paginate", `repos/${repo}/commits/${sha}/status?per_page=100`, "--jq", ".statuses[] | tojson");
+  const statuses = askStatuses(gh, root, repo, sha);
   const then = (list, ended, going) => rows(list).map((c) => (later(c[ended]) ? { ...c, ...going } : c));
   return statuses.ok ? ciState(then(runs, "completed_at", { status: "in_progress", conclusion: null }), then(statuses, "updated_at", { state: "pending" }), needed) : "unknown";
 }
@@ -59,55 +60,67 @@ export function watched(watch, state, now = Date.now()) {
   return now - watch.unknownAt > CI_TIMEOUT_MS ? "timeout" : "pending";
 }
 
-const failedRuns = (gh, root, repo, sha) => rows(askCheckRuns(gh, root, repo, sha)).filter((c) => c.status === "completed" && !["success", "skipped", "neutral"].includes(c.conclusion));
+const failedOf = (runs) => rows(runs).filter((c) => c.status === "completed" && !["success", "skipped", "neutral"].includes(c.conclusion));
 
 // What the jobs that run scripts/verify upload (.github/workflows/ci.yml).
 const EVIDENCE = { [REQUIRED_CHECKS[0]]: "verify-evidence", [BASE_CHECKS]: "verify-evidence-base" };
 const MAX_EVIDENCE = 50 * 1024 * 1024; // bytes, as uploaded
 
-// The failed checks in one artifact of a CI run, or why they could not be read. cut: GitHub did not answer.
+// The failed checks in one artifact of a CI run, and why they, or some of them, could not be read. cut: GitHub did not answer.
 function readEvidence(gh, root, repo, run, name, dir) {
-  if (!run) return { problem: `no CI run to take ${name} from` };
+  if (!run) return { failed: [], problem: `no CI run to take ${name} from` };
   const asked = gh(root, "api", `repos/${repo}/actions/runs/${run}/artifacts?name=${name}`, "--jq", ".artifacts[] | tojson");
   const artifact = rows(asked).find((a) => a.name === name && !a.expired);
-  if (!artifact) return { problem: asked.err || `CI run ${run} has no ${name}`, cut: asked.cut };
-  if (!(artifact.size_in_bytes <= MAX_EVIDENCE)) return { problem: `${name} is too large (${artifact.size_in_bytes} bytes)` };
+  if (!artifact) return { failed: [], problem: asked.err || `CI run ${run} has no ${name}`, cut: asked.cut };
+  if (!(artifact.size_in_bytes <= MAX_EVIDENCE)) return { failed: [], problem: `${name} is too large (${artifact.size_in_bytes} bytes)` };
   const to = path.join(dir, `${run}-${name}`);
   mkdirSync(to, { recursive: true });
   const got = gh(root, "run", "download", String(run), "--repo", repo, "-n", name, "-D", to);
-  if (!got.ok) return { problem: got.err, cut: got.cut };
-  const failed = failedInEvidence(to);
-  return failed ? { failed } : { problem: `${name} has no result.json that can be read` };
+  if (!got.ok) return { failed: [], problem: got.err || `${name} could not be downloaded`, cut: got.cut };
+  const { failed, whole } = failedInEvidence(to);
+  return { failed, problem: whole ? null : `${name} has no result.json, or one that cannot be read` };
 }
 
 // One entry for each check, with the tests of all.
 function mergedChecks(failed) {
   const byName = new Map();
-  for (const f of failed) byName.set(f.name, { ...f, tests: [...new Set([...(byName.get(f.name)?.tests ?? []), ...f.tests])] });
-  return [...byName.values()];
+  for (const { name, status, tests } of failed) {
+    if (!byName.has(name)) byName.set(name, { name, status, tests: new Set() });
+    for (const t of tests) byName.get(name).tests.add(t);
+  }
+  return [...byName.values()].map((f) => ({ ...f, tests: [...f.tests] }));
 }
 
-// What failed in the CI of a commit: { head, run, failed, more, unread, problem }. For the report only, never for a verdict:
-// code of the branch wrote the evidence. A GitHub check whose evidence names nothing is told by its own name. run: the CI
-// run to link to (0: none of this repository). unread: the test names of one could not be fetched, and problem says why.
+// What failed in the CI of a commit: { head, runs: [{ run, failed, more }], open, unread, problem }. For the report only,
+// never for a verdict: code of the branch wrote the evidence. A GitHub check or commit status whose evidence names nothing
+// is told by its own name. runs: by the CI run to link to (0: none of this repository). open: CI had not ended. unread: names
+// could not be fetched, and problem says why. No runs: GitHub did not say what failed.
 export function ciFailure(gh, root, repo, sha) {
   const at = `https://github.com/${repo}/actions/runs/`;
-  const runOf = (c) => (c.details_url?.startsWith(at) ? Number.parseInt(c.details_url.slice(at.length), 10) || 0 : 0);
-  const bad = failedRuns(gh, root, repo, sha);
+  const runOf = (url) => (url?.startsWith(at) ? Number.parseInt(url.slice(at.length), 10) || 0 : 0);
+  const checks = askCheckRuns(gh, root, repo, sha);
+  const statuses = checks.cut ? { ok: true, out: "" } : askStatuses(gh, root, repo, sha);
+  const bad = [
+    ...failedOf(checks).map((c) => ({ name: c.name, status: c.conclusion, run: runOf(c.details_url), evidence: EVIDENCE[c.name] })),
+    ...rows(statuses).filter((s) => !["success", "pending"].includes(s.state)).map((s) => ({ name: s.context, status: s.state, run: runOf(s.target_url) })),
+  ];
+  const unanswered = [checks, statuses].find((r) => !r.ok);
+  let problem = unanswered ? unanswered.err || "GitHub did not say what failed" : null;
+  let silent = Boolean(unanswered?.cut); // a GitHub that does not answer is not asked again: each time takes a minute
+  const byRun = new Map(bad.map(({ run }) => [run, { found: [], others: [] }]));
   const dir = mkdtempSync(path.join(os.tmpdir(), "pmx-ci-"));
   try {
-    const found = [];
-    const others = [];
-    let problem = null;
-    let silent = false; // a GitHub that does not answer is not asked again: each time takes a minute
-    for (const c of bad) {
-      const read = EVIDENCE[c.name] && !silent ? readEvidence(gh, root, repo, runOf(c), EVIDENCE[c.name], dir) : {};
+    for (const { name, status, run, evidence } of bad) {
+      const read = evidence && !silent ? readEvidence(gh, root, repo, run, evidence, dir) : { failed: [] };
       problem ??= read.problem ?? null;
       silent ||= Boolean(read.cut);
-      if (read.failed?.length) found.push(...read.failed);
-      else others.push({ name: c.name, status: c.conclusion });
+      const of = byRun.get(run);
+      of.found = of.found.concat(read.failed);
+      if (!read.failed.length || read.problem) of.others.push({ name, status });
     }
-    return { head: sha, run: bad.map(runOf).find(Boolean) ?? 0, ...namedChecks([...mergedChecks(found), ...others], dir), unread: Boolean(problem), problem };
+    const runs = [...byRun].map(([run, { found, others }]) => ({ run, ...namedChecks([...mergedChecks(found), ...others], dir) }));
+    const open = rows(checks).some((c) => c.status !== "completed") || rows(statuses).some((s) => s.state === "pending");
+    return { head: sha, runs, open, unread: Boolean(problem), problem };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -115,7 +128,7 @@ export function ciFailure(gh, root, repo, sha) {
 
 // The end of the failing jobs' logs: a leader has no GitHub login to read them with.
 export function failedLogs(gh, root, repo, sha, max = 6000) {
-  const bad = failedRuns(gh, root, repo, sha);
+  const bad = failedOf(askCheckRuns(gh, root, repo, sha));
   const each = Math.floor(max / Math.max(1, bad.length));
   return bad.map((c) => {
     const job = /\/job\/(\d+)/.exec(c.details_url ?? "")?.[1];

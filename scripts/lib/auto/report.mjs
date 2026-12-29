@@ -80,11 +80,18 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   const localOnly = (t) => publicRepo && (t.status !== "merged" || mayBeOpen(t)) && Boolean(t.detail || t.toldSecurity);
   // Test names a leader wrote may tell a security problem it was given.
   const told = publicRepo && [...tasks, { detail: final?.secret?.length }].some((t) => t.detail || t.toldSecurity);
-  const names = (c) => (told ? w.securityLocal : noNames ? w.namesLocal : failedText(c, { limit: NAMES_SHOWN, words: w.more }));
-  const checkLine = (c, said) => w.failedCheck(c.head.slice(0, 7), c.verify, c.audit, said, logFolder(c), c.passedLater);
+  const hidden = told ? w.securityLocal : noNames ? w.namesLocal : "";
+  const names = (c, limit = NAMES_SHOWN) => hidden || failedText(c, { limit, words: w.more });
+  const checkLine = (c, named) => w.failedCheck(c.head.slice(0, 7), c.verify, c.audit, named ? names(c) : "", logFolder(c), c.passedLater);
   // Names only for the newest: with those of all six, one task could push the rest of the report out of the issue.
-  const ciLine = (c, said) => w.failedCi(c.head.slice(0, 7), said, c.unread, url(c.run ? `actions/runs/${c.run}` : c.head ? `commit/${c.head}/checks` : "actions"), c.passedLater);
-  const newestNamed = (all, line) => (all ?? []).map((c, i) => line(c, i === all.length - 1 ? names(c) : ""));
+  const ciLink = (c, run) => `[CI](${url(run ? `actions/runs/${run}` : c.head ? `commit/${c.head}/checks` : "actions")})`;
+  // What failed in each CI run stands before the link of that run.
+  const ciLine = (c, named) => {
+    const runs = c.runs.length ? c.runs : [{ run: 0, failed: [] }];
+    const said = runs.map((r) => [named && names(r, Math.floor(NAMES_SHOWN / runs.length)), ciLink(c, r.run)].filter(Boolean).join(" · "));
+    return w.failedCi(c.head.slice(0, 7), said.join("; "), c);
+  };
+  const newestNamed = (all, line) => (all ?? []).map((c, i) => line(c, i === all.length - 1));
   const checkLines = (t) => [...newestNamed(t.failedChecks, checkLine), ...newestNamed(t.ciFailures, ciLine)];
   const prLink = (pr) => `[#${pr}](${url(`pull/${pr}`)})`;
   const openLines = (found) => found.map((f) => `${w.code}${publicRepo && f.perspective === "security" ? w.securityLocal : `${titleOf(f)}${placeOf(f)}`}`);
@@ -119,7 +126,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   L.push("", w.problems, "");
   const problems = [];
   const auditFailed = final?.audit && final.audit !== "PASS";
-  if (final?.failed) problems.push([w.finalFailed, [`${w.happened}${final.failed}`, ...(final.failedCheck ? [`${w.failedChecks}${checkLine(final.failedCheck, names(final.failedCheck))}`] : []), `${w.effect}${w.finalEffect}`, ...(final.onlyAudit ? [] : [`${w.next}${w.finalNext}`]), ...(auditFailed ? [`${w.next}${w.auditNext(run.startMain)}`] : [])]]);
+  if (final?.failed) problems.push([w.finalFailed, [`${w.happened}${final.failed}`, ...(final.failedCheck ? [`${w.failedChecks}${checkLine(final.failedCheck, true)}`] : []), `${w.effect}${w.finalEffect}`, ...(final.onlyAudit ? [] : [`${w.next}${w.finalNext}`]), ...(auditFailed ? [`${w.next}${w.auditNext(run.startMain)}`] : [])]]);
   for (const t of tasks.filter((x) => x.mergedEarly)) {
     const open = openOnMain(t);
     const rows = t.mergedEarly.map((e) => `${w.happened}${w.earlyWhat(prLink(e.pr), String(e.sha ?? "?").slice(0, 7), e.base)}${e.foreign ? w.earlyForeign : w.earlyChecks(e.byThen?.ci ?? w.earlyUnknown, e.byThen?.reviewers ?? 0)}${e.at ? w.earlySame(e.at.slice(0, 7)) : ""}`);
@@ -152,7 +159,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   const failing = (t) => [t.failedChecks, t.ciFailures].some((all) => all?.length && !all.at(-1).passedLater);
   const begun = (t) => t.status === "working" || Boolean(t.pr || t.shas?.length) || failing(t);
   for (const t of unfinished.filter(begun)) {
-    const maybeIn = t.mergedEarly?.at(-1).pr ?? (t.mergeStarted && t.pr); // somebody merged it, or GitHub did not say
+    const maybeIn = t.mergedEarly?.findLast((e) => !e.base)?.pr ?? (t.mergeStarted && t.pr); // somebody merged it, or GitHub did not say
     const rows = failing(t) ? checkLines(t).map((l) => `${w.failedChecks}${l}`) : [];
     if (t.pr) rows.push(`${w.work}${prLink(t.pr)}`);
     rows.push(`${w.effect}${maybeIn ? w.maybeIn(prLink(maybeIn)) : w.cutOffEffect}`, `${w.next}${w.cutOffNext}`);
