@@ -11,8 +11,9 @@ import { appendFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, realp
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { givenOf, gitWith, missingText, newFile, patchOfFolder } from "./review/patch.mjs";
 import { codexAnswer, loginProblem, runCodex, withCodex } from "./review/subscription.mjs";
-import { resolveBase } from "./verify/git.mjs";
+import { resolveBase, WHOLE } from "./verify/git.mjs";
 
 export const PROVIDERS = {
   gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyEnv: "GEMINI_API_KEY" },
@@ -149,34 +150,44 @@ function featureText(root, slug) {
     .join("\n");
 }
 
-// { material } or { error }.
+const RECORDS = /(^|\/)product\/features\/[^/]+\/(progress|cross-review)\.md$/; // written while the work is reviewed
+const names = (root, ...args) => gitWith("", root, ...args, "-z")?.split("\0").filter(Boolean);
+// The files that the branch changed in its commits and whose content in the working folder is another one.
+function changedSince(root, mergeBase) {
+  const dirty = names(root, "diff", "HEAD", "--name-only", "--no-renames");
+  return dirty && names(root, "diff", mergeBase, "HEAD", "--name-only", "--no-renames")?.filter((f) => dirty.includes(f) && !RECORDS.test(f));
+}
+export const aheadText = (files) => `a push sends the last commit, which has other content than the working folder in: ${files.join(", ")}`;
+
+// { error }, or material: the text for an outside model. whole: the same before it was cut, for the secret scan. held: the
+// secret files, missing: the others that are not in the text or only in part. hidden: the changed files whose content a plain
+// git diff does not show here. ahead: see changedSince.
 export function buildMaterial(root, mode, slug, config) {
   if (slug !== undefined && !/^[a-z0-9-]+$/.test(slug)) return { error: `bad slug "${slug}"` };
   if (mode === "plan") {
     if (!slug) return { error: "plan needs a feature slug" };
     if (!existsSync(path.join(root, "product", "features", slug, "intent.md"))) return { error: `product/features/${slug}/intent.md not found` };
-    return { material: featureText(root, slug) };
+    const text = featureText(root, slug);
+    return { material: text, whole: text, missing: [] };
   }
   // The base verify compares with (exact-base-ref): base is its name to show, mergeBase the commit to give to git.
   const { base, mergeBase } = resolveBase(root, config.git?.mergeInto);
   if (!base) return { error: `no base branch found (${config.git?.mergeInto ?? "main"}, here or on origin)` };
-  const names = git(root, "diff", "--merge-base", mergeBase, "--name-only", "-z");
-  if (names === null) return { error: `git diff against ${base} failed` };
-  const changed = names.split("\0").filter(Boolean);
-  const allUntracked = (git(root, "ls-files", "--others", "--exclude-standard", "-z") ?? "").split("\0").filter(Boolean);
+  const changed = names(root, "diff", WHOLE, "--merge-base", mergeBase, "--name-only", "--no-renames");
+  const allUntracked = names(root, "ls-files", "--others", "--exclude-standard");
+  const ahead = changedSince(root, mergeBase);
+  const shown = changed && patchOfFolder(root, mergeBase, changed.filter((f) => !neverSent(f)));
+  if (!shown || !allUntracked || !ahead) return { error: `git could not show the change against ${base}` };
   const held = [...changed, ...allUntracked].filter((f) => SECRET_FILE.test(f));
-  const sendable = changed.filter((f) => !neverSent(f));
-  const diff = sendable.length ? git(root, "diff", "--merge-base", mergeBase, "--", ...sendable.map((f) => `:(literal)${f}`)) ?? "" : "";
-  const untracked = allUntracked.filter((f) => !neverSent(f));
-  const parts = [];
-  if (slug) parts.push(featureText(root, slug));
-  if (diff.trim()) parts.push(`--- diff against ${base}\n${diff}`);
-  for (const f of untracked) {
-    const t = readText(path.join(root, f));
-    if (t !== null) parts.push(`--- new file ${f}\n${t}`);
+  const untracked = allUntracked.filter((f) => !neverSent(f)).map((f) => ({ f, text: readText(path.join(root, f)) }));
+  if (!shown.patch.trim() && !shown.kept.length && !untracked.length) {
+    return { error: ahead.length ? `the working folder has no change against ${base}, but ${aheadText(ahead)}` : `nothing to review: no change against ${base}` };
   }
-  if (!diff.trim() && !untracked.length) return { error: "nothing to review: no change against " + base };
-  return { material: parts.join("\n"), held };
+  const unread = untracked.filter(({ text }) => text === null).map(({ f }) => f);
+  const patch = shown.patch + untracked.filter(({ text }) => text !== null).map(({ f, text }) => newFile(f, text)).join("");
+  const given = givenOf(patch);
+  const material = (diff) => [...(slug ? [featureText(root, slug)] : []), `--- diff against ${base}\n${diff}`].join("\n");
+  return { material: material(given.diff), whole: material(patch.replaceAll("\0", "")), held, missing: [...given.missing, ...shown.kept, ...unread], hidden: shown.hidden, ahead };
 }
 
 // null when clean, otherwise why nothing may be sent. Fails closed when gitleaks cannot run.
@@ -193,13 +204,14 @@ export function secretProblem(text, keys) {
 }
 
 const LANG = { en: "English", ko: "Korean", zh: "Chinese" };
-export function promptFor(mode, material, config) {
+export function promptFor(mode, { material, missing }, config) {
   const what = mode === "plan" ? "a feature plan (intent and acceptance criteria) before it is approved" : "a code change after its checks passed";
   return [
     `You are an independent reviewer of ${what}. Other reviewers see the same material; you do not see their opinions.`,
     "List concrete problems only: for each point give what, why it matters, and a suggestion. Point at the file or line when you can.",
     "Say plainly when you find nothing important. Under 400 words.",
     `Answer in ${LANG[config.docsLanguage] ?? "English"}.`,
+    ...missingText(missing, false),
     "",
     "=== material ===",
     material,
@@ -323,9 +335,9 @@ export async function run({ root, mode, slug, env = process.env }) {
   const redact = redactor(keys);
   const m = buildMaterial(root, mode, slug, config);
   if (m.error) return { code: m.error.startsWith("nothing to review") ? 0 : 2, out: "", err: `cross-review: ${m.error}` };
-  const secret = secretProblem(m.material, keys);
+  const secret = secretProblem(m.whole, keys);
   if (secret) return { code: 1, out: "", err: `cross-review: nothing was sent: ${redact(secret)}` };
-  const prompt = promptFor(mode, m.material, config);
+  const prompt = promptFor(mode, m, config);
   const timeoutMs = Number(env.CROSS_REVIEW_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS;
   const results = await Promise.allSettled(reviewers.map((r) => callReviewer(r, prompt, keys, timeoutMs)));
   const opinions = [];
@@ -344,7 +356,8 @@ export async function run({ root, mode, slug, env = process.env }) {
     saved = `\nSaved to product/features/${slug}/cross-review.md. Fill in the leader decision table there.`;
   }
   const heldNote = m.held?.length ? `\ncross review: not sent (secret files): ${m.held.join(", ")}` : "";
-  const note = heldNote + (failed.length ? `\ncross review: left out ${failed.map((f) => f.name).join(", ")} (see "Left out")` : "");
+  const notes = [...(m.missing.length ? [`not shown whole: ${m.missing.join(", ")}`] : []), ...(m.ahead?.length ? [aheadText(m.ahead)] : [])].map((t) => `\ncross review: ${t}`).join("");
+  const note = heldNote + notes + (failed.length ? `\ncross review: left out ${failed.map((f) => f.name).join(", ")} (see "Left out")` : "");
   return { code: 0, out: `${text}${saved}${note}`, err: "" };
 }
 

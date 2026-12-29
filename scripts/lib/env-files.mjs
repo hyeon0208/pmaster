@@ -4,6 +4,7 @@
 // CLI, used by .githooks/pre-commit and scripts/check-secrets:
 //   env-files.mjs committed <root>         prints the listed files, one per line
 //   env-files.mjs gitleaks-config <root>   prints a gitleaks config, or nothing when no file is listed
+//   env-files.mjs uncommitted-rules <root> [<commit>]   prints the scan's rules that differ from the commit (or the index)
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
@@ -59,6 +60,24 @@ export function gitleaksExtends(root) {
     todo = next;
   }
   return [...out];
+}
+
+// What decides the scan here and is not the same in the commit ("": in the index), one text each. The contents are compared,
+// not git status, which leaves out ignored files. A file that is on neither side is no difference.
+export function uncommittedRules(root, commit = "") {
+  const git = (...args) => {
+    const r = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+    return r.status === 0 ? r.stdout.trim() : "";
+  };
+  const here = (f) => (existsSync(path.resolve(root, f)) ? git("hash-object", "--", f) || "unreadable" : "");
+  const there = (f) => (path.isAbsolute(f) ? "" : git("rev-parse", "-q", "--verify", `${commit}:./${f}`));
+  const listed = (text) => { try { return JSON.stringify(JSON.parse(text).committedEnvFiles ?? []); } catch { return "[]"; } };
+  const config = path.join(root, "workflow.config.json");
+  const sameList = listed(existsSync(config) ? readFileSync(config, "utf8") : "") === listed(git("show", `${commit}:./workflow.config.json`));
+  return [
+    ...[".gitleaks.toml", ".gitleaksignore", ...gitleaksExtends(root)].filter((f) => here(f) !== there(f)),
+    ...(sameList ? [] : ["committedEnvFiles in workflow.config.json"]),
+  ];
 }
 
 // A ripgrep-style glob as a regex: * and ? stay inside one path part (and match a leading dot), ** spans parts,
@@ -214,11 +233,12 @@ const isMain = (() => {
 })();
 
 if (isMain) {
-  const [cmd, root = "."] = process.argv.slice(2);
+  const [cmd, root = ".", commit] = process.argv.slice(2);
   if (cmd === "committed") for (const f of committedEnvFiles(root)) console.log(f);
   else if (cmd === "gitleaks-config") process.stdout.write(gitleaksConfig(root));
+  else if (cmd === "uncommitted-rules") for (const rule of uncommittedRules(root, commit)) console.log(rule);
   else {
-    console.error("usage: env-files.mjs committed|gitleaks-config <root>");
+    console.error("usage: env-files.mjs committed|gitleaks-config <root> | uncommitted-rules <root> [<commit>]");
     process.exit(2);
   }
 }

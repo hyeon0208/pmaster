@@ -1,18 +1,14 @@
 // The size of a change and whether it is risky, for the reviewer count: shared by scripts/review and the autonomous
 // runner so the same change gets the same count in both (review-unify-rest, one-reviewer-default).
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { listedApps, readConfig } from "../apps.mjs";
 import { neverSent } from "../cross-review.mjs";
 import { clip, rec } from "../task-records.mjs";
-import { gitEnv, PATCH, WHOLE } from "../verify/git.mjs";
+import { PATCH, WHOLE } from "../verify/git.mjs";
 import { riskyPath } from "./lineup.mjs";
+import { gitWith, keptOut, pathspec } from "./patch.mjs";
 
-const gitWith = (input, root, ...args) => {
-  const r = spawnSync("git", args, { cwd: root, env: gitEnv(root), input, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  return r.status === 0 ? r.stdout : null;
-};
 const git = (root, ...args) => gitWith("", root, ...args);
 
 // Task records (plans, progress, the task list) are not code: they do not make a change bigger.
@@ -42,16 +38,16 @@ const textAt = (file) => {
   }
 };
 
-// The changed lines of files that git counts none of, since it takes them for binary ones: read as text. But for those that
-// the attributes keep out of diffs. null when git cannot say.
-function linesUnseen(root, range, files) {
+// The changed lines of files that git counts none of, since it takes them for binary ones: read as text. head: for a commit
+// in the runner's own copy, but for those that the attributes there keep out of diffs. null when git cannot say.
+function linesUnseen(root, range, files, head) {
   if (!files.length) return 0;
-  const said = gitWith(files.join("\0"), root, "check-attr", "-z", "--stdin", "diff");
+  const said = head ? gitWith(files.join("\0"), root, "check-attr", "-z", "--stdin", "diff") : "";
   if (said === null) return null;
   const kept = new Set([...said.matchAll(/([^\0]*)\0diff\0unset\0/g)].map(([, f]) => f));
   const seen = files.filter((f) => !kept.has(f));
   if (!seen.length) return 0;
-  const patch = git(root, "diff", ...PATCH, "--text", "-U0", ...range, "--", ...seen.map((f) => `:(literal)${f}`));
+  const patch = git(root, "diff", ...PATCH, "--text", "-U0", ...range, "--", ...pathspec(seen));
   if (patch === null) return null;
   const hunks = [...patch.matchAll(/(?<=\n)@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/g)];
   return hunks.reduce((n, [, removed = 1, added = 1]) => n + Number(removed) + Number(added), 0);
@@ -72,7 +68,7 @@ export function changeOf(root, base, head) {
     if (!RECORD.test(f)) changed.push(f);
   }
   const records = git(root, "diff", ...PATCH, ...range, "-U0", "--", PROGRESS);
-  const rows = git(root, "diff", WHOLE, ...range, "--numstat", "-M", "-z");
+  const rows = git(root, "diff", ...PATCH, ...range, "--numstat", "-M", "-z");
   if (names !== null && rows === null) lines = Infinity; // files of unknown size: a large change
   const added = (records ?? "").split("\n").filter((l) => /^\+(?!\+\+ )/.test(l)).map((l) => l.slice(1));
   let mark = markIn(added.join("\n"));
@@ -82,15 +78,17 @@ export function changeOf(root, base, head) {
   };
   const fields = (rows ?? "").split("\0");
   const unseen = [];
+  // A person's folder: what the base keeps out of diffs counts no lines, not what this computer or the change itself does.
+  const kept = head ? new Set() : keptOut(root, base, changed);
   while (fields.length > 1) {
     const [a, d, ...name] = fields.shift().split("\t");
     const f = name.join("\t");
     const paths = f ? [f] : fields.splice(0, 2); // a rename row's paths follow in the next fields
-    if (f && RECORD.test(f)) continue;
+    if ((f && RECORD.test(f)) || paths.some((p) => kept.has(p))) continue;
     if (a === "-") unseen.push(...paths);
     else lines += Number(a) + Number(d);
   }
-  lines += linesUnseen(root, range, unseen) ?? Infinity;
+  lines += linesUnseen(root, range, unseen, head) ?? Infinity;
   if (head) return result();
   for (const f of (git(root, "ls-files", "--others", "--exclude-standard", "-z") ?? "").split("\0").filter(Boolean)) {
     if (/^product\/features\/[^/]+\/progress\.md$/.test(f)) mark ??= markIn(textAt(path.join(root, f)));

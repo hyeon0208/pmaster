@@ -176,6 +176,26 @@ test("secret-scan-real: a repository with cut history or left-out files is scann
   refused(scanIn(c.dir)("range", "no-such-branch"), "a name that does not exist");
 });
 
+test("secret-scan-real: when git fails in the middle of a scan, it does not pass", { skip }, () => {
+  const p = withScan(project());
+  const start = p.commit({ "lost.txt": "lost\n" });
+  p.commit({ "b.txt": "b\n" });
+  const lose = (name) => {
+    const id = p.g("rev-parse", name);
+    rmSync(path.join(p.dir, ".git", "objects", id.slice(0, 2), id.slice(2)));
+  };
+  lose(`${start}:lost.txt`);
+  for (const args of [["range", `${p.main}..HEAD`], ["history"]]) {
+    const r = scanIn(p.dir)(...args);
+    refused(r, args.join(" "));
+    assert.match(r.stderr, /not all was scanned/);
+  }
+  put(p.dir, { "c.txt": "c\n" });
+  p.g("add", "c.txt");
+  lose(":c.txt");
+  refused(scanIn(p.dir)("staged"), "staged");
+});
+
 test("secret-scan-real: the project's own rules count, a rule file that differs is named, and variables of gitleaks do not count", { skip }, () => {
   const p = withScan(project({ ".gitleaks.toml": "[extend]\nuseDefault = true\n\n[[rules]]\nid = \"house-token\"\nregex = '''HOUSE-[0-9]{8}'''\n" }));
   const start = p.commit({});

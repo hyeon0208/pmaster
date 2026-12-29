@@ -15,17 +15,18 @@ import { appendFileSync, existsSync, readFileSync, realpathSync } from "node:fs"
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { buildMaterial, callReviewer, enabled, loadKeys, outsideModels, readConfig, redactor, reviewerProblems, secretProblem } from "../cross-review.mjs";
+import { aheadText, buildMaterial, callReviewer, enabled, loadKeys, outsideModels, readConfig, redactor, reviewerProblems, secretProblem } from "../cross-review.mjs";
 import { attended } from "../auto/hook.mjs";
 import { paths, stateDir } from "../auto/state.mjs";
 import { configLang } from "../auto/text.mjs";
 import { clip } from "../task-records.mjs";
 import { featureState } from "../task-state.mjs";
-import { REAL_COMMITS, resolveBase } from "../verify/git.mjs";
+import { PATCH, REAL_COMMITS, resolveBase } from "../verify/git.mjs";
 import { inProgress, readTasks } from "../verify/tasks.mjs";
 import { hasDesign } from "../design-canvas.mjs";
 import { changeOf } from "./change.mjs";
 import { configRange, decidesMerge, DEFAULT, parseRange, perspectiveText, rangeText, RELATED_TESTS, reviewerCount, riskyPath, seats, sizeOf, touchesScreen, withheldText } from "./lineup.mjs";
+import { missingText } from "./patch.mjs";
 import { autoRun, codexAnswer, loginProblem, markCodexFailed, questionOf, savedAnswer, shortReason } from "./subscription.mjs";
 
 const TIMEOUT_MS = 120_000;
@@ -116,7 +117,7 @@ function stageAsk(stage) {
 
 const what = (stage) => (stage === "plan" ? "a feature plan (intent and acceptance criteria) before it is approved" : "a code change after its checks passed");
 
-function outsidePrompt(seat, stage, { material, held }, config) {
+function outsidePrompt(seat, stage, { material, held, missing }, config) {
   return [
     `You are an independent reviewer of ${what(stage)}. Other reviewers see the same material; you do not see their opinions.`,
     `Lead perspective: ${seat.lead}`,
@@ -125,6 +126,7 @@ function outsidePrompt(seat, stage, { material, held }, config) {
     "Say plainly when you find nothing important.",
     `Answer in ${LANG[config.docsLanguage] ?? "English"}. Under 400 words.`,
     ...withheldText(held, false),
+    ...missingText(missing, false),
     "",
     "=== material ===",
     material,
@@ -135,14 +137,17 @@ function outsidePrompt(seat, stage, { material, held }, config) {
 const SETUP = `export ${Object.entries(REAL_COMMITS).map(([k, v]) => `${k}=${v}`).join(" ")}`;
 
 // The brief names files and commands, never the material itself (the record is committed; see progress.md).
-// held: the changed files an outside reviewer of this review did not get.
-function claudeBrief(seat, stage, slug, { base, mergeBase }, config, held) {
+// held: the changed files an outside reviewer of this review did not get. hidden, ahead: see buildMaterial.
+function claudeBrief(seat, stage, slug, { base, mergeBase }, config, { held, hidden, ahead }) {
+  const diff = `git diff --merge-base ${mergeBase} ${PATCH.join(" ")}`;
   const spec = slug ? `product/features/${slug}/intent.md and acceptance.json (and implementation.md if there is one)` : "(no feature: review the change on its own)";
   const material = stage === "plan"
     ? [`Read ${spec}, and product/PRODUCT.md for policy. Do not read product/features/${slug}/cross-review.md (other opinions).`]
     : [
       `Run \`${SETUP}\` first in every shell command that uses git: a repository can make git show other content for a commit than what is pushed.`,
-      `The change against ${base}: \`git diff --merge-base ${mergeBase} -- . ':(exclude)product/features/*/cross-review.md'\` and new files \`git ls-files --others --exclude-standard\`; commits \`git log ${mergeBase}..HEAD --oneline\`. Do not read any product/features/*/cross-review.md (other opinions).`,
+      `The change against ${base}: \`${diff} -- . ':(exclude)product/features/*/cross-review.md'\` and new files \`git ls-files --others --exclude-standard\`; commits \`git log ${mergeBase}..HEAD --oneline\`. Do not read any product/features/*/cross-review.md (other opinions).`,
+      ...(hidden?.length ? [`That command does not show the content of these changed files here. Look at each, but for pictures and the like, with \`${diff} --text -- <file>\`: ${JSON.stringify(hidden)}`] : []),
+      ...(ahead?.length ? [`Look at what is committed too (\`git show HEAD:<file>\`): ${aheadText(ahead)}`] : []),
       `The spec: ${spec}. Rules: AGENTS.md files and docs/reference-code for this stack.`,
       "You may read files and run tests or commands to confirm a problem. Do not edit files, commit or push.",
       RELATED_TESTS,
@@ -259,7 +264,7 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
   let warning = "";
   if (used) {
     const redact = redactor(keys);
-    const secret = secretProblem(m.material, keys);
+    const secret = secretProblem(m.whole, keys);
     if (secret) {
       if (/contains the value|found a secret/.test(secret)) warning = "WARNING: a secret is in the change. Nothing was sent outside; remove it before landing.";
       for (const s of lineup.filter((x) => x.kind === "external")) toClaude(s, `not sent: ${redact(secret)}`);
@@ -288,14 +293,16 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
   }
   const text = record({ stage, slug, count, size, range, from, risky, lineup, outsideSeats: used, unused, broken, opinions });
   const claude = lineup.filter((s) => s.kind === "claude");
-  const briefs = claude.length ? ["### Claude sub-agent briefs", "", `Start each as its own sub-agent (Agent tool) at the same time, with a fresh context:`, "", ...claude.map((s) => claudeBrief(s, stage, slug, base, config, used ? m.held : []))].join("\n") : "";
+  const briefs = claude.length ? ["### Claude sub-agent briefs", "", `Start each as its own sub-agent (Agent tool) at the same time, with a fresh context:`, "", ...claude.map((s) => claudeBrief(s, stage, slug, base, config, { ...m, held: used ? m.held : [] }))].join("\n") : "";
   let saved = "";
   if (slug && existsSync(featureDir(root, slug))) {
     appendFileSync(path.join(featureDir(root, slug), "cross-review.md"), `${text}\n`);
     saved = `\nSaved to product/features/${slug}/cross-review.md. Fill in the decision tables there.`;
   }
   const held = m.held?.length ? `\nreview: not sent (secret files): ${m.held.join(", ")}` : "";
-  return { code: 0, out: `${text}\n${briefs}${saved}${held}`, err: warning };
+  const missing = used && m.missing.length ? `\nreview: not shown whole to an outside model: ${m.missing.join(", ")}` : "";
+  const ahead = m.ahead?.length ? `\nreview: ${aheadText(m.ahead)}` : "";
+  return { code: 0, out: `${text}\n${briefs}${saved}${held}${missing}${ahead}`, err: warning };
 }
 
 async function main(argv) {

@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { NO_TEXT } from "../review/patch.mjs";
 import { gitEnv, ORIGIN_MAIN, REAL_COMMITS, setApart } from "../verify/git.mjs";
 import { sessionEnv } from "./claude.mjs";
 
@@ -89,13 +90,7 @@ function keepHooks(dir, { hooksPath, hooks }) {
 }
 
 const RULES = "refs/pmx/attributes";
-// Git shows every file as text, also one that holds bytes git takes for a binary file's, but for these kinds, where it looks
-// for itself. The weakest rule: what RULES says of a file goes first.
-const NO_TEXT = [
-  "png jpg jpeg gif webp avif heic tif tiff bmp ico icns psd woff woff2 ttf otf eot mp3 mp4 m4a mov webm ogg wav",
-  "pdf doc docx xls xlsx ppt pptx zip gz tgz bz2 xz zst 7z jar war aar apk ipa class pyc wasm o a so dylib dll exe",
-  "bin dat db sqlite lockb keystore jks p12 pfx der gpg kdbx",
-].join(" ").split(" ");
+// Git shows every file as text but for some kinds (NO_TEXT). The weakest rule: what RULES says of a file goes first.
 function showText(dir) {
   const file = path.join(dir, ".git", "as-text");
   writeFileSync(file, `* diff\n${NO_TEXT.map((x) => `*.[${[...x].map((c) => `${c}${c.toUpperCase()}`).join("][")}] !diff\n`).join("")}`);

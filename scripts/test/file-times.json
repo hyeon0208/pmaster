@@ -57,6 +57,7 @@
   "leader-no-git-login.test.mjs": 12,
   "leave-decisions.test.mjs": 6,
   "leftover-tasks.test.mjs": 1,
+  "local-review-real.test.mjs": 39,
   "long-prompt.test.mjs": 5,
   "mistakes.test.mjs": 27,
   "nextjs-adopt.test.mjs": 7,
