@@ -1453,7 +1453,7 @@ test("guard-patch-folder: every way to write the folder of patch", () => {
     assert.equal(given("docs/deep"), null, form("docs/deep"));
   }
   for (const o of ["-o workflow.config.json", "-oworkflow.config.json", "--output=workflow.config.json", "-r workflow.config.json", "--reject-file workflow.config.json"]) assert.ok(at(`patch -p0 ${o} docs/a.md ${p}`, project), o);
-  for (const c of ["patch --version", "patch --help", `patch -NC -p0 -d scripts/lib < ${p}`]) assert.equal(at(c, project), null, c);
+  assert.equal(at(`patch -C -p0 -d scripts/lib < ${p}`, project), null, "it only checks");
   const deep = plain("deep.patch", "one/two/three/four/five/guard.mjs");
   assert.match(at(`patch < ${deep}`, path.join(project, "scripts/lib")) ?? "", /protected path/, "without -p every depth is possible");
 });

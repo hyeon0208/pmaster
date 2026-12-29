@@ -12,6 +12,10 @@
   - Records with Windows line ends (CRLF) are read. Until now no task of such a `TASKS.md` was seen. **`scripts/verify` may now fail in a project with such a file**: a task line without `-> verify:` is named as in every other project.
   - A task whose `depends` says more than the number, such as `T-2 (database)`, now waits for T-2.
   - The AI is told how to mark risky work also when you set the number of reviewers. The mark never changes the number you set.
+- The guard stops more commands that deploy or publish, and reads patches the way the tools do.
+  - `publish` of `pnpm`, `yarn` and `bun` is stopped like `npm publish`, and so are `wrangler` and `netlify` deploys, previews too. Other `wrangler` commands that change the live service, `vercel <folder>` and `docker image push` are stopped as well. An option before the subcommand no longer hides it. `pnpm run publish-docs`, `wrangler dev` and `wrangler deploy --dry-run` pass.
+  - A patch given from outside the project is read too, and stopped when it writes a protected file of the project. A patch that cannot be read, such as one from a pipe, is stopped in the project and in a folder that holds it. In another repository it passes.
+  - Commands behind `arch`, `doas`, `watch`, `flock`, `script` and `corepack` are judged like the command alone. A workspace option of `npm` and `pnpm` that names a folder is followed.
 - How to use pmaster now has a folder of its own, `docs/pmaster/`, apart from the docs of your service. It starts with a new page that says what to say or type for what you want.
   - A project gets it in its docs language only. The settings page is now in Korean and Chinese too. Connected projects, which had only the settings page, get all four. Connecting refuses when `docs/pmaster/` already has files of yours.
   - `/pmx-update` takes the old files (`docs/how-it-works.md`, `docs/configuration.md`, `docs/documents.md`) away. One you changed stays until you choose, and the preview says where the new one is. It also says when your `README.md` or `PLAN.md` still names an old place. It refuses when `docs/pmaster` is a link.

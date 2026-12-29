@@ -111,6 +111,7 @@
 | [0059 Next.js의 데이터베이스는 레포지토리와 server/auth만 가져오고, 액션은 route.ts와 같은 규칙을 받는다](../adr/0059-nextjs-database-only-through-repositories.md) | Read when you wonder why in a new Next.js project only repositories and server/auth may import server/db, why a service may not open a transaction itself, why an action may import only what route.ts may, or want to loosen either. |
 | [0060 핵심과 연결 분리 구조에서 핵심은 허용한 것만 가져다 쓴다](../adr/0060-core-apart-from-its-links.md) | Read when you wonder what the core of a hexagonal project may import and why, why ErrorCode has no HTTP status there, or why it has a JPA entity apart from the domain class. |
 | [0061 pmaster 사용법은 서비스 위키와 따로 docs/pmaster/에, 프로젝트의 언어 하나로 둔다](../adr/0061-usage-docs-apart-from-the-service-wiki.md) | Read when you wonder why how to use pmaster is in docs/pmaster/ and not in the service wiki, why a project gets it in one language and as a copy, or want to move it. |
+| [0062 배포와 패치는 그 도구가 읽는 대로 읽고, 애매하면 두 가지로 읽는다](../adr/0062-patches-and-deploys-read-as-the-tool-reads-them.md) | Read when you wonder which deploy and publish commands the guard stops, how it reads a patch given from another folder or from a pipe, why an option before a subcommand is read two ways, or want to add a deploy tool. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 
