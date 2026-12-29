@@ -1,17 +1,20 @@
 // /pmx-status and resume (resume-and-list): the task list and the stage of the active task, computed from the records
 // (TASKS.md, the feature's progress.md, the red record, verify's evidence, git), never guessed by a model. Read only:
-// nothing here writes a file (git runs with --no-optional-locks so it does not even refresh the index).
+// nothing here writes a file of the repository (statusText completes merged tasks in the records folder; git runs with --no-optional-locks so it does not even refresh the index).
 // Used by scripts/pmx-status, stage-line.mjs (every prompt, /pmx-status, "이어서 해줘") and skills-hook.mjs (session start).
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { activeRecords } from "./active-record.mjs";
+import { isLocal, listText, placeOf, progressText } from "./records.mjs";
+import { settle, takenBackTasks } from "./task-flow.mjs";
+import { tasksHere } from "./tasks-here.mjs";
 import { isScreenCode } from "./apps.mjs";
 import { hasDesign } from "./design-canvas.mjs";
 import { paths, pidAlive, readJson, stateDir } from "./auto/state.mjs";
 import { ciJudges } from "./git-config.mjs";
-import { allOf, APPROVED, clip, dependsOrder, parseTaskLines, rec, region } from "./task-records.mjs";
+import { allOf, APPROVED, clip, dependsOrder, field, parseTaskLines, rec, region } from "./task-records.mjs";
 import { featureState } from "./task-state.mjs";
 import { priorRuns } from "./verify/evidence.mjs";
 import { resolveBase } from "./verify/git.mjs";
@@ -28,13 +31,13 @@ export { clip };
 
 // The task lines of TASKS.md by section, with title, tags, depends and feature. null without TASKS.md.
 export function parseTasks(root) {
-  const text = read(path.join(root, "TASKS.md"));
+  const text = listText(root);
   return text === null ? null : parseTasksText(text);
 }
 
 export function parseTasksText(text) {
-  const out = { planned: [], inProgress: [], completed: [] };
-  const key = { Planned: "planned", "In Progress": "inProgress", Completed: "completed" };
+  const out = { planned: [], inProgress: [], waiting: [], completed: [] };
+  const key = { Planned: "planned", "In Progress": "inProgress", "Waiting for Merge": "waiting", Completed: "completed" };
   for (const t of parseTaskLines(text)) if (key[t.section]) out[key[t.section]].push({ ...t, done: t.checked });
   return out;
 }
@@ -96,7 +99,11 @@ const TEXT = {
     next: "다음",
     resume: "이어서 해줘",
     resumeHint: (w) => `이어서 하려면 "${w}"`,
-    noTasks: "TASKS.md가 없습니다.",
+    noTasks: "작업 목록이 없습니다.",
+    merging: "머지 대기",
+    onBranch: (b) => `   (브랜치 ${b})`,
+    takenBack: (t, by) => `${t}: 합친 것이 되돌려졌습니다(revert ${by}). 다시 하려면 scripts/pmx-task back <작업> --why <까닭>`,
+    toMerge: " (통과, 머지 전)",
     waiting: " (완료로 옮김, 아직 반영 전)",
     uncommitted: (n, list) => `커밋 안 한 파일 ${n}개: ${list}`,
     active: "진행 중",
@@ -144,7 +151,11 @@ const TEXT = {
     next: "Next",
     resume: "resume",
     resumeHint: (w) => `To resume, say "${w}"`,
-    noTasks: "No TASKS.md.",
+    noTasks: "No task list.",
+    merging: "Waiting for merge",
+    onBranch: (b) => `   (branch ${b})`,
+    takenBack: (t, by) => `${t}: its merge was taken back (revert ${by}). To do it again: scripts/pmx-task back <task> --why <reason>`,
+    toMerge: " (passed, not merged yet)",
     waiting: " (moved to Completed, not landed yet)",
     uncommitted: (n, list) => `Uncommitted files (${n}): ${list}`,
     active: "In progress",
@@ -192,7 +203,11 @@ const TEXT = {
     next: "下一步",
     resume: "接着做",
     resumeHint: (w) => `要接着做，请说"${w}"`,
-    noTasks: "没有 TASKS.md。",
+    noTasks: "没有任务列表。",
+    merging: "等待合并",
+    onBranch: (b) => `   （分支 ${b}）`,
+    takenBack: (t, by) => `${t}：合并已被撤回（revert ${by}）。要重做：scripts/pmx-task back <任务> --why <原因>`,
+    toMerge: "（已通过，尚未合并）",
     waiting: "（已移到已完成，尚未合入）",
     uncommitted: (n, list) => `未提交的文件 ${n} 个：${list}`,
     active: "进行中",
@@ -223,7 +238,7 @@ const STEP = {
   land: "pmx-run sections 6 and 7: self-correct, then scripts/land",
 };
 
-const progressOf = (root, slug) => (slug ? read(path.join(root, "product", "features", slug, "progress.md")) ?? "" : "");
+const progressOf = (root, slug) => (slug ? progressText(root, slug) ?? "" : "");
 const itemsOf = (root, slug) => {
   try {
     return JSON.parse(read(path.join(root, "product", "features", slug, "acceptance.json")) ?? "null")?.items?.length ?? 0;
@@ -388,6 +403,8 @@ export function taskStage(root, task, { completed = false, head = null } = {}) {
   }
   // CI runs the full checks, so no local run is needed to go on once the code was reviewed. A re-review line after the
   // review means the task came back (CI failed, or a point is open): it is being built again.
+  // A shared list moves the task on only after the re-review (scripts/pmx-task ready).
+  if (ci && slug && isLocal(root) && reReviewed(root, slug, mine)) return done("land", "", N.landNext);
   const at = (re) => [...mine.matchAll(new RegExp(re.source, "gm"))].at(-1)?.index ?? -1;
   if (ci && at(REVIEWED) > at(RE_REVIEW)) return done("judge", N.reviewed, N.completeNext);
   if (last?.verdict !== "VERIFIED") {
@@ -405,6 +422,14 @@ export function taskStage(root, task, { completed = false, head = null } = {}) {
 // The same rule as task-state.mjs: the first In Progress line with a task id.
 export function activeTask(root, { light = false, tasks = parseTasks(root) } = {}) {
   if (!tasks) return null;
+  if (isLocal(root)) {
+    const [doing, passed] = [tasksHere(root), tasksHere(root, "Waiting for Merge")];
+    if (doing.tasks[0]) return { task: doing.tasks[0], completed: false };
+    if (light) return null;
+    if (passed.tasks[0]) return { task: passed.tasks[0], completed: true };
+    const [other] = doing.others;
+    return other && !["", "auto"].includes(field(other.line, "branch").split("/")[0]) ? { task: other, completed: false, branch: field(other.line, "branch") } : null;
+  }
   const now = tasks.inProgress.find((t) => t.id);
   if (now) return { task: now, completed: false };
   if (light) return null;
@@ -461,9 +486,20 @@ function worktrees(root) {
   return out;
 }
 
+// For scripts/pmx-task ready where CI judges: why this task may not wait for its merge yet, or null.
+export function reReviewProblem(root, task) {
+  if (!task.feature) return `${task.id} has no "-> feature: <slug>" (the folder whose progress.md holds the re-review record)`;
+  return reReviewed(root, task.feature, region(progressOf(root, task.feature), task.id).text) ? null : `${task.id}: no "re-review: CLEAR" line for the content as it is now (scripts/verify is run by CI here). The same reviewers read the fixes again first`;
+}
+
 // For scripts/land --ci: why the tasks of this branch (completed on it or still In Progress) cannot land: each needs a
 // feature whose progress.md has a re-review: CLEAR line for the content as it is now. A branch without a task cannot either.
 export function notReReviewed(root) {
+  if (isLocal(root)) {
+    const [doing, passed] = [tasksHere(root).tasks, tasksHere(root, "Waiting for Merge").tasks];
+    if (!doing.length && !passed.length) return ["no task of this branch waits for its merge"];
+    return [...doing.map((t) => `${t.id} is still In Progress (scripts/pmx-task ready ${t.id})`), ...passed.map((t) => reReviewProblem(root, t)).filter(Boolean)];
+  }
   const { completed, inProgress } = parseTasks(root) ?? { completed: [], inProgress: [] };
   const landed = completedOn(root, landedRefs(root));
   const mine = completed.filter((t) => t.id && !landed.has(t.id));
@@ -539,8 +575,10 @@ function uncommitted(root) {
 
 export function statusText(root, { all = false, env = process.env } = {}) {
   const W = words(root);
+  const local = isLocal(root, env);
+  const { waiting } = settle(root, null, env); // asks git and GitHub, and completes what was merged
   const tasks = parseTasks(root);
-  if (!tasks) return W.noTasks;
+  if (!tasks) return [W.noTasks, placeOf(root, env).why].filter(Boolean).join(" ");
   const out = [];
   const auto = autoLine(root, env);
   if (auto) out.push(auto, "");
@@ -548,12 +586,16 @@ export function statusText(root, { all = false, env = process.env } = {}) {
   if (active) {
     const stage = stageOf(root, active);
     const lines = summaryLines(active, stage, W);
-    if (active.completed) lines[0] += W.waiting;
+    if (active.completed) lines[0] += local ? W.toMerge : W.waiting;
     const files = uncommitted(root);
     if (files.length) lines.push(W.uncommitted(files.length, `${files.slice(0, 5).map((f) => clip(f, 60)).join(", ")}${files.length > 5 ? " …" : ""}`));
     out.push(...block(W, W.active, lines));
   } else out.push(...block(W, W.active, [W.none]));
-  for (const t of tasks.inProgress.slice(1)) out.push(`${padOf(W)}${name(t)}${W.twoActive}`);
+  if (local) for (const t of tasks.inProgress.filter((x) => x.id !== active?.task.id)) out.push(`${padOf(W)}${name(t)}${W.onBranch(field(t.line, "branch"))}`);
+  else for (const t of tasks.inProgress.slice(1)) out.push(`${padOf(W)}${name(t)}${W.twoActive}`);
+  if (waiting.length) out.push("", ...block(W, W.merging, waiting.map((t) => `${name(t)}   (${t.why})`)));
+  const back = local ? takenBackTasks(root, env) : [];
+  if (back.length) out.push("", ...back.map((t) => W.takenBack(name(t), t.by)));
   out.push("");
   const open = new Set(tasks.planned.filter((t) => !t.done && t.id).map((t) => t.id));
   const doneIds = new Set(tasks.completed.map((t) => t.id).filter(Boolean));

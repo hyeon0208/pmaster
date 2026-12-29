@@ -62,7 +62,8 @@ function linesUnseen(root, range, files) {
 // git's "dir/{a => b}" text; lines use rename detection, so a moved file counts only its edits. -z: git quotes names
 // outside ASCII otherwise. risky: why the change is risky work (the first such path, or the mark), or null. What git could
 // not say counts as risky, never as nothing. apps: the project's list, which says what is a screen and what a server.
-export function changeOf(root, base, head) {
+// said: the progress records of the tasks, when they are not in the repository (local-tasks); the mark is read from there.
+export function changeOf(root, base, head, said) {
   const range = head ? [`${base}...${head}`] : ["--merge-base", base];
   const changed = [];
   const apps = appsAt(root, head);
@@ -75,7 +76,7 @@ export function changeOf(root, base, head) {
   const rows = git(root, "diff", WHOLE, ...range, "--numstat", "-M", "-z");
   if (names !== null && rows === null) lines = Infinity; // files of unknown size: a large change
   const added = (records ?? "").split("\n").filter((l) => /^\+(?!\+\+ )/.test(l)).map((l) => l.slice(1));
-  let mark = markIn(added.join("\n"));
+  let mark = markIn(said ?? added.join("\n"));
   const result = () => {
     const why = [names, records, rows].includes(null) ? "git could not list the changed files" : changed.find(riskyPath) ?? mark;
     return { changed, lines, apps, risky: why ? clip(why) : null };

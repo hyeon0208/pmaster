@@ -22,7 +22,8 @@ import { configLang } from "../auto/text.mjs";
 import { clip } from "../task-records.mjs";
 import { featureState } from "../task-state.mjs";
 import { REAL_COMMITS, resolveBase } from "../verify/git.mjs";
-import { inProgress, readTasks } from "../verify/tasks.mjs";
+import { progressText } from "../records.mjs";
+import { saidHere, tasksHere } from "../tasks-here.mjs";
 import { hasDesign } from "../design-canvas.mjs";
 import { changeOf } from "./change.mjs";
 import { configRange, decidesMerge, DEFAULT, parseRange, perspectiveText, rangeText, RELATED_TESTS, reviewerCount, riskyPath, seats, sizeOf, touchesScreen, withheldText } from "./lineup.mjs";
@@ -81,8 +82,7 @@ function rangeOf(root, slug, flag, config, env) {
       throw new Error(`--reviewers: ${e.message}`);
     }
   }
-  const file = slug && path.join(featureDir(root, slug), "progress.md");
-  const lines = file && existsSync(file) ? [...readFileSync(file, "utf8").matchAll(/^- \S+ reviewers: (.*)$/gm)] : [];
+  const lines = slug ? [...(progressText(root, slug) ?? "").matchAll(/^- \S+ reviewers: (.*)$/gm)] : [];
   if (lines.length) {
     try {
       // "<range>" or "<range> (by <who>)": anything else ("2 - 4") is an error, never its first number.
@@ -91,7 +91,7 @@ function rangeOf(root, slug, flag, config, env) {
       const range = parseRange(value);
       if (range !== DEFAULT) return { range, from: "progress.md" };
     } catch (e) {
-      throw new Error(`product/features/${slug}/progress.md reviewers line: ${e.message}`);
+      throw new Error(`progress.md of ${slug}, reviewers line: ${e.message}`);
     }
   }
   const range = configRange(config);
@@ -101,7 +101,7 @@ function rangeOf(root, slug, flag, config, env) {
 // A plan has no change to measure yet: the files its task names in TASKS.md, and what is in a named folder that decides
 // a merge (the folder's own name does not say so). null: nothing risky.
 function plannedRisk(root, slug) {
-  const files = inProgress(readTasks(root)).filter((t) => t.feature === slug).flatMap((t) => t.files);
+  const files = tasksHere(root).tasks.filter((t) => t.feature === slug).flatMap((t) => t.files);
   if (!files.length) return null;
   const inside = git(root, "ls-files", "-z", "--", ...files.map((f) => `:(literal)${f}`)) ?? "";
   const risky = files.flatMap((f) => [f, `${f}/`]).find(riskyPath) ?? inside.split("\0").find(decidesMerge);
@@ -212,7 +212,7 @@ function record({ stage, slug, count, size, range, from, risky, lineup, outsideS
 export async function run({ root, stage, slug, reviewers, size, env = process.env }) {
   const config = readConfig(root);
   if (stage === undefined || slug === undefined) {
-    const tasks = inProgress(readTasks(root)).filter((t) => t.feature);
+    const tasks = tasksHere(root).tasks.filter((t) => t.feature);
     if (slug !== undefined) {
       // named: nothing to pick
     } else if (tasks.length === 1) slug = tasks[0].feature;
@@ -229,7 +229,7 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
     return { code: 2, out: "", err: `scripts/review: ${e.message}` };
   }
   let screen = false;
-  const change = changeOf(root, base.mergeBase);
+  const change = changeOf(root, base.mergeBase, undefined, saidHere(root));
   const risky = (stage === "plan" ? plannedRisk(root, slug) : null) ?? change.risky;
   if (stage === "code") {
     screen = touchesScreen(change.changed, change.apps);

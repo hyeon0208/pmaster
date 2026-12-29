@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameS
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { designFolder, readConfig } from "./apps.mjs";
+import { isLocal, placeOf, progressText } from "./records.mjs";
 import { allOf, DESIGN_APPROVED, DESIGN_SKIPPED, ownRecords, rec, region } from "./task-records.mjs";
 import { git } from "./verify/git.mjs";
 import { readTasks } from "./verify/tasks.mjs";
@@ -267,14 +268,15 @@ function screenProblems({ root, at, design, pages }) {
 // Everything wrong with a canvas whose list has the right shape: [ "<file>: <what>" ].
 function problemsOf({ root, at, html, design, pages, tasks }) {
   const up = path.posix.relative(at, FRAME);
-  const unknown = draftsIn(design).filter(({ task }) => !taskOf(tasks, task));
   const ofIndex = [
     ...pageProblems(html.replace(LIST, ""), [`${up}/canvas.css`, `${up}/canvas.js`], path.join(root, at)),
     ...flowProblems(design),
-    ...unknown.map(({ task, where }) => `${where} is a draft of ${task ?? "no task"}, which TASKS.md does not have. Write the task that makes it`),
+    ...(tasks ? unknownDrafts(design, tasks) : []),
   ];
   return [...ofIndex.map((message) => `${at}/index.html: ${message}.`), ...screenProblems({ root, at, design, pages }).map(([name, message]) => `${at}/screens/${name}: ${message}.`)];
 }
+
+const unknownDrafts = (design, tasks) => draftsIn(design).filter(({ task }) => !taskOf(tasks, task)).map(({ task, where }) => `${where} is a draft of ${task ?? "no task"}, which the task list does not have. Write the task that makes it`);
 
 // What is still a draft: [{ task, where }], screens first.
 const draftsIn = ({ screens, flows }) => [
@@ -288,15 +290,29 @@ function problemsIn(root, canvas, tasks) {
   return problemsOf({ ...canvas, pages: pagesOf(root, canvas.at), tasks });
 }
 
-// For npm run check:docs. A project without a canvas has none.
+// For npm run check:docs. A project without a canvas has none. A task list that is not in the repository is not there where CI
+// checks, so land looks at the tasks of the drafts then (draftProblems).
 export function canvasProblems(root) {
   const canvas = readCanvas(root);
   if (!canvas) return [];
+  if (placeOf(root).kind !== "repo") return problemsIn(root, canvas, null);
   const tasks = readTasks(root) ?? [];
   const problems = problemsIn(root, canvas, tasks);
   if (shapeProblems(canvas.design).length) return problems; // the drafts cannot be read either
-  const left = [...new Set(draftsIn(canvas.design).map((d) => d.task))].filter((id) => taskOf(tasks, id)?.section === "Completed");
-  return [...problems, ...left.map((id) => `${canvas.at}/index.html: ${id} is completed, but its drafts are not the current screens yet. Run node scripts/lib/design-canvas.mjs apply ${id}.`)];
+  return [...problems, ...leftDrafts(canvas, tasks, ["Completed"])];
+}
+
+// For scripts/land: drafts of a task the list does not have, or of one that is done but whose drafts were not applied.
+export function draftProblems(root) {
+  const canvas = readCanvas(root);
+  if (!canvas || !isLocal(root) || shapeProblems(canvas.design).length) return [];
+  const tasks = readTasks(root) ?? [];
+  return [...unknownDrafts(canvas.design, tasks).map((message) => `${canvas.at}/index.html: ${message}.`), ...leftDrafts(canvas, tasks, ["Waiting for Merge", "Completed"])];
+}
+
+function leftDrafts(canvas, tasks, sections) {
+  const left = [...new Set(draftsIn(canvas.design).map((d) => d.task))].filter((id) => sections.includes(taskOf(tasks, id)?.section));
+  return left.map((id) => `${canvas.at}/index.html: ${id} is completed, but its drafts are not the current screens yet. Run node scripts/lib/design-canvas.mjs apply ${id}.`);
 }
 
 // ---------- which features have a design ----------
@@ -349,10 +365,11 @@ export const GAPS = {
   gone: "the approved drafts are no longer on the design canvas, and nothing there is marked as applied by this task. Bring them back from git, or draw them again and get them approved",
   unreadable: "the design canvas cannot be read, so whether the approved drafts changed is unknown (npm run check:docs says what is wrong)",
 };
-const howToApproveDrafts = (slug, task) => `Show the drafts to the person with the line that "node scripts/lib/design-canvas.mjs key ${task}" prints, "- <date> approval: design ${slug} (design:<key>)". ` +
-  `Only once they approve the drafts as they are now, write it in product/features/${slug}/progress.md, after "- <date> task: ${task}" and before the next task's line.`;
-const howToApprovePage = (root, slug) => `The page in ${designFolder(root)}/${slug}/ is from before the design canvas and is approved without a key: show it to the person, and only once they approve it write "- <date> approval: design ${slug}" in product/features/${slug}/progress.md, after this task's "- <date> task: <id>" line.`;
-export const howToApprove = (root, slug, task, gap) => (gap === "missing" && hasOwnPage(root, slug) ? howToApprovePage(root, slug) : howToApproveDrafts(slug, task));
+const howToApproveDrafts = (root, slug, task) => `Show the drafts to the person with the line that "node scripts/lib/design-canvas.mjs key ${task}" prints, "- <date> approval: design ${slug} (design:<key>)". ` +
+  (isLocal(root) ? `Only once they approve the drafts as they are now, record it on the task's own branch: scripts/pmx-task note "approval: design ${slug} (design:<key>)".`
+    : `Only once they approve the drafts as they are now, write it in product/features/${slug}/progress.md, after "- <date> task: ${task}" and before the next task's line.`);
+const howToApprovePage = (root, slug) => `The page in ${designFolder(root)}/${slug}/ is from before the design canvas and is approved without a key: show it to the person, and only once they approve it ${isLocal(root) ? `run scripts/pmx-task note "approval: design ${slug}"` : `write "- <date> approval: design ${slug}" in product/features/${slug}/progress.md, after this task's "- <date> task: <id>" line`}.`;
+export const howToApprove = (root, slug, task, gap) => (gap === "missing" && hasOwnPage(root, slug) ? howToApprovePage(root, slug) : howToApproveDrafts(root, slug, task));
 
 // Drafts need the approval of their own task, not one of the feature's other tasks.
 function draftGap(canvas, slug, progress, task) {
@@ -457,9 +474,9 @@ function key(root, task, date = new Date().toLocaleDateString("sv")) {
   const problems = problemsIn(root, canvas, tasks);
   if (problems.length) return refused(`${task}: correct the canvas before you show it.\n${problems.join("\n")}`);
   if (!slug) return refused(noFeature(task));
-  return done(`- ${date} approval: design ${slug} (design:${keyOf(canvas, task)})\n\nThis line is for the drafts of ${task} as they are now. ${howToApproveDrafts(slug, task)}`);
+  return done(`- ${date} approval: design ${slug} (design:${keyOf(canvas, task)})\n\nThis line is for the drafts of ${task} as they are now. ${howToApproveDrafts(root, slug, task)}`);
 }
-const noFeature = (task) => `The line of ${task} in TASKS.md names no feature ("-> feature: <slug>"), so its line "- <date> approval: design <slug>" has no place.`;
+const noFeature = (task) => `The line of ${task} in the task list names no feature ("-> feature: <slug>"), so its line "- <date> approval: design <slug>" has no place.`;
 
 // The design with the task's drafts as its current screens and steps, and the screens that changed.
 function withApplied(design, task, date) {
@@ -486,10 +503,10 @@ function apply(root, task, date = new Date().toLocaleDateString("sv")) {
   if (problems.length) return stop(problems.join("\n"));
 
   const feature = taskOf(tasks, task).feature;
-  const progress = feature ? read(path.join(root, "product", "features", feature, "progress.md")) ?? "" : "";
+  const progress = feature ? progressText(root, feature) ?? "" : "";
   if (!feature) return stop(noFeature(task));
   const gap = draftGap(canvas, feature, progress, task);
-  if (gap) return stop(`The design of this task is not approved: ${GAPS[gap]}. ${howToApproveDrafts(feature, task)}`);
+  if (gap) return stop(`The design of this task is not approved: ${GAPS[gap]}. ${howToApproveDrafts(root, feature, task)}`);
 
   const { ids, design } = withApplied(canvas.design, task, date);
   const pages = pagesOf(root, canvas.at);

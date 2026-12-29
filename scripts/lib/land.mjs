@@ -16,8 +16,11 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { draftProblems } from "./design-canvas.mjs";
 import { BASE_CHECKS, ciJudges, gitConfig } from "./git-config.mjs";
-import { prTemplate, prTextFile, readBody, withDetails } from "./pr-body.mjs";
+import { prTemplate, prTextFile, readBody, taskPart, withDetails, withPart } from "./pr-body.mjs";
+import { listProblem, isLocal, listText } from "./records.mjs";
+import { tasksHere } from "./tasks-here.mjs";
 import { notReReviewed } from "./status.mjs";
 import { isCriteria, isTestSide } from "./verify/red.mjs";
 import { field, parseTaskLines, readTaskLines } from "./task-records.mjs";
@@ -45,7 +48,11 @@ function readConfig(root) {
 // and not in the last commit. The file is read, not the index: with git.autoCommit false nothing is staged.
 function commitMessage(root, given) {
   if (given) return given;
-  if (!existsSync(path.join(root, "TASKS.md"))) return null;
+  if (listText(root) === null) return null;
+  if (isLocal(root)) {
+    const [mine] = [...tasksHere(root).tasks, ...tasksHere(root, "Waiting for Merge").tasks];
+    return (mine && field(mine.line, "commit")) || null;
+  }
   const task = inProgress(readTasks(root))[0];
   if (task) return field(task.line, "commit") || null;
   const done = (tasks) => tasks.filter((t) => t.checked || t.section === "Completed");
@@ -115,6 +122,13 @@ export function land(argv, env = process.env) {
   if (PROTECTED_BRANCHES.has(branch) || branch === "HEAD") {
     return { code: 2, out: [`land: you are on ${branch}. Work on a feature branch (feat/<name>), then land.`] };
   }
+  const broken = listProblem(root);
+  if (broken) return { code: 1, out: [`land: the task list cannot be read: ${broken}`] };
+  const drafts = draftProblems(root);
+  if (drafts.length) return { code: 1, out: ["land: the design canvas and the task list do not agree. Nothing was committed or pushed.", ...drafts] };
+  const { part, problem } = taskPart(root, readConfig(root).docsLanguage);
+  if (problem) return { code: 1, out: [`land: ${problem}. Nothing was committed or pushed.`] };
+  g.part = part;
   // The pull request's text is checked first: verify takes minutes.
   const asked = pullText(root, branch, g, values, env);
   if (asked.stop) return { code: 2, out: asked.stop };
@@ -138,7 +152,7 @@ export function land(argv, env = process.env) {
     return { code: 1, out };
   }
   if (status.length) {
-    const c = git(root, "commit", "-q", "-m", message);
+    const c = git(root, "commit", "-q", "-m", message, ...(g.part && !g.needPR ? ["-m", g.part] : []));
     if (!c.ok) {
       // git prints its own reason ("nothing to commit") on stdout; hooks print on stderr. Show both (real-use F12).
       say(`land: git commit failed: ${[c.out, c.err].filter(Boolean).join("\n")}`);
@@ -147,7 +161,7 @@ export function land(argv, env = process.env) {
     say(`land: committed on ${branch}: ${message}`);
   } else say(`land: nothing to commit on ${branch}; landing its last commit.`);
 
-  if (g.needPR && g.autoPush) return openPr(root, branch, g.mergeInto, message, bodyWith(root, text, prBody(gate.result, gate.audit.out, gate.evidence, git(root, "rev-parse", "HEAD").out.trim())), env, say, Boolean(text)) ? { code: 0, out } : { code: 1, out };
+  if (g.needPR && g.autoPush) return openPr(root, branch, g, message, bodyWith(root, g, text, prBody(gate.result, gate.audit.out, gate.evidence, git(root, "rev-parse", "HEAD").out.trim())), env, say, Boolean(text)) ? { code: 0, out } : { code: 1, out };
   if (g.autoPush) {
     const push = git(root, "push", "-u", "origin", branch);
     say(push.ok ? `land: pushed ${branch}` : `land: push failed: ${push.err}`);
@@ -163,7 +177,7 @@ function pullText(root, branch, g, values, env) {
   if (!g.needPR) return { text: null };
   const template = prTemplate(root);
   if (!values.body && !template) return { text: null };
-  if (!values.body && g.autoPush && openPrUrl(root, branch, env)) return { text: null }; // a new push; its text stays
+  if (!values.body && g.autoPush && openPrOf(root, branch, env)) return { text: null }; // a new push; its text stays
   const r = values.body ? readBody(root, values.body, template) : { problem: "the pull request needs its text" };
   if (!r.problem) return r;
   const file = values.body && r.problem.startsWith(values.body) ? values.body : prTextFile("<task>");
@@ -173,7 +187,7 @@ function pullText(root, branch, g, values, env) {
     `  2. scripts/land${values.ci ? " --ci" : ""} --body ${file.startsWith(".pmaster/pr/") ? file : prTextFile("<task>")}`,
   ] };
 }
-const bodyWith = (root, text, checks) => (text ? withDetails(text, checks, readConfig(root).docsLanguage) : checks);
+const bodyWith = (root, g, text, checks) => (text ? withDetails(withPart(text, g.part), checks, readConfig(root).docsLanguage) : withPart(checks, g.part));
 
 // CI judges: push the last commit and open its pull request. Nothing is committed here, so what the reviewers read
 // again is what lands.
@@ -199,11 +213,11 @@ function landCi(root, branch, g, env, text) {
   const body = [
     `The checks of this pull request are CI's: "Verify (scripts/verify)" with its own scripts and "${BASE_CHECKS}" with those of ${g.mergeInto}. No full verify was run before it was opened.`,
     "",
-    "The reviewers read the change, and read it again after the fixes (cross-review.md and progress.md of the feature).",
+    "The reviewers read the change, and read it again after the fixes (cross-review.md of the feature and its progress record).",
     "",
     "Merge is left to a person. Protected paths need CODEOWNERS review: CI's run summary lists them.",
   ].join("\n");
-  return { code: openPr(root, branch, g.mergeInto, null, bodyWith(root, text, body), env, say, Boolean(text)) ? 0 : 1, out };
+  return { code: openPr(root, branch, g, null, bodyWith(root, g, text, body), env, say, Boolean(text)) ? 0 : 1, out };
 }
 
 // This branch merged with origin's latest base. clash: the files that do not merge by themselves. twice: without a clash,
@@ -260,11 +274,11 @@ function suggest(root, branch, g, given, env, say, text) {
   const message = commitMessage(root, given) ?? "<commit message>";
   const top = git(root, "rev-parse", "--show-toplevel").out;
   say(`land: verified. The AI does not commit (git.autoCommit is false). A person runs${top && realpathSync(top) !== realpathSync(root) ? ` in ${root}` : ""}:`);
-  const add = (files, msg) => say(`  git add -- ${files.map(q).join(" ")} && git commit -m ${shq(msg)}`);
+  const add = (files, msg, more) => say(`  git add -- ${files.map(q).join(" ")} && git commit -m ${shq(msg)}${more ? ` -m ${shq(more)}` : ""}`);
   if (red.length) add(red, `test: ${features.join(", ")} acceptance criteria`);
-  if (rest.length) add(rest, message);
+  if (rest.length) add(rest, message, g.needPR ? "" : g.part);
   if (red.length && rest.length) say("  (keep these two commits apart and in this order: CI checks that the tests failed at the first one.)");
-  if (message === "<commit message>") say("  (no commit message found: add `-> commit: <message>` to the task in TASKS.md, or pass --message.)");
+  if (message === "<commit message>") say("  (no commit message found: add `-> commit: <message>` to the task, or pass --message.)");
   const untracked = untrackedPaths(root);
   if (untracked.length) {
     say("  Untracked files are in the commands above. If any is local-only, leave it out and hide it instead:");
@@ -281,7 +295,7 @@ function nextSteps(root, branch, g, title, { result, audit, evidence }, say, { p
     const dir = evidence ? path.resolve(root, evidence) : path.join(root, ".pmaster");
     mkdirSync(dir, { recursive: true });
     const body = path.join(dir, "pr-body.md");
-    writeFileSync(body, `${bodyWith(root, text, prBody(result, audit.out, evidence, null))}\n`);
+    writeFileSync(body, `${bodyWith(root, g, text, prBody(result, audit.out, evidence, null))}\n`);
     say(`  ${pushed ? "" : `git push -u origin ${q(branch)} && `}gh pr create --base ${g.mergeInto} --head ${q(branch)} --title ${shq(title)} --body-file ${q(path.relative(root, body))}`);
     say(`  A person merges the pull request into ${g.mergeInto}.`);
   } else {
@@ -289,27 +303,35 @@ function nextSteps(root, branch, g, title, { result, audit, evidence }, say, { p
   }
 }
 
-// The address of the branch's open pull request, or null.
-function openPrUrl(root, branch, env) {
-  const r = run("gh", ["pr", "view", branch, "--json", "url,state", "-q", "select(.state == \"OPEN\") | .url"], root, env);
-  return (r.ok && r.out) || null;
+// The branch's open pull request ({ url, body }), or null.
+function openPrOf(root, branch, env) {
+  const r = run("gh", ["pr", "view", branch, "--json", "url,state,body"], root, env);
+  try {
+    const pr = JSON.parse(r.out);
+    return r.ok && pr.state === "OPEN" ? { url: pr.url, body: pr.body ?? "" } : null;
+  } catch {
+    return null;
+  }
 }
 
 // Push the feature branch and open a pull request to base with this body; written: the body holds a text the agent wrote,
 // so an open pull request gets it too. Never merges.
-function openPr(root, branch, base, message, body, env, say, written) {
+function openPr(root, branch, { mergeInto: base, part }, message, body, env, say, written) {
   const push = git(root, "push", "-u", "origin", branch);
   if (!push.ok) {
     say(`land: push failed: ${push.err}`);
     return false;
   }
   say(`land: pushed ${branch}`);
-  const url = openPrUrl(root, branch, env);
-  if (url) {
+  const open = openPrOf(root, branch, env);
+  if (open) {
+    const { url } = open;
     say(`land: pull request already open: ${url}`);
-    if (!written) return true;
-    const edit = run("gh", ["pr", "edit", url, "--body", body], root, env);
-    say(edit.ok ? "land: its text was replaced with the new one (also what a person changed there)." : `land: gh pr edit failed: ${edit.err}`);
+    // Without a new text only the part about the task is brought up to date.
+    const next = written ? body : withPart(open.body, part);
+    if (next === open.body) return true;
+    const edit = run("gh", ["pr", "edit", url, "--body", next], root, env);
+    say(edit.ok ? (written ? "land: its text was replaced with the new one (also what a person changed there)." : "land: the part about the task was brought up to date.") : `land: gh pr edit failed: ${edit.err}`);
     return edit.ok;
   }
   const pr = run("gh", ["pr", "create", "--base", base, "--head", branch, "--title", message ?? prTitle(root, base), "--body", body], root, env);

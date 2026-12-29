@@ -7,8 +7,7 @@
 // - After that: allow, and record the stop and its cause in the feature's progress.md (escape hatch).
 // - CI judges the project's pull requests (ciJudges): allow without verify (CI runs the whole of it before the merge).
 // - The leader of autonomous work ends with BLOCKED: allow without verify (the runner holds the task and never merges it).
-import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { recordFromTasks } from "./active-record.mjs";
 import { blockedReason } from "./auto/claude.mjs";
 import { updateJson } from "./state-file.mjs";
@@ -18,7 +17,8 @@ import { ciJudges } from "./git-config.mjs";
 import { featureState } from "./task-state.mjs";
 import { alreadyVerified } from "./verify/last-verified.mjs";
 import { runLimited } from "./verify/limited.mjs";
-import { inProgress, readTasks } from "./verify/tasks.mjs";
+import { appendProgress, brokenList, subProjects } from "./records.mjs";
+import { tasksHere } from "./tasks-here.mjs";
 
 const root = process.env.CLAUDE_PROJECT_DIR ?? path.join(import.meta.dirname, "..", "..");
 // How long Claude Code waits for this hook: its timeout in the settings, else Claude Code's own default (10 minutes).
@@ -48,12 +48,16 @@ try {
 
 // The root TASKS.md first, then tracked sub-project ones (examples/<name>/TASKS.md): a session started at the root
 // works on a sub-project with `scripts/verify --root <dir>`, and that project's task list is the one in progress.
-const ls = spawnSync("git", ["ls-files", "--", "*/TASKS.md"], { cwd: root, encoding: "utf8" });
-const subs = ls.status === 0 ? ls.stdout.split("\n").filter(Boolean).map((f) => path.dirname(f)) : [];
+// A list that has to be here and cannot be read blocks once: without it nobody knows whether a task is open.
+const broken = brokenList(root);
+if (broken) {
+  if (!input.stop_hook_active) process.stdout.write(JSON.stringify({ decision: "block", reason: `The task list cannot be read: ${broken}. Tell the person.` }));
+  process.exit(0);
+}
 let sub = "";
 let active = [];
-for (const dir of ["", ...subs]) {
-  active = inProgress(readTasks(path.join(root, dir)));
+for (const dir of ["", ...subProjects(root)]) {
+  active = tasksHere(path.join(root, dir)).tasks;
   if (active.length) {
     sub = dir;
     break;
@@ -140,7 +144,5 @@ if (blocks !== null) {
 const running = /^verify: stopped by \S+ (while running .*?)\. Nothing was verified/m.exec(report)?.[1];
 const causes = r.cut ? `scripts/verify did not finish in time${running ? `, cut ${running}` : ""}` : [...report.matchAll(/^\s+(?:fail|inconclusive|flaky)\s+(\S+ \S+?):?\s/gm)].map((m) => m[1]).join(", ") || verdict;
 const line = `- ${new Date().toISOString().slice(0, 16).replace("T", " ")} stop-hook: allowed stop after ${max} blocks, verdict ${verdict}, cause: ${causes} (human intervention needed)\n`;
-const progress = feature ? path.join(root, sub, "product", "features", feature, "progress.md") : null;
-if (progress && existsSync(path.dirname(progress))) appendFileSync(progress, line);
-else appendFileSync(path.join(stateDir, "stop-hook.log"), line);
+if (!feature || !appendProgress(path.join(root, sub), feature, line)) appendFileSync(path.join(stateDir, "stop-hook.log"), line);
 process.exit(0);

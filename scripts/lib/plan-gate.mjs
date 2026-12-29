@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { designFolder, isScreenCode } from "./apps.mjs";
 import { GAPS, howToApprove } from "./design-canvas.mjs";
 import { parse } from "./guard.mjs";
+import { brokenList } from "./records.mjs";
 import { activeState } from "./task-state.mjs";
 
 const FILE_TOOLS = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
@@ -68,6 +69,8 @@ export function targets(input, ctx) {
 export function decide(input, ctx) {
   const paths = targets(input, ctx).map((p) => rel(p, ctx)).filter((r) => r !== null && !PLANNING.some((re) => re.test(r)));
   if (!paths.length) return null;
+  const broken = brokenList(ctx.root);
+  if (broken) return `whether a plan is approved is unknown, so ${paths[0]} cannot change yet: ${broken}`;
   const state = activeState(ctx.root);
   if (!state?.feature) return null;
   const { slug, missing, design } = state.feature;

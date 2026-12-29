@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Changes the task list and the progress records, wherever they are (local-tasks). Usage: scripts/pmx-task (shows the commands)
+exec node "$(cd "$(dirname "$0")" && pwd)/lib/task-command.mjs" "$@"

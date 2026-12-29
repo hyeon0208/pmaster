@@ -14,6 +14,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { appsOf, designFolder, isListed, ownerOf, place } from "./apps.mjs";
 import { gitConfig } from "./git-config.mjs";
+import { isLocal } from "./records.mjs";
 import { clip, conflicts, dependsOrder, needed, readTasks } from "./task-records.mjs";
 import { resolveBase } from "./verify/git.mjs";
 
@@ -122,11 +123,11 @@ function handoff(wt, task, branch, base, config, installed) {
   const where = apps.map((a) => `${place(a)} (${a.stack}; ${a.roles.join(", ")}; reference ${a.reference})`);
   return `# Handoff: ${task.id}
 
-- Task (TASKS.md line): ${task.line}
+- Task (its line in the task list): ${task.line}
 - Folder: ${wt} (branch ${branch}, from ${base}). Work only here.
 ${where.length ? `- Apps: ${where.join(", ")}\n` : ""}- Read first: ${[...new Set(docs)].filter((d) => existsSync(path.join(wt, d))).join(", ")}
 ${installed ? "" : "- The dependency install failed here. Run `scripts/worktree-deps .` (Bash timeout 600000) before any check.\n"}
-Do the task with pmx-run. Put the task line above under "## In Progress" in TASKS.md (add it if it is missing).
+Do the task with pmx-run. ${isLocal(wt) ? `Run scripts/pmx-task start ${task.id}, which also prints its progress record.` : `Put the task line above under "## In Progress" in TASKS.md (add it if it is missing).`}
 When it is done, save your final report, with the commit commands scripts/land printed, to ${RESULT}: the session that
 opened this one collects it and prints the merge order (land's merge command does not work from this folder).
 Do not open more sessions for this task.
@@ -140,7 +141,7 @@ function register(root, entry) {
 
 async function open(root, id, env, model = null) {
   const task = readTasks(root).get(id);
-  if (!task) return fail(`${id} is not in TASKS.md`);
+  if (!task) return fail(`${id} is not in the task list`);
   const cfg = readConfig(root);
   const { mergeInto } = gitConfig(cfg);
   const { base, ref } = resolveBase(root, mergeInto);
@@ -253,15 +254,17 @@ function mergeOrder(root, base, done) {
     if (moved || !ok("merge-base", "--is-ancestor", base, e.branch)) {
       out.push(`   ${base} has moved: put the branch on top of it in its folder and verify again.`);
       cmd(`git -C ${wt} rebase ${base}`);
-      out.push("   If the rebase stops on TASKS.md (both tasks added a line), keep both sides' lines, then:");
-      out.push(`      git -C ${wt} add TASKS.md && git -C ${wt} -c core.editor=true rebase --continue`);
+      if (!isLocal(root)) {
+        out.push("   If the rebase stops on TASKS.md (both tasks added a line), keep both sides' lines, then:");
+        out.push(`      git -C ${wt} add TASKS.md && git -C ${wt} -c core.editor=true rebase --continue`);
+      }
       cmd(`(cd ${wt} && scripts/verify)`);
     }
     cmd(`git merge --ff-only ${shq(e.branch)}${push}`);
     moved = true;
   }
   if (aside || (pending.length && changed.length)) {
-    step("Bring back the changes set aside (keep both sides' lines if it reports a conflict), then delete the merged tasks' lines still under Planned in TASKS.md:");
+    step(`Bring back the changes set aside (keep both sides' lines if it reports a conflict)${isLocal(root) ? "" : ", then delete the merged tasks' lines still under Planned in TASKS.md"}:`);
     cmd(`git apply --3way ${ASIDE} && git reset -q && rm ${ASIDE}`);
   }
   return out;
@@ -337,7 +340,7 @@ async function main(argv) {
     const ids = rest.filter((a) => !json || a !== "--json");
     const tasks = readTasks(root);
     const unknown = ids.filter((id) => !tasks.has(id));
-    if (unknown.length) return fail(`not in TASKS.md: ${unknown.join(", ")}`);
+    if (unknown.length) return fail(`not in the task list: ${unknown.join(", ")}`);
     if (cmd === "prs") {
       try { return prs(root, tasks, ids); } catch (e) { return fail(e.message); }
     }

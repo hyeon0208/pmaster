@@ -1,8 +1,12 @@
 // The text of a pull request (writing-templates): where the project's template is, and what stops a text from being
 // posted. scripts/land and autonomous work open pull requests with a text written from the template, kept in .pmaster/pr/.
 import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { secretProblem } from "./cross-review.mjs";
+import { isLocal } from "./records.mjs";
+import { field, headOf, rec } from "./task-records.mjs";
+import { saidOf, tasksHere } from "./tasks-here.mjs";
 
 export const TEMPLATE_MARK = "<!-- pmaster:template -->"; // first line of the pull request templates pmaster installs
 
@@ -55,6 +59,40 @@ export function readBody(root, file, template) {
   }
   const problem = bodyProblem(text, template);
   return problem ? { problem: `${file} ${problem}` } : { text: text.trim() };
+}
+
+// ---------- the task and its approvals ----------
+// The list and the records are on one computer, so the pull request (or the commit) says what they say about its tasks.
+const PART = ["<!-- pmaster:task -->", "<!-- /pmaster:task -->"];
+const APPROVAL = rec(String.raw`(?:approved|approval|reviewers|decision|design):`, "gm");
+const WORDS = { ko: ["작업", "승인과 결정"], zh: ["任务", "批准与决定"] };
+// Shown as it was written, but nothing in it works: no tag, no @name, no folder of this computer.
+const plain = (s, root) => [[realpathSync(root), "."], [root, "."], [os.homedir(), "~"]].reduce((t, [a, b]) => t.split(a).join(b), s)
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/@(?=\w)/g, "@\u200b");
+
+// tasks: this branch's, when not given. { part } ("" when there is nothing to say) or { problem }.
+export function taskPart(root, lang, tasks) {
+  if (!isLocal(root)) return { part: "" };
+  const mine = tasks ?? [...tasksHere(root).tasks, ...tasksHere(root, "Waiting for Merge").tasks];
+  if (!mine.length) return { part: "" };
+  const [task, said] = WORDS[lang] ?? ["Task", "Approvals and decisions"];
+  const raw = []; // looked at before plain() changes a letter of it
+  const text = mine.map((t) => {
+    const own = saidOf(root, t.id);
+    const lines = [...own.matchAll(APPROVAL)].map((m) => own.slice(m.index).split("\n").find((l) => l.trim()).trim());
+    const decided = field(t.line, "decided");
+    if (decided) lines.unshift(`- decided: ${decided}`);
+    raw.push(headOf(t), ...lines);
+    return [`**${task}: ${t.id}** ${plain(headOf(t), root)}`, ...(lines.length ? ["", `${said}:`, ...lines.map((l) => plain(l, root))] : [])].join("\n");
+  }).join("\n\n");
+  const problem = secretProblem(raw.join("\n"), {});
+  return problem ? { problem: `the task's records cannot be put in the pull request, the check for a secret says: ${problem}` } : { part: [PART[0], text, PART[1]].join("\n") };
+}
+// body with this part in place of the one it has, or after it.
+export function withPart(body, part) {
+  if (!part) return body;
+  const [from, to] = [body.indexOf(PART[0]), body.indexOf(PART[1])];
+  return from >= 0 && to > from ? body.slice(0, from) + part + body.slice(to + PART[1].length) : `${body.trimEnd()}\n\n${part}`.trimStart();
 }
 
 const SUMMARY = { ko: "검사 결과", zh: "检查结果" };

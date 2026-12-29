@@ -2,10 +2,11 @@
 // task and its feature.
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { listText } from "../records.mjs";
 import { parseTaskLines, readTaskLines } from "../task-records.mjs";
 
 export function readTasks(root) {
-  if (!existsSync(path.join(root, "TASKS.md"))) return null;
+  if (listText(root) === null) return null;
   return readTaskLines(root).filter((t) => t.id).map((t) => ({ ...t, open: !t.checked }));
 }
 

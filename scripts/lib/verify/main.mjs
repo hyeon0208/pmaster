@@ -7,13 +7,15 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { changedFiles, git, namedBase, resolveBase, showAt } from "./git.mjs";
 import { gitConfig } from "../git-config.mjs";
+import { appendProgress, brokenList, listText, placeOf } from "../records.mjs";
+import { tasksHere } from "../tasks-here.mjs";
 import { appNotes, runCheck, selectChecks } from "./checks.mjs";
 import { loadAll, runAcceptance, unknownAlone } from "./acceptance.mjs";
 import { checkRed, newItems, weakenedCriteria } from "./red.mjs";
 import { failureOf } from "./signature.mjs";
 import { logFile as mistakeLog, recordable, recordVerify, redPhase, taskKey } from "../mistakes.mjs";
 import { compareTestCounts } from "./test-count.mjs";
-import { checkVerifyFields, inProgress, numbersUsedTwice, readTasks, twiceText } from "./tasks.mjs";
+import { checkVerifyFields, numbersUsedTwice, readTasks, twiceText } from "./tasks.mjs";
 import { passedInSuite, readSuite, saysItself, SUITE } from "./reuse.mjs";
 import { givenParts, PARTS, takeParts } from "./suite-parts.mjs";
 import { runWithRetry, stopRunning, tail } from "./run.mjs";
@@ -65,7 +67,9 @@ try {
 
 const contentBefore = contentNow(root);
 const tasks = readTasks(root);
-const feature = args.feature ?? inProgress(tasks).find((t) => t.feature)?.feature ?? "_run";
+const place = placeOf(root);
+const active = tasksHere(root).tasks;
+const feature = args.feature ?? [...active, ...(place.kind === "local" ? tasksHere(root, "Waiting for Merge").tasks : [])].find((t) => t.feature)?.feature ?? "_run";
 const evidence = newRunDir(root, feature);
 mkdirSync(path.join(evidence, "logs"), { recursive: true });
 const logFile = (name) => path.join(evidence, "logs", `${name}.log`);
@@ -102,9 +106,9 @@ const sets = loadAll(root);
 for (const s of sets) result.schema.push({ feature: s.feature, file: s.rel, status: s.errors.length ? "fail" : "pass", errors: s.errors });
 
 // 2. TASKS.md verify fields and numbers; an In Progress feature task needs criteria to check against
-result.tasks = { ...checkVerifyFields(tasks), twice: numbersUsedTwice(tasks, showAt(top, mergeBase, `${prefix}TASKS.md`)) };
+result.tasks = { ...checkVerifyFields(place.kind === "local" ? active : tasks), twice: numbersUsedTwice(tasks, place.kind === "local" ? listText(root) : showAt(top, mergeBase, `${prefix}TASKS.md`)) };
 const twiceNow = result.tasks.twice.filter((t) => t.added), twiceBefore = result.tasks.twice.filter((t) => !t.added);
-for (const t of inProgress(tasks)) {
+for (const t of active) {
   if (t.feature && !sets.some((s) => s.feature === t.feature)) {
     result.schema.push({ feature: t.feature, file: `product/features/${t.feature}/acceptance.json`, status: "fail",
       errors: [`${t.id} is In Progress for feature ${t.feature}, but product/features/${t.feature}/acceptance.json does not exist. Write the criteria first.`] });
@@ -167,6 +171,7 @@ rmSync(runningFile, { force: true });
 // Verdict
 const rows = [
   ...result.schema.flatMap((s) => (s.status === "fail" ? s.errors.map((e) => ({ kind: "schema", name: s.file, status: "fail", reason: e })) : [])),
+  ...(brokenList(root) ? [{ kind: "tasks", name: "task list", status: "fail", reason: brokenList(root) }] : []),
   ...(result.tasks.status === "fail" ? [{ kind: "tasks", name: "TASKS.md", status: "fail", reason: result.tasks.reason }] : []),
   ...(twiceNow.length ? [{ kind: "tasks", name: "TASKS.md", status: "fail", reason: twiceText(twiceNow) }] : []),
   ...(result.testCount.status === "fail" ? [{ kind: "tests", name: "test count", status: "fail", reason: result.testCount.reason }] : []),
@@ -214,11 +219,9 @@ const limitOf = (sig) => (silentSigs.has(sig) ? 2 * maxSame : maxSame);
 result.sameFailure = Object.entries(counts).filter(([sig, n]) => n >= limitOf(sig)).map(([sig, n]) => ({ signature: sig, count: n }));
 if (result.sameFailure.length) {
   writeAtomic(path.join(evidence, "result.json"), `${JSON.stringify(strip(result), null, 2)}\n`);
-  const progress = path.join(root, "product", "features", feature, "progress.md");
   const when = result.startedAt.slice(0, 16).replace("T", " ");
   const note = result.sameFailure.map((f) => `- ${when} same-failure: ${f.signature} ×${f.count} (limit ${limitOf(f.signature)}). Stopped; premises and attempts follow.\n`).join("");
-  if (feature !== "_run" && existsSync(path.dirname(progress))) appendFileSync(progress, note);
-  else {
+  if (feature === "_run" || !appendProgress(root, feature, note)) {
     mkdirSync(path.join(root, ".pmaster", "state"), { recursive: true });
     appendFileSync(path.join(root, ".pmaster", "state", "same-failure.log"), note);
   }
@@ -272,6 +275,7 @@ const taken = result.acceptance.filter((a) => a.from === SUITE).length;
 if (taken) lines.push(`  ${taken} of the acceptance items name tests that ${SUITE} had just passed: its result was used, they were not run again.`);
 for (const x of unknownAlone(workflowConfig, sets)) lines.push(`  note: verify.alone names "${x}" (workflow.config.json), but no acceptance item matches it.`);
 if (notKept) lines.push(`  note: ${notKept}, so the Stop hook will verify again.`);
+if (place.kind === "none") lines.push(`  note: the task list was not looked at: ${place.why}.`);
 if (ran === 0) lines.push("  note: nothing changed since the merge-base and no acceptance items, so nothing ran.");
 for (const r of [...bad, ...unsure]) {
   lines.push(`  ${r.status.padEnd(12)} ${r.kind} ${r.name}${r.reason ? `: ${r.reason}` : ""}${r.log ? ` (log ${rel(r.log)})` : ""}`);
