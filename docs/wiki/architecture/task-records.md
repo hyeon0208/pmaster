@@ -86,4 +86,4 @@ stateDiagram-v2
 - 승인 줄은 기록이지 증명이 아니다. AI가 명령으로 거짓 승인을 적는 것은 막지 못하고, 사람이 PR 설명에서 본다.
 - 디자인 시안이 어느 작업의 것인지는 목록이 있어야 알므로 CI가 아니라 `scripts/land`가 본다. land를 거치지 않은 PR에서는 빠진다.
 
-결정 기록: [0057](../../adr/0057-task-records-on-this-computer.md), [0058](../../adr/0058-records-change-only-through-a-command.md). 원본: `product/features/local-tasks/intent.md`
+결정 기록: [0058](../../adr/0058-task-records-on-this-computer.md), [0059](../../adr/0059-records-change-only-through-a-command.md). 원본: `product/features/local-tasks/intent.md`

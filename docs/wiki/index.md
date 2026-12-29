@@ -108,8 +108,8 @@
 | [0055 CI는 전체 스크립트 테스트를 4대로 나눠 한 번만 돌린다](../adr/0055-ci-shares-the-script-tests-over-four-machines.md) | Read when you wonder why pmaster's CI runs the script tests in four jobs, why verify says it did not run the suite or that it did not use the parts, or why a new commit stops the CI of the one before it. |
 | [0056 GitHub에 올리고 보호하는 것은 사람이 치는 명령 하나로 한다](../adr/0056-one-command-puts-a-project-on-github.md) | Read when you wonder why scripts/pmx-config github scans before it makes a repository, why it leaves most rules alone, or why the guard refuses gh repo create whatever git.autoPush says. |
 | [0057 CI는 테스트 파일을 걸린 시간으로 나누고, 긴 파일 하나는 둘이 나눠 돌린다](../adr/0057-ci-shares-test-files-by-how-long-they-take.md) | Read when you wonder how pmaster's CI decides which machine runs which test file, how to bring scripts/test/file-times.json up to date, or why auto-handover-work-2.test.mjs only imports another test file. |
-| [0057 작업 목록과 진행 기록은 저장소 밖, 이 컴퓨터에 둔다](../adr/0057-task-records-on-this-computer.md) | Read when you wonder why the task list and progress records are not in the repository, how a project finds them, or want to move them again. |
-| [0058 기록은 명령으로만 바꾸고, 승인 줄은 PR 설명에 보인다](../adr/0058-records-change-only-through-a-command.md) | Read when you wonder why the agent may not edit the task list or progress records itself, which commands only a person may run, or how strong an approval line is. |
+| [0058 작업 목록과 진행 기록은 저장소 밖, 이 컴퓨터에 둔다](../adr/0058-task-records-on-this-computer.md) | Read when you wonder why the task list and progress records are not in the repository, how a project finds them, or want to move them again. |
+| [0059 기록은 명령으로만 바꾸고, 승인 줄은 PR 설명에 보인다](../adr/0059-records-change-only-through-a-command.md) | Read when you wonder why the agent may not edit the task list or progress records itself, which commands only a person may run, or how strong an approval line is. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

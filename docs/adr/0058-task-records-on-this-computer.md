@@ -1,11 +1,11 @@
 ---
 description: Read when you wonder why the task list and progress records are not in the repository, how a project finds them, or want to move them again.
 ---
-# 0057 작업 목록과 진행 기록은 저장소 밖, 이 컴퓨터에 둔다
+# 0058 작업 목록과 진행 기록은 저장소 밖, 이 컴퓨터에 둔다
 
 - 날짜: 2026-12-28
 - Status: accepted (hyeonjun)
-- 기능: `product/features/local-tasks/` (T-235)
+- 기능: `product/features/local-tasks/` (T-240)
 
 ## 맥락
 

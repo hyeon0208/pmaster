@@ -1,4 +1,4 @@
-// local-tasks (T-235): the task list and the progress records live in a records folder on this computer, one for all
+// local-tasks (T-240): the task list and the progress records live in a records folder on this computer, one for all
 // worktrees of a repository. Every test works in temp repositories with PMX_RECORDS_HOME in a temp folder.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";

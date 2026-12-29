@@ -1,15 +1,15 @@
 ---
 description: Read when you wonder why the agent may not edit the task list or progress records itself, which commands only a person may run, or how strong an approval line is.
 ---
-# 0058 기록은 명령으로만 바꾸고, 승인 줄은 PR 설명에 보인다
+# 0059 기록은 명령으로만 바꾸고, 승인 줄은 PR 설명에 보인다
 
 - 날짜: 2026-12-28
 - Status: accepted (hyeonjun)
-- 기능: `product/features/local-tasks/` (T-235)
+- 기능: `product/features/local-tasks/` (T-240)
 
 ## 맥락
 
-기록이 git 밖으로 나가면([0057](0057-task-records-on-this-computer.md)) 누가 승인 줄을 고쳐도 diff에 보이지 않는다. 여러 세션이 한 파일을 함께 고치면 줄이 사라진다.
+기록이 git 밖으로 나가면([0058](0058-task-records-on-this-computer.md)) 누가 승인 줄을 고쳐도 diff에 보이지 않는다. 여러 세션이 한 파일을 함께 고치면 줄이 사라진다.
 
 ## 선택지
 
