@@ -3,19 +3,23 @@
 // reads its settings again for every command, so with a leader at work they may be others from one moment to the next.
 // This repository holds the settings as they were when the run began or was resumed, and nothing reads the shared ones.
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gitEnv } from "../verify/git.mjs";
 import { withoutLogin } from "./copy.mjs";
-import { differ, hashOf } from "./shared-git.mjs";
+import { differ, hashOf, hooksIn } from "./shared-git.mjs";
 
 // Which file git takes there for the person's settings, by folder. The person's GIT_ variables stay (GIT_SSH_COMMAND).
 const settings = new Map();
 export const originEnv = (dir) => (settings.has(dir) ? { ...process.env, GIT_CONFIG_GLOBAL: settings.get(dir), GIT_CONFIG_NOSYSTEM: "1" } : gitEnv(dir));
 
 // Not taken over: what says how the person's repository lies on the disk, what the runner turns off in every git of its
-// own (OWN in main.mjs), and the lines that only name other files, whose settings are in the list themselves.
-const NOT_KEPT = /^(include(if)?\.|extensions\.|core\.(bare|worktree|repositoryformatversion|hookspath|fsmonitor)$)/;
+// own (OWN in main.mjs), a program that git would run there for the objects it borrows, and the lines that only name other
+// files, whose settings are in the list themselves.
+const FILES_NAMED = /^include(if)?\./;
+const NOT_KEPT = /^(include(if)?\.|extensions\.|core\.(bare|worktree|repositoryformatversion|hookspath|fsmonitor|alternaterefscommand)$)/;
+const REPOSITORY = ["local", "worktree"]; // the scopes of a repository's own config
 // Git does not go by these when a repository's own config has them, and here every setting comes from the home file.
 const NOT_FROM_REPOSITORY = /^(safe\.|uploadpack\.packobjectshook$)/;
 
@@ -40,7 +44,7 @@ function line(key, value) {
 }
 
 // Every setting that git goes by in a folder, in git's order, also the ones that only count there (includeIf).
-function settingsIn(root) {
+function everySetting(root) {
   const r = spawnSync("git", ["config", "--list", "-z", "--show-scope", "--includes"], { cwd: root, env: gitEnv(root), encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   if (r.status !== 0) throw new Error(`git config: ${(r.stderr ?? "").trim()}`);
   const parts = r.stdout.split("\0");
@@ -49,8 +53,10 @@ function settingsIn(root) {
     const [key, ...value] = parts[i + 1].split("\n");
     all.push({ scope: parts[i], key, value: value.length ? value.join("\n") : undefined });
   }
-  return all.filter(({ scope, key }) => scope !== "command" && !NOT_KEPT.test(key) && !(["local", "worktree"].includes(scope) && NOT_FROM_REPOSITORY.test(key)));
+  return all.filter(({ scope }) => scope !== "command");
 }
+// Those that the runner's own repository takes over.
+const settingsIn = (root) => everySetting(root).filter(({ scope, key }) => !NOT_KEPT.test(key) && !(REPOSITORY.includes(scope) && NOT_FROM_REPOSITORY.test(key)));
 
 function git(cwd, ...args) {
   const r = spawnSync("git", args, { cwd, env: originEnv(cwd), encoding: "utf8" });
@@ -85,43 +91,63 @@ export function dropOrigin(dir) {
 
 // What decides where the runner and gh go, and with which login or program, when the repository itself says it: nobody
 // changes that by the way. The same settings in the person's home are also changed by other programs, so they are only told.
-const REPOSITORY = ["local", "worktree"];
-const WAY = /^(credential\.|http\.|url\.|core\.(sshcommand|gitproxy|askpass)$|remote\..+\.(url|pushurl|gh-resolved|uploadpack|receivepack|proxy|proxyauthmethod|vcs)$)/;
+const WAY = /^(credential\.|http\.|url\.|gpg\.|push\.gpgsign$|core\.(sshcommand|gitproxy|askpass|alternaterefscommand)$|remote\..+\.(url|pushurl|gh-resolved|uploadpack|receivepack|proxy|proxyauthmethod|vcs)$)/;
 const ORIGIN_ADDRESS = /^remote\.origin\.(push)?url$/; // compared as git resolves it
-// An address without a login: a new token is no other place.
-const plain = (address) => withoutLogin(address).replace(/\?.*$/s, "");
+const ADDRESS = /^remote\..+\.(push)?url$/;
+const INSTEAD = /^url\.(.*)\.(push)?insteadof$/s; // its name holds the address
+// An address without its login: a new token is no other place. Only what is a login for every program is left out, and a
+// host ends where it does for them. Anything else that may hold one is there as a hash, so it is neither the same nor shown.
+const LOGIN = /^([\w.~!$&'()*+,;=:%-]*@)?$/;
+const hidden = (text) => `…${hashOf(text).slice(0, 12)}`;
+function plain(address) {
+  const [, scheme, authority, place, query] = /^([a-z][a-z0-9+.-]*:\/\/)([^/?#]*)([^?]*)(.*)$/is.exec(address) ?? [];
+  if (!scheme) return withoutLogin(address) === address ? address : `${withoutLogin(address)} ${hidden(address)}`;
+  const at = authority.lastIndexOf("@") + 1;
+  const login = LOGIN.test(authority.slice(0, at)) ? "" : `${hidden(authority.slice(0, at))}@`;
+  const more = !query || /^https?:/i.test(scheme) ? "" : `?${hidden(query)}`; // for http it is no part of the place
+  return `${scheme}${login}${authority.slice(at)}${place}${more}`;
+}
+const plainName = (key) => key.replace(INSTEAD, (all, address) => all.replace(address, () => plain(address)));
 
-function wayTo(root) {
+// others: only a hash of each, with this salt. Nobody needs their values, and they may be logins.
+function wayTo(root, salt) {
   const addresses = (...push) => {
     const r = spawnSync("git", ["remote", "get-url", "--all", ...push, "origin"], { cwd: root, env: gitEnv(root), encoding: "utf8" });
     return (r.stdout ?? "").split("\n").filter(Boolean).map(plain);
   };
   const byName = (list) => {
     const all = {};
-    for (const { key, value } of list) (all[key] ??= []).push(value ?? null);
+    for (const { key, value } of list) (all[plainName(key)] ??= []).push(value !== undefined && ADDRESS.test(key) ? plain(value) : value ?? null);
     return all;
   };
-  const settings = settingsIn(root).filter(({ key }) => !ORIGIN_ADDRESS.test(key) && !key.startsWith("branch."));
+  const settings = everySetting(root).filter(({ key }) => !ORIGIN_ADDRESS.test(key) && !FILES_NAMED.test(key) && !key.startsWith("branch."));
   const isWay = ({ scope, key }) => REPOSITORY.includes(scope) && WAY.test(key);
-  return { origin: { fetch: addresses(), push: addresses("--push") }, way: byName(settings.filter(isWay)), others: byName(settings.filter((s) => !isWay(s))) };
+  const others = { ...byName(settings.filter((s) => !isWay(s))), ...hooksIn(root) };
+  return {
+    salt,
+    origin: { fetch: addresses(), push: addresses("--push") },
+    way: byName(settings.filter(isWay)),
+    others: Object.fromEntries(Object.entries(others).map(([name, values]) => [name, hashOf(JSON.stringify([salt, values]))])),
+  };
 }
 
-// Only the person can read it: a setting may hold a login.
+// Only the person can read it: a setting that a login goes by may hold one.
 export const startFile = (runDir) => path.join(runDir, "git-start.json");
 
 // Writes it down for a run that begins, and returns the hash that the run keeps.
 export function keepStart(root, runDir) {
-  const text = JSON.stringify(wayTo(root));
+  const text = JSON.stringify(wayTo(root, randomBytes(16).toString("hex")));
   writeFileSync(startFile(runDir), text, { mode: 0o600 });
   return hashOf(text);
 }
 
 // What is not as it was then. moved: the addresses and settings that a login would go by. others: the names of all other
-// settings. null when the file is missing or was changed.
+// settings and of the files in .git/hooks. null when the file is missing or was changed.
 export function gitSince(root, runDir, hash) {
   const text = existsSync(startFile(runDir)) ? readFileSync(startFile(runDir), "utf8") : "";
   if (hashOf(text) !== hash) return null;
-  const [was, now] = [JSON.parse(text), wayTo(root)];
+  const was = JSON.parse(text);
+  const now = wayTo(root, was.salt);
   const addresses = differ(was.origin, now.origin).map((k) => `origin (${was.origin[k].join(", ")} → ${now.origin[k].join(", ")})`);
-  return { moved: [...new Set(addresses), ...differ(was.way, now.way).map(plain)], others: differ(was.others, now.others) };
+  return { moved: [...new Set(addresses), ...differ(was.way, now.way).map(withoutLogin)], others: differ(was.others, now.others) };
 }

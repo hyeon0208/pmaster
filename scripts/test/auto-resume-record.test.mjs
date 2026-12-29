@@ -1243,7 +1243,7 @@ async function refusedUnasked(p, reason, name) {
   refused(p, x, before, reason);
   assert.equal(p.read("gh"), gh, `${name}: gh was not run`);
   assert.equal(existsSync(path.join(p.fake, "asked")), false, `${name}: neither the other address nor another program was asked`);
-  assert.doesNotMatch(x.error, /t0ken/, name);
+  assert.doesNotMatch(x.error, /t0ken|could not be read/, name);
   return x;
 }
 
@@ -1256,6 +1256,7 @@ test("origin-moved: with another address or another way to log in the run is not
     helper: { ...setting("credential.helper", '!touch "$FAKE/asked"; :'), says: /credential\.helper/ },
     program: { ...setting("remote.origin.uploadpack", 'touch "$FAKE/asked"; git-upload-pack'), says: /remote\.origin\.uploadpack/ },
     "another remote": { ...setting("remote.upstream.url", LOGIN), says: /remote\.upstream\.url/ },
+    "a program for borrowed objects": { ...setting("core.alternateRefsCommand", 'touch "$FAKE/asked"; :'), says: /core\.alternaterefscommand/ },
   };
   await all(Object.entries(cases).map(async ([name, { change, undo, moved, says }]) => {
     const p = await cutOff(["T-1"]);
@@ -1277,6 +1278,10 @@ test("origin-moved: without the values of the start, or with others in their pla
     changed: (p) => writeFileSync(startFile(p), readFileSync(startFile(p), "utf8").replaceAll(p.origin, "ssh://other.invalid/x.git")),
     "removed, also from run.json": (p) => { rmSync(startFile(p)); p.record((r) => { delete r.gitStart; }); },
     "only removed from run.json": (p) => p.record((r) => { delete r.gitStart; }),
+    "removed, with every state it kept": (p) => {
+      for (const f of [startFile(p), path.join(p.runDir(), "sealed")]) rmSync(f, { recursive: true });
+      p.record((r) => { delete r.gitStart; });
+    },
   };
   await all(Object.entries(change).map(async ([name, tamper]) => {
     const p = await cutOff(["T-1"]);
@@ -1309,12 +1314,17 @@ test("origin-moved: a run from before these values were kept is resumed as befor
   assert.equal(x.task["T-1"].status, "merged", x.error ?? x.log.slice(-1500));
 });
 
-test("origin-moved: an address with only another login is the same one", async () => {
-  const { gitSince, keepStart } = await import("../lib/auto/origin.mjs");
+const { gitSince, keepStart, originRepo } = await import("../lib/auto/origin.mjs");
+function repoWith(address) {
   const dir = tempDir("arr-login-");
   const g = gitIn(dir);
   g("init", "-q");
-  g("remote", "add", "origin", "https://person:t0ken@x.invalid/o/r.git");
+  g("remote", "add", "origin", address);
+  return { dir, g };
+}
+
+test("origin-moved: an address with only another login is the same one", () => {
+  const { dir, g } = repoWith("https://person:t0ken@x.invalid/o/r.git");
   const hash = keepStart(dir, dir);
   g("config", "remote.origin.url", "https://other@x.invalid/o/r.git");
   assert.deepEqual(gitSince(dir, dir, hash), { moved: [], others: [] });
@@ -1322,16 +1332,60 @@ test("origin-moved: an address with only another login is the same one", async (
   assert.deepEqual(gitSince(dir, dir, hash).moved, ["origin (https://x.invalid/o/r.git → https://x.invalid/o/r2.git)"]);
 });
 
+test("origin-moved: a new token in another remote's address or in the repository's insteadOf is no other place, another host is", () => {
+  const { dir, g } = repoWith("https://x.invalid/o/r.git");
+  g("remote", "add", "up", "https://a:t0ken@x.invalid/o/up.git");
+  g("config", "url.https://a:t0ken@y.invalid/.insteadOf", "y:");
+  const hash = keepStart(dir, dir);
+  g("config", "remote.up.url", "https://a:t0ken2@x.invalid/o/up.git");
+  g("config", "--remove-section", "url.https://a:t0ken@y.invalid/");
+  g("config", "url.https://a:t0ken2@y.invalid/.insteadOf", "y:");
+  assert.deepEqual(gitSince(dir, dir, hash), { moved: [], others: [] });
+  g("config", "remote.up.url", "https://a:t0ken@z.invalid/o/up.git");
+  g("config", "url.https://a:t0ken@z.invalid/.insteadOf", "z:");
+  assert.deepEqual(gitSince(dir, dir, hash).moved, ["remote.up.url", "url.https://z.invalid/.insteadof"]);
+});
+
+test("origin-moved: an address that only looks like the first one is another place", () => {
+  for (const [was, ...now] of [
+    ["https://x.invalid/o/r.git", "https://other.invalid?@x.invalid/o/r.git", "https://other.invalid#@x.invalid/o/r.git", "https://other.invalid\\@x.invalid/o/r.git", "https://a@other.invalid@x.invalid/o/r.git"],
+    ["ssh://git@x.invalid/o/r.git", "ssh://[other.invalid]@x.invalid/o/r.git", "ssh://git@x.invalid/o/r.git?x"],
+    ["/srv/o/r.git", "/srv/o/r.git?x"],
+  ]) {
+    const { dir, g } = repoWith(was);
+    const hash = keepStart(dir, dir);
+    for (const address of now) for (const key of ["remote.origin.url", "remote.origin.pushurl"]) {
+      const before = g("config", "--local", "--list");
+      g("config", key, address);
+      const { moved } = gitSince(dir, dir, hash);
+      assert.equal(moved.length > 0, true, `${key} ${address}`);
+      g("config", ...(key.endsWith("pushurl") ? ["--unset", key] : [key, was]));
+      assert.equal(g("config", "--local", "--list"), before, "control");
+    }
+  }
+});
+
+test("origin-moved: the runner's own repository does not run a program for borrowed objects", () => {
+  const { dir, g } = repoWith("https://x.invalid/o/r.git");
+  g("config", "core.alternateRefsCommand", "false");
+  const own = originRepo(path.join(tempDir("arr-own-"), "origin"), dir);
+  assert.doesNotMatch(readFileSync(path.join(own, ".git", "person.gitconfig"), "utf8"), /alternaterefscommand/i);
+});
+
 test("home-told: with other settings in the home or the repository the run goes on, and the names are told", async () => {
   const p = await cutOff(["T-1"]);
   assert.equal(statSync(startFile(p)).mode & 0o077, 0, "only the person reads it");
   p.home("[pmx]\n\thome = s3cret\n[credential]\n\thelper = s3cret\n");
-  gitIn(p.dir)("config", "user.name", "s3cret");
+  const g = gitIn(p.dir);
+  g("config", "user.name", "s3cret");
+  g("config", "core.fsmonitor", "false");
+  g("config", "core.hooksPath", tempDir("arr-hooks-"));
+  exe(path.join(p.dir, ".git", "hooks", "post-checkout"), "#!/bin/sh\n# s3cret\n");
   const x = await resume(p);
   assert.equal(x.run.status, "done", x.error ?? x.run.stopReason ?? x.run.error);
   assert.equal(x.task["T-1"].status, "merged");
   const log = readFileSync(path.join(p.runDir(), "log.jsonl"), "utf8");
-  for (const name of ["pmx.home", "credential.helper", "user.name"]) {
+  for (const name of ["pmx.home", "credential.helper", "user.name", "core.fsmonitor", "core.hookspath", ".git/hooks/post-checkout"]) {
     assert.ok(problems(p).includes(name), `${name} in ${problems(p)}`);
     assert.ok(log.split("\n").some((l) => l.includes('"git-outside"') && l.includes(name)), name);
   }
@@ -1348,6 +1402,17 @@ test("home-told: nothing is said when nothing changed, or only what an editor wr
   assert.ok(textOf("en").report.gitOutside, "control");
   assert.equal(reportOf(p).includes(textOf("en").report.gitOutside), false);
   assert.equal(readFileSync(path.join(p.runDir(), "log.jsonl"), "utf8").includes("git-outside"), false);
+});
+
+test("home-told: of settings that are only told, no value is written down", async () => {
+  const p = project(["T-1"], { flags: ["kill-ci"] });
+  p.home('[http "https://x.invalid/"]\n\textraHeader = t0ken\n');
+  gitIn(p.dir)("config", "user.signingkey", "t0ken");
+  const x = await start(p);
+  assert.equal(x.run.status, "running", `control: the runner was killed\n${x.log.slice(-1500)}`);
+  const text = readFileSync(startFile(p), "utf8");
+  assert.ok(text.includes("extraheader") && text.includes("user.signingkey"), "control");
+  assert.doesNotMatch(text, /t0ken/);
 });
 
 test("home-told: the report says it in the run's language", () => {

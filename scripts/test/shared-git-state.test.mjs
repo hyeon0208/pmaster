@@ -443,13 +443,13 @@ test("others-at-work: what another leader changes in the shared .git during the 
   const p = project();
   const other = cloneOf(p.origin);
   const moved = other.commit({ "other.txt": "x\n" });
-  const mark = `mkdir -p "${p.dir}/.git/info" && printf '* -diff\\n' > "${p.dir}/.git/info/attributes"; git -C "${p.dir}" update-ref ${MAIN} refs/heads/auto/${RUN}/T-1`;
+  // The file is there while the step runs, also while its git shows the change, and gone when the step ends: the run stops
+  // for one that stays (marks-any-step in shared-git-restore). The moved main stays.
+  const mark = `trap 'rm "${p.dir}/.git/info/attributes"' EXIT; mkdir -p "${p.dir}/.git/info" && printf '* -diff\\n' > "${p.dir}/.git/info/attributes"; git -C "${p.dir}" update-ref ${MAIN} refs/heads/auto/${RUN}/T-1`;
   // The first checks also see someone else's pull request merged on GitHub; pushing it again changes nothing.
   // They also reach for the repository that their own folder borrows from, if there is one.
   const lender = `for o in $(cat .git/objects/info/alternates 2>/dev/null); do mkdir -p "$o/../info" && printf '* -diff\\n' > "$o/../info/attributes"; done`;
   const x = runnerFor(p, ({ wt }) => commitIn(wt)({ ...criteria, "big.txt": SENT }), { during: `${mark}\n${lender}\ngit -C "${other.dir}" push -q origin HEAD:refs/heads/main`, reviewer: mark });
-  // The run itself stops for such a mark (marks-any-step in shared-git-restore); this looks only at what the round is given.
-  x.r.beside = (task, step) => step();
   await x.go();
   assert.match(x.read("asked"), /^\+SENT$/m);
   assert.match(x.read("session"), /^\+SENT$/m);

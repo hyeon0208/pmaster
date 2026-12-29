@@ -96,7 +96,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 통과하지 못한 고정 검사의 로그 | `~/.pmaster/auto/<repo>/runs/<run>/checks/` | 실행기 | 고치는 리더와 사람(보고서에 폴더가 적힘) | 아니오 | 실행 기록과 함께(최근 10번만 남음), 작업마다 마지막 6번 |
 | 실행기가 fetch·push·`gh`를 하는 저장소(시작할 때의 git 설정을 담음) | `~/.pmaster/auto/<repo>/origin/` | 실행기, 실행을 시작할 때 | 실행기. 설정은 본인만 읽을 수 있음 | 아니오 | 실행이 끝나거나 멈출 때 |
 | 도는 단계가 시작하기 전의 git 설정, 표시, git hook | `~/.pmaster/auto/<repo>/runs/<run>/git-before.jsonl`, `~/.pmaster/auto/<repo>/runs/<run>/git-hooks-before.jsonl` | 실행기 | `/pmx-auto resume` 때 실행기와, 바뀐 것을 되돌리는 사람. 본인만 읽을 수 있음 | 아니오 | 실행 기록과 함께(최근 10번만 남음) |
-| 실행을 시작할 때의 origin 주소와 git 설정 | `~/.pmaster/auto/<repo>/runs/<run>/git-start.json` | 실행기, 실행을 시작할 때 | `/pmx-auto resume` 때 실행기와, 바뀐 것을 되돌리는 사람. 본인만 읽을 수 있음 | 아니오 | 실행이 완료되면 |
+| 실행을 시작할 때의 origin 주소, git 설정과 hook(이름만 알리는 것은 해시만) | `~/.pmaster/auto/<repo>/runs/<run>/git-start.json` | 실행기, 실행을 시작할 때 | `/pmx-auto resume` 때 실행기와, 바뀐 것을 되돌리는 사람. 본인만 읽을 수 있음 | 아니오 | 실행이 완료되면 |
 | 커밋을 판정하는 저장소 | `~/.pmaster/auto/<repo>/runs/<run>/git/<task>-…/` | 실행기, 회차마다 새로 | 실행기(고정 검사와 검토자는 객체를 빌려 읽음) | 아니오 | 작업이 끝나면 |
 | 실행 작업 폴더와 고정 도구 | `~/.pmaster/auto-work/<repo>/<run>/` | 실행기 | 리더와 검토자 | 아니오 | 실행이 끝난 뒤 |
 | 아침 보고서 | `.pmaster/auto/<date>/report.md` | 실행기 | 실행 뒤 사람 | 아니오 | 손으로 |

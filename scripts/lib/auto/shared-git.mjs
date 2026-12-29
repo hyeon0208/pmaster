@@ -79,16 +79,28 @@ function hookFiles(common) {
   visit(HOOK_FILES);
   return state;
 }
+// Takes away a file, a link itself (never what it leads to) or a folder, also one that nobody may write in.
+function takeAway(file) {
+  if (lstatSync(file, { throwIfNoEntry: false })?.isDirectory()) {
+    chmodSync(file, 0o700);
+    for (const f of readdirSync(file)) takeAway(path.join(file, f));
+  }
+  rmSync(file, { recursive: true, force: true });
+}
+export const hooksIn = (cwd) => hookFiles(commonDir(cwd));
 // Makes these names of the folder as they were. Throws, before anything is changed, when one was not kept.
 function putHookFiles(common, was, names) {
   const lost = names.find((name) => was[name] && typeof was[name][0] !== "number" && !["folder", "link"].includes(was[name][0]));
-  if (lost) throw new Error(`${lost} was not kept`);
+  if (lost) throw new Error(`${publicName(lost)} was not kept: no plain file, over 10 MB or not readable`);
   const folders = Object.keys(was).filter((name) => was[name][0] === "folder").sort();
-  for (const name of [...new Set([...folders, ...names])].sort()) { // a folder comes before what is in it
+  // What is in something that was no folder goes with it. Taken away by its own name, after a link is there again, it would
+  // be the file of that name where the link leads.
+  const own = names.filter((name) => name === HOOK_FILES || was[path.posix.dirname(name)]?.[0] === "folder");
+  for (const name of [...new Set([...folders, ...own])].sort()) { // a folder comes before what is in it
     const file = placeOf(common, name);
     const [kind, value, form] = was[name] ?? [];
     const kept = kind === "folder" && lstatSync(file, { throwIfNoEntry: false })?.isDirectory();
-    if (!kept) rmSync(file, { recursive: true, force: true }); // a link itself, never what it leads to
+    if (!kept) takeAway(file);
     if (kind === "folder") {
       if (!kept) mkdirSync(file);
       chmodSync(file, value | 0o700); // open until everything in it is back
@@ -131,9 +143,12 @@ export const hashOf = (text) => createHash("sha256").update(text).digest("hex");
 export const differ = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((name) => JSON.stringify(a[name]) !== JSON.stringify(b[name])).sort();
 
 // A name for a public text: the middle of a setting's name may be an address with a login, and a file that is no hook of
-// git has a name that the branch's code chose.
-const HOOK_NAME = /^[a-z-]+(\.sample)?$/;
-const publicHook = (name) => (name === HOOK_FILES || HOOK_NAME.test(name.slice(HOOK_FILES.length + 1)) ? name : `${HOOK_FILES}/…`);
+// git (git help hooks) has a name that the branch's code chose.
+const GIT_HOOKS = new Set(`applypatch-msg pre-applypatch post-applypatch pre-commit pre-merge-commit prepare-commit-msg commit-msg
+  post-commit pre-rebase post-checkout post-merge pre-push pre-receive update proc-receive post-receive post-update
+  reference-transaction push-to-checkout pre-auto-gc post-rewrite sendemail-validate fsmonitor-watchman p4-changelist
+  p4-prepare-changelist p4-post-changelist p4-pre-submit post-index-change`.split(/\s+/));
+const publicHook = (name) => (name === HOOK_FILES || GIT_HOOKS.has(name.slice(HOOK_FILES.length + 1).replace(/\.sample$/, "")) ? name : `${HOOK_FILES}/…`);
 export const publicName = (name) => (isMark(name) ? name : isHookFile(name) ? publicHook(name) : name.replace(/^([^.]+)\..+\.([^.]+)$/s, "$1.….$2"));
 
 // Where is written down what the steps at work began with: the settings and marks, and apart from them the git hooks, which
@@ -146,15 +161,15 @@ export const PUT_BACK = "git-put-back.jsonl";
 // How long putting back is tried: another git may hold the settings file for a moment.
 const LOCKED_MS = 3000;
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-// Makes git's lock file with this content; false when another git holds it all that time.
+// Makes git's lock file with this content. Returns why not, such as EEXIST when another git holds it all that time.
 function locked(lock, content) {
   for (const end = Date.now() + LOCKED_MS; ; sleep(100)) {
     try {
       writeFileSync(lock, content, { flag: "wx", mode: 0o600 });
-      return true;
+      return null;
     } catch (e) {
       if (e.code !== "EEXIST") rmSync(lock, { force: true }); // half written: the disk is full, for example
-      if (e.code !== "EEXIST" || Date.now() > end) return false;
+      if (e.code !== "EEXIST" || Date.now() > end) return e.code;
     }
   }
 }
@@ -180,6 +195,7 @@ export class SharedGit {
   #last = null; // the state as the last of the steps before left it
   #start; // the file of the shared settings then (configOf), and the entries for the git hooks
   #stuck = false; // putting back failed: what is there now is for the person to see
+  #why; // and why it failed, without a name that the change chose
   #busy = new Set(); // the tasks whose code may run now: in a leader, an install, the frozen checks or a reviewer
   #since = new Set(); // the tasks that were at work since the state was last seen as it was
   #installs = 0; // how many installs of leaders' folders run now
@@ -204,14 +220,15 @@ export class SharedGit {
   }
 
   // names: what changed since the first of the steps at work began, and stays so. putBack: the settings and hooks that changed
-  // and are as before again. who: the tasks that were at work meanwhile. Nothing is compared while no step is at work.
+  // and are as before again. who: the tasks that were at work meanwhile. why: what kept them from being put back, when that was
+  // tried. Nothing is compared while no step is at work.
   look() {
     if (!this.#before) return NOTHING;
     const who = [...this.#since];
     const changed = differ(this.#before, this.#now());
     const names = this.#putBack(changed, who);
     if (!names.length) this.#since = new Set(this.#busy);
-    return { names, putBack: changed.filter((name) => !names.includes(name)), who };
+    return { names, putBack: changed.filter((name) => !names.includes(name)), who, ...(this.#why && { why: this.#why }) };
   }
 
   // Returns what is still changed. Nothing is put back when a mark changed too (the run stops, and a person looks at all
@@ -224,7 +241,8 @@ export class SharedGit {
     if (commonDir(this.root) !== common) return changed; // also when a damaged .git makes git answer with a repository above it
     const lock = `${file}.lock`;
     this.#stuck = true; // until it worked
-    if (!locked(lock, config)) return changed;
+    const held = locked(lock, config);
+    if (held) return this.#failed(changed, `config.lock: ${held}`);
     try {
       const now = this.#now();
       const names = differ(this.#before, now);
@@ -240,13 +258,18 @@ export class SharedGit {
         renameSync(lock, file);
       }
       rmSync(lock, { force: true });
-    } catch {
+    } catch (e) {
       rmSync(lock, { force: true });
-      return changed;
+      return this.#failed(changed, e.code ? `${e.syscall}: ${e.code}` : e.message);
     }
     const left = differ(this.#before, this.#now());
     this.#stuck = left.length > 0;
     return left;
+  }
+
+  #failed(changed, why) {
+    this.#why = why;
+    return changed;
   }
 
   // Keeps what is there before it is put back.
@@ -314,7 +337,7 @@ export class SharedGit {
   // The install of a leader's folder. A project's install scripts may turn on git hooks of their own: husky writes the
   // shared settings, which turns off the hooks of the person's checkout too, and others write into .git/hooks. That is put
   // back when the install ends (then tell is called) and is no change until then, whoever did it. Whatever else it changes
-  // counts like any other change.
+  // counts like any other change. With a changed mark all of it stays for the person to look at, like in #putBack.
   async installing(step, tell) {
     if (!this.#installs) {
       this.#common = commonDir(this.root);
@@ -334,6 +357,7 @@ export class SharedGit {
   // Returns whether there was something to put back and it worked. What stays is found when the step ends.
   #undoHooks() {
     if (commonDir(this.root) !== this.#common) return false;
+    if (this.#before && differ(this.#before, this.#now()).some(isMark)) return false;
     const [set, files] = [hooksOf(this.root), hookFiles(this.#common)];
     const names = differ(this.#files, files);
     const moved = JSON.stringify(set) !== JSON.stringify(this.#hooks);

@@ -497,6 +497,8 @@ function resumeState(root, dir) {
     const names = leftChanged(root, runDir, run);
     const files = [names.some((n) => !isHookFile(n)) && beforeFile(runDir), names.some(isHookFile) && hooksBeforeFile(runDir)].filter(Boolean);
     if (names.length) throw new Error(w.gitLeft(withoutLogin(names.join(", ")), files.join(", ")));
+    // Once a task has begun there is nothing to go on from without a state, whatever origin says.
+    if (!sealedStates(runDir).length && (run.tasks.some(ends) || openTasks(root, run).length)) refuse(w.recordFile);
     const hashes = startHashes(runDir, run);
     if (!hashes.length && !existsSync(startFile(runDir))) return []; // it began before this was written down
     const since = hashes.length === 1 ? gitSince(root, runDir, hashes[0]) : null;
@@ -519,9 +521,9 @@ function resumeState(root, dir) {
 
 // Every hash of the values at the start (keepStart) that this computer has for a run: in run.json, which may have been
 // changed, and in the states it kept. They are all the same one.
+const sealedStates = (runDir) => (existsSync(sealedDir(runDir)) ? readdirSync(sealedDir(runDir)).map((f) => path.join(sealedDir(runDir), f)) : []);
 function startHashes(runDir, run) {
-  const dir = sealedDir(runDir);
-  const kept = existsSync(dir) ? readdirSync(dir).map((f) => readJson(path.join(dir, f))?.run?.gitStart) : [];
+  const kept = sealedStates(runDir).map((f) => readJson(f)?.run?.gitStart);
   return [...new Set([run.gitStart, ...kept].filter(Boolean))];
 }
 
@@ -1466,26 +1468,26 @@ class Runner {
 
   // What SharedGit found. Settings and hooks that were put back go to the log and the report, by name only: a value may be a login.
   // What is still changed stops the run.
-  gitChanged({ names, putBack, who }) {
+  gitChanged({ names, putBack, who, why }) {
     if (putBack.length) {
       const shown = putBack.map(publicName);
       this.log({ event: "git-put-back", tasks: who, names: shown });
       const told = (this.run.gitPutBack ??= {});
       for (const name of new Set(shown)) told[name] = { times: (told[name]?.times ?? 0) + 1, tasks: [...new Set([...(told[name]?.tasks ?? []), ...who])] };
     }
-    if (names.length) this.stopForGit({ who, names });
+    if (names.length) this.stopForGit({ who, names, why });
   }
 
   // Which .git changed, and by whom when only one task was at work (SharedGit). The first reason stays: a leader that is
   // cut by this stop finds the same change.
-  stopForGit({ who, names }) {
+  stopForGit({ who, names, why }) {
     const { runner: w, report } = textOf(this.run.lang);
     const what = [names.some((n) => !isMark(n) && !isHookFile(n)) && "git config", names.some(isHookFile) && "the git hooks (.git/hooks)", names.some(isMark) && `what git shows for commits (git replace, .git/${MARK_FILES.join(", .git/")})`].filter(Boolean);
     const shown = names.map(publicName).join(", ");
     const leader = who.length === 1 && !this.aside.has(who[0]);
     const others = who.length === 1 ? w.gitStepChanged(who[0] === FINAL ? finalName(report) : who[0], shown) : w.gitSharedChanged(who.join(", "), shown);
     const reason = leader ? `${what.join(" and ")} changed during the leader session: ${shown}` : others;
-    this.log({ ...(who.length === 1 && { task: who[0] }), event: "stop", reason });
+    this.log({ ...(who.length === 1 && { task: who[0] }), event: "stop", reason, ...(why && { why }) });
     if (!this.gitStop) setStop(this.dir, leader ? `${who[0]}: ${reason}` : reason);
     this.gitStop = true;
   }
