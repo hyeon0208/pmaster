@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { enabled, isSecretFile, loadKeys, callReviewer, neverSent, outsideModels, readConfig as readCrossConfig, redactor, secretProblem } from "../cross-review.mjs";
-import { runWithLimits } from "./claude.mjs";
+import { distinctBlocks, runWithLimits } from "./claude.mjs";
 import { nameSuffix } from "./copy.mjs";
 import { readJson } from "./state.mjs";
 import { textOf } from "./text.mjs";
@@ -266,6 +266,8 @@ export function openElsewhere(open, answers) {
 const TOLD = 4000; // characters
 const told = (x) => { const s = oneLine(x); return s.length > TOLD ? `${s.slice(0, TOLD)}… (cut)` : s; };
 export const findingLine = (f) => `- ${f.id}: ${told(f.title)}: ${told(f.detail)}${f.file ? ` (${told(f.file)}${f.line ? `:${f.line}` : ""})` : ""}`;
+// A refused tool call (claude.mjs blockEntry) as the leader gets it.
+export const blockLine = (b) => told(`${b.tool}${b.path ? ` ${b.path}` : ""}: ${b.reason}`);
 const isWord = (x, word) => typeof x === "string" && x.trim().toLowerCase() === word;
 const criticalsOf = (said) => [].concat(said.findings ?? [])
   .filter((f) => isWord(f?.severity, "critical"))
@@ -276,7 +278,7 @@ const criticalsOf = (said) => [].concat(said.findings ?? [])
     ...(Number.isInteger(f.line) && { line: f.line }),
   }));
 
-// What stays of an answer refused for its form: all in it that can hold a merge back, and nothing that can let one through.
+// What stays of an answer refused for its form, or because its reviewer got to see nothing: all in it that can hold a merge back, and nothing that can let one through.
 const blocksOf = (said) => ({
   findings: criticalsOf(said),
   resolved: [].concat(said.resolved ?? [])
@@ -331,7 +333,9 @@ function badEnd(r) {
 // An answer that counts can merge a change and close critical findings, so everything unknown is refused: it has the whole
 // form asked for, and in a session marked as failed it was handed in as the last word. Only the answer's own fields are
 // taken; who gave it, and for which commit, only the runner says. problem never holds a word of the answer: it may be a
-// security finding. blocks: what an answer refused for its form still holds back (blocksOf).
+// security finding. blocks: what a refused answer still holds back (blocksOf).
+// A reviewer that tried to look at the commit and was refused every time saw nothing of it (T-124): refused has those calls.
+// Its answer counted in full before, so its blocks stay also when the session is marked as failed.
 function judgeAnswer(answer, session = { ok: true }) {
   const failed = !session.ok;
   const ended = failed ? badEnd(session) : null;
@@ -342,6 +346,8 @@ function judgeAnswer(answer, session = { ok: true }) {
     return { problem: `${failed ? "the session failed and its" : "the"} answer does not have the form asked for: ${wrong.join("; ")}`, ...(!failed && { blocks: blocksOf(answer) }) };
   }
   if (failed && !isDeepStrictEqual(session.handedIn, answer)) return { problem: "the session failed and its answer was not its last word" };
+  const { ran, refused = [] } = session.looks ?? {};
+  if (refused.length && !ran) return { problem: "every tool call that looks at the commit was refused", refused, blocks: blocksOf(answer) };
   return { answer: { findings: answer.findings, resolved: answer.resolved, summary: answer.summary ?? "" } };
 }
 
@@ -412,7 +418,8 @@ export async function reviewCommit(ctx, seats) {
       shouldStop,
       resumeNote: TIME_LIMIT,
     }, { shouldStop });
-    const { answer, problem, blocks } = judgeAnswer(r.structured, r);
+    const { answer, problem, blocks, refused: calls } = judgeAnswer(r.structured, r);
+    if (calls) return refused({ noAnswer: "blocked", error: problem, toolBlocks: distinctBlocks(calls), session: sessionEnd(r), ...(r.leftovers && { leftovers: r.leftovers }) }, blocks);
     if (problem) return refused({ noAnswer: r.ok ? "empty" : ["timeout", "stopped"].includes(r.cut) ? r.cut : "failed", error: problem, session: sessionEnd(r), ...(r.leftovers && { leftovers: r.leftovers }) }, blocks);
     const counted = withIds(answer, seat, ctx.round);
     return { ...base, ok: true, ...counted, ...withOutsideBlocks(counted), cost: r.cost, ...(r.leftovers && { leftovers: r.leftovers }), ...(!r.ok && { session: sessionEnd(r) }) };

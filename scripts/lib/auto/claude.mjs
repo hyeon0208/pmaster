@@ -25,8 +25,9 @@ export function limitOf(lastRate, result) {
 
 // Why a tool call was refused, in one line: a hook's block message (guard, docs guard, plan gate) or the auto mode
 // classifier's reason. Ordinary tool errors (a failing command) are not blocks.
+const saidIn = (content) => (Array.isArray(content) ? content.map((c) => c?.text ?? "").join("\n") : String(content ?? ""));
 function blockReason(content) {
-  const t = Array.isArray(content) ? content.map((c) => c?.text ?? "").join("\n") : String(content ?? "");
+  const t = saidIn(content);
   const hook = t.match(/hook error: \[[^\]]*\]: ([^\n]+)/);
   if (hook) return hook[1].replace(/^(?:agent-flow |pmaster )?(.*?) blocked: /, "$1: ").replace(/\. Protected paths, merges and deploys.*$/, "");
   const cls = t.match(/denied by the Claude Code auto mode classifier\. Reason: \[([^\]]+)\]/);
@@ -49,6 +50,29 @@ function blockEntry(tool, input, reason, cwd) {
   return { tool, path: where, reason: tidy(reason).slice(0, 200) };
 }
 
+// Each refused call once, the last eight: what the records and the report keep.
+export function distinctBlocks(blocks) {
+  const key = (b) => `${b.tool} ${b.path} ${b.reason}`;
+  return blocks.filter((b, i) => blocks.findIndex((x) => key(x) === key(b)) === i).slice(-8);
+}
+
+// The calls that could show the session the commit it works on: how many ran, and those that did not (T-124). A command that
+// ended with an error did run. Everything else without a good result counts as refused, in whatever words: those are not
+// kept, they may hold the command. Commands of only date, pwd and echo show nothing, and every reviewer is told to run date.
+const LOOKS = ["Bash", "Read", "Grep", "Glob"];
+const SHOWS_NOTHING = /^\s*(?:(?:date|pwd|echo)\b(?:[^;&|<>`$\n]|\$(?!\())*(?:;|&&|\n|$)\s*)+$/;
+function looksOf(uses, results, cwd) {
+  const looks = { ran: 0, refused: [] };
+  for (const { id, name, input } of uses.values()) {
+    if (!LOOKS.includes(name)) continue;
+    const res = results.get(id);
+    const ran = res && (!res.is_error || (name === "Bash" && /^\s*Exit code \d/.test(saidIn(res.content))));
+    if (!ran) looks.refused.push(blockEntry(name, input, (res && blockReason(res.content)) ?? (res ? "refused or failed, for a reason not known here" : "no result came"), cwd));
+    else if (name !== "Bash" || !SHOWS_NOTHING.test(String(input?.command ?? ""))) looks.ran += 1;
+  }
+  return looks;
+}
+
 // How a leader's last answer ends: the reason when it says BLOCKED ("" without one), else null. The later of a BLOCKED
 // line and a line that is just DONE counts; both may carry markdown. Read by the runner and the Stop hook alike.
 export function blockedReason(text) {
@@ -69,6 +93,7 @@ export function parseStream(text, { cwd = null } = {}) {
   const out = { sessionId: null, result: null, lastRate: null, denials: [], cost: 0, blocks: [], leaderBlocked: null, handedIn: null };
   let lastSaid = null;
   const uses = new Map();
+  const results = new Map();
   const seen = new Set();
   for (const line of text.split("\n")) {
     if (!line.trim()) continue;
@@ -87,6 +112,7 @@ export function parseStream(text, { cwd = null } = {}) {
       }
       if (c.type === "tool_result" && !c.is_error && lastSaid?.name === "StructuredOutput" && c.tool_use_id === lastSaid.id) out.handedIn = lastSaid.input;
       if (c.type === "tool_use") uses.set(c.id, c);
+      if (c.type === "tool_result") results.set(c.tool_use_id, c);
       if (c.type !== "tool_result" || !c.is_error) continue;
       const reason = blockReason(c.content);
       if (!reason) continue;
@@ -102,6 +128,7 @@ export function parseStream(text, { cwd = null } = {}) {
       out.leaderBlocked = blockedReason(l.result);
     }
   }
+  out.looks = looksOf(uses, results, cwd);
   out.limit = limitOf(out.lastRate, out.result);
   out.ok = Boolean(out.result) && out.result.subtype === "success" && !out.result.is_error;
   out.text = out.result?.result ?? "";
@@ -227,11 +254,15 @@ export function runClaude(opts) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Runs, and on a five-hour limit waits until it resets (plus a minute) and resumes the same session. The time spent
-// waiting is returned so the per-task time limit can leave it out (intent 5). shouldStop() ends the wait early.
+// waiting is returned so the per-task time limit can leave it out (intent 5). shouldStop() ends the wait early. looks are
+// those of the whole session: what it saw or was refused before the wait counts too.
 export async function runWithLimits(opts, { now = () => Date.now(), wait = sleep, shouldStop = () => false, log = () => {} } = {}) {
   let waited = 0;
+  const looks = { ran: 0, refused: [] };
   const run = async (o) => {
     const res = await runClaude(o);
+    looks.ran += res.looks.ran;
+    looks.refused.push(...res.looks.refused);
     if (res.leftovers) log({ event: "leftovers", ...res.leftovers });
     return res;
   };
@@ -247,5 +278,5 @@ export async function runWithLimits(opts, { now = () => Date.now(), wait = sleep
     if (shouldStop()) break;
     r = await run({ ...opts, resume: r.sessionId ?? opts.resume, prompt: `Continue where you stopped (the usage limit has reset).${opts.resumeNote ? ` ${opts.resumeNote}` : ""}` });
   }
-  return { ...r, waitedMs: waited };
+  return { ...r, looks, waitedMs: waited };
 }
