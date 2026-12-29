@@ -54,3 +54,33 @@ No outside model answered here; the Claude sub-agents report to the leader.
 | T-240을 PR 둘로 더 나눔 | 지금대로 | 사용자가 PR 둘(T-240, T-236)로 정함. 단계마다 커밋을 나누고, pmaster의 설정은 T-236 전에 켜지 않으므로 중간 상태가 쓰이지 않음 |
 | 저장소 방식을 끝낼 조건을 적음 | 지금 바꿈 | 사용자 답: 설정 키 없이 T-236에서 옛 방식을 없앰 |
 
+## Review (code) 2026-12-29 09:19 local-tasks
+
+Reviewers: 3 (size large, range 2-3 from progress.md, risky: .claude/agents/judge.md)
+
+### Lineup
+
+| Seat | Perspectives | Persona | By | Note |
+|---|---|---|---|---|
+| bugs-1 | bugs, goal, screen | senior developer (backend or frontend, by the files changed) | Claude sub-agent |  |
+| security-2 | security, structure | security engineer (thinks like an attacker and tries the attack) | Claude sub-agent |  |
+| fresh-3 | fresh, tests | chief architect | Claude sub-agent | replaced Codex subscription: codex exit 1: Error: failed to initialize in-process app-server client: Failed to synchronize managed preferences |
+
+### Opinions
+
+No outside model answered here; the Claude sub-agents report to the leader.
+
+### Leader decision
+
+<!-- The leader checks every point itself and writes accepted or rejected with the reason. No majority vote. -->
+
+| Point (seat) | Decision | Reason |
+|---|---|---|
+
+### Fresh start decision
+
+<!-- The fresh-start seat gives alternatives, not fixes. For each, pick one: keep (go on as planned), change now, or next task (in TASKS.md only when it really happens in normal use, with one sentence that says when and what harm it does), and the reason. A security problem that someone can cause on purpose counts, however rare: say what has to be protected, never how to break it, in any file of the repository. -->
+
+| Alternative | Choice | Reason |
+|---|---|---|
+
