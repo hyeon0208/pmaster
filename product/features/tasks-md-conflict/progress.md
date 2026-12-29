@@ -22,4 +22,4 @@
 - 2026-12-30 docs: autonomous-parallel, autonomous-merge-gate, autonomous-runner, CHANGELOG
 - 2026-12-30 확인 못 함: 실제 GitHub와 실제 밤샘 실행에서 겹침을 규칙으로 푸는 것 (가짜 gh·claude로만 확인함)
 - 2026-12-30 self-correct: nothing due
-- 2026-12-30 verify: 완료 기준 5개의 테스트, `check:docs`, `check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음(CI가 함)
+- 2026-12-30 verify: 완료 기준 5개의 테스트, 관련 테스트 파일 19개(487개 통과), `check:docs`, `check:config` 통과. `scripts/verify`와 전체 테스트는 돌리지 않음(CI가 함)
