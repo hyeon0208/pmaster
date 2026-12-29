@@ -1,0 +1,95 @@
+{
+  "feature": "codex-basic-flow",
+  "items": [
+    {
+      "id": "codex-edits-guarded",
+      "description": "Codex의 셸 명령, apply_patch, MCP 도구가 Claude Code에서와 같은 guard를 거친다",
+      "steps": [
+        "보호 파일을 바꾸거나 옮기는 apply_patch와 셸 명령이 막힌다. 여러 파일을 바꾸는 패치는 하나만 걸려도 막힌다",
+        ".codex/와 pmaster의 .agents/ 스킬, Codex의 대화 기록과 hook 신뢰 설정을 바꾸는 것도 막힌다",
+        "사람에게 물어야 하는 수정은 실행되지 않고, 패치를 만들어 사람에게 부탁하라는 이유가 나온다",
+        "셸 명령의 작업 폴더(workdir)를 따라 판정하고, 작업 폴더를 알 수 없으면 막는다",
+        "셸 안의 apply_patch, 글자를 더 보낼 수 있는 셸(tty), .env 읽기와 쓰기가 막힌다",
+        "판정하지 못하는 입력과 hook 자신의 오류는 막힌다",
+        "보통 파일의 수정과 명령은 통과한다"
+      ],
+      "verify": "node --test --test-name-pattern '^codex-edits-guarded:' scripts/test/codex-flow.test.mjs"
+    },
+    {
+      "id": "codex-plan-first",
+      "description": "Codex에서도 기획이 승인되기 전에는 코드를 바꿀 수 없다",
+      "steps": [
+        "승인 줄이 없는 기능이 진행 중이면 product/ 밖을 바꾸는 apply_patch와 셸 쓰기가 막힌다",
+        "승인 줄이 있으면 통과한다"
+      ],
+      "verify": "node --test --test-name-pattern '^codex-plan-first:' scripts/test/codex-flow.test.mjs"
+    },
+    {
+      "id": "codex-docs-read",
+      "description": "Codex에서도 코드가 요구하는 문서를 읽어야 그 코드를 바꿀 수 있다. 대화 기록을 읽지 못할 때만 막지 않고 알린다",
+      "steps": [
+        "읽지 않았거나 일부만 읽었으면 막히고, 셸로 전부 읽으면(나눠 읽어도) 통과한다",
+        "읽은 뒤 문서가 바뀌면 다시 읽어야 하고, 자기가 고친 것은 다시 읽지 않아도 된다",
+        "대화가 압축되면 다시 읽어야 한다",
+        "대화 기록을 읽지 못하면 막지 않고 AI와 사람에게 알린다",
+        "위키 문서를 고치면 색인이 다시 만들어진다"
+      ],
+      "verify": "node --test --test-name-pattern '^codex-docs-read:' scripts/test/codex-flow.test.mjs"
+    },
+    {
+      "id": "codex-stage-and-stop",
+      "description": "Codex에서도 단계가 보이고, 검증을 통과하지 않은 작업은 끝낼 수 없다",
+      "steps": [
+        "하위 폴더에서 열어도 요청마다 진행 중인 작업의 단계가 붙는다",
+        "$pmx-status에 작업 목록이 모델 없이 나온다",
+        "검증이 실패하면 끝내기가 막히고 이유가 나온다",
+        "이 Codex 세션에서 pmaster의 hook이 돈 흔적이 없으면 scripts/verify가 거절하고 hook을 신뢰하라고 말한다"
+      ],
+      "verify": "node --test --test-name-pattern '^codex-stage-and-stop:' scripts/test/codex-flow.test.mjs"
+    },
+    {
+      "id": "codex-finds-the-flow",
+      "description": "Codex가 pmx-run을 찾고, 스킬이 말하는 도구를 무엇으로 하는지 안다",
+      "steps": [
+        ".agents/skills/pmx-run의 설명이 .claude/skills/pmx-run과 같고 본문은 그 파일을 읽게 한다",
+        "judge 역할이 .claude/agents/judge.md를 읽는다",
+        "pmx-run이 codex.md를 가리키고, codex.md가 AskUserQuestion, Agent, Read를 대신할 것과 샌드박스 밖에서 돌릴 명령을 말한다",
+        "AGENTS.md가 hook이 꺼진 것을 알아채는 법을 말한다"
+      ],
+      "verify": "node --test --test-name-pattern '^codex-finds-the-flow:' scripts/test/codex-flow.test.mjs"
+    },
+    {
+      "id": "codex-is-not-a-person",
+      "description": "사람만 하는 일은 Codex 안에서도 거절된다",
+      "steps": [
+        "pmx-config ai·auto·github·reviewer와 업데이트 반영(--yes)이 Codex 안에서 거절된다. reviewer는 Claude Code 안에서도 거절된다",
+        "커밋해도 되는 .env도 Codex 안에서는 커밋되지 않는다",
+        "AI라는 표시를 지우는 명령이 막힌다"
+      ],
+      "verify": "node --test --test-name-pattern '^codex-is-not-a-person:' scripts/test/codex-flow.test.mjs"
+    },
+    {
+      "id": "claude-asked-in-codex",
+      "description": "Codex에서 연 리뷰는 Codex가 기본이고, Claude는 사람이 켠 뒤에만 한 자리를 맡는다",
+      "steps": [
+        "답이 없으면 Claude에게 아무것도 가지 않고, 사람이 칠 명령을 알려 준다",
+        "scripts/pmx-config reviewer는 답을 받기 전에 무엇이 어디로 가는지와 사용량이 어디서 나가는지 보여 준다",
+        "켜면 Claude가 한 자리를 맡고, 끄면 맡지 않는다. Codex에 대한 답과 Claude에 대한 답은 서로를 지우지 않는다",
+        "Claude는 도구 없이 빈 폴더에서 돌고 API 키를 받지 않는다. API 요금으로 로그인돼 있으면 부르지 않는다",
+        "로그인이 없거나 실패하면 Codex 하위 에이전트가 맡고 이유가 기록에 남는다",
+        "비밀 값이 있거나 검사하지 못하면 보내지 않는다"
+      ],
+      "verify": "node --test --test-name-pattern '^claude-asked-in-codex:' scripts/test/codex-flow.test.mjs"
+    },
+    {
+      "id": "codex-in-projects",
+      "description": "새 프로젝트, 연결한 프로젝트, 업데이트에 Codex 설정이 들어간다",
+      "steps": [
+        "pmx-init과 pmx-init --adopt가 .codex/와 .agents/의 파일을 넣고, 업데이트 기록에 pmaster의 파일로 적힌다",
+        "pmx-update가 이 파일이 없던 프로젝트에 더한다",
+        "프로젝트에 이미 .codex/hooks.json이 있으면 덮어쓰지 않고 알린다"
+      ],
+      "verify": "node --test --test-name-pattern '^codex-in-projects:' scripts/test/codex-flow.test.mjs"
+    }
+  ]
+}
