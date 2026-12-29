@@ -14,11 +14,11 @@ const FOLDERS = { split: ["web", "backend", "design"], backend: ["backend"], fro
 const folders = (setup, words) => ({ tree: FOLDERS[setup].map((f) => `${f}/`.padEnd(10) + words[f]) });
 const tree = (name, words, good, bad) => ({ tree: TREES[name](words), good, bad });
 
-const KO = { web: "화면", backend: "서버", design: "디자인 페이지", order: "주문", payment: "결제", request: "요청 받기", handle: "처리", rules: "규칙", store: "저장", dto: "주고받는 값", jobs: "할 일과 연결 약속", outside: "바깥 연결",
+const KO = { web: "화면", backend: "서버", design: "디자인 캔버스", order: "주문", payment: "결제", request: "요청 받기", handle: "처리", rules: "규칙", store: "저장", dto: "주고받는 값", jobs: "할 일과 연결 약속", outside: "바깥 연결",
   start: "시작, 주소 연결", pages: "주소마다 화면 하나", common: "함께 쓰는 것", waysIn: "들어오는 곳 (주소)", screens: "화면", server: "서버 코드", input: "입력 규칙과 타입", tools: "작은 도구" };
-const EN = { web: "screens", backend: "server", design: "design pages", order: "orders", payment: "payments", request: "takes requests", handle: "does the work", rules: "rules", store: "saves", dto: "data in and out", jobs: "jobs and ports", outside: "outside links",
+const EN = { web: "screens", backend: "server", design: "design canvas", order: "orders", payment: "payments", request: "takes requests", handle: "does the work", rules: "rules", store: "saves", dto: "data in and out", jobs: "jobs and ports", outside: "outside links",
   start: "startup, routing", pages: "one per address", common: "used everywhere", waysIn: "ways in (addresses)", screens: "screens", server: "server code", input: "input rules, types", tools: "small tools" };
-const ZH = { web: "页面", backend: "服务器", design: "设计页面", order: "订单", payment: "支付", request: "接收请求", handle: "处理", rules: "规则", store: "保存", dto: "收发的数据", jobs: "任务与接口", outside: "外部连接",
+const ZH = { web: "页面", backend: "服务器", design: "设计画布", order: "订单", payment: "支付", request: "接收请求", handle: "处理", rules: "规则", store: "保存", dto: "收发的数据", jobs: "任务与接口", outside: "外部连接",
   start: "启动与路由", pages: "每个地址一个页面", common: "公用部分", waysIn: "入口（地址）", screens: "页面", server: "服务器代码", input: "输入规则和类型", tools: "小工具" };
 
 export const TEXT = {
@@ -27,7 +27,7 @@ export const TEXT = {
       project: "새 프로젝트", last: "마지막 확인", soon: "준비 중", best: "추천", good: "장점", bad: "단점", about: "설명", looks: "이렇게 나뉩니다",
       move: "↑↓ 이동   Enter 선택   ← 뒤로   Esc 그만두기", type: "Enter 다음   빈칸에서 ← 뒤로   Esc 그만두기", notYet: "아직 준비 중이라 고를 수 없습니다.",
       confirm: "이대로 만들까요? 고칠 것은 그 줄에서 Enter를 누르세요.", create: "이대로 만들기", more: (n) => n + "개 더",
-      fixed: (d) => "디자인: " + (d === "ai" ? "AI 디자인 페이지" : "없음") + "   데이터베이스: PostgreSQL", fixedNoDb: (d) => "디자인: " + (d === "ai" ? "AI 디자인 페이지" : "없음"),
+      fixed: (d) => "디자인: " + (d === "ai" ? "AI 디자인 캔버스" : "없음") + "   데이터베이스: PostgreSQL", fixedNoDb: (d) => "디자인: " + (d === "ai" ? "AI 디자인 캔버스" : "없음"),
       stopped: "그만뒀습니다. 만들어진 것은 없습니다.", yes: "예", no: "아니요",
     },
     after: {
@@ -54,7 +54,7 @@ export const TEXT = {
       frontend: { title: "화면", ask: "화면은 무엇으로 만들까요?", options: {
         "react-vite": { label: "React + Vite", ...tree("react-vite", KO), lines: ["로그인 뒤에 쓰는 서비스에 잘 맞습니다."] },
         nextjs: { label: "Next.js", tag: "실험 중", ...tree("nextjs", KO), lines: ["검색에 잘 나와야 하는 서비스에 맞습니다.", "아직 실험 단계이고 v1 범위 밖입니다."] } },
-        all: ["AI 디자인 페이지가 함께 켜집니다. 빼려면 답 파일(--answers)에 \"design\": \"none\"을 적습니다."] },
+        all: ["AI 디자인 캔버스가 함께 켜집니다. 빼려면 답 파일(--answers)에 \"design\": \"none\"을 적습니다."] },
       structure: { title: "폴더 구조", ask: "서버 코드 폴더를 어떻게 나눌까요?", options: {
         "feature-layered": { label: "기능별 + 역할별", ...tree("feature-layered", KO, "기능도 역할도 바로 보입니다", "작은 서비스에는 폴더가 많습니다") },
         hexagonal: { label: "핵심과 연결 분리", ...tree("hexagonal", KO, "DB나 결제사를 바꿔도 핵심은 그대로", "배우기 어렵고 파일이 많아집니다") },
@@ -84,7 +84,7 @@ export const TEXT = {
       project: "New project", last: "Last check", soon: "coming soon", best: "best fit", good: "Good", bad: "Bad", about: "About", looks: "How it looks",
       move: "↑↓ move   Enter pick   ← back   Esc quit", type: "Enter next   ← back when empty   Esc quit", notYet: "Not available yet, so it cannot be picked.",
       confirm: "Create it like this? Press Enter on a line to change it.", create: "Create the project", more: (n) => n + " more",
-      fixed: (d) => "Design: " + (d === "ai" ? "AI design page" : "none") + "   Database: PostgreSQL", fixedNoDb: (d) => "Design: " + (d === "ai" ? "AI design page" : "none"),
+      fixed: (d) => "Design: " + (d === "ai" ? "AI design canvas" : "none") + "   Database: PostgreSQL", fixedNoDb: (d) => "Design: " + (d === "ai" ? "AI design canvas" : "none"),
       stopped: "Stopped. Nothing was created.", yes: "Yes", no: "No",
     },
     after: {
@@ -111,7 +111,7 @@ export const TEXT = {
       frontend: { title: "Screens", ask: "What should the screens be built with?", options: {
         "react-vite": { label: "React + Vite", ...tree("react-vite", EN), lines: ["Good for services people use after signing in."] },
         nextjs: { label: "Next.js", tag: "experimental", ...tree("nextjs", EN), lines: ["Good for services people find by search.", "Still experimental and outside the v1 scope."] } },
-        all: ["The AI design page comes with it. To leave it out, set \"design\": \"none\" in an answers file (--answers)."] },
+        all: ["The AI design canvas comes with it. To leave it out, set \"design\": \"none\" in an answers file (--answers)."] },
       structure: { title: "Folders", ask: "How should the server code be split into folders?", options: {
         "feature-layered": { label: "Feature + role", ...tree("feature-layered", EN, "feature and role are easy to see", "many folders for a small service") },
         hexagonal: { label: "Core and links", ...tree("hexagonal", EN, "swap the database, keep the core", "harder to learn, more files") },
@@ -141,7 +141,7 @@ export const TEXT = {
       project: "新项目", last: "最后确认", soon: "准备中", best: "推荐", good: "优点", bad: "缺点", about: "说明", looks: "目录结构",
       move: "↑↓ 移动   Enter 选择   ← 返回   Esc 退出", type: "Enter 下一步   空白时 ← 返回   Esc 退出", notYet: "还在准备中，不能选择。",
       confirm: "就这样创建吗？要修改时，在那一行按 Enter。", create: "创建项目", more: (n) => "还有 " + n + " 项",
-      fixed: (d) => "设计：" + (d === "ai" ? "AI 设计页面" : "无") + "   数据库：PostgreSQL", fixedNoDb: (d) => "设计：" + (d === "ai" ? "AI 设计页面" : "无"),
+      fixed: (d) => "设计：" + (d === "ai" ? "AI 设计画布" : "无") + "   数据库：PostgreSQL", fixedNoDb: (d) => "设计：" + (d === "ai" ? "AI 设计画布" : "无"),
       stopped: "已退出，没有创建任何内容。", yes: "是", no: "否",
     },
     after: {
@@ -168,7 +168,7 @@ export const TEXT = {
       frontend: { title: "页面", ask: "页面用什么开发？", options: {
         "react-vite": { label: "React + Vite", ...tree("react-vite", ZH), lines: ["适合登录后使用的服务。"] },
         nextjs: { label: "Next.js", tag: "实验中", ...tree("nextjs", ZH), lines: ["适合需要被搜索到的服务。", "仍在实验阶段，不在 v1 范围内。"] } },
-        all: ["会同时启用 AI 设计页面。不需要时，在答案文件（--answers）中写 \"design\": \"none\"。"] },
+        all: ["会同时启用 AI 设计画布。不需要时，在答案文件（--answers）中写 \"design\": \"none\"。"] },
       structure: { title: "目录结构", ask: "服务器代码的目录如何划分？", options: {
         "feature-layered": { label: "按功能 + 角色", ...tree("feature-layered", ZH, "功能和角色一目了然", "对小服务来说目录偏多") },
         hexagonal: { label: "核心与连接分离", ...tree("hexagonal", ZH, "更换数据库也不影响核心", "较难学习，文件较多") },

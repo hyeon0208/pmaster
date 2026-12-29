@@ -61,7 +61,7 @@ export const QUESTIONS = [
     key: "design", label: "Design", kind: "choice", fallback: () => "ai",
     asked: false, unasked: (a) => (a.frontend === "none" ? "none" : "ai"),
     options: [
-      { value: "ai", label: "AI design page (HTML)" },
+      { value: "ai", label: "AI design canvas (HTML)" },
       { value: "pen", label: "Pen", disabled: "not available yet" },
       { value: "none", label: "None" },
     ],
