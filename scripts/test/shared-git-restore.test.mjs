@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { tempDir as tmp } from "./temp-dir.mjs";
@@ -459,4 +459,246 @@ test("else-stops: when git cannot read the settings, nothing is written anywhere
   assert.deepEqual(files(), before);
   assert.deepEqual(readdirSync(there), []);
   assert.equal(existsSync(path.join(x.runDir, "git-put-back.jsonl")), false);
+});
+
+// ---------- steps without a leader (git-change-noticed, T-164) ----------
+
+// Each step that runs a task's code without a leader, with this shell in it.
+const STEPS = {
+  install: (sh) => ({ deps: `case "$PWD" in */wt/T-1) ${sh};; esac` }),
+  checks: (sh) => ({ verify: sh, judged: false }),
+  reviewer: (sh) => ({ reviewer: sh }),
+};
+const partOf = (x, lang = "en") => buildReport(x.run, {}).body.split("\n### ").find((s) => s.includes(textOf(lang).report.putBack)) ?? "";
+const problemsIn = (body) => body.split(textOf("en").report.details)[0];
+const reportFile = (p) => {
+  const days = path.join(p.dir, ".pmaster", "auto");
+  return readFileSync(path.join(days, readdirSync(days)[0], "report.md"), "utf8");
+};
+const FINAL = textOf("en").report.final.replace(/^#+ /, "");
+
+test("every-step: what an install, the frozen checks or a reviewer changes while no leader works is put back and told", async () => {
+  for (const [name, step] of Object.entries(STEPS)) {
+    const { judged, ...opts } = step("person pmx.test x");
+    const p = project({ judged });
+    const before = p.settings();
+    const x = await runnerFor(p, [newTask("T-1")], opts).go();
+    assert.ok(x.has("changed"), `${name}: control`);
+    assert.deepEqual(p.settings(), before, name);
+    wentOn(x, "T-1");
+    assert.deepEqual(x.events("git-put-back").map((e) => [e.tasks, e.names]), [[["T-1"], ["pmx.test"]]], name);
+    assert.match(partOf(x), /pmx\.test \([^)]*T-1\)/, name);
+  }
+});
+
+test("every-step: what the checks or a reviewer of the final check change is put back and told too", async () => {
+  const p = project();
+  const before = p.settings();
+  const x = await runnerFor(p, [newTask("T-1")], { verify: 'case "$PWD" in */judge/final*) person pmx.one x;; esac', reviewer: 'case "$PWD" in */final/*) person pmx.two x;; esac' }).go();
+  wentOn(x, "T-1");
+  assert.equal(x.has("changed"), false, "control: not before the final check");
+  const run = await resumed(x);
+  assert.equal(run.status, "done", run.stopReason ?? run.error);
+  assert.ok(x.has("changed") && run.final.reviewers > 0, "control");
+  assert.deepEqual(p.settings(), before);
+  const said = reportFile(p).split("\n### ").find((s) => s.includes(textOf("en").report.putBack)) ?? "";
+  for (const name of ["pmx.one", "pmx.two"]) assert.match(said, new RegExp(`${name} \\([^)]*${FINAL}\\)`));
+});
+
+test("every-step: what changes between two steps stays, and its name is told", async () => {
+  const p = project();
+  const x = runnerFor(p, [newTask("T-1"), newTask("T-2")]);
+  const log = x.r.log.bind(x.r);
+  x.r.log = (e) => {
+    log(e);
+    if (e.event !== "reviews" || e.task !== "T-1") return;
+    p.g("config", "pmx.test", "s3cret");
+    p.g("config", "branch.main.vscode-merge-base", "origin/main");
+    put(p.common, "hooks/pre-commit", "s3cret\n");
+  };
+  await x.go();
+  wentOn(x, "T-1", "T-2");
+  assert.equal(p.g("config", "pmx.test"), "s3cret");
+  assert.equal(readFileSync(path.join(p.common, "hooks", "pre-commit"), "utf8"), "s3cret\n");
+  assert.deepEqual(x.events("git-outside").map((e) => e.names), [[".git/hooks/pre-commit", "pmx.test"]], "not what an editor writes for a branch");
+  const said = problemsIn(buildReport(x.run, {}).body);
+  for (const name of [".git/hooks/pre-commit", "pmx.test"]) assert.ok(said.includes(name), said);
+  assert.doesNotMatch(said, /s3cret|vscode/);
+  assert.equal(partOf(x), "", "nothing was put back");
+});
+
+// ---------- .git/hooks ----------
+
+// Everything in the folder: its mode, and its content or where it links to.
+function hooksOf(p) {
+  const all = {};
+  const visit = (name) => {
+    const file = path.join(p.common, name);
+    const s = lstatSync(file, { throwIfNoEntry: false });
+    if (!s) return;
+    if (s.isSymbolicLink()) return void (all[name] = ["link", readlinkSync(file)]);
+    all[name] = [s.mode & 0o777, s.isFile() ? readFileSync(file).toString("base64") : s.isDirectory() ? "folder" : "other"];
+    if (s.isDirectory()) for (const f of readdirSync(file).sort()) visit(`${name}/${f}`);
+  };
+  visit("hooks");
+  return all;
+}
+const OWN_HOOK = "#!/bin/sh\necho own\n";
+function withHooks(p) {
+  exe(path.join(p.common, "hooks", "pre-commit"), OWN_HOOK);
+  exe(path.join(p.common, "hooks", "pre-push"), "#!/bin/sh\nexit 0\n");
+  writeFileSync(path.join(p.common, "hooks", "commit-msg"), Buffer.from([0xff, 0xfe, 0, 10, 0x80]));
+  put(p.common, "hooks/lib/more", "more\n");
+  return p;
+}
+
+test("install-hooks: hooks that an install writes are as before when it ends, and no problem", async () => {
+  const p = withHooks(project());
+  const before = hooksOf(p);
+  const x = await runnerFor(p, [newTask("T-1")], STEPS.install('echo "echo s3cret" > "$common/hooks/pre-commit"; echo x > "$common/hooks/post-merge"; mark changed')).go();
+  assert.ok(x.has("changed"), "control");
+  assert.deepEqual(hooksOf(p), before);
+  wentOn(x, "T-1");
+  assert.deepEqual(x.events("hooks-put-back").map((e) => e.task), ["T-1"]);
+  assert.deepEqual(x.events("git-put-back"), []);
+  const { body } = buildReport(x.run, {});
+  const said = textOf("en").report.hooksPutBack;
+  assert.equal(problemsIn(body).includes(said), false);
+  assert.ok(body.includes(said), "in the details of the task");
+  const file = path.join(x.runDir, "git-put-back.jsonl");
+  assert.match(readFileSync(file, "utf8"), /s3cret/, "what was there can be looked up");
+  assert.equal(statSync(file).mode & 0o077, 0);
+});
+
+test("install-hooks: a step of another task that ends while the install runs finds no change", async () => {
+  const p = withHooks(project());
+  const before = hooksOf(p);
+  const deps = 'case "$PWD" in */wt/T-2) seen in-T-1; printf "#!/bin/sh\\nexit 0\\n" > "$common/hooks/pre-commit"; mark changed; seen reviewed;; esac'; // T-1 commits with it
+  const x = runnerFor(p, apart("T-1", "T-2"), { deps, leader: "if [ $id = T-1 ]; then mark in-T-1; seen changed; fi; work" });
+  const log = x.r.log.bind(x.r);
+  x.r.log = (e) => {
+    log(e);
+    if (e.event === "reviews" && e.task === "T-1") writeFileSync(path.join(x.logs, "reviewed"), "");
+  };
+  await x.go();
+  assert.ok(x.has("reviewed"), "control");
+  assert.deepEqual(hooksOf(p), before);
+  assert.deepEqual([x.events("hooks-put-back").map((e) => e.task), x.events("git-put-back")], [["T-2"], []]);
+  wentOn(x, "T-1", "T-2");
+});
+
+const ELSE = 'mkdir -p "$FAKE_LOGS/else"; echo else > "$FAKE_LOGS/else/pre-commit";';
+const HOOKS = {
+  "added, changed, removed, with another mode and a file for a folder": 'echo x > "$common/hooks/post-merge"; echo x >> "$common/hooks/pre-commit"; rm "$common/hooks/pre-push"; chmod 755 "$common/hooks/commit-msg"; echo x >> "$common/hooks/commit-msg"; rm -r "$common/hooks/lib"; echo x > "$common/hooks/lib"',
+  "a file that became a link": 'ln -sf "$FAKE_LOGS/else/pre-commit" "$common/hooks/pre-commit"',
+  "a folder that became a link": 'rm -r "$common/hooks"; ln -s "$FAKE_LOGS/else" "$common/hooks"',
+  "no folder any more": 'rm -r "$common/hooks"',
+};
+
+test("hook-files: files, modes and links are as before, and what a link pointed to is not touched", async () => {
+  for (const [name, change] of Object.entries(HOOKS)) {
+    const p = withHooks(project());
+    const before = hooksOf(p);
+    const x = await runnerFor(p, [newTask("T-1")], { leader: `work; ${ELSE} ${change}` }).go();
+    assert.deepEqual(hooksOf(p), before, name);
+    wentOn(x, "T-1");
+    assert.deepEqual(readdirSync(path.join(x.logs, "else")), ["pre-commit"], name);
+    assert.equal(readFileSync(path.join(x.logs, "else", "pre-commit"), "utf8"), "else\n", name);
+    assert.equal(x.events("git-put-back").length, 1, name);
+  }
+});
+
+test("hook-files: a folder of hooks that was not there is gone again", async () => {
+  const p = project();
+  rmSync(path.join(p.common, "hooks"), { recursive: true, force: true });
+  const x = await runnerFor(p, [newTask("T-1")], { leader: 'work; mkdir "$common/hooks"; echo x > "$common/hooks/pre-commit"' }).go();
+  assert.deepEqual(hooksOf(p), {});
+  wentOn(x, "T-1");
+  assert.equal(x.events("git-put-back").length, 1);
+});
+
+test("hook-files: also what the frozen checks or a reviewer changes", async () => {
+  for (const step of ["checks", "reviewer"]) {
+    const { judged, ...opts } = STEPS[step]('echo x > "$PERSON/.git/hooks/pre-commit"; mark changed');
+    const p = withHooks(project({ judged }));
+    const before = hooksOf(p);
+    const x = await runnerFor(p, [newTask("T-1")], opts).go();
+    assert.ok(x.has("changed"), `${step}: control`);
+    assert.deepEqual(hooksOf(p), before, step);
+    wentOn(x, "T-1");
+    assert.match(partOf(x), /\.git\/hooks\/pre-commit \([^)]*T-1\)/, step);
+  }
+});
+
+test("hook-files: a pipe or a very large file is taken away without being read", { timeout: 60_000 }, async () => {
+  const p = withHooks(project());
+  const before = hooksOf(p);
+  const x = await runnerFor(p, [newTask("T-1")], { leader: 'work; rm "$common/hooks/pre-commit"; mkfifo "$common/hooks/pre-commit"; head -c 11000000 /dev/zero > "$common/hooks/post-merge"' }).go();
+  assert.deepEqual(hooksOf(p), before);
+  wentOn(x, "T-1");
+  assert.ok(statSync(path.join(x.runDir, "git-put-back.jsonl")).size < 100_000);
+});
+
+test("hook-files: the name of a hook is told, an unknown name and what is in a file are not", async () => {
+  for (const lang of LANGS) {
+    const p = project({ lang });
+    const x = await runnerFor(p, [newTask("T-1")], { leader: 'work; echo s3cret > "$common/hooks/pre-commit"; echo x > "$common/hooks/T0LD-name"' }).go();
+    wentOn(x, "T-1");
+    for (const text of [partOf(x, lang), readFileSync(path.join(x.runDir, "log.jsonl"), "utf8")]) {
+      assert.ok(text.includes(".git/hooks/pre-commit") && text.includes(".git/hooks/…"), `${lang}: ${text}`);
+      assert.doesNotMatch(text, /s3cret|T0LD/, lang);
+    }
+    const file = path.join(x.runDir, "git-put-back.jsonl");
+    for (const said of ["T0LD-name", "s3cret"]) assert.ok(readFileSync(file, "utf8").includes(said));
+    assert.equal(statSync(file).mode & 0o077, 0, "only the person reads it");
+  }
+});
+
+const GRAFTS = (dir) => `mkdir -p "${dir}/info"; echo x > "${dir}/info/grafts"`;
+
+test("hook-files: with a mark that changed too nothing is put back, and the run is not resumed until both are undone", async () => {
+  const p = withHooks(project());
+  const x = await runnerFor(p, [newTask("T-1")], { leader: `work; echo x > "$common/hooks/pre-commit"; ${GRAFTS("$common")}` }).go();
+  for (const said of [".git/hooks/pre-commit", ".git/info/grafts"]) assert.ok(x.stop().includes(said), `${said} in ${x.stop()}`);
+  assert.equal(readFileSync(path.join(p.common, "hooks", "pre-commit"), "utf8"), "x\n");
+  rmSync(path.join(p.common, "info", "grafts"));
+  await assert.rejects(resumed(x), /\.git\/hooks\/pre-commit/);
+  exe(path.join(p.common, "hooks", "pre-commit"), OWN_HOOK);
+  const run = await resumed(x, '[ -e "$id.txt" ] || work');
+  assert.deepEqual([run.status, run.tasks[0].status], ["done", "merged"], run.stopReason ?? run.error);
+});
+
+test("hook-files: a hook that cannot be put back stops the run, which names it", async () => {
+  const p = project();
+  put(p.common, "hooks/pre-push", Buffer.alloc(11_000_000)); // too large to be kept
+  const x = await runnerFor(p, [newTask("T-1")], { leader: 'work; echo x > "$common/hooks/pre-push"' }).go();
+  assert.match(x.stop(), /\.git\/hooks\/pre-push/);
+  assert.deepEqual(x.run.merged, []);
+});
+
+// ---------- marks ----------
+
+test("marks-any-step: a mark that changes while no leader works stops the run and holds nobody, and it is resumed once it is undone", async () => {
+  const change = `[ -e "$FAKE_LOGS/changed" ] || { ${GRAFTS("$PERSON/.git")}; mark changed; }`;
+  const cases = { ...Object.fromEntries(Object.entries(STEPS).map(([name, step]) => [name, step(change)])), final: { reviewer: `case "$PWD" in */final/*) ${change};; esac` } };
+  for (const [name, { judged, ...opts }] of Object.entries(cases)) {
+    const p = project({ judged });
+    const x = await runnerFor(p, [newTask("T-1")], opts).go();
+    let stop = x.stop();
+    if (name === "final") {
+      wentOn(x, "T-1");
+      const run = await resumed(x);
+      assert.equal(run.status, "stopped", name);
+      stop = run.stopReason;
+    } else {
+      assert.deepEqual(x.run.merged, [], name);
+      assert.notEqual(x.task("T-1").status, "held", name);
+    }
+    for (const said of [name === "final" ? FINAL : "T-1", ".git/info/grafts"]) assert.ok(stop.includes(said), `${name}: ${said} in ${stop}`);
+    assert.doesNotMatch(stop, /leader session/, name);
+    await assert.rejects(resumed(x), /\.git\/info\/grafts/, name);
+    rmSync(path.join(p.common, "info", "grafts"));
+    const run = await resumed(x, '[ -e "$id.txt" ] || work');
+    assert.deepEqual([run.status, run.tasks[0].status], ["done", "merged"], `${name}: ${run.stopReason ?? run.error}`);
+  }
 });

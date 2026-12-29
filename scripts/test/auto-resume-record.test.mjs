@@ -5,7 +5,7 @@ import { test } from "./side-by-side.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { hashDir } from "../lib/auto/freeze.mjs";
@@ -15,6 +15,7 @@ import { changedSince, keepHolds } from "../lib/auto/record.mjs";
 import { buildReport } from "../lib/auto/report.mjs";
 import { reviewCommit, reviewFiles, unkeptReviews } from "../lib/auto/review.mjs";
 import { clearStop, paths, pidAlive, readJson, setStop, stateDir, writeJson } from "../lib/auto/state.mjs";
+import { textOf } from "../lib/auto/text.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_")) delete process.env[k];
@@ -40,6 +41,7 @@ const claudeSays = (o) => JSON.stringify({ type: "result", subtype: "success", i
 //   reviewer waits for the usage limit, which resets two seconds later
 //   critical-final, kill-final: critical-once and kill-review, for the reviewers of the final check only; silent-final: they
 //   end without an answer
+//   change-review: a reviewer changes a setting and a git hook of the person's repository, and the runner is killed right then
 //   refuse-at-ci: origin starts to refuse the run's record once the task's commit is there
 // Two are read by origin's hook: refuse-delete (a record is not removed) and kill-seal, which holds a process id and the
 // hook's exit code (that runner is killed while it writes its record, which origin then takes or not). refuse-merge,
@@ -101,6 +103,10 @@ infinal() { [ $where = final ] && take "$1"; }
 if [ -f "$FAKE/critical" ] || take critical-once || infinal critical-final; then echo '${claudeSays({ structured_output: { findings: [{ severity: "critical", title: "OPEN-CRITICAL", detail: "d" }], resolved: [] } })}'; exit; fi
 if take kill-review || infinal kill-final; then
   for i in $(seq 1200); do grep -rqs OPEN-CRITICAL "$(dirname "$STOP_FILE")"/runs/*/reviews "$(dirname "$STOP_FILE")"/runs/*/final/reviews && break; sleep 0.1; done
+  kill -9 $PPID; exit
+fi
+if take change-review; then
+  git -C "$FAKE/project" config pmx.test x; echo x > "$FAKE/project/.git/hooks/pre-commit"
   kill -9 $PPID; exit
 fi
 stops() { echo "x person typed /pmx-auto stop" > "$STOP_FILE"; }
@@ -188,13 +194,16 @@ exit 0
   p.onOrigin = (ref) => spawnSync("git", ["--git-dir", origin, "rev-parse", "-q", "--verify", ref], { encoding: "utf8" }).stdout.trim();
   p.branch = (id) => p.onOrigin(`refs/heads/auto/${p.id}/${id}`);
   p.wt = (id) => path.join(process.env.PMX_AUTO_WORK, path.basename(state), p.id, "wt", id);
+  p.home = (text) => writeFileSync(path.join(fake, "home"), text);
+  p.home("");
   p.leader(leader);
   for (const f of flags) p.flag(f);
   return p;
 }
 
 // The runner is a child of this process; its environment is this one's at the moment it starts.
-const environ = (p) => Object.assign(process.env, { FAKE: p.fake, STOP_FILE: p.paths.stop });
+// $FAKE/home holds the person's own git settings; whatever git asks over ssh leaves $FAKE/asked.
+const environ = (p) => Object.assign(process.env, { FAKE: p.fake, STOP_FILE: p.paths.stop, GIT_CONFIG_GLOBAL: path.join(p.fake, "home"), GIT_SSH_COMMAND: 'touch "$FAKE/asked"; false' });
 async function ended(p, pid) {
   for (const end = Date.now() + 300_000; pidAlive(pid); await sleep(20)) assert.ok(Date.now() < end, `the runner did not end: ${readFileSync(path.join(p.state, "runner.log"), "utf8").slice(-2000)}`);
   const run = p.run();
@@ -1200,4 +1209,154 @@ test("final-finding-other-seat: a seat without a folder does not hide what anoth
     assert.equal(report(true).includes("TOLD-DETAIL"), false);
     assert.equal(report(false).includes("TOLD-DETAIL"), perspective === "security");
   }
+});
+
+// ---------- the git settings that a run relies on (git-change-noticed, T-164) ----------
+
+test("cut-off-step: what a reviewer changed when the runner was killed keeps the run from being resumed until it is undone", async () => {
+  const p = project(["T-1"], { flags: ["change-review"] });
+  const cut = await start(p);
+  assert.equal(cut.run.status, "running", `control: killed\n${cut.log.slice(-1500)}`);
+  const g = gitIn(p.dir);
+  assert.equal(g("config", "pmx.test"), "x", "control");
+  const x = await resume(p);
+  refused(p, x, cut.run, /pmx\.test/);
+  assert.match(x.error, /\.git\/hooks\/pre-commit/);
+  const files = x.error.match(/\/[^\s,'"()]+\.jsonl/g) ?? [];
+  assert.equal(files.length, 2, x.error);
+  for (const f of files) assert.equal(statSync(f).mode & 0o077, 0, "only the person reads it");
+  g("config", "--unset", "pmx.test");
+  assert.match((await resume(p)).error, /^(?!.*pmx\.test).*\.git\/hooks\/pre-commit/);
+  rmSync(path.join(p.dir, ".git", "hooks", "pre-commit"));
+  const y = await resume(p);
+  assert.equal(y.task["T-1"].status, "merged", y.error ?? y.log.slice(-1500));
+  assert.equal(y.run.status, "done", y.run.stopReason ?? y.run.error);
+});
+
+const LOGIN = "ssh://person:t0ken@other.invalid/x.git?key=t0ken";
+const startFile = (p) => path.join(p.runDir(), "git-start.json");
+// Refused before anything was asked with the person's login.
+async function refusedUnasked(p, reason, name) {
+  const before = p.run();
+  const gh = p.read("gh");
+  const x = await resume(p);
+  refused(p, x, before, reason);
+  assert.equal(p.read("gh"), gh, `${name}: gh was not run`);
+  assert.equal(existsSync(path.join(p.fake, "asked")), false, `${name}: neither the other address nor another program was asked`);
+  assert.doesNotMatch(x.error, /t0ken/, name);
+  return x;
+}
+
+test("origin-moved: with another address or another way to log in the run is not resumed, until that is undone", async () => {
+  const setting = (...a) => ({ change: (g) => g("config", ...a), undo: (g) => g("config", "--unset-all", a[0]) });
+  const cases = {
+    url: { change: (g) => g("config", "remote.origin.url", LOGIN), undo: (g, p) => g("config", "remote.origin.url", p.origin), moved: true },
+    pushurl: { ...setting("remote.origin.pushurl", LOGIN), moved: true },
+    insteadOf: { change: (g, p) => p.home(`[url "${LOGIN}"]\n\tinsteadOf = ${p.origin}\n`), undo: (g, p) => p.home(""), moved: true },
+    helper: { ...setting("credential.helper", '!touch "$FAKE/asked"; :'), says: /credential\.helper/ },
+    program: { ...setting("remote.origin.uploadpack", 'touch "$FAKE/asked"; git-upload-pack'), says: /remote\.origin\.uploadpack/ },
+    "another remote": { ...setting("remote.upstream.url", LOGIN), says: /remote\.upstream\.url/ },
+  };
+  await all(Object.entries(cases).map(async ([name, { change, undo, moved, says }]) => {
+    const p = await cutOff(["T-1"]);
+    const g = gitIn(p.dir);
+    change(g, p);
+    const x = await refusedUnasked(p, /\/pmx-auto resume/, name);
+    if (moved) for (const said of [p.origin, "ssh://other.invalid/x.git"]) assert.ok(x.error.includes(said), `${name}: ${said} in ${x.error}`);
+    if (says) assert.match(x.error, says, name);
+    assert.ok(x.error.includes(startFile(p)), `${name}: where the first values are`);
+    undo(g, p);
+    const y = await resume(p);
+    assert.equal(y.task["T-1"].status, "merged", `${name}: ${y.error ?? y.log.slice(-1500)}`);
+  }));
+});
+
+test("origin-moved: without the values of the start, or with others in their place, the run is not resumed", async () => {
+  const change = {
+    removed: (p) => rmSync(startFile(p)),
+    changed: (p) => writeFileSync(startFile(p), readFileSync(startFile(p), "utf8").replaceAll(p.origin, "ssh://other.invalid/x.git")),
+    "removed, also from run.json": (p) => { rmSync(startFile(p)); p.record((r) => { delete r.gitStart; }); },
+    "only removed from run.json": (p) => p.record((r) => { delete r.gitStart; }),
+  };
+  await all(Object.entries(change).map(async ([name, tamper]) => {
+    const p = await cutOff(["T-1"]);
+    assert.ok(p.run().gitStart, `${name}: control`);
+    tamper(p);
+    gitIn(p.dir)("config", "remote.origin.url", LOGIN);
+    await refusedUnasked(p, /\/pmx-auto/, name);
+  }));
+});
+
+test("origin-moved: a run from before these values were kept is resumed as before", async () => {
+  const p = await cutOff(["T-1"]);
+  const { gitStart, ...run } = p.run();
+  assert.ok(gitStart, "control");
+  // The state as the earlier runner sealed it, and its hash on origin.
+  const [name] = readdirSync(path.join(p.runDir(), "sealed"));
+  const file = path.join(p.runDir(), "sealed", name);
+  const state = readJson(file);
+  delete state.run.gitStart;
+  const text = JSON.stringify(state);
+  const hash = createHash("sha256").update(text).digest("hex");
+  rmSync(file);
+  writeFileSync(path.join(p.runDir(), "sealed", `${hash}.json`), text);
+  const at = (...a) => gitIn(p.fake)("--git-dir", p.origin, "-c", "user.name=t", "-c", "user.email=t@t", ...a);
+  at("update-ref", recordOf(p.id), at("commit-tree", `${recordOf(p.id)}^{tree}`, "-m", hash));
+  writeJson(p.paths.run, run);
+  rmSync(startFile(p));
+  gitIn(p.dir)("config", "credential.helper", "");
+  const x = await resume(p);
+  assert.equal(x.task["T-1"].status, "merged", x.error ?? x.log.slice(-1500));
+});
+
+test("origin-moved: an address with only another login is the same one", async () => {
+  const { gitSince, keepStart } = await import("../lib/auto/origin.mjs");
+  const dir = tempDir("arr-login-");
+  const g = gitIn(dir);
+  g("init", "-q");
+  g("remote", "add", "origin", "https://person:t0ken@x.invalid/o/r.git");
+  const hash = keepStart(dir, dir);
+  g("config", "remote.origin.url", "https://other@x.invalid/o/r.git");
+  assert.deepEqual(gitSince(dir, dir, hash), { moved: [], others: [] });
+  g("config", "remote.origin.url", "https://x.invalid/o/r2.git");
+  assert.deepEqual(gitSince(dir, dir, hash).moved, ["origin (https://x.invalid/o/r.git → https://x.invalid/o/r2.git)"]);
+});
+
+test("home-told: with other settings in the home or the repository the run goes on, and the names are told", async () => {
+  const p = await cutOff(["T-1"]);
+  assert.equal(statSync(startFile(p)).mode & 0o077, 0, "only the person reads it");
+  p.home("[pmx]\n\thome = s3cret\n[credential]\n\thelper = s3cret\n");
+  gitIn(p.dir)("config", "user.name", "s3cret");
+  const x = await resume(p);
+  assert.equal(x.run.status, "done", x.error ?? x.run.stopReason ?? x.run.error);
+  assert.equal(x.task["T-1"].status, "merged");
+  const log = readFileSync(path.join(p.runDir(), "log.jsonl"), "utf8");
+  for (const name of ["pmx.home", "credential.helper", "user.name"]) {
+    assert.ok(problems(p).includes(name), `${name} in ${problems(p)}`);
+    assert.ok(log.split("\n").some((l) => l.includes('"git-outside"') && l.includes(name)), name);
+  }
+  assert.doesNotMatch(log + reportOf(p), /s3cret/);
+  assert.equal(existsSync(p.runDir()), true, "control: the run's record is still there");
+  assert.equal(existsSync(startFile(p)), false, "gone once the run is done");
+});
+
+test("home-told: nothing is said when nothing changed, or only what an editor writes for a branch", async () => {
+  const p = await cutOff(["T-1"]);
+  gitIn(p.dir)("config", "branch.main.vscode-merge-base", "origin/main");
+  const x = await resume(p);
+  assert.equal(x.run.status, "done", x.error ?? x.run.stopReason ?? x.run.error);
+  assert.ok(textOf("en").report.gitOutside, "control");
+  assert.equal(reportOf(p).includes(textOf("en").report.gitOutside), false);
+  assert.equal(readFileSync(path.join(p.runDir(), "log.jsonl"), "utf8").includes("git-outside"), false);
+});
+
+test("home-told: the report says it in the run's language", () => {
+  const said = ["ko", "en", "zh"].map((lang) => {
+    const { body } = buildReport({ id: "r", lang, status: "done", startedAt: "2026-12-29T00:00:00Z", tasks: [], gitOutside: ["user.name"] }, { repo: "o/r" });
+    const w = textOf(lang).report;
+    const part = body.split("\n### ").find((s) => s.startsWith(w.gitOutside)) ?? "";
+    assert.ok(part.includes("user.name"), `${lang}: ${body}`);
+    return part;
+  });
+  assert.equal(new Set(said).size, 3);
 });

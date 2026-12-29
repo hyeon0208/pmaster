@@ -1,0 +1,78 @@
+{
+  "feature": "git-change-noticed",
+  "items": [
+    {
+      "id": "every-step",
+      "description": "리더가 하나도 일하지 않는 동안 설치, 고정 검사, 검토자, 최종 점검이 함께 쓰는 .git의 설정을 바꿔도 되돌리고 알리고, 실행이 이어진다",
+      "steps": [
+        "작업이 하나뿐인 실행에서 설치, 고정 검사, 검토자가 저마다 설정을 바꾸면 그 단계가 끝난 뒤 설정이 처음과 같고, 작업이 머지되고, 보고서에 이름이 나옴",
+        "최종 점검의 고정 검사와 검토자가 바꾼 것도 같음",
+        "단계 사이에 바뀐 설정은 되돌리지 않고, 로그와 보고서에 이름이 나옴"
+      ],
+      "verify": "node --test --test-name-pattern '^every-step:' scripts/test/shared-git-restore.test.mjs"
+    },
+    {
+      "id": "install-hooks",
+      "description": "설치가 .git/hooks에 파일을 써도 멈추지 않고, 설치가 끝나면 처음대로 되돌리고 문제로 세지 않는다",
+      "steps": [
+        "설치가 .git/hooks의 파일을 더하고 바꾸면 설치가 끝난 뒤 처음과 같고, 작업이 머지되고, 로그와 보고서의 작업 내역에 남고, 문제 칸에는 없음",
+        "설치가 도는 중에 다른 작업의 단계가 끝나도 그 파일을 바뀐 것으로 세지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^install-hooks:' scripts/test/shared-git-restore.test.mjs"
+    },
+    {
+      "id": "hook-files",
+      "description": "리더, 고정 검사, 검토자가 .git/hooks를 바꾸면 처음대로 되돌리고 알리고, 실행이 이어진다",
+      "steps": [
+        "더한 파일, 바꾼 내용, 지운 파일, 바꾼 실행 권한, 링크로 바꾼 파일과 폴더가 모두 처음과 같아지고, 링크가 가리키던 곳은 바뀌지 않음. 글이 아닌 내용도 그대로임",
+        "FIFO를 두어도 실행이 매이지 않고 치워짐",
+        "보고서와 로그에 hook의 이름이 나오고, 낯선 이름과 내용은 나오지 않음. 되돌리기 전의 내용은 본인만 읽는 git-put-back.jsonl에 있음",
+        "표시도 함께 바뀌었으면 되돌리지 않고 멈추고 이유에 이름이 나오며, 되돌릴 때까지 재개가 거절됨",
+        "hook 파일을 되돌리지 못하면 멈추고 이유에 이름이 나옴"
+      ],
+      "verify": "node --test --test-name-pattern '^hook-files:' scripts/test/shared-git-restore.test.mjs"
+    },
+    {
+      "id": "marks-any-step",
+      "description": "리더가 하나도 일하지 않는 동안 표시가 바뀌어도 실행이 멈추고, 되돌리기 전에는 재개하지 않는다",
+      "steps": [
+        "작업이 하나뿐인 실행에서 설치, 고정 검사, 검토자, 최종 점검의 검토자가 저마다 .git/info/grafts를 만들면 멈추고, 이유에 어느 작업인지(최종 점검이면 그 말)와 이름이 나오고, 보류되는 작업이 없음",
+        "그대로 재개하면 거절되고, 지우면 이어 가 머지됨"
+      ],
+      "verify": "node --test --test-name-pattern '^marks-any-step:' scripts/test/shared-git-restore.test.mjs"
+    },
+    {
+      "id": "cut-off-step",
+      "description": "리더 없이 도는 단계에서 실행기가 꺼졌고 그 단계가 바꾼 설정이나 hook 파일이 남아 있으면, 재개를 거절하고 이름을 알린다",
+      "steps": [
+        "검토자가 설정과 .git/hooks의 파일을 바꾼 채 실행기가 꺼지면 재개가 거절되고, 두 이름과 처음 값이 있는 파일이 나옴",
+        "둘을 되돌리면 이어 가 머지됨"
+      ],
+      "verify": "node --test --test-name-pattern '^cut-off-step:' scripts/test/auto-resume-record.test.mjs"
+    },
+    {
+      "id": "origin-moved",
+      "description": "재개할 때 origin의 주소나 저장소의 로그인 설정, 다른 remote의 주소가 시작할 때와 다르면, 로그인으로 묻기 전에 재개를 거절하고 무엇이 달라졌는지 알린다",
+      "steps": [
+        "remote.origin.url, pushurl, 홈의 insteadOf 가운데 무엇으로 바뀌었든 거절되고, 처음 주소와 지금 주소가 로그인 없이 나옴",
+        "저장소의 credential.helper나 remote.origin.uploadpack, 새 remote의 주소가 달라져도 거절되고 이름이 나옴",
+        "거절될 때 바뀐 주소의 저장소, 바뀐 프로그램, gh가 한 번도 불리지 않음",
+        "처음 값의 파일을 지우거나 고치거나, run.json의 해시까지 지워도 거절됨",
+        "되돌리면 이어 가 머지됨",
+        "주소 속 로그인만 달라졌거나, 이 기능 전에 시작한 실행이면 거절하지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^origin-moved:' scripts/test/auto-resume-record.test.mjs"
+    },
+    {
+      "id": "home-told",
+      "description": "재개할 때 홈의 git 설정이나 그 밖의 설정이 시작할 때와 다르면 이어 가고, 이름만 알린다",
+      "steps": [
+        "홈의 설정과 저장소의 user.name이 달라지면 실행이 완성으로 끝나고, 보고서의 문제 칸과 로그에 이름이 나오고 값은 나오지 않음",
+        "보고서의 글이 세 언어로 있음",
+        "바뀐 것이 없거나 branch.* 설정만 바뀌었으면 말하지 않음",
+        "처음 값의 파일은 본인만 읽을 수 있고, 완성되면 지워짐"
+      ],
+      "verify": "node --test --test-name-pattern '^home-told:' scripts/test/auto-resume-record.test.mjs"
+    }
+  ]
+}
