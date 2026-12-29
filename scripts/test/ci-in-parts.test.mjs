@@ -1,7 +1,8 @@
 // ci-in-parts (T-230): CI runs the script tests in four parts on machines of their own, and scripts/verify takes their
 // result only when it is sure.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { adoptFiles, analyze } from "../lib/install/adopt.mjs";
@@ -64,6 +65,66 @@ test("parts-run-everything: a part with a failing test ends as failed, says so, 
   assert.deepEqual(codes.filter((c) => c !== 0).length, 1, codes.join());
   assert.deepEqual([1, 2, 3, 4].map((n) => JSON.parse(readFileSync(record(dir, n), "utf8")).exit), codes);
   for (const bad of ["5/4", "0/4", "1", "x/4"]) assert.equal(sh(dir, `node scripts/lib/verify/suite-part.mjs ${bad} ${PARTS}`, CLEAN).status, 2, bad);
+});
+
+const TABLE = "scripts/test/file-times.json";
+// The files each part ran, by part. The parts run at the same time, as the machines do.
+const ranByPart = (dir, of = 4) => Promise.all(Array.from({ length: of }, (_, i) => new Promise((resolve, reject) => {
+  const child = spawn(process.execPath, ["scripts/lib/verify/suite-part.mjs", `${i + 1}/${of}`, PARTS], { cwd: dir, env: { ...process.env, ...CLEAN }, stdio: "ignore" });
+  child.on("close", (code) => {
+    const passed = path.join(dir, PARTS, `part-${i + 1}.jsonl`);
+    if (code !== 0) return reject(new Error(`part ${i + 1} ended with ${code}`));
+    resolve(existsSync(passed) ? readFileSync(passed, "utf8").trim().split("\n").map((l) => JSON.parse(l).name[0]).sort() : []);
+  });
+})));
+
+test("shared-by-time: long files go to machines of their own, short ones share one, and a file with no time yet counts as the average", async () => {
+  const dir = project();
+  write(dir, TABLE, JSON.stringify({ "a.test.mjs": 100, "b.test.mjs": 100, "c.test.mjs": 10, "d.test.mjs": 10, "e.test.mjs": 10, "gone.test.mjs": 10 }));
+  assert.deepEqual(await ranByPart(dir), [["a"], ["b"], ["f"], ["c", "d", "e"]]);
+});
+
+test("shared-by-time: whatever the table holds, every file runs once", async () => {
+  const dir = project();
+  for (const table of [undefined, "{", "null", "[]", "{}", JSON.stringify({ "a.test.mjs": -5, "b.test.mjs": "long", "c.test.mjs": 0, "d.test.mjs": null, "e.test.mjs": 1e999, "f.test.mjs": 7 })]) {
+    if (table !== undefined) write(dir, TABLE, table);
+    assert.deepEqual((await ranByPart(dir)).flat().sort(), NAMES, String(table));
+  }
+});
+
+test("shared-by-time: a machine with nothing to run runs nothing and passes", async () => {
+  const dir = project();
+  const parts = await ranByPart(dir, 8);
+  assert.deepEqual(parts.flat().sort(), NAMES);
+  assert.deepEqual(parts.filter((p) => !p.length).length, 2);
+  assert.equal(JSON.parse(readFileSync(record(dir, 8), "utf8")).exit, 0);
+});
+
+test("shared-by-time: with the repository's own files and times no machine has much more than its share", async () => {
+  const dir = project();
+  const table = JSON.parse(read(TABLE));
+  const files = readdirSync(path.join(repo, "scripts/test")).filter((f) => f.endsWith(".test.mjs"));
+  rmSync(path.join(dir, "scripts/test"), { recursive: true });
+  for (const f of files) write(dir, `scripts/test/${f}`, "");
+  write(dir, TABLE, JSON.stringify(table));
+  await ranByPart(dir);
+  const parts = [1, 2, 3, 4].map((n) => readFileSync(path.join(dir, PARTS, `part-${n}.jsonl`), "utf8").trim().split("\n").map((l) => path.basename(JSON.parse(l).file)));
+  assert.deepEqual(parts.flat().sort(), files.sort());
+  const seconds = Object.values(table);
+  const average = seconds.reduce((a, b) => a + b) / seconds.length; // what a file that is not in the table counts as
+  const loads = parts.map((p) => p.reduce((sum, f) => sum + (table[f] ?? average), 0));
+  assert.ok(Math.max(...loads) <= (1.3 * loads.reduce((a, b) => a + b)) / 4, loads.join());
+  const partOf = (f) => parts.findIndex((p) => p.includes(f));
+  assert.notEqual(partOf("auto-handover-work.test.mjs"), partOf("auto-handover-work-2.test.mjs"));
+});
+
+test("times-kept: what the parts say of their files is, put together, a new table", () => {
+  const dir = project({ a: "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3000);", b: BROKEN });
+  runParts(dir);
+  const table = Object.assign({}, ...[1, 2, 3, 4].map((n) => JSON.parse(readFileSync(path.join(dir, PARTS, `part-${n}.times.json`), "utf8"))));
+  assert.deepEqual(Object.keys(table).sort(), NAMES.map((n) => `${n}.test.mjs`), "also the one that failed");
+  assert.ok(Object.values(table).every((s) => Number.isInteger(s) && s > 0), JSON.stringify(table));
+  assert.ok(table["a.test.mjs"] >= 3 && table["a.test.mjs"] > table["c.test.mjs"], JSON.stringify(table));
 });
 
 test("parts-taken: verify takes the parts that passed, says so, and runs no test of the suite again", () => {
@@ -134,6 +195,25 @@ test("parts-only-sure: a change to a file that makes the results is judged by a 
     const from = [...read(`scripts/lib/verify/${f}.mjs`).matchAll(/\bfrom\s+"([^"]+)"|\bimport\s*\(?\s*"([^"]+)"/g)].map((m) => m[1] ?? m[2]);
     assert.ok(from.length && from.every((m) => m.startsWith("node:")), `${f}: ${from}`);
   }
+});
+
+test("long-file-in-two: a file in which no test ran is not one that passed", () => {
+  const dir = project();
+  write(dir, file("c"), "");
+  sh(dir, "git add -A && git commit -qm empty");
+  runParts(dir);
+  const v = judge(dir);
+  assert.equal(v.suite.from, undefined, v.out);
+  assert.match(v.out, /no test passed in c\.test\.mjs/);
+});
+
+test("long-file-in-two: a change to side-by-side.mjs, which says what each half is, is judged by a run of its own", () => {
+  const dir = project({}, { "scripts/test/side-by-side.mjs": "// changed\n" });
+  runParts(dir);
+  const v = judge(dir);
+  assert.deepEqual([v.ran, v.suite.from], [NAMES, undefined], v.out);
+  assert.match(v.out, /side-by-side\.mjs/);
+  assert.ok([...read("scripts/test/side-by-side.mjs").matchAll(/\bfrom\s+"([^"]+)"/g)].every((m) => m[1].startsWith("node:")));
 });
 
 test("parts-only-sure: a failure that a test rewrote as a pass is found, by what GitHub says of the jobs", () => {

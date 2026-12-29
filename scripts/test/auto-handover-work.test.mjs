@@ -1,7 +1,7 @@
 // auto-handover-work (T-214): work handed over in words goes on from the branch at hand, starts also when the person's
 // folder has uncommitted files, and waits behind autonomous work that is already going. Real runs from the hook to the
 // merge, started by the project's own scripts/pmx-auto in temp repositories, with a fake gh and claude.
-import { test } from "./side-by-side.mjs";
+import { testInTwo as test } from "./side-by-side.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";

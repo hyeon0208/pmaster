@@ -3,10 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { passedInSuite, readSuite } from "../lib/verify/reuse.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const HELPER = pathToFileURL(path.join(import.meta.dirname, "side-by-side.mjs")).href;
@@ -25,7 +26,7 @@ const mark = (name) => writeFileSync(${JSON.stringify(`${dir}/ran-`)} + name, ""
 ${body}`);
   return { dir, file };
 }
-const { NODE_TEST_CONTEXT, ...env } = process.env;
+const { NODE_TEST_CONTEXT, PMX_TEST_IN_TWO, ...env } = process.env;
 function run(body, ...options) {
   const { dir, file } = fixture(body);
   const suite = path.join(dir, "suite.jsonl");
@@ -158,4 +159,95 @@ test("long-parts: no part is left when the test run is ended by a signal", async
   assert.ok(alive(pid), "control");
   child.kill("SIGTERM");
   for (const end = Date.now() + 20_000; alive(pid); await sleep(20)) assert.ok(Date.now() < end, "the part goes on");
+});
+
+// A long file a.test.mjs whose tests a-2.test.mjs shares. The last test, of the second half, does what last says.
+function inTwo(last = "", second = 'import "./a.test.mjs";\n') {
+  const { dir, file } = fixture(`for (const name of ["a", "b", "c", "d", "e", "f"]) test(name, (t) => { mark(name + "-" + process.pid); if (name === "f") { ${last} } });`);
+  writeFileSync(file, readFileSync(file, "utf8").replace("import { test }", "import { testInTwo as test }"));
+  if (second !== null) writeFileSync(path.join(dir, "a-2.test.mjs"), second);
+  const suite = path.join(dir, "suite.jsonl");
+  return {
+    dir, suite,
+    run(files, more = {}, ...options) {
+      for (const f of readdirSync(dir)) if (f.startsWith("ran-") || f === "suite.jsonl") rmSync(path.join(dir, f));
+      const r = spawnSync(process.execPath, ["--test", `--test-reporter=${REPORT}`, "--test-reporter-destination=stderr", "--test-reporter=tap", "--test-reporter-destination=stdout", ...options, ...files.map((f) => path.join(dir, f))], { encoding: "utf8", env: { ...env, PMX_VERIFY_SUITE_REPORT: suite, ...more } });
+      return { status: r.status, out: r.stdout + r.stderr, ran: readdirSync(dir).filter((f) => f.startsWith("ran-")).map((f) => f.split("-")[1]).sort() };
+    },
+  };
+}
+const SHARED = { PMX_TEST_IN_TWO: "1" }; // as suite-part.mjs starts them
+const BOTH = ["a.test.mjs", "a-2.test.mjs"];
+
+test("long-file-in-two: in a part of the suite each of the two files runs its half, and together every test once", () => {
+  const t = inTwo();
+  const [first, second] = BOTH.map((f) => t.run([f], SHARED));
+  assert.deepEqual([first.ran, second.ran], [["a", "c", "e"], ["b", "d", "f"]], first.out + second.out);
+  const both = t.run(BOTH, SHARED);
+  assert.deepEqual([both.status, both.ran], [0, ["a", "b", "c", "d", "e", "f"]], both.out);
+});
+
+test("long-file-in-two: anywhere else the first file runs every test, also by name, and the second says that it runs none", () => {
+  const t = inTwo();
+  assert.deepEqual(t.run(["a.test.mjs"]).ran, ["a", "b", "c", "d", "e", "f"]);
+  assert.deepEqual(t.run(["a.test.mjs"], {}, "--test-name-pattern", "^[bc]$").ran, ["b", "c"]);
+  assert.deepEqual(t.run(BOTH).ran, ["a", "b", "c", "d", "e", "f"], "none twice");
+  const second = t.run(["a-2.test.mjs"]);
+  assert.deepEqual([second.status, second.ran], [0, []]);
+  assert.match(second.out, /a\.test\.mjs runs them all/);
+});
+
+test("long-file-in-two: without a second file that takes its half, the first one fails", () => {
+  const other = 'import { test } from "node:test";\ntest("its own", () => {});\n';
+  for (const second of [null, "// nothing\n", `/*\nimport "./a.test.mjs";\n*/\n${other}`, `import { testInTwo } from ${JSON.stringify(HELPER)};\ntestInTwo("another file's", () => {});\n`]) {
+    for (const env of [SHARED, {}]) {
+      const r = inTwo("", second).run(["a.test.mjs"], env);
+      assert.notEqual(r.status, 0, r.out);
+      assert.match(r.out, /a-2\.test\.mjs/);
+    }
+  }
+});
+
+test("long-file-in-two: the second file may import the first in any way that works", () => {
+  for (const second of ["import './a.test.mjs' // its half\n", 'await import("./a.test.mjs");\n']) {
+    const r = inTwo("", second).run(BOTH, SHARED);
+    assert.deepEqual([r.status, r.ran], [0, ["a", "b", "c", "d", "e", "f"]], r.out);
+  }
+});
+
+test("long-file-in-two: a record that only says that a file ended is no test that passed", () => {
+  const t = inTwo();
+  t.run(["a.test.mjs"], SHARED);
+  const half = readFileSync(t.suite, "utf8");
+  const second = path.join(t.dir, "a-2.test.mjs");
+  const takes = (records, criterion = "node --test --test-name-pattern '^[a-f]$' a.test.mjs") => {
+    writeFileSync(t.suite, half + records.map((r) => `${JSON.stringify({ file: second, ...r })}\n`).join(""));
+    return passedInSuite(criterion, t.dir, readSuite(t.suite));
+  };
+  assert.equal(takes([{ name: "b", pass: true }]), true, "else this shows nothing");
+  assert.equal(takes([{ name: second, pass: true }]), false, "the second file ran no test");
+  assert.equal(takes([{ name: second, pass: true }, { name: "b", pass: true }], "node --test --test-name-pattern 'a-2' a.test.mjs"), false, "its name is not that of a test");
+  t.run(BOTH);
+  assert.equal(passedInSuite("node --test --test-name-pattern 'a-2' a.test.mjs", t.dir, readSuite(t.suite)), false);
+});
+
+test("long-file-in-two: a criterion that names the first file takes the suite's result only when both halves passed", () => {
+  const criterion = "node --test --test-name-pattern '^[a-f]$' a.test.mjs";
+  const takes = (last, files = BOTH, more = SHARED) => {
+    const t = inTwo(last);
+    t.run(files, more);
+    return passedInSuite(criterion, t.dir, readSuite(t.suite));
+  };
+  assert.equal(takes(""), true);
+  assert.equal(takes("t.skip('not here');"), false);
+  assert.equal(takes("throw new Error('broken');"), false);
+  assert.equal(takes("", ["a.test.mjs"]), false, "nothing is known of the second half");
+  assert.equal(takes("", BOTH, {}), true, "the first file ran them all");
+});
+
+test("long-file-in-two: auto-handover-work.test.mjs is run this way, and suite-part.mjs asks for it", () => {
+  const text = (f) => readFileSync(path.join(import.meta.dirname, f), "utf8");
+  assert.match(text("auto-handover-work.test.mjs"), /^import \{ testInTwo as test \} from "\.\/side-by-side\.mjs";$/m);
+  assert.match(text("auto-handover-work-2.test.mjs"), /^import "\.\/auto-handover-work\.test\.mjs";$/m);
+  assert.match(text("../lib/verify/suite-part.mjs"), /PMX_TEST_IN_TWO: "1"/);
 });

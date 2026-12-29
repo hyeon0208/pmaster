@@ -3,11 +3,11 @@
 import { readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { git } from "./git.mjs";
-import { readSuite, SAYS, SUITE } from "./reuse.mjs";
+import { readSuite, SAYS, SUITE, testsOf } from "./reuse.mjs";
 import { failedTests } from "./signature.mjs";
 
 // What makes the results: a pull request that changes one of these could write its own passes, so its tests run here.
-const MAKES = [...SAYS, ".github/workflows/ci.yml", "scripts/lib/verify/suite-part.mjs"];
+const MAKES = [...SAYS, ".github/workflows/ci.yml", "scripts/lib/verify/suite-part.mjs", "scripts/test/side-by-side.mjs"];
 export const PARTS = "parts";
 
 // What CI gives: the folder with the results, and how GitHub says the jobs ended. Taken out of the environment, so no
@@ -16,6 +16,7 @@ export function givenParts(env = process.env) {
   const { PMX_VERIFY_SUITE_PARTS: folder, PMX_VERIFY_SUITE_ENDED: ended } = env;
   delete env.PMX_VERIFY_SUITE_PARTS;
   delete env.PMX_VERIFY_SUITE_ENDED;
+  delete env.PMX_TEST_IN_TWO; // only for the tests that suite-part.mjs starts
   return folder && env.GITHUB_ACTIONS === "true" ? { folder, ended } : null;
 }
 
@@ -67,7 +68,7 @@ export function takeParts({ given: { folder, ended }, top, rootRel, root, change
   writeFileSync(suiteFile, textOf(parts, "jsonl"));
   const suite = readSuite(suiteFile);
   const files = testFiles(root);
-  const without = files?.filter((f) => !suite?.get(f)?.some((t) => t.pass === true));
+  const without = files?.filter((f) => !testsOf(suite, f).some((t) => t.pass === true));
   if (!files?.length) return { why: "the command does not say which test files there are" };
   if (without.length) return { why: `no test passed in ${without.slice(0, 3).map((f) => path.basename(f)).join(", ")}${without.length > 3 ? ` and ${without.length - 3} more` : ""}` };
   writeFileSync(log, textOf(parts, "log"));

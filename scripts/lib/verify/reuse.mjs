@@ -32,6 +32,9 @@ export function readSuite(file) {
   }
 }
 
+// The tests of a file. node tells of a file without a test as if the file were a test that passed: that is none.
+export const testsOf = (suite, file) => (suite?.get(file) ?? []).filter((t) => path.basename(t.name) !== path.basename(file));
+
 // Did the suite run and pass every test this command names, at least one in each file?
 export function passedInSuite(command, root, suite) {
   const m = suite && PLAIN.exec(command);
@@ -49,7 +52,12 @@ export function passedInSuite(command, root, suite) {
   }
   return m[3].trim().split(" ").every((f) => {
     if (!existsSync(path.join(root, f))) return false; // the tests can write to the list too
-    const tests = (suite.get(real(path.join(root, f))) ?? []).filter(named);
+    // The second file of a long one may have run half of its tests (testInTwo in scripts/test/side-by-side.mjs). Each of the
+    // two has to have run something: where the first runs them all, the second has a test that says so.
+    const second = f.replace(/(\.test\.[cm]?js)$/, "-2$1");
+    const ran = [f, ...(existsSync(path.join(root, second)) ? [second] : [])].map((one) => testsOf(suite, real(path.join(root, one))));
+    if (ran.some((tests) => !tests.length)) return false;
+    const tests = ran.flat().filter(named);
     return tests.length > 0 && tests.every((t) => t.pass === true);
   });
 }
