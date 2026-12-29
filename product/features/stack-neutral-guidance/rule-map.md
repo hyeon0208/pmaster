@@ -8,7 +8,7 @@
 |---|---|---|---|---|
 | (머리말) | 전문가 가이드 읽기 | `backend/AGENTS.md` | Before you start, read `docs/experts/backend.md` and, if it is there, `product/experts/backend.md` (paths from the project root), and work from that viewpoint. | 늘 |
 | Scope | 기본 기술 | `[CONTEXT]_guidelines.md` | The API uses Spring MVC, JPA, PostgreSQL, Flyway, Bean Validation, OpenAPI, Kotest and MockK by default. | 백엔드 작업 |
-| Required Reading | 정책, 계획, 작업, 참고 문서 | `backend/AGENTS.md` | Before a change, read `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md` and every `../docs/reference-code/backend/<stack>/**/[CONTEXT]_guidelines.md`. | 늘 |
+| Required Reading | 정책, 계획, 작업, 참고 문서 | `backend/AGENTS.md` | Before a change, read `../product/PRODUCT.md`, `../PLAN.md`, the task (`scripts/pmx-task show <task>`) and every `../docs/reference-code/backend/<stack>/**/[CONTEXT]_guidelines.md`. | 늘 |
 | Architecture | 도메인마다 네 패키지 | `[CONTEXT]_guidelines.md` | Under each domain's top-level package, keep `api`, `application`, `domain` and `infrastructure`. | 백엔드 작업 |
 | Architecture | `support`는 기술 공용 코드만 | `[CONTEXT]_guidelines.md` | `support` holds only technical shared code that other services could use as is. | 백엔드 작업 |
 | Architecture | 서비스가 유스케이스와 트랜잭션을 가짐 | `application/[CONTEXT]_guidelines.md` | Services own use cases and transactions. | 백엔드 작업 |

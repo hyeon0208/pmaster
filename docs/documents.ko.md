@@ -13,7 +13,8 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 제품 정책 | `product/PRODUCT.md` | AI가 쓰고 사람이 승인 | 기능을 기획할 때 | 예 | 지우지 않음 |
 | 용어집(용어, 코드 이름, 쉬운 설명) | `product/GLOSSARY.md` | AI가 쓰되 사람이 확인한 말만, 기획 승인 뒤에 | 기획할 때, 이름을 지을 때, 코드를 검토할 때 | 예 | 지우지 않음 |
 | 기술·플랫폼 선택 | `PLAN.md` | AI가 쓰고 사람이 승인 | 기술을 고르거나 `infra/`, compose, 의존성 파일을 바꿀 때 | 예 | 지우지 않음 |
-| 작업 목록 | `TASKS.md` | AI, 작업을 시작하고 끝낼 때 | 작업마다 시작할 때, `/pmx-status`·프롬프트 hook·세션 시작 hook(main에서 작업을 찾으려고 로컬 작업 브랜치의 TASKS.md도) | 예 | 지우지 않음(줄이 Completed로 옮겨짐) |
+| 작업 목록 | 저장소 밖, 이 컴퓨터의 `~/.pmaster/projects/<프로젝트>/TASKS.md` | `scripts/pmx-task`(AI와 사람), 자율 작업 | 작업마다 시작할 때, 모든 worktree의 `/pmx-status`·hook·`scripts/verify`·`scripts/land` | 아니요(따로 둔 Git이 이전 상태를 모두 남김) | 지우지 않음(줄이 Completed로 옮겨짐) |
+| 기록이 어느 프로젝트 것인지 | `~/.pmaster/projects/<프로젝트>/project.json` | `scripts/pmx-task`, `scripts/pmx-init` | 기록을 찾을 때마다 | 아니요 | 기록과 함께 |
 | 프로젝트 소개 | `README.md`, `README.ko.md`, `README.zh.md` | AI, 변경과 함께 | 사람 | 예 | 지우지 않음 |
 | 이슈, PR, 릴리즈 템플릿 | `.github/ISSUE_TEMPLATE/`, `.github/pull_request_template.md`, `.github/release_template.md` | pmaster(프로젝트에 자기 것이 있으면 그대로) | 이슈, PR, 릴리즈 글을 쓸 때 | 예 | 지우지 않음 |
 
@@ -36,7 +37,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 기능 기획서 | `product/features/<feature>/intent.md` | AI가 쓰고 사람이 승인 | 그 기능을 구현할 때 | 예 | 지우지 않음 |
 | 완성 기준 | `product/features/<feature>/acceptance.json` | AI가 쓰고 사람이 승인(승인된 항목을 바꾸려면 사람) | `scripts/verify`가 실행마다 | 예 | 지우지 않음 |
 | 구현 계획 | `product/features/<feature>/implementation.md`, `plan.md` | AI | 큰 변경을 구현하는 동안 | 예 | 지우지 않음 |
-| 진행 기록 | `product/features/<feature>/progress.md` | AI, verify, Stop hook(덧붙이기만). pmx-run이 작업을 시작할 때 `task: <id>` 줄, 판정 뒤 `judge: <verdict> (<판정 키>)` 줄, CI가 판정하는 곳에서는 `re-review: <CLEAR\|OPEN> (<키>)` 줄 | 그 기능을 이어서 할 때, `/pmx-status`와 이어 하기가 단계를 셀 때(날짜로 시작하는 기록 줄만) | 예 | 지우지 않음 |
+| 진행 기록 | `~/.pmaster/projects/<프로젝트>/features/<feature>/progress.md`. 검토자에게 필요한 부분은 pull request에 옮겨 적음 | `scripts/pmx-task note`, verify, Stop hook(덧붙이기만). 작업을 시작할 때 `task: <id>` 줄, 판정 뒤 `judge: <verdict> (<판정 키>)` 줄, CI가 판정하는 곳에서는 `re-review: <CLEAR\|OPEN> (<키>)` 줄 | 그 기능을 이어서 할 때(`scripts/pmx-task show <작업>`), `/pmx-status`와 이어 하기가 단계를 셀 때(날짜로 시작하는 기록 줄만) | 아니요(따로 둔 Git) | 지우지 않음 |
 | 검토 기록 | `product/features/<feature>/cross-review.md` | `scripts/review`와 검토자 | 검토 지적을 고칠 때 | 예 | 지우지 않음 |
 | 결정 질문(자율 작업) | `product/features/<feature>/questions.md` | 자율 작업 리더 | `scripts/pmx-auto decide`의 의견자 | 예 | 지우지 않음 |
 | 디자인 캔버스 | 디자인 폴더의 `index.html`과 `screens/` (폴더는 `node scripts/lib/apps.mjs`가 알려 줌): 서비스의 화면을 사용자가 누르는 순서대로 이은 것. 캔버스 전의 디자인은 그 폴더의 `<feature>/` | AI가 쓰고 사람이 승인 | 화면 작업 전 | 예 | 지우지 않음 (작업이 끝나면 새 시안이 지금 화면이 됨) |

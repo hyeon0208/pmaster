@@ -136,8 +136,8 @@ Next.js 在真实项目中使用过后才会转为支持。会话和交叉评审
 | `SKILLS.md`、`.claude/skills/` | 什么工作用哪个技能，以及技能本身 | 所选技能 |
 | `.claude/agents/judge.md`、`.claude/settings.json` | judge 代理；hook | 有 |
 | `workflow.config.json` | Git 模式、会话、交叉评审、上限（[docs/configuration.md](docs/configuration.md)） | 有 |
-| `product/` | `PRODUCT.md`（政策）、`GLOSSARY.md`（服务词语及其代码名称）和每个功能一个目录：intent、验收项、progress、实现计划、交叉评审 | 空 |
-| `PLAN.md`、`TASKS.md` | 所选技术栈和托管、任务列表 | 有 |
+| `product/` | `PRODUCT.md`（政策）、`GLOSSARY.md`（服务词语及其代码名称）和每个功能一个目录：intent、验收项、实现计划、交叉评审 | 空 |
+| `PLAN.md` | 所选技术栈和托管 | 有 |
 | `docs/wiki/`、`docs/adr/` | 服务 Wiki 及自动生成的目录（现在如何工作）、为何这样选 | 有 |
 | `backend/`、`frontend/`、`infra/`、`frontend/design/` | 技术栈起点 | 所选的；`frontend/` 变为 `web/`，`frontend/design/` 变为 `design/` |
 | `compose.yaml`、`compose.override.yaml` | 应用、数据库和前端（可安全部署）、仅开发用的补充 | 有后端时 |
@@ -178,9 +178,9 @@ hook、规划步骤、技能、文档、Git 模式和 verify 的细节：[docs/h
 
 - 代理侧 hook（guard、plan gate、docs guard）把工具调用和命令当作文本读取。guard 也能看到针对受保护路径的 shell 文件命令（`sed -i`、`cp`、`mv`、`rm`）和 MCP 工具路径，但看不到由代码执行的写入，例如 `node -e`、`python -c` 或脚本文件。plan gate 和 docs guard 只看文件工具（Edit、Write）、shell 重定向（`>`）和 `tee`：通过 `sed -i`、`cp`、`mv`、`rm`、代码或 MCP 工具的修改可以绕过它们。真正强制的是 git hooks、CODEOWNERS、分支保护和 CI。没有 GitHub 的仓库（无远程、无分支保护）只有 hook、git hooks 和本地 `scripts/verify` 生效。
 - 用 Edit、Write 修改受保护的源文件时不会被拦截，而是交给 Claude Code 的许可窗口：人阅读 diff 后回答；在没有窗口的模式下仍会拦截，由人运行 `! git apply`。不保存批准记录，因此 AI 无法伪造批准。
-- plan gate 只在 `TASKS.md` 中有功能任务处于 In Progress 时生效（pmx-run 会先这样做）。它检查是否记录了批准行；该行由代理在人批准后写入，因此它记录批准，但不能证明批准。设计也一样：批准行带有草稿的指纹，之后的改动会被发现，但草稿加载的设计文件夹以外的文件有改动时发现不了。不在 `apps` 中的文件夹里的界面代码不会被阻止。
+- plan gate 只在有功能任务处于 In Progress 时生效（pmx-run 会先开始任务）。它检查是否记录了批准行；该行由代理在人批准后写入，因此它记录批准，但不能证明批准。设计也一样：批准行带有草稿的指纹，之后的改动会被发现，但草稿加载的设计文件夹以外的文件有改动时发现不了。不在 `apps` 中的文件夹里的界面代码不会被阻止。
 - `.pmaster/state/`（重复计数、red 运行、已读文档）不在 git 中，只有 guard 保护它。
-- 没有 hook 检查把任务移到 `TASKS.md` 的 Completed。pmx-run 只在 VERIFIED 后移动，CI 会再跑一次 verify。`git.autoCommit: false`（默认）时，没有任何东西检查人是否按顺序运行输出的提交；到达 pull request 或 main 的提交由 CI 重跑 red 检查。
+- 任务列表和进度记录在你的电脑上（`~/.pmaster/projects/`），不在仓库中：在 GitHub 或其他电脑上看不到，电脑损坏时会丢失。只有 git 或 GitHub 确认已合并，任务才算完成；批准内容会显示在 pull request 说明中。`git.autoCommit: false`（默认）时，没有任何东西检查人是否按顺序运行输出的提交；到达 pull request 或 main 的提交由 CI 重跑 red 检查。
 - 设计与实现截图由代理比较，不是逐像素比较。
 - 删除测试或修改已批准的验收项后，即使人同意，verify 仍会失败。人在该检查失败的情况下合并；目前没有覆盖机制。
 - `pmx-init --adopt` 保留根目录的 `package.json` 和 lock 不变。它只读取 npm 的 `check`、`test` 命令和 `./gradlew test`；其他命令（pnpm、yarn、Maven、其他语言）请手动写入答案文件的 `checks`。预览会列出所有被拒绝的文件。

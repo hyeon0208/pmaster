@@ -8,7 +8,7 @@ This package is the API server. Its stack is `stack.backend` in `../workflow.con
 
 ## Required Reading
 
-Before a change, read `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md` and every `../docs/reference-code/backend/<stack>/**/[CONTEXT]_guidelines.md`. The rules of that reference hold as if they were written here.
+Before a change, read `../product/PRODUCT.md`, `../PLAN.md`, the task (`scripts/pmx-task show <task>`) and every `../docs/reference-code/backend/<stack>/**/[CONTEXT]_guidelines.md`. The rules of that reference hold as if they were written here.
 
 ## Rules for Every Stack
 

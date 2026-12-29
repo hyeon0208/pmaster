@@ -43,7 +43,7 @@ flowchart TD
 | pmaster 파일 | `install.mjs`의 `OWNED`: scripts/, .githooks/, 프로젝트의 pmaster 스킬, judge, settings.json, workflow.schema.json, SKILLS.md, CI 파일, CODEOWNERS, docs/configuration·how-it-works·documents, docs/wiki·topics·adr의 README, docs/experts, `.github/`의 PR·이슈·릴리즈 템플릿(프로젝트가 고른 언어. 프로젝트에 자기 것이 있으면 그 종류는 넣지 않음, `ownTemplates`), product/README·AGENTS·CLAUDE, 디자인 폴더(`design/` 또는 `frontend/design/`)의 규칙, .editorconfig, THIRD_PARTY_NOTICES, init 프로젝트의 루트 package.json·lock·AGENTS.md·CLAUDE.md | 지금 파일의 지문이 기록과 같으면 바꿈·지움, 없으면 추가, 다르면 고를 것(기본 keep) |
 | 블록 | adopt 프로젝트의 AGENTS.md·CLAUDE.md·.gitignore·THIRD_PARTY_NOTICES, init 프로젝트의 .gitignore(스킬 줄, settings.local.json, `/docs/raw/`)의 `pmaster:begin~end` | 블록 지문이 기록과 같으면 블록 안만 바꿈, 다르면 고를 것 |
 | 설정 | `workflow.config.json` | 값은 그대로, 없는 항목은 새 버전 기본값, 예전 git 키(`branchStrategy` 등)는 같은 동작의 `git` 블록 |
-| 프로젝트 것 | product/, PLAN.md, TASKS.md, README, docs/wiki/index.md(pmaster 표시가 있으면 다시 만듦), 프로젝트의 위키 페이지·topics·adr, docs/reference-code, 앱 코드, init 프로젝트의 .gitignore에서 블록 밖, .nvmrc, 답변 파일 | 손대지 않음 |
+| 프로젝트 것 | product/, PLAN.md, 저장소에 남은 TASKS.md, README, docs/wiki/index.md(pmaster 표시가 있으면 다시 만듦), 프로젝트의 위키 페이지·topics·adr, docs/reference-code, 앱 코드, init 프로젝트의 .gitignore에서 블록 밖, .nvmrc, 답변 파일 | 손대지 않음 |
 
 고를 것은 `--diff <경로>`로 두 쪽(지금 프로젝트 것과 새 버전)을 본다. 고를 것: `changed`(양쪽이 고침: keep·new·merge), `own`(pmaster가 새로 넣는 자리에 프로젝트 파일), `gone`(프로젝트가 지웠고 pmaster가 바꿈), `removed`(프로젝트가 고쳤고 pmaster가 지움). merge는 기준 버전 내용(아래, 지문이 기록과 같을 때만)으로 `git merge-file`, 충돌이면 keep. package.json을 keep하면 package-lock.json도 그대로.
 

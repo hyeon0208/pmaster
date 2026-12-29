@@ -15,11 +15,13 @@ paths:
 
 사람이 `/pmx-status`(터미널 `scripts/pmx-status`)를 치면 진행 중·다음·완료 작업과 진행 중 작업의 단계를 모델 없이 보여 준다. 새 세션은 시작할 때 같은 요약을 보여 주고, "이어서 해줘"라고 하면 pmx-run이 계산된 단계부터 잇는다. 모두 기록을 읽기만 하고 아무 파일도 바꾸지 않는다. 하나의 예외로 매 입력 hook과 Stop hook은 진행 중 작업과 그 브랜치의 기록(git 폴더 안, 커밋되지 않음)을 남긴다.
 
+작업 목록과 진행 기록은 [기록 폴더](task-records.md)에 있다. 아래에서 브랜치마다의 `TASKS.md`를 견주는 설명은 목록이 아직 저장소에 있는 옛 방식의 것이다. 기록 폴더를 쓰면 목록이 하나라 진행 중 작업은 줄에 적힌 브랜치로 찾고, 다른 브랜치의 작업과 머지 대기 작업도 함께 보인다.
+
 ## 흐름
 
 ```mermaid
 flowchart TD
-  A[TASKS.md, progress.md, red 기록, verify 증거, git] --> B["status.mjs: 작업 목록, 단계 계산"]
+  A[작업 목록, 진행 기록, red 기록, verify 증거, git] --> B["status.mjs: 작업 목록, 단계 계산"]
   B --> C["/pmx-status: stage-line.mjs가 프롬프트를 막고 목록을 답함"]
   B --> D["세션 시작: skills-hook.mjs가 요약 4줄 이하"]
   B --> E["매 입력: stage-line.mjs 한 줄"]

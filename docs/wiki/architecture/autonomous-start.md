@@ -61,6 +61,8 @@ flowchart LR
 - 쓴 말의 시각은 `used-words.json`에, 마지막으로 멈춘 시각은 `last-stop.json`에 남는다. 시작하지 못한 것이 확실하면 쓴 말에서 뺀다.
 - 하던 브랜치에서 이어서 하기, 지저분한 폴더에서 시작하기, 도는 실행 뒤에 줄 서기는 [이어받기와 줄 서기](autonomous-handover.md)에 있다.
 
+- 여기서 `TASKS.md`는 작업 목록이다. [기록 폴더](task-records.md)를 쓰면 폴더와 main의 목록이 하나라 둘을 견주는 규칙은 결과가 같고, main을 새로 받을 까닭도 없다.
+
 ## 사람이 정할 작업 빼기 (T-110, `scripts/lib/auto/person-decides.mjs`)
 
 `prepare`는 사람이 정할 작업을 목록에서 빼고, 시작 화면에 번호, 제목, 이유를 한 줄씩 보인다. 남는 작업이 없으면 앞서 준비한 화면도 지우고 거절한다. 무엇이 사람이 정할 작업인지는 [정책](../policy/autonomous-merge.md)에 있다.

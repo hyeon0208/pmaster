@@ -8,7 +8,7 @@ This package owns the user interface of the approved frontend profile. The defau
 
 ## Required Reading
 
-Before a UI change, read `../product/PRODUCT.md`, `../PLAN.md`, `../TASKS.md`, the screens of the task on the design canvas (`./design/index.html`; designed before it: `./design/<feature>/`) and the matching `../docs/reference-code/frontend/react-vite/**/[CONTEXT]_guidelines.md`.
+Before a UI change, read `../product/PRODUCT.md`, `../PLAN.md`, the task (`scripts/pmx-task show <task>`), the screens of the task on the design canvas (`./design/index.html`; designed before it: `./design/<feature>/`) and the matching `../docs/reference-code/frontend/react-vite/**/[CONTEXT]_guidelines.md`.
 
 ## Architecture
 

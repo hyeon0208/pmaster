@@ -40,6 +40,7 @@
 - [pmaster 새 버전 가져오기(pmx-update)](architecture/pmx-update.md): 연결한 프로젝트가 pmaster 새 버전을 가져오는 법(/pmx-update): 흐름, 파일 종류마다 하는 일, 설치 기록, 기준 내용, 새 버전 알림
 - [보호 파일 변경 허락 창](architecture/protected-approval.md): AI가 보호 파일을 고칠 때 Claude Code 허락 창으로 묻는 법, 늘 막는 것, 보호 경로의 표와 ⚠ 목록
 - [작업 목록과 이어 하기 (/pmx-status)](architecture/status-and-resume.md): 작업 목록과 단계를 기록에서 계산하는 법(/pmx-status), 세션 시작 요약, "이어서 해줘"로 잇는 법
+- [작업 목록과 진행 기록 (기록 폴더)](architecture/task-records.md): 작업 목록과 진행 기록이 저장소 밖 어디에 있나, 누가 무엇으로 바꾸나, 작업의 네 상태, 목록이 없거나 깨졌을 때
 
 ## 운영 (operations/)
 
@@ -107,12 +108,14 @@
 | [0055 CI는 전체 스크립트 테스트를 4대로 나눠 한 번만 돌린다](../adr/0055-ci-shares-the-script-tests-over-four-machines.md) | Read when you wonder why pmaster's CI runs the script tests in four jobs, why verify says it did not run the suite or that it did not use the parts, or why a new commit stops the CI of the one before it. |
 | [0056 GitHub에 올리고 보호하는 것은 사람이 치는 명령 하나로 한다](../adr/0056-one-command-puts-a-project-on-github.md) | Read when you wonder why scripts/pmx-config github scans before it makes a repository, why it leaves most rules alone, or why the guard refuses gh repo create whatever git.autoPush says. |
 | [0057 CI는 테스트 파일을 걸린 시간으로 나누고, 긴 파일 하나는 둘이 나눠 돌린다](../adr/0057-ci-shares-test-files-by-how-long-they-take.md) | Read when you wonder how pmaster's CI decides which machine runs which test file, how to bring scripts/test/file-times.json up to date, or why auto-handover-work-2.test.mjs only imports another test file. |
+| [0057 작업 목록과 진행 기록은 저장소 밖, 이 컴퓨터에 둔다](../adr/0057-task-records-on-this-computer.md) | Read when you wonder why the task list and progress records are not in the repository, how a project finds them, or want to move them again. |
+| [0058 기록은 명령으로만 바꾸고, 승인 줄은 PR 설명에 보인다](../adr/0058-records-change-only-through-a-command.md) | Read when you wonder why the agent may not edit the task list or progress records itself, which commands only a person may run, or how strong an approval line is. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 
 | 문서 | 위치 |
 |---|---|
 | 제품 정책 | [product/PRODUCT.md](../../product/PRODUCT.md) |
-| 용어집 (용어와 코드 이름) | product/GLOSSARY.md: 아직 없음. |
+| 용어집 (용어와 코드 이름) | [product/GLOSSARY.md](../../product/GLOSSARY.md) |
 | 화면 디자인 (캔버스 index.html 하나. 그 전의 디자인은 기능마다 폴더 하나) | [frontend/design/](../../frontend/design/) |
-| 기능별 기획 (기능마다 폴더 하나. 무엇을 왜 만들기로 했나. 끝났는지는 TASKS.md에 있다) | [product/features/](../../product/features/) |
+| 기능별 기획 (기능마다 폴더 하나. 무엇을 왜 만들기로 했나. 끝났는지는 `/pmx-status`가 알려 준다) | [product/features/](../../product/features/) |

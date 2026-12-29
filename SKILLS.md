@@ -1,6 +1,6 @@
 # Skills
 
-Pick the skill by the kind of work and the folder it changes. Write the choice on the task in `TASKS.md`. If none fits, follow the general rules; if the same procedure comes up twice, make it a skill with `pmx-correct`.
+Pick the skill by the kind of work and the folder it changes. Set the choice on the task: `scripts/pmx-task set <task> skill <name>`. If none fits, follow the general rules; if the same procedure comes up twice, make it a skill with `pmx-correct`.
 
 Only the entry skills are on (the model sees their descriptions). The others are off (`disable-model-invocation: true`): `pmx-run` reads them with `Read .claude/skills/<name>/SKILL.md`, and a person can start one with `/<name>`. Skills you add yourself go in the folder they are for (for example the design folder's `.claude/skills/`) and load when a session starts in that folder. Such a session runs none of the root hooks (guard, plan gate, docs guard, Stop hook), so change code from a session started at the root. `npm run check:skills` reports skills that do the same job.
 

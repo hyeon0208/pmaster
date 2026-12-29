@@ -18,7 +18,7 @@
 5. 意图检查：按决策清单（数据、平台、成本与隐私、运维、界面）只问 intent 尚未回答的项。intent 中列出 AI 自行决定的事项，以及每个难以撤回的决定的选项、理由和变更成本。
 6. 一页批准：`intent.md` 顶部的摘要和 `acceptance.json`（3–10 项，每项带证明它的命令）一起批准。
 
-大型变更（后端和前端同时改动、新增表或 API、可拆分的工作）还需获批的 `implementation.md`。在 `progress.md` 出现批准行之前，plan gate 阻止 `product/`、`TASKS.md` 和 `.pmaster/` 以外的写入。之后，有界面的功能还要批准设计：在此之前 plan gate 阻止有界面的应用的代码，设计文件夹保持开放。批准行带有草稿的指纹，草稿有改动时再次阻止，直到新草稿获批。缺陷修复、没有新界面的小功能和 `design: none` 的项目没有设计步骤。
+大型变更（后端和前端同时改动、新增表或 API、可拆分的工作）还需获批的 `implementation.md`。在进度记录出现批准行之前，plan gate 阻止 `product/` 和 `.pmaster/` 以外的写入。之后，有界面的功能还要批准设计：在此之前 plan gate 阻止有界面的应用的代码，设计文件夹保持开放。批准行带有草稿的指纹，草稿有改动时再次阻止，直到新草稿获批。缺陷修复、没有新界面的小功能和 `design: none` 的项目没有设计步骤。
 
 ## Hook
 
@@ -49,8 +49,8 @@
 | `docs/adr/NNNN-<title>.md` | 为何这样选；不修改，由新记录取代 |
 | `docs/wiki/index.md` | 所有页面和决定记录的自动列表，以及政策、术语表、界面和规划的位置（`npm run docs:index`）；`/pmx-ask <问题>` 据此回答 |
 | `docs/raw/` | 人交来整理进 Wiki 的文档原件；不进 git。`/pmx-wiki <文件或文本>`（或直接说“整理进 Wiki”）先展示新页面、要改的页面和相互矛盾之处，批准后才写入 |
-| `TASKS.md` | 接下来要做的事 |
-| `product/features/<slug>/progress.md` | 一个功能的记录：尝试、批准、停止 |
+| `~/.pmaster/projects/<项目>/TASKS.md` | 接下来要做的事。在本机，所有 worktree 共用，只通过 `scripts/pmx-task` 修改 |
+| `~/.pmaster/projects/<项目>/features/<slug>/progress.md` | 一个功能的记录：尝试、批准、停止 |
 
 pmaster 创建和使用的所有文档与文件（谁写、何时读、是否进入 Git、何时删除）：[documents.zh.md](documents.zh.md)。
 
@@ -64,7 +64,7 @@ pmaster 创建和使用的所有文档与文件（谁写、何时读、是否进
 | 进行中任务的验收项（`product/features/<feature>/acceptance.json`） | 某项的 `verify` 命令失败 |
 | red 检查 | 新项在添加它的提交中已经通过；未提交时（`git.autoCommit` 为 false）：没有一次先前的 verify 运行以相同测试看到它失败就通过了（标准和测试先于代码） |
 | 已批准的标准 | 基准上的某项被修改或删除 |
-| `TASKS.md` 的任务编号 | 本次修改把一个编号用在第二条任务上；基准上已经重复的编号只作提示 |
+| 仓库中 `TASKS.md` 的任务编号 | 本次修改把一个编号用在第二条任务上；基准上已经重复的编号只作提示 |
 | 测试数量 | 某测试文件的测试比基准少或跳过更多；字符串或注释中的测试不计入 |
 
 卡住的命令会连同它启动的所有进程一起被终止：超过时限（检查 40 分钟，验收项 10 分钟），或者 5 分钟内没有任何进程使用 CPU 也没有输出。它不会重跑，报告、`result.json` 和日志会写出当时仍在运行的进程。verify 运行期间，运行文件夹中的 `running.json` 写着正在运行的命令和开始时间（同时运行多个时写最先开始的那个，其余的名字在 `others` 中）。

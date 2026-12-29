@@ -13,7 +13,8 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 产品政策 | `product/PRODUCT.md` | AI 起草，人批准 | 规划功能时 | 是 | 不删除 |
 | 术语表（术语、代码名称、通俗说明） | `product/GLOSSARY.md` | AI 编写，只写经人确认的词语，在计划批准之后 | 规划、命名和评审代码时 | 是 | 不删除 |
 | 技术与平台选择 | `PLAN.md` | AI 起草，人批准 | 选择技术或修改 `infra/`、compose、依赖文件时 | 是 | 不删除 |
-| 任务列表 | `TASKS.md` | AI，在任务开始和结束时 | 每个任务开始时，以及 `/pmx-status`、提示 hook 和会话开始 hook（为了在 main 上找到任务，也读本地任务分支的 TASKS.md） | 是 | 不删除（行移到 Completed） |
+| 任务列表 | 本机上、仓库之外的 `~/.pmaster/projects/<项目>/TASKS.md` | `scripts/pmx-task`（AI 和人）、自主工作 | 每个任务开始时，以及所有 worktree 的 `/pmx-status`、hook、`scripts/verify` 和 `scripts/land` | 否（单独的 Git 保留以前的每个状态） | 不删除（行移到 Completed） |
+| 记录属于哪个项目 | `~/.pmaster/projects/<项目>/project.json` | `scripts/pmx-task`、`scripts/pmx-init` | 每次查找记录时 | 否 | 随记录一起 |
 | 项目介绍 | `README.md`、`README.ko.md`、`README.zh.md` | AI，随变更一起 | 人 | 是 | 不删除 |
 | issue、PR 和发布模板 | `.github/ISSUE_TEMPLATE/`、`.github/pull_request_template.md`、`.github/release_template.md` | pmaster（项目已有自己的则保留） | 编写 issue、PR 或发布说明时 | 是 | 不删除 |
 
@@ -36,7 +37,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 功能规划 | `product/features/<feature>/intent.md` | AI 编写，人批准 | 实现该功能时 | 是 | 不删除 |
 | 验收标准 | `product/features/<feature>/acceptance.json` | AI 编写，人批准（修改已批准的项需要人） | `scripts/verify` 每次运行 | 是 | 不删除 |
 | 实现计划 | `product/features/<feature>/implementation.md`、`plan.md` | AI | 实现大变更期间 | 是 | 不删除 |
-| 进度记录 | `product/features/<feature>/progress.md` | AI、verify 和 Stop hook（只追加）；pmx-run 在任务开始时写 `task: <id>` 行，在判定后写 `judge: <verdict> (<判定键>)` 行，由 CI 判定时写 `re-review: <CLEAR\|OPEN> (<键>)` 行 | 继续该功能时，以及 `/pmx-status` 和继续功能计算阶段时（只读以日期开头的记录行） | 是 | 不删除 |
+| 进度记录 | `~/.pmaster/projects/<项目>/features/<feature>/progress.md`；评审者需要的部分会写进 pull request | `scripts/pmx-task note`、verify 和 Stop hook（只追加）：任务开始时的 `task: <id>` 行，判定后的 `judge: <verdict> (<判定键>)` 行，由 CI 判定时的 `re-review: <CLEAR\|OPEN> (<键>)` 行 | 继续该功能时（`scripts/pmx-task show <任务>`），以及 `/pmx-status` 和继续功能计算阶段时（只读以日期开头的记录行） | 否（单独的 Git） | 不删除 |
 | 评审记录 | `product/features/<feature>/cross-review.md` | `scripts/review` 和评审者 | 修复评审意见时 | 是 | 不删除 |
 | 决策问题（自主工作） | `product/features/<feature>/questions.md` | 自主工作的负责人 | `scripts/pmx-auto decide` 的意见者 | 是 | 不删除 |
 | 设计画布 | 设计目录的 `index.html` 和 `screens/`（目录由 `node scripts/lib/apps.mjs` 给出）：按用户点击的顺序连接服务的所有界面。画布之前的设计在该目录的 `<feature>/` | AI 编写，人批准 | 界面工作之前 | 是 | 不删除（任务完成时新方案成为当前界面） |
