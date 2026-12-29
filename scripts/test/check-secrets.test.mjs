@@ -41,6 +41,16 @@ test("a commit made with --no-verify is caught by the range scan CI runs", { ski
   assert.equal(r.status, 1);
 });
 
+test("a gitleaks:allow comment counts for a person's scan, and not where the scanned change may not excuse itself", { skip }, () => {
+  const dir = tempRepo();
+  writeFileSync(path.join(dir, "config.txt"), `GITHUB_TOKEN=${fakeKey()} # gitleaks:allow\n`);
+  assert.equal(sh(dir, "git add config.txt && git commit -qm allowed").status, 0);
+  assert.equal(sh(dir, "scripts/check-secrets range HEAD~1..HEAD").status, 0);
+  const strict = sh(dir, "scripts/check-secrets --ignore-allow-comments range HEAD~1..HEAD");
+  assert.equal(strict.status, 1);
+  assert.match(strict.stderr, /Secret found/);
+});
+
 // git shows no patch of a merge commit unless it is asked to.
 for (const [what, solve] of [
   ["in a file that git merged on its own", { "news.txt": (key) => `${key}\n` }],

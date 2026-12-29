@@ -45,6 +45,7 @@ test("no-base-inconclusive: without a base branch the person is told to get one 
   assert.match(r.stdout, /main/);
   assert.match(r.stdout, /--base/);
   assert.doesNotMatch(r.stdout, /--unshallow/);
+  assert.match(r.stdout, /Stop hook and scripts\/land need the branch itself.*git remote set-head origin -a/, "--base helps one run only");
   const named = verify(dir, "--base trunk");
   assert.equal(named.status, 0, named.stdout);
   assert.match(named.stdout, /^verify: VERIFIED/);
@@ -58,14 +59,23 @@ test("no-base-inconclusive: a check that fails is still a failure, told together
   assert.match(r.stdout, /git fetch --unshallow/);
 });
 
-test("no-base-inconclusive: the Stop hook does not let the work end on it", () => {
-  const dir = cutOff({ ...criteria("true", "true", "true"), "TASKS.md": TASKS, "product/features/demo/progress.md": APPROVED });
-  const r = spawnSync("node", [path.join(dir, "scripts/lib/stop-hook.mjs")], {
+function stopHook(dir) {
+  return spawnSync("node", [path.join(dir, "scripts/lib/stop-hook.mjs")], {
     input: JSON.stringify({ session_id: "s1", hook_event_name: "Stop", stop_hook_active: false }), encoding: "utf8",
     env: { ...process.env, CLAUDE_PROJECT_DIR: dir, PATH: fakeBin(), CI: "", GITHUB_BASE_REF: "", GITHUB_STEP_SUMMARY: "" },
   });
+}
+
+test("no-base-inconclusive: the Stop hook does not let the work end on it, nor on a run that was given HEAD for a base", () => {
+  const dir = cutOff({ ...criteria("true", "true", "true"), "TASKS.md": TASKS, "product/features/demo/progress.md": APPROVED });
+  const r = stopHook(dir);
   assert.match(r.stdout, /"decision":"block"/, r.stdout + r.stderr);
   assert.match(r.stdout, /INCONCLUSIVE/);
+  const named = verify(dir, "--base HEAD");
+  assert.match(named.stdout, /^verify: VERIFIED/, named.stdout);
+  const again = stopHook(dir);
+  assert.match(again.stdout, /"decision":"block"/, again.stdout + again.stderr);
+  assert.match(again.stdout, /INCONCLUSIVE/);
 });
 
 test("no-base-inconclusive: a new project without any commit is judged, with its staged files", () => {

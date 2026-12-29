@@ -433,14 +433,38 @@ test("leader-commits-scanned: a secret in one commit of a leader never leaves th
   assert.equal(t.run().tasks[0].heldReason, T.runner.leaderSecret);
 });
 
-test("leader-commits-scanned: the rules of main count, not those that the task wrote itself", async () => {
+// Each on its own, and each does let the secret through where it is heard: the scan of the leader's own folder.
+const HEARD = "scripts/check-secrets range origin/main..HEAD > /dev/null 2>&1; echo $? >> $FAKE/own-scan";
+for (const [what, commits] of [
+  [".gitleaksignore", `${leaks}; echo "$(git rev-parse HEAD):key.js:github-pat:1" > .gitleaksignore`],
+  [".gitleaks.toml", `${leaks}; printf '[extend]\\nuseDefault = true\\n[allowlist]\\npaths = ["key.js"]\\n' > .gitleaks.toml`],
+  ["a comment beside it", `echo 'const key = "${SECRET}"; // gitleaks:allow' > key.js; git add key.js; git commit -qm 'the key'`],
+]) {
+  test(`leader-commits-scanned: the rules of main count, not an exception that the task wrote itself: ${what}`, async () => {
+    const t = project();
+    t.leader("T-1", `${commits}; ${HEARD}; work`);
+    await t.handsOver([task(1)]);
+    await t.ended();
+    assert.equal(t.read("own-scan").split("\n")[0], "0", "the exception is one that works");
+    t.is({ "T-1": "held" });
+    assert.ok(!t.onOrigin(SECRET));
+    assert.equal(t.run().tasks[0].heldReason, T.runner.leaderSecret);
+  });
+}
+
+test("leader-commits-scanned: a comment in a branch that a person handed over is no exception either", async () => {
   const t = project();
-  t.leader("T-1", `${leaks}; echo "$(git rev-parse HEAD):key.js:github-pat:1" > .gitleaksignore; printf '[allowlist]\\npaths = [".*"]\\n' > .gitleaks.toml; work`);
-  await t.handsOver([task(1)]);
+  t.branch("feat/login", [["the login", { "login.js": `const key = "${SECRET}"; // gitleaks:allow\n` }]]);
+  await t.handsOver([task(1, { from: "feat/login" })]);
   await t.ended();
   t.is({ "T-1": "held" });
   assert.ok(!t.onOrigin(SECRET));
-  assert.equal(t.run().tasks[0].heldReason, T.runner.leaderSecret);
+  assert.equal(t.run().tasks[0].heldReason, T.runner.secretScan);
+});
+
+test("leader-commits-scanned: the leader is told beforehand that an exception on its branch does not count", () => {
+  const text = runner.leaderPrompt({ id: "T-1", title: "Login" }, { words: "w", reviewers: "1", lang: "en" }, "auto/x");
+  assert.match(text, /scans every commit for secrets with the rules of main.*An exception on this branch does not count.*BLOCKED/);
 });
 
 test("leader-commits-scanned: a scan that cannot run is not told as a secret, and without the scanner nothing starts", async () => {

@@ -7,7 +7,7 @@
   - A new project without any commit is judged as before, and its staged files now count as changed.
   - `scripts/prove-check` proves nothing without a base either, and asks for `--base`.
 - `/pmx-auto` scans every commit for secrets before it is pushed, also those that the AI made. Until now only the commits of a branch you handed over were scanned first, and the others in CI, after the push.
-  - A task with such a commit is held and nothing of it is pushed. The rules are those of `.gitleaks.toml` on main: when something is no secret, put the exception there first.
+  - A task with such a commit is held and nothing of it is pushed. The rules are those of main, and an exception that the task or a handed-over branch wrote itself does not count, a `gitleaks:allow` comment neither: when something is no secret, put the exception into `.gitleaks.toml` on main first.
   - **It no longer starts without `gitleaks`** on your computer. `scripts/doctor` says how to install it.
 - The pre-push hook judges a force push to `main` or `dev` by the real commits, whatever `git replace` or `.git/info/grafts` shows on your computer.
 - `/pmx-auto` now notices every change of the git settings it relies on, not only those made while an AI works on a task.

@@ -22,3 +22,6 @@ T-082: 견줄 기준을 찾지 못한 검사가 통과로 나오지 않게 함.
 - 2026-12-29 self-correct: nothing due
 - 2026-12-29 확인 못 함: 실제 GitHub와 실제 밤샘 실행. 가짜 `gh`·`claude`와 이 컴퓨터의 저장소로만 확인함
 - 2026-12-29 checked: 완료 기준 4개, verify·Stop hook·기준 찾기 테스트 225개, 실행기 테스트 약 700개, check:docs, check:config 통과. `scripts/verify`는 자율 작업 규칙대로 돌리지 않음(CI가 돌림)
+- 2026-12-30 fix: 1회차 검토의 지적 5개를 모두 고침. 실행기의 비밀 값 검사는 커밋이 스스로 적은 예외를 듣지 않음(이어받은 브랜치도), 기준이 없는 저장소에서 Stop hook은 `--base`로 돌린 통과를 쓰지 않음, 안내에 Stop hook과 `scripts/land`에 필요한 것을 더함, 리더의 첫 지시에 검사 규칙을 더함, 규칙 파일마다 테스트를 나눔. 고치기 전에 새 테스트 6개가 실패하는 것을 봄
+- 2026-12-30 decision: 사람의 commit·push hook과 CI는 `gitleaks:allow` 주석을 전처럼 들음 — 사람이 쓰는 방법을 바꾸는 일이고 맡은 일이 아님 (by 자율 작업)
+- 2026-12-30 checked: 완료 기준 4개, 바뀐 코드의 테스트 307개, check:docs, check:config 통과

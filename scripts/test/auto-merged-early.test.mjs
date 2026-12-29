@@ -139,7 +139,7 @@ function night({ lang = "en", leader, reviews = [], verify, ready, carries, more
   put(dir, ".github/workflows/ci.yml", "jobs:\n  a:\n    name: Verify (scripts/verify)\n  b:\n    name: Scan secrets\n");
   put(dir, "scripts/verify", '#!/bin/bash\n[ -f "$FAKE/at-verify" ] && . "$FAKE/at-verify" >&2\necho "verify: VERIFIED"\n', 0o755);
   for (const f of ["audit-run", "worktree-deps"]) put(dir, `scripts/${f}`, "#!/bin/bash\necho\n", 0o755);
-  put(dir, "scripts/check-secrets", '#!/bin/bash\necho "$2" >> "$FAKE/scans"\n', 0o755);
+  put(dir, "scripts/check-secrets", '#!/bin/bash\necho "${@: -1}" >> "$FAKE/scans"\n', 0o755);
   g("add", "-A");
   g("commit", "-qm", "init");
   g("push", "-q", "origin", "HEAD:refs/heads/main");

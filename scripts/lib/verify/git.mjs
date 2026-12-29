@@ -86,7 +86,7 @@ export function whyNoBase(cwd) {
   if (!shaOf(cwd, "HEAD") && all.ok && !all.out) return null;
   const way = git(cwd, ["rev-parse", "--is-shallow-repository"]).out === "true"
     ? "The history of this clone is cut: run git fetch --unshallow."
-    : "Fetch or create the base branch (main, or dev where git.mergeInto says so). For this run alone, give --base the branch or commit this work began from.";
+    : "Fetch or create the base branch (main, or dev where git.mergeInto says so). For one run, give --base the branch or commit this work began from. The Stop hook and scripts/land need the branch itself: when it has another name on origin, git remote set-head origin -a tells git which it is.";
   return `no base branch has a commit in common with HEAD, so the committed changes were not compared with anything. ${way}`;
 }
 

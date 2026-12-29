@@ -274,6 +274,7 @@ export const leaderPrompt = (task, run, branch, { ci = false } = {}) => [
   "- If TASKS.md already has a line for this task (same id or title), move that line to In Progress and keep its id. Do not add a second line for it.",
   "- Order of reasons: the person's words, then product/PRODUCT.md and earlier decisions, then how the code already works, then the smaller and easier-to-undo choice.",
   "- Commit on this branch (the criteria-and-failing-test commit first, then the implementation). Do not push, open pull requests or merge: the runner does that.",
+  "- Before a push the runner scans every commit for secrets with the rules of main, and holds the task at once when one does not pass; taking the secret out in a later commit does not help. An exception on this branch does not count, whatever scripts/check-secrets advises: not in .gitleaksignore or .gitleaks.toml, nor as a comment. When it takes harmless text for a secret, write that text another way before you commit (a test can build it from parts); when that cannot be done, stop with BLOCKED: <the file and why a person has to put an exception on main first>.",
   "- Git reaches only repositories on this computer here and has no login; origin/main is brought by the runner. When the task cannot be done without more (a new dependency that is a git repository, for example), do not look for another way: stop with BLOCKED: <what has to be fetched, for the person to do>.",
   `- Write the text of the pull request the runner opens: read .github/pull_request_template.md (or the project's own) and fill it in ${prTextFile(task.id)}. Leave out the sections that do not apply, leave no guidance comment, say what was not checked, and put no security details in it. Bring it up to date when a later fix changes what it says.`,
   "- Do not run pmx-fit and do not create or change files in product/experts/, and do not change product/GLOSSARY.md: only a person approves those sentences and words. When a new term clashes with the glossary, keep the glossary's code name; write new terms in the feature's progress.md for the person.",
@@ -1786,13 +1787,14 @@ class Runner {
     const repo = this.copyDir(task.id);
     const files = task.from ? personOnlyIn(repo, main, head) : [];
     if (files.length) return w.personOnly(files.slice(0, 10).join(", "));
-    // The rules of main (.gitleaks.toml) with the frozen script: a change cannot let its own secret through.
+    // The rules of main (.gitleaks.toml, .gitleaksignore) with the frozen script, and no comment in the commits themselves: a
+    // change cannot let its own secret through.
     const dir = this.workDir("scan", task.id);
     try {
       folderOf(dir, { copy: repo, sha: main, person: this.person });
       rmSync(path.join(dir, "scripts"), { recursive: true, force: true });
       symlinkSync(path.join(this.run.frozenDir, "scripts"), path.join(dir, "scripts"));
-      const r = await runLimited("bash", [path.join(dir, "scripts", "check-secrets"), "range", `${main}..${head}`], { cwd: dir, env: sessionEnv(process.env, apartVars(dir)), limitSec: SCAN_MS / 1000, leftoverMs: LEFTOVER_MS, shouldStop: () => this.stopped() });
+      const r = await runLimited("bash", [path.join(dir, "scripts", "check-secrets"), "--ignore-allow-comments", "range", `${main}..${head}`], { cwd: dir, env: sessionEnv(process.env, apartVars(dir)), limitSec: SCAN_MS / 1000, leftoverMs: LEFTOVER_MS, shouldStop: () => this.stopped() });
       if (r.exit === 0) return null;
       this.log({ task: task.id, event: "secret-scan", head, exit: r.exit, cut: r.cut, output: r.output.slice(-2000) }); // without the secret itself (--redact)
       const secret = /^Secret found\./m.test(r.output);
