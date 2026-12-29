@@ -10,7 +10,7 @@
 // the hooks frozen at the start (--settings, stage-1 test T8) and PMX_AUTO_RUN set.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statfsSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statfsSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -323,6 +323,40 @@ const criteriaPrompt = (head, reasons, { approved, files }, ci = false) => [
 const cutInstalls = (out) => [...out.matchAll(/^worktree-deps: (.+) install cut at the \d+s limit, /gm)].map(([, folder]) => folder);
 const cutNote = (folders) => (folders.length ? `The dependency install was cut at its time limit in: ${folders.join(", ")}. npm did not end; that is a problem of the environment. Do not change code or lockfiles for it.` : "");
 
+// The package.json of the commit checked out in dir, null when it has none. A link counts only when it leads by a relative
+// path straight to a plain file of the commit: anything else is not in what gets merged. Throws when it cannot be used.
+function packageOf(dir) {
+  const file = path.join(dir, "package.json");
+  const found = lstatSync(file, { throwIfNoEntry: false });
+  if (!found) return null;
+  const to = found.isSymbolicLink() ? readlinkSync(file) : "package.json";
+  const own = path.join(realpathSync(dir), to);
+  if (path.isAbsolute(to) || path.normalize(to).startsWith("..") || realpathSync(file) !== own || !lstatSync(own).isFile()) throw new Error("not a plain file of the commit");
+  const pkg = JSON.parse(readFileSync(own, "utf8"));
+  if (pkg === null || typeof pkg !== "object" || Array.isArray(pkg)) throw new Error("not a JSON object");
+  return pkg;
+}
+
+// Puts the frozen commands into the package.json in dir, as a new file: the commit may have a link there. false when they
+// cannot go in, and the checks would run without them. Why is not told: a JSON error quotes the file.
+function putCommands(dir, commands) {
+  let pkg;
+  try {
+    pkg = packageOf(dir);
+  } catch {
+    return false;
+  }
+  if (!pkg) return !Object.keys(commands).length;
+  // Frozen commands win; scripts the PR adds stay, so its new checks still run.
+  const merged = { ...(pkg.scripts ?? {}), ...commands };
+  if (JSON.stringify(pkg.scripts ?? {}) === JSON.stringify(merged)) return true;
+  const file = path.join(dir, "package.json");
+  rmSync(file);
+  writeFileSync(file, `${JSON.stringify({ ...pkg, scripts: merged }, null, 2)}\n`);
+  return true;
+}
+const NO_COMMANDS = "not run (package.json is missing or cannot be used)";
+
 // Frozen checks on one commit of the repository root (the runner's copy), in a folder with a .git of its own whose check
 // commands are the frozen ones (stage-1 T11). keepIn: the folder that gets the logs of checks that did not pass, before
 // this one goes; `kept` says what failed. checkout: the person's. person: what the folder takes over from them (personOf).
@@ -339,13 +373,11 @@ export async function frozenChecks(root, frozen, sha, dir, baseRef, { verifyBase
     // Facts about the commit itself, read in this clean checkout before the frozen commands go in.
     const base = git(root, "merge-base", baseRef, sha).out;
     const revertOf = exactRevertOf(dir, base);
-    const pkg = path.join(dir, "package.json");
-    if (existsSync(pkg)) {
-      const p = JSON.parse(readFileSync(pkg, "utf8"));
-      const scripts = readJson(path.join(frozen, "package-scripts.json"), {});
-      // Frozen commands win; scripts the PR adds stay, so its new checks still run.
-      const merged = { ...(p.scripts ?? {}), ...scripts };
-      if (JSON.stringify(p.scripts ?? {}) !== JSON.stringify(merged)) writeFileSync(pkg, `${JSON.stringify({ ...p, scripts: merged }, null, 2)}\n`);
+    if (!putCommands(dir, readJson(path.join(frozen, "package-scripts.json"), {}))) {
+      const refused = { verify: "NOT VERIFIED", audit: NO_COMMANDS };
+      const report = "No check ran: the root package.json of this commit cannot take the check commands fixed at the start of the run. It has to be there, as a plain file (or a relative link straight to one in the repository) that holds a JSON object.";
+      const kept = keepIn ? keepCheck({ dir, to: keepIn, head: sha, ...refused, out: { verify: report, audit: NO_COMMANDS } }) : null;
+      return { ...refused, report, kept, revertOf };
     }
     // A new file with the frozen content: the frozen copy is read-only, and the commit may have a link here.
     const settings = path.join(dir, "workflow.config.json");
