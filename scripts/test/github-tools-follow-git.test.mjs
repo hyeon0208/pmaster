@@ -90,8 +90,9 @@ test("other-tools-pass: reading, issues and a fork pass, and so does a tool of a
 // ---------- gh and gh api ----------
 
 // Every way to write the address of something in a repository.
-const PLACES = ["repos/octo/shop", "/repos/octo/shop", "repositories/123", "https://api.github.com/repos/octo/shop", "'repos/{owner}/{repo}'", '"repos/$REPO"', '"$BASE"'].map((repository) => (place) => repository.replace(/(["']?)$/, `/${place}$1`));
+const PLACES = ["repos/octo/shop", "/repos/octo/shop", "repositories/123", "https://api.github.com/repos/octo/shop", "https://git.example.com/api/v3/repos/octo/shop", '"$API/repos/octo/shop"', '"$HOST/api/v3/repos/octo/shop"', "./repos/octo/./shop", "'repos/{owner}/{repo}'", '"repos/$REPO"', '"$BASE"'].map((repository) => (place) => repository.replace(/(["']?)$/, `/${place}$1`));
 const WAYS = ["-X PUT", "-XPUT", "-X=PUT", "-iXPUT", "--method PUT", "--method=put", "-X $M"];
+const HIDDEN = ["GET", "HEAD", "get"].flatMap((method) => [`-H 'X-HTTP-Method-Override: ${method}'`, `--header='X-HTTP-Method-Override:${method}'`]);
 const graphql = (mutation, input = "") => `gh api graphql -f query='mutation { ${mutation}(input: {${input}}) { clientMutationId } }'`;
 
 test("gh-follows-git-settings: no file or commit goes up around git push, also with git.autoPush on", () => {
@@ -120,7 +121,7 @@ test("gh-follows-git-settings: with git.autoPush on the API moves a feature bran
 
 test("gh-follows-git-settings: what moves a branch without saying which, and a gist, is refused also with git.autoPush on", () => {
   const moves = [
-    "gh pr update-branch 3", "gh repo sync octo/shop", "gh repo sync octo/shop -b main --force", "gh repo sync --branch main octo/shop", graphql("updatePullRequestBranch"),
+    "gh pr update-branch 3", "gh repo sync octo/shop", "gh repo sync -R octo/shop", "gh repo sync -Rocto/shop -b main", "gh repo sync --repo octo/shop", "gh repo sync --repo=octo/shop", "gh repo -R octo/shop sync", "gh repo sync octo/shop -b main --force", "gh repo sync --branch main octo/shop", graphql("updatePullRequestBranch"),
     ...PLACES.flatMap((at) => [`gh api -X PUT ${at("pulls/3/update-branch")}`, `gh api ${at("merge-upstream")} -f branch=main`, `gh api ${at("branches/main/rename")} -f new_name=old`]),
   ];
   assertBlocked(moves, USE_PUSH, ON);
@@ -142,19 +143,21 @@ test("gh-follows-git-settings: every gh api write that was refused before the ru
 test("gh-follows-git-settings: merging and changing a protection rule are refused in every form", () => {
   assertBlocked([
     ...PLACES.flatMap((at) => [`gh api -X PUT ${at("pulls/3/merge")}`, `gh api ${at("merges")} -f base=main -f head=x`]), ...WAYS.map((way) => `gh api repos/octo/shop/pulls/3/merge ${way}`),
-    "gh api -H 'X-HTTP-Method-Override: PUT' repos/octo/shop/pulls/3/merge", "gh api -X PUT repos/octo/shop/issues/../pulls/3/merge", 'gh api -X PUT "$BASE/pulls/3/merge" -f query=x',
+    "gh api -H 'X-HTTP-Method-Override: PUT' repos/octo/shop/pulls/3/merge", "gh api -X PUT repos/octo/shop/issues/../pulls/3/merge", "gh api -X PUT repos/octo/shop/pulls/3/merge/.", 'gh api -X PUT "$BASE/pulls/3/merge" -f query=x',
+    ...HIDDEN.map((header) => `gh api -X PUT repos/octo/shop/pulls/3/merge ${header}`), ...["$?", "$#", "$@", "$1", "$!"].map((number) => `gh api -X PUT repos/octo/shop/pulls/${number}/merge`), "gh api https://git.example.com/api/graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
     ...["mergePullRequest", "enablePullRequestAutoMerge", "enqueuePullRequest", "mergeBranch"].map((mutation) => graphql(mutation)), "gh pr merge 3", "gh pr --repo octo/shop merge 3", "gh pr -Rocto/shop merge 3",
   ], PERSON_MERGES, ALL_ON);
   assertBlocked([
     ...PLACES.flatMap((at) => [`gh api -X PUT ${at("branches/main/protection")} --input body.json`, `gh api -X DELETE ${at("rulesets/1")}`]), ...WAYS.map((way) => `gh api repos/octo/shop/branches/main/protection ${way}`),
     "gh api -X DELETE repos/octo/shop/branches/main/protection/required_status_checks", "gh api orgs/octo/rulesets --input body.json",
+    ...HIDDEN.map((header) => `gh api -X DELETE repos/octo/shop/branches/main/protection ${header}`),
     ...["createBranchProtectionRule", "updateBranchProtectionRule", "deleteBranchProtectionRule", "createRepositoryRuleset", "updateRepositoryRuleset", "deleteRepositoryRuleset"].map((mutation) => graphql(mutation)),
   ], PROTECTION, ALL_ON);
 });
 
 test("gh-follows-git-settings: a write to an address that is wholly in a variable is known by its fields", () => {
   assertBlocked(['gh api -X PUT "$URL" -f message=m -f content=YQ==', 'gh api -X PATCH "$URL" -f sha=1', 'gh api "$URL" -f title=t -f head=x -f base=main', 'gh api -X PUT "$URL" -f merge_method=squash'], /push|merges/, ALL_ON);
-  assertBlocked([`Q='mutation { mergePullRequest(input: {}) { clientMutationId } }'; gh api graphql -f query="$Q"`], PERSON_MERGES, ALL_ON);
+  assertBlocked([`Q='mutation { mergePullRequest(input: {}) { clientMutationId } }'; gh api graphql -f query="$Q"`, `M='mutation { mergePullRequest(input: {}) { clientMutationId } }'; gh api graphql -f query="$M" -f o='$o: x'`], PERSON_MERGES, ALL_ON);
   assertPasses(['gh api "$URL"', 'gh api "$URL" -f body=thanks', 'gh api -X PATCH "$URL" -f body=thanks', 'gh api "repos/$REPO/issues" --input body.json'], OFF);
 });
 
@@ -163,17 +166,20 @@ test("words-do-not-decide: a comment on a line of a pull request passes, a revie
     "gh api repos/octo/shop/pulls/3/comments -f body=thanks -f commit_id=1 -f path=a.md -F line=1", "gh api repos/octo/shop/pulls/3/comments/9/replies -f body=done", "gh api -X PATCH repos/octo/shop/pulls/comments/9 -f body=done",
     'gh api "repos/$REPO/pulls/$N/comments/$ID/replies" -f body=done',
   ], OFF);
-  assertBlocked(["gh api repos/octo/shop/pulls/3/reviews -f event=APPROVE", "gh api -X PATCH repos/octo/shop/pulls/3 -f state=closed"], PUSH_OFF, OFF);
+  assertPasses(['gh api "repos/$REPO/issues/$N/reactions" -f content=eyes', 'gh api "repos/$REPO/issues/comments/$ID/reactions" -f content=eyes', 'gh api "repos/$REPO/pulls/comments/$ID/reactions" -f content=eyes'], OFF);
+  assertBlocked(["gh api repos/octo/shop/pulls/3/reviews -f event=APPROVE", "gh api -X PATCH repos/octo/shop/pulls/3 -f state=closed", "gh api -X DELETE repos/octo/shop/pulls/3/requested_reviewers -f 'reviewers[]=octo'"], PUSH_OFF, OFF);
 });
 
 test("words-do-not-decide: a word in a text or a field changes nothing, and reading with fields is reading", () => {
   assertPasses([
     ...["see /merge now", "in /contents or git/refs", "the /rulesets page", "mergePullRequest", "see refs/pmx-auto/x in git/refs", "a graphql refs/pmx-auto note", "createCommitOnBranch"].map((text) => `gh api repos/octo/shop/issues/3/comments -f body='${text}'`),
     "gh api -X GET repos/octo/shop/pulls -f state=open", "gh api --method GET repos/octo/shop/contents/a.md -f ref=main", "gh api repos/octo/shop/pulls/3/merge", "gh api repos/octo/shop/rulesets --jq '.[] -field'",
+    "grep -rn updateRef src; gh api graphql -f query='query($o: String!) { repository(owner: $o, name: \"x\") { id } }' -f o=x", "gh pr toString", "gh constructor name",
   ], OFF);
 });
 
 test("person-only-repository: giving a repository away and making a gh alias stay with a person", () => {
+  assertBlocked(HIDDEN.map((header) => `gh api -X DELETE repos/octo/shop ${header}`), /a person/, ON);
   assertBlocked([...PLACES.map((at) => `gh api ${at("transfer")} -f new_owner=acme`), "gh api -X POST repos/octo/shop/transfer --input body.json"], /a person/, ON);
   assertBlocked(["gh alias set mk 'repo create'", "gh alias set --shell x 'gh pr merge 1'", "gh alias import aliases.yml"], /alias/, ON);
   assertPasses(["gh alias list", "gh repo fork octo/shop", "gh repo rename store", "gh repo archive octo/shop --yes", "gh issue create --title 'gh alias set'"], ON);

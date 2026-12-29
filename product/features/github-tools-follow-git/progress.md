@@ -25,3 +25,6 @@ GitHub 도구(MCP, `gh`, `gh api`)도 push와 PR 설정을 따르게 한다.
 - 2026-12-29 self-correct: `scripts/mistakes due`에 남은 것 없음
 - 2026-12-29 확인 못 함: 실제 GitHub와 실제 GitHub MCP 서버로는 돌려 보지 않음(가짜 `gh`와 hook 입력으로만 확인)
 - 2026-12-29 확인 못 함: en·zh 글은 원어민이 보지 않음
+- 2026-12-29 review: code round 1, 8 findings (8 fixed)
+- 2026-12-29 확인: 옛 guard와 새 guard를 주소, 방법, 필드, 헤더의 꼴을 조합한 `gh api` 호출 63,704개(읽기는 뺌, git.autoPush 두 값)로 견줌. 막던 쓰기 가운데 풀린 것 0
+- 2026-12-29 decision: 주소의 일부만 변수이고 뒤에 다른 이름이 적힌 POST는 필드만 보고 막지 않음 — 반응 달기가 파일 올리기와 같은 이름의 필드를 씀 (by 자율 작업)

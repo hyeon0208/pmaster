@@ -1046,23 +1046,25 @@ const API_VALUES = new Set([...Object.values(API_SHORT), "input", "cache", "host
 const isUnread = (word) => /[$`]/.test(word); // the shell fills it in later
 
 // The address of a gh api call without its host, query and extra slashes. A part that the shell or xargs fills in later is
-// a *: $NAME, ${…}, $(…), `…`, {}, and {branch}, which gh fills in.
+// a *: $NAME, $?, ${…}, $(…), `…`, {}, and {branch}, which gh fills in. On an Enterprise server the API is below /api.
 function apiAddress(word) {
   let known = "";
   for (let i = 0; i < word.length; i++) {
     const end = word.startsWith("$(", i) ? closingParen(word, i + 1) : -1;
     if (end > 0) { known += "*"; i = end; } else known += word[i];
   }
-  const address = unescaped(known.replace(/\$\{[^}]*\}|`[^`]*`|\$\w+|\{(branch)?\}/g, "*")).replace(/^https?:\/\/[^/]+/i, "").replace(/[?#].*$/, "").replace(/\/+/g, "/");
-  return withoutParents(address).replace(/^\/|\/$/g, "").toLowerCase();
+  const address = unescaped(known.replace(/\$\{[^}]*\}|`[^`]*`|\$(\w+|[?#@*!$-])|\{(branch)?\}/g, "*")).replace(/^https?:\/\/[^/]+/i, "").replace(/[?#].*$/, "").replace(/\/+/g, "/").replace(/(^|\/)(\.\/)+/g, "$1").replace(/\/\.$/, "");
+  return withoutParents(address).replace(/^\/|\/$/g, "").toLowerCase().replace(/^(\*\/)?api\/(v3\/|(?=graphql$))/, "");
 }
 const withoutParents = (address) => {
   const shorter = address.replace(/\*\/\.\.(?=\/|$)/, "*").replace(/(^|\/)(?!\.\.\/)[^/*]+\/\.\.(?:\/|$)/, "$1");
   return shorter === address ? address : withoutParents(shorter);
 };
 
-// Can this address become that one? In address * stands for any text; in wanted + is one part of a path and # one or more.
+// Can this address become that one? In address * stands for any text, at the start also for a host; in wanted + is one
+// part of a path and # one or more.
 function couldBe(address, wanted) {
+  if (address.startsWith("*/") && couldBe(address.slice(2), wanted)) return true;
   let ends = new Set([0]); // where in wanted the text read so far may end
   for (const c of address) {
     const next = new Set();
@@ -1080,9 +1082,9 @@ function couldBe(address, wanted) {
 // in the same one: -X PUT, -XPUT, -X=PUT, -iXPUT, --method=PUT.
 function apiCall(args) {
   const call = { path: "", method: "", fields: [], hasInput: false };
-  let override; // the method GitHub goes by when this header is there
+  let mayWrite = false; // a header may make a write of a call, never a read of a write
   const take = (name, value = "") => {
-    if (name === "header") override = /^x-http-method-override\s*:\s*(\S+)/i.exec(value)?.[1].toUpperCase() ?? override;
+    if (name === "header") mayWrite ||= /^x-(http-)?method-override\s*:(?!\s*(GET|HEAD)\s*$)/i.test(value);
     if (name === "method") call.method = value.toUpperCase();
     if (name === "input") call.hasInput = true;
     if (name === "field" || name === "raw-field") call.fields.push({ name: value.split("=")[0], value: value.slice(value.indexOf("=") + 1) });
@@ -1094,20 +1096,25 @@ function apiCall(args) {
     else if (short) take(API_SHORT[short[1]], short[2] || args[++i]);
     else if (!args[i].startsWith("-") && !call.path) call.path = apiAddress(args[i]);
   }
-  call.method = override ?? (call.method || (call.fields.length || call.hasInput ? "POST" : "GET"));
+  call.method ||= call.fields.length || call.hasInput ? "POST" : "GET";
+  if (mayWrite) call.method = "$METHOD"; // any of them, like a method the shell fills in
   return call;
 }
 
 // A GraphQL call with all that may be its query. command: the whole text the AI runs, where a query that is in a variable
-// here may be written out.
-const graphqlText = (words, command = "") => (words.some(isUnread) ? command + words.join(" ") : words.join(" "));
+// here may be written out. A query between single quotes that declares its own $names is all there is.
+function graphqlText(words, fields, command = "") {
+  const queries = fields.filter(({ name }) => name === "query" || isUnread(name)).map(({ value }) => value);
+  const isWhole = (query) => !isUnread(query) || (!/`|\$[^\w]/.test(query) && command.includes(`${query}'`) && [...query.matchAll(/\$(\w+)/g)].every(([, name]) => new RegExp(`\\$${name}\\s*:`).test(query)));
+  return queries.length && queries.every(isWhole) ? words.join(" ") : command + words.join(" ");
+}
 
 function changesRepository(words, command) {
   const [group, verb = ""] = words.filter((w) => !w.startsWith("-"));
   if (group === "repo") return ["create", "new", "delete"].includes(verb) || isUnread(verb) || (verb === "edit" && words.some((w) => /^--visibility(=|$)/.test(w)));
   if (group !== "api") return false;
   const { path: at, method, fields, hasInput } = apiCall(words.slice(words.indexOf("api") + 1));
-  if (at === "graphql") return /\b(create|cloneTemplate|delete)Repository\b/.test(graphqlText(words, command));
+  if (at === "graphql") return /\b(create|cloneTemplate|delete)Repository\b/.test(graphqlText(words, fields, command));
   if (["GET", "HEAD"].includes(method)) return false;
   const has = (names) => fields.some(({ name }) => names.includes(name));
   const mayHaveAny = hasInput || fields.some(({ name }) => isUnread(name));
@@ -1162,11 +1169,12 @@ const GH_WRITES = {
   alias: { set: "alias", import: "alias" },
   ...Object.fromEntries(["agent-task", "agent-tasks", "agent", "agents"].map((group) => [group, { create: "pull" }])),
 };
-function ghWrite(group, verb, rest) {
+const own = (table, key) => (Object.hasOwn(table, key) ? table[key] : undefined);
+function ghWrite(group, verb, { rest, namesRepository }) {
   if (group === "issue" && rest.some((w) => ["--list", "-l"].includes(w))) return undefined;
-  if (group !== "repo" || verb !== "sync") return GH_WRITES[group]?.[verb];
+  if (group !== "repo" || verb !== "sync") return own(own(GH_WRITES, group) ?? {}, verb);
   // Without a repository it only brings the local one up to date.
-  return rest.some((w, i) => !w.startsWith("-") && !/^(-[bs]|--(branch|source))$/.test(rest[i - 1])) ? "unnamedBranch" : undefined;
+  return namesRepository || rest.some((w, i) => !w.startsWith("-") && !/^(-[bs]|--(branch|source))$/.test(rest[i - 1])) ? "unnamedBranch" : undefined;
 }
 
 const GRAPHQL_WRITES = [
@@ -1191,7 +1199,8 @@ function checkGraphql(text, ctx) {
 
 // Addresses of gh api that write, the first that fits counts. at: below a repository, or from the start with a /; isDeep:
 // all that is below it too; name: the part that must be written out for an address the shell fills in to count, unless a
-// field only this write has (tell) is there; open: these calls pass.
+// field only this write has (tell) is there (not in a POST whose address names something after the unread part, such as
+// /reactions, whose field is content too); open: these calls pass.
 const API_WRITES = [
   { kind: "merge", at: "pulls/+/merge", name: "merge", tell: "merge_method" },
   { kind: "merge", at: "merges", name: "merges", tell: "head" },
@@ -1208,9 +1217,9 @@ const API_WRITES = [
   { kind: "pull", at: "pulls", name: "pulls", isDeep: true, isDeleteOpen: true },
   ...["/gists", "/gists/+"].map((at) => ({ kind: "gist", at, name: "gists", isDeleteOpen: true })),
 ];
-function isAt({ at, name, tell, isDeep, isDeleteOpen }, { path: address, method, fields }) {
-  if (isDeleteOpen && method === "DELETE") return false;
-  const isNamed = `/${address.replaceAll("*", "/")}/`.includes(`/${name}/`) || (address.includes("*") && fields.some((field) => field.name === tell));
+function isAt({ at, name, tell, isDeep, isDeleteOpen }, { path: address, method, fields, hasInput }) {
+  if (isDeleteOpen && method === "DELETE" && !fields.length && !hasInput) return false;
+  const isNamed = `/${address.replaceAll("*", "/")}/`.includes(`/${name}/`) || (fields.some((field) => field.name === tell) && (method === "POST" ? /^[^*]*\*[*/]*$/ : /\*/).test(address));
   if (!isNamed) return false;
   const wanted = at.startsWith("/") ? [at.slice(1)] : [`repos/+/+/${at}`, `repositories/+/${at}`];
   const parts = address.split("/");
@@ -1221,8 +1230,8 @@ function isAt({ at, name, tell, isDeep, isDeleteOpen }, { path: address, method,
 function checkGhApi(words, ctx) {
   const call = apiCall(words.slice(words.indexOf("api") + 1));
   const { path: address, method, fields, hasInput } = call;
-  if (address === "graphql") return checkGraphql(graphqlText(words, ctx.command), ctx);
-  const query = address.includes("*") && fields.some(({ name }) => name === "query") && checkGraphql(graphqlText(words, ctx.command), ctx);
+  if (address === "graphql") return checkGraphql(graphqlText(words, fields, ctx.command), ctx);
+  const query = address.includes("*") && fields.some(({ name }) => name === "query") && checkGraphql(graphqlText(words, fields, ctx.command), ctx);
   if (query) return query;
   if (["GET", "HEAD"].includes(method)) return null;
   const { kind } = API_WRITES.find((write) => isAt(write, call)) ?? { kind: "open" };
@@ -1245,7 +1254,7 @@ function checkGh(args, ctx) {
   }
   const [group, verb] = words.filter((w) => !w.startsWith("-"));
   if (group === "pr" && verb === "merge") return "gh pr merge is not allowed (the user merges)";
-  const kind = ghWrite(group, verb, words.slice(words.indexOf(verb) + 1));
+  const kind = ghWrite(group, verb, { rest: words.slice(words.indexOf(verb) + 1), namesRepository: args.some((a) => /^(-R|--repo(=|$))/.test(a)) });
   const why = group === "api" ? checkGhApi(words, ctx) : kind && GITHUB_WRITES[kind](ctx, {});
   if (why) return why;
   return changesRepository(words, ctx.command) ? PERSON_REPOSITORY : null;
