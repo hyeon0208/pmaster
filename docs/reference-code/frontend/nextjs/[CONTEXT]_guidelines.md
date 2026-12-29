@@ -1,5 +1,5 @@
 # Next.js Stack Context
-<!-- updated: 2026-12-25 -->
+<!-- updated: 2026-12-29 -->
 
 - Baseline: Next.js 16.4, React 19.3 (checked 2026-12-01, source https://nextjs.org/docs/app/guides/ai-agents, https://www.npmjs.com/package/next)
 
@@ -44,8 +44,12 @@ Lint stops these:
 1. `components` imports from `server` only `*-actions.ts`, not even a type from another file.
 2. A repository is called only by a service of its own feature. Another feature calls that service.
 3. `app` imports from `server` only services, actions and `server/auth`, never a repository or `server/db`.
-4. Every file in `server` has `import 'server-only'`, and `'use server'` is only in `*-actions.ts`.
-5. Code in `src` is in one of the folders above.
+4. An action imports from `server` only services, other actions and `server/auth` (not its repository), as a `route.ts` does. A helper it needs goes in `lib`, `schemas` or a service.
+5. `server/db` is imported only by repositories and `server/auth`, not even a type from it. Actions and services inside `server/auth` may not either.
+6. Every file in `server` has `import 'server-only'`, and `'use server'` is only in `*-actions.ts`.
+7. Code in `src` is in one of the folders above.
+
+Lint sees only imports, not whether a service checks permission: a review looks at that. Keep in `server/auth` only sign-in and session code, since actions and `app` may call it. Do not export the database client or a repository function again from `server/auth`, a repository or a service.
 
 `server-only` stops the build only for code that runs in the browser (`'use client'`). A component without it can import a service and still build, so rule 1 is needed as well.
 

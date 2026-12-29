@@ -111,6 +111,70 @@ describe('sst-app: app goes through a service or an action', () => {
   })
 })
 
+describe('ats-database: only repositories and server/auth reach the database', () => {
+  it.each([
+    ['src/server/orders/order-actions.ts', 'Call a service'],
+    ['src/server/auth/login-actions.ts', 'Call a service'],
+    ['src/server/orders/order-service.ts', '*-repository.ts'],
+    ['src/server/auth/auth-service.ts', '*-repository.ts'],
+    ['src/server/orders/order-query.ts', '*-repository.ts'],
+    ['src/server/integrations/api-client.ts', '*-repository.ts'],
+  ])('fails in %s, however it is imported, and says what to do', async (file, said) => {
+    for (const code of waysToImport(DB)) expect(await imports(file, code), code).toContain(said)
+  })
+
+  // A file in server/db is the database whatever its name says: the rules by file name must not open it again.
+  describe.each(['client', 'query-service', 'query-actions', 'query-repository'])('server/db/%s', (name) => {
+    it.each([
+      ['src/server/orders/order-actions.ts', 'Call a service'],
+      ['src/server/auth/login-actions.ts', 'Call a service'],
+      ['src/server/db/other-actions.ts', 'Call a service'],
+      ['src/server/orders/order-service.ts', '-repository.ts'],
+      ['src/server/auth/auth-service.ts', '-repository.ts'],
+      ['src/server/db/other-service.ts', '-repository.ts'],
+      ['src/server/orders/order-query.ts', '-repository.ts'],
+      ['src/server/integrations/api-client.ts', '-repository.ts'],
+      ['src/app/api/orders/route.ts', 'Call a service'],
+      ['src/app/(app)/orders/page.tsx', 'Call a service'],
+      ['src/proxy.ts', 'Call a service'],
+      ['src/components/orders/order-list.tsx', 'src/server/db'],
+    ])('fails in %s', async (file, said) => {
+      for (const code of waysToImport(`@/server/db/${name}`)) expect(await imports(file, code), code).toContain(said)
+    })
+  })
+
+  it('tells a file that is not an action to go through the service as well, or it breaks the repository rule next', async () => {
+    expect(await imports('src/server/orders/order-query.ts', `import { x } from '${DB}'`)).toContain('*-service.ts')
+  })
+
+  it.each([
+    'src/server/orders/order-repository.ts',
+    'src/server/orders/data/item-repository.ts',
+    'src/server/auth/session.ts',
+    'src/server/auth/auth-repository.ts',
+    'src/server/db/client.ts',
+    'src/server/orders/order-service.test.ts',
+  ])('passes in %s', async (file) => {
+    expect(await imports(file, "import { x } from '@/server/db/schema'")).toBe('')
+  })
+})
+
+describe('ats-actions: an action takes from the server only what route.ts may', () => {
+  it.each(['@/server/integrations/api-client', './order-query', './order-repository', '@/server/auth/auth-repository', './prices.json'])('fails on %s, however it is imported', async (from) => {
+    for (const code of waysToImport(from)) expect(await imports('src/server/orders/order-actions.ts', code), code).toContain('Call a service')
+  })
+
+  it('passes services, other actions, server/auth, schemas and lib', async () => {
+    const code = ['./order-service', '@/server/auth/auth-service', '@/server/auth/session', '@/schemas/order-schema', '@/lib/format-date'].map((from, i) => `import { x as x${i} } from '${from}'`)
+    expect(await imports('src/server/orders/order-actions.ts', ...code)).toBe('')
+    expect(await imports('src/server/payments/payment-actions.ts', `import { x } from '${ACTIONS}'`)).toBe('')
+  })
+
+  it('leaves the services free to call another server', async () => {
+    expect(await imports('src/server/orders/order-service.ts', "import { x } from '@/server/integrations/api-client'")).toBe('')
+  })
+})
+
 describe('TODO rule', () => {
   it('fails on TODO and FIXME comments only', async () => {
     const messages = await lint('todo', 'bad.ts')

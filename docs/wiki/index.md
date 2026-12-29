@@ -108,6 +108,7 @@
 | [0056 GitHub에 올리고 보호하는 것은 사람이 치는 명령 하나로 한다](../adr/0056-one-command-puts-a-project-on-github.md) | Read when you wonder why scripts/pmx-config github scans before it makes a repository, why it leaves most rules alone, or why the guard refuses gh repo create whatever git.autoPush says. |
 | [0057 CI는 테스트 파일을 걸린 시간으로 나누고, 긴 파일 하나는 둘이 나눠 돌린다](../adr/0057-ci-shares-test-files-by-how-long-they-take.md) | Read when you wonder how pmaster's CI decides which machine runs which test file, how to bring scripts/test/file-times.json up to date, or why auto-handover-work-2.test.mjs only imports another test file. |
 | [0058 새 프로젝트는 고른 폴더 구조의 지침과 검사만 받는다](../adr/0058-a-project-gets-only-the-folder-structure-it-picked.md) | Read when you wonder why the folder structure is in "apps", why a project has the guides of one structure only, or how pmaster keeps the layered guides and code without a second copy. |
+| [0059 Next.js의 데이터베이스는 레포지토리와 server/auth만 가져오고, 액션은 route.ts와 같은 규칙을 받는다](../adr/0059-nextjs-database-only-through-repositories.md) | Read when you wonder why in a new Next.js project only repositories and server/auth may import server/db, why a service may not open a transaction itself, why an action may import only what route.ts may, or want to loosen either. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

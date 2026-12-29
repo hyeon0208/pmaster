@@ -138,6 +138,19 @@ test("sst-guide: the guide names the way in for each case, and a route is not on
   assert.doesNotMatch(all, /route\.ts[^\n]{0,60}(only for (outside|external)|outside callers only)|외부에서 부를 때만/);
 });
 
+test("ats-guide: the rules table and the guide say what an action may import, who reaches the database and what lint cannot see", () => {
+  const rows = section(read(`${TEMPLATE}/AGENTS.md`), "Enforced Rules").split("\n").filter((l) => l.startsWith("|"));
+  const lint = section(read(`${NEXT}/${G}`), "Our structure").split("Lint stops these:")[1];
+  const rules = lint.split("\n").filter((l) => /^\d+\. /.test(l));
+  for (const [where, lines] of [["AGENTS.md", rows], ["the guide", rules]]) {
+    assert.ok(lines.some((l) => /action[^|]*imports[^|]*only services[^|]*`server\/auth`/i.test(l)), `${where}: what an action imports\n${lines.join("\n")}`);
+    assert.ok(lines.some((l) => /`server\/db`[^|]*only[^|]*repositor[^|]*`server\/auth`/i.test(l)), `${where}: who imports server/db\n${lines.join("\n")}`);
+  }
+  assert.match(lint, /lint[^.]*only imports[^.]*not[^.]*permission/i);
+  assert.match(lint, /`server\/auth`[^.]*sign-in and session/);
+  assert.match(lint, /export[^.]*database client[^.]*repository function/i);
+});
+
 test("sst-guide: a connected app can take the server rules without our folder names", () => {
   const server = read(`${NEXT}/server/${G}`);
   assert.match(server, /connected[^\n]*keeps its own (layout|structure)/);

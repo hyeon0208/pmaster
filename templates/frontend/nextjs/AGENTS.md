@@ -31,6 +31,8 @@ A page reads data through a service and passes it to components. A feature has t
 | `components` imports from `server` only `*-actions.ts` | `boundaries/dependencies`, `npm run lint` | `eslint.rules.js` |
 | A repository is called only by a service of its own feature | `boundaries/dependencies`, `npm run lint` | `eslint.rules.js` |
 | `app` does not import a repository or `server/db` | `boundaries/dependencies`, `npm run lint` | `eslint.rules.js` |
+| An action imports from `server` only services, other actions and `server/auth` (not its repository) | `boundaries/dependencies`, `npm run lint` | `eslint.rules.js` |
+| `server/db` is imported only by repositories and `server/auth`, never by an action or a service there | `boundaries/dependencies`, `npm run lint` | `eslint.rules.js` |
 | Code in `src` is in one of the folders above | `no-restricted-syntax`, `npm run lint` | `eslint.rules.js` |
 | Every `server` file has `import 'server-only'`; `'use server'` is only in `*-actions.ts` | `no-restricted-syntax`, `npm run lint`; `npm run build` when browser code imports one | `eslint.rules.js` |
 | No TODO or FIXME comments | `no-warning-comments`, `npm run lint` | `eslint.rules.js` |

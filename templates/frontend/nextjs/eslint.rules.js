@@ -3,12 +3,16 @@ import boundaries from 'eslint-plugin-boundaries'
 import tseslint from 'typescript-eslint'
 
 const WHERE = 'Put code in src/app, src/components/<feature>, src/server/<feature>, src/schemas or src/lib.'
-const COMPONENTS = 'src/components may import only *-actions.ts from src/server. Read data in page.tsx and pass it in as props; put shared types in src/schemas.'
+const COMPONENTS = 'src/components may import only *-actions.ts from src/server, and nothing from src/server/db. Read data in page.tsx and pass it in as props; put shared types in src/schemas.'
 const REPOSITORY = 'A *-repository.ts is called only by a service of its own feature (*-service.ts). Call that service instead.'
-const APP = 'From src/server, src/app may import only *-service.ts, *-actions.ts and src/server/auth (not its repository). Call a service.'
+const APP = 'From src/server, src/app may import only *-service.ts, *-actions.ts and src/server/auth, not a repository or src/server/db. Call a service.'
+
+const ACTION = 'From src/server, an *-actions.ts may import only *-service.ts, other *-actions.ts and src/server/auth, not a repository or src/server/db. Call a service: it checks permission.'
+const DATABASE = 'Only a *-repository.ts and src/server/auth may import src/server/db. Put the query in a *-repository.ts and call it through the *-service.ts of its feature.'
 
 const el = (type, captured) => ({ element: { type, ...(captured && { captured }) } })
 const file = (categories) => ({ file: { categories } })
+const database = el('server', { feature: 'db' })
 const EXT = '{js,jsx,mjs,cjs,ts,tsx,mts,cts}'
 const CODE = `src/**/*.${EXT}`
 const TESTS = `src/**/*.test.${EXT}`
@@ -45,7 +49,7 @@ export const boundariesConfig = {
         checkInternals: true, // an action and the repository beside it are in the same folder
         checkUnknownLocals: true,
         message: `This import is not allowed: {{from.file.path}} must not import {{dependency.source}}. ${WHERE}`,
-        // The last policy that matches wins.
+        // The last policy that matches wins, so an allow by file name is followed by the ban on src/server/db.
         policies: [
           { allow: { to: file('asset') } },
           { disallow: { to: el('server') } },
@@ -57,11 +61,18 @@ export const boundariesConfig = {
           { from: el('lib'), allow: { to: el('lib') } },
           { from: el('components'), disallow: { to: el('server') }, message: COMPONENTS },
           { from: el('components'), allow: { to: file('actions') } },
+          { from: el('components'), disallow: { to: database }, message: COMPONENTS },
           { from: [el('app'), file('entry')], disallow: { to: el('server') }, message: APP },
           { from: [el('app'), file('entry')], allow: { to: [file('service'), file('actions'), el('server', { feature: 'auth' })] } },
-          { from: [el('app'), file('entry')], disallow: { to: file('repository') }, message: APP },
+          { from: [el('app'), file('entry')], disallow: { to: [file('repository'), database] }, message: APP },
+          { from: el('server'), disallow: { to: database }, message: DATABASE },
+          { from: [file('repository'), el('server', { feature: 'auth' }), database], allow: { to: database } },
           { from: el('server'), disallow: { to: file('repository') }, message: REPOSITORY },
           { from: file('service'), allow: { to: { ...el('server', { feature: '{{from.element.captured.feature}}' }), ...file('repository') } } },
+          { from: file('service'), disallow: { to: database }, message: DATABASE },
+          { from: file('actions'), disallow: { to: el('server') }, message: ACTION },
+          { from: file('actions'), allow: { to: [file('service'), file('actions'), el('server', { feature: 'auth' })] } },
+          { from: file('actions'), disallow: { to: [file('repository'), database] }, message: ACTION },
           { disallow: { to: file('test') }, message: 'Do not import a test file: these rules do not check what it imports.' },
         ],
       },
