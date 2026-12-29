@@ -95,7 +95,7 @@ function project(ids, { judged = true, files = {} } = {}) {
   const logs = tmp("arc-logs-");
   const frozen = path.join(paths(stateDir(dir)).runDir(RUN), "frozen");
   exe(path.join(frozen, "scripts", "verify"), `#!/bin/bash\n[ -e "${logs}/frozen-fails" ] && echo "verify: NOT VERIFIED" || echo "verify: VERIFIED"\n`);
-  for (const f of ["audit-run", "worktree-deps"]) exe(path.join(frozen, "scripts", f), "#!/bin/bash\nexit 0\n");
+  for (const f of ["audit-run", "worktree-deps", "check-secrets"]) exe(path.join(frozen, "scripts", f), "#!/bin/bash\nexit 0\n");
   writeFileSync(path.join(frozen, "workflow.config.json"), JSON.stringify(CONFIG));
   const tasks = ids.map((id) => ({ id, title: `task ${id}`, why: "", depends: [], status: "todo", shas: [] }));
   const run = { id: RUN, status: "running", words: "w", reviewers: "1", lang: "en", startedAt: new Date().toISOString(), tasks, merged: [], autoMerge: true, mainCi: "success", mainSha: g("rev-parse", "HEAD"), mainAt: Date.now(), repo: "o/r", frozenDir: frozen, frozenHash: hashDir(frozen) };

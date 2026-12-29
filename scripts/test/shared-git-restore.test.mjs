@@ -110,6 +110,7 @@ function runnerFor(p, tasks, { leader = "work", reviewer = "", verify = "", deps
   const frozen = path.join(runDir, "frozen");
   exe(path.join(frozen, "scripts", "verify"), `#!/bin/bash\n${HELPERS}\n${verify}\necho "verify: VERIFIED"\n`);
   exe(path.join(frozen, "scripts", "audit-run"), "#!/bin/bash\nexit 0\n");
+  exe(path.join(frozen, "scripts", "check-secrets"), "#!/bin/bash\nexit 0\n");
   exe(path.join(frozen, "scripts", "worktree-deps"), `#!/bin/bash\n${HELPERS}\n${deps}\nexit 0\n`);
   writeFileSync(path.join(frozen, "workflow.config.json"), CONFIG(p.lang));
   const main = p.g("rev-parse", "HEAD");

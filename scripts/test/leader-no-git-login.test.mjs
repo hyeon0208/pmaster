@@ -216,6 +216,7 @@ async function oneRun(vars) {
     const frozen = path.join(runDir, "frozen");
     exe(path.join(frozen, "scripts", "verify"), `#!/bin/bash\n${TRY}push_as verify\necho "verify: VERIFIED"\n`);
     exe(path.join(frozen, "scripts", "audit-run"), `#!/bin/bash\n${TRY}push_as audit\n`);
+    exe(path.join(frozen, "scripts", "check-secrets"), "#!/bin/bash\nexit 0\n");
     exe(path.join(frozen, "scripts", "worktree-deps"), `#!/bin/bash\n${TRY}push_as install\n`);
     writeFileSync(path.join(frozen, "workflow.config.json"), CONFIG);
     const main = g("rev-parse", "HEAD");

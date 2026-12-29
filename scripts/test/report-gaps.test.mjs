@@ -111,6 +111,7 @@ function runnerFor(tasks, play, { job = BASE } = {}) {
   const frozen = path.join(tempDir("rg-frozen-"), "frozen");
   exe(path.join(frozen, "scripts", "verify"), `#!/bin/bash\n[ -f "${logs}/verify-fails" ] && { echo "verify: NOT VERIFIED"; exit 1; }\necho "verify: VERIFIED"\n`);
   exe(path.join(frozen, "scripts", "audit-run"), `#!/bin/bash\n[ -f "${logs}/audit" ] || exit 0\ncat "${logs}/audit"\nexit 1\n`);
+  exe(path.join(frozen, "scripts", "check-secrets"), "#!/bin/bash\nexit 0\n");
   exe(path.join(frozen, "scripts", "worktree-deps"), "#!/bin/bash\nexit 0\n");
   writeFileSync(path.join(frozen, "workflow.config.json"), CONFIG);
   const main = g("rev-parse", "HEAD");

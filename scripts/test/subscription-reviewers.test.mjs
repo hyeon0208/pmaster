@@ -656,7 +656,7 @@ exit 0
 `);
   exe(path.join(fake.bin, "claude"), `#!/bin/bash\nprintf '%s\\n' "$(cat)" >> "${path.join(fake.bin, "claude-prompts")}"\necho '{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":${FOUND}}'\n`);
   const frozen = path.join(tempDir("sub-frozen-"), "frozen");
-  for (const f of ["verify", "audit-run", "worktree-deps"]) exe(path.join(frozen, "scripts", f), "#!/bin/bash\necho 'verify: VERIFIED'\n");
+  for (const f of ["verify", "audit-run", "worktree-deps", "check-secrets"]) exe(path.join(frozen, "scripts", f), "#!/bin/bash\necho 'verify: VERIFIED'\n");
   writeFileSync(path.join(frozen, "workflow.config.json"), text);
   const tasks = ids.map((id) => ({ id, title: `task ${id}`, why: "", depends: [], status: "todo", shas: [] }));
   const run = { id: RUN, status: "running", words: "the person's request", reviewers: "3", lang: "en", codex, tasks, merged: [], autoMerge: true, mainCi: "success", mainSha: g("rev-parse", "HEAD"), mainAt: Date.now(), repo: "o/r", frozenDir: frozen, frozenHash: hashDir(frozen), startedAt: new Date().toISOString() };

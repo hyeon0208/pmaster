@@ -105,6 +105,7 @@ function runnerFor(p, tasks, play, { run: more = {}, during = "" } = {}) {
   const enough = `[ "$(wc -l < "${logs}/checked")" -lt 4 ] || echo "x end of the test" > "${paths(stateDir(p.dir)).stop}"`;
   exe(path.join(frozen, "scripts", "verify"), `#!/bin/bash\necho "$*" >> "${logs}/verify"\ngit rev-parse HEAD >> "${logs}/checked"\n${enough}\n${during}\necho "verify: VERIFIED"\n`);
   exe(path.join(frozen, "scripts", "audit-run"), `#!/bin/bash\necho "$*" >> "${logs}/audit"\n`);
+  exe(path.join(frozen, "scripts", "check-secrets"), "#!/bin/bash\nexit 0\n");
   exe(path.join(frozen, "scripts", "worktree-deps"), "#!/bin/bash\n");
   // autoMerge off: the merge gate sends back whatever the leader did, so no test depends on a merge.
   const run = { id: RUN, status: "running", words: "w", reviewers: "1", lang: "en", tasks, merged: [], autoMerge: false, mainCi: "success", repo: "o/r", frozenDir: frozen, frozenHash: hashDir(frozen), ...more };

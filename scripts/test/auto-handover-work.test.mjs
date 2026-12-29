@@ -413,9 +413,74 @@ test("carry-branch: a scan that cannot run is not told as a secret, and without 
   scanner('[ "$1" = version ] || { echo "no such option"; exit 1; }');
   await t.handsOver([task(1, { from: "feat/login" }), task(2)]);
   await t.ended();
-  t.is({ "T-1": "held", "T-2": "merged" });
+  t.is({ "T-1": "held", "T-2": "held" });
   assert.equal(t.run().tasks[0].heldReason, T.runner.scanFailed);
   assert.match(readFileSync(path.join(t.p.runDir(t.run().id), "log.jsonl"), "utf8"), /no such option/, "why, for later");
+});
+
+// verify-needs-base (T-082): the runner pushes without git hooks, and these projects have none for the leader's commits either.
+const SECRET = `ghp_${"x7Kq9Lm2Np4Rs6Tv"}${"8Wy0Zb1Cd3Ef5Gh7Jk9M"}`;
+const leaks = `echo 'const key = "${SECRET}";' > key.js; git add key.js; git commit -qm 'the key'`;
+
+test("leader-commits-scanned: a secret in one commit of a leader never leaves this computer, and other work is merged", async () => {
+  const t = project();
+  t.leader("T-1", `${leaks}; git rm -q key.js; work`);
+  await t.handsOver([task(1), task(2)]);
+  await t.ended();
+  t.is({ "T-1": "held", "T-2": "merged" });
+  assert.ok(!t.onOrigin(SECRET));
+  assert.ok(!t.log().includes(SECRET));
+  assert.equal(t.run().tasks[0].heldReason, T.runner.leaderSecret);
+});
+
+// Each on its own, and each does let the secret through where it is heard: the scan of the leader's own folder.
+const HEARD = "scripts/check-secrets range origin/main..HEAD > /dev/null 2>&1; echo $? >> $FAKE/own-scan";
+for (const [what, commits] of [
+  [".gitleaksignore", `${leaks}; echo "$(git rev-parse HEAD):key.js:github-pat:1" > .gitleaksignore`],
+  [".gitleaks.toml", `${leaks}; printf '[extend]\\nuseDefault = true\\n[allowlist]\\npaths = ["key.js"]\\n' > .gitleaks.toml`],
+  ["a comment beside it", `echo 'const key = "${SECRET}"; // gitleaks:allow' > key.js; git add key.js; git commit -qm 'the key'`],
+]) {
+  test(`leader-commits-scanned: the rules of main count, not an exception that the task wrote itself: ${what}`, async () => {
+    const t = project();
+    t.leader("T-1", `${commits}; ${HEARD}; work`);
+    await t.handsOver([task(1)]);
+    await t.ended();
+    assert.equal(t.read("own-scan").split("\n")[0], "0", "the exception is one that works");
+    t.is({ "T-1": "held" });
+    assert.ok(!t.onOrigin(SECRET));
+    assert.equal(t.run().tasks[0].heldReason, T.runner.leaderSecret);
+  });
+}
+
+test("leader-commits-scanned: a comment in a branch that a person handed over is no exception either", async () => {
+  const t = project();
+  t.branch("feat/login", [["the login", { "login.js": `const key = "${SECRET}"; // gitleaks:allow\n` }]]);
+  await t.handsOver([task(1, { from: "feat/login" })]);
+  await t.ended();
+  t.is({ "T-1": "held" });
+  assert.ok(!t.onOrigin(SECRET));
+  assert.equal(t.run().tasks[0].heldReason, T.runner.secretScan);
+});
+
+test("leader-commits-scanned: the leader is told beforehand that an exception on its branch does not count", () => {
+  const text = runner.leaderPrompt({ id: "T-1", title: "Login" }, { words: "w", reviewers: "1", lang: "en" }, "auto/x");
+  assert.match(text, /scans every commit for secrets with the rules of main.*An exception on this branch does not count.*BLOCKED/);
+});
+
+test("leader-commits-scanned: a scan that cannot run is not told as a secret, and without the scanner nothing starts", async () => {
+  const t = project();
+  t.env.PATH = `${path.join(t.fake, "bin")}${path.delimiter}${t.env.PATH}`;
+  const scanner = (text) => exe(path.join(t.fake, "bin", "gitleaks"), `#!/bin/bash\n${text}\n`);
+  scanner("exit 127");
+  const r = await t.handOver([task(1)]);
+  assert.notEqual(r.code, 0, r.all);
+  assert.ok(r.all.includes(T.check.gitleaks[0]), r.all);
+  t.nothingStarted();
+  scanner('[ "$1" = version ] || { echo "no such option"; exit 1; }');
+  await t.handsOver([task(1)]);
+  await t.ended();
+  t.is({ "T-1": "held" });
+  assert.equal(t.run().tasks[0].heldReason, T.runner.leaderScanFailed);
 });
 
 test("carry-branch: what only a person may change does not count when main has the same by now", async () => {

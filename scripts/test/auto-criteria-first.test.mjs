@@ -75,7 +75,7 @@ function runnerFor({ dir }, { verdict = "NOT VERIFIED" } = {}) {
   const frozen = path.join(tmp("acf-frozen-"), "frozen");
   const mark = path.join(tmp("acf-mark-"), "verify-ran");
   exe(path.join(frozen, "scripts", "verify"), `#!/bin/bash\necho ran >> "${mark}"\necho "verify: ${verdict}"\n`);
-  for (const f of ["audit-run", "worktree-deps"]) exe(path.join(frozen, "scripts", f), "#!/bin/bash\nexit 0\n");
+  for (const f of ["audit-run", "worktree-deps", "check-secrets"]) exe(path.join(frozen, "scripts", f), "#!/bin/bash\nexit 0\n");
   const task = { id: "T-1", title: "a task", why: "", depends: [], status: "todo", shas: [] };
   const run = { id: "20261220-000000", status: "running", words: "w", reviewers: "1", lang: "en", tasks: [task], merged: [], autoMerge: true, mainCi: "success", repo: "o/r", frozenDir: frozen, frozenHash: hashDir(frozen) };
   const r = new Runner(dir, "run");

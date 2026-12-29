@@ -92,7 +92,7 @@ function runnerFor(tasks, play, { judged = true, verify = "VERIFIED" } = {}) {
   writeFileSync(path.join(logs, "ci"), PASS);
   const frozen = path.join(tmp("af-frozen-"), "frozen");
   exe(path.join(frozen, "scripts", "verify"), `#!/bin/bash\necho ran >> "${logs}/verify"\necho "verify: ${verify}"\n`);
-  for (const f of ["audit-run", "worktree-deps"]) exe(path.join(frozen, "scripts", f), "#!/bin/bash\nexit 0\n");
+  for (const f of ["audit-run", "worktree-deps", "check-secrets"]) exe(path.join(frozen, "scripts", f), "#!/bin/bash\nexit 0\n");
   writeFileSync(path.join(frozen, "workflow.config.json"), CONFIG);
   const run = { id: RUN, status: "running", words: "w", reviewers: "1", lang: "en", tasks, merged: [], autoMerge: true, mainCi: "success", mainSha: g("rev-parse", "HEAD"), mainAt: Date.now(), repo: "o/r", frozenDir: frozen, frozenHash: hashDir(frozen) };
   const r = new Runner(dir, "resume");

@@ -172,7 +172,7 @@ exit 0
   const main = path.join(dir, "scripts", "lib", "auto", "main.mjs");
   writeFileSync(main, `${readFileSync(main, "utf8")}\n;(await import("node:fs")).writeFileSync(process.env.FAKE + "/frozen-ran", "");\n`);
   exe(path.join(dir, "scripts", "verify"), '#!/bin/bash\n[ -f "$FAKE/frozen-fails" ] && echo "verify: NOT VERIFIED" || echo "verify: VERIFIED"\n');
-  for (const f of ["audit-run", "worktree-deps"]) exe(path.join(dir, "scripts", f), "#!/bin/bash\nexit 0\n");
+  for (const f of ["audit-run", "worktree-deps", "check-secrets"]) exe(path.join(dir, "scripts", f), "#!/bin/bash\nexit 0\n");
   const put = (f, text) => { mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); writeFileSync(path.join(dir, f), text); };
   put("workflow.config.json", JSON.stringify(CONFIG));
   put(".gitignore", ".pmaster/\n");

@@ -119,7 +119,7 @@ function project({ lang = "en", git = FAST, jobs = [VERIFY, SECRETS] } = {}) {
   put(dir, "workflow.config.json", config);
   put(dir, ".gitignore", ".pmaster/\n");
   put(dir, ".github/workflows/ci.yml", `jobs:\n${jobs.map((name, i) => `  job${i}:\n    name: ${name}\n`).join("")}`);
-  for (const [f, says] of [["verify", "verify: VERIFIED"], ["audit-run", ""], ["worktree-deps", ""]]) put(dir, `scripts/${f}`, `#!/bin/bash\necho "${says}"\n`, 0o755);
+  for (const [f, says] of [["verify", "verify: VERIFIED"], ["audit-run", ""], ["worktree-deps", ""], ["check-secrets", ""]]) put(dir, `scripts/${f}`, `#!/bin/bash\necho "${says}"\n`, 0o755);
   g("add", "-A");
   g("commit", "-qm", "init");
   g("push", "-q", "origin", "HEAD:refs/heads/main");
@@ -183,6 +183,7 @@ function going(tasks, play = ({ work }) => work(), { git = FAST, jobs, ci, verif
   put(frozen, "scripts/verify", `#!/bin/bash\necho "verify: ${verify}"\n`, 0o755);
   put(frozen, "scripts/audit-run", `#!/bin/bash\nexit ${audit}\n`, 0o755);
   put(frozen, "scripts/worktree-deps", "#!/bin/bash\nexit 0\n", 0o755);
+  put(frozen, "scripts/check-secrets", "#!/bin/bash\nexit 0\n", 0o755);
   put(frozen, "workflow.config.json", p.config);
   const main = p.g("rev-parse", "HEAD");
   const run = { id: RUN, status: "running", words: "w", reviewers: "1", lang: "en", tasks, merged: [], autoMerge: true, mainCi: "success", mainSha: main, mainAt: Date.now(), startMain: main, mainChecks: [VERIFY, SECRETS], repo: "o/r", frozenDir: frozen, frozenHash: hashDir(frozen) };

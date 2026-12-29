@@ -90,6 +90,30 @@ test("a force push to main is refused even in fast (not a fast-forward, or the r
   assert.equal(prePush(({ b }) => `refs/heads/main ${b} refs/heads/main ${"f".repeat(40)}\n`, FAST, history).status, 1);
 });
 
+// verify-needs-base (T-082): what only this computer's git shows for a commit is not what the push sends.
+for (const [mark, show] of [
+  ["git replace", (run, sha, parent) => run(`git replace ${sha} $(git commit-tree ${sha}^{tree} ${parent ? `-p ${parent}` : ""} -m shown)`)],
+  [".git/info/grafts", (run, sha, parent) => run(`mkdir -p .git/info && echo "${sha} ${parent}" > .git/info/grafts`)],
+]) {
+  test(`push-real-history: ${mark} does not make a force push look like a fast-forward, nor the other way round`, () => {
+    // The variables that turn the marks off are inherited inside verify; the hook has to set them itself.
+    const { GIT_NO_REPLACE_OBJECTS, GIT_GRAFT_FILE, ...plain } = env;
+    const shown = (sha, parent) => (dir) => {
+      const shas = history(dir);
+      const run = (c) => spawnSync("bash", ["-c", c], { cwd: dir, encoding: "utf8", env: plain }).stdout.trim();
+      show(run, shas[sha], shas[parent] ?? "");
+      const seen = run(`git merge-base --is-ancestor ${parent ? shas.b : shas.a} ${shas[sha]} && echo yes || echo no`);
+      assert.equal(seen, parent ? "yes" : "no", "the mark works");
+      return shas;
+    };
+    const forced = prePush(({ b, c }) => `refs/heads/main ${c} refs/heads/main ${b}\n`, FAST, shown("c", "b"), plain);
+    assert.equal(forced.status, 1);
+    assert.match(forced.stderr, /not a fast-forward/);
+    const straight = prePush(({ a, b }) => `refs/heads/main ${b} refs/heads/main ${a}\n`, FAST, shown("b", ""), plain);
+    assert.equal(straight.status, 0, straight.stderr);
+  });
+}
+
 test("a feature branch is not refused by the branch check", () => {
   assert.doesNotMatch(prePush("refs/heads/feat/x abc refs/heads/feat/x def\n").stderr, /blocked/);
 });

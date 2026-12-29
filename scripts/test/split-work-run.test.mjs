@@ -135,6 +135,7 @@ function runnerFor(tasks, play, { p = project(), parallel = 2, lang = "en", veri
   const frozen = path.join(runDir, "frozen");
   exe(path.join(frozen, "scripts", "verify"), `#!/bin/bash\n${verify}\n`);
   exe(path.join(frozen, "scripts", "audit-run"), "#!/bin/bash\nexit 0\n");
+  exe(path.join(frozen, "scripts", "check-secrets"), "#!/bin/bash\nexit 0\n");
   exe(path.join(frozen, "scripts", "worktree-deps"), `#!/bin/bash\n${deps}\n`);
   writeFileSync(path.join(frozen, "workflow.config.json"), JSON.stringify(CONFIG(lang)));
   const run = { id: RUN, status: "running", words: "w", reviewers: "1", lang, ...(parallel && { parallel }), tasks, merged: [], autoMerge: true, mainCi: "success", mainSha: p.g("rev-parse", "HEAD"), mainAt: Date.now(), startMain: p.g("rev-parse", "HEAD"), repo: "o/r", frozenDir: frozen, frozenHash: hashDir(frozen) };

@@ -6,7 +6,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, rmSync,
 import path from "node:path";
 import { gitConfig } from "../git-config.mjs";
 import { writeAtomic } from "../state-file.mjs";
-import { git, gitEnv, resolveBase } from "./git.mjs";
+import { git, gitEnv, resolveBase, whyNoBase } from "./git.mjs";
 
 const fileOf = (root) => path.join(root, ".pmaster", "state", "last-verified.json");
 // Which verify judged: in autonomous work only the frozen copy's own result counts for its Stop hook.
@@ -74,6 +74,7 @@ export function alreadyVerified(root) {
   try {
     config = JSON.parse(readFileSync(path.join(root, "workflow.config.json"), "utf8"));
   } catch {} // defaults, as verify does
-  const { mergeBase, head } = resolveBase(root, gitConfig(config).mergeInto);
+  const { base, mergeBase, head } = resolveBase(root, gitConfig(config).mergeInto);
+  if (!base && whyNoBase(root)) return false; // a run with --base HEAD passes there without a look at what was committed
   return head === last.commit && mergeBase === last.mergeBase && contentNow(root) === last.content;
 }

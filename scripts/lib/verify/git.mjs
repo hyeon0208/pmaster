@@ -78,6 +78,18 @@ export function resolveBase(cwd, mergeInto = "main") {
   return { base: null, ref: null, mergeBase: head, head };
 }
 
+// Why the committed changes could not be compared when resolveBase found no base (verify-needs-base), with the way out. Null
+// in a repository without any commit: a new project, whose files are all still uncommitted. A branch without a commit in
+// one that has commits is not that.
+export function whyNoBase(cwd) {
+  const all = git(cwd, ["rev-list", "-n", "1", "--all"]);
+  if (!shaOf(cwd, "HEAD") && all.ok && !all.out) return null;
+  const way = git(cwd, ["rev-parse", "--is-shallow-repository"]).out === "true"
+    ? "The history of this clone is cut: run git fetch --unshallow."
+    : "Fetch or create the base branch (main, or dev where git.mergeInto says so). For one run, give --base the branch or commit this work began from. The Stop hook and scripts/land need the branch itself: when it has another name on origin, git remote set-head origin -a tells git which it is.";
+  return `no base branch has a commit in common with HEAD, so the committed changes were not compared with anything. ${way}`;
+}
+
 // The ref a caller means with --base <name> (exact-base-ref): the branch of that name, never a tag or branch that git
 // would read first. A full ref name, a commit id and HEAD stay as they are; origin/x is always origin's x. A name that
 // is no branch (a tag such as v1.0, a short id) is read by git, except main and dev: those fail when there is no branch.
@@ -92,9 +104,10 @@ export function namedBase(cwd, name) {
 const names = (out) => out.split("\0").filter(Boolean);
 
 // Files changed since the merge-base, including uncommitted and untracked ones, relative to the git top level; a moved
-// file under both its names.
+// file under both its names. Without a commit to compare with (a new project), every file that git has.
 export function changedFiles(top, mergeBase) {
-  const diff = git(top, ["diff", "--name-only", "--no-renames", "-z", mergeBase]).out;
+  const compared = git(top, ["diff", "--name-only", "--no-renames", "-z", mergeBase]);
+  const diff = compared.ok ? compared.out : git(top, ["ls-files", "--cached", "-z"]).out;
   const untracked = git(top, ["ls-files", "--others", "--exclude-standard", "-z"]).out;
   return [...new Set([...names(diff), ...names(untracked)])];
 }
