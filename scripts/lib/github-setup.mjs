@@ -3,7 +3,7 @@
 // pmx-init; a project that is on GitHub gets only the rule. Only a person runs it: what went up cannot be taken back.
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import { branchRules, checksAt } from "./auto/ci.mjs";
+import { accountOf, branchRules, checksAt, firstLine } from "./auto/ci.mjs";
 import { committedEnvFiles, isEnvFile } from "./env-files.mjs";
 import { gitConfig, needsPullRequest, protectionBody, requirePerson, withGitBlock } from "./git-config.mjs";
 
@@ -25,7 +25,6 @@ const HELPER = `credential.https://${HOST}.helper`;
 const gitThere = (cwd, ...args) => run("git", ["-c", `${HELPER}=`, "-c", `${HELPER}=!gh auth git-credential`, ...args], { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
 
 const indented = (text) => text.split("\n").map((l) => `  ${l}`).join("\n");
-const firstLine = ({ out, err }) => (err || out).split("\n")[0].replace(/^gh: /, "") || "no answer";
 const isSameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 
 // What stopped the command, with "nothing was changed" only while that is so.
@@ -258,14 +257,11 @@ function tellNext({ root, t, say }, commits) {
 
 // ---------- the command ----------
 
-// The account that gh uses on github.com: { login, scopes }. scopes: null for a token that has none. gh auth status would
-// answer for every account and host it knows.
 function whoIsIn(root, t) {
-  const user = gh(root, "api", "user", "-i", "--jq", ".login");
-  if (!user.ok && /HTTP 401|gh auth login|ENOENT/.test(user.err)) throw new Stop(`${t.noLogin}\n  gh auth login`);
-  if (!user.ok) throw new Stop(t.noAnswer(firstLine(user)));
-  const scopes = /^x-oauth-scopes:(.*)$/im.exec(user.out)?.[1].trim();
-  return { login: user.out.split("\n").at(-1), scopes: scopes ? scopes.split(",").map((x) => x.trim()) : null };
+  const account = accountOf(gh, root);
+  if (account.isLoggedOut) throw new Stop(`${t.noLogin}\n  gh auth login`);
+  if (account.said) throw new Stop(t.noAnswer(account.said));
+  return account;
 }
 
 async function setUp(c, name) {

@@ -42,7 +42,7 @@ import { changedSince, dropEarlier, dropRecord, ends, keepHolds, keepState, kept
 import { configRange, DEFAULT, parseRange, rangeText } from "../review/lineup.mjs";
 import { savedAnswer, withCodex } from "../review/subscription.mjs";
 import { configLang, TEXT, textOf } from "./text.mjs";
-import { BASE_CHECKS, branchRules, changedPaths, checksAt, ciChecksAlone, ciFailure, ciState, failedLogs, lightChange, notRun, readCi, watched } from "./ci.mjs";
+import { accountOf, BASE_CHECKS, branchRules, changedPaths, checksAt, ciChecksAlone, ciFailure, ciState, failedLogs, lightChange, notRun, readCi, watched } from "./ci.mjs";
 import { addCheck, checkNote, failedText, KEEP_CHECKS, keepCheck } from "./check-logs.mjs";
 import { handedOver, hasFinished, isOnMain, listFile, spent, stoppedSince } from "./words.mjs";
 import { appendLine, clearStop, isStopped, paths, pendingStart, readJson, readLines, repoKey, runAlive, setStop, stateDir, writeJson } from "./state.mjs";
@@ -135,9 +135,10 @@ export function readiness(root, { platform = process.platform, carries = false }
   // New work folders are made without the GitHub login (T-106), so git-lfs cannot get files that are not here yet.
   if (git(root, "grep", "-qE", "filter=lfs", "--", ".gitattributes", "**/.gitattributes").ok) add(w.lfs, null, "person");
   if (carries) add(w.gitleaks, sh("gitleaks", ["version"]).ok);
-  const auth = gh(root, "auth", "status");
-  add(w.login, auth.ok);
-  add(w.workflow, /workflow/.test(auth.out + auth.err));
+  const { login, scopes, said } = accountOf(gh, root);
+  add(said ? w.loginUnread(said) : w.login, Boolean(login));
+  if (login && scopes) add(w.workflow, scopes.includes("workflow"));
+  else if (login) add(w.workflowUntold, null, "unchecked");
   const info = repoOf(root);
   const names = checksAt(git, root, hasMain ? ORIGIN_MAIN : "HEAD");
   add(w.repo, Boolean(info));

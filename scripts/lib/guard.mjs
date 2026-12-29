@@ -284,6 +284,10 @@ export function pushAllowed(branch, cfg = {}) {
 
 // git-modes: with git.autoCommit / git.autoPush false the agent makes no commit / push; it shows the commands instead.
 const NO_COMMIT = "git.autoCommit is false: the AI does not commit. Show the commit message and the command; a person commits (scripts/land prints them)";
+const directPush = (ref) => {
+  const branch = ref.replace(/^(refs\/)?heads\//, "");
+  return ["main", "dev"].includes(branch) ? `direct push to ${branch} is not allowed through the agent (a person merges and pushes, or merges the pull request)` : null;
+};
 const NO_PUSH = "git.autoPush is false: the AI does not push or open pull requests. Show the command; a person runs it (scripts/land prints it)";
 
 // Syntax the parser does not model, where a # may not start a comment, and settings that change what # means.
@@ -786,8 +790,8 @@ function checkGit(args, ctx, depth) {
     for (const r of targets) {
       let dest = r.includes(":") ? r.split(":").pop() : r;
       if (dest === "HEAD" || dest === "@") dest = currentBranch(ctx) ?? dest;
-      dest = dest.replace(/^(refs\/)?heads\//, "");
-      if (["main", "dev"].includes(dest)) return `direct push to ${dest} is not allowed through the agent (a person merges and pushes, or merges the pull request)`;
+      const direct = directPush(dest);
+      if (direct) return direct;
     }
     if (!gitConfig(ctx.cfg).autoPush) return NO_PUSH;
     return null;
@@ -1032,37 +1036,39 @@ function judgePatch({ words: [target, file], values, checks }, ctx) {
   return remembering(() => patchWrites(files, { folders: [dir], strip, named: Boolean(target) }, ctx, "patch"));
 }
 
-// Does a gh api call write: by one of these methods or with fields, in every way gh reads them (-X PUT, -XPUT, -X=PUT, -iX PUT)?
-const apiWrites = (text, methods) => new RegExp(`(^|\\s)(-i*X|--method)[\\s=]*(${methods})|(^|\\s)(-i*f|--(raw-)?field|--input)`, "i").test(text);
-
 const unescaped = (text) => { try { return decodeURIComponent(text); } catch { return text; } };
 
 // Making a repository, showing it to everyone and deleting it are a person's (github-setup), whatever git.autoPush says:
 // the AI would do it without the secret scan and the question of the command. Looking and editing a description stay open.
-const PERSON_REPOSITORY = "making a GitHub repository, changing who sees it and deleting it are a person's: they run scripts/pmx-config github in a terminal of their own";
+const PERSON_REPOSITORY = "making a GitHub repository, changing who sees it, giving it away and deleting it are a person's: they run scripts/pmx-config github in a terminal of their own";
 const API_SHORT = { X: "method", f: "raw-field", F: "field", H: "header", q: "jq", t: "template", p: "preview" };
 const API_VALUES = new Set([...Object.values(API_SHORT), "input", "cache", "hostname"]);
 const isUnread = (word) => /[$`]/.test(word); // the shell fills it in later
 
 // The address of a gh api call without its host, query and extra slashes. A part that the shell or xargs fills in later is
-// a *: $NAME, ${…}, $(…), `…`, {}.
+// a *: $NAME, ${…}, $(…), `…`, {}, and {branch}, which gh fills in.
 function apiAddress(word) {
   let known = "";
   for (let i = 0; i < word.length; i++) {
     const end = word.startsWith("$(", i) ? closingParen(word, i + 1) : -1;
     if (end > 0) { known += "*"; i = end; } else known += word[i];
   }
-  return unescaped(known.replace(/\$\{[^}]*\}|`[^`]*`|\$\w+|\{\}/g, "*")).replace(/^https?:\/\/[^/]+/i, "").replace(/[?#].*$/, "").replace(/\/+/g, "/").replace(/^\/|\/$/g, "").toLowerCase();
+  const address = unescaped(known.replace(/\$\{[^}]*\}|`[^`]*`|\$\w+|\{(branch)?\}/g, "*")).replace(/^https?:\/\/[^/]+/i, "").replace(/[?#].*$/, "").replace(/\/+/g, "/");
+  return withoutParents(address).replace(/^\/|\/$/g, "").toLowerCase();
 }
+const withoutParents = (address) => {
+  const shorter = address.replace(/\*\/\.\.(?=\/|$)/, "*").replace(/(^|\/)(?!\.\.\/)[^/*]+\/\.\.(?:\/|$)/, "$1");
+  return shorter === address ? address : withoutParents(shorter);
+};
 
-// Can this address become that one? In address * stands for any text; in wanted + is one part of a path.
+// Can this address become that one? In address * stands for any text; in wanted + is one part of a path and # one or more.
 function couldBe(address, wanted) {
   let ends = new Set([0]); // where in wanted the text read so far may end
   for (const c of address) {
     const next = new Set();
     for (const k of ends) {
       if (c === "*") for (let to = k; to <= wanted.length; to++) next.add(to);
-      if (wanted[k] === "+" && c !== "/") next.add(k).add(k + 1);
+      if (wanted[k] === "#" || (wanted[k] === "+" && c !== "/")) next.add(k).add(k + 1);
       if (wanted[k] === c) next.add(k + 1);
     }
     ends = next;
@@ -1070,14 +1076,16 @@ function couldBe(address, wanted) {
   return ends.has(wanted.length);
 }
 
-// A gh api call as gh reads it: { path, method, fields (their names), hasInput }. The value of a flag is the next word or
+// A gh api call as gh reads it: { path, method, fields: [{ name, value }], hasInput }. The value of a flag is the next word or
 // in the same one: -X PUT, -XPUT, -X=PUT, -iXPUT, --method=PUT.
 function apiCall(args) {
   const call = { path: "", method: "", fields: [], hasInput: false };
+  let override; // the method GitHub goes by when this header is there
   const take = (name, value = "") => {
+    if (name === "header") override = /^x-http-method-override\s*:\s*(\S+)/i.exec(value)?.[1].toUpperCase() ?? override;
     if (name === "method") call.method = value.toUpperCase();
     if (name === "input") call.hasInput = true;
-    if (name === "field" || name === "raw-field") call.fields.push(value.split("=")[0]);
+    if (name === "field" || name === "raw-field") call.fields.push({ name: value.split("=")[0], value: value.slice(value.indexOf("=") + 1) });
   };
   for (let i = 0; i < args.length; i++) {
     const long = /^--([\w-]+)(?:=([\s\S]*))?$/.exec(args[i]);
@@ -1086,20 +1094,23 @@ function apiCall(args) {
     else if (short) take(API_SHORT[short[1]], short[2] || args[++i]);
     else if (!args[i].startsWith("-") && !call.path) call.path = apiAddress(args[i]);
   }
-  call.method ||= call.fields.length || call.hasInput ? "POST" : "GET";
+  call.method = override ?? (call.method || (call.fields.length || call.hasInput ? "POST" : "GET"));
   return call;
 }
 
-// command: the whole text the AI runs, where a GraphQL query that is in a variable here may be written out.
-function changesRepository(words, command = "") {
+// A GraphQL call with all that may be its query. command: the whole text the AI runs, where a query that is in a variable
+// here may be written out.
+const graphqlText = (words, command = "") => (words.some(isUnread) ? command + words.join(" ") : words.join(" "));
+
+function changesRepository(words, command) {
   const [group, verb = ""] = words.filter((w) => !w.startsWith("-"));
   if (group === "repo") return ["create", "new", "delete"].includes(verb) || isUnread(verb) || (verb === "edit" && words.some((w) => /^--visibility(=|$)/.test(w)));
   if (group !== "api") return false;
   const { path: at, method, fields, hasInput } = apiCall(words.slice(words.indexOf("api") + 1));
-  if (at === "graphql") return /\b(create|cloneTemplate|delete)Repository\b/.test(words.some(isUnread) ? command + words.join(" ") : words.join(" "));
+  if (at === "graphql") return /\b(create|cloneTemplate|delete)Repository\b/.test(graphqlText(words, command));
   if (["GET", "HEAD"].includes(method)) return false;
-  const has = (names) => fields.some((name) => names.includes(name));
-  const mayHaveAny = hasInput || fields.some(isUnread);
+  const has = (names) => fields.some(({ name }) => names.includes(name));
+  const mayHaveAny = hasInput || fields.some(({ name }) => isUnread(name));
   // Making one. An address that only may be such a place counts when a new repository's name may be in the call.
   if (/^(user\/repos|orgs\/[^/]+\/repos|(repos\/[^/]+|repositories)\/[^/]+\/generate)$/.test(at)) return true;
   const mayMake = ["user/repos", "orgs/+/repos"].some((x) => couldBe(at, x)) || (at.endsWith("/generate") && ["repos/+/+/generate", "repositories/+/generate"].some((x) => couldBe(at, x)));
@@ -1111,6 +1122,119 @@ function changesRepository(words, command = "") {
   return mayHaveAny && !isBelow;
 }
 
+// github-tools-follow-git: what the AI may write on GitHub follows the git settings, whichever tool it uses. Each write is
+// one of these kinds, and the tables below say which tool, command, address and GraphQL mutation is which kind.
+const pushOff = (ctx) => (gitConfig(ctx.cfg).autoPush ? null : NO_PUSH);
+const GITHUB_WRITES = {
+  merge: () => "merging on GitHub is not allowed (the user merges)",
+  protection: () => "changing branch protection on GitHub is not allowed; the user changes it",
+  person: () => PERSON_REPOSITORY,
+  gist: () => "a gist goes up without the secret scan; the user makes it",
+  alias: () => "a gh alias hides the command it stands for from this check; write the command out (the user makes aliases)",
+  file: (ctx) => pushOff(ctx) ?? "writing a file or a commit on GitHub itself skips the secret scan of the pre-push hook; commit here and use git push",
+  unnamedBranch: (ctx) => pushOff(ctx) ?? "this changes a branch on GitHub that may be main or dev; merge or rename it here and use git push",
+  pull: pushOff,
+  // refs: the branches the call makes, moves or deletes, as far as it can be read.
+  branch(ctx, { refs = [], isForced = false }) {
+    if (refs.some((ref) => /pmx-auto/i.test(ref))) return OWN_RECORD;
+    const direct = pushOff(ctx) ?? refs.map(directPush).find(Boolean);
+    if (direct) return direct;
+    if (isForced) return "force push is not allowed";
+    return refs.length && !refs.some((ref) => /[*$`@{]/.test(ref)) ? null : "the branch this writes on GitHub cannot be read and may be main or dev; write its name out or use git push";
+  },
+};
+
+const MCP_WRITES = {
+  merge_pull_request: "merge", enable_pull_request_auto_merge: "merge", push_files: "file", create_or_update_file: "file", delete_file: "file", create_gist: "gist", update_gist: "gist",
+  create_branch: "branch", update_pull_request_branch: "unnamedBranch", create_pull_request: "pull", create_pull_request_with_copilot: "pull", assign_copilot_to_issue: "pull",
+};
+// Another server may have a tool of the same name (delete_file): it counts when the server is GitHub's or the call names a repository.
+function checkMcpGithub(name, input, ctx) {
+  const [, server = "", tool = ""] = /^mcp__(.+)__(.+)$/.exec(name) ?? [];
+  if (!Object.hasOwn(MCP_WRITES, tool) || !(/github/i.test(server) || (input.owner && input.repo))) return null;
+  return GITHUB_WRITES[MCP_WRITES[tool]](ctx, { refs: [input.branch].filter(Boolean) });
+}
+
+const GH_WRITES = {
+  pr: { create: "pull", new: "pull", revert: "pull", "update-branch": "unnamedBranch" },
+  issue: { develop: "pull" },
+  gist: { create: "gist", new: "gist", edit: "gist" },
+  alias: { set: "alias", import: "alias" },
+  ...Object.fromEntries(["agent-task", "agent-tasks", "agent", "agents"].map((group) => [group, { create: "pull" }])),
+};
+function ghWrite(group, verb, rest) {
+  if (group === "issue" && rest.some((w) => ["--list", "-l"].includes(w))) return undefined;
+  if (group !== "repo" || verb !== "sync") return GH_WRITES[group]?.[verb];
+  // Without a repository it only brings the local one up to date.
+  return rest.some((w, i) => !w.startsWith("-") && !/^(-[bs]|--(branch|source))$/.test(rest[i - 1])) ? "unnamedBranch" : undefined;
+}
+
+const GRAPHQL_WRITES = [
+  ["merge", /\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch)\b/],
+  ["protection", /\b(create|update|delete)(BranchProtectionRule|RepositoryRuleset)\b/],
+  ["file", /\bcreateCommitOnBranch\b/],
+  ["unnamedBranch", /\b(updateRefs?|deleteRef|updatePullRequestBranch)\b/],
+  ["branch", /\bcreateRef\b/],
+  ["pull", /\b(createPullRequest|revertPullRequest|createLinkedBranch)\b/],
+];
+function checkGraphql(text, ctx) {
+  if (/refs\S*pmx-auto/i.test(unescaped(text))) return OWN_RECORD;
+  // createRef takes a full name, refs/heads/…, in the query or in a variable of it. One that is not there is one we cannot read.
+  const refs = [...text.matchAll(/(?:\bname\s*:\s*\\?"|=)(refs\/[^\s'"\\]+)/g)].map((m) => m[1]);
+  if (refs.length < (text.match(/\bcreateRef\b/g) ?? []).length) refs.push("*");
+  for (const [kind, mutation] of GRAPHQL_WRITES) {
+    const why = mutation.test(text) && GITHUB_WRITES[kind](ctx, { refs });
+    if (why) return why;
+  }
+  return null;
+}
+
+// Addresses of gh api that write, the first that fits counts. at: below a repository, or from the start with a /; isDeep:
+// all that is below it too; name: the part that must be written out for an address the shell fills in to count, unless a
+// field only this write has (tell) is there; open: these calls pass.
+const API_WRITES = [
+  { kind: "merge", at: "pulls/+/merge", name: "merge", tell: "merge_method" },
+  { kind: "merge", at: "merges", name: "merges", tell: "head" },
+  { kind: "protection", at: "branches/#/protection", name: "protection", isDeep: true },
+  ...["rulesets", "/orgs/+/rulesets", "/enterprises/+/rulesets"].map((at) => ({ kind: "protection", at, name: "rulesets", isDeep: true })),
+  { kind: "person", at: "transfer", name: "transfer" },
+  { kind: "file", at: "contents", name: "contents", tell: "content", isDeep: true },
+  ...["git/blobs", "git/trees", "git/commits", "git/tags"].map((at) => ({ kind: "file", at, name: at, isDeep: true })),
+  { kind: "branch", at: "git/refs", name: "git/refs", tell: "sha", isDeep: true },
+  { kind: "unnamedBranch", at: "pulls/+/update-branch", name: "update-branch" },
+  { kind: "unnamedBranch", at: "merge-upstream", name: "merge-upstream" },
+  { kind: "unnamedBranch", at: "branches/#/rename", name: "rename" },
+  ...["pulls/+/comments", "pulls/comments"].map((at) => ({ kind: "open", at, name: "comments", isDeep: true })),
+  { kind: "pull", at: "pulls", name: "pulls", isDeep: true, isDeleteOpen: true },
+  ...["/gists", "/gists/+"].map((at) => ({ kind: "gist", at, name: "gists", isDeleteOpen: true })),
+];
+function isAt({ at, name, tell, isDeep, isDeleteOpen }, { path: address, method, fields }) {
+  if (isDeleteOpen && method === "DELETE") return false;
+  const isNamed = `/${address.replaceAll("*", "/")}/`.includes(`/${name}/`) || (address.includes("*") && fields.some((field) => field.name === tell));
+  if (!isNamed) return false;
+  const wanted = at.startsWith("/") ? [at.slice(1)] : [`repos/+/+/${at}`, `repositories/+/${at}`];
+  const parts = address.split("/");
+  const starts = isDeep ? parts.map((_, i) => parts.slice(0, i + 1).join("/")) : [address];
+  return starts.some((start) => wanted.some((x) => couldBe(start, x)));
+}
+
+function checkGhApi(words, ctx) {
+  const call = apiCall(words.slice(words.indexOf("api") + 1));
+  const { path: address, method, fields, hasInput } = call;
+  if (address === "graphql") return checkGraphql(graphqlText(words, ctx.command), ctx);
+  const query = address.includes("*") && fields.some(({ name }) => name === "query") && checkGraphql(graphqlText(words, ctx.command), ctx);
+  if (query) return query;
+  if (["GET", "HEAD"].includes(method)) return null;
+  const { kind } = API_WRITES.find((write) => isAt(write, call)) ?? { kind: "open" };
+  if (kind === "open") return null;
+  const isHidden = hasInput || fields.some(({ name }) => isUnread(name)); // what else it says cannot be read
+  const why = GITHUB_WRITES[kind](ctx, {
+    refs: [/git\/refs\/(.+)$/.exec(address)?.[1], ...fields.filter(({ name }) => name === "ref").map(({ value }) => value), isHidden && "*"].filter(Boolean),
+    isForced: fields.some(({ name, value }) => name === "force" && value !== "false"),
+  });
+  return why && address.includes("*") ? `${why}. Part of the address is filled in later: if it is another place, write it out` : why;
+}
+
 function checkGh(args, ctx) {
   let i = 0;
   const words = [];
@@ -1119,22 +1243,12 @@ function checkGh(args, ctx) {
     else if (args[i].startsWith("--repo=")) i++;
     else words.push(args[i++]);
   }
-  if (changesRepository(words, ctx.command)) return PERSON_REPOSITORY;
-  if (words[0] === "pr" && words[1] === "merge") return "gh pr merge is not allowed (the user merges)";
-  if (words[0] === "pr" && words[1] === "create" && !gitConfig(ctx.cfg).autoPush) return NO_PUSH;
-  // Opening a pull request or writing refs through the API is a push too.
-  if (words[0] === "api" && !gitConfig(ctx.cfg).autoPush) {
-    const text = words.slice(1).join(" ");
-    if (/\/(pulls|git\/refs|git\/commits|contents)(\/|\s|$)/.test(text) && apiWrites(text, "POST|PUT|PATCH")) return NO_PUSH;
-  }
-  if (words[0] === "api") {
-    const text = words.slice(1).join(" ");
-    if (/\/merges?(\/|\s|$)|mergePullRequest|enablePullRequestAutoMerge/.test(text)) return "merging through gh api is not allowed (the user merges)";
-    const writes = apiWrites(text, "DELETE|PUT|PATCH|POST");
-    if (writes && /git\/refs|graphql/i.test(text) && /refs\S*pmx-auto/i.test(unescaped(text))) return OWN_RECORD;
-    if (/\/protection(\/|\s|$)|\/rulesets/.test(text) && writes) return "changing branch protection through gh api is not allowed";
-  }
-  return null;
+  const [group, verb] = words.filter((w) => !w.startsWith("-"));
+  if (group === "pr" && verb === "merge") return "gh pr merge is not allowed (the user merges)";
+  const kind = ghWrite(group, verb, words.slice(words.indexOf(verb) + 1));
+  const why = group === "api" ? checkGhApi(words, ctx) : kind && GITHUB_WRITES[kind](ctx, {});
+  if (why) return why;
+  return changesRepository(words, ctx.command) ? PERSON_REPOSITORY : null;
 }
 
 // autonomous-work. The runner alone starts runs and merges; with git.autoMerge on, the AI may not open or drive a
@@ -1684,6 +1798,8 @@ export function decide(input, ctx) {
   const ti = input.tool_input ?? {};
   if (name === "Bash") return checkBash(ti.command ?? "", { ...ctx, command: ti.command, handover: Boolean(handoverCommand(ti.command)) });
   if (/^mcp__.+__create_repository$/.test(name)) return PERSON_REPOSITORY;
+  const onGithub = checkMcpGithub(name, ti, ctx);
+  if (onGithub) return onGithub;
   // adopt-followup: the agent neither reads nor writes .env files (secrets would reach the transcript); examples stay open.
   const env = envToolBlock(name, ti, ctx, PATH_FIELDS);
   if (env) return `${name} on a .env file (${env}) is not allowed (secrets); a person edits it, the agent uses .env.example`;

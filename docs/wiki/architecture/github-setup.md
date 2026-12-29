@@ -1,7 +1,8 @@
 ---
-description: scripts/pmx-config github가 GitHub 저장소를 만들고 main을 올리고 보호 규칙을 거는 법: 상태마다 하는 일, 규칙을 바꾸는 때, AI를 막는 것
+description: scripts/pmx-config github가 GitHub 저장소를 만들고 main을 올리고 보호 규칙을 거는 법과, guard가 AI의 GitHub 쓰기(MCP, gh, gh api)를 git 설정에 맞추는 법
 paths:
   - scripts/lib/github-setup.mjs
+  - scripts/lib/guard.mjs
 ---
 # GitHub에 올리고 규칙 걸기
 
@@ -24,25 +25,46 @@ flowchart TD
 - 이미 있는 규칙에 필수 검사가 하나만 있으면 빠진 검사의 이름을 알린다(`branchRules`의 `contexts`).
 - 비밀 값 검사에는 커밋 번호를 준다. 없는 브랜치 이름을 주면 0개를 검사하고 통과한다.
 - 올리기 전에는 어느 길이든 `tellUpload`가 올라갈 브랜치, 커밋에 있는 모든 `.env` 파일(뒤에 지운 것도), 남이 볼 수 있는 곳이면 이메일을 보인다. 검사는 보통의 비밀번호를 알아보지 못한다.
-- 로그인과 권한은 `gh api user`의 답으로 본다. `gh auth status`는 쓰지 않는 계정이나 다른 서버의 로그인이 만료되어도 실패한다.
+- 로그인과 권한은 `gh api user`의 답으로 본다(`auto/ci.mjs`의 `accountOf`, `scripts/pmx-auto check`도 씀). `gh auth status`는 쓰지 않는 계정이나 다른 서버의 로그인이 만료되어도 실패한다.
 - github.com만 된다. ssh 설정에서 github.com에 붙인 다른 이름은 `ssh -G`로 알아본다.
-- `ai`, `auto`처럼 사람만 친다. guard는 AI가 이 명령을 치는 것과, `git.autoPush`와 상관없이 저장소 만들기·공개 범위 바꾸기·지우기(`gh repo`, `gh api`, GitHub MCP의 `create_repository`)를 막는다(`guard.mjs`의 `changesRepository`). `gh api`는 글에서 낱말을 찾지 않고 `gh`처럼 인자를 읽어(`apiCall`) 주소, 방법, 필드 이름으로 판단한다: 이름이나 설명에 든 낱말로 판단이 바뀌지 않게 한다.
+- `ai`, `auto`처럼 사람만 친다. guard는 AI가 이 명령을 치는 것과, `git.autoPush`와 상관없이 저장소 만들기·공개 범위 바꾸기·다른 주인에게 넘기기·지우기(`gh repo`, `gh api`, GitHub MCP의 `create_repository`)를 막는다(`guard.mjs`의 `changesRepository`). `gh api`는 글에서 낱말을 찾지 않고 `gh`처럼 인자를 읽어(`apiCall`) 주소, 방법, 필드 이름으로 판단한다: 이름이나 설명에 든 낱말로 판단이 바뀌지 않게 한다.
   - 주소에 셸이나 xargs가 나중에 채우는 부분(`$REPO`, `$(…)`, `{}`)이 있으면 그 자리에 무엇이든 올 수 있다고 보고(`apiAddress`, `couldBe`), 저장소 자신의 주소가 될 수 있으면 같은 규칙을 쓴다. `repos/$REPO/issues`처럼 그 아래 것을 다루는 호출은 막지 않는다.
-- `scripts/pmx-init --github`는 비밀 값 검사도 질문도 없이 올리는 옛 길이다. Claude Code 안에서는 아무것도 만들기 전에 거절하고, `/pmx-start`도 쓰지 않는다.
+- GitHub에 올리는 길은 이 명령 하나다. `scripts/pmx-init --github`는 없앴고, 치면 아무것도 만들지 않고 이 명령을 알린다.
 - 저장소를 만든 뒤에 멈추면 "바꾼 것은 없습니다"를 붙이지 않는다(`stopped`).
 
 왜 이렇게 했는지는 `docs/adr/0056-one-command-puts-a-project-on-github.md`.
+
+## AI가 GitHub에 쓰는 것 (T-233, `docs/adr/0063`)
+
+어느 도구로 하든 같은 일은 같은 규칙을 따른다. 규칙은 `guard.mjs`의 `GITHUB_WRITES` 하나이고, 어느 호출이 어느 일인지는 도구마다 표가 있다: `MCP_WRITES`(MCP), `GH_WRITES`(`gh`), `API_WRITES`(`gh api`의 주소), `GRAPHQL_WRITES`(mutation).
+
+| 일 | 판정 |
+|---|---|
+| 머지, 자동 머지 켜기, 보호 규칙 바꾸기 | 늘 막음 |
+| 파일이나 커밋을 GitHub에 바로 쓰기 | 늘 막음. pre-push의 비밀 값 검사를 지나지 않으므로 `git push`를 쓰게 함 |
+| gist 만들기와 고치기, `gh` 별칭 만들기, 저장소 넘기기 | 늘 막음. 사람이 함 |
+| 어느 브랜치에 쓰는지 호출에 없는 것(PR 브랜치 맞추기, 다른 저장소와 맞추기) | 늘 막음. `dev`일 수 있음. 로컬에서 합친 뒤 `git push` |
+| 브랜치 만들기, 옮기기, 지우기 | `git.autoPush`를 따름. 켜져 있어도 `main`, `dev`, 강제로 옮기기, 읽을 수 없는 이름은 막음 |
+| PR 열기, GitHub의 AI에게 PR 맡기기 | `git.autoPush`를 따름 |
+| 읽기, 이슈, 댓글(PR 줄 댓글 포함), 포크 | 통과 |
+
+- 새 도구나 주소는 맞는 표에 한 줄을 더한다. 글에서 낱말을 찾는 규칙을 따로 만들지 않는다: 댓글은 막고 쓰기는 지나가게 된다.
+- MCP 도구는 서버 이름에 github가 있거나 `owner`와 `repo`를 함께 받을 때만 본다. 파일 도구에도 `delete_file`이 있다.
+- 셸이 나중에 채우는 주소는 남은 글에 그 일의 이름(`name`)이 있거나, 그 일에만 쓰는 필드(`tell`)가 있을 때 막는다. 그래서 주소를 통째로 변수에 담은 댓글은 통과한다.
+- 자율 작업의 리더 세션은 `git.autoPush`가 false로 읽힌다(`contextFor`).
 
 ## 한계
 
 - GitHub Enterprise Server의 주소는 GitHub가 아니라고 거절한다.
 - 비밀 값 검사는 커밋 메시지와 `committedEnvFiles`를 보지 않는다. 뒤의 것은 올리기 전에 이름을 보인다: 프로젝트가 일부러 커밋하기로 한 파일이라 pre-commit, pre-push, CI의 검사도 보지 않는다.
 - 강제 push와 삭제만 막는 규칙은 누가 걸었는지 알 수 없다. 바꿔도 그 두 가지는 그대로 막는다.
-- guard는 명령 글만 읽는다. 파일로 넘긴 GraphQL이나 AI가 만든 프로그램은 보지 못한다.
+- guard는 명령 글만 읽는다. 파일로 넘긴 GraphQL이나 AI가 만든 프로그램은 보지 못하고, GitHub의 AI에게 일을 맡기는 모든 길을 보지도 않는다. 그 겹 뒤에는 GitHub의 보호 규칙이 있어야 한다.
+- 릴리즈, PR 고치기와 닫기, 리뷰와 승인은 위 표에 없다: push와 PR 열기의 일이 아니라 따로 정할 정책이다.
 
 ## 확인하지 않은 것
 
 - `scripts/pmx-config github`는 가짜 `gh`와 `ssh`로만 확인했다. 실제 GitHub의 답, https로 올리기, main과 dev를 함께 올렸을 때 GitHub가 고르는 기본 브랜치는 보지 않았다.
+- GitHub MCP 도구의 이름과 인자는 공식 서버의 문서로만 확인했다. 실제 서버로 막히는 것은 보지 않았다.
 - en·zh 글은 원어민이 확인하지 않았다.
 
-원본: `product/features/github-setup/intent.md`
+원본: `product/features/github-setup/intent.md`, `product/features/github-tools-follow-git/intent.md`

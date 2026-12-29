@@ -35,7 +35,7 @@
 - [자율 작업: 시작과 알림](architecture/autonomous-start.md): 자율 작업의 시작과 끝: 시작 승인, 말로 맡기기, main 보호 규칙 확인, 끝을 알리기, 사람에게 보이는 글의 언어와 PR 본문
 - [Claude Code의 동작을 시험한 기록](architecture/claude-code-behavior.md): pmaster가 기대는 Claude Code의 hook·스킬 동작을 시험한 결과. 2026-12-01에 2.1.333에서 확인했고, 그 뒤로는 일부만 다시 시험했다
 - [디자인 캔버스](architecture/design-canvas.md): 디자인 캔버스가 화면을 흐름대로 보여 주는 법, 디자인 승인과 화면 코드를 막는 때, 새 시안이 지금 화면이 되는 때, 검사하는 것
-- [GitHub에 올리고 규칙 걸기](architecture/github-setup.md): scripts/pmx-config github가 GitHub 저장소를 만들고 main을 올리고 보호 규칙을 거는 법: 상태마다 하는 일, 규칙을 바꾸는 때, AI를 막는 것
+- [GitHub에 올리고 규칙 걸기](architecture/github-setup.md): scripts/pmx-config github가 GitHub 저장소를 만들고 main을 올리고 보호 규칙을 거는 법과, guard가 AI의 GitHub 쓰기(MCP, gh, gh api)를 git 설정에 맞추는 법
 - [새 버전 가져오기의 안전장치](architecture/pmx-update-safety.md): pmaster 새 버전을 가져올 때의 안전장치: 태그 서명 확인, 약해지는 변경, 누가 반영하나, 준비 worktree의 보호, 원본의 자리
 - [pmaster 새 버전 가져오기(pmx-update)](architecture/pmx-update.md): 연결한 프로젝트가 pmaster 새 버전을 가져오는 법(/pmx-update): 흐름, 파일 종류마다 하는 일, 설치 기록, 기준 내용, 새 버전 알림
 - [보호 파일 변경 허락 창](architecture/protected-approval.md): AI가 보호 파일을 고칠 때 Claude Code 허락 창으로 묻는 법, 늘 막는 것, 보호 경로의 표와 ⚠ 목록
@@ -112,6 +112,7 @@
 | [0060 핵심과 연결 분리 구조에서 핵심은 허용한 것만 가져다 쓴다](../adr/0060-core-apart-from-its-links.md) | Read when you wonder what the core of a hexagonal project may import and why, why ErrorCode has no HTTP status there, or why it has a JPA entity apart from the domain class. |
 | [0061 pmaster 사용법은 서비스 위키와 따로 docs/pmaster/에, 프로젝트의 언어 하나로 둔다](../adr/0061-usage-docs-apart-from-the-service-wiki.md) | Read when you wonder why how to use pmaster is in docs/pmaster/ and not in the service wiki, why a project gets it in one language and as a copy, or want to move it. |
 | [0062 배포와 패치는 그 도구가 읽는 대로 읽고, 애매하면 두 가지로 읽는다](../adr/0062-patches-and-deploys-read-as-the-tool-reads-them.md) | Read when you wonder which deploy and publish commands the guard stops, how it reads a patch given from another folder or from a pipe, why an option before a subcommand is read two ways, or want to add a deploy tool. |
+| [0063 AI가 GitHub에 쓰는 것은 어느 도구로 하든 git 설정을 따른다](../adr/0063-github-tools-follow-the-git-settings.md) | Read when you wonder why the guard refuses a GitHub MCP tool or a gh api call, why a file or a pull request branch is only updated with git push, or want to add a GitHub tool or address to its tables. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

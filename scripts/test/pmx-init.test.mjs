@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync }
 import path from "node:path";
 import { QUESTIONS, normalize, visible } from "../lib/install/answers.mjs";
 import { planFiles, stripCiMarkers } from "../lib/install/install.mjs";
-import { REQUIRED_CHECKS, githubPlan, printable, runPlan } from "../lib/install/github.mjs";
+import { REQUIRED_CHECKS, githubPlan, printable } from "../lib/install/github.mjs";
 import { choicesOf, defaultFolder, defaultIndex, projectsDir, saveProjectsDir, userConfigFile } from "../lib/install/wizard.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
@@ -244,7 +244,7 @@ test("default folder for new projects: home until set once, then kept per person
   }
 });
 
-test("--github plan: a pull request is required where needPR says so; force pushes and deletes are blocked everywhere", () => {
+test("the commands to paste: a pull request is required where needPR says so; force pushes and deletes are blocked everywhere", () => {
   const withPr = githubPlan("o/r", { ...DEFAULT, gitMode: "custom", mergeInto: "main", needPR: true, autoCommit: false, autoPush: false });
   const put = withPr.steps.filter((s) => s.args[0] === "gh");
   assert.equal(put.length, 1);
@@ -262,13 +262,12 @@ test("--github plan: a pull request is required where needPR says so; force push
   assert.equal(fastBody.allow_force_pushes, false);
   assert.equal(fastBody.allow_deletions, false);
   assert.match(fast.warnings.join(), /needPR is false: main only blocks force pushes and deletes/);
-  const calls = [];
-  const ok = runPlan(g, "/x", (cmd, args) => { calls.push([cmd, ...args].join(" ")); return { status: 0 }; });
-  assert.equal(ok, null);
-  assert.equal(calls.length, g.steps.length);
-  assert.equal(runPlan(g, "/x", () => ({ status: 1 })), 0);
-  let n = 0;
-  assert.equal(runPlan(g, "/x", () => ({ status: n++ === 2 ? 1 : 0 })), 2);
+  // The commands a person pastes, in this order: the address, each branch, then its rule. The hooks are on by then, so the first push skips them.
+  const shown = printable(g).split("\n").filter((line) => /^(git|gh) /.test(line));
+  assert.equal(shown.length, g.steps.length);
+  assert.equal(shown[0], "git remote add origin https://github.com/o/r.git");
+  assert.deepEqual(shown.slice(1, 3), ["git push --no-verify -u origin main", "git push --no-verify -u origin dev"]);
+  assert.ok(shown.slice(3).every((line) => line.startsWith("gh api -X PUT repos/o/r/branches/")), shown.join("\n"));
 });
 
 test("criteria 5 and 7: a real install commits, turns hooks on, keeps local skills out of git, prints gh commands", () => {

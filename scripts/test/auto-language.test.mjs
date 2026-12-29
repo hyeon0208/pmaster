@@ -118,7 +118,7 @@ test("hook-answers: stop, status, report, resume and the refusals are in the doc
 
 test("check-screen: the readiness check is in the docs language on every platform", () => {
   fakeBin({
-    gh: `case "$*" in\n"auth status") exit 1;;\n"repo view"*) echo '{"nameWithOwner":"o/r","defaultBranchRef":{"name":"main"}}';;\n*rules*) echo '[{"type":"pull_request","parameters":{"required_approving_review_count":1}}]';;\n*protection*) echo '{}';;\n*) echo 1;;\nesac`,
+    gh: `case "$*" in\n"api user -i"*) echo octo;;\n"repo view"*) echo '{"nameWithOwner":"o/r","defaultBranchRef":{"name":"main"}}';;\n*rules*) echo '[{"type":"pull_request","parameters":{"required_approving_review_count":1}}]';;\n*protection*) echo '{}';;\n*) echo 1;;\nesac`,
     pmset: "echo InternalBattery",
   });
   try {

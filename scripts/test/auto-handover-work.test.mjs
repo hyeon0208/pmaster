@@ -29,7 +29,7 @@ const check = (name) => JSON.stringify({ name, status: "completed", conclusion: 
 exe(path.join(bin, "gh"), `#!/bin/bash
 for last; do :; done
 case "$*" in
-  "auth status") echo "scopes: workflow" ;;
+  "api user -i"*) printf 'X-Oauth-Scopes: repo, workflow\\n\\nocto\\n' ;;
   "repo view --json nameWithOwner") echo '{"nameWithOwner":"o/r"}' ;;
   "repo view --json visibility"*) echo PRIVATE ;;
   "repo view"*) echo '{"nameWithOwner":"o/r","defaultBranchRef":{"name":"main"}}' ;;

@@ -11,6 +11,12 @@
   - A review names the files whose last commit has other content than your working folder, because a push sends the commit.
   - Files that git takes for binary, also text saved as UTF-16, are still not scanned for secrets, here and in CI.
 - `pmx-init` and `/pmx-start` now call the design step the design canvas, in all three languages, like the docs do. They still said "design page". The `design` setting and the project you get stay the same.
+- `git.autoPush` now means the same whichever tool the AI uses. While it is off, the guard refuses the GitHub MCP tools and the `gh` and `gh api` calls that make a branch, open a pull request or upload a file, as it does `git push`.
+  - Merging and changing a protection rule are refused in every form, whatever the settings say. So are writing a file or a commit on GitHub itself and making a gist, which go around the secret scan, giving a repository to another owner, and making a `gh` alias.
+  - Bringing a pull request's branch up to date on GitHub (`gh pr update-branch`) is refused too, because the call does not say which branch it writes to. The AI merges here and uses `git push`.
+  - A comment on a line of a pull request passes now, and a word in a comment no longer stops it. Reading was never meant to be stopped and passes in every form.
+  - `scripts/pmx-auto check` looks only at the GitHub account in use. An expired login of another account no longer keeps `/pmx-auto` from starting. A token that does not tell its permissions is shown with `?`.
+  - **`scripts/pmx-init --github` is gone.** It makes nothing and names `scripts/pmx-config github`, which scans for secrets and asks first.
 - `/pmx-auto` no longer counts a reviewer that could not look at the change. When every tool call that looks at the commit was refused, for example by a hook, the answer does not count and cannot close an earlier finding.
   - The seat is reviewed once more. When that one is refused too, the AI that made the change hears which calls were refused and why. If this happens in three rounds, the task is held.
   - A critical finding in such an answer still blocks the merge.

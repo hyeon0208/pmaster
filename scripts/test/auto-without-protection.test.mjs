@@ -46,7 +46,7 @@ put(bin, "gh", `#!/bin/bash
 for last; do :; done
 answer() { if [ -f "$FAKE/$1.err" ]; then cat "$FAKE/$1.err"; echo "gh: $(cat "$FAKE/$1.err")" >&2; exit 1; fi; cat "$FAKE/$1"; }
 case "$*" in
-  "auth status") echo "Token scopes: 'repo', 'workflow'" ;;
+  "api user -i"*) printf 'X-Oauth-Scopes: repo, workflow\\n\\nocto\\n' ;;
   "repo view --json nameWithOwner,defaultBranchRef") cat "$FAKE/repo" ;;
   "repo view --json nameWithOwner") echo '{"nameWithOwner":"o/r"}' ;;
   "repo view --json visibility"*) echo PRIVATE ;;

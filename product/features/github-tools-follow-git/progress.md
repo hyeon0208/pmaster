@@ -19,3 +19,9 @@ GitHub 도구(MCP, `gh`, `gh api`)도 push와 PR 설정을 따르게 한다.
 - 2026-12-29 decision: PR 승인을 막는 규칙은 넣지 않음 — push와 PR 설정의 일이 아니고 새 정책이라 사람이 정할 것 (by 자율 작업)
 - 2026-12-29 review: plan 2 reviewers, 14 findings (12 fixed)
 - 2026-12-29 approved: intent and acceptance (7 items) by 자율 작업
+- 2026-12-29 확인: 이전 세션의 `gh` 명령 1,054개를 옛 guard와 새 guard에 넣어 견줌(git.autoPush 두 값). 풀린 것 0, 새로 막힌 것 21이고 모두 PR 브랜치 맞추기(`gh pr update-branch`)
+- 2026-12-29 decision: PR 브랜치 맞추기를 늘 막는 것은 그대로 둠 — 이전에 쓰던 명령이지만 `git merge`와 `git push`로 같은 일을 하고, 막을 때 그렇게 알려 줌 (by 자율 작업)
+- 2026-12-29 decision: 로그인을 알 수 없으면 `check`에서 `workflow` 권한 줄을 내지 않음 — 까닭이 하나인데 ✗가 둘이면 할 일이 둘로 보임 (by 자율 작업)
+- 2026-12-29 self-correct: `scripts/mistakes due`에 남은 것 없음
+- 2026-12-29 확인 못 함: 실제 GitHub와 실제 GitHub MCP 서버로는 돌려 보지 않음(가짜 `gh`와 hook 입력으로만 확인)
+- 2026-12-29 확인 못 함: en·zh 글은 원어민이 보지 않음

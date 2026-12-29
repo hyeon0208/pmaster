@@ -1,6 +1,5 @@
-// pmx-init --github: first push and branch protection, matching pmaster's own protection (P16).
-// Without --github, or without a logged-in gh, the same commands are printed for a person to run.
-import { spawnSync } from "node:child_process";
+// The commands for the first push and branch protection, matching pmaster's own protection (P16). pmx-init prints them for
+// a person who makes the repository by hand; scripts/pmx-config github does all of it.
 import { needsPullRequest, protectionBody, REQUIRED_CHECKS } from "../git-config.mjs";
 import { gitBlock } from "./answers.mjs";
 
@@ -32,18 +31,4 @@ export function printable(plan) {
     if (args[0] === "git" && args[1] === "push") cmd = cmd.replace("git push", "git push --no-verify");
     return input ? `${cmd} <<'JSON'\n${input}\nJSON` : cmd;
   }).join("\n");
-}
-
-export function ghReady(run = spawnSync) {
-  const r = run("gh", ["auth", "status"], { encoding: "utf8" });
-  return !r.error && r.status === 0;
-}
-
-// Runs the plan in the project folder. run is injectable for tests. Returns null, or the index of the failing step.
-export function runPlan(plan, cwd, run = spawnSync) {
-  for (const [i, { args, input }] of plan.steps.entries()) {
-    const r = run(args[0], args.slice(1), { cwd, input, encoding: "utf8", stdio: ["pipe", "inherit", "inherit"] });
-    if (r.error || r.status !== 0) return i;
-  }
-  return null;
 }

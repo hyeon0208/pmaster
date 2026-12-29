@@ -26,7 +26,7 @@ const exe = (name, body) => {
   chmodSync(path.join(bin, name), 0o755);
 };
 exe("gh", `case "$*" in
-  "auth status") echo "scopes: workflow" ;;
+  "api user -i"*) printf 'X-Oauth-Scopes: repo, workflow\\n\\nocto\\n' ;;
   "repo view --json nameWithOwner") echo '{"nameWithOwner":"o/r"}' ;;
   "repo view"*) echo '{"nameWithOwner":"o/r","defaultBranchRef":{"name":"main"}}' ;;
   "issue create"*) echo https://example.com/o/r/issues/9 ;;

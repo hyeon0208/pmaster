@@ -107,13 +107,13 @@ test("gh-follows-git-settings: with git.autoPush on the API moves a feature bran
   const refs = "repos/octo/shop/git/refs";
   const open = [
     `gh api ${refs} -f ref=refs/heads/feat/x -f sha=1`, `gh api -X DELETE ${refs}/heads/feat/x`, graphql("createRef", 'name: "refs/heads/feat/x"'),
-    "gh pr create --fill", "gh pr new --fill", "gh agent-task create 'fix it'", "gh api repos/octo/shop/pulls -f head=feat/x -f base=main", graphql("createPullRequest"),
+    "gh pr create --fill", "gh pr new --fill", "gh agent-task create 'fix it'", "gh api repos/octo/shop/pulls -f head=feat/x -f base=main", graphql("createPullRequest"), "gh issue develop 3",
   ];
   assertPasses(open, ON);
   assertBlocked([...open, "gh pr revert 3", "gh pr -R octo/shop create --fill", "gh agent create x", graphql("revertPullRequest")], PUSH_OFF, OFF);
   assertBlocked([
     `gh api ${refs} -f ref=refs/heads/main -f sha=1`, `gh api ${refs} -fref=refs/heads/dev -fsha=1`, `gh api -X DELETE ${refs}/heads/main`, `gh api -X PATCH ${refs}/heads/dev -f sha=1`, `gh api -X DELETE ${refs}/heads%2Fmain`,
-    `gh api -X PATCH ${refs}/heads/feat/x -f sha=1 -F force=true`, `gh api ${refs} --input body.json`, `gh api ${refs} -f ref=$REF -f sha=1`, `gh api -X DELETE "${refs}/heads/$B"`,
+    `gh api -X PATCH ${refs}/heads/feat/x -f sha=1 -F force=true`, `gh api ${refs} --input body.json`, `gh api -X PATCH ${refs}/heads/feat/x --input body.json`, `gh api ${refs} -f ref=$REF -f sha=1`, `gh api -X DELETE "${refs}/heads/$B"`,
     graphql("createRef", 'name: "refs/heads/main"'), graphql("updateRef"), graphql("updateRefs"), graphql("deleteRef"),
   ], /push/, ON);
 });
@@ -126,7 +126,7 @@ test("gh-follows-git-settings: what moves a branch without saying which, and a g
   assertBlocked(moves, USE_PUSH, ON);
   assertBlocked(moves, PUSH_OFF, OFF);
   for (const git of [OFF, ON]) assertBlocked(["gh gist create a.md --public", "gh gist new a.md", "gh gist edit 1 -a a.md", "gh api gists --input body.json", "gh api -X PATCH gists/1 --input body.json"], GIST, git);
-  assertPasses(["gh repo sync", "gh gist list", "gh gist view 1", "gh api gists"], ON);
+  assertPasses(["gh repo sync", "gh repo sync -b feat/x", "gh issue develop 3 --list", "gh gist list", "gh gist view 1", "gh api gists"], ON);
 });
 
 test("gh-follows-git-settings: every gh api write that was refused before the rules moved to one table still is", () => {
@@ -142,6 +142,7 @@ test("gh-follows-git-settings: every gh api write that was refused before the ru
 test("gh-follows-git-settings: merging and changing a protection rule are refused in every form", () => {
   assertBlocked([
     ...PLACES.flatMap((at) => [`gh api -X PUT ${at("pulls/3/merge")}`, `gh api ${at("merges")} -f base=main -f head=x`]), ...WAYS.map((way) => `gh api repos/octo/shop/pulls/3/merge ${way}`),
+    "gh api -H 'X-HTTP-Method-Override: PUT' repos/octo/shop/pulls/3/merge", "gh api -X PUT repos/octo/shop/issues/../pulls/3/merge", 'gh api -X PUT "$BASE/pulls/3/merge" -f query=x',
     ...["mergePullRequest", "enablePullRequestAutoMerge", "enqueuePullRequest", "mergeBranch"].map((mutation) => graphql(mutation)), "gh pr merge 3", "gh pr --repo octo/shop merge 3", "gh pr -Rocto/shop merge 3",
   ], PERSON_MERGES, ALL_ON);
   assertBlocked([
