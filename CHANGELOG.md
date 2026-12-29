@@ -6,6 +6,11 @@
   - The server tests of a new project fail when a file is in a wrong folder or a controller, service, entity or repository is in the folder of another role, and say where to move it.
   - `workflow.config.json` keeps the choice as `structure` of the server app. It is a record: changing it later moves no code.
   - **Projects you already have stay as they are.** An update adds neither the setting nor the check, and connecting a project does not ask about it.
+- The red check of `scripts/verify` no longer copies login files, keys and local databases of your packages into its temporary folder. With npm workspaces every app counts as a package, so an app's `.npmrc`, `service-account.json` or `dev.db` came along with the build output.
+  - It copies what lies in a folder where git has no file (`dist/`), and a compiled file beside its source of the same name. A loose file beside files of git stays where it is, whatever its name, and so do files with the name of a key, a login file or a database inside those folders.
+  - Copying build output now has the limit of copying `node_modules`, 10 minutes: past it the criterion is INCONCLUSIVE and the reason names the packages. Stopping verify stops the copy at once. 30,000 small files took 1 to 3 seconds instead of 9 on a Mac.
+  - A criterion in a deep folder that needs a file that stayed behind can count as red although it passed before. verify now says so in a `note:` line with the names of the packages.
+  - Not covered: a file with an ordinary name in a folder that git does not have, such as `uploads/`, is still copied. The folder can only be read by you and is removed at the end, but it stays when verify is killed with SIGKILL (`pmx-red-*` in the temporary folder).
 - What an AI leaves unfixed after a review becomes a task in `TASKS.md` only when it really happens in normal use, and the task says when and what harm it does. Rare cases, matters of taste and other designs stay in the feature's own records, so the task list no longer grows with every review. This holds for `/pmx-review` and for autonomous work.
   - A security problem that someone can cause on purpose is written down however rare it is, as what has to be protected and never as how to break it.
   - What a person asked for is always a task.

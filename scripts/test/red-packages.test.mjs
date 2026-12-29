@@ -632,6 +632,7 @@ test("secrets-stay: a criterion that passes is not red because it needs a file t
   assert.match(of.passes.reason ?? "", /already passed/, of.passes.output);
   assert.match(of.passes.output, /with node_modules linked \(the verdict\)/);
   assert.equal(of.red.status, "pass", of.red.reason);
+  assert.deepEqual([of.passes.kept, of.red.kept], [undefined, ["packages/db"]]);
 });
 
 // For every node that starts with it: copying stuck.js takes 15 s, and who copies it writes down its process.
@@ -717,4 +718,15 @@ test("kept-told: verify says that a red result may come from a file of a package
   assert.equal(told.length, 1, told.join("\n"));
   assert.match(told[0], /note: .*demo\/one, demo\/two, demo\/three.*packages\/db/);
   assert.doesNotMatch(told[0], /customers|packages\/ui/);
+});
+
+test("kept-told: nothing is said where the run with links had the packages and the file", async () => {
+  const { of } = await red({
+    installed: { "frontend/node_modules/next/index.js": "\n", ...pkg("db", "index.js"), "packages/db/index.js": "\n", "packages/db/dev.db": "\n" },
+    prepare: (dir) => (write(dir, ".git/info/exclude", "*.db\n"), linkTo(dir, "frontend", "db", "packages/db")),
+    commands: { red: "echo not yet; exit 1" },
+  });
+  assert.equal(of.red.status, "pass", of.red.reason);
+  assert.match(of.red.output, /with node_modules linked/);
+  assert.equal(of.red.kept, undefined);
 });
