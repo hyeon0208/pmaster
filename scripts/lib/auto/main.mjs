@@ -279,7 +279,7 @@ export const leaderPrompt = (task, run, branch, { ci = false } = {}) => [
   "- Do not run pmx-fit and do not create or change files in product/experts/, and do not change product/GLOSSARY.md: only a person approves those sentences and words. When a new term clashes with the glossary, keep the glossary's code name; write new terms in the feature's progress.md for the person.",
   `- ${KEEP_CRITERIA}`,
   `- Reviewers: the person approved ${run.reviewers === DEFAULT ? "the default (1 reviewer, 2 or 3 for risky work)" : `the range ${run.reviewers}`} ${run.saidAt ? "by handing the work over in words" : "on the start screen"}. Write it in the feature's progress.md as \`- <date> reviewers: ${run.reviewers} (by ${textOf(run.lang).runner.author}, ${run.saidAt ? textOf(run.lang).runner.saidIt : textOf(run.lang).runner.startScreen})\`; during this run scripts/review uses this range whatever --reviewers or progress.md say.`,
-  ...(run.reviewers === DEFAULT ? ["- Risky work is seen from the paths of the changed files: code that decides a merge, login, permissions, payment, secret values, the database. When the change is risky and no path says so (a permission check inside UserService.kt, a query that deletes), also write `- <date> risky: <why>` in that progress.md, with no security details: it only adds reviewers."] : []),
+  "- Risky work is seen from the paths of the changed files: code that decides a merge, login, permissions, payment, secret values, the database. When the change is risky and no path says so (a permission check inside UserService.kt, a query that deletes), also write `- <date> risky: <why>` in that progress.md, with no security details. It never lowers the number of reviewers: it can add some where the person set no number, and it can give security an earlier seat.",
   "- Run the plan stage of pmx-review (pmx-plan step 2a) with that range; its questions for the person go to `scripts/pmx-auto decide`. Skip the code stage of pmx-review, the judge agent and scripts/land: the runner's reviewers and merge gate replace them.",
   "- In this worktree you may change protected paths (scripts/, .claude/) while this run is live, except workflow.config.json, .claude/settings*.json and .github/. If the guard still blocks something the task needs, stop with BLOCKED: <the path and why>; never copy the work to another folder to get around it.",
   `- Deploy, production database and payment keys are not available. Build what needs them as a test double that only turns on in development and tests and stops the app from starting in production, and write it in progress.md as \`- <date> ${textOf(run.lang).runner.notChecked} <what>\` (one line each, exactly this marker).`,
@@ -2334,6 +2334,14 @@ function calledFor(run, root) {
   const task = run.tasks.find((t) => t.id === here) ?? (working.length === 1 ? working[0] : undefined);
   return { task, unknown: !task && working.length > 1 };
 }
+// Why a task that a leader wants to add is not added: a person has to decide it, by the same rule as at the start (prepare).
+// null: it may be added. The title is all there is to find it by, so hidden characters go first.
+function notForLeader(root, run, title) {
+  if (!git(root, "rev-parse", "--verify", "--quiet", ORIGIN_MAIN).ok) return "origin/main is not on this computer, so nobody can tell whether a person has to decide it";
+  const [left] = splitForPerson(root, [{ title: oneLine(title.replace(/\p{Cf}/gu, "")), after: [] }]).leftOut;
+  return left ? textOf("en").start.leftOutWhy[left.why.kind](left.why.of) : null;
+}
+const refusedText = (why, run) => `pmx-auto add-task: not added: ${why}. Do not add it under another title and do not change these records. Go on without it and write what is left out, and what a person has to decide, in the feature's progress.md as \`- <date> ${textOf(run.lang).runner.notChecked} <what>\`. If the goal cannot be met without it, stop with BLOCKED: <what a person has to decide>.`;
 const FULL = "pmx-auto add-task: a run adds at most 3 tasks. Write it in TASKS.md instead.";
 // The first free number of an added task. Two leaders may ask at the same moment: only one of them can make the file.
 function takeId(dir, used) {
@@ -2350,6 +2358,15 @@ function takeId(dir, used) {
 }
 const NOT_HERE = "pmx-auto: several tasks are at work, and this folder is none of theirs. Run it in the task's own work folder.";
 
+// The tasks that a task of the list needs, from what its depends say: the numbers in each text ("T-2 (database)"), as the list
+// has them, without its own. A text that is an id of the list, or has no number, stays as it is.
+function neededBy(task, list) {
+  const ids = list.map((t) => oneLine(t.id)).filter(Boolean);
+  const listed = (number) => ids.find((id) => numberOf(id) === numberOf(number)) ?? number;
+  const found = [].concat(task.depends).map(oneLine).flatMap((text) => (ids.includes(text) ? [text] : (text.match(/\bT-\d+\b/gi) ?? [text]).map(listed)));
+  return [...new Set(found)].filter((id) => id !== oneLine(task.id));
+}
+
 // The checked task list of a file the model wrote: { tasks, leftOut, notes, reviewers, parallel, pairs, codex, data }, or
 // { error } (none: every task was left out). handover: set when a person handed the work over in words. whyNot: for each task why
 // it is not part of that, or null. there: for each task whether main has finished it. missing: why one cannot start since a
@@ -2359,7 +2376,7 @@ function planOf(root, lang, data, handover = null) {
   const list = Array.isArray(data) ? data : data.tasks;
   if (!Array.isArray(list) || !list.length || list.some((t) => !oneLine(t.title))) return fail("tasks must be a non-empty list of { id, title, why }");
   // Every text is one visible line, on the screen and in what the leader gets (start-binding).
-  const listed = list.map((t) => ({ ...t, id: oneLine(t.id) || undefined, title: oneLine(t.title), why: oneLine(t.why), depends: t.depends?.map(oneLine), dependsWhy: oneLine(t.dependsWhy), after: [].concat(t.after ?? []).map(oneLine), files: [].concat(t.files ?? []).map(oneLine), from: t.from === undefined ? undefined : { branch: oneLine(t.from) } }));
+  const listed = list.map((t) => ({ ...t, id: oneLine(t.id) || undefined, title: oneLine(t.title), why: oneLine(t.why), depends: t.depends && neededBy(t, list), dependsWhy: oneLine(t.dependsWhy), after: [].concat(t.after ?? []).map(oneLine), files: [].concat(t.files ?? []).map(oneLine), from: t.from === undefined ? undefined : { branch: oneLine(t.from) } }));
   const onMain = tasksOnMain(root);
   for (const t of listed) t.sameAsMain = t.handed ? t.handed.sameAsMain : isOnMain(root, onMain, t);
   const notes = [].concat(data.notes ?? []).map(oneLine);
@@ -2726,9 +2743,14 @@ async function main(argv, { checked = false, begun } = {}) {
     const file = path.join(p.runDir(run.id), "added.jsonl");
     const added = readLines(file);
     const ids = new Set([...added.map((a) => a.id), ...run.tasks.filter((t) => t.added && !["final-check", "main-ci"].includes(t.addedBy)).map((t) => t.id)]);
-    if (ids.size >= 3) return console.error(FULL), 1;
     const { task, unknown } = calledFor(run, root);
     if (unknown) return console.error(NOT_HERE), 1;
+    const why = notForLeader(root, run, values.title);
+    if (why) {
+      appendLine(path.join(p.runDir(run.id), "log.jsonl"), { at: new Date().toISOString(), task: task?.id, event: "task-not-added", title: values.title, why });
+      return console.error(refusedText(why, run)), 1;
+    }
+    if (ids.size >= 3) return console.error(FULL), 1;
     const id = takeId(path.join(p.runDir(run.id), "added"), ids);
     if (!id) return console.error(FULL), 1;
     appendLine(file, { id, title: values.title, why: values.why ?? "", task: task?.id, at: new Date().toISOString() });

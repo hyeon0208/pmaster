@@ -287,3 +287,14 @@ test("default-texts: the settings, skills and documents tell the new default and
   const next = read("docs/adr/0002-autonomous-review-count-from-range.md").match(/^- Status: Superseded by (\d{4})\b/m)?.[1];
   assert.ok(next && readdirSync(path.join(repo, "docs/adr")).some((f) => f.startsWith(`${next}-`)), "docs/adr/0002 names the record that replaced it");
 });
+
+test("risky-line-always: every leader hears of the risky line, also when a person set the number of reviewers", () => {
+  for (const reviewers of ["1", "2-4", "default"]) {
+    const line = leaderPrompt({ id: "T-1", title: "x" }, { reviewers, words: "all", lang: "en", tasks: [] }, "auto/x").split("\n").find((l) => l.includes("- <date> risky: <why>")) ?? "";
+    assert.match(line, /no security details/, reviewers);
+    assert.match(line, /never lowers the number of reviewers/, reviewers);
+    assert.match(line, /can add some where the person set no number/, reviewers);
+    assert.match(line, /security an earlier seat/, reviewers);
+    assert.doesNotMatch(line, /only adds reviewers/, reviewers);
+  }
+});
