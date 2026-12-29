@@ -28,8 +28,8 @@ flowchart LR
 
 | 도구 | 보고서를 받는 법 |
 |---|---|
-| node | verify가 `failures-report.mjs`를 붙인다(`withReporter`): 옵션과 파일만 있는 `node --test …` 완료 기준에는 명령에, 그런 명령 하나뿐인 `npm run …`(`test:scripts`)에는 `NODE_OPTIONS`로. 테스트는 원래의 `NODE_OPTIONS`를 받는다. 다른 꼴의 명령은 그대로 돌린다 |
-| vitest, Playwright | 설정이 `PMX_TEST_REPORTS`가 있을 때 JUnit 보고서를 더한다. 연결한 프로젝트는 스스로 더한다 |
+| node | verify가 `failures-report.mjs`를 붙인다(`withReporter`): 옵션과 파일만 있는 `node --test …` 완료 기준에는 명령에, 그런 명령 하나뿐인 `npm run …`(`test:scripts`)에는 `NODE_OPTIONS`로(`pre…`, `post…` 스크립트가 있으면 붙이지 않는다). 테스트는 원래의 `NODE_OPTIONS`를 받는다. 다른 꼴의 명령은 그대로 돌린다 |
+| vitest, Playwright | 설정이 `PMX_TEST_REPORTS`가 있을 때 JUnit 보고서를 더한다. vitest는 목록을 적으면 원래의 리포터를 쓰지 않으므로 `default`(GitHub에서는 `github-actions`도)를 함께 적는다. 빠지면 로그에 오류가 없고, 없는 패키지를 알아보지 못해 판정이 바뀐다. 연결한 프로젝트는 스스로 더한다 |
 | Gradle | `build/test-results/*/TEST-*.xml` 가운데 이 명령이 시작한 뒤에 쓰인 것. 명령을 돌린 폴더와 그 아래 두 단계까지 찾는다. verify가 Gradle 명령 둘을 동시에 돌렸으면 읽지 않는다 |
 | CI의 네 부분 | 부분마다 `part-<n>.reports/`를 함께 올리고 `suite-parts.mjs`가 읽은 뒤 지운다. 함께 올리는 로그에 없는 글은 들어 있지 않다 |
 | 그 밖 | JUnit XML을 그 폴더에 바로 쓰면 읽는다. 없으면 출력에서 고른다. TAP 출력에는 파일과 묶음도 있어 `tap.mjs`가 보고서와 같은 이름으로 읽는다. 다른 출력은 파일이나 묶음이 빠질 수 있다 |
@@ -47,7 +47,7 @@ flowchart LR
 ## 모르는 것과 한계
 
 - 이름에 포트 같은 짧은 무작위 숫자가 든 테스트는 매번 다른 서명이 되어 `maxSameFailure`에 이르지 않는다.
-- 실수 기록에서 한쪽만 파일과 묶음을 모르면 묶음과 파일 없이 테스트 이름만 견준다.
+- 실수 기록에서 한쪽만 파일과 묶음을 모르면 묶음과 파일 없이 테스트 이름만 견준다. 출력에서 고른 이름이 여럿이고 하나가 검사와 같으면 나머지도 따로 적지 않는다. 결과와 보고서에는 모두 나온다.
 - 사람이 같은 폴더에서 Gradle을 동시에 돌리면 그 결과가 섞일 수 있다.
 - 출력을 삼키는 명령(`| grep -q`)은 이름이 없고, 출력 없는 실패로 센다([0016](../../adr/0016-no-output-failure-counted-apart.md)).
 

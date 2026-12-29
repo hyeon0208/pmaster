@@ -28,3 +28,6 @@
 - 2026-12-30 review: code round 2, 8 findings (8 fixed)
 - 2026-12-30 rebase: b1669c3c 위로 옮김. `TASKS.md`와 `CHANGELOG.md`는 양쪽 줄을 모두 둠
 - 2026-12-30 남긴 것: 출력에서 고른 이름은 테스트가 남긴 글과 헷갈릴 수 있어, 실수 기록에서는 하나라도 검사와 같으면 같은 실패로 봄
+- 2026-12-30 iteration 5: 검토 3회차. vitest 설정이 원래의 리포터를 빼서 로그에 오류가 없던 것을 고침(`configDefaults.reporters`는 빈 목록이고, 목록을 적으면 기본 리포터가 빠진다고 vitest 4.1.12 문서에 있음). 세 앱의 vitest와 두 앱의 Playwright 설정을 진짜 도구로 돌리는 테스트를 더함. 옛 설정으로는 그 테스트가 실패하고, 없는 패키지는 다시 INCONCLUSIVE임
+- 2026-12-30 review: code round 3, 9 findings (7 fixed, 2 left)
+- 2026-12-30 남긴 것: fresh-3-r3-4(출력에서 고른 이름이 여럿일 때 실수 기록에서 함께 빠짐)는 정한 대로 두고 테스트로 적어 둠. fresh-3-r3-2(명령을 읽는 모듈 하나와 보고서 형식 하나로 줄이는 다른 설계)는 하지 않음: 통과를 다시 쓰는 `reuse.mjs`까지 바뀌고, Node의 JUnit 리포터는 읽지 못한 파일의 원인을 주지 않음

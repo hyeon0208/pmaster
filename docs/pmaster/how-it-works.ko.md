@@ -79,7 +79,7 @@ acceptance 항목은 하나씩 차례로 돈다. `workflow.config.json`의 `veri
 ```ts
 const reports = process.env.PMX_TEST_REPORTS
 // vitest, in "test"
-...(reports && { reporters: [...configDefaults.reporters, 'junit'], outputFile: { junit: `${reports}/vitest-${Date.now()}.xml` } }),
+...(reports && { reporters: ['default', ...(process.env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : []), 'junit'], outputFile: { junit: `${reports}/vitest-${Date.now()}.xml` } }),
 // Playwright
 reporter: [['list'], ...(reports ? [['junit', { outputFile: `${reports}/playwright-${process.pid}.xml` }] as const] : [])],
 ```

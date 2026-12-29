@@ -79,7 +79,7 @@ Failed tests are named by their file (or class) and name, in the report and in t
 ```ts
 const reports = process.env.PMX_TEST_REPORTS
 // vitest, in "test"
-...(reports && { reporters: [...configDefaults.reporters, 'junit'], outputFile: { junit: `${reports}/vitest-${Date.now()}.xml` } }),
+...(reports && { reporters: ['default', ...(process.env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : []), 'junit'], outputFile: { junit: `${reports}/vitest-${Date.now()}.xml` } }),
 // Playwright
 reporter: [['list'], ...(reports ? [['junit', { outputFile: `${reports}/playwright-${process.pid}.xml` }] as const] : [])],
 ```

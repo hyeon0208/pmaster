@@ -48,9 +48,9 @@ function filesOfPart() {
 
 const files = filesOfPart();
 const env = { ...process.env, PMX_VERIFY_SUITE_REPORT: own("jsonl"), PMX_VERIFY_SUITE_TIMES: own("times.json"), PMX_TEST_REPORTS: own("reports"), PMX_TEST_IN_TWO: "1" }; // the last: scripts/test/side-by-side.mjs
-// Without a file node --test would look for tests by itself.
 // Beside the reporters that the script names.
 const run = !command.includes("--test-reporter") ? command : command.replace("node --test ", () => `node --test --test-reporter=./scripts/lib/verify/failures-report.mjs --test-reporter-destination=stderr `);
+// Without a file node --test would look for tests by itself.
 const child = spawn("sh", ["-c", files.length ? `${run}"$@"` : "true", "sh", ...files], { stdio: ["ignore", "pipe", "pipe"], env });
 const log = createWriteStream(own("log"));
 for (const [from, to] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) {

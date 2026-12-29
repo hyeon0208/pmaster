@@ -79,7 +79,7 @@ pmaster 创建和使用的所有文档与文件（谁写、何时读、是否进
 ```ts
 const reports = process.env.PMX_TEST_REPORTS
 // vitest, in "test"
-...(reports && { reporters: [...configDefaults.reporters, 'junit'], outputFile: { junit: `${reports}/vitest-${Date.now()}.xml` } }),
+...(reports && { reporters: ['default', ...(process.env.GITHUB_ACTIONS === 'true' ? ['github-actions'] : []), 'junit'], outputFile: { junit: `${reports}/vitest-${Date.now()}.xml` } }),
 // Playwright
 reporter: [['list'], ...(reports ? [['junit', { outputFile: `${reports}/playwright-${process.pid}.xml` }] as const] : [])],
 ```

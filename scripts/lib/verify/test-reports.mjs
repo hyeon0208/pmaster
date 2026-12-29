@@ -21,16 +21,20 @@ const SPEC = "--test-reporter=spec --test-reporter-destination=stdout";
 const reporter = (url) => `--test-reporter=${url} --test-reporter-destination=stderr`;
 
 // The script behind an "npm run <name>" when it is a plain node --test: { own: whether it names reporters }. A reporter
-// without a destination of its own cannot have another beside it.
+// without a destination of its own cannot have another beside it. NODE_OPTIONS also reaches the scripts that npm runs before
+// and after this one, so there are none of them, and it names no reporter yet.
 function nodeScript(command, cwd) {
   const [, name] = /^npm run ([\w:.-]+)$/.exec(command) ?? [];
   if (!name || !process.allowedNodeEnvironmentFlags.has("--test-reporter")) return null;
-  let script;
+  if (process.env.NODE_OPTIONS?.includes("--test-reporter")) return null;
+  let scripts;
   try {
-    script = JSON.parse(readFileSync(path.join(cwd, "package.json"), "utf8")).scripts[name];
+    scripts = JSON.parse(readFileSync(path.join(cwd, "package.json"), "utf8")).scripts ?? {};
   } catch {
     return null;
   }
+  if (scripts[`pre${name}`] || scripts[`post${name}`]) return null;
+  const script = scripts[name];
   const count = (option) => script.split(option).length - 1;
   if (typeof script !== "string" || !PLAIN_NODE.test(script) || count("--test-reporter=") !== count("--test-reporter-destination=")) return null;
   return { own: script.includes("--test-reporter") };

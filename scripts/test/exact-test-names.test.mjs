@@ -1,7 +1,7 @@
 // exact-test-names (T-044): scripts/verify reads which tests failed from the report of the test tool, not from its output.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -159,6 +159,20 @@ test("reporter-harmless: an npm script that is a plain node --test keeps its rep
   const named = "--test-reporter=tap --test-reporter-destination=stdout";
   write(dir, "package.json", JSON.stringify({ scripts: { named: `node --test ${named} a.test.mjs`, plain: "node --test a.test.mjs", alone: "node --test --test-reporter=tap a.test.mjs", other: "true && node --test a.test.mjs" } }));
   write(dir, "a.test.mjs", 'import { test } from "node:test";\ntest("sees " + process.env.NODE_OPTIONS + process.env.PMX_TEST_NODE_OPTIONS + process.env.PMX_TEST_REPORTS, () => { throw new Error("x"); });\n');
+  // NODE_OPTIONS would reach what npm runs before and after the script, where a reporter may be named in a way that takes no other.
+  write(dir, "ok.test.mjs", 'import { test } from "node:test";\ntest("passes", () => {});\n');
+  const around = { scripts: { pret: "node --test --test-reporter=tap ok.test.mjs", t: "node --test ok.test.mjs", u: "node --test ok.test.mjs", postu: "node --test --test-reporter=tap ok.test.mjs" } };
+  const other = tempDir("etn-");
+  write(other, "package.json", JSON.stringify(around));
+  for (const name of ["t", "u"]) assert.deepEqual(withReporter(`npm run ${name}`, other).env, {}, name);
+  const own = process.env.NODE_OPTIONS;
+  process.env.NODE_OPTIONS = "--test-reporter=tap";
+  try {
+    assert.deepEqual(withReporter("npm run plain", dir).env, {});
+  } finally {
+    if (own === undefined) delete process.env.NODE_OPTIONS;
+    else process.env.NODE_OPTIONS = own;
+  }
   for (const name of ["alone", "other", "none"]) assert.deepEqual(withReporter(`npm run ${name}`, dir).env, {}, name);
   for (const [name, own, out] of [["named", undefined, /^not ok 1 - sees/m], ["plain", "--no-warnings", /^✖ sees/m]]) {
     const before = process.env.NODE_OPTIONS;
@@ -276,6 +290,54 @@ test("junit-exact: a report that is too large is passed over and told", async (t
   assert.deepEqual(r.names, []);
   assert.match(r.said, /a\.xml: it is too large/);
 });
+
+test("junit-exact: reports that are too large together are passed over from there on and told", async (t) => {
+  const large = (name) => GRADLE(name).replace("E at x", " ".repeat(15 * 1024 * 1024));
+  const r = await read(Object.fromEntries(["a", "b", "c", "d", "e"].map((f) => [`${f}.xml`, large(f)])), t);
+  assert.deepEqual(r.names, ["a", "b", "c", "d"].map((f) => `com.example.ItemTest > Then: ${f}`));
+  assert.match(r.said, /e\.xml: the reports are too large together/);
+});
+
+// The settings of the apps, run by the real tools in a copy: the example has the same packages as frontend.
+const REPO = path.join(import.meta.dirname, "..", "..");
+function appCopy(app, packages, files) {
+  const dir = tempDir("etn-app-");
+  for (const f of ["package.json", "tsconfig.json", "vite.config.ts", "vitest.config.mts", "playwright.config.ts", "src/test/setup.ts"]) if (existsSync(path.join(REPO, app, f))) cpSync(path.join(REPO, app, f), path.join(dir, f));
+  symlinkSync(path.join(REPO, packages, "node_modules"), path.join(dir, "node_modules"));
+  for (const [f, text] of Object.entries(files)) write(dir, f, text);
+  return dir;
+}
+const VITEST_TEST = `import { expect, test } from "vitest";
+test("adds", () => { expect(1 + 1, "WHAT-IT-SAID").toBe(3); });
+`;
+
+for (const [app, packages] of [["frontend", "frontend"], ["examples/example-domain/frontend", "frontend"], ["templates/frontend/nextjs", "templates/frontend/nextjs"]]) {
+  test(`app-reports: vitest in ${app} writes a report and still prints all it does without one`, async () => {
+    const { failuresOf } = await import("../lib/verify/test-reports.mjs");
+    const dir = appCopy(app, packages, { "src/a.test.ts": VITEST_TEST });
+    const run = (env) => sh(dir, "npx --no-install vitest run src/a.test.ts", { ...CLEAN, NO_COLOR: "1", FORCE_COLOR: undefined, GITHUB_STEP_SUMMARY: undefined, ...env });
+    const reports = tempDir("etn-r-");
+    const r = run({ PMX_TEST_REPORTS: reports, GITHUB_ACTIONS: undefined });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    for (const said of [/FAIL\s+src\/a\.test\.ts > adds/, /AssertionError: WHAT-IT-SAID/, /Test Files\s+1 failed/]) assert.match(r.stdout + r.stderr, said);
+    assert.deepEqual(failuresOf([reports]).map((f) => f.name), ["src/a.test.ts > adds"]);
+    const github = run({ PMX_TEST_REPORTS: tempDir("etn-r-"), GITHUB_ACTIONS: "true" });
+    assert.match(github.stdout + github.stderr, /^::error .*WHAT-IT-SAID/m, "the notes on a pull request stay");
+    assert.match(github.stdout + github.stderr, /Test Files\s+1 failed/);
+  });
+}
+
+for (const app of ["frontend", "examples/example-domain/frontend"]) {
+  test(`app-reports: Playwright in ${app} writes a report and still prints its list`, async () => {
+    const { failuresOf } = await import("../lib/verify/test-reports.mjs");
+    const dir = appCopy(app, "frontend", { "e2e/a.spec.ts": 'import { test } from "@playwright/test";\ntest("pays", () => { throw new Error("WHAT-IT-SAID"); });\n' });
+    const reports = tempDir("etn-r-");
+    const r = sh(dir, "npx --no-install playwright test", { ...CLEAN, PMX_TEST_REPORTS: reports, APP_URL: "http://localhost:1" });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /WHAT-IT-SAID/);
+    assert.deepEqual(failuresOf([reports]).map((f) => f.name), ["a.spec.ts > pays"]);
+  });
+}
 
 test("junit-exact: a verify that is stopped leaves no report behind", async () => {
   const dir = tempProject({ "product/features/f/acceptance.json": criteria({ one: `sh -c 'cp a.xml "$PMX_TEST_REPORTS/"; touch .pmaster/at-work; sleep 60'` }), "a.xml": GRADLE("x") });
@@ -451,4 +513,16 @@ test("one-mistake: also when the criterion's test is not the first one that fail
   const r = judge(dir);
   const mistakes = readFileSync(path.join(dir, ".pmaster/mistakes.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).class);
   assert.deepEqual(mistakes, ["check root-test-scripts: a.test.mjs > a", "acceptance f/more: a.test.mjs > b"], r.out);
+});
+
+test("one-mistake: names that only an output shows are left out together when one of them failed in the suite too", async () => {
+  const { dropEchoes } = await import("../lib/mistakes.mjs");
+  const { failureOf, failuresShown } = await import("../lib/verify/signature.mjs");
+  const { failure } = await import("../lib/verify/test-reports.mjs");
+  const check = failureOf({ kind: "check", name: "suite", failures: [failure("a.test.mjs", ["works"], "x")] });
+  const shown = (output) => failureOf({ kind: "acceptance", name: "f/one", failures: failuresShown(output) });
+  // What a test said can look like a failed test, so a second name here says nothing sure. verify's report names both.
+  assert.deepEqual(dropEchoes([check, shown("✖ works (1ms)\n✖ another one (1ms)")]), [check]);
+  const other = shown("✖ another one (1ms)");
+  assert.deepEqual(dropEchoes([check, other]), [check, other]);
 });
