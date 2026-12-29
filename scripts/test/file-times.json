@@ -121,6 +121,7 @@
   "verify.test.mjs": 23,
   "wiki-autonomous-work.test.mjs": 1,
   "wiki-frame.test.mjs": 38,
+  "wiki-in-services.test.mjs": 66,
   "wiki-ingest.test.mjs": 40,
   "wiki-topics.test.mjs": 1,
   "wiki-update-checks.test.mjs": 32,

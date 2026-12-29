@@ -114,7 +114,7 @@ export function migrationHelp(cfg) {
   if (!old.length) return [];
   const same = fromOldKeys(cfg);
   return [
-    `old git settings: ${old.join(", ")}. They were replaced by one "git" block (docs/configuration.md):`,
+    `old git settings: ${old.join(", ")}. They were replaced by one "git" block (docs/pmaster/configuration.md):`,
     "  branchStrategy main|gitflow -> git.mergeInto main|dev; mainLanding pr or gitflow -> git.needPR true;",
     "  mainAutoCommit -> gone (merging into main is always a command a person runs); autoPush -> git.autoPush;",
     "  new: git.autoCommit (false: the AI never commits, it shows the commit commands).",

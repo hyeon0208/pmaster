@@ -10,13 +10,13 @@ const doc = (date, extra = "") => `# T\n<!-- updated: ${date} -->\n\n## A\n\n## 
 
 function run(files) {
   const dir = tempDir("check-docs-");
-  mkdirSync(path.join(dir, "docs"));
+  mkdirSync(path.join(dir, "docs/pmaster"), { recursive: true });
   for (const [name, text] of Object.entries(files)) writeFileSync(path.join(dir, name), text);
   return spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
 }
 
 test("same structure passes", () => {
-  const r = run({ "README.md": doc("2026-12-01"), "README.ko.md": doc("2026-12-01"), "docs/how-it-works.md": doc("2026-12-01"), "docs/how-it-works.zh.md": doc("2026-12-02") });
+  const r = run({ "README.md": doc("2026-12-01"), "README.ko.md": doc("2026-12-01"), "docs/pmaster/how-it-works.md": doc("2026-12-01"), "docs/pmaster/how-it-works.zh.md": doc("2026-12-02") });
   assert.equal(r.status, 0, r.stderr);
 });
 
@@ -57,9 +57,9 @@ test("a different number of links in a section fails", () => {
 });
 
 test("a different number of tables in a section fails", () => {
-  const r = run({ "docs/how-it-works.md": body("", TABLE), "docs/how-it-works.zh.md": body("", "only text") });
+  const r = run({ "docs/pmaster/how-it-works.md": body("", TABLE), "docs/pmaster/how-it-works.zh.md": body("", "only text") });
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /docs\/how-it-works\.zh\.md: section "## B" has 0 tables but docs\/how-it-works\.md has 1/);
+  assert.match(r.stderr, /docs\/pmaster\/how-it-works\.zh\.md: section "## B" has 0 tables but docs\/pmaster\/how-it-works\.md has 1/);
 });
 
 test("links and pipes inside code are not counted", () => {

@@ -13,7 +13,7 @@
 | 设计 | {{design}} | — | — |
 | 基础设施 | {{infra}} | — | — |
 | 托管 | 待定 | — | — |
-| Git 模式 | `{{gitMode}}` (见 `docs/configuration.md`) | — | — |
+| Git 模式 | `{{gitMode}}` (见 `docs/pmaster/configuration.md`) | — | — |
 | 文档语言 | `{{docsLanguage}}` | — | — |
 
 ## Checks

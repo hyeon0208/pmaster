@@ -17,7 +17,7 @@ One row per choice; link the decision record (`docs/adr/NNNN-….md`) that says 
 | Infrastructure | Terraform (`infra/`); provider, runtime and state backend decided here before any resource | — | — | <!-- if:infra -->
 | Infrastructure | none | — | — | <!-- if:!infra -->
 | Hosting | to decide | — | — |
-| Git mode | `{{gitMode}}` (see `docs/configuration.md`) | — | — |
+| Git mode | `{{gitMode}}` (see `docs/pmaster/configuration.md`) | — | — |
 | Document language | `{{docsLanguage}}` | — | — |
 
 Without a backend the frontend has no API contract check. When a backend is added, bring back `check:api` and `api:types` from the pmaster frontend skeleton. <!-- if:frontend-only -->

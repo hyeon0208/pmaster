@@ -17,7 +17,7 @@
 | 基础设施 | Terraform(`infra/`)。先在此确定提供商、运行时和 state backend,再编写资源 | — | — | <!-- if:infra -->
 | 基础设施 | 无 | — | — | <!-- if:!infra -->
 | 托管 | 待定 | — | — |
-| Git 模式 | `{{gitMode}}` (见 `docs/configuration.md`) | — | — |
+| Git 模式 | `{{gitMode}}` (见 `docs/pmaster/configuration.md`) | — | — |
 | 文档语言 | `{{docsLanguage}}` | — | — |
 
 没有后端,前端没有 API 契约检查。添加后端时,从 pmaster 前端骨架取回 `check:api` 和 `api:types`。 <!-- if:frontend-only -->

@@ -127,7 +127,7 @@ test("criterion 3: only the chosen stack, nothing pmaster-only, no template name
   const vp = [...v.keys()];
   assert.ok(!vp.some((p) => p.startsWith("backend/") || p.startsWith("infra/") || p.startsWith("design/") || p.startsWith("frontend/design/")));
   assert.ok(!vp.some((p) => /\.claude\/skills\/(be-feat|design-sync|infra-check)\//.test(p)));
-  assert.ok(v.has("web/next.config.ts") && v.has("docs/how-it-works.ko.md") && !v.has("docs/how-it-works.zh.md"));
+  assert.ok(v.has("web/next.config.ts") && v.has("docs/pmaster/how-it-works.md") && !v.has("docs/pmaster/how-it-works.ko.md") && !v.has("docs/pmaster/how-it-works.zh.md"));
   const vpkg = JSON.parse(text(v, "web/package.json"));
   assert.equal(vpkg.name, "my-board-web");
   assert.ok(!vpkg.scripts["check:api"] && !vpkg.scripts["api:types"] && !vpkg.scripts.check.includes("check:api"));

@@ -13,7 +13,7 @@ One row per choice; link the decision record (`docs/adr/NNNN-….md`) that says 
 | Design | {{design}} | — | — |
 | Infrastructure | {{infra}} | — | — |
 | Hosting | to decide | — | — |
-| Git mode | `{{gitMode}}` (see `docs/configuration.md`) | — | — |
+| Git mode | `{{gitMode}}` (see `docs/pmaster/configuration.md`) | — | — |
 | Document language | `{{docsLanguage}}` | — | — |
 
 ## Checks

@@ -6,17 +6,17 @@
 // Files the project changed are kept unless the person chooses otherwise; nothing outside pmaster's files and blocks
 // is touched. Changes that weaken a safety check need --accept-weaker as well. Why and how: docs/wiki/architecture/pmx-update.md.
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { docsOn, hasOldIndex, INDEX, indexBlocker, indexText, OLD_INDEX, ownWiki } from "../docs-index.mjs";
+import { collectDocs, docsOn, hasOldIndex, INDEX, indexBlocker, indexText, OLD_INDEX, ownWiki } from "../docs-index.mjs";
 import { fromOldKeys, gitConfig, oldKeysIn, withMode } from "../git-config.mjs";
 import { protectedRow } from "../protected-paths.mjs";
 import { OFFICIAL_SOURCE, RECORD, compareVersions, recordedSource, newer, parseVersion, readRecord, releases } from "../update/notice.mjs";
-import { BLOCK_MARKS, adoptBlocks, adoptFiles } from "./adopt.mjs";
+import { BLOCK_MARKS, adoptBlocks, adoptFiles, linkOnPath } from "./adopt.mjs";
 import { normalize } from "./answers.mjs";
 import { ciChanges } from "./ci-changes.mjs";
-import { PMASTER, between, foldersOf, initIgnoreBlock, json, owned, OWN_RAW_NOTE, ownRaw, ownTemplates, planFiles, recordText, sha256, skillsFor, trackedFiles, withIgnoreBlock, workflowConfig } from "./install.mjs";
+import { PMASTER, between, foldersOf, initIgnoreBlock, json, OLD_USAGE, owned, OWN_RAW_NOTE, ownRaw, ownTemplates, planFiles, recordText, sha256, skillsFor, trackedFiles, under, USAGE_DIR, withIgnoreBlock, workflowConfig } from "./install.mjs";
 import { dumpText, ownPlan } from "./old-plan.mjs";
 
 const CHOICES = ["keep", "new", "merge"];
@@ -367,6 +367,10 @@ export function plan(o) {
   if (current !== target) refuse(`the update starts from ${target} (git.mergeInto), but this checkout is on ${current || "a detached HEAD"}; switch to ${target} first, so the update branch carries no other work`);
 
   const next = managed(a, project, src, record);
+  // Writing through a link would change files outside the update's branch.
+  const usageLink = [...next.files.keys()].filter((rel) => under(rel, USAGE_DIR)).map((rel) => linkOnPath(project, rel)).find(Boolean);
+  const notFolder = lstatSync(path.join(project, USAGE_DIR), { throwIfNoEntry: false })?.isFile() ? USAGE_DIR : null;
+  if (usageLink || notFolder) refuse(`${usageLink ?? notFolder} is ${usageLink ? "a link" : "a file, not a folder"}, and this release puts pmaster's usage docs in ${USAGE_DIR}/. Rename it, commit, then run the update again`);
   const nextFiles = next.files;
   let base = null, baseHashes, blockBase, basePlan = null, guess = null;
   if (record) {
@@ -382,7 +386,9 @@ export function plan(o) {
     if (!basePlan) refuse(`could not plan pmaster's files at ${tag}; pass another --base`);
     // Without a record a missing file was never there as far as anyone knows: it is added, not counted as deleted here.
     // A raw old tree (not plannable) holds every pmaster file; only the ones this release manages here count.
-    const counts = (rel) => existsSync(path.join(project, rel)) && (!basePlan.raw || nextFiles.has(rel));
+    // The usage docs of that release are not among them (they moved): one that is byte for byte pmaster's was put there by it.
+    const usage = (rel) => OLD_USAGE.test(rel) && basePlan.files.get(rel).data.equals(readFileSync(path.join(project, rel)));
+    const counts = (rel) => existsSync(path.join(project, rel)) && (!basePlan.raw || nextFiles.has(rel) || usage(rel));
     baseHashes = Object.fromEntries([...basePlan.files].filter(([rel]) => counts(rel)).map(([rel, { data }]) => [rel, sha256(data)]));
     blockBase = Object.fromEntries(Object.entries(basePlan.blocks).map(([f, t]) => [f, sha256(t)]));
   }
@@ -393,7 +399,8 @@ export function plan(o) {
   // compares the whole text); the one an earlier release left at docs/INDEX.md goes. An index without pmaster's mark is
   // the project's own and stays. Not where adopt left the project's own docs unchecked (ownDocs): adding the index would
   // opt it in unasked.
-  if (docsOn(project) || (next.files.has("docs/topics/README.md") && !next.install?.ownDocs)) {
+  const wiki = docsOn(project) || (next.files.has("docs/topics/README.md") && !next.install?.ownDocs);
+  if (wiki) {
     if (ownWiki(project)) refuse("docs/wiki/ is the project's own folder, and this release keeps the service wiki there: its files would be checked by pmaster's rules. Rename it (for example git mv docs/wiki docs/our-wiki), commit, then run the update again. Delete it when it is empty");
     const cur = readOr(path.join(project, INDEX));
     if (!indexBlocker(project)) {
@@ -446,6 +453,15 @@ export function plan(o) {
   if (moves && !inGit(project, OLD_INDEX)) notes.push(`${OLD_INDEX} is not in git, so the update leaves it in your folder. After the merge, npm run docs:index takes it away`);
   const linking = moves ? ["README.md", "PLAN.md"].filter((f) => readOr(path.join(project, f))?.includes(OLD_INDEX)) : [];
   if (linking.length) notes.push(`${linking.join(", ")} still name ${OLD_INDEX}, which moves to ${INDEX}: change the link yourself, the update leaves these files as they are`);
+  // The usage docs moved to a folder of their own (docs/adr/0061).
+  const old = actions.filter((x) => !x.block && OLD_USAGE.test(x.rel));
+  for (const x of old.filter((x) => x.kind === "choose")) notes.push(`${x.rel} was changed here, and pmaster's text is now ${x.rel.replace(OLD_USAGE, `${USAGE_DIR}/$1.md`)}. keep leaves your file where it is; new deletes it, so move what you wrote to a doc of your own first`);
+  const gone = old.filter((x) => finalData(x) === null).map((x) => x.rel);
+  for (const f of ["README.md", "PLAN.md"]) {
+    const named = gone.filter((rel) => readOr(path.join(project, f))?.includes(rel));
+    if (named.length) notes.push(`${f} still names ${named.join(", ")}, which moves to ${USAGE_DIR}/: change it yourself, the update leaves this file as it is`);
+  }
+  if (wiki && !collectDocs(project).some((d) => d.kind === "wiki")) notes.push("docs/wiki/ has no page yet: after the merge, /pmx-wiki start lists the pages the code and docs of this service could fill, and writes the ones you pick");
   const declared = declaredWeaker(src, from ?? base, to);
   weaker.unshift(...declared.weaker);
   if (declared.silent) notes.unshift(`CHANGELOG has no section for ${to}: the release does not say whether it weakens a check`);

@@ -17,12 +17,12 @@ import { normalize, savedAnswers } from "./answers.mjs";
 import { findApps, nextApps, npmFolders, packageOf, proposeChecks } from "./find-apps.mjs";
 import {
   DOCS, IGNORE_MARKS, OWN_RAW_NOTE, PMASTER, PMASTER_ONLY, RAW_RULE, dropSections, expertsFor, gitModeText, fill, hasBackendPackage, json, ownRaw, ownTemplates, recordText, rootPackage, skillsFor, skillsTable, sourceInfo, stripCiMarkers,
-  templateFiles, trackedFiles, under, workflowConfig,
+  templateFiles, trackedFiles, under, usageDoc, usageText, workflowConfig,
 } from "./install.mjs";
 
 export const BRANCH = "chore/pmx-adopt";
 // Files a project may already have; then its own file is kept and listed as skipped (P6 ③).
-const KEEP_EXISTING = [/^docs\/configuration\.md$/, /^SKILLS\.md$/, /^PLAN\.md$/, /^product\//, /^\.nvmrc$/, /^\.github\/CODEOWNERS$/];
+const KEEP_EXISTING = [/^SKILLS\.md$/, /^PLAN\.md$/, /^product\//, /^\.nvmrc$/, /^\.github\/CODEOWNERS$/];
 const APPEND = ["AGENTS.md", "CLAUDE.md", ".gitignore"];
 const NOTICES = "THIRD_PARTY_NOTICES.md"; // created, or appended when the project has its own
 const MD_BEGIN = "<!-- pmaster:begin -->", MD_END = "<!-- pmaster:end -->";
@@ -33,7 +33,7 @@ const sortStr = (xs) => [...xs].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
 const read = (root, rel) => readFileSync(path.join(root, rel), "utf8");
 const has = (root, rel) => existsSync(path.join(root, rel));
 // A symlink (also a dangling one) at a path adopt writes, or at a folder on the way to it: writing would follow it.
-function linkOnPath(root, rel) {
+export function linkOnPath(root, rel) {
   const parts = rel.split("/");
   for (let i = 1; i <= parts.length; i++) {
     const sub = parts.slice(0, i).join("/");
@@ -110,6 +110,7 @@ export function analyze(target) {
 // when the root package.json is the app's) and leaves out rows of checks that are off there.
 function agentsBlock(src, a, { appPackage = false, ownDocs = false } = {}) {
   const drop = ["Project Initialization", ...(a.design === "none" ? ["Design Synchronization"] : [])];
+  // "docs/documents.md" is the name in a release before docs/pmaster/, whose adopt wrote no such file.
   const off = ["CODEOWNERS matches the guard", "| `docs/documents.md` lists every", ...(ownDocs ? ["| Read a doc's whole file", "| `docs/wiki/index.md` matches", "`.claude/skills/pmx-wiki/SKILL.md`"] : [])];
   let t = dropSections(read(src, "AGENTS.md"), drop).split("\n").filter((l) => !off.some((o) => l.includes(o))).join("\n");
   if (!t.includes(".github/workflows/ci.yml")) throw new Error('pmaster AGENTS.md no longer names ".github/workflows/ci.yml"; update adopt.mjs agentsBlock');
@@ -118,7 +119,8 @@ function agentsBlock(src, a, { appPackage = false, ownDocs = false } = {}) {
   const swaps = [
     ["the matching implementation reference, then the existing code", "the existing code, then the implementation reference that points at it"],
     // Its docs are where it keeps them: the block names no wiki that is not there.
-    ...(ownDocs ? [[/The service wiki, `docs\/wiki\/`, .*?`docs\/wiki\/index\.md` lists them all\./.exec(t)?.[0] ?? "The service wiki, `docs/wiki/`, …", "How things work now and why is in the project's own docs (`docs/`)."]] : []),
+    ...(ownDocs ? [[/The service wiki, `docs\/wiki\/`, .*?`docs\/wiki\/index\.md` lists them all\./.exec(t)?.[0] ?? "The service wiki, `docs/wiki/`, …", "How things work now and why is in the project's own docs (`docs/`)."],
+      ["the service wiki, `docs/wiki/`, and what its index lists", "the project's own docs (`docs/`, `README.md`)"]] : []),
     ["The reference is the source of conventions and code style.", "This project's reference points at the existing code. When the reference and the existing code differ, the existing code is right; fix the reference."],
   ];
   for (const [from, to] of swaps) {
@@ -200,10 +202,12 @@ export function adoptFiles(a, target, src = PMASTER, { appPackage, ownDocs, docs
   const notes = [];
   const files = new Map();
   const text = (s) => ({ data: Buffer.from(s), mode: 0o644 });
-  const fixed = [".claude/agents/judge.md", ".claude/agents/pmx-ask.md", ".claude/settings.json", "THIRD_PARTY_NOTICES.md", "package-lock.json", "workflow.schema.json", "docs/configuration.md",
+  const fixed = [".claude/agents/judge.md", ".claude/agents/pmx-ask.md", ".claude/settings.json", "THIRD_PARTY_NOTICES.md", "package-lock.json", "workflow.schema.json", "docs/configuration.md", // the last one: a release before docs/pmaster/
     "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep", ...expertsFor(a)];
   for (const [f, mode] of trackedFiles(src)) {
     if (PMASTER_ONLY.some((re) => re.test(f))) continue;
+    const usage = usageDoc(f, a.docsLanguage);
+    if (usage) files.set(usage, text(usageText(read(src, f))));
     if (!(fixed.includes(f) || skills.some((s) => under(f, `.claude/skills/${s}`)) || under(f, ".githooks") || under(f, "scripts"))) continue;
     if (f === NOTICES && has(target, f) && docs) continue;
     files.set(f, { data: readFileSync(path.join(src, f)), mode });
@@ -273,7 +277,7 @@ export function adoptFiles(a, target, src = PMASTER, { appPackage, ownDocs, docs
       differences: differences(target, a, src).map((d) => `- ${d}`).join("\n"),
     };
     files.set("PLAN.md", text(fill(read(DOCS, path.join(a.docsLanguage, "adopt-PLAN.md")), vars, {})));
-    files.set("TASKS.md", text(fill(read(DOCS, path.join(a.docsLanguage, "adopt-TASKS.md")), vars, {})));
+    files.set("TASKS.md", text(fill(read(DOCS, path.join(a.docsLanguage, "adopt-TASKS.md")), vars, { wiki: !ownDocs })));
     files.set("product/PRODUCT.md", text(fill(read(DOCS, path.join(a.docsLanguage, "PRODUCT.md")), vars, {})));
     files.set("product/GLOSSARY.md", text(fill(read(DOCS, path.join(a.docsLanguage, "GLOSSARY.md")), vars, {})));
     files.differences = vars.differences;

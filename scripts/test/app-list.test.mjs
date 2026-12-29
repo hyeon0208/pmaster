@@ -73,8 +73,8 @@ test("app-config: an update does not put stack back beside apps", () => {
   assert.ok("stack" in JSON.parse(mergeConfig("{}", fresh).text), "without apps it is added as before");
 });
 
-test("app-config: docs/configuration.md explains apps", () => {
-  const row = read("docs/configuration.md").split("\n").find((l) => l.startsWith("| `apps`")) ?? "";
+test("app-config: docs/pmaster/configuration.md explains apps", () => {
+  const row = read("docs/pmaster/configuration.md").split("\n").find((l) => l.startsWith("| `apps`")) ?? "";
   for (const w of ["`path`", "`stack`", "`roles`", "`screen`", "`server`", '`"."`']) assert.ok(row.includes(w), w);
 });
 

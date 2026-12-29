@@ -25,8 +25,16 @@ const oldPlaces = (root) => filesIn(root, "docs").filter((f) => OLD.test(f));
 const checkDocs = (root, dir = root) => { const r = spawnSync(process.execPath, [path.join(dir, "scripts/check-docs.mjs"), root], { encoding: "utf8", env }); return { status: r.status, text: r.stdout + r.stderr }; };
 const passes = (root) => { const r = checkDocs(root); assert.equal(r.status, 0, r.text); };
 const section = (text, re) => { const s = text.split(/^#{2,3} /m).slice(1).find((x) => re.test(x.split("\n")[0])); assert.ok(s, `a section ${re}`); return s; };
-// The language a text is written in, by its letters: links to the other languages are not in a project's copy.
-const inLanguage = (text, lang) => { for (const [l, re] of Object.entries(LETTERS)) assert.equal(re.test(text), l === lang, `${l} letters in a ${lang} text`); };
+// The language a text is written in: most of its lines have the letters of that language, few those of another one (an English
+// doc quotes a word to say in Korean).
+const inLanguage = (text, lang) => {
+  const lines = text.split("\n").filter((l) => /\p{L}/u.test(l));
+  for (const [l, re] of Object.entries(LETTERS)) {
+    const share = lines.filter((x) => re.test(x)).length / lines.length;
+    assert.ok(l === lang ? share > 0.6 : share < 0.1, `${share.toFixed(2)} of the lines have ${l} letters in a ${lang} text`);
+  }
+  assert.doesNotMatch(text, /^(Languages|언어|语言)[:：]/m, "no line that leads to the other languages");
+};
 // Where the links of a doc lead, from the project root; not web pages and places in the same doc.
 const linksOf = (rel, text) => [...text.replace(/^(```|~~~)[\s\S]*?^\1/gm, "").replace(/`[^`]*`/g, "").matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g)].map((m) => m[1])
   .filter((to) => !/^[a-z]+:/i.test(to)).map((to) => path.posix.normalize(path.posix.join(path.posix.dirname(rel), to)));
@@ -160,6 +168,26 @@ test("update-moves-usage: a project without an install record gets the same", ()
   passes(wt);
 });
 
+test("update-moves-usage: a project connected by v1.0.0, which wrote no record, loses only pmaster's old settings page", () => {
+  const src = releasedThenHere("v1.0.0", "v2.2.0"), script = path.join(src, "scripts/pmx-update");
+  const OURS = "# Our own settings\n";
+  const connected = adoptProject({ tag: "v1.0.0", src });
+  git(connected, "config", "--unset", "core.hooksPath");
+  landAdopt(connected);
+  for (const own of [false, true]) {
+    const dir = path.join(tmp(), "shop");
+    git(path.dirname(dir), "clone", "-q", connected, dir);
+    if (own) { write(dir, "docs/configuration.md", OURS); commitAll(dir, "ours"); }
+    const args = ["--project", dir, "--source", src, "--to", "v2.2.0", "--base", "v1.0.0"];
+    const r = update(dir, [...args, "--yes", digestOf(preview(dir, args, script)), "--accept-weaker"], { script });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const wt = wtOf(dir, "v2.2.0");
+    usageIn(wt, "en");
+    assert.deepEqual(oldPlaces(wt), own ? ["docs/configuration.md"] : []);
+    if (own) assert.equal(read(wt, "docs/configuration.md"), OURS);
+  }
+});
+
 test("update-moves-usage: an edited usage doc at the old place stays until the person chooses, and the preview says what choosing does", () => {
   const src = released();
   const EDITED = "docs/how-it-works.ko.md";
@@ -248,8 +276,8 @@ test("two-places: the received instructions send a question about the service to
   for (const dir of [repo, initProject(), adoptProject()]) {
     const ask = read(dir, ASK);
     const steps = ask.split("\n").filter((l) => /^\d+\. /.test(l));
-    assert.match(steps[0], /about the service.*`docs\/wiki\/index\.md`/i);
-    assert.match(steps[0], /how to use pmaster.*`docs\/pmaster\/README\.md`/i);
+    assert.match(steps[0], /`docs\/wiki\/index\.md` for a question about the service/);
+    assert.match(steps[0], /`docs\/pmaster\/README\.md` for one about how to use pmaster/);
     assert.match(section(ask, /^The answer/), /say which.*service.*pmaster/i);
     const rule = section(read(dir, "AGENTS.md"), /^Questions About the Service/);
     assert.match(rule, /`docs\/wiki\/`/);

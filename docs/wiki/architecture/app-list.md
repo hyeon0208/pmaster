@@ -7,7 +7,7 @@ paths:
 ---
 # 앱 목록
 
-앱은 따로 배포하는 것 하나다. `workflow.config.json`의 `apps`에 앱마다 위치(`path`), 스택(`stack`), 역할(`roles`: 화면 `screen`, 서버 `server`)을 적는다. 적는 법은 [설정 문서](../../configuration.md)의 `apps`에 있다.
+앱은 따로 배포하는 것 하나다. `workflow.config.json`의 `apps`에 앱마다 위치(`path`), 스택(`stack`), 역할(`roles`: 화면 `screen`, 서버 `server`)을 적는다. 적는 법은 [설정 문서](../../pmaster/configuration.ko.md)의 `apps`에 있다.
 
 목록을 읽는 코드는 `scripts/lib/apps.mjs` 하나다. 다른 코드와 스킬은 폴더 이름을 짐작하지 않고 여기에 묻는다. 사람과 스킬은 `node scripts/lib/apps.mjs`로 본다. 새 프로젝트의 Spring Boot 앱에는 고른 폴더 구조(`structure`)도 있고, 그때만 목록과 새 세션 안내에 보인다.
 
