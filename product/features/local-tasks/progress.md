@@ -9,3 +9,4 @@
 - 2026-12-28 approved: intent and acceptance (10 items) by hyeonjun
 - 2026-12-28 approved: implementation plan by hyeonjun
 - 2026-12-28 approved: local-tasks-move intent and criteria (4 items, approved-criteria.json) by hyeonjun
+- 2026-12-29 남은 일: 정식 코드 검토 3명은 시작만 했고 답을 못 받음(다시 시작) → 지적 고치기 → scripts/lib/records.mjs 2번째 줄의 T-235를 T-240으로(보호 파일) → 전체 테스트(frontend와 templates/frontend/nextjs에서 npm ci 먼저) → re-review 기록 → PR 글 → scripts/land --ci
