@@ -278,7 +278,7 @@
 | `restored-finding-text/cross-review.md` | 1-20 | 자리와 안내 글 | 옮기지 않음: 그 검토의 자리와 인원, 안내 글. 검토 방식은 지금 다름(`docs/adr/0022`, `docs/adr/0047`) |
 | `restored-finding-text/cross-review.md` | 21-25 | 기준에 두 칸 넣기, 테스트 나누기, 기다리는 작업의 글 | 옮기지 않음: 기준과 테스트에 있음(`product/features/restored-finding-text/acceptance.json`) |
 | `restored-finding-text/cross-review.md` | 26-27 | 4,000자, 아는 관점 | `docs/wiki/architecture/autonomous-review.md`의 "지적과 답" |
-| `restored-finding-text/cross-review.md` | 28-29 | 머지된 작업의 요약 | `docs/wiki/policy/autonomous-merge.md`의 "바뀐 기록"(그 뒤에 고침) |
+| `restored-finding-text/cross-review.md` | 28-29 | 머지된 작업의 요약 | `docs/wiki/policy/autonomous-merge.md`의 "바뀐 기록"(그 뒤에 일부만 고침, T-123) |
 | `stop-cuts-reviewers/intent.md` | 1-5 | 제목 | `docs/wiki/decisions/review.md`의 "지적을 잃지 않기와 멈추기" |
 | `stop-cuts-reviewers/intent.md` | 6-9 | 무엇이 잘못됐나 | `docs/wiki/lessons/review.md`의 "겪은 일" |
 | `stop-cuts-reviewers/intent.md` | 10-13 | 고침 | `docs/wiki/architecture/autonomous-sessions.md`의 "권한과 끊기", `docs/wiki/architecture/autonomous-review.md`의 "답을 세는 조건". 5초마다 보는 것은 `docs/wiki/architecture/autonomous-runner.md`의 상태 파일 표 |
