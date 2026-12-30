@@ -9,6 +9,7 @@ import { textOf } from "./text.mjs";
 import { failedLogs, notRun, readCi, watched } from "./ci.mjs";
 import { readLines, setStop } from "./state.mjs";
 import { POLL_MS, sleep } from "./runner-git.mjs";
+import { mainMoved, skipped } from "./transitions.mjs";
 
 // Makes the tasks that are left, as many at once as the person approved (order.mjs), until none is at work and none can
 // start. Tasks added during the run (add-task) are picked up as they come. When the runner itself fails in one task, the
@@ -50,9 +51,7 @@ export function startable(runner, going) {
   if (runner.mainProblem(going.size > 0)) return runner.fixMain(run.tasks.findIndex((t) => !isOver(t) && !going.has(t)));
   for (let next; (next = nextTask(run, going)); ) {
     if (next.start) return next.start;
-    next.skip.status = "skipped";
-    next.skip.heldReason = textOf(run.lang).runner.dependsHeld(next.missing.join(", "), next.skip.dependsWhy);
-    runner.save();
+    runner.change(() => skipped(next.skip, textOf(run.lang).runner.dependsHeld(next.missing.join(", "), next.skip.dependsWhy)));
   }
   return null;
 }
@@ -73,9 +72,10 @@ export function ended(runner, task) {
 
 // The commit whose CI says how main is. It is read when needed, never waited for between tasks.
 export function watchMain(runner, sha) {
-  Object.assign(runner.run, { mainSha: sha, mainAt: Date.now(), mainCi: "pending" });
-  runner.mainWatch = null;
-  runner.save();
+  runner.change(() => {
+    mainMoved(runner.run, sha);
+    runner.mainWatch = null;
+  });
 }
 
 // beside: tasks are at work, so only a failure changes anything now. Checks that are late, or never come, stop the run only

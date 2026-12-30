@@ -52,6 +52,7 @@ import { PR_STATE, elsewhere, forkedAt, allFacts, reconcile } from "./merge.mjs"
 import * as merging from "./merge.mjs";
 import * as rounds from "./rounds.mjs";
 import * as schedule from "./schedule.mjs";
+import * as transitions from "./transitions.mjs";
 
 // The hook's stop reason. scripts/pmx-auto stop has another one: an agent can run it, so the person is told.
 const PERSON_STOP = /^person typed /;
@@ -441,6 +442,11 @@ class Runner {
     return this.seal();
   }
 
+  // Values that belong together change in one step that is saved at once (transitions.mjs).
+  change(step) {
+    return transitions.change(this, step);
+  }
+
   // Keeps the state for a resume (record.mjs). false: origin does not hold it, so nothing may be pushed or merged now;
   // the next save tries again.
   seal() {
@@ -583,7 +589,7 @@ class Runner {
       // noRetry: the leader said BLOCKED, the time ran out, or its criteria in the record were not the approved ones.
       if (!this.stopped()) {
         for (const t of run.tasks.filter((x) => x.status === "held" && !x.retried && !x.noRetry)) {
-          Object.assign(t, { status: "todo", retried: true, sessionId: null, round: 0, startedAt: null, activeMs: 0, previousReason: t.heldReason });
+          transitions.retried(t);
         }
         for (const t of run.tasks.filter((x) => x.status === "skipped")) t.status = "todo";
         await this.pass();
@@ -1096,12 +1102,8 @@ class Runner {
     return add.ok ? null : `worktree: ${this.told(task, add.err)}`;
   }
 
-  // Another value that a hold sets belongs in HOLD (record.mjs) too, with its shape, or a resume may lose it.
   hold(task, reason, pr, { noRetry = false } = {}) {
-    task.status = "held";
-    task.heldReason = reason;
-    task.noRetry = noRetry;
-    task.unkept = false;
+    transitions.held(task, reason, noRetry);
     if (pr && !this.noticeEarlyMerge(task)) gh(this.origin, "pr", "ready", String(pr), "--undo");
     this.log({ task: task.id, event: "held", reason: task.leaderBlocked ? `${reason}: ${task.leaderBlocked}` : reason });
     this.save();

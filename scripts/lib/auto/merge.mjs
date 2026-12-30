@@ -7,6 +7,7 @@ import { gh, ORIGIN_MS } from "./origin.mjs";
 import { TEXT } from "./text.mjs";
 import { setStop } from "./state.mjs";
 import { MERGED_INTO, POLL_MS, git, sleep } from "./runner-git.mjs";
+import { merged } from "./transitions.mjs";
 
 export const CI_ASKED = "GitHub asks for CI first"; // what Runner.merge returns then
 export const MERGED_EARLY = "merged at another commit"; // and when somebody merged the pull request before the runner did
@@ -105,7 +106,6 @@ export async function merge(runner, task, head, { ciOpen = false } = {}) {
 
 // All of the task is on main, with this pull request the last: merged by the runner, or early by somebody else.
 export async function finishMerged(runner, task, { pr, url, mergeCommit, sha }) {
-  const run = runner.run;
   await runner.bringMain(ORIGIN_MS); // for the facts below; a stop does not leave them out of the report
   const own = !task.mergedEarly?.some((e) => e.pr === pr);
   Object.assign(task, allFacts(runner.root, task.mergedEarly ?? [], own && mergeCommit));
@@ -115,11 +115,10 @@ export async function finishMerged(runner, task, { pr, url, mergeCommit, sha }) 
     gh(runner.origin, "pr", "ready", String(task.pr), "--undo");
     task.leftPr = task.pr;
   }
-  Object.assign(task, { status: "merged", pr, prUrl: url, mergeCommit }); // together with run.merged: another task may save the run while main is brought
-  if (own) run.merged.push({ pr, sha, mergeCommit, task: task.id });
-  if (task.fixesMain) run.mainFixed = true;
-  runner.log({ task: task.id, event: "merged", pr, head: sha });
-  runner.save();
+  runner.change(() => {
+    merged(runner.run, task, { pr, url, mergeCommit, sha, own });
+    runner.log({ task: task.id, event: "merged", pr, head: sha });
+  });
   if (own) runner.watchMain(task.mergeCommit ?? git(runner.root, "rev-parse", ORIGIN_MAIN).out);
   git(runner.root, "worktree", "remove", "--force", runner.workDir("wt", task.id));
   runner.save();
@@ -134,10 +133,7 @@ export function reconcile(root, run, tip = () => null) {
     if ((tip(t) || t.mergeStarted) !== t.mergeStarted) continue;
     const view = JSON.parse(gh(root, "pr", "view", String(t.pr), "--json", PR_STATE).out || "{}");
     if (view.state === "MERGED" && isMergedAt(view, t.mergeStarted) && !run.merged.some((m) => m.pr === t.pr)) {
-      t.status = "merged";
-      t.mergeCommit = view.mergeCommit?.oid;
-      if (t.fixesMain) run.mainFixed = true; // as merge() does: a main that still fails now stops the run
-      run.merged.push({ pr: t.pr, sha: t.mergeStarted, mergeCommit: t.mergeCommit, task: t.id });
+      merged(run, t, { pr: t.pr, url: t.prUrl, mergeCommit: view.mergeCommit?.oid, sha: t.mergeStarted });
     }
   }
   return run;

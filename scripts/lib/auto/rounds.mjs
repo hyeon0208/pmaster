@@ -24,6 +24,7 @@ import { cutNote, frozenChecks } from "./frozen-checks.mjs";
 import { KEEP_CRITERIA, finish, lostNote, leaderPrompt, fixPrompt, blindSeats, criteriaPrompt } from "./prompts.mjs";
 import { POLL_MS, git, uncommitted, patchOf, personOnlyIn, sleep, branchOf, originBranch, pushBranch, jsonAt, acceptanceAt, autoMergeChanged } from "./runner-git.mjs";
 import { CI_ASKED, MERGED_EARLY } from "./merge.mjs";
+import { putBack, started } from "./transitions.mjs";
 
 export const TASK_HOURS = 4;
 const SCAN_MS = 10 * 60_000; // the secret scan of a branch
@@ -167,9 +168,7 @@ export async function rounds(runner, task) {
   const run = runner.run;
   const branch = branchOf(run, task);
   const wt = runner.workDir("wt", task.id);
-  task.status = "working";
-  task.startedAt ??= new Date().toISOString();
-  runner.save();
+  runner.change(() => started(task));
   const begin = await runner.mainToBeginAt();
   if (runner.stopped()) return runner.save();
   if (begin.problem) return runner.hold(task, begin.problem, task.pr);
@@ -193,6 +192,12 @@ export async function rounds(runner, task) {
   });
   const installCut = await runner.beside(task, install);
   const failures = new Map();
+  // Counts a failure that may come back, and keeps what was tried for the report. Returns how often this one came.
+  const failed = (sig) => {
+    failures.set(sig, (failures.get(sig) ?? 0) + 1);
+    task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
+    return failures.get(sig);
+  };
   // Does CI alone check this change? Read again each round from what the branch changes; the leader is told the same.
   const cfg = readJson(path.join(run.frozenDir, "workflow.config.json"), {});
   const ciAlone = (cwd) => ciChecksAlone({ git, wt: cwd, main: lastMain, cfg, changed: changedPaths(git, cwd, `${lastMain}...HEAD`) });
@@ -254,9 +259,7 @@ export async function rounds(runner, task) {
       }
       if (!r.ok) {
         const sig = `leader: ${runner.told(task, String(r.error))}`;
-        failures.set(sig, (failures.get(sig) ?? 0) + 1);
-      task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
-        if (failures.get(sig) >= 3) return runner.hold(task, sig, task.pr);
+        if (failed(sig) >= 3) return runner.hold(task, sig, task.pr);
         prompt = "Continue the task where you stopped.";
         continue;
       }
@@ -277,9 +280,7 @@ export async function rounds(runner, task) {
       if (rb.conflict) {
         const { files } = rb;
         const sig = `rebase onto main ${main.slice(0, 12)} failed`;
-        failures.set(sig, (failures.get(sig) ?? 0) + 1);
-        task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
-        if (failures.get(sig) >= 3) return runner.hold(task, textOf(run.lang).runner.rebaseHeld(main.slice(0, 12), files.slice(0, 10).join(", ") || runner.publicWords(rb.why)), task.pr);
+        if (failed(sig) >= 3) return runner.hold(task, textOf(run.lang).runner.rebaseHeld(main.slice(0, 12), files.slice(0, 10).join(", ") || runner.publicWords(rb.why)), task.pr);
         prompt = `origin/main moved and rebasing this branch onto it conflicts. Run \`${rb.command}\`, resolve the conflicts keeping both changes' intent, finish the rebase. ${lostNote(rb)} ${finish(ci)} Last line: DONE or BLOCKED: <reason>.\n\n${[KEEP_CRITERIA, runner.earlyNote(task)].filter(Boolean).join("\n\n")}`;
         conflict = true;
         continue;
@@ -299,9 +300,7 @@ export async function rounds(runner, task) {
     }
     if (head === main) {
       const sig = "no commits";
-      failures.set(sig, (failures.get(sig) ?? 0) + 1);
-      task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
-      if (failures.get(sig) >= 3) return runner.hold(task, "the leader made no commits");
+      if (failed(sig) >= 3) return runner.hold(task, "the leader made no commits");
       prompt = [`There are no commits on this branch yet. Do the task and commit it. Last line: DONE or BLOCKED: <reason>.`, KEEP_CRITERIA, runner.earlyNote(task)].filter(Boolean).join("\n\n");
       continue;
     }
@@ -320,10 +319,9 @@ export async function rounds(runner, task) {
     const unmet = criteriaReasons(early.approved, early.now);
     if (unmet.length) {
       const sig = `criteria: ${unmet[0]}`;
-      failures.set(sig, (failures.get(sig) ?? 0) + 1);
-      task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
+      const times = failed(sig);
       runner.log({ task: task.id, event: "gate", step: "criteria", head, reasons: unmet });
-      if (failures.get(sig) >= 3) return runner.hold(task, `the same problem 3 times: ${unmet[0]}${early.files.length ? ` (${early.files.join(", ")})` : ""}`, task.pr);
+      if (times >= 3) return runner.hold(task, `the same problem 3 times: ${unmet[0]}${early.files.length ? ` (${early.files.join(", ")})` : ""}`, task.pr);
       runner.save();
       prompt = criteriaPrompt(head, unmet, early, ci);
       continue;
@@ -343,11 +341,10 @@ export async function rounds(runner, task) {
     }
     if (!ci && (checks.verify !== "VERIFIED" || checks.audit !== "PASS")) {
       const sig = `checks: ${checks.verify} / ${checks.audit}`;
-      failures.set(sig, (failures.get(sig) ?? 0) + 1);
-      task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
+      const times = failed(sig);
       if (checks.kept) task.failedChecks = addCheck(task.failedChecks, checks.kept, runner.checksDir(), run.final?.failedCheck?.dir);
       runner.log({ task: task.id, event: "checks", head, verify: checks.verify, audit: checks.audit, ...runner.keptLog(checks.kept) });
-      if (failures.get(sig) >= 3) return runner.hold(task, sig, task.pr);
+      if (times >= 3) return runner.hold(task, sig, task.pr);
       prompt = `The frozen checks (the ones fixed at the start of the run) failed on ${head.slice(0, 12)}:\n${checks.report}\n${checks.kept ? `${checkNote(checks.kept)}\n` : ""}Fix it and commit. Last line: DONE or BLOCKED: <reason>.\n\n${KEEP_CRITERIA}`;
       continue;
     }
@@ -521,16 +518,15 @@ export async function rounds(runner, task) {
     const findings = results.flatMap((x) => x.findings ?? []);
     const say = () => fixPrompt(task.round, head, reasons, findings, { earlier: openElsewhere(openNow, results), blind, ci, ciOpen: ciOpen(), ciState: ciBad() ? ciState : "success", logs: !ciBad() ? "" : failedLogs(gh, runner.origin, run.repo, head) || gh(runner.origin, "pr", "checks", String(task.pr)).out.slice(-3000) });
     if (!facts.stopped && facts.frozenHashOk && facts.mainCi === "failure" && !task.fixesMain) {
-      task.status = "todo";
-      if (reasons.length > 1) task.waiting = say(); // more than main's failure
-      return runner.save();
+      const waiting = reasons.length > 1 ? say() : null; // more than main's failure
+      return runner.change(() => putBack(task, waiting));
     }
     if (facts.stopped || !facts.frozenHashOk || (!MAIN_OK.includes(facts.mainCi) && !task.fixesMain)) {
       setStop(runner.dir, reasons.join("; "));
       return runner.save();
     }
     const sig = !ciBad() ? `gate: ${reasons.join(" | ").replace(/[0-9a-f]{7,}|\d+/g, "#")}` : `ci: ${ciState}`;
-      task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
+    task.attempts = [...new Set([...(task.attempts ?? []), sig.slice(0, 120)])].slice(-6);
     // What is counted, with the reason to hold for. Where CI judges, each open finding is a problem of its own: sig has no
     // numbers, so another finding of the same reviewer looks the same in it. Its title stays out of the reason, which a
     // public report shows.

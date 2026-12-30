@@ -238,6 +238,7 @@ test("merge-alone: nothing is merged when origin does not hold the state, the fr
 test("through-runner: what is put in the place of a runner's method is what the divided code calls", async () => {
   const [{ pass }, rounds, { merge }, { Runner }] = [await load("schedule.mjs"), await load("rounds.mjs"), await load("merge.mjs"), await load("main.mjs")];
   const dir = tempDir("rf-repo-");
+  git(dir, "init", "-q");
   const make = (own) => Object.assign(new Runner(dir, "resume"), { runDir: dir, run: { id: "r1", tasks: [], merged: [], mainCi: "success", lang: "en" }, log() {}, save: () => true, report() {}, settleEarly: async () => {}, ...own });
 
   // pass asks startable, task and ended of the runner
@@ -319,6 +320,7 @@ test("changed-together: the task that fixes main says so with its merge, and a p
 test("changed-together: Runner.change saves once after the change and gives back what saving said", async () => {
   const { Runner } = await load("main.mjs");
   const dir = tempDir("rf-repo-");
+  git(dir, "init", "-q");
   const saved = [];
   const r = Object.assign(new Runner(dir, "resume"), { run: { n: 0 }, save() { saved.push(this.run.n); return this.run.n < 2; } });
   const add = () => { r.run.n += 1; };
