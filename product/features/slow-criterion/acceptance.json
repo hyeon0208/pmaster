@@ -1,0 +1,33 @@
+{
+  "feature": "slow-criterion",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "slow-passes",
+      "description": "10분보다 오래 걸리지만 끝나는 완료 기준은 끊기지 않고 통과한다 (고치기 전: 600초에 끊겨 INCONCLUSIVE가 되고 머지가 막힘)",
+      "steps": [
+        "시계를 빠르게 한 scripts/verify로, 10분을 넘겨 끝나는 기준이 있는 프로젝트를 검사한다",
+        "그 기준이 통과하고 판정이 VERIFIED다"
+      ],
+      "verify": "node --test --test-name-pattern '^slow-passes:' scripts/test/slow-criterion.test.mjs"
+    },
+    {
+      "id": "slow-red",
+      "description": "새로 더한 기준이 고치기 전 커밋에서 10분을 넘겨 실패해도 red로 친다 (고치기 전: 600초에 끊겨 red인지 정하지 못함)",
+      "steps": [
+        "시계를 빠르게 한 scripts/verify로, 기준만 있는 커밋에서는 10분을 넘겨 실패하고 구현 커밋에서는 통과하는 새 기준을 검사한다",
+        "red 확인이 통과하고 판정이 VERIFIED다"
+      ],
+      "verify": "node --test --test-name-pattern '^slow-red:' scripts/test/slow-criterion.test.mjs"
+    },
+    {
+      "id": "endless-cut",
+      "description": "끝나지 않는 완료 기준은 기본 검사와 같은 40분에 끊기고 통과로 치지 않는다 (고치기 전: 두 제한이 서로 다름)",
+      "steps": [
+        "시계를 빠르게 한 scripts/verify로, 끝나지 않는 기준이 있는 프로젝트를 검사한다",
+        "그 기준이 멈춤(5분 동안 CPU도 출력도 없음)이 아니라 제한 시간 2400초로 끊기고 판정이 INCONCLUSIVE(종료 코드 2)다"
+      ],
+      "verify": "node --test --test-name-pattern '^endless-cut:' scripts/test/slow-criterion.test.mjs"
+    }
+  ]
+}

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `scripts/verify` now gives an acceptance item 40 minutes, the same as a check, and so does the red check of a new item. Until now an item was cut after 10, so one that is only slow on CI ended INCONCLUSIVE and the pull request could not be merged.
+  - A command that hangs, with no CPU use and no output for 5 minutes, is still cut then, and a cut command is still no pass. **An item that loops without an end now holds verify for 40 minutes, not 10.**
 - New and newly connected projects no longer get the empty `docs/topics/` folder. Docs go in the service wiki, `docs/wiki/`.
   - A project that has the folder keeps it, and its topic docs are read and checked as before. Once you have moved them all, delete the folder: an update does not ask about it or bring it back.
 - **Autonomous work no longer stops or deletes other services' Docker containers.** Its sessions may stop and delete only containers, volumes, images and networks named after their own work folder, as `scripts/dev-up` names them. `prune`, turning Docker off and `docker compose down -v` are blocked. Sessions you open yourself work as before.

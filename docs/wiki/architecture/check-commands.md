@@ -14,8 +14,8 @@ paths:
 
 | | 값 | 까닭 |
 |---|---|---|
-| 기본 검사 | 40분 (`checks.mjs`의 `CHECK_LIMIT_SEC`) | 느린 CI에서 전체 테스트가 끊기지 않게 |
-| 완료 기준 하나 | 10분 | |
+| 기본 검사, 완료 기준 하나, 새 기준의 red 확인 | 40분 (`run.mjs`의 `LIMIT_SEC`) | 느린 CI에서 느릴 뿐인 명령이 끊기지 않게. 이 컴퓨터에서 3분인 기준이 CI에서 다른 셋과 함께 돌면 10분을 넘었다 |
+| red 확인에 쓸 파일과 `node_modules` 복사 | 10분 | |
 | 멈춤 | 5분 동안 묶음의 어느 프로세스도 CPU를 쓰지 않고 출력도 없음 | 실제로 멈춘 것은 CPU가 0%였다 |
 | 출력 | 64MB를 넘음. 이것은 실패다 | |
 
@@ -57,7 +57,7 @@ paths:
 
 ## 한계
 
-- CPU를 쓰면서 멈춘 명령(무한 반복)은 제한 시간까지 간다. 여러 검사가 멈추면 시간이 쌓인다. verify 전체의 제한은 없고, 남은 검사를 건너뛰지도 않는다: 건너뛴 결과를 잃는다.
+- CPU를 쓰면서 멈춘 명령(무한 반복)은 제한 시간까지 간다. 늦게 실패한 뒤 다시 돌린 것이 그러면 80분 가까이다. 여러 검사가 멈추면 시간이 쌓이고, 자율 작업은 CI를 90분까지만 기다린다. verify 전체의 제한은 없고, 남은 검사를 건너뛰지도 않는다: 건너뛴 결과를 잃는다.
 - 남의 서버를 5분 넘게 조용히 기다리는 검사는 끊길 수 있다.
 - 스스로 세션을 새로 만들고 부모가 먼저 끝난 프로세스, verify가 SIGKILL로 죽었을 때의 명령과 임시 폴더는 남을 수 있다.
 - `TMPDIR`을 읽지 않는 프로그램(macOS의 Java, 틀 없는 `mktemp -d`)이 만든 것은 남는다. JVM 옵션을 넘기면 모든 Java 명령의 출력이 달라져 넣지 않았다. `scripts/prove-check`가 돌린 명령의 임시 파일도 남는다.
@@ -65,6 +65,6 @@ paths:
 
 왜 이렇게 했나: [결정](../decisions/verify.md). 겪은 일: [배운 점](../lessons/verify.md).
 
-원본: `product/features/verify-hung-check/`, `product/features/verify-temp-cleanup/`, `product/features/gitleaks-error-reason/`의 기획서와 검토 기록(커밋 4c45bbb2)
+원본: `product/features/verify-hung-check/`, `product/features/verify-temp-cleanup/`, `product/features/gitleaks-error-reason/`의 기획서와 검토 기록(커밋 4c45bbb2), `product/features/slow-criterion/`
 
 코드와 견줌: 2026-12-30 (4c45bbb2d477)

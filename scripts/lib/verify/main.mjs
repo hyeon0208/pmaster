@@ -17,7 +17,7 @@ import { compareTestCounts } from "./test-count.mjs";
 import { checkVerifyFields, inProgress, numbersUsedTwice, readTasks, twiceText } from "./tasks.mjs";
 import { passedInSuite, readSuite, saysItself, SUITE } from "./reuse.mjs";
 import { givenParts, PARTS, takeParts } from "./suite-parts.mjs";
-import { runWithRetry, stopRunning, tail } from "./run.mjs";
+import { LIMIT_SEC, runWithRetry, stopRunning, tail } from "./run.mjs";
 import { contentNow, forgetVerifiedContent, saveVerifiedContent } from "./last-verified.mjs";
 import { wikiRecords } from "./wiki-record.mjs";
 
@@ -154,7 +154,7 @@ try {
       return { feature: s.feature, id: item.id, command: item.verify, log: logFile(SUITE), status: "pass", exitCode: 0, attempts: 0, from: SUITE };
     }
     onStart(name, item.verify, { beside: true });
-    const r = await runWithRetry(item.verify, root, logFile(name), 600);
+    const r = await runWithRetry(item.verify, root, logFile(name), LIMIT_SEC);
     running.delete(name);
     saveRunning();
     return { feature: s.feature, id: item.id, command: item.verify, log: logFile(name), ...r };
