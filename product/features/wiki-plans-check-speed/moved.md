@@ -17,7 +17,7 @@
 | `cut-with-children/intent.md` | 29-29 | 증명을 묶음으로 띄우기, not run, 제한 줄이기 | `docs/wiki/architecture/check-proof.md`의 "끊기". 그때 바꾼 함수의 모양과 테스트 수는 옮기지 않음: 코드에 있음 |
 | `cut-with-children/intent.md` | 30-31 | runClaude의 끊기, 옵션, leader-cut, 함께 바뀌는 세션 | `docs/wiki/architecture/autonomous-sessions.md`의 "권한과 끊기" |
 | `cut-with-children/intent.md` | 32-36 | 왜 | `docs/wiki/lessons/check-speed.md`의 "겪은 일" |
-| `cut-with-children/intent.md` | 37-40 | 범위 밖: 출력을 잡지 않은 배경 프로세스, index.lock | `docs/wiki/architecture/autonomous-sessions.md`의 "권한과 끊기"(뒤의 T-210이 남은 명령을 끝냄), `docs/wiki/decisions/check-speed.md`의 "증명, 설치, 끊기" |
+| `cut-with-children/intent.md` | 37-40 | 범위 밖: 출력을 잡지 않은 배경 프로세스, index.lock | `docs/wiki/architecture/autonomous-sessions.md`의 "권한과 끊기"(뒤의 T-210이 남은 명령을 끝냄), `docs/wiki/architecture/autonomous-sessions.md`의 "한계", `docs/wiki/decisions/check-speed.md`의 "증명, 설치, 끊기" |
 | `cut-with-children/intent.md` | 41-41 | worktree-deps의 제한 없음 | `docs/wiki/architecture/check-proof.md`의 "의존성 넣기". 그 뒤 제한이 생김 |
 | `cut-with-children/intent.md` | 42-42 | 증명의 무활동 끊기 없음 | `docs/wiki/architecture/check-proof.md`의 "끊기", `docs/wiki/decisions/check-speed.md`의 "증명, 설치, 끊기" |
 | `cut-with-children/intent.md` | 43-43 | 컴퓨터 알림 | 옮기지 않음: 바뀐 것이 없다는 말뿐임 |
@@ -171,7 +171,7 @@
 | `red-nested-packages/intent.md` | 37-39 | 도구 문제의 문구, 변경 기록 | `docs/wiki/architecture/red-check.md`의 "어디서 돌리나" |
 | `red-nested-packages/intent.md` | 40-43 | 왜 | `docs/wiki/lessons/check-speed.md`의 "겪은 일" |
 | `red-nested-packages/intent.md` | 44-47 | 알아보지 못하는 문구, 삼킨 출력 | `docs/wiki/architecture/red-check.md`의 "한계"(종류만) |
-| `red-nested-packages/intent.md` | 48-48 | worktree-deps와 따로 둠 | 옮기지 않음: 두 코드가 지금도 따로이고 다른 일을 함(`docs/wiki/architecture/check-proof.md`) |
+| `red-nested-packages/intent.md` | 48-48 | worktree-deps와 따로 둠 | `docs/wiki/decisions/check-speed.md`의 "구현 전 확인의 복사본" |
 | `red-nested-packages/intent.md` | 49-53 | 링크로 도는 프로젝트, 빌드 결과 없는 내부 패키지 | `docs/wiki/architecture/red-check.md`의 "한계"(종류만) |
 | `red-nested-packages/intent.md` | 54-54 | 복사의 제한과 다른 비밀 파일 | `docs/wiki/architecture/red-check.md`의 "빌드 결과 가져오기". 그 뒤 고침 |
 | `red-nested-packages/intent.md` | 55-56 | 패키지가 없는 폴더를 알리기 | 옮기지 않음: 하지 않은 다른 작업의 번호일 뿐임 |
@@ -186,7 +186,8 @@
 | `red-nested-packages/cross-review.md` | 23-23 | 테스트의 출력에 든 문구 | `docs/wiki/lessons/verify.md`의 "시험을 쓸 때" |
 | `red-nested-packages/cross-review.md` | 24-25 | 넣은 뒤에 이어 주기, 링크인 node_modules | `docs/wiki/architecture/red-check.md`의 "패키지 이어 주기" |
 | `red-nested-packages/cross-review.md` | 26-27 | 실제 next build, 복사 비용 | `docs/wiki/lessons/check-speed.md`의 "고칠 때", `docs/wiki/lessons/check-speed.md`의 "잰 수" |
-| `red-nested-packages/cross-review.md` | 28-29 | worktree-deps와 같은 순서, 가짜 cp | 옮기지 않음: 거절한 지적과 그때 시험의 방법일 뿐임 |
+| `red-nested-packages/cross-review.md` | 28-28 | worktree-deps와 같은 순서 | `docs/wiki/decisions/check-speed.md`의 "구현 전 확인의 복사본" |
+| `red-nested-packages/cross-review.md` | 29-29 | 가짜 cp | 옮기지 않음: 그때 시험의 방법일 뿐임 |
 | `red-nested-packages/cross-review.md` | 30-30 | git에 있는 링크 폴더 | `docs/wiki/architecture/red-check.md`의 "패키지 이어 주기" |
 | `red-nested-packages/cross-review.md` | 31-32 | 문구로만 알아보기 | `docs/wiki/decisions/check-speed.md`의 "구현 전 확인의 복사본" |
 | `codex-beside-gitleaks/intent.md` | 1-13 | 제목, 무엇이 잘못됐나 | `docs/wiki/lessons/check-speed.md`의 "겪은 일" |
@@ -213,7 +214,7 @@
 | `test-temp-cleanup/intent.md` | 20-24 | 모두 temp-dir.mjs를 씀 | `docs/wiki/architecture/check-commands.md`의 "임시 폴더", `docs/wiki/lessons/check-speed.md`의 "시험을 쓸 때" |
 | `test-temp-cleanup/intent.md` | 25-28 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이라는 말뿐임 |
 | `long-test-files/intent.md` | 1-12 | 제목, 한 장 요약 | `docs/wiki/lessons/check-speed.md`의 "겪은 일". 기준은 `product/features/long-test-files/acceptance.json`에 남음 |
-| `long-test-files/intent.md` | 13-23 | 무엇이 잘못됐나, 두 파일의 시간 | `docs/wiki/lessons/check-speed.md`의 "겪은 일", `docs/wiki/architecture/ci-checks.md`의 "긴 테스트 파일". 그때 두 파일의 시간은 옮기지 않음: 고친 뒤의 시간이 `docs/wiki/lessons/check-speed.md`에 있음 |
+| `long-test-files/intent.md` | 13-23 | 무엇이 잘못됐나, 두 파일의 시간 | `docs/wiki/lessons/check-speed.md`의 "겪은 일", `docs/wiki/architecture/ci-checks.md`의 "긴 테스트 파일". 그때 두 파일의 시간은 옮기지 않음: 고치기 전과 뒤의 시간이 남는 `product/features/long-test-files/progress.md`에 있음 |
 | `long-test-files/intent.md` | 24-27 | 고침 | `docs/wiki/architecture/ci-checks.md`의 "긴 테스트 파일" |
 | `long-test-files/intent.md` | 28-32 | 범위 밖 | 옮기지 않음: 하지 않은 일의 이름뿐이고, 제한은 뒤에 40분이 됨(`docs/wiki/architecture/check-commands.md`) |
 | `long-test-files/intent.md` | 33-38 | 제한을 늘리지 않음, 파일을 나누지 않음, 한 프로세스 | `docs/wiki/decisions/check-speed.md`의 "시간과 CI", `docs/wiki/architecture/ci-checks.md`의 "긴 테스트 파일" |
@@ -239,7 +240,7 @@
 | `ci-by-time/cross-review.md` | 40-43 | 두 번 돌기, 망가진 표, 시간의 형식, 혼자 돌리기 | `docs/wiki/architecture/ci-checks.md`의 "나눠 돌리기", `docs/wiki/architecture/ci-checks.md`의 "긴 테스트 파일" |
 | `ci-by-time/cross-review.md` | 44-44 | 빨라진 정도 | `docs/wiki/lessons/check-speed.md`의 "잰 수" |
 | `ci-by-time/cross-review.md` | 45-49 | 인정하는 법, 빈 파일, MAKES, 둘째 파일, 신호 | `docs/wiki/architecture/ci-checks.md`의 "결과를 믿는 조건", `docs/wiki/architecture/ci-checks.md`의 "완료 기준이 결과를 다시 쓰기", `docs/wiki/architecture/ci-checks.md`의 "긴 테스트 파일" |
-| `ci-by-time/cross-review.md` | 50-51 | 고른지 보는 테스트, 이름을 모으지 않음 | 옮기지 않음: 그 시험의 값과 거절한 지적이고 `scripts/test/side-by-side.test.mjs`에 있음 |
+| `ci-by-time/cross-review.md` | 50-51 | 고른지 보는 테스트, 이름을 모으지 않음 | 옮기지 않음: 그 시험의 값과 거절한 지적이고 `scripts/test/ci-in-parts.test.mjs`에 있음 |
 | `ci-by-time/cross-review.md` | 52-52 | 머지 뒤 할 일 | `docs/adr/0057`, `docs/wiki/lessons/check-speed.md`의 "잰 수" |
 | `ci-by-time/cross-review.md` | 53-61 | 배분만 먼저 하기 | 옮기지 않음: 고르지 않은 방법. 잰 결과는 `docs/wiki/lessons/check-speed.md`의 "잰 수"에 있음 |
 | `ci-by-time/cross-review.md` | 62-83 | 두 번째 검토의 자리와 안내 글 | 옮기지 않음: 그 검토의 날짜, 자리와 사람 수의 기록일 뿐임 |
@@ -300,7 +301,7 @@
 | `ci-judges/intent.md` | 25-28 | CI가 판정하는 프로젝트란 | `docs/wiki/architecture/landing.md`의 "`--ci`: CI가 판정하는 프로젝트" |
 | `ci-judges/intent.md` | 29-31 | 필수 검사가 아님, 작업을 따로 둠 | `docs/wiki/architecture/ci-checks.md`의 "작업", `docs/adr/0015` |
 | `ci-judges/intent.md` | 32-34 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이라는 말뿐임 |
-| `ci-speed/intent.md` | 1-9 | 제목, 계기, 성공 기준 | `docs/wiki/lessons/check-speed.md`의 "겪은 일", `docs/adr/0019`. 기준은 `product/features/ci-speed/acceptance.json`에 남음 |
+| `ci-speed/intent.md` | 1-9 | 제목, 계기, 성공 기준 | `docs/wiki/lessons/check-speed.md`의 "겪은 일", `docs/wiki/lessons/check-speed.md`의 "잰 수", `docs/adr/0019`. 기준은 `product/features/ci-speed/acceptance.json`에 남음 |
 | `ci-speed/intent.md` | 10-14 | 결정의 자리 | `docs/adr/0019` |
 | `ci-speed/intent.md` | 15-17 | 직접 돌린 테스트의 임시 폴더 | `docs/wiki/architecture/check-commands.md`의 "임시 폴더". 그 뒤 고침 |
 | `ci-speed/intent.md` | 18-19 | 연결한 프로젝트의 CI | `docs/wiki/architecture/ci-checks.md`의 "작업" |

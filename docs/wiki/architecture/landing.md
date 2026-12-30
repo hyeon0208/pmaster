@@ -19,7 +19,7 @@ flowchart TD
 ```
 
 - main, dev, 브랜치가 아닌 상태에서는 거절한다. hook이 돈 흔적이 없는 Codex 세션도 거절한다([Codex 세션](codex-sessions.md)).
-- PR 글을 맨 먼저 본다. verify는 몇 분이 걸린다. 프로젝트에 PR 템플릿이 있으면 그것으로 쓴 글이 있어야 한다(`--body`). 이미 열린 PR은 새 글을 줄 때만 글이 바뀐다.
+- PR 글을 맨 먼저 본다. verify는 몇 분이 걸린다. `git.needPR`이 true이고 프로젝트에 PR 템플릿이 있으면 그것으로 쓴 글이 있어야 한다(`--body`). 이미 열린 PR은 새 글을 줄 때만 글이 바뀐다.
 - `git.autoCommit`이 true이면 커밋할 것이 모두 스테이지되어 있어야 한다. 커밋은 verify가 본 것과 꼭 같아야 한다.
 - `git.autoCommit`이 false(기본)이면 아무것도 커밋하지 않고 스테이지하지도 않는다. **기준과 테스트를 먼저, 나머지를 다음에** 커밋하는 두 명령을 보여 준다. CI의 [구현 전 확인](red-check.md)이 첫 커밋에서 실패를 봐야 한다.
 - 다른 컴퓨터가 돌린 테스트 결과는 verify에 넘기지 않는다([CI의 검사](ci-checks.md)).
