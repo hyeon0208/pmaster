@@ -316,7 +316,7 @@ test("tpl-auto: autonomous work uses the leader's text and falls back to the sho
     process.env.PATH = before;
     delete process.env.VIS;
   }
-  assert.match(read(repo, "scripts/lib/auto/main.mjs"), /this\.pullRequest\(task, wt, originBranch\(run, task\)\)/);
+  assert.match(read(repo, "scripts/lib/auto/rounds.mjs"), /runner\.pullRequest\(task, wt, originBranch\(run, task\)\)/);
 });
 
 test("tpl-rule: the agent is told to write from the templates", () => {

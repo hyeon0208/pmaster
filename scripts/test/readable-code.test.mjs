@@ -134,7 +134,7 @@ test("terms-kept-after-approval: planning asks about a clash before the approval
   assert.match(move, /missing, make it/);
   assert.match(move, /Skip this.*autonomous work/);
   assert.match(plan, /every piece but the first of the merge order, the line `Glossary: /, "a split copies them once");
-  assert.match(read(repo, "scripts/lib/auto/main.mjs"), /do not (create or )?change .*product\/GLOSSARY\.md/i, "the leader of autonomous work is told so too");
+  assert.match(read(repo, "scripts/lib/auto/prompts.mjs"), /do not (create or )?change .*product\/GLOSSARY\.md/i, "the leader of autonomous work is told so too");
 });
 
 test("naming-rules: the same rules reach every stack and connected projects", () => {
