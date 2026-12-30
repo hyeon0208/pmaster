@@ -67,7 +67,7 @@ CI가 판정하는 프로젝트(`git-config.mjs`의 `ciJudges`: needPR·autoComm
 
 입력 전체가 이어 하기 요청일 때만(띄어쓰기·끝 문장부호 무시): `이어서 해줘`, `아까 하던 거 이어서 해줘`, `다시 이어서 하자`, `작업 재개해줘`, `하던 거 계속해`, `resume`, `pick up where we left off`, `接着做`, `接着干`, `继续之前的工作`(`刚才`·`上次`), `恢复工作` 꼴(중국어는 앞 `请`·뒤 `吧`, 끝 `。！？` 허용). `continue`, `继续`, `继续说`, `계속 설명해 줘`, `계속 진행해`처럼 답을 이어 달라는 말은 건드리지 않는다. 자율 작업 세션(`PMX_AUTO_RUN`)에서는 이어 하기 안내도 세션 시작 요약도 넣지 않는다(리더가 받는 "Continue the task where you stopped."와 겹치지 않게, 보여 줄 사람이 없고 작업은 실행기가 정함). hook이 알아듣지 못한 말로 이어 하기를 부탁받으면 pmx-run Resume 절에 따라 모델이 `scripts/pmx-status resume`으로 같은 안내를 얻는다. 안내에는 단계, pmx-run의 절, progress.md에 이미 기록된 승인(다시 묻지 않음), 커밋 안 한 파일(20개까지, stash·checkout·restore·clean·reset 금지), main·dev·base 위면 작업 브랜치로 옮기자고 먼저 말할 것을 넣는다. 기록의 글은 한 줄로 자르고 제어 문자를 뺀다.
 
-## 압축 뒤의 한 줄 (T-264, `afterCompaction`)
+## 압축 뒤의 한 줄 (T-265, `afterCompaction`)
 
 대화가 압축되면 Claude Code는 Skill 도구로 부른 스킬은 다시 붙이지만, 파일로 읽은 것은 이름만 남긴다. 그래서 세션 시작 hook이 `source: compact`일 때만 모델에게 한 줄을 준다: 작업과 단계, pmx-run을 Skill 도구로 다시 부르라는 말, 다시 읽을 파일(그 단계의 스킬, 기능의 `intent.md`·`acceptance.json`·`progress.md` 가운데 있는 것), 이어 갈 곳.
 

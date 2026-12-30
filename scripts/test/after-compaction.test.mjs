@@ -1,4 +1,4 @@
-// after-compaction (T-264): a compacted conversation keeps its procedure. Claude Code attaches a skill called with the
+// after-compaction (T-265): a compacted conversation keeps its procedure. Claude Code attaches a skill called with the
 // Skill tool again, but only names a file that was read, so the session start after a compaction says in one line where
 // the task stands and what to load again, and a leader of autonomous work is told to call pmx-run with the Skill tool.
 import { test } from "node:test";
@@ -120,7 +120,7 @@ test("compact-leader: no stage tells it to ask a person, judge or land", () => {
   const stopped = `${APPROVED}- 2026-12-11 10:00 stop-hook: allowed stop after 5 blocks\n`;
   const at = (o, run) => {
     const root = project({ branch, ...o });
-    if (run) write(root, ".pmaster/evidence/cart/20261211-090000/result.json", JSON.stringify({ branch, startedAt: "2026-12-11T09:00:00.000Z", ...run }));
+    if (run) write(root, ".pmaster/evidence/cart/20261211-090000-000-abcd/result.json", JSON.stringify({ branch, startedAt: "2026-12-11T09:00:00.000Z", ...run }));
     return root;
   };
   const roots = {
@@ -129,6 +129,13 @@ test("compact-leader: no stage tells it to ask a person, judge or land", () => {
     review: at({}, { verdict: "VERIFIED" }),
     completed: at({ now: [], done: [task("T-001", "cart")] }),
   };
+  // Each project is at the stage it is named after: a person's session says so.
+  const keys = { plan: "(plan)", stopped: "(stopped)", review: "(review)", completed: "(judge)" };
+  for (const [stage, root] of Object.entries(roots)) {
+    if (stage === "completed") git(root, "branch", "-m", "feat/T-001-cart"); // a person's branch has the number
+    hasAll(session(root).line, [keys[stage]]);
+    if (stage === "completed") git(root, "branch", "-m", branch);
+  }
   for (const [stage, root] of Object.entries(roots)) for (const PMX_AUTO_CI of ["1", ""]) {
     const { line } = session(root, { extra: { ...LEADER, PMX_AUTO_CI } });
     hasAll(line, ["T-001", ...FILES]);
