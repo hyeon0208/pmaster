@@ -16,8 +16,8 @@ T-260: 자율 작업에서 도커를 끄거나 지우는 명령을 막기.
 - 2026-12-31 decision: 다른 폴더의 dev-up과 compose-deploy를 막고, 기록 없는 `dev-up --down`이 포트로 끄지 않게 고침 — 막는 글이 권하는 명령이 다른 서비스를 끄면 안 됨, 검토자 둘과 의견 tech·risk (by 자율 작업)
 - 2026-12-31 approved: intent and acceptance (5 items) by 자율 작업
 - 2026-12-31 번호: 같은 실행의 다른 작업이 T-254를 써서 T-260으로 바꿈
-- 2026-12-31 red: c3999d5d에서 다섯 항목 모두 실패(guard가 막지 않음)
-- 2026-12-31 fix: 510566d8 guard에 `dockerBlock`, `scripts/dev-up`의 `stop_app`. 그 뒤 옵션 다음에 오는 읽을 수 없는 하위 명령도 막음
+- 2026-12-31 red: 66d0944f에서 다섯 항목 모두 실패(guard가 막지 않음)
+- 2026-12-31 fix: 775947f6 guard에 `dockerBlock`, `scripts/dev-up`의 `stop_app`. 그 뒤 옵션 다음에 오는 읽을 수 없는 하위 명령도 막음
 - 2026-12-31 wiki: docs/wiki/architecture/guard-docker.md, docs/wiki/architecture/autonomous-sessions.md, docs/wiki/architecture/guard-commands.md, docs/wiki/architecture/guard-deploys-and-patches.md, docs/wiki/decisions/guard.md, docs/wiki/features/autonomous-work.md, docs/adr/0068-autonomous-work-stops-only-its-own-containers.md
 - 2026-12-31 확인 못 함: 실제 도커로 막는 명령과 통과하는 명령의 결과(작업의 조건: 돌리지 않음). 명령의 목록은 도커 공식 문서로 읽음
 - 2026-12-31 확인 못 함: 실제 밤샘 실행의 리더가 막는 글을 보고 이름을 붙여 다시 쓰는지
