@@ -33,8 +33,10 @@
 - [자율 작업 실행기](architecture/autonomous-runner.md): 자율 작업 실행기의 흐름, 역할, 고정한 검사 도구, 상태 파일, 그리고 어느 파일을 고치든 지킬 규칙과 더 읽을 페이지
 - [자율 작업: 세션과 작업 폴더](architecture/autonomous-sessions.md): 자율 작업의 리더와 검토자 세션: 어디에 쓸 수 있나, 언제 끊기나, 의존성 설치, 통과하지 못한 고정 검사의 로그
 - [자율 작업: 시작과 알림](architecture/autonomous-start.md): 자율 작업의 시작과 끝: 시작 승인, 말로 맡기기, main 보호 규칙 확인, 끝을 알리기, 사람에게 보이는 글의 언어와 PR 본문
+- [검사 명령 돌리기와 끊기](architecture/check-commands.md): verify가 검사 명령을 돌리는 법: 제한 시간과 멈춘 명령 끊기, 다시 돌리기, 임시 폴더, 코드의 실패가 아닌 도구 문제
 - [Claude Code의 동작을 시험한 기록](architecture/claude-code-behavior.md): pmaster가 기대는 Claude Code의 hook·스킬 동작을 시험한 결과. 2026-12-01에 2.1.333에서 확인했고, 그 뒤로는 일부만 다시 시험했다
 - [Codex로 연 세션](architecture/codex-sessions.md): Codex로 연 세션에서 pmaster의 검사가 도는 법: hook이 Codex의 호출을 읽는 법, 막는 것, hook이 돈 흔적, 검토자, 확인하지 않은 것
+- [무엇과 견주나(기준 브랜치)](architecture/comparison-base.md): 검사가 변경을 무엇과 견주나: 기준 브랜치를 고르는 규칙 하나, --base 이름을 읽는 법, 기준이 없을 때, 기준을 지키는 것
 - [디자인 캔버스](architecture/design-canvas.md): 디자인 캔버스가 화면을 흐름대로 보여 주는 법, 디자인 승인과 화면 코드를 막는 때, 새 시안이 지금 화면이 되는 때, 검사하는 것
 - [GitHub에 올리고 규칙 걸기](architecture/github-setup.md): scripts/pmx-config github가 GitHub 저장소를 만들고 main을 올리고 보호 규칙을 거는 법: 상태마다 하는 일, 규칙을 바꾸는 때, AI를 막는 것
 - [guard가 명령을 읽는 법](architecture/guard-commands.md): guard가 명령을 읽는 법: 막는 자리, 세 번 읽기, 묶음과 주석, 다른 명령을 실행하는 도구, 패키지 관리자, 시간 한도, 읽지 못하는 것
@@ -44,8 +46,11 @@
 - [보호 파일 변경 허락 창](architecture/protected-approval.md): AI가 보호 파일을 고칠 때 Claude Code 허락 창으로 묻는 법, 늘 막는 것, 보호 경로의 표와 ⚠ 목록
 - [명령으로 불렸는지 아는 스크립트](architecture/script-entry-points.md): scripts의 .mjs가 명령으로 불렸는지 스스로 아는 법: 링크나 빈칸·한글이 든 경로로 불러도 같게 돌게 하는 한 줄과 그것을 지키는 테스트
 - [작업 목록과 이어 하기 (/pmx-status)](architecture/status-and-resume.md): 작업 목록과 단계를 기록에서 계산하는 법(/pmx-status), 세션 시작 요약, "이어서 해줘"로 잇는 법
+- [멈추기 전 확인(Stop hook)](architecture/stop-hook.md): 멈추기 전 확인(Stop hook)이 하는 일: 막지 않는 때, 제한 시간 안에 끝나지 않는 verify, 이미 확인한 내용을 다시 돌리지 않기
 - [작업 끝의 위키 기록](architecture/task-end-record.md): 기능·버그 작업을 끝낼 때 고친 위키 페이지나 이유를 남기게 하는 검사: 무엇을 언제 보나, 실패와 알림, 종류를 찾는 법, 따로 돌리는 명령
+- [테스트와 단언 세기](architecture/test-counting.md): 테스트와 단언이 줄었는지 세는 법: 파일마다 견주기, 코드와 글과 주석 나누기, 건너뛰기 표시, 잘못 읽을 수 있는 것
 - [실패한 테스트의 이름](architecture/test-reports.md): verify가 실패한 테스트의 이름을 테스트 도구의 보고서에서 읽는 법: 도구마다 받는 곳, 실패 서명, 믿지 않는 입력으로 다루는 규칙
+- [완료 판정(scripts/verify)](architecture/verify.md): scripts/verify가 완료를 판정하는 법: 보는 차례, 세 가지 결과, 완료 기준을 함께 돌리기, 같은 실패를 세고 멈추기, 겹친 작업 번호
 - [위키 점검](architecture/wiki-check.md): 서비스 위키를 점검하는 법: 명령이 세는 것과 AI가 견주는 것, 끊어진 링크를 막는 규칙, 낡았을 수 있는 페이지를 세는 법, "코드와 견줌" 줄
 
 ## 운영 (operations/)
@@ -56,11 +61,13 @@
 
 - [자율 작업에 관한 결정](decisions/autonomous-work.md): 자율 작업(/pmx-auto)에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [guard에 관한 결정](decisions/guard.md): guard와 보호 파일 허락 창에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나, 아직 정하지 않은 것
+- [완료 판정에 관한 결정](decisions/verify.md): 완료 판정, 비교 기준, 테스트 세기, 명령 끊기, Stop hook에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 
 ## 배운 점 (lessons/)
 
 - [자율 작업에서 배운 점](lessons/autonomous-work.md): 자율 작업(/pmx-auto)에서 겪은 문제, 원인, 그래서 바꾼 것
 - [guard를 고치며 배운 점](lessons/guard.md): guard를 고치며 겪은 문제와 원인, 고칠 때마다 풀린 것과 잘못 막은 것을 재는 법
+- [완료 판정을 고치며 배운 점](lessons/verify.md): 완료 판정을 고치며 겪은 문제와 원인, 잰 수, 검사를 고칠 때와 시험을 쓸 때 지킬 것
 
 ## 결정 기록 (왜 그렇게 골랐나)
 

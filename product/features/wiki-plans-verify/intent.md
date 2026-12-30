@@ -18,7 +18,7 @@
 | `architecture/comparison-base.md` (새로) | 무엇과 견주나: 기준 브랜치를 정하는 규칙과 없을 때 | `verify/git.mjs` |
 | `architecture/test-counting.md` (새로) | 테스트와 단언을 세는 법, 글과 코드 나누기 | `verify/test-count.mjs`, `verify/source-text.mjs`, `audit/audit.mjs` |
 | `architecture/check-commands.md` (새로) | 검사 명령을 돌리고 끊는 법, 임시 폴더, 도구 오류 | `verify/run.mjs`, `verify/limited.mjs` |
-| `architecture/stop-hook.md` (새로) | 멈추기 전의 확인, 제한 시간, 마지막 VERIFIED를 다시 쓰기 | `stop-hook.mjs`, `last-verified.mjs` |
+| `architecture/stop-hook.md` (새로) | 멈추기 전의 확인, 제한 시간, 마지막 VERIFIED를 다시 쓰기 | `stop-hook.mjs`, `verify/last-verified.mjs` |
 | `architecture/test-reports.md`, `architecture/autonomous-sessions.md`, `decisions/autonomous-work.md` | 빠진 것만 더함 | 그대로 |
 | `decisions/verify.md`, `lessons/verify.md` (새로) | 고른 것과 버린 것, 겪은 일 | 없음 |
 
