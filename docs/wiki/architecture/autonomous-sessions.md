@@ -37,13 +37,9 @@ paths:
 
 ## 의존성 설치 (T-077, `scripts/worktree-deps`)
 
-작업 폴더, 검토자 폴더, 고정 검사와 최종 점검의 폴더마다 `scripts/worktree-deps`가 `node_modules`를 복사하거나 `npm ci`를 돌린다. 제한은 부르는 곳이 아니라 이 스크립트 안에 있어서 세션 열기, 업데이트, judge, 손으로 돌리는 경우도 같다.
+작업 폴더, 검토자 폴더, 고정 검사와 최종 점검의 폴더마다 `scripts/worktree-deps`가 `node_modules`를 넣는다. 30분 제한, 끊는 법, 반쪽 폴더 지우기는 [검사 증명과 의존성 설치](check-proof.md)에 있다. 실행기가 하는 일:
 
-- 폴더를 모두 합쳐 30분이다. 넘으면 그 `cp`·`npm ci`를 자손까지 묶음째 끊고(`verify/limited.mjs`), 반쪽 `node_modules`를 지우고(남기면 다음 실행이 설치된 것으로 봄), 그 폴더와 시작하지 못한 폴더를 `… install cut at the <초>s limit, …`로 한 줄씩 말하고 1로 끝난다. 밖에서 신호로 멈춰도 같이 치운다. `PMX_DEPS_LIMIT_SEC`는 줄이기만 한다(세션 열기 8분, judge 9분: Claude Code의 Bash 도구가 10분에 끊으므로).
-- 명령이 끝났는데 남은 프로세스가 출력을 잡고 있으면 5초 뒤 그것만 끊고 결과는 그대로 본다.
-- 복사는 `cp`를 세 가지 방법으로 차례로 해 본다. 실패한 `cp`가 남긴 `node_modules`는 바로 지운다(T-098): 남기면 다음 `cp`가 그 안에 복사하고(`node_modules/node_modules`), 다음 실행은 설치된 것으로 본다. 지우지 못하면 다음 방법을 쓰지 않고 실패로 끝난다. `npm ci`가 실패하고 남긴 것은 지우지 않고 이름만 말한다.
-- `scripts/prove-check`만 `--no-limit`으로 부른다. 스크립트를 스스로 묶음째 끊는데, 안에서 또 묶음을 만들면 스크립트가 죽었을 때 npm이 남는다.
-- 실행기는 끊겨도 계속한다. 끊긴 폴더 이름만 로그(`deps-cut`), 진행 줄, 보고서의 문제 칸(`run.installCuts`)에 적는다. npm의 출력에는 레지스트리 주소나 로그인이 있을 수 있어 적지 않는다. 끊기지 않고 실패한 설치는 말하지 않는다(늘 실패하는 상관없는 폴더).
+- 끊겨도 계속한다. 끊긴 폴더 이름만 로그(`deps-cut`), 진행 줄, 보고서의 문제 칸(`run.installCuts`)에 적는다. npm의 출력에는 레지스트리 주소나 로그인이 있을 수 있어 적지 않는다. 끊기지 않고 실패한 설치는 말하지 않는다(늘 실패하는 상관없는 폴더).
 - 리더에게는 첫 글과 고정 검사가 실패한 글의 끝에 끊긴 폴더와 "환경 문제이니 코드를 고치지 말 것"을 적는다.
 - 작업·검토자·최종 점검 폴더의 설치(`installDeps`)는 기다리는 동안 다른 자리의 검토가 계속되고 사람의 정지에 끊긴다. 정지 뒤에는 검토자를 띄우지 않는다. 재개하면 작업 폴더의 설치를 다시 부른다.
 
@@ -82,4 +78,4 @@ paths:
 - 로그인 없는 git(T-093)은 이 컴퓨터의 임시 서버와 가짜 `ssh`·`gh`·`claude`로 확인했다. 실제 GitHub, macOS 키체인, Windows의 로그인 도우미, git-lfs, 실제 `claude`(플러그인을 git으로 받는 것 포함), 실제 밤샘 실행에서는 보지 않았다.
 - Windows의 잠자기 막기는 시험하지 않았다. 사용 한도에 실제로 걸렸을 때의 신호도 아직 본 적이 없다.
 
-원본: `docs/topics/autonomous-work.md`(상태 파일의 작업 폴더, 머지 판정의 세션 규칙, 의존성 설치, 고정 검사의 로그, 알려진 한계. 2026-12-26에 옮김), `product/features/long-prompt/`의 기획서(커밋 4c45bbb2), `product/features/stop-cuts-reviewers/`의 기획서(커밋 62378134), `product/features/frozen-check-logs/`의 기획서와 검토 기록(커밋 ee95272a), `product/features/auto-guard/`의 진행 기록
+원본: `docs/topics/autonomous-work.md`(상태 파일의 작업 폴더, 머지 판정의 세션 규칙, 의존성 설치, 고정 검사의 로그, 알려진 한계. 2026-12-26에 옮김), `product/features/long-prompt/`의 기획서(커밋 4c45bbb2), `product/features/stop-cuts-reviewers/`의 기획서(커밋 62378134), `product/features/frozen-check-logs/`의 기획서와 검토 기록(커밋 ee95272a), `product/features/cut-with-children/`와 `product/features/deps-limit/`의 기획서와 검토 기록(커밋 f3fddf00), `product/features/auto-guard/`의 진행 기록

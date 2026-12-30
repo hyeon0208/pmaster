@@ -23,7 +23,7 @@ flowchart TD
 ```
 
 - 앞의 것이 실패해도 뒤를 계속 본다. 고칠 것이 한 번에 나온다.
-- 자세한 것은 저마다 다른 페이지에 있다: [무엇과 견주나](comparison-base.md), [테스트 세기](test-counting.md), [명령 돌리기와 끊기](check-commands.md), [실패한 테스트의 이름](test-reports.md), [위키 기록](task-end-record.md).
+- 자세한 것은 저마다 다른 페이지에 있다: [무엇과 견주나](comparison-base.md), [테스트 세기](test-counting.md), [명령 돌리기와 끊기](check-commands.md), [구현 전 확인(red)](red-check.md), [CI의 검사](ci-checks.md), [실패한 테스트의 이름](test-reports.md), [위키 기록](task-end-record.md).
 - 전체 테스트가 방금 통과시킨 테스트를 가리키는 완료 기준은 그 결과를 쓴다([0019](../../adr/0019-suite-results-reused-for-acceptance.md)). merge-base에 없던 새 기준은 언제나 직접 돌린다.
 
 ## 결과

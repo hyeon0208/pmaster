@@ -99,7 +99,7 @@ paths:
 
 ## 되돌리기
 
-- 되돌리기(T-074): 실행기는 기준 브랜치의 커밋 하나를 정확히 되돌리는 변경을 합치지 않는다(`exactRevertOf`). 사람이 Revert 버튼으로 연 PR도 테스트·단언·완료 기준이 함께 지워지면 CI가 실패한다. CI는 누가 열었는지 알 수 없어 예외를 두지 않는다(`verify/git.mjs`의 `revertExceptionAllowed`, 까닭 문장은 `refusedRevert`). 예외는 사람이 자기 컴퓨터에서 돌린 검사에만 있다. 그래서 보고서 맨 끝의 "되돌리기" 칸은 사람이 확인하고 직접 합치는 방법과, 보호 설정을 풀었다면 다시 켜라는 말을 적는다.
+- 되돌리기(T-074): 실행기는 기준 브랜치의 커밋 하나를 정확히 되돌리는 변경을 합치지 않는다(`exactRevertOf`). 사람이 Revert 버튼으로 연 PR도 테스트·단언·완료 기준이 함께 지워지면 CI가 실패한다. 예외가 있는 곳과 까닭은 [테스트 세기](test-counting.md)의 "정확한 되돌리기의 예외"에 있다. 그래서 보고서 맨 끝의 "되돌리기" 칸은 사람이 확인하고 직접 합치는 방법과, 보호 설정(관리자에게도 규칙을 적용하는 것 하나)을 풀었다면 다시 켜라는 말을 적는다.
 
 ## 한계
 
@@ -120,4 +120,4 @@ paths:
 - 답이 없는 `gh`(T-123)는 멈춰 있는 가짜 `gh`로만 확인했다. 다섯 번 물어도 열려 있던 머지가 더 늦게 되면 사람이 먼저 머지한 것으로 보고된다. 작업은 완료로 끝나고 이름만 다르다.
 - 보호 규칙 없이 시작하는 것(T-144)은 가짜 `gh`로만 확인했다. 무료 요금제 비공개 저장소의 실제 403 답은 사용자가 전한 글로만 안다. CI를 기다리지 않으므로 이 컴퓨터에서는 통과하고 CI(리눅스)에서만 실패하는 변경이 main에 잠깐 들어갈 수 있다.
 
-원본: `docs/topics/autonomous-work.md`(머지 판정, 알려진 한계. 2026-12-26에 옮김), `product/features/auto-blocked-hold/`, `product/features/auto-criteria-first/`, `product/features/auto-criteria-guard/`, `product/features/auto-merged-early/`, `product/features/fix-without-ci/`의 기획서와 검토 기록(커밋 ee95272a)
+원본: `docs/topics/autonomous-work.md`(머지 판정, 알려진 한계. 2026-12-26에 옮김), `product/features/auto-blocked-hold/`, `product/features/auto-criteria-first/`, `product/features/auto-criteria-guard/`, `product/features/auto-merged-early/`, `product/features/fix-without-ci/`의 기획서와 검토 기록(커밋 ee95272a), `product/features/revert-in-ci/`의 기획서와 `product/features/running-ci-logs/`의 검토 기록(커밋 f3fddf00)
