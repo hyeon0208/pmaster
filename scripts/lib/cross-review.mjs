@@ -11,7 +11,7 @@ import { appendFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, realp
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { callClaude, claudeLoginProblem } from "./review/claude-reviewer.mjs";
+import { callClaude, CLAUDE_REVIEWER, claudeLoginProblem } from "./review/claude-reviewer.mjs";
 import { givenOf, gitWith, inSnapshot, missingText, newFile, notShown, patchOf, topOf, toScan } from "./review/patch.mjs";
 import { codexAnswer, loginProblem, runCodex, withCodex } from "./review/subscription.mjs";
 import { resolveBase, WHOLE } from "./verify/git.mjs";
@@ -296,10 +296,11 @@ async function callCodex(r, prompt, timeoutMs, form) {
 }
 
 // refused: see outsideModels. subscription: see withCodex (review/subscription.mjs). The login is looked at again right
-// before each call.
+// before each call. Claude is called only for the entry that scripts/review adds after a person's yes: the same words in a
+// project's config are an unknown provider.
 // form: see callCodex; another model is not given it.
 export async function callReviewer(r, prompt, keys, timeoutMs, form) {
-  if (r?.provider === "claude" && r.subscription) {
+  if (r === CLAUDE_REVIEWER) {
     const login = await claudeLoginProblem();
     if (login) throw new Error(login);
     return callClaude(prompt, timeoutMs);

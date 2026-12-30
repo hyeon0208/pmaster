@@ -77,8 +77,9 @@ export function saveClaudeAnswer(root, answer, env = process.env) {
   saveEntry(root, { claude: { answer, asked: CLAUDE_QUESTION_VERSION, at: new Date().toISOString() } }, env);
 }
 
-// The entry for a review's outside models. No provider of workflow.config.json: a project cannot turn it on for a person.
-export const CLAUDE_REVIEWER = { name: "Claude subscription", provider: "claude", subscription: true };
+// The entry for a review's outside models. No provider of workflow.config.json: callReviewer knows it by this very
+// object, so a project cannot turn it on for a person.
+export const CLAUDE_REVIEWER = Object.freeze({ name: "Claude subscription", provider: "claude", subscription: true });
 
 // Only what claude needs to find its login: no key, and no mark of the session it is called from.
 function claudeEnv() {

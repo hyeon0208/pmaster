@@ -192,7 +192,7 @@ hook、规划步骤、技能、文档、Git 模式和 verify 的细节：[docs/p
 - Self-correct 按 verify 的失败签名归组错误。包含标识符名的 lint 和类型错误每个标识符签名不同，因此名称不同的重复不算同一错误。
 - 错误日志（`.pmaster/mistakes.jsonl`）不在 git 中且不受保护；判断错误是否已被强制以及选择手段，是代理的判断。`scripts/prove-check` 只说明新检查能捕获复现并在基准上通过；是否针对原因，由审查 `chore(correct)` 提交的人判断。
 - 并行会话：tmux 和 Herdr 窗口在开发中实际打开过一次；cmux 按其文档实现，尚未运行过。自动测试使用假的终端程序。
-- 交叉评审只用本地假服务器以及假的 `codex` 和 `claude` 测试过，未用真实外部 API 测试。Codex 中的 hook 是在 macOS 上用真实的 Codex CLI 0.163.0 和本地假模型服务器确认的，没有在使用真实模型的会话中确认。免费层可能用发送的内容训练；个人 ChatGPT 账号若未关闭 "Improve the model for everyone" 设置也一样。评审期间 Codex 无法读取其他文件这一点，只在 macOS 上用 Codex 的沙箱命令确认过，没有用真实评审确认。
+- 交叉评审只用本地假服务器以及假的 `codex` 和 `claude` 测试过，未用真实外部 API 测试。Codex 中的 hook 是在 macOS 上用真实的 Codex CLI 0.163.0 和本地假模型服务器确认的（模型调用工具的两种方式都已确认），没有在使用真实模型的会话中确认。免费层可能用发送的内容训练；个人 ChatGPT 账号若未关闭 "Improve the model for everyone" 设置也一样。评审期间 Codex 无法读取其他文件这一点，只在 macOS 上用 Codex 的沙箱命令确认过，没有用真实评审确认。
 - 技能尚不能自动衡量或删除（见“技能过多会污染上下文”）。
 
 ## 许可证

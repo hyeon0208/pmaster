@@ -1,93 +1,28 @@
 #!/usr/bin/env node
-// The hook of Codex CLI (.codex/hooks.json, codex-basic-flow): gives Codex's calls to the checks Claude Code's calls go
-// through (guard.mjs, plan-gate.mjs, docs-guard.mjs), which know the rules; here is only what Codex calls differently.
-//   PreToolUse    a shell command is judged in the folder it runs in, a patch file by file, an MCP tool as it is.
-//   PostToolUse   a patch to a doc rebuilds the docs index.
-//   SessionStart  the list of docs.
-// Codex runs the call when a hook ends with anything but 2 or takes too long (codex-cli 0.163.0), and takes "ask" for a
-// failed hook. So here everything that cannot be judged ends with 2, and what a person has to allow is blocked with a way to
-// ask them. Every event leaves the trace that verify and land look for.
+// The hook of Codex CLI (.codex/hooks.json, codex-basic-flow). Codex runs the call when a hook takes longer than its
+// timeout, so the checks (events.mjs) run in a process of their own, which is ended before that time: a check that did not
+// finish blocks. This file loads nothing else, so nothing here can hang.
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { postToolUse, preToolUse as docsGate, sessionStart } from "../docs-guard.mjs";
-import { contextFor, decide as guard } from "../guard.mjs";
-import { decide as planGate } from "../plan-gate.mjs";
-import { parsePatch, pathsOf } from "./patch.mjs";
-import { docsRead, shellCall } from "./record.mjs";
-import { leaveTrace } from "./trace.mjs";
 
-const HOW_TO_READ = "in the shell, naming the file: cat <file>, or sed -n '1,200p' <file> and so on when it is long (every line)";
-const SHELLS = /^(bash|zsh|sh)$/;
+const events = path.join(import.meta.dirname, "events.mjs");
 
-class Unjudged extends Error {}
-
-// The folder a shell command runs in. The hook's input does not say it; the conversation's record does.
-function shellFolder(input) {
-  const call = shellCall(input.transcript_path, input.tool_use_id);
-  if (!call) throw new Unjudged("the folder this command runs in is not in the session's record");
-  if (call.tty) throw new Unjudged("a shell with tty: true takes more input that no hook sees. Run the command without tty");
-  if (call.shell && !SHELLS.test(path.basename(call.shell))) throw new Unjudged(`${call.shell} is not a shell this hook can read (bash, zsh or sh)`);
-  return path.resolve(input.cwd, call.workdir ?? ".");
+// Three quarters of the time Codex gives the hook before a call.
+function limitMs() {
+  let seconds;
+  try {
+    const { hooks } = JSON.parse(readFileSync(path.join(process.env.CLAUDE_PROJECT_DIR, ".codex", "hooks.json"), "utf8"));
+    seconds = hooks.PreToolUse.flatMap((group) => group.hooks).find((h) => h.command.includes("codex/hook.mjs"))?.timeout;
+  } catch {} // a hooks.json that cannot be read: the time pmaster's own gives
+  return (seconds > 0 ? seconds : 60) * 750;
 }
 
-// The call as the calls Claude Code would make.
-function callsOf(input) {
-  const { tool_name: name, tool_input: given = {} } = input;
-  if (name === "Bash") {
-    if (typeof given.command !== "string") throw new Unjudged("the shell call has no command");
-    return [{ ...input, cwd: shellFolder(input) }];
-  }
-  if (name === "apply_patch") {
-    const parts = parsePatch(given.command);
-    if (!parts) throw new Unjudged("the patch could not be read");
-    return pathsOf(parts).map((file) => ({ ...input, tool_name: "Edit", tool_input: { file_path: path.resolve(input.cwd, file) } }));
-  }
-  if (name?.startsWith("mcp__")) return [input];
-  throw new Unjudged(`pmaster does not know the tool ${name}`);
-}
-
-function blockOf(call, root, warn) {
-  const refused = guard(call, { ...contextFor(call), codex: true });
-  if (refused) return `pmaster guard blocked: ${refused}. Protected paths, merges and deploys are changed by a person through review.`;
-  const early = planGate(call, { root, cwd: call.cwd });
-  if (early) return `pmaster plan gate blocked: ${early}`;
-  const unread = docsGate(call, root, warn, { read: docsRead, how: HOW_TO_READ, app: "Codex" });
-  return unread && `pmaster docs guard blocked: ${unread}`;
-}
-
-function preToolUse(input, root) {
-  const warnings = new Set();
-  for (const call of callsOf(input)) {
-    const why = blockOf(call, root, (m) => warnings.add(m));
-    if (why) return { why };
-  }
-  return { warning: [...warnings].join("\n") };
-}
-
-const say = (hookEventName, additionalContext, more = {}) => process.stdout.write(`${JSON.stringify({ ...more, hookSpecificOutput: { hookEventName, additionalContext } })}\n`);
-function block(why) {
-  process.stderr.write(`${why}\n`);
+const limit = limitMs();
+const r = spawnSync(process.execPath, [events], { stdio: ["inherit", "pipe", "pipe"], encoding: "utf8", timeout: limit, killSignal: "SIGKILL", maxBuffer: 64 * 1024 * 1024 });
+if (r.status === 0) process.stdout.write(r.stdout);
+else {
+  const late = r.error?.code === "ETIMEDOUT" ? `pmaster's checks did not finish in ${limit / 1000} seconds; blocked to be safe. Try once more; when it happens again, tell the person.` : "pmaster's checks failed; blocked to be safe.";
+  process.stderr.write(r.stderr?.trim() && !r.error ? r.stderr : `${late}\n`);
   process.exitCode = 2;
-}
-
-function run(input) {
-  const root = process.env.CLAUDE_PROJECT_DIR;
-  const event = input.hook_event_name;
-  try { leaveTrace(root, input.session_id); } catch {} // without it verify and land refuse, and say why
-  if (event === "SessionStart") {
-    const text = sessionStart(input, root, HOW_TO_READ);
-    if (text) say(event, text);
-  } else if (event === "PostToolUse") {
-    for (const file of pathsOf(parsePatch(input.tool_input?.command) ?? [])) postToolUse({ ...input, tool_name: "Edit", tool_input: { file_path: file } }, root);
-  } else {
-    const { why, warning } = preToolUse(input, root);
-    if (why) block(why);
-    else if (warning) say(event, warning, { systemMessage: warning });
-  }
-}
-
-try {
-  run(JSON.parse(readFileSync(0, "utf8")));
-} catch (e) {
-  block(e instanceof Unjudged ? `pmaster guard blocked: ${e.message}.` : `pmaster guard could not check this call (${e.message}); blocked to be safe.`);
 }

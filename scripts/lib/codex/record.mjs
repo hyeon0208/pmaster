@@ -2,8 +2,9 @@
 // codex-cli 0.163.0 writes it: which folder a shell command runs in, and which docs the AI has read (codex-basic-flow).
 import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { realish } from "../protected-paths.mjs";
 import { linesOf } from "../transcript-lines.mjs";
-import { parsePatch } from "./patch.mjs";
+import { shellCallsOf } from "./script.mjs";
 
 const NEAR_THE_END = 8 * 1024 * 1024;
 const parsed = (text) => { try { return JSON.parse(text); } catch { return null; } };
@@ -20,25 +21,63 @@ function* entries(file, needles, from) {
   }
 }
 
-// The arguments of the shell call with this id ({ cmd, workdir, tty, shell, … }), or null. Codex writes a call down before
-// it runs the hook, so it is near the end.
-export function shellCall(file, id) {
-  if (typeof file !== "string" || !id) return null;
-  try {
-    for (const from of [(size) => Math.max(0, size - NEAR_THE_END), () => 0]) {
-      for (const { payload } of entries(file, () => [id], from)) if (payload.type === "function_call" && payload.call_id === id) return parsed(payload.arguments);
+// What an `exec` script or a wait for it wrote says first: "Script completed", or "Script running with cell ID 3".
+const ENDED = /^Script (?!running)/;
+const cellOf = (text) => /^Script running with cell ID (\S+)/.exec(text ?? "")?.[1];
+const isScript = (payload) => payload.type === "custom_tool_call" && payload.name === "exec";
+const isWait = (payload) => payload.type === "function_call" && payload.name === "wait";
+const SCRIPTS = ['"name":"exec"', '"name":"wait"'];
+const firstText = (output) => (typeof output === "string" ? output : output?.find?.((x) => typeof x?.text === "string")?.text);
+
+// The scripts that have not ended yet: any of them may make the next call.
+function runningScripts(file) {
+  const running = new Map(); // call id -> its text
+  const cells = new Map(); // cell id -> the call id of its script
+  const waits = new Map(); // call id of a wait -> the call id of its script
+  for (const { payload } of entries(file, () => [...SCRIPTS, ...running.keys(), ...waits.keys()], () => 0)) {
+    if (isScript(payload)) running.set(payload.call_id, String(payload.input));
+    else if (isWait(payload)) waits.set(payload.call_id, cells.get(String(parsed(payload.arguments)?.cell_id)));
+    else if (/_output$/.test(payload.type)) {
+      const script = waits.get(payload.call_id) ?? payload.call_id;
+      const said = firstText(payload.output);
+      if (cellOf(said)) cells.set(cellOf(said), script);
+      if (ENDED.test(said ?? "")) running.delete(script);
+      waits.delete(payload.call_id);
     }
-  } catch {
-    // no record: the caller blocks
   }
-  return null;
+  return [...running.values()];
 }
 
-// The text the model got for a call; null when it is in a form not known here.
-function textOf(output) {
-  const text = typeof output === "string" ? output : Array.isArray(output) && output.every((x) => typeof x?.text === "string") ? output.map((x) => x.text).join("\n") : null;
-  const at = text?.indexOf("Output:\n") ?? -1;
+// Every way the record allows for this shell call: [{ workdir, tty, shell }]. A model that calls tools itself leaves the
+// call under the hook's id, written down before the hook runs, so near the end. A model that calls them from an `exec`
+// script leaves only the script, and the calls in it that can be this command count. null: a script cannot be read; []:
+// the record does not have the call.
+export function shellCalls(file, id, command) {
+  if (typeof file !== "string" || !id) return [];
+  try {
+    for (const from of [(size) => Math.max(0, size - NEAR_THE_END), () => 0]) {
+      for (const { payload } of entries(file, () => [id], from)) if (payload.type === "function_call" && payload.call_id === id) return [parsed(payload.arguments)].filter(Boolean);
+    }
+    const calls = runningScripts(file).filter((text) => /exec_command|tools/.test(text)).map(shellCallsOf);
+    return calls.includes(null) ? null : calls.flat().filter((c) => c.cmd === null || c.cmd === command);
+  } catch {
+    return []; // no record: the caller blocks
+  }
+}
+
+const afterHeader = (text) => {
+  const at = text.indexOf("Output:\n");
   return at < 0 ? text : text.slice(at + "Output:\n".length);
+};
+const textsIn = (value) => (typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(textsIn) : []);
+// The texts the model got for a call; null when they are in a form not known here. A script shows each text apart, and an
+// object (the whole result of a command) as JSON.
+function textsOf(output) {
+  if (typeof output === "string") return [afterHeader(output)];
+  if (!Array.isArray(output)) return null;
+  const texts = output.filter((x) => typeof x?.text === "string").map((x) => x.text);
+  if (!texts.length) return output.length ? null : [];
+  return [afterHeader(texts[0]), ...texts.slice(1)].flatMap((text) => { const value = parsed(text); return value && typeof value === "object" ? textsIn(value) : [text]; }).filter(Boolean);
 }
 
 const NUMBERED = [/^\s*\d+\t/, /^\d+:/]; // cat -n and nl, grep -n and rg -n
@@ -82,34 +121,50 @@ function linesShown(now, shown, removed) {
   return known;
 }
 
-// What the AI knows of each wanted doc, in the form of docs-guard.mjs knownDocs: the outputs of shell commands that name the
-// doc, and the AI's own patches, since the conversation was last compacted. null when the record cannot be read.
+// What a patch left in a file, piece by piece, from the record of the change (a new file whole, else a unified diff).
+function piecesOf({ type, content, unified_diff: diff }) {
+  if (type === "add") return [{ lines: String(content).split("\n"), removed: [] }];
+  return String(diff ?? "").split(/^@@.*\n/m).slice(1).map((piece) => {
+    const lines = piece.replace(/\n$/, "").split("\n");
+    return { lines: lines.filter((l) => /^[ +]/.test(l)).map((l) => l.slice(1)), removed: lines.filter((l) => l.startsWith("-")).map((l) => l.slice(1)) };
+  });
+}
+
+// What the AI knows of each wanted doc, in the form of docs-guard.mjs knownDocs: the outputs of shell commands and scripts
+// that name the doc, and the AI's own patches, since the conversation was last compacted. null when the record cannot be read.
 export function docsRead(input, root, wanted) {
-  const docs = [...wanted].map((doc) => ({ doc, name: path.basename(doc), shown: [], removed: new Set(), drift: false }));
-  const forget = () => { calls.clear(); for (const d of docs) Object.assign(d, { shown: [], removed: new Set(), drift: false }); };
-  const calls = new Map(); // call id -> the docs it names, until its output comes
-  const patched = (text, cwd) => {
-    for (const part of parsePatch(text) ?? []) {
-      const d = docs.find((x) => path.resolve(root, x.doc) === path.resolve(cwd, part.to ?? part.file));
-      for (const hunk of d ? part.hunks : []) {
-        if (hunk.lines.length) d.shown.push(hunk.lines);
-        for (const l of hunk.removed) d.removed.add(l);
+  const docs = [...wanted].map((doc) => ({ doc, name: path.basename(doc), file: realish(path.resolve(root, doc)), shown: [], removed: new Set(), drift: false }));
+  const calls = new Map(); // call id -> the docs it names; a script may give more than one output
+  const cells = new Map(); // cell id of a script that still runs -> the docs it names
+  const forget = () => { calls.clear(); cells.clear(); for (const d of docs) Object.assign(d, { shown: [], removed: new Set(), drift: false }); };
+  const changed = (changes) => {
+    for (const [file, change] of Object.entries(changes)) {
+      const d = docs.find((x) => x.file === realish(change.move_path ?? file));
+      for (const { lines, removed } of d ? piecesOf(change) : []) {
+        if (lines.length) d.shown.push(lines);
+        for (const l of removed) d.removed.add(l);
       }
     }
   };
+  const answered = (payload) => {
+    const texts = textsOf(payload.output);
+    const cell = cellOf(firstText(payload.output));
+    if (cell) cells.set(cell, calls.get(payload.call_id));
+    for (const d of calls.get(payload.call_id)) {
+      if (texts === null) d.drift = true;
+      else d.shown.push(...texts.flatMap((t) => [...readings(t)]));
+    }
+  };
+  const naming = (text) => docs.filter((d) => String(text).includes(d.name));
   try {
-    for (const { type, payload } of entries(input.transcript_path, () => ['"compacted"', ...docs.map((d) => d.name), ...calls.keys()], () => 0)) {
+    const needles = () => ['"compacted"', '"name":"wait"', ...docs.map((d) => d.name), ...calls.keys()];
+    for (const { type, payload } of entries(input.transcript_path, needles, () => 0)) {
       if (type === "compacted") forget();
-      else if (payload.type === "function_call") calls.set(payload.call_id, docs.filter((d) => String(payload.arguments).includes(d.name)));
-      else if (payload.type === "custom_tool_call" && payload.name === "apply_patch") patched(payload.input, input.cwd ?? root);
-      else if (/_output$/.test(payload.type) && calls.has(payload.call_id)) {
-        const text = textOf(payload.output);
-        for (const d of calls.get(payload.call_id)) {
-          if (text === null) d.drift = true;
-          else d.shown.push(...readings(text));
-        }
-        calls.delete(payload.call_id);
-      }
+      else if (isWait(payload)) calls.set(payload.call_id, cells.get(String(parsed(payload.arguments)?.cell_id)) ?? []);
+      else if (payload.type === "function_call") calls.set(payload.call_id, naming(payload.arguments));
+      else if (isScript(payload)) calls.set(payload.call_id, naming(payload.input));
+      else if (payload.item?.type === "FileChange" && payload.item.status === "completed") changed(payload.item.changes ?? {});
+      else if (/_output$/.test(payload.type) && calls.has(payload.call_id)) answered(payload);
     }
   } catch {
     return null;

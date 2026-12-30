@@ -81,7 +81,7 @@ Everything under `.pmaster/` is made by the scripts and hooks, is not in Git (gi
 | Write locks | `<file>.lock/` beside `.pmaster/state/red.json` and `.pmaster/mistakes.jsonl` | `scripts/lib/state-file.mjs` | by the next writer of that file | no | right after each write (a lock older than 10 seconds is removed) |
 | Skill fingerprint | `.pmaster/state/skills-hash` | the SessionStart hook | by the SessionStart hook | no | overwritten |
 | That you were told about Claude as a reviewer in Codex | `.pmaster/state/claude-reviewer-told` | `scripts/review` in Codex | by the next `scripts/review` | no | never (empty) |
-| Trace that the hooks ran in a Codex session | `pmaster/codex/<session>` in the git folder all worktrees share | the hooks in Codex | by `scripts/verify` and `scripts/land` in that session | no | by hand (one line each) |
+| Trace that the hooks ran in a Codex session | `pmaster/codex/<session>` in the git folder all worktrees share | the check before each call in Codex | by `scripts/verify` and `scripts/land` in that session | no | by hand (one line each) |
 | pmaster release record (version, commit, source, hash of each pmaster file and block) | `.pmaster/installed.json` | `scripts/pmx-init`, `scripts/pmx-init --adopt`, `scripts/pmx-update` | by `scripts/pmx-update` and the SessionStart hook | yes (added with `git add -f`) | never; each update rewrites it |
 | Newest release check | `.pmaster/state/update-check.json` | the SessionStart hook (at most once a day) | by the SessionStart hook | no | overwritten |
 | Local app state | `.pmaster/state/dev-up/` | `scripts/dev-up` | by `scripts/dev-up --down` | no | when stopped |

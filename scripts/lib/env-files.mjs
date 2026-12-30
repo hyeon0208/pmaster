@@ -195,17 +195,52 @@ export function envToolBlock(name, ti, ctx, pathFields) {
 
 // Whether a shell command reads or writes a .env file, by the names in it (codex-basic-flow: Codex has no file tools, so its
 // shell is judged as those are). Commands that only say or list names pass, and so does handing the file to a program
-// (--env-file). A slip guard: a name made up while it runs is not seen.
-const NAMES_ONLY = new Set(["echo", "printf", "ls", "test", "[", "[[", "find", "basename", "dirname"]);
+// (--env-file). feeds: what the command prints are names that another command opens, so naming one is reading it. A slip
+// guard: a name made up while it runs is not seen.
+export const NAMES_ONLY = new Set(["echo", "printf", "ls", "test", "[", "[[", "basename", "dirname"]);
+const PRINTS_NAMES = new Set(["echo", "printf", "ls", "basename", "dirname", "git"]);
 const GIT_SHOWS = new Set(["diff", "show", "log", "blame", "grep", "cat-file"]);
 const DOT_GLOB = /(^|\/)[.{][^/]*$/; // a shell's * does not match a leading dot
-export function envShellBlock(bin, args, cwd) {
-  if (NAMES_ONLY.has(bin) || (bin === "git" && !args.some((a) => GIT_SHOWS.has(a)))) return null;
+export function envShellBlock(bin, args, cwd, feeds = false) {
+  if (bin === "find") return envFound(args, cwd, feeds);
+  if (!(feeds && PRINTS_NAMES.has(bin)) && (NAMES_ONLY.has(bin) || (bin === "git" && !args.some((a) => GIT_SHOWS.has(a))))) return null;
+  if (bin === "git" && args.find((a) => !a.startsWith("-")) === "grep") return envGitGrep(args.slice(args.indexOf("grep") + 1), cwd);
   const search = /^(e|f|r|z)?grep$|^rg$/.test(bin);
-  const pattern = search && !args.some((a) => /^(-[a-zA-Z]*e|--regexp|-[a-zA-Z]*f|--file)/.test(a)) ? args.findIndex((a) => !a.startsWith("-")) : -1;
+  const pattern = search ? patternAt(args) : -1;
   const reaches = (w) => isEnvFile(w) || (isGlob(w) && DOT_GLOB.test(w) && globReachesEnv(w)) || isEnvFile(realOf(path.resolve(cwd, w)));
-  const hit = args.find((a, i) => i !== pattern && !/^--(env-file|exclude)/.test(a) && args[i - 1] !== "--env-file" && [a, a.replace(/^[\w-]+=/, "")].some((w) => w && reaches(w.replace(/^@/, ""))));
+  const hit = args.find((a, i) => i !== pattern && !/^--(env-file|exclude)/.test(a) && args[i - 1] !== "--env-file" && [a, a.replace(/^[\w-]+=/, ""), ...(bin === "git" ? [a.slice(a.lastIndexOf(":") + 1)] : [])].some((w) => w && reaches(w.replace(/^@/, ""))));
   return hit ?? (search ? envSearched(bin, args, args.filter((a, i) => i !== pattern && !a.startsWith("-")), cwd) : null);
+}
+// Where a search has its pattern as a word of its own, or -1.
+const patternAt = (args) => (args.some((a) => /^(-[a-zA-Z]*e|--regexp|-[a-zA-Z]*f|--file)/.test(a)) ? -1 : args.findIndex((a) => !a.startsWith("-")));
+// git grep looks in the files git has, with --untracked also in new ones, with --no-index in all, unless paths say where.
+function envGitGrep(args, cwd) {
+  const pattern = patternAt(args);
+  const rest = args.filter((a, i) => i !== pattern && !a.startsWith("-"));
+  const left = rest.filter((a) => /^:(!|\^|\(exclude\))/.test(a)).map((a) => a.replace(/^:(!|\^|\(exclude\))/, ""));
+  const named = rest.filter((a) => !a.startsWith(":"));
+  const hit = named.find((a) => isEnvFile(a.slice(a.lastIndexOf(":") + 1)));
+  if (hit) return hit;
+  const paths = named.filter((a) => isGlob(a) || existsSync(path.resolve(cwd, a))); // the others are commits
+  if (paths.some((a) => isGlob(a) && globReachesEnv(a))) return paths.find((a) => isGlob(a) && globReachesEnv(a));
+  const folders = paths.length ? paths.filter((a) => !isGlob(a)) : ["."];
+  const how = args.includes("--no-index") ? ["-co"] : args.includes("--untracked") ? ["-co", "--exclude-standard"] : ["-c"];
+  const listed = spawnSync("git", ["ls-files", "-z", ...how, "--", ...(folders.length ? folders : [":(exclude)*"])], { cwd, encoding: "utf8" });
+  return (listed.stdout ?? "").split("\0").find((f) => f && isEnvFile(f) && !left.some((g) => globMatches(g, f))) ?? null;
+}
+// find that opens, writes or deletes what it finds: the .env files its names can match, or without names those in the folders.
+function envFound(args, cwd, feeds) {
+  const runs = args.some((a, i) => (/^-(exec|ok)(dir)?$/.test(a) && !NAMES_ONLY.has(path.posix.basename(args[i + 1] ?? ""))) || a === "-delete");
+  if ((!runs && !feeds) || args.some((a, i) => a === "-type" && args[i + 1] === "d")) return null;
+  const from = args.findIndex((a) => !/^-[HLP]$/.test(a));
+  const to = args.findIndex((a, i) => i >= from && /^[-(!]/.test(a));
+  const starts = args.slice(Math.max(from, 0), to < 0 ? undefined : to);
+  const tests = args.flatMap((a, i) => (/^-i?(name|path|wholename)$/.test(a) && args[i + 2] !== "-prune" ? [{ glob: args[i + 1] ?? "", not: /^(!|-not)$/.test(args[i - 1] ?? "") }] : []));
+  const matches = (glob, f) => globMatches(glob.includes("/") ? glob.replaceAll("*", "**") : glob, glob.includes("/") ? `./${f}` : f);
+  const files = (starts.length ? starts : ["."]).flatMap((s) => (isEnvFile(s) ? [s] : envFilesUnder(path.resolve(cwd, s)).all));
+  const wanted = tests.filter((t) => !t.not);
+  const there = [...(wanted.length ? ENV_SAMPLES : []), ...files].filter((f) => !tests.some((t) => t.not && matches(t.glob, f)));
+  return there.find((f) => !wanted.length || wanted.some((t) => matches(t.glob, f))) ?? null;
 }
 // A search of whole folders that opens the .env files in them; rg leaves out hidden files unless told not to.
 function envSearched(bin, args, operands, cwd) {

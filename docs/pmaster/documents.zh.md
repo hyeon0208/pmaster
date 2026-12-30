@@ -81,7 +81,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 写入锁 | `.pmaster/state/red.json`、`.pmaster/mistakes.jsonl` 旁边的 `<file>.lock/` | `scripts/lib/state-file.mjs` | 下一个写该文件的一方 | 否 | 每次写完立即删除（超过 10 秒的锁会被删除） |
 | 技能指纹 | `.pmaster/state/skills-hash` | SessionStart hook | SessionStart hook | 否 | 覆盖 |
 | 已提示可以在 Codex 中用 Claude 评审 | `.pmaster/state/claude-reviewer-told` | 在 Codex 中运行的 `scripts/review` | 下一次 `scripts/review` | 否 | 不删除（空文件） |
-| hook 在 Codex 会话中运行过的痕迹 | 所有 worktree 共用的 git 文件夹中的 `pmaster/codex/<session>` | Codex 中的 hook | 该会话的 `scripts/verify` 和 `scripts/land` | 否 | 手动（每个一行） |
+| hook 在 Codex 会话中运行过的痕迹 | 所有 worktree 共用的 git 文件夹中的 `pmaster/codex/<session>` | Codex 中每次调用前的检查 | 该会话的 `scripts/verify` 和 `scripts/land` | 否 | 手动（每个一行） |
 | pmaster 版本记录（版本、提交、来源、每个 pmaster 文件和区块的指纹） | `.pmaster/installed.json` | `scripts/pmx-init`、`scripts/pmx-init --adopt`、`scripts/pmx-update` | `scripts/pmx-update`、SessionStart hook | 是（用 `git add -f` 加入） | 不删除，每次更新重写 |
 | 新版本检查 | `.pmaster/state/update-check.json` | SessionStart hook（每天最多一次） | SessionStart hook | 否 | 覆盖 |
 | 本地应用状态 | `.pmaster/state/dev-up/` | `scripts/dev-up` | `scripts/dev-up --down` | 否 | 停止时 |

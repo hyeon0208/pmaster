@@ -22,7 +22,11 @@ function matches(glob, file) {
 
 test("pmaster .github/CODEOWNERS is the generated list", () => {
   const owner = /@(\S+)/.exec(readFileSync(path.join(repo, ".github/CODEOWNERS"), "utf8"))[1];
-  assert.equal(readFileSync(path.join(repo, ".github/CODEOWNERS"), "utf8"), codeownersText(owner));
+  const lines = (text) => text.trim().split("\n");
+  const missing = lines(codeownersText(owner)).filter((l) => !lines(readFileSync(path.join(repo, ".github/CODEOWNERS"), "utf8")).includes(l));
+  // T-253: only a person changes .github/. New and connected projects get both lines from the installer.
+  assert.deepEqual(missing.filter((l) => ![`/.codex/ @${owner}`, `/.agents/skills/pmx-*/ @${owner}`].includes(l)), []);
+  assert.deepEqual(lines(readFileSync(path.join(repo, ".github/CODEOWNERS"), "utf8")), lines(codeownersText(owner)).filter((l) => !missing.includes(l)));
 });
 
 test("every tracked protected path has a CODEOWNERS line", () => {
@@ -31,7 +35,7 @@ test("every tracked protected path has a CODEOWNERS line", () => {
     "workflow.config.json", "workflow.schema.json", "frontend/eslint.config.js", "frontend/eslint.rules.js",
     "templates/frontend/nextjs/eslint.config.mjs", "frontend/eslint-rules.test.ts", "frontend/eslint-fixtures/todo/bad.ts",
     "backend/src/test/kotlin/com/example/app/architecture/ArchitectureRules.kt",
-    "backend/src/test/fixtures/architecture/x/good/A.kt", "product/features/x/acceptance.json",
+    "backend/src/test/fixtures/architecture/x/good/A.kt", "product/features/x/acceptance.json", ".codex/hooks.json", ".agents/skills/pmx-run/SKILL.md",
   ];
   for (const f of samples) {
     if (f.endsWith("acceptance.json")) assert.ok(!isProtectedRel(f), "acceptance.json is reviewed, not guarded");

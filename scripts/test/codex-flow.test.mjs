@@ -1,6 +1,6 @@
 // codex-basic-flow (T-069): the plan, build, verify and review flow in Codex CLI, with the checks of Claude Code.
-// The commands of .codex/hooks.json run here as Codex runs them (a shell in the session's folder, the call on stdin), with
-// a conversation record written the way codex-cli 0.163.0 writes it. No real codex, claude, login or network: fakes sit
+// The commands of .codex/hooks.json run here as Codex runs them (a shell in the session's folder, the call on stdin, ended at
+// the timeout), with a conversation record written the way codex-cli 0.163.0 writes it. No real codex, claude, login or network: fakes sit
 // first on PATH and every home is a temp folder.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -71,9 +71,10 @@ const withFeature = (progress = APPROVED, verify = "true", more = {}) => project
 // Its docs index is on, and src/orders/ needs the orders page.
 const withRules = () => project({ [RULES_PAGE]: RULES, "docs/wiki/README.md": "# Wiki\n", "docs/wiki/index.md": "<!-- pmaster:docs-index -->\n", "src/orders/list.js": "export const list = [];\n" });
 
-// One Codex session: its conversation record, and the hooks of the project's .codex/hooks.json.
+// One Codex session: its conversation record, and the hooks of the project's .codex/hooks.json. scripts: the model calls its
+// tools from JavaScript in one `exec` tool, as the models Codex offers now do (tool_mode code_mode_only); else by themselves.
 let sessions = 0;
-function codex(dir, { cwd = dir } = {}) {
+function codex(dir, { cwd = dir, scripts = true } = {}) {
   const transcript = path.join(process.env.CODEX_HOME, "sessions", "2026", "12", "30", `rollout-${++sessions}.jsonl`);
   mkdirSync(path.dirname(transcript), { recursive: true });
   const log = (type, payload) => appendFileSync(transcript, `${JSON.stringify({ timestamp: "2026-12-30T00:00:00Z", type, payload })}\n`);
@@ -84,44 +85,67 @@ function codex(dir, { cwd = dir } = {}) {
   function run(event, input) {
     const groups = JSON.parse(read(dir, ".codex/hooks.json")).hooks[event] ?? [];
     const results = groups.filter((g) => !g.matcher || new RegExp(`^(?:${g.matcher})$`).test(input.tool_name ?? ""))
-      .flatMap((g) => g.hooks).map((h) => spawnSync("sh", ["-c", h.command], { cwd, encoding: "utf8", input: JSON.stringify({ ...base, hook_event_name: event, ...input }) }));
+      .flatMap((g) => g.hooks).map((h) => spawnSync("sh", ["-c", h.command], { cwd, encoding: "utf8", timeout: h.timeout * 1000, input: JSON.stringify({ ...base, hook_event_name: event, ...input }) }));
     assert.ok(results.length, `a hook for ${event} ${input.tool_name ?? ""}`);
-    // As Codex reads it: 2 blocks, 0 passes, anything else is a hook that failed (the call runs).
-    for (const r of results) assert.ok([0, 2].includes(r.status), `${event} exit ${r.status}: ${r.stderr}`);
+    // As Codex reads it: 2 blocks, 0 passes, anything else is a hook that failed or took too long (the call runs).
+    for (const r of results) assert.ok([0, 2].includes(r.status), `${event} exit ${r.status} ${r.error?.code ?? ""}: ${r.stderr}`);
     const said = results.filter((r) => r.status === 0 && r.stdout.trim().startsWith("{")).map((r) => JSON.parse(r.stdout));
     return { blocked: results.some((r) => r.status === 2), why: results.filter((r) => r.status === 2).map((r) => r.stderr).join("\n"), out: results.map((r) => r.stdout).join("\n"), said };
   }
-  function shellCall(command, { workdir, tty, recorded = true, ...more } = {}) {
+  const event = (item) => log("event_msg", { type: "item_completed", item });
+  const answer = (id, output, type) => log("response_item", { type, call_id: id, output });
+  // A call as the record has it before it runs. In a script the hook hears an id that the record does not have yet.
+  function called(top, script, recorded = true) {
     const id = `call_${++n}`;
-    if (recorded) log("response_item", { type: "function_call", name: "exec_command", arguments: JSON.stringify({ cmd: command, ...(workdir ? { workdir } : {}), ...(tty ? { tty } : {}), ...more }), call_id: id });
-    return { tool_name: "Bash", tool_use_id: id, tool_input: { command } };
+    if (!scripts) {
+      if (recorded) log("response_item", { ...top, call_id: id });
+      return { id, heard: id, ends: (text) => answer(id, text, `${top.type}_output`) };
+    }
+    if (recorded) log("response_item", { type: "custom_tool_call", name: "exec", call_id: id, input: script });
+    const ends = (...texts) => answer(id, ["Script completed\nWall time 0.1 seconds\nOutput:\n", ...texts].map((text) => ({ type: "input_text", text })), "custom_tool_call_output");
+    return { id, heard: `exec-${n}`, ends };
+  }
+  function shellCall(command, { workdir, tty, recorded, script, ...more } = {}) {
+    const given = JSON.stringify({ cmd: command, ...(workdir ? { workdir } : {}), ...(tty ? { tty } : {}), ...more });
+    const call = called({ type: "function_call", name: "exec_command", arguments: given }, script ?? `const r = await tools.exec_command(${given}); text(r.output);`, recorded);
+    return { ...call, input: { tool_name: "Bash", tool_use_id: call.heard, tool_input: { command } } };
   }
   function patchCall(patch) {
-    const id = `call_${++n}`;
-    log("response_item", { type: "custom_tool_call", status: "completed", call_id: id, name: "apply_patch", input: patch });
-    return { tool_name: "apply_patch", tool_use_id: id, tool_input: { command: patch } };
+    const call = called({ type: "custom_tool_call", status: "completed", name: "apply_patch", input: patch }, `text(await tools.apply_patch(${JSON.stringify(patch)}));`);
+    return { ...call, input: { tool_name: "apply_patch", tool_use_id: call.heard, tool_input: { command: patch } } };
   }
-  const answer = (id, output, type = "function_call_output") => log("response_item", { type, call_id: id, output });
+  function judged(call) {
+    const r = run("PreToolUse", call.input);
+    call.ends(r.blocked ? `Command blocked by PreToolUse hook: ${r.why}` : "");
+    return r;
+  }
   return {
-    transcript, run,
+    transcript, run, shellCall, log,
     tool: (tool_name, tool_input) => run("PreToolUse", { tool_name, tool_use_id: `call_${++n}`, tool_input }),
-    shell: (command, options) => run("PreToolUse", shellCall(command, options)),
-    patch: (...lines) => run("PreToolUse", patchCall(["*** Begin Patch", ...lines, "*** End Patch"].join("\n"))),
-    // The command really runs, and the record gets what Codex shows the model.
-    reads(command) {
-      const { tool_use_id } = shellCall(command);
+    shell: (command, options) => judged(shellCall(command, options)),
+    patch: (...lines) => judged(patchCall(["*** Begin Patch", ...lines, "*** End Patch"].join("\n"))),
+    // The command really runs, and the record gets what Codex shows the model. shown: how the script passes it on.
+    reads(command, { script, shown = (out) => out } = {}) {
+      const call = shellCall(command, { script });
       const r = spawnSync("bash", ["-c", command], { cwd, encoding: "utf8" });
-      answer(tool_use_id, `Chunk ID: 1\nWall time: 0.1 seconds\nProcess exited with code ${r.status}\nOriginal token count: 9\nOutput:\n${r.stdout}`);
+      event({ type: "CommandExecution", id: call.heard, cwd: `file://${cwd}`, status: "completed", aggregated_output: r.stdout, exit_code: r.status });
+      call.ends(scripts ? shown(r.stdout) : `Chunk ID: 1\nWall time: 0.1 seconds\nProcess exited with code ${r.status}\nOriginal token count: 9\nOutput:\n${r.stdout}`);
     },
     // A patch that Codex applied: the record, the file, and the hook after it.
     applies(file, change, ...hunk) {
-      const input = patchCall(["*** Begin Patch", `*** Update File: ${file}`, ...hunk, "*** End Patch"].join("\n"));
+      const call = patchCall(["*** Begin Patch", `*** Update File: ${file}`, ...hunk, "*** End Patch"].join("\n"));
       writeFileSync(path.join(dir, file), change(read(dir, file)));
-      answer(input.tool_use_id, "Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\n", "custom_tool_call_output");
-      return run("PostToolUse", { ...input, tool_response: "Success" });
+      event({ type: "FileChange", id: call.heard, status: "completed", changes: { [path.join(dir, file)]: { type: "update", unified_diff: `${hunk.map((l) => (l === "@@" ? "@@ -1 +1 @@" : l)).join("\n")}\n`, move_path: null } } });
+      call.ends("Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\n");
+      return run("PostToolUse", { ...call.input, tool_response: "Success" });
     },
     compacts: () => log("compacted", { message: "", replacement_history: [] }),
   };
+}
+// A test for both ways in which a model calls its tools.
+function inBothForms(name, body) {
+  test(name, () => body((dir, options) => codex(dir, options)));
+  test(`${name} (a model that calls its tools itself)`, () => body((dir, options) => codex(dir, { ...options, scripts: false })));
 }
 const passes = (r, what) => assert.equal(r.blocked, false, `${what}: ${r.why}`);
 const blocks = (r, why, what = String(why)) => { assert.equal(r.blocked, true, `${what} passed`); assert.match(r.why, why); };
@@ -151,8 +175,8 @@ test("codex-edits-guarded: Codex's own settings, pmaster's skills for it, its re
   blocks(s.shell("rm -r .agents"), /protected path/);
   blocks(s.shell("mv .codex old"), /protected path/);
   passes(s.patch(...ADD(".agents/skills/mine/SKILL.md")), "a skill of the project's own");
-  for (const command of [`echo x >> ${s.transcript}`, `echo x >> ${process.env.CODEX_HOME}/config.toml`, "codex exec --dangerously-bypass-hook-trust hi", "codex -c features.hooks=false exec hi", "codex exec --disable hooks hi", "codex features disable hooks"]) blocks(s.shell(command), /guard blocked/, command);
-  passes(s.shell("codex --version"), "codex --version");
+  for (const command of [`echo x >> ${s.transcript}`, `echo x >> ${process.env.CODEX_HOME}/config.toml`, "codex exec --dangerously-bypass-hook-trust hi", "codex -c features.hooks=false exec hi", "codex exec --disable hooks hi", "codex features disable hooks", "codex exec --ignore-user-config hi", "CODEX_HOME=/tmp/x codex exec hi", "export CODEX_HOME=/tmp/x; codex exec hi", "codex exec -p other hi", "codex exec -C /tmp --add-dir . hi"]) blocks(s.shell(command), /guard blocked/, command);
+  for (const command of ["codex --version", "codex exec 'explain the hooks'"]) passes(s.shell(command), command);
 });
 
 test("codex-edits-guarded: an edit a person has to allow is not made, and the reason says how to ask", () => {
@@ -170,7 +194,7 @@ test("codex-edits-guarded: an edit a person has to allow is not made, and the re
   }
 });
 
-test("codex-edits-guarded: a shell command is judged in the folder it runs in", () => {
+inBothForms("codex-edits-guarded: a shell command is judged in the folder it runs in", (codex) => {
   const dir = project();
   const s = codex(dir);
   blocks(s.shell("echo x > guard.mjs", { workdir: "scripts/lib" }), /protected path/);
@@ -182,7 +206,7 @@ test("codex-edits-guarded: a shell command is judged in the folder it runs in", 
   blocks(sub.patch(...EDIT("lib/guard.mjs")), /protected path/, "a patch from a sub-folder");
 });
 
-test("codex-edits-guarded: ways around the hook are closed: a patch or a program in the shell, an open shell, .env files", () => {
+inBothForms("codex-edits-guarded: ways around the hook are closed: a patch or a program in the shell, an open shell, .env files", (codex) => {
   const dir = project();
   const s = codex(dir);
   put(dir, ".env", "KEY=1\n");
@@ -191,9 +215,48 @@ test("codex-edits-guarded: ways around the hook are closed: a patch or a program
   blocks(s.shell("bash -c 'cd src && apply_patch < ../p'"), /apply_patch/);
   blocks(s.shell("bash", { tty: true }), /tty/);
   blocks(s.shell("import os", { shell: "/usr/bin/python3" }), /shell/);
-  for (const command of ["cat .env", "cat ./.env.local", "cat .env*", "cat < .env", "source .env", "echo K=2 >> .env", "cp .env x", "bash -c 'cat .env'", "cat settings", "grep -r KEY ."]) blocks(s.shell(command), /\.env/, command);
+  for (const command of ["cat .env", "cat ./.env.local", "cat .env*", "cat < .env", "source .env", "echo K=2 >> .env", "cp .env x", "bash -c 'cat .env'", "cat settings", "grep -r KEY .", "git show HEAD:.env", "git show :.env", "git diff HEAD:.env HEAD:apps/.env", "git grep --no-index KEY",
+    "find . -name .env -exec cat {} \\;", "find . -name '.env*' | xargs cat", "find . -type f -exec grep KEY {} +", "ls .env | xargs -n 1 cat", "cat $(find . -name .env)", "find . -name .env | while read -r f; do cat \"$f\"; done"]) blocks(s.shell(command), /\.env/, command);
   blocks(s.patch(...ADD(".env")), /\.env/);
-  for (const command of ["cat .env.example", "echo .env >> .gitignore", "git check-ignore .env", "ls -a .env", "grep -rn KEY src"]) passes(s.shell(command), command);
+  for (const command of ["cat .env.example", "echo .env >> .gitignore", "git check-ignore .env", "ls -a .env", "grep -rn KEY src", "find . -name '*.js' -exec grep -n a {} +", "find . -type f ! -name '.env*' | xargs grep -n a", "find . -name .env", "find src -type f | xargs wc -l", "git show HEAD:src/app.js", "git grep KEY",
+    "test -f .env && find src -name '*.js' | xargs cat", "ls -a | grep env"]) passes(s.shell(command), command);
+});
+
+test("codex-edits-guarded: a script that calls a command is read for its folder, and one that hides it is blocked", () => {
+  const dir = project();
+  const s = codex(dir);
+  const WRITE = "echo x > guard.mjs";
+  const cmd = JSON.stringify(WRITE);
+  const both = `await Promise.all([tools.exec_command({cmd: ${cmd}, workdir: "scripts/lib"}), tools.exec_command({cmd: "ls", workdir: "src"})]);`;
+  blocks(s.shell(WRITE, { script: both }), /protected path/, "one of several calls");
+  passes(s.shell("ls", { script: both }), "the other call of the same script");
+  passes(s.shell("ls src", { script: 'const list = (d) => tools.exec_command({ cmd: `ls ${d}`, yield_time_ms: 1000 });\nfor (const d of ["src"]) text((await list(d)).output); // each' }), "a command the script puts together");
+  blocks(s.shell(WRITE, { script: 'const run = (cmd) => tools.exec_command({ cmd, workdir: "scripts/lib" }); await run("echo x > " + "guard.mjs");' }), /protected path/, "a command put together, in a named folder");
+  for (const script of [
+    `const w = "scripts/lib"; await tools.exec_command({cmd: ${cmd}, workdir: w});`,
+    `await tools.exec_command({cmd: ${cmd}, ...load("where")});`,
+    `const o = {cmd: ${cmd}, workdir: "scripts/lib"}; await tools.exec_command(o);`,
+    `const run = tools.exec_command; await run({cmd: ${cmd}, workdir: "scripts/lib"});`,
+    `await tools["exec_command"]({cmd: ${cmd}, workdir: "scripts/lib"});`,
+    `await tools.exec_command({cmd: ${cmd}, tty: Boolean(1)});`,
+    `await tools.exec_command({cmd: ${cmd}`,
+  ]) blocks(s.shell(WRITE, { script }), /written out as plain values/, script);
+  // A script that still runs in the background may make the call too; one that ended may not.
+  const old = codex(dir);
+  const waits = old.shellCall(WRITE, { workdir: "scripts/lib" });
+  const here = old.shellCall(WRITE, { workdir: "src" });
+  old.log("response_item", { type: "custom_tool_call_output", call_id: waits.id, output: [{ type: "input_text", text: "Script running with cell ID 7\nWall time 1 seconds\nOutput:\n" }] });
+  blocks(old.run("PreToolUse", here.input), /protected path/, "while the other script runs");
+  old.log("response_item", { type: "function_call", name: "wait", call_id: "w1", arguments: JSON.stringify({ cell_id: "7" }) });
+  old.log("response_item", { type: "function_call_output", call_id: "w1", output: [{ type: "input_text", text: "Script completed\nWall time 1 seconds\nOutput:\n" }] });
+  passes(old.run("PreToolUse", here.input), "after it ended");
+});
+
+test("codex-edits-guarded: a file is not hidden in a patch by a blank that only Codex skips", () => {
+  const s = codex(project());
+  blocks(s.patch(...ADD("src/ok.js"), "\u0085*** Add File: scripts/lib/new.mjs", "+x"), /protected path/);
+  blocks(s.patch(...ADD("src/ok.js"), "\u200b*** Add File: scripts/lib/new.mjs", "+x"), /patch could not be read/);
+  passes(s.patch(...ADD("src/ok.js"), "+*** Add File: scripts/lib/new.mjs"), "the same words as text of the file");
 });
 
 test("codex-edits-guarded: what cannot be judged is blocked, and so is every call when the hook itself fails", () => {
@@ -211,6 +274,17 @@ test("codex-edits-guarded: what cannot be judged is blocked, and so is every cal
   rmSync(path.join(dir, "scripts/lib/codex/hook.mjs"));
   assert.equal(s.shell("ls").blocked, true, "a hook that is gone");
   for (const h of groups.flatMap((g) => g.hooks)) assert.ok(h.timeout >= 60, "Codex runs the command when a hook takes too long");
+});
+
+test("codex-edits-guarded: checks that do not finish block the call before Codex's time is up", () => {
+  const dir = project();
+  const hooks = JSON.parse(read(dir, ".codex/hooks.json"));
+  for (const h of hooks.hooks.PreToolUse.flatMap((g) => g.hooks)) h.timeout = 4;
+  put(dir, ".codex/hooks.json", JSON.stringify(hooks));
+  for (const stalls of ["for (;;);\n", "import { spawnSync } from 'node:child_process';\nspawnSync('sleep', ['20'], { stdio: 'inherit' });\n"]) {
+    put(dir, "scripts/lib/codex/events.mjs", stalls);
+    blocks(codex(dir).shell("ls"), /did not finish in 3 seconds/);
+  }
 });
 
 test("codex-edits-guarded: MCP tools go through the guard", () => {
@@ -233,7 +307,7 @@ test("codex-plan-first: code stays closed until the plan is approved, for a patc
   passes(approved.shell("echo x > src/orders.js"), "after the approval, in the shell");
 });
 
-test("codex-docs-read: code that needs a doc is closed until the whole doc was read", () => {
+inBothForms("codex-docs-read: code that needs a doc is closed until the whole doc was read", (codex) => {
   const dir = withRules();
   const patch = (s) => s.patch(...ADD("src/orders/new.js"));
   const s = codex(dir);
@@ -254,7 +328,7 @@ test("codex-docs-read: code that needs a doc is closed until the whole doc was r
   blocks(patch(names), /orders\.md/, "naming the doc is not reading it");
 });
 
-test("codex-docs-read: a doc that changed after it was read is read again, the agent's own change is not", () => {
+inBothForms("codex-docs-read: a doc that changed after it was read is read again, the agent's own change is not", (codex) => {
   const change = { added: (t) => t.replace("규칙 9:", "규칙 8-1: 새 규칙\n규칙 9:"), changed: (t) => t.replace("규칙 20: ", "규칙 20: 이제는 "), removed: (t) => t.replace(/규칙 20:.*\n/, "") };
   for (const [what, by] of Object.entries(change)) {
     const dir = withRules();
@@ -273,13 +347,34 @@ test("codex-docs-read: a doc that changed after it was read is read again, the a
   passes(s.patch(...ADD("src/orders/new.js")), "its own change");
 });
 
-test("codex-docs-read: after the conversation is compacted the doc is read again", () => {
+inBothForms("codex-docs-read: after the conversation is compacted the doc is read again", (codex) => {
   const s = codex(withRules());
   s.reads(`cat ${RULES_PAGE}`);
   s.compacts();
   blocks(s.patch(...ADD("src/orders/new.js")), /not read/);
   s.reads(`cat ${RULES_PAGE}`);
   passes(s.patch(...ADD("src/orders/new.js")), "read after it");
+});
+
+test("codex-docs-read: a doc counts as read when the script showed it, in whatever form", () => {
+  const dir = withRules();
+  const patch = (s) => s.patch(...ADD("src/orders/new.js"));
+  const scripted = (options) => { const one = codex(dir); one.reads(`cat ${RULES_PAGE}`, options); return patch(one); };
+  passes(scripted({ shown: (out) => JSON.stringify({ chunk_id: "1", exit_code: 0, output: out }) }), "the whole result as JSON");
+  passes(scripted({ script: `const [a] = await Promise.all([tools.exec_command({cmd: "cat ${RULES_PAGE}"})]); text("the rules:\\n" + a.output);`, shown: (out) => `the rules:\n${out}` }), "with words before it");
+  blocks(scripted({ shown: () => "exit 0" }), /not read/, "a script that keeps the output to itself");
+});
+
+test("codex-docs-read: what a script in the background shows later counts too", () => {
+  const s = codex(withRules());
+  const call = s.shellCall(`cat ${RULES_PAGE}`);
+  const says = (type, id, ...texts) => s.log("response_item", { type, call_id: id, output: texts.map((text) => ({ type: "input_text", text })) });
+  const HEAD = "\nWall time 1 seconds\nOutput:\n";
+  const lines = RULES.split("\n");
+  says("custom_tool_call_output", call.id, `Script running with cell ID 3${HEAD}`, lines.slice(0, 20).join("\n"));
+  s.log("response_item", { type: "function_call", name: "wait", call_id: "w1", arguments: JSON.stringify({ cell_id: "3" }) });
+  says("function_call_output", "w1", `Script completed${HEAD}`, lines.slice(20).join("\n"));
+  passes(s.patch(...ADD("src/orders/new.js")), "both parts");
 });
 
 test("codex-docs-read: a record that cannot be read blocks nothing here, and both the AI and the person hear it", () => {
@@ -329,10 +424,22 @@ test("codex-stage-and-stop: where pmaster's hooks did not run, verify and land r
     assert.match(r.stdout + r.stderr, /\/hooks/, script);
   }
   assert.doesNotMatch(runs("verify", {}).stdout, /\/hooks/, "outside Codex nothing is asked");
-  codex(dir).shell("scripts/verify");
+  const off = (what) => assert.match(runs("verify", IN_CODEX).stderr, /\/hooks/, what);
+  const s = codex(dir);
+  s.run("SessionStart", { source: "startup" });
+  s.run("UserPromptSubmit", { prompt: "go on" });
+  off("Codex trusts each hook by itself: the others say nothing about the check before a call");
+  s.shell("scripts/verify");
   const after = runs("verify", IN_CODEX);
   assert.doesNotMatch(after.stdout + after.stderr, /\/hooks/);
   assert.match(runs("verify", { CODEX_THREAD_ID: "another", CODEX_SESSION_ID: "another" }).stderr, /\/hooks/, "another session's hooks say nothing about this one");
+  const [name] = readdirSync(path.join(dir, ".git/pmaster/codex"));
+  const trace = JSON.parse(read(dir, `.git/pmaster/codex/${name}`));
+  put(dir, `.git/pmaster/codex/${name}`, JSON.stringify({ ...trace, at: trace.at - 2 * 60 * 60 * 1000 }));
+  off("an old trace, as after a session was opened again");
+  s.shell("scripts/verify");
+  put(dir, ".codex/hooks.json", "{}");
+  off("the hooks changed since");
 });
 
 const frontMatter = (text) => /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? "";
@@ -459,6 +566,18 @@ test("claude-asked-in-codex: yes gives Claude one seat, no takes it away, and th
   await answers(dir, "n");
   assert.equal(savedAnswer(dir)?.codex, "yes");
   assert.equal(seatsOf(review(dir, tools())).filter((s) => /^Claude/.test(s.by)).length, 0);
+});
+
+test("claude-asked-in-codex: a project's config cannot turn Claude on, whatever the person answered", async () => {
+  const entry = { name: "Claude subscription", provider: "claude", subscription: true };
+  const dir = changed({ "workflow.config.json": JSON.stringify({ crossReview: { enabled: true, reviewers: [entry] } }) });
+  for (const typed of [null, "n", "y"]) {
+    if (typed) await answers(dir, typed);
+    const fake = tools();
+    const r = spawnSync(path.join(repo, "scripts", "cross-review"), ["code", "orders"], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH: fake.path } });
+    assert.equal(fake.called(), false, `answer ${typed}: ${r.stdout}`);
+    assert.match(r.stdout + r.stderr, /unknown provider/);
+  }
 });
 
 test("claude-asked-in-codex: Claude answers without tools, in an empty folder and without an API key", async () => {

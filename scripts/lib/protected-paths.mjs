@@ -80,6 +80,10 @@ export const PROTECTED_PATHS = [
   { re: /(^|\/)eslint-fixtures(\/|$)/, owners: ["eslint-fixtures/"], needs: "frontend" },
   { re: /(^|\/)src\/test\/kotlin\/(.+\/)?architecture(\/|$)/, owners: ["**/architecture/"], needs: "backend" },
   { re: /(^|\/)src\/test\/fixtures\/architecture(\/|$)/, owners: ["**/architecture/"], needs: "backend" },
+  // What sets up a Codex session: its hooks and settings, in any folder (Codex reads those of every folder from the project
+  // down to where it was opened), and pmaster's skills for it.
+  { re: /(^|\/)\.codex(\/|$)/, core: true, owners: ["/.codex/"] },
+  { re: /^\.agents\/skills\/pmx-[^/]+(\/|$)/, owners: ["/.agents/skills/pmx-*/"] },
 ];
 
 // Close to APFS's case folding: macOS reads ſ (U+017F) as s, ß as ss and ﬁ as fi, so ſcripts/ is scripts/.

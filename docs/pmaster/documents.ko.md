@@ -81,7 +81,7 @@ pmaster가 만들고 쓰는 모든 문서와 파일을 한 장에 모았다: 어
 | 쓰기 잠금 | `.pmaster/state/red.json`, `.pmaster/mistakes.jsonl` 옆의 `<file>.lock/` | `scripts/lib/state-file.mjs` | 그 파일을 다음에 쓰는 쪽 | 아니오 | 쓰기가 끝나면 바로(10초 지난 잠금은 지움) |
 | 스킬 지문 | `.pmaster/state/skills-hash` | SessionStart hook | SessionStart hook | 아니오 | 덮어씀 |
 | Codex의 검토자로 Claude를 켤 수 있다고 알린 것 | `.pmaster/state/claude-reviewer-told` | Codex에서 돌린 `scripts/review` | 다음 `scripts/review` | 아니오 | 지우지 않음(빈 파일) |
-| Codex 세션에서 hook이 돈 흔적 | 모든 worktree가 함께 쓰는 git 폴더의 `pmaster/codex/<session>` | Codex의 hook | 그 세션의 `scripts/verify`와 `scripts/land` | 아니오 | 손으로(한 줄씩) |
+| Codex 세션에서 hook이 돈 흔적 | 모든 worktree가 함께 쓰는 git 폴더의 `pmaster/codex/<session>` | Codex에서 도구 앞에 도는 검사 | 그 세션의 `scripts/verify`와 `scripts/land` | 아니오 | 손으로(한 줄씩) |
 | pmaster 버전 기록(버전·커밋·원본·pmaster 파일과 블록마다 지문) | `.pmaster/installed.json` | `scripts/pmx-init`, `scripts/pmx-init --adopt`, `scripts/pmx-update` | `scripts/pmx-update`, SessionStart hook | 예(`git add -f`로 넣음) | 지우지 않음, 업데이트마다 다시 씀 |
 | 새 릴리스 확인 | `.pmaster/state/update-check.json` | SessionStart hook(하루 한 번까지) | SessionStart hook | 아니오 | 덮어씀 |
 | 로컬 앱 상태 | `.pmaster/state/dev-up/` | `scripts/dev-up` | `scripts/dev-up --down` | 아니오 | 멈출 때 |

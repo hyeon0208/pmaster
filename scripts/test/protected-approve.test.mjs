@@ -100,13 +100,13 @@ test("ask-edit: Edit/Write/MultiEdit on a protected source file asks in the docs
 test("ask-core-warning: changing the checks themselves gets a ⚠ line, other protected files do not", () => {
   const root = makeRepo();
   const core = ["scripts/lib/guard.mjs", ".claude/settings.json", ".claude/settings.local.json", "scripts/lib/verify/main.mjs", "scripts/lib/audit/x.mjs", "scripts/lib/land.mjs", "scripts/lib/stop-hook.mjs", "scripts/verify", "scripts/audit-run", "scripts/land", ".githooks/pre-push", ".github/workflows/ci.yml", ".github/CODEOWNERS", "workflow.config.json",
-    "scripts/lib/git-config.mjs", "scripts/lib/auto/hook.mjs", "scripts/lib/auto/state.mjs", "scripts/lib/docs-guard.mjs", "scripts/lib/plan-gate.mjs", "scripts/lib/prove-check.mjs", "scripts/lib/mistakes.mjs", "scripts/check-secrets", "eslint.config.js", ".claude/agents/judge.md"];
+    "scripts/lib/git-config.mjs", "scripts/lib/auto/hook.mjs", "scripts/lib/auto/state.mjs", "scripts/lib/docs-guard.mjs", "scripts/lib/plan-gate.mjs", "scripts/lib/prove-check.mjs", "scripts/lib/mistakes.mjs", "scripts/check-secrets", "eslint.config.js", ".claude/agents/judge.md", ".codex/hooks.json", ".codex/config.toml"];
   for (const rel of core) {
     const r = edit(root, rel);
     assertAsk(r, rel);
     assert.ok(r.reason.includes("⚠"), `${rel}: ⚠ expected`);
   }
-  for (const rel of ["scripts/lib/x.mjs", ".claude/skills/a/SKILL.md"]) {
+  for (const rel of ["scripts/lib/x.mjs", ".claude/skills/a/SKILL.md", ".agents/skills/pmx-run/SKILL.md"]) {
     const r = edit(root, rel);
     assertAsk(r, rel);
     assert.ok(!r.reason.includes("⚠"), `${rel}: no ⚠`);

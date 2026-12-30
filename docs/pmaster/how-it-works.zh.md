@@ -42,6 +42,8 @@
 | 开启检查 | 由人在 `/hooks` 中信任这些 hook，`.codex/hooks.json` 每次变化后需再次信任。没有被信任的 hook，Codex 会不作提示地跳过。此时 `scripts/verify` 和 `scripts/land` 拒绝运行，`AGENTS.md` 也要求 AI 不做任何修改 |
 | 修改受保护的文件 | 阻止，因为 Codex 无法就单个修改询问人。AI 在 `.pmaster/patches/` 中写补丁，由人运行 `git apply` |
 | 必须先读的文档 | 根据会话记录中 shell 命令的输出判断 |
+| 从脚本中调用的 shell 命令（Codex 的大多数模型以这种方式调用工具） | AI 必须在脚本中直接写明文件夹；否则会被阻止，并告诉 AI 怎样写 |
+| 45 秒内没有完成的检查 | 阻止该调用 |
 | 可继续输入的 shell（`tty`）、在 shell 中输入的 `apply_patch`、在 shell 中打开的 `.env` 文件 | 阻止 |
 | `git commit`、`scripts/verify`、`scripts/review` | 在 Codex 的沙箱中无法工作，因此 AI 会请求在沙箱外运行 |
 | 评审者 | Codex 子代理。已登录的 Claude 只有在你开启之后才担任一个席位（`docs/pmaster/configuration.zh.md`） |

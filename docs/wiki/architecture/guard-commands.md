@@ -9,7 +9,7 @@ guard(`scripts/lib/guard.mjs`)는 AI가 실수로 보호 파일을 바꾸거나 
 
 배포와 패치를 읽는 법은 [배포와 패치](guard-deploys-and-patches.md), 보호 파일을 고칠 때 묻는 법은 [허락 창](protected-approval.md), 왜 이렇게 했는지는 [guard에 관한 결정](../decisions/guard.md), 재는 법은 [배운 점](../lessons/guard.md)에 있다.
 
-Codex의 명령도 같은 함수로 판정한다. 거기서만 더 막는 것(셸에서 읽고 쓰는 `.env`, 셸에 친 `apply_patch`)은 `ctx.codex`일 때의 `codexShellBlock`이고, 부르는 법은 [Codex로 연 세션](codex-sessions.md)에 있다.
+Codex의 명령도 같은 함수로 판정한다. 거기서만 더 막는 것(셸에서 읽고 쓰는 `.env`, 셸에 친 `apply_patch`)은 `ctx.codex`일 때의 `codexShellBlock`이다. 앞의 명령이 낸 이름을 뒤의 명령이 여는 것은 `ctx.feeds`로 안다. 부르는 법은 [Codex로 연 세션](codex-sessions.md)에 있다.
 
 ## 판정하는 차례 (`decide`)
 

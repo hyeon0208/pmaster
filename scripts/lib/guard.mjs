@@ -16,7 +16,7 @@ import { askOrBlock } from "./protected-ask.mjs";
 import { PMASTER_SCRIPTS, PROTECTED_PATHS, fold, protectedRow, realish as realPath } from "./protected-paths.mjs";
 import { userConfigFile } from "./review/subscription.mjs";
 import { EVIDENCE_PROTECTED as EVIDENCE_RUN } from "./verify/evidence.mjs";
-import { envBashBlock, envCodeBlock, envShellBlock, envToolBlock, gitleaksExtends, isEnvFile } from "./env-files.mjs";
+import { envBashBlock, envCodeBlock, envShellBlock, envToolBlock, gitleaksExtends, isEnvFile, NAMES_ONLY } from "./env-files.mjs";
 
 // The protected paths, with what the permission prompt does for each, are one table in protected-paths.mjs (T-024).
 // Re-exported here for the files that import them from the guard.
@@ -36,12 +36,6 @@ export function codeownersText(owner, has = () => true, { adopted = false } = {}
 
 // cfg: the project's workflow.config.json; only `adopted: true` narrows scripts/ (a missing or unread config does not).
 export const isProtectedRel = (rel, cfg) => protectedRow(rel, cfg) !== null;
-
-// codex-basic-flow: what sets up a Codex session: its hooks and settings, in any folder (Codex reads those of every folder
-// from the project down to where it was opened), and pmaster's skills for it. Not in the table, which .github/CODEOWNERS
-// has to match.
-const CODEX_SETUP = /(^|\/)\.codex(\/|$)|^\.agents\/skills\/pmx-[^/]+(\/|$)/;
-const isKept = (rel, cfg) => isProtectedRel(rel, cfg) || CODEX_SETUP.test(fold(rel));
 
 // Real paths are remembered while one patch is judged: it may name thousands of files, and nothing changes meanwhile.
 let known = null;
@@ -104,9 +98,10 @@ const underUserConfig = (given) => {
 
 // auto-guard (intent decision 4, 2026-12-15): the leader of a live autonomous run may change protected paths inside its
 // own worktree, so a task can fix safety files; the run's frozen checks and the approved reviewers judge the merge. These stay
-// blocked even then: the config (git.autoMerge), the session's own hook settings, git internals and verify state.
+// blocked even then: the config (git.autoMerge), the hook settings of a session (in Codex any of its settings can turn hooks
+// off), git internals and verify state.
 // CI workflows too: CI runs the pushed branch's workflow with the repository's token, before any review.
-const AUTO_KEEP = [/(^|\/)workflow\.config\.json$/, /(^|\/)\.claude\/settings(\.local)?\.json$/, /(^|\/)\.codex\/hooks\.json$/, /^\.git(\/|$)/, /^\.github(\/|$)/, /(^|\/)\.pmaster\/state(\/|$)/, EVIDENCE_RUN];
+const AUTO_KEEP = [/(^|\/)workflow\.config\.json$/, /(^|\/)\.claude\/settings(\.local)?\.json$/, /(^|\/)\.codex(\/|$)/, /^\.git(\/|$)/, /^\.github(\/|$)/, /(^|\/)\.pmaster\/state(\/|$)/, EVIDENCE_RUN];
 // Also for what comes in another way than by an edit: the branch that a task goes on from (auto/main.mjs).
 export const personOnly = (rel) => AUTO_KEEP.some((re) => re.test(fold(rel)));
 const inside = (base, abs) => abs === base || abs.startsWith(`${base}/`);
@@ -234,11 +229,11 @@ export function isProtected(word, ctx) {
   // Judged where the path really goes: a symlink in the worktree may lead into another checkout or out of the worktree.
   const real = realish(abs);
   const other = ctx.others && !inside(realish(ctx.root), real) && otherOf(ctx, real);
-  if (other) return other === ctx.run || isKept(path.relative(other, real));
+  if (other) return other === ctx.run || isProtectedRel(path.relative(other, real));
   // A path that goes through a symlink into a protected place is that place (a link to .pmaster/state or into
   // .pmaster/evidence, made where writing is allowed, does not open it).
   const realRel = relIn(realish(ctx.root), real);
-  if (!isKept(rel, ctx.cfg) && !(realRel !== null && isKept(realRel, ctx.cfg)) && !extendsTarget(ctx, abs, real)) return false;
+  if (!isProtectedRel(rel, ctx.cfg) && !(realRel !== null && isProtectedRel(realRel, ctx.cfg)) && !extendsTarget(ctx, abs, real)) return false;
   // The grant covers only paths that stay inside the worktree once resolved, judged by their resolved place.
   if (!ctx.grant) return true;
   return realRel === null || !(autoAllowed(rel, ctx) && autoAllowed(realRel, ctx));
@@ -260,7 +255,7 @@ export function holdsProtected(word, ctx) {
   if (isProtected(word, ctx)) return true;
   if (!existsSync(abs)) return false;
   const tracked = spawnSync("git", ["ls-files", "-z", "--", rel || "."], { cwd: ctx.root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  if (tracked.status === 0 && tracked.stdout.split("\0").some((f) => f && isKept(f, ctx.cfg) && !autoAllowed(f, ctx))) return true;
+  if (tracked.status === 0 && tracked.stdout.split("\0").some((f) => f && isProtectedRel(f, ctx.cfg) && !autoAllowed(f, ctx))) return true;
   const state = spawnSync("find", [abs, "-name", "node_modules", "-prune", "-o", "(", "-type", "d", "-path", "*/.pmaster/state", ")", "-print", "-quit",
     // A run's result.json sits at exactly .pmaster/evidence/<feature>/<run>/ (evidence.mjs newRunDir); deeper ones are
     // screenshots or API calls in a drive folder.
@@ -272,7 +267,7 @@ export function holdsProtected(word, ctx) {
 function dirtyProtected(ctx) {
   const r = spawnSync("git", ["status", "--porcelain", "-z"], { cwd: ctx.root, encoding: "utf8" });
   if (r.status !== 0) return [];
-  return r.stdout.split("\0").filter(Boolean).map((l) => l.slice(3)).filter((f) => isKept(f, ctx.cfg));
+  return r.stdout.split("\0").filter(Boolean).map((l) => l.slice(3)).filter((f) => isProtectedRel(f, ctx.cfg));
 }
 
 // Config is read from the project root given in ctx, never from another repository.
@@ -1186,9 +1181,15 @@ function typesLevel(bin, args) {
   const text = args.filter((a, i) => !isName(a, i)).map((a) => (/^(Enter|KPEnter|C-m)$/.test(a) ? ";" : typedPart(a))).join(" ");
   return text.split(COMMAND_END).some((command) => opensLevel(command, text));
 }
-// Options and settings of the codex command that turn hooks off or run them without a person's trust. The words of a
-// prompt (codex exec "…hooks…") are no option.
-const setsCodexHooks = (args) => args.some((a, i) => /hook/i.test(a) && (/^-/.test(a) || /^(-c|--config|--enable|--disable)$/.test(args[i - 1] ?? "") || args.includes("features")));
+// Options and settings of the codex command that turn hooks off, run them without a person's trust, leave out the settings
+// that hold it, or let a session of another folder write here. The words of a prompt (codex exec "…hooks…") are no option.
+function setsCodexHooks(args, ctx) {
+  const valueOf = (i) => (args[i].includes("=") ? args[i].slice(args[i].indexOf("=") + 1) : args[i + 1] ?? ".");
+  const here = (word) => { const [abs, root] = [realish(absPath(word, ctx)), realish(ctx.root)]; return inside(root, abs) || inside(abs, root); };
+  return args.some((a, i) => (/hook/i.test(a) && (/^-/.test(a) || /^(-c|--config|--enable|--disable)$/.test(args[i - 1] ?? "") || args.includes("features")))
+    || /^(--ignore-user-config$|--profile(=|$)|-p)/.test(a)
+    || (/^--add-dir(=|$)/.test(a) && here(valueOf(i))));
+}
 function checkAuto(bin, args, ctx) {
   // `bash scripts/pmx-auto run` and `node scripts/lib/auto/main.mjs run` are the same as `scripts/pmx-auto run`.
   // Any folder or form (cd scripts/lib/auto && node main.mjs resume): the script is judged by its resolved path, and
@@ -1208,7 +1209,7 @@ function checkAuto(bin, args, ctx) {
   if (bin === "pmx-auto" && ops[0] === "handover" && !ctx.handover) return "pmx-auto handover runs alone and as it is, so the hook can check the person's words: scripts/pmx-auto handover --tasks <file>";
   if (bin === "pmx-config" && PERSON_ANSWER.test(ops[0] ?? "")) return PERSON_LEVEL; // $: a name the guard cannot read
   if (OWN_TERMINAL.has(bin) && typesLevel(bin, args)) return PERSON_LEVEL;
-  if (bin === "codex" && setsCodexHooks(args)) return "which hooks Codex runs is a person's answer: they trust them in /hooks";
+  if (bin === "codex" && setsCodexHooks(args, ctx)) return "which hooks Codex runs is a person's answer: they trust them in /hooks";
   if (bin === "open" && args.some((a) => /\.(command|tool|terminal)\/?$/.test(a))) return "opening a .command file starts a terminal outside Claude Code; a person does that";
   if (!gitConfig(ctx.cfg).autoMerge) return null;
   const drive = "with git.autoMerge on, the AI does not open or drive a Claude window (a person starts /pmx-auto)";
@@ -1592,10 +1593,15 @@ function checkSegment(words, ctx, depth) {
 }
 
 // codex-basic-flow: Codex reads files and applies patches in the shell too, where Claude Code has tools the guard sees.
+// ctx.feeds: what the command prints are names for one that opens them: takesNames behind a pipe (… | xargs cat), readsNames
+// around it (cat $(…)).
+const takesNames = (words) => words.some((w, i) => /(^|\/)(xargs|parallel)$/.test(w) && readsNames(words.slice(i + 1).filter((x) => !x.startsWith("-"))))
+  || words.slice(0, 3).includes("read");
+const readsNames = (words) => words.length > 0 && !NAMES_ONLY.has(path.basename(words[0])) && !ASSIGNMENT.test(words[0]);
 const SHELL_ENV = "reading or writing a .env file in the shell is not allowed (secrets); a person edits it, the agent uses .env.example";
 function codexShellBlock(bin, args, ctx) {
   if (/^apply_?patch$/.test(bin)) return "apply_patch in the shell hides from the hooks which files it changes. Use the apply_patch tool";
-  return envShellBlock(bin, [...args, ...(ctx.inputs ?? [])], ctx.cwd) ? SHELL_ENV : null;
+  return envShellBlock(bin, [...args, ...(ctx.inputs ?? [])], ctx.cwd, ctx.feeds) ? SHELL_ENV : null;
 }
 
 // Returns a reason string when the command must be blocked, else null.
@@ -1630,13 +1636,17 @@ function readCommand(command, ctx, depth) {
     segs.subs.push(...all.subs);
   }
   if (segs.some(movesAnswer)) ctx = { ...ctx, answerMoved: true };
+  const says = (re) => segs.some((seg) => seg.words.some((w) => re.test(w)));
+  if (says(/^CODEX_HOME=/) && says(/(^|\/)codex$/)) return "another CODEX_HOME starts Codex without the hooks a person trusted";
+  const reads = ctx.codex && segs.some((seg) => readsNames(seg.words) && seg.words.some((w) => /\$\(|`/.test(w)));
   for (const inner of segs.subs) {
-    const r = checkBash(inner, ctx, depth + 1);
+    const r = checkBash(inner, reads ? { ...ctx, feeds: true } : ctx, depth + 1);
     if (r) return r;
   }
   let local = { ...ctx };
   const outer = []; // a cd inside ( … ) ends with it
-  for (const seg of segs) {
+  const taker = ctx.codex ? segs.findLastIndex((seg) => takesNames(seg.words)) : -1;
+  for (const [at, seg] of segs.entries()) {
     if (seg.scope === "(") outer.push(local);
     if (seg.scope === ")") local = outer.pop() ?? local;
     for (const target of seg.redirs) {
@@ -1652,8 +1662,8 @@ function readCommand(command, ctx, depth) {
       continue;
     }
     const wrapped = groups && seg.words.some((w) => WRAPPERS.has(path.basename(w))); // read differently when opened
-    const at = { ...local, inputs: seg.inputs.map((file) => absPath(file, local)) }; // the shell opens them, before a tool changes the folder
-    const r = (groups ? envBashBlock(seg.words.join(" ")) : null) ?? once(at, [seg.words, depth, wrapped], () => checkSegment(seg.words, at, depth));
+    const there = { ...local, ...(at < taker ? { feeds: true } : {}), inputs: seg.inputs.map((file) => absPath(file, local)) }; // the shell opens them, before a tool changes the folder
+    const r = (groups ? envBashBlock(seg.words.join(" ")) : null) ?? once(there, [seg.words, depth, wrapped], () => checkSegment(seg.words, there, depth));
     if (r) return r;
   }
   return null;

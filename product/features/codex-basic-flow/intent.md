@@ -37,6 +37,7 @@
 | 셸 | `Bash`로 오고 `tool_input.command`에 명령. **`workdir`는 hook 입력에 없고** 대화 기록에는 이미 적혀 있다(호출 번호가 hook의 `tool_use_id`와 같음) |
 | 열어 둔 셸에 글자 보내기(`write_stdin`) | hook을 거치지 않는다. `tty: true`로 연 셸에만 보낼 수 있다 |
 | 대화 압축 | 기록에 `compacted` 줄이 남는다 |
+| 도구를 부르는 꼴 | 모델마다 다르다. 0.163.0에 든 모델 11개 가운데 10개는 `exec` 도구의 JavaScript 안에서 부른다(`code_mode_only`). 그때 hook의 호출 번호는 기록에 아직 없고 스크립트의 글만 있다(2026-12-30 검토에서 나와 다시 시험함) |
 | 읽기 도구 | 없다. 셸(`cat`, `sed`)로 읽는다 |
 | 샌드박스(workspace-write) | `.git`, `.codex`, `.agents`에 쓰지 못하고, 네트워크와 로컬 포트 열기가 막힌다. `.claude`에는 쓸 수 있다 |
 | 스킬 | `.agents/skills/`를 읽는다. `disable-model-invocation`은 모른다 |
@@ -58,9 +59,9 @@
 - "물어보기"가 필요한 보호 파일 수정: Codex에서는 막고, 패치를 만들어 사람이 `git apply`로 넣게 한다. Codex가 "ask"를 무시하고 실행하기 때문이다.
 - 문서 읽기 검사: Codex의 대화 기록에서 그 문서를 읽은 셸 명령의 출력을 지금 파일과 줄로 견준다. 기록을 읽지 못하면 이 검사만 막지 않고 AI와 사람에게 알린다(Claude Code와 같음, ADR 0003). guard와 기획 승인은 판정하지 못하면 막는다.
 - 셸 안의 `apply_patch`와 `tty: true`로 연 셸: 막는다. hook이 거기에 들어가는 내용을 볼 수 없다.
-- 작업 폴더: 호출 번호로 대화 기록에서 `workdir`를 찾는다. 그 호출을 찾지 못하면 막는다.
-- hook이 죽으면 막히게: `.codex/hooks.json`의 도구 앞 명령은 어떤 실패든 종료 코드 2로 바꾼다. 시간을 넘긴 것은 바꿀 수 없어 제한을 60초로 넉넉히 둔다.
-- `.codex/`와 pmaster의 `.agents/` 스킬 보호: guard에 따로 둔 규칙으로 막는다. 보호 표에 넣으면 `.github/CODEOWNERS`도 바꿔야 하는데 자율 작업은 `.github/`를 바꿀 수 없다. CODEOWNERS 두 줄은 사람이 할 작업으로 남긴다.
+- 작업 폴더: 호출 번호로 대화 기록에서 `workdir`를 찾는다. 스크립트에서 부른 것이면 스크립트의 글에서 찾는다. 찾지 못하거나 값 그대로 적혀 있지 않으면 막는다.
+- hook이 죽거나 늦으면 막히게: `.codex/hooks.json`의 도구 앞 명령은 어떤 실패든 종료 코드 2로 바꾼다. 검사는 따로 띄워, Codex의 제한(60초)보다 먼저(45초) 끊고 막는다.
+- `.codex/`와 pmaster의 `.agents/` 스킬 보호: 보호 표의 행으로 막는다. 자율 작업은 `.github/`를 바꿀 수 없으므로 pmaster 저장소의 CODEOWNERS 두 줄은 사람이 할 작업으로 남긴다(T-253).
 - 확인한 버전: codex-cli 0.163.0. hook 입력의 꼴이 달라져 판정하지 못하면 막는다.
 - 사람의 답(Claude에게 보내도 되는지): 사람이 자기 터미널에서 `scripts/pmx-config reviewer`를 쳐서 답한다. Codex에는 답을 받는 hook이 없고, AI가 대신 답하면 안 된다. T-069는 "묻는 후보"라고 했지만, 창에서 묻고 AI가 적으면 AI가 스스로 켤 수 있어 칠 명령을 한 번 알려 주는 것으로 한다. 답은 지금 쓰는 `~/.config/pmaster/config.json`에 Codex에 대한 답과 따로 둔다. 답하기 전에 무엇이 어디로 가는지, 사용량이 어디서 나가는지 보여 준다. 구독이 아니라 API 요금으로 로그인돼 있으면 부르지 않는다. 결정 기록을 새로 쓴다(ADR 0021을 넓힘).
 - hook이 꺼져 있을 때: `AGENTS.md`가 "`pmaster stage:` 줄이 안 보이면 파일을 바꾸지 말고 사람에게 `/hooks`에서 신뢰하라고 하라"고 말한다. hook이 돈 세션에는 흔적을 남기고, `scripts/verify`와 `scripts/land`는 Codex 안에서 그 흔적이 없으면 거절한다.

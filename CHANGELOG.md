@@ -3,8 +3,10 @@
 ## Unreleased
 
 - **pmaster's flow now works in Codex CLI**: plan, build, verify and review go through the same checks as in Claude Code. Open the project with `codex`, then trust the hooks of `.codex/hooks.json` in `/hooks`, again after each change of that file. Until now only `AGENTS.md` was read there and nothing was blocked.
-  - The guard, the plan gate, the docs guard, the stage line and the Stop hook judge Codex's shell commands, patches and MCP calls. What they cannot judge is blocked. An edit that Claude Code would ask you about is blocked too, and the AI hands you a patch.
-  - Codex skips hooks nobody trusted without saying so. `scripts/verify` and `scripts/land` refuse in such a session.
+  - The guard, the plan gate, the docs guard, the stage line and the Stop hook judge Codex's shell commands, patches and MCP calls. What they cannot judge, or not in time, is blocked. An edit that Claude Code would ask you about is blocked too, and the AI hands you a patch.
+  - It works for models that call tools themselves and for the newer ones that call them from a script. In a script the shell call and its folder have to be written out plainly; otherwise the call is blocked and the AI is told how to write it.
+  - Codex skips hooks nobody trusted without saying so. `scripts/verify` and `scripts/land` refuse in a session where the check before each call did not run.
+  - `.codex/` and pmaster's skills in `.agents/skills/` are protected paths. In Claude Code an edit of them, also of a `.codex/config.toml` of your own, asks you first. New and connected projects get their lines in `.github/CODEOWNERS`.
   - Type `$pmx-run` and `$pmx-status` there. `/pmx-auto`, parallel sessions, `/pmx-start`, `/pmx-adopt` and `/pmx-update` stay in Claude Code.
   - Reviews that run in Codex use Codex sub-agents. Your logged-in Claude takes one seat only after you run `scripts/pmx-config reviewer` in your own terminal; it first shows what goes to Anthropic and what it uses.
   - Commands that take a person's answer (`scripts/pmx-config`, `scripts/pmx-update --yes`) and commits of a listed `.env` file are refused in Codex as in Claude Code.

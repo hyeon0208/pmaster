@@ -42,6 +42,8 @@ Codex CLI로 프로젝트를 열면 `.codex/hooks.json`이 같은 검사를 돌�
 | 검사 켜기 | 사람이 `/hooks`에서 hook을 신뢰한다. `.codex/hooks.json`이 바뀔 때마다 다시 한다. 신뢰하지 않은 hook은 Codex가 말없이 건너뛴다. 그때는 `scripts/verify`와 `scripts/land`가 거절하고, `AGENTS.md`가 AI에게 아무것도 바꾸지 말라고 한다 |
 | 보호 파일 수정 | 막는다. Codex는 수정 하나를 사람에게 물을 수 없다. AI가 `.pmaster/patches/`에 패치를 쓰고 사람이 `git apply`를 돌린다 |
 | 읽어야 하는 문서 | 세션 기록에 있는 셸 명령의 출력으로 판단한다 |
+| 스크립트에서 부른 셸 명령(Codex의 모델 대부분이 도구를 부르는 방식) | AI가 스크립트에 폴더를 값 그대로 적어야 한다. 아니면 막고 어떻게 적는지 알려 준다 |
+| 45초 안에 끝나지 않은 검사 | 그 호출을 막음 |
 | 글자를 더 받는 셸(`tty`), 셸에 친 `apply_patch`, 셸에서 여는 `.env` 파일 | 막는다 |
 | `git commit`, `scripts/verify`, `scripts/review` | Codex의 샌드박스에서는 되지 않아, AI가 밖에서 돌려도 되는지 묻는다 |
 | 검토자 | Codex 하위 에이전트. 로그인된 내 Claude는 내가 켠 뒤에만 한 자리를 맡는다(`docs/pmaster/configuration.ko.md`) |

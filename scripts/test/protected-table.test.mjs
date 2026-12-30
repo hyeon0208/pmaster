@@ -55,6 +55,7 @@ test("owners-in-table: acceptance.json is the one row the guard does not block",
 const ROOT = ["/.claude/", "/.githooks/", "/.github/"];
 const CONFIG = ["workflow.config.json", "workflow.schema.json", "/.gitleaks.toml", "/.gitleaksignore", "**/acceptance.json"];
 const FRONTEND = ["eslint.config.*", "eslint.rules.*", "eslint-rules.test.ts", "eslint-fixtures/"];
+const CODEX = ["/.codex/", "/.agents/skills/pmx-*/"]; // since T-069
 const PMASTER = [
   "audit-run", "check-config.mjs", "check-docs.mjs", "check-private.mjs", "check-secrets", "check-skills.mjs",
   "check-versions.mjs", "compose-deploy", "cross-review", "dev-up", "doctor", "eval-skills",
@@ -64,10 +65,10 @@ const PMASTER = [
 
 test("owners-in-table: the CODEOWNERS lines and their order are what they were, in pmaster, without a backend or frontend, and adopted", () => {
   const has = (missing) => (dir) => dir !== missing;
-  assert.deepEqual(globs(codeownersText("me")), [...ROOT, "/scripts/", ...CONFIG, ...FRONTEND, "**/architecture/"]);
-  assert.deepEqual(globs(codeownersText("me", has("backend"))), [...ROOT, "/scripts/", ...CONFIG, ...FRONTEND]);
-  assert.deepEqual(globs(codeownersText("me", has("frontend"))), [...ROOT, "/scripts/", ...CONFIG, "**/architecture/"]);
-  assert.deepEqual(globs(codeownersText("me", () => true, { adopted: true })), [...ROOT, "/scripts/lib/", ...PMASTER.map((s) => `/scripts/${s}`), ...CONFIG, ...FRONTEND, "**/architecture/"]);
+  assert.deepEqual(globs(codeownersText("me")), [...ROOT, "/scripts/", ...CONFIG, ...FRONTEND, "**/architecture/", ...CODEX]);
+  assert.deepEqual(globs(codeownersText("me", has("backend"))), [...ROOT, "/scripts/", ...CONFIG, ...FRONTEND, ...CODEX]);
+  assert.deepEqual(globs(codeownersText("me", has("frontend"))), [...ROOT, "/scripts/", ...CONFIG, "**/architecture/", ...CODEX]);
+  assert.deepEqual(globs(codeownersText("me", () => true, { adopted: true })), [...ROOT, "/scripts/lib/", ...PMASTER.map((s) => `/scripts/${s}`), ...CONFIG, ...FRONTEND, "**/architecture/", ...CODEX]);
   // Rows that share a glob need the same folder: only the first one's counts, and a line could be lost without a word.
   const needs = new Map();
   for (const row of PROTECTED_PATHS) for (const glob of row.owners ?? []) {

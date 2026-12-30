@@ -34,7 +34,7 @@
   "ci-speed.test.mjs": 8,
   "codeowners.test.mjs": 4,
   "codex-answer-form.test.mjs": 12,
-  "codex-flow.test.mjs": 40,
+  "codex-flow.test.mjs": 70,
   "cross-review.test.mjs": 4,
   "cut-with-children.test.mjs": 17,
   "deps-limit-callers.test.mjs": 45,

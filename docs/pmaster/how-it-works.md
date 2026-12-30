@@ -42,6 +42,8 @@ Registered in `.claude/settings.json`; the code is in `scripts/lib/`.
 | Turning the checks on | You trust the hooks in `/hooks`, again after each change of `.codex/hooks.json`. Codex leaves out hooks nobody trusted without saying so. `scripts/verify` and `scripts/land` then refuse, and `AGENTS.md` tells the AI to change nothing |
 | Edits of protected files | Blocked, since Codex cannot ask you about one edit. The AI writes a patch in `.pmaster/patches/` and you run `git apply` |
 | Docs that have to be read | Judged from the output of the shell commands in the session's record |
+| Shell calls from a script (how most of Codex's models call tools) | The AI has to write the folder out plainly in the script; otherwise the call is blocked and it is told how |
+| Checks that do not finish in 45 seconds | The call is blocked |
 | Shells that take more input (`tty`), `apply_patch` typed in the shell, `.env` files in the shell | Blocked |
 | `git commit`, `scripts/verify`, `scripts/review` | Codex's sandbox does not let them work, so the AI asks you to run them outside it |
 | Reviewers | Codex sub-agents. Your logged-in Claude takes one seat only after you turn it on (`docs/pmaster/configuration.md`) |
