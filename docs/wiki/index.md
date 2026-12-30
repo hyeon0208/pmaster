@@ -52,6 +52,7 @@
 - [구현 전 확인(red)](architecture/red-check.md): 새 완료 기준이 구현 전에 실패했는지 verify가 확인하는 법: 어느 커밋에서 돌리나, 복사본에 무엇을 가져오고 두고 오나, 다시 돌려 판정하기
 - [리뷰 (`scripts/review`)](architecture/review.md): 사람이 돌리는 리뷰(scripts/review): 언제 무엇을 보나, 검토자 수를 정하는 순서, 관점과 자리, 의견을 처리하는 법과 기록
 - [명령으로 불렸는지 아는 스크립트](architecture/script-entry-points.md): scripts의 .mjs가 명령으로 불렸는지 스스로 아는 법: 링크나 빈칸·한글이 든 경로로 불러도 같게 돌게 하는 한 줄과 그것을 지키는 테스트
+- [큰 작업 나누기와 함께 하기 (`scripts/pmx-session`)](architecture/split-work.md): 큰 작업을 조각으로 나누고, 겹치지 않는 것을 찾아 새 창에서 함께 만들고, PR을 합칠 순서대로 보는 법(scripts/pmx-session)
 - [작업 목록과 이어 하기 (/pmx-status)](architecture/status-and-resume.md): 작업 목록과 단계를 기록에서 계산하는 법(/pmx-status), 세션 시작 요약과 CI가 실패한 내 PR, 마지막 답의 첫 세 줄, "이어서 해줘"로 잇는 법
 - [멈추기 전 확인(Stop hook)](architecture/stop-hook.md): 멈추기 전 확인(Stop hook)이 하는 일: 막지 않는 때, 제한 시간 안에 끝나지 않는 verify, 이미 확인한 내용을 다시 돌리지 않기
 - [구독 중인 Codex를 검토자로](architecture/subscribed-codex.md): 사람이 구독 중인 Codex를 리뷰에 쓰는 법: 묻는 때, 답이 저장되는 곳, OpenAI로 가는 것과 학습, 자리 하나, 읽을 수 있는 곳, 확인하지 않은 것
@@ -67,6 +68,7 @@
 
 ## 결정 요약 (decisions/)
 
+- [git, 세션, 함께 만들기에 관한 결정](decisions/autonomous-git.md): 큰 작업 나누기, 함께 만들기, 함께 쓰는 .git, 세션의 git 로그인, 세션이 남긴 프로세스에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [자율 작업의 판정과 재개에 관한 결정](decisions/autonomous-judging.md): 자율 작업의 막힘, 완료 기준, 고정 검사, 먼저 머지된 PR, 재개, 최종 점검에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [자율 작업의 시작, 맡기기, 보고에 관한 결정](decisions/autonomous-start.md): 자율 작업의 시작 화면, 말로 맡기기, 이어받기, 사람이 정할 작업, 보호 규칙, 알림과 보고서, 글의 언어에서 무엇을 왜 골랐고 누가 정했나
 - [자율 작업에 관한 결정](decisions/autonomous-work.md): 자율 작업(/pmx-auto)에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
@@ -77,6 +79,7 @@
 
 ## 배운 점 (lessons/)
 
+- [git, 세션, 함께 만들기에서 배운 점](lessons/autonomous-git.md): 함께 쓰는 .git, 함께 만들기, 세션이 남긴 프로세스에서 겪은 문제와 원인, 잰 수, 이 코드를 고칠 때와 시험을 쓸 때 지킬 것
 - [자율 작업의 판정과 재개에서 배운 점](lessons/autonomous-judging.md): 자율 작업의 판정, 머지, 재개를 만들며 겪은 문제와 원인, 잰 수, 이 코드를 고칠 때와 시험을 쓸 때 지킬 것
 - [자율 작업의 시작, 맡기기, 보고에서 배운 점](lessons/autonomous-start.md): 자율 작업의 시작, 말로 맡기기, 이어받기, 보고서를 만들며 겪은 문제와 원인, 이 코드를 고칠 때와 시험을 쓸 때 지킬 것
 - [자율 작업에서 배운 점](lessons/autonomous-work.md): 자율 작업(/pmx-auto)에서 겪은 문제, 원인, 그래서 바꾼 것

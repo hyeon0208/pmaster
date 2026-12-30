@@ -84,4 +84,4 @@ flowchart LR
 - origin이 그대로인지 보는 것(T-164)은 이 컴퓨터의 bare 저장소와 가짜 `gh`로만 확인했다. 실제 GitHub 주소와 키체인 로그인으로는 보지 않았다.
 - 봉인(T-081)은 이 컴퓨터의 bare 저장소와 가짜 `gh`·`claude`로만 확인했다. GitHub가 `refs/pmx-auto/`에 올리고 지우는 것을 받는지는 실제로 보지 않았다. 받지 않는 저장소에서는 자율 작업이 이유를 알리고 시작하지 않는다. 저장할 때마다 origin을 한 번 부르므로 답이 늦으면 저장마다 최대 1분 기다린다.
 
-원본: `docs/topics/autonomous-work.md`(재개, 머지 판정의 재개 때 완료 기준 확인, 알려진 한계. 2026-12-26에 옮김), `product/features/keep-findings/`, `product/features/restored-finding-text/`의 기획서와 검토 기록(커밋 62378134), `product/features/final-check-resumed/`, `product/features/resume-criteria/`, `product/features/resume-record/`의 기획서와 검토 기록(커밋 ee95272a)
+원본: `docs/topics/autonomous-work.md`(재개, 머지 판정의 재개 때 완료 기준 확인, 알려진 한계. 2026-12-26에 옮김), `product/features/keep-findings/`, `product/features/restored-finding-text/`의 기획서와 검토 기록(커밋 62378134), `product/features/final-check-resumed/`, `product/features/resume-criteria/`, `product/features/resume-record/`의 기획서와 검토 기록(커밋 ee95272a), `product/features/git-change-noticed/`의 기획서와 검토 기록(커밋 30693d4a)

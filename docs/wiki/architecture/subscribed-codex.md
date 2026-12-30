@@ -69,4 +69,4 @@ ChatGPT 구독으로 Codex를 쓰는 사람은 API 키나 설정 파일 없이, 
 - 보낸 내용이 OpenAI에 얼마나 남는지, `codex exec --ephemeral`이 이 컴퓨터에 무엇을 남기는지는 모른다. 읽기 제한은 macOS의 0.163.0에서만 보았다.
 - 실제 Codex는 2026-12-26부터 리뷰에 답하고 있다. 가끔 실행되지 못하는 까닭과, 스킬 목록을 보내지 않는 설정은 T-111에서 본다.
 
-원본: `product/features/subscription-reviewers/`의 기획서와 검토 기록(커밋 62378134), `docs/adr/0021`
+원본: `product/features/subscription-reviewers/`의 기획서와 검토 기록(커밋 62378134), `product/features/cut-off-wait/`의 진행 기록, `docs/adr/0021`

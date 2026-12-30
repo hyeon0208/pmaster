@@ -16,7 +16,7 @@ paths:
 
 ## 따로 만든 저장소
 
-- 따로 만든 저장소에서 판정하기(T-087, 왜는 `docs/adr/0023`, 코드는 `scripts/lib/auto/copy.mjs`): 리더의 작업 폴더는 사람의 저장소와 `.git` 하나를 함께 쓰고, 거기 있는 것에 따라 git이 보여 주는 내용이 달라질 수 있다. 그래서 판정하는 쪽은 함께 쓰는 `.git`을 읽지 않는다.
+- 따로 만든 저장소에서 판정하기(T-087, 왜는 `docs/adr/0023`과 [결정](../decisions/autonomous-git.md), 코드는 `scripts/lib/auto/copy.mjs`): 리더의 작업 폴더는 사람의 저장소와 `.git` 하나를 함께 쓰고, 거기 있는 것에 따라 git이 보여 주는 내용이 달라질 수 있다. 그래서 판정하는 쪽은 함께 쓰는 `.git`을 읽지 않는다.
   - 실행기는 main과 그 회차의 커밋만 담은 저장소를 `runs/<id>/git/<작업>-…`에 만들고(`copyOf`) 받은 커밋이 원래 커밋과 같은지 확인한 뒤, 바뀐 파일·크기·검토자 수·검토 글·완료 기준·설정·머지 판정을 모두 거기서 읽는다. 최종 점검(`final`)도 같다.
   - 어떤 파일을 검토 글에서 뺄지는 실행이 시작할 때의 main(`run.startMain`)이 정한 것만 따른다. 브랜치나 이 실행이 머지한 것은 따르지 않는다. 최종 점검이 보는 것이 바로 이 실행이 머지한 것이기 때문이다.
   - 고정 검사와 검토자는 저마다 자기 `.git`이 있는 폴더에서 돈다(`folderOf`). 객체는 그 저장소에서 빌려 읽고, main 추적 ref·태그·origin 주소가 있다. 거기서 무엇을 바꿔도 사람의 저장소에 닿지 않는다. 검토자 폴더의 git은 검토 글과 같은 규칙으로 파일을 보여 준다(`attributes`).
@@ -39,9 +39,9 @@ paths:
 
 ## 진짜 커밋 읽기
 
-- 진짜 커밋 읽기(T-051): `git replace`는 커밋의 내용을, `.git/info/grafts` 파일은 부모를 바꿔 보이고 모든 작업 폴더가 함께 쓴다. push는 진짜를 올리므로 검사한 것과 머지되는 것이 달라질 수 있다. `verify/git.mjs`가 불려올 때 `REAL_COMMITS`(`GIT_NO_REPLACE_OBJECTS=1`, 아무도 만들 수 없는 경로의 `GIT_GRAFT_FILE`)를 프로세스 환경에 넣어, 실행기와 거기서 띄운 git·고정 검사·리더·검토자가 모두 진짜 커밋을 읽는다. 이 파일을 쓰는 다른 스크립트(verify, audit-run, 리뷰, land)도 같다.
+- 진짜 커밋 읽기(T-051): `git replace`는 커밋의 내용을, `.git/info/grafts` 파일은 부모를 바꿔 보이고 모든 작업 폴더가 함께 쓴다. push는 진짜를 올리므로 검사한 것과 머지되는 것이 달라질 수 있다. `verify/git.mjs`가 불려올 때 `REAL_COMMITS`(`GIT_NO_REPLACE_OBJECTS=1`, 아무도 만들 수 없는 경로의 `GIT_GRAFT_FILE`)를 프로세스 환경에 넣어, 실행기와 거기서 띄운 git·고정 검사·리더·검토자가 모두 진짜 커밋을 읽는다. 이 파일을 쓰는 다른 스크립트(verify, audit-run, 리뷰, land)도 같다. 첫 변수만으로는 grafts가 꺼지지 않아 둘 다 필요하고, `core.useReplaceRefs` 설정보다 변수가 이긴다(git 2.50.1). 스크립트를 거치지 않고 git을 부르는 쪽에는 글로 준다: `.claude/agents/judge.md`는 명령마다 `git --no-replace-objects`, `scripts/review`는 대화 창의 검토자에게 `export` 한 줄(`review/main.mjs`의 `SETUP`).
   - 작업의 코드를 돌리는 단계마다 앞뒤로 두 표시와 같은 일을 할 수 있는 `.git`의 파일들(`MARK_FILES`)을 견주어(`shared-git.mjs`의 `gitState`, 읽지 못하는 파일은 그 까닭을 견줌) 달라졌으면 실행을 멈춘다(누구를 보류하는지는 [함께 만들기](autonomous-parallel.md)). 설정처럼 되돌리지 않는다: `.git/shallow`는 되돌리면 이력을 읽지 못하게 되고, 표시는 우연히 바뀌는 일이 드물다. 남은 표시는 사람의 폴더에도 들어서, 사람의 다음 커밋이 main의 파일을 모르게 지울 수 있다. 자동으로 지우지 않고 확인·삭제 방법을 이유에 적는다. git 설정과 함께 바뀌었으면 둘 다 적는다.
-  - 이 변수를 시험하는 테스트는 변수를 지운 뒤 코드를 불러온다. 고친 verify 안에서는 물려받은 변수 때문에 고치지 않은 코드도 통과한다.
+  - 이 변수를 시험하는 테스트는 변수를 지운 뒤 코드를 불러온다. 고친 verify 안에서는 물려받은 변수 때문에 고치지 않은 코드도 통과한다. `git replace`를 시험하는 프로젝트의 테스트도 변수를 스스로 지워야 한다.
 
 ## 사람이 돌리는 비밀 값 검사와 리뷰 (T-117)
 
@@ -70,4 +70,4 @@ paths:
 - 공개 이슈에서 지우는 것은 알려진 폴더뿐이다. 리더가 경로 없이 적은 폴더 이름과, 저장소와 홈 밖의 경로는 남는다. 이 컴퓨터에 이제 없는 경로를 따옴표 없이 적었고 그 이름에 쉼표와 빈칸, 쌍점, 따옴표가 있으면 그 뒤가 남는다.
 - 저장소를 따로 만드는 시간은 크기에 따라 는다. 이 저장소는 0.2초, 200MB짜리는 17.5초였고 한 회차에 세 번까지 만든다. 만드는 동안은 정지도 기다린다. 받은 것을 다시 쓰면 빨라지지만 지키는 것이 약해져 하지 않는다.
 
-원본: `docs/topics/autonomous-work.md`(머지 판정의 "따로 만든 저장소에서 판정하기", "진짜 커밋 읽기", 알려진 한계. 2026-12-26에 옮김), `product/features/local-review-real/`의 기획서와 검토 기록(커밋 62378134), `product/features/frozen-package-json/`, `product/features/frozen-settings-writable/`의 기획서와 검토 기록(커밋 ee95272a), `product/features/public-report-words/`의 기획서와 검토 기록(커밋 75fe38f0)
+원본: `docs/topics/autonomous-work.md`(머지 판정의 "따로 만든 저장소에서 판정하기", "진짜 커밋 읽기", 알려진 한계. 2026-12-26에 옮김), `product/features/local-review-real/`의 기획서와 검토 기록(커밋 62378134), `product/features/frozen-package-json/`, `product/features/frozen-settings-writable/`의 기획서와 검토 기록(커밋 ee95272a), `product/features/public-report-words/`의 기획서와 검토 기록(커밋 75fe38f0), `product/features/shared-git-state/`, `product/features/git-replace/`의 기획서와 검토 기록(커밋 30693d4a)
