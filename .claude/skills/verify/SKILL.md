@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Prove a feature works and leave evidence. Use when finishing a task, before saying "done", when TASKS.md has an In Progress item, or when asked to verify, check, or collect evidence for a feature. Runs scripts/verify, drives the running app (API calls, Playwright screenshots) and records progress.
+description: Prove a feature works and leave evidence. Use when finishing a task, before saying "done", when TASKS.md has an In Progress item, or when asked to verify, check, or collect evidence for a feature. Runs scripts/verify (where CI judges, the acceptance commands and the tests of the change), drives the running app (API calls, Playwright screenshots) and records progress.
 disable-model-invocation: true
 ---
 
@@ -9,6 +9,8 @@ disable-model-invocation: true
 `scripts/verify` decides; this skill only runs it and collects evidence a human can look at. Never write a verdict yourself, and never edit `acceptance.json` results (there are none: results live only in `.pmaster/evidence/`).
 
 Before you start, read `docs/experts/qa.md` and, if it is there, `product/experts/qa.md` (the same expert for this service), and work from that viewpoint.
+
+Where CI judges (pmx-run 0), do not run the full `scripts/verify` here: run the `verify` commands of the feature's acceptance items and the tests of what you changed. CI runs the full one on the pull request and decides.
 
 ## Feature map
 

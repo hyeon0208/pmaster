@@ -47,7 +47,7 @@
 - [보호 파일 변경 허락 창](architecture/protected-approval.md): AI가 보호 파일을 고칠 때 Claude Code 허락 창으로 묻는 법, 늘 막는 것, 보호 경로의 표와 ⚠ 목록
 - [리뷰 (`scripts/review`)](architecture/review.md): 사람이 돌리는 리뷰(scripts/review): 언제 무엇을 보나, 검토자 수를 정하는 순서, 관점과 자리, 의견을 처리하는 법과 기록
 - [명령으로 불렸는지 아는 스크립트](architecture/script-entry-points.md): scripts의 .mjs가 명령으로 불렸는지 스스로 아는 법: 링크나 빈칸·한글이 든 경로로 불러도 같게 돌게 하는 한 줄과 그것을 지키는 테스트
-- [작업 목록과 이어 하기 (/pmx-status)](architecture/status-and-resume.md): 작업 목록과 단계를 기록에서 계산하는 법(/pmx-status), 세션 시작 요약, "이어서 해줘"로 잇는 법
+- [작업 목록과 이어 하기 (/pmx-status)](architecture/status-and-resume.md): 작업 목록과 단계를 기록에서 계산하는 법(/pmx-status), 세션 시작 요약과 CI가 실패한 내 PR, 마지막 답의 첫 세 줄, "이어서 해줘"로 잇는 법
 - [멈추기 전 확인(Stop hook)](architecture/stop-hook.md): 멈추기 전 확인(Stop hook)이 하는 일: 막지 않는 때, 제한 시간 안에 끝나지 않는 verify, 이미 확인한 내용을 다시 돌리지 않기
 - [구독 중인 Codex를 검토자로](architecture/subscribed-codex.md): 사람이 구독 중인 Codex를 리뷰에 쓰는 법: 묻는 때, 답이 저장되는 곳, OpenAI로 가는 것과 학습, 자리 하나, 읽을 수 있는 곳, 확인하지 않은 것
 - [작업 끝의 위키 기록](architecture/task-end-record.md): 기능·버그 작업을 끝낼 때 고친 위키 페이지나 이유를 남기게 하는 검사: 무엇을 언제 보나, 실패와 알림, 종류를 찾는 법, 따로 돌리는 명령
@@ -141,6 +141,7 @@
 | [0066 위키 점검은 명령이 세고 AI가 견주며, 끊어진 링크만 막는다](../adr/0066-wiki-check-counts-and-ai-compares.md) | Read when you wonder why a broken wiki link fails check:docs while a stale page is only listed, why a page carries a "compared with the code" line with a commit of the base branch, or want to run the wiki check by itself. |
 | [0067 Codex도 같은 검사를 거치고, Claude에는 사람이 켠 뒤에만 코드를 보낸다](../adr/0067-codex-runs-the-same-checks.md) | Read when you wonder why Codex goes through the same guard and plan gate, why an edit it would have to ask about is blocked, why verify refuses in a Codex session without a trace, or why Claude reviews there only after a person turns it on. |
 | [0068 자율 작업은 자기 이름의 컨테이너만 멈추고 지운다](../adr/0068-autonomous-work-stops-only-its-own-containers.md) | Read when you wonder why autonomous work may stop or delete Docker containers only by a name with its folder's hash, why compose up without that name is blocked too, or why commands inside scripts and data in volumes are not covered. |
+| [0069 마지막 답은 끝났는지부터 말하고, 창에서 CI를 기다리지 않는다](../adr/0069-answers-say-done-and-ci-is-not-awaited.md) | Read when you wonder why a last answer starts with three lines, why the window does not wait for CI after a pull request opens, why nobody is asked for the number of reviewers, or why a session start asks GitHub for failed pull requests. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

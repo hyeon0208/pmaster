@@ -35,7 +35,7 @@ flowchart LR
 
 1. 자율 작업의 리더 세션이면 사람이 시작할 때 승인한 범위
 2. `--reviewers`(`3`이나 `2-4`)
-3. 그 기능의 progress.md에 있는 마지막 `reviewers:` 줄. `pmx-run`이 작업을 시작할 때 한 번 묻고 적는다. `default`는 수가 아니므로 4로 넘어간다
+3. 그 기능의 progress.md에 있는 마지막 `reviewers:` 줄. `pmx-run`은 수를 묻지 않는다. 사람이 말한 수를 적고, 말하지 않았으면 `default`를 적고 한 줄로 알린다. 뒤에 수를 말하면 새 줄을 적는다. `default`는 수가 아니므로 4로 넘어간다
 4. `workflow.config.json`의 `review.reviewers`
 5. `default`: 아무도 수를 정하지 않음
 

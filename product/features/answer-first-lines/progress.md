@@ -15,3 +15,12 @@ T-261: 답의 맨 위에 항상 세 가지를 먼저 적게 하는 규칙.
 - 2026-12-31 decision: 도는 실행의 `auto/<실행 번호>/` 브랜치만 뺌 — 실행기가 고치는 중이고, 전체를 빼면 앞 실행의 실패가 숨음, 의견 tech (by 자율 작업)
 - 2026-12-31 decision: 뒤늦은 충돌과 머지를 기다리는 PR은 보이지 않음 — 사람이 정한 범위가 실패한 PR이고, 한 번 묻는 것으로는 충돌을 놓칠 수 있음, 의견 셋 일치 (by 자율 작업)
 - 2026-12-31 approved: intent and acceptance (6 items) by 자율 작업
+- 2026-12-31 red: dc74e711에서 여섯 항목(테스트 11개) 모두 실패
+- 2026-12-31 fix: 단계 줄과 pmx-run 8절에 첫 세 줄, 7절의 CI 기다리기를 한 번 보기로, 1절의 검토자 수 질문을 기본값과 한 줄 알림으로, 세션 시작에 `failedPrs`. `scripts/pmx-session prs`와 검사 상태를 함수 하나(`prChecks`)로 읽음
+- 2026-12-31 decision: `scripts/test/short-root-rules.test.mjs`의 기록 형식 한 줄을 `(by <person>)`에서 `(by pmx-run)`으로 바꿈 — 묻지 않은 수의 기록 형식이 이 작업에서 바뀜, 테스트는 줄지 않음 (by 자율 작업)
+- 2026-12-31 wiki: docs/wiki/architecture/status-and-resume.md, docs/wiki/architecture/review.md, docs/wiki/architecture/subscribed-codex.md, docs/wiki/decisions/review.md, docs/wiki/features/built-features.md, docs/adr/0069-answers-say-done-and-ci-is-not-awaited.md
+- 2026-12-31 확인 못 함: 실제 GitHub에서 `gh`가 주는 답(가짜 `gh`로만 확인)
+- 2026-12-31 확인 못 함: 실제 답이 세 줄로 시작하는지(안내하는 글과 hook의 출력만 확인)
+- 2026-12-31 review: 코드 단계 pmx-review, judge, land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
+- 2026-12-31 self-correct: nothing due
+- 2026-12-31 tests: 완료 기준 6개, 단계 줄·이어 하기·CI 판정·검토자·PR 목록·문서 guard·Codex·스킬·문서·위키의 테스트와 check:docs·check:config·check:skills 통과. 전체 테스트는 CI가 돌림
