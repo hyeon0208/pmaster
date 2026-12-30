@@ -1,0 +1,56 @@
+{
+  "feature": "report-todo-first",
+  "items": [
+    {
+      "id": "todo-first",
+      "description": "보고서의 제목, 개수, 상태 바로 아래에 하실 일이 최대 5줄 있고, 할 일이 없으면 없음이라고 한다",
+      "steps": [
+        "한국어, 영어, 중국어 보고서에서 하실 일이 첫 칸이고, 그다음이 AI가 정한 것, 최종 점검임",
+        "최종 점검 실패, 멈춘 실행, 보류된 작업이 저마다 할 일 한 줄로 있음",
+        "할 일이 8개면 네 줄과, 나머지 4개가 문제 칸에 있다는 한 줄이 있음",
+        "모두 머지되고 최종 점검이 통과했으면 없음임",
+        "도는 중에는 실행기가 스스로 다시 할 작업이 하실 일에 없음"
+      ],
+      "verify": "node --test --test-name-pattern '^todo-first:' scripts/test/report-todo-first.test.mjs"
+    },
+    {
+      "id": "kept-when-cut",
+      "description": "보고서가 길어 이슈가 잘려도 하실 일, AI가 정한 것, 최종 점검, 되돌리는 법이 남는다",
+      "steps": [
+        "작업 12개, 확인 못 함 25개, 긴 작은 지적과 바뀐 파일이 많은 실행의 이슈 글을 만듦",
+        "글이 잘렸다는 말이 있고, 하실 일, AI가 정한 것 모두, 최종 점검의 결과, 되돌리는 법이 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^kept-when-cut:' scripts/test/report-todo-first.test.mjs"
+    },
+    {
+      "id": "small-things-folded",
+      "description": "확인 못 함과 머지를 막지 않은 지적은 개수가 보이고 내용은 접혀 있다",
+      "steps": [
+        "맨 위 개수 줄에 확인 못 함과 작은 지적의 개수가 있음",
+        "확인 못 함과 작은 지적이 저마다 접힌 칸 하나에 있고, 접힌 제목에 개수가 있고, 펼치면 작업 번호와 함께 모두 있음",
+        "확인 못 함만 있는 실행은 문제 없음이라고 하지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^small-things-folded:' scripts/test/report-todo-first.test.mjs"
+    },
+    {
+      "id": "blocked-told",
+      "description": "리더가 막혔다고 한 작업은 리더가 적은 까닭이 하실 일에 있고, 그것을 풀기 전에 다시 맡기면 똑같이 막힌다고 적힌다",
+      "steps": [
+        "하실 일의 그 작업 줄에 리더의 까닭이 있음. 까닭이 없으면 없다고 함",
+        "문제 칸의 다음 할 일이 다시 맡기라는 말만이 아니라 먼저 까닭을 풀라고 함",
+        "다른 이유로 보류된 작업의 줄에는 보류 이유와 다시 맡기는 말이 있음",
+        "리더가 처음 받는 글이 BLOCKED 줄에 사람이 할 일도 적으라고 함"
+      ],
+      "verify": "node --test --test-name-pattern '^blocked-told:' scripts/test/report-todo-first.test.mjs"
+    },
+    {
+      "id": "todo-public",
+      "description": "하실 일과 접은 칸도 공개 이슈의 규칙을 따른다",
+      "steps": [
+        "보안 내용을 받은 작업의 막힌 까닭과 확인 못 함은 공개 이슈에 없고, 이 컴퓨터의 보고서에는 있음",
+        "공개 이슈의 하실 일은 그 작업의 자세한 내용이 이 컴퓨터의 보고서에 있다고 함"
+      ],
+      "verify": "node --test --test-name-pattern '^todo-public:' scripts/test/report-todo-first.test.mjs"
+    }
+  ]
+}

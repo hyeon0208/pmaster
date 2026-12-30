@@ -1,6 +1,7 @@
 // The morning report (intent 6): one GitHub issue made at the start and edited after every task, a copy in
-// <project>/.pmaster/auto/<date>/report.md, and a short summary for the Claude window. Plain words, problems first:
-// failed -> not verified -> passed. Unfixed security details of a public repository stay in the local copy only.
+// <project>/.pmaster/auto/<date>/report.md, and a short summary for the Claude window. Plain words, by how much they
+// matter: what the person has to do, what the AI decided, the final check, the problems (failed first), then the details.
+// Unfixed security details of a public repository stay in the local copy only.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { secretProblem } from "../cross-review.mjs";
@@ -15,6 +16,7 @@ const OTHERS_SHOWN = 20;
 // How long an issue that GitHub did not answer about may still come. GitHub ends a request after 10 seconds itself (its REST
 // docs, "Timeouts"), and what is left is the way there and the list, so this is far more than it takes.
 const ISSUE_MS = 10 * 60_000;
+const TODOS_SHOWN = 5; // lines
 const NAMES_SHOWN = 600; // characters, of one task's failed checks
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -104,10 +106,16 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     const rest = [last.base && w.earlyNotMain(prLink(last.pr)), t.pr && w.earlyWaits(prLink(t.pr)), t.localBranch && w.onBranch(t.localBranch)].filter(Boolean);
     return rest.join(" / ") || (nothingAfter(t) ? w.earlyNothing : w.earlyGoing);
   };
+  const minors = merged.flatMap((t) => (t.findings ?? []).filter((f) => f.severity !== "critical" && !f.fixedIn).map((f) => ({ t, f })));
+  const fold = (head, lines) => L.push(`<details><summary>${head}</summary>`, "", ...lines.map((l) => `- ${l}`), "", "</details>", "");
+  // What only the person can do, by how much it matters: [rank, text, what to do when there is no room for it]. yours: what is a problem only when the person did not do it.
+  const todos = [];
+  const yours = [];
   const L = [];
   L.push(`# ${title}`, "");
-  L.push(`${w.counts(merged.length, failCount, unverified.length)}        ${duration(run.startedAt, run.endedAt ?? now, run.lang)} (${hm(run.startedAt)}~${run.endedAt ? hm(run.endedAt) : w.going})`, "");
+  L.push(`${w.counts(merged.length, failCount, unverified.length, minors.length)}        ${duration(run.startedAt, run.endedAt ?? now, run.lang)} (${hm(run.startedAt)}~${run.endedAt ? hm(run.endedAt) : w.going})`, "");
   L.push(w.state(run.status === "done" ? (held.length || skipped.length ? w.unfinishedHeld(held.length + skipped.length) : final?.failed ? w.unfinishedFinal : tasks.some((t) => openOnMain(t).length) ? w.unfinishedOpen : tasks.some(failedOnMain) ? w.unfinishedCi : run.mergedAfterFinal?.length ? w.unfinishedAfterFinal : w.complete) : run.status === "running" ? w.going : run.status === "stopped" ? w.stopped(run.stopReason) : w.failed(run.error ?? "")), "");
+  const top = L.splice(0); // the to-dos come next, and are known when the problems are
   L.push(w.table, "|---|---|---|---|---|");
   const rest = tasks.filter((t) => !["held", "skipped"].includes(t.status));
   const order = [...held, ...skipped, ...rest.filter((t) => t.unverified?.length), ...rest.filter((t) => !t.unverified?.length)];
@@ -127,6 +135,8 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   L.push("", w.problems, "");
   const problems = [];
   const auditFailed = final?.audit && final.audit !== "PASS";
+  if (finished && final?.failed) todos.push([0, `${finalName(w)}: ${[!final.onlyAudit && w.finalNext, auditFailed && w.auditNext(run.startMain)].filter(Boolean).join(" / ")}`]);
+  if (["stopped", "failed"].includes(run.status)) todos.push([1, `${w.stoppedRun}: ${run.unread ? w.unreadNext : w.cutOffNext}`]);
   if (final?.failed) problems.push([w.finalFailed, [`${w.happened}${final.failed}`, ...(final.failedCheck ? [`${w.failedChecks}${checkLine(final.failedCheck, true)}`] : []), `${w.effect}${w.finalEffect}`, ...(final.onlyAudit ? [] : [`${w.next}${w.finalNext}`]), ...(auditFailed ? [`${w.next}${w.auditNext(run.startMain)}`] : [])]]);
   for (const t of tasks.filter((x) => x.mergedEarly)) {
     const open = openOnMain(t);
@@ -138,6 +148,9 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     if (t.leftPr) rows.push(`${w.work}${w.earlyLeft(prLink(t.leftPr))}`);
     if (t.status === "merged" && t.uncommitted) rows.push(`${w.work}${w.uncommitted(t.uncommitted)}`);
     rows.push(`${w.next}${todo}`);
+    // What is left of a task that is not done has a line of its own.
+    if (todo === w.earlyNext) yours.push(w.early(t.id));
+    else if (todo !== w.earlyRest) todos.push([0, `${cell(`${t.id} ${t.title}`)}: ${todo}`]);
     problems.push([w.early(`${t.id} ${t.title}`), rows]);
   }
   for (const t of held) {
@@ -145,7 +158,6 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     const onMain = t.mergedEarly?.filter((e) => !e.base).map((e) => prLink(e.pr)).join(", ");
     const rows = [`${w.happened}${t.heldReason}`, `${w.effect}${onMain ? w.heldRest(onMain, draft || t.localBranch, draft) : w.heldEffect(draft)}`];
     if (t.blocks?.length) rows.push(`${w.blocked}${t.blocks.map((b) => cell(`${b.tool}${b.path ? ` ${b.path}` : ""}: ${b.reason}`)).join(" / ")}`);
-    if (t.leaderBlocked) rows.push(`${w.leader}${localOnly(t) ? w.securityLocal : cell(t.leaderBlocked)}`);
     if (t.localBranch) rows.push(`${w.work}${w.onBranch(t.localBranch)}`);
     if (t.uncommitted) rows.push(`${w.work}${w.uncommitted(t.uncommitted)}`);
     if (t.attempts?.length) rows.push(`${w.tried}${t.attempts.map((a, i) => `${"①②③④⑤⑥⑦⑧⑨"[i] ?? i + 1} ${a}`).join(" ")}`);
@@ -153,7 +165,14 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     const above = t.mergedEarly ? openOnMain(t).map((f) => f.id) : []; // told with the early merge
     rows.push(...openLines(openOnes(t).filter((f) => !above.includes(f.id))));
     if (t.unkept) rows.push(`${w.unkept}${w.unkeptWhat}`);
-    rows.push(`${w.next}${w.again(t.id)}`);
+    const name = cell(`${t.id} ${t.title}`);
+    const blocked = (t.leaderBlocked ?? null) !== null;
+    rows.push(`${w.next}${blocked ? w.blockedNext(w.again(t.id)) : w.again(t.id)}`);
+    // Until the run ends the runner does a held task once more by itself (main.mjs). The leader's reason is told once: in the
+    // to-do, or here when there is no room for that one.
+    const why = (localOnly(t) ? w.securityLocal : cell(t.leaderBlocked)) || w.noReason;
+    if (blocked) todos.push([2, w.blockedTodo(name, why), () => rows.splice(2, 0, `${w.leader}${why}`)]);
+    else if (finished || t.noRetry || t.retried) todos.push([2, w.heldTodo(name, cell(t.heldReason), w.again(t.id))]);
     problems.push([w.notMerged(`${t.id} ${t.title}`), rows]);
   }
   const unfinished = finished ? tasks.filter((t) => ["working", "todo"].includes(t.status)) : [];
@@ -174,43 +193,41 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   // Keyed by task id; the final check's own key is empty.
   for (const [id, folders] of Object.entries(run.installCuts ?? {})) {
     const t = tasks.find((x) => x.id === id);
-    problems.push([w.installCut(t ? `${t.id} ${t.title}` : finalName(w)), [`${w.happened}${w.installCutWhat(cell(folders.join(", ")))}`, `${w.effect}${w.installCutEffect}`, `${w.next}${w.installCutNext}`]]);
+    const name = t ? `${t.id} ${t.title}` : finalName(w);
+    todos.push([3, `${cell(name)}: ${w.installCutNext}`]);
+    problems.push([w.installCut(name), [`${w.happened}${w.installCutWhat(cell(folders.join(", ")))}`, `${w.effect}${w.installCutEffect}`, `${w.next}${w.installCutNext}`]]);
   }
   if (run.gitPutBack) {
     const changed = Object.entries(run.gitPutBack).map(([name, { times, tasks: at }]) => `${cell(name)} (${w.times(times)}: ${at.map((id) => (id === "final" ? finalName(w) : id)).join(", ")})`);
+    yours.push(w.putBack);
     problems.push([w.putBack, [`${w.happened}${w.putBackWhat(changed.join("; "))}`, `${w.effect}${w.putBackEffect}`, `${w.next}${w.putBackNext(`runs/${run.id}/${PUT_BACK}`)}`]]);
   }
-  if (run.gitOutside?.length) problems.push([w.gitOutside, [`${w.happened}${w.gitOutsideWhat(run.gitOutside.map(cell).join(", "))}`, `${w.effect}${w.gitOutsideEffect}`, `${w.next}${w.gitOutsideNext}`]]);
+  if (run.gitOutside?.length) {
+    yours.push(w.gitOutside);
+    problems.push([w.gitOutside, [`${w.happened}${w.gitOutsideWhat(run.gitOutside.map(cell).join(", "))}`, `${w.effect}${w.gitOutsideEffect}`, `${w.next}${w.gitOutsideNext}`]]);
+  }
   if (run.others?.length) {
     const named = run.others.slice(0, OTHERS_SHOWN).map((c) => `${c.sha.slice(0, 7)} ${asCode(c.title)}`);
     // A merge whose answer never came may be among them.
     const unknown = tasks.filter((t) => t.status === "working" && t.mergeStarted && t.pr).map((t) => `#${t.pr}`);
+    yours.unshift(w.others);
     problems.push([w.others, [`${w.happened}${w.othersWhat(named.join(", "), run.others.length - named.length)}`, ...(unknown.length ? [w.othersUnknown(unknown.join(", "))] : []), `${w.effect}${w.othersEffect}`, `${w.next}${w.othersNext}`]]);
   }
   const notRun = Object.entries(run.mainNotRun ?? {});
   if (notRun.length) {
     const names = [...new Set(notRun.flatMap(([, list]) => list))];
+    todos.push([3, w.notRunNext]);
     problems.push([w.notRun, [`${w.happened}${w.notRunWhat(names.join(", "), notRun.map(([sha]) => sha.slice(0, 7)).join(", "))}`, `${w.effect}${w.notRunEffect}`, `${w.next}${w.notRunNext}`]]);
   }
   for (const t of tasks.filter((x) => x.lostFiles)) problems.push([w.folderAgain(`${t.id} ${t.title}`), [`${w.happened}${w.folderAgainWhat(t.lostFiles)}`, `${w.effect}${w.folderAgainEffect}`]]);
-  for (const { t, u } of unverified) problems.push([w.notChecked(`${t.id} ${t.title}`), [localOnly(t) ? w.securityLocal : u]]);
   if (!publicRepo) for (const x of final?.secret ?? []) problems.push([w.finalSecret, [x]]);
-  if (!problems.length) L.push(w.noProblems(Boolean(final)), "");
+  if (yours.length) todos.push([4, w.isItYours(yours.map((h) => h.replace(/^! /, "")).join(", "))]);
+  const shown = todos.sort(([a], [b]) => a - b);
+  const noRoom = shown.length > TODOS_SHOWN ? shown.splice(TODOS_SHOWN - 1) : [];
+  for (const [, , tellHere] of noRoom) tellHere?.();
+  if (!problems.length && !unverified.length) L.push(w.noProblems(Boolean(final)), "");
   for (const [h, rows] of problems) L.push(`### ${h}`, ...rows.map((r) => `- ${r}`), "");
-  const minors = merged.flatMap((t) => (t.findings ?? []).filter((f) => f.severity !== "critical" && !f.fixedIn).map((f) => ({ t, f })));
-  if (minors.length) {
-    L.push(w.minors, "");
-    for (const { t, f } of minors) L.push(`- ${t.id}: ${publicRepo && f.perspective === "security" ? w.minorSecurity : `${cell(f.title)}${f.file ? ` (${f.file})` : ""}`}`);
-    L.push("");
-  }
-  const decisions = tasks.filter((t) => !localOnly(t)).flatMap((t) => (t.decisions ?? []).map((d) => ({ t, d })));
-  const elsewhere = tasks.filter((t) => t.decisions?.length && localOnly(t));
-  if (decisions.length || elsewhere.length) {
-    L.push(w.decisions, "", w.decisionsNote, "");
-    for (const { t, d } of decisions) L.push(`- ${t.id}: ${cell(d.what)}${d.why ? w.because(cell(d.why)) : ""}`);
-    for (const t of elsewhere) L.push(`- ${t.id}: ${w.decisionsLocal(t.decisions.length)}`);
-    L.push("");
-  }
+  if (unverified.length) fold(w.notChecked(unverified.length), unverified.map(({ t, u }) => `${t.id}: ${localOnly(t) ? w.securityLocal : cell(u)}`));
   L.push(w.details, "");
   for (const t of tasks.filter((x) => x.pr || x.status === "merged")) {
     L.push(`<details><summary>${STATUS[t.status] ?? ""} ${cell(t.id)} ${cell(t.title)}${t.pr ? ` (#${t.pr})` : ""}</summary>`, "");
@@ -237,13 +254,25 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
     if (t.status === "merged" && prs.length > 1) L.push(w.revert(prs.map(prLink).join(", ")));
     L.push("", "</details>", "");
   }
-  L.push(w.final, "");
-  if (!final) L.push(finished ? w.noFinal : w.notYet);
-  else L.push(w.finalLine(final.verify === "VERIFIED" ? "✓" : "✗", final.verify, { success: "✓", "not run": "?" }[final.ci] ?? "✗", final.failed && !final.onlyAudit ? "✗" : "✓", final.reviewers, final.criticals) + (final.audit ? ` · ${auditFailed ? "✗" : "✓"} audit-run (${final.audit})` : ""));
-  if (run.startMain) L.push("", `[${w.compare}](${url(`compare/${run.startMain}...main`)})`);
+  if (minors.length) fold(w.minors(minors.length), minors.map(({ t, f }) => `${t.id}: ${publicRepo && f.perspective === "security" ? w.minorSecurity : `${cell(f.title)}${f.file ? ` (${f.file})` : ""}`}`));
+  // An issue that is too long loses its end (fitted), so what a person must see stands first.
+  top.push(w.todo, "", ...(shown.length ? shown.map(([, text]) => `- ${text}`) : [w.noTodo]), ...(noRoom.length ? [`- ${w.moreTodo(noRoom.length)}`] : []), "");
+  const decisions = tasks.filter((t) => !localOnly(t)).flatMap((t) => (t.decisions ?? []).map((d) => ({ t, d })));
+  const elsewhere = tasks.filter((t) => t.decisions?.length && localOnly(t));
+  if (decisions.length || elsewhere.length) {
+    top.push(w.decisions, "", w.decisionsNote, "");
+    for (const { t, d } of decisions) top.push(`- ${t.id}: ${cell(d.what)}${d.why ? w.because(cell(d.why)) : ""}`);
+    for (const t of elsewhere) top.push(`- ${t.id}: ${w.decisionsLocal(t.decisions.length)}`);
+    top.push("");
+  }
+  top.push(w.final, "");
+  if (!final) top.push(finished ? w.noFinal : w.notYet);
+  else top.push(w.finalLine(final.verify === "VERIFIED" ? "✓" : "✗", final.verify, { success: "✓", "not run": "?" }[final.ci] ?? "✗", final.failed && !final.onlyAudit ? "✗" : "✓", final.reviewers, final.criticals) + (final.audit ? ` · ${auditFailed ? "✗" : "✓"} audit-run (${final.audit})` : ""));
+  if (run.startMain) top.push("", `[${w.compare}](${url(`compare/${run.startMain}...main`)})`);
+  top.push("");
   const inMain = tasks.some((t) => t.status === "merged" || t.mergedEarly?.some((e) => !e.base));
   const undo = inMain ? `\n\n${w.undo}\n\n${w.undoHow}` : "";
-  return { title, body: `${L.join("\n")}${undo}`, undo };
+  return { title, body: `${[...top, ...L].join("\n")}${undo}`, undo };
 }
 
 // Newest first: more than one login opens in the time a run takes.

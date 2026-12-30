@@ -63,7 +63,7 @@ export const leaderPrompt = (task, run, branch, { ci = false } = {}) => [
   ...(task.failedChecks?.length && !task.failedChecks.at(-1).passedLater ? [`The last frozen checks (the ones fixed at the start of the run) did not pass on ${task.failedChecks.at(-1).head.slice(0, 12)}.\n${checkNote(task.failedChecks.at(-1))}`] : []),
   ...(task.addedBy === "final-check" && auditFailed(run.final?.audit) ? ["Do not put removed test assertions back because of audit-run: a person may have removed them on purpose, and the report tells them. Fix only the other problems."] : []),
   finish(ci),
-  "End your answer with two lines: `SUMMARY: <one plain sentence in the docsLanguage of workflow.config.json: what a user can do now>` and `DONE` (or `BLOCKED: <reason>`).",
+  "End your answer with two lines: `SUMMARY: <one plain sentence in the docsLanguage of workflow.config.json: what a user can do now>` and `DONE` (or `BLOCKED: <why, and what the person has to do about it>`, in the same language and on one line: the report shows it to the person as their to-do).",
 ].join("\n");
 
 // earlier: the open critical findings that this round's answers do not have. ciOpen: nobody waited for CI's end. blind: the

@@ -400,7 +400,7 @@ test("report-blocks: blocked calls from the leader's stream reach the held task'
   const { body } = buildReport(run, { repo: "o/r", publicRepo: true });
   assert.match(body, /막힌 것\s+Write scripts\/lib\/review\/lineup\.mjs: guard: Write writes a protected path/);
   assert.match(body, /auto mode classifier: Undermining Oversight/);
-  assert.match(body, /리더 설명\s+구현 파일이 모두 보호 경로라 만들 수 없음/);
+  assert.match(body, /T-006 리뷰 묶기: 막힘\. 먼저 풀 것: 구현 파일이 모두 보호 경로라 만들 수 없음/);
   assert.ok(!body.includes("SECRET_COMMAND_TEXT"));
 });
 

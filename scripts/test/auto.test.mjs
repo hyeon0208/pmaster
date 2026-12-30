@@ -307,11 +307,11 @@ test("report: problems first, links to PRs and code lines, security details kept
   assert.match(pub.title, /2개 완료, 1개 실패/);
   const b = pub.body;
   assert.ok(b.indexOf("## 문제") < b.indexOf("## 작업별 내역"));
-  assert.ok(b.indexOf("✗ T-2") < b.indexOf("확인 못 함: T-3"), "failed before not verified");
+  assert.ok(b.indexOf("✗ T-2") < b.indexOf("확인 못 함 1개"), "failed before not verified");
   assert.match(b, /\[#31\]\(https:\/\/github\.com\/o\/r\/pull\/31\)/);
   assert.match(b, /blob\/m31\/src\/Login\.tsx#L1-L84/);
   assert.match(b, /5번 틀리면 잠금 \(이유: 무작위 대입을 막으려고\)/);
-  assert.match(b, /다음에 할 일[\s\S]*문구가 길다/);
+  assert.match(b, /머지를 막지 않은 작은 지적[\s\S]*문구가 길다/);
   assert.doesNotMatch(b, /토큰이 로그에 남음/, "public issue hides unfixed security details");
   assert.doesNotMatch(b, /Secure가 없음/, "and non-critical security findings");
   assert.ok(b.indexOf("## AI가 정한 것") < b.indexOf("## 작업별 내역"), "decisions come before the details");

@@ -882,7 +882,7 @@ test("early-merge-report: a public report leaves out what the leader wrote down 
     assert.ok(x.body.includes(word), x.body);
     assert.ok(!x.shared.includes(word), x.shared);
   }
-  assert.ok(x.shared.split(/\n#+ /).find((p) => p.startsWith(EN.notChecked("T-1 the title"))).includes(EN.securityLocal), "that there is something is told");
+  assert.ok(x.shared.split("<details>").find((p) => p.includes(EN.notChecked(1))).includes(EN.securityLocal), "that there is something is told");
 });
 
 test("early-merge-keeps-fixes: a fix made after a merge that never happened is not lost when a person merges the old commit", async () => {
