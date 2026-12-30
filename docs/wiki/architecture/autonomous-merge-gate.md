@@ -93,7 +93,7 @@ paths:
 `gh`는 부름마다 1분(`ORIGIN_MS`)이면 끊긴다([origin에 닿는 길](autonomous-parallel.md)). 끊긴 `gh pr merge`는 거절이 아니다: GitHub가 받아 놓고 답만 늦을 수 있다. 그래서 `merge`는 PR이 아직 열려 있다는 답을 바로 믿지 않고 다섯 번까지 다시 묻는다.
 
 - 머지됐으면 실행기의 머지로 적는다. 계속 열려 있으면 `merge not confirmed: …`로 보류한다(로그 `merge-unanswered`). CI가 아직 통과 전이면 거절됐을 때처럼 CI를 기다렸다가 다시 한다.
-- 묻는 사이 사람이 정지하면 `task.mergeStarted`를 남긴 채 끝낸다. 실행이 끝날 때와 재개할 때 `reconcile`이 머지됐는지 본다. 머지를 청하기 전의 정지에서는 지운다.
+- 묻는 사이 사람이 정지하면 `task.mergeStarted`를 남긴 채 끝낸다. 실행이 끝날 때와 재개할 때 `reconcile`이 머지됐는지 본다. 머지를 청하기 전에 정지했으면 거기서, 또는 나중에 GitHub가 아직 열려 있다고 답할 때 지운다.
 - PR을 여는 부름이 끊겨도 같다: 열렸는지 다섯 번까지 묻고, 없으면 `pull request not confirmed: …`로 보류한다. 묻는 사이 정지하면 보류하지 않고, 재개 때 열려 있는 PR을 찾아 쓴다.
 - CI의 첫 물음에 답이 없으면 둘째는 묻지 않는다(`readCi`): 답을 모르는 것은 같고 정지만 늦어진다.
 
