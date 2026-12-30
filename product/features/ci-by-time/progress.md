@@ -24,3 +24,4 @@
 - 2026-12-31 approval: 잰 결과만 남기고 T-239를 닫음
 - 2026-12-31 review: code 1 reviewers, 3 findings (2 fixed)
 - 2026-12-31 self-correct: nothing due
+- 2026-12-31 re-review: CLEAR (content:6d7d7bff9c9d)
