@@ -220,7 +220,7 @@ const words = (root) => {
 export function answerLines(root) {
   const W = words(root);
   const [state, todo, window] = W.answer;
-  return `When your answer ends or stops work, start it with three lines, picking one of the first: "${state}: <what>", "${todo}: <what the person does, or ${W.none}>", "${window}: <whether it can be closed>". The first one only when nothing is left, not even a merge; never write that the window can be closed while files are uncommitted or a command is still running, say what is left instead. Not for the answer to a plain question.`;
+  return `When your answer ends or stops work, start it with three lines: "${state}: <what>" (write only one of the three words), "${todo}: <what the person does, or ${W.none}>", "${window}: <whether it can be closed>". "${state.split(" / ")[0]}" only when nothing is left, not even a merge; never write that the window can be closed while files are uncommitted or a command is still running, say what is left instead. Not for the answer to a plain question.`;
 }
 
 // --- stage ---
@@ -518,17 +518,21 @@ export function autoLine(root, env = process.env) {
 
 // --- pull requests ---
 
-// The checks of a pull request as gh gives them (check runs: status, conclusion; commit statuses: state). Of a check that
-// ran again only the last run counts, and one that is running is the last.
-export function prChecks(rollup) {
+// The checks of a pull request as gh gives them (check runs: status, conclusion; commit statuses: state), every run of them.
+export const prChecks = (rollup) => (Array.isArray(rollup) ? rollup : []).map((c) => {
+  const state = c?.status && c.status !== "COMPLETED" ? "PENDING" : c?.conclusion || c?.state;
+  const going = ["PENDING", "EXPECTED"].includes(state);
+  return { name: clip(c?.name ?? c?.context, 60), workflow: c?.workflowName ?? "", startedAt: c?.startedAt ?? "", going, failed: !going && !["SUCCESS", "SKIPPED", "NEUTRAL"].includes(state) };
+});
+
+// Of a check that ran again, only the last run (one that is still running is the last). For the notice below only: a
+// check that failed and then passed has not passed for a merge.
+function lastRuns(checks) {
   const last = new Map();
-  for (const c of Array.isArray(rollup) ? rollup : []) {
-    const name = clip(c?.name ?? c?.context, 60);
-    const state = c?.status && c.status !== "COMPLETED" ? "PENDING" : c?.conclusion || c?.state;
-    const going = ["PENDING", "EXPECTED"].includes(state);
-    const at = going ? "~" : String(c?.startedAt ?? ""); // "~" sorts after every date
-    const key = `${c?.workflowName ?? ""}/${name}`;
-    if (!last.has(key) || at >= last.get(key).at) last.set(key, { name, at, going, failed: !going && !["SUCCESS", "SKIPPED", "NEUTRAL"].includes(state) });
+  const at = (c) => (c.going ? "~" : c.startedAt); // "~" sorts after every date
+  for (const c of checks) {
+    const key = `${c.workflow}/${c.name}`;
+    if (!last.has(key) || at(c) >= at(last.get(key))) last.set(key, c);
   }
   return [...last.values()];
 }
@@ -545,7 +549,7 @@ export function failedPrs(root, env = process.env) {
   const mine = run?.id && runAlive(dir, run) ? `auto/${run.id}/` : null;
   const quoted = (s) => clip(s, 60).replace(/"/g, "'");
   const failed = JSON.parse(r.stdout)
-    .map((pr) => ({ pr, checks: prChecks(pr?.statusCheckRollup).filter((c) => c.failed).map((c) => c.name) }))
+    .map((pr) => ({ pr, checks: lastRuns(prChecks(pr?.statusCheckRollup)).filter((c) => c.failed).map((c) => c.name) }))
     .filter(({ pr, checks }) => checks.length && !(mine && String(pr.headRefName).startsWith(mine)));
   if (!failed.length) return null;
   const rest = (list, n) => (list.length > n ? `, +${list.length - n}` : "");
