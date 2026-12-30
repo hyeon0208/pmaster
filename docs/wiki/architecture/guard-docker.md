@@ -31,7 +31,7 @@ flowchart TD
 | `DOCKER_SHARED` | 늘 막는 명령: 모든 `prune`, swarm, 플러그인, 빌더, Docker Desktop 끄기 |
 | `COMPOSE_CHANGES` | `-p <자기 이름>`이 하위 명령 **앞**에 있어야 통과. `up`, `create`, `run`, `watch`도 넣었다: 이름이 같은 묶음이 돌고 있으면 그 컨테이너를 멈추고 새로 만든다 |
 
-- 하위 명령은 배포 규칙과 같이 옵션 뒤의 낱말을 두 가지로 읽는다([배포와 패치](guard-deploys-and-patches.md)의 `saidWords`). 하위 명령이 변수면 막는다.
+- 하위 명령은 배포 규칙과 같이 옵션 뒤의 낱말을 두 가지로 읽는다([배포와 패치](guard-deploys-and-patches.md)의 `saidWords`). 하위 명령이 변수면 막는다. 변수가 옵션의 값인지는 값을 받는 옵션의 목록(`DOCKER_OPTION`)으로 가른다.
 - `compose down`의 `-v`와 `--rmi`는 자기 이름이어도 막는다. compose 파일에 이름이 고정된 볼륨은 다른 서비스의 것일 수 있다. 볼륨은 이름을 적어 `docker volume rm`으로 지운다.
 - 도커를 끄는 `killall`, `pkill`, `osascript`, `systemctl`, `launchctl`, `service`도 막는다.
 - `scripts/compose-deploy`와, 세션의 폴더 밖에서 도는 `scripts/dev-up`(`--root` 포함)을 막는다.

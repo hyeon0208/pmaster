@@ -5,7 +5,7 @@ description: Read when you wonder why autonomous work may stop or delete Docker 
 
 - 날짜: 2026-12-31
 - Status: accepted by 자율 작업 (not reviewed by a person)
-- 기능: `product/features/docker-stop-guard/` (TASKS.md T-254)
+- 기능: `product/features/docker-stop-guard/` (TASKS.md T-260)
 
 ## 맥락
 

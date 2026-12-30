@@ -1,4 +1,4 @@
-// docker-stop-guard (T-254): a session of autonomous work does not stop or delete containers, volumes, images and networks
+// docker-stop-guard (T-260): a session of autonomous work does not stop or delete containers, volumes, images and networks
 // that are not its own. The commands are strings for the guard only, and scripts/dev-up runs with a fake docker and a fake
 // lsof: no test here calls the real Docker or looks at a real port.
 import { test } from "node:test";
@@ -36,7 +36,7 @@ test("docker-stops-others: what stops or deletes anything else is blocked in an 
     "docker node rm n1", "docker secret rm s", "docker config rm c", "docker plugin rm p", "docker plugin disable p", "docker buildx rm b",
     "docker desktop stop", "docker desktop restart", "killall Docker", "pkill -f docker", "pkill -9 com.docker.backend", `osascript -e 'quit app "Docker"'`, `osascript -e 'tell application "Docker Desktop" to quit'`,
     "systemctl stop docker", "sudo systemctl restart docker.service", "service docker stop", "launchctl kill SIGTERM system/com.docker.socket",
-    "docker $CMD saju-db", "docker compose $CMD",
+    "docker $CMD saju-db", "docker compose $CMD", "docker --context x $CMD saju-db", "docker --debug $CMD saju-db", "docker compose -f x.yaml $CMD", "docker-compose $CMD",
     "docker --context x rm saju-db", "docker -H tcp://x stop saju-db", "/usr/local/bin/docker rm saju-db", "sudo docker rm saju-db", "timeout 5 docker stop saju-db", "docker ps -aq | xargs docker rm -f", "echo saju-db | xargs docker",
     "bash -c 'docker rm -f saju-db'", "(docker stop saju-db)", "if true; then docker stop saju-db; fi", "cd /tmp && docker volume rm saju_pgdata", "echo $(docker rm saju-db)",
   ];
@@ -53,7 +53,7 @@ test("docker-own-compose: compose passes with the session's own name before its 
   passes([
     `docker compose -p ${own} down`, `docker compose -p ${own} stop`, `docker compose -p ${own} up -d --build`, `docker compose -p${own} down`, `docker compose --project-name=${own} down --remove-orphans`,
     `docker-compose -p ${own} down`, `docker compose -f x.yaml -p ${own} down -t 5`, `docker compose -p ${own} run -p 8080:80 web`, `docker compose -p ${own} run -v x:/x web`, `docker compose -p ${own} rm -fsv`,
-    "docker compose ps", "docker compose logs -f web", "docker compose config", "docker compose build", "docker compose exec db down", "docker-compose ps", "docker compose version",
+    "docker compose -f $FILE ps", "docker --context $CTX compose --env-file $X logs", "docker compose ps", "docker compose logs -f web", "docker compose config", "docker compose build", "docker compose exec db down", "docker-compose ps", "docker compose version",
   ]);
   blocked([
     ...["down", "stop", "kill", "rm -f", "restart", "pause", "scale web=0", "up -d", "create", "run web", "watch"].flatMap((c) => [`docker compose ${c}`, `docker-compose ${c}`, `docker compose -p saju ${c}`]),

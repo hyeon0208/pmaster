@@ -1331,14 +1331,17 @@ function deployBlock(bin, args) {
   return null;
 }
 
-// docker-stop-guard (T-254, docs/adr/0068): other services, with their databases, may run on the computer of autonomous work, so its sessions
+// docker-stop-guard (T-260, docs/adr/0068): other services, with their databases, may run on the computer of autonomous work, so its sessions
 // stop and delete only what has their own name. The words are those of Docker's reference: DOCKER_NAMED take names, and
 // nobody can tell whose the rest is. up, create, run and watch replace the running containers of a project with that name.
 const DOCKER_NAMED = ["stop|kill|rm|rmi|restart|pause|rename", "container stop|kill|rm|remove|restart|pause|rename", "image|volume|network rm|remove", "network disconnect"];
 const DOCKER_SHARED = ["container|image|volume|network|system|builder|buildx prune", "stack|service|node|secret|config|plugin|buildx rm|remove", "stack down|deploy|up", "service scale|update|rollback", "node update", "swarm leave", "plugin disable", "desktop stop|restart"];
 const COMPOSE_CHANGES = "compose down|stop|kill|rm|restart|pause|scale|up|create|run|watch";
 const DOCKER_VALUED = /^(-t|-s|--(time|timeout|signal))$/; // of stop, restart and kill
-const unread = (word) => /[$`]/.test(word ?? "");
+// The options before the command of docker and of compose that take a value, so that $CMD is told from -f $FILE.
+const DOCKER_OPTION = /^(-[cHlfp]|--(config|context|host|log-level|tlscacert|tlscert|tlskey|ansi|env-file|file|parallel|profile|progress|project-directory|project-name))$/;
+const dockerCommand = (words) => words.findIndex((word, i) => !word.startsWith("-") && !DOCKER_OPTION.test(words[i - 1] ?? ""));
+const unread = (words) => /[$`]/.test(words[dockerCommand(words)] ?? "");
 
 // The name scripts/dev-up gives what it starts in this session's folder: as it is for a container, in lower case for compose.
 function dockerNames(ctx) {
@@ -1355,7 +1358,8 @@ function stopsDocker(bin, args, ctx) {
   }
   const words = bin === "docker-compose" ? ["compose", ...args] : bin === "docker" ? args : null;
   if (!words) return null;
-  if (unread(words[0]) || (words[0] === "compose" && unread(words[1]))) return "docker with a command the guard cannot read";
+  const first = dockerCommand(words);
+  if (unread(words) || (words[first] === "compose" && unread(words.slice(first + 1)))) return "docker with a command the guard cannot read";
   const shared = DOCKER_SHARED.map((wanted) => saidWords("docker", words, wanted)).find(Boolean);
   if (shared) return `docker ${shared}`;
   const { name, project } = dockerNames(ctx);
