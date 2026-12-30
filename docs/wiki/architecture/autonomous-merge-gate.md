@@ -6,6 +6,12 @@ paths:
   - scripts/lib/auto/criteria.mjs
   - scripts/lib/auto/claude.mjs
   - scripts/lib/auto/main.mjs
+  - scripts/lib/auto/schedule.mjs
+  - scripts/lib/auto/rounds.mjs
+  - scripts/lib/auto/merge.mjs
+  - scripts/lib/auto/prompts.mjs
+  - scripts/lib/auto/frozen-checks.mjs
+  - scripts/lib/auto/runner-git.mjs
 ---
 # 자율 작업: 머지 관문 (`scripts/lib/auto/gate.mjs`)
 

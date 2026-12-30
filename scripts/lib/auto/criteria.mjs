@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { gitEnv, ORIGIN_MAIN } from "../verify/git.mjs";
 import { itemsOf, same } from "./gate.mjs";
 
-// As the runner runs git: no hooks, no fsmonitor (main.mjs).
+// As the runner runs git: no hooks, no fsmonitor (runner-git.mjs).
 const git = (cwd, ...args) => {
   const r = spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], { cwd, env: gitEnv(cwd), encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   return { ok: r.status === 0, out: (r.stdout ?? "").trim() };

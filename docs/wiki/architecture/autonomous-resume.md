@@ -6,6 +6,9 @@ paths:
   - scripts/lib/auto/state.mjs
   - scripts/lib/auto/freeze.mjs
   - scripts/lib/auto/main.mjs
+  - scripts/lib/auto/rounds.mjs
+  - scripts/lib/auto/merge.mjs
+  - scripts/lib/auto/transitions.mjs
 ---
 # 자율 작업: 이어 가기 (`/pmx-auto resume`)
 

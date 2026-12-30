@@ -12,6 +12,8 @@ paths:
   - scripts/lib/auto/state.mjs
   - scripts/lib/auto/ci.mjs
   - scripts/lib/auto/main.mjs
+  - scripts/lib/auto/rounds.mjs
+  - scripts/lib/auto/prompts.mjs
   - scripts/pmx-auto
   - .claude/skills/pmx-auto/**
 ---

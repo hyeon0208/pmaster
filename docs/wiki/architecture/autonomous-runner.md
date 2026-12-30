@@ -46,36 +46,37 @@ flowchart TD
 |---|---|---|---|
 | hook `scripts/lib/auto/hook.mjs` | 사람의 대화 창 | `/pmx-auto` 입력과 [시작] 답 기록, 실행기 띄우기, `status`·`stop`·`report` 처리(모델을 부르지 않음), `resume`은 실행기를 띄운 뒤 모델에게 넘겨 그 창이 지켜보게 함, 끝난 뒤 요약 한 번 보여 주기(`/pmx-status`로 막힌 입력에서는 건너뜀) | 화면 없는 세션(`CLAUDE_CODE_ENTRYPOINT=sdk-cli`)과 자율 작업 세션의 입력은 시작으로 받지 않음 |
 | 시작한 창 | 사람의 대화 창 | [시작] 뒤 `scripts/pmx-auto watch --follow`로 진행을 한 줄씩 실시간으로 보여 줌(사용자 결정 2026-12-14). 창을 닫아도 작업은 계속되고 `/pmx-auto watch`로 다시 봄. `resume` 뒤도 같고, 끝나면 그 창에서 결과를 답함 | 작업을 직접 진행 |
-| 실행기 `scripts/lib/auto/main.mjs` | 따로 도는 Node 프로세스 | worktree, push, PR, 검토자 실행, 머지 판정, 머지, 보고서, 정리 | 되돌리기 PR 머지 |
+| 실행기 `scripts/lib/auto/main.mjs`(시작 차례 `schedule.mjs`, 한 작업의 회차 `rounds.mjs`, 머지 `merge.mjs`) | 따로 도는 Node 프로세스 | worktree, push, PR, 검토자 실행, 머지 판정, 머지, 보고서, 정리 | 되돌리기 PR 머지 |
 | 리더 | 실행기가 띄운 `claude -p --permission-mode auto --settings <고정 설정>`(`gh`와 git 로그인 없이, [세션](autonomous-sessions.md)) | 기획(결정은 `scripts/pmx-auto decide`, 기획 리뷰는 시작 화면에서 승인된 범위로. 작은 작업은 둘 다 건너뜀), 테스트, 구현(CI가 판정하면 관련 테스트만), 커밋, `add-task`(최대 3개) | push, PR, 머지(guard가 막음), 치명적 지적 닫기 |
 | 검토자 | 실행기가 띄운 별도 세션·교차 검토 모델 | 그 커밋 하나를 서로 모르게 검토 | 코드 수정 |
 
 ## 어느 파일을 고칠 때든 지킬 것
 
+- `schedule.mjs`, `rounds.mjs`, `merge.mjs`의 함수는 실행기(`Runner`)를 첫 인자 `runner`로 받고, `Runner`에는 그것을 부르는 한 줄짜리 메서드가 있다. 이 파일들은 `main.mjs`를 import하지 않고, 서로의 함수는 `runner.…`로 부른다: 테스트가 메서드를 바꿔 끼우면 나뉜 코드도 그것을 부른다. 아래에서 `this.…`라고 적은 것은 이 파일들에서는 `runner.…`다.
 - origin이나 `gh`를 쓰는 새 코드는 `this.origin`에서 부르고, `gh`는 `origin.mjs`의 `gh`로 부른다: 제한 시간이 거기 있다([왜](autonomous-parallel.md)).
 - 새 코드가 커밋의 내용을 판정에 쓰면 `this.copyDir(…)`에서 읽는다. 작업 폴더(`wt`)는 리더, 리베이스, push에만 쓴다.
 - 새 코드도 `origin/main`이라는 짧은 이름을 git에 넘기지 않는다. `verify/git.mjs`의 `ORIGIN_MAIN`을 쓴다([왜](autonomous-merge-gate.md)).
 - 받은 폴더에서 git을 띄우는 함수를 새로 만들면 `gitEnv(폴더)`를 환경으로 준다(빠뜨리면 사람의 설정으로 읽음). 폴더는 실제 위치로 알아보므로 경로를 다르게 적거나 그 안의 폴더를 주어도 같다([왜](autonomous-judging.md)).
 - 새 코드가 사람의 저장소에서 더 받을 것이 있으면 `personOf`에 더한다([왜](autonomous-judging.md)).
 - 새 코드가 git, `gh`, 세션의 말을 보류 이유에 넣을 때도 `publicWords`를 거친다(`Runner.told`는 원래 말을 로그에도 남김). 이유는 공개 이슈에 실릴 수 있다([왜](autonomous-judging.md)).
-- 여러 작업이 함께 도는 코드에서는 기다리는 곳(`await`)마다 다른 작업이 `run`을 저장할 수 있다: 함께 바뀌어야 하는 값은 `await` 없이 한 번에 바꾼다.
+- 여러 작업이 함께 도는 코드에서는 기다리는 곳(`await`)마다 다른 작업이 `run`을 저장할 수 있다: 함께 바뀌어야 하는 값(`run`, 작업 상태)은 `transitions.mjs`의 함수 하나로 바꾸고, 바로 저장할 때는 `Runner.change`에 넘긴다. `change`는 기다리는(`async`) 함수를 거절한다.
 - 사람에게 보이는 새 글은 `scripts/lib/auto/text.mjs` 표의 세 언어에 함께 넣는다(표 밖의 한국어와 빠진 칸은 `auto-language.test.mjs`가 잡음).
 
 ## 어느 파일이 어느 페이지인가
 
-`main.mjs`에는 모든 것이 모이므로 아래 페이지를 모두 읽는다. 새 파일을 만들면 이 표와 맞는 페이지의 `paths`에 더한다.
+`main.mjs`에는 시작, 재개, 판정할 저장소, 검토자 부르기, 보고서가 있어 아래 페이지를 모두 읽는다. 새 파일을 만들면 이 표와 맞는 페이지의 `paths`에 더한다.
 
 | 페이지 | 파일 (`scripts/lib/`) |
 |---|---|
-| [함께 만들기와 함께 쓰는 .git](autonomous-parallel.md) | `auto/order.mjs`, `auto/record-conflict.mjs`, `auto/shared-git.mjs`, `auto/origin.mjs` |
-| [승인과 머지 조건](../policy/autonomous-merge.md) (정책) | `auto/gate.mjs`(`gateReasons`), `review/lineup.mjs`(인원) |
-| [머지 관문](autonomous-merge-gate.md) | `auto/gate.mjs`, `auto/ci.mjs`, `auto/criteria.mjs`, `auto/claude.mjs`(`blockedReason`) |
-| [따로 만든 저장소에서 판정하기](autonomous-judging.md) | `auto/copy.mjs`, `auto/shared-git.mjs`(`gitState`), `review/patch.mjs`(`givenOf`), `review/change.mjs`, `scripts/check-secrets` |
-| [검토자](autonomous-review.md) | `auto/review.mjs`, `auto/gate.mjs`(`openCriticals`), `auto/claude.mjs`(`handedIn`, `limitOf`), `review/`의 모든 파일, `cross-review.mjs` |
-| [이어받기와 줄 서기](autonomous-handover.md) | `auto/queue.mjs`, `auto/criteria.mjs`(`carriedCriteria`), `auto/watch.mjs`(다음 실행으로 넘어갈 때) |
-| [시작과 알림](autonomous-start.md) | `auto/hook.mjs`, `auto/words.mjs`, `auto/person-decides.mjs`, `auto/notify.mjs`, `auto/text.mjs`, `auto/watch.mjs`, `auto/report.mjs`, `auto/state.mjs`(`runAlive`), `auto/ci.mjs`(`branchRules`), `scripts/pmx-auto`와 스킬 |
-| [이어 가기](autonomous-resume.md) | `auto/record.mjs`, `auto/state.mjs`, `auto/criteria.mjs`(`changedCriteria`), `auto/freeze.mjs`(`hashDir`) |
-| [세션과 작업 폴더](autonomous-sessions.md) | `auto/claude.mjs`, `auto/leftovers.mjs`, `auto/freeze.mjs`, `auto/check-logs.mjs`, `auto/report.mjs`(실패한 검사의 이름) |
+| [함께 만들기와 함께 쓰는 .git](autonomous-parallel.md) | `auto/order.mjs`, `auto/record-conflict.mjs`, `auto/shared-git.mjs`, `auto/origin.mjs`, `auto/schedule.mjs`, `auto/rounds.mjs`(`turn`, `rebase`), `auto/merge.mjs`, `auto/transitions.mjs`, `auto/runner-git.mjs` |
+| [승인과 머지 조건](../policy/autonomous-merge.md) (정책) | `auto/gate.mjs`(`gateReasons`), `review/lineup.mjs`(인원), `auto/rounds.mjs`, `auto/merge.mjs` |
+| [머지 관문](autonomous-merge-gate.md) | `auto/gate.mjs`, `auto/ci.mjs`, `auto/criteria.mjs`, `auto/claude.mjs`(`blockedReason`), `auto/schedule.mjs`(`readMain`, `fixMain`), `auto/rounds.mjs`, `auto/merge.mjs`, `auto/prompts.mjs`, `auto/frozen-checks.mjs`, `auto/runner-git.mjs`(`acceptanceAt`) |
+| [따로 만든 저장소에서 판정하기](autonomous-judging.md) | `auto/copy.mjs`, `auto/shared-git.mjs`(`gitState`), `review/patch.mjs`(`givenOf`), `review/change.mjs`, `scripts/check-secrets`, `auto/rounds.mjs`, `auto/frozen-checks.mjs`, `auto/runner-git.mjs` |
+| [검토자](autonomous-review.md) | `auto/review.mjs`, `auto/gate.mjs`(`openCriticals`), `auto/claude.mjs`(`handedIn`, `limitOf`), `review/`의 모든 파일, `cross-review.mjs`, `auto/rounds.mjs`(`reviewsNow`), `auto/prompts.mjs`(`fixPrompt`) |
+| [이어받기와 줄 서기](autonomous-handover.md) | `auto/queue.mjs`, `auto/criteria.mjs`(`carriedCriteria`), `auto/watch.mjs`(다음 실행으로 넘어갈 때), `auto/runner-git.mjs`(`personOnlyIn`), `auto/rounds.mjs`(`carry`, `notToPush`), `auto/prompts.mjs` |
+| [시작과 알림](autonomous-start.md) | `auto/hook.mjs`, `auto/words.mjs`, `auto/person-decides.mjs`, `auto/notify.mjs`, `auto/text.mjs`, `auto/watch.mjs`, `auto/report.mjs`, `auto/state.mjs`(`runAlive`), `auto/ci.mjs`(`branchRules`), `auto/rounds.mjs`(PR 본문), `auto/prompts.mjs`, `scripts/pmx-auto`와 스킬 |
+| [이어 가기](autonomous-resume.md) | `auto/record.mjs`, `auto/state.mjs`, `auto/criteria.mjs`(`changedCriteria`), `auto/freeze.mjs`(`hashDir`), `auto/transitions.mjs`, `auto/merge.mjs`(`reconcile`), `auto/rounds.mjs` |
+| [세션과 작업 폴더](autonomous-sessions.md) | `auto/claude.mjs`, `auto/leftovers.mjs`, `auto/freeze.mjs`, `auto/check-logs.mjs`, `auto/report.mjs`(실패한 검사의 이름), `auto/rounds.mjs`, `auto/prompts.mjs`, `auto/frozen-checks.mjs`, `auto/runner-git.mjs` |
 
 ## 판정 장치 고정
 

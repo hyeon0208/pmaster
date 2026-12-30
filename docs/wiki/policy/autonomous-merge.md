@@ -4,6 +4,8 @@ paths:
   - scripts/lib/auto/gate.mjs
   - scripts/lib/review/lineup.mjs
   - scripts/lib/auto/main.mjs
+  - scripts/lib/auto/rounds.mjs
+  - scripts/lib/auto/merge.mjs
 ---
 # 자율 작업의 승인과 머지 조건
 

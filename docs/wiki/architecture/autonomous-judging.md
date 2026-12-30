@@ -8,6 +8,9 @@ paths:
   - scripts/lib/review/patch.mjs
   - scripts/check-secrets
   - scripts/lib/auto/main.mjs
+  - scripts/lib/auto/rounds.mjs
+  - scripts/lib/auto/frozen-checks.mjs
+  - scripts/lib/auto/runner-git.mjs
 ---
 # 자율 작업: 따로 만든 저장소에서 판정하기
 
