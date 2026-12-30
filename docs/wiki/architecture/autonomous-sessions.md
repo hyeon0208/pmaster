@@ -48,6 +48,16 @@ paths:
 - 보류하거나 멈춘 이유에 `claude`의 글을 넣지 않는다: 계정의 이메일이 있을 수 있고 이유는 공개 이슈에 실린다. 로그(`rest`)에도 종류와 시각만 있다.
 - 새 단계에서 세션을 띄우면 `runWithLimits`로 띄우고 `gaveUp`을 `claudeLost`에 넘긴다. `decide`는 리더의 명령 안에서 4분만 돌아 쉬지 않는다.
 
+## 세션의 비용 (T-264)
+
+`claude`는 끝날 때 그 세션의 비용(`total_cost_usd`)을 알린다. 이어서 한 세션은 앞의 금액까지 담은 누적을 다시 알리므로, 부를 때마다 더하면 몇 배로 적힌다. 그래서 `Runner.spent`는 세션 번호마다 지금까지 알린 가장 큰 금액 하나만 `run.cost`에 둔다(`{ 세션 번호: { of: 작업 번호나 final, usd, unsure } }`). 합은 보고서를 만들 때만 낸다(`report.mjs`의 `costLine`).
+
+- 세는 것: 리더, 검토자(답을 세지 않은 검토도), 최종 점검의 검토자. 바깥 모델과 `scripts/pmx-auto decide`의 의견은 세지 않고, 보고서의 줄이 그렇게 말한다.
+- `runWithLimits`는 쉬기 앞의 부름도 하나씩 `spent`에 알린다. 새 단계에서 세션을 띄우면 `spent`도 넘긴다(검토자는 `claudeFor`에 들어 있음).
+- 답을 받았는데 금액이 늘지 않은 부름이 있으면 `unsure`다: 끊겨서 결과가 없거나, 비정상으로 끝나 0을 알렸거나, 저장되지 않은 앞의 금액 때문에 전보다 작다. 합은 그만큼 적으므로 그런 세션의 개수를 줄에 적는다.
+- 공개 저장소의 이슈에는 금액을 싣지 않는다. 비공개라고 확인되지 않은 저장소도 공개로 본다.
+- 이름이 `cost`인 값은 봉인 규칙(`record.mjs`의 `PASSING`)이 빼 두어, 금액만 바뀐 저장은 origin에 올리지 않는다. 이름을 바꾸면 저장마다 올라간다.
+
 ## guard와 실행기
 
 - 자율 작업 세션(리더와 검토자)은 그 실행의 작업 폴더(`auto-work/<저장소>/<실행>`) 안에서 자기 폴더에만 쓴다. 다른 세션의 폴더는 보호 경로만이 아니라 모든 파일이 막히고, 거기서 git은 읽기만 된다(다른 곳에서 그 폴더를 경로나 `GIT_…` 변수로 가리켜도 같음). guard는 git이 아는 목록이 아니라 폴더의 위치로 판단한다(`guard.mjs`의 `runFolder`, `otherSession`): 검토자의 폴더는 그 목록에 없고, 나중에 생기는 폴더도 있다. 읽기와 임시 폴더는 전처럼 열려 있다. 작업 폴더의 자리를 바꾸면(`Runner.workDir`) 이 판단도 함께 바꾼다. guard는 흔히 쓰는 명령의 글을 읽는다. `timeout`, `xargs`, `find -exec` 뒤의 명령도 읽는다(`docs/adr/0043-one-table-of-tools-that-run-a-command.md`). 덜 흔한 꼴이나 스크립트와 다른 프로그램이 스스로 하는 쓰기까지 보지는 못한다(T-121). 그런 쓰기도 판정은 바꾸지 못한다: 커밋을 새로 받아 와 판정한다.
@@ -88,6 +98,7 @@ paths:
 
 ## 확인하지 않은 것과 남은 틈
 
+- 비용(T-264)은 가짜 `claude`로만 확인했다. 누적으로 알린다는 것은 공식 문서(Agent SDK의 cost tracking)에서 봤고 Claude Code 2.1.277부터다. 그보다 낮은 버전은 이어 할 때마다 0부터 세므로 적게 나온다. 실행기가 갑자기 꺼지면 마지막 봉인 뒤의 금액은 재개해도 돌아오지 않는다.
 - 제한 시간·정지·남은 프로세스에 claude를 묶음째 끊는 것(T-048, 검토자의 정지는 T-099)은 가짜 `claude`로만 확인했고, 실제 claude가 SIGTERM 뒤 10초 안에 대화 기록을 다 쓰는지는 보지 않았다. AI의 명령이 남긴 것을 끝내는 것(T-210)은 실제 `claude`로 정상 끝과 제한 시간을 확인했다(2026-12-27, macOS). 놓칠 수 있는 것: 1초 안에 끝난 명령이나, 실행기가 답하지 않는 origin을 기다리는 동안 시작하고 끝난 명령이 남긴 것, 묶음을 따로 만들고 부모가 1초 안에 끝난 것, 실행기가 강제로 죽었을 때 돌던 것. Claude Code가 명령의 셸을 띄우는 방법을 바꾸면 알아보지 못해 전처럼 남는다.
 - 실행기는 hook이 따로 묶음으로 띄워 터미널의 신호가 오지 않는다. 실행기가 강제로 죽으면 돌던 `claude`는 남는다.
 - 글을 표준 입력으로 넘기는 것(T-127)은 실제 `claude`에서 짧은 글로 확인했다(2026-12-26, macOS, `--json-schema`와 `--resume`을 함께 씀). 인자 제한보다 긴 글은 가짜 `claude`로만 확인했다. 세션은 글의 끝을 실행기가 다른 일로 막혀 있지 않을 때 받으므로, 답하지 않는 origin을 기다리는 동안에는 막 시작한 세션도 그만큼 기다릴 수 있다.
@@ -95,4 +106,4 @@ paths:
 - Windows의 잠자기 막기는 시험하지 않았다. 사용 한도에 실제로 걸렸을 때의 신호도 아직 본 적이 없다.
 - 로그인 오류와 과부하(T-262)는 가짜 `claude`로만 확인했다. 결과 줄의 모양과 글은 2026-12-26에 로그인이 만료된 세션의 기록에서, `error`의 종류는 이 컴퓨터의 대화 기록과 공식 문서에서 가져왔다. 실제 `claude -p`의 출력 줄과 실제로 다시 로그인한 뒤의 재개는 보지 않았다.
 
-원본: `docs/topics/autonomous-work.md`(상태 파일의 작업 폴더, 머지 판정의 세션 규칙, 의존성 설치, 고정 검사의 로그, 알려진 한계. 2026-12-26에 옮김), `product/features/long-prompt/`의 기획서(커밋 4c45bbb2), `product/features/stop-cuts-reviewers/`의 기획서(커밋 62378134), `product/features/frozen-check-logs/`의 기획서와 검토 기록(커밋 ee95272a), `product/features/cut-with-children/`와 `product/features/deps-limit/`의 기획서와 검토 기록(커밋 f3fddf00), `product/features/failed-checks-report/`의 기획서와 검토 기록(커밋 75fe38f0), `product/features/auto-guard/`의 진행 기록, `product/features/claude-unavailable/`의 기획서, `product/features/leader-no-git-login/`, `product/features/fetch-advice-in-session/`, `product/features/session-leftovers/`의 기획서와 검토 기록(커밋 30693d4a)
+원본: `docs/topics/autonomous-work.md`(상태 파일의 작업 폴더, 머지 판정의 세션 규칙, 의존성 설치, 고정 검사의 로그, 알려진 한계. 2026-12-26에 옮김), `product/features/long-prompt/`의 기획서(커밋 4c45bbb2), `product/features/stop-cuts-reviewers/`의 기획서(커밋 62378134), `product/features/frozen-check-logs/`의 기획서와 검토 기록(커밋 ee95272a), `product/features/cut-with-children/`와 `product/features/deps-limit/`의 기획서와 검토 기록(커밋 f3fddf00), `product/features/failed-checks-report/`의 기획서와 검토 기록(커밋 75fe38f0), `product/features/auto-guard/`의 진행 기록, `product/features/claude-unavailable/`의 기획서, `product/features/leader-no-git-login/`, `product/features/fetch-advice-in-session/`, `product/features/session-leftovers/`의 기획서와 검토 기록(커밋 30693d4a), `product/features/run-cost/`의 기획서

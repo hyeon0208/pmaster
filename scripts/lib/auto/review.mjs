@@ -340,7 +340,7 @@ const withIds = (answer, seat, round) => ({
 // tools: the folder whose settings say which outside models there are, when it is not root.
 // ctx: { runDir, sha, round, worktreeAt(sha, seat) -> path or null (the run was stopped, or problem says why it could not be made), root, checkout (one of the person's: git lists the others there), settings, words, acceptance, diff, missing, outside, withheld, open, decisions, model, run,
 // shouldStop() -> true once the run was stopped: a Claude session is cut then, an outside model's answer is waited for,
-// heard, claudeLost, log: what the runner is told about Claude (Runner.claudeFor) }. Sets ctx.problem, and ctx.waitedMs: the
+// heard, claudeLost, log, spent: what the runner is told about Claude (Runner.claudeFor) }. Sets ctx.problem, and ctx.waitedMs: the
 // longest that one seat waited for a usage limit or rested.
 export async function reviewCommit(ctx, seats) {
   const withheld = seats.some((s) => s.kind === "external") ? ctx.withheld : [];
@@ -397,7 +397,7 @@ export async function reviewCommit(ctx, seats) {
       shouldStop,
       onData: ctx.heard && byLine(ctx.heard),
       resumeNote: TIME_LIMIT,
-    }, { shouldStop, log: (e) => e.event !== "leftovers" && ctx.log?.(e) }); // those are kept with the review
+    }, { shouldStop, spent: ctx.spent, log: (e) => e.event !== "leftovers" && ctx.log?.(e) }); // those are kept with the review
     ctx.waitedMs = Math.max(ctx.waitedMs ?? 0, r.waitedMs ?? 0);
     if (r.gaveUp) ctx.problem = ctx.claudeLost?.(r.gaveUp) ?? ctx.problem;
     const { answer, problem, blocks, refused: calls } = judgeAnswer(r.structured, r);

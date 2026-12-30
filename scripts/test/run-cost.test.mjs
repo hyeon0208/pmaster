@@ -165,11 +165,12 @@ test("session-counted-once: no amount, none at all or a smaller one leaves what 
     // The second call is cut by an overload and rested out in the same step of the runner, the third ends the work.
     const p = project(sentBack(`[ $who-$n = leader-1 ] && cost=10
 [ $who-$n = leader-2 ] && { ${then}; answers; fails overloaded busy; }
-[ $who-$n = leader-3 ] && ${then}`), visibility);
+[ $who-$n = leader-3 ] && ${then}
+[ $who != leader ] && cost=1`), visibility);
     await start(p);
-    assert.match(lineOf(p.report()), /T-1 \$10\.00/, then);
+    assert.match(lineOf(p.report()), /T-1 \$12\.00/, `${then}: 10 of the leader, 1 of each review`);
     assert.match(lineOf(p.report()), /\b1 session/, "one session whose amount is not fully known");
-    if (visibility === "PRIVATE") assert.match(lineOf(p.issue()), /T-1 \$10\.00/);
+    if (visibility === "PRIVATE") assert.match(p.issue(), /T-1 \$12\.00/);
     else assert.doesNotMatch(p.issue(), AMOUNT, `${visibility}: not known to be private`);
   }));
 });

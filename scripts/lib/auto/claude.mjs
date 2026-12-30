@@ -196,7 +196,7 @@ export function parseStream(text, { cwd = null } = {}) {
     if (l.type === "result") {
       out.result = l;
       out.denials = l.permission_denials ?? [];
-      out.cost = l.total_cost_usd ?? 0;
+      out.cost = l.total_cost_usd || out.cost; // a crash may end with a result that says 0
       for (const d of out.denials) if (!seen.has(d.tool_use_id)) out.blocks.push(blockEntry(d.tool_name, d.tool_input, "permission denied", cwd));
       out.leaderBlocked = blockedReason(l.result);
     }
@@ -338,12 +338,13 @@ const MINUTE_MS = Number(process.env.PMX_AUTO_REST_MS || 60_000); // shorter in 
 // login at the same time can fail once), and again only if the session got an answer in between. gaveUp: none of that
 // helped: { trouble, since: when the last rest began }. The time spent waiting is returned so the per-task time limit can
 // leave it out (intent 5). shouldStop() ends the wait early. looks are those of the whole session: what it saw or was
-// refused before the wait counts too.
-export async function runWithLimits(opts, { now = () => Date.now(), wait = sleep, shouldStop = () => false, log = () => {} } = {}) {
+// refused before the wait counts too. spent(result) is told every call, also those before a wait: what it cost.
+export async function runWithLimits(opts, { now = () => Date.now(), wait = sleep, shouldStop = () => false, log = () => {}, spent = () => {} } = {}) {
   let waited = 0;
   const looks = { ran: 0, refused: [] };
   const run = async (o) => {
     const res = await runClaude(o);
+    spent(res);
     looks.ran += res.looks.ran;
     looks.refused.push(...res.looks.refused);
     if (res.leftovers) log({ event: "leftovers", ...res.leftovers });
