@@ -71,3 +71,5 @@ verify가 VERIFIED를 내면 `.pmaster/state/last-verified.json`에 적고, hook
 왜 이렇게 했나: [결정](../decisions/verify.md).
 
 원본: `product/features/stop-hook-slow-verify/`의 기획서와 검토 기록(커밋 4c45bbb2)
+
+코드와 견줌: 2026-12-30 (4c45bbb2d477)

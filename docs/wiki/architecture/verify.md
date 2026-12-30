@@ -80,3 +80,5 @@ flowchart TD
 왜 이렇게 했나: [결정](../decisions/verify.md). 겪은 일: [배운 점](../lessons/verify.md).
 
 원본: `product/features/verify-parallel/`, `product/features/no-output-failure/`, `product/features/failure-signature/`, `product/features/task-number-twice/`, `product/features/verify-needs-base/`, `product/features/verify-hung-check/`의 기획서와 검토 기록(커밋 4c45bbb2), 결정 기록 0004, 0016, 0019, 0044
+
+코드와 견줌: 2026-12-30 (4c45bbb2d477)

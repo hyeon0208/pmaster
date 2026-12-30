@@ -5,7 +5,7 @@ description: 완료 판정, 비교 기준, 테스트 세기, 명령 끊기, Stop
 
 `scripts/verify`와 그 둘레의 결정을 짧게 모았다. 지금 동작은 [완료 판정](../architecture/verify.md), [무엇과 견주나](../architecture/comparison-base.md), [테스트 세기](../architecture/test-counting.md), [명령 돌리기와 끊기](../architecture/check-commands.md), [Stop hook](../architecture/stop-hook.md), [실패한 테스트의 이름](../architecture/test-reports.md)에 있다. "AI"는 자율 작업이 정했고 **사람이 검토하지 않은** 결정이다. 사람이 승인한 것은 승인한 사람과 날짜를 적는다.
 
-모든 결정의 조건: 검사를 약하게 하지 않는다. 빠르게 하거나 덜 헷갈리게 할 뿐 보는 것은 그대로다.
+모든 결정의 조건: 검사를 약하게 하지 않는다. 빠르게 하거나 덜 헷갈리게 할 뿐 보는 것은 그대로다. 예외 둘은 `CHANGELOG.md`에 WEAKER로 적었다: Stop hook은 같은 내용의 VERIFIED를 다시 쓰고, 출력 없는 실패는 두 배에서 멈추며 실수 기록에 넣지 않는다.
 
 ## 판정과 세기
 
