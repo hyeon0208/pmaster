@@ -26,7 +26,7 @@
 
 | 事件 | 文件 | 作用 | 是否阻止 |
 |---|---|---|---|
-| PreToolUse | `guard.mjs` | 受保护路径、绕过流程、`git.autoCommit` / `git.autoPush` 关闭时的提交和推送、部署命令 | 是 |
+| PreToolUse | `guard.mjs` | 受保护路径、绕过流程、`git.autoCommit` / `git.autoPush` 关闭时的提交和推送、部署命令；自主工作中还有停止或删除不属于它自己的东西的 Docker 命令 | 是 |
 | PreToolUse | `plan-gate.mjs` | 进行中的功能没有批准记录时，`product/` 以外的代码修改；设计未获批或批准后有改动时，有界面的应用的代码修改 | 是 |
 | PreToolUse、PostToolUse | `docs-guard.mjs` | 所需文档未在本会话读过（或读后已变化）时阻止变更，是否读过由该会话自己的对话记录判断；写入索引所依据的文档时重建 `docs/wiki/index.md` | 是 |
 | UserPromptSubmit | `stage-line.mjs` | 根据记录（`status.mjs`）计算的进行中任务阶段，一行；直接回答 `/pmx-status`（任务列表，不经模型，用 `docsLanguage` 的文字）；遇到“接着做”（或“이어서 해줘”、“resume”）时附上继续的位置、已记录的批准和未提交的文件 | 仅在回答 `/pmx-status` 时 |

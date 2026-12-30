@@ -3,7 +3,7 @@ description: guard와 보호 파일 허락 창에서 무엇을 왜 골랐고, �
 ---
 # guard에 관한 결정
 
-명령 막기(`scripts/lib/guard.mjs`)와 보호 파일에 관한 결정을 짧게 모았다. 지금 동작은 [명령을 읽는 법](../architecture/guard-commands.md), [배포와 패치](../architecture/guard-deploys-and-patches.md), [허락 창](../architecture/protected-approval.md)에 있다. "AI"는 자율 작업이 정했고 **사람이 검토하지 않은** 결정이다. 사람이 승인한 것은 승인한 사람과 날짜를 적는다.
+명령 막기(`scripts/lib/guard.mjs`)와 보호 파일에 관한 결정을 짧게 모았다. 지금 동작은 [명령을 읽는 법](../architecture/guard-commands.md), [배포와 패치](../architecture/guard-deploys-and-patches.md), [자율 작업과 도커](../architecture/guard-docker.md), [허락 창](../architecture/protected-approval.md)에 있다. "AI"는 자율 작업이 정했고 **사람이 검토하지 않은** 결정이다. 사람이 승인한 것은 승인한 사람과 날짜를 적는다.
 
 모든 결정의 조건: 지금 막는 것은 하나도 풀지 않는다. 평소 명령은 계속 통과한다. 예외가 하나 있다: 패치를 도구가 읽는 대로 읽게 하면서, 전의 guard가 폴더나 옵션을 잘못 읽어 막던 것이 풀렸다. 실제로 돌려 보호 파일을 쓴 것이 없음을 보고 받아들였다(AI, 0062). 규칙은 되도록 더하지 않고, 읽어 낸 명령에 있는 규칙을 쓴다.
 
@@ -35,6 +35,12 @@ description: guard와 보호 파일 허락 창에서 무엇을 왜 골랐고, �
 | 적힌 경로와 실제 경로가 모두 밖일 때만 밖으로 봄 | 막던 것이 풀리지 않음 | 실제 경로로만 보기, 처음부터 실제 경로로 바꾸기, 부르는 쪽에서 표기를 맞추기, 고치지 않기(놓치면 조용히 지나감) | AI, 2026-12-27 | 새 규칙이 아니라 기록을 만들지 않음 |
 | 드문 도구 여섯(`arch`, `doas`, `watch`, `flock`, `script`, `corepack`)을 표에 넣음 | 표 한 줄로 읽힘. 0043과 0046에서는 거의 쓰지 않거나 진짜 쓴 것인지 확인되지 않아 미뤘던 것 | 표 한 줄로 되지 않는 도구까지 따로 읽는 코드 | AI | 0062 |
 | 워크스페이스는 값이 있는 폴더일 때만 읽음 | 배포 판정은 폴더와 무관하고, 이름을 찾으면 hook의 시간이 늚. 의견 셋 가운데 둘 | `package.json`에서 이름을 찾기 | AI | 0062 |
+
+## 도커
+
+| 결정 | 이유 | 버린 방법 | 정한 쪽 | 기록 |
+|---|---|---|---|---|
+| 자율 작업 세션은 `scripts/dev-up`의 이름을 가진 것만 멈추고 지움. 이름 없는 compose `up`도 막음 | 같은 컴퓨터의 다른 서비스와 이름이 겹치면 그것이 꺼지거나 지워짐 | 작업 폴더의 compose 파일이면 통과, 아는 명령만 통과, 세션의 PATH에 검사용 `docker` 두기 | AI(작업은 사람이 맡김) | [0068](../../adr/0068-autonomous-work-stops-only-its-own-containers.md) |
 
 ## 보호 파일
 

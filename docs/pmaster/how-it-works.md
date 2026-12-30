@@ -26,7 +26,7 @@ Registered in `.claude/settings.json`; the code is in `scripts/lib/`.
 
 | Event | File | What it does | Blocks |
 |---|---|---|---|
-| PreToolUse | `guard.mjs` | Protected paths, workflow bypasses, commits and pushes when `git.autoCommit` / `git.autoPush` are off, deploy commands | yes |
+| PreToolUse | `guard.mjs` | Protected paths, workflow bypasses, commits and pushes when `git.autoCommit` / `git.autoPush` are off, deploy commands; in autonomous work also Docker commands that stop or delete what is not its own | yes |
 | PreToolUse | `plan-gate.mjs` | Code outside `product/` while the feature in progress has no recorded approval; code of the apps with screens while its design is not approved or changed after the approval | yes |
 | PreToolUse, PostToolUse | `docs-guard.mjs` | Blocks a change whose required docs were not read in this session (or changed since), judged from the session's own transcript; rebuilds `docs/wiki/index.md` when a doc it is made from is written | yes |
 | UserPromptSubmit | `stage-line.mjs` | One line with the stage of the task in progress, computed from the records (`status.mjs`); answers `/pmx-status` itself (the task list, no model); in the `docsLanguage` words; on "resume" (or "이어서 해줘", "接着做") adds where to resume, the recorded approvals and the uncommitted files | only `/pmx-status`, to answer it |

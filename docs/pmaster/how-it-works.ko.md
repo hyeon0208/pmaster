@@ -26,7 +26,7 @@
 
 | 이벤트 | 파일 | 하는 일 | 막는가 |
 |---|---|---|---|
-| PreToolUse | `guard.mjs` | 보호 경로, 작업 흐름 우회, `git.autoCommit` / `git.autoPush`가 꺼져 있을 때 커밋과 push, 배포 명령 | 예 |
+| PreToolUse | `guard.mjs` | 보호 경로, 작업 흐름 우회, `git.autoCommit` / `git.autoPush`가 꺼져 있을 때 커밋과 push, 배포 명령. 자율 작업에서는 자기 것이 아닌 것을 멈추거나 지우는 도커 명령도 | 예 |
 | PreToolUse | `plan-gate.mjs` | 진행 중인 기능의 승인이 기록되지 않았을 때 `product/` 밖 코드 수정. 디자인이 승인되지 않았거나 승인 뒤 바뀌었을 때 화면이 있는 앱의 코드 수정 | 예 |
 | PreToolUse, PostToolUse | `docs-guard.mjs` | 필요한 문서를 이번 세션에 읽지 않았거나(또는 그 뒤 바뀌었으면) 변경을 막는다. 읽었는지는 그 세션의 대화 기록으로 판단한다. 목차의 바탕이 되는 문서를 쓰면 `docs/wiki/index.md`를 다시 만든다 | 예 |
 | UserPromptSubmit | `stage-line.mjs` | 기록으로 계산한(`status.mjs`) 진행 중인 작업의 단계 한 줄. `/pmx-status`는 직접 답하고(작업 목록, 모델 없이, `docsLanguage`의 글), "이어서 해줘"(또는 "resume", "接着做")에는 이어 갈 단계·기록된 승인·커밋 안 한 파일을 덧붙인다 | `/pmx-status`에 답할 때만 |

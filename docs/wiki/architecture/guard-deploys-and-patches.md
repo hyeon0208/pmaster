@@ -16,7 +16,7 @@ paths:
 | `netlify`, `netlify-cli`, `ntl` | `deploy` | `netlify dev` |
 | `wrangler` | `deploy`, `publish`, `preview`, `rollback`, `delete`, `versions`·`triggers`·`pages`의 배포와 올리기, `pages`의 프로젝트와 배포 지우기, `secret`의 `put`·`delete`·`bulk` | `wrangler dev`, `deploy --dry-run` |
 | `fly`, `gcloud`, `aws`, `az` | `deploy` | |
-| `docker` | `push`, `image push` | |
+| `docker` | `push`, `image push`. 자율 작업에서는 더 막음([자율 작업과 도커](guard-docker.md)) | |
 | `npm`, `pnpm`, `pn`, `yarn`, `bun` | `publish`(`yarn npm publish`도) | `pnpm run publish` |
 
 - **미리보기 배포도 막는다.** 코드가 바깥 주소로 열린다.

@@ -32,7 +32,8 @@ SUFFIX="${PMX_NAME_SUFFIX:-}"
 if [ -z "$SUFFIX" ] && [ "$(git -C "$ROOT" rev-parse --path-format=absolute --git-dir 2>/dev/null)" != "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" ]; then
   SUFFIX="$(printf '%s' "$(cd "$ROOT" && pwd -P)" | shasum | cut -c1-8)"
 fi
-if [ -f "$STATE/ports" ]; then . "$STATE/ports"; fi
+STARTED=0
+if [ -f "$STATE/ports" ]; then STARTED=1; . "$STATE/ports"; fi
 if [ -n "$SUFFIX" ] && [ "$DOWN" -eq 0 ]; then
   pick() { local p=$1; while port_busy "$p"; do p=$((p + 1)); done; echo "$p"; }
   start=$((20000 + 16#$SUFFIX % 20000))
@@ -58,6 +59,8 @@ stop_app() {
     rm -f "$STATE/app.pid"
   fi
   # Gradle runs the app in a child JVM that can outlive the wrapper; stop whatever still listens on the app port.
+  # In a worktree without saved ports nothing was started: the default port may be another service's.
+  if [ -n "$SUFFIX" ] && [ "$STARTED" -eq 0 ] && [ "$DOWN" -eq 1 ]; then return 0; fi
   pids="$(lsof -ti "tcp:$APP_PORT" -sTCP:LISTEN 2>/dev/null)"
   [ -n "$pids" ] && kill $pids 2>/dev/null
   return 0
