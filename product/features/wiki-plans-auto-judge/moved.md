@@ -84,7 +84,7 @@
 | `auto-merged-early/intent.md` | 23-23 | 고침 7: 재개 | `docs/wiki/architecture/autonomous-resume.md`의 "완료 기준 확인" |
 | `auto-merged-early/intent.md` | 24-26 | 고침 8, 9: 최종 점검, 적는 곳 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "사람이 먼저 머지한 PR (T-216)", `docs/wiki/policy/autonomous-merge.md` |
 | `auto-merged-early/intent.md` | 27-32 | 알고 받아들이는 것 | `docs/wiki/policy/autonomous-merge.md`, `docs/wiki/architecture/autonomous-merge-gate.md`의 "사람이 먼저 머지한 PR (T-216)" |
-| `auto-merged-early/intent.md` | 33-37 | 범위 밖 | `docs/wiki/decisions/autonomous-judging.md`의 "사람이 먼저 머지한 PR (2026-12-28, AI)" |
+| `auto-merged-early/intent.md` | 33-37 | 범위 밖 | `docs/wiki/decisions/autonomous-judging.md`의 "사람이 먼저 머지한 PR (2026-12-28, AI)", `docs/wiki/architecture/autonomous-merge-gate.md`의 "사람이 먼저 머지한 PR (T-216)"(머지하지 않고 닫은 PR) |
 | `auto-merged-early/intent.md` | 38-43 | 용어, 결정 | 옮기지 않음: "없음"과 진행 기록을 가리키는 말뿐임. 결정은 `docs/wiki/decisions/autonomous-judging.md`의 "사람이 먼저 머지한 PR (2026-12-28, AI)" |
 | `auto-merged-early/intent.md` | 44-47 | AI가 정한 것: 새 브랜치 이름 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "사람이 먼저 머지한 PR (T-216)", `docs/wiki/decisions/autonomous-judging.md`의 "사람이 먼저 머지한 PR (2026-12-28, AI)" |
 | `auto-merged-early/intent.md` | 48-50 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이라는 말뿐임 |
