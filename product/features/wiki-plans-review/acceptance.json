@@ -1,0 +1,35 @@
+{
+  "feature": "wiki-plans-review",
+  "items": [
+    {
+      "id": "plans-in-wiki",
+      "description": "검토와 검토자의 끝난 기획서를 위키에서 찾고, 원본은 없으며, 지금 읽는 문서와 코드가 지운 원본을 가리키지 않는다",
+      "steps": [
+        "review-unify, review-unify-fixes, review-unify-rest, subscription-reviewers, codex-answer-form, security-seat, one-reviewer-default, one-answer-rule, review-answer-kept, blocked-reviewer, local-review-real, one-line-dispute, closed-stays-closed, keep-findings, restored-finding-text, stop-cuts-reviewers 폴더에 intent.md, cross-review.md와 questions로 시작하는 파일이 없다",
+        "그 폴더마다 acceptance.json과 progress.md는 남아 있다",
+        "기능마다 끝의 \"원본:\" 줄에 그 기능의 폴더를 적은 위키 페이지가 있고, 위키의 목차가 그 페이지를 싣는다",
+        "docs/의 문서(위키 페이지 끝의 원본 표시는 빼고), README, AGENTS.md, SKILLS.md, PLAN.md, 스킬, scripts/의 코드(테스트는 빼고), TASKS.md의 끝나지 않은 작업 줄에 지운 파일의 경로가 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^wiki-finished-plans: (plans-in-wiki|links-follow)' scripts/test/wiki-finished-plans.test.mjs"
+    },
+    {
+      "id": "every-line-placed",
+      "description": "원본의 모든 줄에 옮긴 페이지나 옮기지 않은 이유가 있고, 지우기 전에 다른 검토자가 대조했다",
+      "steps": [
+        "product/features/wiki-plans-review/moved.md의 표가 커밋 62378134의 원본 파일 30개를 첫 줄부터 끝까지 빠짐없이 덮고, 줄마다 있는 문서나 옮기지 않은 이유가 있다. 이유가 '낡음'뿐인 줄은 없고, 이유가 대는 파일은 실제로 있다",
+        "progress.md에 만든 쪽이 아닌 검토자가 원본과 페이지를 대조한 기록이 있고, 남은 빠진 것과 새로 적힌 고치지 않은 빈틈의 꼴이 모두 0이다",
+        "대조가 맞는지는 명령으로 판정하지 못한다. 기록이 있는지만 검사한다"
+      ],
+      "verify": "node --test --test-name-pattern '^wiki-finished-plans: every-line-placed' scripts/test/wiki-finished-plans.test.mjs"
+    },
+    {
+      "id": "read-before-change",
+      "description": "검토의 코드를 고치기 전에, 그 코드를 설명하는 위키 페이지를 읽게 한다",
+      "steps": [
+        "사람이 돌리는 리뷰인 scripts/lib/review/main.mjs와 자리를 나누는 scripts/lib/review/lineup.mjs는 review-unify를 원본으로 적은 페이지를, 구독 중인 Codex를 다루는 scripts/lib/review/subscription.mjs는 subscription-reviewers를, 답을 세는 scripts/lib/auto/review.mjs는 one-answer-rule을, 지적을 닫는 scripts/lib/auto/gate.mjs는 closed-stays-closed를, scripts/check-secrets는 local-review-real을 원본으로 적은 페이지를 요구한다",
+        "그 페이지들은 코드에 있는 이름(pickStage, reviewerCount, QUESTION_VERSION, codexAnswer, judgeAnswer, openCriticals, readable)을 설명한다"
+      ],
+      "verify": "node --test --test-name-pattern '^wiki-finished-plans: read-before-change' scripts/test/wiki-finished-plans.test.mjs"
+    }
+  ]
+}

@@ -69,6 +69,37 @@ const PIECES = [
       { code: "scripts/lib/stop-hook.mjs", source: "stop-hook-slow-verify", says: ["last-verified.json"] },
     ],
   },
+  {
+    feature: "wiki-plans-review",
+    from: "62378134",
+    plans: {
+      "review-unify": { "intent.md": 138 },
+      "review-unify-fixes": {},
+      "review-unify-rest": { "intent.md": 46 },
+      "subscription-reviewers": { "intent.md": 168, "cross-review.md": 123 },
+      "codex-answer-form": { "intent.md": 59, "cross-review.md": 30 },
+      "security-seat": { "intent.md": 70, "cross-review.md": 31 },
+      "one-reviewer-default": { "intent.md": 67, "cross-review.md": 31 },
+      "one-answer-rule": { "intent.md": 80, "cross-review.md": 31 },
+      "review-answer-kept": { "intent.md": 55, "cross-review.md": 37 },
+      "blocked-reviewer": { "intent.md": 48, "cross-review.md": 63 },
+      "local-review-real": { "intent.md": 65, "questions.md": 23, "questions-2.md": 15, "cross-review.md": 56 },
+      "one-line-dispute": { "intent.md": 30 },
+      "closed-stays-closed": { "intent.md": 55, "cross-review.md": 27 },
+      "keep-findings": { "intent.md": 103, "cross-review.md": 74 },
+      "restored-finding-text": { "intent.md": 62, "questions.md": 21, "questions-review.md": 8, "cross-review.md": 29 },
+      "stop-cuts-reviewers": { "intent.md": 43 },
+    },
+    empty: [],
+    asks: [
+      { code: "scripts/lib/review/main.mjs", source: "review-unify", says: ["`pickStage`"] },
+      { code: "scripts/lib/review/lineup.mjs", source: "review-unify", says: ["`reviewerCount`"] },
+      { code: "scripts/lib/review/subscription.mjs", source: "subscription-reviewers", says: ["`QUESTION_VERSION`", "`codexAnswer`"] },
+      { code: "scripts/lib/auto/review.mjs", source: "one-answer-rule", says: ["`judgeAnswer`"] },
+      { code: "scripts/lib/auto/gate.mjs", source: "closed-stays-closed", says: ["`openCriticals`"] },
+      { code: "scripts/check-secrets", source: "local-review-real", says: ["`readable`"] },
+    ],
+  },
 ];
 
 const folder = (name) => `product/features/${name}`;
