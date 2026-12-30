@@ -361,8 +361,8 @@ test("add-task allows exactly 3 added tasks per run, counted once", () => {
 });
 
 test("a retried task's draft pull request is made ready before merging", () => {
-  const src = readFileSync(path.join(import.meta.dirname, "..", "lib", "auto", "main.mjs"), "utf8");
-  const merge = src.slice(src.indexOf("  async merge(task, head"));
+  const src = readFileSync(path.join(import.meta.dirname, "..", "lib", "auto", "merge.mjs"), "utf8");
+  const merge = src.slice(src.indexOf("async function merge(runner, task, head"));
   assert.ok(merge.indexOf('"pr", "ready", String(task.pr))') > 0 && merge.indexOf('"pr", "ready", String(task.pr))') < merge.indexOf('"pr", "merge"'));
 });
 

@@ -7,6 +7,10 @@ paths:
   - scripts/lib/auto/check-logs.mjs
   - scripts/lib/auto/report.mjs
   - scripts/lib/auto/main.mjs
+  - scripts/lib/auto/rounds.mjs
+  - scripts/lib/auto/prompts.mjs
+  - scripts/lib/auto/frozen-checks.mjs
+  - scripts/lib/auto/runner-git.mjs
 ---
 # 자율 작업: 세션과 작업 폴더
 

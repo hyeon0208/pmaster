@@ -15,7 +15,7 @@ const settings = new Map();
 export const originEnv = (dir) => (settings.has(dir) ? { ...process.env, GIT_CONFIG_GLOBAL: settings.get(dir), GIT_CONFIG_NOSYSTEM: "1" } : gitEnv(dir));
 
 // Not taken over: what says how the person's repository lies on the disk, what the runner turns off in every git of its
-// own (OWN in main.mjs), git hooks that a setting holds, a program that git would run there for the objects it borrows, and
+// own (OWN in runner-git.mjs), git hooks that a setting holds, a program that git would run there for the objects it borrows, and
 // the lines that only name other files, whose settings are in the list themselves.
 const NOT_KEPT = /^(include(if)?\.|extensions\.|hook\.|core\.(bare|worktree|repositoryformatversion|hookspath|fsmonitor|alternaterefscommand)$)/;
 const REPOSITORY = ["local", "worktree"]; // the scopes of a repository's own config

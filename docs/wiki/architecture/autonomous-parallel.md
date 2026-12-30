@@ -6,6 +6,11 @@ paths:
   - scripts/lib/auto/shared-git.mjs
   - scripts/lib/auto/origin.mjs
   - scripts/lib/auto/main.mjs
+  - scripts/lib/auto/schedule.mjs
+  - scripts/lib/auto/rounds.mjs
+  - scripts/lib/auto/merge.mjs
+  - scripts/lib/auto/transitions.mjs
+  - scripts/lib/auto/runner-git.mjs
 ---
 # 자율 작업: 함께 만들기와 함께 쓰는 .git
 

@@ -1,0 +1,22 @@
+# runner-files 진행 기록
+
+- 2026-12-30 task: T-131 (refactor)
+- 2026-12-30 reviewers: default (by 자율 작업, 말로 승인)
+- 2026-12-30 decision: 첫 인자로 실행기를 받는 함수로 나누고 `Runner`에는 한 줄짜리 메서드를 남김 — 옮긴 글을 기계로 견줄 수 있고 테스트가 메서드를 바꿔 끼우는 것이 그대로 됨. 의견 셋 일치 (by 자율 작업)
+- 2026-12-30 decision: `rounds`는 그대로 옮기고 똑같이 되풀이되는 5곳만 모음 — 옮기기와 머지 판정을 다시 쓰기를 섞지 않음. 의견 셋 일치 (by 자율 작업)
+- 2026-12-30 decision: 파일의 글을 읽는 테스트 3개는 읽는 자리만 바꿈 — 옮기는 것이 이 작업임. "기존 테스트를 고치지 않는다"의 예외로 PR에 적음. 의견 셋 일치 (by 자율 작업)
+- 2026-12-30 decision: 상태 바꾸기는 `transitions.mjs`의 함수와 `Runner.change` 하나로 하고, 저장하는 때와 순서는 그대로 둠 — 저장마다 origin에 올림. 의견 셋 일치 (by 자율 작업)
+- 2026-12-30 decision: 실행기의 git, 리더가 받는 글, 고정 검사도 파일을 나눔 — 새 파일이 시작 파일인 `main.mjs`를 부르지 않게 함. 의견 셋 일치 (by 자율 작업)
+- 2026-12-30 review: plan 3 reviewers, 21 findings (18 fixed)
+- 2026-12-30 decision: 상태 바꾸기마다 저장하는 자리를 표로 정하고, `change`는 async 함수를 부르기 전에 거절함 — 검토자 셋의 지적. 되돌리기는 넣지 않음 (by 자율 작업)
+- 2026-12-30 decision: 옮기기와 상태 바꾸기를 PR 하나에 커밋을 나눠 넣음 — 작업 줄이 둘 다 청함 (by 자율 작업)
+- 2026-12-30 decision: 리팩터링이지만 완료 기준을 둠 — 자율 작업의 머지 관문은 완료 기준이 없는 작업을 받지 않음. PR에 적음 (by 자율 작업)
+- 2026-12-30 approved: intent and acceptance (6 items) by 자율 작업
+- 2026-12-30 기준과 실패하는 테스트(18개 모두 실패) → 옮기기 → 상태 바꾸기 → 위키 뒤 여섯 항목 모두 통과 (human interventions: 0, none)
+- 2026-12-30 옮긴 글을 기계로 견줌: 옛 `main.mjs`와 나눈 파일들의 줄을 `this.`와 `runner.`, 들여쓰기만 맞춰 셈. 다른 줄은 함수의 첫 줄, `Runner`의 한 줄짜리 메서드, import와 export, 파일 머리의 주석뿐
+- 2026-12-30 새 테스트 2개의 준비를 고침: `Runner`는 git 저장소에서만 만들어지는데 빈 폴더를 주었음. `git init`만 더했고 확인하는 것은 그대로
+- 2026-12-30 `main.mjs`나 `lib/auto/`를 부르는 테스트 파일 58개(1,285개)를 돌림: 모두 통과. 도는 동안 바뀐 것은 문서와 주석 세 줄뿐
+- 2026-12-30 self-correct: nothing due
+- 2026-12-30 wiki: docs/wiki/architecture/autonomous-runner.md, docs/wiki/architecture/autonomous-parallel.md, docs/wiki/architecture/autonomous-merge-gate.md, docs/wiki/architecture/autonomous-judging.md, docs/wiki/architecture/autonomous-review.md, docs/wiki/architecture/autonomous-handover.md, docs/wiki/architecture/autonomous-start.md, docs/wiki/architecture/autonomous-resume.md, docs/wiki/architecture/autonomous-sessions.md, docs/wiki/architecture/task-end-record.md, docs/wiki/policy/autonomous-merge.md
+- 2026-12-30 확인 못 함: 나뉜 실행기로 실제 GitHub 저장소에서 밤새 도는 자율 작업(테스트는 가짜 `gh`와 이 컴퓨터의 저장소로 봄)
+- 2026-12-30 확인 못 함: 테스트 전체와 `scripts/verify`(CI가 돌림)

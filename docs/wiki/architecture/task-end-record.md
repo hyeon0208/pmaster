@@ -53,7 +53,7 @@ flowchart TD
 
 `node scripts/lib/verify/wiki-record.mjs [--root <폴더>]`는 같은 함수(`wikiRecords`)만 돌린다. 다른 검사와 테스트는 돌리지 않는다. 고칠 것이 있으면 1, 견줄 기준 브랜치가 없으면 2로 끝난다. 본 작업의 번호를 말하고, 아직 `In Progress`인 작업은 이름을 대며 옮긴 뒤 다시 돌리라고 한다: 옮기기 전에 돌려 아무것도 보지 않고 통과한 것을 확인으로 여기지 않게 한다.
 
-- pmx-run 4절이 작업을 `Completed`로 옮긴 뒤 돌리라고 하고, 자율 작업의 리더는 첫 지시에서 듣는다(`auto/main.mjs`의 `leaderPrompt`).
+- pmx-run 4절이 작업을 `Completed`로 옮긴 뒤 돌리라고 하고, 자율 작업의 리더는 첫 지시에서 듣는다(`auto/prompts.mjs`의 `leaderPrompt`).
 - PR에서는 `Verify (base checks)`가 main의 `scripts/verify`로 보므로, PR이 이 파일을 고쳐 스스로를 통과시킬 수 없다.
 - 이 파일은 `docs-index.mjs`에서 아무것도 가져오지 않고 표시와 페이지의 자리를 스스로 적는다. 업데이트할 때 자기가 고친 옛 `docs-index.mjs`를 그대로 두는 프로젝트가 있는데, 거기 없는 이름을 가져오면 `scripts/verify` 전체가 시작하지 못한다. 표시나 자리를 바꾸면 두 파일을 함께 고친다.
 

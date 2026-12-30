@@ -6,6 +6,9 @@ paths:
   - scripts/lib/auto/hook.mjs
   - scripts/lib/auto/watch.mjs
   - scripts/lib/auto/main.mjs
+  - scripts/lib/auto/rounds.mjs
+  - scripts/lib/auto/prompts.mjs
+  - scripts/lib/auto/runner-git.mjs
   - .claude/skills/pmx-auto/**
 ---
 # 자율 작업: 이어받기와 줄 서기
@@ -21,7 +24,7 @@ paths:
 - 합침 커밋 안에서만 고친 내용은 리베이스가 말없이 버린다. 그래서 `git merge-tree`로 만든 시험 합침과 견주고, 다른 파일을 리더에게 알린다(`lost`). git 2.38보다 옛 버전이면 합침 커밋이 스스로 고친 파일을 알린다.
 - 완료 기준은 맡긴 순간의 커밋에 있는 것이 승인본이다(`carriedCriteria`). 처음 커밋된 것을 쓰면 사람이 나중에 승인한 기준을 되돌리게 된다.
 - 사람이 정할 작업인지는 그 브랜치의 `intent.md`와 `TASKS.md`의 그 작업 줄로도 본다. 폴더와 main의 `intent.md`는 그 브랜치가 이미 담았다가 고친 내용일 때만, 그 작업에 대해서만 세지 않는다. 브랜치를 나눈 뒤 main에 들어온 표시는 센다.
-- 사람만 바꿀 수 있는 파일(guard의 `personOnly`: `.github/`, `workflow.config.json`, `.claude/settings*.json`)을 바꾼 브랜치의 작업은 시작할 때 뺀다. main에도 같은 내용이 있으면 바꾼 것이 아니다. 그런 파일이 든 폴더(`.claude`) 자리에 놓은 링크도 센다. 시작할 때와 올리기 전에 같은 함수로 본다(`main.mjs`의 `personOnlyIn`). 이어받은 작업에서 도는 중에 바뀌었으면 올리지 않고 보류한다(main에서 시작한 작업은 전과 같다: guard가 막고, 이런 변경은 검토와 고정 검사를 거친다). CI는 검토 전에 저장소 토큰으로 돌기 때문이다.
+- 사람만 바꿀 수 있는 파일(guard의 `personOnly`: `.github/`, `workflow.config.json`, `.claude/settings*.json`)을 바꾼 브랜치의 작업은 시작할 때 뺀다. main에도 같은 내용이 있으면 바꾼 것이 아니다. 그런 파일이 든 폴더(`.claude`) 자리에 놓은 링크도 센다. 시작할 때와 올리기 전에 같은 함수로 본다(`runner-git.mjs`의 `personOnlyIn`). 이어받은 작업에서 도는 중에 바뀌었으면 올리지 않고 보류한다(main에서 시작한 작업은 전과 같다: guard가 막고, 이런 변경은 검토와 고정 검사를 거친다). CI는 검토 전에 저장소 토큰으로 돌기 때문이다.
 - 비밀 값 검사: 실행기의 push는 git hook을 돌리지 않고, 리더 폴더의 hook은 리더가 고칠 수 있다. 그래서 이어받은 것이든 리더가 만든 것이든(T-082) push하기 전마다 고정한 `scripts/check-secrets`로 커밋을 하나씩 검사하고, 통과하지 못하면 올리지 않고 보류한다(`Runner.notToPush`). 이어받은 커밋은 리더가 일하기 전에도 검사한다. 규칙(`.gitleaks.toml`, `.gitleaksignore`)은 언제나 main의 것이고, 커밋 안에 주석으로 적은 예외도 듣지 않는다(`--ignore-allow-comments`): 작업이 스스로를 봐줄 수 없다. 비밀 값이 아닌데 걸렸으면 사람이 main의 `.gitleaks.toml`에 예외를 먼저 넣는다. 리더에게는 첫 지시에서 미리 알린다: 걸리는 글은 커밋하기 전에 다르게 적고, 그럴 수 없으면 BLOCKED로 끝낸다. 합침 커밋은 스스로 바꾼 것을 본다(`--diff-merges=remerge`; 셋 이상을 합친 커밋이 있거나 git이 2.35보다 옛 버전이면 `first-parent`). 검사가 끝나지 못한 것은 비밀 값이 나온 것과 다른 이유로 알리고 출력을 로그의 `secret-scan`에 남긴다. `gitleaks`가 없으면 자율 작업을 시작하지 않는다.
 - 한 브랜치는 한 작업이다. 다른 작업의 브랜치 커밋까지 담고 있으면 그 작업에 기대는 것(`depends`)으로 적는다. 앞 작업이 머지되지 않으면 함께 머지되지 않게 하려는 것이다. 앞 작업은 커밋 하나로 합쳐져(squash) 머지되므로, 뒤 작업은 자기 커밋만 골라 올린다(`from.on`, `git rebase --onto`).
 - 앞 작업이 main에서 이미 끝났어도 그 브랜치의 것이 main에 다 들어갔다고 할 수는 없다. 사람이 PR을 먼저 머지한 뒤 같은 브랜치에서 더 고쳤거나, 머지한 것을 되돌렸을 수 있다. 실행기는 그것을 짐작하지 않는다(`main.mjs`의 `findBranches`, `sinceThen`).
