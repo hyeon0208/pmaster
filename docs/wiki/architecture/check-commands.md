@@ -8,14 +8,20 @@ paths:
 
 `scripts/verify`는 기본 검사와 완료 기준을 셸 명령으로 돌린다(`run.mjs`의 `sh`, `runWithRetry`). 검사 하나가 멈춰도 정해진 시간 안에 판정이 나오고, 무엇이 멈췄는지 남아야 한다.
 
-`limited.mjs`(`runLimited`)는 같은 방법으로 끊는 더 작은 도구다. `scripts/prove-check`, Stop hook, `scripts/worktree-deps`, 자율 작업이 쓴다.
+`limited.mjs`(`runLimited`)는 같은 방법으로 끊는 더 작은 도구다. `scripts/prove-check`, Stop hook, `scripts/worktree-deps`, 자율 작업이 쓴다. 다른 점:
+
+- 5분 멈춤을 보지 않는다. 제한 시간, 사람의 정지(`shouldStop`), 출력 64MB에서만 끊는다.
+- 끊은 뒤 일찍 돌아오는 것은 적어 둔 프로세스가 모두 끝났을 때만이다. 다른 묶음의 자손도 SIGTERM 뒤의 틈을 받는다.
+- 명령이 신호로 죽으면 남은 묶음을 바로 SIGKILL한다.
+- `leftoverMs`를 주면, 끝난 명령이 남긴 프로세스가 출력을 잡고 있을 때 그만큼만 기다리고 결과는 그대로 둔다.
+- 명령줄(`node limited.mjs <초> <명령>`)로 부르면 끊었을 때 124로 끝난다. 밖에서 신호를 받으면 묶음을 끝내고 같은 신호로 죽는다.
 
 ## 언제 끊나
 
 | | 값 | 까닭 |
 |---|---|---|
-| 기본 검사, 완료 기준 하나, 새 기준의 red 확인 | 40분 (`run.mjs`의 `LIMIT_SEC`) | 느린 CI에서 느릴 뿐인 명령이 끊기지 않게. 이 컴퓨터에서 3분인 기준이 CI에서 다른 셋과 함께 돌면 10분을 넘었다 |
-| red 확인에 쓸 파일과 `node_modules` 복사 | 10분 | |
+| 기본 검사, 완료 기준 하나, 새 기준의 red 확인 | 40분 (`run.mjs`의 `LIMIT_SEC`) | 느릴 뿐인 명령이 끊기지 않게. 전체 테스트가 개발 컴퓨터에서 22분 39초, 디스크가 바쁘면 36분이었고(2026-12-27), 이 컴퓨터에서 3분인 기준이 CI에서 다른 셋과 함께 돌면 10분을 넘었다 |
+| [red 확인](red-check.md)에 쓸 빌드 결과와 `node_modules` 복사 | 10분 (`node_modules`는 폴더마다) | |
 | 멈춤 | 5분 동안 묶음의 어느 프로세스도 CPU를 쓰지 않고 출력도 없음 | 실제로 멈춘 것은 CPU가 0%였다 |
 | 출력 | 64MB를 넘음. 이것은 실패다 | |
 
@@ -28,7 +34,7 @@ paths:
 
 1. 명령을 자기 프로세스 묶음에서 띄운다.
 2. 끊기 직전에 `ps`로 묶음과 모든 자손을 적는다. 자식이 없는 끝 프로세스가 멈춘 곳이다.
-3. 모두에게 SIGTERM, 2초 뒤 남은 것에 SIGKILL.
+3. 모두에게 SIGTERM, 2초 뒤 남은 것에 SIGKILL. SIGKILL 뒤 1초 안에 출력이 닫히지 않아도 돌아온다(`limited.mjs`도 같다).
 
 - 보고와 `result.json`에는 끝 프로세스의 번호, 명령, 산 시간, CPU 시간이, 로그에는 전체 목록이 남는다. 명령은 **프로그램 이름과 스크립트 경로만** 적는다. 다른 인자에는 비밀 값이 있을 수 있고 CI가 증거를 올린다.
 - 셸이 끝났는데 배경 프로세스가 출력을 잡고 있으면 제한 시간이나 5분 멈춤까지 기다린 뒤 시간 초과다. 출력을 잡지 않은 배경 프로세스는 그대로 둔다: Gradle과 Kotlin daemon은 일부러 남는다.
@@ -53,7 +59,7 @@ paths:
 - 명령마다 빈 임시 폴더를 만들어 `TMPDIR`, `TMP`, `TEMP`로 넘기고, 명령이 통과하든 실패하든 끊기든 그 폴더만 지운다. 테스트를 하나씩 고치지 않아도 연결한 프로젝트의 테스트까지 듣는다.
 - 지우지 못한 폴더는 이름을 stderr에 알린다. 판정은 바꾸지 않는다. 폴더를 만들지 못하면(디스크가 참) 도구 문제로 적는다.
 - 명령이 끝난 뒤에도 사는 배경 프로세스는 그대로 두지만 그 임시 폴더는 없어진다.
-- pmaster의 테스트 파일은 verify 없이 돌려도 스스로 치운다(`scripts/test/temp-dir.mjs`).
+- pmaster의 테스트 파일은 verify 없이 돌려도 스스로 치운다. `scripts/test/temp-dir.mjs`를 불러오면 그 프로세스에 전용 임시 폴더가 생기고 끝날 때 통째로 지운다. 지우지 못하면 이름을 알릴 뿐 테스트를 실패시키지 않는다. 임시 폴더를 직접 만드는 테스트 파일과 이것을 불러오지 않는 테스트 파일은 테스트가 막는다.
 
 ## 한계
 
@@ -63,8 +69,8 @@ paths:
 - `TMPDIR`을 읽지 않는 프로그램(macOS의 Java, 틀 없는 `mktemp -d`)이 만든 것은 남는다. JVM 옵션을 넘기면 모든 Java 명령의 출력이 달라져 넣지 않았다. `scripts/prove-check`가 돌린 명령의 임시 파일도 남는다.
 - `scripts/pmx-update`는 verify가 INCONCLUSIVE면 늘 "도구가 없거나 고장"이라고 안내한다. 시간 초과였는지는 바로 위에 함께 나오는 verify의 보고에서 본다.
 
-왜 이렇게 했나: [결정](../decisions/verify.md). 겪은 일: [배운 점](../lessons/verify.md).
+왜 이렇게 했나: [결정](../decisions/verify.md), [시간에 관한 결정](../decisions/check-speed.md). 겪은 일: [배운 점](../lessons/verify.md), [시간에 관해 배운 점](../lessons/check-speed.md).
 
-원본: `product/features/verify-hung-check/`, `product/features/verify-temp-cleanup/`, `product/features/gitleaks-error-reason/`의 기획서와 검토 기록(커밋 4c45bbb2), `product/features/slow-criterion/`
+원본: `product/features/verify-hung-check/`, `product/features/verify-temp-cleanup/`, `product/features/gitleaks-error-reason/`의 기획서와 검토 기록(커밋 4c45bbb2), `product/features/slow-criterion/`, `product/features/suite-time-limit/`, `product/features/cut-with-children/`, `product/features/deps-limit/`, `product/features/test-temp-cleanup/`의 기획서(커밋 f3fddf00)
 
-코드와 견줌: 2026-12-30 (4c45bbb2d477)
+코드와 견줌: 2026-12-31 (f3fddf005c1c)

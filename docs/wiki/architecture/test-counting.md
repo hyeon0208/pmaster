@@ -1,5 +1,5 @@
 ---
-description: 테스트와 단언이 줄었는지 세는 법: 파일마다 견주기, 코드와 글과 주석 나누기, 건너뛰기 표시, 잘못 읽을 수 있는 것
+description: 테스트와 단언이 줄었는지 세는 법: 파일마다 견주기, 코드와 글과 주석 나누기, 건너뛰기 표시, 되돌리기의 예외, 잘못 읽을 수 있는 것
 paths:
   - scripts/lib/verify/test-count.mjs
   - scripts/lib/verify/source-text.mjs
@@ -20,7 +20,7 @@ paths:
 
 - 파일마다 견준다. 다른 파일에 더한 테스트가 지운 것을 가리지 않는다. 이름을 바꾼 파일은 옛 이름의 내용과 견준다.
 - 두 가지로 세는 까닭: 읽는 법이 틀리는 자리가 있으면 그 뒤의 테스트가 두 쪽에서 모두 빠져, 지워도 새 세기만으로는 모른다. 전의 세기를 함께 견주면 전에 잡던 것을 놓치지 않는다. 대신 글 안에 적은 예시 테스트를 지워도 실패한다.
-- 단언이 준 지적은 파일마다 하나이고 종류는 `removed-assertions`다. 빈 확인은 줄마다 `empty-check`다. 정확한 되돌리기의 예외([머지 판정](autonomous-merge-gate.md))가 이 이름을 본다.
+- 단언이 준 지적은 파일마다 하나이고 종류는 `removed-assertions`다. 빈 확인은 줄마다 `empty-check`다. 아래의 되돌리기 예외가 이 이름을 본다.
 - `audit-run`은 `src/test/` 아래의 `.kt`를 모두 보고, 언어는 확장자로 고른다. 링크로 바뀐 테스트 파일은 비어 있는 것으로 센다: 따라가면 다른 파일의 단언을 센다. 전의 파일을 읽지 못하면 0개로 보지 않고 종료 코드 2로 멈춘다.
 
 ## 코드, 글, 주석 나누기 (`source-text.mjs`의 `readSource`)
@@ -35,6 +35,18 @@ paths:
 - 정규식인지 나눗셈인지는 주석과 빈칸을 뺀 바로 앞의 코드로 정한다. 연산자, `return` 같은 낱말, 조건문의 `)` 뒤면 정규식이다.
 - Kotlin의 블록 주석은 겹칠 수 있어 짝이 맞는 `*/`까지다.
 
+## 정확한 되돌리기의 예외 (`verify/git.mjs`)
+
+기준 브랜치의 커밋 하나를 정확히 거꾸로 되돌리는 변경은 테스트나 단언이 줄어도 통과한다. 사람이 잘못 합친 것을 되돌리게 하는 길이다. **사람이 자기 컴퓨터에서 돌린 검사에만 있다**(`revertExceptionAllowed`).
+
+- 예외가 없는 곳: Claude Code와 Codex 세션, 그리고 CI. `GITHUB_ACTIONS`나 `CI`에 값이 있으면 CI로 본다. `CI=false`도 값이다. 잘못 알아봐도 거절하는 쪽이다. CI는 누가 PR을 열었는지 알 수 없다.
+- 찾는 법(`exactRevertOf`): 변경의 patch-id를 기준 브랜치의 최근 커밋 200개(첫 부모만)를 거꾸로 한 것과 견준다. 통과시킬 때는 작업 폴더가 깨끗해야 한다.
+- 통과한 줄에는 CI는 이 예외를 두지 않는다고 적는다.
+- CI가 정확한 되돌리기를 거절하면 까닭을 말한다(`refusedRevert`): 어느 커밋인지, 어느 변수 때문에 CI로 보았는지, 사람이 보고 정한다는 것. 이 문장이 "Restore the tests"를 대신한다. CI 변수가 있으면 Claude Code 세션 안이어도 이 문장이 나온다. 둘 다 거절이라 판정은 같다. 이때는 폴더가 깨끗한지 보지 않는다. CI가 `audit-run.txt`를 남기고, 문장을 고를 뿐 통과를 늘리지 않는다.
+- `fewer tests than the merge-base`라는 말은 자율 작업의 실행기가 읽으므로 바꾸지 않는다. 실행기는 `exactRevertOf`로 되돌리기를 알아보고 합치지 않는다([머지 관문](autonomous-merge-gate.md)).
+- 되돌리기로 지워지는 **완료 기준**에는 어디서도 예외가 없다. 그래서 기준을 더한 작업의 되돌리기는 로컬에서도 실패하고, 이 예외가 돕는 것은 테스트만 있는 커밋뿐이다.
+- 머지된 뒤 main의 CI는 견줄 변경이 없어 빨간색이 되지 않는다.
+
 ## 고칠 때
 
 - 예는 `scripts/test/fixtures/`의 JSON에 둔다. 테스트 파일에 예를 바로 쓰면 CI의 `Verify (base checks)`가 main의 옛 세기로 그 파일을 읽어 엉뚱하게 실패할 수 있다. 테스트 수는 `fixtures`, `eslint-fixtures` 폴더를 세지 않는다.
@@ -48,8 +60,8 @@ paths:
 - 화면 글 속의 짝 없는 따옴표, 드문 자리의 정규식, Kotlin의 드문 글 문법은 잘못 읽을 수 있다. 이 저장소에는 그런 파일이 없다.
 - Kotlin은 파서와 견주지 못하고 예로만 확인했다.
 
-왜 이렇게 했나: [결정](../decisions/verify.md).
+왜 이렇게 했나: [결정](../decisions/verify.md), [되돌리기 예외의 결정](../decisions/check-speed.md).
 
-원본: `product/features/count-in-strings/`, `product/features/tests-in-strings/`의 기획서와 검토 기록(커밋 4c45bbb2)
+원본: `product/features/count-in-strings/`, `product/features/tests-in-strings/`의 기획서와 검토 기록(커밋 4c45bbb2), `product/features/revert-in-ci/`의 기획서와 검토 기록(커밋 f3fddf00)
 
-코드와 견줌: 2026-12-30 (4c45bbb2d477)
+코드와 견줌: 2026-12-31 (f3fddf005c1c)
