@@ -56,6 +56,8 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-261 [scripts][docs] (사용자 요청 2026-12-30, 2026-12-31) 답의 맨 위에 항상 세 가지를 먼저 적게 하는 규칙: 일을 마치거나 멈추는 답을 ① 끝났습니다/기다립니다/아직 돕니다 ② 하실 일 ③ 이 창을 닫아도 되는지로 시작. PR을 연 뒤 CI가 시작됐고 충돌이 없는지만 보고 기다립니다로 마침, 검토자 수는 묻지 않고 기본값으로 시작해 한 줄로 알림, 세션 시작 요약에 CI가 실패한 내 PR 한 줄, CI가 판정하는 프로젝트에 로컬 전체 verify를 시키는 문장 맞춤 -> feature: answer-first-lines -> files: scripts/lib/stage-line.mjs, scripts/lib/status.mjs, scripts/lib/skills-hook.mjs, scripts/lib/session.mjs, scripts/test/answer-first-lines.test.mjs, .claude/skills/, AGENTS.md, docs/pmaster/, docs/wiki/, docs/adr/, CHANGELOG.md -> verify: `node --test scripts/test/answer-first-lines.test.mjs` -> skill: pmx-run -> commit: feat: answers start with done or waiting, what to do, and whether the window can be closed
+
 ## Completed
 
 - [x] T-254 [scripts] (사용자 승인 2026-12-31) 자율 작업 보고서 맨 위에 "하실 일"을 둠: 최대 5줄(없으면 없음), 그다음 AI가 정한 것과 최종 점검. 작은 지적과 확인 못 함은 개수만 보이고 접음. 막혔다고 한 작업은 리더가 적은 까닭과 사람이 할 일을 보임(이슈 #229, #256) -> feature: report-todo-first -> files: scripts/lib/auto/report.mjs, scripts/lib/auto/text.mjs, scripts/lib/auto/prompts.mjs, scripts/test/report-todo-first.test.mjs, scripts/test/auto.test.mjs, scripts/test/auto-merged-early.test.mjs, scripts/test/auto-guard.test.mjs, scripts/test/auto-resume-record.test.mjs, docs/wiki/architecture/autonomous-sessions.md, docs/wiki/features/autonomous-work.md, CHANGELOG.md -> verify: `node --test scripts/test/report-todo-first.test.mjs` -> skill: pmx-run -> commit: feat: the autonomous work report starts with what the person has to do
