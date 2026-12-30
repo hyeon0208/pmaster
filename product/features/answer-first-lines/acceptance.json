@@ -1,0 +1,73 @@
+{
+  "feature": "answer-first-lines",
+  "items": [
+    {
+      "id": "answer-lines-prompt",
+      "description": "사람이 연 세션의 매 입력에서 단계 줄 끝에 마지막 답의 세 줄(끝났는지, 하실 일, 이 창)을 docsLanguage의 말로 시키는 글이 붙고, 출력은 한 줄 그대로다",
+      "steps": [
+        "ko·en·zh 프로젝트에서 stage-line hook에 보통 입력을 보내면 세 칸의 이름이 그 언어로 나온다",
+        "진행 중인 작업이 없을 때, 기획 중, 승인 뒤, 기능 없는 작업에서 모두 나온다",
+        "커밋하지 않은 변경이나 도는 명령이 있으면 닫아도 된다고 쓰지 말라는 말과, 간단한 질문의 답에는 쓰지 않는다는 말이 있다",
+        "출력은 한 줄이다",
+        "자율 작업 세션(PMX_AUTO_RUN)에는 붙지 않고 단계 줄만 나온다"
+      ],
+      "verify": "node --test --test-name-pattern '^answer-lines-prompt' scripts/test/answer-first-lines.test.mjs"
+    },
+    {
+      "id": "answer-lines-report",
+      "description": "pmx-run의 보고 절이 마지막 답을 같은 세 줄로 시작하라고 하고, 창에 대해 쓰기 전에 커밋하지 않은 변경과 도는 명령을 보게 한다",
+      "steps": [
+        "8절에 세 줄의 이름이 단계 줄과 같은 말로 있다",
+        "PR이 CI나 사람의 머지를 기다리는 때, 사람이 커밋 명령을 돌려야 하는 때(git.autoCommit false), 승인이나 답을 기다리거나 같은 실패로 멈춘 때는 끝났다고 쓰지 않고 기다린다고 쓰라는 말이 있다",
+        "PR이 기다리는 때의 하실 일은 필수가 아닌 것까지 모든 검사가 통과하면 머지하라는 것이다",
+        "커밋하지 않은 변경이나 도는 명령이 있으면 무엇이 남았는지 적으라는 말과 git status가 있다"
+      ],
+      "verify": "node --test --test-name-pattern '^answer-lines-report' scripts/test/answer-first-lines.test.mjs"
+    },
+    {
+      "id": "ci-not-awaited",
+      "description": "PR을 연 뒤에는 CI가 시작됐고 충돌이 없는지만 보고 기다린다는 답으로 마친다. CI가 통과해야 끝이라는 규칙은 그대로다",
+      "steps": [
+        "pmx-run 7절이 PR의 mergeable과 검사 목록을 보는 명령을 말하고, 창에서 CI가 끝나기를 기다리지 말라고 한다",
+        "아직 모르는 답이면 잠깐 뒤 다시 보되 횟수의 끝이 있고, 충돌이면 고치라고 한다",
+        "CI가 통과해야 끝이라는 말과 통과·실패 뒤에 할 일이 남아 있고, 뒤에 실패한 PR은 그 브랜치로 옮겨 실패 절차를 따르라고 한다",
+        "CI가 판정하는 프로젝트에서 반영 단계의 작업에 이어 하기를 하면, 안내가 모든 검사를 기다리라고 하지 않고 시작과 충돌을 보라고 한다"
+      ],
+      "verify": "node --test --test-name-pattern '^ci-not-awaited' scripts/test/answer-first-lines.test.mjs"
+    },
+    {
+      "id": "reviewers-not-asked",
+      "description": "pmx-run은 검토자 수를 묻지 않고 기본값으로 시작해 한 줄로 알리며, 사람이 말한 수가 있으면 그 수를 쓴다",
+      "steps": [
+        "1절에 검토자 수의 선택지가 없고, 묻지 말라는 말과 알리는 한 줄, 바꾸는 말이 있다",
+        "1절이 시키는 기본값의 기록 줄을 progress.md에 넣고 scripts/review를 돌리면 오류 없이 기본값의 인원이 나온다",
+        "그 뒤에 사람이 말한 수의 줄을 더하면 그 수가 나온다"
+      ],
+      "verify": "node --test --test-name-pattern '^reviewers-not-asked' scripts/test/answer-first-lines.test.mjs"
+    },
+    {
+      "id": "failed-pr-line",
+      "description": "PR을 쓰는 프로젝트에서 세션을 새로 열거나 이어 열면 CI가 실패한 내 PR이 번호, 제목, 브랜치, 실패한 검사 이름과 함께 한 줄로 보인다",
+      "steps": [
+        "가짜 gh가 실패, 통과, 도는 중인 PR을 돌려주면 실패한 것만 ko·en·zh 한 줄로 나온다. 취소, 시간 초과, 조치 필요, 옛 commit status의 오류도 실패이고, 다시 돌려 통과한 검사는 아니다",
+        "제목과 검사 이름의 줄바꿈과 제어 문자는 빠지고 길면 잘리며, PR이 셋을 넘으면 나머지는 수로 나온다. 모델에게 주는 글에는 지시가 아니라 자료라는 말이 붙는다",
+        "실패한 PR이 없거나 gh가 없거나 오류이거나 알 수 없는 글을 내면 아무 줄도 없다",
+        "gh가 답하지 않고 SIGTERM을 무시해도 5초에 끊겨 hook이 끝나고 다른 요약은 그대로 나온다",
+        "git.needPR이 false인 프로젝트, 자율 작업 세션, 압축과 /clear 뒤에는 gh를 부르지 않는다",
+        "도는 자율 작업의 auto/<실행 번호>/ 브랜치의 PR만 빼고, 다른 실행의 것은 보인다"
+      ],
+      "verify": "node --test --test-name-pattern '^failed-pr-line' scripts/test/answer-first-lines.test.mjs"
+    },
+    {
+      "id": "no-full-verify-where-ci-judges",
+      "description": "CI가 판정하는 프로젝트에서는 단계 줄과 스킬이 로컬 전체 scripts/verify를 시키지 않고, 그 밖의 프로젝트에서는 전처럼 VERIFIED까지 시킨다",
+      "steps": [
+        "CI가 판정하는 프로젝트의 단계 줄(기능 작업, 기능 없는 작업)은 완료 기준의 명령과 바뀐 곳의 테스트를 말하고 'loop until scripts/verify says VERIFIED'라고 하지 않는다",
+        "워크플로가 없는 프로젝트의 단계 줄은 'scripts/verify says VERIFIED'를 말한다",
+        "자율 작업의 리더는 실행기가 정한 것(PMX_AUTO_CI)을 따른다",
+        "fe-feat, verify, pmx-review 스킬과 AGENTS.md의 검증 절이 CI가 판정하는 경우를 따로 말한다"
+      ],
+      "verify": "node --test --test-name-pattern '^no-full-verify-where-ci-judges' scripts/test/answer-first-lines.test.mjs"
+    }
+  ]
+}

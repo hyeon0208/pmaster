@@ -29,9 +29,9 @@
 | PreToolUse | `guard.mjs` | 受保护路径、绕过流程、`git.autoCommit` / `git.autoPush` 关闭时的提交和推送、部署命令；自主工作中还有停止或删除不属于它自己的东西的 Docker 命令 | 是 |
 | PreToolUse | `plan-gate.mjs` | 进行中的功能没有批准记录时，`product/` 以外的代码修改；设计未获批或批准后有改动时，有界面的应用的代码修改 | 是 |
 | PreToolUse、PostToolUse | `docs-guard.mjs` | 所需文档未在本会话读过（或读后已变化）时阻止变更，是否读过由该会话自己的对话记录判断；写入索引所依据的文档时重建 `docs/wiki/index.md` | 是 |
-| UserPromptSubmit | `stage-line.mjs` | 根据记录（`status.mjs`）计算的进行中任务阶段，一行；直接回答 `/pmx-status`（任务列表，不经模型，用 `docsLanguage` 的文字）；遇到“接着做”（或“이어서 해줘”、“resume”）时附上继续的位置、已记录的批准和未提交的文件 | 仅在回答 `/pmx-status` 时 |
+| UserPromptSubmit | `stage-line.mjs` | 一行：根据记录（`status.mjs`）计算的进行中任务阶段，以及最后回答开头三行的提示（是否完成、您要做什么、窗口能否关闭）；直接回答 `/pmx-status`（任务列表，不经模型，用 `docsLanguage` 的文字）；遇到“接着做”（或“이어서 해줘”、“resume”）时附上继续的位置、已记录的批准和未提交的文件 | 仅在回答 `/pmx-status` 时 |
 | Stop | `stop-hook.mjs` | 任务处于 In Progress 时运行 `scripts/verify`，失败则阻止停止，最多 `maxIterations` 次 | 是 |
-| SessionStart | `skills-hook.mjs`、`docs-guard.mjs` | 技能集合变化时报告重复技能；显示进行中（或等待合入）的任务及其阶段和下一步；列出文档（每个一行；Wiki 只列出改代码前必须先读的页面），并提示按 `pmx-ask` 的方式回答提问 | 否 |
+| SessionStart | `skills-hook.mjs`、`docs-guard.mjs` | 技能集合变化时报告重复技能；显示进行中（或等待合入）的任务及其阶段和下一步；通过 pull request 工作的项目中，显示 CI 失败的本人 pull request（向 `gh` 查询，最多 5 秒；无法得知时不作说明）；列出文档（每个一行；Wiki 只列出改代码前必须先读的页面），并提示按 `pmx-ask` 的方式回答提问 | 否 |
 
 ## 在 Codex 中
 
@@ -113,9 +113,9 @@ verify 失败期间，Stop hook 阻止代理停止，最多 `maxIterations` 次�
 
 ## 代理与评审
 
-评审：在代理自己打开 pull request 的地方（`git.needPR`、`autoCommit`、`autoPush`），如果工作流有 `Verify (base checks)` 作业，则由 CI 判定：该作业与 pull request 自己的检查并行，用基准分支的 `scripts/verify` 和 `scripts/audit-run` 运行。此时没有本地完整验证；同一批审查者再看一遍修改后，`scripts/land --ci` 才打开 pull request。它不是必需检查，因此合理改变检查的变更仍可由人合并。其他地方，在 VERIFIED 和 `pmx-review` 步骤之后，`judge` 代理在干净的 worktree 中检出变更和基准分支，用基准分支的 `scripts/verify` 和 `scripts/audit-run` 运行，不信任作者的证据。未提交的工作会被复制进去，新标准只用标准和测试重跑。
+评审：在代理自己打开 pull request 的地方（`git.needPR`、`autoCommit`、`autoPush`），如果工作流有 `Verify (base checks)` 作业，则由 CI 判定：该作业与 pull request 自己的检查并行，用基准分支的 `scripts/verify` 和 `scripts/audit-run` 运行。此时没有本地完整验证；同一批审查者再看一遍修改后，`scripts/land --ci` 才打开 pull request。AI 不在窗口中等待 CI：只确认检查已开始、没有冲突，然后说明正在等待。它不是必需检查，因此合理改变检查的变更仍可由人合并。其他地方，在 VERIFIED 和 `pmx-review` 步骤之后，`judge` 代理在干净的 worktree 中检出变更和基准分支，用基准分支的 `scripts/verify` 和 `scripts/audit-run` 运行，不信任作者的证据。未提交的工作会被复制进去，新标准只用标准和测试重跑。
 
-评审（`pmx-review`、`scripts/review`）：同一个评审在批准前的计划（追问之前）和首次 VERIFIED 之后的代码（judge 之前）上运行。人可以在任务开始时设定一次评审者范围（`2-4`，或配置中的 `review.reviewers`），在范围内按工作规模选 1 到 5 名评审者。没有设定时由 1 名评审者评审，高风险的工作（决定或阻止合并的代码、登录、权限、支付、机密值、数据库）由 2 到 3 名评审。是否高风险由改动文件的路径或该功能 progress.md 中的 `risky:` 行判断；人设定的数字始终优先。每个视角（找问题、从零重来、目标与政策、规则与结构、安全与数据、测试、界面变更时的界面）都有人负责，每位评审者以专家角色评审，人数少时一人负责多个视角。高风险的工作由第二名评审者先看安全，安全不交给外部模型；只有两名评审者且其中一名是外部模型的代码评审，安全仍由第一名评审者 Claude 一并负责。一名评审者主看“如果今天从零开始”，给出替代方案，由主模型选择照旧、现在改或留给下一个任务。开启 `crossReview.enabled` 后，配置的模型在 gitleaks 扫描后占据席位；没有密钥、超出额度或出错的模型由 Claude 子代理代替，记录中写明原因，评审者不会为零。订阅 ChatGPT 的人也可以让自己的 Codex 担任一个席位：`scripts/review subscription` 生成问题，`pmx-run` 在任务开始时每个项目只问一次，回答“使用”之前不会向 OpenAI 发送任何内容。评审者互相看不到，由主模型逐条决定（不投票），记录在 `product/features/<slug>/cross-review.md`。规划阶段需要人决定的意见并入追问问题。自主工作对每个提交使用同样的范围和分配，其负责人用开始界面批准的范围进行计划评审；由本人的 Codex 担任席位时，开始画面会显示。在终端用 `scripts/pmx-config cross-review` 设置模型。
+评审（`pmx-review`、`scripts/review`）：同一个评审在批准前的计划（追问之前）和首次 VERIFIED 之后的代码（judge 之前）上运行。不会询问评审者人数。人可以说出范围（`검토 2-4`、“2-4 名评审者”），或在配置中设置 `review.reviewers`，在范围内按工作规模选 1 到 5 名评审者。没有设定时由 1 名评审者评审，高风险的工作（决定或阻止合并的代码、登录、权限、支付、机密值、数据库）由 2 到 3 名评审。是否高风险由改动文件的路径或该功能 progress.md 中的 `risky:` 行判断；人设定的数字始终优先。每个视角（找问题、从零重来、目标与政策、规则与结构、安全与数据、测试、界面变更时的界面）都有人负责，每位评审者以专家角色评审，人数少时一人负责多个视角。高风险的工作由第二名评审者先看安全，安全不交给外部模型；只有两名评审者且其中一名是外部模型的代码评审，安全仍由第一名评审者 Claude 一并负责。一名评审者主看“如果今天从零开始”，给出替代方案，由主模型选择照旧、现在改或留给下一个任务。开启 `crossReview.enabled` 后，配置的模型在 gitleaks 扫描后占据席位；没有密钥、超出额度或出错的模型由 Claude 子代理代替，记录中写明原因，评审者不会为零。订阅 ChatGPT 的人也可以让自己的 Codex 担任一个席位：`scripts/review subscription` 生成问题，`pmx-run` 在任务开始时每个项目只问一次，回答“使用”之前不会向 OpenAI 发送任何内容。评审者互相看不到，由主模型逐条决定（不投票），记录在 `product/features/<slug>/cross-review.md`。规划阶段需要人决定的意见并入追问问题。自主工作对每个提交使用同样的范围和分配，其负责人用开始界面批准的范围进行计划评审；由本人的 Codex 担任席位时，开始画面会显示。在终端用 `scripts/pmx-config cross-review` 设置模型。
 
 Self-correct：`scripts/verify` 把每次失败记录到主检出的 `.pmaster/mistakes.jsonl`，每个任务和失败签名一行（red 阶段、detached HEAD 和 CI 中不记录；INCONCLUSIVE 和不稳定的运行不算错误，但会记录 STOP）。同一签名在 `selfCorrect.threshold` 个不同任务中失败，或人提出要遵守的规则时，`pmx-correct` 技能（pmx-run 第 6 节，在功能提交和评审之后）把它变成检查或一行指导。新检查用 `scripts/prove-check` 证明（在基准上通过、仅有复现时通过、两者一起时失败）。受保护的变更保留为补丁，由人用 `! git apply` 应用；guard 阻止代理应用。该变更作为单独的 `chore(correct)` 提交落地，由评审再次检查。
 

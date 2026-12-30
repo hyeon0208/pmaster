@@ -165,6 +165,7 @@ test("pr-checks: passed, failed by name, still running or none, and a draft or a
   assert.match(line({ statusCheckRollup: [check("Verify", "SUCCESS"), check("Docs", "SKIPPED"), status("ci/other", "SUCCESS")] }), /passed/);
   const failed = line({ statusCheckRollup: [check("Verify", "FAILURE"), check("Lint", "", "IN_PROGRESS"), status("ci/other", "ERROR"), check("Docs", "SUCCESS")] });
   assert.match(failed, /failed \(Verify, ci\/other\)/);
+  assert.match(line({ statusCheckRollup: [{ ...check("Verify", "FAILURE"), startedAt: "2026-12-30T01:00:00Z" }, { ...check("Verify", "SUCCESS"), startedAt: "2026-12-30T02:00:00Z" }] }), /failed \(Verify\)/, "passing on a rerun does not hide the failure");
   const going = line({ statusCheckRollup: [check("Verify", "SUCCESS"), check("Lint", "", "QUEUED"), status("ci/other", "PENDING")] });
   assert.match(going, /running/);
   assert.doesNotMatch(going, /passed|failed/);

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The last answer now starts with three lines**: done, waiting or still running; what you have to do; whether the window can be closed. With uncommitted changes or a command still running it says what is left instead. The words are in your `docsLanguage`. This is guidance the AI gets with every prompt, not a check.
+  - After opening a pull request the AI no longer waits for CI in the window. It looks that the checks started and that nothing conflicts, and ends with "waiting". The work still counts as done only when CI passes.
+  - A new or resumed session names your open pull requests whose CI failed, in one line (`git.needPR` projects, with a logged-in `gh`). **No line does not mean all is well**: when GitHub does not answer in 5 seconds, nothing is said.
+  - Nobody is asked for the number of reviewers any more. Work starts with the default and says so in one line; say `검토 2-4` (or "2-4 reviewers") to change it.
+  - Where CI judges your pull requests, the stage line and the skills no longer tell the AI to run the full `scripts/verify` on your computer.
 - The report of `/pmx-auto` now starts with what you have to do: at most five lines, or "Nothing". What the AI decided and the final check come right after it, so they stay when a long report is cut at GitHub's limit.
   - For a task the AI called blocked, it shows the AI's reason and says that handing it over again as it is will be blocked the same way. Until now it only said to do it again.
   - Small findings and what was not checked are counted and folded.

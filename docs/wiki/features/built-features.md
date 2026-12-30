@@ -15,7 +15,7 @@ pmaster의 기능마다 무엇을, 왜 더했고, 무엇이 나왔나. 만든 �
 | self-correct (#4, #5) | 실수 기록, `scripts/mistakes due`, `pmx-correct`, `scripts/prove-check` | 같은 실수를 두 번 고치게 하면 안 된다 | 되풀이된 실수와 사람이 말한 규칙이 증명된 검사나 지침 한 줄이 된다 |
 | pmx-init (#6) | 마법사와 설치 프로그램 | 새 프로젝트에는 고른 스택과 스킬만 주고 hook은 켜 둔다 | 새 프로젝트는 첫 커밋부터 verify된다 |
 | pmx-adopt (#7) | `scripts/pmx-init --adopt` | 이미 있는 프로젝트도 다시 쓰지 않고 같은 검사가 필요하다 | `AGENTS.md`, `CLAUDE.md`, `.gitignore`에 줄을 더하기만 하고 기존 코드는 건드리지 않는다 |
-| fewer-interventions (#8, #9) | `mainLanding: pr`, `pmx-run`의 CI 기다리기 | 사람은 단계마다가 아니라 결과를 승인해야 한다 | 사람이 CI를 통과한 pull request를 머지할 때만 `main`이 움직인다. 뒤에 바뀜: 설정은 git-modes의 `git` 블록이 되었고, 사람이 켜고 시작한 [자율 작업](autonomous-work.md)은 스스로 머지한다 |
+| fewer-interventions (#8, #9) | `mainLanding: pr`, `pmx-run`의 CI 기다리기 | 사람은 단계마다가 아니라 결과를 승인해야 한다 | 사람이 CI를 통과한 pull request를 머지할 때만 `main`이 움직인다. 뒤에 바뀜: 설정은 git-modes의 `git` 블록이 되었고, 사람이 켜고 시작한 [자율 작업](autonomous-work.md)은 스스로 머지한다. 창에서 CI를 기다리지 않는다([0069](../../adr/0069-answers-say-done-and-ci-is-not-awaited.md)) |
 | oss-docs | 세 언어 문서, 더 엄격한 `check-docs`, 영어 규칙 파일, `check-private` | 공개하려면 누구나 따라 할 수 있는 문서가 있고 개인정보가 없어야 한다 | v1.0.0 |
 | reference-en (#11) | 레퍼런스 지침은 영어로, 한국어는 `*.ko.md`로 남김 | 한국 밖의 기여자도 관례를 읽는다 | `check-docs`가 `.ko.md`마다 영어 원본과 견준다. 뒤에 바뀜: ai-docs-english가 번역본을 없앴다 |
 | docker-terraform | `compose.yaml` + `compose.override.yaml`, Terraform 모듈과 환경 | 명령 하나로 앱 전체가 떠야 하고, 환경은 값만 달라야 한다 | 개발은 `docker compose up`, 배포는 `scripts/compose-deploy`. `infra/environments/dev/`와 `prod/` |
@@ -35,5 +35,6 @@ pmaster의 기능마다 무엇을, 왜 더했고, 무엇이 나왔나. 만든 �
 | wiki-in-services (T-141) | pmaster 사용법을 `docs/pmaster/`로 옮김(뭐라고 말하거나 치나를 적은 `README.md`와 설정 문서의 번역을 더함), `/pmx-wiki start`, 업데이트의 옮기기와 알림, `docs/adr/0061` | 서비스의 `docs/`에 pmaster 설명이 섞여 있었고, 연결한 프로젝트에는 사용법이 거의 없었으며, 이미 있는 서비스의 위키는 비어 있었다 | 모든 프로젝트가 사용법을 자기 언어 하나로 받고, 질문은 두 곳을 나눠 찾는다. 첫 페이지는 사람이 목록에서 고른 것만 쓴다 |
 | wiki-task-end (T-135) | `scripts/lib/verify/wiki-record.mjs`, `task:` 줄의 작업 종류, `progress.md`의 `wiki:` 줄, `docs/adr/0065` | 문서를 고치라는 지침은 있었지만 빠뜨려도 아무도 몰랐고, 위키가 낡으면 질문에 틀린 답을 한다 | 끝난 기능·버그 작업에 고친 페이지나 이유가 없으면 verify가 실패한다. 종류를 적지 않은 작업은 알리기만 한다 |
 | wiki-lint (T-136) | `scripts/lib/wiki-check.mjs`, `/pmx-wiki check`, `check:docs`의 위키 링크 검사, 페이지 끝의 "코드와 견줌" 줄, `docs/adr/0066` | 작업을 끝낼 때만 보면 이미 어긋난 페이지와 아무도 쓰지 않은 주제를 찾지 못한다 | 사람이 부르면 서로 다른 내용, 낡았을 수 있는 페이지, 끊어진 링크, 없는 주제를 보여 주고 고른 것만 고친다. 끊어진 링크는 PR에서 막힌다 |
+| answer-first-lines (T-261) | 매 입력의 단계 줄과 `pmx-run` 8절의 첫 세 줄, 세션 시작의 실패한 PR 줄, `docs/adr/0069` | 일이 끝났는지, 창을 닫아도 되는지를 사람이 다시 묻는 일이 잦았다 | 마지막 답이 상태, 할 일, 창으로 시작하도록 안내한다. PR을 연 뒤 CI를 기다리지 않고, 검토자 수를 묻지 않는다 |
 
 원본: `docs/project/features.md`(영어. 2026-12-26에 한국어로 옮김)

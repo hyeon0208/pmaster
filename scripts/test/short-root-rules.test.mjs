@@ -29,7 +29,7 @@ const RULE_WORDS = [
 const RUN_SECTIONS = ["0. Read the setup", "1. Branch and task", "Split work and open sessions", "Resume", "2. Procedure by type", "3. Loop until VERIFIED", "4. Finish the change", "5. Independent verdict", "6. Self-correct", "7. Land", "When a person corrects you", "8. Report"];
 const RUN_WORDS = [
   // lines of progress.md and TASKS.md, read by scripts
-  "- <date> task: <task id> (feature|bug|refactor|other)", "- <date> reviewers: <range> (by <person>)", "- <date> reviewers: default (by <person>)", "- <date> risky: <why>", "- <date> approved: acceptance (bug, <n> items) by <person>",
+  "- <date> task: <task id> (feature|bug|refactor|other)", "- <date> reviewers: <range> (by <person>)", "- <date> reviewers: default (by pmx-run)", "- <date> risky: <why>", "- <date> approved: acceptance (bug, <n> items) by <person>",
   "- <date> wiki: <page>, <page>", "- <date> wiki: none, <", "- <date> re-review: <CLEAR|OPEN> (<key>)", "- <date> judge: <VERIFIED|NOT VERIFIED|INCONCLUSIVE> (<that key>)", "- <date> approval: <what was approved>", "- <date> self-correct: skipped", "-> feature: <slug>", "-> depends:", "-> files:",
   // commands
   "git switch -c feat/<task-number>-<name>", "scripts/review subscription", "scripts/pmx-session plan <task...>", "scripts/pmx-session open <task> --model <your model id>", "scripts/pmx-session results", "scripts/pmx-session prs", "scripts/pmx-status resume", "scripts/pmx-status judge-key <feature>",

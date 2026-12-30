@@ -14,6 +14,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { appsOf, designFolder, isListed, ownerOf, place } from "./apps.mjs";
 import { gitConfig } from "./git-config.mjs";
+import { prChecks } from "./status.mjs";
 import { clip, conflicts, dependsOrder, needed, readTasks } from "./task-records.mjs";
 import { resolveBase } from "./verify/git.mjs";
 
@@ -288,11 +289,11 @@ function pullRequests(root, base, state, fields = []) {
   return JSON.parse(r.stdout).map((pr) => ({ ...pr, task: taskOf(pr.headRefName) }));
 }
 
-// GitHub's check runs (status, conclusion) and commit statuses (state) in a few words. A failure counts at once.
+// The checks of a pull request in a few words. A failure counts at once.
 function checksText(rollup) {
-  const all = (rollup ?? []).map((c) => ({ name: clip(c.name ?? c.context, 60), state: c.status && c.status !== "COMPLETED" ? "PENDING" : c.conclusion || c.state }));
-  const going = all.filter((c) => ["PENDING", "EXPECTED"].includes(c.state));
-  const failed = all.filter((c) => !going.includes(c) && !["SUCCESS", "SKIPPED", "NEUTRAL"].includes(c.state));
+  const all = prChecks(rollup);
+  const going = all.filter((c) => c.going);
+  const failed = all.filter((c) => c.failed);
   if (failed.length) return `failed (${failed.map((c) => c.name).join(", ")})`;
   if (going.length) return `running (${going.length} of ${all.length} not finished)`;
   return all.length ? `passed (${all.length})` : "none reported";
