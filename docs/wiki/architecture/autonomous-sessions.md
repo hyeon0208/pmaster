@@ -78,4 +78,4 @@ paths:
 - 로그인 없는 git(T-093)은 이 컴퓨터의 임시 서버와 가짜 `ssh`·`gh`·`claude`로 확인했다. 실제 GitHub, macOS 키체인, Windows의 로그인 도우미, git-lfs, 실제 `claude`(플러그인을 git으로 받는 것 포함), 실제 밤샘 실행에서는 보지 않았다.
 - Windows의 잠자기 막기는 시험하지 않았다. 사용 한도에 실제로 걸렸을 때의 신호도 아직 본 적이 없다.
 
-원본: `docs/topics/autonomous-work.md`(상태 파일의 작업 폴더, 머지 판정의 세션 규칙, 의존성 설치, 고정 검사의 로그, 알려진 한계. 2026-12-26에 옮김), `product/features/long-prompt/`의 기획서(커밋 4c45bbb2), `product/features/stop-cuts-reviewers/`의 기획서(커밋 62378134)
+원본: `docs/topics/autonomous-work.md`(상태 파일의 작업 폴더, 머지 판정의 세션 규칙, 의존성 설치, 고정 검사의 로그, 알려진 한계. 2026-12-26에 옮김), `product/features/long-prompt/`의 기획서(커밋 4c45bbb2), `product/features/stop-cuts-reviewers/`의 기획서(커밋 62378134), `product/features/frozen-check-logs/`의 기획서와 검토 기록(커밋 ee95272a), `product/features/auto-guard/`의 진행 기록

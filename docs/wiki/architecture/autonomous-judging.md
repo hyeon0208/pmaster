@@ -70,4 +70,4 @@ paths:
 - 공개 이슈에서 지우는 것은 알려진 폴더뿐이다. 리더가 경로 없이 적은 폴더 이름과, 저장소와 홈 밖의 경로는 남는다. 이 컴퓨터에 이제 없는 경로를 따옴표 없이 적었고 그 이름에 쉼표와 빈칸, 쌍점, 따옴표가 있으면 그 뒤가 남는다.
 - 저장소를 따로 만드는 시간은 크기에 따라 는다. 이 저장소는 0.2초, 200MB짜리는 17.5초였고 한 회차에 세 번까지 만든다. 만드는 동안은 정지도 기다린다. 받은 것을 다시 쓰면 빨라지지만 지키는 것이 약해져 하지 않는다.
 
-원본: `docs/topics/autonomous-work.md`(머지 판정의 "따로 만든 저장소에서 판정하기", "진짜 커밋 읽기", 알려진 한계. 2026-12-26에 옮김), `product/features/local-review-real/`의 기획서와 검토 기록(커밋 62378134)
+원본: `docs/topics/autonomous-work.md`(머지 판정의 "따로 만든 저장소에서 판정하기", "진짜 커밋 읽기", 알려진 한계. 2026-12-26에 옮김), `product/features/local-review-real/`의 기획서와 검토 기록(커밋 62378134), `product/features/frozen-package-json/`, `product/features/frozen-settings-writable/`의 기획서와 검토 기록(커밋 ee95272a)

@@ -62,6 +62,7 @@
 
 ## 결정 요약 (decisions/)
 
+- [자율 작업의 판정과 재개에 관한 결정](decisions/autonomous-judging.md): 자율 작업의 막힘, 완료 기준, 고정 검사, 먼저 머지된 PR, 재개, 최종 점검에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [자율 작업에 관한 결정](decisions/autonomous-work.md): 자율 작업(/pmx-auto)에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [guard에 관한 결정](decisions/guard.md): guard와 보호 파일 허락 창에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나, 아직 정하지 않은 것
 - [리뷰에 관한 결정](decisions/review.md): 리뷰와 검토자(단계, 인원, 자리, 구독 중인 Codex, 답을 세는 법, 지적을 남기고 닫는 법)에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
@@ -69,6 +70,7 @@
 
 ## 배운 점 (lessons/)
 
+- [자율 작업의 판정과 재개에서 배운 점](lessons/autonomous-judging.md): 자율 작업의 판정, 머지, 재개를 만들며 겪은 문제와 원인, 잰 수, 이 코드를 고칠 때와 시험을 쓸 때 지킬 것
 - [자율 작업에서 배운 점](lessons/autonomous-work.md): 자율 작업(/pmx-auto)에서 겪은 문제, 원인, 그래서 바꾼 것
 - [guard를 고치며 배운 점](lessons/guard.md): guard를 고치며 겪은 문제와 원인, 고칠 때마다 풀린 것과 잘못 막은 것을 재는 법
 - [리뷰를 만들며 배운 점](lessons/review.md): 리뷰와 검토자를 만들며 겪은 문제와 원인, 잰 수, 검토 코드를 고칠 때와 시험을 쓸 때 지킬 것
