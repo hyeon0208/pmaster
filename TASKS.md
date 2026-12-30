@@ -52,6 +52,8 @@
 
 ## In Progress
 
+- [ ] T-264 [scripts] 대화가 압축돼도 절차를 잃지 않게 함. 대화가 압축되면 파일로 읽은 스킬은 다시 붙지 않아, 자율 작업의 압축 16번 가운데 10번은 절차를 다시 읽지 않고 커밋까지 갔음. 리더가 pmx-run을 Skill 도구로 부르게 하고, 압축 뒤에 나오는 안내에 지금 단계와 다시 읽을 파일을 한 줄로 더함 -> feature: after-compaction -> files: scripts/lib/status.mjs, scripts/lib/skills-hook.mjs, scripts/lib/auto/prompts.mjs, scripts/test/after-compaction.test.mjs, docs/wiki/architecture/status-and-resume.md, docs/wiki/architecture/autonomous-sessions.md, docs/pmaster/, CHANGELOG.md -> verify: `node --test scripts/test/after-compaction.test.mjs` -> skill: pmx-run -> commit: feat: the procedure survives a compacted conversation
+
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
 ## Completed
