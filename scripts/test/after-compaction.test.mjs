@@ -45,6 +45,7 @@ function project({ branch = "feat/T-001-cart", now = [task("T-001", "cart")], do
   git(root, "init", "-q", "-b", "main");
   write(root, "workflow.config.json", JSON.stringify({ design: "none", docsLanguage: "ko", git: {} }));
   write(root, ".gitignore", ".auto-home/\n.pmaster/\n");
+  for (const s of ["pmx-plan", "pmx-tdd"]) write(root, `.claude/skills/${s}/SKILL.md`, `# ${s}\n`);
   write(root, "TASKS.md", tasks(open, [landed]));
   write(root, "product/features/login/progress.md", "# login\n");
   git(root, "add", "-A");

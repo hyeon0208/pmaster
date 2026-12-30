@@ -13,3 +13,11 @@ T-264: 대화가 압축돼도 절차를 잃지 않게 함.
 - 2026-12-31 review: plan 2 reviewers, 12 findings (11 fixed)
 - 2026-12-31 approved: intent and acceptance (4 items) by 자율 작업
 - 2026-12-31 red: 네 항목(테스트 13개) 모두 실패
+- 2026-12-31 구현 → 기준 4개 통과 (human interventions: 0, none)
+- 2026-12-31 테스트 고침: 시험용 프로젝트에 단계 스킬 파일을 만들어 둠. 없는 스킬 파일은 줄에 적지 않게 해서, 파일이 없으면 이름이 나오지 않음. 단언은 그대로임
+- 2026-12-31 wiki: docs/wiki/architecture/status-and-resume.md, docs/wiki/architecture/autonomous-sessions.md, docs/wiki/features/built-features.md
+- 2026-12-31 확인 못 함: 실제로 압축된 대화에서 모델이 이 줄을 보고 pmx-run을 다시 부르는지, 다시 부르면 전문이 오는지. 자율 작업 안에서는 실제 `claude`를 띄울 수 없어 hook의 출력만 봄
+- 2026-12-31 확인 못 함: 다시 붙는 스킬이 앞 5,000토큰까지라는 것. 공식 문서를 요약으로 읽었고, 이 컴퓨터의 기록에는 전문이 남아 있음
+- 2026-12-31 확인 못 함: 중국어 글의 원어민 확인, Codex에서 압축 뒤 hook이 `source: compact`를 받는지
+- 2026-12-31 남긴 것: 매 입력의 단계 줄(`stage-line.mjs`)은 리더에게도 코드 검토와 판정 단계를 말함. 전부터 있던 것이고, 리더는 첫 글의 규칙을 따름. 문서 목록 hook의 글은 1만 자를 넘어 뒷부분이 모델에게 보이지 않음
+- 2026-12-31 self-correct: nothing due
