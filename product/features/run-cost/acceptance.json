@@ -1,0 +1,47 @@
+{
+  "feature": "run-cost",
+  "kind": "bug",
+  "items": [
+    {
+      "id": "session-counted-once",
+      "description": "이어서 한 세션의 누적 금액을 한 번만 센다",
+      "steps": [
+        "가짜 claude로 실제 실행기를 돌림. 리더의 첫 세션이 누적 10달러를, 치명적 지적을 고치려고 같은 세션을 이어서 한 뒤 14달러를 알리면 이 컴퓨터의 보고서에서 그 작업의 리더 몫은 24달러가 아니라 14달러임",
+        "한 세션이 10달러를 알린 뒤 쉬었다 이어 한 부름이 0달러를 알리거나 금액을 알리지 않거나 4달러를 알리면 10달러 그대로임",
+        "실행이 멈췄다가 재개돼도 앞의 금액이 남고 두 번 세지 않음",
+        "새 세션으로 다시 한 작업은 두 세션의 금액을 더함"
+      ],
+      "verify": "node --test --test-name-pattern '^session-counted-once:' scripts/test/run-cost.test.mjs"
+    },
+    {
+      "id": "reviewers-counted",
+      "description": "검토자와 최종 점검의 비용도 센다",
+      "steps": [
+        "작업을 검토한 검토자 세션마다의 금액이 그 작업의 금액에 더해짐. 답의 형식이 틀려 세지 않은 검토자와 그 자리를 다시 맡은 검토자의 금액도 더해짐",
+        "최종 점검의 검토자 금액은 최종 점검의 금액으로 따로 나옴"
+      ],
+      "verify": "node --test --test-name-pattern '^reviewers-counted:' scripts/test/run-cost.test.mjs"
+    },
+    {
+      "id": "cost-line",
+      "description": "보고서 맨 위에 비용 한 줄이 있다",
+      "steps": [
+        "개수 줄 다음, 첫 `##` 제목 앞에 합계와 작업마다의 금액, 최종 점검의 금액이 한 줄로 나옴. 한국어, 영어, 중국어 모두",
+        "추정이라는 말과 세지 않은 것(바깥 모델, 결정 의견)이 그 줄에 있음",
+        "답을 받았는데 금액을 다 알지 못하는 세션이 있으면 그 개수가 그 줄에 있음",
+        "금액을 아는 세션이 없으면 줄이 없고, 옛 실행의 잘못 더한 값은 보이지 않음"
+      ],
+      "verify": "node --test --test-name-pattern '^cost-line:' scripts/test/run-cost.test.mjs"
+    },
+    {
+      "id": "no-public-amount",
+      "description": "공개 저장소의 이슈에는 금액이 없다",
+      "steps": [
+        "공개 저장소의 이슈 제목과 글에는 금액이 하나도 없고, 비용은 이 컴퓨터의 보고서에 있다는 말이 같은 자리에 있음. 한국어, 영어, 중국어 모두",
+        "GitHub가 공개 여부를 답하지 않거나 INTERNAL이라고 답해도 같음",
+        "같은 실행의 이 컴퓨터 보고서와 비공개 저장소의 이슈에는 금액이 있음"
+      ],
+      "verify": "node --test --test-name-pattern '^no-public-amount:' scripts/test/run-cost.test.mjs"
+    }
+  ]
+}

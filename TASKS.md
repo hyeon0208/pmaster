@@ -54,6 +54,8 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-264 [scripts] 자율 작업의 비용을 바로 세기. 이어서 한 세션이 알리는 누적 금액을 실행기가 부를 때마다 또 더해 작업의 비용이 몇 배로 적힘(T-216은 다시 센 값의 약 5배). 세션마다 가장 큰 누적 금액만 세고 보고서에 한 줄로 실음 -> feature: run-cost -> files: scripts/lib/auto/claude.mjs, scripts/lib/auto/main.mjs, scripts/lib/auto/review.mjs, scripts/lib/auto/report.mjs, scripts/lib/auto/text.mjs, scripts/test/run-cost.test.mjs, docs/wiki/, CHANGELOG.md -> verify: `node --test scripts/test/run-cost.test.mjs` -> skill: pmx-run -> commit: fix: a resumed session's cost is counted once and shown in the report
+
 ## Completed
 
 - [x] T-248 [docs] (사용자 요청 2026-12-25) 서비스 위키: 끝난 기획서 옮기기, 자율 작업의 git, 세션, 함께 만들기. 방법과 나눈 표: `product/features/wiki-finished-plans/intent.md`. -> depends: T-143 -> feature: wiki-plans-auto-git -> files: product/features/git-change-noticed/, product/features/git-replace/, product/features/shared-git-restore/, product/features/shared-git-state/, product/features/leader-no-git-login/, product/features/split-work/, product/features/split-work-run/, product/features/tasks-md-conflict/, product/features/session-leftovers/, product/features/cut-off-wait/, product/features/fetch-advice-in-session/, docs/wiki/, docs/adr/, scripts/test/wiki-finished-plans.test.mjs -> verify: `scripts/verify` -> skill: pmx-run -> commit: docs: finished plans in the wiki (auto-git)
