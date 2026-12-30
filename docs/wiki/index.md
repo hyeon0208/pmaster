@@ -41,6 +41,7 @@
 - [GitHub에 올리고 규칙 걸기](architecture/github-setup.md): scripts/pmx-config github가 GitHub 저장소를 만들고 main을 올리고 보호 규칙을 거는 법: 상태마다 하는 일, 규칙을 바꾸는 때, AI를 막는 것
 - [guard가 명령을 읽는 법](architecture/guard-commands.md): guard가 명령을 읽는 법: 막는 자리, 세 번 읽기, 묶음과 주석, 다른 명령을 실행하는 도구, 패키지 관리자, 시간 한도, 읽지 못하는 것
 - [guard가 배포와 패치를 읽는 법](architecture/guard-deploys-and-patches.md): guard가 배포·게시 명령과 패치를 읽는 법: 막는 도구와 통과하는 꼴, 옵션을 두 가지로 읽기, 패치가 쓰는 폴더와 파일, 읽을 수 없는 패치
+- [자율 작업과 도커](architecture/guard-docker.md): 자율 작업 세션이 도커로 멈추거나 지울 수 있는 것: 자기 이름, 막는 명령, compose, scripts/dev-up, 지키지 못하는 것
 - [새 버전 가져오기의 안전장치](architecture/pmx-update-safety.md): pmaster 새 버전을 가져올 때의 안전장치: 태그 서명 확인, 약해지는 변경, 누가 반영하나, 준비 worktree의 보호, 원본의 자리
 - [pmaster 새 버전 가져오기(pmx-update)](architecture/pmx-update.md): 연결한 프로젝트가 pmaster 새 버전을 가져오는 법(/pmx-update): 흐름, 파일 종류마다 하는 일, 설치 기록, 기준 내용, 새 버전 알림
 - [보호 파일 변경 허락 창](architecture/protected-approval.md): AI가 보호 파일을 고칠 때 Claude Code 허락 창으로 묻는 법, 늘 막는 것, 보호 경로의 표와 ⚠ 목록
@@ -137,6 +138,7 @@
 | [0065 끝난 기능·버그 작업은 고친 위키 페이지나 이유를 기록하고, scripts/verify가 검사한다](../adr/0065-finished-tasks-record-their-wiki-pages.md) | Read when you wonder why scripts/verify, not check:docs, asks a finished feature or bug for its wiki line, why a task line without a kind is only a note, or want to accept other places or judge the reason. |
 | [0066 위키 점검은 명령이 세고 AI가 견주며, 끊어진 링크만 막는다](../adr/0066-wiki-check-counts-and-ai-compares.md) | Read when you wonder why a broken wiki link fails check:docs while a stale page is only listed, why a page carries a "compared with the code" line with a commit of the base branch, or want to run the wiki check by itself. |
 | [0067 Codex도 같은 검사를 거치고, Claude에는 사람이 켠 뒤에만 코드를 보낸다](../adr/0067-codex-runs-the-same-checks.md) | Read when you wonder why Codex goes through the same guard and plan gate, why an edit it would have to ask about is blocked, why verify refuses in a Codex session without a trace, or why Claude reviews there only after a person turns it on. |
+| [0068 자율 작업은 자기 이름의 컨테이너만 멈추고 지운다](../adr/0068-autonomous-work-stops-only-its-own-containers.md) | Read when you wonder why autonomous work may stop or delete Docker containers only by a name with its folder's hash, why compose up without that name is blocked too, or why commands inside scripts and data in volumes are not covered. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

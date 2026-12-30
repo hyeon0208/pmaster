@@ -4,6 +4,7 @@
 // This is the first layer only. It parses commands, so code that writes files itself (node -e, python -c, a script
 // file) gets through; pre-push, CODEOWNERS, branch protection and CI are the layers that enforce.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -1330,6 +1331,72 @@ function deployBlock(bin, args) {
   return null;
 }
 
+// docker-stop-guard (T-260, docs/adr/0068): other services, with their databases, may run on the computer of autonomous work, so its sessions
+// stop and delete only what has their own name. The words are those of Docker's reference: DOCKER_NAMED take names, and
+// nobody can tell whose the rest is. up, create, run and watch replace the running containers of a project with that name.
+const DOCKER_NAMED = ["stop|kill|rm|rmi|restart|pause|rename", "container stop|kill|rm|remove|restart|pause|rename", "image|volume|network rm|remove", "network disconnect"];
+const DOCKER_SHARED = ["container|image|volume|network|system|builder|buildx prune", "stack|service|node|secret|config|plugin|buildx rm|remove", "stack down|deploy|up", "service scale|update|rollback", "node update", "swarm leave", "plugin disable", "desktop stop|restart"];
+const COMPOSE_CHANGES = "compose down|stop|kill|rm|restart|pause|scale|up|create|run|watch";
+const DOCKER_VALUED = /^(-t|-s|--(time|timeout|signal))$/; // of stop, restart and kill
+// The options before the command of docker and of compose that take a value, so that $CMD is told from -f $FILE.
+const DOCKER_OPTION = /^(-[cHlfp]|--(config|context|host|log-level|tlscacert|tlscert|tlskey|ansi|env-file|file|parallel|profile|progress|project-directory|project-name))$/;
+const dockerCommand = (words) => words.findIndex((word, i) => !word.startsWith("-") && !DOCKER_OPTION.test(words[i - 1] ?? ""));
+const unread = (words) => /[$`]/.test(words[dockerCommand(words)] ?? "");
+
+// The name scripts/dev-up gives what it starts in this session's folder: as it is for a container, in lower case for compose.
+function dockerNames(ctx) {
+  const suffix = process.env.PMX_NAME_SUFFIX || createHash("sha1").update(realish(ctx.root)).digest("hex").slice(0, 8);
+  const name = `pmx-${path.basename(ctx.root)}-${suffix}`;
+  return { name, project: name.toLowerCase().replace(/[^a-z0-9_-]/g, "-") };
+}
+
+function stopsDocker(bin, args, ctx) {
+  const said = args.join(" ");
+  if (/docker/i.test(said)) {
+    if (/^(killall|pkill)$/.test(bin) || (bin === "osascript" && /\bquit\b/i.test(said))) return bin;
+    if (/^(systemctl|launchctl|service)$/.test(bin) && args.some((a) => /^(stop|restart|try-restart|kill|disable|mask|bootout|unload|remove|kickstart)$/.test(a))) return bin;
+  }
+  const words = bin === "docker-compose" ? ["compose", ...args] : bin === "docker" ? args : null;
+  if (!words) return null;
+  const first = dockerCommand(words);
+  if (unread(words) || (words[first] === "compose" && unread(words.slice(first + 1)))) return "docker with a command the guard cannot read";
+  const shared = DOCKER_SHARED.map((wanted) => saidWords("docker", words, wanted)).find(Boolean);
+  if (shared) return `docker ${shared}`;
+  const { name, project } = dockerNames(ctx);
+  const isOwn = (word) => [name, project].some((own) => word === own || (word.startsWith(own) && /^[-_:][\w.:-]*$/.test(word.slice(own.length))));
+  const change = saidWords("docker", words, COMPOSE_CHANGES);
+  if (change) {
+    const at = words.indexOf(change.split(" ")[1]);
+    const given = words.slice(0, at).flatMap((word, i) => { const m = /^(?:-p=?|--project-name(?:=|$))([\s\S]*)$/.exec(word); return m ? [m[1] || words[i + 1]] : []; });
+    const deletesMore = change === "compose down" && words.slice(at).some((a) => /^(-[a-z]*v|--(volumes|rmi)\b)/.test(a));
+    return given.length && given.every(isOwn) && !deletesMore ? null : `docker ${change}${deletesMore ? " with -v or --rmi" : ""}`;
+  }
+  const named = DOCKER_NAMED.map((wanted) => saidWords("docker", words, wanted)).find(Boolean);
+  if (!named) return null;
+  // From the first place its last word stands: a word too many only blocks more.
+  const names = words.slice(words.indexOf(named.split(" ").at(-1)) + 1).filter((a, i, rest) => !a.startsWith("-") && !DOCKER_VALUED.test(rest[i - 1] ?? ""));
+  return names.length && names.every(isOwn) ? null : `docker ${named}`;
+}
+
+// scripts/compose-deploy starts the project without a name of the session, and scripts/dev-up works in the folder it is given or is in.
+function startsElsewhere(bin, args, ctx) {
+  const [script, ...rest] = /^(bash|sh|zsh|dash|ksh)$/.test(path.basename(bin)) ? args.filter((a, i) => i > 0 || !a.startsWith("-")) : [bin, ...args];
+  const tool = path.basename(script ?? "");
+  if (tool === "compose-deploy") return tool;
+  if (tool !== "dev-up") return null;
+  const at = rest.indexOf("--root");
+  const folder = at >= 0 ? absPath(rest[at + 1] ?? ".", ctx) : path.join(path.dirname(absPath(script, ctx)), "..");
+  return inside(realish(ctx.root), realish(folder)) ? null : `${tool} for another folder`;
+}
+
+function dockerBlock([bin, ...args], ctx) {
+  const what = stopsDocker(path.basename(bin), args, ctx) ?? startsElsewhere(bin, args, ctx);
+  if (!what) return null;
+  const { name, project } = dockerNames(ctx);
+  return `${what} may stop or delete what other services on this computer use. Autonomous work stops and deletes only its own containers, volumes and networks, and those are named ${project}: start test servers with scripts/dev-up, docker compose -p ${project} up or docker run --name ${name}-<name>, `
+    + `and remove them with scripts/dev-up --down, docker compose -p ${project} down, docker rm -f ${name}-<name> or docker volume rm ${project}_<volume>. Leave anything else as it is, do not empty it another way, and write it in progress.md`;
+}
+
 const WRITES_THERE = new Set(["mkdir", "curl", "wget", "npm", "npx", "pnpm", "yarn"]);
 
 // The places find starts from, as written before its expression.
@@ -1506,6 +1573,8 @@ function checkSegment(words, ctx, depth) {
   const auto = checkAuto(bin, args, ctx);
   if (auto) return auto;
   if (inlineCode(bin, args).some((code) => SAVES_ANSWER.test(code))) return PERSON_LEVEL;
+  const docker = ctx.auto ? dockerBlock(w, ctx) : null;
+  if (docker) return docker;
   const code = envCodeBlock(bin, args) ?? (ctx.codex ? codexShellBlock(bin, args, ctx) : null);
   if (code) return code;
   if (/^(bash|sh|zsh|dash|ksh)$/.test(bin)) {
@@ -1756,7 +1825,7 @@ export function contextFor(input) {
   // staging worktree (`<project>-pmx-update-<version>`, written by the update script) keeps them until the person
   // commits (T-018). Other worktrees (pmx-correct's and the judge's scratch copies, parallel task folders) stay open.
   const others = othersOf(root);
-  const ctx = { root, cwd: input.cwd || root, cfg, transcript: input.transcript_path, others: process.env.PMX_AUTO_RUN ? others : others.filter(isUpdateStaging) };
+  const ctx = { root, cwd: input.cwd || root, cfg, auto: Boolean(process.env.PMX_AUTO_RUN), transcript: input.transcript_path, others: process.env.PMX_AUTO_RUN ? others : others.filter(isUpdateStaging) };
   if (process.env.PMX_AUTO_RUN) {
     ctx.run = runFolder(root, process.env.PMX_AUTO_RUN);
     let grant; // looked up once, and only when a protected path comes up

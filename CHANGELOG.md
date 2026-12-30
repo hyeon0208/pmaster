@@ -4,6 +4,10 @@
 
 - New and newly connected projects no longer get the empty `docs/topics/` folder. Docs go in the service wiki, `docs/wiki/`.
   - A project that has the folder keeps it, and its topic docs are read and checked as before. Once you have moved them all, delete the folder: an update does not ask about it or bring it back.
+- **Autonomous work no longer stops or deletes other services' Docker containers.** Its sessions may stop and delete only containers, volumes, images and networks named after their own work folder, as `scripts/dev-up` names them. `prune`, turning Docker off and `docker compose down -v` are blocked. Sessions you open yourself work as before.
+  - `docker compose up` needs that name too, because it replaces running containers of a project with the same name. The block tells the AI which name to use.
+  - It reads commands only. A `docker` command inside a script, and commands that change the data in a volume, still get through: **back up a database you cannot lose, or run autonomous work on another computer.**
+  - `scripts/dev-up --down` in a worktree where nothing was started no longer ends whatever listens on port 8080.
 - The rules every session reads are shorter: `AGENTS.md` by a fifth and the `pmx-run` skill by a tenth. No rule went away. What left is how a check works inside, history, and things said twice.
   - `AGENTS.md` no longer names decision records and installer files that only pmaster itself has. In your project those names led nowhere.
   - An update changes both files. **An `AGENTS.md` you edited yourself keeps its old text until you pick `new` or `merge` for it.**
