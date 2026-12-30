@@ -36,25 +36,26 @@
 | `review-unify-rest/intent.md` | 39-43 | 승인 범위를 읽는 곳, 멈추는 글 | `docs/wiki/architecture/autonomous-review.md`의 "몇 명이 무엇을 보나", `docs/wiki/architecture/review.md`의 "몇 명이 보나" |
 | `review-unify-rest/intent.md` | 44-46 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이거나 코드만 되돌리면 된다는 말뿐임 |
 | `subscription-reviewers/intent.md` | 1-7 | 제목, 승인, 요청 | `docs/wiki/decisions/review.md`의 "구독 중인 Codex" |
-| `subscription-reviewers/intent.md` | 8-31 | 한 장 요약, 결정표 | `docs/wiki/architecture/subscribed-codex.md`, `docs/adr/0021`. 검토의 지적 수는 옮기지 않음: 그 검토의 기록일 뿐임 |
+| `subscription-reviewers/intent.md` | 8-31 | 한 장 요약, 결정표 | `docs/wiki/architecture/subscribed-codex.md`, `docs/wiki/decisions/review.md`의 "구독 중인 Codex", `docs/adr/0021`. 검토의 지적 수는 옮기지 않음: 그 검토의 기록일 뿐임 |
 | `subscription-reviewers/intent.md` | 32-34 | 묻기 | `docs/wiki/architecture/subscribed-codex.md`의 "묻기" |
 | `subscription-reviewers/intent.md` | 35-35 | 저장 | `docs/wiki/architecture/subscribed-codex.md`의 "저장" |
 | `subscription-reviewers/intent.md` | 36-37 | 쓰기, 바꾸기 | `docs/wiki/architecture/subscribed-codex.md`의 "자리와 부르기"와 "묻기" |
 | `subscription-reviewers/intent.md` | 38-38 | 자율 작업 | `docs/wiki/architecture/autonomous-review.md`의 "구독 중인 Codex" |
 | `subscription-reviewers/intent.md` | 39-40 | 읽기 제한 | `docs/wiki/architecture/subscribed-codex.md`의 "읽을 수 있는 곳", `docs/adr/0021` |
 | `subscription-reviewers/intent.md` | 41-53 | 질문 글 | `docs/wiki/architecture/subscribed-codex.md`의 "보내는 것과 학습"(내용). 글 그대로는 옮기지 않음: 코드에 있고 테스트가 고정함(`scripts/lib/review/subscription.mjs`) |
-| `subscription-reviewers/intent.md` | 54-58 | 왜 | `docs/adr/0021`의 "맥락"과 "선택지" |
+| `subscription-reviewers/intent.md` | 54-58 | 왜 | `docs/wiki/architecture/subscribed-codex.md`의 첫머리, `docs/adr/0021`의 "맥락"과 "선택지" |
 | `subscription-reviewers/intent.md` | 59-70 | 학습과 요금(OpenAI 문서), 확인하지 못한 것 | `docs/wiki/architecture/subscribed-codex.md`의 "보내는 것과 학습"과 "한계와 확인하지 않은 것" |
 | `subscription-reviewers/intent.md` | 71-74 | 코드가 나감, 읽을 수 있는 곳, 실제로 본 것 | `docs/adr/0021`의 "읽기 제한에서 본 것", `docs/wiki/architecture/subscribed-codex.md`의 "읽을 수 있는 곳" |
 | `subscription-reviewers/intent.md` | 75-76 | 제한 시간, 한도 | `docs/wiki/architecture/review.md`의 "누가 무엇을 보나", `docs/wiki/architecture/subscribed-codex.md`의 "한계와 확인하지 않은 것", `docs/wiki/architecture/autonomous-review.md`의 "구독 중인 Codex" |
 | `subscription-reviewers/intent.md` | 77-80 | 막지 못하는 길, 키체인, `/pmx-auto`만 쓰는 사람 | `docs/adr/0021`의 "결과", `docs/wiki/architecture/subscribed-codex.md`의 "한계와 확인하지 않은 것" |
 | `subscription-reviewers/intent.md` | 81-96 | 구현 때 바꿀 보호 파일 | 옮기지 않음: 그 작업에만 쓴 승인 목록 |
-| `subscription-reviewers/intent.md` | 97-103 | 범위 밖 | `docs/wiki/architecture/subscribed-codex.md`의 "자리와 부르기". Codex에서 돌리기는 그 뒤에 함(`docs/adr/0067`) |
+| `subscription-reviewers/intent.md` | 97-103 | 범위 밖 | `docs/wiki/architecture/subscribed-codex.md`의 "자리와 부르기", `docs/wiki/decisions/review.md`의 "구독 중인 Codex". Codex에서 돌리기는 그 뒤에 함(`docs/adr/0067`) |
 | `subscription-reviewers/intent.md` | 104-107 | 용어 | 옮기지 않음: "없음"이거나 코드만 되돌리면 된다는 말뿐임 |
 | `subscription-reviewers/intent.md` | 108-111 | 저장하는 값, 비용, 로그인 출력을 옮기지 않기 | `docs/wiki/architecture/subscribed-codex.md`의 "저장"과 "묻기" |
 | `subscription-reviewers/intent.md` | 112-124 | 어떤 AI가 검토하나 | `docs/adr/0021`, `docs/adr/0067`, `docs/wiki/architecture/subscribed-codex.md`의 첫머리. 사람의 말 원문은 옮기지 않음: 뜻은 결정에 있음 |
 | `subscription-reviewers/intent.md` | 125-139 | 질문 글에 더한 한 줄 | `docs/wiki/decisions/review.md`의 "구독 중인 Codex", `docs/adr/0021`의 "결과". 사람의 말 원문은 옮기지 않음: 뜻은 결정에 있음 |
-| `subscription-reviewers/intent.md` | 140-155 | 승인할 때 정한 일곱 가지 | `docs/wiki/decisions/review.md`의 "구독 중인 Codex" |
+| `subscription-reviewers/intent.md` | 140-146 | 구현 때 실제 Codex를 돌려도 되나 | 옮기지 않음: 그 구현에만 쓴 허락 |
+| `subscription-reviewers/intent.md` | 147-155 | 승인할 때 정한 나머지 여섯 가지 | `docs/wiki/decisions/review.md`의 "구독 중인 Codex" |
 | `subscription-reviewers/intent.md` | 156-165 | AI가 혼자 정한 것 | `docs/wiki/architecture/subscribed-codex.md`의 "묻기", "저장", "자리와 부르기", `docs/wiki/architecture/autonomous-review.md`의 "구독 중인 Codex" |
 | `subscription-reviewers/intent.md` | 166-168 | 코드를 OpenAI로 보냄 | `docs/adr/0021` |
 | `subscription-reviewers/cross-review.md` | 1-20 | 기획 검토의 자리와 안내 글 | 옮기지 않음: 그 검토의 자리와 인원, 안내 글. 검토 방식은 지금 다름(`docs/adr/0022`, `docs/adr/0047`) |
@@ -98,13 +99,16 @@
 | `codex-answer-form/intent.md` | 24-31 | 형식 만들기, 넘기기, `null`, 실패한 까닭 | `docs/wiki/architecture/autonomous-review.md`의 "답을 세는 조건", `docs/wiki/architecture/subscribed-codex.md`의 "자리와 부르기" |
 | `codex-answer-form/intent.md` | 32-35 | 왜 | `docs/wiki/decisions/review.md`의 "구독 중인 Codex" |
 | `codex-answer-form/intent.md` | 36-41 | 범위 밖 | `docs/wiki/architecture/autonomous-review.md`의 "확인하지 않은 것과 남은 틈", `docs/wiki/decisions/review.md`의 "구독 중인 Codex". 다른 외부 모델의 형식 옵션은 옮기지 않음: 모델마다 달라 하지 않은 일 |
-| `codex-answer-form/intent.md` | 42-49 | 용어, 고칠 문서 | 옮기지 않음: "없음"이거나 코드만 되돌리면 된다는 말뿐임 |
+| `codex-answer-form/intent.md` | 42-49 | 용어, 고칠 문서 | 옮기지 않음: 용어는 "없음"이고, 나머지는 그 작업에서 고칠 문서의 목록임 |
 | `codex-answer-form/intent.md` | 50-52 | `crossReview`의 Codex에도 같이 | `docs/wiki/architecture/autonomous-review.md`의 "답을 세는 조건"(실행기의 검토 자리이면 넘김) |
 | `codex-answer-form/intent.md` | 53-55 | 지시문에도 형식 적기, 확인 전에 켜기, 견줄 기록 없음 | `docs/wiki/architecture/autonomous-review.md`의 "확인하지 않은 것과 남은 틈", `docs/wiki/decisions/review.md`의 "구독 중인 Codex". 지시문에 형식을 함께 적는 것은 옮기지 않음: 코드에 있음(`scripts/lib/auto/review.mjs`) |
 | `codex-answer-form/intent.md` | 56-59 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이거나 코드만 되돌리면 된다는 말뿐임 |
 | `codex-answer-form/cross-review.md` | 1-20 | 자리와 안내 글 | 옮기지 않음: 그 검토의 자리와 인원, 안내 글. 검토 방식은 지금 다름(`docs/adr/0022`, `docs/adr/0047`) |
 | `codex-answer-form/cross-review.md` | 21-24 | 까닭에 섞이는 코드, 200자 | `docs/wiki/architecture/autonomous-review.md`의 "답을 세는 조건" |
-| `codex-answer-form/cross-review.md` | 25-28 | 기준과 기획서의 단계 고치기 | 옮기지 않음: 기준에 들어 있음(`product/features/codex-answer-form/acceptance.json`) |
+| `codex-answer-form/cross-review.md` | 25-25 | 다른 모델은 그대로인지 보는 기준 | 옮기지 않음: 기준에 들어 있음(`product/features/codex-answer-form/acceptance.json`) |
+| `codex-answer-form/cross-review.md` | 26-26 | 실패 문구가 모든 부름에서 바뀜 | `docs/wiki/architecture/subscribed-codex.md`의 "자리와 부르기" |
+| `codex-answer-form/cross-review.md` | 27-27 | 망가진 답에서 `null` 빼기 | 옮기지 않음: 기준에 들어 있음(`product/features/codex-answer-form/acceptance.json`) |
+| `codex-answer-form/cross-review.md` | 28-28 | T-111에 볼 것 | 옮기지 않음: `TASKS.md`에 할 일을 적으라는 지적일 뿐임 |
 | `codex-answer-form/cross-review.md` | 29-30 | 확인 전에 켜기 | `docs/wiki/decisions/review.md`의 "구독 중인 Codex" |
 | `security-seat/intent.md` | 1-6 | 제목, 승인 | `docs/wiki/decisions/review.md`의 "단계, 인원, 자리" |
 | `security-seat/intent.md` | 7-23 | 한 장 요약, 결정표 | `docs/adr/0047`, `docs/wiki/architecture/autonomous-review.md`의 "몇 명이 무엇을 보나" |
@@ -113,12 +117,13 @@
 | `security-seat/intent.md` | 41-44 | 왜 | `docs/adr/0047`의 "맥락", `docs/wiki/lessons/review.md`의 "겪은 일" |
 | `security-seat/intent.md` | 45-49 | 범위 밖, 위험하지 않게 된 작업 | `docs/adr/0022`, `docs/wiki/architecture/autonomous-review.md`의 "몇 명이 무엇을 보나"(인원은 줄지 않음) |
 | `security-seat/intent.md` | 50-52 | 관문이 관점을 세는 대안, 최종 점검의 자리 | `docs/wiki/decisions/review.md`의 "답을 세고 지적을 닫기", `docs/wiki/architecture/autonomous-review.md`의 "몇 명이 무엇을 보나" |
-| `security-seat/intent.md` | 53-60 | 용어, 고칠 문서 | 옮기지 않음: "없음"이거나 코드만 되돌리면 된다는 말뿐임 |
+| `security-seat/intent.md` | 53-60 | 용어, 고칠 문서 | 옮기지 않음: 용어는 "없음"이고, 나머지는 그 작업에서 고칠 문서의 목록임 |
 | `security-seat/intent.md` | 61-67 | AI가 혼자 정한 것 | `docs/adr/0047`의 "결정", `docs/wiki/architecture/autonomous-review.md`의 "몇 명이 무엇을 보나"와 "한계", `docs/wiki/architecture/review.md`의 "누가 무엇을 보나"(남은 모델의 기록) |
 | `security-seat/intent.md` | 68-70 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이거나 코드만 되돌리면 된다는 말뿐임 |
 | `security-seat/cross-review.md` | 1-20 | 자리와 안내 글 | 옮기지 않음: 그 검토의 자리와 인원, 안내 글. 검토 방식은 지금 다름(`docs/adr/0022`, `docs/adr/0047`) |
 | `security-seat/cross-review.md` | 21-26 | 예외, 한 커밋이면 같음, 커밋별로 남기기, 두 흐름 | `docs/adr/0047`, `docs/wiki/architecture/autonomous-review.md`의 "몇 명이 무엇을 보나" |
-| `security-seat/cross-review.md` | 27-28 | 고칠 문서, 최소 테스트 수 | 옮기지 않음: 기준에 들어 있음(`product/features/security-seat/acceptance.json`) |
+| `security-seat/cross-review.md` | 27-27 | 스킬의 설명 고치기 | 옮기지 않음: 이미 고침(`.claude/skills/pmx-review/SKILL.md`) |
+| `security-seat/cross-review.md` | 28-28 | 최소 테스트 수 | 옮기지 않음: 기준에 들어 있음(`product/features/security-seat/acceptance.json`) |
 | `security-seat/cross-review.md` | 29-31 | 두 대안 | `docs/adr/0047`의 "선택지" |
 | `one-reviewer-default/intent.md` | 1-5 | 제목, 계기 | `docs/adr/0022`의 "맥락" |
 | `one-reviewer-default/intent.md` | 6-17 | 한 장 요약, 결정표 | `docs/adr/0022`의 "결정" |
@@ -145,7 +150,7 @@
 | `one-answer-rule/intent.md` | 46-50 | 형식이 틀린 답의 치명적 지적 | `docs/wiki/architecture/autonomous-review.md`의 "답을 세는 조건", `docs/wiki/architecture/autonomous-review.md`의 "지적과 답" |
 | `one-answer-rule/intent.md` | 51-53 | 지시문에 알리기, 자리로 세기 | `docs/wiki/architecture/autonomous-review.md`의 "답을 세는 조건" |
 | `one-answer-rule/intent.md` | 54-62 | 범위 밖 | `docs/wiki/architecture/autonomous-review.md`의 "답을 세는 조건", `docs/wiki/decisions/review.md`의 "답을 세고 지적을 닫기" |
-| `one-answer-rule/intent.md` | 63-70 | 용어, 고칠 문서 | 옮기지 않음: "없음"이거나 코드만 되돌리면 된다는 말뿐임 |
+| `one-answer-rule/intent.md` | 63-70 | 용어, 고칠 문서 | 옮기지 않음: 용어는 "없음"이고, 나머지는 그 작업에서 고칠 문서의 목록임 |
 | `one-answer-rule/intent.md` | 71-77 | AI가 혼자 정한 것 | `docs/wiki/decisions/review.md`의 "답을 세고 지적을 닫기", `docs/wiki/architecture/autonomous-review.md`의 "확인하지 않은 것과 남은 틈" |
 | `one-answer-rule/intent.md` | 78-80 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이거나 코드만 되돌리면 된다는 말뿐임 |
 | `one-answer-rule/cross-review.md` | 1-20 | 자리와 안내 글 | 옮기지 않음: 그 검토의 자리와 인원, 안내 글. 검토 방식은 지금 다름(`docs/adr/0022`, `docs/adr/0047`) |
@@ -171,7 +176,7 @@
 | `blocked-reviewer/intent.md` | 1-11 | 한 장 요약 | `docs/wiki/architecture/autonomous-review.md`의 "답을 세는 조건" |
 | `blocked-reviewer/intent.md` | 12-14 | 무엇 | `docs/wiki/lessons/review.md`의 "겪은 일", `docs/wiki/decisions/review.md`의 "답을 세고 지적을 닫기" |
 | `blocked-reviewer/intent.md` | 15-19 | 왜, 잰 수, 막힌 호출의 모양 | `docs/wiki/lessons/review.md`의 "겪은 일"와 "잰 수", `docs/wiki/architecture/autonomous-review.md`의 "답을 세는 조건" |
-| `blocked-reviewer/intent.md` | 20-25 | 범위 밖 | `docs/wiki/architecture/autonomous-review.md`의 "한계", `docs/wiki/decisions/review.md`의 "답을 세고 지적을 닫기" |
+| `blocked-reviewer/intent.md` | 20-25 | 범위 밖 | `docs/wiki/architecture/autonomous-review.md`의 "한계", `docs/wiki/architecture/autonomous-sessions.md`(커밋의 guard도 함께 도는 구조), `docs/wiki/decisions/review.md`의 "답을 세고 지적을 닫기" |
 | `blocked-reviewer/intent.md` | 26-28 | 용어 | 옮기지 않음: "없음"이거나 코드만 되돌리면 된다는 말뿐임 |
 | `blocked-reviewer/intent.md` | 29-41 | 결정 | `docs/wiki/architecture/autonomous-review.md`의 "답을 세는 조건", `docs/wiki/architecture/autonomous-sessions.md`의 "권한과 끊기"(남기는 글) |
 | `blocked-reviewer/intent.md` | 42-45 | 이어 간 세션 | `docs/wiki/architecture/autonomous-review.md`의 "답을 세는 조건" |
@@ -191,7 +196,7 @@
 | `local-review-real/intent.md` | 26-33 | 무엇이 잘못됐나 | `docs/wiki/lessons/review.md`의 "겪은 일"(종류만) |
 | `local-review-real/intent.md` | 34-41 | 고침 | `docs/wiki/architecture/autonomous-judging.md`, `docs/wiki/architecture/autonomous-review.md`의 "사람이 돌리는 리뷰가 알리는 이름" |
 | `local-review-real/intent.md` | 42-48 | 범위 밖 | `docs/wiki/architecture/autonomous-judging.md`의 "한계와 확인하지 않은 것". 기준을 찾지 못한 `verify`는 그 뒤에 고침(`docs/wiki/architecture/comparison-base.md`) |
-| `local-review-real/intent.md` | 49-56 | 용어, 고칠 문서 | 옮기지 않음: "없음"이거나 코드만 되돌리면 된다는 말뿐임 |
+| `local-review-real/intent.md` | 49-56 | 용어, 고칠 문서 | 옮기지 않음: 용어는 "없음"이고, 나머지는 그 작업에서 고칠 문서의 목록임 |
 | `local-review-real/intent.md` | 57-62 | AI가 혼자 정한 것 | `docs/wiki/decisions/review.md`의 "사람이 돌리는 검사와 리뷰", `docs/wiki/architecture/autonomous-judging.md` |
 | `local-review-real/intent.md` | 63-65 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이거나 코드만 되돌리면 된다는 말뿐임 |
 | `local-review-real/questions.md` | 1-4 | 질문의 배경 | `docs/wiki/architecture/autonomous-judging.md`의 "사람이 돌리는 비밀 값 검사와 리뷰" |
@@ -200,7 +205,7 @@
 | `local-review-real/questions.md` | 15-18 | 다 싣지 못한 파일 | `docs/wiki/decisions/review.md`의 "사람이 돌리는 검사와 리뷰" |
 | `local-review-real/questions.md` | 19-23 | 작업 폴더가 마지막 커밋과 다를 때 | `docs/wiki/decisions/review.md`의 "사람이 돌리는 검사와 리뷰" |
 | `local-review-real/questions-2.md` | 1-4 | 질문의 배경 | `docs/wiki/architecture/autonomous-judging.md`의 "사람이 돌리는 비밀 값 검사와 리뷰" |
-| `local-review-real/questions-2.md` | 5-10 | NUL 바이트가 섞인 글 파일 | `docs/wiki/decisions/review.md`의 "사람이 돌리는 검사와 리뷰", `docs/wiki/architecture/autonomous-judging.md`의 "한계와 확인하지 않은 것" |
+| `local-review-real/questions-2.md` | 5-10 | 비밀 값 검사가 보지 않는 파일 | `docs/wiki/decisions/review.md`의 "사람이 돌리는 검사와 리뷰", `docs/wiki/architecture/autonomous-judging.md`의 "한계와 확인하지 않은 것" |
 | `local-review-real/questions-2.md` | 11-15 | 커밋하지 않은 규칙 파일 | `docs/wiki/decisions/review.md`의 "사람이 돌리는 검사와 리뷰" |
 | `local-review-real/cross-review.md` | 1-13 | 자리와 안내 글 | 옮기지 않음: 그 검토의 자리와 인원, 안내 글. 검토 방식은 지금 다름(`docs/adr/0022`, `docs/adr/0047`) |
 | `local-review-real/cross-review.md` | 14-32 | Codex의 의견 | `docs/wiki/architecture/autonomous-judging.md`, `docs/wiki/decisions/review.md`의 "사람이 돌리는 검사와 리뷰"(받은 것). 의견의 원문은 옮기지 않음: 아래 결정 표에 답이 있음 |
@@ -211,7 +216,7 @@
 | `one-line-dispute/intent.md` | 1-5 | 제목 | `docs/wiki/decisions/review.md`의 "답을 세고 지적을 닫기" |
 | `one-line-dispute/intent.md` | 6-12 | 무엇이 잘못됐나 | `docs/wiki/lessons/review.md`의 "겪은 일", `docs/wiki/architecture/autonomous-review.md`의 "지적과 답" |
 | `one-line-dispute/intent.md` | 13-16 | 고침 | `docs/wiki/architecture/autonomous-review.md`의 "지적과 답" |
-| `one-line-dispute/intent.md` | 17-22 | 범위 밖 | 옮기지 않음: 바꾸지 않은 것의 목록. 검토자가 쓴 글은 그대로 둠(`scripts/lib/auto/review.mjs`) |
+| `one-line-dispute/intent.md` | 17-22 | 범위 밖 | `docs/wiki/decisions/review.md`의 "답을 세고 지적을 닫기"(검토자가 쓴 지적은 그대로 둠). 나머지는 바꾸지 않은 것의 목록 |
 | `one-line-dispute/intent.md` | 23-27 | 거절하지 않고 바꾸기 | `docs/wiki/decisions/review.md`의 "답을 세고 지적을 닫기" |
 | `one-line-dispute/intent.md` | 28-30 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이거나 코드만 되돌리면 된다는 말뿐임 |
 | `closed-stays-closed/intent.md` | 1-7 | 제목, 승인 | `docs/wiki/decisions/review.md`의 "답을 세고 지적을 닫기" |
@@ -230,7 +235,7 @@
 | `keep-findings/intent.md` | 22-32 | 무엇이 잘못됐나 | `docs/wiki/lessons/review.md`의 "겪은 일" |
 | `keep-findings/intent.md` | 33-40 | 고침 | `docs/wiki/architecture/autonomous-resume.md`의 "봉인한 상태로만 이어 간다" |
 | `keep-findings/intent.md` | 41-50 | 버린 방법 | `docs/wiki/decisions/review.md`의 "지적을 잃지 않기와 멈추기", `docs/wiki/lessons/review.md`의 "잰 수" |
-| `keep-findings/intent.md` | 51-53 | 먼저 쓴 답이 다른 검토자에게 보일 수 있음 | 옮기지 않음: 남은 빈틈의 꼴은 적지 않음 |
+| `keep-findings/intent.md` | 51-53 | 위험 하나 | 옮기지 않음: 남은 빈틈의 꼴은 적지 않음 |
 | `keep-findings/intent.md` | 54-56 | 늦어질 수 있음, 디스크가 가득 참 | `docs/wiki/architecture/autonomous-resume.md`의 "봉인한 상태로만 이어 간다" |
 | `keep-findings/intent.md` | 57-59 | 되살린 지적의 내용이 보이지 않음 | `docs/wiki/architecture/autonomous-review.md`의 "지적과 답"(그 뒤에 고침) |
 | `keep-findings/intent.md` | 60-60 | 정전은 시험하지 못함 | `docs/wiki/architecture/autonomous-resume.md`의 "한계", `docs/wiki/lessons/review.md`의 "시험을 쓸 때" |
@@ -238,7 +243,7 @@
 | `keep-findings/intent.md` | 63-63 | 최종 점검의 먼저 온 답 | `docs/wiki/architecture/autonomous-resume.md`의 "봉인한 상태로만 이어 간다"(그 뒤에 이어받게 됨) |
 | `keep-findings/intent.md` | 64-64 | 새로 시작하면 이어지지 않음 | `docs/wiki/architecture/autonomous-resume.md`의 "한계" |
 | `keep-findings/intent.md` | 65-66 | 고침 전에 시작한 실행 | `docs/wiki/lessons/review.md`의 "검토 코드를 고칠 때" |
-| `keep-findings/intent.md` | 67-71 | 범위 밖, 다음 작업 | 옮기지 않음: 모두 그 뒤에 함(`product/features/stop-cuts-reviewers/acceptance.json`, `product/features/restored-finding-text/acceptance.json`, `product/features/closed-stays-closed/acceptance.json`) |
+| `keep-findings/intent.md` | 67-71 | 범위 밖, 다음 작업 | `docs/wiki/architecture/autonomous-resume.md`의 "확인하지 않은 것"(봉인 횟수와 기다리는 시간, T-095: 하지 않고 할 일에서 뺌). 나머지는 그 뒤에 함(`product/features/stop-cuts-reviewers/acceptance.json`, `product/features/restored-finding-text/acceptance.json`, `product/features/closed-stays-closed/acceptance.json`) |
 | `keep-findings/intent.md` | 72-76 | 바꾼 파일, 기준과 시험을 함께 커밋 | `docs/wiki/lessons/review.md`의 "시험을 쓸 때". 파일 목록은 옮기지 않음: 그 작업에만 쓴 승인 목록 |
 | `keep-findings/intent.md` | 77-82 | 구현에서 달라진 점 | `docs/wiki/lessons/review.md`의 "시험을 쓸 때" |
 | `keep-findings/intent.md` | 83-88 | 사람이 정한 것 | `docs/wiki/decisions/review.md`의 "지적을 잃지 않기와 멈추기" |
@@ -259,9 +264,9 @@
 | `restored-finding-text/intent.md` | 1-7 | 제목 | `docs/wiki/decisions/review.md`의 "지적을 잃지 않기와 멈추기" |
 | `restored-finding-text/intent.md` | 8-24 | 결정표 | `docs/wiki/architecture/autonomous-review.md`의 "지적과 답", `docs/wiki/decisions/review.md`의 "지적을 잃지 않기와 멈추기" |
 | `restored-finding-text/intent.md` | 25-28 | 무엇이 잘못됐나 | `docs/wiki/lessons/review.md`의 "겪은 일" |
-| `restored-finding-text/intent.md` | 29-37 | 고침 | `docs/wiki/architecture/autonomous-review.md`의 "지적과 답" |
-| `restored-finding-text/intent.md` | 38-46 | 범위 밖 | `docs/wiki/architecture/autonomous-resume.md`의 "한계". 머지된 작업의 요약은 그 뒤에 고침(`docs/wiki/policy/autonomous-merge.md`의 "바뀐 기록") |
-| `restored-finding-text/intent.md` | 47-54 | 용어, 고칠 문서 | 옮기지 않음: "없음"이거나 코드만 되돌리면 된다는 말뿐임 |
+| `restored-finding-text/intent.md` | 29-37 | 고침 | `docs/wiki/architecture/autonomous-review.md`의 "지적과 답", `docs/wiki/architecture/autonomous-merge-gate.md`(공개 이슈에 요약을 싣지 않는 때) |
+| `restored-finding-text/intent.md` | 38-46 | 범위 밖 | `docs/wiki/architecture/autonomous-resume.md`의 "한계". 머지된 작업의 요약은 그 뒤에 일부만 고침(`docs/wiki/policy/autonomous-merge.md`의 "바뀐 기록") |
+| `restored-finding-text/intent.md` | 47-54 | 용어, 고칠 문서 | 옮기지 않음: 용어는 "없음"이고, 나머지는 그 작업에서 고칠 문서의 목록임 |
 | `restored-finding-text/intent.md` | 55-59 | 제목과 파일만 | `docs/wiki/architecture/autonomous-review.md`의 "지적과 답", `docs/wiki/decisions/review.md`의 "지적을 잃지 않기와 멈추기" |
 | `restored-finding-text/intent.md` | 60-62 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이거나 코드만 되돌리면 된다는 말뿐임 |
 | `restored-finding-text/questions.md` | 1-6 | 질문의 배경 | `docs/wiki/architecture/autonomous-review.md`의 "지적과 답", `docs/wiki/lessons/review.md`의 "겪은 일" |
@@ -269,7 +274,7 @@
 | `restored-finding-text/questions.md` | 11-14 | 관점을 모를 때 | `docs/wiki/decisions/review.md`의 "지적을 잃지 않기와 멈추기" |
 | `restored-finding-text/questions.md` | 15-18 | 보안이 아닌 지적의 공개 글 | `docs/wiki/decisions/review.md`의 "지적을 잃지 않기와 멈추기" |
 | `restored-finding-text/questions.md` | 19-21 | 리더에게 주는 때와 꼴 | `docs/wiki/decisions/review.md`의 "지적을 잃지 않기와 멈추기", `docs/wiki/architecture/autonomous-review.md`의 "지적과 답" |
-| `restored-finding-text/questions-review.md` | 1-8 | 머지된 작업의 요약 | 옮기지 않음: 그 뒤에 b로 고침(`docs/wiki/policy/autonomous-merge.md`의 "바뀐 기록", T-123) |
+| `restored-finding-text/questions-review.md` | 1-8 | 머지된 작업의 요약 | `docs/wiki/architecture/autonomous-merge-gate.md`(그 뒤에 일부만 고침, T-123: 고쳤다고 알 수 없는 보안 지적이 남은 채 머지된 작업만 요약을 싣지 않음) |
 | `restored-finding-text/cross-review.md` | 1-20 | 자리와 안내 글 | 옮기지 않음: 그 검토의 자리와 인원, 안내 글. 검토 방식은 지금 다름(`docs/adr/0022`, `docs/adr/0047`) |
 | `restored-finding-text/cross-review.md` | 21-25 | 기준에 두 칸 넣기, 테스트 나누기, 기다리는 작업의 글 | 옮기지 않음: 기준과 테스트에 있음(`product/features/restored-finding-text/acceptance.json`) |
 | `restored-finding-text/cross-review.md` | 26-27 | 4,000자, 아는 관점 | `docs/wiki/architecture/autonomous-review.md`의 "지적과 답" |
