@@ -37,6 +37,9 @@ export function hasCommand(name) {
   return spawnSync("sh", ["-c", `command -v ${name}`], { stdio: "ignore" }).status === 0;
 }
 
+// For a check and for an acceptance item. Long enough for one that is only slow: pmaster's own suite takes 23 minutes on a
+// laptop, and an item of 3 minutes there took more than 10 on CI, beside three others. A hung one is cut sooner (IDLE_SEC).
+export const LIMIT_SEC = 40 * 60;
 const POLL_SEC = 5;
 const IDLE_SEC = 300; // no CPU at all and no output for this long: the command hangs
 const GRACE_MS = 2000; // between SIGTERM and SIGKILL

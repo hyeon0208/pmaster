@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { filesAt, git, showAt, toTop } from "./git.mjs";
 import { parse } from "./acceptance.mjs";
-import { isToolError, removeTemp, sh, tail, timeoutReason } from "./run.mjs";
+import { isToolError, LIMIT_SEC, removeTemp, sh, tail, timeoutReason } from "./run.mjs";
 import { isTestFile } from "./test-count.mjs";
 
 // The test the command names did not exist yet: that is a missing test, not a red result.
@@ -328,7 +328,7 @@ async function runOnce({ top, rootRel, root, commit, group, where, prepare, onSt
     for (const n of group) {
       // The current command runs there, so a command cannot be swapped after the red run.
       onStart?.(`red-${n.feature}-${n.item.id}`, n.item.verify);
-      const r = await sh(n.item.verify, wtRoot, 600);
+      const r = await sh(n.item.verify, wtRoot, LIMIT_SEC);
       rows.push({ feature: n.feature, id: n.item.id, commit, ...judgeRun(r, where, behind), exitCode: r.status, output: r.output });
     }
     return { whole, brought, folders, kept, rows };

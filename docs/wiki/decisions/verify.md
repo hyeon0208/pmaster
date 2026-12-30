@@ -54,6 +54,7 @@ description: 완료 판정, 비교 기준, 테스트 세기, 명령 끊기, Stop
 |---|---|---|---|---|
 | 시간 초과는 INCONCLUSIVE, 다시 돌리지 않음 | 환경 탓인지 코드 탓인지 모름. 다시 돌려 통과해도 판정이 같음 | NOT VERIFIED, 새 판정, 한 번 다시 | AI, 2026-12-20 | 기록 없음 |
 | 5분 동안 CPU도 출력도 없으면 끊음 | 이것이 없으면 멈출 때마다 제한 시간을 다 씀 | 제한 시간만 쓰기, 제한을 10분으로 줄이기(느린 CI에서 정상 검사가 끊김), CPU를 1초까지 봐주기(daemon을 기다리는 Gradle이 끊김) | AI, 2026-12-20 | 기록 없음 |
+| 완료 기준과 red 확인의 제한도 기본 검사와 같은 40분 | 10분이면 느릴 뿐인 기준이 CI에서 끊겨 `package.json`을 바꾼 PR이 머지되지 않았음 | 20분(CI에서 잰 값이 없어 다시 막힐 수 있음), 테스트를 가볍게 하기(시험하는 것이 줄어듦), 의존성만 바뀌면 전체 테스트의 결과를 다시 쓰기(PR이 자기 통과를 적을 틈), 기준마다 정하는 설정 | AI, 2026-12-31 | 기록 없음 |
 | 여러 검사가 멈춰도 나머지를 돌림 | 건너뛴 결과를 잃음 | 시간 초과 두 번이면 건너뛰기 | AI, 2026-12-20 | 기록 없음 |
 | 명령마다 임시 폴더를 만들고 지움 | 한 곳만 고치면 연결한 프로젝트에도 들음 | 테스트 파일 55개를 하나씩 고치기, JVM 옵션을 넘기기, 권한을 풀어 다시 지우기 | hyeonjun, 2026-12-22 | 기록 없음 |
 | gitleaks가 없다는 말은 정말 없을 때만 | 있는데 없다고 해서 까닭을 찾지 못했음 | 오류의 종류를 돌려주게 바꾸기(고침의 범위를 넘음) | hyeonjun, 2026-12-22 | 기록 없음 |
@@ -72,4 +73,4 @@ description: 완료 판정, 비교 기준, 테스트 세기, 명령 끊기, Stop
 
 바뀐 결정: 0004의 "숫자만 다른 이름은 같은 실패"는 0064가 바꿨다. 글 안의 테스트를 세던 것은 같은 날 다음 작업에서 세지 않는 것으로 바꿨다.
 
-원본: `product/features/verify-parallel/`, `product/features/no-output-failure/`, `product/features/failure-signature/`, `product/features/exact-test-names/`, `product/features/task-number-twice/`, `product/features/verify-origin-base/`, `product/features/one-base-rule/`, `product/features/exact-base-ref/`, `product/features/verify-needs-base/`, `product/features/count-in-strings/`, `product/features/tests-in-strings/`, `product/features/verify-hung-check/`, `product/features/verify-temp-cleanup/`, `product/features/gitleaks-error-reason/`, `product/features/stop-hook-slow-verify/`의 기획서와 검토 기록(커밋 4c45bbb2), 표의 결정 기록
+원본: `product/features/verify-parallel/`, `product/features/no-output-failure/`, `product/features/failure-signature/`, `product/features/exact-test-names/`, `product/features/task-number-twice/`, `product/features/verify-origin-base/`, `product/features/one-base-rule/`, `product/features/exact-base-ref/`, `product/features/verify-needs-base/`, `product/features/count-in-strings/`, `product/features/tests-in-strings/`, `product/features/verify-hung-check/`, `product/features/verify-temp-cleanup/`, `product/features/gitleaks-error-reason/`, `product/features/stop-hook-slow-verify/`, `product/features/slow-criterion/`의 기획서와 검토 기록(커밋 4c45bbb2), 표의 결정 기록
