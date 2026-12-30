@@ -1,0 +1,34 @@
+{
+  "feature": "short-root-rules",
+  "items": [
+    {
+      "id": "short-and-complete",
+      "description": "두 글이 짧고, AI에게 필요한 명령, 설정, 기록 줄이 그대로 있다",
+      "steps": [
+        "`AGENTS.md`는 21,500바이트, `pmx-run/SKILL.md`는 27,500바이트를 넘지 않는다",
+        "`AGENTS.md`의 규칙 표에 사람만 하는 일, 막는 명령, 보호 파일이 이름 그대로 있다",
+        "`pmx-run`의 절 이름과 번호, 명령, progress.md에 쓰는 줄의 꼴, 멈추는 조건이 그대로 있다"
+      ],
+      "verify": "node --test --test-name-pattern '^short-and-complete:' scripts/test/short-root-rules.test.mjs"
+    },
+    {
+      "id": "names-exist",
+      "description": "두 글이 가리키는 파일과 폴더가 프로젝트에 실제로 있다",
+      "steps": [
+        "새 프로젝트(화면과 서버, 디자인 없음), 연결한 프로젝트, 자기 문서를 쓰는 연결한 프로젝트를 만든다",
+        "각 프로젝트의 `AGENTS.md`와 `pmx-run/SKILL.md`에 적힌 경로가 모두 그 프로젝트에 있다. `<slug>` 같은 자리표시는 빼고, 나중에 생기는 것은 테스트에 이름과 까닭이 있다. 자기 문서를 쓰는 프로젝트에서는 `AGENTS.md`만 본다",
+        "`docs/adr/`의 번호를 대지 않는다"
+      ],
+      "verify": "node --test --test-name-pattern '^names-exist:' scripts/test/short-root-rules.test.mjs"
+    },
+    {
+      "id": "projects-get-the-rules",
+      "description": "새 프로젝트와 연결한 프로젝트가 짧아진 규칙을 빠짐없이 받는다",
+      "steps": [
+        "프로젝트의 규칙 표는 pmaster의 표에서 그 프로젝트에 없는 것의 줄만 빠진 것이다: CODEOWNERS 줄, 자기 문서를 쓰면 문서 읽기와 위키 목차 줄",
+        "연결한 프로젝트의 `AGENTS.md`에 더하는 묶음도 21,500바이트를 넘지 않는다"
+      ],
+      "verify": "node --test --test-name-pattern '^projects-get-the-rules:' scripts/test/short-root-rules.test.mjs"
+    }
+  ]
+}

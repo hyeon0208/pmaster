@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The rules every session reads are shorter: `AGENTS.md` by a fifth and the `pmx-run` skill by a tenth. No rule went away. What left is how a check works inside, history, and things said twice.
+  - `AGENTS.md` no longer names decision records and installer files that only pmaster itself has. In your project those names led nowhere.
+  - An update changes both files. **An `AGENTS.md` you edited yourself keeps its old text until you pick `new` or `merge` for it.**
 - **pmaster's flow now works in Codex CLI**: plan, build, verify and review go through the same checks as in Claude Code. Open the project with `codex`, then trust the hooks of `.codex/hooks.json` in `/hooks`, again after each change of that file. Until now only `AGENTS.md` was read there and nothing was blocked.
   - The guard, the plan gate, the docs guard, the stage line and the Stop hook judge Codex's shell commands, patches and MCP calls. What they cannot judge, or not in time, is blocked. An edit that Claude Code would ask you about is blocked too, and the AI hands you a patch.
   - It works for models that call tools themselves and for the newer ones that call them from a script. In a script the shell call and its folder have to be written out plainly; otherwise the call is blocked and the AI is told how to write it.
