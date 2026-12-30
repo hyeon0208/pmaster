@@ -12,3 +12,7 @@ T-246: 끝난 기획서 옮기기, 자율 작업의 시작, 맡기기, 보고.
 - 2026-12-31 decision: 새 결정 기록을 만들지 않음 — 0018, 0033, 0050에 없는 결정은 결정 페이지에 적음 (by 자율 작업)
 - 2026-12-31 approved: intent and acceptance (3 items) by 자율 작업
 - 2026-12-31 compare: 75fe38f0 원본 35개를 만들지 않은 검토자 2명이 나눠 줄마다 새 페이지, 코드, 결정 기록과 대조함. 첫 대조에서 찾은 것: 빠짐 12, 틀림 12, 고치지 않은 빈틈의 꼴 1(전부터 있던 문장). 고친 뒤 다시 봄: 빠짐 5, 틀림 0. 옮긴 표의 남은 줄까지 모두 봄: 빠짐 7, 틀림 0. 그것도 고친 뒤 마지막 결과: missing 0, wrong 0, open gaps shown 0
+- 2026-12-31 wiki: docs/wiki/architecture/autonomous-report.md, docs/wiki/decisions/autonomous-start.md, docs/wiki/lessons/autonomous-start.md, docs/wiki/architecture/autonomous-start.md, docs/wiki/architecture/autonomous-handover.md, docs/wiki/architecture/autonomous-merge-gate.md, docs/wiki/architecture/autonomous-judging.md, docs/wiki/architecture/autonomous-parallel.md, docs/wiki/architecture/autonomous-review.md, docs/wiki/architecture/autonomous-runner.md, docs/wiki/architecture/autonomous-sessions.md, docs/wiki/architecture/github-setup.md, docs/wiki/architecture/review.md, docs/wiki/features/autonomous-work.md, docs/wiki/decisions/autonomous-work.md, docs/wiki/decisions/review.md, docs/wiki/lessons/autonomous-work.md, docs/wiki/lessons/review.md
+- 2026-12-31 self-correct: nothing due
+- 2026-12-31 확인: 완료 기준 3개, 끝 상태에서 위키·작업 목록·옮긴 기능을 읽는 시험 파일 65개(1195개 모두 통과), `npm run check:docs`와 `check:config`
+- 2026-12-31 확인 못 함: 전체 테스트와 scripts/verify(실행기와 CI가 함)
