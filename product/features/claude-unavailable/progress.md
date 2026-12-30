@@ -12,3 +12,10 @@ T-262: 로그인이 끊기면 작업을 버리지 않고 멈춤.
 - 2026-12-31 decision: 멈춘 실행 뒤에 줄 선 작업은 전처럼 시작하지 않고 이름을 알림 — 이미 승인된 기준이라 사람만 바꿀 수 있음. 재개할 수 있게 멈춘 때에는 줄을 남길지 사람이 정함 (by 자율 작업)
 - 2026-12-31 review: plan 2 reviewers, 15 findings (12 fixed)
 - 2026-12-31 approved: acceptance (bug, 6 items) by 자율 작업
+- 2026-12-31 구현 → 기준 6개 통과 (human interventions: 0, none)
+- 2026-12-31 decision: 사용 한도를 기다린 검토자의 시간도 작업의 4시간에서 뺌 — 같은 함수가 쉰 시간과 함께 돌려주고, 리더는 전부터 그랬음 (by 자율 작업)
+- 2026-12-31 남긴 것: 검토자가 주간 한도에 걸리면 실행이 멈추지 않고 답이 없는 검토가 됨. 리더가 끝난 뒤 GitHub에 닿지 못하면 전처럼 그 작업을 보류함. 네트워크가 끊긴 채 멈추면 마지막 상태를 봉인하지 못해 그 앞에서 이어질 수 있음
+- 2026-12-31 wiki: docs/wiki/architecture/autonomous-sessions.md, docs/wiki/architecture/autonomous-runner.md, docs/wiki/architecture/autonomous-review.md, docs/wiki/features/autonomous-work.md, docs/wiki/decisions/autonomous-work.md
+- 2026-12-31 확인 못 함: 실제 `claude -p`가 로그인 만료, 과부하, 네트워크 오류 때 내는 줄. 자율 작업 안에서는 실제 `claude`를 띄울 수 없어 2026-12-26의 기록과 공식 문서로 모양을 맞춘 가짜로만 봄
+- 2026-12-31 확인 못 함: 실제 밤샘 실행에서 다시 로그인한 뒤의 재개, 영어와 중국어 글의 원어민 확인
+- 2026-12-31 self-correct: nothing due

@@ -328,3 +328,55 @@ test("reviewer-unavailable: a final check without Claude is done again by a resu
   assert.equal(y.run.final.failed, null);
   assert.equal(p.calls("final").length, 3);
 });
+
+// ---------- what is told apart ----------
+
+test("claude-trouble: which failure is which, and what is none", () => {
+  const said = (error, more = {}, before = []) => {
+    const own = { type: "assistant", message: { model: "<synthetic>", content: [{ type: "text", text: "x" }] }, session_id: "s", ...(error && { error }) };
+    const end = { type: "result", subtype: "success", is_error: true, terminal_reason: "api_error", api_error_status: null, result: "x", session_id: "s", ...more };
+    return claude.parseStream([...before, own, end].map((l) => JSON.stringify(l)).join("\n"));
+  };
+  const cases = [
+    ["login", said("authentication_failed")],
+    ["login", said("cloud_credential_error")],
+    ["account", said("oauth_org_not_allowed", { api_error_status: 403 })],
+    ["account", said("account_on_hold")],
+    ["account", said("billing_error", { api_error_status: 400 })],
+    ["down", said("overloaded", { api_error_status: 529 })],
+    ["down", said("server_error", { api_error_status: 502 })],
+    ["down", said("rate_limit", { api_error_status: 429, result: "API Error: 429" })],
+    // An older Claude Code that names no error.
+    ["login", said(null, { api_error_status: 401 })],
+    ["login", said(null, { result: "Failed to authenticate: OAuth session expired and could not be refreshed" })],
+    ["login", said("unknown", { result: "Login expired · Sign in again to continue" })],
+    ["down", said(null)],
+    ["down", said(null, { api_error_status: 503 })],
+    // Not of these: tried again at once and held after three times, as ever.
+    [null, said("invalid_request", { api_error_status: 400 })],
+    [null, said("model_not_found", { api_error_status: 404 })],
+    [null, said(null, { api_error_status: 400 })],
+    [null, said(null, { subtype: "error_max_turns", terminal_reason: "max_turns" })],
+    // A session with an answer, whatever it speaks of; and a sub-agent's error.
+    [null, said(null, { is_error: false, result: "Failed to authenticate is now handled. DONE" })],
+    [null, said(null, { result: "Failed to authenticate", structured_output: { findings: [], resolved: [] } })],
+    [null, said(null, { terminal_reason: "completed", api_error_status: 400 }, [{ type: "assistant", parent_tool_use_id: "t", error: "overloaded", message: { content: [] } }])],
+  ];
+  cases.forEach(([trouble, r], i) => assert.equal(r.trouble, trouble, `case ${i + 1}`));
+  // The usage limit goes before an outage, and a login before the limit.
+  const limit = [{ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: 1 } }];
+  const limited = said("rate_limit", { api_error_status: 429 }, limit);
+  assert.deepEqual([limited.trouble, limited.limit?.type], [null, "five_hour"]);
+  const loggedOut = said("authentication_failed", {}, limit);
+  assert.deepEqual([loggedOut.trouble, loggedOut.limit], ["login", null]);
+});
+
+test("claude-trouble: another failure is tried again at once, and holds the task after three times", async () => {
+  const p = project(["T-1"], 'fails invalid_request 400 "API Error: 400 bad request"');
+  const x = await start(p);
+  assert.equal(x.run.status, "done", x.why);
+  assert.deepEqual(x.states, ["held"]);
+  assert.match(x.run.tasks[0].heldReason, /400 bad request/);
+  assert.deepEqual(p.events("rest"), []);
+  assert.equal(p.calls().length, 6, "three times, and three more in the second try");
+});

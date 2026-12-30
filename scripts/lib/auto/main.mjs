@@ -22,7 +22,7 @@ import { ORIGIN_MAIN } from "../verify/git.mjs";
 import { runLimited } from "../verify/limited.mjs";
 import { mainCheckout } from "../mistakes.mjs";
 import { isFinished, numberOf, parseTaskLines } from "../task-records.mjs";
-import { distinctBlocks, runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
+import { byLine, distinctBlocks, isAnswer, runClaude, runWithLimits, sessionEnv } from "./claude.mjs";
 import { copyOf, copyProblem, dropFolder, folderOf, personOf, publicWords, withoutLogin } from "./copy.mjs";
 import { finalName, publish, titleOf, whyEnded } from "./report.mjs";
 import { watch } from "./watch.mjs";
@@ -539,7 +539,7 @@ class Runner {
     else {
       state ??= resumeState(this.root, this.dir);
       const autoMerge = state.run.autoMerge && gitConfig(readCfg(this.root)).autoMerge;
-      this.adopt(Object.assign(state.run, { resumeUsed: approval.resumedAt, autoMerge, status: "running" }));
+      this.adopt(Object.assign(state.run, { resumeUsed: approval.resumedAt, autoMerge, status: "running", claudeLost: null }));
     }
     const { run } = this;
     run.pid = process.pid;
@@ -902,7 +902,7 @@ class Runner {
       runDir: path.join(this.runDir, "final"), runId: run.id, root: this.root, sha: head, round: again ? 2 : 1, settings: path.join(run.frozenDir, "settings.json"),
       words: run.words, acceptance: null, ...given, open: openCriticals(this.finalBefore, head), decisions: "", checkout: this.root,
       worktreeAt: (sha, seat) => this.reviewFolder(this.workDir("final", seat), { name: "final", sha, main: head, ctx }),
-      shouldStop: () => this.stopped(),
+      shouldStop: () => this.stopped(), ...this.claudeFor(FINAL),
     };
     const seats = finalPlan({ root: repo, head, run });
     const results = await this.beside({ id: FINAL }, () => reviewCommit(ctx, seats));
@@ -971,24 +971,17 @@ class Runner {
 
   async leader(task, cwd, prompt, { ci = false } = {}) {
     let last = 0;
-    let buf = "";
-    const onData = (d) => {
-      buf += d;
-      const lines = buf.split("\n");
-      buf = lines.pop();
-      for (const line of lines) {
-        let l;
-        try { l = JSON.parse(line); } catch { continue; }
-        if (l.type !== "assistant" || l.parent_tool_use_id) continue;
-        for (const c of l.message?.content ?? []) {
-          if (c.type !== "tool_use" || Date.now() - last < 120_000) continue;
-          const what = c.input?.file_path ? path.relative(cwd, c.input.file_path) : c.input?.description ?? c.input?.skill ?? "";
-          if (!what) continue;
-          last = Date.now();
-          this.log({ task: task.id, event: "leader-tool", tool: c.name, what: String(what).slice(0, 100) });
-        }
+    const onData = byLine((l) => {
+      this.heard(l);
+      if (l.type !== "assistant" || l.parent_tool_use_id) return;
+      for (const c of l.message?.content ?? []) {
+        if (c.type !== "tool_use" || Date.now() - last < 120_000) continue;
+        const what = c.input?.file_path ? path.relative(cwd, c.input.file_path) : c.input?.description ?? c.input?.skill ?? "";
+        if (!what) continue;
+        last = Date.now();
+        this.log({ task: task.id, event: "leader-tool", tool: c.name, what: String(what).slice(0, 100) });
       }
-    };
+    });
     const early = this.shared.begin(task.id);
     this.noteGit(); // kept before the leader works, so also a resume after a cut-off knows it
     task.gitOwn ??= ownState(cwd);
@@ -1018,6 +1011,7 @@ class Runner {
       setStop(this.dir, "weekly usage limit");
       this.log({ event: "stop", reason: "weekly usage limit", resetsAt: r.limit.resetsAt });
     }
+    if (r.gaveUp) r.problem = this.claudeLost(r.gaveUp);
     // Refused calls (guard, other hooks, auto mode) go to the report of a held task: what was blocked and why.
     if (r.blocks?.length) {
       task.blocks = distinctBlocks([...(task.blocks ?? []), ...r.blocks]);
@@ -1026,6 +1020,29 @@ class Runner {
     task.leaderBlocked = r.ok ? r.leaderBlocked : null; // this session's word only
     this.save();
     return r;
+  }
+
+  // A line that a session of the run, leader or reviewer, got from claude just now.
+  heard(l) {
+    if (isAnswer(l)) this.answeredAt = Date.now();
+  }
+
+  // What the reviewers of a task tell the runner about Claude (reviewCommit).
+  claudeFor(name) {
+    return { heard: (l) => this.heard(l), claudeLost: (gaveUp) => this.claudeLost(gaveUp), log: (e) => this.log({ task: name, ...e }) };
+  }
+
+  // A session gave up on Claude (runWithLimits). The run stops, to go on with a resume, and no task is held: nobody could
+  // work. But when another session was answered since the last rest began, only this one's task cannot go on: returns why.
+  claudeLost({ trouble, since }) {
+    const w = textOf(this.run.lang).runner;
+    if (trouble === "down" && this.answeredAt >= since) return w.claudeSilent;
+    if (!this.stopped()) {
+      this.run.claudeLost = trouble;
+      setStop(this.dir, w.claudeLost[trouble]);
+      this.log({ event: "stop", reason: w.claudeLost[trouble] });
+    }
+    return null;
   }
 
   // For a resume: what the steps at work now began with.

@@ -44,6 +44,7 @@ export function formatEvent(e, titles = {}, lang = undefined) {
     case "main-ci": return line(w.mainCi(e.state));
     case "held": return line(`${t}: ${w.held(e.reason)}`);
     case "task-added": return line(w.taskAdded(e.id));
+    case "rest": return line(`${t}: ${w.rest[e.trouble](hm(e.until))}`);
     case "limit-wait": return line(`${t}: ${w.limit(hm(e.until))}`);
     case "final-check": return line(`${w.final(e.verify, e.reviewers, e.audit)}${found(e.reviewers || e.criticals, e.criticals)}${lost(e.noAnswer ?? [])}`);
     case "stop": return line(w.stop(e.reason));
