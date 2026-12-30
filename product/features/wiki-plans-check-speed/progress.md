@@ -10,3 +10,4 @@ T-245: 끝난 기획서 옮기기, 검사의 복사본, 의존성, 시간, CI.
 - 2026-12-31 decision: 되돌리기 예외는 `docs/wiki/architecture/test-counting.md`에 적고 머지 관문에서 링크함 — 예외가 풀어 주는 것이 테스트와 단언의 수이고, 그 코드를 고치는 사람이 읽는 페이지임 (by 자율 작업)
 - 2026-12-31 decision: 새 결정 기록을 만들지 않음 — 0015, 0018, 0019, 0055, 0057에 없는 결정은 `docs/wiki/decisions/check-speed.md`에 적음 (by 자율 작업)
 - 2026-12-31 approved: intent and acceptance (3 items) by 자율 작업
+- 2026-12-31 compare: f3fddf00 원본 38개를 만들지 않은 검토자 2명이 나눠 줄마다 새 페이지, 코드, 결정 기록과 대조함. 첫 대조에서 찾은 것: 빠짐 28, 틀림 14, 고치지 않은 빈틈의 꼴 0. 모두 고친 뒤 다시 봄: 빠짐 0, 틀림 2(페이지의 문장 하나, `moved.md`의 다섯 줄). 그것은 검토자가 준 글 그대로 고침. 마지막 결과: missing 0, wrong 0, open gaps shown 0

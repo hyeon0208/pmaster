@@ -259,7 +259,7 @@
 | `ci-in-parts/intent.md` | 36-38 | 왜 | `docs/wiki/lessons/check-speed.md`의 "잰 수", `docs/adr/0055` |
 | `ci-in-parts/intent.md` | 39-40 | 두 번이 한 번이 됨 | `docs/wiki/architecture/ci-checks.md`의 "한계" |
 | `ci-in-parts/intent.md` | 41-41 | 머지 뒤 main의 CI로 확인 | `docs/wiki/lessons/check-speed.md`의 "고칠 때" |
-| `ci-in-parts/intent.md` | 42-43 | 검사의 수와 동시에 도는 한도 | `docs/adr/0055`. 그때 센 수는 옮기지 않음: `.github/workflows/`에 있음 |
+| `ci-in-parts/intent.md` | 42-43 | 검사의 수와 동시에 도는 한도 | `docs/wiki/architecture/ci-checks.md`의 "한계", `docs/adr/0055` |
 | `ci-in-parts/intent.md` | 44-45 | 가장 긴 파일 쪼개기 | `docs/wiki/architecture/ci-checks.md`의 "긴 테스트 파일". 그 뒤 함 |
 | `ci-in-parts/intent.md` | 46-46 | 연결한 프로젝트의 CI | `docs/wiki/architecture/ci-checks.md`의 "작업" |
 | `ci-in-parts/intent.md` | 47-48 | 필수 검사가 비어 있음 | `docs/wiki/architecture/ci-checks.md`의 "작업", `docs/wiki/decisions/check-speed.md`의 "시간과 CI" |
@@ -278,7 +278,7 @@
 | `ci-in-parts/cross-review.md` | 45-46 | 워크플로끼리 멈춤, !cancelled() | `docs/wiki/architecture/ci-checks.md`의 "작업" |
 | `ci-in-parts/cross-review.md` | 47-47 | GitHub Actions라는 표시 | `docs/wiki/architecture/ci-checks.md`의 "결과를 믿는 조건" |
 | `ci-in-parts/cross-review.md` | 48-48 | 이 PR에서는 확인되지 않음 | `docs/wiki/lessons/check-speed.md`의 "고칠 때" |
-| `ci-in-parts/cross-review.md` | 49-49 | 동시에 도는 한도 | `docs/adr/0055` |
+| `ci-in-parts/cross-review.md` | 49-49 | 동시에 도는 한도 | `docs/wiki/architecture/ci-checks.md`의 "한계", `docs/adr/0055` |
 | `ci-in-parts/cross-review.md` | 50-50 | 못 받으면 직접 돌림 | `docs/wiki/architecture/ci-checks.md`의 "결과를 믿는 조건" |
 | `ci-in-parts/cross-review.md` | 51-51 | 필수 검사가 비어 있음 | `docs/wiki/architecture/ci-checks.md`의 "작업", `docs/wiki/decisions/check-speed.md`의 "시간과 CI" |
 | `ci-in-parts/cross-review.md` | 52-60 | 두 작업이 각각 나눠 돌리기 | `docs/wiki/decisions/check-speed.md`의 "시간과 CI", `docs/adr/0055` |
@@ -323,7 +323,7 @@
 | `revert-in-ci/intent.md` | 23-24 | 보고서의 되돌리기 줄 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "되돌리기" |
 | `revert-in-ci/intent.md` | 25-27 | CI에서 통과하던 것 | 옮기지 않음: 고침(`product/features/revert-in-ci/acceptance.json`). 까닭 문장을 찾을 때 폴더를 보지 않는 것은 `docs/wiki/architecture/test-counting.md`에 있음 |
 | `revert-in-ci/intent.md` | 28-28 | 완료 기준의 되돌리기 | `docs/wiki/architecture/test-counting.md`의 "정확한 되돌리기의 예외" |
-| `revert-in-ci/intent.md` | 29-30 | 덮어쓸 수 있는 변수 | 옮기지 않음: 고침(두 변수를 모두 봄). 규칙은 `docs/wiki/architecture/test-counting.md`에 있음 |
+| `revert-in-ci/intent.md` | 29-30 | 덮어쓸 수 있는 변수 | `docs/wiki/decisions/check-speed.md`의 "되돌리기 예외와 CI 로그", `docs/wiki/architecture/test-counting.md`의 "정확한 되돌리기의 예외" |
 | `revert-in-ci/intent.md` | 31-34 | 사람의 승인으로 통과, 지워지는 완료 기준 | `docs/wiki/decisions/check-speed.md`의 "되돌리기 예외와 CI 로그", `docs/wiki/architecture/test-counting.md`의 "정확한 되돌리기의 예외" |
 | `revert-in-ci/intent.md` | 35-35 | 검사를 바꾸는 PR | `docs/adr/0015`, `docs/wiki/architecture/ci-checks.md`의 "작업" |
 | `revert-in-ci/intent.md` | 36-36 | 로컬 예외를 없애기 | `docs/wiki/decisions/check-speed.md`의 "되돌리기 예외와 CI 로그"(T-084) |
@@ -334,7 +334,7 @@
 | `revert-in-ci/intent.md` | 57-59 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이라는 말뿐임 |
 | `revert-in-ci/questions.md` | 1-4 | 제목, 배경 | `docs/wiki/architecture/test-counting.md`의 "정확한 되돌리기의 예외" |
 | `revert-in-ci/questions.md` | 5-8 | 확인한 것: 완료 기준의 되돌리기, 보호 설정 | `docs/wiki/architecture/test-counting.md`의 "정확한 되돌리기의 예외", `docs/wiki/architecture/autonomous-merge-gate.md`의 "되돌리기". 통과하던 꼴은 옮기지 않음: 고침 |
-| `revert-in-ci/questions.md` | 9-11 | 머지 관문, 변수 | `docs/wiki/architecture/test-counting.md`의 "정확한 되돌리기의 예외", `docs/wiki/architecture/autonomous-merge-gate.md`의 "되돌리기" |
+| `revert-in-ci/questions.md` | 9-11 | 머지 관문, 변수 | `docs/wiki/architecture/test-counting.md`의 "정확한 되돌리기의 예외", `docs/wiki/architecture/autonomous-merge-gate.md`의 "되돌리기", `docs/wiki/decisions/check-speed.md`의 "되돌리기 예외와 CI 로그" |
 | `revert-in-ci/questions.md` | 12-21 | CI를 아는 법, 보일 문장, 로컬의 선택지 | `docs/wiki/decisions/check-speed.md`의 "되돌리기 예외와 CI 로그" |
 | `revert-in-ci/questions.md` | 22-24 | 보고서의 줄 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "되돌리기" |
 | `revert-in-ci/cross-review.md` | 1-20 | 자리와 안내 글 | 옮기지 않음: 그 검토의 날짜, 자리와 사람 수의 기록일 뿐임 |
@@ -345,7 +345,7 @@
 | `running-ci-logs/cross-review.md` | 1-13 | 자리와 안내 글 | 옮기지 않음: 그 검토의 날짜, 자리와 사람 수의 기록일 뿐임 |
 | `running-ci-logs/cross-review.md` | 14-23 | 외부 검토자의 글: 오류 줄이 없는 로그, 첫 명령의 출력, 시험 | 옮기지 않음: 셋 다 거절한 지적. 지금 하는 일은 `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차"에 있음 |
 | `running-ci-logs/cross-review.md` | 24-29 | 표의 앞글 | 옮기지 않음: 표의 틀일 뿐임 |
-| `running-ci-logs/cross-review.md` | 30-31 | 첫 명령의 출력, 오류 줄이 없는 로그 | 옮기지 않음: 실제 CI에서 확인하고 거절한 지적 |
+| `running-ci-logs/cross-review.md` | 30-31 | 첫 명령의 출력, 오류 줄이 없는 로그 | 오류 줄이 없는 로그는 `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차". 첫 명령의 출력은 옮기지 않음: 실제 CI에서 확인하고 거절한 지적 |
 | `running-ci-logs/cross-review.md` | 32-32 | 끝난 뒤의 로그도 뒷정리 글로 끝남 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차", `docs/wiki/lessons/check-speed.md`의 "겪은 일", `docs/wiki/decisions/check-speed.md`의 "되돌리기 예외와 CI 로그" |
 | `running-ci-logs/cross-review.md` | 33-34 | 맞지 않는 문구, 없는 시험 | 옮기지 않음: 그때 고친 글과 거절한 지적일 뿐임 |
 | `running-ci-logs/cross-review.md` | 35-43 | 단계의 시각으로 고르기 | `docs/wiki/decisions/check-speed.md`의 "되돌리기 예외와 CI 로그" |
