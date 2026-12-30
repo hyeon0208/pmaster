@@ -51,8 +51,8 @@
 | `auto-handover/cross-review.md` | 95-100 | 판단표의 머리와 설명 | 옮기지 않음: 표의 틀뿐임 |
 | `auto-handover/cross-review.md` | 101-104 | 두 창의 목록, "전부"의 뜻, 하지 말라는 말, 그 테스트 | `docs/wiki/architecture/autonomous-start.md`의 "말로 맡기기", `docs/wiki/decisions/autonomous-start.md`의 "말로 맡기기", `docs/wiki/lessons/autonomous-start.md`의 "고칠 때 지킬 것" |
 | `auto-handover/cross-review.md` | 105-105 | 보안 지적 5건 | 옮기지 않음: 이미 고침. 확인은 `scripts/test/auto-handover-words.test.mjs`에 있음 |
-| `auto-handover/cross-review.md` | 106-109 | 질문의 안내, 자연스러운 말, 다른 폴더, 맡자마자 끝난 실행기 | `docs/wiki/architecture/autonomous-start.md`의 "말로 맡기기", `docs/wiki/lessons/autonomous-start.md`의 "고칠 때 지킬 것" |
-| `auto-handover/cross-review.md` | 110-115 | 2회차: 부정하는 말, "취소 버튼", "위 작업 전부", 두 창, 안내, 보안 1건 | `docs/wiki/architecture/autonomous-start.md`의 "말로 맡기기", `docs/wiki/decisions/autonomous-start.md`의 "말로 맡기기", `docs/wiki/lessons/autonomous-start.md`의 "고칠 때 지킬 것". 보안 지적은 이미 고침(`scripts/test/auto-handover-words.test.mjs`) |
+| `auto-handover/cross-review.md` | 106-109 | 질문의 안내, 자연스러운 말, 다른 폴더, 맡자마자 끝난 실행기 | `docs/wiki/architecture/autonomous-start.md`의 "시작 승인", "말로 맡기기", `docs/wiki/lessons/autonomous-start.md`의 "고칠 때 지킬 것" |
+| `auto-handover/cross-review.md` | 110-115 | 2회차: 부정하는 말, "취소 버튼", "위 작업 전부", 두 창, 안내, 보안 1건 | `docs/wiki/architecture/autonomous-start.md`의 "시작 승인", "말로 맡기기", `docs/wiki/decisions/autonomous-start.md`의 "말로 맡기기", `docs/wiki/lessons/autonomous-start.md`의 "고칠 때 지킬 것". 보안 지적은 이미 고침(`scripts/test/auto-handover-words.test.mjs`) |
 | `auto-handover/cross-review.md` | 116-119 | 3회차: 덮어써진 보고서 글, 미루는 말, 막힌 평범한 말, "로그인 작업 전부" | `docs/wiki/lessons/autonomous-start.md`의 "고칠 때 지킬 것", `docs/wiki/architecture/autonomous-start.md`의 "말로 맡기기" |
 | `auto-handover/cross-review.md` | 120-120 | 3회차: 마지막 말 뒤에 AI의 줄이 없으면 거절하기(하지 않음) | `docs/wiki/decisions/autonomous-start.md`의 "말로 맡기기" |
 | `auto-handover/cross-review.md` | 121-123 | 4회차: 더한 낱말, 명령이 도는 사이의 취소 | `docs/wiki/architecture/autonomous-start.md`의 "말로 맡기기", "한계" |
@@ -107,7 +107,7 @@
 | `leftover-tasks/intent.md` | 34-39 | 용어, 결정의 제목 | 옮기지 않음: "없음"이라는 말뿐임 |
 | `leftover-tasks/intent.md` | 40-40 | 목록을 43개로 정리 | `docs/wiki/decisions/review.md`의 "남긴 것을 작업으로 적기" |
 | `leftover-tasks/intent.md` | 41-41 | 지웠다가 되살린 보안 작업 셋 | `docs/wiki/decisions/review.md`의 "남긴 것을 작업으로 적기", `docs/wiki/lessons/review.md` |
-| `leftover-tasks/intent.md` | 42-43 | T-111과 T-126의 내용을 바꾼 까닭 | 옮기지 않음: 한 번 한 정리의 작업별 기록이고 결과가 `TASKS.md`에 있음. `gh`의 제한 시간은 `docs/wiki/architecture/autonomous-report.md`와 `docs/wiki/architecture/autonomous-merge-gate.md`에 있음 |
+| `leftover-tasks/intent.md` | 42-43 | T-111과 T-126의 내용을 바꾼 까닭 | 옮기지 않음: 한 번 한 정리의 작업별 기록이고 결과가 `TASKS.md`에 있음. `gh`의 제한 시간은 `docs/wiki/architecture/autonomous-parallel.md`와 `docs/wiki/architecture/autonomous-merge-gate.md`에, 봉인이 기다리는 시간은 `docs/wiki/architecture/autonomous-resume.md`에 있음 |
 | `leftover-tasks/intent.md` | 44-45 | 사람이 요청한 작업은 그대로 | `docs/wiki/decisions/review.md`의 "남긴 것을 작업으로 적기" |
 | `leftover-tasks/intent.md` | 46-49 | AI가 정한 것: 남긴 것을 두는 곳 | `docs/wiki/architecture/review.md`의 "남긴 것을 적는 곳", `docs/wiki/decisions/review.md`의 "남긴 것을 작업으로 적기" |
 | `leftover-tasks/intent.md` | 50-52 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이라는 말뿐임 |
@@ -196,7 +196,7 @@
 | `auto-author-marker/cross-review.md` | 27-28 | 제안: 언어와 상관없는 `(by pmx-auto)` | `docs/wiki/decisions/autonomous-start.md`의 "글의 언어와 기록 표시" |
 | `auto-finish-notice/intent.md` | 1-8 | 제목, 상태, 무엇 | `docs/wiki/architecture/autonomous-report.md`의 "끝을 알리기". 기준은 `product/features/auto-finish-notice/acceptance.json`에 남음 |
 | `auto-finish-notice/intent.md` | 9-9 | 컴퓨터 기본 알림 | `docs/wiki/architecture/autonomous-report.md`의 "끝을 알리기", `docs/wiki/decisions/autonomous-start.md`의 "알림과 보고서" |
-| `auto-finish-notice/intent.md` | 10-10 | 창의 완료 안내, `resume`을 모델에게 넘기기 | `docs/wiki/architecture/autonomous-report.md`의 "끝을 알리기" |
+| `auto-finish-notice/intent.md` | 10-10 | 창의 완료 안내, `resume`을 모델에게 넘기기 | `docs/wiki/architecture/autonomous-report.md`의 "끝을 알리기", `docs/wiki/architecture/autonomous-runner.md`의 "누가 무엇을 하나" |
 | `auto-finish-notice/intent.md` | 11-12 | 창을 다시 열 때 | `docs/wiki/architecture/autonomous-report.md`의 "끝을 알리기" |
 | `auto-finish-notice/intent.md` | 13-15 | 왜: 끝난 것을 모르고 기다림, 꺼진 실행이 "도는 중" | `docs/wiki/lessons/autonomous-work.md`, `docs/wiki/lessons/autonomous-start.md`의 "겪은 일" |
 | `auto-finish-notice/intent.md` | 16-18 | 범위 밖 셋 | `docs/wiki/decisions/autonomous-start.md`의 "알림과 보고서" |
@@ -210,7 +210,7 @@
 | `auto-fast/cross-review.md` | 1-10 | 검토의 자리 | 옮기지 않음: 그 검토의 날짜, 자리와 사람 수의 기록일 뿐임 |
 | `auto-fast/cross-review.md` | 11-14 | 판단표의 머리 | 옮기지 않음: 표의 틀뿐임 |
 | `auto-fast/cross-review.md` | 15-16 | 옮긴 파일과 한글 경로 | `docs/wiki/lessons/autonomous-start.md`의 "겪은 일", `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차" |
-| `auto-fast/cross-review.md` | 17-18 | 검토를 생략할 수 있는 파일, 긴 테스트 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차" |
+| `auto-fast/cross-review.md` | 17-18 | 검토를 생략할 수 있는 파일, 긴 테스트 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차", `docs/wiki/policy/autonomous-merge.md`의 "검토자 수" |
 | `auto-fast/cross-review.md` | 19-19 | 조회 실패는 다시 묻기 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차" |
 | `auto-fast/cross-review.md` | 20-20 | 재개하면 고치기를 한 번 더 하던 것 | 옮기지 않음: 이미 고침(`scripts/test/runner-files.test.mjs`) |
 | `auto-fast/cross-review.md` | 21-24 | 미룬 지적, 판정에 쓴 값, `judgedByCi`, 하위 프로젝트의 Stop hook | 옮기지 않음: 이미 고침. 코드의 `judgedByCi`와 `scripts/test/auto-fast.test.mjs`에 있고, 쓰는 법은 `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차" |
@@ -228,7 +228,7 @@
 | `auto-without-protection/intent.md` | 69-72 | 왜 | `docs/wiki/decisions/autonomous-start.md`의 "보호 규칙과 CI". 원문은 `docs/adr/0033` |
 | `auto-without-protection/intent.md` | 73-76 | 그대로 두는 것 | `docs/wiki/features/autonomous-work.md`의 "지금 동작", "쓸 수 없거나 조심할 때". 정책은 `docs/adr/0033` |
 | `auto-without-protection/intent.md` | 77-80 | 남는 위험: 이 컴퓨터의 git 로그인 | `docs/wiki/architecture/autonomous-start.md`의 "main 보호 규칙". 뒤에 T-093이 리더에게서 로그인을 뺌(`docs/adr/0041`) |
-| `auto-without-protection/intent.md` | 81-82 | 남는 위험: 리눅스에서만 실패하는 변경 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차" |
+| `auto-without-protection/intent.md` | 81-82 | 남는 위험: 리눅스에서만 실패하는 변경 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "확인하지 않은 것과 남은 틈" |
 | `auto-without-protection/intent.md` | 83-87 | 범위 밖: 다른 작업에서 할 일 | 옮기지 않음: T-145, T-146, T-138에서 끝남. 지금 동작은 `docs/wiki/architecture/github-setup.md`와 `docs/wiki/architecture/autonomous-start.md`의 "켜는 질문" |
 | `auto-without-protection/intent.md` | 88-91 | 검토 뒤에 바뀐 것 | `docs/wiki/decisions/autonomous-start.md`의 "바뀐 결정" |
 | `auto-without-protection/intent.md` | 92-97 | 함께 고칠 기준의 글, 용어 | 옮기지 않음: 한 번 고친 글이고 끝났음. 대신하는 관계는 `docs/adr/0033`에 있음 |
@@ -247,12 +247,13 @@
 | `auto-without-protection/cross-review.md` | 47-61 | 코드 검토의 자리 | 옮기지 않음: 그 검토의 날짜, 자리와 사람 수의 기록일 뿐임 |
 | `auto-without-protection/cross-review.md` | 62-67 | 판단표의 머리와 설명 | 옮기지 않음: 표의 틀뿐임 |
 | `auto-without-protection/cross-review.md` | 68-69 | `MAIN_OK`, 답을 받지 못한 자기 병합 | `docs/wiki/lessons/autonomous-start.md`의 "고칠 때 지킬 것", `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차", `docs/wiki/architecture/autonomous-report.md`의 "보고서의 차례" |
-| `auto-without-protection/cross-review.md` | 70-73 | 따옴표를 쓴 이름, CI와 상관없는 거절, 이름이 없는 CI, 병합하는 브랜치 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차", `docs/wiki/architecture/autonomous-start.md`의 "main 보호 규칙", `docs/wiki/decisions/autonomous-start.md`의 "보호 규칙과 CI" |
+| `auto-without-protection/cross-review.md` | 70-70 | 따옴표를 쓴 검사 이름 | 옮기지 않음: 이미 고침(`scripts/test/auto-without-protection.test.mjs`) |
+| `auto-without-protection/cross-review.md` | 71-73 | CI와 상관없는 거절, 이름이 없는 CI, 병합하는 브랜치 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차", `docs/wiki/architecture/autonomous-start.md`의 "main 보호 규칙", `docs/wiki/decisions/autonomous-start.md`의 "보호 규칙과 CI" |
 | `auto-without-protection/cross-review.md` | 74-78 | 더한 테스트, 디스크 검사, 주석 | 옮기지 않음: 이미 고침(`scripts/test/auto-without-protection.test.mjs`). 디스크 검사는 시험용 입구를 만들지 않는다는 판단임 |
 | `auto-without-protection/cross-review.md` | 79-85 | 제안: 시작 때 읽은 규칙으로 미리 기다리기 | `docs/wiki/decisions/autonomous-start.md`의 "보호 규칙과 CI" |
 | `auto-without-protection/cross-review.md` | 86-86 | 제안: 판정을 `rounds()` 밖으로 | 옮기지 않음: 그때의 코드 모양에 대한 판단이고, 그 뒤 실행기를 파일로 나눔(`docs/wiki/architecture/autonomous-runner.md`) |
 | `public-report-words/intent.md` | 1-12 | 제목, 상태, 한 장 요약 | `docs/wiki/architecture/autonomous-report.md`의 "공개 이슈에 싣지 않는 것". 기준은 `product/features/public-report-words/acceptance.json`에 남음 |
-| `public-report-words/intent.md` | 13-16 | 결정표: 폴더 이름, 이 컴퓨터에 남는 것 | `docs/wiki/architecture/autonomous-report.md`의 "공개 이슈에 싣지 않는 것", `docs/wiki/decisions/autonomous-start.md`의 "알림과 보고서" |
+| `public-report-words/intent.md` | 13-16 | 결정표: 폴더 이름, 이 컴퓨터에 남는 것 | `docs/wiki/architecture/autonomous-report.md`의 "공개 이슈에 싣지 않는 것", `docs/wiki/architecture/autonomous-judging.md`, `docs/wiki/decisions/autonomous-start.md`의 "알림과 보고서" |
 | `public-report-words/intent.md` | 17-17 | 결정표: 머지된 작업의 보안 지적 | `docs/wiki/architecture/autonomous-report.md`의 "공개 이슈에 싣지 않는 것", `docs/wiki/decisions/autonomous-start.md`의 "알림과 보고서" |
 | `public-report-words/intent.md` | 18-18 | 결정표: `gh`의 제한 시간 | `docs/wiki/architecture/autonomous-parallel.md`의 "실행기가 origin에 닿는 길", `docs/wiki/decisions/autonomous-start.md`의 "알림과 보고서" |
 | `public-report-words/intent.md` | 19-19 | 결정표: 머지를 청한 `gh`가 끊김 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "답이 없는 머지", `docs/wiki/decisions/autonomous-start.md`의 "알림과 보고서" |
@@ -260,12 +261,12 @@
 | `public-report-words/intent.md` | 21-22 | 결정표: 가린 것을 알리기 | `docs/wiki/architecture/autonomous-report.md`의 "공개 이슈에 싣지 않는 것" |
 | `public-report-words/intent.md` | 23-25 | 개수를 말하는 두 줄 | 옮기지 않음: 아래 절을 가리키기만 함 |
 | `public-report-words/intent.md` | 26-31 | 무엇이 잘못됐나 셋 | `docs/wiki/lessons/autonomous-start.md`의 "겪은 일" |
-| `public-report-words/intent.md` | 32-36 | 고침 1-3 | `docs/wiki/architecture/autonomous-report.md`의 "공개 이슈에 싣지 않는 것" |
+| `public-report-words/intent.md` | 32-36 | 고침 1-3 | `docs/wiki/architecture/autonomous-report.md`의 "공개 이슈에 싣지 않는 것", `docs/wiki/architecture/autonomous-judging.md` |
 | `public-report-words/intent.md` | 37-40 | 고침 4-6: 한 함수, 머지, `readCi` | `docs/wiki/architecture/autonomous-parallel.md`의 "실행기가 origin에 닿는 길", `docs/wiki/architecture/autonomous-merge-gate.md`의 "답이 없는 머지" |
 | `public-report-words/intent.md` | 41-45 | 범위 밖: PR 글, 도구의 폴더 이름, 고쳤는지의 기록 | `docs/wiki/architecture/autonomous-report.md`의 "공개 이슈에 싣지 않는 것", "한계", `docs/wiki/architecture/autonomous-judging.md`, `docs/wiki/decisions/autonomous-start.md`의 "알림과 보고서" |
 | `public-report-words/intent.md` | 46-48 | 범위 밖: 정지와 함께 끊기, 자율 작업 밖의 `gh` | `docs/wiki/architecture/autonomous-parallel.md`의 "실행기가 origin에 닿는 길", `docs/wiki/decisions/autonomous-start.md`의 "알림과 보고서" |
 | `public-report-words/intent.md` | 49-56 | 용어, 결정 | 옮기지 않음: "위 표와 같음"이라는 말뿐이고 표는 옮겼음 |
-| `public-report-words/intent.md` | 57-61 | AI가 정한 것: 더 늦게 된 머지, 결정 기록 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "답이 없는 머지". 결정을 위키에 적는다는 것은 `docs/wiki/decisions/autonomous-start.md`가 그 결과임 |
+| `public-report-words/intent.md` | 57-61 | AI가 정한 것: 더 늦게 된 머지, 결정 기록 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "확인하지 않은 것과 남은 틈". 결정을 위키에 적는다는 것은 `docs/wiki/decisions/autonomous-start.md`가 그 결과임 |
 | `public-report-words/intent.md` | 62-64 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이라는 말뿐임 |
 | `public-report-words/questions.md` | 1-4 | 배경 | `docs/wiki/architecture/autonomous-report.md`의 "공개 이슈에 싣지 않는 것" |
 | `public-report-words/questions.md` | 5-9 | 질문 1: 폴더 이름을 어디서 지우나 | `docs/wiki/decisions/autonomous-start.md`의 "알림과 보고서", `docs/wiki/architecture/autonomous-report.md`의 "공개 이슈에 싣지 않는 것" |
@@ -276,7 +277,7 @@
 | `public-report-words/cross-review.md` | 12-32 | 의견 | 옮기지 않음: 의견의 글임. 의견마다의 판단은 37-49줄의 표에 있고 그 표를 옮겼음 |
 | `public-report-words/cross-review.md` | 33-38 | 판단표의 머리와 설명 | 옮기지 않음: 표의 틀뿐임 |
 | `public-report-words/cross-review.md` | 39-40 | 지울 폴더 이름의 범위, 지적이 섞인 경우 | `docs/wiki/architecture/autonomous-report.md`의 "공개 이슈에 싣지 않는 것" |
-| `public-report-words/cross-review.md` | 41-42 | 머지를 모를 때, 정지까지의 상한 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "답이 없는 머지", `docs/wiki/architecture/autonomous-parallel.md`의 "실행기가 origin에 닿는 길" |
+| `public-report-words/cross-review.md` | 41-42 | 머지를 모를 때, 정지까지의 상한 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "답이 없는 머지", "확인하지 않은 것과 남은 틈", `docs/wiki/architecture/autonomous-parallel.md`의 "실행기가 origin에 닿는 길" |
 | `public-report-words/cross-review.md` | 43-43 | 로그에 남는 비밀 값 | `docs/wiki/architecture/autonomous-judging.md` |
 | `public-report-words/cross-review.md` | 44-45 | SIGTERM을 무시하는 `gh`, 빈 까닭 | `docs/wiki/architecture/autonomous-parallel.md`의 "실행기가 origin에 닿는 길", `docs/wiki/decisions/autonomous-start.md`의 "알림과 보고서" |
 | `public-report-words/cross-review.md` | 46-46 | 맞는 테스트가 없어도 통과하는 명령 | 옮기지 않음: 첫 커밋의 실패 확인과 테스트 수 비교가 이미 막는다는 판단이고 그 규칙은 `docs/wiki/architecture/autonomous-merge-gate.md`의 "완료 기준"에 있음 |
@@ -289,7 +290,7 @@
 | `report-gaps/intent.md` | 21-23 | 아래 절을 가리키는 두 줄 | 옮기지 않음: 가리키기만 함 |
 | `report-gaps/intent.md` | 24-33 | 무엇: 파일마다 하는 일 | `docs/wiki/architecture/autonomous-report.md`의 "실패한 검사, CI, 끝나지 않은 작업", `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차" |
 | `report-gaps/intent.md` | 34-37 | 왜 | `docs/wiki/lessons/autonomous-start.md`의 "겪은 일", `docs/wiki/decisions/autonomous-start.md`의 "알림과 보고서" |
-| `report-gaps/intent.md` | 38-40 | 범위 밖: main의 CI가 실패했을 때의 이름 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차", `docs/wiki/architecture/autonomous-report.md`의 "실패한 검사, CI, 끝나지 않은 작업" |
+| `report-gaps/intent.md` | 38-40 | 범위 밖: main의 CI가 실패했을 때의 이름 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "한계", `docs/wiki/architecture/autonomous-report.md`의 "한계" |
 | `report-gaps/intent.md` | 41-44 | 범위 밖: 리더의 글, 이름을 뽑는 법, 증거 남기기, 잘리는 길이 | 옮기지 않음: 리더는 실패한 로그의 끝을 받고 증거는 CI 링크에서 받을 수 있어 하지 않은 일임. 이름을 뽑는 법은 T-044, 보고서의 차례는 `docs/wiki/architecture/autonomous-report.md`에 있음 |
 | `report-gaps/intent.md` | 45-46 | 범위 밖: 푼 크기의 제한 | `docs/wiki/decisions/autonomous-start.md`의 "알림과 보고서" |
 | `report-gaps/intent.md` | 47-54 | 용어, 결정 | 옮기지 않음: "위 표와 같음"이라는 말뿐이고 표는 옮겼음 |
@@ -297,16 +298,16 @@
 | `report-gaps/intent.md` | 58-58 | AI가 정한 것: 받는 크기와 답이 없을 때 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차". `result.json` 하나의 크기는 코드(`scripts/lib/auto/check-logs.mjs`)에만 있음 |
 | `report-gaps/intent.md` | 59-59 | AI가 정한 것: 6개와 600자 | `docs/wiki/architecture/autonomous-report.md`의 "실패한 검사, CI, 끝나지 않은 작업", "길이와 되돌리기" |
 | `report-gaps/intent.md` | 60-62 | AI가 정한 것: 보안 내용을 받은 실행, 단정하지 않는 말, 링크 | `docs/wiki/architecture/autonomous-report.md`의 "공개 이슈에 싣지 않는 것", "실패한 검사, CI, 끝나지 않은 작업" |
-| `report-gaps/intent.md` | 63-66 | AI가 정한 것: 비밀 값 모양의 이름, 까닭의 로그, 시작한 작업의 뜻 | `docs/wiki/architecture/autonomous-report.md`의 "실패한 검사, CI, 끝나지 않은 작업", "이슈 만들기" |
+| `report-gaps/intent.md` | 63-66 | AI가 정한 것: 비밀 값 모양의 이름, 까닭의 로그, 시작한 작업의 뜻 | `docs/wiki/architecture/autonomous-report.md`의 "실패한 검사, CI, 끝나지 않은 작업", "이슈 만들기", `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차" |
 | `report-gaps/intent.md` | 67-69 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이라는 말뿐임 |
 | `report-gaps/questions.md` | 1-4 | 배경 | `docs/wiki/architecture/autonomous-report.md`의 "실패한 검사, CI, 끝나지 않은 작업" |
 | `report-gaps/questions.md` | 5-8 | 질문 넷 | `docs/wiki/decisions/autonomous-start.md`의 "알림과 보고서", `docs/wiki/architecture/autonomous-report.md`의 "실패한 검사, CI, 끝나지 않은 작업", "길이와 되돌리기" |
 | `report-gaps/cross-review.md` | 1-13 | 검토의 자리 | 옮기지 않음: 그 검토의 날짜, 자리와 사람 수의 기록일 뿐임 |
 | `report-gaps/cross-review.md` | 14-50 | 의견 | 옮기지 않음: 의견의 글임. 의견마다의 판단은 55-71줄의 표에 있고 그 표를 옮겼음 |
 | `report-gaps/cross-review.md` | 51-56 | 판단표의 머리와 설명 | 옮기지 않음: 표의 틀뿐임 |
-| `report-gaps/cross-review.md` | 57-61 | 한 증거만 없을 때, 링크, PR 없는 작업, 돌지 못한 audit, 안내의 자리 | `docs/wiki/architecture/autonomous-report.md`의 "실패한 검사, CI, 끝나지 않은 작업", "길이와 되돌리기" |
+| `report-gaps/cross-review.md` | 57-61 | 한 증거만 없을 때, 링크, PR 없는 작업, 돌지 못한 audit, 안내의 자리 | `docs/wiki/architecture/autonomous-report.md`의 "실패한 검사, CI, 끝나지 않은 작업", "길이와 되돌리기", `docs/wiki/architecture/autonomous-sessions.md`의 "통과하지 못한 고정 검사의 로그" |
 | `report-gaps/cross-review.md` | 62-62 | 푼 크기의 제한(하지 않음) | `docs/wiki/decisions/autonomous-start.md`의 "알림과 보고서" |
-| `report-gaps/cross-review.md` | 63-69 | 까닭의 로그, 이름 없는 증거, audit 글, 실행 번호, 답 없는 다운로드, 비밀 값 모양 | `docs/wiki/architecture/autonomous-report.md`의 "실패한 검사, CI, 끝나지 않은 작업", "이슈 만들기", "공개 이슈에 싣지 않는 것" |
+| `report-gaps/cross-review.md` | 63-69 | 까닭의 로그, 이름 없는 증거, audit 글, 실행 번호, 답 없는 다운로드, 비밀 값 모양 | `docs/wiki/architecture/autonomous-report.md`의 "실패한 검사, CI, 끝나지 않은 작업", "이슈 만들기", "공개 이슈에 싣지 않는 것", `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차" |
 | `report-gaps/cross-review.md` | 70-70 | 빈 통과 | 옮기지 않음: 기준마다 테스트를 둔 기록이고 결과가 `product/features/report-gaps/acceptance.json`에 있음 |
 | `report-gaps/cross-review.md` | 71-72 | 먼저 머지된 PR의 안내 | `docs/wiki/architecture/autonomous-report.md`의 "길이와 되돌리기" |
 | `report-gaps/cross-review.md` | 73-80 | 제안: 이름 없이 링크만 | `docs/wiki/decisions/autonomous-start.md`의 "알림과 보고서" |
