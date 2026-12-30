@@ -2,7 +2,7 @@
 
 원본(`product/features/`의 22개 파일, 커밋 30693d4a)의 줄마다 옮긴 문서나 옮기지 않은 이유다. 테스트(`scripts/test/wiki-finished-plans.test.mjs`)가 읽는다.
 
-- 지금 동작은 원본이 아니라 코드를 보고 썼다. 원본과 다르면 코드가 맞다. 다른 것: 함께 만드는 기본 수(3이 아니라 2), 바뀐 설정을 되돌리는 방법(이름마다가 아니라 파일 원문), 리더가 없는 단계(지금은 견주고 되돌림), 재개할 때의 확인(지금은 origin도 견줌), 작업 목록의 충돌(지금은 규칙으로 풂), 검토자가 사람의 폴더를 듣지 못한 때(지금은 자기 폴더에서 목록을 읽음).
+- 지금 동작은 원본이 아니라 코드를 보고 썼다. 원본과 다르면 코드가 맞다. 다른 것: 함께 만드는 기본 수(3이 아니라 2), 바뀐 설정을 되돌리는 방법(이름마다가 아니라 파일 원문), 리더가 없는 단계(지금은 견주고 되돌림), 재개할 때의 확인(지금은 origin도 견줌), 작업 목록의 충돌(지금은 규칙으로 풂), 검토자가 사람의 폴더를 듣지 못한 때(지금은 자기 폴더에서 목록을 읽음), 이 컴퓨터의 추적 ref `origin/main`(지금은 실행기가 받은 main을 옮기며 맞춤).
 - "의" 뒤는 그 쪽의 절 이름이다. 결정 기록(`docs/adr/`)이 적힌 것은 원문이 거기에 있다. 원본이 말하는 `docs/INDEX.md`는 지금 `docs/wiki/index.md`, `docs/topics/autonomous-work.md`는 위키의 자율 작업 페이지들이다.
 - `cut-off-wait`에는 기획서가 없었다. 남는 `progress.md`에서 배운 것만 `docs/wiki/lessons/autonomous-git.md`로 옮겼다.
 
@@ -103,7 +103,7 @@
 | `git-change-noticed/intent.md` | 51-56 | 왜 | `docs/adr/0063`의 "맥락" |
 | `git-change-noticed/intent.md` | 57-58 | 막지 못하는 것 | `docs/wiki/architecture/autonomous-resume.md`의 "한계", `docs/wiki/architecture/autonomous-parallel.md`의 "확인하지 않은 것과 남은 틈". 원문은 `docs/adr/0063` |
 | `git-change-noticed/intent.md` | 59-61 | 범위 밖: https와 ssh를 바꾼 주소 | `docs/wiki/architecture/autonomous-resume.md`의 "봉인한 상태로만 이어 간다" |
-| `git-change-noticed/intent.md` | 62-65 | 범위 밖: 저장소 이름이 바뀜, `branch.*` 되돌리기, `main.mjs` 나누기 | `docs/wiki/architecture/autonomous-sessions.md`의 "권한과 끊기"(`branch.*`), `docs/wiki/decisions/autonomous-git.md`의 "바뀐 설정 되돌리기" |
+| `git-change-noticed/intent.md` | 62-65 | 범위 밖: 저장소 이름이 바뀜, `branch.*` 되돌리기, `main.mjs` 나누기 | `docs/wiki/architecture/autonomous-resume.md`의 "한계"(저장소 이름), `docs/wiki/architecture/autonomous-sessions.md`의 "권한과 끊기"(`branch.*`), `docs/wiki/decisions/autonomous-git.md`의 "바뀐 설정 되돌리기"(`main.mjs`) |
 | `git-change-noticed/intent.md` | 66-69 | 용어 없음 | 옮기지 않음: 없다고만 적은 절임 |
 | `git-change-noticed/intent.md` | 70-75 | 결정: 일부만 받거나 받지 않은 의견 셋 | `docs/wiki/decisions/autonomous-git.md`의 "바뀐 설정 되돌리기". 홈의 설정은 `docs/adr/0063` |
 | `git-change-noticed/intent.md` | 76-81 | AI가 정한 것: 처음 값의 자리, 옛 실행, 리더 없는 단계의 멈춤 | `docs/wiki/architecture/autonomous-resume.md`의 "봉인한 상태로만 이어 간다", `docs/wiki/architecture/autonomous-parallel.md`의 "함께 쓰는 `.git`", `docs/wiki/decisions/autonomous-git.md`의 "바뀐 설정 되돌리기" |
@@ -132,7 +132,7 @@
 | `git-replace/intent.md` | 34-36 | 범위 밖: guard로 막기 | `docs/wiki/decisions/autonomous-git.md`의 "진짜 커밋 읽기" |
 | `git-replace/intent.md` | 37-37 | 범위 밖: 고정 검사가 도는 동안의 표시 | `docs/wiki/architecture/autonomous-parallel.md`의 "함께 쓰는 `.git`". 지금은 모든 단계를 견줌(`docs/adr/0063`) |
 | `git-replace/intent.md` | 38-39 | 범위 밖: 이력이 잘린 저장소, pre-push의 판정 | `docs/wiki/architecture/comparison-base.md`의 "기준을 찾지 못했을 때", "기준을 지키는 것". 둘 다 T-082에서 고침 |
-| `git-replace/intent.md` | 40-40 | 범위 밖: 객체 파일을 직접 고치는 것 | 옮기지 않음: 막지 못하는 길의 자세한 말은 위키에 적지 않음. 같은 사용자로 도는 코드까지 막지는 못한다는 것은 `docs/wiki/architecture/autonomous-resume.md`의 "한계"에 있음 |
+| `git-replace/intent.md` | 40-40 | 범위 밖: 다른 길 하나(전부터 있던 한계) | `docs/adr/0063`의 "결과", `docs/wiki/architecture/autonomous-merge-gate.md`의 "확인하지 않은 것과 남은 틈". 막지 못하는 길의 자세한 말은 옮기지 않음 |
 | `git-replace/intent.md` | 41-42 | 범위 밖: CI 워크플로 | `docs/wiki/architecture/comparison-base.md`의 "기준을 지키는 것" |
 | `git-replace/intent.md` | 43-46 | 용어 없음 | 옮기지 않음: 없다고만 적은 절임 |
 | `git-replace/intent.md` | 47-59 | 결정표 여덟 | `docs/wiki/decisions/autonomous-git.md`의 "진짜 커밋 읽기" |
@@ -176,7 +176,7 @@
 | `shared-git-restore/cross-review.md` | 17-22 | 판단표의 머리 | 옮기지 않음: 표의 틀뿐임 |
 | `shared-git-restore/cross-review.md` | 23-23 | 재개 거절을 없애면 안 되는 까닭 | `docs/adr/0032`의 "결정" |
 | `shared-git-restore/cross-review.md` | 24-26 | 처음 안(리더마다 자기 `.git`)의 지적 | `docs/wiki/decisions/autonomous-git.md`의 "바뀐 설정 되돌리기". 버린 까닭은 `docs/adr/0032`의 "선택지" |
-| `shared-git-restore/cross-review.md` | 27-27 | 리베이스의 틈(고치지 않음) | `docs/wiki/architecture/autonomous-parallel.md`의 "확인하지 않은 것과 남은 틈"(단계가 끝날 때까지는 바뀐 설정이 보임) |
+| `shared-git-restore/cross-review.md` | 27-27 | 리베이스에 제한 시간이 없음(고치지 않음) | `docs/wiki/architecture/autonomous-parallel.md`의 "확인하지 않은 것과 남은 틈" |
 | `shared-git-restore/cross-review.md` | 28-31 | 기준의 글, 테스트 수, 이미 통과하는 기준 | 옮기지 않음: 그 기획의 기준을 고친 기록임. 기준은 `product/features/shared-git-restore/acceptance.json`에 남음 |
 | `shared-git-restore/cross-review.md` | 32-35 | 되돌리기 전의 값, 삭제 명령, Claude 기억, 결정 기록 | `docs/wiki/architecture/autonomous-parallel.md`의 "함께 쓰는 `.git`". 결정 기록은 `docs/adr/0032` |
 | `shared-git-restore/cross-review.md` | 36-41 | 처음부터 다시 본 제안의 머리 | 옮기지 않음: 표의 틀뿐임 |
@@ -187,7 +187,8 @@
 | `shared-git-restore/cross-review.md` | 66-67 | sparse-checkout, 원래 있던 추적 값 | `docs/wiki/architecture/autonomous-parallel.md`의 "함께 쓰는 `.git`", `docs/wiki/lessons/autonomous-git.md`의 "겪은 일" |
 | `shared-git-restore/cross-review.md` | 68-69 | 깨진 설정, 되돌리는 git과 hook | `docs/wiki/architecture/autonomous-parallel.md`의 "함께 쓰는 `.git`", `docs/wiki/lessons/autonomous-git.md`의 "이 코드를 고칠 때", `docs/wiki/architecture/autonomous-sessions.md`의 "권한과 끊기" |
 | `shared-git-restore/cross-review.md` | 70-73 | 시작 때 값, 잠긴 설정, 어느 파일인지, 표시 파일의 글자 | `docs/wiki/architecture/autonomous-parallel.md`의 "함께 쓰는 `.git`". 표시는 `docs/adr/0032`의 "선택지" |
-| `shared-git-restore/cross-review.md` | 74-75 | `files`에 빠진 것, red 확인 | `docs/wiki/lessons/autonomous-git.md`의 "시험을 쓸 때" |
+| `shared-git-restore/cross-review.md` | 74-74 | `files`에 빠진 것 | 옮기지 않음: 그 기획의 파일 목록을 고친 기록임 |
+| `shared-git-restore/cross-review.md` | 75-75 | 바뀌는 기준은 red 확인이 없음 | `docs/wiki/lessons/autonomous-git.md`의 "시험을 쓸 때" |
 | `shared-git-restore/cross-review.md` | 76-79 | 바뀐 동안의 커밋, 값 보관, 보고서의 횟수 | `docs/wiki/architecture/autonomous-parallel.md`의 "함께 쓰는 `.git`", `docs/wiki/decisions/autonomous-git.md`의 "바뀐 설정 되돌리기" |
 | `shared-git-restore/cross-review.md` | 80-85 | 처음부터 다시 본 제안의 머리 | 옮기지 않음: 표의 틀뿐임 |
 | `shared-git-restore/cross-review.md` | 86-88 | 설정만 되돌리기, 미루기 | `docs/wiki/decisions/autonomous-git.md`의 "바뀐 설정 되돌리기" |
@@ -218,7 +219,7 @@
 | `shared-git-state/intent.md` | 58-59 | 예외: origin 없이 이어 가는 재개 | `docs/wiki/architecture/autonomous-resume.md`의 "봉인한 상태로만 이어 간다". 원문은 `docs/adr/0023` |
 | `shared-git-state/intent.md` | 60-63 | 범위 밖: 리더의 복제한 저장소, 세션의 로그인 | `docs/adr/0023`의 "선택지", `docs/wiki/architecture/autonomous-sessions.md`의 "권한과 끊기" |
 | `shared-git-state/intent.md` | 64-64 | 범위 밖: 사람이 돌리는 리뷰와 검사 | `docs/wiki/architecture/autonomous-judging.md`의 "사람이 돌리는 비밀 값 검사와 리뷰" |
-| `shared-git-state/intent.md` | 65-66 | 범위 밖: 일부러 찾아가 고치는 코드 | 옮기지 않음: 막지 못하는 길의 자세한 말은 위키에 적지 않음. 같은 사용자로 도는 코드까지 막지는 못한다는 것은 `docs/wiki/architecture/autonomous-resume.md`의 "한계"에 있음 |
+| `shared-git-state/intent.md` | 65-66 | 범위 밖: 일부러 찾아가 고치는 코드 | `docs/adr/0063`의 "결과", `docs/wiki/architecture/autonomous-merge-gate.md`의 "확인하지 않은 것과 남은 틈". 막지 못하는 길의 자세한 말은 옮기지 않음 |
 | `shared-git-state/intent.md` | 67-74 | 용어, 결정의 자리 | 옮기지 않음: 없다는 말과 다른 기록을 가리키는 줄뿐임 |
 | `shared-git-state/intent.md` | 75-81 | AI가 정한 것: Claude 기억, 옛 git, git-lfs | `docs/wiki/architecture/autonomous-judging.md`의 "한계와 확인하지 않은 것", `docs/wiki/decisions/autonomous-git.md`의 "따로 만든 저장소에서 판정하기" |
 | `shared-git-state/intent.md` | 82-85 | 되돌리기 어려운 결정 없음 | 옮기지 않음: 없다고만 적은 절임 |
@@ -233,7 +234,7 @@
 | `shared-git-state/cross-review.md` | 48-53 | 판단표의 머리 | 옮기지 않음: 표의 틀뿐임 |
 | `shared-git-state/cross-review.md` | 54-54 | 공개 글에서 뺀 조건 | `docs/wiki/decisions/autonomous-git.md`의 "따로 만든 저장소에서 판정하기" |
 | `shared-git-state/cross-review.md` | 55-56 | 검토자의 guard가 폴더를 아는 법, 적용할 곳 | `docs/wiki/architecture/autonomous-sessions.md`의 "guard와 실행기", `docs/wiki/architecture/autonomous-judging.md`의 "따로 만든 저장소". 값이 없을 때는 지금 자기 폴더에서 목록을 읽음 |
-| `shared-git-state/cross-review.md` | 57-58 | 이 컴퓨터의 main을 읽는 곳, 추적 ref 맞추기 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "main 읽기와 리베이스", `docs/wiki/decisions/autonomous-git.md`의 "따로 만든 저장소에서 판정하기" |
+| `shared-git-state/cross-review.md` | 57-58 | 이 컴퓨터의 main을 읽는 곳, 추적 ref 맞추기 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "main 읽기와 리베이스", "한계", `docs/wiki/decisions/autonomous-git.md`의 "세션의 git과 프로세스" 끝(바뀐 결정: 지금은 추적 ref도 맞춤) |
 | `shared-git-state/cross-review.md` | 59-59 | `audit-run`은 읽지 못하면 통과하지 않음 | `docs/wiki/decisions/autonomous-git.md`의 "따로 만든 저장소에서 판정하기" |
 | `shared-git-state/cross-review.md` | 60-61 | 테스트 이름의 기록, `check`에 커밋 더하기 | 옮기지 않음: 그 작업의 테스트를 적는 법과 하지 않은 작은 제안임 |
 | `shared-git-state/cross-review.md` | 62-62 | origin 없는 재개의 예외 | `docs/adr/0023`의 "결정" |
