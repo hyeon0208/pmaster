@@ -309,11 +309,11 @@ export function adoptFiles(a, target, src = PMASTER, { appPackage, ownDocs, docs
     files.set("product/GLOSSARY.md", text(fill(read(DOCS, path.join(a.docsLanguage, "GLOSSARY.md")), vars, {})));
     files.differences = vars.differences;
   }
-  // docs-guard: the wiki, topic docs, decision records and their index, only when the project has none of its own. Its own docs
+  // docs-guard: the wiki, decision records and their index, only when the project has none of its own. Its own docs
   // stay as they are and are not checked or guarded until it opts in (npm run docs:index writes the marked index).
   if (ownDocs) notes.push(`the project has its own docs/adr, docs/topics, docs/wiki or docs/index.md: docs-guard files were not added, and its docs are not checked. To opt in, rename an index of its own, give its wiki pages, topic docs and decision records pmaster's front matter (docs/wiki/README.md and docs/adr/README.md in pmaster) and run ${appPackage ? "node scripts/lib/docs-index.mjs" : "npm run docs:index"}.`);
   else {
-    for (const f of ["docs/wiki/README.md", "docs/topics/README.md", "docs/adr/README.md"]) files.set(f, { data: readFileSync(path.join(src, f)), mode: 0o644 });
+    for (const f of ["docs/wiki/README.md", "docs/adr/README.md"]) files.set(f, { data: readFileSync(path.join(src, f)), mode: 0o644 });
     const paths = [...placeFiles(target), ...files.keys()];
     if (docs) files.set(INDEX, text(indexText(null, a.docsLanguage, [], paths, designFolder(null, paths, Boolean(a.apps?.length)))));
   }

@@ -1,5 +1,5 @@
 # 동작 방식
-<!-- updated: 2026-12-30 -->
+<!-- updated: 2026-12-31 -->
 
 언어: [English](how-it-works.md) | 한국어 | [中文](how-it-works.zh.md)
 
@@ -63,7 +63,7 @@ Codex CLI로 프로젝트를 열면 `.codex/hooks.json`이 같은 검사를 돌�
 | `product/GLOSSARY.md` | 서비스에서 쓰는 말과 코드 이름. 사람이 확인한 말만 |
 | `PLAN.md` | 무엇을 골랐나: 스택, 버전, 호스팅, 한 줄씩 |
 | `docs/wiki/<kind>/<name>.md` | 서비스 위키. 주제마다 한 페이지: 정책, 기능, 화면, 구조, 운영, 결정, 배운 점. 프론트매터의 `paths`는 이 페이지를 먼저 읽어야 하는 코드 |
-| `docs/topics/<name>.md` | 아직 위키로 옮기지 않은 부분이 지금 어떻게 동작하나 |
+| `docs/topics/<name>.md` | 아직 위키로 옮기지 않은 부분이 지금 어떻게 동작하나(위키가 생기기 전에 만든 프로젝트에만 있음) |
 | `docs/adr/NNNN-<title>.md` | 왜 그렇게 골랐나. 고치지 않고 새 기록으로 대체한다 |
 | `docs/wiki/index.md` | 모든 페이지와 결정 기록의 자동 목록과, 정책, 용어집, 화면, 기획이 있는 곳(`npm run docs:index`). `/pmx-ask <질문>`이 여기서 찾아 답한다 |
 | `docs/raw/` | 위키로 정리하라고 사람이 준 문서의 원본. git에 올리지 않음. `/pmx-wiki <파일이나 글>`(또는 "위키에 정리해줘")은 새 페이지, 바뀔 페이지, 서로 다른 내용을 먼저 보여 주고 승인한 뒤에 쓴다. `/pmx-wiki start`는 이미 있는 서비스의 첫 페이지를 코드와 문서에서 만든다: 목록을 보여 주고 사람이 고른다. `/pmx-wiki check`는 서로 다른 내용, 코드보다 낡았을 수 있는 페이지(`node scripts/lib/wiki-check.mjs`), 끊어진 링크, 페이지가 없는 주제를 보여 준다. 끊어진 링크는 `npm run check:docs`도 실패시킨다 |

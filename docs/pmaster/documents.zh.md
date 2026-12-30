@@ -1,5 +1,5 @@
 # 文档与文件
-<!-- updated: 2026-12-30 -->
+<!-- updated: 2026-12-31 -->
 <!-- pmaster:documents -->
 
 语言：[English](documents.md) | [한국어](documents.ko.md) | 中文
@@ -49,7 +49,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | Wiki 页面（服务做什么、现在如何工作，按主题） | `docs/wiki/<kind>/<name>.md`、`docs/wiki/overview.md` | AI，随变化更新 | 回答问题或规划变更时；若有 `paths`，修改其下的代码之前（读之前文档 guard 会阻止） | 是 | 不删除（随变化修改） |
 | Wiki 页面规则 | `docs/wiki/README.md` | pmaster | 写页面之前 | 是 | 不删除 |
 | 已整理进 Wiki 的文档原件 | `docs/raw/<日期>-<名称>` | 计划批准后由 AI 放入副本（`pmx-wiki`），或由人放入 | 将页面与原件对照时 | 否（被 git 忽略） | 由人删除；删除文件夹时会一并消失，请自行保留原件 |
-| 主题文档（现在如何工作，尚未移入 Wiki） | `docs/topics/<name>.md` | AI，随变化更新 | 修改其 `paths` 下的代码之前（读之前文档 guard 会阻止） | 是 | 不删除（随变化修改） |
+| 主题文档（现在如何工作，尚未移入 Wiki；仅存在于 Wiki 出现之前创建的项目） | `docs/topics/<name>.md` | AI，随变化更新 | 修改其 `paths` 下的代码之前（读之前文档 guard 会阻止） | 是 | 不删除（随变化修改） |
 | 决策记录（为什么） | `docs/adr/NNNN-<title>.md` | AI 编写，人批准 | 需要理由或修改决策时 | 是 | 不删除（由新记录取代） |
 | Wiki 目录 | `docs/wiki/index.md` | `npm run docs:index` 和文档 guard | 被提问或规划变更时最先读 | 是 | 重新生成 |
 | pmaster 使用方法（说什么或输入什么、工作方式、设置、本指南） | `docs/pmaster/` | pmaster | 询问如何使用 pmaster 时 | 是 | 不删除；更新 pmaster 时会被替换 |

@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { collectDocs, docsOn, hasOldIndex, INDEX, indexBlocker, indexText, OLD_INDEX, ownWiki } from "../docs-index.mjs";
+import { collectDocs, docsOn, GUIDE_MARK, hasOldIndex, INDEX, indexBlocker, indexText, OLD_INDEX, ownWiki } from "../docs-index.mjs";
 import { fromOldKeys, gitConfig, isAgentSession, oldKeysIn, withMode } from "../git-config.mjs";
 import { protectedRow } from "../protected-paths.mjs";
 import { OFFICIAL_SOURCE, RECORD, compareVersions, recordedSource, newer, parseVersion, readRecord, releases } from "../update/notice.mjs";
@@ -20,6 +20,8 @@ import { CODEX_HOOKS, PMASTER, between, foldersOf, initIgnoreBlock, json, OLD_US
 import { dumpText, ownPlan } from "./old-plan.mjs";
 
 const CHOICES = ["keep", "new", "merge"];
+// The guides that turn the docs check on. Only projects from before the service wiki have the one of the topic docs.
+const WIKI_GUIDE = "docs/wiki/README.md", TOPICS_GUIDE = "docs/topics/README.md";
 const inGit = (dir, rel) => spawnSync("git", ["ls-files", "--error-unmatch", "--", rel], { cwd: dir }).status === 0;
 const branchFor = (to) => `chore/pmx-update-${to}`;
 const hashOf = (buf) => (buf === null || buf === undefined ? null : sha256(buf));
@@ -29,10 +31,14 @@ const refuse = (msg, written = false) => { throw Object.assign(new Refusal(msg),
 
 // The pmaster files and blocks this release puts in the project. Adopted projects: the files adopt writes and the blocks
 // it appends (only where the project's file still has one). Others: the pmx-init files pmaster owns (install.mjs OWNED)
-// and the block of .gitignore.
+// and the block of .gitignore. A project that still has the guide of the topic docs keeps getting it.
 export function managed(a, project, src, record) {
   const own = ownTemplates(project, record?.files); // the project's own pull request, issue and release templates stay
-  if (!a.adopt) return { files: new Map([...planFiles(a, src, foldersOf(a, project, record))].filter(([rel]) => owned(rel) && !own.includes(rel))), blocks: { ".gitignore": initIgnoreBlock(skillsFor(a), { raw: !ownRaw(project) }) } };
+  const isOurs = (guide) => readOr(path.join(project, guide))?.includes(GUIDE_MARK) ?? false;
+  const topicsGuide = readOr(path.join(src, TOPICS_GUIDE));
+  const keepsTopics = existsSync(path.join(project, TOPICS_GUIDE)) && (record?.files?.[TOPICS_GUIDE] || isOurs(TOPICS_GUIDE));
+  const topics = topicsGuide && keepsTopics ? [[TOPICS_GUIDE, { data: topicsGuide, mode: 0o644 }]] : [];
+  if (!a.adopt) return { files: new Map([...planFiles(a, src, foldersOf(a, project, record)), ...topics].filter(([rel]) => owned(rel) && !own.includes(rel))), blocks: { ".gitignore": initIgnoreBlock(skillsFor(a), { raw: !ownRaw(project) }) } };
   const rec = record?.files;
   const has = (rel) => existsSync(path.join(project, rel));
   let pkgName;
@@ -40,13 +46,14 @@ export function managed(a, project, src, record) {
   // What adopt decided, from the record when it kept it (adopt since T-018 does), else read off the project.
   const was = record?.install;
   const appPackage = typeof was?.appPackage === "boolean" ? was.appPackage : has("package.json") && (rec ? !rec["package.json"] : pkgName !== "pmaster-scripts");
-  const ownDocs = typeof was?.ownDocs === "boolean" ? was.ownDocs : rec ? !rec["docs/topics/README.md"] : !has("docs/topics/README.md");
+  const ownDocs = typeof was?.ownDocs === "boolean" ? was.ownDocs : ![WIKI_GUIDE, TOPICS_GUIDE].some((guide) => (rec ? rec[guide] : isOurs(guide)));
   const skipped = new Set(Array.isArray(was?.skipped) ? was.skipped : []);
   // GitHub reads the first CODEOWNERS of .github/, the root and docs/: adopt leaves .github/CODEOWNERS out when the
   // project has its own elsewhere, and so does the update (adding it would silently replace the project's owners).
   if (!has(".github/CODEOWNERS") && (has("CODEOWNERS") || has("docs/CODEOWNERS"))) skipped.add(".github/CODEOWNERS");
   const install = { appPackage, ownDocs, skipped: [...skipped].sort() };
   const { files } = adoptFiles(a, project, src, { appPackage, ownDocs, docs: false });
+  if (!ownDocs) for (const [rel, file] of topics) files.set(rel, file);
   for (const rel of [...skipped, ...own]) files.delete(rel);
   const all = adoptBlocks(src, a, { appPackage, ownDocs, ownRaw: ownRaw(project) });
   const blocks = {};
@@ -400,7 +407,7 @@ export function plan(o) {
   // compares the whole text); the one an earlier release left at docs/INDEX.md goes. An index without pmaster's mark is
   // the project's own and stays. Not where adopt left the project's own docs unchecked (ownDocs): adding the index would
   // opt it in unasked.
-  const wiki = docsOn(project) || (next.files.has("docs/topics/README.md") && !next.install?.ownDocs);
+  const wiki = docsOn(project) || (next.files.has(WIKI_GUIDE) && !next.install?.ownDocs);
   if (wiki) {
     if (ownWiki(project)) refuse("docs/wiki/ is the project's own folder, and this release keeps the service wiki there: its files would be checked by pmaster's rules. Rename it (for example git mv docs/wiki docs/our-wiki), commit, then run the update again. Delete it when it is empty");
     const cur = readOr(path.join(project, INDEX));

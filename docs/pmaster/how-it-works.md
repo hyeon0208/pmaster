@@ -1,5 +1,5 @@
 # How it works
-<!-- updated: 2026-12-30 -->
+<!-- updated: 2026-12-31 -->
 
 Languages: English | [한국어](how-it-works.ko.md) | [中文](how-it-works.zh.md)
 
@@ -63,7 +63,7 @@ Only `pmx-run` is model-invocable. The stage skills have `disable-model-invocati
 | `product/GLOSSARY.md` | the words of the service and their code names, only ones a person confirmed |
 | `PLAN.md` | what was chosen: stack, versions, hosting, one row each |
 | `docs/wiki/<kind>/<name>.md` | the service wiki, one page per subject: policy, features, screens, architecture, operations, decisions, lessons; `paths` in its front matter name the code that needs it read first |
-| `docs/topics/<name>.md` | how a part works now, for what was not moved to the wiki yet |
+| `docs/topics/<name>.md` | how a part works now, for what was not moved to the wiki yet (only in projects from before the wiki) |
 | `docs/adr/NNNN-<title>.md` | why something was chosen; not edited, replaced by a new record |
 | `docs/wiki/index.md` | generated list of every page and decision, and where policy, glossary, screens and plans are (`npm run docs:index`); `/pmx-ask <question>` answers from it |
 | `docs/raw/` | originals of documents a person gave to file in the wiki; not in git. `/pmx-wiki <file or text>` (or "file this in the wiki") shows new pages, changed pages and conflicts, and writes after the approval. `/pmx-wiki start` makes the first pages of a service that is already there from its code and docs: it lists them, a person picks. `/pmx-wiki check` shows what contradicts, what may be older than its code (`node scripts/lib/wiki-check.mjs`), broken links and subjects without a page; a broken link also fails `npm run check:docs` |

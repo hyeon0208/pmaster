@@ -200,7 +200,7 @@ function mapPath(f, a, folders) {
   if (a.docsLanguage !== "en" && (f === `docs/how-it-works.${a.docsLanguage}.md` || f === `docs/documents.${a.docsLanguage}.md`)) return f;
   if (skills.some((s) => under(f, `.claude/skills/${s}`))) return f;
   // Of docs/wiki/ only the rules (fixed): the pages are about pmaster itself.
-  if (under(f, ".githooks") || under(f, "scripts") || under(f, "docs/adr") || under(f, "docs/topics")) return f;
+  if (under(f, ".githooks") || under(f, "scripts") || under(f, "docs/adr")) return f;
   if (a.backend === "spring-boot" && SERVER_SOURCES.some((dir) => f.startsWith(dir))) return placeIn(a.structure, f);
   if (a.frontend === "react-vite") {
     if (under(f, "frontend")) return `${folders.web}${f.slice("frontend".length)}`;

@@ -9,3 +9,9 @@ T-240: 새 프로젝트에 `docs/topics/` 넣지 않기.
 - 2026-12-31 decision: 폴더를 지운 프로젝트에는 업데이트가 다시 묻지 않음 — 위키로 다 옮긴 프로젝트에 없앤 폴더를 권할 까닭이 없음 (by 자율 작업)
 - 2026-12-31 decision: 설치 기록에 답이 없으면 위키나 주제 문서의 안내 파일로 판단함. 기록도 없으면 파일의 pmaster 표시까지 봄 — 프로젝트가 스스로 만든 같은 이름의 파일을 pmaster의 것으로 보지 않게 (by 자율 작업)
 - 2026-12-31 approved: intent and acceptance (3 items) by 자율 작업
+- 2026-12-31 기준과 실패하는 테스트(3개 모두 실패) → 설치 코드 3개를 바꿈 → 3개 모두 통과 (human interventions: 0, none)
+- 2026-12-31 wiki: docs/wiki/architecture/pmx-update.md
+- 2026-12-31 self-correct: nothing due
+- 2026-12-31 확인: 완료 기준 3개, 프로젝트를 만들거나 연결하거나 문서를 다루는 테스트 파일 46개(637개 통과, 1개 건너뜀), `check:docs`, `check:config`, 위키 기록 검사 통과
+- 2026-12-31 확인 못 함: 중국어 문서 두 줄을 그 언어를 쓰는 사람이 읽어 보지 않음
+- 2026-12-31 확인 못 함: 테스트 전체와 `scripts/verify`(CI가 돌림)

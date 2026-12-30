@@ -68,6 +68,8 @@ init 프로젝트의 .gitignore(`docs/adr/0013-gitignore-block-in-init-projects.
   - `docs/pmaster`나 그 안의 사용법 파일이 링크이거나 폴더가 아닌 파일이면 미리보기에서 거절한다. 링크를 따라 업데이트 브랜치 밖에 쓰게 되기 때문이다.
   - 그 폴더에 이름이 다른 프로젝트의 파일이 있으면 그대로 두고 `Notes`가 말한다. 새로 연결할 때는 어떤 파일이든 있으면 거절한다.
 - `.codex/hooks.json`이 고를 것이면(프로젝트가 자기 것을 쓰거나 고침) `Notes`가 keep하는 동안 Codex에서 pmaster의 검사가 돌지 않는다고 말한다. 새로 연결할 때는 그 파일이 있으면 거절한다([Codex로 연 세션](codex-sessions.md)).
+- `docs/topics/`는 새로 만들거나 연결하는 프로젝트에 넣지 않는다. 안내 파일(`docs/topics/README.md`)이 아직 있는 프로젝트에만 그 파일을 새 글로 바꿔 준다(`managed`). 폴더를 지운 프로젝트에는 묻지도 다시 넣지도 않는다. pmaster 저장소의 `docs/topics/README.md`는 그 원본이라 남아 있다.
+- 자기 문서를 쓰는 프로젝트인지(`ownDocs`)는 기록의 `install`이 먼저 정한다. 거기 없으면 기록에 위키나 주제 문서의 안내 파일이 있는지, 기록도 없으면 그 파일에 pmaster 표시(`GUIDE_MARK`)가 있는지로 본다. 둘 다 없으면 자기 문서를 쓰는 것이다. 잘못 보면 업데이트가 위키의 규칙과 문서 읽기 규칙을 뺀다.
 - 서비스 위키에 페이지가 하나도 없으면 `Notes`가 `/pmx-wiki start`를 알려 준다(`TASKS.md`는 프로젝트 것이라 작업을 더하지 않음). `ownDocs`에는 알리지 않는다.
 - 문서 검사를 켠 프로젝트에 pmaster 표시가 없는 `docs/wiki/`(대소문자 무관)가 있으면(폴더와 숨은 파일만 든 진짜 폴더는 빼고. 파일, 링크, 서브모듈은 프로젝트 것으로 봄) 미리보기에서 거절한다(`ownWiki`). 그대로 두면 프로젝트의 문서가 위키 페이지로 검사되어 CI가 실패한다. 폴더 이름을 바꾸고 커밋한 뒤 다시 한다. 문서 검사를 끈 프로젝트(`ownDocs`)는 그대로 업데이트한다.
 - 반영 위치: 미리보기·반영은 `git.mergeInto` 브랜치에서만 한다(다른 브랜치면 거절 — 그 브랜치의 합치지 않은 일이 업데이트 브랜치에 섞이지 않게). 반영은 프로젝트 옆 worktree(`<프로젝트>-pmx-update-<버전>`)의 새 브랜치에 쓰고 그곳에서 verify를 돌린다. 사람의 checkout과 그 안에서 도는 Claude Code 세션의 hook·guard는 사람이 합칠 때까지 옛 버전 그대로다. 되돌리기는 `git worktree remove --force <worktree> && git branch -D <브랜치>`.
@@ -85,4 +87,4 @@ init 프로젝트의 .gitignore(`docs/adr/0013-gitignore-block-in-init-projects.
 - 기록 없는 adopt 프로젝트는 adopt가 넘긴 파일(`skipped`)을 모른다. 루트·docs/ CODEOWNERS는 따로 보고, 나머지는 고를 것(기본 keep)으로 보인다.
 - 기준을 새 버전 코드로 계획한 때(`Base files: … this release's code`)는 옛 버전이 실제로 넣은 것과 다를 수 있다(그래서 사람이 `--base`로 확인).
 
-원본: `docs/topics/pmx-update.md`(흐름, 파일 종류, 안전장치의 반영 규칙, 세션 시작 알림, 알려진 한계. 2026-12-26에 옮김)
+원본: `product/features/no-topics-folder/`, `docs/topics/pmx-update.md`(흐름, 파일 종류, 안전장치의 반영 규칙, 세션 시작 알림, 알려진 한계. 2026-12-26에 옮김)
