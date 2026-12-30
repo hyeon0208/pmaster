@@ -19,7 +19,7 @@ flowchart TD
 
 ## 지킬 것
 
-- 규칙은 `branchRules`의 답(`why`, [시작과 알림](autonomous-start.md)의 표)으로 정한다. `none`이면 걸고, `plan`이면 알리고 성공으로 끝낸다. `partial`은 그대로 두고 빠진 것만 알린다. 다만 그 하나뿐인 규칙이 강제 push와 삭제만 막고(`onlyBlocks`) 이제 PR이 필수인 브랜치면 PR 필수 규칙으로 바꾼다. `unread`와 거절은 실패다.
+- 규칙은 `branchRules`의 답(`why`, [시작](autonomous-start.md)의 표)으로 정한다. `none`이면 걸고, `plan`이면 알리고 성공으로 끝낸다. `partial`은 그대로 두고 빠진 것만 알린다. 다만 그 하나뿐인 규칙이 강제 push와 삭제만 막고(`onlyBlocks`) 이제 PR이 필수인 브랜치면 PR 필수 규칙으로 바꾼다. `unread`와 거절은 실패다.
 - 필수 검사는 GitHub의 그 브랜치에 있는 CI에서 읽는다(`checksAt`).
 - 이미 있는 규칙에 필수 검사가 하나만 있으면 빠진 검사의 이름을 알린다(`branchRules`의 `contexts`).
 - 비밀 값 검사에는 커밋 번호를 준다. 없는 브랜치 이름을 주면 0개를 검사하고 통과한다.

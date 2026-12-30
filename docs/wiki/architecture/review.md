@@ -83,6 +83,16 @@ flowchart LR
 - 기획 단계의 지적은 둘로 나눈다. 기획서로 답이 되면 묻지 않고 고치고, 사람이 정할 것은 추천과 함께 따져 묻기(`pmx-grill`)의 질문 묶음에 넣는다. 자율 작업에서는 `scripts/pmx-auto decide`에 묻는다.
 - 기획 리뷰 전에 `acceptance.json`의 항목과 `verify` 명령을 모두 써 둔다. 리뷰 뒤에 바뀐 기준은 승인 화면에 따로 보인다. 리더의 결정도 `intent.md` 맨 위의 한 장 요약에 넣어 함께 승인받는다.
 
+### 남긴 것을 적는 곳 (T-234)
+
+검토와 자율 작업이 고치지 않고 남기는 것은 평소 쓰다가 실제로 생기고 피해를 말할 수 있을 때만 `TASKS.md`에 적는다. 언제 무슨 피해가 있는지 한 문장을 함께 적는다.
+
+- "실제로 생긴다"는 이미 재현했거나, 평소 쓰는 흐름의 어디에서 생기는지 말할 수 있는 것이다.
+- 드문 경우, 취향, 다른 설계는 작업으로 만들지 않는다. 리뷰에서 나온 것은 `cross-review.md`에, 자율 작업의 리더가 남긴 것은 progress.md에 둔다.
+- 누군가 일부러 일으킬 수 있는 보안 문제는 드물어도 작업으로 적는다. 저장소의 어느 파일에도 무엇을 지켜야 하는지만 적는다.
+- 사람이 요청한 것은 늘 작업이다.
+- 같은 규칙이 세 곳에 있다: `pmx-review` 스킬의 3절, 검토 기록의 틀(`scripts/lib/review/main.mjs`), 자율 작업 리더의 글(`scripts/lib/auto/prompts.mjs`의 `LEFT_OVER`). 저마다 그 자리에서 읽혀야 해서 되풀이하고, `leftover-tasks.test.mjs`가 견준다. 적힌 내용이 규칙에 맞는지 보는 자동 검사는 없다.
+
 ## 기록
 
 `product/features/<기능>/cross-review.md`에 리뷰마다 `## Review (<단계>) <날짜> <시각> <기능>` 절을 덧붙인다. 인원과 그 까닭, 자리 표, 바깥 모델의 의견, 리더의 결정 표가 들어간다. Claude 자리의 안내 글은 싣지 않고, 의견은 하위 에이전트가 리더에게 준다. 파일 이름을 바꾸지 않은 까닭은 [0001](../../adr/0001-review-record-file-name.md)에 있다.
@@ -97,4 +107,4 @@ flowchart LR
 
 왜 이렇게 했는지는 [리뷰에 관한 결정](../decisions/review.md), 겪은 일은 [배운 점](../lessons/review.md)에 있다.
 
-원본: `product/features/review-unify/`, `product/features/review-unify-fixes/`, `product/features/review-unify-rest/`, `product/features/one-reviewer-default/`, `product/features/security-seat/`의 기획서와 검토 기록(커밋 62378134)
+원본: `product/features/review-unify/`, `product/features/review-unify-fixes/`, `product/features/review-unify-rest/`, `product/features/one-reviewer-default/`, `product/features/security-seat/`의 기획서와 검토 기록(커밋 62378134), `product/features/leftover-tasks/`의 기획서와 검토 기록(커밋 75fe38f0)

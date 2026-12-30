@@ -91,6 +91,18 @@ description: 리뷰와 검토자(단계, 인원, 자리, 구독 중인 Codex, �
 | 글은 40만 자에서 자르고 빠진 파일의 이름을 알림 | 아주 큰 글은 모델이 거절함. 전에는 말없이 빠졌음 | 자르지 않고 이름만 알리기 | AI, 2026-12-29 |
 | 커밋과 작업 폴더가 다르면 이름을 한 줄로 알림 | push는 마지막 커밋을 올림 | 알리지 않기, 커밋한 내용도 함께 싣기 | AI, 2026-12-29 |
 
+## 남긴 것을 작업으로 적기
+
+| 결정 | 이유 | 버린 방법 | 정한 쪽 |
+|---|---|---|---|
+| 실제로 생기고 피해를 말할 수 있는 것만 `TASKS.md`에 | 열린 작업 75개 가운데 57개가 AI가 검토에서 적은 것이었음 | 모두 적기 | hyeonjun, 2026-12-29 |
+| 일부러 일으킬 수 있는 보안 문제는 드물어도 적음 | 공격자가 일부러 만들 수 있으면 드문 일이 아님. 저장소가 공개라 무엇을 지킬지만 적음 | | hyeonjun이 승인한 기획, 2026-12-29 |
+| 나머지는 `cross-review.md`와 progress.md에 | 이미 있는 기록이라 새 파일이 필요 없음 | | AI가 정하고 기획을 hyeonjun이 승인, 2026-12-29 |
+| 규칙을 세 곳에 되풀이하고 테스트로 견줌 | 검토 기록과 리더의 글은 그 자리에서 읽혀야 함 | 한 곳에 두고 가리키기 | AI가 정하고 기획을 hyeonjun이 승인, 2026-12-29 |
+| 내용을 읽고 막는 자동 검사는 두지 않음 | 실제로 생기는 문제인지는 글로 판정할 수 없음 | | AI가 정하고 기획을 hyeonjun이 승인, 2026-12-29 |
+
+그때 목록을 43개로 줄였다. 사람이 요청한 작업은 그대로 두었다. 효과는 2027-01-12쯤 AI가 새로 더한 작업 수를 세어 본다.
+
 ## 바뀐 결정
 
 - 작업을 시작하며 검토자 수를 묻던 것은 0069가 바꿨다. Codex를 쓸지는 전처럼 프로젝트마다 한 번 묻고, 그때 다른 질문이 있으면 함께 묻는다.
@@ -99,4 +111,4 @@ description: 리뷰와 검토자(단계, 인원, 자리, 구독 중인 Codex, �
 - 최종 점검이 도중에 꺼지면 먼저 온 답을 읽지 않던 것은 T-120이 바꿨다.
 - Codex에서 여는 세션의 검토자는 [0067](../../adr/0067-codex-runs-the-same-checks.md)에서 정했다.
 
-원본: `product/features/review-unify/`, `product/features/review-unify-rest/`, `product/features/one-reviewer-default/`, `product/features/security-seat/`, `product/features/subscription-reviewers/`, `product/features/codex-answer-form/`, `product/features/review-answer-kept/`, `product/features/one-answer-rule/`, `product/features/blocked-reviewer/`, `product/features/closed-stays-closed/`, `product/features/one-line-dispute/`, `product/features/keep-findings/`, `product/features/restored-finding-text/`, `product/features/stop-cuts-reviewers/`, `product/features/local-review-real/`의 기획서와 검토 기록(커밋 62378134), 표의 결정 기록
+원본: `product/features/review-unify/`, `product/features/review-unify-rest/`, `product/features/one-reviewer-default/`, `product/features/security-seat/`, `product/features/subscription-reviewers/`, `product/features/codex-answer-form/`, `product/features/review-answer-kept/`, `product/features/one-answer-rule/`, `product/features/blocked-reviewer/`, `product/features/closed-stays-closed/`, `product/features/one-line-dispute/`, `product/features/keep-findings/`, `product/features/restored-finding-text/`, `product/features/stop-cuts-reviewers/`, `product/features/local-review-real/`의 기획서와 검토 기록(커밋 62378134), `product/features/leftover-tasks/`의 기획서와 검토 기록(커밋 75fe38f0), 표의 결정 기록

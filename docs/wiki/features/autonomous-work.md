@@ -32,7 +32,7 @@ description: 자율 작업(/pmx-auto)을 켜고, 시작하고, 지켜보고, 멈
 - **Claude 로그인이 끊기면:** 작업을 보류하지 않고 멈춘 뒤 알린다. 다시 로그인하고 `/pmx-auto resume`을 치면 하던 데서 이어 간다. 결제나 계정 문제도 같다.
 - **Claude가 과부하이거나 네트워크가 끊기면:** 1분부터 30분까지 점점 길게 쉬며 다시 해 본다. 3시간쯤 안 되면 멈추고 알린다. 이때도 `/pmx-auto resume`으로 이어 간다. 쉬는 동안은 지켜보는 창에 다시 하는 시각이 나온다.
 - **컴퓨터가 꺼졌다면:** 다음에 창을 열 때 끊겼다고 알려 준다. `/pmx-auto resume`으로 이어 간다.
-- **시작하지 않았다는 안내가 나오면:** 창에 나온 이유를 본다. 그 뒤에 다른 말을 입력했으면 `/pmx-auto <범위>`를 다시 친다.
+- **시작하지 않았다는 안내가 나오면:** 창에 나온 이유를 본다. 그 뒤에 다른 말을 입력했으면 `/pmx-auto <범위>`를 다시 치거나 말로 맡긴다.
 - **언어:** 화면, 진행, 보고서, PR 글은 프로젝트의 문서 언어(`docsLanguage`: 한국어, 영어, 중국어)로 나온다.
 
 머지되는 조건과 검토자 수는 [자율 작업의 승인과 머지 조건](../policy/autonomous-merge.md)에 있다.
@@ -41,13 +41,14 @@ description: 자율 작업(/pmx-auto)을 켜고, 시작하고, 지켜보고, 멈
 
 - 말로 맡기면 작업 목록을 미리 보지 못한다. 고른 까닭과 뺀 작업은 시작 안내와 보고서에 나온다.
 - 커밋하지 않은 파일은 맡겨지지 않고 그대로 남는다. 말로 맡기면 AI가 이 대화에서 바꾼 것만 커밋해서 넘긴다. `git.autoCommit`이 꺼져 있거나 한 파일에 다른 사람의 변경이 섞여 있으면 그 작업은 빼고 알린다.
-- 이어받을 브랜치의 커밋 기록에 비밀 값이 있거나 `.github/`, `workflow.config.json`, `.claude/settings*.json`을 바꿨으면 GitHub에 올리지 않고 빼거나 보류한다. 나중 커밋에서 비밀 값을 지웠어도 같다.
+- 이어받을 브랜치의 커밋 기록에 비밀 값이 있거나 `.github/`, `.codex/`, `workflow.config.json`, `.claude/settings*.json`을 바꿨으면 GitHub에 올리지 않고 빼거나 보류한다. 나중 커밋에서 비밀 값을 지웠어도 같다.
 - AI가 만든 커밋도 올리기 전에 비밀 값 검사를 한다. 통과하지 못하면 보류하고 커밋은 이 컴퓨터에만 남는다. 브랜치에 스스로 적은 예외(주석 포함)는 듣지 않으므로, 비밀 값이 아닌데 걸렸으면 main의 `.gitleaks.toml`에 예외를 먼저 넣고 다시 맡긴다. 이 검사 도구(`gitleaks`)가 없으면 시작할 수 없다.
 - 앞의 자율 작업이 멈추거나 사용 한도에 걸리거나 오류로 끝나면 기다리던 작업은 시작하지 않고 알린다. 다시 맡겨야 한다.
 - main에 있는 pmaster가 이 폴더의 것보다 옛 버전이면 시작하지 않을 수 있다. pmaster를 올린 변경을 먼저 머지한다.
 - `git.autoMerge`를 켠 변경이 main에 머지되어 있어야 한다.
 - 이력을 일부만 받은 저장소(shallow, partial clone)에서는 쓸 수 없다.
 - main에 사람의 PR 승인이 필수이면 시작할 수 없다.
+- 머지가 배포로 이어질 수 있는 저장소(GitHub에 배포 기록이나 environment가 있음)와 `.github/workflows`에 CI가 없는 저장소에서는 시작할 수 없다.
 - main에 보호 규칙이 없어도 시작할 수 있지만, 그러면 GitHub는 main을 지켜 주지 않는다. 시작 화면이 알려 준다. 무료 요금제의 비공개 저장소에는 규칙을 걸 수 없다.
 - origin이 실행 기록(`refs/pmx-auto/`)을 받지 않는 저장소에서는 이유를 알리고 시작하지 않는다.
 - 같은 컴퓨터에서 다른 서비스가 도커로 돌고 있으면: 자율 작업은 자기가 띄운 컨테이너와 볼륨만 멈추고 지울 수 있다. 하지만 스크립트 안의 도커 명령과 DB 안의 데이터를 바꾸는 것은 막지 못한다. 잃으면 안 되는 DB는 백업해 두거나 다른 컴퓨터에서 돌린다([자율 작업과 도커](../architecture/guard-docker.md)).
@@ -59,4 +60,4 @@ description: 자율 작업(/pmx-auto)을 켜고, 시작하고, 지켜보고, 멈
 
 구조와 규칙은 [자율 작업 실행기](../architecture/autonomous-runner.md), 왜 이렇게 했는지는 [결정](../decisions/autonomous-work.md)과 [배운 점](../lessons/autonomous-work.md)에 있다.
 
-원본: `docs/topics/autonomous-work.md`, `docs/pmaster/configuration.md`, `product/features/auto-handover/intent.md`
+원본: `docs/topics/autonomous-work.md`, `docs/pmaster/configuration.md`, `product/features/auto-handover/`의 기획서

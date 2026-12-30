@@ -75,9 +75,10 @@ flowchart TD
 | [따로 만든 저장소에서 판정하기](autonomous-judging.md) | `auto/copy.mjs`, `auto/shared-git.mjs`(`gitState`), `review/patch.mjs`(`givenOf`), `review/change.mjs`, `scripts/check-secrets`, `auto/rounds.mjs`, `auto/frozen-checks.mjs`, `auto/runner-git.mjs` |
 | [검토자](autonomous-review.md) | `auto/review.mjs`, `auto/gate.mjs`(`openCriticals`), `auto/claude.mjs`(`handedIn`, `limitOf`), `review/`의 모든 파일, `cross-review.mjs`, `auto/rounds.mjs`(`reviewsNow`), `auto/prompts.mjs`(`fixPrompt`) |
 | [이어받기와 줄 서기](autonomous-handover.md) | `auto/queue.mjs`, `auto/criteria.mjs`(`carriedCriteria`), `auto/watch.mjs`(다음 실행으로 넘어갈 때), `auto/runner-git.mjs`(`personOnlyIn`), `auto/rounds.mjs`(`carry`, `notToPush`), `auto/prompts.mjs` |
-| [시작과 알림](autonomous-start.md) | `auto/hook.mjs`, `auto/words.mjs`, `auto/person-decides.mjs`, `auto/notify.mjs`, `auto/text.mjs`, `auto/watch.mjs`, `auto/report.mjs`, `auto/state.mjs`(`runAlive`), `auto/ci.mjs`(`branchRules`), `auto/rounds.mjs`(PR 본문), `auto/prompts.mjs`, `scripts/pmx-auto`와 스킬 |
+| [시작](autonomous-start.md) | `auto/hook.mjs`, `auto/words.mjs`, `transcript-lines.mjs`, `auto/person-decides.mjs`, `auto/text.mjs`(`said`), `auto/ci.mjs`(`branchRules`), `auto/prompts.mjs`, `scripts/pmx-auto`와 스킬 |
+| [알림과 보고서](autonomous-report.md) | `auto/report.mjs`, `auto/notify.mjs`, `auto/watch.mjs`, `auto/text.mjs`, `auto/state.mjs`(`runAlive`, `pendingStart`), `auto/check-logs.mjs`(이름), `auto/ci.mjs`(`ciFailure`), `auto/rounds.mjs`(PR 본문), `auto/prompts.mjs`(기록 표시), 스킬 |
 | [이어 가기](autonomous-resume.md) | `auto/record.mjs`, `auto/state.mjs`, `auto/criteria.mjs`(`changedCriteria`), `auto/freeze.mjs`(`hashDir`), `auto/transitions.mjs`, `auto/merge.mjs`(`reconcile`), `auto/rounds.mjs` |
-| [세션과 작업 폴더](autonomous-sessions.md) | `auto/claude.mjs`, `auto/leftovers.mjs`, `auto/freeze.mjs`, `auto/check-logs.mjs`, `auto/report.mjs`(실패한 검사의 이름), `auto/rounds.mjs`, `auto/prompts.mjs`, `auto/frozen-checks.mjs`, `auto/runner-git.mjs` |
+| [세션과 작업 폴더](autonomous-sessions.md) | `auto/claude.mjs`, `auto/leftovers.mjs`, `auto/freeze.mjs`, `auto/check-logs.mjs`, `auto/rounds.mjs`, `auto/prompts.mjs`, `auto/frozen-checks.mjs`, `auto/runner-git.mjs` |
 
 ## 판정 장치 고정
 

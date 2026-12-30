@@ -3,7 +3,7 @@ description: 자율 작업(/pmx-auto)에서 겪은 문제, 원인, 그래서 바
 ---
 # 자율 작업에서 배운 점
 
-`/pmx-auto`를 쓰며 겪은 일이다. 지금 어떻게 움직이는지는 [자율 작업 실행기](../architecture/autonomous-runner.md)에 있다. 판정, 머지, 재개를 만들며 배운 점은 [따로](autonomous-judging.md) 있다.
+`/pmx-auto`를 쓰며 겪은 일이다. 지금 어떻게 움직이는지는 [자율 작업 실행기](../architecture/autonomous-runner.md)에 있다. 판정, 머지, 재개를 만들며 배운 점은 [여기](autonomous-judging.md)에, 시작, 맡기기, 보고를 만들며 배운 점은 [여기](autonomous-start.md)에 있다.
 
 | 겪은 일 | 원인 | 바꾼 것 | 원본 기능 |
 |---|---|---|---|
@@ -16,4 +16,4 @@ description: 자율 작업(/pmx-auto)에서 겪은 문제, 원인, 그래서 바
 | 검토자가 끝까지 낸 답을 버리고 검토를 한 번 더 함 (2026-12-25) | Claude Code가 그 세션을 오류로 표시했음. 왜 그랬는지는 모름 | 온전한 답인지 여러 가지로 확인하고 셈 | `review-answer-kept` |
 | 무료 요금제의 비공개 저장소에서 시작할 수 없었음 (2026-12-25) | main 보호 규칙을 필수로 봄 | 없으면 알리고 시작 | `auto-without-protection` |
 
-원본: `product/features/<원본 기능>/`의 기획서와 진행 기록, `docs/topics/autonomous-work.md`, `product/features/auto-env-tests/`의 결정 질문(커밋 ee95272a)
+원본: `product/features/<원본 기능>/`의 기획서와 진행 기록, `docs/topics/autonomous-work.md`, `product/features/auto-env-tests/`의 결정 질문(커밋 ee95272a), `product/features/auto-finish-notice/`, `product/features/auto-fast/`, `product/features/auto-without-protection/`의 기획서(커밋 75fe38f0)
