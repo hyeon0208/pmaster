@@ -51,7 +51,7 @@ paths:
 
 고정 검사는 임시 폴더에서 돌고 끝나면 지워진다. verify가 VERIFIED가 아니거나(flaky, 판정 없이 끝남 포함) audit이 PASS가 아니면 지우기 전에 증거 폴더 전체와 두 명령의 출력(`verify.txt`, `audit.txt`)을 `runs/<id>/checks/<시각>-<커밋>-…/`에 복사한다. 보통 파일만 복사하고(브랜치의 코드가 둔 링크는 빼고) 폴더는 이 사용자만 연다. 복사하지 못해도 판정은 같고 까닭은 `log.jsonl`의 `problem`에 남는다. 통과하면 남기지 않는다.
 
-- 실패한 테스트 이름은 verify가 정한다: 실패·flaky 줄 밑의 `failed tests: …`와 `result.json`의 `failed`. flaky는 실패한 첫 시도의 이름이다. 보여 주기만 하고 판정, 실패 서명, 같은 문제 세기에는 쓰지 않는다. CI에서도 같은 줄이 나온다.
+- 실패한 테스트 이름은 verify가 정한다: 실패·flaky 줄 밑의 `failed tests: …`와 `result.json`의 `failed`. flaky는 실패한 첫 시도의 이름이고, 두 번 다 실패했으면 두 시도의 이름을 합친다. 합친 목록은 보여 주기만 하고 판정에는 쓰지 않는다. 실패 서명은 같은 보고서에서 읽은 첫 실패한 테스트로 만든다([실패한 테스트의 이름](test-reports.md)). CI에서도 같은 줄이 나온다.
 - 리더: 고치라는 글과, 새 세션의 첫 글(보류 뒤 다시 하는 작업, FINAL-FIX)에 이름과 로그 폴더를 받는다. 뒤의 커밋에서 고정 검사가 통과했으면(마지막 기록의 `passedLater`) 첫 글에서 뺀다. CI만으로 판정한 통과는 표시하지 않는다.
 - audit이 찾은 것도 실패한 검사의 하나(`audit-run`)로 맨 앞에 남는다(T-080, `failedAudit`): `fail` 줄마다 하나, 돌지 못했으면 마지막에 한 말.
 - 작업의 CI가 실패했으면 CI의 증거에서 읽은 이름(`task.ciFailures`, [머지 관문](autonomous-merge-gate.md))이 고정 검사의 이름과 같은 자리에 같은 규칙으로, 그것이 실패한 CI 실행의 링크와 함께 나온다(T-080). CI가 끝나기 전에 본 것이면 그렇게 적는다.
@@ -78,4 +78,4 @@ paths:
 - 로그인 없는 git(T-093)은 이 컴퓨터의 임시 서버와 가짜 `ssh`·`gh`·`claude`로 확인했다. 실제 GitHub, macOS 키체인, Windows의 로그인 도우미, git-lfs, 실제 `claude`(플러그인을 git으로 받는 것 포함), 실제 밤샘 실행에서는 보지 않았다.
 - Windows의 잠자기 막기는 시험하지 않았다. 사용 한도에 실제로 걸렸을 때의 신호도 아직 본 적이 없다.
 
-원본: `docs/topics/autonomous-work.md`(상태 파일의 작업 폴더, 머지 판정의 세션 규칙, 의존성 설치, 고정 검사의 로그, 알려진 한계. 2026-12-26에 옮김), `product/features/long-prompt/`의 기획서(커밋 4c45bbb2), `product/features/stop-cuts-reviewers/`의 기획서(커밋 62378134)
+원본: `docs/topics/autonomous-work.md`(상태 파일의 작업 폴더, 머지 판정의 세션 규칙, 의존성 설치, 고정 검사의 로그, 알려진 한계. 2026-12-26에 옮김), `product/features/long-prompt/`의 기획서(커밋 4c45bbb2), `product/features/stop-cuts-reviewers/`의 기획서(커밋 62378134), `product/features/frozen-check-logs/`의 기획서와 검토 기록(커밋 ee95272a), `product/features/auto-guard/`의 진행 기록
