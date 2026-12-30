@@ -429,7 +429,7 @@ test("resume-judged-values: a blocked task stays on hold when the hold could not
       const y = await resume(settings);
       assert.deepEqual(states(y), { "T-1": "held", "T-2": "merged" }, y.log.slice(-1500));
       assert.deepEqual(y.sessions, ["T-2"]);
-      assert.match(problems(settings), /T-1[^]*no key[^]*run\.json/, "with the leader's reason, and where the hold was read");
+      assert.match(reportOf(settings), /## For you to do\n[^#]*T-1[^\n]*no key[^]*## Problems[^]*T-1[^]*run\.json/, "with the leader's reason, and where the hold was read");
     })(),
     (async () => {
       const x = await start(refusing);
@@ -458,7 +458,8 @@ test("resume-judged-values: a second try that origin has no record of is neither
   const y = await resume(p);
   assert.deepEqual(states(y), { "T-1": "held", "T-2": "merged", "T-3": "held" }, y.log.slice(-1500));
   assert.deepEqual(y.sessions, ["T-2"]);
-  const said = problems(p).split("### ").find((s) => s.includes("T-1"));
+  const todo = reportOf(p).split("## For you to do")[1].split("\n").find((l) => l.includes("T-1"));
+  const said = `${todo}\n${problems(p).split("### ").find((s) => s.includes("T-1"))}`;
   for (const part of [/the real reason/, new RegExp(`auto/${p.id}/T-1`), /run\.json/]) assert.match(said, part);
   assert.doesNotMatch(said, /made no commits/, "the reason of the first hold");
 });

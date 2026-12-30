@@ -13,6 +13,7 @@ T-254: 자율 작업 보고서 맨 위에 사람이 하실 일을 둠.
 - 2026-12-31 decision: 리더의 막힌 까닭은 하실 일에 한 번만 싣고, 다섯 줄에 들지 못하면 문제 칸에 실음 — main의 승인된 기준 `blocked-report`(까닭은 한 번)를 지킴 (by 자율 작업)
 - 2026-12-31 구현 → 기준 5개 통과 (human interventions: 0, none)
 - 2026-12-31 테스트 고침: `auto.test.mjs`와 `auto-merged-early.test.mjs`의 단언 셋이 옛 제목("다음에 할 일", 작업마다의 "확인 못 함")을 찾아서 접힌 칸의 새 제목으로 바꿈. 단언 수는 줄지 않음
+- 2026-12-31 테스트 고침: `auto-guard.test.mjs`의 하나와 `auto-resume-record.test.mjs`의 둘은 리더의 까닭을 문제 칸에서 찾아서, 하실 일에서 찾게 함. 그 완료 기준들은 자리를 정하지 않음
 - 2026-12-31 wiki: docs/wiki/architecture/autonomous-sessions.md, docs/wiki/features/autonomous-work.md
 - 2026-12-31 확인 못 함: 실제 밤샘 실행의 이슈와 GitHub 화면에서 접힌 모습. 지난 실행의 기록과 가짜 `gh`로만 봄
 - 2026-12-31 확인 못 함: 이슈 #229와 #256의 원문(이 세션에는 GitHub 로그인이 없음), 영어와 중국어 글의 원어민 확인
