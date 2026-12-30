@@ -59,4 +59,4 @@ description: 자율 작업(/pmx-auto)을 켜고, 시작하고, 지켜보고, 멈
 
 구조와 규칙은 [자율 작업 실행기](../architecture/autonomous-runner.md), 왜 이렇게 했는지는 [결정](../decisions/autonomous-work.md)과 [배운 점](../lessons/autonomous-work.md)에 있다.
 
-원본: `docs/topics/autonomous-work.md`, `docs/pmaster/configuration.md`, `product/features/auto-handover/intent.md`
+원본: `docs/topics/autonomous-work.md`, `docs/pmaster/configuration.md`, `product/features/auto-handover/`의 기획서

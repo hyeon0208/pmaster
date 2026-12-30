@@ -30,6 +30,8 @@ description: 리뷰와 검토자를 만들며 겪은 문제와 원인, 잰 수, 
 | 리더가 여러 줄로 적은 이의가 다른 칸의 글처럼 보임 | 줄바꿈을 그대로 넣음 | 한 줄로 | `one-line-dispute` |
 | 이 컴퓨터의 검사와 리뷰가 CI와 다른 내용을 볼 수 있었음 | 커밋되지 않는 git 상태와 개인 설정을 따름 | 따로 만든 저장소에서 읽음 | `local-review-real` |
 | 검토할 글에서 빠진 파일을 아무도 몰랐음 | 큰 파일과 바이너리를 말없이 뺌 | 이름을 알림 | `local-review-real` |
+| 검토에서 남긴 작업이 목록에 쌓임 (12-20에 16개, 12-28에 76개) | 드문 경우와 다른 설계까지 모두 작업으로 적음 | 실제로 생기는 것만 적음 | `leftover-tasks` |
+| 목록을 정리하며 보안 작업 셋을 지움 (2026-12-29, 코드 검토가 찾아 되살림) | 보안 작업이라고 사람에게 밝히지 않고 지움 | 규칙에 보안의 예외를 적음 | `leftover-tasks` |
 
 ## 잰 수
 
@@ -60,4 +62,4 @@ description: 리뷰와 검토자를 만들며 겪은 문제와 원인, 잰 수, 
 - 동시에 도는 가짜 검토자가 표시 파일을 `rm`으로 나눠 가지면 macOS에서는 둘 다 성공할 수 있다. 한 명만 낼 지적을 둘이 냈다.
 - 갑자기 꺼지는 것은 강제로 끄는 것까지만 시험할 수 있다. 디스크까지 내려쓰는 것은 빼도 시험이 통과하므로 코드로 지킨다.
 
-원본: `product/features/<원본 기능>/`의 기획서, 검토 기록과 진행 기록(커밋 62378134): `product/features/review-unify/`, `product/features/review-unify-rest/`, `product/features/review-unify-fixes/`, `product/features/one-reviewer-default/`, `product/features/security-seat/`, `product/features/subscription-reviewers/`, `product/features/codex-answer-form/`, `product/features/review-answer-kept/`, `product/features/one-answer-rule/`, `product/features/blocked-reviewer/`, `product/features/closed-stays-closed/`, `product/features/keep-findings/`, `product/features/restored-finding-text/`, `product/features/stop-cuts-reviewers/`, `product/features/one-line-dispute/`, `product/features/local-review-real/`
+원본: `product/features/<원본 기능>/`의 기획서, 검토 기록과 진행 기록(커밋 62378134): `product/features/review-unify/`, `product/features/review-unify-rest/`, `product/features/review-unify-fixes/`, `product/features/one-reviewer-default/`, `product/features/security-seat/`, `product/features/subscription-reviewers/`, `product/features/codex-answer-form/`, `product/features/review-answer-kept/`, `product/features/one-answer-rule/`, `product/features/blocked-reviewer/`, `product/features/closed-stays-closed/`, `product/features/keep-findings/`, `product/features/restored-finding-text/`, `product/features/stop-cuts-reviewers/`, `product/features/one-line-dispute/`, `product/features/local-review-real/`. `product/features/leftover-tasks/`는 커밋 75fe38f0

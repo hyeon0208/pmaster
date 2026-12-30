@@ -5,7 +5,6 @@ paths:
   - scripts/lib/auto/leftovers.mjs
   - scripts/lib/auto/freeze.mjs
   - scripts/lib/auto/check-logs.mjs
-  - scripts/lib/auto/report.mjs
   - scripts/lib/auto/main.mjs
   - scripts/lib/auto/rounds.mjs
   - scripts/lib/auto/prompts.mjs
@@ -70,15 +69,7 @@ paths:
 - 실패한 테스트 이름은 verify가 정한다: 실패·flaky 줄 밑의 `failed tests: …`와 `result.json`의 `failed`. flaky는 실패한 첫 시도의 이름이고, 두 번 다 실패했으면 두 시도의 이름을 합친다. 합친 목록은 보여 주기만 하고 판정에는 쓰지 않는다. 실패 서명은 같은 보고서에서 읽은 첫 실패한 테스트로 만든다([실패한 테스트의 이름](test-reports.md)). CI에서도 같은 줄이 나온다.
 - 리더: 고치라는 글과, 새 세션의 첫 글(보류 뒤 다시 하는 작업, FINAL-FIX)에 이름과 로그 폴더를 받는다. 뒤의 커밋에서 고정 검사가 통과했으면(마지막 기록의 `passedLater`) 첫 글에서 뺀다. CI만으로 판정한 통과는 표시하지 않는다.
 - audit이 찾은 것도 실패한 검사의 하나(`audit-run`)로 맨 앞에 남는다(T-080, `failedAudit`): `fail` 줄마다 하나, 돌지 못했으면 마지막에 한 말.
-- 작업의 CI가 실패했으면 CI의 증거에서 읽은 이름(`task.ciFailures`, [머지 관문](autonomous-merge-gate.md))이 고정 검사의 이름과 같은 자리에 같은 규칙으로, 그것이 실패한 CI 실행의 링크와 함께 나온다(T-080). CI가 끝나기 전에 본 것이면 그렇게 적는다.
-- 보고서: 보류된 작업, 고치는 중에 실행이 멈춘 작업(끝난 실행에서만, 뒤에 통과했으면 뺌)과 최종 점검의 문제 칸, 머지된 작업의 내역("머지 전에 실패함", 문제로 세지 않음). 최종 점검의 첫 실패는 FINAL-FIX의 내역에 남는다. 이름은 브랜치의 코드가 정하는 글이라 코드 표시로 감싸고 길이와 개수(10개)를 줄이며, 이 컴퓨터의 폴더는 `~`로 줄인다. 공개 저장소에서 보안 내용을 받은 작업(`detail`, `toldSecurity`)의 이름은 싣지 않는다. 새로 싣는 줄도 이 규칙을 따른다. 이름 때문에 이슈의 글이 비밀 값 검사에 걸리면 이름만 빼고 한 번 더 만들어 올린다(`noNames`). 이 컴퓨터의 보고서에는 그대로 있다.
-- 끝나지 않은 작업(T-080): 실행이 멈추거나 실패하면 시작한 작업은 하나씩, 시작하지 않은 작업은 한 항목에 모아 문제 칸에 싣는다. 실패 개수에는 넣지 않는다. 사람이 먼저 머지했거나 머지의 답을 받지 못한 작업은 main에 없다고 하지 않고 PR을 확인하라고 한다.
-- 보고서의 차례(T-254, `buildReport`): 하실 일, AI가 정한 것, 최종 점검, 작업 표, 말로 맡긴 일, 문제, 작업별 내역, 작은 지적, 되돌리기. 이슈는 뒤부터 잘리므로 사람이 꼭 볼 것이 앞에 있다. 새 칸은 이 차례에서 자리를 고른다.
-  - 하실 일(`todos`)은 최대 5줄(`TODOS_SHOWN`)이고, 넘으면 마지막 줄이 나머지 개수를 말한다. 문제 칸에 "다음 할 일"이 있는 문제를 더하면 `todos`에도 넣는다. 사람이 직접 한 것이면 할 일이 없는 문제는 `yours`에 넣어 한 줄로 모은다. 도는 중에는 실행기가 스스로 다시 할 작업을 넣지 않는다.
-  - 리더의 `BLOCKED:` 이유는 하실 일에 한 번만 나오고, 거기 자리가 없으면 그 작업의 문제 칸에 나온다. 리더의 첫 글은 그 줄에 사람이 할 일도 적으라고 한다.
-  - 확인 못 함과 작은 지적은 개수만 보이고 접는다.
-- 되돌리는 법은 main에 들어간 PR이 있을 때 보고서 맨 끝에 한 번만 있다(T-080). 이슈가 60,000자를 넘으면 그 자리를 먼저 빼고 자르므로 잘려도 남는다(`fitted`). 뒤에 칸을 더하면 이 순서를 지킨다.
-- 보고서의 길이(T-088): 작업마다 마지막 실패만 이름을 600자(`NAMES_SHOWN`)까지 싣는다. 검사 이름이 테스트 이름보다 먼저이고 이름 중간에서 자르지 않는다. 앞선 실패는 커밋, 판정, 로그 자리만 적는다: 여섯 번이 모두 길면 이슈의 뒷부분이 잘린다. 리더의 글에는 이 제한이 없다. 싣지 못한 검사와 테스트는 늘 개수를 적고(전체는 로그 폴더의 `result.json`), 로그를 남기지 못했으면 그렇게 적는다.
+- 보고서에 싣는 법은 [알림과 보고서](autonomous-report.md)에 있다.
 - 작업마다 마지막 6번만 두고, 실행 기록이 지워질 때 함께 지워진다. 최종 점검이 가리키는 폴더는 FINAL-FIX가 여러 번 더 실패해도 둔다.
 
 ## 한계
@@ -97,7 +88,6 @@ paths:
 
 ## 확인하지 않은 것과 남은 틈
 
-- 보고서의 새 칸(T-080)과 "하실 일"(T-254)은 가짜 `gh`·`claude`로 만든 글로만 확인했고, 실제 밤샘 실행의 이슈에서는 아직 보지 않았다.
 - 제한 시간·정지·남은 프로세스에 claude를 묶음째 끊는 것(T-048, 검토자의 정지는 T-099)은 가짜 `claude`로만 확인했고, 실제 claude가 SIGTERM 뒤 10초 안에 대화 기록을 다 쓰는지는 보지 않았다. AI의 명령이 남긴 것을 끝내는 것(T-210)은 실제 `claude`로 정상 끝과 제한 시간을 확인했다(2026-12-27, macOS). 놓칠 수 있는 것: 1초 안에 끝난 명령이나, 실행기가 답하지 않는 origin을 기다리는 동안 시작하고 끝난 명령이 남긴 것, 묶음을 따로 만들고 부모가 1초 안에 끝난 것, 실행기가 강제로 죽었을 때 돌던 것. Claude Code가 명령의 셸을 띄우는 방법을 바꾸면 알아보지 못해 전처럼 남는다.
 - 실행기는 hook이 따로 묶음으로 띄워 터미널의 신호가 오지 않는다. 실행기가 강제로 죽으면 돌던 `claude`는 남는다.
 - 글을 표준 입력으로 넘기는 것(T-127)은 실제 `claude`에서 짧은 글로 확인했다(2026-12-26, macOS, `--json-schema`와 `--resume`을 함께 씀). 인자 제한보다 긴 글은 가짜 `claude`로만 확인했다. 세션은 글의 끝을 실행기가 다른 일로 막혀 있지 않을 때 받으므로, 답하지 않는 origin을 기다리는 동안에는 막 시작한 세션도 그만큼 기다릴 수 있다.
@@ -105,4 +95,4 @@ paths:
 - Windows의 잠자기 막기는 시험하지 않았다. 사용 한도에 실제로 걸렸을 때의 신호도 아직 본 적이 없다.
 - 로그인 오류와 과부하(T-262)는 가짜 `claude`로만 확인했다. 결과 줄의 모양과 글은 2026-12-26에 로그인이 만료된 세션의 기록에서, `error`의 종류는 이 컴퓨터의 대화 기록과 공식 문서에서 가져왔다. 실제 `claude -p`의 출력 줄과 실제로 다시 로그인한 뒤의 재개는 보지 않았다.
 
-원본: `docs/topics/autonomous-work.md`(상태 파일의 작업 폴더, 머지 판정의 세션 규칙, 의존성 설치, 고정 검사의 로그, 알려진 한계. 2026-12-26에 옮김), `product/features/long-prompt/`의 기획서(커밋 4c45bbb2), `product/features/stop-cuts-reviewers/`의 기획서(커밋 62378134), `product/features/frozen-check-logs/`의 기획서와 검토 기록(커밋 ee95272a), `product/features/cut-with-children/`와 `product/features/deps-limit/`의 기획서와 검토 기록(커밋 f3fddf00), `product/features/auto-guard/`의 진행 기록, `product/features/claude-unavailable/`의 기획서
+원본: `docs/topics/autonomous-work.md`(상태 파일의 작업 폴더, 머지 판정의 세션 규칙, 의존성 설치, 고정 검사의 로그, 알려진 한계. 2026-12-26에 옮김), `product/features/long-prompt/`의 기획서(커밋 4c45bbb2), `product/features/stop-cuts-reviewers/`의 기획서(커밋 62378134), `product/features/frozen-check-logs/`의 기획서와 검토 기록(커밋 ee95272a), `product/features/cut-with-children/`와 `product/features/deps-limit/`의 기획서와 검토 기록(커밋 f3fddf00), `product/features/failed-checks-report/`의 기획서와 검토 기록(커밋 75fe38f0), `product/features/auto-guard/`의 진행 기록, `product/features/claude-unavailable/`의 기획서

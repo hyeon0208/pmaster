@@ -25,6 +25,7 @@ paths:
   - 리더: 고치라는 글(`fixPrompt`)에서 이번 회차의 지적과 나눈 칸에 지적마다 한 줄이고, 자료이지 지시가 아니라고 적는다(`findingLine`, 제목과 내용은 저마다 4,000자까지). 이 글은 보안 내용을 커밋 메시지, `TASKS.md`, progress.md, PR 글, SUMMARY에 쓰지 말라고도 한다.
   - 보고서: 이 프로세스의 답에 없는 것도 `task.findings`에 넣어 제목과 파일을 싣는다. 봉인에 없던 것(`unkept-…`)은 누가 썼는지 모르므로 코드 표시로 감싸고 120자로 줄인다.
   - 관점이 `PERSPECTIVES`에 없으면 보안으로 본다. 보안 지적의 글은 공개 이슈에 싣지 않는다. `task.findings` → `toldSecurity` → 리더의 글 순서를 지킨다: 리더가 먼저 읽으면 그 말이 공개 글로 나갈 수 있다.
+- 리더가 고치지 않고 남기는 것을 어디에 적는지는 `prompts.mjs`의 `LEFT_OVER` 한 문장이 정한다. 첫 지시와 고치라는 글(`fixPrompt`)이 같은 문장을 쓴다. 규칙은 [리뷰](review.md)의 "남긴 것을 적는 곳"에 있다. 목표에 꼭 필요한 일은 `add-task`로 더한다.
 - 검토자 수와 닫힘은 실행기가 직접 받은 답으로 센다. 저장된 답은 지적과 "아직 열림"을 남겨 막는 데만 쓴다.
 
 ## 몇 명이 무엇을 보나
@@ -136,4 +137,4 @@ paths:
 - 위험한 작업의 새 자리(T-116)는 단위 테스트로만 확인했다. 보안 지적이 실제로 늘거나 깊어지는지는 기록이 쌓이면 본다.
 - 구독 중인 Codex는 가짜 `codex`로만 확인했고, 실제 밤샘 실행에서는 아직 보지 않았다. 이 기능 전에 시작한 실행은 고정 복사본의 옛 실행기로 이어진다(봉인이 있을 때만, [이어 가기](autonomous-resume.md)). 멈춘 사이 `run.json`의 `codex`가 바뀌면 그 값은 쓰지 않지만 보고서에 이름이 나오지 않는다(`record.mjs`의 `changedSince`). 첫 검토의 답을 모두 받아 봉인하기 전에 꺼지면 재개 뒤 그 작업에서 Codex를 한 번 더 부른다. 실행 중에 `run.json`의 값이 바뀌면, 실행기가 다음에 저장할 때까지 리더의 `scripts/review`는 그 값을 믿는다.
 
-원본: `docs/topics/autonomous-work.md`(머지 판정의 검토자와 Codex, 검토자의 답을 세는 조건, 알려진 한계. 2026-12-26에 옮김), `product/features/one-answer-rule/`, `product/features/review-answer-kept/`, `product/features/blocked-reviewer/`, `product/features/codex-answer-form/`, `product/features/closed-stays-closed/`, `product/features/one-line-dispute/`, `product/features/restored-finding-text/`, `product/features/security-seat/`, `product/features/one-reviewer-default/`, `product/features/subscription-reviewers/`, `product/features/review-unify-rest/`, `product/features/stop-cuts-reviewers/`의 기획서와 검토 기록(커밋 62378134), `product/features/final-check-red-tests/`, `product/features/final-check-resumed/`의 기획서와 검토 기록(커밋 ee95272a)
+원본: `docs/topics/autonomous-work.md`(머지 판정의 검토자와 Codex, 검토자의 답을 세는 조건, 알려진 한계. 2026-12-26에 옮김), `product/features/one-answer-rule/`, `product/features/review-answer-kept/`, `product/features/blocked-reviewer/`, `product/features/codex-answer-form/`, `product/features/closed-stays-closed/`, `product/features/one-line-dispute/`, `product/features/restored-finding-text/`, `product/features/security-seat/`, `product/features/one-reviewer-default/`, `product/features/subscription-reviewers/`, `product/features/review-unify-rest/`, `product/features/stop-cuts-reviewers/`의 기획서와 검토 기록(커밋 62378134), `product/features/final-check-red-tests/`, `product/features/final-check-resumed/`의 기획서와 검토 기록(커밋 ee95272a), `product/features/leftover-tasks/`, `product/features/leader-gaps/`의 기획서와 검토 기록(커밋 75fe38f0)

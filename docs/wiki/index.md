@@ -28,11 +28,12 @@
 - [자율 작업: 따로 만든 저장소에서 판정하기](architecture/autonomous-judging.md): 자율 작업이 커밋을 따로 만든 저장소에서 판정하는 법: 저장소 만들기, 거기서 git이 보여 주는 것, 진짜 커밋 읽기
 - [자율 작업: 머지 관문 (`scripts/lib/auto/gate.mjs`)](architecture/autonomous-merge-gate.md): 자율 작업이 머지해도 되는지 판정하는 법: 조건, CI를 보는 법, main 읽기, 완료 기준, 막힘으로 끝난 작업, 되돌리기
 - [자율 작업: 함께 만들기와 함께 쓰는 .git](architecture/autonomous-parallel.md): 자율 작업이 겹치지 않는 작업을 함께 만드는 법: 겹침, 머지 차례, 바뀐 git 설정 되돌리기, 실행기가 origin에 닿는 길
+- [자율 작업: 알림과 보고서](architecture/autonomous-report.md): 자율 작업의 알림과 보고서: 끝을 알리기, 보고서의 차례와 길이, 실패한 검사와 끝나지 않은 작업, 공개 이슈에 싣지 않는 것, 글의 언어와 PR 본문
 - [자율 작업: 이어 가기 (`/pmx-auto resume`)](architecture/autonomous-resume.md): 멈춘 자율 작업을 이어 가는 법: 봉인한 상태, 되살리는 지적과 보류, 재개 때 확인하는 완료 기준, 재개하지 않는 때
 - [자율 작업: 검토자](architecture/autonomous-review.md): 자율 작업의 검토자: 몇 명이 무엇을 보나, 위험한 작업, 구독 중인 Codex, 답을 세는 조건, 지적을 닫는 법, 최종 점검
 - [자율 작업 실행기](architecture/autonomous-runner.md): 자율 작업 실행기의 흐름, 역할, 고정한 검사 도구, 상태 파일, 그리고 어느 파일을 고치든 지킬 규칙과 더 읽을 페이지
 - [자율 작업: 세션과 작업 폴더](architecture/autonomous-sessions.md): 자율 작업의 리더와 검토자 세션: 어디에 쓸 수 있나, 언제 끊기나, 의존성 설치, 통과하지 못한 고정 검사의 로그
-- [자율 작업: 시작과 알림](architecture/autonomous-start.md): 자율 작업의 시작과 끝: 시작 승인, 말로 맡기기, main 보호 규칙 확인, 끝을 알리기, 사람에게 보이는 글의 언어와 PR 본문
+- [자율 작업: 시작](architecture/autonomous-start.md): 자율 작업을 시작하는 법: 시작 화면의 승인, 말로 맡기기와 번호 찾기, 사람이 정할 작업 빼기, main 보호 규칙 확인, 켜는 질문
 - [검사 명령 돌리기와 끊기](architecture/check-commands.md): verify가 검사 명령을 돌리는 법: 제한 시간과 멈춘 명령 끊기, 다시 돌리기, 임시 폴더, 코드의 실패가 아닌 도구 문제
 - [검사 증명과 의존성 설치](architecture/check-proof.md): 새 검사가 실수를 정말 잡는지 증명하는 scripts/prove-check와, 새 작업 폴더에 의존성을 넣는 scripts/worktree-deps가 하는 일과 끊는 법
 - [CI의 검사](architecture/ci-checks.md): pmaster의 CI가 PR을 판정하는 법: 작업과 차례, 테스트를 네 대가 나눠 돌리고 그 결과를 믿는 조건, 결과를 다시 쓰는 완료 기준, 시간 표 새로 고치기
@@ -67,6 +68,7 @@
 ## 결정 요약 (decisions/)
 
 - [자율 작업의 판정과 재개에 관한 결정](decisions/autonomous-judging.md): 자율 작업의 막힘, 완료 기준, 고정 검사, 먼저 머지된 PR, 재개, 최종 점검에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
+- [자율 작업의 시작, 맡기기, 보고에 관한 결정](decisions/autonomous-start.md): 자율 작업의 시작 화면, 말로 맡기기, 이어받기, 사람이 정할 작업, 보호 규칙, 알림과 보고서, 글의 언어에서 무엇을 왜 골랐고 누가 정했나
 - [자율 작업에 관한 결정](decisions/autonomous-work.md): 자율 작업(/pmx-auto)에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [검사의 복사본, 의존성, 시간, CI에 관한 결정](decisions/check-speed.md): 구현 전 확인의 복사본, 검사 증명, 의존성 설치, 제한 시간, CI, land에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [guard에 관한 결정](decisions/guard.md): guard와 보호 파일 허락 창에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나, 아직 정하지 않은 것
@@ -76,6 +78,7 @@
 ## 배운 점 (lessons/)
 
 - [자율 작업의 판정과 재개에서 배운 점](lessons/autonomous-judging.md): 자율 작업의 판정, 머지, 재개를 만들며 겪은 문제와 원인, 잰 수, 이 코드를 고칠 때와 시험을 쓸 때 지킬 것
+- [자율 작업의 시작, 맡기기, 보고에서 배운 점](lessons/autonomous-start.md): 자율 작업의 시작, 말로 맡기기, 이어받기, 보고서를 만들며 겪은 문제와 원인, 이 코드를 고칠 때와 시험을 쓸 때 지킬 것
 - [자율 작업에서 배운 점](lessons/autonomous-work.md): 자율 작업(/pmx-auto)에서 겪은 문제, 원인, 그래서 바꾼 것
 - [검사의 복사본, 의존성, 시간, CI를 고치며 배운 점](lessons/check-speed.md): 검사의 복사본, 의존성 설치, 제한 시간, CI를 고치며 겪은 문제와 원인, 잰 수, 고칠 때와 시험을 쓸 때 지킬 것
 - [guard를 고치며 배운 점](lessons/guard.md): guard를 고치며 겪은 문제와 원인, 고칠 때마다 풀린 것과 잘못 막은 것을 재는 법
