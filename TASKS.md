@@ -58,6 +58,8 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-254 [scripts] 자율 작업에서 도커를 끄거나 지우는 명령을 막습니다. 자율 작업이 도는 컴퓨터에서 다른 서비스의 운영 컨테이너와 DB도 돌 수 있음. 자율 작업 세션에서만 컨테이너, 볼륨, 이미지, 네트워크를 멈추거나 지우는 명령을 막고, 자기가 띄운 시험 서버를 정리하는 길은 남김. 스크립트 안의 명령은 보지 못한다고 문서에 적음 -> feature: docker-stop-guard -> files: scripts/lib/guard.mjs, scripts/dev-up, scripts/test/docker-stop-guard.test.mjs, docs/wiki/, docs/adr/, docs/pmaster/, AGENTS.md, CHANGELOG.md -> verify: `node --test scripts/test/docker-stop-guard.test.mjs scripts/test/guard.test.mjs` -> skill: pmx-run -> commit: feat: autonomous work does not stop or delete other services' containers
+
 ## Completed
 
 - [x] T-240 [scripts][docs] T-141에서 남긴 것: 새로 만든 프로젝트에 아직 `docs/topics/README.md`가 들어가, 처음 보는 사람이 위키가 아니라 이 빈 옛 폴더에 문서를 쓸 수 있음. 새 프로젝트와 새로 연결하는 프로젝트에는 넣지 않음. 업데이트가 옛 기록에서 이 파일로 자기 문서를 쓰는 프로젝트인지 판단하므로(`update.mjs`의 `ownDocs`), 그 판단을 먼저 바꿈 -> depends: T-141 -> feature: no-topics-folder -> files: scripts/lib/install/, scripts/test/, docs/wiki/, docs/pmaster/, CHANGELOG.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: feat: no legacy topics folder in new projects
