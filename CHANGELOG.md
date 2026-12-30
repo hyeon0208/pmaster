@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New and newly connected projects no longer get the empty `docs/topics/` folder. Docs go in the service wiki, `docs/wiki/`.
+  - A project that has the folder keeps it, and its topic docs are read and checked as before. Once you have moved them all, delete the folder: an update does not ask about it or bring it back.
 - The rules every session reads are shorter: `AGENTS.md` by a fifth and the `pmx-run` skill by a tenth. No rule went away. What left is how a check works inside, history, and things said twice.
   - `AGENTS.md` no longer names decision records and installer files that only pmaster itself has. In your project those names led nowhere.
   - An update changes both files. **An `AGENTS.md` you edited yourself keeps its old text until you pick `new` or `merge` for it.**

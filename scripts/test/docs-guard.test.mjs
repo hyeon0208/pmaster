@@ -305,12 +305,13 @@ import { adoptPlan, analyze } from "../lib/install/adopt.mjs";
 
 const fixture = (n) => JSON.parse(readFileSync(path.join(import.meta.dirname, "fixtures", "pmx-init", `${n}.answers.json`), "utf8"));
 
-test("new projects: docs/topics, docs/adr, INDEX.md in docsLanguage, README link, PLAN.md table; check-docs passes", () => {
+test("new projects: docs/adr, docs/wiki without docs/topics, INDEX.md in docsLanguage, README link, PLAN.md table; check-docs passes", () => {
   for (const [lang, extra, heading] of [["en", {}, "Service wiki"], ["ko", {}, "서비스 위키"], ["zh", { frontend: "none" }, "服务 Wiki"], ["en", { backend: "none", kotlinPackage: undefined, infra: "none" }, "Service wiki"]]) {
     const { answers, errors } = normalize({ ...fixture("default"), docsLanguage: lang, ...extra });
     assert.deepEqual(errors, []);
     const files = planFiles(answers);
-    for (const f of ["docs/topics/README.md", "docs/adr/README.md", "docs/wiki/README.md", "docs/wiki/index.md"]) assert.ok(files.has(f), `${lang}: ${f}`);
+    for (const f of ["docs/adr/README.md", "docs/wiki/README.md", "docs/wiki/index.md"]) assert.ok(files.has(f), `${lang}: ${f}`);
+    assert.ok(!files.has("docs/topics/README.md"), `${lang}: new docs go in the wiki`);
     const t = (f) => files.get(f).data.toString("utf8");
     assert.match(t("docs/wiki/index.md"), new RegExp(heading));
     assert.match(t("README.md"), /\]\(docs\/wiki\/index\.md\)/);
@@ -337,7 +338,8 @@ const adoptFiles = (dir) => {
 
 test("connected projects: docs files are added only when the project has none of its own", () => {
   const fresh = adoptFiles(adoptTarget({}));
-  for (const f of ["docs/topics/README.md", "docs/adr/README.md", "docs/wiki/README.md", "docs/wiki/index.md"]) assert.ok(fresh.create.has(f), f);
+  for (const f of ["docs/adr/README.md", "docs/wiki/README.md", "docs/wiki/index.md"]) assert.ok(fresh.create.has(f), f);
+  assert.ok(!fresh.create.has("docs/topics/README.md"), "new docs go in the wiki");
   assert.match(fresh.create.get("PLAN.md").data.toString("utf8"), /^\|---\|---\|---\|---\|$/m);
   const own = adoptFiles(adoptTarget({ "docs/adr/001-old.md": "# old\n" }));
   for (const f of ["docs/topics/README.md", "docs/adr/README.md", "docs/wiki/README.md", "docs/wiki/index.md"]) assert.ok(!own.create.has(f), f);

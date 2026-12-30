@@ -1,0 +1,35 @@
+{
+  "feature": "no-topics-folder",
+  "items": [
+    {
+      "id": "new-without-topics",
+      "description": "새 프로젝트와 새로 연결한 프로젝트에 docs/topics 폴더가 없고, 위키의 규칙과 문서 검사는 그대로 있다",
+      "steps": [
+        "문서 언어 셋(en, ko, zh)과 화면·서버가 있는 구성으로 새 프로젝트를 만들고, 자기 문서가 없는 프로젝트를 연결한다",
+        "어디에도 docs/topics/가 없고, 설치 기록에도 그 경로가 없다",
+        "docs/wiki/README.md와 docs/wiki/index.md가 있고 문서 검사가 통과한다. 위키 페이지의 paths에 드는 코드는 그 페이지를 읽기 전에 고칠 수 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^new-without-topics:' scripts/test/no-topics-folder.test.mjs"
+    },
+    {
+      "id": "update-knows-whose-docs",
+      "description": "docs/topics가 없는 프로젝트를 업데이트해도 pmaster의 위키를 쓰는 프로젝트인지 바르게 판단하고, 폴더를 만들지 않는다",
+      "steps": [
+        "이 버전으로 만들거나 연결한 프로젝트를 다음 버전으로 업데이트한다. 설치 기록이 온전할 때, 연결할 때 정한 것(install)이 기록에 없을 때, 기록 파일이 없을 때를 모두 본다",
+        "어느 때나 위키의 규칙과 목차, AGENTS.md의 문서 읽기 규칙이 남고 문서 검사가 통과하며, docs/topics/가 생기지 않는다",
+        "자기 문서를 쓰는 프로젝트는 같은 세 경우에 위키의 파일과 규칙을 받지 않는다"
+      ],
+      "verify": "node --test --test-name-pattern '^update-knows-whose-docs:' scripts/test/no-topics-folder.test.mjs"
+    },
+    {
+      "id": "old-projects-keep-theirs",
+      "description": "이미 docs/topics가 있는 프로젝트는 업데이트 뒤에도 그대로 쓰고, 다 옮기고 지운 프로젝트에는 다시 묻지 않는다",
+      "steps": [
+        "v2.1.0으로 만든 프로젝트와 연결한 프로젝트에 주제 문서를 두고 이 버전으로 업데이트한다. 안내 파일은 새 글로 바뀌고 주제 문서는 글자까지 그대로다",
+        "주제 문서의 paths에 드는 코드는 그 문서를 읽기 전에 고칠 수 없다",
+        "docs/topics/를 지운 프로젝트의 미리보기에는 그 폴더의 안내 파일이 나오지 않고, 업데이트한 뒤에도 폴더와 기록에 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^old-projects-keep-theirs:' scripts/test/no-topics-folder.test.mjs"
+    }
+  ]
+}

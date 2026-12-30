@@ -1,5 +1,5 @@
 # 工作原理
-<!-- updated: 2026-12-30 -->
+<!-- updated: 2026-12-31 -->
 
 语言: [English](how-it-works.md) | [한국어](how-it-works.ko.md) | 中文
 
@@ -63,7 +63,7 @@
 | `product/GLOSSARY.md` | 服务使用的词语及其代码名称，只含经人确认的词语 |
 | `PLAN.md` | 选了什么：技术栈、版本、托管，每项一行 |
 | `docs/wiki/<kind>/<name>.md` | 服务 Wiki，每个主题一页：政策、功能、界面、架构、运维、决定、经验教训；front matter 中的 `paths` 指出需要先读此页面的代码 |
-| `docs/topics/<name>.md` | 尚未移入 Wiki 的部分现在如何工作 |
+| `docs/topics/<name>.md` | 尚未移入 Wiki 的部分现在如何工作（仅存在于 Wiki 出现之前创建的项目） |
 | `docs/adr/NNNN-<title>.md` | 为何这样选；不修改，由新记录取代 |
 | `docs/wiki/index.md` | 所有页面和决定记录的自动列表，以及政策、术语表、界面和规划的位置（`npm run docs:index`）；`/pmx-ask <问题>` 据此回答 |
 | `docs/raw/` | 人交来整理进 Wiki 的文档原件；不进 git。`/pmx-wiki <文件或文本>`（或直接说“整理进 Wiki”）先展示新页面、要改的页面和相互矛盾之处，批准后才写入。`/pmx-wiki start` 根据代码和文档为已有的服务创建最初的页面：先列出，由人选择。`/pmx-wiki check` 显示互相矛盾的内容、可能比代码旧的页面（`node scripts/lib/wiki-check.mjs`）、失效的链接和没有页面的主题；失效的链接也会让 `npm run check:docs` 失败 |
