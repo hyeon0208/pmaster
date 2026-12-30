@@ -42,7 +42,7 @@ flowchart TD
 
 - 실행마다 `.pmaster/evidence/<기능>/<시각>-<4자>/`에 `result.json`과 로그를 쓴다.
 - 지금 도는 명령과 시작 시각은 그 폴더의 `running.json`에 있다. 여럿이면 가장 먼저 시작한 것이 앞에, 나머지 이름은 `others`에 있다. 도는 것이 없으면 파일을 지운다.
-- SIGHUP, SIGINT, SIGTERM을 받으면 돌던 명령을 모두 끝내고, 임시 폴더를 지우고, 무엇을 돌리던 중이었는지 stderr에 적고 끝난다. 명령은 자기 프로세스 묶음에서 돌아 Ctrl-C가 닿지 않으므로 verify가 직접 끝내야 한다.
+- SIGHUP, SIGINT, SIGTERM을 받으면 돌던 명령을 모두 끝내고, 임시 폴더와 red 확인의 임시 worktree를 지우고, 무엇을 돌리던 중이었는지 stderr에 적고 끝난다. 명령은 자기 프로세스 묶음에서 돌아 Ctrl-C가 닿지 않으므로 verify가 직접 끝내야 한다.
 
 ## 완료 기준을 함께 돌리기
 
@@ -58,14 +58,14 @@ flowchart TD
 - 실패마다 서명이 있고([실패한 테스트의 이름](test-reports.md)), 같은 서명이 `maxSameFailure`번(기본 3) 연달아 나오면 보고에 `STOP`이 나온다. 판정은 바꾸지 않는다. 다시 해 보기를 멈추고 사람에게 묻게 하는 신호다.
 - 횟수는 앞선 실행의 `result.json`에서 센다([0004](../../adr/0004-same-failure-count-from-evidence.md)). VERIFIED에서 끊기고, 통과한 기준이 전보다 늘면 다시 센다.
 - 읽을 출력도 까닭도 없는 실패는 원인이 같은지 알 수 없어 두 배(기본 6번)에서 멈춘다([0016](../../adr/0016-no-output-failure-counted-apart.md)). 보고에 종료 코드와 "출력이 남게 명령을 바꾸라"는 말이 함께 나온다. 출력이 비어도 verify가 적은 까닭이 있으면 그것으로 센다.
-- 결정하지 못한 것도 되풀이되면 센다. 시간 초과의 서명은 늘 `timed out` 하나다: 그때까지의 출력과 프로세스는 돌릴 때마다 다르다.
+- 그 실행에 실패가 하나도 없으면 결정하지 못한 것과 불안정한 것을 센다. 시간 초과의 서명은 늘 `timed out` 하나다: 그때까지의 출력과 프로세스는 돌릴 때마다 다르다.
 - STOP은 그 기능의 `progress.md`에, 기능이 없으면 `.pmaster/state/same-failure.log`에도 남는다.
-- 증거는 기능마다 최근 max(5, `maxSameFailure`)개와 마지막 VERIFIED를 남긴다.
+- 증거는 기능마다 최근 max(5, `maxSameFailure`)개와 마지막 VERIFIED를 남긴다. 30일이 지난 것은 마지막 VERIFIED만 남긴다.
 
 ### 실수 기록에 넣는 것
 
 - 진짜 실패만 `.pmaster/mistakes.jsonl`에 적는다. INCONCLUSIVE와 불안정은 STOP이 났을 때만, 출력 없는 실패는 STOP이 나도 적지 않는다: 원인이 다른 실패가 실수 하나로 묶인다.
-- 이름 있는 브랜치에서, 진행 중인 작업이 하나일 때(또는 `--feature`)만 적는다. CI, judge의 폴더, red 단계(새 기준만 있고 구현이 없음)에서는 적지 않는다.
+- 이름 있는 브랜치에서, 진행 중인 작업이 하나일 때(또는 `--feature`)만 적는다. CI와 judge의 폴더에서는 적지 않고, red 단계(새 기준만 있고 구현이 없음)에서는 STOP이 난 것만 적는다.
 - 기본 검사와 완료 기준이 같은 테스트로 실패하면 검사 줄만 남긴다(`mistakes.mjs`의 `dropEchoes`). 걸린 시간만 다른 것은 같은 실패다.
 
 ## TASKS.md에서 보는 것

@@ -16,7 +16,7 @@ description: 완료 판정, 비교 기준, 테스트 세기, 명령 끊기, Stop
 | 실패한 테스트 줄을 다른 오류 줄보다 먼저 서명으로 고름 | 통과한 테스트가 찍은 글이 서명이 됨 | 통과한 줄만 빼기 | AI, 2026-12-19 | 0004의 결과 |
 | 테스트 이름은 도구의 보고서에서 읽음. 네 도구를 한 번에 | 화면의 글로는 다른 실패가 같아 보임. JUnit XML 읽기 하나로 셋이 해결됨 | 정규식을 더 고치기, node부터 차례로 | AI | [0064](../../adr/0064-failure-signature-from-test-reports.md) |
 | `PMX_TEST_REPORTS`와 JUnit XML만 문서에 약속함 | 연결한 프로젝트의 설정은 pmaster가 고치지 않아 알려 줘야 씀. **되돌리기 어려움**: 이름을 바꾸면 그 설정이 조용히 듣지 않음 | 내부 구현으로만 두기, node용 형식까지 약속하기 | AI, 2026-12-30 | 0064 |
-| 늘어난 겹친 번호만 실패, 전부터 있던 것은 알림. 번호마다 견줌 | 겹치게 한 변경이 멈추고 상관없는 PR은 막히지 않음 | 모두 실패, 알리기만, 총수로 견주기, `/pmx-status`에도 보이기, 제목이 같으면 봐주기 | AI | [0044](../../adr/0044-new-duplicate-task-numbers-fail.md) |
+| 늘어난 겹친 번호만 실패, 전부터 있던 것은 알림. 번호마다 견줌 | 겹치게 한 변경이 멈추고 상관없는 PR은 막히지 않음 | 모두 실패, 알리기만, 총수로 견주기, `/pmx-status`에도 보이기, 제목이 같으면 봐주기. `scripts/land --ci`는 거절하는 글만 바꾸기, 완료 줄만 main과 견주기 | AI | [0044](../../adr/0044-new-duplicate-task-numbers-fail.md) |
 | 완료 기준을 함께 돌림. 켜는 것은 프로젝트마다, `"auto"`는 최대 6 | 판정은 같고 시간만 줆. 연결한 프로젝트의 기준은 포트나 DB를 함께 쓸 수 있음 | 전체 테스트를 줄이거나 기준을 건너뛰기, `acceptance.json`에 새 칸 | hyeonjun, 2026-12-22 | 기록 없음 |
 | 새 기준의 red 확인과 기본 검사는 차례로 | 시간이 거의 들지 않음 | 함께 돌리기 | hyeonjun, 2026-12-22 | 기록 없음 |
 
@@ -31,7 +31,7 @@ description: 완료 판정, 비교 기준, 테스트 세기, 명령 끊기, Stop
 | `--base x`는 브랜치 먼저. `main`, `dev`가 없으면 오류 | 부른 쪽이 말한 뜻을 지키고, 태그로 넘어가지 않음 | 전체 이름만 받기, `resolveBase`로 바꾸기 | AI, 2026-12-22 | 기록 없음 |
 | judge와 실행기는 기준을 커밋으로 한 번 바꿔 씀 | 검사가 도는 동안 ref가 움직여도 범위가 줄지 않음 | 전체 이름만 쓰기, judge용 스크립트를 새로 만들기 | AI, 2026-12-22 | 기록 없음 |
 | `pmx-session open`은 로컬이 뒤면 origin 쪽에서, 추적 없이 | main을 추적하면 `git push`가 막힘 | 로컬에서만 시작 | AI, 2026-12-22 | 기록 없음 |
-| 추적 ref와 그 출처를 바꾸는 git 명령을 guard가 막음. 로컬 main을 옮기는 것은 두기 | 비교 범위가 빔. 로컬 쪽은 평소에 쓰는 명령임 | 작업 줄에 적힌 명령 하나만 막기, 로컬까지 막기 | AI, 2026-12-19 | 기록 없음 |
+| 추적 ref와 그 출처를 바꾸는 git 명령을 guard가 막음 | 검사가 견주는 기준을 지킴. 로컬 브랜치는 평소에 쓰는 명령과 겹쳐 넣지 않음 | 작업 줄에 적힌 명령 하나만 막기, 로컬까지 막기 | AI, 2026-12-19 | 기록 없음 |
 | merge-base가 HEAD인 것은 그대로 판정하고 알림 | 막 만든 브랜치와 커밋 전 판정에서는 정상임 | INCONCLUSIVE로 하기 | AI, 2026-12-19, 29 | 기록 없음 |
 | 기준이 없으면 검사는 돌리고 INCONCLUSIVE. 저장소에 커밋이 하나도 없을 때만 예외 | 보지 않은 커밋을 통과로 읽지 않음. 고칠 것은 숨기지 않음 | 아무것도 돌리지 않기, 원격이 없으면 새 프로젝트로 보기 | AI, 2026-12-29 | 기록 없음 |
 | 기준이 없으면 `prove-check`도 증명하지 않음 | HEAD를 기준으로 "증명됨"이 나올 수 있었음 | 기록만 하기 | AI, 2026-12-29 | 기록 없음 |
@@ -62,7 +62,7 @@ description: 완료 판정, 비교 기준, 테스트 세기, 명령 끊기, Stop
 
 | 결정 | 이유 | 버린 방법 | 정한 쪽 | 기록 |
 |---|---|---|---|---|
-| hook이 제한보다 먼저 verify를 끝내고 막음 | 끊긴 hook은 아무것도 막지 못함 | 다음 멈춤에서 다시 돌리기(늘 끊김), 제한을 늘리라고 문서에만 적기(늘린 값을 넘으면 같음), verify를 떼어 놓고 이어 기다리기(세션이 끝난 뒤 남는 프로세스) | AI, 2026-12-28 | 기록 없음 |
+| hook이 제한보다 먼저 verify를 끝내고 막음 | 끊긴 hook은 아무것도 막지 못함 | 다음 멈춤에서 다시 돌리기(늘 끊김), 제한을 늘리라고 문서에만 적기(늘린 값을 넘으면 같음), verify를 떼어 놓고 이어 기다리기(세션이 끝난 뒤 남는 프로세스), 이미 도는 verify를 기다리기(찾는 코드가 더 듦. 끊은 뒤 기록을 한 번 더 보는 것으로 됨) | AI, 2026-12-28 | 기록 없음 |
 | 같은 내용의 VERIFIED는 언제나 인정 | 느린 프로젝트가 매번 19분을 버리지 않음 | 시간 때문에 막힌 바로 뒤에만 인정하기 | AI, 2026-12-28 | 기록 없음 |
 | 시간 때문에 막은 것도 `maxIterations`에 셈 | 끝나지 않는 프로젝트가 영원히 막히지 않음 | 세지 않기 | AI, 2026-12-28 | 기록 없음 |
 
@@ -70,6 +70,6 @@ description: 완료 판정, 비교 기준, 테스트 세기, 명령 끊기, Stop
 
 - T-057: `adopt-root-package`의 완료 기준 5개는 실패해도 출력이 없다. 승인된 기준이라 사람이 바꿀지 정한다.
 
-바뀐 결정: 0004의 "숫자만 다른 이름은 같은 실패"는 0064가 바꿨다. 글 안의 테스트를 세던 것은 하루 뒤 세지 않는 것으로 바꿨다.
+바뀐 결정: 0004의 "숫자만 다른 이름은 같은 실패"는 0064가 바꿨다. 글 안의 테스트를 세던 것은 같은 날 다음 작업에서 세지 않는 것으로 바꿨다.
 
 원본: `product/features/verify-parallel/`, `product/features/no-output-failure/`, `product/features/failure-signature/`, `product/features/exact-test-names/`, `product/features/task-number-twice/`, `product/features/verify-origin-base/`, `product/features/one-base-rule/`, `product/features/exact-base-ref/`, `product/features/verify-needs-base/`, `product/features/count-in-strings/`, `product/features/tests-in-strings/`, `product/features/verify-hung-check/`, `product/features/verify-temp-cleanup/`, `product/features/gitleaks-error-reason/`, `product/features/stop-hook-slow-verify/`의 기획서와 검토 기록(커밋 4c45bbb2), 표의 결정 기록

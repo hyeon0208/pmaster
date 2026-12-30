@@ -112,7 +112,7 @@
 | `failure-signature/intent.md` | 43-46 | 용어 | `docs/wiki/architecture/verify.md`의 "같은 실패를 세고 멈추기" |
 | `failure-signature/intent.md` | 47-50 | 결정 | 옮기지 않음: 아래 절이나 다른 파일을 가리키는 말, "없음" |
 | `failure-signature/intent.md` | 51-53 | 머지 전에는 resolved로 적지 않음 | `docs/wiki/lessons/verify.md`의 "검사를 고칠 때" |
-| `failure-signature/intent.md` | 54-55 | prove-check를 쓰지 않음 | 옮기지 않음: red 커밋이 증명이라는 규칙은 `docs/pmaster/how-it-works.ko.md`에 있음 |
+| `failure-signature/intent.md` | 54-55 | prove-check를 쓰지 않음 | `docs/wiki/lessons/verify.md`의 "검사를 고칠 때" |
 | `failure-signature/intent.md` | 56-58 | 기록을 되돌리는 법 | `docs/wiki/lessons/verify.md`의 "검사를 고칠 때" |
 | `failure-signature/questions.md` | 1-4 | 배경 | `docs/wiki/lessons/verify.md`의 "겪은 일", `docs/wiki/architecture/verify.md`의 "같은 실패를 세고 멈추기" |
 | `failure-signature/questions.md` | 5-6 | 질문 1, 2 | `docs/wiki/lessons/verify.md`의 "잰 수", `docs/wiki/architecture/verify.md`의 "실수 기록에 넣는 것" |
@@ -145,7 +145,7 @@
 | `one-base-rule/intent.md` | 10-13 | 규칙 하나, 전체 이름, 갈라졌을 때 | `docs/wiki/architecture/comparison-base.md`의 "고르는 차례" |
 | `one-base-rule/intent.md` | 14-15 | guard가 막는 것 | `docs/wiki/architecture/comparison-base.md`의 "기준을 지키는 것" |
 | `one-base-rule/intent.md` | 16-17 | status가 다르게 말한 때 | `docs/wiki/lessons/verify.md`의 "겪은 일", `docs/wiki/architecture/comparison-base.md`의 "고르는 차례" |
-| `one-base-rule/intent.md` | 18-19 | 추적 ref가 움직이는 길 | `docs/wiki/architecture/comparison-base.md`의 "기준을 지키는 것"(종류만). 확인한 명령의 목록은 옮기지 않음: 고쳤고 `scripts/lib/guard.mjs`의 `movesTracking`에 있음 |
+| `one-base-rule/intent.md` | 18-19 | 추적 ref가 움직이는 길 | `docs/wiki/architecture/comparison-base.md`의 "기준을 지키는 것"(종류만). 확인한 명령의 목록은 옮기지 않음: 고쳤고 `scripts/lib/guard.mjs`의 `movesTracking`, `GIT_RISKY`, `checkGit`에 있음 |
 | `one-base-rule/intent.md` | 20-21 | 로컬 main을 옮기는 길 | `docs/wiki/architecture/comparison-base.md`의 "한계" |
 | `one-base-rule/intent.md` | 22-22 | guard가 읽지 못하는 것 | `docs/wiki/architecture/guard-commands.md`의 "읽지 못하는 것"(이미 있음), `docs/wiki/architecture/comparison-base.md`의 "기준을 지키는 것"(`git replace`) |
 | `one-base-rule/intent.md` | 23-24 | 리뷰와 실행기의 이름 | 옮기지 않음: 고침(`product/features/exact-base-ref/acceptance.json`) |
@@ -155,7 +155,7 @@
 | `one-base-rule/questions.md` | 1-4 | 배경 | `docs/wiki/architecture/comparison-base.md` |
 | `one-base-rule/questions.md` | 5-8 | 질문 1 하나로 할 규칙 | `docs/wiki/decisions/verify.md`의 "무엇과 견주나" |
 | `one-base-rule/questions.md` | 9-13 | 질문 2 가리는 이름 | `docs/wiki/decisions/verify.md`의 "무엇과 견주나" |
-| `one-base-rule/questions.md` | 14-18 | 질문 3 막을 명령 | `docs/wiki/architecture/comparison-base.md`의 "기준을 지키는 것", `docs/wiki/decisions/verify.md`. 명령마다의 목록은 옮기지 않음: `scripts/lib/guard.mjs`의 `movesTracking`에 있음 |
+| `one-base-rule/questions.md` | 14-18 | 질문 3 막을 명령 | `docs/wiki/architecture/comparison-base.md`의 "기준을 지키는 것", `docs/wiki/decisions/verify.md`. 명령마다의 목록은 옮기지 않음: `scripts/lib/guard.mjs`의 `movesTracking`, `GIT_RISKY`, `checkGit`에 있음 |
 | `one-base-rule/questions.md` | 19-22 | 질문 4 로컬 main | `docs/wiki/decisions/verify.md`의 "무엇과 견주나", `docs/wiki/architecture/comparison-base.md`의 "한계" |
 | `one-base-rule/questions.md` | 23-29 | 질문 5 완료 기준 | 옮기지 않음: 완료 기준에 있음(`product/features/one-base-rule/acceptance.json`) |
 | `one-base-rule/questions.md` | 30-31 | 열어 두는 명령도 봄, 회귀 시험 | `docs/wiki/lessons/verify.md`의 "시험을 쓸 때" |
@@ -166,7 +166,7 @@
 | `one-base-rule/questions.md` | 46-46 | 실행기의 짧은 이름 | 옮기지 않음: 고침(`product/features/exact-base-ref/acceptance.json`) |
 | `one-base-rule/cross-review.md` | 1-18 | 자리와 안내 글 | 옮기지 않음: 그 검토의 자리와 인원, 안내 글. 검토 방식은 지금 다름(`docs/adr/0022`, `docs/adr/0047`) |
 | `one-base-rule/cross-review.md` | 19-22 | `--short`, `ref` | `docs/wiki/architecture/comparison-base.md`의 "고르는 차례" |
-| `one-base-rule/cross-review.md` | 23-23 | guard 목록에 빠진 것 | 옮기지 않음: 더했음(`scripts/lib/guard.mjs`의 `movesTracking`) |
+| `one-base-rule/cross-review.md` | 23-23 | guard 목록에 빠진 것 | 옮기지 않음: 더했음(`scripts/lib/guard.mjs`의 `movesTracking`, `GIT_RISKY`, `checkGit`) |
 | `one-base-rule/cross-review.md` | 24-25 | 과잉 차단, `GITHUB_BASE_REF` | `docs/wiki/lessons/verify.md`의 "시험을 쓸 때" |
 | `one-base-rule/cross-review.md` | 26-26 | 갈라졌을 때 | `docs/wiki/decisions/verify.md`의 "무엇과 견주나" |
 | `one-base-rule/cross-review.md` | 27-27 | merge-base가 HEAD이면 INCONCLUSIVE로 하기 | `docs/wiki/decisions/verify.md`의 "무엇과 견주나" |
@@ -179,7 +179,7 @@
 | `verify-needs-base/intent.md` | 25-28 | 잘못된 것 1, 2 | `docs/wiki/lessons/verify.md`의 "겪은 일", `docs/wiki/decisions/verify.md`의 "무엇과 견주나" |
 | `verify-needs-base/intent.md` | 29-31 | 잘못된 것 3, 4 | 옮기지 않음: 고침(`.githooks/pre-push`, `docs/wiki/architecture/autonomous-handover.md`) |
 | `verify-needs-base/intent.md` | 32-35 | 범위 밖: 고르는 순서, `--base` | `docs/wiki/architecture/comparison-base.md`의 "`--base <이름>`을 읽는 법" |
-| `verify-needs-base/intent.md` | 36-38 | 문서 검사, 상태, 리뷰 | `docs/wiki/architecture/comparison-base.md`의 첫 문단과 "기준을 찾지 못했을 때". 문서 검사는 옮기지 않음: verify 안에서 돌면 verify가 통과시키지 않음 |
+| `verify-needs-base/intent.md` | 36-38 | 문서 검사, 상태, 리뷰 | `docs/wiki/architecture/comparison-base.md`의 첫 문단과 "기준을 찾지 못했을 때". 문서 검사도 그 표에 있음 |
 | `verify-needs-base/intent.md` | 39-46 | 용어, 결정 | 옮기지 않음: "없음"과, 고칠 문서와 커밋을 나눈 계획. 했음(`product/features/verify-needs-base/progress.md`) |
 | `verify-needs-base/intent.md` | 47-49 | 까닭마다 할 일 | `docs/wiki/architecture/comparison-base.md`의 "기준을 찾지 못했을 때" |
 | `verify-needs-base/intent.md` | 50-51 | 결정 기록을 쓰지 않음 | `docs/wiki/decisions/verify.md`(기록 없음으로 적음) |
@@ -216,7 +216,7 @@
 | `verify-hung-check/intent.md` | 29-32 | 무엇 7, 8, 9 | `docs/wiki/architecture/check-commands.md`의 "언제 끊나" |
 | `verify-hung-check/intent.md` | 33-42 | 왜, 재현 | `docs/wiki/lessons/verify.md`의 "겪은 일", "잰 수", "검사를 고칠 때" |
 | `verify-hung-check/intent.md` | 43-45 | Node 25.8.0 | 옮기지 않음: 끝남: Node 26으로 올림(TASKS.md T-043) |
-| `verify-hung-check/intent.md` | 46-46 | `prove-check`와 실행기의 같은 약점 | 옮기지 않음: 고침(`scripts/lib/verify/limited.mjs`를 씀) |
+| `verify-hung-check/intent.md` | 46-46 | `prove-check`와 실행기의 같은 약점 | 옮기지 않음: 고침(`prove-check`는 `scripts/lib/verify/limited.mjs`, 실행기의 세션은 `scripts/lib/auto/claude.mjs`) |
 | `verify-hung-check/intent.md` | 47-51 | 남은 한계 | `docs/wiki/architecture/check-commands.md`의 "한계"와 "언제 끊나". Stop hook의 제한은 `docs/wiki/architecture/stop-hook.md` |
 | `verify-hung-check/intent.md` | 52-55 | 용어 | `docs/wiki/architecture/check-commands.md`의 "언제 끊나" |
 | `verify-hung-check/intent.md` | 56-59 | 결정 | 옮기지 않음: 아래 절이나 다른 파일을 가리키는 말, "없음" |
@@ -231,7 +231,7 @@
 | `verify-hung-check/cross-review.md` | 23-23 | 신호 때의 worktree | `docs/wiki/architecture/verify.md`의 "도는 동안과 밖에서 끊길 때" |
 | `verify-hung-check/cross-review.md` | 24-25 | 무활동, 배경 프로세스 | `docs/wiki/architecture/check-commands.md`의 "언제 끊나"와 "어떻게 끊나" |
 | `verify-hung-check/cross-review.md` | 26-26 | 서명 | `docs/wiki/architecture/verify.md`의 "같은 실패를 세고 멈추기" |
-| `verify-hung-check/cross-review.md` | 27-28 | 기준 없는 약속, 안내 문서 | 옮기지 않음: 했음(`product/features/verify-hung-check/acceptance.json`, `docs/pmaster/how-it-works.md`) |
+| `verify-hung-check/cross-review.md` | 27-28 | 기준 없는 약속, 안내 문서 | `docs/wiki/architecture/check-commands.md`의 "한계"(업데이트의 안내). 나머지는 옮기지 않음: 했음(`product/features/verify-hung-check/acceptance.json`, `docs/pmaster/how-it-works.md`) |
 | `verify-hung-check/cross-review.md` | 29-30 | 멈춤 버그의 red, 코드 교착 | `docs/wiki/architecture/check-commands.md`의 "시간 초과의 판정" |
 | `verify-hung-check/cross-review.md` | 31-33 | 나머지 건너뛰기, 더 작은 대안 | `docs/wiki/decisions/verify.md`의 "명령을 돌리고 끊기" |
 | `verify-parallel/intent.md` | 1-10 | 제목, 계기, 성공 기준 | `docs/wiki/lessons/verify.md`의 "겪은 일", `docs/wiki/architecture/verify.md`의 "완료 기준을 함께 돌리기" |
@@ -264,7 +264,7 @@
 | `task-number-twice/intent.md` | 26-29 | 범위 밖: 번호 매기기, ADR 번호 | 옮기지 않음: 하지 않기로 한 것이고 규칙이 아님. 번호가 겹쳤을 때 할 일은 `scripts/lib/verify/tasks.mjs`의 `twiceText`에 있음 |
 | `task-number-twice/intent.md` | 30-31 | 검사 뒤에 끼어든 머지 | `docs/wiki/architecture/verify.md`의 "TASKS.md에서 보는 것" |
 | `task-number-twice/intent.md` | 32-35 | 용어 | 옮기지 않음: "없음"이거나 코드만 되돌리면 된다는 말뿐임 |
-| `task-number-twice/intent.md` | 36-45 | 결정표 | `docs/wiki/decisions/verify.md`의 "판정과 세기", `docs/wiki/architecture/verify.md`의 "TASKS.md에서 보는 것", `docs/adr/0044` |
+| `task-number-twice/intent.md` | 36-45 | 결정표 | `docs/wiki/decisions/verify.md`의 "판정과 세기"(버린 방법), `docs/wiki/architecture/verify.md`의 "TASKS.md에서 보는 것", `docs/adr/0044` |
 | `task-number-twice/intent.md` | 46-52 | 코드 블록, 들여쓴 줄, 새 `TASKS.md` | `docs/wiki/architecture/verify.md`의 "TASKS.md에서 보는 것" |
 | `task-number-twice/intent.md` | 53-56 | 되돌리기 어려운 결정 | 옮기지 않음: "없음"이거나 코드만 되돌리면 된다는 말뿐임 |
 | `task-number-twice/questions.md` | 1-4 | 배경 | `docs/wiki/architecture/verify.md`의 "TASKS.md에서 보는 것", `docs/adr/0044` |

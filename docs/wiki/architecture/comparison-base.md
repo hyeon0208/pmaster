@@ -56,6 +56,7 @@ flowchart TD
 | `scripts/verify` | 검사는 돌리고 INCONCLUSIVE(2). 실패가 있으면 NOT VERIFIED(1) |
 | `scripts/audit-run`, `scripts/prove-check` | 아무것도 하지 않고 2 |
 | 리뷰, `scripts/pmx-session open` | 오류로 멈춤 |
+| 문서 검사(`npm run check:docs`) | 그대로 돌지만, 옮긴 문서의 `paths`는 HEAD와 견주어 커밋한 것을 보지 못함. verify 안에서는 verify가 통과시키지 않음 |
 | Stop hook | 지난 VERIFIED를 인정하지 않고 verify를 돌림 |
 
 `scripts/pmx-session open`은 고른 커밋에서 추적 없이 브랜치를 만든다. main을 추적하면 그 브랜치의 `git push`를 guard가 막는다.
@@ -64,11 +65,11 @@ flowchart TD
 
 - **진짜 커밋**: `git replace`와 grafts는 이 컴퓨터에서만 커밋을 다르게 보여 준다. `git.mjs`를 부르는 프로세스와 그것이 띄운 모든 명령은 `REAL_COMMITS`로 진짜 커밋을 본다. `.githooks/pre-push`도 같은 두 변수를 쓴다. 커밋을 판정하는 폴더에서는 사람의 git 설정도 빼는데, 그것은 [따로 판정하기](autonomous-judging.md)에 있다.
 - **추적 ref**: guard는 원격에서 받는 평범한 `git fetch`, `git pull`과 `git remote set-head origin -a` 말고, origin의 추적 ref나 그 출처를 바꾸거나 없애는 git 명령을 막는다(`guard.mjs`의 `movesTracking`). 임시 저장소라도 같다: worktree는 ref를 함께 쓰므로 폴더만 보고 안전한지 알 수 없다.
-- guard는 첫 겹이고 목록이 완전하다고 보지 않는다. 마지막 판정은 저마다 자기 기준으로 한다: CI는 `GITHUB_BASE_REF`, judge는 받은 `--base`, 실행기는 origin이 답한 커밋.
+- guard는 첫 겹이고 목록이 완전하다고 보지 않는다. 마지막 판정은 저마다 자기 기준으로 한다: CI의 `Verify`는 `GITHUB_BASE_REF`, `Verify (base checks)`는 머지 커밋의 첫 부모, judge는 받은 기준, 실행기는 origin이 답한 커밋.
 
 ## 한계
 
-- 로컬 main이나 dev를 옮기는 명령은 막지 않는다. 사람과 AI가 평소에 쓰는 명령이다. 로컬 verify의 결과는 로컬 기준 브랜치만큼만 믿을 수 있고, 위의 마지막 판정은 거기에 기대지 않는다. judge에게 뒤처진 로컬 브랜치를 주면 그대로 쓴다.
+- 로컬 verify와 judge의 결과는 로컬 기준 브랜치만큼만 믿을 수 있다. CI와 실행기의 판정은 거기에 기대지 않는다. judge가 로컬 브랜치를 쓰는 까닭: judge를 쓰는 프로젝트는 대개 PR 없이 로컬에 합쳐 로컬이 앞선다.
 - `.github/workflows/ci.yml`의 요약은 짧은 이름 `origin/<브랜치>`로 견준다. 사람에게 보여 주는 목록이고 판정에는 쓰지 않는다.
 
 왜 이렇게 했나: [결정](../decisions/verify.md). 겪은 일: [배운 점](../lessons/verify.md).
