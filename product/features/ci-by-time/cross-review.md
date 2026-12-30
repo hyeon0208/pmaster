@@ -59,3 +59,28 @@ Reviewers: 2 (size small, range default from the autonomous run's start screen, 
 |---|---|---|
 | 파일은 나누지 않고 시간대로 배분만 먼저 (bugs-1) | keep | 가장 긴 파일을 나누는 것까지가 이 작업임 |
 
+## Review (code) 2026-12-31 01:07 ci-by-time
+
+Reviewers: 1 (size tiny, range default)
+
+### Lineup
+
+| Seat | Perspectives | Persona | By | Note |
+|---|---|---|---|---|
+| bugs-1 | bugs, fresh, goal, structure, security, tests | senior developer (backend or frontend, by the files changed) | Claude sub-agent |  |
+
+Not used (every seat is Claude's): Codex subscription
+
+### Opinions
+
+No outside model answered here; the Claude sub-agents report to the leader.
+
+### Leader decision
+
+<!-- The leader checks every point itself and writes accepted or rejected with the reason. No majority vote. -->
+
+| Point (seat) | Decision | Reason |
+|---|---|---|
+| 잰 단위가 다름: job 전체와 테스트 단계 (bugs-1) | accepted | 둘 다 테스트 단계의 시간으로 고침 |
+| ADR 0057이 옛 계획과 실패할 수 있는 방법을 안내함 (bugs-1) | rejected | 승인된 기록은 고치지 않음(pmx-run 4). 결정은 그대로이고, 함정은 progress.md와 PR에 적음 |
+| 30초의 셈한 법이 없음 (bugs-1) | accepted | 셈한 법과 30~60초의 범위를 적음. 결정은 30초로 듣고 한 것이라고 적고 사람에게 알림 |
