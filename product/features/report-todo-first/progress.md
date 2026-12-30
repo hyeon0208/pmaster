@@ -10,3 +10,10 @@ T-254: 자율 작업 보고서 맨 위에 사람이 하실 일을 둠.
 - 2026-12-31 decision: 리더가 막혔다고 한 작업만 "그대로 다시 맡기면 똑같이 막힌다"고 적고, 4시간 초과처럼 다른 이유의 보류는 이유와 다시 맡기는 말을 함께 보임 — 다시 하면 될 수 있고 리더가 적은 까닭이 없음 (by 자율 작업)
 - 2026-12-31 decision: 확인 못 함은 하실 일에 넣지 않고 개수만 보임 — 대부분 실제 환경에서 보지 못했다는 기록이라, 넣으면 정말 할 일이 묻힘 (by 자율 작업)
 - 2026-12-31 approved: intent and acceptance (5 items) by 자율 작업
+- 2026-12-31 decision: 리더의 막힌 까닭은 하실 일에 한 번만 싣고, 다섯 줄에 들지 못하면 문제 칸에 실음 — main의 승인된 기준 `blocked-report`(까닭은 한 번)를 지킴 (by 자율 작업)
+- 2026-12-31 구현 → 기준 5개 통과 (human interventions: 0, none)
+- 2026-12-31 테스트 고침: `auto.test.mjs`와 `auto-merged-early.test.mjs`의 단언 셋이 옛 제목("다음에 할 일", 작업마다의 "확인 못 함")을 찾아서 접힌 칸의 새 제목으로 바꿈. 단언 수는 줄지 않음
+- 2026-12-31 wiki: docs/wiki/architecture/autonomous-sessions.md, docs/wiki/features/autonomous-work.md
+- 2026-12-31 확인 못 함: 실제 밤샘 실행의 이슈와 GitHub 화면에서 접힌 모습. 지난 실행의 기록과 가짜 `gh`로만 봄
+- 2026-12-31 확인 못 함: 이슈 #229와 #256의 원문(이 세션에는 GitHub 로그인이 없음), 영어와 중국어 글의 원어민 확인
+- 2026-12-31 self-correct: nothing due

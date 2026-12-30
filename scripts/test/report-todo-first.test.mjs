@@ -124,6 +124,12 @@ test("blocked-told: the leader's reason is the to-do, and doing it again alone i
   assert.match(todosOf(bodyOf(runOf([blockedTask({ leaderBlocked: "" })])))[0], /까닭을 적지 않/);
 });
 
+test("blocked-told: a reason that has no room among the to-dos stands with its problem, and each only once", () => {
+  const body = bodyOf(runOf([1, 2, 3, 4, 5, 6].map((n) => held(n, { leaderBlocked: `막힌 까닭 ${n}.`, noRetry: true }))));
+  for (const n of [1, 2, 3, 4, 5, 6]) assert.equal(body.split(`막힌 까닭 ${n}.`).length - 1, 1, body);
+  assert.match(sectionOf(body, "## 문제"), /리더 설명 +막힌 까닭 5\.[\s\S]*리더 설명 +막힌 까닭 6\./);
+});
+
 test("blocked-told: a task held for another reason shows it with how to do it again", () => {
   const body = bodyOf(runOf([held(2, { noRetry: true, heldReason: "over 4 hours of work" })]));
   assert.match(todosOf(body)[0], /T-2 작업 2.*over 4 hours of work.*\/pmx-auto T-2 다시/);
