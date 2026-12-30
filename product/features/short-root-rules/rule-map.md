@@ -37,7 +37,7 @@
 | main에 합치기 | 없음 | |
 | 되풀이한 실수 | `.pmaster/mistakes.jsonl` | `docs/pmaster/how-it-works.md` |
 | 새 검사의 증명 | `proof.md`, `proof.json` | `.claude/skills/pmx-correct/SKILL.md`, `scripts/lib/prove-check.mjs` |
-| 보호 파일 | `pmx-init --adopt`, `PMASTER_SCRIPTS`, 새 기준은 AI가 써도 된다는 말 | `scripts/lib/protected-paths.mjs`, `product/AGENTS.md` |
+| 보호 파일 | `pmx-init --adopt`, `PMASTER_SCRIPTS`, 새 기준은 AI가 써도 된다는 말 | `scripts/lib/protected-paths.mjs` |
 | 자율 작업의 시작 | 문장을 찾는 법(12시간, 한 번) | `docs/wiki/policy/autonomous-merge.md` |
 | AI에게 어디까지 맡길지 + GitHub에 올리기 (합침) | 올리기 전에 비밀 값을 찾음 | `docs/wiki/architecture/github-setup.md` |
 | Codex에서 같은 검사 | 호출의 종류, 사람이 믿은 hook만 돈다는 까닭 | `docs/wiki/architecture/codex-sessions.md`, `AGENTS.md`의 "Codex" 절 |

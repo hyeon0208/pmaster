@@ -11,3 +11,8 @@
 - 2026-12-30 review: plan 1 reviewers, 7 findings (6 fixed). 하나는 줄이는 정도를 묻는 것이라 앞의 의견대로 둠
 - 2026-12-30 decision: 크기 한도는 비교에서 되살릴 말을 넣은 뒤의 크기(19.9KB, 26.2KB)에 5~8%를 더해 정함 (by 자율 작업)
 - 2026-12-30 approved: intent and acceptance (3 items) by 자율 작업
+- 2026-12-30 기준과 실패하는 테스트(3개 모두 실패) → 두 글을 바꿈 → 3개 모두 통과 (human interventions: 0, none)
+- 2026-12-30 compare: 만들지 않은 검토자가 548d050c의 두 글을 문장과 줄마다 새 글과 코드에 견줌. 첫 비교에서 찾은 것: 없어짐 3, 약해짐 2, 세짐 2, 틀림 2, 적힌 곳이 다름 6. 고친 뒤 다시 견줌: 없어짐 0, 약해짐 0, 세짐 0, 틀림 2, 적힌 곳이 다름 1. 이 셋은 한 구절씩이고 검토자가 준 말대로 고침
+- 2026-12-30 decision: 설치 코드는 바꾸지 않음 — 줄을 찾는 글자를 그대로 두어 그대로 맞음 (by 자율 작업)
+- 2026-12-30 wiki: docs/wiki/architecture/pmx-update.md
+- 2026-12-30 self-correct: nothing due
