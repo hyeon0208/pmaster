@@ -56,6 +56,8 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
+- [ ] T-254 [scripts] (사용자 승인 2026-12-31) 자율 작업 보고서 맨 위에 "하실 일"을 둠: 최대 5줄(없으면 없음), 그다음 AI가 정한 것과 최종 점검. 작은 지적과 확인 못 함은 개수만 보이고 접음. 막혔다고 한 작업은 리더가 적은 까닭과 사람이 할 일을 보임(이슈 #229, #256) -> feature: report-todo-first -> files: scripts/lib/auto/report.mjs, scripts/lib/auto/text.mjs, scripts/lib/auto/prompts.mjs, scripts/test/report-todo-first.test.mjs, scripts/test/auto.test.mjs, scripts/test/auto-merged-early.test.mjs, docs/wiki/architecture/autonomous-sessions.md, docs/wiki/features/autonomous-work.md, CHANGELOG.md -> verify: `node --test scripts/test/report-todo-first.test.mjs` -> skill: pmx-run -> commit: feat: the autonomous work report starts with what the person has to do
+
 ## Completed
 
 - [x] T-247 [docs] (사용자 요청 2026-12-25) 서비스 위키: 끝난 기획서 옮기기, 자율 작업의 판정, 머지, 재개. 방법과 나눈 표: `product/features/wiki-finished-plans/intent.md`. -> depends: T-143 -> feature: wiki-plans-auto-judge -> files: product/features/auto-blocked-hold/, product/features/auto-criteria-first/, product/features/auto-criteria-guard/, product/features/auto-guard/, product/features/auto-env-tests/, product/features/auto-merged-early/, product/features/final-check-red-tests/, product/features/final-check-resumed/, product/features/fix-without-ci/, product/features/frozen-check-logs/, product/features/frozen-package-json/, product/features/frozen-settings-writable/, product/features/resume-criteria/, product/features/resume-record/, docs/wiki/, docs/adr/, scripts/test/wiki-finished-plans.test.mjs -> verify: `scripts/verify` -> skill: pmx-run -> commit: docs: finished plans in the wiki (auto-judge)
