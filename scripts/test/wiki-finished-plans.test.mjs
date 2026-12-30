@@ -39,6 +39,36 @@ const PIECES = [
       { code: "scripts/lib/guard.mjs", source: "guard-missed-commands", says: ["`DEPLOY`"] },
     ],
   },
+  {
+    feature: "wiki-plans-verify",
+    from: "4c45bbb2",
+    plans: {
+      "count-in-strings": { "intent.md": 56, "cross-review.md": 31 },
+      "tests-in-strings": { "intent.md": 58, "cross-review.md": 29 },
+      "exact-base-ref": { "intent.md": 73, "cross-review.md": 27 },
+      "exact-test-names": { "intent.md": 72, "cross-review.md": 64 },
+      "failure-signature": { "intent.md": 58, "questions.md": 8, "cross-review.md": 29 },
+      "no-output-failure": { "intent.md": 56, "cross-review.md": 28 },
+      "one-base-rule": { "intent.md": 37, "questions.md": 46, "cross-review.md": 27 },
+      "verify-needs-base": { "intent.md": 54, "questions.md": 33, "cross-review.md": 59 },
+      "verify-origin-base": { "questions.md": 37 },
+      "verify-hung-check": { "intent.md": 66, "questions.md": 11, "cross-review.md": 33 },
+      "verify-parallel": { "intent.md": 39, "cross-review.md": 26 },
+      "verify-temp-cleanup": { "intent.md": 35, "cross-review.md": 29 },
+      "task-number-twice": { "intent.md": 56, "questions.md": 17, "cross-review.md": 31 },
+      "stop-hook-slow-verify": { "intent.md": 48, "questions.md": 16, "cross-review.md": 41 },
+      "gitleaks-error-reason": { "intent.md": 9, "cross-review.md": 39 },
+      "prove-check-flaky": {},
+      "long-prompt": { "intent.md": 43 },
+    },
+    empty: [],
+    asks: [
+      { code: "scripts/lib/verify/git.mjs", source: "one-base-rule", says: ["`resolveBase`", "`namedBase`", "`whyNoBase`"] },
+      { code: "scripts/lib/verify/test-count.mjs", source: "tests-in-strings", says: ["`readSource`"] },
+      { code: "scripts/lib/verify/run.mjs", source: "verify-hung-check", says: ["`PMX_VERIFY_LIMIT_SEC`"] },
+      { code: "scripts/lib/stop-hook.mjs", source: "stop-hook-slow-verify", says: ["last-verified.json"] },
+    ],
+  },
 ];
 
 const folder = (name) => `product/features/${name}`;
