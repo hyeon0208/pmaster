@@ -262,7 +262,7 @@ test("overload-rests: a person's stop during a rest starts nothing again", async
 });
 
 test("outage-keeps-tasks: an outage that does not end stops the run, and it can go on", async () => {
-  const p = project(["T-1", "T-2"], "overload");
+  const p = project(["T-1", "T-2"], "overload", { minute: 50 });
   const x = await start(p);
   stoppedForClaude(p, x);
   assert.deepEqual(x.states, ["working", "todo"]);
@@ -379,4 +379,24 @@ test("claude-trouble: another failure is tried again at once, and holds the task
   assert.match(x.run.tasks[0].heldReason, /400 bad request/);
   assert.deepEqual(p.events("rest"), []);
   assert.equal(p.calls().length, 6, "three times, and three more in the second try");
+});
+
+test("claude-trouble: a session that never got a number is given its whole prompt again", async () => {
+  const dir = tempDir("cun-new-");
+  exe(path.join(dir, "claude"), `#!/bin/bash
+cat >> "${dir}/prompts"; echo " [$*]" >> "${dir}/prompts"
+[ -f "${dir}/again" ] && { echo '{"type":"result","subtype":"success","is_error":false,"result":"DONE","session_id":"s"}'; exit; }
+touch "${dir}/again"
+echo '{"type":"result","subtype":"success","is_error":true,"terminal_reason":"api_error","api_error_status":529,"result":"API Error: 529 Overloaded"}'; exit 1
+`);
+  let now = 0;
+  const r = await claude.runWithLimits({ cwd: dir, bin: path.join(dir, "claude"), prompt: "the whole task" }, { now: () => now, wait: async (ms) => { now += ms; } });
+  assert.equal(r.ok, true);
+  assert.equal(now, 60_000);
+  const prompts = readFileSync(path.join(dir, "prompts"), "utf8").trim().split("\n");
+  assert.equal(prompts.length, 2);
+  for (const p of prompts) {
+    assert.match(p, /^the whole task /);
+    assert.doesNotMatch(p, /--resume/);
+  }
 });

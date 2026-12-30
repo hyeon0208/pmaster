@@ -376,7 +376,9 @@ export async function runWithLimits(opts, { now = () => Date.now(), wait = sleep
       waited += step;
     }
     if (shouldStop()) break;
-    r = await run({ ...opts, resume: r.sessionId ?? opts.resume, prompt: `Continue where you stopped (${why}).${opts.resumeNote ? ` ${opts.resumeNote}` : ""}` });
+    const resume = r.sessionId ?? opts.resume;
+    const prompt = resume ? `Continue where you stopped (${why}).${opts.resumeNote ? ` ${opts.resumeNote}` : ""}` : opts.prompt; // a new session knows nothing of it
+    r = await run({ ...opts, resume, prompt });
   }
   return { ...r, looks, waitedMs: waited };
 }
