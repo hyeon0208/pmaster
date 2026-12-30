@@ -48,7 +48,7 @@ flowchart TD
 ## 한계
 
 - guard를 거치지 않는 보호 파일 변경은 막지 못한다(기존 구멍). CODEOWNERS·CI가 잡는다.
-- pmaster 저장소의 `.github/CODEOWNERS`에는 `/.codex/`와 `/.agents/skills/pmx-*/` 줄이 아직 없다. 사람이 넣는다(T-253). `codeowners.test.mjs`는 그때까지 이 두 줄만 빠져 있어도 통과한다.
+- pmaster 저장소의 `.github/CODEOWNERS`에는 `/.codex/`와 `/.agents/skills/pmx-*/` 줄이 아직 없다. 사람이 넣는다(T-253). 그때까지 `codeowners.test.mjs`가 돌 때마다 이 일을 말하고, 줄을 넣으면 실패해서 테스트의 예외(`waiting`)를 빼게 한다.
 - 하위 폴더의 `.claude/`·`.codex/`·`.githooks/`는 guard가 막지만 CODEOWNERS는 맨 위의 것만 덮는다(이 저장소에는 그런 파일이 없음).
 - 사람이 설치한 PermissionRequest hook·mod는 창에 대신 답할 수 있다. 그런 hook이 생기는 것은 guard가 지키는 범위 밖이다.
 - 창에는 `permissionDecisionReason`이 보이지 않았다(2026-12-16 실제 세션). 그래서 같은 글을 `systemMessage`로도 낸다.

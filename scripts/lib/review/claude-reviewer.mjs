@@ -73,7 +73,7 @@ export function claudeAnswer(root, env = process.env) {
 }
 
 export function saveClaudeAnswer(root, answer, env = process.env) {
-  requirePerson(env, "decides whether reviews may send code to Claude");
+  for (const session of [env, process.env]) requirePerson(session, "decides whether reviews may send code to Claude"); // whatever env a caller makes up
   saveEntry(root, { claude: { answer, asked: CLAUDE_QUESTION_VERSION, at: new Date().toISOString() } }, env);
 }
 
@@ -113,10 +113,10 @@ export async function claudeLoginProblem(env = process.env) {
 }
 
 // Claude Code in an empty folder, without tools, MCP servers, the person's own settings or a saved session: it can only
-// answer from the text it is given.
+// answer from the text it is given. --tools leaves MCP tools alone, and --strict-mcp-config a server built into Claude Code.
 export async function callClaude(prompt, timeoutMs) {
   const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "cross-review-claude-")));
-  const args = ["-p", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--setting-sources", "project", "--no-session-persistence", "--disable-slash-commands"];
+  const args = ["-p", "--output-format", "json", "--tools", "", "--disallowedTools", "mcp__*", "--strict-mcp-config", "--setting-sources", "project", "--no-session-persistence", "--disable-slash-commands"];
   try {
     const done = await runCli("claude", args, { cwd: dir, env: claudeEnv(), input: `Answer from the text below only.\n\n${prompt}`, timeoutMs });
     if (done.missing) throw new Error("claude CLI not installed");

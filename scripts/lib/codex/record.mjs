@@ -21,47 +21,56 @@ function* entries(file, needles, from) {
   }
 }
 
-// What an `exec` script or a wait for it wrote says first: "Script completed", or "Script running with cell ID 3".
-const ENDED = /^Script (?!running)/;
+// What an `exec` script or a wait for it wrote says first: "Script completed", or "Script running with cell ID 3". A call
+// that was interrupted says something else.
 const cellOf = (text) => /^Script running with cell ID (\S+)/.exec(text ?? "")?.[1];
+const endedIn = (text) => /^Script (?!running)/.test(text ?? "");
 const isScript = (payload) => payload.type === "custom_tool_call" && payload.name === "exec";
 const isWait = (payload) => payload.type === "function_call" && payload.name === "wait";
 const SCRIPTS = ['"name":"exec"', '"name":"wait"'];
 const firstText = (output) => (typeof output === "string" ? output : output?.find?.((x) => typeof x?.text === "string")?.text);
 
-// The scripts that have not ended yet: any of them may make the next call.
+// The scripts that have not ended yet, as { text, cell }: any of them may make the next call. A script has a cell once it
+// went on in the background; until then the turn waits for it, so it ends with its own output, whatever that says, and with
+// the turn. In the background it ends when a wait says so.
 function runningScripts(file) {
-  const running = new Map(); // call id -> its text
-  const cells = new Map(); // cell id -> the call id of its script
+  const running = new Map(); // by call id
   const waits = new Map(); // call id of a wait -> the call id of its script
-  for (const { payload } of entries(file, () => [...SCRIPTS, ...running.keys(), ...waits.keys()], () => 0)) {
-    if (isScript(payload)) running.set(payload.call_id, String(payload.input));
-    else if (isWait(payload)) waits.set(payload.call_id, cells.get(String(parsed(payload.arguments)?.cell_id)));
+  const ofCell = (cell) => [...running].find(([, script]) => script.cell === cell)?.[0];
+  for (const { payload } of entries(file, () => [...SCRIPTS, '"task_started"', ...running.keys(), ...waits.keys()], () => 0)) {
+    if (isScript(payload)) running.set(payload.call_id, { text: String(payload.input) });
+    else if (isWait(payload)) waits.set(payload.call_id, ofCell(String(parsed(payload.arguments)?.cell_id)));
+    else if (payload.type === "task_started") for (const [id, script] of running) { if (!script.cell) running.delete(id); }
     else if (/_output$/.test(payload.type)) {
-      const script = waits.get(payload.call_id) ?? payload.call_id;
       const said = firstText(payload.output);
-      if (cellOf(said)) cells.set(cellOf(said), script);
-      if (ENDED.test(said ?? "")) running.delete(script);
+      const own = running.get(payload.call_id);
+      if (own && cellOf(said)) {
+        running.delete(ofCell(cellOf(said))); // a session opened again counts its cells anew
+        own.cell = cellOf(said);
+      } else if (own) running.delete(payload.call_id);
+      else if (endedIn(said)) running.delete(waits.get(payload.call_id));
       waits.delete(payload.call_id);
     }
   }
   return [...running.values()];
 }
 
-// Every way the record allows for this shell call: [{ workdir, tty, shell }]. A model that calls tools itself leaves the
-// call under the hook's id, written down before the hook runs, so near the end. A model that calls them from an `exec`
-// script leaves only the script, and the calls in it that can be this command count. null: a script cannot be read; []:
-// the record does not have the call.
+// { calls }: every way the record allows for this shell call, as [{ workdir, tty, shell }], none when the record does not
+// have it. A model that calls tools itself leaves the call under the hook's id, written down before the hook runs, so near
+// the end. A model that calls them from an `exec` script leaves only the script, and the calls in it that can be this
+// command count. { how }: a script that may make the call cannot be read, and what to do about it.
 export function shellCalls(file, id, command) {
-  if (typeof file !== "string" || !id) return [];
+  if (typeof file !== "string" || !id) return { calls: [] };
   try {
     for (const from of [(size) => Math.max(0, size - NEAR_THE_END), () => 0]) {
-      for (const { payload } of entries(file, () => [id], from)) if (payload.type === "function_call" && payload.call_id === id) return [parsed(payload.arguments)].filter(Boolean);
+      for (const { payload } of entries(file, () => [id], from)) if (payload.type === "function_call" && payload.call_id === id) return { calls: [parsed(payload.arguments)].filter(Boolean) };
     }
-    const calls = runningScripts(file).filter((text) => /exec_command|tools/.test(text)).map(shellCallsOf);
-    return calls.includes(null) ? null : calls.flat().filter((c) => c.cmd === null || c.cmd === command);
+    const scripts = runningScripts(file).filter(({ text }) => /exec_command|tools/.test(text)).map(({ text, cell }) => ({ cell, ...shellCallsOf(text) }));
+    const unread = scripts.find(({ how }) => how);
+    if (unread) return { how: unread.cell ? `the script that still runs as cell ${unread.cell} cannot be read. Wait for it to end, or end it: the wait tool with cell_id "${unread.cell}" and terminate: true` : `in the script, ${unread.how}` };
+    return { calls: scripts.flatMap(({ calls }) => calls).filter((c) => c.cmd === null || c.cmd === command) };
   } catch {
-    return []; // no record: the caller blocks
+    return { calls: [] }; // no record: the caller blocks
   }
 }
 

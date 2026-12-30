@@ -1,18 +1,25 @@
 // The shell calls of an `exec` script (codex-basic-flow). Current Codex models call tools from JavaScript:
 //   const r = await tools.exec_command({ cmd: "npm test", workdir: "frontend" }); text(r.output);
 // The hook hears only the command, so where it runs is read from the script. Only calls written out plainly are read;
-// anything else that could change the folder, the shell or tty makes the script unreadable, and the caller blocks.
+// anything else that could change the folder, the shell or tty makes the script unreadable, and the caller blocks. It
+// catches slips: a script made to hide a call can still do it.
 const ESCAPES = { n: "\n", t: "\t", r: "\r", b: "\b", f: "\f", v: "\v", 0: "\0", "\n": "" };
 const BEFORE_REGEX = /^(return|typeof|case|in|of|delete|void|throw|new|else|do|await|yield|instanceof)$/;
-const MADE_UP = new Set(["eval", "Function", "globalThis"]); // ways to a tool that no name here shows
+const HEADS = /^(if|while|for|with)$/; // a statement follows their ( … ), so a / there starts a pattern
+const MADE_UP = new Set(["eval", "Function", "constructor", "globalThis"]); // ways to a tool that no name here shows
 
-class Unreadable extends Error {}
+const PLAINLY = 'call it directly, as tools.exec_command({ cmd, workdir: "<folder>" }), with workdir, shell and tty written out as plain values or left out';
+class Unreadable extends Error {
+  constructor(how = PLAINLY) { super(how); }
+}
 
 // [{ kind: "name" | "number" | "text" | "mark", value }]. A text is a string without ${…}; the code in a ${…} stands in
 // brackets.
 function tokensOf(source) {
   const src = source.replace(/\r\n?/g, "\n");
   const out = [];
+  const heads = []; // for each open bracket, whether it is the ( … ) of an if, while, for or with
+  let afterHead = false; // whether the last bracket closed was one
   let i = 0;
   const add = (kind, value) => out.push({ kind, value });
   const until = (mark, from) => {
@@ -56,8 +63,8 @@ function tokensOf(source) {
   };
   const slash = () => {
     const last = out.at(-1);
-    if (last?.kind === "mark" && /^[)}]$/.test(last.value)) throw new Unreadable(); // a division or a pattern: not known
-    if (!last || (last.kind === "mark" && !/^[\]`/]$/.test(last.value)) || (last.kind === "name" && BEFORE_REGEX.test(last.value))) return regex();
+    if (isMark(last, "}")) throw new Unreadable("write no / right after a }: it can be a division or a pattern");
+    if (!last || (isMark(last, ")") && afterHead) || (last.kind === "mark" && !/^[)\]`/]$/.test(last.value)) || (last.kind === "name" && BEFORE_REGEX.test(last.value))) return regex();
     add("mark", "/");
     i++;
   };
@@ -77,9 +84,16 @@ function tokensOf(source) {
       else if (name || number) { add(name ? "name" : "number", name ?? number); i += (name ?? number).length; }
       else {
         const long = ["...", "?."].find((mark) => src.startsWith(mark, i));
-        if (OPENS.test(c)) depth++;
-        if (CLOSES.test(c)) depth--;
-        add("mark", long === "?." ? "." : long ?? c);
+        if (OPENS.test(c)) {
+          depth++;
+          const [before, word] = [out.at(-2), out.at(-1)];
+          heads.push(c === "(" && word?.kind === "name" && (HEADS.test(word.value) ? !isMark(before, ".") : word.value === "await" && before?.value === "for"));
+        }
+        if (CLOSES.test(c)) {
+          depth--;
+          afterHead = heads.pop() ?? false;
+        }
+        if (long !== "?." || !/[([]/.test(src[i + 2] ?? "")) add("mark", long === "?." ? "." : long ?? c); // f?.(x) is f(x)
         i += (long ?? c).length;
       }
     }
@@ -128,7 +142,7 @@ function argumentOf(tokens, at) {
   return call;
 }
 
-// Every shell call the script can make, or null when it cannot be read.
+// { calls }: every shell call the script can make. { how }: it cannot be read, and how to write it.
 export function shellCallsOf(source) {
   try {
     const tokens = tokensOf(source);
@@ -141,9 +155,9 @@ export function shellCallsOf(source) {
       if (tokens[i - 2]?.value !== "tools" || !isMark(tokens[i + 1], "(") || !isMark(tokens[i + 2], "{")) throw new Unreadable();
       calls.push(argumentOf(tokens, i + 2));
     });
-    return calls;
+    return { calls };
   } catch (e) {
-    if (e instanceof Unreadable) return null;
+    if (e instanceof Unreadable) return { how: e.message };
     throw e;
   }
 }

@@ -21,12 +21,10 @@ const SHELLS = /^(bash|zsh|sh)$/;
 
 class Unjudged extends Error {}
 
-const PLAINLY = 'call it directly, as tools.exec_command({ cmd, workdir: "<folder>" }), with workdir, shell and tty written out as plain values or left out';
-
 // The folders a shell command may run in. The hook's input does not say it; the conversation's record does.
 function shellFolders(input) {
-  const calls = shellCalls(input.transcript_path, input.tool_use_id, input.tool_input.command);
-  if (!calls) throw new Unjudged(`the folder this command runs in cannot be read from the script. In the script, ${PLAINLY}`);
+  const { calls, how } = shellCalls(input.transcript_path, input.tool_use_id, input.tool_input.command);
+  if (how) throw new Unjudged(`the folder this command runs in cannot be read: ${how}`);
   if (!calls.length) throw new Unjudged("the folder this command runs in is not in the session's record");
   for (const { tty, shell } of calls) {
     if (tty) throw new Unjudged("a shell with tty: true takes more input that no hook sees. Run the command without tty");

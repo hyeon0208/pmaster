@@ -7,6 +7,7 @@
   - It works for models that call tools themselves and for the newer ones that call them from a script. In a script the shell call and its folder have to be written out plainly; otherwise the call is blocked and the AI is told how to write it.
   - Codex skips hooks nobody trusted without saying so. `scripts/verify` and `scripts/land` refuse in a session where the check before each call did not run.
   - `.codex/` and pmaster's skills in `.agents/skills/` are protected paths. In Claude Code an edit of them, also of a `.codex/config.toml` of your own, asks you first. New and connected projects get their lines in `.github/CODEOWNERS`.
+  - In Claude Code too, the guard now refuses `codex` commands that turn hooks off, run them without your trust, leave out your Codex settings or use another `CODEX_HOME`, and inline code that saves a person's answer about reviews. A profile of your own (`codex exec --profile`) stays allowed there; in a Codex session it is refused.
   - Type `$pmx-run` and `$pmx-status` there. `/pmx-auto`, parallel sessions, `/pmx-start`, `/pmx-adopt` and `/pmx-update` stay in Claude Code.
   - Reviews that run in Codex use Codex sub-agents. Your logged-in Claude takes one seat only after you run `scripts/pmx-config reviewer` in your own terminal; it first shows what goes to Anthropic and what it uses.
   - Commands that take a person's answer (`scripts/pmx-config`, `scripts/pmx-update --yes`) and commits of a listed `.env` file are refused in Codex as in Claude Code.

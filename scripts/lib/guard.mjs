@@ -16,7 +16,7 @@ import { askOrBlock } from "./protected-ask.mjs";
 import { PMASTER_SCRIPTS, PROTECTED_PATHS, fold, protectedRow, realish as realPath } from "./protected-paths.mjs";
 import { userConfigFile } from "./review/subscription.mjs";
 import { EVIDENCE_PROTECTED as EVIDENCE_RUN } from "./verify/evidence.mjs";
-import { envBashBlock, envCodeBlock, envShellBlock, envToolBlock, gitleaksExtends, isEnvFile, NAMES_ONLY } from "./env-files.mjs";
+import { envBashBlock, envCodeBlock, envShellBlock, envToolBlock, gitleaksExtends, inlineCode, isEnvFile, NAMES_ONLY } from "./env-files.mjs";
 
 // The protected paths, with what the permission prompt does for each, are one table in protected-paths.mjs (T-024).
 // Re-exported here for the files that import them from the guard.
@@ -444,7 +444,7 @@ export function parse(cmd, { comments = false, groups = false, start = 0, closes
   };
   const endSeg = () => {
     pushWord();
-    if ((words.length || redirs.length) && !DATA.has(within.at(-1))) segs.push({ words, redirs, inputs });
+    if ((words.length || redirs.length || inputs.length) && !DATA.has(within.at(-1))) segs.push({ words, redirs, inputs });
     words = [];
     redirs = [];
     inputs = [];
@@ -1187,7 +1187,8 @@ function setsCodexHooks(args, ctx) {
   const valueOf = (i) => (args[i].includes("=") ? args[i].slice(args[i].indexOf("=") + 1) : args[i + 1] ?? ".");
   const here = (word) => { const [abs, root] = [realish(absPath(word, ctx)), realish(ctx.root)]; return inside(root, abs) || inside(abs, root); };
   return args.some((a, i) => (/hook/i.test(a) && (/^-/.test(a) || /^(-c|--config|--enable|--disable)$/.test(args[i - 1] ?? "") || args.includes("features")))
-    || /^(--ignore-user-config$|--profile(=|$)|-p)/.test(a)
+    || a === "--ignore-user-config"
+    || (ctx.codex && /^(--profile(=|$)|-p)/.test(a)) // in Claude Code a profile is only the person's own settings
     || (/^--add-dir(=|$)/.test(a) && here(valueOf(i))));
 }
 function checkAuto(bin, args, ctx) {
@@ -1228,6 +1229,7 @@ const ANSWER_VARS = /^(XDG_CONFIG_HOME|HOME|PMX_AUTO_HOME|PMX_AUTO_RUN|GIT_DIR|G
 const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/;
 const RUNTIMES = new Set(["node", "bun", "deno", "tsx", "ts-node"]);
 const LAUNCHERS = new Set([...Object.keys(RUNNERS), "npx", ...RUNTIMES, "bash", "sh", "zsh", "dash", "ksh", "source", "."]);
+const SAVES_ANSWER = /\bsave(Entry|(Claude)?Answer)\b/; // the functions that write it, named in inline code
 const setsAnswerVar = (word) => ANSWER_VARS.test(ASSIGNMENT.exec(word)?.[1] ?? "");
 const envMovesAnswer = (word) => ANSWER_VARS.test(word.replace(/^(-u|--unset=)/, "")) || /^(-|-[a-zA-Z]*i[a-zA-Z]*|--ignore-environment)$/.test(word); // an argument of env
 const firstCommand = (words) => words.findIndex((w) => !ASSIGNMENT.test(w));
@@ -1503,6 +1505,7 @@ function checkSegment(words, ctx, depth) {
 
   const auto = checkAuto(bin, args, ctx);
   if (auto) return auto;
+  if (inlineCode(bin, args).some((code) => SAVES_ANSWER.test(code))) return PERSON_LEVEL;
   const code = envCodeBlock(bin, args) ?? (ctx.codex ? codexShellBlock(bin, args, ctx) : null);
   if (code) return code;
   if (/^(bash|sh|zsh|dash|ksh)$/.test(bin)) {
@@ -1598,10 +1601,10 @@ function checkSegment(words, ctx, depth) {
 const takesNames = (words) => words.some((w, i) => /(^|\/)(xargs|parallel)$/.test(w) && readsNames(words.slice(i + 1).filter((x) => !x.startsWith("-"))))
   || words.slice(0, 3).includes("read");
 const readsNames = (words) => words.length > 0 && !NAMES_ONLY.has(path.basename(words[0])) && !ASSIGNMENT.test(words[0]);
-const SHELL_ENV = "reading or writing a .env file in the shell is not allowed (secrets); a person edits it, the agent uses .env.example";
+const shellEnv = (hit) => (hit ? `reading or writing a .env file in the shell is not allowed (secrets): "${hit}" reaches one; a person edits it, the agent uses .env.example` : null);
 function codexShellBlock(bin, args, ctx) {
   if (/^apply_?patch$/.test(bin)) return "apply_patch in the shell hides from the hooks which files it changes. Use the apply_patch tool";
-  return envShellBlock(bin, [...args, ...(ctx.inputs ?? [])], ctx.cwd, ctx.feeds) ? SHELL_ENV : null;
+  return shellEnv(envShellBlock(bin, args, ctx.cwd, ctx.feeds));
 }
 
 // Returns a reason string when the command must be blocked, else null.
@@ -1649,10 +1652,9 @@ function readCommand(command, ctx, depth) {
   for (const [at, seg] of segs.entries()) {
     if (seg.scope === "(") outer.push(local);
     if (seg.scope === ")") local = outer.pop() ?? local;
-    for (const target of seg.redirs) {
-      if (isProtected(target, local)) return `redirect writes a protected path (${target})`;
-      if (ctx.codex && envShellBlock("redirect", [target], local.cwd)) return SHELL_ENV;
-    }
+    for (const target of seg.redirs) if (isProtected(target, local)) return `redirect writes a protected path (${target})`;
+    const opened = ctx.codex ? envShellBlock("redirect", [...seg.redirs, ...seg.inputs], local.cwd) : null; // by the shell itself
+    if (opened) return shellEnv(opened);
     const [first, ...rest] = seg.words;
     let go = absPath;
     while (/^-[LPe@qs]+$/.test(rest[0] ?? "")) if (rest.shift().includes("P")) go = enter; // cd -P <folder>; not pushd -n, which stays where it is

@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { isCodexSession } from "../git-config.mjs";
 
 const FRESH_MS = 60 * 60 * 1000; // a person may take a while to allow a command, and land runs verify at its end
 
@@ -36,9 +37,10 @@ function isOn(file) {
 }
 
 // Why nothing may be judged here, or null: outside Codex, and in a session whose check before each call runs. A sub-agent
-// has a thread of its own in the session.
+// has a thread of its own in the session. Where both apps left their mark it counts as Claude Code (isCodexSession), whose
+// own hooks run there.
 export function hooksOff(root, env = process.env) {
-  if (!env.CODEX_THREAD_ID) return null;
+  if (!isCodexSession(env)) return null;
   if ([env.CODEX_SESSION_ID, env.CODEX_THREAD_ID].some((s) => s && isOn(traceFile(root, s)))) return null;
   return "pmaster's check before each call (PreToolUse) did not run in this Codex session, so nothing checked what was changed. Change nothing more. Ask the person to open /hooks in Codex, trust every hook of this project (.codex/hooks.json; again after each change of it) and start a new session. If the project keeps a hooks.json of its own, they add pmaster's hooks to it. If the person took more than an hour to allow this command, only run it again";
 }

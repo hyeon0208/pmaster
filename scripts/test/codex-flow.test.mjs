@@ -8,6 +8,7 @@ import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, readdirSync, 
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import test from "node:test";
+import { contextFor, decide } from "../lib/guard.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
@@ -177,6 +178,7 @@ test("codex-edits-guarded: Codex's own settings, pmaster's skills for it, its re
   passes(s.patch(...ADD(".agents/skills/mine/SKILL.md")), "a skill of the project's own");
   for (const command of [`echo x >> ${s.transcript}`, `echo x >> ${process.env.CODEX_HOME}/config.toml`, "codex exec --dangerously-bypass-hook-trust hi", "codex -c features.hooks=false exec hi", "codex exec --disable hooks hi", "codex features disable hooks", "codex exec --ignore-user-config hi", "CODEX_HOME=/tmp/x codex exec hi", "export CODEX_HOME=/tmp/x; codex exec hi", "codex exec -p other hi", "codex exec -C /tmp --add-dir . hi"]) blocks(s.shell(command), /guard blocked/, command);
   for (const command of ["codex --version", "codex exec 'explain the hooks'"]) passes(s.shell(command), command);
+  assert.equal(decide({ tool_name: "Bash", tool_input: { command: "codex exec --profile work hi" } }, contextFor({ cwd: repo })), null, "a person's own profile, from Claude Code");
 });
 
 test("codex-edits-guarded: an edit a person has to allow is not made, and the reason says how to ask", () => {
@@ -216,10 +218,13 @@ inBothForms("codex-edits-guarded: ways around the hook are closed: a patch or a 
   blocks(s.shell("bash", { tty: true }), /tty/);
   blocks(s.shell("import os", { shell: "/usr/bin/python3" }), /shell/);
   for (const command of ["cat .env", "cat ./.env.local", "cat .env*", "cat < .env", "source .env", "echo K=2 >> .env", "cp .env x", "bash -c 'cat .env'", "cat settings", "grep -r KEY .", "git show HEAD:.env", "git show :.env", "git diff HEAD:.env HEAD:apps/.env", "git grep --no-index KEY",
-    "find . -name .env -exec cat {} \\;", "find . -name '.env*' | xargs cat", "find . -type f -exec grep KEY {} +", "ls .env | xargs -n 1 cat", "cat $(find . -name .env)", "find . -name .env | while read -r f; do cat \"$f\"; done"]) blocks(s.shell(command), /\.env/, command);
+    "find . -name .env -exec cat {} \\;", "find . -name '.env*' | xargs cat", "find . -type f -exec grep KEY {} +", "ls .env | xargs -n 1 cat", "cat $(find . -name .env)", "find . -name .env | while read -r f; do cat \"$f\"; done", "echo $(<.env)", "ls -a | xargs cat", "git hash-object -w .env", "git archive HEAD .env", "fd -H env -x cat", "sed --expression=p .env", "jq -R . .env", "cat {.env,x}"]) blocks(s.shell(command), /\.env/, command);
   blocks(s.patch(...ADD(".env")), /\.env/);
   for (const command of ["cat .env.example", "echo .env >> .gitignore", "git check-ignore .env", "ls -a .env", "grep -rn KEY src", "find . -name '*.js' -exec grep -n a {} +", "find . -type f ! -name '.env*' | xargs grep -n a", "find . -name .env", "find src -type f | xargs wc -l", "git show HEAD:src/app.js", "git grep KEY",
-    "test -f .env && find src -name '*.js' | xargs cat", "ls -a | grep env"]) passes(s.shell(command), command);
+    "test -f .env && find src -name '*.js' | xargs cat", "ls -a | grep env", "ls | xargs wc -l", "fd -H -e js -x wc -l", "fd orders src", "git rm --cached .env"]) passes(s.shell(command), command);
+  for (const command of ["ls -l | awk '{print $5}'", "awk '{print $1, $2}' src/app.js", "jq '{name, version}' package.json", "jq '.*' package.json", "jq .env package.json", "sed -n '/.env/p' src/app.js", `curl -s localhost:3000/orders -d '{"name": "kim", "n": 1}'`,
+    "gh pr list --json number --jq '.[] | {a: .b}'", "docker inspect -f '{{ .State.Status }}' x", "git log --grep='.*'", "gh api graphql -f query='{ viewer { login } }'"]) passes(s.shell(command), command);
+  assert.match(s.shell("cat src/app.js .env.local").why, /"\.env\.local"/, "the reason names the word");
 });
 
 test("codex-edits-guarded: a script that calls a command is read for its folder, and one that hides it is blocked", () => {
@@ -241,6 +246,13 @@ test("codex-edits-guarded: a script that calls a command is read for its folder,
     `await tools.exec_command({cmd: ${cmd}, tty: Boolean(1)});`,
     `await tools.exec_command({cmd: ${cmd}`,
   ]) blocks(s.shell(WRITE, { script }), /written out as plain values/, script);
+  // Ordinary JavaScript around a plain call says nothing about its folder.
+  const plain = `const r = await tools.exec_command({cmd: ${cmd}, workdir: "src"});`;
+  for (const around of ["text(`${(Date.now() - t) / 1000}s ${r.output}`);", "text(String((r.output.length) / 2));", "if (r) /['\"]/.test(r.output);", "const half = Math.round(a) / b; // '", "for (const x of [1]) { text(x / 2) }"]) passes(s.shell(WRITE, { script: `const t = Date.now(); ${plain} ${around}` }), around);
+  passes(s.shell(WRITE, { script: `await tools?.exec_command?.({cmd: ${cmd}, workdir: "src"});` }), "an optional call");
+  blocks(s.shell(WRITE, { script: `await tools?.exec_command?.({cmd: ${cmd}, workdir: "scripts/lib"});` }), /protected path/, "an optional call elsewhere");
+  blocks(s.shell(WRITE, { script: `${plain} if (r) { t() } /x/.test(r);` }), /no \/ right after a }/, "what cannot be told apart is named");
+  for (const made of ["eval(x)", "Function(x)()", "globalThis[x]", "(() => {}).constructor(x)()"]) blocks(s.shell(WRITE, { script: `${plain} ${made};` }), /written out as plain values/, made);
   // A script that still runs in the background may make the call too; one that ended may not.
   const old = codex(dir);
   const waits = old.shellCall(WRITE, { workdir: "scripts/lib" });
@@ -250,6 +262,37 @@ test("codex-edits-guarded: a script that calls a command is read for its folder,
   old.log("response_item", { type: "function_call", name: "wait", call_id: "w1", arguments: JSON.stringify({ cell_id: "7" }) });
   old.log("response_item", { type: "function_call_output", call_id: "w1", output: [{ type: "input_text", text: "Script completed\nWall time 1 seconds\nOutput:\n" }] });
   passes(old.run("PreToolUse", here.input), "after it ended");
+});
+
+test("codex-edits-guarded: a script that was interrupted or left running does not close the shell for the rest of the session", () => {
+  const HARD = "if (a) { b() } /x/.test(c); await tools.wait_agent({ n });";
+  const says = (s, type, id, output) => s.log("response_item", { type, call_id: id, output });
+  const waits = (s, id, cell, more = {}) => s.log("response_item", { type: "function_call", name: "wait", call_id: id, arguments: JSON.stringify({ cell_id: cell, ...more }) });
+  const left = () => { const s = codex(project()); return { s, id: s.shellCall("x", { script: HARD }).id }; };
+
+  const stopped = left();
+  says(stopped.s, "custom_tool_call_output", stopped.id, "aborted by user after 3.2s");
+  passes(stopped.s.shell("ls"), "interrupted");
+  const killed = left();
+  blocks(killed.s.shell("ls"), /cannot be read/, "it may make this call");
+  killed.s.log("event_msg", { type: "task_started", turn_id: "t2" });
+  passes(killed.s.shell("ls"), "a turn that ended without a word of it");
+
+  const { s, id } = left();
+  says(s, "custom_tool_call_output", id, [{ type: "input_text", text: "Script running with cell ID 4\nWall time 1 seconds\nOutput:\n" }]);
+  s.log("event_msg", { type: "task_started", turn_id: "t2" });
+  blocks(s.shell("ls"), /cell 4 .*terminate: true/, "it still runs, and the reason says how to end it");
+  const again = left();
+  says(again.s, "custom_tool_call_output", again.id, "Script running with cell ID 1\nWall time 1 seconds\nOutput:\n");
+  again.s.log("event_msg", { type: "task_started", turn_id: "t2" });
+  says(again.s, "custom_tool_call_output", again.s.shellCall("x", { workdir: "src" }).id, "Script running with cell ID 1\nWall time 1 seconds\nOutput:\n");
+  passes(again.s.shell("ls"), "a session opened again gives the same number to another script");
+  waits(s, "w1", "4");
+  says(s, "function_call_output", "w1", "aborted by user after 1.0s");
+  blocks(s.shell("ls"), /cell 4/, "only the wait was interrupted");
+  waits(s, "w2", "4", { terminate: true });
+  says(s, "function_call_output", "w2", "Script terminated\nWall time 0.0 seconds\nOutput:\n");
+  passes(s.shell("ls"), "ended");
 });
 
 test("codex-edits-guarded: a file is not hidden in a patch by a blank that only Codex skips", () => {
@@ -279,12 +322,11 @@ test("codex-edits-guarded: what cannot be judged is blocked, and so is every cal
 test("codex-edits-guarded: checks that do not finish block the call before Codex's time is up", () => {
   const dir = project();
   const hooks = JSON.parse(read(dir, ".codex/hooks.json"));
-  for (const h of hooks.hooks.PreToolUse.flatMap((g) => g.hooks)) h.timeout = 4;
+  for (const h of hooks.hooks.PreToolUse.flatMap((g) => g.hooks)) h.timeout = 16; // 4 seconds are left for a busy machine
   put(dir, ".codex/hooks.json", JSON.stringify(hooks));
-  for (const stalls of ["for (;;);\n", "import { spawnSync } from 'node:child_process';\nspawnSync('sleep', ['20'], { stdio: 'inherit' });\n"]) {
-    put(dir, "scripts/lib/codex/events.mjs", stalls);
-    blocks(codex(dir).shell("ls"), /did not finish in 3 seconds/);
-  }
+  // It never ends, and neither does a program it started that holds its output.
+  put(dir, "scripts/lib/codex/events.mjs", "import { spawn } from 'node:child_process';\nspawn('sleep', ['60'], { stdio: 'inherit' });\nfor (;;);\n");
+  blocks(codex(dir).shell("ls"), /did not finish in 12 seconds/);
 });
 
 test("codex-edits-guarded: MCP tools go through the guard", () => {
@@ -424,6 +466,7 @@ test("codex-stage-and-stop: where pmaster's hooks did not run, verify and land r
     assert.match(r.stdout + r.stderr, /\/hooks/, script);
   }
   assert.doesNotMatch(runs("verify", {}).stdout, /\/hooks/, "outside Codex nothing is asked");
+  assert.doesNotMatch(runs("verify", { ...IN_CODEX, CLAUDECODE: "1" }).stderr, /\/hooks/, "a Claude Code session started from a Codex shell has hooks of its own");
   const off = (what) => assert.match(runs("verify", IN_CODEX).stderr, /\/hooks/, what);
   const s = codex(dir);
   s.run("SessionStart", { source: "startup" });
@@ -475,7 +518,7 @@ test("codex-is-not-a-person: the commands that take a person's answer refuse ins
   assert.match(runs(["pmx-config", "reviewer"], {}).stderr, /in a terminal/, "without a terminal nobody answers");
   for (const env of [IN_CODEX, { CLAUDECODE: "1" }]) assert.match(runs(["pmx-update", "--yes", "000000000000"], env).stderr, /applying \(--yes\) is refused/);
   const s = codex(dir);
-  for (const command of ["scripts/pmx-config reviewer", "tmux send-keys 'scripts/pmx-config reviewer' Enter"]) blocks(s.shell(command), /person/, command);
+  for (const command of ["scripts/pmx-config reviewer", "tmux send-keys 'scripts/pmx-config reviewer' Enter", "node -e 'import(\"./scripts/lib/review/claude-reviewer.mjs\").then((m) => m.saveClaudeAnswer(\".\", \"yes\", {}))'"]) blocks(s.shell(command), /person/, command);
 });
 
 test("codex-is-not-a-person: a .env file that may be committed is committed by a person, not in Codex", () => {
@@ -568,6 +611,24 @@ test("claude-asked-in-codex: yes gives Claude one seat, no takes it away, and th
   assert.equal(seatsOf(review(dir, tools())).filter((s) => /^Claude/.test(s.by)).length, 0);
 });
 
+test("claude-asked-in-codex: autonomous work sends nothing to Claude, and no caller makes up a person's answer", async () => {
+  const { claudeAnswer, saveClaudeAnswer } = await import("../lib/review/claude-reviewer.mjs");
+  const dir = changed();
+  Object.assign(process.env, IN_CODEX);
+  try {
+    assert.throws(() => saveClaudeAnswer(dir, "yes", { HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME }), /only a person/);
+  } finally {
+    for (const k of Object.keys(IN_CODEX)) delete process.env[k];
+  }
+  assert.equal(claudeAnswer(dir), null);
+  await answers(dir, "y");
+  const fake = tools();
+  review(dir, fake, { env: { ...IN_CODEX, PMX_AUTO_RUN: "20261230-000000" } });
+  assert.equal(fake.called(), false);
+  review(dir, fake);
+  assert.equal(fake.called(), true, "the same review outside autonomous work");
+});
+
 test("claude-asked-in-codex: a project's config cannot turn Claude on, whatever the person answered", async () => {
   const entry = { name: "Claude subscription", provider: "claude", subscription: true };
   const dir = changed({ "workflow.config.json": JSON.stringify({ crossReview: { enabled: true, reviewers: [entry] } }) });
@@ -586,9 +647,7 @@ test("claude-asked-in-codex: Claude answers without tools, in an empty folder an
   const fake = tools();
   const text = review(dir, fake);
   assert.match(text, /claude says: missing error case/);
-  const args = fake.of("args").split("\n");
-  assert.equal(args[args.indexOf("--tools") + 1], "");
-  for (const a of ["-p", "--strict-mcp-config", "--no-session-persistence"]) assert.ok(args.includes(a), a);
+  assert.deepEqual(fake.of("args").split("\n").slice(0, -1), ["-p", "--output-format", "json", "--tools", "", "--disallowedTools", "mcp__*", "--strict-mcp-config", "--setting-sources", "project", "--no-session-persistence", "--disable-slash-commands"]);
   assert.equal(fake.of("files"), "");
   assert.ok(!fake.of("folder").includes("shop"));
   assert.doesNotMatch(fake.of("env"), /ANTHROPIC|sk-ant|CODEX_THREAD_ID/);

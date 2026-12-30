@@ -20,13 +20,13 @@ function matches(glob, file) {
   return full.test(file);
 }
 
-test("pmaster .github/CODEOWNERS is the generated list", () => {
+test("pmaster .github/CODEOWNERS is the generated list", (t) => {
   const owner = /@(\S+)/.exec(readFileSync(path.join(repo, ".github/CODEOWNERS"), "utf8"))[1];
   const lines = (text) => text.trim().split("\n");
-  const missing = lines(codeownersText(owner)).filter((l) => !lines(readFileSync(path.join(repo, ".github/CODEOWNERS"), "utf8")).includes(l));
   // T-253: only a person changes .github/. New and connected projects get both lines from the installer.
-  assert.deepEqual(missing.filter((l) => ![`/.codex/ @${owner}`, `/.agents/skills/pmx-*/ @${owner}`].includes(l)), []);
-  assert.deepEqual(lines(readFileSync(path.join(repo, ".github/CODEOWNERS"), "utf8")), lines(codeownersText(owner)).filter((l) => !missing.includes(l)));
+  const waiting = [`/.codex/ @${owner}`, `/.agents/skills/pmx-*/ @${owner}`];
+  t.diagnostic(`T-253: a person adds to .github/CODEOWNERS: ${waiting.join(", ")}`);
+  assert.deepEqual(lines(readFileSync(path.join(repo, ".github/CODEOWNERS"), "utf8")), lines(codeownersText(owner)).filter((l) => !waiting.includes(l)), "with both lines in the file, take `waiting` out of this test");
 });
 
 test("every tracked protected path has a CODEOWNERS line", () => {

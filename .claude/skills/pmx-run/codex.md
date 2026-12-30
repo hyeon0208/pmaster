@@ -21,14 +21,15 @@ Read this first when you run in Codex CLI (`CODEX_THREAD_ID` is set in your shel
 
 When your tools are called from a script (the `exec` tool):
 
-- Call the shell directly, one object per call, and write `workdir`, `shell` and `tty` as plain values or leave them out: `const r = await tools.exec_command({ cmd: "npm test", workdir: "frontend" }); text(r.output);`. The checks read the folder from the script. A folder in a variable, a spread object or the tool under another name is blocked.
+- Call the shell directly, one object per call, and write `workdir`, `shell` and `tty` as plain values or leave them out: `const r = await tools.exec_command({ cmd: "npm test", workdir: "frontend" }); text(r.output);`. The checks read the folder from the script. A folder in a variable, a spread object or the tool under another name is blocked, and so is a `/` right after a `}`.
+- A script that still runs in the background and cannot be read closes the shell. The reason names its cell: wait for it, or end it with the `wait` tool and `terminate: true`.
 - A doc counts as read only when the script shows its text: `text(r.output)`. Name the doc in the script.
 
 ## Blocked here, and what to do
 
 - A protected file (`scripts/`, `.claude/`, `.codex/`, `.github/`, …): Codex cannot show the person a prompt for one edit. Write the change as a patch in `.pmaster/patches/<name>.patch`, say in plain words what it changes, and ask the person to run `git apply .pmaster/patches/<name>.patch` in their own terminal.
 - A shell with `tty: true`: what is typed into it later passes no hook. Run commands without it.
-- `.env` files in the shell, also through `find`, `xargs` or git. Use `.env.example`.
+- `.env` files in the shell, also through `find`, `xargs` or git. The reason names the word that reaches one. Use `.env.example`.
 - A call whose checks did not finish in time. Try once more, then tell the person.
 
 ## Outside the sandbox
