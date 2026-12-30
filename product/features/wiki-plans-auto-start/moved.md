@@ -25,7 +25,7 @@
 | `auto-handover/intent.md` | 52-52 | 지저분한 폴더에서도 시작, 검사 도구는 origin/main에서 | `docs/wiki/architecture/autonomous-handover.md`의 "main의 도구로 시작하기", `docs/wiki/decisions/autonomous-start.md`의 "이어받기와 줄 서기" |
 | `auto-handover/intent.md` | 53-53 | 줄 서기: 차례에 다시 보는 것, 줄이 멈추는 때, status와 stop | `docs/wiki/architecture/autonomous-handover.md`의 "도는 실행 뒤에 줄 서기", `docs/wiki/decisions/autonomous-start.md`의 "이어받기와 줄 서기" |
 | `auto-handover/intent.md` | 54-55 | 사람만 할 수 있는 일이 필요한 작업은 빼고 알림 | `docs/wiki/architecture/autonomous-handover.md`의 "하던 브랜치 이어받기", `docs/wiki/decisions/autonomous-start.md`의 "이어받기와 줄 서기" |
-| `auto-handover/intent.md` | 56-62 | 그대로 두는 것: `git.autoMerge`, 머지 조건, 창 조종 막기, 동시에 2개 | `docs/wiki/features/autonomous-work.md`의 "지금 동작". 정책은 `docs/adr/0050` |
+| `auto-handover/intent.md` | 56-62 | 그대로 두는 것: `git.autoMerge`, 머지 조건, 창 조종 막기, 동시에 2개 | `docs/wiki/features/autonomous-work.md`의 "지금 동작", `docs/wiki/architecture/autonomous-start.md`의 "시작 승인", "한계". 정책은 `docs/adr/0050` |
 | `auto-handover/intent.md` | 63-65 | 왜: 다섯 번 손을 댐, 백그라운드 창에서 시작되지 않음 | `docs/wiki/lessons/autonomous-start.md`의 "겪은 일", `docs/wiki/decisions/autonomous-start.md`의 "말로 맡기기" |
 | `auto-handover/intent.md` | 66-67 | 버튼이 있던 까닭과 대신하는 것 | `docs/wiki/decisions/autonomous-start.md`의 "말로 맡기기". 원문은 `docs/adr/0050` |
 | `auto-handover/intent.md` | 68-73 | 범위 밖 넷 | `docs/wiki/decisions/autonomous-start.md`의 "말로 맡기기" |
@@ -150,7 +150,7 @@
 | `leader-gaps/cross-review.md` | 32-37 | 판단표의 머리와 설명 | 옮기지 않음: 표의 틀뿐임 |
 | `leader-gaps/cross-review.md` | 38-40 | `확인 못 함` 안내, 숨은 문자, origin/main이 없을 때 | `docs/wiki/architecture/autonomous-start.md`의 "사람이 정할 작업 빼기", `docs/wiki/decisions/autonomous-start.md`의 "사람이 정할 작업", "바뀐 결정" |
 | `leader-gaps/cross-review.md` | 41-41 | `risky:` 요약의 말 | `docs/wiki/architecture/autonomous-start.md`의 "사람이 정할 작업 빼기" |
-| `leader-gaps/cross-review.md` | 42-45 | 꼬리표만 다른 제목, 실행기의 판단, 보안 세부, 거절이 보이는 곳 | `docs/wiki/architecture/autonomous-start.md`의 "사람이 정할 작업 빼기", "한계", `docs/wiki/decisions/autonomous-start.md`의 "사람이 정할 작업" |
+| `leader-gaps/cross-review.md` | 42-45 | 꼬리표만 다른 제목, 실행기의 판단, 보안 세부, 거절이 보이는 곳 | `docs/wiki/architecture/autonomous-start.md`의 "사람이 정할 작업 빼기", "한계", `docs/wiki/decisions/autonomous-start.md`의 "사람이 정할 작업", `docs/wiki/architecture/autonomous-review.md` |
 | `leader-gaps/cross-review.md` | 46-46 | `files`에 문서 더하기 | 옮기지 않음: 기획의 파일 목록을 고친 기록임 |
 | `leader-gaps/cross-review.md` | 47-48 | U+2028과 CR, 이름이 섞인 `depends` | `docs/wiki/architecture/autonomous-start.md`의 "한계" |
 | `leader-gaps/cross-review.md` | 49-50 | 테스트 개수의 하한 | 옮기지 않음: 기준을 고친 기록이고 결과가 `product/features/leader-gaps/acceptance.json`에 있음 |
@@ -220,7 +220,7 @@
 | `auto-without-protection/intent.md` | 20-24 | 결정표: 빠진 검사, 병합하지 않은 커밋, pre-push, 시작 화면 | `docs/wiki/architecture/autonomous-start.md`의 "main 보호 규칙", `docs/wiki/architecture/autonomous-report.md`의 "보고서의 차례", `docs/wiki/decisions/autonomous-start.md`의 "보호 규칙과 CI" |
 | `auto-without-protection/intent.md` | 25-28 | 아래 절을 가리키는 세 줄 | 옮기지 않음: 가리키기만 함 |
 | `auto-without-protection/intent.md` | 29-35 | 확인한 것: 보호 규칙이 없을 때 기다릴 검사의 이름 | `docs/wiki/lessons/autonomous-start.md`의 "겪은 일", `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차" |
-| `auto-without-protection/intent.md` | 36-43 | 확인한 것: pre-push, `pmx-init --github`의 규칙, 읽지 못한 설정, 요금제 | `docs/wiki/architecture/autonomous-start.md`의 "main 보호 규칙", `docs/wiki/architecture/github-setup.md`. 틀렸던 표시는 이미 고침(`scripts/test/auto-without-protection.test.mjs`) |
+| `auto-without-protection/intent.md` | 36-43 | 확인한 것: pre-push, `pmx-init --github`의 규칙, 읽지 못한 설정, 준비 확인을 보는 곳, 요금제 | `docs/wiki/architecture/autonomous-start.md`의 "시작 승인", "main 보호 규칙", `docs/wiki/architecture/github-setup.md`. 틀렸던 표시는 이미 고침(`scripts/test/auto-without-protection.test.mjs`) |
 | `auto-without-protection/intent.md` | 44-58 | GitHub의 답에 따른 표시와 안내 | `docs/wiki/architecture/autonomous-start.md`의 "main 보호 규칙" |
 | `auto-without-protection/intent.md` | 59-61 | 고정 검사가 통과하면 기다리지 않기, 필수 검사의 거절 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차" |
 | `auto-without-protection/intent.md` | 62-62 | 병합 뒤 main의 CI를 이름으로 봄 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차" |
@@ -246,7 +246,7 @@
 | `auto-without-protection/cross-review.md` | 37-46 | 제안 셋: 두 단계로 나누기, GitHub의 답을 그대로 보이기, 푸시하지 않은 저장소 | `docs/wiki/architecture/autonomous-start.md`의 "main 보호 규칙", `docs/wiki/decisions/autonomous-start.md`의 "보호 규칙과 CI". 나누는 차례는 그 작업에서 끝남 |
 | `auto-without-protection/cross-review.md` | 47-61 | 코드 검토의 자리 | 옮기지 않음: 그 검토의 날짜, 자리와 사람 수의 기록일 뿐임 |
 | `auto-without-protection/cross-review.md` | 62-67 | 판단표의 머리와 설명 | 옮기지 않음: 표의 틀뿐임 |
-| `auto-without-protection/cross-review.md` | 68-69 | `MAIN_OK`, 답을 받지 못한 자기 병합 | `docs/wiki/lessons/autonomous-start.md`의 "고칠 때 지킬 것", `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차", `docs/wiki/architecture/autonomous-report.md`의 "보고서의 차례" |
+| `auto-without-protection/cross-review.md` | 68-69 | `MAIN_OK`, 답을 받지 못한 자기 병합 | `docs/wiki/lessons/autonomous-start.md`의 "고칠 때 지킬 것", `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차", `docs/wiki/architecture/autonomous-start.md`의 "main 보호 규칙" |
 | `auto-without-protection/cross-review.md` | 70-70 | 따옴표를 쓴 검사 이름 | 옮기지 않음: 이미 고침(`scripts/test/auto-without-protection.test.mjs`) |
 | `auto-without-protection/cross-review.md` | 71-73 | CI와 상관없는 거절, 이름이 없는 CI, 병합하는 브랜치 | `docs/wiki/architecture/autonomous-merge-gate.md`의 "CI와 빠른 절차", `docs/wiki/architecture/autonomous-start.md`의 "main 보호 규칙", `docs/wiki/decisions/autonomous-start.md`의 "보호 규칙과 CI" |
 | `auto-without-protection/cross-review.md` | 74-78 | 더한 테스트, 디스크 검사, 주석 | 옮기지 않음: 이미 고침(`scripts/test/auto-without-protection.test.mjs`). 디스크 검사는 시험용 입구를 만들지 않는다는 판단임 |
