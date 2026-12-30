@@ -12,6 +12,8 @@ paths:
 ---
 # 자율 작업: 검토자
 
+사람이 돌리는 리뷰와 관점마다 보는 것은 [리뷰](review.md)에, 왜 이렇게 했는지는 [리뷰에 관한 결정](../decisions/review.md)에 있다.
+
 ## 지적과 답
 
 - 치명적 지적은 다음 회차에서 Claude 검토자가 근거를 대고 "고침" 또는 "문제 아님"이라 하고, 그 회차와 그 뒤 회차에 "아직 열림"이 하나도 없을 때만 닫힌다(`gate.mjs`의 `openCriticals`).
@@ -68,7 +70,7 @@ paths:
   - 실행기는 작업마다 첫 검토에만 한 자리를 준다(`roundModels`, 첫 검토의 답을 받으면 `task.codexAsked`). 부르기 직전에 로그인을 다시 보고, 한 번 실패하면 실행 폴더의 `codex-failed` 파일로 표시해 그 실행에서는 더 부르지 않는다. 리더의 기획 리뷰에서 난 실패도 같은 파일에 남는다. 이 파일은 봉인에 들지 않아, 멈춘 사이 지워지면 재개 뒤 다음 작업에서 한 번 더 부를 수 있다. Claude가 대신한 이유는 검토 기록의 `why`와 보고서의 작업 내역에 남고(다른 외부 모델은 `why`에만), 앞선 실패 때문에 부르지 않은 작업도 보고서에 그 이유와 함께 적는다. 비밀값 때문에 보내지 않은 것은 실패로 세지 않는다.
   - 바깥 모델에 보내는 diff에는 비밀 파일(.env, 키 파일)과 앞선 검토 기록이 없다(`outsideChange`). 뺀 비밀 파일은 이름만 바깥 모델과 Claude 검토자 모두에게 알리고, Claude에게는 보안 관점까지 직접 읽으라고 한다(`.env`는 열지 않고 커밋해도 되는지만 봄. `withheldText`, `scripts/review`도 같음). Claude 검토자는 전체 diff를 본다.
 
-Codex에서 연 `scripts/review`의 자리와 구독 중인 Claude는 [Codex로 연 세션](codex-sessions.md)에 있다. 자율 작업은 Claude에 대한 답을 보지 않는다.
+묻고 저장하는 법, OpenAI로 가는 것과 학습, 읽을 수 있는 곳은 [구독 중인 Codex](subscribed-codex.md)에 있다. Codex에서 연 `scripts/review`의 자리와 구독 중인 Claude는 [Codex로 연 세션](codex-sessions.md)에 있다. 자율 작업은 Claude에 대한 답을 보지 않는다.
 
 ## 사람이 돌리는 리뷰가 알리는 이름 (T-117)
 
@@ -132,4 +134,4 @@ Codex에서 연 `scripts/review`의 자리와 구독 중인 Claude는 [Codex로 
 - 위험한 작업의 새 자리(T-116)는 단위 테스트로만 확인했다. 보안 지적이 실제로 늘거나 깊어지는지는 기록이 쌓이면 본다.
 - 구독 중인 Codex는 가짜 `codex`로만 확인했고, 실제 밤샘 실행에서는 아직 보지 않았다. 이 기능 전에 시작한 실행은 고정 복사본의 옛 실행기로 이어진다(봉인이 있을 때만, [이어 가기](autonomous-resume.md)). 멈춘 사이 `run.json`의 `codex`가 바뀌면 그 값은 쓰지 않지만 보고서에 이름이 나오지 않는다(`record.mjs`의 `changedSince`). 첫 검토의 답을 모두 받아 봉인하기 전에 꺼지면 재개 뒤 그 작업에서 Codex를 한 번 더 부른다. 실행 중에 `run.json`의 값이 바뀌면, 실행기가 다음에 저장할 때까지 리더의 `scripts/review`는 그 값을 믿는다.
 
-원본: `docs/topics/autonomous-work.md`(머지 판정의 검토자와 Codex, 검토자의 답을 세는 조건, 알려진 한계. 2026-12-26에 옮김)
+원본: `docs/topics/autonomous-work.md`(머지 판정의 검토자와 Codex, 검토자의 답을 세는 조건, 알려진 한계. 2026-12-26에 옮김), `product/features/one-answer-rule/`, `product/features/review-answer-kept/`, `product/features/blocked-reviewer/`, `product/features/codex-answer-form/`, `product/features/closed-stays-closed/`, `product/features/one-line-dispute/`, `product/features/restored-finding-text/`, `product/features/security-seat/`, `product/features/one-reviewer-default/`, `product/features/subscription-reviewers/`, `product/features/review-unify-rest/`, `product/features/stop-cuts-reviewers/`의 기획서와 검토 기록(커밋 62378134)
