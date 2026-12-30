@@ -257,6 +257,7 @@ export async function rounds(runner, task) {
         await runner.beside(task, install);
         if (runner.stopped()) return runner.save();
       }
+      if (r.problem) return runner.hold(task, r.problem, task.pr);
       if (!r.ok) {
         const sig = `leader: ${runner.told(task, String(r.error))}`;
         if (failed(sig) >= 3) return runner.hold(task, sig, task.pr);
@@ -412,19 +413,24 @@ export async function rounds(runner, task) {
       words: run.words, acceptance: task.acceptanceApproved ?? acceptanceAt(repo, head),
       open: openCriticals(reviewsNow(), head), decisions: decisions.map(disputeLine).join("\n"),
       checkout: runner.root, worktreeAt: (sha, seat) => runner.reviewFolder(runner.workDir("review", sha.slice(0, 12), seat), { name: task.id, sha, main, ctx, task }),
-      shouldStop: () => runner.stopped(),
+      shouldStop: () => runner.stopped(), ...runner.claudeFor(task.id),
     };
     if (plan.seats.length) {
       task.step = `review round ${task.round}`;
       runner.log({ task: task.id, event: "step", step: task.step });
       runner.save();
     }
-    const review = (seats) => runner.beside(task, () => reviewCommit(ctx, seats));
+    const review = async (seats) => {
+      ctx.waitedMs = 0;
+      const answers = await runner.beside(task, () => reviewCommit(ctx, seats));
+      task.waitedMs = (task.waitedMs ?? 0) + ctx.waitedMs;
+      return answers;
+    };
     let results = await review(plan.seats);
     noteCodex(run, task, results, runner.runDir);
     // A failed seat is replaced by a Claude reviewer once; fewer than needed means no merge this round.
     const failedSeats = results.filter((x) => !x.ok);
-    const retrying = failedSeats.length > 0 && !runner.stopped();
+    const retrying = failedSeats.length > 0 && !ctx.problem && !runner.stopped();
     const told = (list, more) => runner.log({ task: task.id, event: "reviews", head, round: task.round, need: plan.need, risky: plan.change.risky, ...more, answers: list.map((x) => ({ reviewer: x.reviewer, ok: x.ok, noAnswer: x.noAnswer, critical: (x.findings ?? []).filter((f) => f.severity === "critical").length, other: (x.findings ?? []).filter((f) => f.severity !== "critical").length })) });
     if (plan.seats.length) told(results, { retrying });
     task.checks = { verify: checks.verify, audit: checks.audit };

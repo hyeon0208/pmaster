@@ -136,7 +136,7 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   const problems = [];
   const auditFailed = final?.audit && final.audit !== "PASS";
   if (finished && final?.failed) todos.push([0, `${finalName(w)}: ${[!final.onlyAudit && w.finalNext, auditFailed && w.auditNext(run.startMain)].filter(Boolean).join(" / ")}`]);
-  if (["stopped", "failed"].includes(run.status)) todos.push([1, `${w.stoppedRun}: ${run.unread ? w.unreadNext : w.cutOffNext}`]);
+  if (["stopped", "failed"].includes(run.status)) todos.push([1, `${w.stoppedRun}: ${run.unread ? w.unreadNext : textOf(run.lang).runner.claudeLost[run.claudeLost] ?? w.cutOffNext}`]);
   if (final?.failed) problems.push([w.finalFailed, [`${w.happened}${final.failed}`, ...(final.failedCheck ? [`${w.failedChecks}${checkLine(final.failedCheck, true)}`] : []), `${w.effect}${w.finalEffect}`, ...(final.onlyAudit ? [] : [`${w.next}${w.finalNext}`]), ...(auditFailed ? [`${w.next}${w.auditNext(run.startMain)}`] : [])]]);
   for (const t of tasks.filter((x) => x.mergedEarly)) {
     const open = openOnMain(t);

@@ -1,7 +1,7 @@
 // Runs `claude -p` without a screen (stage-1 test T1) and reads its stream-json output: the session id (to resume),
 // the result, permission denials and the last rate_limit_event (T2). Usage limits: a "five_hour" limit waits until it
 // resets and resumes; "seven_day" stops the run. The rejected shape was not seen in testing, so an error result with a
-// non-allowed status, or an error result that mentions a limit, counts as a limit.
+// non-allowed status, or an error result that mentions a limit, counts as a limit. A login that ended and an outage: troubleOf.
 import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import os from "node:os";
@@ -21,6 +21,42 @@ export function limitOf(lastRate, result) {
   const weekly = (blocked && info.rateLimitType === "seven_day") || notAllowed(windows.seven_day?.status);
   const resetsAt = (weekly ? windows.seven_day?.resetsAt : windows.five_hour?.resetsAt) ?? info?.resetsAt ?? null;
   return { type: weekly ? "seven_day" : "five_hour", resetsAt };
+}
+
+// Did Claude answer with this line of the stream? A message that Claude Code wrote itself says why no answer came.
+export const isAnswer = (l) => (l.type === "result" ? l.subtype === "success" && !l.is_error : l.type === "assistant" && !l.error && l.message?.model !== "<synthetic>");
+
+// Reads a stream line by line as it comes in.
+export function byLine(onLine) {
+  let buf = "";
+  return (d) => {
+    buf += d;
+    const lines = buf.split("\n");
+    buf = lines.pop();
+    for (const line of lines) {
+      let l;
+      try { l = JSON.parse(line); } catch { continue; }
+      onLine(l);
+    }
+  };
+}
+
+// Why a failed session got no answer from Claude, when that is known (T-262): "login" and "account" (payment, a hold, the
+// organization) only a person can put right; "down" (overload, network) passes. null: no such error, or one that this cannot
+// tell. kind: the error of the session's last message, which older versions of Claude Code do not give. Only of a session
+// without an answer: a review may speak of a failed login.
+const TROUBLE = {
+  authentication_failed: "login", cloud_credential_error: "login",
+  oauth_org_not_allowed: "account", account_on_hold: "account", billing_error: "account",
+  overloaded: "down", server_error: "down", rate_limit: "down",
+};
+const NO_LOGIN = /^(?:Failed to authenticate|Not logged in|Login expired|Invalid API key|OAuth (?:access )?token)\b/;
+export function troubleOf(result, kind) {
+  if (!result?.is_error || result.structured_output) return null;
+  if (kind && kind !== "unknown") return TROUBLE[kind] ?? null;
+  const status = result.api_error_status ?? null;
+  if (status === 401 || NO_LOGIN.test(String(result.result ?? ""))) return "login";
+  return result.terminal_reason === "api_error" && (status === null || status === 429 || status >= 500) ? "down" : null;
 }
 
 // Why a tool call was refused, in one line: the block message of one of pmaster's hooks (guard, docs guard, plan gate) or
@@ -124,8 +160,9 @@ export function blockedReason(text) {
 
 export function parseStream(text, { cwd = null } = {}) {
   // handedIn: the input of the StructuredOutput call, when that is the session's last word and Claude Code took it.
-  const out = { sessionId: null, result: null, lastRate: null, denials: [], cost: 0, blocks: [], leaderBlocked: null, handedIn: null };
+  const out = { sessionId: null, result: null, lastRate: null, denials: [], cost: 0, blocks: [], leaderBlocked: null, handedIn: null, answered: false };
   let lastSaid = null;
+  let kind = null;
   const uses = new Map();
   const results = new Map();
   const seen = new Set();
@@ -139,6 +176,8 @@ export function parseStream(text, { cwd = null } = {}) {
     }
     if (l.session_id) out.sessionId = l.session_id;
     if (l.type === "rate_limit_event") out.lastRate = l;
+    if (l.type === "assistant" && !l.parent_tool_use_id) kind = l.error ?? null; // a sub-agent's error is not the session's
+    out.answered ||= isAnswer(l);
     for (const c of Array.isArray(l.message?.content) ? l.message.content : []) {
       if (l.type === "assistant") {
         lastSaid = c;
@@ -163,7 +202,9 @@ export function parseStream(text, { cwd = null } = {}) {
     }
   }
   out.looks = looksOf(uses, results, cwd);
-  out.limit = limitOf(out.lastRate, out.result);
+  out.trouble = troubleOf(out.result, kind);
+  out.limit = ["login", "account"].includes(out.trouble) ? null : limitOf(out.lastRate, out.result);
+  if (out.limit) out.trouble = null;
   out.ok = Boolean(out.result) && out.result.subtype === "success" && !out.result.is_error;
   out.text = out.result?.result ?? "";
   out.structured = out.result?.structured_output ?? null;
@@ -287,9 +328,17 @@ export function runClaude(opts) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Runs, and on a five-hour limit waits until it resets (plus a minute) and resumes the same session. The time spent
-// waiting is returned so the per-task time limit can leave it out (intent 5). shouldStop() ends the wait early. looks are
-// those of the whole session: what it saw or was refused before the wait counts too.
+// How long to rest after each failure of an outage. claude tried again for minutes by itself before each. Counted in rests,
+// not by the clock: a computer that slept did not try.
+export const REST_MINUTES = [1, 2, 5, 10, 15, 30, 30, 30, 30, 30];
+const MINUTE_MS = Number(process.env.PMX_AUTO_REST_MS || 60_000); // shorter in tests
+
+// Runs, and on a five-hour limit waits until it resets (plus a minute) and resumes the same session. When Claude cannot be
+// reached it rests and resumes it too; when only a person can help it does so once, after a minute (sessions that renew the
+// login at the same time can fail once), and again only if the session got an answer in between. gaveUp: none of that
+// helped: { trouble, since: when the last rest began }. The time spent waiting is returned so the per-task time limit can
+// leave it out (intent 5). shouldStop() ends the wait early. looks are those of the whole session: what it saw or was
+// refused before the wait counts too.
 export async function runWithLimits(opts, { now = () => Date.now(), wait = sleep, shouldStop = () => false, log = () => {} } = {}) {
   let waited = 0;
   const looks = { ran: 0, refused: [] };
@@ -301,16 +350,35 @@ export async function runWithLimits(opts, { now = () => Date.now(), wait = sleep
     return res;
   };
   let r = await run(opts);
-  while (r.limit?.type === "five_hour" && !shouldStop()) {
-    const until = r.limit.resetsAt ? r.limit.resetsAt * 1000 + 60_000 : now() + 30 * 60_000;
-    log({ event: "limit-wait", until: new Date(until).toISOString() });
+  let rests = 0;
+  let refused = 0; // failures that only a person can end, since the session's last answer
+  let since = null;
+  while ((r.limit?.type === "five_hour" || r.trouble) && !shouldStop()) {
+    let until;
+    let why;
+    if (r.trouble) {
+      const byPerson = r.trouble !== "down";
+      refused = (r.answered ? 0 : refused) + (byPerson ? 1 : 0);
+      if (refused > 1 || rests === REST_MINUTES.length) return { ...r, looks, waitedMs: waited, gaveUp: { trouble: r.trouble, since } };
+      since = now();
+      until = since + (byPerson ? 1 : REST_MINUTES[rests]) * MINUTE_MS;
+      rests += 1;
+      why = "Claude could not be reached for a while";
+      log({ event: "rest", trouble: r.trouble, until: new Date(until).toISOString() });
+    } else {
+      until = r.limit.resetsAt ? r.limit.resetsAt * 1000 + 60_000 : now() + 30 * 60_000;
+      why = "the usage limit has reset";
+      log({ event: "limit-wait", until: new Date(until).toISOString() });
+    }
     while (now() < until && !shouldStop()) {
       const step = Math.min(60_000, until - now());
       await wait(step);
       waited += step;
     }
     if (shouldStop()) break;
-    r = await run({ ...opts, resume: r.sessionId ?? opts.resume, prompt: `Continue where you stopped (the usage limit has reset).${opts.resumeNote ? ` ${opts.resumeNote}` : ""}` });
+    const resume = r.sessionId ?? opts.resume;
+    const prompt = resume ? `Continue where you stopped (${why}).${opts.resumeNote ? ` ${opts.resumeNote}` : ""}` : opts.prompt; // a new session knows nothing of it
+    r = await run({ ...opts, resume, prompt });
   }
   return { ...r, looks, waitedMs: waited };
 }

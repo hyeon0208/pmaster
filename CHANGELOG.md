@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Autonomous work no longer drops its tasks when your Claude login ends.** It tries once more after a minute, then stops and tells you. Log in again and type `/pmx-auto resume`: it goes on where it was. It is the same when Claude refuses the account (payment, a hold, the organization). Until now each task was held after three failures within seconds, and the run ended so that it could not be resumed.
+  - When Claude is overloaded or the network is down, it rests and goes on with the same session, 1 minute at first and up to 30. After about 3 hours it stops the same way. If other sessions still get answers, only the failing task is put on hold.
+  - Reviewers do the same. A review that could not reach Claude no longer goes back to the leader as something to fix, and the rests do not count toward a task's 4 hours.
 - **The last answer now starts with three lines**: done, waiting or still running; what you have to do; whether the window can be closed. With uncommitted changes or a command still running it says what is left instead. The words are in your `docsLanguage`. This is guidance the AI gets with every prompt, not a check.
   - After opening a pull request the AI no longer waits for CI in the window. It looks that the checks started and that nothing conflicts, and ends with "waiting". The work still counts as done only when CI passes.
   - A new or resumed session names your open pull requests whose CI failed, in one line (`git.needPR` projects, with a logged-in `gh`). **No line does not mean all is well**: when GitHub does not answer in 5 seconds, nothing is said.
