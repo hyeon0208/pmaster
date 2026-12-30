@@ -33,6 +33,24 @@
 | Stop | `stop-hook.mjs` | 작업이 In Progress일 때 `scripts/verify`를 돌리고, 실패하면 멈춤을 `maxIterations`번까지 막는다 | 예 |
 | SessionStart | `skills-hook.mjs`, `docs-guard.mjs` | 스킬 구성이 바뀌었으면 중복 스킬을 알리고, 진행 중(또는 반영 대기) 작업과 그 단계·다음 할 일, 문서 목록(문서마다 한 줄. 위키는 코드를 고치기 전에 읽어야 하는 페이지만), 질문에는 `pmx-ask`처럼 답하라는 안내를 보여 준다 | 아니오 |
 
+## Codex에서
+
+Codex CLI로 프로젝트를 열면 `.codex/hooks.json`이 같은 검사를 돌린다. `scripts/lib/codex/hook.mjs`가 Codex의 호출(셸, `apply_patch`, MCP)을 guard, plan gate, docs guard에 넘기고, 단계 줄과 Stop hook은 위와 같은 파일이다. 빗금으로 시작하는 명령 대신 `$pmx-run`, `$pmx-status`를 쓴다.
+
+| 무엇 | Codex에서 |
+|---|---|
+| 검사 켜기 | 사람이 `/hooks`에서 hook을 신뢰한다. `.codex/hooks.json`이 바뀔 때마다 다시 한다. 신뢰하지 않은 hook은 Codex가 말없이 건너뛴다. 그때는 `scripts/verify`와 `scripts/land`가 거절하고, `AGENTS.md`가 AI에게 아무것도 바꾸지 말라고 한다 |
+| 보호 파일 수정 | 막는다. Codex는 수정 하나를 사람에게 물을 수 없다. AI가 `.pmaster/patches/`에 패치를 쓰고 사람이 `git apply`를 돌린다 |
+| 읽어야 하는 문서 | 세션 기록에 있는 셸 명령의 출력으로 판단한다 |
+| 스크립트에서 부른 셸 명령(Codex의 모델 대부분이 도구를 부르는 방식) | AI가 스크립트에 폴더를 값 그대로 적어야 한다. 아니면 막고 어떻게 적는지 알려 준다 |
+| 45초 안에 끝나지 않은 검사 | 그 호출을 막음 |
+| 글자를 더 받는 셸(`tty`), 셸에 친 `apply_patch`, 셸에서 여는 `.env` 파일 | 막는다 |
+| `git commit`, `scripts/verify`, `scripts/review` | Codex의 샌드박스에서는 되지 않아, AI가 밖에서 돌려도 되는지 묻는다 |
+| 검토자 | Codex 하위 에이전트. 로그인된 내 Claude는 내가 켠 뒤에만 한 자리를 맡는다(`docs/pmaster/configuration.ko.md`) |
+| 없는 것 | `/pmx-auto`, 병렬 세션, `/pmx-start`, `/pmx-adopt`, `/pmx-update` |
+
+자기 `.codex/hooks.json`을 가진 프로젝트는 거기에 pmaster의 hook을 더해야 한다. 그 전에는 Codex에서 pmaster의 검사가 돌지 않는다.
+
 ## 스킬
 
 모델이 부를 수 있는 것은 `pmx-run`뿐이다. 단계 스킬은 `disable-model-invocation: true`라 설명이 컨텍스트를 채우지 않는다. 단계가 필요할 때 `pmx-run`이 `.claude/skills/<name>/SKILL.md`를 읽고, 사람은 `/<name>`으로 부를 수 있다. 직접 넣는 스킬은 그 분야 폴더(예: 디자인 폴더의 `.claude/skills/`)에 두며, 그 폴더에서 시작한 세션에서 읽힌다. `npm run check:skills`는 같은 일을 하는 스킬을 알리고 남길 하나를 추천한다.

@@ -66,6 +66,8 @@ paths:
   - 실행기는 작업마다 첫 검토에만 한 자리를 준다(`roundModels`, 첫 검토의 답을 받으면 `task.codexAsked`). 부르기 직전에 로그인을 다시 보고, 한 번 실패하면 실행 폴더의 `codex-failed` 파일로 표시해 그 실행에서는 더 부르지 않는다. 리더의 기획 리뷰에서 난 실패도 같은 파일에 남는다. 이 파일은 봉인에 들지 않아, 멈춘 사이 지워지면 재개 뒤 다음 작업에서 한 번 더 부를 수 있다. Claude가 대신한 이유는 검토 기록의 `why`와 보고서의 작업 내역에 남고(다른 외부 모델은 `why`에만), 앞선 실패 때문에 부르지 않은 작업도 보고서에 그 이유와 함께 적는다. 비밀값 때문에 보내지 않은 것은 실패로 세지 않는다.
   - 바깥 모델에 보내는 diff에는 비밀 파일(.env, 키 파일)과 앞선 검토 기록이 없다(`outsideChange`). 뺀 비밀 파일은 이름만 바깥 모델과 Claude 검토자 모두에게 알리고, Claude에게는 보안 관점까지 직접 읽으라고 한다(`.env`는 열지 않고 커밋해도 되는지만 봄. `withheldText`, `scripts/review`도 같음). Claude 검토자는 전체 diff를 본다.
 
+Codex에서 연 `scripts/review`의 자리와 구독 중인 Claude는 [Codex로 연 세션](codex-sessions.md)에 있다. 자율 작업은 Claude에 대한 답을 보지 않는다.
+
 ## 사람이 돌리는 리뷰가 알리는 이름 (T-117)
 
 `scripts/review`와 `scripts/cross-review`의 글은 `cross-review.mjs`의 `buildMaterial`이 만들고, 자율 작업과 같은 함수(`review/patch.mjs`의 `givenOf`)로 자른다. git의 상태와 상관없이 같은 글이 나오게 하는 법은 [따로 만든 저장소에서 판정하기](autonomous-judging.md)에 있다.

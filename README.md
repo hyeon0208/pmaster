@@ -117,6 +117,7 @@ Run `scripts/doctor` to check them. It exits 1 when a required tool is missing o
 |---|---|---|
 | git | required | branches, hooks, landing |
 | Claude Code (`claude`) | required | the agent, its hooks and skills |
+| Codex CLI (`codex`, checked with 0.163.0) | optional | the same flow in Codex; one more reviewer in Claude Code |
 | Node.js (version in `frontend/.nvmrc`) | required | scripts, checks, frontend |
 | Java (version in `backend/build.gradle.kts`) | required | backend build and tests |
 | Docker | required | running the app locally with `compose.yaml` (`scripts/dev-up`) |
@@ -173,7 +174,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) (setup, the checks a pull request 
 
 ## Agents
 
-Claude Code is the main target: the hooks (guard, plan gate, docs guard, stage line, skills check, Stop), the skills and the judge agent are Claude Code features. Other agents (Codex and so on) read `AGENTS.md` and get the same verdicts from `scripts/verify`, the git hooks and CI, but no hooks.
+Claude Code is the main target. Codex CLI works too: open the project with `codex`, trust the hooks of `.codex/hooks.json` once in `/hooks` (again after each change of that file), and the same guard, plan gate, docs guard, stage line and Stop hook run there, with the same skills and judge. Without that trust Codex leaves the hooks out in silence, and `scripts/verify` refuses. What differs is in `docs/pmaster/how-it-works.md`. Other agents read `AGENTS.md` and get the same verdicts from `scripts/verify`, the git hooks and CI, but no hooks.
 
 ## Limits
 
@@ -191,7 +192,7 @@ Claude Code is the main target: the hooks (guard, plan gate, docs guard, stage l
 - Self-correct groups mistakes by verify's failure signature. Lint and type errors that name an identifier get a different signature per identifier, so a repeat with different names is not counted as the same mistake.
 - The mistake log (`.pmaster/mistakes.jsonl`) is not in git and not protected; deciding whether a mistake is already enforced and choosing the means is the agent's judgment. `scripts/prove-check` only shows that the new check catches the repro and passes on the base; whether it aims at the cause is for a person reviewing the `chore(correct)` commit.
 - Parallel sessions: tmux and Herdr windows were opened once during development; cmux follows its docs and has not been run. The automated tests use fake terminal programs.
-- Cross review has been tested only against a local fake server and a fake `codex`, not real outside APIs. Free tiers may train on what is sent, and so may a personal ChatGPT account unless its "Improve the model for everyone" setting is off. That Codex cannot read your other files during a review was checked with its own sandbox command on macOS only, without a real review.
+- Cross review has been tested only against a local fake server and fake `codex` and `claude` commands, not real outside APIs. The hooks in Codex were checked with the real Codex CLI 0.163.0 on macOS against a local fake model server, for both ways its models call tools, not in a session with a real model. Free tiers may train on what is sent, and so may a personal ChatGPT account unless its "Improve the model for everyone" setting is off. That Codex cannot read your other files during a review was checked with its own sandbox command on macOS only, without a real review.
 - Skills are not yet measured or removed automatically (see "Too many skills pollute the context").
 
 ## License

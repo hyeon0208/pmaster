@@ -7,11 +7,12 @@
 // --reviewers, the feature's progress.md "reviewers:" line, or review.reviewers in workflow.config.json; the size
 // inside it; without any of them one, and two or three for risky work), splits every perspective over them, runs the seats
 // outside models take (cross review on, or the person's subscribed Codex, after the secret check) and prints a brief for
-// every other seat, which the leader starts as a Claude sub-agent. A model without a key, over its limit or failing is
-// replaced by Claude.
+// every other seat, which the leader starts as a sub-agent of the AI whose session runs the review (HOSTS): Claude, or
+// Codex when it runs in Codex, where the person's Claude may take a seat (claude-reviewer.mjs). A model without a key,
+// over its limit or failing is replaced by such a sub-agent. In the code those seats are "claude", whichever AI it is.
 // The record (lineup, outside opinions, decision tables; never the briefs) is appended to the feature's cross-review.md.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, realpathSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -19,17 +20,23 @@ import { aheadText, buildMaterial, callReviewer, enabled, loadKeys, outsideModel
 import { attended } from "../auto/hook.mjs";
 import { paths, stateDir } from "../auto/state.mjs";
 import { configLang } from "../auto/text.mjs";
+import { isCodexSession } from "../git-config.mjs";
 import { clip } from "../task-records.mjs";
 import { featureState } from "../task-state.mjs";
 import { REAL_COMMITS, resolveBase } from "../verify/git.mjs";
 import { inProgress, readTasks } from "../verify/tasks.mjs";
 import { hasDesign } from "../design-canvas.mjs";
 import { changeOf } from "./change.mjs";
+import { CLAUDE_REVIEWER, claudeAnswer, claudeLoginProblem, claudeText } from "./claude-reviewer.mjs";
 import { configRange, decidesMerge, DEFAULT, parseRange, perspectiveText, rangeText, RELATED_TESTS, reviewerCount, riskyPath, seats, sizeOf, touchesScreen, withheldText } from "./lineup.mjs";
 import { missingText, plainDiff, topOf } from "./patch.mjs";
 import { autoRun, codexAnswer, loginProblem, markCodexFailed, questionOf, savedAnswer, shortReason } from "./subscription.mjs";
 
 const TIMEOUT_MS = 120_000;
+const HOSTS = {
+  claude: { by: "Claude sub-agent", own: "Claude's", start: "Start each as its own sub-agent (Agent tool) at the same time, with a fresh context:" },
+  codex: { by: "Codex sub-agent", own: "Codex's", start: "Start each as its own sub-agent (spawn_agent) at the same time, with a fresh context, and wait for all of them:" },
+};
 const LANG = { en: "English", ko: "Korean", zh: "Chinese" };
 const USAGE = "usage: scripts/review [plan|code] [<slug>] [--reviewers N|N-M] [--size tiny|small|normal|large] [--root <path>]\n       scripts/review subscription [--again] [--root <path>]";
 
@@ -48,6 +55,7 @@ export function pickStage(root, slug) {
 // that is in use, it needs no login.
 async function subscription(root, again, env = process.env) {
   const no = (why) => `review subscription: no question: ${why}`;
+  if (isCodexSession(env)) return no("in Codex it is Claude that reviews may use too: a person runs scripts/pmx-config reviewer in a terminal of their own");
   if (!attended(env)) return no("this window cannot keep the answer (only a person's own Claude Code terminal window can)");
   const saved = savedAnswer(root, env);
   if (!again && saved?.current) return no(`already answered for this project: ${saved.codex} (scripts/review subscription --again asks again)`);
@@ -138,7 +146,7 @@ const SETUP = `export ${Object.entries(REAL_COMMITS).map(([k, v]) => `${k}=${v}`
 
 // The brief names files and commands, never the material itself (the record is committed; see progress.md).
 // held: the changed files an outside reviewer of this review did not get. hidden, ahead: see buildMaterial.
-function claudeBrief(seat, stage, slug, { base, mergeBase, top }, config, { held, hidden, ahead }) {
+function claudeBrief(seat, stage, slug, { base, mergeBase, top }, config, { held, hidden, ahead }, host) {
   const diff = `git ${plainDiff(mergeBase).join(" ")}`;
   const spec = slug ? `product/features/${slug}/intent.md and acceptance.json (and implementation.md if there is one)` : "(no feature: review the change on its own)";
   const material = stage === "plan"
@@ -153,7 +161,7 @@ function claudeBrief(seat, stage, slug, { base, mergeBase, top }, config, { held
       RELATED_TESTS,
     ];
   return [
-    `#### ${seat.id} (Claude sub-agent)`,
+    `#### ${seat.id} (${host.by})`,
     "",
     `You are an independent reviewer of ${what(stage)}. You do not see the other reviewers' opinions; the author's claims are not evidence.`,
     perspectiveText(seat, stage),
@@ -166,7 +174,7 @@ function claudeBrief(seat, stage, slug, { base, mergeBase, top }, config, { held
 }
 
 // outsideSeats: how many seats the outside models had at first; Claude may have taken them since (note).
-function record({ stage, slug, count, size, range, from, risky, lineup, outsideSeats, unused, broken = [], opinions }) {
+function record({ stage, slug, count, size, range, from, risky, lineup, outsideSeats, unused, broken = [], opinions, host }) {
   const now = new Date();
   const pad = (n) => String(n).padStart(2, "0");
   const when = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
@@ -179,14 +187,14 @@ function record({ stage, slug, count, size, range, from, risky, lineup, outsideS
     "",
     "| Seat | Perspectives | Persona | By | Note |",
     "|---|---|---|---|---|",
-    ...lineup.map((s) => `| ${s.id} | ${s.perspectives.join(", ")} | ${s.persona} | ${s.kind === "external" ? `${s.reviewer.name ?? s.reviewer.provider} (${s.reviewer.model ?? s.reviewer.provider})` : "Claude sub-agent"} | ${s.note ?? ""} |`),
+    ...lineup.map((s) => `| ${s.id} | ${s.perspectives.join(", ")} | ${s.persona} | ${s.kind === "external" ? `${s.reviewer.name ?? s.reviewer.provider} (${s.reviewer.model ?? s.reviewer.provider})` : host.by} | ${s.note ?? ""} |`),
     "",
   ];
   for (const r of broken) lines.push(`${r.name ?? r.provider}: not used, bad config (${reviewerProblems(r).join("; ")})`, "");
   for (const r of unused.filter((r) => r.refused)) lines.push(`${r.name ?? r.provider}: not used, ${r.refused}`, "");
-  if (unused.length) lines.push(`Not used (${outsideSeats ? "more models than seats" : "every seat is Claude's"}): ${unused.map((r) => r.name ?? r.provider).join(", ")}`, "");
+  if (unused.length) lines.push(`Not used (${outsideSeats ? "more models than seats" : `every seat is ${host.own}`}): ${unused.map((r) => r.name ?? r.provider).join(", ")}`, "");
   lines.push("### Opinions", "");
-  if (!opinions.length) lines.push("No outside model answered here; the Claude sub-agents report to the leader.", "");
+  if (!opinions.length) lines.push(`No outside model answered here; the ${host.by}s report to the leader.`, "");
   for (const o of opinions) lines.push(`#### ${o.seat}: ${o.name}`, "", o.text.trim(), "");
   lines.push(
     "### Leader decision",
@@ -211,6 +219,24 @@ function record({ stage, slug, count, size, range, from, risky, lineup, outsideS
     );
   }
   return lines.join("\n");
+}
+
+// The outside models with the person's answers. In Codex their yes to Codex gives no seat, since Codex has the others, and
+// their yes to Claude gives one. An autonomous run has no answer about Claude.
+function modelsFor(root, listed, keys, inCodex, env) {
+  const codex = codexAnswer(root, env);
+  if (!inCodex) return outsideModels(listed, codex, keys);
+  const models = outsideModels(listed, codex === "yes" ? null : codex, keys);
+  return !env.PMX_AUTO_RUN && claudeAnswer(root, env) === "yes" ? [...models, CLAUDE_REVIEWER] : models;
+}
+
+// Says once in a project that the person can turn Claude on, while they did not answer and Claude could be called.
+async function tellOfClaude(root, env) {
+  const told = path.join(root, ".pmaster", "state", "claude-reviewer-told");
+  if (env.PMX_AUTO_RUN || claudeAnswer(root, env) || existsSync(told) || await claudeLoginProblem(env)) return "";
+  mkdirSync(path.dirname(told), { recursive: true });
+  writeFileSync(told, "");
+  return `\nreview: tell the person: ${claudeText(configLang(root)).tell}`;
 }
 
 // Returns { code, out, err }; out and err never hold a key value.
@@ -251,7 +277,9 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
   }
   const listed = enabled(config) && Array.isArray(config.crossReview.reviewers) ? config.crossReview.reviewers : [];
   const keys = listed.length ? loadKeys(root, listed, env) : {};
-  const models = outsideModels(listed, codexAnswer(root, env), keys);
+  const inCodex = isCodexSession(env);
+  const host = inCodex ? HOSTS.codex : HOSTS.claude;
+  const models = modelsFor(root, listed, keys, inCodex, env);
   const broken = listed.filter((r) => reviewerProblems(r).length);
   const lineup = seats({ stage, count, screen, external: models, risky: Boolean(risky) });
   const used = lineup.filter((s) => s.kind === "external").length;
@@ -291,9 +319,9 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
       opinions.sort((a, b) => lineup.findIndex((s) => s.id === a.seat) - lineup.findIndex((s) => s.id === b.seat));
     }
   }
-  const text = record({ stage, slug, count, size, range, from, risky, lineup, outsideSeats: used, unused, broken, opinions });
+  const text = record({ stage, slug, count, size, range, from, risky, lineup, outsideSeats: used, unused, broken, opinions, host });
   const claude = lineup.filter((s) => s.kind === "claude");
-  const briefs = claude.length ? ["### Claude sub-agent briefs", "", `Start each as its own sub-agent (Agent tool) at the same time, with a fresh context:`, "", ...claude.map((s) => claudeBrief(s, stage, slug, { ...base, top: topOf(root) }, config, { ...m, held: used ? m.held : [] }))].join("\n") : "";
+  const briefs = claude.length ? [`### ${host.by} briefs`, "", host.start, "", ...claude.map((s) => claudeBrief(s, stage, slug, { ...base, top: topOf(root) }, config, { ...m, held: used ? m.held : [] }, host))].join("\n") : "";
   let saved = "";
   if (slug && existsSync(featureDir(root, slug))) {
     appendFileSync(path.join(featureDir(root, slug), "cross-review.md"), `${text}\n`);
@@ -302,7 +330,8 @@ export async function run({ root, stage, slug, reviewers, size, env = process.en
   const held = m.held?.length ? `\nreview: not sent (secret files): ${m.held.join(", ")}` : "";
   const missing = used && m.missing.length ? `\nreview: not shown whole to an outside model: ${m.missing.join(", ")}` : "";
   const ahead = m.ahead?.length ? `\nreview: ${aheadText(m.ahead)}` : "";
-  return { code: 0, out: `${text}\n${briefs}${saved}${held}${missing}${ahead}`, err: warning };
+  const asked = inCodex && count > 1 ? await tellOfClaude(root, env) : "";
+  return { code: 0, out: `${text}\n${briefs}${saved}${held}${missing}${ahead}${asked}`, err: warning };
 }
 
 async function main(argv) {

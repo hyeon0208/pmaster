@@ -16,7 +16,7 @@ import { RECORD } from "../update/notice.mjs";
 import { normalize, savedAnswers } from "./answers.mjs";
 import { findApps, nextApps, npmFolders, packageOf, proposeChecks } from "./find-apps.mjs";
 import {
-  DOCS, IGNORE_MARKS, OWN_RAW_NOTE, PMASTER, PMASTER_ONLY, RAW_RULE, dropSections, expertsFor, gitModeText, fill, hasBackendPackage, json, ownRaw, ownTemplates, recordText, rootPackage, skillsFor, skillsTable, sourceInfo, stripCiMarkers,
+  CODEX_FILES, DOCS, IGNORE_MARKS, OWN_RAW_NOTE, PMASTER, PMASTER_ONLY, RAW_RULE, dropSections, expertsFor, gitModeText, fill, hasBackendPackage, json, ownRaw, ownTemplates, recordText, rootPackage, skillsFor, skillsTable, sourceInfo, stripCiMarkers,
   templateFiles, trackedFiles, under, USAGE_DIR, usageDoc, usageText, workflowConfig,
 } from "./install.mjs";
 
@@ -228,7 +228,7 @@ export function adoptFiles(a, target, src = PMASTER, { appPackage, ownDocs, docs
   const notes = [];
   const files = new Map();
   const text = (s) => ({ data: Buffer.from(s), mode: 0o644 });
-  const fixed = [".claude/agents/judge.md", ".claude/agents/pmx-ask.md", ".claude/settings.json", "THIRD_PARTY_NOTICES.md", "package-lock.json", "workflow.schema.json", "docs/configuration.md", // the last one: a release before docs/pmaster/
+  const fixed = [".claude/agents/judge.md", ".claude/agents/pmx-ask.md", ".claude/settings.json", ...CODEX_FILES, "THIRD_PARTY_NOTICES.md", "package-lock.json", "workflow.schema.json", "docs/configuration.md", // the last one: a release before docs/pmaster/
     "product/AGENTS.md", "product/CLAUDE.md", "product/features/.gitkeep", ...expertsFor(a)];
   for (const [f, mode] of trackedFiles(src)) {
     if (PMASTER_ONLY.some((re) => re.test(f))) continue;

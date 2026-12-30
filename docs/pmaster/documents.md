@@ -25,6 +25,7 @@ Every document and file pmaster makes and uses: where it lives, who writes it, w
 | Claude Code entry | `CLAUDE.md` | a person | every session (it imports `AGENTS.md`) | yes | never |
 | Skill table | `SKILLS.md` | a person | when picking a skill | yes | never |
 | Skills and the judge | `.claude/skills/<name>/SKILL.md`, `.claude/agents/<name>.md` | a person (protected) | when the step runs | yes | never |
+| The same for Codex | `.agents/skills/pmx-run/SKILL.md`, `.codex/agents/judge.toml`, `.claude/skills/pmx-run/codex.md` | a person (protected) | by Codex; the first two only name the files above | yes | never |
 | Expert guides | `docs/experts/<expert>.md` | pmaster | when a stage starts (its skill names the guide) | yes | never |
 | Fitted expert sentences | `product/experts/<expert>.md` | AI proposes, a person approves (`pmx-fit`) | next to the expert guide | yes | never |
 | Reference code | `docs/reference-code/<area>/<stack>/` | a person | before implementing | yes | never |
@@ -59,6 +60,7 @@ Every document and file pmaster makes and uses: where it lives, who writes it, w
 |---|---|---|---|---|---|
 | Workflow settings | `workflow.config.json` (schema `workflow.schema.json`) | a person (protected) | by every script and hook | yes | never |
 | Hooks and permissions | `.claude/settings.json` | a person (protected) | by Claude Code | yes | never |
+| Hooks for Codex | `.codex/hooks.json` | a person (protected) | by Codex, once you trust them in `/hooks` | yes | never |
 | Code owners of protected paths | `.github/CODEOWNERS` | generated from `scripts/lib/guard.mjs` | by GitHub | yes | never |
 
 ## Records and state
@@ -71,12 +73,15 @@ Everything under `.pmaster/` is made by the scripts and hooks, is not in Git (gi
 | Screenshots and API calls | `.pmaster/evidence/<feature>/<time>-drive/` | AI (the `verify` and `design-sync` skills) | by people | no | pruned like the runs above |
 | Mistake log | `.pmaster/mistakes.jsonl` | `scripts/verify`, `scripts/mistakes` | by `pmx-correct` (`scripts/mistakes due`) | no | resolved or already-enforced lines 90 days after they were resolved; the rest stays |
 | Correction patches | `.pmaster/corrections/<id>/` | `pmx-correct` | by a person applying the patch | no | by hand |
+| Changes of protected files made in Codex | `.pmaster/patches/<name>.patch` | AI, in Codex | by a person applying the patch | no | by hand |
 | Red record | `.pmaster/state/red.json` | `scripts/verify` (merged under a lock) | by verify's red check, and by `/pmx-status` and the hooks for the 테스트 먼저 stage | no | never (small) |
 | Last VERIFIED commit and content | `.pmaster/state/last-verified.json` | `scripts/verify` | by the Stop hook, which does not verify the same content again | no | overwritten; removed when a later verify is not VERIFIED |
 | Stop hook count | `.pmaster/state/stop-hook.json`, `.pmaster/state/stop-hook.log` | the Stop hook | by the Stop hook | no | overwritten; the log only grows when a stop is allowed with no feature |
 | Same-failure note without a feature | `.pmaster/state/same-failure.log` | `scripts/verify` | by people | no | by hand |
 | Write locks | `<file>.lock/` beside `.pmaster/state/red.json` and `.pmaster/mistakes.jsonl` | `scripts/lib/state-file.mjs` | by the next writer of that file | no | right after each write (a lock older than 10 seconds is removed) |
 | Skill fingerprint | `.pmaster/state/skills-hash` | the SessionStart hook | by the SessionStart hook | no | overwritten |
+| That you were told about Claude as a reviewer in Codex | `.pmaster/state/claude-reviewer-told` | `scripts/review` in Codex | by the next `scripts/review` | no | never (empty) |
+| Trace that the hooks ran in a Codex session | `pmaster/codex/<session>` in the git folder all worktrees share | the check before each call in Codex | by `scripts/verify` and `scripts/land` in that session | no | by hand (one line each) |
 | pmaster release record (version, commit, source, hash of each pmaster file and block) | `.pmaster/installed.json` | `scripts/pmx-init`, `scripts/pmx-init --adopt`, `scripts/pmx-update` | by `scripts/pmx-update` and the SessionStart hook | yes (added with `git add -f`) | never; each update rewrites it |
 | Newest release check | `.pmaster/state/update-check.json` | the SessionStart hook (at most once a day) | by the SessionStart hook | no | overwritten |
 | Local app state | `.pmaster/state/dev-up/` | `scripts/dev-up` | by `scripts/dev-up --down` | no | when stopped |

@@ -33,6 +33,24 @@ Registered in `.claude/settings.json`; the code is in `scripts/lib/`.
 | Stop | `stop-hook.mjs` | Runs `scripts/verify` while a task is In Progress and blocks the stop on failure, up to `maxIterations` times | yes |
 | SessionStart | `skills-hook.mjs`, `docs-guard.mjs` | Reports duplicate skills when the set changed; shows the task in progress (or waiting to land), its stage and next step; lists the docs (one line each; of the wiki, the pages code needs read first) and says to answer questions the way `pmx-ask` does | no |
 
+## In Codex
+
+`.codex/hooks.json` runs the same checks when the project is open in Codex CLI. `scripts/lib/codex/hook.mjs` gives Codex's calls (shell, `apply_patch`, MCP) to the guard, the plan gate and the docs guard; the stage line and the Stop hook are the same files as above. `$pmx-run` and `$pmx-status` stand for the commands with a slash.
+
+| What | In Codex |
+|---|---|
+| Turning the checks on | You trust the hooks in `/hooks`, again after each change of `.codex/hooks.json`. Codex leaves out hooks nobody trusted without saying so. `scripts/verify` and `scripts/land` then refuse, and `AGENTS.md` tells the AI to change nothing |
+| Edits of protected files | Blocked, since Codex cannot ask you about one edit. The AI writes a patch in `.pmaster/patches/` and you run `git apply` |
+| Docs that have to be read | Judged from the output of the shell commands in the session's record |
+| Shell calls from a script (how most of Codex's models call tools) | The AI has to write the folder out plainly in the script; otherwise the call is blocked and it is told how |
+| Checks that do not finish in 45 seconds | The call is blocked |
+| Shells that take more input (`tty`), `apply_patch` typed in the shell, `.env` files in the shell | Blocked |
+| `git commit`, `scripts/verify`, `scripts/review` | Codex's sandbox does not let them work, so the AI asks you to run them outside it |
+| Reviewers | Codex sub-agents. Your logged-in Claude takes one seat only after you turn it on (`docs/pmaster/configuration.md`) |
+| Not there | `/pmx-auto`, parallel sessions, `/pmx-start`, `/pmx-adopt`, `/pmx-update` |
+
+A project that keeps a `.codex/hooks.json` of its own has to add pmaster's hooks to it; until then pmaster's checks do not run in Codex.
+
 ## Skills
 
 Only `pmx-run` is model-invocable. The stage skills have `disable-model-invocation: true`, so their descriptions do not fill the context; `pmx-run` reads `.claude/skills/<name>/SKILL.md` when a step needs it, and a person can run one with `/<name>`. Skills you add go in the folder they are for (for example the design folder's `.claude/skills/`) and load in a session started there. `npm run check:skills` reports skills that do the same job and recommends one to keep.

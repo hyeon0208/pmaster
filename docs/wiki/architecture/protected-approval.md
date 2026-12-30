@@ -6,7 +6,7 @@ paths:
 ---
 # 보호 파일 변경 허락 창
 
-AI가 보호 소스 파일(`scripts/`, `.claude/`, `.github/`, `.githooks/`, `workflow.*.json`, lint·아키텍처 규칙)을 Edit·Write·MultiEdit로 고치면, guard는 막는 대신 Claude Code 허락 창을 띄우게 한다(PreToolUse `ask`). 창에는 Claude Code가 그 호출의 실제 diff를 보이고, guard는 경로·새 파일 여부·⚠(검사 장치 자체를 바꿀 때)를 `docsLanguage`로 붙인다. 승인 기록은 없다. 파일이 여러 개면 파일마다 창이 뜨고, AI가 쓴 글은 창에 넣지 않는다. 왜 이렇게 했는지와 버린 방법은 [guard에 관한 결정](../decisions/guard.md), `docs/adr/0007-protected-edits-asked-in-claude-code-prompt.md`.
+AI가 보호 소스 파일(`scripts/`, `.claude/`, `.codex/`, `.agents/skills/pmx-*`, `.github/`, `.githooks/`, `workflow.*.json`, lint·아키텍처 규칙)을 Edit·Write·MultiEdit로 고치면, guard는 막는 대신 Claude Code 허락 창을 띄우게 한다(PreToolUse `ask`). 창에는 Claude Code가 그 호출의 실제 diff를 보이고, guard는 경로·새 파일 여부·⚠(검사 장치 자체를 바꿀 때)를 `docsLanguage`로 붙인다. 승인 기록은 없다. 파일이 여러 개면 파일마다 창이 뜨고, AI가 쓴 글은 창에 넣지 않는다. 왜 이렇게 했는지와 버린 방법은 [guard에 관한 결정](../decisions/guard.md), `docs/adr/0007-protected-edits-asked-in-claude-code-prompt.md`.
 
 ## 흐름
 
@@ -29,6 +29,7 @@ flowchart TD
 |---|---|
 | 도구가 Edit·Write·MultiEdit, 경로 하나 | 아래로 |
 | NotebookEdit, MCP 쓰기, Bash(`git apply`, 리디렉션, `cp` …) | 막음(기존 규칙) |
+| Codex 세션 | 막음, 패치를 쓰고 사람에게 부탁하라는 안내([Codex로 연 세션](codex-sessions.md)) |
 | `PMX_AUTO_RUN`(자율 작업) | 기존 자율 작업 규칙 그대로 |
 | 절대 경로가 정규형이 아님(`..`), 링크를 거침, 제어·방향·폭 없는 문자 | 막음 |
 | `.git/`, `.pmaster/state/`, 검사 증거 폴더, 자율 작업 기록 | 막음 |
@@ -40,14 +41,15 @@ flowchart TD
 
 보호 경로는 `scripts/lib/protected-paths.mjs`의 표 하나에 있다. 행마다 `ask: false`(묻지 않고 늘 막음: `.git`, `.pmaster/state/`, 검사 증거)와 `core: true`(⚠), CODEOWNERS glob인 `owners`(git에 없는 `ask: false` 행만 빼고 모두; `needs`는 그 줄이 필요한 부분: 화면 `frontend`, 서버 `backend`. 폴더 이름은 설치기가 안다)를 적는다. `.github/CODEOWNERS`의 경로 줄은 `guard.mjs`가 이 `owners`를 표 순서대로 겹치지 않게 모아 만든다(연결한 프로젝트만 `/scripts/` 대신 `/scripts/lib/`와 pmaster 스크립트별 줄). `acceptance.json`은 `guard: false` 행이다: 사람이 검토하지만 guard가 막지 않는다. 어느 경로가 보호되는지는 행의 정규식이 아니라 `protectedRow`·`isProtectedRel`로 묻는다(`top`·`adopted`·`guard`의 뜻이 거기에 있음). 한 경로에 여러 행이 맞으면, 하나라도 `ask: false`면 막고 하나라도 `core`면 ⚠를 붙인다.
 
-⚠ 목록: `.claude/settings*.json`, `.claude/agents/`, `.githooks/`, `.github/`, `workflow.*.json`, `.gitleaks.toml`·`.gitleaksignore`, `scripts/verify`·`audit-run`·`land`, `scripts/check-*`, ⚠ 모듈을 실행하는 최상위 스크립트(`prove-check`·`mistakes`·`pmx-auto`·`cross-review`·`pmx-init`·`pmx-update`·`doctor`·`dev-up`)와 verify 직전에 같은 작업 폴더에서 도는 `worktree-deps`, `scripts/lib/verify/`·`audit/`·`auto/`·`update/`·`install/`(새 버전 반영 엔진), `eslint.config.*`, 그리고 hook(`.claude/settings.json`)·git hook·위 검사 스크립트가 불러오는 `scripts/lib/` 파일 전부(guard·protected-paths·protected-ask·apps·design-canvas·env-files·land·pr-body·stop-hook·git-config·docs-guard·plan-gate·prove-check·mistakes·active-record·skills-hook·stage-line·status·status-command·task-records·task-state·state-file·docs-index·transcript-lines·cross-review·gradle-versions·json-schema·review/lineup·review/change·review/patch·review/subscription). 검사가 불러오거나 실행하는 파일에 ⚠가 빠지면 `scripts/test/codeowners.test.mjs`의 `core-closure` 테스트들이 실패한다(import, 실행하는 `.mjs` 경로, `path.join(<scripts>, "이름")`으로 실행하는 스크립트를 디스크에서 따라감; acceptance `core-closure`). `scripts/test/protected-table.test.mjs`의 `closure-by-running`은 같은 입구를 임시 복사본에서 한 번씩 실제로 돌려 Node가 불러온 모듈과 `env bash`로 실행한 스크립트를 기록하고(`scripts/test/loaded-files.mjs`), 그 파일에 모두 ⚠가 있는지 본다. 복사본에는 작은 작업 하나와 변경 하나가 있어 verify와 Stop hook이 실제로 검사를 돌린다. 입구마다 종료 코드와 일을 한 흔적도 본다. 잘되면 아무것도 출력하지 않는 입구는 파일 하나를 망가뜨려 한 번 더 돌린다. 입구를 새로 더하면 그 테스트의 `ENTRIES`에 꼭 불러오는 모듈(`loads`)과 흔적(`did`)을 적는다.
+⚠ 목록: `.claude/settings*.json`, `.claude/agents/`, `.codex/`, `.githooks/`, `.github/`, `workflow.*.json`, `.gitleaks.toml`·`.gitleaksignore`, `scripts/verify`·`audit-run`·`land`, `scripts/check-*`, ⚠ 모듈을 실행하는 최상위 스크립트(`prove-check`·`mistakes`·`pmx-auto`·`cross-review`·`pmx-init`·`pmx-update`·`doctor`·`dev-up`)와 verify 직전에 같은 작업 폴더에서 도는 `worktree-deps`, `scripts/lib/verify/`·`audit/`·`auto/`·`codex/`·`update/`·`install/`(새 버전 반영 엔진), `eslint.config.*`, 그리고 hook(`.claude/settings.json`, `.codex/hooks.json`)·git hook·위 검사 스크립트가 불러오는 `scripts/lib/` 파일 전부(guard·protected-paths·protected-ask·apps·design-canvas·env-files·land·pr-body·stop-hook·git-config·docs-guard·plan-gate·prove-check·mistakes·active-record·skills-hook·stage-line·status·status-command·task-records·task-state·state-file·docs-index·transcript-lines·cross-review·gradle-versions·json-schema·review/lineup·review/change·review/patch·review/subscription·review/claude-reviewer). 검사가 불러오거나 실행하는 파일에 ⚠가 빠지면 `scripts/test/codeowners.test.mjs`의 `core-closure` 테스트들이 실패한다(import, 실행하는 `.mjs` 경로, `path.join(<scripts>, "이름")`으로 실행하는 스크립트를 디스크에서 따라감; acceptance `core-closure`). `scripts/test/protected-table.test.mjs`의 `closure-by-running`은 같은 입구를 임시 복사본에서 한 번씩 실제로 돌려 Node가 불러온 모듈과 `env bash`로 실행한 스크립트를 기록하고(`scripts/test/loaded-files.mjs`), 그 파일에 모두 ⚠가 있는지 본다. 복사본에는 작은 작업 하나와 변경 하나가 있어 verify와 Stop hook이 실제로 검사를 돌린다. 입구마다 종료 코드와 일을 한 흔적도 본다. 잘되면 아무것도 출력하지 않는 입구는 파일 하나를 망가뜨려 한 번 더 돌린다. 입구를 새로 더하면 그 테스트의 `ENTRIES`에 꼭 불러오는 모듈(`loads`)과 흔적(`did`)을 적는다.
 
 연결한(adopted) 프로젝트에서 guard가 표 밖 이유로 보호하는 최상위 `scripts/` 파일(`.gitleaks.toml`이 `[extend]`로 읽는 파일)도 묻는다: 창의 판정은 설정 없이 표만 본다.
 
 ## 한계
 
 - guard를 거치지 않는 보호 파일 변경은 막지 못한다(기존 구멍). CODEOWNERS·CI가 잡는다.
-- 하위 폴더의 `.claude/`·`.githooks/`는 guard가 막지만 CODEOWNERS는 맨 위의 것만 덮는다(이 저장소에는 그런 파일이 없음).
+- pmaster 저장소의 `.github/CODEOWNERS`에는 `/.codex/`와 `/.agents/skills/pmx-*/` 줄이 아직 없다. 사람이 넣는다(T-253). 그때까지 `codeowners.test.mjs`가 돌 때마다 이 일을 말하고, 줄을 넣으면 실패해서 테스트의 예외(`waiting`)를 빼게 한다.
+- 하위 폴더의 `.claude/`·`.codex/`·`.githooks/`는 guard가 막지만 CODEOWNERS는 맨 위의 것만 덮는다(이 저장소에는 그런 파일이 없음).
 - 사람이 설치한 PermissionRequest hook·mod는 창에 대신 답할 수 있다. 그런 hook이 생기는 것은 guard가 지키는 범위 밖이다.
 - 창에는 `permissionDecisionReason`이 보이지 않았다(2026-12-16 실제 세션). 그래서 같은 글을 `systemMessage`로도 낸다.
 - `core-closure`는 소스 글에서 경로를 찾아 계산한 경로를 놓치고, `closure-by-running`은 입구를 한 번 돌려 그때 가지 않은 갈래와 `sh`나 셸의 절대 경로로 실행한 스크립트를 놓친다. 계산한 경로가 가지 않은 갈래에 있으면 둘 다 놓친다.

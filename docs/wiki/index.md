@@ -34,6 +34,7 @@
 - [자율 작업: 세션과 작업 폴더](architecture/autonomous-sessions.md): 자율 작업의 리더와 검토자 세션: 어디에 쓸 수 있나, 언제 끊기나, 의존성 설치, 통과하지 못한 고정 검사의 로그
 - [자율 작업: 시작과 알림](architecture/autonomous-start.md): 자율 작업의 시작과 끝: 시작 승인, 말로 맡기기, main 보호 규칙 확인, 끝을 알리기, 사람에게 보이는 글의 언어와 PR 본문
 - [Claude Code의 동작을 시험한 기록](architecture/claude-code-behavior.md): pmaster가 기대는 Claude Code의 hook·스킬 동작을 시험한 결과. 2026-12-01에 2.1.333에서 확인했고, 그 뒤로는 일부만 다시 시험했다
+- [Codex로 연 세션](architecture/codex-sessions.md): Codex로 연 세션에서 pmaster의 검사가 도는 법: hook이 Codex의 호출을 읽는 법, 막는 것, hook이 돈 흔적, 검토자, 확인하지 않은 것
 - [디자인 캔버스](architecture/design-canvas.md): 디자인 캔버스가 화면을 흐름대로 보여 주는 법, 디자인 승인과 화면 코드를 막는 때, 새 시안이 지금 화면이 되는 때, 검사하는 것
 - [GitHub에 올리고 규칙 걸기](architecture/github-setup.md): scripts/pmx-config github가 GitHub 저장소를 만들고 main을 올리고 보호 규칙을 거는 법: 상태마다 하는 일, 규칙을 바꾸는 때, AI를 막는 것
 - [guard가 명령을 읽는 법](architecture/guard-commands.md): guard가 명령을 읽는 법: 막는 자리, 세 번 읽기, 묶음과 주석, 다른 명령을 실행하는 도구, 패키지 관리자, 시간 한도, 읽지 못하는 것
@@ -124,6 +125,7 @@
 | [0064 실패 서명의 테스트 이름은 테스트 도구의 보고서에서 읽는다](../adr/0064-failure-signature-from-test-reports.md) | Read when you wonder why a failure signature holds a test's file and name with its numbers, why verify passes PMX_TEST_REPORTS to every command, or want to change how failed tests are named. |
 | [0065 끝난 기능·버그 작업은 고친 위키 페이지나 이유를 기록하고, scripts/verify가 검사한다](../adr/0065-finished-tasks-record-their-wiki-pages.md) | Read when you wonder why scripts/verify, not check:docs, asks a finished feature or bug for its wiki line, why a task line without a kind is only a note, or want to accept other places or judge the reason. |
 | [0066 위키 점검은 명령이 세고 AI가 견주며, 끊어진 링크만 막는다](../adr/0066-wiki-check-counts-and-ai-compares.md) | Read when you wonder why a broken wiki link fails check:docs while a stale page is only listed, why a page carries a "compared with the code" line with a commit of the base branch, or want to run the wiki check by itself. |
+| [0067 Codex도 같은 검사를 거치고, Claude에는 사람이 켠 뒤에만 코드를 보낸다](../adr/0067-codex-runs-the-same-checks.md) | Read when you wonder why Codex goes through the same guard and plan gate, why an edit it would have to ask about is blocked, why verify refuses in a Codex session without a trace, or why Claude reviews there only after a person turns it on. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

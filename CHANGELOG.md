@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **pmaster's flow now works in Codex CLI**: plan, build, verify and review go through the same checks as in Claude Code. Open the project with `codex`, then trust the hooks of `.codex/hooks.json` in `/hooks`, again after each change of that file. Until now only `AGENTS.md` was read there and nothing was blocked.
+  - The guard, the plan gate, the docs guard, the stage line and the Stop hook judge Codex's shell commands, patches and MCP calls. What they cannot judge, or not in time, is blocked. An edit that Claude Code would ask you about is blocked too, and the AI hands you a patch.
+  - It works for models that call tools themselves and for the newer ones that call them from a script. In a script the shell call and its folder have to be written out plainly; otherwise the call is blocked and the AI is told how to write it.
+  - Codex skips hooks nobody trusted without saying so. `scripts/verify` and `scripts/land` refuse in a session where the check before each call did not run.
+  - `.codex/` and pmaster's skills in `.agents/skills/` are protected paths. In Claude Code an edit of them, also of a `.codex/config.toml` of your own, asks you first. New and connected projects get their lines in `.github/CODEOWNERS`.
+  - In Claude Code too, the guard now refuses `codex` commands that turn hooks off, run them without your trust, leave out your Codex settings or use another `CODEX_HOME`, and inline code that saves a person's answer about reviews. A profile of your own (`codex exec --profile`) stays allowed there; in a Codex session it is refused.
+  - Type `$pmx-run` and `$pmx-status` there. `/pmx-auto`, parallel sessions, `/pmx-start`, `/pmx-adopt` and `/pmx-update` stay in Claude Code.
+  - Reviews that run in Codex use Codex sub-agents. Your logged-in Claude takes one seat only after you run `scripts/pmx-config reviewer` in your own terminal; it first shows what goes to Anthropic and what it uses.
+  - Commands that take a person's answer (`scripts/pmx-config`, `scripts/pmx-update --yes`) and commits of a listed `.env` file are refused in Codex as in Claude Code.
+  - An update adds `.codex/` and `.agents/skills/pmx-run/`. **A project with a `.codex/hooks.json` of its own keeps it, and pmaster's checks do not run in Codex until you add its hooks there.** Connecting such a project with `pmx-init --adopt` is refused until the file is moved.
 - `/pmx-wiki check` (or "check the wiki") looks over the service wiki. It shows pages that contradict each other, the policy or the code, pages that may be older than their code, broken links, and subjects without a page. It changes nothing before you pick what to fix.
   - `node scripts/lib/wiki-check.mjs` lists alone, in a moment, what a command can count: pages whose code changed after them, broken links, and finished features that no page names. It never fails a build.
   - A page that is still right gets one last line with the day and the commit it was compared with. It leaves the list until its code changes again.

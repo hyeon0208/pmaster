@@ -79,13 +79,16 @@ export function questionOf(lang) {
 // The same file as pmx-init's (install/wizard.mjs).
 export const userConfigFile = (env = process.env) => path.join(env.XDG_CONFIG_HOME || path.join(env.HOME || os.homedir(), ".config"), "pmaster", "config.json");
 
+// What the file keeps for this project: the answer about Codex, and the one about Claude (claude-reviewer.mjs).
+export const entryOf = (root, env = process.env) => JSON.parse(readFileSync(userConfigFile(env), "utf8"))?.subscriptionReviewers?.[repoKey(root)];
+
 // This project's answer: { codex: "yes" | "no" | "unreadable", current }, or null. A yes to an older question is no
 // answer; a no still holds, but the newer question is asked (current false). A file that is there but cannot be read may
 // hold a no, so it is never taken for no answer: code that was sent cannot be taken back.
 export function savedAnswer(root, env = process.env) {
   let entry;
   try {
-    entry = JSON.parse(readFileSync(userConfigFile(env), "utf8"))?.subscriptionReviewers?.[repoKey(root)];
+    entry = entryOf(root, env);
   } catch (e) {
     return e.code === "ENOENT" ? null : { codex: "unreadable", current: false };
   }
@@ -130,9 +133,11 @@ export function codexAnswer(root, env = process.env) {
   return run.codex === "yes" && codexFailed(paths(stateDir(root, env)).runDir(run.id)) ? null : run.codex;
 }
 
-// Keeps everything else in the file, its permissions and a link to it. A file that is not a JSON object is left alone,
-// with an error.
-export function saveAnswer(root, codex, env = process.env) {
+export const saveAnswer = (root, codex, env = process.env) => saveEntry(root, { codex, asked: QUESTION_VERSION, at: new Date().toISOString() }, env);
+
+// Keeps everything else in the file, also this project's other answer, its permissions and a link to it. A file that is
+// not a JSON object is left alone, with an error.
+export function saveEntry(root, answer, env = process.env) {
   const file = userConfigFile(env);
   let config = {};
   try {
@@ -141,7 +146,7 @@ export function saveAnswer(root, codex, env = process.env) {
     if (e.code !== "ENOENT") throw new Error(e.code ? e.message : `${file} is not valid JSON`);
   }
   if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error(`${file} is not a JSON object`);
-  const entry = { path: path.resolve(root), codex, asked: QUESTION_VERSION, at: new Date().toISOString() };
+  const entry = { ...config.subscriptionReviewers?.[repoKey(root)], path: path.resolve(root), ...answer };
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify({ ...config, subscriptionReviewers: { ...config.subscriptionReviewers, [repoKey(root)]: entry } }, null, 2)}\n`);
 }
@@ -190,14 +195,18 @@ export function withCodex(models, answer) {
 // field of a form that it refuses. Mask key values before this: one that is cut in half is no longer found.
 export const shortReason = (why) => (why.length <= 200 ? why : `${why.slice(0, 90)} … ${why.slice(-107)}`);
 
-// Runs the codex CLI with only PATH, HOME and CODEX_HOME in its environment, in a process group of its own: the installed
-// codex is a wrapper, and killing only that leaves the real program running. The whole group ends with it, at the time
-// limit, and when this process is told to stop. Resolves to { code, stdout, stderr, timedOut, missing }, or rejects when
-// it could not be started.
-export function runCodex(args, { cwd = os.tmpdir(), input = "", timeoutMs }) {
+// The codex CLI with only PATH, HOME and CODEX_HOME in its environment.
+export function runCodex(args, options) {
   const { PATH = "", HOME = "", CODEX_HOME } = process.env;
+  return runCli("codex", args, { ...options, env: { PATH, HOME, ...(CODEX_HOME ? { CODEX_HOME } : {}) } });
+}
+
+// Runs a model's CLI with only env in its environment, in a process group of its own: the installed codex is a wrapper,
+// and killing only that leaves the real program running. The whole group ends with it, at the time limit, and when this
+// process is told to stop. Resolves to { code, stdout, stderr, timedOut, missing }, or rejects when it could not be started.
+export function runCli(command, args, { cwd = os.tmpdir(), input = "", timeoutMs, env }) {
   return new Promise((resolve, reject) => {
-    const child = spawn("codex", args, { cwd, detached: true, stdio: ["pipe", "pipe", "pipe"], env: { PATH, HOME, ...(CODEX_HOME ? { CODEX_HOME } : {}) } });
+    const child = spawn(command, args, { cwd, detached: true, stdio: ["pipe", "pipe", "pipe"], env });
     const out = { stdout: "", stderr: "", timedOut: false, missing: false };
     const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
     const kill = () => signalAll(child.pid, groupOf(child.pid) ?? [], "SIGKILL");
@@ -214,7 +223,7 @@ export function runCodex(args, { cwd = os.tmpdir(), input = "", timeoutMs }) {
     };
     child.on("error", (e) => {
       if (e.code === "ENOENT") return end(resolve, { code: null, ...out, missing: true });
-      end(reject, new Error(`codex could not be started (${e.code ?? e.message})`));
+      end(reject, new Error(`${command} could not be started (${e.code ?? e.message})`));
     });
     if (!child.pid) return;
     for (const s of signals) process.once(s, onSignal);

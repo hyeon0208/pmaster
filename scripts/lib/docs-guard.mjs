@@ -216,14 +216,16 @@ export function postToolUse(input, root) {
   if (r !== null && /^(docs\/((topics|adr)\/[^/]+|wiki\/.+)\.md|product\/.+|(frontend\/)?design\/.+)$/.test(r) && docsOn(root)) writeIndex(root);
 }
 
-export function preToolUse(input, root, warn = (m) => process.stderr.write(`${m}\n`)) {
+const READ_TOOL = "with the Read tool (whole file)";
+// read, how, app: how another AI tool's session is read, and how its AI reads a doc (scripts/lib/codex/hook.mjs).
+export function preToolUse(input, root, warn = (m) => process.stderr.write(`${m}\n`), { read = knownDocs, how = READ_TOOL, app = "Claude Code" } = {}) {
   const need = new Map();
   for (const abs of targets(input, { root, cwd: input.cwd ?? root })) {
     const r = rel(abs, root);
     if (r === null) continue;
     const docs = requiredDocs(root, r).filter(({ doc }) => !need.has(doc));
     if (!docs.length) continue;
-    const known = knownDocs(input, root, new Set(docs.map((d) => d.doc)));
+    const known = read(input, root, new Set(docs.map((d) => d.doc)));
     if (known === null) {
       warn(`pmaster docs guard: could not read this session's transcript, so whether ${docs.map((d) => d.doc).join(", ")} were read was not checked.`);
       return null;
@@ -241,7 +243,7 @@ export function preToolUse(input, root, warn = (m) => process.stderr.write(`${m}
         // Read answered without an error, but in a shape this guard does not know: Claude Code's transcript format has
         // probably changed, and re-reading would not help, so this is not blocked. A Read with no result yet (sent in the
         // same response) or an error result stays unread and blocks.
-        warn(`pmaster docs guard: ${doc} was read, but its Read result in the transcript could not be understood (has Claude Code's transcript format changed? see docs/adr/0003); not checked.`);
+        warn(`pmaster docs guard: ${doc} was read, but its Read result in the transcript could not be understood (has ${app}'s transcript format changed? see docs/adr/0003); not checked.`);
         continue;
       }
       if (!k) need.set(doc, `${why}; not read in this session`);
@@ -249,7 +251,7 @@ export function preToolUse(input, root, warn = (m) => process.stderr.write(`${m}
       else if (k.total !== now.length || k.lines.some((l, i) => l !== undefined && l !== now[i])) need.set(doc, `${why}; changed since you read it`);
       else if (!complete(k)) need.set(doc, `${why}; only lines ${ranges(k).map((x) => x.join("-")).join(", ")} of ${k.total} read`);
     }
-    if (need.size) return `${r} needs these docs read first with the Read tool (whole file): ` +
+    if (need.size) return `${r} needs these docs read first ${how}: ` +
       [...need].map(([d, w]) => `${d} (${w})`).join(", ") + ". Read them, then retry.";
   }
   return null;
@@ -257,7 +259,7 @@ export function preToolUse(input, root, warn = (m) => process.stderr.write(`${m}
 
 const WIKI_INDEX = "docs/wiki/index.md"; // not from docs-index.mjs: a project may keep an older one that does not export it
 const ASK_SKILL = ".claude/skills/pmx-ask/SKILL.md";
-export function sessionStart(input, root) {
+export function sessionStart(input, root, how = "with the Read tool") {
   // Read records of earlier versions: no longer used, and never counted as reads.
   try {
     rmSync(path.join(root, ".pmaster", "state", "docs-read"), { recursive: true, force: true });
@@ -265,7 +267,7 @@ export function sessionStart(input, root) {
   const lines = [];
   const docs = docsOn(root) ? collectDocs(root).filter((d) => d.kind !== "wiki" || d.paths.length) : [];
   if (docs.length) {
-    lines.push("Project docs (read a doc with the Read tool when its line applies; editing code under the paths of a topic or wiki page is blocked until it is read):");
+    lines.push(`Project docs (read a doc ${how} when its line applies; editing code under the paths of a topic or wiki page is blocked until it is read):`);
     for (const d of docs) lines.push(`- ${d.rel} — ${d.description || "(no description)"}`);
   }
   if (docsOn(root) && existsSync(path.join(root, WIKI_INDEX))) lines.push(`${WIKI_INDEX} lists every page of the service wiki (policy, features, screens, architecture, operations, decisions, lessons): look there before you answer a question about this service, plan, or change how it behaves.`);

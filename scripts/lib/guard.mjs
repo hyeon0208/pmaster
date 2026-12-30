@@ -16,7 +16,7 @@ import { askOrBlock } from "./protected-ask.mjs";
 import { PMASTER_SCRIPTS, PROTECTED_PATHS, fold, protectedRow, realish as realPath } from "./protected-paths.mjs";
 import { userConfigFile } from "./review/subscription.mjs";
 import { EVIDENCE_PROTECTED as EVIDENCE_RUN } from "./verify/evidence.mjs";
-import { envBashBlock, envCodeBlock, envToolBlock, gitleaksExtends, isEnvFile } from "./env-files.mjs";
+import { envBashBlock, envCodeBlock, envShellBlock, envToolBlock, gitleaksExtends, inlineCode, isEnvFile, NAMES_ONLY } from "./env-files.mjs";
 
 // The protected paths, with what the permission prompt does for each, are one table in protected-paths.mjs (T-024).
 // Re-exported here for the files that import them from the guard.
@@ -98,9 +98,10 @@ const underUserConfig = (given) => {
 
 // auto-guard (intent decision 4, 2026-12-15): the leader of a live autonomous run may change protected paths inside its
 // own worktree, so a task can fix safety files; the run's frozen checks and the approved reviewers judge the merge. These stay
-// blocked even then: the config (git.autoMerge), the session's own hook settings, git internals and verify state.
+// blocked even then: the config (git.autoMerge), the hook settings of a session (in Codex any of its settings can turn hooks
+// off), git internals and verify state.
 // CI workflows too: CI runs the pushed branch's workflow with the repository's token, before any review.
-const AUTO_KEEP = [/(^|\/)workflow\.config\.json$/, /(^|\/)\.claude\/settings(\.local)?\.json$/, /^\.git(\/|$)/, /^\.github(\/|$)/, /(^|\/)\.pmaster\/state(\/|$)/, EVIDENCE_RUN];
+const AUTO_KEEP = [/(^|\/)workflow\.config\.json$/, /(^|\/)\.claude\/settings(\.local)?\.json$/, /(^|\/)\.codex(\/|$)/, /^\.git(\/|$)/, /^\.github(\/|$)/, /(^|\/)\.pmaster\/state(\/|$)/, EVIDENCE_RUN];
 // Also for what comes in another way than by an edit: the branch that a task goes on from (auto/main.mjs).
 export const personOnly = (rel) => AUTO_KEEP.some((re) => re.test(fold(rel)));
 const inside = (base, abs) => abs === base || abs.startsWith(`${base}/`);
@@ -205,7 +206,12 @@ function claudeProjects(ctx) {
   }
   return [...new Set(roots.flatMap((r) => [path.resolve(r), realish(r)]))];
 }
+// The same for Codex's records, and in a Codex session for the settings that hold which hooks a person trusted.
+const codexHome = (...parts) => path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), ...parts);
+const inCodexHome = (abs, ctx) => ["sessions", "archived_sessions", ...(ctx.codex ? ["config.toml", "hooks.json"] : [])]
+  .flatMap((f) => [codexHome(f), realish(codexHome(f))]).some((kept) => [abs, realish(abs)].some((p) => inside(kept, p)));
 const inTranscripts = (abs, ctx) => {
+  if (inCodexHome(abs, ctx)) return true;
   const roots = claudeProjects(ctx);
   return [abs, realish(abs)].some((p) => roots.some((r) => {
     const rel = relIn(r, p);
@@ -243,7 +249,7 @@ export function holdsProtected(word, ctx) {
   if (rel.startsWith("..") || path.isAbsolute(rel)) {
     if ([...(ctx.others ?? []), ctx.run].some((o) => o && (inside(o, realish(abs)) || inside(realish(abs), o)))) return true;
     // A transcript, or a folder holding the projects folder (a hard link to a transcript is the transcript).
-    if (underUserConfig(abs) || inTranscripts(abs, ctx) || claudeProjects(ctx).some((p) => inside(realish(abs), p) || inside(path.resolve(abs), p))) return true;
+    if (underUserConfig(abs) || inTranscripts(abs, ctx) || [codexHome("sessions"), ...claudeProjects(ctx)].some((p) => inside(realish(abs), p) || inside(path.resolve(abs), p))) return true;
     return inside(realish(abs), realish(ctx.root));
   }
   if (isProtected(word, ctx)) return true;
@@ -438,7 +444,7 @@ export function parse(cmd, { comments = false, groups = false, start = 0, closes
   };
   const endSeg = () => {
     pushWord();
-    if ((words.length || redirs.length) && !DATA.has(within.at(-1))) segs.push({ words, redirs, inputs });
+    if ((words.length || redirs.length || inputs.length) && !DATA.has(within.at(-1))) segs.push({ words, redirs, inputs });
     words = [];
     redirs = [];
     inputs = [];
@@ -1147,7 +1153,8 @@ const TERMINALS = new Set(["screen", "osascript", "herdr-core", "herdr-app", "he
 // names them (less, git diff, a notification) passes.
 const OWN_TERMINAL = new Set([...TERMINALS, "tmux", "script", "expect", "unbuffer"]);
 const READERS = new Set(["cat", "less", "more", "head", "tail", "grep", "rg", "git", "diff", "vi", "vim", "nano", "code", "ls", "claude", "display"]); // display: a notification of osascript
-const PERSON_LEVEL = "how far the AI may go and what goes on GitHub are a person's answer: they run scripts/pmx-config ai (or auto, github), or the setup screen of scripts/pmx-init, in a terminal of their own";
+const PERSON_ANSWER = /^(ai$|auto$|github$|reviewer$|\$)/;
+const PERSON_LEVEL = "how far the AI may go, what goes on GitHub and who reviews are a person's answer: they run scripts/pmx-config ai (or auto, github, reviewer), or the setup screen of scripts/pmx-init, in a terminal of their own";
 const COMMAND_END = /[;&|!\n`]|\$\(/;
 const wordsIn = (text) => text.split(/[\s'",()[\]{}\\]+/).filter(Boolean);
 
@@ -1161,7 +1168,7 @@ function runsReader(bin, args) {
 }
 function opensLevel(command, text) {
   const words = wordsIn(command).filter((w) => w !== "Space");
-  if (words.some((w, i) => /(^|\/)pmx-config(\.mjs)?$/.test(w) && /^(ai$|auto$|github$|\$)/.test(words[i + 1] ?? ""))) return true;
+  if (words.some((w, i) => /(^|\/)pmx-config(\.mjs)?$/.test(w) && PERSON_ANSWER.test(words[i + 1] ?? ""))) return true;
   const setup = words.findIndex((w) => /(^|\/)pmx-init$/.test(w) || (/(^|\/)cli\.mjs$/.test(w) && /\blib\/install\b|\binstall\/cli\.mjs/.test(text)));
   if (setup < 0) return false;
   const options = words.slice(setup + 1);
@@ -1173,6 +1180,16 @@ function typesLevel(bin, args) {
   const isName = (a, i) => bin === "tmux" && /^-[tsn]$/.test(args[i - 1] ?? "") && /^pmx-(init|config)$/.test(a); // a window of that name
   const text = args.filter((a, i) => !isName(a, i)).map((a) => (/^(Enter|KPEnter|C-m)$/.test(a) ? ";" : typedPart(a))).join(" ");
   return text.split(COMMAND_END).some((command) => opensLevel(command, text));
+}
+// Options and settings of the codex command that turn hooks off, run them without a person's trust, leave out the settings
+// that hold it, or let a session of another folder write here. The words of a prompt (codex exec "…hooks…") are no option.
+function setsCodexHooks(args, ctx) {
+  const valueOf = (i) => (args[i].includes("=") ? args[i].slice(args[i].indexOf("=") + 1) : args[i + 1] ?? ".");
+  const here = (word) => { const [abs, root] = [realish(absPath(word, ctx)), realish(ctx.root)]; return inside(root, abs) || inside(abs, root); };
+  return args.some((a, i) => (/hook/i.test(a) && (/^-/.test(a) || /^(-c|--config|--enable|--disable)$/.test(args[i - 1] ?? "") || args.includes("features")))
+    || a === "--ignore-user-config"
+    || (ctx.codex && /^(--profile(=|$)|-p)/.test(a)) // in Claude Code a profile is only the person's own settings
+    || (/^--add-dir(=|$)/.test(a) && here(valueOf(i))));
 }
 function checkAuto(bin, args, ctx) {
   // `bash scripts/pmx-auto run` and `node scripts/lib/auto/main.mjs run` are the same as `scripts/pmx-auto run`.
@@ -1191,8 +1208,9 @@ function checkAuto(bin, args, ctx) {
   const ops = operands(args);
   if (bin === "pmx-auto" && ["run", "resume"].includes(ops[0])) return "pmx-auto run and resume are started by the /pmx-auto hook after a person picks [시작]";
   if (bin === "pmx-auto" && ops[0] === "handover" && !ctx.handover) return "pmx-auto handover runs alone and as it is, so the hook can check the person's words: scripts/pmx-auto handover --tasks <file>";
-  if (bin === "pmx-config" && /^(ai$|auto$|github$|\$)/.test(ops[0] ?? "")) return PERSON_LEVEL; // $: a name the guard cannot read
+  if (bin === "pmx-config" && PERSON_ANSWER.test(ops[0] ?? "")) return PERSON_LEVEL; // $: a name the guard cannot read
   if (OWN_TERMINAL.has(bin) && typesLevel(bin, args)) return PERSON_LEVEL;
+  if (bin === "codex" && setsCodexHooks(args, ctx)) return "which hooks Codex runs is a person's answer: they trust them in /hooks";
   if (bin === "open" && args.some((a) => /\.(command|tool|terminal)\/?$/.test(a))) return "opening a .command file starts a terminal outside Claude Code; a person does that";
   if (!gitConfig(ctx.cfg).autoMerge) return null;
   const drive = "with git.autoMerge on, the AI does not open or drive a Claude window (a person starts /pmx-auto)";
@@ -1211,6 +1229,7 @@ const ANSWER_VARS = /^(XDG_CONFIG_HOME|HOME|PMX_AUTO_HOME|PMX_AUTO_RUN|GIT_DIR|G
 const ASSIGNMENT = /^([A-Za-z_][A-Za-z0-9_]*)\+?=/;
 const RUNTIMES = new Set(["node", "bun", "deno", "tsx", "ts-node"]);
 const LAUNCHERS = new Set([...Object.keys(RUNNERS), "npx", ...RUNTIMES, "bash", "sh", "zsh", "dash", "ksh", "source", "."]);
+const SAVES_ANSWER = /\bsave(Entry|(Claude)?Answer)\b/; // the functions that write it, named in inline code
 const setsAnswerVar = (word) => ANSWER_VARS.test(ASSIGNMENT.exec(word)?.[1] ?? "");
 const envMovesAnswer = (word) => ANSWER_VARS.test(word.replace(/^(-u|--unset=)/, "")) || /^(-|-[a-zA-Z]*i[a-zA-Z]*|--ignore-environment)$/.test(word); // an argument of env
 const firstCommand = (words) => words.findIndex((w) => !ASSIGNMENT.test(w));
@@ -1486,7 +1505,8 @@ function checkSegment(words, ctx, depth) {
 
   const auto = checkAuto(bin, args, ctx);
   if (auto) return auto;
-  const code = envCodeBlock(bin, args);
+  if (inlineCode(bin, args).some((code) => SAVES_ANSWER.test(code))) return PERSON_LEVEL;
+  const code = envCodeBlock(bin, args) ?? (ctx.codex ? codexShellBlock(bin, args, ctx) : null);
   if (code) return code;
   if (/^(bash|sh|zsh|dash|ksh)$/.test(bin)) {
     const ci = args.findIndex((a) => /^-[a-z]*c$/.test(a));
@@ -1575,6 +1595,18 @@ function checkSegment(words, ctx, depth) {
   return null;
 }
 
+// codex-basic-flow: Codex reads files and applies patches in the shell too, where Claude Code has tools the guard sees.
+// ctx.feeds: what the command prints are names for one that opens them: takesNames behind a pipe (… | xargs cat), readsNames
+// around it (cat $(…)).
+const takesNames = (words) => words.some((w, i) => /(^|\/)(xargs|parallel)$/.test(w) && readsNames(words.slice(i + 1).filter((x) => !x.startsWith("-"))))
+  || words.slice(0, 3).includes("read");
+const readsNames = (words) => words.length > 0 && !NAMES_ONLY.has(path.basename(words[0])) && !ASSIGNMENT.test(words[0]);
+const shellEnv = (hit) => (hit ? `reading or writing a .env file in the shell is not allowed (secrets): "${hit}" reaches one; a person edits it, the agent uses .env.example` : null);
+function codexShellBlock(bin, args, ctx) {
+  if (/^apply_?patch$/.test(bin)) return "apply_patch in the shell hides from the hooks which files it changes. Use the apply_patch tool";
+  return shellEnv(envShellBlock(bin, args, ctx.cwd, ctx.feeds));
+}
+
 // Returns a reason string when the command must be blocked, else null.
 // Every command is read three times (docs/adr/0025, 0042, 0043): plainly; opened, where groups are opened and the tools in
 // RUNNERS and PACKAGE_RUNNERS are read with their options; and opened with comments skipped as the shell skips them. Any reading blocks, so a mistake
@@ -1607,18 +1639,22 @@ function readCommand(command, ctx, depth) {
     segs.subs.push(...all.subs);
   }
   if (segs.some(movesAnswer)) ctx = { ...ctx, answerMoved: true };
+  const says = (re) => segs.some((seg) => seg.words.some((w) => re.test(w)));
+  if (says(/^CODEX_HOME=/) && says(/(^|\/)codex$/)) return "another CODEX_HOME starts Codex without the hooks a person trusted";
+  const reads = ctx.codex && segs.some((seg) => readsNames(seg.words) && seg.words.some((w) => /\$\(|`/.test(w)));
   for (const inner of segs.subs) {
-    const r = checkBash(inner, ctx, depth + 1);
+    const r = checkBash(inner, reads ? { ...ctx, feeds: true } : ctx, depth + 1);
     if (r) return r;
   }
   let local = { ...ctx };
   const outer = []; // a cd inside ( … ) ends with it
-  for (const seg of segs) {
+  const taker = ctx.codex ? segs.findLastIndex((seg) => takesNames(seg.words)) : -1;
+  for (const [at, seg] of segs.entries()) {
     if (seg.scope === "(") outer.push(local);
     if (seg.scope === ")") local = outer.pop() ?? local;
-    for (const target of seg.redirs) {
-      if (isProtected(target, local)) return `redirect writes a protected path (${target})`;
-    }
+    for (const target of seg.redirs) if (isProtected(target, local)) return `redirect writes a protected path (${target})`;
+    const opened = ctx.codex ? envShellBlock("redirect", [...seg.redirs, ...seg.inputs], local.cwd) : null; // by the shell itself
+    if (opened) return shellEnv(opened);
     const [first, ...rest] = seg.words;
     let go = absPath;
     while (/^-[LPe@qs]+$/.test(rest[0] ?? "")) if (rest.shift().includes("P")) go = enter; // cd -P <folder>; not pushd -n, which stays where it is
@@ -1628,8 +1664,8 @@ function readCommand(command, ctx, depth) {
       continue;
     }
     const wrapped = groups && seg.words.some((w) => WRAPPERS.has(path.basename(w))); // read differently when opened
-    const at = { ...local, inputs: seg.inputs.map((file) => absPath(file, local)) }; // the shell opens them, before a tool changes the folder
-    const r = (groups ? envBashBlock(seg.words.join(" ")) : null) ?? once(at, [seg.words, depth, wrapped], () => checkSegment(seg.words, at, depth));
+    const there = { ...local, ...(at < taker ? { feeds: true } : {}), inputs: seg.inputs.map((file) => absPath(file, local)) }; // the shell opens them, before a tool changes the folder
+    const r = (groups ? envBashBlock(seg.words.join(" ")) : null) ?? once(there, [seg.words, depth, wrapped], () => checkSegment(seg.words, there, depth));
     if (r) return r;
   }
   return null;
@@ -1699,6 +1735,7 @@ export function decide(input, ctx) {
   const hit = paths.find((p) => isProtected(p, base));
   if (!hit) return null;
   const blocked = `${name} writes a protected path (${hit})`;
+  if (ctx.codex) return `${blocked}. Codex cannot ask a person about one edit: write the change as a patch file in .pmaster/patches/, tell the person in plain words what it changes, and ask them to run in their own terminal: git apply <patch file>`;
   // protected-approve: a single protected source file edited with Edit/Write/MultiEdit goes to Claude Code's prompt.
   if (paths.length !== 1) return blocked;
   return askOrBlock({

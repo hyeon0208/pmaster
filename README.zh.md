@@ -117,6 +117,7 @@ Next.js 在真实项目中使用过后才会转为支持。会话和交叉评审
 |---|---|---|
 | git | 必需 | 分支、hook、落地 |
 | Claude Code（`claude`） | 必需 | 代理及其 hook、技能 |
+| Codex CLI（`codex`，在 0.163.0 中确认） | 可选 | 在 Codex 中使用同样的流程；在 Claude Code 中多一名评审者 |
 | Node.js（`frontend/.nvmrc` 中的版本） | 必需 | 脚本、检查、前端 |
 | Java（`backend/build.gradle.kts` 中的版本） | 必需 | 后端构建和测试 |
 | Docker | 必需 | 用 `compose.yaml` 在本地运行应用（`scripts/dev-up`） |
@@ -173,7 +174,7 @@ hook、规划步骤、技能、文档、Git 模式和 verify 的细节：[docs/p
 
 ## 代理
 
-主要目标是 Claude Code：hook（guard、plan gate、docs guard、阶段行、技能检查、Stop）、技能和 judge 代理都是 Claude Code 的功能。其他代理（Codex 等）读取 `AGENTS.md`，并从 `scripts/verify`、git hooks 和 CI 得到同样的判定，但没有 hook。
+主要目标是 Claude Code。也可以在 Codex CLI 中使用：用 `codex` 打开项目，在 `/hooks` 中信任一次 `.codex/hooks.json` 的 hook（该文件每次变化后需再次信任），同样的 guard、plan gate、docs guard、阶段行和 Stop hook 就会运行，技能和 judge 也相同。如果不信任，Codex 会不作提示地跳过这些 hook，此时 `scripts/verify` 会拒绝运行。不同之处见 `docs/pmaster/how-it-works.zh.md`。其他代理读取 `AGENTS.md`，并从 `scripts/verify`、git hooks 和 CI 得到同样的判定，但没有 hook。
 
 ## 限制
 
@@ -191,7 +192,7 @@ hook、规划步骤、技能、文档、Git 模式和 verify 的细节：[docs/p
 - Self-correct 按 verify 的失败签名归组错误。包含标识符名的 lint 和类型错误每个标识符签名不同，因此名称不同的重复不算同一错误。
 - 错误日志（`.pmaster/mistakes.jsonl`）不在 git 中且不受保护；判断错误是否已被强制以及选择手段，是代理的判断。`scripts/prove-check` 只说明新检查能捕获复现并在基准上通过；是否针对原因，由审查 `chore(correct)` 提交的人判断。
 - 并行会话：tmux 和 Herdr 窗口在开发中实际打开过一次；cmux 按其文档实现，尚未运行过。自动测试使用假的终端程序。
-- 交叉评审只用本地假服务器和假的 `codex` 测试过，未用真实外部 API 测试。免费层可能用发送的内容训练；个人 ChatGPT 账号若未关闭 "Improve the model for everyone" 设置也一样。评审期间 Codex 无法读取其他文件这一点，只在 macOS 上用 Codex 的沙箱命令确认过，没有用真实评审确认。
+- 交叉评审只用本地假服务器以及假的 `codex` 和 `claude` 测试过，未用真实外部 API 测试。Codex 中的 hook 是在 macOS 上用真实的 Codex CLI 0.163.0 和本地假模型服务器确认的（模型调用工具的两种方式都已确认），没有在使用真实模型的会话中确认。免费层可能用发送的内容训练；个人 ChatGPT 账号若未关闭 "Improve the model for everyone" 设置也一样。评审期间 Codex 无法读取其他文件这一点，只在 macOS 上用 Codex 的沙箱命令确认过，没有用真实评审确认。
 - 技能尚不能自动衡量或删除（见“技能过多会污染上下文”）。
 
 ## 许可证

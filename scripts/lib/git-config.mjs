@@ -80,7 +80,9 @@ export function modeOf(g) {
 
 // How far the AI may go is a person's answer, and so is what goes on GitHub: whatever turns merging on or uploads a
 // project calls requirePerson first.
-export const isAgentSession = (env = process.env) => Boolean(env.CLAUDECODE);
+// CLAUDECODE: Claude Code. CODEX_THREAD_ID: Codex sets it for every command its AI runs, in the sandbox and outside.
+export const isCodexSession = (env = process.env) => Boolean(env.CODEX_THREAD_ID) && !env.CLAUDECODE;
+export const isAgentSession = (env = process.env) => Boolean(env.CLAUDECODE || env.CODEX_THREAD_ID);
 export function requirePerson(env = process.env, what = "sets how far the AI may go (git.autoMerge)") {
   if (isAgentSession(env)) throw new Error(`only a person ${what}`);
 }

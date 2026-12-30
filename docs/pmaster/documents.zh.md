@@ -25,6 +25,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | Claude Code 入口 | `CLAUDE.md` | 人 | 每个会话（导入 `AGENTS.md`） | 是 | 不删除 |
 | 技能表 | `SKILLS.md` | 人 | 选择技能时 | 是 | 不删除 |
 | 技能与评审 | `.claude/skills/<name>/SKILL.md`、`.claude/agents/<name>.md` | 人（受保护路径） | 运行该步骤时 | 是 | 不删除 |
+| 供 Codex 使用的同类文件 | `.agents/skills/pmx-run/SKILL.md`、`.codex/agents/judge.toml`、`.claude/skills/pmx-run/codex.md` | 人（受保护路径） | Codex；前两个只指向上面的文件 | 是 | 不删除 |
 | 专家指南 | `docs/experts/<expert>.md` | pmaster | 阶段开始时（该技能会指向指南） | 是 | 不删除 |
 | 贴合本服务的专家句子 | `product/experts/<expert>.md` | AI 提议，人批准（`pmx-fit`） | 与专家指南一起 | 是 | 不删除 |
 | 参考代码 | `docs/reference-code/<area>/<stack>/` | 人 | 实现之前 | 是 | 不删除 |
@@ -59,6 +60,7 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 |---|---|---|---|---|---|
 | 工作流设置 | `workflow.config.json`（格式 `workflow.schema.json`） | 人（受保护路径） | 所有脚本和 hook | 是 | 不删除 |
 | Hook 与权限 | `.claude/settings.json` | 人（受保护路径） | Claude Code | 是 | 不删除 |
+| 供 Codex 使用的 hook | `.codex/hooks.json` | 人（受保护路径） | Codex，在人于 `/hooks` 中信任之后 | 是 | 不删除 |
 | 受保护路径的代码所有者 | `.github/CODEOWNERS` | 由 `scripts/lib/guard.mjs` 生成 | GitHub | 是 | 不删除 |
 
 ## 记录与状态
@@ -71,12 +73,15 @@ pmaster 创建和使用的所有文档与文件：在哪里、谁写、何时读
 | 截图与 API 调用 | `.pmaster/evidence/<feature>/<time>-drive/` | AI（`verify`、`design-sync` 技能） | 人 | 否 | 与上面的运行一样整理 |
 | 错误记录 | `.pmaster/mistakes.jsonl` | `scripts/verify`、`scripts/mistakes` | `pmx-correct`（`scripts/mistakes due`） | 否 | 已解决或已被阻止的行在解决 90 天后删除，其余保留 |
 | 纠正补丁 | `.pmaster/corrections/<id>/` | `pmx-correct` | 应用补丁的人 | 否 | 手动 |
+| 在 Codex 中对受保护文件的变更 | `.pmaster/patches/<name>.patch` | AI，在 Codex 中 | 应用补丁的人 | 否 | 手动 |
 | red 记录 | `.pmaster/state/red.json` | `scripts/verify`（在锁内合并） | verify 的 red 检查，以及 `/pmx-status` 和 hook 判断“测试先行”阶段 | 否 | 不删除（很小） |
 | 最后一次 VERIFIED 的提交和内容 | `.pmaster/state/last-verified.json` | `scripts/verify` | Stop hook（相同内容不再重复验证） | 否 | 覆盖；之后的 verify 不是 VERIFIED 时删除 |
 | Stop hook 次数 | `.pmaster/state/stop-hook.json`、`.pmaster/state/stop-hook.log` | Stop hook | Stop hook | 否 | 覆盖；只有在没有功能的任务中允许停止时日志才增长 |
 | 没有功能时的相同失败记录 | `.pmaster/state/same-failure.log` | `scripts/verify` | 人 | 否 | 手动 |
 | 写入锁 | `.pmaster/state/red.json`、`.pmaster/mistakes.jsonl` 旁边的 `<file>.lock/` | `scripts/lib/state-file.mjs` | 下一个写该文件的一方 | 否 | 每次写完立即删除（超过 10 秒的锁会被删除） |
 | 技能指纹 | `.pmaster/state/skills-hash` | SessionStart hook | SessionStart hook | 否 | 覆盖 |
+| 已提示可以在 Codex 中用 Claude 评审 | `.pmaster/state/claude-reviewer-told` | 在 Codex 中运行的 `scripts/review` | 下一次 `scripts/review` | 否 | 不删除（空文件） |
+| hook 在 Codex 会话中运行过的痕迹 | 所有 worktree 共用的 git 文件夹中的 `pmaster/codex/<session>` | Codex 中每次调用前的检查 | 该会话的 `scripts/verify` 和 `scripts/land` | 否 | 手动（每个一行） |
 | pmaster 版本记录（版本、提交、来源、每个 pmaster 文件和区块的指纹） | `.pmaster/installed.json` | `scripts/pmx-init`、`scripts/pmx-init --adopt`、`scripts/pmx-update` | `scripts/pmx-update`、SessionStart hook | 是（用 `git add -f` 加入） | 不删除，每次更新重写 |
 | 新版本检查 | `.pmaster/state/update-check.json` | SessionStart hook（每天最多一次） | SessionStart hook | 否 | 覆盖 |
 | 本地应用状态 | `.pmaster/state/dev-up/` | `scripts/dev-up` | `scripts/dev-up --down` | 否 | 停止时 |

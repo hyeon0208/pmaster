@@ -9,6 +9,8 @@ guard(`scripts/lib/guard.mjs`)는 AI가 실수로 보호 파일을 바꾸거나 
 
 배포와 패치를 읽는 법은 [배포와 패치](guard-deploys-and-patches.md), 보호 파일을 고칠 때 묻는 법은 [허락 창](protected-approval.md), 왜 이렇게 했는지는 [guard에 관한 결정](../decisions/guard.md), 재는 법은 [배운 점](../lessons/guard.md)에 있다.
 
+Codex의 명령도 같은 함수로 판정한다. 거기서만 더 막는 것(셸에서 읽고 쓰는 `.env`, 셸에 친 `apply_patch`)은 `ctx.codex`일 때의 `codexShellBlock`이다. 앞의 명령이 낸 이름을 뒤의 명령이 여는 것은 `ctx.feeds`로 안다. 부르는 법은 [Codex로 연 세션](codex-sessions.md)에 있다.
+
 ## 판정하는 차례 (`decide`)
 
 1. Bash면 `checkBash`로 명령을 읽는다.
@@ -30,7 +32,7 @@ flowchart LR
 ```
 
 - 뒤의 읽기에 실수가 있어도 앞의 읽기가 막던 것은 풀리지 않는다. 그래서 고칠 때 앞의 읽기를 바꾸지 않는다.
-- 읽기마다 규칙을 따로 두지 않는다. 읽어 낸 명령마다 그냥 쓴 명령과 같은 규칙(`checkSegment`)을 쓴다. `CLAUDECODE`를 지우는 명령도 읽어 낸 명령마다 `envBashBlock`으로 본다.
+- 읽기마다 규칙을 따로 두지 않는다. 읽어 낸 명령마다 그냥 쓴 명령과 같은 규칙(`checkSegment`)을 쓴다. `CLAUDECODE`나 `CODEX_THREAD_ID`를 지우는 명령도 읽어 낸 명령마다 `envBashBlock`으로 본다.
 - 첫째 읽기가 벗기는 이름은 `FIRST_READING`의 아홉 개뿐이다. 새 도구를 넣으면 이름만 찾는 명령(`command -v …`)이 막힌다. 새 도구는 둘째와 셋째 읽기가 표로 읽는다.
 - `parse`를 함께 쓰는 기획 관문(`scripts/lib/plan-gate.mjs`)은 묶음과 셸 주석을 읽는 방식을 켜지 않는다.
 

@@ -2,6 +2,7 @@
 // scripts/pmx-config ai: one question, how far the AI may go, sets the git values (docs/adr/0054) and offers to commit
 // them. auto is the same question with overnight merging picked; auto on|off changes git.autoMerge alone.
 // scripts/pmx-config github [owner/name]: puts the project on GitHub and sets main's protection rule (github-setup.mjs).
+// scripts/pmx-config reviewer: whether reviews that run in Codex may use the person's Claude (review/claude-reviewer.mjs).
 // scripts/pmx-config cross-review: turn cross review on or off. On sets the default reviewers (unless some are set)
 // and says which lines to fill in the project's .env (gitignored); keys never go to workflow.config.json, a command
 // argument or the conversation. Reviewers and models are changed in workflow.config.json. Without a terminal it changes
@@ -16,6 +17,7 @@ import { configLang, textOf } from "./auto/text.mjs";
 import { envFiles, keyEnvOf, parseEnv, reviewerProblems } from "./cross-review.mjs";
 import { gitConfig, isAgentSession, LEVELS, levelOf, needsPullRequest, oldKeysIn, requirePerson, withGitBlock, withLevel } from "./git-config.mjs";
 import { setUpGithub } from "./github-setup.mjs";
+import { claudeAnswer, claudeText, saveClaudeAnswer } from "./review/claude-reviewer.mjs";
 
 // Checked 2026-12-10 on the official pages; limits and models change, so none are fixed in code.
 export const NOTES = {
@@ -135,7 +137,7 @@ export async function crossReviewSetup(root, { input = process.stdin, output = p
   }
 }
 
-const USAGE = "usage: scripts/pmx-config ai | auto [on|off] | github [owner/name] | cross-review   (in a terminal)";
+const USAGE = "usage: scripts/pmx-config ai | auto [on|off] | github [owner/name] | reviewer | cross-review   (in a terminal)";
 
 const CONFIG = "workflow.config.json";
 const withAutoMerge = (cfg, on) => { const whole = withGitBlock(cfg); return { ...whole, git: { ...whole.git, autoMerge: on } }; };
@@ -352,17 +354,45 @@ export function githubSetup(root, { name, input = process.stdin, output = proces
   return setUpGithub(root, { name, t, env, say: (line) => output.write(`${line}\n`), openQuestion: () => asker(input, output) });
 }
 
+// scripts/pmx-config reviewer. What is sent, where and what it uses comes before the question; only y is a yes.
+export async function reviewerSetup(root, { input = process.stdin, output = process.stdout, env = process.env } = {}) {
+  const t = claudeText(configLang(root));
+  const say = (line) => output.write(`${line}\n`);
+  const now = claudeAnswer(root, env);
+  t.question.forEach(say);
+  say(now ? `\n${t.now[now]}` : "");
+  const { ask, close } = asker(input, output);
+  try {
+    const typed = await ask(t.ask);
+    if (typed === null) return say(`\n${t.kept}`);
+    const answer = /^y(es)?$/i.test(typed) ? "yes" : "no";
+    saveClaudeAnswer(root, answer, env);
+    say(`\n${t[answer]}`);
+  } finally {
+    close();
+  }
+}
+
+// What each command decides, for the refusal.
+const PERSONS = {
+  ai: "sets how far the AI may go",
+  auto: "sets how far the AI may go",
+  github: "puts a project on GitHub and sets its rules",
+  reviewer: "decides whether reviews may send code to Claude",
+};
+
 async function main(argv) {
   const isAi = argv[0] === "ai" && argv.length === 1;
   const isGithub = argv[0] === "github" && argv.length <= 2 && !argv[1]?.startsWith("-");
-  if (isAi || isGithub || (argv[0] === "auto" && argv.length <= 2 && [undefined, "on", "off"].includes(argv[1]))) {
-    const what = isGithub ? "puts a project on GitHub and sets its rules" : "sets how far the AI may go";
-    if (isAgentSession()) { console.error(`pmx-config: only a person ${what}. Run it in a terminal outside Claude Code. Nothing was changed.`); return 2; }
+  const isReviewer = argv[0] === "reviewer" && argv.length === 1;
+  if (isAi || isGithub || isReviewer || (argv[0] === "auto" && argv.length <= 2 && [undefined, "on", "off"].includes(argv[1]))) {
+    if (isAgentSession()) { console.error(`pmx-config: only a person ${PERSONS[argv[0]]}. Run it in a terminal outside Claude Code and Codex. Nothing was changed.`); return 2; }
     if (!process.stdin.isTTY || !process.stdout.isTTY) { console.error("pmx-config: run it yourself in a terminal. Nothing was changed."); return 2; }
     const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" });
     const root = top.status === 0 ? top.stdout.trim() : process.cwd();
     try {
       if (isGithub) return await githubSetup(root, { name: argv[1] });
+      if (isReviewer) return await reviewerSetup(root), 0;
       await (argv[1] ? autoMergeSetup(root, argv[1] === "on") : aiSetup(root, { start: isAi ? undefined : "auto" }));
       return 0;
     } catch (e) {

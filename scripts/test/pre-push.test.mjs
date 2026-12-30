@@ -52,14 +52,16 @@ test("deleting main or dev is refused, even when main pushes are allowed", () =>
 
 // The second layer for forms the guard does not read (resume-record). A person may clean up what an old run left.
 test("the record of an autonomous run is not written or removed by an agent's push", () => {
-  const push = (claude) => {
-    const { CLAUDECODE, ...person } = env;
+  const push = (session) => {
+    const { CLAUDECODE, CODEX_THREAD_ID, ...person } = env;
     const line = `(delete) ${zero} refs/pmx-auto/20261223-000000 abc\n`;
-    return prePush(line, TEAM, undefined, claude ? { ...person, CLAUDECODE: "1" } : person);
+    return prePush(line, TEAM, undefined, { ...person, ...session });
   };
-  assert.equal(push(true).status, 1);
-  assert.match(push(true).stderr, /refs\/pmx-auto/);
-  assert.equal(push(false).status, 0);
+  for (const session of [{ CLAUDECODE: "1" }, { CODEX_THREAD_ID: "t" }]) {
+    assert.equal(push(session).status, 1);
+    assert.match(push(session).stderr, /refs\/pmx-auto/);
+  }
+  assert.equal(push({}).status, 0);
 });
 
 // Two real commits on main: a, then b on top of it; c is a sibling of b (a rewrite).

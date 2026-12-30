@@ -84,7 +84,7 @@ const RISKY = [
   // decides or blocks a merge
   "scripts/pmx-auto", "scripts/lib/auto/gate.mjs", "scripts/lib/auto/main.mjs", "scripts/verify", "scripts/lib/verify/red.mjs", "scripts/audit-run", "scripts/lib/audit/audit.mjs",
   "scripts/land", "scripts/lib/land.mjs", "scripts/lib/status.mjs", "scripts/lib/guard.mjs", "scripts/lib/protected-paths.mjs", "scripts/lib/protected-ask.mjs", "scripts/lib/stop-hook.mjs", "scripts/lib/git-config.mjs",
-  "scripts/lib/review/lineup.mjs", "scripts/lib/review/change.mjs", "scripts/lib/review/patch.mjs", "scripts/lib/transcript-lines.mjs", ".githooks/pre-push", ".claude/settings.json", ".claude/agents/judge.md",
+  "scripts/lib/review/lineup.mjs", "scripts/lib/review/change.mjs", "scripts/lib/review/patch.mjs", "scripts/lib/transcript-lines.mjs", ".githooks/pre-push", ".claude/settings.json", ".claude/agents/judge.md", ".codex/hooks.json", "scripts/lib/codex/hook.mjs",
   ".github/workflows/ci.yml", ".github/actions/setup/action.yml", ".github/CODEOWNERS", "workflow.config.json", "package.json",
   // secret values
   "scripts/check-secrets", ".gitleaks.toml", ".gitleaksignore", "scripts/lib/env-files.mjs", "scripts/lib/cross-review.mjs", "src/config/secrets.ts", "backend/src/main/kotlin/app/CredentialStore.kt",
@@ -106,7 +106,7 @@ const ORDINARY = [
 const ORDINARY_CHECKS = [
   "scripts/check-config.mjs", "scripts/check-docs.mjs", "scripts/check-private.mjs", "scripts/check-skills.mjs", "scripts/check-versions.mjs", "scripts/cross-review", "scripts/dev-up", "scripts/doctor", "scripts/mistakes", "scripts/pmx-init", "scripts/pmx-update",
   "scripts/prove-check", "scripts/worktree-deps", "scripts/lib/active-record.mjs", "scripts/lib/design-canvas.mjs", "scripts/lib/docs-guard.mjs", "scripts/lib/docs-index.mjs", "scripts/lib/gradle-versions.mjs", "scripts/lib/json-schema.mjs", "scripts/lib/mistakes.mjs",
-  "scripts/lib/plan-gate.mjs", "scripts/lib/pr-body.mjs", "scripts/lib/prove-check.mjs", "scripts/lib/review/subscription.mjs", "scripts/lib/skills-hook.mjs", "scripts/lib/stage-line.mjs", "scripts/lib/state-file.mjs",
+  "scripts/lib/plan-gate.mjs", "scripts/lib/pr-body.mjs", "scripts/lib/prove-check.mjs", "scripts/lib/review/subscription.mjs", "scripts/lib/review/claude-reviewer.mjs", "scripts/lib/skills-hook.mjs", "scripts/lib/stage-line.mjs", "scripts/lib/state-file.mjs",
   "scripts/lib/status-command.mjs", "scripts/lib/task-records.mjs", "scripts/lib/task-state.mjs",
 ];
 

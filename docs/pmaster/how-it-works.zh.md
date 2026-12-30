@@ -33,6 +33,24 @@
 | Stop | `stop-hook.mjs` | 任务处于 In Progress 时运行 `scripts/verify`，失败则阻止停止，最多 `maxIterations` 次 | 是 |
 | SessionStart | `skills-hook.mjs`、`docs-guard.mjs` | 技能集合变化时报告重复技能；显示进行中（或等待合入）的任务及其阶段和下一步；列出文档（每个一行；Wiki 只列出改代码前必须先读的页面），并提示按 `pmx-ask` 的方式回答提问 | 否 |
 
+## 在 Codex 中
+
+用 Codex CLI 打开项目时，`.codex/hooks.json` 运行同样的检查。`scripts/lib/codex/hook.mjs` 把 Codex 的调用（shell、`apply_patch`、MCP）交给 guard、plan gate 和 docs guard；阶段行和 Stop hook 与上面是同一批文件。用 `$pmx-run` 和 `$pmx-status` 代替以斜杠开头的命令。
+
+| 内容 | 在 Codex 中 |
+|---|---|
+| 开启检查 | 由人在 `/hooks` 中信任这些 hook，`.codex/hooks.json` 每次变化后需再次信任。没有被信任的 hook，Codex 会不作提示地跳过。此时 `scripts/verify` 和 `scripts/land` 拒绝运行，`AGENTS.md` 也要求 AI 不做任何修改 |
+| 修改受保护的文件 | 阻止，因为 Codex 无法就单个修改询问人。AI 在 `.pmaster/patches/` 中写补丁，由人运行 `git apply` |
+| 必须先读的文档 | 根据会话记录中 shell 命令的输出判断 |
+| 从脚本中调用的 shell 命令（Codex 的大多数模型以这种方式调用工具） | AI 必须在脚本中直接写明文件夹；否则会被阻止，并告诉 AI 怎样写 |
+| 45 秒内没有完成的检查 | 阻止该调用 |
+| 可继续输入的 shell（`tty`）、在 shell 中输入的 `apply_patch`、在 shell 中打开的 `.env` 文件 | 阻止 |
+| `git commit`、`scripts/verify`、`scripts/review` | 在 Codex 的沙箱中无法工作，因此 AI 会请求在沙箱外运行 |
+| 评审者 | Codex 子代理。已登录的 Claude 只有在你开启之后才担任一个席位（`docs/pmaster/configuration.zh.md`） |
+| 没有的功能 | `/pmx-auto`、并行会话、`/pmx-start`、`/pmx-adopt`、`/pmx-update` |
+
+有自己的 `.codex/hooks.json` 的项目需要把 pmaster 的 hook 加进去；在此之前，pmaster 的检查不会在 Codex 中运行。
+
 ## 技能
 
 模型可调用的只有 `pmx-run`。阶段技能设置了 `disable-model-invocation: true`，其描述不占用上下文；步骤需要时由 `pmx-run` 读取 `.claude/skills/<name>/SKILL.md`，人可以用 `/<name>` 运行。自己添加的技能放在对应领域目录（例如设计目录的 `.claude/skills/`），在从该目录启动的会话中加载。`npm run check:skills` 报告做同样事情的技能，并推荐保留一个。

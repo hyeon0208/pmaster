@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { pidAlive, stateDir } from "../auto/state.mjs";
+import { isAgentSession } from "../git-config.mjs";
 import { OFFICIAL_SOURCE, gitEnv, readRecord, recordedSource, releases, transport } from "./notice.mjs";
 import { checkTag } from "./signature.mjs";
 
@@ -42,9 +43,9 @@ export function main(argv = process.argv.slice(2)) {
     else if (k === "--accept-weaker") pass.push(k);
     else fail(USAGE);
   }
-  // T-018: an update is applied by a person, not by the agent. Claude Code sets CLAUDECODE for the agent's commands
+  // T-018: an update is applied by a person, not by the agent. Claude Code sets CLAUDECODE for the agent's commands, Codex CODEX_THREAD_ID
   // (and the guard keeps the agent from clearing it), so the script itself refuses --yes there; the preview stays open.
-  if (pass.includes("--yes") && process.env.CLAUDECODE) fail(`applying (--yes) is refused inside Claude Code (CLAUDECODE is set): a person runs this command in their own terminal, outside Claude Code; nothing changed.`);
+  if (pass.includes("--yes") && isAgentSession()) fail(`applying (--yes) is refused inside Claude Code and Codex (CLAUDECODE or CODEX_THREAD_ID is set): a person runs this command in their own terminal, outside of them; nothing changed.`);
   const root = path.resolve(project ?? path.join(import.meta.dirname, "..", "..", ".."));
   if (!existsSync(path.join(root, "pmx-init.answers.json"))) fail(`${root} is not a project connected with pmx-init (no pmx-init.answers.json). In a pmaster clone, pass --project <path>.`);
   const live = liveRun(root);

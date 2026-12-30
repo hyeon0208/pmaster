@@ -117,6 +117,7 @@ Next.js는 실제 프로젝트에 써 본 뒤 지원으로 옮긴다. 세션과 
 |---|---|---|
 | git | 필수 | 브랜치, hook, 반영 |
 | Claude Code(`claude`) | 필수 | agent와 그 hook, 스킬 |
+| Codex CLI(`codex`, 0.163.0에서 확인) | 선택 | Codex에서 같은 흐름 쓰기, Claude Code에서 검토자 하나 더 |
 | Node.js(`frontend/.nvmrc`의 버전) | 필수 | 스크립트, 검사, 프론트엔드 |
 | Java(`backend/build.gradle.kts`의 버전) | 필수 | 백엔드 빌드와 테스트 |
 | Docker | 필수 | `compose.yaml`로 앱을 로컬에서 띄우기(`scripts/dev-up`) |
@@ -173,7 +174,7 @@ hook, 기획 단계, 스킬, 문서, Git 모드, verify의 자세한 내용: [do
 
 ## Agent
 
-주 대상은 Claude Code다. hook(guard, plan gate, docs guard, 단계 줄, 스킬 검사, Stop), 스킬, judge agent가 Claude Code 기능이다. 다른 agent(Codex 등)는 `AGENTS.md`를 읽고 `scripts/verify`, git hooks, CI에서 같은 판정을 받지만 hook은 없다.
+주 대상은 Claude Code다. Codex CLI에서도 쓸 수 있다. `codex`로 프로젝트를 열고 `/hooks`에서 `.codex/hooks.json`의 hook을 한 번 신뢰하면(그 파일이 바뀔 때마다 다시) 같은 guard, plan gate, docs guard, 단계 줄, Stop hook이 돌고 스킬과 judge도 같다. 신뢰하지 않으면 Codex가 말없이 hook을 건너뛰고, 그때는 `scripts/verify`가 거절한다. 다른 점은 `docs/pmaster/how-it-works.ko.md`에 있다. 그 밖의 agent는 `AGENTS.md`를 읽고 `scripts/verify`, git hooks, CI에서 같은 판정을 받지만 hook은 없다.
 
 ## 한계
 
@@ -191,7 +192,7 @@ hook, 기획 단계, 스킬, 문서, Git 모드, verify의 자세한 내용: [do
 - Self-correct는 verify의 실패 서명으로 실수를 묶는다. 식별자 이름이 들어간 린트·타입 오류는 식별자마다 서명이 달라서, 이름이 다른 반복은 같은 실수로 세지 않는다.
 - 실수 기록(`.pmaster/mistakes.jsonl`)은 git에 없고 보호되지 않는다. 실수가 이미 강제되는지 판단하고 수단을 고르는 것은 agent의 판단이다. `scripts/prove-check`는 새 검사가 재현을 잡고 기준에서 통과한다는 것만 보여 준다. 원인을 겨누는지는 `chore(correct)` 커밋을 검토하는 사람이 본다.
 - 병렬 세션: tmux와 Herdr 창은 개발 중 한 번 열어 확인했고, cmux는 문서대로 만들었을 뿐 실행해 보지 않았다. 자동 테스트는 가짜 터미널 프로그램을 쓴다.
-- 교차 검토는 로컬 가짜 서버와 가짜 `codex`로만 시험했고, 실제 외부 API로는 시험하지 않았다. 무료 등급은 보낸 내용을 학습에 쓸 수 있다. 개인 ChatGPT 계정도 "Improve the model for everyone" 설정을 끄지 않았으면 그렇다. 리뷰 중에 Codex가 다른 파일을 읽지 못하는 것은 macOS에서 Codex의 샌드박스 명령으로만 확인했고 실제 리뷰로는 보지 않았다.
+- 교차 검토는 로컬 가짜 서버와 가짜 `codex`, `claude`로만 시험했고, 실제 외부 API로는 시험하지 않았다. Codex의 hook은 macOS에서 진짜 Codex CLI 0.163.0과 로컬 가짜 모델 서버로, 모델이 도구를 부르는 두 방식 모두 확인했고, 실제 모델을 쓰는 세션에서는 보지 않았다. 무료 등급은 보낸 내용을 학습에 쓸 수 있다. 개인 ChatGPT 계정도 "Improve the model for everyone" 설정을 끄지 않았으면 그렇다. 리뷰 중에 Codex가 다른 파일을 읽지 못하는 것은 macOS에서 Codex의 샌드박스 명령으로만 확인했고 실제 리뷰로는 보지 않았다.
 - 스킬의 효과 측정과 자동 삭제는 아직 없다("스킬이 많으면 컨텍스트가 오염된다" 참고).
 
 ## 라이선스

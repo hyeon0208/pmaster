@@ -5,6 +5,8 @@ description: The entry point for any change to this project. Use when asked to b
 
 # pmx-run
 
+In Codex (`CODEX_THREAD_ID` is set in your shell) read `.claude/skills/pmx-run/codex.md` first: what stands for the Claude Code tools named here, and which commands run outside the sandbox.
+
 Built-in stage skills are off (`disable-model-invocation: true`), so the Skill tool refuses them: to run one, Read `.claude/skills/<name>/SKILL.md` and follow it. A person may also start one with `/<name>`.
 
 Machines decide when work is done: `scripts/verify` (verdict), `scripts/audit-run` (cheat check) and the `judge` agent (independent rerun). You never declare VERIFIED yourself and never loosen a check, criterion or config to get there.
