@@ -1,0 +1,37 @@
+{
+  "feature": "wiki-plans-update-status",
+  "items": [
+    {
+      "id": "plans-in-wiki",
+      "description": "업데이트, 기록 정리, 작업 목록과 이어 하기의 끝난 기획서를 위키에서 찾고, 원본은 없으며, 지금 읽는 문서와 코드가 지운 원본을 가리키지 않는다",
+      "steps": [
+        "pmx-update, pmx-update-followups, installed-json-alarm, records-cleanup, records-cleanup-fixes, resume-and-list, stage-records, status-language 폴더에 intent.md, options.md, plan.md, cross-review.md와 questions로 시작하는 파일이 없다",
+        "그 폴더마다 acceptance.json과 progress.md가 남아 있다",
+        "기능마다 끝의 \"원본:\" 줄에 그 기능의 폴더를 적은 위키 페이지가 있고, 위키의 목차가 그 페이지를 싣는다",
+        "docs/의 문서(위키 페이지 끝의 원본 표시는 빼고), README, AGENTS.md, SKILLS.md, PLAN.md, 스킬, scripts/의 코드(테스트는 빼고), TASKS.md의 끝나지 않은 작업 줄에 지운 파일의 경로가 없다"
+      ],
+      "verify": "node --test --test-name-pattern '^wiki-finished-plans: (plans-in-wiki|links-follow)' scripts/test/wiki-finished-plans.test.mjs"
+    },
+    {
+      "id": "every-line-placed",
+      "description": "원본의 모든 줄에 옮긴 페이지나 옮기지 않은 이유가 있고, 지우기 전에 다른 검토자가 대조했다",
+      "steps": [
+        "product/features/wiki-plans-update-status/moved.md의 표가 커밋 99839c5b의 원본 파일 18개를 첫 줄부터 끝까지 빠짐없이 덮고, 줄마다 있는 문서나 옮기지 않은 이유가 있다. 이유가 '낡음'뿐인 줄은 없고, 이유가 대는 파일은 실제로 있다",
+        "progress.md에 만든 쪽이 아닌 검토자가 원본과 페이지를 대조한 기록이 있고, 남은 빠진 것과 새로 적힌 고치지 않은 빈틈의 꼴이 모두 0이다",
+        "대조가 맞는지는 명령으로 판정하지 못한다. 기록이 있는지만 검사한다"
+      ],
+      "verify": "node --test --test-name-pattern '^wiki-finished-plans: every-line-placed' scripts/test/wiki-finished-plans.test.mjs"
+    },
+    {
+      "id": "read-before-change",
+      "description": "업데이트, 문서 guard, 검사 증거와 실수 기록, 상태 파일, 작업 목록과 이어 하기를 고치기 전에, 그것을 설명하는 위키 페이지를 읽게 한다",
+      "steps": [
+        "scripts/pmx-update, scripts/lib/update/run.mjs, scripts/lib/install/update.mjs는 pmx-update를, scripts/lib/install/install.mjs는 installed-json-alarm을, scripts/lib/update/signature.mjs, scripts/lib/install/의 ci-changes.mjs와 old-plan.mjs, scripts/lib/guard.mjs는 pmx-update-followups를 원본으로 적은 페이지를 요구한다",
+        "scripts/lib/docs-guard.mjs와 scripts/lib/verify/evidence.mjs는 records-cleanup과 records-cleanup-fixes를, scripts/lib/mistakes.mjs와 scripts/lib/state-file.mjs는 records-cleanup을 원본으로 적은 페이지를 요구한다",
+        "scripts/lib/status.mjs는 resume-and-list와 status-language를, scripts/lib/skills-hook.mjs는 resume-and-list를, scripts/lib/active-record.mjs는 stage-records를 원본으로 적은 페이지를 요구한다",
+        "그 페이지들은 코드에 있는 이름(--accept-weaker, plannedAt, readRecord, checkTag, ciChanges, PLAN_VERSION, stagingOpen, transcript_path, compact_boundary, KEEP, streakOf, resolvedAt, withLock, writeAtomic, resumeContext, TEXT, sessionSummary, recordActive)을 설명한다"
+      ],
+      "verify": "node --test --test-name-pattern '^wiki-finished-plans: read-before-change' scripts/test/wiki-finished-plans.test.mjs"
+    }
+  ]
+}
