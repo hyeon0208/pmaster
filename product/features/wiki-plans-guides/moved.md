@@ -56,7 +56,8 @@
 | `design-canvas-words/intent.md` | 6-12 | 한 장 요약 | `docs/wiki/architecture/design-canvas.md`의 첫 문단. 기준은 `product/features/design-canvas-words/acceptance.json`에 남음 |
 | `design-canvas-words/intent.md` | 13-16 | 무엇이 잘못됐나 | 옮기지 않음: 바뀌기 전의 문구임. 지금 이름은 `docs/wiki/architecture/design-canvas.md`의 첫 문단에 있음 |
 | `design-canvas-words/intent.md` | 17-22 | 고침: 문구를 바꾼 파일 | 옮기지 않음: 세 언어의 문구는 `scripts/lib/install/screen/text.mjs`에 있음 |
-| `design-canvas-words/intent.md` | 23-28 | 범위 밖 | 옮기지 않음: 그 작업의 범위일 뿐임. 값은 `docs/wiki/architecture/design-canvas.md`의 "디자인 단계를 쓰나 (`design`)"에 있음 |
+| `design-canvas-words/intent.md` | 23-26 | 범위 밖: 설정의 값, README의 스킬 문장, 주석, 지난 기록 | 옮기지 않음: 그대로 둔 것임. 값은 `docs/wiki/architecture/design-canvas.md`의 "디자인 단계를 쓰나 (`design`)"에 있음 |
+| `design-canvas-words/intent.md` | 27-28 | 범위 밖: README의 그림 | `docs/wiki/lessons/design-and-guides.md`의 "고칠 때" |
 | `design-canvas-words/intent.md` | 29-33 | AI가 정한 것: 이름, 설명을 더하지 않음 | `docs/wiki/decisions/design-and-guides.md`의 "디자인 단계를 묻지 않기 (T-068, T-222)" |
 | `design-canvas-words/intent.md` | 34-36 | 되돌리기 어려운 결정: 없음 | 옮기지 않음: 없다는 말뿐임 |
 | `design-gate/intent.md` | 1-5 | 제목, 작업, 질문을 가리키는 줄 | `docs/wiki/decisions/design-and-guides.md`의 "디자인 캔버스와 승인 (T-205, T-206)" |
@@ -77,7 +78,7 @@
 | `design-gate/intent.md` | 69-79 | 새 시안이 남지 않았을 때 | `docs/wiki/architecture/design-canvas.md`의 "디자인 승인과 화면 코드" |
 | `design-gate/intent.md` | 80-82 | 자율 작업 | `docs/wiki/architecture/design-canvas.md`의 "디자인 승인과 화면 코드", `docs/adr/0053` |
 | `design-gate/intent.md` | 83-85 | 디자인 폴더의 스킬 | `docs/wiki/architecture/design-canvas.md`의 "디자인 단계를 쓰나 (`design`)", "확인하지 않은 것" |
-| `design-gate/intent.md` | 86-92 | 고르지 않은 것 | `docs/adr/0053`. 적용 기록은 `docs/wiki/architecture/design-canvas.md`의 "디자인 승인과 화면 코드" |
+| `design-gate/intent.md` | 86-92 | 고르지 않은 것 | `docs/adr/0053`, `docs/wiki/decisions/design-and-guides.md`의 "디자인 캔버스와 승인 (T-205, T-206)". 적용 기록은 `docs/wiki/architecture/design-canvas.md`의 "디자인 승인과 화면 코드" |
 | `design-gate/intent.md` | 93-94 | 고르지 않은 것: 세션 시작의 목록 | `docs/wiki/decisions/design-and-guides.md`의 "디자인 캔버스와 승인 (T-205, T-206)" |
 | `design-gate/intent.md` | 95-97 | AI가 정한 것: 진행 중이던 작업 | `docs/adr/0053` |
 | `design-gate/intent.md` | 98-99 | AI가 정한 것: 기능이 없는 작업, 생략 줄 | `docs/wiki/decisions/design-and-guides.md`의 "디자인 캔버스와 승인 (T-205, T-206)" |
@@ -88,7 +89,7 @@
 | `design-gate/questions.md` | 12-15 | 2. 어디까지 막나 | `docs/wiki/architecture/design-canvas.md`의 "디자인 승인과 화면 코드", `docs/wiki/decisions/design-and-guides.md`의 "디자인 캔버스와 승인 (T-205, T-206)" |
 | `design-gate/questions.md` | 16-20 | 3. 바뀐 것을 아는 방법 | `docs/adr/0053` |
 | `design-gate/questions.md` | 21-24 | 4. 지문이 없는 승인 줄 | `docs/adr/0053` |
-| `design-gate/questions.md` | 25-29 | 5. apply 뒤 | `docs/wiki/architecture/design-canvas.md`의 "디자인 승인과 화면 코드". 추천(승인 줄만으로 엶)은 받지 않고, 이 작업이 적용한 것이 있을 때만 엶 |
+| `design-gate/questions.md` | 25-29 | 5. apply 뒤 | `docs/wiki/architecture/design-canvas.md`의 "디자인 승인과 화면 코드", `docs/wiki/decisions/design-and-guides.md`의 "디자인 캔버스와 승인 (T-205, T-206)". 추천(승인 줄만으로 엶)은 받지 않고, 이 작업이 적용한 것이 있을 때만 엶 |
 | `design-gate/questions.md` | 30-32 | 6. 디자인 폴더의 스킬 | `docs/wiki/architecture/design-canvas.md`의 "디자인 단계를 쓰나 (`design`)", `docs/wiki/decisions/design-and-guides.md`의 "디자인 캔버스와 승인 (T-205, T-206)" |
 | `design-gate/cross-review.md` | 1-13 | 머리말과 자리 | 옮기지 않음: 검토 양식의 빈 줄, 머리말과 자리 표. 몇 명이 몇 개를 지적했는지는 `product/features/design-gate/progress.md`에 있음 |
 | `design-gate/cross-review.md` | 14-17 | 의견의 머리 | 옮기지 않음: 검토 양식의 빈 줄, 머리말과 자리 표. 몇 명이 몇 개를 지적했는지는 `product/features/design-gate/progress.md`에 있음 |
@@ -156,7 +157,8 @@
 | `expert-guides/cross-review.md` | 1-20 | 첫 기획 검토의 머리말과 자리 | 옮기지 않음: 검토 양식의 빈 줄, 머리말과 자리 표. 몇 명이 몇 개를 지적했는지는 `product/features/expert-guides/progress.md`에 있음 |
 | `expert-guides/cross-review.md` | 21-23 | Spring 트랜잭션 규칙과 충돌 | `docs/wiki/decisions/design-and-guides.md`의 "전문가 지침 (T-062)" |
 | `expert-guides/cross-review.md` | 24-38 | 비교 방법, 기준 문서 3개에 대한 지적 | 옮기지 않음: 그 기획은 버림. 역할과 관점만 두기로 바뀌었고 비교는 통과 조건에서 빠짐(`docs/wiki/decisions/design-and-guides.md`의 "전문가 지침 (T-062)") |
-| `expert-guides/cross-review.md` | 39-49 | 새 출발: 질문 10줄, 주제, 더 돌리기 | `docs/wiki/lessons/design-and-guides.md`의 "지침의 효과를 재 본 것 (2026-12-22)" |
+| `expert-guides/cross-review.md` | 39-46 | 새 출발: 질문 10줄 | `docs/wiki/lessons/design-and-guides.md`의 "지침의 효과를 재 본 것 (2026-12-22)" |
+| `expert-guides/cross-review.md` | 47-49 | 새 출발: 주제 고르기, 더 돌리기 | 옮기지 않음: 버린 기획의 비교 방법임. 비교는 통과 조건에서 빠짐(`docs/wiki/decisions/design-and-guides.md`의 "전문가 지침 (T-062)") |
 | `expert-guides/cross-review.md` | 50-68 | 두 번째 기획 검토의 머리말과 자리 | 옮기지 않음: 검토 양식의 빈 줄, 머리말과 자리 표. 몇 명이 몇 개를 지적했는지는 `product/features/expert-guides/progress.md`에 있음 |
 | `expert-guides/cross-review.md` | 69-72 | Next.js 틀 누락, 지우는 문단 속의 규칙 | `docs/wiki/lessons/design-and-guides.md`의 "겪은 일", "고칠 때" |
 | `expert-guides/cross-review.md` | 73 | Spring 예외의 내용 | `docs/wiki/architecture/guides.md`의 "스택의 규칙과 명령" |
@@ -261,7 +263,8 @@
 | `stack-neutral-guidance/intent.md` | 41-46 | 이미 있는 프로젝트 | `docs/wiki/architecture/guides.md`의 "스택의 규칙과 명령", "한계", `docs/wiki/lessons/design-and-guides.md`의 "고칠 때" |
 | `stack-neutral-guidance/intent.md` | 47-49 | 범위 밖: 상위 기획의 다른 번호 | 옮기지 않음: T-065와 T-066으로 끝났고, 전후 비교는 통과 조건에서 빠짐(`docs/wiki/decisions/design-and-guides.md`의 "전문가 지침 (T-062)") |
 | `stack-neutral-guidance/intent.md` | 50 | 범위 밖: 다른 스킬의 예 | `docs/wiki/architecture/guides.md`의 "한계" |
-| `stack-neutral-guidance/intent.md` | 51-53 | 범위 밖: frontend/AGENTS.md, 새 스택 | 옮기지 않음: 하지 않은 일의 목록이고 정해진 것이 없음 |
+| `stack-neutral-guidance/intent.md` | 51 | 범위 밖: frontend/AGENTS.md | `docs/wiki/architecture/guides.md`의 "한계" |
+| `stack-neutral-guidance/intent.md` | 52-53 | 범위 밖: 새 백엔드 스택 | 옮기지 않음: 하지 않은 일이고 정해진 것이 없음 |
 | `stack-neutral-guidance/intent.md` | 54-61 | 용어 없음, 결정 | 옮기지 않음: 비었거나 위 표를 가리킴 |
 | `stack-neutral-guidance/intent.md` | 62-64 | AI가 정한 것: Commands | `docs/wiki/decisions/design-and-guides.md`의 "스택의 규칙과 명령 (T-064)" |
 | `stack-neutral-guidance/intent.md` | 65 | AI가 정한 것: 규칙 표도 Spring 문서로 | `docs/wiki/architecture/guides.md`의 "스택의 규칙과 명령" |
@@ -288,11 +291,11 @@
 | `stack-neutral-guidance/cross-review.md` | 77-78 | 리팩터링을 미룬 곳, 다시 묻지 않기 | `docs/wiki/architecture/guides.md`의 "스택의 규칙과 명령" |
 | `stack-neutral-guidance/cross-review.md` | 79-80 | 프론트 명령의 자리, 관계없는 단언 | 옮기지 않음: 스킬의 글과 시험에 바로 반영됨 |
 | `stack-neutral-guidance/cross-review.md` | 81 | 사실이 아닌 옛 문장 | `docs/wiki/lessons/design-and-guides.md`의 "겪은 일" |
-| `stack-neutral-guidance/cross-review.md` | 82 | 승인 전에 구현됨 | 옮기지 않음: 그 작업의 승인 절차임. 사람이 2026-12-23에 승인함 |
+| `stack-neutral-guidance/cross-review.md` | 82 | 승인 전에 구현됨 | `docs/wiki/architecture/design-canvas.md`의 "한계". 승인은 사람이 2026-12-23에 함 |
 | `stack-neutral-guidance/cross-review.md` | 83-84 | spring-exception의 단계 글 | 옮기지 않음: 위와 같음. 사람이 위치만 고치게 함 |
 | `stack-neutral-guidance/cross-review.md` | 85-91 | 새 출발: 대조표를 한 번의 기록으로 | `docs/wiki/decisions/design-and-guides.md`의 "스택의 규칙과 명령 (T-064)" |
 | `stack-neutral-guidance/cross-review.md` | 92-93 | 새 출발: verify가 고른 검사를 보여 주기 | `docs/wiki/decisions/design-and-guides.md`의 "스택의 규칙과 명령 (T-064)" |
-| `stack-neutral-guidance/cross-review.md` | 94-96 | 다시 보기 | `docs/wiki/architecture/guides.md`의 "스택의 규칙과 명령", "한계" |
+| `stack-neutral-guidance/cross-review.md` | 94-96 | 다시 보기: 검사 없음의 기록, CI 로그, 돌리는 폴더 | `docs/wiki/architecture/guides.md`의 "스택의 규칙과 명령", "한계" |
 | `stack-neutral-guidance/cross-review.md` | 97-101 | 사람이 정한 것 | `docs/wiki/decisions/design-and-guides.md`의 "스택의 규칙과 명령 (T-064)" |
 | `writing-templates/intent.md` | 1-4 | 제목과 작업 | `docs/wiki/decisions/design-and-guides.md`의 "글의 틀 (T-072)" |
 | `writing-templates/intent.md` | 5-7 | 무엇·누구, 성공 기준 | `docs/wiki/architecture/writing-templates.md`의 첫 문단. 기준은 `product/features/writing-templates/acceptance.json`에 남음 |

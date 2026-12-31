@@ -14,3 +14,5 @@ T-249: 끝난 기획서 옮기기, 디자인, 기획, 전문 지침.
 - 2026-12-31 decision: 기준과 시험은 그대로 두고 `FREE`에서 `docs/experts/`만 뺌 — 의견 3개가 같음. 읽을 것이 늘 뿐이고 정규식 한 곳임. `docs/` 전체를 빼면 위키를 고칠 때마다 기능의 문서를 읽게 되고, 시험이 그 줄을 보지 않게 하면 기준을 속이는 것이고, 스스로 풀 수 있어 BLOCKED도 아님 (by 자율 작업)
 - 2026-12-31 size: 작은 작업이 아니게 됨 — hook이 읽는 코드를 고침. 그래서 `scripts/pmx-auto decide`와 기획 검토를 함
 - 2026-12-31 risky: 문서를 읽게 하는 hook의 규칙을 고침
+- 2026-12-31 review: plan 1 reviewers, 5 findings (5 fixed)
+- 2026-12-31 approved: intent and acceptance (3 items) by 자율 작업 (기획 검토로 고친 intent. 완료 기준은 그대로)
