@@ -4,7 +4,7 @@ description: Read when you wonder why docs/raw/ is ignored by git, why some proj
 # 0031 받은 문서의 원본은 git에 올리지 않고, 승인받은 계획대로만 위키에 쓴다
 
 - 날짜: 2026-12-25
-- Status: accepted by 자율 작업 (not reviewed by a person). 원본을 `docs/raw/`에 두고 git에 올리지 않는 것과 승인 뒤에 쓰는 것은 hyeonjun이 기획에서 승인함(2026-12-25, `product/features/service-wiki/intent.md`). 나머지는 자율 작업이 정함
+- Status: accepted by 자율 작업 (not reviewed by a person). 원본을 `docs/raw/`에 두고 git에 올리지 않는 것과 승인 뒤에 쓰는 것은 hyeonjun이 기획에서 승인함(2026-12-25, `docs/wiki/decisions/service-wiki.md`). 나머지는 자율 작업이 정함
 - 기능: `product/features/wiki-ingest/` (TASKS.md T-140)
 
 ## 맥락

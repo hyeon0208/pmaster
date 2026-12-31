@@ -61,7 +61,9 @@ flowchart TD
 ## 같은 파일이 하는 다른 일
 
 - AI가 목차의 바탕이 되는 문서를 쓰면 `docs/wiki/index.md`를 다시 만든다(PostToolUse).
-- 세션이 시작될 때 문서 목록(한 줄씩, 본문 없이. 위키는 코드가 먼저 읽게 하는 페이지만), 질문에 답하는 법, 진행 중인 작업을 모델에게 알린다. 옛 버전의 읽은 기록(`.pmaster/state/docs-read/`)은 이때 지운다.
+- 세션이 시작될 때(`sessionStart`) 문서 목록(한 줄씩, 본문 없이. 위키는 `paths`가 있는 페이지만이고 나머지는 목차를 가리키는 한 줄), 질문에 답하는 법, 진행 중인 작업을 모델에게 알린다. 페이지가 늘어도 세션이 길어지지 않게 하려는 것이다. 옛 버전의 읽은 기록(`.pmaster/state/docs-read/`)은 이때 지운다.
+
+이 파일은 `docs-index.mjs`에서 옛 판에도 있는 함수만 가져온다. 업데이트할 때 자기가 고친 옛 `docs-index.mjs`를 남긴 프로젝트가 있고, 거기 없는 이름을 가져오면 hook이 시작하지 못해 읽기 강제가 말없이 꺼진다. 그래서 목차의 자리(`WIKI_INDEX`)도 직접 적는다. 문서의 자리와 켜는 표시는 [서비스 위키의 뼈대](service-wiki.md)에 있다.
 
 ## 막지 않는 때와 한계
 
@@ -76,4 +78,4 @@ flowchart TD
 - 실제 하위 에이전트의 hook 입력에 `agent_transcript_path`가 오는지는 보지 않았다. 시험은 만든 대화 기록으로 한다. 하위 에이전트의 기록 파일이 생기기 전에 hook이 도는 때도 보지 않았다.
 - 대화 기록 지키기(`inTranscripts`)는 hook 입력을 만든 시험으로만 확인했다. 실제 세션에서는 보지 않았다.
 
-원본: `product/features/records-cleanup/`, `product/features/records-cleanup-fixes/`의 기획서(커밋 99839c5b)
+원본: `product/features/records-cleanup/`, `product/features/records-cleanup-fixes/`의 기획서(커밋 99839c5b), `product/features/wiki-frame/`, `product/features/wiki-plans-guides/`의 기획서(커밋 51a81996)

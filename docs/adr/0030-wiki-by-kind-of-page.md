@@ -4,7 +4,7 @@ description: Read when you wonder why the service wiki has a folder per kind of 
 # 0030 서비스 위키는 종류별 폴더와 목차 하나로 둔다
 
 - 날짜: 2026-12-25
-- Status: accepted by 자율 작업 (not reviewed by a person). 종류별 폴더 일곱 개와 목차 합치기는 hyeonjun이 기획에서 승인함(2026-12-25, `product/features/service-wiki/intent.md`). 나머지는 자율 작업이 정함
+- Status: accepted by 자율 작업 (not reviewed by a person). 종류별 폴더 일곱 개와 목차 합치기는 hyeonjun이 기획에서 승인함(2026-12-25, `docs/wiki/decisions/service-wiki.md`). 나머지는 자율 작업이 정함
 - 기능: `product/features/wiki-frame/` (TASKS.md T-139)
 
 ## 맥락
