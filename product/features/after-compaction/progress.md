@@ -32,3 +32,4 @@ T-265: 대화가 압축돼도 절차를 잃지 않게 함.
 - 2026-12-31 남긴 것(다른 설계): 바뀐 기능 폴더로 작업 찾기 — 완료 기준이 작업과 단계를 말하라고 함. 고정 규칙을 시스템 프롬프트로 주기 — 압축 뒤에도 남는지 확인되지 않음. 단계 줄(`stage-line.mjs`)과 리더용 단계 글을 함께 쓰기, 사람과 리더의 함수 나누기 — 전부터 있던 줄까지 바꾸게 됨
 - 2026-12-31 남긴 것(드묾): 사람의 세션은 압축 뒤 단계를 두 번 계산함. 아주 큰 저장소에서만 느림
 - 2026-12-31 re-run: 완료 기준 4개(테스트 19개), 관련 테스트 파일 34개, check:docs·check:config·check:skills 통과. pmx-update와 split-work-run 테스트는 이번 고침 뒤 다시 돌리지 않음(CI가 돌림)
+- 2026-12-31 wiki: none, #271에서 이미 고침(docs/wiki/architecture/status-and-resume.md, docs/wiki/architecture/autonomous-sessions.md, docs/wiki/features/built-features.md). 번호만 바로잡음
