@@ -7,6 +7,8 @@ paths:
 
 guard(`scripts/lib/guard.mjs`)는 AI가 실수로 보호 파일을 바꾸거나 작업 절차를 건너뛰는 명령을 실행 전에 막는 PreToolUse hook이다. 명령 글만 읽는 **첫 겹**이고 경계가 아니다. main push는 `.githooks/pre-push`와 GitHub 보호 규칙이, 보호 파일은 CODEOWNERS와 CI가 다시 본다. 배포는 뒤의 겹이 잡지 못하므로 그 도구의 계정 권한으로도 지켜야 한다.
 
+guard가 10초 안에 끝나지 않거나 오류로 끝나면 그 호출을 막는다(`.claude/settings.json`의 `onFailure: "block"`, Claude Code 2.1.295 이상). 컴퓨터가 아주 바쁘면 괜찮은 명령도 막힐 수 있고, 다시 하면 된다. 기획과 문서를 보는 hook(`plan-gate.mjs`, `docs-guard.mjs`)은 전처럼 지나간다. 왜는 `docs/adr/0070`.
+
 배포와 패치를 읽는 법은 [배포와 패치](guard-deploys-and-patches.md), 자율 작업에서 도커를 막는 법은 [자율 작업과 도커](guard-docker.md), 보호 파일을 고칠 때 묻는 법은 [허락 창](protected-approval.md), 왜 이렇게 했는지는 [guard에 관한 결정](../decisions/guard.md), 재는 법은 [배운 점](../lessons/guard.md)에 있다.
 
 Codex의 명령도 같은 함수로 판정한다. 거기서만 더 막는 것(셸에서 읽고 쓰는 `.env`, 셸에 친 `apply_patch`)은 `ctx.codex`일 때의 `codexShellBlock`이다. 앞의 명령이 낸 이름을 뒤의 명령이 여는 것은 `ctx.feeds`로 안다. 부르는 법은 [Codex로 연 세션](codex-sessions.md)에 있다.
@@ -72,7 +74,7 @@ flowchart LR
 
 ## 시간
 
-hook의 제한은 10초이고, **제한을 넘긴 hook은 명령을 막지 않는다**(T-121이 바꿀지 정함). 그래서 읽는 양에 한도가 있고, 넘으면 막는다.
+hook의 제한은 10초이고, 제한을 넘기면 Claude Code가 그 호출을 막는다(2.1.295 이상). 더 낮은 버전과 Codex에서는 막지 않는다. 그래서 읽는 양에 한도가 있고, 넘으면 까닭을 말하며 막는다.
 
 - 명령 안의 명령은 네 겹, 앞에 붙는 도구는 열 개, 두 가지로 읽는 패키지 관리자의 옵션은 스무 개까지.
 - 같은 명령은 한 번만 판정한다(`once`). 낱말뿐 아니라 그때의 상태(폴더, 입력 파일, 앞의 도구)를 모두 함께 기억한다. 호출 내내 같은 값과 몇째 읽기인지만 뺀다. 상태를 더하면 저절로 들어간다.
