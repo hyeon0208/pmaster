@@ -196,7 +196,7 @@ test("resume-changed-record: criteria changed in run.json hold the task and stop
   assert.equal(p.pushed("T-1"), pushed, "nothing is pushed");
   assert.match(p.gh(), /^pr ready 1 --undo$/m, "the pull request is a draft");
   assert.match(x.run.stopReason, /T-1/);
-  assert.match(x.run.stopReason, /other values .*not checked/i);
+  assert.match(x.run.stopReason, /decides a merge was put back as the runner had kept it/i);
   const { body } = buildReport(x.run, { repo: "o/r" });
   const problem = body.slice(body.indexOf("## Problems"), body.indexOf("## Task details"));
   assert.match(problem, /criteria/i);
@@ -402,10 +402,12 @@ test("resume-origin-unread: when origin cannot be read nothing starts, the reaso
   assert.equal(x.task["T-1"].status, "merged", why(x));
 });
 
-test("resume-origin-unread: tasks that never started need no origin", async () => {
+test("resume-origin-unread: tasks that never started need origin too", async () => {
   const p = project(["T-1"]);
   writeJson(p.paths.run, { ...p.run, status: "stopped" });
+  const record = readFileSync(p.paths.run, "utf8");
   renameSync(p.origin, `${p.origin}-away`);
-  const x = await resume(p, ({ stop }) => stop());
-  assert.deepEqual(x.sessions, ["T-1"]);
+  await assert.rejects(resumeCommand(p), /origin/);
+  assert.match(readJson(p.paths.start)?.error ?? "", /origin/, "what the person is told");
+  assert.equal(readFileSync(p.paths.run, "utf8"), record);
 });
