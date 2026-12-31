@@ -4,7 +4,7 @@ description: Read when you wonder why a pmx-init project's .gitignore has a pmas
 # 0013 pmx-init 프로젝트의 .gitignore도 pmaster 블록을 가진다
 
 - 날짜: 2026-12-18
-- Status: accepted by 자율 작업 (not reviewed by a person)
+- Status: accepted — 자율 작업이 정하고 hyeonjun이 2026-12-31에 확정함(TASKS.md T-036)
 - 기능: `product/features/pmx-update-followups/` (TASKS.md T-035 ④)
 
 ## 맥락

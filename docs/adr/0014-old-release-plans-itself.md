@@ -4,7 +4,7 @@ description: Read when you wonder why pmx-update runs an older release's own pla
 # 0014 기준 내용은 옛 릴리스의 자기 planner가 낸다
 
 - 날짜: 2026-12-18
-- Status: accepted by 자율 작업 (not reviewed by a person)
+- Status: accepted — 자율 작업이 정하고 hyeonjun이 2026-12-31에 확정함(TASKS.md T-036)
 - 기능: `product/features/pmx-update-followups/` (TASKS.md T-035 ⑤)
 
 ## 맥락

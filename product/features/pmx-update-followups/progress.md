@@ -16,3 +16,8 @@ T-035: T-018(pmx-update)에서 미룬 ①②③④⑤⑦⑧⑩.
 - 2026-12-18 verify: VERIFIED (base origin/main, 4 checks, 107 items, 8 red, tests 624 -> 633, 증거 .pmaster/evidence/pmx-update-followups/20261218-075028-343-de46)
 - 2026-12-18 review: 코드 단계 pmx-review·judge·land는 자율 작업 실행기의 검토자와 머지 관문이 대신함
 - 2026-12-18 확인 못 함: 실제 릴리스 열쇠로 서명한 공식 저장소 태그(열쇠는 사람 몫, T-036), 공식 https clone으로 하는 업데이트(테스트는 로컬 원본), GitHub의 Linux CI에서 ssh-keygen·gitleaks로 도는 새 테스트
+- 2026-12-31 task: T-036 (other)
+- 2026-12-31 reviewers: default (by pmx-run)
+- 2026-12-31 note: 사람의 결정만 남기는 T-058과 T-084도 이 브랜치에서 함께 닫고 기록을 여기에 모음. 코드는 바뀌지 않음
+- 2026-12-31 approval: ADR 0013과 0014를 확정하고, T-058(`scripts/lib`를 기본 ⚠로 두기)은 하지 않고, T-084(로컬 되돌리기 예외)는 그대로 두고 닫음 (hyeonjun, 결정표를 보고 추천대로 정함)
+- 2026-12-31 번호: 두 PR이 T-265를 함께 써서, 나중 것(쓰이지 않게 된 재개 코드 정리)을 T-266으로 바꿈. `scripts/lib/auto/main.mjs`의 주석 한 줄은 아직 T-265라고 적혀 있고, 그 코드와 함께 T-266에서 없어짐
