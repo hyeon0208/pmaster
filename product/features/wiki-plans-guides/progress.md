@@ -17,3 +17,8 @@ T-249: 끝난 기획서 옮기기, 디자인, 기획, 전문 지침.
 - 2026-12-31 review: plan 1 reviewers, 5 findings (5 fixed)
 - 2026-12-31 approved: intent and acceptance (3 items) by 자율 작업 (기획 검토로 고친 intent. 완료 기준은 그대로)
 - 2026-12-31 compare: 6eb4f2fb 원본 20개를 만들지 않은 검토자 2명이 나눠 줄마다 새 페이지, 코드, 결정 기록과 대조함. 첫 대조에서 찾은 것: 빠짐 13, 틀림 12, 고치지 않은 빈틈의 꼴 0. 고친 뒤 다시 봄: 빠짐 0, 틀림 2. 그것도 고친 뒤 마지막 결과: missing 0, wrong 0, open gaps shown 0
+- 2026-12-31 확인: 완료 기준이 보지 않는 것을 직접 봄. 기획서가 아닌 파일 3종(`mockup.html`, `drafts/`, `comparison/`)을 지웠고, 지운 파일을 가리키는 곳이 저장소에 없으며(`wiki-*` 기능의 기록만 예외), 지침 7개와 세 언어의 틀 12개 모두에 새 페이지를 요구함
+- 2026-12-31 wiki: docs/wiki/architecture/design-canvas.md, docs/wiki/architecture/guides.md, docs/wiki/architecture/landing.md, docs/wiki/architecture/pmx-update-safety.md, docs/wiki/architecture/writing-templates.md, docs/wiki/decisions/design-and-guides.md, docs/wiki/lessons/design-and-guides.md
+- 2026-12-31 self-correct: nothing due
+- 2026-12-31 확인: 완료 기준 3개, 위키·작업 목록·옮긴 기능을 읽는 시험 파일 75개(1297개 모두 통과, 원본을 지운 뒤에 돌림), `npm run check:docs`와 `check:config`
+- 2026-12-31 확인 못 함: 전체 테스트와 scripts/verify(실행기와 CI가 함)
