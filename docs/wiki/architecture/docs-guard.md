@@ -66,7 +66,8 @@ flowchart TD
 ## 막지 않는 때와 한계
 
 - 대화 기록이 없거나 읽지 못할 때, Read의 결과를 알아볼 수 없을 때(Claude Code의 형식이 바뀐 때)는 막지 않고 `additionalContext`로 AI에게 경고한다. 다시 읽어도 풀리지 않기 때문이다. hook 자신의 오류도 작업을 막지 않는다.
-- Bash에서는 리디렉션과 `tee`로 쓰는 파일만 본다(`plan-gate.mjs`의 `targets`). 스스로 파일을 쓰는 스크립트는 보지 못한다. 대화 기록 지키기도 같다(첫 번째 겹).
+- Bash에서는 리디렉션과 `tee`로 쓰는 파일만 본다(`plan-gate.mjs`의 `targets`).
+- 스스로 파일을 쓰는 스크립트는 보지 못한다. 이것은 대화 기록 지키기도 같다(첫 번째 겹).
 - 대화 기록의 모양은 Claude Code의 공식 문서에 없다. 바뀌면 이 파일을 고친다. `scripts/test/records-cleanup.test.mjs`의 `docs-read-transcript`가 지금 모양을 고정한다.
 - 한 번도 요약되지 않은 400MB 기록은 한 번에 약 1.2초가 든다(2026-12-17에 잼). 결과를 저장해 두는 방법은 하지 않기로 했다([결정](../decisions/update-and-records.md)).
 

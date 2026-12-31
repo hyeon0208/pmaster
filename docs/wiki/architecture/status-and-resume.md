@@ -80,7 +80,8 @@ CI가 판정하는 프로젝트(`git-config.mjs`의 `ciJudges`: needPR·autoComm
 ## 확인하지 않은 것
 
 - 실패한 PR 줄은 가짜 `gh`로만 확인했다. 실제 GitHub의 답과, 실제 답이 세 줄로 시작하는지는 보지 않았다(2026-12-31).
-- 실제 Claude Code 창에서 세션을 끊거나 컴퓨터를 다시 켠 뒤 같은 단계부터 잇는지, 다시 켠 뒤 `main`에서 `브랜치 옮기기` 안내가 나오는지, `/pmx-status`와 세션 시작 요약이 사람에게 보이는지는 시험하지 않았다(hook 입력·출력 단위 테스트만). TASKS.md T-016이 사람 확인.
+- 실제 Claude Code 창에서 세션을 끊거나 컴퓨터를 다시 켠 뒤 같은 단계부터 잇는지, `/pmx-status`와 세션 시작 요약이 사람에게 보이는지는 시험하지 않았다(hook 입력·출력 단위 테스트만). TASKS.md T-016이 사람 확인.
+- 다시 켠 뒤 `main`에서 `브랜치 옮기기` 안내가 나오는지도 실제 창에서 보지 않았다(T-016에는 없음).
 
 결정 기록: [0005](../../adr/0005-status-answered-by-prompt-hook.md)(프롬프트 hook이 답함), [0006](../../adr/0006-stage-from-records.md)(기록에서 단계 계산), [0008](../../adr/0008-active-task-record.md)(진행 중 작업 기록, 다른 대안을 하지 않은 이유), [0069](../../adr/0069-answers-say-done-and-ci-is-not-awaited.md)(첫 세 줄, CI를 기다리지 않음).
 
