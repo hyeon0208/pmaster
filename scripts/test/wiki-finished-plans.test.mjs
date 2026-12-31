@@ -16,7 +16,8 @@ const filesIn = (dir) => readdirSync(path.join(repo, dir), { withFileTypes: true
 const PLAN = /^(intent|questions.*|cross-review|plan|options)\.md$/;
 
 // feature: the task's own folder, with its moved.md. from: the commit the originals are read at. plans: how many lines each
-// original had there. empty: features whose plan held nothing to move. asks: code, and what the page it asks for must explain.
+// original had there. empty: features whose plan held nothing to move. noCriteria: features that never had an
+// acceptance.json. asks: code, and what the page it asks for must explain.
 const PIECES = [
   {
     feature: "wiki-finished-plans",
@@ -290,6 +291,54 @@ const PIECES = [
       { code: "scripts/lib/install/update.mjs", source: "weaker-notes", says: ["WEAKER"] },
     ],
   },
+  {
+    feature: "wiki-plans-projects",
+    from: "914070dc",
+    plans: {
+      "adopt-followup": { "intent.md": 30, "cross-review.md": 53 },
+      "adopt-root-package": { "intent.md": 69, "cross-review.md": 89 },
+      "app-folders": { "intent.md": 142, "cross-review.md": 64 },
+      "app-folders-connect": { "intent.md": 33, "questions.md": 31 },
+      "app-folders-list": { "intent.md": 31 },
+      "app-folders-new": { "intent.md": 33 },
+      "connect-missed-apps": { "intent.md": 32, "cross-review.md": 43 },
+      "nextjs-adopt": { "intent.md": 124, "cross-review.md": 59 },
+      "nextjs-handoff": { "intent.md": 25 },
+      "actions-through-service": { "intent.md": 59, "questions.md": 19, "cross-review.md": 60 },
+      "stack-structure": { "intent.md": 179, "cross-review.md": 70 },
+      "setup-wizard": { "intent.md": 74, "cross-review.md": 30 },
+      "init-identity": { "intent.md": 30 },
+      "github-setup": { "intent.md": 96, "cross-review.md": 64 },
+      "ai-level": { "intent.md": 89, "cross-review.md": 70 },
+      "release-v2-1-0": {},
+    },
+    empty: ["release-v2-1-0"],
+    noCriteria: ["app-folders", "release-v2-1-0"],
+    asks: [
+      { code: "scripts/lib/install/wizard.mjs", source: "setup-wizard", says: ["`QUESTIONS`"] },
+      { code: "scripts/lib/install/answers.mjs", source: "setup-wizard", says: ["`QUESTIONS`"] },
+      { code: "scripts/lib/install/screen/frame.mjs", source: "setup-wizard", says: ["`NO_COLOR`"] },
+      { code: "scripts/lib/install/install.mjs", source: "init-identity", says: ["`checkIdentity`"] },
+      { code: "scripts/lib/install/install.mjs", source: "app-folders-new", says: ["`inFolders`"] },
+      { code: "scripts/lib/install/adopt.mjs", source: "adopt-root-package", says: ["`agentsBlock`"] },
+      { code: "scripts/lib/install/adopt.mjs", source: "app-folders-connect", says: ["`proposeChecks`"] },
+      { code: "scripts/lib/json-schema.mjs", source: "adopt-root-package", says: ["`additionalProperties`"] },
+      { code: "scripts/lib/install/find-apps.mjs", source: "nextjs-adopt", says: ["`hasServerCode`"] },
+      { code: "scripts/lib/install/find-apps.mjs", source: "connect-missed-apps", says: ["`unknownFolders`"] },
+      { code: "scripts/lib/apps.mjs", source: "app-folders", says: ["`ownerOf`"] },
+      { code: "scripts/lib/apps.mjs", source: "app-folders-list", says: ["`STACKS`"] },
+      { code: "scripts/lib/env-files.mjs", source: "adopt-followup", says: ["`committedEnvFiles`"] },
+      { code: "scripts/check-secrets", source: "adopt-followup", says: ["`gitleaksConfig`"] },
+      { code: ".githooks/pre-commit", source: "adopt-followup", says: ["`CLAUDECODE`"] },
+      { code: "scripts/lib/git-config.mjs", source: "ai-level", says: ["`LEVELS`"] },
+      { code: "scripts/lib/pmx-config.mjs", source: "ai-level", says: ["`offerCommit`"] },
+      { code: "scripts/lib/github-setup.mjs", source: "github-setup", says: ["`tellUpload`", "`--atomic`"] },
+      { code: "scripts/lib/session.mjs", source: "nextjs-handoff", says: ["`STACKS`"] },
+      { code: "templates/frontend/nextjs/eslint.rules.js", source: "stack-structure", says: ["`boundariesConfig`"] },
+      { code: "templates/frontend/nextjs/eslint.rules.js", source: "actions-through-service", says: ["`server/auth`"] },
+      { code: "templates/frontend/nextjs/AGENTS.md", source: "stack-structure", says: ["`route.ts`"] },
+    ],
+  },
 ];
 
 const folder = (name) => `product/features/${name}`;
@@ -300,9 +349,9 @@ const cameFrom = (rel, name) => read(rel).split("\n").some((l) => l.startsWith("
 test("wiki-finished-plans: plans-in-wiki: every finished plan has a page in the index, and the originals are gone", () => {
   const index = read(INDEX);
   const pages = collectDocs(repo).filter((d) => d.kind === "wiki");
-  for (const { plans, empty } of PIECES) for (const name of Object.keys(plans)) {
+  for (const { plans, empty, noCriteria = [] } of PIECES) for (const name of Object.keys(plans)) {
     assert.deepEqual(readdirSync(path.join(repo, folder(name))).filter((f) => PLAN.test(f)), [], `${name}: plans are still there`);
-    for (const kept of ["acceptance.json", "progress.md"]) assert.ok(isThere(`${folder(name)}/${kept}`), `${name}/${kept} is gone`);
+    for (const kept of noCriteria.includes(name) ? ["progress.md"] : ["acceptance.json", "progress.md"]) assert.ok(isThere(`${folder(name)}/${kept}`), `${name}/${kept} is gone`);
     if (empty.includes(name)) continue;
     const from = pages.filter((d) => cameFrom(d.rel, name));
     assert.ok(from.length, `no page says it came from ${name}`);
