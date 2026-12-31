@@ -39,3 +39,12 @@
 - 2026-12-16 note: pmx-adopt 테스트의 'scripts/check-compose.sh가 보호 목록에 나온다' 단언을 반대로 바꿈 — 연결한 앱의 앱 스크립트를 잠그지 않는다는 사용자 결정(2026-12-16)
 - 2026-12-16 06:59 same-failure: check root-test-scripts: ✔ a change that keeps or adds assertions passes (N.Nms) ×3 (limit 3). Stopped; premises and attempts follow.
 - 2026-12-16 self-correct: due 항목 확인 — (1) red 'already passed'가 T-008·T-009·T-020에서 반복: 로컬 main이 origin/main보다 뒤처질 때 verify가 낡은 main을 기준으로 삼음 → 예방 검사(verify가 기준 브랜치가 origin보다 뒤면 알리거나 origin을 씀)를 별도 작업으로 제안, 보호 경로라 사람 승인 필요; (2) adopt-root-package 항목의 T-012·T-020은 같은 작업의 번호 변경이라 반복 아님; (3) root-test-scripts 반복은 T-011(PMX_AUTO 변수)에서 다룸
+- 2026-12-31 task: T-057 (other)
+- 2026-12-31 reviewers: default (by pmx-run)
+- 2026-12-31 approval: 완료 기준 여섯 개의 verify 명령을 실패해도 출력이 남는 꼴로 바꿈. 통과 조건은 그대로 (hyeonjun, "5번도 진행해". 작업 줄에는 다섯 개로 적혀 있었으나 `grep -c` 꼴 하나까지 여섯 개)
+- 2026-12-31 검증: 여섯 명령 모두 지금은 0, 없는 테스트를 가리키면 1이고 두 경우 모두 출력이 남음. 검토자가 옛 꼴과 새 꼴에 가짜 결과를 360번 넣어 종료 코드가 모두 같음
+- 2026-12-31 note: 승인된 verify 명령을 바꿔 `scripts/verify`는 이 PR에서 `criteria` 여섯 개로 실패함(예상). 사람이 그것뿐인지 보고 머지함
+- 2026-12-31 wiki: none, 기준의 출력 꼴만 바뀌고 동작이 그대로임
+- 2026-12-31 review: code 1 reviewers, 0 findings
+- 2026-12-31 self-correct: nothing due
+- 2026-12-31 re-review: CLEAR (content:aed1eb4e29d5)
