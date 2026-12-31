@@ -246,7 +246,7 @@
 | `leader-no-git-login/intent.md` | 7-11 | 무엇·누구, 성공 기준 | `docs/wiki/architecture/autonomous-sessions.md`의 "권한과 끊기". 기준은 `product/features/leader-no-git-login/acceptance.json`에 남음 |
 | `leader-no-git-login/intent.md` | 12-21 | 결정표: 막는 방법, 어디까지, 읽기, 실행기 자신 | `docs/wiki/architecture/autonomous-sessions.md`의 "권한과 끊기". 원문은 `docs/adr/0041` |
 | `leader-no-git-login/intent.md` | 22-26 | 이 컴퓨터 밖, 도우미와 묻기, 마지막에 넣기 | `docs/wiki/architecture/autonomous-sessions.md`의 "권한과 끊기" |
-| `leader-no-git-login/intent.md` | 27-27 | 그대로인 것 | `docs/wiki/decisions/autonomous-git.md`의 "세션의 git과 프로세스". 원문은 `docs/adr/0041` |
+| `leader-no-git-login/intent.md` | 27-27 | 그대로인 것 | `docs/wiki/decisions/autonomous-git.md`의 "세션의 git과 프로세스", `docs/wiki/architecture/autonomous-sessions.md`의 "권한과 끊기"(사람의 다른 git 설정). 원문은 `docs/adr/0041` |
 | `leader-no-git-login/intent.md` | 28-29 | 리더와 시작 화면에 알리기 | `docs/wiki/architecture/autonomous-sessions.md`의 "한계", `docs/wiki/architecture/autonomous-start.md`의 "main 보호 규칙" |
 | `leader-no-git-login/intent.md` | 30-38 | 흐름도 | `docs/wiki/architecture/autonomous-sessions.md`의 "권한과 끊기", `docs/wiki/architecture/autonomous-parallel.md`의 "실행기가 origin에 닿는 길" |
 | `leader-no-git-login/intent.md` | 39-42 | 왜 | `docs/adr/0041`의 "맥락" |
