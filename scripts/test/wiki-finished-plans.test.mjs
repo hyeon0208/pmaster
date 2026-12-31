@@ -260,6 +260,36 @@ const PIECES = [
       { code: "scripts/lib/verify/git.mjs", source: "git-replace", says: ["`REAL_COMMITS`"] },
     ],
   },
+  {
+    feature: "wiki-plans-guides",
+    from: "6eb4f2fb",
+    plans: {
+      "design-canvas": { "intent.md": 111, "questions.md": 32, "cross-review.md": 62 },
+      "design-canvas-words": { "intent.md": 36 },
+      "design-gate": { "intent.md": 104, "questions.md": 32, "cross-review.md": 62 },
+      "no-design-question": { "intent.md": 52, "cross-review.md": 75 },
+      "expert-guides": { "intent.md": 77, "cross-review.md": 134 },
+      "fitted-guides": { "intent.md": 65, "cross-review.md": 94 },
+      "ai-docs-english": { "intent.md": 59, "cross-review.md": 78 },
+      "stack-neutral-guidance": { "intent.md": 71, "cross-review.md": 101 },
+      "writing-templates": { "intent.md": 64, "cross-review.md": 91 },
+      "weaker-notes": { "intent.md": 39 },
+    },
+    empty: [],
+    asks: [
+      { code: "scripts/lib/design-canvas.mjs", source: "design-canvas", says: ["`hasDesign`"] },
+      { code: "scripts/lib/plan-gate.mjs", source: "design-gate", says: ["`designGap`"] },
+      { code: "docs/experts/backend.md", source: "expert-guides", says: ["1KB"] },
+      { code: ".claude/skills/pmx-fit/SKILL.md", source: "fitted-guides", says: ["`Not used"] },
+      { code: ".claude/skills/be-feat/SKILL.md", source: "stack-neutral-guidance", says: ["`Commands`"] },
+      { code: "backend/AGENTS.md", source: "stack-neutral-guidance", says: ["rule-map.md"] },
+      { code: "scripts/check-docs.mjs", source: "ai-docs-english", says: ["`Languages:`"] },
+      { code: "scripts/check-docs.mjs", source: "fitted-guides", says: ["600자"] },
+      { code: "scripts/lib/pr-body.mjs", source: "writing-templates", says: ["`bodyProblem`"] },
+      { code: "scripts/lib/install/github/ko/pull_request_template.md", source: "writing-templates", says: ["pmaster:template"] },
+      { code: "scripts/lib/install/update.mjs", source: "weaker-notes", says: ["WEAKER"] },
+    ],
+  },
 ];
 
 const folder = (name) => `product/features/${name}`;
