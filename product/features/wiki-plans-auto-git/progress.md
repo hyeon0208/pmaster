@@ -10,3 +10,4 @@ T-248: 끝난 기획서 옮기기, 자율 작업의 git, 세션, 함께 만들�
 - 2026-12-31 decision: 결정과 배운 점은 `docs/wiki/decisions/autonomous-git.md`와 `docs/wiki/lessons/autonomous-git.md`에 둠 — 판정과 재개, 시작과 보고를 따로 둔 것과 같음 (by 자율 작업)
 - 2026-12-31 decision: 새 결정 기록을 만들지 않음 — 0023, 0027, 0032, 0041, 0063에 없는 결정은 결정 페이지에 적음 (by 자율 작업)
 - 2026-12-31 approved: intent and acceptance (3 items) by 자율 작업
+- 2026-12-31 compare: 30693d4a 원본 22개를 만들지 않은 검토자 2명이 나눠 줄마다 새 페이지, 코드, 결정 기록과 대조함. 첫 대조에서 찾은 것: 빠짐 11, 틀림 11(하나는 둘이 함께 찾음), 고치지 않은 빈틈의 꼴 1. 고친 뒤 다시 봄: 빠짐 3, 틀림 1. 그것도 고친 뒤 다시 봄: 틀림 1. 고친 뒤 마지막 결과: missing 0, wrong 0, open gaps shown 0
