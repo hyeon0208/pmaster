@@ -4,7 +4,7 @@ description: Read when you wonder why the same-failure STOP is counted from .pma
 # 0004 같은 실패 연속 횟수는 verify 증거에서 센다
 
 - 날짜: 2026-12-15
-- Status: accepted — 사람 확인 2026-12-16(TASKS.md T-012, `product/features/records-cleanup/intent.md` 변경 이력). 자율 작업이 사람이 확인한 결정 2(실수 기록에서 셈)를 바꾼 안을 사람이 받아들임
+- Status: accepted — 사람 확인 2026-12-16(TASKS.md T-012, `docs/wiki/decisions/update-and-records.md`). 자율 작업이 사람이 확인한 결정 2(실수 기록에서 셈)를 바꾼 안을 사람이 받아들임
 - 기능: `product/features/records-cleanup/` (intent 되돌리기 어려운 결정 2를 바꿈)
 
 ## 맥락

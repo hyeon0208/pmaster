@@ -44,6 +44,7 @@
 - [Codex로 연 세션](architecture/codex-sessions.md): Codex로 연 세션에서 pmaster의 검사가 도는 법: hook이 Codex의 호출을 읽는 법, 막는 것, hook이 돈 흔적, 검토자, 확인하지 않은 것
 - [무엇과 견주나(기준 브랜치)](architecture/comparison-base.md): 검사가 변경을 무엇과 견주나: 기준 브랜치를 고르는 규칙 하나, --base 이름을 읽는 법, 기준이 없을 때, 기준을 지키는 것
 - [디자인 캔버스](architecture/design-canvas.md): 디자인 캔버스가 화면을 흐름대로 보여 주는 법, 디자인 승인과 화면 코드를 막는 때, 새 시안이 지금 화면이 되는 때, 검사하는 것
+- [문서 guard](architecture/docs-guard.md): 코드를 고치기 전에 문서를 읽게 하는 hook(문서 guard): 무엇을 읽어야 하나, 읽었는지 아는 법, 큰 대화 기록을 읽는 법, 막지 않는 때
 - [`.env` 파일과 비밀 값 검사](architecture/env-files.md): .env 파일을 누가 읽고 커밋할 수 있나, 일부러 커밋하는 파일(committedEnvFiles), 비밀 값 검사가 읽는 규칙과 그것을 지키는 법
 - [GitHub에 올리고 규칙 걸기](architecture/github-setup.md): scripts/pmx-config github가 GitHub 저장소를 만들고 main을 올리고 보호 규칙을 거는 법: 상태마다 하는 일, 규칙을 바꾸는 때, AI를 막는 것
 - [guard가 명령을 읽는 법](architecture/guard-commands.md): guard가 명령을 읽는 법: 막는 자리, 세 번 읽기, 묶음과 주석, 다른 명령을 실행하는 도구, 패키지 관리자, 시간 한도, 읽지 못하는 것
@@ -56,6 +57,7 @@
 - [새 버전 가져오기의 안전장치](architecture/pmx-update-safety.md): pmaster 새 버전을 가져올 때의 안전장치: 태그 서명 확인, 약해지는 변경, 누가 반영하나, 준비 worktree의 보호, 원본의 자리
 - [pmaster 새 버전 가져오기(pmx-update)](architecture/pmx-update.md): 연결한 프로젝트가 pmaster 새 버전을 가져오는 법(/pmx-update): 흐름, 파일 종류마다 하는 일, 설치 기록, 기준 내용, 새 버전 알림
 - [보호 파일 변경 허락 창](architecture/protected-approval.md): AI가 보호 파일을 고칠 때 Claude Code 허락 창으로 묻는 법, 늘 막는 것, 보호 경로의 표와 ⚠ 목록
+- [쌓이는 기록과 상태 파일](architecture/records.md): .pmaster/에 쌓이는 기록을 남기고 지우는 규칙: 검사 증거와 보관 개수, 같은 실패 횟수의 근거, 실수 기록, 함께 쓰는 상태 파일의 잠금, 문서 목록 검사
 - [구현 전 확인(red)](architecture/red-check.md): 새 완료 기준이 구현 전에 실패했는지 verify가 확인하는 법: 어느 커밋에서 돌리나, 복사본에 무엇을 가져오고 두고 오나, 다시 돌려 판정하기
 - [리뷰 (`scripts/review`)](architecture/review.md): 사람이 돌리는 리뷰(scripts/review): 언제 무엇을 보나, 검토자 수를 정하는 순서, 관점과 자리, 의견을 처리하는 법과 기록
 - [명령으로 불렸는지 아는 스크립트](architecture/script-entry-points.md): scripts의 .mjs가 명령으로 불렸는지 스스로 아는 법: 링크나 빈칸·한글이 든 경로로 불러도 같게 돌게 하는 한 줄과 그것을 지키는 테스트
@@ -85,6 +87,7 @@
 - [guard에 관한 결정](decisions/guard.md): guard와 보호 파일 허락 창에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나, 아직 정하지 않은 것
 - [새 프로젝트, 연결, 앱, 스택, GitHub에 관한 결정](decisions/projects.md): 새 프로젝트, 기존 프로젝트 연결, 앱 목록, .env, AI에게 맡기는 단계, GitHub, Next.js 구조에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [리뷰에 관한 결정](decisions/review.md): 리뷰와 검토자(단계, 인원, 자리, 구독 중인 Codex, 답을 세는 법, 지적을 남기고 닫는 법)에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
+- [업데이트, 기록 정리, 이어 하기에 관한 결정](decisions/update-and-records.md): 새 버전 가져오기, 설치 기록의 지문, 쌓이는 기록과 문서 읽기, 작업 목록과 이어 하기에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [완료 판정에 관한 결정](decisions/verify.md): 완료 판정, 비교 기준, 테스트 세기, 명령 끊기, Stop hook에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 
 ## 배운 점 (lessons/)
@@ -98,6 +101,7 @@
 - [guard를 고치며 배운 점](lessons/guard.md): guard를 고치며 겪은 문제와 원인, 고칠 때마다 풀린 것과 잘못 막은 것을 재는 법
 - [새 프로젝트, 연결, 앱, 스택, GitHub에서 배운 점](lessons/projects.md): 새 프로젝트 만들기, 기존 프로젝트 연결, .env 보호, Next.js 검사, GitHub 명령을 만들며 겪은 문제와 원인, 고칠 때와 시험을 쓸 때 지킬 것
 - [리뷰를 만들며 배운 점](lessons/review.md): 리뷰와 검토자를 만들며 겪은 문제와 원인, 잰 수, 검토 코드를 고칠 때와 시험을 쓸 때 지킬 것
+- [업데이트, 기록 정리, 이어 하기에서 배운 점](lessons/update-and-records.md): 새 버전 가져오기, 설치 기록, 쌓이는 기록과 문서 읽기, 작업 목록과 이어 하기를 만들며 겪은 문제와 원인, 고칠 때와 시험을 쓸 때 지킬 것
 - [완료 판정을 고치며 배운 점](lessons/verify.md): 완료 판정을 고치며 겪은 문제와 원인, 잰 수, 검사를 고칠 때와 시험을 쓸 때 지킬 것
 
 ## 결정 기록 (왜 그렇게 골랐나)
