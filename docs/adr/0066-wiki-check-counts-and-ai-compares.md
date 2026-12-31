@@ -5,7 +5,7 @@ description: Read when you wonder why a broken wiki link fails check:docs while 
 
 - 날짜: 2026-12-30
 - Status: accepted by 자율 작업 (not reviewed by a person)
-- 기능: `product/features/wiki-lint/` (TASKS.md T-136). 큰 기획은 `product/features/service-wiki/intent.md`(사람 승인)
+- 기능: `product/features/wiki-lint/` (TASKS.md T-136). 큰 기획은 `docs/wiki/decisions/service-wiki.md`(사람 승인)
 
 ## 맥락
 
