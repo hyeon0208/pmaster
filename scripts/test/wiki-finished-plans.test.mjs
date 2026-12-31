@@ -1,6 +1,6 @@
 // wiki-finished-plans (T-143) and the tasks after it: the plans of finished features are in the service wiki and their
 // originals are gone, with nothing left out and nothing that still points at them. Runs on this repository's own documents.
-// Each task adds its features to PIECES; the split and the steps are in product/features/wiki-finished-plans/intent.md.
+// Each task adds its features to PIECES; the steps are in docs/wiki/architecture/wiki-filing.md.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -372,6 +372,48 @@ const PIECES = [
       { code: "scripts/lib/status.mjs", source: "status-language", says: ["`TEXT`"] },
       { code: "scripts/lib/skills-hook.mjs", source: "resume-and-list", says: ["`sessionSummary`"] },
       { code: "scripts/lib/active-record.mjs", source: "stage-records", says: ["`recordActive`"] },
+    ],
+  },
+  {
+    feature: "wiki-plans-wiki",
+    from: "51a81996",
+    plans: {
+      "service-wiki": { "intent.md": 152, "cross-review.md": 46 },
+      "wiki-frame": { "intent.md": 83, "questions.md": 27, "cross-review.md": 32 },
+      "wiki-ingest": { "intent.md": 77, "questions.md": 28, "cross-review.md": 32 },
+      "wiki-in-services": { "intent.md": 72, "questions.md": 34, "cross-review.md": 63 },
+      "wiki-task-end": { "intent.md": 78, "questions.md": 33, "cross-review.md": 63 },
+      "wiki-lint": { "intent.md": 66, "questions.md": 35, "cross-review.md": 63 },
+      "wiki-autonomous-work": { "intent.md": 68, "questions.md": 21, "cross-review.md": 31 },
+      "wiki-topics": { "intent.md": 66, "questions.md": 25, "cross-review.md": 30 },
+      "wiki-update-checks": { "intent.md": 35 },
+      "wiki-finished-plans": { "intent.md": 100, "questions.md": 21, "cross-review.md": 68 },
+      "wiki-plans-verify": { "intent.md": 42 },
+      "wiki-plans-review": { "intent.md": 39 },
+      "wiki-plans-check-speed": { "intent.md": 43 },
+      "wiki-plans-auto-start": { "intent.md": 40 },
+      "wiki-plans-auto-judge": { "intent.md": 36 },
+      "wiki-plans-auto-git": { "intent.md": 39 },
+      "wiki-plans-guides": { "intent.md": 45, "cross-review.md": 34 },
+      "wiki-plans-projects": { "intent.md": 47 },
+      "wiki-plans-update-status": { "intent.md": 43 },
+    },
+    empty: [],
+    asks: [
+      { code: "scripts/lib/docs-index.mjs", source: "wiki-frame", says: ["`writeIndex`", "`docsOn`"] },
+      { code: "scripts/lib/docs-index.mjs", source: "service-wiki", says: ["`placeFiles`"] },
+      { code: "scripts/lib/docs-index.mjs", source: "wiki-update-checks", says: ["`lostPaths`"] },
+      { code: "scripts/lib/docs-guard.mjs", source: "wiki-frame", says: ["`sessionStart`"] },
+      { code: ".claude/skills/pmx-wiki/SKILL.md", source: "wiki-ingest", says: ["`git check-ignore`"] },
+      { code: ".claude/skills/pmx-wiki/SKILL.md", source: "wiki-in-services", says: ["`/pmx-wiki start`"] },
+      { code: ".claude/skills/pmx-ask/SKILL.md", source: "service-wiki", says: ["`context: fork`"] },
+      { code: ".claude/agents/pmx-ask.md", source: "service-wiki", says: ["`context: fork`"] },
+      { code: "scripts/test/wiki-finished-plans.test.mjs", source: "wiki-finished-plans", says: ["`PIECES`", "`moved.md`"] },
+      { code: "scripts/lib/install/install.mjs", source: "wiki-ingest", says: ["`RAW_RULE`"] },
+      { code: "scripts/lib/install/update.mjs", source: "wiki-in-services", says: ["`OLD_USAGE`"] },
+      { code: "scripts/lib/install/update.mjs", source: "wiki-update-checks", says: ["`ownWiki`"] },
+      { code: "scripts/lib/verify/wiki-record.mjs", source: "wiki-task-end", says: ["`wikiRecords`"] },
+      { code: "scripts/lib/wiki-check.mjs", source: "wiki-lint", says: ["`brokenLinks`"] },
     ],
   },
 ];
