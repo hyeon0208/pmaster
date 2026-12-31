@@ -53,7 +53,7 @@
 
 작업을 시작한 항목을 `Planned`에서 이곳으로 옮긴다.
 
-- [ ] T-249 [docs] (사용자 요청 2026-12-25) 서비스 위키: 끝난 기획서 옮기기, 디자인, 기획, 전문 지침. 방법과 나눈 표: `product/features/wiki-finished-plans/intent.md`. -> depends: T-143 -> feature: wiki-plans-guides -> files: product/features/design-canvas/, product/features/design-canvas-words/, product/features/design-gate/, product/features/no-design-question/, product/features/expert-guides/, product/features/fitted-guides/, product/features/ai-docs-english/, product/features/stack-neutral-guidance/, product/features/writing-templates/, product/features/weaker-notes/, docs/wiki/, docs/adr/, scripts/test/wiki-finished-plans.test.mjs -> verify: `scripts/verify` -> skill: pmx-run -> commit: docs: finished plans in the wiki (guides)
+- [ ] T-249 [docs] (사용자 요청 2026-12-25) 서비스 위키: 끝난 기획서 옮기기, 디자인, 기획, 전문 지침. 방법과 나눈 표: `product/features/wiki-finished-plans/intent.md`. -> depends: T-143 -> feature: wiki-plans-guides -> files: product/features/design-canvas/, product/features/design-canvas-words/, product/features/design-gate/, product/features/no-design-question/, product/features/expert-guides/, product/features/fitted-guides/, product/features/ai-docs-english/, product/features/stack-neutral-guidance/, product/features/writing-templates/, product/features/weaker-notes/, docs/wiki/, docs/adr/, scripts/test/wiki-finished-plans.test.mjs, scripts/lib/docs-index.mjs, scripts/test/docs-guard.test.mjs, CHANGELOG.md -> verify: `scripts/verify` -> skill: pmx-run -> commit: docs: finished plans in the wiki (guides)
 
 ## Completed
 

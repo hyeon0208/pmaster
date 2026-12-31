@@ -22,10 +22,12 @@
 
 - 원본의 모든 줄에 옮긴 곳이나 옮기지 않은 이유를 `moved.md`에 적는다. 원본은 커밋 6eb4f2fb의 것이다.
 - 지금 동작은 원본이 아니라 코드를 보고 적는다.
+- docs guard가 `docs/experts/`의 지침을 고치기 전에도 문서를 요구하게 한다(`scripts/lib/docs-index.mjs`의 `FREE`에서 이 폴더만 뺌). 기준 `read-before-change`가 이것을 약속하는데, 지금은 `docs/`의 파일에는 아무것도 요구하지 않아 페이지의 `paths`에 적어도 소용이 없다. 위키 페이지, 결정 기록, `docs/reference-code/`, `product/`는 전처럼 읽지 않고 고친다. 문서 guard를 켠 프로젝트에서는 진행 중인 기능의 기획서와 완료 기준도 함께 읽게 된다(다른 코드와 같음). 읽을 것이 늘 뿐 줄지 않는다.
 - 기획서가 아닌 파일: `stack-neutral-guidance/rule-map.md`는 테스트가 읽으므로 남긴다. `design-canvas/mockup.html`, `expert-guides/drafts/`, `expert-guides/comparison/`은 지운다. 읽는 테스트와 문서가 없고, 앞의 둘은 만들어진 캔버스와 `pmx-fit`이 대신하며, 비교의 결과는 배운 점에 적는다.
 
 ## 범위 밖
 - 디자인 캔버스, 지침, 글의 틀의 동작을 바꾸기
+- `docs/reference-code/`를 고칠 때도 읽게 하기, `paths`가 아무 파일에도 듣지 않으면 `check:docs`가 알리게 하기
 
 ## 용어
 없음
@@ -35,6 +37,7 @@
 - 지침과 글의 틀을 두 페이지로 나눔 (추정): 고치는 코드와 읽는 때가 다름
 - 디자인 단계를 묻지 않는 것은 디자인 캔버스 페이지에 적음 (추정): 설치 화면 전체의 페이지는 T-250이 씀
 - 느슨해진 점을 적는 법은 새 버전 가져오기의 안전장치 페이지에 더함 (추정): 그 줄을 읽는 코드의 페이지임
+- `docs/experts/`만 뺌 (추정): AI의 행동을 정하는 글이라 코드에 가깝고, plan gate도 이미 코드처럼 막음
 
 ## ⚠ 되돌리기 어려운 결정
 <!-- pmx:hard-decisions -->

@@ -10,3 +10,7 @@ T-249: 끝난 기획서 옮기기, 디자인, 기획, 전문 지침.
 - 2026-12-31 decision: `rule-map.md`는 남기고 `mockup.html`, `drafts/`, `comparison/`은 지움 — 앞의 것은 테스트가 읽음. 나머지는 읽는 것이 없고 만들어진 것이나 배운 점이 대신함 (by 자율 작업)
 - 2026-12-31 decision: 새 결정 기록을 만들지 않음 — 0017, 0028, 0051, 0052, 0053에 없는 결정은 결정 페이지에 적음 (by 자율 작업)
 - 2026-12-31 approved: intent and acceptance (3 items) by 자율 작업
+- 2026-12-31 완료 기준을 쓸 때 놓친 것: docs guard는 `docs/`의 파일에 아무 문서도 요구하지 않아(`docs-index.mjs`의 `FREE`), 기준 `read-before-change`의 "docs/experts/의 지침" 줄이 페이지만으로는 지켜지지 않음. 리더가 확인하지 않고 적음
+- 2026-12-31 decision: 기준과 시험은 그대로 두고 `FREE`에서 `docs/experts/`만 뺌 — 의견 3개가 같음. 읽을 것이 늘 뿐이고 정규식 한 곳임. `docs/` 전체를 빼면 위키를 고칠 때마다 기능의 문서를 읽게 되고, 시험이 그 줄을 보지 않게 하면 기준을 속이는 것이고, 스스로 풀 수 있어 BLOCKED도 아님 (by 자율 작업)
+- 2026-12-31 size: 작은 작업이 아니게 됨 — hook이 읽는 코드를 고침. 그래서 `scripts/pmx-auto decide`와 기획 검토를 함
+- 2026-12-31 risky: 문서를 읽게 하는 hook의 규칙을 고침

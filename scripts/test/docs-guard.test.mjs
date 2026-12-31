@@ -170,6 +170,21 @@ test("criterion 2: files outside every topic's paths, docs and task files need n
   }
 });
 
+// wiki-plans-guides: the expert guides tell the AI how to work, so they are not free like the other docs.
+test("expert guides need the page whose paths name them; other docs and the project's own sentences stay free", () => {
+  const page = "---\ndescription: 전문가 지침이 하는 일\npaths:\n  - docs/**\n  - product/experts/**\n---\n# 지침\n";
+  const files = { "docs/experts/qa.md": "# QA\n", "docs/wiki/architecture/guides.md": page };
+  const root = project({ files });
+  const r = edit(root, "docs/experts/qa.md");
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /docs\/wiki\/architecture\/guides\.md/);
+  for (const rel of ["docs/wiki/architecture/guides.md", "docs/adr/0001-orders-in-postgres.md", "docs/reference-code/backend/a.md", "docs/experts-notes.md", "product/experts/qa.md"])
+    assert.equal(edit(root, rel).status, 0, rel);
+  read(root, "docs/wiki/architecture/guides.md");
+  assert.equal(edit(root, "docs/experts/qa.md").status, 0);
+  assert.equal(edit(project({ docs: false, files: { "docs/experts/qa.md": "# QA\n" } }), "docs/experts/qa.md").status, 0, "a project that has not opted in");
+});
+
 test("criterion 2: a project without docs/topics or docs/INDEX.md is never blocked (it has not opted in)", () => {
   const root = project({
     docs: false,
