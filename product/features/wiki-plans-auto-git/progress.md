@@ -13,3 +13,5 @@ T-248: 끝난 기획서 옮기기, 자율 작업의 git, 세션, 함께 만들�
 - 2026-12-31 compare: 30693d4a 원본 22개를 만들지 않은 검토자 2명이 나눠 줄마다 새 페이지, 코드, 결정 기록과 대조함. 첫 대조에서 찾은 것: 빠짐 11, 틀림 11(하나는 둘이 함께 찾음), 고치지 않은 빈틈의 꼴 1. 고친 뒤 다시 봄: 빠짐 3, 틀림 1. 그것도 고친 뒤 다시 봄: 틀림 1. 고친 뒤 마지막 결과: missing 0, wrong 0, open gaps shown 0
 - 2026-12-31 wiki: docs/adr/0027-one-runner-several-leaders.md, docs/wiki/architecture/autonomous-judging.md, docs/wiki/architecture/autonomous-merge-gate.md, docs/wiki/architecture/autonomous-parallel.md, docs/wiki/architecture/autonomous-resume.md, docs/wiki/architecture/autonomous-sessions.md, docs/wiki/architecture/comparison-base.md, docs/wiki/architecture/split-work.md, docs/wiki/architecture/status-and-resume.md, docs/wiki/architecture/subscribed-codex.md, docs/wiki/decisions/autonomous-git.md, docs/wiki/decisions/autonomous-work.md, docs/wiki/lessons/autonomous-git.md, docs/wiki/lessons/autonomous-work.md
 - 2026-12-31 self-correct: nothing due
+- 2026-12-31 확인: 완료 기준 3개, 위키·작업 목록·옮긴 기능을 읽는 시험 파일 75개(1544개 모두 통과. 위키를 읽지 않는 38개 파일은 원본을 지우기 전에 시작함), `npm run check:docs`와 `check:config`
+- 2026-12-31 확인 못 함: 전체 테스트와 scripts/verify(실행기와 CI가 함)
