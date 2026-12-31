@@ -47,3 +47,4 @@
 - 2026-12-31 wiki: none — 기준의 출력 꼴만 바뀌고 동작이 그대로임
 - 2026-12-31 review: code 1 reviewers, 0 findings
 - 2026-12-31 self-correct: nothing due
+- 2026-12-31 re-review: CLEAR (content:aed1eb4e29d5)
