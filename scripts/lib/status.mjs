@@ -639,6 +639,61 @@ export function sessionSummary(root, env = process.env) {
   return [...(auto ? [auto] : []), ...lines].join("\n");
 }
 
+// After a compaction (after-compaction): one line for the model with where the task stands and what to load again, or
+// null. Claude Code attaches a skill called with the Skill tool again (its first part, by the docs), and only names a
+// file that was read. rules: what a leader of autonomous work gets in place of the step, which would send it to a
+// person, the judge or scripts/land; the other sessions of a run do not follow pmx-run and get nothing.
+const STAGE_SKILL = { plan: "pmx-plan", design: "design-sync", red: "pmx-tdd", build: "pmx-tdd", review: "pmx-review" };
+export function afterCompaction(root, { rules = null, env = process.env } = {}) {
+  const leader = env.PMX_AUTO_ROLE === "leader";
+  if (env.PMX_AUTO_RUN && !leader) return null;
+  let at = { task: "", then: "" };
+  try {
+    const active = env.PMX_AUTO_RUN ? leadersTask(root) : activeTask(root);
+    if (!env.PMX_AUTO_RUN && (!active || active.branch)) return null;
+    if (active) at = taskAndFilesText(root, active, env);
+  } catch (e) {
+    if (!env.PMX_AUTO_RUN) throw e; // a leader still gets pmx-run and the rules
+  }
+  const again = "call the Skill tool with pmx-run again, even when it shows above (it may be cut; when you do not get all of it, read .claude/skills/pmx-run/SKILL.md whole)";
+  const line = `pmaster after a compaction: what you read before is gone or cut.${at.task} ${env.PMX_AUTO_RUN ? "Before anything else" : "If you were working on it, first"} ${again}.${at.then}${rules ? ` ${rules}` : ""}`;
+  return line.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ");
+}
+
+function taskAndFilesText(root, active, env) {
+  const { task } = active;
+  const auto = Boolean(env.PMX_AUTO_RUN);
+  const stage = taskStage(root, task, { completed: active.completed, head: active.completed ? gitOut(root, ["rev-parse", "HEAD"]) : null, ci: ciDecides(root, env) });
+  const made = auto && ["review", "judge", "land"].includes(stage.key); // the runner does these for a leader
+  const skill = made ? null : STAGE_SKILL[stage.key];
+  const files = [
+    ...(skill ? [`.claude/skills/${skill}/SKILL.md`] : []),
+    ...(task.feature ? ["intent.md", "acceptance.json", "progress.md"].map((f) => `product/features/${task.feature}/${f}`) : []),
+  ].filter((f) => existsSync(path.join(root, f)));
+  return {
+    task: ` Task: ${task.id} "${clip(task.title).replace(/"/g, "'")}", ${made ? "the change has been made: do what the runner's latest message asks (its findings, a failed CI, a conflict), then end as it says" : `stage ${stage.label} (${stage.key})`}.`,
+    then: `${files.length ? ` Read again, whole: ${files.join(", ")}.` : ""}${auto ? "" : ` Go on at: ${stage.step}.`}`,
+  };
+}
+
+// The task of a leader: one that this branch has In Progress or Completed and main has in neither, now or when the branch
+// was cut (main may have completed or dropped it since). The branch's own number comes first, then the only one In
+// Progress, then the only one Completed; a branch may have no number (auto/<run>/t6). null when that is not one task: a
+// guess could send the leader to the files of another.
+function leadersTask(root) {
+  const here = parseTasks(root) ?? { inProgress: [], completed: [] };
+  const onMain = new Set(landedRefs(root).flatMap((r) => [r, gitOut(root, ["merge-base", "HEAD", r])]).filter(Boolean)
+    .map((r) => parseTasksText(gitOut(root, ["show", `${r}:./TASKS.md`]) ?? ""))
+    .flatMap((t) => [...t.inProgress, ...t.completed]).map((t) => t.id));
+  const all = [...here.inProgress.map((task) => ({ task, completed: false })), ...here.completed.map((task) => ({ task, completed: true }))];
+  const own = all.filter(({ task }) => task.id && !onMain.has(task.id));
+  const id = gitOut(root, ["branch", "--show-current"])?.split("/").at(-1);
+  if (all.some(({ task }) => task.id === id)) return own.find(({ task }) => task.id === id) ?? null;
+  const now = own.filter((t) => !t.completed);
+  const left = now.length ? now : own;
+  return left.length === 1 ? left[0] : null;
+}
+
 // "이어서 해줘": what the model needs to pick the work up where the records say it stopped.
 // The whole prompt must be a request to resume ("이어서 해줘", "아까 하던 거 이어서 해줘", "작업 재개해줘", "하던 거 계속해",
 // "resume"), so "계속 설명해줘", "continue" or "계속 에러 나는데 왜 그래?" stay ordinary prompts. Never in an autonomous run's

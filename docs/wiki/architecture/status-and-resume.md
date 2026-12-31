@@ -1,5 +1,5 @@
 ---
-description: 작업 목록과 단계를 기록에서 계산하는 법(/pmx-status), 세션 시작 요약과 CI가 실패한 내 PR, 마지막 답의 첫 세 줄, "이어서 해줘"로 잇는 법
+description: 작업 목록과 단계를 기록에서 계산하는 법(/pmx-status), 세션 시작 요약과 압축 뒤의 한 줄, CI가 실패한 내 PR, 마지막 답의 첫 세 줄, "이어서 해줘"로 잇는 법
 paths:
   - scripts/lib/status.mjs
   - scripts/lib/task-records.mjs
@@ -25,6 +25,7 @@ flowchart TD
   B --> C["/pmx-status: stage-line.mjs가 프롬프트를 막고 목록을 답함"]
   B --> D["세션 시작: skills-hook.mjs가 요약 4줄 이하"]
   P["GitHub: 내가 연 PR의 CI(gh)"] --> D2["세션 시작: CI가 실패한 내 PR 한 줄"]
+  B --> K["압축 뒤: skills-hook.mjs가 단계와 다시 읽을 파일 한 줄을 모델에게"]
   B --> E["매 입력: stage-line.mjs 한 줄(단계, 마지막 답의 첫 세 줄)"]
   B --> F["이어서 해줘: stage-line.mjs가 단계·승인·커밋 안 한 파일을 모델 문맥에"]
   E -. "작업 브랜치에서 씀(Stop hook도)" .-> R["진행 중 작업 기록: git 공통 폴더/pmaster/active/<id>.json"]
@@ -68,6 +69,17 @@ CI가 판정하는 프로젝트(`git-config.mjs`의 `ciJudges`: needPR·autoComm
 
 입력 전체가 이어 하기 요청일 때만(띄어쓰기·끝 문장부호 무시): `이어서 해줘`, `아까 하던 거 이어서 해줘`, `다시 이어서 하자`, `작업 재개해줘`, `하던 거 계속해`, `resume`, `pick up where we left off`, `接着做`, `接着干`, `继续之前的工作`(`刚才`·`上次`), `恢复工作` 꼴(중국어는 앞 `请`·뒤 `吧`, 끝 `。！？` 허용). `continue`, `继续`, `继续说`, `계속 설명해 줘`, `계속 진행해`처럼 답을 이어 달라는 말은 건드리지 않는다. 자율 작업 세션(`PMX_AUTO_RUN`)에서는 이어 하기 안내도 세션 시작 요약도 넣지 않는다(리더가 받는 "Continue the task where you stopped."와 겹치지 않게, 보여 줄 사람이 없고 작업은 실행기가 정함, `sessionSummary`와 `isResume`). hook이 알아듣지 못한 말로 이어 하기를 부탁받으면 pmx-run Resume 절에 따라 모델이 `scripts/pmx-status resume`으로 같은 안내를 얻는다. 안내(`resumeContext`)에는 단계, pmx-run의 절, progress.md에 이미 기록된 승인(다시 묻지 않음), 커밋 안 한 파일(20개까지, stash·checkout·restore·clean·reset 금지), main·dev·base 위면 작업 브랜치로 옮기자고 먼저 말할 것을 넣는다. 기록의 글은 한 줄로 자르고 제어 문자를 뺀다.
 
+## 압축 뒤의 한 줄 (T-265, `afterCompaction`)
+
+대화가 압축되면 Claude Code는 Skill 도구로 부른 스킬은 다시 붙이지만, 파일로 읽은 것은 이름만 남긴다. 그래서 세션 시작 hook이 `source: compact`일 때만 모델에게 한 줄을 준다: 작업과 단계, pmx-run을 Skill 도구로 다시 부르라는 말, 다시 읽을 파일(그 단계의 스킬, 기능의 `intent.md`·`acceptance.json`·`progress.md` 가운데 있는 것), 이어 갈 곳.
+
+- `skills-hook.mjs`의 글 맨 앞에 둔다. Claude Code는 hook 하나의 글이 1만 자를 넘으면 앞 2,000자만 보여 준다. 문서 목록을 내는 `docs-guard.mjs`의 글은 이 저장소에서 그보다 길어, 거기 끝에 붙이면 보이지 않는다(그 글 끝의 진행 중 작업 줄도 그렇다).
+- 위에 pmx-run이 보여도 다시 부르라고 한다. 공식 문서(요약으로 읽음)는 스킬의 앞 5,000토큰만 다시 붙는다고 한다. 이 컴퓨터의 기록에는 전문이 남아 있어, 모델이 실제로 얼마를 보는지는 모른다.
+- 받는 세션: 이 브랜치에 진행 중이거나 반영을 기다리는 작업이 있는 사람의 세션("하던 중이면"이라는 조건을 붙임)과 자율 작업의 리더. 작업이 없는 대화, 작업이 다른 브랜치에 있는 대화, 자율 작업의 검토자와 decide는 받지 않는다. 사람에게는 보이지 않는다.
+- 리더의 줄에는 이어 갈 곳 대신 실행기의 규칙이 있다([세션](autonomous-sessions.md)). 단계 글(`STEP`)은 사람에게 묻기, judge, `scripts/land`를 시키므로 리더에게 넣지 않는다. 작업을 완료로 옮긴 뒤에는 실행기의 마지막 글(지적, CI 실패, 충돌)이 시키는 것을 하라고 한다.
+- 줄을 만들다 오류가 나면 hook이 stderr에 한 줄을 남긴다. 리더는 단계를 계산하지 못해도 pmx-run과 규칙은 받는다.
+- 막지는 않는다. 리더의 압축이 15번쯤 쌓이면 대화 기록(`compact_boundary` 뒤에 pmx-run을 부르거나 읽기 전에 커밋했는지)으로 다시 센다. 고치기 전에는 16번 가운데 10번이었다. 4분의 1을 넘으면 막는 검사를 검토한다.
+
 ## 한계
 
 - 실패한 PR 줄이 없다고 PR이 모두 괜찮은 것은 아니다. `gh`가 없거나, 로그인하지 않았거나, 5초 안에 답이 없으면 아무 말도 하지 않는다. 뒤늦게 난 충돌과 통과해 머지를 기다리는 PR도 보이지 않는다. `scripts/pmx-session prs`나 GitHub에서 본다.
@@ -79,6 +91,7 @@ CI가 판정하는 프로젝트(`git-config.mjs`의 `ciJudges`: needPR·autoComm
 
 ## 확인하지 않은 것
 
+- 압축 뒤의 한 줄이 실제로 압축된 대화에서 듣는 것은 한 번만 봤다: 이 작업의 리더가 줄을 받고 pmx-run을 다시 불렀고 전문이 왔다(2026-12-31). 늘 그런지, 사람의 세션에서도 그런지는 모른다.
 - 실패한 PR 줄은 가짜 `gh`로만 확인했다. 실제 GitHub의 답과, 실제 답이 세 줄로 시작하는지는 보지 않았다(2026-12-31).
 - 실제 Claude Code 창에서 세션을 끊거나 컴퓨터를 다시 켠 뒤 같은 단계부터 잇는지, `/pmx-status`와 세션 시작 요약이 사람에게 보이는지는 시험하지 않았다(hook 입력·출력 단위 테스트만). TASKS.md T-016이 사람 확인.
 - 다시 켠 뒤 `main`에서 `브랜치 옮기기` 안내가 나오는지도 실제 창에서 보지 않았다(T-016에는 없음).

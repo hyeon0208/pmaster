@@ -3,14 +3,15 @@
 // (scripts/check-skills.mjs) and tell both the person (systemMessage) and the model (additionalContext).
 // The fingerprint of names and descriptions is kept in .pmaster/state/skills-hash. It also shows the active task, its
 // stage and next step (resume-and-list, status.mjs) in at most 4 lines, and a newer pmaster release in one line
-// (pmx-update, update/notice.mjs), and my pull requests whose CI failed (failedPrs), in the same one JSON object. Never
-// blocks: exit 0 always.
+// (pmx-update, update/notice.mjs), and my pull requests whose CI failed (failedPrs), in the same one JSON object. After a
+// compaction the model also gets what to load again (afterCompaction). Never blocks: exit 0 always.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { collect, duplicates, report } from "../check-skills.mjs";
 
 const parts = [];
+const first = []; // only for the model, before all else
 const notes = []; // only for the model
 let root = process.cwd();
 let input = {};
@@ -48,8 +49,20 @@ try {
     notes.push(failed.note);
   }
 } catch {}
-if (parts.length) {
-  const text = parts.join("\n\n");
-  process.stdout.write(`${JSON.stringify({ systemMessage: text, hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: [...parts, ...notes].join("\n\n") } })}\n`);
+try {
+  // after-compaction: first, because Claude Code shows the model only the start of a long text. Here and not in the docs
+  // guard's text, which is long enough to be cut.
+  if (input.source === "compact") {
+    const { afterCompaction, ciDecides } = await import("./status.mjs");
+    const rules = process.env.PMX_AUTO_RUN ? (await import("./auto/prompts.mjs")).compactedLeaderRules(ciDecides(root)) : null;
+    const line = afterCompaction(root, { rules });
+    if (line) first.push(line);
+  }
+} catch (e) {
+  process.stderr.write(`pmaster: no line after a compaction: ${e.message}\n`); // else it looks as if there were no task
+}
+const context = [...first, ...parts, ...notes].join("\n\n");
+if (context) {
+  process.stdout.write(`${JSON.stringify({ ...(parts.length ? { systemMessage: parts.join("\n\n") } : {}), hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } })}\n`);
 }
 process.exit(0);

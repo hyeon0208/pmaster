@@ -22,6 +22,11 @@ const SMALL = "- Size first. The change is small when it needs at most 3 files a
 // What a rebase of this branch left out, for its leader: changes that a merge commit has and no other commit.
 export const lostNote = ({ before, lost }) => (lost.length ? `Merge commits of this branch changed these files themselves, and a rebase leaves such changes out: ${lost.slice(0, 20).join(", ")}${lost.length > 20 ? ` and ${lost.length - 20} more` : ""}. Compare them with the branch as it was (\`git diff ${before} -- <file>\`) and bring back what is missing.` : "");
 
+// What a compacted leader gets again (status.mjs afterCompaction): of the rules in leaderPrompt, those that cannot be
+// undone or send the branch back when they are broken. The first message itself is left only as a summary then. A test
+// (after-compaction) names each rule of leaderPrompt as repeated here or left out.
+export const compactedLeaderRules = (ci) => `The rules of the runner's first message still hold and come before pmx-run: ask the person nothing; do not push, open a pull request or merge; no code stage of pmx-review, no judge and no scripts/land; ${ci ? "do not run scripts/verify" : "scripts/verify has to say VERIFIED"}; never change an acceptance.json that this branch has committed; write approvals and decisions as the runner's, never in a person's name, and leave the person's branches and approval lines as they are; never quote the person's words, and put no security details in a commit, a document or the pull request text; never commit a secret value, and add no exception for one; never use git stash (every folder shares it, the person's too): commit instead; end as the runner's messages say, with the SUMMARY line and then DONE or BLOCKED: <why> as the last line.`;
+
 // A task that goes on from a person's branch (T-214). carried: what Runner.carry met when it brought that branch onto main.
 const carriedRules = ({ from, carried }) => [
   `- This work has begun: this branch has every commit of ${from.branch}. Read them (\`git log -p ${ORIGIN_MAIN}..HEAD\`) and the feature's progress.md first, and go on from there. Where progress.md has the approval line of a person, do not plan again: skip the plan and its review, keep that line, and write no approval of your own. Plan only what is missing. An acceptance.json that the branch has already stays as it is, approved or not.`,
@@ -37,7 +42,7 @@ export const leaderPrompt = (task, run, branch, { ci = false } = {}) => [
   `Branch: ${branch} (${task.from ? `it goes on from the person's branch ${task.from.branch}` : "from the latest origin/main"}). Task ${task.id}: ${task.title}${task.why ? ` (why: ${task.why})` : ""}.`,
   ...(task.detail ? [`Details (do not copy security details into commit messages or public text):\n${task.detail}`] : []),
   `The person's words when starting: "${run.words}".${run.saidAt ? " They come from a private conversation: never quote them in a commit, a pull request, a document or any other text of the project." : ""}`,
-  "Do the task with .claude/skills/pmx-run/SKILL.md, with these autonomous rules replacing every step that asks or waits for a person:",
+  "Do the task with pmx-run: before anything else call the Skill tool with pmx-run (a skill called that way is attached again when the conversation is compacted, a file you only read is not; when the call is refused, read .claude/skills/pmx-run/SKILL.md whole), with these autonomous rules replacing every step that asks or waits for a person:",
   ...(task.from ? carriedRules(task) : []),
   SMALL,
   "- Decide yourself: behavior, screens, data, login policy, libraries, how to build it. Never alone: put the questions of this task in one file and run `scripts/pmx-auto decide --question <file>` (Bash timeout 600000 ms). It returns independent opinions from other reviewers (user, technical and risk views); then you decide.",
