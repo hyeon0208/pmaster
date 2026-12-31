@@ -59,3 +59,11 @@ T-106: 실행기가 겹치지 않는 조각을 동시에 만들고 차례로 머
 - 2026-12-24 검증: `files`가 있는 열린 작업 42개의 861짝 가운데 겹치는 짝이 775에서 457로 줄고, 함께 돌 수 있는 짝은 86에서 404로 늘음. `scripts/pmx-session plan`의 차례는 T-128을 뺀 41개로 34에서 23으로 줄음. 자율 작업을 고치는 작업들은 `auto/main.mjs`를 나누는 T-131 전까지 서로 겹침
 - 2026-12-24 self-correct: nothing due
 - 2026-12-24 re-review: CLEAR (content:ac8233b58ae3)
+- 2026-12-31 task: T-241 (feature)
+- 2026-12-31 reviewers: default (by pmx-run)
+- 2026-12-31 note: T-094의 ①②④와 T-121의 ②도 이 브랜치에서 함께 함. 기록은 여기에 모음
+- 2026-12-31 approval: 결정 2·3·4의 방향과, `split-work-run`, `tasks-md-conflict`, `resume-criteria`, `resume-record`의 바뀐 완료 기준 문장 (hyeonjun, 전후 문장을 보고 패치를 직접 적용함). verify 명령은 바뀌지 않음
+- 2026-12-31 decision: 리더가 충돌을 풀었으면 패치가 같아도 다시 검토함 — 뺀 두 파일에 리더가 한 일을 아무도 확인하지 않음. 1회차 검토가 검토받지 않은 코드가 머지되는 것을 재현함 (by Claude, 승인한 글에 있음)
+- 2026-12-31 검증: 관련 테스트 파일의 테스트 모두 통과, check:docs, check:config 통과. scripts/verify와 전체 테스트는 PR의 CI가 돌림
+- 2026-12-31 확인 못 함: guard가 실제 창에서 10초를 넘겼을 때 막는지, Claude Code 2.1.295보다 낮은 버전이 `onFailure`를 어떻게 다루는지
+- 2026-12-31 확인 못 함: 실제 밤샘 실행에서 검토를 다시 받지 않고 머지되는지

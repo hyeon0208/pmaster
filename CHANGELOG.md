@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A command is now blocked when the guard hook times out or fails.** Until now Claude Code ran it then. On a very busy computer a harmless command may be refused: try it again. It needs Claude Code 2.1.295 or later; the plan and docs hooks still let calls through.
+- **Autonomous work does not ask for a second review when nothing changed.** When another task was merged first and a reviewed task is brought onto the new main, only CI runs again if the change is the same letter for letter but for `TASKS.md` and `CHANGELOG.md`. Risky work, and a task whose conflict the AI resolved, is always reviewed again. **WEAKER**: a clash with other new code on main is then left to CI. The report names the commit that was reviewed.
+- **`/pmx-auto resume` always needs origin**, also when no task has begun. Until now such a run went on without checking the copy of the checks it started with, and stopped before pushing anything.
 - **The report of `/pmx-auto` now says what the run cost**, in one line above your to-dos: the total, each task and the final check. It is an estimate at list prices, not a bill, and leaves out outside models. Until now the amount kept in the run's records was several times too high, because a session that was continued was added again with its whole total.
   - Reviewers count too. When a session was cut off or failed and its full amount may not be known, the line says how many.
   - **In a public repository the issue has no amounts**; they are only in the report on your computer (`.pmaster/auto/<date>/report.md`).
