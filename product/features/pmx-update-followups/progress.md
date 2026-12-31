@@ -24,3 +24,4 @@ T-035: T-018(pmx-update)에서 미룬 ①②③④⑤⑦⑧⑩.
 - 2026-12-31 wiki: docs/wiki/decisions/guard.md, docs/wiki/decisions/check-speed.md, docs/wiki/decisions/update-and-records.md, docs/wiki/decisions/autonomous-judging.md, docs/wiki/architecture/autonomous-resume.md
 - 2026-12-31 review: code 1 reviewers, 3 findings (0 fixed) — 모두 작음. T-107의 기획(`scripts-folders/intent.md`)이 말하는 "T-058의 예외 목록"은 생기지 않으므로 T-107을 할 때 뺌. `moved.md`의 옛 자리는 옮긴 때의 기록이라 둠
 - 2026-12-31 self-correct: nothing due
+- 2026-12-31 re-review: CLEAR (content:a0b5154a145f)
