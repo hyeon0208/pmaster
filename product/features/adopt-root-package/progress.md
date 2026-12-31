@@ -42,3 +42,8 @@
 - 2026-12-31 task: T-057 (other)
 - 2026-12-31 reviewers: default (by pmx-run)
 - 2026-12-31 approval: 완료 기준 여섯 개의 verify 명령을 실패해도 출력이 남는 꼴로 바꿈. 통과 조건은 그대로 (hyeonjun, "5번도 진행해". 작업 줄에는 다섯 개로 적혀 있었으나 `grep -c` 꼴 하나까지 여섯 개)
+- 2026-12-31 검증: 여섯 명령 모두 지금은 0, 없는 테스트를 가리키면 1이고 두 경우 모두 출력이 남음. 검토자가 옛 꼴과 새 꼴에 가짜 결과를 360번 넣어 종료 코드가 모두 같음
+- 2026-12-31 note: 승인된 verify 명령을 바꿔 `scripts/verify`는 이 PR에서 `criteria` 여섯 개로 실패함(예상). 사람이 그것뿐인지 보고 머지함
+- 2026-12-31 wiki: none — 기준의 출력 꼴만 바뀌고 동작이 그대로임
+- 2026-12-31 review: code 1 reviewers, 0 findings
+- 2026-12-31 self-correct: nothing due
