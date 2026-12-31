@@ -115,7 +115,7 @@
 | `records-cleanup/intent.md` | 7-8 | 사용자의 확인과 횟수 근거의 변경 | `docs/wiki/decisions/update-and-records.md`의 "기록 정리 (T-007)", `docs/adr/0003`, `docs/adr/0004` |
 | `records-cleanup/intent.md` | 9 | 승인 | 옮기지 않음: 기획의 절차(제목, 상태, 날짜). 정한 사람은 `docs/wiki/decisions/update-and-records.md`에 적음 |
 | `records-cleanup/intent.md` | 10 | 첫 요청과 사용자의 결정 | `docs/wiki/decisions/update-and-records.md`의 "기록 정리 (T-007)" |
-| `records-cleanup/intent.md` | 11-19 | 한 장 요약 | `docs/wiki/architecture/records.md`의 첫 문단 |
+| `records-cleanup/intent.md` | 11-19 | 한 장 요약 | `docs/wiki/architecture/records.md`의 첫 문단, `docs/wiki/decisions/update-and-records.md`의 "기록 정리 (T-007)" |
 | `records-cleanup/intent.md` | 20-27 | 지우지 않는 기록 | `docs/wiki/architecture/records.md`의 첫 문단, `docs/wiki/decisions/update-and-records.md`의 "기록 정리 (T-007)" |
 | `records-cleanup/intent.md` | 28 | 검사 증거 | `docs/wiki/architecture/records.md`의 "검사 증거 (`verify/evidence.mjs`)" |
 | `records-cleanup/intent.md` | 29 | 실수 기록 | `docs/wiki/architecture/records.md`의 "실수 기록 (`mistakes.mjs`)", `docs/adr/0004` |
@@ -205,7 +205,8 @@
 | `status-language/intent.md` | 6-15 | 한 장 요약 | `docs/wiki/architecture/status-and-resume.md`의 "보여 주는 것", "이어 하기" |
 | `status-language/intent.md` | 16-21 | 설정이 없거나 모르는 값 | `docs/wiki/architecture/status-and-resume.md`의 "보여 주는 것", `docs/wiki/decisions/update-and-records.md`의 "글의 언어 (T-015, AI, 2026-12-17)" |
 | `status-language/intent.md` | 22 | 옮기는 글 | `docs/wiki/architecture/status-and-resume.md`의 "보여 주는 것", `docs/wiki/decisions/update-and-records.md`의 "글의 언어 (T-015, AI, 2026-12-17)" |
-| `status-language/intent.md` | 23-24 | 중국어의 이어 하기 말과 문장부호 | `docs/wiki/architecture/status-and-resume.md`의 "이어 하기", `docs/wiki/decisions/update-and-records.md`의 "글의 언어 (T-015, AI, 2026-12-17)" |
+| `status-language/intent.md` | 23 | 중국어의 이어 하기 말 | `docs/wiki/architecture/status-and-resume.md`의 "이어 하기", `docs/wiki/decisions/update-and-records.md`의 "글의 언어 (T-015, AI, 2026-12-17)" |
+| `status-language/intent.md` | 24 | 끝 문장부호 | `docs/wiki/architecture/status-and-resume.md`의 "이어 하기" |
 | `status-language/intent.md` | 25-26 | 글의 표, 칸 너비 | `docs/wiki/architecture/status-and-resume.md`의 "보여 주는 것", `docs/wiki/decisions/update-and-records.md`의 "글의 언어 (T-015, AI, 2026-12-17)" |
 | `status-language/intent.md` | 27-28 | 자율 작업 hook의 글은 따로 | 옮기지 않음: 뒤의 작업 T-028이 끝냄. 지금은 `docs/wiki/architecture/autonomous-report.md`에 있음 |
 | `status-language/intent.md` | 29-32 | 되돌리기 어려운 결정 없음 | 옮기지 않음: 내용이 없음 |

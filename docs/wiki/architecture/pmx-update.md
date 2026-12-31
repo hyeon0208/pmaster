@@ -12,7 +12,7 @@ paths:
 
 pmx-init이나 pmx-init --adopt로 연결한 프로젝트가 pmaster 새 릴리스(태그 `v1.0.0` 이상)를 가져온다. 프로젝트의 `scripts/pmx-update`는 얇은 시작기이고, 실제 일은 내려받은 **새 버전의** `scripts/lib/install/update.mjs`가 한다(새 버전만 바뀐 파일 배치·설정 이름을 안다). 기본은 미리보기만, 반영은 미리보기가 준 지문을 단 `--yes <지문>`. 왜: `docs/adr/0009-update-record.md`, `docs/adr/0011-update-applied-in-persons-terminal.md`(0010을 대체).
 
-하지 않는 것: pmaster가 아닌 라이브러리(npm, Gradle) 올리기, 새 규칙에 맞게 프로젝트 코드 고치기(검사가 실패하면 까닭을 보이고 프로젝트의 새 작업으로 남김), 옛 버전으로 되돌리기(지금과 같거나 오래된 릴리스를 고르면 최신이라고 하고 끝남. 합친 업데이트는 git으로 되돌림).
+하지 않는 것: pmaster가 아닌 라이브러리(npm, Gradle) 올리기, 새 규칙에 맞게 프로젝트 코드 고치기(검사가 실패하면 까닭만 보인다. 고치는 일은 사람이 프로젝트의 새 작업으로 한다), 옛 버전으로 되돌리기(기록이 있는 프로젝트에서 지금과 같거나 오래된 릴리스를 고르면 최신이라고 하고 끝남. 합친 업데이트는 git으로 되돌림).
 
 고른 이유와 버린 방법은 [결정](../decisions/update-and-records.md), 겪은 일은 [배운 점](../lessons/update-and-records.md). 무엇을 막고 누가 반영하는지는 [새 버전 가져오기의 안전장치](pmx-update-safety.md), 릴리스에 서명하는 법은 [릴리스 서명 열쇠](../operations/release-signing.md)에 있다.
 
@@ -56,7 +56,7 @@ init 프로젝트의 .gitignore(`docs/adr/0013-gitignore-block-in-init-projects.
 
 두 블록의 `/docs/raw/`(위키로 정리한 문서의 원본, `docs/adr/0031-raw-documents-stay-out-of-git.md`)는 프로젝트가 이미 `docs/raw/`의 파일을 git에 올렸고 그 규칙이 없으면 넣지 않고 미리보기 `Notes`에 알린다(`ownRaw`). 규칙이 이미 있으면 빼지 않는다. `ownDocs` 프로젝트에는 넣지 않는다.
 
-기준 내용(`plannedAt`, `old-plan.mjs`, `docs/adr/0014-old-release-plans-itself.md`): merge와 기록 없는 프로젝트의 기준은 옛 릴리스의 자기 planner가 하위 프로세스에서 낸다. `install/update.mjs --dump-plan <파일> --project <경로>`가 버전 번호가 있는 JSON(`PLAN_VERSION`)을 쓰고, 그것이 없는 v1.0.0의 init은 `planFiles`를 부른다. 그 커밋이 릴리스 태그이고 대상의 조상일 때만 돌린다(기록의 `commit`은 누구나 고칠 수 있음). 안 되면(adopt v1.0.0, 오류, 60초 초과, 모르는 버전) 새 버전 코드로 계획하고, 그것도 안 되면 옛 파일을 바이트 그대로 쓴다. 미리보기의 `Base files:` 줄이 어느 쪽인지 보인다.
+기준 내용(`plannedAt`, `old-plan.mjs`, `docs/adr/0014-old-release-plans-itself.md`): merge와 기록 없는 프로젝트의 기준은 옛 릴리스의 자기 planner가 하위 프로세스에서 낸다. `install/update.mjs --dump-plan <파일> --project <경로>`가 버전 번호가 있는 JSON(`PLAN_VERSION`)을 쓰고, 그것이 없는 v1.0.0의 init은 `planFiles`를 부른다. 그 커밋이 릴리스 태그이고 대상의 조상일 때만 돌린다(기록의 `commit`은 누구나 고칠 수 있음). 안 되면(adopt v1.0.0: 그 planner는 아직 연결하지 않은 프로젝트만 계획함, 오류, 60초 초과, 모르는 버전) 새 버전 코드로 계획하고, 그것도 안 되면 옛 파일을 바이트 그대로 쓴다. 미리보기의 `Base files:` 줄이 어느 쪽인지 보인다.
 
 기록(`.pmaster/installed.json`): `version`(그 커밋까지의 가장 새 릴리스 태그), `commit`, `source`(https만; 로컬 `--source`는 적지 않고 앞의 값을 둠), `files`(pmaster 파일마다 `sha256:<지문>`), `blocks`(블록마다 `sha256:<지문>`, 시작 표시부터 끝 표시까지), adopt 프로젝트는 `install`(adopt가 정한 `appPackage`·`ownDocs`와 프로젝트 파일에 맡긴 `skipped` 경로 — 업데이트도 같은 집합을 계획하고 `skipped`는 더하지 않음). 머리말 `sha256:`은 지문이 비밀값 검사에 걸리지 않게 하며(`docs/adr/0029-record-hashes-named-sha256.md`), `readRecord`가 떼고 읽는다. v2.0.0까지의 기록에는 없고 그대로 읽는다. 원본은 사용자 이름·토큰·질의를 뺀 https 주소이고, 공식 저장소의 어떤 표기(`.git` 없음, 대소문자)도 공식 주소로 적는다. 업데이트 뒤 기록에는 keep한 파일도 새 버전의 지문을 적는다(다음에도 프로젝트가 고친 파일로 보임). `.pmaster/`는 무시 목록에 그대로 두고 `git add -f`로 넣는다.
 
@@ -79,7 +79,7 @@ init 프로젝트의 .gitignore(`docs/adr/0013-gitignore-block-in-init-projects.
 - 문서 검사를 켠 프로젝트에 pmaster 표시가 없는 `docs/wiki/`(대소문자 무관)가 있으면(폴더와 숨은 파일만 든 진짜 폴더는 빼고. 파일, 링크, 서브모듈은 프로젝트 것으로 봄) 미리보기에서 거절한다(`ownWiki`). 그대로 두면 프로젝트의 문서가 위키 페이지로 검사되어 CI가 실패한다. 폴더 이름을 바꾸고 커밋한 뒤 다시 한다. 문서 검사를 끈 프로젝트(`ownDocs`)는 그대로 업데이트한다.
 - 명령의 출력은 영어다(`pmx-init`과 같음). `/pmx-update` 스킬이 `docsLanguage`로 풀어 말한다. 세션 시작 알림만 그 언어로 나온다.
 - verify 뒤: VERIFIED이고 `git.autoCommit`이 true일 때만 커밋한다. 아니면 커밋 명령을 보인다. push, PR, 머지는 늘 명령만 보인다. NOT VERIFIED나 INCONCLUSIVE면 커밋하지 않고 준비 worktree에 올려 둔(staged) 채로 끝난다(exit 1).
-- 반영 위치: 미리보기·반영은 `git.mergeInto` 브랜치에서만 한다(다른 브랜치면 거절 — 그 브랜치의 합치지 않은 일이 업데이트 브랜치에 섞이지 않게). 반영은 프로젝트 옆 worktree(`<프로젝트>-pmx-update-<버전>`)의 새 브랜치에 쓰고 그곳에서 verify를 돌린다. 사람의 checkout과 그 안에서 도는 Claude Code 세션의 hook·guard는 사람이 합칠 때까지 옛 버전 그대로다. 되돌리기는 `git worktree remove --force <worktree> && git branch -D <브랜치>`.
+- 반영 위치: 미리보기·반영은 `git.mergeInto` 브랜치에서만 한다(다른 브랜치면 거절 — 그 브랜치의 합치지 않은 일이 업데이트 브랜치에 섞이지 않게). 반영은 프로젝트 옆 worktree(`<프로젝트>-pmx-update-<버전>`)의 새 브랜치에 쓰고 그곳에서 verify를 돌린다. 그 브랜치나 폴더가 이미 있으면 거절한다. 사람의 checkout과 그 안에서 도는 Claude Code 세션의 hook·guard는 사람이 합칠 때까지 옛 버전 그대로다. 되돌리기는 `git worktree remove --force <worktree> && git branch -D <브랜치>`.
 - 의존성 설치: verify 앞의 `scripts/worktree-deps`는 30분에 스스로 끊는다(T-077, [자율 작업: 세션과 작업 폴더](autonomous-sessions.md)의 "의존성 설치"). 실패하거나 끊기면 그 출력과 함께 알리고 verify로 간다. 빠진 것은 verify가 정한다.
 - 기록 없는 프로젝트: 태그마다 scripts/·.githooks/·.claude/skills/의 추적 파일이 같은 수를 세어 가장 많은 태그(같으면 새 것)를 보이고, 절반 미만이면 모름. `--base <태그>`를 줘야 반영. 기록이 없으면 프로젝트에 없는 파일은 지운 것이 아니라 추가로 본다. 옛 릴리스도 새 버전 코드도 옛 트리를 계획할 수 없으면(v1.0.0 adopt) 옛 파일을 바이트 그대로 기준으로 쓰고 블록은 기준 없음(고를 것)으로 둔다. 실제 v1.0.0으로 만든 init·adopt 프로젝트에서 반영과 verify VERIFIED를 확인했다(2026-12-17).
 
@@ -90,7 +90,7 @@ init 프로젝트의 .gitignore(`docs/adr/0013-gitignore-block-in-init-projects.
 ## 한계
 
 - 머리말 없는 옛 기록이 이력에 있는 프로젝트는 이력 전체를 보는 비밀값 검사(CI에 비교할 앞 커밋이 없을 때)에 걸린다. 새 커밋만 보는 PR과 push의 검사는 그 커밋이 옛 꼴의 줄을 다시 더할 때만 걸린다(새 꼴로 온 업데이트의 revert, 옛 버전으로 만든 연결 브랜치). 막힌 연결 PR은 그 브랜치를 버리고 새 버전으로 다시 연결하는 것이 가장 쉽다. `.gitleaksignore`의 예외는 커밋 번호에 묶여 있어 squash로 합치면 다시 걸린다. 예외에 적을 값(Fingerprint)은 `scripts/check-secrets`가 적으라고만 하고 보여 주지 않는다. `gitleaks git --log-opts=<범위> --redact -v`로 본다.
-- 64자 16진수를 모두 잡는 자기 규칙을 `.gitleaks.toml`에 더한 프로젝트는 머리말이 있어도 지문마다 걸린다. 그 규칙은 프로젝트의 선택이라 pmaster가 피해 가지 않는다.
+- 64자 16진수를 모두 잡는 자기 규칙을 `.gitleaks.toml`에 더한 프로젝트는 머리말이 있어도 지문마다 걸린다. 그 규칙은 프로젝트의 선택이라 pmaster가 피해 가지 않는다. 프로젝트의 `.gitleaks.toml`과 `.gitleaksignore`는 업데이트가 만들거나 고치지 않는다.
 - 대부분의 테스트 릴리스는 scripts/verify를 짧은 대역 스크립트로 바꾼다. 실제 verify는 `scripts/test/pmx-update-real.test.mjs` 하나가 최소 구성 init 프로젝트로 돌린다(약 6초, gitleaks 필요).
 - 기록 없는 adopt 프로젝트는 adopt가 넘긴 파일(`skipped`)을 모른다. 루트·docs/ CODEOWNERS는 따로 보고, 나머지는 고를 것(기본 keep)으로 보인다.
 - 기준을 새 버전 코드로 계획한 때(`Base files: … this release's code`)는 옛 버전이 실제로 넣은 것과 다를 수 있다(그래서 사람이 `--base`로 확인).
