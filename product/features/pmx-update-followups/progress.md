@@ -21,3 +21,6 @@ T-035: T-018(pmx-update)에서 미룬 ①②③④⑤⑦⑧⑩.
 - 2026-12-31 note: 사람의 결정만 남기는 T-058과 T-084도 이 브랜치에서 함께 닫고 기록을 여기에 모음. 코드는 바뀌지 않음
 - 2026-12-31 approval: ADR 0013과 0014를 확정하고, T-058(`scripts/lib`를 기본 ⚠로 두기)은 하지 않고, T-084(로컬 되돌리기 예외)는 그대로 두고 닫음 (hyeonjun, 결정표를 보고 추천대로 정함)
 - 2026-12-31 번호: 두 PR이 T-265를 함께 써서, 나중 것(쓰이지 않게 된 재개 코드 정리)을 T-266으로 바꿈. `scripts/lib/auto/main.mjs`의 주석 한 줄은 아직 T-265라고 적혀 있고, 그 코드와 함께 T-266에서 없어짐
+- 2026-12-31 wiki: docs/wiki/decisions/guard.md, docs/wiki/decisions/check-speed.md, docs/wiki/decisions/update-and-records.md, docs/wiki/decisions/autonomous-judging.md, docs/wiki/architecture/autonomous-resume.md
+- 2026-12-31 review: code 1 reviewers, 3 findings (0 fixed) — 모두 작음. T-107의 기획(`scripts-folders/intent.md`)이 말하는 "T-058의 예외 목록"은 생기지 않으므로 T-107을 할 때 뺌. `moved.md`의 옛 자리는 옮긴 때의 기록이라 둠
+- 2026-12-31 self-correct: nothing due
