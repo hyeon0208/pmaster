@@ -65,5 +65,7 @@ T-106: 실행기가 겹치지 않는 조각을 동시에 만들고 차례로 머
 - 2026-12-31 approval: 결정 2·3·4의 방향과, `split-work-run`, `tasks-md-conflict`, `resume-criteria`, `resume-record`의 바뀐 완료 기준 문장 (hyeonjun, 전후 문장을 보고 패치를 직접 적용함). verify 명령은 바뀌지 않음
 - 2026-12-31 decision: 리더가 충돌을 풀었으면 패치가 같아도 다시 검토함 — 뺀 두 파일에 리더가 한 일을 아무도 확인하지 않음. 1회차 검토가 검토받지 않은 코드가 머지되는 것을 재현함 (by Claude, 승인한 글에 있음)
 - 2026-12-31 검증: 관련 테스트 파일의 테스트 모두 통과, check:docs, check:config 통과. scripts/verify와 전체 테스트는 PR의 CI가 돌림
+- 2026-12-31 검토 1회차(검토자 2명): 치명적인 것 없음. 중요한 것 하나 — guard가 오류로 끝난 때까지 막아, guard가 읽는 파일에 충돌이 생기면 고칠 명령까지 막힘 — 을 시간 초과만 막게 고침. 작은 것: 먼저 머지된 때의 테스트, T-121을 앞으로 정한다고 적은 곳, Codex의 시간 초과, 완료 기준에 빠진 예외를 고침
+- 2026-12-31 남긴 것: pmaster의 새 버전이 hook의 `onFailure`를 빼거나 `timeout`을 줄여도 업데이트가 약해지는 변경으로 세지 않음. 거꾸로 이번처럼 명령이 길어지면 hook이 빠졌다고 한 번 잘못 알림(CHANGELOG에 적음)(`scripts/lib/install/update.mjs`의 `hookCommands`는 이벤트, matcher, 명령만 견줌)
 - 2026-12-31 확인 못 함: guard가 실제 창에서 10초를 넘겼을 때 막는지, Claude Code 2.1.295보다 낮은 버전이 `onFailure`를 어떻게 다루는지
 - 2026-12-31 확인 못 함: 실제 밤샘 실행에서 검토를 다시 받지 않고 머지되는지

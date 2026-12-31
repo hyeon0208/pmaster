@@ -585,11 +585,22 @@ test("env-access-blocked: Read, Edit, Write, Grep and MCP paths to .env files ar
   for (const t of ["Read", "Grep", "Edit", "Bash"]) assert.ok(new RegExp(`^(?:${hook.matcher})$`).test(t), `guard matcher covers ${t}`);
 });
 
-test("a guard hook that fails or times out blocks the call, in the project and in the frozen copy of autonomous work", () => {
+test("a guard hook out of time blocks the call, and one that crashes only says so, in the project and in the frozen copy of autonomous work", () => {
   const text = readFileSync(path.join(import.meta.dirname, "..", "..", ".claude", "settings.json"), "utf8");
-  for (const s of [JSON.parse(text), frozenSettings(text, "/frozen")]) {
-    const guard = s.hooks.PreToolUse.flatMap((g) => g.hooks).find((h) => h.command.includes("lib/guard.mjs"));
-    assert.equal(guard.onFailure, "block");
+  const dir = tempDir("guard-hook-");
+  mkdirSync(path.join(dir, "scripts", "lib"), { recursive: true });
+  for (const s of [JSON.parse(text), frozenSettings(text, dir)]) {
+    const hook = s.hooks.PreToolUse.flatMap((g) => g.hooks).find((h) => h.command.includes("lib/guard.mjs"));
+    assert.equal(hook.onFailure, "block"); // Claude Code: also for a time limit, which no exit code tells
+    const run = (code) => {
+      writeFileSync(path.join(dir, "scripts", "lib", "guard.mjs"), code);
+      return spawnSync("sh", ["-c", hook.command], { encoding: "utf8", input: "{}", env: { ...process.env, CLAUDE_PROJECT_DIR: dir } });
+    };
+    const [passes, blocks, conflict] = ["", 'console.error("no"); process.exit(2);', "<<<<<<< HEAD\n"].map(run);
+    assert.deepEqual([passes.status, passes.stdout], [0, ""]);
+    assert.deepEqual([blocks.status, blocks.stdout, blocks.stderr], [2, "", "no\n"]);
+    assert.equal(conflict.status, 0, "nobody could repair it, or abort the merge, with every call blocked");
+    assert.match(JSON.parse(conflict.stdout).systemMessage, /was not checked/);
   }
 });
 
