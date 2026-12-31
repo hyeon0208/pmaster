@@ -27,7 +27,7 @@
 | `service-wiki/intent.md` | 81-86 | 범위 밖 | `docs/wiki/decisions/service-wiki.md`의 "큰 방향 (hyeonjun)" 표와 그 아래 "하지 않기로 한 것" |
 | `service-wiki/intent.md` | 87-93 | 용어 셋 | `docs/wiki/architecture/service-wiki.md`의 "문서의 자리"(위키 페이지, 원본), `docs/wiki/architecture/wiki-check.md`의 "낡았을 수 있는 페이지" |
 | `service-wiki/intent.md` | 94-96 | 지우는 것 | `docs/wiki/architecture/wiki-filing.md`의 "끝난 기획서를 옮기기". 주제 문서와 기능 목록은 이미 옮겨짐: `docs/wiki/features/built-features.md`, `docs/wiki/architecture/claude-code-behavior.md` |
-| `service-wiki/intent.md` | 97 | 남기는 것, 끝날 때까지 남기는 기획서 | `docs/wiki/architecture/wiki-filing.md`의 "끝난 기획서를 옮기기". 남은 셋은 `TASKS.md`의 T-265에 있음 |
+| `service-wiki/intent.md` | 97 | 남기는 것, 끝날 때까지 남기는 기획서 | `docs/wiki/architecture/wiki-filing.md`의 "끝난 기획서를 옮기기". 남은 셋은 `TASKS.md`의 T-267에 있음 |
 | `service-wiki/intent.md` | 98-99 | 순서와 읽기 강제가 먼저라는 조건 | `docs/wiki/architecture/wiki-filing.md`의 "끝난 기획서를 옮기기". 읽기 강제는 이미 위키를 읽음(`docs/wiki/architecture/docs-guard.md`) |
 | `service-wiki/intent.md` | 100 | 같은 문서를 고치는 작업 뒤에 옮기기 | `docs/wiki/architecture/wiki-filing.md`의 "끝난 기획서를 옮기기", `docs/wiki/lessons/service-wiki.md`의 "겪은 일". 작업 번호의 차례는 그때의 순서임 |
 | `service-wiki/intent.md` | 101 | 열린 작업의 files 고치기 | `docs/wiki/architecture/wiki-filing.md`의 "끝난 기획서를 옮기기" |
@@ -382,7 +382,7 @@
 | `wiki-finished-plans/intent.md` | 39 | 기록이 가리키는 수 | `docs/wiki/architecture/wiki-filing.md`의 "끝난 기획서를 옮기기". 이 수는 이미 있음: `docs/wiki/lessons/guard.md` |
 | `wiki-finished-plans/intent.md` | 40-41 | 고칠 결정 기록의 줄 | 옮기지 않음: 이미 고침: `docs/adr/0062` |
 | `wiki-finished-plans/intent.md` | 42-59 | 나눈 표 | `docs/wiki/decisions/service-wiki.md`의 "옛 문서와 기획서를 옮기기 (T-137, T-142, T-143, T-243~T-252, AI)", `docs/wiki/lessons/service-wiki.md`의 "대조가 찾은 것". 기능마다 어느 작업이 옮겼는지는 `scripts/test/wiki-finished-plans.test.mjs`의 `PIECES`에 있음 |
-| `wiki-finished-plans/intent.md` | 60-61 | 빼 둔 기획서, 마지막에 옮기는 것 | `docs/wiki/lessons/service-wiki.md`의 "옮길 때". 아직 남은 셋은 `TASKS.md`의 T-265에 적음 |
+| `wiki-finished-plans/intent.md` | 60-61 | 빼 둔 기획서, 마지막에 옮기는 것 | `docs/wiki/lessons/service-wiki.md`의 "옮길 때". 아직 남은 셋은 `TASKS.md`의 T-267에 적음 |
 | `wiki-finished-plans/intent.md` | 62 | acceptance.json을 고치려는 작업 | `docs/wiki/architecture/wiki-filing.md`의 "끝난 기획서를 옮기기"(그 파일은 늘 남김) |
 | `wiki-finished-plans/intent.md` | 63-64 | 그 밖의 파일 | `docs/wiki/architecture/wiki-filing.md`의 "끝난 기획서를 옮기기" |
 | `wiki-finished-plans/intent.md` | 65-73 | 나머지 작업이 따를 방법 | `docs/wiki/architecture/wiki-filing.md`의 "끝난 기획서를 옮기기" |
@@ -410,7 +410,7 @@
 | `wiki-finished-plans/cross-review.md` | 49 | 끝나지 않은 작업이 쓰는 기능 | `docs/wiki/architecture/wiki-filing.md`의 "끝난 기획서를 옮기기" |
 | `wiki-finished-plans/cross-review.md` | 50 | 원본을 두는 대안 | `docs/wiki/decisions/service-wiki.md`의 "옛 문서와 기획서를 옮기기 (T-137, T-142, T-143, T-243~T-252, AI)" |
 | `wiki-finished-plans/cross-review.md` | 51-53 | 크기, 두 주제, 빠진 파일 | `docs/wiki/architecture/wiki-filing.md`의 "끝난 기획서를 옮기기", `docs/wiki/decisions/service-wiki.md`의 "옛 문서와 기획서를 옮기기 (T-137, T-142, T-143, T-243~T-252, AI)" |
-| `wiki-finished-plans/cross-review.md` | 54 | readable-code는 T-108 뒤 | 옮기지 않음: 아직 남은 작업이라 `TASKS.md`의 T-265에 적음 |
+| `wiki-finished-plans/cross-review.md` | 54 | readable-code는 T-108 뒤 | 옮기지 않음: 아직 남은 작업이라 `TASKS.md`의 T-267에 적음 |
 | `wiki-finished-plans/cross-review.md` | 55-56 | 빈틈의 꼴, 한 줄로 덮는 기록 | `docs/wiki/architecture/wiki-filing.md`의 "끝난 기획서를 옮기기" |
 | `wiki-finished-plans/cross-review.md` | 57-60 | T-023, 결정 기록, 가리키는 수 | 옮기지 않음: 이미 고침: `docs/wiki/decisions/guard.md`, `docs/wiki/lessons/guard.md`, `docs/adr/0062` |
 | `wiki-finished-plans/cross-review.md` | 61-68 | 새 출발의 결정 | `docs/wiki/decisions/service-wiki.md`의 "옛 문서와 기획서를 옮기기 (T-137, T-142, T-143, T-243~T-252, AI)" |
