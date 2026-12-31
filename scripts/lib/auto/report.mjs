@@ -66,6 +66,19 @@ const secret = (t, f) => f.perspective === "security" && (t.status !== "merged" 
 // fixed, and it does not stop a merge.
 const mayBeOpen = (t) => (t.findings ?? []).some((f) => f.perspective === "security" && (f.severity === "critical" ? !f.closed : !f.fixedIn));
 
+// What the run cost by its Claude sessions, in one line (Runner.noteCost), or none when no amount is known. A public issue has no
+// amounts: that cannot be taken back, and nobody decided it (T-264).
+function costLine(run, w, publicRepo) {
+  const all = Object.values(run.cost ?? {});
+  const of = (id) => all.filter((c) => c.of === id).reduce((sum, c) => sum + c.usd, 0);
+  const total = all.reduce((sum, c) => sum + c.usd, 0);
+  if (!total) return null;
+  if (publicRepo) return w.costLocal;
+  const usd = (n) => `$${n.toFixed(2)}`;
+  const parts = [...(run.tasks ?? []).map((t) => [t.id, of(t.id)]), [finalName(w), of("final")]].filter(([, n]) => n);
+  return w.cost(usd(total), parts.map(([name, n]) => `${cell(name)} ${usd(n)}`).join(" · "), all.filter((c) => c.unsure).length);
+}
+
 // noNames: without the names of failed checks and tests. undo: the end of the body, which says how to undo a merge ("": nothing was).
 export function buildReport(run, { repo, now = new Date().toISOString(), publicRepo = false, final = null, noNames = false } = {}) {
   const w = textOf(run.lang).report;
@@ -114,6 +127,8 @@ export function buildReport(run, { repo, now = new Date().toISOString(), publicR
   const L = [];
   L.push(`# ${title}`, "");
   L.push(`${w.counts(merged.length, failCount, unverified.length, minors.length)}        ${duration(run.startedAt, run.endedAt ?? now, run.lang)} (${hm(run.startedAt)}~${run.endedAt ? hm(run.endedAt) : w.going})`, "");
+  const cost = costLine(run, w, publicRepo);
+  if (cost) L.push(cost, "");
   L.push(w.state(run.status === "done" ? (held.length || skipped.length ? w.unfinishedHeld(held.length + skipped.length) : final?.failed ? w.unfinishedFinal : tasks.some((t) => openOnMain(t).length) ? w.unfinishedOpen : tasks.some(failedOnMain) ? w.unfinishedCi : run.mergedAfterFinal?.length ? w.unfinishedAfterFinal : w.complete) : run.status === "running" ? w.going : run.status === "stopped" ? w.stopped(run.stopReason) : w.failed(run.error ?? "")), "");
   const top = L.splice(0); // the to-dos come next, and are known when the problems are
   L.push(w.table, "|---|---|---|---|---|");

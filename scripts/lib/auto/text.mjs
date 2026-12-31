@@ -236,6 +236,8 @@ export const TEXT = {
     report: {
       duration: (h, m) => (h ? `${h}시간 ${m}분` : `${m}분`),
       title: (date, done, failed, going) => `자율 작업 보고서 ${date}: ${done}개 완료${failed ? `, ${failed}개 실패` : ""}${going ? " (진행 중)" : ""}`,
+      cost: (total, parts, unsure) => `비용(추정): 약 ${total} (${parts}). 정가로 셈한 값이고 바깥 모델과 결정 의견은 들지 않음${unsure ? `. 금액을 다 알지 못하는 세션 ${unsure}개` : ""}`,
+      costLocal: "비용(추정): 금액은 이 컴퓨터의 보고서에 있음",
       counts: (done, failed, unverified, minors) => `완료 ${done} · 실패 ${failed} · 확인 못 함 ${unverified} · 작은 지적 ${minors}`,
       going: "진행 중",
       state: (s) => `상태: ${s}`,
@@ -735,6 +737,8 @@ export const TEXT = {
     report: {
       duration: (h, m) => (h ? `${h} h ${m} min` : `${m} min`),
       title: (date, done, failed, going) => `Autonomous work report ${date}: ${done} done${failed ? `, ${failed} failed` : ""}${going ? " (in progress)" : ""}`,
+      cost: (total, parts, unsure) => `Cost (estimate): about ${total} (${parts}). At list prices, without outside models and the opinions for decisions${unsure ? `. The cost of ${unsure} session(s) is not fully known` : ""}`,
+      costLocal: "Cost (estimate): the amounts are in the report on this computer",
       counts: (done, failed, unverified, minors) => `Done ${done} · Failed ${failed} · Not checked ${unverified} · Small findings ${minors}`,
       going: "in progress",
       state: (s) => `Status: ${s}`,
@@ -1234,6 +1238,8 @@ export const TEXT = {
     report: {
       duration: (h, m) => (h ? `${h} 小时 ${m} 分钟` : `${m} 分钟`),
       title: (date, done, failed, going) => `自主工作报告 ${date}：完成 ${done} 个${failed ? `，失败 ${failed} 个` : ""}${going ? "（进行中）" : ""}`,
+      cost: (total, parts, unsure) => `费用（估算）：约 ${total}（${parts}）。按标价计算，不含外部模型和用于决定的意见${unsure ? `。有 ${unsure} 个会话的费用不完全清楚` : ""}`,
+      costLocal: "费用（估算）：金额在本机的报告中",
       counts: (done, failed, unverified, minors) => `完成 ${done} · 失败 ${failed} · 未确认 ${unverified} · 小意见 ${minors}`,
       going: "进行中",
       state: (s) => `状态：${s}`,

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The report of `/pmx-auto` now says what the run cost**, in one line above your to-dos: the total, each task and the final check. It is an estimate at list prices, not a bill, and leaves out outside models. Until now the amount kept in the run's records was several times too high, because a session that was continued was added again with its whole total.
+  - Reviewers count too. When a session was cut off or failed and its full amount may not be known, the line says how many.
+  - **In a public repository the issue has no amounts**; they are only in the report on your computer (`.pmaster/auto/<date>/report.md`).
+  - It needs Claude Code 2.1.277 or later. An older one reports less for continued sessions, so the total is too low.
 - **Autonomous work no longer drops its tasks when your Claude login ends.** It tries once more after a minute, then stops and tells you. Log in again and type `/pmx-auto resume`: it goes on where it was. It is the same when Claude refuses the account (payment, a hold, the organization). Until now each task was held after three failures within seconds, and the run ended so that it could not be resumed.
   - When Claude is overloaded or the network is down, it rests and goes on with the same session, 1 minute at first and up to 30. After about 3 hours it stops the same way. If other sessions still get answers, only the failing task is put on hold.
   - Reviewers do the same. A review that could not reach Claude no longer goes back to the leader as something to fix, and the rests do not count toward a task's 4 hours.

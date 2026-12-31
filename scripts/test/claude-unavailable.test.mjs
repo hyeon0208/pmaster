@@ -248,6 +248,20 @@ test("overload-rests: an overload or a dead network is rested out, longer each t
   }));
 });
 
+test("overload-rests: a rest is told as waiting from its start, also while it is being logged", async () => {
+  const dir = tempDir("cun-slow-");
+  exe(path.join(dir, "claude"), `#!/bin/bash
+cat > /dev/null; echo >> "${dir}/calls"
+[ "$(grep -c "" "${dir}/calls")" = 5 ] && { echo '{"type":"result","subtype":"success","is_error":false,"result":"DONE","session_id":"s"}'; exit; }
+echo '{"type":"result","subtype":"success","is_error":true,"terminal_reason":"api_error","api_error_status":529,"result":"API Error: 529 Overloaded","session_id":"s"}'; exit 1
+`);
+  let now = 0;
+  const r = await claude.runWithLimits({ cwd: dir, bin: path.join(dir, "claude"), prompt: "p" }, { now: () => now, wait: async (ms) => { now += ms; }, log: (e) => { if (e.event === "rest") now += 5000; } });
+  assert.equal(r.ok, true);
+  assert.equal(now, (1 + 2 + 5 + 10) * 60_000, "writing the log does not make a rest longer");
+  assert.equal(r.waitedMs, now);
+});
+
 test("overload-rests: a person's stop during a rest starts nothing again", async () => {
   const p = project(["T-1"], "overload", { minute: 2000 });
   const over = start(p);

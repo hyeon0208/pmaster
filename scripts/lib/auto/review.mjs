@@ -340,7 +340,7 @@ const withIds = (answer, seat, round) => ({
 // tools: the folder whose settings say which outside models there are, when it is not root.
 // ctx: { runDir, sha, round, worktreeAt(sha, seat) -> path or null (the run was stopped, or problem says why it could not be made), root, checkout (one of the person's: git lists the others there), settings, words, acceptance, diff, missing, outside, withheld, open, decisions, model, run,
 // shouldStop() -> true once the run was stopped: a Claude session is cut then, an outside model's answer is waited for,
-// heard, claudeLost, log: what the runner is told about Claude (Runner.claudeFor) }. Sets ctx.problem, and ctx.waitedMs: the
+// heard, claudeLost, log, noteCost: what the runner is told about Claude (Runner.claudeFor) }. Sets ctx.problem, and ctx.waitedMs: the
 // longest that one seat waited for a usage limit or rested.
 export async function reviewCommit(ctx, seats) {
   const withheld = seats.some((s) => s.kind === "external") ? ctx.withheld : [];
@@ -397,14 +397,14 @@ export async function reviewCommit(ctx, seats) {
       shouldStop,
       onData: ctx.heard && byLine(ctx.heard),
       resumeNote: TIME_LIMIT,
-    }, { shouldStop, log: (e) => e.event !== "leftovers" && ctx.log?.(e) }); // those are kept with the review
+    }, { shouldStop, noteCost: ctx.noteCost, log: (e) => e.event !== "leftovers" && ctx.log?.(e) }); // those are kept with the review
     ctx.waitedMs = Math.max(ctx.waitedMs ?? 0, r.waitedMs ?? 0);
     if (r.gaveUp) ctx.problem = ctx.claudeLost?.(r.gaveUp) ?? ctx.problem;
     const { answer, problem, blocks, refused: calls } = judgeAnswer(r.structured, r);
     if (calls) return refused({ noAnswer: "blocked", error: problem, toolBlocks: distinctBlocks(calls), session: sessionEnd(r), ...(r.leftovers && { leftovers: r.leftovers }) }, blocks);
     if (problem) return refused({ noAnswer: r.ok ? "empty" : ["timeout", "stopped"].includes(r.cut) ? r.cut : "failed", error: problem, session: sessionEnd(r), ...(r.leftovers && { leftovers: r.leftovers }) }, blocks);
     const counted = withIds(answer, seat, ctx.round);
-    return { ...base, ok: true, ...counted, ...withOutsideBlocks(counted), cost: r.cost, ...(r.leftovers && { leftovers: r.leftovers }), ...(!r.ok && { session: sessionEnd(r) }) };
+    return { ...base, ok: true, ...counted, ...withOutsideBlocks(counted), ...(r.leftovers && { leftovers: r.leftovers }), ...(!r.ok && { session: sessionEnd(r) }) };
   };
   // Kept at once and down to the disk, not when all have answered (up to an hour later): when the computer goes off in
   // between, a resume finds a critical finding only in this file (unkeptReviews). Written in place, not renamed from a

@@ -196,7 +196,7 @@ export function parseStream(text, { cwd = null } = {}) {
     if (l.type === "result") {
       out.result = l;
       out.denials = l.permission_denials ?? [];
-      out.cost = l.total_cost_usd ?? 0;
+      out.cost = l.total_cost_usd || out.cost; // a crash may end with a result that says 0
       for (const d of out.denials) if (!seen.has(d.tool_use_id)) out.blocks.push(blockEntry(d.tool_name, d.tool_input, "permission denied", cwd));
       out.leaderBlocked = blockedReason(l.result);
     }
@@ -336,14 +336,15 @@ const MINUTE_MS = Number(process.env.PMX_AUTO_REST_MS || 60_000); // shorter in 
 // Runs, and on a five-hour limit waits until it resets (plus a minute) and resumes the same session. When Claude cannot be
 // reached it rests and resumes it too; when only a person can help it does so once, after a minute (sessions that renew the
 // login at the same time can fail once), and again only if the session got an answer in between. gaveUp: none of that
-// helped: { trouble, since: when the last rest began }. The time spent waiting is returned so the per-task time limit can
-// leave it out (intent 5). shouldStop() ends the wait early. looks are those of the whole session: what it saw or was
-// refused before the wait counts too.
-export async function runWithLimits(opts, { now = () => Date.now(), wait = sleep, shouldStop = () => false, log = () => {} } = {}) {
+// helped: { trouble, since: when the last rest began }. The time spent waiting, from when a wait began, is returned so the
+// per-task time limit can leave it out (intent 5). shouldStop() ends the wait early. looks are those of the whole session:
+// what it saw or was refused before the wait counts too. noteCost(result) is told every call, also those before a wait.
+export async function runWithLimits(opts, { now = () => Date.now(), wait = sleep, shouldStop = () => false, log = () => {}, noteCost = () => {} } = {}) {
   let waited = 0;
   const looks = { ran: 0, refused: [] };
   const run = async (o) => {
     const res = await runClaude(o);
+    noteCost(res);
     looks.ran += res.looks.ran;
     looks.refused.push(...res.looks.refused);
     if (res.leftovers) log({ event: "leftovers", ...res.leftovers });
@@ -354,27 +355,25 @@ export async function runWithLimits(opts, { now = () => Date.now(), wait = sleep
   let refused = 0; // failures that only a person can end, since the session's last answer
   let since = null;
   while ((r.limit?.type === "five_hour" || r.trouble) && !shouldStop()) {
+    const from = now();
     let until;
     let why;
     if (r.trouble) {
       const byPerson = r.trouble !== "down";
       refused = (r.answered ? 0 : refused) + (byPerson ? 1 : 0);
       if (refused > 1 || rests === REST_MINUTES.length) return { ...r, looks, waitedMs: waited, gaveUp: { trouble: r.trouble, since } };
-      since = now();
+      since = from;
       until = since + (byPerson ? 1 : REST_MINUTES[rests]) * MINUTE_MS;
       rests += 1;
       why = "Claude could not be reached for a while";
       log({ event: "rest", trouble: r.trouble, until: new Date(until).toISOString() });
     } else {
-      until = r.limit.resetsAt ? r.limit.resetsAt * 1000 + 60_000 : now() + 30 * 60_000;
+      until = r.limit.resetsAt ? r.limit.resetsAt * 1000 + 60_000 : from + 30 * 60_000;
       why = "the usage limit has reset";
       log({ event: "limit-wait", until: new Date(until).toISOString() });
     }
-    while (now() < until && !shouldStop()) {
-      const step = Math.min(60_000, until - now());
-      await wait(step);
-      waited += step;
-    }
+    while (now() < until && !shouldStop()) await wait(Math.min(60_000, until - now()));
+    waited += now() - from;
     if (shouldStop()) break;
     const resume = r.sessionId ?? opts.resume;
     const prompt = resume ? `Continue where you stopped (${why}).${opts.resumeNote ? ` ${opts.resumeNote}` : ""}` : opts.prompt; // a new session knows nothing of it
