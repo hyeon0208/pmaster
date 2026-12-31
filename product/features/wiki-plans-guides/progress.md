@@ -16,3 +16,4 @@ T-249: 끝난 기획서 옮기기, 디자인, 기획, 전문 지침.
 - 2026-12-31 risky: 문서를 읽게 하는 hook의 규칙을 고침
 - 2026-12-31 review: plan 1 reviewers, 5 findings (5 fixed)
 - 2026-12-31 approved: intent and acceptance (3 items) by 자율 작업 (기획 검토로 고친 intent. 완료 기준은 그대로)
+- 2026-12-31 compare: 6eb4f2fb 원본 20개를 만들지 않은 검토자 2명이 나눠 줄마다 새 페이지, 코드, 결정 기록과 대조함. 첫 대조에서 찾은 것: 빠짐 13, 틀림 12, 고치지 않은 빈틈의 꼴 0. 고친 뒤 다시 봄: 빠짐 0, 틀림 2. 그것도 고친 뒤 마지막 결과: missing 0, wrong 0, open gaps shown 0
