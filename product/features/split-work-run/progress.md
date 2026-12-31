@@ -59,3 +59,18 @@ T-106: 실행기가 겹치지 않는 조각을 동시에 만들고 차례로 머
 - 2026-12-24 검증: `files`가 있는 열린 작업 42개의 861짝 가운데 겹치는 짝이 775에서 457로 줄고, 함께 돌 수 있는 짝은 86에서 404로 늘음. `scripts/pmx-session plan`의 차례는 T-128을 뺀 41개로 34에서 23으로 줄음. 자율 작업을 고치는 작업들은 `auto/main.mjs`를 나누는 T-131 전까지 서로 겹침
 - 2026-12-24 self-correct: nothing due
 - 2026-12-24 re-review: CLEAR (content:ac8233b58ae3)
+- 2026-12-31 task: T-241 (feature)
+- 2026-12-31 reviewers: default (by pmx-run)
+- 2026-12-31 note: T-094의 ①②④와 T-121의 ②도 이 브랜치에서 함께 함. 기록은 여기에 모음
+- 2026-12-31 approval: 결정 2·3·4의 방향과, `split-work-run`, `tasks-md-conflict`, `resume-criteria`, `resume-record`의 바뀐 완료 기준 문장 (hyeonjun, 전후 문장을 보고 패치를 직접 적용함). verify 명령은 바뀌지 않음
+- 2026-12-31 decision: 리더가 충돌을 풀었으면 패치가 같아도 다시 검토함 — 뺀 두 파일에 리더가 한 일을 아무도 확인하지 않음. 1회차 검토가 검토받지 않은 코드가 머지되는 것을 재현함 (by Claude, 승인한 글에 있음)
+- 2026-12-31 검증: 관련 테스트 파일의 테스트 모두 통과, check:docs, check:config 통과. scripts/verify와 전체 테스트는 PR의 CI가 돌림
+- 2026-12-31 검토 1회차(검토자 2명): 치명적인 것 없음. 중요한 것 하나 — guard가 오류로 끝난 때까지 막아, guard가 읽는 파일에 충돌이 생기면 고칠 명령까지 막힘 — 을 시간 초과만 막게 고침. 작은 것: 먼저 머지된 때의 테스트, T-121을 앞으로 정한다고 적은 곳, Codex의 시간 초과, 완료 기준에 빠진 예외를 고침
+- 2026-12-31 남긴 것: pmaster의 새 버전이 hook의 `onFailure`를 빼거나 `timeout`을 줄여도 업데이트가 약해지는 변경으로 세지 않음. 거꾸로 이번처럼 명령이 길어지면 hook이 빠졌다고 한 번 잘못 알림(CHANGELOG에 적음)(`scripts/lib/install/update.mjs`의 `hookCommands`는 이벤트, matcher, 명령만 견줌)
+- 2026-12-31 확인 못 함: guard가 실제 창에서 10초를 넘겼을 때 막는지, Claude Code 2.1.295보다 낮은 버전이 `onFailure`를 어떻게 다루는지
+- 2026-12-31 확인 못 함: 실제 밤샘 실행에서 검토를 다시 받지 않고 머지되는지
+- 2026-12-31 approval: 검토 뒤에 바꾼 둘 — guard는 시간을 넘길 때만 막고 고장 나면 알리고 지나감, `one-merge`에 "그 사이에 리더가 일했으면 검토도 다시 받는다"는 예외를 더함 (hyeonjun, 설명과 전후 문장을 보고 패치를 직접 적용함)
+- 2026-12-31 wiki: docs/wiki/architecture/autonomous-merge-gate.md, docs/wiki/architecture/autonomous-resume.md, docs/wiki/architecture/guard-commands.md, docs/wiki/policy/autonomous-merge.md, docs/adr/0070-a-guard-out-of-time-blocks.md, docs/adr/0071-same-patch-is-not-reviewed-again.md
+- 2026-12-31 review: code 2 reviewers, 8 findings (6 fixed)
+- 2026-12-31 self-correct: nothing due
+- 2026-12-31 re-review: CLEAR (content:20d56e7ce8c6)

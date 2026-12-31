@@ -218,11 +218,10 @@ async function newestMain(root, ms = 0) {
 }
 
 // main, the tasks' pushed branches and the run's record (record.mjs) as origin itself names them. When origin cannot be
-// read: null for a run none of whose tasks has begun, else it throws, and a person can resume again.
+// read it throws, also when no task has begun (T-094): nobody could check the frozen copy then. A person can resume again.
 function askOrigin(root, run) {
   const ask = withOrigin(root);
   const fail = (err) => {
-    if (!openTasks(root, run).length) return null;
     throw new Error(`origin could not be read, so the run record was not checked (${err.split("\n")[0] || "no answer"}). Type /pmx-auto resume again`);
   };
   const r = ask("ls-remote", "origin", "refs/heads/main", `refs/heads/auto/${run.id}/*`, recordRef(run.id));
@@ -241,7 +240,7 @@ function askOrigin(root, run) {
 
 // What a resume goes on from (resume-record): the state the runner itself kept last, with the frozen copy it started
 // with. run.json (found) only says which run it is and what is on hold. Throws when either cannot be told, before anything has changed.
-// unread: origin could not be read and no task has begun, so run.json is all there is (the runner then pushes nothing).
+// It throws when origin cannot be read too, so unread is never true now; what still handles it goes with T-265.
 function resumeState(root, dir) {
   const p = paths(dir);
   const found = readJson(p.run);
@@ -1169,7 +1168,7 @@ class Runner {
     const later = (when) => Date.parse(when) > Date.parse(view.mergedAt);
     const byThen = {
       ci: foreign ? null : readCi(gh, this.origin, this.run.repo, sha, this.run.mainChecks, later),
-      reviewers: reviewersOn(Object.values(this.answers).filter((x) => !later(x.answeredAt)), sha),
+      reviewers: reviewersOn(Object.values(this.answers).filter((x) => !later(x.answeredAt)), task.reviewedAt?.[sha] ?? sha),
     };
     const early = {
       pr: task.pr, url: task.prUrl, sha, mergeCommit: view.mergeCommit?.oid, ...(elsewhere(view) && { base: view.baseRefName }), ...(foreign && { foreign }), ...(sha !== at && { at }),
@@ -1287,7 +1286,7 @@ class Runner {
     if (!early) return [];
     const before = task.shas.slice(0, until ?? early.seen);
     const answers = Object.values(this.answers).filter((x) => task.shas.includes(x.sha)).map((x) => (before.includes(x.sha) ? x : { ...x, findings: [] }));
-    return openElsewhere(openCriticals(answers, early.sha), []);
+    return openElsewhere(openCriticals(answers, task.reviewedAt?.[early.sha] ?? early.sha), []);
   }
 
   // What the leader is told when it goes on after an early merge: it may never have heard what the reviewers and CI said.

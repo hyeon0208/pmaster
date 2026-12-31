@@ -6,8 +6,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PROJECT_DIR}/scripts/lib/guard.mjs\"",
-            "timeout": 10
+            "command": "node \"${CLAUDE_PROJECT_DIR}/scripts/lib/guard.mjs\" || { [ $? -eq 2 ] && exit 2; echo '{\"systemMessage\":\"pmaster: the guard hook crashed, so this call was not checked. Repair scripts/lib/guard.mjs or a file it imports.\"}'; }",
+            "timeout": 10,
+            "onFailure": "block"
           }
         ]
       },

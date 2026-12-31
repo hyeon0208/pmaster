@@ -822,14 +822,31 @@ test("early-merge-report: a finding stays open on main when other commits were m
 const mergedAfterRebase = (more) => night({ ...more, verify: `[ -f "$FAKE/first" ] && [ ! -f "$FAKE/pr-1.json" ] && ${MERGE_FIRST}` });
 
 test("early-merge-report: a finding on the rebased commits stays open on main when the earlier ones were merged", async () => {
-  const one = ({ n, commit }) => n === 1 && commit({ [CRITERIA]: criteria("d"), "a.js": lines("first") });
+  const one = ({ n, commit }) => n === 1 && commit({ [CRITERIA]: criteria("d"), "a.js": lines("first"), "payment/a.js": lines("risky, so it is reviewed again") });
   const x = await mergedAfterRebase({ leader: one, reviews: [REMEMBER + mainMoves("moved.js"), "found=security\n"] });
   tellsOpen(x);
   assert.notEqual(x.task.mergedEarly[0].sha, x.task.shas.at(-1), "it was found on a later commit");
 });
 
+test("early-merge-report: what was closed before a rebase that changed nothing is closed on main too when a person merges the rebased commit first", async () => {
+  // Just before the runner merges it, a person adds a commit to the branch and merges that.
+  const personFirst = `G="git --git-dir=$FAKE/o.git -c user.name=p -c user.email=p@p"; b="refs/heads/$(cat "$FAKE/pr-1")"
+[ "$4" = --undo ] || [ -f "$FAKE/pr-1.json" ] || { $G update-ref "$b" "$($G commit-tree "$b^{tree}" -p "$b" -m more)"; node "${bin}/merge-pr.mjs" 1 squash "$($G rev-parse "$b")"; }\n`;
+  const x = await night({ leader: firstThenFix, reviews: [FOUND, REMEMBER + mainMoves("moved.js")], ready: personFirst });
+  assert.equal(x.task.status, "merged", x.task.heldReason);
+  assert.deepEqual(x.log.filter((e) => e.event === "review-kept").map((e) => [e.head, e.reviewed]), [[x.task.shas.at(-1), x.read("first")]], "control: not reviewed again");
+  const [early] = x.task.mergedEarly;
+  assert.equal(early.sha, x.task.shas.at(-1), "control: the runner's commit in what the person merged is the rebased one");
+  assert.equal(early.byThen.reviewers, 1);
+  assert.ok(!x.body.includes(EN.earlyOpen) && x.body.includes(`THE-PROBLEM${EN.closed}`), x.body);
+  assert.equal(x.prompts.length, 2, "nothing is left to fix");
+});
+
 test("early-merge-keeps-fixes: only the fix goes out also when the branch was rebased before the merge was noticed", async () => {
-  const later = await mergedAfterRebase({ leader: ({ n, commit }) => firstThenFix({ n, commit }), reviews: [REMEMBER + mainMoves("moved.js"), FOUND] });
+  const later = await mergedAfterRebase({ leader: ({ n, commit }) => {
+    firstThenFix({ n, commit });
+    if (n === 1) commit({ "payment/a.js": lines("risky, so it is reviewed again") });
+  }, reviews: [REMEMBER + mainMoves("moved.js"), FOUND] });
   assert.equal(later.task.status, "merged", later.task.heldReason);
   assert.equal(later.onMain("a.js"), lines("fixed").trim());
   assert.deepEqual(later.changed(2), ["a.js"]);

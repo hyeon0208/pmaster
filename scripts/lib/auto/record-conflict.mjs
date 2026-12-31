@@ -135,6 +135,7 @@ const RECORDS = {
   "TASKS.md": { merge: mergeTaskLines, check: taskProblem },
   "CHANGELOG.md": { merge: mergeEntries, check: addedProblem },
 };
+export const RECORD_FILES = Object.keys(RECORDS);
 const isPlainText = (text) => !/[\r\0\uFFFD]/.test(text); // else it would not be written back as it was
 
 // Resolves the commit that a rebase in wt stands at. Returns the problem, or null.

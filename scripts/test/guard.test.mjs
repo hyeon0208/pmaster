@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { frozenSettings } from "../lib/auto/freeze.mjs";
 import { checkBash, codeownersText, decide, parse } from "../lib/guard.mjs";
 import { assertCpuUnder } from "./cpu-time.mjs";
 import { tempDir } from "./temp-dir.mjs";
@@ -582,6 +583,25 @@ test("env-access-blocked: Read, Edit, Write, Grep and MCP paths to .env files ar
   const settings = JSON.parse(readFileSync(path.join(import.meta.dirname, "..", "..", ".claude", "settings.json"), "utf8"));
   const hook = settings.hooks.PreToolUse.find((h) => h.hooks.some((x) => x.command.includes("lib/guard.mjs")));
   for (const t of ["Read", "Grep", "Edit", "Bash"]) assert.ok(new RegExp(`^(?:${hook.matcher})$`).test(t), `guard matcher covers ${t}`);
+});
+
+test("a guard hook out of time blocks the call, and one that crashes only says so, in the project and in the frozen copy of autonomous work", () => {
+  const text = readFileSync(path.join(import.meta.dirname, "..", "..", ".claude", "settings.json"), "utf8");
+  const dir = tempDir("guard-hook-");
+  mkdirSync(path.join(dir, "scripts", "lib"), { recursive: true });
+  for (const s of [JSON.parse(text), frozenSettings(text, dir)]) {
+    const hook = s.hooks.PreToolUse.flatMap((g) => g.hooks).find((h) => h.command.includes("lib/guard.mjs"));
+    assert.equal(hook.onFailure, "block"); // Claude Code: also for a time limit, which no exit code tells
+    const run = (code) => {
+      writeFileSync(path.join(dir, "scripts", "lib", "guard.mjs"), code);
+      return spawnSync("sh", ["-c", hook.command], { encoding: "utf8", input: "{}", env: { ...process.env, CLAUDE_PROJECT_DIR: dir } });
+    };
+    const [passes, blocks, conflict] = ["", 'console.error("no"); process.exit(2);', "<<<<<<< HEAD\n"].map(run);
+    assert.deepEqual([passes.status, passes.stdout], [0, ""]);
+    assert.deepEqual([blocks.status, blocks.stdout, blocks.stderr], [2, "", "no\n"]);
+    assert.equal(conflict.status, 0, "nobody could repair it, or abort the merge, with every call blocked");
+    assert.match(JSON.parse(conflict.stdout).systemMessage, /was not checked/);
+  }
 });
 
 test("gitleaks-config-protected: .gitleaks.toml and .gitleaksignore are protected paths with CODEOWNERS lines", () => {

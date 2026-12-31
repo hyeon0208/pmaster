@@ -798,31 +798,31 @@ test("resume-record-refused: once origin refuses the record, nothing more is pus
   ]);
 });
 
-test("resume-record-refused: a run that went on without reading origin pushes nothing, also when origin is back", async () => {
+test("resume-record-refused: a run with no task begun is not resumed without origin, and goes on when origin is back", async () => {
   const p = project(["T-1"]);
   setStop(p.state, "person typed /pmx-auto stop");
   const x = await start(p);
   assert.equal(x.run.status, "stopped", "control: no task has begun");
   const away = `${p.origin}-away`;
-  p.leader(`[ -d "${away}" ] && mv "${away}" "${p.origin}"; ${WORK}`);
   renameSync(p.origin, away);
+  const before = p.run();
   const y = await resume(p);
-  assert.deepEqual([...new Set(y.sessions)], ["T-1"], "control: the approved behavior of resume-criteria");
-  assert.equal(p.branch("T-1"), "");
+  assert.deepEqual(y.sessions, []);
   assert.deepEqual(merges(p), []);
-  assert.equal(y.run.status, "stopped", y.log.slice(-1500));
-  assert.match(y.run.stopReason, /record/);
+  refused(p, y, before, /origin/);
+  renameSync(away, p.origin);
+  const z = await resume(p);
+  assert.deepEqual(states(z), { "T-1": "merged" }, z.error ?? z.log.slice(-1500));
 });
 
-test("resume-record-refused: a run that went on without reading origin never counts as done and removes nothing", async () => {
+test("resume-record-refused: without origin a run.json that says all is merged is not believed and nothing is removed", async () => {
   const p = await cutOff(["T-1", "T-2"]);
   p.record((r, t) => { t["T-1"].status = t["T-2"].status = "merged"; r.issueNumber = 4242; });
   const away = `${p.origin}-away`;
   renameSync(p.origin, away);
+  const before = p.run();
   const x = await resume(p);
-  assert.equal(x.run.status, "stopped", x.log.slice(-1500));
-  assert.match(x.run.stopReason, /record/);
-  assert.match(problems(p), /not checked/);
+  refused(p, x, before, /origin/);
   assert.doesNotMatch(p.read("gh"), /^issue edit 4242 /m, "an issue that only run.json names is not written to");
   renameSync(away, p.origin);
   const y = await resume(p);

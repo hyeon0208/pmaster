@@ -296,7 +296,7 @@ test("overlap-waits: a task waits for the one it depends on, starts when that is
 
 // ---------- one merge at a time ----------
 
-test("one-merge: while one task is being merged no other is judged, and the next one gets CI and a review on the new main", async () => {
+test("one-merge: while one task is being merged no other is judged, and the next one gets CI on the new main", async () => {
   const x = runnerFor(apart("T-1", "T-2"), ({ work }) => void work());
   const merge = x.r.merge.bind(x.r);
   let held = 0;
@@ -315,13 +315,78 @@ test("one-merge: while one task is being merged no other is judged, and the next
   assert.deepEqual(states(x), { "T-1": "merged", "T-2": "merged" });
   const [first, second] = x.run.merged;
   assert.equal(x.p.g("merge-base", first.sha, second.sha), first.sha);
-  assert.ok(x.events("reviews", second.task).some((e) => e.head === second.sha), "the merged commit itself was reviewed");
+  assert.deepEqual(x.events("review-kept", second.task).map((e) => [e.head, e.reviewed]), [[second.sha, x.events("reviews", second.task)[0].head]], "its change is the same, so what was said of it before counts");
   const order = x.read("order").trim().split("\n");
   assert.ok(order.indexOf(`ci ${second.sha}`) < order.indexOf(`merge ${second.sha}`) && order.includes(`ci ${second.sha}`));
   const { waitedMs, activeMs, startedAt } = x.task(second.task);
   assert.ok(waitedMs >= held - 50, "waiting is no working time");
   const untilAgain = Date.parse(x.events("main-moved", second.task)[0].at) - Date.parse(startedAt);
   assert.ok(activeMs <= untilAgain - waitedMs + 100, `the 4 hours of a task do not count it: ${activeMs} of ${untilAgain}, ${waitedMs} waited`);
+});
+
+// Both tasks are reviewed before the first is merged, so the second is brought onto a main that has moved. files(id): what each changes.
+async function movedAfterReview(files, onReviews = () => {}) {
+  const x = runnerFor(apart("T-1", "T-2"), ({ task, work }) => void work(files(task.id)), { p: project({ files: { "both.txt": Array.from({ length: 40 }, (_, i) => `line ${i}\n`).join("") } }) });
+  const log = x.r.log.bind(x.r);
+  x.r.log = (e) => { log(e); if (e.event === "reviews") onReviews(x, e); };
+  const merge = x.r.merge.bind(x.r);
+  x.r.merge = async (task, head) => {
+    if (!x.run.merged.length) await until("both are reviewed", () => ["T-1", "T-2"].every((id) => x.events("reviews", id).length));
+    return merge(task, head);
+  };
+  await x.go();
+  assert.deepEqual(states(x), { "T-1": "merged", "T-2": "merged" }, x.run.tasks.map((t) => t.heldReason).join());
+  const [, second] = x.run.merged;
+  assert.ok(x.events("main-moved", second.task).length, "control: main moved under it");
+  return { x, second, kept: x.events("review-kept", second.task), reviews: x.events("reviews", second.task) };
+}
+
+test("one-merge: a change that is not the same letter for letter after the rebase, or is risky work, is reviewed again", async () => {
+  const lines = (at) => Array.from({ length: 40 }, (_, i) => `line ${i}${i === at ? " changed" : ""}\n`).join("");
+  const cases = {
+    "another place of a file that main changed too": (id) => ({ "both.txt": lines(id === "T-1" ? 2 : 30) }),
+    "risky work": (id) => ({ [`payment/${id}.js`]: big(id) }),
+  };
+  for (const [name, files] of Object.entries(cases)) {
+    const { second, kept, reviews } = await movedAfterReview(files);
+    assert.deepEqual(kept, [], name);
+    assert.equal(reviews.at(-1).head, second.sha, `${name}: the merged commit itself was reviewed`);
+  }
+});
+
+test("one-merge: a task whose leader resolved a conflict is reviewed again, also when only the records differ then", async () => {
+  const x = runnerFor(apart("T-1", "T-2"), ({ task: { id }, n, wt, work }) => {
+    if (n > 1) gitIn(wt)("reset", "-q", "--hard", MAIN);
+    put(wt, "TASKS.md", `# Tasks as ${id} calls them\n`); // no rule resolves this
+    if (n === 1) return void work();
+    put(wt, `${id}.txt`, `${big(id)}1\n`); // what the first session wrote
+    put(wt, `product/features/${id}/acceptance.json`, JSON.stringify({ feature: id, items: [{ id: "a", description: "d", verify: "true" }] }));
+    gitIn(wt)("add", "-A");
+    gitIn(wt)("commit", "-qm", "again");
+  }, { p: project({ files: { "TASKS.md": "# Tasks\n" } }) });
+  const merge = x.r.merge.bind(x.r);
+  x.r.merge = async (task, head) => {
+    if (!x.run.merged.length) await until("both are reviewed", () => ["T-1", "T-2"].every((id) => x.events("reviews", id).length));
+    return merge(task, head);
+  };
+  await x.go();
+  assert.deepEqual(states(x), { "T-1": "merged", "T-2": "merged" }, x.run.tasks.map((t) => t.heldReason).join());
+  const [, second] = x.run.merged;
+  assert.equal(x.count(second.task), 2, "control: its leader resolved the conflict");
+  assert.deepEqual(x.events("review-kept"), []);
+  assert.equal(x.events("reviews", second.task).at(-1).head, second.sha);
+});
+
+test("one-merge: a critical finding closed before the rebase stays closed, and the report says which commit was read", async () => {
+  const raised = { id: "old-1", severity: "critical", title: "t", detail: "d" };
+  const { x, second, kept, reviews } = await movedAfterReview((id) => ({ [`${id}.txt`]: big(id) }), (x, { task, head }) => {
+    const by = { kind: "claude", ok: true, findings: [], resolved: [] };
+    x.r.reviews[task] = [{ ...by, reviewer: "a", seat: "a", sha: "a".repeat(40), round: 0, findings: [raised] }, { ...by, reviewer: "b", seat: "b", sha: head, round: 1, resolved: [{ id: raised.id, verdict: "fixed", reason: "ran it" }] }];
+  });
+  assert.equal(reviews.length, 1);
+  assert.equal(kept.length, 1);
+  assert.equal(x.count(second.task), 1, "its leader has nothing to fix");
+  for (const lang of LANGS) assert.ok(buildReport({ ...x.run, lang }, {}).body.includes(textOf(lang).report.reviewKept(reviews[0].head.slice(0, 12))), lang);
 });
 
 test("one-merge: the progress lines say that a task waits for its turn, in each language", () => {
@@ -392,6 +457,8 @@ test("one-merge: a task that conflicts with the one merged before it keeps its t
   });
   assert.deepEqual(x.run.merged.map((m) => m.task), ["T-1", "T-2", "T-3"]);
   assert.equal(x.count("T-2"), 2, "one conflict only");
+  assert.deepEqual(x.events("review-kept", "T-2"), [], "a leader worked on it since the review");
+  assert.equal(x.events("reviews", "T-2").at(-1).head, x.run.merged[1].sha);
 });
 
 test("one-merge: a conflict that takes a leader too long does not keep the others from being merged", async () => {
@@ -442,7 +509,7 @@ test("no-second-session: a task that conflicts with the one merged before it onl
   const onMain = (f) => spawnSync("git", ["--git-dir", x.p.origin, "show", `refs/heads/main:${f}`], { encoding: "utf8", env: plain }).stdout;
   assert.equal(onMain("TASKS.md").replace(/\n+/g, "\n"), `# Tasks\n## Planned\n## In Progress\n## Completed\n${line(second.task, "x")}${line(first.task, "x")}${line("T-0", "x")}`);
   assert.equal(onMain("CHANGELOG.md"), `# Changelog\n\n## Unreleased\n\n- Entry of ${second.task}.\n- Entry of ${first.task}.\n- Old.\n`);
-  assert.ok(x.events("reviews", second.task).some((e) => e.head === second.sha), "the merged commit itself was reviewed");
+  assert.deepEqual(x.events("review-kept", second.task).map((e) => e.head), [second.sha], "only the records differ, so it is not reviewed again");
   const order = x.read("order").trim().split("\n");
   assert.ok(order.includes(`ci ${second.sha}`) && order.indexOf(`ci ${second.sha}`) < order.indexOf(`merge ${second.sha}`), "and its CI was read");
   assert.deepEqual(x.events("records-resolved").map((e) => [e.task, e.head, e.files, e.tasks]), [[second.task, second.sha, ["CHANGELOG.md", "TASKS.md"], [second.task]]]);
