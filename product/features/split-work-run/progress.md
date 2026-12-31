@@ -73,3 +73,4 @@ T-106: 실행기가 겹치지 않는 조각을 동시에 만들고 차례로 머
 - 2026-12-31 wiki: docs/wiki/architecture/autonomous-merge-gate.md, docs/wiki/architecture/autonomous-resume.md, docs/wiki/architecture/guard-commands.md, docs/wiki/policy/autonomous-merge.md, docs/adr/0070-a-guard-out-of-time-blocks.md, docs/adr/0071-same-patch-is-not-reviewed-again.md
 - 2026-12-31 review: code 2 reviewers, 8 findings (6 fixed)
 - 2026-12-31 self-correct: nothing due
+- 2026-12-31 re-review: CLEAR (content:20d56e7ce8c6)
