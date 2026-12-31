@@ -71,11 +71,13 @@ Spring Boot 서버는 폴더 구조를 고른다. 고른 것이 서버 앱의 `s
 
 | 앱으로 보는 것 | 기준 |
 |---|---|
-| Next.js | `next` 의존성과 `app/`이나 `pages/`(`src/` 안도). 서버 코드가 있으면 `server` 역할도. 없으면 물음 |
-| React + Vite | `react`, `vite` 의존성과 `index.html`. `frontend/`는 의존성만으로 |
+| Next.js | `next` 의존성과 `app/`이나 `pages/`(`src/` 안도. 둘 다 있으면 Next.js처럼 맨 위 것만 보고 알림). 서버 코드가 있으면 `server` 역할도. 없으면 물음 |
+| React + Vite | `react`, `vite` 의존성과 `index.html`(Vite 앱의 시작 파일). 없으면 라이브러리일 수 있어 앱으로 적지 않고 묻는다. `frontend/`는 의존성만으로 |
 | Spring Boot | `src/main`에 `@SpringBootApplication`이 있는 모듈마다 하나. 없으면 플러그인을 켠 모듈, 그것도 없고 맨 위에 플러그인이 적혀 있으면 `backend/`. 라이브러리만 쓰는 모듈은 묻는다 |
 
-- 짐작하지 않고 `To check`에서 묻는 것: `start`나 `dev` 명령이 있는 다른 패키지, 다른 언어의 빌드 파일, 정체를 모르는 `frontend/`와 `backend/`, 목록에 쓸 수 없는 글자가 든 폴더의 앱. 찾은 앱이나 다른 모르는 폴더의 안에 있어도 묻는다(Flutter, React Native 같은 모바일 앱의 `android/`는 뺌). 사람이 고친 답 파일로 돌려도, 그 목록이 정하지 않은 것은 다시 묻는다.
+- 서버 코드는 Next.js가 서버에서만 돈다고 정한 것으로만 찾는다(`hasServerCode`): `route.*`, `proxy.*`, `middleware.*`, `pages/api/`, `'use server'`, `'use cache'`, `server-only`, `next/headers`, `getServerSideProps`, `getStaticProps`. `server/`, `db/` 같은 폴더 이름은 짐작이라 세지 않고, 페이지가 데이터베이스나 비밀 값을 직접 읽는지 묻는다. 맨 위 `app/`이나 `pages/` 때문에 Next.js가 무시하는 `src/app`, `src/pages`에서는 경로로 정해지는 것(`route.*`, `pages/api/`, `getServerSideProps`, `getStaticProps`)은 세지 않고 `'use server'`, `'use cache'`, `server-only`, `next/headers`는 센다: 앱이 그 코드를 가져다 쓸 수 있다.
+- `next` 의존성은 있는데 `app/`이나 `pages/`가 없는 패키지는 Next.js 앱인지 묻는다.
+- 그 밖에 짐작하지 않고 `To check`에서 묻는 것(`unknownFolders`): `start`나 `dev` 명령이 있는 다른 패키지, 다른 언어의 빌드 파일, 정체를 모르는 `frontend/`와 `backend/`, 목록에 쓸 수 없는 글자가 든 폴더의 앱. 찾은 앱이나 다른 모르는 폴더의 안에 있어도 묻는다(Flutter, React Native 같은 모바일 앱의 `android/`는 뺌). 사람이 고친 답 파일로 돌려도, 그 목록이 정하지 않은 것은 다시 묻는다.
 - 검사는 앱의 npm `check`, 없으면 `test`, Gradle 빌드마다 `./gradlew test` 하나다. 맨 위의 앱은 `paths`가 `"./"`(모든 파일)라 나중에 생긴 폴더도 본다. 이것은 다른 앱을 본 것으로 세지 않는다. 어느 앱에도 명령이 없으면 `checks: []`를 적어 기본 검사가 늘 실패하지 않게 하고, `scripts/verify`가 "검사 없는 앱"으로 매번 알린다.
 - 답 파일은 `apps`와 `frontend`, `backend`를 함께 받지 않는다. 스킬과 전문가 지침은 `apps`에서 계산한 두 값으로 고른다(`answers.mjs`의 `areaStacks`). 스택마다 다르지 않고 화면이나 서버가 하나라도 있는지만 보므로, 스택이 여럿이어도 빠지는 것이 없다. `apps`가 없는 옛 답 파일은 전처럼 `stack`을 적는다.
 - `pmaster.yml`은 역할과 상관없이 `package.json`이 있는 앱과 npm 검사가 도는 폴더마다 `npm ci`를 한다. 위 폴더의 `workspaces`에 들고 자기 lock이 없는 앱은 그 위 폴더에서 한다. Java는 Spring Boot 앱이나 Java가 필요한 검사가 있을 때만 설치한다. CODEOWNERS의 lint·구조 규칙 줄은 앱의 역할로 넣는다. `stack`으로 연결한 옛 프로젝트는 둘 다 전과 같다(`frontend/`, `backend/` 폴더로 정함).
@@ -90,6 +92,6 @@ Spring Boot 서버는 폴더 구조를 고른다. 고른 것이 서버 앱의 `s
 - 연결할 때 pnpm, yarn, Maven의 검사 명령은 만들지 않는다. `pmaster.yml`의 설치도 `npm ci`뿐이라 `package-lock.json`이 없는 앱은 `To check`에서 알린다.
 - `scripts/dev-up`은 화면 앱의 compose 서비스 이름이 폴더 이름과 같다고 본다. 서버 앱이 여럿이면 `gradlew`가 있는 첫 앱을 띄운다.
 
-왜: `docs/adr/0045`(역할 이름의 폴더와 목록), `0048`(`stack`과 함께 쓰지 않음), `0049`(디자인 폴더), `0058`(폴더 구조), `0060`(핵심과 연결 분리).
+왜: [새 프로젝트와 연결에 관한 결정](../decisions/projects.md), `docs/adr/0045`(역할 이름의 폴더와 목록), `0048`(`stack`과 함께 쓰지 않음), `0049`(디자인 폴더), `0058`(폴더 구조), `0060`(핵심과 연결 분리).
 
-원본: `product/features/app-folders/intent.md`, `product/features/app-folders-list/`, `product/features/app-folders-connect/`, `product/features/connect-missed-apps/`, `product/features/readable-code/`
+원본: 기획서와 검토 기록(커밋 914070dc) `product/features/app-folders/`, `product/features/app-folders-list/`, `product/features/app-folders-new/`, `product/features/app-folders-connect/`, `product/features/connect-missed-apps/`, `product/features/nextjs-adopt/`. 그 밖에 `product/features/readable-code/`

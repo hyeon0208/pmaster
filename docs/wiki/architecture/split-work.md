@@ -56,6 +56,7 @@ flowchart LR
 2. `scripts/worktree-deps`로 `node_modules`를 넣는다. 제한은 8분이다: Claude Code의 Bash 도구가 10분에 끊으므로 그 전에 끝나야 한다. 실패해도 창을 열고, 넘기는 글에 다시 하라고 적는다.
 3. 커밋하지 않은 기획 폴더가 있으면 새 폴더로 옮긴다. git이 아는 폴더인데 새 폴더에 없으면(기준 브랜치에 아직 없음) 옮기지 않고 알린다.
 4. 넘기는 글(`.pmaster/handoff.md`: 작업 줄, 폴더, 앱, 먼저 읽을 문서)을 쓰고 tmux, Herdr, cmux 가운데 지금 있는 터미널에 새 창을 연다. 안쪽 터미널인 tmux를 먼저 본다. 모르는 터미널이거나, `claude`가 없거나, `sessions.newTerminal`이 `false`면 칠 명령을 보여 준다. 창은 `claude`가 끝나도 남는다(`sessions.closeWhenDone`).
+   - 참고 문서의 폴더는 분야 이름이 아니라 그 앱의 스택으로 찾는다(`apps.mjs`의 `STACKS`). Next.js 앱은 서버만 고치는 작업에도 `docs/reference-code/frontend/nextjs/`를 알린다: 지침이 한 곳에만 있다. 같은 폴더는 한 번만 적고, 지침이 없는 스택은 말없이 뺀다.
 5. 연 기록은 작업마다 파일 하나(`.pmaster/sessions/<작업>.json`)다: 함께 여러 개를 열어도 서로의 기록을 고쳐 쓰지 않는다.
 
 새 창은 사람의 권한 설정을 그대로 쓴다. 권한 옵션을 더하지 않는다. 새 터미널을 더하려면 `scripts/lib/terminals/`에 파일 하나(`name`, `order`, `detect`, `open`)를 둔다.
@@ -90,4 +91,4 @@ flowchart LR
 
 왜 이렇게 했나: [git, 세션, 함께 만들기에 관한 결정](../decisions/autonomous-git.md).
 
-원본: `product/features/split-work/`의 기획서와 진행 기록(커밋 30693d4a)
+원본: `product/features/split-work/`의 기획서와 진행 기록(커밋 30693d4a), `product/features/nextjs-handoff/`의 기획서(커밋 914070dc)

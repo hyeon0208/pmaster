@@ -133,8 +133,8 @@ test("sst-guide: the guide names the way in for each case, and a route is not on
   assert.match(ways, /our (convention|choice)[^.]*not (a )?Next\.js rule/i);
   assert.match(ways, /check(s)? (the|its|their) input/);
   assert.match(ways, /service checks (the )?permission/);
-  const intent = read("product/features/stack-structure/intent.md");
-  const all = [first, ...["app", "components", "server", "schemas", "lib"].map((d) => read(`${NEXT}/${d}/${G}`)), read(`${TEMPLATE}/AGENTS.md`), read("scripts/lib/install/screen/text.mjs"), intent].join("\n");
+  const wiki = read("docs/wiki/architecture/nextjs-structure.md");
+  const all = [first, ...["app", "components", "server", "schemas", "lib"].map((d) => read(`${NEXT}/${d}/${G}`)), read(`${TEMPLATE}/AGENTS.md`), read("scripts/lib/install/screen/text.mjs"), wiki].join("\n");
   assert.doesNotMatch(all, /route\.ts[^\n]{0,60}(only for (outside|external)|outside callers only)|외부에서 부를 때만/);
 });
 
