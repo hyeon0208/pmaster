@@ -69,3 +69,7 @@ T-106: 실행기가 겹치지 않는 조각을 동시에 만들고 차례로 머
 - 2026-12-31 남긴 것: pmaster의 새 버전이 hook의 `onFailure`를 빼거나 `timeout`을 줄여도 업데이트가 약해지는 변경으로 세지 않음. 거꾸로 이번처럼 명령이 길어지면 hook이 빠졌다고 한 번 잘못 알림(CHANGELOG에 적음)(`scripts/lib/install/update.mjs`의 `hookCommands`는 이벤트, matcher, 명령만 견줌)
 - 2026-12-31 확인 못 함: guard가 실제 창에서 10초를 넘겼을 때 막는지, Claude Code 2.1.295보다 낮은 버전이 `onFailure`를 어떻게 다루는지
 - 2026-12-31 확인 못 함: 실제 밤샘 실행에서 검토를 다시 받지 않고 머지되는지
+- 2026-12-31 approval: 검토 뒤에 바꾼 둘 — guard는 시간을 넘길 때만 막고 고장 나면 알리고 지나감, `one-merge`에 "그 사이에 리더가 일했으면 검토도 다시 받는다"는 예외를 더함 (hyeonjun, 설명과 전후 문장을 보고 패치를 직접 적용함)
+- 2026-12-31 wiki: docs/wiki/architecture/autonomous-merge-gate.md, docs/wiki/architecture/autonomous-resume.md, docs/wiki/architecture/guard-commands.md, docs/wiki/policy/autonomous-merge.md, docs/adr/0070-a-guard-out-of-time-blocks.md, docs/adr/0071-same-patch-is-not-reviewed-again.md
+- 2026-12-31 review: code 2 reviewers, 8 findings (6 fixed)
+- 2026-12-31 self-correct: nothing due
