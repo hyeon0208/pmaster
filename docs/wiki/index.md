@@ -61,6 +61,7 @@
 - [구현 전 확인(red)](architecture/red-check.md): 새 완료 기준이 구현 전에 실패했는지 verify가 확인하는 법: 어느 커밋에서 돌리나, 복사본에 무엇을 가져오고 두고 오나, 다시 돌려 판정하기
 - [리뷰 (`scripts/review`)](architecture/review.md): 사람이 돌리는 리뷰(scripts/review): 언제 무엇을 보나, 검토자 수를 정하는 순서, 관점과 자리, 의견을 처리하는 법과 기록
 - [명령으로 불렸는지 아는 스크립트](architecture/script-entry-points.md): scripts의 .mjs가 명령으로 불렸는지 스스로 아는 법: 링크나 빈칸·한글이 든 경로로 불러도 같게 돌게 하는 한 줄과 그것을 지키는 테스트
+- [서비스 위키의 뼈대](architecture/service-wiki.md): 서비스 위키의 뼈대: 문서마다의 자리, 목차를 만들고 옮기는 법, 문서 검사가 보는 것, 검사를 켜는 표시, 주제 문서를 옮길 때의 검사
 - [큰 작업 나누기와 함께 하기 (`scripts/pmx-session`)](architecture/split-work.md): 큰 작업을 조각으로 나누고, 겹치지 않는 것을 찾아 새 창에서 함께 만들고, PR을 합칠 순서대로 보는 법(scripts/pmx-session)
 - [작업 목록과 이어 하기 (/pmx-status)](architecture/status-and-resume.md): 작업 목록과 단계를 기록에서 계산하는 법(/pmx-status), 세션 시작 요약과 압축 뒤의 한 줄, CI가 실패한 내 PR, 마지막 답의 첫 세 줄, "이어서 해줘"로 잇는 법
 - [멈추기 전 확인(Stop hook)](architecture/stop-hook.md): 멈추기 전 확인(Stop hook)이 하는 일: 막지 않는 때, 제한 시간 안에 끝나지 않는 verify, 이미 확인한 내용을 다시 돌리지 않기
@@ -70,6 +71,7 @@
 - [실패한 테스트의 이름](architecture/test-reports.md): verify가 실패한 테스트의 이름을 테스트 도구의 보고서에서 읽는 법: 도구마다 받는 곳, 실패 서명, 믿지 않는 입력으로 다루는 규칙
 - [완료 판정(scripts/verify)](architecture/verify.md): scripts/verify가 완료를 판정하는 법: 보는 차례, 세 가지 결과, 완료 기준을 함께 돌리기, 같은 실패를 세고 멈추기, 겹친 작업 번호
 - [위키 점검](architecture/wiki-check.md): 서비스 위키를 점검하는 법: 명령이 세는 것과 AI가 견주는 것, 끊어진 링크를 막는 규칙, 낡았을 수 있는 페이지를 세는 법, "코드와 견줌" 줄
+- [위키에 묻고 채우기](architecture/wiki-filing.md): 위키에 묻고(pmx-ask) 채우는 법(pmx-wiki): 답하는 순서, 받은 문서를 정리하는 순서와 쓰지 않는 것, 첫 페이지, 끝난 기획서를 옮기고 지우는 방법
 - [이슈, PR, 릴리즈 글의 틀](architecture/writing-templates.md): 이슈, PR, 릴리즈 글의 틀이 어디서 와서 어느 프로젝트에 들어가나, scripts/land와 자율 작업이 PR 글을 올리기 전에 검사하는 것
 
 ## 운영 (operations/)
@@ -87,6 +89,7 @@
 - [guard에 관한 결정](decisions/guard.md): guard와 보호 파일 허락 창에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나, 아직 정하지 않은 것
 - [새 프로젝트, 연결, 앱, 스택, GitHub에 관한 결정](decisions/projects.md): 새 프로젝트, 기존 프로젝트 연결, 앱 목록, .env, AI에게 맡기는 단계, GitHub, Next.js 구조에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [리뷰에 관한 결정](decisions/review.md): 리뷰와 검토자(단계, 인원, 자리, 구독 중인 Codex, 답을 세는 법, 지적을 남기고 닫는 법)에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
+- [서비스 위키에 관한 결정](decisions/service-wiki.md): 서비스 위키의 자리와 목차, 묻기, 받은 문서 정리하기, 작업 끝의 기록, 점검, 끝난 기획서 옮기기에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [업데이트, 기록 정리, 이어 하기에 관한 결정](decisions/update-and-records.md): 새 버전 가져오기, 설치 기록의 지문, 쌓이는 기록과 문서 읽기, 작업 목록과 이어 하기에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [완료 판정에 관한 결정](decisions/verify.md): 완료 판정, 비교 기준, 테스트 세기, 명령 끊기, Stop hook에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 
@@ -101,6 +104,7 @@
 - [guard를 고치며 배운 점](lessons/guard.md): guard를 고치며 겪은 문제와 원인, 고칠 때마다 풀린 것과 잘못 막은 것을 재는 법
 - [새 프로젝트, 연결, 앱, 스택, GitHub에서 배운 점](lessons/projects.md): 새 프로젝트 만들기, 기존 프로젝트 연결, .env 보호, Next.js 검사, GitHub 명령을 만들며 겪은 문제와 원인, 고칠 때와 시험을 쓸 때 지킬 것
 - [리뷰를 만들며 배운 점](lessons/review.md): 리뷰와 검토자를 만들며 겪은 문제와 원인, 잰 수, 검토 코드를 고칠 때와 시험을 쓸 때 지킬 것
+- [서비스 위키에서 배운 점](lessons/service-wiki.md): 서비스 위키를 만들고 문서와 끝난 기획서를 옮기며 겪은 일, 대조에서 찾은 것의 수, 옮길 때와 시험을 쓸 때 지킬 것
 - [업데이트, 기록 정리, 이어 하기에서 배운 점](lessons/update-and-records.md): 새 버전 가져오기, 설치 기록, 쌓이는 기록과 문서 읽기, 작업 목록과 이어 하기를 만들며 겪은 문제와 원인, 고칠 때와 시험을 쓸 때 지킬 것
 - [완료 판정을 고치며 배운 점](lessons/verify.md): 완료 판정을 고치며 겪은 문제와 원인, 잰 수, 검사를 고칠 때와 시험을 쓸 때 지킬 것
 

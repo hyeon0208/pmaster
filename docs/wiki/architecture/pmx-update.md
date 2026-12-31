@@ -54,7 +54,7 @@ flowchart TD
 
 init 프로젝트의 .gitignore(`docs/adr/0013-gitignore-block-in-init-projects.md`): 블록이 생기기 전에 만든 프로젝트는 pmaster가 쓴 줄(`.claude/skills/*`, `!.claude/skills/<pmaster 스킬>/`, 그 주석, `.claude/settings.local.json`)와 `/docs/raw/`만 빼고 `.claude/skills/*`가 있던 자리에 블록을 둔다. 다른 줄은 순서까지 그대로다. `.claude/skills/*` 줄이 없으면 고를 것(기본 keep, new는 파일 끝에 블록).
 
-두 블록의 `/docs/raw/`(위키로 정리한 문서의 원본, `docs/adr/0031-raw-documents-stay-out-of-git.md`)는 프로젝트가 이미 `docs/raw/`의 파일을 git에 올렸고 그 규칙이 없으면 넣지 않고 미리보기 `Notes`에 알린다(`ownRaw`). 규칙이 이미 있으면 빼지 않는다. `ownDocs` 프로젝트에는 넣지 않는다.
+두 블록의 `/docs/raw/`(`RAW_RULE`. 위키로 정리한 문서의 원본, `docs/adr/0031-raw-documents-stay-out-of-git.md`)는 프로젝트가 이미 `docs/raw/`의 파일을 git에 올렸고 그 규칙이 없으면 넣지 않고 미리보기 `Notes`에 알린다(`ownRaw`). 규칙이 이미 있으면 빼지 않는다: 억지로 커밋한 원본 하나 때문에 나머지가 드러나면 안 된다. `ownDocs` 프로젝트에는 넣지 않는다.
 
 기준 내용(`plannedAt`, `old-plan.mjs`, `docs/adr/0014-old-release-plans-itself.md`): merge와 기록 없는 프로젝트의 기준은 옛 릴리스의 자기 planner가 하위 프로세스에서 낸다. `install/update.mjs --dump-plan <파일> --project <경로>`가 버전 번호가 있는 JSON(`PLAN_VERSION`)을 쓰고, 그것이 없는 v1.0.0의 init은 `planFiles`를 부른다. 그 커밋이 릴리스 태그이고 대상의 조상일 때만 돌린다(기록의 `commit`은 누구나 고칠 수 있음). 안 되면(adopt v1.0.0: 그 planner는 아직 연결하지 않은 프로젝트만 계획함, 오류, 60초 초과, 모르는 버전) 새 버전 코드로 계획하고, 그것도 안 되면 옛 파일을 바이트 그대로 쓴다. 미리보기의 `Base files:` 줄이 어느 쪽인지 보인다.
 
@@ -68,7 +68,7 @@ init 프로젝트의 .gitignore(`docs/adr/0013-gitignore-block-in-init-projects.
 - pmaster 사용법은 `docs/pmaster/`에 프로젝트의 문서 언어 하나로, 언어 표시 없는 이름으로 넣는다(`usageDoc`, `usageText`. 왜: `docs/adr/0061-usage-docs-apart-from-the-service-wiki.md`). 자기 문서를 쓰는 프로젝트(`ownDocs`)에도 넣는다. 그런 프로젝트의 `pmx-ask`와 `AGENTS.md`는 위키 대신 그 프로젝트의 문서를 가리키게 바꿔 넣는다(`adopt.mjs`의 `ASK_OWN_DOCS`, `agentsBlock`). 두 원본의 그 문장을 고치면 표도 고친다. 맞지 않으면 연결이 실패한다.
   - `AGENTS.md`의 규칙 표에서 어떤 줄은 프로젝트에 넣을 때 빠진다(`transform`의 CODEOWNERS 줄, `agentsBlock`의 `off`). 줄 앞부분의 글자로 찾으므로, 글자를 바꾸면 말없이 남고 다른 규칙과 한 줄로 합치면 그 규칙도 함께 빠진다. 글자가 바뀐 것은 `short-root-rules.test.mjs`가 만든 프로젝트의 표를 보고 잡지만, 합친 것은 잡지 못한다.
   - 루트 `AGENTS.md`와 `pmx-run`은 어느 프로젝트에나 가고 거의 모든 작업에서 읽힌다. 그래서 pmaster에만 있는 파일(번호가 붙은 결정 기록, 설치 코드)을 이름으로 대지 않고, 검사가 안에서 판정하는 법은 위키나 스크립트의 주석에 쓴다. 같은 테스트가 크기의 한도와 이름을 댄 경로가 있는지를 본다.
-  - 예전 자리(`OLD_USAGE`)의 파일은 고치지 않았으면 지운다. 고쳤으면 고를 것(`removed`, 기본 keep)이고, 미리보기 `Notes`가 새 자리와 `new`가 그 파일을 지운다는 것을 말한다. 기록에 없는 `docs/configuration.md`는 프로젝트의 것이라 손대지 않는다. 기록이 없는 프로젝트에서는 기준 버전의 것과 견주고, 고를 것으로 남는다.
+  - 예전 자리(`OLD_USAGE`)의 파일은 고치지 않았으면 지운다. 고쳤으면 고를 것(`removed`, 기본 keep)이고, 미리보기 `Notes`가 새 자리와 `new`가 그 파일을 지운다는 것을 말한다. 예전 자리와 새 자리를 둘 다 고쳤으면 둘 다 그대로 두고, 합치는 것은 사람이 한다. 기록에 없는 `docs/configuration.md`는 프로젝트의 것이라 손대지 않는다. 기록이 없는 프로젝트에서는 기준 버전의 것과 견주고, 고를 것으로 남는다.
   - `README.md`나 `PLAN.md`가 지운 자리를 적고 있으면 `Notes`가 말한다.
   - `docs/pmaster`나 그 안의 사용법 파일이 링크이거나 폴더가 아닌 파일이면 미리보기에서 거절한다. 링크를 따라 업데이트 브랜치 밖에 쓰게 되기 때문이다.
   - 그 폴더에 이름이 다른 프로젝트의 파일이 있으면 그대로 두고 `Notes`가 말한다. 새로 연결할 때는 어떤 파일이든 있으면 거절한다.
@@ -99,4 +99,4 @@ init 프로젝트의 .gitignore(`docs/adr/0013-gitignore-block-in-init-projects.
 
 - 공식 저장소에서 https로 받는 것과 실제 세션 시작 알림(T-034). 시험은 로컬 원본과 저장해 둔 확인 결과로 한다.
 
-원본: `product/features/pmx-update/`, `product/features/pmx-update-followups/`, `product/features/installed-json-alarm/`의 기획서(커밋 99839c5b), `product/features/no-topics-folder/`, `docs/topics/pmx-update.md`(흐름, 파일 종류, 안전장치의 반영 규칙, 세션 시작 알림, 알려진 한계. 2026-12-26에 옮김)
+원본: `product/features/pmx-update/`, `product/features/pmx-update-followups/`, `product/features/installed-json-alarm/`의 기획서(커밋 99839c5b), `product/features/no-topics-folder/`, `product/features/wiki-frame/`, `product/features/wiki-ingest/`, `product/features/wiki-in-services/`, `product/features/wiki-update-checks/`의 기획서(커밋 51a81996), `docs/topics/pmx-update.md`(흐름, 파일 종류, 안전장치의 반영 규칙, 세션 시작 알림, 알려진 한계. 2026-12-26에 옮김)

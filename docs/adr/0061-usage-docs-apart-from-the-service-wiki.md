@@ -4,7 +4,7 @@ description: Read when you wonder why how to use pmaster is in docs/pmaster/ and
 # 0061 pmaster 사용법은 서비스 위키와 따로 docs/pmaster/에, 프로젝트의 언어 하나로 둔다
 
 - 날짜: 2026-12-29
-- Status: accepted by 자율 작업 (not reviewed by a person). 두 위키를 나누고 사용법을 프로젝트에 사본으로 두는 큰 방향은 사람이 승인함(`product/features/service-wiki/intent.md`, 2026-12-25)
+- Status: accepted by 자율 작업 (not reviewed by a person). 두 위키를 나누고 사용법을 프로젝트에 사본으로 두는 큰 방향은 사람이 승인함(`docs/wiki/decisions/service-wiki.md`, 2026-12-25)
 - 기능: `product/features/wiki-in-services/` (TASKS.md T-141)
 
 ## 맥락
