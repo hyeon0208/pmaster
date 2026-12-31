@@ -651,7 +651,7 @@ export function afterCompaction(root, { rules = null, env = process.env } = {}) 
   try {
     const active = env.PMX_AUTO_RUN ? leadersTask(root) : activeTask(root);
     if (!env.PMX_AUTO_RUN && (!active || active.branch)) return null;
-    if (active) at = whereItStands(root, active, env);
+    if (active) at = taskAndFilesText(root, active, env);
   } catch (e) {
     if (!env.PMX_AUTO_RUN) throw e; // a leader still gets pmx-run and the rules
   }
@@ -660,7 +660,7 @@ export function afterCompaction(root, { rules = null, env = process.env } = {}) 
   return line.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ");
 }
 
-function whereItStands(root, active, env) {
+function taskAndFilesText(root, active, env) {
   const { task } = active;
   const auto = Boolean(env.PMX_AUTO_RUN);
   const stage = taskStage(root, task, { completed: active.completed, head: active.completed ? gitOut(root, ["rev-parse", "HEAD"]) : null, ci: ciDecides(root, env) });
@@ -671,24 +671,27 @@ function whereItStands(root, active, env) {
     ...(task.feature ? ["intent.md", "acceptance.json", "progress.md"].map((f) => `product/features/${task.feature}/${f}`) : []),
   ].filter((f) => existsSync(path.join(root, f)));
   return {
-    task: ` Task: ${task.id} "${clip(task.title).replace(/"/g, "'")}", ${made ? "the change is made: finish as the runner said" : `stage ${stage.label} (${stage.key})`}.`,
+    task: ` Task: ${task.id} "${clip(task.title).replace(/"/g, "'")}", ${made ? "the change has been made: do what the runner's latest message asks (its findings, a failed CI, a conflict), then end as it says" : `stage ${stage.label} (${stage.key})`}.`,
     then: `${files.length ? ` Read again, whole: ${files.join(", ")}.` : ""}${auto ? "" : ` Go on at: ${stage.step}.`}`,
   };
 }
 
-// The task of a leader: one that this branch has In Progress, or else Completed, and main does not. Its branch may have
-// no task number (auto/<run>/t6). null when that is not one task: a guess could send it to the files of another.
+// The task of a leader: one that this branch has In Progress or Completed and main has in neither, now or when the branch
+// was cut (main may have completed or dropped it since). The branch's own number comes first, then the only one In
+// Progress, then the only one Completed; a branch may have no number (auto/<run>/t6). null when that is not one task: a
+// guess could send the leader to the files of another.
 function leadersTask(root) {
-  const { inProgress, completed } = parseTasks(root) ?? { inProgress: [], completed: [] };
-  const main = landedRefs(root).map((r) => parseTasksText(gitOut(root, ["show", `${r}:./TASKS.md`]) ?? ""));
-  const own = (list, section) => list.filter((t) => t.id && !main.some((m) => m[section].some((x) => x.id === t.id)));
+  const here = parseTasks(root) ?? { inProgress: [], completed: [] };
+  const onMain = new Set(landedRefs(root).flatMap((r) => [r, gitOut(root, ["merge-base", "HEAD", r])]).filter(Boolean)
+    .map((r) => parseTasksText(gitOut(root, ["show", `${r}:./TASKS.md`]) ?? ""))
+    .flatMap((t) => [...t.inProgress, ...t.completed]).map((t) => t.id));
+  const all = [...here.inProgress.map((task) => ({ task, completed: false })), ...here.completed.map((task) => ({ task, completed: true }))];
+  const own = all.filter(({ task }) => task.id && !onMain.has(task.id));
   const id = gitOut(root, ["branch", "--show-current"])?.split("/").at(-1);
-  for (const [list, done] of [[own(inProgress, "inProgress"), false], [own(completed, "completed"), true]]) {
-    const task = list.find((t) => t.id === id) ?? (list.length === 1 ? list[0] : null);
-    if (task) return { task, completed: done };
-    if (list.length) return null;
-  }
-  return null;
+  if (all.some(({ task }) => task.id === id)) return own.find(({ task }) => task.id === id) ?? null;
+  const now = own.filter((t) => !t.completed);
+  const left = now.length ? now : own;
+  return left.length === 1 ? left[0] : null;
 }
 
 // "이어서 해줘": what the model needs to pick the work up where the records say it stopped.

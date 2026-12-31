@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
-import { leaderPrompt } from "../lib/auto/prompts.mjs";
+import { compactedLeaderRules, leaderPrompt } from "../lib/auto/prompts.mjs";
 import { tempDir } from "./temp-dir.mjs";
 import { write } from "./verify-helpers.mjs";
 
@@ -29,7 +29,7 @@ function session(root, { source = "compact", extra = {} } = {}) {
   assert.equal(r.status, 0, r.stderr);
   const out = r.stdout.trim() ? JSON.parse(r.stdout) : {};
   const context = out.hookSpecificOutput?.additionalContext ?? "";
-  return { context, line: context.split("\n").find((l) => l.includes(LINE)) ?? null, person: out.systemMessage, out };
+  return { context, line: context.split("\n").find((l) => l.includes(LINE)) ?? null, person: out.systemMessage, out, errors: r.stderr };
 }
 
 const APPROVED = "- 2026-12-10 task: T-001 (feature)\n- 2026-12-10 approved: intent and acceptance (1 items) by kim\n";
@@ -39,13 +39,13 @@ const tasks = (now, past) => `# Tasks\n\n## Planned\n\n## In Progress\n\n${now.m
 const git = (root, ...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: root, encoding: "utf8" }).trim();
 // A project whose main has T-000 completed, on the branch of T-001. record: progress.md. red: the criteria are committed.
 // open: what main has In Progress.
-function project({ branch = "feat/T-001-cart", now = [task("T-001", "cart")], done = [], record = APPROVED, red = true, open = [] } = {}) {
+function project({ branch = "feat/T-001-cart", now = [task("T-001", "cart")], done = [], record = APPROVED, red = true, open = [], design = "none" } = {}) {
   const root = tempDir("after-compaction-");
   const landed = task("T-000", "login");
   git(root, "init", "-q", "-b", "main");
-  write(root, "workflow.config.json", JSON.stringify({ design: "none", docsLanguage: "ko", git: {} }));
+  write(root, "workflow.config.json", JSON.stringify({ design, docsLanguage: "ko", git: {} }));
   write(root, ".gitignore", ".auto-home/\n.pmaster/\n");
-  for (const s of ["pmx-plan", "pmx-tdd"]) write(root, `.claude/skills/${s}/SKILL.md`, `# ${s}\n`);
+  for (const s of ["pmx-plan", "design-sync", "pmx-tdd", "pmx-review"]) write(root, `.claude/skills/${s}/SKILL.md`, `# ${s}\n`);
   write(root, "TASKS.md", tasks(open, [landed]));
   write(root, "product/features/login/progress.md", "# login\n");
   git(root, "add", "-A");
@@ -61,6 +61,16 @@ function project({ branch = "feat/T-001-cart", now = [task("T-001", "cart")], do
   }
   return root;
 }
+// main goes on after the branch was cut: what it has In Progress and Completed now.
+function mainMoves(root, now, past) {
+  const branch = git(root, "branch", "--show-current");
+  git(root, "switch", "-q", "main");
+  write(root, "TASKS.md", tasks(now, past));
+  git(root, "commit", "-qam", "chore: main goes on");
+  git(root, "switch", "-q", branch);
+}
+// verify's record of a run on this branch.
+const ran = (root, run) => write(root, ".pmaster/evidence/cart/20261211-090000-000-abcd/result.json", JSON.stringify({ branch: git(root, "branch", "--show-current"), startedAt: "2026-12-11T09:00:00.000Z", ...run }));
 const FILES = ["intent.md", "acceptance.json", "progress.md"].map((f) => `product/features/cart/${f}`);
 const hasAll = (line, parts) => {
   assert.ok(line, "there is a line");
@@ -76,7 +86,10 @@ test("compact-line: the stage, pmx-run and the files to read again are on one li
     [project({ record: "- 2026-12-10 task: T-001 (feature)\n" }), "기획 (plan)", "pmx-plan"],
     [project({ red: false }), "테스트 먼저 (red)", "pmx-tdd"],
     [project(), "구현 (build)", "pmx-tdd"],
+    [project({ design: "claude-design", now: [task("T-001", "cart").replace("[scripts]", "[frontend]")] }), "디자인 (design)", "design-sync"],
+    [project(), "검토·판정 (review)", "pmx-review"],
   ];
+  ran(stages.at(-1)[0], { verdict: "VERIFIED" });
   for (const [root, stage, skill] of stages) {
     const { context, line } = session(root);
     hasAll(line, ["T-001", "cart", stage, "Skill tool", RUN, `.claude/skills/${skill}/SKILL.md`, ...FILES, "If you were working on it", "Go on at: "]);
@@ -107,7 +120,7 @@ test("compact-leader: the runner's rules come with the stage and the files", () 
   hasAll(line, ["T-001", "구현 (build)", "Skill tool", RUN, ".claude/skills/pmx-tdd/SKILL.md", ...FILES, "come before pmx-run"]);
   for (const rule of [
     /ask the person nothing/, /do not push, open a pull request or merge/, /no code stage of pmx-review, no judge and no scripts\/land/,
-    /never change an acceptance\.json/, /never in a person's name/, /leave the person's branches and approval lines as they are/, /never quote the person's words/, /no security details/, /never commit a secret value, and add no exception/, /DONE or BLOCKED/,
+    /never change an acceptance\.json/, /never in a person's name/, /leave the person's branches and approval lines as they are/, /never quote the person's words/, /no security details/, /never commit a secret value, and add no exception/, /never use git stash/, /SUMMARY/, /DONE or BLOCKED/,
   ]) assert.match(line, rule);
   assert.ok(!("systemMessage" in out), "nobody watches a leader's window");
   assert.ok(line.length < 2000, `${line.length}`);
@@ -120,7 +133,7 @@ test("compact-leader: no stage tells it to ask a person, judge or land", () => {
   const stopped = `${APPROVED}- 2026-12-11 10:00 stop-hook: allowed stop after 5 blocks\n`;
   const at = (o, run) => {
     const root = project({ branch, ...o });
-    if (run) write(root, ".pmaster/evidence/cart/20261211-090000-000-abcd/result.json", JSON.stringify({ branch, startedAt: "2026-12-11T09:00:00.000Z", ...run }));
+    if (run) ran(root, run);
     return root;
   };
   const roots = {
@@ -170,6 +183,82 @@ test("compact-leader: a task that main has In Progress is not taken for its own,
   hasAll(both, [RUN, "come before pmx-run"]);
   assert.doesNotMatch(both, /T-00\d|product\/features\//);
   assert.match(session(project({ branch: "auto/r1/T-002", now: [], done: two }), { extra: LEADER }).line, /T-002/);
+});
+
+test("compact-leader: a task that main completed, or dropped, after the branch was cut is not its own", () => {
+  const other = task("T-008", "login");
+  const landed = task("T-000", "login");
+  for (const branch of ["auto/r1/t6", "auto/r1/T-001"]) for (const past of [[other, landed], [landed]]) {
+    const root = project({ branch, open: [other], now: [], done: [task("T-001", "cart")] });
+    mainMoves(root, [], past);
+    const { line } = session(root, { extra: LEADER });
+    hasAll(line, ["T-001", ...FILES, "come before pmx-run"]);
+    assert.doesNotMatch(line, /T-008|features\/login/, `${branch}, main has ${past.length} completed`);
+    const none = project({ branch, open: [other], now: [] }); // its own task has no line yet
+    mainMoves(none, [], past);
+    assert.doesNotMatch(session(none, { extra: LEADER }).line, /T-00\d|product\/features\//, `${branch}, no line of its own`);
+  }
+});
+
+test("compact-leader: what only origin's main has completed is not its own either", () => {
+  const other = task("T-008", "login");
+  const root = project({ branch: "auto/r1/t6", now: [], done: [task("T-001", "cart"), other] });
+  mainMoves(root, [], [other, task("T-000", "login")]);
+  git(root, "update-ref", "refs/remotes/origin/main", "main");
+  git(root, "branch", "-qf", "main", "main~1");
+  mainMoves(root, [], [task("T-007", "login"), task("T-000", "login")]); // a commit that was not pushed: the two diverged
+  const { line } = session(root, { extra: LEADER });
+  hasAll(line, ["T-001", ...FILES]);
+  assert.doesNotMatch(line, /T-008/);
+});
+
+test("compact-leader: the number in the branch name comes first, and more than one task in progress names no files", () => {
+  const [one, two, three] = ["T-001", "T-002", "T-003"].map((id) => task(id, "cart"));
+  const at = (o) => session(project(o), { extra: LEADER }).line;
+  const own = at({ branch: "auto/r1/T-001", now: [two], done: [one] });
+  hasAll(own, ["T-001", ...FILES]);
+  assert.doesNotMatch(own, /T-002/);
+  // main has the task of that number: another one is no better guess.
+  assert.doesNotMatch(at({ branch: "auto/r1/T-001", open: [one], now: [two] }), /T-00\d|product\/features\//);
+  assert.doesNotMatch(at({ branch: "auto/r1/t6", now: [one, two], done: [three] }), /T-00\d|product\/features\//);
+});
+
+test("compact-leader: in a later round it is sent to what the runner asked last, not to the end", () => {
+  const { line } = session(project({ branch: "auto/r1/t6", now: [], done: [task("T-001", "cart")] }), { extra: LEADER });
+  hasAll(line, ["do what the runner's latest message asks"]);
+  assert.doesNotMatch(line, /finish as the runner said/);
+});
+
+// Every rule of the first message is either repeated after a compaction or left out on purpose: a new one has to be put here.
+test("compact-leader: each rule of the first message is repeated, or known to be left out", () => {
+  const run = { id: "r1", words: "go", lang: "ko", reviewers: "default", tasks: [{}, {}], parallel: 2 };
+  const text = leaderPrompt({ id: "t6", title: "cart", from: { branch: "feat/x" }, carried: { conflict: true, files: ["a"], command: "git rebase", lost: ["a"], before: "abc" } }, run, "auto/r1/t6", { ci: true });
+  const rules = [ // the start of the rule, and what the repeated line says of it (null: breaking it can be put right)
+    ["- This work has begun", /approval lines as they are/], ["- Never change the branch", /leave the person's branches/], ["- First of all: bringing", null], ["- Merge commits of this branch", null],
+    ["- Size first", null], ["- Decide yourself", /ask the person nothing/], ["- Record every decision", /decisions as the runner's/], ["- Every approval line", /never in a person's name/],
+    ["- If TASKS.md already has", null], ["- When the change is done", null], ["- Order of reasons", null], ["- Commit on this branch", /do not push, open a pull request or merge/],
+    ["- Before a push the runner scans", /never commit a secret value, and add no exception/], ["- Git reaches only", null], ["- Write the text of the pull request", /no security details/],
+    ["- Do not run pmx-fit", null], ["- Do not change an acceptance.json", /never change an acceptance\.json/], ["- Reviewers:", null], ["- Risky work", null],
+    ["- Run the plan stage", /no code stage of pmx-review, no judge and no scripts\/land/], ["- In this worktree you may", null], ["- Deploy, production", null],
+    ["- Something needed for the goal", null], ["- What you leave unfixed", null], ["- Another leader may be", /never use git stash/],
+  ];
+  const lines = text.split("\n").filter((l) => l.startsWith("- "));
+  for (const l of lines) assert.ok(rules.some(([start]) => l.startsWith(start)), `repeat it in compactedLeaderRules or say here that it is left out: ${l.slice(0, 80)}`);
+  for (const [start, again] of rules) {
+    assert.ok(lines.some((l) => l.startsWith(start)), `the first message no longer has: ${start}`);
+    if (again) assert.match(compactedLeaderRules(true), again);
+  }
+});
+
+test("compact-leader: a stage that cannot be computed leaves pmx-run and the rules, and says why on stderr for a person's session", () => {
+  const root = project({ branch: "auto/r1/t6" });
+  rmSync(path.join(root, FILES[0]));
+  mkdirSync(path.join(root, FILES[0]));
+  hasAll(session(root, { extra: LEADER }).line, ["Skill tool", RUN, "come before pmx-run"]);
+  git(root, "branch", "-m", "feat/T-001-cart");
+  const own = session(root);
+  assert.equal(own.line, null);
+  assert.match(own.errors, /after a compaction/);
 });
 
 test("compact-leader: a TASKS.md that cannot be read still leaves pmx-run and the rules", () => {

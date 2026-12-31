@@ -54,11 +54,13 @@ try {
   // guard's text, which is long enough to be cut.
   if (input.source === "compact") {
     const { afterCompaction, ciDecides } = await import("./status.mjs");
-    const rules = process.env.PMX_AUTO_RUN ? (await import("./auto/prompts.mjs")).rulesAgain(ciDecides(root)) : null;
+    const rules = process.env.PMX_AUTO_RUN ? (await import("./auto/prompts.mjs")).compactedLeaderRules(ciDecides(root)) : null;
     const line = afterCompaction(root, { rules });
     if (line) first.push(line);
   }
-} catch {}
+} catch (e) {
+  process.stderr.write(`pmaster: no line after a compaction: ${e.message}\n`); // else it looks as if there were no task
+}
 const context = [...first, ...parts, ...notes].join("\n\n");
 if (context) {
   process.stdout.write(`${JSON.stringify({ ...(parts.length ? { systemMessage: parts.join("\n\n") } : {}), hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } })}\n`);
