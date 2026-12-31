@@ -46,6 +46,7 @@
 - [guard가 명령을 읽는 법](architecture/guard-commands.md): guard가 명령을 읽는 법: 막는 자리, 세 번 읽기, 묶음과 주석, 다른 명령을 실행하는 도구, 패키지 관리자, 시간 한도, 읽지 못하는 것
 - [guard가 배포와 패치를 읽는 법](architecture/guard-deploys-and-patches.md): guard가 배포·게시 명령과 패치를 읽는 법: 막는 도구와 통과하는 꼴, 옵션을 두 가지로 읽기, 패치가 쓰는 폴더와 파일, 읽을 수 없는 패치
 - [자율 작업과 도커](architecture/guard-docker.md): 자율 작업 세션이 도커로 멈추거나 지울 수 있는 것: 자기 이름, 막는 명령, compose, scripts/dev-up, 지키지 못하는 것
+- [AI가 읽는 지침](architecture/guides.md): AI가 일을 시작할 때 읽는 지침: 전문가 지침과 서비스 맞춤 문장, 스택마다의 규칙과 검사 명령을 찾는 차례, 영어로만 쓰는 문서, 검사가 보는 것
 - [끝난 변경 올리기 (`scripts/land`)](architecture/landing.md): scripts/land가 끝난 변경을 커밋하거나 PR로 올리는 법: 설정마다 하는 일, 커밋 메시지를 찾는 차례, --ci가 올리기 전에 보는 것
 - [새 버전 가져오기의 안전장치](architecture/pmx-update-safety.md): pmaster 새 버전을 가져올 때의 안전장치: 태그 서명 확인, 약해지는 변경, 누가 반영하나, 준비 worktree의 보호, 원본의 자리
 - [pmaster 새 버전 가져오기(pmx-update)](architecture/pmx-update.md): 연결한 프로젝트가 pmaster 새 버전을 가져오는 법(/pmx-update): 흐름, 파일 종류마다 하는 일, 설치 기록, 기준 내용, 새 버전 알림
@@ -62,6 +63,7 @@
 - [실패한 테스트의 이름](architecture/test-reports.md): verify가 실패한 테스트의 이름을 테스트 도구의 보고서에서 읽는 법: 도구마다 받는 곳, 실패 서명, 믿지 않는 입력으로 다루는 규칙
 - [완료 판정(scripts/verify)](architecture/verify.md): scripts/verify가 완료를 판정하는 법: 보는 차례, 세 가지 결과, 완료 기준을 함께 돌리기, 같은 실패를 세고 멈추기, 겹친 작업 번호
 - [위키 점검](architecture/wiki-check.md): 서비스 위키를 점검하는 법: 명령이 세는 것과 AI가 견주는 것, 끊어진 링크를 막는 규칙, 낡았을 수 있는 페이지를 세는 법, "코드와 견줌" 줄
+- [이슈, PR, 릴리즈 글의 틀](architecture/writing-templates.md): 이슈, PR, 릴리즈 글의 틀이 어디서 와서 어느 프로젝트에 들어가나, scripts/land와 자율 작업이 PR 글을 올리기 전에 검사하는 것
 
 ## 운영 (operations/)
 
@@ -74,6 +76,7 @@
 - [자율 작업의 시작, 맡기기, 보고에 관한 결정](decisions/autonomous-start.md): 자율 작업의 시작 화면, 말로 맡기기, 이어받기, 사람이 정할 작업, 보호 규칙, 알림과 보고서, 글의 언어에서 무엇을 왜 골랐고 누가 정했나
 - [자율 작업에 관한 결정](decisions/autonomous-work.md): 자율 작업(/pmx-auto)에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [검사의 복사본, 의존성, 시간, CI에 관한 결정](decisions/check-speed.md): 구현 전 확인의 복사본, 검사 증명, 의존성 설치, 제한 시간, CI, land에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
+- [디자인, 지침, 글의 틀에 관한 결정](decisions/design-and-guides.md): 디자인 캔버스, 전문가 지침과 맞춤 문장, 스택 규칙, 영어로만 쓰는 문서, PR 글의 틀에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [guard에 관한 결정](decisions/guard.md): guard와 보호 파일 허락 창에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나, 아직 정하지 않은 것
 - [리뷰에 관한 결정](decisions/review.md): 리뷰와 검토자(단계, 인원, 자리, 구독 중인 Codex, 답을 세는 법, 지적을 남기고 닫는 법)에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [완료 판정에 관한 결정](decisions/verify.md): 완료 판정, 비교 기준, 테스트 세기, 명령 끊기, Stop hook에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
@@ -85,6 +88,7 @@
 - [자율 작업의 시작, 맡기기, 보고에서 배운 점](lessons/autonomous-start.md): 자율 작업의 시작, 말로 맡기기, 이어받기, 보고서를 만들며 겪은 문제와 원인, 이 코드를 고칠 때와 시험을 쓸 때 지킬 것
 - [자율 작업에서 배운 점](lessons/autonomous-work.md): 자율 작업(/pmx-auto)에서 겪은 문제, 원인, 그래서 바꾼 것
 - [검사의 복사본, 의존성, 시간, CI를 고치며 배운 점](lessons/check-speed.md): 검사의 복사본, 의존성 설치, 제한 시간, CI를 고치며 겪은 문제와 원인, 잰 수, 고칠 때와 시험을 쓸 때 지킬 것
+- [디자인, 지침, 글의 틀에서 배운 점](lessons/design-and-guides.md): 디자인 캔버스, 전문가 지침, 스택 규칙, PR 글의 틀을 만들며 겪은 문제와 원인, 지침의 효과를 잰 결과, 고칠 때와 시험을 쓸 때 지킬 것
 - [guard를 고치며 배운 점](lessons/guard.md): guard를 고치며 겪은 문제와 원인, 고칠 때마다 풀린 것과 잘못 막은 것을 재는 법
 - [리뷰를 만들며 배운 점](lessons/review.md): 리뷰와 검토자를 만들며 겪은 문제와 원인, 잰 수, 검토 코드를 고칠 때와 시험을 쓸 때 지킬 것
 - [완료 판정을 고치며 배운 점](lessons/verify.md): 완료 판정을 고치며 겪은 문제와 원인, 잰 수, 검사를 고칠 때와 시험을 쓸 때 지킬 것

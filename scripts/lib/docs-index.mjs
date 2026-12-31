@@ -223,8 +223,9 @@ export function writeIndex(root) {
   return null;
 }
 
-// Files a person or agent changes without reading anything: docs themselves, planning and task records.
-const FREE = [/^docs\//, /^TASKS\.md$/, /^\.pmaster\//, /^product\//];
+// Files a person or agent changes without reading anything: docs themselves, planning and task records. Not the expert
+// guides: they tell the AI how to work, so they count like code (wiki-plans-guides).
+const FREE = [/^docs\/(?!experts\/)/, /^TASKS\.md$/, /^\.pmaster\//, /^product\//];
 const PLAN_PATHS = ["infra/**", "compose*.yaml", "**/package.json", "package.json", "**/build.gradle.kts", "build.gradle.kts", "**/settings.gradle.kts", "settings.gradle.kts"];
 
 // Docs that must be read before `rel` (project-relative, /-separated) changes: [{ doc, why }]. Nothing until the

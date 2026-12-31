@@ -17,6 +17,7 @@
 - The report of `/pmx-auto` now starts with what you have to do: at most five lines, or "Nothing". What the AI decided and the final check come right after it, so they stay when a long report is cut at GitHub's limit.
   - For a task the AI called blocked, it shows the AI's reason and says that handing it over again as it is will be blocked the same way. Until now it only said to do it again.
   - Small findings and what was not checked are counted and folded.
+- Before the AI changes an expert guide in `docs/experts/`, it now has to read the docs that name the folder in their `paths`, and the plan of the feature in progress, as for code. Until now nothing was asked for any file in `docs/`; the others there stay as they were. It holds in projects where the docs guard is on.
 - `scripts/verify` now gives an acceptance item 40 minutes, the same as a check, and so does the red check of a new item. Until now an item was cut after 10, so one that is only slow on CI ended INCONCLUSIVE and the pull request could not be merged.
   - A command that hangs, with no CPU use and no output for 5 minutes, is still cut then, and a cut command is still no pass. **An item that loops without an end now holds verify for 40 minutes, not 10.**
 - New and newly connected projects no longer get the empty `docs/topics/` folder. Docs go in the service wiki, `docs/wiki/`.
