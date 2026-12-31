@@ -52,7 +52,8 @@ git 이름을 저장소 밖에서 읽지 않고 저장소에만 적힌 값을 �
 | 목록에서 앱을 빼는 것도 알림 | 설정은 사람이 승인해야 바뀌고, 일부러 빼는 길도 있어야 함 | 실패(검토 의견) | AI, 기획 승인 |
 | 적은 앱의 폴더가 없으면 실패 | 오타 하나로 검사가 조용히 빠지지 않음 | 알림 | AI, 기획 승인 |
 | 스킬은 설정을 해석하지 않고 `apps.mjs`의 출력을 읽음 | 옛 프로젝트의 처리가 한 곳에만 있음 | | AI, 기획 승인 |
-| 참고 문서와 지침의 폴더 이름은 `frontend` 그대로 | 앱의 자리가 아니라 분야의 이름 | | AI, 기획 승인 |
+| 같은 역할의 앱이 여럿이면 작업의 `files`로 앱을 정하고, 그래도 모르면 물음 | 짐작하지 않음 | | AI, 기획 승인 |
+| 참고 문서와 지침의 폴더 이름, `TASKS.md`의 `[frontend]`·`[backend]` 표시는 그대로 | 앱의 자리가 아니라 분야의 이름 | | AI, 기획 승인 |
 | 연결의 답 파일에서 `apps`와 `frontend`, `backend`를 함께 받지 않음 | 어긋날 수 있음 | 모두 적고 맞는지 검사 | AI |
 | 맨 위 앱의 검사는 `"./"`(모든 파일) | 나중에 생긴 폴더도 봄 | 지금 있는 폴더를 하나씩 적기 | AI |
 | 앱은 있는데 명령이 없으면 `checks: []` | 기본 검사가 늘 실패함 | 실패하게 두기 | AI |
@@ -92,17 +93,17 @@ git 이름을 저장소 밖에서 읽지 않고 저장소에만 적힌 값을 �
 
 ## 맡기는 단계 (T-145)
 
-[0054](../../adr/0054-one-question-for-how-far-the-ai-may-go.md)에 있다. 질문 하나와 네 단계, 설정 이름을 그대로 두는 것은 hyeonjun(2026-12-25), 방법은 AI가 정했다. 거기 없는 것: 설정 화면에서 처음 골라 둔 것은 "명령만 보여 주기"다(지금 기본값과 같은 동작). 예전 방식(`fast`, `team`, `custom`)은 설명만 쉽게 바꾸자는 의견 대신 "직접 정하기" 아래에 남겼다.
+[0054](../../adr/0054-one-question-for-how-far-the-ai-may-go.md)에 있다. 질문 하나와 네 단계, 설정 이름을 그대로 두는 것, 그 자리에서 커밋을 묻는 것은 hyeonjun(2026-12-25), 나머지 방법은 AI가 정했다. 거기 없는 것: 설정 화면에서 처음 골라 둔 것은 "명령만 보여 주기"다(지금 기본값과 같은 동작). 예전 방식(`fast`, `team`, `custom`)은 설명만 쉽게 바꾸자는 의견 대신 "직접 정하기" 아래에 남겼다.
 
 ## GitHub에 올리기 (T-146)
 
-[0056](../../adr/0056-one-command-puts-a-project-on-github.md)에 있다. 사람만 치는 것과 공개·비공개만 묻는 것은 hyeonjun(2026-12-25), 방법은 AI가 정했다.
+[0056](../../adr/0056-one-command-puts-a-project-on-github.md)에 있다. 사람이 치는 명령 하나로 하는 것과 공개·비공개만 묻는 것은 hyeonjun(2026-12-25), 방법은 AI가 정했다.
 
 | 결정 | 이유 | 버린 방법 |
 |---|---|---|
 | Enter는 비공개 | 되돌릴 수 있는 쪽 | |
 | 우리 것과 똑같은 규칙은 PR 필수로 바꿈 | 막던 것은 그대로 막고 더해지기만 함 | 누가 걸었는지 모르니 두기(검토 의견) |
 | 빈 origin이 공개이거나 남의 것이면 한 번 더 물음 | 방금 만든 것이 아니고 올린 것은 되돌릴 수 없음 | 질문을 하나로 지키기 |
-| 한 명령이 만들기와 규칙을 다 함 | 실패한 뒤 이어 가려면 상태를 봐야 함 | 명령 둘로 나누기, 규칙만 맡기 |
+| 한 명령이 만들기와 규칙을 다 함 | hyeonjun이 한 번에 하는 것을 원함. 실패한 뒤 이어 가려면 상태를 봐야 함 | 명령 둘로 나누기, 규칙만 맡기 |
 
 원본: 기획서, 질문, 검토 기록과 진행 기록(커밋 914070dc) `product/features/setup-wizard/`, `product/features/init-identity/`, `product/features/adopt-root-package/`, `product/features/adopt-followup/`, `product/features/app-folders/`, `product/features/app-folders-list/`, `product/features/app-folders-new/`, `product/features/app-folders-connect/`, `product/features/connect-missed-apps/`, `product/features/nextjs-adopt/`, `product/features/nextjs-handoff/`, `product/features/stack-structure/`, `product/features/actions-through-service/`, `product/features/ai-level/`, `product/features/github-setup/`

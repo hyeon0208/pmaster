@@ -14,8 +14,9 @@ paths:
 | `components/<기능>/`, `components/ui/` | 화면 |
 | `server/<기능>/` | `*-actions.ts`(우리 화면의 요청), `*-service.ts`(규칙과 권한), `*-repository.ts`(데이터베이스) |
 | `server/db`, `server/auth`, `server/integrations` | 여러 기능이 함께 쓰는 서버 코드 |
-| `schemas/` | 화면과 서버가 함께 쓰는 입력 규칙과 타입 |
-| `lib/`, `lib/browser/` | 작은 도구, 브라우저 기능 감싸기 |
+| `schemas/` | 화면과 서버가 함께 쓰는 입력 규칙과 타입. 모양만 보고, 권한은 서비스가 봄 |
+| `lib/`, `lib/browser/` | 작은 도구, 브라우저 기능 감싸기(`import 'client-only'`로 시작: 서버가 쓰면 빌드가 실패함) |
+| `test/` | 시험 준비와 도우미. 구조 검사를 받지 않음 |
 
 ## 들어오는 길
 
@@ -41,6 +42,7 @@ flowchart LR
 | 액션은 `server`에서 서비스, 다른 액션, `server/auth`만 | `boundariesConfig` |
 | 레포지토리는 같은 기능의 서비스만 부름 | `boundariesConfig` |
 | `server/db`는 레포지토리, `server/auth`, `server/db` 자신만. `server/auth` 안의 액션과 서비스도 안 됨 | `boundariesConfig` |
+| `schemas`는 `lib`와 다른 `schemas`만, `lib`는 `lib`만 가져옴 | `boundariesConfig` |
 | `server`의 파일은 `import 'server-only'`로 시작하고, `'use server'`는 `*-actions.ts`에만 있고 거기에는 꼭 있음 | `serverFiles` |
 | 정해진 폴더 밖(`src/utils`)에 코드를 두지 않음 | `knownFolders` |
 
@@ -49,7 +51,7 @@ flowchart LR
 - **마지막에 맞은 정책이 이긴다.** 이름으로 여는 규칙 뒤에 `server/db`를 막는 규칙이 온다. 차례를 바꾸면 뜻이 바뀐다.
 - 실패 글은 무엇을 대신 부를지 말한다. 따라 했을 때 다른 규칙에 걸리지 않는지 본다.
 - lint와 빌드는 서로를 대신하지 못한다. `server-only`는 브라우저에서 도는 화면(`'use client'`)만 막는다. 표시가 없는 화면이 서비스를 가져오면 빌드는 통과하고 lint가 막는다.
-- 규칙은 `eslint-rules.test.ts`가 `eslint-fixtures/`로 시험한다. `eslint.config.mjs`와 시험이 같은 규칙을 쓴다.
+- 가져오기와 폴더 규칙은 `eslint-rules.test.ts`가 `eslint-fixtures/`로 시험한다. `serverFiles`는 pmaster의 `scripts/test/stack-structure.test.mjs`가 시험한다. `eslint.config.mjs`와 시험이 같은 규칙을 쓴다.
 
 ## 보지 못하는 것 (검토에서 봄)
 

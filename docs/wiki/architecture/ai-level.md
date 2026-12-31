@@ -29,10 +29,12 @@ paths:
 flowchart TD
   S[설정을 파일에 저장] --> B{어느 브랜치}
   B -->|"합치는 브랜치(mergeInto)"| O{"다른 커밋하지 않은 변경"}
-  B -->|"이 명령이 만든, 아직 열린 브랜치"| O
+  B -->|"이 명령이 만든, 아직 열린 브랜치"| O2{"다른 커밋하지 않은 변경"}
   B -->|다른 작업의 브랜치| E["묻지 않음. 합치는 브랜치로 가는 명령을 보임"]
   O -->|있음| M["묻지 않음. 무엇이 섞였는지와 명령을 보임"]
   O -->|없음| Q[커밋할지 물음]
+  O2 -->|있음| M
+  O2 -->|없음| Q2[커밋할지 물음] --> C
   Q --> P{PR로만 합치나}
   P -->|아니요| C[그 자리에 커밋]
   P -->|예| N["새 브랜치 chore/ai-level-단계에 커밋"]
@@ -47,7 +49,7 @@ flowchart TD
 
 ## 새 프로젝트와 연결
 
-- 답 파일에는 `aiLevel`을 적고 `pmx-init`이 git 값으로 바꾼다(`answers.mjs`의 `levelAnswers`). 함께 적을 수 있는 git 값은 `mergeInto`뿐이다. `gitMode`, `needPR`, `autoCommit`, `autoPush`와 함께 적거나 모르는 값이면 거절한다. `aiLevel`이 없는 답 파일은 전과 같다.
+- 답 파일에는 `aiLevel`을 적고 `pmx-init`이 git 값으로 바꾼다(`answers.mjs`의 `levelAnswers`). 함께 적을 수 있는 git 값은 `mergeInto`뿐이고, 그것이 `dev`면 어느 단계든 `needPR`이 켜진다. `gitMode`, `needPR`, `autoCommit`, `autoPush`와 함께 적거나 모르는 값이면 거절한다. `aiLevel`이 없는 답 파일은 전과 같다.
 - 답 파일의 `"auto"`는 거절한다. 답 파일은 AI가 쓴다.
 - 설정 화면에서 처음 골라져 있는 것은 "명령만 보여 주기"다.
 

@@ -136,7 +136,7 @@
 | `stack-structure/intent.md` | 68-76 | 자동 검사 셋과 server-only | `docs/wiki/architecture/nextjs-structure.md`의 "막는 것 (`eslint.rules.js`)" |
 | `stack-structure/intent.md` | 77-107 | 공식 규칙, 권장, 우리 관례 | `docs/wiki/architecture/nextjs-structure.md`의 "들어오는 길", `docs/adr/0040`. 규칙마다의 출처는 `docs/reference-code/frontend/nextjs/`에 있음 |
 | `stack-structure/intent.md` | 108-114 | 막히는 점: 비동기 화면 | `docs/wiki/architecture/nextjs-structure.md`의 "들어오는 길" |
-| `stack-structure/intent.md` | 115-118 | 막히는 점: API 클라이언트, 타입, 브라우저 도구, schemas | `docs/wiki/decisions/projects.md`의 "Next.js의 폴더와 검사 (T-150, T-152)", `docs/wiki/architecture/nextjs-structure.md`의 첫 표 |
+| `stack-structure/intent.md` | 115-118 | 막히는 점: API 클라이언트, 타입, 브라우저 도구, schemas | `docs/wiki/decisions/projects.md`의 "Next.js의 폴더와 검사 (T-150, T-152)", `docs/wiki/architecture/nextjs-structure.md`의 첫 표, `docs/wiki/architecture/nextjs-structure.md`의 "막는 것 (`eslint.rules.js`)" |
 | `stack-structure/intent.md` | 119-120 | index.ts를 두지 않음 | `docs/adr/0040` |
 | `stack-structure/intent.md` | 121-125 | 설치 화면 | `docs/wiki/architecture/new-project.md`의 "설정 화면" |
 | `stack-structure/intent.md` | 126-128 | React + Vite | `docs/wiki/decisions/projects.md`의 "Next.js의 폴더와 검사 (T-150, T-152)", `docs/adr/0040` |
@@ -155,7 +155,7 @@
 | `stack-structure/cross-review.md` | 32-35 | 사람에게 물은 것 둘, 다른 길 | `docs/wiki/decisions/projects.md`의 "Next.js의 폴더와 검사 (T-150, T-152)" |
 | `stack-structure/cross-review.md` | 36-57 | 검토의 자리 | 옮기지 않음: 검토의 자리와 형식. 받은 지적은 아래 줄에 있음 |
 | `stack-structure/cross-review.md` | 58-61 | 코드 지적: 정상 import, 하위 폴더, js, 관례의 자리 | `docs/wiki/lessons/projects.md`의 "겪은 일", `docs/wiki/architecture/nextjs-structure.md`의 "막는 것 (`eslint.rules.js`)", "고칠 때" |
-| `stack-structure/cross-review.md` | 62-64 | 코드 지적: 실패 글, 예시, src/test | `docs/wiki/architecture/nextjs-structure.md`의 "막는 것 (`eslint.rules.js`)", `docs/wiki/lessons/projects.md`의 "시험을 쓸 때" |
+| `stack-structure/cross-review.md` | 62-64 | 코드 지적: 실패 글, 예시, src/test | `docs/wiki/architecture/nextjs-structure.md`의 "막는 것 (`eslint.rules.js`)", `docs/wiki/lessons/projects.md`의 "시험을 쓸 때", `docs/wiki/architecture/nextjs-structure.md`의 첫 표 |
 | `stack-structure/cross-review.md` | 65-67 | 다시 읽기: JSON, scss, 시험 파일 | `docs/wiki/lessons/projects.md`의 "겪은 일", `docs/wiki/architecture/nextjs-structure.md`의 "막는 것 (`eslint.rules.js`)" |
 | `stack-structure/cross-review.md` | 68-70 | 새 검토자: 액션만이 아님, 목차, server/db | `docs/wiki/architecture/nextjs-structure.md`의 "들어오는 길", `docs/wiki/lessons/projects.md`의 "겪은 일", `docs/adr/0059` |
 | `actions-through-service/intent.md` | 1-6 | 제목, 상태 | 옮기지 않음: 제목과 상태. 정한 사람은 `docs/wiki/decisions/projects.md`에 적음 |
@@ -206,7 +206,7 @@
 | `adopt-followup/cross-review.md` | 8-9 | Grep의 glob, .env.sample | `docs/wiki/architecture/env-files.md`의 첫 문단, `docs/wiki/architecture/env-files.md`의 "누가 무엇을 할 수 있나", `docs/wiki/decisions/projects.md`의 "`.env` 파일 (T-022, 2026-12-16)" |
 | `adopt-followup/cross-review.md` | 10-17 | 경로 여럿, 상대 경로 | `docs/wiki/architecture/env-files.md`의 "누가 무엇을 할 수 있나", "비밀 값 검사 (`scripts/check-secrets`)" |
 | `adopt-followup/cross-review.md` | 18-29 | 독립 검토의 지적 | `docs/wiki/architecture/env-files.md`의 "누가 무엇을 할 수 있나", "비밀 값 검사 (`scripts/check-secrets`)", `docs/wiki/lessons/projects.md`의 "고칠 때". 하나하나의 모양은 시험에 있음 |
-| `adopt-followup/cross-review.md` | 30-42 | 재검토: glob, MCP, 표시 지우기, 잘못 막음, 남은 위험 | `docs/wiki/architecture/env-files.md`의 "누가 무엇을 할 수 있나", "한계", `docs/wiki/lessons/projects.md`의 "겪은 일". 하나하나의 모양은 시험에 있음 |
+| `adopt-followup/cross-review.md` | 30-42 | 재검토: glob, MCP, 표시 지우기, 잘못 막음, 남은 위험 | `docs/wiki/architecture/env-files.md`의 "누가 무엇을 할 수 있나", "한계", `docs/wiki/lessons/projects.md`의 "겪은 일". 남은 위험은 종류만 적음. 하나하나의 모양은 시험에 있음 |
 | `adopt-followup/cross-review.md` | 43-53 | 재검토 2 | 옮기지 않음: 하나하나의 모양은 시험에 있음. 규칙은 `docs/wiki/architecture/env-files.md`의 "누가 무엇을 할 수 있나" |
 | `ai-level/intent.md` | 1-5 | 제목, 상태 | 옮기지 않음: 제목과 상태. 정한 사람은 `docs/wiki/decisions/projects.md`에 적음 |
 | `ai-level/intent.md` | 6-19 | 한 장 요약과 결정표 | `docs/wiki/architecture/ai-level.md`의 첫 문단, `docs/adr/0054` |
@@ -230,7 +230,7 @@
 | `ai-level/cross-review.md` | 63-70 | 새로 본 대안: 설명만 바꾸기 | `docs/wiki/decisions/projects.md`의 "맡기는 단계 (T-145)" |
 | `github-setup/intent.md` | 1-7 | 제목, 상태 | 옮기지 않음: 제목과 상태. 정한 사람은 `docs/wiki/decisions/projects.md`에 적음 |
 | `github-setup/intent.md` | 8-27 | 한 장 요약과 결정표 | `docs/wiki/architecture/github-setup.md`의 첫 문단, `docs/wiki/decisions/projects.md`의 "GitHub에 올리기 (T-146)", `docs/adr/0056` |
-| `github-setup/intent.md` | 28-38 | 상태마다 하는 일 | `docs/wiki/architecture/github-setup.md`의 그림, `docs/adr/0056` |
+| `github-setup/intent.md` | 28-38 | 상태마다 하는 일 | `docs/wiki/architecture/github-setup.md`의 그림, `docs/adr/0056`, `docs/wiki/architecture/github-setup.md`의 "시작 전과 끝" |
 | `github-setup/intent.md` | 39-41 | 시작 전, 질문, 비밀 값 검사 | `docs/wiki/architecture/github-setup.md`의 "시작 전과 끝", "지킬 것" |
 | `github-setup/intent.md` | 42 | push | `docs/wiki/architecture/github-setup.md`의 "시작 전과 끝", `docs/wiki/architecture/github-setup.md`의 그림 |
 | `github-setup/intent.md` | 43-51 | 규칙 | `docs/wiki/architecture/github-setup.md`의 "지킬 것" |

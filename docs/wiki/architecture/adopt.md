@@ -19,9 +19,9 @@ flowchart LR
 
 ## 차례
 
-1. `--print-answers`가 답 초안(JSON)을 stdout에, 스크립트가 정하지 못한 것(`To check`)을 stderr에 보인다. 답을 받기 전에는 넘어가지 않는다.
+1. `--print-answers`가 답 초안(JSON)을 stdout에, 스크립트가 정하지 못한 것(`To check`)을 stderr에 보인다. 답을 받기 전에는 `/pmx-adopt`가 다음으로 넘어가지 않는다. 스크립트가 막는 것은 아니다: `--yes`는 거절할 것이 없으면 `To check`가 남아 있어도 쓴다.
 2. `--answers <파일>`은 미리 보기만 한다. 사람이 고친 답으로 돌려도, 그 답이 정하지 않은 것과 목록에서 뺀 앱을 다시 알린다(`editedNotes`).
-3. `--yes`는 `chore/pmx-adopt` 브랜치를 만들어 쓰고, 쓴 파일만 스테이지하고, 둘이 같은지 견준다. 커밋하지 않고 hook도 켜지 않는다. 되돌리는 명령을 보인다.
+3. `--yes`는 `chore/pmx-adopt` 브랜치를 만들어 쓰고, 쓴 파일만 스테이지하고, 둘이 같은지 견준다. 커밋하지 않고 hook도 켜지 않는다. 되돌리는 명령을 보인다. GitHub의 보호 규칙도 걸지 않는다: `main`에 합친 뒤 사람이 `scripts/pmx-config github`를 치라고 안내한다([GitHub에 올리기](github-setup.md)).
 
 앱을 찾고 역할과 검사 명령을 제안하는 규칙(`findApps`, `proposeChecks`)은 [앱 목록](app-list.md)에 있다. 검사 명령은 앱의 `check`, 없으면 `test`이고 `npm init`이 적어 둔 빈 `test`는 세지 않는다.
 
@@ -35,7 +35,7 @@ flowchart LR
 
 | 파일 | 하는 일 |
 |---|---|
-| `AGENTS.md`, `CLAUDE.md`, `.gitignore`, 있는 `THIRD_PARTY_NOTICES.md` | 표시 사이에 줄만 덧붙임 |
+| `AGENTS.md`, `CLAUDE.md`, `.gitignore`, 있는 `THIRD_PARTY_NOTICES.md` | 표시 사이에 줄만 덧붙임. `CLAUDE.md`에 `@AGENTS.md`가 없으면 그 줄은 파일 맨 앞(표시 밖)에 넣음 |
 | `SKILLS.md`, `PLAN.md`, `product/`, `.nvmrc`, CODEOWNERS, 이슈·PR·릴리즈 틀 | 있으면 프로젝트의 것을 그대로 둠 |
 | 맨 위 `package.json`과 lock | 있으면 그대로. 없을 때만 pmaster의 것을 만듦 |
 | 그 밖에 같은 이름의 파일, 링크, 폴더 자리에 있는 파일, git이 무시하는 자리 | 거절. 하나라도 있으면 아무것도 쓰지 않음 |
@@ -56,13 +56,13 @@ flowchart LR
 
 ## `scripts/` 잠금
 
-연결한 프로젝트의 설정에는 `"adopted": true`가 있다. 그때 `scripts/`에서는 pmaster가 넣은 파일(`PMASTER_SCRIPTS`)과 `scripts/lib/`만 잠기고, 앱의 스크립트는 AI가 고칠 수 있다. CODEOWNERS도 같은 목록으로 만든다. 표시가 없거나 설정을 읽지 못하면 `scripts/` 맨 위 전부가 잠긴다. 설정 파일도 보호 경로라 AI가 표시를 넣지 못한다.
+연결한 프로젝트의 설정에는 `"adopted": true`가 있다. 그때 `scripts/`에서는 pmaster가 넣은 파일(`PMASTER_SCRIPTS`)과 `scripts/lib/`만 잠기고, 앱의 스크립트는 AI가 고칠 수 있다. CODEOWNERS도 같은 목록으로 만들고, `scripts/audit-run`과 자율 작업이 보호 경로가 바뀌었는지 볼 때도 이 표시를 따른다. 표시가 없거나 설정을 읽지 못하면 `scripts/` 맨 위 전부가 잠긴다. 설정 파일도 보호 경로라 AI가 표시를 넣지 못한다.
 
 CI는 `npm ci` 뒤에 `scripts`, `.githooks`, `.github`, `.claude`와 설정 파일이 그대로인지 본다. 패키지의 설치 스크립트가 검사를 덮어쓴 채 판정하는 일을 막는다.
 
 ## 설정 검사기 (`json-schema.mjs`)
 
-`npm run check:config`는 `workflow.schema.json`을 작은 검사기로 본다. 아는 키워드는 `type`, `enum`, `required`, `additionalProperties`, `properties`, `items`, `minItems`, `minimum`, `maximum`, `pattern`, `minLength`, `oneOf`다. 스키마에 다른 키워드가 있으면 값과 상관없이 실패한다. 새 키워드가 필요하면 검사기에 먼저 더한다. 스키마로 적을 수 없는 것(앱 목록, 옛 git 키, 검토자 수의 범위)은 `check-config.mjs`가 본다.
+`npm run check:config`는 `workflow.schema.json`을 작은 검사기로 본다. 아는 키워드는 `type`, `enum`, `required`, `additionalProperties`, `properties`, `items`, `minItems`, `minimum`, `maximum`, `pattern`, `minLength`, `oneOf`다. 설명용 키워드(`title`, `description`, `default`, `markdownDescription` 등)는 검사하지 않고 넘긴다. 그 밖의 키워드가 스키마에 있으면 값과 상관없이 실패한다. 새 키워드가 필요하면 검사기에 먼저 더한다. 스키마로 적을 수 없는 것(앱 목록, 옛 git 키, 검토자 수의 범위)은 `check-config.mjs`가 본다.
 
 ## 이미 연결한 프로젝트
 

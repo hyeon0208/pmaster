@@ -23,7 +23,7 @@ paths:
 - `committedEnvFiles`는 `workflow.config.json`의 맨 위에 둔다. private 저장소에 운영 설정을 일부러 두는 프로젝트를 위한 것이다. 맨 위에서 본 경로를 적고 `./`나 `..`은 받지 않는다. `git` 블록 안에 두지 않은 것은 `pmx-init --mode`가 그 블록을 다시 쓰기 때문이다.
 - guard는 이 목록을 읽지 않는다. 목록에 있어도 AI는 읽고 쓰고 더하지 못한다.
 - pre-commit은 `CLAUDECODE`나 `CODEX_THREAD_ID`가 있으면 AI의 커밋으로 본다. guard는 AI가 이 표시를 지우는 명령을 막는다(`envBashBlock`, `envCodeBlock`).
-- 폴더 전체를 찾는 Grep은 그 안에 `.env` 파일이 있으면 막힌다. `type`이나, 그 파일에 맞지 않는 `glob`을 주면 된다. 저장소 밖에서는 그 폴더 한 단계만 본다: 홈 폴더를 다 훑으면 hook이 멈춘 듯 느려진다.
+- 폴더 전체를 찾는 Grep은 그 안에 `.env` 파일이 있으면 막힌다. `type`이나, 그 파일에 맞지 않는 `glob`을 주면 된다. 저장소 밖의 폴더는 끝까지 훑지 않는다: 홈 폴더를 다 훑으면 hook이 멈춘 듯 느려진다.
 
 이것은 실수를 막는 겹이지 경계가 아니다. 경계는 사람의 검토와 CODEOWNERS다.
 
@@ -41,7 +41,7 @@ pre-commit(스테이지한 것), pre-push와 CI(커밋 범위)가 gitleaks를 �
 ## 한계
 
 - 검사는 `committedEnvFiles`의 내용을 보지 않는다. GitHub에 처음 올릴 때 그 이름을 보인다([GitHub에 올리기](github-setup.md)).
-- Grep이 폴더를 볼 때, 그 안에 든 다른 저장소와 git이 무시하는 폴더 속의 `.env` 파일까지 다 알지는 못한다.
+- 폴더를 찾는 Grep을 막는 검사는 그 안의 `.env` 파일을 모두 알아내지는 못한다.
 - 스크립트 파일이나 다른 언어의 프로그램 안에서 일어나는 일은 보지 못한다.
 
 왜 이렇게 했나: [결정](../decisions/projects.md). 겪은 일: [배운 점](../lessons/projects.md).
