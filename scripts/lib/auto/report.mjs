@@ -66,7 +66,7 @@ const secret = (t, f) => f.perspective === "security" && (t.status !== "merged" 
 // fixed, and it does not stop a merge.
 const mayBeOpen = (t) => (t.findings ?? []).some((f) => f.perspective === "security" && (f.severity === "critical" ? !f.closed : !f.fixedIn));
 
-// What the run cost by its Claude sessions, in one line (Runner.spent), or none when no amount is known. A public issue has no
+// What the run cost by its Claude sessions, in one line (Runner.noteCost), or none when no amount is known. A public issue has no
 // amounts: that cannot be taken back, and nobody decided it (T-264).
 function costLine(run, w, publicRepo) {
   const all = Object.values(run.cost ?? {});

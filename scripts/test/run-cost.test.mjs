@@ -6,9 +6,10 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { parseStream } from "../lib/auto/claude.mjs";
 import { onPrompt, startRunner } from "../lib/auto/hook.mjs";
 import { buildReport } from "../lib/auto/report.mjs";
-import { paths, pidAlive, readJson, stateDir, writeJson } from "../lib/auto/state.mjs";
+import { paths, pidAlive, readJson, readLines, stateDir, writeJson } from "../lib/auto/state.mjs";
 import { tempDir } from "./temp-dir.mjs";
 
 for (const k of Object.keys(process.env)) if (k.startsWith("PMX_AUTO_")) delete process.env[k];
@@ -111,6 +112,7 @@ function project(how, visibility) {
   };
   p.report = () => written(/report[^/]*\.md$/);
   p.issue = () => `${readFileSync(path.join(fake, "gh"), "utf8")}\n${written(/issue-[^/]*\.md$/)}`; // its title is in the calls of gh
+  p.costs = () => readLines(path.join(p.paths.runDir(readJson(p.paths.run).id), "log.jsonl")).filter((e) => e.event === "cost");
   p.how(how);
   return p;
 }
@@ -136,6 +138,9 @@ const resume = (p) => {
 // The line in the place it has to have: after the counts, before the first section.
 const AMOUNT = /\$\d/;
 const lineOf = (body, is = AMOUNT) => {
+  const [before, after] = body.split("\n## ")[0].split(/^(?=(?:완료|Done|完成) \d)/m);
+  assert.doesNotMatch(before, is, "not above the counts");
+  assert.ok(after, `the counts are in:\n${before}`);
   const lines = body.split("\n## ")[0].split("\n").filter((l) => is.test(l));
   assert.equal(lines.length, 1, `one line in:\n${body.split("\n## ")[0]}`);
   return lines[0];
@@ -180,6 +185,37 @@ test("session-counted-once: an amount before a rest is kept when the call after 
 [ $who-$n = leader-2 ] && cost=0`);
   await start(p);
   assert.match(lineOf(p.report()), /T-1 \$10\.00/);
+});
+
+test("session-counted-once: a call that did not end well leaves its session not fully known, also when a later one reports more", async () => {
+  await Promise.all([
+    // Cut before it could say what it cost, or failed after it said so: that total may not be kept, and the next call starts lower.
+    ["[ $who-$n = leader-1 ] && { answers; exit 1; }; [ $who-$n = leader-2 ] && cost=14", 14],
+    ["[ $who-$n = leader-1 ] && { cost=3; answers; fails overloaded busy; }; [ $who-$n = leader-2 ] && cost=5", 5],
+    ["[ $who-$n = leader-1 ] && { cost=3; answers; fails overloaded busy; }; [ $who-$n = leader-2 ] && { cost=5; result '\"is_error\":false,\"result\":\"at work\"'; cost=0; }", 5],
+  ].map(async ([how, usd]) => {
+    const p = project(`${how}\n[ $who != leader ] && cost=1`);
+    await start(p);
+    const line = lineOf(p.report());
+    assert.ok(line.includes(`T-1 $${usd + 1}.00`), `${how}: ${line}`);
+    assert.match(line, /\b1 session/, how);
+  }));
+});
+
+test("session-counted-once: a crash that ends with 0 does not take back what the call said before", () => {
+  const costOf = (...usd) => parseStream(usd.map((n) => JSON.stringify({ type: "result", subtype: "success", session_id: "s", total_cost_usd: n })).join("\n")).cost;
+  assert.deepEqual([costOf(10, 0), costOf(10, undefined), costOf(10, 12), costOf(0)], [10, 10, 12, 0]);
+});
+
+test("session-counted-once: the log has what each call reported and how it ended", async () => {
+  const p = project("[ $who-$n = leader-1 ] && { cost=3; answers; fails overloaded busy; }; [ $who-$n = leader-2 ] && cost=5; [ $who = review ] && cost=1; [ $who = final ] && cost=2");
+  await start(p);
+  assert.deepEqual(p.costs().map(({ at, ...e }) => e), [
+    { task: "T-1", event: "cost", session: "leader-1", usd: 3, ok: false, answered: true },
+    { task: "T-1", event: "cost", session: "leader-1", usd: 5, ok: true, answered: true },
+    { task: "T-1", event: "cost", session: "review-1", usd: 1, ok: true, answered: true },
+    { task: "final", event: "cost", session: "final-1", usd: 2, ok: true, answered: true },
+  ]);
 });
 
 test("session-counted-once: a run that stopped and was resumed keeps the amounts and counts none twice", async () => {

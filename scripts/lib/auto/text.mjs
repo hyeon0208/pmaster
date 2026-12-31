@@ -737,7 +737,7 @@ export const TEXT = {
     report: {
       duration: (h, m) => (h ? `${h} h ${m} min` : `${m} min`),
       title: (date, done, failed, going) => `Autonomous work report ${date}: ${done} done${failed ? `, ${failed} failed` : ""}${going ? " (in progress)" : ""}`,
-      cost: (total, parts, unsure) => `Cost (estimate): about ${total} (${parts}). At list prices, without outside models and the opinions for decisions${unsure ? `. ${unsure} session(s) cost more than is known` : ""}`,
+      cost: (total, parts, unsure) => `Cost (estimate): about ${total} (${parts}). At list prices, without outside models and the opinions for decisions${unsure ? `. The cost of ${unsure} session(s) is not fully known` : ""}`,
       costLocal: "Cost (estimate): the amounts are in the report on this computer",
       counts: (done, failed, unverified, minors) => `Done ${done} · Failed ${failed} · Not checked ${unverified} · Small findings ${minors}`,
       going: "in progress",

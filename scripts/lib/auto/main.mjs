@@ -991,7 +991,7 @@ class Runner {
       task.leaderBlocked = null;
       return { ok: false, error: "the shared .git changed" };
     }
-    const r = await runWithLimits({ cwd, prompt, onData, settings: path.join(this.run.frozenDir, "settings.json"), resume: task.sessionId, timeoutMs: 3 * 3600_000, shouldStop: () => this.stopped(), env: { PMX_AUTO_RUN: this.run.id, PMX_AUTO_ROLE: "leader", PMX_AUTO_CI: ci ? "1" : "" } }, { shouldStop: () => this.stopped(), log: (e) => this.log({ task: task.id, ...e }), spent: (res) => this.spent(task.id, res) });
+    const r = await runWithLimits({ cwd, prompt, onData, settings: path.join(this.run.frozenDir, "settings.json"), resume: task.sessionId, timeoutMs: 3 * 3600_000, shouldStop: () => this.stopped(), env: { PMX_AUTO_RUN: this.run.id, PMX_AUTO_ROLE: "leader", PMX_AUTO_CI: ci ? "1" : "" } }, { shouldStop: () => this.stopped(), log: (e) => this.log({ task: task.id, ...e }), noteCost: (res) => this.noteCost(task.id, res) });
     // A session cut with its processes (time limit, a person's stop, or a process left holding its output).
     if (r.cut) this.log({ task: task.id, event: "leader-cut", cut: r.cut });
     // The guard keeps the leader from changing the .git that all folders share. If it changed anyway, that is put back;
@@ -1026,19 +1026,22 @@ class Runner {
     if (isAnswer(l)) this.answeredAt = Date.now();
   }
 
-  // What one call of claude cost, for the report (T-264). A session that goes on reports its whole total again, so each has one
-  // amount, the largest it reported. unsure: a call was answered without raising it (cut off or crashed), so some is not
-  // known. The name cost keeps a save that changes only this from being sent to origin (record.mjs).
-  spent(of, { sessionId, cost, answered }) {
+  // What one call of claude cost, for the report (T-264). name: the task's id, or "final". A session that goes on reports its
+  // whole total again, so each has one amount, the largest it reported. unsure: a call that was answered did not end well or
+  // did not raise the amount, so some may be missing. The key cost keeps a save that changes only this from being sent to
+  // origin (record.mjs).
+  noteCost(name, { sessionId, cost, answered, ok, cut }) {
     if (!sessionId) return;
+    this.log({ task: name, event: "cost", session: sessionId, usd: cost, ok, ...(cut && { cut }), answered });
     const known = (this.run.cost ??= {})[sessionId];
-    const usd = Math.max(known?.usd ?? 0, cost);
-    this.run.cost[sessionId] = { of, usd, ...((known?.unsure || (answered && usd === (known?.usd ?? 0))) && { unsure: true }) };
+    const before = known?.usd ?? 0;
+    const unsure = known?.unsure || (answered && (!ok || cost <= before));
+    this.run.cost[sessionId] = { of: name, usd: Math.max(before, cost), ...(unsure && { unsure }) };
   }
 
   // What the reviewers of a task tell the runner about Claude (reviewCommit).
   claudeFor(name) {
-    return { heard: (l) => this.heard(l), claudeLost: (gaveUp) => this.claudeLost(gaveUp), log: (e) => this.log({ task: name, ...e }), spent: (res) => this.spent(name, res) };
+    return { heard: (l) => this.heard(l), claudeLost: (gaveUp) => this.claudeLost(gaveUp), log: (e) => this.log({ task: name, ...e }), noteCost: (res) => this.noteCost(name, res) };
   }
 
   // A session gave up on Claude (runWithLimits). The run stops, to go on with a resume, and no task is held: nobody could

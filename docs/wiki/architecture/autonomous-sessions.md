@@ -44,19 +44,9 @@ paths:
 - 사용 한도와 겹치면 사람만 풀 수 있는 것이 먼저이고, 그다음이 한도(`limitOf`), 그다음이 `down`이다.
 - 멈추면(`Runner.claudeLost`) 작업은 하던 상태로 남아 `/pmx-auto resume`이 같은 세션에서 잇는다. 할 일은 멈춘 이유, 컴퓨터 알림, 보고서의 "하실 일"에 같은 문장(`text.mjs`의 `claudeLost`)으로 나온다. 함께 돌던 세션도 끊긴다: 로그인은 이 컴퓨터가 함께 쓴다.
 - 한 작업만 보류하는 때: `down`이 끝까지 풀리지 않았는데, 마지막으로 쉬기 시작한 뒤 실행의 어느 세션이든 답을 받았을 때(`answeredAt`. 도는 세션의 답도 도착한 때에 센다). 최종 점검이면 하지 못했다고 적는다.
-- 끝까지 쉰 검토자의 자리는 새 검토자로 다시 하지 않고 리더에게 돌려보내지도 않는다. 가장 오래 쉰 자리의 시간을 작업의 4시간에서 뺀다(`ctx.waitedMs`. 사용 한도를 기다린 것도).
+- 끝까지 쉰 검토자의 자리는 새 검토자로 다시 하지 않고 리더에게 돌려보내지도 않는다. 가장 오래 쉰 자리의 시간을 작업의 4시간에서 뺀다(`ctx.waitedMs`. 사용 한도를 기다린 것도). 쉰 시간은 걸음마다 더하지 않고 쉬기 시작한 때부터 시계로 잰다: 로그를 쓰는 시간이나 컴퓨터가 잠든 시간이 일한 시간으로 새지 않게 한다.
 - 보류하거나 멈춘 이유에 `claude`의 글을 넣지 않는다: 계정의 이메일이 있을 수 있고 이유는 공개 이슈에 실린다. 로그(`rest`)에도 종류와 시각만 있다.
-- 새 단계에서 세션을 띄우면 `runWithLimits`로 띄우고 `gaveUp`을 `claudeLost`에 넘긴다. `decide`는 리더의 명령 안에서 4분만 돌아 쉬지 않는다.
-
-## 세션의 비용 (T-264)
-
-`claude`는 끝날 때 그 세션의 비용(`total_cost_usd`)을 알린다. 이어서 한 세션은 앞의 금액까지 담은 누적을 다시 알리므로, 부를 때마다 더하면 몇 배로 적힌다. 그래서 `Runner.spent`는 세션 번호마다 지금까지 알린 가장 큰 금액 하나만 `run.cost`에 둔다(`{ 세션 번호: { of: 작업 번호나 final, usd, unsure } }`). 합은 보고서를 만들 때만 낸다(`report.mjs`의 `costLine`).
-
-- 세는 것: 리더, 검토자(답을 세지 않은 검토도), 최종 점검의 검토자. 바깥 모델과 `scripts/pmx-auto decide`의 의견은 세지 않고, 보고서의 줄이 그렇게 말한다.
-- `runWithLimits`는 쉬기 앞의 부름도 하나씩 `spent`에 알린다. 새 단계에서 세션을 띄우면 `spent`도 넘긴다(검토자는 `claudeFor`에 들어 있음).
-- 답을 받았는데 금액이 늘지 않은 부름이 있으면 `unsure`다: 끊겨서 결과가 없거나, 비정상으로 끝나 0을 알렸거나, 저장되지 않은 앞의 금액 때문에 전보다 작다. 합은 그만큼 적으므로 그런 세션의 개수를 줄에 적는다.
-- 공개 저장소의 이슈에는 금액을 싣지 않는다. 비공개라고 확인되지 않은 저장소도 공개로 본다.
-- 이름이 `cost`인 값은 봉인 규칙(`record.mjs`의 `PASSING`)이 빼 두어, 금액만 바뀐 저장은 origin에 올리지 않는다. 이름을 바꾸면 저장마다 올라간다.
+- 새 단계에서 세션을 띄우면 `runWithLimits`로 띄우고 `gaveUp`을 `claudeLost`에 넘긴다. `decide`는 리더의 명령 안에서 4분만 돌아 쉬지 않는다. 비용을 세는 `noteCost`도 넘긴다([비용](autonomous-cost.md)).
 
 ## guard와 실행기
 
@@ -98,7 +88,6 @@ paths:
 
 ## 확인하지 않은 것과 남은 틈
 
-- 비용(T-264)은 가짜 `claude`로만 확인했다. 누적으로 알린다는 것은 공식 문서(Agent SDK의 cost tracking)에서 봤고 Claude Code 2.1.277부터다. 그보다 낮은 버전은 이어 할 때마다 0부터 세므로 적게 나온다. 실행기가 갑자기 꺼지면 마지막 봉인 뒤의 금액은 재개해도 돌아오지 않는다.
 - 제한 시간·정지·남은 프로세스에 claude를 묶음째 끊는 것(T-048, 검토자의 정지는 T-099)은 가짜 `claude`로만 확인했고, 실제 claude가 SIGTERM 뒤 10초 안에 대화 기록을 다 쓰는지는 보지 않았다. AI의 명령이 남긴 것을 끝내는 것(T-210)은 실제 `claude`로 정상 끝과 제한 시간을 확인했다(2026-12-27, macOS). 놓칠 수 있는 것: 1초 안에 끝난 명령이나, 실행기가 답하지 않는 origin을 기다리는 동안 시작하고 끝난 명령이 남긴 것, 묶음을 따로 만들고 부모가 1초 안에 끝난 것, 실행기가 강제로 죽었을 때 돌던 것. Claude Code가 명령의 셸을 띄우는 방법을 바꾸면 알아보지 못해 전처럼 남는다.
 - 실행기는 hook이 따로 묶음으로 띄워 터미널의 신호가 오지 않는다. 실행기가 강제로 죽으면 돌던 `claude`는 남는다.
 - 글을 표준 입력으로 넘기는 것(T-127)은 실제 `claude`에서 짧은 글로 확인했다(2026-12-26, macOS, `--json-schema`와 `--resume`을 함께 씀). 인자 제한보다 긴 글은 가짜 `claude`로만 확인했다. 세션은 글의 끝을 실행기가 다른 일로 막혀 있지 않을 때 받으므로, 답하지 않는 origin을 기다리는 동안에는 막 시작한 세션도 그만큼 기다릴 수 있다.
@@ -106,4 +95,4 @@ paths:
 - Windows의 잠자기 막기는 시험하지 않았다. 사용 한도에 실제로 걸렸을 때의 신호도 아직 본 적이 없다.
 - 로그인 오류와 과부하(T-262)는 가짜 `claude`로만 확인했다. 결과 줄의 모양과 글은 2026-12-26에 로그인이 만료된 세션의 기록에서, `error`의 종류는 이 컴퓨터의 대화 기록과 공식 문서에서 가져왔다. 실제 `claude -p`의 출력 줄과 실제로 다시 로그인한 뒤의 재개는 보지 않았다.
 
-원본: `docs/topics/autonomous-work.md`(상태 파일의 작업 폴더, 머지 판정의 세션 규칙, 의존성 설치, 고정 검사의 로그, 알려진 한계. 2026-12-26에 옮김), `product/features/long-prompt/`의 기획서(커밋 4c45bbb2), `product/features/stop-cuts-reviewers/`의 기획서(커밋 62378134), `product/features/frozen-check-logs/`의 기획서와 검토 기록(커밋 ee95272a), `product/features/cut-with-children/`와 `product/features/deps-limit/`의 기획서와 검토 기록(커밋 f3fddf00), `product/features/failed-checks-report/`의 기획서와 검토 기록(커밋 75fe38f0), `product/features/auto-guard/`의 진행 기록, `product/features/claude-unavailable/`의 기획서, `product/features/leader-no-git-login/`, `product/features/fetch-advice-in-session/`, `product/features/session-leftovers/`의 기획서와 검토 기록(커밋 30693d4a), `product/features/run-cost/`의 기획서
+원본: `docs/topics/autonomous-work.md`(상태 파일의 작업 폴더, 머지 판정의 세션 규칙, 의존성 설치, 고정 검사의 로그, 알려진 한계. 2026-12-26에 옮김), `product/features/long-prompt/`의 기획서(커밋 4c45bbb2), `product/features/stop-cuts-reviewers/`의 기획서(커밋 62378134), `product/features/frozen-check-logs/`의 기획서와 검토 기록(커밋 ee95272a), `product/features/cut-with-children/`와 `product/features/deps-limit/`의 기획서와 검토 기록(커밋 f3fddf00), `product/features/failed-checks-report/`의 기획서와 검토 기록(커밋 75fe38f0), `product/features/auto-guard/`의 진행 기록, `product/features/claude-unavailable/`의 기획서, `product/features/leader-no-git-login/`, `product/features/fetch-advice-in-session/`, `product/features/session-leftovers/`의 기획서와 검토 기록(커밋 30693d4a)
