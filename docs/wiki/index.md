@@ -23,6 +23,8 @@
 
 ## 구조 (architecture/)
 
+- [기존 프로젝트 연결 (`scripts/pmx-init --adopt`)](architecture/adopt.md): 기존 프로젝트에 pmaster를 연결하는 법(pmx-init --adopt): 미리 보기와 쓰기, 넣는 것과 건드리지 않는 것, 앱의 맨 위 package.json, 설정 검사기
+- [AI에게 맡기는 단계 (`scripts/pmx-config ai`)](architecture/ai-level.md): AI에게 어디까지 맡길지 묻는 질문 하나: 네 단계와 git 설정, 지금 단계를 아는 법, 바꾼 설정을 그 자리에서 커밋하는 법, 사람만 바꾸게 하는 것
 - [앱 목록](architecture/app-list.md): 앱이 어디에 있는지 아는 법: 설정의 앱 목록, 목록이 없는 프로젝트, 기본 검사, 연결할 때 앱을 찾는 법, 디자인 폴더
 - [자율 작업: 비용 (T-264)](architecture/autonomous-cost.md): 자율 작업의 비용을 세는 법: 세션마다 금액 하나, 금액을 다 알지 못하는 세션, 세지 않는 것, 보고서와 로그에 남는 것
 - [자율 작업: 이어받기와 줄 서기](architecture/autonomous-handover.md): 자율 작업이 어디서 무엇으로 언제 시작하나: 하던 브랜치 이어받기, main의 검사 도구로 시작하기, 도는 실행 뒤에 줄 서기
@@ -42,12 +44,15 @@
 - [Codex로 연 세션](architecture/codex-sessions.md): Codex로 연 세션에서 pmaster의 검사가 도는 법: hook이 Codex의 호출을 읽는 법, 막는 것, hook이 돈 흔적, 검토자, 확인하지 않은 것
 - [무엇과 견주나(기준 브랜치)](architecture/comparison-base.md): 검사가 변경을 무엇과 견주나: 기준 브랜치를 고르는 규칙 하나, --base 이름을 읽는 법, 기준이 없을 때, 기준을 지키는 것
 - [디자인 캔버스](architecture/design-canvas.md): 디자인 캔버스가 화면을 흐름대로 보여 주는 법, 디자인 승인과 화면 코드를 막는 때, 새 시안이 지금 화면이 되는 때, 검사하는 것
+- [`.env` 파일과 비밀 값 검사](architecture/env-files.md): .env 파일을 누가 읽고 커밋할 수 있나, 일부러 커밋하는 파일(committedEnvFiles), 비밀 값 검사가 읽는 규칙과 그것을 지키는 법
 - [GitHub에 올리고 규칙 걸기](architecture/github-setup.md): scripts/pmx-config github가 GitHub 저장소를 만들고 main을 올리고 보호 규칙을 거는 법: 상태마다 하는 일, 규칙을 바꾸는 때, AI를 막는 것
 - [guard가 명령을 읽는 법](architecture/guard-commands.md): guard가 명령을 읽는 법: 막는 자리, 세 번 읽기, 묶음과 주석, 다른 명령을 실행하는 도구, 패키지 관리자, 시간 한도, 읽지 못하는 것
 - [guard가 배포와 패치를 읽는 법](architecture/guard-deploys-and-patches.md): guard가 배포·게시 명령과 패치를 읽는 법: 막는 도구와 통과하는 꼴, 옵션을 두 가지로 읽기, 패치가 쓰는 폴더와 파일, 읽을 수 없는 패치
 - [자율 작업과 도커](architecture/guard-docker.md): 자율 작업 세션이 도커로 멈추거나 지울 수 있는 것: 자기 이름, 막는 명령, compose, scripts/dev-up, 지키지 못하는 것
 - [AI가 읽는 지침](architecture/guides.md): AI가 일을 시작할 때 읽는 지침: 전문가 지침과 서비스 맞춤 문장, 스택마다의 규칙과 검사 명령을 찾는 차례, 영어로만 쓰는 문서, 검사가 보는 것
 - [끝난 변경 올리기 (`scripts/land`)](architecture/landing.md): scripts/land가 끝난 변경을 커밋하거나 PR로 올리는 법: 설정마다 하는 일, 커밋 메시지를 찾는 차례, --ci가 올리기 전에 보는 것
+- [새 프로젝트 만들기 (`scripts/pmx-init`)](architecture/new-project.md): scripts/pmx-init이 새 프로젝트를 만드는 법: 설정 화면의 질문 차례와 움직임, 답 파일, 만드는 파일, 첫 커밋과 거기 쓰는 git 이름
+- [Next.js 프로젝트의 구조와 검사](architecture/nextjs-structure.md): 새 Next.js 프로젝트의 폴더와 파일 이름, 요청이 들어오는 길, lint와 빌드가 막는 것과 보지 못하는 것, 규칙을 고칠 때 볼 곳
 - [새 버전 가져오기의 안전장치](architecture/pmx-update-safety.md): pmaster 새 버전을 가져올 때의 안전장치: 태그 서명 확인, 약해지는 변경, 누가 반영하나, 준비 worktree의 보호, 원본의 자리
 - [pmaster 새 버전 가져오기(pmx-update)](architecture/pmx-update.md): 연결한 프로젝트가 pmaster 새 버전을 가져오는 법(/pmx-update): 흐름, 파일 종류마다 하는 일, 설치 기록, 기준 내용, 새 버전 알림
 - [보호 파일 변경 허락 창](architecture/protected-approval.md): AI가 보호 파일을 고칠 때 Claude Code 허락 창으로 묻는 법, 늘 막는 것, 보호 경로의 표와 ⚠ 목록
@@ -78,6 +83,7 @@
 - [검사의 복사본, 의존성, 시간, CI에 관한 결정](decisions/check-speed.md): 구현 전 확인의 복사본, 검사 증명, 의존성 설치, 제한 시간, CI, land에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [디자인, 지침, 글의 틀에 관한 결정](decisions/design-and-guides.md): 디자인 캔버스, 전문가 지침과 맞춤 문장, 스택 규칙, 영어로만 쓰는 문서, PR 글의 틀에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [guard에 관한 결정](decisions/guard.md): guard와 보호 파일 허락 창에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나, 아직 정하지 않은 것
+- [새 프로젝트, 연결, 앱, 스택, GitHub에 관한 결정](decisions/projects.md): 새 프로젝트, 기존 프로젝트 연결, 앱 목록, .env, AI에게 맡기는 단계, GitHub, Next.js 구조에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [리뷰에 관한 결정](decisions/review.md): 리뷰와 검토자(단계, 인원, 자리, 구독 중인 Codex, 답을 세는 법, 지적을 남기고 닫는 법)에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 - [완료 판정에 관한 결정](decisions/verify.md): 완료 판정, 비교 기준, 테스트 세기, 명령 끊기, Stop hook에서 무엇을 왜 골랐고, 무엇을 버렸고, 누가 정했나
 
@@ -90,6 +96,7 @@
 - [검사의 복사본, 의존성, 시간, CI를 고치며 배운 점](lessons/check-speed.md): 검사의 복사본, 의존성 설치, 제한 시간, CI를 고치며 겪은 문제와 원인, 잰 수, 고칠 때와 시험을 쓸 때 지킬 것
 - [디자인, 지침, 글의 틀에서 배운 점](lessons/design-and-guides.md): 디자인 캔버스, 전문가 지침, 스택 규칙, PR 글의 틀을 만들며 겪은 문제와 원인, 지침의 효과를 잰 결과, 고칠 때와 시험을 쓸 때 지킬 것
 - [guard를 고치며 배운 점](lessons/guard.md): guard를 고치며 겪은 문제와 원인, 고칠 때마다 풀린 것과 잘못 막은 것을 재는 법
+- [새 프로젝트, 연결, 앱, 스택, GitHub에서 배운 점](lessons/projects.md): 새 프로젝트 만들기, 기존 프로젝트 연결, .env 보호, Next.js 검사, GitHub 명령을 만들며 겪은 문제와 원인, 고칠 때와 시험을 쓸 때 지킬 것
 - [리뷰를 만들며 배운 점](lessons/review.md): 리뷰와 검토자를 만들며 겪은 문제와 원인, 잰 수, 검토 코드를 고칠 때와 시험을 쓸 때 지킬 것
 - [완료 판정을 고치며 배운 점](lessons/verify.md): 완료 판정을 고치며 겪은 문제와 원인, 잰 수, 검사를 고칠 때와 시험을 쓸 때 지킬 것
 

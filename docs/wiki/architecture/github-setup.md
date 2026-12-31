@@ -17,10 +17,19 @@ flowchart TD
   P["올릴 주소를 확인하고 검사한 커밋을 push (main과 dev를 한 번에)"] --> R[브랜치마다 규칙]
 ```
 
+## 시작 전과 끝
+
+- `gh` 로그인을 본다. 올릴 것이 있으면 `workflow` 권한과 로컬 `main` 브랜치도 본다. 없으면 칠 명령을 보이고 멈춘다. git이 2.41보다 오래되면 비밀 값 검사가 일부 파일을 건너뛰므로 올리지 않는다.
+- 새 저장소의 이름은 `<로그인>/<폴더 이름>`이고, 묻는 것은 공개인지 비공개인지뿐이다. Enter는 비공개다. 무료 요금제의 비공개 저장소에는 규칙을 걸 수 없다는 것을 고르기 전에 알린다. GitHub가 쓸 수 없는 폴더 이름(한글 등)이면 이름을 적어 달라고 한다.
+- 같은 이름의 저장소가 있으면 남의 것일 수 있으므로 멈추고, 그것을 origin으로 더하는 명령을 보인다. 저장소를 만든 직후 끊겼을 때도 이 명령으로 이어 간다.
+- `main`과 `dev`는 `--atomic`으로 함께 올린다. 하나만 올라가면 다음에 "main이 있음"으로 보여 `dev`를 건너뛰게 된다. 첫 push는 pre-push를 건너뛴다: 그 hook은 main push를 막고, 그것이 하는 비밀 값 검사는 이미 했다.
+- 끝나면 다음에 칠 명령을 보인다: 자율 작업이 꺼져 있으면 `scripts/pmx-config auto`, 켜져 있으면 `scripts/pmx-auto check`.
+
 ## 지킬 것
 
 - 규칙은 `branchRules`의 답(`why`, [시작](autonomous-start.md)의 표)으로 정한다. `none`이면 걸고, `plan`이면 알리고 성공으로 끝낸다. `partial`은 그대로 두고 빠진 것만 알린다. 다만 그 하나뿐인 규칙이 강제 push와 삭제만 막고(`onlyBlocks`) 이제 PR이 필수인 브랜치면 PR 필수 규칙으로 바꾼다. `unread`와 거절은 실패다.
-- 필수 검사는 GitHub의 그 브랜치에 있는 CI에서 읽는다(`checksAt`).
+- GitHub의 rulesets로 건 규칙도 사람이 정한 것으로 보고 그대로 둔다.
+- 필수 검사는 GitHub의 그 브랜치에 있는 CI에서 읽는다(`checksAt`). 없는 검사를 필수로 하면 어떤 PR도 머지하지 못한다. 하나도 없으면 PR만 필수로 한다.
 - 이미 있는 규칙에 필수 검사가 하나만 있으면 빠진 검사의 이름을 알린다(`branchRules`의 `contexts`).
 - 비밀 값 검사에는 커밋 번호를 준다. 없는 브랜치 이름을 주면 0개를 검사하고 통과한다.
 - 올리기 전에는 어느 길이든 `tellUpload`가 올라갈 브랜치, 커밋에 있는 모든 `.env` 파일(뒤에 지운 것도), 남이 볼 수 있는 곳이면 이메일을 보인다. 검사는 보통의 비밀번호를 알아보지 못한다.
@@ -31,7 +40,7 @@ flowchart TD
 - `scripts/pmx-init --github`는 비밀 값 검사도 질문도 없이 올리는 옛 길이다. Claude Code 안에서는 아무것도 만들기 전에 거절하고, `/pmx-start`도 쓰지 않는다.
 - 저장소를 만든 뒤에 멈추면 "바꾼 것은 없습니다"를 붙이지 않는다(`stopped`).
 
-왜 이렇게 했는지는 `docs/adr/0056-one-command-puts-a-project-on-github.md`.
+왜 이렇게 했는지는 `docs/adr/0056-one-command-puts-a-project-on-github.md`와 [결정](../decisions/projects.md).
 
 ## 한계
 
@@ -45,4 +54,4 @@ flowchart TD
 - `scripts/pmx-config github`는 가짜 `gh`와 `ssh`로만 확인했다. 실제 GitHub의 답, https로 올리기, main과 dev를 함께 올렸을 때 GitHub가 고르는 기본 브랜치는 보지 않았다.
 - en·zh 글은 원어민이 확인하지 않았다.
 
-원본: `product/features/github-setup/intent.md`
+원본: 기획서와 검토 기록(커밋 914070dc) `product/features/github-setup/`
