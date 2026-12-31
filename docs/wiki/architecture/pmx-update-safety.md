@@ -21,6 +21,14 @@ paths:
 - 준비 worktree: `<프로젝트>-pmx-update-<버전>`의 보호 경로는 자율 작업이 아닐 때도 guard가 이 checkout의 보호 경로처럼 다룬다(`contextFor`의 `others`). 사람이 커밋하기 전에 AI가 그곳의 안전장치 파일을 Edit·Write·cp 등으로 바꾸지 못한다. 그곳을 향한 git은 읽기(status·diff·log·show·`stash list` 등)와 add·commit·push·refspec 없는 fetch만 되고(`stagingOpen`), 나머지(stash·checkout·reset·clean·rebase …)와 밖에서 부른 `git worktree move`·강제 `remove`는 사람이 한다. 이름이 정확히 `-pmx-update-v1.2.3` 모양인 worktree만이다. 다른 worktree(scratch 복사본, 병렬 작업 폴더)는 자율 작업에서만 지킨다.
 - 원본: 기록은 커밋된 파일이라 누구나 고칠 수 있다. 기록의 원본이 공식 저장소가 아니면 명령줄 `--source`로 직접 적어야 받고, 세션 시작 알림은 공식 저장소에만 묻는다.
 
+## 느슨해진 점을 적기
+
+pmaster의 검사나 안전장치를 느슨하게 하는 변경은 **같은 변경에서** `CHANGELOG.md`의 `Unreleased` 맨 위에 `- WEAKER: <지금은 어떻게 되고 전에는 어땠나>`를 한 줄씩 적는다. 적지 않으면 업데이트하는 사람이 모르고 받는다.
+
+- `Unreleased`의 줄도 세는 것은 일부러 그런 것이다(`declaredWeaker`). 릴리스 때 제목을 버전으로 바꾸지 않아도 빠지지 않는다.
+- 여러 줄로 적어도 한 항목으로 이어 읽는다. 미리보기에는 항목마다 하나씩 보인다.
+- 업데이트 테스트의 가짜 릴리스는 자기 변경 기록을 쓴다(`scripts/test/pmx-update-helpers.mjs`). 그래서 실제 변경 기록에 `WEAKER`가 있어도 "느슨해진 점이 없다"를 보는 테스트가 깨지지 않는다.
+
 ## 한계
 
 - 준비 worktree의 git 규칙은 명령 글만 읽는 첫 겹이라 모든 git 명령을 보지는 못한다(이 checkout과 같은 빈틈).
@@ -29,4 +37,4 @@ paths:
 - 약해지는 변경은 바이트로 알 수 있는 것과 릴리스가 스스로 적은 것만 잡는다. 적지 않은 검사 코드 안의 완화는 ⚠ 파일 목록으로만 알린다.
 - CI 비교는 YAML 파서 없이 줄로 읽는다. 뜻이 같아도 기존 step의 글이 바뀌면 약화로 나온다(도구 버전 올리기 포함). 기존 job에 더해진 step이 뒤의 검사를 무력하게 할 수 있어 이름을 알림으로 보인다.
 
-원본: `docs/topics/pmx-update.md`(안전장치, 알려진 한계. 2026-12-26에 옮김)
+원본: `docs/topics/pmx-update.md`(안전장치, 알려진 한계. 2026-12-26에 옮김), `product/features/weaker-notes/`의 기획서(커밋 6eb4f2fb)
