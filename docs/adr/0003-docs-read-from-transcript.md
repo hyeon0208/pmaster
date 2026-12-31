@@ -4,7 +4,7 @@ description: Read when you wonder why the docs guard reads the Claude Code trans
 # 0003 문서를 읽었는지는 세션 대화 기록으로 판단한다
 
 - 날짜: 2026-12-15
-- Status: accepted — 사람 확인 2026-12-16(TASKS.md T-012, `product/features/records-cleanup/intent.md` 변경 이력). 결정 1(대화 기록)은 2026-12-14에, 기록을 못 읽거나 형식을 알아볼 수 없을 때 막지 않는 부분(자율 작업이 정함)은 2026-12-16에 사람이 받아들임
+- Status: accepted — 사람 확인 2026-12-16(TASKS.md T-012, `docs/wiki/decisions/update-and-records.md`). 결정 1(대화 기록)은 2026-12-14에, 기록을 못 읽거나 형식을 알아볼 수 없을 때 막지 않는 부분(자율 작업이 정함)은 2026-12-16에 사람이 받아들임
 - 기능: `product/features/records-cleanup/` (intent 되돌리기 어려운 결정 1, 사용자 확인 2026-12-14)
 
 ## 맥락
