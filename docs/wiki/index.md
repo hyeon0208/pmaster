@@ -171,6 +171,7 @@
 | [0068 자율 작업은 자기 이름의 컨테이너만 멈추고 지운다](../adr/0068-autonomous-work-stops-only-its-own-containers.md) | Read when you wonder why autonomous work may stop or delete Docker containers only by a name with its folder's hash, why compose up without that name is blocked too, or why commands inside scripts and data in volumes are not covered. |
 | [0069 마지막 답은 끝났는지부터 말하고, 창에서 CI를 기다리지 않는다](../adr/0069-answers-say-done-and-ci-is-not-awaited.md) | Read when you wonder why a last answer starts with three lines, why the window does not wait for CI after a pull request opens, why nobody is asked for the number of reviewers, or why a session start asks GitHub for failed pull requests. |
 | [0070 guard가 시간을 넘기거나 실패하면 막는다](../adr/0070-a-guard-that-fails-blocks.md) | Read when you wonder why a call is refused when the guard hook times out or fails, why the plan and docs hooks still let calls through then, or want to add a second layer behind the guard. |
+| [0071 main에 다시 맞춘 뒤 변경이 그대로면 검토를 다시 받지 않는다](../adr/0071-same-patch-is-not-reviewed-again.md) | Read when you wonder why a task of autonomous work that was rebased onto a newer main is merged without a new review, when it is reviewed again after all, or want to change what counts as the same patch. |
 
 ## 정책, 용어, 화면, 기획이 있는 곳
 

@@ -1168,7 +1168,7 @@ class Runner {
     const later = (when) => Date.parse(when) > Date.parse(view.mergedAt);
     const byThen = {
       ci: foreign ? null : readCi(gh, this.origin, this.run.repo, sha, this.run.mainChecks, later),
-      reviewers: reviewersOn(Object.values(this.answers).filter((x) => !later(x.answeredAt)), sha),
+      reviewers: reviewersOn(Object.values(this.answers).filter((x) => !later(x.answeredAt)), task.reviewedAt?.[sha] ?? sha),
     };
     const early = {
       pr: task.pr, url: task.prUrl, sha, mergeCommit: view.mergeCommit?.oid, ...(elsewhere(view) && { base: view.baseRefName }), ...(foreign && { foreign }), ...(sha !== at && { at }),
@@ -1286,7 +1286,7 @@ class Runner {
     if (!early) return [];
     const before = task.shas.slice(0, until ?? early.seen);
     const answers = Object.values(this.answers).filter((x) => task.shas.includes(x.sha)).map((x) => (before.includes(x.sha) ? x : { ...x, findings: [] }));
-    return openElsewhere(openCriticals(answers, early.sha), []);
+    return openElsewhere(openCriticals(answers, task.reviewedAt?.[early.sha] ?? early.sha), []);
   }
 
   // What the leader is told when it goes on after an early merge: it may never have heard what the reviewers and CI said.

@@ -15,7 +15,7 @@ import { carriedCriteria, criteriaFacts } from "./criteria.mjs";
 import { gh } from "./origin.mjs";
 import { ownState } from "./shared-git.mjs";
 import { disputeLine, givenOf, noteCodex, openElsewhere, outsideChange, reviewCommit, reviewFile, roundModels, roundPlan } from "./review.mjs";
-import { KEEP_MESSAGE, resolveRecords } from "./record-conflict.mjs";
+import { KEEP_MESSAGE, RECORD_FILES, resolveRecords } from "./record-conflict.mjs";
 import { textOf } from "./text.mjs";
 import { BASE_CHECKS, changedPaths, ciChecksAlone, ciFailure, failedLogs, lightChange, readCi, watched } from "./ci.mjs";
 import { addCheck, checkNote, failedText, KEEP_CHECKS } from "./check-logs.mjs";
@@ -39,11 +39,11 @@ async function waitCi(root, repo, sha, { needed = [], shouldStop = () => false }
 
 // The merge gate's facts for one review round, from what the runner collected; the reviewer count is the round's plan
 // (roundPlan: the approved range, the whole change, never fewer than an earlier round).
-export function roundFacts({ approval, run, task, plan, head, checks, reviews, safety, stopped, frozenHashOk, acceptanceApproved, acceptanceNow, headContainsMain, autoMergeChanged }) {
+export function roundFacts({ approval, run, task, plan, head, checks, reviews, safety, stopped, frozenHashOk, acceptanceApproved, acceptanceNow, headContainsMain, autoMergeChanged, reviewedAt = head }) {
   return {
     approval, run, autoMerge: run.autoMerge, stopped, inScope: run.tasks.includes(task), mainCi: run.mainCi, alreadyMerged: run.merged.some((m) => m.pr === task.pr),
     frozenHashOk, acceptanceApproved, acceptanceNow, ciAlone: checks.ciAlone, frozenVerify: checks.verify, frozenAudit: checks.audit, verifiedSha: head, head, headContainsMain,
-    ci: task.ci, fixesMain: task.fixesMain === true, reviews, need: plan.need, light: plan.light === true, safetyChanged: safety, testsRemoved: checks.testsRemoved, removalConfirmed: false, autoMergeChanged, revertOf: checks.revertOf,
+    ci: task.ci, fixesMain: task.fixesMain === true, reviews, reviewedAt, need: plan.need, light: plan.light === true, safetyChanged: safety, testsRemoved: checks.testsRemoved, removalConfirmed: false, autoMergeChanged, revertOf: checks.revertOf,
   };
 }
 
@@ -206,6 +206,9 @@ export async function rounds(runner, task) {
   let repo;
   // waiting: what CI and the reviewers said when the task was put back until main is fixed.
   let conflict = false; // the prompt only asks to resolve a conflict with main
+  // { sha, patch }: the reviewed commit that could be merged but for main having moved. For the next round only, not once a
+  // leader worked on it (what it did to the records nobody checked), and never in a record: after a resume all is reviewed again.
+  let passed = null;
   let prompt = task.sessionId ? task.waiting ?? "Continue the task where you stopped." : leaderPrompt(task, run, branch, { ci });
   prompt = [prompt, cutNote(installCut)].filter(Boolean).join("\n\n");
   runner.noticeEarlyMerge(task); // while it was held or waited
@@ -231,6 +234,7 @@ export async function rounds(runner, task) {
     // the runner's own (reconcile), with what was found or half fixed since.
     task.mergeStarted = null;
     if (prompt) {
+      passed = null;
       // One with a conflict was put back by another's merge, not by its own fault: it keeps its turn, for a while.
       if (!conflict) runner.turns.give(task);
       const late = conflict && setTimeout(() => runner.turns.give(task), runner.turnMs);
@@ -354,8 +358,9 @@ export async function rounds(runner, task) {
     const range = `${main}...${head}`;
     const changed = changedPaths(git, repo, range);
     if (!changed) return runner.hold(task, "git could not list the changed files", task.pr);
-    let given;
+    let given, patch;
     try {
+      patch = patchOf(repo, range, RECORD_FILES.map((f) => `:(exclude)${f}`));
       given = { ...givenOf(patchOf(repo, range)), ...outsideChange({ patchOf: (files) => patchOf(repo, range, files), changed }) };
     } catch (e) {
       return runner.hold(task, runner.notShown(e.message), task.pr);
@@ -399,6 +404,16 @@ export async function rounds(runner, task) {
       runner.log({ task: task.id, event: "stop", reason: plan.stop });
       return runner.save();
     }
+    // After a rebase that left the change as it was, letter for letter but for the records of the work, the answers on the commit
+    // before it count (docs/adr/0071). Not for risky work, and not when more reviewers are needed now than answered then.
+    const before = passed?.patch === patch && !plan.change.risky && reviewersOn(runner.reviews[task.id] ?? [], passed.sha) >= plan.need ? passed.sha : null;
+    passed = null;
+    const reviewedAt = before ?? head;
+    if (before) {
+      plan.seats = [];
+      (task.reviewedAt ??= {})[head] = before;
+      runner.log({ task: task.id, event: "review-kept", head, reviewed: before });
+    } else delete task.reviewedAt?.[head];
     // What the reviewers are asked about and what the gate judges: the same, or a finding could stay open that nobody is
     // asked about. Reviewer counts and closings come from the results that this process judged; every other stored answer (an
     // earlier process's, or of a round that ended with the task held) only keeps criticals open, its still-open too.
@@ -447,7 +462,7 @@ export async function rounds(runner, task) {
     if (ctx.problem && !runner.stopped()) return runner.hold(task, ctx.problem, task.pr);
     runner.reviews[task.id] = (runner.reviews[task.id] ?? []).concat(results);
     const reviews = reviewsNow();
-    critical = openCriticals(reviews, head).length > 0;
+    critical = openCriticals(reviews, reviewedAt).length > 0;
     const known = ["success", "failure"].includes(ciEnded); // anything else may have changed since, as a check that came late
     let ciState = ciEnd && !critical ? await ciEnd : known ? ciEnded : ciNow();
     if (ciState === "stopped") return runner.save();
@@ -480,7 +495,7 @@ export async function rounds(runner, task) {
       const facts = roundFacts({
         approval: runner.approval, run, task, plan, head, checks, reviews, safety, stopped: runner.stopped(), frozenHashOk: hashDir(run.frozenDir) === run.frozenHash,
         acceptanceApproved: criteria.approved, acceptanceNow: criteria.now,
-        headContainsMain: git(repo, "merge-base", "--is-ancestor", now.main, head).ok, autoMergeChanged: autoMergeChanged(repo, base, head),
+        headContainsMain: git(repo, "merge-base", "--is-ancestor", now.main, head).ok, autoMergeChanged: autoMergeChanged(repo, base, head), reviewedAt,
       });
       if (runner.openFix() && !task.fixesMain) facts.mainCi = "failure";
       const reasons = gateReasons(facts);
@@ -489,8 +504,8 @@ export async function rounds(runner, task) {
     };
     let judged = await judge();
     if (!judged) return;
-    task.reviewers = reviewersOn(runner.reviews[task.id], head);
-    const openNow = openCriticals(reviews, head);
+    task.reviewers = reviewersOn(runner.reviews[task.id], reviewedAt);
+    const openNow = openCriticals(reviews, reviewedAt);
     runner.recordFindings(task, openNow);
     if (!judged.reasons.length) {
       const end = await runner.merge(task, head, { ciOpen: ciState !== "success" });
@@ -516,6 +531,7 @@ export async function rounds(runner, task) {
     // main is at this commit or after it: somebody merged it, and the next look at GitHub says so.
     const onMain = git(repo, "merge-base", "--is-ancestor", head, now.main).ok;
     if ((!facts.headContainsMain || onMain) && !toFix()) { // during the review: rebase, check and review again
+      if (plan.need && task.reviewers >= plan.need) passed = { sha: reviewedAt, patch };
       runner.turns.goAgain(task);
       if (runner.openFix()) runner.turns.giveWay();
       continue;

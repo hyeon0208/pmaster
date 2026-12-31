@@ -77,6 +77,13 @@ test("gate: a critical stays open until a later round's reviewer closes it with 
   assert.match(gateReasons(facts).join(" "), /open critical/);
 });
 
+test("gate: reviews of another commit count only when the runner says that the change is the same there", () => {
+  const NEW = "d".repeat(40);
+  const moved = { ...good(), head: NEW, verifiedSha: NEW, ci: { sha: NEW, state: "success" } };
+  assert.match(gateReasons(moved).join(" "), /0 reviewer\(s\) on the head commit/);
+  assert.deepEqual(gateReasons({ ...moved, reviewedAt: HEAD }), []);
+});
+
 test("closing-rule: a critical closed on this commit stays closed in later rounds, until a still-open of that round or a later one", () => {
   const NEW = "c".repeat(40);
   const [a, b] = ["bugs-1-r1-1", "bugs-1-r1-2"].map((id) => ({ id, severity: "critical", title: id, detail: "d" }));

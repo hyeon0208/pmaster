@@ -70,13 +70,15 @@ export function gateReasons(f) {
   if (!f.headContainsMain) r.push("the head commit does not contain the latest main (rebase, then check and review again)");
   const checkedHere = !f.ciAlone && f.frozenVerify === "VERIFIED" && f.frozenAudit === "PASS";
   if (f.ci?.sha !== f.head || !(checkedHere ? CI_OPEN : ["success"]).includes(f.ci?.state)) r.push(`CI on the head commit: ${f.ci?.sha === f.head ? f.ci?.state : "not run on this commit"}`);
-  // 4. reviewed at exactly that commit, no open critical
-  const reviewers = reviewersOn(f.reviews ?? [], f.head);
+  // 4. reviewed at exactly that commit, or at the one that it was before a rebase that left its change as it was (reviewedAt,
+  // told by the runner), no open critical
+  const at = f.reviewedAt ?? f.head;
+  const reviewers = reviewersOn(f.reviews ?? [], at);
   // need: the count the runner picked inside the range the person approved at the start (review-unify); fail closed.
   // light: a change too small for a reviewer, measured by the runner (ci.mjs lightChange) before any review of the task.
   if (f.light && f.need === 0) { /* CI alone */ } else if (!Number.isInteger(f.need) || f.need < 1 || f.need > 5) r.push(`no reviewer count from the approved range (got ${f.need})`);
   else if (reviewers < f.need) r.push(`${reviewers} reviewer(s) on the head commit, ${f.need} needed`);
-  const open = openCriticals(f.reviews ?? [], f.head);
+  const open = openCriticals(f.reviews ?? [], at);
   if (open.length) r.push(`${open.length} open critical finding(s): ${open.map((x) => x.id).join(", ")}`);
   // 5. nothing loosened to pass
   if (f.autoMergeChanged) r.push("the change edits git.autoMerge (the AI cannot change it)");
