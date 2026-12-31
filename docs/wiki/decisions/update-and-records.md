@@ -33,7 +33,7 @@ description: 새 버전 가져오기, 설치 기록의 지문, 쌓이는 기록�
 
 ## 업데이트의 뒤따른 고침 (T-035, AI, 2026-12-18)
 
-서명은 [0012](../../adr/0012-release-tags-signed-by-registered-key.md)(hyeonjun이 2026-12-23에 확정), `.gitignore` 블록은 [0013](../../adr/0013-gitignore-block-in-init-projects.md), 옛 릴리스의 기준 내용은 [0014](../../adr/0014-old-release-plans-itself.md)에 있다. 0013과 0014는 사람의 확인을 기다린다(TASKS.md T-036).
+서명은 [0012](../../adr/0012-release-tags-signed-by-registered-key.md)(hyeonjun이 2026-12-23에 확정), `.gitignore` 블록은 [0013](../../adr/0013-gitignore-block-in-init-projects.md), 옛 릴리스의 기준 내용은 [0014](../../adr/0014-old-release-plans-itself.md)에 있다. 0013과 0014는 hyeonjun이 2026-12-31에 확정했다(TASKS.md T-036).
 
 | 결정 | 이유 | 버린 방법 |
 |---|---|---|
