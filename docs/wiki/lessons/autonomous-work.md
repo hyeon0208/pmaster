@@ -3,7 +3,7 @@ description: 자율 작업(/pmx-auto)에서 겪은 문제, 원인, 그래서 바
 ---
 # 자율 작업에서 배운 점
 
-`/pmx-auto`를 쓰며 겪은 일이다. 지금 어떻게 움직이는지는 [자율 작업 실행기](../architecture/autonomous-runner.md)에 있다. 판정, 머지, 재개를 만들며 배운 점은 [여기](autonomous-judging.md)에, 시작, 맡기기, 보고를 만들며 배운 점은 [여기](autonomous-start.md)에 있다.
+`/pmx-auto`를 쓰며 겪은 일이다. 지금 어떻게 움직이는지는 [자율 작업 실행기](../architecture/autonomous-runner.md)에 있다. 판정, 머지, 재개를 만들며 배운 점은 [여기](autonomous-judging.md)에, 함께 쓰는 `.git`과 함께 만들기에서 배운 점은 [여기](autonomous-git.md)에, 시작, 맡기기, 보고를 만들며 배운 점은 [여기](autonomous-start.md)에 있다.
 
 | 겪은 일 | 원인 | 바꾼 것 | 원본 기능 |
 |---|---|---|---|

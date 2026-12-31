@@ -72,8 +72,8 @@ flowchart TD
 - 로컬 verify와 judge의 결과는 로컬 기준 브랜치만큼만 믿을 수 있다. CI와 실행기의 판정은 거기에 기대지 않는다. judge가 로컬 브랜치를 쓰는 까닭: judge를 쓰는 프로젝트는 대개 PR 없이 로컬에 합쳐 로컬이 앞선다.
 - `.github/workflows/ci.yml`의 요약은 짧은 이름 `origin/<브랜치>`로 견준다. 사람에게 보여 주는 목록이고 판정에는 쓰지 않는다.
 
-왜 이렇게 했나: [결정](../decisions/verify.md). 겪은 일: [배운 점](../lessons/verify.md).
+왜 이렇게 했나: [결정](../decisions/verify.md), 진짜 커밋을 읽는 것은 [git에 관한 결정](../decisions/autonomous-git.md). 겪은 일: [배운 점](../lessons/verify.md).
 
-원본: `product/features/verify-origin-base/`, `product/features/one-base-rule/`, `product/features/exact-base-ref/`, `product/features/verify-needs-base/`의 기획서와 검토 기록(커밋 4c45bbb2)
+원본: `product/features/verify-origin-base/`, `product/features/one-base-rule/`, `product/features/exact-base-ref/`, `product/features/verify-needs-base/`의 기획서와 검토 기록(커밋 4c45bbb2), `product/features/git-replace/`의 기획서와 검토 기록(커밋 30693d4a)
 
 코드와 견줌: 2026-12-30 (4c45bbb2d477)
