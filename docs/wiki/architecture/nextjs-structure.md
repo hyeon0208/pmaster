@@ -6,7 +6,7 @@ paths:
 ---
 # Next.js 프로젝트의 구조와 검사
 
-새 Next.js 프로젝트는 폴더로 화면과 서버를 나누고 파일 이름으로 역할을 말한다. 화면만 만들 때도 같다. 구조가 하나라 묻지 않고, 설정에도 적지 않는다. 자세한 쓰는 법과 공식 문서의 출처는 [참고 문서](<../../reference-code/frontend/nextjs/[CONTEXT]_guidelines.md>)에 있다.
+새 Next.js 프로젝트는 폴더로 화면과 서버를 나누고 파일 이름으로 역할을 말한다. 화면만 만들 때도 같다. 구조가 하나라 묻지 않고, 설정에도 적지 않는다. 자세한 쓰는 법과 공식 문서의 출처는 참고 문서 `docs/reference-code/frontend/nextjs/[CONTEXT]_guidelines.md`에 있다.
 
 | 자리 (`src/`) | 두는 것 |
 |---|---|
